@@ -75,7 +75,8 @@ package struct TankGame: Equatable, Sendable {
         frameEvents = []
         frameFx = []
         guard engine.phase != .ready && engine.phase != .result else { return }
-        let d = min(max(dt, 0), Self.maxFrameSeconds)
+        // NaN · 무한 dt 는 0 으로 — NaN 이 acc 에 한 번 들어가면 `acc >= 1` 이 영영 거짓이라 놀이가 멈춘다.
+        let d = dt.isFinite ? min(max(dt, 0), Self.maxFrameSeconds) : 0
         acc += d * Double(TankConst.ticksPerSecond)
         while acc >= 1 {
             previous = engine
@@ -129,10 +130,20 @@ package enum TankBoardGeometry {
         (originX + x * cellPoints / Double(TankConst.cell), originY + y * cellPoints / Double(TankConst.cell))
     }
 
-    /// 논리 좌표 → 판 u(정수, 0 쪽 버림). 판 밖도 그대로 돌려준다(겨눔은 방향만 쓴다).
+    /// 실수 → 정수 변환의 한계(±2²⁴ u ≈ 판 1,260개 너비). 방향 함수의 곱셈(× 65536)이 64비트 안에 머물고 `Int(무한)` 으로 죽지 않게.
+    package static let unitLimit = 1 << 24
+
+    /// 실수 → 정수(0 쪽 버림). NaN 은 0, 무한 · 아주 큰 값은 ±`unitLimit` 로 자른다.
+    package static func clampedInt(_ v: Double) -> Int {
+        guard !v.isNaN else { return 0 }
+        let limit = Double(unitLimit)
+        return Int(min(max(v, -limit), limit).rounded(.towardZero))
+    }
+
+    /// 논리 좌표 → 판 u(정수, 0 쪽 버림). 판 밖도 그대로 돌려준다(겨눔은 방향만 쓴다 — ±2²⁴ 에서 자름).
     package static func units(x: Double, y: Double) -> (x: Int, y: Int) {
-        (Int(((x - originX) * Double(TankConst.cell) / cellPoints).rounded(.towardZero)),
-         Int(((y - originY) * Double(TankConst.cell) / cellPoints).rounded(.towardZero)))
+        (clampedInt((x - originX) * Double(TankConst.cell) / cellPoints),
+         clampedInt((y - originY) * Double(TankConst.cell) / cellPoints))
     }
 
     /// 내 탱크에서 논리 좌표 한 점으로 가는 방향 번호(맥 마우스 겨눔). 같은 점이면 `previous`.
@@ -144,7 +155,7 @@ package enum TankBoardGeometry {
     /// 폰 이동 막대 → 8방향 이동 비트. 막대 반지름의 30% 안은 멈춤. 8방향 자르기는 엔진과 같은 정수 방향 함수.
     package static func stickMoveBits(dx: Double, dy: Double, radius: Double, deadZone: Double = 0.30) -> Int {
         guard radius > 0, dx * dx + dy * dy > (radius * deadZone) * (radius * deadZone) else { return 0 }
-        let k = TankMath.index(Int((dx * 1024).rounded(.towardZero)), Int((dy * 1024).rounded(.towardZero)), previous: 0)
+        let k = TankMath.index(clampedInt(dx * 1024), clampedInt(dy * 1024), previous: 0)
         let octant = ((k + 16) % 256) / 32   // 0 오른 · 1 오른아래 · 2 아래 · … · 7 오른위
         let table = [TankInput.right, TankInput.right | TankInput.down, TankInput.down, TankInput.down | TankInput.left,
                      TankInput.left, TankInput.left | TankInput.up, TankInput.up, TankInput.up | TankInput.right]
@@ -154,7 +165,7 @@ package enum TankBoardGeometry {
     /// 폰 겨눔 막대 → 방향 번호(25% 안이면 nil = 지금 포탑).
     package static func stickAim(dx: Double, dy: Double, radius: Double, deadZone: Double = 0.25) -> Int? {
         guard radius > 0, dx * dx + dy * dy > (radius * deadZone) * (radius * deadZone) else { return nil }
-        return TankMath.index(Int((dx * 1024).rounded(.towardZero)), Int((dy * 1024).rounded(.towardZero)), previous: 0)
+        return TankMath.index(clampedInt(dx * 1024), clampedInt(dy * 1024), previous: 0)
     }
 }
 

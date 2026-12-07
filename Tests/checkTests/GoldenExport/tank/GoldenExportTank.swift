@@ -1,16 +1,20 @@
 // 원본: 없음 — 아잉 탱크 골든 생성 시험(설계서 .claude/minigames-1206/tank/SPEC-v0.1.md §9.8 · 이름은 v2/SPEC-v0.2-DELTA.md).
 // 원본 엔진: Sources/CheckCore/TankMath.swift · TankStages.swift · TankRules.swift · TankAI.swift.
 //
-// 쓰는 곳: `contract/golden/tank/*.json` 다섯 장(K1 꼴 — 머리말 여덟 칸 · 정규 바이트). 안드로이드 Kotlin 이식이 이 다섯 장으로
+// 쓰는 곳: `contract/golden/tank/*.json` 여섯 장(K1 꼴 — 머리말 여덟 칸 · 정규 바이트). 안드로이드 Kotlin 이식이 이 다섯 장으로
 // 비트 같음을 잰다. 64비트 값(지문 · 난수 상태)은 모두 '0x' + 16자리 글자 — JSON 숫자는 ±2^53 안만 쓴다(Kotlin `Long` 주의).
-// · rules.json    — 수치 · 종류 표 · 각도 표 Q/T · dir 256 · index 표본 · diff · 난수 · FNV · 점수 · 입력 · 사건 비트 · 지문 칸 순서
+// · rules.json    — 수치 · 종류 표 · 각도 표 Q/T · dir 256 · index 표본 · diff · 포탄 속도 벡터 · 나가는 자리 표본(§9.8) · 난수 · FNV ·
+//                   점수 · 입력 · 사건 비트 · 지문 칸 순서
 // · stages.json   — 20판 지도 글자 · 푼 결과 · 판 시작 지문과 지문 값 전부(씨앗 0xC0FFEE)
 // · scripted.json — 이름 붙은 대본 여덟(§9.8): 입력 · 60틱마다 지문 · 걸음 접기 · 끝 상태
 // · scenes.json   — 경계 장면 29: 장면 판 · 끼워 넣기 · 30틱마다 지문 · 사건 틱 목록 · 걸음 접기
 // · runs.json     — 봇 20(1~20번째 판 시작) · 막 누름 10: 입력 · 600틱마다 지문 · 걸음 접기
+// · review.json   — 검토 갈래: 경계 장면 40(둘째 참조 ref2 로 확인 · 60틱마다 지문 · 사건 틱 목록) + 1→20 한 번에(씨앗 0xA11CE ·
+//                   20판을 모두 깨고 결과까지 · 600틱마다 지문). 다섯 장은 20판 가운데 아홉 판만 깨는 길을 지났다.
 // · 비교(기본): 엔진을 **돌려서** 만든 바이트가 저장소 파일과 같아야 초록.
 // · 쓰기: `CHECK_TANK_GOLDEN_WRITE=1` 이면 다시 쓰고 **늘 빨강으로 끝난다**(비교 모드로 한 번 더 돌려 초록을 봐야 한다).
-// 같은 다섯 장을 파이썬 참조(`tank/scratch-engine-5n3E/py/verify_golden.py`)가 엔진을 보지 않고 다시 돌려 맞춰 봤다.
+// 같은 다섯 장을 파이썬 참조(`tank/scratch-engine-5n3E/py/verify_golden.py`)가 엔진을 보지 않고 다시 돌려 맞춰 봤고, review.json 과
+// rules.json 의 속도 · 나가는 자리 표본은 둘째 참조(`tank/scratch-engine-review-Cy5z/py/verify_review.py`)가 맞춰 봤다.
 import Foundation
 import Testing
 @testable import CheckCore
@@ -92,7 +96,7 @@ enum TankGoldenJSON: Equatable {
     }
 }
 
-@Suite("GoldenExport tank — 아잉 탱크(규칙 · 20판 · 이름 대본 8 · 경계 장면 29 · 봇 30)")
+@Suite("GoldenExport tank — 아잉 탱크(규칙 · 20판 · 이름 대본 8 · 경계 장면 29 · 봇 30 · 검토 41)")
 struct GoldenExportTank {
     typealias J = TankGoldenJSON
 
@@ -101,8 +105,8 @@ struct GoldenExportTank {
                                 "Sources/CheckCore/TankRules.swift", "Sources/CheckCore/TankAI.swift"]
     static let folder = "contract/golden/tank"
     static let writeEnv = "CHECK_TANK_GOLDEN_WRITE"
-    /// 다섯 장 합 예산 — 앱에 싣지 않는 시험 자료(안드로이드 골든 묶음 14MiB 안).
-    static let budgetBytes = 200 * 1_024
+    /// 여섯 장 합 예산 — 앱에 싣지 않는 시험 자료(안드로이드 골든 묶음 14MiB 안).
+    static let budgetBytes = 240 * 1_024
 
     static func document(_ name: String, spec: [String: J], cases: [J]) -> J {
         .object([
@@ -163,6 +167,17 @@ struct GoldenExportTank {
         }
         cases.append(obj("index", ["previous": .int(77), "dx": J.ints(dxs), "dy": J.ints(dys),
                                    "k": J.ints(zip(dxs, dys).map { TankMath.index($0, $1, previous: 77) })]))
+        // 포탄 속도 벡터 · 나가는 자리(§9.8): 음수를 1024 로 나눌 때 0 쪽 버림(Kotlin `Long /` — `shr 10` 이 아니다).
+        // k = j·4 + j%4 — 64 방향이 네 나머지를 모두 지난다.
+        let ks = (0..<64).map { $0 * 4 + $0 % 4 }
+        let speeds = Array(Set(TankKind.allCases.map(\.spec.shellSpeed).filter { $0 > 0 } + [K.bossShellSpeed2])).sorted()
+        cases.append(obj("velocity", ["k": J.ints(ks), "speeds": J.ints(speeds),
+                                      "vx": .array(speeds.map { s in J.ints(ks.map { s * TankMath.dir($0).x / K.cell }) }),
+                                      "vy": .array(speeds.map { s in J.ints(ks.map { s * TankMath.dir($0).y / K.cell }) })]))
+        let offsets = Array(Set(TankKind.allCases.map { $0.spec.radius + K.muzzleGap })).sorted()
+        cases.append(obj("muzzle", ["k": J.ints(ks), "offsets": J.ints(offsets),
+                                    "dx": .array(offsets.map { o in J.ints(ks.map { o * TankMath.dir($0).x / K.cell }) }),
+                                    "dy": .array(offsets.map { o in J.ints(ks.map { o * TankMath.dir($0).y / K.cell }) })]))
         let wants = (0..<64).map { ($0 * 37) % 256 }
         let curs = (0..<64).map { ($0 * 91 + 13) % 256 }
         cases.append(obj("diff", ["want": J.ints(wants), "current": J.ints(curs), "d": J.ints(zip(wants, curs).map { TankMath.diff($0, $1) })]))
@@ -215,6 +230,8 @@ struct GoldenExportTank {
         return document("rules", spec: [
             "dir": "x · y = TankMath.dir(k), k = 0…255; wrap = x·10000 + y of dir(−1), dir(256), dir(−257), dir(511)",
             "index": "k = index(dx, dy, previous) — first 8 hand-picked (zero vector → previous), the rest from SplitMix64(state 0x7A4C).roll(6001) − 3000",
+            "velocity": "vx[i][j] = speeds[i] · dir(k[j]).x / 1024, vy likewise (division truncates toward zero — not an arithmetic shift); speeds = every kind's shell speed + boss phase-2 speed; k[j] = j·4 + j%4",
+            "muzzle": "dx[i][j] = offsets[i] · dir(k[j]).x / 1024 (truncate toward zero); offsets = tank radius + muzzleGap; shell starts at tank centre + (dx, dy)",
             "random": "state = runSeed + stage·0x9E3779B97F4A7C15 + attempt·0xD1B54A32D192ED03 (wrapping); next = SplitMix64; roll(n) = (next >>> 33) % n",
             "fnv": "FNV-1a 64 over each value as 8 little-endian bytes (two's complement)",
             "score": "rows: 'cleared groupTicks score decodeStage decodeDeciseconds text…'",
@@ -307,11 +324,27 @@ struct GoldenExportTank {
         return document("runs", spec: spec, cases: cases)
     }
 
-    static func documents() -> [(String, J)] {
-        [("rules", rulesDoc()), ("stages", stagesDoc()), ("scripted", scriptedDoc()), ("scenes", scenesDoc()), ("runs", runsDoc())]
+    static func reviewDoc() -> J {
+        let all = TankScript.parse(TankScript.fixture("review.txt"))
+        var cases: [J] = []
+        for line in TankScript.fixture("review-must.txt").split(separator: "\n") {
+            let parts = line.split(separator: "\t").map(String.init)
+            guard let c = all.first(where: { $0.name == parts[0] }) else { continue }
+            cases.append(scriptCase(c, every: 60, must: parts.count > 1 ? parts[1] : "", eventList: true))
+        }
+        if let full = all.first(where: { $0.name == "rv-full-1-20" }) { cases.append(scriptCase(full, every: 600)) }
+        var spec = runSpec
+        spec["eventList"] = .string("'tick:hexBits' for every tick with events")
+        spec["review"] = .string("rv-*: 40 boundary scenes checked by a second independent reference (corner bounces · bounce limits · simultaneous hits · mine chains · shield 90° edges · rammer reach · builder walls · caller BFS · boss 120-tick ghost · rules the older golden never reached) + rv-full-1-20: stage 1 → 20 in one run (seed 0xA11CE, bot inputs that lose no life) ending at result with score 2099218")
+        return document("review", spec: spec, cases: cases)
     }
 
-    @Test("다섯 장이 엔진을 돌려 만든 바이트와 같다(쓰기 모드는 늘 빨강)")
+    static func documents() -> [(String, J)] {
+        [("rules", rulesDoc()), ("stages", stagesDoc()), ("scripted", scriptedDoc()), ("scenes", scenesDoc()), ("runs", runsDoc()),
+         ("review", reviewDoc())]
+    }
+
+    @Test("여섯 장이 엔진을 돌려 만든 바이트와 같다(쓰기 모드는 늘 빨강)")
     func goldenMatches() throws {
         let dir = CheckCoreSourceLayout.repoRoot.appendingPathComponent(Self.folder, isDirectory: true)
         let writing = ProcessInfo.processInfo.environment[Self.writeEnv] == "1"
@@ -339,6 +372,13 @@ struct GoldenExportTank {
         let a = Self.scriptCase(c, every: 60).canonical
         c.inputs[0] = TankInput.make(aim: 1, fire: true)
         #expect(Self.scriptCase(c, every: 60).canonical != a)
+        // 속도 · 나가는 자리 표본이 0 쪽 버림과 내림(산술 >>)을 실제로 가른다(Kotlin 이 shr 로 옮기면 빨개진다)
+        let ks = (0..<64).map { $0 * 4 + $0 % 4 }
+        let split = ks.filter { k in
+            let v = 68 * TankMath.dir(k).x, m = 550 * TankMath.dir(k).y
+            return v / 1_024 != v >> 10 || m / 1_024 != m >> 10
+        }
+        #expect(split.count >= 16, "가르는 표본 \(split.count)")
         let j = J.object(["b": .int(-3), "a": .array([.string("가\"\n"), .bool(true)]), "c": .array([])])
         #expect(j.canonical == "{\n  \"a\": [\n    \"가\\\"\\n\",\n    true\n  ],\n  \"b\": -3,\n  \"c\": []\n}\n")
     }

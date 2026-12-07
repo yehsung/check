@@ -24,8 +24,10 @@ struct V1025GroupGameBlocksSettingsTests {
      {"team_id":"g-w","name":"주말 스터디","role":"owner","admin_managed":false,"member_count":6}],"requests_out":[]}
     """
 
-    private static func launched(switchOn: Bool = true) async throws -> (PushHarness, GroupsStore) {
+    /// 로그인 → 부트(스위치) · 내 그룹 네 곳을 세션과 그룹 화면에 놓은 하네스. 순위 시험(`V1025GameBlocksPreJoinRankingTests`)도 쓴다.
+    static func launched(switchOn: Bool = true) async throws -> (PushHarness, GroupsStore) {
         let harness = PushHarness(label: "ggl-settings")
+        harness.rpc.mutate { $0["app_bootstrap"] = .json(V1025GameBlocksPhoneTests.boot(switchOn: switchOn)) }
         await harness.launchSignedIn()
         harness.model.groupsSync?.deactivate()
         await baseYield(turns: 30)
@@ -36,6 +38,8 @@ struct V1025GroupGameBlocksSettingsTests {
             $0["team_update"] = .json(#"{"status":"ok"}"#)
         }
         sync.apply(V1025GameBlocksPhoneTests.decodeBoot(switchOn: switchOn))
+        await harness.model.session.refreshBootstrap()?.value
+        await harness.model.session.refreshProfile()
         let groups = harness.model.groups
         #expect(await baseWaitUntil { groups.cards["g-w"]?.role == .owner && groups.home("g-w") != nil })
         return (harness, groups)

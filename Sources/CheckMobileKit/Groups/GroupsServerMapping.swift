@@ -126,7 +126,8 @@ package enum GroupsServerMapping {
             guard let teamID = request.teamId else { return nil }
             return GroupOutgoingRequestState(id: request.requestId, groupID: teamID, name: request.name ?? "",
                                              createdAt: request.createdAt?.date ?? .distantPast,
-                                             photoURL: photoURL(request.photoPath, projectURL))
+                                             photoURL: photoURL(request.photoPath, projectURL),
+                                             gameBlocksLine: GameBlockText.preJoinLine(request.gameBlocks?.keys))
         }
     }
 
@@ -236,7 +237,8 @@ package enum GroupsServerMapping {
                             weeklyGoalHours: item.weeklyGoalHours, isPublic: true, needsApproval: item.joinPolicy == .approval,
                             photoURL: photoURL(item.photoPath, projectURL),
                             // 〔1.0.24〕 서버는 이름을 가렸을 때만 null 을 준다(계약 §8-5-3 — CheckCore 칸 없이 맥 6-8 과 같은 판정).
-                            nameHidden: item.name == nil)
+                            nameHidden: item.name == nil,
+                            gameBlocksLine: GameBlockText.preJoinLine(item.gameBlocks?.keys))
     }
 
     /// 커서는 화면 쪽에서 글자 하나로 든다(숫자 커서는 숫자 글자로).
@@ -269,7 +271,8 @@ package enum GroupsServerMapping {
             return .found(GroupPublicRowState(id: "code:\(code)", name: team.name ?? "", memberCount: team.memberCount ?? 0,
                                               weeklyGoalHours: team.weeklyGoalHours, isPublic: team.visibility != .private,
                                               needsApproval: team.joinPolicy == .approval,
-                                              photoURL: photoURL(team.photoPath, projectURL)))
+                                              photoURL: photoURL(team.photoPath, projectURL),
+                                              gameBlocksLine: GameBlockText.preJoinLine(team.gameBlocks?.keys)))
         case "not_found"?: return .notFound
         case "expired"?: return .expired
         case "used_up"?: return .usedUp

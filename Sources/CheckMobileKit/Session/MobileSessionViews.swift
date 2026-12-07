@@ -65,7 +65,8 @@ struct MobileLoginView: View {
             VStack(spacing: 0) {
                 // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
                 if let invite = session.signedOutInvite {
-                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL)
+                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL,
+                                       gameBlocksLine: invite.problem == nil ? invite.gameBlocksLine : nil)
                         .padding(.bottom, MobileTheme.space4)
                 }
                 MobileBrandHeader(
@@ -425,6 +426,8 @@ struct MobileInviteBanner: View {
     /// 〔그룹 사진 1.0.23 · 계약 §8-3-6〕 사진이 있는 띠만 값이 있다(`MobileSignedOutInvite.badgeName`) — 그때 봉투 자리에 그룹 표지.
     var badgeName: String? = nil
     var photoURL: URL? = nil
+    /// 〔1.0.25 · GGL §3-2〕 막힌 게임 한 줄(띠 글 아래 · 회색).
+    var gameBlocksLine: String? = nil
 
     var body: some View {
         // 표지 갈래는 가운데 정렬 — 기준선 정렬이면 글자 없는 28pt 네모의 바닥이 첫 줄 기준선에 붙어 위로 솟는다.
@@ -438,10 +441,18 @@ struct MobileInviteBanner: View {
                     .foregroundStyle(MobileTheme.accent)
                     .accessibilityHidden(true)
             }
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let gameBlocksLine {
+                    Text(gameBlocksLine)
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, MobileTheme.cardPadding)

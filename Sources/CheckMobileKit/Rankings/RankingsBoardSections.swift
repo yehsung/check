@@ -447,19 +447,29 @@ struct RankingsMiniGameSection: View {
 
     var body: some View {
         let scope = store.miniGameScope
+        // 〔1.0.25 · GGL §6-2〕 고른 그룹이 막은 게임은 메뉴에서 숨기고, 보던 게임이 빠지면 첫 게임으로 옮긴다. 다 막았으면 안내 한 줄.
+        let kinds = store.miniGameMenuKinds
         VStack(alignment: .leading, spacing: 0) {
             RankingsSectionHeader(title: scope.boardTitle) {
-                RankingsGameMenu(selected: store.miniGameKind) { store.select(miniGame: $0) }
+                if !kinds.isEmpty {
+                    RankingsGameMenu(selected: store.miniGameKind, kinds: kinds) { store.select(miniGame: $0) }
+                }
             }
-            GamesBoardScopePicker(selected: scope) { store.select(miniGameScope: $0) }
-                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-                .padding(.bottom, 12)
+            if kinds.isEmpty {
+                InlineNotice(text: GameBlockText.rankingAllBlocked, kind: .info)
+            } else {
+                GamesBoardScopePicker(selected: scope) { store.select(miniGameScope: $0) }
+                    .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    .padding(.bottom, 12)
 
-            switch scope {
-            case .today: today
-            case .allTime: allTime
+                switch scope {
+                case .today: today
+                case .allTime: allTime
+                }
             }
         }
+        .onAppear { store.followMiniGameMenu() }
+        .onChange(of: kinds) { store.followMiniGameMenu() }
     }
 
     @ViewBuilder
@@ -582,12 +592,14 @@ struct RankingsPrizeLine: View {
 /// 게임 고르기 메뉴 알약(시안 `.b-menu` — 회색 알약 30 · 누름 영역 44).
 struct RankingsGameMenu: View {
     let selected: MiniGameKind
+    /// 〔GGL §6-2〕 세울 게임(고른 그룹이 막은 게임은 뺀 값 — `RankingsStore.miniGameMenuKinds`).
+    var kinds: [MiniGameKind] = MiniGameKind.phoneCases
     let select: (MiniGameKind) -> Void
 
     var body: some View {
         Menu {
             Picker("게임 종류", selection: Binding(get: { selected }, set: { select($0) })) {
-                ForEach(MiniGameKind.phoneCases) { kind in
+                ForEach(kinds) { kind in
                     Text(kind.title).tag(kind)
                 }
             }

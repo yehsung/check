@@ -303,6 +303,10 @@ struct GroupMyGroupsSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(request.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
                                     Text(GroupsText.waitingApproval).font(.footnote).foregroundStyle(MobileTheme.label2)
+                                    // 〔1.0.25 · GGL §3-2〕 보낸 요청 줄에도 막힌 게임 한 줄.
+                                    if let line = request.gameBlocksLine {
+                                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                                 Spacer(minLength: 0)
                                 Button(GroupsText.cancelRequest) { Task { await groups.cancelOutgoing(request.id) } }

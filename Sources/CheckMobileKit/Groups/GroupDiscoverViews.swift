@@ -288,6 +288,10 @@ private struct GroupPublicRow: View {
                         }
                         Text(GroupsText.publicLine(memberCount: row.memberCount, goalHours: row.weeklyGoalHours))
                             .font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        // 〔1.0.25 · GGL §3-2〕 들기 전에 막힌 게임을 안다(이미 든 그룹이면 안 그림).
+                        if let line = row.gameBlocksLine, !row.isMember {
+                            Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -348,6 +352,10 @@ struct GroupPublicPreviewSheet: View {
                     }
                     Text(GroupsText.publicLine(memberCount: current.memberCount, goalHours: current.weeklyGoalHours))
                         .font(.subheadline).foregroundStyle(MobileTheme.label2)
+                    // 〔1.0.25 · GGL §3-2〕 들기 전 한 줄(이미 든 그룹이면 안 그림 — '들어오는 방식' 칩과 같이).
+                    if let line = current.gameBlocksLine, !current.isMember {
+                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).multilineTextAlignment(.center)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)

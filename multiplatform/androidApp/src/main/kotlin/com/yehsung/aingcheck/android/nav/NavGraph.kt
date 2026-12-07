@@ -334,6 +334,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.CrossyDuel> { CrossyDuelPlaceholder() }
         shellScreen<Dest.Alkkagi> { AlkkagiPlaceholder() }
         shellScreen<Dest.Mahjong> { MahjongPlaceholder() }
+        shellScreen<Dest.Tank> { com.yehsung.aingcheck.android.screens.games.TankPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -393,6 +394,16 @@ private fun NavGraphBuilder.gamesGraph(
             open = openGame,
             onOpenShop = { open(Dest.Shop) },
             onOpenRankings = { navigator.selectTab(AingTab.RANKINGS) },
+            // 아잉 탱크 카드(폰만). 그룹 잠금 까닭은 탱크 모델 한 곳에서 읽는다(지금 자리만).
+            tank = remember { com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(lockReason = { app.tankPlay.lockReason() }) },
+        )
+    }
+    shellScreen<Dest.Tank> {
+        com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
+            model = app.tankPlay,
+            art = app.tankArt,
+            onBack = { nav.popBackStack() },
+            onTabBarHidden = onTabBarHidden,
         )
     }
     shellScreen<Dest.MiniGame> {

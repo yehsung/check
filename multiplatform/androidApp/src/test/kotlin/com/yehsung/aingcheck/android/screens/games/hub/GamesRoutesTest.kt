@@ -33,5 +33,7 @@ class GamesRoutesTest {
         assertEquals(Dest.TetrisDuel, GamesRoutes.destination(GamesDestination.TetrisDuel))
         assertEquals(Dest.Rummy, GamesRoutes.destination(GamesDestination.Rummy))
         assertEquals(Dest.Reversi, GamesRoutes.destination(GamesDestination.Reversi))
+        // 아잉 탱크(12-07) — 카드가 한 목적지로(시작 카드 · 판 · 결과를 한 화면이 갈아 끼운다).
+        assertEquals(Dest.Tank, GamesRoutes.destination(GamesDestination.Tank))
     }
 }

@@ -74,6 +74,12 @@ sealed interface GamesDestination {
 
     /** 아잉 마작(판 8 — iOS 1.0.18) — 로비 · 방 · 혼자 연습 · 판(가로) · 결과 · 순위를 **입구 하나**로 연다(큐브와 같은 구조). */
     data object Mahjong : GamesDestination
+
+    /**
+     * 아잉 탱크(2026-12-07 — 혼자 20판 깨기) — 시작 카드 · 판 · 결과를 **입구 하나**로 연다. 폰 조립만 카드를 세운다(동결된 Windows 창엔 입구가 없다 —
+     * 설계서 §7.3). 서버 순위는 서버 화이트리스트에 'tank' 가 들어온 뒤에 붙인다.
+     */
+    data object Tank : GamesDestination
 }
 
 /**

@@ -37,6 +37,8 @@ object GamesRoutes {
         GamesDestination.CrossyDuel -> Dest.CrossyDuel
         GamesDestination.Alkkagi -> Dest.Alkkagi
         GamesDestination.Mahjong -> Dest.Mahjong
+        // 아잉 탱크(12-07). 카드는 폰 조립만 세운다(GamesHubTank — 데스크톱 · Windows 창엔 입구가 없다).
+        GamesDestination.Tank -> Dest.Tank
     }
 
     /**
@@ -70,6 +72,7 @@ fun GamesHubRoute(
     onOpenShop: () -> Unit,
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
+    tank: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank? = null,
 ) {
     GamesHubScreen(
         store = store,
@@ -80,5 +83,6 @@ fun GamesHubRoute(
         onOpenShop = onOpenShop,
         onOpenRankings = onOpenRankings,
         modifier = modifier,
+        tank = tank,
     )
 }

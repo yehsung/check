@@ -38,6 +38,8 @@ object ShellTabBarRules {
         Row(Dest.Rummy::class, TabBarPolicy.Screen.rummyMatch) { it.rummyMatch },
         // 아잉 뒤집기 대국·결과(1:1 · 로봇 연습) — 한 수 30초가 서버에서 흐른다. 화면이 알린다(ReversiTabBarPolicy → onTabBarHidden — 로비·관전은 거짓).
         Row(Dest.Reversi::class, TabBarPolicy.Screen.reversiMatch) { it.boardScreenHides },
+        // 아잉 탱크 판(시작 카드 · 결과 카드는 보인다) — 판이 프레임 시계로 흐른다. 화면이 알린다(TankRoute → onTabBarHidden: 판이 돌면 참).
+        Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         Row(Dest.Shop::class, TabBarPolicy.Screen.shop) { true },
         Row(Dest.MiniGame::class, TabBarPolicy.Screen.miniGamePlay) { true },
         Row(Dest.GrassDetail::class, TabBarPolicy.Screen.grassDetail) { true },

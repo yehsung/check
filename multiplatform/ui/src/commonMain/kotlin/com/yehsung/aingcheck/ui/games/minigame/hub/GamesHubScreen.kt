@@ -28,6 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import com.yehsung.aingcheck.core.stores.tank.TankPhoneText
+import com.yehsung.aingcheck.ui.games.tank.TankTabThumbnail
+import com.yehsung.aingcheck.ui.games.tank.TankTags
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,7 +138,15 @@ object GamesHubTags {
     const val CROSSY_DUEL: String = "games.hub.crossyDuel"
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
+    const val TANK: String = TankTags.CARD
 }
+
+/**
+ * 아잉 탱크 카드 재료 — **폰 조립만 넣는다**(null = 카드 없음: 데스크톱 · Windows 창엔 입구가 없다 — 설계서 §7.3).
+ * 혼자 판이라 다른 판이 흘러도 막지 않는다(박치기 축구 카드와 같은 꼴). [lockReason] = 그룹 잠금 까닭(null = 열림) — 지금은 자리만,
+ * 그룹 게임 막기 배선이 들어올 때 `tank` 키의 실제 막힘에 잇는다.
+ */
+class GamesHubTank(val lockReason: () -> String? = { null })
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
 val hubMiniGames: List<MiniGameKind> get() = MiniGameExposure.visible
@@ -150,6 +161,7 @@ fun GamesHubScreen(
     onOpenShop: () -> Unit,
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
+    tank: GamesHubTank? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
     val colors = AingTheme.colors
@@ -175,6 +187,7 @@ fun GamesHubScreen(
             CrossyDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
             AlkkagiCard(store, onOpen, Modifier.padding(top = 12.dp))
             MahjongCard(store, onOpen, Modifier.padding(top = 12.dp))
+            if (tank != null) TankHubCard(tank, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -232,12 +245,18 @@ private fun BoardGameCard(
     tag: String,
     modifier: Modifier,
     thumbnail: @Composable () -> Unit,
+    lock: String? = null,
     onClick: () -> Unit,
 ) {
     val colors = AingTheme.colors
+    // 그룹이 막은 게임(지금은 탱크 카드만 넘긴다 — 박치기 축구 bec63e04 · 판 14 ca1993db 와 같은 꼴): 칩 '잠김' + 까닭 한 줄 · 꺾쇠 자리 자물쇠 · 흐림 · 안 눌림.
+    val locked = lock != null
+    val chip = if (locked) TankLockText.badge else chip
+    val detail = lock ?: detail
+    val disabled = blocked || locked
     InsetGroup(
-        modifier.alpha(if (blocked) 0.55f else 1f)
-            .clickable(enabled = !blocked, role = Role.Button, onClickLabel = openHint, onClick = onClick)
+        modifier.alpha(if (disabled) 0.55f else 1f)
+            .clickable(enabled = !disabled, role = Role.Button, onClickLabel = lock ?: openHint, onClick = onClick)
             .semantics(mergeDescendants = true) { }
             .testTag(tag),
     ) {
@@ -248,14 +267,30 @@ private fun BoardGameCard(
                 Text(subtitle, style = rowSubtitleStyle(), color = colors.label2)
                 if (chip != null || detail != null) {
                     Row(Modifier.padding(top = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (chip != null) AingChip(chip)
+                        if (chip != null) AingChip(chip, tint = if (locked) colors.label2 else colors.accent)
                         if (detail != null) Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM), color = colors.label2)
                     }
                 }
             }
-            AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
+            AingIcon(if (locked) AppIcon.LockFill else AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
         }
     }
+}
+
+/** 잠긴 카드 칩 글(박치기 축구 BumpSoccerLock.badge 와 같은 글). */
+internal object TankLockText {
+    const val badge = "잠김"
+}
+
+/**
+ * 아잉 탱크 카드(12-08 — 혼자 판). 들어가면 시작 카드([처음부터] [N번째 판부터]). 칩 · 보조 줄이 없다. 그룹이 막았으면 다른 카드와 같은 잠금 꼴.
+ */
+@Composable
+internal fun TankHubCard(facts: GamesHubTank, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    BoardGameCard(
+        TankPhoneText.title, TankPhoneText.cardSubtitle, null, null, false, TankPhoneText.cardOpenHint,
+        GamesHubTags.TANK, modifier, { TankTabThumbnail() }, lock = facts.lockReason(),
+    ) { onOpen(GamesDestination.Tank) }
 }
 
 private fun gomokuRecordLine(record: GomokuRecord?): String? = record?.let { GomokuPhoneText.recordTitle + " " + "${it.wins}승 ${it.losses}패 ${it.draws}무" }

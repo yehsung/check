@@ -236,6 +236,9 @@ class AppContainer(
             screenArt = ScreenArt(AvatarPhotoLoader { url -> photoLoader.load(url) }),
             primerVisible = pushSystem.isPrimerVisible,
             rummyArtSource = AndroidRummyArtSource({ rummyArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidRummyArtSource.CACHE_DIR)),
+            tankArtSource = com.yehsung.aingcheck.android.screens.games.tank.AndroidTankArtSource(
+                { tankArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.tank.AndroidTankArtSource.CACHE_DIR),
+            ),
             social = socialSignIn,
         )
     }
@@ -258,6 +261,9 @@ class AppContainer(
 
     /** 아잉 큐브 그림 받기(앱의 단일 HTTP 엔진). 큐브 화면을 처음 열 때 만든다. */
     private val rummyArtHttp by lazy { HttpEngineFactory.ktorClient() }
+
+    /** 아잉 탱크 그림 받기(앱의 단일 HTTP 엔진). 탱크 화면을 처음 열 때 만든다. */
+    private val tankArtHttp by lazy { HttpEngineFactory.ktorClient() }
 
     private var placeholderShell = false
 

@@ -49,6 +49,11 @@ class RankingsGroupGameBlocksTest {
         store.selectChip("team-2")
         advanceUntilIdle()
         assertEquals(setOf(MiniGameKind.timingBar, MiniGameKind.tetris), store.miniGameHiddenKinds)
+        // '모든 그룹' 칩으로 돌아오면 막은 그룹이 아직 골라져 있어도(지금 탭과 같은 고른 그룹) 숨기지 않는다.
+        store.selectChip(null)
+        advanceUntilIdle()
+        assertEquals("team-2", store.peopleTeamID)
+        assertEquals(emptySet(), store.miniGameHiddenKinds, "'모든 그룹' 칩 — 막은 그룹을 고른 채여도 그대로")
         store.selectChip("team-1")
         advanceUntilIdle()
         assertEquals(emptySet(), store.miniGameHiddenKinds, "막지 않은 그룹")

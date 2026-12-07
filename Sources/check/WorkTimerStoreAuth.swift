@@ -1145,6 +1145,9 @@ extension WorkTimerStore {
         // 계정 삭제 다시 확인 창이 떠 있으면 닫는다(권고 ③ — 로그아웃한 계정의 로그인 창이 남지 않게. 그 흐름은 세대가 바뀌어 아무것도 안 한다).
         cancelAccountDeletionReauth()
         sessionGeneration += 1
+        // 아잉 탱크 이어하기 자리(6 · 11 · 16)는 이 기기 · 이 계정의 것이다 — 로그아웃 · 계정 지우기 정리 때 같이 지운다
+        // (설계서 v0.1 §5 '이어하기'). 세션을 지우기 **전**이어야 그 계정의 키를 안다.
+        clearTankCheckpoint()
 
         if notifyServer, let accessToken = session?.accessToken {
             Task {

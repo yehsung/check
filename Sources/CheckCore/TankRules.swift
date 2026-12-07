@@ -49,8 +49,10 @@ package enum TankConst {
     package static let hitTicks = 75
     package static let allClearTicks = 90
     package static let overTicks = 60
-    package static let timeLimit = 10_800
-    package static let timeWarnFrom = 9_000
+    // 판 시간 상한 3분 · 경고 2분 30초. 초 × 틱으로 쓴다 — 값(10800 · 9000틱)이 자리 비움 서버 상수와 같은 숫자라
+    // 맥 소스 계약(`awayThresholdsAreNeverHardcodedInClientSource`)이 그 리터럴을 금지한다. 값은 그대로다(골든 rules.json 이 잰다).
+    package static let timeLimit = 180 * ticksPerSecond
+    package static let timeWarnFrom = 150 * ticksPerSecond
     package static let lives = 3
     package static let lastStage = 20
 

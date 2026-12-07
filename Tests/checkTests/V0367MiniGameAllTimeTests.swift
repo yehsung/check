@@ -932,7 +932,8 @@ struct V0367AllTimePanelTests {
                 "전환 단추가 스토어의 selectMiniGameBoardScope 를 안 부른다")
         #expect(panel.contains("MiniGameWindowLayout.layout(hasChampionRow: showsChampionCard)"))
         #expect(panel.contains("private var showsChampionCard: Bool { !showsAllTime && store.miniGameYesterdayWinner != nil }"))
-        #expect(panel.contains("if showsAllTime { allTimeFooter } else { prizeFooter }"))
+        // 2026-12-07 아잉 탱크: 상금이 없는 게임이라 오늘 판 바닥이 루비 안내 대신 '상금 없음' 띠다(설계서 §1) — 역대 판이 먼저인 것은 그대로.
+        #expect(panel.contains("if showsAllTime { allTimeFooter } else if store.miniGameKind == .tank { tankNoPrizeFooter } else { prizeFooter }"))
         #expect(panel.contains("dateCaption: entry.dayCaption"), "역대 행에 날짜를 안 넘긴다")
         #expect(!panel.contains("Date()"), "창 콘텐츠가 시계를 읽는다")
     }

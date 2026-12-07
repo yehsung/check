@@ -433,9 +433,10 @@ func thePanelWiresEscapeThroughThePureGate() throws {
 /// 때문이다. 둘이 갈리면 여기가 빨개진다.
 @Test("(f) 상한 범위 = 접었을 때 기록이 남는 게임. 엔진에서 재서 대조한다(이름표가 아니라 사실이다)")
 func thePauseLimitAppliesExactlyToGamesWhoseInterruptKeepsAScore() {
-    // 전제: 게임은 넷이다(다섯째가 생기면 이 단언이 그 사람을 여기로 데려온다). v0.3.67 에 넷째(길건너)가 와서 실제로
-    // 이 단언이 발화했고, 아래 길건너 갈래를 엔진에서 재서 채웠다.
-    #expect(MiniGameKind.allCases.count == 4, "게임 수가 바뀌었다 — 상한 범위를 다시 보라")
+    // 전제: 게임은 다섯이다(여섯째가 생기면 이 단언이 그 사람을 여기로 데려온다). v0.3.67 에 넷째(길건너)가 와서 실제로
+    // 이 단언이 발화했고, 아래 길건너 갈래를 엔진에서 재서 채웠다. 2026-12-07 다섯째(아잉 탱크)도 이 단언이 발화해
+    // 아래 탱크 갈래를 화면 모델(`TankScreen`)에서 재서 채웠다.
+    #expect(MiniGameKind.allCases.count == 5, "게임 수가 바뀌었다 — 상한 범위를 다시 보라")
 
     // ── 테트리스: `interrupt()` 가 `.result` 로 **결과를 확정**한다. 잎 뷰는 `.result` 로 들어간 그 전이에서
     //    `host.onFinished(점수)` 를 부르므로(아래 소스 계약), 접으면 기록이 남는다.
@@ -470,7 +471,23 @@ func thePauseLimitAppliesExactlyToGamesWhoseInterruptKeepsAScore() {
     crossy.interrupt()
     #expect(crossy.phase == .result, "길건너 interrupt 가 결과를 확정하지 않는다")
 
+    // ── 아잉 탱크(2026-12-07): 화면 모델의 `interrupt()` 가 그때까지 깬 판으로 결과를 확정하고 **한 번** 알린다.
+    //    판 하나를 깬 뒤 접어서 점수가 0 이 아닌 것을 본다(깬 판 없음 = 0 점이면 '남는다'를 못 가른다).
+    var tankEngine = TankEngine(seed: 7, startStage: 1)
+    tankEngine.start()
+    for _ in 0..<TankConst.introTicks { tankEngine.tick(0) }
+    for slot in tankEngine.tanks.indices where slot > 0 { tankEngine.tanks[slot].alive = false }
+    for _ in 0..<(TankConst.clearTicks + 5) { tankEngine.tick(0) }
+    #expect(tankEngine.cleared == 1 && tankEngine.stage == 2, "전제: 탱크 1번째 판을 못 깼다(\(tankEngine.cleared) · \(tankEngine.stage))")
+    var tank = TankScreen(engine: tankEngine)
+    #expect(tank.isRunning, "전제: 탱크 판이 안 돌고 있다")
+    let tankNotes = tank.interrupt()
+    #expect(tank.phase == .result, "탱크 interrupt 가 결과를 확정하지 않는다")
+    #expect(tankNotes.contains(.finished(tankEngine.score)) && tankEngine.score > 0,
+            "탱크 interrupt 가 깬 판 점수로 결과를 알리지 않는다: \(tankNotes)")
+
     // ── 범위는 위 사실의 사본이다.
+    #expect(Pause.quittingKeepsTheScore(.tank), "아잉 탱크가 상한 밖이다 — 정지 카드의 '깬 판이 기록돼요'가 거짓이 된다")
     #expect(Pause.quittingKeepsTheScore(.crossy), "길건너가 상한 밖이다 — 자동 정지 뒤 무기한 정지로 토큰이 TTL 을 넘긴다")
     #expect(Pause.quittingKeepsTheScore(.tetris), "테트리스가 상한 밖으로 나갔다 — 무기한 정지가 돌아온다")
     #expect(Pause.quittingKeepsTheScore(.flappy),

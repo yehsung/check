@@ -76,6 +76,33 @@ enum MiniGameWindowLayout {
     /// 사이드바의 같이 하기 문 수 — 문 목록(`MiniGameDuelDoor`) 하나에서 온다.
     static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.count }
 
+    // ── 혼자 하기 두 칸 격자(2026-12-07 — 아잉 탱크. 언덕 드라이브 갈래 `feat/hill-drive-1206` 의 격자와 **같은 숫자**) ─────────
+    // 혼자 하기가 다섯째부터 한 줄씩이면 같이 하기 칸이 문 세 줄 남짓으로 줄어든다. 그래서 **두 칸 격자**다:
+    // 칸 82×42 · 가로 간격 4(2×82 + 4 = 168 = 줄 폭) · 칸 안은 아이콘 타일 20 위 + 짧은 이름 10.5pt 한 줄.
+    // 격자는 **네 줄(여덟 칸)을 늘 비워 둔다** — 묶음 = 16 + 6 + 4×42 + 3×4 = 202 로, 넷이 한 줄씩이던 때와 같다.
+    // 그래서 같이 하기 칸도 202 그대로고, 언덕 드라이브 · 박치기 축구가 들어와도(일곱) 사이드바가 한 픽셀도 안 움직인다.
+    // 두 갈래가 합쳐질 때 이 절은 한쪽 것만 남기면 된다(숫자가 같다).
+
+    /// 혼자 하기 격자 열 수.
+    static let sidebarSoloColumns = 2
+    /// 혼자 하기 칸 폭(82) — 두 칸 + 간격이 줄 폭(168)과 같다.
+    static var sidebarSoloCellWidth: CGFloat {
+        (sidebarRowWidth - CGFloat(sidebarSoloColumns - 1) * sidebarRowSpacing) / CGFloat(sidebarSoloColumns)
+    }
+    /// 혼자 하기 칸 안 아이콘 타일 한 변(대결 문 줄의 30 보다 작다 — 칸 높이 42 에 이름까지 세로로 선다).
+    static let sidebarSoloTileSize: CGFloat = 20
+    /// 혼자 하기 칸 안 짧은 이름 글자 크기.
+    static let sidebarSoloTitleSize: CGFloat = 10.5
+    /// 늘 비워 두는 격자 줄 수(= 여덟 칸).
+    static let sidebarSoloReservedRows = 4
+    /// 혼자 하기 격자 줄 수 — 비워 두는 넷과 실제로 필요한 줄 수 중 큰 쪽.
+    static var sidebarSoloGridRows: Int {
+        let needed = (MiniGameKind.macCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
+        return max(sidebarSoloReservedRows, needed)
+    }
+    /// 혼자 하기 묶음 세로(머리 + 격자). 지금 202.
+    static var sidebarSoloGroupHeight: CGFloat { sidebarGroupHeight(rows: sidebarSoloGridRows) }
+
     /// 줄들만의 세로(머리 빼고).
     static func sidebarRowsHeight(rows: Int) -> CGFloat {
         CGFloat(rows) * sidebarRowHeight + CGFloat(max(rows - 1, 0)) * sidebarRowSpacing
@@ -98,7 +125,7 @@ enum MiniGameWindowLayout {
     /// 같이 하기 칸(스크롤 창) 세로 — 안쪽 높이에서 혼자 하기 묶음 · 묶음 사이 · 같이 하기 머리를 뺀 나머지(202).
     /// 줄이 다 들어가면 줄 높이만큼이다(스크롤 없음).
     static var sidebarDuelViewportHeight: CGFloat {
-        let room = sidebarInnerHeight - sidebarGroupHeight(rows: MiniGameKind.macCases.count) - sidebarGroupSpacing
+        let room = sidebarInnerHeight - sidebarSoloGroupHeight - sidebarGroupSpacing
             - sidebarGroupTitleHeight - sidebarGroupTitleSpacing
         return min(sidebarDuelRowsHeight, room)
     }
@@ -113,7 +140,7 @@ enum MiniGameWindowLayout {
 
     /// 같이 하기(대결 문) 묶음이 서는 자리(창 콘텐츠 좌표 — 렌더 시험이 초록 잉크를 찾는 곳). 머리 + 보이는 칸.
     static var sidebarDuelGroupRect: CGRect {
-        CGRect(x: 0, y: contentPadding + sidebarGroupHeight(rows: MiniGameKind.macCases.count) + sidebarGroupSpacing,
+        CGRect(x: 0, y: contentPadding + sidebarSoloGroupHeight + sidebarGroupSpacing,
                width: sidebarWidth, height: sidebarGroupTitleHeight + sidebarGroupTitleSpacing + sidebarDuelViewportHeight)
     }
 
@@ -121,7 +148,7 @@ enum MiniGameWindowLayout {
     /// 같이 하기 칸은 남은 자리만큼만 서고 넘치는 문은 그 안에서 스크롤되므로, 대결 문이 늘어도 이 값은 442 를 넘지 않는다 —
     /// 혼자 하기 게임이 늘면 여기서 먼저 걸린다(같이 하기 칸이 문 한 줄도 못 담게 줄어든다).
     static var sidebarContentHeight: CGFloat {
-        sidebarGroupHeight(rows: MiniGameKind.macCases.count) + sidebarGroupSpacing
+        sidebarSoloGroupHeight + sidebarGroupSpacing
             + sidebarGroupTitleHeight + sidebarGroupTitleSpacing + sidebarDuelViewportHeight
     }
     /// 게임 열 ↔ 순위 열 사이.
@@ -287,6 +314,41 @@ enum MiniGameSpaceKey {
         }
     }
 
+    /// 아잉 탱크(2026-12-07)의 **이동 키 한 번**(누름/뗌). `bit` 은 엔진 `TankInput` 의 이동 비트(1 위 · 2 아래 · 4 왼 · 8 오른) —
+    /// 뗌의 `bit` 이 15 면 넷 다 놓기다(수식키 놓기 · `modifierCancelsHeldMoves`).
+    struct TankStroke: Equatable, Sendable {
+        let bit: Int
+        let isDown: Bool
+
+        /// 넷 다 놓기.
+        static let releaseAll = TankStroke(bit: TankInput.up | TankInput.down | TankInput.left | TankInput.right, isDown: false)
+    }
+
+    /// 아잉 탱크의 **이동 키** — ↑↓←→ 와 W·A·S·D(설계서 §7.1 — 누르고 있는 동안 이동, 둘 겹치면 대각선). 테트리스 표(`Stroke.key`) ·
+    /// 뛰기 표(`hopDirection`)와 **따로** 둔다: 같은 ↑ 가 저쪽에선 회전 · 한 칸이고 여기선 누르고 있는 이동이다. 테트리스 표는 W·A·S·D 에
+    /// 계속 nil 이다(V0338 이 잰다). 이 표의 글자 키는 탱크 판이 **게임 창으로 간 키**만 받는 엄격한 게이트 뒤에서만 쓰인다.
+    /// 물리 키 자리(ANSI keyCode)로만 받는다 — 한글 입력 상태에서 W·A·S·D 는 'ㅈ'·'ㅁ'·'ㄴ'·'ㅇ' 으로 온다.
+    /// ↑ 126 · W 13 → 위 · ↓ 125 · S 1 → 아래 · ← 123 · A 0 → 왼 · → 124 · D 2 → 오른.
+    static func tankMoveBit(forKeyCode code: UInt16) -> Int? {
+        switch code {
+        case 126, 13: return TankInput.up
+        case 125, 1: return TankInput.down
+        case 123, 0: return TankInput.left
+        case 124, 2: return TankInput.right
+        default: return nil
+        }
+    }
+
+    /// 수식키 변화(`.flagsChanged`)가 **누르고 있던 탱크 이동을 놓게 하는가**(순수 판정).
+    ///
+    /// ⌘(· ⌃ · ⌥)가 눌린 동안 뗀 키의 keyUp 은 사라질 수 있다(테트리스가 8초 그물 `TetrisKeyWatchdog` 을 둔 그 출구). 탱크는 그 그물을
+    /// 못 쓴다 — 한 방향을 몇 초씩 누르고 있는 것이 정상 플레이다. 그래서 수식키가 **눌리는 순간** 이동을 놓는다: W 를 누른 채 ⌘ 를 누르고
+    /// W 를 뗀 뒤 ⌘ 를 떼면, 그 사이 뗌이 사라져도 탱크가 혼자 굴러가지 않는다. 대가는 "⌘ 를 눌렀다 떼면 다시 눌러야 한다" 하나다.
+    /// ⇧ · fn · Caps Lock 은 놓지 않는다. (언덕 드라이브 갈래의 `modifierCancelsPedals` 와 같은 판정 — 합칠 때 한 벌로.)
+    static func modifierCancelsHeldMoves(_ flags: NSEvent.ModifierFlags) -> Bool {
+        !flags.intersection([.command, .control, .option]).isEmpty
+    }
+
     /// 방향·회전·홀드를 **게임이 받는가**. 스페이스(`yieldsToOtherWindow`)와 정확히 반대 방향의 게이트다.
     ///
     /// v0.3.62 에 **ESC 도 이 판정을 쓴다**(`installSpaceKey` 의 onEscape). 키 상실이 판을 끝내는 대신
@@ -333,6 +395,9 @@ enum MiniGameSpaceKey {
     /// - Parameter onStroke: 조작 키 한 번. **뗌은 게이트와 무관하게 언제나 온다** — 아래 ★★ 참고.
     /// - Parameter wantsHops: 지금 뛰기 키(↑↓←→ · WASD)를 받는가(길건너 아잉이이고 얼어 있지 않을 때 — v0.3.67).
     /// - Parameter onHop: 뛰기 한 번(누름만 — 뛰기는 누름 한 번이 한 칸이라 뗌이 뜻이 없다).
+    /// - Parameter tankSelected: 아잉 탱크를 고른 동안 참(2026-12-07). 참이면 탱크 이동 키가 이 가지로 온다(누름은 아래 게이트까지 봐서).
+    /// - Parameter wantsTankKeys: 지금 탱크 이동 **누름**을 받는가(판이 돌고 얼어 있지 않을 때).
+    /// - Parameter onTankKey: 탱크 이동 누름/뗌. **뗌은 게이트와 무관하게 언제나 온다**(테트리스 ★★ 와 같은 이유).
     static func install(shouldConsume: @escaping @MainActor () -> Bool,
                         action: @escaping @MainActor () -> Void,
                         onEscape: @escaping @MainActor (NSWindow?) -> Bool = { _ in false },
@@ -340,14 +405,28 @@ enum MiniGameSpaceKey {
                         wantsStrokes: @escaping @MainActor () -> Bool = { false },
                         onStroke: @escaping @MainActor (Stroke) -> Void = { _ in },
                         wantsHops: @escaping @MainActor () -> Bool = { false },
-                        onHop: @escaping @MainActor (CrossyGame.Direction) -> Void = { _ in }) {
+                        onHop: @escaping @MainActor (CrossyGame.Direction) -> Void = { _ in },
+                        tankSelected: @escaping @MainActor () -> Bool = { false },
+                        wantsTankKeys: @escaping @MainActor () -> Bool = { false },
+                        onTankKey: @escaping @MainActor (TankStroke) -> Void = { _ in }) {
         remove()
         armed = action
         armedEscape = onEscape
         armedStroke = onStroke
         armedHop = onHop
+        armedTankKey = onTankKey
         // `.keyUp` 이 있어야 눌림이 안 굳는다. 스페이스·ESC 는 여전히 keyDown 만 본다(아래 `!isUp` 가드).
-        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        // `.flagsChanged` 는 탱크 이동 놓기만 쓴다(2026-12-07 — `modifierCancelsHeldMoves`). 삼키지 않고 늘 그대로 흘린다.
+        token = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
+            // ── 수식키(탱크 이동 놓기) ─────────────────────────────────────────────────────────
+            // ★ 맨 앞이어야 한다 — 아래 `event.isARepeat` 은 키 사건(keyDown · keyUp)에서만 뜻이 있고 수식키 사건에서
+            //   읽으면 예외로 앱이 죽는다. 놓기는 멱등이라 탱크가 아닌 판에서도 아무 일이 없다(화면의 `guard next != input`).
+            if event.type == .flagsChanged {
+                if modifierCancelsHeldMoves(event.modifierFlags) {
+                    MainActor.assumeIsolated { onTankKey(.releaseAll) }
+                }
+                return event
+            }
             let isUp = event.type == .keyUp
             let keyCode = event.keyCode
             let isEscape = keyCode == escapeKeyCode
@@ -360,6 +439,7 @@ enum MiniGameSpaceKey {
             // 창은 번호로 넘긴다 — NSEvent 를 메인 액터 클로저로 보내면 Swift 6 가 데이터 경쟁으로 막는다.
             let windowNumber = event.windowNumber
             let hop = hopDirection(forKeyCode: keyCode)
+            let tankBit = tankMoveBit(forKeyCode: keyCode)
             let consumed = MainActor.assumeIsolated { () -> Bool in
                 // ── 뛰기(길건너 아잉이 · v0.3.67) ───────────────────────────────────────────────
                 // 테트리스 가지보다 **앞**이다 — ↑↓←→ 가 두 표에 다 있어서, 길건너 판이 받는 동안에는 이쪽이 먹어야 한다
@@ -375,6 +455,28 @@ enum MiniGameSpaceKey {
                     // 누르고 있기는 뛰기가 아니다(한 번 누름 = 한 칸) — OS 키 반복은 삼키기만 한다.
                     guard !isRepeat else { return true }
                     onHop(hop)
+                    return true
+                }
+                // ── 탱크 이동(아잉 탱크 · 2026-12-07) ────────────────────────────────────────────
+                // 테트리스 가지보다 **앞**이다 — ↑↓←→ 가 두 표에 다 있어서, 탱크를 고른 동안에는 이쪽이 먹어야 한다
+                // (`tankSelected` 는 탱크일 때만 참이라 다른 판에서는 이 가지가 통째로 지나간다). 게이트는 엄격한 쪽이고
+                // 스페이스 쪽 게이트는 안 쓴다. 뛰기 가지 뒤인 것은 상관없다 — `wantsHops` 와 `tankSelected` 는 동시에 참일 수 없다.
+                if let tankBit, tankSelected() {
+                    let belongs = strokeBelongsToGame(NSApp.window(withWindowNumber: windowNumber),
+                                                      gameWindow: gameWindow())
+                    // ★★ 뗌은 **게이트보다 먼저, 무조건** 화면에 알린다(테트리스 가지와 같은 이유) — 게이트 뒤에 두면
+                    //    "W 를 누른 채 ESC → W 를 뗌(얼어서 누름 게이트 닫힘) → 이어하기" 에서 이동이 눌린 채 굳는다.
+                    //    수식키 가드도 뗌에는 안 건다. 화면의 해제는 멱등이라 남의 창에서 온 뗌도 안전하다.
+                    if isUp {
+                        onTankKey(TankStroke(bit: tankBit, isDown: false))
+                        return belongs
+                    }
+                    guard belongs else { return false }
+                    guard !hasModifier else { return false }
+                    // 게임 창으로 간 이동 키는 시작 카드 · 정지 중에도 **삼킨다**(받지 않아도) — 흘리면 창이 '삑' 소리를 낸다.
+                    // 누르고 있기는 OS 반복이 아니라 **눌림 상태**다 — 반복은 삼키기만 한다(이미 눌려 있다).
+                    guard !isRepeat, wantsTankKeys() else { return true }
+                    onTankKey(TankStroke(bit: tankBit, isDown: true))
                     return true
                 }
                 // ── 방향·회전·홀드(테트리스) ────────────────────────────────────────────────────
@@ -427,6 +529,7 @@ enum MiniGameSpaceKey {
         armedEscape = nil
         armedStroke = nil
         armedHop = nil
+        armedTankKey = nil
     }
 
     /// 이 키를 **다른 창에 양보하는가**(v0.3.30). 순수 판정이라 실제 창으로 잰다.
@@ -492,6 +595,8 @@ enum MiniGameSpaceKey {
     nonisolated(unsafe) private static var armedStroke: (@MainActor (Stroke) -> Void)?
     /// 같은 모니터가 쥔 뛰기 처리기(v0.3.67).
     nonisolated(unsafe) private static var armedHop: (@MainActor (CrossyGame.Direction) -> Void)?
+    /// 같은 모니터가 쥔 탱크 이동 처리기(2026-12-07).
+    nonisolated(unsafe) private static var armedTankKey: (@MainActor (TankStroke) -> Void)?
 
     #if DEBUG
     @MainActor
@@ -511,6 +616,10 @@ enum MiniGameSpaceKey {
     /// 뛰기 발화(v0.3.67) — `fireStrokeForTesting` 과 같은 규약.
     @MainActor
     static func fireHopForTesting(_ direction: CrossyGame.Direction) { armedHop?(direction) }
+
+    /// 탱크 이동 발화(2026-12-07) — `fireStrokeForTesting` 과 같은 규약.
+    @MainActor
+    static func fireTankKeyForTesting(_ stroke: TankStroke) { armedTankKey?(stroke) }
     #endif
 }
 
@@ -550,11 +659,24 @@ enum MiniGameKeyLatch {
         }
     }
 
+    /// 탱크 이동 한 번(2026-12-07). 규칙은 테트리스 눌림 키와 같다 — 뗌은 언제나(그 비트만 끈다), 누름은 얼어 있지 않을 때만.
+    static func apply(_ stroke: MiniGameSpaceKey.TankStroke, to input: inout MiniGameInput, isFrozen: Bool) {
+        guard stroke.isDown else {
+            input.tankMoveBits &= ~stroke.bit
+            return
+        }
+        guard !isFrozen else { return }
+        input.tankMoveBits |= stroke.bit & 15
+    }
+
     /// 눌린 채 판이 끝나는 **모든 출구**가 부르는 한 줄. 카운터는 건드리지 않는다(이미 지나간 사건이다).
+    /// 탱크 이동도 여기서 놓는다(2026-12-07) — 출구 ①~⑩ 이 전부 이 한 줄을 부르므로 출구마다 따로 더하지 않는다
+    /// (한 자리를 빠뜨리면 다음 판이 혼자 굴러간다).
     static func releaseAll(_ input: inout MiniGameInput) {
         input.moveLeftHeld = false
         input.moveRightHeld = false
         input.softDropHeld = false
+        input.tankMoveBits = 0
     }
 }
 
@@ -611,6 +733,8 @@ extension MiniGamePauseState {
         switch kind {
         // 길건너 아잉이(v0.3.67)도 `interrupt()` 가 그 점수로 결과를 확정한다(CrossyGame) — 접어도 기록이 남는다.
         case .tetris, .flappy, .crossy: return true
+        // 아잉 탱크(2026-12-07)도 `TankGame.interrupt()` 가 그때까지 깬 판으로 결과를 확정한다(엔진 `interrupt` → `.result`) — 기록이 남는다.
+        case .tank: return true
         case .timingBar: return false
         }
     }
@@ -632,6 +756,8 @@ struct CheckMiniGameWindowView: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 스냅샷 전용: 사이드바 대결 문의 '받은 신청' 점을 강제로 그린다(v0.3.69). 앱에서는 언제나 nil — 스토어의 네 사실로만 정한다.
     var previewInvites: MiniGameDuelInvites? = nil
+    /// 스냅샷 전용: 아잉 탱크 판을 이 상태로 연다(2026-12-07 — 렌더가 판 소개 · 놀이 중 · 지뢰 터짐 · 판 깸 · 결과를 찍는다). 앱은 언제나 nil.
+    var previewTankScreen: TankScreen? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 클릭·스페이스를 접은 입력 카운터. 게임 잎 뷰는 "늘었다"만 본다.
@@ -653,6 +779,8 @@ struct CheckMiniGameWindowView: View {
     @State private var pauseWatchdog: Task<Void, Never>?
     /// 판 도중 토큰 감시(v0.3.67 — 끝이 정해지지 않은 판만). `tokenKeeperInterval` 마다 스토어에 "토큰이 늙었으면 갈아 끼워라" 를 묻는다.
     @State private var tokenKeeper: Task<Void, Never>?
+    /// 아잉 탱크의 순위 덮개(2026-12-07 — 큰 판이라 순위 칸을 접고 [순위 보기 ›] 로 연다). 판이 돌고 있으면 열기 전에 멈춘다.
+    @State private var showsTankRanks: Bool
 
     /// 토큰 감시 간격(초). 갈아 끼우는 나이(20분)와 TTL(30분) 사이 10분 안에 스무 번 묻는다.
     static let tokenKeeperInterval: Double = 30
@@ -660,12 +788,14 @@ struct CheckMiniGameWindowView: View {
     /// - Parameter initialPause: **스냅샷·프리뷰 전용** 초기 정지 상태. 앱은 언제나 `.none` 으로 연다.
     ///   `.none` 이 아니면 `isPlaying` 도 참으로 시작한다 — 정지는 진행 중일 때만 가능한 상태이기 때문이다.
     init(store: WorkTimerStore, clipsOverflowInsteadOfScroll: Bool = false, initialPause: PauseState = .none,
-         previewInvites: MiniGameDuelInvites? = nil) {
+         previewInvites: MiniGameDuelInvites? = nil, previewTankScreen: TankScreen? = nil, previewTankRanks: Bool = false) {
         self.store = store
         self.clipsOverflowInsteadOfScroll = clipsOverflowInsteadOfScroll
         self.previewInvites = previewInvites
+        self.previewTankScreen = previewTankScreen
         _pauseState = State(initialValue: initialPause)
-        _isPlaying = State(initialValue: initialPause.isFrozen)
+        _isPlaying = State(initialValue: initialPause.isFrozen || (previewTankScreen?.isRunning ?? false))
+        _showsTankRanks = State(initialValue: previewTankRanks)
     }
 
     static let title = "미니게임"
@@ -681,6 +811,9 @@ struct CheckMiniGameWindowView: View {
     static let prizeCaption =
         "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
     static let emptyBoard = "아직 기록이 없어요 — 첫 기록의 주인공이 되세요"
+    /// 아잉 탱크 순위 바닥(상금 없음 — 설계서 §1).
+    static let tankNoPrizeCaption = "아잉 탱크는 상금 없이 순위만 겨뤄요"
+    static let tankRankRuleCaption = "깬 판이 같으면 마지막 묶음 시간이 짧은 쪽이 위예요"
     static let loadingCaption = "불러오는 중…"
     static let failedCaption = "순위를 불러오지 못했어요"
     /// 어제 챔피언 카드에 붙는 칩. 이 카드는 **1등만** 띄우므로(서버 `minigame_yesterday_winner`
@@ -690,6 +823,8 @@ struct CheckMiniGameWindowView: View {
     static let resumeAction = "이어하기"
     static let quitAction = "그만두기"
     static let noRankToday = "오늘 기록 없음"
+    /// 탱크 순위 덮개 닫기.
+    static let tankRanksClose = "순위 닫기"
 
     /// 자정 상품(루비). 서버 `public.ruby_prize_amounts()` 와 **짝인 상수**다(둘 다 {20,10,5}).
     /// 2026-09-13 에 상품이 **울트라 +10(1등만) → 루비 20·10·5(1·2·3등)** 로 바뀌었고,
@@ -714,11 +849,18 @@ struct CheckMiniGameWindowView: View {
         HStack(alignment: .top, spacing: 0) {
             gameSidebar
                 .frame(width: MiniGameWindowLayout.sidebarWidth, height: MiniGameWindowLayout.contentSize.height, alignment: .top)
-            HStack(alignment: .top, spacing: MiniGameWindowLayout.columnSpacing) {
-                gameColumn(canvas: layout.canvasSize)
-                    .frame(width: layout.canvasSize.width, alignment: .top)
-                rankColumn(visibleRows: layout.visibleRows)
-                    .frame(width: layout.rankSize.width, alignment: .top)
+            Group {
+                if store.miniGameKind == .tank {
+                    // 아잉 탱크(2026-12-07) — 놀 때 순위 칸을 접는 **큰 판**(설계서 v0.2 §0 · 시안 mac-boxy). 순위는 덮개로 연다.
+                    tankGameArea(visibleRows: layout.visibleRows)
+                } else {
+                    HStack(alignment: .top, spacing: MiniGameWindowLayout.columnSpacing) {
+                        gameColumn(canvas: layout.canvasSize)
+                            .frame(width: layout.canvasSize.width, alignment: .top)
+                        rankColumn(visibleRows: layout.visibleRows)
+                            .frame(width: layout.rankSize.width, alignment: .top)
+                    }
+                }
             }
             .padding(MiniGameWindowLayout.contentPadding)
         }
@@ -750,6 +892,8 @@ struct CheckMiniGameWindowView: View {
             notePauseClock()
             MiniGameKeyLatch.releaseAll(&input)
             cancelTokenKeeper()
+            // 게임을 바꾸거나 판을 접으면 탱크 순위 덮개도 내린다(다음 게임 화면 위에 남지 않게).
+            showsTankRanks = false
         }
         .onChange(of: store.miniGamePauseRequestToken) { _, _ in
             // 출구 ⑩ 키 상실(0.3.62). 판을 **끝내지 않고 멈춘다** — 실사용 제보 "테트리스 일시정지하고
@@ -817,7 +961,8 @@ struct CheckMiniGameWindowView: View {
             onMahjong: { store.openMahjongFromMiniGame() },
             onCrossyDuel: { store.openCrossyDuelFromMiniGame() },
             onAlkkagi: { store.openAlkkagiFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+            lockedKinds: store.miniGameLockedKinds
         )
     }
 
@@ -929,6 +1074,10 @@ struct CheckMiniGameWindowView: View {
                 } else {
                     CheckTheme.fieldFill
                 }
+            case .tank:
+                // 탱크는 이 캔버스(344×356)를 안 쓴다 — 큰 판 배치(`tankGameArea`)가 body 에서 먼저 갈린다. 이 가지는
+                // switch 를 다 채우려고만 있다(닿으면 빈 바닥 — 판을 두 번 세우지 않는다).
+                CheckTheme.fieldFill
             }
             if pauseState.isFrozen {
                 pauseOverlay
@@ -1007,6 +1156,8 @@ struct CheckMiniGameWindowView: View {
         case .tetris: return "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         // 길건너도 같은 의미론이다(`CrossyGame.interrupt` 가 그 점수로 확정) — 점수 = 간 가장 앞 줄.
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
+        // 탱크도 같은 의미론이다(`TankGame.interrupt` 가 그때까지 깬 판으로 확정) — 점수 = 깬 판 + 묶음 시간.
+        case .tank: return "지금 그만두면 여기까지 깬 판이 기록돼요"
         }
     }
 
@@ -1021,7 +1172,13 @@ struct CheckMiniGameWindowView: View {
             action: {
                 // 정지 중 스페이스는 점프가 아니다(스크림 뒤에서 판이 움직이면 정지가 아니다).
                 guard !pauseState.isFrozen else { return }
-                input.actionCount += 1
+                // 탱크의 스페이스는 **지뢰**다(시작 · 결과 카드에서는 시작 — 잎 뷰가 가른다). 클릭(발사)과 다른 칸이라
+                // 카운터를 나눈다(설계서 §7.1 ③).
+                if store.miniGameKind == .tank {
+                    input.tankMineCount &+= 1
+                } else {
+                    input.actionCount += 1
+                }
             },
             // ESC 는 **그 키가 실제로 게임 창으로 간 것일 때만** 받는다 — 스페이스와 달리 짝 게이트를 단다.
             // 게이트도 전이도 순수 값 하나(`PauseState.escaped`)가 정하고 여기는 배선뿐이다 — 판정이 이
@@ -1056,8 +1213,111 @@ struct CheckMiniGameWindowView: View {
             // 판이 도는 중이 아니어도 받는다 — 시작 카드에서 방향키로 바로 시작한다(결과 화면의 방향키는 엔진이 무시한다).
             // 얼어 있으면 안 받는다 — 스크림 뒤에서 판이 뛰면 정지가 아니다(그 키는 남의 창 몫으로 흘러간다).
             wantsHops: { store.miniGameKind == .crossy && !pauseState.isFrozen },
-            onHop: { handleHop($0) }
+            onHop: { handleHop($0) },
+            // 탱크 이동은 **탱크를 고른 동안만** 이 가지로 온다. 누름은 판이 돌고 얼어 있지 않을 때만 받는다(시작 카드의 W 는
+            // 판을 켜지 않는다 — 켜는 길은 클릭 · 스페이스). 뗌은 언제나 온다(모니터 ★★).
+            tankSelected: { store.miniGameKind == .tank },
+            wantsTankKeys: { store.miniGameKind == .tank && isPlaying && !pauseState.isFrozen },
+            onTankKey: { handleTankKey($0) }
         )
+    }
+
+    /// 모니터가 준 탱크 이동 누름/뗌. 규칙은 `MiniGameKeyLatch`(순수)에 있고 여기는 배선뿐이다 — 바뀐 게 없으면 `input` 에
+    /// 손대지 않는다(`handleStroke` 와 같은 이유: 남의 창에서 온 뗌 · 수식키 놓기가 이 창을 통째로 다시 그리지 않게).
+    private func handleTankKey(_ stroke: MiniGameSpaceKey.TankStroke) {
+        var next = input
+        MiniGameKeyLatch.apply(stroke, to: &next, isFrozen: pauseState.isFrozen)
+        guard next != input else { return }
+        input = next
+    }
+
+    // MARK: 아잉 탱크 구역(2026-12-07)
+
+    /// 큰 판 구역(672 × 442): 머리글 + [판 상자 | 상태 칸]. 순위는 덮개(`tankRankSheet`)로 연다.
+    private func tankGameArea(visibleRows: Int) -> some View {
+        ZStack(alignment: .topTrailing) {
+            VStack(spacing: 0) {
+                gameHeader
+                    .frame(height: MiniGameWindowLayout.headerHeight)
+                Color.clear.frame(height: MiniGameWindowLayout.headerSpacing)
+                tankStack
+            }
+            .frame(width: MiniGameWindowLayout.innerSize.width, height: MiniGameWindowLayout.innerSize.height, alignment: .top)
+            if showsTankRanks {
+                tankRankSheet(visibleRows: visibleRows)
+            }
+        }
+        .frame(width: MiniGameWindowLayout.innerSize.width, height: MiniGameWindowLayout.innerSize.height, alignment: .topLeading)
+    }
+
+    /// 탱크 판 + 상태 칸. 정지 스크림은 **판 상자와 같은 사각형**을 덮는다(상태 칸은 판을 보여 주지 않으니 그대로 둔다).
+    private var tankStack: some View {
+        TankGameView(
+            host: host,
+            input: input,
+            checkpoint: store.tankCheckpoint,
+            blockReason: store.miniGameBlockReason(.tank),
+            side: tankSideInfo,
+            onCheckpoint: { store.noteTankCheckpoint($0) },
+            onShowRanks: { openTankRanks() },
+            initialScreen: previewTankScreen
+        )
+        .overlay(alignment: .topLeading) {
+            if pauseState.isFrozen {
+                pauseOverlay
+                    .frame(width: TankMacLayout.boardBoxSize.width, height: TankMacLayout.boardBoxSize.height)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+        }
+        .frame(width: TankMacLayout.areaSize.width, height: TankMacLayout.areaSize.height, alignment: .topLeading)
+    }
+
+    /// 상태 칸 아래쪽 글(오늘 순위 · 최고 · 제출 안내).
+    private var tankSideInfo: TankSideInfo {
+        // 최고는 허브의 `bestScore`(로컬 · 오늘 내 행 · 역대 내 행 중 큰 쪽) — 순위 칸과 같은 숫자를 쓴다.
+        let best = bestScore
+        return TankSideInfo(
+            rankLine: myRank.map { "오늘 \($0)위" } ?? Self.noRankToday,
+            hasRank: myRank != nil,
+            bestLine: best > 0 ? "최고 " + TankScoreText.score(best) : nil,
+            notice: store.miniGameSubmitNotice
+        )
+    }
+
+    /// [순위 보기 ›] — 판이 돌고 있으면 **먼저 멈춘다**(덮개 뒤에서 판이 돌면 안 된다). 닫아도 저절로 재개하지 않는다(이어하기는 사람 몫).
+    private func openTankRanks() {
+        if isPlaying, !pauseState.isFrozen { togglePause() }
+        showsTankRanks = true
+    }
+
+    /// 순위 덮개 — 게임 구역 오른쪽에 순위 열(314)을 그대로 세운다. 바깥(흐린 판)을 누르거나 [닫기] 로 내린다.
+    private func tankRankSheet(visibleRows: Int) -> some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.opacity(0.40)
+                .contentShape(Rectangle())
+                .onTapGesture { showsTankRanks = false }
+            rankColumn(visibleRows: visibleRows)
+                .frame(width: MiniGameWindowLayout.rankWidth, height: MiniGameWindowLayout.innerSize.height, alignment: .top)
+                .padding(.horizontal, 10)
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(CheckTheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+                .overlay(alignment: .topLeading) {
+                    Button { showsTankRanks = false } label: {
+                        Label(Self.tankRanksClose, systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .frame(width: 22, height: 22)
+                            .background(Circle().fill(CheckTheme.panelElevated))
+                            .overlay(Circle().stroke(CheckTheme.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .offset(x: -11, y: -6)
+                    .accessibilityLabel(Self.tankRanksClose)
+                }
+                .shadow(color: .black.opacity(0.4), radius: 14, y: 4)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 
     /// 모니터가 준 뛰기 한 번. **누른 순서 그대로** 적는다(`MiniGameInput.recordHop`) — 잎 뷰는 `hops(since:)` 로
@@ -1268,7 +1528,7 @@ struct CheckMiniGameWindowView: View {
                 .frame(height: MiniGameWindowLayout.headerHeight)
             Color.clear.frame(height: MiniGameWindowLayout.headerSpacing)
             if showsChampionCard, let winner = store.miniGameYesterdayWinner {
-                MiniGameChampionCard(winner: winner, awardedChip: Self.awardedChip)
+                MiniGameChampionCard(winner: winner, awardedChip: Self.awardedChip, kind: store.miniGameKind)
                     .frame(height: MiniGameWindowLayout.championHeight)
                 Color.clear.frame(height: MiniGameWindowLayout.championSpacing)
             }
@@ -1276,7 +1536,14 @@ struct CheckMiniGameWindowView: View {
             Spacer(minLength: MiniGameWindowLayout.prizeSpacing)
             // 바닥 띠는 두 판 모두 **같은 크기의 카드**다 — 하나만 비우면 게임 열 하단 스트립과 한 띠로 안 읽힌다.
             Group {
-                if showsAllTime { allTimeFooter } else { prizeFooter }
+                if showsAllTime {
+                    allTimeFooter
+                } else if store.miniGameKind == .tank {
+                    // 아잉 탱크는 상금이 없다(설계서 §1 '상금 없음') — 루비 안내를 그대로 두면 거짓말이 된다.
+                    tankNoPrizeFooter
+                } else {
+                    prizeFooter
+                }
             }
             .frame(height: MiniGameWindowLayout.prizeHeight)
             // 게임 열의 하단 스트립과 **같은 줄**에서 끝난다.
@@ -1326,6 +1593,22 @@ struct CheckMiniGameWindowView: View {
             } icon: {
                 Image(systemName: players >= Self.prizeQuorum ? "checkmark.seal.fill" : "person.2.fill")
                     .foregroundStyle(players >= Self.prizeQuorum ? CheckTheme.working : CheckTheme.secondaryText)
+            }
+        }
+    }
+
+    /// 아잉 탱크 [오늘] 판의 바닥 안내(2줄 — 같은 카드 크기). 상금이 없는 게임이라 루비 · 정족수 대신 순위가 무엇으로 갈리는지를 쓴다.
+    private var tankNoPrizeFooter: some View {
+        footerCard {
+            Label {
+                Text(Self.tankNoPrizeCaption)
+            } icon: {
+                Image(systemName: "flag.checkered").foregroundStyle(CheckTheme.accent)
+            }
+            Label {
+                Text(Self.tankRankRuleCaption)
+            } icon: {
+                Image(systemName: "timer").foregroundStyle(CheckTheme.secondaryText)
             }
         }
     }
@@ -1440,7 +1723,8 @@ struct CheckMiniGameWindowView: View {
                         entry: entry.rankRowEntry,
                         center: entry.center,
                         isMe: myUserID != nil && entry.userID == myUserID,
-                        dateCaption: entry.dayCaption
+                        dateCaption: entry.dayCaption,
+                        kind: store.miniGameKind
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
                 }
@@ -1451,7 +1735,8 @@ struct CheckMiniGameWindowView: View {
                         rank: index + 1,
                         entry: entry,
                         center: entry.center,
-                        isMe: myUserID != nil && entry.userID == myUserID
+                        isMe: myUserID != nil && entry.userID == myUserID,
+                        kind: store.miniGameKind
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
                 }
@@ -1718,25 +2003,15 @@ struct MiniGameSidebar: View {
     let onAlkkagi: () -> Void
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 그룹이 막아 둔 혼자 하기 게임(자물쇠 칸 — 2026-12-07). 기본값은 빈 칸이라 옛 호출이 그대로 선다.
+    var lockedKinds: Set<MiniGameKind> = []
 
     /// 대결 문이 열려 있는가(위 잠금 규칙).
     private var doorsOpen: Bool { !isPlaying || isFrozen }
 
     var body: some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupSpacing) {
-            group(Self.soloTitle) {
-                ForEach(MiniGameKind.macCases) { kind in
-                    MiniGameSidebarRow(
-                        title: kind.title,
-                        icon: kind.icon,
-                        tint: CheckTheme.accent,
-                        isSelected: kind == selected,
-                        isEnabled: !isPlaying || isFrozen || kind == selected
-                    ) {
-                        onSelect(kind)
-                    }
-                }
-            }
+            soloGroup
             group(Self.duelTitle) {
                 // 줄 순서 = `MiniGameDuelDoor` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
                 MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll) {
@@ -1764,16 +2039,130 @@ struct MiniGameSidebar: View {
 
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
-            Text(title)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.leading, 4)
-                .frame(height: MiniGameWindowLayout.sidebarGroupTitleHeight)
-                .accessibilityAddTraits(.isHeader)
+            groupTitle(title)
             VStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
                 rows()
             }
         }
+    }
+
+    private func groupTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(CheckTheme.secondaryText)
+            .padding(.leading, 4)
+            .frame(height: MiniGameWindowLayout.sidebarGroupTitleHeight)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// 혼자 하기 — **두 칸 격자**(`MiniGameWindowLayout` 의 격자 주석). 칸 순서 = `macCases` 순서(왼쪽 → 오른쪽, 위 → 아래).
+    /// 비워 둔 칸 자리까지 묶음 높이를 잡아 같이 하기 칸이 늘 같은 y 에서 시작한다(`sidebarSoloGroupHeight`).
+    /// 그룹이 막아 둔 게임(`lockedKinds` — 지금은 탱크만 그 값을 읽는다)은 칸에 자물쇠가 붙는다. 칸은 **눌린다** —
+    /// 눌러야 판 자리에서 까닭 한 줄(어느 그룹이 막았나)을 본다(설계서 v0.2 §4 '입구에 자물쇠 + 한 줄 까닭').
+    private var soloGroup: some View {
+        let kinds = MiniGameKind.macCases
+        let columns = MiniGameWindowLayout.sidebarSoloColumns
+        let rows = stride(from: 0, to: kinds.count, by: columns).map { Array(kinds[$0..<min($0 + columns, kinds.count)]) }
+        return VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
+            groupTitle(Self.soloTitle)
+            VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarRowSpacing) {
+                ForEach(rows, id: \.first) { row in
+                    HStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
+                        ForEach(row) { kind in
+                            MiniGameSidebarCell(
+                                kind: kind,
+                                isSelected: kind == selected,
+                                isEnabled: !isPlaying || isFrozen || kind == selected,
+                                isLocked: lockedKinds.contains(kind)
+                            ) {
+                                onSelect(kind)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .frame(height: MiniGameWindowLayout.sidebarSoloGroupHeight, alignment: .top)
+    }
+}
+
+/// 사이드바 혼자 하기 **한 칸** — 아이콘 타일 20 위 + 짧은 이름(`MiniGameKind.shortTitle`) 10.5pt 한 줄, 82×42.
+/// 언덕 드라이브 갈래의 같은 이름 부품과 **같은 숫자**다(합칠 때 한쪽만 남긴다 — 이쪽은 `isLocked` 하나가 더 있다).
+///
+/// 색 규칙은 줄(`MiniGameSidebarRow`)과 **같은 숫자**다 — 고른 칸 18% 바탕 + 55% 테두리, 타일 14%(고르면 30%), 마우스 올림 흰 7%.
+/// 보이스오버 이름은 짧은 이름이 아니라 **전체 이름**(`title`)이다(막혔으면 '— 그룹이 막아 둔 게임' 이 붙는다).
+struct MiniGameSidebarCell: View {
+    let kind: MiniGameKind
+    var tint: Color = CheckTheme.accent
+    var isSelected: Bool = false
+    var isEnabled: Bool = true
+    /// 그룹이 막아 둔 게임(자물쇠 · 2026-12-07 아잉 탱크). 눌리기는 한다 — 판 자리에서 까닭을 보여 준다.
+    var isLocked: Bool = false
+    let action: () -> Void
+
+    @Environment(\.isEnabled) private var environmentEnabled
+    @State private var hovering = false
+
+    private var enabled: Bool { isEnabled && environmentEnabled }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
+
+    /// 칸 안 좌우 여백.
+    static let horizontalPadding: CGFloat = 4
+    /// 자물쇠 표시(SF Symbol).
+    static let lockSymbol = "lock.fill"
+
+    /// 짧은 이름 글자(글꼴 · 자간만 — 색은 부르는 쪽).
+    static func titleText(_ kind: MiniGameKind) -> Text {
+        Text(kind.shortTitle)
+            .font(.system(size: MiniGameWindowLayout.sidebarSoloTitleSize, weight: .semibold))
+            .tracking(-0.2)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tint.opacity(isSelected ? 0.30 : 0.14))
+                    .frame(width: MiniGameWindowLayout.sidebarSoloTileSize, height: MiniGameWindowLayout.sidebarSoloTileSize)
+                    .overlay(
+                        Image(systemName: kind.icon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(tint)
+                            .opacity(isLocked ? 0.45 : 1)
+                    )
+                    // 자물쇠는 타일 오른쪽 아래 모서리에 겹친다 — 칸 크기(82×42)와 이름 줄을 그대로 둔다(시안 칸 틀 그대로).
+                    .overlay(alignment: .bottomTrailing) {
+                        if isLocked {
+                            Image(systemName: Self.lockSymbol)
+                                .font(.system(size: 8, weight: .bold))
+                                .foregroundStyle(CheckTheme.pending)
+                                .padding(2)
+                                .background(Circle().fill(CheckTheme.fieldFill))
+                                .offset(x: 6, y: 4)
+                        }
+                    }
+                Self.titleText(kind)
+                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(isLocked ? 0.55 : 0.82))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .padding(.horizontal, Self.horizontalPadding)
+            .frame(width: MiniGameWindowLayout.sidebarSoloCellWidth, height: MiniGameWindowLayout.sidebarRowHeight)
+            .background(shape.fill(fill))
+            .overlay(shape.stroke(isSelected ? tint.opacity(0.55) : Color.clear, lineWidth: 1))
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(enabled ? 1 : 0.45)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(isLocked ? kind.title + " — " + GroupGameBlock.lockedAccessibility : kind.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var fill: Color {
+        if isSelected { return tint.opacity(0.18) }
+        return hovering && enabled ? Color.white.opacity(0.07) : Color.clear
     }
 }
 
@@ -2057,6 +2446,8 @@ private struct MiniGamePauseAction: View {
 private struct MiniGameChampionCard: View {
     let winner: MiniGameWinner
     let awardedChip: String
+    /// 점수 글자 · 칸 폭을 정하는 게임(2026-12-07 — 탱크는 "13번째 판 · 1:23.4"). nil 이면 옛 글자("N점")다.
+    var kind: MiniGameKind? = nil
 
     var body: some View {
         // ★ 열 규격은 `MiniGameRankRow` 와 **같은 숫자**다(배지/왕관 22 · 간격 7 · 앞 5 · 뒤 9 ·
@@ -2099,13 +2490,13 @@ private struct MiniGameChampionCard: View {
                     .fixedSize()
             }
             // 자리수 구분을 붙이지 않는다(gameFooter 주석 참고) — 어제 1등이 만점이면 "1,000점"이 된다.
-            Text(String(winner.score) + "점")
+            Text(MiniGameRankRow.scoreLabel(winner.score, kind: kind))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(width: MiniGameRankRow.scoreWidth, alignment: .trailing)
+                .frame(width: MiniGameRankRow.scoreWidth(for: kind), alignment: .trailing)
         }
         .padding(.leading, MiniGameRankRow.leadingPadding)
         .padding(.trailing, MiniGameRankRow.trailingPadding)
@@ -2144,6 +2535,22 @@ struct MiniGameRankRow: View {
     var isMe: Bool = false
     /// [역대] 행의 작은 날짜("9/13" — 그 점수를 처음 낸 KST 날). nil 이면 칸 자체가 없다(오늘 행).
     var dateCaption: String? = nil
+    /// 점수 글자 · 칸 폭을 정하는 게임(2026-12-07 — 탱크는 "13번째 판 · 1:23.4"). nil 이면 옛 글자("N점")다.
+    var kind: MiniGameKind? = nil
+
+    /// 순위 행 · 어제 1등의 점수 글자 한 벌. 게임을 알면 `MiniGameKind.scoreText`(앞 넷은 지금 글자 그대로 "1000점"), 모르면 옛 "N점".
+    static func scoreLabel(_ score: Int, kind: MiniGameKind?) -> String {
+        kind?.scoreText(score) ?? String(score) + "점"
+    }
+
+    /// 탱크 점수 칸 폭. "20번째 판 · 12:34.5"(가장 긴 꼴)가 caption bold 로 ≈104pt — 66 에 넣으면 0.8 배로도 모자라
+    /// 행마다 글자 크기가 갈린다(`scoreWidth` 주석의 그 사고). 대가는 이름 칸이다: 172 − (112 − 66) = 126pt.
+    static let tankScoreWidth: CGFloat = 112
+
+    /// 이 게임의 점수 칸 폭(어제 1등 카드가 같은 함수를 읽는다 — 두 카드의 점수 오른쪽 끝이 한 줄로 선다).
+    static func scoreWidth(for kind: MiniGameKind?) -> CGFloat {
+        kind == .tank ? tankScoreWidth : scoreWidth
+    }
 
     private var medal: Color? { MiniGameMedal.color(rank: rank) }
 
@@ -2178,13 +2585,13 @@ struct MiniGameRankRow: View {
             }
             // String(...) 인 이유: 보간(`"\(entry.bestScore)점"`)은 로캘 자리수 구분을 붙여 만점에서
             // "1,000점"이 된다 — 이 46pt 예산이 재던 글자보다 넓고, 게임 쪽 "1000" 표기와도 갈린다.
-            Text(String(entry.bestScore) + "점")
+            Text(Self.scoreLabel(entry.bestScore, kind: kind))
                 .font(.caption.weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(width: Self.scoreWidth, alignment: .trailing)
+                .frame(width: Self.scoreWidth(for: kind), alignment: .trailing)
         }
         .padding(.leading, Self.leadingPadding)
         .padding(.trailing, Self.trailingPadding)

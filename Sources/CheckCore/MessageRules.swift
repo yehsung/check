@@ -410,3 +410,49 @@ package enum MessageThreadBuilder {
     //   되므로 그쪽도 함께 걷었다(이 저장소는 죽은 가지를 남기지 않는다).
     //   되살려야 할 날이 오면 `dayLabel`/`clockText` 위에 다시 세우면 된다 — 그 둘은 살아 있다.
 }
+
+/// 대화 목록 줄 오른쪽 위 시각 — 세 기기 공용 정답(F16 · 12-08 대표 #d_xmRAvukTIJBd "오늘 시각은 13:58, 탈퇴한 사람은 '탈' 글자").
+/// 안드로이드 판 14 가 정본을 먼저 세웠다(`ChatListTime.kt`). 정답표 `Tests/checkTests/Fixtures/chat-list-time/cases.tsv`(18줄 · `expected_24h` 열)를
+/// 세 기기가 같이 읽는다.
+///
+/// - 달력은 **한국 시각(Asia/Seoul)** — 기기 시간대와 상관없다(`calendar` 기본값. 이 안에서 `.current` 를 읽지 않는다).
+/// - 글 날짜 ≥ 오늘 → `13:58`(24시간제 · 말풍선 곁 시각 `MessageThreadBuilder.clockText` 와 같은 함수). 글 날짜가 오늘보다 **뒤**여도(기기 시계가 느릴 때) 시각.
+/// - 하루 전 → `어제`(해가 바뀌어도 어제가 먼저).
+/// - 같은 해 → `M월 d일`(앞 0 없음).
+/// - 다른 해 → `yyyy. M. d.`(점 · 띄어쓰기 · 끝 점).
+///
+/// 쓰는 자리: 1:1 대화 목록 줄 · 그룹 대화방 목록 줄. 쓰지 않는 자리: 말풍선 곁 시각 · 날짜 줄 · 콕 찌르기 · 제보 · 가입 요청의 상대 시각('방금' · 'N분 전').
+package enum ChatListTime {
+    /// 한국 시각 그레고리력. 지역 설정(달력 종류 · 주 시작)에 끌려가지 않게 식별자를 못 박는다.
+    package static let calendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Seoul") ?? TimeZone(secondsFromGMT: 9 * 3600)!
+        return calendar
+    }()
+
+    package static func text(date: Date, now: Date, calendar: Calendar = ChatListTime.calendar) -> String {
+        let day = calendar.startOfDay(for: date)
+        let today = calendar.startOfDay(for: now)
+        if day >= today { return MessageThreadBuilder.clockText(date, calendar: calendar) }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: today), day == yesterday { return "어제" }
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = parts.year ?? 0, month = parts.month ?? 0, dayOfMonth = parts.day ?? 0
+        if year == calendar.component(.year, from: now) { return "\(month)월 \(dayOfMonth)일" }
+        return "\(year). \(month). \(dayOfMonth)."
+    }
+}
+
+/// 탈퇴한 사람 얼굴 — 세 기기 '탈' 이니셜 원(F16 · 12-08 대표 #d_xmRAvukTIJBd · 안드로이드 판 14 `DeletedPersonAvatar` 가 먼저).
+///
+/// 자리 셋: 1:1 대화 목록 줄 · 1:1 대화 머리(와 받은 말풍선 곁 얼굴) · 그룹 대화방 보낸 사람. 이름은 `탈퇴한 사용자`(글자 '탈' · 색 씨앗도 이 이름).
+/// **사진 · 캐릭터 표를 보지 않는다** — 기기의 캐릭터 표에 탈퇴한 사람의 옛 착용값이 남아 있어도 캐릭터가 서지 않게, 얼굴 표를 찾는 열쇠와
+/// 사진 주소를 여기서 비운다. 그대로 두는 자리: 마작 판 도중 탈퇴 자리(J3) · 게임 판 · 순위.
+package enum DeletedPersonFace {
+    package static let name = MessageNoticeText.deletedPeerName
+
+    /// 얼굴 표(`AppUserCharacterDirectory`)를 찾을 열쇠. 탈퇴한 사람이면 nil.
+    package static func lookupUserID(_ userID: String?, deleted: Bool) -> String? { deleted ? nil : userID }
+
+    /// 올린 사진 주소. 탈퇴한 사람이면 nil.
+    package static func photoURL(_ url: URL?, deleted: Bool) -> URL? { deleted ? nil : url }
+}

@@ -75,6 +75,15 @@ package enum GamesHillDuelText {
         let left = max(0, seconds ?? (finished ? 0 : 180))
         return "\(left / 60):" + String(format: "%02d", left % 60)
     }
+    /// 판 아래 줄 상대 상태 칩 — 달리는 중이 아니면 '상대 …'(맥 상대 카드 상태 줄과 같은 낱말 `HillDuelNoticeText.stat*`). 달리는 중 · 모름은 nil.
+    package static func opponentStatusLine(_ status: HillGame.DuelStatus?) -> String? {
+        switch status {
+        case .respawning?: return "상대 " + HillDuelNoticeText.statCrashed
+        case .outOfCoffee?: return "상대 " + HillDuelNoticeText.statOut
+        case .finished?: return "상대 " + HillDuelNoticeText.statGoal
+        case .running?, nil: return nil
+        }
+    }
     package static func crashes(me: Int, opponent: Int, opponentName: String) -> String {
         "넘어진 횟수 나 \(me) · \(opponentName) \(opponent)"
     }

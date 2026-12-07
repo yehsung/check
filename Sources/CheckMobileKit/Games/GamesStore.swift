@@ -155,6 +155,14 @@ package final class GamesStore {
     /// 아잉 언덕 드라이브 1:1 화면(로비 · 준비 · 3-2-1 · 판 · 결과)이 떠 있다. `appDidBecomeActive` 가 이 값으로 갈린다 — 거짓인데 `windowDidShow()` 를
     /// 부르면 **보이지 않는 판의 준비 보고**가 나간다(코어: 준비 = 창이 보일 때 첫 보고).
     package private(set) var isHillDuelScreenVisible = false
+    /// 언덕 드라이브 1:1 판이 처음 진행 중으로 넘어간 순간(`onMatchStarted` — 코어는 판마다 **한 번만** 부른다) 앱이 뒤에 있어 화면을 못 쌓은 판 id.
+    /// 돌아왔을 때 그 판이 아직 이 기기 판으로 흐르고 화면이 없으면 그때 쌓는다 — 안 그러면 판 화면이 끝내 안 서서 준비 보고가 안 나가고
+    /// 준비 30초 뒤 no_show 로 닫힌다(사용자는 수락된 줄도 모른다). 맥은 창을 가려도 열어 두므로 이 장부가 없다.
+    package private(set) var pendingHillDuelPresentID: String?
+    /// 손가락이 쥐고 있는 언덕 1:1 페달(화면 값 — 코어 `gasHeld` · `brakeHeld` 와 다를 수 있다). 코어는 듣지 않는 동안(상대 준비 기다림)의
+    /// 누름을 버린다(규칙 (10) — 출발 전 누름은 3-2-1 동안의 페달 값만). 손가락을 댄 채 3-2-1 로 넘어가면 그 손가락은 '누름'을 다시 내지 않는다
+    /// (맥 키는 누른 채면 되풀이되지만 손가락은 한 번뿐) — 그래서 판 화면이 매 장 `syncHillDuelPedals()` 로 쥔 페달을 다시 건넨다.
+    @ObservationIgnored package private(set) var hillDuelHeldPedals: Set<GamesHillPedal> = []
     /// 방장이 방을 떠나려 한다 — 화면이 띄울 "방이 닫혀요" 확인(`rummyDepartureAllowed`).
     package private(set) var rummyDeparturePrompt: RummyCloseDecision?
     /// 수락하면 원래 가려던 곳으로 가는 일.
@@ -487,8 +495,12 @@ package final class GamesStore {
     ///  · 화면이 보이는데 창이 안 섰으면: `windowDidShow()`(문 · 로비 · 판 state 를 그 자리에서 읽는다 — `handleSignal` 을 겹치지 않는다).
     ///  · 화면은 없는데 판이 흐르면(다른 탭으로 옮김): 판 state 를 곧바로(`handleSignal`) — 로비 스로틀(20초)에 맡기면 끝난 판을 늦게 안다.
     ///  · 그 밖: 가벼운 로비(문을 먼저 본다 — 닫혀 있으면 로비를 부르지 않는다).
+    ///  · 화면이 없는데 **뒤에 있는 동안 시작된 이 기기 판**이면(`pendingHillDuelPresentID`): 화면을 쌓는다 — 화면이 서면 `windowDidShow` 가
+    ///    문 · 로비 · 판 state 를 읽고 준비를 낸다(여기서 `handleSignal` 을 겹치지 않는다). 사용자가 스스로 떠난 판은 끌어 올리지 않는다.
     private func hillDuelDidBecomeActive() {
         let hillDuel = context.hillDuel
+        let pending = pendingHillDuelPresentID
+        pendingHillDuelPresentID = nil
         if isHillDuelScreenVisible {
             if hillDuel.isWindowVisible {
                 hillDuel.windowOcclusionDidChange(visible: true)
@@ -497,7 +509,11 @@ package final class GamesStore {
                 hillDuel.windowDidShow()
             }
         } else if let match = hillDuel.match, !match.isFinished {
-            hillDuel.handleSignal()
+            if let pending, pending == match.id, !match.otherDevice {
+                presentHillDuelScreen()
+            } else {
+                hillDuel.handleSignal()
+            }
         } else {
             hillDuel.refreshLobbyIfStale()
         }
@@ -509,7 +525,7 @@ package final class GamesStore {
         miniGames.appWillResignActive()
         // 언덕 드라이브 1:1 페달 굳음 막기: 전화 · 제어 센터 · 앱 전환기가 손가락을 가져가면 `@GestureState` 가 놓음을 못 건넬 수 있다 —
         // 밟힌 채 남은 가속이 판이 끝날 때까지 차를 민다. 판은 멈추지 않는다(서버 시계) — 페달만 놓는다.
-        context.hillDuel.releasePedals()
+        releaseHillDuelPedals()
     }
 
     /// 장면이 앞으로 왔다(`.inactive` 에서 돌아왔을 때도 온다). 얼어 있던 판의 상한을 재고 토큰을 챙긴다 — 자동으로 풀지는 않는다.
@@ -567,7 +583,7 @@ package final class GamesStore {
         }
         // 언덕 드라이브 1:1 도 **가림**이다(로비 폴링만 쉰다 — 결과 카드는 접지 않는다). ★ 판은 멈추지 않는다: iOS 가 판 루프를 재우면 보고가 끊기고
         // 서버가 15초 침묵으로 내 패(disconnect)로 닫는다 — 화면이 판 중에 그 사실을 말한다(`GamesHillDuelText.leaveWarning`). 페달은 놓는다.
-        context.hillDuel.releasePedals()
+        releaseHillDuelPedals()
         if isHillDuelScreenVisible, context.hillDuel.isWindowVisible {
             context.hillDuel.windowOcclusionDidChange(visible: false)
         }
@@ -584,6 +600,8 @@ package final class GamesStore {
         isAlkkagiScreenVisible = false
         isMahjongScreenVisible = false
         isHillDuelScreenVisible = false
+        pendingHillDuelPresentID = nil
+        hillDuelHeldPedals = []
         mahjongDismissedMatchID = nil
         rummyFinalBoardMatchID = nil
         rummyDeparturePrompt = nil
@@ -1411,6 +1429,14 @@ package final class GamesStore {
 
     package var hillDuel: HillDuelStore { context.hillDuel }
 
+    /// 게임 탭의 언덕 1:1 카드가 서는가 — 문(`hill_duel_ios_min_build`)이 열렸거나, 문이 닫혔어도 **이 기기가 두는 판이 흐르는 동안**.
+    /// 되돌리기(계약 §11)로 판 중에 문이 닫히면 진행 중 판은 DB 보고로 끝까지 가는데, 카드가 숨으면 판 화면을 떠난 사람이 돌아갈 입구가 없어
+    /// 손 놓은 차로 남은 시간을 그대로 진다. 받은 신청 칩 · 탭 배지는 그대로 문을 따른다(`visibleInvites` — 문이 닫히면 0).
+    package var showsHillDuelCard: Bool {
+        let duel = context.hillDuel
+        return duel.doorOpen || duel.holdsActivity
+    }
+
     /// 차단 거울(맥 `WorkTimerStore` 의 `hillDuel.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길). 코어 id 는 소문자라 소문자로 맞춘다.
     package func syncHillDuelHiddenPeers() {
         let hidden = Set((context.links.messages?.hiddenBlockedPeerIDs ?? []).map { $0.lowercased() })
@@ -1422,6 +1448,7 @@ package final class GamesStore {
     package func hillDuelScreenDidAppear() {
         let store = context.hillDuel
         isHillDuelScreenVisible = true
+        pendingHillDuelPresentID = nil
         syncHillDuelHiddenPeers()
         if isAppActive {
             store.openWindow()
@@ -1435,12 +1462,43 @@ package final class GamesStore {
     package func hillDuelScreenDidDisappear() {
         guard isHillDuelScreenVisible else { return }
         isHillDuelScreenVisible = false
+        hillDuelHeldPedals = []
         context.hillDuel.windowDidHide()
         context.hillDuel.windowDidClose()
     }
 
+    /// 판 화면 페달 한 번(손가락 닿음 · 뗌). 쥔 값을 적고 코어에 건넨다 — 코어가 지금 안 들으면(준비 기다림) 누름은 버려지고 쥔 값만 남는다.
+    package func setHillDuelPedal(_ pedal: GamesHillPedal, pressed: Bool) {
+        if pressed { hillDuelHeldPedals.insert(pedal) } else { hillDuelHeldPedals.remove(pedal) }
+        context.hillDuel.pedal(gas: pedal == .gas, down: pressed)
+    }
+
+    /// 판 화면이 매 장 부른다 — 손가락이 쥔 페달인데 코어가 놓은 채면(듣지 않던 때 누름 · 새 판이 페달을 내림) 페달이 듣는 지금 다시 누른다.
+    /// 관찰 값을 바꾸지 않는다(코어 페달 값은 관찰 밖) — 그리기 중 불러도 된다.
+    package func syncHillDuelPedals() {
+        guard !hillDuelHeldPedals.isEmpty else { return }
+        let duel = context.hillDuel
+        // 내 판이 끝났으면(결승 · 커피 끝 · 3분 — 판정 기다림) 다시 누르지 않는다(코어가 끝에서 놓은 페달을 손가락이 되살리지 않게).
+        guard duel.acceptsPedals, duel.game?.endReason == nil else { return }
+        if hillDuelHeldPedals.contains(.gas), !duel.gasHeld { duel.pedal(gas: true, down: true) }
+        if hillDuelHeldPedals.contains(.brake), !duel.brakeHeld { duel.pedal(gas: false, down: true) }
+    }
+
+    /// 페달 둘을 놓는다(페달 줄이 사라짐 · 앱 비활성 · 내림 · 화면 떠남) — 쥔 값과 코어를 함께.
+    package func releaseHillDuelPedals() {
+        hillDuelHeldPedals = []
+        context.hillDuel.releasePedals()
+    }
+
+    /// 판 화면을 쌓는다(수락 응답 · 판이 처음 진행 중으로 넘어감 · 돌아왔을 때 미뤄 둔 판). 앱이 뒤에 있으면 쌓지 않고 판 id 를 적어 둔다
+    /// (`pendingHillDuelPresentID` — 돌아올 때 `hillDuelDidBecomeActive` 가 그 판이 아직 흐르면 쌓는다).
     private func presentHillDuelScreen() {
-        guard isAppActive, context.session.isSignedIn, !isHillDuelScreenVisible else { return }
+        guard context.session.isSignedIn, !isHillDuelScreenVisible else { return }
+        guard isAppActive else {
+            pendingHillDuelPresentID = context.hillDuel.match?.id
+            return
+        }
+        pendingHillDuelPresentID = nil
         let router = context.router
         router.selectedTab = .games
         router.popToRoot(.games)

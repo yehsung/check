@@ -174,8 +174,9 @@ package enum GamesHillDuelOverlay: Equatable, Sendable {
     package static func resolve(shot: HillDuelSnapshot, otherDevice: Bool, connectionTrouble: Bool) -> GamesHillDuelOverlay {
         switch shot.screen {
         case .waiting:
-            return .waiting(title: otherDevice ? HillDuelNoticeText.otherDevice : HillDuelNoticeText.waitingReady,
-                            subtitle: HillDuelNoticeText.getReady)
+            // 다른 기기 판은 이 기기에 엔진이 없어 판 내내 이 겹이다 — '곧 출발해요'를 붙이면 이미 달리는 판에도 거짓말이 된다.
+            if otherDevice { return .waiting(title: HillDuelNoticeText.otherDevice, subtitle: nil) }
+            return .waiting(title: HillDuelNoticeText.waitingReady, subtitle: HillDuelNoticeText.getReady)
         case .countdown:
             let n = Int((shot.countdown ?? 0).rounded(.up))
             return .countdown(n > 0 ? "\(n)" : HillDuelNoticeText.go)
@@ -499,6 +500,9 @@ struct GamesHillDuelMatchModel {
         GamesHillDuelOverlay.resolve(shot: shot, otherDevice: otherDevice, connectionTrouble: connectionTrouble)
     }
 
+    /// 판 아래 줄의 상대 상태 칩(달리는 중이면 nil — 차이는 진행 카드 칩이 말한다).
+    var opponentStatusLine: String? { GamesHillDuelText.opponentStatusLine(shot.opponentStatus) }
+
     /// 지금 시각의 판 한 장(폰 판 화면 · 렌더 시험이 같은 길로 만든다). 그리기 전에 엔진 · 유령을 `now` 로 민다
     /// (관찰 대상이 아닌 장부만 바뀐다 — 그리기 중 불러도 된다).
     @MainActor
@@ -534,6 +538,8 @@ struct GamesHillDuelMatchBody: View {
         VStack(spacing: 10) {
             GamesHillDuelProgressCard(shot: model.shot, opponentName: model.opponentName, myCharacter: model.myCharacter,
                                       opponentCharacter: model.opponentCharacter)
+            // 판 그림만 늘고 준다: 넉넉하면 폭 × 302/292, 높이가 모자라면(작은 폰 · 아래 줄이 길어짐) 비율을 지키며 줄어 가운데 선다 —
+            // 진행 카드 · 넘어진 횟수 · 페달 줄은 제 키를 지킨다(SE 375×667 에서 페달 줄 · 경고가 화면 밖으로 밀리던 자리).
             ZStack {
                 GamesHillDuelStage(game: model.game, shot: model.shot, ghost: model.ghost, opponentName: model.opponentName,
                                    overlay: model.overlay)
@@ -547,19 +553,70 @@ struct GamesHillDuelMatchBody: View {
                         .padding(.horizontal, 12)
                 }
             }
-            .frame(width: width, height: height)
-            Text(GamesHillDuelText.crashes(me: model.shot.myCrashes, opponent: model.shot.opponentCrashes,
-                                           opponentName: model.opponentName))
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            .aspectRatio(MiniGameCanvas.logicalWidth / MiniGameCanvas.logicalHeight, contentMode: .fit)
+            .frame(maxWidth: width, idealHeight: height, maxHeight: height)
+            HStack(spacing: 8) {
+                Text(GamesHillDuelText.crashes(me: model.shot.myCrashes, opponent: model.shot.opponentCrashes,
+                                               opponentName: model.opponentName))
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // 상대가 달리는 중이 아니면(넘어짐 · 커피 끝 · 결승) 그 상태 — 맥은 오른쪽 상대 카드의 상태 줄이 말한다. 유령이 화면 밖이어도
+                // '상대 커피 끝'(남은 시간 동안 더 가면 이긴다)을 알게. 어두운 판 칩이라 두 모드 모두 유령 색 글자가 읽힌다.
+                if !finished, let status = model.opponentStatusLine {
+                    Text(status)
+                        .font(.system(size: 11, weight: .heavy))
+                        .foregroundStyle(GamesHillDuelPalette.ghost.color(1))
+                        .lineLimit(1)
+                        .padding(.horizontal, 9).frame(height: 22)
+                        .background(Capsule().fill(GamesHillDuelPalette.board))
+                        .fixedSize()
+                }
+            }
+            // 칩이 서고 사라져도 줄 키가 같다(칩 22pt) — 상대가 넘어질 때마다 페달 줄이 들썩이지 않게.
+            .frame(minHeight: 22)
             if !model.otherDevice, !finished {
                 GamesHillPedalRow(gasHeld: model.gasHeld, brakeHeld: model.brakeHeld, onPedal: onPedal, onRelease: onRelease)
                     // 듣지 않는 페달은 흐리게(준비 기다림 · 판정 기다림). 출발 전 3-2-1 은 듣는다 — 페달 값만 쥐고 출발은 start_at 이 낸다.
                     .opacity(model.acceptsPedals ? 1 : 0.45)
             }
+        }
+        .frame(width: width)
+    }
+}
+
+// MARK: - 판 화면 한 열(몸통 + 끝난 판 밑 받은 신청 + 경고)
+
+/// 폰 판 화면 한 열 — 판 화면(`GamesHillDuelMatchScreen`)과 렌더 시험이 **같은 배치**를 쓴다.
+/// 몸통이 남는 높이를 먼저 갖는다(`layoutPriority`) — 아래 받은 신청 · 경고는 제 키를 지키고, 모자라면 몸통 안 판 그림이 줄어든다.
+/// `extra` = 끝난 판 밑에 세우는 받은 신청(다시 하기 — 폰은 사진 카드, 판 화면만 넣는다). 탭 막대가 숨은 판 화면이라 넣지 않으면
+/// 결과를 보는 동안 온 다시 하기 신청이 로비로 나가기 전엔 어디에도 안 보인다(60초면 만료).
+struct GamesHillDuelMatchColumn<Extra: View>: View {
+    let model: GamesHillDuelMatchModel
+    let width: CGFloat
+    let onPedal: (GamesHillPedal, Bool) -> Void
+    let onRelease: () -> Void
+    let onBack: () -> Void
+    @ViewBuilder var extra: Extra
+
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let live = model.shot.screen != .finished && !model.otherDevice
+        VStack(spacing: 10) {
+            GamesHillDuelMatchBody(model: model, width: width, onPedal: onPedal, onRelease: onRelease, onBack: onBack)
+                .layoutPriority(1)
+            extra
+            if live {
+                Text(GamesHillDuelText.leaveWarning)
+                    .font(.caption)
+                    .foregroundStyle(GamesHillDuelPalette.color(MobileThemePalette.label2, scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer(minLength: 0)
         }
         .frame(width: width)
     }

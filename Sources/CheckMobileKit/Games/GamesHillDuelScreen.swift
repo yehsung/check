@@ -174,27 +174,24 @@ struct GamesHillDuelMatchScreen: View {
 
     var body: some View {
         let duel = store.hillDuel
+        // 끝난 판은 그림이 멈춰 있다 — 매 화면 주사(120Hz)로 다시 그리지 않는다(결과 카드 · 받은 신청은 관찰 값으로 바뀐다).
+        let finished = duel.match?.isFinished ?? false
         GeometryReader { geo in
             let width = max(0, geo.size.width - MobileTheme.sideMargin * 2)
-            TimelineView(.animation) { _ in
+            TimelineView(.animation(paused: finished)) { _ in
+                // 손가락이 쥔 페달을 코어가 듣기 시작했으면(3-2-1) 다시 건넨다(`syncHillDuelPedals` — 준비 기다림 중 누름은 코어가 버렸다).
+                let _ = store.syncHillDuelPedals()
                 let model = GamesHillDuelMatchModel.make(duel, now: duel.uptime(), myCharacter: myCharacter)
-                let live = model.shot.screen != .finished && !model.otherDevice
-                VStack(spacing: 10) {
-                    GamesHillDuelMatchBody(
-                        model: model, width: width,
-                        onPedal: { pedal, pressed in duel.pedal(gas: pedal == .gas, down: pressed) },
-                        onRelease: { duel.releasePedals() },
-                        onBack: { duel.backToLobby() })
-                    if live {
-                        Text(GamesHillDuelText.leaveWarning)
-                            .font(.caption)
-                            .foregroundStyle(MobileTheme.label2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                GamesHillDuelMatchColumn(
+                    model: model, width: width,
+                    onPedal: { pedal, pressed in store.setHillDuelPedal(pedal, pressed: pressed) },
+                    onRelease: { store.releaseHillDuelPedals() },
+                    onBack: { duel.backToLobby() }
+                ) {
+                    if model.shot.screen == .finished {
+                        rematchInvites
                     }
-                    Spacer(minLength: 0)
                 }
-                .frame(width: width)
                 .padding(.horizontal, MobileTheme.sideMargin)
                 .padding(.top, 4)
             }
@@ -217,7 +214,37 @@ struct GamesHillDuelMatchScreen: View {
         // 페달 굳음 막기: 앱이 비활성으로 가면(전화 · 제어 센터 · 앱 전환기) 손가락의 놓음이 안 올 수 있다 — 여기서도 놓는다
         // (앱 모델 `sceneWillResignActive` 와 짝 — 둘 중 하나만 와도 풀린다).
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { duel.releasePedals() }
+            if phase != .active { store.releaseHillDuelPedals() }
+        }
+    }
+
+    /// 결과를 보는 동안 온 받은 신청(다시 하기). 탭 막대가 숨은 판 화면이라 여기 없으면 로비로 나가기 전엔 안 보인다 — 수락하면 코어가
+    /// 새 판으로 바꿔 이 화면이 그대로 준비 · 3-2-1 로 넘어간다. 남은 초는 1초마다 다시 쓴다(위 그림 시계는 끝난 판에서 멈춘다).
+    @ViewBuilder
+    private var rematchInvites: some View {
+        let duel = store.hillDuel
+        // 한 장만(가장 먼저 온 것) — 두 장이면 작은 폰에서 결과 카드보다 판 그림이 낮아진다. 나머지는 로비의 받은 신청에 있다.
+        let incoming = Array(duel.visibleInvites.prefix(1))
+        if !incoming.isEmpty {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                let nowMs = duel.estimatedServerNowMs
+                let blockedBy = store.hillDuelEntryBlock
+                // 머리 글 없이 카드만(카드 제목이 '…님의 신청') — 작은 폰에서 결과 카드가 든 판 그림 칸을 덜 줄인다.
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(incoming) { row in
+                        let canAccept = blockedBy == nil && !duel.isWorking && !duel.updateRequired
+                            && (store.rubyBalance.map { $0 >= row.stake } ?? true)
+                        GamesHillDuelInviteCard(
+                            row: row, serverNowMs: nowMs, canAccept: canAccept, isWorking: duel.isWorking,
+                            avatar: PersonAvatar(name: HillDuelNoticeText.displayName(row.from?.displayName),
+                                                 colorSeed: row.from?.id ?? row.matchId,
+                                                 url: row.from?.avatarUrl.flatMap(URL.init(string:)), userID: row.from?.id, size: 44,
+                                                 characterHint: row.from?.character),
+                            onAccept: { Task { await duel.respond(matchID: row.matchId, accept: true) } },
+                            onDecline: { Task { await duel.respond(matchID: row.matchId, accept: false) } })
+                    }
+                }
+            }
         }
     }
 }

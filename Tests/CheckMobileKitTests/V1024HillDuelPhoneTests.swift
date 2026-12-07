@@ -451,4 +451,193 @@ struct V1024HillDuelPhoneWiringTests {
         #expect(!MobileRealtimeRunner.isDuelRoomGameSignal(.drain))
         #expect(RealtimeLinkConstants.hillDuelBroadcastEvent == HillDuelWire.broadcastEvent)
     }
+
+    // MARK: - 검토 고침(12-07)
+
+    /// 없으면: 수락된 판이 앱이 뒤에 있는 동안 서면(`onMatchStarted` 는 판마다 **한 번**) 돌아와도 판 화면이 끝내 안 서서
+    /// 준비 보고가 안 나가고 준비 30초 뒤 no_show 로 닫힌다 — 사용자는 수락된 줄도 모른다.
+    @Test("뒤에 있는 동안 선 판: 돌아오면 판 화면을 한 장 쌓는다(기준선: 다른 기기 판 · 그사이 끝난 판은 안 쌓는다)",
+          arguments: ["this", "other", "endedWhileAway"])
+    func matchStartedInBackgroundPresentsOnReturn(kind: String) async throws {
+        let harness = await hdpSignedIn("bg-start-\(kind)")
+        defer { Task { await harness.tearDown() } }
+        let duel = harness.model.hillDuel
+        let games = harness.games
+        let router = harness.model.router
+        let nowMs = Double(harness.serverNowMs)
+        let device = kind == "other" ? "other" : "this"
+        let active = hdpStateJSON(nowMs: nowMs, meReady: false, opReady: false, meSeq: 0, myDevice: device, me: GamesHarness.userID)
+        let ended = hdpStateJSON(status: "finished", nowMs: nowMs, opReady: false, result: "void", reason: "no_show", myDevice: device,
+                                 me: GamesHarness.userID)
+        let served = kind == "endedWhileAway" ? ended : active
+        harness.server.setDefault("hill_duel_state") { _ in .json(hdpAction(state: served)) }
+        router.selectedTab = .me
+        harness.model.sceneWillResignActive()
+        harness.model.sceneDidEnterBackground()
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, active))
+        #expect(duel.match?.id == hdpMatch && duel.holdsActivity == (device == "this"))
+        #expect(router.selectedTab == .me && router.path(for: .games).isEmpty, "뒤에 있는데 화면을 쌓았다")
+        if kind == "endedWhileAway" {
+            duel.applyState(try hdpDecode(HillDuelStatePayload.self, ended))
+            #expect(duel.match?.isFinished == true)
+        }
+        harness.model.sceneDidBecomeActive()
+        await harness.barrier()
+        if kind == "this" {
+            #expect(router.selectedTab == .games && router.path(for: .games).count == 1, "돌아왔는데 판 화면이 안 섰다 — 준비 30초를 흘린다")
+            games.hillDuelScreenDidAppear()
+            #expect(await baseWaitUntil { harness.server.requests("hill_duel_report").contains { $0.bodyText.contains(hdpMatch) } },
+                    "화면이 섰는데 준비 보고가 안 나갔다")
+            // 한 번 더 내렸다 올려도 화면은 한 장(미뤄 둔 판은 한 번만 쌓는다).
+            harness.model.sceneWillResignActive()
+            harness.model.sceneDidEnterBackground()
+            harness.model.sceneDidBecomeActive()
+            await harness.barrier()
+            #expect(router.path(for: .games).count == 1, "돌아올 때마다 화면을 또 쌓았다")
+        } else {
+            #expect(router.selectedTab == .me && router.path(for: .games).isEmpty,
+                    kind == "other" ? "같은 계정 다른 기기의 판이 폰 화면을 끌어 올렸다" : "그사이 끝난 판의 화면을 쌓았다")
+        }
+    }
+
+    /// 없으면: 판 중에 문이 닫히면(되돌리기 §11) 진행 중 판은 끝까지 가는데 게임 탭 카드가 숨어, 판 화면을 떠난 사람이 돌아갈 입구가 없다.
+    @Test("문이 닫혀도 이 기기 판이 흐르는 동안은 게임 탭 카드가 남는다(기준선: 판 없음 · 다른 기기 판 · 끝난 판이면 숨는다 · 신청 · 배지는 계속 0)")
+    func closedDoorKeepsCardDuringOwnMatch() async throws {
+        let harness = await hdpSignedIn("door-live", door: 2, incoming: true)
+        defer { Task { await harness.tearDown() } }
+        let duel = harness.model.hillDuel
+        let games = harness.games
+        await duel.refreshDoor(force: true)
+        await duel.loadLobby(users: false)
+        #expect(!duel.doorOpen && !games.showsHillDuelCard, "★ 기준선: 문이 닫혔고 판이 없으면 숨는다")
+        let nowMs = Double(harness.serverNowMs)
+        let other = "dddddddd-0000-4000-8000-0000000000dd"
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: nowMs, startMs: nowMs, myDevice: "other", matchID: other,
+                                                                              me: GamesHarness.userID)))
+        #expect(duel.match?.otherDevice == true && !games.showsHillDuelCard, "같은 계정 다른 기기 판인데 폰 카드가 섰다")
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: nowMs, startMs: nowMs, me: GamesHarness.userID)))
+        #expect(duel.match?.id == hdpMatch && games.showsHillDuelCard, "이 기기 판이 흐르는데 카드가 숨었다 — 판으로 돌아갈 입구가 없다")
+        #expect(duel.visibleInvites.isEmpty && games.badgeCount == 0, "문이 닫혔는데 받은 신청 · 배지가 보인다")
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(
+            status: "finished", nowMs: nowMs, startMs: nowMs - 60_000, result: "challenger_win", winner: GamesHarness.userID, reason: "goal",
+            me: GamesHarness.userID)))
+        #expect(duel.match?.isFinished == true && !games.showsHillDuelCard, "끝난 판인데 닫힌 문의 카드가 남았다")
+    }
+
+    /// 없으면: 상대 준비를 기다리는 동안 가속에 손가락을 대고 있으면(코어가 그 누름을 버린다) 3-2-1 · 출발 뒤에도 차가 안 간다 —
+    /// 손가락은 '누름'을 다시 내지 않는다(맥 키는 되풀이된다). 떼었다 다시 대야 간다.
+    @Test("기다림 중 대고 있던 손가락: 3-2-1 이 되면 가속이 들어가 출발과 함께 간다(기준선: 뗀 손가락 · 놓은 페달은 안 들어간다)",
+          arguments: [true, false])
+    func heldFingerCarriesIntoCountdown(keepHolding: Bool) async throws {
+        let harness = await hdpSignedIn("held-\(keepHolding)")
+        defer { Task { await harness.tearDown() } }
+        let duel = harness.model.hillDuel
+        let games = harness.games
+        var up = 5_000.0
+        duel.uptime = { up }
+        let nowMs = Double(harness.serverNowMs)
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: nowMs, opReady: false, me: GamesHarness.userID)))
+        #expect(duel.screen == .waiting && !duel.acceptsPedals)
+        games.setHillDuelPedal(.gas, pressed: true)
+        #expect(!duel.gasHeld, "전제: 듣지 않는 동안의 누름은 코어가 버린다")
+        games.syncHillDuelPedals()
+        #expect(!duel.gasHeld, "듣지 않는데 다시 눌렀다")
+        if !keepHolding { games.setHillDuelPedal(.gas, pressed: false) }
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: nowMs, startMs: nowMs + 3_000, me: GamesHarness.userID)))
+        #expect(duel.screen == .countdown && duel.acceptsPedals)
+        games.syncHillDuelPedals()
+        #expect(duel.gasHeld == keepHolding, keepHolding ? "대고 있던 손가락이 3-2-1 에 안 들어갔다" : "뗀 손가락이 다시 눌렸다")
+        up += 5
+        duel.catchUpEngine(at: up)
+        let moved = (duel.game?.score ?? 0) > 0
+        #expect(moved == keepHolding, "출발 2초 뒤 거리 \(duel.game?.score ?? -1) m")
+        // 놓기(앱 비활성 · 페달 줄 사라짐)는 쥔 값도 지운다 — 다음 장의 맞추기가 되살리지 않는다.
+        games.releaseHillDuelPedals()
+        games.syncHillDuelPedals()
+        #expect(!duel.gasHeld && games.hillDuelHeldPedals.isEmpty, "놓은 페달이 다시 눌렸다")
+    }
+
+    /// 없으면: 결과를 보는 동안 온 다시 하기 신청을 수락할 길이 판 화면에 없다(탭 막대가 숨었다) · 수락이 화면을 또 쌓는다.
+    @Test("결과 뒤 다시 하기: 끝난 판 화면에서 수락하면 같은 화면이 새 판으로 넘어가 준비 보고를 낸다(화면은 한 장 · 기준선: 수락 전엔 끝난 판)")
+    func rematchFromResultKeepsOneScreen() async throws {
+        let harness = await hdpSignedIn("rematch")
+        defer { Task { await harness.tearDown() } }
+        let duel = harness.model.hillDuel
+        let games = harness.games
+        let router = harness.model.router
+        let nowMs = Double(harness.serverNowMs)
+        let second = "dddddddd-0000-4000-8000-0000000000dd"
+        router.selectedTab = .me
+        let firstActive = hdpStateJSON(nowMs: nowMs, startMs: nowMs - 10_000, me: GamesHarness.userID)
+        harness.server.setDefault("hill_duel_state") { _ in .json(hdpAction(state: firstActive)) }
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, firstActive))
+        #expect(router.selectedTab == .games && router.path(for: .games).count == 1, "판이 섰는데 화면을 안 쌓았다")
+        games.hillDuelScreenDidAppear()
+        let firstDone = hdpStateJSON(status: "finished", nowMs: nowMs, startMs: nowMs - 90_000, stake: 3, result: "challenger_win",
+                                     winner: GamesHarness.userID, reason: "goal", finalMe: 1_000, finalOp: 800, frames: false,
+                                     me: GamesHarness.userID)
+        let secondReady = hdpStateJSON(nowMs: nowMs, meReady: false, opReady: true, meSeq: 0, matchID: second, me: GamesHarness.userID)
+        harness.server.setDefault("hill_duel_state") { request in
+            .json(hdpAction(state: request.bodyText.contains(second) ? secondReady : firstDone))
+        }
+        harness.server.setDefault("hill_duel_lobby") { _ in
+            .json(hdpLobbyJSON(nowMs: nowMs, users: false, incoming: [(id: second, from: hdpPeer, name: "구름빵", expires: nowMs + 60_000)]))
+        }
+        duel.applyState(try hdpDecode(HillDuelStatePayload.self, firstDone))
+        await duel.loadLobby(users: false)
+        #expect(duel.match?.isFinished == true && duel.match?.id == hdpMatch, "★ 기준선: 수락 전엔 끝난 판")
+        #expect(duel.visibleInvites.map(\.matchId) == [second], "결과를 보는 동안 온 신청이 안 보인다")
+        #expect(games.hillDuelEntryBlock == nil, "끝난 판이 수락을 막는다")
+        let reportsBefore = harness.server.requests("hill_duel_report").count
+        harness.server.setDefault("hill_duel_respond", json: hdpAction("ok"))
+        harness.server.setDefault("hill_duel_lobby") { _ in .json(hdpLobbyJSON(nowMs: nowMs, users: false, active: second)) }
+        await duel.respond(matchID: second, accept: true)
+        #expect(await baseWaitUntil { duel.match?.id == second }, "수락한 새 판으로 안 넘어갔다")
+        #expect(duel.match?.isFinished == false && games.isHillDuelScreenVisible)
+        #expect(router.selectedTab == .games && router.path(for: .games).count == 1, "수락이 판 화면을 또 쌓았다(\(router.path(for: .games).count)장)")
+        #expect(await baseWaitUntil {
+            harness.server.requests("hill_duel_report").dropFirst(reportsBefore).contains { $0.bodyText.contains(second) }
+        }, "새 판의 준비 보고가 안 나갔다 — no_show 로 진다")
+    }
+
+    /// 없으면: 같은 계정 다른 기기(맥) 판인데 폰 겹이 '곧 출발해요'라고 한다 — 다른 기기 판은 폰에 엔진이 없어 판 내내 이 겹이다.
+    @Test("다른 기기 판 겹: 제목만(곧 출발 문구 없음) · 기준선: 이 기기 기다림은 '곧 출발해요'", arguments: ["this", "other"])
+    func otherDeviceOverlayHasNoGetReady(device: String) throws {
+        let clock = HDPClock()
+        let (store, server, _) = hdpMake("overlay-\(device)", clock: clock)
+        defer { MobileStubURLProtocol.unregister(host: server.host) }
+        store.applyState(try hdpDecode(HillDuelStatePayload.self, hdpStateJSON(nowMs: clock.wallMs, startMs: device == "other" ? clock.wallMs - 20_000 : nil,
+                                                                               opReady: device == "other", myDevice: device)))
+        let model = GamesHillDuelMatchModel.make(store, now: clock.up, myCharacter: nil)
+        guard case .waiting(let title, let subtitle) = model.overlay else { Issue.record("기다림 겹이 아니다: \(model.overlay)"); return }
+        if device == "other" {
+            #expect(title == HillDuelNoticeText.otherDevice && subtitle == nil, "다른 기기 판 겹: \(title) / \(subtitle ?? "-")")
+        } else {
+            #expect(title == HillDuelNoticeText.waitingReady && subtitle == HillDuelNoticeText.getReady)
+        }
+    }
+
+    /// 상대 상태 칩 낱말 — 맥 상대 카드 상태 줄과 같은 낱말. 달리는 중 · 모름은 칩이 없다(차이는 진행 카드가 말한다).
+    @Test("상대 상태 칩: 넘어짐 · 커피 끝 · 결승은 '상대 …' · 달리는 중 · 모름은 없음")
+    func opponentStatusChipWords() {
+        #expect(GamesHillDuelText.opponentStatusLine(.respawning) == "상대 넘어짐 · 쉬는 중")
+        #expect(GamesHillDuelText.opponentStatusLine(.outOfCoffee) == "상대 커피 끝")
+        #expect(GamesHillDuelText.opponentStatusLine(.finished) == "상대 결승")
+        #expect(GamesHillDuelText.opponentStatusLine(.running) == nil && GamesHillDuelText.opponentStatusLine(nil) == nil)
+    }
+
+    /// 폰에서만 서는 판 화면(`#if os(iOS)`)의 배선 — 맥 스위트는 그 화면을 못 그리므로 주석을 걷은 소스로 본다(값은 위 시험들이 잰다).
+    @Test("판 화면 배선(소스): 페달은 스토어로 · 매 장 쥔 페달 맞추기 · 끝난 판은 그림 시계 멈춤 · 끝난 판 밑 받은 신청 · 탭 카드는 showsHillDuelCard")
+    func phoneScreenWiringSource() throws {
+        let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHillDuelScreen.swift").filter { !$0.isWhitespace }
+        #expect(screen.contains("store.setHillDuelPedal(pedal,pressed:pressed)") && !screen.contains("duel.pedal(gas:"),
+                "페달이 스토어를 건너 코어로 바로 간다 — 쥔 손가락을 모른다")
+        #expect(screen.contains("store.syncHillDuelPedals()"))
+        #expect(screen.contains("TimelineView(.animation(paused:finished))"))
+        #expect(screen.contains("ifmodel.shot.screen==.finished{rematchInvites}"))
+        #expect(screen.contains("GamesHillDuelMatchColumn("), "판 화면이 렌더 시험과 다른 배치를 쓴다")
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift").filter { !$0.isWhitespace }
+        #expect(tab.contains("ifstore.showsHillDuelCard{hillDuelCard") && !tab.contains("ifstore.hillDuel.doorOpen{hillDuelCard"),
+                "게임 탭 카드가 문만 본다 — 판 중에 문이 닫히면 판으로 돌아갈 입구가 없다")
+    }
 }

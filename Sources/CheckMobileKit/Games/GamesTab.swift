@@ -41,8 +41,9 @@ struct GamesTab: View {
                     mahjongCard
                         .padding(.top, 12)
                     // 언덕 드라이브 1:1 — **서버 문(`hill_duel_ios_min_build`)이 열렸을 때만** 선다(능력 협상 ⑥ · 맥 사이드바 문과 같은 규칙).
-                    // 문이 닫혀 있으면 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다).
-                    if store.hillDuel.doorOpen {
+                    // 문이 닫혀 있으면 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다). 단 이 기기가 두는 판이 흐르는 동안은
+                    // 문이 닫혀도 남긴다(판 화면으로 돌아갈 입구 — `showsHillDuelCard`).
+                    if store.showsHillDuelCard {
                         hillDuelCard
                             .padding(.top, 12)
                     }

@@ -51,6 +51,9 @@ package nonisolated struct HillDuelMatch: Equatable, Sendable {
     package var startAtServerMs: Double?
     package var endAtServerMs: Double?
     package var readyDeadlineServerMs: Double?
+    /// 판이 끝난 서버 시각(ms — `finished_at_ms`, 없으면 끝난 판을 처음 받은 응답의 `server_now_ms`). 끝나기 전 nil.
+    /// 결과 카드 뒤 남은 시간은 이 시각의 판 시계로 선다(12-07 결정 H3 · G1).
+    package var finishedAtServerMs: Double?
     package var meReady: Bool
     package var opponentReady: Bool
     /// 서버가 아는 내 seq · 거리.
@@ -78,7 +81,7 @@ package nonisolated struct HillDuelMatch: Equatable, Sendable {
     package init(id: String, stake: Int = 0, opponentID: String, opponentName: String, opponentCharacter: String? = nil,
                  opponentAvatarURL: String? = nil, seed: UInt64? = nil, goalM: Int = 1_000, limitS: Int = 180,
                  versionsMatchApp: Bool = true, startAtServerMs: Double? = nil, endAtServerMs: Double? = nil,
-                 readyDeadlineServerMs: Double? = nil, meReady: Bool = false, opponentReady: Bool = false, mySeq: Int = 0,
+                 readyDeadlineServerMs: Double? = nil, finishedAtServerMs: Double? = nil, meReady: Bool = false, opponentReady: Bool = false, mySeq: Int = 0,
                  myServerDist: Int = 0, myServerOut: Bool = false, myServerGoal: Bool = false, opponentServerDist: Int = 0,
                  opponentGoal: Bool = false, opponentOut: Bool = false, reportMs: Int = 1_000, checkpointMs: Int = 3_000,
                  frameMs: Int = 200, isFinished: Bool = false, outcome: HillDuelOutcome? = nil, endReason: HillDuelEndReason? = nil,
@@ -97,6 +100,7 @@ package nonisolated struct HillDuelMatch: Equatable, Sendable {
         self.startAtServerMs = startAtServerMs
         self.endAtServerMs = endAtServerMs
         self.readyDeadlineServerMs = readyDeadlineServerMs
+        self.finishedAtServerMs = finishedAtServerMs
         self.meReady = meReady
         self.opponentReady = opponentReady
         self.mySeq = mySeq
@@ -128,7 +132,9 @@ package nonisolated struct HillDuelSnapshot: Equatable, Sendable {
     package var screen: HillDuelScreen
     /// 카운트다운 남은 초(카운트다운 아니면 nil).
     package var countdown: Double?
-    /// 남은 초(판 중 — 엔진 걸음 기준).
+    /// 남은 초 — **판 시계**(12-07 결정 H3): 엔진 걸음이 아니라 서버 출발 시각 + 판 길이(서버 시계로 맞춘 단조 시각 `startUptime`).
+    /// 그래서 다시 켠 판 · 내 판이 먼저 끝난 판(결승 · 커피 끝)에서도 상대가 달리는 동안 실제 남은 시간이 흐른다. 출발 전은 판 길이 그대로,
+    /// 끝난 판은 판이 끝난 서버 시각의 판 시계로 선다(G1 — 3분 끝이면 0). 출발 시각을 모르면 nil(화면은 3:00).
     package var remainingSeconds: Int?
     package var myDistance: Int
     package var opponentDistance: Int
@@ -151,6 +157,10 @@ package nonisolated struct HillDuelSnapshot: Equatable, Sendable {
     /// `HillDuelNoticeText.relaunchStopped`. 다시 켠 판인지는 스토어의 '다시 켬' 표시(`HillDuelStore.resumedAtTick`)로 가른다 —
     /// 내 판이 이미 끝난 뒤(서버에 내 커피 끝 · 결승) 다시 켠 앱은 아니다(커피 글 그대로).
     package var stoppedByRelaunch: Bool = false
+    /// 다시 켠 앱이 **3분이 지난 뒤**(판정을 기다리는 사이) 켜졌다(12-07 결정 H4) — 내 판은 다시 켜기 전에 3분으로 끝났다.
+    /// 다시 켠 엔진이 따라잡다 커피가 떨어져도 끝 알약은 '다시 켬'(`stoppedByRelaunch`) · 커피 글이 아니라 3분 끝 글
+    /// (`HillDuelNoticeText.endLine(_:)`). 이때 `stoppedByRelaunch` 는 거짓이다.
+    package var relaunchedAfterTimeUp: Bool = false
 
     /// 나 − 상대(m). 양수면 내가 앞.
     package var gap: Int { myDistance - opponentDistance }
@@ -199,6 +209,9 @@ package final class HillDuelStore {
     @ObservationIgnored package var pollStepSeconds: Double = 1
     @ObservationIgnored package var loopStepSeconds: Double = 0.02
     @ObservationIgnored package var doorRecheckSeconds: Double = 600
+    /// 문 RPC 이름(능력 협상 ⑥). 맥은 기본값(`hill_duel_min_build`), 폰 앱 모델은 `HillDuelWire.iosDoorRPC` 로 바꿔 끼운다 —
+    /// 서버가 기기마다 문을 따로 둔다(계약 §11). 폰이 맥 문을 읽으면 맥 build 숫자와 아이폰 build 를 견주게 된다.
+    @ObservationIgnored package var doorRPCName: String = HillDuelWire.doorRPC
     /// 이 앱 build(문 비교). 못 읽으면 nil → 문은 닫힘.
     @ObservationIgnored package var appBuild: () -> Int? = {
         AppVersionReport.fromInfoDictionary(Bundle.main.infoDictionary)?.build
@@ -460,7 +473,8 @@ package final class HillDuelStore {
         let now = clock()
         if !force, let last = lastDoorCheckAt, now.timeIntervalSince(last) < doorRecheckSeconds { return }
         lastDoorCheckAt = now
-        guard let result = await perform({ service, token in try await service.hillDuelMinBuild(accessToken: token) }) else {
+        let rpc = doorRPCName
+        guard let result = await perform({ service, token in try await service.hillDuelMinBuild(accessToken: token, rpc: rpc) }) else {
             return
         }
         switch result {
@@ -698,6 +712,7 @@ package final class HillDuelStore {
             opponentAvatarURL: state.opponent?.avatarUrl, seed: seed, goalM: state.goalM ?? previous?.goalM ?? 1_000,
             limitS: state.limitS ?? previous?.limitS ?? 180, versionsMatchApp: versionsMatch,
             startAtServerMs: state.startAtMs, endAtServerMs: state.endAtMs, readyDeadlineServerMs: state.readyDeadlineMs,
+            finishedAtServerMs: state.isFinished ? (state.finishedAtMs ?? previous?.finishedAtServerMs ?? state.serverNowMs) : nil,
             meReady: state.me?.ready ?? false, opponentReady: state.opponent?.ready ?? false,
             mySeq: max(state.me?.seq ?? 0, previous?.mySeq ?? 0), myServerDist: state.me?.distM ?? 0,
             myServerOut: state.me?.outAtMs != nil, myServerGoal: state.me?.goalAtMs != nil,

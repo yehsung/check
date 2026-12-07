@@ -5,6 +5,8 @@ import Foundation
 //    (`advance` 는 한 번에 1/30초까지만 받으므로 쪼개 먹인다). 그래서 3분(21,600걸음)이 서버 `end_at` 과 같은 순간에 끝난다.
 //    화면이 매 프레임 `catchUpEngine` 을 부르고, 창이 닫혀 있어도 판 루프가 부른다(닫기 ≠ 기권 — 손 뗀 차가 서서 시간이 흐른다).
 //    판이 끝나면(결과 카드) 엔진 · 유령을 더 먹이지 않는다 — 결과 카드 뒤 판 그림 · 남은 시간이 그 자리에 선다(12-07 결정 G1).
+//  · 남은 시간은 엔진이 아니라 **판 시계**(12-07 결정 H3 — `matchClockSeconds`): 서버 출발 시각 + 판 길이. 내 판이 먼저 끝나도 · 다시 켠
+//    엔진이 따라잡다 멈춰도 상대가 달리는 동안 흐르고, 판이 끝나면 끝난 서버 시각의 값으로 선다.
 //  · 보고: 준비(첫 보고 seq 1 · 0 m, 창이 보일 때만) → 달리는 동안 방송이 붙어 있으면 3초 · 아니면 1초마다(15초 침묵 = 패 —
 //    거리가 안 늘어도 보낸다) → 결승 · 연료 끝은 곧바로(연료 끝은 `p_out`) · 3분이 되면 마지막 거리를 곧바로. 결승 · 연료 끝이
 //    서버에 굳으면 더 보내지 않고 끝날 때까지 1초마다 state(계약 §6-5). 나가 있는 보고가 3초 넘게 답이 없으면 버리고 새로 낸다.
@@ -46,18 +48,22 @@ extension HillDuelStore {
         // 3분이 다 됐으면(출발 + limit_s — 두 엔진이 같은 서버 출발 시각으로 돈다) 상대 판도 끝났다. 끝난 뒤 1초 방송하고 멎는 것이
         // 정상이라 판정이 닫힐 때까지(끝 + 3초 유예 + 정산) 유령을 흐리지 않는다 — 내가 먼저 끝나 기다리는 판도 같다(판 끝 · 12-07 검토 F1 경계).
         // 칩은 없다(위 시계 0:00 · '판정 중' 알약이 말한다).
-        if let startUptime, now >= startUptime + Double(match.limitS) { shot.ghostStale = false }
+        let clockEnded = startUptime.map { now >= $0 + Double(match.limitS) } ?? false
+        if clockEnded { shot.ghostStale = false }
+        shot.remainingSeconds = matchClockSeconds(at: now)
         if let game {
             shot.myDistance = max(game.score, match.myServerDist)
             shot.myStatus = game.duelStatus
             shot.myCrashes = game.crashCount
-            // 다시 켠 엔진이 따라잡는 사이(다시 켠 순간의 걸음 안)에 커피가 떨어졌다 — 다시 켠 자리에서 멈춘 판(12-07 결정 G2 · 글만 다르다).
-            if let resumedAtTick, game.endReason == .outOfCoffee, game.tick <= resumedAtTick { shot.stoppedByRelaunch = true }
+            if let resumedAtTick, resumedAtTick >= match.limitTicks {
+                // 3분이 지나 판정을 기다리는 사이 다시 켠 앱 — 내 판은 다시 켜기 전에 3분으로 끝났다(12-07 결정 H4 · 끝 알약은 3분 끝 글).
+                shot.relaunchedAfterTimeUp = true
+            } else if let resumedAtTick, game.endReason == .outOfCoffee, game.tick <= resumedAtTick {
+                // 다시 켠 엔진이 따라잡는 사이(다시 켠 순간의 걸음 안)에 커피가 떨어졌다 — 다시 켠 자리에서 멈춘 판(12-07 결정 G2 · 글만 다르다).
+                shot.stoppedByRelaunch = true
+            }
             if game.respawnTicksLeft > 0 {
                 shot.respawnSeconds = Int((Double(game.respawnTicksLeft) / Double(HillGame.stepsPerSecond)).rounded(.up))
-            }
-            if let left = game.duelTicksLeft {
-                shot.remainingSeconds = Int((Double(left) / Double(HillGame.stepsPerSecond)).rounded(.up))
             }
         } else {
             shot.myDistance = match.myServerDist
@@ -77,12 +83,40 @@ extension HillDuelStore {
         if now < startUptime {
             shot.screen = .countdown
             shot.countdown = startUptime - now
-            shot.remainingSeconds = match.limitS
             return shot
         }
         shot.screen = .playing
-        shot.waitingForResult = game?.endReason != nil
+        // 내 엔진이 끝났거나(결승 · 커피 끝 · 3분) 판 시계가 3분을 넘었다(엔진이 아직 따라잡는 중이어도 내 판은 끝났다 — H3 · H4).
+        shot.waitingForResult = game?.endReason != nil || clockEnded
         return shot
+    }
+
+    /// 판 시계의 남은 초(12-07 결정 H3) — 엔진 걸음이 아니라 **서버 출발 시각 + 판 길이**를 따른다.
+    /// · 진행 중: 서버 `start_at_ms` 를 서버 시계 보정으로 굳힌 단조 시각(`startUptime`)에서 지금까지. 엔진과 같은 셈(단위 내림 → 걸음 내림 →
+    ///   남은 걸음을 초로 올림)이라 엔진이 벽시계대로 도는 동안은 엔진 남은 시간과 같고, 내 판이 먼저 끝나거나(결승 · 커피 끝) 다시 켠 엔진이
+    ///   따라잡다 멈춰도 상대가 달리는 동안 흐른다. 출발 전은 판 길이 그대로 · 끝 뒤는 0.
+    /// · 끝난 판: 판이 끝난 서버 시각(`finished_at_ms`)의 판 시계로 선다(G1 — 3분 끝이면 0, 결승에 먼저 닿으면 그때 남았던 시간).
+    ///   출발 전에 끝난 판(no_show · 3-2-1 중 기권)은 판 길이 그대로.
+    /// 출발 시각을 모르면 nil(화면은 3:00).
+    package func matchClockSeconds(at now: TimeInterval) -> Int? {
+        guard let match else { return nil }
+        if match.isFinished {
+            guard let start = match.startAtServerMs else { return match.limitS }
+            guard let finished = match.finishedAtServerMs else { return nil }
+            let elapsed = Int(((finished - start) * Double(HillGame.stepsPerSecond) / 1_000).rounded(.down))
+            return Self.clockSeconds(elapsedTicks: elapsed, limitS: match.limitS)
+        }
+        guard let startUptime else { return nil }
+        let units = Int(((now - startUptime) * Double(HillGame.stepsPerSecond * HillGame.unitsPerStep)).rounded(.down))
+        // 음수(출발 전)도 걸음 쪽으로 내리지 않는다 — 판 길이 그대로가 되게 0 아래는 0 으로.
+        return Self.clockSeconds(elapsedTicks: max(0, units) / HillGame.unitsPerStep, limitS: match.limitS)
+    }
+
+    /// 출발 뒤 `elapsedTicks` 걸음이 지난 판의 남은 초(올림 — 엔진 `duelTicksLeft` 를 초로 바꾸던 셈과 같다). 0 … 판 길이.
+    package nonisolated static func clockSeconds(elapsedTicks: Int, limitS: Int) -> Int {
+        let limitTicks = limitS * HillGame.stepsPerSecond
+        let left = min(limitTicks, max(0, limitTicks - elapsedTicks))
+        return Int((Double(left) / Double(HillGame.stepsPerSecond)).rounded(.up))
     }
 
     // MARK: 엔진 시계

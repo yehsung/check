@@ -30,6 +30,9 @@ package nonisolated enum HillDuelWire {
 
     /// 맥 문(서버 `hill_duel_min_build()` — PUBLIC 실행 상수). 이 앱 build 가 이 값 이상이어야 입구가 선다(능력 협상).
     package static let doorRPC = "hill_duel_min_build"
+    /// 아이폰 문(서버 `hill_duel_ios_min_build()` — 계약 §11 '문 넷' 중 하나 · PUBLIC 실행 상수). 폰은 맥 문이 아니라 이 문을 읽는다
+    /// (`HillDuelStore.doorRPCName` — 폰 앱 모델이 바꿔 끼운다). 아이폰 build 가 이 값 이상이어야 게임 탭 카드 · 받은 신청 · 배지가 선다.
+    package static let iosDoorRPC = "hill_duel_ios_min_build"
 
     /// 실시간 초인종 이벤트 이름(서버 `realtime.send(…, 'hill_duel', poke_topic(…), true)` 와 같은 글자).
     package static let broadcastEvent = "hill_duel"
@@ -562,9 +565,9 @@ extension SupabaseWorkService {
         try await hillDuelCall(.ranking, body: HillDuelRankingRequest(pScope: scope, pTeamId: teamID), accessToken: accessToken)
     }
 
-    /// 서버 맥 문(정수 하나). 닫혀 있으면 2147483647.
-    package func hillDuelMinBuild(accessToken: String) async throws -> Int {
-        try await duelRPC(HillDuelWire.doorRPC, body: HillDuelDoorRequest(), accessToken: accessToken)
+    /// 서버 문(정수 하나 — 기본은 맥 문, 폰은 `HillDuelWire.iosDoorRPC`). 닫혀 있으면 2147483647.
+    package func hillDuelMinBuild(accessToken: String, rpc: String = HillDuelWire.doorRPC) async throws -> Int {
+        try await duelRPC(rpc, body: HillDuelDoorRequest(), accessToken: accessToken)
     }
 
     private func hillDuelCall<Body: Encodable, Response: Decodable>(

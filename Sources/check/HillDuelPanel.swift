@@ -132,7 +132,15 @@ struct HillDuelLobbyView: View {
                 if !store.visibleInvites.isEmpty {
                     card {
                         Text(HillDuelNoticeText.incomingHeading).font(.headline)
-                        ForEach(store.visibleInvites) { row in incomingRow(row) }
+                        // 받은 신청은 60초를 산다 — 남은 초를 1초마다 다시 쓴다(폰 로비와 같은 박자 · 같은 글).
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            let serverNowMs = store.estimatedServerNowMs
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(store.visibleInvites) { row in
+                                    HillDuelIncomingCard(store: store, row: row, serverNowMs: serverNowMs)
+                                }
+                            }
+                        }
                     }
                 }
                 if let out = store.outgoing {
@@ -192,25 +200,6 @@ struct HillDuelLobbyView: View {
         }
     }
 
-    private func incomingRow(_ row: HillDuelInviteRow) -> some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: HillDuelNoticeText.displayName(row.from?.displayName), userID: row.from?.id,
-                            avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 26, characterHint: row.from?.character)
-            Text(HillDuelNoticeText.displayName(row.from?.displayName)).fontWeight(.semibold).lineLimit(1)
-            Text(HillDuelNoticeText.stake(row.stake)).font(.caption).foregroundStyle(HillDuelPalette.secondary)
-            Spacer()
-            if row.matchesThisApp {
-                Button(HillDuelNoticeText.accept) { Task { await store.respond(matchID: row.matchId, accept: true) } }
-                    .buttonStyle(.borderedProminent).tint(HillDuelPalette.myBar)
-                    .disabled(store.isWorking || store.updateRequired)
-            } else {
-                Text(HillDuelNoticeText.outdated).font(.caption).foregroundStyle(HillDuelPalette.ghost.color)
-            }
-            Button(HillDuelNoticeText.decline) { Task { await store.respond(matchID: row.matchId, accept: false) } }
-                .disabled(store.isWorking)
-        }
-    }
-
     @ViewBuilder
     private func peopleList(@ViewBuilder _ content: () -> some View) -> some View {
         if clipsListInsteadOfScroll {
@@ -235,6 +224,46 @@ struct HillDuelLobbyView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 14).fill(HillDuelPalette.card)
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(HillDuelPalette.cardLine, lineWidth: 1)))
+    }
+}
+
+/// 받은 신청 한 장 — 사진 · '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 남은 초만) · [거절] [수락].
+/// 글은 코어 한 곳(`HillDuelNoticeText.incomingTitle` · `incomingDetail`)이라 아이폰 카드와 같다(12-07 결정 H1). 글 두 줄이 단추 둘과
+/// 한 줄에 서기엔 로비 오른쪽 열(302pt)이 좁아 단추는 아래 줄에 선다(폰 카드와 같은 차례).
+struct HillDuelIncomingCard: View {
+    @Bindable var store: HillDuelStore
+    let row: HillDuelInviteRow
+    let serverNowMs: Double
+
+    var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
+    var detail: String? { HillDuelNoticeText.incomingDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 9) {
+                CheckAvatarView(name: HillDuelNoticeText.displayName(row.from?.displayName), userID: row.from?.id,
+                                avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 30, characterHint: row.from?.character)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).fontWeight(.semibold).lineLimit(1)
+                    if let detail {
+                        Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                Button(HillDuelNoticeText.decline) { Task { await store.respond(matchID: row.matchId, accept: false) } }
+                    .disabled(store.isWorking)
+                if row.matchesThisApp {
+                    Button(HillDuelNoticeText.accept) { Task { await store.respond(matchID: row.matchId, accept: true) } }
+                        .buttonStyle(.borderedProminent).tint(HillDuelPalette.myBar)
+                        .disabled(store.isWorking || store.updateRequired)
+                } else {
+                    Text(HillDuelNoticeText.outdated).font(.caption).foregroundStyle(HillDuelPalette.ghost.color)
+                }
+            }
+        }
     }
 }
 
@@ -345,7 +374,8 @@ struct HillDuelProgressCard: View {
     }
 
     private var clock: String {
-        // 끝난 판은 엔진이 멈춘 자리의 남은 시간(결승에 먼저 닿으면 그때 남았던 시간 · 3분이면 0). 엔진이 없으면(다른 기기) 0.
+        // 판 시계(12-07 결정 H3 — 코어 `matchClockSeconds`): 서버 출발 시각 + 3분. 내 판이 먼저 끝나도 · 다시 켠 판도 상대가 달리는 동안
+        // 흐르고, 끝난 판은 판이 끝난 시각의 값(결승에 먼저 닿으면 그때 남았던 시간 · 3분이면 0)으로 선다. 출발 시각을 모르면 3:00.
         let left = shot.remainingSeconds ?? (shot.screen == .finished ? 0 : 180)
         return "\(left / 60):" + String(format: "%02d", left % 60)
     }
@@ -430,8 +460,10 @@ struct HillDuelStage: View {
     private var overlay: some View {
         switch shot.screen {
         case .waiting:
-            centerCard(store.match?.otherDevice == true ? HillDuelNoticeText.otherDevice : HillDuelNoticeText.waitingReady,
-                       sub: HillDuelNoticeText.getReady)
+            // 다른 기기 판은 제목만(12-07 결정 H2 · 아이폰 7cc8be12 — 이 기기엔 엔진이 없어 판 내내 이 겹이라 '곧 출발해요'는 거짓말이 된다).
+            let otherDevice = store.match?.otherDevice == true
+            centerCard(HillDuelNoticeText.waitingTitle(otherDevice: otherDevice),
+                       sub: HillDuelNoticeText.waitingSubtitle(otherDevice: otherDevice))
         case .countdown:
             let n = Int((shot.countdown ?? 0).rounded(.up))
             Text(n > 0 ? "\(n)" : HillDuelNoticeText.go)
@@ -460,10 +492,9 @@ struct HillDuelStage: View {
         }
     }
 
-    /// 다시 켠 자리에서 멈춘 판이면 커피 글 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(G2 — 코어 한 곳 · 폰과 같은 글).
-    private var waitingLine: String {
-        HillDuelNoticeText.endLine(shot.myStatus, stoppedByRelaunch: shot.stoppedByRelaunch)
-    }
+    /// 다시 켠 자리에서 멈춘 판이면 커피 글 대신 '앱을 다시 켜서 이 판은 여기서 멈췄어요'(G2), 3분이 지나 다시 켠 앱이면 3분 끝 글(H4) —
+    /// 코어 한 곳(`HillDuelNoticeText.endLine(_:)`) · 폰과 같은 글.
+    private var waitingLine: String { HillDuelNoticeText.endLine(shot) }
 
     private func centerCard(_ title: String, sub: String?) -> some View {
         VStack(spacing: 6) {

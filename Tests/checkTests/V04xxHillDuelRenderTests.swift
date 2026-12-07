@@ -669,4 +669,108 @@ struct V04xxHillDuelRenderTests {
             if status == .outOfCoffee { hrSave(try boardBitmap(edge, status), "14-ghost-chip-right-edge") }
         }
     }
+
+    // MARK: 12-07 결정 H1 · H2 · H4
+
+    /// 받은 신청 카드(12-07 결정 H1 — 아이폰 글이 기준): 제목 '…님의 신청' 줄 아래에 '판돈 5루비 · 이기면 +5 · 42초 남음' 줄이 선다.
+    /// 판돈 없는 신청은 판돈 줄 없이 남은 초만. 옛 맥 줄은 이름 · '3루비' · 단추가 한 줄이었다.
+    /// ★ 기준선 둘(같은 카드에서 값 하나씩): 이름만 바꾸면 제목 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 제목 **아래**에 있다.
+    @Test
+    func incomingCardTitleAboveStakeLine() throws {
+        let clock = HDSClock()
+        let store = hrMake("incoming-card", clock: clock)
+        let nowMs = clock.wallMs
+        func row(name: String, stake: Int) -> HillDuelInviteRow {
+            HillDuelInviteRow(matchId: "bbbbbbbb-0000-4000-8000-0000000000bb",
+                              from: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "fox"),
+                              stake: stake, expiresAtMs: nowMs + 41_200, terrainVersion: 1, physicsVersion: 1)
+        }
+        let paid = HillDuelIncomingCard(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
+        let free = HillDuelIncomingCard(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
+        let renamed = HillDuelIncomingCard(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
+        #expect(paid.title == "구름빵님의 신청" && paid.detail == "판돈 5루비 · 이기면 +5 · 42초 남음")
+        #expect(free.title == "구름빵님의 신청" && free.detail == "42초 남음", "판돈 없는 신청에 판돈 줄이 섰다 — \(free.detail ?? "nil")")
+        func card(_ view: HillDuelIncomingCard) throws -> NSBitmapImageRep {
+            try hrBitmap(view.frame(width: 276).padding(13).background(HillDuelPalette.window), "incoming-card")
+        }
+        let paidImage = try card(paid), freeImage = try card(free)
+        hrSave(paidImage, "15-incoming-card")
+        hrSave(freeImage, "15-incoming-card-free")
+        let a = try HRImage(paidImage)
+        // 사진(왼쪽 13 + 30pt)은 이름 글자를 따라 바뀌므로 글자 열(사진 오른쪽)만 본다.
+        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 48 }
+        let titleDiff = hrDiff(a, try HRImage(try card(renamed))).filter(textColumn)
+        let stakeDiff = hrDiff(a, try HRImage(freeImage)).filter(textColumn)
+        #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 카드가 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
+        let titleBottom = titleDiff.map(\.y).max() ?? 0, stakeTop = stakeDiff.map(\.y).min() ?? 0
+        #expect(stakeTop > titleBottom, "판돈 줄이 제목 줄 아래에 따로 서지 않는다(제목 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
+        store.reset()
+    }
+
+    /// 다른 기기 판 겹(12-07 결정 H2 · 아이폰 7cc8be12): 제목 '다른 기기에서 이 판을 하고 있어요'만 — '곧 출발해요' 부제가 없다.
+    /// ★ 기준선: 이 기기 판의 준비 기다림 겹(제목 + 부제)은 한 줄 더 높다. 겹은 같은 장에서 겹만 끈 그림과 갈린 픽셀로 잰다.
+    @Test
+    func otherDeviceWaitingHasNoSubtitle() throws {
+        let clock = HDSClock()
+        func overlayHeight(_ store: HillDuelStore) throws -> Double {
+            let shot = store.snapshot(at: clock.up)
+            #expect(shot.screen == .waiting)
+            func stage(_ s: HillDuelSnapshot) throws -> HRImage {
+                try HRImage(try hrBitmap(HillDuelStage(store: store, shot: s, now: clock.up)
+                    .frame(width: HillDuelWindowLayout.canvasSize.width, height: HillDuelWindowLayout.canvasSize.height), "stage"))
+            }
+            var plain = shot
+            plain.screen = .finished
+            let diff = hrDiff(try stage(shot), try stage(plain))
+            return (diff.map(\.y).max() ?? 0) - (diff.map(\.y).min() ?? 0)
+        }
+        let other = hrMake("other-device", clock: clock)
+        other.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: clock.wallMs - 30_000, stake: 5, meSeq: 9, meDist: 200, opDist: 180, myDevice: "other",
+            frames: false)))
+        #expect(other.match?.otherDevice == true && other.game == nil)
+        hrSave(try hrBitmap(HillDuelPanel(store: other, fixedNow: clock.up, clipsListInsteadOfScroll: true), "panel"),
+               "16-other-device-waiting")
+        let here = hrMake("this-device", clock: clock)
+        here.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: clock.wallMs, startMs: nil, stake: 5, meReady: true, opReady: false, meSeq: 1)))
+        let otherHeight = try overlayHeight(other), hereHeight = try overlayHeight(here)
+        #expect(otherHeight > 20, "다른 기기 겹이 안 그려졌다(\(otherHeight))")
+        #expect(otherHeight + 12 < hereHeight, "다른 기기 겹에 부제 줄이 있다(다른 기기 \(otherHeight) · ★ 기준선 이 기기 \(hereHeight))")
+        other.reset()
+        here.reset()
+    }
+
+    /// 3분 뒤 다시 켠 앱(12-07 결정 H4): 다시 켠 엔진이 따라잡다 커피가 떨어져도 끝 알약은 3분 끝 글 — 같은 장을 '3분 끝 그대로 달리던 판'
+    /// (내 상태 달림)으로 그린 알약과 한 픽셀도 안 다르다. 남은 시간 0:00.
+    /// ★ 기준선: 같은 장에서 '3분 뒤 다시 켬'만 끄면 커피 글 알약이라 판 그림 아래가 갈린다.
+    @Test
+    func relaunchAfterTimeUpPill() throws {
+        let clock = HDSClock()
+        let store = hrMake("relaunch-timeup", clock: clock)
+        let nowMs = clock.wallMs
+        store.applyState(try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(
+            nowMs: nowMs, startMs: nowMs - 181_000, stake: 5, meSeq: 60, meDist: 640, opDist: 700, opSeq: 70)))
+        for _ in 0..<30 { store.catchUpEngine(at: clock.up) }
+        let shot = store.snapshot(at: clock.up)
+        #expect(shot.relaunchedAfterTimeUp && shot.waitingForResult && shot.myStatus == .outOfCoffee && shot.remainingSeconds == 0)
+        hrSave(try hrBitmap(HillDuelPanel(store: store, fixedNow: clock.up, clipsListInsteadOfScroll: true), "panel"),
+               "17-relaunch-after-time-up")
+        func stage(_ s: HillDuelSnapshot) throws -> HRImage {
+            try HRImage(try hrBitmap(HillDuelStage(store: store, shot: s, now: clock.up)
+                .frame(width: HillDuelWindowLayout.canvasSize.width, height: HillDuelWindowLayout.canvasSize.height), "stage"))
+        }
+        var timeUp = shot
+        timeUp.relaunchedAfterTimeUp = false
+        timeUp.myStatus = .running
+        var coffee = shot
+        coffee.relaunchedAfterTimeUp = false
+        let drawn = try stage(shot)
+        #expect(hrDiff(drawn, try stage(timeUp)).isEmpty, "3분 뒤 다시 켠 앱의 알약이 3분 끝 알약과 다르다")
+        let pill = hrDiff(drawn, try stage(coffee))
+        let size = HillDuelWindowLayout.canvasSize
+        #expect(pill.count > 200 && pill.allSatisfy { $0.y > size.height / 2 },
+                "★ 기준선: '3분 뒤 다시 켬'만 끈 장(커피 글)과 알약 자리가 안 갈렸다(\(pill.count))")
+        store.reset()
+    }
 }

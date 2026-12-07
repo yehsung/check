@@ -23,7 +23,7 @@ func hdwStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
                   opDist: Int = 0, meGoalMs: Double? = nil, meOutMs: Double? = nil, opGoalMs: Double? = nil, opOutMs: Double? = nil,
                   result: String? = nil, winner: String? = nil, reason: String? = nil, finalMe: Int? = nil, finalOp: Int? = nil,
                   myDevice: String? = "this", frames: Bool = true, terrain: Int = 1, physics: Int = 1, matchID: String = hdwMatch,
-                  ruby: Int = 47, goalM: Int = 1_000, limitS: Int = 180, opSeq: Int = 4) -> String {
+                  ruby: Int = 47, goalM: Int = 1_000, limitS: Int = 180, opSeq: Int = 4, finishedMs: Double? = nil) -> String {
     func num(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "null" }
     func str(_ v: String?) -> String { v.map { "\"\($0)\"" } ?? "null" }
     let accepted = nowMs - 5_000
@@ -34,7 +34,7 @@ func hdwStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
     {"match_id": "\(matchID)", "status": "\(status)", "stake": \(stake), "seed": \(seed), "terrain_version": \(terrain),
      "physics_version": \(physics), "goal_m": \(goalM), "limit_s": \(limitS), "server_now_ms": \(num(nowMs)), "accepted_at_ms": \(num(accepted)),
      "ready_deadline_ms": \(num(accepted + 30_000)), "start_at_ms": \(num(startMs)), "end_at_ms": \(num(end)),
-     "grace_end_ms": \(num(end.map { $0 + 3_000 })), "finished_at_ms": \(status == "finished" ? num(nowMs) : "null"),
+     "grace_end_ms": \(num(end.map { $0 + 3_000 })), "finished_at_ms": \(status == "finished" ? num(finishedMs ?? nowMs) : "null"),
      "report_ms": 1000, "checkpoint_ms": 3000, "silence_ms": 15000, "countdown_ms": 3000, "frame_ms": 200,
      "me": {"id": "\(hdwMe)", "display_name": "시험사용자1", "avatar_url": null, "character": "aing", "ready": \(meReady),
             "seq": \(meSeq), "dist_m": \(meDist), "goal_at_ms": \(num(meGoalMs)), "out_at_ms": \(num(meOutMs)), "last_seen_ms": \(num(nowMs))},

@@ -2,7 +2,6 @@
 package com.yehsung.aingcheck.android.shell
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -22,7 +22,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -31,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.ui.theme.AingMotion
 import kotlinx.coroutines.delay
 
 /** 〔판 14 · B43〕 덮개 치수 · 시간(아이폰 GroupDepartureNoticeOverlay 와 같은 값). */
@@ -50,7 +50,8 @@ internal object GroupDepartureNoticeMetrics {
  *
  * 셸(AingShell)의 바닥 덮개로 **어느 화면에 있든** 한 번 그린다 — 그룹 화면은 그 순간 닫히므로 그 안의 안내로는 못 본다.
  * 4초 뒤 스스로 지우고, 누르면 바로 지운다. 화면 읽기(TalkBack)는 나타나는 순간 읽는다(live region). 판정(언제 · 어떤 말)은
- * 전부 `GroupsStore.noteTeamChange` · `profileDidApply` 에 있다. 어두운 · 밝은 모드 모두 같은 검은 알약(색 · 자리 · 글 같음 — #r_HxsSbcUerv2o).
+ * 전부 `GroupsStore.noteTeamChange` · `profileDidApply` 에 있다. 색은 테마의 반대 면(스낵바와 같은 inverseSurface — 밝은 모드는 어두운 알약,
+ * 어두운 모드는 밝은 알약). 자리 · 글 · 크기는 두 모드가 같다(#r_HxsSbcUerv2o — 색만 다름).
  *
  * @param text 띄울 글(null = 없음).
  * @param tabBarShown 탭 막대가 보이는 화면이면 그 위로, 숨긴 화면이면 바닥에서 조금 뜬 자리.
@@ -73,19 +74,20 @@ fun GroupDepartureNoticeOverlay(text: String?, tabBarShown: Boolean, onDismiss: 
         modifier = modifier
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = GroupDepartureNoticeMetrics.sideMargin, end = GroupDepartureNoticeMetrics.sideMargin, bottom = bottom),
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(200)),
+        enter = fadeIn(AingMotion.fade(AingMotion.SHORT_MS)),
+        exit = fadeOut(AingMotion.fade(AingMotion.SHORT_MS)),
     ) {
         val line = shown ?: return@AnimatedVisibility
+        val scheme = MaterialTheme.colorScheme
         Box(
             Modifier
                 .testTag(GroupDepartureNoticeMetrics.TAG)
-                .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(percent = 50))
+                .background(scheme.inverseSurface, RoundedCornerShape(percent = 50))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { text?.let(onDismiss) }
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Text(line, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(line, color = scheme.inverseOnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
         }
     }
 }

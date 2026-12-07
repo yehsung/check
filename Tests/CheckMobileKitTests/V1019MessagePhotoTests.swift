@@ -137,6 +137,6 @@ struct V1019MessagePhotoTests {
         #expect(view.contains("MessagesPhotoPreviewSheet(store:store,peerID:peerID,draft:draft)"))
         #expect(view.contains(".interactiveDismissDisabled(store.isSending)"))
         #expect(view.contains("iflet photo=line.entry.photo{".filter { !$0.isWhitespace }))
-        #expect(!view.contains("ShareLink"), "사진 저장 길을 열면 사진 보관함 권한 문구가 필요하다")
+        #expect(!view.contains("ShareLink"), "〔1.0.24 B03〕 저장 길은 크게 보기의 [저장] 하나다(사진 앱 넣기 · V1024PhotoViewerTests)")
     }
 }

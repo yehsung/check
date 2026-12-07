@@ -633,7 +633,7 @@ import Testing
         // 순위·관전은 **로비 안 제자리 절**이다 — 새 라우트로 밀면 폴링이 죽는다.
         #expect(code.contains("GamesChessRankingSection(store: chess)"), "순위 절이 로비에 없다")
         #expect(code.contains("GamesChessWatchSection(store: chess)"), "관전 절이 로비에 없다")
-        #expect(code.contains("GamesChessAISection(store: chess)"), "로봇과 두기 입구가 로비에 없다")
+        #expect(code.contains("GamesChessAISection(store: chess, me: { GamesMeIdentity.current(store.context) })"), "로봇과 두기 입구가 로비에 없다")
         // ★ 순위·관전은 **로비 몸통 안**에 서야 한다(자식 라우트로 밀면 onDisappear → windowDidHide 로 폴링이 죽는다).
         //   로봇 화면(`GamesChessAIScreen`)은 밀어도 된다 — 그쪽은 서버 폴링이 없다. 그래서 `navigationDestination`
         //   자체를 금지하지 않고 **두 절이 로비 몸통에 있는지**를 잰다.

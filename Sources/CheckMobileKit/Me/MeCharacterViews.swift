@@ -31,6 +31,8 @@ package enum MeCharacterTileStatus: Equatable, Sendable {
     case shardOnly(shardCost: Int?)
     /// 미션 보상으로만 얻는다(개발에 찌든 아잉이 — 폰 1.0.18) — 잠긴 칸 "미션 보상"(맥 `.missionLocked` 와 같은 글자).
     case missionLocked
+    /// 〔1.0.24 A01〕 기간 이벤트 미션 보상(순록 아잉이) — 잠긴 칸 "크리스마스 이벤트" · 얻는 길은 날짜로 갈린다(`hint`).
+    case eventLocked(hint: String)
     case unknownPrice
     case busy
     case none
@@ -61,6 +63,7 @@ package enum MeCharacterTileStatus: Equatable, Sendable {
         case .giftOnly(let kind): return .locked(kind.copy.lockedCaption)
         case .shardOnly(let shardCost): return .acquire(GachaText.shardOnlyPrice(shardCost: shardCost))
         case .missionLocked: return .locked(DevAingMission.lockedCaption)
+        case .eventLocked: return .locked(ReindeerAingEvent.lockedCaption)
         case .unknownPrice: return .text("—", emphasized: false)
         case .busy: return .spinner
         case .none: return .text(" ", emphasized: false)
@@ -100,6 +103,8 @@ struct MeShopView: View {
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    // 〔1.0.24 · A02〕 루비 내역 문 — 안내 글 바로 아래 한 줄(안드로이드 판 13 과 같은 자리 · 글 "루비 내역 ›").
+                    MeRubyLedgerEntryRow { openLedger() }
                     if store.shopState.hasFailed, !store.shopState.hasLoaded {
                         AingCard {
                             LoadFailureRow(MeText.shopFailed, isRetrying: store.shopState.isLoading) {
@@ -187,9 +192,14 @@ struct MeShopView: View {
     }
 
     /// 오른쪽 위 잔량 — 게임 탭 오른쪽 위와 **같은 공용 부품**(`RubyBalanceChip(.toolbar)`, 통합 때 승격).
-    /// iOS 26 도구 막대가 유리를 스스로 두르는 것(이중 겹침)은 그 부품이 안다. 상점 안이라 누를 곳은 없다.
+    /// iOS 26 도구 막대가 유리를 스스로 두르는 것(이중 겹침)은 그 부품이 안다.
+    /// 〔1.0.24 · A02〕 누르면 루비 내역(안드로이드 판 13 · 맥 0.4.4 와 같다 — 읽는 말 "루비 내역 보기").
     private var balancePill: some View {
-        RubyBalanceChip(store.rubyBalance, style: .toolbar)
+        RubyBalanceChip(store.rubyBalance, style: .toolbar, hint: RubyLedgerText.openHint) { openLedger() }
+    }
+
+    private func openLedger() {
+        store.context.router.push(MeDestination.rubyLedger, on: .me)
     }
 
     private var confirmTitle: String {
@@ -222,7 +232,7 @@ struct MeShopView: View {
         } else if owned {
             status = .owned
         } else if store.isMissionLocked(id) {
-            status = .missionLocked
+            status = CharacterCatalog.isEventRewardBuiltIn(id) ? .eventLocked(hint: store.missionLockedHint(id)) : .missionLocked
         } else if store.isGiftOnly(id) {
             // 선물 전용(케이크 · 이슬 아잉이) — 잠긴 칸. 장식값(2000 · 2002)도 사기 단추도 없다. 누르면 아래 막대가 얻는 길을 말한다.
             status = .giftOnly(store.giftKind(of: id))
@@ -493,7 +503,7 @@ struct MeCharacterPickerView: View {
         } else if store.isOwned(id) {
             status = .owned
         } else if store.isMissionLocked(id) {
-            status = .missionLocked
+            status = CharacterCatalog.isEventRewardBuiltIn(id) ? .eventLocked(hint: store.missionLockedHint(id)) : .missionLocked
         } else if store.isGiftOnly(id) {
             // 고르기에는 가진 사람에게만 서므로(`pickerIDs`) 거의 닿지 않는다 — 착용값이 소유보다 먼저 도착한 창의 안전망.
             status = .giftOnly(store.giftKind(of: id))
@@ -508,7 +518,7 @@ struct MeCharacterPickerView: View {
         }
         let lockedLabel: String
         if store.isMissionLocked(id) {
-            lockedLabel = "\(name), 잠김 — \(DevAingMission.lockedHint)"
+            lockedLabel = "\(name), 잠김 — \(store.missionLockedHint(id))"
         } else if store.isGiftOnly(id) {
             lockedLabel = "\(name), 잠김 — \(store.giftCopy(for: id).lockedCaption)"
         } else if store.isGachaOnly(id) {
@@ -585,6 +595,7 @@ struct MeCharacterTile: View {
         case .giftOnly(let kind): return "\(name), \(kind.copy.lockedCaption)"
         case .shardOnly(let shardCost): return "\(name), \(MeText.shardOnlyAcquirePhrase(shardCost: shardCost))"
         case .missionLocked: return "\(name), \(DevAingMission.lockedCaption) — \(DevAingMission.lockedHint)"
+        case .eventLocked(let hint): return "\(name), \(ReindeerAingEvent.lockedCaption) — \(hint)"
         case .unknownPrice: return "\(name), 가격 모름"
         case .busy: return "\(name), \(MeText.loading)"
         case .none: return name

@@ -92,7 +92,7 @@ struct RankingsRedesignTests {
         #expect(sections.contains("Menu {"), "미니게임 게임 고르기가 메뉴 알약이 아니다")
         #expect(sections.contains("RankingsFace(") && tab.contains("typealias RankingsFace = RankRowFace"),
                 "순위 행 얼굴이 공용 부품이 아니다")
-        #expect(rankParts.contains("CharacterPortrait("), "내 행에 착용 캐릭터 초상이 없다")
+        #expect(!rankParts.contains("CharacterPortrait("), "내 행이 다시 착용 캐릭터 초상이다 — 12-06 #d_ZyQZSTg31DEm 목록은 누구든 사진")
         #expect(tab.contains("case .me: return .me") && personParts.contains("MeChip("), "내 행에 '나' 칩이 없다")
         #expect(sections.contains("awarded: winner.awarded") && rankParts.contains("RubyGain("),
                 "어제 1등 획득이 실제 루비 획득 칩이 아니다")

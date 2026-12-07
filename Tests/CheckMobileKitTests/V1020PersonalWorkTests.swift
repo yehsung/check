@@ -47,7 +47,11 @@ struct V1020PersonalWorkTests {
         #expect(h.requests("rpc.work_phone_start").count == 1, "그룹 없는 개인의 시작이 나가지 않았다")
         #expect(h.store.workNotice == NowText.workStarted)
         await h.settle()
-        #expect(h.model.widgetSnapshots.current?.me == NowStore.widgetNoTeamMe, "목표 없는 개인에게 위젯 목표를 지어냈다")
+        // 〔1.0.24 · F10〕 목표는 지어내지 않되(0 · noGoal) '소속 없음'으로도 싣지 않는다 — 위젯이 오늘 · 이번 주를 그린다.
+        let me = try #require(h.model.widgetSnapshots.current?.me)
+        #expect(me != NowStore.widgetNoTeamMe, "혼자 근무하는 사람의 위젯에 '그룹에 들면 보여요'를 실었다")
+        #expect(me.goalHours == 0 && me.noGoal == true, "목표 없는 개인에게 위젯 목표를 지어냈다: \(me)")
+        #expect(me.todaySeconds >= 600 && me.weekSeconds >= 7200, "개인 카드의 오늘 · 이번 주가 위젯에 안 실렸다: \(me)")
     }
 
     @Test("개인 근무 중: 열린 세션 · 출처 · 받은 뒤 지난 시간을 센다 · 끊긴 세션은 멈춘 값 · 종료는 그 세션 id 로")

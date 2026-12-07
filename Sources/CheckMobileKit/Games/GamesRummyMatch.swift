@@ -143,7 +143,7 @@ struct GamesRummyMatchView: View {
             // 버튼 층 — 입력 층보다 위라 먼저 눌린다.
             GamesRummyNavButtons(onExit: onExit, onRules: { rummy.rulesShown = true })
                 .rummyCell(layout.nav)
-            GamesRummySeatColumn(rummy: rummy, match: match, layout: layout)
+            GamesRummySeatColumn(rummy: rummy, match: match, layout: layout, myCharacterID: GamesMeIdentity.current(store.context).characterID)
             GamesRummyMatchInfo(match: match)
                 .rummyCell(layout.info)
             GamesRummyToolRow(model: model, onReaction: onReaction)

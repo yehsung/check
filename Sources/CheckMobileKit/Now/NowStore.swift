@@ -905,7 +905,7 @@ package final class NowStore {
     }
 
     /// 내 초상 표정 = 지금 근무 상태(내 카드 → 위젯 스냅숏 → 둘 다 모르면 링 없는 기본 얼굴).
-    /// 순위·게임·탭 막대가 같은 규칙을 쓴다(`GamesMeIdentity` · `RankingsStore.myCharacterMood`).
+    /// 게임 판·탭 막대가 같은 규칙을 쓴다(`GamesMeIdentity`). 순위 내 줄은 12-06부터 사진 먼저라 표정을 쓰지 않는다.
     package var displayedMood: CharacterMood {
         if let card = myCard(now: context.clock.now()) {
             return card.isWorking ? (card.isStale ? .lost : .working) : .off
@@ -962,6 +962,7 @@ package final class NowStore {
         }
         let card = myCard(now: now)
         let noTeam = hasNoTeam
+        let personal = isPersonalInGroupMode
         let hasMembership = membership != nil
         // 방금 팀에 들어갔다 — 소속을 읽는 동안 위젯에 "팀에 참여하면" 을 남기지 않는다(모름 = "앱을 열면 채워져요").
         let settling = isSettlingTeam
@@ -987,6 +988,21 @@ package final class NowStore {
                     goalHours: max(1, card.goalHours),
                     status: Self.widgetWorkState(card)
                 )
+            } else if let card {
+                // 〔1.0.24 · F10 · 대표 #d_5uL4k8Zd5vCr〕 group 모드 개인(든 그룹 없음): 목표 없이 오늘 · 이번 주를 싣는다.
+                // 예전엔 '목표 없음'을 '소속 없음'으로 읽어 '그룹에 들면 보여요'만 떴다.
+                snapshot.me = WidgetSnapshot.Me(
+                    working: card.isWorking,
+                    sessionStartedAt: card.isStale ? nil : card.sessionStartedAt,
+                    todaySeconds: card.todaySeconds,
+                    weekSeconds: card.weekSeconds,
+                    goalHours: 0,
+                    status: Self.widgetWorkState(card),
+                    noGoal: true
+                )
+            } else if personal {
+                // 개인인데 내 근무를 아직 못 받았다 — '그룹에 들면'을 남기지 않는다(모름 = '앱을 열면 채워져요'). 받아 둔 개인 값은 그대로.
+                if snapshot.me == Self.widgetNoTeamMe { snapshot.me = nil }
             } else if noTeam {
                 snapshot.me = Self.widgetNoTeamMe
             } else if hasMembership || settling, snapshot.me == Self.widgetNoTeamMe {

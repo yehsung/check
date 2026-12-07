@@ -19,15 +19,19 @@ final class MobileWebAuthenticator: NSObject, MobileWebAuthenticating, ASWebAuth
         cancel()
         return try await withCheckedThrowingContinuation { continuation in
             self.continuation = continuation
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
-                guard let self else { return }
+            // 〔1.0.24 · F09 · 대표 #d_0hQrVzU9RDoa〕 완료 처리기는 `@Sendable` — 이 클래스가 @MainActor 라 그냥 두면 Swift 6 이 처리기를
+            // 메인 격리로 추론하고, 시스템이 메인 밖에서 부르면 `_dispatch_assert_queue_fail` 로 꺼진다(12-01 방향 콜백 a98cd718 과 같은 덫).
+            // 결과만 들고 메인으로 넘어가 끝낸다.
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { @Sendable [weak self] callback, error in
+                let result: Result<URL?, Error>
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    self.finish(.success(nil))
+                    result = .success(nil)
                 } else if let error {
-                    self.finish(.failure(error))
+                    result = .failure(error)
                 } else {
-                    self.finish(.success(callback))
+                    result = .success(callback)
                 }
+                Task { @MainActor [weak self] in self?.finish(result) }
             }
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = ephemeral

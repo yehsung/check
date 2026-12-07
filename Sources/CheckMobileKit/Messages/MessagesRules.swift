@@ -1238,14 +1238,31 @@ private extension MessageTimelineItem {
 ///  · 위로 올려 옛 말을 읽는 중이면 끌어내리지 않는다 — "새 메시지 ↓" 버튼을 세우고, 누르거나 스스로 바닥에 닿으면 내린다.
 ///  · 내가 보낸 말은 어디서 보냈든 따라간다.
 ///  · **내용이 자라서 멀어진 것은 "위로 올렸다"가 아니다**(레이아웃 측정이 따라가기 판정보다 먼저 올 수 있다).
+///
+/// 〔1.0.24 · 안드로이드 판 13 85ba2c81 과 같은 글자 · 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게"〕
+///  · 단추는 '새 글 N개 ↓'(N = 단추가 선 뒤 붙은 **남의** 글 수 · 모르면 '새 글 ↓' · 100 넘으면 99+). 1:1 과 그룹 대화방이 같이 쓴다.
+///  · 새로 붙은 줄 가운데 **하나라도 내 것**이면 맨 밑으로(마지막 줄만 보면 '내가 보낸 직후 남의 글이 함께 받아질 때'를 놓친다).
 package struct MessagesScrollFollow: Equatable, Sendable {
     package static let nearBottomThreshold: Double = 60
-    package static let newMessageButtonTitle = "새 메시지 ↓"
-    /// "새 메시지 ↓" 캡슐의 최소 높이(누르는 자리).
+    /// "새 글 N개 ↓" 캡슐의 최소 높이(누르는 자리).
     package static let newMessageButtonMinHeight: Double = MessagesComposerRules.minimumTouchTarget
+
+    /// 단추 글. 0 = 개수 모름.
+    package static func newMessageButtonTitle(_ count: Int) -> String {
+        count <= 0 ? "새 글 ↓" : "새 글 \(countText(count))개 ↓"
+    }
+
+    /// 보이스오버가 읽는 단추 이름.
+    package static func newMessageButtonAccessibility(_ count: Int) -> String {
+        count <= 0 ? "새 글로 이동" : "새 글 \(countText(count))개로 이동"
+    }
+
+    static func countText(_ count: Int) -> String { count >= 100 ? "99+" : "\(count)" }
 
     package private(set) var isNearBottom = true
     package private(set) var showsNewMessageButton = false
+    /// 단추가 선 뒤 새로 붙은 남의 글 수(단추 글의 N). 바닥에 닿거나 단추를 누르면 0.
+    package private(set) var unseenCount = 0
     private var lastContentHeight: Double?
 
     package init() {}
@@ -1260,24 +1277,58 @@ package struct MessagesScrollFollow: Equatable, Sendable {
         if distanceToBottom <= Self.nearBottomThreshold {
             isNearBottom = true
             showsNewMessageButton = false
+            unseenCount = 0
         } else if !grew, !viewportChanged {
             isNearBottom = false
         }
     }
 
-    /// 마지막 줄이 바뀌었다. 바닥으로 따라가야 하면 true, 못 따라가면 버튼을 세운다.
-    package mutating func lastItemChanged(isMine: Bool) -> Bool {
+    /// 새 줄이 붙었다. 바닥으로 따라가야 하면 true, 못 따라가면 버튼을 세우고 `arrived`(남의 글 수)를 더한다.
+    /// `isMine` = 새로 붙은 줄 가운데 하나라도 내 것(보내는 중 포함).
+    package mutating func lastItemChanged(isMine: Bool, arrived: Int = 0) -> Bool {
         if isNearBottom || isMine {
             isNearBottom = true
             showsNewMessageButton = false
+            unseenCount = 0
             return true
         }
         showsNewMessageButton = true
+        unseenCount += max(arrived, 0)
         return false
     }
 
     package mutating func jumpedToBottom() {
         isNearBottom = true
         showsNewMessageButton = false
+        unseenCount = 0
+    }
+
+    /// 1:1 — 직전 마지막 줄(`oldLastID`) 뒤에 붙은 줄들. 남의 말풍선 · 찌르기 줄만 센다(날짜 줄 · 보내는 중은 안 셈).
+    /// 옛 마지막 줄이 새 목록에 없으면(보내는 중 줄이 서버 줄로 바뀜 · 목록이 통째로 바뀜) 마지막 줄 하나로 본다(예전 판정).
+    package static func arrival(_ items: [MessagesConversationItem], after oldLastID: String?) -> MessagesArrival {
+        let fresh: ArraySlice<MessagesConversationItem>
+        if let oldLastID, let index = items.lastIndex(where: { $0.id == oldLastID }) {
+            fresh = items[(index + 1)...]
+        } else {
+            fresh = items.suffix(1)
+        }
+        let counted = fresh.filter { item in
+            switch item {
+            case .bubble, .poke: return !item.isMine
+            case .day, .pending: return false
+            }
+        }
+        return MessagesArrival(count: counted.count, anyMine: fresh.contains { $0.isMine })
+    }
+}
+
+/// 새로 붙은 줄 묶음 — 남의 글 수 · 내 것이 섞였나.
+package struct MessagesArrival: Equatable, Sendable {
+    package var count: Int
+    package var anyMine: Bool
+
+    package init(count: Int, anyMine: Bool) {
+        self.count = count
+        self.anyMine = anyMine
     }
 }

@@ -130,6 +130,10 @@ struct GroupChatRoomView: View {
     @State private var viewing: MessagePhotoAttachment?
     /// 〔1.0.20〕 신고할 글(길게 누르기 → [이 글 신고하기]).
     @State private var reportMessageID: Int64?
+    /// 〔1.0.24〕 차단할 사람(말풍선 편집 메뉴 [차단] → 확인 시트 — 1:1 · 프로필과 같은 시트).
+    @State private var blockTarget: GroupChatBlockTarget?
+    /// 〔1.0.24 · A46〕 가리거나 다시 보이게 할 글(메뉴 → 확인 창).
+    @State private var hideTarget: GroupChatHideTarget?
     /// 〔1.0.23 · `ChatAutoLoadRules` ⑥〕 사람이 한 번이라도 끌어 봤다 — 그 뒤에만 위치로 앞 글을 저절로 부른다.
     @State private var userScrolled = false
     /// 〔1.0.23 ③〕 화면 맨 위에 보이는 글(표적은 글 줄 — `scrollTargetLayout`) · 저절로 부를 때 쥔 글(붙은 뒤 그 글을 다시 맨 위에).
@@ -137,6 +141,36 @@ struct GroupChatRoomView: View {
     @State private var pinnedID: Int64?
     @State private var lastTopDistance: Double = .infinity
     @State private var lastContainerHeight: Double = 0
+    /// 〔1.0.24 · '새 글 N개 ↓'〕 바닥 따라가기(1:1 과 같은 규칙) · 본 가장 큰 서버 글 id(`GroupsRules.chatArrival`).
+    @State private var follow = MessagesScrollFollow()
+    @State private var seenMaxID: Int64?
+    /// 〔1.0.24〕 목록의 보이는 높이(빈 곳 누름 칸).
+    @State private var visibleHeight: CGFloat = 0
+
+    // 말풍선 길게 누르기 · 얼굴 누르기의 문(한 식에 다 넣으면 iOS 컴파일러가 타입을 못 잰다 — 1.0.24 시뮬레이터 빌드 실측).
+    private func reportAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        GroupsRules.canReportMessage(message, canReport: groups.canReport) ? { reportMessageID = message.id } : nil
+    }
+
+    private func blockAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        let blocked = messageStore?.hiddenBlockedPeerIDs ?? []
+        guard GroupsRules.canBlockSender(message, blockAvailable: messageStore != nil, alreadyBlocked: blocked) else { return nil }
+        return { blockTarget = GroupChatBlockTarget(message) }
+    }
+
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장 [가리기] · [다시 보이기](확인 창을 거친다).
+    private func hideAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        groups.canHide(groupID, message) ? { hideTarget = GroupChatHideTarget(messageID: message.id, hiding: true) } : nil
+    }
+
+    private func unhideAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        groups.canUnhide(groupID, message) ? { hideTarget = GroupChatHideTarget(messageID: message.id, hiding: false) } : nil
+    }
+
+    private func openSenderAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        guard let id = message.senderID else { return nil }
+        return { person = PersonProfileKey(userID: id, fallbackName: GroupsRules.senderLabel(message), groupID: groupID, origin: .groupChat) }
+    }
 
     var body: some View {
         let row = groups.chatRow(groupID)
@@ -156,8 +190,17 @@ struct GroupChatRoomView: View {
                             .padding(.horizontal, 10).padding(.vertical, 4)
                             .background(Capsule().fill(MobileTheme.fill))
                             .padding(.top, 8)
-                        if messages.isEmpty {
+                        // 〔1.0.24 · F07〕 첫 쪽을 못 받았으면 '아직 글이 없어요'가 아니라 실패 줄 + [다시 시도](받는 중이면 도는 표시).
+                        switch groups.roomFirstState(groupID) {
+                        case .loading:
+                            LoadingRow().padding(.top, 40)
+                        case .failed:
+                            LoadFailureRow(GroupsText.roomLoadFailed) { Task { await groups.loadRoom(groupID, markRead: true) } }
+                                .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 40)
+                        case .empty:
                             Text(GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).padding(.top, 40)
+                        case .shown:
+                            EmptyView()
                         }
                         // 〔1.0.22〕 카톡처럼: 남의 말 묶음의 첫 말에만 사진 · 별명, 같은 분 묶음의 마지막 말에만 시각(공용 `GroupChatRuns` — 맥과 한 벌).
                         let lines = GroupsRules.chatMarks(messages)
@@ -167,11 +210,12 @@ struct GroupChatRoomView: View {
                                 GroupChatBubble(message: message, line: line, now: now(), photos: groups.photoContext,
                                                 onOpenPhoto: { viewing = $0 },
                                                 onResend: { Task { await groups.resend(groupID, localID: message.id) } },
-                                                onReport: GroupsRules.canReportMessage(message, canReport: groups.canReport)
-                                                    ? { reportMessageID = message.id } : nil,
-                                                onOpenSender: message.senderID.map { id in
-                                                    { person = PersonProfileKey(userID: id, fallbackName: GroupsRules.senderLabel(message), groupID: groupID, origin: .groupChat) }
-                                                })
+                                                onReport: reportAction(message),
+                                                onOpenSender: openSenderAction(message),
+                                                format: groups.chatFormat,
+                                                onBlock: blockAction(message),
+                                                onHide: hideAction(message),
+                                                onUnhide: unhideAction(message))
                                 .padding(.top, line.startsRun ? 12 : 3)
                                 .id(message.id)
                             }
@@ -180,9 +224,13 @@ struct GroupChatRoomView: View {
                     }
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, 12)
+                    // 〔1.0.24 · 대표 #72E864D8〕 빈 곳 누르면 키보드 내림(짧은 방은 지금처럼 위에 붙는다).
+                    .chatEmptySpaceDismissesKeyboard(minHeight: visibleHeight, alignment: .top)
                 }
                 // 처음엔 맨 아래(최근 글)부터.
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
+                // 〔1.0.24〕 아래로 끌면 키보드가 손을 따라 내려간다(1:1 과 같다).
+                .scrollDismissesKeyboard(.interactively)
                 .onScrollTargetVisibilityChange(idType: Int64.self, threshold: 0.5) { visible in
                     topVisibleID = visible.first
                 }
@@ -205,10 +253,24 @@ struct GroupChatRoomView: View {
                 }
                 .onScrollGeometryChange(for: GroupChatScrollMeasure.self) { geometry in
                     GroupChatScrollMeasure(distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top,
-                                           containerHeight: geometry.containerSize.height)
-                } action: { _, new in
+                                           containerHeight: geometry.containerSize.height,
+                                           contentHeight: geometry.contentSize.height,
+                                           distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
+                                           bottomInset: geometry.contentInsets.bottom,
+                                           topInset: geometry.contentInsets.top)
+                } action: { old, new in
+                    visibleHeight = max(0, new.containerHeight - new.topInset - new.bottomInset)
                     lastTopDistance = new.distanceToTop
                     lastContainerHeight = new.containerHeight
+                    // 〔1.0.24〕 1:1 과 같은 바닥 판정 — 키보드 · 쓰기 칸으로 틀이 줄어든 것은 '올림'이 아니다(바닥에서 보던 사람은 바닥에 둔다).
+                    let viewportChanged = abs(old.containerHeight - new.containerHeight) > 0.5 || abs(old.bottomInset - new.bottomInset) > 0.5
+                    follow.measured(contentHeight: new.contentHeight, distanceToBottom: new.distanceToBottom, viewportChanged: viewportChanged)
+                    if viewportChanged, follow.isNearBottom, let last = messages.last {
+                        Task { @MainActor in
+                            await Task.yield()
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
                 }
                 // 〔1.0.23 ③〕 앞 글이 위에 붙었다 — 부를 때 화면 맨 위에 있던 글을 다시 맨 위에 둔다(1:1 과 같은 방법 · 같은 까닭).
                 .onChange(of: messages.first?.id) { _, _ in
@@ -218,9 +280,32 @@ struct GroupChatRoomView: View {
                     transaction.disablesAnimations = true
                     withTransaction(transaction) { proxy.scrollTo(pinned, anchor: .top) }
                 }
-                .onAppear { if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) } }
-                // 〔1.0.23〕 맨 아래 글이 바뀔 때만 따라 내려간다 — 예전엔 글 **수**가 바뀌면 내려가서, 앞 글이 위에 붙으면 맨 아래로 튀었다.
-                .onChange(of: messages.last?.id) { if let last = messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
+                .onAppear {
+                    seenMaxID = GroupChatTail(messages).maxServerID
+                    if let last = messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+                // 〔1.0.24 · 대표 12-06 "단톡 읽다가 새 글 올라올때 맨밑으로 스크롤 강제로 안 내려가게"〕 끝이 바뀌면(1.0.23 부터 끝 글만 본다)
+                // 맨 밑에서 보던 중이거나 내 글이 섞였으면 따라 내려가고, 올려 읽는 중이면 자리를 지키고 '새 글 N개 ↓' 만 띄운다.
+                .onChange(of: GroupChatTail(messages)) { old, new in
+                    let result = GroupsRules.chatArrival(messages, seenMaxID: seenMaxID, lastChanged: old.lastID != new.lastID)
+                    seenMaxID = result.seenMaxID
+                    guard let last = messages.last else { return }
+                    if result.jumps {
+                        follow.jumpedToBottom()
+                        proxy.scrollTo(last.id, anchor: .bottom)
+                    } else if result.arrival.count > 0 || result.arrival.anyMine,
+                              follow.lastItemChanged(isMine: result.arrival.anyMine, arrived: result.arrival.count) {
+                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) }
+                    }
+                }
+                .overlay(alignment: .bottom) {
+                    if follow.showsNewMessageButton {
+                        ChatNewMessagesButton(count: follow.unseenCount) {
+                            follow.jumpedToBottom()
+                            if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
+                        }
+                    }
+                }
             }
             composer
         }
@@ -238,6 +323,27 @@ struct GroupChatRoomView: View {
         .sheet(isPresented: $stickerSheetShown) {
             // 이모티콘은 글 한 통(`[아잉:기쁨]`)으로 나간다 — 1:1 과 같은 전선, 서버는 손대지 않는다. 쓰던 글(초안)은 건드리지 않는다.
             GroupChatStickerSheet { sticker in groups.sendSticker(groupID, sticker, now: now()) }
+        }
+        .sheet(item: $blockTarget) { target in
+            MessagesBlockConfirmSheet(
+                peerName: target.name,
+                onConfirm: {
+                    blockTarget = nil
+                    messageStore?.blockPeer(target.userID)
+                },
+                onClose: { blockTarget = nil }
+            )
+        }
+        .alert(hideTarget.map { $0.hiding ? GroupsText.hideConfirmTitle : GroupsText.unhideConfirmTitle } ?? "",
+               isPresented: Binding(get: { hideTarget != nil }, set: { if !$0 { hideTarget = nil } })) {
+            Button(hideTarget?.hiding == false ? GroupsText.unhideAction : GroupsText.hideAction, role: hideTarget?.hiding == false ? nil : .destructive) {
+                guard let target = hideTarget else { return }
+                hideTarget = nil
+                Task { await groups.setMessageHidden(groupID, messageID: target.messageID, hidden: target.hiding) }
+            }
+            Button(GroupsText.cancel, role: .cancel) { hideTarget = nil }
+        } message: {
+            Text(hideTarget?.hiding == false ? GroupsText.unhideConfirmBody : GroupsText.hideConfirmBody)
         }
         .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
             if let id = reportMessageID {
@@ -371,6 +477,26 @@ struct GroupChatRoomView: View {
     }
 }
 
+/// 〔1.0.24 · A46〕 [가리기] · [다시 보이기] 확인 창이 다룰 글.
+private struct GroupChatHideTarget: Equatable {
+    let messageID: Int64
+    /// true 가리기 · false 다시 보이기.
+    let hiding: Bool
+}
+
+/// 〔1.0.24〕 말풍선 [차단]이 고른 사람(확인 시트의 이름 · 차단할 id).
+private struct GroupChatBlockTarget: Identifiable {
+    let userID: String
+    let name: String
+    var id: String { userID }
+
+    init?(_ message: GroupChatMessageState) {
+        guard let sender = message.senderID else { return nil }
+        userID = sender
+        name = GroupsRules.senderLabel(message)
+    }
+}
+
 private struct GroupChatBubble: View {
     /// 보내는 사람 사진 한 변(pt). 이어진 말은 이만큼 들여 줄을 맞춘다 — 글자 크기를 따라 키우지 않는다(들여쓰기와 어긋나지 않게).
     static let avatarSide: CGFloat = 36
@@ -385,6 +511,13 @@ private struct GroupChatBubble: View {
     var onReport: (() -> Void)? = nil
     /// 사진을 누르면 사람 시트(nil = 탈퇴 · 모름 — 누를 수 없음).
     var onOpenSender: (() -> Void)? = nil
+    /// 〔1.0.24〕 꾸밈 폭(서버 스위치 — `GroupsStore.chatFormat`). 링크 · 고르기 · 복사는 폭과 상관없다.
+    var format: ChatMarkdownFormat = .linksOnly
+    /// 〔1.0.24〕 남의 글 편집 메뉴 [차단](nil = 세우지 않음).
+    var onBlock: (() -> Void)? = nil
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장 [가리기](글 · 이모티콘 · 사진) · [다시 보이기](그룹장이 가린 자리표). nil = 세우지 않음.
+    var onHide: (() -> Void)? = nil
+    var onUnhide: (() -> Void)? = nil
 
     var body: some View {
         if message.isMine { mine } else { theirs }
@@ -456,24 +589,16 @@ private struct GroupChatBubble: View {
                         if let onReport {
                             Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                         }
+                        if let onHide {
+                            Button(GroupsText.hideAction, systemImage: MessagesBubbleSelection.hideSymbol, role: .destructive, action: onHide)
+                        }
                     }
             }
         case .text(let raw):
-            // 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백). 평범한 글은 그대로다.
-            let text = AingStickerText.preview(for: raw)
-            Text(text)
-                .font(.body)
-                .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
-                .opacity(message.isPending ? 0.6 : 1)
-                .contextMenu {
-                    Button("복사", systemImage: "doc.on.doc") { UIPasteboard.general.string = raw }
-                    if let onReport {
-                        Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
-                    }
-                }
+            // 〔1.0.24 · 안드로이드 판 13 ead00a34 와 같게〕 1:1 과 같은 글 칸 — 길게 눌러 낱말 고르기 · 손잡이 · [복사] · [전체 선택] · [번역]
+            // + 남의 글이면 [이 글 신고하기] · [차단]. 링크는 http · https 만 한 번 눌러 연다. 굵게 · 제목은 서버 스위치가 켜졌을 때만(`format`).
+            // 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백) · 글 전체를 골라 복사하면 원문 토큰.
+            bubbleText(AingStickerText.preview(for: raw), raw: raw, isPending: message.isPending)
         case .photo(let attachment, let caption):
             VStack(alignment: message.isMine ? .trailing : .leading, spacing: 4) {
                 if let attachment, let photos {
@@ -486,29 +611,63 @@ private struct GroupChatBubble: View {
                         .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 }
                 if let caption {
-                    Text(caption)
-                        .font(.body)
-                        .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn))
+                    // 〔1.0.24〕 사진 설명도 같은 글 칸(1:1 사진 설명과 같다 — 고르기 · 복사 · 링크).
+                    bubbleText(caption, raw: caption, isPending: false)
                 }
             }
-            // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2).
+            // 받은 사진도 길게 눌러 신고(1:1 사진과 같은 자리 — 가이드라인 1.2). 〔A46〕 그룹장 · 부그룹장은 [가리기]도.
             .contextMenu {
                 if let onReport {
                     Button(GroupsText.reportMessageAction, systemImage: "exclamationmark.bubble", role: .destructive, action: onReport)
                 }
+                if let onHide {
+                    Button(GroupsText.hideAction, systemImage: MessagesBubbleSelection.hideSymbol, role: .destructive, action: onHide)
+                }
             }
         case .hiddenByOperator:
-            Text(GroupsText.hiddenByOperator).font(.footnote.italic()).foregroundStyle(MobileTheme.label2)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MobileTheme.separator))
+            hiddenPlaceholder(GroupsText.hiddenByOperator)
+        case .hiddenByLeader:
+            // 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 글 — 그룹장 · 부그룹장은 길게 눌러 [다시 보이기](운영자 가림에는 메뉴가 없다).
+            hiddenPlaceholder(GroupsText.hiddenByLeader)
+                .contextMenu {
+                    if let onUnhide {
+                        Button(GroupsText.unhideAction, systemImage: MessagesBubbleSelection.unhideSymbol, action: onUnhide)
+                    }
+                }
+                .accessibilityActions {
+                    if let onUnhide { Button(GroupsText.unhideAction, action: onUnhide) }
+                }
         }
+    }
+
+    /// 가린 글 자리표(기울인 한 줄 · 테두리만 — 운영자 · 그룹장 가림이 같은 모양, 글자만 다르다).
+    private func hiddenPlaceholder(_ text: String) -> some View {
+        Text(text).font(.footnote.italic()).foregroundStyle(MobileTheme.label2)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(MobileTheme.separator))
     }
 
     private var stamp: some View {
         Text(GroupsRules.clockStamp(message.sentAt)).font(.caption2).foregroundStyle(MobileTheme.label3)
+    }
+
+    /// 글 말풍선 한 장 + 보이스오버. 글 칸은 접근성 요소가 아니라(`MessagesBubbleTextUIView`) **말풍선에만** 읽을 글과 동작을 단다 —
+    /// 줄 전체로 묶지 않는다(보낸 사람 얼굴 · 다시 보내기 단추에 따로 닿아야 한다). 동작: [복사](원문) · 링크마다 '링크 열기: …' · [신고] · [차단].
+    private func bubbleText(_ shown: String, raw: String, isPending: Bool) -> some View {
+        MessagesBubbleText(text: shown, isMine: message.isMine, isPending: isPending, onReport: onReport,
+                           wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: raw), format: format, onBlock: onBlock,
+                           reportTitle: GroupsText.reportMessageAction, onHide: onHide)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))
+            .accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(raw) }
+            .accessibilityActions {
+                ForEach(MessagesBubbleMarkdown.linkActions(shown, format: format), id: \.self) { link in
+                    Button(link.title) { MessagesBubbleLinkDoor.open(link.url) }
+                }
+                if let onReport { Button(GroupsText.reportMessageAction, action: onReport) }
+                if let onHide { Button(GroupsText.hideAction, action: onHide) }
+                if let onBlock { Button(GroupsText.block, action: onBlock) }
+            }
     }
 }
 
@@ -592,5 +751,10 @@ private struct GroupChatPhotoPreviewSheet: View {
 private struct GroupChatScrollMeasure: Equatable {
     var distanceToTop: Double
     var containerHeight: Double
+    /// 〔1.0.24〕 바닥 따라가기 재료(1:1 `ScrollMeasure` 와 같은 값).
+    var contentHeight: Double
+    var distanceToBottom: Double
+    var bottomInset: Double
+    var topInset: Double
 }
 #endif

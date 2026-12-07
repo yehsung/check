@@ -286,6 +286,9 @@ package enum MeText {
         [retroDeltaLine(retro), "세션 \(retro.sessionCount)회"].compactMap { $0 }.joined(separator: " · ")
     }
 
+    /// 〔1.0.24 · F42〕 회고에 목표 칩을 세우나 — 목표가 없으면(그룹 없는 개인 = 0) 세우지 않는다(맥 · 안드로이드와 같다).
+    package static func retroShowsGoal(_ retro: WeeklyRetro) -> Bool { retro.goalSeconds > 0 }
+
     /// 회고 칩: 달성이면 "목표 달성"(초록), 아니면 "목표의 85%"(회색 — 초록은 달성에만).
     package static func retroChip(_ retro: WeeklyRetro) -> String {
         retro.metGoal ? metGoalChip : "목표의 \(shortfallPercent(workedSeconds: retro.totalSeconds, goalSeconds: retro.goalSeconds))%"
@@ -787,9 +790,10 @@ package enum MeText {
     package static let avatarUploading = "올리는 중…"
     /// 사진과 캐릭터 중 무엇이 '나'로 쓰이는지(w14 비평 28).
     /// 사진이 없으면 다른 사람 화면의 내 아바타 자리에 착용 캐릭터가 선다(2026-09-20 — 기본 아바타 = 착용 캐릭터).
-    package static let avatarRoleNote = "사진과 별명은 메시지·순위에서 다른 사람에게 보여요. 사진이 없으면 착용 캐릭터가 대신 보여요."
-    package static let characterRoleTitle = "내 화면에는 캐릭터가 나와요"
-    package static let characterRoleNote = "지금·나 탭, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터" — 안드로이드 판 13 과 같은 글.
+    package static let avatarRoleNote = "사진과 별명은 목록·순위·대화에 나와요. 사진이 없거나 같은 그룹이 아닌 사람에게는 착용 캐릭터가 대신 보여요."
+    package static let characterRoleTitle = "크게 보이는 자리에는 캐릭터가 나와요"
+    package static let characterRoleNote = "지금 탭 카드·나 탭·프로필 위·게임 판, 맥 메뉴바와 맥·PC 오버레이에서 착용 캐릭터가 나를 대신해요."
     /// 서버 쿨타임(7일). 맥 `WorkTimerStore.displayNameCooldownSeconds`.
     package static let displayNameCooldownSeconds: TimeInterval = 7 * 24 * 3600
 
@@ -832,11 +836,16 @@ package enum MeText {
     package static let feedbackReplyBadge = "새 답장"
     package static let feedbackKindLabel = "종류"
 
-    /// "iOS 0.1.0 (1) · iOS 18.2 정보가 함께 전송돼요" — 자동으로 실리는 것을 밝히는 한 줄(맥 `FeedbackText.autoAttachNotice` 의 폰판).
-    /// 진단 줄(실시간·work_tick)은 폰에서 싣지 않는다(SPEC-ios-build §2 D5+D7).
-    package static func feedbackAutoAttach(appVersion: String, osVersion: String) -> String {
-        "\(feedbackVersionLine(appVersion: appVersion, osVersion: osVersion)) 정보가 함께 전송돼요"
+    /// "앱 0.1.0 (1) · iOS 18.2 · 연결 상태 정보가 함께 전송돼요" — 자동으로 실리는 것을 밝히는 한 줄(맥 `FeedbackText.autoAttachNotice` 의 폰판).
+    /// 〔1.0.24 · B49〕 진단 줄(알림 권한 · 알림 기기 · 초인종 — `MeFeedbackDiagnostics`)을 실으면 맥처럼 '연결 상태'를 밝힌다 —
+    /// 몰래 보내지 않는다는 약속이 이 문장이라, 실어 보내는 것이 늘면 문장도 는다. 꼬리("정보가 함께 전송돼요")는 그대로.
+    package static func feedbackAutoAttach(appVersion: String, osVersion: String, includesDiagnostics: Bool = false) -> String {
+        var line = feedbackVersionLine(appVersion: appVersion, osVersion: osVersion)
+        if includesDiagnostics { line += " · \(feedbackDiagnosticsTerm)" }
+        return "\(line) 정보가 함께 전송돼요"
     }
+    /// 맥 `FeedbackText.diagnosticsTerm` 과 같은 말.
+    package static let feedbackDiagnosticsTerm = "연결 상태"
 
     /// "앱 0.1.0 (1) · iOS 18.2" — 서버에 싣는 앱 버전 값은 "iOS 0.1.0 (1)"(맥 제보와 가르는 머리말)이라 운영체제 줄과 'iOS' 가 두 번
     /// 겹쳤다. **보여 줄 때만** 앞의 "iOS " 를 "앱 " 으로 바꾼다(보내는 값은 그대로). 운영체제 값이 없으면 앱 버전만.

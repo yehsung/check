@@ -105,7 +105,10 @@ struct GamesReversiRankingSection: View {
     }
 
     private var header: some View {
-        SectionHeader(ReversiPhoneText.rankTitle, trailing: headerTrailing, padded: true)
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(ReversiPhoneText.rankTitle, trailing: headerTrailing, padded: true)
+            DuelRankScopeBar(duelGroup: store.duelGroup) { query in Task { await store.selectRankQuery(query) } }
+        }
     }
 
     private var headerTrailing: SectionHeader.Trailing {

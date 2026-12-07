@@ -675,7 +675,7 @@ private struct GamesChessWatchPlayerRow: View {
         HStack(spacing: MobileTheme.space3) {
             // 표정은 **늘 `.plain`**(상태 없음). 관전 응답에 `is_working` 키가 없어 근무 표정을 쓰면 전원이
             // 근무 중으로 보인다 — 근무 상태를 모르는 자리에서 링은 상태 점과 같은 단정이다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
             VStack(alignment: .leading, spacing: 1) {
                 PersonName(displayName, center: CenterLabel.serverValue(forDisplay: user?.center))
                 if let subtitle {

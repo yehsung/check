@@ -82,14 +82,19 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         public var goalHours: Int
         /// 근무 상태 3갈래. nil = 옛 스냅샷(이 칸이 없다) · 이 빌드가 모르는 값 — **읽을 때는 `resolvedStatus`**.
         public var status: WorkState?
+        /// 〔1.0.24 · F10〕 true = 그룹 없이 혼자 근무하는 사람(목표 없음) — 목표 0 이어도 '소속 없음'이 아니다. 오늘 · 이번 주만 그린다.
+        /// nil = 옛 스냅샷 · 목표 있음.
+        public var noGoal: Bool?
 
-        public init(working: Bool, sessionStartedAt: Date?, todaySeconds: Int, weekSeconds: Int, goalHours: Int, status: WorkState? = nil) {
+        public init(working: Bool, sessionStartedAt: Date?, todaySeconds: Int, weekSeconds: Int, goalHours: Int, status: WorkState? = nil,
+                    noGoal: Bool? = nil) {
             self.working = working
             self.sessionStartedAt = sessionStartedAt
             self.todaySeconds = todaySeconds
             self.weekSeconds = weekSeconds
             self.goalHours = goalHours
             self.status = status
+            self.noGoal = noGoal
         }
 
         /// 상태 칸이 있으면 그 값, 없으면 `working` 깃발로(근무 중 / 안 함). 상태가 `working` 깃발과 어긋나면 깃발을 믿는다
@@ -108,6 +113,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             goalHours = (try? c.decodeIfPresent(Int.self, forKey: .goalHours)) ?? 0
             // 모르는 문자열(다음 판이 더한 상태)은 nil — 깃발로 읽는다.
             status = (try? c.decodeIfPresent(String.self, forKey: .status)).flatMap(WorkState.init(rawValue:))
+            noGoal = (try? c.decodeIfPresent(Bool.self, forKey: .noGoal)) ?? nil
         }
     }
 

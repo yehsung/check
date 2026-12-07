@@ -87,15 +87,18 @@ struct V1023GroupPhotoViewTests {
 
     // MARK: ③ 리그 신고 판정
 
-    @Test("리그 신고: 문 닫힘 · 내 줄 · 이름 가린 줄은 입구 없음 · 남의 보통 줄만")
+    /// 〔1.0.24〕 `canReportLeagueRow` 는 `leagueReport(…) == .group` 으로 갈아 끼웠다(사진만 갈래는 V1024GroupPhotoEditTests).
+    @Test("리그 신고: 문 닫힘 · 내 줄 · 이름 가린 줄(사진 없음)은 입구 없음 · 남의 보통 줄만 그룹 신고")
     func leagueReportRule() {
         let other = GroupLeagueRowState(id: "a", name: "가", visibleMembers: 3, averageSeconds: 0)
         let mine = GroupLeagueRowState(id: "b", name: "나", visibleMembers: 3, averageSeconds: 0, isMine: true)
         let hidden = GroupLeagueRowState(id: "c", name: "", visibleMembers: 3, averageSeconds: 0, nameHidden: true)
-        #expect(GroupsRules.canReportLeagueRow(other, canReport: true))
-        #expect(!GroupsRules.canReportLeagueRow(other, canReport: false))
-        #expect(!GroupsRules.canReportLeagueRow(mine, canReport: true))
-        #expect(!GroupsRules.canReportLeagueRow(hidden, canReport: true))
+        for photoOpen in [false, true] {
+            #expect(GroupsRules.leagueReport(other, canReport: true, photoOpen: photoOpen) == .group)
+            #expect(GroupsRules.leagueReport(other, canReport: false, photoOpen: photoOpen) == nil)
+            #expect(GroupsRules.leagueReport(mine, canReport: true, photoOpen: photoOpen) == nil)
+            #expect(GroupsRules.leagueReport(hidden, canReport: true, photoOpen: photoOpen) == nil)
+        }
     }
 
     // MARK: ④ 캐시
@@ -257,31 +260,35 @@ struct V1023GroupPhotoViewTests {
 
     // MARK: 소스 계약(A5-3)
 
-    @Test("소스 계약: 열한 자리 url: · 표지 숨김 · 사진 갈래 모양 · 리그 신고 · 초대 띠 판정")
+    /// 〔1.0.24 · 그룹 사진 바꾸기 B5-3〕 열한 자리에 더해 칩(GroupChip) · 순위 메뉴 라벨 · 큰 표지 사진 고르기 갈래(같은 자리 둘) ·
+    /// 설정 사진 칸(72 — 홀로 읽히는 유일한 자리라 숨기지 않음)이 늘었다. 프로필 · 나 탭 작은 자리는 V1024GroupPhotoEditTests 가 잰다.
+    @Test("소스 계약: 표지 자리마다 url: · 표지 숨김(설정 사진 칸만 읽힘) · 사진 갈래 모양 · 리그 신고 · 초대 띠 판정")
     func wiring() throws {
-        let files: [(String, Int)] = [
-            ("Sources/CheckMobileKit/Groups/GroupNowViews.swift", 1), ("Sources/CheckMobileKit/Groups/GroupHomeViews.swift", 1),
-            ("Sources/CheckMobileKit/Groups/GroupSheetViews.swift", 2), ("Sources/CheckMobileKit/Groups/GroupDiscoverViews.swift", 2),
-            ("Sources/CheckMobileKit/Groups/GroupChatViews.swift", 2), ("Sources/CheckMobileKit/Groups/GroupRankingViews.swift", 2),
-            ("Sources/CheckMobileKit/Session/MobileSessionViews.swift", 1),
+        let files: [(String, calls: Int, hidden: Int)] = [
+            ("Sources/CheckMobileKit/Groups/GroupNowViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupHomeViews.swift", 3, 2),
+            ("Sources/CheckMobileKit/Groups/GroupSheetViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupDiscoverViews.swift", 2, 2),
+            ("Sources/CheckMobileKit/Groups/GroupChatViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupRankingViews.swift", 3, 3),
+            ("Sources/CheckMobileKit/Session/MobileSessionViews.swift", 1, 1),
         ]
         let pattern = try Regex(#"GroupBadgeIcon\(name:[^()]*url:[^()]*\)(\.opacity\([^()]*\))?\.accessibilityHidden\(true\)"#)
+        let withURL = try Regex(#"GroupBadgeIcon\(name:[^()]*url:[^()]*\)"#)
         var total = 0
-        for (file, count) in files {
+        for (file, count, hidden) in files {
             let code = try IntegrationContractTests.code(file).filter { !$0.isWhitespace }
             let calls = code.components(separatedBy: "GroupBadgeIcon(").count - 1
             let good = code.matches(of: pattern).count
-            #expect(calls == count && good == count, "\(file): 부르기 \(calls) · url+숨김 \(good) (기대 \(count))")
+            #expect(calls == count && good == hidden && code.matches(of: withURL).count == count,
+                    "\(file): 부르기 \(calls) · url+숨김 \(good) (기대 \(count) · \(hidden))")
             total += good
         }
-        #expect(total == 11)
+        #expect(total == 14)
 
         let now = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift").filter { !$0.isWhitespace }
         for needle in [".groupPhotos", "size*0.28", "Color.black.opacity(0.1", "photoBadgeLabel"] {
             #expect(now.contains(needle), "\(needle)")
         }
         let ranking = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupRankingViews.swift").filter { !$0.isWhitespace }
-        for needle in ["contextMenu", "canReportLeagueRow", "GroupReportSheet(groups:groups,target:.group(groupID:"] {
+        for needle in ["contextMenu", "GroupsRules.leagueReport(", "reportTarget=.group(groupID:row.id)"] {
             #expect(ranking.contains(needle), "\(needle)")
         }
         let invite = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSignedOutInvite.swift").filter { !$0.isWhitespace }

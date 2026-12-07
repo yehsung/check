@@ -60,7 +60,7 @@ enum MobileDemoGroups {
                                                                isPublic: false, photoURL: photos["g-soma"])))
                 default: return .preview(.notFound)
                 }
-            case .chatPage:
+            case .chatPage, .chatItems:
                 return .failed  // 데모 대화방 글은 위 픽스처 그대로 둔다
             }
         }

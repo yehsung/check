@@ -123,6 +123,8 @@ struct GamesRummySeatColumn: View {
     let rummy: RummyStore
     let match: RummyMatchState
     let layout: GamesRummyMatchLayout
+    /// 내 착용 캐릭터(나 탭이 아는 값 — 판의 서버 값보다 먼저). 모르면 nil → 자리 값.
+    var myCharacterID: String? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -130,15 +132,16 @@ struct GamesRummySeatColumn: View {
                 card(seat, rect: layout.opponentCard(index))
             }
             if let mine = GamesRummySeats.mine(match) {
-                card(mine, rect: layout.mySeatCard)
+                card(mine, rect: layout.mySeatCard, isMine: true)
             }
         }
         .allowsHitTesting(false)
         .dynamicTypeSize(...DynamicTypeSize.large)
     }
 
-    private func card(_ seat: RummyMatchSeat, rect: CGRect) -> some View {
-        GamesRummySeatCard(rummy: rummy, match: match, seat: seat, compact: layout.isSeatCardCompact)
+    private func card(_ seat: RummyMatchSeat, rect: CGRect, isMine: Bool = false) -> some View {
+        GamesRummySeatCard(rummy: rummy, match: match, seat: seat, compact: layout.isSeatCardCompact,
+                           isMine: isMine, characterID: isMine ? (myCharacterID ?? seat.character) : seat.character)
             .anchorPreference(key: GamesRummySeatAnchorKey.self, value: .bounds) { anchor in
                 seat.seatNo.map { [$0: anchor] } ?? [:]
             }
@@ -152,6 +155,9 @@ private struct GamesRummySeatCard: View {
     let seat: RummyMatchSeat
     /// 낮은 칸(`GamesRummyMatchLayout.isSeatCardCompact`) — 얼굴을 줄여 태그 줄까지 카드 안에 담는다.
     let compact: Bool
+    let isMine: Bool
+    /// 판 위 선수 = 착용 캐릭터(12-06 #d_ZyQZSTg31DEm). 내 자리는 내 착용값 먼저.
+    let characterID: String?
 
     private var ringDiameter: CGFloat { compact ? 26 : 34 }
     private var isTurn: Bool { GamesRummySeats.isTurn(seat, in: match) }
@@ -165,9 +171,8 @@ private struct GamesRummySeatCard: View {
                     if isTurn {
                         GamesRummyTurnRing(rummy: rummy, total: GamesRummySeats.turnTotal(match), diameter: ringDiameter)
                     }
-                    PersonAvatar(name: seat.displayName ?? "?", colorSeed: seat.userId.uuidString.lowercased(),
-                                 url: seat.avatarUrl.flatMap(URL.init(string:)), userID: seat.userId.uuidString.lowercased(),
-                                 size: ringDiameter - 7, scalesWithText: false, characterHint: seat.character)
+                    // 무표정 · 근무 링 없음(J4) — 차례 링이 따로 두른다.
+                    CharacterPortrait(id: characterID, mood: .plain, size: ringDiameter - 7, subject: isMine ? .mine : .opponent)
                 }
                 .frame(width: ringDiameter, height: ringDiameter)
                 VStack(alignment: .leading, spacing: 1) {

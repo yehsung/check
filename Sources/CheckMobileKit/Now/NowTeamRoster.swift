@@ -10,7 +10,7 @@ import Foundation
 //
 // 서버 요청을 더하지 않는다: 재료는 지금 탭이 이미 받아 둔 `teamMembers` · `directory` 다.
 //
-// ★ 차단: **명단에서 빼지 않는다.** 차단 확인 시트가 "순위판·팀 현황의 이름은 그대로 남아요"라고 약속했고(`BlockReportText.blockConfirmScopeNote`)
+// ★ 차단: **명단에서 빼지 않는다.** 차단 확인 시트가 "순위판·그룹 현황의 이름은 그대로 남아요"라고 약속했고(`BlockReportText.blockConfirmScopeNote`)
 //   맥 팀 카드도 빼지 않는다. 대신 ① 그 사람이 쓴 문장(상태메시지)은 보이지 않는다 — 서버가 서로 차단한 사람을 사람 목록에서 빼므로
 //   보통은 재료부터 없고, 방금 차단해 옛 목록을 쥔 창만 `hiddenPeerIDs` 가 막는다. ② 이 화면에는 말 거는 입구가 없다.
 

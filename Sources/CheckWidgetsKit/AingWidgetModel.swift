@@ -76,7 +76,8 @@ package enum AingWidgetText {
 
     // 위젯 갤러리
     package static let workingGalleryName = "지금 근무 중"
-    package static let workingGalleryDescription = "지금 근무 중인 사람을 우리 팀부터 보여 줘요."
+    /// 〔1.0.24 · F13〕 위젯 고르기 설명 — 그룹 개편 뒤 '팀' → '그룹'(안드로이드 aing_widget_strings 와 같은 말).
+    package static let workingGalleryDescription = "지금 근무 중인 사람을 우리 그룹부터 보여 줘요."
     package static let myTodayGalleryName = "내 오늘"
     package static let myTodayGalleryDescription = "내 캐릭터와 오늘 누적, 이번 주 목표를 보여 줘요."
     package static let todoGalleryName = "오늘 할 일"
@@ -251,6 +252,8 @@ package struct AingWidgetMe: Equatable, Sendable {
     package let todaySeconds: Int
     package let weekSeconds: Int
     package let goalHours: Int
+    /// 〔1.0.24 · F10〕 목표가 있나 — 그룹 없는 개인(`noGoal`)은 없다: 퍼센트 · 막대 없이 "이번 주 24.8시간"만.
+    package let hasGoal: Bool
     /// 스냅샷이 칸 시각보다 몇 초 낡았나(0 이상).
     package let ageSeconds: TimeInterval
 
@@ -280,6 +283,7 @@ package struct AingWidgetMe: Equatable, Sendable {
         isWorking = me.working
         isTicking = ticking
         goalHours = max(0, me.goalHours)
+        hasGoal = me.noGoal != true
     }
 
     package var goalSeconds: Int { max(1, goalHours) * 3600 }
@@ -293,7 +297,9 @@ package struct AingWidgetMe: Equatable, Sendable {
     }
 
     /// "24.8/40시간"
-    package var weekCaption: String { "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))/\(goalHours)시간" }
+    package var weekCaption: String {
+        hasGoal ? "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))/\(goalHours)시간" : "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))시간"
+    }
 
     package var mood: AingWidgetMood { AingWidgetMood(status) }
 
@@ -328,7 +334,8 @@ package enum AingWidgetMyTodayState: Equatable, Sendable {
             self = .noData
             return
         }
-        if me.goalHours <= 0 {
+        // 〔1.0.24 · F10〕 목표 0 이어도 `noGoal`(그룹 없이 혼자 근무)이면 '소속 없음'이 아니다 — 오늘 · 이번 주를 그린다.
+        if me.goalHours <= 0, me.noGoal != true {
             self = .noTeam
             return
         }

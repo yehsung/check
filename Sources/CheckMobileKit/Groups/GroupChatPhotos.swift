@@ -31,6 +31,11 @@ extension GroupsStore {
                                           retry: { [weak self] path in
                                               self?.photoImages.forgetFailure(path: path)
                                               self?.requestPhotoImage(path)
+                                          },
+                                          fetchData: { [weak self] path in
+                                              // 〔1.0.24 · B03〕 [저장] 용 원본 — 받기와 같은 길 · 서버 모양 경로만.
+                                              guard let fetch = self?.photoFetch, GroupChatPhotoPath.isServerShaped(path) else { throw CancellationError() }
+                                              return try await fetch(path)
                                           })
     }
 

@@ -29,6 +29,8 @@ struct MeTab: View {
                     // v1.0.13 「미션」 — 루트에서 나간 「이번 주 근무」 카드 + 「도전 미션」 절이 사는 화면. 잔디 상세와 같은
                     // 이유로 push 다(제목과 뒤로가 필요한 읽기 화면이고, 받기는 '짧은 확인'이 아니라 이 화면에서 계속 한다).
                     case .missions: MeMissionsView(store: store)
+                    // 〔1.0.24 · A02〕 루비 내역 — 상점에서 쌓는 읽기 화면(잔디 상세와 같은 까닭으로 push).
+                    case .rubyLedger: MeRubyLedgerView(store: store)
                     }
                 }
                 .navigationDestination(for: GroupDestination.self) { destination in
@@ -252,12 +254,20 @@ struct MeStageCard: View {
     /// 1.0.20 그룹 모드: 고른 그룹 이름(+ "외 n") · 0개면 "그룹 없음"(명세 13).
     private var teamLine: some View {
         let groups = store.context.links.groups
-        let label = groups.map { $0.isVisible } == true
+        let groupMode = groups.map { $0.isVisible } == true
+        let label = groupMode
             ? GroupsRules.meProfileLine(items: groups?.items ?? [], selectedID: groups?.selectedID)
             : (store.teamName ?? MeText.noTeam)
-        let team = Text(label)
-            .font(.subheadline)
-            .foregroundStyle(MobileTheme.label2)
+        // 〔1.0.24 · 그룹 사진 B-17〕 그룹 모드면 고른 그룹(없으면 첫 그룹) 표지 18pt — 옆에 이름 글자가 보여 숨김(계약 §8-5-4).
+        let badgeItem = groupMode ? (groups?.items.first { $0.id == groups?.selectedID } ?? groups?.items.first) : nil
+        let team = HStack(spacing: 6) {
+            if let badgeItem {
+                GroupBadgeIcon(name: badgeItem.name, url: badgeItem.photoURL, size: 18).accessibilityHidden(true)
+            }
+            Text(label)
+                .font(.subheadline)
+                .foregroundStyle(MobileTheme.label2)
+        }
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 team.lineLimit(1)
@@ -500,7 +510,7 @@ enum MeDemoHooks {
         return action
     }
 
-    /// 루트 대신 열 하위 화면(`-AingCheckDemoMeScreen characters|profile|grass|grass-token|missions`) — 라우트가 없는 화면을 찍을 때.
+    /// 루트 대신 열 하위 화면(`-AingCheckDemoMeScreen characters|profile|grass|grass-token|missions|ruby-ledger`) — 라우트가 없는 화면을 찍을 때.
     ///
     /// 미션 화면은 깃발 **없이도** 열린다(1.0.13): 주간 카드·도전 미션 절이 루트에서 나갔으므로 `-AingCheckDemoRoute me/missions`
     /// 만 넘긴 저장소 밖 스크린샷 명령이 루트를 찍으면 **빈 손**으로 돌아간다. 판정은 `MobileDemoMissionsRoute` 한 곳이다
@@ -517,6 +527,7 @@ enum MeDemoHooks {
         case "grass": return .grass(.work)
         case "grass-token": return .grass(.token)
         case "missions": return .missions
+        case "ruby-ledger": return .rubyLedger
         default: break
         }
         // 데모 라우트 `me/missions…` · `me/weekly…` 는 **미션 화면**을 연다(1.0.13 에 그 둘이 루트에서 나갔다).
@@ -558,6 +569,15 @@ struct MeMyGroupsRow: View {
                         .accessibilityHidden(true)
                     Text(GroupsText.myGroupsTitle).font(.body).foregroundStyle(MobileTheme.label).lineLimit(1)
                     Spacer(minLength: MobileTheme.space2)
+                    // 〔1.0.24 · 그룹 사진 B-18〕 그룹마다 18pt 표지를 겹쳐(−5pt) — 줄이 합쳐 읽혀 숨김.
+                    if !groups.items.isEmpty {
+                        HStack(spacing: -5) {
+                            ForEach(groups.items.prefix(groups.teamsMax)) { item in
+                                GroupBadgeIcon(name: item.name, url: item.photoURL, size: 18, outlined: true).accessibilityHidden(true)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                    }
                     Text(GroupsRules.meRowDetail(items: groups.items, max: groups.teamsMax))
                         .font(.subheadline).foregroundStyle(MobileTheme.label2).lineLimit(1).truncationMode(.middle)
                     Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)

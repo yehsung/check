@@ -465,6 +465,11 @@ struct GroupPhotoEditServiceTests {
         #expect(try !gates(#"{"groups_ui":true}"#).teamPhoto, "칸이 없으면 거짓")
         #expect(!GroupGates.legacy.teamPhoto)
         #expect(AppBootstrap.Features(teamPhoto: true).teamPhoto == true)
+        // 아이폰 1.0.24 공용(73779ff5)의 손으로 쓴 디코드 위: 두 스위치가 서로를 지우지 않고, 이상한 값은 그 칸만 꺼짐(부트는 산다).
+        let both = try gates(#"{"groups_ui":true,"team_photo":true,"chat_group_format":true}"#)
+        #expect(both.teamPhoto && both.chatGroupFormat)
+        let odd = try gates(#"{"groups_ui":true,"team_photo":"yes","chat_group_format":true}"#)
+        #expect(!odd.teamPhoto && odd.chatGroupFormat, "boolean 아닌 team_photo 가 부트를 버리거나 켜졌다")
 
         #expect(GroupRole.owner.canEditGroupPhoto && GroupRole.deputy.canEditGroupPhoto)
         #expect(!GroupRole.member.canEditGroupPhoto && !GroupRole(rawValue: "admin").canEditGroupPhoto)

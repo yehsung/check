@@ -214,7 +214,7 @@ private struct GalleryPageRows: View {
     /// 사람 얼굴 견본: 민트 = 착용 캐릭터(시바), 보리 = 표에 없는 사람(이니셜) — 기본 아바타 = 착용 캐릭터 규칙.
     private static let characters = AppUserCharacterDirectory(
         knownIDs: AingCharacterArt.knownIDs,
-        rows: [AppUserCharacterRow(userId: "gallery-mint", character: "shiba")]
+        rows: [AppUserCharacterRow(userId: "gallery-mint", character: "shiba"), AppUserCharacterRow(userId: "gallery-dawn", character: "fox")]
     )
 
     var body: some View {
@@ -236,7 +236,7 @@ private struct GalleryPageRows: View {
             }
             GroupRow(divider: .none, isHighlighted: true) {
                 RankBadge(rank: 3)
-                CharacterPortrait(id: "fox", mood: .working, size: 32, ringGap: MobileTheme.surface)
+                PersonAvatar(name: "새벽", userID: "gallery-dawn", size: 32)
                 PersonName("새벽", center: "seoul", isMe: true)
                 Spacer()
                 Text("941점").font(MobileTheme.roundedNumber(.callout)).monospacedDigit().foregroundStyle(MobileTheme.label)
@@ -250,7 +250,7 @@ private struct GalleryPageRows: View {
         ChampionRow(caption: "어제 1등", name: "라떼", center: "seoul", score: "972점", awarded: RankingsText.rubyPrizes[0])
         RankRow(isMine: false, isLast: false, dividerInset: 84, minHeight: 48, verticalPadding: (7, 7)) {
             RankRowBody(rank: 2) {
-                RankRowFace(name: "구름", colorSeed: "구름", url: nil, userID: nil, base: 30, me: nil)
+                RankRowFace(name: "구름", colorSeed: "구름", url: nil, userID: nil, base: 30)
             } content: {
                 HStack(spacing: 8) {
                     PersonName("구름", center: "busan")
@@ -261,7 +261,7 @@ private struct GalleryPageRows: View {
         }
         RankRow(isMine: true, isLast: true, dividerInset: 84, minHeight: 48, verticalPadding: (7, 7)) {
             RankRowBody(rank: 3) {
-                RankRowFace(name: "나", colorSeed: "나", url: nil, userID: nil, base: 30, me: ("fox", .working))
+                RankRowFace(name: "나", colorSeed: "나", url: nil, userID: "gallery-dawn", base: 30)
             } content: {
                 HStack(spacing: 8) {
                     PersonName("새벽", center: "seoul", isMe: true, onTint: true)

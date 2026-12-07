@@ -409,6 +409,7 @@ struct GamesMahjongRankingSection: View {
         let mahjong = store.mahjong
         VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
             SectionHeader(GamesMahjongPhoneText.rankingTitle, trailing: .text(GamesMahjongText.rankHeader))
+            DuelRankScopeBar(duelGroup: mahjong.duelGroup) { query in Task { await mahjong.selectRankQuery(query) } }
             InsetGroup {
                 if let me = mahjong.ranking?.me, me.rank == nil, me.gamesUntilRanked > 0 {
                     Text("\(me.gamesUntilRanked)\(GamesMahjongText.gamesUntilRanked)")

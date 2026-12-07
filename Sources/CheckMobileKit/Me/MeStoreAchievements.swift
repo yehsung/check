@@ -128,6 +128,7 @@ extension MeStore {
     /// 배지 · 머리 문구가 같은 수를 말한다.
     package var missionClaimableCount: Int {
         dailyMissionClaimableCount + achievementClaimableCount + (weeklyWorkAvailable ? (weeklyWork?.pendingCount ?? 0) : 0)
+            + eventMissionClaimableCount
     }
 
     /// 지금 연속 근무일(지금 탭 칩). nil 이면 칩을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다.
@@ -139,13 +140,13 @@ extension MeStore {
     /// 루트에 [미션] 줄을 세우는가 — 주간·도전 미션 **둘 중 하나라도** 그릴 것이 있을 때. 둘 다 없는 서버(옛 서버 ·
     /// 로그인 전)엔 줄이 없다: 1.0.12 까지 카드 둘이 통째로 빠지던 것과 **같은 규약**이라 빈 줄만 남지 않는다.
     package var showsMissionsRow: Bool {
-        showsWeeklyWork || achievementSection != .hidden
+        showsWeeklyWork || achievementSection != .hidden || !eventMissionRows.isEmpty
     }
 
     /// 미션 화면이 둘 다 못 그리는가(서버에 둘 다 없다). 줄을 눌러 들어온 뒤 빈 화면이 되는 일은 없지만
     /// (줄 자체가 안 선다), 들어간 **뒤** 서버가 기능을 잃을 수는 있어 화면이 할 말을 갖는다.
     package var missionsPageIsEmpty: Bool {
-        !showsWeeklyWork && achievementSection == .hidden
+        !showsWeeklyWork && achievementSection == .hidden && eventMissionRows.isEmpty
     }
 
     /// 이 줄의 [받기]가 떠 있는가(흐려지고 눌리지 않는다). 전부 받기가 떠 있으면 낱개 줄도 떠 있는 것으로 본다.
@@ -411,6 +412,8 @@ extension MeStore {
     /// 받기 실패 문장을 비운다(화면을 떠날 때 — 다시 열면 화면이 새로 묻는다). 비어 있으면 대입하지 않는다.
     package func clearMissionClaimFailures() {
         if !achievementClaimFailedKeys.isEmpty { achievementClaimFailedKeys = [] }
+        if !eventMissionClaimFailures.isEmpty { eventMissionClaimFailures = [:] }
+        if eventMissionNotice != nil { eventMissionNotice = nil }
         if !dailyMissionClaimFailedKeys.isEmpty { dailyMissionClaimFailedKeys = [] }
         if weeklyClaimFailed { weeklyClaimFailed = false }
     }

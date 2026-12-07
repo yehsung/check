@@ -322,6 +322,25 @@ package struct GroupProfileState: Equatable, Sendable {
 }
 
 package enum GroupProfileRules {
+    /// 〔1.0.24 · 프로필 재검토 2차 R-4〕 장면 단계(SwiftUI `ScenePhase` 셋 — 순수 판정이 SwiftUI 없이 재도록).
+    package enum SceneStep: Equatable, Sendable { case active, inactive, background }
+
+    /// 프로필을 연 채 앱이 **뒤로 갔다가**(잠금 · 다른 앱) 돌아오면 그 시각을 '다시 연 시각'으로 준다. 알림 센터 · 제어 센터를 잠깐
+    /// 내렸다 올리는 것(`.inactive` → `.active`)은 다시 연 것이 아니다 — nil.
+    package static func reopenedAt(step: SceneStep, wasBackground: inout Bool, now: Date) -> Date? {
+        switch step {
+        case .background:
+            wasBackground = true
+            return nil
+        case .active:
+            guard wasBackground else { return nil }
+            wasBackground = false
+            return now
+        case .inactive:
+            return nil
+        }
+    }
+
     /// 연 그룹 고르기의 결과.
     package enum OpenGroup: Equatable, Sendable {
         /// 받아 둔 보드에 그 사람이 있다.

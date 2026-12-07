@@ -273,7 +273,8 @@ struct V1023ChatAutoLoadTests {
         #expect(group.contains(".onChange(of:messages.first?.id){_,_inguardletpinned=pinnedIDelse{return}pinnedID=nil"))
         #expect(group.contains("proxy.scrollTo(pinned,anchor:.top)"))
         #expect(!group.contains(".defaultScrollAnchor(.bottom,for:.sizeChanges)"), "12-05 UI 시험: 이것으로는 자리가 지켜지지 않았다")
-        #expect(group.contains(".onChange(of:messages.last?.id)"))
+        // 1.0.24: 끝을 재는 열쇠는 `GroupChatTail`(끝 줄 id · 가장 큰 서버 id) — 앞 글이 위에 붙어도 바뀌지 않는다(V1024NewMessagesButtonTests).
+        #expect(group.contains(".onChange(of:GroupChatTail(messages))"))
         #expect(!group.contains(".onChange(of:messages.count)"), "앞 글이 붙을 때마다 맨 아래로 튄다")
         #expect(group.contains("if phase == .interacting".filter { !$0.isWhitespace }))
         let direct = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }

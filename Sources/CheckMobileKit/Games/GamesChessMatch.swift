@@ -344,7 +344,7 @@ struct GamesChessMatchView: View {
                     GamesChessPlayerCard(
                         store: store, name: me?.name ?? GamesChessText.me, center: nil,
                         characterID: me?.characterID, mood: me?.mood ?? .plain,
-                        isMe: me?.name != nil, isRobot: false, color: match.myColor,
+                        isMe: me?.name != nil, isMySeat: true, isRobot: false, color: match.myColor,
                         isTurn: !match.isFinished && match.turn == match.myColor)
                     GamesChessTurnLeaf(store: store)
                     if let line = chrome.statusLine {
@@ -590,6 +590,8 @@ struct GamesChessPlayerCard: View {
     let characterID: String?
     let mood: CharacterMood
     let isMe: Bool
+    /// 내 자리 카드(이름을 몰라 '나' 칩이 없어도 — `isMe` 는 칩 판정이다). 초상이 읽는 말을 가른다(내 · 상대 캐릭터).
+    var isMySeat: Bool = false
     let isRobot: Bool
     let color: ChessColor
     let isTurn: Bool
@@ -598,7 +600,7 @@ struct GamesChessPlayerCard: View {
         let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
         HStack(spacing: MobileTheme.space3) {
             CharacterPortrait(id: characterID, mood: mood, size: 44,
-                              badge: .stone(isBlack: color == .black))
+                              badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
             VStack(alignment: .leading, spacing: 1) {
                 PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
                 HStack(spacing: 5) {

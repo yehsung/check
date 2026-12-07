@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite("폰 1.0.19 — 지역 · 산타 아잉이(능력 번호 11)", .serialized)
 struct V1019RegionSantaTests {
-    @Test("번호: 번들 그대로 11 · 산타가 빠지면 10 · 지역 하나만 빠져도 9(산타가 있어도) — 초상 파일 ⟺ 목록 ⟺ 번호")
+    @Test("번호: 번들 그대로 12(1.0.24 순록) · 순록이 빠지면 11 · 산타가 빠지면 10 · 지역 하나만 빠져도 9(산타가 있어도) — 초상 파일 ⟺ 목록 ⟺ 번호")
     func protocolIsEleven() {
         let known = AingCharacterArt.knownIDs
         for id in [CharacterCatalog.busanAingID, CharacterCatalog.seoulAingID, CharacterCatalog.santaAingID] {
@@ -18,7 +18,8 @@ struct V1019RegionSantaTests {
                     Comment(rawValue: "\(id) 초상이 번들에 없다"))
         }
         let derived = ShopWire.protocolVersion(drawableCharacterIDs: known)
-        #expect(derived == ShopWire.santaProtocol)
+        #expect(derived == ShopWire.reindeerProtocol)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: known.filter { $0 != CharacterCatalog.reindeerAingID }) == ShopWire.santaProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: known.filter { $0 != CharacterCatalog.santaAingID }) == ShopWire.regionProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: known.filter { $0 != CharacterCatalog.busanAingID }) == ShopWire.devProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: known.filter { $0 != CharacterCatalog.seoulAingID }) == ShopWire.devProtocol)
@@ -76,7 +77,7 @@ struct V1019RegionSantaTests {
         await h.quiesceMe()
         let ensures = h.requests(rpc: "region_gift_ensure")
         #expect(ensures.count == 2)
-        #expect(Set(ensures.last?.jsonBody.keys.map { $0 } ?? []) == ["p_protocol"] && ensures.last?.jsonBody["p_protocol"] as? Int == ShopWire.santaProtocol)
+        #expect(Set(ensures.last?.jsonBody.keys.map { $0 } ?? []) == ["p_protocol"] && ensures.last?.jsonBody["p_protocol"] as? Int == ShopWire.reindeerProtocol)
         // 순서: 매 조회에서 마련이 먼저다.
         let order = h.requests.compactMap(\.rpcName).filter { $0 == "region_gift_ensure" || $0 == "character_gift_pending" }
         #expect(order == ["region_gift_ensure", "character_gift_pending", "region_gift_ensure", "character_gift_pending"], "\(order)")

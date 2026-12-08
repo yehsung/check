@@ -574,3 +574,67 @@ struct V04xxBumpSoccerMacK5Tests {
         b.reset()
     }
 }
+
+/// 머리 소개 글(`rulesLine`)의 판 시간('60초')을 판 안 시계 글('1:00')로.
+@MainActor
+private func bk5HeaderClock(_ rules: BumpSoccerRules) -> String {
+    let line = BumpSoccerNoticeText.rulesLine(rules)
+    let seconds = Int(line.prefix(while: { $0.isNumber })) ?? -1
+    return "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
+}
+
+// MARK: - 12-08 맥 남은 고침 — 기다리는 앱 '—'(코어 scoreUnknown)
+
+extension V04xxBumpSoccerMacK5Tests {
+    /// 없으면(12-08): 판 도중 다시 켠 앱이 기권 답(또는 결과)을 기다리는 동안 점수판 · 시계 · 옆 카드가 '0:0 · 1:00' — 모르는 점수를 안다고 한다.
+    @Test("다시 켠 앱이 결과를 기다리는 동안(lost_state 기권 답 전) 점수판 · 시계 '—'(기준선: 판을 보는 앱 · 시작 전 판은 숫자)",
+          .gomokuDefaultsCleanup)
+    func restartedAppWaitingShowsUnknownScore() async throws {
+        let clock = BSDClock()
+        let server = BSDServer(clock: clock)
+        let hub = MemoryLockstepHub()
+        let net = BSDDelivery(hub: hub)
+        let (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "k5w-a")
+        let (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5w-b")
+        try await bsdAcceptedPair(server, a: a, b: b)
+        #expect(!a.scoreUnknown, "기준선: 시작 전 판(시작 시각 없음)은 0:0 이 맞다")
+        let playing = await bk5Steps(server, clock, [a, b], steps: 30 * 8, deliver: { net.step() }, until: {
+            a.screen == .playing && b.screen == .playing
+        })
+        #expect(playing, "판까지 못 갔다 — \(a.screen)")
+        #expect(a.session != nil && !a.scoreUnknown, "기준선: 판을 보는 앱이 점수를 모른다고 한다")
+        // B 앱이 판 도중 꺼졌다가 시작 5초를 넘겨 다시 켜진다. 기권(lost_state) 답이 오지 않는다(망 오류) — 판은 진행 중 그대로.
+        b.reset()
+        clock.advance(6)
+        let (revived, _, hostR) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5w-r")
+        let resigns = BSDBox(0)
+        GomokuStubProtocol.register(host: hostR) { [server] rpc, body, _ in
+            if rpc == "bump_soccer_resign" {
+                resigns.value += 1
+                return GomokuStubProtocol.Reply(status: 503, body: "{}")
+            }
+            return server.handle(caller: bsdUserB, rpc: rpc, body: body)
+        }
+        revived.isWindowVisible = true
+        await revived.refreshDoor(force: true)
+        await revived.loadLobby(users: true)
+        await bsdWait("기권 시도") { resigns.value > 0 }
+        await bsdSettle(server, [revived])
+        let m = try #require(revived.match)
+        #expect(!m.isFinished && !m.meFinalSent && m.startAtServerMs != nil && revived.session == nil, "결과 기다림 자리가 아니다")
+        #expect(revived.scoreUnknown, "다시 켠 앱이 결과를 기다리는 동안 점수를 안다고 한다('0:0 · 1:00')")
+        let waiting = BumpSoccerDuelStage.scene(store: revived, now: clock.up)
+        #expect(waiting.scoreUnknown && waiting.clockText == BumpSoccerDuelText.unknownScore, "점수판 · 시계 — \(waiting.clockText)")
+        var told = waiting
+        told.scoreUnknown = false
+        told.clockText = bk5HeaderClock(m.rules?.engineRules ?? .duel)
+        let drawn = try bk5Field(waiting, goal: nil), lie = try bk5Field(told, goal: nil)
+        let board = CGRect(x: 120, y: 6, width: 52, height: 26), clockChip = CGRect(x: 248, y: 4, width: 36, height: 22)
+        let dBoard = drawn.differs(from: lie, in: board), dClock = drawn.differs(from: lie, in: clockChip)
+        print("[박치기 12-08] 결과 기다리는 다시 켠 앱 — 점수판 갈림 \(dBoard) · 시계 \(dClock)")
+        #expect(dBoard > 40 && dClock > 20, "'—' 가 안 그려졌다(점수판 \(dBoard) · 시계 \(dClock))")
+        _ = try bk5Panel(revived, "18-restart-waiting-unknown")
+        a.reset()
+        revived.reset()
+    }
+}

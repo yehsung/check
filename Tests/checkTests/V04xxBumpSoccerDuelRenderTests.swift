@@ -453,11 +453,13 @@ struct V04xxBumpSoccerDuelRenderTests {
         let checking = try bsvPanel(revived, art: art, players: players, "12-restart-result-checking")
         var plain = try #require(revived.match)
         plain.meFinalSent = false
+        plain.startAtServerMs = nil
         revived.match = plain
-        // ★ 기준선: 깃발만 끈 같은 판 — 판이 서기 전이라 '0:0 · 1:00' 이 맞다.
+        // ★ 기준선: 깃발을 끄고 시작 시각도 없는 같은 판(판이 서기 전) — '0:0' 과 시계 숫자가 맞다.
+        //   시작한 판은 깃발과 상관없이 이 실행에 세션이 없으면 '—' 다(12-08 — lost_state 기권 답을 기다리는 앱도 '0:0 · 1:00' 이었다).
         #expect(!revived.scoreUnknown)
         let plainScene = BumpSoccerDuelStage.scene(store: revived, now: race.clock.up)
-        #expect(!plainScene.scoreUnknown && plainScene.clockText == "1:00")
+        #expect(!plainScene.scoreUnknown && plainScene.clockText != BumpSoccerDuelText.unknownScore, "판이 서기 전 — \(plainScene.clockText)")
         let before = try bsvPanel(revived, art: art, players: players, nil)
         let L = BumpSoccerWindowLayout.self
         let card = CGRect(x: canvas.minX + 60, y: canvas.midY - 70, width: canvas.width - 120, height: 140)

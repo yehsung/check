@@ -809,10 +809,13 @@ package final class BumpSoccerDuelStore {
     ///  · 끝난 판은 서버 점수가 있으면 안다(두 보고대로 정산한 판 — 점수판은 서버 점수 · 시계만 '—'). 무효 · 기권 · 자리 비움 패는
     ///    서버 점수가 없어 '—' 다(검토 12-07: 다시 켠 앱이 결과를 받으면 점수판이 '0:0 · 1:00' 으로 돌아갔다).
     ///  · 시작 전에 끝난 판(준비 안 함 · 느린 연결 — 시작 시각 없음)은 0:0 이 맞다.
+    ///  · 진행 판은 시작 시각이 있는데 세션이 없으면 모른다(12-08 · 검토: 다시 켠 앱이 결과를 기다리는 동안 — lost_state 기권 답을
+    ///    기다리는 몇 초 포함 — 점수판이 '0:0 · 1:00' 이었다). 세션은 시작 시각을 받은 그 state 적용 안에서 바로 서니(`startSessionIfReady`),
+    ///    시작 시각 + 세션 없음은 결과 기다림 · 기권 답 기다림 · 다른 기기 판 · 판 번호 다름(판을 못 굴림)뿐이다.
     package var scoreUnknown: Bool {
         guard let match, session == nil else { return false }
         if match.isFinished { return match.startAtServerMs != nil && match.myFinalGoals == nil }
-        return match.meFinalSent || (match.otherDevice && match.startAtServerMs != nil)
+        return match.meFinalSent || match.startAtServerMs != nil
     }
 
     /// 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든 — 서버 `me.final_sent`)는 끈다.

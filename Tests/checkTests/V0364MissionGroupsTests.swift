@@ -363,7 +363,8 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
             #expect(name != nil && row.title.hasPrefix(name! + " "), "'\(row.title)' 가 앱 이름 '\(name ?? "?")' 로 시작하지 않는다")
         }
         // v0.3.67: 넷째 `crossy` — 그 일일 줄(daily_crossy)은 20261027130000 이 더한다(이 픽스처는 20261023130000 의 여섯 줄이다).
-        #expect(Set(MiniGameKind.allCases.map(\.rawValue)) == ["timing_bar", "flappy", "tetris", "crossy"])
+        // 2026-12-06: 다섯째 `hill` — 일일 줄(daily_hill, 대표 #d_BUsrA9tavC4Q "일일 미션 넣음")은 서버 갈래가 더한다(이 픽스처 밖).
+        #expect(Set(MiniGameKind.allCases.map(\.rawValue)) == ["timing_bar", "flappy", "tetris", "crossy", "hill"])
     }
 }
 
@@ -625,10 +626,12 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
         #expect(minigame.contains("if recorded { refreshAchievementsAfterGameResult(game: kind.rawValue) }"))
         // `crossy`(v0.3.67)는 뺀다 — 이 픽스처는 0.3.64 정의표(여섯 줄)의 사본이고, `daily_crossy` 는 20261027130000 이
         // 일곱 번째로 더한다. 그 줄의 키 · 게임 · 제목 · 보상은 V0367CrossyServerContractTests 가 서버 파일에서 직접 잰다.
-        for kind in MiniGameKind.allCases where kind != .crossy {
+        // `hill`(2026-12-06)도 같은 까닭으로 뺀다 — `daily_hill` 은 서버 갈래의 새 마이그레이션이 더한다(설계서 SPEC-v0.1 §9).
+        for kind in MiniGameKind.allCases where kind != .crossy && kind != .hill {
             #expect(V0364Fixture.base.contains { $0.key == DailyMissionStatus.key(game: kind.rawValue) }, "\(kind) 원시값이 일일 미션 키가 아니다")
         }
         #expect(DailyMissionStatus.key(game: MiniGameKind.crossy.rawValue) == "daily_crossy")
+        #expect(DailyMissionStatus.key(game: MiniGameKind.hill.rawValue) == "daily_hill")
         #expect(minigame.components(separatedBy: "recorded = true").count - 1 == 1, "제출 성공이 아닌 갈래에서도 조회한다")
     }
 }

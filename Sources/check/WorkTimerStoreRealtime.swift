@@ -334,6 +334,10 @@ extension WorkTimerStore {
             case .tugSignal:
                 // 아잉 줄다리기 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
                 tug.handleSignal()
+            case .hillDuelSignal:
+                // 언덕 드라이브 1:1 맥 배선은 가지 feat/hill-drive-1206(0e7a0174)에 있다 — 이 가지(ios-hill-1206)는 폰 몫이라 맥은 초인종을 받지 않는다.
+                // 두 가지가 합쳐질 때 그쪽 줄(`hillDuel.handleSignal()`)이 이 자리를 갈음한다.
+                break
             case .megaphoneSignal:
                 // 확성기 신호(2026-10-30)도 조회뿐이다(소비 아님 — 줄의 소비는 같은 묶음의 `ring` 이 맡는다). 근무 게이트가 없다:
                 // 배너는 근무 밖에서도 뜬다. 스로틀도 없다 — 겹친 호출은 배너 스토어가 하나로 모은다.

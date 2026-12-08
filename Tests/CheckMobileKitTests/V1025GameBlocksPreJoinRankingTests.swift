@@ -56,7 +56,9 @@ struct V1025GameBlocksPreJoinRankingTests {
         #expect(rankings.miniGameMenuKinds == MiniGameKind.phoneCases, "전체 칩은 숨기지 않는다")
         groups.selectRankingGroup("g-m")
         #expect(rankings.miniGameHiddenKinds == [.tetris])
-        #expect(rankings.miniGameMenuKinds == [.timingBar, .flappy, .crossy])
+        // 언덕 드라이브(1.0.25 에 같이 실림)는 이 그룹이 막지 않았으니 메뉴에 남는다 — 폰 차례 그대로에서 테트리스만 빠진다.
+        #expect(rankings.miniGameMenuKinds == MiniGameKind.phoneCases.filter { $0 != .tetris })
+        #expect(rankings.miniGameMenuKinds.contains(.hill))
         groups.selectRankingGroup("g-soma")
         #expect(rankings.miniGameMenuKinds.isEmpty, "모두 막은 그룹")
         groups.selectRankingGroup("g-w")

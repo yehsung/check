@@ -6,7 +6,7 @@ import SwiftUI
 /// 폰 미니게임 일시정지의 **게임별 표**(폰 1.0.16 · 전이는 코어 `MiniGamePauseState`, 시계·임시 항목은 `GamesMiniGameHub`).
 ///
 /// | 게임 | 앱 내림 | [그만두기]·뒤로 | 5분 상한 | 임시 항목 |
-/// | 테트리스·길건너 | 자동 정지 | 여기까지 확정 | 있음, 넘으면 확정 | 있음 |
+/// | 테트리스·길건너·언덕 드라이브 | 자동 정지 | 여기까지 확정 | 있음, 넘으면 확정 | 있음 |
 /// | 플래피·타이밍 바 | 자동 정지 | 버림 | 없음 | 없음 |
 ///
 /// 맥 표(`MiniGamePauseState.quittingKeepsTheScore`)와 **플래피만 다르다**: 맥은 접어도 그 점수가 남고, 폰은 사용자 답으로
@@ -18,6 +18,9 @@ package enum GamesMiniGamePausePolicy {
         switch kind {
         case .tetris, .crossy: return true
         case .timingBar, .flappy: return false
+        // 언덕 드라이브(2026-12-06 · 폰 1.0.24 후보)는 맥과 같이 "그때까지 간 거리가 남는다"(설계서 §2.8 — 테트리스 · 길건너 줄).
+        // `endRound()` 의 언덕 갈래가 `HillGame.interrupt()` 로 그 거리를 확정해 알린다.
+        case .hill: return true
         }
     }
 

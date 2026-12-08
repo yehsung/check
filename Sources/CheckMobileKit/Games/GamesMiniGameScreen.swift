@@ -64,6 +64,16 @@ struct GamesMiniGameScreen: View {
                         .allowsHitTesting(!controller.isFrozen)
                         .accessibilityHidden(controller.isFrozen)
                 }
+                // 언덕 페달 줄(설계서 §5.3 — 테트리스 버튼 줄 자리). 얼면 흐리게 · 못 누르게 — 누르고 있던 손가락은 제스처가
+                // 취소되며 놓음을 건네고, 그 전에 구동기가 이미 둘 다 놓았다(`setPauseState`).
+                if kind == .hill, let controller = hub.controller, controller.kind == kind {
+                    GamesHillPedalRow(gasHeld: controller.hill.gasHeld, brakeHeld: controller.hill.brakeHeld,
+                                      onPedal: { pedal, pressed in controller.setHillPedal(pedal, pressed: pressed) },
+                                      onRelease: { controller.releaseHillPedals() })
+                        .opacity(controller.isFrozen ? 0.35 : 1)
+                        .allowsHitTesting(!controller.isFrozen && !framesFrozen)
+                        .accessibilityHidden(controller.isFrozen)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !hub.isPublic {
@@ -121,11 +131,15 @@ struct GamesMiniGameScreen: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     bestLabel(best)
+                    courseChip
                     Spacer(minLength: 6)
                     rankLabel(rank)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    bestLabel(best)
+                    HStack(spacing: 10) {
+                        bestLabel(best)
+                        courseChip
+                    }
                     rankLabel(rank)
                 }
             }
@@ -140,9 +154,24 @@ struct GamesMiniGameScreen: View {
         }
     }
 
+    /// 언덕만: "12월 6일 코스"(설계서 §5.3 머리 줄 — 하루 한 코스라 오늘이 어느 길인지 말한다). 글자는 판의 씨앗에서 읽는다.
+    @ViewBuilder
+    private var courseChip: some View {
+        if kind == .hill, let controller = hub.controller, controller.kind == kind {
+            Text(GamesMiniGameText.hillCourseChip(seed: controller.hill.seed))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(MobileTheme.fill))
+                .fixedSize()
+        }
+    }
+
     private func bestLabel(_ best: Int) -> some View {
         Label {
-            Text(GamesMiniGameText.bestLine(best)).monospacedDigit()
+            Text(GamesMiniGameText.bestLine(best, kind: kind)).monospacedDigit()
         } icon: {
             // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
             Image(systemName: "trophy.fill").foregroundStyle(MobileTheme.gold)
@@ -196,6 +225,8 @@ struct GamesMiniGameScreen: View {
             .sensoryFeedback(.impact(flexibility: .rigid), trigger: controller.hardDropSerial)
             .sensoryFeedback(.impact(weight: .heavy), trigger: controller.lineClearSerial)
             .sensoryFeedback(.error, trigger: controller.gameOverSerial)
+            // 언덕: 커피를 **주울 때만** 가벼운 햅틱 한 번(설계서 §5.3). 페달 누름에는 없다(연속 입력이라 시끄럽다).
+            .sensoryFeedback(.impact(weight: .light), trigger: controller.coffeeSerial)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(GamesMiniGameText.canvasAccessibility(kind))
             .accessibilityValue(accessibilityValue(controller))
@@ -203,7 +234,8 @@ struct GamesMiniGameScreen: View {
             .accessibilityHidden(controller.isFrozen)
             // 테트리스에는 **직접 조작 트레잇을 걸지 않는다**: 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라
             // 실질 조작이 불가능하다. 두 게임(판 어디든 탭)에는 그대로 둔다.
-            .accessibilityAddTraits(kind == .tetris ? [] : [.allowsDirectInteraction])
+            // 언덕도 걸지 않는다 — 조작은 캔버스가 아니라 아래 페달 둘이다(캔버스 탭은 시작 · 다시 카드뿐).
+            .accessibilityAddTraits(kind == .tetris || kind == .hill ? [] : [.allowsDirectInteraction])
             // 기본 액션: 진행 중이면 시계 회전, 시작 전·결과면 새 판(구동기가 가른다).
             .accessibilityAction { controller.tap() }
             .accessibilityActions { tetrisAccessibilityActions(controller) }
@@ -291,6 +323,10 @@ struct GamesMiniGameScreen: View {
             // 저더가 안 생긴다. `MiniGameFrameRate` 머리 주석의 그 실측이다).
             GamesCrossyCanvas(game: controller.crossy, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
                               framesPerSecond: MiniGameFrameRate.targetFPS(forRefreshRate: refreshHz))
+        case .hill:
+            // 2D `Canvas` 한 장(맥 잎 뷰 `MiniGameHill` 의 그림을 옮긴 `GamesHillDrawing`). 시간은 위 `TimelineView` 가 구동기에 준다.
+            GamesHillCanvas(game: controller.hill, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
+                            coffeePop: controller.hillCoffeePop)
         }
     }
 
@@ -312,6 +348,13 @@ struct GamesMiniGameScreen: View {
             // 점수는 도달한 줄이다(플래피와 같은 모양 — 결과 카드에서도 그 점수를 말한다).
             if controller.crossy.phase == .result { return "\(controller.crossy.score)점" }
             return controller.isPlaying ? "\(controller.crossy.score)점" : GamesMiniGameText.startAction
+        case .hill:
+            // "533 미터, 커피 64%, 언덕"(설계서 §5.3) — 느린 값만. 결과면 거리 글자 하나.
+            let game = controller.hill
+            if game.phase == .result { return MiniGameKind.hill.scoreText(game.score) }
+            guard controller.isPlaying else { return GamesMiniGameText.startAction }
+            return GamesMiniGameText.hillValue(meters: game.score, fuelPercent: game.fuelPermille / 10,
+                                               stage: GamesHillDrawing.stageName(game.stage))
         }
     }
 
@@ -392,7 +435,7 @@ struct GamesMiniGameScreen: View {
                 caption: GamesMiniGameText.yesterdayChampion,
                 name: winner.name,
                 center: CenterLabel.serverValue(forDisplay: winner.center),
-                score: GamesMiniGameText.score(winner.score),
+                score: GamesMiniGameText.score(winner.score, kind: kind),
                 awarded: winner.awarded ? GamesMiniGameText.rubyPrizes[0] : nil
             )
             .padding(.bottom, 12)
@@ -427,7 +470,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.entries.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry, isMe: entry.userID == myID,
+                GamesRankRow(store: store, kind: kind, rank: index + 1, entry: entry, isMe: entry.userID == myID,
                              isLast: index == state.entries.count - 1)
             }
         }
@@ -456,7 +499,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.allTime.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
+                GamesRankRow(store: store, kind: kind, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
                              isLast: index == state.allTime.count - 1, dateCaption: entry.dayCaption)
             }
         }
@@ -514,6 +557,8 @@ struct GamesMiniGameScreen: View {
 /// 언젠가 갈린다). 역대 줄은 `MiniGameAllTimeEntry.rankRowEntry` 로 같은 모양이 되고, 다른 것은 날짜 하나뿐이다.
 private struct GamesRankRow: View {
     let store: GamesStore
+    /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`).
+    let kind: MiniGameKind
     let rank: Int
     let entry: MiniGameBoardEntry
     let isMe: Bool
@@ -563,7 +608,7 @@ private struct GamesRankRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(GamesMiniGameText.score(entry.bestScore))
+            Text(GamesMiniGameText.score(entry.bestScore, kind: kind))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

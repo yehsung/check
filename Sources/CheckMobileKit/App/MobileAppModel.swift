@@ -27,6 +27,7 @@ public final class MobileAppModel {
     package let crossyDuel: CrossyDuelStore
     package let alkkagi: AlkkagiOnlineStore
     package let mahjong: MahjongStore
+    package let hillDuel: HillDuelStore
     @ObservationIgnored package let links: MobileStoreLinks
     @ObservationIgnored package let context: MobileContext
     package let push: PushCoordinator
@@ -220,6 +221,19 @@ public final class MobileAppModel {
         GamesMahjongPhoneAids.seedIfNeeded(mahjong, defaults: env.storage.defaults)
         mahjong.rankingEnabled = true
         realtime.mahjong = mahjong
+        // 아잉 언덕 드라이브 1:1(유령 경주 — 대표 #d_BUsrA9tavC4Q · 맥 0e7a0174 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        // ★ 문은 **아이폰 문**이다(`hill_duel_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
+        // ★ build 는 이 앱의 CFBundleVersion(`env.appInfo.build`) — 코어 기본(`Bundle.main`)은 시험 · 데모에서 엉뚱한 값을 읽는다.
+        // 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 1초 DB 보고만 — 줄다리기 폰과 같은 스위치).
+        let hillDuel = HillDuelStore()
+        hillDuel.attach(host: host)
+        hillDuel.clock = { clock.now() }
+        hillDuel.doorRPCName = HillDuelWire.iosDoorRPC
+        let appBuild = env.appInfo.build
+        hillDuel.appBuild = { appBuild }
+        let liveHillFrames = env.realtimeTransport is LiveRealtimeTransport
+        hillDuel.makeFrameChannel = { liveHillFrames ? LiveHillDuelFrameChannel() : nil }
+        realtime.hillDuel = hillDuel
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })
@@ -232,7 +246,7 @@ public final class MobileAppModel {
         let duelRooms = DuelRoomStore(clock: { clock.now() })
         duelRooms.attach(host: host)
         duelRooms.rubyBalanceSource = { [weak host] in host?.rubyBalance }
-        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi] game, matchID in
+        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel] game, matchID in
             Task { @MainActor in
                 switch game {
                 case .gomoku: await gomoku?.adoptRoomMatch(matchID)
@@ -241,6 +255,8 @@ public final class MobileAppModel {
                 case .reversi: await reversi?.adoptRoomMatch(matchID)
                 case .crossyDuel: await crossyDuel?.adoptRoomMatch(matchID)
                 case .alkkagi: await alkkagi?.adoptRoomMatch(matchID)
+                // 언덕 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
+                case .hillDuel: await hillDuel?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -262,6 +278,7 @@ public final class MobileAppModel {
             crossyDuel: crossyDuel,
             alkkagi: alkkagi,
             mahjong: mahjong,
+            hillDuel: hillDuel,
             gomokuHost: host,
             storage: env.storage,
             appInfo: env.appInfo,
@@ -285,6 +302,7 @@ public final class MobileAppModel {
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
         self.mahjong = mahjong
+        self.hillDuel = hillDuel
         self.links = links
         self.appearance = appearance
         self.characters = characters
@@ -398,6 +416,10 @@ public final class MobileAppModel {
         alkkagi.gameBlockHook = blockHook
         mahjong.gameBlockHook = blockHook
         duelRooms.gameBlockHook = blockHook
+        hillDuel.gameBlockHook = blockHook   // 언덕 1:1(1.0.25 에 같이 실림 — 대표 #d_kYCWMB54nmSW)
+        // 아잉 언덕 드라이브 1:1 — 맥 `refreshAchievementsAfterGameResult(game: "hill_duel")` 과 같은 이름. 서버 일일 미션 줄은 아직 없다(계약 §12) —
+        // 그래도 판 끝마다 한 번 묻는 것은 맥과 같다(판 한 번에 조회 한 번 · 줄이 생기는 날 앱을 다시 내지 않아도 된다).
+        hillDuel.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "hill_duel") }
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
@@ -550,6 +572,8 @@ public final class MobileAppModel {
         alkkagi.reset()
         // 아잉 마작도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게). 장부 · 보조 설정은 사용자별 · 기기 값이라 둔다.
         mahjong.reset()
+        // 언덕 드라이브 1:1 도 같은 사슬이다(앞 사람의 판 · 신청 · 유령 · 방송 채널이 다음 사람 화면에 남지 않게). 배선 값(문 이름 · build · 시계)은 그대로다.
+        hillDuel.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms.reset()
         gomokuHost.rubyBalance = nil

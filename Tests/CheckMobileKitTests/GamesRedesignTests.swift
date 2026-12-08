@@ -66,17 +66,17 @@ import Testing
     @Test("허브 '오늘 내 순위' 부제: 1등 · 참여 수 — 모르면 불러오는 중 · 실패 · 빈 순위는 아무도 안 했다")
     func hubRankSubtitle() {
         var board = GamesMiniGameBoard()
-        #expect(GamesText.hubRankSubtitle(board: board) == GamesMiniGameText.loadingCaption)
+        #expect(GamesText.hubRankSubtitle(board: board, kind: .flappy) == GamesMiniGameText.loadingCaption)
         board.failed = true
-        #expect(GamesText.hubRankSubtitle(board: board) == GamesMiniGameText.failedCaption)
+        #expect(GamesText.hubRankSubtitle(board: board, kind: .flappy) == GamesMiniGameText.failedCaption)
         board.failed = false
         board.loaded = true
-        #expect(GamesText.hubRankSubtitle(board: board) == "오늘은 아직 아무도 안 했어요")
+        #expect(GamesText.hubRankSubtitle(board: board, kind: .flappy) == "오늘은 아직 아무도 안 했어요")
         board.entries = [
             MiniGameBoardEntry(userID: "a", name: "민트별", avatarURL: nil, bestScore: 962, bestAt: nil, plays: 3),
             MiniGameBoardEntry(userID: "b", name: "구름빵", avatarURL: nil, bestScore: 918, bestAt: nil, plays: 2)
         ]
-        #expect(GamesText.hubRankSubtitle(board: board) == "1위 민트별 962점 · 2명 참여")
+        #expect(GamesText.hubRankSubtitle(board: board, kind: .flappy) == "1위 민트별 962점 · 2명 참여")
     }
 
     @Test("내 차례 꼬리: 미리보기 칸이 있으면 그 칸, 없으면 규칙 한 줄 · 판돈 꼬리 · 남은 초")

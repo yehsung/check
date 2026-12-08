@@ -60,6 +60,8 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var alkkagi: AlkkagiOnlineStore?
     /// 아잉 마작 신호를 받을 스토어(앱 모델이 붙인다 — 폰 1.0.18).
     @ObservationIgnored package weak var mahjong: MahjongStore?
+    /// 아잉 언덕 드라이브 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
+    @ObservationIgnored package weak var hillDuel: HillDuelStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
     /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
@@ -72,7 +74,7 @@ package final class MobileRealtimeRunner {
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
-        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal: true
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal: true
         default: false
         }
     }
@@ -272,6 +274,10 @@ package final class MobileRealtimeRunner {
             case .tugSignal:
                 // 아잉 줄다리기(맥 먼저 — 폰은 11-29 제출 뒤 판을 잇는다). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
                 break
+            case .hillDuelSignal:
+                // 아잉 언덕 드라이브 1:1. 신청 · 취소 · 거절 · 만료 · 수락 · 시작 시각 · 판 끝이 이 초인종으로 온다(계약 §8 — 보고마다 울리지 않는다).
+                // 코어가 합쳐 한 번 더 읽는다(`HillDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 위 알까기 가지와 같다.
+                hillDuel?.handleSignal()
             case .connect(let linkToken):
                 performConnect(linkToken: linkToken)
             case .disconnect:
@@ -304,6 +310,8 @@ package final class MobileRealtimeRunner {
                 alkkagi?.realtimeDidJoin()
                 // 아잉 마작도 같은 자리다(초대 · 방 · 시작 · 차례 · 울기 창이 이 초인종으로 온다 — 울기 창은 짧다).
                 mahjong?.realtimeDidJoin()
+                // 언덕 드라이브 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
+                hillDuel?.realtimeDidJoin()
             case .drain:
                 // ★ take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다.
                 requestMessageActivity(now: now)

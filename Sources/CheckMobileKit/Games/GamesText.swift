@@ -18,7 +18,9 @@ package enum GamesText {
     ///
     /// 내 줄이 없을 때 "오늘 기록 없음"은 **순위표를 알 때만**이다(`board.knowsPlayerCount` — 공용 `MobileLoadKnowledge`).
     /// 불러오지 못했으면 실패 문구, 아직 모르면 불러오는 중 — 오프라인에서 "오늘 기록 없음"이라 말하던 결함(통합 검증 E-games).
-    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard) -> String {
+    ///
+    /// 점수 글자는 게임마다 단위가 다르다(`kind.scoreText` — 언덕만 "1,985 m", 나머지 넷은 예전 그대로 "12점").
+    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard, kind: MiniGameKind) -> String {
         guard let best else {
             switch board.placeholder {
             case .rows, .empty: return GamesMiniGameText.noRankToday
@@ -26,9 +28,9 @@ package enum GamesText {
             case .loading: return GamesMiniGameText.loadingCaption
             }
         }
-        // String(...) — 로캘 자리수 구분("1,000")을 붙이지 않는다(맥 게임 표기와 같다).
-        if let rank { return "오늘 최고 " + String(best) + "점 · " + String(rank) + "위" }
-        return "오늘 최고 " + String(best) + "점"
+        // 점수 글자는 코어 한 벌(`kind.scoreText`) — 앞 넷은 로캘 자리수 구분 없이 "N점"(맥 게임 표기와 같다), 언덕은 "N m".
+        if let rank { return "오늘 최고 " + kind.scoreText(best) + " · " + String(rank) + "위" }
+        return "오늘 최고 " + kind.scoreText(best)
     }
 
     /// 허브 카드: 오늘 순위표를 불러오지 못했다(폰).
@@ -69,11 +71,11 @@ package enum GamesText {
     package static func incomingChip(_ count: Int) -> String { "받은 신청 \(count)건" }
 
     /// "오늘 내 순위" 행 부제 — 1등 한 줄과 참여 수("1위 민트별 962점 · 8명 참여"). 순위표를 모르면 불러오는 중·실패를 말한다.
-    package static func hubRankSubtitle(board: GamesMiniGameBoard) -> String {
+    package static func hubRankSubtitle(board: GamesMiniGameBoard, kind: MiniGameKind) -> String {
         switch board.placeholder {
         case .rows:
             guard let leader = board.entries.first else { return GamesMiniGameText.noRankToday }
-            return "1위 " + leader.name + " " + GamesMiniGameText.score(leader.bestScore) + " · \(board.entries.count)명 참여"
+            return "1위 " + leader.name + " " + GamesMiniGameText.score(leader.bestScore, kind: kind) + " · \(board.entries.count)명 참여"
         case .empty: return "오늘은 아직 아무도 안 했어요"
         case .failed: return GamesMiniGameText.failedCaption
         case .loading: return GamesMiniGameText.loadingCaption
@@ -165,6 +167,8 @@ package enum GamesMiniGameText {
         case .timingBar, .flappy: return "지금 그만두면 이번 판 점수는 기록되지 않아요"
         case .tetris: return "지금 그만두면 지금까지 쌓은 점수가 기록돼요"
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
+        // 언덕은 맥과 같은 뜻(접으면 그때까지 간 거리를 확정 — 설계서 §2.8)이라 맥 정지 카드와 같은 글자다.
+        case .hill: return "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
         }
     }
 
@@ -197,11 +201,18 @@ package enum GamesMiniGameText {
         // 둘로 갈린다(쓸기 = 그 방향 한 칸 · 탭 = 앞으로 한 칸). 그 사실을 말하는 자리가 시작 카드뿐이라,
         // 하나만 적으면 쓸기를 모르는 사람은 뒤·좌·우로 갈 길을 영영 못 찾는다.
         case .crossy: return kind.howToPlay + "\n쓸어서 그 방향으로 한 칸 · 탭하면 앞으로 한 칸"
+        // 언덕도 두 줄이다. 규칙 줄은 코어 한 벌, 조작 줄만 폰 것이다(맥은 "→ · D 가속" 키 줄).
+        //
+        // ⚠️ **"누르고 있기"가 반드시 들어가야 한다.** 페달은 탭이 아니라 누르는 동안만 듣는다 — 테트리스 버튼처럼 톡 치면
+        // 차가 한 뼘 가고 선다. 그 사실을 말하는 자리가 시작 카드뿐이다.
+        // 조작 줄은 **한 줄**로 둔다(검토 12-06 — 358pt 카드에서 "… · 브레이크는 멈춘 뒤 뒤로"까지 넣으면 넷째 줄이 "뒤 뒤로"
+        // 두 글자로 꺾여 부제가 다섯 줄이 됐다). '멈춘 뒤엔 뒤로'는 브레이크 페달 위 작은 글자가 늘 말한다(`hillBrakeCaption`).
+        case .hill: return kind.howToPlay + "\n아래 페달을 누르고 있기"
         }
     }
 
-    /// 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 자리수 구분 없음).
-    package static func bestLine(_ best: Int) -> String { "최고 " + String(best) + "점" }
+    /// 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 자리수 구분 없음). 언덕은 "최고 1,985 m"(`kind.scoreText`).
+    package static func bestLine(_ best: Int, kind: MiniGameKind) -> String { "최고 " + kind.scoreText(best) }
 
     /// 머리 줄 "오늘 N위". 순위표 밖이면 "오늘 기록 없음" — **순위표를 알 때만**. 모르면(불러오는 중·실패) nil 이고 머리 줄에서 뺀다
     /// (실패는 아래 순위 카드가 말한다 — 머리에 "오늘 기록 없음", 아래에 "순위를 불러오지 못했어요"가 함께 뜨던 결함).
@@ -217,8 +228,30 @@ package enum GamesMiniGameText {
         return "오늘 \(players)명 참여 · \(prizeQuorum)명부터 지급"
     }
 
-    /// 순위 행 점수(자리수 구분 없음).
-    package static func score(_ value: Int) -> String { String(value) + "점" }
+    /// 순위 행 · 어제 1등 · 결과 카드 점수. 글자는 코어 한 벌(`kind.scoreText`) — 앞 넷은 "962점"(자리수 구분 없음),
+    /// 언덕만 "1,985 m". 단위를 여기서 다시 적지 않는다(맥 순위 행과 같은 글자여야 한다).
+    package static func score(_ value: Int, kind: MiniGameKind) -> String { kind.scoreText(value) }
+
+    /// 언덕 머리 줄 칩 "12월 6일 코스" — 씨앗(서울 yyyymmdd, `HillCourse.seed`)에서 읽는다. 시계를 읽지 않는다(자정을 넘긴
+    /// 화면에서 글자와 길이 갈리지 않게 — 출발하는 순간 구동기가 씨앗을 오늘로 맞추면 칩도 같이 바뀐다).
+    package static func hillCourseChip(seed: UInt64) -> String {
+        "\(Int((seed / 100) % 100))월 \(Int(seed % 100))일 코스"
+    }
+
+    /// 언덕 시작 카드의 행동 줄. 출발은 **둘 다**다 — 캔버스 탭(엔진 `action()`)과 페달(엔진 `setControls`, 설계서 §2.1).
+    package static let hillStartAction = "탭하거나 페달을 밟으면 출발"
+
+    /// 언덕 캔버스 보이스오버 값 "533 미터, 커피 64%, 언덕"(설계서 §5.3). 느린 값만이다 — 기울기 · 속도를 넣으면 보이스오버가 자기 말을 끊는다.
+    package static func hillValue(meters: Int, fuelPercent: Int, stage: String) -> String {
+        "\(meters) 미터, 커피 \(fuelPercent)%, \(stage)"
+    }
+
+    /// 페달 글자(설계서 §5.3 — "◀ 브레이크 · 멈춘 뒤엔 뒤로" / "가속 ▶ · 누르고 있기"). 보이스오버는 머리 글자 + 힌트.
+    package static let hillGas = "가속"
+    package static let hillBrake = "브레이크"
+    package static let hillGasCaption = "누르고 있기"
+    package static let hillBrakeCaption = "멈춘 뒤엔 뒤로"
+    package static let hillPedalHint = "누르고 있기"
 
     /// 캔버스 보이스오버. 테트리스만 조작이 다르다(탭 = 시계 회전 · 이동은 액션 · 나머지는 진짜 버튼).
     package static func canvasAccessibility(_ kind: MiniGameKind) -> String {
@@ -229,6 +262,9 @@ package enum GamesMiniGameText {
         // 쓸기·탭이 곧 게임이고 겨냥할 작은 과녁이 없기 때문이다. 그래서 보이스오버 방향 액션을 따로 내지 않고
         // 라벨이 조작 둘을 그대로 말한다.
         case .crossy: return "\(kind.title) 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
+        // 언덕은 캔버스가 조작이 아니다(페달 둘이 따로 있다) — 탭은 카드에서만 뜻이 있다. 그래서 직접 조작 트레잇을 걸지 않고
+        // 라벨이 페달을 가리킨다.
+        case .hill: return "\(kind.title) 게임 화면 — 조작은 아래 페달"
         }
     }
 

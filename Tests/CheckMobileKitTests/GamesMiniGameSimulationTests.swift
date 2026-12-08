@@ -54,6 +54,10 @@ import Testing
             // 어떤 플레이든 1.33배 여유다(맥 `V0367CrossyTests` 의 엔진 시험이 그 하한을 값으로 못 박는다).
             // 위 셋은 점수와 시간의 관계가 비선형이라 시뮬이 필요했다.
             return ((0.09 * Double(max(score, 0))) * 10_000).rounded() / 10_000
+        case .hill:
+            // 언덕 드라이브(설계서 SPEC-v0.1 §9 표 5행): `round(p_score * 0.045, 4)` — 한 걸음에 최대 20/120 m 라 정직한 판은
+            // s × 0.05초 이상, 0.9배 여유. 폰 구동기로 정직하게 몬 판이 이 하한 위에 있는지는 `V1024HillPhoneTests` 가 잰다.
+            return ((0.045 * Double(max(score, 0))) * 10_000).rounded() / 10_000
         }
     }
 

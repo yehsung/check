@@ -40,13 +40,16 @@ import Testing
     func hubCardSaysFailureNotEmpty() {
         var board = GamesMiniGameBoard()
         board.failed = true
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: board) == GamesText.recordLoadFailed)
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: GamesMiniGameBoard()) == GamesMiniGameText.loadingCaption)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: board, kind: .flappy) == GamesText.recordLoadFailed)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: GamesMiniGameBoard(), kind: .flappy) == GamesMiniGameText.loadingCaption)
         board = GamesMiniGameBoard()
         board.loaded = true
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: board) == GamesMiniGameText.noRankToday)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: board, kind: .flappy) == GamesMiniGameText.noRankToday)
         board.failed = true
-        #expect(GamesText.todayLine(best: 12, rank: 2, board: board) == "오늘 최고 12점 · 2위", "내 줄을 알면 실패여도 그대로")
+        #expect(GamesText.todayLine(best: 12, rank: 2, board: board, kind: .flappy) == "오늘 최고 12점 · 2위", "내 줄을 알면 실패여도 그대로")
+        // 언덕만 거리 글자다 — 같은 점수 · 같은 판이라도 종류가 단위를 바꾼다(비교 기준이 다른 짝).
+        #expect(GamesText.todayLine(best: 1_985, rank: 2, board: board, kind: .hill) == "오늘 최고 1,985 m · 2위")
+        #expect(GamesText.todayLine(best: 1_985, rank: nil, board: board, kind: .tetris) == "오늘 최고 1985점")
         // 미니게임 화면 머리 줄: 순위표를 모르면 "오늘 기록 없음"을 그리지 않는다(아래 카드가 실패를 말한다).
         #expect(GamesMiniGameText.rankLine(nil, knowsBoard: false) == nil)
         #expect(GamesMiniGameText.rankLine(nil, knowsBoard: true) == GamesMiniGameText.noRankToday)
@@ -105,7 +108,7 @@ import Testing
             #expect(await baseWaitUntil { harness.hub.boards[kind]?.failed == true && harness.hub.boards[kind]?.loading == false })
             let board = harness.hub.boards[kind] ?? GamesMiniGameBoard()
             #expect(!board.knowsPlayerCount)
-            #expect(GamesText.todayLine(best: harness.hub.myTodayBest(kind), rank: harness.hub.myRank(kind), board: board) == GamesText.recordLoadFailed)
+            #expect(GamesText.todayLine(best: harness.hub.myTodayBest(kind), rank: harness.hub.myRank(kind), board: board, kind: kind) == GamesText.recordLoadFailed)
         }
         #expect(harness.violations.isEmpty)
         await harness.tearDown()

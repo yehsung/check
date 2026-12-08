@@ -477,7 +477,7 @@ struct RankingsMiniGameSection: View {
         let state = store.miniGameState
         let entries = store.miniGameBoard
         if let winner = store.miniGameWinner {
-            RankingsChampionRow(winner: winner)
+            RankingsChampionRow(winner: winner, kind: store.miniGameKind)
                 .padding(.bottom, 12)
         }
 
@@ -495,6 +495,7 @@ struct RankingsMiniGameSection: View {
                     RankingsMiniGameRow(
                         rank: index + 1,
                         entry: entry,
+                        kind: store.miniGameKind,
                         isMe: isMe,
                         isLast: index == entries.count - 1,
                         metrics: metrics
@@ -525,6 +526,7 @@ struct RankingsMiniGameSection: View {
                     RankingsMiniGameRow(
                         rank: index + 1,
                         entry: entry.rankRowEntry,
+                        kind: store.miniGameKind,
                         isMe: isMe,
                         isLast: index == entries.count - 1,
                         metrics: metrics,
@@ -631,13 +633,15 @@ struct RankingsGameMenu: View {
 /// 어제 1등 한 줄 — **게임 탭과 같은 공용 부품** `ChampionRow`(통합 때 승격, 비평 4a). 순위 탭은 문구와 점수 꾸밈만 넘긴다.
 struct RankingsChampionRow: View {
     let winner: MiniGameWinner
+    /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`).
+    let kind: MiniGameKind
 
     var body: some View {
         ChampionRow(
             caption: RankingsText.yesterdayChampion,
             name: winner.name,
             center: CenterLabel.serverValue(forDisplay: winner.center),
-            score: RankingsText.score(winner.score),
+            score: RankingsText.score(winner.score, kind: kind),
             awarded: winner.awarded ? RankingsText.rubyPrizes[0] : nil
         )
     }
@@ -646,6 +650,8 @@ struct RankingsChampionRow: View {
 struct RankingsMiniGameRow: View {
     let rank: Int
     let entry: MiniGameBoardEntry
+    /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`).
+    let kind: MiniGameKind
     let isMe: Bool
     let isLast: Bool
     let metrics: RankingsScaledMetrics
@@ -673,7 +679,7 @@ struct RankingsMiniGameRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(RankingsText.miniGameRowAccessibility(rank: rank, entry: entry, isMe: isMe, dayCaption: dateCaption)))
+        .accessibilityLabel(Text(RankingsText.miniGameRowAccessibility(rank: rank, entry: entry, isMe: isMe, kind: kind, dayCaption: dateCaption)))
     }
 
     /// 점수(+ [역대] 날짜). 날짜는 점수 앞에 한 단 흐리게 — [게임] 탭 `GamesRankRow` 와 같은 자리·같은 무게다.
@@ -686,7 +692,7 @@ struct RankingsMiniGameRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(RankingsText.score(entry.bestScore))
+            Text(RankingsText.score(entry.bestScore, kind: kind))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

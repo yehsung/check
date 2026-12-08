@@ -28,7 +28,8 @@ import Testing
 
     @Test("게이트 한 곳이 열렸다: 폰 목록에 길건너가 있다 · isPhoneSupported 참 · 앞 셋의 자리는 그대로다")
     func crossyIsVisibleOnThePhone() {
-        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy],
+        // 폰 1.0.24 후보(가지 ios-hill-1206)에서 언덕 드라이브가 **맨 끝**에 더해졌다 — 앞 넷의 자리는 그대로다.
+        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill],
                 "폰 목록이 흔들렸다 — 순서는 `allCases` 그대로여야 한다(사용자가 근육으로 외운 타일 자리다)")
         #expect(MiniGameKind.crossy.isPhoneSupported)
         #expect(MiniGameKind.phoneCases.allSatisfy { $0.isPhoneSupported })
@@ -38,7 +39,7 @@ import Testing
 
     @Test("딥링크도 같이 넓혔다 — games/crossy 가 파싱되고, 오배달 없이 길건너 화면으로 간다")
     func theDeepLinkIsWidenedTogether() throws {
-        #expect(AingRoute.MiniGame.allCases.map(\.rawValue) == ["timing", "flappy", "tetris", "crossy"])
+        #expect(AingRoute.MiniGame.allCases.map(\.rawValue) == ["timing", "flappy", "tetris", "crossy", "hill"])
         let route = try #require(AingRoute(path: "games/crossy"), "길건너 딥링크가 파싱되지 않는다")
         #expect(route == .miniGame(.crossy))
         #expect(AingRoute(url: route.url) == route, "URL 왕복이 안 맞는다")

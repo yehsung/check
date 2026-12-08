@@ -40,6 +40,13 @@ struct GamesTab: View {
                         .padding(.top, 12)
                     mahjongCard
                         .padding(.top, 12)
+                    // 언덕 드라이브 1:1 — **서버 문(`hill_duel_ios_min_build`)이 열렸을 때만** 선다(능력 협상 ⑥ · 맥 사이드바 문과 같은 규칙).
+                    // 문이 닫혀 있으면 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다). 단 이 기기가 두는 판이 흐르는 동안은
+                    // 문이 닫혀도 남긴다(판 화면으로 돌아갈 입구 — `showsHillDuelCard`).
+                    if store.showsHillDuelCard {
+                        hillDuelCard
+                            .padding(.top, 12)
+                    }
                     todayRanks
                     liveMatches
                 }
@@ -65,6 +72,9 @@ struct GamesTab: View {
                 await store.rummy.refreshLobby()
                 // 아잉 뒤집기도 같다 — 받은 신청·보낸 신청·진행 판 id·전적이 전부 로비 응답이다(허브 조회는 30초 스로틀이라 당긴 것에 답하지 않는다).
                 await store.reversi.refreshLobby()
+                // 언덕 드라이브 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
+                await store.hillDuel.refreshDoor(force: true)
+                if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -103,6 +113,9 @@ struct GamesTab: View {
                 case .mahjong:
                     // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `mahjongScreenDidDisappear()` 가 돈다).
                     GamesMahjongScreen(store: store)
+                case .hillDuel:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `hillDuelScreenDidDisappear()` 가 돌고 페달이 풀린다).
+                    GamesHillDuelScreen(store: store)
                 }
             }
         }
@@ -153,7 +166,7 @@ struct GamesTab: View {
 
     private func miniGameTile(_ kind: MiniGameKind) -> some View {
         let hub = store.miniGames
-        let line = GamesText.todayLine(best: hub.myTodayBest(kind), rank: hub.myRank(kind), board: hub.boards[kind] ?? GamesMiniGameBoard())
+        let line = GamesText.todayLine(best: hub.myTodayBest(kind), rank: hub.myRank(kind), board: hub.boards[kind] ?? GamesMiniGameBoard(), kind: kind)
         // 〔GGL〕 내 그룹이 막은 게임 — 오늘 기록 줄 자리에 자물쇠 + 까닭 · 흐림 · 안 눌림(안드로이드 타일과 같다).
         let groupLock = store.miniGameGroupLock(kind)
         return Button {
@@ -165,9 +178,8 @@ struct GamesTab: View {
                     .frame(maxWidth: .infinity)
                     .clipped()
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(kind.title)
-                        .font(MobileTheme.rowTitle)
-                        .foregroundStyle(MobileTheme.label)
+                    // 반 폭 타일에서 이름이 두 줄로 꺾이면 짧은 이름(`shortTitle` — 맥 사이드바 격자와 같은 글자 · "언덕 드라이브").
+                    GamesMiniGameTileTitle(kind: kind, font: MobileTheme.rowTitle, color: MobileTheme.label)
                     if let groupLock {
                         Label(groupLock, systemImage: "lock.fill")
                             .font(MobileTheme.rowSubtitle)
@@ -519,6 +531,15 @@ struct GamesTab: View {
                  destination: .mahjong)
     }
 
+    /// 아잉 언덕 드라이브 1:1 카드(맥 `HillDuelEntryIcon.symbol` 과 같은 그림 — 혼자 판 타일의 차 그림과 갈린다).
+    private var hillDuelCard: some View {
+        duelCard(symbol: GamesHillDuelText.entrySymbol, title: GamesHillDuelText.title, subtitle: GamesHillDuelText.cardSubtitle,
+                 incoming: store.hillDuel.visibleInvites.count, incomingTitle: HillDuelNoticeText.incomingHeading,
+                 blockedBy: store.hillDuelEntryBlock, groupLock: store.duelGroupLock(.hillDuel), blocked: .hillDuel,
+                 openHint: GamesHillDuelText.cardOpenHint,
+                 destination: .hillDuel)
+    }
+
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.
     private func duelCard(symbol: String, title: String, subtitle: String, incoming: Int, incomingTitle: String,
                           blockedBy: GamesBusyGame?, groupLock: String?, blocked: ChessPhoneText.BusyGame, openHint: String,
@@ -620,7 +641,7 @@ struct GamesTab: View {
                     Text(kind.title)
                         .font(MobileTheme.rowTitle)
                         .foregroundStyle(MobileTheme.label)
-                    Text(GamesText.hubRankSubtitle(board: board))
+                    Text(GamesText.hubRankSubtitle(board: board, kind: kind))
                         .font(MobileTheme.rowSubtitle)
                         .monospacedDigit()
                         .foregroundStyle(MobileTheme.label2)
@@ -746,6 +767,7 @@ private struct GamesTileArt: View {
             case .flappy: flappy(geo.size)
             case .tetris: tetris(geo.size)
             case .crossy: crossy(geo.size)
+            case .hill: hill(geo.size)
             }
         }
         .accessibilityHidden(true)
@@ -906,6 +928,68 @@ private struct GamesTileArt: View {
     }
 }
 
+extension GamesTileArt {
+    /// 언덕 드라이브 타일 — 밤하늘 · 달 · 풀 언덕 하나 · 그 위를 오르는 연보라 차와 아잉이(옆모습 — 오른쪽으로 달린다).
+    /// 색은 판 그림과 같은 값이다(차체 `#C9B8FF` · 바퀴 `#2B2E3D` · 풀 `#45B87A` · 흙 `#1C4A30` — `GamesHillDrawing`).
+    /// 원작 게임의 빨간 차 · 운전사 · 계기판은 그리지 않는다(설계서 §6.5 그림 점검표).
+    fileprivate func hill(_ size: CGSize) -> some View {
+        let w = size.width
+        let h = size.height
+        return ZStack(alignment: .topLeading) {
+            LinearGradient(colors: [gamesHex(0x1E3056), gamesHex(0x4F7AD9)], startPoint: .top, endPoint: .bottom)
+            Circle()
+                .fill(gamesHex(0xF7E3A1))
+                .frame(width: 18, height: 18)
+                .offset(x: w * 0.80, y: 12)
+            Canvas { context, canvas in
+                // 왼쪽 아래에서 오른쪽 위로 오르는 언덕 하나(풀 띠 + 흙).
+                var ground = Path()
+                ground.move(to: CGPoint(x: 0, y: canvas.height * 0.86))
+                ground.addCurve(to: CGPoint(x: canvas.width, y: canvas.height * 0.44),
+                                control1: CGPoint(x: canvas.width * 0.40, y: canvas.height * 0.92),
+                                control2: CGPoint(x: canvas.width * 0.62, y: canvas.height * 0.40))
+                ground.addLine(to: CGPoint(x: canvas.width, y: canvas.height))
+                ground.addLine(to: CGPoint(x: 0, y: canvas.height))
+                ground.closeSubpath()
+                context.fill(ground, with: .color(gamesHex(0x1C4A30)))
+                var ridge = Path()
+                ridge.move(to: CGPoint(x: 0, y: canvas.height * 0.86))
+                ridge.addCurve(to: CGPoint(x: canvas.width, y: canvas.height * 0.44),
+                               control1: CGPoint(x: canvas.width * 0.40, y: canvas.height * 0.92),
+                               control2: CGPoint(x: canvas.width * 0.62, y: canvas.height * 0.40))
+                context.stroke(ridge, with: .color(gamesHex(0x45B87A)), lineWidth: 5)
+            }
+            HillTileCar()
+                .rotationEffect(.degrees(-16))
+                .offset(x: w * 0.46, y: h * 0.38)
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+    }
+}
+
+/// 타일 속 작은 차(56×36) — 연보라 차체 · 바퀴 둘 · 차에 탄 아잉이 옆모습(`FlappyAingArt`, 착용 캐릭터 아님).
+private struct HillTileCar: View {
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            FlappyAingArt(size: 26)
+                .offset(x: 10, y: 0)
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(gamesHex(0xC9B8FF))
+                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(gamesHex(0x7D6BCF), lineWidth: 1.2))
+                .frame(width: 52, height: 13)
+                .offset(x: 2, y: 17)
+            ForEach([8.0, 38.0], id: \.self) { x in
+                Circle()
+                    .fill(gamesHex(0x2B2E3D))
+                    .overlay(Circle().fill(gamesHex(0xFFE8A8)).padding(3.5))
+                    .frame(width: 13, height: 13)
+                    .offset(x: x, y: 25)
+            }
+        }
+        .frame(width: 56, height: 38, alignment: .topLeading)
+    }
+}
+
 /// 타일 속 아잉이 한 마리 — **뒷모습 둥근 몸 + 귀 둘**. 3D 모델(`aing.scn`)이나 옆모습 PNG(`FlappyAingArt`)를
 /// 쓰지 않는 까닭: 길건너의 아잉이는 **앞으로 가며 뒤를 보여 준다**(사용자 지적 2026-10-27 · 맥 `4a4ea8f`).
 /// 옆모습을 쓰면 타일이 플래피와 같은 그림이 되고, 그건 "다른 게임"이라는 신호를 지운다.
@@ -965,6 +1049,11 @@ private struct GamesGameIconSquare: View {
                 Image(systemName: kind.icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.white)
+            case .hill:
+                // 기호 하나(`car.side.fill`) — 길건너와 같은 선택이다. 30pt 배지에서 차 + 아잉이는 뭉개진다; 큰 타일이 그 일을 한다.
+                Image(systemName: kind.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.white)
             }
         }
         .frame(width: 30, height: 30)
@@ -978,6 +1067,7 @@ private struct GamesGameIconSquare: View {
         case .flappy: return [gamesHex(0x1F4A63), gamesHex(0x3C8A6C)]
         case .tetris: return [gamesHex(0x24204E), gamesHex(0x3A2A5E)]
         case .crossy: return [gamesHex(0x2E5A2A), gamesHex(0x4F8A3C)]   // 풀밭(타일 그림과 같은 두 색)
+        case .hill: return [gamesHex(0x1E3056), gamesHex(0x4F7AD9)]   // 밤 언덕(타일 그림과 같은 두 색)
         }
     }
 }

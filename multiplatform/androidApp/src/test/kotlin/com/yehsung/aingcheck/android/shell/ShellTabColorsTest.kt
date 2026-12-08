@@ -1,9 +1,10 @@
 // 원본: Sources/CheckMobileKit/Theme/MobileThemePalette.swift @ 862be0f (tabSelected · label2 숫자 — 탭 막대는 고른 탭만 tabSelected 로 칠한다)
 //
-// 셸 탭 막대 색(G §8-15 — 파랑은 '선택'을 뜻한다). 실제 MainActivity 를 띄워(테마를 감싸는 자리까지) 탭마다 픽셀을 센다:
-//  ① 고른 탭(시작 탭 '지금')의 기호와 이름(secondary) = iOS tabSelected(라이트 #1864CF · 다크 #7DC0FF)
-//  ② 안 고른 탭 넷에는 유채색 픽셀이 없고 기호는 회색(onSurfaceVariant = iOS label2 를 카드 위에 겹친 값 — 라이트 #6F6F74 · 다크 #A6A8B3)
-//  ③ 막대 어디에도 보라(브랜드 보라·AI 토큰 보라·M3 기준 보라 — 색상각 245~330°)가 없다
+// 셸 탭 막대 색(12-08 새 디자인 — 라벤더는 '선택'을 뜻한다). 실제 MainActivity 를 띄워(테마를 감싸는 자리까지) 탭마다 픽셀을 센다:
+//  ① 고른 탭(시작 탭 '지금')의 기호와 이름(secondary) = tabSelected(라이트 #6346C4 · 다크 #C9B8FF)
+//  ② 안 고른 탭 넷에는 유채색 픽셀이 없고 기호는 회색(onSurfaceVariant = label2 를 면 위에 겹친 값 — 라이트 #686471 · 다크 #A5A6A9)
+//  ③ 막대의 유채색 픽셀은 모두 고른 탭 칸 안에 있다(라벤더가 '선택' 말고 다른 자리에 새지 않는다)
+// 탭 막대 모양(알약 · 안 고른 글자 tabInkOff)은 1단계 디자인 커밋에서 바뀐다 — 이 시험은 0단계 색만 잰다.
 // 기대값은 Swift 숫자를 손으로 옮긴 리터럴이다. 셸 화면 모드는 지금 OS 설정(System)이라 라이트·다크를 Robolectric 한정자(night)로 가른다.
 package com.yehsung.aingcheck.android.shell
 
@@ -41,11 +42,11 @@ class ShellTabColorsTest {
 
     @Test
     @Config(qualifiers = "+notnight")
-    fun lightTabBarPaintsOnlyTheSelectedTabBlue() = check("라이트", selectedInk = 0xFF1864CF.toInt(), unselectedInk = 0xFF6F6F74.toInt())
+    fun lightTabBarPaintsOnlyTheSelectedTabLavender() = check("라이트", selectedInk = 0xFF6346C4.toInt(), unselectedInk = 0xFF686471.toInt())
 
     @Test
     @Config(qualifiers = "+night")
-    fun darkTabBarPaintsOnlyTheSelectedTabBlue() = check("다크", selectedInk = 0xFF7DC0FF.toInt(), unselectedInk = 0xFFA6A8B3.toInt())
+    fun darkTabBarPaintsOnlyTheSelectedTabLavender() = check("다크", selectedInk = 0xFFC9B8FF.toInt(), unselectedInk = 0xFFA5A6A9.toInt())
 
     private fun check(mode: String, selectedInk: Int, unselectedInk: Int) {
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -53,12 +54,13 @@ class ShellTabColorsTest {
             compose.onNodeWithTag(tag(start)).assertIsSelected()
             compose.waitForIdle()
             val bar = capture("tab-bar")
-            val purple = bar.all.count(::isPurple)
-            println("AINGCHECK-SHELL-TABS $mode bar=${bar.all.size}px purple=$purple")
-            assertEquals("$mode 탭 막대에 보라 픽셀이 있다", 0, purple)
+            val barColored = bar.all.count { chroma(it) > COLORED_CHROMA }
+            val selectedColored = capture(tag(start)).all.count { chroma(it) > COLORED_CHROMA }
+            println("AINGCHECK-SHELL-TABS $mode bar=${bar.all.size}px colored=$barColored selectedTab=$selectedColored")
+            assertEquals("$mode 탭 막대의 유채색 픽셀이 고른 탭 칸 밖에도 있다", selectedColored, barColored)
             for (tab in AingTab.entries) {
                 // 탭 칸(AingTabBar)은 기호를 위 절반에, 이름을 아래 절반에 둔다 — 기호와 이름을 따로 센다
-                // (이름 글자도 고른 탭이면 파랑이라 합쳐 세면 기호 색이 틀려도 넘어간다).
+                // (이름 글자도 고른 탭이면 라벤더라 합쳐 세면 기호 색이 틀려도 넘어간다).
                 val item = capture(tag(tab))
                 val colored = item.all.count { chroma(it) > COLORED_CHROMA }
                 val iconSelected = item.top.count { it == selectedInk }
@@ -69,7 +71,7 @@ class ShellTabColorsTest {
                     assertTrue("$mode 고른 탭(${tab.title})의 기호가 tabSelected #${hex(selectedInk)} 가 아니다($iconSelected px)", iconSelected >= MIN_SYMBOL_PIXELS)
                     assertTrue("$mode 고른 탭(${tab.title})의 이름이 tabSelected #${hex(selectedInk)} 가 아니다($labelSelected px)", labelSelected >= MIN_LABEL_PIXELS)
                 } else {
-                    assertEquals("$mode 안 고른 탭(${tab.title})에 유채색 픽셀이 있다 — 파랑은 '선택'만 뜻한다", 0, colored)
+                    assertEquals("$mode 안 고른 탭(${tab.title})에 유채색 픽셀이 있다 — 라벤더는 '선택'만 뜻한다", 0, colored)
                     assertTrue("$mode 안 고른 탭(${tab.title})의 기호가 회색 #${hex(unselectedInk)} 가 아니다($iconGray px)", iconGray >= MIN_SYMBOL_PIXELS)
                 }
             }
@@ -96,24 +98,10 @@ class ShellTabColorsTest {
         return maxOf(r, g, b) - minOf(r, g, b)
     }
 
-    /** 유채색(채도 있는) 픽셀 가운데 색상각이 보라 띠(245~330°)인 것. 파랑 가족(#1864CF 215° · #7DC0FF 209°)은 여기 들지 않는다. */
-    private fun isPurple(argb: Int): Boolean {
-        val c = chroma(argb)
-        if (c <= COLORED_CHROMA) return false
-        val (r, g, b) = channels(argb)
-        val max = maxOf(r, g, b)
-        val h = when (max) {
-            r -> 60.0 * (((g - b).toDouble() / c).mod(6.0))
-            g -> 60.0 * ((b - r).toDouble() / c + 2)
-            else -> 60.0 * ((r - g).toDouble() / c + 4)
-        }
-        return h in 245.0..330.0
-    }
-
     private fun hex(argb: Int) = (argb.toLong() and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
 
     private companion object {
-        /** 무채색 경계: 막대 면(다크 #2F3144 = 21)·회색 기호(#A6A8B3 = 13)는 아래, 파랑·보라 기호(130~183)는 위. */
+        /** 무채색 경계: 막대 면(다크 #282A33 = 12 · 라이트 #F8F6FC = 6)·회색 기호(#A5A6A9 = 4 · #686471 = 13)는 아래, 라벤더 기호(#C9B8FF 71 · #6346C4 126)는 위. */
         const val COLORED_CHROMA = 48
 
         /**

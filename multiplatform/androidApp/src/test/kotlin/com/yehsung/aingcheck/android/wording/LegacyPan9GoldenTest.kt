@@ -1,5 +1,10 @@
 // 〔판 10 · WP-19〕 글자 규칙(대표 DV-09 #d_rqHKpxTJvoil): legacy(그룹 화면 문이 닫힌 동안)는 판 9 와 한 글자도 안 다르다.
 //
+// 〔판 14 · 12-08 새 디자인〕 대표 #d_4ipI2nzxoLHP "이번 판에 새 디자인 전체를 넣기" 로 화면 색 · 모양이 단계마다 바뀐다. 그래서 이 표는 이제
+// '판 9 파일'이 아니라 **마지막으로 눈으로 확인하고 다시 찍은 골든**을 못 박는다. 골든은 `design:` 커밋에서만 다시 찍고, 그 커밋에서 이 표의
+// 블롭 id 를 함께 바꾼다(글자를 바꾸는 커밋이면 design 이 아니다 — 판 9 글자 그대로인지는 그 커밋의 문자열 변경 0 으로 확인한다).
+// 0단계 토큰 커밋(색만 — 문자열 변경 없음)에서 다시 찍었다. 판 9 id 는 git 이력(53052003)에 남는다.
+//
 // 주 화면(지금 · 나 · 순위 · 메시지 · 설정 · 탭 막대)의 legacy 스냅숏 골든은 판 9(53052003) 파일과 **바이트까지 같아야** 한다 — 스냅숏 시험(데스크톱 ·
 // Android 호스트 · Robolectric)이 legacy 장면을 이 골든에 대 보므로, 골든이 판 9 그대로면 legacy 화면이 판 9 그대로다. 골든을 다시 찍어 legacy 글자가
 // 바뀌면(예: '팀 리그' → '그룹 리그') 이 시험이 빨개진다. group 장면은 새 이름의 골든(…-group-… 등)이라 여기 없다.
@@ -29,84 +34,84 @@ class LegacyPan9GoldenTest {
     }
 
     @Test
-    fun legacyMainScreenGoldensAreByteIdenticalToPan9() {
-        val drifted = PAN9.mapNotNull { (path, id) ->
+    fun legacyMainScreenGoldensAreTheReviewedOnes() {
+        val drifted = REVIEWED.mapNotNull { (path, id) ->
             val file = File(mpRoot, path)
             when {
                 !file.isFile -> "$path: 없음"
-                blobID(file) != id -> "$path: 판 9 와 다름"
+                blobID(file) != id -> "$path: 확인한 골든과 다름"
                 else -> null
             }
         }
-        assertEquals(emptyList(), drifted, "legacy 골든은 판 9 그대로여야 한다(DV-09) — 다시 찍었다면 legacy 글자 · 그림이 바뀐 것")
+        assertEquals(emptyList(), drifted, "legacy 골든이 확인한 판과 다르다(DV-09) — design: 커밋에서 다시 찍었다면 이 표도 함께 바꾸고, 아니면 legacy 글자 · 그림이 바뀐 것")
     }
 
     @Test
     fun coversEveryMainScreen() {
         for (area in listOf("screens/now/golden/", "screens/me/", "screens/rankings/", "screens/messages/", "screens/settingscommon/", "snapshots/shell/")) {
-            assertTrue(PAN9.keys.any { area in it }, "$area 골든이 목록에 있어야 한다")
+            assertTrue(REVIEWED.keys.any { area in it }, "$area 골든이 목록에 있어야 한다")
         }
-        assertTrue(PAN9.keys.any { "rankings-league-light" in it }, "순위 리그(legacy '팀 리그' · '우리 팀') 골든")
+        assertTrue(REVIEWED.keys.any { "rankings-league-light" in it }, "순위 리그(legacy '팀 리그' · '우리 팀') 골든")
     }
 
     private companion object {
-        /** 판 9(53052003)의 블롭 id — `git rev-parse 53052003:multiplatform/<경로>`. */
-        val PAN9: Map<String, String> = mapOf(
-        "androidApp/snapshots/shell/tab-bar-dark-badges.png" to "bcf6f4d510527ac86ca310941774d986f321635f",
-        "androidApp/snapshots/shell/tab-bar-dark-plain.png" to "7e0da32c359e551a3d47f718974e42f75205ef31",
-        "androidApp/snapshots/shell/tab-bar-light-badges.png" to "8f3555ed39a07374d6fcb416cede7bed6a51bf8e",
-        "androidApp/snapshots/shell/tab-bar-light-plain.png" to "ae5640e1a5cfe29569f154d48d84789d974f6bc8",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-dark.png" to "a035c1aec1a9227c5a10c8b77f5852a5e11a1e44",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-light.png" to "e8b9e2d33d78f9c8b7ddde749c33acebec899f0a",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-dark.png" to "85b7eb6038230349422aec7887332cf058cfdbe2",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-light.png" to "a39a91ec7f93d8b8b2e92b93e9fb82edeb65c689",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-sw600dp-light.png" to "4d3d72743813b40c98f276962a5f523a9a008bf3",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-dark.png" to "a406650687ccc1c285846ae5479e2bb87539ff78",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-light.png" to "c8b656e27f4f04260248a1ea82ea41d74317efe3",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-dark.png" to "690432a350bdbe7c9224e55ebbd193c739f92014",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-font-130.png" to "0c0d560cc74348c849e8ef971f72353fcfb8bb53",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-large-font.png" to "86eb58e862cd2519d2aa7b3a71f6eef90fc1c205",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-light.png" to "e3efecca9e6d45e2d66c5766331d2d395de4c0d3",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/team-roster-phone-dark.png" to "24bcf741c426408c59f7ba46be70a134be0a1587",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/team-roster-phone-light.png" to "8e7718680081efab0a9953917466e1d8bf7a66c8",
-        "ui/snapshots/screens/me/android/me-ailimits-absent-dark.png" to "be2b0e3f4bc3f1af5a86fb1fddb191c304869ebe",
-        "ui/snapshots/screens/me/android/me-ailimits-absent-light.png" to "2047f671e9f862c5ba21429a59a257e6600679c3",
-        "ui/snapshots/screens/me/android/me-ailimits-twin-long-names-dark.png" to "15a746f3e5fd89e7acf9634f7e59ec91947ed092",
-        "ui/snapshots/screens/me/android/me-ailimits-two-devices-light.png" to "d80418d23931a725125102dc8acd9b7d20d0baf1",
-        "ui/snapshots/screens/me/android/me-character-picker-dark.png" to "9905debdf760c10a0206cb894bc996d8540be1dd",
-        "ui/snapshots/screens/me/android/me-feedback-light.png" to "71bd9d78f4bba5cfe56a23cbb577b9c7930d2d8d",
-        "ui/snapshots/screens/me/android/me-grass-detail-light.png" to "a23f680dc5811769284b7fddc0f46334ba97f08d",
-        "ui/snapshots/screens/me/android/me-profile-avatar-removal-light.png" to "b0a4e2e50b02c11cb74e60c8a7b6b36888db79aa",
-        "ui/snapshots/screens/me/android/me-profile-light.png" to "5533da7fb8bf9b6c4ffbb54d7038ab1cfb1f907c",
-        "ui/snapshots/screens/me/desktop/me-character-picker-light.png" to "399c221b8f00e2cb638f95f2af4074155cabea80",
-        "ui/snapshots/screens/me/desktop/me-feedback-light.png" to "bb152c86b0cd148ed05ec54be1e37ce174534eed",
-        "ui/snapshots/screens/me/desktop/me-grass-detail-light.png" to "1b17f45c54f1f42167cd8216fdf01080e95247cb",
-        "ui/snapshots/screens/me/desktop/me-home-dark.png" to "00c49e3a0cbd06f4fa9edbec2ecfd06a40b7e75d",
-        "ui/snapshots/screens/me/desktop/me-home-light.png" to "07b110a65068073cb48c54176358fee6f572fb82",
-        "ui/snapshots/screens/me/desktop/me-profile-light.png" to "6ee38d5d817dd19ccf1900a6702de0190460d225",
-        "ui/snapshots/screens/messages/android/conversation-markdown-phone-dark.png" to "1ab43634eb52e2b6a16270c65a6f9306d28fde12",
-        "ui/snapshots/screens/messages/android/conversation-markdown-phone-large-font.png" to "1651d306c1027a81b240f7451347ec2d8e648312",
-        "ui/snapshots/screens/messages/android/conversation-markdown-phone-light.png" to "34ad82eafdbc11f6416ae86cac35ad325fa1f656",
-        "ui/snapshots/screens/messages/android/conversation-selecting-phone-light.png" to "6b68c8211365d486e381a49d03e677286d4fe1ff",
-        "ui/snapshots/screens/rankings/android/rankings-league-dark.png" to "b51577598d0f4de1d7671c9b17f9c84c59b48615",
-        "ui/snapshots/screens/rankings/android/rankings-league-light.png" to "718ea979bd41f80b0acd5d8cbd4863d58a19f121",
-        "ui/snapshots/screens/rankings/android/rankings-league-sw600dp-light.png" to "f3ad8b90e94d10d73cc823b21396482e44fdd376",
-        "ui/snapshots/screens/rankings/desktop/rankings-league-dark.png" to "1fe0806625835aae1951cdc7f55d12a56167ed22",
-        "ui/snapshots/screens/rankings/desktop/rankings-league-light.png" to "6b9c451fb354cac9beff1d6b4ae56e6e117f211d",
-        "ui/snapshots/screens/session/android/login-phone-dark.png" to "9dd38dcb30db9ab7ad437c61b53e49d062024234",
-        "ui/snapshots/screens/session/android/login-phone-light.png" to "ed1138929d8064ca23b82f71065c612241c355cd",
-        "ui/snapshots/screens/session/android/login-sw600dp-light.png" to "188cc7919681baf472111f411aa7c666df5e8c64",
-        "ui/snapshots/screens/settingscommon/android/account-deletion-light.png" to "5ff20087191d8de28496da68cf1c8a3557458f60",
-        "ui/snapshots/screens/settingscommon/android/blocked-people-dark.png" to "4fcd9941b36998744ee914a4325a25a54100db04",
-        "ui/snapshots/screens/settingscommon/android/notification-primer-dark.png" to "f93e8d82d0852dd45023c23bfc65bf6b49b44b6d",
-        "ui/snapshots/screens/settingscommon/android/settings-android-rows-light.png" to "4c1c8c7ee6f9b51944c1276d62f78e508e2c4fdf",
-        "ui/snapshots/screens/settingscommon/android/settings-dark.png" to "d88b38daea1b4c6bd2436f27c4dbd96913b06f4a",
-        "ui/snapshots/screens/settingscommon/android/settings-light.png" to "a559ce9bb7466ad2faaa68a523bb90d53d7245d6",
-        "ui/snapshots/screens/settingscommon/android/settings-sw600dp-light.png" to "e06b1c97bf4117314ccb9c0b7f021e3ab54cd239",
-        "ui/snapshots/screens/settingscommon/desktop/blocked-people-light.png" to "6e961e0c577e21828a919c0bead7381fc797d1c4",
-        "ui/snapshots/screens/settingscommon/desktop/notification-primer-light.png" to "257d394ccc6b9460e6d6333a6e3626e23c813885",
-        "ui/snapshots/screens/settingscommon/desktop/settings-dark.png" to "21cc373f2b969cf279a8722b2c819f901247116d",
-        "ui/snapshots/screens/settingscommon/desktop/settings-light.png" to "61968053811206bf605f62b1ab242b813e866017",
+        /** 마지막으로 확인한 골든의 블롭 id — `git hash-object multiplatform/<경로>`(12-08 새 디자인 0단계. 그 전은 판 9 53052003). */
+        val REVIEWED: Map<String, String> = mapOf(
+        "androidApp/snapshots/shell/tab-bar-dark-badges.png" to "b493217b564a5d2196ad9f122417f9f12a93a942",
+        "androidApp/snapshots/shell/tab-bar-dark-plain.png" to "07352f73ee3c26e3fa0c7743189e621d62b16d52",
+        "androidApp/snapshots/shell/tab-bar-light-badges.png" to "c0632c9a95467da5e478cc2755558d22e5b569cc",
+        "androidApp/snapshots/shell/tab-bar-light-plain.png" to "a1a215cc0903161efc2a82504636e213592d6048",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-dark.png" to "d12333dccdc5436b6b643896dbce5e07736a32ae",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-light.png" to "c0a2f54033471ae4ab12fd3b2741e5d8e8d90138",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-dark.png" to "0fac5a9b1eeb53c442c83679211ca9ea04b8df4d",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-light.png" to "491b5538b00992dc450d27fab477044708b08431",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-sw600dp-light.png" to "812f4f372f8c7ddf3628f6e5d2ca70b386f0aae3",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-dark.png" to "9af9408202e9b251f78f04f2972501889c629ad9",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-light.png" to "0655e294175eb25fe6b46a34a4fd1070b7729698",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-dark.png" to "8e5f49c5d2427eac97e5ef3d995b3c655e989bb5",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-font-130.png" to "899a2542df1d60c7c2f05f0eddc6b0a36a226ed2",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-large-font.png" to "f01480d2cc922dfd2753f055f0e95d9865d585d4",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-light.png" to "ca486d9bb45ddf31deefb03881b6d25f4ae090cc",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/team-roster-phone-dark.png" to "a67e70ebf8b55feb2eb2975ea4fc2c5dde5f97ef",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/team-roster-phone-light.png" to "42263f2fc1cd1b1bdfae8d16db1b4e6cdd792238",
+        "ui/snapshots/screens/me/android/me-ailimits-absent-dark.png" to "2914724964471f9cbc5f8a64289f220a6010b752",
+        "ui/snapshots/screens/me/android/me-ailimits-absent-light.png" to "bc400b72e009c2551a74eeea64fded1ddd492046",
+        "ui/snapshots/screens/me/android/me-ailimits-twin-long-names-dark.png" to "be7ffc3668dfe055de0ba1b95cc4052c0e032f88",
+        "ui/snapshots/screens/me/android/me-ailimits-two-devices-light.png" to "92f039c83843a6636505aad083f399b7c3ea7894",
+        "ui/snapshots/screens/me/android/me-character-picker-dark.png" to "9d7c8fddd576e04e6413376e4c4bde368570ee54",
+        "ui/snapshots/screens/me/android/me-feedback-light.png" to "80d673a3137621d6118e297fbd4aeb9d974d6823",
+        "ui/snapshots/screens/me/android/me-grass-detail-light.png" to "ae6ccc3dfe9bbab6d974b340cc520a040b0eb157",
+        "ui/snapshots/screens/me/android/me-profile-avatar-removal-light.png" to "bed5e2f2430af17a49f5710987465a2a6a90193d",
+        "ui/snapshots/screens/me/android/me-profile-light.png" to "d11bc3df7a4a3e4713df3f4c2204699f161f1543",
+        "ui/snapshots/screens/me/desktop/me-character-picker-light.png" to "77b03501f5c7f2d26c497b97378c6d7fbf7a6022",
+        "ui/snapshots/screens/me/desktop/me-feedback-light.png" to "635b2b19d55bdb25f211759a2a6d8f84ea4bf6fb",
+        "ui/snapshots/screens/me/desktop/me-grass-detail-light.png" to "9bf88df26536157a9f3d12378799744ca71031de",
+        "ui/snapshots/screens/me/desktop/me-home-dark.png" to "9e8cfd7a0501a6c6d505bba3e66c48acaca1a163",
+        "ui/snapshots/screens/me/desktop/me-home-light.png" to "85490a1b4da1d458a4dd866467ab429f212ce6ed",
+        "ui/snapshots/screens/me/desktop/me-profile-light.png" to "3b17edf906bd1bf75b6323e2f6646ceea4103113",
+        "ui/snapshots/screens/messages/android/conversation-markdown-phone-dark.png" to "53f86946b2530a5d02b73d78931ea8e3d3b251ce",
+        "ui/snapshots/screens/messages/android/conversation-markdown-phone-large-font.png" to "9fbf3c1f35db2ed7fedeab8cf397282264e6ebe5",
+        "ui/snapshots/screens/messages/android/conversation-markdown-phone-light.png" to "1a5e3b5ff1eacd3757313446a80c68f9e93003c6",
+        "ui/snapshots/screens/messages/android/conversation-selecting-phone-light.png" to "c33af1a0e4c8935d7ca266f7fff80821ce18d208",
+        "ui/snapshots/screens/rankings/android/rankings-league-dark.png" to "9e36e7d29eb170048d679d1965d77957107ae9b1",
+        "ui/snapshots/screens/rankings/android/rankings-league-light.png" to "c70eb5ec93373cb3ba5222833953e180562638bc",
+        "ui/snapshots/screens/rankings/android/rankings-league-sw600dp-light.png" to "4a0341b332b23f09df33da9c0fec3c21b92cb326",
+        "ui/snapshots/screens/rankings/desktop/rankings-league-dark.png" to "3e05bed053d74369278f4899019cf721e1065a44",
+        "ui/snapshots/screens/rankings/desktop/rankings-league-light.png" to "b26b6bbdce251191ea073ccb9c80e85307e92c11",
+        "ui/snapshots/screens/session/android/login-phone-dark.png" to "9a7aae925b05d29edd59c5709085d19a5ff57519",
+        "ui/snapshots/screens/session/android/login-phone-light.png" to "25732696890517aae72b06f545cf8eb6c59beaee",
+        "ui/snapshots/screens/session/android/login-sw600dp-light.png" to "d2f4ede3309e41e155902f2ff9f178f2b0e2e96a",
+        "ui/snapshots/screens/settingscommon/android/account-deletion-light.png" to "0eddad6f73f045a1af7c133b00879bf0ac2bcbf5",
+        "ui/snapshots/screens/settingscommon/android/blocked-people-dark.png" to "ee2ae9d62b0d5f7fc2f2376c217342d41fd476ab",
+        "ui/snapshots/screens/settingscommon/android/notification-primer-dark.png" to "5db7a1c1b4ff92383cf07ed95183430f44039627",
+        "ui/snapshots/screens/settingscommon/android/settings-android-rows-light.png" to "b1f2147bce3f6addf2b16dc3c6775220a9bf5b17",
+        "ui/snapshots/screens/settingscommon/android/settings-dark.png" to "5e032ed0fac902ef6185976bebee383e24350bce",
+        "ui/snapshots/screens/settingscommon/android/settings-light.png" to "d20f4b8924390385dac4fb8ea73ea11f1cfe5734",
+        "ui/snapshots/screens/settingscommon/android/settings-sw600dp-light.png" to "ee914047fdcab229cdde37271008c26fe78c6209",
+        "ui/snapshots/screens/settingscommon/desktop/blocked-people-light.png" to "086d17e85c047e98c3e431203f27e48af8ded2e4",
+        "ui/snapshots/screens/settingscommon/desktop/notification-primer-light.png" to "897362e22c1dda3eabb2f3e856aa5b189e870a78",
+        "ui/snapshots/screens/settingscommon/desktop/settings-dark.png" to "af0d7a5cea57f475331f68a56ef752384c7a9f75",
+        "ui/snapshots/screens/settingscommon/desktop/settings-light.png" to "69afceffc48a3f7a251f2b96b63e2b0aea9999ce",
         )
     }
 }

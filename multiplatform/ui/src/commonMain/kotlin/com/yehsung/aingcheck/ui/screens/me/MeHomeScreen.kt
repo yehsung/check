@@ -302,7 +302,7 @@ internal fun MeMissionsRow(claimableCount: Int, onOpen: () -> Unit, modifier: Mo
     val (trailing, isBadge) = MeHomeRules.missionsTrailing(claimableCount)
     InsetGroup(modifier) {
         GroupRow(divider = RowDivider.None, minHeight = 50.dp, onClick = onOpen) {
-            MenuTile(AppIcon.Checklist, colors.accentFill)
+            MenuTile(AppIcon.Checklist, colors.accentFill, colors.onAccentFill)
             Text(MeText.missionsPageTitle, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
             if (isBadge) ReplyBadge(trailing) else Text(trailing, style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1)
             AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 16.dp, tint = colors.label3)
@@ -311,9 +311,10 @@ internal fun MeMissionsRow(claimableCount: Int, onOpen: () -> Unit, modifier: Mo
 }
 
 @Composable
-private fun MenuTile(icon: AppIcon, background: androidx.compose.ui.graphics.Color) {
+private fun MenuTile(icon: AppIcon, background: androidx.compose.ui.graphics.Color, ink: androidx.compose.ui.graphics.Color) {
+    // 기호 색은 타일 바탕에 맞춘다(12-08 새 디자인 0단계 — 옛 onAccentFill '흰색'을 빌려 쓰던 자리. 타일은 나 화면 단계(C09)에서 없앤다).
     Box(Modifier.size(30.dp).background(background, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
-        AingIcon(icon, contentDescription = null, size = 18.dp, tint = AingTheme.colors.onAccentFill)
+        AingIcon(icon, contentDescription = null, size = 18.dp, tint = ink)
     }
 }
 
@@ -536,7 +537,7 @@ internal fun MeMenuGroup(rows: List<MeMenuRow>, open: (MeDestination) -> Unit, m
                 minHeight = 50.dp,
                 onClick = { open(row.destination) },
             ) {
-                MenuTile(row.icon, colors.label2)
+                MenuTile(row.icon, colors.label2, colors.surface)
                 Text(row.title, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
                 if (row.showsReply) ReplyBadge(MeText.feedbackReplyBadge) else Text(row.detail, style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1)
                 AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 16.dp, tint = colors.label3)

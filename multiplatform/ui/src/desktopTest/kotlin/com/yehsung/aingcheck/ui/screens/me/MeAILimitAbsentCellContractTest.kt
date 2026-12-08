@@ -54,7 +54,8 @@ class MeAILimitAbsentCellContractTest {
         assertEquals(0.45f, hatch.alpha, 0.01f)
     }
 
-    /** `4.5 ≤ 없음 대비 < 숫자 대비`(옛 단언은 `< 4.5` 로 읽히는 것을 금지했고 그 금지가 다크 2.06:1 을 낳았다) · 새 회색이 아니라 label3Text 합성값 · 위젯 바탕에서도 읽힌다. */
+    /**
+     * `4.5 ≤ 없음 대비 < 숫자 대비`(옛 단언은 `< 4.5` 로 읽히는 것을 금지했고 그 금지가 다크 2.06:1 을 낳았다) · 새 회색이 아니라 label3Text 합성값 · 위젯 바탕에서도 읽힌다. */
     @Test
     fun absentTextIsReadableButQuieterThanTheNumber() {
         val surface = AingPalette.surface
@@ -70,8 +71,9 @@ class MeAILimitAbsentCellContractTest {
             assertTrue(onWidget >= 4.5, "위젯 바탕에서 `없음` 글자가 $name $onWidget:1 다")
             assertTrue(onWidget < number.contrast(widgetBackdrop), "위젯에서 `없음` 이 숫자만큼 눈에 띈다")
         }
-        assertEquals(0x717176, AingPalette.label3Text.light.compositedOver(surface.light).hex, "없는 칸 라이트 글자가 label3Text 합성값이 아니다")
-        assertEquals(0x9798A4, AingPalette.label3Text.dark.compositedOver(surface.dark).hex, "없는 칸 다크 글자가 label3Text 합성값이 아니다")
+        // 12-08 새 디자인 0단계: 폰 면 · 글 3 이 바뀌어 이 값은 더는 '폰 label3Text 를 면에 겹친 값'과 같지 않다(새 합성값 라이트 #6E6A77 · 다크 #9C9DA1).
+        // 세 기기(맥 팝오버 · 위젯 · 두 폰) 공용 승인값(10-30)이라 폰 토큰 커밋에서 옮기지 않는다 — 위 읽힘 · 조용함 두 성질은 새 면에서도 잰다.
+        // 맞출지는 AI 리밋 칸을 새 디자인으로 입히는 단계(나 화면)에서 정한다(인계 .claude/mobile-design-1207/android/stage0-tokens.md).
         assertEquals(Color(0xFF9798A4).rgb().hex, MeAILimitColumnColor.absentText(AingColors.Dark).rgb().hex)
     }
 

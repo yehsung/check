@@ -138,12 +138,12 @@ class RankingsGroupDesktopTest {
         it.selectScope(RankingsScope.group)
     }
 
-    private fun optIn(board: RankingsBoard, previousMonth: Boolean = false) = store(TestServerMode.group, groupRoutes()) {
+    private fun optIn(board: RankingsBoard, monthsBack: Int = 0) = store(TestServerMode.group, groupRoutes()) {
         it.select(board)
         advanceUntilIdle()
         it.selectScope(RankingsScope.all)
         advanceUntilIdle()
-        if (previousMonth) it.stepTokenMonth(-1)
+        repeat(monthsBack) { _ -> it.stepTokenMonth(-1) }
     }
 
     // ---------------------------------------------------------------- ① 스냅숏
@@ -163,7 +163,7 @@ class RankingsGroupDesktopTest {
     /** [전체] 인데 '전체 순위 공개'를 안 켰다: 켜기 카드. 기준선 = 지난달로 옮긴 같은 카드(판 머리 달 이름 · 화살표만 다름). */
     @Test
     fun optInCardLight() = W4cDesktopSnapshots.check(
-        "screens/rankings", "rankings-opt-in-light", W, H, scene(optIn(RankingsBoard.tokens)), scene(optIn(RankingsBoard.tokens, previousMonth = true)),
+        "screens/rankings", "rankings-opt-in-light", W, H, scene(optIn(RankingsBoard.tokens)), scene(optIn(RankingsBoard.tokens, monthsBack = 2)),
     )
 
     // ---------------------------------------------------------------- ② 화면 의미

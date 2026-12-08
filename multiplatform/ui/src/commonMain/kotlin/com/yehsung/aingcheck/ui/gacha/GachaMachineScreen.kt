@@ -150,7 +150,7 @@ private fun MachineChrome(onClose: () -> Unit, onOdds: () -> Unit) {
                 .size(AingDimens.minimumTarget)
                 .clip(CircleShape)
                 .background(c.glass, CircleShape)
-                .border(0.5.dp, c.glassLine, CircleShape)
+                .border(0.5.dp, c.stroke, CircleShape)
                 .clickable(role = Role.Button, onClick = onClose)
                 .semantics { contentDescription = "닫기" },
             contentAlignment = Alignment.Center,
@@ -161,7 +161,7 @@ private fun MachineChrome(onClose: () -> Unit, onOdds: () -> Unit) {
                 .heightIn(min = AingDimens.minimumTarget)
                 .clip(CircleShape)
                 .background(c.glass, CircleShape)
-                .border(0.5.dp, c.glassLine, CircleShape)
+                .border(0.5.dp, c.stroke, CircleShape)
                 .clickable(role = Role.Button, onClick = onOdds)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -3,8 +3,9 @@
 //
 // 테마 규칙(플랫폼 무관 — 데스크톱·Android 호스트 둘 다에서 돈다).
 //  - 글자·부품 대비(WCAG) · M3 역할 48개 전부 손으로 채움(반사 열거, 기준값 누수 0) · 고정 역할은 두 모드 같은 값
-//  - 주요색은 iOS 파랑(G §8-15 — §8-13 의 '주요색 = 브랜드 보라'를 뒤집었다): accent 가족 = iOS 값 · M3 primary·secondary 가 그 가족에서 나온다
-//    (다크는 글자 accent · 채움 accentFill · 탭 선택 tabSelected 가 갈린다) · 48역할 값 표 · AI 토큰 보라는 primary 와 다른 값이고 나란히 구분된다(CIEDE2000)
+//  - 주요색은 라벤더(12-08 새 디자인 '밤 유리 · 라벤더' — TOKENS §1 · §6-5 · §7. 10-22 G §8-15 '주요색 = iOS 파랑'을 뒤집었다): accent 가족 = 새 값 ·
+//    M3 primary · secondary 가 그 가족에서 나온다(어두운 판은 글자 · 칠 · 탭 선택이 한 라벤더, 밝은 판은 글자 #6346C4 · 주 단추 칠 #C9B8FF 가 갈린다) ·
+//    48역할 값 표 · AI 토큰 = 강조 · 민트(근무 중) · 빨강(위험)은 라벤더와 나란히 구분된다(CIEDE2000)
 package com.yehsung.aingcheck.ui.theme
 
 import androidx.compose.material3.darkColorScheme
@@ -65,6 +66,8 @@ class AingThemeRulesTest {
             need("onPrimary on primary", s.onPrimary, s.primary, 4.5)
             need("onSecondary on secondary", s.onSecondary, s.secondary, 4.5)
             need("onAccentFill on accentFill", c.onAccentFill, c.accentFill, 4.5)
+            // 숫자 배지(탭 · 대화 목록 안 읽음): 강조 칠 위 onBadge(밝은 흰 · 어두운 잉크 — 12-08 새 디자인, 옛 빨강 + 흰 숫자 자리).
+            need("onBadge on badge", c.onBadge, c.badge, 4.5)
             // 받침 위 글자: 탭 선택 알약(secondaryContainer) 위 선택 글자·기호, 토널 단추.
             need("tabSelected on 선택 알약(secondaryContainer)", c.tabSelected, s.secondaryContainer, 4.5)
             need("onSecondaryContainer on secondaryContainer", s.onSecondaryContainer, s.secondaryContainer, 4.5)
@@ -102,7 +105,7 @@ class AingThemeRulesTest {
     /**
      * 동적 색 없음 + 기본 보라(baseline) 새어 듦 없음: M3 역할을 **반사로 전부 열거해**(손 목록이 아니다) 기준값과 대조한다.
      * material3 1.9.0(데스크톱)·androidx 1.4.0(Android) 의 ColorScheme 은 48역할 — 판이 올라 역할이 늘면 수가 달라져 빨강이다.
-     * 기준값과 같을 수 있는 자리는 설계상 같은 값인 곳뿐이다: 스크림(검정)과 라이트의 흰 자리(채움 위 흰 글자 · 가장 낮은 면 = 흰 카드).
+     * 기준값과 같을 수 있는 자리는 설계상 같은 값인 곳뿐이다: 스크림(검정)과 라이트의 흰 자리(짙은 칠 위 흰 글자).
      */
     @Test
     fun everyMaterialRoleIsFilledByAingNotBaseline() {
@@ -110,7 +113,7 @@ class AingThemeRulesTest {
         assertEquals(EXPECTED_ROLE_COUNT, roles.size, "ColorScheme 색 역할 수가 바뀌었다(M3 판 변경?) — AingColorScheme 에 새 역할을 채운다: ${roles.map { it.name }}")
         assertEquals(roles.size, roles.map { it.name }.toSet().size, "역할 이름이 겹친다")
         for (fixedRole in FIXED_ROLES) assertTrue(roles.any { it.name == fixedRole }, "열거에 $fixedRole 가 없다 — 열거기가 고정 역할을 못 본다")
-        val whiteByDesign = setOf("onPrimary", "onSecondary", "onTertiary", "onError", "surfaceContainerLowest")
+        val whiteByDesign = setOf("onPrimary", "onSecondary", "onTertiary", "onError")
         val leaked = mutableListOf<String>()
         for ((dark, baseline) in listOf(false to lightColorScheme(), true to darkColorScheme())) {
             val ours = AingColorScheme.of(dark)
@@ -118,23 +121,24 @@ class AingThemeRulesTest {
                 val v = role.read(ours)
                 if (v != role.read(baseline)) continue
                 if (role.name == "scrim" && v == Color.Black) continue
-                if (!dark && role.name in whiteByDesign && v == AingPalette.surface.light.toColor()) continue
+                if (!dark && role.name in whiteByDesign && v == Color.White) continue
                 leaked += "${if (dark) "다크" else "라이트"} ${role.name} = 기준값 $v"
             }
             assertEquals(Color.Transparent, ours.surfaceTint, "표면 틴트는 투명(iOS 처럼 평평한 면 — 올림 그림자에 색이 끼지 않게)")
         }
         assertTrue(leaked.isEmpty(), "M3 기준 색이 새어 들었다:\n" + leaked.joinToString("\n"))
-        // iOS 파랑이 실제로 뼈대를 칠한다(기대값은 Swift MobileThemePalette.accent 의 숫자).
-        assertEquals(AingRgb.hex(0x1864CF).toColor(), AingColorScheme.Light.primary)
-        assertEquals(AingRgb(0.33, 0.67, 1.0).toColor(), AingColorScheme.Dark.primary)
+        // 라벤더가 실제로 뼈대를 칠한다(기대값은 Swift MobileThemePalette.accent 의 숫자).
+        assertEquals(AingRgb.hex(0x6346C4).toColor(), AingColorScheme.Light.primary)
+        assertEquals(AingRgb.hex(0xC9B8FF).toColor(), AingColorScheme.Dark.primary)
         assertEquals(AingPalette.background.dark.toColor(), AingColorScheme.Dark.background)
         assertEquals(AingPalette.danger.light.toColor(), AingColorScheme.Light.error)
     }
 
     /**
-     * M3 역할 48개 × 두 모드의 값 표(G §8-15). 기대값은 손으로 적은 ARGB 다 — Swift MobileThemePalette 숫자를 §8-15 매핑대로 겹쳐
-     * 따로 계산해 적었고(반투명 토큰은 카드·바탕 위에 겹친 값), 한 칸씩 눈으로 읽어 보라가 없는지 확인했다:
-     * 파랑 = 1864CF·54ABFF·7DC0FF·E8F0FA·303C52 · 남색 1A1A2E · 초록 127A51·59E0A1·E2F7ED·31474B · 빨강 C83238·FF7375·FAEBEB·3C3442 · 나머지는 회색·남색 면.
+     * M3 역할 48개 × 두 모드의 값 표(TOKENS §6-5 · §7). 기대값은 손으로 적은 ARGB 다 — Swift MobileThemePalette 숫자를 §6-5 매핑대로 겹쳐
+     * 구현과 따로 계산해 적었다(반투명 토큰은 면 위에 겹친 값). 기준표가 적어 둔 두 값(다크 받침 #3F3E50 · 다크 outlineVariant #393B43)과 맞는다:
+     * 라벤더 = 6346C4 · C9B8FF · E9E4F6 · 3F3E50 · 잉크 17122B · 남색 1A1A2E · 민트 107449 · 7BE0B5 · DCEFEA · 344345 ·
+     * 빨강 BC2D33 · FF7375 · F2E2E8 · 3E313A · 나머지는 라벤더 안개(EEEAF7 · F8F6FC · F3F0F9)와 남색 면(1A1C26 · 282A33 · 31333C).
      * 표의 이름 집합은 반사 열거와 같아야 한다(역할이 늘면 표도 빨강).
      */
     @Test
@@ -159,72 +163,71 @@ class AingThemeRulesTest {
         assertEquals(FIXED_ROLES.size, roles.size)
         val differ = roles.filter { it.read(AingColorScheme.Light) != it.read(AingColorScheme.Dark) }.map { it.name }
         assertTrue(differ.isEmpty(), "라이트·다크가 다른 고정 역할: $differ")
-        // 고정 primary 가족은 파랑 가족이다(G §8-15): 고정 받침 = 다크 primary(밝은 파랑) · 그 위 글자 = 짙은 남색 · 변형 글자 = 라이트 primary.
-        assertEquals(AingRgb(0.33, 0.67, 1.0).toColor(), AingColorScheme.Light.primaryFixedDim)
-        assertEquals(AingRgb.hex(0x1A1A2E).toColor(), AingColorScheme.Dark.onPrimaryFixed)
-        assertEquals(AingRgb.hex(0x1864CF).toColor(), AingColorScheme.Dark.onSecondaryFixedVariant)
+        // 고정 primary 가족은 라벤더 가족이다(TOKENS §6-5): 고정 받침 = 다크 primary(라벤더) · 그 위 글자 = 잉크 · 변형 글자 = 라이트 primary.
+        assertEquals(AingRgb.hex(0xC9B8FF).toColor(), AingColorScheme.Light.primaryFixedDim)
+        assertEquals(AingRgb.hex(0x17122B).toColor(), AingColorScheme.Dark.onPrimaryFixed)
+        assertEquals(AingRgb.hex(0x6346C4).toColor(), AingColorScheme.Dark.onSecondaryFixedVariant)
     }
 
     /**
-     * 주요색은 iOS 파랑(G §8-15): accent 가족 여섯 토큰이 iOS 값 그대로이고, M3 primary·secondary 가 그 가족에서 나온다.
-     * 라이트는 글자·채움·탭 선택이 한 값(#1864CF)이고, 다크는 셋이 갈린다(글자 = 밝은 파랑 · 채움 = #2A74DE · 탭 선택 = #7DC0FF).
+     * 주요색은 라벤더(TOKENS §1 · §7): accent 가족 여섯 토큰이 새 값이고, M3 primary · secondary 가 그 가족에서 나온다.
+     * 어두운 판은 글자 · 칠 · 탭 선택이 한 값(#C9B8FF)이고 그 위 글자는 잉크(#17122B — 흰 글자는 1.78:1),
+     * 밝은 판은 글자 · 탭 선택 #6346C4(흰 글자 위) · 주 단추 칠은 두 모드 같은 #C9B8FF + 글 #33257A 로 갈린다.
      * 기대값은 Swift MobileThemePalette 의 숫자를 손으로 옮긴 것이다(구현 식을 다시 쓰지 않는다).
      */
     @Test
-    fun primaryFamilyIsIosBlue() {
+    fun primaryFamilyIsLavender() {
         val white = AingRgb.hex(0xFFFFFF).toColor()
+        val lavender = AingRgb.hex(0xC9B8FF).toColor()
         val l = AingColors.Light
         val ls = AingColorScheme.Light
-        val lightBlue = AingRgb.hex(0x1864CF).toColor()
-        assertEquals(lightBlue, l.accent, "라이트 accent")
-        assertEquals(lightBlue, l.accentFill, "라이트 accentFill")
-        assertEquals(lightBlue, l.tabSelected, "라이트 tabSelected")
-        assertEquals(lightBlue, ls.primary, "라이트 primary")
-        assertEquals(lightBlue, ls.secondary, "라이트 secondary(탭 선택 글자)")
-        assertEquals(l.accentFill, ls.primary, "라이트: 채운 단추(primary) = 손으로 칠한 채움(accentFill)")
-        assertEquals(white, l.onAccentFill, "라이트 onAccentFill")
-        assertEquals(white, ls.onPrimary, "라이트 onPrimary 흰색")
+        val deep = AingRgb.hex(0x6346C4).toColor()
+        assertEquals(deep, l.accent, "라이트 accent")
+        assertEquals(deep, l.tabSelected, "라이트 tabSelected")
+        assertEquals(deep, ls.primary, "라이트 primary")
+        assertEquals(deep, ls.secondary, "라이트 secondary(탭 선택 글자)")
+        assertEquals(lavender, l.accentFill, "라이트 accentFill = 어두운 판 주 단추와 같은 라벤더")
+        assertNotEquals(ls.primary, l.accentFill, "라이트: 주 단추 칠(#C9B8FF)은 글자 대비가 모자라 primary 가 아니다")
+        assertEquals(AingRgb.hex(0x33257A).toColor(), l.onAccentFill, "라이트 onAccentFill")
+        assertEquals(white, ls.onPrimary, "라이트 onPrimary 흰색(짙은 라벤더 위)")
+        assertEquals(white, l.onBadge, "라이트 배지 숫자 흰색")
 
         val d = AingColors.Dark
         val ds = AingColorScheme.Dark
-        assertEquals(AingRgb(0.33, 0.67, 1.0).toColor(), d.accent, "다크 accent")
-        assertEquals(d.accent, ds.primary, "다크 primary = accent(글자로도 쓰는 밝은 파랑)")
-        assertEquals(AingRgb.hex(0x2A74DE).toColor(), d.accentFill, "다크 accentFill")
-        assertNotEquals(ds.primary, d.accentFill, "다크: accentFill(#2A74DE)은 카드 위 글자 대비가 모자라 primary 가 아니다")
-        assertEquals(AingRgb.hex(0x7DC0FF).toColor(), d.tabSelected, "다크 tabSelected(iOS 그대로)")
-        assertNotEquals(ds.primary, d.tabSelected, "다크 tabSelected 는 primary 보다 한 단계 밝다")
-        assertEquals(d.tabSelected, ds.secondary, "다크 secondary = 탭 선택 글자")
-        assertEquals(d.tabSelected, ds.onSecondaryContainer, "다크 선택 알약 위 기호 = 탭 선택색")
-        assertEquals(white, d.onAccentFill, "다크 onAccentFill 흰색(채움은 #2A74DE)")
-        assertEquals(AingRgb.hex(0x1A1A2E).toColor(), ds.onPrimary, "다크 onPrimary = 짙은 남색(밝은 파랑 위)")
+        val ink = AingRgb.hex(0x17122B).toColor()
+        for ((name, c) in listOf("accent" to d.accent, "accentFill" to d.accentFill, "tabSelected" to d.tabSelected, "primary" to ds.primary,
+            "secondary" to ds.secondary, "onSecondaryContainer" to ds.onSecondaryContainer)) assertEquals(lavender, c, "다크 $name = 라벤더")
+        assertEquals(ink, d.onAccentFill, "다크 onAccentFill 잉크")
+        assertEquals(ink, ds.onPrimary, "다크 onPrimary 잉크(라벤더 위 흰 글자 금지)")
+        assertEquals(ink, d.onBadge, "다크 배지 숫자 잉크")
 
-        // 틴트·테두리는 iOS 불투명도 그대로(라이트 10%·30% · 다크 11%·38%), 색은 accent.
-        assertEquals(AingRgb.hex(0x1864CF, 0.10).toColor(), l.accentTint)
-        assertEquals(AingRgb.hex(0x1864CF, 0.30).toColor(), l.accentLine)
-        assertEquals(AingRgb(0.33, 0.67, 1.0, 0.11).toColor(), d.accentTint)
-        assertEquals(AingRgb(0.33, 0.67, 1.0, 0.38).toColor(), d.accentLine)
-        // 받침(탭 선택 알약·토널 단추) = accentTint 를 카드 위에 겹친 값: 라이트 #E8F0FA · 다크 #303C52(손으로 겹쳐 적은 값).
-        assertEquals(0xFFE8F0FA.toInt(), ls.secondaryContainer.toArgb())
-        assertEquals(0xFF303C52.toInt(), ds.secondaryContainer.toArgb())
+        // 틴트 · 테 불투명도(라이트 10% · 30% · 다크 14% · 22%), 색은 accent.
+        assertEquals(AingRgb.hex(0x6346C4, 0.10).toColor(), l.accentTint)
+        assertEquals(AingRgb.hex(0x6346C4, 0.30).toColor(), l.accentLine)
+        assertEquals(AingRgb.hex(0xC9B8FF, 0.14).toColor(), d.accentTint)
+        assertEquals(AingRgb.hex(0xC9B8FF, 0.22).toColor(), d.accentLine)
+        // 받침(탭 선택 알약 · 토널 단추) = accentTint 를 면 위에 겹친 값: 라이트 #E9E4F6 · 다크 #3F3E50(기준표 §6-5 값 — 손으로 겹쳐 적은 값).
+        assertEquals(0xFFE9E4F6.toInt(), ls.secondaryContainer.toArgb())
+        assertEquals(0xFF3F3E50.toInt(), ds.secondaryContainer.toArgb())
     }
 
     /**
-     * AI 토큰 보라(iOS 값 그대로)는 primary(iOS 파랑)와 **다른 값**이고 나란히 놓여도 구분된다: CIEDE2000 ≥ [ColorDifference.SIDE_BY_SIDE_DISTINCT].
-     * (진열장 "뜻 색" 줄에서 선택·AI 토큰 점이 나란히 있다.)
+     * 새 디자인은 AI 토큰을 강조(라벤더)로 칠한다(TOKENS §1 — 따로 보라 없음). 대신 뜻 색끼리는 나란히 구분돼야 한다:
+     * 근무 중 민트 · 위험 빨강이 라벤더와 CIEDE2000 ≥ [ColorDifference.SIDE_BY_SIDE_DISTINCT](진열장 "뜻 색" 줄 · 지금 탭 상태 점이 나란히 선다).
      */
     @Test
-    fun aiTokenPurpleIsDistinctFromPrimarySideBySide() {
+    fun aiTokenIsTheAccentAndMeaningColorsStayDistinct() {
         for (dark in listOf(false, true)) {
-            val ai = AingPalette.aiToken.pick(dark)
-            val primary = AingPalette.accent.pick(dark)
             val mode = if (dark) "다크" else "라이트"
-            assertNotEquals(primary.hex, ai.hex, "$mode AI 토큰과 primary 가 같은 값")
-            val de = ColorDifference.ciede2000(ai, primary)
-            println("AINGCHECK-AI-VS-PRIMARY $mode ΔE00=${r2(de)} ai=#${ai.hex.toString(16)} primary=#${primary.hex.toString(16)}")
-            assertTrue(de >= ColorDifference.SIDE_BY_SIDE_DISTINCT, "$mode AI 토큰 보라와 primary 가 나란히 구분되지 않는다(ΔE00 ${r2(de)})")
-            // 화면이 쓰는 값(AingColors·M3)도 같은 둘이다.
-            assertEquals(ai.toColor(), AingColors.of(dark).aiToken)
-            assertEquals(primary.toColor(), AingColorScheme.of(dark).primary)
+            val accent = AingPalette.accent.pick(dark)
+            assertEquals(accent.hex, AingPalette.aiToken.pick(dark).hex, "$mode AI 토큰 = 강조")
+            assertEquals(accent.toColor(), AingColors.of(dark).aiToken)
+            assertEquals(accent.toColor(), AingColorScheme.of(dark).primary)
+            for ((name, other) in listOf("working" to AingPalette.working.pick(dark), "danger" to AingPalette.danger.pick(dark))) {
+                val de = ColorDifference.ciede2000(other, accent)
+                println("AINGCHECK-MEANING-VS-ACCENT $mode $name ΔE00=${r2(de)}")
+                assertTrue(de >= ColorDifference.SIDE_BY_SIDE_DISTINCT, "$mode $name 와 강조가 나란히 구분되지 않는다(ΔE00 ${r2(de)})")
+            }
         }
     }
 
@@ -284,56 +287,56 @@ class AingThemeRulesTest {
     private companion object {
         const val EXPECTED_ROLE_COUNT = 48
 
-        /** 역할 → (라이트 ARGB, 다크 ARGB). G §8-15 매핑을 Swift 숫자로 따로 계산해 손으로 적은 값(위 everyMaterialRoleMatchesTheTable). */
+        /** 역할 → (라이트 ARGB, 다크 ARGB). TOKENS §6-5 매핑을 Swift 숫자로 따로 계산해 손으로 적은 값(위 everyMaterialRoleMatchesTheTable). */
         val ROLE_TABLE: Map<String, Pair<Int, Int>> = mapOf(
-            "background" to (0xFFF2F2F7 to 0xFF1A1C26),
-            "error" to (0xFFC83238 to 0xFFFF7375),
-            "errorContainer" to (0xFFFAEBEB to 0xFF3C3442),
-            "inverseOnSurface" to (0xFFFFFFFF to 0xFF0B0B10),
-            "inversePrimary" to (0xFF54ABFF to 0xFF1864CF),
-            "inverseSurface" to (0xFF2B2E3D to 0xFFF2F2F7),
-            "onBackground" to (0xFF0B0B10 to 0xFFF4F5F5),
+            "background" to (0xFFEEEAF7 to 0xFF1A1C26),
+            "error" to (0xFFBC2D33 to 0xFFFF7375),
+            "errorContainer" to (0xFFF2E2E8 to 0xFF3E313A),
+            "inverseOnSurface" to (0xFFFFFFFF to 0xFF241F30),
+            "inversePrimary" to (0xFFC9B8FF to 0xFF6346C4),
+            "inverseSurface" to (0xFF282A33 to 0xFFEEEAF7),
+            "onBackground" to (0xFF241F30 to 0xFFF4F4F7),
             "onError" to (0xFFFFFFFF to 0xFF1A1A2E),
-            "onErrorContainer" to (0xFFC83238 to 0xFFFF7375),
-            "onPrimary" to (0xFFFFFFFF to 0xFF1A1A2E),
-            "onPrimaryContainer" to (0xFF1864CF to 0xFF7DC0FF),
-            "onPrimaryFixed" to (0xFF1A1A2E to 0xFF1A1A2E),
-            "onPrimaryFixedVariant" to (0xFF1864CF to 0xFF1864CF),
-            "onSecondary" to (0xFFFFFFFF to 0xFF1A1A2E),
-            "onSecondaryContainer" to (0xFF1864CF to 0xFF7DC0FF),
-            "onSecondaryFixed" to (0xFF1A1A2E to 0xFF1A1A2E),
-            "onSecondaryFixedVariant" to (0xFF1864CF to 0xFF1864CF),
-            "onSurface" to (0xFF0B0B10 to 0xFFF4F5F5),
-            "onSurfaceVariant" to (0xFF6F6F74 to 0xFFA6A8B3),
+            "onErrorContainer" to (0xFFBC2D33 to 0xFFFF7375),
+            "onPrimary" to (0xFFFFFFFF to 0xFF17122B),
+            "onPrimaryContainer" to (0xFF6346C4 to 0xFFC9B8FF),
+            "onPrimaryFixed" to (0xFF17122B to 0xFF17122B),
+            "onPrimaryFixedVariant" to (0xFF6346C4 to 0xFF6346C4),
+            "onSecondary" to (0xFFFFFFFF to 0xFF17122B),
+            "onSecondaryContainer" to (0xFF6346C4 to 0xFFC9B8FF),
+            "onSecondaryFixed" to (0xFF17122B to 0xFF17122B),
+            "onSecondaryFixedVariant" to (0xFF6346C4 to 0xFF6346C4),
+            "onSurface" to (0xFF241F30 to 0xFFF4F4F7),
+            "onSurfaceVariant" to (0xFF686471 to 0xFFA5A6A9),
             "onTertiary" to (0xFFFFFFFF to 0xFF1A1A2E),
-            "onTertiaryContainer" to (0xFF127A51 to 0xFF59E0A1),
+            "onTertiaryContainer" to (0xFF107449 to 0xFF7BE0B5),
             "onTertiaryFixed" to (0xFF1A1A2E to 0xFF1A1A2E),
-            "onTertiaryFixedVariant" to (0xFF127A51 to 0xFF127A51),
-            "outline" to (0xFF6F6F74 to 0xFFA6A8B3),
-            "outlineVariant" to (0xFFDEDEDF to 0xFF404350),
-            "primary" to (0xFF1864CF to 0xFF54ABFF),
-            "primaryContainer" to (0xFFE8F0FA to 0xFF303C52),
-            "primaryFixed" to (0xFFE8F0FA to 0xFFE8F0FA),
-            "primaryFixedDim" to (0xFF54ABFF to 0xFF54ABFF),
+            "onTertiaryFixedVariant" to (0xFF107449 to 0xFF107449),
+            "outline" to (0xFF686471 to 0xFFA5A6A9),
+            "outlineVariant" to (0xFFE7E5EC to 0xFF393B43),
+            "primary" to (0xFF6346C4 to 0xFFC9B8FF),
+            "primaryContainer" to (0xFFE9E4F6 to 0xFF3F3E50),
+            "primaryFixed" to (0xFFE9E4F6 to 0xFFE9E4F6),
+            "primaryFixedDim" to (0xFFC9B8FF to 0xFFC9B8FF),
             "scrim" to (0xFF000000 to 0xFF000000),
-            "secondary" to (0xFF1864CF to 0xFF7DC0FF),
-            "secondaryContainer" to (0xFFE8F0FA to 0xFF303C52),
-            "secondaryFixed" to (0xFFE8F0FA to 0xFFE8F0FA),
-            "secondaryFixedDim" to (0xFF54ABFF to 0xFF54ABFF),
-            "surface" to (0xFFF2F2F7 to 0xFF1A1C26),
-            "surfaceBright" to (0xFFFFFFFF to 0xFF353848),
-            "surfaceContainer" to (0xFFFCFCFD to 0xFF2F3144),
-            "surfaceContainerHigh" to (0xFFFFFFFF to 0xFF353848),
-            "surfaceContainerHighest" to (0xFFF4F4F8 to 0xFF353848),
-            "surfaceContainerLow" to (0xFFFFFFFF to 0xFF2B2E3D),
-            "surfaceContainerLowest" to (0xFFFFFFFF to 0xFF1A1C26),
-            "surfaceDim" to (0xFFF2F2F7 to 0xFF1A1C26),
+            "secondary" to (0xFF6346C4 to 0xFFC9B8FF),
+            "secondaryContainer" to (0xFFE9E4F6 to 0xFF3F3E50),
+            "secondaryFixed" to (0xFFE9E4F6 to 0xFFE9E4F6),
+            "secondaryFixedDim" to (0xFFC9B8FF to 0xFFC9B8FF),
+            "surface" to (0xFFEEEAF7 to 0xFF1A1C26),
+            "surfaceBright" to (0xFFF3F0F9 to 0xFF31333C),
+            "surfaceContainer" to (0xFFF8F6FC to 0xFF282A33),
+            "surfaceContainerHigh" to (0xFFF3F0F9 to 0xFF31333C),
+            "surfaceContainerHighest" to (0xFFF3F0F9 to 0xFF31333C),
+            "surfaceContainerLow" to (0xFFF8F6FC to 0xFF282A33),
+            "surfaceContainerLowest" to (0xFFEEEAF7 to 0xFF1A1C26),
+            "surfaceDim" to (0xFFEEEAF7 to 0xFF1A1C26),
             "surfaceTint" to (0x00000000L to 0x00000000L),
-            "surfaceVariant" to (0xFFF4F4F8 to 0xFF353848),
-            "tertiary" to (0xFF127A51 to 0xFF59E0A1),
-            "tertiaryContainer" to (0xFFE2F7ED to 0xFF31474B),
-            "tertiaryFixed" to (0xFFE2F7ED to 0xFFE2F7ED),
-            "tertiaryFixedDim" to (0xFF59E0A1 to 0xFF59E0A1),
+            "surfaceVariant" to (0xFFF3F0F9 to 0xFF31333C),
+            "tertiary" to (0xFF107449 to 0xFF7BE0B5),
+            "tertiaryContainer" to (0xFFDCEFEA to 0xFF344345),
+            "tertiaryFixed" to (0xFFDCEFEA to 0xFFDCEFEA),
+            "tertiaryFixedDim" to (0xFF7BE0B5 to 0xFF7BE0B5),
         ).mapValues { (_, v) -> v.first.toInt() to v.second.toInt() }
         val FIXED_ROLES = listOf("primary", "secondary", "tertiary").flatMap { r ->
             val cap = r.replaceFirstChar { it.uppercaseChar() }

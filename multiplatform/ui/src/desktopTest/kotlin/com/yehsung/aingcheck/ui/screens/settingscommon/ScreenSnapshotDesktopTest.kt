@@ -237,7 +237,8 @@ class ScreenSnapshotDesktopTest {
     fun notificationPrimerLight() = check(
         "screens/settingscommon", "notification-primer-light", PRIMER_H,
         scene(false, PRIMER_H) { NotificationPrimerScene(PrimerFixture.content(), requesting = false, it) },
-        scene(false, PRIMER_H) { NotificationPrimerScene(PrimerFixture.content(), requesting = true, it) },
+        // 한 군데 다른 기준선: 제목 한 글자. '켜는 중' 단추(옅은 라벤더)는 새 디자인 밝은 판에서 칸 평균 차가 작아 굵은 대조의 기준선으로 약하다(12-08).
+        scene(false, PRIMER_H) { NotificationPrimerScene(PrimerFixture.content().copy(title = "알림을 켜 둘래요?"), requesting = false, it) },
     )
 
     @Test fun rankingsLeagueLight() = rankingsLeague(false)

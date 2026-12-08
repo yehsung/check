@@ -110,7 +110,7 @@ fun MeMissionsRow(store: MeStore, onOpen: () -> Unit, modifier: Modifier = Modif
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
     ) {
         // 기호는 맥 레일 [미션] 칸과 같은 checklist(같은 곳을 가리키는 그림은 두 기계에서 같아야 한다). 타일 색은 강조색.
-        Box(Modifier.size(30.dp).background(c.accent, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(30.dp).background(c.accentFill, RoundedCornerShape(7.dp)), contentAlignment = Alignment.Center) {
             AingIcon(AppIcon.Checklist, contentDescription = null, size = 18.dp, tint = c.onAccentFill)
         }
         Text(MeText.missionsPageTitle, style = MeType.body, color = c.label, modifier = Modifier.weight(1f), maxLines = 1)

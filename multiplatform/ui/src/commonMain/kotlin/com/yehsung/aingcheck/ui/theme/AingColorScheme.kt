@@ -5,19 +5,17 @@
 // 손으로 채운다 — 기본 보라(baseline)가 새어 들지 않게. 시험은 ColorScheme 의 Color 게터를 반사로 전부 열거해 기준값·역할 표와 대조한다
 // (M3 판이 올라 역할이 늘면 열거 수가 48 이 아니라서 빨강 — 그때 새 역할을 여기 채운다).
 //
-// 칠하는 갈래(G §8-15 — 주요색은 iOS 파랑. §8-13 의 "주요색 = 브랜드 보라"를 뒤집었다):
-//  - 주요색 = iOS accent 가족(primary·secondary·inversePrimary·…Container). M3 뼈대 전부(채운·토널·글자 단추, 스위치, 탭 막대 선택 알약·글자,
-//    대화상자 단추, 체크·라디오·슬라이더·진행 표시)가 파랑이다 — 한 화면에 보라 단추와 파랑 선택이 섞이지 않게.
-//    · primary = accent: 라이트 #1864CF(흰 글자) · 다크 (0.33, 0.67, 1.0). 다크에서 accentFill(#2A74DE)이 아닌 이유 — M3 는 primary 를
-//      글자로도 쓰는데(대화상자·글자 단추) #2A74DE 는 다크 카드 위 2.98:1 이다. 그래서 다크 onPrimary 는 밝은 파랑 위 짙은 남색(brandNavy).
-//    · secondary = tabSelected: M3 가 secondary 를 글자로 쓰는 대표 자리가 탭 막대 선택 글자다(NavigationBar active label) — iOS 탭 선택색 그대로.
-//    · 받침(primaryContainer·secondaryContainer — 탭 선택 알약·토널 단추) = accentTint 를 카드 위에 겹친 값, 그 위 글자 = tabSelected.
-//  - 바탕·카드·글자·구분선·위험 = iOS 토큰 그대로(뜻 색 working 초록·pending 주황·aiToken 보라 등은 AingTheme.colors 로 화면이 직접 쓴다).
-//  - 반투명 토큰(유리·틴트)은 M3 가 불투명 색을 기대하므로 **놓일 면 위에 겹친 값**으로 굳힌다(compositedOver — 원본 숫자에서 계산).
-//  - 고정 역할(…Fixed·…FixedDim·on…Fixed·on…FixedVariant, 12개)은 M3 정의대로 **라이트·다크가 같은 값**이다:
-//    primary·secondary 쪽 = 라이트 파랑 받침 · 다크 primary(밝은 파랑) · 짙은 남색 · 라이트 primary,
-//    tertiary 쪽 = 라이트 근무 틴트 · 다크 근무 초록 · 남색 · 라이트 근무 글자(tertiary 가 근무 초록이라서).
-//  - 브랜드 보라(AingPalette.brand*)는 어느 역할에도 쓰지 않는다(브랜드 자리 전용 — AingPaletteSwiftContractTest 가 잰다).
+// 칠하는 갈래(12-08 새 디자인 '밤 유리 · 라벤더' — TOKENS §6-5. 10-22 G §8-15 '주요색 = iOS 파랑'을 뒤집었다):
+//  - 주요색 = 라벤더 accent 가족(primary · secondary · inversePrimary · …Container). M3 뼈대 전부(단추 · 스위치 · 선택 · 대화상자 단추 · 진행 표시)가 라벤더다.
+//    · primary = accent: 라이트 #6346C4 · 다크 #C9B8FF. M3 는 primary 를 글자로도 쓰므로(대화상자 · 글자 단추) 글자 대비가 되는 accent 다.
+//      그 위 글자 onPrimary = onBadge(라이트 흰 · 다크 잉크 #17122B — 라벤더 위 흰 글자는 1.78:1 이라 쓰지 않는다).
+//    · 주 단추 칠(accentFill — 두 모드 #C9B8FF + 잉크)은 새 키트 부품이 직접 칠한다. M3 primary 는 아니다(라이트에서 갈린다).
+//    · secondary = tabSelected(= accent 별칭). 받침(primaryContainer · secondaryContainer) = accentTint 를 면 위에 겹친 값, 그 위 글자 = accent.
+//  - 바탕 · 면 · 글자 · 구분선 · 위험 = 팔레트 그대로. 어두운 바탕 #1A1C26 은 그대로(대표-03). surfaceContainer(탭 막대 · 메뉴) = 면(유리를 겹친 값이 아님).
+//  - 반투명 토큰(틴트)은 M3 가 불투명 색을 기대하므로 **놓일 면 위에 겹친 값**으로 굳힌다(compositedOver — 원본 숫자에서 계산).
+//  - 고정 역할(…Fixed · …FixedDim · on…Fixed · on…FixedVariant, 12개)은 M3 정의대로 **라이트 · 다크가 같은 값**이다:
+//    primary · secondary 쪽 = 라이트 라벤더 받침 · 다크 accent · 잉크 · 라이트 accent, tertiary 쪽 = 라이트 근무 틴트 · 다크 근무 민트 · 남색 · 라이트 근무 글자.
+//  - 브랜드 보라(AingPalette.brand*)는 어느 역할에도 쓰지 않는다(그림 · 뽑기 자리 전용 — AingPaletteSwiftContractTest 가 잰다).
 package com.yehsung.aingcheck.ui.theme
 
 import androidx.compose.material3.ColorScheme
@@ -39,17 +37,15 @@ object AingColorScheme {
         val background = p(AingPalette.background)
         val surface = p(AingPalette.surface)
         val surface2 = p(AingPalette.surface2)
-        // 탭 막대 = 유리(iOS 하단 막대)를 바탕 위에 겹친 값.
-        val bar = p(AingPalette.glass).compositedOver(background)
         val label = p(AingPalette.label).compositedOver(surface)
         val label2 = p(AingPalette.label2).compositedOver(surface)
         val separator = p(AingPalette.separator).compositedOver(surface)
-        // 주요색(iOS 파랑): 글자·채움 겸용 primary 와 탭 선택색 secondary.
+        // 주요색(라벤더): 글자 · 채움 겸용 primary 와 탭 선택색 secondary(= accent 별칭).
         val accent = p(AingPalette.accent)
         val tabSelected = p(AingPalette.tabSelected)
-        // primary·secondary 채움 위 글자: 라이트 흰색(onAccentFill) · 다크는 밝은 파랑 위라 짙은 남색.
-        val onFilled = if (dark) AingPalette.brandNavy else p(AingPalette.onAccentFill)
-        // 파랑 받침(primaryContainer·secondaryContainer — 탭 막대 선택 알약·토널 단추): accentTint 를 카드 위에 겹친 값.
+        // primary · secondary 칠 위 글자: 라이트 흰색 · 다크 잉크(= onBadge — accent 칠 위 글자).
+        val onFilled = p(AingPalette.onBadge)
+        // 라벤더 받침(primaryContainer · secondaryContainer — 선택 알약 · 토널 단추): accentTint 를 면 위에 겹친 값.
         val accentContainer = p(AingPalette.accentTint).compositedOver(surface)
         val danger = p(AingPalette.danger)
         val dangerContainer = p(AingPalette.dangerTint).compositedOver(surface)
@@ -59,7 +55,7 @@ object AingColorScheme {
         val surfaceLight = AingPalette.surface.light
         val primaryFixed = AingPalette.accentTint.light.compositedOver(surfaceLight)
         val primaryFixedDim = AingPalette.accent.dark
-        val onPrimaryFixed = AingPalette.brandNavy
+        val onPrimaryFixed = AingPalette.onAccentFill.dark
         val onPrimaryFixedVariant = AingPalette.accent.light
         val tertiaryFixed = AingPalette.workingTint.light.compositedOver(surfaceLight)
         val tertiaryFixedDim = AingPalette.working.dark
@@ -90,7 +86,7 @@ object AingColorScheme {
                 outline = Color(label2), outlineVariant = Color(separator),
                 scrim = Color(black),
                 surfaceBright = Color(surface2),
-                surfaceContainer = Color(bar),
+                surfaceContainer = Color(surface),
                 surfaceContainerHigh = Color(surface2),
                 surfaceContainerHighest = Color(surface2),
                 surfaceContainerLow = Color(surface),
@@ -121,12 +117,12 @@ object AingColorScheme {
                 errorContainer = Color(dangerContainer), onErrorContainer = Color(danger),
                 outline = Color(label2), outlineVariant = Color(separator),
                 scrim = Color(black),
-                surfaceBright = Color(surface),
-                surfaceContainer = Color(bar),
-                surfaceContainerHigh = Color(surface),
+                surfaceBright = Color(surface2),
+                surfaceContainer = Color(surface),
+                surfaceContainerHigh = Color(surface2),
                 surfaceContainerHighest = Color(surface2),
                 surfaceContainerLow = Color(surface),
-                surfaceContainerLowest = Color(surface),
+                surfaceContainerLowest = Color(background),
                 surfaceDim = Color(background),
                 primaryFixed = Color(primaryFixed), primaryFixedDim = Color(primaryFixedDim),
                 onPrimaryFixed = Color(onPrimaryFixed), onPrimaryFixedVariant = Color(onPrimaryFixedVariant),

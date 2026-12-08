@@ -17,8 +17,14 @@ class AingColors private constructor(val isDark: Boolean) {
     val fill = c(AingPalette.fill)
     val fill2 = c(AingPalette.fill2)
     val separator = c(AingPalette.separator)
+    /** 무대 유리 판만(카드 · 단추 · 시트는 불투명 [surface]). */
     val glass = c(AingPalette.glass)
-    val glassLine = c(AingPalette.glassLine)
+    /** 테 1pt(옛 이름 glassLine). */
+    val stroke = c(AingPalette.stroke)
+    /** 안쪽 위 1pt 하이라이트. */
+    val highlight = c(AingPalette.highlight)
+    /** 게임 그림 위 딱지. */
+    val glassChip = c(AingPalette.glassChip)
     val bubbleIn = c(AingPalette.bubbleIn)
 
     // 글자
@@ -35,6 +41,8 @@ class AingColors private constructor(val isDark: Boolean) {
     val accentLine = c(AingPalette.accentLine)
     val onAccentFill = c(AingPalette.onAccentFill)
     val tabSelected = c(AingPalette.tabSelected)
+    /** 내 줄 바탕. */
+    val mineHighlight = c(AingPalette.mineHighlight)
     val working = c(AingPalette.working)
     val workingDot = c(AingPalette.workingDot)
     val workingTint = c(AingPalette.workingTint)
@@ -45,8 +53,22 @@ class AingColors private constructor(val isDark: Boolean) {
     val pendingTint = c(AingPalette.pendingTint)
     val danger = c(AingPalette.danger)
     val dangerTint = c(AingPalette.dangerTint)
+    /** 빨강 채움 · 사진 위 흰 글자 · 기호. */
+    val onDanger = c(AingPalette.onDanger)
     val aiToken = c(AingPalette.aiToken)
     val badge = c(AingPalette.badge)
+    /** 배지 위 숫자. */
+    val onBadge = c(AingPalette.onBadge)
+    /** 줄 · 카드 · 탭 알약 눌림(위에 더함). */
+    val pressedOverlay = c(AingPalette.pressedOverlay)
+    /** 막대 · 세그먼트 칠. */
+    val barFill = c(AingPalette.barFill)
+    /** 밝은 판만 그림자 색(어두운 판 투명). */
+    val liftShadow = c(AingPalette.liftShadow)
+    /** 고른 탭 알약 · 세그먼트 고른 칸. */
+    val tabPill = c(AingPalette.tabPill)
+    /** 안 고른 탭 글자 · 기호. */
+    val tabInkOff = c(AingPalette.tabInkOff)
 
     // 메달
     val gold = c(AingPalette.gold)
@@ -71,7 +93,7 @@ class AingColors private constructor(val isDark: Boolean) {
     // 위젯
     val widgetBackground = c(AingPalette.widgetBackground)
 
-    // 브랜드 보라 — 브랜드 자리 전용(뽑기·아잉이·이모티콘·앱 아이콘, G §8-15). M3 뼈대·선택 표시는 위 accent 가족(iOS 파랑).
+    // 브랜드 보라 — 브랜드 자리 전용(뽑기·아잉이·이모티콘·앱 아이콘). M3 뼈대·선택 표시는 위 accent 가족(라벤더 — 12-08 새 디자인).
     val brandInk = c(AingPalette.brandInk)
     val brandTitle = c(AingPalette.brandTitle)
     val brandCard = c(AingPalette.brandCard)
@@ -80,21 +102,22 @@ class AingColors private constructor(val isDark: Boolean) {
 
     // 데스크톱 오버레이 말풍선(인사 · 메시지 도착 · 대결 신청 — 맥 CheckGreetingBubble/CheckMessageArrivalBubble, 공용 패치 6).
     // 맥 말풍선은 어둠 모드에서도 흰 캡슐이라 **라이트 · 다크가 같은 값**이다(라이트 표면 · 글자에 불투명도 — W5-b2 BubbleStyle 이 임시로 쓴 값 그대로).
+    // 폰 새 디자인(밝은 판 라벤더 안개)을 따르지 않는다 — 맥 말풍선 값 그대로 굳혀 둔다(옛 라이트 면 #FFFFFF · 글 #0B0B10).
     /** 말풍선 바탕(흰 0.92). */
-    val overlayBubbleFill = AingPalette.surface.light.toColor().copy(alpha = 0.92f)
+    val overlayBubbleFill = OVERLAY_WHITE.toColor().copy(alpha = 0.92f)
 
     /** 말풍선 테두리(0.5 획, 검정 0.10). */
-    val overlayBubbleStroke = AingPalette.label.light.toColor().copy(alpha = 0.10f)
+    val overlayBubbleStroke = OVERLAY_INK.toColor().copy(alpha = 0.10f)
 
     /** 말풍선 글자(검정 0.85). */
-    val overlayBubbleText = AingPalette.label.light.toColor().copy(alpha = 0.85f)
+    val overlayBubbleText = OVERLAY_INK.toColor().copy(alpha = 0.85f)
 
     /** 도착 강조 — 누를 수 있는 말풍선(메시지 도착 · 대결 신청)의 ›(검정 0.45). */
-    val overlayBubbleArrival = AingPalette.label.light.toColor().copy(alpha = 0.45f)
+    val overlayBubbleArrival = OVERLAY_INK.toColor().copy(alpha = 0.45f)
 
     // 데스크톱 할 일 보드(공용 패치 6). 틴트 = 보드 바탕(W5-b3 이 쓴 표면색 그대로 — 진하기 · 블러는 W-3 #9 외양 갈래).
     /** 보드 바탕 틴트. */
-    val boardTint = c(AingPalette.surface)
+    val boardTint = c(BOARD_TINT)
 
     /** 보드 글자 후광(맥 todoBoardTextHalo 의 검정 — 세기 · 겹수는 쓰는 쪽이 정한다). */
     val boardTextHalo = AingRgb.hex(0x000000).toColor()
@@ -110,6 +133,12 @@ class AingColors private constructor(val isDark: Boolean) {
     }
 
     companion object {
+        private val OVERLAY_WHITE = AingRgb.hex(0xFFFFFF)
+        private val OVERLAY_INK = AingRgb.hex(0x0B0B10)
+
+        /** 데스크톱 할 일 보드 = 맥 `CheckTheme.panel`(#2B2E3D) — 폰 새 면 #282A33 을 따르지 않는다(맥 오버레이와 같은 값). */
+        private val BOARD_TINT = AingPair(AingRgb.hex(0xFFFFFF), AingRgb.hex(0x2B2E3D))
+
         val Light = AingColors(isDark = false)
         val Dark = AingColors(isDark = true)
 

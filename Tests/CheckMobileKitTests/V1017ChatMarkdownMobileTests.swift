@@ -271,7 +271,8 @@ struct V1017ChatMarkdownPaletteTests {
         #expect(MessagesBubbleMarkdown.Palette.of(isMine: false).link == MobileThemePalette.accent)
         #expect(MessagesBubbleMarkdown.Palette.of(isMine: true).bubble == MobileThemePalette.accentFill)
         // 기준선: 흐린 흰 꼬리표(맥 75%)는 폰 다크 accentFill 위에서 4.5 를 못 넘는다 — 위 단언이 색을 실제로 잰다.
-        let dimmed = MobileThemePalette.onAccentFill.dark.opacity(0.75)
+        // (12-08 새 디자인: onAccentFill 이 흰색 → 잉크라 '흐린 흰'을 글자 그대로 적는다 — 맥 꼬리표 값.)
+        let dimmed = MobileThemePalette.RGB(hex: 0xFFFFFF).opacity(0.75)
         #expect(dimmed.contrast(against: MobileThemePalette.accentFill.dark) < 4.5)
     }
 

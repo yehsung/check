@@ -251,15 +251,16 @@ import Testing
         #expect(MobileThemePalette.gold.light != MobileThemePalette.goldText.light,
                 "기호 금과 글자 금이 같아졌다 — 두 갈래가 다시 하나로 합쳐졌다")
         let goldOnCard = MobileThemePalette.gold.light.contrast(against: white)
-        #expect(goldOnCard > 1.7 && goldOnCard < 1.9,
-                "라이트 기호 금의 흰 카드 대비가 \(String(format: "%.2f", goldOnCard)):1 — 1.80 에서 움직였다")
+        // 12-08 새 디자인: 카드가 흰색 → #F8F6FC 라 1.80 → 1.68(메달 금 값은 그대로).
+        #expect(goldOnCard > 1.6 && goldOnCard < 1.8,
+                "라이트 기호 금의 카드 대비가 \(String(format: "%.2f", goldOnCard)):1 — 1.68 에서 움직였다")
         // 장식이니 괜찮다는 판단이지, **글자**에 쓰면 여전히 안 된다 — 확률·교환 시트의 이름 글자는 그대로 `goldText`.
         #expect(MobileThemePalette.goldText.light.contrast(against: white) >= 4.5,
                 "글자용 금빛이 기호 값으로 뒤따라갔다(황금 아잉이 이름이 안 보인다)")
 
         // ② 무지개 — 라이트 단색은 **새 색이 아니라 그 일곱 중 여섯 번째**(보라)다(신원이 흔들리지 않는다).
         let solid = MobileThemePalette.rainbowStops[5].light
-        #expect(solid == MobileThemePalette.RGB(0.43, 0.40, 0.66), "단색 보라가 바뀌었다: \(solid)")
+        #expect(solid == MobileThemePalette.RGB(0.41, 0.39, 0.64), "단색 보라가 바뀌었다: \(solid)") // 12-08 라벤더 안개 바탕에 맞춰 한 걸음 내림
         #expect(solid.b == MobileThemePalette.rainbowStops.map(\.light.b).max(),
                 "여섯 번째가 가장 파란(보라) 빛이 아니다 — 일곱 빛 차례가 어긋났다")
         // 같은 토큰이 확률 **숫자**(글자)에도 서니 글자 기준 4.5:1 은 지킨다.

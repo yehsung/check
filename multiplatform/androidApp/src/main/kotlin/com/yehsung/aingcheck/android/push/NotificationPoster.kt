@@ -82,7 +82,7 @@ class NotificationPoster(
         /** 상태 표시줄 · 알림 머리 아이콘(res/drawable/ic_stat_aing.xml — 시스템은 알파만 본다). FCM 기본 알림 아이콘도 같은 그림(매니페스트). */
         val SMALL_ICON: Int = R.drawable.ic_stat_aing
 
-        /** 알림 강조색 = AingPalette.accent(라이트 #1864CF · 다크 values-night). */
+        /** 알림 강조색 = AingPalette.accent(라이트 #6346C4 · 다크 values-night #C9B8FF). */
         val ACCENT_COLOR: Int = R.color.aing_notification_accent
 
         /** 태그·버튼마다 다른 요청 번호(같으면 FLAG_UPDATE_CURRENT 가 다른 알림의 extra 를 덮는다). */

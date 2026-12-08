@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import CheckMobileKit
 
-/// 테마 토큰(재디자인 방향 B — `b2.html` 토큰 표): 글자 토큰의 대비 4.5:1(라이트·다크 모두 카드와 바탕 위), 틴트 칩 위 글자,
-/// 채운 버튼 위 흰 글자, 메달 잉크, 이니셜 원 글자, 다크 뜻 색 = 맥 CheckTheme 숫자.
+/// 테마 토큰(12-08 새 디자인 '밤 유리 · 라벤더' — `.claude/mobile-design-1207/spec/TOKENS.md` §1 · §7): 글자 토큰의 대비 4.5:1(라이트·다크 모두
+/// 면과 바탕 위), 틴트 칩 위 글자, 라벤더 칠 위 잉크 글자, 메달 잉크, 이니셜 원 글자, 맥과 같게 남긴 뜻 색(대기 · 위험) = 맥 CheckTheme 숫자.
+/// 안드로이드 `AingThemeRulesTest` · `AingPaletteSwiftContractTest` 와 같은 커밋에서 바뀐다(두 폰이 나눠 쓰는 토큰 커밋).
 @Suite struct BaseThemeTests {
     @Test("라이트·다크: 글자로 쓰는 토큰이 카드(surface)와 바탕(background) 위에서 모두 4.5:1 이상")
     func textContrast() {
@@ -28,24 +29,29 @@ import Testing
         }
     }
 
-    @Test("채운 버튼(accentFill) 위 흰 글자가 라이트·다크 모두 4.5:1 · 대조: 다크 accent(밝은 파랑) 판 위 흰 글자는 모자라다")
+    @Test("주 단추(accentFill 라벤더) 위 잉크 글자가 라이트·다크 모두 4.5:1 · 대조: 라벤더 위 흰 글자는 모자라다 · 배지 숫자 4.5:1")
     func accentFillContrast() {
         let pair = MobileThemePalette.onAccentFill
         #expect(pair.light.contrast(against: MobileThemePalette.accentFill.light) >= 4.5)
         #expect(pair.dark.contrast(against: MobileThemePalette.accentFill.dark) >= 4.5,
                 "다크 accentFill 위 글자 대비 \(pair.dark.contrast(against: MobileThemePalette.accentFill.dark))")
-        #expect(MobileThemePalette.RGB(hex: 0xFFFFFF).contrast(against: MobileThemePalette.accent.dark) < 4.5,
-                "대조: 다크 accent 위 흰 글자는 모자라다(채움 판은 accentFill 이어야 하는 이유)")
+        #expect(MobileThemePalette.RGB(hex: 0xFFFFFF).contrast(against: MobileThemePalette.accentFill.dark) < 4.5,
+                "대조: 라벤더 위 흰 글자는 모자라다(그 위 글자는 잉크 onAccentFill 이어야 하는 이유)")
+        for (mode, number, badge) in [("라이트", MobileThemePalette.onBadge.light, MobileThemePalette.badge.light),
+                                      ("다크", MobileThemePalette.onBadge.dark, MobileThemePalette.badge.dark)] {
+            #expect(number.contrast(against: badge) >= 4.5, "\(mode) 배지 숫자 \(number.contrast(against: badge))")
+        }
         let tab = MobileThemePalette.tabSelected.dark
         let glass = MobileThemePalette.glass.dark.composited(over: MobileThemePalette.surface.dark)
         #expect(tab.contrast(against: glass) >= 4.5, "다크 선택 탭 글자 \(tab.contrast(against: glass))")
     }
 
-    @Test("3단 글자(label3Text)는 4.5:1 · 3단 기호(label3)는 글자 목록에 없다(대조: 라이트 34% 는 글자로 모자라다)")
+    @Test("3단 글자(label3Text)는 4.5:1 · 3단 기호(label3)는 글자 목록에 없다(대조: 라이트 40% 는 글자로 모자라다)")
     func tertiaryTokensSplit() {
         #expect(!MobileThemePalette.textTokens.contains { $0.name == "label3" })
         #expect(MobileThemePalette.label3.light.contrast(against: MobileThemePalette.surface.light) < 3)
-        #expect(MobileThemePalette.label3Text.dark.alpha == 0.56, "시안 다크 보정값(흰 56%)")
+        #expect(MobileThemePalette.label3Text.dark.alpha == 0.54, "새 디자인 다크 값(흰 54% — 남색 면 · 꼬리표 위 4.5:1)")
+        #expect(MobileThemePalette.label3Text.light.alpha == 0.65, "밝은 판 글 3(잉크 65% — 꼬리표 위 4.5:1 로 기준표 64% 에서 한 단계)")
     }
 
     @Test("메달 원 안 짙은 숫자 4.5:1 · 이니셜 원 글자는 자기 틴트 원 위 4.5:1(라이트·다크)")
@@ -77,12 +83,17 @@ import Testing
         #expect(MobileThemePalette.avatarInks.count == 6)
     }
 
-    @Test("시안 토큰 표 값: 바탕·카드·다크 남색(맥 panel) · 위젯 바탕 · 게이지 그라디언트")
+    @Test("새 디자인 토큰 표 값: 바탕(어두운 남색 그대로 · 밝은 라벤더 안개) · 면 · 라벤더 · 위젯 바탕 · 게이지 그라디언트")
     func tokenTableValues() {
-        #expect(MobileThemePalette.background.light.hex == 0xF2F2F7 && MobileThemePalette.background.dark.hex == 0x1A1C26)
-        #expect(MobileThemePalette.surface.light.hex == 0xFFFFFF && MobileThemePalette.surface.dark.hex == 0x2B2E3D)
-        #expect(MobileThemePalette.surface2.dark.hex == 0x353848)
-        #expect(MobileThemePalette.accentFill.dark.hex == 0x2A74DE, "다크 채운 버튼은 한 단계 깊은 파랑(밝은 하늘색 판 금지)")
+        #expect(MobileThemePalette.background.light.hex == 0xEEEAF7 && MobileThemePalette.background.dark.hex == 0x1A1C26, "어두운 바탕은 세 기기 공용 남색 그대로")
+        #expect(MobileThemePalette.surface.light.hex == 0xF8F6FC && MobileThemePalette.surface.dark.hex == 0x282A33)
+        #expect(MobileThemePalette.surface2.light.hex == 0xF3F0F9 && MobileThemePalette.surface2.dark.hex == 0x31333C)
+        #expect(MobileThemePalette.accent.light.hex == 0x6346C4 && MobileThemePalette.accent.dark.hex == 0xC9B8FF)
+        #expect(MobileThemePalette.accentFill.light.hex == 0xC9B8FF && MobileThemePalette.accentFill.dark.hex == 0xC9B8FF, "주 단추는 두 모드 같은 라벤더")
+        #expect(MobileThemePalette.onAccentFill.light.hex == 0x33257A && MobileThemePalette.onAccentFill.dark.hex == 0x17122B)
+        #expect(MobileThemePalette.working.dark.hex == 0x7BE0B5 && MobileThemePalette.working.light.hex == 0x107449, "민트는 근무 중에만")
+        #expect(MobileThemePalette.aiToken == MobileThemePalette.accent, "AI 토큰 = 강조")
+        #expect(MobileThemePalette.glassLine == MobileThemePalette.stroke, "옛 이름 glassLine 은 stroke 와 같은 값")
         #expect(MobileThemePalette.widgetBackground.dark.hex == 0x232633)
         #expect(MobileThemePalette.gaugeStops.map(\.hex) == [0x59E0A1, 0x54ABFF])
     }
@@ -96,13 +107,12 @@ import Testing
         #expect(MobileThemePalette.RGB(hex: 0x59E0A1).contrast(against: white) < 4.5, "맥 다크 초록을 라이트에 그대로 쓰면 안 된다")
     }
 
-    @Test("다크 상태색은 맥 CheckTheme.swift 의 숫자와 같다(소스 대조)")
+    /// 새 디자인이 맥과 갈라 놓은 것: 강조(라벤더) · 근무 중(민트) · 쉬는 중(글 2) · AI 토큰(= 강조). 대기 · 위험은 맥 숫자 그대로 남겼다.
+    @Test("다크 대기 · 위험 색은 맥 CheckTheme.swift 의 숫자와 같다(소스 대조)")
     func darkStatusColorsMatchMac() throws {
         let source = try String(contentsOf: repoRoot.appendingPathComponent("Sources/CheckCore/CheckTheme.swift"), encoding: .utf8)
         let pairs: [(String, MobileThemePalette.RGB)] = [
-            ("working", MobileThemePalette.working.dark), ("offWork", MobileThemePalette.offWork.dark),
-            ("pending", MobileThemePalette.pending.dark), ("accent", MobileThemePalette.accent.dark),
-            ("danger", MobileThemePalette.danger.dark), ("aiToken", MobileThemePalette.aiToken.dark),
+            ("pending", MobileThemePalette.pending.dark), ("danger", MobileThemePalette.danger.dark),
         ]
         for (name, rgb) in pairs {
             let line = source.split(separator: "\n").first { $0.contains("static let \(name) = Color(") }

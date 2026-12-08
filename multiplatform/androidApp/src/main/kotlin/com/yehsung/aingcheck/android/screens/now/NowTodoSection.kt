@@ -177,7 +177,7 @@ private fun TodoRow(store: NowStore, row: NowTodoRow) {
         dismiss,
         backgroundContent = {
             Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).background(colors.danger).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                AingIcon(sf("trash", AppIcon.Delete), NowText.todoDelete, size = 20.dp, tint = colors.onAccentFill)
+                AingIcon(sf("trash", AppIcon.Delete), NowText.todoDelete, size = 20.dp, tint = colors.onDanger)
             }
         },
         enableDismissFromStartToEnd = false,

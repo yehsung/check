@@ -116,7 +116,7 @@ fun RubyBalanceChip(
         RubyChipStyle.Small, RubyChipStyle.Large ->
             Modifier.background(colors.accentTint, shape).border(1.dp, colors.accentLine, shape)
         RubyChipStyle.Glass, RubyChipStyle.Toolbar ->
-            Modifier.background(colors.glass, shape).border(0.5.dp, colors.glassLine, shape)
+            Modifier.background(colors.glass, shape).border(0.5.dp, colors.stroke, shape)
     }
     val clickable = if (onClick != null) Modifier.heightIn(min = AingDimens.minimumTarget).clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier
     Box(modifier.then(clickable), contentAlignment = Alignment.Center) {

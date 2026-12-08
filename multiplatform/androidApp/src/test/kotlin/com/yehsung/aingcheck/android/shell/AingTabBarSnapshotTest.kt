@@ -4,7 +4,7 @@
 // 어디서나 도는 구조 단언(자리표시 점 · M3 알약 · 아이콘을 대신하는 배지로 되돌리면 빨강):
 //  ① 기호 넷(지금 · 메시지 · 순위 · 게임)은 탭 색 잉크가 MIN_SYMBOL_PX 이상, 잉크 너비가 MIN_SYMBOL_WIDTH_DP 이상(10dp 점은 너비 20px · 약 270px)
 //  ② '나' 칸은 초상(서로 다른 색 MIN_FACE_COLORS 이상 — 단색 기호·점은 몇 가지뿐)
-//  ③ 고른 칸에 받침 알약 색(secondaryContainer)이 0px
+//  ③ 고른 칸에 받침 알약 색(secondaryContainer)이 없다(가장자리 번짐 몇 px 말고 — MAX_STRAY_PILL_PX)
 //  ④ 배지는 기호 칸의 오른쪽 위에 얹히고(왼쪽 끝 > 기호 가운데, 위 끝 < 기호 위 끝) 기호 잉크는 그대로 남는다
 // 골든 대조는 기록 호스트(맥 arm64)에서만 — 기록은 AINGCHECK_SNAPSHOT_RECORD=1(그 실행은 실패로 끝난다). 증거 PNG 는 build/ 아래.
 package com.yehsung.aingcheck.android.shell
@@ -89,7 +89,9 @@ class AingTabBarSnapshotTest {
         }
 
         val selectedItem = pixels(compose.onNodeWithTag(ShellTabTags.tab(SELECTED)).captureToImage())
-        assertEquals("$name 고른 칸에 받침 알약(M3 indicator)이 있다", 0, selectedItem.argb.count { it == pill })
+        // 알약이 서면 칸 하나가 수천 px 이다. 라벤더 기호 가장자리 안티앨리어싱이 우연히 받침 색(accentTint 를 면에 겹친 값)과 같은 몇 px 은 센다(12-08 실측 2~3px).
+        val pillPx = selectedItem.argb.count { it == pill }
+        assertTrue("$name 고른 칸에 받침 알약(M3 indicator)이 있다($pillPx px)", pillPx < MAX_STRAY_PILL_PX)
 
         for (tab in AingTab.entries) {
             val nodes = compose.onAllNodesWithTag(ShellTabTags.badge(tab), useUnmergedTree = true).fetchSemanticsNodes()
@@ -177,6 +179,8 @@ class AingTabBarSnapshotTest {
 
         /** 24dp 채움 기호의 잉크(xhdpi). 10dp 점은 안쪽 약 270px · 너비 20px 이라 둘 다 못 넘는다. */
         const val MIN_SYMBOL_PX = 400
+        /** 받침 알약 색과 우연히 같은 가장자리 번짐 px 상한(알약은 64×32dp = 수천 px). */
+        const val MAX_STRAY_PILL_PX = 40
         const val MIN_SYMBOL_WIDTH_DP = 16f
         const val MIN_FACE_COLORS = 40
         const val MIN_BADGE_RED_PX = 300

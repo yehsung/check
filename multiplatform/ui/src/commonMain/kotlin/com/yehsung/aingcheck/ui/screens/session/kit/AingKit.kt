@@ -188,7 +188,7 @@ fun AingButton(
         AingButtonKind.Filled -> colors.accentFill to colors.onAccentFill
         AingButtonKind.Gray -> colors.fill to colors.label
         AingButtonKind.Plain -> Color.Transparent to colors.accent
-        AingButtonKind.Destructive -> colors.danger to colors.onAccentFill
+        AingButtonKind.Destructive -> colors.danger to colors.onDanger
         AingButtonKind.Tinted -> colors.accentTint to colors.accent
     }
     val active = enabled && !isBusy

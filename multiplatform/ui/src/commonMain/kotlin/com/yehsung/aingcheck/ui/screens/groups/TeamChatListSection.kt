@@ -239,7 +239,7 @@ private fun UnreadBadge(count: Long, muted: Boolean, modifier: Modifier = Modifi
         Text(
             if (count > 99) "99+" else count.toString(),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (muted) colors.label2 else colors.onAccentFill,
+            color = if (muted) colors.label2 else colors.onBadge,
         )
     }
 }

@@ -82,7 +82,7 @@ fun AingButton(
         AingButtonKind.Tinted -> colors.accentTint to colors.accent
         AingButtonKind.Gray -> colors.fill to colors.label
         AingButtonKind.Plain -> androidx.compose.ui.graphics.Color.Transparent to colors.accent
-        AingButtonKind.Danger -> colors.danger to colors.onAccentFill
+        AingButtonKind.Danger -> colors.danger to colors.onDanger
     }
     Button(
         onClick = { if (!busy) onClick() },

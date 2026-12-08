@@ -147,11 +147,11 @@ fun AccountDeletionScreen(
                     onDelete()
                 },
                 enabled = store.canDeleteAccount && !methodLoading,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onAccentFill),
+                colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.onDanger),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(top = AingDimens.space1).testTag(AccountDeletionTags.CONFIRM),
             ) {
                 if (store.isDeletingAccount) {
-                    CircularProgressIndicator(Modifier.padding(end = 8.dp).heightIn(max = 18.dp), strokeWidth = 2.dp, color = colors.onAccentFill)
+                    CircularProgressIndicator(Modifier.padding(end = 8.dp).heightIn(max = 18.dp), strokeWidth = 2.dp, color = colors.onDanger)
                 }
                 Text(if (store.isDeletingAccount) MeText.deletingAccount else MeText.deleteAccountConfirm)
             }

@@ -195,14 +195,15 @@ class GroupScreensDesktopTest {
     fun discoverRowsLight() = W4cDesktopSnapshots.check(
         "screens/groups", "group-discover-light", W, DISCOVER_H,
         frame(DISCOVER_H) { discover(joining = false) },
-        frame(DISCOVER_H) { discover(joining = true) },
+        // 한 군데 다른 기준선: 첫 줄 그룹 이름(굵은 글). '들어가는 중' 단추는 새 디자인 밝은 판에서 칸 평균 차가 작아 굵은 대조의 기준선으로 약하다(12-08).
+        frame(DISCOVER_H) { discover(joining = false, firstName = "아잉 기획") },
     )
 
     @Composable
-    private fun discover(joining: Boolean) {
+    private fun discover(joining: Boolean, firstName: String = "아잉 개발") {
         val query = remember { TextFieldState("아잉") }
         val rows = listOf(
-            DiscoverRowModel("p-1", "아잉 개발", "7명 · 주 40시간", approval = false,
+            DiscoverRowModel("p-1", firstName, "7명 · 주 40시간", approval = false,
                 state = if (joining) PublicGroupRowState.Joining else PublicGroupRowState.Joinable, notice = null, isCancelling = false),
             DiscoverRowModel("p-2", "아잉 디자인", "12명 · 주 30시간", approval = true, state = PublicGroupRowState.Joinable, notice = null, isCancelling = false),
             DiscoverRowModel("p-3", "아잉 새벽반", "4명 · 주 20시간", approval = true, state = PublicGroupRowState.Requested,

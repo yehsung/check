@@ -1,12 +1,13 @@
-// 원본: Sources/CheckMobileKit/Theme/MobileThemePalette.swift @ 1b8260d(희귀 강조 goldText · rainbowStops · rareTintOpacity — 폰 1.0.10 몫이 main 에 들어옴)
+// 원본: Sources/CheckMobileKit/Theme/MobileThemePalette.swift @ 판 14 새 디자인(밤 유리 · 라벤더 — 이 커밋에서 두 파일을 함께 바꿨다)
 // 원본: Sources/check/CheckGachaWindow.swift @ 862be0f (GachaWindowPalette — 브랜드 보라 판·글자)
-// 원본: Sources/CheckCore/CheckTheme.swift @ 862be0f (맥 다크 남색 가족 — 다크 값의 출처)
+// 원본: Sources/CheckCore/CheckTheme.swift @ 862be0f (맥 다크 남색 바탕 #1A1C26 — 세 기기 공용, 바꾸지 않음)
 //
 // 색 토큰의 **숫자**. 화면은 이 값을 직접 쓰지 않고 AingTheme.colors(뜻 이름) 또는 MaterialTheme.colorScheme(M3 부품)을 쓴다.
-// 값은 iOS·맥 원본 그대로다 — `AingPaletteSwiftContractTest` 가 Swift 원문을 읽어 토큰마다 대조한다(원본이 바뀌면 빨강).
-// 주요색은 iOS 파랑(G §8-15, 2026-10-22 사용자 결정 — §8-13 의 "주요색 = 브랜드 보라"를 뒤집었다): accent 가족 여섯 토큰도
-// 대체 예외 없이 Swift 값 그대로이고, M3 primary·secondary 가족이 이 파랑에서 나온다(AingColorScheme).
-// 브랜드 보라(brand*)는 브랜드 자리(뽑기·아잉이·이모티콘·앱 아이콘·Windows 트레이 아이콘)에만 쓴다 — M3 뼈대에는 없다.
+// 값은 Swift `MobileThemePalette` 와 같다 — `AingPaletteSwiftContractTest` 가 Swift 원문을 읽어 토큰마다 대조한다(한쪽만 바뀌면 빨강).
+// 12-08 새 디자인(대표 #d_YPZvkdjdFjHE "A 밤 유리로, 강조색은 라벤더" · #d_4ipI2nzxoLHP "이번 판에 새 디자인 전체를 넣기")이
+// 10-22 '주요색 = iOS 파랑'(G §8-15)을 뒤집었다: 강조 = 라벤더 #C9B8FF 한 색, 그 위 글자 = 잉크 #17122B, 민트는 '근무 중'에만.
+// 값의 정본 `.claude/mobile-design-1207/spec/TOKENS.md` §1 · §7, 기준표에 없던 밝은 값 메움은 `.claude/mobile-design-1207/android/stage0-tokens.md`.
+// 브랜드 보라(brand*)는 그림 · 뽑기 자리 전용이다 — 값이 라벤더와 가까워도 M3 뼈대 · 뜻 색 토큰에는 쓰지 않는다.
 package com.yehsung.aingcheck.ui.theme
 
 import androidx.compose.runtime.Immutable
@@ -84,24 +85,33 @@ data class AingPair(val light: AingRgb, val dark: AingRgb) {
  * `brand*`(brandNavy·brandLavender 말고)는 이식에서 더한 자리다: 브랜드 자리를 칠할 보라(맥 뽑기 창 판·글자 색). M3 primary 가 아니다(§8-15).
  */
 object AingPalette {
-    // MARK: 바탕·표면
-    val background = AingPair(AingRgb.hex(0xF2F2F7), AingRgb.hex(0x1A1C26))
-    val surface = AingPair(AingRgb.hex(0xFFFFFF), AingRgb.hex(0x2B2E3D))
-    val surface2 = AingPair(AingRgb.hex(0xF4F4F8), AingRgb.hex(0x353848))
-    val fill = AingPair(AingRgb.rgb255(118, 118, 128, 0.12), AingRgb.hex(0xFFFFFF, 0.09))
-    val fill2 = AingPair(AingRgb.rgb255(118, 118, 128, 0.07), AingRgb.hex(0xFFFFFF, 0.05))
-    val separator = AingPair(AingRgb.rgb255(60, 60, 67, 0.17), AingRgb.hex(0xFFFFFF, 0.10))
-    val glass = AingPair(AingRgb.hex(0xFFFFFF, 0.74), AingRgb.rgb255(51, 54, 74, 0.82))
-    val glassLine = AingPair(AingRgb.hex(0x000000, 0.07), AingRgb.hex(0xFFFFFF, 0.14))
-    val bubbleIn = AingPair(AingRgb.hex(0xE9E9EE), AingRgb.hex(0x343747))
+    // MARK: 바탕 · 면 · 유리 · 선
+    val background = AingPair(AingRgb.hex(0xEEEAF7), AingRgb.hex(0x1A1C26))
+    /** 카드 · 목록 묶음 · 보조 단추 · 시트 바탕 · 유리 대체(불투명 — M3 겹치기 계산의 바탕). */
+    val surface = AingPair(AingRgb.hex(0xF8F6FC), AingRgb.hex(0x282A33))
+    /** 얼굴 받침 · 시트 안 묶음 · 받은 말풍선(어두운). */
+    val surface2 = AingPair(AingRgb.hex(0xF3F0F9), AingRgb.hex(0x31333C))
+    /** 트랙 · 꼬리표 · 칩 바탕(2차 면 위에는 꼬리표 금지). */
+    val fill = AingPair(AingRgb.rgb255(36, 31, 48, 0.08), AingRgb.hex(0xFFFFFF, 0.08))
+    val fill2 = AingPair(AingRgb.rgb255(36, 31, 48, 0.06), AingRgb.hex(0xFFFFFF, 0.06))
+    val separator = AingPair(AingRgb.rgb255(36, 31, 48, 0.08), AingRgb.hex(0xFFFFFF, 0.08))
+    /** 무대 유리 판만(흐림 7 — 뒤로 캐릭터가 지나가는 곳). */
+    val glass = AingPair(AingRgb.rgb255(248, 246, 252, 0.7), AingRgb.rgb255(40, 42, 52, 0.74))
+    /** 테 1pt(면 · 유리 · 단추 · 칩). 옛 이름 glassLine. */
+    val stroke = AingPair(AingRgb.rgb255(36, 31, 48, 0.07), AingRgb.hex(0xFFFFFF, 0.1))
+    /** 안쪽 위 1pt 하이라이트. */
+    val highlight = AingPair(AingRgb.hex(0xFFFFFF, 0.9), AingRgb.hex(0xFFFFFF, 0.18))
+    /** 게임 그림 위 딱지(흐림 없음 · 두 모드 같은 값). */
+    val glassChip = AingPair.both(AingRgb.rgb255(30, 32, 42, 0.72))
+    val bubbleIn = AingPair(AingRgb.hex(0xF8F6FC), AingRgb.hex(0x31333C))
 
-    // MARK: 글자
-    val label = AingPair(AingRgb.hex(0x0B0B10), AingRgb.hex(0xFFFFFF, 0.95))
-    val label2 = AingPair(AingRgb.rgb255(60, 60, 67, 0.74), AingRgb.rgb255(235, 236, 245, 0.64))
-    /** 3단 기호·선 전용(글자 금지 — 라이트 1.9:1). */
-    val label3 = AingPair(AingRgb.rgb255(60, 60, 67, 0.34), AingRgb.rgb255(235, 236, 245, 0.30))
-    /** 3단 글자(자리표시·끝난 할 일·모자란 가격). */
-    val label3Text = AingPair(AingRgb.rgb255(60, 60, 67, 0.73), AingRgb.rgb255(235, 236, 245, 0.56))
+    // MARK: 글자 — '흰'은 #FFFFFF 에 알파(남색 면 · 꼬리표 위 4.5:1)
+    val label = AingPair(AingRgb.hex(0x241F30), AingRgb.hex(0xF4F4F7))
+    val label2 = AingPair(AingRgb.rgb255(36, 31, 48, 0.68), AingRgb.hex(0xFFFFFF, 0.58))
+    /** 3단 기호(꺾쇠 · 빈 원) 전용 — 글자 금지. */
+    val label3 = AingPair(AingRgb.rgb255(36, 31, 48, 0.4), AingRgb.hex(0xFFFFFF, 0.46))
+    /** 3단 글자(개수 · 순위 번호 · 자리표시). */
+    val label3Text = AingPair(AingRgb.rgb255(36, 31, 48, 0.65), AingRgb.hex(0xFFFFFF, 0.54))
 
     // MARK: 브랜드 보라(이식에서 더함 — 맥 GachaWindowPalette 의 판·글자 색) — 브랜드 자리 전용(G §8-15)
     // 뽑기·아잉이·이모티콘·앱 아이콘 같은 브랜드 자리에서만 쓴다. M3 뼈대(단추·스위치·탭·대화상자)와 선택 표시는 아래 accent 가족(iOS 파랑).
@@ -114,35 +124,54 @@ object AingPalette {
     /** brandInk 채움 위 글자(브랜드 자리의 보라 채움 단추): 라이트 흰색 · 다크는 옅은 보라 위라 짙은 가지색(맥 라이트 제목색). */
     val brandOnInk = AingPair(AingRgb.hex(0xFFFFFF), brandTitle.light)
 
-    // MARK: 뜻 색 — 이 뜻으로만 쓴다(초록 = 근무 중·달성 · 앰버 = 끊김·대기 · 파랑 = 선택·진행·링크·주요 동작 · 빨강 = 위험 · 보라 = AI 토큰)
-    // 주요색(G §8-15): iOS 파랑 가족 그대로 — M3 primary·secondary 가족도 여기서 나온다(AingColorScheme). 다크는 글자용 accent(밝은 파랑)와
-    // 채움용 accentFill(#2A74DE, 흰 글자 4.5:1)이 갈린다 — 손으로 칠하는 채움(보낸 말풍선·체크된 원·초상 붓 원)은 accentFill + onAccentFill.
-    // AI 토큰 보라(iOS 값 그대로)는 primary 와 다른 값이고 나란히 놓여도 구분된다(AingThemeRulesTest — CIEDE2000).
-    /** 선택 · 진행(미달) · 링크 · 주요 동작의 글자와 기호(= M3 primary). */
-    val accent = AingPair(AingRgb.hex(0x1864CF), AingRgb(0.33, 0.67, 1.0))
-    /** 채운 버튼 · 보낸 말풍선 · 체크된 원 바탕(위 글자는 흰색 [onAccentFill]). 라이트는 accent 와 같고 다크는 한 단계 짙다. */
-    val accentFill = AingPair(AingRgb.hex(0x1864CF), AingRgb.hex(0x2A74DE))
-    /** 틴트 버튼 · 칩 · 내 행 바탕(카드 위에 겹친 값 = M3 primaryContainer·secondaryContainer). */
-    val accentTint = AingPair(AingRgb.hex(0x1864CF, 0.10), AingRgb(0.33, 0.67, 1.0, 0.11))
-    /** 루비 잔량 칩 테두리 · 테두리형 칩. */
-    val accentLine = AingPair(AingRgb.hex(0x1864CF, 0.30), AingRgb(0.33, 0.67, 1.0, 0.38))
-    /** accentFill 위 글자. */
-    val onAccentFill = AingPair.both(AingRgb.hex(0xFFFFFF))
-    /** 탭 막대 선택 글자·기호(다크는 알약 위 accent 가 3.9:1 이라 같은 가족 한 단계 밝게 — iOS 그대로). 라이트는 accent. */
-    val tabSelected = AingPair(AingRgb.hex(0x1864CF), AingRgb.hex(0x7DC0FF))
+    // MARK: 뜻 색 — 이 뜻으로만 쓴다(라벤더 = 선택 · 진행 · 링크 · 주요 동작 · 민트 = 근무 중만 · 앰버 = 끊김 · 빨강 = 위험)
+    // M3 primary · secondary 가족도 라벤더(AingColorScheme). 채움(주 단추 · 보낸 말풍선 · 체크 원) 위 글자는 onAccentFill(잉크) — 흰 글자 금지(1.78:1).
+    /** 선택 · 진행 · 링크 · 주요 동작의 글자와 기호(= M3 primary). */
+    val accent = AingPair(AingRgb.hex(0x6346C4), AingRgb.hex(0xC9B8FF))
+    /** 주 단추 · 보낸 말풍선 · 체크 원 바탕 — 두 모드 같은 라벤더. */
+    val accentFill = AingPair.both(AingRgb.hex(0xC9B8FF))
+    /** 그룹 표지 · '나' 칩 · 틴트 단추 · 내 반응(면 위에 겹친 값 = M3 primaryContainer · secondaryContainer). */
+    val accentTint = AingPair(AingRgb.hex(0x6346C4, 0.1), AingRgb.hex(0xC9B8FF, 0.14))
+    /** 틴트 테 · 입력 중 테. */
+    val accentLine = AingPair(AingRgb.hex(0x6346C4, 0.3), AingRgb.hex(0xC9B8FF, 0.22))
+    /** accentFill 위 글자(잉크). */
+    val onAccentFill = AingPair(AingRgb.hex(0x33257A), AingRgb.hex(0x17122B))
+    /** 선택 탭 글자 · 기호 — 이름만 남긴 accent 별칭. */
+    val tabSelected = AingPair(AingRgb.hex(0x6346C4), AingRgb.hex(0xC9B8FF))
+    /** 내 줄 바탕. */
+    val mineHighlight = AingPair(AingRgb.hex(0x6346C4, 0.06), AingRgb.hex(0xC9B8FF, 0.07))
 
-    val working = AingPair(AingRgb.hex(0x127A51), AingRgb(0.35, 0.88, 0.63))
-    val workingDot = AingPair(AingRgb.hex(0x2FC47E), AingRgb(0.35, 0.88, 0.63))
-    val workingTint = AingPair(AingRgb.hex(0x2FC47E, 0.14), AingRgb(0.35, 0.88, 0.63, 0.14))
-    val offWork = AingPair(AingRgb.hex(0x666E7D), AingRgb(0.58, 0.68, 0.80))
-    val offWorkDot = AingPair(AingRgb.hex(0xA7B1C0), AingRgb(0.58, 0.68, 0.80))
-    val pending = AingPair(AingRgb.hex(0x9A5B00), AingRgb(1.0, 0.72, 0.33))
+    val working = AingPair(AingRgb.hex(0x107449), AingRgb.hex(0x7BE0B5))
+    val workingDot = AingPair(AingRgb.hex(0x2FC47E), AingRgb.hex(0x7BE0B5))
+    val workingTint = AingPair(AingRgb.hex(0x2FC47E, 0.14), AingRgb.hex(0x7BE0B5, 0.14))
+    /** 쉬는 중 · 근무 안 함 글자 = 글 2 값(색 없음). */
+    val offWork = AingPair(AingRgb.rgb255(36, 31, 48, 0.68), AingRgb.hex(0xFFFFFF, 0.58))
+    /** = 글 3 기호 값(점은 부품이 그리지 않는다). */
+    val offWorkDot = AingPair(AingRgb.rgb255(36, 31, 48, 0.4), AingRgb.hex(0xFFFFFF, 0.46))
+    val pending = AingPair(AingRgb.hex(0x935700), AingRgb(1.0, 0.72, 0.33))
     val pendingDot = AingPair(AingRgb.hex(0xFFA826), AingRgb(1.0, 0.72, 0.33))
     val pendingTint = AingPair(AingRgb.hex(0xFFA826, 0.16), AingRgb(1.0, 0.72, 0.33, 0.16))
-    val danger = AingPair(AingRgb.hex(0xC83238), AingRgb(1.0, 0.45, 0.46))
-    val dangerTint = AingPair(AingRgb.hex(0xC83238, 0.10), AingRgb(1.0, 0.45, 0.46, 0.08))
-    val aiToken = AingPair(AingRgb.hex(0x7A4FE0), AingRgb(0.72, 0.55, 1.0))
-    val badge = AingPair.both(AingRgb.hex(0xFF3B30))
+    /** 위험 · 기권 · 삭제 · 나가기 확인 · 오류 한 줄에만. */
+    val danger = AingPair(AingRgb.hex(0xBC2D33), AingRgb(1.0, 0.45, 0.46))
+    val dangerTint = AingPair(AingRgb.hex(0xBC2D33, 0.1), AingRgb(1.0, 0.45, 0.46, 0.1))
+    /** 빨강 채움 · 사진 위 흰 글자 · 기호(두 모드 흰색). */
+    val onDanger = AingPair.both(AingRgb.hex(0xFFFFFF))
+    /** AI 토큰 잔디 · 막대 = 강조. */
+    val aiToken = AingPair(AingRgb.hex(0x6346C4), AingRgb.hex(0xC9B8FF))
+    /** 숫자 배지 칠(= 강조). */
+    val badge = AingPair(AingRgb.hex(0x6346C4), AingRgb.hex(0xC9B8FF))
+    /** 배지 위 숫자(밝은 흰 · 어두운 잉크). */
+    val onBadge = AingPair(AingRgb.hex(0xFFFFFF), AingRgb.hex(0x17122B))
+    /** 줄 · 카드 · 탭 알약 눌림(위에 더함). 단추 · 알약은 불투명도 75%. */
+    val pressedOverlay = AingPair(AingRgb.hex(0x000000, 0.04), AingRgb.hex(0xFFFFFF, 0.06))
+    /** 막대 · 세그먼트 칠(글 아님). */
+    val barFill = AingPair(AingRgb.hex(0x8C74E4), AingRgb.hex(0xC9B8FF))
+    /** 밝은 판만 그림자 색(lift 두 겹) · 어두운 판 알파 0. */
+    val liftShadow = AingPair(AingRgb.rgb255(36, 31, 48, 0.05), AingRgb.hex(0x000000, 0.0))
+    /** 고른 탭 알약 · 세그먼트 고른 칸. */
+    val tabPill = AingPair(AingRgb.hex(0xE4DCF6), AingRgb.hex(0xFFFFFF, 0.12))
+    /** 안 고른 탭 글자 · 기호. */
+    val tabInkOff = AingPair(AingRgb.rgb255(36, 31, 48, 0.62), AingRgb.hex(0xFFFFFF, 0.66))
 
     // MARK: 순위 메달
     val gold = AingPair(AingRgb.hex(0xF5B700), AingRgb.hex(0xFFD24A))
@@ -166,16 +195,16 @@ object AingPalette {
 
     // MARK: 희귀 강조 — 뽑기 전용 내장 둘(황금 · 무지개). 칠 판정은 마감 한 곳(케이크는 희귀가 아니다 — 칠 없음).
     /** 금빛 **글자·기호**(메달 [gold] 는 원 바탕 전용 — 글자로 쓰면 라이트 1.8:1). 라이트는 같은 색상에 밝기만 내려 4.5:1, 다크는 메달 금과 같다. */
-    val goldText = AingPair(AingRgb(0.55, 0.41, 0.00), AingRgb.hex(0xFFD24A))
-    /** 무지개 일곱 빛(빨 → 보). 다크 = 맥 `GachaPalette.rainbowColors` 숫자 그대로(정본), 라이트 = 색상·채도비 그대로 밝기만 4.5:1 선까지 내린 값. */
+    val goldText = AingPair(AingRgb(0.53, 0.40, 0.00), AingRgb.hex(0xFFD24A))
+    /** 무지개 일곱 빛(빨 → 보). 다크 = 맥 `GachaPalette.rainbowColors` 숫자 그대로(정본), 라이트 = 색상·채도비 그대로 밝기만 4.5:1 선까지 내린 값(12-08 라벤더 안개 바탕에 맞춰 한 걸음 더). */
     val rainbowStops = listOf(
-        AingPair(AingRgb(0.63, 0.35, 0.40), AingRgb(1.00, 0.56, 0.64)),
-        AingPair(AingRgb(0.56, 0.40, 0.25), AingRgb(1.00, 0.72, 0.44)),
-        AingPair(AingRgb(0.47, 0.43, 0.20), AingRgb(1.00, 0.90, 0.43)),
-        AingPair(AingRgb(0.29, 0.47, 0.31), AingRgb(0.56, 0.90, 0.61)),
-        AingPair(AingRgb(0.29, 0.45, 0.59), AingRgb(0.49, 0.76, 1.00)),
-        AingPair(AingRgb(0.43, 0.40, 0.66), AingRgb(0.65, 0.61, 1.00)),
-        AingPair(AingRgb(0.54, 0.36, 0.59), AingRgb(0.91, 0.61, 1.00)),
+        AingPair(AingRgb(0.61, 0.34, 0.39), AingRgb(1.00, 0.56, 0.64)),
+        AingPair(AingRgb(0.54, 0.38, 0.24), AingRgb(1.00, 0.72, 0.44)),
+        AingPair(AingRgb(0.46, 0.42, 0.20), AingRgb(1.00, 0.90, 0.43)),
+        AingPair(AingRgb(0.28, 0.46, 0.30), AingRgb(0.56, 0.90, 0.61)),
+        AingPair(AingRgb(0.28, 0.43, 0.57), AingRgb(0.49, 0.76, 1.00)),
+        AingPair(AingRgb(0.41, 0.39, 0.64), AingRgb(0.65, 0.61, 1.00)),
+        AingPair(AingRgb(0.53, 0.35, 0.58), AingRgb(0.91, 0.61, 1.00)),
     )
     /** 희귀 받침(결과 줄 바탕)의 세기 — 금 14% 와 같다. */
     const val RARE_TINT_OPACITY = 0.14

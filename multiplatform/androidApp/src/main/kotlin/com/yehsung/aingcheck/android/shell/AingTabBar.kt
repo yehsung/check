@@ -6,7 +6,7 @@
 // iOS 막대와 다르고, 배지가 아이콘을 덮지 않게 자리를 직접 잡는다.
 //  · 기호: SF Symbols(clock.fill …) → Material Symbols 채움 짝(SfSymbols 표 — 같은 이름 대응). '나' 탭은 착용 캐릭터 초상 + 근무 링
 //    (CharacterTabIcon — 틴트 없음), 그림이 없으면 사람 기호로 접는다.
-//  · 색: 고른 탭 = tabSelected(colorScheme.secondary — iOS 탭 선택색, 라이트는 accent 와 같은 #1864CF), 안 고른 탭 = label2 를 카드 위에
+//  · 색: 고른 탭 = tabSelected(colorScheme.secondary — 12-08 새 디자인 라벤더 — 라이트 #6346C4 · 다크 #C9B8FF), 안 고른 탭 = label2 를 카드 위에
 //    겹친 회색(onSurfaceVariant). 파랑은 '선택'만 뜻한다(G §8-15 — ShellTabColorsTest).
 //  · 배지: 빨간 숫자(iOS 시스템 빨강 #FF3B30)를 기호 **오른쪽 위**에 얹는다 — 기호를 대신하지 않는다. 0 이면 없다.
 //  · 막대 면 = 유리(colorScheme.surfaceContainer) + 위 머리카락 선(separator). 높이 56dp(+ 제스처 영역 인셋), 칸마다 터치 56dp.
@@ -204,7 +204,7 @@ private fun AingTabItem(
     }
 }
 
-/** iOS 탭 배지: 빨간 둥근 칸 + 흰 숫자(최소 18dp 원, 숫자가 늘면 옆으로). */
+/** 탭 배지: 강조색 둥근 칸 + onBadge 숫자(최소 18dp 원, 숫자가 늘면 옆으로 — 12-08 새 디자인: 빨강은 위험에만). */
 @Composable
 private fun TabBadge(count: Int, modifier: Modifier) {
     Box(
@@ -216,7 +216,7 @@ private fun TabBadge(count: Int, modifier: Modifier) {
     ) {
         Text(
             "$count",
-            color = AingTheme.colors.onAccentFill, // 흰색(두 모드) — 셸은 색을 손으로 만들지 않는다(D5)
+            color = AingTheme.colors.onBadge, // 배지(강조 칠) 위 숫자 — 밝은 흰 · 어두운 잉크. 셸은 색을 손으로 만들지 않는다(D5)
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, letterSpacing = 0.sp),
             maxLines = 1,
         )

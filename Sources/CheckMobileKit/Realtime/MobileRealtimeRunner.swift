@@ -62,6 +62,8 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var mahjong: MahjongStore?
     /// 아잉 언덕 드라이브 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
     @ObservationIgnored package weak var hillDuel: HillDuelStore?
+    /// 아잉 박치기 축구 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
+    @ObservationIgnored package weak var bumpSoccer: BumpSoccerDuelStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
     /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
@@ -74,7 +76,7 @@ package final class MobileRealtimeRunner {
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
-        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal: true
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal, .bumpSoccerSignal: true
         default: false
         }
     }
@@ -264,6 +266,10 @@ package final class MobileRealtimeRunner {
             if effectLog.count > 50 { effectLog.removeFirst(effectLog.count - 50) }
             if Self.isDuelRoomGameSignal(effect) { duelRooms?.handleGameSignal() }
             switch effect {
+            case .bumpSoccerSignal:
+                // 아잉 박치기 축구 1:1. 신청 · 취소 · 거절 · 만료 · 수락 · 준비 · 시작 시각 · 판 끝이 이 초인종으로 온다(계약 §8).
+                // 코어가 합쳐 한 번 더 읽는다(`BumpSoccerDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 아래 알까기 가지와 같다.
+                bumpSoccer?.handleSignal()
             case .alkkagiSignal:
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).
@@ -312,6 +318,8 @@ package final class MobileRealtimeRunner {
                 mahjong?.realtimeDidJoin()
                 // 언덕 드라이브 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
                 hillDuel?.realtimeDidJoin()
+                // 박치기 축구 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
+                bumpSoccer?.realtimeDidJoin()
             case .drain:
                 // ★ take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다.
                 requestMessageActivity(now: now)

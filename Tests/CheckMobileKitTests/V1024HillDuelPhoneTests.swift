@@ -881,10 +881,13 @@ struct V1024HillDuelPhoneWiringTests {
         #expect(games.hillDuelEntryBlock == nil, "자기 입구는 막지 않는다(로비로 돌아가 판을 본다)")
         #expect(ChessPhoneText.busyTitle(.hillDuel) == "1:1 언덕 드라이브 대결 중이에요")
         #expect(games.wantsIdleTimerDisabled, "판 중 화면 꺼짐을 막지 않는다")
-        // 다른 여덟 입구(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 길건너 · 알까기 · 마작) **모두**가 언덕 판을 본다 — 위 셋은 값으로, 나머지는 소스로
-        // (주석을 걷은 코드 · 마지막 줄 꼴). ★ 기준선: 자기 입구 `hillDuelEntryBlock` 은 언덕 줄이 없다(자기를 막지 않는다).
+        // 다른 아홉 입구(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 길건너 · 알까기 · 마작 · 박치기 축구 1:1) **모두**가 언덕 판을 본다 — 위 셋은 값으로,
+        // 나머지는 소스로(주석을 걷은 코드 · if 꼴 또는 마지막 줄 꼴 — 1.0.25 에 박치기 축구가 언덕 뒤에 붙어 여덟 곳은 if 꼴이다).
+        // ★ 기준선: 자기 입구 `hillDuelEntryBlock` 은 언덕 줄이 없다(자기를 막지 않는다).
         let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesStore.swift").filter { !$0.isWhitespace }
-        #expect(code.components(separatedBy: "returnhasLiveHillDuelMatch?.hillDuel:nil").count - 1 == 8, "여덟 입구 중 언덕 1:1 판을 안 보는 곳이 있다")
+        let hillIf = code.components(separatedBy: "ifhasLiveHillDuelMatch{return.hillDuel}").count - 1
+        let hillReturn = code.components(separatedBy: "returnhasLiveHillDuelMatch?.hillDuel:nil").count - 1
+        #expect(hillIf + hillReturn == 9, "아홉 입구 중 언덕 1:1 판을 안 보는 곳이 있다(\(hillIf) + \(hillReturn))")
         let own = try #require(code.range(of: "packagevarhillDuelEntryBlock:GamesBusyGame?{"))
         let rest = code[own.upperBound...]
         let ownBody = rest[..<(rest.range(of: "packagevar")?.lowerBound ?? rest.endIndex)]

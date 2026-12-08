@@ -472,7 +472,17 @@ private func avFetches(_ host: String) -> Int {
         // (테트리스 상대 열 · 큐브/마작 자리 카드 · 길건너 띠 나/상대 · 대국 중 상대 카드)을 무대 부품으로 옮겼다. 65 − 6 = 59.
         // 위 '결과 카드 상대'는 실제로 대국 중 상대 카드였다. 무대 부품 호출은 `FaceRuleStageTests` 가 따로 센다(게임을 더하는 팀과
         // 이 숫자가 병합 때 부딪히지 않게 — 게임 창이 로비 줄을 더하면 이 숫자만 올린다).
-        #expect(avatars.count == 59, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 박치기 축구 1:1 로비 칸(BumpSoccerDuelPanel.swift)이 세 자리를 더했다(얼굴 규칙 59 위에)(신청할 사람 줄 · 받은 신청 · 보낸 신청). 59 + 3 = 62 — 판 무대 ·
+        // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
+        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
+        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
+        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
+                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
+                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
+                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
+        }
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,

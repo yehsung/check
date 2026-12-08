@@ -29,6 +29,10 @@ package enum GamesDestination: Hashable, Sendable {
     /// 아잉 언덕 드라이브 1:1 유령 경주(대표 #d_BUsrA9tavC4Q) — 로비 · 대기방 · 준비 · 3-2-1 · 판 · 결과 · 전적 · 순위를 **입구 하나**로 연다
     /// (화면이 코어 `screen` 으로 갈아 끼운다). 서버 문(`hill_duel_ios_min_build`)이 닫혀 있으면 카드가 서지 않는다.
     case hillDuel
+    /// 아잉 박치기 축구 1:1(되감기 실시간) + 컴퓨터와 연습 — 로비 · 대기방 · 준비 · 느린 연결 · 3-2-1 · 판 · 가림막 · 결과 · 전적 · 순위 · 연습을
+    /// **입구 하나**로 연다(화면이 코어 `screen` · 연습 모델로 갈아 끼운다). 서버 문(`bump_soccer_ios_min_build`)이 닫혀 있어도 카드는 선다 —
+    /// 연습은 서버 없이 돈다(RULES §3). 1:1 칸(받은 신청 · 사람 · 대기방)만 문이 열려야 선다.
+    case bumpSoccer
 }
 
 /// 지금 **사람과의** 판을 들고 있는 게임 — 한 사람 한 판(B8)의 까닭을 화면이 말할 수 있게 하는 값.
@@ -60,6 +64,8 @@ package enum GamesBusyGame: String, Equatable, Sendable, CaseIterable {
     case mahjong
     /// 아잉 언덕 드라이브 1:1. 서버 `game__busy_users()` 가 언덕 1:1 진행 판까지 본다(hill_duel 초안 — 다른 1:1 과 같은 조각 치환) — 클라는 아홉 방향을 막는다.
     case hillDuel
+    /// 아잉 박치기 축구 1:1. 서버 `game__busy_users()` 가 축구 active 판까지 본다(계약 §4.2 — 다른 1:1 과 같은 조각 치환) — 클라는 열 방향을 막는다.
+    case bumpSoccer
 
     /// 문구 표가 쓰는 짝(`ChessPhoneText.BusyGame`). 두 열거가 따로 있는 까닭: 이쪽은 **스토어 판정**이고
     /// 그쪽은 **문구 표**다(문구 표는 뷰·스토어를 모르는 자리라야 맥 스위트가 값으로 잰다). 옮기는 자리를
@@ -77,6 +83,7 @@ package enum GamesBusyGame: String, Equatable, Sendable, CaseIterable {
         case .alkkagi: return .alkkagi
         case .mahjong: return .mahjong
         case .hillDuel: return .hillDuel
+        case .bumpSoccer: return .bumpSoccer
         }
     }
 }
@@ -163,6 +170,21 @@ package final class GamesStore {
     /// 누름을 버린다(규칙 (10) — 출발 전 누름은 3-2-1 동안의 페달 값만). 손가락을 댄 채 3-2-1 로 넘어가면 그 손가락은 '누름'을 다시 내지 않는다
     /// (맥 키는 누른 채면 되풀이되지만 손가락은 한 번뿐) — 그래서 판 화면이 매 장 `syncHillDuelPedals()` 로 쥔 페달을 다시 건넨다.
     @ObservationIgnored package private(set) var hillDuelHeldPedals: Set<GamesHillPedal> = []
+    /// 아잉 박치기 축구 화면(로비 · 연습 · 1:1 판)이 떠 있다. `appDidBecomeActive` 가 이 값으로 갈린다 — 거짓인데 `windowDidShow()` 를
+    /// 부르면 **보이지 않는 판의 준비 보고**가 나간다(코어: 준비 = 창이 보일 때 첫 보고).
+    package private(set) var isBumpSoccerScreenVisible = false
+    /// 박치기 축구 1:1 판이 처음 진행 중으로 넘어간 순간(`onMatchStarted`) 앱이 뒤에 있어 화면을 못 쌓은 판 id — 돌아오면 그때 쌓는다
+    /// (언덕 `pendingHillDuelPresentID` 와 같은 까닭: 화면이 안 서면 준비 보고가 안 나가고 30초 뒤 no_show 로 닫힌다).
+    package private(set) var pendingBumpSoccerPresentID: String?
+    /// 컴퓨터와 연습(서버 없음 · 기기에 남는 값은 마지막 세기 하나 — RULES §3). 화면이 사라져도 판은 정지 상태로 남는다(다시 열면 이어하기).
+    /// 연습 입구 잠금(그룹 게임 막기)은 1:1 코어 `practiceLockReason` 한 곳에서 읽는다(맥 `controller.model.lockReason` 과 같은 배선) —
+    /// 로비 단추만 끄면 다른 길(다시 하기 · 시험 · 데모)이 막힌 연습을 연다.
+    @ObservationIgnored package lazy var soccerPractice: GamesSoccerPracticeModel = {
+        let model = GamesSoccerPracticeModel(defaults: self.context.storage.defaults)
+        let duel = self.context.bumpSoccer
+        model.lockReason = { [weak duel] in duel?.practiceLockReason }
+        return model
+    }()
     /// 방장이 방을 떠나려 한다 — 화면이 띄울 "방이 닫혀요" 확인(`rummyDepartureAllowed`).
     package private(set) var rummyDeparturePrompt: RummyCloseDecision?
     /// 수락하면 원래 가려던 곳으로 가는 일.
@@ -194,9 +216,11 @@ package final class GamesStore {
     /// 폰의 확성기·생일 선물이 통째로 멎는다. 내 판이 흐르는 동안 다른 탭에 있으면 배너를 보는 것이 맞다(체스와 같은 대접).
     package var isAnyMatchScreenVisible: Bool {
         if isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible
-            || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible { return true }
+            || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible || isBumpSoccerScreenVisible { return true }
         // 언덕 드라이브 1:1: 3-2-1 · 달리는 동안은 다른 탭에 있어도 미룬다(코어 `defersMegaphoneBanner` — 줄다리기 폰과 같은 대접).
         if context.hillDuel.defersMegaphoneBanner { return true }
+        // 박치기 축구 1:1: 3-2-1 · 판 중은 다른 탭에 있어도 미룬다(코어 `defersMegaphoneBanner` — 언덕 · 줄다리기 폰과 같은 대접).
+        if context.bumpSoccer.defersMegaphoneBanner { return true }
         // 아잉 마작: 이 기기가 연 판을 두는 중이면 다른 탭에서도 미룬다(코어 `defersMegaphoneBanner` — 연습판 · 이 기기 판만, 큐브와 같은 대접).
         if context.mahjong.defersMegaphoneBanner { return true }
         let rummy = context.rummy
@@ -349,6 +373,19 @@ package final class GamesStore {
             guard !match.otherDevice else { return }
             self?.presentHillDuelScreen()
         }
+        // 박치기 축구 1:1: 수락 응답(`respond` → `openWindow`)이 부르는 문 + 판이 처음 진행 중으로 넘어가는 순간(`onMatchStarted` — 내 신청이 수락됨 ·
+        // 대기방 참가). 폰은 **이 기기 판일 때만** 화면을 쌓는다 — 같은 계정 맥이 하는 판에 폰 화면을 빼앗지 않는다. 앱이 뒤에 있으면 판 id 를 적어 두고
+        // 돌아올 때 쌓는다(`bumpSoccerDidBecomeActive`). 연습 중이면 연습은 끝난다(RULES §2.12 '연습 중 [수락]을 누르면 연습이 끝난다').
+        context.bumpSoccer.presentWindow = { [weak self] in self?.presentBumpSoccerScreen() }
+        context.bumpSoccer.onMatchStarted = { [weak self] match in
+            guard let self, !match.otherDevice else { return }
+            self.soccerPractice.quit()
+            if self.isAppActive {
+                self.presentBumpSoccerScreen()
+            } else {
+                self.pendingBumpSoccerPresentID = match.id
+            }
+        }
         // 방 화면을 떠나는 길은 이 문 하나를 지난다(탭 막대 · 푸시 · 딥링크 · 위젯 · 탭 재선택).
         context.router.departureGuard = { [weak self] resume in self?.rummyDepartureAllowed(resume: resume) ?? true }
         // 방 화면이 설 때만 방 하트비트를 돌린다(`rummyScreenDidAppear`) — 어느 길로 화면 밖에 앉게 됐든(앱을 다시 켬 · 다른 게임 화면이 덮음) 모르는 사이 판돈이 걷히지 않는다.
@@ -490,6 +527,7 @@ package final class GamesStore {
             mahjong.refreshLobbyIfStale()
         }
         hillDuelDidBecomeActive()
+        bumpSoccerDidBecomeActive()
     }
 
     /// 언덕 드라이브 1:1 의 깨어남 — **판 상태를 다시 묻는다**(내린 동안 보고가 끊겼으면 서버가 15초 침묵 패로 닫았을 수 있다 — 옛 판을 그리지 않게).
@@ -521,6 +559,33 @@ package final class GamesStore {
         }
     }
 
+    /// 박치기 축구 1:1 의 깨어남 — **판 상태를 다시 묻는다**(내린 동안 자리 비움이 15초를 넘었으면 서버가 내 패로 닫았을 수 있다 — 옛 판을 그리지 않게).
+    ///  · 화면이 보이고 창이 서 있으면: 가림을 풀고(폴링 되살림) 초인종과 같은 조회 한 번(`handleSignal` — 판 state + 로비).
+    ///  · 화면이 보이는데 창이 안 섰으면: `windowDidShow()`(문 · 로비 · 판 state 를 그 자리에서 읽는다).
+    ///  · 화면은 없는데 판이 흐르면: 뒤에 있는 동안 시작된 이 기기 판이면 화면을 쌓고, 아니면 판 state 를 곧바로(`handleSignal`).
+    ///  · 그 밖: 가벼운 로비(코어가 문을 먼저 본다).
+    private func bumpSoccerDidBecomeActive() {
+        let duel = context.bumpSoccer
+        let pending = pendingBumpSoccerPresentID
+        pendingBumpSoccerPresentID = nil
+        if isBumpSoccerScreenVisible {
+            if duel.isWindowVisible {
+                duel.windowOcclusionDidChange(visible: true)
+                duel.handleSignal()
+            } else {
+                duel.windowDidShow()
+            }
+        } else if let match = duel.match, !match.isFinished {
+            if let pending, pending == match.id, !match.otherDevice {
+                presentBumpSoccerScreen()
+            } else {
+                duel.handleSignal()
+            }
+        } else {
+            duel.refreshLobbyIfStale()
+        }
+    }
+
     /// 장면이 앞에서 물러난다(`.inactive` — 전화 수신 · 제어 센터 · 앱 전환기). 도는 미니게임을 얼린다.
     /// 연결·폴링은 건드리지 않는다: 곧 돌아오는 일이 대부분이다(`MobileRootView.applyScenePhase`).
     package func sceneWillResignActive() {
@@ -528,6 +593,10 @@ package final class GamesStore {
         // 언덕 드라이브 1:1 페달 굳음 막기: 전화 · 제어 센터 · 앱 전환기가 손가락을 가져가면 `@GestureState` 가 놓음을 못 건넬 수 있다 —
         // 밟힌 채 남은 가속이 판이 끝날 때까지 차를 민다. 판은 멈추지 않는다(서버 시계) — 페달만 놓는다.
         releaseHillDuelPedals()
+        // 박치기 축구 누름 굳음 막기: 전화 · 제어 센터 · 앱 전환기가 손가락을 가져가면 `@GestureState` 가 놓음을 못 건넬 수 있다 —
+        // 눌린 채 남은 ◀ · ▶ 가 판이 끝날 때까지 아잉을 민다. 1:1 판은 멈추지 않는다(서버 시계) — 누름만 놓는다. 연습은 얼린다(RULES §3).
+        releaseSoccerButtons()
+        soccerPractice.pause()
     }
 
     /// 장면이 앞으로 왔다(`.inactive` 에서 돌아왔을 때도 온다). 얼어 있던 판의 상한을 재고 토큰을 챙긴다 — 자동으로 풀지는 않는다.
@@ -589,6 +658,14 @@ package final class GamesStore {
         if isHillDuelScreenVisible, context.hillDuel.isWindowVisible {
             context.hillDuel.windowOcclusionDidChange(visible: false)
         }
+        // 박치기 축구: 연습은 정지(불투명 가림막 — [이어하기] 3-2-1). 1:1 은 **멈추지 않는다** — 앱을 내린 동안이 자리 비움이다(RULES §2.5 · 한 판에
+        // 합쳐 15초를 넘으면 내 패). 내리기 직전 '잠깐 나감'(`reportAway`)을 보내 상대가 곧바로 가림막을 본다. 누름은 놓고, 폴링은 가림으로 쉰다.
+        soccerPractice.pause()
+        releaseSoccerButtons()
+        context.bumpSoccer.reportAway()
+        if isBumpSoccerScreenVisible, context.bumpSoccer.isWindowVisible {
+            context.bumpSoccer.windowOcclusionDidChange(visible: false)
+        }
     }
 
     package func reset() {
@@ -605,6 +682,10 @@ package final class GamesStore {
         isHillDuelScreenVisible = false
         pendingHillDuelPresentID = nil
         hillDuelHeldPedals = []
+        isBumpSoccerScreenVisible = false
+        pendingBumpSoccerPresentID = nil
+        soccerHeldButtons = []
+        soccerPractice.quit()
         mahjongDismissedMatchID = nil
         rummyFinalBoardMatchID = nil
         rummyDeparturePrompt = nil
@@ -701,7 +782,7 @@ package final class GamesStore {
     package var badgeCount: Int {
         gomokuIncomingCount + context.rummy.incomingInvites.count + context.reversi.visibleIncomingInvites.count
             + context.crossyDuel.visibleIncomingInvites.count + context.alkkagi.visibleIncomingInvites.count
-            + context.mahjong.visibleInvites.count + context.hillDuel.visibleInvites.count
+            + context.mahjong.visibleInvites.count + context.hillDuel.visibleInvites.count + context.bumpSoccer.visibleInvites.count
     }
 
     /// 만료 안 된 받은 오목 신청 수(오목 카드의 재료).
@@ -852,7 +933,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 오목 입구를 막는 까닭(없으면 nil). 서버도 막는다 — 오목 신청·수락이 `chess__busy` 를 본다(`GamesBusyGame` 머리말).
@@ -866,7 +948,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 테트리스 입구를 막는 까닭(없으면 nil). 테트리스는 **판돈이 걸린 실시간 판**이라 막는 쪽이 더 무겁다 —
@@ -879,7 +962,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 아잉 큐브 입구를 막는 까닭(없으면 nil) — 네 방향의 마지막 하나. 시작 검사가 세 게임의 진행 판을 보지만(서버), 판돈 걸린 판을 두는 중에
@@ -892,7 +976,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 아잉 뒤집기 입구를 막는 까닭(없으면 nil) — 다섯 방향의 마지막 하나. 서버도 막는다(`reversi_challenge`·`reversi_respond` 가 `game__busy_users` 를 본다) —
@@ -905,7 +990,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 1:1 길건너 입구 막기(폰 1.0.18) — 다른 다섯 1:1 중 하나가 흐르면 그 까닭을 먼저 말한다.
@@ -917,7 +1003,8 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 1:1 알까기 입구 막기(폰 1.0.18) — 다른 여섯 1:1 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 `chess__busy` 로 막는다).
@@ -929,7 +1016,8 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveMahjongSeat { return .mahjong }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 아잉 마작 입구 막기(폰 1.0.18) — 다른 일곱 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 시작 · 참가에서 막는다).
@@ -941,7 +1029,8 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
-        return hasLiveHillDuelMatch ? .hillDuel : nil
+        if hasLiveHillDuelMatch { return .hillDuel }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 언덕 드라이브 1:1 입구 막기 — 다른 여덟 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 신청 · 수락에서 `game__busy_users` 로 막는다).
@@ -953,13 +1042,39 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
-        return hasLiveMahjongSeat ? .mahjong : nil
+        if hasLiveMahjongSeat { return .mahjong }
+        return hasLiveBumpSoccerMatch ? .bumpSoccer : nil
     }
 
     /// 언덕 드라이브 1:1 진행 판(사람끼리뿐 — 연습이 없다). 들고 있는 안 끝난 판, 아니면 서버가 말한 진행 판 id(같은 계정 맥의 판 포함).
     /// 들고 있는 판이 그 id 이고 끝났으면 막지 않는다(결과 카드는 판이 아니다 — 로비의 id 는 20초 낡을 수 있다).
     package var hasLiveHillDuelMatch: Bool {
         let duel = context.hillDuel
+        if let match = duel.match, !match.isFinished { return true }
+        guard let active = duel.lobby?.me?.activeMatchId?.lowercased() else { return false }
+        if let match = duel.match, match.id == active, match.isFinished { return false }
+        return true
+    }
+
+
+    /// 박치기 축구 1:1 입구 막기 — 다른 여덟 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 신청 · 수락에서 `game__busy_users` 로 막는다).
+    /// 연습은 막지 않는다(서버가 모르는 판 — RULES §2.12 '연습 중에도 신청을 받을 수 있다').
+    package var bumpSoccerEntryBlock: GamesBusyGame? {
+        if hasLiveGomokuMatch { return .gomoku }
+        if hasLiveChessMatch { return .chess }
+        if hasLiveTetrisMatch { return .tetris }
+        if hasLiveRummyMatch { return .rummy }
+        if hasLiveReversiMatch { return .reversi }
+        if hasLiveCrossyDuelMatch { return .crossyDuel }
+        if hasLiveAlkkagiMatch { return .alkkagi }
+        if hasLiveMahjongSeat { return .mahjong }
+        return hasLiveHillDuelMatch ? .hillDuel : nil
+    }
+
+    /// 박치기 축구 1:1 진행 판(사람끼리뿐 — 연습은 서버 판이 아니다). 들고 있는 안 끝난 판, 아니면 서버가 말한 진행 판 id(같은 계정 맥의 판 포함).
+    /// 들고 있는 판이 그 id 이고 끝났으면 막지 않는다(결과 카드는 판이 아니다 — 로비의 id 는 20초 낡을 수 있다).
+    package var hasLiveBumpSoccerMatch: Bool {
+        let duel = context.bumpSoccer
         if let match = duel.match, !match.isFinished { return true }
         guard let active = duel.lobby?.me?.activeMatchId?.lowercased() else { return false }
         if let match = duel.match, match.id == active, match.isFinished { return false }
@@ -997,6 +1112,7 @@ package final class GamesStore {
         case .alkkagi: return GameBlockKey.alkkagi
         case .mahjong: return GameBlockKey.mahjong
         case .hillDuel: return GameBlockKey.hill
+        case .bumpSoccer: return GameBlockKey.bumpSoccer
         }
     }
 
@@ -1025,6 +1141,7 @@ package final class GamesStore {
         case .alkkagi: return hasLiveAlkkagiMatch
         case .mahjong: return hasLiveMahjongSeat || context.mahjong.practice != nil
         case .hillDuel: return hasLiveHillDuelMatch
+        case .bumpSoccer: return hasLiveBumpSoccerMatch || soccerPractice.isActive
         }
     }
 
@@ -1118,6 +1235,10 @@ package final class GamesStore {
         // 카드 · 배지도 문이 열려야 선다). 20초 스로틀 · 문은 10분 스로틀.
         syncHillDuelHiddenPeers()
         context.hillDuel.refreshLobbyIfStale()
+        // 박치기 축구 1:1 도 받은 신청 · 보낸 신청 · 진행 판 id 가 `bump_soccer_lobby` 로 온다. 코어가 **문을 먼저** 본다(닫혀 있으면 로비를 안 부른다 —
+        // 받은 신청 칩 · 배지도 문이 열려야 선다). 20초 스로틀 · 문은 10분 스로틀.
+        syncBumpSoccerHiddenPeers()
+        context.bumpSoccer.refreshLobbyIfStale()
     }
 
     /// 차단 거울: 메시지 탭의 차단 목록을 코어에 넘긴다(로비 사람 · 초대 · 공개 방이 코어에서 걸러진다 — 맥 `WorkTimerStore` 와 같은 길).
@@ -1460,6 +1581,96 @@ package final class GamesStore {
         router.selectedTab = .games
         router.popToRoot(.games)
         router.push(GamesDestination.crossyDuel, on: .games)
+    }
+
+    // MARK: 아잉 박치기 축구(1:1 + 컴퓨터와 연습)
+
+    package var bumpSoccer: BumpSoccerDuelStore { context.bumpSoccer }
+
+    /// 게임 탭의 박치기 축구 카드가 서는가 — **늘 선다**(연습은 서버 없이 돈다 · RULES §3 '로그아웃 · 오프라인에서도'). 문이 닫혀 있으면
+    /// 카드 안 1:1 칸(받은 신청 · 사람 · 대기방)만 숨는다(`visibleInvites` · 로비 화면이 `doorOpen` 을 본다).
+    package var showsBumpSoccerCard: Bool { true }
+
+    /// 1:1 칸(받은 신청 · 보낸 신청 · 대기방 · 사람 · 전적 · 순위)이 서는가 — 문이 열렸거나 이 기기가 두는 판이 흐르는 동안.
+    /// 되돌리기(계약 §11)로 판 중에 문이 닫혀도 진행 중 판으로 돌아갈 길은 남긴다(언덕 `showsHillDuelCard` 와 같은 까닭).
+    package var showsBumpSoccerDuel: Bool {
+        let duel = context.bumpSoccer
+        return duel.doorOpen || duel.holdsActivity
+    }
+
+    /// 차단 거울(맥 `WorkTimerStore` 의 `bumpSoccer.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길). 코어 id 는 소문자라 소문자로 맞춘다.
+    package func syncBumpSoccerHiddenPeers() {
+        let hidden = Set((context.links.messages?.hiddenBlockedPeerIDs ?? []).map { $0.lowercased() })
+        if context.bumpSoccer.hiddenPeerIDs != hidden { context.bumpSoccer.hiddenPeerIDs = hidden }
+    }
+
+    /// `isBumpSoccerScreenVisible` 을 **먼저** 적는다 — `openWindow` 가 `presentWindow` 를 부르고, 그 문이 "이미 보인다"를 봐야 화면을 또 쌓지 않는다.
+    /// 앱이 앞에 있을 때만 창을 세운다(`openWindow` → `windowDidShow` — 문 · 로비 · 판 state · **준비 보고의 문**). 뒤에 있으면 읽기만.
+    package func bumpSoccerScreenDidAppear() {
+        let duel = context.bumpSoccer
+        isBumpSoccerScreenVisible = true
+        pendingBumpSoccerPresentID = nil
+        syncBumpSoccerHiddenPeers()
+        if isAppActive {
+            duel.openWindow()
+        } else {
+            Task { await duel.refreshAll() }
+        }
+    }
+
+    /// 화면을 떠났다(뒤로 · 탭 바꿈 · 다른 화면이 덮음). **떠나기는 기권이 아니다**(맥 창 닫기와 같은 규칙 — 판은 흐르고 장 · 보고도 간다).
+    /// 끝난 판은 접는다(`windowDidClose` — 결과 카드를 다시 보지 않는다). 연습은 정지로 둔다(다시 열면 [이어하기]).
+    package func bumpSoccerScreenDidDisappear() {
+        guard isBumpSoccerScreenVisible else { return }
+        isBumpSoccerScreenVisible = false
+        releaseSoccerButtons()
+        soccerPractice.pause()
+        context.bumpSoccer.windowDidClose()
+    }
+
+    /// 판 화면을 쌓는다(수락 · 판 시작). 이미 보이면 아무것도 안 한다 — 같은 화면이 판 유무로 로비 ↔ 판을 갈아 끼운다.
+    private func presentBumpSoccerScreen() {
+        guard isAppActive, context.session.isSignedIn, !isBumpSoccerScreenVisible else { return }
+        let router = context.router
+        router.selectedTab = .games
+        router.popToRoot(.games)
+        router.push(GamesDestination.bumpSoccer, on: .games)
+    }
+
+    /// 손가락이 쥔 ◀ · ▶(화면 값 — 코어 `heldLeftKeys` · `heldRightKeys` 의 거울). 코어는 키를 안 받는 동안(준비 · 느린 연결)의 누름을 버린다 —
+    /// 손가락을 댄 채 3-2-1 로 넘어가면 그 손가락은 누름을 다시 내지 않으므로, 판 화면이 매 장 `syncSoccerButtons()` 로 다시 건넨다(언덕 페달과 같은 꼴).
+    @ObservationIgnored package private(set) var soccerHeldButtons: Set<GamesSoccerButton> = []
+
+    /// 단추 하나의 누름 · 놓음. ◀ · ▶ 는 누르고 있기, 점프 · 차기는 닿는 순간 한 번(놓음은 버린다). 1:1 판이 이 기기 판이면 코어로, 아니면 연습으로.
+    package func setSoccerButton(_ button: GamesSoccerButton, pressed: Bool) {
+        if pressed { soccerHeldButtons.insert(button) } else { soccerHeldButtons.remove(button) }
+        let duel = context.bumpSoccer
+        if let match = duel.match, !match.isFinished, !match.otherDevice {
+            switch button {
+            case .left: duel.setHeld(left: true, keyCode: GamesSoccerButton.leftCode, down: pressed)
+            case .right: duel.setHeld(left: false, keyCode: GamesSoccerButton.rightCode, down: pressed)
+            case .jump: if pressed { duel.pressJump() }
+            case .kick: if pressed { duel.pressKick() }
+            }
+        } else {
+            soccerPractice.setButton(button, pressed: pressed)
+        }
+    }
+
+    /// 쥔 ◀ · ▶ 를 코어에 다시 건넨다(키를 듣기 시작한 3-2-1 첫 장 — 코어가 앞서 버린 누름). 이미 같으면 아무것도 안 한다.
+    package func syncSoccerButtons() {
+        let duel = context.bumpSoccer
+        guard duel.takesKeys else { return }
+        let left = soccerHeldButtons.contains(.left), right = soccerHeldButtons.contains(.right)
+        if left != !duel.heldLeftKeys.isEmpty { duel.setHeld(left: true, keyCode: GamesSoccerButton.leftCode, down: left) }
+        if right != !duel.heldRightKeys.isEmpty { duel.setHeld(left: false, keyCode: GamesSoccerButton.rightCode, down: right) }
+    }
+
+    /// 모든 출구(장면 내림 · 앱 내림 · 화면 떠남 · 판 끝)에서 — 눌림을 놓는다(멱등).
+    package func releaseSoccerButtons() {
+        soccerHeldButtons = []
+        context.bumpSoccer.releaseKeys()
+        soccerPractice.releaseAll()
     }
 
     // MARK: 아잉 마작(폰 1.0.18)
@@ -1893,6 +2104,10 @@ package final class GamesStore {
         if isAlkkagiScreenVisible, hasLiveAlkkagiMatch { return true }
         // 아잉 마작: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 수 5초 + 예비 — 화면이 꺼지면 자리 비움이 된다).
         if isMahjongScreenVisible, context.mahjong.phase == .playing { return true }
+        // 박치기 축구 1:1: 이 기기가 두는 판이면 켠다(되감기 실시간 — 자동잠금이면 소켓이 내려가 자리 비움이 되고 15초면 진다).
+        // 다른 기기 판은 코어가 거짓을 준다(`holdsActivity`). 연습은 화면이 보이고 판이 돌 때만(정지 · 결과에서는 끈다).
+        if context.bumpSoccer.holdsActivity { return true }
+        if isBumpSoccerScreenVisible, soccerPractice.holdsActivity { return true }
         guard let match = context.gomoku.match else { return false }
         if context.gomoku.isAIMatch { return !match.isFinished && isGomokuScreenVisible }
         return !match.isFinished

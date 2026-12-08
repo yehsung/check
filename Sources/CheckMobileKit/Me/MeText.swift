@@ -557,6 +557,11 @@ package enum MeText {
             // 같은 이름이다(위 ① — 맥 사이드바 문 · 미션 줄이 이미 쓰는 기호). SF Symbols 1(2019 — macOS 10.15 · iOS 13)에 들어와 이 앱의
             // 바닥에서 산다(CoreGlyphs `name_availability.plist` · 시험이 `NSImage(systemSymbolName:)` 로 되묻는다).
             ("alkkagi", "circle.hexagongrid.fill"),
+            // '아잉 박치기 축구'(서버 `daily_bump_soccer`, sort 140 · 계약 §10). 폰 게임 카드 · 맥 문 기호와 같은 이름
+            // (`GamesSoccerText.entrySymbol` — SF Symbols 3 · iOS 15 · macOS 12 부터라 이 앱의 바닥에서 산다). 없으면 별로 떨어진다.
+            // 보조 문장 표(`phonePlayableMacFirstGames`)에는 안 넣는다 — 서버 detail 이 `''` 다(계약 §1 '맥 먼저 문구 여부는 출시 때').
+            // 출시 때 '맥에서 할 수 있어요'를 싣기로 하면, 아이폰 1:1 문(`bump_soccer_ios_min_build`)이 열린 판에서 여기에 더한다.
+            ("bump_soccer", "soccerball"),
         ]
         return table.first { $0.game == game }?.symbol ?? missionFallbackIcon
     }

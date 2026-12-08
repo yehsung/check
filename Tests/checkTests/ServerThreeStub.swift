@@ -40,13 +40,15 @@ final class ServerThreeStub: URLProtocol, @unchecked Sendable {
         return sent[host] ?? []
     }
 
-    static func service(_ host: String) -> SupabaseWorkService {
+    /// `identity` 는 맥 기기 등록 시험만 준다(정체가 없으면 등록 · 로그아웃 때 줄 지우기가 없다).
+    static func service(_ host: String, identity: AingClientIdentity? = nil) -> SupabaseWorkService {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [ServerThreeStub.self]
         return SupabaseWorkService(
             projectURL: URL(string: "http://\(host)")!,
             anonKey: "anon-test-key",
-            session: URLSession(configuration: configuration)
+            session: URLSession(configuration: configuration),
+            clientIdentity: identity
         )
     }
 

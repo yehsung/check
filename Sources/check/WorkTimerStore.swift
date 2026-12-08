@@ -1494,6 +1494,33 @@ final class WorkTimerStore {
     @ObservationIgnored var megaphoneBannerLastDeferred = false
     /// 맥 기기 등록 장부(그룹 개편 판 1 §3-1 'macos' — 실행 동안만). 배선은 `WorkTimerStoreDeviceRegistration.swift`.
     @ObservationIgnored var macDeviceRegistration = MacDeviceRegistrationLedger()
+    /// 운영체제가 준 이 맥의 이름 · 모델 · 판(A45 12-08 `device_describe`). 시험이 갈아 끼우는 이음새 — 시험 실행은 등록 자체가 없다.
+    /// 시험 실행은 기본값이 nil 이다 — 이 맥의 실제 이름이 시험 막이 본문에라도 실리지 않게(시험은 값을 직접 꽂는다).
+    @ObservationIgnored var macDeviceDescriber: () -> SignedInDeviceDescription? = {
+        CheckPanelVisibility.isRunningTests ? nil : MacDeviceDescription.current()
+    }
+
+    // MARK: 로그인한 기기(A45 12-08) — 로직은 `WorkTimerStoreSignedInDevices.swift`, 저장 프로퍼티만 여기
+    //
+    // 이 목록은 `client_devices` 만 본다 — 근무 기기 · 토큰 집계 기기 · AI 리밋 기기 고르개와 섞지 않는다. 전부 계정에 묶인다.
+
+    /// 받은 목록(이 기기가 맨 앞).
+    var signedInDevices: [SignedInDevice] = []
+    /// 목록을 한 번이라도 받았나(`ok`). 이것이 참일 때만 계정 칸에 '로그인한 기기 · N대' 줄이 선다.
+    var signedInDevicesLoaded = false
+    /// 서버에 함수가 없다(404 · PGRST202 — 되돌린 서버). 줄 · 화면을 숨긴다.
+    var signedInDevicesMissing = false
+    /// 차단 · 계정 › 로그인한 기기(하위 화면).
+    var showsSignedInDevicesInSettings = false
+    /// [빼기]를 눌러 확인을 연 줄(기기 id). 한 번에 하나.
+    var signedInDeviceConfirmID: String?
+    /// 빼는 중인 줄(기기 id). 한 번에 하나 — 빼는 동안 다른 [빼기]는 잠긴다.
+    var signedInDeviceRemovingID: String?
+    /// 화면 맨 위 안내 한 줄과 그 색(실패면 빨강).
+    var signedInDevicesNotice: String?
+    var signedInDevicesNoticeIsError = false
+    /// 늦게 온 옛 목록이 새 목록을 덮지 않게 하는 차례 번호.
+    @ObservationIgnored var signedInDevicesSerial = 0
 
     /// 미션 보상 연출 싱크. onReactionTrigger 와 **따로 둔 이유**: 그쪽은 `shouldBeVisible` 게이트를 지나므로
     /// 캐릭터를 숨긴 사용자에게는 아무것도 안 뜬다. 보상은 서버가 재화를 이미 올렸고 되돌릴 수 없으므로
@@ -4772,6 +4799,12 @@ extension WorkTimerStore {
         resetFeedbackShotState()
         // 제보 답장 이력(B15 12-08)도 계정에 묶인다 — 이력 · 초안 · 보내는 중 · 안내를 모두 비운다.
         resetFeedbackThreadState()
+        // 로그인한 기기(A45 12-08)도 계정에 묶인다. 그리고 맥 기기 등록 장부를 푼다(계약 맥 몫 필수 ①) — 같은 실행에서 다시 로그인하면
+        // 그 로그인으로 다시 등록해야 줄의 로그인 고리가 새 로그인을 가리킨다(안 풀면 목록에 '로그아웃됨'으로 보이고 원격으로 빼도 안 끊긴다).
+        resetSignedInDevicesState()
+        macDeviceRegistration.settledUserID = nil
+        macDeviceRegistration.lastAttemptUserID = nil
+        macDeviceRegistration.lastAttemptAt = .distantPast
         // 신고 관리 칸(v0.3.34)도 계정에 묶인다 — 신고 목록은 남이 쓴 글(상세·신고된 메시지 원문)이고 미해결 건수는 메뉴바 점을 켠다.
         resetReportAdminState()
         insightsWeekKey = nil

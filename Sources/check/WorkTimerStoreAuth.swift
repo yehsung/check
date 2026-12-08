@@ -1147,7 +1147,13 @@ extension WorkTimerStore {
         sessionGeneration += 1
 
         if notifyServer, let accessToken = session?.accessToken {
+            // A45(12-08 계약 맥 몫 권장 ②): 로그아웃 전에 이 맥의 기기 줄을 지운다 — 등록 장부 풀기(`clearPersistedSession`)와 짝이다.
+            // 등록하지 않는 실행(빌드 모름 · 기기 신원 없음)은 지우지도 않는다. 실패는 버린다(로그아웃은 그대로 간다).
+            let releaseID = macDeviceRegistrationInstallationID
             Task {
+                if let releaseID {
+                    _ = try? await service.releaseDeviceRegistration(accessToken: accessToken, installationID: releaseID)
+                }
                 await service.signOut(accessToken: accessToken)
             }
         }

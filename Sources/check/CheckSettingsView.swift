@@ -1350,6 +1350,8 @@ struct CheckSettingsPaneView: View {
                 CheckRemoteScannerSettingsPage(store: store)
             case (.account, .accountDeletion?):
                 CheckAccountDeletionSettingsPage(store: store, embedded: true)
+            case (.account, .signedInDevices?):
+                CheckSignedInDevicesSettingsPage(store: store)
             default:
                 paneBody
             }
@@ -1550,6 +1552,11 @@ struct CheckSettingsPaneView: View {
             SettingsGroupHeader(title: SettingsPaneCopy.accountHeader)
                 .padding(.top, 16)
             SettingsGroup {
+                // A45(12-08): 목록을 받은 뒤에만 선다(처음 받기 전 · 되돌린 서버면 이 묶음은 지금 그대로).
+                if store.signedInDevicesMenuShown {
+                    SignedInDevicesSettingsEntryRow(store: store)
+                    SettingsHairline()
+                }
                 HStack(spacing: 12) {
                     SettingsRowLabel(title: AccountDeletionText.entry, tip: SettingsPaneCopy.deleteTip)
                     Spacer(minLength: 8)

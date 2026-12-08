@@ -61,6 +61,8 @@ enum SettingsSubpage: Equatable, Sendable {
     case remoteScanner
     /// 차단 · 계정 › 계정 삭제(로그인한 사람). 그룹 동의 덮개도 같은 화면을 쓴다.
     case accountDeletion
+    /// 차단 · 계정 › 로그인한 기기(A45 12-08).
+    case signedInDevices
 }
 
 extension WorkTimerStore {
@@ -68,6 +70,7 @@ extension WorkTimerStore {
     /// 따로 저장하면 두 원천이 갈린다.
     var settingsSubpage: SettingsSubpage? {
         if showsAccountDeletionInSettings { return .accountDeletion }
+        if showsSignedInDevicesInSettings { return .signedInDevices }
         if showsRemoteScannerInSettings { return .remoteScanner }
         return nil
     }
@@ -77,13 +80,18 @@ extension WorkTimerStore {
         guard !pane.needsSession || session != nil else { return }
         if settingsSubpage != nil { closeSettingsSubpages() }
         if settingsPane != pane { settingsPane = pane }
-        if pane == .account { openBlockedPeopleSettings() }
+        if pane == .account {
+            openBlockedPeopleSettings()
+            // A45(12-08): '로그인한 기기 · N대' 줄은 목록을 받은 뒤에만 선다 — 이 칸을 열 때 한 번 묻는다.
+            loadSignedInDevices()
+        }
     }
 
     /// 하위 화면 둘을 닫는다(창을 열 때 · 닫을 때 · 칸을 옮길 때).
     func closeSettingsSubpages() {
         closeRemoteScannerSettings()
         closeAccountDeletionSettings()
+        closeSignedInDevicesSettings()
     }
 }
 

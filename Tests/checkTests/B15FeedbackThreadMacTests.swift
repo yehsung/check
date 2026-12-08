@@ -71,10 +71,16 @@ private func b15Bitmap(_ store: WorkTimerStore) throws -> NSBitmapImageRep {
     return try #require(CheckRenderSettle.bitmap(view, scale: 2), "팝오버를 못 그렸다")
 }
 
-private func b15SameBytes(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Bool {
-    guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh, a.bytesPerRow == b.bytesPerRow,
-          let left = a.bitmapData, let right = b.bitmapData else { return false }
-    return memcmp(left, right, a.bytesPerRow * a.pixelsHigh) == 0
+/// 눈에 같은 그림(크기 같고 채널 차 ≤2 — 호출 사이 디더 Δ1 은 넘긴다 · `CheckRenderDiff`).
+private func b15LooksSame(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Bool {
+    guard let left = a.cgImage, let right = b.cgImage else { return false }
+    return CheckRenderDiff(left, right)?.looksSame == true
+}
+
+/// 눈에 다른 그림(크기가 다르거나 Δ>8 픽셀이 40 이상).
+private func b15LooksDifferent(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> Bool {
+    guard let left = a.cgImage, let right = b.cgImage else { return false }
+    return CheckRenderDiff(left, right)?.looksDifferent == true
 }
 
 private func b15ThreadRequests(_ host: String) -> [ServerThreeStub.Sent] {
@@ -114,7 +120,7 @@ struct B15FeedbackThreadMacTests {
         let withBook = try b15Bitmap(store)
         store.feedbackThreadBook = nil
         let withoutBook = try b15Bitmap(store)
-        #expect(b15SameBytes(withBook, withoutBook), "스위치가 꺼졌는데 '내가 보낸 제보' 그림이 지금과 다르다")
+        #expect(b15LooksSame(withBook, withoutBook), "스위치가 꺼졌는데 '내가 보낸 제보' 그림이 지금과 다르다")
     }
 
     @Test("켜짐: 줄이 서고 펼치면 칸 · 빈 칸이면 잠김 · 보내면 한 번 · 걷은 글 · 줄 붙음 · 칸 비움 · 다시 열림이면 상태 칩")
@@ -135,7 +141,7 @@ struct B15FeedbackThreadMacTests {
         #expect(store.feedbackFollowUpComposerShown(forReport: b15A))
         #expect(!store.canSendFeedbackFollowUp(forReport: b15A), "빈 칸이면 잠김")
         let expanded = try b15Bitmap(store)
-        #expect(!b15SameBytes(collapsed, expanded), "펼쳤는데 그림이 그대로다(칸이 안 섰다)")
+        #expect(b15LooksDifferent(collapsed, expanded), "펼쳤는데 그림이 그대로다(칸이 안 섰다)")
         #expect(Double(expanded.pixelsHigh) / 2 <= 700, "펼친 칸이 팝오버 상한 700pt 를 넘었다")
 
         store.setFeedbackFollowUpDraft("\n  아직 그대로예요 \t", forReport: b15A)

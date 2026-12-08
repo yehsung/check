@@ -267,6 +267,49 @@ struct A46GroupChatHideMacTests {
         #expect(!store.canHideGroupChatMessage(message(store, 40)!) && store.canUnhideGroupChatMessage(message(store, 40)!))
     }
 
+    @Test("가린 이를 말하지 않은 답(옛 서버) — 운영자 가림 자리표로 둔다(그룹장이 풀 수 있다고 내세우지 않는다)")
+    func doneWithoutKindIsAdmin() async {
+        let host = "a46-nokind"
+        let store = hideStore(host, messages: [A46.message(42, from: F.junho, name: "준호")]) { call, _ in
+            call.rpc == "team_chat_hide" ? A46.hideReply("ok", hidden: true) : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        #expect(await store.setGroupChatMessageHidden(teamID: F.teamA, messageID: 42, hidden: true))
+        #expect(message(store, 42)?.hidden == true && message(store, 42)?.hiddenKind == .admin)
+        #expect(GroupChatHideRules.placeholder(message(store, 42)!) == "운영자가 가린 글이에요")
+        #expect(!store.canUnhideGroupChatMessage(message(store, 42)!))
+    }
+
+    @Test("겹쳐 누름 — 날아가는 동안 같은 글은 한 번만 보내고 메뉴 · 확인 카드도 안 선다")
+    func noDoubleSend() async {
+        let host = "a46-double"
+        let store = hideStore(host, messages: [A46.message(43, from: F.junho, name: "준호")]) { call, _ in
+            call.rpc == "team_chat_hide" ? A46.hideReply("ok", hidden: true, kind: "leader") : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        let first = Task { @MainActor in await store.setGroupChatMessageHidden(teamID: F.teamA, messageID: 43, hidden: true) }
+        await Task.yield()
+        #expect(store.groupChat.hidingIDs.contains(43))
+        #expect(!store.canHideGroupChatMessage(message(store, 43)!), "날아가는 글에 메뉴가 섰다")
+        #expect(await store.setGroupChatMessageHidden(teamID: F.teamA, messageID: 43, hidden: true) == false)
+        #expect(await first.value)
+        #expect(rpcCount(host, "team_chat_hide") == 1, "같은 글을 두 번 보냈다")
+        #expect(store.groupChat.hidingIDs.isEmpty)
+    }
+
+    @Test("확인 카드 — 판정이 막은 글(그룹원 · 운영자 가림 자리표)에는 서지 않는다")
+    func confirmNeedsPermission() {
+        let member = hideStore("a46-ask-member", role: "member", messages: [A46.message(44, from: F.junho, name: "준호")])
+        defer { groupScreenStopLoops(member) }
+        member.askGroupChatHide(message(member, 44)!, hiding: true)
+        #expect(member.groupChat.hideConfirm == nil)
+        let owner = hideStore("a46-ask-admin", messages: [A46.message(45, from: F.junho, name: "준호", hidden: true, kind: "admin")])
+        defer { groupScreenStopLoops(owner) }
+        owner.askGroupChatHide(message(owner, 45)!, hiding: false)
+        owner.askGroupChatHide(message(owner, 45)!, hiding: true)
+        #expect(owner.groupChat.hideConfirm == nil)
+    }
+
     @Test("취소 — 카드만 내리고 아무것도 안 보낸다 · 방을 닫으면 카드도 내린다")
     func cancelAndClose() {
         let host = "a46-cancel"
@@ -432,7 +475,7 @@ struct A46GroupChatHideMacTests {
                                                      perform: { picked += 1 })]
         let menu = view.bubbleMenu()
         #expect(menu.items.map(\.title) == [ChatBubbleMenuText.copy, GroupReportCopy.chatAction, "가리기"])
-        let hide = menu.items[2]
+        guard let hide = menu.items.first(where: { $0.title == "가리기" }) else { return }
         _ = hide.target?.perform(hide.action, with: hide)
         #expect(picked == 1)
     }

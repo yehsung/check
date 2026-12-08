@@ -745,7 +745,27 @@ extension V04xxBumpSoccerMacK5Tests {
         let dBoard = drawn.differs(from: lie, in: board), dClock = drawn.differs(from: lie, in: clockChip)
         print("[박치기 12-08] 결과 기다리는 다시 켠 앱 — 점수판 갈림 \(dBoard) · 시계 \(dClock)")
         #expect(dBoard > 40 && dClock > 20, "'—' 가 안 그려졌다(점수판 \(dBoard) · 시계 \(dClock))")
-        _ = try bk5Panel(revived, "18-restart-waiting-unknown")
+        // 가운데 카드(12-08 · 세 기기 같은 글): 기권 답을 기다리는 동안은 결과 기다림 — 최종 보고 뒤 다시 켠 앱(final_sent)과 같은 두 줄.
+        #expect(m.lostStateResignSent, "기권(lost_state)을 낸 판인데 판 값에 안 실렸다")
+        #expect(BumpSoccerDuelText.waitingLine(m) == BumpSoccerDuelText.resultChecking, "가운데 카드 — \(BumpSoccerDuelText.waitingLine(m))")
+        #expect(BumpSoccerDuelText.waitingSubline(m) == BumpSoccerDuelText.resultSoon, "아랫줄 — \(BumpSoccerDuelText.waitingSubline(m) ?? "-")")
+        #expect(revived.screen == .waiting, "가운데 카드 자리가 아니다 — \(revived.screen)")
+        // 다음 판 조회(state 다시 적용)에도 남는다 — 판 값은 state 마다 새로 짓는다.
+        await revived.refreshState(matchID: m.id)
+        #expect(revived.match?.lostStateResignSent == true, "판 조회 한 번에 결과 기다림이 풀렸다")
+        let waitingPanel = try bk5Panel(revived, "18-restart-waiting-unknown")
+        // ★ 기준선: 같은 판에서 기권 깃발만 끄면 옛 글 '곧 시작해요' · '…시작돼요'(다시 켠 앱이 결과를 기다리는데 판이 시작된다고 했다).
+        var plain = try #require(revived.match)
+        plain.lostStateResignSent = false
+        #expect(BumpSoccerDuelText.waitingLine(plain) == BumpSoccerDuelText.getReady)
+        #expect(BumpSoccerDuelText.waitingSubline(plain) == BumpSoccerDuelText.matchStarted(plain.opponentName))
+        revived.match = plain
+        let plainPanel = try bk5Panel(revived, nil)
+        let canvasRect = BumpSoccerWindowLayout.canvasRect
+        let card = CGRect(x: canvasRect.minX + 60, y: canvasRect.midY - 70, width: canvasRect.width - 120, height: 140)
+        let dCard = waitingPanel.differs(from: plainPanel, in: card)
+        print("[박치기 12-08] 결과 기다리는 다시 켠 앱 — 가운데 카드 갈림 \(dCard)")
+        #expect(dCard > 1_000, "가운데 카드 글이 안 바뀌었다(\(dCard))")
         a.reset()
         revived.reset()
     }

@@ -262,6 +262,11 @@ package final class GamesStore {
     /// 화면이 **이미 보이면** 여기 남기지 않는다(`routeStep(for:)` 이 코어에 바로 넘긴다).
     package var pendingGomokuFocusID: String?
 
+    /// 〔1.0.25 · B06〕 알림으로 연 대결 신청이 이미 끝났을 때의 한 줄(게임 탭 위 · `GamesDuelInviteProbe.swift`). 화면이 3초 뒤 지운다.
+    package var duelInviteNotice: String?
+    /// 그 확인 작업(새 알림 · 로그아웃이 접는다).
+    @ObservationIgnored var duelInviteProbe: Task<Void, Never>?
+
     /// 데모 전용: 시작 라우트가 체스 장면(`games/chess/…`)이라 게임 탭이 체스를 쌓아야 한다.
     /// 앱 모델이 세우고(`MobileAppModel.openDemoRouteIfNeeded`) 게임 탭이 **한 번** 꺼내 쓴다.
     /// `#if DEBUG` 로 감싸지 않은 까닭: **Bool 한 칸**이라 Release 바이너리에 데모 타입 이름을 들이지 않고
@@ -670,6 +675,9 @@ package final class GamesStore {
 
     package func reset() {
         miniGames.reset()
+        duelInviteProbe?.cancel()
+        duelInviteProbe = nil
+        duelInviteNotice = nil
         gameBlocksReadAt = nil
         isGomokuScreenVisible = false
         isChessScreenVisible = false
@@ -2193,9 +2201,12 @@ package final class GamesStore {
             guard gomokuEntryBlock == nil, duelGroupLock(.gomoku) == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: id)
             return .push(.gomoku)
-        case .duelInvite(let game, _):
-            return Self.duelInviteStep(game, blockedBy: duelEntryBlock(game),
-                                       groupLocked: duelGroupLock(Self.busyGame(game)) != nil)
+        case .duelInvite(let game, let matchID):
+            let step = Self.duelInviteStep(game, blockedBy: duelEntryBlock(game),
+                                           groupLocked: duelGroupLock(Self.busyGame(game)) != nil)
+            // 〔1.0.25 · B06〕 그 게임 화면을 쌓을 때만 그 신청이 살아 있는지 묻는다(막혀서 첫 화면에 서면 카드가 까닭을 말한다).
+            if case .push = step { startDuelInviteProbe(game, matchID: matchID) }
+            return step
         default:
             return nil
         }

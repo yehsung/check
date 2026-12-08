@@ -186,9 +186,13 @@ struct MessagesListView: View {
                         .cardListPlainRow(top: 0, bottom: 4)
                 }
             }
-            // 내가 집중 중이면 목록 위 한 줄(대표 답 #d_6A32rmcoJZZd) — 입력줄 사유와 같은 문장("맥에서 집중을 끄면 보낼 수 있어요").
-            // 폰에는 [집중 끄기] 단추가 없다(대표 답 #d_ldP912RctnTt "안내만 (단추 없음)"). 맥에서 끈 값을 받으면 스스로 사라진다.
-            if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode) {
+            // 내가 집중 중이면 목록 위 한 줄(대표 답 #d_6A32rmcoJZZd). 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 이 폰에서 끌 수 있으면
+            // '집중을 끄면 보낼 수 있어요 [끄기]'(11-03 #d_ldP912RctnTt "안내만"을 뒤집음), 끌 수 없으면 옛 "맥에서 집중을 끄면…" 한 줄.
+            // 맥에서 끈 값을 받으면 스스로 사라진다.
+            if MessagesFocusRules.showsOffAction(myFocus: store.myFocusMode, canToggle: store.canToggleFocusMode) {
+                MessagesFocusOffRow(messages: store)
+                    .cardListPlainRow()
+            } else if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode) {
                 InlineNotice(text: focusNotice, kind: .info)
                     .cardListPlainRow()
             }

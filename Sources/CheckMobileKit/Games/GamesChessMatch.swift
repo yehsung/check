@@ -375,6 +375,9 @@ struct GamesChessMatchView: View {
         //   대국·결과가 **한 뷰**라 여기 한 줄이 둘을 다 덮는다(결과 카드는 같은 열에 선다).
         //   `toolbar(.hidden, for: .tabBar)` 를 직접 쓰는 것은 게임 폴더 계약으로 금지다 — 공용 수단만 쓴다.
         .hidesTabBar(for: .chessMatch)
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단(로봇 판엔 없다).
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: chrome.isRobotMatch, matchID: match.id),
+                           peerName: match.opponent.displayName)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 GamesNavTitle(title: GamesChessText.title) {

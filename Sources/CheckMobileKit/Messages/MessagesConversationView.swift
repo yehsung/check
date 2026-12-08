@@ -1368,7 +1368,8 @@ struct MessagesPhotoPreviewSheet: View {
                                 .lineLimit(4)
                         }
                     }
-                    if let notice = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
+                    if let notice = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID],
+                                                                     canToggleFocus: store.canToggleFocusMode) {
                         InlineNotice(text: notice, kind: .warning)
                     }
                     AingButton(store.isSending ? MessagePhotoText.sending : MessagePhotoText.previewSend, kind: .filled,

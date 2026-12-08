@@ -45,7 +45,7 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
     func listNoticeOnlyWhenOn() {
         #expect(MessagesFocusRules.listNotice(myFocus: true) == MessageNoticeText.senderFocused)
         #expect(MessagesFocusRules.listNotice(myFocus: true) == MessagesFocusBlock.myself.notice)
-        #expect(MessageNoticeText.senderFocused.contains("맥에서 집중을 끄면"), "폰엔 [집중 끄기] 단추가 없다(#d_ldP912RctnTt) — 문장이 맥을 가리켜야 한다")
+        #expect(MessageNoticeText.senderFocused.contains("맥에서 집중을 끄면"), "이 폰에서 끌 수 없는 서버(옛 서버 · 함수 없음)의 문장은 맥을 가리킨다 — 끌 수 있으면 [끄기] 줄(1.0.25 A03 · V1025FocusToggleTests)")
         #expect(MessagesFocusRules.listNotice(myFocus: false) == nil)
         #expect(MessagesFocusRules.listNotice(myFocus: nil) == nil, "모름은 막지 않으므로 말하지도 않는다")
     }
@@ -247,8 +247,8 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         #expect(list.contains("MessagesWorkingStrip(people: presence.working, focused: focused,"), "얼굴 띠에 집중을 안 넘긴다")
         #expect(list.contains("if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode)"), "목록 위 한 줄이 규칙을 안 지난다")
         #expect(list.contains("InlineNotice(text: focusNotice"), "목록 위 한 줄을 안 그린다")
-        // 집중 끄기 단추는 없다(대표 답 #d_ldP912RctnTt "안내만 (단추 없음)").
-        #expect(!code.contains("집중 끄기") && !code.contains("updateFocusMode("), "목록에 집중 끄기 단추가 생겼다")
+        // 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 [끄기]는 set_focus_mode 하나(V1025FocusToggleTests) — profiles PATCH(updateFocusMode) 길은 여전히 없다.
+        #expect(!code.contains("updateFocusMode("), "목록에 profiles PATCH 로 집중을 끄는 길이 생겼다")
 
         let row = try Self.block(of: "struct MessagesThreadRow: View", in: code)
         let rowBody = try Self.block(of: "var body: some View", in: row)

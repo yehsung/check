@@ -43,6 +43,9 @@ struct GamesAlkkagiMatchView: View {
             .padding(.bottom, MobileTheme.space2)
             .safeAreaInset(edge: .bottom, spacing: 0) { actionBar(alkkagi: alkkagi, state: state) }
             .hidesTabBar(for: .alkkagiMatch)
+            // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
+            .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: opponent.id, myID: nil, isRobot: false, matchID: state.id),
+                               peerName: opponent.displayName)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     GamesNavTitle(title: AlkkagiPhoneText.title) {

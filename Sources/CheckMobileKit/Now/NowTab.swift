@@ -45,6 +45,15 @@ struct NowTab: View {
                         }
                     }
                     // 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾)을 눌러 고른다(맥과 같은 모양).
+                    // 〔1.0.25 · F05〕 운영자 공지 한 장(제목 아래 · 업데이트 안내 위 — 안드로이드 판 10 과 같은 자리). 그룹 대상 공지는 내 그룹을 받은 뒤에만.
+                    if let card = store.appNotice.visibleNotice(myGroupIDs: store.context.links.groups?.myGroupIDsForNotice) {
+                        Section {
+                            AppNoticeCardView(card: card) {
+                                withAnimation(.snappy) { store.appNotice.dismiss(card.id) }
+                            }
+                            .cardSegmentRow(.single, padding: EdgeInsets())
+                        }
+                    }
                     if store.showsUpdateNotice {
                         Section {
                             NowUpdateNoticeRow(store: store)
@@ -54,6 +63,13 @@ struct NowTab: View {
                     if let notice = store.notice {
                         Section {
                             InlineNotice(text: notice, kind: .warning)
+                                .cardListPlainRow(top: 0, bottom: 0)
+                        }
+                    }
+                    // 〔1.0.25 · A03〕 오른쪽 위 [집중] 을 눌러 실패 · 거절했으면 그 이유 한 줄(다음 누름이 걷는다 — 안드로이드 제목 아래 InlineNotice).
+                    if let messages = store.context.links.messages, messages.canToggleFocusMode, let failed = messages.focusModeNotice {
+                        Section {
+                            InlineNotice(text: failed, kind: .error)
                                 .cardListPlainRow(top: 0, bottom: 0)
                         }
                     }
@@ -136,6 +152,14 @@ struct NowTab: View {
                 }
                 .navigationTitle(NowText.title)
                 .modifier(NowNavigationSubtitle(store: store, isCollapsed: isTitleCollapsed))
+                // 〔1.0.25 · A03〕 오른쪽 위 [집중](안드로이드 판 10 WP-17 B안 — 제목 오른쪽 위). 끌 수 없는 서버면 단추가 없다.
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if let messages = store.context.links.messages {
+                            NowFocusModeButton(messages: messages)
+                        }
+                    }
+                }
                 .overlay(alignment: .bottom) { NowUndoToast(store: store) }
                 .animation(.snappy, value: store.undoTodoID)
                 .sheet(isPresented: $isGoalSheetPresented) {

@@ -42,6 +42,10 @@ struct GamesCrossyDuelMatchView: View {
             Button(CrossyDuelPhoneText.confirmResign, role: .destructive) { Task { await duel.resign() } }
             Button(CrossyDuelPhoneText.keepPlaying, role: .cancel) {}
         }
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: store.crossyDuel.match?.opponent.id, myID: nil, isRobot: false,
+                                                            matchID: store.crossyDuel.match?.id),
+                           peerName: store.crossyDuel.match?.opponent.displayName ?? "")
     }
 
     // MARK: 머리(점수 · 남은 시간 · 상대)

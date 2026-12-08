@@ -68,9 +68,13 @@ struct MeSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             store.settingsDidAppear()
+            store.context.links.messages?.focusSettingsDidAppear()
             refreshAuthorization()
         }
-        .onDisappear { store.settingsDidDisappear() }
+        .onDisappear {
+            store.settingsDidDisappear()
+            store.context.links.messages?.focusSettingsDidDisappear()
+        }
         .onChange(of: scenePhase) { _, phase in
             // 설정 앱에서 알림을 켜고 돌아오면 바로 반영한다.
             if phase == .active { refreshAuthorization() }
@@ -230,6 +234,7 @@ struct MeSettingsView: View {
     /// 푸는 곳은 여기 하나다. 목록과 해제는 메시지 스토어가 쥔다(이 화면은 밀어 넣기만 한다).
     private var safetySection: some View {
         section(MeText.safetySection) {
+            focusModeRows
             InsetGroup {
                 GroupRow(divider: .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
                     Button {
@@ -256,6 +261,32 @@ struct MeSettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+    }
+
+    /// 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 '안전' 절 맨 위 '집중 모드' 스위치(안드로이드 판 10 `SafetySection` 과 같은 자리 · 글).
+    /// 이 폰에서 끌 수 있을 때만 선다(`MessagesStore.canToggleFocusMode`). 값을 모르면 끈 채 잠근다(지어내지 않는다) · 저장 중에도 잠근다.
+    /// 실패 · 거절이면 아래 한 줄. 켜고 끄는 길은 `set_focus_mode` 하나(profiles PATCH 아님).
+    @ViewBuilder
+    private var focusModeRows: some View {
+        if let messages = store.context.links.messages, messages.canToggleFocusMode {
+            let value = messages.myFocusMode
+            let notice = messages.focusModeNotice
+            InsetGroup {
+                GroupRow(divider: notice == nil ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
+                    toggleRow(
+                        title: MessagesFocusText.settingsTitle,
+                        detail: MessagesFocusText.settingsDetail,
+                        isOn: Binding(get: { value == true }, set: { on in Task { await messages.setMyFocusMode(on) } }),
+                        enabled: value != nil && !messages.isSavingFocusMode
+                    )
+                }
+                if let notice {
+                    GroupRow(divider: .none) {
+                        InlineNotice(text: notice, kind: .error)
+                    }
                 }
             }
         }
@@ -314,8 +345,10 @@ struct MeSettingsView: View {
                             }
                         }
                     }
-                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이 더 선다.
-                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true)
+                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이,
+                    // 〔1.0.25 · B02〕 그룹 문이 열렸으면 '가입 요청' · '가입 결과' 줄이 더 선다. 대결 신청 여덟은 늘 선다.
+                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true,
+                                                      groupsOpen: store.context.links.groups?.joinPushOpen == true)
                     ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
                         let isLast = index == kinds.count - 1 && !(!push.knowsPrefs && authorization.allowsDelivery) && push.prefsNotice == nil
                         GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {

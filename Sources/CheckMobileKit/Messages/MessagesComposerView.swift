@@ -33,7 +33,11 @@ struct MessagesComposerView: View {
         VStack(alignment: .trailing, spacing: 6) {
             // 입력칸 위 한 줄(1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(대표 요청 5 "미리 알 수 있게" — [보내기]가 흐린 까닭을 누르기 전에 말한다).
             // 전송 결과보다 앞인 까닭: 결과는 지난 일이고 사유는 지금 일이다(맥 `noticeLine` 과 같은 순서). 한 줄만 그린다 — 높이가 그대로다.
-            if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
+            // 〔1.0.25 · A03〕 내 집중이고 이 폰에서 끌 수 있으면 같은 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(안드로이드 판 10 WP-17).
+            if MessagesFocusRules.showsOffAction(myFocus: store.myFocusMode, canToggle: store.canToggleFocusMode),
+               store.focusBlock(for: peerID) == .myself {
+                MessagesFocusOffRow(messages: store)
+            } else if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
                 InlineNotice(text: line, kind: .warning)
             }
             if let counter {
@@ -239,7 +243,8 @@ private struct MessagesStickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
                     // 집중이 막고 있으면(1.0.17) 고르기 **전에** 그 사유가 선다(입력줄 사유 줄은 이 시트 뒤에 가린다). 고른 뒤의 한 줄보다 앞이다.
-                    if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice) {
+                    if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice,
+                                                                   canToggleFocus: store.canToggleFocusMode) {
                         InlineNotice(text: line, kind: .warning)
                     }
                     LazyVGrid(

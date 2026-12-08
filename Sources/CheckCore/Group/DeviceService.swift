@@ -14,17 +14,40 @@ import Foundation
 /// `register_device` · `set_push_prefs` 가 돌려주는 알림 종류별 켜짐. 모르는 키는 무시, 없는 키는 켜짐(서버 기본값).
 /// `teamChat`(그룹 대화방 알림, 판 1)은 **옵셔널**이다 — nil 이면 보낼 때 키가 빠져(지금 바이트 그대로) 옛 서버 · 옛 시험이 흔들리지
 /// 않고, 받을 때 키가 없으면 nil(= 켜짐, `isTeamChatOn`).
+/// 〔아이폰 1.0.25 · B02〕 가입 요청 · 가입 결과(g1_07 §11) · 대결 신청 일곱(체스 20261005160000 · 여섯 g1_07a §5b)도 같은 꼴의 옵셔널이다 —
+/// 서버 `set_push_prefs` 는 보낸 boolean 키만 **병합**하므로, 건드리지 않은 칸(nil)은 키째 빠져 서버 값이 그대로 남는다. 맥은 보내지 않는다(받기만).
 package struct PushPrefs: Codable, Equatable, Sendable {
     package var message: Bool
     package var gomokuInvite: Bool
     package var feedbackReply: Bool
     package var teamChat: Bool?
+    package var teamJoinRequest: Bool?
+    package var teamJoinResult: Bool?
+    package var chessInvite: Bool?
+    package var tetrisInvite: Bool?
+    package var reversiInvite: Bool?
+    package var crossyDuelInvite: Bool?
+    package var alkkagiInvite: Bool?
+    package var rummyInvite: Bool?
+    package var mahjongInvite: Bool?
 
-    package init(message: Bool = true, gomokuInvite: Bool = true, feedbackReply: Bool = true, teamChat: Bool? = nil) {
+    package init(message: Bool = true, gomokuInvite: Bool = true, feedbackReply: Bool = true, teamChat: Bool? = nil,
+                 teamJoinRequest: Bool? = nil, teamJoinResult: Bool? = nil, chessInvite: Bool? = nil, tetrisInvite: Bool? = nil,
+                 reversiInvite: Bool? = nil, crossyDuelInvite: Bool? = nil, alkkagiInvite: Bool? = nil, rummyInvite: Bool? = nil,
+                 mahjongInvite: Bool? = nil) {
         self.message = message
         self.gomokuInvite = gomokuInvite
         self.feedbackReply = feedbackReply
         self.teamChat = teamChat
+        self.teamJoinRequest = teamJoinRequest
+        self.teamJoinResult = teamJoinResult
+        self.chessInvite = chessInvite
+        self.tetrisInvite = tetrisInvite
+        self.reversiInvite = reversiInvite
+        self.crossyDuelInvite = crossyDuelInvite
+        self.alkkagiInvite = alkkagiInvite
+        self.rummyInvite = rummyInvite
+        self.mahjongInvite = mahjongInvite
     }
 
     package init(from decoder: Decoder) throws {
@@ -33,6 +56,15 @@ package struct PushPrefs: Codable, Equatable, Sendable {
         gomokuInvite = (try? c.decodeIfPresent(Bool.self, forKey: .gomokuInvite)) ?? true
         feedbackReply = (try? c.decodeIfPresent(Bool.self, forKey: .feedbackReply)) ?? true
         teamChat = try? c.decodeIfPresent(Bool.self, forKey: .teamChat)
+        teamJoinRequest = try? c.decodeIfPresent(Bool.self, forKey: .teamJoinRequest)
+        teamJoinResult = try? c.decodeIfPresent(Bool.self, forKey: .teamJoinResult)
+        chessInvite = try? c.decodeIfPresent(Bool.self, forKey: .chessInvite)
+        tetrisInvite = try? c.decodeIfPresent(Bool.self, forKey: .tetrisInvite)
+        reversiInvite = try? c.decodeIfPresent(Bool.self, forKey: .reversiInvite)
+        crossyDuelInvite = try? c.decodeIfPresent(Bool.self, forKey: .crossyDuelInvite)
+        alkkagiInvite = try? c.decodeIfPresent(Bool.self, forKey: .alkkagiInvite)
+        rummyInvite = try? c.decodeIfPresent(Bool.self, forKey: .rummyInvite)
+        mahjongInvite = try? c.decodeIfPresent(Bool.self, forKey: .mahjongInvite)
     }
 
     /// 그룹 대화방 알림이 켜져 있나(키가 없으면 켜짐 — 서버 기본값).

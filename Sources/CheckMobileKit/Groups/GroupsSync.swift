@@ -147,7 +147,12 @@ package final class GroupsSync {
 
     package func handle(_ signal: Signal) {
         switch signal {
-        case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
+        case .appConfig:
+            Task { [weak self] in
+                await self?.refreshBootstrap(joinsRunning: false)
+                // 〔1.0.25 · F05〕 켜는 날 · 되돌리는 날 운영자 공지도 다시 읽는다(스로틀 없음 — 안드로이드 `PhoneAppModel` 과 같은 자리).
+                self?.context.links.now?.appNotice.serverConfigDidChange()
+            }
         case .team:
             groups.mentionRostersMayHaveChanged()
             coalesce("groups") { await $0.refreshGroups() }
@@ -217,6 +222,7 @@ package final class GroupsSync {
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         groups.chatFormat = gates.groupChatFormat
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
+        groups.joinPushOpen = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
         // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).
@@ -582,6 +588,12 @@ package final class GroupsSync {
                                                     teamID: groupID, detail: detail)
                 case .profile(let userID):
                     return try await s.reportTarget(accessToken: a.accessToken, kind: .profile, reason: reason.rawValue, targetUserID: userID, detail: detail)
+                case .duelMatch(let userID, let matchID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelMatch, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: matchID, detail: detail)
+                case .duelRoom(let userID, let roomID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelRoom, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: roomID, detail: detail)
                 }
             } ?? nil
             return GroupsServerMapping.plain(response?.status)

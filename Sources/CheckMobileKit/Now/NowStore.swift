@@ -91,6 +91,8 @@ package final class NowStore {
 
     /// 코어 할 일 목록(파일 = App Group `todos.<uid>.json`). 로그아웃이면 `todos.local.json` 을 가리키고 동기화하지 않는다.
     package let todos: TodoListStore
+    /// 〔1.0.25 · F05〕 운영자 공지 카드(지금 탭 맨 위 한 장 — `AppNoticeStore`). 활성화 · 로그아웃을 이 스토어가 함께 넘긴다.
+    package let appNotice: AppNoticeStore
     @ObservationIgnored package let todoSync: TodoSync
     @ObservationIgnored package let todoScheduler: NowPausableScheduler
     /// 눌러서 고치는 중인 줄(서버 병합 보호 대상).
@@ -148,6 +150,7 @@ package final class NowStore {
         todos = list
         todoScheduler = scheduler
         teamJoin = NowTeamJoinStore(context: context)
+        appNotice = AppNoticeStore(context: context)
         todoSync = TodoSync(
             list: list,
             transport: NowTodoSyncTransport(context: context),
@@ -192,6 +195,8 @@ package final class NowStore {
         // 앱이 앞으로 왔다 = 폰 근무의 생존 신호(서버가 확인 알림 대기를 풀고 근무를 잇는다). 근무 중이 아니어도 보낸다 —
         // 응답이 "자리비움으로 끝났어요" 안내와 지금 근무의 출처(폰 · 맥)를 알려 준다.
         touchPhoneWorkIfNeeded(minimumInterval: Self.phoneTouchOnActiveSeconds)
+        // 〔1.0.25 · F05〕 운영자 공지 — 5분 스로틀(로그인 뒤 첫 활성화는 곧바로).
+        appNotice.appDidBecomeActive()
     }
 
     package func appDidEnterBackground() {
@@ -217,6 +222,7 @@ package final class NowStore {
         isSettlingTeam = false
         teamSettleSerial &+= 1
         teamJoin.reset()
+        appNotice.reset()
         groupBoardMembers = nil
         teamMembers = []
         personalWork = nil

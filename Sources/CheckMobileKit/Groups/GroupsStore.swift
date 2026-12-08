@@ -166,6 +166,10 @@ package final class GroupsStore {
     package private(set) var isVisible = false
     /// 처음 든 순서(서버 순서 그대로 — 옮기기 없음, 보완 (5)).
     package private(set) var items: [GroupChipItem] = []
+    /// 〔1.0.25 · F05〕 이 로그인에서 내 그룹 목록을 한 번이라도 받았다(빈 목록 포함). 운영자 공지의 그룹 대상 판정이 '아직 모름'과 '든 그룹 없음'을 가른다.
+    package private(set) var itemsLoaded = false
+    /// 〔1.0.25 · F05〕 운영자 공지 판정용 내 그룹 id(아직 못 받았으면 nil — 그룹 대상 공지는 그리지 않는다).
+    package var myGroupIDsForNotice: Set<String>? { itemsLoaded ? Set(items.map(\.id)) : nil }
     package private(set) var cards: [String: GroupCardState] = [:]
     package private(set) var selectedID: String?
     /// 메시지 탭 맨 위 '그룹 대화방' 묶음(마지막 글 시각 순).
@@ -261,6 +265,8 @@ package final class GroupsStore {
     package var teamChatOpen = false
     /// 확성기를 그룹 단위로 다루는가(group 모드 + 그룹 화면 문 — 맥 `megaphoneUsesGroups` 와 같은 술어). 메시지 탭 확성기 작성 · 지난 확성기가 읽는다.
     package var megaphoneByGroup = false
+    /// 〔1.0.25 · B02〕 그룹 문(group 모드 ∧ 그룹 화면) — 열려야 나 탭 설정에 '가입 요청' · '가입 결과' 알림 줄이 선다(그 알림은 group 모드에서만 온다).
+    package var joinPushOpen = false
     /// 〔1.0.24 · A46〕 대화방 [가리기] 문 — 대화방 문 ∧ `features.team_chat_hide`(이번 실행의 부트). 누구에게 보일지는 `GroupsRules.canHideMessage`.
     package var chatHideOpen = false
     /// 〔1.0.24 · A46〕 서버가 `team_chat_hide` 를 모른다(404 — 되돌림) · 그룹 모드가 아니라고 했다 — 이번 로그인 동안 메뉴를 닫는다.
@@ -397,6 +403,7 @@ package final class GroupsStore {
     /// 서버(또는 데모)에서 받은 목록을 넣는다. 고른 그룹은 저장한 값이 목록에 있으면 지키고, 없으면 처음 든 그룹으로.
     package func apply(items: [GroupChipItem], cards: [GroupCardState]) {
         self.items = items
+        if !itemsLoaded { itemsLoaded = true }
         self.cards = Dictionary(cards.map { ($0.groupID, $0) }, uniquingKeysWith: { _, new in new })
         let ids = Set(items.map(\.id))
         homes = homes.filter { ids.contains($0.key) }
@@ -772,6 +779,7 @@ package final class GroupsStore {
     /// 로그아웃 사슬(`MobileAppModel.sessionDidSignOut`). 다음 사람에게 앞 사람의 그룹·고른 그룹이 남지 않게 저장한 값도 지운다.
     package func reset() {
         items = []
+        itemsLoaded = false
         cards = [:]
         selectedID = nil
         chatRows = []
@@ -783,6 +791,7 @@ package final class GroupsStore {
         teamChatOpen = false
         chatFormat = .linksOnly
         megaphoneByGroup = false
+        joinPushOpen = false
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []

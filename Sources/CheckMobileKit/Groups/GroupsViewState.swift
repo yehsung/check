@@ -586,6 +586,10 @@ package enum GroupReportTarget: Equatable, Sendable {
     case chatMessage(groupID: String, messageID: Int64)
     /// 사람 신고 — 서버는 닿을 수 있는 사람만 받는다(아니면 invalid, §13-7 11-26). 차단보다 먼저 보낸다.
     case profile(userID: String)
+    /// 〔1.0.25 · F11〕 대결 판의 상대(`report_target('duel_match', p_target_user, p_ref = 판 id)`). 판 id 를 모르면 nil(사람만 싣는다).
+    case duelMatch(userID: String, matchID: String?)
+    /// 〔1.0.25 · F11〕 대기방 줄의 방장(`report_target('duel_room', p_target_user, p_ref = 방 id)`).
+    case duelRoom(userID: String, roomID: String?)
 }
 
 /// 신고 이유는 CheckCore `ContentReportReason`(spam · harassment · inappropriate · other) 그대로 쓴다 — 서버 `report_target` 과

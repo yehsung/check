@@ -321,8 +321,11 @@ struct TankSideInfo: Equatable, Sendable {
     /// "오늘 3위" · "오늘 기록 없음".
     var rankLine: String
     var hasRank: Bool
-    /// "최고 13번째 판 · 1:23.4" · nil(기록 없음).
-    var bestLine: String?
+    /// "최고 13번째 판 · 1:23.4" · 깬 판이 없으면 "최고 깬 판 없음"(아이폰 머리 줄 `GamesMiniGameText.bestLine` 과 같은 글 — 12-08 세 기기 맞춤).
+    var bestLine: String
+
+    /// 최고 한 줄 — 0 점도 `TankScoreText.score` 의 '깬 판 없음' 을 그대로 쓴다(맥만 '최고 기록 없음' 이던 것을 아이폰 글로 하나).
+    static func bestLine(_ best: Int) -> String { "최고 " + TankScoreText.score(best) }
     /// 점수를 못 올렸을 때 한 줄(있으면 조작 안내 자리를 빌린다 — 허브 하단 스트립과 같은 규약).
     var notice: String?
 }
@@ -1219,7 +1222,7 @@ struct TankStatusColumn: View, Equatable {
                 Text(side.rankLine)
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(side.hasRank ? palette.accent : palette.subtext)
-                Text(side.bestLine ?? "최고 기록 없음")
+                Text(side.bestLine)
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(palette.subtext)
                     .lineLimit(1)

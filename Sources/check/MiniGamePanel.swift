@@ -1121,7 +1121,7 @@ struct CheckMiniGameWindowView: View {
             CheckTheme.panelElevated.opacity(0.93)
             if pauseState.showsCard {
                 MiniGamePauseCard(
-                    subtitle: pauseSubtitle,
+                    subtitle: Self.pauseSubtitle(store.miniGameKind),
                     onResume: { beginResume() },
                     onQuit: { quitRound() }
                 )
@@ -1146,8 +1146,8 @@ struct CheckMiniGameWindowView: View {
     /// 플래피 쪽에 **숫자를 못 적는 이유**: 진행 중 점수는 잎 뷰의 @State 안이고 `MiniGameHost` 에 그것을
     /// 내보내는 문이 없다(허브는 `onFinished` 로 끝난 판만 받는다). 없는 숫자를 지어내느니 "지금까지 지나온
     /// 기둥 수"라고 적는다 — 숫자를 넣으려면 MiniGame.swift 의 호스트 계약부터 넓혀야 한다.
-    private var pauseSubtitle: String {
-        switch store.miniGameKind {
+    static func pauseSubtitle(_ kind: MiniGameKind) -> String {
+        switch kind {
         case .timingBar: return "지금 그만두면 이번 판 점수는 기록되지 않아요"
         case .flappy: return "지금 그만두면 지금까지 지나온 기둥 수가 점수로 기록돼요"
         // 테트리스는 플래피와 같은 의미론이다 — `interrupt()` 가 **그 점수로 결과를 확정**한다(무효가 아니다).
@@ -1157,7 +1157,8 @@ struct CheckMiniGameWindowView: View {
         // 길건너도 같은 의미론이다(`CrossyGame.interrupt` 가 그 점수로 확정) — 점수 = 간 가장 앞 줄.
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
         // 탱크도 같은 의미론이다(`TankGame.interrupt` 가 그때까지 깬 판으로 확정) — 점수 = 깬 판 + 묶음 시간.
-        case .tank: return "지금 그만두면 여기까지 깬 판이 기록돼요"
+        // 글은 아이폰 · 안드로이드 정지 카드(`GamesMiniGameText.pauseSubtitle(.tank)`)와 같다 — 12-08 세 기기 맞춤('지금' 없음).
+        case .tank: return "그만두면 여기까지 깬 판이 기록돼요"
         }
     }
 
@@ -1290,7 +1291,7 @@ struct CheckMiniGameWindowView: View {
         return TankSideInfo(
             rankLine: myRank.map { "오늘 \($0)위" } ?? Self.noRankToday,
             hasRank: myRank != nil,
-            bestLine: best > 0 ? "최고 " + TankScoreText.score(best) : nil,
+            bestLine: TankSideInfo.bestLine(best),
             notice: store.miniGameSubmitNotice
         )
     }

@@ -539,6 +539,18 @@ struct TankMacHUDTests {
         #expect(TankResultText.subtitle(score: 0, bestAtStart: 0) == "포탄은 벽에 한 번 튕겨요")
         #expect(TankStartChoice.checkpointTitle(11) == "11번째 판부터" && TankStartChoice.fromStartTitle == "처음부터")
     }
+
+    /// 12-08 세 기기 글 맞춤(아이폰 기준): 최고 0 = '최고 깬 판 없음'(전에 맥만 '최고 기록 없음') · 정지 카드 부제 '지금' 없음.
+    /// 기준선: 최고가 있으면 판 · 시간 글이 나와 0 과 다르다 · 다른 게임 정지 부제는 그대로 '지금 그만두면 …'.
+    @Test("세 기기 글: 상태 칸 최고 0 = '최고 깬 판 없음' · 탱크 정지 부제 = 아이폰 글")
+    func iPhoneTextsOnMac() {
+        #expect(TankSideInfo.bestLine(0) == "최고 깬 판 없음")
+        let s13 = TankConst.score(clearedStage: 13, groupTicks: 5_034)
+        #expect(TankSideInfo.bestLine(s13) == "최고 13번째 판 · " + TankScoreText.clock(deciseconds: TankConst.decode(score: s13).deciseconds))
+        #expect(TankSideInfo.bestLine(s13) != TankSideInfo.bestLine(0))
+        #expect(CheckMiniGameWindowView.pauseSubtitle(.tank) == "그만두면 여기까지 깬 판이 기록돼요")
+        #expect(CheckMiniGameWindowView.pauseSubtitle(.timingBar) == "지금 그만두면 이번 판 점수는 기록되지 않아요")
+    }
 }
 
 // MARK: - ⑥ 스토어(이어하기 자리 · 그룹 잠금)
@@ -758,7 +770,8 @@ struct TankMacRenderTests {
         TankArt.injectedFromEnvironment() ?? TankArt.injected(CheckTestScratch.directory("tank-art-none"))
     }
 
-    static func store(_ name: String) -> WorkTimerStore {
+    /// `withMe: false` = 내 행이 없는 순위표(최고 0 · 오늘 기록 없음 — 12-08 '최고 깬 판 없음' 렌더).
+    static func store(_ name: String, withMe: Bool = true) -> WorkTimerStore {
         let store = tkStore(host: "tank-render-\(name).test")
         store.isMiniGamePanelVisible = true
         store.miniGameKind = .tank
@@ -767,7 +780,7 @@ struct TankMacRenderTests {
             ("u1", "탱크왕", 17, 9_480), (me, "나야", 13, 5_034), ("u3", "포탄장인", 12, 4_400),
             ("u4", "지뢰요정", 9, 6_100), ("u5", "튕김", 6, 1_200), ("u6", "아잉아잉", 3, 3_000),
         ]
-        store.miniGameBoard = rows.enumerated().map { i, row in
+        store.miniGameBoard = rows.filter { withMe || $0.0 != me }.enumerated().map { i, row in
             MiniGameBoardEntry(userID: row.0, name: row.1, avatarURL: nil, bestScore: TankConst.score(clearedStage: row.2, groupTicks: row.3),
                                bestAt: Date(timeIntervalSince1970: 1_796_000_000 + Double(i) * 60), plays: i + 1)
         }
@@ -917,6 +930,10 @@ struct TankMacRenderTests {
         #expect(stickyHit.effects.contains { $0.kind == .enemyDown }, "전제: 맞음 효과가 없다: \(stickyHit.effects.map(\.kind))")
         #expect(!stickyHit.engine.sticky.isEmpty, "전제: 끈끈이 바닥이 없다")
         _ = try Self.render("10-sticky-hit") { Self.window(Self.store("sticky"), scheme: $0, screen: stickyHit) }
+        // 11 로비 · 최고 0(내 기록 없음 — 상태 칸 '최고 깬 판 없음' · '오늘 기록 없음', 12-08 세 기기 글 맞춤).
+        let freshStore = Self.store("fresh", withMe: false)
+        #expect(freshStore.miniGameBest(.tank) == 0, "전제: 최고가 0 이 아니다")
+        _ = try Self.render("11-lobby-best0") { Self.window(freshStore, scheme: $0) }
 
         for bitmap in [lobby.dark, lobby.light, playing.dark, locked.light] {
             #expect(bitmap.pixelsWide == Int(size.width) * 2 && bitmap.pixelsHigh == Int(size.height) * 2)

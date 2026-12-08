@@ -139,6 +139,24 @@ class A48WeeklyGoalDesktopTest {
         }
     }
 
+    /** 미리 보기 한 줄은 디버그 빌드 · 꺼짐일 때만 — 켜진 뒤에는 디버그 빌드도 출시 빌드와 같은 화면. */
+    @Test
+    fun previewLineOnlyWhileSwitchedOff() {
+        val on = ScreenScenes.weeklyGoal(ScreenScenes.A48_ON_30, preview = true)
+        val off = ScreenScenes.weeklyGoal(ScreenScenes.A48_OFF_30, preview = true)
+        runComposeUiTest {
+            show { WeeklyGoalScreen(on) }
+            waitForIdle()
+            onNodeWithTag(WeeklyGoalTags.SAVE).assertExists()
+            onNodeWithTag(WeeklyGoalTags.PREVIEW).assertDoesNotExist()
+        }
+        runComposeUiTest {
+            show { WeeklyGoalScreen(off) }
+            waitForIdle()
+            onNodeWithTag(WeeklyGoalTags.PREVIEW).assertExists()
+        }
+    }
+
     /** 서버가 범위 밖이라고 답하면 그룹 목표와 같은 글 한 줄 · 값은 그대로(다시 읽지 않는다). */
     @Test
     fun invalidAnswerShowsRangeLine() = runTest {

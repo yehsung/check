@@ -2,6 +2,7 @@
 // 핵심: 출시 빌드 · 스위치 꺼짐이면 지금 탭은 **지금과 한 글자도 다르지 않다**(내 목표를 정해 둔 계정이어도). 읽는 때는 처음 · 앞으로 올 때 · 그룹을 바꿀 때 · 저장 뒤뿐.
 package com.yehsung.aingcheck.core.stores.now
 
+import com.yehsung.aingcheck.core.session.ServerGateRecheckReason
 import com.yehsung.aingcheck.core.stores.messages.Reply
 import com.yehsung.aingcheck.core.stores.messages.StoreHarness
 import com.yehsung.aingcheck.core.wire.models.WeeklyGoalSource
@@ -28,6 +29,7 @@ class A48WeeklyGoalNowTest {
         var enabled = false
         var goal: Int? = 30
         var missing = false
+        var offline = false
         var setReply: Reply? = null
         var gate: CompletableDeferred<Unit>? = null
         var groupGoals = mapOf("g-1" to 20, "g-2" to 40)
@@ -41,6 +43,7 @@ class A48WeeklyGoalNowTest {
 
         fun goalReply(r: RecordedRequest): Reply {
             if (missing) return Reply.missingFunction
+            if (offline) return Reply.Offline
             val team = Regex("\"p_team_id\":\"([^\"]+)\"").find(r.bodyText)?.groupValues?.get(1)
             val whenOn = goal?.let(::personal) ?: pick(team)
             val effective = if (enabled) whenOn else pick(team)
@@ -258,6 +261,46 @@ class A48WeeklyGoalNowTest {
         advanceUntilIdle()
         assertEquals(33, rig.weekly.goal?.goalHours, "옛 읽기(30)가 덮지 않는다")
         assertEquals(33, rig.store.myCard(rig.h.now())?.goalHours)
+    }
+
+    /** 읽기 실패(망): 받아 둔 값을 두고(처음이면 지금 규칙) **새로고침마다 다시 묻지 않는다** — 다음 앞으로 올 때 한 번(서버 셈 함수가 하루씩 일곱 번 돈다). */
+    @Test
+    fun failedReadWaitsForNextForeground(): Unit = runTest {
+        val rig = rig(preview = true) { _, g -> g.offline = true }
+        assertEquals(1, rig.count("my_weekly_goal"), "읽으려 했다")
+        assertNull(rig.weekly.goal)
+        assertEquals(20, rig.store.myCard(rig.h.now())?.goalHours, "처음부터 실패면 지금 규칙(고른 그룹 목표)")
+        rig.store.refresh()
+        advanceUntilIdle()
+        rig.store.refresh()
+        advanceUntilIdle()
+        assertEquals(1, rig.count("my_weekly_goal"), "실패 뒤 새로고침마다 되풀이하지 않는다")
+        rig.goals.offline = false
+        rig.store.appDidEnterBackground()
+        rig.store.appDidBecomeActive()
+        advanceUntilIdle()
+        assertEquals(2, rig.count("my_weekly_goal"), "다음 앞으로 올 때 한 번")
+        assertEquals(30, rig.store.myCard(rig.h.now())?.goalHours, "받으면 미리 보기 고리")
+    }
+
+    /** 되돌리는 날(group → legacy): 받아 둔 내 목표를 비운다 — legacy 는 읽지 않으니 설정 줄 · 미리 보기 고리가 옛 값으로 남지 않게. */
+    @Test
+    fun modeChangeToLegacyClearsGoal(): Unit = runTest {
+        val rig = rig(preview = true)
+        val groupMine = rig.server.teamMine
+        rig.server.teamMine = { if (rig.h.serverMode == TestServerMode.group) groupMine() else Reply.missingFunction }
+        assertNotNull(rig.weekly.goal)
+        assertTrue(rig.weekly.showsSettingsRow, "전제: 디버그 미리 보기 줄")
+        rig.h.serverMode = TestServerMode.legacy
+        rig.h.session.recheckServerGate(ServerGateRecheckReason.appConfig)?.join()
+        advanceUntilIdle()
+        rig.h.session.refreshProfile()
+        advanceUntilIdle()
+        assertFalse(rig.store.isGroupMode, "전제: legacy 로 돌아갔다")
+        assertNull(rig.weekly.goal, "모드가 바뀌면 받아 둔 목표를 비운다")
+        assertFalse(rig.weekly.showsSettingsRow)
+        assertFalse(rig.store.ringIsPersonal)
+        assertEquals(1, rig.count("my_weekly_goal"), "legacy 는 읽지 않는다")
     }
 
     /** 로그아웃(reset): 받아 둔 값 · 알림을 비운다 — 다음 계정이 앞 계정 목표를 보지 않게. */

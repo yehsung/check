@@ -89,6 +89,27 @@ class A45DeviceSessionTest {
         h.assertClean()
     }
 
+    /** 서버가 '끝났다'고 한 응답이 늦게 와도, 그 사이 로그아웃 → 다시 로그인했으면(세대가 바뀜) 새 로그인을 끝내지 않는다. */
+    @Test
+    fun lateServerEndDoesNotEndANewerLogin() = runTest {
+        val h = SessionHarness(this, route = routes())
+        signedInViaForm(h)
+        val oldGeneration = h.store.generation
+        h.store.signOut()
+        advanceUntilIdle()
+        signedInViaForm(h)
+        assertEquals(SessionPhase.SignedIn, h.store.phase)
+        h.store.endSessionByServer(removedElsewhere = true, expectedGeneration = oldGeneration)
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedIn, h.store.phase, "옛 세대의 응답은 새 로그인을 끝내지 않는다")
+        assertNull(h.store.notice)
+        // 대조: 지금 세대면 끝낸다.
+        h.store.endSessionByServer(removedElsewhere = true, expectedGeneration = h.store.generation)
+        advanceUntilIdle()
+        assertEquals(SessionPhase.SignedOut, h.store.phase)
+        assertEquals(SessionText.deviceRemovedElsewhere, h.store.notice)
+    }
+
     /** reason 이 없거나 모르는 값이면 옛 판과 같다 — 조용히 버리고 로그인 유지(다음 포그라운드가 다시). */
     @Test
     fun unauthorizedWithoutKnownReasonStaysSignedIn() = runTest {

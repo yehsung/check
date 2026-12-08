@@ -99,6 +99,30 @@ class A45SignedInDevicesStoreTest {
         h.assertClean()
     }
 
+    /** 빼기 ok 면 다시 읽기를 기다리지 않고 그 줄을 바로 걷는다(다시 읽기가 늦어도 뺀 기기가 화면에 남지 않는다). */
+    @Test
+    fun removedRowGoesBeforeTheReloadAnswers() = runTest {
+        var reloadGate: CompletableDeferred<Unit>? = null
+        val rows = list(row(phone, "android", true), row(mac, "macos", false))
+        val h = harness(this, { reloadGate?.let { MeReply.Gate(it, MeReply.Json(list(row(phone, "android", true)))) } ?: MeReply.Json(rows) })
+        h.signIn()
+        h.store.signedInDevicesDidAppear()
+        advanceUntilIdle()
+        assertEquals(listOf(phone, mac), h.store.orderedSignedInDevices.map { it.deviceID })
+        val gate = CompletableDeferred<Unit>()
+        reloadGate = gate
+        // 문이 닫힌 동안 가상 시계를 넘기지 않는다(runCurrent — 넘기면 HTTP 상한이 먼저 터진다).
+        h.store.removeSignedInDevice(mac)
+        runCurrent()
+        assertEquals(2, h.server.count("my_devices"), "다시 읽기는 나갔고 아직 답이 없다")
+        assertEquals(listOf(phone), h.store.orderedSignedInDevices.map { it.deviceID }, "뺀 줄은 바로 사라진다")
+        gate.complete(Unit)
+        runCurrent()
+        advanceUntilIdle()
+        assertEquals(listOf(phone), h.store.orderedSignedInDevices.map { it.deviceID })
+        h.assertClean()
+    }
+
     /** sign_out 값마다 안내가 다르다 — 모르는 값은 on_next_open 처럼. */
     @Test
     fun signOutValuesPickTheirLines() = runTest {

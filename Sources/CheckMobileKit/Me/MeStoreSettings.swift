@@ -14,6 +14,8 @@ extension MeStore {
         launch { [weak self] in await self?.loadSettings() }
         // 〔A45〕 '로그인한 기기 · N대' 메뉴 줄을 세울지 · 개수(받은 뒤에만 선다).
         launch { [weak self] in await self?.loadSignedInDevices() }
+        // 〔1.0.25 · A48〕 내 주간 목표 — 아직 못 받았으면 한 번(group 모드만 · 받아 둔 값이 있으면 안 부른다).
+        if let now = context.links.now { now.weeklyGoal.settingsDidAppear(teamID: now.weeklyGoalTeamID) }
         // 〔1.0.20〕 그룹 모드면 순위 공개 스위치의 지금 값(`my_account.rank` — 60초 하한). legacy 는 부르지 않는다(판 9 와 같은 호출).
         if let groups = context.links.groups, groups.isVisible { groups.needs(.rankSwitches) }
     }

@@ -333,6 +333,7 @@ public final class MobileAppModel {
         self.context = context
         self.push = PushCoordinator(context: context)
         self.now = NowStore(context: context)
+        now.weeklyGoal.preview = env.weeklyGoalPreview
         self.messages = MessagesStore(context: context)
         self.rankings = RankingsStore(context: context)
         self.games = GamesStore(context: context)

@@ -175,12 +175,15 @@ package final class MobileProfileCompletionStore {
         guard generation == session.generation, session.userID == user else { return }
         guard let response else {
             // 함수 없는 서버(옛 묶음) — 이 단계로 사람을 가두지 않는다.
+            // 〔1.0.25 · A04〕 별명 단계는 새 계정에만 선다 — 마친 그 자리에서 첫 안내를 적는다(탭보다 먼저).
+            session.firstRunGuide.markNewAccount(user)
             settledUserID = user
             return
         }
         if response.status == .ok {
             await session.recheckServerGate(.signedIn)?.value
             guard generation == session.generation else { return }
+            session.firstRunGuide.markNewAccount(user)
             settledUserID = user
             return
         }

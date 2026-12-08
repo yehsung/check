@@ -71,6 +71,9 @@ public struct MobileRootView: View {
             if model.profileCompletion.needsProfile {
                 // 소셜 첫 로그인 — 별명 · 나이 · 약관을 정하기 전엔 탭을 열지 않는다(명세 14-3).
                 MobileProfileCompletionView(store: model.profileCompletion)
+            } else if model.showsFirstRunGuide {
+                // 〔1.0.25 · A04〕 이 기기에서 새로 가입한 계정에게 한 번 — 넘기는 네 장, 끝나면 탭.
+                MobileFirstRunGuideView(model: model)
             } else {
                 MobileTabsView(model: model)
             }

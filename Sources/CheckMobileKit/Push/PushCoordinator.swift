@@ -105,6 +105,10 @@ package final class PushCoordinator {
     /// 마지막 원격 등록 실패(진단). 시뮬레이터 · 엔타이틀먼트 없는 빌드에서 온다.
     @ObservationIgnored package private(set) var lastRegistrationError: String?
 
+    /// 〔1.0.25 · A04〕 처음 쓰는 사람 첫 안내가 탭 앞에 서 있다 — 그동안은 설명 시트를 띄우지 않는다(시트가 안내를 덮는다).
+    /// 안내의 마지막 장이 같은 것을 묻는다([알림 켜기] · [나중에] — `guideAllow` · `guideLater`). 앱 모델이 건다.
+    @ObservationIgnored package var holdsPrimerForGuide: @MainActor () -> Bool = { false }
+
     #if DEBUG
     /// 데모: 권한 상태와 무관하게 로그인 뒤 설명 시트를 한 번 띄운다(`-AingCheckDemoPushPrimer YES`).
     @ObservationIgnored package var demoForcesPrimer = false
@@ -376,6 +380,10 @@ package final class PushCoordinator {
     /// (세로용 시트가 가로 판과 차례 시계를 덮는다 — 다음에 앞으로 올 때 다시 판정한다).
     package func shouldPresentPrimer(status: PushAuthorizationStatus) -> Bool {
         guard context.session.isSignedIn, isAppActive, !isPrimerPresented else { return false }
+        // 〔1.0.25 · A04〕 시스템 권한 창이 떠 있는 동안(첫 안내 · 설정의 [알림 켜기]) — 창이 닫히며 생기는 수명 신호에 시트가 겹치지 않게.
+        guard !isRequestingAuthorization else { return false }
+        // 〔1.0.25 · A04〕 첫 안내가 서 있는 동안 — 안내의 마지막 장이 같은 것을 묻는다.
+        guard !holdsPrimerForGuide() else { return false }
         guard context.links.games?.rummyInterfaceOrientation != .landscape else { return false }
         #if DEBUG
         if demoForcesPrimer { return true }
@@ -436,6 +444,32 @@ package final class PushCoordinator {
         guard isPrimerPresented, !isRequestingAuthorization else { return }
         context.storage.defaults.set(context.clock.now(), forKey: Self.primerDismissedAtKey)
         isPrimerPresented = false
+        updateSystemOverlayObservation()
+    }
+
+    /// 〔1.0.25 · A04〕 첫 안내 [알림 켜기] — 설정의 [알림 켜기]와 같은 길(아직 안 물었으면 시스템 권한 창, 거절돼 있으면 설정 앱).
+    /// 안내가 떠 있는 동안 띄워 두었거나 미뤄 둔 설명 시트를 **먼저 거둔다**(이 줄은 기다림 없이 돈다 — 안내가 닫혀 탭이 서기 전에 끝난다).
+    package func guideAllow() async {
+        withdrawPrimerForGuide()
+        await enableNotifications()
+    }
+
+    /// 〔1.0.25 · A04〕 첫 안내 [나중에] · [건너뛰기] — 설명 시트 "나중에"와 같다(7일 쉼). 띄워 두었거나 미뤄 둔 시트도 거둔다.
+    package func guideLater() {
+        withdrawPrimerForGuide()
+        context.storage.defaults.set(context.clock.now(), forKey: Self.primerDismissedAtKey)
+    }
+
+    /// 첫 안내가 끝나는 순간: 떠 있는 설명 시트 · 로그인 유예 · 시스템 화면 때문에 미룬 판정을 모두 거둔다 —
+    /// 안내가 닫혀 탭이 서자마자 같은 것을 또 묻지 않게. 권한 창을 기다리는 시트는 건드리지 않는다.
+    private func withdrawPrimerForGuide() {
+        awaitsCredentialPrompt = false
+        cancelCredentialGrace()
+        primerDeferral = nil
+        if isPrimerPresented, !isRequestingAuthorization {
+            isPrimerPresented = false
+            system?.dismissPermissionPrimer()
+        }
         updateSystemOverlayObservation()
     }
 

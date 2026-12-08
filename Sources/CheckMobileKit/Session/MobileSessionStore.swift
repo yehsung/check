@@ -119,6 +119,8 @@ package final class MobileSessionStore {
     /// 세션 시계. 로그인 아래 화면(재설정 쿨다운)이 같은 시계를 쓴다 — 데모는 멈춘 시계, 테스트는 조작 시계.
     @ObservationIgnored package let clock: MobileClock
     @ObservationIgnored package let refreshCoordinator = SessionRefreshCoordinator()
+    /// 〔1.0.25 · A04〕 처음 쓰는 사람 첫 안내 표(기기 값 — 로그아웃해도 남는다). 가입 · 소셜 첫 로그인 별명 단계가 적고, 안내가 지운다.
+    @ObservationIgnored package let firstRunGuide: MobileFirstRunGuideStore
 
     /// 위젯 타임라인 새로고침(iOS 조립이 `WidgetCenter.reloadAllTimelines` 를 넣는다). 로그아웃 뒤 부른다.
     @ObservationIgnored package var reloadWidgetTimelines: @MainActor () -> Void = {}
@@ -182,6 +184,7 @@ package final class MobileSessionStore {
         self.appInfo = appInfo
         self.installationID = installationID
         self.clock = clock
+        self.firstRunGuide = MobileFirstRunGuideStore(defaults: storage.defaults)
     }
 
     package var isSignedIn: Bool { phase == .signedIn && session != nil }

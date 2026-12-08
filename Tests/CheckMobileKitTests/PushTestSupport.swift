@@ -33,8 +33,14 @@ final class PushFakeSystem: PushNotificationSystem {
         return result
     }
 
+    /// 〔1.0.25 · A04〕 권한 창을 이 문이 열릴 때까지 띄워 둔다(창이 떠 있는 동안의 수명 신호를 재현). 부를 때의 문을 쓴다.
+    var authorizationGate: BaseGate?
+
     func requestAuthorization() async -> Bool {
         authorizationRequests += 1
+        if let gate = authorizationGate {
+            await gate.wait()
+        }
         if status == .notDetermined {
             status = grantsOnRequest ? .authorized : .denied
         }

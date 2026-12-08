@@ -350,6 +350,11 @@ public final class MobileAppModel {
         }
         messageBanner.onCleared = { [weak self] in self?.syncMegaphoneBannerDeferral() }
         messageBanner.onOpen = { [weak router] payload in router?.open(payload.route) }
+        // 〔1.0.25 · A04〕 첫 안내가 탭 앞에 서 있는 동안 알림 설명 시트를 띄우지 않는다(안내 마지막 장이 같은 것을 묻는다).
+        push.holdsPrimerForGuide = { [weak session] in
+            guard let session else { return false }
+            return session.firstRunGuide.isPending(session.userID)
+        }
         // 필터가 켜지거나 꺼지면 메시지함이 요약 함수 짝을 다시 맞춘다 — refresh 가 실시간·푸시 어느 길로 왔든.
         megaphoneBanner.onCapabilityChange = { [weak messages] in messages?.megaphoneFilterDidSettle() }
         // 표가 바뀌면 위젯 근무 중 얼굴도 다시 쓴다(지금 탭이 위젯의 유일한 작성자 — 같은 값이면 쓰기 창구가 건너뛴다).

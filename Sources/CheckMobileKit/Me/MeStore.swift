@@ -336,6 +336,15 @@ package final class MeStore {
     /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있는 동안(서버에 아직 아무것도 안 보냄). 이때는 시트 ✕ 가 잠기지 않고 누르면 창을 닫는다(취소 — 지우지 않음).
     package internal(set) var isReauthenticatingForDeletion = false
 
+    // MARK: 〔A45〕 로그인한 기기(설정 → 화면)
+    /// 받은 목록(이 기기 맨 앞 — `SignedInDeviceRules.ordered`). nil = 한 번도 못 받음 · 함수 없는 서버 → 설정 메뉴 줄을 세우지 않는다.
+    package internal(set) var signedInDevices: [SignedInDevice]?
+    /// 빼는 중인 줄 id(한 번에 하나 — 그동안 다른 [빼기]는 잠긴다).
+    package internal(set) var removingDeviceID: String?
+    /// 기기 화면 맨 위 안내 한 줄(빼기 결과) · 빨강 여부.
+    package internal(set) var signedInDevicesNotice: String?
+    package internal(set) var signedInDevicesNoticeIsError = false
+
     /// 루트 화면이 낡았다고 보는 초.
     package nonisolated static let staleSeconds: TimeInterval = 60
     /// 내 제보 목록 상한(맥 `feedbackListLimit` 과 같은 규모).
@@ -391,6 +400,10 @@ package final class MeStore {
         for key in serials.keys { serials[key, default: 0] &+= 1 }
         aiLimits.reset()
         rubyLedger.reset()
+        signedInDevices = nil
+        removingDeviceID = nil
+        signedInDevicesNotice = nil
+        signedInDevicesNoticeIsError = false
         displayName = nil
         avatarURL = nil
         centerServerValue = nil

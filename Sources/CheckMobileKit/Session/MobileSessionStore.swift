@@ -745,14 +745,69 @@ package final class MobileSessionStore {
                 )
             }
             guard startGeneration == generation else { return }
+            // 〔A45 · 계약 앱 몫 4〕 `unauthorized` + `reason`(다른 기기에서 뺌 · 로그인 줄 없음) → 보통 로그아웃 길. reason 이 없거나 모르면 지금처럼 조용히.
+            if let end = SignedInDeviceWire.sessionEnd(response) {
+                endSessionByServer(end, generation: startGeneration)
+                return
+            }
             if response.status == "ok" {
                 defaults.set(now, forKey: AingSharedKeys.deviceRegisteredAt)
                 defaults.set(signature, forKey: AingSharedKeys.deviceRegisteredSignature)
                 if let prefs = response.pushPrefs { pushPrefs = prefs }
+                await describeDeviceIfChanged(generation: startGeneration)
             }
         } catch {
             // 함수가 없는 서버·일시 실패는 조용히 — 다음 포그라운드가 다시 시도한다(스탬프를 안 찍었으므로).
         }
+    }
+
+    // MARK: - 〔A45〕 로그인한 기기 — 이름 적기 · 서버가 끝낸 로그인
+
+    /// 운영체제가 준 이름 · 모델 · 판(앱 시작이 넣는다 — `MobileAppModel.installDeviceDescriber`). 시험 · 데모 · 위젯은 넣지 않는다 → 부르지 않음.
+    @ObservationIgnored package var deviceDescriber: (@MainActor () -> SignedInDeviceDescription)?
+    /// 마지막으로 서버가 받은(또는 거절한) 이름 적기 서명 — 사람 · 설치 · 세 값이 같으면 다시 보내지 않는다.
+    package nonisolated static let deviceDescribedSignatureKey = "a45.deviceDescribedSignature"
+
+    /// 등록 `ok` 뒤 — 세 값이 바뀌었을 때만 `device_describe`(못 얻은 칸은 키째 뺀다 · 셋 다 없으면 안 보냄).
+    /// `ok` · `invalid` 면 서명을 남기고, `not_found` · 모름 · 망 실패면 안 남겨 다음 등록 뒤 다시. `session_ended` 면 보통 로그아웃 길.
+    private func describeDeviceIfChanged(generation expected: Int) async {
+        guard let describer = deviceDescriber, let current = session, expected == generation else { return }
+        let description = describer()
+        guard !description.isEmpty else { return }
+        let signature = SignedInDeviceRules.describeSignature(userID: current.userID, installationID: installationID, description: description)
+        let defaults = storage.defaults
+        guard defaults.string(forKey: Self.deviceDescribedSignatureKey) != signature else { return }
+        do {
+            let outcome = try await withMobileSessionRetry { [service, installationID] session in
+                try await service.describeDevice(accessToken: session.accessToken, installationID: installationID, description: description)
+            }
+            guard expected == generation else { return }
+            switch outcome {
+            case .saved, .invalid: defaults.set(signature, forKey: Self.deviceDescribedSignatureKey)
+            case .sessionEnded: endSessionByServer(.sessionEnded, generation: expected)
+            case .notFound, .unusable: break
+            }
+        } catch {
+            // 함수가 없는 서버 · 망 실패는 조용히 — 서명을 안 남겼으니 다음 등록 뒤 다시.
+        }
+    }
+
+    /// 〔A45 · 계약 앱 몫 4〕 서버가 '이 기기 로그인이 끝났다'를 말했다(`my_devices` · `device_remove` · `device_describe` 의 `session_ended`,
+    /// 등록 `unauthorized` + `reason`). **보통 로그아웃 길**(정리 장부: `unregister_device` → `logout?scope=local`)로 끝내고 로그인 화면에 까닭 한 줄.
+    /// 치명 만료(`expireSession`)는 기기 줄을 안 지우므로 쓰지 않는다. 응답을 기다리는 사이 세대가 바뀌었으면(로그아웃 → 다시 로그인) 새 로그인을 끝내지 않는다.
+    /// 스스로 로그아웃과 같이 이메일 칸은 비운다(`endSession`). 돌려주는 작업 = 서버 정리(시험이 기다린다).
+    @discardableResult
+    package func endSessionByServer(_ end: DeviceSessionEnd, generation expected: Int) -> Task<Void, Never>? {
+        guard expected == generation, let current = session else { return nil }
+        let cleanup = MobileSignOutCleanup(
+            userID: current.userID,
+            accessToken: current.accessToken,
+            refreshToken: current.refreshToken,
+            createdAt: clock.now()
+        )
+        endSession(cleanup: cleanup)
+        notice = SignedInDeviceRules.sessionEndNotice(end)
+        return settleSignOutCleanup()
     }
 
     /// 알림 설정 저장(나 탭 → PushCoordinator 공개 API 가 부른다). 성공하면 새 설정.

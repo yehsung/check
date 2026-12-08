@@ -288,7 +288,9 @@ struct MeAccountDeletionTests {
         let cleanup = try #require(body.range(of: "endSession(cleanup: nil)"))
         #expect(reauth.lowerBound < rpc.lowerBound && rpc.lowerBound < cleanup.lowerBound, "순서: 재인증 → RPC → 로컬 정리")
         #expect(session.components(separatedBy: "clearLocalUserData()").count - 1 == 3, "로컬 정리는 정의 · endSession · expireSession 세 곳뿐(계정 삭제가 따로 흉내 내지 않는다)")
-        #expect(session.components(separatedBy: "endSession(cleanup:").count - 1 == 3, "endSession 은 정의 · 로그아웃 · 계정 삭제 세 곳")
+        #expect(session.components(separatedBy: "endSession(cleanup:").count - 1 == 4,
+                "endSession 은 정의 · 로그아웃 · 계정 삭제 · 서버가 끝낸 로그인(1.0.25 A45 `endSessionByServer` — 보통 로그아웃 길) 네 곳")
+        #expect(session.components(separatedBy: "endSession(cleanup: nil)").count - 1 == 1, "장부 없이 끝내는 곳은 계정 삭제 하나뿐(서버가 끝낸 로그인도 기기 줄을 지운다)")
         #expect(session.components(separatedBy: "$0.append(cleanup)").count - 1 == 1, "장부 적기는 endSession 안 한 곳")
 
         // 코어: 맥 게이트 없는 본체에 · 로그인 토큰 필수(옵셔널 아님) · 경로.

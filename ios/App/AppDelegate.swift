@@ -20,6 +20,7 @@ final class AingCheckAppDelegate: NSObject, UIApplicationDelegate {
         model.installAppearance()
         // 원격 그림 캐릭터(눈사람 아잉이 — 1.0.25 A13): 그 캐릭터를 처음 그리려 할 때 Storage 에서 받는다(데모는 안 건다).
         model.installRemoteCharacterArt()
+        model.installDeviceDescriber()
         return true
     }
 

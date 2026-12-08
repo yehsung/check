@@ -171,6 +171,9 @@ package enum RealtimeLinkConstants {
     /// `team_chat_items` 로 다시 읽는다. **이름만 둔다** — 링은 이 이름을 아직 가르지 않아 `.drain` 으로 떨어진다(맥 지금 그대로). 아이폰은 러너가
     /// 그 drain 을 대화방 다시 읽기로 바꾼다(`MobileRealtimeRunner`). 맥이 가르려면 효과를 더하는 것은 맥 담당 몫.
     package static let teamChatUpdateBroadcastEvent = "team_chat_update"
+    /// 1:1 말 반응이 바뀜 `{v, message_id, peer}`(REACTIONS-HIDE-contract §3-3) → 그 대화가 열려 있으면 `message_reactions` 로 다시 읽는다.
+    /// **이름만 둔다**(`team_chat_update` 와 같은 까닭 — 링은 가르지 않아 `.drain`). 가르는 것은 각 기기 러너 몫.
+    package static let messageReactionBroadcastEvent = "message_reaction"
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

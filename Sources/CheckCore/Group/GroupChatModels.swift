@@ -82,7 +82,14 @@ package struct GroupChatMessage: Decodable, Equatable, Sendable, Identifiable {
     package var mentions: GroupChatMentionList?
     /// 이 글이 나를 불렀다(금색 테두리). 너그럽게 읽음.
     package var mentionsMe: GroupChatLenientFlag?
+    /// 이모지 반응(REACTIONS-HIDE-contract §2-1 — 늘 배열 · 내 시점 · 차단 사이 빠짐 · 가린 글은 `[]`). 너그럽게 읽음. 옛 서버 · 칸 없음 = nil.
+    package var reactions: ChatLenientList<ChatReactionRow>?
     package var id: Int64 { messageId }
+
+    /// 그릴 칩(아는 키 · 표 차례). 가린 글은 없음.
+    package var reactionChips: [ChatReactionChip] {
+        hidden == true ? [] : ChatReactionRules.chips(reactions?.items ?? [])
+    }
 
     /// 칠할 자리(가린 글은 없음 — 서버도 `[]` 를 준다).
     package var mentionRanges: [GroupChatMention] { hidden == true ? [] : mentions?.items ?? [] }

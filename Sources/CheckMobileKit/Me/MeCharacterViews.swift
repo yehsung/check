@@ -697,7 +697,8 @@ struct MeCharacterArt: View {
     var size: CGFloat = 76
 
     var body: some View {
-        if AingCharacterArt.knownIDs.contains(id) {
+        if AingCharacterArt.knownIDs.contains(id) || AingCharacterArt.remoteIDs.contains(id) {
+            // 원격 그림 캐릭터(1.0.25 A13 눈사람)는 받은 그림 · 없으면 아잉 초상 — 물음표가 아니다.
             CharacterPortrait(id: id, mood: .plain, size: size, framed: false)
         } else if let image = MeCharacterCards.image(id: id) {
             Image(decorative: image, scale: 1)

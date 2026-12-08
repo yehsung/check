@@ -31,7 +31,8 @@ package enum MobileArt {
             if let stage = appImage(MobileArtNames.stage(id: resolved)) { return stage }
             fallthrough
         case .portrait:
-            let key = "portrait:\(resolved)-\(expression.rawValue)"
+            // 원격 그림 캐릭터(눈사람)는 받은 판 번호를 열쇠에 붙인다 — 새 그림을 받으면 새로 읽는다(받기 전 판 0 = 아잉 초상).
+            let key = "portrait:\(resolved)-\(expression.rawValue)@\(RemotePortraitSource.shared.revision(resolved))"
             if let hit = cache.get(key) { return hit }
             guard let cg = AingCharacterArt.portraitImage(id: resolved, expression: expression) else { return nil }
             let image = UIImage(cgImage: cg)

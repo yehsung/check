@@ -120,7 +120,9 @@ package struct CharacterPortrait: View {
     }
 
     private func art(side: CGFloat) -> some View {
-        ArtImage(
+        // 원격 그림 캐릭터(1.0.25 A13 눈사람)는 받은 판 번호를 읽어 둔다 — 새 그림을 받으면 이 화면이 다시 그려진다.
+        _ = AingCharacterArt.remoteIDs.contains(id) ? MobileRemoteCharacterArt.shared.revision : 0
+        return ArtImage(
             MobileArt.character(id: id, expression: mood.expression, pointSize: side, displayScale: displayScale),
             size: CGSize(width: side, height: side)
         )

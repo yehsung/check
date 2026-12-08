@@ -130,7 +130,10 @@ package final class MeStore {
     /// **왜 `var` 인가**(테스트 이음새): 번들은 지금 한 값만 가진다(robot 없음). 그 상태로는 1 쪽 분기가 한 줄도
     /// 돌지 않아 호출부가 무엇을 넘기든 스위트가 모른다 — 가짜 명단을 꽂아 `loadShop`·`confirmPurchase` 의
     /// 진짜 경로를 양쪽 분기로 돌린다. 프로덕션에서 이 값을 쓰는 곳은 없다.
-    @ObservationIgnored package var drawableCharacterIDs: [String] = AingCharacterArt.knownIDs
+    ///
+    /// 〔1.0.25 A13〕 번들 초상 + **원격 그림 선언**(`RemoteArtCharacters.drawableIDs` — 눈사람 아잉이, 그리는 코드가 이 빌드에 있다)이라 번호가 13 이다.
+    ///   캐시 · 망 상태와 상관없이 늘 더한다(넣었다 뺐다 하면 12 ↔ 13 으로 흔들린다). 12-08 운영 서버에서는 13 이 12 와 똑같이 동작한다.
+    @ObservationIgnored package var drawableCharacterIDs: [String] = RemoteArtCharacters.drawableIDs(bundled: AingCharacterArt.knownIDs)
     /// 서버 착용값(`profiles.character`, 원문). nil = 기본(아잉) 또는 아직 모름(`equippedLoaded` 로 가른다).
     package internal(set) var equippedServerID: String?
     package internal(set) var equippedLoaded = false

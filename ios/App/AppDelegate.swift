@@ -18,6 +18,8 @@ final class AingCheckAppDelegate: NSObject, UIApplicationDelegate {
         model.installPushNotifications()
         // 화면 모드(나 → 설정): 창이 생기기 전에 걸어 첫 화면부터 고른 모드로 그린다.
         model.installAppearance()
+        // 원격 그림 캐릭터(눈사람 아잉이 — 1.0.25 A13): 그 캐릭터를 처음 그리려 할 때 Storage 에서 받는다(데모는 안 건다).
+        model.installRemoteCharacterArt()
         return true
     }
 

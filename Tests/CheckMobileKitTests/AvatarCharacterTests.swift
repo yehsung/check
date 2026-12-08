@@ -91,8 +91,9 @@ import Testing
         #expect(directory.avatar(for: Self.future, photoURL: photoURL).afterPhotoFailure == .initials)
         // 대문자로 넘긴 id 도 같은 사람이다(`UUID().uuidString` 은 대문자).
         #expect(directory.characterID(for: Self.fox.uppercased()) == "fox")
-        // 폰이 '안다'고 하는 캐릭터 = 초상 번들(모든 id 의 neutral 초상이 실제로 있다 — 빈 원이 서지 않는다).
-        #expect(directory.knownIDs == Set(AingCharacterArt.knownIDs))
+        // 폰이 '안다'고 하는 캐릭터 = 초상 번들(모든 id 의 neutral 초상이 실제로 있다 — 빈 원이 서지 않는다) + 원격 그림(1.0.25 눈사람 —
+        // 받은 그림 · 없으면 아잉 초상이라 역시 빈 원이 아니다 · V1025SnowmanTests).
+        #expect(directory.knownIDs == Set(AingCharacterArt.drawableIDs))
         for id in AingCharacterArt.knownIDs {
             #expect(AingCharacterArt.portraitURL(id: id, expression: .neutral) != nil, "\(id) neutral 초상이 번들에 없다")
         }

@@ -622,8 +622,24 @@ struct TankBoardPainter {
     }
 
     /// 안 깨지는 블록 — 남회색 옆면 + 밝은 윗면. 막대(K)는 이웃 K 쪽으로 이어 그린다(1~4칸 막대 하나).
+    /// 그림이 있으면 막대 칸마다 끝 · 가운데 조각을 고르고 돌리거나 거울로 뒤집는다(TankBarRule — 세 기기 같은 규칙).
     private func drawSolid(_ ctx: inout GraphicsContext, _ c: Int, bar: Bool) {
         var r = cellRect(c).insetBy(dx: 2, dy: 2)
+        if bar, let mid = sprites[.barSolidMid], let p = TankBarRule.piece(cells: engine.cells, at: c) {
+            switch p.shape {
+            case .single:
+                if let img = sprites[.blockSolid] {
+                    ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
+                    return
+                }
+            case .end:
+                drawBarPiece(&ctx, Image(nsImage: sprites[.barSolidEnd] ?? mid), p, in: cellRect(c))
+                return
+            case .mid:
+                drawBarPiece(&ctx, Image(nsImage: mid), p, in: cellRect(c))
+                return
+            }
+        }
         if bar {
             let x = c % TankConst.cols, y = c / TankConst.cols
             let cells = engine.cells
@@ -636,10 +652,6 @@ struct TankBoardPainter {
             if isBar(1, 0) { r.size.width += 2 }
             if isBar(0, -1) { r.origin.y -= 2; r.size.height += 2 }
             if isBar(0, 1) { r.size.height += 2 }
-            if let img = sprites[.barSolidMid] {
-                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
-                return
-            }
         } else if let img = sprites[.blockSolid] {
             ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
             return
@@ -650,6 +662,22 @@ struct TankBoardPainter {
         ctx.fill(Path(roundedRect: top, cornerRadius: 6, style: .continuous), with: .color(palette.solidTop))
         let shine = Path(roundedRect: CGRect(x: top.minX + 4, y: top.minY + 3, width: max(0, top.width - 8), height: 3), cornerRadius: 1.5)
         ctx.fill(shine, with: .color(palette.solidShine))
+    }
+
+    /// 막대 조각 한 칸: 칸 가운데로 옮겨 (세로면 시계 방향 90° · 끝이면 거울) 그린다. 이어지는 쪽은 이음매가 안 보이게 조금 넓힌다.
+    private func drawBarPiece(_ ctx: inout GraphicsContext, _ image: Image, _ p: TankBarPiece, in cell: CGRect) {
+        var layer = ctx
+        layer.translateBy(x: cell.midX, y: cell.midY)
+        if p.vertical {
+            if p.flip { layer.scaleBy(x: 1, y: -1) }
+            layer.rotate(by: .degrees(90))
+        } else if p.flip {
+            layer.scaleBy(x: -1, y: 1)
+        }
+        let o = CGFloat(TankBarRule.seamOverlap)
+        let l = -cell.width / 2 - (p.joinsImageLeft ? o : 0)
+        let rr = cell.width / 2 + (p.joinsImageRight ? o : 0)
+        layer.draw(image, in: CGRect(x: l, y: -cell.height / 2, width: rr - l, height: cell.height))
     }
 
     /// 깨지는 블록 — 모래색 · 금 하나. 놓는 중(5)은 옅게 + 점선 테.

@@ -62,8 +62,11 @@ object MeArtPaths {
     fun ruby(pointSize: Float, density: Float): String = CharacterArt.rubyPath(pointSize, density)
     fun machine(name: String): String = GachaMachineArt.resourcePath(name)
 
-    /** 이 빌드가 초상을 싣는 캐릭터(모르는 id 는 그림을 지어내지 않는다 — 자리표시). */
-    fun isKnown(id: String): Boolean = id in CharacterArt.portraitIds
+    /**
+     * 이 빌드가 초상을 그리는 캐릭터(모르는 id 는 그림을 지어내지 않는다 — 자리표시). 〔판 14 · A13〕 원격 그림 캐릭터(눈사람)도 든다 — 받은 그림이
+     * 없으면 아잉 기본 초상([CharacterArt.readBytesOrNull]).
+     */
+    fun isKnown(id: String): Boolean = id in CharacterArt.knownCharacterIds
 }
 
 @Composable

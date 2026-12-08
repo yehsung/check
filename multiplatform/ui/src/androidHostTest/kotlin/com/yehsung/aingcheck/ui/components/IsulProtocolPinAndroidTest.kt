@@ -6,6 +6,7 @@
 // 〔판 10 · WP-17 검토〕 판 8 · 9 가 초상(빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타)을 더해 지금 APK 의 번호는 산타까지 11 이다(데스크톱 시험
 // CharacterArtPortraitIndexTest 'Android: 산타까지 → 11' 과 같은 값). 판 7 의 '5' 고정은 그때 바뀌지 않아 빨갰다 — 이슬이 실렸다(≥ 5)는 뜻은 그대로 잰다.
 // 〔판 13〕 순록 아잉이 초상을 더해 번호가 12(데스크톱 시험 'Android: 순록까지 → 12' 와 같은 값).
+// 〔판 14 · A13〕 원격 그림 캐릭터(눈사람 — 번들 그림 없음)를 그리는 코드가 들어가 번호가 13(데스크톱 시험 'Android: 순록까지 + 원격 눈사람 → 13').
 package com.yehsung.aingcheck.ui.components
 
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -45,7 +46,8 @@ class IsulProtocolPinAndroidTest {
         assertTrue("$drawable", CharacterCatalog.isulAingID in drawable)
         val derived = ShopWire.protocolVersion(drawable)
         assertTrue("실린 초상 $drawable → $derived(이슬이 실렸으면 5 이상)", derived >= ShopWire.isulProtocol)
-        assertEquals("실린 초상 $drawable → $derived", ShopWire.reindeerProtocol, derived)
+        assertEquals("실린 초상 $drawable → $derived", ShopWire.snowmanProtocol, derived)
+        assertEquals("원격 눈사람을 빼면 판 13 과 같은 12", ShopWire.reindeerProtocol, ShopWire.protocolVersion(drawable - "aing_snowman"))
         assertTrue(ShopWire.supportsCakeGift(derived))
         assertTrue(ShopWire.supportsDrinkGift(derived))
         assertTrue(CharacterGiftKind.drink.isSupported(derived))

@@ -40,6 +40,7 @@ class AingApplication : Application() {
     private fun startPhone(c: AppContainer) {
         val phone = c.phone
         c.installWidgetRuntime()
+        c.installRemoteCharacterArt()
         c.lifecycle.addListener { foreground -> if (foreground) phone.sceneDidBecomeActive() else phone.sceneDidEnterBackground() }
         c.pushSystem.onToken = phone.push::didReceivePushToken
         c.pushSystem.onTokenFailure = phone.push::didFailToRegister

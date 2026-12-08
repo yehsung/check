@@ -53,7 +53,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** 착용 캐릭터 표(조립이 `AppUserCharacterStore.directory` 를 흘린다). 기본은 빈 표 — 모두 이니셜이다. */
-val LocalAppUserCharacters = compositionLocalOf { AppUserCharacterDirectory(CharacterArt.portraitIds) }
+val LocalAppUserCharacters = compositionLocalOf { AppUserCharacterDirectory(CharacterArt.knownCharacterIds) }
 
 /** 근무 점 색(초록 · 앰버 · 청회색). */
 @Composable

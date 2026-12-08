@@ -1,7 +1,9 @@
 // 원본: Sources/CheckCore/ShopProtocol.swift @ e4995a3a(이슬 5 · 빼빼로 6 · 흑우 7 · 루비 8 · 개발 9 · 지역 10) · @ b72e9bc0(순록 12 — 판 13)
+// 〔판 14 · A13〕 눈사람 13 — 원격 그림 캐릭터 규칙(안드로이드가 먼저 · A13-snowman-winter-event-contract.md '앱 몫' 1번).
 package com.yehsung.aingcheck.core.rules.gacha
 
 import com.yehsung.aingcheck.core.rules.character.CharacterCatalog
+import com.yehsung.aingcheck.core.wire.character.RemoteArtCharacters
 
 /**
  * 상점 RPC 가 서버에 말하는 **능력 번호**(K9). 번호는 언제나 "**내가 그 캐릭터를 그릴 수 있는가**"에서 파생시킨다 — 상수로 박으면
@@ -76,12 +78,28 @@ object ShopWire {
     val reindeerCharacterIDs: List<String> get() = CharacterCatalog.eventRewardBuiltInIDs
 
     /**
+     * 눈사람 아잉이(A13 — 대표 #d_W6BrVkHMZmPr "앱에 그림만 넣어 두고, 얻는 길은 행사를 정할 때 열기")를 그릴 수 있다는 번호. 12-08 운영 서버에는
+     * 13 이상을 요구하는 행이 없어 13 을 보내도 12 와 똑같이 동작한다 — 행사를 열 때 이미 나간 13 판이 앱 업데이트 없이 받는다.
+     * 다른 새 기능이 능력 번호가 필요하면 **14 부터** 쓴다(13 은 '눈사람을 그릴 수 있다'로 예약).
+     */
+    const val snowmanProtocol = 13
+    val snowmanCharacterIDs: List<String> get() = listOf(RemoteArtCharacters.snowman.id)
+
+    /**
+     * 원격 그림 캐릭터(번들에 그림이 없고 Storage `game-art/<folder>/` 에서 받는다 — 지금은 눈사람 하나). 이 목록은 '이 빌드에 그 캐릭터를 그리는
+     * 코드가 있다'는 선언이라, 그리는 코드를 넣은 플랫폼만 그릴 수 있는 목록에 더한다(번들 실재 목록 ∪ 이 목록 — ui `CharacterArt.drawableFor`).
+     * 캐시 · 망 상태와 상관없이 늘 더한다(넣었다 뺐다 하면 번호가 12 ↔ 13 으로 흔들린다).
+     */
+    val remoteArtCharacterIDs: List<String> get() = RemoteArtCharacters.ids
+
+    /**
      * 그릴 수 있는 id 들 → 서버에 말할 번호.
      * INV-ShopProtocol-c8e9aa64 이식: **번호는 누적이다** — 서버 게이트는 `min_protocol <= p_protocol` 이라 2 를 보내면 1 짜리(robot)도 받는다.
      * 그래서 앞 번호의 캐릭터를 전부 그릴 수 있을 때만 다음 번호를 말한다(건너뛰어 말할 수 없다 — 보수적인 쪽으로 틀린다). 4 는 케이크 **둘 다**,
      * 5 는 여기까지 전부 **와** 이슬(로봇 · 금 · 무지개 · 케이크 둘 · 이슬을 전부 그리는 빌드). 이슬만 있고 케이크가 하나라도 빠지면 3 에 머문다.
      * 6 · 7 · 8 · 9 · 10 · 11 · 12 도 같다 — 빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타 · 순록을 차례로 다 그릴 수 있을 때만
      * (Android 판 8 은 9 · 판 9~12 는 11 · 판 13 은 12). 순록만 있고 산타가 빠지면 10 에 머문다(번호를 건너뛰어 말할 수 없다).
+     * 13 은 순록까지 다 있고 눈사람도 그릴 수 있을 때만(Android 판 14) — 순록 초상이 한 장이라도 빠지면 눈사람이 있어도 11 이다.
      */
     fun protocolVersion(drawableCharacterIDs: Iterable<String>): Int {
         val drawable = drawableCharacterIDs.toSet()
@@ -96,7 +114,8 @@ object ShopWire {
         if (!devCharacterIDs.all { it in drawable }) return rubyProtocol
         if (!regionCharacterIDs.all { it in drawable }) return devProtocol
         if (!santaCharacterIDs.all { it in drawable }) return regionProtocol
-        return if (reindeerCharacterIDs.all { it in drawable }) reindeerProtocol else santaProtocol
+        if (!reindeerCharacterIDs.all { it in drawable }) return santaProtocol
+        return if (snowmanCharacterIDs.all { it in drawable }) snowmanProtocol else reindeerProtocol
     }
 
     /** 생일 선물을 조회 · 수령할 수 있는가(서버 문턱 `p_protocol >= 4`). 판정의 권위는 서버다 — 헛왕복을 줄이는 문이다. */

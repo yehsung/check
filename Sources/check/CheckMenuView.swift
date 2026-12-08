@@ -563,7 +563,9 @@ struct CheckMenuView: View {
                 isBusy: store.hillDuel.isWorking,
                 onJoin: { joinHillDuelInvite(room) },
                 onDecline: { declineHillDuelInvite(room) },
-                onOpen: { openHillDuelInvite(room) }
+                onOpen: { openHillDuelInvite(room) },
+                // 〔GGL §4-3〕 수락이 막혔으면(서버 거절 · 내 그룹이 언덕을 막음) 까닭 + [거절] · [열기]만.
+                blockReason: store.hillDuel.inviteBlockReason(room.matchId) ?? store.gameBlocks.reason(GameBlockKey.hill)
             )
         }
     }

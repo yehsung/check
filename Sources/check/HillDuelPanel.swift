@@ -130,11 +130,19 @@ struct HillDuelLobbyView: View {
         return HillDuelNoticeText.noPeople
     }
 
+    /// 〔GGL〕 내 그룹이 언덕을 막았으면 까닭 한 줄(고리가 앱의 막힘 한 값을 읽는다 — 고리가 없거나 꺼짐이면 nil = 지금과 같다).
+    /// 로비 위에 자물쇠 + 까닭을 세우고 [신청] · [수락]을 끈다(거절 · 취소는 늘 된다 — 계약 §4-2). 판 화면에는 띄우지 않는다(§4-3).
+    var myLockReason: String? { store.gameBlockHook?.localBlock(GameBlockKey.hill) }
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             DuelRoomsLobbyColumn(game: .hillDuel) {
                 card {
                     Text(HillDuelNoticeText.peopleHeading).font(.headline)
+                    // 〔GGL〕 내가 막혔으면 사람 칸 머리 아래 자물쇠 + 까닭 한 줄(오른쪽 열은 높이 예산이 꽉 차 있다 — 새 카드를 세우면 창이 넘친다).
+                    if let lock = myLockReason {
+                        HillDuelLockLine(reason: lock)
+                    }
                     let people = store.visibleUsers
                     if people.isEmpty {
                         Text(emptyPeopleText)
@@ -158,7 +166,8 @@ struct HillDuelLobbyView: View {
                             let serverNowMs = store.estimatedServerNowMs
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(store.visibleInvites) { row in
-                                    HillDuelIncomingCard(store: store, row: row, serverNowMs: serverNowMs)
+                                    HillDuelIncomingCard(store: store, row: row, serverNowMs: serverNowMs,
+                                                         blockReason: store.inviteBlockReason(row.matchId) ?? myLockReason)
                                 }
                             }
                         }
@@ -206,15 +215,25 @@ struct HillDuelLobbyView: View {
             CheckAvatarView(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)), size: 26,
                             characterHint: person.character)
             Text(person.name).lineLimit(1)
-            if let tag = tag(for: person) {
+            if let tag = Self.tag(for: person) {
                 Text(tag).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(HillDuelPalette.chip))
             }
             Spacer()
             Button(HillDuelNoticeText.challenge) { Task { await store.challenge(userID: person.id) } }
-                .disabled(!person.canBeChallenged || store.outgoing != nil || store.isWorking || store.updateRequired)
+                .disabled(!Self.canChallenge(person, store: store, myLock: myLockReason))
         }
+        // 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 흐리게(다른 게임 로비 · 아이폰과 같은 0.55). 스토어가 이미 맨 뒤로 보냈다.
+        .opacity(Self.rowOpacity(person))
     }
+
+    /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL〕 '이 게임 못 함'은 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음 · 〔GGL〕 내가 막히지 않음.
+    static func canChallenge(_ person: HillDuelUserRow, store: HillDuelStore, myLock: String?) -> Bool {
+        person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired && myLock == nil
+    }
+
+    /// 〔GGL §6-1〕 줄 불투명도 — 막힌 사람 0.55(`MiniGameLockBadge.lockedOpacity`), 그 밖 1.
+    static func rowOpacity(_ person: HillDuelUserRow) -> Double { person.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1 }
 
     @ViewBuilder
     private func peopleList(@ViewBuilder _ content: () -> some View) -> some View {
@@ -225,7 +244,9 @@ struct HillDuelLobbyView: View {
         }
     }
 
-    private func tag(for person: HillDuelUserRow) -> String? {
+    /// 이름 옆 짧은 부제. 〔GGL §6-1〕 '이 게임 못 함'이 맨 앞(그룹 이름 · 까닭 없이 — 1:1 길건너 · 아이폰 `userStatus` 와 같은 자리).
+    static func tag(for person: HillDuelUserRow) -> String? {
+        if person.isGameBlocked { return GameBlockText.lobbyUserBlocked }
         if !(person.capable ?? false) { return HillDuelNoticeText.outdated }
         if person.inMatch == true { return HillDuelNoticeText.inMatch }
         if person.focusMode == true { return HillDuelNoticeText.focused }
@@ -250,6 +271,9 @@ struct HillDuelIncomingCard: View {
     @Bindable var store: HillDuelStore
     let row: HillDuelInviteRow
     let serverNowMs: Double
+    /// 〔GGL §4-3〕 수락이 `game_blocked` 로 거절됐거나(`HillDuelStore.inviteBlockReason`) 내 그룹이 언덕을 막았으면 까닭 —
+    /// 그 카드는 자물쇠 + 까닭 한 줄을 보이고 [수락]을 빼 [거절]만 남긴다(아이폰 받은 신청 카드와 같은 꼴). nil 이면 지금과 같다.
+    var blockReason: String? = nil
 
     var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
     var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
@@ -266,10 +290,16 @@ struct HillDuelIncomingCard: View {
                 Spacer(minLength: 0)
             }
             HStack(spacing: 8) {
+                if let blockReason {
+                    // 〔GGL §4-3〕 단추 줄 왼쪽에 자물쇠 + 까닭(카드 높이 그대로 — 로비 오른쪽 열 높이 예산) · [거절]만.
+                    HillDuelLockLine(reason: blockReason).lineLimit(2)
+                }
                 Spacer(minLength: 0)
                 Button(HillDuelNoticeText.decline) { Task { await store.respond(matchID: row.matchId, accept: false) } }
                     .disabled(store.isWorking)
-                if row.matchesThisApp {
+                if blockReason != nil {
+                    // [수락] 없음 — 서버가 수락을 거절한다(신청은 만료로 사라진다).
+                } else if row.matchesThisApp {
                     Button(HillDuelNoticeText.accept) { Task { await store.respond(matchID: row.matchId, accept: true) } }
                         .buttonStyle(.borderedProminent).tint(HillDuelPalette.myBar)
                         .disabled(store.isWorking || store.updateRequired)
@@ -278,6 +308,21 @@ struct HillDuelIncomingCard: View {
                 }
             }
         }
+    }
+}
+
+/// 〔GGL〕 자물쇠 + 까닭 한 줄(로비 위 · 받은 신청 카드). 글은 코어 `GameBlockText.reason` 이 지은 그대로.
+struct HillDuelLockLine: View {
+    let reason: String
+
+    var body: some View {
+        Label {
+            Text(reason).fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: "lock.fill")
+        }
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(HillDuelPalette.secondary)
     }
 }
 

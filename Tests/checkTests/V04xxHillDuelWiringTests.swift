@@ -172,10 +172,12 @@ struct V04xxHillDuelWiringTests {
         let panel = try hwMac("MiniGamePanel.swift")
         #expect(panel.contains("showsHillDuel: store.hillDuel.doorOpen, onHillDuel: { store.openHillDuelFromMiniGame() },"))
         #expect(panel.contains("MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() } "
-                               + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } }"))
+                               + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } }"))
         #expect(panel.contains("hiddenDoors: showsHillDuel ? [] : [.hillDuel]"))
         let miniGame = try hwMac("WorkTimerStoreMiniGame.swift")
-        #expect(miniGame.contains("func openHillDuelFromMiniGame() { noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
+        // 〔맥 0.4.6 GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 문을 열지 않는다(V0406HillGameBlocksMacTests).
+        #expect(miniGame.contains("func openHillDuelFromMiniGame() { guard hillDuelDoorLockReason == nil else { return } "
+                                  + "noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
         #expect(MiniGameDuelDoor.allCases.last == .hillDuel && MiniGameDuelDoor.hillDuel.needsServerDoor)
         #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel], "다른 문은 서버 문을 기다리지 않는다")
         #expect(MiniGameWindowLayout.sidebarDuelRows == 10, "닫힌 동안 레이아웃은 열 문 그대로(0.4.5 윷 · 줄다리기까지)")

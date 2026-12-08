@@ -799,6 +799,9 @@ struct CheckMiniGameWindowView: View {
     @State private var pauseWatchdog: Task<Void, Never>?
     /// 판 도중 토큰 감시(v0.3.67 — 끝이 정해지지 않은 판만). `tokenKeeperInterval` 마다 스토어에 "토큰이 늙었으면 갈아 끼워라" 를 묻는다.
     @State private var tokenKeeper: Task<Void, Never>?
+    /// 〔GGL §4-3〕 이 창에서 판이 한 번 시작됐다(진행 · 정지 · 그 판의 결과 카드) — 그동안은 그룹이 막아도 캔버스를 잠그지 않는다.
+    /// 판을 접는 공통 수신처(`miniGameInterruptToken` — 창 닫힘 · 종류 전환 · [그만두기] · 로그아웃)가 내린다.
+    @State private var soloRoundOpen = false
 
     /// 토큰 감시 간격(초). 갈아 끼우는 나이(20분)와 TTL(30분) 사이 10분 안에 스무 번 묻는다.
     static let tokenKeeperInterval: Double = 30
@@ -896,6 +899,8 @@ struct CheckMiniGameWindowView: View {
             notePauseClock()
             MiniGameKeyLatch.releaseAll(&input)
             cancelTokenKeeper()
+            // 〔GGL §4-3〕 판이 접혔다 — 이제 막힌 게임이면 캔버스가 자물쇠를 세운다(V0246 이 이 블록 앞 240자를 재므로 맨 끝에 둔다).
+            soloRoundOpen = false
         }
         .onChange(of: store.miniGamePauseRequestToken) { _, _ in
             // 출구 ⑩ 키 상실(0.3.62). 판을 **끝내지 않고 멈춘다** — 실사용 제보 "테트리스 일시정지하고
@@ -977,7 +982,9 @@ struct CheckMiniGameWindowView: View {
             onTug: { store.openTugFromMiniGame() },
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+            soloLockReason: { store.miniGameSoloLockReason($0) },
+            hillDuelLockReason: store.hillDuelDoorLockReason
         )
     }
 
@@ -1045,6 +1052,7 @@ struct CheckMiniGameWindowView: View {
                 //   한쪽을 빠뜨렸을 때 그 게임 점수만 통째로 안 올라간다(겉으론 안 보인다).
                 //   `beginMiniGameRound` 는 Task 로 띄우고 기다리지 않는다(60Hz 판을 막지 않는다).
                 if playing {
+                    soloRoundOpen = true
                     store.beginMiniGameRound(kind: kind)
                     // 진행 중인 판의 장부를 연다(v0.3.67 — 판을 접는 문이 잎 뷰 없이도 이 점수를 올린다).
                     store.beginMiniGameLiveRound(kind: kind)
@@ -1091,8 +1099,14 @@ struct CheckMiniGameWindowView: View {
                     CheckTheme.fieldFill
                 }
             case .hill:
-                // 2D Canvas 한 장이라 3D 처럼 내릴 것이 없다(타이밍 바 · 플래피 · 테트리스와 같은 줄).
-                HillGameView(host: host, input: input)
+                // 〔GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 판을 세우지 않는다 — 자물쇠 + 까닭 한 줄(시작 안 함). 하던 판은 그대로(§4-3).
+                if let reason = WorkTimerStore.soloCanvasLock(reason: store.miniGameSoloLockReason(.hill),
+                                                              roundOpen: soloRoundOpen || isPlaying) {
+                    MiniGameBlockedCanvas(kind: .hill, reason: reason)
+                } else {
+                    // 2D Canvas 한 장이라 3D 처럼 내릴 것이 없다(타이밍 바 · 플래피 · 테트리스와 같은 줄).
+                    HillGameView(host: host, input: input)
+                }
             }
             if pauseState.isFrozen {
                 pauseOverlay
@@ -1927,6 +1941,10 @@ struct MiniGameSidebar: View {
     var onHillDuel: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 〔GGL〕 혼자 게임 칸의 막힘 까닭(nil = 막힘 없음 — 기본값이면 지금과 같다). 칸은 자물쇠 · 흐림 0.55 · 말풍선 까닭, 고르면 캔버스가 까닭 한 줄.
+    var soloLockReason: (MiniGameKind) -> String? = { _ in nil }
+    /// 〔GGL〕 언덕 1:1 문의 막힘 까닭(하던 판이 있으면 nil — 스토어 `hillDuelDoorLockReason`).
+    var hillDuelLockReason: String? = nil
 
     /// 대결 문이 열려 있는가(위 잠금 규칙).
     private var doorsOpen: Bool { !isPlaying || isFrozen }
@@ -1949,7 +1967,7 @@ struct MiniGameSidebar: View {
                     MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() }
                     MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() }
                     if showsHillDuel {
-                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
+                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() }
                     }
                 }
             }
@@ -1999,7 +2017,8 @@ struct MiniGameSidebar: View {
                             MiniGameSidebarCell(
                                 kind: kind,
                                 isSelected: kind == selected,
-                                isEnabled: !isPlaying || isFrozen || kind == selected
+                                isEnabled: !isPlaying || isFrozen || kind == selected,
+                                lockReason: soloLockReason(kind)
                             ) {
                                 onSelect(kind)
                             }
@@ -2022,6 +2041,9 @@ struct MiniGameSidebarCell: View {
     var tint: Color = CheckTheme.accent
     var isSelected: Bool = false
     var isEnabled: Bool = true
+    /// 〔GGL〕 내 그룹이 이 게임을 막았으면 까닭(nil = 지금과 같다). 타일에 자물쇠 · 칸 흐림 0.55 · 말풍선 까닭. 고르기는 막지 않는다 —
+    /// 고르면 캔버스가 자물쇠 + 까닭 한 줄을 보이고 판을 세우지 않는다(`MiniGameBlockedCanvas`).
+    var lockReason: String? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -2052,6 +2074,9 @@ struct MiniGameSidebarCell: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint)
                     )
+                    .overlay(alignment: .topTrailing) {
+                        if lockReason != nil { MiniGameLockBadge().offset(x: 5, y: -4) }
+                    }
                 Self.titleText(kind)
                     .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.82))
                     .lineLimit(1)
@@ -2065,10 +2090,11 @@ struct MiniGameSidebarCell: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(enabled ? 1 : 0.45)
+        .opacity(enabled ? (lockReason == nil ? 1 : MiniGameLockBadge.lockedOpacity) : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(kind.title)
+        .accessibilityLabel(lockReason == nil ? kind.title : "\(kind.title) — \(GameBlockText.lockedBadge)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .modifier(MiniGameSidebarHelp(text: lockReason))
     }
 
     private var fill: Color {
@@ -2095,6 +2121,8 @@ struct MiniGameSidebarRow: View {
     var opensWindow: Bool = false
     var hasInvite: Bool = false
     var help: String? = nil
+    /// 〔GGL〕 막힌 대결 문(지금은 언덕 1:1) — 끝에 자물쇠('새 창' 표시 자리) · 줄 흐림 0.55 · 말풍선은 까닭 · 보이스오버 '잠김'. nil 이면 지금과 같다.
+    var lockReason: String? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -2112,7 +2140,13 @@ struct MiniGameSidebarRow: View {
                     .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if opensWindow {
+                if lockReason != nil {
+                    // 줄 폭(사이드바 172pt)에 칩 '잠김'을 넣으면 '1:1 언덕 드라이브'가 잘린다 — '새 창' 표시와 같은 크기의 자물쇠만.
+                    // '잠김' 글은 보이스오버 이름에, 까닭은 말풍선에 있다.
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                } else if opensWindow {
                     Image(systemName: "arrow.up.forward.app")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(CheckTheme.secondaryText)
@@ -2128,11 +2162,12 @@ struct MiniGameSidebarRow: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(enabled ? 1 : 0.45)
+        .opacity(enabled ? (lockReason == nil ? 1 : MiniGameLockBadge.lockedOpacity) : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(hasInvite ? "\(title) — \(Self.inviteAccessibility)" : title)
+        .accessibilityLabel(lockReason.map { "\(title) — \(GameBlockText.lockedBadge) · \($0)" }
+            ?? (hasInvite ? "\(title) — \(Self.inviteAccessibility)" : title))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .modifier(MiniGameSidebarHelp(text: help))
+        .modifier(MiniGameSidebarHelp(text: lockReason ?? help))
     }
 
     private var fill: Color {

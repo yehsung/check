@@ -53,6 +53,9 @@ struct HillDuelInviteBanner: View {
     let onJoin: () -> Void
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
+    /// 〔GGL §4-3〕 수락이 `game_blocked` 로 거절됐거나 내 그룹이 언덕을 막았으면 까닭 — 둘째 줄이 자물쇠 + 까닭이 되고 [수락]을 뺀다
+    /// ([거절] · [열기]만). 높이(92)는 그대로다. nil 이면 지금과 같다.
+    var blockReason: String? = nil
 
     /// 두 줄 — '구름빵님의 1:1 언덕 드라이브 신청' / '판돈 5루비 · 이기면 +5'(판돈 없으면 '판돈 없이'). 아이폰 받은 신청 카드 글에 게임 이름을
     /// 넣은 창 밖 글(12-07 결정 H6 — 안드로이드 게임 탭 칩 · 알림과 같은 코어 글).
@@ -71,18 +74,28 @@ struct HillDuelInviteBanner: View {
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
+                    if let blockReason {
+                        Label(blockReason, systemImage: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Text(subtitle)
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 6)
             }
             HStack(spacing: 8) {
-                HillDuelBannerButton(title: isBusy ? HillDuelInviteText.accepting : HillDuelInviteText.accept, primary: true,
-                                     action: onJoin)
-                    .checkTooltip(HillDuelInviteText.acceptHelp)
-                    .disabled(isBusy)
+                if blockReason == nil {
+                    HillDuelBannerButton(title: isBusy ? HillDuelInviteText.accepting : HillDuelInviteText.accept, primary: true,
+                                         action: onJoin)
+                        .checkTooltip(HillDuelInviteText.acceptHelp)
+                        .disabled(isBusy)
+                }
                 HillDuelBannerButton(title: HillDuelInviteText.decline, primary: false, action: onDecline)
                     .disabled(isBusy)
                 if let onOpen {
@@ -147,10 +160,12 @@ struct MiniGameHillDuelEntryButton: View {
     static let help = HillDuelNoticeText.sidebarHelp
 
     var hasInvite: Bool = false
+    /// 〔GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(스토어가 문을 열지 않는다).
+    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: HillDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
     }
 }

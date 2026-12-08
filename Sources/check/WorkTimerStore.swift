@@ -2413,6 +2413,8 @@ final class WorkTimerStore {
         yut.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "yut") }
         tug.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "tug") }
         hillDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "hill_duel") }
+        // 〔GGL〕 언덕 1:1 거절 고리 — `game_blocked` 면 내 그룹 이름 까닭 + 그룹 목록 다시 읽기(WorkTimerStoreGameBlocks · 맥 0.4.6 GGL 이 다른 스토어에도 단다).
+        hillDuel.gameBlockHook = makeGameBlockHook()
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)

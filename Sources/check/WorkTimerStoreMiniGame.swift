@@ -245,6 +245,8 @@ extension WorkTimerStore {
     /// 미니게임 창 사이드바의 **언덕 드라이브 1:1** 문(서버 문이 열렸을 때만 선다). 위와 같은 규약이다 — 1:1 창을 **먼저** 띄우고
     /// 이 창은 나중에 내린다.
     func openHillDuelFromMiniGame() {
+        // 〔GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 들어가지 않는다(줄에 '잠김' · 말풍선에 까닭). 하던 판은 열어 둔다(§4-3).
+        guard hillDuelDoorLockReason == nil else { return }
         noteMiniGameDuelReturn(.hillDuel)
         hillDuel.openWindow()
         closeMiniGamePanel()

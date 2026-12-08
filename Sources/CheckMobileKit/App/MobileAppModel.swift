@@ -55,6 +55,11 @@ public final class MobileAppModel {
     /// 소셜 첫 로그인 별명 정하기(명세 14-3) — 루트 화면이 탭 앞에 세운다.
     package let profileCompletion: MobileProfileCompletionStore
 
+    /// 〔1.0.25 · B44〕 망 상태 한 칸(iOS 어댑터가 알리고 탭 화면이 '연결 끊김' 한 줄을 그린다). 돌아오면 `networkDidReturn`.
+    package let connectivity = MobileConnectivity()
+    /// iOS 망 어댑터(NWPathMonitor — 앱이 살아 있는 동안 하나). 시험 · 데모에는 없다.
+    @ObservationIgnored package var networkMonitor: AnyObject?
+
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
     /// 실행 복원(`.launching`) 중에 온 딥링크. 로그인 상태가 되는 순간 연다 — 복원이 로그아웃·업데이트 필요로 끝나면 버린다.
@@ -350,6 +355,8 @@ public final class MobileAppModel {
         }
         messageBanner.onCleared = { [weak self] in self?.syncMegaphoneBannerDeferral() }
         messageBanner.onOpen = { [weak router] payload in router?.open(payload.route) }
+        // 〔1.0.25 · B44〕 끊겼다 돌아오면 실시간 · 지금 탭을 바로.
+        connectivity.onReturn = { [weak self] in self?.networkDidReturn() }
         // 〔1.0.25 · A04〕 첫 안내가 탭 앞에 서 있는 동안 알림 설명 시트를 띄우지 않는다(안내 마지막 장이 같은 것을 묻는다).
         push.holdsPrimerForGuide = { [weak session] in
             guard let session else { return false }

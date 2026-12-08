@@ -29,6 +29,8 @@ public struct MobileRootView: View {
                 if model.social.web == nil { model.social.web = MobileWebAuthenticator() }
                 if model.social.apple == nil { model.social.apple = MobileAppleAuthorizer() }
                 model.start()
+                // 〔1.0.25 · B44〕 망 어댑터(한 번) — 끊기면 탭 화면 위 한 줄 · 돌아오면 실시간 · 지금 탭 바로.
+                model.installNetworkMonitor()
                 applyScenePhase(scenePhase)
             }
             .onChange(of: scenePhase) { _, phase in
@@ -130,6 +132,13 @@ struct MobileTabsView: View {
                 // 받을 보상 수(도전 미션 + 이번 주 근무 단계 — v0.3.58). 앱 아이콘 배지에는 더하지 않는다(`appBadgeTotal`).
                 .badge(badges.badge(for: .me) ?? 0)
                 .tag(AingTab.me)
+        }
+        // 〔1.0.25 · B44〕 끊긴 지 2초가 지나면 탭 화면 맨 위(상태 막대 바로 아래) 한 줄 — 내용을 가리지 않고 그 높이만큼 내린다.
+        // 탭 뿌리 · 쌓인 화면 · 게임 판 모두 이 안이다. 위에 따로 뜨는 시트 · 전체 화면 덮개(뽑기 기계 포함)는 그 위에 선다.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.connectivity.showsOfflineLine {
+                ConnectionLostLine()
+            }
         }
         // 확성기 배너(계약 docs/plan/megaphone-banner-contract.md — 폰 배너): 어느 탭이든 위쪽, 세이프에어리어 아래. 카드만 손을 받는다.
         // 아래 `.environment` 보다 **먼저** 건다 — 그래야 배너 아바타도 캐릭터 한 표를 이어받는다.

@@ -179,6 +179,19 @@ package final class MobileRealtimeRunner {
         cancelTimers()
     }
 
+    /// 〔1.0.25 · B44〕 망이 돌아왔다(앱 모델이 앞 · 로그인일 때만 부른다): 다시 붙기를 기다리는 중이면 **바로** 붙는다(백오프 최대 30초를
+    /// 기다리지 않는다 — 링의 '사람이 다시 시도' 사건과 같다). 붙어 있거나 붙는 중이면 그대로 둔다(살아 있는 연결을 끊지 않는다 —
+    /// 죽은 소켓은 닫힘 · 하트비트가 알린다). 안드로이드 `PhoneRealtimeRunner.networkDidReturn` 과 같다.
+    package func networkDidReturn() {
+        guard isAppActive else { return }
+        switch link.state {
+        case .reconnecting, .failed:
+            apply(.userRequestedRetry)
+        default:
+            connectIfPossible()
+        }
+    }
+
     /// 다른 경로(401 재시도)가 토큰을 갱신했다 — 붙어 있으면 채널에 새 토큰을 민다(재연결하지 않는다).
     package func accessTokenDidChange(_ token: String) {
         apply(.tokenRefreshed(accessToken: token))

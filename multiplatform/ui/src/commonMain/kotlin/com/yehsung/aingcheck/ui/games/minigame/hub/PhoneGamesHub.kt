@@ -416,13 +416,14 @@ fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Un
         modifier.width(width)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = hint, onClick = act)
+            // 꼬리표는 의미 지우기보다 앞(바깥)에 — 뒤에 두면 clearAndSetSemantics 가 꼬리표까지 지워 시험 · 계측이 칸을 못 찾는다.
+            .testTag(PhoneGamesHubTags.tile(tile.entry.id))
             .clearAndSetSemantics {
                 contentDescription = GamesHubText.tileSpoken(tile.entry, state.badge)
                 role = Role.Button
                 if (tile.facts.blocked) stateDescription = GamesHubText.locked
                 onClick(label = hint) { act(); true }
-            }
-            .testTag(PhoneGamesHubTags.tile(tile.entry.id)),
+            },
     ) {
         Box(Modifier.size(width)) {
             HubTileArt(tile.entry, width, Modifier.alpha(dim))

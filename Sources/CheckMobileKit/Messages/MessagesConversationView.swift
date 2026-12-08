@@ -191,11 +191,13 @@ struct MessagesConversationView: View {
                 // 머리 가운데는 상대 얼굴 하나 — 이름·근무 상태는 바로 아래 유리 이름표가 말한다(보이스오버도 이름표가 읽는다).
                 Group {
                     if let avatarName = header.avatarName {
+                        // 〔1.0.25 · F16〕 탈퇴한 상대 = '탈' 이니셜 원(목록 줄과 같은 `DeletedPersonFace` 규칙).
+                        let peerDeleted = store.isPeerDeleted(peerID)
                         PersonAvatar(
-                            name: avatarName,
-                            status: presence?.status,
-                            url: avatarURL,
-                            userID: peerID,
+                            name: peerDeleted ? DeletedPersonFace.name : avatarName,
+                            status: peerDeleted ? nil : presence?.status,
+                            url: DeletedPersonFace.photoURL(avatarURL, deleted: peerDeleted),
+                            userID: DeletedPersonFace.lookupUserID(peerID, deleted: peerDeleted),
                             size: MessagesConversationNameplate.avatarSize,
                             ringColor: MobileTheme.background,
                             scalesWithText: false

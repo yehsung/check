@@ -240,7 +240,8 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         let code = try Self.code("Sources/CheckMobileKit/Messages/MessagesTab.swift")
         let list = try Self.block(of: "struct MessagesListView: View", in: code)
         #expect(list.contains("let focused = store.focusedPeerIDs"), "목록이 잠금과 같은 출처(focusedPeerIDs)를 안 받는다")
-        #expect(list.contains("MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID))"),
+        // 〔1.0.25 · F16〕 줄에 탈퇴(`peerDeleted:`)도 넘기게 되어 인자가 이어진다 — 집중 인자까지만 잰다.
+        #expect(list.contains("MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID),"),
                 "대화 목록 줄에 집중을 안 넘긴다 — 기본값 false 로 조용히 빈다")
         #expect(!list.contains("isPeerFocused("), "줄마다 겹치기를 다시 한다(사람 수의 제곱)")
         #expect(list.contains("MessagesWorkingStrip(people: presence.working, focused: focused,"), "얼굴 띠에 집중을 안 넘긴다")

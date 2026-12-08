@@ -694,13 +694,13 @@ package enum MessagesListRules {
             .joined(separator: " ")
     }
 
-    /// 목록 줄 오른쪽 위 시각(시안 B 03): 오늘이면 "13:58"(24시간제 — 대화 말풍선 곁 시각과 같은 글자), 아니면 "어제"·"9월 8일".
-    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다. 30일 목록 줄(1.0.23)은 "9월 8일"까지 나온다.
-    package static func timeText(_ date: Date, now: Date, calendar: Calendar = MobileRelativeTime.kst) -> String {
-        if calendar.isDate(date, inSameDayAs: now) {
-            return MessageThreadBuilder.clockText(date, calendar: calendar)
-        }
-        return MessageThreadBuilder.dayLabel(date, now: now, calendar: calendar)
+    /// 목록 줄 오른쪽 위 시각(시안 B 03): 오늘이면 "13:58"(24시간제 — 대화 말풍선 곁 시각과 같은 글자), 아니면 "어제"·"9월 8일"·지난해 "2025. 12. 4.".
+    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다.
+    /// 〔1.0.25 · F16 — 대표 #d_xmRAvukTIJBd "오늘 시각은 13:58"〕 세 기기 공용 `ChatListTime` 하나만 부른다(안드로이드 판 14 · 맥과 같은 정답표
+    /// `Tests/checkTests/Fixtures/chat-list-time/cases.tsv`). 1:1 목록 줄과 그룹 대화방 목록 줄이 이 함수를 같이 쓴다.
+    /// 전에는 앞선 날짜(기기 시계가 느릴 때) 글에 날짜가 섰고, 지난해 글에 해가 안 붙었다.
+    package static func timeText(_ date: Date, now: Date, calendar: Calendar = ChatListTime.calendar) -> String {
+        ChatListTime.text(date: date, now: now, calendar: calendar)
     }
 
     /// 큰 제목 아래 한 줄("안 읽은 메시지 3"). 0 이면 nil(한 줄을 비운다 — "0" 을 세우지 않는다).

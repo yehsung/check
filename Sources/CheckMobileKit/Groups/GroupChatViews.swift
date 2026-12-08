@@ -95,7 +95,8 @@ private struct GroupChatRow: View {
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 4) {
                 if let at = row.lastAt {
-                    Text(MobileRelativeTime.text(for: at, now: now)).font(.caption).foregroundStyle(MobileTheme.label2)
+                    // 〔1.0.25 · F16〕 1:1 목록 줄과 같은 시각(오늘 13:58 · 어제 · 12월 4일 · 지난해 2025. 12. 4.) — 상대 시각('방금' · 'N분 전') 아님.
+                    Text(MessagesListRules.timeText(at, now: now)).font(.caption).monospacedDigit().foregroundStyle(MobileTheme.label2)
                 }
                 HStack(spacing: 4) {
                     // 〔1.0.25 · '@이름'〕 나를 부른 안 읽은 글 — 배지 앞 강조색 굵은 '@'(방 알림을 꺼 둔 방에도 · 안드로이드 · 맥과 같다).

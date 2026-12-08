@@ -573,6 +573,11 @@ package final class MessagesStore {
         return canSend == false ? .readOnly : nil
     }
 
+    /// 〔1.0.25 · F16〕 탈퇴한 상대인가 — 읽기만 판정(`readOnlyBlock`)과 같은 사실. 얼굴('탈' 이니셜 원)이 본다.
+    package func isPeerDeleted(_ peerID: String) -> Bool {
+        readOnlyBlock(for: peerID) == .peerDeleted
+    }
+
     /// 그 사람이 집중 중인가 — 사람 목록 둘(새 대화 시트 · 지금 탭 1분 주기)을 판(`presenceBoard`)과 **같은 겹치기**로 읽는다
     /// (`MessagesFocusRules.focusedPeerIDs`). **서버를 부르지 않는다.** 모르면 false(막지 않는다 — 서버가 `target_focused` 로 판정).
     ///

@@ -243,7 +243,8 @@ struct MessagesListView: View {
                         Button {
                             onOpen(row.peerUserID)
                         } label: {
-                            MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID))
+                            MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID),
+                                              peerDeleted: store.isPeerDeleted(row.peerUserID))
                         }
                         .buttonStyle(.plain)
                         // 한 그룹 안의 줄(시안 B) — 시스템 절 모양을 쓰지 않는다. 구분선은 이름 글자 시작점부터.
@@ -357,6 +358,8 @@ struct MessagesThreadRow: View {
     /// 상대가 집중 중인가(1.0.17 — `MessagesStore.focusedPeerIDs`). 이름 뒤 '집중' 칩 · 보이스오버 한 마디. 줄은 그대로 눌려 대화가 열린다
     /// (대표 답 "대화는 열고 보내기만 막기").
     var isFocused: Bool = false
+    /// 〔1.0.25 · F16〕 탈퇴한 상대 — 얼굴은 '탈' 이니셜 원(사진 · 캐릭터 표를 보지 않는다 · `DeletedPersonFace`).
+    var peerDeleted: Bool = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -365,11 +368,13 @@ struct MessagesThreadRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
+            // 〔1.0.25 · F16 — 대표 #d_xmRAvukTIJBd "탈퇴한 사람은 '탈' 글자"〕 탈퇴한 상대면 얼굴 표 열쇠 · 사진을 비운다 — 기기의 캐릭터 표에
+            // 옛 착용값이 남아 있어도 캐릭터가 서지 않는다(안드로이드 판 14 · 맥과 같다). 이름 · 색 씨앗 = '탈퇴한 사용자'.
             PersonAvatar(
-                name: row.peerName,
-                status: presence?.status,
-                url: row.peerAvatarURL,
-                userID: row.peerUserID,
+                name: peerDeleted ? DeletedPersonFace.name : row.peerName,
+                status: peerDeleted ? nil : presence?.status,
+                url: DeletedPersonFace.photoURL(row.peerAvatarURL, deleted: peerDeleted),
+                userID: DeletedPersonFace.lookupUserID(row.peerUserID, deleted: peerDeleted),
                 size: Self.avatarBase
             )
             VStack(alignment: .leading, spacing: 2) {

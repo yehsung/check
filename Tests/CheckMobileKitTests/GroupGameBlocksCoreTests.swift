@@ -119,10 +119,9 @@ struct GroupGameBlocksWireTests {
         #expect(try !gates(mode: "group", #"{"groups_ui":true}"#).teamGameBlocks, "칸이 없으면 꺼짐")
         #expect(try !gates(mode: "legacy", #"{"team_game_blocks":true}"#).teamGameBlocks, "legacy 는 꺼짐")
         let odd = try gates(mode: "group", #"{"groups_ui":true,"team_game_blocks":"yes","team_photo":true,"team_chat_hide":true}"#)
-        // 맥 0.4.5/0.4.6 줄에는 `teamChatHide` 스위치가 없다(아이폰 줄 몫) — 모르는 키 `team_chat_hide` 는 그냥 건너뛴다.
-        #expect(!odd.teamGameBlocks && odd.teamPhoto && odd.groupsUI, "boolean 아닌 값이 부트를 버리지 않는다")
+        #expect(!odd.teamGameBlocks && odd.teamPhoto && odd.teamChatHide && odd.groupsUI, "boolean 아닌 값이 부트를 버리지 않는다")
         let all = try gates(mode: "group", #"{"team_game_blocks":true,"team_photo":true,"chat_group_format":true,"team_chat_hide":true}"#)
-        #expect(all.teamGameBlocks && all.teamPhoto && all.chatGroupFormat, "CodingKeys · init 세 곳 모두")
+        #expect(all.teamGameBlocks && all.teamPhoto && all.chatGroupFormat && all.teamChatHide, "CodingKeys · init 세 곳 모두")
         #expect(!GroupGates.legacy.teamGameBlocks)
         #expect(AppBootstrap.Features(teamGameBlocks: true).teamGameBlocks == true)
     }

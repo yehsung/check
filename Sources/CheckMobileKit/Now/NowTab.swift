@@ -45,6 +45,15 @@ struct NowTab: View {
                         }
                     }
                     // 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾)을 눌러 고른다(맥과 같은 모양).
+                    // 〔1.0.25 · F05〕 운영자 공지 한 장(제목 아래 · 업데이트 안내 위 — 안드로이드 판 10 과 같은 자리). 그룹 대상 공지는 내 그룹을 받은 뒤에만.
+                    if let card = store.appNotice.visibleNotice(myGroupIDs: store.context.links.groups?.myGroupIDsForNotice) {
+                        Section {
+                            AppNoticeCardView(card: card) {
+                                withAnimation(.snappy) { store.appNotice.dismiss(card.id) }
+                            }
+                            .cardSegmentRow(.single, padding: EdgeInsets())
+                        }
+                    }
                     if store.showsUpdateNotice {
                         Section {
                             NowUpdateNoticeRow(store: store)

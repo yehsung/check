@@ -166,6 +166,10 @@ package final class GroupsStore {
     package private(set) var isVisible = false
     /// 처음 든 순서(서버 순서 그대로 — 옮기기 없음, 보완 (5)).
     package private(set) var items: [GroupChipItem] = []
+    /// 〔1.0.25 · F05〕 이 로그인에서 내 그룹 목록을 한 번이라도 받았다(빈 목록 포함). 운영자 공지의 그룹 대상 판정이 '아직 모름'과 '든 그룹 없음'을 가른다.
+    package private(set) var itemsLoaded = false
+    /// 〔1.0.25 · F05〕 운영자 공지 판정용 내 그룹 id(아직 못 받았으면 nil — 그룹 대상 공지는 그리지 않는다).
+    package var myGroupIDsForNotice: Set<String>? { itemsLoaded ? Set(items.map(\.id)) : nil }
     package private(set) var cards: [String: GroupCardState] = [:]
     package private(set) var selectedID: String?
     /// 메시지 탭 맨 위 '그룹 대화방' 묶음(마지막 글 시각 순).
@@ -399,6 +403,7 @@ package final class GroupsStore {
     /// 서버(또는 데모)에서 받은 목록을 넣는다. 고른 그룹은 저장한 값이 목록에 있으면 지키고, 없으면 처음 든 그룹으로.
     package func apply(items: [GroupChipItem], cards: [GroupCardState]) {
         self.items = items
+        if !itemsLoaded { itemsLoaded = true }
         self.cards = Dictionary(cards.map { ($0.groupID, $0) }, uniquingKeysWith: { _, new in new })
         let ids = Set(items.map(\.id))
         homes = homes.filter { ids.contains($0.key) }
@@ -774,6 +779,7 @@ package final class GroupsStore {
     /// 로그아웃 사슬(`MobileAppModel.sessionDidSignOut`). 다음 사람에게 앞 사람의 그룹·고른 그룹이 남지 않게 저장한 값도 지운다.
     package func reset() {
         items = []
+        itemsLoaded = false
         cards = [:]
         selectedID = nil
         chatRows = []

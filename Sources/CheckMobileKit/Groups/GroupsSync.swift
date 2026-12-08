@@ -147,7 +147,12 @@ package final class GroupsSync {
 
     package func handle(_ signal: Signal) {
         switch signal {
-        case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
+        case .appConfig:
+            Task { [weak self] in
+                await self?.refreshBootstrap(joinsRunning: false)
+                // 〔1.0.25 · F05〕 켜는 날 · 되돌리는 날 운영자 공지도 다시 읽는다(스로틀 없음 — 안드로이드 `PhoneAppModel` 과 같은 자리).
+                self?.context.links.now?.appNotice.serverConfigDidChange()
+            }
         case .team:
             groups.mentionRostersMayHaveChanged()
             coalesce("groups") { await $0.refreshGroups() }

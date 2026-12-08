@@ -1,443 +1,117 @@
 {
- "note": "아잉 탱크 막대 벽(K) 칸마다 그릴 조각 — 규칙: Sources/CheckCore/TankBarPieces.swift 머리 주석. 파이썬 참조(.claude/minigames-1206/tank/bars-1208/gen_bars_golden.py)가 지도 글자만 보고 냄. end-h = 왼쪽 끝 그대로 · end-h-flip = 오른쪽 끝(좌우 거울) · end-v = 위쪽 끝(시계 방향 90°) · end-v-flip = 아래쪽 끝(돌린 뒤 상하 거울) · mid-h / mid-v = 가운데 · single = 한 칸 블록 그림.",
- "counts": {
-  "end-h": 25,
-  "end-h-flip": 25,
-  "end-v": 6,
-  "end-v-flip": 6,
-  "mid-h": 17,
-  "mid-v": 4
- },
- "stages": [
-  {
-   "number": 1,
-   "bars": [
+  "cases": [
     {
-     "cell": 94,
-     "piece": "end-h"
+      "bars": "94:end-h 95:mid-h 96:end-h-flip",
+      "id": "stage-1",
+      "number": 1
     },
     {
-     "cell": 95,
-     "piece": "mid-h"
+      "bars": "31:end-h 32:mid-h 33:mid-h 34:end-h-flip 108:end-h 109:mid-h 110:mid-h 111:end-h-flip",
+      "id": "stage-2",
+      "number": 2
     },
     {
-     "cell": 96,
-     "piece": "end-h-flip"
+      "bars": "40:end-v 50:end-v 53:mid-v 63:mid-v 66:end-v-flip 76:end-v-flip",
+      "id": "stage-3",
+      "number": 3
+    },
+    {
+      "bars": "",
+      "id": "stage-4",
+      "number": 4
+    },
+    {
+      "bars": "67:end-v 75:end-v 80:mid-v 88:mid-v 93:end-v-flip 101:end-v-flip",
+      "id": "stage-5",
+      "number": 5
+    },
+    {
+      "bars": "41:end-h 42:mid-h 43:end-h-flip 47:end-h 48:mid-h 49:end-h-flip",
+      "id": "stage-6",
+      "number": 6
+    },
+    {
+      "bars": "44:end-h 45:mid-h 46:end-h-flip",
+      "id": "stage-7",
+      "number": 7
+    },
+    {
+      "bars": "40:end-h 41:end-h-flip 49:end-h 50:end-h-flip",
+      "id": "stage-8",
+      "number": 8
+    },
+    {
+      "bars": "56:end-v 60:end-v 69:end-v-flip 73:end-v-flip",
+      "id": "stage-9",
+      "number": 9
+    },
+    {
+      "bars": "42:end-h 43:end-h-flip 47:end-h 48:end-h-flip",
+      "id": "stage-10",
+      "number": 10
+    },
+    {
+      "bars": "67:end-h 68:mid-h 69:end-h-flip 73:end-h 74:mid-h 75:end-h-flip",
+      "id": "stage-11",
+      "number": 11
+    },
+    {
+      "bars": "79:end-h 80:end-h-flip 88:end-h 89:end-h-flip",
+      "id": "stage-12",
+      "number": 12
+    },
+    {
+      "bars": "96:end-h 97:mid-h 98:end-h-flip",
+      "id": "stage-13",
+      "number": 13
+    },
+    {
+      "bars": "93:end-h 94:end-h-flip 100:end-h 101:end-h-flip",
+      "id": "stage-14",
+      "number": 14
+    },
+    {
+      "bars": "79:end-h 80:mid-h 81:end-h-flip 87:end-h 88:mid-h 89:end-h-flip",
+      "id": "stage-15",
+      "number": 15
+    },
+    {
+      "bars": "",
+      "id": "stage-16",
+      "number": 16
+    },
+    {
+      "bars": "57:end-h 58:mid-h 59:end-h-flip",
+      "id": "stage-17",
+      "number": 17
+    },
+    {
+      "bars": "94:end-h 95:end-h-flip 99:end-h 100:end-h-flip",
+      "id": "stage-18",
+      "number": 18
+    },
+    {
+      "bars": "41:end-h 42:mid-h 43:end-h-flip 47:end-h 48:mid-h 49:end-h-flip",
+      "id": "stage-19",
+      "number": 19
+    },
+    {
+      "bars": "96:end-h 97:mid-h 98:end-h-flip",
+      "id": "stage-20",
+      "number": 20
     }
-   ]
+  ],
+  "equivalence": "bit",
+  "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+  "golden": "tank/bars",
+  "platformSensitive": false,
+  "schema": 1,
+  "spec": {
+    "pieces": "cell:code, cell = y·13 + x. end-h = west end as drawn · end-h-flip = east end (mirror left-right) · mid-h = middle · end-v = top end (image turned 90° clockwise) · end-v-flip = bottom end (turned, then mirror top-bottom) · mid-v = middle turned · single = lone K drawn as block_solid",
+    "rule": "K with a K left or right is horizontal (corner cells count as horizontal), else vertical if a K above or below, else single; both neighbours on its axis = mid, else end; end-*-flip when the joined neighbour is on the low side (left / above)"
   },
-  {
-   "number": 2,
-   "bars": [
-    {
-     "cell": 31,
-     "piece": "end-h"
-    },
-    {
-     "cell": 32,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 33,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 34,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 108,
-     "piece": "end-h"
-    },
-    {
-     "cell": 109,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 110,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 111,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 3,
-   "bars": [
-    {
-     "cell": 40,
-     "piece": "end-v"
-    },
-    {
-     "cell": 50,
-     "piece": "end-v"
-    },
-    {
-     "cell": 53,
-     "piece": "mid-v"
-    },
-    {
-     "cell": 63,
-     "piece": "mid-v"
-    },
-    {
-     "cell": 66,
-     "piece": "end-v-flip"
-    },
-    {
-     "cell": 76,
-     "piece": "end-v-flip"
-    }
-   ]
-  },
-  {
-   "number": 4,
-   "bars": []
-  },
-  {
-   "number": 5,
-   "bars": [
-    {
-     "cell": 67,
-     "piece": "end-v"
-    },
-    {
-     "cell": 75,
-     "piece": "end-v"
-    },
-    {
-     "cell": 80,
-     "piece": "mid-v"
-    },
-    {
-     "cell": 88,
-     "piece": "mid-v"
-    },
-    {
-     "cell": 93,
-     "piece": "end-v-flip"
-    },
-    {
-     "cell": 101,
-     "piece": "end-v-flip"
-    }
-   ]
-  },
-  {
-   "number": 6,
-   "bars": [
-    {
-     "cell": 41,
-     "piece": "end-h"
-    },
-    {
-     "cell": 42,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 43,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 47,
-     "piece": "end-h"
-    },
-    {
-     "cell": 48,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 49,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 7,
-   "bars": [
-    {
-     "cell": 44,
-     "piece": "end-h"
-    },
-    {
-     "cell": 45,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 46,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 8,
-   "bars": [
-    {
-     "cell": 40,
-     "piece": "end-h"
-    },
-    {
-     "cell": 41,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 49,
-     "piece": "end-h"
-    },
-    {
-     "cell": 50,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 9,
-   "bars": [
-    {
-     "cell": 56,
-     "piece": "end-v"
-    },
-    {
-     "cell": 60,
-     "piece": "end-v"
-    },
-    {
-     "cell": 69,
-     "piece": "end-v-flip"
-    },
-    {
-     "cell": 73,
-     "piece": "end-v-flip"
-    }
-   ]
-  },
-  {
-   "number": 10,
-   "bars": [
-    {
-     "cell": 42,
-     "piece": "end-h"
-    },
-    {
-     "cell": 43,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 47,
-     "piece": "end-h"
-    },
-    {
-     "cell": 48,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 11,
-   "bars": [
-    {
-     "cell": 67,
-     "piece": "end-h"
-    },
-    {
-     "cell": 68,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 69,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 73,
-     "piece": "end-h"
-    },
-    {
-     "cell": 74,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 75,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 12,
-   "bars": [
-    {
-     "cell": 79,
-     "piece": "end-h"
-    },
-    {
-     "cell": 80,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 88,
-     "piece": "end-h"
-    },
-    {
-     "cell": 89,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 13,
-   "bars": [
-    {
-     "cell": 96,
-     "piece": "end-h"
-    },
-    {
-     "cell": 97,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 98,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 14,
-   "bars": [
-    {
-     "cell": 93,
-     "piece": "end-h"
-    },
-    {
-     "cell": 94,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 100,
-     "piece": "end-h"
-    },
-    {
-     "cell": 101,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 15,
-   "bars": [
-    {
-     "cell": 79,
-     "piece": "end-h"
-    },
-    {
-     "cell": 80,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 81,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 87,
-     "piece": "end-h"
-    },
-    {
-     "cell": 88,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 89,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 16,
-   "bars": []
-  },
-  {
-   "number": 17,
-   "bars": [
-    {
-     "cell": 57,
-     "piece": "end-h"
-    },
-    {
-     "cell": 58,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 59,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 18,
-   "bars": [
-    {
-     "cell": 94,
-     "piece": "end-h"
-    },
-    {
-     "cell": 95,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 99,
-     "piece": "end-h"
-    },
-    {
-     "cell": 100,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 19,
-   "bars": [
-    {
-     "cell": 41,
-     "piece": "end-h"
-    },
-    {
-     "cell": 42,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 43,
-     "piece": "end-h-flip"
-    },
-    {
-     "cell": 47,
-     "piece": "end-h"
-    },
-    {
-     "cell": 48,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 49,
-     "piece": "end-h-flip"
-    }
-   ]
-  },
-  {
-   "number": 20,
-   "bars": [
-    {
-     "cell": 96,
-     "piece": "end-h"
-    },
-    {
-     "cell": 97,
-     "piece": "mid-h"
-    },
-    {
-     "cell": 98,
-     "piece": "end-h-flip"
-    }
-   ]
-  }
- ]
+  "swiftSources": [
+    "Sources/CheckCore/TankStages.swift",
+    "Sources/CheckCore/TankBarPieces.swift"
+  ]
 }

@@ -1,7 +1,7 @@
 // 원본: 없음 — 아잉 탱크 골든 생성 시험(설계서 .claude/minigames-1206/tank/SPEC-v0.1.md §9.8 · 이름은 v2/SPEC-v0.2-DELTA.md).
 // 원본 엔진: Sources/CheckCore/TankMath.swift · TankStages.swift · TankRules.swift · TankAI.swift.
 //
-// 쓰는 곳: `contract/golden/tank/*.json` 여섯 장(K1 꼴 — 머리말 여덟 칸 · 정규 바이트). 안드로이드 Kotlin 이식이 이 다섯 장으로
+// 쓰는 곳: `contract/golden/tank/*.json` 일곱 장(12-08 막대 조각 bars 더함 · K1 꼴 — 머리말 여덟 칸 · 정규 바이트). 안드로이드 Kotlin 이식이 이 다섯 장으로
 // 비트 같음을 잰다. 64비트 값(지문 · 난수 상태)은 모두 '0x' + 16자리 글자 — JSON 숫자는 ±2^53 안만 쓴다(Kotlin `Long` 주의).
 // · rules.json    — 수치 · 종류 표 · 각도 표 Q/T · dir 256 · index 표본 · diff · 포탄 속도 벡터 · 나가는 자리 표본(§9.8) · 난수 · FNV ·
 //                   점수 · 입력 · 사건 비트 · 지문 칸 순서
@@ -105,13 +105,13 @@ struct GoldenExportTank {
                                 "Sources/CheckCore/TankRules.swift", "Sources/CheckCore/TankAI.swift"]
     static let folder = "contract/golden/tank"
     static let writeEnv = "CHECK_TANK_GOLDEN_WRITE"
-    /// 여섯 장 합 예산 — 앱에 싣지 않는 시험 자료(안드로이드 골든 묶음 14MiB 안).
+    /// 일곱 장 합 예산 — 앱에 싣지 않는 시험 자료(안드로이드 골든 묶음 14MiB 안).
     static let budgetBytes = 240 * 1_024
 
-    static func document(_ name: String, spec: [String: J], cases: [J]) -> J {
+    static func document(_ name: String, spec: [String: J], cases: [J], sources: [String] = engineSources) -> J {
         .object([
             "golden": .string("tank/\(name)"), "schema": .int(1), "equivalence": .string("bit"),
-            "generator": .string(generator), "swiftSources": .array(engineSources.map { .string($0) }),
+            "generator": .string(generator), "swiftSources": .array(sources.map { .string($0) }),
             "platformSensitive": .bool(false), "spec": .object(spec), "cases": .array(cases),
         ])
     }
@@ -261,6 +261,23 @@ struct GoldenExportTank {
         ].mapValues { J.string($0) }, cases: cases)
     }
 
+    // MARK: 막대 벽 조각(12-08)
+
+    /// 20판 막대(K) 칸마다 그릴 조각 — 맥 · 아이폰 · 안드로이드 화면이 같은 규칙(TankBarRule). 파이썬 참조
+    /// (.claude/minigames-1206/tank/bars-1208/gen_bars_golden.py)가 지도 글자만 보고 낸 값과 같다.
+    static func barsDoc() -> J {
+        var cases: [J] = []
+        for def in TankStages.all {
+            let cells = def.parse()!.cells
+            let bars = cells.indices.compactMap { c in TankBarRule.piece(cells: cells, at: c).map { "\(c):\($0.code)" } }
+            cases.append(obj("stage-\(def.number)", ["number": .int(def.number), "bars": .string(bars.joined(separator: " "))]))
+        }
+        return document("bars", spec: [
+            "pieces": "cell:code, cell = y·13 + x. end-h = west end as drawn · end-h-flip = east end (mirror left-right) · mid-h = middle · end-v = top end (image turned 90° clockwise) · end-v-flip = bottom end (turned, then mirror top-bottom) · mid-v = middle turned · single = lone K drawn as block_solid",
+            "rule": "K with a K left or right is horizontal (corner cells count as horizontal), else vertical if a K above or below, else single; both neighbours on its axis = mid, else end; end-*-flip when the joined neighbour is on the low side (left / above)",
+        ].mapValues { J.string($0) }, cases: cases, sources: ["Sources/CheckCore/TankStages.swift", "Sources/CheckCore/TankBarPieces.swift"])
+    }
+
     // MARK: 대본
 
     static func scriptCase(_ c: TankScript, every: Int, must: String? = nil, eventList: Bool = false) -> J {
@@ -341,10 +358,10 @@ struct GoldenExportTank {
 
     static func documents() -> [(String, J)] {
         [("rules", rulesDoc()), ("stages", stagesDoc()), ("scripted", scriptedDoc()), ("scenes", scenesDoc()), ("runs", runsDoc()),
-         ("review", reviewDoc())]
+         ("review", reviewDoc()), ("bars", barsDoc())]
     }
 
-    @Test("여섯 장이 엔진을 돌려 만든 바이트와 같다(쓰기 모드는 늘 빨강)")
+    @Test("일곱 장이 엔진을 돌려 만든 바이트와 같다(쓰기 모드는 늘 빨강)")
     func goldenMatches() throws {
         let dir = CheckCoreSourceLayout.repoRoot.appendingPathComponent(Self.folder, isDirectory: true)
         let writing = ProcessInfo.processInfo.environment[Self.writeEnv] == "1"

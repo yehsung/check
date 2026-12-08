@@ -32,8 +32,8 @@ package nonisolated enum BumpSoccerDuelText {
     package static let inMatch = "대결 중"
     package static let focused = "집중 중"
     package static let outdated = "업데이트 전"
-    /// 로비 사람 줄 — 그룹이 막은 사람(그룹 이름 없음 · 계약 §14).
-    package static let cannotPlay = "이 게임을 할 수 없어요"
+    /// 로비 사람 줄 — 그룹이 막은 사람(그룹 이름 없음 · 계약 §14 · GGL §6-1 — 공용 글표 '이 게임 못 함' 그대로, 다른 게임 로비와 같은 글).
+    package static let cannotPlay = GameBlockText.lobbyUserBlocked
     package static func waitingFor(_ name: String) -> String { "\(name)님의 대답을 기다려요" }
     package static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
 
@@ -144,12 +144,13 @@ package nonisolated enum BumpSoccerDuelText {
     package static let checkConnection = "연결을 확인해 주세요"
     package static let updateRequired = "앱을 업데이트해 주세요"
     package static let otherDevice = "다른 기기에서 대결 중이에요"
-    package static let targetGameBlocked = "상대가 이 게임을 할 수 없어요"
+    /// 〔GGL §4-1〕 상대가 못 함(그룹 이름 · 까닭 없음 — 공용 글표 그대로).
+    package static let targetGameBlocked = GameBlockText.targetBlocked
     package static let serverBusy = "지금 대결하는 사람이 많아요 · 잠시 뒤 다시 해 주세요"
 
-    /// 상태 → 화면 한 줄. nil = 띄울 글 없음. `game_blocked` 는 내 그룹 이름이 필요해 `gameBlockedLine` 을 함께 넘긴다
-    /// (계정의 `blocked_games` 를 아직 못 읽으면 nil → 이름 없는 줄 "그룹이 막아 둔 게임이에요").
-    package static func status(_ status: BumpSoccerDuelStatus, gameBlockedLine: String? = nil) -> String? {
+    /// 상태 → 화면 한 줄. nil = 띄울 글 없음. 〔GGL §4-1〕 `game_blocked` 는 공용 이름 없는 글(`GameBlockText.blockedFallback`) —
+    /// 스토어 · 대기방이 `GameBlockHook` 으로 내 그룹 이름 붙은 까닭으로 바꾸고 `team_mine` 을 다시 읽는다.
+    package static func status(_ status: BumpSoccerDuelStatus) -> String? {
         switch status {
         case .ok, .stale, .notActive, .notFound, .finalSent, .unknown: return nil
         case .notSignedIn: return "다시 로그인해 주세요"
@@ -162,7 +163,7 @@ package nonisolated enum BumpSoccerDuelText {
         case .targetFocused: return "상대가 집중 중이에요"
         case .disputeHold: return "최근 무효가 된 판이 많아 7일 동안 판돈 대결을 할 수 없어요 · 판돈 없는 판은 돼요"
         case .pairHold: return "이 상대와는 7일 동안 판돈 대결을 할 수 없어요"
-        case .gameBlocked: return gameBlockedLine ?? GroupGameBlock.reasonLine(teamNames: [])
+        case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return targetGameBlocked
         case .serverBusy: return serverBusy
         case .busy, .targetBusy: return "지금 다른 판 중이에요"
@@ -176,10 +177,10 @@ package nonisolated enum BumpSoccerDuelText {
 
     /// 대기방 참가 실패(`room_gone` + `reason`, 계약 §9). `host_…` 이면 방이 닫혔다(nil — 공용 '방이 닫혔어요'),
     /// 그 밖은 축구 몫 거절이라 방은 그대로 열려 있고 §3 문구를 띄운다.
-    package static func roomGoneReason(_ reason: String?, gameBlockedLine: String? = nil) -> String? {
+    package static func roomGoneReason(_ reason: String?) -> String? {
         guard let reason, !reason.isEmpty, !reason.hasPrefix("host_") else { return nil }
         let status = BumpSoccerDuelStatus(rawValue: reason) ?? .unknown
-        return self.status(status, gameBlockedLine: gameBlockedLine)
+        return self.status(status)
     }
 
     /// 방 참가 실패가 '방이 닫힘'인가(`host_…` 또는 사유 없음).

@@ -161,9 +161,33 @@ package nonisolated struct BumpSoccerDuelUserRow: Decodable, Equatable, Sendable
     }
 
     package var name: String { BumpSoccerDuelText.displayName(displayName) }
-    /// 서버 `capable` 이 nil 이면 못 하는 사람으로 읽는다(옛 서버 · 빠진 칸).
+    /// 〔GGL〕 이 게임을 못 하는 사람인가(칸이 없으면 거짓 — 스위치 꺼짐 · 옛 서버).
+    package var isGameBlocked: Bool { gameBlocked ?? false }
+    /// 서버 `capable` 이 nil 이면 못 하는 사람으로 읽는다(옛 서버 · 빠진 칸). 〔GGL〕 이 게임을 못 하는 사람도 뺀다.
     package var canBeChallenged: Bool {
-        (capable ?? false) && !(inMatch ?? false) && !(focusMode ?? false) && !(gameBlocked ?? false)
+        (capable ?? false) && !(inMatch ?? false) && !(focusMode ?? false) && !isGameBlocked
+    }
+}
+
+extension BumpSoccerDuelUserRow {
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, avatarUrl, character, isWorking, inMatch, capable, platform, focusMode, gameBlocked
+    }
+
+    /// 〔GGL〕 `game_blocked` 는 너그럽게 읽는다 — 칸이 없거나 이상한 값이어도 그 칸만 버린다(사람 줄 · 로비 전체를 버리지 않게).
+    /// 다른 칸은 전과 같다(`id` 는 꼭 · 나머지는 있으면).
+    package init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id),
+                  displayName: try c.decodeIfPresent(String.self, forKey: .displayName),
+                  avatarUrl: try c.decodeIfPresent(String.self, forKey: .avatarUrl),
+                  character: try c.decodeIfPresent(String.self, forKey: .character),
+                  isWorking: try c.decodeIfPresent(Bool.self, forKey: .isWorking),
+                  inMatch: try c.decodeIfPresent(Bool.self, forKey: .inMatch),
+                  capable: try c.decodeIfPresent(Bool.self, forKey: .capable),
+                  platform: try c.decodeIfPresent(String.self, forKey: .platform),
+                  focusMode: try c.decodeIfPresent(Bool.self, forKey: .focusMode),
+                  gameBlocked: (try? c.decodeIfPresent(Bool.self, forKey: .gameBlocked)) ?? nil)
     }
 }
 

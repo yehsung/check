@@ -55,6 +55,8 @@ package enum GroupWrite: Equatable, Sendable {
     case chatMarkRead(groupID: String, upTo: Int64)
     /// 〔1.0.24 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — 그룹장 · 부그룹장 가리기(true) · 다시 보이기(false).
     case chatHide(groupID: String, messageID: Int64, hidden: Bool)
+    /// 〔1.0.25 · 반응〕 `team_chat_react(p_team_id, p_message_id, p_key, p_on)` — `on` 은 늘 싣는다(뗌 = false).
+    case chatReact(groupID: String, messageID: Int64, kind: ChatReactionKind, on: Bool)
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
     /// 세대 검사와 다시 하기 규칙이 `GroupsSync` 한 곳에 있다). `jpeg` 는 384×384 결과(≤ 480KB).
     case setGroupPhoto(groupID: String, jpeg: Data)
@@ -76,6 +78,8 @@ package enum GroupRead: Equatable, Sendable {
     case chatPage(groupID: String, before: Int64?)
     /// 〔1.0.24 · A46〕 `team_chat_items(p_team_id, p_ids)` — 받아 둔 글 다시 읽기(가림 · 반응이 바뀜). id 는 100개까지.
     case chatItems(groupID: String, ids: [Int64])
+    /// 〔1.0.25 · 반응〕 `team_chat_reaction_people(p_team_id, p_message_id)` — 칩을 길게 눌렀을 때만.
+    case reactionPeople(groupID: String, messageID: Int64)
 }
 
 /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답(`team_chat_hide` 상태값을 화면 말로).
@@ -108,6 +112,8 @@ package enum GroupReadResult: Equatable, Sendable {
     case chatPage([GroupChatMessageState], hasMore: Bool)
     /// 〔1.0.24 · A46〕 다시 읽은 글(물은 id 가운데 서버가 돌려준 것) · 물은 id(돌려주지 않은 id = 더는 보이지 않는 글).
     case chatItems([GroupChatMessageState], requested: [Int64])
+    /// 〔1.0.25 · 반응〕 누른 사람 묶음(서버 차례 그대로 — 표 차례 · 맨 위 올리기는 스토어).
+    case reactionPeople([GroupChatReactionPeopleGroup])
     case failed
 }
 
@@ -138,6 +144,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case chatSent(messageID: Int64, at: Date?)
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답.
     case chatHide(GroupChatHideOutcome)
+    /// 〔1.0.25 · 반응〕 반응 답(공용 `ChatReactionRules.outcome`).
+    case chatReact(ChatReactionOutcome)
     /// 〔1.0.24〕 그룹 사진 바꾸기 · 지우기 답.
     case groupPhoto(GroupPhotoOutcome)
     /// 대화방 사진을 서버가 받지 않았다(G10 `invalid_photo` 사유 · 올리기 거절) — 띄울 한 줄 · 같은 사진을 새 이름으로 다시 보낼지.
@@ -275,6 +283,14 @@ package final class GroupsStore {
     package private(set) var hidingMessageIDs: Set<Int64> = []
     /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
     package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.25 · 반응〕 반응 문 — 대화방 문 ∧ `features.chat_reactions`(이번 실행의 부트 · group 모드). 꺼져 있어도 칩은 그린다(누르기만 없음).
+    package var chatReactionsOpen = false
+    /// 〔1.0.25 · 반응〕 서버가 반응을 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 입구를 닫는다.
+    package private(set) var chatReactionsClosed = false
+    /// 〔1.0.25 · 반응〕 반응 왕복이 날아가는 글(한 글에 하나 — 그동안 그 글의 칩 · 고르개 잠금 · 늦게 온 다시 읽기가 덮지 않음).
+    package private(set) var reactingMessageIDs: Set<Int64> = []
+    /// 반응 입구(칩 누르기 · 고르개 · 누른 사람)를 세울지.
+    package var reactOpen: Bool { chatReactionsOpen && !chatReactionsClosed }
     /// 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸의 문 — `features.team_game_blocks`(group 모드에서만 참 · 이번 실행의 부트). 꺼짐이면 칸이 없어 서버를 부르지 않는다.
     package var gameBlocksOpen = false
     /// 〔GGL〕 '막은 게임'을 저장하는 중인 그룹(단추를 끄고 겹쳐 보내지 않는다).
@@ -609,7 +625,7 @@ package final class GroupsStore {
         }
         let pending = current.filter { $0.id < 0 }
         let kept = GroupsRules.olderKeptOnRefresh(current: current, incoming: incoming)
-        roomMessages[groupID] = kept + incoming + pending
+        roomMessages[groupID] = kept + keepingReactionsInFlight(incoming, current: current) + pending
         guard kept.isEmpty else { return }
         if hasMore { roomHasMore.insert(groupID) } else { roomHasMore.remove(groupID) }
     }
@@ -724,8 +740,79 @@ package final class GroupsStore {
         let asked = Set(requested)
         roomMessages[groupID] = list.compactMap { message in
             guard message.id > 0, asked.contains(message.id) else { return message }
-            return fresh[message.id]
+            guard var updated = fresh[message.id] else { return nil }
+            // 〔1.0.25 · 반응〕 내 반응 왕복이 날아가는 글은 지금 칠한 칩을 지킨다(답이 오면 답의 칩으로 바뀐다).
+            if reactingMessageIDs.contains(message.id) { updated.reactions = message.reactions }
+            return updated
         }
+    }
+
+    /// 〔1.0.25 · 반응〕 다시 받은 글 가운데 반응 왕복이 날아가는 글은 지금 칩을 지킨다.
+    private func keepingReactionsInFlight(_ incoming: [GroupChatMessageState], current: [GroupChatMessageState]) -> [GroupChatMessageState] {
+        guard !reactingMessageIDs.isEmpty else { return incoming }
+        let painted = Dictionary(current.filter { reactingMessageIDs.contains($0.id) }.map { ($0.id, $0.reactions) },
+                                 uniquingKeysWith: { first, _ in first })
+        return incoming.map { message in
+            guard let chips = painted[message.id] else { return message }
+            var kept = message
+            kept.reactions = chips
+            return kept
+        }
+    }
+
+    // MARK: 〔1.0.25 · 반응〕 이모지 반응 — 안드로이드 판 13 · 계약 REACTIONS-HIDE §2
+
+    /// 이 글에 반응을 달 수 있나(`GroupsRules.canReact` — 문 · 서버 글 · 가린 글 아님 · 그릴 수 없는 사진 아님).
+    package func canReact(_ message: GroupChatMessageState) -> Bool {
+        GroupsRules.canReact(message, open: reactOpen)
+    }
+
+    /// 칩 · 고르개 누르기. 누르는 즉시 칠하고(공용 `ChatReactionRules.tap` — 같은 키면 뗌, 다른 키면 바꿈), 답이 `ok` 면 답의 칩으로,
+    /// 아니면 되돌리고 한 줄(`ChatReactionNotice`). 한 글에 왕복은 하나. 함수 없음 · not_enabled 면 이번 로그인 동안 입구를 닫는다. 됐으면 true.
+    @discardableResult
+    package func react(_ groupID: String, messageID: Int64, kind: ChatReactionKind) async -> Bool {
+        guard writeCall != nil, reactOpen, !reactingMessageIDs.contains(messageID),
+              let message = roomMessages[groupID]?.first(where: { $0.id == messageID }), canReact(message) else { return false }
+        let before = message.reactions
+        let tap = ChatReactionRules.tap(before, kind)
+        setReactions(groupID, messageID, tap.chips)
+        reactingMessageIDs.insert(messageID)
+        let result = await perform(.chatReact(groupID: groupID, messageID: messageID, kind: kind, on: tap.on))
+        reactingMessageIDs.remove(messageID)
+        let outcome: ChatReactionOutcome
+        if case .chatReact(let answer) = result { outcome = answer } else { outcome = .failed }
+        if case .applied(let chips) = outcome {
+            setReactions(groupID, messageID, chips)
+            return true
+        }
+        setReactions(groupID, messageID, before)
+        if let text = ChatReactionNotice.text(outcome, on: tap.on) { toast = text }
+        switch outcome {
+        case .closed:
+            chatReactionsClosed = true
+        case .notFound:
+            // 지워진 · 30일 지난 · 가린 글 — 서버 값으로 그 자리를 바꾼다(돌려주지 않으면 목록에서 빠진다).
+            await reloadItems(groupID, ids: [messageID])
+        case .notMember:
+            // 이 그룹을 벗어났다 — 내 그룹 목록을 다시 읽어 방이 따라가게 한다.
+            refreshCall?(.groups)
+        default:
+            break
+        }
+        return false
+    }
+
+    /// 누른 사람(칩 길게 누르기 — 그룹만). 아는 키만 · 표 차례 · 누른 칩 묶음이 맨 위. nil = 못 받음([다시 불러오기]).
+    package func reactionPeople(_ groupID: String, messageID: Int64, focus: ChatReactionKind?) async -> [ChatReactionPeopleGroup]? {
+        guard reactOpen, messageID > 0, let readCall else { return nil }
+        guard case .reactionPeople(let groups) = await readCall(.reactionPeople(groupID: groupID, messageID: messageID)) else { return nil }
+        return ChatReactionRules.peopleGroups(groups, focus: focus)
+    }
+
+    private func setReactions(_ groupID: String, _ messageID: Int64, _ chips: [ChatReactionChip]) {
+        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == messageID }),
+              roomMessages[groupID]?[index].reactions != chips else { return }
+        roomMessages[groupID]?[index].reactions = chips
     }
 
     private func replaceKind(_ groupID: String, _ messageID: Int64, with kind: GroupChatMessageState.Kind) {
@@ -795,6 +882,9 @@ package final class GroupsStore {
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []
+        chatReactionsOpen = false
+        chatReactionsClosed = false
+        reactingMessageIDs = []
         gameBlocksOpen = false
         gameBlocksSavingIDs = []
         teamPhotoOpen = false
@@ -1020,7 +1110,8 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .chatHide, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .chatHide, .chatReact, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed:
+            decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)

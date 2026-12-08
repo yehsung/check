@@ -225,6 +225,9 @@ package final class GroupsSync {
         groups.joinPushOpen = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
+        // 〔1.0.25 · 반응〕 그룹 대화방 · 1:1 둘 다 `features.chat_reactions` 하나(이번 실행 부트 · group 모드 ∧ true — 공용 `GroupGates.chatReactions`).
+        groups.chatReactionsOpen = groups.teamChatOpen && gates.chatReactions
+        context.links.messages?.reactions.gateOpen = gates.chatReactions
         // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).
         groups.teamPhotoOpen = gates.groupsUI && gates.teamPhoto
         // 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸 — group 모드 ∧ `features.team_game_blocks`(꺼짐이면 칸이 없어 서버를 부르지 않는다).
@@ -615,6 +618,13 @@ package final class GroupsSync {
                 try await s.hideGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, hidden: hidden)
             }
             return .chatHide(GroupsServerMapping.hideOutcome(answer, hiding: hidden))
+        case .chatReact(let groupID, let messageID, let kind, let on):
+            // 〔1.0.25 · 반응〕 바깥 nil = 망 · 세대 바뀜(실패) · 안쪽 nil = 함수 없음(닫힘 — 공용 `outcome`).
+            let answer: ChatReactResponse?? = await call { s, a in
+                try await s.reactGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, key: kind, on: on)
+            }
+            guard let reached = answer else { return .chatReact(.failed) }
+            return .chatReact(ChatReactionRules.outcome(reached))
         case .setGroupPhoto(let groupID, let jpeg):
             return .groupPhoto(await sendGroupPhoto(groupID: groupID, jpeg: jpeg))
         case .removeGroupPhoto(let groupID):
@@ -755,6 +765,12 @@ package final class GroupsSync {
             let me = context.session.userID
             let items = (response.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
             return .chatItems(items, requested: asked)
+        case .reactionPeople(let groupID, let messageID):
+            let answer: GroupChatReactionPeopleResponse?? = await call { s, a in
+                try await s.fetchGroupChatReactionPeople(accessToken: a.accessToken, teamID: groupID, messageID: messageID)
+            }
+            guard let response = answer ?? nil, response.status == nil || response.status == .ok else { return .failed }
+            return .reactionPeople(response.items?.items ?? [])
         }
     }
 

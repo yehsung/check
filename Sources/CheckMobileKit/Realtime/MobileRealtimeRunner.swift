@@ -90,6 +90,7 @@ package final class MobileRealtimeRunner {
 
     @ObservationIgnored private var activityHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var readHandlers: [UUID: @MainActor () -> Void] = [:]
+    @ObservationIgnored private var reactionHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var pendingActivity = false
     @ObservationIgnored private var pendingRead = false
     /// 읽음 신호의 뒤쪽 합치기 타이머(첫 신호 + `coalesceSeconds`).
@@ -150,6 +151,13 @@ package final class MobileRealtimeRunner {
         let id = UUID()
         readHandlers[id] = handler
         return MobileRealtimeRegistration { [weak self] in self?.readHandlers[id] = nil }
+    }
+
+    /// 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`)마다 — 합치기는 받는 쪽(`MessageReactionStore.refreshRecent` 한 번에 하나)이 한다.
+    package func onMessageReaction(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        let id = UUID()
+        reactionHandlers[id] = handler
+        return MobileRealtimeRegistration { [weak self] in self?.reactionHandlers[id] = nil }
     }
 
     // MARK: - 수명(앱 모델이 부른다)
@@ -231,9 +239,18 @@ package final class MobileRealtimeRunner {
         // 〔1.0.24 · A46〕 대화방 가림 · 반응 신호(`team_chat_update`)를 링은 아직 몰라 `.drain`(메시지 조회)으로 떨어뜨린다 — 링은 맥과 한 벌이라
         // 그대로 두고 여기서 그 drain 만 대화방 다시 읽기로 바꾼다(살아 있다는 증거는 링이 이미 적었다). 구독 중이 아니면 링이 효과를 안 내므로 아무것도 안 한다.
         let chatUpdate = Self.isTeamChatUpdate(event) && effects.contains(.drain)
-        if chatUpdate { effects.removeAll { $0 == .drain } }
+        // 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`)도 링이 몰라 `.drain` 으로 떨어뜨린다 — 메시지 조회 대신 반응 다시 읽기로 바꾼다.
+        let reaction = Self.isMessageReaction(event) && effects.contains(.drain)
+        if chatUpdate || reaction { effects.removeAll { $0 == .drain } }
         run(effects, now: instant)
         if chatUpdate { groupsSync?.handle(.teamChatUpdate) }
+        if reaction { for handler in reactionHandlers.values { handler() } }
+    }
+
+    /// 〔1.0.25 · 반응〕 `message_reaction` 브로드캐스트인가.
+    nonisolated static func isMessageReaction(_ event: RealtimeEvent) -> Bool {
+        if case .transport(.broadcast(let name)) = event { return name == RealtimeLinkConstants.messageReactionBroadcastEvent }
+        return false
     }
 
     /// 〔1.0.24 · A46〕 `team_chat_update` 브로드캐스트인가.

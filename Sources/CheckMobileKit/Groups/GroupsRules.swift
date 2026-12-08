@@ -235,6 +235,17 @@ package enum GroupsRules {
     }
 
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답 → 안내 한 줄. 됐으면 '글을 가렸어요' / '글을 다시 보이게 했어요'.
+    /// 〔1.0.25 · 반응〕 반응을 달 수 있는 글 — 문이 열렸고 · 서버 글(보내는 중 · 실패 아님) · 가린 글 아님 · 그릴 수 없는 사진(자리표) 아님.
+    /// 글 · 이모티콘 · 사진 모두(안드로이드 판 13 과 같다).
+    package static func canReact(_ message: GroupChatMessageState, open: Bool) -> Bool {
+        guard open, message.id > 0, !message.isPending, !message.sendFailed else { return false }
+        switch message.kind {
+        case .text: return true
+        case .photo(let attachment, _): return attachment != nil
+        case .hiddenByOperator, .hiddenByLeader: return false
+        }
+    }
+
     package static func hideText(_ outcome: GroupChatHideOutcome, hiding: Bool) -> String {
         switch outcome {
         case .done(let hidden, _): hidden ? GroupsText.messageHiddenToast : GroupsText.messageUnhiddenToast

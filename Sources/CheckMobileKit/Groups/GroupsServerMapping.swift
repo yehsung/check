@@ -198,7 +198,9 @@ package enum GroupsServerMapping {
                                      senderCharacter: sender?.character,
                                      // 〔1.0.25 · '@이름'〕 가린 글은 칠하지 않는다(서버도 [] — 공용 `mentionRanges`). 테두리는 남이 나를 부른 글만.
                                      mentions: message.mentionRanges,
-                                     callsMe: message.callsMe && !isMine)
+                                     callsMe: message.callsMe && !isMine,
+                                     // 〔1.0.25 · 반응〕 아는 키 · 수 1 이상 · 표 차례(가린 글은 없음 — 공용 `reactionChips`).
+                                     reactions: message.reactionChips)
     }
 
     /// 프로필 사진 주소 — http(s) 만(빈 글 · 다른 꼴은 사진 없음 = 기본 그림).

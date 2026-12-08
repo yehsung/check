@@ -154,10 +154,12 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var mentions: [GroupChatMention]
     /// 〔1.0.25 · '@이름'〕 남이 나를 부른 글(금색 테두리) — 내 글 · 가린 글은 아니다.
     package var callsMe: Bool
+    /// 〔1.0.25 · 반응〕 말풍선 밑 칩(표 차례 · 가린 글은 없음 — 공용 `reactionChips`). 반응 문이 꺼져 있어도 실려 온 칩은 그린다(누르기만 없음).
+    package var reactions: [ChatReactionChip]
 
     package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false,
                  senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil,
-                 mentions: [GroupChatMention] = [], callsMe: Bool = false) {
+                 mentions: [GroupChatMention] = [], callsMe: Bool = false, reactions: [ChatReactionChip] = []) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
@@ -170,6 +172,7 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.senderCharacter = senderCharacter
         self.mentions = mentions
         self.callsMe = callsMe
+        self.reactions = reactions
     }
 
     /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).

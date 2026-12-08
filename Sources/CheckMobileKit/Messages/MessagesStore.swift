@@ -217,6 +217,8 @@ package final class MessagesStore {
 
     /// 〔1.0.24 · A05〕 1:1 대화마다 알림 끄기(종).
     package let mutes = MessageMuteStore()
+    /// 〔1.0.25 · 반응〕 1:1 이모지 반응(문은 `GroupsSync` 가 이번 실행 부트로 연다).
+    package let reactions = MessageReactionStore()
 
     @ObservationIgnored private var runtime = MessagesRuntime()
     @ObservationIgnored private var registrations: [MobileRealtimeRegistration] = []
@@ -237,6 +239,11 @@ package final class MessagesStore {
         megaphone.sendBlockedReason = { [weak self] in self?.megaphoneSendBlockedReason }
         mutes.read = { [weak self] in await self?.readMessageMutes() ?? .failed }
         mutes.write = { [weak self] peerID, muted in await self?.writeMessageMute(peerID: peerID, muted: muted) ?? .failed }
+        reactions.read = { [weak self] peerID, ids in await self?.readMessageReactions(peerID: peerID, ids: ids) ?? .failed }
+        reactions.write = { [weak self] id, kind, on in await self?.writeMessageReaction(messageID: id, kind: kind, on: on) ?? .failed }
+        reactions.openConversation = { [weak self] in self?.openReactionConversation() }
+        // 〔1.0.25 · 반응〕 실시간 `message_reaction`(러너가 링의 drain 대신 보낸다) — 열린 대화의 최근 100개를 다시 읽는다.
+        registrations.append(context.onMessageReaction { [weak self] in self?.refreshOpenReactions() })
     }
 
     // MARK: - 자리 API
@@ -286,6 +293,7 @@ package final class MessagesStore {
         directoryPresenceFilter = .all
         megaphoneFeed.reset()
         mutes.reset()
+        reactions.reset()
         clearOlderMessages()
         olderAvailable = nil
         resetRecentThreads()
@@ -844,6 +852,7 @@ package final class MessagesStore {
         if current == nil {
             clearOlderMessages()
             clearPhotoConversation()
+            reactions.clear()
         }
         syncRouterVisibility()
     }
@@ -1192,6 +1201,8 @@ package final class MessagesStore {
             verifyMegaphoneRows()
             // 30일 대화 목록(1.0.23 ⑤) — 처음 · 간격이 지났을 때 · 머리에서 상대가 통째로 빠졌을 때.
             refreshRecentThreadsIfDue(headLostPeer: MessagesRecentThreadRules.headLostPeer(previous: previousHead, next: sorted))
+            // 〔1.0.25 · 반응〕 열린 대화의 이력이 올 때마다(열기 · 24시간 다시 읽기 · 새 말 · 다시 이음) 최근 100개 반응을 읽는다(계약 §3-2).
+            refreshOpenReactions()
         } catch {
             guard generation == context.generation else { return }
             if case .cancelled = AuthErrorRules.classify(error) { return }

@@ -201,8 +201,11 @@ class BumpSoccerDuelScreenDesktopTest {
         val view = assertNotNull(BumpSoccerDuelView.of(f.store, 0.0))
         assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.resultChecking, BumpSoccerDuelText.resultSoon), view.cover)
         assertTrue(view.scene.scoreUnknown, "기권 답을 기다리는 동안 점수판 · 시계가 '—' 가 아니다")
+        // 〔12-08 세 기기 같은 규칙〕 '판이 끝났어요 · 결과가 곧 나와요'인데 [기권]이 켜져 있으면 글과 어긋난다 — 답을 기다리는 동안은 끈다.
+        assertFalse(f.store.canResign, "기권 답을 기다리는 동안 [기권]이 켜져 있다")
         val baseline = f.store
         baseline.stagePreview(resignedLostState = false)
+        assertTrue(baseline.canResign, "기준선: 시작된 판(기권 안 냄)은 [기권]이 켜진다")
         val before = assertNotNull(BumpSoccerDuelView.of(baseline, 0.0))
         assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.getReady, BumpSoccerDuelText.matchStarted("받는사람")), before.cover)
     }

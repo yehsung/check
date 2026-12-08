@@ -35,6 +35,7 @@ class BumpSoccerRestartWaitTextTest {
         val p = pair()
         bsdAcceptedPair(p.a, p.b)
         playUntil(p, 6.0)
+        assertTrue(p.a.canResign, "기준선: 도는 판(같은 앱)은 [기권]이 켜진다")
         // 기권이 서버에 아직 안 닿았다(전송 실패) — 다시 켠 앱이 기권 답을 기다리는 창을 연다.
         p.rig.offline += BSD_A to BumpSoccerDuelWire.RPC.resign
         val lost = p.rig.store(BSD_A)
@@ -51,6 +52,8 @@ class BumpSoccerRestartWaitTextTest {
         assertTrue(lost.scoreUnknown, "기권 답을 기다리는 동안 점수판이 '0:0 · 1:00' 이다 — '—' 여야 한다")
         assertEquals(BumpSoccerDuelText.resultChecking, BumpSoccerDuelText.waitingLine(m, lost.awaitingResult))
         assertEquals(BumpSoccerDuelText.resultSoon, BumpSoccerDuelText.waitingSubline(m, lost.awaitingResult))
+        // 12-08 세 기기 같은 규칙: '판이 끝났어요 · 결과가 곧 나와요'인데 [기권]이 켜져 있으면 글과 어긋난다 — 답을 기다리는 동안은 끈다.
+        assertFalse(lost.canResign, "lost_state 기권 답을 기다리는 동안 [기권]이 켜져 있다")
         // 답이 오면 끝난 판(기권 · lost_state) — 기다림은 풀린다.
         p.rig.offline.clear()
         lost.resign("lost_state")

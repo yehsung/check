@@ -511,12 +511,16 @@ class BumpSoccerDuelStore(
             return m.meFinalSent || lostStateResigned.contains(m.id)
         }
 
-    /** 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든)는 끈다. */
+    /**
+     * 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든)는 끈다.
+     * 12-08 세 기기 같은 규칙: 다시 켠 앱이 `lost_state` 기권 답을 기다리는 동안도 끈다 — 가운데 카드가 '결과 확인 중…' ·
+     * '판이 끝났어요 · 결과가 곧 나와요'인데 [기권]이 켜져 있으면 글과 단추가 어긋난다([awaitingResult] 와 같은 때).
+     */
     val canResign: Boolean
         get() {
             val m = match ?: return false
             if (m.isFinished || m.otherDevice) return false
-            return !finalSent && !m.meFinalSent
+            return !finalSent && !m.meFinalSent && !lostStateResigned.contains(m.id)
         }
 
     // MARK: 화면(창) — 안드로이드는 1:1 화면이 앞에 보일 때 · 가려질 때를 같은 이름으로 부른다

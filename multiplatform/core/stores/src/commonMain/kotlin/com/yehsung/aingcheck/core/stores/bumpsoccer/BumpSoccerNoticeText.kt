@@ -91,6 +91,18 @@ object BumpSoccerNoticeText {
         return "${(rules.liveTicks + hz - 1) / hz}초"
     }
 
+    /** 연장 길이 글('30초') — 규칙 값(`goldenTicks` ÷ 걸음 Hz). 나누어떨어지지 않으면 올림(맥 5dbb33d8 `goldenLength`). */
+    fun goldenLength(rules: BumpSoccerRules): String {
+        val hz = BumpSoccerConst.tickHz
+        return "${(rules.goldenTicks + hz - 1) / hz}초"
+    }
+
+    /**
+     * 머리 소개 한 줄('60초 · 먼저 5골 · 같으면 연장 30초') — 고정 글자가 아니라 그 판 규칙 값에서 만든다(맥 5dbb33d8 `rulesLine` — 1:1 은 서버 판 행 값,
+     * 연습은 엔진 값). 서버가 판 행 규칙을 바꾼 날 머리 글과 끝 사유('60초 끝' · '먼저 5골')가 서로 다른 숫자를 말하지 않게.
+     */
+    fun rulesLine(rules: BumpSoccerRules): String = clockLength(rules) + " · 먼저 ${rules.winGoals}골 · 같으면 연장 " + goldenLength(rules)
+
     /**
      * 결과 카드 둘째 줄(내 기준). 사유를 모르면 빈 문자열.
      * [rules] = 그 판 규칙 — '60초 끝' · '먼저 5골' 의 숫자를 여기서 읽는다(12-07 K5 — 1:1 은 서버 판 행 값, 연습은 엔진 값). 모르면 1:1 본판 값.

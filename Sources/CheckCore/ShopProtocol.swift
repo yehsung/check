@@ -111,6 +111,16 @@ package nonisolated enum ShopWire {
     package static let reindeerProtocol = 12
     /// 이 번호를 요구하는 캐릭터 — 순록 하나(`CharacterCatalog.eventRewardBuiltInIDs`).
     package static let reindeerCharacterIDs = CharacterCatalog.eventRewardBuiltInIDs
+    /// 눈사람 아잉이(A13 — 대표 #d_W6BrVkHMZmPr "앱에 그림만 넣어 두고, 얻는 길은 행사를 정할 때 열기")를 **그릴 수 있다**는 예약 번호.
+    /// 눈사람은 번들 그림이 없는 **원격 그림 캐릭터**라(`RemoteArtCharacters`), '그릴 수 있다'는 번들 파일이 아니라 코드 상수
+    /// `remoteArtCharacterIDs` 로 정한다 — 그리는 코드(받기 · 아잉 대체 초상)를 넣은 빌드가 그릴 수 있는 목록에 더한다(`RemoteArtCharacters.drawableIDs`).
+    /// 12-08 운영 서버에는 13 이상을 요구하는 행이 없어 13 을 보내도 12 와 똑같이 동작한다(계약 '지금 서버'). 다른 새 기능은 **14 부터** 쓴다.
+    /// 맥은 걷는 몸(`uSnow()`)까지 들어가야 원격 목록을 더한다(그 전에는 12 에 머문다 — 공용 규칙은 그대로, 맥이 합치는 자리에서 막는다).
+    package static let snowmanProtocol = 13
+    /// 이 번호를 요구하는 캐릭터 — 눈사람 하나.
+    package static let snowmanCharacterIDs = [RemoteArtCharacters.snowman.id]
+    /// 이 빌드에 그리는 코드가 든 원격 그림 캐릭터(선언 — 캐시 · 망과 상관없이 늘 같다).
+    package static let remoteArtCharacterIDs = RemoteArtCharacters.ids
 
     /// 이 빌드가 **그릴 수 있는** 캐릭터 id 들 → 서버에 말할 번호.
     ///
@@ -140,6 +150,9 @@ package nonisolated enum ShopWire {
     ///   내려 주므로, 그림이 없으면 '아잉 그림의 산타 아잉이'를 받게 된다.
     ///   12(순록 아잉이)도 같다: 여기까지 전부(산타까지) **와** 순록을 그릴 수 있을 때만. 12 를 말하면 서버가 순록 행 · 이벤트 미션 받기를 열어
     ///   주므로, 그림이 없으면 '아잉 그림의 순록 아잉이'를 받게 된다. 순록만 있고 산타가 빠지면 10 에 머문다(번호를 건너뛰어 말할 수 없다).
+    ///   13(눈사람 아잉이 — 원격 그림)도 같다: 여기까지 전부(순록까지) **와** 눈사람을 그릴 수 있을 때만. 눈사람은 번들 파일이 아니라
+    ///   `remoteArtCharacterIDs` 선언으로 목록에 든다(부르는 쪽이 '번들 실재 ∪ 원격 선언'을 넘긴다 — `RemoteArtCharacters.drawableIDs`).
+    ///   순록 초상이 한 장 빠지면 눈사람이 있어도 11 이다.
     package static func protocolVersion(drawableCharacterIDs: some Sequence<String>) -> Int {
         let drawable = Set(drawableCharacterIDs)
         guard drawable.contains(robotCharacterID) else { return legacyProtocol }
@@ -153,7 +166,8 @@ package nonisolated enum ShopWire {
         guard devCharacterIDs.allSatisfy(drawable.contains) else { return rubyProtocol }
         guard regionCharacterIDs.allSatisfy(drawable.contains) else { return devProtocol }
         guard santaCharacterIDs.allSatisfy(drawable.contains) else { return regionProtocol }
-        return reindeerCharacterIDs.allSatisfy(drawable.contains) ? reindeerProtocol : santaProtocol
+        guard reindeerCharacterIDs.allSatisfy(drawable.contains) else { return santaProtocol }
+        return snowmanCharacterIDs.allSatisfy(drawable.contains) ? snowmanProtocol : reindeerProtocol
     }
 
     /// 이 번호로 생일 선물(케이크 아잉이)을 조회 · 수령할 수 있는가(서버 `character_gift_pending` · `claim_character_gift` 의

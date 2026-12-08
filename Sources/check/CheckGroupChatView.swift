@@ -128,6 +128,22 @@ struct GroupChatContent: View {
                     )
                 }
             }
+            // 반응 고르개(맥 0.4.6) — 글 목록 아래쪽 여섯 칸. 바깥을 누르거나 ⎋ 면 닫힌다.
+            .overlay {
+                if let picked = store.groupChatReactionPickerMessage, !overlayShown {
+                    ChatReactionPicker(mine: ChatReactionRules.mine(store.groupChatReactionChips(picked)),
+                                       onPick: { store.pickGroupChatReaction($0) },
+                                       onClose: { store.closeGroupChatReactionPicker() })
+                }
+            }
+            // 누른 사람 카드(그룹만).
+            .overlay {
+                if let sheet = chat.reactionPeople, !overlayShown {
+                    GroupChatReactionPeopleCard(sheet: sheet,
+                                                onRetry: { store.retryGroupChatReactionPeople() },
+                                                onClose: { store.closeGroupChatReactionPeople() })
+                }
+            }
             // [가리기] · [다시 보이기] 확인 카드(A46 맥 0.4.6) — 글 목록 가운데. 흐린 막이 뒤 목록을 누르지 못하게 받는다.
             .overlay {
                 if let confirm = chat.hideConfirm, !overlayShown {
@@ -295,7 +311,13 @@ struct GroupChatContent: View {
                             rendersPlainText: full || clips || plainPreview,
                             onOpenMention: Self.mentionAction(store: store, message: message),
                             onHide: store.canHideGroupChatMessage(message) ? { store.askGroupChatHide(message, hiding: true) } : nil,
-                            onUnhide: store.canUnhideGroupChatMessage(message) ? { store.askGroupChatHide(message, hiding: false) } : nil
+                            onUnhide: store.canUnhideGroupChatMessage(message) ? { store.askGroupChatHide(message, hiding: false) } : nil,
+                            reactionChips: store.groupChatReactionChips(message),
+                            onReact: Self.reactAction(store: store, message: message),
+                            onOpenReactionPicker: store.canReactGroupChatMessage(message)
+                                ? { store.openGroupChatReactionPicker(message) } : nil,
+                            onReactionPeople: store.groupChatReactOpen && message.messageId > 0 && message.hidden != true
+                                ? { kind in store.openGroupChatReactionPeople(message, focus: kind) } : nil
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                         .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
@@ -352,6 +374,12 @@ struct GroupChatContent: View {
 
     /// 보낸 사람 얼굴의 프로필 열기. 탈퇴(`fromDeleted` · `from == nil`) · 빈 id · 내 글이면 nil(단추가 아니다 — 인계 3-3).
     @MainActor
+    /// 칩 누르기 — 반응을 달 수 있는 글이면(문 · 날아가는 중 아님) 그 키로 누른다(내 칩 = 뗌).
+    static func reactAction(store: WorkTimerStore, message: GroupChatMessage) -> ((ChatReactionKind) -> Void)? {
+        guard store.canReactGroupChatMessage(message) else { return nil }
+        return { kind in store.tapGroupChatReactionChip(message, kind: kind) }
+    }
+
     static func profileAction(store: WorkTimerStore, message: GroupChatMessage) -> (() -> Void)? {
         guard message.fromDeleted != true, let from = message.from, !from.userId.isEmpty,
               !store.isMyGroupChatMessage(message) else { return nil }
@@ -451,6 +479,14 @@ struct GroupChatMessageRow: View {
     var onHide: (() -> Void)? = nil
     /// 그룹장이 가린 자리표의 우클릭 [다시 보이기]. nil 이면 메뉴에 없다(운영자 가림 · 그룹원).
     var onUnhide: (() -> Void)? = nil
+    /// 말풍선 밑 반응 칩(맥 0.4.6 — 날아가는 동안은 칠한 칩). 비면 줄이 없다.
+    var reactionChips: [ChatReactionChip] = []
+    /// 칩 누르기(내 칩 = 뗌 · 남의 칩 = 바꿈). nil 이면 칩은 그리기만(문 닫힘 · 달 수 없는 글 · 날아가는 중).
+    var onReact: ((ChatReactionKind) -> Void)? = nil
+    /// 우클릭 [반응 달기] → 고르개. nil 이면 메뉴에 없다.
+    var onOpenReactionPicker: (() -> Void)? = nil
+    /// 칩 우클릭 [누른 사람 보기]. nil 이면 메뉴에 없다.
+    var onReactionPeople: ((ChatReactionKind) -> Void)? = nil
     /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
     @Environment(\.chatTextSize) private var chatTextSize
 
@@ -466,10 +502,13 @@ struct GroupChatMessageRow: View {
     var body: some View {
         Group {
             if isMine {
-                HStack(alignment: .bottom, spacing: 5) {
-                    Spacer(minLength: 46)
-                    if !isPhotoRow { time }
-                    bubble
+                VStack(alignment: .trailing, spacing: ChatReactionLayout.gapAboveChips) {
+                    HStack(alignment: .bottom, spacing: 5) {
+                        Spacer(minLength: 46)
+                        if !isPhotoRow { time }
+                        bubble
+                    }
+                    reactions
                 }
             } else {
                 // 카톡처럼: 왼쪽 위에 둥근 사진, 사진 오른쪽 위에 별명, 그 아래 말풍선(시각은 말풍선 오른쪽 바닥).
@@ -487,9 +526,12 @@ struct GroupChatMessageRow: View {
                                 .foregroundStyle(message.fromDeleted == true ? CheckTheme.secondaryText.opacity(0.7) : CheckTheme.secondaryText)
                                 .lineLimit(1)
                         }
-                        HStack(alignment: .bottom, spacing: 5) {
-                            bubble
-                            if !isPhotoRow { time }
+                        VStack(alignment: .leading, spacing: ChatReactionLayout.gapAboveChips) {
+                            HStack(alignment: .bottom, spacing: 5) {
+                                bubble
+                                if !isPhotoRow { time }
+                            }
+                            reactions
                         }
                     }
                     Spacer(minLength: 30)
@@ -497,7 +539,22 @@ struct GroupChatMessageRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-        .modifier(GroupChatRowContextMenu(onReport: onReport, onHide: onHide, onUnhide: onUnhide))
+        .modifier(GroupChatRowContextMenu(onReact: onOpenReactionPicker, onReport: onReport, onHide: onHide, onUnhide: onUnhide))
+    }
+
+    /// 말풍선 밑 칩 줄(칩이 없으면 그리지 않는다 — 지금 그림 그대로).
+    @ViewBuilder
+    private var reactions: some View {
+        if !reactionChips.isEmpty {
+            ChatReactionChipRow(chips: reactionChips, isMine: isMine, onTap: onReact, onPeople: onReactionPeople)
+        }
+    }
+
+    /// 글 말풍선 메뉴 맨 앞 [반응 달기](줄 메뉴와 같은 차례).
+    private var bubbleLeadingActions: [ChatBubbleMenuAction] {
+        guard let onOpenReactionPicker else { return [] }
+        return [ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
+                                     perform: { onOpenReactionPicker() })]
     }
 
     /// 글 말풍선(AppKit 글자 뷰)의 우클릭 메뉴에 신고 뒤로 덧붙일 줄 — [가리기](줄 메뉴 `GroupChatRowContextMenu` 와 같은 차례).
@@ -592,6 +649,7 @@ struct GroupChatMessageRow: View {
                 format: format,
                 reportReasonTitle: GroupReportCopy.chatAction,
                 onReportReason: onReport,
+                leadingActions: bubbleLeadingActions,
                 trailingActions: bubbleTrailingActions,
                 mentions: mentions,
                 onOpenMention: onOpenMention

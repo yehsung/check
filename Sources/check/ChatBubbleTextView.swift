@@ -64,6 +64,8 @@ final class ChatBubbleTextView: NSTextView {
     var onReportReason: ((ContentReportReason) -> Void)?
     /// 사유 하위 메뉴의 제목(`GroupReportCopy.chatAction`).
     var reportReasonTitle = ""
+    /// [복사] 앞에 세울 줄([반응 달기] — 맥 0.4.6 반응, 안드로이드 도구 막대 맨 앞과 같은 자리). 비면 지금 메뉴 그대로.
+    var leadingActions: [ChatBubbleMenuAction] = []
     /// 신고 뒤에 덧붙일 줄(그룹 대화방 [가리기] — A46 맥 0.4.6). 비면 지금 메뉴 그대로.
     var trailingActions: [ChatBubbleMenuAction] = []
     /// 칠한 '@이름' 을 한 번 눌렀다(그룹 대화방 0.4.5) — 값은 소문자 user id. 글자를 끌어 고르는 중이면 부르지 않는다(누름이 고르기로 간다).
@@ -191,6 +193,7 @@ final class ChatBubbleTextView: NSTextView {
     func bubbleMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
+        for action in leadingActions { menu.addItem(menuItem(action)) }
         let copy = NSMenuItem(title: ChatBubbleMenuText.copy, action: #selector(copyFromMenu(_:)), keyEquivalent: "")
         copy.target = self
         copy.representedObject = textToCopy
@@ -217,14 +220,16 @@ final class ChatBubbleTextView: NSTextView {
             report.image = NSImage(systemSymbolName: ChatBubbleMenuText.reportSymbol, accessibilityDescription: nil)
             menu.addItem(report)
         }
-        for action in trailingActions {
-            let item = NSMenuItem(title: action.title, action: #selector(extraActionFromMenu(_:)), keyEquivalent: "")
-            item.target = self
-            item.representedObject = ChatBubbleMenuActionBox(action)
-            if let symbol = action.symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
-            menu.addItem(item)
-        }
+        for action in trailingActions { menu.addItem(menuItem(action)) }
         return menu
+    }
+
+    private func menuItem(_ action: ChatBubbleMenuAction) -> NSMenuItem {
+        let item = NSMenuItem(title: action.title, action: #selector(extraActionFromMenu(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = ChatBubbleMenuActionBox(action)
+        if let symbol = action.symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        return item
     }
 
     @objc private func extraActionFromMenu(_ sender: NSMenuItem) {
@@ -451,6 +456,8 @@ struct ChatBubbleText: NSViewRepresentable {
     /// 그룹 대화방 [이 글 신고하기 ▸ 사유]. 있으면 `onReport` 대신 하위 메뉴.
     var reportReasonTitle = ""
     var onReportReason: ((ContentReportReason) -> Void)?
+    /// [복사] 앞에 세울 메뉴 줄([반응 달기]). 비면 지금 메뉴 그대로.
+    var leadingActions: [ChatBubbleMenuAction] = []
     /// 신고 뒤에 덧붙일 메뉴 줄(그룹 대화방 [가리기]). 비면 지금 메뉴 그대로.
     var trailingActions: [ChatBubbleMenuAction] = []
     /// 그룹 대화방 '@이름'(본문 `raw` 기준 서버 자리 — 그린 글로 옮겨 칠한다). 1:1 은 빈 목록.
@@ -496,6 +503,7 @@ struct ChatBubbleText: NSViewRepresentable {
         view.onReport = onReport
         view.onReportReason = onReportReason
         view.reportReasonTitle = reportReasonTitle
+        view.leadingActions = leadingActions
         view.trailingActions = trailingActions
         view.onOpenMention = onOpenMention
         let key = ShownKey(shown: shown, isMine: isMine, format: format, raw: mentions.isEmpty ? "" : raw, mentions: mentions,

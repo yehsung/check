@@ -260,6 +260,7 @@ extension WorkTimerStore {
         guard session != nil, !asked.isEmpty, groupChat.teamID == teamID else { return }
         let roomGeneration = groupChat.generation
         let sessionGen = sessionGeneration
+        let reactionStartedAt = groupChat.reactionClock
         do {
             let response = try await withSessionRetry { activeSession in
                 try await service.fetchGroupChatItems(accessToken: activeSession.accessToken, teamID: teamID, ids: asked)
@@ -270,7 +271,8 @@ extension WorkTimerStore {
                 return
             }
             guard (response.status ?? .ok) == .ok else { return }
-            let next = GroupChatHideRules.applyingItems(groupChat.messages, items: response.items ?? [], requested: asked)
+            let items = keepingFreshGroupChatReactions(response.items ?? [], startedAt: reactionStartedAt)
+            let next = GroupChatHideRules.applyingItems(groupChat.messages, items: items, requested: asked)
             if next != groupChat.messages { groupChat.messages = next }
         } catch {
             return

@@ -110,6 +110,22 @@ final class GroupChatState {
     /// 묶는 간격(시험이 줄인다).
     @ObservationIgnored var updateCoalesceSeconds: TimeInterval = GroupChatHideRules.updateCoalesce
 
+    // ── 이모지 반응(맥 0.4.6 · 대표 #d_3wiDGkXmO7pY) — 흐름은 `WorkTimerStoreGroupChatReactions.swift` ──
+    /// 서버가 `team_chat_react` 를 모른다(404) · not_enabled — 이번 로그인 동안 누르기를 닫는다(칩은 그린다).
+    var reactionsClosed = false
+    /// 누르기 왕복이 날아가는 글(한 글에 하나 — 그 사이 칩 · 고르개 잠금).
+    var reactingIDs: Set<Int64> = []
+    /// 날아가는 동안 칠한 칩(다시 읽기가 덮지 않게 글과 따로 둔다). 답이 오면 걷는다.
+    var reactionPaint: [Int64: [ChatReactionChip]] = [:]
+    /// 고르개를 띄운 글(nil = 닫힘).
+    var reactionPickerID: Int64?
+    /// 누른 사람 카드(nil = 닫힘).
+    var reactionPeople: GroupChatReactionPeopleSheet?
+    /// 반응 시계 — 누르기 시작 · 답 적기마다 하나 오른다. 다시 읽기는 띄운 때의 값을 쥐고, 그 뒤에 손댄 글의 반응은 덮지 않는다
+    /// (날아가는 동안 띄운 다시 읽기가 답보다 늦게 와도 낡은 칩이 답을 지우지 않게).
+    @ObservationIgnored var reactionClock = 0
+    @ObservationIgnored var reactionTouched: [Int64: Int] = [:]
+
     // ── '@이름' 부르기(12-06 대표 #d_KTgASmLvh9MM · 맥 0.4.5) — 흐름은 `WorkTimerStoreGroupChatMentions.swift` ──
     /// 고른 사람 — 초안과 함께 쥔다(보내기 성공이면 비우고 · 거절이면 그대로). 어느 그룹에서 골랐는지는 `pickedMentionsTeamID`.
     var pickedMentions: [GroupChatPickedMention] = []
@@ -163,6 +179,11 @@ final class GroupChatState {
         if photoViewer != nil { photoViewer = nil }
         if stickerGridOpen { stickerGridOpen = false }
         if hideConfirm != nil { hideConfirm = nil }
+        if reactionPickerID != nil { reactionPickerID = nil }
+        if reactionPeople != nil { reactionPeople = nil }
+        if !reactionPaint.isEmpty { reactionPaint = [:] }
+        if !reactingIDs.isEmpty { reactingIDs = [] }
+        reactionTouched = [:]
         closeMentionPicker()
     }
 
@@ -203,6 +224,7 @@ final class GroupChatState {
         returnsToPoke = false
         hideClosed = false
         hidingIDs = []
+        reactionsClosed = false
         updateSignalTask?.cancel()
         updateSignalTask = nil
     }
@@ -372,6 +394,7 @@ extension WorkTimerStore {
         }
         let generation = groupChat.generation
         let sessionGen = sessionGeneration
+        let reactionStartedAt = groupChat.reactionClock
         groupChat.loading = true
         groupChat.loadFailed = false
         defer { if generation == groupChat.generation { groupChat.loading = false } }
@@ -396,7 +419,7 @@ extension WorkTimerStore {
                 groupChat.loadFailed = true
                 return
             }
-            let items = page.items ?? []
+            let items = keepingFreshGroupChatReactions(page.items ?? [], startedAt: reactionStartedAt)
             let firstLoad = !groupChat.loaded
             groupChat.messages = GroupChatRules.merged(groupChat.messages, items)
             if firstLoad { groupChat.olderCursor = page.next }

@@ -4,20 +4,25 @@ import SwiftUI
 // 〔A46 · 맥 0.4.6〕 그룹 대화방 글 가리기 화면 조각 — 줄 우클릭 메뉴 · 확인 카드. 흐름은 `WorkTimerStoreGroupChatHide.swift`.
 
 /// 글 줄 우클릭 메뉴(사진 · 이모티콘 · 가린 자리표 · 말풍선 여백 — 글 말풍선 안은 `ChatBubbleTextView.bubbleMenu` 가 같은 차례로 받는다).
-/// 차례: [이 글 신고하기 ▸ 사유] · [가리기] · (가린 자리표) [다시 보이기]. 셋 다 없으면 메뉴를 달지 않는다(지금 그림 그대로).
+/// 차례: [반응 달기] · [이 글 신고하기 ▸ 사유] · [가리기] · (가린 자리표) [다시 보이기]. 다 없으면 메뉴를 달지 않는다(지금 그림 그대로).
 struct GroupChatRowContextMenu: ViewModifier {
     static let hideSymbol = "eye.slash"
     static let unhideSymbol = "eye"
+    static let reactSymbol = "face.smiling"
 
+    var onReact: (() -> Void)? = nil
     let onReport: ((ContentReportReason) -> Void)?
     let onHide: (() -> Void)?
     let onUnhide: (() -> Void)?
 
     func body(content: Content) -> some View {
-        if onReport == nil, onHide == nil, onUnhide == nil {
+        if onReact == nil, onReport == nil, onHide == nil, onUnhide == nil {
             content
         } else {
             content.contextMenu {
+                if let onReact {
+                    Button(ChatReactionText.react, systemImage: Self.reactSymbol, action: onReact)
+                }
                 if let onReport {
                     Menu(GroupReportCopy.chatAction) {
                         ForEach(ContentReportReason.allCases) { reason in

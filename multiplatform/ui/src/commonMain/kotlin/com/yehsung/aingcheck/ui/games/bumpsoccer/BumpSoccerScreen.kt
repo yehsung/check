@@ -1,6 +1,7 @@
 // 원본: 아이폰 Sources/CheckMobileKit/Games/GamesSoccerScreen.swift · GamesSoccerStage.swift(ios-soccer-1206 작업 중) · 시안 .claude/minigames-1206/soccer/mock-phone.png
 //
-// 아잉 박치기 축구 폰 화면(안드로이드 — 이번 물결은 연습까지, 1:1 은 다음 물결).
+// 아잉 박치기 축구 폰 화면(안드로이드 — 연습 + 1:1). 1:1 몫(로비 칸 · 판돈 덮개 · 판 · 결과)은 BumpSoccerDuelScreen.kt — 판이 있으면 그 화면이 이 자리를 갈아 낀다.
+//   문(서버 `bump_soccer_android_min_build`)이 닫혔거나 1:1 재료가 없으면 로비의 1:1 칸은 '1:1 · 곧 열려요' 한 줄(입구 없음)이다.
 //   로비: 머리 [‹ 게임 · 아잉 박치기 축구] · 규칙 한 줄 · 1:1 자리('1:1' · '곧 열려요') · 컴퓨터와 연습(세기 셋 = 하늘 셋 · 잠금 줄 · [연습 시작]) · 하는 법.
 //   판: 머리 [‹ 게임 · 제목 · 일시정지/이어하기] · 사람 줄 · 캔버스(292:302) · 단추 넷(◀ ▶ 누르고 있기 · 점프 · 차기 닿는 순간) 또는 결과 두 단추 ·
 //       아래 줄('연습 · 기록 없음' · [그만하기]).
@@ -137,16 +138,22 @@ fun BumpSoccerScreen(
     myName: String = BumpSoccerPracticeText.meShort,
     deviceName: String = "안드로이드",
     frameLoop: Boolean = true,
+    duel: BumpSoccerDuelFacts? = null,
 ) {
     LaunchedEffect(art) {
         art.prepare()
         art.refreshIfNeeded()
     }
     val run = model.run
-    Column(modifier.fillMaxSize().background(AingTheme.colors.background)) {
-        if (run == null) {
+    val stakeTarget = duel?.stakeTarget
+    Box(modifier.fillMaxSize().background(AingTheme.colors.background)) {
+    Column(Modifier.fillMaxSize()) {
+        if (duel != null && duel.store.match != null) {
+            // 1:1 판 · 결과가 있으면 그 화면이 자리를 갈아 낀다(아이폰 GamesSoccerScreen — match 가 연습보다 앞선다).
+            BumpSoccerDuelMatchScreen(duel, art, me, onBack, frameLoop)
+        } else if (run == null) {
             GamesHeaderBar(BumpSoccerPhoneText.title, onBack = onBack)
-            BumpSoccerLobby(model)
+            BumpSoccerLobby(model, duel?.takeIf { it.entryVisible() })
         } else {
             val phase = model.phase
             GamesHeaderBar(
@@ -166,12 +173,14 @@ fun BumpSoccerScreen(
             BumpSoccerPlay(model, run, art, me, myName, deviceName, frameLoop)
         }
     }
+    if (stakeTarget != null && duel.store.match == null) BumpSoccerStakeCover(duel, stakeTarget)
+    }
 }
 
 // MARK: - 로비
 
 @Composable
-private fun BumpSoccerLobby(model: BumpSoccerPracticeModel) {
+private fun BumpSoccerLobby(model: BumpSoccerPracticeModel, duel: BumpSoccerDuelFacts?) {
     val colors = AingTheme.colors
     val lock = model.lockReason()
     Column(
@@ -181,10 +190,14 @@ private fun BumpSoccerLobby(model: BumpSoccerPracticeModel) {
         // 맨 위 줄 = 규칙 한 줄(아이폰 GamesSoccerScreen 머리 줄 `BumpSoccerDuelText.tagline` 과 같은 글 · 같은 자리). 게임 탭 카드 부제
         // '1:1 대결 · 컴퓨터와 연습도 돼요'는 카드에만 쓴다 — 1:1 이 아직 '곧 열려요'인 이 화면 위에 두면 바로 아래 줄과 말이 어긋난다(12-07 검토).
         Text(BumpSoccerPracticeText.lobbyRules, style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.padding(top = 4.dp, start = 4.dp))
-        InsetGroup(Modifier.padding(top = 12.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.cardPadding, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(BumpSoccerNoticeText.duelChip, style = rowTitleStyle(), color = colors.label, modifier = Modifier.width(36.dp))
-                Text(BumpSoccerPracticeText.duelSoon, style = rowSubtitleStyle(), color = colors.label2)
+        if (duel != null) {
+            BumpSoccerDuelLobbyTop(duel)
+        } else {
+            InsetGroup(Modifier.padding(top = 12.dp).testTag(BumpSoccerDuelTags.SOON)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.cardPadding, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(BumpSoccerNoticeText.duelChip, style = rowTitleStyle(), color = colors.label, modifier = Modifier.width(36.dp))
+                    Text(BumpSoccerPracticeText.duelSoon, style = rowSubtitleStyle(), color = colors.label2)
+                }
             }
         }
         SectionHeader(BumpSoccerPhoneText.practiceHeading, Modifier.padding(top = 20.dp))
@@ -220,10 +233,14 @@ private fun BumpSoccerLobby(model: BumpSoccerPracticeModel) {
                 ) { model.start() }
             }
         }
-        SectionHeader(BumpSoccerPhoneText.howToHeading, Modifier.padding(top = 20.dp))
-        InsetGroup(Modifier.padding(top = 6.dp)) {
-            Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (line in BumpSoccerPhoneText.howTo) Text("· $line", style = rowSubtitleStyle(), color = colors.label2)
+        if (duel != null) {
+            BumpSoccerDuelLobbyBottom(duel)
+        } else {
+            SectionHeader(BumpSoccerPhoneText.howToHeading, Modifier.padding(top = 20.dp))
+            InsetGroup(Modifier.padding(top = 6.dp)) {
+                Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (line in BumpSoccerPhoneText.howTo) Text("· $line", style = rowSubtitleStyle(), color = colors.label2)
+                }
             }
         }
     }
@@ -317,7 +334,7 @@ private fun PeopleRow(left: String, right: String, modifier: Modifier) {
 
 /** 단추 넷 — ◀ ▶ 는 누르고 있는 동안, 점프 · 차기는 닿는 순간 한 번. 손가락이 취소되면 놓음이 간다(눌린 채 남지 않는다). */
 @Composable
-private fun ButtonRow(enabled: Boolean, onChange: (BumpSoccerButton, Boolean) -> Unit) {
+internal fun ButtonRow(enabled: Boolean, onChange: (BumpSoccerButton, Boolean) -> Unit) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PadButton(BumpSoccerButton.left, BumpSoccerLayout.moveButtonWidth, enabled, onChange)
         PadButton(BumpSoccerButton.right, BumpSoccerLayout.moveButtonWidth, enabled, onChange)
@@ -392,7 +409,7 @@ private fun ResultRow(unlocked: Boolean, onAgain: () -> Unit, onLobby: () -> Uni
 }
 
 @Composable
-private fun ResultButton(title: String, filled: Boolean, enabled: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
+internal fun ResultButton(title: String, filled: Boolean, enabled: Boolean, tag: String, modifier: Modifier, onClick: () -> Unit) {
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(BumpSoccerLayout.buttonRadius)
     Box(

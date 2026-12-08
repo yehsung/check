@@ -42,6 +42,8 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
     override val reversi: ReversiStore? get() = phone.reversi
     /** 1:1 길건너(판 8). 떼어 내기 깃발이 꺼진 조립은 null. */
     override val crossyDuel: com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore? get() = phone.crossyDuel
+    /** 박치기 축구 1:1(12-08). 떼어 내기 깃발이 꺼진 조립은 null. */
+    override val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = phone.bumpSoccer
     /** 1:1 알까기(판 8). */
     override val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = phone.alkkagi
     /** 아잉 마작(판 8). */

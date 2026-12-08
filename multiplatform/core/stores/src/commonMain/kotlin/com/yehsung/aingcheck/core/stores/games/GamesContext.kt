@@ -114,6 +114,9 @@ interface GamesContext : GamesMiniGameContext {
     /** 1:1 길건너(판 8). 떼어 내기 깃발(`AppConfig.crossyDuelEnabled`)이 꺼지면 null — 게임 탭은 1:1 길건너가 없는 것처럼 돈다. */
     val crossyDuel: com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore? get() = null
 
+    /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지거나 Windows 조립이면 null — 화면은 연습만 돈다. */
+    val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? get() = null
+
     /** 1:1 알까기(판 8). 떼어 내기 깃발(`AppConfig.alkkagiEnabled`)이 꺼지면 null. */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? get() = null
 

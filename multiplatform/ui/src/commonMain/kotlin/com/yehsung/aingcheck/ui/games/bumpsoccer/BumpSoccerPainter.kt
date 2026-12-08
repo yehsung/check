@@ -96,10 +96,19 @@ data class BumpSoccerScene(
     val showsMeMarker: Boolean = false,
     val countdownDigit: Int? = null,
     val result: Result? = null,
+    /** 1:1 — 점수를 모른다(판 세션 없음 · 내 최종 보고 뒤 다시 켠 앱 · 다른 기기 판): 점수판 · 시계 자리 '—'(12-07 K5 · 아이폰 scoreUnknown). */
+    val scoreUnknown: Boolean = false,
 ) {
     data class Goal(val scorer: Int, val own: Boolean, val since: Long)
 
-    data class Result(val outcome: BumpSoccerOutcome, val mine: Long, val theirs: Long, val reason: String, val footnote: String)
+    /**
+     * 결과 카드. [headline] = 무효 같은 바꿔 쓸 머리(없으면 승패) · [theirsCaption] = 점수 밑 상대 이름표(없으면 연습 '컴퓨터') ·
+     * [hidesScore] = 판이 열리지 않은 끝(준비 안 함 · 느린 연결 — 점수 줄 없이, 빈칸도 두지 않는다 · RULES §2.13).
+     */
+    data class Result(
+        val outcome: BumpSoccerOutcome, val mine: Long, val theirs: Long, val reason: String, val footnote: String,
+        val headline: String? = null, val theirsCaption: String? = null, val hidesScore: Boolean = false,
+    )
 
     companion object {
         fun of(run: BumpSoccerPracticeRun, paused: Boolean = false): BumpSoccerScene {
@@ -149,6 +158,10 @@ data class BumpSoccerPlayers(val me: ImageBitmap? = null) {
 }
 
 object BumpSoccerPainter {
+    /** 결과 카드 높이(보통 · 점수 줄 숨김)와 가운데 y — 논리 판 좌표. */
+    const val RESULT_H = 172f
+    const val RESULT_COMPACT_H = 112f
+    const val RESULT_CENTER_Y = 162f
     const val LOGICAL_W = 292f
     const val LOGICAL_H = 302f
     private const val GROUND_Y = 272f
@@ -521,12 +534,13 @@ object BumpSoccerPainter {
             drawCircle(color, 4.4f, Offset(146f + dx, cy))
             drawCircle(Color.White.copy(alpha = 0.6f), 4.4f, Offset(146f + dx, cy), style = Stroke(0.8f))
         }
-        text(pen, "${scene.myGoals}", Offset(135f, cy), 18f, FontWeight.Black, Color.White)
+        text(pen, if (scene.scoreUnknown) "—" else "${scene.myGoals}", Offset(135f, cy), 18f, FontWeight.Black, Color.White)
         text(pen, ":", Offset(146f, cy - 1), 14f, FontWeight.Black, Color.White.copy(alpha = 0.55f))
-        text(pen, "${scene.theirGoals}", Offset(157f, cy), 18f, FontWeight.Black, Color.White)
+        text(pen, if (scene.scoreUnknown) "—" else "${scene.theirGoals}", Offset(157f, cy), 18f, FontWeight.Black, Color.White)
         if (scene.chipText.isNotEmpty()) chip(pen, scene.chipText, 6f, chipWidth(scene.chipText, 10f), 10f, BumpSoccerInk.ink)
-        val cw = if (scene.clockIsGolden) 62f else 40f
-        chip(pen, scene.clockText, 286f - cw, cw, 11.5f, if (scene.clockIsGolden) BumpSoccerInk.golden else BumpSoccerInk.ink)
+        val golden = scene.clockIsGolden && !scene.scoreUnknown
+        val cw = if (golden) 62f else 40f
+        chip(pen, if (scene.scoreUnknown) "—" else scene.clockText, 286f - cw, cw, 11.5f, if (golden) BumpSoccerInk.golden else BumpSoccerInk.ink)
     }
 
     /** 한글 한 자 ≈ 글자 크기 · 그 밖 ≈ 0.55배 + 양옆 여백 14(시안 '연습 · 보통' = 66). */
@@ -573,10 +587,11 @@ object BumpSoccerPainter {
     private fun DrawScope.resultCard(result: BumpSoccerScene.Result, burst: ImageBitmap?, pen: Pen) {
         drawRect(BumpSoccerInk.dim.copy(alpha = 0.62f), size = Size(LOGICAL_W, LOGICAL_H))
         val x = 22f
-        val top = 76f
         val w = 248f
-        val h = 172f
-        if (result.outcome == BumpSoccerOutcome.win && burst != null) {
+        // 점수 줄을 숨기는 끝은 카드를 줄인다(빈칸을 두지 않는다 — 맥 resultCompactHeight 112 와 같다). 가운데(y 162)는 그대로.
+        val h = if (result.hidesScore) RESULT_COMPACT_H else RESULT_H
+        val top = RESULT_CENTER_Y - h / 2
+        if (result.outcome == BumpSoccerOutcome.win && result.headline == null && burst != null) {
             clipRect(0f, 38f, 292f, top + 7) { image(burst, Rect(Offset(146f - 108f, top + 10 - 108f), Size(216f, 216f))) }
         }
         drawRoundRect(Color(0.04f, 0.05f, 0.12f).copy(alpha = 0.35f), Offset(x, top + 4), Size(w, h), CornerRadius(16f))
@@ -591,7 +606,8 @@ object BumpSoccerPainter {
             BumpSoccerOutcome.loss -> BumpSoccerInk.loss
             BumpSoccerOutcome.draw -> BumpSoccerInk.draw
         }
-        text(pen, BumpSoccerNoticeText.headline(result.outcome), Offset(x + 20, top + 35), 21f, FontWeight.Black, tint, anchorLeading = true)
+        text(pen, result.headline ?: BumpSoccerNoticeText.headline(result.outcome), Offset(x + 20, top + 35), 21f, FontWeight.Black,
+            if (result.headline == null) tint else BumpSoccerInk.draw, anchorLeading = true)
         if (result.reason.isNotEmpty()) {
             val layout = pen.measurer.measure(
                 result.reason, TextStyle(fontSize = (11.5f / density / fontScale).sp, fontWeight = FontWeight.SemiBold, fontFamily = pen.font, color = Color.White.copy(alpha = 0.72f)),
@@ -599,13 +615,15 @@ object BumpSoccerPainter {
             )
             drawText(layout, topLeft = Offset(x + 20, top + 52))
         }
-        val nx = x + 44
-        text(pen, "${result.mine}", Offset(nx, top + 104), 40f, FontWeight.Black, BumpSoccerInk.me)
-        text(pen, ":", Offset(nx + 34, top + 102), 28f, FontWeight.Black, Color.White.copy(alpha = 0.45f))
-        text(pen, "${result.theirs}", Offset(nx + 68, top + 104), 40f, FontWeight.Black, BumpSoccerInk.opponent)
-        text(pen, BumpSoccerPracticeText.meShort, Offset(nx, top + 130), 10.5f, FontWeight.Bold, Color.White.copy(alpha = 0.6f))
-        text(pen, BumpSoccerPracticeText.opponentShort, Offset(nx + 68, top + 130), 10.5f, FontWeight.Bold, Color.White.copy(alpha = 0.6f))
-        drawRect(Color.White.copy(alpha = 0.10f), Offset(x + 16, top + 142), Size(w - 32, 1f))
-        text(pen, result.footnote, Offset(x + 20, top + 157), 12f, FontWeight.Bold, Color.White.copy(alpha = 0.75f), anchorLeading = true)
+        if (!result.hidesScore) {
+            val nx = x + 44
+            text(pen, "${result.mine}", Offset(nx, top + 104), 40f, FontWeight.Black, BumpSoccerInk.me)
+            text(pen, ":", Offset(nx + 34, top + 102), 28f, FontWeight.Black, Color.White.copy(alpha = 0.45f))
+            text(pen, "${result.theirs}", Offset(nx + 68, top + 104), 40f, FontWeight.Black, BumpSoccerInk.opponent)
+            text(pen, BumpSoccerPracticeText.meShort, Offset(nx, top + 130), 10.5f, FontWeight.Bold, Color.White.copy(alpha = 0.6f))
+            text(pen, result.theirsCaption ?: BumpSoccerPracticeText.opponentShort, Offset(nx + 68, top + 130), 10.5f, FontWeight.Bold, Color.White.copy(alpha = 0.6f))
+        }
+        drawRect(Color.White.copy(alpha = 0.10f), Offset(x + 16, top + h - 30), Size(w - 32, 1f))
+        text(pen, result.footnote, Offset(x + 20, top + h - 15), 12f, FontWeight.Bold, Color.White.copy(alpha = 0.75f), anchorLeading = true)
     }
 }

@@ -147,7 +147,27 @@ object GamesHubTags {
  * 카드는 다른 판이 흘러도 막지 않는다(아이폰 `bumpSoccerCard` — 연습은 서버 없이 돌고, 1:1 신청 · 수락은 1:1 화면이 들어올 때 화면 안에서 막는다).
  * [lockReason] = 그룹 잠금 까닭(null = 열림). 지금은 자리만 — 판 14 와 합칠 때 실제 막힘(GameBlocks · `bump_soccer`)에 잇는다.
  */
-class GamesHubBumpSoccer(val lockReason: () -> String? = { null })
+class GamesHubBumpSoccer(
+    val lockReason: () -> String? = { null },
+    /**
+     * 1:1 칩(12-08 — 카드는 연습 카드 자리 그대로, 1:1 은 카드 뒤 화면에 있다). null = 칩 없음. 폰 조립은 [GamesHubBumpSoccer.duelChip] 으로
+     * 문이 열렸을 때만 '받은 신청 N건' · '대국 중' 을 넘긴다(문이 닫히면 받은 신청 칩 · 배지가 함께 숨는다).
+     */
+    val chip: () -> String? = { null },
+) {
+    companion object {
+        /** 1:1 칩 한 줄 — 문이 닫혔거나 스토어가 없으면 null. 진행 판이 받은 신청보다 앞선다(다른 1:1 카드와 같은 순서). */
+        fun duelChip(store: GamesStore): String? {
+            if (!store.bumpSoccerEntryVisible) return null
+            val incoming = store.bumpSoccer?.visibleInvites?.size ?: 0
+            return when {
+                store.hasLiveBumpSoccerMatch -> GamesText.activeMatchChip
+                incoming > 0 -> GamesText.incomingChip(incoming)
+                else -> null
+            }
+        }
+    }
+}
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
 val hubMiniGames: List<MiniGameKind> get() = MiniGameExposure.visible
@@ -451,7 +471,7 @@ private fun MahjongCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
 @Composable
 internal fun BumpSoccerHubCard(facts: GamesHubBumpSoccer, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
     BoardGameCard(
-        BumpSoccerPhoneText.title, BumpSoccerPhoneText.cardSubtitle, null, null, false, BumpSoccerPhoneText.cardOpenHint,
+        BumpSoccerPhoneText.title, BumpSoccerPhoneText.cardSubtitle, facts.chip(), null, false, BumpSoccerPhoneText.cardOpenHint,
         GamesHubTags.BUMP_SOCCER, modifier, { BumpSoccerTabThumbnail() }, lock = facts.lockReason(),
     ) { onOpen(GamesDestination.BumpSoccer) }
 }

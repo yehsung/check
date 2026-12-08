@@ -5,7 +5,16 @@
 package com.yehsung.aingcheck.android.screens.games.bumpsoccer
 
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerPracticeLevel
+import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerOutcome
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelMatch
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
+import com.yehsung.aingcheck.core.stores.bumpsoccer.stagePreview
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelUserRow
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerDuelFacts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -33,5 +42,43 @@ class BumpSoccerBackPlanTest {
         // 로비(판 없음): 나가기만.
         BumpSoccerBackPlan.systemBack(model) { backs += 1 }
         assertEquals(3, backs)
+    }
+
+    /**
+     * 1:1(12-08): 덮개(기권 확인 · 판돈 덮개)를 먼저 닫는다 · 3-2-1 · 판 중에는 나가지 않고 기권 확인을 연다(나가는 길은 [기권] 하나) ·
+     * 준비 · 결과는 나간다(닫기는 기권이 아니다). 기준선: 같은 판이 판 중이 아니면 나간다.
+     */
+    @Test
+    fun systemBackInDuelNeverLeavesALiveMatch() {
+        val model = BumpSoccerPracticeModel(null) { 11u }
+        val store = BumpSoccerDuelStore(null, CoroutineScope(Dispatchers.Unconfined), clock = { SwiftDate(1_789_621_500.0) })
+        val duel = BumpSoccerDuelFacts(store)
+        var backs = 0
+        store.stagePreview(match = BumpSoccerDuelMatch(id = "m", opponentID = "p"))
+        assertTrue("기준선: 기권할 수 있는 판", store.canResign)
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 }, live = true)
+        assertEquals("판 중 뒤로 가기가 화면을 나갔다(자리 비움이 된다)", 0, backs)
+        assertTrue("판 중 뒤로 가기는 기권 확인을 연다", duel.confirmingResign)
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 }, live = true)
+        assertFalse("뒤로 가기가 기권 확인을 먼저 닫는다", duel.confirmingResign)
+        assertEquals(0, backs)
+        // 내 최종 보고 뒤(기권 단추 없음): 판 중이면 그대로 머문다.
+        store.stagePreview(match = store.match!!.copy(meFinalSent = true))
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 }, live = true)
+        assertFalse(duel.confirmingResign)
+        assertEquals(0, backs)
+        // 기준선: 준비 기다림(판 중 아님)은 나간다 — 판은 그대로(닫기는 기권이 아니다).
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 }, live = false)
+        assertEquals(1, backs)
+        // 결과 카드도 나간다.
+        store.stagePreview(match = store.match!!.copy(isFinished = true, outcome = BumpSoccerOutcome.win))
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 })
+        assertEquals(2, backs)
+        // 로비의 판돈 덮개: 먼저 닫는다.
+        store.stagePreview(match = null)
+        duel.stakeTarget = BumpSoccerDuelUserRow("u1")
+        BumpSoccerBackPlan.systemBack(model, duel, { backs += 1 })
+        assertEquals(null, duel.stakeTarget)
+        assertEquals(2, backs)
     }
 }

@@ -141,6 +141,9 @@ class PhoneContext(
     /** 코어 1:1 길건너 스토어(판 8 — 호스트는 오목과 같은 하나). null = 이 조립에 1:1 길건너가 없다(떼어 내기 깃발). */
     var crossyDuel: com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore? = null
 
+    /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발이 꺼지면 null. */
+    var bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore? = null
+
     /** 코어 1:1 알까기 스토어(판 8). null = 이 조립에 없다(떼어 내기 깃발). */
     var alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore? = null
 

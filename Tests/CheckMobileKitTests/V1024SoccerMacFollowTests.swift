@@ -146,6 +146,9 @@ struct V1024SoccerMacFollowTests {
         print("[박치기 폰 12-08] 결과 카드 — 낮은 카드 높이 \(cHeight) · 가운데 \(cCenter) · 빈 줄 \(Double(c.longestBlank) / 2)pt / 점수 줄 카드 높이 \(fHeight) · 가운데 \(fCenter) · 빈 줄 \(Double(f.longestBlank) / 2)pt")
         #expect(fHeight > 150, "기준선: 점수 줄 있는 카드 테를 못 찾았다(\(fHeight))")
         #expect(cHeight <= fHeight - 45, "점수 줄 숨긴 카드가 안 낮아졌다(\(cHeight) vs \(fHeight))")
+        // 12-08 게임 추가 ②: 낮은 카드 높이는 세 기기 같은 112(맥 · 안드로이드) — 점수 줄 카드(172)보다 꼭 60 낮다(그림으로 잰다).
+        #expect(GamesSoccerPainter.resultCompactHeight == 112 && abs((fHeight - cHeight) - 60) <= 1.5,
+                "낮은 카드가 112 가 아니다 — 상수 \(GamesSoccerPainter.resultCompactHeight) · 그림 차 \(fHeight - cHeight)pt")
         #expect(abs(cCenter - fCenter) <= 2, "카드 가운데가 옮겨 갔다(\(cCenter) vs \(fCenter))")
         #expect(c.longestBlank <= f.longestBlank + 4, "숨긴 점수 줄 자리가 빈칸으로 남았다(\(c.longestBlank / 2)pt vs 기준선 \(f.longestBlank / 2)pt)")
         // 숨긴 카드에는 점수 값이 새지 않는다 — 점수만 바꿔도 그림이 같다(★ 기준선: 점수 줄 있는 카드는 갈린다).
@@ -157,6 +160,42 @@ struct V1024SoccerMacFollowTests {
         // 보이스오버도 숨긴 점수를 말하지 않는다.
         #expect(GamesSoccerText.canvasAccessibility(scene(hides: true)) == BumpSoccerNoticeText.headline(.draw))
         #expect(GamesSoccerText.canvasAccessibility(scene(hides: false)).contains("나 0 대 0"), "★ 기준선")
+    }
+
+    /// 12-08 게임 추가 ②: 112 카드(맥 · 안드로이드 값)에서 준비 안 함 · 느린 연결 사유(가장 긴 두 줄 포함 · 판돈 있음/없음)가 아래 가름줄 ·
+    /// 아랫줄에 닿지 않는다. 잼: 사유를 넣은 장과 빈 사유 장을 가름줄 띠(줄 위 1.5pt ~ 아랫줄 끝)에서 비교 — 같아야 한다
+    /// (★ 기준선: 사유 칸 띠는 갈린다 — 사유가 정말 그려졌다).
+    @Test("112 카드: 준비 안 함 · 느린 연결 사유가 가름줄 · 아랫줄에 안 닿는다 (기준선: 사유 칸은 갈림)")
+    func compactCardReasonsClearTheRule() throws {
+        let h = GamesSoccerPainter.resultCompactHeight
+        let top = GamesSoccerPainter.resultCenterY - h / 2
+        let rule = top + h - 30
+        let ruleBand = CGRect(x: 22 + 16, y: rule - 1.5, width: 248 - 32, height: 3 + 25)
+        let reasonBand = CGRect(x: 22 + 20, y: top + 52, width: 150, height: 24)
+        func scene(_ reason: String, footnote: String) -> GamesSoccerScene {
+            var s = GamesSoccerScene(backdrop: .dusk, pose: GamesSoccerScene.kickoffPose)
+            s.chipText = BumpSoccerNoticeText.duelChip
+            var r = GamesSoccerScene.Result(outcome: .draw, mine: 0, theirs: 0, reason: reason, footnote: footnote,
+                                            theirsCaption: BumpSoccerDuelText.opponentShort)
+            r.hidesScore = true
+            s.result = r
+            return s
+        }
+        var cases: [String] = []
+        for stake in [10, 0] {
+            for (me, them) in [(false, false), (true, false), (false, true)] {
+                cases.append(BumpSoccerNoticeText.endReason(.noShow, outcome: .draw, meReady: me, opponentReady: them, stake: stake))
+            }
+            cases.append(BumpSoccerNoticeText.endReason(.slowLink, outcome: .draw, stake: stake))
+        }
+        for reason in Set(cases).sorted() {
+            let footnote = BumpSoccerDuelText.resultFootnote(isVoid: false, stake: 10, delta: 0)
+            let drawn = try sfCanvas(scene(reason, footnote: footnote)), blank = try sfCanvas(scene("", footnote: footnote))
+            let dRule = drawn.diffCount(blank, in: ruleBand), dReason = drawn.diffCount(blank, in: reasonBand)
+            print("[박치기 폰 12-08 ②] 112 카드 '\(reason)' — 사유 칸 \(dReason) · 가름줄 띠 \(dRule)")
+            #expect(dReason > 40, "★ 기준선: 사유가 안 그려졌다 — \(reason)")
+            #expect(dRule == 0, "사유가 가름줄 · 아랫줄에 닿는다(\(dRule)px) — \(reason)")
+        }
     }
 
     /// 없으면(12-08 · 맥 5dbb33d8): 세션 없이 받은 결과(다시 켠 폰 · 다른 기기 판)의 점수판이 '0:0 · 1:00' 으로 돌아가고, 서버 점수 없는 끝
@@ -244,6 +283,23 @@ struct V1024SoccerMacFollowTests {
         let dBoard = drawn.diffCount(lie, in: sfBoard), dClock = drawn.diffCount(lie, in: sfClockChip)
         print("[박치기 폰 12-08] 기권 답 기다리는 다시 켠 폰 — 점수판 갈림 \(dBoard) · 시계 \(dClock)")
         #expect(dBoard > 40 && dClock > 20, "'—' 가 안 그려졌다(점수판 \(dBoard) · 시계 \(dClock))")
+        // 12-08 게임 추가 ①(맥 6c19ff8a 짝): 기권 답을 기다리는 동안 가운데 카드는 '곧 시작해요'가 아니라 결과 기다림 —
+        // final_sent 결과 폴링 때와 같은 두 줄(코어 resultChecking · resultSoon). 폰 판 화면 덮개가 그 코어 함수를 쓴다.
+        #expect(m.lostStateResignSent, "기권(lost_state)을 낸 판인데 판 값에 안 실렸다")
+        #expect(revived.screen(at: clock.up) == .waiting, "가운데 카드 자리가 아니다 — \(revived.screen(at: clock.up))")
+        let model = try #require(GamesSoccerMatchModel.duel(store: revived, now: clock.up, myName: "나", myCharacter: nil))
+        #expect(model.cover == .waiting(line: BumpSoccerDuelText.resultChecking, subline: BumpSoccerDuelText.resultSoon),
+                "가운데 카드 — \(model.cover)")
+        // 판 조회(state 다시 적용 — 판 값을 새로 짓는다) 뒤에도 남는다.
+        await revived.refreshState(matchID: m.id)
+        #expect(revived.match?.lostStateResignSent == true, "판 조회 한 번에 결과 기다림이 풀렸다")
+        // ★ 기준선: 같은 판에서 기권 깃발만 끄면 옛 글 '곧 시작해요' · '…시작돼요'.
+        var plain = try #require(revived.match)
+        plain.lostStateResignSent = false
+        revived.match = plain
+        let plainModel = try #require(GamesSoccerMatchModel.duel(store: revived, now: clock.up, myName: "나", myCharacter: nil))
+        #expect(plainModel.cover == .waiting(line: BumpSoccerDuelText.getReady, subline: BumpSoccerDuelText.matchStarted(plain.opponentName)),
+                "★ 기준선 — \(plainModel.cover)")
         revived.reset()
         b.reset()
         MobileStubURLProtocol.unregister(host: host)

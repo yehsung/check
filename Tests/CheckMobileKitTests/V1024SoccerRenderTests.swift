@@ -427,6 +427,49 @@ struct V1024SoccerRenderTests {
             m.reset()
         }
 
+        // 12-08 게임 추가 ①: 판 도중 다시 켬 — lost_state 기권 답을 기다리는 동안(답이 안 온다 · 503) 가운데 카드 '결과 확인 중…' ·
+        // 점수판 · 시계 '—'. ★ 기준선: 같은 판에서 기권 깃발만 끈 장('곧 시작해요')과 캔버스가 갈린다.
+        do {
+            let (server, clock, hub, _, p, m) = try await scPlayingPair("r-lost", phoneA: true)
+            p.reset()
+            clock.advance(6)
+            let (revived, _, host) = scStore(server: server, clock: clock, hub: hub, userID: scUserA, label: "r-lost-revived", phone: true)
+            let resigns = SFBox(0)
+            MobileStubURLProtocol.register(host: host) { [server] request in
+                let rpc = request.rpcName ?? request.path
+                if rpc == "bump_soccer_resign" {
+                    resigns.value += 1
+                    return MobileStubResponse(status: 503, body: Data("{}".utf8))
+                }
+                return server.handle(caller: scUserA, rpc: rpc, body: request.bodyText)
+            }
+            await revived.refreshDoor(force: true)
+            await revived.loadLobby(users: true)
+            await scWait("기권 시도") { resigns.value > 0 }
+            await scSettle(server, [revived])
+            let waiting = try #require(GamesSoccerMatchModel.duel(store: revived, now: clock.up, myName: "나", myCharacter: nil))
+            #expect(waiting.scene.scoreUnknown && waiting.cover == .waiting(line: BumpSoccerDuelText.resultChecking,
+                                                                           subline: BumpSoccerDuelText.resultSoon), "\(waiting.cover)")
+            let shot = try scrShoot("duel-restart-resign-waiting", waiting, sprites: scrSprites(revived.match?.backdrop ?? .dusk))
+            var plain = try #require(revived.match)
+            plain.lostStateResignSent = false
+            revived.match = plain
+            let old = try #require(GamesSoccerMatchModel.duel(store: revived, now: clock.up, myName: "나", myCharacter: nil))
+            let oldShot = try scrShoot("baseline-restart-getready", old, sprites: scrSprites(revived.match?.backdrop ?? .dusk))
+            for width in [CGFloat(375), 430] {
+                for mode in SCRMode.allCases {
+                    let d = try #require(shot[width]?[mode]).diffCount(try #require(oldShot[width]?[mode]), in: scrCanvasRect(width: width))
+                    print("[박치기 폰 12-08 ①] 다시 켬 기권 답 기다림 vs 기준선 '곧 시작해요' — 폭 \(Int(width)) \(mode.rawValue) 캔버스 갈림 \(d)")
+                    #expect(d > 500, "폭 \(width) \(mode.rawValue): 가운데 카드가 '곧 시작해요' 장과 같다(\(d))")
+                }
+                // 다크 · 라이트 구성 겹침(scrModeIoU)은 여기서 재지 않는다 — 꺼진 단추 줄 글이 옅어 잉크 겹침이 0.23 으로 나온다(구성은
+                // 같다 — 12-08 렌더를 직접 봄). 기존 'duel-relaunch-waiting' 장도 같은 까닭으로 겹침을 재지 않는다.
+            }
+            revived.reset()
+            m.reset()
+            MobileStubURLProtocol.unregister(host: host)
+        }
+
         // 12-08(맥 d1404e8c 짝): 판이 서기 전 90초 판 — 판 안 시계는 판 행 규칙 값(1:30) · 준비 안 함(30초)으로 끝난 판 — 점수 줄 숨긴 낮은 카드.
         var shotNoShow: [CGFloat: [SCRMode: SCRImage]] = [:]
         do {
@@ -450,6 +493,26 @@ struct V1024SoccerRenderTests {
             #expect(result.scene.result?.hidesScore == true && result.scene.clockText == "1:30")
             if case .result(let a, let b, _, let e) = result.controls { result.controls = .result(primary: a, secondary: b, unlocked: true, primaryEnabled: e) }
             shotNoShow = try scrShoot("duel-noshow-result", result, sprites: scrSprites(p.match?.backdrop ?? .dusk))
+            // 12-08 게임 추가 ②: 112 카드 — 같은 끝난 판 값에서 '둘 다 준비 안 함' · '느린 연결로 끝'(무효 머리 글)만 바꿔 화면 모델로 굽는다.
+            let ended = try #require(p.match)
+            for (name, edit) in [("duel-noshow-both-result", { (m: inout BumpSoccerDuelMatch) in m.meReady = false; m.opponentReady = false }),
+                                 ("duel-slowlink-result", { (m: inout BumpSoccerDuelMatch) in m.endReason = .slowLink; m.outcome = .draw }),
+                                 // 판돈 있는 느린 연결 — 사유가 두 줄('… · 판돈을 돌려받았어요')인 가장 긴 갈래.
+                                 ("duel-slowlink-staked-result", { (m: inout BumpSoccerDuelMatch) in
+                                     m.endReason = .slowLink; m.outcome = .draw; m.stake = 10 })] {
+                var changed = ended
+                edit(&changed)
+                p.match = changed
+                var model = try #require(GamesSoccerMatchModel.duel(store: p, now: clock.up, myName: "나", myCharacter: nil))
+                #expect(model.scene.result?.hidesScore == true, "\(name): 점수 줄을 안 숨긴다")
+                if case .result(let a, let b, _, let e) = model.controls { model.controls = .result(primary: a, secondary: b, unlocked: true, primaryEnabled: e) }
+                print("[박치기 폰 12-08 ②] \(name) — 머리 글 \(model.scene.result?.headline ?? "-") · 사유 '\(model.scene.result?.reason ?? "")' · 아랫줄 '\(model.scene.result?.footnote ?? "")'")
+                let shot = try scrShoot(name, model, sprites: scrSprites(changed.backdrop))
+                for width in [CGFloat(375), 430] {
+                    #expect(scrModeIoU(shot, width: width) > 0.7, "폭 \(width) \(name): 다크 · 라이트 구성 겹침 \(scrModeIoU(shot, width: width))")
+                }
+            }
+            p.match = ended
             p.reset()
             m.reset()
         }

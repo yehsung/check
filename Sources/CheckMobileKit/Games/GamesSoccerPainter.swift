@@ -725,8 +725,8 @@ package enum GamesSoccerPainter {
     private static func resultCard(_ result: GamesSoccerScene.Result, _ burst: CGImage?, _ players: GamesSoccerPlayers,
                                    _ ctx: inout GraphicsContext) {
         ctx.fill(Path(CGRect(origin: .zero, size: logicalSize)), with: .color(GamesSoccerInk.dim.opacity(0.62)))
-        // 점수 줄을 숨기는 카드(1:1 준비 안 함 · 느린 연결)는 그 줄(점수 · 이름표 52pt)만큼 낮다 — 숨긴 자리가 빈칸으로 남지 않게
-        // (12-08 · 맥 d1404e8c 와 같다). 자리 차례(머리 글 → 사유 → 줄 → 아랫줄) · 글은 같고, 스티커만 작게(40) 머리 글 줄 오른쪽에
+        // 점수 줄을 숨기는 카드(1:1 준비 안 함 · 느린 연결)는 그 줄(점수 · 이름표 60pt)만큼 낮다 — 숨긴 자리가 빈칸으로 남지 않게
+        // (12-08 · 맥 d1404e8c 와 같다 · 높이 112 는 세 기기 같은 값). 자리 차례(머리 글 → 사유 → 줄 → 아랫줄) · 글은 같고, 스티커만 작게(40) 머리 글 줄 오른쪽에
         // 선다(사유 두 줄 칸과 겹치지 않게). 카드 가운데는 그대로.
         let compact = result.hidesScore
         let x: CGFloat = 22, w: CGFloat = 248, h: CGFloat = compact ? resultCompactHeight : resultHeight
@@ -786,8 +786,9 @@ package enum GamesSoccerPainter {
                  at: CGPoint(x: x + 20, y: rule + 15), anchor: .leading)
     }
 
-    /// 결과 카드 높이 · 점수 줄 숨긴 카드 높이(점수 줄 52 뺌 — 사유 두 줄 칸 아래 바로 줄) · 카드 가운데 y(두 카드 같다 — 시험이 잰다).
+    /// 결과 카드 높이 · 점수 줄 숨긴 카드 높이(점수 줄 60 뺌 — 세 기기 같은 112 · 맥 `BumpSoccerPainter` · 안드로이드 값, 12-08 게임 추가 ②)
+    /// · 카드 가운데 y(두 카드 같다 — 시험이 잰다).
     package static let resultHeight: CGFloat = 172
-    package static let resultCompactHeight: CGFloat = 120
+    package static let resultCompactHeight: CGFloat = 112
     package static let resultCenterY: CGFloat = 76 + 172 / 2
 }

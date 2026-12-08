@@ -1,0 +1,338 @@
+// 원본: Sources/CheckMobileKit/Games/GamesMiniGameHub.swift `beginRound` · `performStartRound` · `recordScore` · `performSubmit` · `keepRoundTokenFresh`
+//   (아이폰 탱크는 허브의 한 갈래 `MiniGameKind.tank` — 토큰 재사용 2분 · 판 도중 갈아 끼우기 20분) @ ios-tank-1206 177be5b6
+//   · 안드로이드 허브 [GamesMiniGameHub](같은 받기 함수 · 같은 status 표 · 같은 30분 TTL · 같은 백오프) · 판 14 GGL(CONTRACT-GGL §4-2 · §4-3 · §5)
+//
+// 아잉 탱크 판의 **서버 점수 올리기**. 안드로이드 탱크는 공용 미니게임 허브(MiniGameKind 다섯) 밖의 화면이라 — 순위 칸 [TankBoardModel] 과 같은 까닭으로 —
+// 허브의 토큰 · 제출 길을 game 'tank' 로 따로 든다. 받기 함수(startMiniGameRound · submitMiniGameScore) · status 표 · TTL · 백오프 · 공개 여부는 허브 것을 그대로 쓴다.
+//   · 판 시작 → minigame_start_round('tank') → 토큰. 판 끝(목숨 다 씀 · 다 깸 · 그만두기 · 뒤로) → minigame_submit_score('tank', 점수, 토큰)
+//     → [recordedRevision] 이 올라 화면이 순위를 다시 받는다 · 일일 미션 재조회(허브 `refreshAchievementsAfterGameResult`).
+//   · 서버에 'tank' 가 아직 없는 창(운영 미반영 — start_round 가 "invalid" 를 주거나 함수가 없다): 토큰이 없으니 판 끝에 아무것도 안 한다. **알림 · 오류 띠 없음**.
+//   · 〔판 14〕 그룹이 막은 게임은 묻지 않는다. 서버가 game_blocked 로 거절하면 막힘을 곧바로 다시 읽는다(§5) — 판은 끝까지 두고(§4-3)
+//     자물쇠 까닭은 판이 끝난 카드 · 게임 탭 카드에서 보인다(TankPlayModel.entryLock). 막히기 전에 받은 토큰이 있으면 그 판은 그대로 올린다(허브 recordScore 와 같다).
+//   · 한 토큰에 한 점수. 올리지 못한 점수(인편)는 하나 — 살아 있는 동안 새 토큰을 받지 않는다(받는 순간 인편의 토큰이 죽는다 — 허브 불변식).
+//     인편은 기기에 남기지 않는다(앱을 끄면 버린다 — 허브의 디스크 인편보다 좁다).
+//   · 서버가 같이 주는 진단 칸(필요 초 · 지난 초)으로 재시도 시각을 계산하지 않는다(허브 INV-GamesMiniGameHub-1b3e0aef — 그 칸을 읽지도 않는다).
+package com.yehsung.aingcheck.core.stores.tank
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.net.AuthErrorDisposition
+import com.yehsung.aingcheck.core.net.AuthErrorRules
+import com.yehsung.aingcheck.core.net.startMiniGameRound
+import com.yehsung.aingcheck.core.net.submitMiniGameScore
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankConst
+import com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameHub
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.models.MiniGameStartRoundResponse
+import com.yehsung.aingcheck.core.wire.models.MiniGameSubmitScoreResponse
+import com.yehsung.aingcheck.core.wire.models.RPCStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
+
+/**
+ * 탱크 점수 올리기. 받기 · 시계 · 공개 · 막힘은 전부 주입이다(시험은 가짜를 넣는다 — 앱 배선은 [of]).
+ * [scope] 는 허브와 같은 곳(앱은 메인 디스패처) — 상태는 그 한 줄기에서만 바뀐다.
+ */
+class TankRoundRecorder(
+    private val scope: CoroutineScope,
+    private val now: () -> SwiftDate,
+    private val sessionGeneration: () -> Int,
+    private val isSignedIn: () -> Boolean,
+    private val isPublic: () -> Boolean,
+    private val refreshPublic: suspend () -> Unit,
+    private val blockReason: () -> String?,
+    private val refreshBlocks: () -> Unit,
+    private val startRound: suspend () -> MiniGameStartRoundResponse,
+    private val submitScore: suspend (score: Long, token: String) -> MiniGameSubmitScoreResponse,
+    private val afterRecorded: () -> Unit = {},
+    private val log: (String) -> Unit = {},
+) {
+    /** 서버에 올라간 판 수(이 실행). 오를 때마다 화면이 순위(오늘 · 보고 있으면 역대)를 다시 받는다. */
+    var recordedRevision: Long by mutableLongStateOf(0L)
+        private set
+
+    private class Pending(val score: Long, var token: String?, var issuedAt: SwiftDate?, val recordedAt: SwiftDate, val generation: Int) {
+        var attempts = 0
+        var recoveredFromDeadTokenOnce = false
+
+        /** 허브 `GamesPendingSubmit.deadline` 과 같다 — 기록 시각과 토큰 시각 중 이른 것 + 30분. */
+        fun deadline(): SwiftDate = minOf(recordedAt, issuedAt ?: recordedAt).addingTimeInterval(GamesMiniGameHub.pendingSubmitTtlSeconds)
+    }
+
+    private var token: String? = null
+    private var tokenAt: SwiftDate? = null
+    private var tokenGeneration = 0
+    private var requestSerial = 0
+    private var requesting = false
+
+    /** 이번 판에서 서버가 토큰을 주지 않았다(없는 게임 · 막힘 · 모르는 status) — 판 도중 다시 묻지 않는다. 다음 판 시작이 푼다. */
+    private var refusedThisRound = false
+    private var pending: Pending? = null
+    private var submitting = false
+    private var retryJob: Job? = null
+
+    /** 시험용 — 쓸 토큰을 들고 있나 · 올리지 못한 점수가 있나. */
+    val holdsToken: Boolean get() = token != null
+    val hasPending: Boolean get() = pending != null
+
+    // MARK: 방아쇠
+
+    /** 판이 시작됐다(TankPlayModel.start). 남은 인편을 먼저 밀고, 인편이 없을 때만 이 판의 토큰을 받는다(쓸 만한 토큰이 있으면 그대로). */
+    fun roundStarted() {
+        refusedThisRound = false
+        scope.launch {
+            pushPending()
+            if (pending != null) return@launch
+            if (!isSignedIn()) return@launch
+            // 〔판 14 · §4-2〕 그룹이 막은 게임은 서버가 판 표를 주지 않는다 — 묻지 않는다(스위치 꺼짐이면 늘 null).
+            if (blockReason() != null) return@launch
+            if (usableToken()) return@launch
+            if (requesting) return@launch
+            // 공개를 끈 사람에게는 토큰을 받아 두지 않는다(허브 refreshPublic — 재시작 직후의 옛 값을 믿지 않는다).
+            refreshPublic()
+            if (!isPublic() || !isSignedIn()) {
+                dropToken()
+                return@launch
+            }
+            requestToken()
+        }
+    }
+
+    /** 판이 끝났다(TankPlayModel 의 결과 알림 — 판마다 한 번). 토큰이 있으면 올리고, 오는 중이면 그 토큰을 기다린다. 없으면 조용히 지나간다. */
+    fun roundFinished(score: Int) {
+        if (score < 0 || score > TankConst.maxScore) return
+        if (!isSignedIn() || !isPublic()) {
+            dropToken()
+            return
+        }
+        val gen = sessionGeneration()
+        val held = token
+        val heldAt = tokenAt
+        if (held != null && heldAt != null && tokenGeneration == gen) {
+            // 한 토큰에 한 점수 — 여기서 비워 두면 같은 토큰이 두 번 나가지 않는다. 인편이 그 토큰의 유일한 주인이 된다.
+            dropToken()
+            val entry = Pending(score.toLong(), held, heldAt, now(), gen)
+            if (now() >= entry.deadline()) {
+                // 오래 얼려 둔 판 — 토큰이 이미 서버 TTL 을 넘겼다. 새 토큰으로 되살리지 않는다(그 점수가 다른 날 순위에 올라갈 수 있다 — 허브와 같은 근거).
+                log("tank token expired before submit")
+                return
+            }
+            pending = entry
+            scope.launch { submit(entry) }
+            return
+        }
+        if (requesting && pending == null) {
+            // 토큰이 오는 중 — 그 토큰을 이 판이 받는다(허브의 '토큰을 기다리는 인편').
+            pending = Pending(score.toLong(), null, null, now(), gen)
+            return
+        }
+        // 토큰이 없다(서버에 'tank' 가 없는 창 · 막힘 · 연결 끊김) — 조용히 지나간다.
+    }
+
+    /** 화면 열기 · 앱 복귀 — 남은 인편을 민다(없으면 비용 없음). */
+    fun flush() {
+        if (pending == null) return
+        scope.launch { pushPending() }
+    }
+
+    /**
+     * 판 도중 토큰 갈아 끼우기(허브 `keepRoundTokenFresh` · 탱크 20분 — 서버 TTL 30분보다 긴 판이 점수를 잃지 않게). 화면이 판이 도는 동안(정지 포함) 30초마다 부른다.
+     * 인편이 살아 있으면 그것부터 민다 · 이번 판에서 거절당했으면 다시 묻지 않는다 · 들고 있는 토큰이 아예 없으면(판 시작 왕복이 끊겼다) 받는다.
+     */
+    suspend fun keepFresh() {
+        if (!isSignedIn() || !isPublic()) return
+        if (pending != null) {
+            pushPending()
+            return
+        }
+        if (requesting || refusedThisRound) return
+        if (blockReason() != null) return
+        val at = tokenAt
+        if (token != null && at != null && tokenGeneration == sessionGeneration() && now().timeIntervalSince(at) < MID_RUN_REFRESH_SECONDS) return
+        log("tank round token refreshed mid-run")
+        requestToken()
+    }
+
+    /** 로그아웃 사슬 — 앞 계정의 토큰 · 인편을 버린다(남의 계정으로 나가지 않는다). 늦게 오는 응답은 세대로 버린다. */
+    fun reset() {
+        requestSerial += 1
+        requesting = false
+        refusedThisRound = false
+        dropToken()
+        pending = null
+        retryJob?.cancel()
+        retryJob = null
+    }
+
+    // MARK: 토큰
+
+    private fun usableToken(): Boolean {
+        val at = tokenAt ?: return false
+        return token != null && tokenGeneration == sessionGeneration() && now().timeIntervalSince(at) < REUSE_SECONDS
+    }
+
+    private fun dropToken() {
+        token = null
+        tokenAt = null
+    }
+
+    private suspend fun requestToken() {
+        // 들고 있던 것은 버린다 — 서버가 (사람, 게임)당 안 쓴 토큰을 한 행만 두고 새 요청에 갈아 끼운다.
+        dropToken()
+        requestSerial += 1
+        val serial = requestSerial
+        val gen = sessionGeneration()
+        requesting = true
+        var adopted: Pending? = null
+        try {
+            val response = startRound()
+            if (serial != requestSerial || gen != sessionGeneration()) return
+            val t = response.token
+            if (response.status != RPCStatus.ok || t == null) {
+                log("tank round token refused status=${response.status}")
+                refusedThisRound = true
+                // 〔판 14 · §5〕 그룹이 막았다 — 화면이 옛 값을 보고 있었다. 막힘을 곧바로 다시 읽는다(판은 끝까지 — 자물쇠는 판이 끝난 카드에서).
+                if (response.status == RPCStatus.gameBlocked) refreshBlocks()
+                // 토큰을 기다리던 판 점수는 올릴 길이 없다 — 조용히 버린다.
+                if (pending?.token == null) pending = null
+                return
+            }
+            val waiting = pending
+            if (waiting != null && waiting.token == null) {
+                // 토큰을 기다리던 판 점수가 이 토큰을 받는다(살아 있는 판보다 앞 — 허브 adoptTokenIntoWaitingPending). 서버가 too_fast 를 주면 백오프가 통과시킨다.
+                waiting.token = t
+                waiting.issuedAt = now()
+                adopted = waiting
+            } else {
+                token = t
+                tokenAt = now()
+                tokenGeneration = gen
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
+            if (serial != requestSerial) return
+            // 함수가 없는 서버 · 연결 끊김 — 토큰 없이 둔다(띠 없음). 판 도중이면 감시가 다시 묻는다. 토큰을 기다리던 판 점수는 버린다.
+            log("tank round token request failed")
+            if (pending?.token == null) pending = null
+        } finally {
+            if (serial == requestSerial) requesting = false
+        }
+        adopted?.let { submit(it) }
+    }
+
+    // MARK: 제출
+
+    private suspend fun pushPending() {
+        val entry = pending ?: return
+        if (entry.generation != sessionGeneration() || now() >= entry.deadline()) {
+            pending = null
+            return
+        }
+        if (entry.token == null || submitting) return
+        retryJob?.cancel()
+        retryJob = null
+        submit(entry)
+    }
+
+    private suspend fun submit(entry: Pending) {
+        val t = entry.token ?: return
+        if (submitting || pending !== entry) return
+        // 계정이 바뀌었으면 보내지 않는다 · TTL 을 넘긴 인편은 토큰이 죽었다.
+        if (entry.generation != sessionGeneration() || now() >= entry.deadline()) {
+            pending = null
+            return
+        }
+        submitting = true
+        var recoverToken = false
+        try {
+            val response = submitScore(entry.score, t)
+            if (pending !== entry || entry.generation != sessionGeneration()) return
+            val status = response.status
+            when {
+                // `token_used` 는 성공이다 — 응답만 유실된 첫 제출의 재시도다(허브 INV-GamesMiniGameHub-14bb03d9).
+                status == RPCStatus.ok || status == "token_used" -> {
+                    pending = null
+                    recordedRevision += 1
+                    afterRecorded()
+                }
+                status in GamesMiniGameHub.retryableSubmitStatuses -> {
+                    log("tank submit too early — will retry")
+                    scheduleRetry(entry)
+                }
+                // `no_token` 은 한 번은 되살린다 — 그 판은 진짜로 있었고 죽은 것은 토큰뿐이다(허브와 같다).
+                status == "no_token" && !entry.recoveredFromDeadTokenOnce -> {
+                    entry.recoveredFromDeadTokenOnce = true
+                    entry.token = null
+                    entry.issuedAt = null
+                    recoverToken = true
+                }
+                status in GamesMiniGameHub.terminalSubmitStatuses -> {
+                    log("tank submit refused status=$status")
+                    pending = null
+                }
+                // 모르는 status(신버전 서버) — 두드리지 않고 남겨 둔다. 다음 방아쇠(화면 열기 · 판 시작)가 다시 보낸다. TTL 이 끝을 낸다.
+                else -> log("tank submit refused (unknown status) status=$status")
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException && !AuthErrorRules.isTransport(e)) throw e
+            if (pending !== entry) return
+            if (AuthErrorRules.classify(e) == AuthErrorDisposition.cancelled) return
+            // 네트워크 실패는 인편을 남긴다 — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더.
+            log("tank submit failed (network)")
+            scheduleRetry(entry)
+        } finally {
+            submitting = false
+        }
+        if (recoverToken && pending === entry) requestToken()
+    }
+
+    private fun scheduleRetry(entry: Pending) {
+        val delays = GamesMiniGameHub.pendingRetryDelaysSeconds
+        val wait = delays[minOf(entry.attempts, delays.size - 1)]
+        entry.attempts += 1
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay((wait * 1000).toLong())
+            retryJob = null
+            pushPending()
+        }
+    }
+
+    companion object {
+        /** 판 시작 때 들고 있던 토큰을 다시 쓰는 나이(아이폰 `MiniGameKind.tank.roundTokenReuseSeconds` 2분). */
+        const val REUSE_SECONDS: Double = 2.0 * 60
+
+        /** 판 도중 갈아 끼우는 나이(아이폰 `MiniGameKind.tank.roundTokenMidRunRefreshSeconds` 20분 — 서버 TTL 30분 안). */
+        const val MID_RUN_REFRESH_SECONDS: Double = 20.0 * 60
+
+        /** 판 도중 감시 간격(초 — 허브 `tokenKeeperIntervalSeconds` 와 같은 뜻). */
+        const val KEEPER_INTERVAL_SECONDS: Double = 30.0
+
+        /**
+         * 앱 배선 — 허브와 같은 문맥 · 같은 받기 함수 · 같은 공개 여부(game 'tank'). [blockReason] 은 탱크 판 모델의 잠금과 **같은 고리**를 넘긴다
+         * (판 14 GameBlocks 의 `tank` 키 — 스위치 꺼짐이면 늘 null 이라 지금과 똑같이 묻는다).
+         */
+        fun of(hub: GamesMiniGameHub, blockReason: () -> String?): TankRoundRecorder {
+            val context = hub.context
+            return TankRoundRecorder(
+                scope = context.scope,
+                now = { context.clock.now() },
+                sessionGeneration = { context.generation },
+                isSignedIn = { context.sessionStore.isSignedIn },
+                isPublic = { hub.isPublic },
+                refreshPublic = { hub.refreshPublic() },
+                blockReason = blockReason,
+                refreshBlocks = { context.refreshGameBlocks(force = true) },
+                startRound = { context.withSessionRetry { s -> context.service.startMiniGameRound(s.accessToken, TankBoardText.GAME) } },
+                submitScore = { score, token ->
+                    context.withSessionRetry { s -> context.service.submitMiniGameScore(s.accessToken, TankBoardText.GAME, score, token) }
+                },
+                afterRecorded = { context.refreshAchievementsAfterGameResult(TankBoardText.GAME) },
+            )
+        }
+    }
+}

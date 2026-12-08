@@ -71,6 +71,13 @@ class TankPlayModel(
 ) {
     enum class Phase { ready, playing, paused, countdown, result }
 
+    /**
+     * 서버 점수 올리기 고리(조립이 [TankRoundRecorder] 에 잇는다 — 아이폰 허브 `onStarted → beginRound` · `onFinished → recordScore` 와 같은 자리).
+     * 판이 켜질 때 한 번 · 결과가 날 때 한 번(목숨 다 씀 · 다 깸 · 그만두기 · 뒤로 — 판마다 한 번). 로그아웃으로 접힌 판은 결과가 없다(기록 없이 접는다).
+     */
+    var onRoundStarted: () -> Unit = {}
+    var onRoundFinished: (score: Int) -> Unit = {}
+
     /** 〔판 14 · CONTRACT-GGL §4-3〕 게임 탭 카드 잠금 — 도는 판(판 · 정지 · 3-2-1)이 있으면 열어 둔다(하던 판은 끝까지), 아니면 [lockReason]. */
     val entryLock: String? get() = if (phase == Phase.ready || phase == Phase.result) lockReason() else null
 
@@ -172,6 +179,7 @@ class TankPlayModel(
         countdownLeft = 0.0
         dispatch(screen.start(TankStartChoice.startStage(button, checkpoint), seed(), best))
         touch()
+        onRoundStarted()
     }
 
     /** 판 톡 — 시작 · 결과 카드에서만 시작(놀이 중에는 아무것도 안 함). */
@@ -321,7 +329,10 @@ class TankPlayModel(
         for (note in notes) {
             when (note) {
                 is TankScreenNote.Checkpoint -> noteCheckpoint(note.stage)
-                is TankScreenNote.Finished -> noteFinished(note.score)
+                is TankScreenNote.Finished -> {
+                    noteFinished(note.score)
+                    onRoundFinished(note.score)
+                }
                 is TankScreenNote.Score, is TankScreenNote.Playing -> Unit
             }
         }

@@ -4,6 +4,8 @@
 //   ① 장면 수명 — Activity ON_PAUSE(앱 전환 · 잠금 · 다중 창) · 창 초점 잃음(알림 창 · 전원 메뉴) · 화면 떠남 → 막대 놓고 정지(돌아오면 [이어하기] → 3-2-1).
 //   ② 시스템 뒤로 가기 — 판이 돌면 머리 [‹ 게임] 과 같은 길(그때까지 깬 판으로 결과를 확정하고 게임 탭으로 — quittingKeepsTheScore). 아니면 셸 기본.
 //   ③ 탭 막대 — 판이 돌면 숨긴다(셸 표 ShellTabBarRules 의 Dest.Tank 줄이 이 알림을 읽는다). 떠날 때 거짓으로 돌린다.
+//   ④ 서버 점수 올리기(TankRoundRecorder — 앱에 하나) — 화면을 열면 남은 점수를 밀고, 판이 도는 동안 30초마다 토큰을 살피고(20분 넘으면 갈아 끼움),
+//      점수가 올라가면 아래 줄 순위를 다시 받는다(허브 performSubmit 꼬리와 같은 자리).
 package com.yehsung.aingcheck.android.screens.games.tank
 
 import androidx.activity.compose.BackHandler
@@ -20,6 +22,8 @@ import com.yehsung.aingcheck.core.stores.tank.TankBoardModel
 import com.yehsung.aingcheck.core.stores.tank.TankPlayModel
 import com.yehsung.aingcheck.ui.games.tank.TankArt
 import com.yehsung.aingcheck.ui.games.tank.TankPhoneScreen
+import com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
@@ -35,10 +39,12 @@ fun TankRoute(
     modifier: Modifier = Modifier,
     onTabBarHidden: (Boolean) -> Unit = {},
     board: TankBoardModel? = null,
+    recorder: TankRoundRecorder? = null,
     myUserID: String? = null,
     isPublic: Boolean = true,
 ) {
     TankSceneLifecycle(model)
+    if (recorder != null) TankRecorderHooks(recorder, board, model.isActive)
     val playing = model.isActive
     BackHandler(enabled = playing) { TankBackPlan.systemBack(model, onBack) }
     LaunchedEffect(playing) { onTabBarHidden(playing) }
@@ -49,6 +55,21 @@ fun TankRoute(
         }
     }
     TankPhoneScreen(model = model, art = art, onBack = onBack, modifier = modifier, board = board, myUserID = myUserID, isPublic = isPublic)
+}
+
+/** ④ 서버 점수 올리기 고리. 첫 값은 변화가 아니다(열 때 순위는 화면이 이미 받는다). */
+@Composable
+private fun TankRecorderHooks(recorder: TankRoundRecorder, board: TankBoardModel?, playing: Boolean) {
+    LaunchedEffect(recorder) { recorder.flush() }
+    LaunchedEffect(recorder, board) {
+        snapshotFlow { recorder.recordedRevision }.drop(1).distinctUntilChanged().collect { board?.refreshAfterSubmit() }
+    }
+    LaunchedEffect(recorder, playing) {
+        while (playing) {
+            delay((TankRoundRecorder.KEEPER_INTERVAL_SECONDS * 1000).toLong())
+            recorder.keepFresh()
+        }
+    }
 }
 
 /** 시스템 뒤로 가기 길(시험이 직접 부른다). 판이 돌면 머리 [‹ 게임] 과 같다 — 그때까지 깬 판으로 결과를 확정하고 나간다. */

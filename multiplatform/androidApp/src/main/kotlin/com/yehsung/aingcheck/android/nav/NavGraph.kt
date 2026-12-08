@@ -427,6 +427,7 @@ private fun NavGraphBuilder.gamesGraph(
             onBack = { nav.popBackStack() },
             onTabBarHidden = onTabBarHidden,
             board = tankBoard,
+            recorder = app.tankRecorder,
             myUserID = myID,
             isPublic = p.games.miniGames.isPublic,
         )

@@ -99,9 +99,21 @@ class AppScreens(
             lockReason = { phone.games.groupLockReason(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tank) },
         )
 
+    /**
+     * 아잉 탱크 서버 점수 올리기(판 시작 토큰 → 판 끝 제출 → 순위 새로 고침). 미니게임 허브와 같은 문맥 · 같은 받기 · 같은 공개 여부(game 'tank').
+     * 막힘은 판 모델과 **같은 고리**(스위치 꺼짐이면 늘 열림). 서버에 'tank' 가 없는 창에서는 토큰이 없어 조용히 지나간다.
+     */
+    val tankRecorder: com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder =
+        com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.of(phone.games.miniGames, blockReason = { tankPlay.lockReason() })
+
     init {
-        // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 앞 계정의 이어하기 · 최고를 지우고 돌던 판을 접는다.
-        phone.signOutListeners += { tankPlay.sessionDidSignOut() }
+        // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 앞 계정의 이어하기 · 최고를 지우고 돌던 판을 접는다. 앞 계정의 토큰 · 인편도 버린다.
+        phone.signOutListeners += {
+            tankPlay.sessionDidSignOut()
+            tankRecorder.reset()
+        }
+        tankPlay.onRoundStarted = { tankRecorder.roundStarted() }
+        tankPlay.onRoundFinished = { score -> tankRecorder.roundFinished(score) }
     }
 
     /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */

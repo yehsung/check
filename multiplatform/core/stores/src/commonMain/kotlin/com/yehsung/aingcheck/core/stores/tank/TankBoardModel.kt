@@ -131,6 +131,15 @@ class TankBoardModel(
         if (board.yesterdayWinner != winner) board = board.copy(yesterdayWinner = winner)
     }
 
+    /**
+     * 판이 서버에 올라간 뒤([TankRoundRecorder.recordedRevision] — 허브 performSubmit 꼬리와 같은 자리). 오늘 순위를 다시 받고(어제 1등은 그대로),
+     * 역대는 [역대] 를 보고 있을 때만 받는다 — 아니면 낡았다고만 적어 두고 다음 전환이 받는다(허브 `allTimeInvalidation` 과 같은 뜻).
+     */
+    suspend fun refreshAfterSubmit() {
+        loadToday(withWinner = false)
+        if (scope == MiniGameBoardScope.allTime) loadAllTime() else allTimeLoaded = false
+    }
+
     /** 역대 순위. 함수가 없으면 "준비 중"(실패 아님 · [다시 시도] 없음), 그 밖은 실패. */
     suspend fun loadAllTime() {
         if (!isSignedIn()) return

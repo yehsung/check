@@ -80,6 +80,12 @@ class DesignScreensEvidenceDeviceTest {
         a.requests.trySend(RouteRequest(AingRoute.Settings))
         settle(1_500)
         shot("$label-settings-$mode")
+        // 〔새 디자인 2단계 나 탭 안쪽〕 하위 머리줄(C12)이 상태 막대와 겹치지 않는지 — 골든은 본문만 그려 머리를 못 본다.
+        for ((name, route) in listOf("shop" to AingRoute.Shop, "feedback" to AingRoute.Feedback(null))) {
+            a.requests.trySend(RouteRequest(route))
+            settle(1_500)
+            shot("$label-$name-$mode")
+        }
     }
 
     private fun settle(ms: Long = 800) {

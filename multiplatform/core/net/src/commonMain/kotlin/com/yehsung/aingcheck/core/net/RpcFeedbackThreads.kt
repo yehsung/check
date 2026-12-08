@@ -13,14 +13,14 @@ import com.yehsung.aingcheck.core.wire.models.FeedbackThreadsResponse
 
 /** 내 제보들의 주고받은 줄(feedback_list 뒤 **한 번에**). 남의 id · 없는 id 는 서버가 조용히 뺀다. */
 suspend fun SupabaseWorkService.fetchFeedbackThreads(accessToken: String, reportIDs: List<String>): FeedbackThreadsOutcome {
-    val body = encode(FeedbackThreadsRequest.serializer(), FeedbackThreadsRequest(reportIDs.map { it.trim().lowercase() }.take(FeedbackThreadWire.maxIDs)))
+    val body = encode(FeedbackThreadsRequest.serializer(), FeedbackThreadsRequest(reportIDs.map(FeedbackThreadWire::reportKey).take(FeedbackThreadWire.maxIDs)))
     val data = send(FeedbackThreadWire.threadsPath, "POST", emptyList(), body, accessToken, null)
     return FeedbackThreadWire.threads(decode(FeedbackThreadsResponse.serializer(), data))
 }
 
 /** 내 제보에 한 줄 이어 쓴다(서버가 앞뒤 빈칸을 걷는다 · 2분 안 같은 글은 한 줄로 접는다). */
 suspend fun SupabaseWorkService.sendFeedbackFollowUp(accessToken: String, reportID: String, body: String): FeedbackFollowUpOutcome {
-    val request = encode(FeedbackFollowUpRequest.serializer(), FeedbackFollowUpRequest(reportID.trim().lowercase(), body))
+    val request = encode(FeedbackFollowUpRequest.serializer(), FeedbackFollowUpRequest(FeedbackThreadWire.reportKey(reportID), body))
     val data = send(FeedbackThreadWire.followUpPath, "POST", emptyList(), request, accessToken, null)
     return FeedbackThreadWire.followUp(decode(FeedbackFollowUpResponse.serializer(), data))
 }

@@ -101,6 +101,8 @@ class SignedInDeviceWireTest {
         assertFalse(ok[0].isCurrent)
         assertFalse(ok[0].pushOn)
         assertEquals(DevicePlatform.Android, ok[1].platform, "대소문자를 가리지 않는다")
+        val spaced = assertIs<MyDevicesOutcome.Ok>(devices("""{"status":"ok","devices":[{"device_id":"z","platform":"ios","device_name":"\u00A0 아이폰 \u3000"}]}""")).devices
+        assertEquals("아이폰", spaced.single().name, "받은 이름도 같은 표로 걷는다")
         assertEquals(MyDevicesOutcome.SessionEnded, devices("""{"status":"session_ended"}"""))
         assertEquals(MyDevicesOutcome.Unauthorized, devices("""{"status":"unauthorized"}"""))
         assertEquals(MyDevicesOutcome.Ok(emptyList()), devices("""{"status":"ok","devices":[]}"""))
@@ -187,6 +189,8 @@ class SignedInDeviceWireTest {
     @Test
     fun sanitizedKeepsOsValuesWithinServerRules() {
         assertEquals("내 폰", SignedInDeviceRules.sanitized("  내\t폰\n", 64))
+        // 앞뒤 빈칸은 Swift `.whitespacesAndNewlines` 처럼(WireScalars 표) 걷는다 — 줄 바꿈 없는 빈칸(U+00A0) · 한글 빈칸(U+3000)도.
+        assertEquals("내 폰", SignedInDeviceRules.sanitized("\u00A0내 폰\u3000", 64))
         assertNull(SignedInDeviceRules.sanitized("   \n", 64))
         assertNull(SignedInDeviceRules.sanitized(null, 64))
         val emoji = "😀".repeat(70)

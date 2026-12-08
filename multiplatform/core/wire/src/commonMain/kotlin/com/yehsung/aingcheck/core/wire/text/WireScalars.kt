@@ -122,6 +122,22 @@ object WireScalars {
         return s.substring(start, end)
     }
 
+    /**
+     * 앞뒤의 [WHITESPACE] 스칼라(Swift `Character.isWhitespace` — 빈칸 · 탭 · 줄 바꿈 · U+00A0 · U+3000 등)를 걷는다.
+     * Swift `trimmingCharacters(in: .whitespacesAndNewlines)` 자리. Kotlin 인자 없는 `trim()` 대신 쓴다(그것은 `Character.getType` 에 기대 JDK · ART 판마다 답이 갈린다 — `PlatformUnicodeStructureTest`).
+     */
+    fun trimWhitespace(s: String): String {
+        var start = 0
+        while (start < s.length && isWhitespace(scalarAt(s, start))) start += scalarWidth(s, start)
+        var end = s.length
+        while (end > start) {
+            val width = if (end - 2 >= start && s[end - 1].isLowSurrogate() && s[end - 2].isHighSurrogate()) 2 else 1
+            if (!isWhitespace(scalarAt(s, end - width))) break
+            end -= width
+        }
+        return s.substring(start, end)
+    }
+
     /** 시험용: 풀린 구간 전부(시작, 끝, 비트 글자 다섯 — 골든 `wire/scalar-props` 와 같은 꼴). */
     fun ranges(): List<Triple<Int, Int, String>> {
         val r = runs

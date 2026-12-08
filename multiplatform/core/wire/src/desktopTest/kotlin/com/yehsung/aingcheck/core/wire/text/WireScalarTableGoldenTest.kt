@@ -79,4 +79,13 @@ class WireScalarTableGoldenTest {
         assertEquals("a_\uD801\uDC28b", SwiftKeys.toSnakeCase("a\uD801\uDC00b"))
         assertEquals("ab_\uD801\uDC28_\uD801\uDC28c", SwiftKeys.toSnakeCase("ab\uD801\uDC00\uD801\uDC00c"), "대문자 덩어리의 마지막 글자 앞 = 스칼라 하나 앞")
     }
+
+    /** `trimWhitespace` = Swift `.whitespacesAndNewlines` 걷기 — U+00A0 · U+3000 · 줄 바꿈까지 걷고, 가운데 빈칸 · 보조 평면 글자는 남긴다. */
+    @Test
+    fun trimWhitespaceFollowsSwiftTable() {
+        assertEquals("내 폰", WireScalars.trimWhitespace("\u00A0\t내 폰\n\u3000"))
+        assertEquals("", WireScalars.trimWhitespace(" \u2028 "))
+        assertEquals("\uD83D\uDE00", WireScalars.trimWhitespace(" \uD83D\uDE00 "), "대리쌍을 반으로 가르지 않는다")
+        assertEquals("abc", WireScalars.trimWhitespace("abc"))
+    }
 }

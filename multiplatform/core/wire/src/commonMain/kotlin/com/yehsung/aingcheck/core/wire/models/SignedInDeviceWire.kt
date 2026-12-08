@@ -9,6 +9,7 @@ package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
+import com.yehsung.aingcheck.core.wire.text.WireScalars
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -50,14 +51,14 @@ object SignedInDeviceWire {
 
     /** 줄 하나 — `device_id` 가 없으면 버린다(뺄 수 없는 줄). 모르는 종류 · 로그인 값은 접는다. */
     fun device(row: SignedInDeviceRow): SignedInDevice? {
-        val id = row.deviceId?.trim()?.ifEmpty { null } ?: return null
+        val id = row.deviceId?.let(WireScalars::trimWhitespace)?.ifEmpty { null } ?: return null
         return SignedInDevice(
             deviceID = id,
             platform = DevicePlatform.of(row.platform),
-            name = row.deviceName?.trim()?.ifEmpty { null },
-            model = row.deviceModel?.trim()?.ifEmpty { null },
-            osVersion = row.osVersion?.trim()?.ifEmpty { null },
-            appVersion = row.appVersion?.trim()?.ifEmpty { null },
+            name = row.deviceName?.let(WireScalars::trimWhitespace)?.ifEmpty { null },
+            model = row.deviceModel?.let(WireScalars::trimWhitespace)?.ifEmpty { null },
+            osVersion = row.osVersion?.let(WireScalars::trimWhitespace)?.ifEmpty { null },
+            appVersion = row.appVersion?.let(WireScalars::trimWhitespace)?.ifEmpty { null },
             lastSeenAt = row.lastSeenAt?.let(SwiftISO8601::parse),
             isCurrent = row.isCurrent == true,
             pushOn = row.pushOn == true,
@@ -71,7 +72,7 @@ enum class DevicePlatform(val rawValue: String?) {
     Ios("ios"), Android("android"), Macos("macos"), Windows("windows"), Other(null);
 
     companion object {
-        fun of(raw: String?): DevicePlatform = entries.firstOrNull { it.rawValue != null && it.rawValue == raw?.trim()?.lowercase() } ?: Other
+        fun of(raw: String?): DevicePlatform = entries.firstOrNull { it.rawValue != null && it.rawValue == raw?.let(WireScalars::trimWhitespace)?.lowercase() } ?: Other
     }
 }
 
@@ -177,7 +178,7 @@ object SignedInDeviceRules {
      * 비면 null(서버도 빈 글자 = null). 값을 지어내지 않는다 — 운영체제가 준 글자 안에서만 다듬는다.
      */
     fun sanitized(raw: String?, max: Int): String? {
-        val cleaned = raw?.map { if (it.isISOControl()) ' ' else it }?.joinToString("")?.trim() ?: return null
+        val cleaned = raw?.map { if (it.isISOControl()) ' ' else it }?.joinToString("")?.let(WireScalars::trimWhitespace) ?: return null
         if (cleaned.isEmpty()) return null
         val out = StringBuilder()
         var count = 0
@@ -188,7 +189,7 @@ object SignedInDeviceRules {
             i += step
             count += 1
         }
-        return out.toString().trim().ifEmpty { null }
+        return WireScalars.trimWhitespace(out.toString()).ifEmpty { null }
     }
 
     fun sanitized(description: DeviceDescription): DeviceDescription = DeviceDescription(

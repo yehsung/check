@@ -8,6 +8,7 @@ package com.yehsung.aingcheck.core.wire.models
 
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.SwiftISO8601
+import com.yehsung.aingcheck.core.wire.text.WireScalars
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -48,8 +49,11 @@ object FeedbackThreadWire {
         else -> FeedbackFollowUpOutcome.Blocked(status, response.max)
     }
 
+    /** 제보 id 를 맞대는 꼴 — 앞뒤 빈칸(Swift 표) 걷고 소문자. 응답 · 요청 · 찾기가 같은 꼴을 쓴다. */
+    fun reportKey(id: String): String = WireScalars.trimWhitespace(id).lowercase()
+
     fun thread(row: FeedbackThreadRow): FeedbackThread? {
-        val id = row.reportId?.trim()?.lowercase()?.ifEmpty { null } ?: return null
+        val id = row.reportId?.let(::reportKey)?.ifEmpty { null } ?: return null
         val block = row.block?.ifEmpty { null }
         return FeedbackThread(
             reportID = id,
@@ -102,7 +106,7 @@ data class FeedbackThread(
 
 /** feedback_threads 한 번의 결과 — 스위치 · 글자 상한 · 제보 id(소문자)별 이력. */
 data class FeedbackThreads(val followUpOn: Boolean, val bodyMax: Int, val byReport: Map<String, FeedbackThread>) {
-    fun thread(reportID: String): FeedbackThread? = byReport[reportID.trim().lowercase()]
+    fun thread(reportID: String): FeedbackThread? = byReport[FeedbackThreadWire.reportKey(reportID)]
 
     fun replacing(thread: FeedbackThread): FeedbackThreads = copy(byReport = byReport + (thread.reportID to thread))
 }

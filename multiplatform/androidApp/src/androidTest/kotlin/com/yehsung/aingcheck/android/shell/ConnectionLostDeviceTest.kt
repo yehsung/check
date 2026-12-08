@@ -22,7 +22,7 @@ import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.RouteRequest
 import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.ui.components.ConnectionLostTags
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.session.SessionTags
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -64,7 +64,7 @@ class ConnectionLostDeviceTest {
         assertTrue("내용이 한 줄 아래에서 시작한다(${line.bottom} ≤ ${screen.top})", line.bottom <= screen.top)
         shot("b44-1-now-tab")
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         assertTrue("게임 탭에도", exists(ConnectionLostTags.LINE))
         shot("b44-2-games-tab")

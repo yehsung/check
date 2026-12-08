@@ -1,7 +1,7 @@
 // 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §3 · §4 · §6 · §7 · 인계 §4(기기 몫)
 // 〔판 14 · 그룹 게임 잠그기〕 스위치(features.team_game_blocks)를 켠 기기 스텁 서버(소켓 0 · 운영 호출 없음)에 조립 셸(앱과 같은 길)을 잇고
 // 그룹장이 체스 · 테트리스 · 플래피를 막은 그룹 '새벽반'의 그룹장으로 화면을 돈다. 찍은 PNG 는 앱 외부 파일 폴더 evidence/.
-//  ① 게임 탭: 체스 · 1:1 테트리스 카드 = 잠김 + 까닭 · 안 눌림 / 플래피 타일 = 까닭   ② 오목 로비: 그 게임을 못 하는 사람 = 흐리게 '이 게임 못 함'
+//  ① 게임 탭(새 게임 고르기): 체스 · 1:1 테트리스 · 플래피 칸 = 잠김 딱지 · 누르면 까닭 토스트(들어가지 않음)   ② 오목 로비: 그 게임을 못 하는 사람 = 흐리게 '이 게임 못 함'
 //  ③ 미션: 막힌 일일 미션 = 자물쇠 + 까닭 · [받기] 없음   ④ 그룹 설정 '막은 게임'(그룹장)   ⑤ 들기 전 한 줄: 보낸 요청 · 공개 그룹 찾기 · 초대 코드 미리보기
 package com.yehsung.aingcheck.android.shell
 
@@ -11,7 +11,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -31,7 +30,8 @@ import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubText
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.groups.GroupGameBlockTags
 import com.yehsung.aingcheck.ui.screens.groups.GroupManageTags
 import com.yehsung.aingcheck.ui.screens.groups.GroupTags
@@ -69,7 +69,7 @@ class GroupGameBlocksDeviceTest {
     fun sameLayoutInDark() {
         signIn(dark = true)
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         shot("ggl-dark-1-games-tab")
         openSettingsCard()
@@ -79,15 +79,21 @@ class GroupGameBlocksDeviceTest {
     private fun walk(dark: Boolean, prefix: String) {
         val a = signIn(dark)
 
-        // ① 게임 탭 — 막은 대결 카드 · 미니게임 타일.
+        // ① 게임 탭(새 디자인 게임 고르기) — 막은 칸(체스 · 1:1 테트리스 · 플래피) = 잠김 딱지 · 흐림, 누르면 들어가지 않고 아래 토스트에 까닭 한 줄.
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        val chess = PhoneGamesHubTags.tile("chess")
+        waitFor(chess)
         settle()
-        assertTrue("체스 카드: 잠김 + 까닭 — ${texts(GamesHubTags.CHESS)}", GameBlockText.lockedBadge in texts(GamesHubTags.CHESS) && REASON in texts(GamesHubTags.CHESS))
-        assertFalse("체스 카드는 눌리지 않는다", clickable(GamesHubTags.CHESS))
-        assertTrue("오목은 그대로", clickable(GamesHubTags.GOMOKU))
+        assertEquals("체스 칸: 잠김", GamesHubText.locked, state(chess))
+        assertEquals("1:1 테트리스 칸: 잠김", GamesHubText.locked, state(PhoneGamesHubTags.tile("tetris.duel")))
+        assertEquals("플래피 칸: 잠김", GamesHubText.locked, state(PhoneGamesHubTags.tile(MiniGameKind.flappy.rawValue)))
+        assertEquals("오목은 그대로", null, state(PhoneGamesHubTags.tile("gomoku")))
         shot("$prefix-1-games-tab")
-        assertTrue(REASON in texts(GamesHubTags.tile(MiniGameKind.flappy)))
+        assertFalse("누르기 전부터 까닭 토스트", hasText(REASON))
+        compose.onNodeWithTag(chess).performClick()
+        compose.waitUntil(10_000) { hasText(REASON) }
+        assertTrue("막힌 체스 칸이 게임 고르기를 떠났다", exists(chess))
+        shot("$prefix-2-games-tab-refused")
 
         // ② 오목 로비 — 오목을 못 하는 사람은 흐리게 '이 게임 못 함'(목록에서 빼지 않는다 · 맨 뒤).
         open(AingRoute.GomokuLobby)
@@ -190,13 +196,10 @@ class GroupGameBlocksDeviceTest {
 
     private fun waitFor(tag: String) = compose.waitUntil(20_000) { compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun texts(tag: String): List<String> =
-        compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+    private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
-    private fun clickable(tag: String): Boolean {
-        val config = compose.onNodeWithTag(tag).fetchSemanticsNode().config
-        return config.getOrNull(SemanticsActions.OnClick) != null && config.getOrNull(SemanticsProperties.Disabled) == null
-    }
+    /** 칸의 상태 글(잠김) — 없으면 null. */
+    private fun state(tag: String): String? = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
 
     private fun shot(name: String) {
         compose.waitForIdle()

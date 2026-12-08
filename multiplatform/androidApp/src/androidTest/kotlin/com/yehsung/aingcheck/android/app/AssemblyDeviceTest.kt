@@ -55,7 +55,7 @@ import com.yehsung.aingcheck.testkit.vault.InMemoryTokenVault
 import com.yehsung.aingcheck.ui.components.CharacterArt
 import com.yehsung.aingcheck.core.stores.games.GomokuPhoneText
 import com.yehsung.aingcheck.ui.games.gomoku.GomokuScreenTags
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.me.MeAnchor
 import com.yehsung.aingcheck.ui.screens.messages.MessagesTags
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsTags
@@ -215,7 +215,7 @@ class AssemblyDeviceTest {
         compose.onNodeWithTag("tab:rankings").performClick()
         compose.waitUntil(20_000) { existsPrefix(RankingsTags.SEGMENT_PREFIX) || existsPrefix(RankingsTags.SECTION_PREFIX) }
         compose.onNodeWithTag("tab:games").performClick()
-        waitFor(GamesHubTags.GOMOKU)
+        waitFor(PhoneGamesHubTags.tile("gomoku"))
         compose.onNodeWithTag("tab:me").performClick()
         waitFor(MeAnchor.Header.tag)
         compose.onNodeWithTag("tab:now").performClick()
@@ -231,11 +231,11 @@ class AssemblyDeviceTest {
 
         // --- 게임: 허브 → 오목(탭 막대 그대로 — 로비) → 뒤로 ---
         compose.onNodeWithTag("tab:games").performClick()
-        waitFor(GamesHubTags.GOMOKU)
-        compose.onNodeWithTag(GamesHubTags.GOMOKU).performClick()
+        waitFor(PhoneGamesHubTags.tile("gomoku"))
+        compose.onNodeWithTag(PhoneGamesHubTags.tile("gomoku")).performClick()
         waitFor(GomokuScreenTags.screen)
         back()
-        waitFor(GamesHubTags.GOMOKU)
+        waitFor(PhoneGamesHubTags.tile("gomoku"))
 
         // --- 나: 설정(딥링크 — 라우터 한 문) → 뒤로 · 상점(탭 막대 숨김) → 뒤로(탭 막대 돌아옴) ---
         open(AingRoute.Settings)

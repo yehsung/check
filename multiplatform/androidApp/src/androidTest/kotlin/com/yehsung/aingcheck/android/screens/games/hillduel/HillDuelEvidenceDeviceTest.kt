@@ -44,6 +44,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.ui.semantics.getOrNull
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yehsung.aingcheck.android.app.AssembledStubApp
@@ -64,7 +65,8 @@ import com.yehsung.aingcheck.core.stores.hillduel.snapshot
 import com.yehsung.aingcheck.core.wire.games.HillDuelEndReason
 import com.yehsung.aingcheck.ui.games.hillduel.HillDuelTags
 import com.yehsung.aingcheck.ui.games.minigame.hill.HillPedalTags
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubText
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.session.SessionTags
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -217,15 +219,17 @@ class HillDuelEvidenceDeviceTest {
         val hill = requireNotNull(a.phone.hillDuel) { "조립이 언덕 1:1 스토어를 안 만들었다" }
         assertEquals("문은 이 앱의 판 머리글 build 로 잰다", 1L, hill.appBuild())
 
-        // 게임 탭 → 허브: 문이 열리면(min 1 ≤ build 1) 카드 + '받은 신청 1'.
+        // 게임 탭 → 새 게임 고르기: 문이 열리면(min 1 ≤ build 1) 1:1 언덕 칸 + 받은 신청 1 딱지(할 일 먼저 — 무리 맨 앞). 칸은 의미를 한 줄로 읽는다.
+        // 새 탭 막대는 키보드가 떠 있으면 숨는다(로그인 칸이 닫히며 키보드가 내려간 뒤에 선다) — 막대가 선 뒤 누른다.
+        compose.waitUntil(20_000) { exists("tab:games") }
         compose.onNodeWithTag("tab:games").performClick()
-        compose.waitUntil(20_000) { exists(GamesHubTags.HILL_DUEL) }
-        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performScrollTo()
-        compose.waitUntil(20_000) { hasText("${HillDuelNoticeText.incomingHeading} 1") }
+        compose.waitUntil(20_000) { exists(PhoneGamesHubTags.tile("hill.duel")) }
+        compose.onNodeWithTag(PhoneGamesHubTags.tile("hill.duel")).performScrollTo()
+        compose.waitUntil(20_000) { spoken(PhoneGamesHubTags.tile("hill.duel")).contains(GamesHubText.incomingSpoken(1)) }
         compose.waitForIdle()
         shot("hub")
 
-        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performClick()
+        compose.onNodeWithTag(PhoneGamesHubTags.tile("hill.duel")).performClick()
         compose.waitUntil(20_000) { exists(HillDuelTags.LOBBY) && exists(HillDuelTags.accept(MATCH)) }
         compose.waitForIdle()
         SystemClock.sleep(800)
@@ -545,18 +549,21 @@ class HillDuelEvidenceDeviceTest {
         compose.onNodeWithTag(SessionTags.PASSWORD).performTextInput("pw-123456")
         compose.onNodeWithTag(SessionTags.SIGN_IN).performClick()
         compose.waitUntil(20_000) { exists(NowTags.SCREEN) }
+        // 새 탭 막대는 키보드가 떠 있으면 숨는다(로그인 칸이 닫히며 키보드가 내려간 뒤에 선다) — 시계를 멈추기 전에 막대가 서기를 기다린다.
+        compose.waitUntil(20_000) { exists("tab:games") }
         // 여기부터 판 화면이 설 수 있다(쉬지 않는 프레임 고리) — 시험 시계를 손으로 민다(자동으로 두면 '한가해질 때까지' 기다림이 끝나지 않는다).
         compose.mainClock.autoAdvance = false
         val revived = requireNotNull(second.phone.hillDuel) { "다시 켠 조립이 언덕 1:1 스토어를 안 만들었다" }
         compose.onNodeWithTag("tab:games").performClick()
-        frames(until = 20_000) { exists(GamesHubTags.HILL_DUEL) || exists(HillDuelTags.MATCH) }
-        // 허브가 로비를 읽어 active_match_id 로 판을 되찾으면 앱이 판 화면을 스스로 연다(GamesStore.presentHillDuelScreen). 안 열리면 허브 카드로 연다.
+        // 새 게임 고르기는 하던 판을 맨 위 '진행 중' 띠로 보인다(칸은 1:1 줄 뒤쪽이라 옆으로 밀어야 그려진다).
+        frames(until = 20_000) { exists(PhoneGamesHubTags.BAND) || exists(HillDuelTags.MATCH) }
+        // 허브가 로비를 읽어 active_match_id 로 판을 되찾으면 앱이 판 화면을 스스로 연다(GamesStore.presentHillDuelScreen). 안 열리면 진행 중 띠로 연다.
         val autoOpened = framesWait(8_000) { exists(HillDuelTags.MATCH) }
         Log.i(TAG, "revived autoOpened=$autoOpened")
         if (!autoOpened) {
             // 시험 시계를 멈춘 채로는 performScrollTo(스크롤 애니메이션 — 프레임을 기다린다)가 끝나지 않는다(12-07 기기에서 8분 멈춤).
-            // 카드는 이미 그려져 있다(위 exists) — 누름 동작을 바로 부른다(첫 시험의 수락 단추와 같은 방식).
-            compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performSemanticsAction(SemanticsActions.OnClick)
+            // 띠는 이미 그려져 있다(위 exists) — 누름 동작을 바로 부른다(첫 시험의 수락 단추와 같은 방식).
+            compose.onNodeWithTag(PhoneGamesHubTags.BAND).performSemanticsAction(SemanticsActions.OnClick)
         }
         frames(until = 20_000) { exists(HillDuelTags.MATCH) && onMain { revived.match?.id == MATCH && revived.game != null } }
         return revived
@@ -571,11 +578,13 @@ class HillDuelEvidenceDeviceTest {
         compose.onNodeWithTag(SessionTags.SIGN_IN).performClick()
         compose.waitUntil(20_000) { exists(NowTags.SCREEN) }
         val hill = requireNotNull(a.phone.hillDuel) { "조립이 언덕 1:1 스토어를 안 만들었다" }
+        // 새 탭 막대는 키보드가 떠 있으면 숨는다(로그인 칸이 닫히며 키보드가 내려간 뒤에 선다) — 막대가 선 뒤 누른다.
+        compose.waitUntil(20_000) { exists("tab:games") }
         compose.onNodeWithTag("tab:games").performClick()
-        compose.waitUntil(20_000) { exists(GamesHubTags.HILL_DUEL) }
-        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performScrollTo()
-        compose.waitUntil(20_000) { hasText("${HillDuelNoticeText.incomingHeading} 1") }
-        compose.onNodeWithTag(GamesHubTags.HILL_DUEL).performClick()
+        compose.waitUntil(20_000) { exists(PhoneGamesHubTags.tile("hill.duel")) }
+        compose.onNodeWithTag(PhoneGamesHubTags.tile("hill.duel")).performScrollTo()
+        compose.waitUntil(20_000) { spoken(PhoneGamesHubTags.tile("hill.duel")).contains(GamesHubText.incomingSpoken(1)) }
+        compose.onNodeWithTag(PhoneGamesHubTags.tile("hill.duel")).performClick()
         return hill
     }
 
@@ -609,6 +618,9 @@ class HillDuelEvidenceDeviceTest {
 
     private fun exists(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
     private fun hasText(text: String) = compose.onAllNodesWithText(text, substring = false, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    private fun spoken(tag: String): String =
+        compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
 
     /** 기기 안 사진을 남기고, 호스트 screencap 용 표식을 찍은 뒤 잠시 멈춘다(그동안 시험 시계를 안 민다 — 화면이 그대로다). 픽셀을 읽을 수 있는 사본을 돌려준다. */
     private fun shot(name: String): Bitmap {

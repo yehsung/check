@@ -25,7 +25,7 @@ import com.yehsung.aingcheck.android.screens.messages.StubCall
 import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.core.net.realtime.TeamChangeSignal
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.session.SessionTags
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
 import com.yehsung.aingcheck.ui.theme.AingTheme
@@ -56,7 +56,7 @@ class GroupDepartureDeviceTest {
     fun kickedOnTheGamesTabAndDisbandedOnTheMeTabLight() {
         val a = signIn(dark = false)
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         depart(a, TeamChangeSignal.kicked)
         compose.waitUntil(10_000) { hasText(KICKED) }
@@ -83,7 +83,7 @@ class GroupDepartureDeviceTest {
     fun sameLayoutInDark() {
         val a = signIn(dark = true)
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         depart(a, TeamChangeSignal.kicked)
         compose.waitUntil(10_000) { hasText(KICKED) }

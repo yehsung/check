@@ -28,7 +28,7 @@ import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.feature.phone.push.PhonePushContent
 import com.yehsung.aingcheck.feature.phone.push.PhonePushPresentation
 import com.yehsung.aingcheck.feature.phone.push.PhonePushPreview
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTags
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.me.FeedbackTags
 import com.yehsung.aingcheck.ui.screens.session.SessionTags
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenTicking
@@ -59,7 +59,7 @@ class InAppBannerAndFeedbackDeviceTest {
     fun chatBannersOnTheGamesAndMeTabsLight() {
         val a = signIn(dark = false)
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         assertEquals(PhonePushPresentation.hidden, receive(a, DM))
         compose.waitUntil(10_000) { hasText(DM_BODY) }
@@ -89,7 +89,7 @@ class InAppBannerAndFeedbackDeviceTest {
     fun chatBannerSameLayoutInDark() {
         val a = signIn(dark = true)
         open(AingRoute.Games)
-        waitFor(GamesHubTags.CHESS)
+        waitFor(PhoneGamesHubTags.tile("chess"))
         settle()
         receive(a, DM)
         compose.waitUntil(10_000) { hasText(DM_BODY) }

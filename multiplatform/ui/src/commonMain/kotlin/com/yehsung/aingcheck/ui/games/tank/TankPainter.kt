@@ -30,7 +30,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarPiece
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarRule
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankBarShape
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankBoardGeometry
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankConst
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankEngine
@@ -228,10 +232,22 @@ class TankPainter(
         }
     }
 
-    /** 안 깨지는 블록 — 남회색 옆면 + 밝은 윗면. 막대(K)는 이웃 K 쪽으로 이어 그린다. */
+    /**
+     * 안 깨지는 블록 — 남회색 옆면 + 밝은 윗면. 막대(K)는 이웃 K 쪽으로 이어 그린다.
+     * 그림이 있으면 막대 칸마다 끝 · 가운데 조각을 고르고 돌리거나 거울로 뒤집는다([TankBarRule] — 세 기기 같은 규칙).
+     */
     private fun DrawScope.drawSolid(c: Int, bar: Boolean) {
         val inset = 1.3f * k
         var r = cellRect(c).deflate(inset)
+        val mid = if (bar) sprite(TankArtKind.barSolidMid) else null
+        val piece = if (mid != null) TankBarRule.piece(engine.cells, c) else null
+        if (mid != null && piece != null) {
+            when (piece.shape) {
+                TankBarShape.single -> sprite(TankArtKind.blockSolid)?.let { image(it, fitIn(it, cellRect(c))); return }
+                TankBarShape.end -> { drawBarPiece(sprite(TankArtKind.barSolidEnd) ?: mid, piece, cellRect(c)); return }
+                TankBarShape.mid -> { drawBarPiece(mid, piece, cellRect(c)); return }
+            }
+        }
         if (bar) {
             val x = c % TankConst.cols
             val y = c / TankConst.cols
@@ -245,7 +261,6 @@ class TankPainter(
                 if (isBar(-1, 0)) r.left - inset else r.left, if (isBar(0, -1)) r.top - inset else r.top,
                 if (isBar(1, 0)) r.right + inset else r.right, if (isBar(0, 1)) r.bottom + inset else r.bottom,
             )
-            sprite(TankArtKind.barSolidMid)?.let { image(it, fitIn(it, cellRect(c))); return }
         } else {
             sprite(TankArtKind.blockSolid)?.let { image(it, fitIn(it, cellRect(c))); return }
         }
@@ -255,6 +270,23 @@ class TankPainter(
         val top = Rect(r.left, r.top, r.right, r.bottom - 2.6f * k)
         drawRoundRect(palette.solidTop, top.topLeft, top.size, CornerRadius(4f * k))
         drawRoundRect(palette.solidShine, Offset(top.left + 2.6f * k, top.top + 2f * k), Size(max(0f, top.width - 5.2f * k), 2f * k), CornerRadius(1f * k))
+    }
+
+    /** 막대 조각 한 칸: 칸 가운데로 옮겨 (세로면 시계 방향 90° · 끝이면 거울) 그린다. 이어지는 쪽은 이음매가 안 보이게 조금 넓힌다. */
+    private fun DrawScope.drawBarPiece(img: ImageBitmap, p: TankBarPiece, cell: Rect) {
+        val o = TankBarRule.seamOverlap.dp.toPx()
+        val half = cell.width / 2f
+        val local = Rect(
+            -half - (if (p.joinsImageLeft) o else 0f), -cell.height / 2f,
+            half + (if (p.joinsImageRight) o else 0f), cell.height / 2f,
+        )
+        val sx = if (!p.vertical && p.flip) -1f else 1f
+        val sy = if (p.vertical && p.flip) -1f else 1f
+        translate(cell.center.x, cell.center.y) {
+            scale(sx, sy, pivot = Offset.Zero) {
+                rotateRad(if (p.vertical) (PI / 2).toFloat() else 0f, pivot = Offset.Zero) { image(img, local) }
+            }
+        }
     }
 
     /** 깨지는 블록 — 모래색 · 금 하나. 놓는 중(5)은 옅게 + 점선 테. */

@@ -12,6 +12,12 @@
 //     주입 폴더 = CHECK_TANK_ART_DIR(없으면 .claude/minigames-1206/tank/art-v6/sized/3x).
 package com.yehsung.aingcheck.ui.games.tank
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankConst
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankEngine
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankScreen
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -345,13 +351,38 @@ class TankScreenDesktopTest {
         }
     }
 
+    /**
+     * 막대 벽(12-08 그림): 세로 막대가 있는 3번째 판을 주입 그림으로 그린다 — 끝 · 가운데 조각, 세로는 시계 방향 90°, 아래 · 오른쪽 끝은 거울.
+     * 판(tank-phone-bars.png, 왼쪽 어두움 · 오른쪽 밝음)은 사람이 본다. 세로 막대 가운데 칸(x 1, y 4)은 바닥 색이 아니어야 한다.
+     */
+    @Test
+    fun barsTurnAndMirrorOnStageThree() {
+        val injected = TankArt(FolderTankArtSource(artDir()))
+        runBlocking { injected.prepare() }
+        assertTrue(injected[TankArtKind.barSolidMid] != null && injected[TankArtKind.barSolidEnd] != null, "막대 그림 두 장이 없다(${artDir()})")
+        val bh = (W * TankCanvasGeometry.LOGICAL_H / TankCanvasGeometry.LOGICAL_W).roundToInt()
+        val shots = listOf(true, false).map { dark ->
+            val e = TankEngine(3uL, startStage = 3)
+            e.start()
+            repeat(TankConst.introTicks) { e.tick(0) }
+            val screen = TankScreen.of(e)
+            DesktopSnapshots.render(W, bh) {
+                val measurer = rememberTextMeasurer()
+                Canvas(Modifier.fillMaxSize()) { TankPainter(screen, TankPalette(dark), { injected[it] }, measurer, null).draw(this) }
+            }
+        }
+        assertFalse(SnapshotCompare.diff(shots[0], shots[1]).identical, "두 모드가 같은 픽셀")
+        for (img in shots) assertTrue(img.distinctColors() >= 48, "막대 판이 그려지지 않았다: 색 ${img.distinctColors()}")
+        writeSheet(shots, File(DesktopSnapshots.outDir(), "tank-phone-bars.png"), cols = 2)
+    }
+
     /** 두 줄(위 어두움 · 아래 밝음) × 다섯 칸(처음 · 시작 · 판 · 정지 · 결과). */
-    private fun writeSheet(shots: List<PixelImage>, file: File) {
+    private fun writeSheet(shots: List<PixelImage>, file: File, cols: Int = SCENES.size) {
         val w = shots[0].width
         val h = shots[0].height
         val gap = 12
-        val cols = SCENES.size
-        val sheet = BufferedImage(w * cols + gap * (cols + 1), h * 2 + gap * 3, BufferedImage.TYPE_INT_ARGB)
+        val rows = (shots.size + cols - 1) / cols
+        val sheet = BufferedImage(w * cols + gap * (cols + 1), h * rows + gap * (rows + 1), BufferedImage.TYPE_INT_ARGB)
         val g = sheet.createGraphics()
         g.color = java.awt.Color(0x55, 0x55, 0x5E)
         g.fillRect(0, 0, sheet.width, sheet.height)

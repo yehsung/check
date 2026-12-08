@@ -840,6 +840,18 @@
       ]
     },
     {
+      "cases": 20,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/bars",
+      "path": "contract/golden/tank/bars.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankBarPieces.swift"
+      ]
+    },
+    {
       "cases": 41,
       "equivalence": "bit",
       "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",

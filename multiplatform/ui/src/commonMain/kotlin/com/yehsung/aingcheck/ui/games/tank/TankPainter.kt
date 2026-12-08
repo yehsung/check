@@ -38,6 +38,7 @@ import com.yehsung.aingcheck.core.rules.minigame.tank.TankFx
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankHUD
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankKind
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankPhase
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankResultText
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScoreText
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScreen
 import com.yehsung.aingcheck.core.stores.tank.TankArtKind
@@ -83,7 +84,7 @@ object TankColors {
 }
 
 /** 모드마다 갈리는 색 · 질감(바닥 · 안 깨지는 블록 · 띠 · 글자). 구성은 한 벌. */
-class TankPalette(val isDark: Boolean) {
+class TankPalette(val isDark: Boolean, themeAccent: Color = hex(0x4C8DFF), themeGood: Color = hex(0x34C77B)) {
     val floor = if (isDark) hex(0x262B38) else hex(0xECE8F6)
     val floorTop = if (isDark) Color.White.copy(alpha = 0.045f) else Color.White.copy(alpha = 0.55f)
     val floorBottom = if (isDark) Color.Black.copy(alpha = 0.18f) else hex(0x8E84B8, 0.12f)
@@ -103,6 +104,13 @@ class TankPalette(val isDark: Boolean) {
     val dim = if (isDark) Color.Black.copy(alpha = 0.30f) else hex(0x3B3360, 0.18f)
     val memo = if (isDark) hex(0x2B2F3E) else hex(0xFFFFFF)
     val memoStroke = if (isDark) Color.White.copy(alpha = 0.16f) else hex(0x9C93C2, 0.5f)
+    /** 아이폰 `GamesTankPalette` 의 카드 · 조작 띠 · 강조 색(어두운 모드 강조 · 좋음은 앱 테마 값 — 아이폰 `CheckTheme.accent` · `working`). */
+    val card = if (isDark) hex(0x2B2F3E, 0.97f) else hex(0xFFFFFF, 0.97f)
+    val cardStroke = if (isDark) Color.White.copy(alpha = 0.16f) else hex(0x9C93C2, 0.5f)
+    val panel = if (isDark) hex(0x1E222D) else hex(0xF7F5FC)
+    val panelStroke = if (isDark) Color.White.copy(alpha = 0.10f) else hex(0x9C93C2, 0.40f)
+    val accent = if (isDark) themeAccent else hex(0x2F6FD6)
+    val good = if (isDark) themeGood else hex(0x1F9A63)
 }
 
 /** 그림을 칸에 놓는 자리 — 비율 그대로 칸 안(fit) · 바닥만 판을 빈틈없이 덮음(fill). */
@@ -164,8 +172,8 @@ class TankPainter(
     fun draw(scope: DrawScope) = with(scope) {
         k = size.width / TankCanvasGeometry.LOGICAL_W
         densityGuess = density * fontScale
-        // 띠 바탕(판 상자 바깥) — 위 · 아래 띠도 같은 상자 안이다.
-        drawRoundRect(palette.band, cornerRadius = CornerRadius(14f * k))
+        // 캔버스 바탕 = 바닥 한 판(아이폰 `GamesTankLogicalBoard` — 위 · 아래 띠도 바닥 색이고 판 끝은 옅은 선 하나).
+        drawRect(palette.floor)
         drawFloor()
         drawSticky()
         drawCells()
@@ -182,7 +190,7 @@ class TankPainter(
 
     private fun DrawScope.drawFloor() {
         val b = boardRect()
-        val r = CornerRadius(8f * k)
+        val r = CornerRadius(10f * k)
         val shape = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(b, r)) }
         val floorArt = if (palette.isDark) sprite(TankArtKind.floor) else null
         if (floorArt != null) {
@@ -558,108 +566,148 @@ class TankPainter(
         drawPath(star, Color.White.copy(alpha = 0.9f * alpha))
     }
 
-    // MARK: 위 · 아래 띠(상태 칸 — §6: 위 = 판 메모 · 남은 동료 얼굴 · 목숨, 아래 = 포탄 · 지뢰 · 이 판 시간)
+    // MARK: 위 · 아래 띠(아이폰 `GamesTankLogicalBoard.topBand` · `bottomBand` — 위 = 판 칩 · 남은 동료 동그라미 · 목숨 ♥, 아래 = 포탄 넷 · 지뢰 칩 · 판 시간)
 
     private fun DrawScope.drawBands() {
         val hud = if (isPreview) TankHUD.of(engine) else screen.hud
-        val band = TankCanvasGeometry.BAND * k
-        val midTop = band / 2
-        // 위 왼쪽: 'N번째 판' 메모 칩.
-        val chipText = TankScoreText.stageName(hud.stage)
-        val chipLayout = measurer.measure(chipText, style(10.5f, FontWeight.Bold, palette.text))
-        val chip = Rect(4f * k, midTop - 9f * k, 4f * k + chipLayout.size.width + 14f * k, midTop + 9f * k)
-        drawRoundRect(palette.chip, chip.topLeft, chip.size, CornerRadius(6f * k))
-        drawRoundRect(palette.chipStroke, chip.topLeft, chip.size, CornerRadius(6f * k), style = Stroke(0.7f * k))
-        drawText(chipLayout, topLeft = Offset(chip.left + 7f * k, chip.center.y - chipLayout.size.height / 2f))
-        // 위 가운데: 남은 동료 얼굴 동그라미(숫자 아님).
-        val face = 9f * k
+        val topH = TankBoardGeometry.originY.toFloat() * k
+        val midTop = topH / 2
+        val W = TankCanvasGeometry.LOGICAL_W * k
+        // 위 왼쪽: 'N번째 판' 캡슐(높이 20 · 글 11 굵게 · 옆 8).
+        val chipLayout = measurer.measure(TankScoreText.stageName(hud.stage), style(11f, FontWeight.ExtraBold, palette.text))
+        val chip = Rect(6f * k, midTop - 10f * k, 6f * k + chipLayout.size.width + 16f * k, midTop + 10f * k)
+        drawRoundRect(palette.chip, chip.topLeft, chip.size, CornerRadius(10f * k))
+        drawRoundRect(palette.chipStroke, chip.topLeft, chip.size, CornerRadius(10f * k), style = Stroke(1f * k))
+        drawText(chipLayout, topLeft = Offset(chip.left + 8f * k, chip.center.y - chipLayout.size.height / 2f))
+        // 위 오른쪽: 목숨 ♥(남은 것 = 경고 빨강 채움 · 잃은 것 = 흐린 테두리) — 사이 2.
+        val heart = 10f * k
+        val heartGap = 2f * k
+        val heartsLeft = W - 6f * k - TankConst.lives * heart - (TankConst.lives - 1) * heartGap
+        for (i in 0 until TankConst.lives) {
+            val c = Offset(heartsLeft + i * (heart + heartGap) + heart / 2, midTop)
+            val path = heartPath(c, heart)
+            if (i < hud.lives) drawPath(path, palette.warn) else drawPath(path, palette.faint, style = Stroke(1.2f * k))
+        }
+        // 위 가운데: 남은 동료 얼굴 동그라미(10 · 사이 3 — 살아 있으면 옥빛 탑승자 색 + 테두리) — 칩과 ♥ 사이 한가운데.
+        val face = 10f * k
         val gap = 3f * k
-        val n = hud.mates.size
-        var x = TankCanvasGeometry.LOGICAL_W * k / 2 - (n * face + max(0, n - 1) * gap) / 2
-        for (alive in hud.mates) {
+        val mates = hud.mates.take(12)
+        val n = mates.size
+        val span = n * face + max(0, n - 1) * gap
+        var x = (chip.right + 6f * k + heartsLeft - 6f * k) / 2 - span / 2
+        for (alive in mates) {
             val c = Offset(x + face / 2, midTop)
-            if (alive) {
-                drawCircle(TankColors.enHull, face / 2, c)
-                drawCircle(TankColors.enRider, face * 0.32f, c)
-            } else {
-                drawCircle(palette.faint, face / 2, c, style = Stroke(0.8f * k))
-            }
+            drawCircle(if (alive) TankColors.enRider else palette.faint, face / 2, c)
+            if (alive) drawCircle(TankColors.enOutline, face / 2 - 0.5f * k, c, style = Stroke(1f * k))
             x += face + gap
         }
-        // 위 오른쪽: 목숨.
-        val life = 8f * k
-        for (i in 0 until TankConst.lives) {
-            val c = Offset(TankCanvasGeometry.LOGICAL_W * k - 8f * k - (TankConst.lives - 1 - i) * (life + 3f * k), midTop)
-            if (i < hud.lives) drawCircle(TankColors.meHull, life / 2, c) else drawCircle(palette.faint, life / 2, c, style = Stroke(0.8f * k))
-        }
         // 아래 띠.
-        val bottomMid = TankCanvasGeometry.LOGICAL_H * k - band / 2
-        // 아래 왼쪽: 포탄 넷(쓴 것은 흐리게).
-        val dot = 6f * k
+        val bottomTop = (TankBoardGeometry.originY + TankBoardGeometry.boardHeight).toFloat() * k
+        val bottomMid = (bottomTop + TankCanvasGeometry.LOGICAL_H * k) / 2
+        // 아래 왼쪽: 포탄 넷(9 · 사이 3 — 쓴 것은 흐리게).
+        val dot = 9f * k
         for (i in 0 until TankConst.meMaxShells) {
-            val c = Offset(10f * k + i * (dot + 3f * k), bottomMid)
-            if (i < hud.shellsLeft) drawCircle(TankColors.shellMe, dot / 2, c).also { drawCircle(TankColors.meTrack, dot / 2, c, style = Stroke(0.6f * k)) }
-            else drawCircle(palette.faint, dot / 2, c, style = Stroke(0.7f * k))
+            val c = Offset(8f * k + i * (dot + 3f * k) + dot / 2, bottomMid)
+            val live = i < hud.shellsLeft
+            drawCircle(if (live) TankColors.shellMe else palette.faint, dot / 2, c)
+            drawCircle(TankColors.meTrack.copy(alpha = if (live) 0.8f else 0.3f), dot / 2 - 0.5f * k, c, style = Stroke(1f * k))
         }
-        // 가운데: 지뢰 칸.
-        val mineText = when (val m = hud.mine) {
-            TankHUD.Mine.Ready -> TankPhoneText.mineReady
-            is TankHUD.Mine.Ticking -> TankPhoneText.mineTicking + " " + ((m.left + 5) / 6).let { "${it / 10}.${it % 10}" }
-        }
-        val mineLayout = measurer.measure(mineText, style(9.5f, FontWeight.SemiBold, palette.text))
-        val mx = 60f * k
-        drawCircle(TankColors.mine, 4.5f * k, Offset(mx + 4.5f * k, bottomMid))
-        drawCircle(TankColors.cream, 1.6f * k, Offset(mx + 4.5f * k, bottomMid))
-        drawText(mineLayout, topLeft = Offset(mx + 12f * k, bottomMid - mineLayout.size.height / 2f))
-        // 오른쪽: 이 판 시간 · 150초부터 '30초 남았어요'.
-        val clock = TankScoreText.clock(hud.stageDeciseconds)
-        val clockLayout = measurer.measure(clock, style(13f, FontWeight.Bold, if (hud.timeWarning) palette.warn else palette.text))
-        val right = TankCanvasGeometry.LOGICAL_W * k - 8f * k
-        drawText(clockLayout, topLeft = Offset(right - clockLayout.size.width, bottomMid - clockLayout.size.height / 2f))
-        if (hud.timeWarning) {
-            val warn = measurer.measure(TankPhoneText.timeWarning, style(9f, FontWeight.SemiBold, palette.warn))
-            drawText(warn, topLeft = Offset(right - clockLayout.size.width - 6f * k - warn.size.width, bottomMid - warn.size.height / 2f))
+        // 지뢰 칩(높이 16 · 지뢰 9 + '지뢰' / 째깍 중이면 '째깍' 경고색).
+        val ticking = hud.mine is TankHUD.Mine.Ticking
+        val mineLayout = measurer.measure(
+            if (ticking) TankPhoneText.mineTicking else TankPhoneText.mineButton,
+            style(9f, FontWeight.Bold, if (ticking) palette.warn else palette.subtext),
+        )
+        val pillLeft = 8f * k + TankConst.meMaxShells * dot + (TankConst.meMaxShells - 1) * 3f * k + 6f * k
+        val pill = Rect(pillLeft, bottomMid - 8f * k, pillLeft + 6f * k + 9f * k + 3f * k + mineLayout.size.width + 6f * k, bottomMid + 8f * k)
+        drawRoundRect(palette.chip, pill.topLeft, pill.size, CornerRadius(8f * k))
+        val mc = Offset(pill.left + 6f * k + 4.5f * k, bottomMid)
+        drawCircle(TankColors.mine, 4.5f * k, mc)
+        drawCircle(TankColors.cream, 4.5f * k - 0.6f * k, mc, style = Stroke(1.2f * k))
+        drawText(mineLayout, topLeft = Offset(pill.left + 6f * k + 9f * k + 3f * k, bottomMid - mineLayout.size.height / 2f))
+        // 오른쪽: 이 판 시간(12 굵게 · 150초부터 경고색).
+        val clockLayout = measurer.measure(TankScoreText.clock(hud.stageDeciseconds), style(12f, FontWeight.Bold, if (hud.timeWarning) palette.warn else palette.text))
+        drawText(clockLayout, topLeft = Offset(W - 8f * k - clockLayout.size.width, bottomMid - clockLayout.size.height / 2f))
+        // 판 위 '30초 남았어요' 캡슐(판 위 끝 + 8 · 가운데 — 아이폰 overlay .playing 갈래).
+        if (!isPreview && engine.phase == TankPhase.PLAYING && engine.stageTick >= TankConst.timeWarnFrom) {
+            val warn = measurer.measure(TankPhoneText.timeWarning, style(11f, FontWeight.Bold, Color.White))
+            val w = warn.size.width + 20f * k
+            val r = Rect(W / 2 - w / 2, topH + 8f * k, W / 2 + w / 2, topH + 30f * k)
+            drawRoundRect(palette.warn, r.topLeft, r.size, CornerRadius(11f * k))
+            drawText(warn, topLeft = Offset(r.center.x - warn.size.width / 2f, r.center.y - warn.size.height / 2f))
         }
     }
 
-    // MARK: 단계 표(판 소개 메모 · 판 깸 도장 · 다 깸 · 목숨 다 씀)
+    /** ♥ 한 개(폭 [w] · 가운데 [c]). */
+    private fun heartPath(c: Offset, w: Float): Path {
+        val h = w * 0.92f
+        val x0 = c.x - w / 2
+        val y0 = c.y - h / 2
+        fun px(u: Float) = x0 + u * w
+        fun py(v: Float) = y0 + v * h
+        return Path().apply {
+            moveTo(px(0.5f), py(1f))
+            cubicTo(px(0.2f), py(0.78f), px(0f), py(0.56f), px(0f), py(0.32f))
+            cubicTo(px(0f), py(0.13f), px(0.14f), py(0f), px(0.3f), py(0f))
+            cubicTo(px(0.4f), py(0f), px(0.47f), py(0.05f), px(0.5f), py(0.14f))
+            cubicTo(px(0.53f), py(0.05f), px(0.6f), py(0f), px(0.7f), py(0f))
+            cubicTo(px(0.86f), py(0f), px(1f), py(0.13f), px(1f), py(0.32f))
+            cubicTo(px(1f), py(0.56f), px(0.8f), py(0.78f), px(0.5f), py(1f))
+            close()
+        }
+    }
+
+    // MARK: 단계 표(아이폰 overlay — 시작 · 결과 = 판 흐림(카드는 화면이 얹는다) · 판 소개 · 판 깸 도장 · 다 깸 · 목숨 다 씀)
 
     private fun DrawScope.drawStageMarks() {
-        if (isPreview) return
         val b = boardRect()
+        fun dim() = drawRoundRect(palette.dim, b.topLeft, b.size, CornerRadius(10f * k))
+        if (isPreview) {
+            dim()
+            return
+        }
         when (engine.phase) {
+            TankPhase.RESULT -> dim()
             TankPhase.INTRO -> {
-                drawRect(palette.dim, b.topLeft, b.size)
+                dim()
                 memo(TankScoreText.stageName(engine.stage), engine.stageDef(engine.stage).line, stamp = null)
             }
             TankPhase.CLEARED -> memo(TankScoreText.stageName(engine.stage), engine.stageDef(engine.stage).line, stamp = TankPhoneText.introStamp)
-            TankPhase.ALL_CLEAR -> memo(TankScoreText.stageName(engine.stage), engine.stageDef(engine.stage).line, stamp = TankPhoneText.allClearStamp)
+            TankPhase.ALL_CLEAR -> {
+                dim()
+                memo(TankResultText.title(engine.score), TankPhoneText.allClearLine, stamp = TankPhoneText.allClearStamp)
+            }
             TankPhase.OVER -> {
-                drawRect(palette.dim, b.topLeft, b.size)
-                memo(TankPhoneText.overTitle, null, stamp = null)
+                dim()
+                memo(TankPhoneText.overTitle, TankScoreText.stageName(engine.stage), stamp = null)
             }
             else -> Unit
         }
     }
 
-    private fun DrawScope.memo(title: String, line: String?, stamp: String?) {
+    /** 판 메모(204×72 · 둥글기 14 · 제목 20 · 한 줄 11 — 도장은 오른쪽 위로 비껴 −12°). */
+    private fun DrawScope.memo(title: String, line: String, stamp: String?) {
         val b = boardRect()
-        val titleLayout = measurer.measure(title, style(17f, FontWeight.Bold, palette.text))
-        val lineLayout = line?.let { measurer.measure(it, style(10f, FontWeight.Medium, palette.subtext)) }
-        val w = max(titleLayout.size.width, lineLayout?.size?.width ?: 0) + 28f * k
-        val h = titleLayout.size.height + (lineLayout?.size?.height ?: 0) + 22f * k
+        val titleLayout = measurer.measure(title, style(20f, FontWeight.ExtraBold, palette.text), maxLines = 1)
+        val lineLayout = measurer.measure(line, style(11f, FontWeight.SemiBold, palette.subtext), maxLines = 1)
+        val w = 204f * k
+        val h = 72f * k
         val r = Rect(b.center.x - w / 2, b.center.y - h / 2, b.center.x + w / 2, b.center.y + h / 2)
-        drawRoundRect(palette.blockShadow, r.topLeft + Offset(0f, 2f * k), r.size, CornerRadius(10f * k))
-        drawRoundRect(palette.memo, r.topLeft, r.size, CornerRadius(10f * k))
-        drawRoundRect(palette.memoStroke, r.topLeft, r.size, CornerRadius(10f * k), style = Stroke(0.8f * k))
-        drawText(titleLayout, topLeft = Offset(r.center.x - titleLayout.size.width / 2f, r.top + 10f * k))
-        if (lineLayout != null) drawText(lineLayout, topLeft = Offset(r.center.x - lineLayout.size.width / 2f, r.top + 10f * k + titleLayout.size.height + 2f * k))
+        drawRoundRect(Color.Black.copy(alpha = if (palette.isDark) 0.35f else 0.15f), r.topLeft + Offset(0f, 4f * k), r.size, CornerRadius(14f * k))
+        drawRoundRect(palette.card, r.topLeft, r.size, CornerRadius(14f * k))
+        drawRoundRect(palette.cardStroke, r.topLeft, r.size, CornerRadius(14f * k), style = Stroke(1f * k))
+        val stack = titleLayout.size.height + 4f * k + lineLayout.size.height
+        val top = r.center.y - stack / 2
+        drawText(titleLayout, topLeft = Offset(r.center.x - titleLayout.size.width / 2f, top))
+        drawText(lineLayout, topLeft = Offset(r.center.x - lineLayout.size.width / 2f, top + titleLayout.size.height + 4f * k))
         if (stamp != null) {
-            val s = measurer.measure(stamp, style(12f, FontWeight.Black, TankColors.stamp))
-            val c = Offset(r.right - 10f * k, r.top + 4f * k)
-            rotateRad(-0.25f, pivot = c) {
-                val sr = Rect(c.x - s.size.width / 2f - 6f * k, c.y - s.size.height / 2f - 2f * k, c.x + s.size.width / 2f + 6f * k, c.y + s.size.height / 2f + 2f * k)
-                drawRoundRect(TankColors.stamp, sr.topLeft, sr.size, CornerRadius(4f * k), style = Stroke(1.4f * k))
+            val s = measurer.measure(stamp, style(14f, FontWeight.Black, TankColors.stamp))
+            val sw = s.size.width + 14f * k
+            val sh = 24f * k
+            val c = Offset(r.right + 12f * k - sw / 2, r.top - 11f * k + sh / 2)
+            rotateRad((-12.0 * PI / 180.0).toFloat(), pivot = c) {
+                val sr = Rect(c.x - sw / 2, c.y - sh / 2, c.x + sw / 2, c.y + sh / 2)
+                drawRoundRect(TankColors.stamp, sr.topLeft, sr.size, CornerRadius(6f * k), style = Stroke(2f * k))
                 drawText(s, topLeft = Offset(c.x - s.size.width / 2f, c.y - s.size.height / 2f))
             }
         }

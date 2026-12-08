@@ -16,13 +16,17 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.yehsung.aingcheck.core.stores.tank.TankBoardModel
 import com.yehsung.aingcheck.core.stores.tank.TankPlayModel
 import com.yehsung.aingcheck.ui.games.tank.TankArt
 import com.yehsung.aingcheck.ui.games.tank.TankPhoneScreen
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
-/** 아잉 탱크 화면(셸 목적지 Dest.Tank). [model] · [art] 는 앱에 하나(AppScreens) — 화면을 떠났다 와도 정지한 판이 남는다. */
+/**
+ * 아잉 탱크 화면(셸 목적지 Dest.Tank). [model] · [art] 는 앱에 하나(AppScreens) — 화면을 떠났다 와도 정지한 판이 남는다.
+ * [board] = 아래 줄 서버 순위(minigame_board 'tank' — 셸이 미니게임 허브 문맥으로 만든다) · [myUserID] · [isPublic] 은 아이폰 미니게임 화면과 같은 몫.
+ */
 @Composable
 fun TankRoute(
     model: TankPlayModel,
@@ -30,6 +34,9 @@ fun TankRoute(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onTabBarHidden: (Boolean) -> Unit = {},
+    board: TankBoardModel? = null,
+    myUserID: String? = null,
+    isPublic: Boolean = true,
 ) {
     TankSceneLifecycle(model)
     val playing = model.isActive
@@ -41,7 +48,7 @@ fun TankRoute(
             onTabBarHidden(false)
         }
     }
-    TankPhoneScreen(model = model, art = art, onBack = onBack, modifier = modifier)
+    TankPhoneScreen(model = model, art = art, onBack = onBack, modifier = modifier, board = board, myUserID = myUserID, isPublic = isPublic)
 }
 
 /** 시스템 뒤로 가기 길(시험이 직접 부른다). 판이 돌면 머리 [‹ 게임] 과 같다 — 그때까지 깬 판으로 결과를 확정하고 나간다. */

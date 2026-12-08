@@ -25,7 +25,10 @@ import com.yehsung.aingcheck.core.rules.minigame.tank.TankStages
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankStartChoice
 import kotlin.random.Random
 
-/** 폰 글(맥 MiniGameEngine.swift `tank` 갈래 · MiniGameTank.swift 글 그대로 — v0.2 낱말 '판 · 포탄 · 지뢰'). */
+/**
+ * 폰 글. **글 · 배치 기준은 아이폰**(가지 ios-tank-1206 a81c8074 `GamesTankText` · `GamesMiniGameText` — v0.2 낱말 '판 · 포탄 · 지뢰').
+ * 아이폰과 같은 화면을 그리는 공용 글(정지 카드 · 순위 · 최고 줄)은 [com.yehsung.aingcheck.core.stores.games.GamesMiniGameText] 를 그대로 쓴다.
+ */
 object TankPhoneText {
     const val title = "아잉 탱크"
     const val howToPlay = "벽에 튕기는 포탄으로 동료 탱크를 모두 맞혀 · 한 방이면 목숨 하나"
@@ -34,27 +37,26 @@ object TankPhoneText {
     const val pause = "일시정지"
     const val resume = "이어하기"
     const val quit = "그만두기"
-    const val pauseTitle = "잠깐 멈췄어요"
+    /** 정지 카드(아이폰 `GamesMiniGameText.pauseTitle` · `pauseSubtitle(.tank)`). */
+    const val pauseTitle = "일시정지"
     const val pauseSubtitle = "그만두면 여기까지 깬 판이 기록돼요"
-    const val tapToStart = "판을 톡 치면 시작"
+    /** 시작 · 결과 카드 단추 하나(열린 자리가 없을 때) · 막혔을 때(아이폰 `GamesTankText`). */
+    const val startAction = "톡 해서 시작"
+    const val againAction = "톡 해서 다시"
+    const val blockedAction = "지금은 할 수 없어요"
     const val introStamp = "판 깸"
     const val allClearStamp = "다 깸"
+    const val allClearLine = "20판을 다 깼어요!"
     const val overTitle = "목숨을 다 썼어요"
     const val timeWarning = "30초 남았어요"
-    const val moveStick = "이동 막대"
-    const val aimStick = "겨눔 막대 — 끌어 겨누고 떼면 발사"
+    /** 조작 띠 글(막대 안 아래 · 지뢰 단추 아래). */
+    const val moveStick = "이동"
+    const val aimStick = "겨눔"
     const val mineButton = "지뢰"
-    const val mineReady = "놓을 수 있어요"
     const val mineTicking = "째깍"
+    /** 조작 띠 한 줄 안내(아이폰 `GamesTankText.controlHint`). */
+    const val controlHint = "왼쪽 막대로 이동 · 오른쪽 막대를 끌어 겨누고 떼면 발사 · 지뢰 단추"
     const val controlsHint = "이 게임은 화면을 보며 해요"
-    const val recordHeading = "내 기록"
-    const val bestTitle = "내 최고"
-    const val checkpointTitle = "이어하기 자리"
-    const val noRecord = "아직 깬 판이 없어요"
-    const val howHeading = "하는 법"
-    const val howMove = "왼쪽 막대로 움직여요(8방향)"
-    const val howAim = "오른쪽 막대를 끌어 겨누고 떼면 쏴요 · 가운데로 돌아와 떼면 안 쏴요"
-    const val howMine = "지뢰 단추를 누르면 그 자리에 놓이고 4초 뒤 터져요"
 }
 
 /** 손떨림 채널(§7.2 — 기존 네 채널 재사용). */

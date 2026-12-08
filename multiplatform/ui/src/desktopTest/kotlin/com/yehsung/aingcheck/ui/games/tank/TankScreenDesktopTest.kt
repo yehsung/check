@@ -5,7 +5,10 @@
 //  ② 시작 카드: [처음부터] [N번째 판부터](열린 자리가 있을 때만 둘째) · 누르면 그 판에서 시작. 상금 줄('루비')이 화면 어디에도 없다(§8.4).
 //  ③ 조작 띠는 판이 돌 때만 산다(시작 · 결과 · 정지 중에는 막대 · 단추가 판을 켜지 않는다).
 //  ④ 게임 탭 카드: 열림 = 누르면 GamesDestination.Tank · 막힘(자리만) = 칩 '잠김' + 까닭 · 안 눌림 · 두 모드 구성 같음.
-//  ⑤ 렌더: 주입 그림 있음 · 없음 × 네 장면 × 두 모드 — 한 장씩 모은 판(ui/build/aingcheck-snapshots/desktop/tank-phone-*.png)을 사람이 직접 본다.
+//  ⑥ 글 · 배치는 아이폰(ios-tank-1206 a81c8074 — 12-08): 차례(머리 줄 · 캔버스 · 조작 띠 · 오늘 순위) · 카드 자리(논리 232×158 표) ·
+//     카드 글(톡 해서 시작 · 톡 해서 다시 · 지금은 할 수 없어요) · 정지 카드(일시정지 · 이어하기 · 그만두기) · 막대 이름(이동 · 겨눔 · 지뢰) ·
+//     아래 순위 글(실패 · 빈 순위 · 행 점수 '13번째 판 · 1:23.4' · 머리 줄 '오늘 N위').
+//  ⑤ 렌더: 주입 그림 있음 · 없음 × 다섯 장면 × 두 모드 — 한 장씩 모은 판(ui/build/aingcheck-snapshots/desktop/tank-phone-*.png)을 사람이 직접 본다.
 //     주입 폴더 = CHECK_TANK_ART_DIR(없으면 .claude/minigames-1206/tank/art-v6/sized/3x).
 package com.yehsung.aingcheck.ui.games.tank
 
@@ -33,6 +36,10 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankStartChoice
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
+import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
+import com.yehsung.aingcheck.core.stores.tank.TankBoardModel
+import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
+import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
 import com.yehsung.aingcheck.core.stores.tank.TankArtKind
 import com.yehsung.aingcheck.core.stores.tank.TankPhoneText
 import com.yehsung.aingcheck.core.stores.tank.TankPlayModel
@@ -81,7 +88,7 @@ class TankScreenDesktopTest {
         const val H = 780
         const val CARD_H = 140
         const val STEP = 1.0 / 60.0
-        val SCENES = listOf("start", "playing", "paused", "result")
+        val SCENES = listOf("fresh", "start", "playing", "paused", "result")
     }
 
     private fun artDir(): File {
@@ -91,12 +98,14 @@ class TankScreenDesktopTest {
     }
 
     /** 장면 한 벌(같은 씨앗 · 같은 입력 — 결정적). 시작 카드는 열린 자리 6 · 최고 12번째 판. */
-    private fun model(scene: String): TankPlayModel {
+    private fun model(scene: String, lock: String? = null): TankPlayModel {
         val prefs = Prefs()
-        prefs.putLong(TankPlayModel.checkpointKey("u1"), 6L)
-        prefs.putLong(TankPlayModel.bestKey("u1"), 1_299_100L)
-        val m = TankPlayModel(prefs, userID = { "u1" }, seed = { 20261207uL })
-        if (scene == "start") return m
+        if (scene != "fresh") {
+            prefs.putLong(TankPlayModel.checkpointKey("u1"), 6L)
+            prefs.putLong(TankPlayModel.bestKey("u1"), 1_299_100L)
+        }
+        val m = TankPlayModel(prefs, userID = { "u1" }, seed = { 20261207uL }, lockReason = { lock })
+        if (scene == "start" || scene == "fresh") return m
         m.start(TankStartChoice.Button.FROM_CHECKPOINT)
         repeat(100) { m.frame(STEP) }
         // 지뢰를 놓고 비켜선 뒤(째깍 중) 오른쪽 위로 겨눠 쏜다 — 포탄이 날아가는 순간.
@@ -116,8 +125,8 @@ class TankScreenDesktopTest {
     }
 
     @Composable
-    private fun Scene(m: TankPlayModel, art: TankArt, dark: Boolean) {
-        AingTheme(dark = dark) { TankPhoneScreen(m, art, onBack = {}, modifier = Modifier.size(W.dp, H.dp), frameLoop = false) }
+    private fun Scene(m: TankPlayModel, art: TankArt, dark: Boolean, board: TankBoardModel? = null, me: String? = null) {
+        AingTheme(dark = dark) { TankPhoneScreen(m, art, onBack = {}, modifier = Modifier.size(W.dp, H.dp), frameLoop = false, board = board, myUserID = me) }
     }
 
     private fun DesktopComposeUiTest.layout(): List<String> {
@@ -157,7 +166,7 @@ class TankScreenDesktopTest {
             val b = trees.getValue(s to true)
             assertEquals(a, b, "$s: 두 모드 구성이 다르다 — " + a.zip(b).firstOrNull { it.first != it.second })
             assertFalse(a.any { "루비" in it }, "$s: 상금 줄이 있다(탱크는 상금 없음 §8.4): " + a.filter { "루비" in it })
-            assertTrue(a.any { TankPhoneText.bestTitle in it }, "$s: 내 기록 줄이 없다")
+            assertTrue(a.any { "오늘 순위" in it } && a.any { "최고 " in it }, "$s: 머리 줄 · 오늘 순위가 없다")
         }
         for (i in SCENES.indices) for (j in SCENES.indices) if (i < j) {
             assertNotEquals(trees[SCENES[i] to false], trees[SCENES[j] to false], "기준선: ${SCENES[i]} · ${SCENES[j]} 나무가 같다 — 비교가 내용을 못 본다")
@@ -225,6 +234,95 @@ class TankScreenDesktopTest {
         assertEquals(openTree, layout(), "열린 카드: 두 모드 구성이 다르다")
     }
 
+    // MARK: 글 · 배치 = 아이폰(⑥)
+
+    private fun DesktopComposeUiTest.bounds(tag: String) = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    private fun DesktopComposeUiTest.texts(): List<String> = layout()
+
+    /** ⑥ 차례 · 카드 자리 · 카드 글(열린 자리 없음 = 단추 하나 '톡 해서 시작' → 결과 '톡 해서 다시') · 막대 이름 · 정지 카드. */
+    @Test
+    fun orderCardPlaceAndTextsFollowIPhone() = runDesktopComposeUiTest(W, H) {
+        val art = TankArt()
+        val m = model("fresh")
+        setContent { Scene(m, art, dark = false) }
+        waitForIdle()
+        // 차례: 머리 줄 → 캔버스 → 조작 띠 → 오늘 순위.
+        val header = bounds(TankTags.HEADER)
+        val canvas = bounds(TankTags.CANVAS)
+        val controls = bounds(TankTags.CONTROLS)
+        val records = bounds(TankTags.RECORDS)
+        assertTrue(header.bottom <= canvas.top && canvas.bottom <= controls.top && controls.bottom <= records.top, "차례가 아이폰과 다르다: $header $canvas $controls $records")
+        // 카드 자리: 논리 (30, cardY) 232×158 × (캔버스 폭 ÷ 292).
+        val k = canvas.width / 292f
+        val card = bounds(TankTags.START_CARD)
+        val want = listOf(30f, TankLayout.cardY, 232f, 158f).map { it * k }
+        val got = listOf(card.left - canvas.left, card.top - canvas.top, card.width, card.height)
+        for (i in want.indices) assertTrue(kotlin.math.abs(want[i] - got[i]) <= 1.5f, "카드 자리가 아이폰 표와 다르다: 원함 $want · 실제 $got")
+        var t = texts()
+        assertTrue(t.any { TankTags.FROM_START in it && "d=톡 해서 시작" in it }, "열린 자리 없는 시작 카드 단추가 '톡 해서 시작'이 아니다: " + t.filter { "tank." in it })
+        assertFalse(t.any { TankTags.FROM_CHECKPOINT in it }, "열린 자리 없는데 둘째 단추가 있다")
+        assertFalse(t.any { "내 기록" in it || "하는 법" in it || "놓을 수 있어요" in it }, "아이폰에 없는 줄이 있다")
+        for (word in listOf("t=이동", "t=겨눔", "t=지뢰", "t=오늘 순위", "t=최고 깬 판 없음")) assertTrue(t.any { word in it }, "'$word' 가 없다")
+        assertTrue(t.any { "t=" + GamesMiniGameText.emptyBoard in it }, "빈 순위 글이 아이폰과 다르다")
+        // 판 톡(단추 밖) = 시작 → 머리 [일시정지] → 정지 카드(아이폰 공용 정지 글).
+        onNodeWithTag(TankTags.FROM_START).performClick()
+        waitForIdle()
+        assertEquals(TankPlayModel.Phase.playing, m.phase)
+        assertTrue(texts().any { TankTags.PAUSE in it && "d=일시정지" in it }, "머리 [일시정지]가 없다")
+        onNodeWithTag(TankTags.PAUSE).performClick()
+        waitForIdle()
+        t = texts()
+        for (word in listOf("t=일시정지", "t=그만두면 여기까지 깬 판이 기록돼요", "d=이어하기", "d=그만두기")) assertTrue(t.any { word in it }, "정지 카드에 '$word' 가 없다")
+        assertFalse(t.any { " ${TankTags.PAUSE} " in it }, "정지 카드가 떠 있는데 머리 [일시정지]가 남았다")
+        onNodeWithTag(TankTags.QUIT).performClick()
+        waitForIdle()
+        assertTrue(texts().any { TankTags.FROM_START in it && "d=톡 해서 다시" in it }, "결과 카드 단추가 '톡 해서 다시'가 아니다")
+    }
+
+    /** ⑥ 막힌 카드: 까닭 한 줄 + '지금은 할 수 없어요'(안 눌림). */
+    @Test
+    fun blockedCardSaysWhyAndCannotStart() = runDesktopComposeUiTest(W, H) {
+        val reason = "콩이네 그룹이 막아 둔 게임이에요"
+        val m = model("start", lock = reason)
+        setContent { Scene(m, TankArt(), dark = true) }
+        waitForIdle()
+        val t = texts()
+        assertTrue(t.any { "t=$reason" in it } && t.any { TankTags.FROM_START in it && "d=지금은 할 수 없어요" in it && "off=true" in it }, "막힌 카드: " + t.filter { "tank." in it })
+        assertFalse(t.any { TankTags.FROM_CHECKPOINT in it }, "막혔는데 [N번째 판부터]가 있다")
+    }
+
+    /** ⑥ 아래 순위: 실패 글 · 행 점수(탱크 글) · 머리 줄 '오늘 N위' · 최고. */
+    @Test
+    fun rankingsUseIPhoneTextsAndTankScores() = runDesktopComposeUiTest(W, 1400) {
+        val s13 = 13L * 100_000 + (99_999 - 834)
+        var fail by mutableStateOf(true)
+        val board = TankBoardModel(
+            fetchToday = {
+                if (fail) throw IllegalStateException("망")
+                listOf(MiniGameBoardEntry("a", "민트별", null, s13, null, 2), MiniGameBoardEntry("u1", "나", null, 600_000L + 99_999 - 412, null, 1))
+            },
+            fetchWinner = { null },
+            fetchAllTime = { throw com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError.DatabaseSchemaMissing },
+        )
+        val m = model("fresh")
+        setContent { Scene(m, TankArt(), dark = false, board = board, me = "u1") }
+        waitForIdle()
+        var t = texts()
+        assertTrue(t.any { "t=" + GamesMiniGameText.failedCaption in it }, "실패 글이 아이폰과 다르다: " + t.takeLast(12))
+        assertFalse(t.any { "오늘 기록 없음" in it }, "실패인데 머리 줄에 '오늘 기록 없음'")
+        fail = false
+        runBlocking { board.loadToday() }
+        waitForIdle()
+        t = texts()
+        assertTrue(t.any { "t=13번째 판 · 1:23.4" in it }, "행 점수가 탱크 글이 아니다: " + t.takeLast(16))
+        assertTrue(t.any { "오늘 2위" in it }, "머리 줄 '오늘 2위'가 없다")
+        assertTrue(t.any { "t=최고 6번째 판 · 0:41.2" in it }, "머리 줄 최고가 서버 최고를 안 따른다")
+        assertFalse(t.any { "루비" in it || "명부터 지급" in it }, "상금 · 정족수 줄이 있다(§8.4)")
+        runBlocking { board.select(MiniGameBoardScope.allTime) }
+        waitForIdle()
+        assertTrue(texts().any { "t=" + GamesMiniGameText.allTimeUnavailableCaption in it }, "역대 '준비 중' 글이 없다")
+    }
+
     // MARK: 렌더(사람이 본다)
 
     @Test
@@ -247,19 +345,20 @@ class TankScreenDesktopTest {
         }
     }
 
-    /** 두 줄(위 어두움 · 아래 밝음) × 네 칸(시작 · 판 · 정지 · 결과). */
+    /** 두 줄(위 어두움 · 아래 밝음) × 다섯 칸(처음 · 시작 · 판 · 정지 · 결과). */
     private fun writeSheet(shots: List<PixelImage>, file: File) {
         val w = shots[0].width
         val h = shots[0].height
         val gap = 12
-        val sheet = BufferedImage(w * 4 + gap * 5, h * 2 + gap * 3, BufferedImage.TYPE_INT_ARGB)
+        val cols = SCENES.size
+        val sheet = BufferedImage(w * cols + gap * (cols + 1), h * 2 + gap * 3, BufferedImage.TYPE_INT_ARGB)
         val g = sheet.createGraphics()
         g.color = java.awt.Color(0x55, 0x55, 0x5E)
         g.fillRect(0, 0, sheet.width, sheet.height)
         g.dispose()
         shots.forEachIndexed { i, img ->
-            val x0 = gap + (i % 4) * (w + gap)
-            val y0 = gap + (i / 4) * (h + gap)
+            val x0 = gap + (i % cols) * (w + gap)
+            val y0 = gap + (i / cols) * (h + gap)
             sheet.setRGB(x0, y0, img.width, img.height, img.argb, 0, img.width)
         }
         file.parentFile.mkdirs()

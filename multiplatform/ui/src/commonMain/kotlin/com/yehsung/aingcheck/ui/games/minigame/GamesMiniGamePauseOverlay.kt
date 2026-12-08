@@ -49,7 +49,21 @@ private const val MAX_PAUSE_FONT_SCALE: Float = 1.5f
  * 판은 라이트 모드에서도 어둡다. 단추 토큰이 라이트 값을 고르면 어두운 스크림 위에 어두운 빨강이 되어 [그만두기] 가 안 읽힌다(iOS 라이트 캡처 실측) — 안쪽은 늘 다크 토큰이다.
  */
 @Composable
-internal fun GamesMiniGamePauseOverlay(kind: MiniGameKind, state: MiniGamePauseState, onResume: () -> Unit, onQuit: () -> Unit) {
+internal fun GamesMiniGamePauseOverlay(kind: MiniGameKind, state: MiniGamePauseState, onResume: () -> Unit, onQuit: () -> Unit) =
+    GamesMiniGamePauseOverlay(GamesMiniGameText.pauseSubtitle(kind), state, onResume, onQuit)
+
+/**
+ * 부제 글을 직접 받는 판 — 공용 허브 밖의 게임(아잉 탱크 — 아이폰 `pauseSubtitle(.tank)`)도 같은 정지 화면을 그린다. [resumeTag] · [quitTag] 는 그 화면의 꼬리표.
+ */
+@Composable
+internal fun GamesMiniGamePauseOverlay(
+    subtitle: String,
+    state: MiniGamePauseState,
+    onResume: () -> Unit,
+    onQuit: () -> Unit,
+    resumeTag: String = MiniGameScreenTags.RESUME,
+    quitTag: String = MiniGameScreenTags.QUIT,
+) {
     val density = LocalDensity.current
     Box(
         Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(GamesCanvasColors.panel),
@@ -58,7 +72,7 @@ internal fun GamesMiniGamePauseOverlay(kind: MiniGameKind, state: MiniGamePauseS
         CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, MAX_PAUSE_FONT_SCALE))) {
             AingTheme(dark = true) {
                 val countdown = state.countdown
-                if (state.showsCard) PauseCard(kind, onResume, onQuit)
+                if (state.showsCard) PauseCard(subtitle, onResume, onQuit, resumeTag, quitTag)
                 else if (countdown != null) PauseCountdown(countdown)
             }
         }
@@ -67,7 +81,7 @@ internal fun GamesMiniGamePauseOverlay(kind: MiniGameKind, state: MiniGamePauseS
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PauseCard(kind: MiniGameKind, onResume: () -> Unit, onQuit: () -> Unit) {
+private fun PauseCard(subtitle: String, onResume: () -> Unit, onQuit: () -> Unit, resumeTag: String, quitTag: String) {
     Column(
         Modifier.padding(AingDimens.space4),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -77,15 +91,15 @@ private fun PauseCard(kind: MiniGameKind, onResume: () -> Unit, onQuit: () -> Un
             AingIcon(AppIcon.PauseFill, contentDescription = null, size = 18.dp, tint = GamesCanvasColors.pending)
         }
         Text(GamesMiniGameText.pauseTitle, style = MaterialTheme.typography.titleMedium, color = GamesCanvasColors.primaryText)
-        Text(GamesMiniGameText.pauseSubtitle(kind), style = MaterialTheme.typography.bodySmall, color = GamesCanvasColors.secondaryText, textAlign = TextAlign.Center)
+        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = GamesCanvasColors.secondaryText, textAlign = TextAlign.Center)
         // 큰 글자에서는 위아래로 접는다 — 좁은 판에서 단추 글자가 잘리면 무엇을 누르는지 모른다.
         FlowRow(
             Modifier.padding(top = AingDimens.space1),
             horizontalArrangement = Arrangement.spacedBy(AingDimens.space2, Alignment.CenterHorizontally),
             verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
         ) {
-            PillButton(GamesMiniGameText.resumeAction, Modifier.testTag(MiniGameScreenTags.RESUME), kind = PillKind.Filled, icon = AppIcon.PlayArrowFill, onClick = onResume)
-            PillButton(GamesMiniGameText.quitAction, Modifier.testTag(MiniGameScreenTags.QUIT), kind = PillKind.Destructive, icon = AppIcon.Close, onClick = onQuit)
+            PillButton(GamesMiniGameText.resumeAction, Modifier.testTag(resumeTag), kind = PillKind.Filled, icon = AppIcon.PlayArrowFill, onClick = onResume)
+            PillButton(GamesMiniGameText.quitAction, Modifier.testTag(quitTag), kind = PillKind.Destructive, icon = AppIcon.Close, onClick = onQuit)
         }
     }
 }

@@ -399,11 +399,17 @@ private fun NavGraphBuilder.gamesGraph(
         )
     }
     shellScreen<Dest.Tank> {
+        // 아래 줄 서버 순위(minigame_board 'tank') — 미니게임 허브와 같은 문맥 · 같은 받기. 계정이 바뀌면 새로(화면을 열 때마다 받는다).
+        val myID = p.session.userID
+        val tankBoard = remember(myID) { com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(p.games.miniGames.context) }
         com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
             model = app.tankPlay,
             art = app.tankArt,
             onBack = { nav.popBackStack() },
             onTabBarHidden = onTabBarHidden,
+            board = tankBoard,
+            myUserID = myID,
+            isPublic = p.games.miniGames.isPublic,
         )
     }
     shellScreen<Dest.MiniGame> {

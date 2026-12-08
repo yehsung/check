@@ -476,11 +476,21 @@ private func avFetches(_ host: String) -> Int {
         // 맥 0.4.5 설정 창(왼쪽 목차): 목차 머리 '나' 줄 · 프로필 칸 사진 줄이 내 얼굴을 그린다. 60 + 2 = 62.
         // 맥 0.4.6 언덕 드라이브 1:1 창 로비(HillDuelPanel.swift)가 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 62 + 3 = 65 — 판 무대 ·
         // 결과는 얼굴 규칙(12-06)대로 캐릭터(HillDuelCharacterFace)라 이 셈에 없다. 아래 `hillDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
-        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 박치기 축구 1:1 로비 칸(BumpSoccerDuelPanel.swift)이 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 65 + 3 — 판 무대 ·
+        // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
+        #expect(avatars.count == 68, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let settingsFaces = avatars.filter { $0.file == "CheckSettingsChrome.swift" || $0.file == "CheckSettingsView.swift" }
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
                 "설정 창의 내 얼굴이 내 id · 사진을 안 넘긴다")
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
+        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
+        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
+                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
+                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
+            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
+                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
+        }
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,

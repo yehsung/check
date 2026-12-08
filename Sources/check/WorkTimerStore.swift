@@ -396,6 +396,9 @@ final class WorkTimerStore {
             // 언덕 드라이브 1:1 받은 신청도 같은 자리다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
             // 신청(1분)을 아는 전부다. 서버 문(`hill_duel_min_build`)이 닫혀 있으면 문 조회 한 번(10분 스로틀)만 하고 로비는 부르지 않는다.
             hillDuel.refreshLobbyIfStale()
+            // 박치기 축구 1:1 받은 신청도 같은 자리다 — 서버 문(`bump_soccer_min_build`)이 닫혀 있으면 문 조회 한 번(10분 스로틀)만
+            // 하고 로비는 부르지 않는다(언덕 꼴).
+            bumpSoccerDuel.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -1461,6 +1464,9 @@ final class WorkTimerStore {
     /// 아잉 언덕 드라이브 1:1 유령 경주(내부 이름 hill_duel) 스토어. 같은 호스트 프로토콜(`HillDuelStoreHost = GomokuStoreHost`).
     /// 승패 · 루비는 서버 보고(거리)로만 정하고, 판 중 상대는 방송 프레임(표시 전용 유령)으로 그린다.
     let hillDuel: HillDuelStore
+    /// 아잉 박치기 축구 1:1(서버 이름 bump_soccer) 스토어. 같은 호스트 프로토콜(`BumpSoccerDuelStoreHost = GomokuStoreHost`).
+    /// 승패 · 루비는 서버(두 최종 보고 대조)만 정하고, 판은 되감기 입력 채널(`BumpSoccerDuelSession`)로 두 기기가 같이 굴린다.
+    let bumpSoccerDuel: BumpSoccerDuelStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
 
@@ -1944,6 +1950,9 @@ final class WorkTimerStore {
             // 언덕 드라이브 1:1 도 같은 관계다 — 차단한 사람이 받은 신청 · 신청할 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(줄다리기 꼴).
             let hillHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
             if hillDuel.hiddenPeerIDs != hillHidden { hillDuel.hiddenPeerIDs = hillHidden }
+            // 박치기 축구 1:1 도 같은 관계다(소문자 id 로 견준다 — 언덕 꼴).
+            let bumpHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if bumpSoccerDuel.hiddenPeerIDs != bumpHidden { bumpSoccerDuel.hiddenPeerIDs = bumpHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).
@@ -2305,6 +2314,7 @@ final class WorkTimerStore {
         self.tug = TugStore()
         // 언덕 드라이브 1:1 도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.hillDuel = HillDuelStore()
+        self.bumpSoccerDuel = BumpSoccerDuelStore()
         // 확성기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphone = MegaphoneStore()
         // 확성기 배너도 같다(2026-10-30). 본 것 기록은 이 앱의 defaults 에 둔다(시험은 격리 스위트).
@@ -2379,6 +2389,11 @@ final class WorkTimerStore {
         yut.attach(host: self)
         tug.attach(host: self)
         hillDuel.attach(host: self)
+        bumpSoccerDuel.attach(host: self)
+        // 대기방의 `game_blocked`(내 그룹이 막아 둠)는 그 게임의 내 쪽 한 줄로(박치기 축구만 — 계정 값 자리 `practiceLockReason`).
+        duelRooms.gameBlockedLine = { [weak self] game in
+            game == .bumpSoccer ? self?.bumpSoccerDuel.gameBlockedLine : nil
+        }
         duelRooms.attach(host: self)
         DuelRoomsHub.store = duelRooms
         duelRooms.rubyBalanceSource = { [weak self] in self?.rubyBalance }
@@ -2415,6 +2430,7 @@ final class WorkTimerStore {
         hillDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "hill_duel") }
         // 〔GGL〕 언덕 1:1 거절 고리 — `game_blocked` 면 내 그룹 이름 까닭 + 그룹 목록 다시 읽기(WorkTimerStoreGameBlocks · 맥 0.4.6 GGL 이 다른 스토어에도 단다).
         hillDuel.gameBlockHook = makeGameBlockHook()
+        bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)
@@ -4667,6 +4683,7 @@ extension WorkTimerStore {
         yut.reset()
         tug.reset()
         hillDuel.reset()
+        bumpSoccerDuel.reset()
         // 확성기 작성 글·요청 id·정보도 계정에 묶인다(v0.3.51). 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         // 확성기 배너의 큐·필터 id·스로틀도 계정에 묶인다(2026-10-30). 남기면 앞 사람이 받은 확성기 id 로 다음 사람의 줄을 거른다.
@@ -4826,6 +4843,7 @@ extension WorkTimerStore {
         yut.reset()
         tug.reset()
         hillDuel.reset()
+        bumpSoccerDuel.reset()
         megaphone.reset()
         resetMegaphoneBanner()
         megaphoneFeed.reset()
@@ -5091,6 +5109,7 @@ extension WorkTimerStore {
             case .crossyDuel: await self.crossyDuel.adoptRoomMatch(matchID)
             case .alkkagi: await self.alkkagi.adoptRoomMatch(matchID)
             case .hillDuel: await self.hillDuel.adoptRoomMatch(matchID)
+            case .bumpSoccer: await self.bumpSoccerDuel.adoptRoomMatch(matchID)
             }
         }
     }

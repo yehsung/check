@@ -34,7 +34,7 @@ private enum CSB {
     static func sidebar(invites: MiniGameDuelInvites = MiniGameDuelInvites()) -> some View {
         MiniGameSidebar(selected: .flappy, isPlaying: false, isFrozen: false, invites: invites,
                         onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {}, onMahjong: {},
-                        onCrossyDuel: {}, onAlkkagi: {}, clipsOverflowInsteadOfScroll: false)
+                        onCrossyDuel: {}, onAlkkagi: {}, onBumpSoccer: {}, clipsOverflowInsteadOfScroll: false)
             .frame(width: layout.sidebarWidth, height: windowHeight, alignment: .top)
             .background(CheckTheme.background)
     }
@@ -121,16 +121,16 @@ struct V03xxCrossyDuelSidebarTests {
         #expect(CSB.layout.sidebarRowHeight == 42 && CSB.layout.sidebarRowSpacing == 4)
         #expect(CSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(CSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
-        #expect(CSB.layout.sidebarDuelRows == 10)
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel])
+        #expect(CSB.layout.sidebarDuelRows == 11)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
         #expect(CSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
-        #expect(CSB.layout.sidebarDuelRowsHeight == 456, "줄 열 = 10×42 + 9×4")
-        #expect(CSB.maxScroll == 270)
-        let lastRowTop = CSB.duelRowsTop + 9 * (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing)
+        #expect(CSB.layout.sidebarDuelRowsHeight == 502, "줄 열하나 = 11×42 + 10×4")
+        #expect(CSB.maxScroll == 316)
+        let lastRowTop = CSB.duelRowsTop + 10 * (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing)
         #expect(lastRowTop - CSB.maxScroll + CSB.layout.sidebarRowHeight == CSB.viewportBottom - CSB.layout.sidebarDuelFadeHeight,
-                "끝까지 내리면 열째 줄다리기 문 바닥이 흐림 위에 딱 선다")
-        // ★ 기준선: 아홉 문일 때의 끝 거리(224)와 갈린다.
-        #expect(CSB.maxScroll - (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing) == 224)
+                "끝까지 내리면 열한째(레이아웃 끝) 박치기 축구 문 바닥이 흐림 위에 딱 선다")
+        // ★ 기준선: 열 문일 때의 끝 거리(270)와 갈린다.
+        #expect(CSB.maxScroll - (CSB.layout.sidebarRowHeight + CSB.layout.sidebarRowSpacing) == 270)
     }
 
     /// 없으면: 1:1 길건너 신청이 와도 칸이 굴러갈 목표가 없거나(첨자가 다른 칸을 읽는다) 위쪽 문으로 굴러 일곱째 문 점을 못 본다.
@@ -156,7 +156,7 @@ struct V03xxCrossyDuelSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(csbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (456 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 열 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (502 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 열하나 + 꼬리가 아니다")
         #expect(csbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         // ★ 기준선: 맨 위에서는 일곱째 문 자리가 칸 바닥 아래(보이지 않음)다.
         #expect(CSB.duelTile(6).minY >= CSB.viewportBottom, "일곱째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")

@@ -593,7 +593,9 @@ enum MiniGameSpaceKey {
          CheckYutWindowController.frameAutosaveName,
          CheckTugWindowController.frameAutosaveName,
          // 언덕 드라이브 1:1 창: → · D · ← · A 페달 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 밟을 때 미니게임 모니터가 먼저 삼킨다.
-         CheckHillDuelWindowController.frameAutosaveName]
+         CheckHillDuelWindowController.frameAutosaveName,
+         // 아잉 박치기 축구 창: 판이 방향키 · 스페이스로 도는 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 찰 때 미니게임 모니터가 키를 먼저 삼킨다.
+         CheckBumpSoccerWindowController.frameAutosaveName]
     }
 
     /// 지금 걸려 있는 모니터가 부를 동작. 창 게이트(창 가시성)를 통과했을 때 실행되는 바로 그 클로저다 —
@@ -982,6 +984,7 @@ struct CheckMiniGameWindowView: View {
             onTug: { store.openTugFromMiniGame() },
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
+            onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
             soloLockReason: { store.miniGameSoloLockReason($0) },
             hillDuelLockReason: store.hillDuelDoorLockReason
@@ -1750,10 +1753,12 @@ struct MiniGameDuelInvites: Equatable {
     var yut = false
     var tug = false
     var hillDuel = false
+    /// 박치기 축구 1:1 받은 신청(서버 문이 열렸을 때만 — `BumpSoccerDuelStore.visibleInvites`).
+    var bumpSoccer = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -1765,6 +1770,7 @@ struct MiniGameDuelInvites: Equatable {
         self.yut = yut
         self.tug = tug
         self.hillDuel = hillDuel
+        self.bumpSoccer = bumpSoccer
     }
 
     @MainActor
@@ -1781,7 +1787,9 @@ struct MiniGameDuelInvites: Equatable {
             yut: store.yut.hasIncomingInvite,
             tug: store.tug.hasIncomingInvite,
             // 언덕 드라이브 1:1 — 서버 문이 닫혀 있으면 문 줄이 없으니 점도 없다(신청이 와 있을 수 없지만 한 번 더 막는다).
-            hillDuel: store.hillDuel.doorOpen && store.hillDuel.hasIncomingInvite
+            hillDuel: store.hillDuel.doorOpen && store.hillDuel.hasIncomingInvite,
+            // 박치기 축구 1:1 — 서버 문이 닫혀 있으면 받은 신청이 비어 있다(스토어 `visibleInvites` · 한 번 더 막는다).
+            bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite
         )
     }
 }
@@ -1800,6 +1808,7 @@ extension MiniGameDuelInvites {
         case .yut: yut
         case .tug: tug
         case .hillDuel: hillDuel
+        case .bumpSoccer: bumpSoccer
         }
     }
 
@@ -1939,6 +1948,8 @@ struct MiniGameSidebar: View {
     /// 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
     var showsHillDuel: Bool = false
     var onHillDuel: () -> Void = {}
+    /// 아잉 박치기 축구 문(언덕 1:1 다음 — 연습은 오프라인에서도 돌아 늘 보인다). 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
+    var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 〔GGL〕 혼자 게임 칸의 막힘 까닭(nil = 막힘 없음 — 기본값이면 지금과 같다). 칸은 자물쇠 · 흐림 0.55 · 말풍선 까닭, 고르면 캔버스가 까닭 한 줄.
@@ -1969,6 +1980,7 @@ struct MiniGameSidebar: View {
                     if showsHillDuel {
                         MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() }
                     }
+                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
                 }
             }
             .disabled(!doorsOpen)
@@ -2123,6 +2135,8 @@ struct MiniGameSidebarRow: View {
     var help: String? = nil
     /// 〔GGL〕 막힌 대결 문(지금은 언덕 1:1) — 끝에 자물쇠('새 창' 표시 자리) · 줄 흐림 0.55 · 말풍선은 까닭 · 보이스오버 '잠김'. nil 이면 지금과 같다.
     var lockReason: String? = nil
+    /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
+    var titleMinimumScale: CGFloat = 1
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -2139,6 +2153,7 @@ struct MiniGameSidebarRow: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
                     .lineLimit(1)
+                    .minimumScaleFactor(titleMinimumScale)
                 Spacer(minLength: 0)
                 if lockReason != nil {
                     // 줄 폭(사이드바 172pt)에 칩 '잠김'을 넣으면 '1:1 언덕 드라이브'가 잘린다 — '새 창' 표시와 같은 크기의 자물쇠만.
@@ -2322,6 +2337,24 @@ struct MiniGameAlkkagiEntryButton: View {
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
                            hasInvite: hasInvite, help: Self.help, action: action)
+    }
+}
+
+/// 사이드바의 [아잉 박치기 축구] 문(아홉째 — RULES §4.1). 기호는 `soccerball`(앞 문 여덟과 안 겹침), 이름 · 도움말은 박치기 축구 문구 한 곳에서.
+struct MiniGameBumpSoccerEntryButton: View {
+    /// 짧은 이름 '박치기 축구'(S1 — 언덕의 `shortTitle` 꼴: "아잉 " 을 뗀다). 창 머리글 · 순위 · 카드는 여전히 '아잉 박치기 축구'.
+    static let title = BumpSoccerDuelText.shortName
+    static let help = BumpSoccerPracticeText.sidebarHelp
+    static let icon = "soccerball"
+    /// 짧은 이름(13pt 반굵게 약 66pt)은 줄 글자 칸(168 − 여백 15 − 아이콘 30 − 사이 30 − 새 창 표시 13 = 80pt)에 그대로 들어간다 — 줄이지 않는다.
+    static let titleMinimumScale: CGFloat = 1
+
+    var hasInvite = false
+    let action: () -> Void
+
+    var body: some View {
+        MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale, action: action)
     }
 }
 

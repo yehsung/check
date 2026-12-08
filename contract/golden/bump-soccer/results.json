@@ -1,0 +1,468 @@
+{
+  "cases": [
+    {
+      "id": "goals-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "goals",
+      "resignReason": "",
+      "stake": 5,
+      "text": "먼저 5골을 넣었어요"
+    },
+    {
+      "id": "goals-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "goals",
+      "resignReason": "",
+      "stake": 5,
+      "text": "상대가 먼저 5골을 넣었어요"
+    },
+    {
+      "id": "goals-draw-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "goals",
+      "resignReason": "",
+      "stake": 5,
+      "text": ""
+    },
+    {
+      "id": "time-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "time",
+      "resignReason": "",
+      "stake": 5,
+      "text": "60초 끝 — 골이 더 많아요"
+    },
+    {
+      "id": "time-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "time",
+      "resignReason": "",
+      "stake": 5,
+      "text": "60초 끝 — 상대 골이 더 많아요"
+    },
+    {
+      "id": "time-draw-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "time",
+      "resignReason": "",
+      "stake": 5,
+      "text": ""
+    },
+    {
+      "id": "golden-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "golden",
+      "resignReason": "",
+      "stake": 5,
+      "text": "연장에서 먼저 넣었어요"
+    },
+    {
+      "id": "golden-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "golden",
+      "resignReason": "",
+      "stake": 5,
+      "text": "연장에서 상대가 먼저 넣었어요"
+    },
+    {
+      "id": "golden-draw-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "golden",
+      "resignReason": "",
+      "stake": 5,
+      "text": "연장에서도 골이 안 나 비겼어요"
+    },
+    {
+      "id": "disconnect-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "disconnect",
+      "resignReason": "",
+      "stake": 5,
+      "text": "상대 연결이 끊겼어요"
+    },
+    {
+      "id": "disconnect-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "disconnect",
+      "resignReason": "",
+      "stake": 5,
+      "text": "연결이 끊겨 이번 판은 졌어요"
+    },
+    {
+      "id": "disconnect-draw-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "disconnect",
+      "resignReason": "",
+      "stake": 5,
+      "text": "둘 다 연결이 끊겨 비겼어요"
+    },
+    {
+      "id": "resign-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "resign",
+      "resignReason": "",
+      "stake": 5,
+      "text": "상대가 기권했어요"
+    },
+    {
+      "id": "resign-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "resign",
+      "resignReason": "",
+      "stake": 5,
+      "text": "기권했어요"
+    },
+    {
+      "id": "resign-loss-stake5-lost_state",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "resign",
+      "resignReason": "lost_state",
+      "stake": 5,
+      "text": "앱이 다시 켜져 이번 판은 졌어요"
+    },
+    {
+      "id": "abandoned-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "abandoned",
+      "resignReason": "",
+      "stake": 5,
+      "text": "상대가 떠났어요"
+    },
+    {
+      "id": "abandoned-loss-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "loss",
+      "reason": "abandoned",
+      "resignReason": "",
+      "stake": 5,
+      "text": "대결을 떠났어요"
+    },
+    {
+      "id": "unknown-win-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "win",
+      "reason": "unknown",
+      "resignReason": "",
+      "stake": 5,
+      "text": ""
+    },
+    {
+      "id": "no_show-draw-stake5-ready10",
+      "meReady": true,
+      "opponentReady": false,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 5,
+      "text": "상대가 준비하지 않아 판돈을 돌려받았어요"
+    },
+    {
+      "id": "no_show-draw-stake5-ready01",
+      "meReady": false,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 5,
+      "text": "준비하지 않아 판이 열리지 않았어요 · 판돈은 돌려받았어요"
+    },
+    {
+      "id": "no_show-draw-stake5-ready00",
+      "meReady": false,
+      "opponentReady": false,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 5,
+      "text": "둘 다 준비하지 않아 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_dispute-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_dispute",
+      "resignReason": "",
+      "stake": 5,
+      "text": "판이 무효가 되어 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_desync-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_desync",
+      "resignReason": "",
+      "stake": 5,
+      "text": "판이 무효가 되어 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_no_final-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_no_final",
+      "resignReason": "",
+      "stake": 5,
+      "text": "판이 무효가 되어 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_stalled-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_stalled",
+      "resignReason": "",
+      "stake": 5,
+      "text": "판이 무효가 되어 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_cap-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_cap",
+      "resignReason": "",
+      "stake": 5,
+      "text": "판이 무효가 되어 판돈을 돌려받았어요"
+    },
+    {
+      "id": "void_infra-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_infra",
+      "resignReason": "",
+      "stake": 5,
+      "text": "서버 문제로 판이 무효가 됐어요 · 판돈을 돌려받았어요"
+    },
+    {
+      "id": "slow_link-none-stake5",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "slow_link",
+      "resignReason": "",
+      "stake": 5,
+      "text": "연결이 느려 판을 시작하지 않았어요 · 판돈을 돌려받았어요"
+    },
+    {
+      "id": "no_show-draw-stake0-ready10",
+      "meReady": true,
+      "opponentReady": false,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 0,
+      "text": "상대가 준비하지 않아 판돈 없는 판이에요"
+    },
+    {
+      "id": "no_show-draw-stake0-ready01",
+      "meReady": false,
+      "opponentReady": true,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 0,
+      "text": "준비하지 않아 판이 열리지 않았어요 · 판돈 없는 판이에요"
+    },
+    {
+      "id": "no_show-draw-stake0-ready00",
+      "meReady": false,
+      "opponentReady": false,
+      "outcome": "draw",
+      "reason": "no_show",
+      "resignReason": "",
+      "stake": 0,
+      "text": "둘 다 준비하지 않아 판돈 없는 판이에요"
+    },
+    {
+      "id": "void_dispute-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_dispute",
+      "resignReason": "",
+      "stake": 0,
+      "text": "판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "void_desync-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_desync",
+      "resignReason": "",
+      "stake": 0,
+      "text": "판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "void_no_final-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_no_final",
+      "resignReason": "",
+      "stake": 0,
+      "text": "판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "void_stalled-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_stalled",
+      "resignReason": "",
+      "stake": 0,
+      "text": "판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "void_cap-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_cap",
+      "resignReason": "",
+      "stake": 0,
+      "text": "판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "void_infra-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "void_infra",
+      "resignReason": "",
+      "stake": 0,
+      "text": "서버 문제로 판이 무효가 됐어요 · 전적에 남지 않아요"
+    },
+    {
+      "id": "slow_link-none-stake0",
+      "meReady": true,
+      "opponentReady": true,
+      "outcome": "none",
+      "reason": "slow_link",
+      "resignReason": "",
+      "stake": 0,
+      "text": "연결이 느려 판을 시작하지 않았어요"
+    },
+    {
+      "endReason": "goals",
+      "finish": "goals",
+      "id": "finish-goals"
+    },
+    {
+      "endReason": "time",
+      "finish": "time",
+      "id": "finish-time"
+    },
+    {
+      "endReason": "golden",
+      "finish": "golden",
+      "id": "finish-golden"
+    },
+    {
+      "id": "practice-3-1",
+      "mine": 3,
+      "result": "이겼어요 · 3 : 1",
+      "score": "나 3 : 1 상대",
+      "theirs": 1
+    },
+    {
+      "id": "practice-1-3",
+      "mine": 1,
+      "result": "졌어요 · 1 : 3",
+      "score": "나 1 : 3 상대",
+      "theirs": 3
+    },
+    {
+      "id": "practice-2-2",
+      "mine": 2,
+      "result": "비겼어요 · 2 : 2",
+      "score": "나 2 : 2 상대",
+      "theirs": 2
+    },
+    {
+      "id": "practice-0-0",
+      "mine": 0,
+      "result": "비겼어요 · 0 : 0",
+      "score": "나 0 : 0 상대",
+      "theirs": 0
+    },
+    {
+      "id": "practice-5-4",
+      "mine": 5,
+      "result": "이겼어요 · 5 : 4",
+      "score": "나 5 : 4 상대",
+      "theirs": 4
+    },
+    {
+      "chip": "연습 · 쉬움",
+      "id": "level-easy",
+      "name": "쉬움"
+    },
+    {
+      "chip": "연습 · 보통",
+      "id": "level-normal",
+      "name": "보통"
+    },
+    {
+      "chip": "연습 · 어려움",
+      "id": "level-hard",
+      "name": "어려움"
+    },
+    {
+      "duelChip": "1:1",
+      "gameName": "아잉 박치기 축구",
+      "id": "labels",
+      "noRecord": "기록 없음"
+    }
+  ],
+  "equivalence": "bit",
+  "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+  "golden": "bump-soccer/results",
+  "platformSensitive": false,
+  "schema": 1,
+  "spec": {
+    "engine": "engine finish (goals/time/golden) maps 1:1 to the server end_reason",
+    "text": "result card second line, always from my side (RULES §2.13). stake 0 = no-stake match wording. Unknown server reasons -> empty"
+  },
+  "swiftSources": [
+    "Sources/CheckCore/BumpSoccerNoticeText.swift",
+    "Sources/CheckCore/BumpSoccerGame.swift"
+  ]
+}

@@ -368,6 +368,15 @@ final class CheckOverlayController {
     private var hillDuelAttentionTask: Task<Void, Never>?
     /// 언덕 드라이브 1:1 말풍선을 눌렀을 때 열 곳(인자 = 판 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
     var onOpenHillDuel: ((String) -> Void)?
+    /// 박치기 축구 1:1 의 신청 칸 셋 + 시작 주의 칸 셋(언덕 1:1 의 형제). 살아 있음은 스토어 `visibleInvites` · 시작 주의는
+    /// `bumpSoccerAttentionIsCurrent`(창이 안 보이거나 가려졌고 그 판이 진행 중)로 본다.
+    private(set) var bumpSoccerInviteQueue: [BumpSoccerDuelInviteRow] = []
+    private var bumpSoccerDrainTask: Task<Void, Never>?
+    private(set) var shownBumpSoccerBubble: (text: String, matchID: String)?
+    private(set) var pendingBumpSoccerAttention: BumpSoccerDuelAttention?
+    private var bumpSoccerAttentionTask: Task<Void, Never>?
+    /// 박치기 축구 1:1 말풍선을 눌렀을 때 열 곳(인자 = 판 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
+    var onOpenBumpSoccer: ((String) -> Void)?
 
     // MARK: - 할 일 보드 훅
     //
@@ -1060,6 +1069,8 @@ final class CheckOverlayController {
         if let rect = tugInviteBubbleScreenRect(), rect.contains(screenPoint) { return true }
         // 언덕 드라이브 1:1 말풍선도 같은 이유로 몸체로 쳐 준다.
         if let rect = hillDuelBubbleScreenRect(), rect.contains(screenPoint) { return true }
+        // 박치기 축구 1:1 말풍선도 같은 이유로 몸체로 쳐 준다.
+        if let rect = bumpSoccerBubbleScreenRect(), rect.contains(screenPoint) { return true }
         return engine.hasAttachedView
             ? isBodyAtScreenPointFresh(screenPoint)
             : panel.frame.contains(screenPoint)
@@ -1227,6 +1238,10 @@ final class CheckOverlayController {
         }
         if let rect = hillDuelBubbleScreenRect(), rect.contains(location), let matchID = hillDuelBubbleMatchID() {
             onOpenHillDuel?(matchID)
+            return
+        }
+        if let rect = bumpSoccerBubbleScreenRect(), rect.contains(location), let matchID = bumpSoccerBubbleMatchID() {
+            onOpenBumpSoccer?(matchID)
             return
         }
         if let rect = messageArrivalBubbleScreenRect(), rect.contains(location) {
@@ -2566,6 +2581,124 @@ final class CheckOverlayController {
             }
             self?.crossyDuelAttentionTask = nil
         }
+    }
+
+    // MARK: - 박치기 축구 1:1 말풍선 (언덕 1:1 말풍선의 형제)
+    //
+    // ★ 박치기 축구 1:1 폴링도 창이 보일 때만 돌고 창을 여는 길은 미니게임 창 사이드바 · 팝오버 배너 · 이 말풍선뿐이다. 받은 신청은
+    //   1분 안에서만 살고 푸시가 없다. 시작 주의는 창이 안 보이거나 가려졌을 때만 온다(스토어 규칙 1). 준비 보고는 창이 보일 때만
+    //   나가므로 창을 안 열면 30초 뒤 무효(no_show)다. 문구 글자는 `BumpSoccerInviteText` · 코어 `BumpSoccerDuelText` 한 곳이다.
+
+    /// 새 받은 신청을 큐에 넣고 펌프를 돌린다(같은 판 id 는 한 번만). `BumpSoccerDuelStore.onInviteArrived` 가 부른다.
+    func enqueueBumpSoccerInvite(_ room: BumpSoccerDuelInviteRow) {
+        guard !bumpSoccerInviteQueue.contains(where: { $0.matchId == room.matchId }) else { return }
+        bumpSoccerInviteQueue.append(room)
+        drainBumpSoccerInvitesIfNeeded()
+    }
+
+    /// 큐 · 주의 · 떠 있는 기록을 비운다(로그아웃 · 계정 전환).
+    func clearBumpSoccerBubbles() {
+        bumpSoccerInviteQueue.removeAll()
+        shownBumpSoccerBubble = nil
+        pendingBumpSoccerAttention = nil
+    }
+
+    /// 큐 맨 앞 신청 1건을 말풍선으로 띄우고 큐에서 뺀다(띄웠으면 true). **못 띄우면 큐를 건드리지 않는다.**
+    @discardableResult
+    func showNextBumpSoccerInviteBubble() -> Bool {
+        let duel = store.bumpSoccerDuel
+        let alive = Set(duel.visibleInvites.map(\.matchId))
+        let nowMs = duel.estimatedServerNowMs
+        bumpSoccerInviteQueue.removeAll { ($0.expiresAtMs.map { $0 <= nowMs } ?? false) || !alive.contains($0.matchId) }
+        guard let room = bumpSoccerInviteQueue.first else { return false }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        let text = BumpSoccerInviteText.bubbleText(name: room.from?.displayName)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownBumpSoccerBubble = (text, room.matchId)
+        bumpSoccerInviteQueue.removeFirst()
+        return true
+    }
+
+    func drainBumpSoccerInvitesIfNeeded() {
+        guard bumpSoccerDrainTask == nil, !bumpSoccerInviteQueue.isEmpty else { return }
+        let tick = messageBubbleSleep
+        bumpSoccerDrainTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, !self.bumpSoccerInviteQueue.isEmpty else { break }
+                self.showNextBumpSoccerInviteBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.bumpSoccerDrainTask = nil
+        }
+    }
+
+    /// 헤드리스 검증 지점: 박치기 축구 1:1 신청 펌프가 돌고 있는가.
+    var isDrainingBumpSoccerInvites: Bool { bumpSoccerDrainTask != nil }
+
+    /// 시작 주의를 넣고 펌프를 돌린다. `BumpSoccerDuelStore.onAttention` 이 부른다.
+    func enqueueBumpSoccerAttention(_ attention: BumpSoccerDuelAttention) {
+        pendingBumpSoccerAttention = attention
+        drainBumpSoccerAttentionIfNeeded()
+    }
+
+    /// 주의가 아직 사실인가(순수 판정 — 스토어 상태만 읽는다). 창이 보이고 안 가려졌으면 거짓 · 같은 판이 진행 중이어야 한다.
+    static func bumpSoccerAttentionIsCurrent(_ attention: BumpSoccerDuelAttention, in duel: BumpSoccerDuelStore) -> Bool {
+        guard !duel.isWindowVisible || duel.isWindowOccluded, let match = duel.match, !match.isFinished else { return false }
+        switch attention {
+        case .matchStarted(let matchID, _): return match.id == matchID
+        }
+    }
+
+    @discardableResult
+    func showPendingBumpSoccerAttentionBubble() -> Bool {
+        guard let attention = pendingBumpSoccerAttention else { return false }
+        guard Self.bumpSoccerAttentionIsCurrent(attention, in: store.bumpSoccerDuel) else {
+            pendingBumpSoccerAttention = nil
+            return false
+        }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        guard case .matchStarted(let matchID, let name) = attention else { return false }
+        let text = BumpSoccerInviteText.startBubbleText(name: name)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownBumpSoccerBubble = (text, matchID)
+        pendingBumpSoccerAttention = nil
+        return true
+    }
+
+    func drainBumpSoccerAttentionIfNeeded() {
+        guard bumpSoccerAttentionTask == nil, pendingBumpSoccerAttention != nil else { return }
+        let tick = messageBubbleSleep
+        bumpSoccerAttentionTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, self.pendingBumpSoccerAttention != nil else { break }
+                self.showPendingBumpSoccerAttentionBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.bumpSoccerAttentionTask = nil
+        }
+    }
+
+    /// 지금 **누를 수 있는** 박치기 축구 1:1 말풍선의 화면 사각형(아니면 nil).
+    func bumpSoccerBubbleScreenRect() -> NSRect? {
+        guard bumpSoccerBubbleMatchID() != nil else { return nil }
+        return OverlayMessageBubble.screenRect(inPanelFrame: panel.frame)
+    }
+
+    /// 지금 떠 있는 박치기 축구 1:1 말풍선이 열 판 id. 문구와 id 를 **함께** 본다(같은 글자의 다른 말풍선을 이 문으로 열지 않게).
+    func bumpSoccerBubbleMatchID() -> String? {
+        guard onOpenBumpSoccer != nil, !isUltraActive, let text = engine.greetingText else { return nil }
+        if let shown = shownBumpSoccerBubble, shown.text == text { return shown.matchID }
+        return nil
     }
 
     // MARK: - 1:1 알까기 말풍선 (길건너 묶음의 형제 — alkkagi/v2 SPEC §6 #2)

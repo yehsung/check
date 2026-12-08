@@ -178,9 +178,10 @@ struct V04xxHillDuelWiringTests {
         // 〔맥 0.4.6 GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 문을 열지 않는다(V0406HillGameBlocksMacTests).
         #expect(miniGame.contains("func openHillDuelFromMiniGame() { guard hillDuelDoorLockReason == nil else { return } "
                                   + "noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
-        #expect(MiniGameDuelDoor.allCases.last == .hillDuel && MiniGameDuelDoor.hillDuel.needsServerDoor)
+        // 맥 0.4.6 에 아잉 박치기 축구 문(열두째)이 언덕 1:1 뒤에 붙었다 — 언덕 1:1 은 열한째 그대로다.
+        #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)
         #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel], "다른 문은 서버 문을 기다리지 않는다")
-        #expect(MiniGameWindowLayout.sidebarDuelRows == 10, "닫힌 동안 레이아웃은 열 문 그대로(0.4.5 윷 · 줄다리기까지)")
+        #expect(MiniGameWindowLayout.sidebarDuelRows == 11, "닫힌 동안 레이아웃은 열한 문(0.4.5 윷 · 줄다리기 + 0.4.6 박치기 축구)")
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckHillDuelWindowController.frameAutosaveName))
         #expect(CheckHillDuelWindowController.frameAutosaveName == "check.hill-duel.window")
         #expect(Set(MiniGameSpaceKey.standaloneWindowIDs).count == MiniGameSpaceKey.standaloneWindowIDs.count, "창 이름이 겹친다")
@@ -216,7 +217,7 @@ struct V04xxHillDuelWiringTests {
     @Test
     func theAppWiresEveryDoor() throws {
         let app = try hwMac("CheckApp.swift")
-        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireHillDuel() wireMegaphoneBanner()"),
+        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireHillDuel() wireBumpSoccer() wireMegaphoneBanner()"),
                 "wireHillDuel() 이 알까기 뒤 · 확성기 앞이 아니다(말풍선 큐가 오버레이에 산다)")
         for line in [
             "CheckHillDuelWindowController.shared.configure(store: hillDuel)",

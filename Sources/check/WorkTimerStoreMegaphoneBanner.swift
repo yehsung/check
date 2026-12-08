@@ -151,6 +151,9 @@ extension WorkTimerStore {
             // 언덕 드라이브 1:1: 카운트다운 · 판 중(`HillDuelStore.defersMegaphoneBanner` — 3분 경주라 배너가 운전을 가리지 않게).
             // 순수 판정의 인자 목록 뒤에 잇지 않고 여기서 더한다(이웃 게임들의 인자 · 서명 글자 계약을 그대로 두려고).
             || hillDuel.defersMegaphoneBanner
+            // 박치기 축구 1:1: 카운트다운 · 판 중(`BumpSoccerDuelStore.defersMegaphoneBanner` — 60초 실시간 판이라 배너가 판을 가리지 않게).
+            // 순수 판정의 인자 목록 뒤에 잇지 않고 여기서 더한다(이웃 게임들의 인자 · 서명 글자 계약을 그대로 두려고 · 언덕 꼴).
+            || bumpSoccerDuel.defersMegaphoneBanner
     }
 
     /// 미룸이 바뀌었으면 배너 스토어에 알린다(바뀐 때만 — 미루기 시작이면 떠 있던 배너를 줄로 되돌리고, 풀렸으면 신선한 것만 띄운다).

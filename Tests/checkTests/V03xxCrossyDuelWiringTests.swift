@@ -218,7 +218,7 @@ struct V03xxCrossyDuelWiringTests {
     @Test
     func theAppWiresEveryCrossyDuelDoor() throws {
         let app = try cdwMac("CheckApp.swift")
-        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireHillDuel() wireMegaphoneBanner()"), "wireCrossyDuel() 이 마작 뒤·(알까기)·확성기 앞이 아니다")
+        #expect(app.contains("wireReversi() wireMahjong() wireCrossyDuel() wireAlkkagi() wireYut() wireTug() wireHillDuel() wireBumpSoccer() wireMegaphoneBanner()"), "wireCrossyDuel() 이 마작 뒤·(알까기)·확성기 앞이 아니다")
         let body = try #require(cdwBetween(app, "private func wireCrossyDuel() {", "static func closeRummyWindow() {"))
         for line in [
             "let crossyDuel = store.crossyDuel crossyDuel.rankingEnabled = true",
@@ -433,12 +433,12 @@ struct V03xxCrossyDuelWiringTests {
     func theMiniGameWindowOpensTheCrossyDuelWindow() throws {
         // ★ 기준선: 이웃 문(마작)은 있다 — 목록을 읽는 길이 살아 있다.
         #expect(MiniGameDuelDoor.allCases.contains(.mahjong))
-        // 열한째 문(언덕 드라이브 1:1 — 서버 문이 열려야 줄이 선다)이 뒤에 붙었다 — 길건너는 일곱째 그대로다.
-        #expect(MiniGameDuelDoor.allCases.count == 11 && MiniGameDuelDoor.allCases[6] == .crossyDuel)
-        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.last == .hillDuel && MiniGameDuelDoor.allCases[8] == .yut && MiniGameDuelDoor.allCases[9] == .tug)
+        // 열한째 문(언덕 드라이브 1:1 — 서버 문이 열려야 줄이 선다) · 열두째 문(아잉 박치기 축구)이 뒤에 붙었다 — 길건너는 일곱째 그대로다.
+        #expect(MiniGameDuelDoor.allCases.count == 12 && MiniGameDuelDoor.allCases[6] == .crossyDuel)
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases[8] == .yut && MiniGameDuelDoor.allCases[9] == .tug)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.crossy-duel.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckCrossyDuelWindowController.frameAutosaveName))
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 14)
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 15)
         #expect(MiniGameCrossyDuelEntryButton.title == "1:1 길건너")
         #expect(MiniGameCrossyDuelEntryButton.help == "100점에 먼저 닿으면 이기는 1:1 길건너 대결 창을 열어요")
         let panel = try cdwMac("MiniGamePanel.swift")
@@ -446,8 +446,8 @@ struct V03xxCrossyDuelWiringTests {
                                 + "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }"), "일곱째 문이 마작 뒤에 없다")
         #expect(panel.contains("onMahjong: { store.openMahjongFromMiniGame() }, onCrossyDuel: { store.openCrossyDuelFromMiniGame() }"))
         #expect(panel.contains("let onMahjong: () -> Void let onCrossyDuel: () -> Void"), "문을 기본값 없이 받지 않는다")
-        #expect(panel.contains("mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false) {"),
-                "명시 init 맨 뒤 기본값(길건너 뒤 알까기 · 줄다리기 · 그 뒤 언덕 드라이브 1:1)")
+        #expect(panel.contains("mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {"),
+                "명시 init 맨 뒤 기본값(길건너 뒤 알까기 · 줄다리기 · 그 뒤 언덕 드라이브 1:1 · 박치기 축구)")
         #expect(panel.contains("crossyDuel: store.crossyDuel.visibleIncoming != nil"))
         #expect(panel.contains("case .mahjong: mahjong case .crossyDuel: crossyDuel"))
         // 결과: 첨자가 제 칸을 읽는다.
@@ -456,7 +456,7 @@ struct V03xxCrossyDuelWiringTests {
         #expect(miniGame.contains("func openCrossyDuelFromMiniGame() { noteMiniGameDuelReturn(.crossyDuel) "
                                     + "crossyDuel.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
                 "1:1 길건너 창을 먼저 띄우고 미니게임 창을 내려야 한다")
-        #expect(miniGame.contains("case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, yut, tug, hillDuel }"))
+        #expect(miniGame.contains("case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, yut, tug, hillDuel, bumpSoccer }"))
     }
 
     /// 없으면(결과): 문을 눌러도 1:1 길건너 창이 안 뜨거나(presentWindow 를 안 부름) 미니게임 창이 남는다 — 실제 `WorkTimerStore` 에서.

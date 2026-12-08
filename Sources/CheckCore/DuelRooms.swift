@@ -21,6 +21,8 @@ package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
     case gomoku, chess, tetris, reversi, crossyDuel = "crossy_duel", alkkagi
     /// 아잉 언덕 드라이브 1:1(서버 초안 `duel_rooms_games()` 에 'hill_duel' — 방 판은 서버 지금 판 번호로 서고 옛 앱은 문으로 거른다).
     case hillDuel = "hill_duel"
+    /// 아잉 박치기 축구 1:1(계약 §9 — `duel_room_open('bump_soccer', …)`). 처음 판돈은 [0] 뿐이라 group 모드에서만 방이 선다.
+    case bumpSoccer = "bump_soccer"
 
     /// 사용자에게 보이는 짧은 이름(다른 게임 방을 열어 두었을 때 한 줄에 쓴다).
     package var title: String {
@@ -32,6 +34,7 @@ package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
         case .crossyDuel: "1:1 길건너"
         case .alkkagi: "1:1 알까기"
         case .hillDuel: "1:1 언덕 드라이브"
+        case .bumpSoccer: "1:1 박치기 축구"
         }
     }
 }
@@ -335,6 +338,8 @@ package final class DuelRoomStore {
     @ObservationIgnored package var onRoomStarted: (@MainActor (DuelRoomGame, String) -> Void)?
     /// 참가자 — 참가 ok(그 게임 판 id).
     @ObservationIgnored package var onJoined: (@MainActor (DuelRoomGame, String) -> Void)?
+    /// `game_blocked` 의 내 쪽 한 줄(내 그룹 이름 — 계정의 `blocked_games` 를 읽는 쪽이 잇는다). nil 이면 이름 없는 줄.
+    @ObservationIgnored package var gameBlockedLine: (@MainActor (DuelRoomGame) -> String?)?
 
     @ObservationIgnored private var service: (any DuelRoomServing)?
     @ObservationIgnored let clock: () -> Date
@@ -375,6 +380,13 @@ package final class DuelRoomStore {
         gameBlockHook.map { $0.resolve(text, game: game.rawValue) } ?? text
     }
 
+    /// 거절 안내 한 줄. 〔맥 0.4.6 합치기〕 `game_blocked` 인데 GGL 고리(`gameBlockHook`)가 없으면 박치기 축구 임시 자리(`gameBlockedLine`)의
+    /// 내 그룹 줄을 먼저 쓴다(축구 가지의 뜻 그대로). 고리가 있으면 고리가 정한다(언덕 GGL 의 뜻 그대로).
+    private func refusalNotice(_ status: DuelRoomStatus, need: Int, game: DuelRoomGame) -> String? {
+        if status == .gameBlocked, gameBlockHook == nil, let line = gameBlockedLine?(game) { return line }
+        return resolveBlock(DuelRoomText.notice(status, need: need), game: game)
+    }
+
     package func refresh(_ game: DuelRoomGame) async {
         guard let response = await perform(.list(game)) else { return }
         guard response.status == .ok else { return }
@@ -390,7 +402,7 @@ package final class DuelRoomStore {
         defer { isBusy = false }
         guard let response = await perform(.open(game, stake: stake)) else { return }
         guard response.status == .ok else {
-            notice = resolveBlock(DuelRoomText.notice(response.status, need: response.need ?? stake), game: game)
+            notice = refusalNotice(response.status, need: response.need ?? stake, game: game)
             return
         }
         notice = nil
@@ -420,7 +432,15 @@ package final class DuelRoomStore {
             onJoined?(game, matchID.lowercased())
             return
         }
-        notice = resolveBlock(DuelRoomText.notice(response.status, need: response.need ?? room.stake), game: game)
+        // 박치기 축구 몫 거절(server_busy · dispute_hold · pair_hold …)은 공용 바꿈표에 없어 `room_gone` + `reason` 으로 온다 — **방은 그대로
+        // 열려 있다**(계약 §9). 그 까닭 문구를 띄우고 방 줄은 지우지 않는다. `host_…` 이면 방이 닫혔다(공용 '방이 닫혔어요').
+        if response.status == .roomGone, game == .bumpSoccer, !BumpSoccerDuelText.roomGoneClosesRoom(response.reason) {
+            notice = BumpSoccerDuelText.roomGoneReason(response.reason, gameBlockedLine: gameBlockedLine?(game))
+                ?? DuelRoomText.notice(.invalid)
+            await refresh(game)
+            return
+        }
+        notice = refusalNotice(response.status, need: response.need ?? room.stake, game: game)
         if response.status == .roomGone || response.status == .hostBusy { rooms[game]?.removeAll { $0.id == room.id } }
         await refresh(game)
     }

@@ -392,7 +392,7 @@ struct V03xxTugWiringTests {
     @Test
     func theAppWiresEveryTugDoor() throws {
         let app = try twMac("CheckApp.swift")
-        #expect(app.contains("wireAlkkagi() wireYut() wireTug() wireHillDuel() wireMegaphoneBanner()"), "wireTug() 이 윷놀이 뒤 · 확성기 앞이 아니다")
+        #expect(app.contains("wireAlkkagi() wireYut() wireTug() wireHillDuel() wireBumpSoccer() wireMegaphoneBanner()"), "wireTug() 이 윷놀이 뒤 · 확성기 앞이 아니다")
         let body = try #require(twBetween(app, "private func wireTug() {", "static func closeRummyWindow() {"))
         for line in [
             "tug.presentWindow = { CheckTugWindowController.shared.show() }",
@@ -410,9 +410,9 @@ struct V03xxTugWiringTests {
     /// 없으면: 미니게임 창 사이드바에 문이 없어 창을 여는 길이 배너 · 말풍선뿐이고, 미니게임 키 모니터가 줄다리기 창의 스페이스를 먼저 삼킨다.
     @Test
     func theSidebarHasTheTenthDoorAndTheWindowIsRegistered() throws {
-        // 열한째 문(언덕 드라이브 1:1 — 서버 문이 열려야 선다)이 뒤에 붙었다 — 줄다리기는 열째 · 보이는 마지막 문 그대로다.
-        #expect(MiniGameDuelDoor.allCases[9] == .tug && MiniGameDuelDoor.allCases.count == 11)
-        #expect(MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.last == .tug)
+        // 열한째 문(언덕 드라이브 1:1 — 서버 문이 열려야 선다) · 열두째 문(아잉 박치기 축구)이 뒤에 붙었다 — 줄다리기는 열째 그대로다.
+        #expect(MiniGameDuelDoor.allCases[9] == .tug && MiniGameDuelDoor.allCases.count == 12)
+        #expect(MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.dropLast().last == .tug)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckTugWindowController.frameAutosaveName))
         #expect(CheckTugWindowController.frameAutosaveName == "check.tug.window")
         #expect(MiniGameTugEntryButton.title == "아잉 줄다리기" && MiniGameTugEntryButton.help == TugNoticeText.sidebarHelp)

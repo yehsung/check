@@ -103,7 +103,9 @@ struct CheckApp: App {
             // 받은 **아잉 줄다리기** 신청도 같은 점(길건너 · 알까기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
             hasTugInvite: appDelegate.store.tug.hasIncomingInvite,
             // 받은 **언덕 드라이브 1:1** 신청도 같은 점(알까기 · 줄다리기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
-            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite
+            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite,
+            // 받은 **박치기 축구 1:1** 신청도 같은 점(알까기 · 언덕과 같은 사정). 만료 · 차단 · 내 판 · 닫힌 문은 스토어가 걷어 이 값을 내린다.
+            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite
         )
     }
 }
@@ -242,6 +244,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         wireTug()
         // 언덕 드라이브 1:1 — 알까기와 **같은 순서 제약**이다(신청 · 시작 말풍선 큐가 오버레이 컨트롤러에 산다).
         wireHillDuel()
+        // 아잉 박치기 축구(12-06) — 지금은 연습뿐(서버 · 말풍선 없음). 사이드바 문 고리 · 닫힘 되돌아오기 · 계정 전환 닫기.
+        wireBumpSoccer()
         // 확성기 배너(2026-10-30) — 받은 확성기를 화면 위 배너로. **오버레이 컨트롤러를 만든 뒤에** 잇는다: 배너는 캐릭터 패널 한 칸 위에
         // 서고, 대결 미룸(위 세 판의 단계)이 이미 배선돼 있어야 첫 확성기가 제자리에 뜬다.
         wireMegaphoneBanner()
@@ -906,6 +910,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }.start()
         let hillDuelActivity = HillDuelActivityHold()
         hillDuel.onHoldingActivityChange = { holding in hillDuelActivity.set(holding) }
+    }
+
+    // (박치기 축구 배선은 `closeRummyWindow` 뒤에 둔다 — 앞 1:1 게임 배선 시험들이 `wireX() {` ~ `closeRummyWindow() {` 를 그 게임 몸으로 읽는다.)
+    /// 아잉 박치기 축구 창 배선(연습 12-06 · 1:1 12-07 — 언덕 1:1 `wireHillDuel` 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히
+    /// 초록이다** — 그래서 소스 계약 시험(V04xxBumpSoccerDuelWiringTests)이 줄마다 되묻는다.
+    ///   ① 창 `configure(me:duel:)` · 사이드바 문 → `BumpSoccerWindowDoor.present` → 창 · 사람이 닫으면 미니게임 창으로 되돌아오기.
+    ///   ② 1:1 칸 = 서버 문(`BumpSoccerDuelSlot.isOpen` ← `doorOpen`) · 연습 잠금(`lockReason` ← `practiceLockReason` — 그룹 게임 막기).
+    ///   ③ `presentWindow` · `dismissWindow` — 1:1 스토어가 창을 띄우고 닫는 유일한 문.
+    ///   ④ `onInviteArrived` — **창 밖에서 신청을 아는 길**(캐릭터 말풍선 · 팝오버 배너 · 메뉴바 점 · 사이드바 점).
+    ///   ⑤ `onMatchStarted` — 판이 섰다 → 연습을 접고 창을 띄운다(준비 보고는 창이 보일 때만 나가 창이 안 뜨면 30초 뒤 no_show).
+    ///   ⑥ `onAttention` — 창이 안 보이거나 가려졌을 때만 오는 시작 주의 → 말풍선 + 독 튐. ⑦ `onOpenBumpSoccer` — 말풍선 → 창.
+    ///   ⑧ 계정 감시자 — 로그아웃 · 계정 전환에 창을 닫고 말풍선 큐를 비운다(스토어 `reset` 은 소유자가 부른다).
+    ///   ⑨ App Nap — 이 기기가 두는 진행 중 1:1 판 동안 붙든다(`holdsActivity`). 연습 판은 창 컨트롤러가 모델 신호에 직접 잇는다.
+    /// `onMatchFinished`(미션 목록 새로 읽기)는 소유자(WorkTimerStore)가 잇는다.
+    private func wireBumpSoccer() {
+        let controller = CheckBumpSoccerWindowController.shared
+        let duel = store.bumpSoccerDuel
+        controller.configure(me: { [weak self] in
+            guard let self else { return ChessPlayerFace.fallback }
+            return ChessPlayerFace.me(from: self.store)
+        }, duel: duel)
+        BumpSoccerWindowDoor.present = { CheckBumpSoccerWindowController.shared.show() }
+        controller.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.bumpSoccer, byUser: byUser)
+        }
+        BumpSoccerDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }
+        controller.model.lockReason = { [weak duel] in duel?.practiceLockReason }
+        duel.presentWindow = { CheckBumpSoccerWindowController.shared.show() }
+        duel.dismissWindow = { CheckBumpSoccerWindowController.shared.close() }
+        duel.onInviteArrived = { [weak self] invite in
+            self?.overlayController?.enqueueBumpSoccerInvite(invite)
+        }
+        duel.onMatchStarted = { [weak duel] _ in
+            CheckBumpSoccerWindowController.shared.model.quit()
+            duel?.openWindow()
+        }
+        duel.onAttention = { [weak self] attention in
+            if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }
+            self?.overlayController?.enqueueBumpSoccerAttention(attention)
+        }
+        overlayController?.onOpenBumpSoccer = { [weak self] _ in
+            self?.store.bumpSoccerDuel.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckBumpSoccerWindowController.shared.close()
+            self?.overlayController?.clearBumpSoccerBubbles()
+        }.start()
+        let duelActivity = BumpSoccerActivityHold()
+        duel.onHoldingActivityChange = { holding in duelActivity.set(holding) }
     }
 
     /// 설정 창을 여는 표준 AppKit 액션. `NSApp.sendAction(#selector(...), to: nil, from: nil)` 로

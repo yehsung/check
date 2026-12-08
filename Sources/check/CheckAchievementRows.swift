@@ -120,6 +120,9 @@ enum DailyMissionCopy {
         case "yut": return YutEntryIcon.resolved
         // 일일 미션 daily_tug(서버 sort 130) — 미니게임 창 사이드바의 [아잉 줄다리기] 문과 같은 기호(한 출처 `TugEntryIcon`).
         case "tug": return TugEntryIcon.resolved
+        // 일일 미션 열넷째 줄(daily_bump_soccer — 계약 §10) — 미니게임 창 사이드바의 [박치기 축구] 문 · 아이폰 `MeText.dailyMissionIcon`
+        // 과 같은 기호(soccerball). 표에 없으면 별로 떨어져 같은 줄이 두 기기에서 다른 그림이 된다(12-08).
+        case "bump_soccer": return MiniGameBumpSoccerEntryButton.icon
         default: return AchievementCopy.fallbackIcon
         }
     }

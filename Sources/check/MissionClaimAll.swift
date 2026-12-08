@@ -57,7 +57,7 @@ struct MissionClaimAllOffer: Equatable, Sendable {
     /// 일일 묶음 — 미션 화면이 그리는 일일 줄에서 센다(하루가 끝난 줄은 이미 [받기]가 없다 · 머리 "받을 보상 N개"와 같은 셈).
     /// 스토어의 키 없는 일일 받기(`claimDailyMission(key: nil)`)가 받는 줄과 같은 집합이다(둘 다 `rows(serverNowMs:)` 의 받을 줄).
     static func daily(_ missions: [DailyMissionStatus.Mission]?) -> MissionClaimAllOffer? {
-        make(group: .daily, count: (missions ?? []).filter(\.row.isClaimable).count)
+        make(group: .daily, count: (missions ?? []).filter(\.isClaimable).count)   // 〔GGL〕 막힌 줄은 빼고 센다
     }
 
     /// 누적 묶음 — 절 상태에서 센다(`AchievementSectionState.claimAllCount` — 캐릭터 보상 제외 · 계열로 접기 전).

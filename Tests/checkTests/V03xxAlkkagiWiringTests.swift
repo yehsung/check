@@ -472,8 +472,8 @@ struct V03xxAlkkagiWiringTests {
             #expect(!MiniGameAlkkagiEntryButton.help.contains(banned) && !MiniGameAlkkagiEntryButton.title.contains(banned))
         }
         let panel = try akwMac("MiniGamePanel.swift")
-        #expect(panel.contains("MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } "
-                                + "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }"), "여덟째 문이 길건너 뒤에 없다")
+        #expect(panel.contains("MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel, lockReason: duelLockReason(.crossyDuel)) { onCrossyDuel() } "
+                                + "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi, lockReason: duelLockReason(.alkkagi)) { onAlkkagi() }"), "여덟째 문이 길건너 뒤에 없다")
         #expect(panel.contains("MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved,"), "문 아이콘이 한 출처가 아니다")
         #expect(panel.contains("crossyDuel: store.crossyDuel.visibleIncoming != nil, alkkagi: store.alkkagi.visibleIncoming != nil"))
         #expect(!panel.contains("store.alkkagi.incoming.isEmpty"))

@@ -142,6 +142,8 @@ enum GomokuText {
 
     /// 상대 행 상태 칩 문구. 우선순위: 대국 중 > 업데이트 필요 > 근무 중/근무 안 함.
     static func status(for user: GomokuUser) -> String {
+        // 〔GGL〕 그룹이 막아 이 게임을 못 하는 사람(로비 `game_blocked`) — 안드로이드 판 14 오목 부제 자리.
+        if user.gameBlocked { return GameBlockText.lobbyUserBlocked }
         if user.inMatch { return "대국 중" }
         if !user.isCapable { return "업데이트 필요" }
         return user.isWorking ? "근무 중" : "근무 안 함"
@@ -927,6 +929,7 @@ private struct GomokuOpponentList: View {
     }
 
     static func rank(_ user: GomokuUser) -> Int {
+        if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 빼지 않고 맨 뒤
         if user.isCapable && user.isWorking && !user.inMatch { return 0 }
         if user.inMatch { return 1 }
         if user.isCapable { return 2 }
@@ -1031,6 +1034,8 @@ enum GomokuChallengeGate {
     @MainActor
     static func isEnabled(user: GomokuUser, store: GomokuStore) -> Bool {
         user.isCapable && !user.inMatch && store.outgoing == nil && store.match == nil && !store.isBusy
+            // 〔GGL〕 상대가 못 하는 게임 · 내 그룹이 막은 게임이면 신청하지 않는다(맥은 내가 막히면 모든 [도전]을 끈다).
+            && !user.gameBlocked && store.gameBlockHook?.localBlock(GameBlockKey.gomoku) == nil
     }
 }
 
@@ -1044,6 +1049,7 @@ private struct GomokuOpponentRow: View {
     }
 
     private var chipTint: Color {
+        if user.gameBlocked { return CheckTheme.secondaryText }
         if user.inMatch { return CheckTheme.pending }
         if !user.isCapable { return CheckTheme.secondaryText }
         return user.isWorking ? CheckTheme.working : CheckTheme.offWork
@@ -1078,6 +1084,7 @@ private struct GomokuOpponentRow: View {
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 못 하는 사람 줄 흐리게 0.55
     }
 }
 

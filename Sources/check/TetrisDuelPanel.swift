@@ -472,6 +472,8 @@ private struct TetrisDuelOpponentList: View {
     /// [신청] — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다. **근무 여부는 보지 않는다**(D1).
     private func canChallenge(_ user: TetrisDuelUser) -> Bool {
         user.canBeChallenged && !store.isBusy && store.availability == .available
+            // 〔GGL〕 내 그룹이 테트리스를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 이미 뺀다).
+            && store.gameBlockHook?.localBlock(GameBlockKey.tetris) == nil
     }
 
     private var emptyText: String {
@@ -505,13 +507,15 @@ private struct TetrisDuelOpponentRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            TetrisDuelActionButton(title: TetrisDuelText.challenge, height: 28, isEnabled: isEnabled,
-                                   action: onChallenge)
+            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 테트리스 버튼 자리).
+            TetrisDuelActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge, height: 28,
+                                   isEnabled: isEnabled, action: onChallenge)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
     /// 상태 글자: 구버전 > 대결 중 > 집중 > 근무 중 > "—".

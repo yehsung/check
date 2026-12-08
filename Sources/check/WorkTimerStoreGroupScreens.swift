@@ -261,6 +261,73 @@ extension WorkTimerStore {
         groupGates.teamChat ? GroupPrefField.allCases : GroupPrefField.allCases.filter { $0 != .chat }
     }
 
+    // MARK: 막은 게임(GGL §3 — 아이폰 1.0.25 `GroupsStore.showsGameBlocks` · 안드로이드 판 14 `GroupSettingsStore` 와 같은 판정)
+
+    /// '막은 게임' 칸이 서는가 — 스위치가 켜졌고 이 그룹 줄에 칸이 왔다(꺼짐이면 칸도 호출도 없다).
+    var showsSelectedGroupGameBlocks: Bool {
+        groupGates.teamGameBlocks && selectedGroup?.gameBlocks != nil
+    }
+
+    /// 고를 수 있는가 — 그룹장 · 부그룹장 ∧ 운영자가 관리하는 그룹이 아님(주간 목표와 같은 자리). 아니면 읽기만.
+    /// (맥은 내 계정 정지를 앞서 모른다 — 정지면 서버가 `suspended` 로 거절하고 그 글이 칸 아래에 선다.)
+    var canEditSelectedGroupGameBlocks: Bool {
+        showsSelectedGroupGameBlocks && canManageSelectedGroupRequests && selectedGroup?.adminManaged != true
+    }
+
+    /// 저장된 값(§2 차례로 고친 키).
+    var selectedGroupSavedGameBlocks: [String] {
+        GameBlockKey.normalized(selectedGroup?.gameBlocks?.keys)
+    }
+
+    /// 화면이 그리는 값 — 고르는 중이면 그 값, 아니면 저장된 값.
+    var selectedGroupGameBlocksShown: [String] {
+        if let draft = groupState.gameBlocksDraft, groupState.gameBlocksDraftTeamID == currentTeamID { return draft }
+        return selectedGroupSavedGameBlocks
+    }
+
+    private func setSelectedGroupGameBlocksDraft(_ keys: [String]) {
+        groupState.gameBlocksDraftTeamID = currentTeamID
+        groupState.gameBlocksDraft = keys
+        groupState.gameBlocksNotice = nil
+    }
+
+    /// '모두 막기' 줄을 눌렀다 — 켜면 `["all"]`, 끄면 다 풀기(`[]`).
+    func toggleSelectedGroupGameBlocksAll() {
+        guard canEditSelectedGroupGameBlocks, !groupState.actionInFlight else { return }
+        let allOn = selectedGroupGameBlocksShown.contains(GameBlockKey.all)
+        setSelectedGroupGameBlocksDraft(allOn ? [] : [GameBlockKey.all])
+    }
+
+    /// 낱개 줄을 눌렀다. '모두 막기'가 켜져 있으면 낱개는 모두 켠 채 흐리다(먼저 '모두 막기'를 끈다 — §2).
+    func toggleSelectedGroupGameBlock(_ key: String) {
+        guard canEditSelectedGroupGameBlocks, !groupState.actionInFlight else { return }
+        let current = selectedGroupGameBlocksShown
+        guard !current.contains(GameBlockKey.all) else { return }
+        setSelectedGroupGameBlocksDraft(GameBlockKey.normalized(current.contains(key) ? current.filter { $0 != key } : current + [key]))
+    }
+
+    /// [막은 게임 저장]을 누를 수 있는가 — 고칠 수 있고 · 저장된 값과 다르고 · 다른 쓰기가 떠 있지 않다.
+    var canSaveSelectedGroupGameBlocks: Bool {
+        canEditSelectedGroupGameBlocks && !groupState.actionInFlight
+            && GameBlockKey.normalized(selectedGroupGameBlocksShown) != selectedGroupSavedGameBlocks
+    }
+
+    /// [막은 게임 저장]. **같은 값이면 부르지 않는다.** 됨 = '막은 게임을 저장했어요' · `invalid` = '저장하지 못했어요' ·
+    /// 권한 · 망 실패 = 그룹 설정 다른 칸과 같은 글(칸 아래 한 줄).
+    @discardableResult
+    func saveSelectedGroupGameBlocks() async -> GroupActionResult? {
+        guard canSaveSelectedGroupGameBlocks, let teamID = currentTeamID else { return nil }
+        let keys = GameBlockKey.normalized(selectedGroupGameBlocksShown)
+        let result = await setGroupGameBlocks(teamID: teamID, keys: keys)
+        if result == .done {
+            groupState.gameBlocksDraft = nil
+            groupState.gameBlocksNotice = GameBlockText.saved
+        } else if let message = result.message, !message.isEmpty {
+            groupState.gameBlocksNotice = message
+        }
+        return result
+    }
+
     /// 고른 그룹의 관리 칸(이름 · 공개 · 승인제 · 초대 허용)을 그리는가 — 그룹장이고, 운영자가 관리하는 그룹이 아닐 때.
     var showsSelectedGroupAdminSection: Bool {
         canEditSelectedGroupSettings && selectedGroup?.adminManaged != true
@@ -475,6 +542,8 @@ extension WorkTimerStore {
             return
         case .settings:
             groupState.renameDraft = selectedGroup?.name ?? teamName
+            groupState.gameBlocksDraft = nil      // 〔GGL〕 고르던 값은 열 때마다 버린다
+            groupState.gameBlocksNotice = nil
             guard canManageSelectedGroupRequests, let teamID = currentTeamID else { return }
             Task { @MainActor in await loadJoinRequests(teamID: teamID) }
         case .chat:

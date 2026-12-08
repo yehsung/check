@@ -125,6 +125,8 @@ extension WorkTimerStore {
         // 첫 프레임부터 빈 목록 자리에 "불러오는 중…"이 뜨게 한다(토큰 보드와 같은 규약 — 본문 자리에 동기화 문구 금지).
         if !miniGameBoardLoaded { miniGameBoardLoading = true }
         loadMiniGameBoard()
+        // 〔맥 0.4.6 GGL〕 그룹 막힘을 다시 맞춘다(30초에 한 번 · 스위치가 켜졌을 때만 — 꺼져 있으면 요청 0).
+        refreshGameBlocksIfStale()
         // 창을 닫아 둔 사이에 죽은 점수가 있으면 **여기서 한 번 말하고 표식을 지운다**(아래 밀기가 문구를 덮기 전에).
         showMiniGameLostNoticeIfAny()
         // [역대] 를 보던 채로 닫았다가 다시 열면 역대 표도 새로 받는다(오늘 순위의 '열림' 방아쇠와 같은 자리 — 다른 맥에서
@@ -175,6 +177,8 @@ extension WorkTimerStore {
     /// `windowDidResignKey` 가 이미 판을 끝냈으니 결과가 같았지만, 지금 키 상실은 **멈추기만** 한다 —
     /// 그래서 여기서 판이 끝나는 이유는 이제 **창 닫힘** 하나다.
     func openGomokuFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.gomoku) == nil else { return }
         noteMiniGameDuelReturn(.gomoku)
         gomoku.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -182,6 +186,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **1:1 체스** 문. 위와 같은 규약이다.
     func openChessFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.chess) == nil else { return }
         noteMiniGameDuelReturn(.chess)
         chess.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -189,6 +195,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **1:1 테트리스** 문(v0.3.60). 위와 같은 규약이다 — 대결 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openTetrisDuelFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.tetris) == nil else { return }
         noteMiniGameDuelReturn(.tetris)
         tetris.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -196,6 +204,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **아잉 큐브** 문(v0.3.69). 위와 같은 규약이다 — 큐브 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openRummyFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.rummy) == nil else { return }
         noteMiniGameDuelReturn(.rummy)
         rummy.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -203,6 +213,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **아잉 뒤집기** 문. 위와 같은 규약이다 — 아잉 뒤집기 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openReversiFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.reversi) == nil else { return }
         noteMiniGameDuelReturn(.reversi)
         reversi.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -210,6 +222,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **아잉 마작** 문. 위와 같은 규약이다 — 아잉 마작 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openMahjongFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.mahjong) == nil else { return }
         noteMiniGameDuelReturn(.mahjong)
         mahjong.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -217,6 +231,8 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **1:1 길건너** 문. 위와 같은 규약이다 — 1:1 길건너 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openCrossyDuelFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.crossyDuel) == nil else { return }
         noteMiniGameDuelReturn(.crossyDuel)
         crossyDuel.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -224,6 +240,8 @@ extension WorkTimerStore {
 
     /// 알까기 로비 또는 진행 중인 온라인 판을 열고 미니게임 창을 내린다.
     func openAlkkagiFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.alkkagi) == nil else { return }
         noteMiniGameDuelReturn(.alkkagi)
         alkkagi.openWindow(focusMatchID: nil)
         closeMiniGamePanel()
@@ -231,12 +249,16 @@ extension WorkTimerStore {
 
     /// 미니게임 창 사이드바의 **아잉 윷놀이** 문. 위와 같은 규약이다 — 윷놀이 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openYutFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.yut) == nil else { return }
         noteMiniGameDuelReturn(.yut)
         yut.openWindow()
         closeMiniGamePanel()
     }
     /// 미니게임 창 사이드바의 **아잉 줄다리기** 문. 위와 같은 규약이다 — 줄다리기 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     func openTugFromMiniGame() {
+        // 〔맥 0.4.6 GGL〕 내 그룹이 막았고 하던 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — §4-3 하던 판은 열어 둔다).
+        guard duelDoorLockReason(.tug) == nil else { return }
         noteMiniGameDuelReturn(.tug)
         tug.openWindow()
         closeMiniGamePanel()
@@ -502,6 +524,8 @@ extension WorkTimerStore {
 
     /// 토큰 요청 한 번. **세대를 올리고** 그 세대로 응답을 검증한다. 왕복 중 깃발을 세운다.
     func requestMiniGameRoundToken(kind: MiniGameKind) {
+        // 〔GGL〕 막힘을 알면 판 표를 묻지 않는다(안드로이드 '혼자 판' — 판 표 없이 끝난 판은 올리지 않는다). 막히기 전에 받은 판 표는 그대로 둔다.
+        guard miniGameSoloLockReason(kind) == nil else { return }
         // 지금 들고 있는 것은 버린다 — 서버가 행을 갈아 끼우므로 새 요청이 나가는 순간 죽는다.
         miniGameRoundToken = nil
         miniGameRoundTokenKind = nil

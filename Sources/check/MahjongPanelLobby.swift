@@ -216,7 +216,9 @@ private struct MahjongUserRow: View {
     let user: MahjongLobbyUser
     let onCreate: () -> Void
 
-    private var locked: Bool { user.inMatch == true || user.capable == false || user.focusMode == true }
+    private var locked: Bool { user.inMatch == true || user.capable == false || user.focusMode == true || blocked }
+    /// 〔GGL〕 그룹이 막아 마작을 못 하는 사람 — 칩 하나('이 게임 못 함') + 자물쇠 단추 · 흐리게(안드로이드 판 14 마작 자리). 맨 뒤는 스토어 `visibleOrder`.
+    private var blocked: Bool { user.gameBlocked == true }
     private var isMember: Bool {
         let id = user.id.uuidString.lowercased()
         if let members = store.match?.members, members.contains(where: { $0.user?.id?.lowercased() == id }) { return true }
@@ -234,10 +236,14 @@ private struct MahjongUserRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(user.displayName ?? "?").font(.callout.weight(.semibold)).lineLimit(1)
                 HStack(spacing: 4) {
+                    if blocked {
+                        MahjongChip(text: GameBlockText.lobbyUserBlocked, tint: CheckTheme.secondaryText)
+                    } else {
                     if user.inMatch == true { MahjongChip(text: MahjongText.inMatchChip, tint: CheckTheme.pending) }
                     if user.capable == false { MahjongChip(text: MahjongText.outdatedChip, tint: CheckTheme.danger) }
                     if user.focusMode == true { MahjongChip(text: MahjongText.focusChip, tint: CheckTheme.aiToken) }
                     if user.isWorking == true, !locked { MahjongChip(text: MahjongText.workingChip, tint: CheckTheme.working) }
+                    }
                 }
             }
             Spacer(minLength: 6)
@@ -259,7 +265,7 @@ private struct MahjongUserRow: View {
         .padding(.horizontal, 10)
         .frame(maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10).fill(CheckTheme.fieldFill))
-        .opacity(short && !isMember ? 0.6 : 1)
+        .opacity(blocked && !isMember ? MiniGameLockBadge.lockedOpacity : (short && !isMember ? 0.6 : 1))
     }
 }
 

@@ -1094,6 +1094,7 @@ private struct ChessOpponentList: View {
     }
 
     static func rank(_ user: ChessUser) -> Int {
+        if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 빼지 않고 맨 뒤
         if user.isCapable && user.isWorking && !user.inMatch { return 0 }
         if user.inMatch { return 1 }
         if user.isCapable { return 2 }
@@ -1127,6 +1128,7 @@ private struct ChessOpponentList: View {
                     VStack(spacing: Self.rowSpacing) {
                         ForEach(sortedUsers) { user in
                             ChessOpponentRow(user: user, isBusy: store.isBusy,
+                                             myLocked: store.gameBlockHook?.localBlock(GameBlockKey.chess) != nil,
                                              onChallenge: { onChallenge(user) })
                                 .frame(height: Self.rowHeight)
                         }
@@ -1147,6 +1149,8 @@ private struct ChessOpponentList: View {
 private struct ChessOpponentRow: View {
     let user: ChessUser
     let isBusy: Bool
+    /// 〔GGL〕 내 그룹이 체스를 막았다(맥은 모든 [도전]을 끈다 — 하던 판으로 창이 열려 있을 때).
+    var myLocked: Bool = false
     let onChallenge: () -> Void
 
     var body: some View {
@@ -1164,15 +1168,18 @@ private struct ChessOpponentRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
-            ChessActionButton(title: ChessText.challenge, height: 28, isEnabled: canChallenge, action: onChallenge)
+            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 체스 버튼 자리).
+            ChessActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge, height: 28,
+                              isEnabled: canChallenge, action: onChallenge)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
-    private var canChallenge: Bool { user.isCapable && !user.inMatch && !isBusy }
+    private var canChallenge: Bool { user.isCapable && !user.inMatch && !isBusy && !user.gameBlocked && !myLocked }
 
     private var statusLine: String {
         if !user.isCapable { return ChessText.needsUpdate }

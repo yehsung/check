@@ -91,6 +91,8 @@ struct AlkkagiOpponentList: View {
     @MainActor
     static func canChallenge(_ user: AlkkagiLobbyUser, store: AlkkagiOnlineStore) -> Bool {
         user.canBeChallenged && !store.isBusy && store.availability == .available
+            // 〔GGL〕 내 그룹이 알까기를 막았으면 모든 [도전]을 끈다(못 하는 상대는 `canBeChallenged` 가 이미 뺀다).
+            && store.gameBlockHook?.localBlock(GameBlockKey.alkkagi) == nil
     }
 }
 
@@ -101,6 +103,7 @@ struct AlkkagiOpponentRow: View {
 
     /// 상태 한 줄(순수 — §5.3): 앱 업데이트 필요(주황) > 대결 중 > 집중 모드 > 근무 중 > "—".
     static func statusLine(_ user: AlkkagiLobbyUser) -> String {
+        if user.isGameBlocked { return GameBlockText.lobbyUserBlocked }   // 〔GGL〕 안드로이드 판 14 알까기 부제 자리
         if !user.isCapable { return AlkkagiText.needsUpdate }
         if user.inMatch { return AlkkagiText.inMatch }
         if user.isFocused { return AlkkagiText.focusMode }
@@ -129,6 +132,7 @@ struct AlkkagiOpponentRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 }
 

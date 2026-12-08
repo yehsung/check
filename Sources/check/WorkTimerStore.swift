@@ -122,6 +122,8 @@ final class WorkTimerStore {
     let groupChat = GroupChatState()
     /// 1:1 이모지 반응(맥 0.4.6) — 흐름은 `WorkTimerStoreMessageReactions.swift`.
     let messageReactions = MessageReactionState()
+    /// 〔GGL〕 미니게임 창을 열 때 `team_mine` 을 마지막으로 다시 읽은 때(30초에 한 번 — `refreshGameBlocksIfStale`).
+    @ObservationIgnored var gameBlocksReadAt: Date?
     /// 순위 그룹/전체(그룹 개편 M4 화면 2 — WorkTimerStoreGroupRank). 범위 선택 · 내 순위 스위치.
     let groupRank = GroupRankState()
     /// 가입 · 로그인 · 첫 로그인 한 번 묻기(그룹 개편 M4 화면 2 — WorkTimerStoreGroupAccount).
@@ -2508,6 +2510,8 @@ final class WorkTimerStore {
         hillDuel.gameBlockHook = makeGameBlockHook()
         // 〔GGL〕 박치기 축구 거절 고리 — 1:1 거절 까닭 · 연습 입구 잠금(`practiceLockReason` = 고리 `localBlock`) · 받은 신청 까닭이 이 한 값을 읽는다.
         bumpSoccerDuel.gameBlockHook = makeGameBlockHook()
+        // 〔맥 0.4.6 GGL〕 나머지 열 스토어(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 마작 · 길건너 · 알까기 · 윷 · 줄다리기)에도 같은 고리.
+        installGameBlockHooks()
         bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)

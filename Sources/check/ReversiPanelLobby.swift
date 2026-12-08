@@ -22,6 +22,7 @@ struct ReversiOpponentList: View {
     }
 
     static func rank(_ user: ReversiUser) -> Int {
+        if user.gameBlocked { return 4 }   // 〔GGL〕 못 하는 사람은 빼지 않고 맨 뒤
         if ReversiChallengeGate.isOpen(user) { return user.isWorking ? 0 : 1 }
         if user.inMatch { return 2 }
         return 3
@@ -54,10 +55,18 @@ struct ReversiOpponentList: View {
                     VStack(spacing: ReversiWindowLayout.lobbyUserRowSpacing) {
                         ForEach(sortedUsers) { user in
                             ReversiOpponentRow(user: user, isBusy: store.isBusy,
+                                               myLocked: store.gameBlockHook?.localBlock(GameBlockKey.reversi) != nil,
                                                onChallenge: { onChallenge(user) })
                                 .frame(height: ReversiWindowLayout.lobbyUserRowHeight)
                         }
                     }
+                }
+                // 〔GGL〕 못 하는 사람이 있으면 목록 아래 풀이 한 줄(안드로이드 판 14 뒤집기 로비).
+                if store.visibleUsers.contains(where: \.gameBlocked) {
+                    Text(GameBlockText.reversiLobbyLegend)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(2)
                 }
             }
         }
@@ -78,13 +87,15 @@ struct ReversiOpponentList: View {
 /// [도전] 을 열지 가르는 규칙(순수). 서버 게이트와 **같은 뜻**의 앞단 잠금일 뿐이다 — 근무 여부는 보지 않는다.
 enum ReversiChallengeGate {
     static func isOpen(_ user: ReversiUser) -> Bool {
-        user.isCapable && !user.inMatch && !user.focusMode
+        user.isCapable && !user.inMatch && !user.focusMode && !user.gameBlocked   // 〔GGL〕 못 하는 사람은 신청 안 함
     }
 }
 
 struct ReversiOpponentRow: View {
     let user: ReversiUser
     let isBusy: Bool
+    /// 〔GGL〕 내 그룹이 뒤집기를 막았다(맥은 모든 [도전]을 끈다).
+    var myLocked: Bool = false
     let onChallenge: () -> Void
 
     var body: some View {
@@ -113,15 +124,18 @@ struct ReversiOpponentRow: View {
                 .background(Capsule().fill(Color.white.opacity(0.06)))
                 .checkTooltip(ReversiText.challengeLockedHelp)
             }
-            ChessActionButton(title: ReversiText.challenge, height: 28, isEnabled: canChallenge, action: onChallenge)
+            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 뒤집기 버튼 자리).
+            ChessActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : ReversiText.challenge, height: 28,
+                              isEnabled: canChallenge, action: onChallenge)
         }
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
-    private var canChallenge: Bool { ReversiChallengeGate.isOpen(user) && !isBusy }
+    private var canChallenge: Bool { ReversiChallengeGate.isOpen(user) && !isBusy && !myLocked }
 
     /// 잠긴 까닭(칩). 열려 있으면 nil.
     private var lockChip: String? {

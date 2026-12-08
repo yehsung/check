@@ -128,6 +128,8 @@ private struct CrossyDuelOpponentList: View {
     /// [신청] — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다. **근무 여부는 보지 않는다**(선게이트 금지).
     private func canChallenge(_ user: CrossyDuelUser) -> Bool {
         user.canBeChallenged && !store.isBusy && store.availability == .available
+            // 〔GGL〕 내 그룹이 길건너를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 이미 뺀다).
+            && store.gameBlockHook?.localBlock(GameBlockKey.crossy) == nil
     }
 
     private var emptyText: String {
@@ -168,10 +170,12 @@ private struct CrossyDuelOpponentRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
-    /// 상태 글자: 구버전 > 대결 중 > 집중 > 근무 중 > "—".
+    /// 상태 글자: 못 함(GGL) > 구버전 > 대결 중 > 집중 > 근무 중 > "—". 못 함은 안드로이드 판 14 길건너 부제 자리.
     private var statusLine: String {
+        if user.gameBlocked { return GameBlockText.lobbyUserBlocked }
         if !user.isCapable { return CrossyDuelText.needsUpdate }
         if user.inMatch { return CrossyDuelText.inMatch }
         if user.isFocused { return CrossyDuelText.focused }

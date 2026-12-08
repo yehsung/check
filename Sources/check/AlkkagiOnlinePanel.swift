@@ -96,7 +96,8 @@ struct AlkkagiOnlinePanel: View {
         } else {
             VStack(alignment: .leading, spacing: ReversiWindowLayout.headerSpacing) {
                 AlkkagiLobbyHeader(store: store,
-                                   onPractice: { showsPractice = true },
+                                   // 〔GGL〕 막혔으면 연습판을 열지 않고 까닭 한 줄(스토어 안내줄).
+                                   onPractice: { if store.allowsPractice() { showsPractice = true } },
                                    onRules: { rulesVisible = true })
                     .frame(height: ReversiWindowLayout.headerHeight)
                 Group {

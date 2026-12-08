@@ -398,6 +398,10 @@ struct OutgoingRequestRow: View {
                 Text(GroupScreenCopy.waitingApproval)
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.pending)
+                // 〔GGL §3-2〕 들기 전 한 줄(그 그룹이 막은 게임) — 켜짐이고 막은 게임이 있을 때만.
+                if let line = GameBlockText.preJoinLine(request.gameBlocks?.keys) {
+                    GroupGameBlocksPreJoinLine(text: line)
+                }
             }
             Spacer(minLength: 6)
             GroupSmallButton(title: GroupScreenCopy.cancelRequest, enabled: enabled, action: onCancel)
@@ -769,6 +773,10 @@ private struct PublicGroupRow: View {
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.secondaryText)
                     .lineLimit(1)
+                // 〔GGL §3-2〕 들기 전 한 줄 — 아직 안 든 그룹 줄만(내 그룹 줄은 설정 칸이 말한다).
+                if state != .member, let line = GameBlockText.preJoinLine(item.gameBlocks?.keys) {
+                    GroupGameBlocksPreJoinLine(text: line)
+                }
             }
             Spacer(minLength: 6)
             switch state {
@@ -968,6 +976,10 @@ private struct GroupCodeSection: View {
                 }
                 .onDisappear { debounceTask?.cancel() }
             GroupInvitePreviewSlot(preview: state.invitePreview, message: state.invitePreviewMessage)
+            // 〔GGL §3-2〕 들기 전 한 줄 — 들어갈 수 있는 미리보기에만(이미 든 그룹 · 실패 줄에는 없다). 고정 높이 칸 아래 따로 선다.
+            if let preview = state.invitePreview, preview.canJoin, let line = preview.gameBlocksLine {
+                GroupGameBlocksPreJoinLine(text: line)
+            }
             if let reason = store.joinGroupBlockedReason, state.invitePreview?.isAlreadyMember != true {
                 GroupInfoLine(text: reason)
             }
@@ -1207,6 +1219,10 @@ private struct GroupSettingsContent: View {
             } else if store.showsSelectedGroupAdminSection {
                 GroupAdminSection(store: store)
             }
+            // 〔GGL §3 · 맥 0.4.6〕 '막은 게임' — 스위치가 켜졌고 칸이 온 그룹만. 그룹장 · 부그룹장 = 고르기, 나머지 = 읽기만.
+            if store.showsSelectedGroupGameBlocks {
+                GroupGameBlocksSection(store: store)
+            }
             if store.canManageSelectedGroupRequests { rosterSection }
             leaveSection
             // 그룹원의 자기 그룹 신고(0.4.4 — CONTRACT §8-5 ② · §8-7-2 ③). 맨 아래 한 줄.
@@ -1391,6 +1407,128 @@ private struct GroupAdminSection: View {
             )
         }
         .disabled(state.actionInFlight)
+    }
+}
+
+/// 〔GGL §3 · 맥 0.4.6〕 그룹 설정 '막은 게임' 칸. 글자는 안드로이드 판 14 정본(`GameBlockText`) 그대로.
+///  - 그룹장 · 부그룹장(운영자 관리 그룹 아님): 안내 · '모두 막기' · §2 열다섯(세 칸씩) · [막은 게임 저장] · 저장 결과 한 줄.
+///    '모두 막기'면 낱개는 모두 켠 채 흐리게(풀려면 '모두 막기'를 먼저 끈다). 같은 값이면 저장 단추가 꺼진다(서버를 부르지 않는다).
+///  - 그 밖(그룹원 · 운영자 관리 그룹): 요약 한 줄(없음 · 모두 · 이름들) + 그룹원 안내.
+struct GroupGameBlocksSection: View {
+    let store: WorkTimerStore
+
+    static let columns = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            GroupSectionLabel(title: GameBlockText.settingsTitle)
+            if store.canEditSelectedGroupGameBlocks {
+                editor
+            } else {
+                Text(GameBlockText.settingsSummary(store.selectedGroupSavedGameBlocks))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(GameBlockText.settingsMemberNote)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onChange(of: store.selectedGroupSavedGameBlocks) {
+            // 저장된 값이 바뀌었다(다른 사람이 바꿈 · 다시 읽음) — 그 값에서 다시 시작한다(아이폰 · 안드로이드와 같다).
+            store.groupState.gameBlocksDraft = nil
+        }
+    }
+
+    @ViewBuilder
+    private var editor: some View {
+        let shown = store.selectedGroupGameBlocksShown
+        let allOn = shown.contains(GameBlockKey.all)
+        let busy = store.groupState.actionInFlight
+        Text(GameBlockText.settingsLeaderNote)
+            .font(.caption2)
+            .foregroundStyle(CheckTheme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        GroupGameBlockCheck(title: GameBlockText.settingsAll, detail: GameBlockText.settingsAllDetail,
+                            checked: allOn, enabled: !busy) {
+            store.toggleSelectedGroupGameBlocksAll()
+        }
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading), count: Self.columns),
+                  alignment: .leading, spacing: 4) {
+            ForEach(GameBlockKey.ordered, id: \.key) { item in
+                GroupGameBlockCheck(title: item.name, detail: nil, checked: allOn || shown.contains(item.key),
+                                    enabled: !busy && !allOn) {
+                    store.toggleSelectedGroupGameBlock(item.key)
+                }
+            }
+        }
+        HStack(spacing: 8) {
+            if let notice = store.groupState.gameBlocksNotice {
+                Text(notice)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(notice == GameBlockText.saved ? CheckTheme.working : CheckTheme.danger)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            GroupSmallButton(title: GameBlockText.settingsSave, prominent: true, enabled: store.canSaveSelectedGroupGameBlocks) {
+                Task { @MainActor in await store.saveSelectedGroupGameBlocks() }
+            }
+        }
+    }
+}
+
+/// 〔GGL §3-2〕 들기 전 한 줄 — 자물쇠 + "오목·체스 게임을 막아 둔 그룹이에요"(미리보기 · 공개 목록 · 보낸 요청 같은 꼴).
+struct GroupGameBlocksPreJoinLine: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold))
+            Text(text).font(.caption2).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(CheckTheme.secondaryText)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// '막은 게임' 한 줄(체크 동그라미 + 이름). 줄 전체가 누름 자리 · 흐린 줄은 안 눌린다.
+private struct GroupGameBlockCheck: View {
+    let title: String
+    let detail: String?
+    let checked: Bool
+    let enabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(checked ? CheckTheme.accent : CheckTheme.secondaryText)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.caption.weight(detail == nil ? .regular : .semibold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 22)
+            .opacity(enabled ? 1 : MiniGameLockBadge.lockedOpacity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled)
+        .accessibilityAddTraits(checked ? [.isSelected] : [])
     }
 }
 

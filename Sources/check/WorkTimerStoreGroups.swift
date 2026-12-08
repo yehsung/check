@@ -72,6 +72,12 @@ final class GroupStoreState {
     var findDraft = ""
     /// 이름 바꾸기 칸(설정 화면을 열 때 지금 이름으로 채운다).
     var renameDraft = ""
+    /// 〔GGL §3-1〕 '막은 게임' 고르는 중인 값(저장 전까지 화면에만 — nil = 저장된 값 그대로). 그룹을 바꾸거나 설정을 다시 열면 버린다.
+    var gameBlocksDraft: [String]?
+    /// 고르는 값이 어느 그룹의 것인가(그룹을 바꾸면 앞 그룹의 고르던 값을 그리지 않는다).
+    var gameBlocksDraftTeamID: String?
+    /// 〔GGL〕 '막은 게임' 칸 아래 한 줄(저장됨 · 저장 못 함). 칸을 다시 열면 지운다.
+    var gameBlocksNotice: String?
     /// 화면 쓰기의 마지막 결과(성공이면 nil 로 접는다) — 화면 아래 한 줄.
     var screenResult: GroupActionResult?
     /// 방금 들어간 그룹(들어왔어요 · '이 그룹에 내 근무가 보여요 [끄기]' 한 줄, PR-02).
@@ -97,6 +103,8 @@ final class GroupStoreState {
             invitePreviewGeneration += 1
         }
         renameDraft = ""
+        gameBlocksDraft = nil
+        gameBlocksNotice = nil
         screenResult = nil
         joinedGroupID = nil
         pendingConfirm = nil
@@ -144,6 +152,9 @@ struct GroupInvitePreview: Equatable {
     var isMember: Bool? = nil
     /// 그룹 사진 주소(`team.photo_path` — 비공개 그룹 포함, 결재 #d_WJ3xvgGlgEdG). legacy · 꼴 틀림이면 nil(첫 글자 네모).
     var photoURL: URL? = nil
+    /// 〔GGL §3-2〕 들기 전 한 줄("오목·체스 게임을 막아 둔 그룹이에요") — 켜짐이면 서버가 `team.game_blocks` 를 싣는다(로그인 전 포함).
+    /// 막은 게임이 없거나 모르는 키뿐이면 nil(줄 없음). 이미 든 그룹이면 그리지 않는다.
+    var gameBlocksLine: String? = nil
 
     /// 이미 든 그룹 — '이미 든 그룹이에요 [열기]'(그 id 로 연다). 이름으로 찾지 않는다(같은 이름의 그룹이 여럿일 수 있다).
     var isAlreadyMember: Bool { status == .ok && isMember == true && teamID?.isEmpty == false }
@@ -180,7 +191,7 @@ enum GroupActionResult: Equatable {
 /// 문구를 고를 때의 '무슨 일을 하다가'(같은 상태값도 일마다 뜻이 다르다 — not_found 가 대표).
 enum GroupAction {
     case create, joinCode, joinPublic, cancelRequest, leave, kick, setRole, transfer, disband, update, rotateCode,
-         decideRequest, loadRequests, prefs, weeklyGoal
+         decideRequest, loadRequests, prefs, weeklyGoal, gameBlocks
 }
 
 // MARK: - 읽기(화면이 묻는 것)
@@ -721,7 +732,8 @@ extension WorkTimerStore {
                 preview = GroupInvitePreview(
                     code: normalized, status: response.status ?? .ok, name: team?.name, memberCount: team?.memberCount,
                     weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility,
-                    teamID: team?.id, isMember: team?.isMember, photoURL: GroupPhoto.url(path: team?.photoPath)
+                    teamID: team?.id, isMember: team?.isMember, photoURL: GroupPhoto.url(path: team?.photoPath),
+                    gameBlocksLine: GameBlockText.preJoinLine(team?.gameBlocks?.keys)
                 )
             } else if let legacy = try await service.lookupTeamByCode(code: normalized) {
                 preview = GroupInvitePreview(code: normalized, status: .ok, name: legacy.name, memberCount: legacy.memberCount,
@@ -888,6 +900,25 @@ extension WorkTimerStore {
 
     func setGroupInviteByMembers(teamID: String, _ on: Bool) async -> GroupActionResult {
         await updateGroupSettings(teamID: teamID, patch: GroupPatch(inviteByMembers: on))
+    }
+
+    /// 〔GGL §3-1〕 '막은 게임' 바꾸기(`team_update{game_blocks}` — 그룹장 · 부그룹장). 보내는 값은 §2 차례 · 겹침 하나 · 모르는 키 뺌 ·
+    /// `["all"]` · `[]` = 다 풀기. **스위치가 꺼졌으면 부르지 않는다**(서버 `invalid`). 됐으면 `team_mine` 을 다시 읽는다(내 그룹이 막은 게임이
+    /// 내게도 걸리므로 게임 입구 자물쇠가 곧바로 맞는다 — `updateGroupSettings` 의 쓰기 뒤 다시 읽기).
+    func setGroupGameBlocks(teamID: String, keys: [String]) async -> GroupActionResult {
+        guard groupGates.teamGameBlocks else { return unavailableResult }
+        let next = GameBlockKey.normalized(keys)
+        return await runGroupAction(fallback: "바꾸지 못했어요") {
+            let response = try await withSessionRetry { activeSession in
+                try await service.updateGroup(accessToken: activeSession.accessToken, teamID: teamID,
+                                              patch: GroupPatch(gameBlocks: next))
+            }
+            guard let response else { return unavailableResult }
+            let status = response.status ?? .ok
+            guard status == .ok else { return refused(status, .gameBlocks) }
+            await reloadAfterGroupWrite()
+            return .done
+        }
     }
 
     /// 초대 코드 바꾸기 · 기한 · 횟수(`team_rotate_code`, 그룹장 · 부그룹장). 답에 `invite`(§13-7 — team_mine 과 같은 모양)가 있으면
@@ -1134,7 +1165,7 @@ extension WorkTimerStore {
         case .forbidden:
             switch action {
             case .weeklyGoal: return "주간 목표는 그룹장과 부그룹장만 바꿀 수 있어요"
-            default: return "이 그룹에서 할 수 있는 권한이 없어요"
+            default: return "이 그룹에서 할 수 있는 권한이 없어요"   // 〔GGL〕 막은 게임도 그룹 설정 다른 칸과 같은 글
             }
         case .ownerMustTransfer: return "그룹장을 다른 사람에게 넘긴 뒤에 나갈 수 있어요"
         case .notMember:
@@ -1143,6 +1174,7 @@ extension WorkTimerStore {
             default: return "이 그룹에 들어 있지 않아요"
             }
         case .invalid:
+            if action == .gameBlocks { return GameBlockText.saveFailed }   // 〔GGL〕 스위치가 그사이 꺼짐 · 모르는 키
             return action == .weeklyGoal ? "목표는 1시간에서 168시간 사이로 정해 주세요" : "입력한 값을 확인해 주세요"
         default: return "잠시 후 다시 해 주세요"
         }

@@ -543,12 +543,16 @@ struct AchievementRowView: View {
     let mission: AchievementStatus.Mission
     /// 어느 묶음의 줄인가(v0.3.64). 기본값은 누적 미션 — 예전 호출부(`AchievementRowView(mission:)`)는 그대로다.
     var group: MissionRowGroup = .achievement
+    /// 〔GGL §7 · 대표 #d_LzkrZT0yEu8U〕 내 그룹이 이 게임을 막은 일일 줄의 까닭. 있으면 **잠긴 줄**: 게임 기호 자리에 자물쇠 · 보조 문장 = 까닭 ·
+    /// 진행 그대로 · [받기] 없음. 막히기 전에 이미 받은 줄은 '받음' 그대로(자물쇠 없음).
+    var lockReason: String? = nil
 
     @Environment(\.missionClaim) private var claim
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
 
     /// 줄 아이콘 — 누적은 키 앞부분으로, 일일은 세는 게임으로 고른다.
     private var icon: String {
+        if locked { return "lock.fill" }
         switch group {
         case .achievement: return AchievementCopy.icon(mission.key)
         case .daily(let game): return DailyMissionCopy.icon(game: game)
@@ -563,10 +567,14 @@ struct AchievementRowView: View {
         }
     }
 
+    /// 잠긴 줄인가 — 까닭이 있고 아직 안 받았다.
+    private var locked: Bool { lockReason != nil && mission.state != .claimed }
+
     var body: some View {
         let reduces = claim.reduceMotion ?? systemReduceMotion
-        let state = mission.state
-        let tint = state == .claimed ? CheckTheme.working : CheckTheme.accent
+        // 잠긴 줄은 채웠어도 [받기]를 세우지 않는다 — 진행 칸(n/n)으로 그린다.
+        let state: AchievementStatus.RowState = locked && mission.state == .claimable ? .inProgress : mission.state
+        let tint = locked ? CheckTheme.secondaryText : (state == .claimed ? CheckTheme.working : CheckTheme.accent)
         // 버튼이 서면 왼쪽 글자 열이 그만큼 좁아진다 — 가장 긴 제목("미니게임 3종 한 판씩 해보기")이 말줄임 대신 살짝 줄어들게.
         let squeeze: CGFloat = state == .claimable ? 0.8 : 1
         // 받기가 실패했으면 보조 문장 자리에 실패 문장(검토 지적 2026-10-19) — 줄 높이 · 위치는 그대로라 아무것도 밀리지 않고,
@@ -610,7 +618,7 @@ struct AchievementRowView: View {
                 }
                 .frame(height: 4)      // MissionRowView 와 같은 관용구
                 HStack(spacing: 6) {
-                    Text(failed ? AchievementCopy.claimFailedCaption : mission.detail)
+                    Text(failed ? AchievementCopy.claimFailedCaption : (locked ? (lockReason ?? mission.detail) : mission.detail))
                         .font(failed ? .caption2.weight(.semibold) : .caption2)
                         .foregroundStyle(failed ? CheckTheme.pending : CheckTheme.secondaryText)
                         .lineLimit(1)

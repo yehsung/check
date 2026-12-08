@@ -171,7 +171,7 @@ struct V04xxHillDuelWiringTests {
     func theSidebarDoorStandsOnlyWhenTheServerDoorIsOpen() throws {
         let panel = try hwMac("MiniGamePanel.swift")
         #expect(panel.contains("showsHillDuel: store.hillDuel.doorOpen, onHillDuel: { store.openHillDuelFromMiniGame() },"))
-        #expect(panel.contains("MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() } "
+        #expect(panel.contains("MiniGameTugEntryButton(hasInvite: invites.tug, lockReason: duelLockReason(.tug)) { onTug() } "
                                + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } }"))
         #expect(panel.contains("hiddenDoors: showsHillDuel ? [] : [.hillDuel]"))
         let miniGame = try hwMac("WorkTimerStoreMiniGame.swift")

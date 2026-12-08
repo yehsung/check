@@ -164,8 +164,14 @@ private struct RummyPeopleColumn: View {
 
     private var users: [RummyLobbyUser] { scene.lobby?.users ?? [] }
     /// 서버 정렬(근무 중 → 가능 → 이름)을 지키며 셋으로 나눈다 — 줄 안에서 다시 줄 세우지 않는다.
-    private var ready: [RummyLobbyUser] { users.filter { $0.capable != false && $0.inMatch != true && $0.focusMode != true } }
-    private var busy: [RummyLobbyUser] { users.filter { $0.capable != false && ($0.inMatch == true || $0.focusMode == true) } }
+    private var ready: [RummyLobbyUser] {
+        users.filter { $0.capable != false && $0.inMatch != true && $0.focusMode != true && $0.gameBlocked != true }
+    }
+    /// 〔GGL〕 그룹이 막아 큐브를 못 하는 사람(`game_blocked`)은 이미 흐린 '바쁜 사람' 무리의 **맨 뒤**에 둔다(안드로이드 · 아이폰과 같은 자리).
+    private var busy: [RummyLobbyUser] {
+        users.filter { $0.capable != false && ($0.inMatch == true || $0.focusMode == true) && $0.gameBlocked != true }
+            + users.filter { $0.capable != false && $0.gameBlocked == true }
+    }
     private var outdated: [RummyLobbyUser] { users.filter { $0.capable == false } }
     private var showOutdated: Bool { expanded || startsExpanded }
 
@@ -237,6 +243,7 @@ private struct RummyPeopleColumn: View {
     private func action(for user: RummyLobbyUser) -> RummyPersonRow.Action {
         if calling.contains(user.id) { return .tag(RummyLobbyText.calling) }
         let canInvite = user.capable != false && user.inMatch != true && user.focusMode != true && !scene.isWorking
+            && user.gameBlocked != true   // 〔GGL〕 못 하는 사람은 부르지 않는다
         guard let room = scene.myRoom else {
             guard scene.availability == .available, user.capable != false else { return .hidden }
             return .invite(enabled: canInvite)
@@ -324,6 +331,7 @@ struct RummyPersonRow: View {
 
     /// 상태 칩: 구버전 > 게임 중 > 집중 > 근무 중 > 쉬는 중.
     private var status: (text: String, tint: Color) {
+        if user.gameBlocked == true, user.capable != false { return (GameBlockText.lobbyUserBlocked, CheckTheme.secondaryText) }   // 〔GGL〕
         if user.capable == false { return ("업데이트 필요", CheckTheme.pending) }
         if user.inMatch == true { return ("게임 중", CheckTheme.accent) }
         if user.focusMode == true { return ("집중", CheckTheme.aiToken) }

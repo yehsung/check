@@ -164,8 +164,12 @@ struct TugLobbyView: View {
                                     Spacer()
                                     Button(TugNoticeText.challenge) { Task { await store.challenge(userID: person.id) } }
                                         .disabled(!person.canBeChallenged || store.outgoing != nil || store.isWorking
-                                                  || store.updateRequired)
+                                                  || store.updateRequired
+                                                  // 〔GGL〕 내 그룹이 줄다리기를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 뺀다).
+                                                  || store.gameBlockHook?.localBlock(GameBlockKey.tug) != nil)
                                 }
+                                // 〔GGL〕 못 하는 사람 줄은 흐리게 0.55(맨 뒤는 스토어 `visibleUsers`).
+                                .opacity(person.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)
                             }
                         }
                     }
@@ -203,6 +207,7 @@ struct TugLobbyView: View {
     }
 
     private func tag(for person: TugUserRow) -> String? {
+        if person.gameBlocked == true { return GameBlockText.lobbyUserBlocked }   // 〔GGL〕 안드로이드 판 14 줄다리기 부제
         if !(person.capable ?? false) { return TugNoticeText.outdated }
         if person.inMatch == true { return TugNoticeText.inMatch }
         if person.focusMode == true { return TugNoticeText.focused }

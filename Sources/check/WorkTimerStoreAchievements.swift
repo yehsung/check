@@ -376,8 +376,8 @@ extension WorkTimerStore {
         let claimable = daily.claimable(serverNowMs: dailyServerNowMs(daily))
         let wanted = key.map { key in claimable.contains(where: { $0.key == key }) } ?? !claimable.isEmpty
         guard wanted else {
-            let wasClaimable = key.map { key in daily.mission(key)?.row.isClaimable == true }
-                ?? daily.missions.contains(where: \.row.isClaimable)
+            let wasClaimable = key.map { key in daily.mission(key)?.isClaimable == true }
+                ?? daily.missions.contains(where: \.isClaimable)
             if wasClaimable, daily.hasRolledOver(serverNowMs: dailyServerNowMs(daily)) {
                 noteDailyMissionRollover()
                 refreshAchievements(reason: .missionPanel)

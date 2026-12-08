@@ -1393,7 +1393,8 @@ func gomokuPanelKeepsClocksInLeavesAndUsesNoYellowBoxControls() throws {
     // 두 조각을 다 본다: 한쪽만 보면 버튼은 있는데 아무 데도 안 이어진 상태가 조용히 통과한다.
     // v0.3.44: 입구가 **둘**이 됐지만 둘 다 이름을 그대로 단다(실측 330.5pt / 344pt — V0338 의 헤더 실측).
     // v0.3.69 — 입구 버튼은 머리글이 아니라 왼쪽 사이드바에 선다.
-    #expect(miniGame.contains("MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }"),
+    // 맥 0.4.6 GGL — 입구 줄에 그룹 막힘 자물쇠(`lockReason`)가 붙었다(이름 · 클로저는 그대로).
+    #expect(miniGame.contains("MiniGameGomokuEntryButton(hasInvite: invites.gomoku, lockReason: duelLockReason(.gomoku)) { onGomoku() }"),
             "미니게임 사이드바에 오목 입구 버튼이 없다")
     // v0.3.50: 입구가 스토어의 한 문(`openGomokuFromMiniGame`)을 지난다 — 오목 창을 띄우고 **미니게임 창은 내린다**.
     // 그래서 배선이 **세 조각**이 됐다(버튼 → 패널 클로저 → 스토어 문). 가운데까지만 보면 문은 있는데 그 문이
@@ -1401,8 +1402,10 @@ func gomokuPanelKeepsClocksInLeavesAndUsesNoYellowBoxControls() throws {
     #expect(miniGame.contains("onGomoku: { store.openGomokuFromMiniGame() }"),
             "미니게임 헤더 입구가 오목 문에 안 이어진다")
     let miniGameStore = gpStripped(try gpSource("WorkTimerStoreMiniGame.swift"))
-    let gomokuDoor = try #require(gpRegion(miniGameStore, from: "func openGomokuFromMiniGame() {", to: "}"),
+    // 맥 0.4.6 GGL — 문 첫 줄이 막힘 판정(`guard … else { return }`)이라 첫 `}` 가 그 줄에서 끝난다 → 다음 문까지 본다.
+    let gomokuDoor = try #require(gpRegion(miniGameStore, from: "func openGomokuFromMiniGame() {", to: "func openChessFromMiniGame()"),
                                   "스토어에 오목 입구 문이 없다")
+    #expect(gomokuDoor.contains("guard duelDoorLockReason(.gomoku) == nil else { return }"), "오목 문이 그룹 막힘을 안 본다")
     #expect(gomokuDoor.contains("gomoku.openWindow(focusMatchID: nil)"),
             "미니게임 헤더 입구가 오목 창을 안 연다")
 }

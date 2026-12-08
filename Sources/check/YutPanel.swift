@@ -203,14 +203,18 @@ struct YutRoomView: View {
                                     Circle().fill(user.isWorking == true ? Color.green : Color.gray.opacity(0.5)).frame(width: 8)
                                     Text(user.name)
                                     Spacer()
-                                    if user.inMatch == true {
+                                    if user.gameBlocked == true {
+                                        // 〔GGL〕 그룹이 막아 윷놀이를 못 하는 사람 — 부르기 대신 '이 게임 못 함'(안드로이드 판 14 부르기 줄).
+                                        Text(GameBlockText.lobbyUserBlocked).font(.caption).foregroundStyle(.secondary)
+                                    } else if user.inMatch == true {
                                         Text("대결 중").font(.caption).foregroundStyle(.secondary)
                                     } else if let id = user.userId {
                                         Button("부르기") { Task { await store.invite(userID: id) } }
-                                            .disabled(user.capable == false)
+                                            .disabled(!user.canBeInvited)
                                     }
                                 }
                                 .padding(.vertical, 4)
+                                .opacity(user.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
                             }
                         }
                     }
@@ -376,10 +380,12 @@ struct MiniGameYutEntryButton: View {
     static let help = "1:1로 윷을 던져 말 넷을 먼저 내보내요. 루비는 걸지 않아요."
 
     var hasInvite: Bool = false
+    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
+    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: YutEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
     }
 }

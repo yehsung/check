@@ -297,10 +297,12 @@ struct MiniGameCrossyDuelEntryButton: View {
     static let help = CrossyDuelText.sidebarHelp
 
     var hasInvite: Bool = false
+    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
+    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: CrossyDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
     }
 }

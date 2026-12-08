@@ -500,7 +500,7 @@
       },
       "swiftSources": {
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37",
-        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
+        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "117f46611161d85a127a8179044ce2ad9931bec405b4cc948f8b720b26da001c"
       }
     },
     "messages/poke-log": {
@@ -510,30 +510,30 @@
       },
       "swiftSources": {
         "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
-        "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
-        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
+        "Sources/CheckCore/MessageRules.swift": "933dd9228719007ff73d1a51803f50d7f84383d9aa72c86a54ef24cbeb124694",
+        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "117f46611161d85a127a8179044ce2ad9931bec405b4cc948f8b720b26da001c"
       }
     },
     "messages/store-rules": {
-      "file": "b8d8c0156271e38f64aa5aae540acafaa742cc6b87acbdc69c25c6570a733555",
+      "file": "abe7f3e3482b434683df35c78d6b1135d8359095ce09f8025878d3ef67d6faa8",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/messages/GoldenExportMessages.swift": "9d62e96a22367a44967721205ddbd596a352d466ac62d0ae671e68fa05f5206e"
       },
       "swiftSources": {
         "Sources/CheckMobileKit/Components/MobileRelativeTime.swift": "af2dd38d3c82d0e34652c9d0f5cfe26e99dab40541f03cf4981c4f4706deeb0c",
         "Sources/CheckMobileKit/Messages/MessagesBlockRules.swift": "472948e8f3fb876762a13cbbac13c7b3aac85a70030a8a8f0acd9f176ce0108d",
-        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
+        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "117f46611161d85a127a8179044ce2ad9931bec405b4cc948f8b720b26da001c"
       }
     },
     "messages/thread-list": {
-      "file": "66066f8cbb64a7ef5027dfc75020088970a58d2d15043afc7d56b92d50de2287",
+      "file": "6a949ca6f28a0d4e1e013c384ee4c5d008d6f8266da0163890be25315f2a431a",
       "generator": {
         "Tests/CheckMobileKitTests/GoldenExport/messages/GoldenExportMessages.swift": "9d62e96a22367a44967721205ddbd596a352d466ac62d0ae671e68fa05f5206e"
       },
       "swiftSources": {
         "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
-        "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
-        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "c8f95276d03f648ca4054ff8b46c7de54fb88a0c05fcb1c3ba52a320e75afeb5"
+        "Sources/CheckCore/MessageRules.swift": "933dd9228719007ff73d1a51803f50d7f84383d9aa72c86a54ef24cbeb124694",
+        "Sources/CheckMobileKit/Messages/MessagesRules.swift": "117f46611161d85a127a8179044ce2ad9931bec405b4cc948f8b720b26da001c"
       }
     },
     "missions/achievements": {
@@ -875,7 +875,7 @@
         "Tests/checkTests/GoldenExport/app-rules/GoldenExportAppRulesMessages.swift": "a9b2bdd63a403f88073e9f4544e8d0df5d82b0b05ec32d98f60e3c26b8ffb808"
       },
       "swiftSources": {
-        "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
+        "Sources/CheckCore/MessageRules.swift": "933dd9228719007ff73d1a51803f50d7f84383d9aa72c86a54ef24cbeb124694",
         "Sources/CheckCore/SupabaseWorkServiceMessageReads.swift": "add801e800a177d12ea164996b2e6d38e069e8e4820fef7aad8ba19eb1e5605d"
       }
     },
@@ -1279,7 +1279,7 @@
         "Sources/CheckCore/MessageHistoryPaging.swift": "e051ab56617a1c9eea5ea51f6462e434b4bf436e947756caee0f6dfdde4cd3ca",
         "Sources/CheckCore/MessagePhotoWire.swift": "90b53c1b2c168d6d5aeaa014e0ba612dcf40f5c003a2a2743b4c5eb1e3046834",
         "Sources/CheckCore/MessagePokeLog.swift": "eca15f0866182065846caed1e1220de265a2815e81d7cb04828da467212e9790",
-        "Sources/CheckCore/MessageRules.swift": "386b65a7fba6a5e44b0111c5f55b63720b23fd2aa38983cebce71d779c592edc",
+        "Sources/CheckCore/MessageRules.swift": "933dd9228719007ff73d1a51803f50d7f84383d9aa72c86a54ef24cbeb124694",
         "Sources/CheckCore/RegionGift.swift": "63dacd581ca911a8df4f168e30ea46417d73095d9c1c1ca559e2a3298a63b5d3",
         "Sources/CheckCore/ReversiWire.swift": "55b085f14fd4f9e5b401916fb13fe8f74e88eb679afba163c9d492b8c2de5ec1",
         "Sources/CheckCore/RummyRules.swift": "665c1e95cd324bf14fa69f64862fc0b93b771b23b51dccb45ead6ce135c9bee6",

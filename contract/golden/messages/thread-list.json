@@ -937,8 +937,8 @@
       ],
       "rows": [
         {
-          "a11y": "bob, 안 본 찌르기, 민트님이 콕 찔렀어요, 10월 27일",
-          "a11yPresence": "bob, 근무 중, 안 본 찌르기, 민트님이 콕 찔렀어요, 10월 27일",
+          "a11y": "bob, 안 본 찌르기, 민트님이 콕 찔렀어요, 00:00",
+          "a11yPresence": "bob, 근무 중, 안 본 찌르기, 민트님이 콕 찔렀어요, 00:00",
           "avatar": "https://example.invalid/a/a0.png",
           "countBadge": null,
           "group": 0,
@@ -955,11 +955,11 @@
           ],
           "preview": "민트님이 콕 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
-          "a11y": "이름2, 안 본 찌르기, 끝 공백, 10월 27일",
-          "a11yPresence": "이름2, 근무 중, 안 본 찌르기, 끝 공백, 10월 27일",
+          "a11y": "이름2, 안 본 찌르기, 끝 공백, 00:00",
+          "a11yPresence": "이름2, 근무 중, 안 본 찌르기, 끝 공백, 00:00",
           "avatar": "https://example.invalid/a/b1.png",
           "countBadge": null,
           "group": 1,
@@ -977,7 +977,7 @@
           ],
           "preview": "끝 공백",
           "previewIsPoke": false,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
           "a11y": "Émile, 안 읽은 메시지 99+개, ＡＢＣ님이 콕 찔렀어요, 16:00",
@@ -1174,8 +1174,8 @@
       ],
       "rows": [
         {
-          "a11y": "bob, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 10월 27일",
-          "a11yPresence": "bob, 근무 중, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 10월 27일",
+          "a11y": "bob, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 00:00",
+          "a11yPresence": "bob, 근무 중, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 00:00",
           "avatar": null,
           "countBadge": null,
           "group": 0,
@@ -1192,7 +1192,7 @@
           ],
           "preview": "ＡＢＣ님이 콕 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
           "a11y": "Émile, 안 읽은 메시지 99+개, Émile님이 콕 찔렀어요, 어제",
@@ -1383,8 +1383,8 @@
           "timeText": "16:00"
         },
         {
-          "a11y": "zed, 안 본 찌르기, 내가 콕 찔렀어요, 10월 27일",
-          "a11yPresence": "zed, 근무 중, 안 본 찌르기, 내가 콕 찔렀어요, 10월 27일",
+          "a11y": "zed, 안 본 찌르기, 내가 콕 찔렀어요, 00:00",
+          "a11yPresence": "zed, 근무 중, 안 본 찌르기, 내가 콕 찔렀어요, 00:00",
           "avatar": null,
           "countBadge": null,
           "group": 1,
@@ -1399,7 +1399,7 @@
           ],
           "preview": "내가 콕 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
           "a11y": "ann, 안 읽은 메시지 1개, 탭 글자, 16:00",
@@ -1919,8 +1919,8 @@
           "timeText": "16:00"
         },
         {
-          "a11y": "두리, 안 읽은 메시지 7개, 나: 끝 공백, 10월 27일",
-          "a11yPresence": "두리, 근무 중, 안 읽은 메시지 7개, 나: 끝 공백, 10월 27일",
+          "a11y": "두리, 안 읽은 메시지 7개, 나: 끝 공백, 00:00",
+          "a11yPresence": "두리, 근무 중, 안 읽은 메시지 7개, 나: 끝 공백, 00:00",
           "avatar": null,
           "countBadge": "7",
           "group": 1,
@@ -1935,7 +1935,7 @@
           "pokeIDs": [],
           "preview": "끝 공백",
           "previewIsPoke": false,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         }
       ],
       "serverOrder": [
@@ -2034,8 +2034,8 @@
       ],
       "rows": [
         {
-          "a11y": "이름2, 안 본 찌르기, 이름2님이 울트라 찔렀어요, 10월 27일",
-          "a11yPresence": "이름2, 근무 중, 안 본 찌르기, 이름2님이 울트라 찔렀어요, 10월 27일",
+          "a11y": "이름2, 안 본 찌르기, 이름2님이 울트라 찔렀어요, 00:00",
+          "a11yPresence": "이름2, 근무 중, 안 본 찌르기, 이름2님이 울트라 찔렀어요, 00:00",
           "avatar": "https://example.invalid/p/b1.png",
           "countBadge": null,
           "group": 1,
@@ -2050,7 +2050,7 @@
           ],
           "preview": "이름2님이 울트라 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
           "a11y": "bob, 안 본 찌르기, bob님이 콕 찔렀어요, 16:00",
@@ -2945,8 +2945,8 @@
       ],
       "rows": [
         {
-          "a11y": "한결, 안 본 찌르기, 한결님이 울트라 찔렀어요, 10월 27일",
-          "a11yPresence": "한결, 근무 중, 안 본 찌르기, 한결님이 울트라 찔렀어요, 10월 27일",
+          "a11y": "한결, 안 본 찌르기, 한결님이 울트라 찔렀어요, 00:00",
+          "a11yPresence": "한결, 근무 중, 안 본 찌르기, 한결님이 울트라 찔렀어요, 00:00",
           "avatar": null,
           "countBadge": null,
           "group": 0,
@@ -2962,11 +2962,11 @@
           ],
           "preview": "한결님이 울트라 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
-          "a11y": "ＡＢＣ, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 10월 27일",
-          "a11yPresence": "ＡＢＣ, 근무 중, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 10월 27일",
+          "a11y": "ＡＢＣ, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 00:00",
+          "a11yPresence": "ＡＢＣ, 근무 중, 안 본 찌르기, ＡＢＣ님이 콕 찔렀어요, 00:00",
           "avatar": "https://example.invalid/p/f0.png",
           "countBadge": null,
           "group": 1,
@@ -2981,7 +2981,7 @@
           ],
           "preview": "ＡＢＣ님이 콕 찔렀어요",
           "previewIsPoke": true,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         },
         {
           "a11y": "bob, 내가 콕 찔렀어요, 16:00",
@@ -3051,8 +3051,8 @@
       "pokes": [],
       "rows": [
         {
-          "a11y": "아잉 데모, 안 읽은 메시지 99+개, 전각 공백, 10월 27일",
-          "a11yPresence": "아잉 데모, 근무 중, 안 읽은 메시지 99+개, 전각 공백, 10월 27일",
+          "a11y": "아잉 데모, 안 읽은 메시지 99+개, 전각 공백, 00:00",
+          "a11yPresence": "아잉 데모, 근무 중, 안 읽은 메시지 99+개, 전각 공백, 00:00",
           "avatar": null,
           "countBadge": "99+",
           "group": 0,
@@ -3067,7 +3067,7 @@
           "pokeIDs": [],
           "preview": "전각 공백",
           "previewIsPoke": false,
-          "timeText": "10월 27일"
+          "timeText": "00:00"
         }
       ],
       "serverOrder": null,

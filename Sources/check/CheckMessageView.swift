@@ -199,7 +199,8 @@ enum MessagePanelLayout {
     /// 대화 줄(찌르기 기록 포함)의 **추정** 자연 높이(pt · v0.3.65). 말풍선·날짜 줄은 위 `conversationContentHeight(_:)` 의 산식을
     /// **그대로 빌린다**(한 줄짜리 타임라인으로 물어 바깥 padding 16 을 뺀다) — 두 산식이 갈리면 빈 회색 판이 생긴다.
     static func conversationContentHeight(lines: [MessageConversationLine],
-                                          textSize: CGFloat = ChatMarkdownText.baseSize) -> CGFloat {
+                                          textSize: CGFloat = ChatMarkdownText.baseSize,
+                                          reactions: [String: [ChatReactionChip]] = [:]) -> CGFloat {
         guard !lines.isEmpty else { return 0 }
         var total: CGFloat = 16   // 위아래 padding 8×2
         for (index, line) in lines.enumerated() {
@@ -209,6 +210,8 @@ enum MessagePanelLayout {
                 total += conversationContentHeight([.day(key: key, label: label)]) - 16
             case .bubble(let entry):
                 total += conversationContentHeight([.bubble(entry)], textSize: textSize) - 16
+                // 반응 칩 줄(맥 0.4.6) — 말풍선 밑 바깥 줄(행이 그리는 높이와 같은 산식 `ChatReactionLayout.rowsHeight`).
+                total += ChatReactionLayout.rowsHeight(reactions[MessageReactionState.key(entry.id)] ?? [])
             case .poke:
                 total += pokeLineHeight
             }
@@ -571,7 +574,8 @@ struct CheckMessageView: View {
             // (`conversationContentHeight(lines:)`)에 섞지 않는다 — 그 산식은 줄만 센다.
             let natural = max(
                 MessagePanelLayout.minShownConversationHeight,
-                MessagePanelLayout.conversationContentHeight(lines: lines, textSize: store.chatTextSize.pointSize)
+                MessagePanelLayout.conversationContentHeight(lines: lines, textSize: store.chatTextSize.pointSize,
+                                                             reactions: store.messageReactions.chips)
                     + (olderRow == nil ? 0 : MessagePanelLayout.olderRowHeight + 6)
             )
             MessageConversationView(
@@ -601,7 +605,12 @@ struct CheckMessageView: View {
                 // 다 들어가는가는 **틀 추정**으로 가른다(게으른 더미의 실측은 처음 몇 번 작게 나온다 — 그걸 믿으면 긴 대화도 열자마자 받는다).
                 fitsWithoutScrolling: natural <= cap,
                 // 사진 말풍선(2026-11-11)이 그림을 받고 크게 보기를 여는 문.
-                photoContext: store.messagePhotoContext
+                photoContext: store.messagePhotoContext,
+                // 이모지 반응(맥 0.4.6) — 칩은 받아 둔 값 그대로, 누르기 · 메뉴는 스토어 판정 한 곳(`canReactToMessage`).
+                reactions: store.messageReactions.chips,
+                canReact: { store.canReactToMessage($0) },
+                onReact: { entry, kind in store.tapMessageReactionChip(entry, kind: kind) },
+                onOpenReactionPicker: { store.openMessageReactionPicker($0) }
             )
             // 대화 글자 크기(0.4.5 ⌘+ · ⌘−) — 말풍선 본문 · 사진 설명이 이 값으로 그린다(위 틀 추정도 같은 값).
             .environment(\.chatTextSize, store.chatTextSize.pointSize)
@@ -609,6 +618,14 @@ struct CheckMessageView: View {
             .frame(maxWidth: .infinity)
             .background(conversationBackground)
             .overlay(alignment: .top) { ChatTextSizeNoticeView(notice: store.chatTextSizeNotice) }
+            // 반응 고르개(맥 0.4.6) — 대화 아래쪽 여섯 칸. 바깥을 누르거나 ⎋ 면 닫힌다.
+            .overlay {
+                if let picked = store.messageReactionPickerEntry {
+                    ChatReactionPicker(mine: ChatReactionRules.mine(store.messageReactionChips(picked)),
+                                       onPick: { store.pickMessageReaction($0) },
+                                       onClose: { store.closeMessageReactionPicker() })
+                }
+            }
         } else {
             emptyState
                 .frame(height: min(cap, MessagePanelLayout.emptyStateHeight))
@@ -720,6 +737,14 @@ struct MessageConversationView: View {
     var fitsWithoutScrolling: Bool = false
     /// 사진 말풍선(2026-11-11)이 그림을 받고 크게 보기를 여는 묶음. nil 이면 사진 자리표만 그린다(스냅샷 · 옛 호출부 — 기본값).
     var photoContext: MessagePhotoBubbleContext? = nil
+    /// 말 id(소문자) → 반응 칩(맥 0.4.6). 비면 칩 줄이 없다(옛 호출부 · 문 닫힘).
+    var reactions: [String: [ChatReactionChip]] = [:]
+    /// 그 말에 반응을 달 수 있는가(메뉴 [반응 달기] · 칩 누르기). nil 이면 아무 말에도 없다.
+    var canReact: ((MessageHistoryEntry) -> Bool)? = nil
+    /// 칩 누르기(내 칩 = 뗌).
+    var onReact: ((MessageHistoryEntry, ChatReactionKind) -> Void)? = nil
+    /// 메뉴 [반응 달기] → 고르개.
+    var onOpenReactionPicker: ((MessageHistoryEntry) -> Void)? = nil
 
     /// 맨 아래로 보낼 앵커. 마지막 말풍선 id 를 쓰지 않는 이유는 그 뒤의 아래 여백까지 보이게 하기 위해서다.
     private static let bottomAnchorID = "message-thread-bottom"
@@ -884,7 +909,10 @@ struct MessageConversationView: View {
                         ),
                         onReport: MessageBubbleReportRule.offersReport(for: entry) ? onReport.map { report in { report(entry) } } : nil,
                         rendersPlainText: rendersPlainText,
-                        photoContext: photoContext
+                        photoContext: photoContext,
+                        reactionChips: reactions[MessageReactionState.key(entry.id)] ?? [],
+                        onReact: canReact?(entry) == true ? onReact.map { react in { kind in react(entry, kind) } } : nil,
+                        onOpenReactionPicker: canReact?(entry) == true ? onOpenReactionPicker.map { open in { open(entry) } } : nil
                     )
                 case .poke(let entry):
                     // 말풍선이 아니다 — 답장·읽음 1·신고 메뉴 대상이 아니다(v0.3.65).
@@ -1256,12 +1284,32 @@ private struct MessageBubbleRow: View {
     var rendersPlainText: Bool = false
     /// 사진 말풍선(2026-11-11)의 그림 · 크게 보기 문. nil 이면 사진 자리표만 그린다.
     var photoContext: MessagePhotoBubbleContext? = nil
+    /// 말풍선 밑 반응 칩(맥 0.4.6). 비면 줄이 없다.
+    var reactionChips: [ChatReactionChip] = []
+    /// 칩 누르기. nil 이면 칩은 그리기만.
+    var onReact: ((ChatReactionKind) -> Void)? = nil
+    /// 우클릭 맨 위 [반응 달기]. nil 이면 메뉴에 없다.
+    var onOpenReactionPicker: (() -> Void)? = nil
     /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
     @Environment(\.chatTextSize) private var chatTextSize
 
     private var clockText: String { MessageThreadBuilder.clockText(entry.createdAt) }
 
+    /// 받은 말풍선의 칩 줄은 얼굴(20) + 사이(4)만큼 들여 말풍선과 줄을 맞춘다.
+    static let receivedChipIndent: CGFloat = 24
+
     var body: some View {
+        VStack(alignment: entry.isMine ? .trailing : .leading, spacing: ChatReactionLayout.gapAboveChips) {
+            bubbleLine
+            if !reactionChips.isEmpty {
+                ChatReactionChipRow(chips: reactionChips, isMine: entry.isMine, onTap: onReact)
+                    .padding(.leading, entry.isMine ? 0 : Self.receivedChipIndent)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: entry.isMine ? .trailing : .leading)
+    }
+
+    private var bubbleLine: some View {
         HStack(alignment: .bottom, spacing: 4) {
             if entry.isMine {
                 // 보낸 것: 왼쪽을 비우고 시각을 말풍선 **왼쪽**에 둔다(오른쪽 끝은 화면 가장자리다).
@@ -1332,16 +1380,21 @@ private struct MessageBubbleRow: View {
             // 사진의 우클릭 메뉴는 **사진 구조체가 든다**(`MessagePhotoBubble`) — 이 행의 메뉴 하나 계약(V0334)을 지킨다.
             photoBubble(photo)
         } else if let drawn = AingStickerArt.drawable(for: entry.body) {
-            if let onReport {
+            if onReport != nil || onOpenReactionPicker != nil {
                 stickerBubble(drawn.art)
                     .contextMenu {
+                        if let onOpenReactionPicker {
+                            Button(ChatReactionText.react, systemImage: GroupChatRowContextMenu.reactSymbol, action: onOpenReactionPicker)
+                        }
                         Button {
                             CheckPasteboard.copy(entry.body)
                         } label: {
                             Label(ChatBubbleMenuText.copy, systemImage: ChatBubbleMenuText.copySymbol)
                         }
-                        Button(role: .destructive, action: onReport) {
-                            Label(BlockReportText.reportMessageAction, systemImage: ChatBubbleMenuText.reportSymbol)
+                        if let onReport {
+                            Button(role: .destructive, action: onReport) {
+                                Label(BlockReportText.reportMessageAction, systemImage: ChatBubbleMenuText.reportSymbol)
+                            }
                         }
                     }
             } else {
@@ -1355,7 +1408,7 @@ private struct MessageBubbleRow: View {
     /// 사진 한 장 + (있으면) 설명 글 말풍선. 크기는 틀 높이 추정과 같은 규칙이다(`MessagePhotoLayout.bubbleSize`).
     private func photoBubble(_ photo: MessagePhotoAttachment) -> some View {
         VStack(alignment: entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
-            MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport)
+            MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker)
             if MessageBody.hasVisibleContent(entry.body) {
                 textBubble
             }
@@ -1367,6 +1420,13 @@ private struct MessageBubbleRow: View {
     ///
     /// ★ 보이스오버 문구는 **그림 안에** 있다(`AingStickerArt.labeledImage`). 여기서 `.accessibilityLabel` 로
     ///   붙이지 않는 이유는 그 실측이다 — 꾸밈용 그림에 건 라벨은 AX 요소가 없어 **버려진다**.
+    /// 글 말풍선 메뉴 맨 앞 [반응 달기](그룹 대화방과 같은 자리).
+    private var bubbleLeadingActions: [ChatBubbleMenuAction] {
+        guard let onOpenReactionPicker else { return [] }
+        return [ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
+                                     perform: { onOpenReactionPicker() })]
+    }
+
     private func stickerBubble(_ art: Image) -> some View {
         art
             .resizable()
@@ -1410,7 +1470,8 @@ private struct MessageBubbleRow: View {
                     shown: AingStickerText.preview(for: entry.body),
                     raw: entry.body,
                     isMine: entry.isMine,
-                    onReport: onReport
+                    onReport: onReport,
+                    leadingActions: bubbleLeadingActions
                 )
                 .fixedSize(horizontal: false, vertical: true)
             }

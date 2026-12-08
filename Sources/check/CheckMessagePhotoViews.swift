@@ -159,6 +159,8 @@ struct MessagePhotoBubble: View {
     var context: MessagePhotoBubbleContext?
     /// 받은 말풍선에만 들어온다(`MessageBubbleReportRule` — 대화 뷰가 거른다).
     var onReport: (() -> Void)? = nil
+    /// 우클릭 맨 위 [반응 달기](맥 0.4.6). nil 이면 메뉴에 없다.
+    var onReact: (() -> Void)? = nil
 
     private var size: CGSize { MessagePhotoLayout.bubbleSize(for: photo, isMine: entry.isMine) }
     private var failed: Bool { context?.state(for: photo.path) == .failed }
@@ -169,6 +171,9 @@ struct MessagePhotoBubble: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if let onReact {
+                Button(ChatReactionText.react, systemImage: GroupChatRowContextMenu.reactSymbol, action: onReact)
+            }
             Button { context?.open(entry, photo) } label: {
                 Label(MessagePhotoText.openLabel, systemImage: "arrow.up.left.and.arrow.down.right")
             }

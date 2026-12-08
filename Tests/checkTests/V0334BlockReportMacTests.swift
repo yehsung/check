@@ -404,10 +404,15 @@ private func brDrain() async {
         #expect(view.contains("onReport: MessageBubbleReportRule.offersReport(for: entry) ? onReport.map"),
                 "받은 말풍선만 고르는 판정을 대화 뷰가 안 지난다")
         let row = try #require(brRegion(view, from: "private struct MessageBubbleRow: View {", to: "// MARK: - 입력줄"))
-        // 그림 말풍선: SwiftUI 메뉴는 신고 문이 있을 때만 붙는다(내 그림에는 안 선다).
-        let guardRange = try #require(row.range(of: "if let onReport {"))
+        // 그림 말풍선: SwiftUI 메뉴는 신고 문이나 반응 문(맥 0.4.6)이 있을 때만 붙고, 메뉴 안의 [신고]는 신고 문이 있을 때만 선다
+        // (내 그림에는 신고가 안 선다 — 반응이 열려 있으면 [반응 달기] · [복사]만).
+        let guardRange = try #require(row.range(of: "if onReport != nil || onOpenReactionPicker != nil {"))
         let menuRange = try #require(row.range(of: ".contextMenu {"), "그림 말풍선에 우클릭 메뉴가 없다")
-        #expect(guardRange.lowerBound < menuRange.lowerBound, "우클릭 메뉴가 신고 갈래 밖에도 붙는다(내 말풍선에도 선다)")
+        #expect(guardRange.lowerBound < menuRange.lowerBound, "우클릭 메뉴가 신고 · 반응 갈래 밖에도 붙는다")
+        let stickerReportGuard = try #require(row.range(of: "if let onReport {", range: menuRange.upperBound..<row.endIndex),
+                                              "그림 메뉴 안의 [신고]가 신고 문 없이 선다(내 말풍선에도 선다)")
+        let stickerReportItem = try #require(row.range(of: "BlockReportText.reportMessageAction", range: menuRange.upperBound..<row.endIndex))
+        #expect(stickerReportGuard.lowerBound < stickerReportItem.lowerBound, "그림 메뉴의 [신고]가 신고 문 갈래 밖에 있다")
         #expect(row.contains("BlockReportText.reportMessageAction"))
         #expect(row.components(separatedBy: ".contextMenu {").count - 1 == 1)
         // 글자 말풍선(2026-11-03 대표 결정 "받은 말풍선도 드래그, 우클릭에 신고 유지"): 받은 것도 내 것도 고를 수 있는 글자 뷰이고,

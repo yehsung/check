@@ -1183,6 +1183,8 @@ extension WorkTimerStore {
         myTeamInviteCode = nil
         // 그룹 목록 · 현황 원본 · 공개 목록 · 요청도 계정의 것이다(고른 그룹 영속값은 계정 키라 남긴다).
         resetGroupState()
+        // 1:1 반응(맥 0.4.6)도 계정의 것이다 — 칩 · 닫힘까지 걷는다(다음 사람은 다시 묻는다).
+        messageReactions.reset()
         // 가입 화면 센터 선택도 계정에 묶인 입력이다. 남기면 다음 사람이 가입 폼을 열었을 때 앞 사람이
         // 고른 칸이 이미 눌려 있어, 아무것도 안 고르고도 가입 버튼이 살아 있다(미선택 게이트가 무력화된다).
         signupCenter = nil

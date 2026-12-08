@@ -120,6 +120,8 @@ final class WorkTimerStore {
     let groupState = GroupStoreState()
     /// 그룹 대화방(그룹 개편 M4 화면 2 — WorkTimerStoreGroupChat). 상태는 따로 두어 스토어 본문에 칸을 흩지 않는다.
     let groupChat = GroupChatState()
+    /// 1:1 이모지 반응(맥 0.4.6) — 흐름은 `WorkTimerStoreMessageReactions.swift`.
+    let messageReactions = MessageReactionState()
     /// 순위 그룹/전체(그룹 개편 M4 화면 2 — WorkTimerStoreGroupRank). 범위 선택 · 내 순위 스위치.
     let groupRank = GroupRankState()
     /// 가입 · 로그인 · 첫 로그인 한 번 묻기(그룹 개편 M4 화면 2 — WorkTimerStoreGroupAccount).

@@ -143,6 +143,11 @@ extension WorkTimerStore {
                 if messageOlderAvailable != true { messageOlderAvailable = true }
                 // 사진 칸(2026-11-11 — 맥 0.3.86)도 배운다: 이 쪽이 머리와 겹친 줄(머리가 이겨 지난 쪽에서 빠진다)의 사진도 그려지게.
                 absorbMessagePhotoMeta(page.entries, peer: peer)
+                // 〔맥 0.4.6 반응〕 받은 지난 쪽 말의 반응(100개씩 — 계약 §3-2 '지난 쪽'). 문이 닫혀 있으면 요청 0.
+                if messageReactOpen {
+                    let reactionIDs = page.entries.map(\.id)
+                    Task { @MainActor [weak self] in await self?.refreshMessageReactions(peerID: peer, ids: reactionIDs) }
+                }
                 // 붙인 뒤 위에 맞출 줄 — 붙이기 **직전** 화면 맨 위의 메시지(그 사이 머리가 바뀌었을 수 있다).
                 let anchorID = selectedConversationMessages.first?.id
                 let older = messageOlderPages[peer] ?? []

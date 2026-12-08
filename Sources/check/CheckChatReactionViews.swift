@@ -15,6 +15,35 @@ enum ChatReactionLayout {
     static let pickerCell: CGFloat = 34
     static let pickerEmoji: CGFloat = 19
     static let closeLabel = "닫기"
+
+    /// 칩 한 알의 **추정** 폭(가로 여백 8×2 + 그림 16 + 사이 3 + 숫자 자리 6.5씩) — 틀 높이 추정용(행은 실측으로 그린다).
+    static func estimatedChipWidth(_ chip: ChatReactionChip) -> CGFloat {
+        35 + 6.5 * CGFloat(String(chip.count).count)
+    }
+
+    /// 칩 줄 수(가로 `maxRowWidth` 안에서 줄바꿈 — `ChatReactionChipFlow` 와 같은 담기).
+    static func rowCount(_ chips: [ChatReactionChip]) -> Int {
+        guard !chips.isEmpty else { return 0 }
+        var rows = 1
+        var width: CGFloat = 0
+        for chip in chips {
+            let chipWidth = estimatedChipWidth(chip)
+            if width > 0, width + chipSpacing + chipWidth > maxRowWidth {
+                rows += 1
+                width = chipWidth
+            } else {
+                width += (width > 0 ? chipSpacing : 0) + chipWidth
+            }
+        }
+        return rows
+    }
+
+    /// 말풍선 밑 칩 줄이 더하는 높이(칩이 없으면 0) — 1:1 틀 높이 추정이 쓴다.
+    static func rowsHeight(_ chips: [ChatReactionChip]) -> CGFloat {
+        let rows = rowCount(chips)
+        guard rows > 0 else { return 0 }
+        return gapAboveChips + CGFloat(rows) * chipHeight + CGFloat(rows - 1) * chipSpacing
+    }
 }
 
 /// 칩 줄 — 가로 `maxRowWidth` 안에서 줄바꿈(오른쪽 맞춤이면 줄마다 오른쪽부터).

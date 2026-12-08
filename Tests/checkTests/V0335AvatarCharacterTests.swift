@@ -478,7 +478,13 @@ private func avFetches(_ host: String) -> Int {
         // 결과는 얼굴 규칙(12-06)대로 캐릭터(HillDuelCharacterFace)라 이 셈에 없다. 아래 `hillDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 아잉 박치기 축구 1:1 로비 칸(BumpSoccerDuelPanel.swift)이 세 자리를 더했다(신청할 사람 줄 · 받은 신청 · 보낸 신청). 65 + 3 — 판 무대 ·
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
-        #expect(avatars.count == 68, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
+        // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
+        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
+        #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
+        #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
+            && $0.text.contains("characterHint: person.character") } == true, "누른 사람 줄이 그 사람 id · 사진 · 착용값을 안 넘긴다")
         let settingsFaces = avatars.filter { $0.file == "CheckSettingsChrome.swift" || $0.file == "CheckSettingsView.swift" }
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },

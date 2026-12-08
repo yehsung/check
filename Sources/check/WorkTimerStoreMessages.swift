@@ -359,6 +359,8 @@ extension WorkTimerStore {
         clearOlderMessages()
         // 사진(2026-11-11)도 이 화면의 것이다 — 사진 칸 · 고른 사진 · 크게 보기를 걷는다(그림 캐시는 경로 열쇠라 남는다 — 로그아웃이 지운다).
         clearMessagePhotoConversation()
+        // 반응(맥 0.4.6)도 이 화면의 것이다 — 받아 둔 칩 · 고르개 · 날아가던 읽기를 버린다.
+        clearMessageReactions()
         // 신고·차단 시트(v0.3.34)도 이 화면의 것이다 — 떠나면 걷는다(레일 · [뒤로] · 다른 패널이 전부 이 문을 지난다).
         // 남기면 다음에 연 **다른 사람의 대화** 자리에 앞사람 시트가 선다(수리 전 실측). 보내던 신고는 결과 한 줄로 돌아온다.
         dismissBlockReportSheet(on: .message)
@@ -390,6 +392,8 @@ extension WorkTimerStore {
         }
         selectedMessagePeerID = peerUserID
         messageDraft = ""
+        // 앞사람과의 반응(맥 0.4.6)은 뒷사람 대화의 것이 아니다.
+        clearMessageReactions()
         // 앞사람과의 이전 대화(2026-11-11)는 뒷사람 화면의 것이 아니다 — 비우고 날아가던 조회도 버린다.
         clearOlderMessages()
         // 앞사람에게서 받은 전송 결과 문구도 함께 내린다 — 다른 대화 위에 남으면 무엇에 대한 말인지 알 수 없다.
@@ -487,6 +491,8 @@ extension WorkTimerStore {
             if messageHistoryFailed { messageHistoryFailed = false }
             // 새 이력이 왔다 — 지금 보이는 대화에 서버 기준 안 읽은 말이 있으면 읽음으로 올린다(새 메시지 도착 포함).
             evaluateMessageReadMarking()
+            // 〔맥 0.4.6 반응〕 열린 대화의 이력이 올 때마다 최근 100개의 반응을 읽는다(계약 §3-2 — 문이 닫혀 있으면 요청 0).
+            scheduleOpenMessageReactionsRefresh()
             // ★★ **이 응답으로 대화 상대를 바꾸지 마라. 아래 코드를 다시 넣지 마라.** (2026-09-11 지적)
             //
             //   v0.2.50 까지 여기 이런 두 갈래가 있었다:

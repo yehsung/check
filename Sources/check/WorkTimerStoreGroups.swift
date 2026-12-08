@@ -430,11 +430,15 @@ extension WorkTimerStore {
         guard currentTeamID != teamID else { return true }
         mirrorSelectedGroup(row, goalWriteGeneration: teamGoalWriteGeneration)
         await refreshTeamStatus()
+        // 내 주간 목표(A48 12-08) — 고른 그룹이 바뀌면 그 그룹 기준으로 다시 읽는다(고리의 '그룹 목표' 갈래).
+        refreshPersonalWeeklyGoalIfStale()
         return true
     }
 
     /// 모드가 group → legacy 로 되돌아갔을 때(되돌리기) 그룹 상태를 접는다. 다음 확정은 지금 길(첫 팀 하나)이 한다.
     func dropGroupListForLegacy() {
+        // 내 주간 목표(A48 12-08)는 group 모드의 것이다 — legacy 로 돌아가면 받아 둔 값을 비운다(고리는 지금 규칙).
+        resetPersonalWeeklyGoalState()
         groupState.list = nil
         groupState.board = nil
         groupBoardReceivedAt = nil

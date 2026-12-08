@@ -2273,10 +2273,22 @@ private struct HeaderGoalSection: View {
     }
 
     var body: some View {
-        if store.showsPersonalHome {
+        // 내 주간 목표(A48 12-08): 고리 목표는 공용 표 한 곳(`WeeklyGoalRules.ringGoal`). 못 받음 · 서버 스위치 꺼짐(출시)은 `.current` —
+        // 아래 첫 갈래가 지금 화면 그대로다.
+        switch store.personalWeeklyGoalRing {
+        case .current:
+            if store.showsPersonalHome {
+                personalCaption
+            } else {
+                goalBody(goalSeconds: store.teamGoalSeconds, personalHours: nil)
+            }
+        case let .personal(hours):
+            goalBody(goalSeconds: hours * 3600, personalHours: hours)
+        case let .group(hours):
+            goalBody(goalSeconds: hours * 3600, personalHours: nil)
+        case .none:
+            // 고리 없음(퍼센트 · '/ N시간' 없음 — 60 · 1 로 채우지 않는다) — 그룹 없는 사람의 지금 줄과 같다.
             personalCaption
-        } else {
-            goalBody
         }
     }
 
@@ -2299,9 +2311,10 @@ private struct HeaderGoalSection: View {
     /// 연필을 보이는가. 켜는 날 전(legacy)은 지금처럼 늘(팀원 누구나), group 모드는 그룹장 · 부그룹장만(PR-04 — 스토어 판정 한 곳).
     private var canEditGoal: Bool { store.canEditSelectedGroupGoal }
 
-    private var goalBody: some View {
+    /// - Parameter personalHours: 고리가 **내 목표**일 때 그 시간(연필 대신 '내 목표' 표 — 내 목표는 설정에서 고친다). 그룹 목표면 nil.
+    private func goalBody(goalSeconds: Int, personalHours: Int?) -> some View {
         let worked = store.myLiveWeeklySeconds
-        let goalSeconds = store.teamGoalSeconds
+        let canEditGoal = personalHours == nil && self.canEditGoal
         let goal = TeamWeeklyGoal(workedSeconds: worked, goalSeconds: goalSeconds)
         // 편집 행은 캡션 아래로만 자란다(상단 앵커 원칙 — 위 콘텐츠를 밀지 않는다).
         return VStack(spacing: 8) {
@@ -2352,6 +2365,8 @@ private struct HeaderGoalSection: View {
                         HeaderCaptionIconButton(icon: "pencil", help: "주간 목표 수정", isActive: isEditingGoal) {
                             toggleEditing()
                         }
+                    } else if let personalHours {
+                        PersonalGoalCaptionTag(hours: personalHours)
                     }
                 }
                 // 연필이 없는 줄(그룹원 — PR-04)도 연필 줄과 같은 높이(18pt)를 지킨다 — 그룹을 바꿀 때 헤더가 튀지 않게.
@@ -2360,6 +2375,23 @@ private struct HeaderGoalSection: View {
             if isEditingGoal, canEditGoal {
                 goalEditor
             }
+        }
+    }
+
+    /// 고리가 내 목표일 때 연필 자리의 작은 표(A48 12-08). 글은 공용 `WeeklyGoalText.personalCaption`("내 목표 · 주 N시간")을
+    /// 말풍선 · 읽어 주기로 싣고, 줄에는 '내 목표'만 — 캡션 줄 폭(292pt)을 연필(18pt)보다 크게 늘리지 않으려고.
+    private struct PersonalGoalCaptionTag: View {
+        let hours: Int
+
+        var body: some View {
+            Text("내 목표")
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.accent)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(height: 18)
+                .checkTooltip(WeeklyGoalText.personalCaption(hours))
+                .accessibilityLabel(WeeklyGoalText.personalCaption(hours))
         }
     }
 

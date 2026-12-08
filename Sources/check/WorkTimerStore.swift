@@ -365,6 +365,8 @@ final class WorkTimerStore {
             refreshAppUserCharactersIfStale()
             // 팀원이 바꾼 주간 목표/이름/역할/참여코드를 팝오버 열 때 60초 스로틀로 재조회해 반영한다.
             refreshTeamMetaIfStale()
+            // 내 주간 목표(A48 12-08) — 1분에 한 번 넘지 않게(서버 셈 함수가 하루씩 일곱 번 돈다) · 그룹을 바꿨으면 바로. legacy 는 0번.
+            refreshPersonalWeeklyGoalIfStale()
             // 오목 받은 신청을 60초 스로틀로 한 번 본다(v0.3.27) — 창이 안 보일 때의 확인 시점 중 하나다.
             // v0.3.30 부터 근무 밖에서도 신청이 오므로 팝오버 배너·메뉴바 점의 신선도가 이 한 줄에 기댄다.
             gomoku.refreshInboxIfStale()
@@ -1521,6 +1523,33 @@ final class WorkTimerStore {
     var signedInDevicesNoticeIsError = false
     /// 늦게 온 옛 목록이 새 목록을 덮지 않게 하는 차례 번호.
     @ObservationIgnored var signedInDevicesSerial = 0
+
+    // MARK: 내 주간 목표(A48 12-08) — 로직은 `WorkTimerStorePersonalWeeklyGoal.swift`, 저장 프로퍼티만 여기
+
+    /// 받아 둔 `my_weekly_goal` 응답(못 받음 · 함수 없음이면 nil — 고리는 지금 규칙).
+    var personalWeeklyGoal: PersonalWeeklyGoal?
+    /// 서버에 함수가 없다(404 · PGRST202). 설정 줄을 숨긴다 — 다음 부르는 때에 다시 묻는다.
+    var personalWeeklyGoalMissing = false
+    /// 근무 › 내 주간 목표(하위 화면).
+    var showsWeeklyGoalInSettings = false
+    /// 하위 화면 고르개 값(1~168). [저장] 전엔 서버에 쓰지 않는다.
+    var personalWeeklyGoalDraft = 40
+    var personalWeeklyGoalSaving = false
+    var personalWeeklyGoalNotice: String?
+    var personalWeeklyGoalNoticeIsError = false
+    /// 디버그 빌드의 '켠 뒤 미리 보기'(서버 스위치가 꺼져 있어도 설정 줄 · 고리를 켠 뒤 모습으로). 출시 빌드 · 시험은 거짓(시험은 직접 켠다).
+    @ObservationIgnored var weeklyGoalPreview: Bool = {
+        #if DEBUG
+        return !CheckPanelVisibility.isRunningTests
+        #else
+        return false
+        #endif
+    }()
+    /// 늦게 온 옛 읽기가 저장 뒤 값을 덮지 않게 하는 차례 번호.
+    @ObservationIgnored var personalWeeklyGoalSerial = 0
+    /// 마지막 읽기 시각 · 그때의 고른 그룹(팝오버 열기는 1분에 한 번 · 그룹이 바뀌면 바로).
+    @ObservationIgnored var personalWeeklyGoalReadAt: Date = .distantPast
+    @ObservationIgnored var personalWeeklyGoalReadTeamID: String?
 
     /// 미션 보상 연출 싱크. onReactionTrigger 와 **따로 둔 이유**: 그쪽은 `shouldBeVisible` 게이트를 지나므로
     /// 캐릭터를 숨긴 사용자에게는 아무것도 안 뜬다. 보상은 서버가 재화를 이미 올렸고 되돌릴 수 없으므로
@@ -4802,6 +4831,8 @@ extension WorkTimerStore {
         // 로그인한 기기(A45 12-08)도 계정에 묶인다. 그리고 맥 기기 등록 장부를 푼다(계약 맥 몫 필수 ①) — 같은 실행에서 다시 로그인하면
         // 그 로그인으로 다시 등록해야 줄의 로그인 고리가 새 로그인을 가리킨다(안 풀면 목록에 '로그아웃됨'으로 보이고 원격으로 빼도 안 끊긴다).
         resetSignedInDevicesState()
+        // 내 주간 목표(A48 12-08)도 계정에 묶인다.
+        resetPersonalWeeklyGoalState()
         macDeviceRegistration.settledUserID = nil
         macDeviceRegistration.lastAttemptUserID = nil
         macDeviceRegistration.lastAttemptAt = .distantPast

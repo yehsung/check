@@ -353,7 +353,11 @@ extension WorkTimerStore {
                 handleTeamChatSignal()
             case .teamSignal:
                 // 내 그룹 이름 · 목표 · 역할 · 구성이 바뀜(계약 §5-1) — 메타를 다시 읽는다(group 모드는 그룹 목록 확정 길).
-                Task { @MainActor [weak self] in await self?.refreshTeamMeta() }
+                Task { @MainActor [weak self] in
+                    await self?.refreshTeamMeta()
+                    // 내 주간 목표(A48 12-08) — 그룹 목표가 바뀌었을 수 있다(고리의 그룹 목표 · 그룹 수).
+                    self?.loadPersonalWeeklyGoal()
+                }
             case .appConfigSignal:
                 // 운영이 판 기준 · 모드를 바꿈(계약 §5-1 · §7-2) — 막기 판정 · 부트를 곧바로 다시 묻는다(WorkTimerStoreBootstrap).
                 handleAppConfigSignal()

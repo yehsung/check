@@ -51,7 +51,7 @@ class NowWidgetSnapshotSink(
             var next = snapshot
             if (characterID != null) next = next.copy(characterID = characterID)
             if (card != null) {
-                next = next.copy(me = meOf(card), scope = scopeOf(card, group))
+                next = next.copy(me = meOf(card), scope = scopeOf(card, group, hasMembership))
             } else if (noTeam) {
                 next = next.copy(me = noTeamMe, scope = WidgetSnapshot.Scope.legacyNoTeam)
             } else if (isNoTeamMark(next) && (hasMembership || settling || group)) {
@@ -140,10 +140,14 @@ class NowWidgetSnapshotSink(
             status = workState(card),
         )
 
-        /** 내 카드를 쓴 범위: legacy = null(판 9 뜻 — 같은 바이트) · group 은 고른 그룹이 있으면(목표 있는 카드) group, 없으면 personal. */
-        fun scopeOf(card: NowMyCard, groupMode: Boolean): WidgetSnapshot.Scope? = when {
+        /**
+         * 내 카드를 쓴 범위: legacy = null(판 9 뜻 — 같은 바이트) · group 은 고른 그룹이 있으면 group, 없으면 personal.
+         * 〔판 14 · A48〕 범위는 소속으로만 가른다(전에는 '목표 있는 카드'로 갈랐다 — 그때는 둘이 같았다). 그룹 없이 내 목표만 있는 사람은
+         * personal 범위 + 목표 시간(계약 7절 '위젯 스냅숏').
+         */
+        fun scopeOf(card: NowMyCard, groupMode: Boolean, hasMembership: Boolean): WidgetSnapshot.Scope? = when {
             !groupMode -> null
-            card.hasGoal -> WidgetSnapshot.Scope.group
+            hasMembership -> WidgetSnapshot.Scope.group
             else -> WidgetSnapshot.Scope.personal
         }
 

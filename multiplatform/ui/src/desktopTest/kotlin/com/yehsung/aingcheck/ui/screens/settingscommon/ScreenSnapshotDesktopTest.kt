@@ -182,6 +182,44 @@ class ScreenSnapshotDesktopTest {
     @Test fun signedInDevicesLight() = signedInDevices(false)
     @Test fun signedInDevicesDark() = signedInDevices(true)
 
+    /**
+     * 〔판 14 · A48〕 설정 > 내 주간 목표, 디버그 빌드 미리 보기(스위치 꺼짐): 미리 보기 한 줄 · 설명 · 한 주에 30시간 고르개 · [저장](같은 값이라 잠김) ·
+     * [내 목표 없애기]. 기준선 = 내 목표 31시간(고르개 숫자만 바뀐다). 목표 없음 모습(그룹 목표 20 에서 시작 · '지금은 내 목표가 없어요' ·
+     * [내 목표 없애기] 없음)은 누름 시험(A48WeeklyGoalDesktopTest)이 잰다. 두 모드는 색만 다르다.
+     */
+    private fun weeklyGoal(dark: Boolean) {
+        val set = ScreenScenes.weeklyGoal(ScreenScenes.A48_OFF_30, preview = true)
+        val other = ScreenScenes.weeklyGoal(ScreenScenes.A48_OFF_30.replace("\"goal_hours\":30", "\"goal_hours\":31"), preview = true)
+        check(31 == other.goal?.goalHours) { "기준선 응답을 못 바꿨다" }
+        check(
+            "screens/settingscommon", "a48-weekly-goal-${theme(dark)}", WEEKLY_GOAL_H,
+            scene(dark, WEEKLY_GOAL_H) { WeeklyGoalScene(set, it) },
+            scene(dark, WEEKLY_GOAL_H) { WeeklyGoalScene(other, it) },
+        )
+    }
+
+    @Test fun weeklyGoalLight() = weeklyGoal(false)
+    @Test fun weeklyGoalDark() = weeklyGoal(true)
+
+    /**
+     * 〔판 14 · A48〕 출시 빌드 · 서버 스위치 꺼짐(운영 지금): 내 주간 목표를 받아 둔 설정 화면은 지금 설정 화면과 **한 점도 다르지 않다** — 같은 골든
+     * `settings-light` · `settings-dark` 에 댄다. 응답을 정말 받았는지 먼저 잰다(안 받았으면 이 시험은 아무것도 재지 않는다).
+     */
+    private fun settingsWithWeeklyGoalOff(dark: Boolean) {
+        val probe = ScreenScenes.me(settings = true, weeklyGoal = ScreenScenes.A48_OFF_30)
+        val held = assertNotNull(probe.weeklyGoal?.goal, "my_weekly_goal 을 받지 못했다")
+        assertFalse(held.enabled)
+        assertEquals(30, held.goalHours, "내 목표를 정해 둔 계정이어도")
+        check(
+            "screens/settingscommon", "settings-${theme(dark)}", SETTINGS_H,
+            scene(dark, SETTINGS_H) { SettingsScene(probe, AingAppearanceMode.Dark, notifications, it) },
+            scene(dark, SETTINGS_H) { SettingsScene(probe, AingAppearanceMode.Light, notifications, it) },
+        )
+    }
+
+    @Test fun settingsWithWeeklyGoalOffLooksLikeTodayLight() = settingsWithWeeklyGoalOff(false)
+    @Test fun settingsWithWeeklyGoalOffLooksLikeTodayDark() = settingsWithWeeklyGoalOff(true)
+
     /** 차단한 사람 두 명. 기준선 = 한 명(줄 하나가 빠진다). */
     @Test
     fun blockedPeopleLight() {
@@ -277,6 +315,7 @@ class ScreenSnapshotDesktopTest {
         const val FEEDBACK_H = 1000
         const val BLOCKED_H = 300
         const val DEVICES_H = 420
+        const val WEEKLY_GOAL_H = 330
         const val PRIMER_H = 820
     }
 }

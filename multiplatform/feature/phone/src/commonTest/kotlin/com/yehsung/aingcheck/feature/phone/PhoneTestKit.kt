@@ -260,6 +260,8 @@ class PhoneHarness(
     initialPrefs: Map<String, Any> = emptyMap(),
     /** 벽시계 타이머(지금 탭 60초 · 〔판 10〕 서버 문 5분). 기본은 끔 — 타이머를 재는 시험만 켜고 가상 시간을 조금씩 민다. */
     runsTimers: Boolean = false,
+    /** 〔판 14 · A48〕 내 주간 목표(null = 읽지 않는 조립 — 기본). false = 출시 빌드 · true = 디버그 미리 보기. */
+    weeklyGoalPreview: Boolean? = null,
     route: (RecordedRequest) -> Reply? = { null },
 ) {
     /** 시험이 고르는 응답(없으면 로그인 기본 응답). */
@@ -309,6 +311,7 @@ class PhoneHarness(
         collation = NaturalKoNameCollation,
         drawableCharacters = DrawableCharacterSource.of(drawableCharacters),
         knownCharacterIDs = drawableCharacters,
+        weeklyGoalPreview = weeklyGoalPreview,
     )
     val app = PhoneAppModel(env)
     private var mark = 0

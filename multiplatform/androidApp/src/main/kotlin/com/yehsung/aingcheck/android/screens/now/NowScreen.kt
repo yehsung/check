@@ -372,9 +372,10 @@ private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: S
                 Box(Modifier.padding(16.dp)) {
                     val card = store.myCard(now)
                     // 〔판 10〕 group 의 목표 머리 '주말 스터디 목표 · 1인당 주 20시간'(B안 ①) — 그룹 화면 문이 열렸고 목표가 있을 때만.
-                    val goalCaption = store.membership?.takeIf { groupsOpen && card?.hasGoal == true }?.let { NowText.groupGoalCaption(it.teamName, it.goalHours) }
+                    // 〔판 14 · A48〕 고리가 내 목표면 "내 목표 · 주 30시간"이고 그룹 목표 연필은 숨긴다(내 목표는 설정에서 — NowStore.goalCaption · showsGoalEdit).
+                    val goalCaption = if (groupsOpen) store.goalCaption(card) else null
                     when {
-                        card != null -> StatusCard(card, characterID, store.myStreakDays, onEditGoal, canEditGoal = store.canEditGoal, goalCaption = goalCaption)
+                        card != null -> StatusCard(card, characterID, store.myStreakDays, onEditGoal, canEditGoal = store.showsGoalEdit, goalCaption = goalCaption)
                         store.myCardLoadState == NowLoadState.failed ->
                             LoadFailureRow(NowText.statusUnavailableTitle, store.isRefreshing, retry = { store.refresh() })
                         else -> LoadingRow()

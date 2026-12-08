@@ -194,6 +194,9 @@ class AppContainer(
                 },
                 // 〔판 14 · A45〕 '로그인한 기기' 줄에 보일 이 폰 값(사용자가 정한 기기 이름 · 모델 · 안드로이드 판). 시험 프로세스는 보내지 않는다.
                 deviceDescriber = if (runningTests.isRunningTests) null else { { AndroidDeviceDescription.read(app) } },
+                // 〔판 14 · A48〕 내 주간 목표 — 출시 빌드는 서버 스위치를 따르고(꺼져 있으면 지금 그대로), 디버그 빌드만 꺼져 있어도 설정 줄 · 미리 보기 고리.
+                // 시험 프로세스는 읽지 않는다(판 13 과 같은 호출).
+                weeklyGoalPreview = if (runningTests.isRunningTests) null else com.yehsung.aingcheck.android.BuildConfig.DEBUG,
             ),
         )
     }

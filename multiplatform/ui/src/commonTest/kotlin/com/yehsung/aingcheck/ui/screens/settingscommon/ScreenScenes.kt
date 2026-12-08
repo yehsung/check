@@ -164,6 +164,9 @@ object ScreenScenes {
         feedbackThreads: String? = null,
         /** 〔판 14 · A45〕 my_devices 응답(null = 함수 없음 → 404 · 메뉴 숨김). 주면 로그인 뒤 한 번 받아 둔다. [A45_DEVICES]. */
         myDevices: String? = null,
+        /** 〔판 14 · A48〕 my_weekly_goal 응답(null = 설정 줄을 모르는 조립 — 지금 설정 화면). 주면 받아 둔 한 벌을 `weeklyGoal` 로 잇는다. */
+        weeklyGoal: String? = null,
+        weeklyGoalPreview: Boolean = false,
     ): MeStore {
         lateinit var store: MeStore
         runTest {
@@ -173,6 +176,7 @@ object ScreenScenes {
                     r.rpcName == "register_device_fcm" -> REGISTER_OK
                     feedbackThreads != null && r.rpcName == "feedback_threads" -> feedbackThreads
                     myDevices != null && r.rpcName == "my_devices" -> myDevices
+                    weeklyGoal != null && r.rpcName == "my_weekly_goal" -> weeklyGoal
                     // 장면 폴더(_me-settings)의 공개 설정 — 이 조립은 장면 하나(me)만 고르므로 바늘로 직접 집는다.
                     r.path == "/rest/v1/profiles" && r.query.any { it.second.contains("minigame_public") } ->
                         DemoFixture("me/_me-settings/rest.profiles.get@select=minigame_public.json").read()
@@ -201,6 +205,13 @@ object ScreenScenes {
             if (myDevices != null) {
                 store.loadSignedInDevices()
                 advanceUntilIdle()
+            }
+            if (weeklyGoal != null) {
+                val goal = com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore(h.context, h.storeScope, weeklyGoalPreview)
+                goal.load(null)
+                advanceUntilIdle()
+                check(goal.goal != null) { "my_weekly_goal 을 받지 못했다 — 장면이 아무것도 재지 않는다" }
+                store.weeklyGoal = goal
             }
             if (settings) {
                 store.loadSettings()
@@ -252,6 +263,38 @@ object ScreenScenes {
     val A45_DEVICES_TWO = """{"status":"ok","devices":[$a45Android,$a45Mac]}"""
     /** 맥을 뺀 뒤(누름 시험의 다시 읽기). */
     val A45_DEVICES_NO_MAC = """{"status":"ok","devices":[$a45Android,$a45IPhone]}"""
+
+    // ---------------------------------------------------------------- 판 14 · A48 내 주간 목표(운영 12-08 08:33 · 스위치 꺼짐)
+    /** 내 주간 목표 장면 하나: [response] 를 받은 WeeklyGoalStore(설정 화면은 [preview] 일 때 디버그 빌드 모습). */
+    fun weeklyGoal(response: String, preview: Boolean): com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore {
+        lateinit var store: com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore
+        runTest {
+            val h = ScreenHarness(this, DemoFixtures(DemoFixtures.me), scenario = "me")
+            h.override = { r -> if (r.rpcName == "my_weekly_goal") response else if (r.rpcName == "register_device_fcm") REGISTER_OK else null }
+            h.signIn()
+            advanceUntilIdle()
+            store = com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore(h.context, h.storeScope, preview)
+            store.load(null)
+            advanceUntilIdle()
+            check(store.goal != null) { "my_weekly_goal 을 받지 못했다" }
+        }
+        return store
+    }
+
+    private const val a48Group = """{"source":"group","goal_hours":20,"team_id":"g-1","team_name":"주말 스터디","name_hidden":false}"""
+    private const val a48Groups = """[{"team_id":"g-1","name":"주말 스터디","name_hidden":false,"role":"owner","weekly_goal_hours":20,"joined_at":"2026-09-01T00:00:00+00:00"}]"""
+    private fun a48(enabled: Boolean, goal: Int?, whenOn: String) =
+        """{"status":"ok","enabled":$enabled,"goal_hours":${goal ?: "null"},"goal_updated_at":null,"effective":$a48Group,"effective_when_on":$whenOn,""" +
+            """"groups":$a48Groups,"week_start":"2026-09-14","week_seconds":36000,"today_seconds":7200,"is_working":false,"working_since":null,"stale":false,"server_now":"2026-09-17T05:05:00+00:00"}"""
+
+    /** 운영 지금(스위치 꺼짐) · 내 목표 30시간을 정해 둔 시험 계정 — 고리는 그룹 20, 켠 뒤면 내 30. */
+    val A48_OFF_30 = a48(false, 30, """{"source":"personal","goal_hours":30,"team_id":null,"team_name":null,"name_hidden":false}""")
+    /** 운영 지금(스위치 꺼짐) · 내 목표 없음. */
+    val A48_OFF_NONE = a48(false, null, a48Group)
+    /** 켠 뒤 · 내 목표 30시간. */
+    val A48_ON_30 = a48(true, 30, """{"source":"personal","goal_hours":30,"team_id":null,"team_name":null,"name_hidden":false}""").replace(
+        """"effective":$a48Group""", """"effective":{"source":"personal","goal_hours":30,"team_id":null,"team_name":null,"name_hidden":false}""",
+    )
 
     // ---------------------------------------------------------------- 판 14 · B15 제보 답장 이력(데모 제보 셋 fb03 · fb02 · fb01 — me/rpc.feedback_list.json)
     const val FB02 = "d0000000-0000-4000-8000-00000000fb02"
@@ -386,6 +429,11 @@ fun FeedbackScene(store: MeStore, modifier: Modifier) {
 @Composable
 fun SignedInDevicesScene(store: MeStore, modifier: Modifier) {
     SignedInDevicesScreen(store, confirmSignOut = {}, modifier = modifier, scrollable = false)
+}
+
+@Composable
+fun WeeklyGoalScene(store: com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore, modifier: Modifier) {
+    WeeklyGoalScreen(store, modifier, scrollable = false)
 }
 
 @Composable

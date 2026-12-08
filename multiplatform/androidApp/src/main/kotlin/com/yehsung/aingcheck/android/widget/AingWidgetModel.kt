@@ -328,7 +328,8 @@ sealed interface AingWidgetMyTodayState {
                 null -> if (me.goalHours <= 0) NoTeam else Me(AingWidgetMe(me, snapshot.generatedAt, at))
                 AingWidgetInput.Scope.legacyNoTeam -> NoTeam
                 // 〔판 10 · WP-15〕 group 개인 — 0시간이어도 소속 없음이 아니다. 오늘 · 이번 주를 목표 없이(PR-04).
-                AingWidgetInput.Scope.personal -> Me(AingWidgetMe(me, snapshot.generatedAt, at, hasGoal = false))
+                // 〔판 14 · A48〕 그룹 없이 내 주간 목표가 있으면(스위치가 켜진 뒤) 그 목표로 고리를 그린다 — 쓰는 쪽은 목표가 없으면 0 을 싣는다.
+                AingWidgetInput.Scope.personal -> Me(AingWidgetMe(me, snapshot.generatedAt, at, hasGoal = me.goalHours > 0))
                 // 고른 그룹 목표. 목표 칸이 비었으면(쓰는 쪽은 1 이상만 싣는다) 지어낸 1시간 고리 대신 목표 없이 그린다.
                 AingWidgetInput.Scope.group -> Me(AingWidgetMe(me, snapshot.generatedAt, at, hasGoal = me.goalHours > 0))
             }

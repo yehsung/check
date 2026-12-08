@@ -47,6 +47,7 @@ import com.yehsung.aingcheck.android.screens.rankings.RankingsRouteScreen
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.android.screens.settings.BlockedPeopleRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.SignedInDevicesRouteScreen
+import com.yehsung.aingcheck.ui.screens.settingscommon.WeeklyGoalScreen
 import com.yehsung.aingcheck.android.screens.settings.NotificationPrimerRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.SettingsRouteScreen
 import com.yehsung.aingcheck.android.screens.shop.GachaMachineRoute
@@ -538,10 +539,13 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 openAccountDeletion = { open(Dest.AccountDeletion) },
                 messages = p.messages, // 〔WP-17〕 '집중 모드' 스위치
                 openSignedInDevices = { open(Dest.SignedInDevices) },
+                openWeeklyGoal = { open(Dest.WeeklyGoal) },
             )
         }
         shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages) }
         shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me) }
+        // 〔판 14 · A48〕 줄은 내 주간 목표를 아는 조립에서만 선다 — 없으면(되돌린 조립) 빈 화면 대신 뒤로.
+        shellScreen<Dest.WeeklyGoal> { p.me.weeklyGoal?.let { WeeklyGoalScreen(it) } ?: androidx.compose.runtime.LaunchedEffect(Unit) { back() } }
         shellScreen<Dest.AccountDeletion> { AccountDeletionRouteScreen(p.me, app.accountCleanup, onClose = back) }
         shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis) }
         shellScreen<Dest.Missions> { MissionsRoute(p.me, back) }

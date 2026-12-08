@@ -429,6 +429,9 @@ class MeStore(
     // 제보 화면 캡처(판 9 · 아이폰 1.0.19 6a6141ce · 맥 0.3.86 — MeStoreFeedbackShots.kt).
     /** 사진 줄이기(앱 조립이 넣는다 — Android BitmapFactory). null 이면 캡처 입구 전체가 숨는다(데스크톱 Windows v1 동결 · 시험 기본). */
     var photoEncoder: PhotoEncoding? = null
+
+    /** 〔판 14 · A48〕 내 주간 목표(지금 탭이 가진 한 벌 — 폰 조립이 잇는다). null 이면 설정 줄이 없다(데스크톱 · 시험 기본). */
+    var weeklyGoal: com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore? = null
     /** 붙여 둔 캡처(보내기 전 · 최대 3장 · 줄인 JPEG). */
     var feedbackShots by mutableStateOf<List<MeFeedbackShotDraft>>(emptyList())
         internal set

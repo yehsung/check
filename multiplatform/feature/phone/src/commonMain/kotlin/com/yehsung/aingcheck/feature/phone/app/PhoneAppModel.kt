@@ -126,6 +126,11 @@ class PhoneEnvironment(
      * 못 얻은 칸은 null — 지어내지 않는다(대표 #d_z4QSuTzlzLFN "기기 이름은 기기에 설정된 이름 그대로").
      */
     val deviceDescriber: (() -> com.yehsung.aingcheck.core.wire.models.DeviceDescription)? = null,
+    /**
+     * 〔판 14 · A48〕 내 주간 목표. null = 읽지 않는다(시험 기본 — 판 13 과 같은 호출). Android 조립은 `BuildConfig.DEBUG` 를 넘긴다:
+     * false(출시) = 서버 스위치가 꺼져 있으면 설정 줄이 숨고 고리는 지금 그대로 · true(디버그) = 꺼져 있어도 설정 줄 · '켠 뒤 미리 보기' 고리.
+     */
+    val weeklyGoalPreview: Boolean? = null,
 )
 
 /**
@@ -465,7 +470,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         teamChat = TeamChatStore(context, groups, scope).also { it.photoEncoder = env.photoEncoder }
         links.teamChat = teamChat
         // 〔판 10 · WP-17〕 공지 카드(app_notice_feed(p_platform:'android') — 지금 탭 맨 위)는 폰 조립만 켠다.
-        now = NowStore(context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers, noticePlatform = NoticePlatform.android)
+        now = NowStore(
+            context, scope, env.todoStorage, runsPeriodicRefresh = env.runsTimers, noticePlatform = NoticePlatform.android,
+            weeklyGoalPreview = env.weeklyGoalPreview,
+        )
         // 집중 모드 보내기 게이트(판 7 · 대표 요청 5·6)는 폰만 켠다 — 같은 스토어를 쓰는 Windows 는 v1 동결로 꺼 둔다(MessagesStore.focusSendGate).
         // "기본값이 꺼짐이니 빼도 되겠지"로 지우지 마라 — 이 줄이 없으면 폰에서 상대 '집중' 표시 · 보내기 잠금 · 내 집중 안내가 모두 사라진다.
         // 채팅 서식(판 7 — 제목·굵게·링크)도 폰만 켠다(MessagesStore.chatMarkdown). 이 인자가 빠지면 폰 말풍선이 기호째 보이고 링크가 안 열린다.
@@ -512,6 +520,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         games.miniGames.phonePauseRules = true
         me = MeStore(context, scope, env.drawableCharacters)
         me.photoEncoder = env.photoEncoder
+        // 〔판 14 · A48〕 설정 '내 주간 목표' 줄은 지금 탭 고리와 같은 한 벌을 쓴다(저장하면 고리 · 위젯이 함께 바뀐다).
+        me.weeklyGoal = now.weeklyGoal
         work = PhoneWorkController(now, ruby, weeklyWorkDidChange = { me.weeklyWorkDidChange() }, reloadWidgets = env.reloadWidgetTimelines)
         widgetSink = NowWidgetSnapshotSink(
             now = now,

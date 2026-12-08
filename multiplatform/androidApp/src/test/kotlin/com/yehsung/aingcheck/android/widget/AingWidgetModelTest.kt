@@ -439,6 +439,12 @@ class AingWidgetModelTest {
         assertTrue(group.me.hasGoal)
         assertEquals("20.0/20시간", group.me.weekCaption)
         assertEquals(100, group.me.percent)
+        // 〔판 14 · A48〕 그룹 없이 내 주간 목표가 있으면(스위치가 켜진 뒤) personal 범위에서도 고리를 그린다.
+        val mine = AingWidgetMyTodayState.of(zero.copy(me = me(false, null, 0, 36_000, goal = 12), scope = AingWidgetInput.Scope.personal), now)
+        mine as AingWidgetMyTodayState.Me
+        assertTrue("personal 범위의 내 목표", mine.me.hasGoal)
+        assertEquals("10.0/12시간", mine.me.weekCaption)
+        assertEquals(83, mine.me.percent)
         // 목표 칸이 빈 group(쓰는 쪽은 싣지 않는다) — 지어낸 1시간 고리 대신 목표 없이.
         val emptyGoal = AingWidgetMyTodayState.of(zero.copy(scope = AingWidgetInput.Scope.group), now) as AingWidgetMyTodayState.Me
         assertFalse(emptyGoal.me.hasGoal)

@@ -41,6 +41,10 @@ import com.yehsung.aingcheck.core.wire.models.RPCStatus
 import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
 import com.yehsung.aingcheck.core.wire.models.TeamWeeklyGoal
 import com.yehsung.aingcheck.core.wire.models.WorkStatus
+import com.yehsung.aingcheck.core.wire.models.RingGoal
+import com.yehsung.aingcheck.core.wire.models.WeeklyGoalRules
+import com.yehsung.aingcheck.core.wire.models.WeeklyGoalSource
+import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -113,12 +117,20 @@ class NowStore(
      * 카드 · 요청이 없다(시험 · 다른 조립은 판 9 와 같은 호출).
      */
     noticePlatform: String? = null,
+    /**
+     * 〔판 14 · A48〕 내 주간 목표(`my_weekly_goal`). null = 이 조립은 모른다(시험 · 데스크톱 — 판 13 과 같은 호출). 폰 조립만 넘긴다:
+     * false = 출시 빌드(스위치가 꺼져 있으면 지금과 같은 그림) · true = 디버그 빌드 '켠 뒤 미리 보기'.
+     */
+    weeklyGoalPreview: Boolean? = null,
 ) {
     val scope: CoroutineScope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val timers: TodoSyncScheduler = timers ?: TodoSyncCoroutineScheduler(scope)
 
     /** 〔판 10 · WP-17〕 공지 카드(로그인 직후 · 앞으로 올 때 5분 스로틀 · `app_config`). [noticePlatform] 이 없으면 null. */
     val appNotice: AppNoticeStore? = noticePlatform?.let { AppNoticeStore(context, scope, it) }
+
+    /** 〔판 14 · A48〕 내 주간 목표 한 벌(설정 화면이 같은 것을 쓴다 — 폰 조립이 `MeStore.weeklyGoal` 로 잇는다). [weeklyGoalPreview] 가 null 이면 없다. */
+    val weeklyGoal: WeeklyGoalStore? = weeklyGoalPreview?.let { WeeklyGoalStore(context, scope, it) }
 
     var phoneWork: NowPhoneWorkLink? = null
     var widgetSink: NowWidgetSink? = null
@@ -325,6 +337,8 @@ class NowStore(
         todos.onItemsChanged = { writeWidget(deferWhileRefreshing = true) }
         teamJoin.onTeamSettled = { adoptSettledTeam() }
         teamJoin.onTeamCreated = { code -> createdTeamCode = code }
+        // 〔A48〕 설정에서 내 목표를 저장했다 — 고리는 상태로 다시 그려지고, 위젯 스냅숏은 여기서 고친다.
+        weeklyGoal?.onChanged = { writeWidget(deferWhileRefreshing = false) }
         // 〔판 10 · WP-06〕 고른 그룹 · 모드가 바뀌면(지금 탭 칩 · 순위 탭 칩 · 실시간 'team' · 켜는 날) 받아 둔 현황을 그 그룹 것으로 바꾼다.
         // legacy 에서는 아무것도 하지 않는다(판 9 와 같은 요청 수).
         scope.launch { context.sessionStore.profileFlow.collect { profileDidChange(it) } }
@@ -371,6 +385,8 @@ class NowStore(
         if (!context.sessionStore.isSignedIn || userID == null) return
         isActive = true
         todoScheduler.resume()
+        // 〔A48〕 앞으로 올 때 내 주간 목표를 한 번 다시 읽는다(스위치는 읽을 때마다 새로 본다 — 60초 틱에서는 안 읽는다).
+        weeklyGoal?.markStale()
         // 새로고침을 먼저 띄운다 — 할 일 준비가 부르는 스냅샷 쓰기가 "응답을 기다리는 중"을 알아 낡은 팀 상태로 쓰지 않게.
         refresh()
         prepareTodos(userID)
@@ -402,6 +418,7 @@ class NowStore(
         refreshTimer = null
         refreshRerun = false
         appNotice?.reset()
+        weeklyGoal?.reset()
         membership = null
         hasNoTeam = false
         isSettlingTeam = false
@@ -544,6 +561,7 @@ class NowStore(
 
     /** 모드가 바뀌었다(켜는 날 · 되돌리는 날) — 받아 둔 현황 · 소속 · 내 근무를 모두 비운다(WBS §1-1). */
     private fun clearForModeChange() {
+        weeklyGoal?.reset()
         membership = null
         hasNoTeam = false
         isSettlingTeam = false
@@ -851,6 +869,15 @@ class NowStore(
             if (AuthErrorRules.classify(error) != AuthErrorDisposition.cancelled) myWorkFailedSinceFetch = true
         }
 
+        // ⑤ 〔판 14 · A48〕 내 주간 목표 — 처음 · 앞으로 올 때 · 고른 그룹이 바뀌었을 때만(60초 틱마다는 안 읽는다). 실패는 조용히 지금 규칙.
+        weeklyGoal?.let { goal ->
+            val teamID = membership?.teamID
+            if (goal.needsLoad(teamID)) {
+                goal.load(teamID)
+                if (!stillCurrent()) return
+            }
+        }
+
         loadedGroupMode = true
         notice = notice(failures) ?: (if (unanswered) NowText.loadFailed else null)
         hasFinishedRefreshAttempt = true
@@ -882,6 +909,29 @@ class NowStore(
     // ---------------------------------------------------------------- 주간 목표
 
     val goalHours: Int get() = membership?.goalHours ?: TeamWeeklyGoal.defaultGoalHours.toInt()
+
+    /**
+     * 〔판 14 · A48〕 group 모드 고리 목표(표는 [WeeklyGoalRules.ringGoal]). 내 주간 목표를 모르는 조립 · 못 받음 · 스위치 꺼짐(출시 빌드)은
+     * 지금 규칙 — 고른 그룹 1인당 목표, 개인이면 없음.
+     */
+    val ringGoal: RingGoal
+        get() = WeeklyGoalRules.ringGoal(weeklyGoal?.goal, weeklyGoal?.preview == true, membership?.goalHours)
+
+    /** 고리가 내 목표인가(머리글 "내 목표 · 주 N시간" · 그룹 목표 연필 숨김). legacy 는 늘 false. */
+    val ringIsPersonal: Boolean get() = isGroupMode && ringGoal.source == WeeklyGoalSource.Personal
+
+    /** '지금' 탭 목표 연필 — 그룹 목표를 고치는 자리라 고리가 내 목표면 숨긴다(내 목표는 설정 > 내 주간 목표). */
+    val showsGoalEdit: Boolean get() = canEditGoal && !ringIsPersonal
+
+    /**
+     * 상태 카드 목표 머리글(group · 목표 있는 카드만). 내 목표 "내 목표 · 주 30시간" · 그룹 목표는 지금 글 "주말 스터디 목표 · 1인당 주 20시간"
+     * (소속을 아직 모르면 없음).
+     */
+    fun goalCaption(card: NowMyCard?): String? {
+        if (card?.hasGoal != true) return null
+        if (ringIsPersonal) return WeeklyGoalText.personalCaption(card.goalHours)
+        return membership?.let { NowText.groupGoalCaption(it.teamName, it.goalHours) }
+    }
 
     /**
      * 목표 연필을 세울까. legacy: 소속이 있으면 누구나(판 9 — `set_team_weekly_goal`). 〔판 10〕 group: 고른 그룹의 그룹장·부그룹장이고
@@ -1078,7 +1128,7 @@ class NowStore(
             val state = myWork ?: return null
             val fetchedAt = myWorkFetchedAt ?: return null
             val presenceAt = if (myWorkFailedSinceFetch) now else minOf(now, fetchedAt)
-            return NowBoardAdapter.myCard(state, fetchedAt, now, presenceAt, membership?.goalHours)
+            return NowBoardAdapter.myCard(state, fetchedAt, now, presenceAt, ringGoal.hours)
         }
         val fetchedAt = teamFetchedAt ?: return null
         if (membership == null) return null

@@ -206,8 +206,13 @@ class NowWidgetSnapshotSinkTest {
     // ---------------------------------------------------------------- 〔판 10 · WP-15〕 위젯 범위 = 지금 탭 범위
 
     /** group 서버 한 벌(내 소속 · 내 근무 · 고른 그룹 현황 · 사람 목록). [extra] 가 앞선다. */
-    private fun TestScope.groupRig(server: PhoneGroupWorkServer, seed: WidgetSnapshot? = null, extra: (com.yehsung.aingcheck.testkit.mock.RecordedRequest) -> Reply? = { null }): PhoneHarness {
-        val h = PhoneHarness(this, widgetFile = MemoryWidgetFile(seed?.let(WidgetSnapshotCodec::encode))) { r -> extra(r) ?: server.route(r) }
+    private fun TestScope.groupRig(
+        server: PhoneGroupWorkServer,
+        seed: WidgetSnapshot? = null,
+        weeklyGoalPreview: Boolean? = null,
+        extra: (com.yehsung.aingcheck.testkit.mock.RecordedRequest) -> Reply? = { null },
+    ): PhoneHarness {
+        val h = PhoneHarness(this, widgetFile = MemoryWidgetFile(seed?.let(WidgetSnapshotCodec::encode)), weeklyGoalPreview = weeklyGoalPreview) { r -> extra(r) ?: server.route(r) }
         h.serverMode = TestServerMode.group
         h.signIn()
         h.app.now.refresh()
@@ -243,6 +248,41 @@ class NowWidgetSnapshotSinkTest {
         assertFalse(NowWidgetSnapshotSink.isNoTeamMark(s), "개인은 소속 없음이 아니다(위젯이 '팀에 참여하면'을 그리지 않는다)")
         assertEquals(emptyList(), s.working, "근무 중 목록이 지금 탭 값(비어 있음)으로 쓰였다 — 앞 실행의 '옛 팀원'이 남지 않는다")
         h.assertClean()
+    }
+
+    /** 〔판 14 · A48〕 그룹 없는 사람의 my_weekly_goal(스위치 [on] · 내 목표 12시간 — 꺼져 있어도 남아 있다). */
+    private fun soloWeeklyGoal(on: Boolean): Reply {
+        val mine = """{"source":"personal","goal_hours":12,"team_id":null,"team_name":null,"name_hidden":false}"""
+        val none = """{"source":"none","goal_hours":null,"team_id":null,"team_name":null,"name_hidden":false}"""
+        return Reply.Json(
+            """{"status":"ok","enabled":$on,"goal_hours":12,"goal_updated_at":null,"effective":${if (on) mine else none},"effective_when_on":$mine,""" +
+                """"groups":[],"week_start":"2026-09-14","week_seconds":86400,"today_seconds":13500,"is_working":true,"working_since":null,"stale":false,""" +
+                """"server_now":"2026-09-17T05:05:00+00:00"}""",
+        )
+    }
+
+    /**
+     * 〔판 14 · A48〕 출시 빌드 · 스위치 꺼짐: 내 목표 12 를 정해 둔 개인이어도 위젯은 지금과 같다(personal · 목표 0). 켜지면 personal 범위 그대로
+     * 목표 12(계약 7절 '범위는 소속 기준 · personal 에서도 목표가 있으면 고리'). 설정 · 지금 탭이 같은 한 벌을 쓴다.
+     */
+    @Test
+    fun weeklyGoalReachesTheWidgetOnlyWhenSwitchedOn() = runTest {
+        val off = groupRig(PhoneGroupWorkServer().apply { working = true }, weeklyGoalPreview = false) { r ->
+            if (r.rpcName == "my_weekly_goal") soloWeeklyGoal(on = false) else null
+        }
+        assertEquals(1, off.count("my_weekly_goal"), "읽었다(안 읽었으면 이 시험은 아무것도 재지 않는다)")
+        assertTrue(off.app.me.weeklyGoal === off.app.now.weeklyGoal, "설정 줄과 지금 탭 고리는 같은 한 벌")
+        val offMe = assertNotNull(snapshot(off).me)
+        assertEquals(WidgetSnapshot.Scope.personal, snapshot(off).scope)
+        assertEquals(0, offMe.goalHours, "꺼진 동안은 지금처럼 목표 없음")
+        off.assertClean()
+
+        val on = groupRig(PhoneGroupWorkServer().apply { working = true }, weeklyGoalPreview = false) { r ->
+            if (r.rpcName == "my_weekly_goal") soloWeeklyGoal(on = true) else null
+        }
+        assertEquals(WidgetSnapshot.Scope.personal, snapshot(on).scope, "범위는 소속 기준 — 그룹이 없으면 personal")
+        assertEquals(12, assertNotNull(snapshot(on).me).goalHours, "켜지면 내 목표로 고리")
+        on.assertClean()
     }
 
     /**

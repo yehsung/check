@@ -67,6 +67,8 @@ fun SettingsRouteScreen(
     messages: MessagesStore? = null,
     /** 〔판 14 · A45〕 '로그인한 기기' 화면 열기. */
     openSignedInDevices: () -> Unit = {},
+    /** 〔판 14 · A48〕 '내 주간 목표' 화면 열기. */
+    openWeeklyGoal: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -117,11 +119,13 @@ fun SettingsRouteScreen(
     val goBlockedPeople = openBlockedPeople
     val goAccountDeletion = openAccountDeletion
     val goSignedInDevices = openSignedInDevices
+    val goWeeklyGoal = openWeeklyGoal
     val actions = remember(store) {
         object : SettingsActions {
             override fun openBlockedPeople() = goBlockedPeople()
             override fun openAccountDeletion() = goAccountDeletion()
             override fun openSignedInDevices() = goSignedInDevices()
+            override fun openWeeklyGoal() = goWeeklyGoal()
             override fun confirmSignOut() {
                 confirmingSignOut = true
             }

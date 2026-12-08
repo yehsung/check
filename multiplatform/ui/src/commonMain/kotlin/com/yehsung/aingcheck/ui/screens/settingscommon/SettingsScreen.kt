@@ -61,6 +61,8 @@ import com.yehsung.aingcheck.core.stores.me.versionLine
 import com.yehsung.aingcheck.core.stores.me.showsSignedInDevicesMenu
 import com.yehsung.aingcheck.core.stores.me.signedInDeviceCountText
 import com.yehsung.aingcheck.core.wire.models.SignedInDeviceText
+import com.yehsung.aingcheck.core.stores.now.WeeklyGoalStore
+import com.yehsung.aingcheck.core.wire.models.WeeklyGoalText
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -82,6 +84,9 @@ interface SettingsActions {
 
     /** 〔판 14 · A45〕 '로그인한 기기' 화면을 연다(껍데기가 없으면 아무것도 안 한다 — 메뉴는 목록을 받은 뒤에만 선다). */
     fun openSignedInDevices() {}
+
+    /** 〔판 14 · A48〕 '내 주간 목표' 화면을 연다(줄은 서버 스위치가 켜졌거나 디버그 빌드일 때만 선다). */
+    fun openWeeklyGoal() {}
 
     fun openUrl(url: String)
 
@@ -192,6 +197,7 @@ fun SettingsScreen(
         SafetySection(actions, focus)
         if (notifications != null) notifications()
         AppearanceSection(appearance)
+        store.weeklyGoal?.let { WeeklyGoalSection(it, actions) }
         TeamSection(store, actions)
         AccountSection(store, actions, SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty()))
         InsetGroup {
@@ -440,6 +446,24 @@ private fun GroupInviteSection(store: MeStore, actions: SettingsActions, suspend
                         Text(GroupManageText.shareLink)
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * 〔판 14 · A48〕 주간 목표 절 — '내 주간 목표 · 주 30시간 ›'. 받았고(함수 있음) 서버 스위치가 켜졌을 때만(디버그 빌드는 꺼져 있어도).
+ * 출시 빌드에서 스위치가 꺼져 있으면 절 자체가 없다 — 지금 설정 화면과 같다.
+ */
+@Composable
+private fun WeeklyGoalSection(goal: WeeklyGoalStore, actions: SettingsActions) {
+    LaunchedEffect(goal) { goal.settingsDidAppear() }
+    if (!goal.showsSettingsRow) return
+    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
+        SectionTitle(WeeklyGoalText.sectionTitle)
+        InsetGroup {
+            GroupRow(divider = RowDivider.None, onClick = actions::openWeeklyGoal, modifier = Modifier.testTag(WeeklyGoalTags.ROW)) {
+                ChevronRowContent(WeeklyGoalText.rowTitle, goal.rowValue)
             }
         }
     }

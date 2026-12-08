@@ -110,6 +110,8 @@ object Dest {
     @Serializable data object BlockedPeople
     /** 〔판 14 · A45〕 설정 > 로그인한 기기. */
     @Serializable data object SignedInDevices
+    /** 〔판 14 · A48〕 설정 > 내 주간 목표. */
+    @Serializable data object WeeklyGoal
     @Serializable data object AccountDeletion
     /** 잔디 상세(축: work·tokens …). */
     @Serializable data class GrassDetail(val axis: String)

@@ -60,11 +60,12 @@ package nonisolated enum BumpSoccerDuelText {
     }
     package static let getReady = "곧 시작해요"
     /// 세션 전 기다림 카드 한 줄(판 화면 가운데). 내 최종 보고가 서버에 있는데 세션이 없으면(그 뒤 앱을 다시 켬) 판은 내 쪽에서
-    /// 끝났고 결과만 기다린다 — '곧 시작해요'가 아니다.
+    /// 끝났고 결과만 기다린다 — '곧 시작해요'가 아니다. 판 도중 다시 켠 앱이 `lost_state` 기권 답을 기다리는 동안도 같다(12-08 —
+    /// 기권 답이 `final_sent` 면 위 갈래로 이어진다 · 세 기기 같은 글).
     package static func waitingLine(_ match: BumpSoccerDuelMatch?) -> String {
         guard let match else { return connecting }
         if match.otherDevice { return otherDevice }
-        if match.meFinalSent { return resultChecking }
+        if awaitsResult(match) { return resultChecking }
         if match.startAtServerMs != nil { return getReady }
         return match.meReady ? waitingReady : connecting
     }
@@ -73,8 +74,10 @@ package nonisolated enum BumpSoccerDuelText {
     /// 기다림 카드 아랫줄 — 판이 시작된다는 말은 결과를 기다리는 판에는 틀린 말이다.
     package static func waitingSubline(_ match: BumpSoccerDuelMatch?) -> String? {
         guard let match else { return nil }
-        return match.meFinalSent ? resultSoon : matchStarted(match.opponentName)
+        return awaitsResult(match) ? resultSoon : matchStarted(match.opponentName)
     }
+    /// 판은 내 쪽에서 끝났고 결과만 기다린다 — 내 최종 보고가 서버에 있음 · 다시 켠 앱이 `lost_state` 기권을 냄(답 전).
+    package static func awaitsResult(_ match: BumpSoccerDuelMatch) -> Bool { match.meFinalSent || match.lostStateResignSent }
 
     // 판
     package static let me = "나"

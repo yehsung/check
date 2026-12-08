@@ -67,6 +67,9 @@ package nonisolated struct BumpSoccerDuelMatch: Equatable, Sendable {
     package var myAwayAccruing = false
     package var opponentAwayAccruing = false
     package var meFinalSent = false
+    /// 판 상태를 잃은 이 실행(다시 켠 앱)이 `resign(lost_state)` 를 냈다 — 판은 내 쪽에서 끝났고 기권 답 · 결과만 기다린다(계약 §6-9).
+    /// 서버 값이 아니라 이 실행의 값이다(스토어 `lostStateResigned` 를 판 값마다 옮겨 싣는다). 가운데 카드는 '결과 확인 중…'(12-08).
+    package var lostStateResignSent = false
     package var opponentFinalSent = false
     package var isFinished = false
     package var outcome: BumpSoccerOutcome?
@@ -686,6 +689,7 @@ package final class BumpSoccerDuelStore {
         next.opponentAwayAccruing = Self.awayAccruing(new: next.opponentAwayLeftMs, old: previous?.opponentAwayLeftMs)
         if next.myAwayLeftMs != nil || next.opponentAwayLeftMs != nil { awayLeftUptime = uptime() }
         next.meFinalSent = state.me?.finalSent ?? false
+        next.lostStateResignSent = lostStateResigned.contains(id)
         next.opponentFinalSent = state.opponent?.finalSent ?? false
         next.isFinished = state.isFinished
         next.otherDevice = state.isOtherDevice
@@ -753,6 +757,8 @@ package final class BumpSoccerDuelStore {
                 Self.logger.notice("lost state — resign lost_state")
                 Task { [weak self] in await self?.resign(reason: "lost_state") }
             }
+            // 기권 답을 기다리는 동안 가운데 카드는 '곧 시작해요'가 아니라 결과 기다림이다(12-08 · 세 기기 같은 글).
+            if self.match?.lostStateResignSent == false { self.match?.lostStateResignSent = true }
             return
         }
         guard match.versionsMatchApp, let rules = match.rules?.engineRules, let config = match.net?.lockstepConfig else {

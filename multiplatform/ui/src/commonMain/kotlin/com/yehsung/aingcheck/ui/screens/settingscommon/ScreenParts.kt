@@ -39,21 +39,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.components.kit.NoticeTone
+import com.yehsung.aingcheck.ui.components.kit.AingChip as KitChip
+import com.yehsung.aingcheck.ui.components.kit.GroupRow as KitGroupRow
+import com.yehsung.aingcheck.ui.components.kit.InlineNotice as KitInlineNotice
+import com.yehsung.aingcheck.ui.components.kit.InsetGroup as KitInsetGroup
+import com.yehsung.aingcheck.ui.components.kit.LoadFailureRow as KitLoadFailureRow
+import com.yehsung.aingcheck.ui.components.kit.LoadingRow as KitLoadingRow
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
-/** 인셋 그룹 한 장(카드 면 · 모서리 22). 안의 행이 구분선을 스스로 긋는다. */
+/** 인셋 그룹 한 장 — 새 키트 대리(반지름 24 · 테 · 위 빛). 안의 행이 구분선을 스스로 긋는다. */
+@Deprecated("새 키트 components.kit.InsetGroup 로 옮긴다(COMPONENTS §5)", ReplaceWith("InsetGroup(modifier, content)", "com.yehsung.aingcheck.ui.components.kit.InsetGroup"))
 @Composable
-fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(AingTheme.colors.surface, RoundedCornerShape(AingDimens.groupRadius)),
-        content = content,
-    )
-}
+fun InsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = KitInsetGroup(modifier, content)
 
 /** 행 아래 구분선: 없음 · 시작 여백만큼 들여 긋기. */
 sealed interface RowDivider {
@@ -66,105 +68,64 @@ sealed interface RowDivider {
     }
 }
 
-/** 그룹 안 행 한 줄. 최소 높이 44(한 줄) · 56(두 줄). */
+/** 그룹 안 행 한 줄 — 새 키트 대리. 최소 높이 50(한 줄) · 56(두 줄). 누르는 줄의 눌림 = pressedOverlay. */
+@Deprecated("새 키트 components.kit.GroupRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("GroupRow(modifier, dividerInset = (divider as? RowDivider.Inset)?.start, minHeight = minHeight, padding = padding, onClick = onClick, onClickLabel = onClickLabel, content = content)", "com.yehsung.aingcheck.ui.components.kit.GroupRow"))
 @Composable
 fun GroupRow(
     modifier: Modifier = Modifier,
     divider: RowDivider = RowDivider.Card,
     minHeight: Dp = AingDimens.rowHeight,
-    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 10.dp),
+    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
     onClick: (() -> Unit)? = null,
     /** 화면 읽기의 누름 이름(예: '프로필 보기'). null 이면 지금처럼 이름 없음. */
     onClickLabel: String? = null,
     content: @Composable RowScope.() -> Unit,
-) {
-    val colors = AingTheme.colors
-    Column(modifier.fillMaxWidth()) {
-        val click = if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick) else Modifier
-        Row(
-            Modifier.fillMaxWidth().then(click).heightIn(min = minHeight).padding(padding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
-            content = content,
-        )
-        if (divider is RowDivider.Inset) {
-            Box(
-                Modifier
-                    .padding(start = divider.start)
-                    .fillMaxWidth()
-                    .heightIn(min = AingDimens.hairline, max = AingDimens.hairline)
-                    .background(colors.separator),
-            )
-        }
-    }
-}
+) = KitGroupRow(
+    modifier,
+    dividerInset = (divider as? RowDivider.Inset)?.start,
+    minHeight = minHeight,
+    padding = padding,
+    onClick = onClick,
+    onClickLabel = onClickLabel,
+    content = content,
+)
 
-/** 절 머리(19~20 bold · 좌우 20 — 카드 여백 16 안에서 4 더 들인다). */
+/** 절 머리 — 새 키트 [KitSectionHeader] 대리(13/600 label2 · 위 24 아래 8 · 좌우 4 — 카드 여백 16 안에서). */
+@Deprecated("새 키트 components.kit.SectionHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SectionHeader(text, modifier, trailing = trailing)", "com.yehsung.aingcheck.ui.components.kit.SectionHeader"))
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .padding(start = AingDimens.titleMargin - AingDimens.sideMargin, end = AingDimens.titleMargin - AingDimens.sideMargin, top = AingDimens.space3),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.titleLarge,
-            color = AingTheme.colors.label,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        if (trailing != null) trailing()
-    }
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable RowScope.() -> Unit)? = null) =
+    KitSectionHeader(text, modifier, trailing = trailing)
 
 /** 안내 한 줄의 뜻(색이 뜻이다). */
 enum class NoticeKind { Info, Warning, Error }
 
-/** 안내 한 줄(기호 + 글자). 경고 = 앰버 · 오류 = 빨강 · 안내 = 회색. */
+/** 안내 한 줄(기호 + 글자) — 새 키트 대리. 경고 = 앰버 · 오류 = 빨강 · 안내 = 회색(기호만 뜻 색). */
+@Deprecated("새 키트 components.kit.InlineNotice 로 옮긴다(COMPONENTS §5)", ReplaceWith("InlineNotice(text, modifier, tone)", "com.yehsung.aingcheck.ui.components.kit.InlineNotice"))
 @Composable
-fun InlineNotice(text: String, kind: NoticeKind, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    val (icon, tint) = when (kind) {
-        NoticeKind.Info -> AppIcon.InfoFill to colors.label2
-        NoticeKind.Warning -> AppIcon.WarningFill to colors.pending
-        NoticeKind.Error -> AppIcon.ErrorFill to colors.danger
-    }
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AingIcon(icon, contentDescription = null, size = 16.dp, tint = tint, modifier = Modifier.padding(top = 1.dp))
-        Text(text, style = MaterialTheme.typography.bodySmall, color = if (kind == NoticeKind.Info) colors.label2 else tint)
-    }
-}
+fun InlineNotice(text: String, kind: NoticeKind, modifier: Modifier = Modifier) = KitInlineNotice(
+    text,
+    modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin),
+    tone = when (kind) {
+        NoticeKind.Info -> NoticeTone.Info
+        NoticeKind.Warning -> NoticeTone.Warning
+        NoticeKind.Error -> NoticeTone.Error
+    },
+    mergesText = false,
+)
 
-/** 조회 실패 한 줄 + [다시 시도](누름 영역 44). [isRetrying] 이면 단추 대신 돌이. */
+/** 조회 실패 한 줄 + [다시 시도](보조 단추 md · 누름 영역 44) — 새 키트 대리. [isRetrying] 이면 단추 안에 도는 원. */
+@Deprecated("새 키트 components.kit.LoadFailureRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadFailureRow(text, onRetry, modifier, isRetrying, retryLabel)", "com.yehsung.aingcheck.ui.components.kit.LoadFailureRow"))
 @Composable
-fun LoadFailureRow(text: String, retryLabel: String, isRetrying: Boolean = false, modifier: Modifier = Modifier, onRetry: () -> Unit) {
-    val colors = AingTheme.colors
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        AingIcon(AppIcon.WarningFill, contentDescription = null, size = 16.dp, tint = colors.pending)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
-        if (isRetrying) {
-            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-        } else {
-            TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = AingDimens.minimumTarget)) { Text(retryLabel) }
-        }
-    }
-}
+fun LoadFailureRow(text: String, retryLabel: String, isRetrying: Boolean = false, modifier: Modifier = Modifier, onRetry: () -> Unit) =
+    KitLoadFailureRow(text, onRetry, modifier, isRetrying = isRetrying, retryLabel = retryLabel)
 
-/** 불러오는 중 한 줄(돌이 + 글자). */
+/** 불러오는 중 한 줄(돌이 + 글자) — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.LoadingRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadingRow(text, modifier)", "com.yehsung.aingcheck.ui.components.kit.LoadingRow"))
 @Composable
-fun LoadingRow(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = AingTheme.colors.label2)
-    }
-}
+fun LoadingRow(text: String, modifier: Modifier = Modifier) = KitLoadingRow(text, modifier, mergesText = false)
 
-/** 작은 칩(11 semibold · 높이 20). [tint] 글자색 · [background] 바탕(null 이면 [tint] 의 옅은 칠). */
+/** 작은 딱지 — 새 키트 [KitChip] 대리(flat 작음 18 · 11/600). [tint] 글자색 · [background] 바탕(null 이면 [tint] 의 옅은 칠). */
+@Deprecated("새 키트 components.kit.AingChip 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingChip(text, modifier, small = true, ink = tint, fill = background, leading = leading)", "com.yehsung.aingcheck.ui.components.kit.AingChip"))
 @Composable
 fun AingChipLabel(
     text: String,
@@ -173,24 +134,7 @@ fun AingChipLabel(
     modifier: Modifier = Modifier,
     /** 〔판 13 · 그룹 사진 #13〕 글자 앞 그림(프로필 '같이 있는 그룹' 칩의 표지). null 이면 지금 그대로. */
     leading: (@Composable () -> Unit)? = null,
-) {
-    Box(
-        modifier
-            .background(background ?: tint.copy(alpha = 0.14f), CircleShape)
-            .heightIn(min = 20.dp)
-            .padding(start = if (leading != null) 3.dp else 8.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (leading == null) {
-            Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Clip)
-        } else {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                leading()
-                Text(text, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Clip)
-            }
-        }
-    }
-}
+) = KitChip(text, modifier, small = true, ink = tint, fill = background, leading = leading)
 
 /** 제목 + 아래 한 줄 + 스위치(M3 Switch — 주요색 파랑, G §8-15). [enabled] 가 거짓이면 흐린 꺼진 모양. */
 @Composable

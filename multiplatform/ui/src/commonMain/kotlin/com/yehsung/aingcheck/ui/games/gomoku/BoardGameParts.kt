@@ -79,6 +79,17 @@ import com.yehsung.aingcheck.core.wire.models.AppUserCharacterDirectory
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberPortraitArt
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.ChipTone
+import com.yehsung.aingcheck.ui.components.kit.NoticeTone
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.components.kit.AingChip as KitChip
+import com.yehsung.aingcheck.ui.components.kit.GroupRow as KitGroupRow
+import com.yehsung.aingcheck.ui.components.kit.InlineNotice as KitInlineNotice
+import com.yehsung.aingcheck.ui.components.kit.InsetGroup as KitInsetGroup
+import com.yehsung.aingcheck.ui.components.kit.LoadFailureRow as KitLoadFailureRow
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -165,19 +176,13 @@ object BoardText {
 
 // MARK: - 묶음 · 줄 · 머리
 
-/** 인셋 그룹 카드(Swift `InsetGroup`). */
+/** 인셋 그룹 카드 — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.InsetGroup 로 옮긴다(COMPONENTS §5)", ReplaceWith("InsetGroup(modifier, content)", "com.yehsung.aingcheck.ui.components.kit.InsetGroup"))
 @Composable
-fun BoardGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val colors = AingTheme.colors
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)),
-        content = content,
-    )
-}
+fun BoardGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = KitInsetGroup(modifier, content)
 
-/** 그룹 안 한 줄(Swift `GroupRow`). [divider] 가 있으면 아래에 머리카락 선을 [dividerInset] 만큼 들여 긋는다. */
+/** 그룹 안 한 줄 — 새 키트 대리. [divider] 가 있으면 아래에 1pt 선을 [dividerInset] 만큼 들여 긋는다. */
+@Deprecated("새 키트 components.kit.GroupRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("GroupRow(modifier, if (divider) dividerInset else null, minHeight, padding, highlighted, content = content)", "com.yehsung.aingcheck.ui.components.kit.GroupRow"))
 @Composable
 fun BoardRow(
     modifier: Modifier = Modifier,
@@ -185,24 +190,19 @@ fun BoardRow(
     dividerInset: Dp = AingDimens.cardPadding,
     minHeight: Dp = AingDimens.rowHeight,
     highlighted: Boolean = false,
-    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 10.dp),
+    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
-) {
-    val colors = AingTheme.colors
-    Column(modifier.fillMaxWidth().let { if (highlighted) it.background(colors.accentTint) else it }) {
-        Row(
-            Modifier.fillMaxWidth().defaultMinSize(minHeight = minHeight).padding(padding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
-            content = content,
-        )
-        if (divider) {
-            Box(Modifier.padding(start = dividerInset).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
-        }
-    }
-}
+) = KitGroupRow(
+    modifier,
+    dividerInset = if (divider) dividerInset else null,
+    minHeight = minHeight,
+    padding = padding,
+    highlighted = highlighted,
+    content = content,
+)
 
-/** 절 머리(Swift `SectionHeader(padded: true)`): 제목 + 오른쪽 회색 글 또는 글자 단추. [actionHint] 는 글자 단추의 보이스오버 힌트(누름 이름표). */
+/** 절 머리 — 새 키트 대리: 제목 + 오른쪽 회색 글 또는 글자 단추. [actionHint] 는 글자 단추의 누름 이름표 · [actionTag] 는 시험 표식. */
+@Deprecated("새 키트 components.kit.SectionHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SectionHeader(title, modifier, trailingText = trailing, actionLabel = action?.first, onAction = action?.second, actionClickLabel = actionHint)", "com.yehsung.aingcheck.ui.components.kit.SectionHeader"))
 @Composable
 fun BoardSectionHeader(
     title: String,
@@ -211,27 +211,15 @@ fun BoardSectionHeader(
     action: Pair<String, () -> Unit>? = null,
     actionHint: String? = null,
     actionTag: String? = null,
-) {
-    val colors = AingTheme.colors
-    Row(
-        modifier.fillMaxWidth().padding(start = AingDimens.titleMargin - AingDimens.sideMargin, end = 4.dp, top = 22.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        Text(title, style = BoardText.title3(), color = colors.label, modifier = Modifier.weight(1f).semantics { heading() })
-        if (trailing != null) {
-            Text(trailing, style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label2, maxLines = 1)
-        }
-        if (action != null) {
-            Text(
-                action.first,
-                style = BoardText.subheadline().copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accent,
-                modifier = Modifier.clickable(onClickLabel = actionHint, onClick = action.second).padding(horizontal = 4.dp, vertical = 4.dp)
-                    .let { if (actionTag != null) it.testTag(actionTag) else it },
-            )
-        }
-    }
-}
+) = KitSectionHeader(
+    title,
+    modifier,
+    trailingText = trailing,
+    actionLabel = action?.first,
+    onAction = action?.second,
+    actionClickLabel = actionHint,
+    actionModifier = if (actionTag != null) Modifier.testTag(actionTag) else Modifier,
+)
 
 /** 회색 캡션 한 줄(절 아래 · 머리 여백에 맞춘다). */
 @Composable
@@ -244,35 +232,16 @@ fun BoardCaption(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** 안내 한 줄(Swift `InlineNotice`) — 글자는 label, 뜻은 기호·바탕이 낸다(틴트 위 틴트 글자는 대비가 떨어진다). */
+/** 안내 한 줄 — 새 키트 대리(바탕 없는 한 줄 · 기호만 뜻 색). */
+@Deprecated("새 키트 components.kit.InlineNotice 로 옮긴다(COMPONENTS §5)", ReplaceWith("InlineNotice(text, modifier, if (warning) NoticeTone.Warning else NoticeTone.Info)", "com.yehsung.aingcheck.ui.components.kit.InlineNotice", "com.yehsung.aingcheck.ui.components.kit.NoticeTone"))
 @Composable
-fun BoardNotice(text: String, modifier: Modifier = Modifier, warning: Boolean = true) {
-    val colors = AingTheme.colors
-    val tint = if (warning) colors.pending else colors.accent
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(tint.copy(alpha = 0.12f), RoundedCornerShape(AingDimens.innerRadius))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AingIcon(if (warning) AppIcon.WarningFill else AppIcon.InfoFill, contentDescription = null, size = 18.dp, tint = tint)
-        Text(text, style = BoardText.rowSubtitle(), color = colors.label, modifier = Modifier.weight(1f))
-    }
-}
+fun BoardNotice(text: String, modifier: Modifier = Modifier, warning: Boolean = true) =
+    KitInlineNotice(text, modifier, tone = if (warning) NoticeTone.Warning else NoticeTone.Info, mergesText = false)
 
-/** 불러오기 실패 한 줄 + [다시 시도](Swift `LoadFailureRow`). [onRetry] 가 null 이면 단추 없이 한 줄만. */
+/** 불러오기 실패 한 줄 + [다시 시도] — 새 키트 대리. [onRetry] 가 null 이면 단추 없이 한 줄만. */
+@Deprecated("새 키트 components.kit.LoadFailureRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadFailureRow(text, onRetry, retryLabel = \"다시 시도\")", "com.yehsung.aingcheck.ui.components.kit.LoadFailureRow"))
 @Composable
-fun BoardLoadFailure(text: String, onRetry: (() -> Unit)?) {
-    val colors = AingTheme.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = BoardText.subheadline(), color = colors.label2, modifier = Modifier.weight(1f))
-        if (onRetry != null) {
-            BoardButton("다시 시도", kind = BoardButtonKind.Plain, onClick = onRetry)
-        }
-    }
-}
+fun BoardLoadFailure(text: String, onRetry: (() -> Unit)?) = KitLoadFailureRow(text, onRetry, retryLabel = "다시 시도")
 
 /** 불러오는 중 한 줄(Swift `LoadingRow`). 회전자는 두지 않는다 — 스냅숏이 흔들리지 않게(글자로 말한다). */
 @Composable
@@ -284,11 +253,21 @@ fun BoardLoading(text: String) {
 
 enum class BoardButtonKind { Filled, Tinted, Gray, Destructive, Plain }
 
+/** 옛 종류 → 새 키트 종류(회색 = secondary). */
+fun BoardButtonKind.kit(): ButtonKind = when (this) {
+    BoardButtonKind.Filled -> ButtonKind.Primary
+    BoardButtonKind.Tinted -> ButtonKind.Tinted
+    BoardButtonKind.Gray -> ButtonKind.Secondary
+    BoardButtonKind.Destructive -> ButtonKind.Destructive
+    BoardButtonKind.Plain -> ButtonKind.Plain
+}
+
 /**
- * 단추(Swift `AingButton`). 채운 단추는 화면당 하나라는 iOS 규약을 따른다(수락·신청·다시 신청). 누름 영역은 44 이상([AingDimens.minimumTarget]).
+ * 단추 — 새 키트 [KitButton] 대리. 누름 영역은 44 이상([AingDimens.minimumTarget]). 보이는 높이는 lg 50(작으면 sm 30).
  * [hint] 는 Swift `.accessibilityHint` 자리 — Android 에서는 누름 동작의 이름표(TalkBack "두 번 탭하여 ○○")로 싣는다. 바깥 semantics 가 안쪽
  * clickable 의 이름 없는 누름을 덮는다(같은 노드의 같은 열쇠는 바깥이 이긴다 — 시험 `…HintsReachTheClickLabel` 이 잰다).
  */
+@Deprecated("새 키트 components.kit.AingButton 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingButton(text, onClick, modifier, kind.kit(), fillsWidth = fillsWidth, enabled = enabled, icon = icon)", "com.yehsung.aingcheck.ui.components.kit.AingButton"))
 @Composable
 fun BoardButton(
     text: String,
@@ -302,44 +281,14 @@ fun BoardButton(
     hint: String? = null,
     onClick: () -> Unit,
 ) {
-    val colors = AingTheme.colors
-    val (container, content) = when (kind) {
-        BoardButtonKind.Filled -> colors.accentFill to colors.onAccentFill
-        BoardButtonKind.Tinted -> colors.accentTint to colors.accent
-        BoardButtonKind.Gray -> colors.fill to colors.label
-        BoardButtonKind.Destructive -> colors.dangerTint to colors.danger
-        BoardButtonKind.Plain -> Color.Transparent to colors.accent
-    }
     val base = modifier
-        .heightIn(min = AingDimens.minimumTarget)
-        .let { if (fillsWidth) it.fillMaxWidth() else it }
         .let { if (testTag != null) it.testTag(testTag) else it }
         .let { if (hint != null && enabled) it.semantics { onClick(label = hint) { onClick(); true } } else it }
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = base,
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = container,
-            contentColor = content,
-            disabledContainerColor = if (kind == BoardButtonKind.Plain) Color.Transparent else colors.fill2,
-            disabledContentColor = colors.label3Text,
-        ),
-        contentPadding = if (small) PaddingValues(horizontal = 14.dp, vertical = 4.dp) else PaddingValues(horizontal = 18.dp, vertical = 10.dp),
-        elevation = null,
-    ) {
-        if (icon != null) {
-            AingIcon(icon, contentDescription = null, size = 18.dp)
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            text,
-            style = if (small) BoardText.subheadline().copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.labelLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    KitButton(
+        text, onClick, base,
+        kind = kind.kit(), size = if (small) ButtonSize.Sm else ButtonSize.Lg,
+        fillsWidth = fillsWidth, enabled = enabled, icon = icon,
+    )
 }
 
 // MARK: - 사람
@@ -387,17 +336,9 @@ fun BoardPersonName(name: String, modifier: Modifier = Modifier, center: String?
     }
 }
 
+/** 작은 딱지(18 · 11/600) — 새 키트 대리. '나' = accent 뜻, 센터 = 회색. */
 @Composable
-fun BoardChip(text: String, accent: Boolean = false) {
-    val colors = AingTheme.colors
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = if (accent) colors.accent else colors.label2,
-        modifier = Modifier.background(if (accent) colors.accentTint else colors.fill, CircleShape).padding(horizontal = 6.dp, vertical = 2.dp),
-        maxLines = 1,
-    )
-}
+fun BoardChip(text: String, accent: Boolean = false) = KitChip(text, small = true, tone = if (accent) ChipTone.Accent else ChipTone.Neutral)
 
 /**
  * 판·탁자 위 선수 그림(나·남 모두 — 오목·체스·리버시·알까기·마작·큐브·체스 로봇). 캐릭터 초상 + 돌 배지(Swift `CharacterPortrait(id:mood:size:badge: .stone)`).

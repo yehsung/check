@@ -1,56 +1,56 @@
-// 원본: Sources/CheckMobileKit/Theme/MobileTheme.swift @ 862be0f (글꼴 — 큰 제목 34 · 섹션 19~20 bold · 행 이름 16 semibold · 부제 13 · 칩 11 semibold)
-// 원본: Sources/CheckMobileKit/Now/NowTab.swift @ 862be0f (지금 탭 타이머 scaledFont(size: 48, weight: .semibold))
+// 새 디자인 0단계(12-08 · 정본 .claude/mobile-design-1207/spec/TOKENS.md §3-1 · §3-3): 글 단은 크기 숫자 이름(type32 … type10 · timer54)이고
+// M3 15칸은 그 단에 앉힌다. 굵기는 500 · 600 · 700 셋(+ 옛 화면 자리 titleLarge). 자간은 Pretendard 에 기준표 em 그대로.
+// 굵기 갈래(17/700 · 16/600 …)는 M3 에 자리가 없어 [AingType] 하나에 둔다. 시험 AingTypographyTest 가 TOKENS §3-3 표와 대조한다.
 //
-// iOS 는 Dynamic Type 텍스트 스타일(시스템 SF)만 쓴다. 여기서는 같은 크기·행간(애플 HIG 기본 크기 표)을 Pretendard 로 M3 역할에 앉힌다.
-// sp 라 시스템 글자 크기를 따른다(iOS Dynamic Type 과 같은 뜻).
-// 시험(desktopTest AingTypographyTest)이 15역할의 크기·행간·굵기를 HIG 표 + Swift 원문(MobileTheme 의 굵기·NowTab 의 48)과 대조하고,
-// 컴포지션 안 aingTypography() 의 모든 역할 글꼴이 Pretendard 인지 잰다.
-//
-//   iOS 스타일(크기/행간)          → M3 역할
-//   largeTitle 34/41 bold         → headlineLarge
-//   title1 28/34 bold             → headlineMedium
-//   title2 22/28 bold             → headlineSmall
-//   title3 20/25 bold(섹션 머리)   → titleLarge
-//   headline 17/22 semibold       → titleMedium
-//   callout 16/21 semibold(행 이름)→ titleSmall
-//   body 17/22                    → bodyLarge
-//   subheadline 15/20             → bodyMedium
-//   footnote 13/18(행 부제)        → bodySmall
-//   subheadline 15/20 semibold    → labelLarge(단추 글자)
-//   caption1 12/16 semibold        → labelMedium
-//   caption2 11/13 semibold(칩)    → labelSmall
-//   타이머 48(NowTab)              → displayLarge(semibold, 고정 크기 글꼴 자리 — iOS scaledFont)
-//   40 · 36                        → displayMedium·Small(semibold) — iOS 원본 없음(이식 판단: 48 과 largeTitle 34 사이 계단, 행간 ≈ 1.2배)
+//   M3 역할        새 값(크기/행간 굵기 자간)      기준표 단
+//   displayLarge   54/60 Medium −0.035em          timer54
+//   displayMedium  40/48 Bold                     (게임 판 숫자용 남김)
+//   displaySmall   36/43 Bold                     〃
+//   headlineLarge  32/40 Bold −0.02em             type32
+//   headlineMedium 26/32 Bold −0.02em             type26
+//   headlineSmall  22/28 Bold −0.02em             type22
+//   titleLarge     20/25 Bold                     계단 밖(옛 자리 · M3 TopAppBar)
+//   titleMedium    17/22 SemiBold −0.01em         type17 600
+//   titleSmall     16/21 Medium −0.01em           type16 500
+//   bodyLarge      16/21 Medium −0.01em           type16 500
+//   bodyMedium     15/20 Medium −0.01em           type15 500
+//   bodySmall      13/18 Medium                   type13 500
+//   labelLarge     15/20 SemiBold −0.01em         type15 600(M3 단추 글)
+//   labelMedium    12/16 SemiBold                 type12 600
+//   labelSmall     11/13 Bold +0.02em             type11 700
 package com.yehsung.aingcheck.ui.theme
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.ui.fonts.pretendardFontFamily
 
 object AingTypeScale {
-    /** (M3 역할, 크기 sp, 행간 sp, 굵기). 시험이 HIG 표·Swift 원문과 대조한다(desktopTest AingTypographyTest). */
-    data class Step(val role: String, val size: Float, val lineHeight: Float, val weight: FontWeight)
+    /** (M3 역할, 크기 sp, 행간 sp, 굵기, 자간 em). 시험이 TOKENS §3-3 표와 대조한다(desktopTest AingTypographyTest). */
+    data class Step(val role: String, val size: Float, val lineHeight: Float, val weight: FontWeight, val trackingEm: Float = 0f)
 
     val steps: List<Step> = listOf(
-        Step("displayLarge", 48f, 56f, FontWeight.SemiBold),
-        Step("displayMedium", 40f, 48f, FontWeight.SemiBold),
-        Step("displaySmall", 36f, 43f, FontWeight.SemiBold),
-        Step("headlineLarge", 34f, 41f, FontWeight.Bold),
-        Step("headlineMedium", 28f, 34f, FontWeight.Bold),
-        Step("headlineSmall", 22f, 28f, FontWeight.Bold),
+        Step("displayLarge", 54f, 60f, FontWeight.Medium, -0.035f),
+        Step("displayMedium", 40f, 48f, FontWeight.Bold),
+        Step("displaySmall", 36f, 43f, FontWeight.Bold),
+        Step("headlineLarge", 32f, 40f, FontWeight.Bold, -0.02f),
+        Step("headlineMedium", 26f, 32f, FontWeight.Bold, -0.02f),
+        Step("headlineSmall", 22f, 28f, FontWeight.Bold, -0.02f),
         Step("titleLarge", 20f, 25f, FontWeight.Bold),
-        Step("titleMedium", 17f, 22f, FontWeight.SemiBold),
-        Step("titleSmall", 16f, 21f, FontWeight.SemiBold),
-        Step("bodyLarge", 17f, 22f, FontWeight.Normal),
-        Step("bodyMedium", 15f, 20f, FontWeight.Normal),
-        Step("bodySmall", 13f, 18f, FontWeight.Normal),
-        Step("labelLarge", 15f, 20f, FontWeight.SemiBold),
+        Step("titleMedium", 17f, 22f, FontWeight.SemiBold, -0.01f),
+        Step("titleSmall", 16f, 21f, FontWeight.Medium, -0.01f),
+        Step("bodyLarge", 16f, 21f, FontWeight.Medium, -0.01f),
+        Step("bodyMedium", 15f, 20f, FontWeight.Medium, -0.01f),
+        Step("bodySmall", 13f, 18f, FontWeight.Medium),
+        Step("labelLarge", 15f, 20f, FontWeight.SemiBold, -0.01f),
         Step("labelMedium", 12f, 16f, FontWeight.SemiBold),
-        Step("labelSmall", 11f, 13f, FontWeight.SemiBold),
+        Step("labelSmall", 11f, 13f, FontWeight.Bold, 0.02f),
     )
 
     fun typography(family: FontFamily): Typography {
@@ -62,7 +62,7 @@ object AingTypeScale {
                 fontWeight = s.weight,
                 fontSize = s.size.sp,
                 lineHeight = s.lineHeight.sp,
-                letterSpacing = 0.sp,
+                letterSpacing = s.trackingEm.em,
             )
         }
         return Typography(
@@ -78,3 +78,47 @@ object AingTypeScale {
 /** 앱 글꼴 체계(Pretendard). */
 @Composable
 fun aingTypography(): Typography = AingTypeScale.typography(pretendardFontFamily())
+
+/**
+ * 기준표 글 단 이름(TOKENS §3-1) — 새 부품은 M3 역할 이름 대신 이것을 쓴다. 단의 기본 굵기는 M3 칸과 같고, M3 에 자리가 없는
+ * 굵기 갈래(17/700 · 16/600 · 13/600 · 12/500 · 11/600 · 탭 이름 10)는 여기서만 만든다.
+ */
+object AingType {
+    val type32: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.headlineLarge
+    val type26: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.headlineMedium
+    val type22: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.headlineSmall
+    /** 17 600(하위 머리줄 제목 · 시트 제목). */
+    val type17: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleMedium
+    /** 17 700(게임 무리 머리). */
+    val type17Bold: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+    /** 17 500(숫자 값). */
+    val type17Num: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium)
+    /** 16 500(목록 줄 · 사람 이름). */
+    val type16: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge
+    /** 16 600(큰 단추 · 카드 머리). */
+    val type16Strong: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold)
+    /** 15 500. */
+    val type15: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodyMedium
+    /** 15 600(작은 단추 · 순위 번호). */
+    val type15Strong: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelLarge
+    /** 13 500(보조 줄). */
+    val type13: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodySmall
+    /** 13 600(섹션 머리). */
+    val type13Strong: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
+    /** 12 600(그림 딱지). */
+    val type12: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelMedium
+    /** 12 500(꼬리표). */
+    val type12Regular: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+    /** 11 700(숫자 배지 · '1:1'). */
+    val type11: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelSmall
+    /** 11 600('나' 칩). */
+    val type11Semi: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.em)
+    /** 10/12 500 — 탭 이름(안드로이드만). */
+    val type10: TextStyle @Composable @ReadOnlyComposable get() =
+        MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.em)
+    /** 10/12 600 — 고른 탭 이름. */
+    val type10Selected: TextStyle @Composable @ReadOnlyComposable get() =
+        MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.em)
+    /** 54 500 — 지금 타이머. */
+    val timer54: TextStyle @Composable @ReadOnlyComposable get() = MaterialTheme.typography.displayLarge
+}

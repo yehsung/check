@@ -85,7 +85,8 @@ class SocialLoginDesktopTest {
         W4cDesktopSnapshots.check(
             "screens/session", "login-social-light", W, LOGIN_H,
             frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState(""), social = wired) },
-            frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState(""), social = wired.copy(isBusy = true)) },
+            // 음성 기준선: 이메일 칸 한 곳만 다르다(새 디자인 0단계 — 소셜 단추 '보내는 중' 흐림은 굵은 대조 문턱 64 아래로 옅어졌다).
+            frame(LOGIN_H) { LoginScreen(h.session, {}, {}, {}, email = rememberTextFieldState("dawn@aing.example"), social = wired) },
         )
     }
 

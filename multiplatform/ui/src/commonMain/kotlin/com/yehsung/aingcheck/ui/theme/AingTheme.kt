@@ -21,13 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 
 val LocalAingColors = staticCompositionLocalOf { AingColors.Dark }
 
-/** 모양: M3 다섯 단을 iOS 치수(12 · 16 · 22)에 맞춘다. 시트·대화상자는 extraLarge(28) 를 M3 그대로 둔다. */
+/** 모양: M3 다섯 단 = 새 디자인 반지름 14 · 18 · 22 · 24 · 24(TOKENS §4-2 — 시트 · 대화상자 위 24 는 C20 과 맞춤). */
 val AingShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(AingDimens.innerRadius),
-    medium = RoundedCornerShape(AingDimens.tileRadius),
-    large = RoundedCornerShape(AingDimens.groupRadius),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(AingDimens.radiusSmall),
+    small = RoundedCornerShape(AingDimens.radiusBand),
+    medium = RoundedCornerShape(AingDimens.radiusTile),
+    large = RoundedCornerShape(AingDimens.radiusCard),
+    extraLarge = RoundedCornerShape(AingDimens.radiusCard),
 )
 
 object AingTheme {

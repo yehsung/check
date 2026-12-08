@@ -39,31 +39,38 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.foundation.platform.GraphemeCounter
 import com.yehsung.aingcheck.core.rules.text.Graphemes
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.components.kit.AingCard as KitCard
+import com.yehsung.aingcheck.ui.components.kit.EmptyState as KitEmptyState
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
-/** 카드 한 장(카드 면 · 모서리 22 · 안쪽 16 · 줄 간격 12). Swift `AingCard`. */
+/** 카드 한 장 — 새 키트 대리(반지름 24 · 테 · 위 빛 · 안쪽 16 · 줄 간격 12). */
+@Deprecated("새 키트 components.kit.AingCard 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingCard(modifier, content = content)", "com.yehsung.aingcheck.ui.components.kit.AingCard"))
 @Composable
-fun AingCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(AingTheme.colors.surface, RoundedCornerShape(AingDimens.groupRadius))
-            .padding(AingDimens.cardPadding),
-        verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
-        content = content,
-    )
-}
+fun AingCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = KitCard(modifier, content = content)
 
-/** 버튼 종류(뜻이 다르면 모양도 다르다 — 채운 버튼은 화면당 하나). */
+/** 버튼 종류(뜻이 다르면 모양도 다르다 — 채운 버튼은 화면당 하나). Danger = 새 키트 destructive(꽉 찬 빨강 없음). */
 enum class AingButtonKind { Filled, Tinted, Gray, Plain, Danger }
 
+/** 옛 종류 → 새 키트 종류. */
+fun AingButtonKind.kit(): ButtonKind = when (this) {
+    AingButtonKind.Filled -> ButtonKind.Primary
+    AingButtonKind.Tinted -> ButtonKind.Tinted
+    AingButtonKind.Gray -> ButtonKind.Secondary
+    AingButtonKind.Plain -> ButtonKind.Plain
+    AingButtonKind.Danger -> ButtonKind.Destructive
+}
+
 /**
- * Swift `AingButton`. [busy] 면 글자 대신 도는 표시를 세우고 누름을 막는다(두 번 눌러 두 번 보내지 않게).
- * [small] 은 목록 줄 끝의 작은 버튼(차단 해제 등 — Swift `.sm`) — 보이는 높이 30, 누름 영역은 줄이 44 를 채운다.
+ * 단추 — 새 키트 [KitButton] 대리. [busy] 면 도는 표시를 세우고 누름을 막는다(두 번 눌러 두 번 보내지 않게).
+ * [small] 은 목록 줄 끝의 작은 단추(sm 30 — 누름 영역은 44).
  */
+@Deprecated("새 키트 components.kit.AingButton 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingButton(title, onClick, modifier, kind.kit(), if (small) ButtonSize.Sm else ButtonSize.Lg, fillsWidth, enabled, busy, icon)", "com.yehsung.aingcheck.ui.components.kit.AingButton", "com.yehsung.aingcheck.ui.components.kit.ButtonSize"))
 @Composable
 fun AingButton(
     title: String,
@@ -75,58 +82,17 @@ fun AingButton(
     fillsWidth: Boolean = false,
     small: Boolean = false,
     icon: AppIcon? = null,
-) {
-    val colors = AingTheme.colors
-    val (container, content) = when (kind) {
-        AingButtonKind.Filled -> colors.accentFill to colors.onAccentFill
-        AingButtonKind.Tinted -> colors.accentTint to colors.accent
-        AingButtonKind.Gray -> colors.fill to colors.label
-        AingButtonKind.Plain -> androidx.compose.ui.graphics.Color.Transparent to colors.accent
-        AingButtonKind.Danger -> colors.danger to colors.onDanger
-    }
-    Button(
-        onClick = { if (!busy) onClick() },
-        enabled = enabled && !busy,
-        modifier = (if (fillsWidth) modifier.fillMaxWidth() else modifier).heightIn(min = if (small) 30.dp else 50.dp),
-        shape = RoundedCornerShape(percent = 50),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = container,
-            contentColor = content,
-            disabledContainerColor = if (kind == AingButtonKind.Plain) container else colors.fill2,
-            disabledContentColor = colors.label2,
-        ),
-        contentPadding = if (small) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else ButtonDefaults.ContentPadding,
-    ) {
-        if (busy) {
-            CircularProgressIndicator(Modifier.size(if (small) 14.dp else 18.dp), color = content, strokeWidth = 2.dp)
-        } else {
-            if (icon != null) {
-                AingIcon(icon, contentDescription = null, size = if (small) 14.dp else 18.dp, tint = content)
-                Box(Modifier.size(6.dp))
-            }
-            Text(
-                title,
-                style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-            )
-        }
-    }
-}
+) = KitButton(
+    title, onClick, modifier,
+    kind = kind.kit(), size = if (small) ButtonSize.Sm else ButtonSize.Lg,
+    fillsWidth = fillsWidth, enabled = enabled, isBusy = busy, icon = icon, maxLines = 1,
+)
 
-/** 빈 상태(기호 · 제목 · 한 줄). Swift `EmptyStateView`. */
+/** 빈 상태(기호 · 제목 · 한 줄) — 새 키트 [KitEmptyState] 대리. */
+@Deprecated("새 키트 components.kit.EmptyState 로 옮긴다(COMPONENTS §5)", ReplaceWith("EmptyState(message ?: \"\", modifier, icon = icon, title = title)", "com.yehsung.aingcheck.ui.components.kit.EmptyState"))
 @Composable
-fun EmptyStateView(icon: AppIcon, title: String, message: String?, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    Column(
-        modifier.fillMaxWidth().padding(vertical = AingDimens.space3),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(AingDimens.space1),
-    ) {
-        AingIcon(icon, contentDescription = null, size = 28.dp, tint = colors.label3)
-        Text(title, style = MaterialTheme.typography.titleSmall, color = colors.label, textAlign = TextAlign.Center)
-        if (message != null) Text(message, style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
-    }
-}
+fun EmptyStateView(icon: AppIcon, title: String, message: String?, modifier: Modifier = Modifier) =
+    KitEmptyState(message ?: "", modifier, icon = icon, title = title)
 
 /** 화면 글자 수(Swift `String.count` — 확장 그래핌). 코어 규칙이 GraphemeCounter 를 받는 자리에 넘긴다. */
 object ScreenGraphemes : GraphemeCounter {

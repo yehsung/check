@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.components.kit.BarStyle
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.NoticeTone
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.components.kit.AingButtonFrame as KitButtonFrame
+import com.yehsung.aingcheck.ui.components.kit.AingCard as KitCard
+import com.yehsung.aingcheck.ui.components.kit.GroupRow as KitGroupRow
+import com.yehsung.aingcheck.ui.components.kit.InlineNotice as KitInlineNotice
+import com.yehsung.aingcheck.ui.components.kit.InsetGroup as KitInsetGroup
+import com.yehsung.aingcheck.ui.components.kit.LoadFailureRow as KitLoadFailureRow
+import com.yehsung.aingcheck.ui.components.kit.LoadingRow as KitLoadingRow
+import com.yehsung.aingcheck.ui.components.kit.ProgressBar as KitProgressBar
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
+import com.yehsung.aingcheck.ui.components.kit.SheetHeader as KitSheetHeader
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -72,14 +88,28 @@ enum class MeButtonKind { Filled, Tinted, Gray, Plain, Destructive }
 
 enum class MeButtonSize(val height: Dp, val horizontalPadding: Dp) {
     Lg(50.dp, 22.dp),
-    Md(40.dp, 18.dp),
+    Md(44.dp, 18.dp),
     Sm(30.dp, 13.dp),
 }
 
-/**
- * iOS `AingButton`(캡슐). 비활성은 라이트·다크 모두 회색 판(fill2) + 보조 글자(label2) — 흐리게만 하면 옅은 파랑 판 위 흰 글자가 안 보인다.
- * 누름 영역은 보이는 높이와 상관없이 44 이상.
- */
+/** 옛 종류 → 새 키트 종류(회색 = secondary). */
+fun MeButtonKind.kit(): ButtonKind = when (this) {
+    MeButtonKind.Filled -> ButtonKind.Primary
+    MeButtonKind.Tinted -> ButtonKind.Tinted
+    MeButtonKind.Gray -> ButtonKind.Secondary
+    MeButtonKind.Plain -> ButtonKind.Plain
+    MeButtonKind.Destructive -> ButtonKind.Destructive
+}
+
+/** 옛 크기 → 새 키트 크기. */
+fun MeButtonSize.kit(): ButtonSize = when (this) {
+    MeButtonSize.Lg -> ButtonSize.Lg
+    MeButtonSize.Md -> ButtonSize.Md
+    MeButtonSize.Sm -> ButtonSize.Sm
+}
+
+/** 단추 — 새 키트 [KitButton] 대리(꺼짐 = fill2 + label3Text · 누름 영역 44 이상). */
+@Deprecated("새 키트 components.kit.AingButton 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingButton(text, onClick, modifier, kind.kit(), size.kit(), fillsWidth, enabled, isBusy, icon, contentDescription)", "com.yehsung.aingcheck.ui.components.kit.AingButton"))
 @Composable
 fun MeButton(
     text: String,
@@ -92,25 +122,14 @@ fun MeButton(
     enabled: Boolean = true,
     contentDescription: String? = null,
     onClick: () -> Unit,
-) {
-    MeButtonFrame(modifier, kind, size, fillsWidth, enabled = enabled && !isBusy, contentDescription = contentDescription, onClick = onClick) { fg ->
-        if (isBusy) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = fg, strokeWidth = 2.dp)
-        } else {
-            if (icon != null) AingIcon(icon, contentDescription = null, size = 18.dp, tint = fg)
-            Text(text, style = buttonStyle(size), color = fg, maxLines = 2, textAlign = TextAlign.Center)
-        }
-    }
-}
+) = KitButton(
+    text, onClick, modifier,
+    kind = kind.kit(), size = size.kit(), fillsWidth = fillsWidth, enabled = enabled, isBusy = isBusy, icon = icon,
+    contentDescription = contentDescription,
+)
 
-@Composable
-private fun buttonStyle(size: MeButtonSize): TextStyle = when (size) {
-    MeButtonSize.Lg -> MeType.body.copy(fontWeight = FontWeight.SemiBold)
-    MeButtonSize.Md -> MeType.callout.copy(fontWeight = FontWeight.SemiBold)
-    MeButtonSize.Sm -> MeType.subheadline.copy(fontWeight = FontWeight.SemiBold)
-}
-
-/** 단추 골격(바탕 · 높이 · 누름 영역). [content] 는 글자 색을 받는다. */
+/** 단추 골격(바탕 · 높이 · 누름 영역) — 새 키트 [KitButtonFrame] 대리. [content] 는 글자 색을 받는다. */
+@Deprecated("새 키트 components.kit.AingButtonFrame 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingButtonFrame(modifier, kind.kit(), size.kit(), fillsWidth, enabled, contentDescription = contentDescription, onClick = onClick, content = content)", "com.yehsung.aingcheck.ui.components.kit.AingButtonFrame"))
 @Composable
 fun MeButtonFrame(
     modifier: Modifier,
@@ -121,194 +140,80 @@ fun MeButtonFrame(
     contentDescription: String? = null,
     onClick: () -> Unit,
     content: @Composable RowScope.(Color) -> Unit,
-) {
-    val c = AingTheme.colors
-    val disabledFill = !enabled && kind != MeButtonKind.Plain
-    val fg = if (disabledFill) c.label2 else when (kind) {
-        MeButtonKind.Filled -> c.onAccentFill
-        MeButtonKind.Tinted, MeButtonKind.Plain -> c.accent
-        MeButtonKind.Gray -> c.label
-        MeButtonKind.Destructive -> c.danger
-    }
-    val bg = if (disabledFill) c.fill2 else when (kind) {
-        MeButtonKind.Filled -> c.accentFill
-        MeButtonKind.Tinted -> c.accentTint
-        MeButtonKind.Gray -> c.fill
-        MeButtonKind.Plain -> Color.Transparent
-        MeButtonKind.Destructive -> c.dangerTint
-    }
-    Box(
-        modifier
-            .heightIn(min = maxOf(size.height, AingDimens.minimumTarget))
-            .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .then(if (contentDescription != null) Modifier.clearAndSetSemantics { this.contentDescription = contentDescription } else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier
-                .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
-                .defaultMinSize(minHeight = size.height)
-                .background(bg, CircleShape)
-                .padding(horizontal = size.horizontalPadding, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) { content(fg) }
-    }
-}
+) = KitButtonFrame(modifier, kind.kit(), size.kit(), fillsWidth, enabled, contentDescription = contentDescription, onClick = onClick, content = content)
 
-/** iOS `AingCard`: 표면 판(모서리 22) + 안쪽 16 + 줄 사이 12. */
+/** 카드 — 새 키트 대리: 반지름 24 · 테 · 위 빛 + 안쪽 16 + 줄 사이 12. */
+@Deprecated("새 키트 components.kit.AingCard 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingCard(modifier, padding = padding, spacing = spacing, content = content)", "com.yehsung.aingcheck.ui.components.kit.AingCard"))
 @Composable
-fun MeCard(modifier: Modifier = Modifier, padding: Dp = AingDimens.cardPadding, spacing: Dp = AingDimens.rowSpacing, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(AingTheme.colors.surface, RoundedCornerShape(AingDimens.groupRadius))
-            .padding(padding),
-        verticalArrangement = Arrangement.spacedBy(spacing),
-        content = content,
-    )
-}
+fun MeCard(modifier: Modifier = Modifier, padding: Dp = AingDimens.cardPadding, spacing: Dp = AingDimens.rowSpacing, content: @Composable ColumnScope.() -> Unit) =
+    KitCard(modifier, padding = padding, spacing = spacing, content = content)
 
-/** iOS `InsetGroup`: 줄 묶음 판(모서리 22, 자른다). */
+/** 줄 묶음 판 — 새 키트 대리(반지름 24, 자른다). */
+@Deprecated("새 키트 components.kit.InsetGroup 로 옮긴다(COMPONENTS §5)", ReplaceWith("InsetGroup(modifier, content)", "com.yehsung.aingcheck.ui.components.kit.InsetGroup"))
 @Composable
-fun MeInsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(AingDimens.groupRadius))
-            .background(AingTheme.colors.surface),
-        content = content,
-    )
-}
+fun MeInsetGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) = KitInsetGroup(modifier, content)
 
-/** iOS `GroupRow`: 최소 44 · 좌우 16 · 위아래 10, 아래 구분선은 [dividerInset](null = 없음). */
+/** 목록 줄 — 새 키트 대리: 최소 50 · 좌우 16 · 위아래 [verticalPadding], 아래 구분선은 [dividerInset](null = 없음). */
+@Deprecated("새 키트 components.kit.GroupRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("GroupRow(modifier, dividerInset, minHeight, PaddingValues(horizontal = AingDimens.cardPadding, vertical = verticalPadding), content = content)", "com.yehsung.aingcheck.ui.components.kit.GroupRow"))
 @Composable
 fun MeGroupRow(
     modifier: Modifier = Modifier,
     dividerInset: Dp? = AingDimens.cardPadding,
     minHeight: Dp = AingDimens.rowHeight,
-    verticalPadding: Dp = 10.dp,
+    verticalPadding: Dp = 8.dp,
     content: @Composable RowScope.() -> Unit,
-) {
-    Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = minHeight)
-                .padding(horizontal = AingDimens.cardPadding, vertical = verticalPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
-            content = content,
-        )
-        if (dividerInset != null) {
-            Box(Modifier.padding(start = dividerInset).fillMaxWidth().height(AingDimens.hairline).background(AingTheme.colors.separator))
-        }
-    }
-}
+) = KitGroupRow(
+    modifier,
+    dividerInset = dividerInset,
+    minHeight = minHeight,
+    padding = PaddingValues(horizontal = AingDimens.cardPadding, vertical = verticalPadding),
+    content = content,
+)
 
-/** iOS `SectionHeader`: 제목(섹션 머리) + 오른쪽 보조 글자. */
+/** 섹션 머리 — 새 키트 대리(13/600 label2 + 오른쪽 13/500 label3Text). 둘레 여백은 부르는 쪽이 정한다. */
+@Deprecated("새 키트 components.kit.SectionHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SectionHeader(title, modifier, trailingText = trailing, padded = false)", "com.yehsung.aingcheck.ui.components.kit.SectionHeader"))
 @Composable
-fun MeSectionHeader(title: String, trailing: String? = null, modifier: Modifier = Modifier) {
-    val c = AingTheme.colors
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MeType.title3, color = c.label, modifier = Modifier.weight(1f).semantics { heading() })
-        if (trailing != null) Text(trailing, style = MeType.subheadline, color = c.label2)
-    }
-}
+fun MeSectionHeader(title: String, trailing: String? = null, modifier: Modifier = Modifier) =
+    KitSectionHeader(title, modifier, trailingText = trailing, padded = false)
 
-/** iOS `ProgressBar`(accent · done) — 높이 6, 가는 막대 4. 채움은 높이보다 작아지지 않는다. */
+/** 진행 막대 — 새 키트 대리(높이 6, 가는 막대 4 · 채움 accent · 다 참 = 근무 초록 점). */
+@Deprecated("새 키트 components.kit.ProgressBar 로 옮긴다(COMPONENTS §5)", ReplaceWith("ProgressBar(fraction, modifier, if (done) BarStyle.Done else BarStyle.Accent, thin)", "com.yehsung.aingcheck.ui.components.kit.ProgressBar", "com.yehsung.aingcheck.ui.components.kit.BarStyle"))
 @Composable
-fun MeProgressBar(fraction: Double, done: Boolean, thin: Boolean = false, modifier: Modifier = Modifier) {
-    val c = AingTheme.colors
-    val clamped = if (fraction.isNaN()) 0.0 else fraction.coerceIn(0.0, 1.0)
-    val height = if (thin) 4.dp else 6.dp
-    Box(modifier.fillMaxWidth().height(height).clip(CircleShape).background(c.fill)) {
-        if (clamped > 0) {
-            Box(
-                Modifier
-                    .fillMaxWidth(clamped.toFloat())
-                    .defaultMinSize(minWidth = height)
-                    .height(height)
-                    .background(if (done) c.workingDot else c.accentFill, CircleShape),
-            )
-        }
-    }
-}
+fun MeProgressBar(fraction: Double, done: Boolean, thin: Boolean = false, modifier: Modifier = Modifier) =
+    KitProgressBar(fraction, modifier, style = if (done) BarStyle.Done else BarStyle.Accent, thin = thin)
 
-/** iOS `SheetHeader`: 가운데 제목(+ 부제) · 왼쪽 위 ✕. */
+/** 시트 머리 — 새 키트 대리: 가운데 제목(+ 부제) · 왼쪽 ✕. */
+@Deprecated("새 키트 components.kit.SheetHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SheetHeader(title, onClose, subtitle = subtitle, closeEnabled = closeEnabled)", "com.yehsung.aingcheck.ui.components.kit.SheetHeader"))
 @Composable
-fun MeSheetHeader(title: String, subtitle: String? = null, closeEnabled: Boolean = true, onClose: () -> Unit) {
-    val c = AingTheme.colors
-    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = AingDimens.sideMargin)) {
-        Box(
-            Modifier
-                .align(Alignment.CenterStart)
-                .size(AingDimens.minimumTarget)
-                .clip(CircleShape)
-                .clickable(enabled = closeEnabled, role = Role.Button, onClick = onClose)
-                .semantics { contentDescription = "닫기" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.size(30.dp).background(c.fill, CircleShape), contentAlignment = Alignment.Center) {
-                AingIcon(AppIcon.Close, contentDescription = null, size = 18.dp, tint = if (closeEnabled) c.label2 else c.label3)
-            }
-        }
-        if (title.isNotEmpty() || subtitle != null) {
-            Column(
-                Modifier.align(Alignment.Center).padding(horizontal = AingDimens.minimumTarget + AingDimens.space3).semantics(mergeDescendants = true) { heading() },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp),
-            ) {
-                Text(title, style = MeType.headline, color = c.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (subtitle != null) Text(subtitle, style = MeType.caption, color = c.label2, maxLines = 1)
-            }
-        }
-    }
-}
+fun MeSheetHeader(title: String, subtitle: String? = null, closeEnabled: Boolean = true, onClose: () -> Unit) =
+    KitSheetHeader(title, onClose, subtitle = subtitle, closeEnabled = closeEnabled)
 
 enum class MeNoticeKind { Info, Warning, Error }
 
-/** iOS `InlineNotice`: 기호 + 한 줄(info 파랑 · warning 앰버 · error 빨강). */
+/** 안내 한 줄 — 새 키트 대리(기호만 뜻 색 · 글 label2). */
+@Deprecated("새 키트 components.kit.InlineNotice 로 옮긴다(COMPONENTS §5)", ReplaceWith("InlineNotice(text, modifier, tone)", "com.yehsung.aingcheck.ui.components.kit.InlineNotice"))
 @Composable
-fun MeInlineNotice(text: String, kind: MeNoticeKind = MeNoticeKind.Info, modifier: Modifier = Modifier) {
-    val c = AingTheme.colors
-    val tint = when (kind) {
-        MeNoticeKind.Info -> c.accent
-        MeNoticeKind.Warning -> c.pending
-        MeNoticeKind.Error -> c.danger
-    }
-    val icon = when (kind) {
-        MeNoticeKind.Info -> AppIcon.InfoFill
-        MeNoticeKind.Warning -> AppIcon.WarningFill
-        MeNoticeKind.Error -> AppIcon.DangerousFill
-    }
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        AingIcon(icon, contentDescription = null, size = 16.dp, tint = tint, modifier = Modifier.padding(top = 1.dp))
-        Text(text, style = MeType.footnote, color = c.label)
-    }
-}
+fun MeInlineNotice(text: String, kind: MeNoticeKind = MeNoticeKind.Info, modifier: Modifier = Modifier) = KitInlineNotice(
+    text,
+    modifier,
+    tone = when (kind) {
+        MeNoticeKind.Info -> NoticeTone.Info
+        MeNoticeKind.Warning -> NoticeTone.Warning
+        MeNoticeKind.Error -> NoticeTone.Error
+    },
+    mergesText = false,
+)
 
-/** iOS `LoadFailureRow`: 실패 한 줄 + [다시 시도](retry 가 null 이면 버튼 없이). */
+/** 실패 한 줄 + [다시 시도](retry 가 null 이면 단추 없이) — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.LoadFailureRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadFailureRow(text, retry, isRetrying = isRetrying, retryLabel = \"다시 시도\")", "com.yehsung.aingcheck.ui.components.kit.LoadFailureRow"))
 @Composable
-fun MeLoadFailureRow(text: String, isRetrying: Boolean = false, retry: (() -> Unit)?) {
-    val c = AingTheme.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        AingIcon(AppIcon.WarningFill, contentDescription = null, size = 16.dp, tint = c.pending)
-        Text(text, style = MeType.footnote, color = c.label2, modifier = Modifier.weight(1f))
-        if (retry != null) MeButton("다시 시도", kind = MeButtonKind.Tinted, size = MeButtonSize.Sm, isBusy = isRetrying, onClick = retry)
-    }
-}
+fun MeLoadFailureRow(text: String, isRetrying: Boolean = false, retry: (() -> Unit)?) =
+    KitLoadFailureRow(text, retry, isRetrying = isRetrying, retryLabel = "다시 시도")
 
-/** iOS `LoadingRow`: 작은 돌림 + 한 줄. */
+/** 작은 돌림 + 한 줄 — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.LoadingRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadingRow(text)", "com.yehsung.aingcheck.ui.components.kit.LoadingRow"))
 @Composable
-fun MeLoadingRow(text: String) {
-    val c = AingTheme.colors
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-        CircularProgressIndicator(Modifier.size(14.dp), color = c.label2, strokeWidth = 2.dp)
-        Text(text, style = MeType.footnote, color = c.label2)
-    }
-}
+fun MeLoadingRow(text: String) = KitLoadingRow(text, mergesText = false)
 
 /** 둥근 칩(받침 + 좌우 여백) — 상태 칩 · 배지. */
 @Composable

@@ -102,6 +102,7 @@ object ScreenScenes {
         board: RankingsBoard,
         miniGame: MiniGameKind = MiniGameKind.timingBar,
         oneMinuteMore: Boolean = false,
+        topNameChanged: Boolean = false,
         allTime: Boolean = false,
         allTimeTopBumped: Boolean = false,
     ): RankingsStore {
@@ -120,6 +121,15 @@ object ScreenScenes {
                 when (r.rpcName) {
                     "team_league" -> RankingsLegacyScene.teamLeagueNotEnabled
                     "team_weekly_leaderboard" -> DemoFixture("rankings/rpc.team_weekly_leaderboard.json").read().replace("452100", "452400")
+                    else -> null
+                }
+            }
+            // 음성 기준선(안드로이드 — 새 디자인 0단계): 1위 팀 이름만 같은 길이의 다른 이름으로(행 하나의 이름 칸만 바뀐다 — 줄바꿈 없이). 숫자 한 칸 바꿈은 새 글 단(16/500)에서
+            // 굵은 대조의 문턱(64) 아래로 옅어졌다 — 글자가 모두 바뀌는 이름 칸은 또렷하다.
+            if (topNameChanged) h.override = { r ->
+                when (r.rpcName) {
+                    "team_league" -> RankingsLegacyScene.teamLeagueNotEnabled
+                    "team_weekly_leaderboard" -> DemoFixture("rankings/rpc.team_weekly_leaderboard.json").read().replace("새벽 커피단", "한밤 라면클럽")
                     else -> null
                 }
             }

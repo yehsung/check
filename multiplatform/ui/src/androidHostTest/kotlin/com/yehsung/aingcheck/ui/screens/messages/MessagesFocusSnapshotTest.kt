@@ -19,12 +19,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -34,6 +34,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.text.MessageNoticeText
 import com.yehsung.aingcheck.core.stores.characters.AppUserCharacterStore
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
@@ -46,13 +49,14 @@ import com.yehsung.aingcheck.core.stores.messages.NaturalKoNameCollation
 import com.yehsung.aingcheck.core.stores.now.NowStore
 import com.yehsung.aingcheck.core.stores.now.NowTodoStorage
 import com.yehsung.aingcheck.core.stores.now.todo.TodoFileSystem
+import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
 import com.yehsung.aingcheck.ui.components.AndroidSnapshots
 import com.yehsung.aingcheck.ui.components.CharacterArt
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenArt
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenFrame
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenHarness
 import com.yehsung.aingcheck.ui.screens.session.kit.ScreenSnapshots
-import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
+import com.yehsung.aingcheck.ui.screens.session.kit.noticeLineBreak
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -452,17 +456,32 @@ class MessagesFocusSnapshotTest {
             assertEquals("목록 위 한 줄이 어절 가운데서 꺾였다(줄 시작 ${midWordBreaks(layout)})", emptyList<Int>(), midWordBreaks(layout))
             width = layout.layoutInput.constraints.maxWidth
         }
+        // 기준선(새 디자인 0단계 — 안내가 바탕 없는 한 줄이 되어 폭이 넓어졌다): 같은 문장 · 같은 글꼴을 줄바꿈 설정 없이 그리면 안내 폭에서
+        // 조금 좁힌 폰 폭 어딘가에서 어절 가운데서 꺾인다(이 재기가 꺾인 자리를 본다) — 그 **같은 폭**에서 설정만 켜면 안 꺾인다(설정이 일을 한다).
         runComposeUiTest {
+            var w by mutableStateOf(width)
+            var protect by mutableStateOf(false)
             setContent {
                 ScreenSnapshots.Frame(false, art, characters.directory) {
-                    val dp = with(LocalDensity.current) { width.toDp() }
-                    androidx.compose.material3.Text(MessageNoticeText.senderFocused, style = androidx.compose.material3.MaterialTheme.typography.bodySmall, modifier = Modifier.width(dp))
+                    val dp = with(LocalDensity.current) { w.toDp() }
+                    val base = androidx.compose.material3.MaterialTheme.typography.bodySmall
+                    androidx.compose.material3.Text(MessageNoticeText.senderFocused, style = if (protect) base.noticeLineBreak() else base, modifier = Modifier.width(dp))
                 }
             }
-            waitForIdle()
-            val layouts = mutableListOf<TextLayoutResult>()
-            onNodeWithText(MessageNoticeText.senderFocused).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-            assertTrue("기준선: 줄바꿈 설정 없는 글은 어절 가운데서 꺾여야 한다 — 이 시험이 꺾인 자리를 못 본다", midWordBreaks(layouts.single()).isNotEmpty())
+            fun breaks(): List<Int> {
+                waitForIdle()
+                val layouts = mutableListOf<TextLayoutResult>()
+                onNodeWithText(MessageNoticeText.senderFocused).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+                return midWordBreaks(layouts.single())
+            }
+            var found: Int? = null
+            for (k in 0..120 step 3) {
+                w = width - k
+                if (breaks().isNotEmpty()) { found = w; break }
+            }
+            assertTrue("기준선: 줄바꿈 설정 없는 글은 안내 폭 근처에서 어절 가운데서 꺾여야 한다 — 이 시험이 꺾인 자리를 못 본다", found != null)
+            protect = true
+            assertEquals("같은 폭(${found}px)에서 설정을 켜면 어절 사이에서만 꺾인다", emptyList<Int>(), breaks())
         }
     }
 

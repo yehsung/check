@@ -12,8 +12,9 @@ class AingShapesTest {
     fun cornersAreDpNotPercent() {
         val density = Density(1f)
         for (size in listOf(Size(393f, 390f), Size(100f, 100f))) {
-            assertEquals(28f, AingShapes.extraLarge.topStart.toPx(size, density))
-            assertEquals(8f, AingShapes.extraSmall.topStart.toPx(size, density))
+            // 새 디자인 0단계(TOKENS §4-2): 시트 · 대화상자 위 24 · 가장 작은 칸 14.
+            assertEquals(24f, AingShapes.extraLarge.topStart.toPx(size, density))
+            assertEquals(14f, AingShapes.extraSmall.topStart.toPx(size, density))
         }
     }
 }

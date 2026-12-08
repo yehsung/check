@@ -61,6 +61,20 @@ import com.yehsung.aingcheck.core.stores.games.GamesWatcherCount
 import com.yehsung.aingcheck.core.stores.games.MobileLoadText
 import com.yehsung.aingcheck.ui.components.RubyIcon
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.ChipTone
+import com.yehsung.aingcheck.ui.components.kit.NoticeTone
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.components.kit.AingChip as KitChip
+import com.yehsung.aingcheck.ui.components.kit.EmptyState as KitEmptyState
+import com.yehsung.aingcheck.ui.components.kit.GroupRow as KitGroupRow
+import com.yehsung.aingcheck.ui.components.kit.InlineNotice as KitInlineNotice
+import com.yehsung.aingcheck.ui.components.kit.InsetGroup as KitInsetGroup
+import com.yehsung.aingcheck.ui.components.kit.LoadFailureRow as KitLoadFailureRow
+import com.yehsung.aingcheck.ui.components.kit.LoadingRow as KitLoadingRow
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader as KitSubpageHeader
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -87,42 +101,25 @@ fun rowSubtitleStyle(): TextStyle = MaterialTheme.typography.bodySmall
 @Composable
 fun sectionTitleStyle(): TextStyle = MaterialTheme.typography.titleLarge
 
-/** 목록은 카드마다 한 장이 아니라 **인셋 그룹 한 장 안의 행**(시안 B). */
+/** 목록은 카드마다 한 장이 아니라 **인셋 그룹 한 장 안의 행** — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.InsetGroup 로 옮긴다(COMPONENTS §5)", ReplaceWith("InsetGroup(modifier) { content() }", "com.yehsung.aingcheck.ui.components.kit.InsetGroup"))
 @Composable
-fun InsetGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(AingDimens.groupRadius)
-    Column(modifier.fillMaxWidth().clip(shape).background(AingTheme.colors.surface, shape)) { content() }
-}
+fun InsetGroup(modifier: Modifier = Modifier, content: @Composable () -> Unit) = KitInsetGroup(modifier) { content() }
 
 /**
- * 그룹 안 한 행. [dividerInset] 이 null 이면 구분선 없음, 값이면 그 들여쓰기에서 0.5 구분선(글자 시작점부터).
- * 내 행 강조는 파랑 6%(테두리 없음).
+ * 그룹 안 한 행 — 새 키트 대리. [dividerInset] 이 null 이면 구분선 없음, 값이면 그 들여쓰기에서 1pt 구분선(글자 시작점부터).
+ * 내 행 강조는 mineHighlight(테두리 없음).
  */
+@Deprecated("새 키트 components.kit.GroupRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("GroupRow(modifier, dividerInset, minHeight, padding, highlighted = isHighlighted, content = content)", "com.yehsung.aingcheck.ui.components.kit.GroupRow"))
 @Composable
 fun GroupRow(
     modifier: Modifier = Modifier,
     dividerInset: Dp? = AingDimens.cardPadding,
     minHeight: Dp = AingDimens.rowHeight,
-    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 10.dp),
+    padding: PaddingValues = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
     isHighlighted: Boolean = false,
     content: @Composable RowScope.() -> Unit,
-) {
-    val colors = AingTheme.colors
-    Box(modifier.fillMaxWidth().background(if (isHighlighted) colors.accent.copy(alpha = 0.06f) else Color.Transparent)) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = minHeight).padding(padding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
-            content = content,
-        )
-        if (dividerInset != null) {
-            Box(
-                Modifier.align(Alignment.BottomStart).padding(start = dividerInset).fillMaxWidth().height(AingDimens.hairline)
-                    .background(colors.separator),
-            )
-        }
-    }
-}
+) = KitGroupRow(modifier, dividerInset = dividerInset, minHeight = minHeight, padding = padding, highlighted = isHighlighted, content = content)
 
 /** 섹션 머리 오른쪽 자리. */
 sealed interface SectionTrailing {
@@ -134,102 +131,57 @@ sealed interface SectionTrailing {
     class Custom(val content: @Composable () -> Unit) : SectionTrailing
 }
 
-/** 섹션 머리(제목 + 오른쪽 글자/동작). [padded] 면 위 22 · 아래 8 · 좌우 (제목 여백 − 옆 여백). */
+/** 섹션 머리(제목 + 오른쪽 글자/동작) — 새 키트 [KitSectionHeader] 대리. [padded] 면 위 24 · 아래 8 · 좌우 4. */
+@Deprecated("새 키트 components.kit.SectionHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SectionHeader(title, modifier, padded = padded)", "com.yehsung.aingcheck.ui.components.kit.SectionHeader"))
 @Composable
-fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: SectionTrailing = SectionTrailing.None, padded: Boolean = false) {
-    val colors = AingTheme.colors
-    Row(
-        modifier.fillMaxWidth().padding(
-            start = if (padded) AingDimens.titleMargin - AingDimens.sideMargin else 0.dp,
-            end = if (padded) AingDimens.titleMargin - AingDimens.sideMargin else 0.dp,
-            top = if (padded) 22.dp else 0.dp,
-            bottom = if (padded) 8.dp else 0.dp,
-        ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(title, style = sectionTitleStyle(), color = colors.label, modifier = Modifier.semantics { heading() })
-        Spacer(Modifier.weight(1f))
-        when (trailing) {
-            SectionTrailing.None -> Unit
-            is SectionTrailing.Label -> Text(trailing.text, style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = TNUM), color = colors.label2)
-            is SectionTrailing.Action -> Box(
-                Modifier.heightIn(min = AingDimens.minimumTarget).clickable(role = Role.Button, onClick = trailing.onClick),
-                contentAlignment = Alignment.Center,
-            ) { Text(trailing.label, style = MaterialTheme.typography.bodyMedium, color = colors.accent) }
-            is SectionTrailing.Custom -> trailing.content()
-        }
-    }
-}
+fun SectionHeader(title: String, modifier: Modifier = Modifier, trailing: SectionTrailing = SectionTrailing.None, padded: Boolean = false) =
+    KitSectionHeader(
+        title,
+        modifier,
+        trailingText = (trailing as? SectionTrailing.Label)?.text,
+        actionLabel = (trailing as? SectionTrailing.Action)?.label,
+        onAction = (trailing as? SectionTrailing.Action)?.onClick,
+        padded = padded,
+        trailing = (trailing as? SectionTrailing.Custom)?.let { custom -> { custom.content() } },
+    )
 
 enum class NoticeKind { Info, Warning, Error }
 
-/** 한 줄 안내(기호 + 글자 · 뜻 색 12% 바탕). 글자는 label 이고 뜻은 기호·바탕이 낸다. */
+/** 한 줄 안내 — 새 키트 대리(바탕 없는 한 줄 · 기호만 뜻 색 · 글 label2). */
+@Deprecated("새 키트 components.kit.InlineNotice 로 옮긴다(COMPONENTS §5)", ReplaceWith("InlineNotice(text, modifier, tone)", "com.yehsung.aingcheck.ui.components.kit.InlineNotice"))
 @Composable
-fun InlineNotice(text: String, modifier: Modifier = Modifier, kind: NoticeKind = NoticeKind.Info) {
-    val colors = AingTheme.colors
-    val tint = when (kind) {
-        NoticeKind.Info -> colors.accent
-        NoticeKind.Warning -> colors.pending
-        NoticeKind.Error -> colors.danger
-    }
-    val icon = when (kind) {
-        NoticeKind.Info -> AppIcon.InfoFill
-        NoticeKind.Warning -> AppIcon.WarningFill
-        NoticeKind.Error -> AppIcon.DangerousFill
-    }
-    Row(
-        modifier.fillMaxWidth().background(tint.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        AingIcon(icon, contentDescription = null, size = 16.dp, tint = tint)
-        Text(text, style = MaterialTheme.typography.bodySmall, color = colors.label, modifier = Modifier.weight(1f))
-    }
-}
+fun InlineNotice(text: String, modifier: Modifier = Modifier, kind: NoticeKind = NoticeKind.Info) = KitInlineNotice(
+    text,
+    modifier,
+    tone = when (kind) {
+        NoticeKind.Info -> NoticeTone.Info
+        NoticeKind.Warning -> NoticeTone.Warning
+        NoticeKind.Error -> NoticeTone.Error
+    },
+)
 
-/** 다시 시도 단추(파랑 틴트 캡슐 · 44 이상). */
+/** 다시 시도 단추 — 새 키트 보조 단추 md(다시 시도 중이면 도는 원 + '다시 시도 중…'). */
 @Composable
-fun RetryButton(isRetrying: Boolean = false, onClick: () -> Unit) {
-    val colors = AingTheme.colors
-    Row(
-        Modifier.defaultMinSize(AingDimens.minimumTarget, AingDimens.minimumTarget).clip(CircleShape).background(colors.accentTint)
-            .clickable(enabled = !isRetrying, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp).alpha(if (isRetrying) 0.6f else 1f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (isRetrying) {
-            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.accent)
-            Text(MobileLoadText.retrying, style = MaterialTheme.typography.labelLarge, color = colors.accent)
-        } else {
-            AingIcon(AppIcon.Refresh, contentDescription = null, size = 16.dp, tint = colors.accent)
-            Text(MobileLoadText.retry, style = MaterialTheme.typography.labelLarge, color = colors.accent)
-        }
-    }
-}
+fun RetryButton(isRetrying: Boolean = false, onClick: () -> Unit) = KitButton(
+    if (isRetrying) MobileLoadText.retrying else MobileLoadText.retry,
+    onClick,
+    kind = ButtonKind.Secondary,
+    size = ButtonSize.Md,
+    isBusy = isRetrying,
+    icon = AppIcon.Refresh,
+    maxLines = 1,
+)
 
-/** 불러오기 실패 한 줄(주의 기호 + 글자 · [다시 시도]). */
+/** 불러오기 실패 한 줄(주의 기호 + 글자 · [다시 시도]) — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.LoadFailureRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadFailureRow(text, retry, modifier, isRetrying)", "com.yehsung.aingcheck.ui.components.kit.LoadFailureRow"))
 @Composable
-fun LoadFailureRow(text: String, modifier: Modifier = Modifier, isRetrying: Boolean = false, retry: (() -> Unit)?) {
-    val colors = AingTheme.colors
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AingIcon(AppIcon.WarningFill, contentDescription = null, size = 16.dp, tint = colors.pending)
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-        }
-        if (retry != null) RetryButton(isRetrying, retry)
-    }
-}
+fun LoadFailureRow(text: String, modifier: Modifier = Modifier, isRetrying: Boolean = false, retry: (() -> Unit)?) =
+    KitLoadFailureRow(text, retry, modifier, isRetrying = isRetrying, retryLabel = if (isRetrying) MobileLoadText.retrying else MobileLoadText.retry)
 
-/** 불러오는 중 한 줄(돌이 + 글자). */
+/** 불러오는 중 한 줄(돌이 + 글자) — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.LoadingRow 로 옮긴다(COMPONENTS §5)", ReplaceWith("LoadingRow(text, modifier)", "com.yehsung.aingcheck.ui.components.kit.LoadingRow"))
 @Composable
-fun LoadingRow(text: String, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    Row(modifier.padding(vertical = 8.dp).semantics(mergeDescendants = true) { }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.label2)
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-    }
-}
+fun LoadingRow(text: String, modifier: Modifier = Modifier) = KitLoadingRow(text, modifier)
 
 /** 순위 원 24 — 1~3 금·은·동(짙은 숫자), 나머지는 원 없이 흐린 숫자. 메달 규칙은 모든 순위판에서 같다. */
 @Composable
@@ -263,20 +215,12 @@ fun CrownBadge(modifier: Modifier = Modifier) {
     }
 }
 
-/** 작은 칩(캡슐) — 뜻 색 14% 바탕 + 그 색 글자. */
+/** 작은 딱지 — 새 키트 [KitChip] 대리. 라벤더(accent) 뜻이면 accentTint 바탕, 그 밖의 뜻 색은 그 색 14% 바탕 + 그 색 글자. */
+@Deprecated("새 키트 components.kit.AingChip 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingChip(text, modifier, small = small, ink = tint)", "com.yehsung.aingcheck.ui.components.kit.AingChip"))
 @Composable
 fun AingChip(text: String, modifier: Modifier = Modifier, tint: Color = AingTheme.colors.accent, small: Boolean = false) {
-    Box(
-        modifier.heightIn(min = if (small) 18.dp else 22.dp).background(tint.copy(alpha = 0.14f), CircleShape).padding(horizontal = if (small) 6.dp else 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            style = (if (small) MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.labelMedium),
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    val accent = tint == AingTheme.colors.accent
+    KitChip(text, modifier, small = small, tone = if (accent) ChipTone.Accent else ChipTone.Neutral, ink = if (accent) null else tint)
 }
 
 /**
@@ -325,13 +269,27 @@ fun PersonName(name: String, modifier: Modifier = Modifier, center: String? = nu
 /** 단추 꼴(iOS AingButton.kind). 채운 단추는 화면당 하나(저장소 규약). */
 enum class PillKind { Filled, Tinted, Gray, Destructive, Plain }
 
-/** 단추 크기(iOS AingButton.size — sm 34 · md 44 · lg 52). */
-enum class PillSize(val height: Dp, val horizontal: Dp) { Sm(34.dp, 14.dp), Md(44.dp, 18.dp), Lg(52.dp, 20.dp) }
+/** 단추 크기(새 키트 — sm 30 · md 44 · lg 50). */
+enum class PillSize(val height: Dp, val horizontal: Dp) { Sm(30.dp, 13.dp), Md(44.dp, 18.dp), Lg(50.dp, 22.dp) }
 
-/**
- * 알약 단추(iOS `AingButton`). 비활성은 흐리게만(0.45) — 누름 영역은 그대로 44 이상(투명 여백).
- * 눌림 표시는 누름 영역(직사각형)이 아니라 **알약 안**에 그린다 — 누름은 바깥 상자가 받고 표시만 안쪽 알약으로 옮긴다.
- */
+/** 옛 종류 → 새 키트 종류(회색 = secondary). */
+fun PillKind.kit(): ButtonKind = when (this) {
+    PillKind.Filled -> ButtonKind.Primary
+    PillKind.Tinted -> ButtonKind.Tinted
+    PillKind.Gray -> ButtonKind.Secondary
+    PillKind.Destructive -> ButtonKind.Destructive
+    PillKind.Plain -> ButtonKind.Plain
+}
+
+/** 옛 크기 → 새 키트 크기. */
+fun PillSize.kit(): ButtonSize = when (this) {
+    PillSize.Sm -> ButtonSize.Sm
+    PillSize.Md -> ButtonSize.Md
+    PillSize.Lg -> ButtonSize.Lg
+}
+
+/** 알약 단추 — 새 키트 [KitButton] 대리(눌림 75% · 누름 영역 44 이상). 읽는 말은 [title] 을 글 위에 더한다(옛 알약과 같다). */
+@Deprecated("새 키트 components.kit.AingButton 로 옮긴다(COMPONENTS §5)", ReplaceWith("AingButton(title, onClick, modifier, kind.kit(), size.kit(), fillsWidth, enabled, icon = icon)", "com.yehsung.aingcheck.ui.components.kit.AingButton"))
 @Composable
 fun PillButton(
     title: String,
@@ -342,36 +300,11 @@ fun PillButton(
     fillsWidth: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit,
-) {
-    val colors = AingTheme.colors
-    val (background, ink) = when (kind) {
-        PillKind.Filled -> colors.accentFill to colors.onAccentFill
-        PillKind.Tinted -> colors.accentTint to colors.accent
-        PillKind.Gray -> colors.fill to colors.label
-        PillKind.Destructive -> colors.dangerTint to colors.danger
-        PillKind.Plain -> Color.Transparent to colors.accent
-    }
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier
-            .heightIn(min = AingDimens.minimumTarget)
-            .then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = title },
-        contentAlignment = Alignment.Center,
-    ) {
-        Row(
-            Modifier.then(if (fillsWidth) Modifier.fillMaxWidth() else Modifier).height(size.height).clip(CircleShape).background(background)
-                .indication(interaction, LocalIndication.current)
-                .padding(horizontal = size.horizontal).alpha(if (enabled) 1f else 0.45f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        ) {
-            if (icon != null) AingIcon(icon, contentDescription = null, size = 16.dp, tint = ink)
-            Text(title, style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
-        }
-    }
-}
+) = KitButton(
+    title, onClick, modifier,
+    kind = kind.kit(), size = size.kit(), fillsWidth = fillsWidth, enabled = enabled, icon = icon,
+    contentDescription = title, descriptionReplacesText = false, maxLines = 1,
+)
 
 /** 어제 1등 한 줄(자기 그룹 — '오늘 순위' 첫 행처럼 읽히지 않게 떼어 둔다). */
 @Composable
@@ -436,36 +369,20 @@ fun WatcherBadge(count: Int, modifier: Modifier = Modifier, style: TextStyle = r
     }
 }
 
-/** 빈 상태(가운데 기호 + 한 줄). */
+/** 빈 상태(가운데 기호 + 한 줄) — 새 키트 대리. */
+@Deprecated("새 키트 components.kit.EmptyState 로 옮긴다(COMPONENTS §5)", ReplaceWith("EmptyState(title, modifier, icon = icon)", "com.yehsung.aingcheck.ui.components.kit.EmptyState"))
 @Composable
-fun EmptyState(icon: AppIcon?, title: String, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    Column(modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (icon != null) AingIcon(icon, contentDescription = null, size = 40.dp, tint = colors.label3)
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = colors.label2)
-    }
-}
+fun EmptyState(icon: AppIcon?, title: String, modifier: Modifier = Modifier) = KitEmptyState(title, modifier, icon = icon)
 
-/** 시트·화면 머리(가운데 제목 + 부제 · 왼쪽 닫기/뒤로). */
+/** 시트·화면 머리(가운데 제목 + 부제 · 왼쪽 뒤로 원 단추) — 새 키트 [KitSubpageHeader] 대리. */
+@Deprecated("새 키트 components.kit.SubpageHeader 로 옮긴다(COMPONENTS §5)", ReplaceWith("SubpageHeader(title, modifier, subtitle, onBack, backIcon, trailing = trailing)", "com.yehsung.aingcheck.ui.components.kit.SubpageHeader"))
 @Composable
-fun GamesHeaderBar(title: String, modifier: Modifier = Modifier, subtitle: String? = null, onBack: (() -> Unit)? = null, backIcon: AppIcon = AppIcon.ChevronLeft, trailingWidth: Dp? = AingDimens.minimumTarget * 1.2f, trailing: (@Composable () -> Unit)? = null) {
-    val colors = AingTheme.colors
-    Box(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
-        if (onBack != null) {
-            Box(
-                Modifier.align(Alignment.CenterStart).size(AingDimens.minimumTarget).clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = "뒤로" },
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(backIcon, contentDescription = null, size = 24.dp, tint = colors.accent) }
-        }
-        Column(Modifier.align(Alignment.Center).padding(horizontal = 52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = colors.label2, maxLines = 1)
-        }
+fun GamesHeaderBar(title: String, modifier: Modifier = Modifier, subtitle: String? = null, onBack: (() -> Unit)? = null, backIcon: AppIcon = AppIcon.ChevronLeft, trailingWidth: Dp? = AingDimens.minimumTarget * 1.2f, trailing: (@Composable () -> Unit)? = null) =
+    KitSubpageHeader(
+        title, modifier, subtitle = subtitle, onBack = onBack, backIcon = backIcon,
         // 폭을 안 주면(null) 내용만큼이다 — 글자가 붙은 단추가 자리 폭에 잘리지 않게.
-        if (trailing != null) Box(Modifier.align(Alignment.CenterEnd).then(if (trailingWidth != null) Modifier.width(trailingWidth) else Modifier), contentAlignment = Alignment.CenterEnd) { trailing() }
-    }
-}
+        trailing = trailing?.let { t -> { Box(if (trailingWidth != null) Modifier.width(trailingWidth) else Modifier, contentAlignment = Alignment.CenterEnd) { t() } } },
+    )
 
 /** 시트(불투명 — 확인·판돈·규칙). 끌어 내려 닫을 수 있다(닫기 = [onDismiss]). */
 @OptIn(ExperimentalMaterial3Api::class)

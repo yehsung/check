@@ -61,7 +61,7 @@ class ScreenSnapshotAndroidTest {
 
     private fun league(dark: Boolean) {
         val store = ScreenScenes.rankings(RankingsBoard.league)
-        val other = ScreenScenes.rankings(RankingsBoard.league, oneMinuteMore = true)
+        val other = ScreenScenes.rankings(RankingsBoard.league, topNameChanged = true)
         check("screens/rankings", "rankings-league-${theme(dark)}", RANKINGS_H, scene(dark, RANKINGS_H) { RankingsScene(store, fox, it) }, scene(dark, RANKINGS_H) { RankingsScene(other, fox, it) })
     }
 
@@ -171,7 +171,7 @@ class ScreenSnapshotAndroidTest {
     @Config(qualifiers = "sw600dp-w600dp-h2000dp-xhdpi")
     fun rankingsLeagueTabletLight() {
         val store = ScreenScenes.rankings(RankingsBoard.league)
-        val other = ScreenScenes.rankings(RankingsBoard.league, oneMinuteMore = true)
+        val other = ScreenScenes.rankings(RankingsBoard.league, topNameChanged = true)
         check(
             "screens/rankings", "rankings-league-sw600dp-light", RANKINGS_H,
             scene(false, RANKINGS_H, TABLET_W) { RankingsScene(store, fox, it) }, scene(false, RANKINGS_H, TABLET_W) { RankingsScene(other, fox, it) },

@@ -18,7 +18,7 @@ class V9DuelRoomsWiringTest {
         assertTrue(app.contains("rooms.onRoomStarted=adoptRoomMatch") && app.contains("rooms.onJoined=adoptRoomMatch"))
         for (call in listOf("gomoku.adoptRoomMatch(matchID)", "chess.adoptRoomMatch(matchID)", "tetris.adoptRoomMatch(matchID)",
             "reversi?.adoptRoomMatch(matchID)", "crossyDuel?.adoptRoomMatch(matchID)", "alkkagi?.adoptRoomMatch(matchID)",
-            "hillDuel?.adoptRoomMatch(matchID)")) {
+            "hillDuel?.adoptRoomMatch(matchID)", "bumpSoccer?.adoptRoomMatch(matchID)")) {
             assertTrue(app.contains(call), "$call 가 없다 — 방에서 선 판을 그 게임이 받지 않는다")
         }
         assertTrue(app.contains("rooms.rubyBalanceSource={ruby.rubyBalance}"))
@@ -42,6 +42,8 @@ class V9DuelRoomsWiringTest {
             "$g/alkkagi/GamesAlkkagiScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi,messages=store.context.messagesSafety",
             // 언덕 1:1(2026-12-06) — 서버 문이 닫혀 있으면(규칙 5) 절 자체를 세우지 않는다(로비가 `if (!locked)` 로 감싼다).
             "$g/hillduel/GamesHillDuelScreen.kt" to "store.context.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.hillDuel,messages=store.context.messagesSafety",
+            // 박치기 축구 1:1(12-08) — 로비 1:1 칸(BumpSoccerDuelLobbyTop)이 화면 재료(facts)의 방 스토어를 넘긴다(앱 껍데기가 games.context.duelRooms 를 꽂는다).
+            "$g/bumpsoccer/BumpSoccerDuelScreen.kt" to "facts.duelRooms,com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer,messages=facts.messages,flushHeader=true",
         )
         for ((file, args) in lobbies) assertTrue(code(file).contains("GamesDuelRoomsSection($args)"), "$file 에 대기방 절이 없다")
         val section = code("$g/rooms/GamesDuelRoomsSection.kt")

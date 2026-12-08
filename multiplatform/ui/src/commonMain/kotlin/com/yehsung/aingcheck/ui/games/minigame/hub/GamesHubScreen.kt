@@ -42,6 +42,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessRecord
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
@@ -67,6 +69,8 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.components.RubyBalanceChip
 import com.yehsung.aingcheck.ui.components.RubyChipStyle
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerTabThumbnail
+import com.yehsung.aingcheck.ui.games.bumpsoccer.BumpSoccerTags
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
 import com.yehsung.aingcheck.ui.games.minigame.kit.AingChip
 import com.yehsung.aingcheck.ui.games.minigame.kit.GroupRow
@@ -139,6 +143,34 @@ object GamesHubTags {
     const val ALKKAGI: String = "games.hub.alkkagi"
     const val MAHJONG: String = "games.hub.mahjong"
     const val HILL_DUEL: String = "games.hub.hillDuel"
+    const val BUMP_SOCCER: String = BumpSoccerTags.CARD
+}
+
+/**
+ * 아잉 박치기 축구 카드 재료 — **폰 조립만 넣는다**(null = 카드 없음: 데스크톱 · Windows 창엔 입구가 없다).
+ * 카드는 다른 판이 흘러도 막지 않는다(아이폰 `bumpSoccerCard` — 연습은 서버 없이 돌고, 1:1 신청 · 수락은 1:1 화면이 들어올 때 화면 안에서 막는다).
+ * [lockReason] = 그룹 잠금 까닭(null = 열림). 지금은 자리만 — 판 14 와 합칠 때 실제 막힘(GameBlocks · `bump_soccer`)에 잇는다.
+ */
+class GamesHubBumpSoccer(
+    val lockReason: () -> String? = { null },
+    /**
+     * 1:1 칩(12-08 — 카드는 연습 카드 자리 그대로, 1:1 은 카드 뒤 화면에 있다). null = 칩 없음. 폰 조립은 [GamesHubBumpSoccer.duelChip] 으로
+     * 문이 열렸을 때만 '받은 신청 N건' · '대국 중' 을 넘긴다(문이 닫히면 받은 신청 칩 · 배지가 함께 숨는다).
+     */
+    val chip: () -> String? = { null },
+) {
+    companion object {
+        /** 1:1 칩 한 줄 — 문이 닫혔거나 스토어가 없으면 null. 진행 판이 받은 신청보다 앞선다(다른 1:1 카드와 같은 순서). */
+        fun duelChip(store: GamesStore): String? {
+            if (!store.bumpSoccerEntryVisible) return null
+            val incoming = store.bumpSoccer?.visibleInvites?.size ?: 0
+            return when {
+                store.hasLiveBumpSoccerMatch -> GamesText.activeMatchChip
+                incoming > 0 -> GamesText.incomingChip(incoming)
+                else -> null
+            }
+        }
+    }
 }
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
@@ -154,6 +186,7 @@ fun GamesHubScreen(
     onOpenShop: () -> Unit,
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
+    bumpSoccer: GamesHubBumpSoccer? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
     val colors = AingTheme.colors
@@ -182,6 +215,7 @@ fun GamesHubScreen(
             TugCard(store, onOpen, Modifier.padding(top = 12.dp))
             YutCard(store, onOpen, Modifier.padding(top = 12.dp))
             HillDuelCard(store, onOpen, Modifier.padding(top = 12.dp))
+            if (bumpSoccer != null) BumpSoccerHubCard(bumpSoccer, onOpen, Modifier.padding(top = 12.dp))
             TodayRanks(store, art, onOpen, onOpenRankings)
             LiveMatches(facts, now)
         }
@@ -507,6 +541,18 @@ private fun MahjongCard(store: GamesStore, onOpen: (GamesDestination) -> Unit, m
         if (blockedBy == null) com.yehsung.aingcheck.core.stores.mahjong.GamesMahjongPhoneText.cardOpenHint else GamesBusyText.entryBlockHint(blockedBy, GamesBusyGame.mahjong) ?: "",
         GamesHubTags.MAHJONG, modifier, { GamesMahjongTabThumbnail() },
     ) { onOpen(GamesDestination.Mahjong) }
+}
+
+/**
+ * 아잉 박치기 축구 카드(12-06 — 아이폰 `bumpSoccerCard`). 들어가면 로비 · 컴퓨터와 연습(1:1 은 로비에 '곧 열려요' 자리만 — 1:1 화면이 들어오는 다음 물결에
+ * 같은 입구에 붙는다). 칩 · 보조 줄이 없다(받은 신청이 아직 없다). 그룹이 막았으면 다른 카드와 같은 잠금 꼴([BoardGameCard] lock).
+ */
+@Composable
+internal fun BumpSoccerHubCard(facts: GamesHubBumpSoccer, onOpen: (GamesDestination) -> Unit, modifier: Modifier) {
+    BoardGameCard(
+        BumpSoccerPhoneText.title, BumpSoccerPhoneText.cardSubtitle, facts.chip(), null, false, facts.lockReason(), BumpSoccerPhoneText.cardOpenHint,
+        GamesHubTags.BUMP_SOCCER, modifier, { BumpSoccerTabThumbnail() },
+    ) { onOpen(GamesDestination.BumpSoccer) }
 }
 
 // MARK: 오늘 내 순위

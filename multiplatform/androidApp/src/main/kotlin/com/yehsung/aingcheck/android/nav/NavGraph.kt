@@ -34,6 +34,8 @@ import com.yehsung.aingcheck.android.screens.games.minigame.MiniGameRoute
 import com.yehsung.aingcheck.android.screens.games.reversi.ReversiDestination
 import com.yehsung.aingcheck.android.screens.games.crossy.CrossyDuelRoute
 import com.yehsung.aingcheck.android.screens.games.alkkagi.AlkkagiRoute
+import com.yehsung.aingcheck.android.screens.games.bumpsoccer.BumpSoccerRoute
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBumpSoccer
 import com.yehsung.aingcheck.android.screens.games.mahjong.MahjongRoute
 import com.yehsung.aingcheck.android.screens.games.rummy.RummyRoute
 import com.yehsung.aingcheck.android.screens.games.tetris.TetrisDuelRoute
@@ -346,6 +348,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.Tug> { com.yehsung.aingcheck.android.screens.games.TugPlaceholder() }
         shellScreen<Dest.Yut> { com.yehsung.aingcheck.android.screens.games.YutPlaceholder() }
         shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
+        shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -406,6 +409,9 @@ private fun NavGraphBuilder.gamesGraph(
             open = openGame,
             onOpenShop = { open(Dest.Shop) },
             onOpenRankings = { navigator.selectTab(AingTab.RANKINGS) },
+            // 박치기 축구 카드(폰만). 그룹 잠금 까닭은 연습 모델 한 곳에서 읽는다(지금 자리만 — 판 14 합칠 때 실제 막힘에 잇는다).
+            // 1:1 칩(받은 신청 N건 · 대국 중)은 서버 문이 열렸을 때만(GamesHubBumpSoccer.duelChip — 닫히면 배지와 같이 숨는다).
+            bumpSoccer = remember { GamesHubBumpSoccer(lockReason = { app.bumpSoccerPractice.lockReason() }, chip = { GamesHubBumpSoccer.duelChip(p.games) }) },
         )
     }
     shellScreen<Dest.MiniGame> {
@@ -484,6 +490,16 @@ private fun NavGraphBuilder.gamesGraph(
             store = p.games,
             myUserID = p.session.userID,
             onBack = { nav.popBackStack() },
+        )
+    }
+    shellScreen<Dest.BumpSoccer> {
+        BumpSoccerRoute(
+            model = app.bumpSoccerPractice,
+            art = app.bumpSoccerArt,
+            onBack = { nav.popBackStack() },
+            onTabBarHidden = onTabBarHidden,
+            // 1:1(12-08) — 게임 탭 스토어의 박치기 축구 1:1(떼어 내기 깃발 끔이면 null → 연습만).
+            games = p.games,
         )
     }
     shellScreen<Dest.Reversi> {

@@ -258,6 +258,8 @@ class DesktopRealtimeRunner(
                 RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.MahjongSignal, RealtimeEffect.TugSignal, RealtimeEffect.YutSignal -> Unit
                 // 언덕 드라이브 1:1 은 Windows v1 에 없다(기능 동결 — desktopVisibleKinds 밖). 신호는 빈 가지.
                 RealtimeEffect.HillDuelSignal -> Unit
+                // 박치기 축구 1:1 은 Windows 에 없다(입구 없음). 신호는 빈 가지.
+                RealtimeEffect.BumpSoccerSignal -> Unit
                 // 확성기 배너(2026-10-30)는 아직 데스크톱 화면이 없다(데스크톱 세션 몫) — 같은 묶음의 `ring` 이 메시지를 갚는다.
                 RealtimeEffect.MegaphoneSignal -> Unit
                 // 〔판 10〕 그룹 개편 신호 셋 — 윈도우는 개편 밖(동결 · 계약 §0-5 6)이라 받을 스토어가 없다. 빈 가지(`Drain` 으로 떨어뜨리면 울릴 때마다

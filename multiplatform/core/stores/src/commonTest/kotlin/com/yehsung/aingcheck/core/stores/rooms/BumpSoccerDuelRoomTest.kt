@@ -1,0 +1,103 @@
+// 원본: 아이폰 Sources/CheckCore/DuelRooms.swift(`DuelRoomGame.bumpSoccer` · `join` 의 축구 몫 room_gone) · GamesChessText.swift(BusyGame.bumpSoccer)
+//   @ ios-soccer-1206 c8f9640c — Android 12-08(1:1 대기방에 박치기 축구 · 한 사람 한 판 막기 글)
+package com.yehsung.aingcheck.core.stores.rooms
+
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText
+import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
+import com.yehsung.aingcheck.core.stores.games.GamesBusyText
+import com.yehsung.aingcheck.core.wire.json.SwiftJson
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomBody
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomStatus
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomText
+import com.yehsung.aingcheck.core.wire.rooms.DuelRoomsResponse
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private class SoccerRoomScript(val join: String, val roomsJson: String) : DuelRoomServing {
+    val calls = mutableListOf<DuelRoomCall>()
+    override suspend fun call(call: DuelRoomCall): DuelRoomsResponse {
+        calls += call
+        val text = when (call.rpcName) {
+            "duel_room_join" -> join
+            "duel_rooms_list" -> roomsJson
+            else -> throw kotlinx.coroutines.CancellationException("대본 없음")
+        }
+        return SwiftJson.decode(DuelRoomsResponse.serializer(), text)
+    }
+    fun count(rpc: String) = calls.count { it.rpcName == rpc }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class BumpSoccerDuelRoomTest {
+    private fun roomsJson(game: String) =
+        """{"status":"ok","stakes":[0,3],"door_open":true,"rooms":[{"id":"r-bump-1","game":"$game","stake":0,"status":"open","created_ms":1,""" +
+            """"host":{"user_id":"00000000-0000-4000-8000-0000000000b1","display_name":"민수"}}]}"""
+
+    private fun TestScope.store(script: DuelRoomServing): DuelRoomStore {
+        val job = SupervisorJob()
+        backgroundScope.coroutineContext[Job]!!.invokeOnCompletion { job.cancel() }
+        return DuelRoomStore(CoroutineScope(coroutineContext.minusKey(Job) + job), script, clockMs = { 1_794_293_541_576.0 })
+    }
+
+    /** 서버 게임 id `bump_soccer` · 제목은 아이폰 글자 그대로 · 본문 p_game. */
+    @Test
+    fun wireKnowsBumpSoccerRooms() {
+        assertEquals(DuelRoomGame.bumpSoccer, DuelRoomGame.of("bump_soccer"))
+        assertEquals("1:1 박치기 축구", DuelRoomGame.bumpSoccer.title)
+        assertEquals("""{"p_game":"bump_soccer","p_protocol":1}""", SwiftJson.encode(DuelRoomBody.serializer(), DuelRoomCall.list(DuelRoomGame.bumpSoccer).body))
+        val list = SwiftJson.decode(DuelRoomsResponse.serializer(), roomsJson("bump_soccer"))
+        assertEquals(DuelRoomGame.bumpSoccer, list.rooms!!.single().game)
+    }
+
+    /**
+     * 축구 몫 거절(server_busy …)은 `room_gone` + `reason` 으로 오지만 **방은 열려 있다**(계약 §9) — 까닭 글을 띄우고 줄을 지우지 않는다.
+     * 같은 응답이 다른 게임 방이면 공용 '방이 닫혔어요' + 줄 지움(기준선이 다른 입력). `host_…` 이면 축구도 닫힘.
+     */
+    @Test
+    fun soccerRoomGoneWithReasonKeepsTheRoomOpen() = runTest {
+        val busy = """{"status":"room_gone","reason":"server_busy"}"""
+        val soccer = SoccerRoomScript(busy, roomsJson("bump_soccer"))
+        val s = store(soccer)
+        s.refresh(DuelRoomGame.bumpSoccer)
+        s.join(s.rooms(DuelRoomGame.bumpSoccer).first())
+        assertEquals(BumpSoccerDuelText.serverBusy, s.notice)
+        assertEquals(1, s.rooms(DuelRoomGame.bumpSoccer).size, "열린 방 줄을 지웠다")
+        assertEquals(2, soccer.count("duel_rooms_list"), "까닭 뒤에 목록을 다시 읽지 않았다")
+
+        val gomoku = SoccerRoomScript(busy, roomsJson("gomoku"))
+        val g = store(gomoku)
+        g.refresh(DuelRoomGame.gomoku)
+        val before = g.rooms(DuelRoomGame.gomoku).size
+        g.join(g.rooms(DuelRoomGame.gomoku).first())
+        assertEquals(DuelRoomText.notice(DuelRoomStatus.roomGone), g.notice)
+        assertEquals(1, before)
+
+        val closed = SoccerRoomScript("""{"status":"room_gone","reason":"host_left"}""", """{"status":"ok","rooms":[]}""")
+        val c = store(closed)
+        c.refresh(DuelRoomGame.bumpSoccer)
+        assertEquals(DuelRoomText.notice(DuelRoomStatus.roomGone), run {
+            // 목록이 빈 대본이라 방 줄을 손으로 만든다(같은 꼴).
+            val room = SwiftJson.decode(DuelRoomsResponse.serializer(), roomsJson("bump_soccer")).rooms!!.single()
+            c.join(room)
+            c.notice
+        })
+    }
+
+    /** 한 사람 한 판 막기 글(아이폰 GamesChessTextTests 와 같은 글자). */
+    @Test
+    fun busyTextSaysSoccerDuel() {
+        assertEquals("아잉 박치기 축구", GamesBusyGame.bumpSoccer.gameName)
+        assertEquals("아잉 박치기 축구 대결 중이에요", GamesBusyText.busyTitle(GamesBusyGame.bumpSoccer))
+        assertEquals("아잉 박치기 축구 대결이 끝나면 오목을 신청할 수 있어요", GamesBusyText.busyHint(GamesBusyGame.bumpSoccer, GamesBusyGame.gomoku))
+        assertTrue(GamesBusyGame.entries.contains(GamesBusyGame.bumpSoccer))
+    }
+}

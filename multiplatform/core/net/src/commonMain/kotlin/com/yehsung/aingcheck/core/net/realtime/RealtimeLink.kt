@@ -87,6 +87,12 @@ object RealtimeLinkConstants {
     const val hillDuelBroadcastEvent = "hill_duel"
 
     /**
+     * 아잉 박치기 축구 1:1 초인종(2026-12-08 — 계약 CONTRACT-bump-soccer.md §8). 내 찌르기 채널의 broadcast 이벤트 `bump_soccer` ·
+     * 내용 `{v:1, m:<판 uuid>, s:0}`. 본문은 믿지 않고 "판 · 로비를 다시 읽어라"로만 쓴다.
+     */
+    const val bumpSoccerBroadcastEvent = "bump_soccer"
+
+    /**
      * 〔판 10〕 그룹 개편 신호 셋(계약 server-contract.md §5-1 · checkcore-group-layer.md §3-6). 새 채널 없이 개인 채널 `poke:<uid>` 에 더해진 이름이다.
      * 본문(`{v:1, team_id, message_id, at}` · `{v:1, team_id, change, user_id?}` · `{v:1, mode, gate}`)은 지금처럼 **버리고 이름만** 본다 —
      * 받는 쪽이 서버를 다시 읽는다. 이 이름들이 없으면 '모르는 이름'(drain)으로 떨어져 울릴 때마다 메시지 조회가 한 번 더 나간다.
@@ -167,6 +173,8 @@ sealed interface RealtimeEffect {
 
     /** 아잉 언덕 드라이브 1:1 신호('hill_duel'). 스토어 `handleSignal` 이 직렬화한다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
     data object HillDuelSignal : RealtimeEffect
+    /** 아잉 박치기 축구 1:1 초인종('bump_soccer'). 스토어 `handleSignal` 이 받는다. **take_pokes 가 아니다.** 받을 스토어가 없으면 빈 가지. */
+    data object BumpSoccerSignal : RealtimeEffect
     data object MessageReadSignal : RealtimeEffect
 
     /** 확성기 신호('megaphone')를 받았다 → 배너 목록 재조회 1회(겹치면 배너 스토어 refresh 가 하나로 모은다). **take_pokes 가 아니다.** */
@@ -405,6 +413,7 @@ class RealtimeLink(transportAvailable: Boolean = false) {
                     RealtimeLinkConstants.mahjongBroadcastEvent -> listOf(RealtimeEffect.MahjongSignal)
                     RealtimeLinkConstants.yutBroadcastEvent -> listOf(RealtimeEffect.YutSignal)
                     RealtimeLinkConstants.tugBroadcastEvent -> listOf(RealtimeEffect.TugSignal)
+                    RealtimeLinkConstants.bumpSoccerBroadcastEvent -> listOf(RealtimeEffect.BumpSoccerSignal)
                     // 아잉 뒤집기는 큐브 줄 **앞**에 선다(Swift 와 같은 순서). 이 줄이 없으면 수마다 아래 기본값으로 떨어진다.
                     RealtimeLinkConstants.reversiBroadcastEvent -> listOf(RealtimeEffect.ReversiSignal)
                     RealtimeLinkConstants.rummyBroadcastEvent -> listOf(RealtimeEffect.RummySignal)

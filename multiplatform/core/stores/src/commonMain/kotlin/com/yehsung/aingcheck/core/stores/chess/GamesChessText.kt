@@ -156,7 +156,9 @@ object ChessPhoneText {
         yut("yut"),
 
         /** 아잉 언덕 드라이브 1:1(2026-12-06). 이름 글자는 코어 `HillDuelNoticeText.title` 한 곳. */
-        hillDuel("hillDuel");
+        hillDuel("hillDuel"),
+        /** 아잉 박치기 축구 1:1(12-08 — 아이폰 `ChessPhoneText.BusyGame.bumpSoccer`). 이름 글자는 코어 `BumpSoccerNoticeText.gameName` 한 곳. */
+        bumpSoccer("bumpSoccer");
 
         /** 게임 이름("오목" · "체스" · "1:1 테트리스"). */
         val gameName: String
@@ -172,6 +174,7 @@ object ChessPhoneText {
                 tug -> com.yehsung.aingcheck.core.stores.tug.TugNoticeText.title
                 yut -> com.yehsung.aingcheck.core.stores.yut.YutNoticeText.title
                 hillDuel -> com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title
+                bumpSoccer -> com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName
             }
 
         /** 진행 중인 판을 가리키는 말. 모두 받침으로 끝나므로 뒤에 "이" 를 붙인다. */
@@ -188,6 +191,7 @@ object ChessPhoneText {
                 tug -> "$gameName 대결"
                 yut -> "$gameName 판"
                 hillDuel -> "$gameName 대결"
+                bumpSoccer -> "${com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName} 대결"
             }
     }
 
@@ -196,7 +200,7 @@ object ChessPhoneText {
         // 아잉 뒤집기도 돌을 **둔다**(iOS 1.0.17 · 맥 `ReversiText` 의 "두기" 낱말과 같다).
         BusyGame.gomoku, BusyGame.chess, BusyGame.reversi -> "${playing.gameName}${objectParticle(playing.gameName)} 두는 중이에요"
         // 1:1 길건너 · 1:1 알까기도 '둔다'가 아니라 겨룬다(iOS 1.0.18 — 테트리스와 같은 말).
-        BusyGame.tetris, BusyGame.crossyDuel, BusyGame.alkkagi, BusyGame.tug, BusyGame.hillDuel -> "${playing.gameName} 대결 중이에요"
+        BusyGame.tetris, BusyGame.crossyDuel, BusyGame.alkkagi, BusyGame.tug, BusyGame.hillDuel, BusyGame.bumpSoccer -> "${playing.gameName} 대결 중이에요"
         // 타일 게임이라 '둔다'가 아니다(아잉 마작도 같은 말 — iOS 1.0.18).
         BusyGame.rummy -> "${playing.gameName} 하는 중이에요"
         BusyGame.mahjong, BusyGame.yut -> "${playing.gameName}${objectParticle(playing.gameName)} 하는 중이에요"

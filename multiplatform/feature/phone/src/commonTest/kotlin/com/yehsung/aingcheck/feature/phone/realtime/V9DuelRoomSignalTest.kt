@@ -11,7 +11,7 @@ class V9DuelRoomSignalTest {
     @Test
     fun onlySixGameSignalsWakeTheRoomPing() {
         for (effect in listOf(RealtimeEffect.GomokuSignal, RealtimeEffect.ChessSignal, RealtimeEffect.TetrisSignal, RealtimeEffect.ReversiSignal,
-            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.HillDuelSignal)) {
+            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.HillDuelSignal, RealtimeEffect.BumpSoccerSignal)) {
             assertTrue(PhoneRealtimeRunner.isDuelRoomGameSignal(effect), "$effect")
         }
         for (effect in listOf(RealtimeEffect.MahjongSignal, RealtimeEffect.RummySignal, RealtimeEffect.MegaphoneSignal, RealtimeEffect.Drain)) {

@@ -1,7 +1,151 @@
 {
-  "exportTests": 123,
+  "exportTests": 125,
   "generatedBy": "scripts/golden-export.sh 가 영수증으로 조립한다 — 손으로 고치지 않는다",
   "goldens": [
+    {
+      "cases": 6,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/chain",
+      "path": "contract/golden/bump-soccer/chain.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 25,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/constants",
+      "path": "contract/golden/bump-soccer/constants.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift",
+        "Sources/CheckCore/BumpSoccerSeat.swift"
+      ]
+    },
+    {
+      "cases": 10,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/cpu-vs-cpu",
+      "path": "contract/golden/bump-soccer/cpu-vs-cpu.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 9,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/duel-scripts",
+      "path": "contract/golden/bump-soccer/duel-scripts.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 2,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/isqrt",
+      "path": "contract/golden/bump-soccer/isqrt.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 24,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift",
+      "golden": "bump-soccer/lockstep",
+      "path": "contract/golden/bump-soccer/lockstep.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/LockstepSession.swift",
+        "Sources/CheckCore/LockstepChannel.swift",
+        "Sources/CheckCore/BumpSoccerLockstep.swift",
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 13,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/practice-scripts",
+      "path": "contract/golden/bump-soccer/practice-scripts.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 50,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/results",
+      "path": "contract/golden/bump-soccer/results.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerNoticeText.swift",
+        "Sources/CheckCore/BumpSoccerGame.swift"
+      ]
+    },
+    {
+      "cases": 24,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/scenes",
+      "path": "contract/golden/bump-soccer/scenes.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 2,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccer.swift",
+      "golden": "bump-soccer/state-fields",
+      "path": "contract/golden/bump-soccer/state-fields.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/BumpSoccerGame.swift",
+        "Sources/CheckCore/BumpSoccerAI.swift",
+        "Sources/CheckCore/BumpSoccerStateFields.swift"
+      ]
+    },
+    {
+      "cases": 55,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportBumpSoccerLockstep.swift",
+      "golden": "bump-soccer/wire",
+      "path": "contract/golden/bump-soccer/wire.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/LockstepWire.swift"
+      ]
+    },
     {
       "cases": 23,
       "equivalence": "set",

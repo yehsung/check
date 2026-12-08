@@ -37,6 +37,8 @@ class PhoneRealtimeRunnerTest {
         "gomoku_lobby", "gomoku_inbox", "tetris_lobby", "chess_lobby", "rummy_lobby", "reversi_lobby", "crossy_duel_lobby", "alkkagi_lobby", "mahjong_lobby", "mahjong_ranking", "tug_lobby", "yut_lobby" -> Reply.missingFunction
         // 언덕 드라이브 1:1(12-06): 실시간 조인마다 문(`hill_duel_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
         "hill_duel_android_min_build", "hill_duel_lobby" -> Reply.missingFunction
+        // 박치기 축구 1:1(12-08): 실시간 조인마다 문(`bump_soccer_android_min_build`)을 묻는다 — 없는 서버로 답하면 문이 닫힌 채 로비는 안 나간다.
+        "bump_soccer_android_min_build", "bump_soccer_lobby" -> Reply.missingFunction
         else -> null
     }
 

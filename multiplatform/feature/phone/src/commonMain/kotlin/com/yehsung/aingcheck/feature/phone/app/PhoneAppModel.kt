@@ -176,6 +176,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
 
     /** 아잉 언덕 드라이브 1:1(2026-12-06). 떼어 내기 깃발(`AppConfig.hillDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
     val hillDuel: com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore?
+    /** 아잉 박치기 축구 1:1(12-08). 떼어 내기 깃발(`AppConfig.bumpSoccerDuelEnabled`)이 꺼지면 null. 입구는 서버 문이 따로 가린다. */
+    val bumpSoccer: com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore?
 
     /** 1:1 알까기(판 8 — 아이폰 1.0.18 맞추기). 떼어 내기 깃발(`AppConfig.alkkagiEnabled`)이 꺼지면 null. */
     val alkkagi: com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore?
@@ -358,6 +360,27 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 override fun realtimeDidJoin() = store.realtimeDidJoin()
             }
         }
+        // 아잉 박치기 축구 1:1(12-08) — 호스트는 위와 같은 하나(루비 미러 · 같은 세션). 떼어 내기 깃발이 꺼지면 만들지 않는다.
+        bumpSoccer = if (env.appConfig.bumpSoccerDuelEnabled) {
+            com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore(gomokuHost, scope, clock = { env.clock.now() }, logger = env.logger)
+        } else {
+            null
+        }
+        bumpSoccer?.let { store ->
+            // 문(`bump_soccer_android_min_build`)을 잴 이 앱 build — 판 머리글을 거꾸로 읽지 않고 앱 신원에서 바로 준다(머리글을 안 다는 조립에서도 문이 열리게).
+            store.appBuild = { env.appInfo.build }
+            // 입력 채널(되감기 장 · 핑). 킬스위치(`check.realtimeEnabled`)는 처음 필요할 때 한 번만 읽는다(길건너와 같다). 빠지면 판이 영영 못 선다(30초 no_show).
+            val makeSocket = env.frameSocketFactory
+            store.makeChannel = {
+                if (makeSocket == null || !RealtimeFeature.isEnabled(env.prefs.getBoolean(RealtimeFeature.defaultsKey), emptyMap())) null
+                else makeSocket()?.let { com.yehsung.aingcheck.core.stores.lockstep.SocketLockstepChannel(it) }
+            }
+            // 실시간 'bump_soccer' 초인종. 빠지면 받은 신청 · 판 시작 · 정산을 다음 허브 진입까지 늦게 안다.
+            realtime.bumpSoccer = object : RealtimeSignalReceiver {
+                override fun handleSignal() = store.handleSignal()
+                override fun realtimeDidJoin() = store.realtimeDidJoin()
+            }
+        }
         // 1:1 알까기(판 8) — 서버 스냅숏이 권위인 스토어(호스트는 같은 하나 — 루비 미러 · 판돈 깃발 문).
         alkkagi = if (env.appConfig.alkkagiEnabled) {
             com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore(scope, clock = { env.clock.now() }, collation = env.collation, logger = env.logger)
@@ -433,6 +456,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         context.reversi = reversi
         context.crossyDuel = crossyDuel
         context.hillDuel = hillDuel
+        context.bumpSoccer = bumpSoccer
         context.alkkagi = alkkagi
         context.tug = tug
         context.yut = yut
@@ -453,6 +477,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel -> crossyDuel?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi -> alkkagi?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.hillDuel -> hillDuel?.adoptRoomMatch(matchID)
+                    // 박치기 축구 1:1(12-08 — 아이폰 MobileAppModel `case .bumpSoccer`). 떼어 내기 깃발이 꺼진 조립은 스토어가 없다(null — 받을 판 없음).
+                    com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer -> bumpSoccer?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -603,6 +629,10 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
             crossyDuel?.let { store ->
+                val hidden = ids.map { it.lowercase() }.toSet()
+                if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
+            }
+            bumpSoccer?.let { store ->
                 val hidden = ids.map { it.lowercase() }.toSet()
                 if (store.hiddenPeerIDs != hidden) store.hiddenPeerIDs = hidden
             }
@@ -932,6 +962,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         reversi?.reset()
         // 1:1 길건너도 같은 사슬이다 — 판 루프 · 보고 · 프레임 소켓이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
         crossyDuel?.reset()
+        // 박치기 축구 1:1 도 같은 사슬이다 — 판 루프 · 보고 · 입력 채널이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.
+        bumpSoccer?.reset()
         // 1:1 알까기도 같은 사슬이다(배선 값 — 서비스 · 호스트 · 주 스위치는 남긴다).
         alkkagi?.reset()
         // 언덕 드라이브 1:1 도 같은 사슬이다 — 판 루프 · 보고 · 방송 채널이 살아 있으면 로그아웃한 사람의 판에 새 계정 토큰으로 보고가 나간다.

@@ -48,6 +48,11 @@ data class AppConfig(
      * 문은 운영 축이다.
      */
     val hillDuelEnabled: Boolean = HILL_DUEL_ENABLED_DEFAULT,
+    /**
+     * **아잉 박치기 축구 1:1 떼어 내기 깃발**(2026-12-08). 끄면 폰 조립이 1:1 스토어를 만들지 않는다(연습만 — 카드 · 배지 · 'bump_soccer' 가지가
+     * 그 전과 같다). 켜져 있어도 1:1 입구는 서버 문(`bump_soccer_android_min_build`)이 열려야 선다 — 이 깃발은 빌드 축, 문은 운영 축이다.
+     */
+    val bumpSoccerDuelEnabled: Boolean = BUMP_SOCCER_DUEL_ENABLED_DEFAULT,
 ) {
     companion object {
         /** 기본은 꺼짐이다(§8-17 #1). 켜는 것은 빌드 N 의 조립 지점 몫 — 여기 기본값을 true 로 바꾸지 않는다. */
@@ -73,5 +78,7 @@ data class AppConfig(
 
         /** 기본은 켜짐이다(언덕 1:1). 입구는 서버 문이 따로 가린다. */
         const val HILL_DUEL_ENABLED_DEFAULT: Boolean = true
+        /** 기본은 켜짐이다(박치기 축구 1:1). 입구는 서버 문이 따로 가린다. */
+        const val BUMP_SOCCER_DUEL_ENABLED_DEFAULT: Boolean = true
     }
 }

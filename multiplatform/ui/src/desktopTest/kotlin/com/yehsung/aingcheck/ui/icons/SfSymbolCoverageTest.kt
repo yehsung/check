@@ -177,6 +177,9 @@ internal object SfSymbolScan {
         "check.bubble.link", "mahjong.aids", "region.busan", "region.seoul",
         // 판 9 기준선(맥 0.3.87 산타 아잉이) — SceneKit 장식 노드 이름(Sources/CheckCore/CharacterKit/SantaAing.swift `SantaDecorPiece(name:)`) — 기호가 아니다
         "check.santa.pompom", "check.santa.cuff",
+        // 박치기 축구 상태 칸 이름(Sources/CheckCore/BumpSoccerStateFields.swift — 지문 · 묶음 칸 표 `i64("ball.x", …)`) — 기호가 아니다
+        // (12-07 xplat/c-bumpsoccer 가 코어 Swift 참조를 들이며 이 시험이 빨개졌다)
+        "ball.x", "ball.y", "ball.vx", "ball.vy", "rng.state",
     )
 
     /** 문맥 낱말도 점도 없이 쓰이는 간접 기호(낱말 하나). 지금은 없다 — 생기면 여기 적고 원문 대조가 따라온다. */

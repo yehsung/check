@@ -91,6 +91,8 @@ object Dest {
 
     /** 아잉 언덕 드라이브 1:1(2026-12-06 — 로비 · 판(유령 경주) · 결과 · 순위 한 화면). 딥링크 · 푸시 글자가 없다(받은 신청은 탭 배지 · 허브 카드 · 로비로 안다). */
     @Serializable data object HillDuel
+    /** 아잉 박치기 축구(2026-12-06 — 로비 · 컴퓨터와 연습 판 한 화면. 1:1 은 다음 물결). 딥링크 · 푸시 글자가 없다. */
+    @Serializable data object BumpSoccer
     /** 판돈 고르기(오목·체스·테트리스 — 판돈 목록은 서버값). [game] = gomoku·chess·tetris. */
     @Serializable data class StakeSheet(val game: String)
 

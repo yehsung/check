@@ -6,6 +6,7 @@
 package com.yehsung.aingcheck.core.stores.rooms
 
 import com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiOnlineStore
+import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelStore
 import com.yehsung.aingcheck.core.stores.chess.ChessStore
 import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore
 import com.yehsung.aingcheck.core.stores.crossy.noteOwnsMatch
@@ -36,3 +37,8 @@ suspend fun AlkkagiOnlineStore.adoptRoomMatch(matchID: String) = refreshLobby()
 
 /** 언덕 1:1 — 장부가 없다(서버 `my_device` 가 한 판 한 기기를 말한다). 그 판을 다시 읽으면 진행 판으로 넘어가며 화면이 열린다(코어 `onMatchStarted`). */
 suspend fun HillDuelStore.adoptRoomMatch(matchID: String) = refreshState(matchID.lowercase())
+/** 방에서 선 박치기 축구 판(아이폰 `BumpSoccerDuelStore.adoptRoomMatch`) — 판을 읽고(진행 중 판으로 처음 넘어가면 코어 `onMatchStarted` 가 화면을 연다) 로비를 가볍게 다시 읽는다. */
+suspend fun BumpSoccerDuelStore.adoptRoomMatch(matchID: String) {
+    refreshState(matchID.lowercase())
+    loadLobby(users = false)
+}

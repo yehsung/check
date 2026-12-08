@@ -1,0 +1,29 @@
+corner-double	같은 틱에 튕김 + 퐁
+bounce-then-pop	튕김 1 뒤 퐁
+muzzle-solid-and-block	1틱 콕 · 5틱 블록 깨짐 + 발사
+self-hit	내가 맞음 → 맞음 단계 · 목숨 2
+shell-pair-300	주인이 다른 300 만 부딪힘(301 · 같은 주인은 지나감)
+mine-chain	두 틱 이어 터짐 + 블록 깨짐
+mine-reach-edge	하나만 쓰러짐
+shield-edge	하나 되받아침 · 하나 쓰러짐
+boss-invuln	맞음 · 흘림
+clear-beats-hit	판 깸 · 목숨 3
+time-up	10틱째 시간 끝
+rammer-corridor	돌진에 맞음
+builder-cancel	놓는 중 → 실패
+builder-place	놓는 중 → 블록
+caller-gather	울림 · 모임 · 곁에 섬
+boss-bounce-shot	안 보이는데 쏨
+boss-summon-clear	부하 · 다 깸
+sticky-slow	x 가 20씩
+corner-assist	통로 지남(150 까지만 밀어 줌)
+shell-life	601틱째 퐁
+diagonal-slide	y 는 5틱 뒤 막힘 · x 는 40틱 내내
+enemy-flee	도망 모드
+last-life	끝 · 결과
+advance-to-6	판 깸 · 6번째 · 이어하기
+fire-buffer	1 · 13 · 25 · 50 에 쏨
+max-four	4발 뒤 막힘
+triple-fan	세 발
+friendly-fire	적이 적 탄에 쓰러짐
+sticky-drop	떨굼

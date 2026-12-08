@@ -50,6 +50,14 @@ package final class GamesPlayController {
     /// 아잉 언덕 드라이브(2026-12-06 · 폰 1.0.24 후보). 코스는 **서울 날짜**다(`HillCourse.seed(for:)` — 설계서 §2.6) — 구동기의
     /// 씨앗(`seed`)은 쓰지 않는다. 출발하는 순간 `courseDate()` 의 날짜로 한 번 더 맞춘다(화면을 자정 전에 열어 둔 경우).
     package private(set) var hill: HillGame
+    /// 아잉 탱크(폰 1.0.24) — 코어 화면 모형 한 벌(맥 잎 뷰와 같은 `TankScreen` · 조작은 `GamesTankStage` 의 조작 띠가 부른다).
+    package private(set) var tank: TankScreen
+    /// 탱크 시작 카드가 읽는 값(이어하기 자리 · 시작 때 최고 · 그룹이 막았나). 허브가 건다(`GamesMiniGameHub.wireTank`).
+    @ObservationIgnored package var tankStart: (@MainActor () -> GamesTankStart)?
+    /// 탱크가 6 · 11 · 16번째 판에 들어섰다(이어하기 자리 저장 — 허브가 건다).
+    @ObservationIgnored package var onTankCheckpoint: (@MainActor (Int) -> Void)?
+    /// 적을 맞혀 쓰러뜨렸을 때마다 +1(탱크 — 중간 햅틱).
+    package private(set) var enemyHitSerial = 0
     /// 일시정지 상태(폰 1.0.16 · 전이 규칙은 코어 `MiniGamePauseState`, 언제 바꾸는지는 허브). 얼어 있으면 입력도 프레임도 판에 닿지 않는다.
     package private(set) var pauseState: MiniGamePauseState = .none
     /// 탭이 판에 먹혔을 때마다 +1(가벼운 햅틱의 방아쇠). **판이 실제로 바뀌었을 때만** 올린다 —
@@ -125,6 +133,8 @@ package final class GamesPlayController {
         tetris = TetrisGame(seed: seed)
         crossy = CrossyGame(seed: seed)
         hill = HillGame(seed: HillCourse.seed(for: today))
+        tank = TankScreen(readyAt: 1)
+        // 저장 속성을 다 채운 뒤에 읽는다(`hill` 을 읽는 것은 self 접근이다 — 탱크 칸이 더해져 순서가 바뀌었다).
         hillEventSeq = hill.eventCount
     }
 
@@ -141,6 +151,8 @@ package final class GamesPlayController {
         case .crossy: return crossy.isPlaying
         // 언덕도 끝 연출(`.over` — 넘어져 구르는 1.5초)까지 '돌고 있다'다(`HillGame.isPlaying`). 물리가 입력 없이 계속 돈다.
         case .hill: return hill.isPlaying
+        // 아잉 탱크 — 판 소개 · 놀이 · 판 깸 · 맞음 · 끝 연출 모두 '돈다'(코어 `TankScreen.isRunning`).
+        case .tank: return tank.isRunning
         }
     }
 
@@ -155,6 +167,7 @@ package final class GamesPlayController {
         case .tetris: return tetris.score
         case .crossy: return crossy.score
         case .hill: return hill.score
+        case .tank: return tank.engine.score
         }
     }
 
@@ -165,7 +178,7 @@ package final class GamesPlayController {
     /// ⚠️ 테트리스만 뜻이 갈린다: 진행 중이면 **시계 회전**이다(반시계는 버튼, 하드드롭도 버튼 — 설계 G).
     /// 맥처럼 `game.action()` 을 그대로 부르면 판 위 탭 한 번이 **하드드롭**이 되어, 조각을 돌리려던 손가락이
     /// 판을 끝낸다. 시작 전·결과 카드에서만 `action()`(= 새 판)이다.
-    package func tap() {
+    package func tap(tankHit: TankStartChoice.Button? = nil) {
         guard !isFrozen else { return }
         let wasPlaying = isPlaying
         switch kind {
@@ -203,6 +216,15 @@ package final class GamesPlayController {
             if hill.phase == .ready { hill.setCourseSeed(HillCourse.seed(for: courseDate())) }
             hill.action()
             if hill.phase != before { tapSerial &+= 1 }
+        case .tank:
+            // 탱크는 판 위 톡이 **시작 · 다시**뿐이다(설계서 §7.2 — 놀이 중에는 아무것도 안 한다). 막대 · 단추는 판을 켜지 않는다.
+            guard !tank.isRunning else { break }
+            let start = tankStart?() ?? GamesTankStart()
+            guard !start.blocked else { break }
+            seedSource &+= 0x9E37_79B9
+            _ = tank.start(stage: TankStartChoice.startStage(hit: tankHit, checkpoint: start.checkpoint),
+                           seed: seedSource == 0 ? 1 : seedSource, best: start.best)
+            if tank.isRunning { tapSerial &+= 1 }
         }
         noteRoundStartIfNeeded(wasPlaying: wasPlaying)
     }
@@ -398,7 +420,7 @@ package final class GamesPlayController {
             // 엔진이 뛰는 중 입력을 한 칸만 줄 세우므로 화면이 미리 거를 것은 없다(그건 규칙이다).
             guard let direction = crossyGesture.drag(startLocation: startLocation, translation: translation) else { return }
             hopCrossy(direction)
-        case .timingBar, .flappy, .hill:
+        case .timingBar, .flappy, .hill, .tank:
             return
         }
     }
@@ -421,7 +443,7 @@ package final class GamesPlayController {
             guard crossyGesture.end(translation: translation, elapsed: elapsed) else { return false }
             tap()
             return true
-        case .timingBar, .flappy, .hill:
+        case .timingBar, .flappy, .hill, .tank:
             return false
         }
     }
@@ -524,6 +546,19 @@ package final class GamesPlayController {
                 reportedFinish = true
                 onFinished?(hill.score)
             }
+        case .tank:
+            let notes = tank.frame(dt: dt, frozen: false)
+            noteTankHaptics(tank.game.frameEvents)
+            for note in notes {
+                switch note {
+                case .checkpoint(let stage): onTankCheckpoint?(stage)
+                case .finished(let score):
+                    guard !reportedFinish else { break }
+                    reportedFinish = true
+                    onFinished?(score)
+                case .playing, .score: break
+                }
+            }
         }
     }
 
@@ -569,6 +604,9 @@ package final class GamesPlayController {
             hill = HillGame(seed: HillCourse.seed(for: courseDate()))
             hillEventSeq = hill.eventCount
             hillCoffeePop = nil
+        case .tank:
+            // `TankScreen.interrupt()` 는 **그 점수로 결과를 확정**한다 — 버릴 때는 새 시작 카드로 갈아 끼운다.
+            tank = TankScreen(readyAt: tankStart?().checkpoint ?? 1)
         }
         return true
     }
@@ -591,6 +629,18 @@ package final class GamesPlayController {
         switch kind {
         case .timingBar, .flappy:
             return abandon() ? .abandoned : .none
+        case .tank:
+            // 맥과 같다 — [그만두기] · 뒤로 · 5분 상한 = 그때까지 깬 판으로 확정(설계서 §8.2 `quittingKeepsTheScore`).
+            reportedFinish = true
+            lastTick = nil
+            lastKeepAliveAt = nil
+            roundLimitSeconds = nil
+            roundDeadline = nil
+            resetGesture()
+            _ = tank.interrupt()
+            let score = tank.engine.score
+            onFinished?(score)
+            return .confirmed(score)
         case .tetris:
             reportedFinish = true
             lastTick = nil
@@ -644,12 +694,48 @@ package final class GamesPlayController {
         // 언덕 페달도 같다(설계서 §2.8 "모든 출구에서 가속 · 브레이크를 놓는다"). 페달 뷰의 `onEnded` 는 정지 · 전화 수신에서 안 올 수
         // 있다 — 여기서 놓지 않으면 "가속을 밟은 채 정지 → 손을 뗌 → 재개"에서 손 뗀 차가 혼자 달린다.
         releaseHillPedals()
+        // 탱크: 정지 순간 이동 · 겨눔을 놓는다(설계서 §7.2 — 손가락이 화면에서 떨어진 걸 못 들어도 굳지 않게).
+        tank.releaseAll()
+    }
+
+    // MARK: 아잉 탱크 조작 띠(폰 — 설계서 §7.2 · 화면 없이 구동된다)
+
+    /// 이동 막대 → 이동 비트(1 위 · 2 아래 · 4 왼 · 8 오른, 0 = 멈춤). 도는 판이고 얼지 않았을 때만 판에 닿는다.
+    package func tankMove(bits: Int) {
+        guard kind == .tank else { return }
+        _ = tank.keys(moveBits: isFrozen ? 0 : bits, mineDelta: 0, checkpoint: 1, frozen: isFrozen, seed: 0, best: 0, blocked: true)
+    }
+
+    /// 겨눔 막대가 든 방향(nil = 가운데 25% 안 — 포탑은 그대로).
+    package func tankAim(_ index: Int?) {
+        guard kind == .tank, !isFrozen else { return }
+        tank.aimStick(index, frozen: isFrozen)
+    }
+
+    /// 겨눔 막대 뗌 · 톡 = 발사 한 번(가벼운 햅틱).
+    package func tankFire() {
+        guard kind == .tank, !isFrozen, tank.isRunning else { return }
+        tank.fireStick(frozen: false)
+        tapSerial &+= 1
+    }
+
+    /// 지뢰 단추(누르는 순간). **판을 켜지 않는다** — 판을 켜는 길은 `tap()` 하나다(토큰 뒷정리 불변식).
+    package func tankMine() {
+        guard kind == .tank, !isFrozen, tank.isRunning else { return }
+        _ = tank.keys(moveBits: tank.game.moveBits, mineDelta: 1, checkpoint: 1, frozen: false, seed: 0, best: 0, blocked: true)
+    }
+
+    /// 탱크 사건 → 햅틱(기존 네 채널 재사용 — 적 맞힘 = 중간 · 판 깸 = 줄소거 채널 · 내가 맞음/끝 = 게임오버 채널).
+    private func noteTankHaptics(_ events: TankEvents) {
+        if events.contains(.enemyDown) || events.contains(.bossHit) { enemyHitSerial &+= 1 }
+        if events.contains(.stageClear) { lineClearSerial &+= 1 }
+        if events.contains(.meHit) || events.contains(.gameOver) || events.contains(.timeUp) { gameOverSerial &+= 1 }
     }
 
     #if DEBUG
     /// 테스트·데모 전용: 임의 상태에서 시작한다.
     package func replaceForTesting(timing: TimingBarGame? = nil, flappy: FlappyGame? = nil, tetris: TetrisGame? = nil,
-                                   crossy: CrossyGame? = nil, hill: HillGame? = nil) {
+                                   crossy: CrossyGame? = nil, hill: HillGame? = nil, tank: TankScreen? = nil) {
         if let timing { self.timing = timing }
         if let flappy { self.flappy = flappy }
         if let tetris { self.tetris = tetris }
@@ -658,6 +744,7 @@ package final class GamesPlayController {
             self.hill = hill
             hillEventSeq = hill.eventCount
         }
+        if let tank { self.tank = tank }
         lastTick = nil
         reportedFinish = !isPlaying
     }

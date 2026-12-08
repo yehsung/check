@@ -544,7 +544,7 @@ func theResultCardKeepsTheScoreOnOneLine() throws {
 @Test("정지 카드 부제: 테트리스는 중단해도 점수가 **기록된다**")
 func thePauseSubtitleTellsTheTruthForTetris() throws {
     let panel = tmStripped(try tmPanelSource())
-    let block = try tmRegion(after: "private var pauseSubtitle: String", in: panel)
+    let block = try tmRegion(after: "static func pauseSubtitle(_ kind: MiniGameKind) -> String", in: panel)
     let tetris = try #require(tmBetween(block, "case .tetris:", "\n"))
     #expect(tetris.contains("기록돼요"), "테트리스 부제: \(tetris)")
     #expect(!tetris.contains("기록되지 않아요"), "interrupt() 가 점수를 확정하는데 '기록되지 않아요'는 거짓말이다")

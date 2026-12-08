@@ -30,6 +30,7 @@ public final class MobileAppModel {
     package let hillDuel: HillDuelStore
     package let yut: YutStore
     package let tug: TugStore
+    package let bumpSoccer: BumpSoccerDuelStore
     @ObservationIgnored package let links: MobileStoreLinks
     @ObservationIgnored package let context: MobileContext
     package let push: PushCoordinator
@@ -249,6 +250,21 @@ public final class MobileAppModel {
         let liveFrames = env.realtimeTransport is LiveRealtimeTransport
         tug.makeFrameChannel = { liveFrames ? LiveTugFrameChannel() : nil }
         realtime.tug = tug
+        // 아잉 박치기 축구 1:1(되감기 실시간 — 맥 68919eac 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        // ★ 문은 **아이폰 문**이다(`bump_soccer_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
+        // ★ 기기 이름(`p_platform`)도 `ios` — 상대 카드의 기기 글자 · 서버의 기기 섞기 승률 표가 이 값을 쓴다(RULES §2.9).
+        // ★ build 는 이 앱의 CFBundleVersion(`env.appInfo.build`) — 코어 기본(`Bundle.main`)은 시험 · 데모에서 엉뚱한 값을 읽는다.
+        // 입력 채널 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 채널 없음 — 판이 서지 않고 준비 보고가 핑 없이 멈춘다).
+        let bumpSoccer = BumpSoccerDuelStore()
+        bumpSoccer.attach(host: host)
+        bumpSoccer.clock = { clock.now() }
+        bumpSoccer.doorRPCName = BumpSoccerDuelWire.iosDoorRPC
+        bumpSoccer.platformName = BumpSoccerDuelWire.iosPlatform
+        let soccerBuild = env.appInfo.build
+        bumpSoccer.appBuild = { soccerBuild }
+        let liveSoccerFrames = env.realtimeTransport is LiveRealtimeTransport
+        bumpSoccer.makeChannel = { liveSoccerFrames ? LiveLockstepChannel() : nil }
+        realtime.bumpSoccer = bumpSoccer
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })
@@ -261,7 +277,7 @@ public final class MobileAppModel {
         let duelRooms = DuelRoomStore(clock: { clock.now() })
         duelRooms.attach(host: host)
         duelRooms.rubyBalanceSource = { [weak host] in host?.rubyBalance }
-        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel] game, matchID in
+        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel, weak bumpSoccer] game, matchID in
             Task { @MainActor in
                 switch game {
                 case .gomoku: await gomoku?.adoptRoomMatch(matchID)
@@ -272,6 +288,8 @@ public final class MobileAppModel {
                 case .alkkagi: await alkkagi?.adoptRoomMatch(matchID)
                 // 언덕 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
                 case .hillDuel: await hillDuel?.adoptRoomMatch(matchID)
+                // 박치기 축구 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
+                case .bumpSoccer: await bumpSoccer?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -296,6 +314,7 @@ public final class MobileAppModel {
             hillDuel: hillDuel,
             yut: yut,
             tug: tug,
+            bumpSoccer: bumpSoccer,
             gomokuHost: host,
             storage: env.storage,
             appInfo: env.appInfo,
@@ -322,6 +341,7 @@ public final class MobileAppModel {
         self.hillDuel = hillDuel
         self.yut = yut
         self.tug = tug
+        self.bumpSoccer = bumpSoccer
         self.links = links
         self.appearance = appearance
         self.characters = characters
@@ -447,6 +467,11 @@ public final class MobileAppModel {
         // 아잉 윷놀이 · 줄다리기 — 서버 `daily_yut` · `daily_tug` 의 game 값(맥 `refreshAchievementsAfterGameResult(game:)` 과 같다). 연습판은 코어가 부르지 않는다.
         yut.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "yut") }
         tug.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "tug") }
+        // 박치기 축구 1:1 · 연습(1.0.25 에 같이 실림 — 대표 #d_ln8ChyZNC6hy). 연습 입구 잠금(`practiceLockReason`)도 이 고리의 `localBlock` 을 읽는다.
+        bumpSoccer.gameBlockHook = blockHook
+        // 아잉 박치기 축구 1:1 — 서버 `daily_bump_soccer` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "bump_soccer")` 과 같다).
+        // 코어는 무효 · 준비 안 함 판에는 부르지 않는다(미션이 세지 않는 판).
+        bumpSoccer.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
@@ -604,6 +629,8 @@ public final class MobileAppModel {
         // 아잉 윷놀이 · 줄다리기도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게).
         yut.reset()
         tug.reset()
+        // 박치기 축구 1:1 도 같은 사슬이다(앞 사람의 판 · 신청 · 입력 채널이 다음 사람 화면에 남지 않게). 배선 값(문 이름 · 기기 · build · 시계)은 그대로다.
+        bumpSoccer.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms.reset()
         gomokuHost.rubyBalance = nil

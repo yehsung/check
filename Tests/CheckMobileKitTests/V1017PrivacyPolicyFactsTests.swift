@@ -53,11 +53,11 @@ struct V1017PrivacyPolicyFactsTests {
     /// 대국 게임 화면 이름 — 폰 '한 사람 한 판' 갈래(코어 글자)와 아잉 뒤집기 이름. "1:1 테트리스" 는 처리방침이 "1:1 …" 을
     /// 앞에 한 번만 적으므로 게임 이름만 떼어 본다. 이 목록에 게임이 늘면(새 대국) 처리방침도 함께 고쳐야 빨강이 풀린다.
     ///
-    /// 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 1:1 대결(`laterDuels` — 1:1 언덕 드라이브 2026-12-06 · 아잉 윷놀이 · 아잉 줄다리기
-    /// 2026-12-07 판에 처음 적힘)은 넣지 않는다:
+    /// 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 1:1 대결(`laterDuels` — 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1 2026-12-06 · 아잉 윷놀이 ·
+    /// 아잉 줄다리기 2026-12-07 판에 처음 적힘)은 넣지 않는다:
     /// 보관된 옛 판 글자에 이름을 넣으면 그 기간에 없던 게임을 적는 거짓 기록이 된다(⑤ 미니게임 `laterKinds` 와 같은 규칙).
     /// 그 게임은 지금 시행 중인 새 판(`docs/privacy.md`)이 덮어야 한다 — ⑦ 이 잰다.
-    static let laterDuels: [ChessPhoneText.BusyGame] = [.hillDuel, .yut, .tug]
+    static let laterDuels: [ChessPhoneText.BusyGame] = [.hillDuel, .yut, .tug, .bumpSoccer]
 
     static func duelGameNames() -> [String] {
         let busy = ChessPhoneText.BusyGame.allCases.filter { !laterDuels.contains($0) }
@@ -153,10 +153,10 @@ struct V1017PrivacyPolicyFactsTests {
     func miniGameItemNamesEveryKind() throws {
         let lines = try Self.privacyLines()
         let mini = try Self.line(lines, prefix: "- 미니게임 일별 최고기록")
-        // 언덕 드라이브(2026-12-06)는 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 게임이다. 보관된 옛 판의 글자를
+        // 언덕 드라이브(2026-12-06) · 아잉 탱크(2026-12-07)는 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 게임이다. 보관된 옛 판의 글자를
         // 고쳐 이름을 넣으면 그 기간에 없던 게임을 적는 거짓 기록이 된다 — 그래서 옛 판에는 넣지 않고, 지금 시행 중인 새 판
         // (`docs/privacy.md`)이 게임 이름을 나열하지 않는 일반 문장("게임 종류")으로 덮는지를 잰다. 옛 판 넷은 그대로 이름으로 잰다.
-        let laterKinds: Set<MiniGameKind> = [.hill]
+        let laterKinds: Set<MiniGameKind> = [.hill, .tank]
         for kind in MiniGameKind.allCases where !laterKinds.contains(kind) {
             #expect(mini.contains(kind.title), "미니게임 항목에 '\(kind.title)' 이 없다")
         }
@@ -205,7 +205,11 @@ struct V1017PrivacyPolicyFactsTests {
     /// 서버에 안 남김)이 있어야 한다. 12-08 새 판(대표 #d_rOAmIAzkzx7K "오늘 게시하고 바로 적용" · main 0f9e3b69 · 앞 판 보관
     /// `privacy-2026-12-07`)에 '1:1 언덕 드라이브' 가 들어가 언덕 합칠 때 둔 `withKnownIssue` 를 걷었다. 계정 삭제 절은 새 판이 게임 이름 없이
     /// '대결 기록' · '1:1 대결(아잉 윷놀이 빼고)은 … 진 것으로' 로 덮는다 — 이름은 이 항목에서만 잰다.
-    @Test("⑦ 옛 판 뒤에 생긴 대결(언덕 드라이브 · 윷놀이 · 줄다리기)은 새 판(docs/privacy.md)의 대결 기록 항목이 이름으로 덮는다")
+    /// 아잉 박치기 축구 1:1 은 아직 게시된 판에 없다 — 처리방침 글은 대표 결재 몫이라 이 가지에서 고치지 않고 **알려진 문제**로 둔다
+    /// (`unpublishedDuels`). 새 판에 이름이 들어가면 "나지 않은 알려진 문제"로 빨개져 `withKnownIssue` 를 걷어 내라고 알린다.
+    static let unpublishedDuels: [ChessPhoneText.BusyGame] = [.bumpSoccer]
+
+    @Test("⑦ 옛 판 뒤에 생긴 대결(언덕 드라이브 · 윷놀이 · 줄다리기 · 박치기 축구)은 새 판(docs/privacy.md)의 대결 기록 항목이 이름으로 덮는다 — 축구는 대표 결재 대기")
     func laterDuelsNeedTheCurrentPolicy() throws {
         let current = try String(contentsOf: Self.root.appendingPathComponent("docs/privacy.md"), encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -213,10 +217,16 @@ struct V1017PrivacyPolicyFactsTests {
         // 전제: 새 판이 이름을 나열한다(일반 문장이면 이 시험의 기대가 달라진다).
         #expect(duel.contains(AlkkagiNoticeText.gameName.replacingOccurrences(of: "1:1 ", with: "")) && duel.contains(MahjongNoticeText.gameName),
                 "전제: 새 판 대결 기록 항목이 게임 이름을 나열하지 않는다 — 일반 문장이면 이 시험을 고쳐라")
-        #expect(Set(Self.laterDuels) == [.hillDuel, .yut, .tug], "옛 판 뒤 대결 목록이 바뀌었다 — 새 게임이면 새 판에 이름이 있는지 함께 본다")
-        for game in Self.laterDuels {
+        #expect(Set(Self.laterDuels) == [.hillDuel, .yut, .tug, .bumpSoccer], "옛 판 뒤 대결 목록이 바뀌었다 — 새 게임이면 새 판에 이름이 있는지 함께 본다")
+        for game in Self.laterDuels where !Self.unpublishedDuels.contains(game) {
             let name = game.gameName.replacingOccurrences(of: "1:1 ", with: "")
             #expect(duel.contains(name), "새 판 대결 기록 항목에 '\(name)' 이 없다")
+        }
+        withKnownIssue("처리방침 새 판(docs/privacy.md 대결 기록)에 아잉 박치기 축구 1:1 이 아직 없다 — 대표 결재 대기") {
+            for game in Self.unpublishedDuels {
+                let name = game.gameName.replacingOccurrences(of: "1:1 ", with: "")
+                #expect(duel.contains(name), "새 판 대결 기록 항목에 '\(name)' 이 없다")
+            }
         }
     }
 }

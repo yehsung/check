@@ -393,6 +393,9 @@ final class WorkTimerStore {
             // 아잉 줄다리기 받은 신청도 같은 자리에서 본다 — 폴링이 창이 보일 때만 돌아서, 창을 안 연 사람에게는 이 한 줄과 소켓 신호가
             // 신청(1분)를 아는 전부다(스로틀은 스토어의 로비 박자 20초).
             tug.refreshLobbyIfStale()
+            // 박치기 축구 1:1 받은 신청도 같은 자리다 — 서버 문(`bump_soccer_min_build`)이 닫혀 있으면 문 조회 한 번(10분 스로틀)만
+            // 하고 로비는 부르지 않는다(언덕 꼴).
+            bumpSoccerDuel.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -793,6 +796,12 @@ final class WorkTimerStore {
     /// "잘 놀았는데 순위표에 없다"가 되고 그건 재현도 신고도 안 된다(이 저장소의 규약).
     /// 인편이 살아 있는 동안은 "못 올렸어요"가 아니라 **아직 올리는 중**이라는 문장이다(`MiniGameSubmitCopy.pending`).
     var miniGameSubmitNotice: String?
+    /// 그룹이 막아 둔 게임(`team_mine().blocked_games` 의 거울 — 공용 GGL 코어 `GroupBlockedGame` 줄).
+    /// nil = 칸 없음(서버 스위치 꺼짐 · 아직 모름) = 막힘 없음. 〔이 가지(아이폰 1.0.25)의 맥 몫은 패키지 빌드용〕 이 칸을 채우는 맥 배선은
+    /// 맥 0.4.6 GGL(`WorkTimerStoreGameBlocks.gameBlocks`)이 맡는다 — 여기서는 시험 · 렌더만 넣는다.
+    var miniGameBlockedGames: [GroupBlockedGame]?
+    /// 아잉 탱크 이어하기 자리(defaults 에 산다)가 바뀐 횟수 — 관찰 값(시작 카드의 [N번째 판부터] 가 바로 다음 그리기부터 서게).
+    var tankCheckpointRevision = 0
 
     // ── 소속 센터 (v0.3.13) ──
     /// 내 소속 센터의 **서버값**(profiles.center 미러, nil = 미지정이거나 아직 모름).
@@ -1455,6 +1464,9 @@ final class WorkTimerStore {
     /// 아잉 줄다리기(1:1 — 내부 이름 tug) 스토어. 같은 호스트 프로토콜(`TugStoreHost = GomokuStoreHost`).
     /// 승패 · 루비는 서버 보고로만 정하고, 판 중 줄 힘은 누름 장부 · 방송으로 그린다. 연습판은 TugBot.
     let tug: TugStore
+    /// 아잉 박치기 축구 1:1(서버 이름 bump_soccer) 스토어. 같은 호스트 프로토콜(`BumpSoccerDuelStoreHost = GomokuStoreHost`).
+    /// 승패 · 루비는 서버(두 최종 보고 대조)만 정하고, 판은 되감기 입력 채널(`BumpSoccerDuelSession`)로 두 기기가 같이 굴린다.
+    let bumpSoccerDuel: BumpSoccerDuelStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
 
@@ -1928,6 +1940,9 @@ final class WorkTimerStore {
             // 아잉 줄다리기도 같은 관계다 — 차단한 사람이 받은 신청 · 신청할 사람 · 배너 · 말풍선 · 메뉴바 점에 남지 않게(알까기 꼴).
             let tugHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
             if tug.hiddenPeerIDs != tugHidden { tug.hiddenPeerIDs = tugHidden }
+            // 박치기 축구 1:1 도 같은 관계다(소문자 id 로 견준다 — 언덕 꼴).
+            let bumpHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
+            if bumpSoccerDuel.hiddenPeerIDs != bumpHidden { bumpSoccerDuel.hiddenPeerIDs = bumpHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).
@@ -2287,6 +2302,7 @@ final class WorkTimerStore {
         self.yut = YutStore()
         // 아잉 줄다리기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.tug = TugStore()
+        self.bumpSoccerDuel = BumpSoccerDuelStore()
         // 확성기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphone = MegaphoneStore()
         // 확성기 배너도 같다(2026-10-30). 본 것 기록은 이 앱의 defaults 에 둔다(시험은 격리 스위트).
@@ -2359,6 +2375,8 @@ final class WorkTimerStore {
         alkkagi.attach(host: self)
         yut.attach(host: self)
         tug.attach(host: self)
+        bumpSoccerDuel.attach(host: self)
+        // 대기방의 `game_blocked` 는 공용 GGL 고리(`duelRooms.gameBlockHook`)가 이름 붙은 까닭으로 바꾼다 — 맥 고리 조립은 맥 0.4.6 GGL 몫.
         duelRooms.attach(host: self)
         DuelRoomsHub.store = duelRooms
         duelRooms.rubyBalanceSource = { [weak self] in self?.rubyBalance }
@@ -2392,6 +2410,7 @@ final class WorkTimerStore {
         alkkagi.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "alkkagi") }
         yut.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "yut") }
         tug.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "tug") }
+        bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)
@@ -4643,6 +4662,7 @@ extension WorkTimerStore {
         alkkagi.reset()
         yut.reset()
         tug.reset()
+        bumpSoccerDuel.reset()
         // 확성기 작성 글·요청 id·정보도 계정에 묶인다(v0.3.51). 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         // 확성기 배너의 큐·필터 id·스로틀도 계정에 묶인다(2026-10-30). 남기면 앞 사람이 받은 확성기 id 로 다음 사람의 줄을 거른다.
@@ -4693,6 +4713,8 @@ extension WorkTimerStore {
         isMiniGamePanelVisible = false
         CheckMiniGameWindowController.shared.close()
         miniGameInterruptToken += 1
+        // 그룹 막기 거울도 계정의 것이다(앞 사람 그룹이 막은 게임이 다음 사람 화면에 자물쇠로 남지 않게).
+        miniGameBlockedGames = nil
         miniGameBoard = []
         miniGameBoardLoaded = false
         miniGameBoardLoading = false
@@ -4801,6 +4823,7 @@ extension WorkTimerStore {
         alkkagi.reset()
         yut.reset()
         tug.reset()
+        bumpSoccerDuel.reset()
         megaphone.reset()
         resetMegaphoneBanner()
         megaphoneFeed.reset()
@@ -5067,6 +5090,7 @@ extension WorkTimerStore {
             case .alkkagi: await self.alkkagi.adoptRoomMatch(matchID)
             // 언덕 드라이브 1:1 맥 배선은 가지 feat/hill-drive-1206(0e7a0174) 몫이다 — 이 폰 가지에서는 맥이 받지 않는다(합칠 때 그쪽 줄로 갈음).
             case .hillDuel: break
+            case .bumpSoccer: await self.bumpSoccerDuel.adoptRoomMatch(matchID)
             }
         }
     }

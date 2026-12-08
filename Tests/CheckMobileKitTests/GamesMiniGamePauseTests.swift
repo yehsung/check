@@ -76,6 +76,9 @@ struct GamesMiniGamePauseTests {
             controller.setHillPedal(.gas, pressed: true)
             gamesDrive(controller, from: harness.clock.now, frames: 90)
             #expect(controller.score >= 1, "전제: 거리가 올라 있다")
+        case .tank:
+            // 폰 1.0.24 부터 폰에도 있다 — 판 위 톡이 시작이고, 몇 프레임 굴린다(점수는 0 일 수 있다 · 그만두면 그 점수로 확정).
+            gamesDrive(controller, from: harness.clock.now, frames: 6)
         }
         #expect(controller.isPlaying, "전제: 판이 돈다")
         return controller
@@ -118,6 +121,7 @@ struct GamesMiniGamePauseTests {
         controller.setPauseState(.paused)
         let timing = controller.timing, flappy = controller.flappy, tetris = controller.tetris, crossy = controller.crossy
         let hill = controller.hill
+        let tank = controller.tank
         let serial = controller.tapSerial
 
         controller.tap()
@@ -131,12 +135,17 @@ struct GamesMiniGamePauseTests {
         // 언덕 페달: 얼어 있으면 **누름**은 버린다(놓음만 듣는다 — `setHillPedal`).
         controller.setHillPedal(.gas, pressed: true)
         controller.setHillPedal(.brake, pressed: true)
+        controller.tankMove(bits: 1)
+        controller.tankAim(3)
+        controller.tankFire()
+        controller.tankMine()
         controller.canvasDragChanged(startLocation: .zero, translation: CGSize(width: 200, height: 0), at: Self.start)
         #expect(controller.canvasDragEnded(translation: .zero, at: Self.start) == false)
 
         #expect(controller.timing == timing && controller.flappy == flappy, "\(kind): 얼어 있는 판이 입력을 받았다")
         #expect(controller.tetris == tetris && controller.crossy == crossy, "\(kind): 얼어 있는 판이 입력을 받았다")
         #expect(controller.hill == hill, "\(kind): 얼어 있는 언덕 판이 페달을 받았다")
+        #expect(controller.tank == tank, "\(kind): 얼어 있는 탱크 판이 막대 · 단추를 받았다")
         #expect(controller.tapSerial == serial, "\(kind): 정지 중 햅틱이 울린다")
     }
 
@@ -147,6 +156,7 @@ struct GamesMiniGamePauseTests {
         var now = gamesDrive(controller, from: Self.start, frames: 6)
         controller.setPauseState(.paused)
         let frozen = (controller.timing, controller.flappy, controller.tetris, controller.crossy, controller.hill)
+        let frozenTank = controller.tank
         // 언 뒤 프레임이 **둘 이상** 온다 — 하나면 기준만 잡고 끝나서 가드가 없어도 판이 안 움직인다(뮤테이션 실측).
         now = gamesDrive(controller, from: now.addingTimeInterval(120), frames: 30)
         controller.setPauseState(.resuming(1))
@@ -154,6 +164,7 @@ struct GamesMiniGamePauseTests {
         #expect(controller.timing == frozen.0 && controller.flappy == frozen.1, "\(kind): 얼어 있는 판이 움직였다")
         #expect(controller.tetris == frozen.2 && controller.crossy == frozen.3, "\(kind): 얼어 있는 판이 움직였다")
         #expect(controller.hill == frozen.4, "\(kind): 얼어 있는 언덕 판이 움직였다")
+        #expect(controller.tank == frozenTank, "\(kind): 얼어 있는 판이 움직였다")
         controller.setPauseState(.none)
 
         now = now.addingTimeInterval(120)
@@ -161,10 +172,11 @@ struct GamesMiniGamePauseTests {
         #expect(controller.timing == frozen.0 && controller.flappy == frozen.1, "\(kind): 멈춘 시간을 물려받았다")
         #expect(controller.tetris == frozen.2 && controller.crossy == frozen.3, "\(kind): 멈춘 시간을 물려받았다")
         #expect(controller.hill == frozen.4, "\(kind): 멈춘 시간을 물려받았다")
+        #expect(controller.tank == frozenTank, "\(kind): 멈춘 시간을 물려받았다")
 
         controller.tick(at: now.addingTimeInterval(1.0 / 60.0))
         let moved = controller.timing != frozen.0 || controller.flappy != frozen.1
-            || controller.tetris != frozen.2 || controller.crossy != frozen.3 || controller.hill != frozen.4
+            || controller.tetris != frozen.2 || controller.crossy != frozen.3 || controller.hill != frozen.4 || controller.tank != frozenTank
         #expect(moved, "\(kind): 풀렸는데 판이 안 돈다")
     }
 
@@ -1189,7 +1201,7 @@ struct GamesMiniGamePauseTests {
     func theScreenWiring() throws {
         let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMiniGameScreen.swift")
         #expect(screen.contains("paused: !controller.isPlaying || framesFrozen || controller.isFrozen"), "언 판의 프레임 루프가 돈다")
-        let gesture = try #require(screen.range(of: ".gesture(canvasDrag(controller))"))
+        let gesture = try #require(screen.range(of: ".gesture(canvasDrag(controller, width: width))"))
         let overlay = try #require(screen.range(of: "GamesMiniGamePauseOverlay("))
         #expect(gesture.upperBound < overlay.lowerBound, "스크림이 제스처 안이다 — 카드 위 탭이 판으로 샌다")
         #expect(screen.contains("onResume: { hub.togglePause() }, onQuit: { hub.quitPausedRound() }"))

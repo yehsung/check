@@ -52,6 +52,12 @@ struct GamesTab: View {
                         hillDuelCard
                             .padding(.top, 12)
                     }
+                    // 아잉 박치기 축구(1:1 + 컴퓨터와 연습) — **늘 선다**: 연습은 서버 없이 돈다(RULES §3). 서버 문(`bump_soccer_ios_min_build`)이
+                    // 닫혀 있으면 화면 안 1:1 칸(받은 신청 · 사람 · 대기방)만 숨고, 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다).
+                    if store.showsBumpSoccerCard {
+                        bumpSoccerCard
+                            .padding(.top, 12)
+                    }
                     todayRanks
                     liveMatches
                 }
@@ -83,6 +89,9 @@ struct GamesTab: View {
                 // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다.
                 await store.yut.refreshAll()
                 await store.tug.refreshLobby()
+                // 박치기 축구 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
+                await store.bumpSoccer.refreshDoor(force: true)
+                if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -129,6 +138,9 @@ struct GamesTab: View {
                     GamesYutScreen(store: store)
                 case .tug:
                     GamesTugScreen(store: store)
+                case .bumpSoccer:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `bumpSoccerScreenDidDisappear()` 가 돌고 단추가 풀린다).
+                    GamesSoccerScreen(store: store)
                 }
             }
         }
@@ -570,6 +582,15 @@ struct GamesTab: View {
                  destination: .hillDuel)
     }
 
+    /// 아잉 박치기 축구 카드(맥 문 기호 `soccerball` 과 같은 그림). **막지 않는다** — 다른 판이 흐르는 동안에도 연습은 되므로
+    /// 입구는 열어 두고, 1:1 신청 · 수락만 화면 안에서 막는다(`bumpSoccerEntryBlock` — 막힌 까닭 두 줄은 로비 머리에).
+    private var bumpSoccerCard: some View {
+        duelCard(symbol: GamesSoccerText.entrySymbol, title: GamesSoccerText.title, subtitle: GamesSoccerText.cardSubtitle,
+                 incoming: store.bumpSoccer.visibleInvites.count, incomingTitle: BumpSoccerDuelText.incomingHeading,
+                 blockedBy: nil, groupLock: store.duelGroupLock(.bumpSoccer), blocked: .bumpSoccer, openHint: GamesSoccerText.cardOpenHint,
+                 destination: .bumpSoccer)
+    }
+
     /// 아이콘 · 제목 · 부제 · 받은 신청 칩 · 꺾쇠 한 줄 카드(길건너 · 알까기가 같은 꼴). 막히면 흐리게 + 언제 풀리는지 힌트.
     private func duelCard(symbol: String, title: String, subtitle: String, incoming: Int, incomingTitle: String,
                           blockedBy: GamesBusyGame?, groupLock: String?, blocked: ChessPhoneText.BusyGame, openHint: String,
@@ -798,6 +819,8 @@ private struct GamesTileArt: View {
             case .tetris: tetris(geo.size)
             case .crossy: crossy(geo.size)
             case .hill: hill(geo.size)
+            // 아잉 탱크(폰 1.0.24) — 무늬 없는 어두운 바닥 위 보라 네모 탱크 하나 · 옥빛 동료 둘(판 그림과 같은 색).
+            case .tank: GamesTankTileArt(size: geo.size)
             }
         }
         .accessibilityHidden(true)
@@ -1084,6 +1107,11 @@ private struct GamesGameIconSquare: View {
                 Image(systemName: kind.icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.white)
+            case .tank:
+                // 아잉 탱크 — 기호 하나(`scope` — 맥 사이드바와 같은 그림).
+                Image(systemName: kind.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.white)
             }
         }
         .frame(width: 30, height: 30)
@@ -1098,6 +1126,7 @@ private struct GamesGameIconSquare: View {
         case .tetris: return [gamesHex(0x24204E), gamesHex(0x3A2A5E)]
         case .crossy: return [gamesHex(0x2E5A2A), gamesHex(0x4F8A3C)]   // 풀밭(타일 그림과 같은 두 색)
         case .hill: return [gamesHex(0x1E3056), gamesHex(0x4F7AD9)]   // 밤 언덕(타일 그림과 같은 두 색)
+        case .tank: return [gamesHex(0x262B38), gamesHex(0x2E9A80)]   // 판 바닥 · 동료 옥빛
         }
     }
 }

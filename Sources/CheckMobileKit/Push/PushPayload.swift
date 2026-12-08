@@ -42,18 +42,45 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
     case rummyInvite = "rummy_invite"
     case mahjongInvite = "mahjong_invite"
 
-    /// 나 탭에서 켜고 끌 수 있는 종류(서버 `set_push_prefs` 허용 목록과 같은 셋 — 체스 신청은 폰에 아직 없다).
-    /// 1.0.20 새 종류의 줄('그룹 대화방' 등)은 그룹 문과 함께 더한다 — 그 전까지 새 종류는 서버 기본(켜짐)이다.
-    package static let configurable: [PushKind] = [.message, .gomokuInvite, .feedbackReply]
+    /// 나 탭에서 켜고 끌 수 있는 종류 = 서버 `set_push_prefs` 허용 목록(근무 확인만 빠진다 — 끌 수 없다).
+    /// 〔1.0.25 · B02〕 가입 요청 · 가입 결과 · 대결 신청 일곱이 더해졌다(서버는 g1_07 · g1_07a 부터 받는다 — 지금까지는 끌 길이 없었다).
+    package static let configurable: [PushKind] = [.message, .teamChat, .teamJoinRequest, .teamJoinResult] + duelRows + [.feedbackReply]
+
+    /// 대결 신청 · 방 초대 줄(게임 목록 순서 — 오목 · 체스 · 테트리스 · 뒤집기 · 길건너 · 알까기 · 큐브 · 마작).
+    package static let duelRows: [PushKind] = [.gomokuInvite, .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite,
+                                               .alkkagiInvite, .rummyInvite, .mahjongInvite]
 
     /// 나 탭 설정의 토글 줄. 그룹 대화방 문이 열렸으면 메시지 바로 아래 '그룹 대화방'(1.0.20 · 명세 MS-06 · 안드로이드 판 10 과 같은 자리).
-    /// 가입 요청 · 가입 결과 · 대결 신청 같은 나머지 새 종류는 앱 안 줄을 두지 않는다(서버는 없는 키를 켜짐으로 본다).
-    package static func settingsRows(teamChatOpen: Bool) -> [PushKind] {
-        teamChatOpen ? [.message, .teamChat, .gomokuInvite, .feedbackReply] : configurable
+    /// 〔1.0.25 · B02〕 그룹 문(group 모드 ∧ 그룹 화면)이 열렸으면 그 아래 '가입 요청' · '가입 결과', 이어서 대결 신청 여덟, 끝에 '제보 답장'.
+    /// 안드로이드는 이 종류들을 시스템 채널로 끈다(앱 안 줄 없음) — 아이폰은 종류별 시스템 스위치가 없어 앱 안 줄이 유일한 길이다.
+    package static func settingsRows(teamChatOpen: Bool, groupsOpen: Bool) -> [PushKind] {
+        var rows: [PushKind] = [.message]
+        if teamChatOpen { rows.append(.teamChat) }
+        if groupsOpen { rows += [.teamJoinRequest, .teamJoinResult] }
+        return rows + duelRows + [.feedbackReply]
     }
 
-    /// 권한 설명 시트의 줄(지금 넷 그대로 — 새 종류 줄은 그룹 문과 함께 정한다. `allCases` 로 그리면 열네 줄이 된다).
-    package static let primerKinds: [PushKind] = [.message, .gomokuInvite, .feedbackReply, .workCheck]
+    /// 권한 설명 시트의 줄 — 종류마다 한 줄이면 열네 줄이라, 묶어서 다섯 줄(〔1.0.25 · B02〕 '그룹' · '대결 신청'이 묶음 줄이다).
+    /// 묶음 줄의 글은 `primerTitle` · `primerDetail`.
+    package static let primerKinds: [PushKind] = [.message, .teamChat, .gomokuInvite, .feedbackReply, .workCheck]
+
+    /// 설명 시트 줄 이름 — 묶음 줄('그룹' · '대결 신청')만 다르고 나머지는 설정 이름 그대로.
+    package var primerTitle: String {
+        switch self {
+        case .teamChat: return "그룹"
+        case .gomokuInvite: return "대결 신청"
+        default: return settingTitle
+        }
+    }
+
+    /// 설명 시트 줄 설명.
+    package var primerDetail: String {
+        switch self {
+        case .teamChat: return "그룹 대화방에 새 글이 오거나 가입 요청 · 결과가 오면"
+        case .gomokuInvite: return "누가 1:1 대결을 신청하거나 방에 초대하면"
+        default: return settingDetail
+        }
+    }
 
     /// 대결 신청 푸시가 여는 게임(오목은 `gomokuInvite` 로 따로 — 수락 액션이 있다). 그 밖의 종류는 nil.
     package var duelGame: AingRoute.DuelGame? {
@@ -147,10 +174,16 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .workCheck: return true
         // 그룹 대화방(1.0.20): 기기 설정 `push_prefs.team_chat` — 키가 없으면 켜짐(계약 §5-2 · 공용 층 `isTeamChatOn`).
         case .teamChat: return prefs.isTeamChatOn
-        // 1.0.20 새 종류 — 기기 스위치가 없다(`settingsRows` 밖). 서버는 없는 키를 켜짐으로 본다.
-        case .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
-             .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
-            return true
+        // 〔1.0.25 · B02〕 가입 · 대결 신청 — 키가 없으면 켜짐(서버 `push__has_device` 가 `is distinct from 'false'` 로 본다).
+        case .teamJoinRequest: return prefs.teamJoinRequest ?? true
+        case .teamJoinResult: return prefs.teamJoinResult ?? true
+        case .chessInvite: return prefs.chessInvite ?? true
+        case .tetrisInvite: return prefs.tetrisInvite ?? true
+        case .reversiInvite: return prefs.reversiInvite ?? true
+        case .crossyDuelInvite: return prefs.crossyDuelInvite ?? true
+        case .alkkagiInvite: return prefs.alkkagiInvite ?? true
+        case .rummyInvite: return prefs.rummyInvite ?? true
+        case .mahjongInvite: return prefs.mahjongInvite ?? true
         }
     }
 
@@ -161,9 +194,17 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .gomokuInvite: next.gomokuInvite = enabled
         case .feedbackReply: next.feedbackReply = enabled
         case .teamChat: next.teamChat = enabled
-        case .workCheck, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
-             .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
-            break
+        case .teamJoinRequest: next.teamJoinRequest = enabled
+        case .teamJoinResult: next.teamJoinResult = enabled
+        case .chessInvite: next.chessInvite = enabled
+        case .tetrisInvite: next.tetrisInvite = enabled
+        case .reversiInvite: next.reversiInvite = enabled
+        case .crossyDuelInvite: next.crossyDuelInvite = enabled
+        case .alkkagiInvite: next.alkkagiInvite = enabled
+        case .rummyInvite: next.rummyInvite = enabled
+        case .mahjongInvite: next.mahjongInvite = enabled
+        // 끌 수 없다(서버가 키를 받지 않는다).
+        case .workCheck: break
         }
         return next
     }

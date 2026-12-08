@@ -943,12 +943,18 @@ package enum MeText {
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
         // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
         case .teamChat: return "내 그룹 대화방에 새 글이 오면 알려 줘요."
-        // 1.0.20 새 종류 — 토글 목록 밖. 빠짐없는 switch 라 문장만 둔다.
+        // 〔1.0.25 · B02〕 그룹 문이 열렸을 때 '그룹 대화방' 아래 두 줄(`PushKind.settingsRows`).
         case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
-        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite:
-            return "1:1 대결 신청이 오면 알려 줘요."
-        case .rummyInvite, .mahjongInvite: return "누가 방에 초대하면 알려 줘요."
+        // 〔1.0.25 · B02〕 대결 신청 줄 — 게임 이름을 넣는다(여덟 줄이 같은 글이면 어느 줄이 무엇인지 설명이 못 가른다).
+        // 체스 글은 안드로이드 판 10 `NotificationTwoLayer.kindDetail` 과 같다.
+        case .chessInvite: return "1:1 체스 대결 신청이 오면 알려 줘요."
+        case .tetrisInvite: return "1:1 테트리스 대결 신청이 오면 알려 줘요."
+        case .reversiInvite: return "1:1 아잉 뒤집기 대결 신청이 오면 알려 줘요."
+        case .crossyDuelInvite: return "1:1 길건너 대결 신청이 오면 알려 줘요."
+        case .alkkagiInvite: return "1:1 알까기 대결 신청이 오면 알려 줘요."
+        case .rummyInvite: return "아잉 큐브 방에 초대받으면 알려 줘요."
+        case .mahjongInvite: return "아잉 마작 방에 초대받으면 알려 줘요."
         }
     }
     package static let pushPrefsUnknown = "알림 종류 설정을 아직 못 읽었어요 — 잠시 뒤 다시 열어 주세요"

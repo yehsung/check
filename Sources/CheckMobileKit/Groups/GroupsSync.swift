@@ -217,6 +217,7 @@ package final class GroupsSync {
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         groups.chatFormat = gates.groupChatFormat
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
+        groups.joinPushOpen = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
         // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).

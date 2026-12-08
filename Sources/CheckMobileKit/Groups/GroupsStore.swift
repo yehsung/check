@@ -261,6 +261,8 @@ package final class GroupsStore {
     package var teamChatOpen = false
     /// 확성기를 그룹 단위로 다루는가(group 모드 + 그룹 화면 문 — 맥 `megaphoneUsesGroups` 와 같은 술어). 메시지 탭 확성기 작성 · 지난 확성기가 읽는다.
     package var megaphoneByGroup = false
+    /// 〔1.0.25 · B02〕 그룹 문(group 모드 ∧ 그룹 화면) — 열려야 나 탭 설정에 '가입 요청' · '가입 결과' 알림 줄이 선다(그 알림은 group 모드에서만 온다).
+    package var joinPushOpen = false
     /// 〔1.0.24 · A46〕 대화방 [가리기] 문 — 대화방 문 ∧ `features.team_chat_hide`(이번 실행의 부트). 누구에게 보일지는 `GroupsRules.canHideMessage`.
     package var chatHideOpen = false
     /// 〔1.0.24 · A46〕 서버가 `team_chat_hide` 를 모른다(404 — 되돌림) · 그룹 모드가 아니라고 했다 — 이번 로그인 동안 메뉴를 닫는다.
@@ -783,6 +785,7 @@ package final class GroupsStore {
         teamChatOpen = false
         chatFormat = .linksOnly
         megaphoneByGroup = false
+        joinPushOpen = false
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []

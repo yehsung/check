@@ -124,11 +124,11 @@ private struct PushKindRow: View {
                 .background(Circle().fill(MobileTheme.accentTint))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(kind.settingTitle)
+                Text(kind.primerTitle)
                     .font(MobileTheme.rowTitle)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
-                Text(kind.settingDetail)
+                Text(kind.primerDetail)
                     .font(MobileTheme.rowSubtitle)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)

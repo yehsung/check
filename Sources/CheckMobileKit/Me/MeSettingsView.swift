@@ -345,8 +345,10 @@ struct MeSettingsView: View {
                             }
                         }
                     }
-                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이 더 선다.
-                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true)
+                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이,
+                    // 〔1.0.25 · B02〕 그룹 문이 열렸으면 '가입 요청' · '가입 결과' 줄이 더 선다. 대결 신청 여덟은 늘 선다.
+                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true,
+                                                      groupsOpen: store.context.links.groups?.joinPushOpen == true)
                     ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
                         let isLast = index == kinds.count - 1 && !(!push.knowsPrefs && authorization.allowsDelivery) && push.prefsNotice == nil
                         GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {

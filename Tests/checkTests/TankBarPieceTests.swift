@@ -1,19 +1,16 @@
-// 아잉 탱크 — 막대 벽(K) 조각 규칙 시험. 기준값 contract/golden/tank/bars.json 은 파이썬 참조
-// (.claude/minigames-1206/tank/bars-1208/gen_bars_golden.py)가 지도 글자만 보고 냈다 — 안드로이드도 같은 파일로 잰다.
+// 아잉 탱크 — 막대 벽(K) 조각 규칙 시험. 기준값 contract/golden/tank/bars.json 은 GoldenExportTank.barsDoc 이 내고,
+// 파이썬 참조(.claude/minigames-1206/tank/bars-1208/gen_bars_golden.py — 지도 글자만 봄)와 같은지 대조했다. 안드로이드도 같은 파일로 잰다.
 import Foundation
 import Testing
 @testable import CheckCore
 
 @Suite("아잉 탱크 — 막대 벽 조각(끝 · 가운데 · 세로 돌림 · 거울)")
 struct TankBarPieceTests {
+    /// 골든 tank/bars(K1 꼴 — 생성기 GoldenExportTank.barsDoc). 칸 "bars" = "칸:조각 칸:조각 …".
     private struct Golden: Decodable {
-        struct Stage: Decodable {
-            struct Bar: Decodable { let cell: Int; let piece: String }
-            let number: Int
-            let bars: [Bar]
-        }
-        let counts: [String: Int]
-        let stages: [Stage]
+        struct Case: Decodable { let id: String; let number: Int; let bars: String }
+        let golden: String
+        let cases: [Case]
     }
 
     private func golden() throws -> Golden {
@@ -21,24 +18,27 @@ struct TankBarPieceTests {
         return try JSONDecoder().decode(Golden.self, from: Data(contentsOf: url))
     }
 
-    @Test("20판 막대 칸마다 조각 = 골든(파이썬 참조)")
+    @Test("20판 막대 칸마다 조각 = 골든(맥 생성기 바이트 · 파이썬 참조와 같음)")
     func matchesGolden() throws {
         let g = try golden()
-        #expect(g.stages.count == TankStages.count)
+        #expect(g.golden == "tank/bars" && g.cases.count == TankStages.count)
         for def in TankStages.all {
             let layout = try #require(def.parse(), "판 \(def.number) 지도")
-            let mine = layout.cells.indices.compactMap { c in TankBarRule.piece(cells: layout.cells, at: c).map { (c, $0.code) } }
-            let want = try #require(g.stages.first { $0.number == def.number }).bars.map { ($0.cell, $0.piece) }
-            #expect(mine.map(\.0) == want.map(\.0), "판 \(def.number) 막대 칸")
-            #expect(mine.map(\.1) == want.map(\.1), "판 \(def.number) 조각")
+            let mine = layout.cells.indices.compactMap { c in TankBarRule.piece(cells: layout.cells, at: c).map { "\(c):\($0.code)" } }
+            let want = try #require(g.cases.first { $0.id == "stage-\(def.number)" })
+            #expect(want.number == def.number)
+            #expect(mine.joined(separator: " ") == want.bars, "판 \(def.number) 막대 조각")
         }
     }
 
     @Test("지금 20판: 가로 67칸 · 세로 16칸 · 외톨이 없음 — 끝은 막대마다 둘")
     func counts() throws {
-        let g = try golden()
-        #expect(g.counts == ["end-h": 25, "end-h-flip": 25, "mid-h": 17, "end-v": 6, "end-v-flip": 6, "mid-v": 4])
-        #expect(g.counts["single"] == nil)
+        var counts: [String: Int] = [:]
+        for c in try golden().cases {
+            for item in c.bars.split(separator: " ") { counts[String(item.split(separator: ":")[1]), default: 0] += 1 }
+        }
+        #expect(counts == ["end-h": 25, "end-h-flip": 25, "mid-h": 17, "end-v": 6, "end-v-flip": 6, "mid-v": 4])
+        #expect(counts["single"] == nil)
     }
 
     private func cells(_ rows: [String]) -> [Int] {

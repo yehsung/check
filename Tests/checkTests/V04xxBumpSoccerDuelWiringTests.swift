@@ -106,7 +106,11 @@ struct V04xxBumpSoccerDuelWiringTests {
         #expect(owner.contains("if bumpSoccerDuel.hiddenPeerIDs != bumpHidden { bumpSoccerDuel.hiddenPeerIDs = bumpHidden }"))
         let panel = try bswMac("MiniGamePanel.swift")
         #expect(panel.contains("bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite"))
-        #expect(panel.contains("MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }"))
+        #expect(panel.contains("MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() }"))
+        // 〔GGL〕 축구 스토어 · 대기방 고리 조립(임시 자리 `gameBlockedLine` 배선은 걷었다 — 맥 0.4.6).
+        #expect(owner.contains("bumpSoccerDuel.gameBlockHook = makeGameBlockHook()"))
+        #expect(owner.contains("duelRooms.gameBlockHook = makeGameBlockHook()"))
+        #expect(!owner.contains("gameBlockedLine"), "대기방 임시 자리 배선이 남았다")
     }
 
     /// 없으면: 받은 신청이 있어도 메뉴바 점이 안 서거나(사유 칸이 isEmpty 에서 빠짐), 점 설명(손쉬운 사용)에 박치기 축구가 안 나온다.

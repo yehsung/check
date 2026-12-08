@@ -1096,10 +1096,10 @@ struct CheckMiniGameWindowView: View {
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-            // 아잉 탱크는 아직 임시 자리 잠금(`miniGameBlockReason`)을 읽는다 — 진짜 GGL 코어로 바꾸는 갈래가 한 벌로 줄인다.
-            soloLockReason: { store.miniGameSoloLockReason($0) ?? store.miniGameBlockReason($0) },
+            // 〔GGL〕 혼자 칸 잠금은 세션 한 값 하나(언덕 · 탱크 — `soloGameBlockKey`).
+            soloLockReason: { store.miniGameSoloLockReason($0) },
             hillDuelLockReason: store.hillDuelDoorLockReason,
-            lockedKinds: store.miniGameLockedKinds
+            bumpSoccerLockReason: store.bumpSoccerDoorLockReason
         )
     }
 
@@ -1422,7 +1422,8 @@ struct CheckMiniGameWindowView: View {
             host: host,
             input: input,
             checkpoint: store.tankCheckpoint,
-            blockReason: store.miniGameBlockReason(.tank),
+            // 〔GGL〕 시작 카드 자물쇠 + 까닭 · 시작 안 함(TankScreen `blocked` — 하던 판 · 정지 · 결과는 그대로, §4-3).
+            blockReason: store.miniGameSoloLockReason(.tank),
             side: tankSideInfo,
             onCheckpoint: { store.noteTankCheckpoint($0) },
             onShowRanks: { openTankRanks() },
@@ -2220,8 +2221,8 @@ struct MiniGameSidebar: View {
     var soloLockReason: (MiniGameKind) -> String? = { _ in nil }
     /// 〔GGL〕 언덕 1:1 문의 막힘 까닭(하던 판이 있으면 nil — 스토어 `hillDuelDoorLockReason`).
     var hillDuelLockReason: String? = nil
-    /// 그룹이 막아 둔 혼자 하기 게임(자물쇠 칸 — 2026-12-07). 기본값은 빈 칸이라 옛 호출이 그대로 선다.
-    var lockedKinds: Set<MiniGameKind> = []
+    /// 〔GGL〕 박치기 축구 문의 막힘 까닭(하던 1:1 판이 있으면 nil — 스토어 `bumpSoccerDoorLockReason`). nil 이면 지금과 같다.
+    var bumpSoccerLockReason: String? = nil
 
     /// 대결 문이 열려 있는가(위 잠금 규칙).
     private var doorsOpen: Bool { !isPlaying || isFrozen }
@@ -2246,7 +2247,7 @@ struct MiniGameSidebar: View {
                     if showsHillDuel {
                         MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() }
                     }
-                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
+                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() }
                 }
             }
             .disabled(!doorsOpen)
@@ -2296,7 +2297,7 @@ struct MiniGameSidebar: View {
                                 kind: kind,
                                 isSelected: kind == selected,
                                 isEnabled: !isPlaying || isFrozen || kind == selected,
-                                lockReason: soloLockReason(kind) ?? (lockedKinds.contains(kind) ? GroupGameBlock.lockedAccessibility : nil)
+                                lockReason: soloLockReason(kind)
                             ) {
                                 onSelect(kind)
                             }
@@ -2399,7 +2400,7 @@ struct MiniGameSidebarRow: View {
     var opensWindow: Bool = false
     var hasInvite: Bool = false
     var help: String? = nil
-    /// 〔GGL〕 막힌 대결 문(지금은 언덕 1:1) — 끝에 자물쇠('새 창' 표시 자리) · 줄 흐림 0.55 · 말풍선은 까닭 · 보이스오버 '잠김'. nil 이면 지금과 같다.
+    /// 〔GGL〕 막힌 대결 문(언덕 1:1 · 박치기 축구) — 끝에 자물쇠('새 창' 표시 자리) · 줄 흐림 0.55 · 말풍선은 까닭 · 보이스오버 '잠김'. nil 이면 지금과 같다.
     var lockReason: String? = nil
     /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
     var titleMinimumScale: CGFloat = 1
@@ -2616,11 +2617,14 @@ struct MiniGameBumpSoccerEntryButton: View {
     static let titleMinimumScale: CGFloat = 1
 
     var hasInvite = false
+    /// 〔GGL〕 내 그룹이 박치기 축구를 막았고 하던 1:1 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(스토어가 창을 열지 않는다).
+    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale, action: action)
+                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, titleMinimumScale: Self.titleMinimumScale,
+                           action: action)
     }
 }
 

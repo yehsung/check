@@ -708,7 +708,9 @@ struct CheckMenuView: View {
                 isBusy: store.bumpSoccerDuel.isWorking,
                 onJoin: { joinBumpSoccerInvite(room) },
                 onDecline: { declineBumpSoccerInvite(room) },
-                onOpen: { openBumpSoccerInvite(room) }
+                onOpen: { openBumpSoccerInvite(room) },
+                // 〔GGL §4-3〕 수락이 막혔으면(서버 거절 · 내 그룹이 박치기 축구를 막음) 까닭 + [거절] · [열기]만.
+                blockReason: store.bumpSoccerInviteBlockReason(room.matchId)
             )
         }
     }

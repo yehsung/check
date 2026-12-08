@@ -423,7 +423,8 @@ struct V03xxReversiSidebarTests {
             // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 그림은 열 문 그대로 — 줄다리기가 보이는 마지막 문).
             // 〔맥 0.4.6 GGL〕 막힌 언덕 1:1 문은 자물쇠(lockReason — V0406HillGameBlocksMacTests).
             "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } } ",
-            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } }",
+            // 〔맥 0.4.6 GGL〕 막힌 박치기 축구 문도 자물쇠(lockReason — V0406SoccerTankGameBlocksMacTests).
+            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 줄 순서와 저절로 굴리기의 자리표 순서가 같은 목록이다(선언은 합칠 때 다른 파일로 옮겨 가므로 글자가 아니라 값으로 잰다).

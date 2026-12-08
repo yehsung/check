@@ -421,7 +421,7 @@ struct BumpSoccerLobby: View {
             }
             .padding(.top, 18)
             .disabled(model.lockReason() != nil)
-            .opacity(model.lockReason() != nil ? 0.45 : 1)
+            .opacity(model.lockReason() != nil ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 막힌 칸 · 문과 같은 0.55
             if let reason = model.lockReason() {
                 // 그룹 게임 막기(내 그룹이 이 게임을 막아 둠 · 스위치 켜짐) — 자물쇠 + 한 줄 까닭(GGL §3-3).
                 HStack(spacing: 6) {

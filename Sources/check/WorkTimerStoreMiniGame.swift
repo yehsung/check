@@ -255,6 +255,9 @@ extension WorkTimerStore {
     /// 미니게임 창 사이드바의 **아잉 박치기 축구** 문(12-06). 위와 같은 규약이다 — 박치기 축구 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     /// 창을 여는 고리는 앱 배선(`BumpSoccerWindowDoor.present`)이다 — 시험에서는 비어 있어 창이 안 뜬다. 지금 창 안에서 도는 것은 연습뿐이다.
     func openBumpSoccerFromMiniGame() {
+        // 〔GGL〕 내 그룹이 박치기 축구를 막았고 하던 1:1 판이 없으면 들어가지 않는다(줄에 자물쇠 · 말풍선에 까닭 — 연습 · 1:1 둘 다 막힌 문).
+        // 하던 판은 열어 둔다(§4-3). 언덕 1:1 문과 같은 꼴.
+        guard bumpSoccerDoorLockReason == nil else { return }
         noteMiniGameDuelReturn(.bumpSoccer)
         BumpSoccerWindowDoor.present?()
         closeMiniGamePanel()

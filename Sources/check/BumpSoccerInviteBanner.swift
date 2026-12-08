@@ -48,6 +48,9 @@ struct BumpSoccerInviteBanner: View {
     let onJoin: () -> Void
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
+    /// 〔GGL §4-3〕 수락이 `game_blocked` 로 거절됐거나 내 그룹이 박치기 축구를 막았으면 까닭 — 둘째 줄이 자물쇠 + 까닭이 되고 [수락]을 뺀다
+    /// ([거절] · [열기]만). 높이(92)는 그대로다. nil 이면 지금과 같다(언덕 1:1 띠와 같은 꼴).
+    var blockReason: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -61,18 +64,28 @@ struct BumpSoccerInviteBanner: View {
                         .foregroundStyle(CheckTheme.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
-                    Text(BumpSoccerDuelText.bannerSubtitle(stake: room.stake))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
+                    if let blockReason {
+                        Label(blockReason, systemImage: "lock.fill")
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    } else {
+                        Text(BumpSoccerDuelText.bannerSubtitle(stake: room.stake))
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                    }
                 }
                 Spacer(minLength: 6)
             }
             HStack(spacing: 8) {
-                BumpSoccerBannerButton(title: isBusy ? BumpSoccerInviteText.accepting : BumpSoccerInviteText.accept, primary: true,
-                                       action: onJoin)
-                    .checkTooltip(BumpSoccerInviteText.acceptHelp)
-                    .disabled(isBusy || !room.matchesThisApp)
+                if blockReason == nil {
+                    BumpSoccerBannerButton(title: isBusy ? BumpSoccerInviteText.accepting : BumpSoccerInviteText.accept, primary: true,
+                                           action: onJoin)
+                        .checkTooltip(BumpSoccerInviteText.acceptHelp)
+                        .disabled(isBusy || !room.matchesThisApp)
+                }
                 BumpSoccerBannerButton(title: BumpSoccerInviteText.decline, primary: false, action: onDecline)
                     .disabled(isBusy)
                 if let onOpen {

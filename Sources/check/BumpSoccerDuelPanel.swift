@@ -33,6 +33,10 @@ struct BumpSoccerDuelLobbyColumn: View {
     var initialTab: DuelLobbyTab = .people
     var loadsRooms = true
 
+    /// 〔GGL〕 내 그룹이 박치기 축구를 막았으면 까닭 한 줄(고리가 앱의 막힘 한 값을 읽는다 — 고리가 없거나 꺼짐이면 nil = 지금과 같다).
+    /// 사람 칸 머리 아래 자물쇠 + 까닭을 세우고 [신청] · [수락]을 끈다(거절 · 취소는 늘 된다 — 계약 §4-2). 판 화면에는 띄우지 않는다(§4-3).
+    var myLockReason: String? { store.gameBlockHook?.localBlock(GameBlockKey.bumpSoccer) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -75,6 +79,10 @@ struct BumpSoccerDuelLobbyColumn: View {
             Text(BumpSoccerDuelText.peopleHeading)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(CheckTheme.secondaryText)
+            // 〔GGL〕 내가 막혔으면 사람 칸 머리 아래 자물쇠 + 까닭 한 줄(언덕 1:1 로비와 같은 자리 · 새 카드를 세우지 않는다 — 칸 높이 예산).
+            if let lock = myLockReason {
+                BumpSoccerDuelLockLine(reason: lock)
+            }
             if people.isEmpty {
                 Text(store.lobbyLoadFailed ? BumpSoccerDuelText.checkConnection : BumpSoccerDuelText.noPeople)
                     .font(.system(size: 11.5))
@@ -114,17 +122,34 @@ struct BumpSoccerDuelLobbyColumn: View {
             }
             Spacer(minLength: 0)
             smallButton(BumpSoccerDuelText.challenge, prominent: true,
-                        enabled: person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired) {
+                        enabled: Self.canChallenge(person, store: store, myLock: myLockReason)) {
                 Task { await store.challenge(userID: person.id) }
             }
         }
         .frame(height: 28)
+        // 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 흐리게(다른 게임 로비 · 아이폰과 같은 0.55). 스토어가 이미 맨 뒤로 보냈다.
+        .opacity(Self.rowOpacity(person))
     }
 
-    /// 사람 줄 꼬리표(못 하는 까닭 하나). 그룹 게임 막기로 못 하는 사람은 그룹 이름 없이 '이 게임을 할 수 없어요'(계약 §4.1).
+    /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL〕 '이 게임 못 함'은 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음 · 〔GGL〕 내가 막히지 않음.
+    static func canChallenge(_ person: BumpSoccerDuelUserRow, store: BumpSoccerDuelStore, myLock: String?) -> Bool {
+        person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired && myLock == nil
+    }
+
+    /// 〔GGL §6-1〕 줄 불투명도 — 막힌 사람 0.55(`MiniGameLockBadge.lockedOpacity`), 그 밖 1.
+    static func rowOpacity(_ person: BumpSoccerDuelUserRow) -> Double { person.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1 }
+
+    /// 〔GGL §4-3〕 받은 신청 카드의 까닭 — 수락이 `game_blocked` 로 거절됐거나(코어 `inviteBlockReason`) 내 그룹이 막았으면 한 줄.
+    /// 있으면 그 카드는 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다. nil 이면 지금과 같다.
+    static func inviteBlockReason(_ row: BumpSoccerDuelInviteRow, store: BumpSoccerDuelStore, myLock: String?) -> String? {
+        store.inviteBlockReason(row.matchId) ?? myLock
+    }
+
+    /// 사람 줄 꼬리표(못 하는 까닭 하나). 〔GGL §6-1〕 그룹 게임 막기로 못 하는 사람이 맨 앞 — 그룹 이름 · 까닭 없이 '이 게임 못 함'
+    /// (공용 글표 — 언덕 1:1 로비 · 아이폰 · 안드로이드와 같은 글).
     static func tag(for person: BumpSoccerDuelUserRow) -> String? {
+        if person.isGameBlocked { return BumpSoccerDuelText.cannotPlay }
         if !(person.capable ?? false) { return BumpSoccerDuelText.outdated }
-        if person.gameBlocked == true { return BumpSoccerDuelText.cannotPlay }
         if person.inMatch == true { return BumpSoccerDuelText.inMatch }
         if person.focusMode == true { return BumpSoccerDuelText.focused }
         if person.isWorking == true { return BumpSoccerDuelText.working }
@@ -132,7 +157,8 @@ struct BumpSoccerDuelLobbyColumn: View {
     }
 
     private func incomingRow(_ row: BumpSoccerDuelInviteRow) -> some View {
-        HStack(spacing: 8) {
+        let blockReason = Self.inviteBlockReason(row, store: store, myLock: myLockReason)
+        return HStack(spacing: 8) {
             CheckAvatarView(name: BumpSoccerDuelText.displayName(row.from?.displayName), userID: row.from?.id,
                             avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 26, characterHint: row.from?.character)
             VStack(alignment: .leading, spacing: 1) {
@@ -140,17 +166,24 @@ struct BumpSoccerDuelLobbyColumn: View {
                     .font(.system(size: 12.5, weight: .bold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
-                Text(BumpSoccerDuelText.incomingHeading + " · " + BumpSoccerDuelText.stake(row.stake))
-                    .font(.system(size: 10))
-                    .foregroundStyle(CheckTheme.secondaryText)
+                if let blockReason {
+                    // 〔GGL §4-3〕 둘째 줄이 자물쇠 + 까닭(카드 높이 그대로 — 로비 칸 높이 예산) · 단추는 [거절]만.
+                    BumpSoccerDuelLockLine(reason: blockReason, fontSize: 10)
+                } else {
+                    Text(BumpSoccerDuelText.incomingHeading + " · " + BumpSoccerDuelText.stake(row.stake))
+                        .font(.system(size: 10))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                }
             }
             Spacer(minLength: 0)
-            if row.matchesThisApp {
-                smallButton(BumpSoccerDuelText.accept, prominent: true, enabled: !store.isWorking && !store.updateRequired) {
-                    Task { await store.respond(matchID: row.matchId, accept: true) }
+            if blockReason == nil {
+                if row.matchesThisApp {
+                    smallButton(BumpSoccerDuelText.accept, prominent: true, enabled: !store.isWorking && !store.updateRequired) {
+                        Task { await store.respond(matchID: row.matchId, accept: true) }
+                    }
+                } else {
+                    Text(BumpSoccerDuelText.outdated).font(.system(size: 10)).foregroundStyle(CheckTheme.pending)
                 }
-            } else {
-                Text(BumpSoccerDuelText.outdated).font(.system(size: 10)).foregroundStyle(CheckTheme.pending)
             }
             smallButton(BumpSoccerDuelText.decline, prominent: false, enabled: !store.isWorking) {
                 Task { await store.respond(matchID: row.matchId, accept: false) }
@@ -206,6 +239,21 @@ struct BumpSoccerDuelLobbyColumn: View {
         }
         .buttonStyle(.plain)
         .disabled(!enabled)
+    }
+}
+
+/// 〔GGL〕 자물쇠 + 까닭 한 줄(로비 사람 칸 머리 아래 · 받은 신청 카드 둘째 줄). 색은 `CheckTheme` 만 — 어두운 · 밝은 모드가 색만 다르다.
+struct BumpSoccerDuelLockLine: View {
+    let reason: String
+    var fontSize: CGFloat = 11
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "lock.fill").font(.system(size: fontSize - 1, weight: .bold))
+            Text(reason).font(.system(size: fontSize, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
+        }
+        .foregroundStyle(CheckTheme.secondaryText)
+        .accessibilityElement(children: .combine)
     }
 }
 

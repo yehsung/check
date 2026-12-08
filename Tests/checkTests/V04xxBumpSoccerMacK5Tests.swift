@@ -753,6 +753,8 @@ extension V04xxBumpSoccerMacK5Tests {
         // 다음 판 조회(state 다시 적용)에도 남는다 — 판 값은 state 마다 새로 짓는다.
         await revived.refreshState(matchID: m.id)
         #expect(revived.match?.lostStateResignSent == true, "판 조회 한 번에 결과 기다림이 풀렸다")
+        // 〔12-08 기권 단추 · 세 기기 같은 규칙〕 기권 답을 기다리는 동안 [기권]은 꺼진다(코어 `canResign` — `awaitsResult` 와 같은 값).
+        #expect(!revived.canResign, "'결과 확인 중…' 카드 아래 [기권]이 켜져 있다")
         let waitingPanel = try bk5Panel(revived, "18-restart-waiting-unknown")
         // ★ 기준선: 같은 판에서 기권 깃발만 끄면 옛 글 '곧 시작해요' · '…시작돼요'(다시 켠 앱이 결과를 기다리는데 판이 시작된다고 했다).
         var plain = try #require(revived.match)
@@ -766,6 +768,12 @@ extension V04xxBumpSoccerMacK5Tests {
         let dCard = waitingPanel.differs(from: plainPanel, in: card)
         print("[박치기 12-08] 결과 기다리는 다시 켠 앱 — 가운데 카드 갈림 \(dCard)")
         #expect(dCard > 1_000, "가운데 카드 글이 안 바뀌었다(\(dCard))")
+        // [기권] 단추(왼쪽 열 — 내 카드 아래): 기준선(깃발만 끈 같은 판)은 켜짐, 기다림은 꺼짐 — 왼쪽 열은 단추 하나만 갈린다.
+        #expect(revived.canResign, "★ 기준선: 깃발만 끈 같은 판에 [기권]이 꺼져 있다")
+        let leftColumn = CGRect(x: 0, y: canvasRect.minY, width: max(0, canvasRect.minX - 2), height: canvasRect.height)
+        let dResign = waitingPanel.differs(from: plainPanel, in: leftColumn)
+        print("[박치기 12-08] 결과 기다리는 다시 켠 앱 — [기권] 칸 갈림 \(dResign)")
+        #expect(dResign > 150, "[기권] 단추가 결과 기다림 동안에도 같은 모양이다(\(dResign))")
         a.reset()
         revived.reset()
     }

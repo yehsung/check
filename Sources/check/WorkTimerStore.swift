@@ -799,10 +799,6 @@ final class WorkTimerStore {
     /// "잘 놀았는데 순위표에 없다"가 되고 그건 재현도 신고도 안 된다(이 저장소의 규약).
     /// 인편이 살아 있는 동안은 "못 올렸어요"가 아니라 **아직 올리는 중**이라는 문장이다(`MiniGameSubmitCopy.pending`).
     var miniGameSubmitNotice: String?
-    /// 그룹이 막아 둔 게임(`team_mine().blocked_games` 의 거울 — 2026-12-07 아잉 탱크 자리, 설계서 v0.2 §4).
-    /// nil = 칸 없음(서버 스위치 꺼짐 · 아직 모름) = 막힘 없음. **12-07 지금 이 칸을 채우는 앱 코드는 없다** — 시험 · 렌더만 넣는다
-    /// (`GroupGameBlockTank.swift` 머리말). 읽는 배선이 오면 이 칸 하나만 채우면 사이드바 자물쇠 · 시작 카드 까닭 · 시작 막기가 선다.
-    var miniGameBlockedGames: [GroupGameBlockRow]?
     /// 아잉 탱크 이어하기 자리(defaults 에 산다)가 바뀐 횟수 — 관찰 값(시작 카드의 [N번째 판부터] 가 바로 다음 그리기부터 서게).
     var tankCheckpointRevision = 0
 
@@ -2396,10 +2392,9 @@ final class WorkTimerStore {
         tug.attach(host: self)
         hillDuel.attach(host: self)
         bumpSoccerDuel.attach(host: self)
-        // 대기방의 `game_blocked`(내 그룹이 막아 둠)는 그 게임의 내 쪽 한 줄로(박치기 축구만 — 계정 값 자리 `practiceLockReason`).
-        duelRooms.gameBlockedLine = { [weak self] game in
-            game == .bumpSoccer ? self?.bumpSoccerDuel.gameBlockedLine : nil
-        }
+        // 〔GGL〕 대기방의 `game_blocked`(내 그룹이 막아 둠 — 축구는 `room_gone` + reason 으로도 옴)는 공용 고리가 그 게임 키로
+        // 내 그룹 이름 붙은 까닭으로 바꾸고 그룹 목록을 다시 읽는다(WorkTimerStoreGameBlocks · 아이폰 1.0.25 와 같은 문).
+        duelRooms.gameBlockHook = makeGameBlockHook()
         duelRooms.attach(host: self)
         DuelRoomsHub.store = duelRooms
         duelRooms.rubyBalanceSource = { [weak self] in self?.rubyBalance }
@@ -2436,6 +2431,8 @@ final class WorkTimerStore {
         hillDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "hill_duel") }
         // 〔GGL〕 언덕 1:1 거절 고리 — `game_blocked` 면 내 그룹 이름 까닭 + 그룹 목록 다시 읽기(WorkTimerStoreGameBlocks · 맥 0.4.6 GGL 이 다른 스토어에도 단다).
         hillDuel.gameBlockHook = makeGameBlockHook()
+        // 〔GGL〕 박치기 축구 거절 고리 — 1:1 거절 까닭 · 연습 입구 잠금(`practiceLockReason` = 고리 `localBlock`) · 받은 신청 까닭이 이 한 값을 읽는다.
+        bumpSoccerDuel.gameBlockHook = makeGameBlockHook()
         bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
         megaphoneBanner.attach(host: self)
@@ -4740,8 +4737,6 @@ extension WorkTimerStore {
         isMiniGamePanelVisible = false
         CheckMiniGameWindowController.shared.close()
         miniGameInterruptToken += 1
-        // 그룹 막기 거울도 계정의 것이다(앞 사람 그룹이 막은 게임이 다음 사람 화면에 자물쇠로 남지 않게).
-        miniGameBlockedGames = nil
         miniGameBoard = []
         miniGameBoardLoaded = false
         miniGameBoardLoading = false

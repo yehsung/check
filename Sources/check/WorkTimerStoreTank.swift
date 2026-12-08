@@ -1,7 +1,7 @@
 import CheckCore
 import Foundation
 
-// MARK: - 아잉 탱크 — 스토어 몫(이어하기 자리 · 그룹 막기 까닭)
+// MARK: - 아잉 탱크 — 스토어 몫(이어하기 자리)
 //
 // 설계서 v0.1 §5 '이어하기': 놀이 중 6 · 11 · 16번째 판에 **들어서면** 그 자리가 열린다. 이 기기 · 이 계정에 저장
 // (`check.minigame.tank.checkpoint.<uid>`, 값 1 · 6 · 11 · 16), 로그아웃 · 계정 지우기 정리 때 같이 지운다. 서버에는 안 올린다.
@@ -30,13 +30,5 @@ extension WorkTimerStore {
         tankCheckpointRevision &+= 1
     }
 
-    /// 이 게임을 그룹이 막았으면 한 줄 까닭(그룹 막기 대상이 아니거나 막히지 않았으면 nil).
-    func miniGameBlockReason(_ kind: MiniGameKind) -> String? {
-        kind.groupBlockReason(in: miniGameBlockedGames)
-    }
-
-    /// 사이드바 자물쇠 칸들.
-    var miniGameLockedKinds: Set<MiniGameKind> {
-        Set(MiniGameKind.macCases.filter { miniGameBlockReason($0) != nil })
-    }
+    // 그룹 막기 까닭은 세션 한 값(`gameBlocks` · `miniGameSoloLockReason(.tank)` — WorkTimerStoreGameBlocks)이 맡는다(임시 자리 걷음).
 }

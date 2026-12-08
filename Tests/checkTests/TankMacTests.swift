@@ -449,8 +449,10 @@ struct TankMacInputTests {
         #expect(panel.contains("MiniGameKeyLatch.apply(stroke, to: &next, isFrozen: pauseState.isFrozen) guard next != input else { return } input = next"))
         #expect(panel.contains("if store.miniGameKind == .tank { tankGameArea(visibleRows: layout.visibleRows) } else {"))
         #expect(panel.contains("onCheckpoint: { store.noteTankCheckpoint($0) }"))
-        #expect(panel.contains("blockReason: store.miniGameBlockReason(.tank)"))
-        #expect(panel.contains("lockedKinds: store.miniGameLockedKinds"))
+        // 〔GGL〕 그룹 막기는 세션 한 값 하나(임시 자리 `miniGameBlockReason` · `lockedKinds` 걷음 — 맥 0.4.6).
+        #expect(panel.contains("blockReason: store.miniGameSoloLockReason(.tank)"))
+        #expect(panel.contains("soloLockReason: { store.miniGameSoloLockReason($0) }"))
+        #expect(!panel.contains("miniGameBlockReason") && !panel.contains("lockedKinds"), "임시 자리 잠금이 남았다")
         // 순위 덮개를 열면 도는 판을 먼저 멈춘다(3-2-1 중이어도 — 12-07 검토, 판정은 `TankRankSheetGate`).
         #expect(panel.contains("private func openTankRanks() { if let next = TankRankSheetGate.pauseOnOpen(isPlaying: isPlaying, pause: pauseState) { applyPause(next) } showsTankRanks = true }"))
     }
@@ -556,6 +558,16 @@ struct TankMacHUDTests {
 // MARK: - ⑥ 스토어(이어하기 자리 · 그룹 잠금)
 
 @MainActor
+/// 〔GGL〕 세션 막힘 한 값을 세운다(스위치 `features.team_game_blocks` + `team_mine.blocked_games` — 앱이 읽는 그 길).
+@MainActor
+func tkBlock(_ store: WorkTimerStore, _ rows: [GroupBlockedGame], switchOn: Bool = true) {
+    if store.session == nil {
+        store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "00000000-0000-0000-0000-000000000002")
+    }
+    store.appBootstrap = AppBootstrap(status: .ok, contract: 1, mode: .group, gate: .off, features: .init(teamGameBlocks: switchOn))
+    store.groupState.list = GroupList(status: .ok, mode: .group, teams: [], requestsOut: [], blockedGames: rows)
+}
+
 private func tkStore(host: String, defaults: UserDefaults? = nil, userID: String = "00000000-0000-0000-0000-000000000002",
                      function: String = #function) -> WorkTimerStore {
     let service = SupabaseWorkService(
@@ -620,19 +632,21 @@ struct TankMacStoreTests {
         #expect(again.tankCheckpoint == 16)
     }
 
-    @Test("그룹 잠금: blocked_games 에 'tank' 가 있으면 까닭 한 줄 · 사이드바 자물쇠 칸 · 없거나 다른 키면 없음 · 로그아웃이 지운다")
+    @Test("그룹 잠금(GGL 세션 한 값): 켜짐 + blocked_games 에 'tank' 면 까닭 한 줄 · 없거나 다른 키 · 꺼짐이면 없음 · 로그아웃이 지운다")
     func groupLock() {
         let store = tkStore(host: "tank-lock.test")
-        #expect(store.miniGameBlockReason(.tank) == nil && store.miniGameLockedKinds.isEmpty)
-        store.miniGameBlockedGames = [GroupGameBlockRow(key: "bump_soccer", teamNames: ["소마"])]
-        #expect(store.miniGameBlockReason(.tank) == nil, "다른 게임 키로 탱크가 잠겼다")
-        store.miniGameBlockedGames = [GroupGameBlockRow(key: GroupGameBlock.tankKey, teamIds: ["t1", "t2"], teamNames: ["소마", nil])]
-        #expect(store.miniGameBlockReason(.tank) == "소마 외 1 그룹이 막아 둔 게임이에요")
-        #expect(store.miniGameLockedKinds == [.tank])
-        #expect(store.miniGameBlockReason(.flappy) == nil, "서버를 거치는 앞 넷은 이 자리로 잠그지 않는다")
-        #expect(GroupGameBlock.tankKey == "tank" && MiniGameKind.tank.groupBlockKey == "tank" && MiniGameKind.crossy.groupBlockKey == nil)
+        #expect(store.miniGameSoloLockReason(.tank) == nil)
+        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamNames: ["소마"])])
+        #expect(store.miniGameSoloLockReason(.tank) == nil, "다른 게임 키로 탱크가 잠겼다")
+        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamIds: ["t1", "t2"], teamNames: ["소마", nil])])
+        #expect(store.miniGameSoloLockReason(.tank) == "소마 그룹 외 1곳이 막아 둔 게임이에요")
+        #expect(store.miniGameSoloLockReason(.flappy) == nil, "막지 않은 게임이 잠겼다")
+        #expect(GameBlockKey.tank == "tank" && WorkTimerStore.soloGameBlockKey(.tank) == GameBlockKey.tank)
+        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])], switchOn: false)
+        #expect(store.miniGameSoloLockReason(.tank) == nil, "스위치가 꺼졌는데 탱크가 잠겼다")
+        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])])
         store.signOut(notifyServer: false)
-        #expect(store.miniGameBlockedGames == nil && store.miniGameLockedKinds.isEmpty, "로그아웃 뒤에도 전 계정 그룹의 잠금이 남았다")
+        #expect(store.miniGameSoloLockReason(.tank) == nil && !store.gameBlocks.any, "로그아웃 뒤에도 전 계정 그룹의 잠금이 남았다")
     }
 
     @Test("점수 제출(대본 서버): 판 시작이 minigame_start_round(tank) · 끝난 판이 그 토큰으로 minigame_submit_score(tank, 점수) · 상한 넘으면 안 올림")
@@ -912,7 +926,7 @@ struct TankMacRenderTests {
         _ = try Self.render("07-paused") { Self.window(Self.store("pause"), scheme: $0, pause: .paused, screen: play) }
         // 8 그룹 잠금(사이드바 자물쇠 · 시작 카드 막힘).
         let lockStore = Self.store("lock")
-        lockStore.miniGameBlockedGames = [GroupGameBlockRow(key: GroupGameBlock.tankKey, teamNames: ["소마"])]
+        tkBlock(lockStore, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])])
         let locked = try Self.render("08-group-lock") { Self.window(lockStore, scheme: $0) }
         // 9 순위 덮개(상태 칸 [순위 보기 ›]).
         _ = try Self.render("09-rank-sheet") { Self.window(Self.store("ranks"), scheme: $0, pause: .paused, screen: play, ranks: true) }

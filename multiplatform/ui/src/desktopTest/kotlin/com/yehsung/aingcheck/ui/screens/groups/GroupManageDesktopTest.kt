@@ -169,10 +169,58 @@ class GroupManageDesktopTest {
         )
     }
 
-    /** 그룹 상세(그룹장): 내 근무 보임 줄 · 정보 · 대화방 · 초대 · 요청 · 그룹원 · 설정. 기준선 = 목표 41시간. */
+    /**
+     * 그룹 상세(그룹장 · board 없음): 정보 판 · 내 근무 보임 띠 · 대화방 · 초대 · 요청 · 그룹원 · 설정. 기준선 = 이름 '아침반'(한 군데).
+     * 〔새 디자인 2단계〕 목표 40 → 41 은 '/ 목표 41시간' 한 글자라 굵은 대조가 못 가른다 — 정보 판 이름으로 바꿨다(목표 글은 [groupHomeLight] 가 본다).
+     */
     @Test
     fun infoOwnerLight() = runTest {
-        W4cDesktopSnapshots.check("screens/groups", "group-info-owner-light", W, INFO_H, infoScene(Row()), infoScene(Row(goal = 41)))
+        W4cDesktopSnapshots.check("screens/groups", "group-info-owner-light", W, INFO_H, infoScene(Row()), infoScene(Row(name = "아침반")))
+    }
+
+    /** 〔새 디자인 2단계 · 그룹 화면〕 board 한 벌: 근무 중 셋(무대) · 쉬는 둘 · 근무를 숨긴 한 사람(순위에 없음). */
+    private fun homeBoard(now: com.yehsung.aingcheck.core.wire.SwiftDate, meWorking: Boolean = true): String {
+        fun since(ago: Int) = com.yehsung.aingcheck.core.wire.SwiftISO8601.format(now.addingTimeInterval(-ago.toDouble()))
+        fun row(id: String, name: String, role: String, character: String, week: Long, working: Boolean, ago: Int = 4_800, visible: Boolean = true): String {
+            val work = if (visible) """{"visible":true,"is_working":$working,"working_since":${if (working) "\"${since(ago)}\"" else "null"},"today_seconds":3600,"week_seconds":$week,"stale":false}"""
+            else """{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}"""
+            return """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"$character","status_message":null,"role":"$role","center":null,""" +
+                """"focus_mode":null,"badge":null,"work":$work}"""
+        }
+        val rows = listOf(
+            row("u-2", "다나", "member", "squirrel", 26 * 3600L + 5 * 60, working = true),
+            row("u-3", "민준", "deputy", "shiba", 22 * 3600L + 40 * 60, working = true, ago = 1_500),
+            row(me, "지우", "owner", "aing", 15 * 3600L + 48 * 60, working = meWorking, ago = 900),
+            row("u-4", "하린", "member", "jellyfish", 12 * 3600L + 10 * 60, working = false),
+            row("u-5", "서연", "member", "ghost", 8 * 3600L + 30 * 60, working = false),
+            row("u-6", "도윤", "member", "robot", 0, working = false, visible = false),
+        )
+        val total = 26 * 3600L + 5 * 60 + 22 * 3600L + 40 * 60 + 15 * 3600L + 48 * 60 + 12 * 3600L + 10 * 60 + 8 * 3600L + 30 * 60
+        return """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":6,"my_role":"owner","week_seconds_total":$total},"members":[${rows.joinToString(",")}]}"""
+    }
+
+    private fun TestScope.homeScene(dark: Boolean, meWorking: Boolean = true): @Composable () -> Unit {
+        lateinit var rig: Rig
+        rig = rig(Row(memberCount = 6)) { req -> if (req.rpcName == "team_status_board") homeBoard(rig.h.context.clock.now(), meWorking) else null }
+        val store = GroupSettingsStore(rig.groups, "g-1")
+        val board = GroupMembersStore(rig.groups, "g-1")
+        board.load()
+        advanceUntilIdle()
+        check(board.members.size == 6) { "시험 조립: board 여섯" }
+        return W4cDesktopSnapshots.frame(dark, W, HOME_H) {
+            CompositionLocalProvider(LocalScreenArt provides kitArt) { GroupInfoScreen(store, info(rig), scrollable = false, board = board) }
+        }
+    }
+
+    /** 그룹 화면(새 디자인): 무대 셋 · 평균 · 3열 단추 · 순위 다섯 + 숨긴 사람 없음. 기준선 = 내가 쉬는 중(무대 둘 · 내 줄 상태). */
+    @Test
+    fun groupHomeLight() = runTest {
+        W4cDesktopSnapshots.check("screens/groups", "group-home-light", W, HOME_H, homeScene(false), homeScene(false, meWorking = false))
+    }
+
+    @Test
+    fun groupHomeDark() = runTest {
+        W4cDesktopSnapshots.check("screens/groups", "group-home-dark", W, HOME_H, homeScene(true), homeScene(true, meWorking = false))
     }
 
     // ================================================================ ② 역할 × 단추
@@ -713,6 +761,7 @@ class GroupManageDesktopTest {
         const val MEMBER_H = 520
         const val ADMIN_H = 600
         const val INFO_H = 760
+        const val HOME_H = 1040
         const val TALL_H = 2600
     }
 }

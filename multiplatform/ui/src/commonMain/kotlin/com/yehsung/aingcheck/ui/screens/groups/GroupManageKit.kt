@@ -69,6 +69,12 @@ object GroupManageTags {
     const val ROW_REQUESTS = "group-row-requests"
     const val ROW_MEMBERS = "group-row-members"
     const val ROW_SETTINGS = "group-row-settings"
+    /** 〔새 디자인 2단계 · 그룹 화면〕 [알림 켬/꺼짐] 단추 · 무대 · 그룹 평균 · 순위 줄. */
+    const val NOTIFY_BUTTON = "group-notify-button"
+    const val STAGE = "group-stage"
+    const val AVERAGE = "group-average"
+    const val RANKING = "group-ranking"
+    fun rankRow(userID: String): String = "group-rank-row:$userID"
 
     // 나에게만 적용
     const val MY_PREFS = "group-my-prefs"
@@ -166,16 +172,15 @@ fun GroupGoneEffect(store: GroupScopedStore, onClose: suspend () -> Unit) {
 @Composable
 fun GroupTopBar(title: String, onBack: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val colors = AingTheme.colors
-    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier.align(Alignment.CenterStart).testTag(GroupManageTags.BACK).semantics { contentDescription = GroupManageText.back },
-        ) {
-            AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label)
-        }
+    // 〔새 디자인 2단계 · C12〕 하위 머리줄: 왼쪽 유리 원 뒤로 44 · 가운데 17/600.
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 4.dp).padding(horizontal = 8.dp)) {
+        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(
+            AppIcon.ChevronLeft, GroupManageText.back, onBack,
+            modifier = Modifier.align(Alignment.CenterStart).testTag(GroupManageTags.BACK),
+        )
         Text(
             title,
-            style = MaterialTheme.typography.titleMedium,
+            style = com.yehsung.aingcheck.ui.theme.AingType.type17,
             color = colors.label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

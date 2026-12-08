@@ -13,7 +13,9 @@ import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
@@ -89,7 +91,12 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 openRequests = { deps.open(Dest.GroupRequests(teamId)) },
                 openMembers = { deps.open(Dest.GroupMembers(teamId)) },
                 // [대화방 n] = WP-12 입구 단추(안 읽은 수 · 알림 끈 방 회색 — 대화방 스토어 한 곳). 방은 메시지 탭 그래프의 TeamChat.
-                chatEntry = { TeamChatEntryButton(app.phone.teamChat, teamId) { deps.open(Dest.TeamChat(teamId)) } },
+                // 〔새 디자인 2단계〕 3열 줄의 같은 폭 단추(좁으면 기호 없이 — 지금 탭 그룹 카드와 같다).
+                chatEntry = { icons ->
+                    TeamChatEntryButton(app.phone.teamChat, teamId, Modifier.weight(1f), showsIcon = icons, horizontalPadding = 10.dp, fillsWidth = true) {
+                        deps.open(Dest.TeamChat(teamId))
+                    }
+                },
                 pickGroupPhoto = pickPhoto,
             ),
             board = board,

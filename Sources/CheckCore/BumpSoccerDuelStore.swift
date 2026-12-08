@@ -12,7 +12,7 @@ import OSLog
 //  ④ 판 밖 폴링은 창이 보이고 안 가려졌을 때만(로비 20초 · 보낸 신청 3초). 판 중 조회는 판 루프가 한다.
 //  ⑤ 창 밖 표면(메뉴바 점 · 팝오버 배너 · 캐릭터 말풍선 · 사이드바 점)은 `visibleInvites` 하나만 읽는다. 문이 닫히면 비어 있다.
 //  ⑥ 문(능력 협상) — 서버 `bump_soccer_min_build()` ≤ 이 앱 build 일 때만 `doorOpen`(로비 1:1 칸 · 초인종 조회).
-//  ⑦ 문구는 `BumpSoccerDuelText` 한 곳. 그룹 게임 막기 까닭은 `GroupGameBlock`(계정 값 자리).
+//  ⑦ 문구는 `BumpSoccerDuelText` 한 곳. 그룹 게임 막기 까닭은 공용 GGL 코어(`GameBlockHook` — 앱 조립이 넣는다 · 글은 `GameBlockText`).
 //
 // 1:1 대결 스토어 다섯 규칙(메모 duel-store-alert-doorbell-rules):
 //  1. 말풍선 문 = `isWindowVisible && !isWindowOccluded` — 판 시작 주의(`onAttention`)는 창이 안 보이거나 가려졌을 때만.

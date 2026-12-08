@@ -274,10 +274,12 @@ package enum RankingsText {
 
     /// 순위 행 보이스오버 한 줄: "3위, 민트, 서울센터, 953점, 나".
     /// `dayCaption` 은 [역대] 줄의 날짜("9/13"). 행이 자식을 숨기고 이 한 줄만 읽히므로 여기 안 넣으면 보이스오버에 날짜가 없다.
-    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, dayCaption: String? = nil) -> String {
+    /// 점수 글자는 게임 것(`MiniGameKind.scoreText`) — 화면 글자와 같다. 그대로 두면 아잉 탱크 행이 '1399165점'으로 읽힌다.
+    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, dayCaption: String? = nil,
+                                                 kind: MiniGameKind = .timingBar) -> String {
         var parts = ["\(rank)위", entry.name]
         if let center = entry.center { parts.append("\(center)센터") }
-        parts.append(score(entry.bestScore))
+        parts.append(kind.scoreText(entry.bestScore))
         if let dayCaption { parts.append("\(dayCaption) 기록") }
         if isMe { parts.append(meChip) }
         return parts.joined(separator: ", ")

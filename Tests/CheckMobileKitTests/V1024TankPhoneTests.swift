@@ -379,6 +379,194 @@ struct V1024TankRenderTests {
     }
 }
 
+// MARK: - 한 화면 맞춤(SE · 큰 폰 나란히)
+
+/// 폰 한 화면의 자리 — `GamesMiniGameScreen` 본문과 같은 셈이다(iOS 전용 토큰은 값만 옮긴다):
+/// 위 안전 영역 + 내비 44 → 위 여백 4 → 머리 줄 20 → 12 → 캔버스(폭 − 32 × 302/292) → 12 → 조작 띠 132 → 12 → 순위(스크롤 · 아래 안전 영역 전까지).
+/// 탭 막대는 숨는다(`hidesTabBar(for: .miniGamePlay)`).
+private struct TPPhoneFit {
+    let name: String
+    let width: CGFloat
+    let height: CGFloat
+    let safeTop: CGFloat
+    let safeBottom: CGFloat
+
+    static let side: CGFloat = 16, gap: CGFloat = 12, nav: CGFloat = 44, padTop: CGFloat = 4, headerLine: CGFloat = 20
+    /// 아이폰 SE(375×667 · 위 20 · 아래 0) · 큰 폰(430×932 · 위 59 · 아래 34 — 15 Pro Max · 16 Plus).
+    static let phones = [TPPhoneFit(name: "se", width: 375, height: 667, safeTop: 20, safeBottom: 0),
+                         TPPhoneFit(name: "430", width: 430, height: 932, safeTop: 59, safeBottom: 34)]
+
+    var columnWidth: CGFloat { width - Self.side * 2 }
+    var canvas: CGRect {
+        CGRect(x: Self.side, y: safeTop + Self.nav + Self.padTop + Self.headerLine + Self.gap, width: columnWidth,
+               height: columnWidth * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth)
+    }
+    var controls: CGRect { CGRect(x: Self.side, y: canvas.maxY + Self.gap, width: columnWidth, height: GamesTankControlLayout.height) }
+    /// 첫 화면에 보이는 순위 칸 높이(스크롤 안 함).
+    var rankHeight: CGFloat { height - safeBottom - controls.maxY - Self.gap }
+    /// 막대 가운데(띠 안쪽 여백 6 · 막대는 띠 높이 가운데).
+    var moveCenter: CGPoint { CGPoint(x: controls.minX + 6 + GamesTankControlLayout.stickRadius, y: controls.midY) }
+    var aimCenter: CGPoint { CGPoint(x: controls.maxX - 6 - GamesTankControlLayout.stickRadius, y: controls.midY) }
+    /// 막대와 지뢰 단추 사이(양쪽 같은 `Spacer`).
+    var stickToMineGap: CGFloat {
+        (columnWidth - 12 - GamesTankControlLayout.stickDiameter * 2 - GamesTankControlLayout.mineDiameter) / 2
+    }
+}
+
+/// 폰 한 화면 판박이 — 판 · 조작 띠는 **진짜 뷰**, 내비 · 머리 줄 · 순위 줄은 iOS 크기(17 · 15 · 19 · 16pt)로 옮긴 자리 표시다.
+@MainActor
+private func tpPhoneScreen(_ fit: TPPhoneFit, screen: TankScreen, checkpoint: Int, sprites: GamesTankSprites, controls: GamesPlayController,
+                           best: Int, showsPause: Bool, rows: [(name: String, score: Int)], mode: TPMode) -> some View {
+    let label = mode == .dark ? Color.white : Color.black
+    let cw = fit.columnWidth
+    return VStack(spacing: 0) {
+        Color.clear.frame(height: fit.safeTop)
+        ZStack {
+            Text(MiniGameKind.tank.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(label)
+            HStack {
+                Image(systemName: "chevron.left").font(.system(size: 17, weight: .semibold))
+                Spacer()
+                if showsPause { Image(systemName: "pause.fill").font(.system(size: 17, weight: .semibold)) }
+            }
+            .foregroundStyle(Color.blue)
+            .padding(.horizontal, 16)
+        }
+        .frame(height: TPPhoneFit.nav)
+        VStack(spacing: TPPhoneFit.gap) {
+            HStack(spacing: 10) {
+                Label {
+                    Text(GamesMiniGameText.bestLine(best, kind: .tank)).monospacedDigit()
+                } icon: {
+                    Image(systemName: "trophy.fill").foregroundStyle(Color(red: 0.95, green: 0.75, blue: 0.2))
+                }
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(label)
+                Spacer(minLength: 6)
+                Text(GamesMiniGameText.rankLine(nil, knowsBoard: true) ?? "").font(.system(size: 15)).foregroundStyle(label.opacity(0.6))
+            }
+            .frame(width: cw, height: TPPhoneFit.headerLine)
+            GamesTankCanvas(screen: screen, checkpoint: checkpoint, blockReason: nil, sprites: sprites)
+                .frame(width: cw, height: fit.canvas.height)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            GamesTankControls(controller: controls).frame(width: cw)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(MiniGameBoardScope.today.boardTitle).font(.system(size: 19, weight: .bold)).foregroundStyle(label)
+                    Spacer()
+                    Text(MiniGameBoardScope.today.label + "  " + MiniGameBoardScope.allTime.label)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(label.opacity(0.6))
+                }
+                .frame(height: 40)
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                    HStack(spacing: 10) {
+                        Text("\(index + 1)").font(.system(size: 15, weight: .bold)).frame(width: 28)
+                        Circle().fill(label.opacity(0.18)).frame(width: 30, height: 30)
+                        Text(row.name).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text(MiniGameKind.tank.scoreText(row.score)).font(.system(size: 16, weight: .semibold)).monospacedDigit().fixedSize()
+                    }
+                    .foregroundStyle(label)
+                    .padding(.horizontal, 16)
+                    .frame(height: 48)
+                }
+            }
+            .frame(width: cw, height: max(0, fit.rankHeight), alignment: .top)
+            .clipped()
+        }
+        .padding(.top, TPPhoneFit.padTop)
+        .frame(width: fit.width, height: fit.height - fit.safeTop - TPPhoneFit.nav - fit.safeBottom, alignment: .top)
+        .clipped()
+        ZStack {
+            if fit.safeBottom > 0 { Capsule().fill(label.opacity(0.8)).frame(width: 134, height: 5) }
+        }
+        .frame(height: fit.safeBottom)
+    }
+    .frame(width: fit.width, height: fit.height)
+    .background(mode == .dark ? Color(red: 0.07, green: 0.08, blue: 0.11) : Color(red: 0.96, green: 0.96, blue: 0.98))
+    .environment(\.colorScheme, mode.scheme)
+}
+
+@Suite("아잉 탱크 폰 — 한 화면 맞춤(SE · 큰 폰)", .serialized)
+@MainActor
+struct V1024TankPhoneFitTests {
+    @Test("SE(375×667) · 큰 폰(430×932) 나란히 — 조작 띠는 판 밖 아래 · 첫 화면 안 · 손가락 자리 · 두 모드 구성 같음")
+    func phonesSideBySide() throws {
+        let injected = GamesTankArt.injectedDirectoryFromEnvironment()
+            .map { GamesTankArt(injectedDirectory: $0, readsCache: false, usesNetwork: false).sprites() }
+        let sprites = injected ?? .vector
+        let playing = try #require(tpScreens().first { $0.name == "playing" }?.screen)
+        // 데모 고정 응답(`_games/rpc.minigame_board@tank.json`)과 같은 사람 · 점수.
+        let rows: [(name: String, score: Int)] = [("초코칩", 997_476), ("새벽", 798_149), ("달토끼", 698_312),
+                                                  ("호두과자", 597_897), ("구름빵", 498_810), ("솜사탕", 399_085)]
+        let best = TankConst.score(clearedStage: 5, groupTicks: 623 * 6)
+        let scenes: [(name: String, screen: TankScreen, checkpoint: Int, best: Int, pause: Bool)] = [
+            ("start", TankScreen(readyAt: 1), 1, 0, false),
+            ("playing", playing, 1, best, true),
+        ]
+        let controls = tankController()
+        var inks: [String: Set<Int>] = [:]
+        for scene in scenes {
+            for mode in TPMode.allCases {
+                let sheet = HStack(alignment: .top, spacing: 24) {
+                    ForEach(TPPhoneFit.phones, id: \.name) { fit in
+                        tpPhoneScreen(fit, screen: scene.screen, checkpoint: scene.checkpoint, sprites: sprites, controls: controls,
+                                      best: scene.best, showsPause: scene.pause, rows: rows, mode: mode)
+                            .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    }
+                }
+                .padding(20)
+                .background(Color(white: 0.45))
+                let rep = try tpBitmap(sheet, "fit-\(scene.name)-\(mode)")
+                #expect(rep.pixelsWide == (375 + 430 + 24 + 40) * 2)
+                tpSave(rep, "tank-ios-fit-\(scene.name)-\(mode.rawValue)")
+                inks["\(scene.name)-\(mode.rawValue)"] = tpInk(rep, floor: mode.floor)
+            }
+        }
+        // 대표 상시 규칙 — 같은 장면의 두 모드 겹침이 구성이 다른 두 장(시작 vs 놀이)의 겹침보다 크다.
+        let baseline = tpOverlap(inks["start-dark"] ?? [], inks["playing-dark"] ?? [])
+        for scene in scenes {
+            let same = tpOverlap(inks["\(scene.name)-dark"] ?? [], inks["\(scene.name)-light"] ?? [])
+            #expect(same > baseline + 0.1, "\(scene.name): 두 모드 겹침 \(same) · 기준선 \(baseline)")
+        }
+        // 자리 셈(두 폰 모두): 조작 띠는 판과 겹치지 않고(판 밖 아래 12) · 첫 화면 안(아래 안전 영역 위)이고 · 막대 두 개는 화면 아래 절반 ·
+        // 막대와 지뢰 단추 사이가 8 이상 · 막대 가운데가 화면 옆 끝에서 엄지가 닿는 거리(74pt).
+        for fit in TPPhoneFit.phones {
+            #expect(!fit.canvas.intersects(fit.controls) && fit.controls.minY - fit.canvas.maxY == TPPhoneFit.gap, "\(fit.name): 띠가 판을 가린다")
+            #expect(fit.controls.maxY <= fit.height - fit.safeBottom, "\(fit.name): 띠가 첫 화면 밖")
+            #expect(fit.moveCenter.y > fit.height / 2 && fit.aimCenter.y > fit.height / 2, "\(fit.name): 막대가 화면 위 절반")
+            #expect(fit.stickToMineGap >= 8, "\(fit.name): 막대와 지뢰 단추가 붙었다 \(fit.stickToMineGap)")
+            #expect(fit.moveCenter.x == TPPhoneFit.side + 6 + GamesTankControlLayout.stickRadius && fit.width - fit.aimCenter.x == fit.moveCenter.x)
+        }
+        let se = TPPhoneFit.phones[0], big = TPPhoneFit.phones[1]
+        // SE: 순위 머리(40)가 첫 화면에 남는다. 큰 폰: 순위 행이 둘 넘게 보인다(머리 40 + 48 × 2).
+        #expect(se.rankHeight >= 40, "SE 순위 머리 자리 \(se.rankHeight)")
+        #expect(big.rankHeight >= 40 + 48 * 2, "큰 폰 순위 자리 \(big.rankHeight)")
+        // 손가락 자리 기록(판정 아님 — 보고용): 막대 가운데가 화면 아래 끝에서 얼마 위인가.
+        print("TANK-FIT se stickFromBottom=\(se.height - se.moveCenter.y) rank=\(se.rankHeight) gap=\(se.stickToMineGap)"
+              + " | 430 stickFromBottom=\(big.height - big.moveCenter.y) rank=\(big.rankHeight) gap=\(big.stickToMineGap)")
+    }
+}
+
+// MARK: - 순위 탭 보이스오버(점수 글자)
+
+@Suite("아잉 탱크 폰 — 순위 행 보이스오버 점수 글자")
+struct V1024TankRankAccessibilityTests {
+    @Test("순위 탭 행 보이스오버 — 탱크는 '13번째 판 · 1:23.4'(화면 글자와 같음) · 다른 게임은 'N점' 그대로")
+    func rowAccessibilityUsesTheGamesScore() throws {
+        let score = TankConst.score(clearedStage: 13, groupTicks: 834 * 6)
+        let tank = MiniGameBoardEntry(userID: "u1", name: "초코칩", avatarURL: nil, bestScore: score, bestAt: nil, plays: 1)
+        let line = RankingsText.miniGameRowAccessibility(rank: 1, entry: tank, isMe: false, dayCaption: "9/13", kind: .tank)
+        #expect(line == "1위, 초코칩, 13번째 판 · 1:23.4, 9/13 기록", "\(line)")
+        let tetris = MiniGameBoardEntry(userID: "u2", name: "새벽", avatarURL: nil, bestScore: 1985, bestAt: nil, plays: 1)
+        #expect(RankingsText.miniGameRowAccessibility(rank: 2, entry: tetris, isMe: false, kind: .tetris) == "2위, 새벽, 1985점")
+        #expect(RankingsText.miniGameRowAccessibility(rank: 2, entry: tetris, isMe: false) == "2위, 새벽, 1985점")
+        // 화면 배선(iOS 전용 — 소스 계약): 순위 탭 행이 게임을 넘긴다.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let rankings = try String(contentsOf: root.appendingPathComponent("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift"), encoding: .utf8)
+        #expect(rankings.contains("RankingsText.miniGameRowAccessibility(rank: rank, entry: entry, isMe: isMe, dayCaption: dateCaption, kind: kind)"))
+    }
+}
+
 // MARK: - 폰 화면 배선(iOS 전용 화면은 맥 스위트가 못 굽는다 — 소스 계약 · 주석은 걷고 잰다)
 
 @Suite("아잉 탱크 폰 — 화면 배선 소스 계약")

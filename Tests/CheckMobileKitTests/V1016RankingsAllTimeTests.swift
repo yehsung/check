@@ -581,8 +581,8 @@ import Testing
         // 빈 칸·규칙 글자는 게임 탭과 한 벌이다.
         #expect(allTimeBody.contains("store.miniGameAllTimeEmptyText") && allTimeBody.contains("store.miniGameAllTimeShowsRetry"))
         #expect(allTimeBody.contains("GamesMiniGameText.allTimeRuleCaption") && allTimeBody.contains("GamesMiniGameText.allTimeDayCaption"))
-        // 보이스오버: 행이 자식을 숨기므로 날짜를 라벨에 넘겨야 한다.
-        #expect(code.contains("isMe: isMe, dayCaption: dateCaption)"), "역대 줄 날짜가 보이스오버에 안 들린다")
+        // 보이스오버: 행이 자식을 숨기므로 날짜를 라벨에 넘겨야 한다(점수 글자도 게임 것 — 아잉 탱크 '13번째 판 · 1:23.4', 폰 1.0.24).
+        #expect(code.contains("isMe: isMe, dayCaption: dateCaption, kind: kind)"), "역대 줄 날짜가 보이스오버에 안 들린다")
 
         // 전환을 세우는 자리는 두 화면뿐이고 값은 각자 든다.
         let pickers = try IntegrationContractTests.files(containing: ["GamesBoardScopePicker("], under: "Sources/CheckMobileKit")

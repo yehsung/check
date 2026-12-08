@@ -677,7 +677,7 @@ struct RankingsMiniGameRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(RankingsText.miniGameRowAccessibility(rank: rank, entry: entry, isMe: isMe, dayCaption: dateCaption)))
+        .accessibilityLabel(Text(RankingsText.miniGameRowAccessibility(rank: rank, entry: entry, isMe: isMe, dayCaption: dateCaption, kind: kind)))
     }
 
     /// 점수(+ [역대] 날짜). 날짜는 점수 앞에 한 단 흐리게 — [게임] 탭 `GamesRankRow` 와 같은 자리·같은 무게다.

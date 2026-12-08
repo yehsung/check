@@ -306,6 +306,12 @@ package final class MeStore {
     package internal(set) var feedbackShotDoorClosed = false
     /// 내 제보마다 붙은 캡처(목록 뒤 `feedback_shots` 한 번).
     package internal(set) var feedbackShotsByReport: [String: [FeedbackShot]] = [:]
+    /// 〔1.0.25 · B15〕 제보 답장을 주고받은 이력(`feedback_threads`). nil = 못 받음 · 되돌린 서버 → 지금처럼 답장 한 줄.
+    package internal(set) var feedbackThreads: FeedbackThreadBook?
+    /// 제보별 이어 쓰기 초안 · 안내(열쇠 = 걷은 소문자 id). 보내는 중인 제보 id.
+    package internal(set) var feedbackFollowUpDrafts: [String: String] = [:]
+    package internal(set) var feedbackFollowUpNotices: [String: String] = [:]
+    package internal(set) var feedbackFollowUpSending: String?
     @ObservationIgnored var feedbackShotPrepareSerial = 0
 
     // MARK: 설정
@@ -531,6 +537,10 @@ package final class MeStore {
         feedbackShotDoorClosed = false
         feedbackShotsByReport = [:]
         feedbackShotPrepareSerial += 1
+        feedbackThreads = nil
+        feedbackFollowUpDrafts = [:]
+        feedbackFollowUpNotices = [:]
+        feedbackFollowUpSending = nil
         tokenUsagePublic = true
         tokenUsagePublicLoaded = false
         miniGamePublic = true

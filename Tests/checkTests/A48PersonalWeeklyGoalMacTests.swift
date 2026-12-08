@@ -147,6 +147,28 @@ struct A48PersonalWeeklyGoalMacTests {
         #expect(solo.personalWeeklyGoalRing == .personal(hours: 12), "그룹 없이 내 목표만 있어도 고리가 선다")
     }
 
+    // 없으면: 내 목표 고리인데 그룹장 · 부그룹장에게 연필이 서서(고리는 내 목표 시간, 연필은 그룹 목표를 고침) 무엇을 고치는지
+    // 헷갈리는 결함이 초록 — 내 목표는 설정 › 근무 › 주간 목표에서만 고친다.
+    @Test("내 목표 고리면 그룹장에게도 연필 대신 '내 목표' 표 — 그룹원과 같은 그림(기준선: 그룹 고리면 그룹장만 연필이 있어 다르다)")
+    func personalRingHidesPencilForLeaders() async throws {
+        let leader = a48Store("a48-pencil-leader.test")
+        leader.teamRole = "owner"
+        let member = a48Store("a48-pencil-member.test")
+        member.teamRole = "member"
+        #expect(leader.canEditSelectedGroupGoal && !member.canEditSelectedGroupGoal, "시험 준비: 그룹장만 그룹 목표를 고칠 수 있어야 한다")
+
+        for store in [leader, member] {
+            store.personalWeeklyGoal = a48Goal(enabled: true, mine: nil, effective: WeeklyGoalChoice(source: .group, hours: 20))
+        }
+        #expect(a48LooksDifferent(try a48Popover(leader), try a48Popover(member)), "기준선: 그룹 고리면 그룹장에게만 연필이 있어 그림이 달라야 한다")
+
+        for store in [leader, member] {
+            store.personalWeeklyGoal = a48Goal(enabled: true, effective: WeeklyGoalChoice(source: .personal, hours: 30))
+        }
+        #expect(leader.personalWeeklyGoalRing == .personal(hours: 30))
+        #expect(a48LooksSame(try a48Popover(leader), try a48Popover(member)), "내 목표 고리인데 그룹장에게 연필이 섰다")
+    }
+
     // 없으면: 팝오버를 열 때마다(또는 틱마다) 서버 셈 함수를 두드리거나 · 그룹을 바꿔도 앞 그룹 기준이 남거나 · legacy 서버에 없는 함수를 부르는 결함이 초록.
     @Test("부르는 때: 1분에 한 번 · 그룹이 바뀌면 바로 · 본문 p_team_id(그룹 없으면 {}) · legacy 0번 · 팝오버를 열면 묻는다")
     func readCadence() async throws {

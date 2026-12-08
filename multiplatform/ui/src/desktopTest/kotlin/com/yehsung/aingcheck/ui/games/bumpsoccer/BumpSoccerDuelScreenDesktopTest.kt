@@ -79,7 +79,10 @@ class BumpSoccerDuelScreenDesktopTest {
     }
 
     /** 12-08: lobbyRooms = 1:1 대기방 절에 축구 방 · restartWait = 판 도중 다시 켜져 lost_state 기권 답을 기다리는 판(세 기기 글 ①). */
-    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow, lobbyRooms, restartWait }
+    /** 〔판 14 · 축구 합침〕 lobbyBlocked = 그룹이 축구를 막은 사람이 로비에(흐림 · 맨 뒤 · '이 게임 못 함') · lobbyLocked = 내 그룹이 축구를 막음(1:1 문 · 연습 잠김 · 받은 신청은 까닭 + [거절]만). */
+    private val LOCK_REASON = "구름 그룹이 막아 둔 게임이에요"
+
+    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow, lobbyRooms, restartWait, lobbyBlocked, lobbyLocked }
 
     /** 축구 방 둘(판돈 없음 · 3)이 열린 1:1 대기방 스토어(목록을 그리기 전에 받아 둔다 — 굳은 렌더). */
     private fun soccerRooms(): com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore {
@@ -105,13 +108,13 @@ class BumpSoccerDuelScreenDesktopTest {
     private fun store(): BumpSoccerDuelStore =
         BumpSoccerDuelStore(null, CoroutineScope(Dispatchers.Unconfined), clock = { SwiftDate(NOW_MS / 1000) })
 
-    private fun lobby(): BumpSoccerDuelLobbyResponse = BumpSoccerDuelLobbyResponse(
+    private fun lobby(blockedPerson: Boolean = false): BumpSoccerDuelLobbyResponse = BumpSoccerDuelLobbyResponse(
         status = BumpSoccerDuelStatus.ok, serverNowMs = NOW_MS, stakes = listOf(0, 3, 5, 10),
         me = BumpSoccerDuelLobbyMe(
             rubyBalance = 10, wins = 3, losses = 1, draws = 0,
             incoming = listOf(BumpSoccerDuelInviteRow("eeeeeeee-0000-4000-8000-000000000071", from = BumpSoccerDuelPeerRow(PEER, "구름빵", platform = "ios"), stake = 3, expiresAtMs = NOW_MS + 42_000)),
         ),
-        users = listOf(
+        users = (if (blockedPerson) listOf(BumpSoccerDuelUserRow("u4", "막힌사람", capable = true, gameBlocked = true, platform = "ios")) else emptyList()) + listOf(
             BumpSoccerDuelUserRow("u1", "받는사람", isWorking = true, capable = true, platform = "mac"),
             BumpSoccerDuelUserRow("u2", "콩이", capable = true, inMatch = true, platform = "android"),
             BumpSoccerDuelUserRow("u3", "옛날폰", capable = false),
@@ -134,7 +137,7 @@ class BumpSoccerDuelScreenDesktopTest {
     private fun facts(shot: Shot): BumpSoccerDuelFacts {
         val s = store()
         val match = when (shot) {
-            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover, Shot.lobbyRooms -> null
+            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover, Shot.lobbyRooms, Shot.lobbyBlocked, Shot.lobbyLocked -> null
             // 시작 20초 뒤 · 세션 없음 · 끝 보고 없음 — 다시 켠 앱이 lost_state 기권을 냈다(답 기다림).
             Shot.restartWait -> baseMatch().copy(meReady = true, opponentReady = true, startAtServerMs = NOW_MS - 20_000)
             Shot.waiting -> baseMatch().copy(meReady = true)
@@ -145,8 +148,15 @@ class BumpSoccerDuelScreenDesktopTest {
             Shot.noShow -> baseMatch().copy(isFinished = true, outcome = BumpSoccerOutcome.win, endReason = BumpSoccerEndReason.noShow,
                 meReady = true, opponentReady = false)
         }
-        s.stagePreview(match = match, lobby = lobby(), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed, resignedLostState = shot == Shot.restartWait)
-        val f = BumpSoccerDuelFacts(s, rubyBalance = { 10L }, duelRooms = if (shot == Shot.lobbyRooms) soccerRooms() else null)
+        s.stagePreview(match = match, lobby = lobby(blockedPerson = shot == Shot.lobbyBlocked), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed, resignedLostState = shot == Shot.restartWait)
+        if (shot == Shot.lobbyLocked) s.gameBlockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
+            override fun reason(key: String): String? = LOCK_REASON
+            override fun serverRefused() {}
+        }
+        val f = BumpSoccerDuelFacts(
+            s, rubyBalance = { 10L }, duelRooms = if (shot == Shot.lobbyRooms || shot == Shot.lobbyLocked) soccerRooms() else null,
+            groupLock = { if (shot == Shot.lobbyLocked) LOCK_REASON else null },
+        )
         if (shot == Shot.stakeCover) f.stakeTarget = lobby().users!!.first()
         return f
     }
@@ -172,7 +182,7 @@ class BumpSoccerDuelScreenDesktopTest {
                 if (shot == Shot.playing) {
                     BumpSoccerDuelMatchBody(playingView(), f, BumpSoccerSprites.vector, BumpSoccerPlayers.vector, live = true, onBack = {})
                 } else {
-                    val model = remember { BumpSoccerPracticeModel(null) { 11u } }
+                    val model = remember { BumpSoccerPracticeModel(null) { 11u }.also { if (shot == Shot.lobbyLocked) it.lockReason = { LOCK_REASON } } }
                     BumpSoccerScreen(model, art, null, onBack = {}, frameLoop = false, duel = f)
                 }
             }

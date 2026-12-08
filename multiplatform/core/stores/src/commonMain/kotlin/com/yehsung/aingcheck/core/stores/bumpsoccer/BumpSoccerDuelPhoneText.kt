@@ -54,7 +54,8 @@ object BumpSoccerDuelPhoneText {
     fun userStatus(user: BumpSoccerDuelUserRow): String {
         val state = when {
             user.capable != true -> BumpSoccerDuelText.outdated
-            user.gameBlocked == true -> BumpSoccerDuelText.cannotPlay
+            // 〔판 14 · CONTRACT-GGL §6-1〕 그 사람 그룹이 축구를 막았다 — 다른 게임 로비와 같은 글 '이 게임 못 함'.
+            user.gameBlocked == true -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lobbyUserBlocked
             user.inMatch == true -> BumpSoccerDuelText.inMatch
             user.focusMode == true -> BumpSoccerDuelText.focused
             user.isWorking == true -> BumpSoccerDuelText.working

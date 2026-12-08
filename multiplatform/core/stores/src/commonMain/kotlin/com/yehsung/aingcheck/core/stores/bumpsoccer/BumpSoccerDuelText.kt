@@ -39,8 +39,6 @@ object BumpSoccerDuelText {
     const val focused = "집중 중"
     const val outdated = "업데이트 전"
 
-    /** 로비 사람 줄 — 그룹이 막은 사람(그룹 이름 없음 · 계약 §14). */
-    const val cannotPlay = "이 게임을 할 수 없어요"
     fun waitingFor(name: String): String = "${name}님의 대답을 기다려요"
     fun record(wins: Long, losses: Long, draws: Long): String = "${wins}승 ${losses}패 ${draws}무"
 
@@ -155,17 +153,13 @@ object BumpSoccerDuelText {
     const val checkConnection = "연결을 확인해 주세요"
     const val updateRequired = "앱을 업데이트해 주세요"
     const val otherDevice = "다른 기기에서 대결 중이에요"
-    const val targetGameBlocked = "상대가 이 게임을 할 수 없어요"
     const val serverBusy = "지금 대결하는 사람이 많아요 · 잠시 뒤 다시 해 주세요"
 
-    /** `game_blocked` 의 이름 없는 줄(아이폰 `GroupGameBlock.reasonLine(teamNames: [])` 그대로 — 판 14 `GameBlockText` 와 합칠 때 그쪽으로). */
-    const val gameBlockedUnnamed = "그룹이 막아 둔 게임이에요"
-
     /**
-     * 상태 → 화면 한 줄. null = 띄울 글 없음. `game_blocked` 는 내 그룹 이름이 든 줄([gameBlockedLine] — 연습 잠금 까닭과 같은 값)을
-     * 함께 넘긴다(못 읽으면 이름 없는 줄).
+     * 상태 → 화면 한 줄. null = 띄울 글 없음. 〔판 14 · CONTRACT-GGL §4-1〕 `game_blocked` = 이름 모를 때의 한 줄(스토어 notice 가 내 blocked_games 의
+     * 이름으로 바꾸고 막힘을 다시 읽는다) · `target_game_blocked` = 그룹 이름 · 까닭을 넣지 않는다. 글은 판 14 GameBlockText 한 곳.
      */
-    fun status(status: BumpSoccerDuelStatus, gameBlockedLine: String? = null): String? = when (status) {
+    fun status(status: BumpSoccerDuelStatus): String? = when (status) {
         BumpSoccerDuelStatus.ok, BumpSoccerDuelStatus.stale, BumpSoccerDuelStatus.notActive, BumpSoccerDuelStatus.notFound,
         BumpSoccerDuelStatus.finalSent, BumpSoccerDuelStatus.unknown -> null
         BumpSoccerDuelStatus.notSignedIn -> "다시 로그인해 주세요"
@@ -178,8 +172,8 @@ object BumpSoccerDuelText {
         BumpSoccerDuelStatus.targetFocused -> "상대가 집중 중이에요"
         BumpSoccerDuelStatus.disputeHold -> "최근 무효가 된 판이 많아 7일 동안 판돈 대결을 할 수 없어요 · 판돈 없는 판은 돼요"
         BumpSoccerDuelStatus.pairHold -> "이 상대와는 7일 동안 판돈 대결을 할 수 없어요"
-        BumpSoccerDuelStatus.gameBlocked -> gameBlockedLine ?: gameBlockedUnnamed
-        BumpSoccerDuelStatus.targetGameBlocked -> targetGameBlocked
+        BumpSoccerDuelStatus.gameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
+        BumpSoccerDuelStatus.targetGameBlocked -> com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.targetBlocked
         BumpSoccerDuelStatus.serverBusy -> serverBusy
         BumpSoccerDuelStatus.busy, BumpSoccerDuelStatus.targetBusy -> "지금 다른 판 중이에요"
         BumpSoccerDuelStatus.alreadyPending -> "보낸 신청이 있어요"
@@ -190,9 +184,9 @@ object BumpSoccerDuelText {
     }
 
     /** 대기방 참가 실패(`room_gone` + `reason`, 계약 §9). `host_…` 이면 방이 닫혔다(null — 공용 '방이 닫혔어요'), 그 밖은 §3 문구. */
-    fun roomGoneReason(reason: String?, gameBlockedLine: String? = null): String? {
+    fun roomGoneReason(reason: String?): String? {
         if (reason.isNullOrEmpty() || reason.startsWith("host_")) return null
-        return status(BumpSoccerDuelStatus.of(reason), gameBlockedLine)
+        return status(BumpSoccerDuelStatus.of(reason))
     }
 
     /** 방 참가 실패가 '방이 닫힘'인가(`host_…` 또는 사유 없음). */

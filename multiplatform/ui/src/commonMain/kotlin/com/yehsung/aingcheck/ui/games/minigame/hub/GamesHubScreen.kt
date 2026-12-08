@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
-import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessPhoneText
 import com.yehsung.aingcheck.core.stores.chess.ChessRecord
@@ -327,11 +326,6 @@ private fun BoardGameCard(
             AingIcon(if (locked) AppIcon.LockFill else AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
         }
     }
-}
-
-/** 잠긴 카드 칩 글(박치기 축구 BumpSoccerLock.badge 와 같은 글). */
-internal object TankLockText {
-    const val badge = "잠김"
 }
 
 /**

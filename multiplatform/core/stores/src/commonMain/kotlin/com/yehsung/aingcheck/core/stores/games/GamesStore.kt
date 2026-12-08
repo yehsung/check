@@ -1152,6 +1152,16 @@ class GamesStore(val context: GamesContext) {
         return if (hasOngoing(game)) null else reason
     }
 
+    /**
+     * 〔판 14 · 박치기 축구 연습 · 탱크〕 [GamesBusyGame] · [MiniGameKind] 밖 혼자 판의 막힘 까닭(키 — `bump_soccer` · `tank`). 스위치가 꺼졌으면 늘 null.
+     * 하던 판 열어 두기(§4-3)는 그 판 모델 몫이다(연습 · 탱크 판은 서버가 모른다).
+     */
+    fun groupLockReason(key: String): String? {
+        val blocks = context.gameBlocks
+        if (!blocks.any) return null
+        return blocks.reason(key)
+    }
+
     /** 미니게임 타일 · 오늘 내 순위 줄 · 링크가 읽는 잠금(위와 같은 뜻). 얼려 둔 판(정지 카드)이 있으면 열어 둔다 — 그 판은 이미 받은 판 표로 끝낼 수 있다. */
     fun miniGameGroupLock(kind: MiniGameKind): String? {
         val blocks = context.gameBlocks

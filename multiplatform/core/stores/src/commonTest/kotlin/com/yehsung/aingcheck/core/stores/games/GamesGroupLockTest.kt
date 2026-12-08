@@ -129,4 +129,30 @@ class GamesGroupLockTest {
         games.hubDidAppear()
         assertEquals(listOf(false), h.blockRefreshes, "게임 탭 열기 = 스로틀 있는 다시 읽기")
     }
+
+    // 〔판 14 · 축구 · 탱크 합침 — 대표 #d_ln8ChyZNC6hy〕 없으면: 그룹이 축구를 막아도 1:1 카드 · 대기방 · 연습 중 하나가 다른 키로 열려 있거나,
+    //   탱크만 막았는데 축구가 잠기거나(또는 그 반대), 일일 미션 daily_tank 줄이 까닭을 못 찾는다. 스위치가 꺼지면 같은 값이어도 판 13 그대로.
+    @Test
+    fun soccerAndTankLockByTheirOwnKeys() = runTest {
+        val (h, games) = games()
+        h.gameBlocks = blocks("bump_soccer")
+        assertEquals(reason, games.groupLock(GamesBusyGame.bumpSoccer), "1:1 축구 카드 · 문")
+        assertEquals(reason, games.groupLockReason("bump_soccer"), "혼자 연습도 같은 키")
+        assertEquals(reason, h.gameBlocks.reason("bump_soccer_duel"), "대기방 · 1:1 도 같은 키")
+        assertNull(games.groupLockReason("tank"), "축구만 막았으면 탱크는 열린다")
+        assertNull(games.groupLock(GamesBusyGame.hillDuel))
+
+        h.gameBlocks = blocks("tank")
+        assertEquals(reason, games.groupLockReason("tank"))
+        assertEquals(reason, h.gameBlocks.reason("daily_tank"), "일일 미션 daily_tank 줄도 같은 까닭")
+        assertNull(games.groupLock(GamesBusyGame.bumpSoccer))
+        assertNull(games.groupLockReason("bump_soccer"))
+
+        // '모두 막기'(all)는 서버가 team_mine.blocked_games 에 키마다 펼쳐 싣는다(CONTRACT-GGL §3-3) — 앱은 따로 풀지 않는다.
+
+        h.gameBlocks = GameBlocks.of(false, listOf(GroupBlockedGame("bump_soccer", listOf("t1"), listOf("막기 시험 하나")), GroupBlockedGame("tank", listOf("t1"), listOf("막기 시험 하나"))))
+        assertNull(games.groupLock(GamesBusyGame.bumpSoccer), "스위치 꺼짐 = 판 13 그대로")
+        assertNull(games.groupLockReason("bump_soccer"))
+        assertNull(games.groupLockReason("tank"))
+    }
 }

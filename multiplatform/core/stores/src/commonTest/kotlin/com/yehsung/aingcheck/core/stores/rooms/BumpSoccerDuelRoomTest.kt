@@ -62,6 +62,32 @@ class BumpSoccerDuelRoomTest {
      * 축구 몫 거절(server_busy …)은 `room_gone` + `reason` 으로 오지만 **방은 열려 있다**(계약 §9) — 까닭 글을 띄우고 줄을 지우지 않는다.
      * 같은 응답이 다른 게임 방이면 공용 '방이 닫혔어요' + 줄 지움(기준선이 다른 입력). `host_…` 이면 축구도 닫힘.
      */
+    /**
+     * 〔판 14 · 대표 #d_ln8ChyZNC6hy〕 없으면: 축구 방 참가가 축구 몫 `room_gone` + `game_blocked` 로 거절될 때 그룹 이름 없는 한 줄만 남고
+     * 막힘을 다시 읽지 않는다(판 14 공용 거절 문을 비껴간다). 고리가 없으면(꺼짐 · Windows) 이름 없는 공용 한 줄 — 판 13 그대로.
+     */
+    @Test
+    fun soccerRoomGoneGameBlockedGoesThroughTheBlockDoor() = runTest {
+        val refusedBody = """{"status":"room_gone","reason":"game_blocked"}"""
+        val s = store(SoccerRoomScript(refusedBody, roomsJson("bump_soccer")))
+        var refused = 0
+        val asked = mutableListOf<String>()
+        s.gameBlockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
+            override fun reason(key: String): String? { asked += key; return "구름 그룹이 막아 둔 게임이에요" }
+            override fun serverRefused() { refused += 1 }
+        }
+        s.refresh(DuelRoomGame.bumpSoccer)
+        s.join(s.rooms(DuelRoomGame.bumpSoccer).first())
+        assertEquals("구름 그룹이 막아 둔 게임이에요", s.notice)
+        assertEquals(1, refused, "거절 뒤 막힘을 다시 읽지 않았다")
+        assertEquals(listOf("bump_soccer"), asked.distinct())
+
+        val bare = store(SoccerRoomScript(refusedBody, roomsJson("bump_soccer")))
+        bare.refresh(DuelRoomGame.bumpSoccer)
+        bare.join(bare.rooms(DuelRoomGame.bumpSoccer).first())
+        assertEquals(com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback, bare.notice)
+    }
+
     @Test
     fun soccerRoomGoneWithReasonKeepsTheRoomOpen() = runTest {
         val busy = """{"status":"room_gone","reason":"server_busy"}"""

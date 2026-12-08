@@ -204,7 +204,7 @@ class BumpSoccerPracticeTest {
         assertEquals("hard", prefs.getString(BumpSoccerPracticeModel.LEVEL_KEY))
         assertEquals(BumpSoccerPracticeLevel.hard, BumpSoccerPracticeModel(prefs).level)
 
-        model.lockReason = { BumpSoccerLock.reason(true, listOf(BumpSoccerBlockedGame("bump_soccer", listOf("콩이네")))) }
+        model.lockReason = { blocks(true, "bump_soccer").reason(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer) }
         assertFalse(model.start())
         assertNull(model.run)
         model.lockReason = { null }
@@ -238,15 +238,19 @@ class BumpSoccerPracticeTest {
         assertFalse(model.isActive)
     }
 
+    private fun blocks(on: Boolean, key: String) = com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.of(
+        on, listOf(com.yehsung.aingcheck.core.wire.models.GroupBlockedGame(key, listOf("t1"), listOf("콩이네"))),
+    )
+
+    // 〔판 14 합침〕 임시 자리(BumpSoccerLock)를 걷고 판 14 GameBlocks 한 벌로 — 같은 글 · 스위치 꺼짐 · 다른 키는 열림.
     @Test
     fun lockText() {
-        assertNull(BumpSoccerLock.reason(false, listOf(BumpSoccerBlockedGame("bump_soccer", listOf("콩이네")))))
-        assertNull(BumpSoccerLock.reason(true, listOf(BumpSoccerBlockedGame("hill", listOf("콩이네")))))
-        assertEquals("콩이네 그룹이 막아 둔 게임이에요", BumpSoccerLock.reason(true, listOf(BumpSoccerBlockedGame("bump_soccer", listOf("콩이네")))))
-        assertEquals("개발 그룹이 막아 둔 게임이에요", BumpSoccerLock.text(listOf("개발 그룹")))
-        assertEquals("콩이네 그룹 외 1곳이 막아 둔 게임이에요", BumpSoccerLock.text(listOf("콩이네", "별")))
-        assertEquals("내 그룹이 막아 둔 게임이에요", BumpSoccerLock.text(listOf(null)))
-        assertEquals("내 그룹 2곳이 막아 둔 게임이에요", BumpSoccerLock.text(listOf(null, " ")))
+        val key = com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer
+        assertEquals("bump_soccer", key)
+        assertNull(blocks(false, "bump_soccer").reason(key))
+        assertNull(blocks(true, "hill").reason(key))
+        assertEquals("콩이네 그룹이 막아 둔 게임이에요", blocks(true, "bump_soccer").reason(key))
+        assertEquals("콩이네 그룹이 막아 둔 게임이에요", blocks(true, "bump_soccer").reason("bump_soccer_duel"), "1:1 · 대기방도 같은 키")
     }
 
     @Test

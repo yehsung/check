@@ -92,6 +92,22 @@ class PhoneGameBlocksWiringTest {
         assertNull(h.app.games.groupLock(GamesBusyGame.gomoku), "막지 않은 오목은 그대로")
     }
 
+    // 〔판 14 · 축구 · 탱크 합침 — 대표 #d_ln8ChyZNC6hy〕 없으면: 조립이 축구 1:1 스토어에 막힘 문을 안 줘 받은 신청 카드에 [수락]이 남고(서버 거절만 받는다) ·
+    //   거절 한 줄에 그룹 이름이 없다. 연습 · 탱크 판(서버가 모르는 판)은 같은 게임 탭 값 하나로 막힌다.
+    @Test
+    fun soccerDuelAndTankGetTheSameBlockDoor() = runTest {
+        val h = PhoneHarness(this, route = route(switchOn = true, keys = listOf("bump_soccer", "tank")))
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        val reason = "막기 시험 하나 그룹이 막아 둔 게임이에요"
+        val soccer = h.app.bumpSoccer!!
+        assertEquals(reason, h.app.games.groupLock(GamesBusyGame.bumpSoccer))
+        assertEquals(reason, soccer.inviteBlockReason("eeeeeeee-0000-4000-8000-000000000001"), "막힘 문이 축구 스토어에 안 닿았다")
+        assertEquals(reason, h.app.games.groupLockReason("bump_soccer"))
+        assertEquals(reason, h.app.games.groupLockReason("tank"))
+        assertNull(h.app.games.groupLock(GamesBusyGame.hillDuel), "막지 않은 언덕은 그대로")
+    }
+
     // 없으면: 켜는 날 전(스위치 꺼짐)에 서버가 혹시 막힘 칸을 실어도 안드로이드만 잠근다.
     @Test
     fun switchOffKeepsEverythingOpen() = runTest {
@@ -104,5 +120,17 @@ class PhoneGameBlocksWiringTest {
         assertNull(h.app.games.groupLock(GamesBusyGame.hillDuel))
         assertNull(h.app.games.miniGameGroupLock(com.yehsung.aingcheck.core.rules.minigame.MiniGameKind.hill))
         assertNull(h.app.hillDuel?.inviteBlockReason("eeeeeeee-0000-4000-8000-000000000001"))
+    }
+
+    // 〔축구 · 탱크 합침〕 꺼짐이면 축구 1:1 카드 · 받은 신청 카드 · 연습 · 탱크 모두 판 13 그대로(같은 칸이 실려 와도).
+    @Test
+    fun switchOffKeepsSoccerAndTankOpen() = runTest {
+        val h = PhoneHarness(this, route = route(switchOn = false, keys = listOf("bump_soccer", "tank")))
+        h.serverMode = TestServerMode.group
+        h.signIn()
+        assertNull(h.app.games.groupLock(GamesBusyGame.bumpSoccer))
+        assertNull(h.app.bumpSoccer?.inviteBlockReason("eeeeeeee-0000-4000-8000-000000000001"))
+        assertNull(h.app.games.groupLockReason("bump_soccer"))
+        assertNull(h.app.games.groupLockReason("tank"))
     }
 }

@@ -16,6 +16,7 @@ import com.yehsung.aingcheck.core.net.AuthErrorRules
 import com.yehsung.aingcheck.core.session.app.GroupGates
 import com.yehsung.aingcheck.core.session.context.SessionContext
 import com.yehsung.aingcheck.core.stores.games.DuelStakes
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoom
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall
 import com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame
@@ -224,7 +225,8 @@ class DuelRoomStore(
         if (response.status == DuelRoomStatus.roomGone && game == DuelRoomGame.bumpSoccer &&
             !com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneClosesRoom(response.reason)
         ) {
-            notice = com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneReason(response.reason)
+            // 〔판 14〕 축구 몫 `game_blocked` 도 같은 문 — 내 그룹 이름으로 바꾸고 막힘을 다시 읽는다(이름 없는 줄로 남지 않게).
+            notice = gameBlockHook.resolveNotice(blockKey(game), com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneReason(response.reason))
                 ?: DuelRoomText.notice(DuelRoomStatus.invalid, room.stake)
             refresh(game)
             return

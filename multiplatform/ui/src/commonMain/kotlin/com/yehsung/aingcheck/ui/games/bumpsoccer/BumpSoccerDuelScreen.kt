@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -111,6 +112,10 @@ object BumpSoccerDuelTags {
     const val DUEL_SECTION = "bumpSoccer.duel"
     const val SOON = "bumpSoccer.duel.soon"
     const val PEOPLE = "bumpSoccer.duel.people"
+    /** 〔판 14〕 그룹이 축구를 막았을 때 1:1 몫 맨 위 자물쇠 줄. */
+    const val LOCKED = "bumpSoccer.duel.locked"
+    /** 〔판 14〕 받은 신청 카드의 막힘 줄(자물쇠 + 까닭). */
+    fun inviteBlocked(matchID: String): String = "bumpSoccer.duel.inviteBlocked.$matchID"
     const val RECORD = "bumpSoccer.duel.record"
     const val RANKING = "bumpSoccer.duel.ranking"
     const val CANCEL_OUTGOING = "bumpSoccer.duel.cancelOutgoing"
@@ -152,6 +157,8 @@ class BumpSoccerDuelFacts(
     val duelRooms: com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore? = null,
     /** 방장 신고 · 차단 길(대기방 절이 쓴다 — 다른 게임 로비와 같은 `messagesSafety`). */
     val messages: com.yehsung.aingcheck.core.stores.messages.MessagesStore? = null,
+    /** 〔판 14 · 그룹 게임 잠그기〕 1:1 문이 그룹 막힘으로 잠겼으면 까닭 한 줄(GamesStore.groupLock(bumpSoccer) — 하던 판이 있으면 null). */
+    val groupLock: () -> String? = { null },
 ) {
     var stakeTarget: BumpSoccerDuelUserRow? by mutableStateOf(null)
     var confirmingResign: Boolean by mutableStateOf(false)
@@ -330,6 +337,8 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
     val duel = facts.store
     val colors = AingTheme.colors
     val blocked = facts.entryBlock()
+    // 〔판 14 · 그룹 게임 잠그기〕 1:1 문 잠김 = 자물쇠 + 까닭 한 줄 · 사람 목록 흐림(0.55) · [신청] 꺼짐 · 대기방 절 없음(언덕 로비와 같은 꼴).
+    val locked = facts.groupLock()
     var nowMs by remember { mutableStateOf(duel.estimatedServerNowMs) }
     LaunchedEffect(duel) {
         while (true) {
@@ -338,7 +347,16 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
         }
     }
     Column(Modifier.testTag(BumpSoccerDuelTags.DUEL_SECTION)) {
-        duel.notice?.let { InlineNotice(it, Modifier.padding(top = 10.dp), NoticeKind.Info) }
+        if (locked != null) {
+            Row(
+                Modifier.padding(top = 12.dp, start = 4.dp).testTag(BumpSoccerDuelTags.LOCKED).semantics(mergeDescendants = true) { },
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                com.yehsung.aingcheck.ui.icons.AingIcon(com.yehsung.aingcheck.ui.icons.AppIcon.LockFill, contentDescription = null, size = 14.dp, tint = colors.label2)
+                Text(locked, style = rowSubtitleStyle(), color = colors.label2)
+            }
+        }
+        duel.notice?.takeIf { it != locked }?.let { InlineNotice(it, Modifier.padding(top = 10.dp), NoticeKind.Info) }
         blocked?.let { InlineNotice(it, Modifier.padding(top = 10.dp), NoticeKind.Info) }
         if (duel.updateRequired) InlineNotice(BumpSoccerDuelText.updateRequired, Modifier.padding(top = 10.dp), NoticeKind.Error)
         val incoming = duel.visibleInvites
@@ -347,7 +365,8 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
             for (row in incoming) {
                 val affordable = facts.rubyBalance()?.let { it >= row.stake } ?: true
                 val canAccept = blocked == null && !duel.isWorking && !duel.updateRequired && affordable
-                InviteRow(row, nowMs, incoming = true, enabled = canAccept, isWorking = duel.isWorking,
+                // 〔판 14 · CONTRACT-GGL §4-2〕 내 그룹이 축구를 막았으면(아는 막힘 · 수락 때 서버 거절) 카드에 까닭 한 줄 + [거절]만.
+                InviteRow(row, nowMs, incoming = true, enabled = canAccept, isWorking = duel.isWorking, blockReason = duel.inviteBlockReason(row.matchId),
                     onPrimary = { duel.scope.launch { duel.respond(row.matchId, accept = true) } },
                     onSecondary = { duel.scope.launch { duel.respond(row.matchId, accept = false) } })
             }
@@ -358,9 +377,10 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
                 onPrimary = {}, onSecondary = { duel.scope.launch { duel.cancelChallenge() } })
         }
         // 1:1 대기방(12-08 — 아이폰과 같은 자리: 시간이 흐르는 신청 바로 아래 · 사람 목록 위). 방 문이 닫혀 있으면 절이 서지 않는다.
-        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(facts.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer, messages = facts.messages, flushHeader = true)
+        // 〔판 14〕 그룹이 축구를 막았으면 방 절을 세우지 않는다(언덕 로비 `if (!locked)` 와 같다 — 대기방 스토어도 같은 키로 거절한다).
+        if (locked == null) com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(facts.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer, messages = facts.messages, flushHeader = true)
         SectionHeader(BumpSoccerDuelText.peopleHeading, Modifier.padding(top = 20.dp))
-        InsetGroup(Modifier.padding(top = 6.dp).testTag(BumpSoccerDuelTags.PEOPLE)) {
+        InsetGroup(Modifier.padding(top = 6.dp).gameBlockedDim(locked != null).testTag(BumpSoccerDuelTags.PEOPLE)) {
             val users = duel.visibleUsers
             when {
                 users.isEmpty() && duel.lobbyLoadFailed ->
@@ -370,9 +390,10 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
                     modifier = Modifier.fillMaxWidth().padding(AingDimens.cardPadding),
                 )
                 else -> users.forEachIndexed { index, user ->
-                    val enabled = user.canBeChallenged && blocked == null && duel.outgoing == null && !duel.isWorking && !duel.updateRequired && duel.match == null
+                    val enabled = user.canBeChallenged && blocked == null && locked == null && duel.outgoing == null && !duel.isWorking && !duel.updateRequired && duel.match == null
                     val name = BumpSoccerDuelText.displayName(user.displayName)
-                    GroupRow(dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + 12.dp, minHeight = 56.dp) {
+                    // 〔판 14 · CONTRACT-GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 줄째 흐리게 · 부제 '이 게임 못 함' · [신청] 꺼짐(스토어가 맨 뒤로 보낸다).
+                    GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true && locked == null), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + 12.dp, minHeight = 56.dp) {
                         PersonAvatar(name, user.id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
                         Column(Modifier.weight(1f).padding(start = 12.dp).semantics(mergeDescendants = true) { }) {
                             Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1)
@@ -431,7 +452,7 @@ internal fun BumpSoccerDuelLobbyBottom(facts: BumpSoccerDuelFacts) {
 @Composable
 private fun InviteRow(
     row: BumpSoccerDuelInviteRow, nowMs: Double, incoming: Boolean, enabled: Boolean, isWorking: Boolean,
-    onPrimary: () -> Unit, onSecondary: () -> Unit,
+    onPrimary: () -> Unit, onSecondary: () -> Unit, blockReason: String? = null,
 ) {
     val colors = AingTheme.colors
     val peer = row.peer
@@ -443,13 +464,24 @@ private fun InviteRow(
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp).semantics(mergeDescendants = true) { }) {
                 Text(BumpSoccerDuelPhoneText.nameWithDevice(name, peer?.platform), style = rowTitleStyle(), color = colors.label, maxLines = 1)
                 Text(BumpSoccerDuelPhoneText.inviteLine(row.stake, left), style = rowSubtitleStyle(), color = colors.label2)
+                if (incoming && blockReason != null) {
+                    Row(
+                        Modifier.padding(top = 2.dp).testTag(BumpSoccerDuelTags.inviteBlocked(row.matchId)),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        com.yehsung.aingcheck.ui.icons.AingIcon(com.yehsung.aingcheck.ui.icons.AppIcon.LockFill, contentDescription = null, size = 12.dp, tint = colors.label2)
+                        Text(blockReason, style = rowSubtitleStyle(), color = colors.label2, maxLines = 2)
+                    }
+                }
             }
             if (incoming) {
                 PillButton(BumpSoccerDuelText.decline, kind = PillKind.Gray, size = PillSize.Sm, enabled = !isWorking,
                     modifier = Modifier.testTag(BumpSoccerDuelTags.decline(row.matchId)), onClick = onSecondary)
-                Spacer(Modifier.width(8.dp))
-                PillButton(BumpSoccerDuelText.accept, kind = if (enabled) PillKind.Filled else PillKind.Gray, size = PillSize.Sm, enabled = enabled,
-                    modifier = Modifier.testTag(BumpSoccerDuelTags.accept(row.matchId)), onClick = onPrimary)
+                if (blockReason == null) {
+                    Spacer(Modifier.width(8.dp))
+                    PillButton(BumpSoccerDuelText.accept, kind = if (enabled) PillKind.Filled else PillKind.Gray, size = PillSize.Sm, enabled = enabled,
+                        modifier = Modifier.testTag(BumpSoccerDuelTags.accept(row.matchId)), onClick = onPrimary)
+                }
             } else {
                 PillButton(BumpSoccerDuelText.cancel, kind = PillKind.Gray, size = PillSize.Sm, enabled = enabled,
                     modifier = Modifier.testTag(BumpSoccerDuelTags.CANCEL_OUTGOING), onClick = onSecondary)

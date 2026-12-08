@@ -44,7 +44,7 @@ class BumpSoccerPracticeModel(
     var goalSerial: Long by mutableLongStateOf(0)
         private set
 
-    /** 그룹 게임 잠금 까닭(nil = 열림). 조립이 내 막힘(`blocked_games` ∋ bump_soccer · 스위치)에 잇는다. */
+    /** 그룹 게임 잠금 까닭(null = 열림). 조립이 판 14 GameBlocks 의 `bump_soccer` 키(GamesStore.groupLockReason)에 잇는다 — 새 판 시작만 막는다. */
     var lockReason: () -> String? = { null }
 
     private var lastFrameNanos: Long? = null

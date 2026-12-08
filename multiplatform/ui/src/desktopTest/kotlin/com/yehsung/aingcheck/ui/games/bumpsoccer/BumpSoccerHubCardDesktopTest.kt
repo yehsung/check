@@ -31,7 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.session.app.AppConfig
-import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -62,7 +62,7 @@ class BumpSoccerHubCardDesktopTest {
         const val W = 390
         const val CARD_H = 140
         const val HUB_H = 1_700
-        val LOCK = BumpSoccerLock.text(listOf("콩이네"))
+        val LOCK = GameBlockText.reason(listOf("콩이네"))
     }
 
     private val now = SwiftDate(1_789_621_500.0)
@@ -136,14 +136,14 @@ class BumpSoccerHubCardDesktopTest {
         waitForIdle()
         val open = texts()
         assertTrue(BumpSoccerPhoneText.title in open && BumpSoccerPhoneText.cardSubtitle in open, "열린 카드 글: $open")
-        assertFalse(BumpSoccerLock.badge in open, "열린 카드에 '잠김'이 있다: $open")
+        assertFalse(GameBlockText.lockedBadge in open, "열린 카드에 '잠김'이 있다: $open")
         onNodeWithTag(GamesHubTags.BUMP_SOCCER).assertIsEnabled().performClick()
         assertEquals(listOf<GamesDestination>(GamesDestination.BumpSoccer), opened)
 
         locked = true
         waitForIdle()
         val shut = texts()
-        assertTrue(BumpSoccerLock.badge in shut && LOCK in shut, "막힌 카드에 '잠김' · 까닭이 없다: $shut")
+        assertTrue(GameBlockText.lockedBadge in shut && LOCK in shut, "막힌 카드에 '잠김' · 까닭이 없다: $shut")
         assertTrue(BumpSoccerPhoneText.title in shut && BumpSoccerPhoneText.cardSubtitle in shut, "막힌 카드도 제목 · 부제는 그대로: $shut")
         onNodeWithTag(GamesHubTags.BUMP_SOCCER).assertIsNotEnabled().performClick()
         assertEquals(1, opened.size, "막힌 카드가 열렸다")

@@ -7,7 +7,7 @@
 //   · 정지(앱 내림 · 창 초점 잃음 · 머리 단추) — 누르고 있던 이동 · 겨눔을 놓는다. 이어하기는 3-2-1 뒤.
 //   · 그만두기 · 뒤로 = 그때까지 깬 판으로 결과(quittingKeepsTheScore = true).
 //   · 이어하기 자리(6 · 11 · 16) 저장 `aing.minigame.tank.checkpoint.<uid>` · 내 최고 `aing.minigame.tank.best.<uid>` — 로그아웃 때 지운다.
-//   · 그룹 잠금(`tank`)은 자리만(늘 열림) — 그룹 게임 막기 배선이 들어올 때 [lockReason] 을 실제 막힘에 잇는다.
+//   · 그룹 잠금(`tank`) — 조립이 [lockReason] 을 판 14 GameBlocks 의 `tank` 키에 잇는다(스위치 꺼짐이면 늘 열림). 도는 판은 끝까지([entryLock]).
 package com.yehsung.aingcheck.core.stores.tank
 
 import androidx.compose.runtime.getValue
@@ -66,10 +66,13 @@ class TankPlayModel(
     private val prefs: KeyValueStore? = null,
     private val userID: () -> String? = { null },
     private val seed: () -> ULong = { Random.nextLong().toULong() or 1uL },
-    /** 그룹 잠금 까닭(null = 열림). 지금은 자리만 — 그룹 게임 막기 배선이 들어올 때 `tank` 키의 실제 막힘에 잇는다. */
+    /** 그룹 잠금 까닭(null = 열림). 조립이 `tank` 키의 실제 막힘(GamesStore.groupLockReason)에 잇는다 — 새 판 시작만 막는다. */
     val lockReason: () -> String? = { null },
 ) {
     enum class Phase { ready, playing, paused, countdown, result }
+
+    /** 〔판 14 · CONTRACT-GGL §4-3〕 게임 탭 카드 잠금 — 도는 판(판 · 정지 · 3-2-1)이 있으면 열어 둔다(하던 판은 끝까지), 아니면 [lockReason]. */
+    val entryLock: String? get() = if (phase == Phase.ready || phase == Phase.result) lockReason() else null
 
     /** 지금 읽고 쓰는 계정(이어하기 · 최고 저장 칸의 꼬리). 로그아웃 때 이 계정의 칸을 지운다. */
     private var boundUser: String? = userID()

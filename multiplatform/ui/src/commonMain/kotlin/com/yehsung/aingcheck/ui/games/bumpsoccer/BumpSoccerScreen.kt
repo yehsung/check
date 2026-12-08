@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerBackdrop
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerPracticeLevel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerButton
-import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
@@ -467,6 +466,6 @@ fun BumpSoccerLockBadge(reason: String) {
     val colors = AingTheme.colors
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         AingIcon(AppIcon.LockFill, contentDescription = null, size = 12.dp, tint = colors.label2)
-        Text("${BumpSoccerLock.badge} · $reason", style = rowSubtitleStyle(), color = colors.label2, maxLines = 2)
+        Text("${com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lockedBadge} · $reason", style = rowSubtitleStyle(), color = colors.label2, maxLines = 2)
     }
 }

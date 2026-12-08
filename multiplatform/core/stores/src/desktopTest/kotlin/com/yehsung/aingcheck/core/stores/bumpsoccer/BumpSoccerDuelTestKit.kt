@@ -107,6 +107,10 @@ internal class BsdServer(val clock: BsdClock, val seed: Long = 20_261_207, liveT
     var otherDeviceFor: Set<String> = emptySet()
     var framesOff = false
     var challengeRefusal: String? = null
+    /** 〔판 14〕 수락(p_accept=true) 거절 이름(`game_blocked` · `target_game_blocked`). 거절(decline)은 늘 받는다(§4-2). */
+    var respondRefusal: String? = null
+    /** 〔판 14〕 로비 사람 줄을 바꿔 싣는다(부르는 사람 → 줄들) — `game_blocked` 칸 시험. null = 둘(A · B) 그대로. */
+    var usersFor: ((String) -> List<Map<String, Any?>>)? = null
     var match: Match? = null
         private set
     var requestCount = 0
@@ -171,7 +175,7 @@ internal class BsdServer(val clock: BsdClock, val seed: Long = 20_261_207, liveT
             }
             if (m.status == "active" && (m.challenger == caller || m.opponent == caller)) active = m.id
         }
-        val users = listOf(BSD_A, BSD_B).filter { it != caller }.map {
+        val users = usersFor?.invoke(caller) ?: listOf(BSD_A, BSD_B).filter { it != caller }.map {
             mapOf("id" to it, "display_name" to if (it == BSD_A) "도전자" else "받는사람", "character" to "fox", "capable" to true,
                 "is_working" to false, "in_match" to false)
         }
@@ -187,6 +191,7 @@ internal class BsdServer(val clock: BsdClock, val seed: Long = 20_261_207, liveT
         val m = match
         if (m == null || m.id != id?.lowercase() || m.opponent != caller) return mapOf("status" to "not_found")
         if (m.status != "pending") return mapOf("status" to "not_pending", "state" to state(caller, now))
+        if (accept) respondRefusal?.let { return mapOf("status" to it) }
         if (!accept) {
             m.status = "declined"
             return mapOf("status" to "ok", "state" to state(caller, now))

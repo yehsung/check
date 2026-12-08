@@ -18,6 +18,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankConst
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankEngine
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScreen
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -339,6 +340,26 @@ class TankScreenDesktopTest {
     }
 
     // MARK: 렌더(사람이 본다)
+
+    /** 〔판 14 · 탱크 합침〕 그룹이 탱크를 막았을 때 게임 탭 카드(자물쇠 · '잠김' · 까닭 · 흐림) — 두 모드는 색만 다르다. */
+    @Test
+    fun rendersLockedHubCardInBothModes() {
+        val out = DesktopSnapshots.outDir()
+        val reason = "구름 그룹이 막아 둔 게임이에요"
+        val imgs = listOf(false, true).map { dark ->
+            DesktopSnapshots.render(W, CARD_H) {
+                AingTheme(dark = dark) {
+                    Box(Modifier.width(W.dp).background(AingTheme.colors.background).padding(16.dp)) {
+                        TankHubCard(GamesHubTank(lockReason = { reason }), {}, Modifier)
+                    }
+                }
+            }
+        }
+        DesktopSnapshots.writePng(imgs[0], File(out, "tank-card-locked-light.png"))
+        DesktopSnapshots.writePng(imgs[1], File(out, "tank-card-locked-dark.png"))
+        assertFalse(SnapshotCompare.diff(imgs[0], imgs[1]).identical, "잠긴 카드: 두 모드가 같은 픽셀")
+    }
+
 
     @Test
     fun rendersFourScenesInBothModesWithAndWithoutArt() {

@@ -10,7 +10,7 @@
 //  ④ 판 밖 폴링은 화면이 보이고 안 가려졌을 때만(로비 20초 · 보낸 신청 3초). 판 중 조회는 판 루프가 한다.
 //  ⑤ 창 밖 표면(게임 탭 점 · 알림 · 배너)은 [visibleInvites] 하나만 읽는다. 문이 닫히면 비어 있다.
 //  ⑥ 문(능력 협상) — 서버 `bump_soccer_android_min_build()` ≤ 이 앱 versionCode 일 때만 [doorOpen].
-//  ⑦ 문구는 [BumpSoccerDuelText] 한 곳. 그룹 게임 막기 까닭은 [groupGameBlockLine](연습 잠금 [BumpSoccerLock.reason] 과 같은 값).
+//  ⑦ 문구는 [BumpSoccerDuelText] 한 곳. 그룹 게임 막기는 [gameBlockHook](판 14 공용 문 — 거절 글을 내 그룹 이름으로 바꾸고 막힘을 다시 읽는다).
 //
 // Kotlin 이식(언덕 · 줄다리기 Kotlin 스토어와 같다): Swift `@MainActor` = [scope] 한 곳 · `Task {}` = [scope] launch · `@Observable` = mutableStateOf ·
 // `weak var host` = 강한 참조(세대로 늦은 응답을 버린다). 세션(LockstepSession)은 클래스라 맥의 `var current = session; …; session = current` 가 필요 없다.
@@ -19,6 +19,11 @@ package com.yehsung.aingcheck.core.stores.bumpsoccer
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
+import com.yehsung.aingcheck.core.stores.games.GameBlockHook
+import com.yehsung.aingcheck.core.stores.games.localBlock
+import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import com.yehsung.aingcheck.core.foundation.platform.LogLevel
 import com.yehsung.aingcheck.core.foundation.platform.Logger
 import com.yehsung.aingcheck.core.net.AuthErrorDisposition
@@ -178,8 +183,19 @@ class BumpSoccerDuelStore(
         internal set
     var ranking: BumpSoccerDuelRankingResponse? by mutableStateOf(null)
         internal set
-    var notice: String? by mutableStateOf(null)
-        internal set
+    /** 〔판 14 · 그룹 게임 잠그기〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 받은 신청 수락 막기). 없으면 판 13 그대로. */
+    var gameBlockHook: GameBlockHook? = null
+
+    private var noticeText: String? by mutableStateOf(null)
+
+    /** 안내 한 줄. 〔판 14〕 서버 `game_blocked` 글은 쓰는 순간 내 그룹 이름으로 바뀌고 막힘을 다시 읽는다(언덕 · 다른 게임과 같은 문). */
+    var notice: String?
+        get() = noticeText
+        internal set(value) { noticeText = gameBlockHook.resolveNotice(GameBlockKeys.bumpSoccer, value) }
+
+    /** 〔판 14 · CONTRACT-GGL §4-2〕 수락하다 서버가 `game_blocked` 로 거절한 받은 신청(소문자 id) — 그 카드는 까닭 + [거절]만 그린다. */
+    var acceptRefusedIDs: Set<String> by mutableStateOf(emptySet())
+        private set
     var isWorking: Boolean by mutableStateOf(false)
         internal set
     var updateRequired: Boolean by mutableStateOf(false)
@@ -248,9 +264,6 @@ class BumpSoccerDuelStore(
 
     /** 화면 켜 두기 붙들기 신호(값이 바뀔 때만 — 맥 App Nap 자리). */
     var onHoldingActivityChange: ((Boolean) -> Unit)? = null
-
-    /** 그룹 게임 막힘 까닭 한 줄(연습 잠금 [BumpSoccerLock.reason] 과 같은 값). null = 모름 · 막힘 없음. */
-    var groupGameBlockLine: () -> String? = { null }
 
     // MARK: 시험 손잡이
 
@@ -432,7 +445,18 @@ class BumpSoccerDuelStore(
         }
     val hasIncomingInvite: Boolean get() = visibleInvites.isNotEmpty()
     val outgoing: BumpSoccerDuelInviteRow? get() = lobby?.me?.outgoing
-    val visibleUsers: List<BumpSoccerDuelUserRow> get() = (lobby?.users ?: emptyList()).filter { !hiddenPeerIDs.contains(it.id.lowercase()) }
+    val visibleUsers: List<BumpSoccerDuelUserRow>
+        get() = (lobby?.users ?: emptyList()).filter { !hiddenPeerIDs.contains(it.id.lowercase()) }
+            .sortedBy { it.gameBlocked == true } // 〔판 14 · §6-1〕 이 게임을 못 하는 사람은 빼지 않고 맨 뒤로(나머지 차례는 서버 그대로)
+
+    /**
+     * 〔판 14 · 그룹 게임 잠그기〕 받은 신청 카드의 막힘 까닭 — 내 그룹이 축구를 막은 줄 알면(조립 문) 그 까닭, 이 신청을 수락하다 서버가 `game_blocked` 로
+     * 거절했으면 그 한 줄. 있으면 카드는 까닭 + [거절]만(수락은 서버가 어차피 막는다). 스위치가 꺼졌으면 늘 null(판 13 그대로).
+     */
+    fun inviteBlockReason(matchID: String): String? {
+        gameBlockHook.localBlock(GameBlockKeys.bumpSoccer)?.let { return it }
+        return if (matchID.lowercase() in acceptRefusedIDs) GameBlockText.blockedFallback else null
+    }
 
     /** 판돈 목록 — 서버 값 그대로(처음 `[0]`). 다툼 잠금이면 0 만. */
     val stakes: List<Long>
@@ -444,9 +468,6 @@ class BumpSoccerDuelStore(
 
     /** 확성기 배너를 미룬다(카운트다운 · 판 중). */
     val defersMegaphoneBanner: Boolean get() = screen.let { it == BumpSoccerDuelScreen.countdown || it == BumpSoccerDuelScreen.playing }
-
-    /** `game_blocked` 응답의 내 쪽 한 줄(내 그룹 이름 — 모르면 이름 없는 줄). */
-    val gameBlockedLine: String? get() = groupGameBlockLine()
 
     /** 화면을 켜 두어야 하는가 — **이 기기가 두는** 진행 중 판이 있는 동안(준비 · 3-2-1 · 판 · 결과 기다림). */
     val holdsActivity: Boolean
@@ -590,7 +611,7 @@ class BumpSoccerDuelStore(
             doorOpen = false
         }
         if (status == BumpSoccerDuelStatus.updateRequired) updateRequired = true
-        val line = BumpSoccerDuelText.status(status, gameBlockedLine)
+        val line = BumpSoccerDuelText.status(status)
         if (line != null) notice = line else if (status == BumpSoccerDuelStatus.ok) notice = null
     }
 
@@ -816,9 +837,12 @@ class BumpSoccerDuelStore(
 
     /** 받은 신청 수락 · 거절. 수락이면 화면을 연다(배너 · 알림 경로도 이것 하나). */
     suspend fun respond(matchID: String, accept: Boolean) {
+        // 〔판 14〕 막힌 줄 아는 축구 신청은 수락을 보내지 않는다 — 까닭 한 줄(카드도 [거절]만 그린다). [거절]은 늘 간다(§4-2).
+        if (accept) inviteBlockReason(matchID)?.let { notice = it; return }
         val platform = platformName
         val response = act { service, token -> service.bumpSoccerRespond(token, matchID, accept, platform) }
         if (accept && response?.status == BumpSoccerDuelStatus.ok) openWindow()
+        if (accept && response?.status == BumpSoccerDuelStatus.gameBlocked) acceptRefusedIDs = acceptRefusedIDs + matchID.lowercase()
         loadLobby(users = false)
     }
 
@@ -1203,6 +1227,7 @@ class BumpSoccerDuelStore(
         lobby = null
         ranking = null
         notice = null
+        acceptRefusedIDs = emptySet()
         isWorking = false
         updateRequired = false
         serverMissing = false

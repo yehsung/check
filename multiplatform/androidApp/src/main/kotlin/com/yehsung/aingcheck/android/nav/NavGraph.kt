@@ -410,11 +410,11 @@ private fun NavGraphBuilder.gamesGraph(
             open = openGame,
             onOpenShop = { open(Dest.Shop) },
             onOpenRankings = { navigator.selectTab(AingTab.RANKINGS) },
-            // 박치기 축구 카드(폰만). 그룹 잠금 까닭은 연습 모델 한 곳에서 읽는다(지금 자리만 — 판 14 합칠 때 실제 막힘에 잇는다).
+            // 박치기 축구 카드(폰만). 〔판 14〕 그룹 잠금 = 1:1 키 bump_soccer(하던 1:1 판이 있거나 연습 판이 남아 있으면 열림 — §4-3).
             // 1:1 칩(받은 신청 N건 · 대국 중)은 서버 문이 열렸을 때만(GamesHubBumpSoccer.duelChip — 닫히면 배지와 같이 숨는다).
-            bumpSoccer = remember { GamesHubBumpSoccer(lockReason = { app.bumpSoccerPractice.lockReason() }, chip = { GamesHubBumpSoccer.duelChip(p.games) }) },
-            // 아잉 탱크 카드(폰만). 그룹 잠금 까닭은 탱크 모델 한 곳에서 읽는다(지금 자리만).
-            tank = remember { com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(lockReason = { app.tankPlay.lockReason() }) },
+            bumpSoccer = remember { GamesHubBumpSoccer(lockReason = { if (app.bumpSoccerPractice.isActive) null else p.games.groupLock(com.yehsung.aingcheck.core.stores.games.GamesBusyGame.bumpSoccer) }, chip = { GamesHubBumpSoccer.duelChip(p.games) }) },
+            // 아잉 탱크 카드(폰만). 〔판 14〕 그룹 잠금 = `tank` 키(도는 판이 있으면 열림 — TankPlayModel.entryLock).
+            tank = remember { com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(lockReason = { app.tankPlay.entryLock }) },
         )
     }
     shellScreen<Dest.Tank> {

@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerBackdrop
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerPracticeLevel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerButton
-import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerLock
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPose
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeText
@@ -71,7 +71,7 @@ class BumpSoccerScreenDesktopTest {
         val m = BumpSoccerPracticeModel(null) { SEED }
         when (shot) {
             Shot.lobby -> Unit
-            Shot.locked -> m.lockReason = { BumpSoccerLock.text(listOf("콩이네")) }
+            Shot.locked -> m.lockReason = { GameBlockText.reason(listOf("콩이네")) }
             Shot.result -> {
                 m.start(BumpSoccerPracticeLevel.hard)
                 var guard = 0

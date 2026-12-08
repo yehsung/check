@@ -41,6 +41,10 @@ struct GamesTab: View {
                         .padding(.top, 12)
                     mahjongCard
                         .padding(.top, 12)
+                    yutCard
+                        .padding(.top, 12)
+                    tugCard
+                        .padding(.top, 12)
                     // 언덕 드라이브 1:1 — **서버 문(`hill_duel_ios_min_build`)이 열렸을 때만** 선다(능력 협상 ⑥ · 맥 사이드바 문과 같은 규칙).
                     // 문이 닫혀 있으면 받은 신청 칩 · 탭 배지도 0 이다(코어 `visibleInvites` 가 문을 본다). 단 이 기기가 두는 판이 흐르는 동안은
                     // 문이 닫혀도 남긴다(판 화면으로 돌아갈 입구 — `showsHillDuelCard`).
@@ -76,6 +80,9 @@ struct GamesTab: View {
                 // 언덕 드라이브 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
                 await store.hillDuel.refreshDoor(force: true)
                 if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
+                // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다.
+                await store.yut.refreshAll()
+                await store.tug.refreshLobby()
             }
             .navigationDestination(for: GamesDestination.self) { destination in
                 switch destination {
@@ -117,6 +124,11 @@ struct GamesTab: View {
                 case .hillDuel:
                     // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `hillDuelScreenDidDisappear()` 가 돌고 페달이 풀린다).
                     GamesHillDuelScreen(store: store)
+                case .yut:
+                    // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `yutScreenDidDisappear()` 가 돈다).
+                    GamesYutScreen(store: store)
+                case .tug:
+                    GamesTugScreen(store: store)
                 }
             }
         }
@@ -533,6 +545,20 @@ struct GamesTab: View {
                  incoming: store.mahjong.visibleInvites.count, incomingTitle: GamesMahjongText.invitesTitle,
                  blockedBy: store.mahjongEntryBlock, groupLock: store.duelGroupLock(.mahjong), blocked: .mahjong, openHint: GamesMahjongPhoneText.cardOpenHint,
                  destination: .mahjong)
+    }
+
+    private var yutCard: some View {
+        duelCard(symbol: GamesYutPhoneText.entrySymbol, title: GamesYutPhoneText.title, subtitle: GamesYutPhoneText.cardSubtitle,
+                 incoming: store.yut.visibleInvites.count, incomingTitle: YutNoticeText.invitesTitle,
+                 blockedBy: store.yutEntryBlock, groupLock: store.duelGroupLock(.yut), blocked: .yut, openHint: GamesYutPhoneText.cardOpenHint,
+                 destination: .yut)
+    }
+
+    private var tugCard: some View {
+        duelCard(symbol: GamesTugPhoneText.entrySymbol, title: GamesTugPhoneText.title, subtitle: GamesTugPhoneText.cardSubtitle,
+                 incoming: store.tug.visibleInvites.count, incomingTitle: TugNoticeText.incomingHeading,
+                 blockedBy: store.tugEntryBlock, groupLock: store.duelGroupLock(.tug), blocked: .tug, openHint: GamesTugPhoneText.cardOpenHint,
+                 destination: .tug)
     }
 
     /// 아잉 언덕 드라이브 1:1 카드(맥 `HillDuelEntryIcon.symbol` 과 같은 그림 — 혼자 판 타일의 차 그림과 갈린다).

@@ -146,8 +146,8 @@ struct V1018AlkkagiPhoneTests {
         // 다른 일곱 입구(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 길건너 · 마작)가 모두 알까기 판을 본다(마작 입구는 마지막 줄 꼴).
         let ifForm = games.components(separatedBy: "ifhasLiveAlkkagiMatch{return.alkkagi}").count - 1
         let returnForm = games.components(separatedBy: "returnhasLiveAlkkagiMatch?.alkkagi:nil").count - 1
-        // 1:1 언덕 드라이브 입구(`hillDuelEntryBlock`)가 더해져 여덟이다.
-        #expect(ifForm + returnForm == 8, "여덟 입구 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
+        // 1:1 언덕 드라이브 입구(`hillDuelEntryBlock`) · 아잉 윷놀이 · 줄다리기 입구 둘이 더해져 열이다(1.0.25).
+        #expect(ifForm + returnForm == 10, "열 입구 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
         #expect(games.contains("+context.alkkagi.visibleIncomingInvites.count"), "탭 배지가 알까기 받은 신청을 안 센다")
         #expect(games.contains("ifisAlkkagiScreenVisible,hasLiveAlkkagiMatch{returntrue}"), "판 중 화면 꺼짐 방지가 알까기를 모른다")
         #expect(games.contains("context.alkkagi.presentWindow={[weakself]inself?.presentAlkkagiScreen()}"))

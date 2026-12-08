@@ -29,6 +29,10 @@ package enum GamesDestination: Hashable, Sendable {
     /// 아잉 언덕 드라이브 1:1 유령 경주(대표 #d_BUsrA9tavC4Q) — 로비 · 대기방 · 준비 · 3-2-1 · 판 · 결과 · 전적 · 순위를 **입구 하나**로 연다
     /// (화면이 코어 `screen` 으로 갈아 끼운다). 서버 문(`hill_duel_ios_min_build`)이 닫혀 있으면 카드가 서지 않는다.
     case hillDuel
+    /// 아잉 윷놀이(1:1 — 대표 #d_Z2rb2dQABrTX). 로비 · 방 · 연습 · 판 · 결과 · 순위를 **입구 하나**로 연다(화면이 `screen` 으로 갈아 끼운다).
+    case yut
+    /// 아잉 줄다리기(1:1 — 대표 #d_xuZ8pQuBpRUh). 로비 · 대기 · 카운트다운 · 20초 판 · 결과를 **입구 하나**로 연다.
+    case tug
 }
 
 /// 지금 **사람과의** 판을 들고 있는 게임 — 한 사람 한 판(B8)의 까닭을 화면이 말할 수 있게 하는 값.
@@ -60,6 +64,10 @@ package enum GamesBusyGame: String, Equatable, Sendable, CaseIterable {
     case mahjong
     /// 아잉 언덕 드라이브 1:1. 서버 `game__busy_users()` 가 언덕 1:1 진행 판까지 본다(hill_duel 초안 — 다른 1:1 과 같은 조각 치환) — 클라는 아홉 방향을 막는다.
     case hillDuel
+    /// 아잉 윷놀이. 서버 `game__busy_users()` 가 윷 방 · 판(joined · playing)까지 본다(윷 초안 — 마작과 같은 꼴). 방에 앉은 것도 바쁨이다.
+    case yut
+    /// 아잉 줄다리기. 서버 `game__busy_users()` 가 줄다리기 판(대기 · 진행)까지 본다(줄다리기 초안).
+    case tug
 
     /// 문구 표가 쓰는 짝(`ChessPhoneText.BusyGame`). 두 열거가 따로 있는 까닭: 이쪽은 **스토어 판정**이고
     /// 그쪽은 **문구 표**다(문구 표는 뷰·스토어를 모르는 자리라야 맥 스위트가 값으로 잰다). 옮기는 자리를
@@ -77,6 +85,8 @@ package enum GamesBusyGame: String, Equatable, Sendable, CaseIterable {
         case .alkkagi: return .alkkagi
         case .mahjong: return .mahjong
         case .hillDuel: return .hillDuel
+        case .yut: return .yut
+        case .tug: return .tug
         }
     }
 }
@@ -163,6 +173,10 @@ package final class GamesStore {
     /// 누름을 버린다(규칙 (10) — 출발 전 누름은 3-2-1 동안의 페달 값만). 손가락을 댄 채 3-2-1 로 넘어가면 그 손가락은 '누름'을 다시 내지 않는다
     /// (맥 키는 누른 채면 되풀이되지만 손가락은 한 번뿐) — 그래서 판 화면이 매 장 `syncHillDuelPedals()` 로 쥔 페달을 다시 건넨다.
     @ObservationIgnored package private(set) var hillDuelHeldPedals: Set<GamesHillPedal> = []
+    /// 아잉 윷놀이 화면(로비 · 방 · 연습 · 판 · 결과)이 떠 있다.
+    package private(set) var isYutScreenVisible = false
+    /// 아잉 줄다리기 화면(로비 · 대기 · 카운트다운 · 판 · 결과)이 떠 있다.
+    package private(set) var isTugScreenVisible = false
     /// 방장이 방을 떠나려 한다 — 화면이 띄울 "방이 닫혀요" 확인(`rummyDepartureAllowed`).
     package private(set) var rummyDeparturePrompt: RummyCloseDecision?
     /// 수락하면 원래 가려던 곳으로 가는 일.
@@ -194,9 +208,11 @@ package final class GamesStore {
     /// 폰의 확성기·생일 선물이 통째로 멎는다. 내 판이 흐르는 동안 다른 탭에 있으면 배너를 보는 것이 맞다(체스와 같은 대접).
     package var isAnyMatchScreenVisible: Bool {
         if isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible
-            || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible { return true }
+            || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible || isYutScreenVisible || isTugScreenVisible { return true }
         // 언덕 드라이브 1:1: 3-2-1 · 달리는 동안은 다른 탭에 있어도 미룬다(코어 `defersMegaphoneBanner` — 줄다리기 폰과 같은 대접).
         if context.hillDuel.defersMegaphoneBanner { return true }
+        // 아잉 줄다리기: 카운트다운 · 20초 판(연습 포함)이 도는 동안은 다른 탭에서도 미룬다(박자를 덮지 않게 — 코어 `defersMegaphoneBanner`).
+        if context.tug.defersMegaphoneBanner { return true }
         // 아잉 마작: 이 기기가 연 판을 두는 중이면 다른 탭에서도 미룬다(코어 `defersMegaphoneBanner` — 연습판 · 이 기기 판만, 큐브와 같은 대접).
         if context.mahjong.defersMegaphoneBanner { return true }
         let rummy = context.rummy
@@ -354,6 +370,9 @@ package final class GamesStore {
             guard !match.otherDevice else { return }
             self?.presentHillDuelScreen()
         }
+        // 아잉 윷놀이 · 줄다리기: 판이 서면(이 기기 · 같은 계정 맥) 코어가 부른다. 앱이 앞에 있을 때만 화면을 쌓는다.
+        context.yut.presentWindow = { [weak self] in self?.presentYutScreen() }
+        context.tug.presentWindow = { [weak self] in self?.presentTugScreen() }
         // 방 화면을 떠나는 길은 이 문 하나를 지난다(탭 막대 · 푸시 · 딥링크 · 위젯 · 탭 재선택).
         context.router.departureGuard = { [weak self] resume in self?.rummyDepartureAllowed(resume: resume) ?? true }
         // 방 화면이 설 때만 방 하트비트를 돌린다(`rummyScreenDidAppear`) — 어느 길로 화면 밖에 앉게 됐든(앱을 다시 켬 · 다른 게임 화면이 덮음) 모르는 사이 판돈이 걷히지 않는다.
@@ -494,6 +513,30 @@ package final class GamesStore {
         } else {
             mahjong.refreshLobbyIfStale()
         }
+        // 아잉 윷놀이: 화면이 보이면 가림을 풀고(폴링 · 연습판 컴퓨터) 신호 동기화 한 번, 안 보이면 가벼운 로비.
+        let yut = context.yut
+        if isYutScreenVisible {
+            if yut.isWindowVisible {
+                yut.windowOcclusionDidChange(visible: true)
+            } else {
+                yut.windowDidShow()
+            }
+            yut.handleSignal()
+        } else {
+            yut.refreshLobbyIfStale()
+        }
+        // 아잉 줄다리기: 같은 꼴(가림을 풀면 폴링이 다시 돈다).
+        let tug = context.tug
+        if isTugScreenVisible {
+            if tug.isWindowVisible {
+                tug.windowOcclusionDidChange(visible: true)
+            } else {
+                tug.windowDidShow()
+            }
+            tug.handleSignal()
+        } else {
+            tug.refreshLobbyIfStale()
+        }
         hillDuelDidBecomeActive()
     }
 
@@ -588,6 +631,13 @@ package final class GamesStore {
         if isMahjongScreenVisible, context.mahjong.isWindowVisible {
             context.mahjong.windowOcclusionDidChange(visible: false)
         }
+        // 아잉 윷놀이 · 줄다리기도 가림이다(폴링만 쉰다 — 서버 판은 서버 시계로 흐른다).
+        if isYutScreenVisible, context.yut.isWindowVisible {
+            context.yut.windowOcclusionDidChange(visible: false)
+        }
+        if isTugScreenVisible, context.tug.isWindowVisible {
+            context.tug.windowOcclusionDidChange(visible: false)
+        }
         // 언덕 드라이브 1:1 도 **가림**이다(로비 폴링만 쉰다 — 결과 카드는 접지 않는다). ★ 판은 멈추지 않는다: iOS 가 판 루프를 재우면 보고가 끊기고
         // 서버가 15초 침묵으로 내 패(disconnect)로 닫는다 — 화면이 판 중에 그 사실을 말한다(`GamesHillDuelText.leaveWarning`). 페달은 놓는다.
         releaseHillDuelPedals()
@@ -613,6 +663,8 @@ package final class GamesStore {
         isHillDuelScreenVisible = false
         pendingHillDuelPresentID = nil
         hillDuelHeldPedals = []
+        isYutScreenVisible = false
+        isTugScreenVisible = false
         mahjongDismissedMatchID = nil
         rummyFinalBoardMatchID = nil
         rummyDeparturePrompt = nil
@@ -709,7 +761,8 @@ package final class GamesStore {
     package var badgeCount: Int {
         gomokuIncomingCount + context.rummy.incomingInvites.count + context.reversi.visibleIncomingInvites.count
             + context.crossyDuel.visibleIncomingInvites.count + context.alkkagi.visibleIncomingInvites.count
-            + context.mahjong.visibleInvites.count + context.hillDuel.visibleInvites.count
+            + context.mahjong.visibleInvites.count + context.yut.visibleInvites.count + context.tug.visibleInvites.count
+            + context.hillDuel.visibleInvites.count
     }
 
     /// 만료 안 된 받은 오목 신청 수(오목 카드의 재료).
@@ -841,6 +894,22 @@ package final class GamesStore {
         return mahjong.lobbyRoom != nil
     }
 
+    /// 아잉 윷놀이 자리(사람끼리뿐 — 연습은 서버 판이 아니다). 판 중만이 아니라 **방에 앉은 것**도 센다 — 서버 `game__busy_users()` 가
+    /// 윷 방 joined 를 바쁨으로 보므로(마작과 같다) 방에 앉은 채 다른 게임을 신청하면 busy 로 돌아온다. 같은 계정 다른 기기의 방 · 판도 로비가 말한다.
+    package var hasLiveYutMatch: Bool {
+        let yut = context.yut
+        if let match = yut.match, !match.isFinished, !match.isClosedRoom, match.mySeat != nil || match.isForming { return true }
+        guard let me = yut.lobby?.me else { return false }
+        return me.activeMatchId != nil || me.room != nil
+    }
+
+    /// 아잉 줄다리기 진행 판(대기 · 카운트다운 · 판 — 연습판은 서버 판이 아니다). 같은 계정 다른 기기의 판은 로비 `active_match_id` 가 말한다.
+    package var hasLiveTugMatch: Bool {
+        let tug = context.tug
+        if let match = tug.match, !match.isPractice, !match.isFinished { return true }
+        return tug.lobby?.me?.activeMatchId != nil
+    }
+
     /// **AI 연습 판**이 지금 진행 중인가(끝난 판은 아니다). 서버는 이 판을 볼 수 없다(행이 없다 — `game__busy_users` 가 모른다).
     /// 코어 `challenge`·`respond` 에는 AI 가드가 없어 1:1 판이 서는 순간 `match` 관찰자가 AI 판을 **문구 없이 버린다**(1:1 이 이긴다) —
     /// 신청은 `GamesReversiChallengeGate`(내 판이 있으면 닫힘)가 막고, 받은 신청 수락은 화면이 먼저 묻는다(체스 로봇 판과 같은 규약).
@@ -860,6 +929,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -874,6 +945,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -887,6 +960,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -900,6 +975,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -913,6 +990,8 @@ package final class GamesStore {
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -925,6 +1004,8 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveAlkkagiMatch { return .alkkagi }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -937,6 +1018,8 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
@@ -949,10 +1032,40 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
+        if hasLiveYutMatch { return .yut }
+        if hasLiveTugMatch { return .tug }
         return hasLiveHillDuelMatch ? .hillDuel : nil
     }
 
-    /// 언덕 드라이브 1:1 입구 막기 — 다른 여덟 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 신청 · 수락에서 `game__busy_users` 로 막는다).
+    /// 아잉 윷놀이 입구 막기 — 다른 열 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 방 만들기 · 참가 · 시작에서 막는다).
+    package var yutEntryBlock: GamesBusyGame? {
+        if hasLiveGomokuMatch { return .gomoku }
+        if hasLiveChessMatch { return .chess }
+        if hasLiveTetrisMatch { return .tetris }
+        if hasLiveRummyMatch { return .rummy }
+        if hasLiveReversiMatch { return .reversi }
+        if hasLiveCrossyDuelMatch { return .crossyDuel }
+        if hasLiveAlkkagiMatch { return .alkkagi }
+        if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveTugMatch { return .tug }
+        return hasLiveHillDuelMatch ? .hillDuel : nil
+    }
+
+    /// 아잉 줄다리기 입구 막기 — 다른 열 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 신청 · 수락에서 막는다).
+    package var tugEntryBlock: GamesBusyGame? {
+        if hasLiveGomokuMatch { return .gomoku }
+        if hasLiveChessMatch { return .chess }
+        if hasLiveTetrisMatch { return .tetris }
+        if hasLiveRummyMatch { return .rummy }
+        if hasLiveReversiMatch { return .reversi }
+        if hasLiveCrossyDuelMatch { return .crossyDuel }
+        if hasLiveAlkkagiMatch { return .alkkagi }
+        if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        return hasLiveHillDuelMatch ? .hillDuel : nil
+    }
+
+    /// 언덕 드라이브 1:1 입구 막기 — 다른 열 판 중 하나가 흐르면 그 까닭을 먼저 말한다(서버도 신청 · 수락에서 `game__busy_users` 로 막는다).
     package var hillDuelEntryBlock: GamesBusyGame? {
         if hasLiveGomokuMatch { return .gomoku }
         if hasLiveChessMatch { return .chess }
@@ -961,7 +1074,9 @@ package final class GamesStore {
         if hasLiveReversiMatch { return .reversi }
         if hasLiveCrossyDuelMatch { return .crossyDuel }
         if hasLiveAlkkagiMatch { return .alkkagi }
-        return hasLiveMahjongSeat ? .mahjong : nil
+        if hasLiveMahjongSeat { return .mahjong }
+        if hasLiveYutMatch { return .yut }
+        return hasLiveTugMatch ? .tug : nil
     }
 
     /// 언덕 드라이브 1:1 진행 판(사람끼리뿐 — 연습이 없다). 들고 있는 안 끝난 판, 아니면 서버가 말한 진행 판 id(같은 계정 맥의 판 포함).
@@ -1005,6 +1120,8 @@ package final class GamesStore {
         case .alkkagi: return GameBlockKey.alkkagi
         case .mahjong: return GameBlockKey.mahjong
         case .hillDuel: return GameBlockKey.hill
+        case .yut: return GameBlockKey.yut
+        case .tug: return GameBlockKey.tug
         }
     }
 
@@ -1033,6 +1150,9 @@ package final class GamesStore {
         case .alkkagi: return hasLiveAlkkagiMatch
         case .mahjong: return hasLiveMahjongSeat || context.mahjong.practice != nil
         case .hillDuel: return hasLiveHillDuelMatch
+        // 윷놀이 · 줄다리기: 사람 판(방 자리 포함) 또는 컴퓨터 연습판이 흐르면 열어 둔다(안드로이드 판 14 '판단한 곳' 4번).
+        case .yut: return hasLiveYutMatch || context.yut.practice != nil
+        case .tug: return hasLiveTugMatch || (context.tug.match.map { $0.isPractice && !$0.isFinished } ?? false)
         }
     }
 
@@ -1126,6 +1246,11 @@ package final class GamesStore {
         // 카드 · 배지도 문이 열려야 선다). 20초 스로틀 · 문은 10분 스로틀.
         syncHillDuelHiddenPeers()
         context.hillDuel.refreshLobbyIfStale()
+        // 아잉 윷놀이 · 줄다리기도 받은 초대 · 내 방 · 진행 판 id 가 로비로 온다(코어 스로틀). 빠지면 카드 칩 · 탭 배지가 비고 다른 입구가 열려 있다.
+        syncYutHiddenPeers()
+        context.yut.refreshLobbyIfStale()
+        syncTugHiddenPeers()
+        context.tug.refreshLobbyIfStale()
     }
 
     /// 차단 거울: 메시지 탭의 차단 목록을 코어에 넘긴다(로비 사람 · 초대 · 공개 방이 코어에서 걸러진다 — 맥 `WorkTimerStore` 와 같은 길).
@@ -1543,6 +1668,28 @@ package final class GamesStore {
         }
     }
 
+    // MARK: 아잉 윷놀이
+
+    package var yut: YutStore { context.yut }
+
+    /// 차단 거울(맥 `WorkTimerStore` 의 `yut.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길).
+    package func syncYutHiddenPeers() {
+        let hidden = Set((context.links.messages?.hiddenBlockedPeerIDs ?? []).map { $0.lowercased() })
+        if context.yut.hiddenPeerIDs != hidden { context.yut.hiddenPeerIDs = hidden }
+    }
+
+    /// `isYutScreenVisible` 을 **먼저** 적는다 — 코어가 `presentWindow` 를 부르면 그 문이 "이미 보인다"를 봐야 화면을 또 쌓지 않는다.
+    package func yutScreenDidAppear() {
+        let store = context.yut
+        isYutScreenVisible = true
+        syncYutHiddenPeers()
+        if isAppActive {
+            store.windowDidShow()
+        } else {
+            Task { await store.refreshAll() }
+        }
+    }
+
     /// 화면을 떠났다. **떠나기는 기권이 아니다**(맥 창 닫기와 같다) — 진행 중 판은 계속 흐르고 판 루프가 보고도 낸다(앱이 앞에 있는 동안).
     /// 페달은 놓는다(`windowDidHide`). 끝난 판은 접는다(다시 들어오면 로비).
     package func hillDuelScreenDidDisappear() {
@@ -1589,6 +1736,63 @@ package final class GamesStore {
         router.selectedTab = .games
         router.popToRoot(.games)
         router.push(GamesDestination.hillDuel, on: .games)
+    }
+
+    /// 화면을 떠났다. **떠나기는 자리 비움이 아니다**(맥의 사용자 창 닫기와 다르다) — 진행 중 판은 서버가 15초마다 대신 두고(세 번이면 자리 비움),
+    /// 다시 들어오면 그 판이 선다. 끝난 판은 접고(다시 들어오면 로비), 연습판은 컴퓨터만 멈춘다.
+    package func yutScreenDidDisappear() {
+        guard isYutScreenVisible else { return }
+        isYutScreenVisible = false
+        let store = context.yut
+        store.windowDidHide()
+        store.windowDidClose(byUser: false)
+        if store.practice == nil, store.screen == .finished { store.backToLobby() }
+    }
+
+    private func presentYutScreen() {
+        guard isAppActive, context.session.isSignedIn, !isYutScreenVisible else { return }
+        let router = context.router
+        router.selectedTab = .games
+        router.popToRoot(.games)
+        router.push(GamesDestination.yut, on: .games)
+    }
+
+    // MARK: 아잉 줄다리기
+
+    package var tug: TugStore { context.tug }
+
+    /// 차단 거울(맥 `WorkTimerStore` 의 `tug.hiddenPeerIDs = blockHiddenPeerIDs` 와 같은 길).
+    package func syncTugHiddenPeers() {
+        let hidden = Set((context.links.messages?.hiddenBlockedPeerIDs ?? []).map { $0.lowercased() })
+        if context.tug.hiddenPeerIDs != hidden { context.tug.hiddenPeerIDs = hidden }
+    }
+
+    /// `isTugScreenVisible` 을 **먼저** 적는다. `windowDidShow()` 가 폴링 · 판 준비 보고 · 박자 고리의 문이다(앱이 active 일 때만).
+    package func tugScreenDidAppear() {
+        let store = context.tug
+        isTugScreenVisible = true
+        syncTugHiddenPeers()
+        if isAppActive {
+            store.windowDidShow()
+        } else {
+            Task { await store.refreshAll() }
+        }
+    }
+
+    /// 화면을 떠났다. **닫기는 기권이 아니다** — 진행 중 판은 계속 흐르고 보고도 간다. 끝난 판 · 연습판은 코어가 접는다(맥 창 닫기와 같다).
+    package func tugScreenDidDisappear() {
+        guard isTugScreenVisible else { return }
+        isTugScreenVisible = false
+        context.tug.windowDidHide()
+        context.tug.windowDidClose()
+    }
+
+    private func presentTugScreen() {
+        guard isAppActive, context.session.isSignedIn, !isTugScreenVisible else { return }
+        let router = context.router
+        router.selectedTab = .games
+        router.popToRoot(.games)
+        router.push(GamesDestination.tug, on: .games)
     }
 
     // MARK: 1:1 알까기(폰 1.0.18)
@@ -1901,6 +2105,10 @@ package final class GamesStore {
         if isAlkkagiScreenVisible, hasLiveAlkkagiMatch { return true }
         // 아잉 마작: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 수 5초 + 예비 — 화면이 꺼지면 자리 비움이 된다).
         if isMahjongScreenVisible, context.mahjong.phase == .playing { return true }
+        // 아잉 줄다리기: 카운트다운 · 20초 판(연습 포함)이 도는 동안 켠다 — 자동잠금이 닿으면 누른 기록 보고가 멎는다.
+        if context.tug.defersMegaphoneBanner { return true }
+        // 아잉 윷놀이: 화면이 떠 있고 판(연습판 포함)이 도는 동안 켠다(한 결정 15초 — 화면이 꺼지면 서버가 대신 두고 세 번이면 자리 비움).
+        if isYutScreenVisible, context.yut.screen == .playing { return true }
         guard let match = context.gomoku.match else { return false }
         if context.gomoku.isAIMatch { return !match.isFinished && isGomokuScreenVisible }
         return !match.isFinished

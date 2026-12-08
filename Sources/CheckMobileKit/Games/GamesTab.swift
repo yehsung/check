@@ -121,6 +121,8 @@ struct GamesTab: View {
             }
         }
         .environment(\.duelSafetyLinks, store.context.links)
+        // 〔1.0.25 · B06〕 알림으로 연 신청이 이미 끝났으면 한 줄.
+        .modifier(GamesDuelInviteNoticeOverlay(store: store))
         // 대국 중 화면 꺼짐 방지는 뷰가 쓰지 않는다 — 주인은 스토어 하나(`GamesStore.installIdleTimerSink`, init 에서 단다).
         .onAppear {
             store.hubDidAppear()

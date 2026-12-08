@@ -206,12 +206,14 @@ internal fun MissionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AingDimens.space3),
         ) {
-            Box(Modifier.size(30.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(8.dp)).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            // 〔새 디자인 2단계 · C09〕 아이콘 타일 없앰 — 맨 기호 22 `label3`(받은 줄은 근무 초록 그대로 — 다 했다는 뜻). 캐릭터 보상 줄은 초상 그대로.
+            val glyph = if (isClaimed) c.working else c.label3
+            Box(Modifier.size(30.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
                 if (portraitID != null) {
                     val art = rememberPortrait(portraitID)
-                    if (art != null) Image(art, contentDescription = null, modifier = Modifier.size(28.dp)) else AingIcon(icon, contentDescription = null, size = 17.dp, tint = tint)
+                    if (art != null) Image(art, contentDescription = null, modifier = Modifier.size(28.dp)) else AingIcon(icon, contentDescription = null, size = 22.dp, tint = glyph)
                 } else {
-                    AingIcon(icon, contentDescription = null, size = 17.dp, tint = tint)
+                    AingIcon(icon, contentDescription = null, size = 22.dp, tint = glyph)
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AingDimens.space1)) {

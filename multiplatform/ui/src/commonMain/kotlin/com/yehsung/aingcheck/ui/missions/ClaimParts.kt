@@ -92,17 +92,17 @@ fun MeClaimButton(amount: Long, inFlight: Boolean = false, enabled: Boolean = tr
             Modifier
                 .graphicsLayer { alpha = if (inFlight) 0.6f else 1f }
                 .defaultMinSize(minHeight = MeAchievementLayout.claimHeight)
-                .background(c.accentFill, CircleShape)
+                .background(c.accentTint, CircleShape) // 〔새 디자인 2단계 · C04〕 틴트 단추 — 채운 단추는 화면당 하나
                 .padding(horizontal = AingDimens.space3),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (inFlight) {
-                CircularProgressIndicator(Modifier.size(14.dp), color = c.onAccentFill, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(14.dp), color = c.accent, strokeWidth = 2.dp)
             } else {
-                Text(MeText.claimButton, style = MeType.footnote.copy(fontWeight = FontWeight.Bold), color = c.onAccentFill)
+                Text(MeText.claimButton, style = MeType.footnote.copy(fontWeight = FontWeight.Bold), color = c.accent)
                 RubyIcon(rememberRuby(14f), 14.dp)
-                Text(MeText.claimAmount(amount), style = MeType.footnote.copy(fontWeight = FontWeight.ExtraBold).digits(), color = c.onAccentFill)
+                Text(MeText.claimAmount(amount), style = MeType.footnote.copy(fontWeight = FontWeight.ExtraBold).digits(), color = c.accent)
             }
         }
     }
@@ -127,14 +127,14 @@ fun MeCharacterClaimButton(accessibility: String, inFlight: Boolean = false, ena
             Modifier
                 .graphicsLayer { alpha = if (inFlight) 0.6f else 1f }
                 .defaultMinSize(minHeight = MeAchievementLayout.claimHeight)
-                .background(c.accentFill, CircleShape)
+                .background(c.accentTint, CircleShape) // 〔새 디자인 2단계 · C04〕 틴트 단추 — 채운 단추는 화면당 하나
                 .padding(horizontal = AingDimens.space3),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (inFlight) {
-                CircularProgressIndicator(Modifier.size(14.dp), color = c.onAccentFill, strokeWidth = 2.dp)
+                CircularProgressIndicator(Modifier.size(14.dp), color = c.accent, strokeWidth = 2.dp)
             } else {
-                Text(MeText.claimButton, style = MeType.footnote.copy(fontWeight = FontWeight.Bold), color = c.onAccentFill)
+                Text(MeText.claimButton, style = MeType.footnote.copy(fontWeight = FontWeight.Bold), color = c.accent)
             }
         }
     }

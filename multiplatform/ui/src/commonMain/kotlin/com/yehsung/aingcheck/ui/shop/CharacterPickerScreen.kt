@@ -4,6 +4,8 @@
 // 머리 그림은 살아 있는 미리보기 자리(W5-c — [LocalLiveCharacterPreview])다. 안 꽂혀 있으면 초상.
 package com.yehsung.aingcheck.ui.shop
 
+import androidx.compose.foundation.background
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,10 +82,11 @@ fun MeCharacterPickerScreen(store: MeStore, onBack: (() -> Unit)?, onOpenShop: (
         modifier,
         containerColor = c.background,
         topBar = {
-            TopAppBar(
-                title = { Text(MeText.pickerTitle, style = MeType.headline, color = c.label) },
-                navigationIcon = { if (onBack != null) BackButton(onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+            // 〔새 디자인 2단계 · C12〕 하위 머리줄: 왼쪽 유리 원 뒤로 · 가운데 제목 17/600 · 오른쪽 한 자리.
+            SubpageHeader(
+                MeText.pickerTitle,
+                Modifier.background(c.background),
+                onBack = onBack,
             )
         },
     ) { inner -> MeCharacterPickerContent(store, onOpenShop, onOpenMachine, contentPadding = inner) }

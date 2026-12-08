@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -801,6 +802,67 @@ fun Toast(
         Text(text, style = AingType.type15, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (actionLabel != null && onAction != null) {
             AingButton(actionLabel, onAction, kind = ButtonKind.Plain, size = ButtonSize.Md, maxLines = 1)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- C23 세그먼트
+
+/**
+ * 세그먼트(C23 `SegmentedPicker`): 최소 높이 36 · 길 알약 `surface` + `stroke` · 안쪽 2 · 고른 칸 = `tabPill` 알약 + 위 빛(탭 막대 고름과 같은 결) ·
+ * 글 고름 `type13` 600 `accent` / 안 고름 `type13` 500 `label2` · 칸 같은 폭. 칸마다 `Role.Tab` + selected.
+ * [optionModifier] 는 칸마다 시험 꼬리표를 거는 자리.
+ */
+@Composable
+fun <T> SegmentedPicker(
+    options: List<Pair<T, String>>,
+    selection: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    optionModifier: (T) -> Modifier = { Modifier },
+) {
+    val c = AingTheme.colors
+    val pill = CircleShape
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 36.dp)
+            .clip(pill)
+            .background(c.surface, pill)
+            .border(AingDimens.hairline, c.stroke, pill)
+            .padding(2.dp)
+            .alpha(if (enabled) 1f else 0.5f),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for ((value, title) in options) {
+            val selected = value == selection
+            val (source, pressed) = rememberPress()
+            Box(
+                optionModifier(value)
+                    .weight(1f)
+                    .heightIn(min = 32.dp)
+                    .clip(pill)
+                    .then(
+                        if (selected) Modifier.background(c.tabPill, pill)
+                            .border(AingDimens.hairline, Brush.verticalGradient(0f to c.highlight, 0.22f to Color.Transparent), pill)
+                        else Modifier,
+                    )
+                    .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Tab) { if (!selected) onSelect(value) }
+                    .semantics { this.selected = selected }
+                    .alpha(if (pressed) 0.75f else 1f)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    title,
+                    style = if (selected) AingType.type13Strong else AingType.type13.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                    color = if (selected) c.accent else c.label2,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

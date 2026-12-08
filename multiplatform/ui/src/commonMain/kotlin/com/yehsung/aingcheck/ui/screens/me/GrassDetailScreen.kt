@@ -23,9 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.yehsung.aingcheck.ui.components.kit.SegmentedPicker
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -190,11 +188,12 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
     Column(modifier.background(colors.background)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2), verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
             if (store.showsTokenGrid) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(MeGrassAxis.work to MeText.grassAxisWork, MeGrassAxis.token to MeText.grassAxisToken).forEachIndexed { index, (value, title) ->
-                        SegmentedButton(selected = axis == value, onClick = { axisRaw = value.name }, shape = SegmentedButtonDefaults.itemShape(index, 2), icon = {}) { Text(title) }
-                    }
-                }
+                // 〔새 디자인 2단계 · C23〕 세그먼트(M3 테두리형 → 길 알약 + 고른 칸 라벤더 알약).
+                SegmentedPicker(
+                    listOf(MeGrassAxis.work to MeText.grassAxisWork, MeGrassAxis.token to MeText.grassAxisToken),
+                    selection = axis,
+                    onSelect = { axisRaw = it.name },
+                )
             }
             Row(Modifier.fillMaxWidth()) {
                 MeText.dayNames.forEach { day ->

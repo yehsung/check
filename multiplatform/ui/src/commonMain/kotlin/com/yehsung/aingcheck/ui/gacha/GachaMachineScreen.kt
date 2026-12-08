@@ -8,6 +8,7 @@
 //  - 덮개를 공개 전에 닫아도 요청은 끊기지 않는다(스토어의 일) — 결과는 상점 카드의 마지막 결과 줄에 선다.
 package com.yehsung.aingcheck.ui.gacha
 
+import com.yehsung.aingcheck.ui.components.kit.GlassIconButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -145,16 +146,8 @@ private fun MachineChrome(onClose: () -> Unit, onOdds: () -> Unit) {
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .size(AingDimens.minimumTarget)
-                .clip(CircleShape)
-                .background(c.glass, CircleShape)
-                .border(0.5.dp, c.stroke, CircleShape)
-                .clickable(role = Role.Button, onClick = onClose)
-                .semantics { contentDescription = "닫기" },
-            contentAlignment = Alignment.Center,
-        ) { AingIcon(AppIcon.Close, contentDescription = null, size = 20.dp, tint = c.label) }
+        // 〔새 디자인 2단계 · C05〕 닫기 = 유리 원 단추(시트 머리 ✕ 와 같은 부품 — 기호 17).
+        GlassIconButton(AppIcon.Close, "닫기", onClose, iconSize = 17.dp)
         Spacer(Modifier.weight(1f))
         Row(
             Modifier

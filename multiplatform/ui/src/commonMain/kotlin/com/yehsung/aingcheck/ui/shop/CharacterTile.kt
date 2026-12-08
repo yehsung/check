@@ -7,6 +7,12 @@
 // [LocalLiveCharacterPreview] 자리를 먼저 본다. 조립(K11)이 W5-c 의 무대 Composable 을 꽂으면 그것이, 안 꽂으면 초상이 그려진다(assembly.md).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.kit.ChipStyle
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,41 +120,34 @@ object MeCharacterTileRules {
 @Composable
 fun MeCharacterTile(id: String, name: String, status: MeCharacterTileStatus, mark: MeTileMark, modifier: Modifier = Modifier) {
     val c = AingTheme.colors
-    val shape = RoundedCornerShape(AingDimens.tileRadius)
-    Box(modifier) {
-        Column(
+    // 〔새 디자인 2단계 · SCREENS §5 상점〕 그림 정사각(radius.tile 22) + 이름 15/500 한 줄 + 값 13 label2.
+    // 착용 = 그림 칸 accent 테 2 + 왼쪽 아래 overlay 딱지 '착용 중'(C06 — 게임 칸 딱지와 같은 꼴). 옛 체크 원 · 착용 글 줄은 없앴다(표시 셋 → 둘).
+    // 고름 = 그림 칸 accentTint + 이름 accent.
+    val shape = RoundedCornerShape(AingDimens.radiusTile)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
             Modifier
                 .fillMaxWidth()
-                .background(c.surface, shape)
-                .then(if (mark == MeTileMark.Picked) Modifier.background(c.accentTint, shape) else Modifier)
-                .then(if (mark == MeTileMark.Equipped) Modifier.border(2.dp, c.accent, shape) else Modifier)
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .aspectRatio(1f)
+                .clip(shape)
+                .background(if (mark == MeTileMark.Picked) c.accentTint else c.surface, shape)
+                .then(if (mark == MeTileMark.Equipped) Modifier.border(2.dp, c.accent, shape) else Modifier.glassEdge(shape)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(88.dp).background(c.surface2, RoundedCornerShape(AingDimens.innerRadius)),
-                contentAlignment = Alignment.Center,
-            ) { MeCharacterArt(id, 76.dp) }
-            // iOS minimumScaleFactor(0.8) — 긴 이름("딸기 케이크 아잉이")은 글자를 0.8 배까지 줄여 한 줄에 담는다(그래도 넘치면 말줄임).
-            BasicText(
-                name, style = MeType.subheadline.copy(fontWeight = FontWeight.SemiBold, color = if (mark == MeTileMark.Picked) c.accent else c.label),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                autoSize = TextAutoSize.StepBased(minFontSize = MeType.subheadline.fontSize * 0.8f, maxFontSize = MeType.subheadline.fontSize, stepSize = 0.5.sp),
-            )
-            Box(Modifier.heightIn(min = 20.dp), contentAlignment = Alignment.Center) { StatusLine(id, status) }
+            MeCharacterArt(id, 76.dp)
+            if (mark == MeTileMark.Equipped) {
+                AingChip(MeText.equipped, Modifier.align(Alignment.BottomStart).padding(6.dp), style = ChipStyle.Overlay)
+            }
         }
-        if (mark == MeTileMark.Equipped) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-4).dp, y = 4.dp)
-                    .size(22.dp)
-                    .background(c.surface, CircleShape)
-                    .padding(2.dp)
-                    .background(c.accentFill, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(AppIcon.Check, contentDescription = null, size = 13.dp, tint = c.onAccentFill) }
+        // iOS minimumScaleFactor(0.8) — 긴 이름("딸기 케이크 아잉이")은 글자를 0.8 배까지 줄여 한 줄에 담는다(그래도 넘치면 말줄임).
+        val nameStyle = AingType.type15.copy(fontWeight = FontWeight.Medium, color = if (mark == MeTileMark.Picked) c.accent else c.label)
+        BasicText(
+            name, style = nameStyle, modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = nameStyle.fontSize * 0.8f, maxFontSize = nameStyle.fontSize, stepSize = 0.5.sp),
+        )
+        Box(Modifier.heightIn(min = 20.dp).padding(start = 2.dp), contentAlignment = Alignment.CenterStart) {
+            if (status != MeCharacterTileStatus.Equipped) StatusLine(id, status)
         }
     }
 }
@@ -159,7 +158,7 @@ private fun StatusLine(id: String, status: MeCharacterTileStatus) {
     val c = AingTheme.colors
     when (val content = status.content) {
         is MeCharacterTileStatus.Content.Ruby ->
-            RubyPrice(content.price.toLong(), RubyPriceRule.isShort(content.price.toLong(), content.balance), rememberRuby(17f), gemSize = 17.dp, fontSize = 15f)
+            RubyPrice(content.price.toLong(), RubyPriceRule.isShort(content.price.toLong(), content.balance), rememberRuby(15f), gemSize = 15.dp, fontSize = 13f)
         is MeCharacterTileStatus.Content.Text -> Text(
             content.text,
             style = if (content.emphasized) MeType.footnote.copy(fontWeight = FontWeight.SemiBold) else MeType.footnote,

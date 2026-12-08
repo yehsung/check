@@ -592,11 +592,13 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 store = p.me,
                 openShop = { open(Dest.Shop) },
                 openGachaMachine = { open(Dest.GachaMachine) },
-                hero = { spec, m -> AingStage(spec.characterId, null, m, artSize = spec.artSize) },
+                // 〔새 디자인 2단계 · SCREENS §5 캐릭터 바꾸기〕 발밑 빛 · 그림자 없앰(무대 C18 과 같은 결).
+                hero = { spec, m -> AingStage(spec.characterId, null, m, artSize = spec.artSize, floor = false, shadow = false) },
+                onBack = back, // 〔새 디자인 2단계 · C12〕 하위 머리줄
             )
         }
-        shellScreen<Dest.Profile> { ProfileRouteScreen(p.me, openCharacters = { open(Dest.CharacterPicker) }) }
-        shellScreen<Dest.Feedback> { FeedbackRouteScreen(p.me) }
+        shellScreen<Dest.Profile> { ProfileRouteScreen(p.me, openCharacters = { open(Dest.CharacterPicker) }, onBack = back) }
+        shellScreen<Dest.Feedback> { FeedbackRouteScreen(p.me, onBack = back) }
         shellScreen<Dest.Settings> {
             SettingsRouteScreen(
                 store = p.me,
@@ -615,7 +617,7 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
         // 〔판 14 · A48〕 줄은 내 주간 목표를 아는 조립에서만 선다 — 없으면(되돌린 조립) 빈 화면 대신 뒤로.
         shellScreen<Dest.WeeklyGoal> { p.me.weeklyGoal?.let { WeeklyGoalScreen(it) } ?: androidx.compose.runtime.LaunchedEffect(Unit) { back() } }
         shellScreen<Dest.AccountDeletion> { AccountDeletionRouteScreen(p.me, app.accountCleanup, onClose = back) }
-        shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis) }
+        shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis, onBack = back) }
         shellScreen<Dest.Missions> { MissionsRoute(p.me, back) }
     }
 

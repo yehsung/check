@@ -156,9 +156,10 @@ fun ProfileScreen(
                     }
                 }
                 Text(MeText.avatarRoleNoteText(gate.groupWording), style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
+                // 〔새 디자인 2단계 · SCREENS §5 프로필〕 [사진 바꾸기] = 보조 단추(Btn.sec) — 채운 단추는 [저장] 하나.
                 AingButton(
                     ProfileScreenRules.pickerTitle(store.isUploadingAvatar),
-                    AingButtonKind.Tinted,
+                    AingButtonKind.Gray,
                     onClick = onPickPhoto,
                     enabled = !store.isUploadingAvatar && !store.isRemovingAvatar,
                     icon = AppIcon.PhotoLibrary,

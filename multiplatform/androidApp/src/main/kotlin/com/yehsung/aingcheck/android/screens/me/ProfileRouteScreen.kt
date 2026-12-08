@@ -4,6 +4,7 @@
 // 바이트 읽기 · 줄이기는 IO · Default 디스패처에서. 고른 사진의 바이트는 어디에도 남기지 않는다(올린 뒤 버린다).
 package com.yehsung.aingcheck.android.screens.me
 
+import com.yehsung.aingcheck.core.stores.me.MeText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ProfileRouteScreen(store: MeStore, openCharacters: () -> Unit, modifier: Modifier = Modifier) {
+fun ProfileRouteScreen(store: MeStore, openCharacters: () -> Unit, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 흰 바탕 = 라이트 카드 면(팔레트 #FFFFFF) — 색을 손으로 만들지 않는다(D5).
@@ -35,12 +36,14 @@ fun ProfileRouteScreen(store: MeStore, openCharacters: () -> Unit, modifier: Mod
             store.uploadAvatar(bytes) { raw -> withContext(Dispatchers.Default) { AvatarJpeg.encode(raw, flattenOn) } }
         }
     }
-    ProfileScreen(
-        store = store,
-        scope = scope,
-        onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        openCharacters = openCharacters,
-        modifier = modifier,
-        showsAvatarRemoval = true,
-    )
+    MeSubpageFrame(MeText.profileTitle, onBack, modifier) { m ->
+        ProfileScreen(
+            store = store,
+            scope = scope,
+            onPickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            openCharacters = openCharacters,
+            modifier = m,
+            showsAvatarRemoval = true,
+        )
+    }
 }

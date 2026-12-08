@@ -6,6 +6,7 @@
 // 화면 캡처(판 9): 고른 사진을 메인 밖에서 읽어 스토어에 원본 바이트로 넘긴다(줄이기 · 남은 자리 · 3장까지 안내는 스토어). 바이트는 디스크 · 로그에 남기지 않는다.
 package com.yehsung.aingcheck.android.screens.me
 
+import com.yehsung.aingcheck.core.stores.me.MeText
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun FeedbackRouteScreen(store: MeStore, modifier: Modifier = Modifier) {
+fun FeedbackRouteScreen(store: MeStore, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(FeedbackShotRules.maxDraft)) { uris ->
@@ -34,7 +35,9 @@ fun FeedbackRouteScreen(store: MeStore, modifier: Modifier = Modifier) {
             store.attachFeedbackShots(datas)
         }
     }
-    FeedbackScreen(store, scope, modifier, onPickShots = {
-        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-    })
+    MeSubpageFrame(MeText.feedbackTitle, onBack, modifier) { m ->
+        FeedbackScreen(store, scope, m, onPickShots = {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        })
+    }
 }

@@ -10,6 +10,7 @@
 // 와 스토어(MeStoreGacha)가 쥐고 이 파일은 그리기만 한다. [뽑기] 는 **틴트**다(화면당 채운 단추 하나 — 아래 구매 막대).
 package com.yehsung.aingcheck.ui.gacha
 
+import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,19 +111,19 @@ fun MeGachaOddsRow(rows: List<GachaOddsRow>, onOdds: () -> Unit, modifier: Modif
             .testTag(GachaCardTags.ODDS_ROW)
             .fillMaxWidth()
             .heightIn(min = AingDimens.minimumTarget)
+            // 〔새 디자인 2단계 · SCREENS §5 뽑기〕 [뽑기] 바로 위 글자 단추 줄(받침 없음 — Play 정책 자리는 그대로).
             .clip(RoundedCornerShape(AingDimens.innerRadius))
-            .background(c.surface2)
             .clickable(role = Role.Button, onClick = onOdds)
             .clearAndSetSemantics {
                 role = Role.Button
                 contentDescription = listOfNotNull(GachaText.oddsButton, summary).joinToString(", ")
             }
-            .padding(horizontal = AingDimens.space3, vertical = AingDimens.space2),
+            .padding(horizontal = 2.dp, vertical = AingDimens.space1),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        AingIcon(AppIcon.Percent, contentDescription = null, size = 18.dp, tint = c.accent)
-        Text(GachaText.oddsButton, style = MeType.subheadline.copy(fontWeight = FontWeight.SemiBold), color = c.accent)
+        AingIcon(AppIcon.Percent, contentDescription = null, size = 16.dp, tint = c.accent)
+        Text(GachaText.oddsButton, style = AingType.type13Strong, color = c.accent)
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
             if (summary != null) Text(summary, style = MeType.footnote.digits(), color = c.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

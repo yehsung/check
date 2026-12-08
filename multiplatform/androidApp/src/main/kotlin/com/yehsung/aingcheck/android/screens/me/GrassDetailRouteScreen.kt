@@ -4,6 +4,7 @@
 // 모르는 축 글자는 근무로 연다(딥링크가 옛 값이어도 화면이 선다). 조립(K11)은 NavGraph 의 GrassDetailPlaceholder 줄을 이 화면으로 바꾼다(assembly.md).
 package com.yehsung.aingcheck.android.screens.me
 
+import com.yehsung.aingcheck.core.stores.me.MeText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -12,9 +13,9 @@ import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.ui.screens.me.GrassDetailScreen
 
 @Composable
-fun GrassDetailRouteScreen(store: MeStore, axisArg: String, modifier: Modifier = Modifier) {
+fun GrassDetailRouteScreen(store: MeStore, axisArg: String, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
-    GrassDetailScreen(store, GrassAxisArg.parse(axisArg), scope, modifier)
+    MeSubpageFrame(MeText.grassDetailTitle, onBack, modifier) { m -> GrassDetailScreen(store, GrassAxisArg.parse(axisArg), scope, m) }
 }
 
 /** 목적지 인자 → 축(모르면 근무 — 지어내지 않고 기본 축으로 연다). */

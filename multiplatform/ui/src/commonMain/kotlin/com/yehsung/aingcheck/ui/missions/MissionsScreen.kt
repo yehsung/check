@@ -11,6 +11,9 @@
 // 당겨서 새로 고치기는 **이 화면의 것만** 다시 읽는다(store.refreshMissions — 루트 새로고침이 아니다).
 package com.yehsung.aingcheck.ui.missions
 
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -138,11 +141,12 @@ fun MeMissionsScreen(store: MeStore, onBack: (() -> Unit)?, modifier: Modifier =
         modifier,
         containerColor = c.background,
         topBar = {
-            TopAppBar(
-                title = { Text(MeText.missionsPageTitle, style = MeType.headline, color = c.label) },
-                navigationIcon = { if (onBack != null) BackButton(onBack) },
-                actions = { if (showsRubyBalance) MissionRubyBalance(store.rubyBalance, reduceMotion, Modifier.padding(end = AingDimens.sideMargin)) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+            // 〔새 디자인 2단계 · C12〕 하위 머리줄: 왼쪽 유리 원 뒤로 · 가운데 제목 17/600 · 오른쪽 한 자리.
+            SubpageHeader(
+                MeText.missionsPageTitle,
+                Modifier.background(c.background),
+                onBack = onBack,
+                trailing = if (showsRubyBalance) ({ MissionRubyBalance(store.rubyBalance, reduceMotion, Modifier.padding(end = AingDimens.space1)) }) else null,
             )
         },
     ) { inner ->
@@ -167,18 +171,20 @@ fun MeMissionsScreen(store: MeStore, onBack: (() -> Unit)?, modifier: Modifier =
 internal fun MissionRubyBalance(balance: Long?, reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val c = AingTheme.colors
     val shape = CircleShape
+    // 〔새 디자인 2단계〕 상점 머리 루비 알약과 같은 꼴(C11 HeaderPill 44 — 바탕 surface · 테 · 위 빛, 중립. 옛 파랑 틴트 · 테 없앰).
     Row(
         modifier
             .height(MISSION_RUBY_HEIGHT)
-            .background(c.accentTint, shape)
-            .border(1.dp, c.accentLine, shape)
-            .padding(horizontal = 9.dp)
+            .clip(shape)
+            .background(c.surface, shape)
+            .glassEdge(shape)
+            .padding(start = 12.dp, end = 16.dp)
             .testTag(MissionTags.RUBY_BALANCE)
             .clearAndSetSemantics { contentDescription = RubyPriceRule.balanceAccessibility(balance) },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        RubyIcon(LocalScreenArt.current.ruby(15f), 15.dp)
+        RubyIcon(LocalScreenArt.current.ruby(20f), 20.dp)
         AnimatedContent(
             targetState = balance,
             transitionSpec = {
@@ -194,12 +200,12 @@ internal fun MissionRubyBalance(balance: Long?, reduceMotion: Boolean, modifier:
             contentAlignment = Alignment.Center,
             label = "mission-ruby-balance",
         ) { value ->
-            Text(RubyPriceRule.balanceText(value), style = MeType.subheadline.copy(fontWeight = FontWeight.Bold), color = c.label, maxLines = 1)
+            Text(RubyPriceRule.balanceText(value), style = AingType.type15.copy(fontWeight = FontWeight.SemiBold), color = c.label, maxLines = 1)
         }
     }
 }
 
-private val MISSION_RUBY_HEIGHT = 28.dp
+private val MISSION_RUBY_HEIGHT = 44.dp
 private const val BALANCE_TICK_MILLIS = 500
 
 /**

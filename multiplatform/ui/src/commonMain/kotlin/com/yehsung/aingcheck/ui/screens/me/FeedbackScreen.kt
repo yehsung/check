@@ -42,9 +42,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import com.yehsung.aingcheck.ui.components.kit.SegmentedPicker
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -249,17 +247,13 @@ fun FeedbackScreen(
 private fun ComposeCard(store: MeStore, scope: CoroutineScope, onPickShots: (() -> Unit)?) {
     val colors = AingTheme.colors
     AingCard {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            FeedbackKind.entries.forEachIndexed { index, kind ->
-                SegmentedButton(
-                    selected = store.feedbackKind == kind,
-                    onClick = { store.feedbackKind = kind },
-                    shape = SegmentedButtonDefaults.itemShape(index, FeedbackKind.entries.size),
-                    modifier = Modifier.testTag(FeedbackTags.kind(kind)),
-                    icon = {},
-                ) { Text(kind.label) }
-            }
-        }
+        // 〔새 디자인 2단계 · C23〕 세그먼트(M3 테두리형 → 길 알약 + 고른 칸 라벤더 알약).
+        SegmentedPicker(
+            FeedbackKind.entries.map { it to it.label },
+            selection = store.feedbackKind,
+            onSelect = { store.feedbackKind = it },
+            optionModifier = { Modifier.testTag(FeedbackTags.kind(it)) },
+        )
         Box(
             Modifier
                 .fillMaxWidth()

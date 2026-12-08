@@ -2,6 +2,12 @@
 // 문은 상점 막대의 루비와 상점 맨 위 '루비 내역 ›' 줄. 판정은 스토어(RubyLedgerStore) · 글자 규칙은 RubyLedgerRules(아이폰 · 맥이 맞출 값).
 package com.yehsung.aingcheck.ui.shop
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.heightIn
+import com.yehsung.aingcheck.ui.components.kit.RowChevron
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -100,10 +106,11 @@ fun RubyLedgerScreen(
         modifier.testTag(RubyLedgerTags.SCREEN),
         containerColor = c.background,
         topBar = {
-            TopAppBar(
-                title = { Text(RubyLedgerText.title, style = MeType.headline, color = c.label) },
-                navigationIcon = { if (onBack != null) BackButton(onBack) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
+            // 〔새 디자인 2단계 · C12〕 하위 머리줄: 왼쪽 유리 원 뒤로 · 가운데 제목 17/600 · 오른쪽 한 자리.
+            SubpageHeader(
+                RubyLedgerText.title,
+                Modifier.background(c.background),
+                onBack = onBack,
             )
         },
     ) { inner -> RubyLedgerContent(store, nowEpochSeconds, zone, contentPadding = inner, knownBalance = knownBalance) }
@@ -233,20 +240,23 @@ private fun LedgerRowBody(item: RubyLedgerItem, zone: TimeZone) {
             // testTag 는 clearAndSetSemantics 앞에(뒤에 두면 지워진다 — memory compose-sheet-window-test-traps).
             .testTag(RubyLedgerTags.row(item.id))
             .clearAndSetSemantics { contentDescription = description }
-            .padding(horizontal = AingDimens.cardPadding, vertical = 12.dp),
+            // 〔새 디자인 2단계 · C09〕 두 줄 줄 = 최소 56.
+            .heightIn(min = AingDimens.rowHeightTwoLine)
+            .padding(horizontal = AingDimens.cardPadding, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(RubyLedgerRules.title(item), style = MeType.body, color = c.label, maxLines = 2)
+            Text(RubyLedgerRules.title(item), style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = c.label, maxLines = 2)
             val sub = listOfNotNull(extra, time.takeIf { it.isNotEmpty() }).joinToString(" · ")
-            if (sub.isNotEmpty()) Text(sub, style = MeType.footnote, color = c.label2, maxLines = 2)
+            if (sub.isNotEmpty()) Text(sub, style = AingType.type13, color = c.label2, maxLines = 2)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 RubyLedgerRules.amountText(item.delta),
                 style = MeType.rowTitle.digits().weight(FontWeight.SemiBold),
-                color = if (RubyLedgerRules.isGain(item.delta)) c.working else c.label,
+                // 〔새 디자인 2단계 · SCREENS §5〕 받음 + = accent · 씀 − = label2(근무 초록은 근무 몫이다).
+                color = if (RubyLedgerRules.isGain(item.delta)) c.accent else c.label2,
             )
             item.balanceAfter?.let { Text(RubyLedgerText.balanceAfter(it), style = MeType.caption.digits(), color = c.label3Text) }
         }
@@ -265,18 +275,23 @@ private fun CenterNote(text: String, tag: String) {
 @Composable
 fun RubyLedgerEntryRow(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val c = AingTheme.colors
+    // 〔새 디자인 2단계 · C09〕 ListCard 한 줄 50 — 맨 기호 22 `label3`(타일 · 강조색 없음) · 16/500 · ›.
+    val shape = RoundedCornerShape(AingDimens.radiusCard)
     Row(
         modifier
             .fillMaxWidth()
-            .background(c.surface, RoundedCornerShape(AingDimens.groupRadius))
+            .clip(shape)
+            .background(c.surface, shape)
+            .glassEdge(shape)
             .clickable(role = Role.Button, onClick = onOpen)
             .testTag(RubyLedgerTags.SHOP_ENTRY)
-            .padding(horizontal = AingDimens.cardPadding, vertical = 14.dp),
+            .heightIn(min = AingDimens.rowHeight)
+            .padding(horizontal = AingDimens.cardPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
+        horizontalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
-        AingIcon(AppIcon.History, contentDescription = null, size = 20.dp, tint = c.accent)
-        Text(RubyLedgerText.entry, style = MeType.body, color = c.label, modifier = Modifier.weight(1f))
-        AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 16.dp, tint = c.label3)
+        AingIcon(AppIcon.History, contentDescription = null, size = 22.dp, tint = c.label3)
+        Text(RubyLedgerText.entry, style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = c.label, modifier = Modifier.weight(1f))
+        RowChevron()
     }
 }

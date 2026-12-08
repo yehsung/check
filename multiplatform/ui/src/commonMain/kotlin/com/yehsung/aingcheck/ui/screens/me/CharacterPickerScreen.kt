@@ -7,6 +7,11 @@
 // 상점에서 사려고 고른 것 = 파랑 틴트 바탕 + 파랑 이름. 그림은 두 화면에서 똑같이 원색이다(안 가진 것을 흐리게 그리지 않는다 — 비평 5).
 package com.yehsung.aingcheck.ui.screens.me
 
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.kit.ChipStyle
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -354,51 +359,39 @@ fun MeCharacterTile(
     enabled: Boolean = true,
 ) {
     val colors = AingTheme.colors
-    val shape = RoundedCornerShape(AingDimens.tileRadius)
-    Box(modifier) {
-        Column(
+    // 〔새 디자인 2단계 · SCREENS §5〕 상점 타일과 같은 꼴: 그림 정사각(radius.tile 22) + 이름 15/500 + 값 13 label2.
+    // 착용 = 그림 칸 accent 테 2 + 왼쪽 아래 overlay 딱지 '착용 중'(C06). 고름 = 그림 칸 accentTint + 이름 accent.
+    val shape = RoundedCornerShape(AingDimens.radiusTile)
+    Column(
+        modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
             Modifier
                 .fillMaxWidth()
+                .aspectRatio(1f)
                 .clip(shape)
-                .background(if (mark == MeCharacterTileMark.Picked) colors.accentTint else colors.surface)
-                .then(if (mark == MeCharacterTileMark.Equipped) Modifier.border(2.dp, colors.accent, shape) else Modifier)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .padding(8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .background(if (mark == MeCharacterTileMark.Picked) colors.accentTint else colors.surface, shape)
+                .then(if (mark == MeCharacterTileMark.Equipped) Modifier.border(2.dp, colors.accent, shape) else Modifier.glassEdge(shape)),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(88.dp).background(colors.surface2, RoundedCornerShape(AingDimens.innerRadius)),
-                contentAlignment = Alignment.Center,
-            ) { MeCharacterArt(id, 76) }
-            // 긴 이름("딸기 케이크 아잉이")은 0.8 배까지 줄여 한 줄에 넣는다(Swift minimumScaleFactor 0.8) — 그래도 넘치면 말줄임.
-            val nameStyle = MaterialTheme.typography.bodyMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                color = if (mark == MeCharacterTileMark.Picked) colors.accent else colors.label,
-            )
-            // 줄 높이는 원래 글자 크기로 잡는다 — 줄인 이름의 타일만 낮아져 한 줄의 타일 높이가 갈리지 않게.
-            Box(Modifier.heightIn(min = 22.dp), contentAlignment = Alignment.Center) {
-                BasicText(
-                    name,
-                    style = nameStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    autoSize = TextAutoSize.StepBased(minFontSize = nameStyle.fontSize * 0.8f, maxFontSize = nameStyle.fontSize, stepSize = 0.5.sp),
-                )
+            MeCharacterArt(id, 76)
+            if (mark == MeCharacterTileMark.Equipped) {
+                AingChip(MeText.equipped, Modifier.align(Alignment.BottomStart).padding(6.dp), style = ChipStyle.Overlay)
             }
-            Box(Modifier.heightIn(min = 20.dp), contentAlignment = Alignment.Center) { TileStatusLine(id, status) }
         }
-        if (mark == MeCharacterTileMark.Equipped) {
-            Box(
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = (-4).dp, y = 4.dp)
-                    .size(22.dp)
-                    .background(colors.surface, CircleShape)
-                    .padding(2.dp)
-                    .background(colors.accentFill, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(AppIcon.Check, contentDescription = null, size = 11.dp, tint = colors.onAccentFill) }
+        // 긴 이름("딸기 케이크 아잉이")은 0.8 배까지 줄여 한 줄에 넣는다(Swift minimumScaleFactor 0.8) — 그래도 넘치면 말줄임.
+        val nameStyle = AingType.type15.copy(fontWeight = FontWeight.Medium, color = if (mark == MeCharacterTileMark.Picked) colors.accent else colors.label)
+        BasicText(
+            name,
+            style = nameStyle,
+            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = nameStyle.fontSize * 0.8f, maxFontSize = nameStyle.fontSize, stepSize = 0.5.sp),
+        )
+        Box(Modifier.heightIn(min = 20.dp).padding(start = 2.dp), contentAlignment = Alignment.CenterStart) {
+            if (status != MeCharacterTileStatus.Equipped) TileStatusLine(id, status)
         }
     }
 }
@@ -410,7 +403,7 @@ private fun TileStatusLine(id: String, status: MeCharacterTileStatus) {
     when (val content = status.content) {
         is MeCharacterTileStatus.Content.Ruby -> {
             val price = content.price.toInt()
-            RubyPrice(price.toLong(), RubyPriceRule.isShort(price.toLong(), content.balance), LocalScreenArt.current.ruby(17f), gemSize = 17.dp)
+            RubyPrice(price.toLong(), RubyPriceRule.isShort(price.toLong(), content.balance), LocalScreenArt.current.ruby(15f), gemSize = 15.dp, fontSize = 13f)
         }
         is MeCharacterTileStatus.Content.Text -> Text(
             content.text,

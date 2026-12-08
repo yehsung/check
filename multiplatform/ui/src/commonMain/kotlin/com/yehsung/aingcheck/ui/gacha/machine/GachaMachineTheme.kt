@@ -4,6 +4,7 @@
 // 기계의 색은 **브랜드 자리**(G §8-15 — 뽑기는 보라 판)라 앱 주요색(iOS 파랑) 대신 맥 기계 색 그대로다. 숫자는 Swift 원문 그대로.
 package com.yehsung.aingcheck.ui.gacha.machine
 
+import com.yehsung.aingcheck.ui.theme.AingPalette
 import androidx.compose.ui.graphics.Color
 
 object GPalette {
@@ -71,7 +72,8 @@ data class GachaMachineTheme(
 
         val light = GachaMachineTheme(
             dark = false,
-            bgTop = hex(0xF8F5FF, 1f), bgBottom = hex(0xECE4FF, 1f), bgGlow = Color.White.copy(alpha = 0.9f),
+            // 〔새 디자인 2단계 · SCREENS §5 뽑기〕 판 그라데이션 → 앱 바탕 단색(AingPalette.background). 기계 그림 · 라벤더 · 빛은 그대로.
+            bgTop = AingPalette.background.light.toColor(), bgBottom = AingPalette.background.light.toColor(), bgGlow = Color.White.copy(alpha = 0.9f),
             ink = GPalette.lavInk, title = GPalette.plum, accent = GPalette.lavInk, accentStrong = GPalette.lavInk,
             chipFill = Color.White.copy(alpha = 0.92f), chipStroke = hex(0xD9CBFF, 1f), chipText = GPalette.plum,
             pillFill = Color.White.copy(alpha = 0.9f), warn = hex(0xB0477A, 1f),
@@ -92,7 +94,7 @@ data class GachaMachineTheme(
 
         val night = GachaMachineTheme(
             dark = true,
-            bgTop = hex(0x221A3D, 1f), bgBottom = hex(0x120C22, 1f), bgGlow = hex(0x6F55C8, 0.38f),
+            bgTop = AingPalette.background.dark.toColor(), bgBottom = AingPalette.background.dark.toColor(), bgGlow = hex(0x6F55C8, 0.38f),
             ink = hex(0xCDBDFF, 1f), title = hex(0xF4EFFF, 1f), accent = hex(0xC4B0FF, 1f), accentStrong = hex(0xE4D8FF, 1f),
             chipFill = hex(0x2B2148, 0.94f), chipStroke = hex(0x5C4A99, 1f), chipText = hex(0xF0EAFF, 1f),
             pillFill = hex(0x2B2148, 0.94f), warn = hex(0xFF97C2, 1f),

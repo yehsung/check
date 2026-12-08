@@ -6,6 +6,7 @@
 // [뽑기] 와 뽑기 전용 타일(황금 · 무지개)이 기계를 연다([onOpenMachine] — Android 는 전체 화면 목적지, 조립 K11).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,16 +126,18 @@ fun MeShopScreen(
         modifier.testTag(ShopTags.SCREEN),
         containerColor = c.background,
         topBar = {
-            TopAppBar(
-                title = { Text(MeText.shopTitle, style = MeType.headline, color = c.label) },
-                navigationIcon = { if (onBack != null) BackButton(onBack) },
-                actions = {
+            // 〔새 디자인 2단계 · C12〕 하위 머리줄: 왼쪽 유리 원 뒤로 · 가운데 제목 17/600 · 오른쪽 한 자리.
+            SubpageHeader(
+                MeText.shopTitle,
+                Modifier.background(c.background),
+                onBack = onBack,
+                trailing = {
+                    // 오른쪽 루비 알약 44(바탕 surface — 중립 · C11 HeaderPill 꼴). 누르면 루비 내역.
                     RubyBalanceChip(
-                        store.rubyBalance, rememberRuby(22f), Modifier.padding(end = AingDimens.space2).testTag(RubyLedgerTags.SHOP_CHIP),
-                        style = RubyChipStyle.Toolbar, onClick = onOpenLedger, onClickLabel = onOpenLedger?.let { RubyLedgerText.open },
+                        store.rubyBalance, rememberRuby(RubyChipStyle.Header.gem.value), Modifier.padding(end = AingDimens.space1).testTag(RubyLedgerTags.SHOP_CHIP),
+                        style = RubyChipStyle.Header, onClick = onOpenLedger, onClickLabel = onOpenLedger?.let { RubyLedgerText.open },
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = c.background),
             )
         },
         bottomBar = { PurchaseBar(store) { confirming = true } },

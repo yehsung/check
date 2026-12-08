@@ -22,6 +22,8 @@ class GamesRoutesTest {
             assertEquals(Dest.MiniGame(raw), GamesRoutes.destination(GamesDestination.MiniGame(kind)))
         }
         assertEquals("crossy", GamesRoutes.miniGameRaw(MiniGameKind.crossy))
+        assertEquals("hill", GamesRoutes.miniGameRaw(MiniGameKind.hill))
+        assertEquals(MiniGameKind.hill, GamesRoutes.miniGameKind("hill"))
         assertEquals("허브가 보이는 종류 = 라우트가 있는 종류", MiniGameExposure.visible.toSet(), MiniGameKind.entries.filter { GamesRoutes.miniGameRaw(it) != null }.toSet())
         assertNull("모르는 글자", GamesRoutes.miniGameKind("chess"))
     }

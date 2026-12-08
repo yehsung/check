@@ -42,7 +42,10 @@ class GamesScreensGateTest {
 
     @Test
     fun theHubShowsCrossyTileAndRankRow() = runComposeUiTest {
-        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), hubMiniGames, "게임 탭 미니게임 = iOS 와 같은 넷")
+        assertEquals(
+            listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy, MiniGameKind.hill), hubMiniGames,
+            "게임 탭 미니게임 = 폰 다섯(언덕 2026-12-06 이 끝 — iOS 언덕 갈래와 같은 차례)",
+        )
         val h = harness(duelsEnabled = false)
         val store = GamesStore(h.context)
         setContent {

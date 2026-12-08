@@ -251,6 +251,7 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         tetrisMatch = phone.games.tetris.match != null,
         boardScreenHides = screenHidesTabBar,
         rummyMatch = rummyPhase == RummyPhase.playing || rummyPhase == RummyPhase.finished,
+        hillDuelMatch = phone.games.hillDuel?.match != null,
     )
     val hideTabBar = screenHidesTabBar || ShellTabBarRules.hidesTabBar(destination, play)
     // 확성기 배너 미룸(iOS MegaphoneBannerModalProbe): 대화상자 목적지(시트 · 알림 권한 설명)나 화면 안에서 직접 띄운 시트·대화상자
@@ -308,7 +309,8 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     ) { padding ->
         // 뽑기 기계처럼 배경을 막대 뒤까지 까는 목적지는 셸 여백을 받지 않는다(ShellSystemBarRules — 내용 inset 은 그 화면이 스스로 단다).
         // 여백은 화면마다 입는다(NavGraph.shellScreen) — 여기서 꼭대기 목적지로 가르면 전환 동안 나가는 화면이 튄다.
-        TabsNavHost(navController, shellBars = padding, app = app, onTabBarHidden = { screenHidesTabBar = it })
+        // 판 상태도 넘긴다 — 1:1 언덕 판 · 결과는 판 창을 막대 뒤까지 깐다(ShellSystemBarRules · 로비는 셸 여백 그대로).
+        TabsNavHost(navController, shellBars = padding, shellPlay = play, app = app, onTabBarHidden = { screenHidesTabBar = it })
     }
     // 확성기 배너 — 어느 탭이든 위에서 내려온다(iOS TabView .overlay(alignment: .top)). 카드만 손을 받는다.
     MegaphoneBannerOverlay(banner, modifier = Modifier.align(Alignment.TopCenter))

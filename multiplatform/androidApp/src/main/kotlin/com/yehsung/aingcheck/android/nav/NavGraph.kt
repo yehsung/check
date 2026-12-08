@@ -143,6 +143,8 @@ fun TabsNavHost(
     navController: NavHostController,
     modifier: Modifier = Modifier,
     shellBars: PaddingValues = NoShellBars,
+    // 판 상태(셸이 탭 막대 숨김에 쓰는 같은 값) — 판일 때만 막대 뒤까지 그리는 목적지(ShellSystemBarRules — 1:1 언덕 판)가 읽는다.
+    shellPlay: ShellTabBarRules.Play = ShellTabBarRules.Play(),
     screens: W3aScreenDeps? = null,
     app: AppScreens? = null,
     onTabBarHidden: (Boolean) -> Unit = {},
@@ -176,7 +178,7 @@ fun TabsNavHost(
         }
     }
     CompositionLocalProvider(
-        LocalShellBars provides shellBars, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }, LocalOpenFeedback provides openFeedback,
+        LocalShellBars provides shellBars, LocalShellPlay provides shellPlay, LocalDuelRankScope provides app?.let { it.phone.rankings.switches }, LocalOpenFeedback provides openFeedback,
     ) {
     NavHost(navController, startDestination = Dest.NowGraph, modifier = modifier) {
         val w3a = screens ?: app?.w3a
@@ -212,6 +214,9 @@ internal val NoShellBars = PaddingValues(0.dp)
 /** 셸(Scaffold)이 내려 준 시스템 막대 · 탭 막대 몫 여백. [shellScreen] 만 읽는다. */
 internal val LocalShellBars = compositionLocalOf { NoShellBars }
 
+/** 셸의 판 상태(탭 막대 숨김과 같은 값). [shellScreen] 이 판 상태에 따라 막대 뒤까지 그리는 목적지를 가를 때 읽는다. */
+internal val LocalShellPlay = compositionLocalOf { ShellTabBarRules.Play() }
+
 /**
  * 탭 목적지 한 칸 — 셸 여백을 **NavHost 가 아니라 화면마다** 입힌다. NavHost 한 벌에 입히면 여백이 꼭대기 목적지 기준으로 즉시 바뀌어,
  * 뽑기 진입 · 종료 페이드(기본 700ms) 동안 나가는 화면이 상태 바 높이만큼 튄다(ShellBarsTransitionTest). 막대 뒤까지 그리는 목적지([ShellSystemBarRules])만 여백을 안 받는다.
@@ -219,7 +224,7 @@ internal val LocalShellBars = compositionLocalOf { NoShellBars }
 internal inline fun <reified T : Any> NavGraphBuilder.shellScreen(
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable<T> { entry ->
-    val bars = if (ShellSystemBarRules.drawsBehindSystemBars(entry.destination)) NoShellBars else LocalShellBars.current
+    val bars = if (ShellSystemBarRules.drawsBehindSystemBars(entry.destination, LocalShellPlay.current)) NoShellBars else LocalShellBars.current
     Box(Modifier.fillMaxSize().padding(bars)) { content(entry) }
 }
 
@@ -339,6 +344,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.Mahjong> { MahjongPlaceholder() }
         shellScreen<Dest.Tug> { com.yehsung.aingcheck.android.screens.games.TugPlaceholder() }
         shellScreen<Dest.Yut> { com.yehsung.aingcheck.android.screens.games.YutPlaceholder() }
+        shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -467,6 +473,13 @@ private fun NavGraphBuilder.gamesGraph(
     }
     shellScreen<Dest.CrossyDuel> {
         CrossyDuelRoute(
+            store = p.games,
+            myUserID = p.session.userID,
+            onBack = { nav.popBackStack() },
+        )
+    }
+    shellScreen<Dest.HillDuel> {
+        com.yehsung.aingcheck.android.screens.games.hillduel.HillDuelRoute(
             store = p.games,
             myUserID = p.session.userID,
             onBack = { nav.popBackStack() },

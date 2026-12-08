@@ -40,6 +40,8 @@ import com.yehsung.aingcheck.core.rules.tetris.TetrisPalette
 import com.yehsung.aingcheck.ui.games.minigame.FlappyAingImage
 import com.yehsung.aingcheck.ui.games.minigame.MiniGameArt
 import com.yehsung.aingcheck.ui.games.minigame.crossy.CrossyTileArt
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillTileArt
+import com.yehsung.aingcheck.ui.games.minigame.hill.HillTileColors
 import com.yehsung.aingcheck.ui.games.tetris.TetrisDuelPalette
 import com.yehsung.aingcheck.ui.games.tetris.TetrisPaletteColors
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -67,6 +69,8 @@ fun MiniGameTileArt(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier = M
             MiniGameKind.tetris -> Canvas(Modifier.fillMaxSize()) { drawTetrisTile(this) }
             // 길건너 아잉이(v0.3.67): 그림은 ui crossy/ 한 벌(공용 패치 16).
             MiniGameKind.crossy -> CrossyTileArt(art, Modifier.fillMaxSize())
+            // 아잉 언덕 드라이브(2026-12-06): 그림은 ui hill/ 한 벌(판과 같은 차 · 땅).
+            MiniGameKind.hill -> HillTileArt(art, Modifier.fillMaxSize())
         }
     }
 }
@@ -157,6 +161,7 @@ fun GamesGameIconSquare(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier
         MiniGameKind.flappy -> listOf(gamesHex(0x1F4A63), gamesHex(0x3C8A6C))
         MiniGameKind.tetris -> listOf(gamesHex(0x24204E), gamesHex(0x3A2A5E))
         MiniGameKind.crossy -> listOf(gamesHex(0x2E5A2A), gamesHex(0x4F8A3C))
+        MiniGameKind.hill -> HillTileColors
     }
     Box(
         modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(colors)).clearAndSetSemantics { },
@@ -171,6 +176,7 @@ fun GamesGameIconSquare(kind: MiniGameKind, art: MiniGameArt, modifier: Modifier
                 Box(Modifier.offset(y = 2.dp).size(10.dp).background(TetrisPaletteColors.color(TetrisGame.Piece.o), RoundedCornerShape(1.5.dp)))
             }
             MiniGameKind.crossy -> AingIcon(AppIcon.DirectionsWalk, contentDescription = null, size = 16.dp, tint = Color.White)
+            MiniGameKind.hill -> AingIcon(AppIcon.DirectionsCarFill, contentDescription = null, size = 16.dp, tint = Color.White)
         }
     }
 }
@@ -352,6 +358,26 @@ fun GamesCrossyDuelTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp)
     // 두 사람 — 나(진한 파랑)와 상대(반투명).
     drawCircle(gamesHex(0x2E7CF6), band * 0.42f, Offset(size.width * 0.36f, band * 3.5f))
     drawCircle(gamesHex(0x2E7CF6).copy(alpha = 0.38f), band * 0.42f, Offset(size.width * 0.64f, band * 3.5f))
+}
+
+/**
+ * 1:1 언덕 드라이브 썸네일 60 — 혼자 판 타일 그림(밤 언덕 · 젤리 차) 위에 결승 체크 깃발과 상대 유령 차 한 대(`#FFC978` 0.38 — 판 유령과 같은 색).
+ * 정지 그림 한 장(아잉이 그림은 싣지 않는다 — 60 칸에서는 차 모양만 읽힌다).
+ */
+@Composable
+fun GamesHillDuelTabThumbnail(modifier: Modifier = Modifier, side: Dp = 60.dp) = Thumbnail(side, modifier) {
+    com.yehsung.aingcheck.ui.games.minigame.hill.drawHillTile(this, null)
+    val cell = size.width * 0.05f
+    val poleX = size.width * 0.80f
+    val poleTop = size.height * 0.14f
+    drawLine(Color.White, Offset(poleX, poleTop), Offset(poleX, size.height * 0.46f), strokeWidth = 1.2f * density)
+    for (row in 0 until 3) for (col in 0 until 4) {
+        drawRect(if ((row + col) % 2 == 0) Color.White else gamesHex(0x22242E), Offset(poleX + col * cell, poleTop + row * cell), Size(cell, cell))
+    }
+    val ghost = gamesHex(0xFFC978).copy(alpha = 0.38f)
+    drawRoundRect(ghost, Offset(size.width * 0.12f, size.height * 0.30f), Size(size.width * 0.30f, size.height * 0.12f), CornerRadius(4f * density))
+    drawCircle(ghost, size.width * 0.05f, Offset(size.width * 0.17f, size.height * 0.44f))
+    drawCircle(ghost, size.width * 0.05f, Offset(size.width * 0.37f, size.height * 0.44f))
 }
 
 /** 1:1 알까기 썸네일 60(판 8) — 나무 판 위에 흑 · 백 돌 몇 알과 판 밖으로 튀어 나가는 백 하나(같은 변 · 같은 둥글기). 정지 그림 한 장. */

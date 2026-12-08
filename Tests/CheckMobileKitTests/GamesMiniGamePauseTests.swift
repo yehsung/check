@@ -70,6 +70,9 @@ struct GamesMiniGamePauseTests {
             #expect(controller.score >= 1, "전제: 점수가 올라 있다")
         case .flappy, .timingBar:
             gamesDrive(controller, from: harness.clock.now, frames: 6)
+        case .hill:
+            // 폰엔 아직 없는 게임이다(`MiniGameKind.phoneCases` 밖 — 폰 구동기는 언덕 판을 돌리지 않는다).
+            Issue.record("폰에 없는 게임으로 판을 시작했다: \(kind)")
         }
         #expect(controller.isPlaying, "전제: 판이 돈다")
         return controller

@@ -527,6 +527,9 @@ struct GoldenExportMiniGames {
 
     // MARK: - framerate/engine (G1 — MiniGameEngine 공용 값)
 
+    /// `MiniGameKind.scoreText` 표본 — 0 · 한 자리 · 세 자리 끝 · 쉼표 첫 자리 · 시안 값 · 언덕 상한 · 백만 자리(쉼표 둘).
+    static let scoreTextSamples: [Int] = [0, 7, 999, 1000, 1985, 10000, 1234567]
+
     @Test("framerate/engine — 게임 종류 표 · 캔버스 변환 · 뛰기 입력 꼬리 · 무대 고르기")
     func engineValues() {
         var cases: [GoldenJSON] = []
@@ -541,7 +544,9 @@ struct GoldenExportMiniGames {
                            "roundTokenReuseSecondsBits": .bits(kind.roundTokenReuseSeconds),
                            "roundTokenMidRunRefreshSecondsBits": kind.roundTokenMidRunRefreshSeconds.map(GoldenJSON.bits) ?? .null,
                            "howToPlay": .string(kind.howToPlay), "controlHint": .string(kind.controlHint),
-                           "isPhoneSupported": .bool(kind.isPhoneSupported)]
+                           "isPhoneSupported": .bool(kind.isPhoneSupported),
+                           // 점수 글자(2026-12-06 언덕 — 게임마다 단위가 다르다: 앞 넷 "1985점", 언덕 "1,985 m"). 표본은 자릿수 경계를 고루.
+                           "scoreTexts": .string(Self.scoreTextSamples.map { kind.scoreText($0) }.joined(separator: "|"))]
                       })])
         let sizes: [(Double, Double)] = [(344, 356), (292, 302), (1000, 100), (100, 1000), (0, 0), (375.5, 600.25), (-10, 50)]
         cases.append(["id": "canvas",
@@ -585,7 +590,7 @@ struct GoldenExportMiniGames {
             equivalence: .bit,
             swiftSources: [Self.engine],
             spec: [
-                "kinds": "MiniGameKind 표(순서 = allCases = 화면 순서). 글자 칸은 화면 문구 그대로",
+                "kinds": "MiniGameKind 표(순서 = allCases = 화면 순서). 글자 칸은 화면 문구 그대로. scoreTexts = scoreText(n) 을 | 로 이은 것(n = 0 · 7 · 999 · 1000 · 1985 · 10000 · 1234567)",
                 "canvas": "MiniGameCanvas.transform(in: size, logicalSize: 292×302) → [scale, origin.x, origin.y] 비트",
                 "hops": "MiniGameInput() 에 R<방향> = recordHop, Q<since>=<결과> = hops(since:) 를 + 로 이은 것(빈 결과는 빈 글자)",
                 "stages": "무대 id · 이름 · 별 수와 고르기(플래피 점수 · 타이밍 라운드 · 테트리스 advance) — 색은 그림의 것이라 싣지 않는다",

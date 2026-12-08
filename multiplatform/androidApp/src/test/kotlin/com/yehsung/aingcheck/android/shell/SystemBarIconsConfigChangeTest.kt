@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.core.app.ApplicationProvider
 import com.yehsung.aingcheck.android.app.AingApplication
+import com.yehsung.aingcheck.android.screens.games.hillduel.hillDuelSystemBars
 import com.yehsung.aingcheck.android.screens.shop.LightSystemBarIcons
 import com.yehsung.aingcheck.ui.theme.AingAppearanceMode
 import org.junit.Assert.assertEquals
@@ -203,5 +204,31 @@ class SystemBarIconsConfigChangeTest {
         assertTrue("들어올 때 값(흰 글자)으로 되돌렸다", back.bars.isAppearanceLightStatusBars)
         c.pause().stop().destroy()
         back.pause().stop().destroy()
+    }
+
+    /**
+     * 1:1 언덕 판(12-07 결정 — 상태 표시줄 · 내비 막대 자리도 판처럼 어둡게): 막대 자리가 판 창 색(어두움)이 되니 라이트 앱에서도 글자는 흰색이어야 한다.
+     * 로비(판 없음)는 밝은 화면 — 화면 모드 글자(어두운색) 그대로가 기준선이다. 판이 끝나 로비로 접히면 놓는다 · 판 위에서 돌아도 흰색.
+     */
+    @Test
+    fun hillDuelMatchHoldsLightIconsAndTheLobbyDoesNot() {
+        val c = launch(AingAppearanceMode.Light)
+        var inMatch by mutableStateOf(false)
+        val activity = c.get()
+        val overlay = ComposeView(activity).apply { setContent { hillDuelSystemBars(inMatch) } }
+        activity.addContentView(overlay, ViewGroup.LayoutParams(1, 1))
+        idle()
+        assertTrue("기준선: 로비는 라이트 앱의 어두운 글자", c.bars.isAppearanceLightStatusBars)
+        inMatch = true
+        idle()
+        assertFalse("언덕 판의 어두운 막대 자리에 어두운 글자 — 시계 · 배터리가 안 보인다", c.bars.isAppearanceLightStatusBars)
+        assertFalse("언덕 판의 어두운 내비 막대 자리에 어두운 손잡이", c.bars.isAppearanceLightNavigationBars)
+        c.change(rotate(Configuration.ORIENTATION_LANDSCAPE))
+        assertFalse("언덕 판 위에서 돌자 글자가 어두워졌다", c.bars.isAppearanceLightStatusBars)
+        c.change(rotate(Configuration.ORIENTATION_PORTRAIT))
+        inMatch = false
+        idle()
+        assertTrue("판이 로비로 접혔는데 흰 글자로 남았다", c.bars.isAppearanceLightStatusBars)
+        c.pause().stop().destroy()
     }
 }

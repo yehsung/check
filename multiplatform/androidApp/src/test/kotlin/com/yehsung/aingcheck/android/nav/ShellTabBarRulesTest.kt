@@ -1,7 +1,7 @@
 // 원본: Sources/CheckMobileKit/Components/MobileComponentModels.swift:445-477(TabBarPolicy — 숨기는 화면 목록) @ 3bd04bd
 //
 // 판 중 라우트 목록은 한 자리(ShellTabBarRules)다 — iOS 가 탭 막대를 숨기는 화면 전부가 Android 목적지에 걸려 있는지,
-// 판 중(오목·체스·1:1 테트리스·미니게임)엔 숨고 로비·관전·목록 화면엔 보이는지 잰다. 7차 e2e: 1:1 테트리스 판에서만 탭 막대가 보였다.
+// 판 중(오목·체스·1:1 테트리스·미니게임·1:1 언덕)엔 숨고 로비·관전·목록 화면엔 보이는지 잰다. 7차 e2e: 1:1 테트리스 판에서만 탭 막대가 보였다.
 package com.yehsung.aingcheck.android.nav
 
 import com.yehsung.aingcheck.core.stores.rankings.TabBarPolicy
@@ -12,7 +12,7 @@ import org.junit.Test
 
 class ShellTabBarRulesTest {
     private val idle = ShellTabBarRules.Play()
-    private val inPlay = ShellTabBarRules.Play(tetrisMatch = true, boardScreenHides = true)
+    private val inPlay = ShellTabBarRules.Play(tetrisMatch = true, boardScreenHides = true, hillDuelMatch = true)
 
     @Test
     fun everyScreenIosHidesHasAnAndroidRoute() {
@@ -24,9 +24,12 @@ class ShellTabBarRulesTest {
 
     @Test
     fun inPlayRoutesHideTheTabBar() {
-        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.MiniGame::class)) {
+        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.MiniGame::class, Dest.HillDuel::class)) {
             assertTrue("$route: 판 중인데 탭 막대가 보인다", ShellTabBarRules.hidesTabBar(route, inPlay))
         }
+        // 1:1 언덕 드라이브 — 판(결과 포함)을 들고 있으면 숨는다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)`). 다른 판 깃발로는 안 숨는다.
+        assertTrue(ShellTabBarRules.hidesTabBar(Dest.HillDuel::class, ShellTabBarRules.Play(hillDuelMatch = true)))
+        assertFalse(ShellTabBarRules.hidesTabBar(Dest.HillDuel::class, ShellTabBarRules.Play(tetrisMatch = true, boardScreenHides = true, rummyMatch = true)))
         // 1:1 테트리스 — 판만 들고 있으면 숨는다(오목·체스 화면 알림과 무관).
         assertTrue(ShellTabBarRules.hidesTabBar(Dest.TetrisDuel::class, ShellTabBarRules.Play(tetrisMatch = true)))
         // 아잉 큐브 — 판·결과면 숨는다.
@@ -36,7 +39,7 @@ class ShellTabBarRulesTest {
     @Test
     fun lobbyAndSpectatingKeepTheTabBar() {
         // 오목·체스 로비·관전은 화면이 숨김을 알리지 않는다(iOS: 로비·관전 화면엔 `.hidesTabBar` 가 없다). 테트리스 로비도 보인다.
-        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.Rummy::class)) {
+        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.Rummy::class, Dest.HillDuel::class)) {
             assertFalse("$route: 로비·관전인데 탭 막대가 숨었다", ShellTabBarRules.hidesTabBar(route, idle))
         }
     }

@@ -57,6 +57,9 @@ fun CrossyDuelPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.store
 fun AlkkagiPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiNoticeText.gameName, "판 8")
 
 @Composable
+fun HillDuelPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.hillduel.HillDuelNoticeText.title, "12-06")
+
+@Composable
 fun MahjongPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.mahjong.MahjongNoticeText.gameName, "판 8")
 
 @Composable

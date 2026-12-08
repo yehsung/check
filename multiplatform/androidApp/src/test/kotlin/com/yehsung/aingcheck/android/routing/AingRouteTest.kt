@@ -87,6 +87,7 @@ class AingRouteTest {
         // 솔로 링크는 그대로 솔로다 — 대결 글자는 `games/` 밑이 아니다.
         assertEquals(AingRoute.MiniGame(AingMiniGame.TETRIS), AingRoute.parse("aingcheck://games/tetris"))
         assertEquals(AingRoute.MiniGame(AingMiniGame.CROSSY), AingRoute.parse("aingcheck://games/crossy"))
+        assertEquals(AingRoute.MiniGame(AingMiniGame.HILL), AingRoute.parse("aingcheck://games/hill"))
         // 머리 · 꼬리 대소문자는 다른 라우트처럼 받는다(id 는 그대로).
         assertEquals(AingRoute.TeamChat("T1"), AingRoute.parse("AINGCHECK://TEAM/T1/CHAT"))
         assertEquals(AingRoute.DuelInvite(AingDuelGame.MAHJONG, "M-1"), AingRoute.parse("aingcheck://Mahjong/Invite/M-1"))

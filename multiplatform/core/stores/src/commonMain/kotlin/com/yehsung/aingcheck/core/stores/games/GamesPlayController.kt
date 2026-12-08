@@ -11,10 +11,12 @@ import com.yehsung.aingcheck.core.rules.minigame.MiniGamePoint
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameSize
 import com.yehsung.aingcheck.core.rules.minigame.TimingBarGame
 import com.yehsung.aingcheck.core.rules.minigame.crossy.CrossyGame
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisLayout
 import com.yehsung.aingcheck.core.stores.minigame.MiniGamePauseState
 import com.yehsung.aingcheck.core.wire.SwiftDate
+import kotlin.math.roundToLong
 
 /**
  * 미니게임 한 판을 **돌리는** 것(엔진 구동). 규칙은 코어 `TimingBarGame`·`FlappyGame`·`TetrisGame`(W1-a)이고, 이 타입은 맥 게임 잎 뷰가
@@ -43,6 +45,12 @@ import com.yehsung.aingcheck.core.wire.SwiftDate
  * iOS `GamesPlayController` 의 길건너 갈래를 옮겼다 — 탭·스페이스 = `action()`(앞으로 한 칸 · 시작/다시), 쓸기 = 트래커가 낸 방향 한 칸,
  * 데스크톱 방향키 = [hop](`input(direction)` — 결과 화면의 방향은 엔진이 버린다), 틱 = `step(dt)`, `Result` 전이 = 확정 한 번.
  * 출구([endRound])는 테트리스와 같은 **확정**이다(iOS 1.0.15 D4 — 차·기차가 움직이는 게임이라 background 를 무한 일시정지로 두면 마음대로 멈출 수 있다).
+ *
+ * 아잉 언덕 드라이브(2026-12-06): 규칙은 코어 `HillGame` 하나다. 폰 조작은 **누르고 있는 페달 둘**([setHillPedals] — 가속 · 브레이크)이고
+ * 캔버스 탭은 시작 카드 · [다시](`action()`)다. 틱 = 프레임 시각 차를 1/120,000초 정수 단위로 바꿔 `advance(units)`(1/60 상수 없음),
+ * `Result` 전이 = 확정 한 번, 출구([endRound])는 그때까지 간 거리로 **확정**이다(설계서 §2.8). 누르고 있던 페달은 **모든 출구에서 놓는다** —
+ * 손 뗌 · 취소(화면 쪽) · 정지([applyPauseState]) · 그만두기 · 버림 · 결과(엔진이 Over/Result 에서 누름을 버린다). 안 놓으면 다음 판이 혼자 달린다.
+ * 오늘의 코스(서울 날짜 씨앗)는 **출발하는 순간** [hillCourseSeed] 로 다시 묻는다(허브가 주입 시계로 건넨다 — 이 타입은 시계를 읽지 않는다).
  */
 class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
     /** [endRound] 가 무엇을 했는가. 허브가 이 값으로 안내 문구를 고른다. */
@@ -65,6 +73,29 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         private set
     var crossy: CrossyGame by mutableStateOf(CrossyGame(seed))
         private set
+    var hill: HillGame by mutableStateOf(HillGame(seed))
+        private set
+
+    /**
+     * 언덕 드라이브 오늘의 코스 씨앗(서울 날짜 yyyymmdd — `HillCourse.seedForEpochSeconds`). 허브가 주입 시계로 건넨다. 시작 전 화면을 열 때와
+     * **출발하는 순간** 다시 묻는다(시작 카드를 띄워 둔 채 자정을 넘겨도 출발한 날의 코스다 — 판 중에는 엔진이 바꾸지 않는다). null 이면 처음 씨앗 그대로.
+     */
+    var hillCourseSeed: (() -> ULong)? = null
+        set(value) {
+            field = value
+            refreshHillCourse()
+        }
+
+    /** 판이 시작될 때마다 +1. 화면이 "이 판을 시작할 때의 최고"를 붙잡는 열쇠다(결과 카드 "새 기록!" 판정 — 맥 `bestAtStart`). */
+    var roundSerial: Int by mutableStateOf(0)
+        private set
+
+    /** 언덕: 커피를 주운 순간(사건 번호 · 그 걸음). 화면의 "커피 가득!" 팝과 가벼운 햅틱이 이 값을 본다. 새 판이면 비운다. */
+    var hillCoffeePop: HillCoffeePop? by mutableStateOf(null)
+        private set
+
+    /** 언덕: 엔진 사건을 어디까지 읽었는가(사건 번호는 [다시]에도 이어 간다 — 엔진 eventCount). */
+    private var hillEventsSeen: Int = 0
 
     /** 일시정지 상태(전이 규칙은 [MiniGamePauseState], 언제 바꾸는지는 허브). 얼어 있으면 입력도 프레임도 판에 닿지 않는다. */
     var pauseState: MiniGamePauseState by mutableStateOf(MiniGamePauseState.None)
@@ -128,6 +159,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             MiniGameKind.flappy -> flappy.isPlaying
             MiniGameKind.tetris -> tetris.isPlaying
             MiniGameKind.crossy -> crossy.isPlaying
+            MiniGameKind.hill -> hill.isPlaying
         }
 
     /** 판이 얼어 있는가(정지 카드 · 3-2-1 둘 다 참이다). */
@@ -140,6 +172,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             MiniGameKind.flappy -> flappy.score
             MiniGameKind.tetris -> tetris.score
             MiniGameKind.crossy -> crossy.score
+            MiniGameKind.hill -> hill.score
         }
 
     // MARK: 입력
@@ -192,8 +225,54 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                     tapSerial += 1
                 }
             }
+            // 언덕: 시작 카드 누름 = 출발, 결과 카드 누름 = 같은 코스로 시작 전(맥 [다시]). 달리는 중 캔버스 탭은 아무 일 없다 — 조작은 페달이다.
+            MiniGameKind.hill -> {
+                val next = hill.copy()
+                if (next.phase == HillGame.Phase.Ready) hillCourseSeed?.let { next.setCourseSeed(it()) }
+                val before = next.phase
+                next.action()
+                if (next.phase != before) {
+                    hill = next
+                    tapSerial += 1
+                }
+            }
         }
         noteStarted(wasPlaying)
+    }
+
+    /**
+     * 언덕 페달(폰 — 누르고 있는 동안 참). **누름은 얼어 있지 않을 때만**, 뗌은 언제나 받는다(멱등 — 눌린 채 남지 않게). 시작 전이면 어느 쪽이든
+     * 누르는 순간 출발하고(오늘의 코스를 그 순간 다시 묻는다), 결과·끝 연출에선 엔진이 누름을 버린다. 언덕이 아니면 아무 일 없다.
+     */
+    fun setHillPedals(gas: Boolean, brake: Boolean) {
+        if (kind != MiniGameKind.hill) return
+        val g = gas && !isFrozen
+        val b = brake && !isFrozen
+        if (g == hill.gasHeld && b == hill.brakeHeld) return
+        val wasPlaying = isPlaying
+        val next = hill.copy()
+        if (next.phase == HillGame.Phase.Ready && (g || b)) hillCourseSeed?.let { next.setCourseSeed(it()) }
+        next.setControls(g, b)
+        hill = next
+        noteStarted(wasPlaying)
+    }
+
+    /** 언덕 페달 둘을 놓는다(멱등). 판 상태와 상관없이 받는다. */
+    fun releaseHillPedals() {
+        if (kind != MiniGameKind.hill || (!hill.gasHeld && !hill.brakeHeld)) return
+        val next = hill.copy()
+        next.releaseControls()
+        hill = next
+    }
+
+    /** 시작 전이면 오늘의 코스로 맞춘다(판 중 · 결과에선 엔진이 무시한다). */
+    fun refreshHillCourse() {
+        if (kind != MiniGameKind.hill) return
+        val seed = hillCourseSeed?.invoke() ?: return
+        if (hill.phase != HillGame.Phase.Ready || hill.seed == seed) return
+        val next = hill.copy()
+        next.setCourseSeed(seed)
+        hill = next
     }
 
     /**
@@ -234,6 +313,8 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
             lastTick = null
             // 새 판의 상한 기준점은 **이 판의 첫 틱**이 다시 잡는다 — 앞 판의 기준점을 물려받으면 즉사한다.
             roundDeadline = null
+            roundSerial += 1
+            hillCoffeePop = null
             // INV-GamesPlayController-8b96b90c 이식: **이 줄을 지우지 마라.** 앞 끌기의 축 잠금·소비량이 남은 채 새 판이 켜지면 손도 안 댄 첫 조각이 곧장 옆으로 가거나
             //    바닥까지 소프트드롭된다. 화면 쪽 방어(접촉 소진 표시)와 **짝**이다.
             resetGesture()
@@ -316,8 +397,12 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
     fun setRightHeld(held: Boolean) = feedHeld(held) { it.setRightHeld(held) }
     fun setSoftDropHeld(held: Boolean) = feedHeld(held) { it.setSoftDropHeld(held) }
 
-    /** 눌린 키를 모두 놓는다(멱등). 판 상태와 상관없이 받는다(뗌과 같다). 테트리스가 아니면 아무 일 없다. */
+    /** 눌린 키를 모두 놓는다(멱등). 판 상태와 상관없이 받는다(뗌과 같다). 언덕은 페달 둘을 놓는다. 그 밖의 게임은 아무 일 없다. */
     fun releaseAllKeys() {
+        if (kind == MiniGameKind.hill) {
+            releaseHillPedals()
+            return
+        }
         if (kind != MiniGameKind.tetris) return
         val next = tetris.copy()
         next.releaseAllKeys()
@@ -372,7 +457,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         when (kind) {
             MiniGameKind.tetris -> for (step in gesture.drag(startLocation, translation)) feed(step)
             MiniGameKind.crossy -> crossyGesture.drag(startLocation, translation)?.let { hopWhilePlaying(it) }
-            MiniGameKind.timingBar, MiniGameKind.flappy -> Unit
+            MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.hill -> Unit
         }
     }
 
@@ -388,7 +473,7 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
         return when (kind) {
             MiniGameKind.tetris -> gesture.end(translation, elapsed).also { if (it) rotate(clockwise = true) }
             MiniGameKind.crossy -> crossyGesture.end(translation, elapsed).also { if (it) tap() }
-            MiniGameKind.timingBar, MiniGameKind.flappy -> false
+            MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.hill -> false
         }
     }
 
@@ -478,7 +563,32 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                     onFinished?.invoke(next.score)
                 }
             }
+            MiniGameKind.hill -> {
+                // 프레임 시각 차 → 1/120,000초 정수 단위(엔진이 한 프레임 4,000 단위로 자른다 — 앱이 멈췄다 돌아온 첫 프레임이 몇 초를 흘리지 않는다).
+                val next = hill.copy()
+                val wasRunning = next.phase == HillGame.Phase.Running
+                next.advance(HillGame.units((maxOf(0.0, dt) * 1_000_000_000.0).roundToLong()))
+                hill = next
+                noteHillEvents(next)
+                if (wasRunning && next.phase != HillGame.Phase.Running) gameOverSerial += 1
+                // 맥 `onChange(of: game.phase)` — over → result 전이가 확정이다(점수는 over 에 들어갈 때 이미 굳었다).
+                if (next.phase == HillGame.Phase.Result && !reportedFinish) {
+                    reportedFinish = true
+                    onFinished?.invoke(next.score)
+                }
+            }
         }
+    }
+
+    /** 새 사건 중 커피 줍기를 팝으로 옮긴다(가벼운 햅틱 한 번 — [tapSerial]). 사건 번호는 엔진이 [다시]에도 이어 가므로 되감기지 않는다. */
+    private fun noteHillEvents(game: HillGame) {
+        for (event in game.events(after = hillEventsSeen)) {
+            if (event.kind is HillGame.Event.Kind.Coffee) {
+                hillCoffeePop = HillCoffeePop(event.seq, event.tick)
+                tapSerial += 1
+            }
+        }
+        hillEventsSeen = maxOf(hillEventsSeen, game.eventCount)
     }
 
     // MARK: 출구
@@ -520,6 +630,13 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                 // 길건너도 같다(`interrupt()` 는 그 점수로 확정이다) — 버리려면 새 판으로 갈아 끼운다.
                 seedSource += 0x9E37_79B9u
                 crossy = CrossyGame(seedSource)
+            }
+            MiniGameKind.hill -> {
+                // 언덕도 같다(`interrupt()` 는 그 거리로 확정이다) — 버리려면 같은 코스의 시작 전 새 판으로 갈아 끼운다(누름은 놓은 채).
+                val fresh = HillGame(hillCourseSeed?.invoke() ?: hill.seed)
+                hillEventsSeen = 0
+                hillCoffeePop = null
+                hill = fresh
             }
         }
         return true
@@ -564,6 +681,20 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
                 onFinished?.invoke(score)
                 EndOutcome.Confirmed(score)
             }
+            // 언덕: 그때까지 간 거리로 확정(설계서 §2.8). `interrupt()` 가 끝 연출 없이 결과로 가고 페달 둘을 놓는다.
+            MiniGameKind.hill -> {
+                reportedFinish = true
+                lastTick = null
+                roundLimitSeconds = null
+                roundDeadline = null
+                val next = hill.copy()
+                next.interrupt()
+                next.releaseControls()
+                hill = next
+                val score = next.score
+                onFinished?.invoke(score)
+                EndOutcome.Confirmed(score)
+            }
         }
     }
 
@@ -583,12 +714,31 @@ class GamesPlayController(val kind: MiniGameKind, seed: ULong) {
     }
 
     /** 시험·데모 전용: 임의 상태에서 시작한다(Swift `#if DEBUG replaceForTesting`). */
-    fun replaceForTesting(timing: TimingBarGame? = null, flappy: FlappyGame? = null, tetris: TetrisGame? = null, crossy: CrossyGame? = null) {
+    fun replaceForTesting(
+        timing: TimingBarGame? = null,
+        flappy: FlappyGame? = null,
+        tetris: TetrisGame? = null,
+        crossy: CrossyGame? = null,
+        hill: HillGame? = null,
+    ) {
         if (timing != null) this.timing = timing
         if (flappy != null) this.flappy = flappy
         if (tetris != null) this.tetris = tetris
         if (crossy != null) this.crossy = crossy
+        if (hill != null) {
+            this.hill = hill
+            hillEventsSeen = hill.eventCount
+        }
         lastTick = null
         reportedFinish = !isPlaying
+    }
+}
+
+/** 언덕 드라이브 "커피 가득!" 팝 하나(엔진 사건 번호 · 주운 걸음). 화면은 그 걸음부터 [VISIBLE_TICKS] 동안 띄운다(설계서 §2.4 — 0.8초). */
+data class HillCoffeePop(val serial: Int, val tick: Int) {
+    companion object {
+        /** 맥 `HillOverlay.coffeePopTicks`(96걸음 = 0.8초). */
+        const val VISIBLE_TICKS: Int = 96
+        const val TEXT: String = "커피 가득!"
     }
 }

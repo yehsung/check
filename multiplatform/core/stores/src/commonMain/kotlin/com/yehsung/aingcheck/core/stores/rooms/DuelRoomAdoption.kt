@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.core.stores.chess.ChessStore
 import com.yehsung.aingcheck.core.stores.crossy.CrossyDuelStore
 import com.yehsung.aingcheck.core.stores.crossy.noteOwnsMatch
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuStore
+import com.yehsung.aingcheck.core.stores.hillduel.HillDuelStore
 import com.yehsung.aingcheck.core.stores.reversi.ReversiStore
 import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
 import com.yehsung.aingcheck.core.stores.tetris.noteOwnsMatch
@@ -32,3 +33,6 @@ suspend fun CrossyDuelStore.adoptRoomMatch(matchID: String) {
 
 @Suppress("UNUSED_PARAMETER")
 suspend fun AlkkagiOnlineStore.adoptRoomMatch(matchID: String) = refreshLobby()
+
+/** 언덕 1:1 — 장부가 없다(서버 `my_device` 가 한 판 한 기기를 말한다). 그 판을 다시 읽으면 진행 판으로 넘어가며 화면이 열린다(코어 `onMatchStarted`). */
+suspend fun HillDuelStore.adoptRoomMatch(matchID: String) = refreshState(matchID.lowercase())

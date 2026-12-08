@@ -89,7 +89,8 @@ sealed interface MiniGamePauseState {
          * **게임이 늘면 여기서 멈춰 서서 그 게임의 `interrupt()` 를 읽어라.** 기본 가지를 두지 않는 이유다.
          */
         fun quittingKeepsTheScore(kind: MiniGameKind): Boolean = when (kind) {
-            MiniGameKind.tetris, MiniGameKind.flappy, MiniGameKind.crossy -> true
+            // 언덕 드라이브: `HillGame.interrupt()` 가 그때까지 간 거리로 결과를 확정한다(골든 pause/transitions 가 Swift 값과 잰다).
+            MiniGameKind.tetris, MiniGameKind.flappy, MiniGameKind.crossy, MiniGameKind.hill -> true
             MiniGameKind.timingBar -> false
         }
     }

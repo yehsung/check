@@ -20,6 +20,7 @@ import com.yehsung.aingcheck.core.net.fetchMiniGameYesterdayWinner
 import com.yehsung.aingcheck.core.net.startMiniGameRound
 import com.yehsung.aingcheck.core.net.submitMiniGameScore
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.rules.minigame.hill.HillCourse
 import com.yehsung.aingcheck.core.rules.text.BlockReportRules
 import com.yehsung.aingcheck.core.rules.text.ServiceErrorFacts
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
@@ -41,6 +42,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.floor
 
 /** 서비스 오류 → W1-c 판정 재료(함수 없음 = 스키마 없음 또는 HTTP 404). 허브와 순위 탭이 같은 표를 쓴다. */
 internal fun miniGameServiceErrorFacts(e: Throwable): ServiceErrorFacts = when (e) {
@@ -432,6 +434,10 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         val millis = (context.clock.now().timeIntervalSince1970 * 1000).toLong().toULong()
         val seed = millis + seedCounter * 0x9E37_79B9_7F4A_7C15uL
         val next = GamesPlayController(kind, seed)
+        // 언덕 드라이브: 하루 한 코스(서울 날짜 씨앗 — 설계서 §2.6). 주입 시계로 묻는다(시험·데모가 날짜를 고정할 수 있게). 다른 게임은 안 읽는다.
+        if (kind == MiniGameKind.hill) {
+            next.hillCourseSeed = { HillCourse.seedForEpochSeconds(floor(context.clock.now().timeIntervalSince1970).toLong()) }
+        }
         next.onStarted = { beginRound(kind) }
         next.onFinished = { score -> recordScore(kind, score) }
         controller = next

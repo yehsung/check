@@ -126,6 +126,7 @@ object RouteTargets {
         AingMiniGame.FLAPPY -> MiniGameKind.flappy
         AingMiniGame.TETRIS -> MiniGameKind.tetris
         AingMiniGame.CROSSY -> MiniGameKind.crossy
+        AingMiniGame.HILL -> MiniGameKind.hill
     }
 
     fun miniGame(kind: MiniGameKind): AingMiniGame? = when (kind) {
@@ -133,6 +134,7 @@ object RouteTargets {
         MiniGameKind.flappy -> AingMiniGame.FLAPPY
         MiniGameKind.tetris -> AingMiniGame.TETRIS
         MiniGameKind.crossy -> AingMiniGame.CROSSY
+        MiniGameKind.hill -> AingMiniGame.HILL
     }
 
     fun board(board: RankingsBoard): StoreRankingsBoard = when (board) {

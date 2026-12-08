@@ -39,6 +39,8 @@ object GamesRoutes {
         GamesDestination.Mahjong -> Dest.Mahjong
         GamesDestination.Tug -> Dest.Tug
         GamesDestination.Yut -> Dest.Yut
+        // 언덕 드라이브 1:1(2026-12-06). 카드는 스토어가 있고 서버 문이 열렸을 때만 선다(규칙 5).
+        GamesDestination.HillDuel -> Dest.HillDuel
     }
 
     /**
@@ -50,6 +52,7 @@ object GamesRoutes {
         MiniGameKind.flappy -> AingMiniGame.FLAPPY.raw
         MiniGameKind.tetris -> AingMiniGame.TETRIS.raw
         MiniGameKind.crossy -> AingMiniGame.CROSSY.raw
+        MiniGameKind.hill -> AingMiniGame.HILL.raw
     }
 
     /** 라우트 글자 → 미니게임 종류(모르면 null). AingMiniGame 를 빠짐없이 가른다. */
@@ -58,6 +61,7 @@ object GamesRoutes {
         AingMiniGame.FLAPPY -> MiniGameKind.flappy
         AingMiniGame.TETRIS -> MiniGameKind.tetris
         AingMiniGame.CROSSY -> MiniGameKind.crossy
+        AingMiniGame.HILL -> MiniGameKind.hill
         null -> null
     }
 }

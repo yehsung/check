@@ -68,6 +68,31 @@ class GamesGroupLockTest {
         assertEquals(reason, games.groupLock(GamesBusyGame.tug))
     }
 
+    // 〔판 14 · 언덕 합침 — 대표 #d_kYCWMB54nmSW〕 없으면: 그룹이 언덕을 막아도 1:1 카드 · 혼자 타일 · games/hill 링크 중 하나가 열려 있거나(키 빠짐 ·
+    //   1:1 만 다른 키), 언덕만 막았는데 다른 게임이 잠기거나, 일일 미션 daily_hill 줄이 까닭을 못 찾는다. 스위치가 꺼지면 같은 값이어도 판 13 그대로.
+    @Test
+    fun hillLocksDuelCardSoloTileAndLinkByOneKey() = runTest {
+        val (h, games) = games()
+        h.gameBlocks = blocks("hill")
+        assertEquals(reason, games.groupLock(GamesBusyGame.hillDuel), "1:1 언덕은 혼자 언덕과 한 키(hill)")
+        assertEquals(reason, games.miniGameGroupLock(MiniGameKind.hill))
+        assertEquals(GamesRouteStep.PopToRoot, games.routeStep(GamesRouteRequest.MiniGame(MiniGameKind.hill)), "games/hill 링크도 첫 화면에 선다")
+        assertEquals(reason, h.gameBlocks.reason("daily_hill"), "일일 미션 daily_hill 줄도 같은 까닭")
+        assertEquals(reason, h.gameBlocks.reason("hill_duel"), "대기방 hill_duel 도 같은 키")
+        assertNull(games.groupLock(GamesBusyGame.tug))
+        assertNull(games.groupLock(GamesBusyGame.crossyDuel))
+        assertNull(games.miniGameGroupLock(MiniGameKind.crossy))
+
+        h.gameBlocks = blocks("crossy")
+        assertNull(games.groupLock(GamesBusyGame.hillDuel), "다른 게임만 막았으면 언덕은 열린다")
+        assertNull(games.miniGameGroupLock(MiniGameKind.hill))
+
+        h.gameBlocks = GameBlocks.of(false, listOf(GroupBlockedGame("hill", listOf("t1"), listOf("막기 시험 하나"))))
+        assertNull(games.groupLock(GamesBusyGame.hillDuel), "스위치 꺼짐 = 판 13 그대로")
+        assertNull(games.miniGameGroupLock(MiniGameKind.hill))
+        assertEquals(GamesRouteStep.Push(GamesDestination.MiniGame(MiniGameKind.hill)), games.routeStep(GamesRouteRequest.MiniGame(MiniGameKind.hill)))
+    }
+
     // 없으면: 판 중에 그룹이 막으면 하던 판으로 돌아갈 입구가 닫혀 판돈 걸린 판을 시간패한다(§4-3 하던 판은 끝까지).
     @Test
     fun anOngoingMatchKeepsItsEntranceOpen() = runTest {

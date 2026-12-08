@@ -65,7 +65,7 @@ object Dest {
     // ---- 탭: 게임 ----
     @Serializable data object GamesGraph
     @Serializable data object GamesHome
-    /** AingMiniGame.raw(timing·flappy·tetris·crossy). */
+    /** AingMiniGame.raw(timing·flappy·tetris·crossy·hill). */
     @Serializable data class MiniGame(val game: String)
     /** 오목 한 화면(로비·신청·대국·관전·순위·AI 를 화면 안 탭으로). [section] = GameSection.raw. */
     @Serializable data class Gomoku(val section: String, val matchId: String? = null)
@@ -88,6 +88,9 @@ object Dest {
 
     /** 아잉 윷놀이(로비 · 방 · 연습 · 판 · 결과 · 순위 한 화면). 딥링크 · 푸시 글자가 없다(받은 초대는 탭 배지 · 허브 카드 · 로비 줄로 안다). */
     @Serializable data object Yut
+
+    /** 아잉 언덕 드라이브 1:1(2026-12-06 — 로비 · 판(유령 경주) · 결과 · 순위 한 화면). 딥링크 · 푸시 글자가 없다(받은 신청은 탭 배지 · 허브 카드 · 로비로 안다). */
+    @Serializable data object HillDuel
     /** 판돈 고르기(오목·체스·테트리스 — 판돈 목록은 서버값). [game] = gomoku·chess·tetris. */
     @Serializable data class StakeSheet(val game: String)
 

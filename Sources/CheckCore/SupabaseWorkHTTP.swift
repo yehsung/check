@@ -193,6 +193,11 @@ extension SupabaseWorkService {
             || lowercased.contains("invalid_grant") {
             return .sessionExpired
         }
+        // A45(12-08 계약 앱 몫 6): 다른 기기에서 이 기기를 빼면 서버가 로그인 세션 줄을 지운다. 새로 고침이 그때
+        // GoTrue 오류 코드 `session_not_found` · `session_expired` 로 오면 위 글자에 안 걸린다 — 같은 '세션 만료'로 본다.
+        if response.errorCode.map({ ["session_not_found", "session_expired"].contains($0.lowercased()) }) == true {
+            return .sessionExpired
+        }
         if lowercased.contains("invalid login credentials") {
             return .invalidLoginCredentials
         }

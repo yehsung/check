@@ -188,6 +188,14 @@ package final class MessagesStore {
     /// 같은 칸을 나 탭 설정·순위 탭이 공개 설정 GET 에 딸려 받지만 읽고 버린다 — 주인은 이 스토어 하나다.
     package private(set) var myFocusMode: Bool?
 
+    // 〔1.0.25 · A03〕 폰에서 집중 켜고 끄기(결재 #d_vkfEbEcxfnMp — 안드로이드 판 10 WP-17 `MessagesStore` 와 같은 판정).
+    /// `set_focus_mode` 왕복 중(지금 탭 단추 · 설정 스위치 · [끄기] 가 모두 잠긴다).
+    package private(set) var isSavingFocusMode = false
+    /// 마지막 켜고 끄기의 실패 · 거절 한 줄(`MessagesFocusText.deniedOn` · `deniedOff` · `changeFailed`). 다음 누름 · 설정을 떠날 때 걷힌다.
+    package private(set) var focusModeNotice: String?
+    /// 서버에 `set_focus_mode` 가 없다고 들었다(404 · PGRST202 → false — 단추를 숨기고 옛 "맥에서 끄면" 줄로). nil = 아직 안 불러 봄.
+    package private(set) var focusToggleAvailable: Bool?
+
     // MARK: 조절 값(테스트가 바꾼다)
 
     /// 목록이 설 때 이력을 다시 받는 최소 간격(초). 사이의 변화는 실시간 신호·푸시가 메운다. 낡음 표시가 있으면 무시한다.
@@ -305,6 +313,9 @@ package final class MessagesStore {
         isSending = false
         // 내 집중은 계정의 값이다 — 남기면 다음 사람이 앞 사람의 집중으로 잠긴다(조회 순번·날아가는 표시는 장부째 바뀐다).
         myFocusMode = nil
+        isSavingFocusMode = false
+        focusModeNotice = nil
+        focusToggleAvailable = nil
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         context.router.visibleConversationPeerID = nil
@@ -639,8 +650,85 @@ package final class MessagesStore {
     /// 맥에서 켰다. 켜짐으로 들여 [보내기] 잠금과 사유 줄이 따라오게 한다(맥 `adoptServerSenderFocused` 의 폰 짝). 폰은 PATCH 가 없어
     /// 맥의 의도 번호가 필요 없다 — 그 전에 띄운 조회의 답만 낡은 것으로 버린다(`myFocusAppliedSerial`).
     func adoptServerSenderFocused() {
+        adoptMyFocusMode(true)
+    }
+
+    /// 서버가 답한 내 집중을 들인다 — 그 전에 띄운 조회의 답은 낡았다(`myFocusAppliedSerial`).
+    private func adoptMyFocusMode(_ value: Bool) {
         runtime.myFocusAppliedSerial = runtime.nextSerial()
-        if myFocusMode != true { myFocusMode = true }
+        if myFocusMode != value { myFocusMode = value }
+    }
+
+    // MARK: 〔1.0.25 · A03〕 폰에서 집중 켜고 끄기
+
+    /// `set_focus_mode` 는 서버 묶음 G06 부터 있다(계약 §10-2 · 안드로이드 `FOCUS_FUNCTION_BUNDLE`). 그 전 서버에 단추를 세우면 누를 때마다
+    /// 404 를 한 번 맞고서야 숨는다 — `app_bootstrap.server_bundle` 이 이 값 이상일 때만 세운다. 모르면(nil — 옛 서버 · 아직 못 받음) 숨긴다.
+    package static let focusFunctionBundle = 6
+
+    /// 폰이 집중을 켜고 끌 수 있나 — 로그인 · 서버 묶음이 `set_focus_mode` 를 실었다 · 서버에 함수가 없다고 듣지 않았다.
+    /// 지금 탭 [집중] · 설정 스위치 · 대화 [끄기] · 목록 위 [끄기] 가 모두 이것 하나를 본다(`setMyFocusMode` 도 같은 판정으로 막는다 — 짝 게이트).
+    package var canToggleFocusMode: Bool {
+        isSignedIn && (context.session.bootstrap?.serverBundle ?? 0) >= Self.focusFunctionBundle && focusToggleAvailable != false
+    }
+
+    /// 설정 화면이 섰다 — 지난 실패 문구를 걷고 내 집중을 한 번 묻는다(스위치가 지금 값으로 서게 · 날아가는 중이면 겹쳐 띄우지 않는다).
+    package func focusSettingsDidAppear() {
+        focusModeNotice = nil
+        guard canToggleFocusMode else { return }
+        refreshMyFocusMode()
+    }
+
+    /// 지금 탭 [집중] 단추가 섰다 — 내 집중을 한 번 묻는다(맥에서 바꾼 값을 따라가게). 지난 실패 문구는 그대로 둔다(다음 누름이 걷는다).
+    package func focusButtonDidAppear() {
+        guard canToggleFocusMode else { return }
+        refreshMyFocusMode()
+    }
+
+    /// 설정 화면을 떠났다 — 실패 문구를 걷는다(대화 [끄기] 줄에 남지 않게).
+    package func focusSettingsDidDisappear() {
+        focusModeNotice = nil
+    }
+
+    /// 집중을 켜고 끈다 — `set_focus_mode(p_on)` **하나로만**(profiles PATCH 의 focus_mode 는 금지 호출 그대로 — `MobileForbiddenCalls`).
+    /// 낙관 반영하지 않는다: 응답의 `focus_mode` 가 새 값이다(거절이면 서버가 준 지금 값을 들인다).
+    ///  · ok → 응답 값(칸이 없으면 보낸 값) · 그 전에 띄운 집중 GET 의 답은 낡은 것으로 버린다.
+    ///  · denied → '지금은 집중 모드를 켤(끌) 수 없어요' · 응답에 값이 있으면 그 값.
+    ///  · 함수 없음(404 · PGRST202 → nil) → 단추 숨김 · 문구 없음(사유 줄은 "맥에서 집중을 끄면"으로 돌아간다).
+    ///  · 연결 · 서버 오류 · 모르는 낱말 → '집중 모드를 바꾸지 못했어요…'(값은 그대로) · 취소는 말없이.
+    package func setMyFocusMode(_ on: Bool) async {
+        guard canToggleFocusMode, !isSavingFocusMode else { return }
+        let generation = context.generation
+        let service = context.service
+        isSavingFocusMode = true
+        focusModeNotice = nil
+        let response: FocusModeResponse?
+        do {
+            response = try await context.withMobileSessionRetry { session in
+                try await service.setFocusMode(accessToken: session.accessToken, on: on)
+            }
+        } catch {
+            guard generation == context.generation else { return }
+            isSavingFocusMode = false
+            if case .cancelled = AuthErrorRules.classify(error) { return }
+            focusModeNotice = MessagesFocusText.changeFailed
+            return
+        }
+        guard generation == context.generation else { return }
+        isSavingFocusMode = false
+        guard let response else {
+            focusToggleAvailable = false
+            return
+        }
+        focusToggleAvailable = true
+        switch response.status {
+        case .ok?:
+            adoptMyFocusMode(response.focusMode ?? on)
+        case .denied?:
+            if let value = response.focusMode { adoptMyFocusMode(value) }
+            focusModeNotice = on ? MessagesFocusText.deniedOn : MessagesFocusText.deniedOff
+        default:
+            focusModeNotice = MessagesFocusText.changeFailed
+        }
     }
 
     /// 사람 찾기 목록(검색 + 차단해 숨긴 사람 제외). 서버도 서로 차단이면 목록에서 빼지만, 차단 직후의 이 화면은

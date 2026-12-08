@@ -57,6 +57,13 @@ struct NowTab: View {
                                 .cardListPlainRow(top: 0, bottom: 0)
                         }
                     }
+                    // 〔1.0.25 · A03〕 오른쪽 위 [집중] 을 눌러 실패 · 거절했으면 그 이유 한 줄(다음 누름이 걷는다 — 안드로이드 제목 아래 InlineNotice).
+                    if let messages = store.context.links.messages, messages.canToggleFocusMode, let failed = messages.focusModeNotice {
+                        Section {
+                            InlineNotice(text: failed, kind: .error)
+                                .cardListPlainRow(top: 0, bottom: 0)
+                        }
+                    }
                     NowStatusSection(store: store, onEditGoal: {
                         // group 모드: 목표는 고른 그룹의 것이다(PR-04 — 그룹 설정과 같은 시트). legacy 는 지금 팀 목표 시트.
                         if store.groupWording, let id = store.context.links.groups?.selectedID {
@@ -136,6 +143,14 @@ struct NowTab: View {
                 }
                 .navigationTitle(NowText.title)
                 .modifier(NowNavigationSubtitle(store: store, isCollapsed: isTitleCollapsed))
+                // 〔1.0.25 · A03〕 오른쪽 위 [집중](안드로이드 판 10 WP-17 B안 — 제목 오른쪽 위). 끌 수 없는 서버면 단추가 없다.
+                .toolbar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        if let messages = store.context.links.messages {
+                            NowFocusModeButton(messages: messages)
+                        }
+                    }
+                }
                 .overlay(alignment: .bottom) { NowUndoToast(store: store) }
                 .animation(.snappy, value: store.undoTodoID)
                 .sheet(isPresented: $isGoalSheetPresented) {

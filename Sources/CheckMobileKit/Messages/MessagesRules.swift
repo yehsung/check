@@ -316,7 +316,9 @@ package enum MessagesComposerRules {
     /// 입력칸 위(또는 이모티콘 시트 안) 한 줄(1.0.17): **집중 사유가 먼저이고 늘 뜬다**, 없으면 지난 결과 문구(전송 실패 · 왕복 중).
     /// 집중은 상태라 지금 일이고 결과는 지난 일이다 — "보냈어요"류가 떠 있는 채 상대가 집중을 켜면 다음 말이 왜 안 가는지가 먼저다
     /// (맥 `CheckMessageView` 입력줄의 `noticeLine` 과 같은 순서). 한 줄만 돌려준다 — 두 줄이 서면 입력줄이 자라 마지막 말풍선을 덮는다.
-    package static func noticeLine(focus: MessagesFocusBlock?, sendNotice: String?) -> String? {
+    /// 〔1.0.25 · A03〕 `canToggleFocus`(이 폰에서 끌 수 있음)이면 내 집중 사유는 "집중을 끄면 보낼 수 있어요"(옆에 [끄기] 가 서는 자리의 글).
+    package static func noticeLine(focus: MessagesFocusBlock?, sendNotice: String?, canToggleFocus: Bool = false) -> String? {
+        if focus == .myself, canToggleFocus { return MessagesFocusText.offPrompt }
         if let focus { return focus.notice }
         guard let sendNotice, !sendNotice.isEmpty else { return nil }
         return sendNotice
@@ -1162,6 +1164,23 @@ package enum MessagesFocusText {
     package static let conversationChip = "집중 중"
     /// 보이스오버가 사람 줄 · 이름표 · 얼굴 띠에 덧붙이는 말(칩 하나를 따로 읽는 자리에서는 칩 자신의 이름이기도 하다 — `FocusChip`).
     package static let accessibility = "집중 중"
+
+    // 〔1.0.25 · A03〕 폰에서 집중 켜고 끄기(결재 #d_vkfEbEcxfnMp "지금 하기" — 11-03 #d_ldP912RctnTt "안내만 (단추 없음)"을 뒤집는다).
+    // 글자는 안드로이드 판 10 WP-17(`MessagesFocusText` — core/stores MessagesRules.kt)과 한 글자도 다르지 않게.
+    /// 입력줄 위 · 대화 목록 위 한 줄(내가 집중 중이고 이 폰에서 끌 수 있을 때). 옆에 [`offAction`].
+    package static let offPrompt = "집중을 끄면 보낼 수 있어요"
+    package static let offAction = "끄기"
+    /// 지금 탭 오른쪽 위 단추 — 꺼짐(옅은 단추) · 켜짐(채운 단추).
+    package static let buttonOff = "집중"
+    package static let buttonOn = "집중 중"
+    /// 나 → 설정 '안전' 절 맨 위 스위치.
+    package static let settingsTitle = "집중 모드"
+    package static let settingsDetail = "켜 두면 찌르기 · 메시지 · 게임 신청을 받지 않아요 · 나도 찌르기와 메시지를 보낼 수 없어요"
+    /// `set_focus_mode` 가 `denied` 로 답했다(켜려다 · 끄려다).
+    package static let deniedOn = "지금은 집중 모드를 켤 수 없어요"
+    package static let deniedOff = "지금은 집중 모드를 끌 수 없어요"
+    /// 연결 · 서버 오류 · 모르는 낱말.
+    package static let changeFailed = "집중 모드를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요"
 }
 
 package enum MessagesFocusRules {
@@ -1214,6 +1233,12 @@ package enum MessagesFocusRules {
     /// (대표 답 #d_ldP912RctnTt "안내만 (단추 없음)") — 그래서 문장이 "맥에서 끄라"다.
     package static func listNotice(myFocus: Bool?) -> String? {
         myFocus == true ? MessagesFocusBlock.myself.notice : nil
+    }
+
+    /// 〔1.0.25 · A03〕 내 집중을 이 폰에서 끌 수 있을 때 입력줄 위 · 목록 위 사유 줄이 [끄기] 줄로 바뀌는가(안드로이드 `showsFocusOffAction`).
+    /// 끌 수 없으면(옛 서버 · 함수 없음) 지금까지의 "…맥에서 집중을 끄면…" 한 줄 그대로.
+    package static func showsOffAction(myFocus: Bool?, canToggle: Bool) -> Bool {
+        myFocus == true && canToggle
     }
 }
 

@@ -1350,6 +1350,10 @@ struct CheckSettingsPaneView: View {
                 CheckRemoteScannerSettingsPage(store: store)
             case (.account, .accountDeletion?):
                 CheckAccountDeletionSettingsPage(store: store, embedded: true)
+            case (.account, .signedInDevices?):
+                CheckSignedInDevicesSettingsPage(store: store)
+            case (.work, .weeklyGoal?):
+                CheckWeeklyGoalSettingsPage(store: store)
             default:
                 paneBody
             }
@@ -1444,7 +1448,22 @@ struct CheckSettingsPaneView: View {
 
     // MARK: 근무
 
+    /// A48(12-08): '주간 목표' 절은 응답을 받았고 서버 스위치가 켜졌을 때(디버그는 미리 보기)만 선다. 아니면 지금 칸 그대로(아래 else).
+    @ViewBuilder
     private var workPane: some View {
+        if store.weeklyGoalSettingsRowShown {
+            VStack(alignment: .leading, spacing: 0) {
+                workSwitches
+                SettingsGroupHeader(title: WeeklyGoalText.section)
+                    .padding(.top, 16)
+                SettingsGroup { WeeklyGoalSettingsEntryRow(store: store) }
+            }
+        } else {
+            workSwitches
+        }
+    }
+
+    private var workSwitches: some View {
         SettingsGroup {
             // 자동 **종료** 스위치는 일부러 없다(사장님 결정 2026-09-15) — WorkTimerStore.autoWorkStartEnabled 주석.
             SettingsSwitchRow(
@@ -1550,6 +1569,11 @@ struct CheckSettingsPaneView: View {
             SettingsGroupHeader(title: SettingsPaneCopy.accountHeader)
                 .padding(.top, 16)
             SettingsGroup {
+                // A45(12-08): 목록을 받은 뒤에만 선다(처음 받기 전 · 되돌린 서버면 이 묶음은 지금 그대로).
+                if store.signedInDevicesMenuShown {
+                    SignedInDevicesSettingsEntryRow(store: store)
+                    SettingsHairline()
+                }
                 HStack(spacing: 12) {
                     SettingsRowLabel(title: AccountDeletionText.entry, tip: SettingsPaneCopy.deleteTip)
                     Spacer(minLength: 8)

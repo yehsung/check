@@ -43,6 +43,9 @@ package struct RegisterDeviceResponse: Decodable, Equatable, Sendable {
     package let status: String?
     package let deviceId: String?
     package let pushPrefs: PushPrefs?
+    /// `unauthorized` 일 때 까닭(A45 12-08 — `device_removed` · `session_ended`). 옛 서버 · 다른 status 면 nil.
+    /// 읽기는 `SignedInDeviceWire.sessionEnd(_:)` 한 곳이다.
+    package let reason: String?
 }
 
 /// register_device 본문. nil 인 칸은 키가 빠진다(합성 Encodable) → 서버 기본값 null — **토큰이 nil 이면 서버가 기존 토큰을 유지한다.**

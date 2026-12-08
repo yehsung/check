@@ -293,6 +293,9 @@ extension WorkTimerStore {
         // 이 기능이 더한 자동 호출은 이것 하나다(WorkTimerStoreFeedbackShot ②). 실패해도 목록은 멀쩡하다.
         await performLoadFeedbackShots(for: feedbackList, generation: generation)
         guard generation == sessionGeneration else { return }
+        // 제보 답장 이력(B15 12-08): **내 제보**가 있으면 한 번에 이력을 받는다(캡처와 같은 자리 · 같은 꼴). 실패해도 목록은 멀쩡하다.
+        await performLoadFeedbackThreads(for: myFeedback, generation: generation)
+        guard generation == sessionGeneration else { return }
         // 미해결 건수(관리자 배지). 목록이 이미 반영된 뒤라 여기서 실패해도 화면은 멀쩡하다.
         guard ultraUnlimited else {
             if feedbackOpenCount != 0 { feedbackOpenCount = 0 }

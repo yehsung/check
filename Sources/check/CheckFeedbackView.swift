@@ -142,7 +142,8 @@ enum FeedbackPanelLayout {
         rows: [FeedbackReport],
         hasNotice: Bool,
         shotRowHeight: CGFloat = 0,
-        shotCount: (FeedbackReport) -> Int = { _ in 0 }
+        shotCount: (FeedbackReport) -> Int = { _ in 0 },
+        threadExtra: (FeedbackReport) -> CGFloat = { _ in 0 }
     ) -> CGFloat {
         // 종류 22 + 에디터 + 안내/카운터 26 + 구분선 1 + 소제목 15, 그 사이 간격 다섯 번.
         var total: CGFloat = 22 + editorHeight + 26 + 1 + 15 + sectionSpacing * 5
@@ -153,6 +154,8 @@ enum FeedbackPanelLayout {
             total += rows.reduce(0) { $0 + replyBlockHeight($1.reply) }
             // 캡처 칩이 달린 행은 칩만큼 높다(11-11).
             total += rows.reduce(0) { $0 + FeedbackShotLayout.mineRowExtra(shotCount: shotCount($1)) }
+            // 주고받은 줄(B15 12-08)이 선 행은 답장 판 대신 줄 목록 · 펼치면 이어 쓰기 자리만큼 다르다. 이력이 없으면 0.
+            total += rows.reduce(0) { $0 + threadExtra($1) }
         } else {
             total += 20 + 6   // 빈 목록 한 줄
         }
@@ -160,6 +163,26 @@ enum FeedbackPanelLayout {
     }
 
     static let corner: CGFloat = 10
+
+    // MARK: 주고받은 줄(B15 12-08)
+
+    /// 펼친 줄 아래 이어 쓰기 칸 자리의 추정(구분선 1 + 칸 석 줄 57 + 글자 수 줄 13 + 단추 24 + 안내 15, 그 사이 간격 6 × 5 — 큰 쪽).
+    static let followUpComposerHeight: CGFloat = 1 + 57 + 13 + 24 + 15 + 6 * 5
+    /// 까닭 한 줄 자리의 추정(구분선 1 + 두 줄 30 + 간격 6 × 2).
+    static let followUpBlockHeight: CGFloat = 1 + 30 + 6 * 2
+
+    /// 이력이 선 행이 지금 행과 다른 높이(추정). 이력이 없거나 줄이 없으면 0 — 지금 계산 그대로다.
+    /// 답장 판 자리를 줄 목록이 갖고(그 몫을 빼고 줄마다 더한다), 접으면 "주고받은 글 N개" 한 줄, 펼치면 아래 자리.
+    static func threadRowExtra(reply: String?, thread: FeedbackThread?, expanded: Bool, footerHeight: CGFloat) -> CGFloat {
+        guard let thread, !thread.lines.isEmpty else { return 0 }
+        let folded = FeedbackThreadRules.collapsed(thread)
+        let lines = expanded ? thread.lines : folded.lines
+        var extra = -replyBlockHeight(reply)
+        if !expanded, folded.count != nil { extra += 13 + 3 }
+        extra += lines.reduce(0) { $0 + replyBlockHeight($1.body) }
+        if expanded { extra += max(0, footerHeight) + (footerHeight > 0 ? 6 : 0) }
+        return extra
+    }
 }
 
 // MARK: - 패널 본체
@@ -288,7 +311,19 @@ struct FeedbackSendView: View {
                     shown: store.feedbackShotAttachShown,
                     count: store.feedbackShots.count
                 ),
-                shotCount: { store.feedbackShots(forReport: $0.id).count }
+                shotCount: { store.feedbackShots(forReport: $0.id).count },
+                threadExtra: { report in
+                    let expanded = store.isFeedbackThreadExpanded(report.id)
+                    let footer: CGFloat = !expanded || !store.feedbackFollowUpFooterShown(forReport: report.id) ? 0
+                        : store.feedbackFollowUpComposerShown(forReport: report.id)
+                            ? FeedbackPanelLayout.followUpComposerHeight : FeedbackPanelLayout.followUpBlockHeight
+                    return FeedbackPanelLayout.threadRowExtra(
+                        reply: report.reply,
+                        thread: store.feedbackThreadShown(forReport: report.id),
+                        expanded: expanded,
+                        footerHeight: footer
+                    )
+                }
             ),
             capHeight: FeedbackPanelLayout.budget(
                 base: FeedbackPanelLayout.sendBodyHeight,
@@ -419,7 +454,15 @@ struct FeedbackSendView: View {
                             report: report,
                             now: now,
                             shotCells: store.feedbackShotCells(forReport: report.id),
-                            onOpenShots: { store.openFeedbackShotViewer(reportID: report.id) }
+                            onOpenShots: { store.openFeedbackShotViewer(reportID: report.id) },
+                            // B15(12-08): 이력이 서지 않으면 nil — 지금 행 그대로다.
+                            thread: store.feedbackThreadShown(forReport: report.id),
+                            isThreadExpanded: store.isFeedbackThreadExpanded(report.id),
+                            onToggleThread: { store.toggleFeedbackThreadExpansion(report.id) },
+                            showsFooter: store.feedbackFollowUpFooterShown(forReport: report.id),
+                            footer: {
+                                FeedbackFollowUpFooter(store: store, reportID: report.id, rendersPlainField: rendersPlainTextEditor)
+                            }
                         )
                     }
                 }
@@ -582,15 +625,79 @@ struct FeedbackInboxView: View {
 
 /// 보내기 탭 아래의 "내가 보낸 제보" 한 줄. 관리자 행보다 얇다 — 여기서 할 수 있는 일이 없기 때문이다
 /// (상태를 보는 것이 전부다). 펼침도 없다.
-struct FeedbackMineRow: View {
+struct FeedbackMineRow<Footer: View>: View {
     let report: FeedbackReport
     let now: Date
     /// 화면 캡처 칸들(11-11). 비었으면 이 제보에 캡처가 없다. 그림은 스토어가 받아 둔 것만 온다(뷰는 받지 않는다).
     var shotCells: [FeedbackShotCell] = []
     /// 칩을 눌렀을 때(받고 크게 보기).
     var onOpenShots: () -> Void = {}
+    /// 주고받은 줄(B15 12-08 · `FeedbackThreadRules.shownThread`). **nil 이면 지금 행 그대로**(답장 한 줄 · 펼침 없음).
+    var thread: FeedbackThread?
+    /// 그 이력을 펼쳤나(펼치면 모든 줄 + 아래 이어 쓰기 자리).
+    var isThreadExpanded: Bool = false
+    var onToggleThread: () -> Void = {}
+    /// 펼친 줄 아래 이어 쓰기 자리(칸 또는 까닭 한 줄). **눌러 접기 영역 밖**에 선다 — 칸을 누르다 줄이 접히지 않게.
+    var showsFooter: Bool = false
+    @ViewBuilder var footer: () -> Footer
 
     var body: some View {
+        if let thread {
+            threadRow(thread)
+        } else {
+            todayRow
+        }
+    }
+
+    /// 줄 목록이 선 행(B15). 바깥 상자가 배경 · 테두리를, 안 상자가 눌러 접기를 갖는다.
+    private func threadRow(_ thread: FeedbackThread) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: onToggleThread) {
+                HStack(alignment: .top, spacing: 6) {
+                    FeedbackKindBadge(kind: report.kind)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(FeedbackDiagnostics.split(report.body).body)
+                            .font(.caption)
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .lineLimit(2)
+                            .truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 6) {
+                            Text(FeedbackText.ageText(report.createdAt, now: now))
+                                .font(.caption2)
+                                .foregroundStyle(CheckTheme.secondaryText)
+                            if !shotCells.isEmpty {
+                                FeedbackShotChip(count: shotCells.count, firstCell: shotCells.first, action: onOpenShots)
+                            }
+                        }
+                        // 답장 자리를 줄 목록이 갖는다(지금 답장은 서버가 운영자 줄로 옮겨 두었다). 줄이 없으면(운영자 답 전) 아무것도 없다.
+                        if !thread.lines.isEmpty {
+                            FeedbackThreadLinesView(thread: thread, isExpanded: isThreadExpanded, now: now)
+                        }
+                    }
+                    Spacer(minLength: 4)
+                    FeedbackStatusChip(status: report.status)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if isThreadExpanded, showsFooter {
+                footer()
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: FeedbackPanelLayout.corner, style: .continuous).fill(CheckTheme.fieldFill))
+        .overlay(
+            RoundedRectangle(cornerRadius: FeedbackPanelLayout.corner, style: .continuous)
+                .stroke(CheckTheme.border, lineWidth: 1)
+        )
+    }
+
+    /// 지금(B15 전) 행 그대로 — 이어 쓰기 스위치가 꺼져 있는 동안 이 갈래만 그린다.
+    private var todayRow: some View {
         HStack(alignment: .top, spacing: 6) {
             FeedbackKindBadge(kind: report.kind)
             VStack(alignment: .leading, spacing: 3) {
@@ -631,6 +738,111 @@ struct FeedbackMineRow: View {
             RoundedRectangle(cornerRadius: FeedbackPanelLayout.corner, style: .continuous)
                 .stroke(CheckTheme.border, lineWidth: 1)
         )
+    }
+}
+
+extension FeedbackMineRow where Footer == EmptyView {
+    /// 이력 없는 행(지금 그대로 — 기존 호출부 · 시험이 쓰는 꼴).
+    init(report: FeedbackReport, now: Date, shotCells: [FeedbackShotCell] = [], onOpenShots: @escaping () -> Void = {}) {
+        self.init(report: report, now: now, shotCells: shotCells, onOpenShots: onOpenShots, footer: { EmptyView() })
+    }
+}
+
+/// 주고받은 줄(B15 12-08). 접으면 마지막 줄 하나(둘 이상이면 위에 "주고받은 글 N개"), 펼치면 모든 줄(오래된 것부터).
+/// 줄은 지금 답장 판(`FeedbackReplyBlock`)을 그대로 쓰고 머리만 바꾼다 — 운영자 줄은 지금 답장과 픽셀이 같다.
+struct FeedbackThreadLinesView: View {
+    let thread: FeedbackThread
+    let isExpanded: Bool
+    let now: Date
+
+    var body: some View {
+        let folded = FeedbackThreadRules.collapsed(thread)
+        VStack(alignment: .leading, spacing: 3) {
+            if !isExpanded, let count = folded.count {
+                Text(count)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(CheckTheme.secondaryText)
+            }
+            ForEach(isExpanded ? thread.lines : folded.lines) { line in
+                FeedbackReplyBlock(note: line.body,
+                    at: line.createdAt,
+                    now: now,
+                    title: line.from == .admin ? FeedbackThreadText.adminHeader : FeedbackThreadText.reporterHeader,
+                    titleColor: line.from == .admin ? CheckTheme.accent : CheckTheme.secondaryText
+                )
+            }
+        }
+    }
+}
+
+/// 펼친 '내가 보낸 제보' 아래 이어 쓰기 자리(B15 12-08): 까닭 한 줄, 또는 칸 · 글자 수 · [이어 쓰기] · 안내.
+/// 판정은 스토어(`FeedbackThreadRules`) 하나다 — 이 뷰는 다시 세지 않는다.
+struct FeedbackFollowUpFooter: View {
+    @Bindable var store: WorkTimerStore
+    let reportID: String
+    /// 스냅샷 전용(`FeedbackNoteField` 주석). **앱은 언제나 false** 다.
+    var rendersPlainField: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PanelDivider()
+            if let block = store.feedbackFollowUpBlockLine(forReport: reportID) {
+                Text(block)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if store.feedbackFollowUpComposerShown(forReport: reportID) {
+                composer
+            }
+        }
+    }
+
+    private var draft: Binding<String> {
+        Binding(
+            get: { store.feedbackFollowUpDraft(forReport: reportID) },
+            set: { store.setFeedbackFollowUpDraft($0, forReport: reportID) }
+        )
+    }
+
+    private var composer: some View {
+        let count = FeedbackThreadRules.characterCount(draft.wrappedValue)
+        let max = store.feedbackThreadBook?.bodyMax ?? FeedbackThreadWire.defaultBodyMax
+        let reopens = store.feedbackThreadShown(forReport: reportID)?.reopens == true
+        return VStack(alignment: .leading, spacing: 6) {
+            FeedbackNoteField(
+                text: draft,
+                rendersPlainText: rendersPlainField,
+                placeholder: FeedbackThreadText.placeholder,
+                slot: .feedbackFollowUp
+            )
+            HStack(spacing: 6) {
+                Text(reopens ? FeedbackThreadText.reopenNote : "")
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(FeedbackThreadText.counter(count, max: max))
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(count > max ? CheckTheme.pending : CheckTheme.secondaryText)
+                    .fixedSize()
+            }
+            HStack(spacing: 6) {
+                Spacer(minLength: 0)
+                FeedbackPrimaryButton(
+                    label: store.isSendingFeedbackFollowUp(forReport: reportID) ? FeedbackThreadText.sending : FeedbackThreadText.send,
+                    enabled: store.canSendFeedbackFollowUp(forReport: reportID),
+                    action: {
+                        FeedbackReplySend.commitThenSend(slot: .feedbackFollowUp) { store.sendFeedbackFollowUp(reportID: reportID) }
+                    }
+                )
+            }
+            if let notice = store.feedbackFollowUpNotice(forReport: reportID) {
+                Text(notice)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
@@ -959,23 +1171,26 @@ struct FeedbackBodyEditor: View {
 struct FeedbackNoteField: View {
     @Binding var text: String
     var rendersPlainText: Bool = false
+    /// 자리표시 · 전송 문 자리(B15 12-08 — 이어 쓰기 칸이 같은 칸을 쓴다). 기본값이 지금 답장 칸 그대로다.
+    var placeholder: String = FeedbackText.notePlaceholder
+    var slot: FeedbackReplySend.Slot = .feedbackReply
 
     var body: some View {
         Group {
             if rendersPlainText {
-                Text(text.isEmpty ? FeedbackText.notePlaceholder : text)
+                Text(text.isEmpty ? placeholder : text)
                     .font(.caption)
                     .foregroundStyle(text.isEmpty ? CheckTheme.secondaryText : CheckTheme.primaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                TextField(FeedbackText.notePlaceholder, text: $text, axis: .vertical)
+                TextField(placeholder, text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.caption)
                     .lineLimit(1...3)
                     .foregroundStyle(CheckTheme.primaryText)
                     // 이 칸이 선 창을 전송 문에 알려 준다 — **진짜 `TextField` 일 때만**.
                     // 스냅샷 갈래에 끼우면 `ImageRenderer` 가 대체 경로를 쓰는 이유(위 주석)를 스스로 깬다.
-                    .background(FeedbackReplyWindowAnchor().frame(width: 0, height: 0))
+                    .background(FeedbackReplyWindowAnchor(slot: slot).frame(width: 0, height: 0))
             }
         }
         .padding(.horizontal, 8)
@@ -1042,6 +1257,8 @@ enum FeedbackReplySend {
     enum Slot: Hashable {
         /// 받은 제보 탭의 답장 칸(v0.3.14 — 이 문이 처음 생긴 자리).
         case feedbackReply
+        /// '내가 보낸 제보'의 이어 쓰기 칸(B15 12-08). 답장 칸과 같은 팝오버에 서지만 자리를 나눈다 — 관리자는 두 칸을 다 본다.
+        case feedbackFollowUp
         /// 설정 창의 별명 칸(`DisplayNameSettingsRow`).
         case settingsDisplayName
         /// 설정 창의 상태메시지 칸(`StatusMessageSettingsRow`, v0.3.51 — 한글 한 줄이라 별명과 같은 결함을 같은 문으로 막는다).
@@ -1152,13 +1369,17 @@ struct FeedbackReplyBlock: View {
     let note: String
     let at: Date?
     let now: Date
+    /// 머리 글 · 색(B15 12-08). 기본값이 지금 답장 판 그대로다 — 주고받은 줄이 같은 판을 쓰고 머리만 바꾼다
+    /// (운영자 줄 '답장' 강조색 · 내 줄 '내가 이어 쓴 글' 보조색).
+    var title: String = FeedbackText.replyBlockTitle
+    var titleColor: Color = CheckTheme.accent
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                Text(FeedbackText.replyBlockTitle)
+                Text(title)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.accent)
+                    .foregroundStyle(titleColor)
                 Spacer(minLength: 4)
                 if let at {
                     Text(FeedbackText.ageText(at, now: now))

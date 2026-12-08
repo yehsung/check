@@ -136,6 +136,7 @@ struct GamesTugLobby: View {
                     .disabled(!enabled)
                     .fixedSize()
                 }
+                .opacity(GamesTugPhoneText.userOpacity(user))   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게(맨 뒤 정렬은 코어 `visibleUsers`)
             }
         }
     }

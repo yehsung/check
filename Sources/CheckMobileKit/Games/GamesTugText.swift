@@ -28,12 +28,16 @@ package enum GamesTugPhoneText {
 
     /// 사람 줄 부제 — 서열은 맥 로비 꼬리표와 같다(업데이트 > 대결 중 > 집중 > 근무 · 가능).
     package static func userStatus(_ user: TugUserRow) -> String {
+        if user.gameBlocked == true { return GameBlockText.lobbyUserBlocked }   // 〔GGL §6-1〕 맨 앞 — 이름 · 까닭 없이(안드로이드 판 14 · 다른 로비와 같은 자리)
         if !(user.capable ?? false) { return TugNoticeText.outdated }
         if user.inMatch == true { return TugNoticeText.inMatch }
         if user.focusMode == true { return TugNoticeText.focused }
         if user.isWorking == true { return TugNoticeText.working }
         return "대결할 수 있어요"
     }
+
+    /// 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 줄째 흐리게(0.55 — 다른 대결 로비와 같은 값).
+    package static func userOpacity(_ user: TugUserRow) -> Double { user.gameBlocked == true ? 0.55 : 1 }
 
     // MARK: 판
 

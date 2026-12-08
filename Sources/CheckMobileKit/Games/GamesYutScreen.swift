@@ -249,18 +249,19 @@ struct GamesYutRoomView: View {
                                              characterHint: user.character)
                                 PersonName(user.name)
                                 Spacer(minLength: 8)
-                                if user.inMatch == true {
-                                    Text(TugNoticeText.inMatch)
+                                if let lock = GamesYutPhoneText.inviteLock(user) {
+                                    Text(lock)
                                         .font(.footnote)
                                         .foregroundStyle(MobileTheme.label2)
                                 } else if let id = user.userId {
-                                    AingButton(GamesYutPhoneText.invite, kind: user.capable == false ? .gray : .tinted, size: .sm) {
+                                    AingButton(GamesYutPhoneText.invite, kind: user.canBeInvited ? .tinted : .gray, size: .sm) {
                                         Task { await yut.invite(userID: id) }
                                     }
-                                    .disabled(user.capable == false || yut.isWorking)
+                                    .disabled(!user.canBeInvited || yut.isWorking)
                                     .fixedSize()
                                 }
                             }
+                            .opacity(GamesYutPhoneText.userOpacity(user))   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게(맨 뒤 정렬은 코어 `visibleUsers`)
                         }
                     }
                 }

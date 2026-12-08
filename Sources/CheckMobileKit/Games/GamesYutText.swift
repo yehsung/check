@@ -19,6 +19,17 @@ package enum GamesYutPhoneText {
     package static let closeRoom = "방 닫기"
     package static let leaveRoom = "나가기"
     package static let invite = "부르기"
+
+    /// 부르기 줄 오른쪽 글 — 단추 대신 서는 한 줄. 〔GGL §6-1〕 이 게임을 못 하는 사람이 맨 앞('이 게임 못 함' — 이름 · 까닭 없이),
+    /// 대결 중이면 '대결 중', 그 밖에는 nil(= [부르기] 단추).
+    package static func inviteLock(_ user: YutPerson) -> String? {
+        if user.gameBlocked == true { return GameBlockText.lobbyUserBlocked }
+        if user.inMatch == true { return TugNoticeText.inMatch }
+        return nil
+    }
+
+    /// 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 줄째 흐리게(0.55 — 다른 대결 로비와 같은 값).
+    package static func userOpacity(_ user: YutPerson) -> Double { user.gameBlocked == true ? 0.55 : 1 }
     package static let host = "방장"
     package static let recordTitle = "내 전적"
     package static let rankingTitle = "이긴 판 순위"

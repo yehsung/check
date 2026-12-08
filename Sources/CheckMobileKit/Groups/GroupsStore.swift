@@ -46,7 +46,8 @@ package enum GroupWrite: Equatable, Sendable {
     /// `team_join_public` — 공개 목록 · 미리보기의 [들어가기] / [가입 요청 보내기].
     case joinPublic(groupID: String)
     /// `team_chat_send` — `clientMessageID` 는 이 글 하나의 uuid(다시 보내도 같은 값 — 서버가 한 번만 넣는다).
-    case chatSend(groupID: String, body: String, clientMessageID: String)
+    /// 〔1.0.25 · '@이름'〕 `mentions` = `p_mentions`(고른 사람 가운데 글에 남은 사람 — `GroupChatMentionRules.mentionsToSend`). 비면 키째 뺀다.
+    case chatSend(groupID: String, body: String, clientMessageID: String, mentions: [String] = [])
     /// 사진 글: 버킷 `team-chat-photos` 에 올리고(`<그룹>/<나>/<photoID>.jpg`) `team_chat_send_photo`. `photoID` 가 파일 이름이자
     /// `p_client_message_id` 다(다시 보내도 같은 값 — 올리기 409 는 우리 앞 시도, 서버는 같은 글로 접는다).
     case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?)
@@ -118,6 +119,8 @@ package enum GroupRefresh: Equatable, Sendable {
     case rankings
     /// 내 그룹 목록 · 대화방 안 읽음(당겨서 새로 고침).
     case groups
+    /// 〔1.0.25 · '@이름'〕 고르기 목록 명단 — 그 그룹 현황(`team_status_board`)만 한 번 읽는다(방에 들어와 처음 '@' 를 칠 때).
+    case mentionRoster(groupID: String)
     /// 〔12-06〕 대화방 새 글(앞에서 받은 team_chat 푸시) — 실시간 team_chat 신호와 같은 문: 안 읽은 수 + 보고 있는 방 최근 쪽.
     case chat
     /// 순위 공개 스위치의 지금 값(`my_account.rank` — 설정 화면을 열 때 · 60초 하한).
@@ -139,6 +142,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case groupPhoto(GroupPhotoOutcome)
     /// 대화방 사진을 서버가 받지 않았다(G10 `invalid_photo` 사유 · 올리기 거절) — 띄울 한 줄 · 같은 사진을 새 이름으로 다시 보낼지.
     case photoRefused(notice: String, renewID: Bool)
+    /// 〔1.0.25 · '@이름'〕 서버 `too_many_mentions` — 한 글에 부른 사람이 10명을 넘었다(앱이 고르기를 막으니 드물다).
+    case mentionsRefused
     /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
     case limited
     /// 서버가 `invalid` — 대상에 닿을 수 없다(그룹 밖 · 차단 · 정지 등, 계약 §1-4 '지금은 할 수 없어요').
@@ -176,6 +181,12 @@ package final class GroupsStore {
     }
     /// 보내는 중 · 실패한 내 글(임시 id) → 그 글의 uuid(다시 보내도 같은 값).
     @ObservationIgnored private var clientMessageIDs: [Int64: String] = [:]
+    /// 〔1.0.25 · '@이름'〕 보내는 중 글(임시 id)의 `p_mentions` — 다시 보내도 같은 사람을 싣는다.
+    @ObservationIgnored private var clientMentions: [Int64: [String]] = [:]
+    /// 〔1.0.25 · '@이름'〕 이번 방문에 고르기 명단을 이미 부탁한 방(방을 나가면 · `team` 신호가 오면 지운다 — 다음 '@' 에서 다시 읽는다).
+    @ObservationIgnored private var mentionRosterAsked: Set<String> = []
+    /// 〔1.0.25 · '@이름'〕 지금 로그인한 계정 id(고르기 목록에서 나를 뺀다). `GroupsSync` 가 잇는다 — nil 이면 데모(뺄 사람 없음).
+    @ObservationIgnored package var currentUserID: () -> String? = { nil }
     /// 그룹 라우트가 남긴 열 화면(`openRoute`). 그룹 화면 · 내 그룹 시트가 `consumeRoutePanel()` 로 꺼낸다.
     package private(set) var routePanel: GroupRoutePanel?
     /// 라우트가 고르라고 했는데 아직 목록에 없는 그룹(방금 승인된 그룹 — 다음 `apply` 가 고른다).
@@ -373,7 +384,7 @@ package final class GroupsStore {
 
     /// [모두 읽음]의 화면 몫 — 모든 방의 안 읽은 수를 0 으로(서버는 `markAllChatsRead` 가 보낸다).
     package func markAllChatsReadLocal() {
-        for index in chatRows.indices { chatRows[index].unread = 0 }
+        for index in chatRows.indices { chatRows[index].unread = 0; chatRows[index].mentionsUnread = false }
         for index in items.indices { items[index].chatUnread = 0 }
         for key in Array(cards.keys) { cards[key]?.chatUnread = 0 }
     }
@@ -482,11 +493,15 @@ package final class GroupsStore {
     }
 
     /// 쓰기 칸 [보내기] — 줄을 먼저 세우고 서버에 보낸다. 들어가면 서버 id · 시각으로 바꾸고, 실패면 느낌표 · [다시 보내기].
+    /// 〔1.0.25 · '@이름'〕 `mentions` = 쓰기 칸에서 고른 사람 — 보낼 글에 `@별명` 이 남은 사람만 `p_mentions` 로 싣는다(손으로 친 이름은 글자로만).
+    /// false = 보내지 않았다(빈 글 · 너무 긴 글 · 서버 `too_many_mentions`) — 쓰기 칸이 글과 고른 사람을 되돌린다.
     @discardableResult
-    package func send(_ groupID: String, text raw: String, now: Date) async -> Bool {
+    package func send(_ groupID: String, text raw: String, mentions picked: [GroupChatPickedMention] = [], now: Date) async -> Bool {
         guard let localID = localSend(groupID, text: raw, now: now) else { return false }
-        await deliver(groupID, localID: localID)
-        return true
+        let body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mentions = GroupChatMentionRules.mentionsToSend(body, picked: picked)
+        if !mentions.isEmpty { clientMentions[localID] = mentions }
+        return await deliver(groupID, localID: localID)
     }
 
     /// 〔1.0.22 · 대표 #d_BsLT4asPOLPq〕 아잉이 이모티콘 한 통 — 본문은 토큰 글자(`[아잉:기쁨]`, 1:1 과 같은 전선 · 서버 그대로).
@@ -507,13 +522,23 @@ package final class GroupsStore {
         await deliver(groupID, localID: localID)
     }
 
-    private func deliver(_ groupID: String, localID: Int64) async {
-        guard let message = roomMessages[groupID]?.first(where: { $0.id == localID }), case .text(let body) = message.kind else { return }
+    /// false = 서버가 글을 되돌려 보냈다(`too_many_mentions` — '보내는 중' 줄을 걷었다).
+    @discardableResult
+    private func deliver(_ groupID: String, localID: Int64) async -> Bool {
+        guard let message = roomMessages[groupID]?.first(where: { $0.id == localID }), case .text(let body) = message.kind else { return true }
         let clientID = clientMessageIDs[localID] ?? UUID().uuidString.lowercased()
         clientMessageIDs[localID] = clientID
-        let result: GroupWriteResult = await writeCall?(.chatSend(groupID: groupID, body: body, clientMessageID: clientID)) ?? .ok
-        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID }) else { return }
+        let mentions = clientMentions[localID] ?? []
+        let result: GroupWriteResult = await writeCall?(.chatSend(groupID: groupID, body: body, clientMessageID: clientID, mentions: mentions)) ?? .ok
+        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID }) else { return true }
         switch result {
+        case .mentionsRefused:
+            // 〔1.0.25〕 글 · 고른 사람은 쓰기 칸으로 돌아간다(부르는 쪽이 되돌림) — 줄은 걷고 한 줄 안내.
+            roomMessages[groupID]?.remove(at: index)
+            clientMessageIDs[localID] = nil
+            clientMentions[localID] = nil
+            toast = GroupChatMentionText.tooMany
+            return false
         case .chatSent(let serverID, let at):
             var sent = message
             sent.isPending = false
@@ -522,6 +547,7 @@ package final class GroupsStore {
             roomMessages[groupID]?[index] = GroupChatMessageState(id: serverID, isMine: true, senderName: nil, kind: sent.kind,
                                                                  sentAt: sent.sentAt)
             clientMessageIDs[localID] = nil
+            clientMentions[localID] = nil
             // 신호로 같은 글이 먼저 와 있었으면 하나만 남긴다.
             if let list = roomMessages[groupID] {
                 var seen = Set<Int64>()
@@ -533,6 +559,31 @@ package final class GroupsStore {
             roomMessages[groupID]?[index].isPending = false
             roomMessages[groupID]?[index].sendFailed = true
         }
+        return true
+    }
+
+    // MARK: 〔1.0.25 · '@이름'〕 고르기 목록
+
+    /// 쓰기 칸 고르기 목록(계약 §5): 이 그룹 현황(`team_status_board`)의 그룹원 가운데 나 · `excluded`(내가 차단한 사람) · 별명 없는 사람을 빼고
+    /// 검색어를 품은 사람(앞이 맞는 사람 먼저 — 공용 `GroupChatMentionRules.candidates`). 현황을 아직 못 받았으면 빈 목록.
+    package func mentionCandidates(_ groupID: String, query: String, excluded: Set<String>) -> [GroupChatMentionCandidate] {
+        GroupChatMentionRules.candidates(boards[groupID]?.members ?? [], me: currentUserID(), excluded: excluded, query: query)
+    }
+
+    /// 방에 들어와 처음 '@' 를 쳤다 — 이번 방문에 한 번만 명단을 새로 읽는다(그 사이 별명이 바뀌었을 수 있다). 받아 둔 현황은 그동안 그대로 쓴다.
+    package func mentionRosterWanted(_ groupID: String) {
+        guard mentionRosterAsked.insert(groupID).inserted else { return }
+        refreshCall?(.mentionRoster(groupID: groupID))
+    }
+
+    /// 방을 나갔다 — 다음 방문의 첫 '@' 에서 명단을 다시 읽는다.
+    package func mentionRoomLeft(_ groupID: String) {
+        mentionRosterAsked.remove(groupID)
+    }
+
+    /// 실시간 `team` 신호(들어옴 · 나감 · 역할) — 다음 '@' 에서 명단을 다시 읽는다.
+    package func mentionRostersMayHaveChanged() {
+        mentionRosterAsked.removeAll()
     }
 
     /// 서버에서 받은 대화방 글 한 쪽. 아직 안 닿은 내 글(음수 id)은 늘 뒤에 남긴다.
@@ -573,7 +624,7 @@ package final class GroupsStore {
     /// 방을 열었거나 새 글을 받았다 — 서버 글 가운데 가장 새 id 까지 읽음으로(안 읽은 수 0, 서버 `team_chat_mark_read`).
     package func markRoomRead(_ groupID: String) {
         guard let upTo = roomMessages[groupID]?.map(\.id).filter({ $0 > 0 }).max() else { return }
-        if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].unread = 0 }
+        if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].unread = 0; chatRows[index].mentionsUnread = false }
         if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].chatUnread = 0 }
         cards[groupID]?.chatUnread = 0
         guard let writeCall else { return }
@@ -960,7 +1011,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .chatHide, .groupPhoto, .photoRefused, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .chatHide, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)

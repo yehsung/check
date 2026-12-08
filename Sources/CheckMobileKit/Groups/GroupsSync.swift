@@ -45,6 +45,7 @@ package final class GroupsSync {
         groups.writeCall = { [weak self] write in await self?.write(write) ?? .failed }
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
+        groups.currentUserID = { [weak self] in self?.context.session.userID }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
         groups.photoFetch = { [weak self] path in
             guard let self else { throw CancellationError() }
@@ -147,7 +148,9 @@ package final class GroupsSync {
     package func handle(_ signal: Signal) {
         switch signal {
         case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
-        case .team: coalesce("groups") { await $0.refreshGroups() }
+        case .team:
+            groups.mentionRostersMayHaveChanged()
+            coalesce("groups") { await $0.refreshGroups() }
         case .teamChat: coalesce("chat") { await $0.refreshChat() }
         case .teamChatUpdate:
             // 창이 열려 있으면 그 창이 이 신호까지 갚는다. 창 끝의 읽기가 도는 중에 온 신호는 `coalesce` 가 끝난 뒤 한 번 더로 합친다.
@@ -168,6 +171,7 @@ package final class GroupsSync {
         case .groups: coalesce("groups") { await $0.refreshGroups() }
         case .chat: handle(.teamChat)
         case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
+        case .mentionRoster(let id): coalesce("roster:\(id)") { await $0.refreshMentionRoster(id) }
         case .rankings: coalesce("rankings") { await $0.refreshRankings() }
         case .rankSwitches:
             if let at = rankSwitchesReadAt, !groups.rankSwitchesLoadFailed,
@@ -326,6 +330,16 @@ package final class GroupsSync {
             pending = list.map { ($0.items ?? []).compactMap(GroupsServerMapping.request) }
         }
         applyDetail(groupID, board: board, ranking: ranking, requests: pending)
+        let received = board.map { $0.status == nil || $0.status == .ok } ?? false
+        groups.boardFetchFinished(groupID, failedAt: received ? nil : context.clock.now())
+    }
+
+    /// 〔1.0.25 · '@이름'〕 고르기 목록 명단 — 현황(`team_status_board`) 하나만 읽는다(순위 · 가입 요청은 읽지 않는다). 받은 것은 그룹 화면과 같은 자리에 둔다.
+    package func refreshMentionRoster(_ groupID: String) async {
+        guard groups.isVisible, summaries.contains(where: { $0.teamId == groupID }) else { return }
+        groups.boardFetchStarted(groupID)
+        let board = await call { service, session in try await service.fetchGroupBoard(accessToken: session.accessToken, teamID: groupID) } ?? nil
+        applyDetail(groupID, board: board, ranking: nil, requests: nil)
         let received = board.map { $0.status == nil || $0.status == .ok } ?? false
         groups.boardFetchFinished(groupID, failedAt: received ? nil : context.clock.now())
     }
@@ -572,8 +586,11 @@ package final class GroupsSync {
             } ?? nil
             return GroupsServerMapping.plain(response?.status)
 
-        case .chatSend(let groupID, let body, let clientID):
-            let response = await call { s, a in try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID) } ?? nil
+        case .chatSend(let groupID, let body, let clientID, let mentions):
+            let response = await call { s, a in
+                try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID, mentions: mentions)
+            } ?? nil
+            if response?.status == .tooManyMentions { return .mentionsRefused }
             guard let response, response.status == .ok, let id = response.messageId else { return .failed }
             let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             return .chatSent(messageID: id, at: at)

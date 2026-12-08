@@ -557,7 +557,8 @@ struct V1017ChatMarkdownViewContractTests {
         let update = try CM17.block(of: "func updateUIView(", in: label)
         #expect(update.contains("MessagesBubbleMarkdown.attributed("), "말풍선이 서식을 안 그린다")
         #expect(update.contains("fonts: MessagesBubbleMarkdown.fonts(for: context.environment.dynamicTypeSize)"), "글자 크기 설정을 안 따른다")
-        #expect(update.contains("colors: MessagesBubbleMarkdown.colors(isMine: isMine)"))
+        // 〔1.0.25 · '@이름'〕 색은 한 번 지어 서식 글과 부른 이름 칠하기(링크 색)에 함께 쓴다.
+        #expect(update.contains("let colors = MessagesBubbleMarkdown.colors(isMine: isMine)") && update.contains("colors: colors,"))
         #expect(!update.contains("NSAttributedString(string:"), "평문 한 덩어리로 되돌아갔다")
         #expect(label.contains("MessagesBubbleTextUIView()"), "TextKit 글 칸이 아니다")
         #expect(!code.contains("Text(text)") && !code.contains(".textSelection("), "SwiftUI Text 로 바꾸면 한글이 음절에서 끊긴다")
@@ -584,12 +585,15 @@ struct V1017ChatMarkdownViewContractTests {
         #expect(!view.contains("gestureRecognizerShouldBegin"), "말풍선 뷰가 조상 인식기의 시작까지 막는다")
         let at = try CM17.block(of: "func link(at point: CGPoint) -> URL?", in: view)
         #expect(at.contains("engine.link(atBubblePoint: point, bubbleWidth: bounds.width)"), "그린 폭 · 여백과 다른 배치로 판정한다")
+        // 〔1.0.25 · '@이름'〕 누름 판정은 `tapTarget` 하나 — 링크가 먼저, 그다음 칠한 이름(고르는 중이면 둘 다 아님).
+        let target = try CM17.block(of: "func tapTarget(at point: CGPoint)", in: view)
+        #expect(target.contains("MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length, link: link(at: point), mention: mention(at: point))"))
         let tapped = try CM17.block(of: "@objc private func tappedLink(", in: view)
-        #expect(tapped.contains("link(at: recognizer.location(in: self))") && tapped.contains("MessagesBubbleLinkDoor.open(url)"))
+        #expect(tapped.contains("tapTarget(at: recognizer.location(in: self))") && tapped.contains("case .link(let url): MessagesBubbleLinkDoor.open(url)"))
 
         let gate = try CM17.block(of: "final class MessagesBubbleLinkTapGate", in: code)
-        #expect(gate.contains("linkAtTap: bubble.link(at: gestureRecognizer.location(in: bubble))") && gate.contains(") != nil"),
-                "링크 밖에서도 누름이 시작한다")
+        #expect(gate.contains("bubble.tapTarget(at: gestureRecognizer.location(in: bubble)) != nil"),
+                "링크 · 이름 밖에서도 누름이 시작한다")
 
         let door = try CM17.block(of: "enum MessagesBubbleLinkDoor", in: code)
         #expect(door.contains("MessagesBubbleMarkdown.follow(url) { UIApplication.shared.open($0) }"), "여는 문 앞의 스킴 검사가 없다")

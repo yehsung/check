@@ -519,3 +519,19 @@ extension GroupsRules {
         return server.filter { $0.id < incomingOldest }.sorted { $0.id < $1.id }
     }
 }
+
+// MARK: 〔1.0.25 · '@이름'〕 대화방 목록 줄
+
+extension GroupsRules {
+    /// 대화방 목록 줄의 읽어 주기 값 — 나를 부른 안 읽은 글이 있으면 '나를 부른 글이 있어요'(세 기기 같은 글 `GroupChatMentionText.listTail` 의
+    /// 앞 쉼표는 이어 붙이는 기기 몫이다 — 보이스오버는 값 앞에서 쉰다). 없으면 nil.
+    package static func chatRowMentionValue(_ row: GroupChatRowState) -> String? {
+        guard row.mentionsUnread else { return nil }
+        return GroupChatMentionText.listTail.trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+    }
+
+    /// 고르기 목록에서 뺄 사람(소문자 id) — 차단해서 화면에서 걷어낸 사람 + 차단 목록(맥과 같은 두 갈래). 서버는 차단 사이를 빼지 않으므로 앱이 뺀다(계약 §1).
+    package static func mentionExcluded(hidden: Set<String>, blocked: [BlockedUser]) -> Set<String> {
+        Set((Array(hidden) + blocked.map(\.userID)).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+    }
+}

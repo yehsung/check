@@ -165,7 +165,8 @@ package enum GroupsServerMapping {
                                      unread: max(0, item?.unread ?? summary.chatUnread ?? 0),
                                      muted: item?.muted ?? (summary.prefs?.chatMuted == true),
                                      lastMessageID: last?.messageId,
-                                     photoURL: photoURL(summary.photoPath, projectURL))
+                                     photoURL: photoURL(summary.photoPath, projectURL),
+                                     mentionsUnread: (item?.mentionsUnread ?? 0) > 0)
         }
     }
 
@@ -194,7 +195,10 @@ package enum GroupsServerMapping {
                                      kind: kind, sentAt: sentAt,
                                      senderID: sender?.userId,
                                      senderAvatarURL: avatarURL(sender?.avatarUrl),
-                                     senderCharacter: sender?.character)
+                                     senderCharacter: sender?.character,
+                                     // 〔1.0.25 · '@이름'〕 가린 글은 칠하지 않는다(서버도 [] — 공용 `mentionRanges`). 테두리는 남이 나를 부른 글만.
+                                     mentions: message.mentionRanges,
+                                     callsMe: message.callsMe && !isMine)
     }
 
     /// 프로필 사진 주소 — http(s) 만(빈 글 · 다른 꼴은 사진 없음 = 기본 그림).

@@ -447,11 +447,13 @@ struct V1017BubbleSelectionContractTests {
     @Test func 링크는_고르는_중엔_안_열리고_여는_문은_하나다() throws {
         let code = try BS17.code(BS17.conversationPath)
         let gate = try BS17.block(of: "final class MessagesBubbleLinkTapGate", in: code)
-        #expect(gate.contains("MessagesBubbleSelection.linkToOpen(") && gate.contains("selectedLength: bubble.selectedRange.length"),
-                "고르는 중에도 링크 누름이 시작한다")
+        // 〔1.0.25 · '@이름'〕 시작 · 끝 두 자리가 같은 판정 `tapTarget` 하나를 지난다(링크 먼저, 그다음 칠한 이름) — 고르는 중이면 nil.
+        #expect(gate.contains("bubble.tapTarget(at: gestureRecognizer.location(in: bubble)) != nil"), "고르는 중에도 링크 누름이 시작한다")
         let view = try BS17.textView()
+        let target = try BS17.block(of: "func tapTarget(at point: CGPoint)", in: view)
+        #expect(target.contains("MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length,"), "누름이 고르는 중인지 안 본다")
         let tapped = try BS17.block(of: "@objc private func tappedLink(", in: view)
-        #expect(tapped.contains("MessagesBubbleSelection.linkToOpen(selectedLength: selectedRange.length"), "끝난 누름이 고르는 중인지 안 본다")
+        #expect(tapped.contains("let target = tapTarget(at: recognizer.location(in: self))"), "끝난 누름이 고르는 중인지 안 본다")
         #expect(tapped.contains("MessagesBubbleLinkDoor.open(url)"))
         #expect(BS17.count("UIApplication.shared.open", in: code) == 1, "여는 길이 문 밖에 또 있다")
         for system in ["NSAttributedString.Key.link", "[.link", ".link:", "linkTextAttributes"] {

@@ -109,9 +109,11 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
     package var lastMessageID: Int64?
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.25 · '@이름'〕 안 읽은 글 가운데 나를 부른 글이 있다(`team_chat_unread.mentions_unread > 0`) — 배지 앞 '@'. 방 알림을 끈 방에도 선다.
+    package var mentionsUnread: Bool
 
     package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false,
-                 lastMessageID: Int64? = nil, photoURL: URL? = nil) {
+                 lastMessageID: Int64? = nil, photoURL: URL? = nil, mentionsUnread: Bool = false) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -121,6 +123,7 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
         self.muted = muted
         self.lastMessageID = lastMessageID
         self.photoURL = photoURL
+        self.mentionsUnread = mentionsUnread
     }
 }
 
@@ -147,9 +150,14 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var senderAvatarURL: URL?
     /// 보낸 사람 착용 캐릭터(`from.character` — 캐릭터 표가 이 사람을 모를 때만 쓰는 힌트).
     package var senderCharacter: String?
+    /// 〔1.0.25 · '@이름'〕 서버가 준 부른 자리(본문 UTF-16 — 가린 글은 없음). 말풍선이 그린 글에 옮겨 칠한다.
+    package var mentions: [GroupChatMention]
+    /// 〔1.0.25 · '@이름'〕 남이 나를 부른 글(금색 테두리) — 내 글 · 가린 글은 아니다.
+    package var callsMe: Bool
 
     package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false,
-                 senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil) {
+                 senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil,
+                 mentions: [GroupChatMention] = [], callsMe: Bool = false) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
@@ -160,6 +168,8 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.senderID = senderID
         self.senderAvatarURL = senderAvatarURL
         self.senderCharacter = senderCharacter
+        self.mentions = mentions
+        self.callsMe = callsMe
     }
 
     /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).

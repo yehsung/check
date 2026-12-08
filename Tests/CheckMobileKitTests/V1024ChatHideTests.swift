@@ -377,7 +377,7 @@ struct V1024ChatHideTests {
         #expect(room.contains("groups.canUnhide(groupID,message)?{hideTarget=GroupChatHideTarget(messageID:message.id,hiding:false)}:nil"))
         #expect(room.contains("onHide:hideAction(message),onUnhide:unhideAction(message)"))
         #expect(room.contains("awaitgroups.setMessageHidden(groupID,messageID:target.messageID,hidden:target.hiding)"))
-        #expect(room.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide)"), "글 말풍선 편집 메뉴에 [가리기]를 넘기지 않는다")
+        #expect(room.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide,"), "글 말풍선 편집 메뉴에 [가리기]를 넘기지 않는다")
         #expect(room.contains("ifletonHide{Button(GroupsText.hideAction,action:onHide)}"), "보이스오버 동작에 [가리기]가 없다")
         #expect(room.contains("hiddenPlaceholder(GroupsText.hiddenByLeader)"))
         let label = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }

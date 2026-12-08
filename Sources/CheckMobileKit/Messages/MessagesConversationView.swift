@@ -690,10 +690,7 @@ final class MessagesBubbleLinkTapGate: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let bubble else { return false }
-        return MessagesBubbleSelection.linkToOpen(
-            selectedLength: bubble.selectedRange.length,
-            linkAtTap: bubble.link(at: gestureRecognizer.location(in: bubble))
-        ) != nil
+        return bubble.tapTarget(at: gestureRecognizer.location(in: bubble)) != nil
     }
 }
 
@@ -719,15 +716,31 @@ struct MessagesBubbleText: View {
     var reportTitle: String = BlockReportText.reportMessageAction
     /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 · 그룹장 · 부그룹장만 — 1:1 은 nil). 확인 창은 부르는 화면이 띄운다.
     var onHide: (() -> Void)?
+    /// 〔1.0.25 · '@이름'〕 그룹 대화방 — 서버 본문(자리의 기준) · 부른 자리 · 칠한 이름을 누르면(사람 id) · 나를 부른 글(금색 테두리 1.5).
+    var mentionBody: String?
+    var mentions: [GroupChatMention] = []
+    var onOpenMention: ((String) -> Void)?
+    var callsMe = false
+
+    /// 나를 부른 말풍선 테두리 두께(pt — 안드로이드 1.5dp · 맥 1.5 와 같다).
+    static let callsMeBorder: CGFloat = 1.5
 
     var body: some View {
         MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
-                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide)
+                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide,
+                            mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
                     .opacity(isPending ? 0.6 : 1)
             )
+            .overlay {
+                if callsMe {
+                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                        .strokeBorder(MobileTheme.gold, lineWidth: Self.callsMeBorder)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -771,6 +784,9 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     var onBlock: (() -> Void)?
     var reportTitle: String = BlockReportText.reportMessageAction
     var onHide: (() -> Void)?
+    var mentionBody: String?
+    var mentions: [GroupChatMention] = []
+    var onOpenMention: ((String) -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -784,14 +800,20 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
         view.onHide = onHide
         view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
+        view.onOpenMention = onOpenMention
         // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
-        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format)) {
-            MessagesBubbleMarkdown.attributed(
+        // 〔1.0.25〕 부른 자리도 열쇠다 — 보낸 직후의 내 글은 자리 없이 섰다가 새로 받은 쪽에서 칠해진다.
+        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format,
+                                                 mentionBody: mentionBody, mentions: mentions)) {
+            let colors = MessagesBubbleMarkdown.colors(isMine: isMine)
+            let drawn = MessagesBubbleMarkdown.attributed(
                 text,
                 fonts: MessagesBubbleMarkdown.fonts(for: context.environment.dynamicTypeSize),
-                colors: MessagesBubbleMarkdown.colors(isMine: isMine),
+                colors: colors,
                 format: format
             )
+            guard let mentionBody else { return drawn }
+            return MessagesBubbleMarkdown.withMentions(drawn, body: mentionBody, mentions: mentions, isMine: isMine, linkColor: colors.link)
         }
     }
 
@@ -826,6 +848,9 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         let isMine: Bool
         let dynamicTypeSize: DynamicTypeSize
         var format: ChatMarkdownFormat = .full
+        /// 〔1.0.25 · '@이름'〕 서버 본문 · 부른 자리(그룹 대화방만 — 1:1 은 nil · 빈 배열).
+        var mentionBody: String?
+        var mentions: [GroupChatMention] = []
     }
 
     /// 그리는 배치 — 이 글 칸의 TextKit 1 틀(어절 끊기 대리자째). 링크 누름도 이 배치로 잰다.
@@ -842,6 +867,8 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     var onHide: (() -> Void)?
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
+    /// 〔1.0.25 · '@이름'〕 칠한 이름을 한 번 눌렀다(사람 id) — 그 사람 프로필. nil 이면 이름 누름이 없다(1:1 · 내 글도 이름은 누를 수 있다).
+    var onOpenMention: ((String) -> Void)?
 
     private var shown: Shown?
     private let linkTapGate = MessagesBubbleLinkTapGate()
@@ -915,11 +942,23 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         engine.link(atBubblePoint: point, bubbleWidth: bounds.width)
     }
 
+    /// 〔1.0.25〕 칠한 이름의 사람 id(뷰 좌표). 이름 누름을 받는 곳이 없으면 nil.
+    func mention(at point: CGPoint) -> String? {
+        guard onOpenMention != nil else { return nil }
+        return engine.mention(atBubblePoint: point, bubbleWidth: bounds.width)
+    }
+
+    /// 한 번 누름이 열 것 — 링크가 먼저, 그다음 칠한 이름. 고르는 중이면 nil(누름이 고르기로 간다).
+    func tapTarget(at point: CGPoint) -> MessagesBubbleSelection.TapTarget? {
+        MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length, link: link(at: point), mention: mention(at: point))
+    }
+
     @objc private func tappedLink(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended,
-              let url = MessagesBubbleSelection.linkToOpen(selectedLength: selectedRange.length, linkAtTap: link(at: recognizer.location(in: self)))
-        else { return }
-        MessagesBubbleLinkDoor.open(url)
+        guard recognizer.state == .ended, let target = tapTarget(at: recognizer.location(in: self)) else { return }
+        switch target {
+        case .link(let url): MessagesBubbleLinkDoor.open(url)
+        case .mention(let userID): onOpenMention?(userID)
+        }
     }
 
     // MARK: 복사

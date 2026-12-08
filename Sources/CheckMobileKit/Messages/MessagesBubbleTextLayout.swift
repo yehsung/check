@@ -167,15 +167,20 @@ package enum MessagesBubbleTextLayout {
         /// ★ "가장 가까운 글자 하나의 상자 + 오차"로 재던 첫 판(2026-11-03 검토 minor)은 링크 옆에 다른 글리프가 있으면 오차가 듣지 않았다 —
         ///   링크 뒤 줄바꿈 글리프(상자가 칸 끝까지 이어진다) · 꼬리표 앞 공백이 가장 가까운 글자가 되어, 링크 끝 바로 옆을 눌러도 nil 이었다.
         package func link(at point: CGPoint, width: CGFloat) -> URL? {
+            nearest(MessagesBubbleMarkdown.linkKey, at: point, width: width) as? URL
+        }
+
+        /// 〔1.0.25〕 `key` 속성이 실린 글자 가운데 `point` 에 닿는 값(링크 · 부른 이름이 같은 판정을 쓴다 — 위 설명 그대로).
+        package func nearest(_ key: NSAttributedString.Key, at point: CGPoint, width: CGFloat) -> Any? {
             layout(width: width)
             guard storage.length > 0, layoutManager.numberOfGlyphs > 0 else { return nil }
-            var nearest: (url: URL, distance: CGFloat)?
+            var nearest: (value: Any, distance: CGFloat)?
             let whole = NSRange(location: 0, length: storage.length)
-            storage.enumerateAttribute(MessagesBubbleMarkdown.linkKey, in: whole) { value, range, stop in
-                guard let url = value as? URL else { return }
+            storage.enumerateAttribute(key, in: whole) { value, range, stop in
+                guard let value else { return }
                 for box in linkBoxes(characterRange: range) {
                     if box.contains(point) {
-                        nearest = (url, 0)
+                        nearest = (value, 0)
                         stop.pointee = true
                         return
                     }
@@ -183,10 +188,10 @@ package enum MessagesBubbleTextLayout {
                     let dx = max(box.minX - point.x, 0, point.x - box.maxX)
                     let dy = max(box.minY - point.y, 0, point.y - box.maxY)
                     let distance = (dx * dx + dy * dy).squareRoot()
-                    if distance < (nearest?.distance ?? .greatestFiniteMagnitude) { nearest = (url, distance) }
+                    if distance < (nearest?.distance ?? .greatestFiniteMagnitude) { nearest = (value, distance) }
                 }
             }
-            return nearest?.url
+            return nearest?.value
         }
 
         /// 말풍선 좌표(안쪽 여백 포함 — 글 칸이 받은 누름 자리 그대로) → 열 링크. 여백만큼 옮겨 글 좌표로 바꾸고, 여백 뺀 폭으로 잰다.

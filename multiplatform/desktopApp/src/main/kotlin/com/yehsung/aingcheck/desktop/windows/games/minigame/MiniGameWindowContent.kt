@@ -68,7 +68,7 @@ fun MiniGameWindowContent(
                         GamesDestination.Gomoku, GamesDestination.Chess, GamesDestination.TetrisDuel -> onOpenBoard(destination)
                         // 데스크톱 문맥엔 큐브 스토어가 없어(GamesContext.rummy = null) 허브에 카드가 안 선다 — 컴파일용 빈 가지.
                         // 박치기 축구도 같다 — 데스크톱 허브엔 카드 재료(GamesHubBumpSoccer)를 넣지 않아 서지 않는다.
-                        GamesDestination.Rummy, GamesDestination.Reversi, GamesDestination.BumpSoccer -> Unit
+                        GamesDestination.Rummy, GamesDestination.Reversi, GamesDestination.BumpSoccer, GamesDestination.Tank -> Unit
                     }
                 },
                 onOpenShop = onOpenShop,

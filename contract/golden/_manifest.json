@@ -1,5 +1,5 @@
 {
-  "exportTests": 125,
+  "exportTests": 127,
   "generatedBy": "scripts/golden-export.sh 가 영수증으로 조립한다 — 손으로 고치지 않는다",
   "goldens": [
     {
@@ -1049,6 +1049,102 @@
       "swiftSources": [
         "Sources/CheckCore/AingSticker.swift",
         "Sources/CheckCore/SupabaseWorkModels.swift"
+      ]
+    },
+    {
+      "cases": 20,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/bars",
+      "path": "contract/golden/tank/bars.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankBarPieces.swift"
+      ]
+    },
+    {
+      "cases": 41,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/review",
+      "path": "contract/golden/tank/review.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
+      ]
+    },
+    {
+      "cases": 29,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/rules",
+      "path": "contract/golden/tank/rules.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
+      ]
+    },
+    {
+      "cases": 30,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/runs",
+      "path": "contract/golden/tank/runs.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
+      ]
+    },
+    {
+      "cases": 29,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/scenes",
+      "path": "contract/golden/tank/scenes.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
+      ]
+    },
+    {
+      "cases": 8,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/scripted",
+      "path": "contract/golden/tank/scripted.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
+      ]
+    },
+    {
+      "cases": 20,
+      "equivalence": "bit",
+      "generator": "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift",
+      "golden": "tank/stages",
+      "path": "contract/golden/tank/stages.json",
+      "platformSensitive": false,
+      "swiftSources": [
+        "Sources/CheckCore/TankMath.swift",
+        "Sources/CheckCore/TankStages.swift",
+        "Sources/CheckCore/TankRules.swift",
+        "Sources/CheckCore/TankAI.swift"
       ]
     },
     {

@@ -827,11 +827,20 @@ private fun MiniGameAllTimeRows(store: GamesStore, kind: MiniGameKind, myUserID:
 }
 
 /**
- * 순위 한 줄(순위 탭과 같은 꼴): 등수 원 · 얼굴 · 이름(+ 센터 · '나') · 점수. 내 행 = 파랑 6%. [오늘]과 [역대]가 이 한 벌을 나눠 쓴다 — 두 벌이면 열 규격이 언젠가 갈린다.
+ * 순위 한 줄(순위 탭과 같은 꼴 — 아잉 탱크 화면도 이 한 벌을 쓴다 · [score] 는 게임 점수 글): 등수 원 · 얼굴 · 이름(+ 센터 · '나') · 점수. 내 행 = 파랑 6%. [오늘]과 [역대]가 이 한 벌을 나눠 쓴다 — 두 벌이면 열 규격이 언젠가 갈린다.
  * @param dateCaption [역대] 줄의 작은 날짜("9/13" — 그 점수를 처음 낸 날). 점수 **앞**이고 한 단 흐리다. [오늘] 판은 null.
  */
 @Composable
-private fun MiniGameRankRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, isLast: Boolean, kind: MiniGameKind, dateCaption: String? = null) {
+internal fun MiniGameRankRow(
+    rank: Int,
+    entry: MiniGameBoardEntry,
+    isMe: Boolean,
+    isLast: Boolean,
+    kind: MiniGameKind? = null,
+    dateCaption: String? = null,
+    // 아잉 탱크(12-07)는 점수 칸 글을 따로 넘긴다(TankBoardText.score — 판 수 · 시간). null = 미니게임 종류([kind]) 글.
+    score: String? = null,
+) {
     val colors = AingTheme.colors
     GroupRow(
         dividerInset = if (isLast) null else AingDimens.cardPadding + 24.dp + AingDimens.space3 + 30.dp + AingDimens.space3,
@@ -844,6 +853,6 @@ private fun MiniGameRankRow(rank: Int, entry: MiniGameBoardEntry, isMe: Boolean,
         PersonAvatar(entry.name, entry.userID, 30.dp, url = entry.avatarURL?.absoluteString)
         PersonName(entry.name, Modifier.weight(1f), center = entry.center, isMe = isMe)
         if (dateCaption != null) Text(dateCaption, style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = TNUM), color = colors.label3Text, maxLines = 1)
-        Text(GamesMiniGameText.score(entry.bestScore, kind), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), color = colors.label)
+        Text(score ?: kind?.let { GamesMiniGameText.score(entry.bestScore, it) }.orEmpty(), style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = TNUM), color = colors.label)
     }
 }

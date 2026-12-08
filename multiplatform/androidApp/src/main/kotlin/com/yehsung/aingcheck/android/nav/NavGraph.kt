@@ -349,6 +349,7 @@ private fun NavGraphBuilder.gamesGraph(open: (Any) -> Unit) =
         shellScreen<Dest.Yut> { com.yehsung.aingcheck.android.screens.games.YutPlaceholder() }
         shellScreen<Dest.HillDuel> { com.yehsung.aingcheck.android.screens.games.HillDuelPlaceholder() }
         shellScreen<Dest.BumpSoccer> { com.yehsung.aingcheck.android.screens.games.BumpSoccerPlaceholder() }
+        shellScreen<Dest.Tank> { com.yehsung.aingcheck.android.screens.games.TankPlaceholder() }
         dialog<Dest.StakeSheet> { StakeSheetPlaceholder(it.toRoute<Dest.StakeSheet>().game) }
     }
 
@@ -412,6 +413,22 @@ private fun NavGraphBuilder.gamesGraph(
             // 박치기 축구 카드(폰만). 그룹 잠금 까닭은 연습 모델 한 곳에서 읽는다(지금 자리만 — 판 14 합칠 때 실제 막힘에 잇는다).
             // 1:1 칩(받은 신청 N건 · 대국 중)은 서버 문이 열렸을 때만(GamesHubBumpSoccer.duelChip — 닫히면 배지와 같이 숨는다).
             bumpSoccer = remember { GamesHubBumpSoccer(lockReason = { app.bumpSoccerPractice.lockReason() }, chip = { GamesHubBumpSoccer.duelChip(p.games) }) },
+            // 아잉 탱크 카드(폰만). 그룹 잠금 까닭은 탱크 모델 한 곳에서 읽는다(지금 자리만).
+            tank = remember { com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(lockReason = { app.tankPlay.lockReason() }) },
+        )
+    }
+    shellScreen<Dest.Tank> {
+        // 아래 줄 서버 순위(minigame_board 'tank') — 미니게임 허브와 같은 문맥 · 같은 받기. 계정이 바뀌면 새로(화면을 열 때마다 받는다).
+        val myID = p.session.userID
+        val tankBoard = remember(myID) { com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(p.games.miniGames.context) }
+        com.yehsung.aingcheck.android.screens.games.tank.TankRoute(
+            model = app.tankPlay,
+            art = app.tankArt,
+            onBack = { nav.popBackStack() },
+            onTabBarHidden = onTabBarHidden,
+            board = tankBoard,
+            myUserID = myID,
+            isPublic = p.games.miniGames.isPublic,
         )
     }
     shellScreen<Dest.MiniGame> {

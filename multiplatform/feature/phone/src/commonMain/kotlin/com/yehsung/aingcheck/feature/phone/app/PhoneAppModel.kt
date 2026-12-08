@@ -948,6 +948,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         openPendingInviteAfterGate()
     }
 
+    /**
+     * 로그아웃 사슬 끝에 붙는 조립 쪽 정리(앱 모델 밖에 사는 화면 모델 — 아잉 탱크 혼자 판의 이어하기 · 최고 저장 칸). 사슬의 다른 스토어 뒤에 돈다.
+     */
+    val signOutListeners: MutableList<() -> Unit> = mutableListOf()
+
     private fun sessionDidSignOut() {
         realtime.sessionDidSignOut()
         gomoku.reset()
@@ -993,6 +998,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         me.reset()
         push.reset()
         characters.reset()
+        for (listener in signOutListeners.toList()) listener()
     }
 
     /**

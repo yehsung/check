@@ -47,6 +47,8 @@ object ShellTabBarRules {
         // 아잉 박치기 축구 연습 판(아이폰 GamesSoccerPracticeScreen `.hidesTabBar(for: .miniGamePlay)`) — 판이 프레임 시계로 흐른다.
         // 화면이 알린다(BumpSoccerRoute → onTabBarHidden: 판이 있으면 참 · 로비는 거짓).
         Row(Dest.BumpSoccer::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
+        // 아잉 탱크 판(시작 카드 · 결과 카드는 보인다) — 판이 프레임 시계로 흐른다. 화면이 알린다(TankRoute → onTabBarHidden: 판이 돌면 참).
+        Row(Dest.Tank::class, TabBarPolicy.Screen.miniGamePlay) { it.boardScreenHides },
         Row(Dest.Shop::class, TabBarPolicy.Screen.shop) { true },
         Row(Dest.MiniGame::class, TabBarPolicy.Screen.miniGamePlay) { true },
         Row(Dest.GrassDetail::class, TabBarPolicy.Screen.grassDetail) { true },

@@ -24,7 +24,7 @@ class ShellTabBarRulesTest {
 
     @Test
     fun inPlayRoutesHideTheTabBar() {
-        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.MiniGame::class, Dest.HillDuel::class, Dest.BumpSoccer::class)) {
+        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.MiniGame::class, Dest.HillDuel::class, Dest.BumpSoccer::class, Dest.Tank::class)) {
             assertTrue("$route: 판 중인데 탭 막대가 보인다", ShellTabBarRules.hidesTabBar(route, inPlay))
         }
         // 1:1 언덕 드라이브 — 판(결과 포함)을 들고 있으면 숨는다(iOS 판 화면 `.hidesTabBar(for: .miniGamePlay)`). 다른 판 깃발로는 안 숨는다.
@@ -40,7 +40,8 @@ class ShellTabBarRulesTest {
     fun lobbyAndSpectatingKeepTheTabBar() {
         // 오목·체스 로비·관전은 화면이 숨김을 알리지 않는다(iOS: 로비·관전 화면엔 `.hidesTabBar` 가 없다). 테트리스 로비도 보인다.
         // 박치기 축구 로비도 보인다(연습 판일 때만 화면이 숨김을 알린다 — 아이폰 연습 판 `.hidesTabBar(for: .miniGamePlay)`).
-        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.Rummy::class, Dest.HillDuel::class, Dest.BumpSoccer::class)) {
+        // 아잉 탱크 시작 · 결과 카드도 보인다(판이 돌 때만 화면이 숨김을 알린다 — TankRoute).
+        for (route in listOf(Dest.Gomoku::class, Dest.Chess::class, Dest.Reversi::class, Dest.TetrisDuel::class, Dest.Rummy::class, Dest.HillDuel::class, Dest.BumpSoccer::class, Dest.Tank::class)) {
             assertFalse("$route: 로비·관전인데 탭 막대가 숨었다", ShellTabBarRules.hidesTabBar(route, idle))
         }
     }

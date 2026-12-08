@@ -93,6 +93,8 @@ object Dest {
     @Serializable data object HillDuel
     /** 아잉 박치기 축구(2026-12-06 — 로비 · 컴퓨터와 연습 판 한 화면. 1:1 은 다음 물결). 딥링크 · 푸시 글자가 없다. */
     @Serializable data object BumpSoccer
+    /** 아잉 탱크(12-07 — 혼자 20판 깨기 · 시작 카드 · 판 · 결과 한 화면). 딥링크 · 푸시 글자가 없다. */
+    @Serializable data object Tank
     /** 판돈 고르기(오목·체스·테트리스 — 판돈 목록은 서버값). [game] = gomoku·chess·tetris. */
     @Serializable data class StakeSheet(val game: String)
 

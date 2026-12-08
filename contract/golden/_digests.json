@@ -887,6 +887,88 @@
         "Sources/CheckCore/SupabaseWorkModels.swift": "9cc65bf0c0f964ea24e36513297bbb71f3de0ee902a31ec39c985b2c5e2baf37"
       }
     },
+    "tank/bars": {
+      "file": "3c36c50f43accc77907f50056e32f449e899cba2d239d589da0da78ecffd611f",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankBarPieces.swift": "c51efa72c3ada9ee544e8077632c7d6aae4f58287c373a1d1ad5b98d906f9b2c",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/review": {
+      "file": "ee9468595803cb04f42334508c0410648979c7aa6936ff622b84ecb01b6a4420",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/rules": {
+      "file": "1ccdb6cb543001aff9b54e9d666ff1e40036e7859c764da620fafac1f9093c32",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/runs": {
+      "file": "f1f926655a4ec6265cdf997bb1e223e55a4dbff43f4f987a8b4fd52e8e1b40de",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/scenes": {
+      "file": "af1a5c4363bc6044120a41da824decc3c723e7e3c54760734eb4262197663fb9",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/scripted": {
+      "file": "1157789e9d633dfb0d3635a5d3cd81da58189f62638bd8e0b800e8ae7715c1a2",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
+    "tank/stages": {
+      "file": "71680f35dc4ce6d0527fa71a02fcf03c5e6307950a36b66b42029a591f522d3e",
+      "generator": {
+        "Tests/checkTests/GoldenExport/tank/GoldenExportTank.swift": "ded99e9a2cbe5d19cfb613aa7dd58fc9ddd27133e1b47656e9ef9d9e399ff8b4"
+      },
+      "swiftSources": {
+        "Sources/CheckCore/TankAI.swift": "6238fa2c7593c972771ed196e4ccc88375e341063c53168c2de3eb4ac3d2e8c5",
+        "Sources/CheckCore/TankMath.swift": "138f77135c59be0559b2ee9bf6b2ef1a6f43f5bb899c05584ddad256850c0ca9",
+        "Sources/CheckCore/TankRules.swift": "0f4b14cf8eea5803f10bc3503235a240da6614f3041132243b506f6207309fc5",
+        "Sources/CheckCore/TankStages.swift": "ee36d80420ae75fcc0dc8f6ee11148f0b10d9ba83a9d015e49147c8732c5c4b0"
+      }
+    },
     "tetris/bags": {
       "file": "c54de62a8cd56d6873480a1d390218458f57b9ce14988ee2dffef1276f5a0c7c",
       "generator": {

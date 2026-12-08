@@ -44,6 +44,8 @@ object GamesRoutes {
         GamesDestination.HillDuel -> Dest.HillDuel
         // 아잉 박치기 축구(12-06). 카드는 폰 조립만 세운다(GamesHubBumpSoccer — 데스크톱 · Windows 창엔 입구가 없다).
         GamesDestination.BumpSoccer -> Dest.BumpSoccer
+        // 아잉 탱크(12-07). 카드는 폰 조립만 세운다(GamesHubTank — 데스크톱 · Windows 창엔 입구가 없다).
+        GamesDestination.Tank -> Dest.Tank
     }
 
     /**
@@ -80,6 +82,7 @@ fun GamesHubRoute(
     onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
     bumpSoccer: GamesHubBumpSoccer? = null,
+    tank: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank? = null,
 ) {
     GamesHubScreen(
         store = store,
@@ -91,5 +94,6 @@ fun GamesHubRoute(
         onOpenRankings = onOpenRankings,
         modifier = modifier,
         bumpSoccer = bumpSoccer,
+        tank = tank,
     )
 }

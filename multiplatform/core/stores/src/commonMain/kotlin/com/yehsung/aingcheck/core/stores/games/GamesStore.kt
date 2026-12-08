@@ -92,6 +92,11 @@ sealed interface GamesDestination {
      * 이번 물결은 연습만 — 1:1 칸은 로비에 '곧 열려요' 자리만 있고, 1:1 화면이 들어올 때 같은 입구에 붙는다. 데스크톱(Windows) 창에는 입구가 없다.
      */
     data object BumpSoccer : GamesDestination
+    /**
+     * 아잉 탱크(2026-12-07 — 혼자 20판 깨기) — 시작 카드 · 판 · 결과를 **입구 하나**로 연다. 폰 조립만 카드를 세운다(동결된 Windows 창엔 입구가 없다 —
+     * 설계서 §7.3). 서버 순위는 서버 화이트리스트에 'tank' 가 들어온 뒤에 붙인다.
+     */
+    data object Tank : GamesDestination
 }
 
 /**

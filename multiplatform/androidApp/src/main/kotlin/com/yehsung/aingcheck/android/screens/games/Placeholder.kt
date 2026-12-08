@@ -72,4 +72,7 @@ fun YutPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.yut.Y
 fun BumpSoccerPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerNoticeText.gameName, "12-06")
 
 @Composable
+fun TankPlaceholder() = PlaceholderScreen(com.yehsung.aingcheck.core.stores.tank.TankPhoneText.title, "12-07")
+
+@Composable
 fun StakeSheetPlaceholder(game: String) = PlaceholderScreen("판돈 고르기", "W4-a·b", detail = "game=$game · 판돈 목록은 서버값")

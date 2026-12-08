@@ -61,6 +61,8 @@ class AppScreens(
     val primerVisible: StateFlow<Boolean> = MutableStateFlow(false),
     /** 아잉 큐브 그림 받기·디스크(AndroidRummyArtSource). null 이면 번들 그림만(계측 시험 — 망을 타지 않는다). */
     rummyArtSource: GamesRummyArtSource? = null,
+    /** 아잉 탱크 그림 받기·디스크(AndroidTankArtSource). null 이면 벡터만(계측 시험 — 망을 타지 않는다). */
+    tankArtSource: com.yehsung.aingcheck.ui.games.tank.TankArtSource? = null,
     /**
      * 〔판 10 WP-16〕 구글·애플 로그인 스토어(앱에 하나 — 셸이 복귀 Intent 를 넘기고 로그인 · 가입 · 계정 삭제 화면이 쓴다). null 이면 소셜 로그인을 잇지
      * 않은 조립(계측 시험 스텁 — 단추는 꺼진 채).
@@ -82,6 +84,20 @@ class AppScreens(
     val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs).also { practice ->
         // 1:1 판이 이 기기에서 시작되면 연습을 접는다(아이폰 onMatchStarted 의 `soccerPractice.quit()` · RULES §2.12 — 12-08).
         phone.games.quitBumpSoccerPractice = { practice.quit() }
+    }
+    /** 아잉 탱크 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
+    val tankArt: com.yehsung.aingcheck.ui.games.tank.TankArt = com.yehsung.aingcheck.ui.games.tank.TankArt(tankArtSource)
+
+    /**
+     * 아잉 탱크 혼자 판(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다). 이어하기 자리 · 내 최고는 계정별 기기 값(`aing.minigame.tank.*.<uid>`)이고
+     * 로그아웃 사슬에서 지운다. 그룹 잠금(`lockReason`)은 지금 자리만(늘 열림) — 그룹 게임 막기 배선이 들어올 때 `tank` 키에 잇는다.
+     */
+    val tankPlay: com.yehsung.aingcheck.core.stores.tank.TankPlayModel =
+        com.yehsung.aingcheck.core.stores.tank.TankPlayModel(prefs, userID = { phone.session.userID })
+
+    init {
+        // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 앞 계정의 이어하기 · 최고를 지우고 돌던 판을 접는다.
+        phone.signOutListeners += { tankPlay.sessionDidSignOut() }
     }
 
     /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */
@@ -212,6 +228,7 @@ object NavRequests {
                     GamesDestination.Yut -> Dest.Yut
                     GamesDestination.HillDuel -> Dest.HillDuel
                     GamesDestination.BumpSoccer -> Dest.BumpSoccer
+                    GamesDestination.Tank -> Dest.Tank
                     is GamesDestination.MiniGame -> RouteTargets.miniGame(d.kind)?.let { Dest.MiniGame(it.raw) }
                 }
                 dest?.let { nav.navigate(it) { launchSingleTop = true } }

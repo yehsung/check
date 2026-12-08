@@ -136,9 +136,6 @@ package final class GamesMiniGameHub {
     package private(set) var controller: GamesPlayController?
     /// 아잉 탱크 이어하기 자리가 바뀐 횟수(관찰 값 — 시작 카드가 다시 그린다 · `GamesTankHub.swift`).
     var tankCheckpointRevision = 0
-    /// 그룹이 막아 둔 게임(`team_mine().blocked_games` — nil = 칸 없음 = 막힘 없음). 맥 `miniGameBlockedGames` 와 같은 칸:
-    /// 앱이 값을 넣는 배선(그룹 게임 막기 갈래)이 오면 이 칸 하나만 채우면 탱크 시작 카드 까닭 한 줄 · 시작 막기가 함께 선다.
-    package var miniGameBlockedGames: [GroupGameBlockRow]?
     package private(set) var boards: [MiniGameKind: GamesMiniGameBoard] = [:]
     /// 순위 머리가 보여 주는 판 [오늘 | 역대](맥 0.3.67 → 폰 1.0.15). **허브 하나의 상태다** — 게임마다 기억하지 않는다
     /// (맥 `WorkTimerStore.miniGameBoardScope` 와 같다). 앱이 떠 있는 동안만 기억하고 영속하지 않으며,

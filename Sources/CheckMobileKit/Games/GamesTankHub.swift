@@ -7,8 +7,9 @@ import Foundation
 // (`aing.minigame.tank.checkpoint.<uid 소문자>`, 값 1 · 6 · 11 · 16), 로그아웃(`reset`) · 계정 지우기(`forgetPendingSubmits`) 때 지운다.
 // 서버에는 안 올린다. 한 번 열린 자리는 계속 열린다(결정 D2 — 더 앞 자리로 내려가지 않는다). 맥 `WorkTimerStoreTank.swift` 와 같은 규칙.
 //
-// 그룹 막기: 코어 `MiniGameKind.groupBlockReason(in:)`(GroupGameBlockTank) 를 그대로 쓴다 — 막히면 시작 카드가 까닭 한 줄과
-// '지금은 할 수 없어요' 를 그리고 판 위 톡이 판을 켜지 않는다(구동기 `tap()` 의 tank 갈래가 `blocked` 를 본다).
+// 그룹 막기(GGL · 1.0.25): 세션 한 값(`GamesMiniGameHub.groupBlockReason` — 스위치 ∧ `team_mine.blocked_games`, 키 `tank`)을 그대로 쓴다 —
+// 막히면 시작 카드가 까닭 한 줄과 '지금은 할 수 없어요' 를 그리고 판 위 톡이 판을 켜지 않는다(구동기 `tap()` 의 tank 갈래가 `blocked` 를 본다).
+// 하던 판은 끊지 않는다(§4-3 — 막힘은 **누르는 순간** 읽는다).
 
 /// 탱크 시작 카드가 읽는 값 한 벌.
 package struct GamesTankStart: Equatable, Sendable {
@@ -57,9 +58,9 @@ extension GamesMiniGameHub {
         tankCheckpointRevision &+= 1
     }
 
-    /// 그룹이 탱크를 막았으면 한 줄 까닭(아니면 nil).
+    /// 그룹이 탱크를 막았으면 한 줄 까닭(아니면 nil). 다른 혼자 게임과 같은 문(`groupBlockReason`).
     package var tankBlockReason: String? {
-        MiniGameKind.tank.groupBlockReason(in: miniGameBlockedGames)
+        groupBlockReason(.tank)
     }
 
     /// 탱크 구동기 배선 — 시작 카드 값은 **누르는 순간** 읽는다(최고 · 자리 · 막힘이 화면이 열린 뒤에 바뀌어도 맞게).

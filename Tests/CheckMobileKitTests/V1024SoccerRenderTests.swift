@@ -451,9 +451,12 @@ struct V1024SoccerRenderTests {
             #expect(waiting.scene.scoreUnknown && waiting.cover == .waiting(line: BumpSoccerDuelText.resultChecking,
                                                                            subline: BumpSoccerDuelText.resultSoon), "\(waiting.cover)")
             let shot = try scrShoot("duel-restart-resign-waiting", waiting, sprites: scrSprites(revived.match?.backdrop ?? .dusk))
+            // 12-08 세 기기 같은 규칙: '결과 확인 중…' 카드 동안 판 화면의 [기권](코어 canResign)은 꺼진다.
+            #expect(!revived.canResign, "기권 답을 기다리는 판에 [기권]이 켜져 있다")
             var plain = try #require(revived.match)
             plain.lostStateResignSent = false
             revived.match = plain
+            #expect(revived.canResign, "★ 기준선: 기권 깃발이 없는 진행 판은 [기권]이 켜진다")
             let old = try #require(GamesSoccerMatchModel.duel(store: revived, now: clock.up, myName: "나", myCharacter: nil))
             let oldShot = try scrShoot("baseline-restart-getready", old, sprites: scrSprites(revived.match?.backdrop ?? .dusk))
             for width in [CGFloat(375), 430] {

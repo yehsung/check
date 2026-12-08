@@ -165,7 +165,8 @@ struct GamesSoccerScreen: View {
                         && (store.rubyBalance.map { $0 >= row.stake } ?? true)
                     GamesSoccerInviteRow(row: row, serverNowMs: nowMs, incoming: true, enabled: canAccept, isWorking: duel.isWorking,
                                          onPrimary: { Task { await duel.respond(matchID: row.matchId, accept: true) } },
-                                         onSecondary: { Task { await duel.respond(matchID: row.matchId, accept: false) } })
+                                         onSecondary: { Task { await duel.respond(matchID: row.matchId, accept: false) } },
+                                         blockReason: duel.inviteBlockReason(row.matchId))
                 }
             }
             if let out = duel.outgoing {
@@ -196,22 +197,19 @@ struct GamesSoccerScreen: View {
                 let enabled = user.canBeChallenged && blockedBy == nil && duel.outgoing == nil && !duel.isWorking
                     && !duel.updateRequired && duel.match == nil
                 GroupRow(divider: offset == users.count - 1 ? .none : .inset(MobileTheme.cardPadding + 36 + MobileTheme.space3), minHeight: 56) {
-                    PersonAvatar(name: user.name, colorSeed: user.id, status: user.isWorking == true ? .working : nil,
-                                 url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.id, size: 36,
-                                 characterHint: user.character)
-                    VStack(alignment: .leading, spacing: 1) {
-                        PersonName(user.name)
-                        Text(GamesSoccerText.userStatus(user))
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                    }
-                    .accessibilityElement(children: .combine)
-                    Spacer(minLength: 8)
-                    AingButton(BumpSoccerDuelText.challenge, kind: enabled ? .tinted : .gray, size: .sm) {
-                        challenge(user)
-                    }
-                    .disabled(!enabled)
-                    .fixedSize()
+                    // 〔GGL §6-1〕 몸통은 플랫폼 없는 한 줄(흐림 0.55 · '이 게임 못 함' 맨 앞 — 맥 렌더 시험이 같은 몸통을 그린다).
+                    // 스토어가 막힌 사람을 맨 뒤로 보냈고 신청은 `canBeChallenged` 가 끈다.
+                    GamesSoccerUserLine(
+                        user: user,
+                        avatar: PersonAvatar(name: user.name, colorSeed: user.id, status: user.isWorking == true ? .working : nil,
+                                             url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.id, size: 36,
+                                             characterHint: user.character),
+                        name: PersonName(user.name),
+                        action: AingButton(BumpSoccerDuelText.challenge, kind: enabled ? .tinted : .gray, size: .sm) {
+                            challenge(user)
+                        }
+                        .disabled(!enabled)
+                        .fixedSize())
                 }
             }
         }
@@ -230,25 +228,7 @@ struct GamesSoccerScreen: View {
     }
 }
 
-extension GamesSoccerText {
-    /// 사람 줄 둘째 줄(맥 로비와 같은 순서 — 업데이트 전 · 할 수 없음 · 대결 중 · 집중 중 · 근무 중) + 기기 글자.
-    static func userStatus(_ user: BumpSoccerDuelUserRow) -> String {
-        let state: String? = if !(user.capable ?? false) {
-            BumpSoccerDuelText.outdated
-        } else if user.gameBlocked == true {
-            BumpSoccerDuelText.cannotPlay
-        } else if user.inMatch == true {
-            BumpSoccerDuelText.inMatch
-        } else if user.focusMode == true {
-            BumpSoccerDuelText.focused
-        } else if user.isWorking == true {
-            BumpSoccerDuelText.working
-        } else {
-            nil
-        }
-        return [device(user.platform), state].compactMap { $0 }.joined(separator: " · ")
-    }
-}
+// 사람 줄 둘째 줄 · 흐림(`GamesSoccerText.userStatus` · `userOpacity`)은 플랫폼 없는 `GamesSoccerLobbyLines.swift` 에 있다(맥 렌더 시험이 같은 값을 그린다).
 
 /// 받은 신청(수락 · 거절) · 보낸 신청(취소) 한 장. 얼굴은 사진(목록이다).
 struct GamesSoccerInviteRow: View {
@@ -259,40 +239,28 @@ struct GamesSoccerInviteRow: View {
     let isWorking: Bool
     let onPrimary: () -> Void
     let onSecondary: () -> Void
+    /// 〔GGL §4-3〕 수락이 `game_blocked`(내 그룹이 박치기 축구를 막음)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
+    /// (`BumpSoccerDuelStore.inviteBlockReason`). nil 이면 지금과 같다.
+    var blockReason: String? = nil
 
     var body: some View {
         let peer = row.peer
         let name = BumpSoccerDuelText.displayName(peer?.displayName)
-        let left = Int(((row.expiresAtMs ?? serverNowMs) - serverNowMs) / 1000)
         InsetGroup {
-            HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: name, colorSeed: peer?.id ?? row.matchId,
-                             url: peer?.avatarUrl.flatMap(URL.init(string:)), userID: peer?.id, size: 40,
-                             characterHint: peer?.character)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(GamesSoccerText.nameWithDevice(name, platform: peer?.platform))
-                        .font(MobileTheme.rowTitle)
-                        .foregroundStyle(MobileTheme.label)
-                        .lineLimit(1)
-                    Text(GamesSoccerText.inviteLine(stake: row.stake, secondsLeft: left))
-                        .font(MobileTheme.rowSubtitle)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
-                }
-                Spacer(minLength: 6)
-                if incoming {
-                    AingButton(BumpSoccerDuelText.decline, kind: .gray, size: .sm, action: onSecondary)
-                        .disabled(isWorking)
-                        .fixedSize()
-                    AingButton(BumpSoccerDuelText.accept, kind: enabled ? .filled : .gray, size: .sm, action: onPrimary)
-                        .disabled(!enabled)
-                        .fixedSize()
-                } else {
-                    AingButton(BumpSoccerDuelText.cancel, kind: .gray, size: .sm, action: onSecondary)
-                        .disabled(!enabled)
-                        .fixedSize()
-                }
-            }
+            // 몸통은 플랫폼 없는 한 줄(맥 렌더 시험이 같은 몸통을 그린다). 〔GGL §4-3〕 막힌 받은 신청은 자물쇠 + 까닭 · [거절]만.
+            GamesSoccerInviteLine(
+                row: row, serverNowMs: serverNowMs,
+                avatar: PersonAvatar(name: name, colorSeed: peer?.id ?? row.matchId,
+                                     url: peer?.avatarUrl.flatMap(URL.init(string:)), userID: peer?.id, size: 40,
+                                     characterHint: peer?.character),
+                decline: incoming
+                    ? AingButton(BumpSoccerDuelText.decline, kind: .gray, size: .sm, action: onSecondary).disabled(isWorking).fixedSize()
+                    : AingButton(BumpSoccerDuelText.cancel, kind: .gray, size: .sm, action: onSecondary).disabled(!enabled).fixedSize(),
+                accept: incoming
+                    ? AingButton(BumpSoccerDuelText.accept, kind: enabled ? .filled : .gray, size: .sm, action: onPrimary)
+                        .disabled(!enabled).fixedSize()
+                    : nil,
+                blockReason: incoming ? blockReason : nil)
             .padding(.horizontal, MobileTheme.cardPadding)
             .padding(.vertical, 12)
         }

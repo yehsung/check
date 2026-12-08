@@ -237,20 +237,23 @@ struct V1024SoccerDuelTests {
         await h.signIn()
         let duel = h.model.context.bumpSoccer
         let practice = h.games.soccerPractice
-        let rows = SCBox<[GroupGameBlockRow]?>(nil)
-        duel.groupGameBlocks = { rows.value }
+        // 〔1.0.25 GGL〕 앱 조립이 넣은 고리가 있어야 한다(다른 1:1 스토어와 같은 고리) — 막힘 값만 시험 값으로 바꿔 끼운다.
+        let appHook = duel.gameBlockHook
+        #expect(appHook != nil && appHook === h.model.gomoku.gameBlockHook, "박치기 스토어에 앱 고리가 없다")
+        let blocks = SCBox(GameBlocks.none)
+        duel.gameBlockHook = GameBlockHook(blocks: { blocks.value })
         practice.start(.normal)
         #expect(practice.run != nil, "★ 기준선: 막힘 없이도 연습이 안 선다")
         practice.quit()
-        rows.value = [GroupGameBlockRow(key: GroupGameBlock.bumpSoccerKey, teamIds: ["t1"], teamNames: ["소마"])]
+        blocks.value = GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamIds: ["t1"], teamNames: ["소마"])])
         #expect(practice.lockReason() == "소마 그룹이 막아 둔 게임이에요", "\(practice.lockReason() ?? "nil")")
         practice.start(.normal)
         #expect(practice.run == nil, "그룹이 막은 게임의 연습이 섰다")
-        rows.value = [GroupGameBlockRow(key: "hill", teamIds: ["t1"], teamNames: ["소마"])]
+        blocks.value = GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.hill, teamIds: ["t1"], teamNames: ["소마"])])
         practice.start(.normal)
         #expect(practice.run != nil, "다른 게임 막힘에 박치기 연습이 막혔다")
         practice.quit()
-        duel.groupGameBlocks = nil
+        duel.gameBlockHook = appHook
         #expect(h.violations.isEmpty, "\(h.violations)")
         await h.tearDown()
     }

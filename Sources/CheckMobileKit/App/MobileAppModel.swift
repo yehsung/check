@@ -437,6 +437,8 @@ public final class MobileAppModel {
         mahjong.gameBlockHook = blockHook
         duelRooms.gameBlockHook = blockHook
         hillDuel.gameBlockHook = blockHook   // 언덕 1:1(1.0.25 에 같이 실림 — 대표 #d_kYCWMB54nmSW)
+        // 박치기 축구 1:1 · 연습(1.0.25 에 같이 실림 — 대표 #d_ln8ChyZNC6hy). 연습 입구 잠금(`practiceLockReason`)도 이 고리의 `localBlock` 을 읽는다.
+        bumpSoccer.gameBlockHook = blockHook
         // 아잉 언덕 드라이브 1:1 — 맥 `refreshAchievementsAfterGameResult(game: "hill_duel")` 과 같은 이름. 서버 일일 미션 줄은 아직 없다(계약 §12) —
         // 그래도 판 끝마다 한 번 묻는 것은 맥과 같다(판 한 번에 조회 한 번 · 줄이 생기는 날 앱을 다시 내지 않아도 된다).
         hillDuel.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "hill_duel") }

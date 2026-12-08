@@ -184,9 +184,11 @@ package final class YutStore {
     }
     /// 들어갈 수 있는 공개 방(차단한 방장의 방은 뺀다).
     package var visiblePublicRooms: [YutRoom] { (lobby?.publicRooms ?? []).filter { !isHiddenHost($0) } }
-    /// 부를 사람(차단한 사람은 뺀다).
+    /// 부를 사람(차단한 사람은 뺀다). 〔GGL §6-1〕 이 게임을 못 하는 사람(`gameBlocked`)은 빼지 않고 **맨 뒤로** — 나머지 차례는 서버 그대로
+    /// (안드로이드 판 14 `YutStore.visibleUsers` 와 같다).
     package var visibleUsers: [YutPerson] {
-        (lobby?.users ?? []).filter { person in !hiddenPeerIDs.contains((person.userId ?? "").lowercased()) }
+        let users = (lobby?.users ?? []).filter { person in !hiddenPeerIDs.contains((person.userId ?? "").lowercased()) }
+        return users.filter { $0.gameBlocked != true } + users.filter { $0.gameBlocked == true }
     }
     private func isHiddenHost(_ room: YutRoom) -> Bool {
         guard !hiddenPeerIDs.isEmpty, let host = room.host?.userId?.lowercased() else { return false }

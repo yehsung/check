@@ -955,6 +955,12 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
      */
     val signOutListeners: MutableList<() -> Unit> = mutableListOf()
 
+    /**
+     * 〔12-08〕 스토어 활성화(로그인한 채 앞으로 올 때 · 앞에서 로그인할 때) 끝에 붙는 조립 쪽 일 — 아잉 탱크의 못 올린 점수 밀기
+     * (허브 인편이 [GamesStore.appDidBecomeActive] 에서 밀리는 것과 같은 방아쇠). 다른 스토어 뒤에 돈다.
+     */
+    val activeListeners: MutableList<() -> Unit> = mutableListOf()
+
     private fun sessionDidSignOut() {
         realtime.sessionDidSignOut()
         gomoku.reset()
@@ -1042,6 +1048,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         me.appDidBecomeActive()
         push.appDidBecomeActive()
         characters.refreshIfStale()
+        activeListeners.forEach { it() }
     }
 
     companion object {

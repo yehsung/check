@@ -12,6 +12,8 @@ import com.yehsung.aingcheck.core.stores.games.GamesPlayController
 import com.yehsung.aingcheck.core.stores.games.GamesRouteRequest
 import com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameHub
 import com.yehsung.aingcheck.core.stores.minigame.MiniGamePauseState
+import com.yehsung.aingcheck.core.session.app.SessionClock
+import com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import kotlinx.coroutines.awaitCancellation
 import com.yehsung.aingcheck.core.stores.me.MeDestination
@@ -328,6 +330,30 @@ class PhoneAppModelTest {
     private fun TestScope.settleActive() {
         advanceTimeBy(1_000)
         runCurrent()
+    }
+
+    /**
+     * 〔12-08〕 지난 실행이 기기에 남긴 아잉 탱크 점수 — 앞으로 올 때(조립 [PhoneAppModel.activeListeners])가 같은 토큰으로 올린다(탱크 화면을 안 열어도).
+     * 저장소 · 계정 키 · 공개 여부는 허브 문맥 그대로다(TankRoundRecorder.of).
+     */
+    @Test
+    fun tankScoreLeftOnTheDeviceGoesUpWhenTheAppComesForward() = runTest {
+        val key = TankRoundRecorder.pendingKey(PhoneHarness.ME)
+        val at = SessionClock.demoInstant.timeIntervalSince1970 - 60
+        val saved = mapOf<String, Any>(key to """{"score":700000,"token":"saved-t","tokenIssuedAt":$at,"recordedAt":$at}""")
+        val h = PhoneHarness(this, initialPrefs = saved) { r -> miniGameRoute(r) }
+        val recorder = TankRoundRecorder.of(h.app.games.miniGames, blockReason = { null })
+        h.app.activeListeners += { recorder.flush() }
+        h.signIn()
+        assertEquals(0, h.server.requests.count { it.rpcName == "minigame_submit_score" }, "앞으로 오기 전에는 밀지 않는다(장면이 없다)")
+        h.app.sceneDidBecomeActive()
+        settleActive()
+        val sent = h.server.requests.filter { it.rpcName == "minigame_submit_score" }
+        assertEquals(1, sent.size, "앞으로 올 때 남은 탱크 점수를 민다")
+        assertTrue(sent[0].bodyText.contains("saved-t") && sent[0].bodyText.contains("tank") && sent[0].bodyText.contains("700000"), sent[0].bodyText)
+        assertEquals(0, h.count("minigame_start_round"), "새 토큰을 받지 않는다")
+        assertNull(h.prefs.getString(key), "올라가면 기기에서도 지운다")
+        assertEquals(1L, recorder.recordedRevision)
     }
 
     private fun TestScope.runningTetris(h: PhoneHarness): GamesPlayController {

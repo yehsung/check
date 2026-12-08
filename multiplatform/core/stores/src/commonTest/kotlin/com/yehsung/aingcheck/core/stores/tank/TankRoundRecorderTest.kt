@@ -1,9 +1,13 @@
 // 아잉 탱크 서버 점수 올리기(TankRoundRecorder) — 아이폰 허브의 탱크 갈래(beginRound · recordScore · performSubmit · keepRoundTokenFresh)와 같은 길인지 잰다.
 //   판 시작 토큰 → 판 끝 제출 → 순위 새로 고침 · 서버에 'tank' 가 없는 창은 조용히 · 〔판 14〕 막힘(§4-2 묻지 않음 · game_blocked → 막힘 다시 읽기 · §4-3 받은 토큰은 그대로)
 //   · 공개 꺼짐 · too_fast 백오프 · 연결 끊김 재시도 · no_token 한 번 되살리기 · 로그아웃 · 판 도중 20분 갈아 끼우기 · 판 모델 고리 · 순위 다시 받기.
+//   · 〔12-08〕 못 올린 점수를 기기에 남긴다(허브 인편과 같은 저장소 · 계정별 키 · 30분 TTL) — 다음 실행이 같은 토큰으로 올린다 · 남의 계정 · 공개 꺼짐 · 만료 · 계정 삭제.
 package com.yehsung.aingcheck.core.stores.tank
 
+import com.yehsung.aingcheck.core.foundation.platform.KeyValueStore
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScreenNote
+import com.yehsung.aingcheck.core.stores.games.MemoryPrefs
+import com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameHub
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
@@ -17,10 +21,12 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TankRoundRecorderTest {
-    private class Rig(scope: TestScope) {
+    private class Rig(scope: TestScope, prefs: KeyValueStore? = null, user: String? = "u1") {
         var signedIn = true
         var public = true
         var block: String? = null
@@ -56,7 +62,80 @@ class TankRoundRecorderTest {
                 (submitAnswers.removeFirstOrNull() ?: { MiniGameSubmitScoreResponse("ok") })()
             },
             afterRecorded = { achievements += 1 },
+            store = prefs,
+            owner = { user },
         )
+    }
+
+    private val savedKey = TankRoundRecorder.pendingKey("u1")
+
+    /** 판 하나를 끝내고 첫 제출을 연결 끊김으로 실패시킨 뒤 앱을 끈다(메모리만 사라진다 — 기기의 것은 남는다). */
+    private fun TestScope.finishOfflineThenQuit(prefs: KeyValueStore, score: Int): Rig {
+        val first = Rig(this, prefs)
+        first.submitAnswers += { throw IllegalStateException("offline") }
+        first.recorder.roundStarted()
+        advanceUntilIdle()
+        first.recorder.roundFinished(score)
+        advanceTimeBy(1_000)
+        assertEquals(1, first.submits.size)
+        first.recorder.reset()
+        return first
+    }
+
+    @Test
+    fun unsentScoreSurvivesARestartAndGoesUpWithTheSameToken() = runTest {
+        val prefs = MemoryPrefs()
+        finishOfflineThenQuit(prefs, 700_000)
+        assertNotNull(prefs.getString(savedKey), "못 올린 점수를 기기에 남긴다")
+        advanceTimeBy(60_000)
+        val next = Rig(this, prefs)
+        next.recorder.flush()
+        advanceUntilIdle()
+        assertEquals(listOf(700_000L to "t1"), next.submits, "다음 실행이 같은 토큰으로 올린다")
+        assertEquals(1, next.publicChecks, "올리기 전에 공개 여부를 새로 묻는다")
+        assertEquals(0, next.starts, "새 토큰을 받지 않는다")
+        assertEquals(1L, next.recorder.recordedRevision)
+        assertNull(prefs.getString(savedKey), "올라가면 기기에서도 지운다")
+        // 판 시작 방아쇠도 같은 길이다 — 남은 점수를 먼저 밀고 그다음 새 토큰.
+        finishOfflineThenQuit(prefs, 300_000)
+        val again = Rig(this, prefs)
+        again.recorder.roundStarted()
+        advanceUntilIdle()
+        assertEquals(listOf(300_000L to "t1"), again.submits)
+        assertEquals(1, again.starts)
+        assertNull(prefs.getString(savedKey))
+    }
+
+    @Test
+    fun storedScoreStaysWithItsAccountItsPrivacyAndItsThirtyMinutes() = runTest {
+        val prefs = MemoryPrefs()
+        finishOfflineThenQuit(prefs, 500_000)
+        val other = Rig(this, prefs, user = "u2")
+        other.recorder.flush()
+        advanceUntilIdle()
+        assertTrue(other.submits.isEmpty(), "남의 계정으로는 나가지 않는다")
+        assertNotNull(prefs.getString(savedKey))
+        val hidden = Rig(this, prefs)
+        hidden.public = false
+        hidden.recorder.flush()
+        advanceUntilIdle()
+        assertTrue(hidden.submits.isEmpty(), "공개를 껐으면 올리지 않는다")
+        assertNotNull(prefs.getString(savedKey), "끈 동안은 남겨 둔다(허브와 같다)")
+        advanceTimeBy(30 * 60_000L)
+        val late = Rig(this, prefs)
+        late.recorder.flush()
+        advanceUntilIdle()
+        assertTrue(late.submits.isEmpty(), "30분이 지나면 토큰이 죽었다")
+        assertNull(prefs.getString(savedKey), "죽은 점수는 지운다")
+    }
+
+    @Test
+    fun accountDeletionForgetsTheStoredScore() = runTest {
+        val prefs = MemoryPrefs()
+        finishOfflineThenQuit(prefs, 200_000)
+        assertNotNull(prefs.getString(savedKey))
+        GamesMiniGameHub.forgetPendingSubmits("U1", prefs)
+        assertNull(prefs.getString(savedKey), "지운 계정의 탱크 점수도 기기에서 지운다")
     }
 
     @Test

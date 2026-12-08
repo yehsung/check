@@ -224,12 +224,14 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         /** 정지 감시 간격(초 · 맥 `armPauseWatchdog` 과 같은 1초). */
         const val pauseWatchIntervalSeconds: Double = 1.0
 
-        /** 계정이 지워졌다 — 그 계정의 인편·임시 항목·표식을 기기에서 지운다. 로그아웃에는 남기는 값이지만(같은 계정이 돌아오면 올린다) 지운 계정은 돌아오지 않는다. */
+        /** 계정이 지워졌다 — 그 계정의 인편(탱크 칸 포함)·임시 항목·표식을 기기에서 지운다. 로그아웃에는 남기는 값이지만(같은 계정이 돌아오면 올린다) 지운 계정은 돌아오지 않는다. */
         fun forgetPendingSubmits(userID: String, store: KeyValueStore) {
             val owner = userID.lowercase()
             store.remove(pendingKey(owner))
             store.remove(pauseDraftKey(owner))
             store.remove(lostNoticeKey(owner))
+            // 아잉 탱크의 인편(허브 밖 한 칸 — TankRoundRecorder)도 같은 자리에서 지운다.
+            store.remove(com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.pendingKey(owner))
         }
 
         private val pendingJson = Json { ignoreUnknownKeys = true }

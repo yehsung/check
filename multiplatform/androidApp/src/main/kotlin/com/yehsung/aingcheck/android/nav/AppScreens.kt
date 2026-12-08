@@ -112,6 +112,8 @@ class AppScreens(
             tankPlay.sessionDidSignOut()
             tankRecorder.reset()
         }
+        // 앞으로 올 때 · 로그인 — 지난 실행이 기기에 남긴 탱크 점수를 민다(탱크 화면을 안 열어도).
+        phone.activeListeners += { tankRecorder.flush() }
         tankPlay.onRoundStarted = { tankRecorder.roundStarted() }
         tankPlay.onRoundFinished = { score -> tankRecorder.roundFinished(score) }
     }

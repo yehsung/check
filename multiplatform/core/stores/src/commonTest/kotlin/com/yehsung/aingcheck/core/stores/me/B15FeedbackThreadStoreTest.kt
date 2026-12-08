@@ -4,9 +4,11 @@ package com.yehsung.aingcheck.core.stores.me
 import com.yehsung.aingcheck.core.wire.models.FeedbackLineAuthor
 import com.yehsung.aingcheck.core.wire.models.FeedbackStatus
 import com.yehsung.aingcheck.core.wire.models.FeedbackThreadText
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,6 +59,32 @@ class B15FeedbackThreadStoreTest {
         assertFalse(h.store.isFollowUpComposerShown(fresh))
         assertNull(h.store.followUpBlockLine(replied))
         assertEquals(0, h.server.count("feedback_follow_up"))
+        h.assertClean()
+    }
+
+    /** 늦게 온 옛 이력 응답이 새 이력을 덮지 않는다(목록을 잇달아 다시 받을 때 — 차례 번호). 뮤테이션 M15 생존 메움. */
+    @Test
+    fun lateOldThreadsDoNotOverwriteNewer() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var calls = 0
+        val h = harness(this, {
+            calls += 1
+            if (calls == 1) MeReply.Gate(gate, MeReply.Json(threads(on = false, repliedBlock = "off"))) else MeReply.Json(threads(on = true))
+        })
+        h.signIn()
+        advanceUntilIdle()
+        // 문이 닫힌 동안 가상 시계를 넘기지 않는다(runCurrent) — 넘기면 HTTP 상한이 먼저 터져 '늦은 응답'이 아니라 '실패'를 재게 된다.
+        h.store.feedbackDidAppear()
+        runCurrent()
+        assertEquals(1, h.server.count("feedback_threads"))
+        h.store.feedbackDidAppear()
+        runCurrent()
+        assertEquals(2, h.server.count("feedback_threads"))
+        assertTrue(h.store.feedbackThreads!!.followUpOn, "새 응답(켜짐)")
+        gate.complete(Unit)
+        runCurrent()
+        advanceUntilIdle()
+        assertTrue(h.store.feedbackThreads!!.followUpOn, "늦게 온 옛 응답(꺼짐)은 버린다")
         h.assertClean()
     }
 

@@ -421,6 +421,64 @@ class MeSubScreensInteractionDesktopTest {
     }
 
     /**
+     * 〔판 14 · B15 · 뮤테이션 M17 메움〕 스위치가 꺼져 있으면 펼친 줄 아래에 빈 자리도 생기지 않는다 — 접었을 때와 펼쳤을 때 이 줄(눌러 접기 영역)
+     * 아래 끝에서 다음 제보까지의 틈이 같다(꺼짐 화면이 지금 화면과 같다는 약속의 크기 쪽).
+     */
+    @Test
+    fun switchedOffExpandedRowAddsNoFooterSpace() = runTest {
+        val report = ScreenScenes.FB02
+        val next = "d0000000-0000-4000-8000-00000000fb01"
+        val h = signedIn { r -> if (r.path == "/rest/v1/rpc/feedback_threads") ScreenScenes.B15_THREADS_OFF else null }
+        advanceUntilIdle()
+        val store = h.meStore()
+        runComposeUiTest {
+            show { FeedbackScreen(store, h.storeScope) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(false, store.feedbackThreads?.followUpOn, "이력을 받았어야 한다(꺼짐)")
+            fun gap(): Float {
+                onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row(next)))
+                waitForIdle()
+                val upper = onNodeWithTag(FeedbackTags.row(report), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.bottom
+                val lower = onNodeWithTag(FeedbackTags.row(next), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top
+                return lower - upper
+            }
+            val collapsed = gap()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row(report)))
+            onNodeWithTag(FeedbackTags.row(report)).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithText("원인을 찾았고", substring = true).assertExists()
+            assertEquals(collapsed, gap(), 0.5f, "꺼짐이면 펼쳐도 줄 아래 자리가 늘지 않는다")
+        }
+    }
+
+    /** 〔판 14 · B15 · 뮤테이션 M18 메움〕 켜짐 · 접은 줄은 마지막 줄 하나와 "주고받은 글 N개"만 — 펼쳐야 모든 줄이 선다. */
+    @Test
+    fun collapsedRowShowsOnlyTheLastLine() = runTest {
+        val report = ScreenScenes.FB02
+        val h = signedIn { r -> if (r.path == "/rest/v1/rpc/feedback_threads") ScreenScenes.B15_THREADS_ON else null }
+        advanceUntilIdle()
+        val store = h.meStore()
+        runComposeUiTest {
+            show { FeedbackScreen(store, h.storeScope) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.LIST).performScrollToNode(hasTestTag(FeedbackTags.row(report)))
+            onNodeWithTag(FeedbackTags.line(202), useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.line(102), useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag(FeedbackTags.line(201), useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithText("주고받은 글 3개", useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.row(report)).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(FeedbackTags.line(102), useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.line(201), useUnmergedTree = true).assertExists()
+            onNodeWithTag(FeedbackTags.line(202), useUnmergedTree = true).assertExists()
+        }
+    }
+
+    /**
      * 〔판 14 · B15〕 스위치가 켜지면 펼친 제보 아래 이어 쓰기 칸: 빈 칸이면 [이어 쓰기]가 잠긴다(기준선) → 쓰고 누르면 feedback_follow_up 한 번 ·
      * 서버가 준 줄이 붙고 칸이 빈다. 줄은 오래된 것부터(운영자 · 나 · 운영자 · 방금 쓴 글).
      */

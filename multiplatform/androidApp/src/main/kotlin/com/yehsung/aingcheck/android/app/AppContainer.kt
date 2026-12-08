@@ -9,6 +9,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.yehsung.aingcheck.android.art.AndroidRemoteCharacterArtSource
 import com.yehsung.aingcheck.android.auth.AndroidSocialReauthWindow
 import com.yehsung.aingcheck.android.auth.BrowserAuthLauncher
 import com.yehsung.aingcheck.android.auth.ReauthActivityHost
@@ -184,7 +185,8 @@ class AppContainer(
                 todoStorage = todoStorage,
                 collation = NaturalKoNameCollation,
                 drawableCharacters = CharacterArt.drawableCharacterSource,
-                knownCharacterIDs = CharacterArt.portraitIds,
+                // 〔판 14 · A13〕 남의 착용 그리기 = 번들 초상 + 원격 그림 캐릭터(눈사람 — 받은 그림이 없으면 아잉 기본 초상).
+                knownCharacterIDs = CharacterArt.knownCharacterIds,
                 logger = logger,
                 photoEncoder = com.yehsung.aingcheck.android.photo.AndroidPhotoEncoder,
                 // 1:1 길건너 판 표시 프레임(둘째 소켓 — 판 8). 시험 프로세스면 생성기가 null 을 돌려준다(초인종 소켓과 같은 판정).
@@ -273,6 +275,17 @@ class AppContainer(
     private val bumpSoccerArtHttp by lazy { HttpEngineFactory.ktorClient() }
     /** 아잉 탱크 그림 받기(앱의 단일 HTTP 엔진). 탱크 화면을 처음 열 때 만든다. */
     private val tankArtHttp by lazy { HttpEngineFactory.ktorClient() }
+
+    /**
+     * 〔판 14 · A13〕 원격 그림 캐릭터(눈사람) 초상 받기 · 디스크를 그림 창구에 넣는다(앱 시작에 한 번 — 시험 프로세스는 넣지 않아 망 0).
+     * 받기는 그 캐릭터를 처음 그리려 할 때 실행에 한 번이다(지금은 서버가 눈사람 칸을 싣지 않아 요청이 없다). 올리기(Storage)는 행사를 열 때 운영자 몫.
+     */
+    fun installRemoteCharacterArt() {
+        CharacterArt.remote.install(
+            AndroidRemoteCharacterArtSource({ rummyArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidRemoteCharacterArtSource.CACHE_ROOT)),
+            mainScope,
+        )
+    }
 
     private var placeholderShell = false
 

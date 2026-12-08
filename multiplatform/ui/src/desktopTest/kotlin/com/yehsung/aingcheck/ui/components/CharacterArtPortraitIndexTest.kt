@@ -30,6 +30,16 @@ class CharacterArtPortraitIndexTest {
         assertEquals(40, index.size, "초상 20 × 2(판 9 — 지역 둘 · 산타 · 판 13 — 순록)")
     }
 
+    /** 〔판 14 · A13〕 데스크톱(Windows v1 — 기능 동결)은 원격 그림 캐릭터를 그리지 않는다: 원격 목록이 비고, 그릴 수 있는 목록 · 초상 경로가 지금 그대로다. */
+    @Test
+    fun desktopDrawsNoRemoteArtCharacter() {
+        assertEquals(emptyList(), CharacterArt.remote.ids)
+        assertEquals(CharacterArt.portraitIds, CharacterArt.knownCharacterIds)
+        assertEquals("files/characters/aing_snowman/portrait-neutral.png", CharacterArt.portraitPath("aing_snowman", CharacterExpression.Neutral))
+        assertEquals(null, CharacterArt.remote.parse("files/characters/aing_snowman/portrait-neutral.png"), "데스크톱 창구는 눈사람 경로를 맡지 않는다(번들 → 없음)")
+        assertEquals(null, runBlocking { CharacterArt.readBytesOrNull(CharacterArt.portraitPath("aing_snowman", CharacterExpression.Neutral)) })
+    }
+
     @Test
     fun shopProtocolComesFromTheShippedPortraitsAndDropsWhenOneIsMissing() {
         // 데스크톱(Windows v1 — 기능 동결)은 술 한잔 선물을 안 받는다: 이슬 초상은 실렸지만 그림 재료에서 빠져 번호가 4 그대로다.
@@ -41,8 +51,15 @@ class CharacterArtPortraitIndexTest {
         assertEquals(drawable, runBlocking { CharacterArt.drawableCharacterSource.drawableCharacterIDs() }, "스토어에 꽂는 재료가 같은 집합")
         assertEquals(false, CharacterArt.drawableCharacterSource.takesDrinkGift, "스토어의 이슬 접기 문도 같은 플랫폼 문(검토 ISUL-1 — 데스크톱은 이슬을 아잉으로 접는다)")
         val index = runBlocking { CharacterArt.portraitResourceNames() }
+        // 〔판 14 · A13〕 Android 문 = 같은 그림 묶음(순록까지) + 원격 그림 눈사람 → 13. 원격 목록에서 눈사람을 빼면 12(판 13 과 같다).
+        val remote = ShopWire.remoteArtCharacterIDs
+        assertEquals(ShopWire.snowmanProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index, takesDrinkGift = true, remoteArt = remote)), "Android: 순록까지 + 원격 눈사람 → 13")
+        assertEquals(ShopWire.santaProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index - "aing_reindeer-neutral", takesDrinkGift = true, remoteArt = remote)),
+            "순록 초상 한 장 빠지면 원격 눈사람이 있어도 11(번호는 누적)")
+        assertEquals(emptySet(), CharacterArt.drawableFor(emptyList(), takesDrinkGift = true, remoteArt = remote),
+            "초상 목록을 못 읽은 호출은 원격 목록만으로 채우지 않는다 — 빈 집합(스토어가 쥐지 않고 다시 읽는다)")
         // Android(판 13) 문 = 같은 그림 묶음에서 순록까지 → 12(판 9~12 는 산타까지 11). 이슬 한 장만 빠져도 4 로 내려간다.
-        assertEquals(ShopWire.reindeerProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index, takesDrinkGift = true)), "Android: 순록까지 → 12")
+        assertEquals(ShopWire.reindeerProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index, takesDrinkGift = true)), "원격 목록이 없으면(판 13) 순록까지 → 12")
         assertEquals(ShopWire.santaProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index - "aing_reindeer-neutral", takesDrinkGift = true)), "순록 한 장 빠지면 11")
         assertEquals(ShopWire.regionProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index - "aing_santa-negative", takesDrinkGift = true)), "산타 한 장 빠지면 10(순록이 있어도)")
         assertEquals(ShopWire.devProtocol, ShopWire.protocolVersion(CharacterArt.drawableFor(index - "aing_seoul-neutral", takesDrinkGift = true)), "서울 한 장 빠지면 9(산타가 있어도)")

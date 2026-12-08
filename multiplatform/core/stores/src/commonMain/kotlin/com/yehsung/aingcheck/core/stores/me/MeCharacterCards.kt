@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.core.stores.me
 
 import com.yehsung.aingcheck.core.rules.character.CharacterCatalog
 import com.yehsung.aingcheck.core.rules.character.CharacterSyncDecision
+import com.yehsung.aingcheck.core.wire.character.RemoteArtCharacters
 
 /**
  * 캐릭터 카드 한 장의 메타(아잉 가족 + 스프라이트 캐릭터). 이름은 맥 manifest.json 의 displayName 과 같은 글자다.
@@ -62,7 +63,8 @@ object MeCharacterCards {
 
     fun card(id: String): MeCharacterCard? = bundled.firstOrNull { it.id == id }
 
-    fun displayName(id: String): String = card(id)?.displayName ?: id
+    /** 카드 이름 → 원격 그림 캐릭터 이름(〔판 14 · A13〕 눈사람 — 카드 메타 없이 이름만) → id 그대로. */
+    fun displayName(id: String): String = card(id)?.displayName ?: RemoteArtCharacters.entry(id)?.displayName ?: id
 
     /**
      * 이 빌드가 아는 캐릭터 id — 코어 `CharacterCatalog.allIDs` 와 같은 순서: 내장(아잉 · 황금 · 무지개 · 딸기 케이크 · 초코 케이크 · 이슬)이 그 순서로
@@ -75,8 +77,12 @@ object MeCharacterCards {
             return builtIns + ids.filter { it !in builtIns }.sorted()
         }
 
-    /** 카드 표에 있는가(이름 · 자르기 메타 — 플랫폼과 무관). 착용값 접기 · 고르기 목록은 [isKnown] 의 두 인자 판을 쓴다. */
-    fun isKnown(id: String): Boolean = card(id) != null
+    /**
+     * 카드 표에 있거나 원격 그림 캐릭터인가(이름 — 플랫폼과 무관). 착용값 접기는 [isKnown] 의 두 인자 판을 쓴다.
+     * 〔판 14 · A13〕 원격 그림 캐릭터(눈사람)는 [bundled]·[knownIDs] 에 **넣지 않는다** — 서버를 읽기 전 상점 자리표시 · 고르기 목록에 앱 혼자 칸을
+     * 세우지 않게(대표 #d_W6BrVkHMZmPr — 칸은 서버가 실어 줄 때만). 서버가 준 칸은 고르기 목록이 '서버가 준 모르는 캐릭터' 갈래로 세운다.
+     */
+    fun isKnown(id: String): Boolean = card(id) != null || RemoteArtCharacters.entry(id) != null
 
     /**
      * 이 플랫폼이 아는 캐릭터 id — [knownIDs] 에서 술 한잔 선물 캐릭터(이슬)는 그 선물을 받는 플랫폼([takesDrinkGift] — Android 판 7)에만 남긴다.
@@ -91,13 +97,13 @@ object MeCharacterCards {
         isKnown(id) && (takesDrinkGift || id !in protocolFivePlusIDs)
 
     /**
-     * 상점 번호 5 이상에서만 서버가 싣는 내장(이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타 · 순록) — 번호 4 플랫폼(Windows v1)은 이들을 모른다(서버가 그 행을
+     * 상점 번호 5 이상에서만 서버가 싣는 내장(이슬 · 빼빼로 · 흑우 · 루비 · 개발 · 지역 둘 · 산타 · 순록 · 원격 그림 눈사람 13) — 번호 4 플랫폼(Windows v1)은 이들을 모른다(서버가 그 행을
      * 가진 사람에게도 안 싣는 상대라, 알면 잠긴 '착용 중' 칸이 선다 — 검토 ISUL-1 과 같은 사정).
      */
     private val protocolFivePlusIDs: Set<String> = (
         CharacterCatalog.drinkGiftBuiltInIDs + CharacterCatalog.peperoGiftBuiltInIDs + CharacterCatalog.shardOnlyBuiltInIDs +
             CharacterCatalog.shopBuiltInIDs + CharacterCatalog.devBuiltInIDs + CharacterCatalog.regionGiftBuiltInIDs +
-            CharacterCatalog.santaGiftBuiltInIDs + CharacterCatalog.eventRewardBuiltInIDs
+            CharacterCatalog.santaGiftBuiltInIDs + CharacterCatalog.eventRewardBuiltInIDs + RemoteArtCharacters.ids
         ).toSet()
 
     /**

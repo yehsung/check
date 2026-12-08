@@ -205,9 +205,11 @@ package final class TugStore {
     }
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
     package var outgoing: TugInviteRow? { lobby?.me?.outgoing }
-    /// 신청할 사람(차단한 사람은 뺀다).
+    /// 신청할 사람(차단한 사람은 뺀다). 〔GGL §6-1〕 이 게임을 못 하는 사람(`gameBlocked`)은 빼지 않고 **맨 뒤로** — 나머지 차례는 서버 그대로
+    /// (안드로이드 판 14 `TugStore.visibleUsers` 와 같다 · 다른 대결 로비의 '못 하는 사람은 맨 뒤'와 같은 자리).
     package var visibleUsers: [TugUserRow] {
-        (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
+        let users = (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
+        return users.filter { $0.gameBlocked != true } + users.filter { $0.gameBlocked == true }
     }
     package var stakes: [Int] { lobby?.stakes ?? [3, 5, 10] }
     package var estimatedServerNowMs: Double { clock().timeIntervalSince1970 * 1000 + serverClockOffsetMs }

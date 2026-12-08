@@ -91,6 +91,10 @@ package nonisolated struct YutPerson: Decodable, Equatable, Hashable, Sendable {
     /// 화면은 흐리게 · '이 게임 못 함'(`GameBlockText.lobbyUserBlocked`) · 신청 단추를 막는다. 칸이 없으면 막지 않음.
     package var gameBlocked: Bool?
 
+    /// 방장이 [부르기]를 누를 수 있나 — 업데이트가 필요하지 않고(칸 없음 = 됨) · 대결 중이 아니고 · 이 게임을 못 하는 사람이 아님
+    /// (안드로이드 판 14 `YutPerson.canBeInvited` 와 같은 판정 — 칸이 없으면 막지 않는다).
+    package var canBeInvited: Bool { capable != false && inMatch != true && gameBlocked != true }
+
     package init(userId: String?, displayName: String?, character: String? = nil, avatarUrl: String? = nil,
                  isWorking: Bool? = nil, inMatch: Bool? = nil, capable: Bool? = nil, focusMode: Bool? = nil) {
         self.userId = userId

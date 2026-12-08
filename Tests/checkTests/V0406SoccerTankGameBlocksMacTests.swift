@@ -44,12 +44,14 @@ private func stDecode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T 
 }
 
 /// 로비 견본 — 막힌 사람이 서버 차례로는 앞에 온다(스토어가 맨 뒤로 보내는지 잰다) · 받은 신청 하나.
-private func stLobby() throws -> BumpSoccerDuelLobbyResponse {
-    try stDecode(BumpSoccerDuelLobbyResponse.self, """
+/// `oldInvite` = 그 신청이 다른 판 번호(이 앱으로 못 받는 신청 — [수락] 대신 '업데이트 필요' · 띠 [수락] 꺼짐). [수락] 숨김을 결과로 잰다.
+private func stLobby(oldInvite: Bool = false) throws -> BumpSoccerDuelLobbyResponse {
+    let engine = oldInvite ? #", "engine_version": 999"# : ""
+    return try stDecode(BumpSoccerDuelLobbyResponse.self, """
     {"status": "ok", "server_now_ms": 1800000000000, "stakes": [0], "engine_version": 1, "net_protocol": 1,
      "me": {"ruby_balance": 50, "wins": 4, "losses": 2, "draws": 1, "dispute_hold": false, "outgoing": null,
             "incoming": [{"match_id": "\(stInvite)", "from": {"id": "\(stPeer)", "display_name": "시험사용자2", "character": "fox"},
-                          "stake": 0, "expires_at_ms": 1800000060000}]},
+                          "stake": 0, "expires_at_ms": 1800000060000\(engine)}]},
      "users": [{"id": "\(stBlocked)", "display_name": "막힌사람", "character": "aing", "capable": true, "in_match": false,
                 "is_working": false, "focus_mode": false, "game_blocked": true},
                {"id": "\(stPeer)", "display_name": "시험사용자2", "character": "fox", "capable": true, "in_match": false,
@@ -59,10 +61,10 @@ private func stLobby() throws -> BumpSoccerDuelLobbyResponse {
 
 /// 렌더 · 로비용 축구 스토어(서비스 없음 · 네트워크 없음). 막힘은 고리로만 넣는다(앱 조립과 같은 길).
 @MainActor
-private func stDuel(blocks: GameBlocks) throws -> BumpSoccerDuelStore {
+private func stDuel(blocks: GameBlocks, oldInvite: Bool = false) throws -> BumpSoccerDuelStore {
     let store = BumpSoccerDuelStore()
     store.doorOpen = true
-    store.lobby = try stLobby()
+    store.lobby = try stLobby(oldInvite: oldInvite)
     store.gameBlockHook = GameBlockHook(blocks: { blocks })
     return store
 }
@@ -183,6 +185,14 @@ struct V0406SoccerTankGameBlocksMacTests {
         let blockedPerson = try #require(people.last)
         #expect(BumpSoccerDuelLobbyColumn.tag(for: blockedPerson) == GameBlockText.lobbyUserBlocked)
         #expect(BumpSoccerDuelLobbyColumn.rowOpacity(blockedPerson) == 0.55)
+        // 부제 차례: 막힌 사람이 옛 판 · 대국 중 · 집중 · 근무 중을 함께 가져도 '이 게임 못 함'이 맨 앞(아이폰 · 안드로이드와 같은 차례).
+        let busyBlocked = try stDecode(BumpSoccerDuelUserRow.self, """
+        {"id": "x1", "capable": false, "in_match": true, "focus_mode": true, "is_working": true, "game_blocked": true}
+        """)
+        #expect(BumpSoccerDuelLobbyColumn.tag(for: busyBlocked) == GameBlockText.lobbyUserBlocked, "막힌 사람 부제가 다른 까닭에 밀렸다")
+        var unblocked = busyBlocked
+        unblocked.gameBlocked = nil
+        #expect(BumpSoccerDuelLobbyColumn.tag(for: unblocked) == BumpSoccerDuelText.outdated, "★ 기준선: 막힘이 없으면 다음 까닭")
         #expect(!BumpSoccerDuelLobbyColumn.canChallenge(blockedPerson, store: duel, myLock: nil))
         let peer = try #require(people.first)
         #expect(BumpSoccerDuelLobbyColumn.canChallenge(peer, store: duel, myLock: nil))
@@ -196,6 +206,30 @@ struct V0406SoccerTankGameBlocksMacTests {
         #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: duel, myLock: nil) == nil)
         duel.blockedInviteIDs.insert(stInvite)
         #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: duel, myLock: nil) == GameBlockText.blockedFallback)
+    }
+
+    @Test("C [수락] 숨김(결과): 막힌 받은 신청은 이 앱 판 · 옛 판 신청이 같은 그림(수락 칸 자체가 없음) — 기준선(막힘 없음)은 [수락] ↔ '업데이트 필요'로 다르다 · 로비 카드 · 띠")
+    func acceptHiddenWhenBlocked() throws {
+        let savedHub = DuelRoomsHub.store
+        defer { DuelRoomsHub.store = savedHub }
+        DuelRoomsHub.store = nil
+        let blocks = stStore(switchOn: true, keys: [GameBlockKey.bumpSoccer]).gameBlocks
+        func column(_ blocks: GameBlocks, old: Bool) throws -> NSBitmapImageRep {
+            try stBitmap(BumpSoccerDuelLobbyColumn(store: try stDuel(blocks: blocks, oldInvite: old), initialTab: .people, loadsRooms: false)
+                .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
+                .padding(12).background(CheckTheme.background), scheme: .dark)
+        }
+        let openNow = try column(.none, old: false), openOld = try column(.none, old: true)
+        #expect(try stDiff(openNow, openOld).looksDifferent, "★ 기준선: 막힘 없는 로비 카드가 [수락] ↔ '업데이트 필요'를 못 가른다")
+        let lockedNow = try column(blocks, old: false), lockedOld = try column(blocks, old: true)
+        #expect(try stDiff(lockedNow, lockedOld).looksSame, "막힌 받은 신청 카드에 [수락](또는 '업데이트 필요')이 남았다")
+        func banner(_ reason: String?, old: Bool) throws -> NSBitmapImageRep {
+            let row = try #require(try stDuel(blocks: .none, oldInvite: old).visibleInvites.first)
+            return try stBitmap(BumpSoccerInviteBanner(room: row, onJoin: {}, onDecline: {}, onOpen: {}, blockReason: reason)
+                .frame(width: CheckMenuView.contentColumnWidth).padding(8).background(CheckTheme.background), scheme: .dark)
+        }
+        #expect(try stDiff(banner(nil, old: false), banner(nil, old: true)).looksDifferent, "★ 기준선: 띠 [수락] 켜짐 ↔ 꺼짐을 못 가른다")
+        #expect(try stDiff(banner(stReason, old: false), banner(stReason, old: true)).looksSame, "막힌 띠에 [수락]이 남았다")
     }
 
     @Test("C 기권 단추: 판 화면 [기권]은 코어 canResign 을 따른다 — lost_state 기권 답을 기다리는 동안 꺼짐(세 기기 같은 규칙)")

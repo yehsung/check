@@ -118,7 +118,11 @@ struct V1025SoccerTankGameBlocksPhoneTests {
         defer { h.tearDown() }
         let rooms = h.model.games.context.duelRooms
         let room = DuelRoom(id: "r-soccer-1", game: .bumpSoccer, stake: 0, createdMs: 0)
-        h.rpc.mutate { $0["duel_room_join"] = .json(#"{"status":"room_gone","reason":"game_blocked","server_now_ms":1800000000000}"#) }
+        // 참가 뒤 스토어가 목록을 다시 읽는다 — 목록이 실패하면 그 실패 글이 까닭을 덮으니 목록은 ok 로 둔다.
+        h.rpc.mutate {
+            $0["duel_rooms_list"] = .json(#"{"status":"ok","rooms":[],"server_now_ms":1800000000000}"#)
+            $0["duel_room_join"] = .json(#"{"status":"room_gone","reason":"game_blocked","server_now_ms":1800000000000}"#)
+        }
         rooms.rooms[.bumpSoccer] = [room]
         await rooms.join(room)
         #expect(rooms.notice == Self.reason, "\(rooms.notice ?? "nil")")

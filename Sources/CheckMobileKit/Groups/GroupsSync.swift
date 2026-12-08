@@ -588,6 +588,12 @@ package final class GroupsSync {
                                                     teamID: groupID, detail: detail)
                 case .profile(let userID):
                     return try await s.reportTarget(accessToken: a.accessToken, kind: .profile, reason: reason.rawValue, targetUserID: userID, detail: detail)
+                case .duelMatch(let userID, let matchID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelMatch, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: matchID, detail: detail)
+                case .duelRoom(let userID, let roomID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelRoom, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: roomID, detail: detail)
                 }
             } ?? nil
             return GroupsServerMapping.plain(response?.status)

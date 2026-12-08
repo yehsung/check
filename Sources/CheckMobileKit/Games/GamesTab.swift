@@ -14,6 +14,7 @@ struct GamesTab: View {
 
     var body: some View {
         let router = store.context.router
+        // 〔1.0.25 · F11〕 대결 신고 메뉴가 닿을 스토어(로비 · 판 화면 · 대기방 줄이 환경으로 읽는다).
         NavigationStack(path: router.pathBinding(for: .games)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -119,6 +120,7 @@ struct GamesTab: View {
                 }
             }
         }
+        .environment(\.duelSafetyLinks, store.context.links)
         // 대국 중 화면 꺼짐 방지는 뷰가 쓰지 않는다 — 주인은 스토어 하나(`GamesStore.installIdleTimerSink`, init 에서 단다).
         .onAppear {
             store.hubDidAppear()

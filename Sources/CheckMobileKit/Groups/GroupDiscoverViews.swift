@@ -601,7 +601,7 @@ struct GroupReportSheet: View {
         case .group?: return GroupsText.reportGroupTitle
         case .groupPhoto?: return GroupsText.reportPhotoTitle
         case .chatMessage?: return GroupsText.reportMessageTitle
-        case .profile?: return GroupsText.reportProfileTitle(personName ?? "")
+        case .profile?, .duelMatch?, .duelRoom?: return GroupsText.reportProfileTitle(personName ?? "")
         }
     }
 }

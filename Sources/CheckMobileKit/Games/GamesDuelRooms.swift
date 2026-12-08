@@ -203,6 +203,8 @@ struct GamesDuelRoomsSection: View {
                 }
             }
             Spacer(minLength: 8)
+            // 〔1.0.25 · F11〕 방장 신고 · 차단 ⋯(신고 문이 닫혔거나 내 방이면 없다).
+            GamesDuelSafetyMenu(target: GamesDuelSafetyRules.roomTarget(hostID: room.host?.userID, myID: nil, roomID: room.id), peerName: name)
             AingButton(affordable ? DuelRoomText.join : DuelRoomText.notEnough, kind: .tinted, size: .sm) {
                 Task { await store.join(room) }
             }

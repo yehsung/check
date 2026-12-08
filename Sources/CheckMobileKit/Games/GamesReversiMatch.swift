@@ -315,6 +315,9 @@ struct GamesReversiMatchView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar(chrome: chrome) }
         // 탭 막대를 숨긴다 — 몰입 화면 + 자체 동작 줄이고, 한 수 30초라 탭을 잘못 눌러 빠져나가면 자동 착수가 쌓인다.
         .hidesTabBar(for: .reversiMatch)
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단(로봇 연습 판엔 없다).
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: match.isAI, matchID: match.id),
+                           peerName: chrome.opponentName)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 GamesNavTitle(title: ReversiPhoneText.title) {

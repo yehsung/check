@@ -370,6 +370,9 @@ struct GamesTetrisDuelMatchView: View {
                 // 판 시간이 단조 시계로 흐르므로(D10) 탭을 잘못 눌러 나가면 **안 보이는 채로 조각이 계속
                 // 떨어진다** — 판돈이 걸린 판이다. 작은 화면(SE)에서는 그 49pt 가 판 폭으로 돌아온다.
                 .hidesTabBar(for: .tetrisMatch)
+                // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
+                .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: false, matchID: match.id),
+                                   peerName: match.opponent.displayName)
         }
     }
 

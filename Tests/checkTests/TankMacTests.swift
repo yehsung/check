@@ -903,6 +903,20 @@ struct TankMacRenderTests {
         let locked = try Self.render("08-group-lock") { Self.window(lockStore, scheme: $0) }
         // 9 순위 덮개(상태 칸 [순위 보기 ›]).
         _ = try Self.render("09-rank-sheet") { Self.window(Self.store("ranks"), scheme: $0, pause: .paused, screen: play, ranks: true) }
+        // 10 끈끈이 바닥 · 동료 맞음(12-08 그림 — 끈끈이 바닥 · 맞음 효과 · 막대 벽이 한 화면에).
+        var stickyEngine = tkEngine(stage: 5, seed: 5)
+        let meCell = (stickyEngine.tanks[0].y / TankConst.cell) * TankConst.cols + stickyEngine.tanks[0].x / TankConst.cell
+        for c in [meCell - 2, meCell - 3, meCell - 2 - TankConst.cols] where stickyEngine.cells.indices.contains(c) && stickyEngine.cells[c] == 0 {
+            stickyEngine.sticky.append(TankSticky(cell: c, left: TankConst.stickyLife, owner: 1))
+        }
+        let target = stickyEngine.tanks[1]
+        stickyEngine.shells.append(TankShell(id: 901, owner: 0, x: target.x - 700, y: target.y, vx: 85, vy: 0, maxBounces: 1, immuneTank: 0, immuneLeft: 6))
+        var stickyHit = TS(engine: stickyEngine)
+        for _ in 0..<12 where !stickyHit.effects.contains(where: { $0.kind == .enemyDown }) { _ = stickyHit.frame(dt: 0.05, frozen: false) }
+        _ = stickyHit.frame(dt: 0.05, frozen: false)
+        #expect(stickyHit.effects.contains { $0.kind == .enemyDown }, "전제: 맞음 효과가 없다: \(stickyHit.effects.map(\.kind))")
+        #expect(!stickyHit.engine.sticky.isEmpty, "전제: 끈끈이 바닥이 없다")
+        _ = try Self.render("10-sticky-hit") { Self.window(Self.store("sticky"), scheme: $0, screen: stickyHit) }
 
         for bitmap in [lobby.dark, lobby.light, playing.dark, locked.light] {
             #expect(bitmap.pixelsWide == Int(size.width) * 2 && bitmap.pixelsHigh == Int(size.height) * 2)

@@ -1,0 +1,443 @@
+{
+ "note": "아잉 탱크 막대 벽(K) 칸마다 그릴 조각 — 규칙: Sources/CheckCore/TankBarPieces.swift 머리 주석. 파이썬 참조(.claude/minigames-1206/tank/bars-1208/gen_bars_golden.py)가 지도 글자만 보고 냄. end-h = 왼쪽 끝 그대로 · end-h-flip = 오른쪽 끝(좌우 거울) · end-v = 위쪽 끝(시계 방향 90°) · end-v-flip = 아래쪽 끝(돌린 뒤 상하 거울) · mid-h / mid-v = 가운데 · single = 한 칸 블록 그림.",
+ "counts": {
+  "end-h": 25,
+  "end-h-flip": 25,
+  "end-v": 6,
+  "end-v-flip": 6,
+  "mid-h": 17,
+  "mid-v": 4
+ },
+ "stages": [
+  {
+   "number": 1,
+   "bars": [
+    {
+     "cell": 94,
+     "piece": "end-h"
+    },
+    {
+     "cell": 95,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 96,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 2,
+   "bars": [
+    {
+     "cell": 31,
+     "piece": "end-h"
+    },
+    {
+     "cell": 32,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 33,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 34,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 108,
+     "piece": "end-h"
+    },
+    {
+     "cell": 109,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 110,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 111,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 3,
+   "bars": [
+    {
+     "cell": 40,
+     "piece": "end-v"
+    },
+    {
+     "cell": 50,
+     "piece": "end-v"
+    },
+    {
+     "cell": 53,
+     "piece": "mid-v"
+    },
+    {
+     "cell": 63,
+     "piece": "mid-v"
+    },
+    {
+     "cell": 66,
+     "piece": "end-v-flip"
+    },
+    {
+     "cell": 76,
+     "piece": "end-v-flip"
+    }
+   ]
+  },
+  {
+   "number": 4,
+   "bars": []
+  },
+  {
+   "number": 5,
+   "bars": [
+    {
+     "cell": 67,
+     "piece": "end-v"
+    },
+    {
+     "cell": 75,
+     "piece": "end-v"
+    },
+    {
+     "cell": 80,
+     "piece": "mid-v"
+    },
+    {
+     "cell": 88,
+     "piece": "mid-v"
+    },
+    {
+     "cell": 93,
+     "piece": "end-v-flip"
+    },
+    {
+     "cell": 101,
+     "piece": "end-v-flip"
+    }
+   ]
+  },
+  {
+   "number": 6,
+   "bars": [
+    {
+     "cell": 41,
+     "piece": "end-h"
+    },
+    {
+     "cell": 42,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 43,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 47,
+     "piece": "end-h"
+    },
+    {
+     "cell": 48,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 49,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 7,
+   "bars": [
+    {
+     "cell": 44,
+     "piece": "end-h"
+    },
+    {
+     "cell": 45,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 46,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 8,
+   "bars": [
+    {
+     "cell": 40,
+     "piece": "end-h"
+    },
+    {
+     "cell": 41,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 49,
+     "piece": "end-h"
+    },
+    {
+     "cell": 50,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 9,
+   "bars": [
+    {
+     "cell": 56,
+     "piece": "end-v"
+    },
+    {
+     "cell": 60,
+     "piece": "end-v"
+    },
+    {
+     "cell": 69,
+     "piece": "end-v-flip"
+    },
+    {
+     "cell": 73,
+     "piece": "end-v-flip"
+    }
+   ]
+  },
+  {
+   "number": 10,
+   "bars": [
+    {
+     "cell": 42,
+     "piece": "end-h"
+    },
+    {
+     "cell": 43,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 47,
+     "piece": "end-h"
+    },
+    {
+     "cell": 48,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 11,
+   "bars": [
+    {
+     "cell": 67,
+     "piece": "end-h"
+    },
+    {
+     "cell": 68,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 69,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 73,
+     "piece": "end-h"
+    },
+    {
+     "cell": 74,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 75,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 12,
+   "bars": [
+    {
+     "cell": 79,
+     "piece": "end-h"
+    },
+    {
+     "cell": 80,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 88,
+     "piece": "end-h"
+    },
+    {
+     "cell": 89,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 13,
+   "bars": [
+    {
+     "cell": 96,
+     "piece": "end-h"
+    },
+    {
+     "cell": 97,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 98,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 14,
+   "bars": [
+    {
+     "cell": 93,
+     "piece": "end-h"
+    },
+    {
+     "cell": 94,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 100,
+     "piece": "end-h"
+    },
+    {
+     "cell": 101,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 15,
+   "bars": [
+    {
+     "cell": 79,
+     "piece": "end-h"
+    },
+    {
+     "cell": 80,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 81,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 87,
+     "piece": "end-h"
+    },
+    {
+     "cell": 88,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 89,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 16,
+   "bars": []
+  },
+  {
+   "number": 17,
+   "bars": [
+    {
+     "cell": 57,
+     "piece": "end-h"
+    },
+    {
+     "cell": 58,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 59,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 18,
+   "bars": [
+    {
+     "cell": 94,
+     "piece": "end-h"
+    },
+    {
+     "cell": 95,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 99,
+     "piece": "end-h"
+    },
+    {
+     "cell": 100,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 19,
+   "bars": [
+    {
+     "cell": 41,
+     "piece": "end-h"
+    },
+    {
+     "cell": 42,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 43,
+     "piece": "end-h-flip"
+    },
+    {
+     "cell": 47,
+     "piece": "end-h"
+    },
+    {
+     "cell": 48,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 49,
+     "piece": "end-h-flip"
+    }
+   ]
+  },
+  {
+   "number": 20,
+   "bars": [
+    {
+     "cell": 96,
+     "piece": "end-h"
+    },
+    {
+     "cell": 97,
+     "piece": "mid-h"
+    },
+    {
+     "cell": 98,
+     "piece": "end-h-flip"
+    }
+   ]
+  }
+ ]
+}

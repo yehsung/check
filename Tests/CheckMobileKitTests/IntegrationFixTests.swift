@@ -198,7 +198,14 @@ import Testing
         let medalDefinitions = try IntegrationContractTests.files(containing: ["static let gold = Pair("], under: "Sources/CheckMobileKit")
         #expect(medalDefinitions == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 색 정의가 두 벌이다: \(medalDefinitions)")
         let legacyMedals = try IntegrationContractTests.files(containing: ["Color(red: 1.00, green: 0.824", "0xF5B700", "0xFFD24A"], under: "Sources/CheckMobileKit")
-        #expect(legacyMedals == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 숫자가 토큰 표 밖에 있다: \(legacyMedals)")
+        // 예외 하나: 아잉 탱크 판 그림의 경고 노랑(폭발 심 · 경고 고리 — 메달이 아니다). 맥 판 그림(`MiniGameTank.swift` 의
+        // `alert = tankHex(0xFFD24A)`)과 같은 값이어야 두 판이 같아 보여서 토큰을 빌리지 않는다. 그 파일에선 그 한 줄뿐이다.
+        let tankPainter = "Sources/CheckMobileKit/Games/GamesTankPainter.swift"
+        #expect(legacyMedals.filter { $0 != tankPainter } == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 숫자가 토큰 표 밖에 있다: \(legacyMedals)")
+        let painter = try IntegrationContractTests.code(tankPainter)
+        #expect(painter.components(separatedBy: "0xFFD24A").count == 2 && painter.contains("static let alert = gamesTankHex(0xFFD24A)")
+                && !painter.contains("0xF5B700") && !painter.contains("Color(red: 1.00, green: 0.824"),
+                "탱크 판 그림의 노랑이 경고 한 줄 밖으로 샜다 — 메달 색은 토큰 표에서 빌린다")
         // 순위 원·내 행 강조는 통합 때 승격한 공용 행(`RankRow` — 그 안에서 `rankRowSurface` 를 건다)을 거친다.
         // 강조 칠이 두 벌로 갈리지 않게 `rankRowSurface(isMine:` 를 거는 곳은 Components 한 곳뿐이다.
         let surfaceCallers = try IntegrationContractTests.files(containing: [".rankRowSurface(isMine:"], under: "Sources/CheckMobileKit")

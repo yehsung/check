@@ -99,9 +99,10 @@ func tetrisScoreCapIsOneNumberInThreePlaces() throws {
 func tetrisIsAppendedWithoutMovingTheOthers() {
     // v0.3.67: 넷째 `crossy`(길건너 아잉이)가 **그 뒤에** 붙었다 — 앞 셋의 자리는 그대로다(V0367CrossyTests 가 넷째를 잰다).
     // 2026-12-06: 다섯째 `hill`(아잉 언덕 드라이브)이 또 **그 뒤에** 붙었다 — 뜻은 같다(앞 넷의 자리 · 값은 안 움직인다).
-    #expect(MiniGameKind.allCases == [.timingBar, .flappy, .tetris, .crossy, .hill],
+    // 2026-12-07: 여섯째 `tank`(아잉 탱크)가 또 **그 뒤에** 붙었다 — 뜻은 같다(앞 넷의 자리 · 값은 안 움직인다).
+    #expect(MiniGameKind.allCases == [.timingBar, .flappy, .tetris, .crossy, .hill, .tank],
             "순서가 곧 화면 순서다 — 사이에 끼우면 기존 두 게임의 자리가 밀린다")
-    #expect(MiniGameKind.allCases.map(\.rawValue) == ["timing_bar", "flappy", "tetris", "crossy", "hill"],
+    #expect(MiniGameKind.allCases.map(\.rawValue) == ["timing_bar", "flappy", "tetris", "crossy", "hill", "tank"],
             "rawValue 는 서버 표 game 칸의 값이다(저장된 선택 복원도 이 글자를 쓴다)")
     // 저장된 값 복원 — 폰에서 안 보이는 것과 값을 모르는 것은 다르다(모르면 옛 선택이 조용히 접힌다).
     #expect(MiniGameKind(rawValue: "tetris") == .tetris)
@@ -185,7 +186,8 @@ func platformCaseListsAreSplit() {
     // 넷째는 맥에만 있었다). **지금 둘이 같다고 해서 합치지 마라** — 이 목록이 갈려 있는 것 자체가 장치다:
     // 다섯째 게임도 맥에 먼저 들어오고 폰 조작이 붙을 때까지 여기서 막힌다.
     // 다섯째(언덕 드라이브)가 정확히 그 길을 밟았다: 맥 0.4.x 먼저 → 폰 1.0.24 후보(가지 ios-hill-1206)에서 페달과 같이 열림.
-    #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill])
+    // 여섯째(아잉 탱크)도 같은 길이다: 맥 먼저 → 폰 1.0.25 에서 조작 띠와 같이 열림.
+    #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill, .tank])
     #expect(Set(MiniGameKind.phoneCases).isSubset(of: Set(MiniGameKind.allCases)))
     // 딥링크(`AingRoute.MiniGame`)를 같이 넓혔는지는 **여기서 못 잰다** — `checkTests` 는 `check`·`CheckCore` 만
     // 의존하고 `AingRoute` 는 `CheckMobileShared` 에 있다(Package.swift). 그 짝은 폰 타깃이 잰다:

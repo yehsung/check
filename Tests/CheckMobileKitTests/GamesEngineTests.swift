@@ -143,6 +143,8 @@ import Testing
             case .hill:
                 #expect(controller.hill.phase == .ready)
                 #expect(!controller.hill.gasHeld && !controller.hill.brakeHeld)
+            // 아잉 탱크(폰 1.0.24)도 같다 — `TankScreen.interrupt()` 가 확정이라 버리려면 새 시작 카드로 갈아 끼운다.
+            case .tank: #expect(controller.tank.phase == .ready && controller.tank.engine.score == 0)
             }
             gamesDrive(controller, from: start.addingTimeInterval(1), frames: 120)
             #expect(finished.isEmpty, "\(kind): 버린 판을 끝났다고 알렸다 → 제출된다")

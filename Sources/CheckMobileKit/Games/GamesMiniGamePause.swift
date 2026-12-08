@@ -16,7 +16,8 @@ package enum GamesMiniGamePausePolicy {
     /// **게임이 늘면 여기서 멈춰 서서 그 게임의 `endRound()` 갈래를 정해라.** 기본 가지를 두지 않는 이유다.
     package static func quittingKeepsTheScore(_ kind: MiniGameKind) -> Bool {
         switch kind {
-        case .tetris, .crossy: return true
+        // 아잉 탱크(폰 1.0.24)는 맥처럼 "그만두면 여기까지 깬 판이 남는다"(설계서 §8.2 `quittingKeepsTheScore` 참).
+        case .tetris, .crossy, .tank: return true
         case .timingBar, .flappy: return false
         // 언덕 드라이브(2026-12-06 · 폰 1.0.24 후보)는 맥과 같이 "그때까지 간 거리가 남는다"(설계서 §2.8 — 테트리스 · 길건너 줄).
         // `endRound()` 의 언덕 갈래가 `HillGame.interrupt()` 로 그 거리를 확정해 알린다.

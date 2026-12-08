@@ -504,7 +504,10 @@ struct RankingsMiniGameSection: View {
             }
         }
 
-        prizeFooter(players: store.knowsMiniGamePlayerCount ? store.miniGamePlayers : nil)
+        // 상금 없는 게임(아잉 탱크 — 설계서 §8.4)은 '자정에 1·2·3등 루비' 줄과 정족수 줄을 숨긴다(거짓 안내 방지).
+        if GamesMiniGameText.showsPrize(store.miniGameKind) {
+            prizeFooter(players: store.knowsMiniGamePlayerCount ? store.miniGamePlayers : nil)
+        }
     }
 
     /// 문구와 [다시 시도] 여부는 스토어 판정 하나에서 온다(이 뷰는 macOS 스위트가 못 잰다). 실패해도 그린 줄이 있으면 줄을 그대로 둔다.
@@ -633,15 +636,15 @@ struct RankingsGameMenu: View {
 /// 어제 1등 한 줄 — **게임 탭과 같은 공용 부품** `ChampionRow`(통합 때 승격, 비평 4a). 순위 탭은 문구와 점수 꾸밈만 넘긴다.
 struct RankingsChampionRow: View {
     let winner: MiniGameWinner
-    /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`).
-    let kind: MiniGameKind
+    /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`). 그대로 두면 아잉 탱크가 '1399165점'.
+    var kind: MiniGameKind = .timingBar
 
     var body: some View {
         ChampionRow(
             caption: RankingsText.yesterdayChampion,
             name: winner.name,
             center: CenterLabel.serverValue(forDisplay: winner.center),
-            score: RankingsText.score(winner.score, kind: kind),
+            score: kind.scoreText(winner.score),
             awarded: winner.awarded ? RankingsText.rubyPrizes[0] : nil
         )
     }
@@ -692,7 +695,7 @@ struct RankingsMiniGameRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(RankingsText.score(entry.bestScore, kind: kind))
+            Text(kind.scoreText(entry.bestScore))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

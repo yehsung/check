@@ -2180,6 +2180,7 @@ package final class GamesStore {
             case .tetris: kind = .tetris
             case .crossy: kind = .crossy
             case .hill: kind = .hill
+            case .tank: kind = .tank
             }
             // 〔GGL〕 막힌 게임 링크 · 알림은 열지 않고 첫 화면에 세운다 — 거기서 타일이 까닭을 말한다(안드로이드 routeStep 과 같다).
             guard miniGameGroupLock(kind) == nil else { return .popToRoot }

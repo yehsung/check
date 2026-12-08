@@ -58,7 +58,8 @@ struct V1024HillPhoneTests {
 
     @Test("문: 폰 목록 맨 끝에 언덕 · 딥링크 games/hill 이 언덕 화면으로 간다(대조: 다른 넷은 제자리)")
     func gateAndRoute() throws {
-        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill])
+        // 1.0.25 합치기: 언덕 뒤에 아잉 탱크가 붙었다 — 언덕은 다섯째 자리 그대로다(앞 넷도 제자리).
+        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill, .tank])
         #expect(MiniGameKind.hill.isPhoneSupported)
         let route = try #require(AingRoute(path: "games/hill"), "언덕 딥링크가 파싱되지 않는다")
         #expect(route == .miniGame(.hill))

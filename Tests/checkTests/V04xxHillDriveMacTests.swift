@@ -95,7 +95,8 @@ struct V04xxHillDriveMacTests {
     @MainActor
     @Test("MiniGameKind.hill: 맨 뒤 · rawValue 'hill' · 이름 · 실재하는 아이콘 · 상한 = 엔진 10,000 · 맥에만(폰 목록 밖) · 접어도 거리가 남는다")
     func kindContract() {
-        #expect(MiniGameKind.allCases.last == .hill, "맨 뒤가 아니다 — 앞 넷의 자리 · 저장된 선택이 밀린다")
+        // 1.0.25 합치기: 여섯째 아잉 탱크가 그 뒤에 붙었다 — 언덕은 다섯째 자리 그대로다(맨 뒤인지는 탱크 몫 · TankMacTests).
+        #expect(MiniGameKind.allCases.firstIndex(of: .hill) == 4, "다섯째가 아니다 — 앞 넷의 자리 · 저장된 선택이 밀린다")
         #expect(MiniGameKind.hill.rawValue == "hill", "rawValue 는 서버 표 game 칸의 값이다(설계서 §9)")
         #expect(MiniGameKind(rawValue: "hill") == .hill)
         #expect(MiniGameKind.hill.title == "아잉 언덕 드라이브")
@@ -111,8 +112,9 @@ struct V04xxHillDriveMacTests {
         #expect(MiniGameKind.macCases.contains(.hill))
         // 폰 판(페달 줄 · 딥링크)은 가지 ios-hill-1206 이 같이 열었다 — 목록에 들어가는 날 조작 없는 화면이 열리지 않게
         // 그 가지가 페달 · 그림 · 딥링크를 한 번에 넣었다(`V1024HillPhoneTests`).
-        #expect(MiniGameKind.phoneCases.last == .hill && MiniGameKind.hill.isPhoneSupported,
-                "폰 목록 맨 끝에 언덕이 없다")
+        // 1.0.25 합치기: 그 뒤에 아잉 탱크가 붙어 언덕은 폰 목록 다섯째다(앞 넷은 제자리).
+        #expect(MiniGameKind.phoneCases.firstIndex(of: .hill) == 4 && MiniGameKind.hill.isPhoneSupported,
+                "폰 목록 다섯째에 언덕이 없다")
         #expect(!MiniGameKind.hill.usesCanvasDragTracker, "언덕은 끌기를 안 쓴다 — 클릭이 시작으로 안 간다")
         for key in ["→", "D", "←", "A", "가속", "브레이크"] {
             #expect(MiniGameKind.hill.controlHint.contains(key), "조작 안내에 \(key) 가 없다")
@@ -127,7 +129,7 @@ struct V04xxHillDriveMacTests {
 
     @Test("짧은 이름(사이드바 칸): 다섯 다 · 시안 글자 그대로 · 칸 한 줄에 맞게 짧다")
     func shortTitles() {
-        #expect(MiniGameKind.allCases.map(\.shortTitle) == ["타이밍 바", "플래피 아잉", "테트리스", "길건너 아잉이", "언덕 드라이브"])
+        #expect(MiniGameKind.allCases.map(\.shortTitle) == ["타이밍 바", "플래피 아잉", "테트리스", "길건너 아잉이", "언덕 드라이브", "아잉 탱크"])
         for kind in MiniGameKind.allCases {
             #expect(kind.shortTitle.count <= 7, "\(kind) 짧은 이름 '\(kind.shortTitle)' 이 길다")
         }
@@ -255,7 +257,7 @@ struct V04xxHillDriveMacTests {
 
         let canvas = try #require(hdBlock(after: "private func canvasStack(size: CGSize)", in: panel))
         #expect(canvas.contains("case .hill:") && canvas.contains("HillGameView(host: host, input: input)"))
-        let subtitle = try #require(hdBlock(after: "private var pauseSubtitle: String", in: panel))
+        let subtitle = try #require(hdBlock(after: "static func pauseSubtitle(_ kind: MiniGameKind) -> String", in: panel))
         #expect(subtitle.contains("case .hill: return \"지금 그만두면 지금까지 간 거리가 점수로 기록돼요\""))
         // 머리 줄 · 순위 행 · 어제 1등이 게임 단위를 쓴다(언덕만 m).
         #expect(panel.contains("Text(\"최고 \" + store.miniGameKind.scoreText(bestScore))"), "머리 줄이 'N점' 을 박았다")
@@ -454,8 +456,9 @@ struct V04xxHillDriveMacTests {
         let hillCell = cell(4)
         let corner = hdColor(bitmap, CGPoint(x: hillCell.minX + 8, y: hillCell.maxY - 4))
         #expect(hdDistance(corner, background) > 12, "고른 언덕 칸에 강조 바탕이 없다: \(corner) vs \(background)")
-        let emptySlot = cell(5).insetBy(dx: 2, dy: 2)
-        #expect(hdInkCount(bitmap, in: emptySlot, against: background) == 0, "빈 여섯째 자리에 무언가 그려졌다")
+        // 1.0.25 합치기: 여섯째 칸은 아잉 탱크라 빈 자리는 일곱째(넷째 줄 왼쪽)다.
+        let emptySlot = cell(6).insetBy(dx: 2, dy: 2)
+        #expect(hdInkCount(bitmap, in: emptySlot, against: background) == 0, "빈 일곱째 자리에 무언가 그려졌다")
         // 같이 하기 머리가 옛 자리(혼자 하기 넷 줄 시절과 같은 y)에 선다.
         let duelTitle = CGRect(x: layout.sidebarPadding, y: layout.sidebarDuelGroupRect.minY,
                                width: 80, height: layout.sidebarGroupTitleHeight)

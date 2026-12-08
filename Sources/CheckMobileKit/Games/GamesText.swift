@@ -20,7 +20,7 @@ package enum GamesText {
     /// 불러오지 못했으면 실패 문구, 아직 모르면 불러오는 중 — 오프라인에서 "오늘 기록 없음"이라 말하던 결함(통합 검증 E-games).
     ///
     /// 점수 글자는 게임마다 단위가 다르다(`kind.scoreText` — 언덕만 "1,985 m", 나머지 넷은 예전 그대로 "12점").
-    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard, kind: MiniGameKind) -> String {
+    package static func todayLine(best: Int?, rank: Int?, board: GamesMiniGameBoard, kind: MiniGameKind = .timingBar) -> String {
         guard let best else {
             switch board.placeholder {
             case .rows, .empty: return GamesMiniGameText.noRankToday
@@ -71,7 +71,7 @@ package enum GamesText {
     package static func incomingChip(_ count: Int) -> String { "받은 신청 \(count)건" }
 
     /// "오늘 내 순위" 행 부제 — 1등 한 줄과 참여 수("1위 민트별 962점 · 8명 참여"). 순위표를 모르면 불러오는 중·실패를 말한다.
-    package static func hubRankSubtitle(board: GamesMiniGameBoard, kind: MiniGameKind) -> String {
+    package static func hubRankSubtitle(board: GamesMiniGameBoard, kind: MiniGameKind = .timingBar) -> String {
         switch board.placeholder {
         case .rows:
             guard let leader = board.entries.first else { return GamesMiniGameText.noRankToday }
@@ -95,6 +95,9 @@ package enum GamesMiniGameText {
     package static let rubyPrizes = [20, 10, 5]
     /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(맥 `MiniGamePanel.prizeQuorum`).
     package static let prizeQuorum = 5
+    /// 이 게임에 자정 상금이 있는가 — 아잉 탱크는 상금이 없다(설계서 §8.4 · 결정 D5). 없는 게임에서는 상금 줄을 **숨긴다**(거짓 안내 방지).
+    package static func showsPrize(_ kind: MiniGameKind) -> Bool { kind != .tank }
+
     package static let prizeCaption = "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
     package static let emptyBoard = "아직 기록이 없어요 — 첫 기록의 주인공이 되세요"
     package static let loadingCaption = "불러오는 중…"
@@ -169,6 +172,8 @@ package enum GamesMiniGameText {
         case .crossy: return "지금 그만두면 지금까지 간 줄 수가 점수로 기록돼요"
         // 언덕은 맥과 같은 뜻(접으면 그때까지 간 거리를 확정 — 설계서 §2.8)이라 맥 정지 카드와 같은 글자다.
         case .hill: return "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
+        // 아잉 탱크 — 맥과 같은 뜻(접으면 그때까지 깬 판을 확정) · 맥 정지 카드와 같은 글자.
+        case .tank: return "그만두면 여기까지 깬 판이 기록돼요"
         }
     }
 
@@ -208,11 +213,13 @@ package enum GamesMiniGameText {
         // 조작 줄은 **한 줄**로 둔다(검토 12-06 — 358pt 카드에서 "… · 브레이크는 멈춘 뒤 뒤로"까지 넣으면 넷째 줄이 "뒤 뒤로"
         // 두 글자로 꺾여 부제가 다섯 줄이 됐다). '멈춘 뒤엔 뒤로'는 브레이크 페달 위 작은 글자가 늘 말한다(`hillBrakeCaption`).
         case .hill: return kind.howToPlay + "\n아래 페달을 누르고 있기"
+        // 아잉 탱크 — 규칙 줄은 코어 한 벌, 조작 줄만 폰 것(설계서 §7.2 두 막대 + 지뢰 단추).
+        case .tank: return kind.howToPlay + "\n" + GamesTankText.controlHint
         }
     }
 
     /// 머리 줄 "최고 N점"(맥 하단 스트립과 같은 표기 — 자리수 구분 없음). 언덕은 "최고 1,985 m"(`kind.scoreText`).
-    package static func bestLine(_ best: Int, kind: MiniGameKind) -> String { "최고 " + kind.scoreText(best) }
+    package static func bestLine(_ best: Int, kind: MiniGameKind = .timingBar) -> String { "최고 " + kind.scoreText(best) }
 
     /// 머리 줄 "오늘 N위". 순위표 밖이면 "오늘 기록 없음" — **순위표를 알 때만**. 모르면(불러오는 중·실패) nil 이고 머리 줄에서 뺀다
     /// (실패는 아래 순위 카드가 말한다 — 머리에 "오늘 기록 없음", 아래에 "순위를 불러오지 못했어요"가 함께 뜨던 결함).
@@ -228,6 +235,8 @@ package enum GamesMiniGameText {
         return "오늘 \(players)명 참여 · \(prizeQuorum)명부터 지급"
     }
 
+    /// 순위 행 점수(자리수 구분 없음).
+    package static func score(_ value: Int) -> String { String(value) + "점" }
     /// 순위 행 · 어제 1등 · 결과 카드 점수. 글자는 코어 한 벌(`kind.scoreText`) — 앞 넷은 "962점"(자리수 구분 없음),
     /// 언덕만 "1,985 m". 단위를 여기서 다시 적지 않는다(맥 순위 행과 같은 글자여야 한다).
     package static func score(_ value: Int, kind: MiniGameKind) -> String { kind.scoreText(value) }
@@ -265,6 +274,8 @@ package enum GamesMiniGameText {
         // 언덕은 캔버스가 조작이 아니다(페달 둘이 따로 있다) — 탭은 카드에서만 뜻이 있다. 그래서 직접 조작 트레잇을 걸지 않고
         // 라벨이 페달을 가리킨다.
         case .hill: return "\(kind.title) 게임 화면 — 조작은 아래 페달"
+        // 탱크는 눈 없이 놀 수 없다(설계서 §7.2) — 판 시작 · 깸 · 맞음만 읽고, 조작 띠가 안내 한 줄을 단다.
+        case .tank: return "\(kind.title) 게임 화면 — \(GamesTankText.voiceOverNotice)"
         }
     }
 

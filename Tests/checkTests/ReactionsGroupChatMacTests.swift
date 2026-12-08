@@ -365,4 +365,49 @@ struct ReactionsGroupChatMacTests {
         #expect(view.contains("GroupChatReactionPeopleCard(sheet: sheet"))
         #expect(view.contains("leadingActions: bubbleLeadingActions"))
     }
+
+    // 망가뜨리기(12-08)에서 빠져나간 셋 — 뗄 때의 not_member 글 · 누른 사람 카드의 not_enabled 닫힘 · 고르개가 누른 사람 카드를 내림.
+    @Test("not_member 로 내 칩을 떼지 못하면 '지우지 못했어요' 글(다는 글이 아니다)")
+    func notMemberOnRemoveSaysRemove() async {
+        let host = "rx-notmember-off"
+        let store = reactStore(host, messages: [RX.message(80, reactions: [("heart", 1, true)])]) { call, _ in
+            switch call.rpc {
+            case "team_chat_react": return RX.reactReply("not_member")
+            case "team_mine": return Reply(body: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "member")]))
+            default: return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        await store.reactGroupChatMessage(teamID: F.teamA, messageID: 80, kind: .heart)
+        #expect(bodies(host, "team_chat_react").first?.contains(#""p_on":false"#) == true, "내 칩 누르기가 떼기로 가지 않았다")
+        #expect(store.groupReport.notice?.text == ChatReactionText.removeFailed)
+        #expect(chips(store, 80) == ["heart1*"], "실패했는데 되돌리지 않았다")
+    }
+
+    @Test("누른 사람 카드 — not_enabled 면 이번 로그인 동안 반응을 닫고 카드를 내린다")
+    func peopleNotEnabledCloses() async {
+        let host = "rx-people-off"
+        let store = reactStore(host, messages: [RX.message(81, reactions: [("heart", 2, false)])]) { call, _ in
+            call.rpc == "team_chat_reaction_people" ? Reply(body: #"{"status":"not_enabled"}"#) : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        await store.openGroupChatReactionPeople(msg(store, 81), focus: nil)?.value
+        #expect(store.groupChat.reactionsClosed, "not_enabled 에 닫지 않았다")
+        #expect(store.groupChat.reactionPeople == nil)
+        #expect(store.groupReport.notice?.text == ChatReactionText.unavailable)
+    }
+
+    @Test("고르개를 열면 떠 있던 누른 사람 카드는 내린다(카드 둘이 겹치지 않는다)")
+    func pickerClosesPeople() async {
+        let host = "rx-picker-people"
+        let store = reactStore(host, messages: [RX.message(82, reactions: [("heart", 2, false)])]) { call, _ in
+            call.rpc == "team_chat_reaction_people" ? RX.people([("heart", 2, [(F.minji, "민지"), (F.haneul, "하늘")])]) : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        await store.openGroupChatReactionPeople(msg(store, 82), focus: .heart)?.value
+        #expect(store.groupChat.reactionPeople != nil)
+        store.openGroupChatReactionPicker(msg(store, 82))
+        #expect(store.groupChat.reactionPeople == nil, "고르개를 열었는데 누른 사람 카드가 남았다")
+        #expect(store.groupChat.reactionPickerID != nil)
+    }
 }

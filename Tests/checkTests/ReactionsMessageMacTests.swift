@@ -253,6 +253,13 @@ struct ReactionsMessageMacTests {
         defer { groupScreenStopLoops(off) }
         await off.refreshOpenMessageReactions()
         #expect(off.messageReactions.closed, "not_enabled 읽기에 닫지 않았다")
+        // 읽기 함수가 없다(404) — 이번 로그인 동안 닫고 다시 묻지 않는다(망가뜨리기 R18 이 빠져나가던 곳).
+        let readMissing = dmStore("mx-fail-read-404")
+        defer { groupScreenStopLoops(readMissing) }
+        await readMissing.refreshOpenMessageReactions()
+        #expect(readMissing.messageReactions.closed, "읽기 함수가 없는데(404) 닫지 않았다")
+        await readMissing.refreshOpenMessageReactions()
+        #expect(bodies("mx-fail-read-404", "message_reactions").count == 1, "닫았는데 또 물었다")
     }
 
     @Test("경합 — 누르는 동안 띄운 읽기가 답보다 늦게 와도 답을 덮지 않는다")

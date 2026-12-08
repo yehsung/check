@@ -665,7 +665,11 @@ enum BumpSoccerPainter {
     private static func resultCard(_ result: BumpSoccerScene.Result, _ burst: NSImage?, _ players: BumpSoccerPlayers,
                                    _ ctx: inout GraphicsContext) {
         ctx.fill(Path(CGRect(origin: .zero, size: logicalSize)), with: .color(BumpSoccerInk.dim.opacity(0.62)))
-        let x: CGFloat = 22, top: CGFloat = 76, w: CGFloat = 248, h: CGFloat = 172
+        // 점수 줄을 숨기는 카드(1:1 준비 안 함 · 느린 연결)는 그 줄(60pt)만큼 낮다 — 숨긴 자리가 빈칸으로 남지 않게(12-08 검토).
+        // 자리 차례(머리 글 → 사유 → 스티커 오른쪽 → 줄 → 아랫줄) · 글은 같고, 스티커만 작게(44) 머리 글 줄 오른쪽에 선다. 가운데는 그대로.
+        let compact = result.hidesScore
+        let x: CGFloat = 22, w: CGFloat = 248, h: CGFloat = compact ? resultCompactHeight : resultHeight
+        let top: CGFloat = resultCenterY - h / 2
         if result.outcome == .win, let burst {
             var crown = ctx
             crown.clip(to: Path(CGRect(x: 0, y: 38, width: 292, height: top + 7 - 38)))
@@ -708,12 +712,19 @@ enum BumpSoccerPainter {
             ctx.draw(Text(result.theirsCaption ?? BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
                      at: CGPoint(x: nx + 68, y: top + 127), anchor: .center)
         }
-        let stickerRect = CGRect(x: x + w - 84, y: top + 56, width: 64, height: 64)
+        let stickerRect = compact ? CGRect(x: x + w - 64, y: top + 8, width: 44, height: 44)
+                                  : CGRect(x: x + w - 84, y: top + 56, width: 64, height: 64)
         if let sticker = players.stickers[result.outcome] {
             ctx.draw(Image(nsImage: sticker).interpolation(.high), in: stickerRect)
         }
-        ctx.fill(Path(CGRect(x: x + 16, y: top + 140, width: w - 32, height: 1)), with: .color(.white.opacity(0.10)))
+        let rule = top + h - 32
+        ctx.fill(Path(CGRect(x: x + 16, y: rule, width: w - 32, height: 1)), with: .color(.white.opacity(0.10)))
         ctx.draw(Text(result.footnote).font(.system(size: 12.5, weight: .bold)).foregroundColor(.white.opacity(0.75)),
-                 at: CGPoint(x: x + 20, y: top + 155), anchor: .leading)
+                 at: CGPoint(x: x + 20, y: rule + 15), anchor: .leading)
     }
+
+    /// 결과 카드 높이 · 점수 줄 숨긴 카드 높이(점수 줄 60 뺌) · 카드 가운데 y(두 카드 같다 — 시험이 잰다).
+    static let resultHeight: CGFloat = 172
+    static let resultCompactHeight: CGFloat = 112
+    static let resultCenterY: CGFloat = 76 + 172 / 2
 }

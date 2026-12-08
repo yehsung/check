@@ -359,9 +359,22 @@ struct V04xxBumpSoccerDuelRenderTests {
         let all = goal.diff(plain, in: goal.all)
         let outside = goal.diff(plain, in: CGRect(x: 0, y: 0, width: canvas.minX - 4, height: goal.all.height))
             + goal.diff(plain, in: CGRect(x: canvas.maxX + 4, y: 0, width: goal.all.width - canvas.maxX - 4, height: goal.all.height))
-        print("[박치기 1:1 렌더] 골! 갈린 픽셀 가운데 \(d) · 전체 \(all) · 캔버스 밖 \(outside)")
+        // '골!' 글자 칸(논리 146, 146 둘레 ±34 × ±20 — 판 그림을 캔버스에 맞춰 늘린 자리). 두 길 다 글자는 같은 벡터 글자다.
+        let logical = BumpSoccerPainter.logicalSize
+        let k = min(canvas.width / logical.width, canvas.height / logical.height)
+        let ox = canvas.minX + (canvas.width - logical.width * k) / 2, oy = canvas.minY + (canvas.height - logical.height * k) / 2
+        let word = CGRect(x: ox + 112 * k, y: oy + 126 * k, width: 68 * k, height: 40 * k)
+        let dWord = goal.diff(plain, in: word)
+        // 가운데 몫 기준은 길마다 다르다. 그림 폭죽(fx_goal2)은 큰 그림이라 가운데 몫이 ~62% 지만, 벡터 길(그림 없음)의 폭죽은 점 16개뿐이라
+        // ~31% 다 — 골문 번쩍 · '뽀잉!' · 별 셋(가운데 상자 밖)은 두 길에서 같은 크기라 몫만 준다. 12-08 벡터 렌더 08-goal 을 직접 봤다:
+        // '골!' 은 가운데에 또렷하다(크림 채움 · 연보라 테 30pt — 그림 길과 같은 글자). 그래서 벡터 '골!' 을 키우지 않고 벡터 길 기준을
+        // 따로 둔다(0.25). 글자 자체는 두 길 모두 글자 칸 갈림으로 따로 잰다.
+        let burstArt = art.sprites(for: race.a.match?.backdrop ?? .dusk).goalBurst != nil
+        let share = burstArt ? 0.5 : 0.25
+        print("[박치기 1:1 렌더] 골! 갈린 픽셀 가운데 \(d) · 전체 \(all) · 글자 칸 \(dWord) · 캔버스 밖 \(outside) · 폭죽 \(burstArt ? "그림" : "벡터")")
         #expect(d > 1_500, "'골!' 이 안 섰다(\(d))")
-        #expect(Double(d) >= Double(all) * 0.5, "'골!' 이 가운데가 아닌 곳에 그려졌다(\(d)/\(all))")
+        #expect(dWord > 1_000, "'골!' 글자가 가운데 글자 칸에 안 섰다(\(dWord))")
+        #expect(Double(d) >= Double(all) * share, "'골!' 이 가운데가 아닌 곳에 그려졌다(\(d)/\(all) · 기준 \(share))")
         #expect(outside == 0, "골 표시가 캔버스 밖(옆 카드 · 머리글)을 바꿨다(\(outside)) — 골 숫자는 확정 값이라 그대로여야 한다")
 
         await race.run(steps: 30 * 60, kicks: [false, true], until: { race.a.match?.isFinished == true && race.b.match?.isFinished == true })
@@ -455,11 +468,11 @@ struct V04xxBumpSoccerDuelRenderTests {
         plain.meFinalSent = false
         plain.startAtServerMs = nil
         revived.match = plain
-        // ★ 기준선: 깃발을 끄고 시작 시각도 없는 같은 판(판이 서기 전) — '0:0' 과 시계 숫자가 맞다.
+        // ★ 기준선: 깃발을 끄고 시작 시각도 없는 같은 판(판이 서기 전) — '0:0' · 시계는 판 규칙의 판 시간(240걸음 = 0:02)이 맞다.
         //   시작한 판은 깃발과 상관없이 이 실행에 세션이 없으면 '—' 다(12-08 — lost_state 기권 답을 기다리는 앱도 '0:0 · 1:00' 이었다).
         #expect(!revived.scoreUnknown)
         let plainScene = BumpSoccerDuelStage.scene(store: revived, now: race.clock.up)
-        #expect(!plainScene.scoreUnknown && plainScene.clockText != BumpSoccerDuelText.unknownScore, "판이 서기 전 — \(plainScene.clockText)")
+        #expect(!plainScene.scoreUnknown && plainScene.clockText == "0:02", "판이 서기 전 — \(plainScene.clockText)")
         let before = try bsvPanel(revived, art: art, players: players, nil)
         let L = BumpSoccerWindowLayout.self
         let card = CGRect(x: canvas.minX + 60, y: canvas.midY - 70, width: canvas.width - 120, height: 140)

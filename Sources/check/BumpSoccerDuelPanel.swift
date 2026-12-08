@@ -361,6 +361,9 @@ struct BumpSoccerDuelStage: View {
             scene = BumpSoccerScene(backdrop: match.backdrop, pose: kickoffPose)
             scene.chipText = BumpSoccerNoticeText.duelChip
             scene.phase = .live
+            // 판이 서기 전 시계 = 그 판 규칙의 판 시간(12-08 · 검토: 늘 '1:00' 이었다). 머리 글(`rulesLine`)과 같은 판 행 규칙 값에서,
+            // 킥오프 엔진이 걸음 0 에 보일 시계 그대로 — 서버가 판 시간을 바꾸면 두 숫자가 같이 바뀐다.
+            scene.clockText = BumpSoccerScene.clock(seconds: kickoffSecondsLeft(match.rules?.engineRules ?? .duel), golden: false)
             if store.scoreUnknown {
                 // 최종 보고 뒤 다시 켠 앱 · 다른 기기 판 — 판은 시작됐는데 점수 · 남은 시간을 모른다(12-07 K5: '0:0 · 1:00' 대신 '—').
                 scene.scoreUnknown = true
@@ -402,6 +405,9 @@ struct BumpSoccerDuelStage: View {
 
     /// 킥오프 자리(판이 서기 전 · 판 없이 끝난 판의 배경).
     static var kickoffPose: BumpSoccerPose { BumpSoccerPose(BumpSoccerGame(rules: .practice)) }
+
+    /// 그 규칙으로 막 선 판(걸음 0)의 남은 초 — 판 중 시계와 같은 셈(올림).
+    static func kickoffSecondsLeft(_ rules: BumpSoccerRules) -> Int64 { BumpSoccerGame(rules: rules).secondsLeft }
 }
 
 /// 작은 돌아가는 고리 — `ProgressView` 는 오프스크린 그림(ImageRenderer)에 금지 표시로 그려져 렌더 확인이 안 된다. 기다림 카드가

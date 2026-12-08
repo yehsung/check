@@ -471,7 +471,8 @@ struct V04xxBumpSoccerMacK5Tests {
         revived.match = early
         #expect(!revived.scoreUnknown)
         let before = BumpSoccerDuelStage.scene(store: revived, now: clock.up)
-        #expect(!before.scoreUnknown && before.clockText == "1:00" && before.myGoals == 0 && before.result?.scoreUnknown == false)
+        #expect(!before.scoreUnknown && before.clockText == bk5HeaderClock(early.rules?.engineRules ?? .duel) && before.myGoals == 0
+                    && before.result?.scoreUnknown == false, "시작 전에 끝난 판 — \(before.clockText)")
 
         // ★ 기준선 ④: 다른 기기가 두는 판 — 시작했으면 '—', 시작 전이면 '0:0'.
         var watching = lost
@@ -517,11 +518,15 @@ struct V04xxBumpSoccerMacK5Tests {
         let cardScore = CGRect(x: 44, y: 156, width: 112, height: 56)
         let hidden = try bk5Field(noShow, goal: nil), lie = try bk5Field(shown, goal: nil)
         let dScore = hidden.differs(from: lie, in: cardScore)
-        let headline = CGRect(x: 40, y: 96, width: 150, height: 28)
-        let dHeadline = hidden.differs(from: lie, in: headline)
+        // 숨긴 카드에는 점수 값이 새지 않는다 — 같은 숨긴 카드에서 점수만 바꿔도 카드 그림이 같다(점수 줄 숨긴 카드는 낮아 머리 글
+        // 자리가 옮겨 가니 — 12-08 — 점수 줄 있는 그림과는 견주지 않는다. 높이 · 가운데 · 빈칸은 `hiddenScoreCardHasNoGap`).
+        var leaked = noShow
+        leaked.result?.mine = 3
+        leaked.result?.theirs = 1
+        let dHeadline = hidden.differs(from: try bk5Field(leaked, goal: nil), in: CGRect(x: 22, y: 70, width: 248, height: 190))
         print("[박치기 12-08] 준비 안 함 결과 카드 — 점수 줄 갈림 \(dScore) · 머리 글(같아야) \(dHeadline)")
         #expect(dScore > 150, "점수 줄이 안 숨었다(\(dScore))")
-        #expect(dHeadline < 20, "점수 줄 말고 머리 글까지 바뀌었다(\(dHeadline))")
+        #expect(dHeadline < 20, "숨긴 카드에 점수 값이 샌다(\(dHeadline))")
         var noShowMatch = base
         noShowMatch.isFinished = true
         noShowMatch.startAtServerMs = nil
@@ -559,11 +564,19 @@ struct V04xxBumpSoccerMacK5Tests {
         // 판 가운데 '연결을 재는 중…' 카드의 돌아가는 고리는 실제 시간으로 돈다 — 두 장의 고리 각도가 달라 규칙과 상관없이 갈린다
         // (12-08 첫 실행 87 · 260). 고리 칸은 빼고 잰다.
         let spinner = CGRect(x: board.midX - 23, y: board.minY + 131, width: 46, height: 46)
+        // 판 안 시계 칩(오른쪽 위)은 머리 글과 같은 판 시간이라 같이 바뀌어야 한다(12-08 — 90초 판이면 1:30). 판 그림 칸 = 논리 292 폭을
+        // 캔버스에 맞춰 늘린 것(가운데 맞춤).
+        let logical = BumpSoccerPainter.logicalSize
+        let k = min(board.width / logical.width, board.height / logical.height)
+        let ox = board.minX + (board.width - logical.width * k) / 2, oy = board.minY + (board.height - logical.height * k) / 2
+        let clockChip = CGRect(x: ox + 244 * k, y: oy + 4 * k, width: 44 * k, height: 24 * k)
         let dSubtitle = oddPanel.differs(from: standardPanel, in: subtitle)
-        let dBoard = oddPanel.differs(from: standardPanel, in: board) - oddPanel.differs(from: standardPanel, in: spinner)
-        print("[박치기 12-08] 머리 소개 글 — 판 행 규칙 바꿈 갈림 \(dSubtitle) · 판(같아야) \(dBoard)")
+        let dClock = oddPanel.differs(from: standardPanel, in: clockChip)
+        let dBoard = oddPanel.differs(from: standardPanel, in: board) - oddPanel.differs(from: standardPanel, in: spinner) - dClock
+        print("[박치기 12-08] 머리 소개 글 — 판 행 규칙 바꿈 갈림 \(dSubtitle) · 판 안 시계 \(dClock) · 그 밖 판(같아야) \(dBoard)")
         #expect(dSubtitle > 40, "판 행 규칙이 달라도 머리 소개 글이 같다 — 고정 글자다(\(dSubtitle))")
-        #expect(dBoard < 40, "머리 말고 판까지 바뀌었다(\(dBoard))")
+        #expect(dClock > 40, "머리 글은 바뀌는데 판 안 시계가 그대로다(\(dClock))")
+        #expect(dBoard < 40, "머리 · 시계 말고 판까지 바뀌었다(\(dBoard))")
 
         // ④ 일일 미션 줄 기호 — 사이드바 문 · 아이폰 `MeText.dailyMissionIcon` 과 같은 soccerball.
         #expect(DailyMissionCopy.icon(game: "bump_soccer") == "soccerball")
@@ -583,9 +596,108 @@ private func bk5HeaderClock(_ rules: BumpSoccerRules) -> String {
     return "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)"
 }
 
-// MARK: - 12-08 맥 남은 고침 — 기다리는 앱 '—'(코어 scoreUnknown)
+/// 결과 카드 남색 안쪽 판(BumpSoccerInk.navy 1E2142) 픽셀인가.
+private func bk5Navy(_ r: Int, _ g: Int, _ b: Int) -> Bool { abs(r - 0x1E) <= 6 && abs(g - 0x21) <= 6 && abs(b - 0x42) <= 6 }
+
+// MARK: - 12-08 맥 남은 고침(시작 전 시계 · 점수 줄 숨긴 카드 높이 · 기다리는 앱 '—')
 
 extension V04xxBumpSoccerMacK5Tests {
+    /// 없으면(12-08): 판이 서기 전 판 안 시계가 판 행 규칙과 상관없이 늘 '1:00' — 머리 글은 '90초' 인데 시계는 1:00.
+    @Test("판이 서기 전 판 안 시계 = 머리 글의 판 시간 — 서버가 판 행 규칙을 바꾸면 두 숫자가 같이 바뀐다(기준선: 옛 고정 '1:00')",
+          .gomokuDefaultsCleanup)
+    func preStartClockFollowsRules() async throws {
+        let clock = BSDClock()
+        let server = BSDServer(clock: clock)
+        let hub = MemoryLockstepHub()
+        let (a, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserA, label: "k5c-a")
+        let (b, _, _) = bsdStore(server: server, clock: clock, hub: hub, userID: bsdUserB, label: "k5c-b")
+        try await bsdAcceptedPair(server, a: a, b: b)
+        let base = try #require(a.match)
+        #expect(a.session == nil && base.startAtServerMs == nil && a.screen == .waiting, "판이 서기 전이 아니다")
+        var lines: [String] = []
+        // 서버 값 그대로 · 90초 · 45.5초(올림 46초) · 60초.
+        for live in [Int64?.none, 10_800, 5_460, 7_200] {
+            var m = base
+            if let live {
+                var r = base.rules ?? .standard
+                r.liveTicks = live
+                m.rules = r
+            }
+            a.match = m
+            let rules = m.rules?.engineRules ?? .duel
+            let header = bk5HeaderClock(rules)
+            let waiting = BumpSoccerDuelStage.scene(store: a, now: clock.up)
+            print("[박치기 12-08] 시작 전 시계 \(waiting.clockText) · 머리 글 '\(BumpSoccerNoticeText.rulesLine(rules))'")
+            #expect(waiting.clockText == header, "판 안 시계 \(waiting.clockText) ≠ 머리 글 \(BumpSoccerNoticeText.rulesLine(rules))")
+            lines.append(waiting.clockText)
+            // 판이 열리지 않은 끝(준비 안 함 — 결과 카드 뒤 판)도 같은 시계.
+            m.isFinished = true
+            m.endReason = .noShow
+            m.outcome = .draw
+            a.match = m
+            let ended = BumpSoccerDuelStage.scene(store: a, now: clock.up)
+            #expect(ended.clockText == header, "준비 안 함 끝 시계 \(ended.clockText) ≠ 머리 글")
+        }
+        #expect(lines[1] == "1:30" && lines[2] == "0:46" && lines[3] == "1:00", "규칙 값 시계 — \(lines)")
+        // 그림: 90초 판과 60초 판의 시계 칩이 갈린다(같은 장면에서 규칙만 다름).
+        var m90 = base, m60 = base
+        var r90 = base.rules ?? .standard, r60 = base.rules ?? .standard
+        r90.liveTicks = 10_800
+        r60.liveTicks = 7_200
+        m90.rules = r90
+        m60.rules = r60
+        a.match = m90
+        let p90 = try bk5Field(BumpSoccerDuelStage.scene(store: a, now: clock.up), goal: nil)
+        a.match = m60
+        let p60 = try bk5Field(BumpSoccerDuelStage.scene(store: a, now: clock.up), goal: nil)
+        let clockChip = CGRect(x: 248, y: 4, width: 36, height: 22)
+        let dClock = p90.differs(from: p60, in: clockChip)
+        print("[박치기 12-08] 시계 칩 90초 vs 60초 갈림 \(dClock)")
+        #expect(dClock > 20, "시계 칩이 규칙을 따라 안 바뀐다(\(dClock))")
+        a.match = m90
+        _ = try bk5Panel(a, "17-waiting-clock-90s")
+        a.reset()
+        b.reset()
+    }
+
+    /// 없으면(12-08): 준비 안 함 · 느린 연결 결과 카드가 점수 줄을 숨긴 자리(60pt)를 빈칸으로 남긴다.
+    @Test("점수 줄 숨긴 결과 카드는 그 줄만큼 낮다 — 사유와 줄 사이 빈칸 없음 · 가운데 · 글 그대로(기준선: 점수 줄 있는 카드)")
+    func hiddenScoreCardHasNoGap() throws {
+        func scene(hides: Bool) -> BumpSoccerScene {
+            var s = BumpSoccerScene(backdrop: .dusk, pose: BumpSoccerDuelStage.kickoffPose)
+            s.chipText = BumpSoccerNoticeText.duelChip
+            s.result = BumpSoccerScene.Result(outcome: .draw, mine: 0, theirs: 0, reason: "상대가 준비하지 않아 판돈 없는 판이에요",
+                                              footnote: "판돈 없는 판 · 전적에 남아요", theirsCaption: BumpSoccerDuelText.opponentShort,
+                                              hidesScore: hides)
+            return s
+        }
+        let compact = try bk5Field(scene(hides: true), goal: nil), full = try bk5Field(scene(hides: false), goal: nil)
+        // 카드 위 · 아래 = 왼쪽 밝은 테(크림 → 연보라 5pt · x 23~25)가 있는 첫 줄 · 끝 줄. 둘레 판은 어둡게 덮여 밝지 않다.
+        func rows(_ p: BK5Pixels) -> (top: Int, bottom: Int, longestBlank: Int) {
+            let bright = { (r: Int, g: Int, b: Int) in (r + g + b) / 3 > 180 }
+            var ring: [Int] = []
+            for y in 0..<(Int(BumpSoccerPainter.logicalSize.height) * 2) {
+                if p.count(in: CGRect(x: 23, y: CGFloat(y) / 2, width: 2, height: 0.5), bright) >= 3 { ring.append(y) }
+            }
+            guard let top = ring.first, let bottom = ring.last else { return (0, 0, 0) }
+            // 글 칸(왼쪽 글 열 x 44~180)이 통째로 남색인 줄이 가장 길게 이어진 길이(머리 글 아래 ~ 아랫줄 위).
+            var longest = 0, run = 0
+            for y in (top + 40)..<(bottom - 20) {
+                let band = CGRect(x: 44, y: CGFloat(y) / 2, width: 136, height: 0.5)
+                if p.count(in: band, bk5Navy) >= 136 * 2 - 2 { run += 1; longest = max(longest, run) } else { run = 0 }
+            }
+            return (top, bottom, longest)
+        }
+        let c = rows(compact), f = rows(full)
+        let cHeight = Double(c.bottom - c.top) / 2, fHeight = Double(f.bottom - f.top) / 2
+        let cCenter = Double(c.bottom + c.top) / 4, fCenter = Double(f.bottom + f.top) / 4
+        print("[박치기 12-08] 결과 카드 — 낮은 카드 높이 \(cHeight) · 가운데 \(cCenter) · 빈 줄 \(Double(c.longestBlank) / 2)pt / 점수 줄 카드 높이 \(fHeight) · 가운데 \(fCenter) · 빈 줄 \(Double(f.longestBlank) / 2)pt")
+        #expect(fHeight > 150, "기준선: 점수 줄 있는 카드 안쪽 판을 못 찾았다(\(fHeight))")
+        #expect(cHeight <= fHeight - 50, "점수 줄 숨긴 카드가 안 낮아졌다(\(cHeight) vs \(fHeight))")
+        #expect(abs(cCenter - fCenter) <= 2, "카드 가운데가 옮겨 갔다(\(cCenter) vs \(fCenter))")
+        #expect(c.longestBlank <= f.longestBlank + 4, "숨긴 점수 줄 자리가 빈칸으로 남았다(\(c.longestBlank / 2)pt vs 기준선 \(f.longestBlank / 2)pt)")
+    }
+
     /// 없으면(12-08): 판 도중 다시 켠 앱이 기권 답(또는 결과)을 기다리는 동안 점수판 · 시계 · 옆 카드가 '0:0 · 1:00' — 모르는 점수를 안다고 한다.
     @Test("다시 켠 앱이 결과를 기다리는 동안(lost_state 기권 답 전) 점수판 · 시계 '—'(기준선: 판을 보는 앱 · 시작 전 판은 숫자)",
           .gomokuDefaultsCleanup)

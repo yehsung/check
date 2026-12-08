@@ -2,7 +2,8 @@ import Foundation
 
 // 아잉 박치기 축구 1:1 판 구동(계약 §6 '앱이 할 일' · §7 입력 채널 · NET §2) — 핑 · 준비 · 느린 연결 · 세션 프레임 · 장 · 하트비트 ·
 // 최종 보고 · 결과 폴링 · 키.
-//  · 준비 전: 입력 채널에 붙어 빈 장 핑(`LockstepPinger`)으로 왕복 10개 → 준비 보고(`p_rtt_ms` = p90, 창이 보일 때만). 시작 시각이
+//  · 준비 전: 입력 채널에 붙어 빈 장 핑(`LockstepPinger`)으로 왕복 10개 → 준비 보고(`p_rtt_ms` = p90, 창이 보일 때만). 10개가 안 모이면
+//    상대 핑을 처음 받고 8초 뒤 모인 만큼(하나도 없으면 8000)으로 낸다 — 상대가 늦게 들어온 시간은 세지 않는다(12-08). 시작 시각이
 //    생길 때까지 1초마다 state(초인종이 오면 바로). 핑은 판이 설 때까지 계속 보낸다(상대도 내 메아리로 10개를 모은다).
 //  · 판 중: 루프가 `loopStepSeconds` 마다 세션 프레임 한 번(`frame(now:inbox:seat:latch:)` — L1 은 세션이 한다) · 나온 장을 소켓에.
 //    '골!' · 점수판 · '연장!' 은 **확정 사건**에서만(`out.confirmed`). 번쩍 · 고리 · 별은 예측 사건(가벼운 연출).
@@ -105,8 +106,8 @@ extension BumpSoccerDuelStore {
     /// 판이 서기 전 — 핑 · 준비 · 시작 시각 기다림.
     private func preStartStep(match: BumpSoccerDuelMatch, now: TimeInterval) {
         if var p = pinger {
+            // 참을성 시계는 상대 핑을 처음 받은 때 열린다(`LockstepPinger.startedAt` — 12-08). 붙지 못한 동안은 흐르지 않는다.
             if framesJoined, let ping = p.next(now: now) { channel?.send(ping) }
-            if !framesJoined, p.startedAt == nil { _ = p.next(now: now) }   // 참을성 시계는 붙지 못해도 흐른다
             pinger = p
         }
         if !match.meReady {

@@ -10,7 +10,8 @@ package nonisolated enum BumpSoccerDuelText {
     package static let title = "1:1 박치기 축구"
     package static let someone = "사용자"
     package static let oneOnOne = "1:1"
-    package static let tagline = "60초 · 먼저 5골 · 같으면 연장 30초"
+    /// 1:1 본판 규칙 한 줄(판 행이 없을 때 — 로비). 판이 서 있으면 판 행 규칙으로 `BumpSoccerNoticeText.rulesLine` 을 부른다(12-08).
+    package static let tagline = BumpSoccerNoticeText.rulesLine(.duel)
 
     // 로비
     package static let duelHeading = "1:1 대결"
@@ -49,6 +50,14 @@ package nonisolated enum BumpSoccerDuelText {
     package static let slowMineContinued = "계속을 눌렀어요 · 상대를 기다려요"
     package static func slowDeadline(_ seconds: Int) -> String { "\(max(0, seconds))초 안에 골라 주세요" }
     package static func slowRTT(_ ms: Int64) -> String { "왕복 \(ms)ms" }
+    /// 핑 메아리가 한 번도 없었을 때(준비 왕복 = `LockstepPinger.fallbackRTTMs` — 잰 값이 아니다) 느린 연결 카드의 왕복 자리 글.
+    package static let slowNoEcho = "응답이 없어요"
+    /// 느린 연결 카드 머리 오른쪽 글(12-08) — 잰 왕복이 있을 때만 'ms'. 서버 `slow_link.rtt_ms` 는 두 준비 왕복 중 큰 값이라 어느 한
+    /// 쪽이라도 메아리를 못 받았으면 8000 이다 → '응답이 없어요'('왕복 8000ms' 는 잰 적 없는 숫자다). 값이 없으면 nil(안 그린다).
+    package static func slowRTTLine(_ ms: Int64?) -> String? {
+        guard let ms else { return nil }
+        return ms == LockstepPinger.fallbackRTTMs ? slowNoEcho : slowRTT(ms)
+    }
     package static let getReady = "곧 시작해요"
     /// 세션 전 기다림 카드 한 줄(판 화면 가운데). 내 최종 보고가 서버에 있는데 세션이 없으면(그 뒤 앱을 다시 켬) 판은 내 쪽에서
     /// 끝났고 결과만 기다린다 — '곧 시작해요'가 아니다.

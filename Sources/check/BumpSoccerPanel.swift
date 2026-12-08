@@ -288,7 +288,8 @@ struct BumpSoccerPanel: View {
         VStack(alignment: .leading, spacing: layout.headerSpacing) {
             if let duel, duel.match != nil {
                 // 1:1 판이 서 있으면 연습보다 앞선다(판이 서는 순간 연습은 앱 배선이 접는다).
-                BumpSoccerHeader(art: art, subtitle: BumpSoccerDuelText.tagline,
+                // 소개 한 줄은 그 판 행 규칙 값에서(12-08) — 판 행 규칙을 못 읽으면 1:1 본판 값.
+                BumpSoccerHeader(art: art, subtitle: BumpSoccerNoticeText.rulesLine(duel.match?.rules?.engineRules ?? .duel),
                                  chip: BumpSoccerDuelText.oneOnOne + " · " + BumpSoccerDuelText.stake(duel.match?.stake ?? 0))
                 BumpSoccerDuelMatchView(store: duel, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
             } else {
@@ -409,7 +410,7 @@ struct BumpSoccerLobby: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(CheckTheme.secondaryText)
                 .padding(.top, 4)
-            Text(BumpSoccerPracticeText.lobbyRules)
+            Text(BumpSoccerPracticeText.lobbyRules)   // 연습 엔진 규칙 값에서 만든 한 줄(12-08)
                 .font(.system(size: 11))
                 .foregroundStyle(CheckTheme.secondaryText.opacity(0.85))
                 .padding(.top, 2)

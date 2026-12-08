@@ -52,7 +52,8 @@ package enum BumpSoccerPracticeText {
     /// 로비 연습 카드.
     package static let lobbyTitle = "컴퓨터와 연습"
     package static let lobbyLine = cpuName + "과 한 경기 · 루비 · 기록 없이"
-    package static let lobbyRules = "60초 · 먼저 5골 · 같으면 연장 30초"
+    /// 연습 규칙 한 줄 — 연습 엔진 규칙 값에서(12-08 · `BumpSoccerNoticeText.rulesLine`).
+    package static let lobbyRules = BumpSoccerNoticeText.rulesLine(.practice)
     package static let lobbyPick = "세기를 누르면 바로 시작해요"
     /// 1:1 자리(서버 문이 열린 뒤 1:1 갈래가 채운다).
     package static let duelSoon = "1:1 대결은 곧 열려요"

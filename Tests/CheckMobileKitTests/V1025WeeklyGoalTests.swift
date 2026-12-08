@@ -272,9 +272,12 @@ struct V1025WeeklyGoalTests {
             #expect(store.goal?.goalHours == 12 && !store.isSaving, "실패인데 값을 바꿨다")
         }
         h.server.override(Self.setKey, .json(#"{"status":"ok","goal_hours":30}"#, delay: 0.3))
+        let before = h.requests(Self.setKey).count
         let first = Task { await store.save(hours: 30) }
-        _ = await baseWaitUntil { store.isSaving }
+        // 첫 저장 요청이 가짜 서버에 **닿은 뒤** 센다(바쁜 맥에서 isSaving 만 보고 세면 요청이 닿기 전이라 한 건 모자라게 센다).
+        _ = await baseWaitUntil { store.isSaving && h.requests(Self.setKey).count == before + 1 }
         let sent = h.requests(Self.setKey).count
+        #expect(sent == before + 1, "첫 저장 요청이 나가지 않았다")
         #expect(!(await store.save(hours: 31)), "저장 중인데 또 보냈다")
         #expect(await first.value)
         #expect(h.requests(Self.setKey).count == sent)

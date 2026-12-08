@@ -140,6 +140,9 @@ import com.yehsung.aingcheck.android.screens.shop.GachaMachinePlaceholder
 import com.yehsung.aingcheck.android.screens.shop.GachaOddsSheetPlaceholder
 import com.yehsung.aingcheck.android.screens.shop.ShopPlaceholder
 import com.yehsung.aingcheck.android.screens.shop.RubyLedgerPlaceholder
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 
 /** 로그인 뒤 탭 다섯(시작 = 지금). [screens] 가 있으면 W3-a 화면(지금 · 메시지)을, 없으면 자리표시를 그린다. */
 @Composable
@@ -218,6 +221,9 @@ internal val NoShellBars = PaddingValues(0.dp)
 /** 셸(Scaffold)이 내려 준 시스템 막대 · 탭 막대 몫 여백. [shellScreen] 만 읽는다. */
 internal val LocalShellBars = compositionLocalOf { NoShellBars }
 
+/** 막대 뒤로 지나가는 탭 화면 목록의 끝 여백(셸이 준다 — ShellTabBarLayout.contentBottom). 그 밖의 화면은 읽지 않는다. */
+internal val LocalShellContentBottom = compositionLocalOf { 24.dp }
+
 /** 셸의 판 상태(탭 막대 숨김과 같은 값). [shellScreen] 이 판 상태에 따라 막대 뒤까지 그리는 목적지를 가를 때 읽는다. */
 internal val LocalShellPlay = compositionLocalOf { ShellTabBarRules.Play() }
 
@@ -228,7 +234,17 @@ internal val LocalShellPlay = compositionLocalOf { ShellTabBarRules.Play() }
 internal inline fun <reified T : Any> NavGraphBuilder.shellScreen(
     noinline content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
 ) = composable<T> { entry ->
-    val bars = if (ShellSystemBarRules.drawsBehindSystemBars(entry.destination, LocalShellPlay.current)) NoShellBars else LocalShellBars.current
+    val shell = LocalShellBars.current
+    val bars = when {
+        ShellSystemBarRules.drawsBehindSystemBars(entry.destination, LocalShellPlay.current) -> NoShellBars
+        // 〔새 디자인 C13〕 목록이 떠 있는 탭 막대 뒤로 지나가는 화면 — 아래 여백은 목록이 contentPadding(LocalShellContentBottom)으로 받는다.
+        ShellTabBarRules.scrollsBehindTabBar(entry.destination) -> PaddingValues(
+            start = shell.calculateStartPadding(LocalLayoutDirection.current),
+            top = shell.calculateTopPadding(),
+            end = shell.calculateEndPadding(LocalLayoutDirection.current),
+        )
+        else -> shell
+    }
     Box(Modifier.fillMaxSize().padding(bars)) { content(entry) }
 }
 

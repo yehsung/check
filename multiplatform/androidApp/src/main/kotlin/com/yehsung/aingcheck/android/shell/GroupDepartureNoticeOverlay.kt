@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -68,11 +69,12 @@ fun GroupDepartureNoticeOverlay(text: String?, tabBarShown: Boolean, onDismiss: 
             onDismiss(text)
         }
     }
-    val bottom = if (tabBarShown) ShellTabMetrics.barHeight + GroupDepartureNoticeMetrics.gapAboveBar else GroupDepartureNoticeMetrics.gapWithoutBar
+    // 떠 있는 탭 막대(C13) 위 끝 = 화면 아래에서 ShellTabMetrics.reserved(내비 인셋). 막대가 없으면 내비 인셋 위로 조금.
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = if (tabBarShown) ShellTabMetrics.reserved(navInset) + GroupDepartureNoticeMetrics.gapAboveBar else navInset + GroupDepartureNoticeMetrics.gapWithoutBar
     AnimatedVisibility(
         visible = text != null,
         modifier = modifier
-            .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(start = GroupDepartureNoticeMetrics.sideMargin, end = GroupDepartureNoticeMetrics.sideMargin, bottom = bottom),
         enter = fadeIn(AingMotion.fade(AingMotion.SHORT_MS)),
         exit = fadeOut(AingMotion.fade(AingMotion.SHORT_MS)),

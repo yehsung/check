@@ -80,6 +80,13 @@ import com.yehsung.aingcheck.android.routing.RouteRequest
 import com.yehsung.aingcheck.android.screens.session.LaunchPlaceholder
 import com.yehsung.aingcheck.android.screens.session.UpdateRequiredPlaceholder
 import kotlinx.coroutines.flow.Flow
+import com.yehsung.aingcheck.android.nav.LocalShellContentBottom
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 
 /** 루트 단계(iOS MobileRootView 의 분기). 원천은 세션 스토어(W2-a). */
 enum class ShellPhase {
@@ -138,18 +145,21 @@ fun AingShell(
                 pendingUrl = null
                 pendingAccept = false
             }
-            Scaffold(
-                bottomBar = {
-                    // 자리표시 셸에는 나 탭 얼굴 원천(앱 모델)이 없다 — 사람 기호로 접는다. 배지도 없다.
-                    AingTabBar(
-                        selected = { tab -> destination?.hierarchy?.any { it.hasRoute(RoutePlans.graphOf(tab)::class) } == true },
-                        badge = { 0 },
-                        meFace = null,
-                        onSelect = { tab -> navigator.selectTab(tab) },
-                    )
-                },
-            ) { padding ->
-                TabsNavHost(navController, Modifier.padding(padding))
+            // 자리표시 셸도 떠 있는 막대(C13)를 얹는다 — 내용은 막대 자리만큼 비운다(자리표시 화면은 목록을 막대 뒤로 옮기지 않는다).
+            val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            Box(Modifier.fillMaxSize()) {
+                Scaffold { padding ->
+                    TabsNavHost(navController, Modifier.padding(ShellTabBarLayout.bars(padding, LocalLayoutDirection.current, navInset, showTabBar = true)))
+                }
+                ShellTabBarFade(Modifier.align(Alignment.BottomCenter))
+                // 자리표시 셸에는 나 탭 얼굴 원천(앱 모델)이 없다 — 사람 기호로 접는다. 배지도 없다.
+                AingTabBar(
+                    selected = { tab -> destination?.hierarchy?.any { it.hasRoute(RoutePlans.graphOf(tab)::class) } == true },
+                    badge = { 0 },
+                    meFace = null,
+                    onSelect = { tab -> navigator.selectTab(tab) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
         }
     }
@@ -220,6 +230,7 @@ private fun AssembledShell(
 }
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) {
     val phone = app.phone
     val navController = rememberNavController()
@@ -254,6 +265,9 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
         hillDuelMatch = phone.games.hillDuel?.match != null,
     )
     val hideTabBar = screenHidesTabBar || ShellTabBarRules.hidesTabBar(destination, play)
+    // 키보드가 뜨면 떠 있는 막대를 숨긴다(C13 — 입력칸 위에 막대가 뜨지 않게).
+    val showTabBar = !hideTabBar && !WindowInsets.isImeVisible
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // 확성기 배너 미룸(iOS MegaphoneBannerModalProbe): 대화상자 목적지(시트 · 알림 권한 설명)나 화면 안에서 직접 띄운 시트·대화상자
     // (ModalBottomSheet · AlertDialog — 액티비티 위 별도 창, LocalModalPresence 로 센다)가 떠 있으면 배너가 그 밑에 깔린다 — 미룬다.
     // 창 수가 바뀌면 바로 맞추고, 그 밖의 미룸 판정(목적지 · 대결 화면 · 미니게임 판)은 다시 보기 고리가 1초마다 맞춘다(배너가 떠 있거나 기다릴 때만).
@@ -293,24 +307,30 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
                 }
             }
         },
-        bottomBar = {
-            if (!hideTabBar) {
-                AingTabBar(
-                    selected = { tab -> destination?.hierarchy?.any { it.hasRoute(RoutePlans.graphOf(tab)::class) } == true },
-                    badge = { tab -> phone.badges.badge(RouteTargets.tab(tab)) ?: 0 },
-                    meFace = rememberMeTabFace(app),
-                    onSelect = { tab ->
-                        // 탭 막대도 떠나는 문을 지난다(아잉 큐브 방 — 손님은 뒤에서 나가고 방장은 묻는다). 고른 탭 다시 누르기는 그 화면에 머물러 떠나는 길이 아니다(ShellDepartureTest).
-                        navigator.tapTab(tab, phone.router::departing) { phone.tabDidChange(RouteTargets.tab(tab)) }
-                    },
-                )
-            }
-        },
     ) { padding ->
+        // 〔새 디자인 C13〕 탭 막대는 Scaffold bottomBar 가 아니라 이 Box 위에 떠 있다(아래). 화면 여백: 막대가 보이면 막대 자리(64 + 바닥 거리) ·
+        // 숨으면 내비 인셋 그대로. 목록을 막대 뒤로 지나가게 옮긴 탭 화면(ShellTabBarRules.scrollsBehindTabBar)은 아래 여백 0 + 목록 contentPadding
+        // (LocalShellContentBottom = 막대 자리 + 24)을 받는다 — NavGraph.shellScreen 이 가른다.
         // 뽑기 기계처럼 배경을 막대 뒤까지 까는 목적지는 셸 여백을 받지 않는다(ShellSystemBarRules — 내용 inset 은 그 화면이 스스로 단다).
         // 여백은 화면마다 입는다(NavGraph.shellScreen) — 여기서 꼭대기 목적지로 가르면 전환 동안 나가는 화면이 튄다.
         // 판 상태도 넘긴다 — 1:1 언덕 판 · 결과는 판 창을 막대 뒤까지 깐다(ShellSystemBarRules · 로비는 셸 여백 그대로).
-        TabsNavHost(navController, shellBars = padding, shellPlay = play, app = app, onTabBarHidden = { screenHidesTabBar = it })
+        val bars = ShellTabBarLayout.bars(padding, LocalLayoutDirection.current, navInset, showTabBar)
+        CompositionLocalProvider(LocalShellContentBottom provides ShellTabBarLayout.contentBottom(padding, navInset, showTabBar)) {
+            TabsNavHost(navController, shellBars = bars, shellPlay = play, app = app, onTabBarHidden = { screenHidesTabBar = it })
+        }
+    }
+    if (showTabBar) {
+        ShellTabBarFade(Modifier.align(Alignment.BottomCenter))
+        AingTabBar(
+            selected = { tab -> destination?.hierarchy?.any { it.hasRoute(RoutePlans.graphOf(tab)::class) } == true },
+            badge = { tab -> phone.badges.badge(RouteTargets.tab(tab)) ?: 0 },
+            meFace = rememberMeTabFace(app),
+            onSelect = { tab ->
+                // 탭 막대도 떠나는 문을 지난다(아잉 큐브 방 — 손님은 뒤에서 나가고 방장은 묻는다). 고른 탭 다시 누르기는 그 화면에 머물러 떠나는 길이 아니다(ShellDepartureTest).
+                navigator.tapTab(tab, phone.router::departing) { phone.tabDidChange(RouteTargets.tab(tab)) }
+            },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
     // 확성기 배너 — 어느 탭이든 위에서 내려온다(iOS TabView .overlay(alignment: .top)). 카드만 손을 받는다.
     MegaphoneBannerOverlay(banner, modifier = Modifier.align(Alignment.TopCenter))
@@ -324,7 +344,7 @@ private fun SignedInTabs(onVisibleRoute: (AingRoute?) -> Unit, app: AppScreens) 
     // 〔판 14 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 어느 탭이든 탭 막대 위에서 한 번(4초 · 눌러 닫기).
     GroupDepartureNoticeOverlay(
         text = phone.groups.departureNotice,
-        tabBarShown = !hideTabBar,
+        tabBarShown = showTabBar,
         onDismiss = { phone.groups.dismissDepartureNotice(it) },
         modifier = Modifier.align(Alignment.BottomCenter),
     )

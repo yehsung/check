@@ -69,6 +69,12 @@ class AingColors private constructor(val isDark: Boolean) {
     val tabPill = c(AingPalette.tabPill)
     /** 안 고른 탭 글자 · 기호. */
     val tabInkOff = c(AingPalette.tabInkOff)
+    /** 안드로이드 떠 있는 탭 막대 면(C13 — 1차 흐림 없이 불투명 surface). 팔레트에 넣지 않고 기존 토큰으로 계산(TOKENS §6-3). */
+    val tabBar get() = surface
+    /** 탭 막대 테. */
+    val tabBarStroke get() = stroke
+    /** 탭 배지 링(놓인 면의 불투명 값 = 막대 면). */
+    val badgeRing get() = tabBar
 
     // 메달
     val gold = c(AingPalette.gold)

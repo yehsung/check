@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.nav.GameSection
+import com.yehsung.aingcheck.android.nav.LocalShellContentBottom
 import com.yehsung.aingcheck.android.routing.AingMiniGame
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
@@ -97,6 +98,7 @@ fun GamesHubRoute(
         onOpenGroup = { group -> open(Dest.GamesGroup(group.rawValue)) },
         onOpenShop = onOpenShop,
         modifier = modifier,
+        contentBottom = LocalShellContentBottom.current,
         bumpSoccer = bumpSoccer,
         tank = tank,
     )
@@ -128,6 +130,7 @@ fun GamesHubGroupRoute(
         onOpen = { destination -> GamesRoutes.destination(destination)?.let(open) },
         onBack = onBack,
         modifier = modifier,
+        contentBottom = LocalShellContentBottom.current,
         bumpSoccer = bumpSoccer,
         tank = tank,
     )

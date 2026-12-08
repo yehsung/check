@@ -30,7 +30,8 @@ object SfSymbols {
         // 〔WP-20 다시 뽑기 3〕 아이폰 e2d51ab4(CheckMobileKit/Me/MeAccountDeletionView — 소셜 계정 삭제의 본인 확인 줄)가 더한 기호 하나.
         // 안드로이드 삭제 화면은 같은 줄을 안내 띠(InlineNotice)로 그린다 — 새 벡터 없이 본인 확인 열쇠 그림으로 잇는다.
         "person.badge.key" to AppIcon.Key,
-        "trophy" to AppIcon.TrophyFill,
+        // 선꼴(12-08 새 디자인 탭 막대 C13 — 안 고른 탭 · 그룹 [순위] 단추). 앞에는 선꼴이 없어 채움으로 대신 그렸다.
+        "trophy" to AppIcon.Trophy,
         // 아잉 큐브(맥 판 화면 · 일일 미션 — main 0.3.69~0.3.71)가 더한 기호. 새 벡터 없이 가까운 기존 그림으로 잇는다(판 화면을 옮길 때 다시 본다).
         "arrow.down.app" to AppIcon.InstallDesktopFill,
         "arrow.down.right.and.arrow.up.left" to AppIcon.Remove,
@@ -140,6 +141,8 @@ object SfSymbols {
         "flag.checkered" to AppIcon.SportsScore,
         "flag.fill" to AppIcon.FlagFill,
         "flame.fill" to AppIcon.LocalFireDepartmentFill,
+        // 선꼴 — 새 디자인 탭 막대 안 고른 '게임' 칸(C13). 아이폰은 탭 기호를 고름에 따라 바꿔 끼울 때 쓴다([pendingSwift]).
+        "gamecontroller" to AppIcon.SportsEsports,
         "gamecontroller.fill" to AppIcon.SportsEsportsFill,
         "gauge.with.needle" to AppIcon.Speed,
         "gearshape" to AppIcon.Settings,
@@ -271,7 +274,7 @@ object SfSymbols {
      * Swift 쪽 게임 가지(맥 feat/aing-yut-tug · 아이폰 윷놀이 · 줄다리기 가지)에만 있고 이 가지의 Swift 원문(main 바탕)에는 아직 없는 이름 —
      * 안드로이드 화면이 먼저 쓴다. 가지를 합쳐 Swift 가 쓰기 시작하면 SfSymbolCoverageTest 가 이 목록에서 지우라고 빨개진다(목록이 낡지 않게).
      */
-    val pendingSwift: Set<String> = setOf("figure.strengthtraining.functional", "circle.grid.cross", "circle.grid.3x3")
+    val pendingSwift: Set<String> = setOf("figure.strengthtraining.functional", "circle.grid.cross", "circle.grid.3x3", "gamecontroller")
 
     fun icon(sfName: String): AppIcon? = toAppIcon[sfName]
 }

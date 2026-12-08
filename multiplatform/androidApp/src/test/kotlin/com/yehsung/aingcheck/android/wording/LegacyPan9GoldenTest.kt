@@ -57,10 +57,10 @@ class LegacyPan9GoldenTest {
     private companion object {
         /** 마지막으로 확인한 골든의 블롭 id — `git hash-object multiplatform/<경로>`(12-08 새 디자인 0단계. 그 전은 판 9 53052003). */
         val REVIEWED: Map<String, String> = mapOf(
-        "androidApp/snapshots/shell/tab-bar-dark-badges.png" to "b493217b564a5d2196ad9f122417f9f12a93a942",
-        "androidApp/snapshots/shell/tab-bar-dark-plain.png" to "07352f73ee3c26e3fa0c7743189e621d62b16d52",
-        "androidApp/snapshots/shell/tab-bar-light-badges.png" to "c0632c9a95467da5e478cc2755558d22e5b569cc",
-        "androidApp/snapshots/shell/tab-bar-light-plain.png" to "a1a215cc0903161efc2a82504636e213592d6048",
+        "androidApp/snapshots/shell/tab-bar-dark-badges.png" to "8b9d6347b7550848433b87c55c176544c8463f81",
+        "androidApp/snapshots/shell/tab-bar-dark-plain.png" to "62727f1edee4b18728a3988d543e5abc112601bc",
+        "androidApp/snapshots/shell/tab-bar-light-badges.png" to "380b158bb7a265b43c7a05222c7c29f3c15448a7",
+        "androidApp/snapshots/shell/tab-bar-light-plain.png" to "864afbba2f276fdca4323fb0f2cab7fd2fa0e53b",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-dark.png" to "3d1d5e9c9e808cb948b53292d4d4606bd330594b",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-light.png" to "0ebdee8e2fc20167856eff19e76196b5ecfd5f70",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-dark.png" to "93da29fdb487e97226b2b3d1614dadb7c336b2cb",

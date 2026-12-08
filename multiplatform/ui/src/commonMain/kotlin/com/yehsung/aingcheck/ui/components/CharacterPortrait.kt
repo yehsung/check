@@ -201,8 +201,17 @@ private fun PortraitBadgeView(badge: PortraitBadge, portraitSize: Dp, gapColor: 
  * 이 부품은 Icon 이 아니라 직접 그린다(틴트 없음 — iOS `.alwaysOriginal`). 링 2 · 틈 1.5 · 그림 88% 아래로 5%.
  */
 @Composable
-fun CharacterTabIcon(art: ImageBitmap?, mood: CharacterMood, modifier: Modifier = Modifier, framing: AvatarFraming = AvatarFraming.Identity) {
+fun CharacterTabIcon(
+    art: ImageBitmap?,
+    mood: CharacterMood,
+    modifier: Modifier = Modifier,
+    framing: AvatarFraming = AvatarFraming.Identity,
+    tabRing: TabFaceRing? = null,
+) {
     val colors = AingTheme.colors
+    // 탭 막대 '나' 칸(대표-12 ① #d_UZXsEuAZkARC): 고르면 라벤더 링 · 아니면 근무 중일 때만 민트 링 · 늘 얇은 테(stroke). null = 기분 링 그대로(갤러리 등).
+    val ringColor = if (tabRing == null) mood.ring?.dotColor(colors) else tabRing.color(mood, colors)
+    val edge = if (tabRing == null) null else colors.stroke
     Canvas(modifier.size(TAB_ICON_SIDE.dp).semantics { contentDescription = portraitDescription(mood) }) {
         val side = size.minDimension
         val ringW = 2f * density
@@ -217,8 +226,18 @@ fun CharacterTabIcon(art: ImageBitmap?, mood: CharacterMood, modifier: Modifier 
         clipPath(Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, innerR)) }) {
             drawArt(art, Offset(center.x - artSide / 2f, center.y - artSide / 2f + innerR * 2f * 0.05f + base * framing.offsetY), Size(artSide, artSide))
         }
-        val ring = mood.ring ?: return@Canvas
-        drawCircle(ring.dotColor(colors), radius = side / 2f - ringW / 2f, center = center, style = Stroke(width = ringW))
+        if (edge != null) drawCircle(edge, radius = innerR, center = center, style = Stroke(width = 1f * density))
+        val ring = ringColor ?: return@Canvas
+        drawCircle(ring, radius = side / 2f - ringW / 2f, center = center, style = Stroke(width = ringW))
+    }
+}
+
+/** 탭 막대 '나' 칸 링 규칙(대표-12 ① — 근무 중일 때만 민트 링 + 고르면 라벤더 링). */
+data class TabFaceRing(val selected: Boolean) {
+    fun color(mood: CharacterMood, colors: AingColors): Color? = when {
+        selected -> colors.accent
+        mood.ring == PresenceStatus.Working -> colors.workingDot
+        else -> null
     }
 }
 

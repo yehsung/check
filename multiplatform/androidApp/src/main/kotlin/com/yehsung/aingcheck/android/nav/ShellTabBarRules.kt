@@ -69,4 +69,12 @@ object ShellTabBarRules {
         val row = rows.firstOrNull { destination.hasRoute(it.route) } ?: return false
         return hidesTabBar(row.route, play)
     }
+
+    /**
+     * 〔새 디자인 C13〕 목록이 떠 있는 탭 막대 뒤로 지나가는 목적지 — 아래 여백 없이 그리고, 목록 끝 여백을 contentPadding 으로 받는다
+     * (NavGraph.LocalShellContentBottom). 단계마다 화면을 옮기며 늘린다(1단계: 게임 고르기 · 무리 격자). 여기 없는 화면은 막대 자리만큼 비우고 그린다.
+     */
+    val scrollsBehind: List<KClass<*>> = listOf(Dest.GamesHome::class, Dest.GamesGroup::class)
+
+    fun scrollsBehindTabBar(destination: NavDestination?): Boolean = destination != null && scrollsBehind.any { destination.hasRoute(it) }
 }

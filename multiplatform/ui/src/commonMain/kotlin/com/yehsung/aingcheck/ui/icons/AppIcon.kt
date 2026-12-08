@@ -151,6 +151,7 @@ import com.yehsung.aingcheck.ui.resources.ms_signal_wifi_bad
 import com.yehsung.aingcheck.ui.resources.ms_smartphone
 import com.yehsung.aingcheck.ui.resources.ms_speed
 import com.yehsung.aingcheck.ui.resources.ms_splitscreen_landscape_fill
+import com.yehsung.aingcheck.ui.resources.ms_sports_esports
 import com.yehsung.aingcheck.ui.resources.ms_sports_esports_fill
 import com.yehsung.aingcheck.ui.resources.ms_sports_score
 import com.yehsung.aingcheck.ui.resources.ms_star_fill
@@ -161,6 +162,7 @@ import com.yehsung.aingcheck.ui.resources.ms_target
 import com.yehsung.aingcheck.ui.resources.ms_timer
 import com.yehsung.aingcheck.ui.resources.ms_top_panel_open
 import com.yehsung.aingcheck.ui.resources.ms_touch_app_fill
+import com.yehsung.aingcheck.ui.resources.ms_trophy
 import com.yehsung.aingcheck.ui.resources.ms_trophy_fill
 import com.yehsung.aingcheck.ui.resources.ms_undo
 import com.yehsung.aingcheck.ui.resources.ms_verified_fill
@@ -332,6 +334,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
     Smartphone("smartphone", false),
     Speed("speed", false),
     SplitscreenLandscapeFill("splitscreen_landscape", true),
+    SportsEsports("sports_esports", false),
     SportsEsportsFill("sports_esports", true),
     SportsScore("sports_score", false),
     StarFill("star", true),
@@ -342,6 +345,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
     Timer("timer", false),
     TopPanelOpen("top_panel_open", false),
     TouchAppFill("touch_app", true),
+    Trophy("trophy", false),
     TrophyFill("trophy", true),
     Undo("undo", false),
     VerifiedFill("verified", true),
@@ -533,6 +537,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
             Smartphone -> Res.drawable.ms_smartphone
             Speed -> Res.drawable.ms_speed
             SplitscreenLandscapeFill -> Res.drawable.ms_splitscreen_landscape_fill
+            SportsEsports -> Res.drawable.ms_sports_esports
             SportsEsportsFill -> Res.drawable.ms_sports_esports_fill
             SportsScore -> Res.drawable.ms_sports_score
             StarFill -> Res.drawable.ms_star_fill
@@ -543,6 +548,7 @@ enum class AppIcon(val materialName: String, val filled: Boolean) {
             Timer -> Res.drawable.ms_timer
             TopPanelOpen -> Res.drawable.ms_top_panel_open
             TouchAppFill -> Res.drawable.ms_touch_app_fill
+            Trophy -> Res.drawable.ms_trophy
             TrophyFill -> Res.drawable.ms_trophy_fill
             Undo -> Res.drawable.ms_undo
             VerifiedFill -> Res.drawable.ms_verified_fill

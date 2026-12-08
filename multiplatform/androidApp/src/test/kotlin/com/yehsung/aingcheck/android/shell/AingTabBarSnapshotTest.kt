@@ -4,14 +4,13 @@
 // 어디서나 도는 구조 단언(자리표시 점 · M3 알약 · 아이콘을 대신하는 배지로 되돌리면 빨강):
 //  ① 기호 넷(지금 · 메시지 · 순위 · 게임)은 탭 색 잉크가 MIN_SYMBOL_PX 이상, 잉크 너비가 MIN_SYMBOL_WIDTH_DP 이상(10dp 점은 너비 20px · 약 270px)
 //  ② '나' 칸은 초상(서로 다른 색 MIN_FACE_COLORS 이상 — 단색 기호·점은 몇 가지뿐)
-//  ③ 고른 칸에 받침 알약 색(secondaryContainer)이 없다(가장자리 번짐 몇 px 말고 — MAX_STRAY_PILL_PX)
+//  ③ 고른 칸에만 받침 알약(tabPill — 새 디자인 C13)이 선다(MIN_PILL_PX 이상 · 안 고른 칸은 번짐 몇 px 말고 — MAX_STRAY_PILL_PX)
 //  ④ 배지는 기호 칸의 오른쪽 위에 얹히고(왼쪽 끝 > 기호 가운데, 위 끝 < 기호 위 끝) 기호 잉크는 그대로 남는다
 // 골든 대조는 기록 호스트(맥 arm64)에서만 — 기록은 AINGCHECK_SNAPSHOT_RECORD=1(그 실행은 실패로 끝난다). 증거 PNG 는 build/ 아래.
 package com.yehsung.aingcheck.android.shell
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.math.abs
+import androidx.compose.ui.graphics.compositeOver
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -57,10 +57,10 @@ class AingTabBarSnapshotTest {
         var pill = 0
         compose.setContent {
             AingTheme(dark = dark) {
-                val scheme = MaterialTheme.colorScheme
-                selectedInk = scheme.secondary.toArgb()
-                unselectedInk = scheme.onSurfaceVariant.toArgb()
-                pill = scheme.secondaryContainer.toArgb()
+                val c = AingTheme.colors
+                selectedInk = c.accent.toArgb()
+                unselectedInk = shellTabInkOff().toArgb()
+                pill = c.tabPill.compositeOver(c.tabBar).toArgb()
                 AingTabBar(
                     selected = { it == SELECTED },
                     badge = { if (badges) BADGES[it] ?: 0 else 0 },
@@ -89,9 +89,14 @@ class AingTabBarSnapshotTest {
         }
 
         val selectedItem = pixels(compose.onNodeWithTag(ShellTabTags.tab(SELECTED)).captureToImage())
-        // 알약이 서면 칸 하나가 수천 px 이다. 라벤더 기호 가장자리 안티앨리어싱이 우연히 받침 색(accentTint 를 면에 겹친 값)과 같은 몇 px 은 센다(12-08 실측 2~3px).
-        val pillPx = selectedItem.argb.count { it == pill }
-        assertTrue("$name 고른 칸에 받침 알약(M3 indicator)이 있다($pillPx px)", pillPx < MAX_STRAY_PILL_PX)
+        // 새 디자인 C13: 고른 칸 뒤에 tabPill 알약이 선다(칸 하나가 수천 px). 안 고른 칸에는 없다(가장자리 번짐 몇 px 말고).
+        // 다크 알약은 흰 12% 를 면에 겹친 값 — 래스터 반올림이 compositeOver 와 한 단계 다를 수 있어 채널 차 2 까지 같은 색으로 센다.
+        val pillPx = selectedItem.argb.count { channelDelta(it, pill) <= PILL_CHANNEL_DELTA }
+        assertTrue("$name 고른 칸에 받침 알약(tabPill)이 없다($pillPx px)", pillPx >= MIN_PILL_PX)
+        for (tab in AingTab.entries - SELECTED) {
+            val stray = pixels(compose.onNodeWithTag(ShellTabTags.tab(tab)).captureToImage()).argb.count { channelDelta(it, pill) <= PILL_CHANNEL_DELTA }
+            assertTrue("$name 안 고른 칸(${tab.title})에 알약 색이 있다($stray px)", stray < MAX_STRAY_PILL_PX)
+        }
 
         for (tab in AingTab.entries) {
             val nodes = compose.onAllNodesWithTag(ShellTabTags.badge(tab), useUnmergedTree = true).fetchSemanticsNodes()
@@ -178,9 +183,12 @@ class AingTabBarSnapshotTest {
         val BADGES = mapOf(AingTab.MESSAGES to 3, AingTab.GAMES to 12, AingTab.ME to 1)
 
         /** 24dp 채움 기호의 잉크(xhdpi). 10dp 점은 안쪽 약 270px · 너비 20px 이라 둘 다 못 넘는다. */
-        const val MIN_SYMBOL_PX = 400
+        // 새 디자인 C13 안 고른 칸은 선꼴 기호(채움꼴보다 잉크가 적다 — 실측 최소 314px: 배지가 겹친 '게임'). 자리표시 점(약 268px)은 아래 너비 단언이 가른다.
+        const val MIN_SYMBOL_PX = 300
         /** 받침 알약 색과 우연히 같은 가장자리 번짐 px 상한(알약은 64×32dp = 수천 px). */
         const val MAX_STRAY_PILL_PX = 40
+        const val MIN_PILL_PX = 1500
+        const val PILL_CHANNEL_DELTA = 2
         const val MIN_SYMBOL_WIDTH_DP = 16f
         const val MIN_FACE_COLORS = 40
         const val MIN_BADGE_RED_PX = 300

@@ -23,6 +23,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.compositeOver
+import com.yehsung.aingcheck.ui.theme.AingColors
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -42,11 +45,14 @@ class ShellTabColorsTest {
 
     @Test
     @Config(qualifiers = "+notnight")
-    fun lightTabBarPaintsOnlyTheSelectedTabLavender() = check("라이트", selectedInk = 0xFF6346C4.toInt(), unselectedInk = 0xFF686471.toInt())
+    fun lightTabBarPaintsOnlyTheSelectedTabLavender() = check("라이트", selectedInk = inks(dark = false).first, unselectedInk = inks(dark = false).second)
 
     @Test
     @Config(qualifiers = "+night")
-    fun darkTabBarPaintsOnlyTheSelectedTabLavender() = check("다크", selectedInk = 0xFFC9B8FF.toInt(), unselectedInk = 0xFFA5A6A9.toInt())
+    fun darkTabBarPaintsOnlyTheSelectedTabLavender() = check("다크", selectedInk = inks(dark = true).first, unselectedInk = inks(dark = true).second)
+
+    /** 새 디자인 C13: 고른 탭 = accent(라이트 #6346C4 · 다크 #C9B8FF), 안 고른 탭 = tabInkOff 를 막대 면(surface)에 겹친 불투명 회색(셸이 그 값 하나로 칠한다). */
+    private fun inks(dark: Boolean): Pair<Int, Int> = AingColors.of(dark).let { it.accent.toArgb() to it.tabInkOff.compositeOver(it.tabBar).toArgb() }
 
     private fun check(mode: String, selectedInk: Int, unselectedInk: Int) {
         ActivityScenario.launch(MainActivity::class.java).use {
@@ -101,14 +107,14 @@ class ShellTabColorsTest {
     private fun hex(argb: Int) = (argb.toLong() and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
 
     private companion object {
-        /** 무채색 경계: 막대 면(다크 #282A33 = 12 · 라이트 #F8F6FC = 6)·회색 기호(#A5A6A9 = 4 · #686471 = 13)는 아래, 라벤더 기호(#C9B8FF 71 · #6346C4 126)는 위. */
+        /** 무채색 경계: 막대 면(다크 #282A33 = 12 · 라이트 #FFFFFF = 0)·고른 알약(라이트 #E4DCF6 = 26)·회색 기호(tabInkOff 겹침 — 라이트 약 11)는 아래, 라벤더 기호(#C9B8FF 71 · #6346C4 126)는 위. */
         const val COLORED_CHROMA = 48
 
         /**
-         * 24dp 채움 기호(Material Symbols)의 위 절반 잉크 — 실측 최소 544px('나' 사람 기호), 최대 1010px('지금' 시계).
+         * 25dp 기호(Material Symbols)의 위 절반 잉크 — 고른 칸 채움꼴 실측 1069px('지금' 시계), 안 고른 칸 선꼴(새 디자인 C13) 실측 최소 372px('순위' 트로피).
          * 예전 자리표시 점(10dp — 안쪽 268px)은 못 넘는다(8b shell: 점으로 되돌리면 빨강).
          */
-        const val MIN_SYMBOL_PIXELS = 400
+        const val MIN_SYMBOL_PIXELS = 320
 
         /** 고른 탭 이름('지금') 글자 가운데 잉크 그대로인 픽셀(실측 약 180px). */
         const val MIN_LABEL_PIXELS = 60

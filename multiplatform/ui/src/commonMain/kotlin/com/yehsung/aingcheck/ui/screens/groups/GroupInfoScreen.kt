@@ -20,6 +20,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -29,6 +30,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
+import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
 import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
 import com.yehsung.aingcheck.core.stores.groups.GroupPrefField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
@@ -41,6 +43,7 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.InsetGroup
 import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 
 /**
  * 상세 화면이 여는 곳. [chatEntry] 는 [대화방 n] 단추 자리(WP-12) — 조립이 `TeamChatEntryButton(app.phone.teamChat, teamId) { open(Dest.TeamChat(teamId)) }`
@@ -63,11 +66,25 @@ class GroupInfoActions(
  * 운영자 관리 그룹(소마)은 읽기만 — 초대 · 요청 줄 없이 안내 한 줄.
  */
 @Composable
-fun GroupInfoScreen(store: GroupSettingsStore, actions: GroupInfoActions, modifier: Modifier = Modifier, scrollable: Boolean = true) {
+fun GroupInfoScreen(
+    store: GroupSettingsStore,
+    actions: GroupInfoActions,
+    modifier: Modifier = Modifier,
+    scrollable: Boolean = true,
+    /**
+     * 〔새 디자인 2단계 · 그룹 화면〕 이번 주 순위 · 그룹 평균 · 무대의 재료 — 그룹원 화면과 같은 `team_status_board` 스토어([GroupHomeRules]).
+     * null 이면(시험 · 미리보기) 순위 · 평균 · 무대 없이 그린다(서버를 부르지 않는다).
+     */
+    board: GroupMembersStore? = null,
+    /** 순위 줄을 누르면 그 사람 프로필(그룹원 화면과 같은 길). null 이면 누를 수 없는 줄. */
+    profile: PersonProfileDeps? = null,
+) {
     val colors = AingTheme.colors
     val gate = rememberServerGate(store.groups)
     val summary = store.summary
     val permissions = store.permissions(gate)
+    // 그룹원 화면과 같은 때 받는다(인원 · 역할이 바뀌면 다시) — 화면에 돌아올 때마다 새로.
+    if (board != null) LaunchedEffect(board, summary?.memberCount, summary?.role) { board.load() }
     Column(modifier.fillMaxSize().background(colors.background).testTag(GroupManageTags.INFO)) {
         GroupTopBar(GroupManageText.displayName(store.name), actions.onBack) {
             IconButton(

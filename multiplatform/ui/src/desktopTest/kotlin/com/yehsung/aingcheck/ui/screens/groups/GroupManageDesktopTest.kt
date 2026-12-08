@@ -588,6 +588,38 @@ class GroupManageDesktopTest {
         assertEquals(listOf(com.yehsung.aingcheck.core.stores.groups.GroupMemberAction.Kick), members.actionsFor(members.members.single { it.userId == "u-3" }))
     }
 
+    /**
+     * 〔새 디자인 2단계 · 그룹 화면〕 없으면: 그룹 화면이 순위 · 그룹 평균 · 무대를 그리려고 board 를 여러 번 읽거나(인원 · 역할이 그대로인데),
+     * board 를 넘기지 않은 화면(시험 · 미리보기)이 서버를 부른다. 그룹원 화면과 같은 스토어 · 같은 때 — 한 번만.
+     */
+    @Test
+    fun infoReadsTheBoardOnceOnlyWhenGiven() = runTest {
+        val r = rig(Row(role = "member")) { req ->
+            if (req.rpcName == "team_status_board") {
+                """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":2,"my_role":"member","week_seconds_total":7200},"members":[""" +
+                    boardRow(me, "나", "member", suspended = null, visible = true) + "," + boardRow("u-2", "민트", "member", suspended = null, visible = true) + "]}"
+            } else {
+                null
+            }
+        }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, info(r), scrollable = false) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertEquals(emptyList(), r.h.groupCalls(), "board 를 넘기지 않으면 부르지 않는다")
+        val board = GroupMembersStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, info(r), scrollable = false, board = board) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertEquals(listOf("team_status_board"), r.h.groupCalls())
+        assertEquals(listOf(me, "u-2"), board.members.map { it.userId })
+        assertEquals(7200L, board.weekSecondsTotal, "그룹 평균의 서버 합(team.week_seconds_total)")
+    }
+
     /** 없으면: 코드를 바꾼 뒤 시트가 옛 코드 · 횟수를 그대로 보이거나, 새 링크를 받으려 team_mine 을 또 읽는다(계약 §13-7 — 답에 invite). */
     @Test
     fun inviteSheetShowsRotatedInviteWithoutTeamMine() = runTest {

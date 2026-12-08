@@ -78,6 +78,8 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
         GroupGoneEffect(store, closeWhenOnTop(entry, deps.back))
         // 〔판 13 · 그룹 사진〕 큰 표지를 누르면 사진 고르기 → 자르기(칸 조건 · 단추 조건은 화면이 본다 — 스위치가 꺼지면 누를 수 없다).
         val pickPhoto = rememberGroupPhotoEditor(store)
+        // 〔새 디자인 2단계 · 그룹 화면〕 이번 주 순위 · 그룹 평균 · 무대 = 그룹원 화면과 같은 team_status_board 스토어(이 화면에서 한 번 받는다).
+        val board = rememberGroupStore(groups, teamId, ::GroupMembersStore)
         GroupInfoScreen(
             store,
             GroupInfoActions(
@@ -90,6 +92,8 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
                 chatEntry = { TeamChatEntryButton(app.phone.teamChat, teamId) { deps.open(Dest.TeamChat(teamId)) } },
                 pickGroupPhoto = pickPhoto,
             ),
+            board = board,
+            profile = deps.profile,
         )
     }
     shellScreen<Dest.GroupSettings> { entry ->

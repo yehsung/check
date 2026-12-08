@@ -625,13 +625,13 @@ struct TankMacStoreTests {
     func groupLock() {
         let store = tkStore(host: "tank-lock.test")
         #expect(store.miniGameBlockReason(.tank) == nil && store.miniGameLockedKinds.isEmpty)
-        store.miniGameBlockedGames = [GroupGameBlockRow(key: "bump_soccer", teamNames: ["소마"])]
+        store.miniGameBlockedGames = [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamNames: ["소마"])]
         #expect(store.miniGameBlockReason(.tank) == nil, "다른 게임 키로 탱크가 잠겼다")
-        store.miniGameBlockedGames = [GroupGameBlockRow(key: GroupGameBlock.tankKey, teamIds: ["t1", "t2"], teamNames: ["소마", nil])]
-        #expect(store.miniGameBlockReason(.tank) == "소마 외 1 그룹이 막아 둔 게임이에요")
+        store.miniGameBlockedGames = [GroupBlockedGame(key: GameBlockKey.tank, teamIds: ["t1", "t2"], teamNames: ["소마", nil])]
+        #expect(store.miniGameBlockReason(.tank) == "소마 그룹 외 1곳이 막아 둔 게임이에요")
         #expect(store.miniGameLockedKinds == [.tank])
-        #expect(store.miniGameBlockReason(.flappy) == nil, "서버를 거치는 앞 넷은 이 자리로 잠그지 않는다")
-        #expect(GroupGameBlock.tankKey == "tank" && MiniGameKind.tank.groupBlockKey == "tank" && MiniGameKind.crossy.groupBlockKey == nil)
+        #expect(store.miniGameBlockReason(.flappy) == nil, "막지 않은 게임이 잠겼다")
+        #expect(GameBlockKey.tank == "tank" && MiniGameKind.tank.rawValue == GameBlockKey.tank)
         store.signOut(notifyServer: false)
         #expect(store.miniGameBlockedGames == nil && store.miniGameLockedKinds.isEmpty, "로그아웃 뒤에도 전 계정 그룹의 잠금이 남았다")
     }
@@ -913,7 +913,7 @@ struct TankMacRenderTests {
         _ = try Self.render("07-paused") { Self.window(Self.store("pause"), scheme: $0, pause: .paused, screen: play) }
         // 8 그룹 잠금(사이드바 자물쇠 · 시작 카드 막힘).
         let lockStore = Self.store("lock")
-        lockStore.miniGameBlockedGames = [GroupGameBlockRow(key: GroupGameBlock.tankKey, teamNames: ["소마"])]
+        lockStore.miniGameBlockedGames = [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])]
         let locked = try Self.render("08-group-lock") { Self.window(lockStore, scheme: $0) }
         // 9 순위 덮개(상태 칸 [순위 보기 ›]).
         _ = try Self.render("09-rank-sheet") { Self.window(Self.store("ranks"), scheme: $0, pause: .paused, screen: play, ranks: true) }

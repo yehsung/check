@@ -30,9 +30,10 @@ extension WorkTimerStore {
         tankCheckpointRevision &+= 1
     }
 
-    /// 이 게임을 그룹이 막았으면 한 줄 까닭(그룹 막기 대상이 아니거나 막히지 않았으면 nil).
+    /// 이 게임을 그룹이 막았으면 한 줄 까닭(막히지 않았으면 nil). 공용 GGL 코어 한 값(`GameBlocks` — 키는 `MiniGameKind.rawValue` = §2 키)
+    /// · 까닭 글은 `GameBlockText.reason`(세 기기 같은 글).
     func miniGameBlockReason(_ kind: MiniGameKind) -> String? {
-        kind.groupBlockReason(in: miniGameBlockedGames)
+        GameBlocks.of(switchOn: true, rows: miniGameBlockedGames).reason(kind.rawValue)
     }
 
     /// 사이드바 자물쇠 칸들.

@@ -2335,7 +2335,7 @@ struct MiniGameSidebarCell: View {
         .disabled(!isEnabled)
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(isLocked ? kind.title + " — " + GroupGameBlock.lockedAccessibility : kind.title)
+        .accessibilityLabel(isLocked ? kind.title + " — " + GameBlockText.lockedBadge : kind.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

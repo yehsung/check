@@ -31,6 +31,9 @@ object SessionPrefsKeys {
     /** 마지막 기기 등록에 실은 값의 서명(빌드·푸시 토큰이 바뀌면 스로틀을 무시하고 다시 보낸다). */
     const val deviceRegisteredSignature: String = "aingcheck.device.registeredSignature"
 
+    /** 〔판 14 · A45〕 마지막으로 서버에 적은 기기 값(이름 · 모델 · 판)의 서명 — 바뀌었을 때만 device_describe 를 다시 부른다. */
+    const val deviceDescribedSignature: String = "aingcheck.device.describedSignature"
+
     /** 마지막으로 받은 FCM 토큰(Swift `apnsToken` 자리). 기기 값이라 로그아웃해도 남긴다. */
     const val pushToken: String = "aingcheck.push.fcmToken"
 

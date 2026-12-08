@@ -165,6 +165,23 @@ class ScreenSnapshotDesktopTest {
     @Test fun feedbackThreadLight() = feedbackThread(false)
     @Test fun feedbackThreadDark() = feedbackThread(true)
 
+    /**
+     * 〔판 14 · A45〕 설정 > 로그인한 기기: 이 폰(이 기기 · 알림 받음 · [로그아웃]) · 맥([빼기]) · 이름 없는 아이폰('아이폰' · 알림 받음 · 로그아웃됨 · [빼기]).
+     * 기준선 = 아이폰을 뺀 뒤(줄 하나가 빠진다). 어두운 · 밝은 모드는 색만 다르다(#r_HxsSbcUerv2o).
+     */
+    private fun signedInDevices(dark: Boolean) {
+        val three = ScreenScenes.me(myDevices = ScreenScenes.A45_DEVICES)
+        val two = ScreenScenes.me(myDevices = ScreenScenes.A45_DEVICES_TWO)
+        check(
+            "screens/settingscommon", "a45-signed-in-devices-${theme(dark)}", DEVICES_H,
+            scene(dark, DEVICES_H) { SignedInDevicesScene(three, it) },
+            scene(dark, DEVICES_H) { SignedInDevicesScene(two, it) },
+        )
+    }
+
+    @Test fun signedInDevicesLight() = signedInDevices(false)
+    @Test fun signedInDevicesDark() = signedInDevices(true)
+
     /** 차단한 사람 두 명. 기준선 = 한 명(줄 하나가 빠진다). */
     @Test
     fun blockedPeopleLight() {
@@ -259,6 +276,7 @@ class ScreenSnapshotDesktopTest {
         const val PROFILE_H = 940
         const val FEEDBACK_H = 1000
         const val BLOCKED_H = 300
+        const val DEVICES_H = 420
         const val PRIMER_H = 820
     }
 }

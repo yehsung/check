@@ -155,6 +155,8 @@ data class RegisterDeviceResponse(
     @SerialName("status") val status: String? = null,
     @SerialName("device_id") val deviceId: String? = null,
     @SerialName("push_prefs") val pushPrefs: PushPrefs? = null,
+    /** 〔판 14 · A45〕 `unauthorized` 의 까닭 — `device_removed`(다른 기기에서 이 설치를 뺐음) · `session_ended`(이 로그인이 이미 끝남). */
+    @SerialName("reason") val reason: String? = null,
 )
 
 @Serializable

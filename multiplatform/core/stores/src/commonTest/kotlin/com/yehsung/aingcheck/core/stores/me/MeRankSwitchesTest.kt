@@ -72,6 +72,8 @@ class MeRankSwitchesTest {
             else Reply.Json("""[{"token_usage_public":true,"token_usage_collect":true,"focus_mode":false}]""")
         r.path == "/rest/v1/profiles" && r.method == "PATCH" -> Reply.Json("", 204)
         r.rpcName == "my_team_invite_code" -> Reply.Json("""[{"invite_code":"ABCD1234"}]""")
+        // 〔판 14 · A45〕 설정을 열면 '로그인한 기기' 메뉴를 세울지 한 번 묻는다(이 시험은 보지 않는다 — 함수 없는 서버로).
+        r.rpcName == "my_devices" -> Reply.Json("""{"code":"PGRST202","message":"Could not find the function"}""", 404)
         else -> null
     }
 

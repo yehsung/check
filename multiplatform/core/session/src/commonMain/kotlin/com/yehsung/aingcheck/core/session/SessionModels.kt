@@ -221,6 +221,12 @@ object SessionText {
     const val signInFailed: String = "로그인 실패"
     const val signInAgain: String = "다시 로그인 필요"
 
+    /** 〔판 14 · A45〕 다른 기기의 '로그인한 기기'에서 이 기기를 뺐다(등록 응답 `reason: device_removed`). */
+    const val deviceRemovedElsewhere: String = "다른 기기에서 이 기기를 뺐어요"
+
+    /** 〔판 14 · A45〕 서버가 이 로그인이 이미 끝났다고 했다(`session_ended` — 비밀번호 바꿈 · 다른 곳에서 끊김 등). */
+    const val sessionEnded: String = "로그인이 끝났어요. 다시 로그인해 주세요."
+
     /** 탭 공용 연결 안내(Swift `MobileLoadText.checkConnection` 과 같은 글자 — 로그인·가입·재설정·팀 칸이 이 한 곳을 쓴다). */
     const val network: String = "연결을 확인하고 다시 시도해 주세요"
 

@@ -14,6 +14,7 @@ import com.yehsung.aingcheck.core.net.SocialAccountProviders
 import com.yehsung.aingcheck.core.net.SocialProvider
 import com.yehsung.aingcheck.core.net.SupabaseWorkService
 import com.yehsung.aingcheck.core.net.deleteAvatarIfAny
+import com.yehsung.aingcheck.core.net.describeDevice
 import com.yehsung.aingcheck.core.net.deleteFolderAvatarIfAny
 import com.yehsung.aingcheck.core.net.deleteMyAccount
 import com.yehsung.aingcheck.core.net.discardReauthAccount
@@ -50,6 +51,9 @@ import com.yehsung.aingcheck.core.wire.SupabaseSession
 import com.yehsung.aingcheck.core.wire.SupabaseWorkServiceError
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
+import com.yehsung.aingcheck.core.wire.models.DeviceDescribeOutcome
+import com.yehsung.aingcheck.core.wire.models.DeviceDescription
+import com.yehsung.aingcheck.core.wire.models.SignedInDeviceRules
 import com.yehsung.aingcheck.core.wire.models.AppBootstrapRequest
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
 import com.yehsung.aingcheck.core.wire.models.GroupInvite
@@ -192,6 +196,12 @@ class SessionStore(
 
     /** 토큰이 갱신된 순간(어느 경로든). 실시간 러너가 채널에 새 토큰을 민다. */
     var onAccessTokenChanged: ((String) -> Unit)? = null
+
+    /**
+     * 〔판 14 · A45〕 운영체제가 주는 이 기기 값(이름 · 모델 · 판 — 앱 조립이 넣는다: Android `Settings.Global.DEVICE_NAME` · `Build.MODEL` ·
+     * `Build.VERSION.RELEASE`). null 이면 device_describe 를 부르지 않는다(Windows · 시험 기본). 못 얻은 칸은 null — 지어내지 않는다.
+     */
+    var deviceDescriber: (() -> DeviceDescription)? = null
 
     /**
      * 로컬 사용자 데이터를 지운 직후(로그아웃 · 만료 · 삭제). Swift 는 여기서 위젯 스냅숏을 지우고 타임라인을 새로 그렸다 —
@@ -406,7 +416,21 @@ class SessionStore(
      * 서버 정리는 **장부에 먼저 적고** 갚는다: access token 이 만료됐으면(401) 장부의 refresh token 으로 한 번 갱신해 다시 부르고,
      * 오프라인·5xx 면 장부에 남겨 다음 실행·포그라운드·로그인 때 다시 한다.
      */
-    suspend fun signOut() {
+    suspend fun signOut() = signOutWith(notice = null)
+
+    /**
+     * 〔판 14 · A45〕 서버가 이 기기의 로그인이 끝났다고 했다(넷 중 하나 — `my_devices` · `device_remove` · `device_describe` 의 `session_ended`,
+     * 등록의 `unauthorized` + `reason`). 계약 '앱 몫 4': **보통 로그아웃 길**(장부 — `unregister_device` → `logout?scope=local`)을 그대로 타고
+     * 로그인 화면에 한 줄을 남긴다. 치명 만료 길([expireSession])은 기기 줄을 안 지우므로 쓰지 않는다.
+     */
+    suspend fun endSessionByServer(removedElsewhere: Boolean, expectedGeneration: Int? = null) {
+        if (_session.value == null) return
+        // 응답을 받은 뒤 그 사이에 로그아웃 → 다시 로그인했으면 새 로그인을 끝내지 않는다.
+        if (expectedGeneration != null && expectedGeneration != generation) return
+        signOutWith(if (removedElsewhere) SessionText.deviceRemovedElsewhere else SessionText.sessionEnded)
+    }
+
+    private suspend fun signOutWith(notice: String?) {
         val current = _session.value
         if (current == null) {
             _phase.value = SessionPhase.SignedOut
@@ -420,6 +444,8 @@ class SessionStore(
             createdAt = clock.now().timeIntervalSince1970,
         )
         endSession(cleanup)
+        // 화면이 로그인 화면으로 바뀌는 그 순간부터 까닭이 보이게 — 서버 정리를 기다리기 전에 적는다(endSession 이 지운 뒤).
+        if (notice != null) _notice.value = notice
         settleSignOutCleanup()?.join()
     }
 
@@ -817,6 +843,9 @@ class SessionStore(
     private fun installationID(): String? =
         confirmedInstallationID ?: installationIdentity.installationId()?.also { confirmedInstallationID = it }
 
+    /** 〔판 14 · A45〕 '로그인한 기기' 목록 · 빼기가 보내는 이 기기 설치 id(등록에 쓰는 그 값 — 확인 못 하면 null). */
+    fun currentInstallationID(): String? = installationID()
+
     private suspend fun performDeviceRegistration(reason: DeviceRegistrationReason) {
         val current = _session.value ?: return
         val installationID = installationID() ?: return
@@ -850,10 +879,39 @@ class SessionStore(
                 prefs.putString(SessionPrefsKeys.deviceRegisteredAt, now.timeIntervalSince1970.toString())
                 prefs.putString(SessionPrefsKeys.deviceRegisteredSignature, signature)
                 response.pushPrefs?.let { _pushPrefs.value = it }
+                describeDeviceIfChanged(current.userID, installationID, startGeneration)
+            } else if (response.status == "unauthorized" && response.reason in SERVER_ENDED_REASONS) {
+                // 〔판 14 · A45〕 다른 기기에서 이 설치를 뺐거나 이 로그인이 이미 끝났다 — 보통 로그아웃 길로(등록 작업 밖에서: 끝내기가 이 작업을 취소한다).
+                val removed = response.reason == "device_removed"
+                scope.launch { endSessionByServer(removedElsewhere = removed, expectedGeneration = startGeneration) }
             }
         } catch (error: Throwable) {
             rethrowIfOwnCancellation(error)
             // 함수가 없는 서버(PGRST202)·`invalid`·일시 실패는 조용히 — 다음 포그라운드가 다시 시도한다(스탬프를 안 찍었으므로).
+        }
+    }
+
+    /**
+     * 〔판 14 · A45〕 등록 `ok` 뒤 이 기기 값(이름 · 모델 · 운영체제 판)을 적는다 — **값이 바뀌었을 때만**(사람 · 설치 · 세 값의 서명).
+     * `not_found`(등록 줄 없음)면 다음 등록 뒤 다시. `invalid` 면 같은 값을 다시 보내지 않게 서명을 남긴다. `session_ended` 면 앱 몫 4.
+     * 실패(망 · 되돌린 서버)는 조용히 — 다음 등록이 다시 시도한다.
+     */
+    private suspend fun describeDeviceIfChanged(userID: String, installationID: String, startGeneration: Int) {
+        val describer = deviceDescriber ?: return
+        val description = SignedInDeviceRules.sanitized(runCatching { describer() }.getOrNull() ?: return)
+        val signature = listOf(userID, installationID, description.name ?: "-", description.model ?: "-", description.osVersion ?: "-").joinToString("|")
+        if (prefs.getString(SessionPrefsKeys.deviceDescribedSignature) == signature) return
+        val outcome = try {
+            withSessionRetry { s -> service.describeDevice(s.accessToken, installationID, description) }
+        } catch (error: Throwable) {
+            rethrowIfOwnCancellation(error)
+            return
+        }
+        if (startGeneration != generation) return
+        when (outcome) {
+            DeviceDescribeOutcome.Ok, DeviceDescribeOutcome.Invalid -> prefs.putString(SessionPrefsKeys.deviceDescribedSignature, signature)
+            DeviceDescribeOutcome.SessionEnded -> scope.launch { endSessionByServer(removedElsewhere = false, expectedGeneration = startGeneration) }
+            DeviceDescribeOutcome.NotFound, DeviceDescribeOutcome.Unauthorized, is DeviceDescribeOutcome.Unknown -> Unit
         }
     }
 
@@ -1353,5 +1411,8 @@ class SessionStore(
 
         /** 토큰을 지운 뒤 아직 `unregister_device` 를 못 한 표식(기기 값 — 사용자 칸이 아니다). */
         const val PUSH_TOKEN_DROP_PENDING: String = "aingcheck.push.tokenDropPending"
+
+        /** 〔판 14 · A45〕 등록 `unauthorized` 의 까닭 가운데 '이 기기 로그인이 끝났다'인 둘 — 보통 로그아웃 길로 끝낸다. */
+        val SERVER_ENDED_REASONS: Set<String?> = setOf("device_removed", "session_ended")
     }
 }

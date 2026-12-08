@@ -3,6 +3,7 @@ package com.yehsung.aingcheck.testkit.dump
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -20,10 +21,19 @@ object GoldenAndroidAhead {
      */
     private fun isDailyMission(o: JsonObject): Boolean = "game" in o && "row" in o
 
-    /** 덤프 나무에서 [keys] 칸 · 일일 미션 줄의 `blocked` 를 뺀다(다른 칸 · 순서는 그대로). */
+    /**
+     * 〔판 14 · A45 로그인한 기기〕 기기 등록 응답(`RegisterDeviceResponse` — `deviceId` · `pushPrefs` · `status` 가 함께 있는 칸)의 `reason`
+     * (`unauthorized` 의 까닭 `device_removed` · `session_ended`). 안드로이드가 먼저 읽는다. 흔한 이름이라 이 꼴의 칸에서, **값이 null 일 때만** 뺀다
+     * (값이 있으면 그대로 대조 — Swift 골든에 칸이 생기면 걷는다).
+     */
+    private fun isRegisterDevice(o: JsonObject): Boolean = "deviceId" in o && "pushPrefs" in o && "status" in o
+
+    /** 덤프 나무에서 [keys] 칸 · 일일 미션 줄의 `blocked` · 기기 등록 응답의 빈 `reason` 을 뺀다(다른 칸 · 순서는 그대로). */
     fun strip(e: JsonElement): JsonElement = when (e) {
         is JsonObject -> JsonObject(
-            e.filterKeys { it !in keys && !(it == "blocked" && isDailyMission(e)) }.mapValues { (_, v) -> strip(v) },
+            e.filter { (k, v) ->
+                k !in keys && !(k == "blocked" && isDailyMission(e)) && !(k == "reason" && v is JsonNull && isRegisterDevice(e))
+            }.mapValues { (_, v) -> strip(v) },
         )
         is JsonArray -> JsonArray(e.map(::strip))
         else -> e

@@ -65,6 +65,8 @@ fun SettingsRouteScreen(
     openAccountDeletion: () -> Unit,
     modifier: Modifier = Modifier,
     messages: MessagesStore? = null,
+    /** 〔판 14 · A45〕 '로그인한 기기' 화면 열기. */
+    openSignedInDevices: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -114,10 +116,12 @@ fun SettingsRouteScreen(
     // Kotlin 은 지역 이름(매개변수)을 먼저 풀어 실제로는 재귀가 아니다(결함 심기로 같은 이름으로 되돌려도 시험 초록 — 동치 확인). 읽기 쉬우라고 가른다.
     val goBlockedPeople = openBlockedPeople
     val goAccountDeletion = openAccountDeletion
+    val goSignedInDevices = openSignedInDevices
     val actions = remember(store) {
         object : SettingsActions {
             override fun openBlockedPeople() = goBlockedPeople()
             override fun openAccountDeletion() = goAccountDeletion()
+            override fun openSignedInDevices() = goSignedInDevices()
             override fun confirmSignOut() {
                 confirmingSignOut = true
             }

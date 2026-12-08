@@ -121,6 +121,11 @@ class PhoneEnvironment(
      * 대체 길(DB 보고만)로 돌고 상대 반투명 그림자는 안 보인다. 기본(null 함수)은 프레임 없음.
      */
     val frameSocketFactory: (() -> BroadcastFrameSocket?)? = null,
+    /**
+     * 〔판 14 · A45〕 운영체제가 주는 이 기기 이름 · 모델 · 판(등록 `ok` 뒤 device_describe). null 이면 보내지 않는다(시험 기본).
+     * 못 얻은 칸은 null — 지어내지 않는다(대표 #d_z4QSuTzlzLFN "기기 이름은 기기에 설정된 이름 그대로").
+     */
+    val deviceDescriber: (() -> com.yehsung.aingcheck.core.wire.models.DeviceDescription)? = null,
 )
 
 /**
@@ -243,6 +248,7 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             instanceGuard = env.instanceGuard,
             parentScope = scope,
         )
+        session.deviceDescriber = env.deviceDescriber
         realtime = PhoneRealtimeRunner(env.service, env.realtimeTransport, env.clock, scope, runsTimers = env.runsTimers)
         realtime.attach(session)
         widgets = WidgetSnapshotWriter(env.widgetFile, env.clock, scope, env.reloadWidgetTimelines)

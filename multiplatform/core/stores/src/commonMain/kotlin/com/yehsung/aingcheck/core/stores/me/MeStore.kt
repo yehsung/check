@@ -460,6 +460,25 @@ class MeStore(
     var feedbackFollowUpNotices by mutableStateOf<Map<String, String>>(emptyMap())
         internal set
 
+    // 로그인한 기기(판 14 · A45 — MeStoreSignedInDevices.kt). null = 아직 모름 → 설정 메뉴를 숨긴다(되돌린 서버 · 망 실패도 숨김).
+    /** 이 계정으로 로그인한 기기 줄(my_devices). */
+    var signedInDevices by mutableStateOf<List<com.yehsung.aingcheck.core.wire.models.SignedInDevice>?>(null)
+        internal set
+    var signedInDevicesLoading by mutableStateOf(false)
+        internal set
+    /** 마지막 읽기가 실패했다(서 있던 목록은 그대로 둔다). */
+    var signedInDevicesLoadFailed by mutableStateOf(false)
+        internal set
+    /** 서버에 함수가 없다(PGRST202 · 404 — 되돌린 서버) → 메뉴를 숨긴다. */
+    var signedInDevicesMissing by mutableStateOf(false)
+        internal set
+    /** 빼는 중인 줄 id. */
+    var signedInDeviceRemoving by mutableStateOf<String?>(null)
+        internal set
+    /** 빼기 결과 · 실패 한 줄. */
+    var signedInDevicesNotice by mutableStateOf<SignedInDevicesNotice?>(null)
+        internal set
+
     /** 딥링크·알림이 가리킨 제보 — 목록에서 펼치고 강조한다. */
     var focusedReportID by mutableStateOf<String?>(null)
         internal set
@@ -676,6 +695,12 @@ class MeStore(
         feedbackFollowUpDrafts = emptyMap()
         feedbackFollowUpSending = null
         feedbackFollowUpNotices = emptyMap()
+        signedInDevices = null
+        signedInDevicesLoading = false
+        signedInDevicesLoadFailed = false
+        signedInDevicesMissing = false
+        signedInDeviceRemoving = null
+        signedInDevicesNotice = null
         feedbackState.reset()
         feedbackReplyLatestAt = null
         feedbackReplySeenAt = null

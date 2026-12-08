@@ -105,6 +105,8 @@ object Dest {
     @Serializable data class Feedback(val reportId: String? = null)
     @Serializable data object Settings
     @Serializable data object BlockedPeople
+    /** 〔판 14 · A45〕 설정 > 로그인한 기기. */
+    @Serializable data object SignedInDevices
     @Serializable data object AccountDeletion
     /** 잔디 상세(축: work·tokens …). */
     @Serializable data class GrassDetail(val axis: String)

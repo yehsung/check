@@ -46,6 +46,7 @@ import com.yehsung.aingcheck.android.screens.me.ProfileRouteScreen
 import com.yehsung.aingcheck.android.screens.rankings.RankingsRouteScreen
 import com.yehsung.aingcheck.android.widget.rankingsMood
 import com.yehsung.aingcheck.android.screens.settings.BlockedPeopleRouteScreen
+import com.yehsung.aingcheck.android.screens.settings.SignedInDevicesRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.NotificationPrimerRouteScreen
 import com.yehsung.aingcheck.android.screens.settings.SettingsRouteScreen
 import com.yehsung.aingcheck.android.screens.shop.GachaMachineRoute
@@ -523,9 +524,11 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 openBlockedPeople = { open(Dest.BlockedPeople) },
                 openAccountDeletion = { open(Dest.AccountDeletion) },
                 messages = p.messages, // 〔WP-17〕 '집중 모드' 스위치
+                openSignedInDevices = { open(Dest.SignedInDevices) },
             )
         }
         shellScreen<Dest.BlockedPeople> { BlockedPeopleRouteScreen(p.messages) }
+        shellScreen<Dest.SignedInDevices> { SignedInDevicesRouteScreen(p.me) }
         shellScreen<Dest.AccountDeletion> { AccountDeletionRouteScreen(p.me, app.accountCleanup, onClose = back) }
         shellScreen<Dest.GrassDetail> { GrassDetailRouteScreen(p.me, it.toRoute<Dest.GrassDetail>().axis) }
         shellScreen<Dest.Missions> { MissionsRoute(p.me, back) }

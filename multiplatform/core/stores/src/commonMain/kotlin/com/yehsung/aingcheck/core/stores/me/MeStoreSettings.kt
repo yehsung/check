@@ -28,6 +28,8 @@ import com.yehsung.aingcheck.core.wire.models.RankScope
 fun MeStore.settingsDidAppear() {
     if (!context.sessionStore.isSignedIn) return
     launch { loadSettings() }
+    // 〔판 14 · A45〕 '로그인한 기기' 줄을 세울지(받은 적이 있고 서버에 함수가 있을 때) · 개수.
+    launch { loadSignedInDevices() }
     // 〔판 10〕 전체 · 대결 스위치의 지금 값(my_account.rank). legacy 는 부르지 않는다(판 9 와 같은 호출).
     if (showsRankSwitchPairs) rankSwitches?.refreshIfStale()
 }

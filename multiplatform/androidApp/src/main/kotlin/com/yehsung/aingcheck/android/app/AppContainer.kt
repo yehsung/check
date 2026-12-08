@@ -192,6 +192,8 @@ class AppContainer(
                         HttpEngineFactory.ktorClient(KtorRealtimeTransport.clientConfig), mainScope, runningTests, System.getenv(),
                     )
                 },
+                // 〔판 14 · A45〕 '로그인한 기기' 줄에 보일 이 폰 값(사용자가 정한 기기 이름 · 모델 · 안드로이드 판). 시험 프로세스는 보내지 않는다.
+                deviceDescriber = if (runningTests.isRunningTests) null else { { AndroidDeviceDescription.read(app) } },
             ),
         )
     }

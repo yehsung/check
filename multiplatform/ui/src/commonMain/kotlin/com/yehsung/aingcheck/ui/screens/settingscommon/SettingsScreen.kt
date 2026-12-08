@@ -58,6 +58,9 @@ import com.yehsung.aingcheck.core.stores.me.retrySettings
 import com.yehsung.aingcheck.core.stores.me.setMiniGamePublic
 import com.yehsung.aingcheck.core.stores.me.setTokenUsagePublic
 import com.yehsung.aingcheck.core.stores.me.versionLine
+import com.yehsung.aingcheck.core.stores.me.showsSignedInDevicesMenu
+import com.yehsung.aingcheck.core.stores.me.signedInDeviceCountText
+import com.yehsung.aingcheck.core.wire.models.SignedInDeviceText
 import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -76,6 +79,9 @@ interface SettingsActions {
 
     /** 로그아웃 확인 대화상자를 띄운다(확인되면 껍데기가 `store.signOut()`). */
     fun confirmSignOut()
+
+    /** 〔판 14 · A45〕 '로그인한 기기' 화면을 연다(껍데기가 없으면 아무것도 안 한다 — 메뉴는 목록을 받은 뒤에만 선다). */
+    fun openSignedInDevices() {}
 
     fun openUrl(url: String)
 
@@ -473,6 +479,12 @@ private fun AccountSection(store: MeStore, actions: SettingsActions, showsCenter
                 GroupRow { Text(email, style = MaterialTheme.typography.bodyMedium, color = colors.label2) }
             }
             if (showsCenterRow) CenterRow(store)
+            // 〔판 14 · A45〕 목록을 한 번이라도 받았고 서버에 함수가 있을 때만(되돌린 서버 · 망 실패면 숨김).
+            if (store.showsSignedInDevicesMenu) {
+                GroupRow(onClick = actions::openSignedInDevices, modifier = Modifier.testTag(SignedInDevicesTags.MENU_ROW)) {
+                    ChevronRowContent(SignedInDeviceText.menuTitle, store.signedInDeviceCountText)
+                }
+            }
             GroupRow {
                 FilledTonalButton(
                     onClick = actions::confirmSignOut,

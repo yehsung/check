@@ -8,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.yehsung.aingcheck.core.stores.me.loadSignedInDevices
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -161,6 +162,8 @@ object ScreenScenes {
         rubyOverride: Long? = null, settings: Boolean = false, subScreens: Boolean = false, todayShorter: Boolean = false, statusGlyph: String? = null,
         /** 〔판 14 · B15〕 feedback_threads 응답(null = 데모 서버에 함수 없음 → 404 · 지금처럼). [B15_THREADS_OFF] · [B15_THREADS_ON]. */
         feedbackThreads: String? = null,
+        /** 〔판 14 · A45〕 my_devices 응답(null = 함수 없음 → 404 · 메뉴 숨김). 주면 로그인 뒤 한 번 받아 둔다. [A45_DEVICES]. */
+        myDevices: String? = null,
     ): MeStore {
         lateinit var store: MeStore
         runTest {
@@ -169,6 +172,7 @@ object ScreenScenes {
                 when {
                     r.rpcName == "register_device_fcm" -> REGISTER_OK
                     feedbackThreads != null && r.rpcName == "feedback_threads" -> feedbackThreads
+                    myDevices != null && r.rpcName == "my_devices" -> myDevices
                     // 장면 폴더(_me-settings)의 공개 설정 — 이 조립은 장면 하나(me)만 고르므로 바늘로 직접 집는다.
                     r.path == "/rest/v1/profiles" && r.query.any { it.second.contains("minigame_public") } ->
                         DemoFixture("me/_me-settings/rest.profiles.get@select=minigame_public.json").read()
@@ -194,6 +198,10 @@ object ScreenScenes {
             store = h.meStore()
             store.refreshRoot()
             advanceUntilIdle()
+            if (myDevices != null) {
+                store.loadSignedInDevices()
+                advanceUntilIdle()
+            }
             if (settings) {
                 store.loadSettings()
                 advanceUntilIdle()
@@ -227,6 +235,23 @@ object ScreenScenes {
         }
         return store
     }
+
+    // ---------------------------------------------------------------- 판 14 · A45 로그인한 기기(데모 시각 2026-09-17 05:05Z 기준)
+    const val A45_ANDROID = "a0000000-0000-4000-8000-0000000000a1"
+    const val A45_MAC = "a0000000-0000-4000-8000-0000000000a2"
+    const val A45_IPHONE = "a0000000-0000-4000-8000-0000000000a3"
+    private val a45Android = """{"device_id":"$A45_ANDROID","platform":"android","device_name":"내 갤럭시","device_model":"SM-S918N","os_version":"15",
+      "app_version":"1.0.0","app_build":14,"last_seen_at":"2026-09-17T05:04:30+00:00","registered_at":"2026-09-01T00:00:00+00:00","is_current":true,"push_on":true,"login":"active"}"""
+    private val a45Mac = """{"device_id":"$A45_MAC","platform":"macos","device_name":"작업용 MacBook","device_model":"Mac14,2","os_version":"15.2",
+      "app_version":"0.4.6","app_build":150,"last_seen_at":"2026-09-17T02:05:00+00:00","registered_at":"2026-08-01T00:00:00+00:00","is_current":false,"push_on":false,"login":"active"}"""
+    private val a45IPhone = """{"device_id":"$A45_IPHONE","platform":"ios","device_name":null,"device_model":"iPhone15,2","os_version":"18.2",
+      "app_version":"1.0.25","app_build":40,"last_seen_at":"2026-09-14T05:05:00+00:00","registered_at":"2026-07-01T00:00:00+00:00","is_current":false,"push_on":true,"login":"ended"}"""
+    /** 이 폰(안드로이드 · 이름 있음) · 맥(로그인 중) · 아이폰(이름 없음 → '아이폰' · 로그아웃됨 · 알림 받음). 서버 차례 그대로(이 기기가 맨 앞). */
+    val A45_DEVICES = """{"status":"ok","devices":[$a45Android,$a45Mac,$a45IPhone]}"""
+    /** 아이폰을 뺀 뒤. */
+    val A45_DEVICES_TWO = """{"status":"ok","devices":[$a45Android,$a45Mac]}"""
+    /** 맥을 뺀 뒤(누름 시험의 다시 읽기). */
+    val A45_DEVICES_NO_MAC = """{"status":"ok","devices":[$a45Android,$a45IPhone]}"""
 
     // ---------------------------------------------------------------- 판 14 · B15 제보 답장 이력(데모 제보 셋 fb03 · fb02 · fb01 — me/rpc.feedback_list.json)
     const val FB02 = "d0000000-0000-4000-8000-00000000fb02"
@@ -356,6 +381,11 @@ fun ProfileScene(store: MeStore, modifier: Modifier, showsAvatarRemoval: Boolean
 fun FeedbackScene(store: MeStore, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     com.yehsung.aingcheck.ui.screens.me.FeedbackScreen(store, scope, modifier)
+}
+
+@Composable
+fun SignedInDevicesScene(store: MeStore, modifier: Modifier) {
+    SignedInDevicesScreen(store, confirmSignOut = {}, modifier = modifier, scrollable = false)
 }
 
 @Composable

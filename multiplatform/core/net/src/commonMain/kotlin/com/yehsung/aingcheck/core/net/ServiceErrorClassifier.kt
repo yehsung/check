@@ -60,6 +60,11 @@ object ServiceErrorClassifier {
         if (lowercased.contains("refresh token") || lowercased.contains("refresh_token") || lowercased.contains("invalid_grant")) {
             return SupabaseWorkServiceError.SessionExpired
         }
+        // 〔판 14 · A45 앱 몫 6〕 다른 기기에서 이 기기를 빼면 서버가 세션 줄을 지운다 — GoTrue 가 `session_not_found` · `session_expired`
+        // 오류 코드로 답할 수 있다(글자에 'refresh token' 이 없을 수 있다). 같은 '세션 만료'(갱신 → 실패면 로그아웃)로 본다.
+        if (lowercased.contains("session_not_found") || lowercased.contains("session_expired")) {
+            return SupabaseWorkServiceError.SessionExpired
+        }
         if (lowercased.contains("invalid login credentials")) return SupabaseWorkServiceError.InvalidLoginCredentials
         if (lowercased.contains("email not confirmed") || lowercased.contains("email_not_confirmed")) {
             return SupabaseWorkServiceError.EmailNotConfirmed

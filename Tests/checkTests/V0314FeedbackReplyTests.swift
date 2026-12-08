@@ -658,9 +658,9 @@ private func rpStrippingComments(_ source: String) -> String {
 @Test
 func theReplyButtonSitsOnItsOwnLineAndTheOldExcuseIsGone() throws {
     let view = try rpSource("CheckFeedbackView.swift")
-    // ① 답장 판이 두 행 모두에 있다(관리자 · 제보자).
-    #expect(view.components(separatedBy: "FeedbackReplyBlock(note:").count - 1 == 2,
-            "답장 판이 두 행(받은 제보 · 내가 보낸 제보) 모두에 서 있지 않다")
+    // ① 답장 판이 두 행 모두에 있다(관리자 · 제보자). B15(12-08)부터 주고받은 줄도 같은 판을 쓴다 — 세 자리.
+    #expect(view.components(separatedBy: "FeedbackReplyBlock(note:").count - 1 == 3,
+            "답장 판이 두 행(받은 제보 · 내가 보낸 제보)과 주고받은 줄 모두에 서 있지 않다")
     // ② [답장 보내기]가 상태 칩 줄과 **다른 HStack** 에 있다. 292pt 에 칩이 이미 넷이라,
     //    같은 줄에 넣으면 v0.2.48 의 말줄임 사고가 그대로 재현된다.
     let chipLine = "ForEach(FeedbackStatus.transitions, id: \\.self)"

@@ -566,7 +566,8 @@ func fbShotListBatchesOneCallOnlyWhenNonEmptyAndDecodesThroughTheService() async
     store.openFeedbackPanel()
     await fsWait { FeedbackShotURLProtocol.log(host: host).contains { $0.path == fsShotsPath } && !store.feedbackShotsByReport.isEmpty }
 
-    let log = FeedbackShotURLProtocol.log(host: host)
+    // B15(12-08): 목록 뒤에는 이력 받기(`feedback_threads`)도 한 번 선다 — 캡처 쪽 계약만 재려고 그 줄은 걷는다.
+    let log = FeedbackShotURLProtocol.log(host: host).filter { $0.path != FeedbackThreadWire.threadsPath }
     #expect(log.map(\.path) == [fsListPath, fsShotsPath], "목록 뒤 한 번이 아니다: \(log.map(\.path))")
     let payload = try #require(log.last?.json)
     #expect(Set(payload.keys) == ["p_report_ids"])
@@ -1121,9 +1122,9 @@ func fbShotSourceContractsGateTheRowAndKeepViewsOffTheNetwork() throws {
     #expect(gate.upperBound <= row.lowerBound)
     #expect(panel.contains("shown: store.feedbackShotAttachShown"), "높이 추정이 붙이기 줄과 다른 값을 본다 — 숨은 줄의 몫을 센다")
     #expect(panel.components(separatedBy: "FeedbackShotAttachRow(").count - 1 == 1, "붙이기 줄이 두 자리에 있다")
-    // 기존 계약은 그대로다(전송 문 하나 · 답장 판 둘).
+    // 기존 계약은 그대로다(전송 문 하나 · 답장 판 둘 — B15(12-08)부터 주고받은 줄 하나를 더해 셋).
     #expect(panel.components(separatedBy: "store.sendFeedback()").count - 1 == 1)
-    #expect(panel.components(separatedBy: "FeedbackReplyBlock(note:").count - 1 == 2)
+    #expect(panel.components(separatedBy: "FeedbackReplyBlock(note:").count - 1 == 3)
 
     // 뷰는 받지 않는다 — 네트워크 · 세션 재시도 · 서비스를 부르는 줄이 캡처 조각 파일에 없다.
     let views = try fsCode("FeedbackShotViews.swift")

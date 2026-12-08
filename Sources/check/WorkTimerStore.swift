@@ -1068,6 +1068,23 @@ final class WorkTimerStore {
     /// 화면상 아무 일도 안 일어난 것처럼 보인다).
     var feedbackReplySending = false
 
+    // MARK: 제보 답장 이력(B15 12-08) — 로직은 `WorkTimerStoreFeedbackThread.swift`, 저장 프로퍼티만 여기
+    //
+    // 전부 **계정에 묶인다**(로그아웃 블록의 `resetFeedbackThreadState()`). 줄은 사람이 쓴 글이다 — 로그로 흘리지 마라.
+
+    /// 목록 뒤 한 번 받은 이력(nil = 못 받음 · 되돌린 서버 → 지금 화면). 판정은 `FeedbackThreadRules`.
+    var feedbackThreadBook: FeedbackThreadBook?
+    /// '내가 보낸 제보'에서 펼친 이력(제보 id 소문자). 줄 목록이 선 행만 펼친다.
+    var feedbackThreadExpandedID: String?
+    /// 이어 쓰기 초안(제보 id 소문자 → 글). 행마다 따로 둔다 — 다른 제보를 펼쳐도 쓰던 글이 따라가지 않는다.
+    var feedbackFollowUpDrafts: [String: String] = [:]
+    /// 이어 쓰기 왕복이 떠 있는 제보(제보 id 소문자). 한 번에 하나.
+    var feedbackFollowUpSendingID: String?
+    /// 이어 쓰기 칸 아래 안내 한 줄(제보 id 소문자 → 글).
+    var feedbackFollowUpNotices: [String: String] = [:]
+    /// 늦게 온 옛 이력이 새 이력을 덮지 않게 하는 차례 번호(받기 · 이어 쓰기마다 올린다).
+    @ObservationIgnored var feedbackThreadsSerial = 0
+
     // MARK: 제보 화면 캡처(11-11) — 로직은 `WorkTimerStoreFeedbackShot.swift`, 저장 프로퍼티만 여기(확장은 저장 프로퍼티를 못 둔다)
     //
     // 전부 **계정에 묶인다**(로그아웃 블록의 `resetFeedbackShotState()`). 캡처에는 남의 이름·대화가 찍혀 있을 수 있어,
@@ -4753,6 +4770,8 @@ extension WorkTimerStore {
         feedbackNoteDraft = ""
         // 화면 캡처(11-11)도 계정에 묶인다 — 붙여 둔 캡처 · 받아 둔 그림 · 문 상태를 전부 비운다.
         resetFeedbackShotState()
+        // 제보 답장 이력(B15 12-08)도 계정에 묶인다 — 이력 · 초안 · 보내는 중 · 안내를 모두 비운다.
+        resetFeedbackThreadState()
         // 신고 관리 칸(v0.3.34)도 계정에 묶인다 — 신고 목록은 남이 쓴 글(상세·신고된 메시지 원문)이고 미해결 건수는 메뉴바 점을 켠다.
         resetReportAdminState()
         insightsWeekKey = nil

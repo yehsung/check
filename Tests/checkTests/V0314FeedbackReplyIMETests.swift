@@ -387,7 +387,10 @@ func theReplyTravelsThroughOneDoorAndOnlyOne() throws {
 
     // 창 표식은 **한 자리에서만** 붙는다. 여러 칸이 각자 붙이면 마지막에 붙은 것이 앞의 것을 덮어,
     // 문이 엉뚱한 창의 첫 응답자를 본다.
-    #expect(feedback.components(separatedBy: ".background(FeedbackReplyWindowAnchor()").count - 1 == 1,
+    // B15(12-08): 칸이 자기 자리(`slot`)를 표식에 넘긴다 — 답장 칸 · 이어 쓰기 칸이 같은 칸 조각을 쓰고 자리만 다르다.
+    #expect(feedback.components(separatedBy: ".background(FeedbackReplyWindowAnchor(slot: slot)").count - 1 == 1,
+            "창 표식을 붙이는 자리가 하나가 아니다")
+    #expect(feedback.components(separatedBy: ".background(FeedbackReplyWindowAnchor(").count - 1 == 1,
             "창 표식을 붙이는 자리가 하나가 아니다")
 }
 

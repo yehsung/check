@@ -19,7 +19,7 @@ final class ServerThreeStub: URLProtocol, @unchecked Sendable {
     }
 
     private static let lock = NSLock()
-    private nonisolated(unsafe) static var replies: [String: [String: [(Int, Data)]]] = [:]
+    private nonisolated(unsafe) static var replies: [String: [String: [(Int, Data, TimeInterval)]]] = [:]
     private nonisolated(unsafe) static var sent: [String: [Sent]] = [:]
 
     static func reset(_ host: String) {
@@ -29,9 +29,10 @@ final class ServerThreeStub: URLProtocol, @unchecked Sendable {
     }
 
     /// 답을 심는다. 같은 경로에 여럿을 심으면 차례로 하나씩 꺼내고, 마지막 답은 남겨 되풀이한다.
-    static func reply(_ host: String, _ path: String, status: Int = 200, _ body: String) {
+    /// `delay` 초 뒤에 답한다(늦게 온 옛 응답 시험 — 맥 스토어 시험이 쓴다).
+    static func reply(_ host: String, _ path: String, status: Int = 200, delay: TimeInterval = 0, _ body: String) {
         lock.lock(); defer { lock.unlock() }
-        replies[host, default: [:]][path, default: []].append((status, Data(body.utf8)))
+        replies[host, default: [:]][path, default: []].append((status, Data(body.utf8), delay))
     }
 
     static func log(_ host: String) -> [Sent] {
@@ -73,7 +74,7 @@ final class ServerThreeStub: URLProtocol, @unchecked Sendable {
         let path = request.url?.path ?? ""
         Self.lock.lock()
         Self.sent[host, default: []].append(Sent(path: path, body: Self.bodyData(request)))
-        var reply: (Int, Data) = (200, Data("{}".utf8))
+        var reply: (Int, Data, TimeInterval) = (200, Data("{}".utf8), 0)
         if var line = Self.replies[host]?[path], !line.isEmpty {
             reply = line.count > 1 ? line.removeFirst() : line[0]
             Self.replies[host]?[path] = line
@@ -81,9 +82,16 @@ final class ServerThreeStub: URLProtocol, @unchecked Sendable {
         Self.lock.unlock()
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0, httpVersion: nil,
                                        headerFields: ["Content-Type": "application/json"])!
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: reply.1)
-        client?.urlProtocolDidFinishLoading(self)
+        let deliver = { [self] in
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: reply.1)
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        if reply.2 > 0 {
+            DispatchQueue.global().asyncAfter(deadline: .now() + reply.2) { deliver() }
+        } else {
+            deliver()
+        }
     }
 
     override func stopLoading() {}

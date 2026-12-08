@@ -79,7 +79,10 @@ class AppScreens(
      * 아잉 박치기 축구 연습(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다 · 세기는 기기 값 `bumpSoccer.practiceLevel`).
      * 그룹 잠금(`lockReason`)은 지금 자리만(늘 열림) — 판 14 와 합칠 때 실제 막힘(GameBlocks · `bump_soccer`)에 잇는다.
      */
-    val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs)
+    val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs).also { practice ->
+        // 1:1 판이 이 기기에서 시작되면 연습을 접는다(아이폰 onMatchStarted 의 `soccerPractice.quit()` · RULES §2.12 — 12-08).
+        phone.games.quitBumpSoccerPractice = { practice.quit() }
+    }
 
     /** 〔판 10 · WP-03〕 내 그룹 소속(고른 그룹 — 지금 탭 칩 · 순위 탭 칩 · 나 탭 '내 그룹' 줄이 함께 읽는다). 앱 모델의 한 벌이다. */
     val groups: com.yehsung.aingcheck.core.stores.groups.GroupsStore get() = phone.groups

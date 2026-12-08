@@ -1,3 +1,5 @@
+@file:OptIn(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPreviewOnly::class)
+
 // 원본: 아이폰 GamesSoccerStage.swift(GamesSoccerMatchModel.duel · hidesScore) · GamesSoccerScreen.swift(로비 1:1 · 판돈 시트) @ ios-soccer-1206 — Android 시험
 //
 // 박치기 축구 1:1 화면:
@@ -76,7 +78,29 @@ class BumpSoccerDuelScreenDesktopTest {
         const val MATCH = "dddddddd-0000-4000-8000-0000000000d7"
     }
 
-    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow }
+    /** 12-08: lobbyRooms = 1:1 대기방 절에 축구 방 · restartWait = 판 도중 다시 켜져 lost_state 기권 답을 기다리는 판(세 기기 글 ①). */
+    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow, lobbyRooms, restartWait }
+
+    /** 축구 방 둘(판돈 없음 · 3)이 열린 1:1 대기방 스토어(목록을 그리기 전에 받아 둔다 — 굳은 렌더). */
+    private fun soccerRooms(): com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore {
+        val list = """{"status":"ok","stakes":[0,3,5,10],"door_open":true,"rooms":[""" +
+            """{"id":"room-s1","game":"bump_soccer","stake":0,"status":"open","created_ms":${(NOW_MS - 120_000).toLong()},""" +
+            """"host":{"user_id":"00000000-0000-4000-8000-0000000000b1","display_name":"달토끼"}},""" +
+            """{"id":"room-s2","game":"bump_soccer","stake":3,"status":"open","created_ms":${(NOW_MS - 12_000).toLong()},""" +
+            """"host":{"user_id":"00000000-0000-4000-8000-0000000000b2","display_name":"민수"}}]}"""
+        val response = com.yehsung.aingcheck.core.wire.json.SwiftJson.decode(com.yehsung.aingcheck.core.wire.rooms.DuelRoomsResponse.serializer(), list)
+        val store = com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore(
+            CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Unconfined),
+            object : com.yehsung.aingcheck.core.stores.rooms.DuelRoomServing {
+                override suspend fun call(call: com.yehsung.aingcheck.core.wire.rooms.DuelRoomCall) = response
+            },
+            clockMs = { NOW_MS },
+        )
+        store.sleep = { kotlinx.coroutines.awaitCancellation() }
+        store.rubyBalanceSource = { 10 }
+        kotlinx.coroutines.runBlocking { store.refresh(com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer) }
+        return store
+    }
 
     private fun store(): BumpSoccerDuelStore =
         BumpSoccerDuelStore(null, CoroutineScope(Dispatchers.Unconfined), clock = { SwiftDate(NOW_MS / 1000) })
@@ -110,7 +134,9 @@ class BumpSoccerDuelScreenDesktopTest {
     private fun facts(shot: Shot): BumpSoccerDuelFacts {
         val s = store()
         val match = when (shot) {
-            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover -> null
+            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover, Shot.lobbyRooms -> null
+            // 시작 20초 뒤 · 세션 없음 · 끝 보고 없음 — 다시 켠 앱이 lost_state 기권을 냈다(답 기다림).
+            Shot.restartWait -> baseMatch().copy(meReady = true, opponentReady = true, startAtServerMs = NOW_MS - 20_000)
             Shot.waiting -> baseMatch().copy(meReady = true)
             Shot.slow -> baseMatch().copy(meReady = true, slowLink = BumpSoccerDuelSlowLink(rttMs = 666, deadlineMs = NOW_MS + 15_000))
             Shot.playing -> baseMatch().copy(stake = 5, meReady = true, opponentReady = true, startAtServerMs = NOW_MS - 20_000)
@@ -119,8 +145,8 @@ class BumpSoccerDuelScreenDesktopTest {
             Shot.noShow -> baseMatch().copy(isFinished = true, outcome = BumpSoccerOutcome.win, endReason = BumpSoccerEndReason.noShow,
                 meReady = true, opponentReady = false)
         }
-        s.stagePreview(match = match, lobby = lobby(), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed)
-        val f = BumpSoccerDuelFacts(s, rubyBalance = { 10L })
+        s.stagePreview(match = match, lobby = lobby(), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed, resignedLostState = shot == Shot.restartWait)
+        val f = BumpSoccerDuelFacts(s, rubyBalance = { 10L }, duelRooms = if (shot == Shot.lobbyRooms) soccerRooms() else null)
         if (shot == Shot.stakeCover) f.stakeTarget = lobby().users!!.first()
         return f
     }
@@ -154,6 +180,35 @@ class BumpSoccerDuelScreenDesktopTest {
     }
 
     // MARK: ① 화면 모델
+
+    /**
+     * 12-08 세 기기 글 ①: 다시 켠 앱이 lost_state 기권 답을 기다리는 판 — 가운데 카드는 '곧 시작해요'가 아니라 '결과 확인 중…' + '판이 끝났어요 ·
+     * 결과가 곧 나와요', 점수판 · 시계는 '—'. 같은 판에서 기권 표시만 뺀 기준선은 '곧 시작해요'(다른 입력 · 다른 답).
+     */
+    @Test
+    fun restartedAppWaitingForResignAnswerSaysResultChecking() {
+        val f = facts(Shot.restartWait)
+        val view = assertNotNull(BumpSoccerDuelView.of(f.store, 0.0))
+        assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.resultChecking, BumpSoccerDuelText.resultSoon), view.cover)
+        assertTrue(view.scene.scoreUnknown, "기권 답을 기다리는 동안 점수판 · 시계가 '—' 가 아니다")
+        val baseline = f.store
+        baseline.stagePreview(resignedLostState = false)
+        val before = assertNotNull(BumpSoccerDuelView.of(baseline, 0.0))
+        assertEquals(BumpSoccerDuelView.Cover.Waiting(BumpSoccerDuelText.getReady, BumpSoccerDuelText.matchStarted("받는사람")), before.cover)
+    }
+
+    /** stagePreview 는 시험 전용(오류 수준 opt-in) — main 소스가 부르거나 동의를 열지 않는다(정의 파일 하나만). */
+    @Test
+    fun stagePreviewStaysOutOfAppCode() {
+        val mp = File(requireNotNull(System.getProperty("aingcheck.mpRoot")))
+        val offenders = mp.walkTopDown()
+            .onEnter { it.name != "build" && it.name != ".gradle" }
+            .filter { it.isFile && it.extension == "kt" && it.path.contains("/src/") && it.path.substringAfter("/src/").substringBefore("/").let { set -> set == "main" || set.endsWith("Main") } }
+            .filter { f -> f.readText().let { it.contains("stagePreview") || it.contains("BumpSoccerPreviewOnly") } }
+            .map { it.relativeTo(mp).path }
+            .toList()
+        assertEquals(listOf("core/stores/src/commonMain/kotlin/com/yehsung/aingcheck/core/stores/bumpsoccer/BumpSoccerDuelPreview.kt"), offenders)
+    }
 
     @Test
     fun viewModelCoversEachStage() {
@@ -227,6 +282,25 @@ class BumpSoccerDuelScreenDesktopTest {
     }
 
     // MARK: ③ 로비
+
+    /** 12-08: 1:1 대기방 절이 축구 방 줄과 함께 선다 — 받은 신청 아래 · 신청할 사람 위(아이폰 자리). 방 스토어가 없으면 절도 없다(기준선). */
+    @Test
+    fun lobbyShowsSoccerRoomsBetweenInvitesAndPeople() = runDesktopComposeUiTest {
+        mainClock.autoAdvance = false
+        var shot by mutableStateOf(Shot.lobby)
+        val plain = facts(Shot.lobby)
+        val rooms = facts(Shot.lobbyRooms)
+        setContent { Screen(shot, if (shot == Shot.lobbyRooms) rooms else plain, dark = false) }
+        mainClock.advanceTimeByFrame()
+        assertFalse(com.yehsung.aingcheck.ui.games.rooms.DuelRoomsTags.SECTION in onAllTags(), "방 스토어 없이 대기방 절이 섰다")
+        shot = Shot.lobbyRooms
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val section = onNodeWithTag(com.yehsung.aingcheck.ui.games.rooms.DuelRoomsTags.SECTION).fetchSemanticsNode().boundsInRoot
+        val people = onNodeWithTag(BumpSoccerDuelTags.PEOPLE).fetchSemanticsNode().boundsInRoot
+        assertTrue(section.bottom <= people.top, "대기방 절이 신청할 사람 아래에 섰다: $section / $people")
+        assertTrue(texts().any { it.contains("달토끼") }, "축구 방 줄(달토끼)이 안 보인다")
+    }
 
     @Test
     fun lobbyShowsDuelOnlyWhenTheDoorIsOpenAndStakeCoverOpensOnChallenge() = runDesktopComposeUiTest {

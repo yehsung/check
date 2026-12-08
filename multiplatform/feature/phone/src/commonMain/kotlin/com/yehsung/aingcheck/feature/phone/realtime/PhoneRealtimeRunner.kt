@@ -504,7 +504,8 @@ class PhoneRealtimeRunner(
         /** 대기방이 숨을 쉴 게임 초인종인가(맥 WorkTimerStore.isDuelRoomGameSignal · 아이폰과 같은 여섯). */
         fun isDuelRoomGameSignal(effect: RealtimeEffect): Boolean = when (effect) {
             RealtimeEffect.GomokuSignal, RealtimeEffect.ChessSignal, RealtimeEffect.TetrisSignal, RealtimeEffect.ReversiSignal,
-            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal -> true
+            // 박치기 축구 1:1(12-08 — 아이폰 MobileRealtimeRunner 와 같은 일곱): 방에 사람이 들어와 판이 선 신호일 수 있다.
+            RealtimeEffect.CrossyDuelSignal, RealtimeEffect.AlkkagiSignal, RealtimeEffect.BumpSoccerSignal -> true
             else -> false
         }
         const val EFFECT_LOG_LIMIT = 50

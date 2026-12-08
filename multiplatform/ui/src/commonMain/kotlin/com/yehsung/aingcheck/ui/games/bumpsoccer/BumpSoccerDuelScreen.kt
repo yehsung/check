@@ -148,6 +148,10 @@ class BumpSoccerDuelFacts(
     val entryVisible: () -> Boolean = { store.doorOpen },
     val entryBlock: () -> String? = { null },
     val rubyBalance: () -> Long? = { null },
+    /** 1:1 대기방(아이폰 lobby 의 `GamesDuelRoomsSection(store: store.context.duelRooms, game: .bumpSoccer)` — 12-08). null 이면 방 절이 없다. */
+    val duelRooms: com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore? = null,
+    /** 방장 신고 · 차단 길(대기방 절이 쓴다 — 다른 게임 로비와 같은 `messagesSafety`). */
+    val messages: com.yehsung.aingcheck.core.stores.messages.MessagesStore? = null,
 ) {
     var stakeTarget: BumpSoccerDuelUserRow? by mutableStateOf(null)
     var confirmingResign: Boolean by mutableStateOf(false)
@@ -283,7 +287,10 @@ data class BumpSoccerDuelView(
             }
             val cover: Cover = when (stage) {
                 DuelStage.lobby, DuelStage.finished -> Cover.None
-                DuelStage.waiting -> Cover.Waiting(BumpSoccerDuelText.waitingLine(match), BumpSoccerDuelText.waitingSubline(match))
+                // 다시 켠 앱이 결과 · 기권 답을 기다리는 동안은 '곧 시작해요'가 아니라 '결과 확인 중…'(코어 awaitingResult — 12-08 세 기기 글 ①).
+                DuelStage.waiting -> Cover.Waiting(
+                    BumpSoccerDuelText.waitingLine(match, store.awaitingResult), BumpSoccerDuelText.waitingSubline(match, store.awaitingResult),
+                )
                 DuelStage.slowLink -> {
                     val slow = match.slowLink
                     val answered = when {
@@ -350,6 +357,8 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
             InviteRow(out, nowMs, incoming = false, enabled = !duel.isWorking, isWorking = duel.isWorking,
                 onPrimary = {}, onSecondary = { duel.scope.launch { duel.cancelChallenge() } })
         }
+        // 1:1 대기방(12-08 — 아이폰과 같은 자리: 시간이 흐르는 신청 바로 아래 · 사람 목록 위). 방 문이 닫혀 있으면 절이 서지 않는다.
+        com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(facts.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer, messages = facts.messages, flushHeader = true)
         SectionHeader(BumpSoccerDuelText.peopleHeading, Modifier.padding(top = 20.dp))
         InsetGroup(Modifier.padding(top = 6.dp).testTag(BumpSoccerDuelTags.PEOPLE)) {
             val users = duel.visibleUsers

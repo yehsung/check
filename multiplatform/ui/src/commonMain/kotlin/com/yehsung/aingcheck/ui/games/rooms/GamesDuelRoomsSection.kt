@@ -83,9 +83,11 @@ object DuelRoomsTags {
  * 머리는 로비의 다른 절과 같은 여백(padded) — 위 간격은 머리가 준다.
  * 〔판 10 · WP-05〕 [messages] 가 있으면 남의 방 줄마다 ⋯([신고하기] · [차단하기] — group 은 report_target('duel_room'), legacy 는 report_content).
  * 판돈 0 방은 루비 그림 없이 "판돈 없이". 방 만들기 판돈 칸은 서버 `stakes`(0 은 `features.stake_free` 일 때만).
+ * [flushHeader] = 로비의 다른 머리가 붙은 머리(`SectionHeader(…, Modifier.padding(top = 20.dp))` — 박치기 축구 로비)일 때 같은 여백으로 선다
+ * (아이폰 `parentSpaced: true` 자리 — 12-08). 기본은 그대로(padded).
  */
 @Composable
-fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame, messages: MessagesStore? = null) {
+fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame, messages: MessagesStore? = null, flushHeader: Boolean = false) {
     if (store == null) return
     // 처음 한 번 묻고, 문이 열려 있는 동안 15초마다 목록을 다시 읽는다(화면이 사라지면 작업이 끝난다).
     LaunchedEffect(store, game) {
@@ -103,8 +105,10 @@ fun GamesDuelRoomsSection(store: DuelRoomStore?, game: DuelRoomGame, messages: M
     val rubyArt = rememberRubyArt(13f)
     val rooms = store.rooms(game)
     Column(Modifier.testTag(DuelRoomsTags.SECTION)) {
-        SectionHeader(DuelRoomText.roomsTitle, trailing = if (rooms.isEmpty()) SectionTrailing.None else SectionTrailing.Label("${rooms.size}"), padded = true)
-        InsetGroup {
+        val count = if (rooms.isEmpty()) SectionTrailing.None else SectionTrailing.Label("${rooms.size}")
+        if (flushHeader) SectionHeader(DuelRoomText.roomsTitle, Modifier.padding(top = 20.dp), trailing = count)
+        else SectionHeader(DuelRoomText.roomsTitle, trailing = count, padded = true)
+        InsetGroup(if (flushHeader) Modifier.padding(top = 6.dp) else Modifier) {
             val mine = store.myOpenRoom(game)
             val other = store.myOpenRoomOtherThan(game)
             when {

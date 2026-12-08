@@ -68,11 +68,15 @@ object BumpSoccerDuelText {
     }
     const val getReady = "곧 시작해요"
 
-    /** 세션 전 기다림 카드 한 줄. 내 최종 보고가 서버에 있는데 세션이 없으면(그 뒤 앱을 다시 켬) 판은 끝났고 결과만 기다린다. */
-    fun waitingLine(match: BumpSoccerDuelMatch?): String {
+    /**
+     * 세션 전 기다림 카드 한 줄. 내 최종 보고가 서버에 있는데 세션이 없으면(그 뒤 앱을 다시 켬) 판은 끝났고 결과만 기다린다.
+     * [awaitingResult] = 코어 `BumpSoccerDuelStore.awaitingResult`(판 도중 다시 켜져 `lost_state` 기권 답을 기다리는 몇 초 포함) — 그동안도
+     * '곧 시작해요'가 아니라 [resultChecking](12-08 세 기기 글 ① · 계약 §6-9 '결과를 기다리는 중'만 보인다).
+     */
+    fun waitingLine(match: BumpSoccerDuelMatch?, awaitingResult: Boolean = false): String {
         match ?: return connecting
         if (match.otherDevice) return otherDevice
-        if (match.meFinalSent) return resultChecking
+        if (match.meFinalSent || awaitingResult) return resultChecking
         if (match.startAtServerMs != null) return getReady
         return if (match.meReady) waitingReady else connecting
     }
@@ -81,9 +85,9 @@ object BumpSoccerDuelText {
     const val resultSoon = "판이 끝났어요 · 결과가 곧 나와요"
 
     /** 기다림 카드 아랫줄 — 판이 시작된다는 말은 결과를 기다리는 판에는 틀린 말이다. */
-    fun waitingSubline(match: BumpSoccerDuelMatch?): String? {
+    fun waitingSubline(match: BumpSoccerDuelMatch?, awaitingResult: Boolean = false): String? {
         match ?: return null
-        return if (match.meFinalSent) resultSoon else matchStarted(match.opponentName)
+        return if (match.meFinalSent || awaitingResult) resultSoon else matchStarted(match.opponentName)
     }
 
     // 판

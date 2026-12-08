@@ -1,3 +1,5 @@
+@file:OptIn(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPreviewOnly::class)
+
 // 원본: 아이폰 Sources/CheckMobileKit/App/MobileAppModel.swift(박치기 축구 1:1 조립) @ ios-soccer-1206 · 안드로이드 1:1 언덕 PhoneHillDuelWiringTest(xplat/c-hilldrive) 꼴 — Android
 //
 // 폰 조립의 아잉 박치기 축구 1:1 배선 + **문(능력 협상 — `bump_soccer_android_min_build`)** 노출. 문이 닫혀 있으면 1:1 입구(로비 1:1 칸 · 카드 칩) ·

@@ -7,14 +7,28 @@ package com.yehsung.aingcheck.core.stores.bumpsoccer
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelLobbyResponse
 import com.yehsung.aingcheck.core.wire.games.BumpSoccerDuelRankingResponse
 
+/**
+ * 렌더 · 화면 시험 전용 표시(12-08 — 공개 함수였던 [stagePreview] 를 시험 전용으로). Kotlin `internal` 은 모듈 밖(화면 · 폰 조립 · 앱 시험)에서 못 부르므로
+ * **오류 수준 동의(opt-in)** 로 막는다 — 시험 파일만 `@file:OptIn(BumpSoccerPreviewOnly::class)` 로 연다. 앱 코드가 부르면 컴파일이 멈추고,
+ * `BumpSoccerPreviewOnlyContractTest` 가 main 소스에 이 이름이 없는지 한 번 더 본다.
+ */
+@RequiresOptIn(level = RequiresOptIn.Level.ERROR, message = "박치기 축구 1:1 장면 세우기는 렌더 · 화면 시험 전용이다 — 앱 코드는 서버 응답으로만 상태를 바꾼다")
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.FUNCTION)
+annotation class BumpSoccerPreviewOnly
+
 /** 렌더 · 화면 시험 전용 — 화면이 읽는 칸에 한 장면을 넣는다(빠진 인자는 지금 값 그대로). */
+@BumpSoccerPreviewOnly
 fun BumpSoccerDuelStore.stagePreview(
     match: BumpSoccerDuelMatch? = this.match,
     lobby: BumpSoccerDuelLobbyResponse? = this.lobby,
     ranking: BumpSoccerDuelRankingResponse? = this.ranking,
     doorOpen: Boolean = this.doorOpen,
     slowAnswer: Boolean? = this.slowAnswer,
+    /** 판 도중 다시 켜진 앱이 `lost_state` 기권을 내고 답을 기다리는 장면(12-08 세 기기 글 ① 렌더 — [BumpSoccerDuelStore.awaitingResult]). */
+    resignedLostState: Boolean = false,
 ) {
+    match?.let { if (resignedLostState) lostStateResigned.add(it.id) else lostStateResigned.remove(it.id) }
     this.lobby = lobby
     this.match = match
     this.ranking = ranking

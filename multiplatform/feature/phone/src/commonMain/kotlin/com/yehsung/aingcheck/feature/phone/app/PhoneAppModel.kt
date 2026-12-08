@@ -390,6 +390,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.reversi -> reversi?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.crossyDuel -> crossyDuel?.adoptRoomMatch(matchID)
                     com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi -> alkkagi?.adoptRoomMatch(matchID)
+                    // 박치기 축구 1:1(12-08 — 아이폰 MobileAppModel `case .bumpSoccer`). 떼어 내기 깃발이 꺼진 조립은 스토어가 없다(null — 받을 판 없음).
+                    com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.bumpSoccer -> bumpSoccer?.adoptRoomMatch(matchID)
                 }
             }
         }

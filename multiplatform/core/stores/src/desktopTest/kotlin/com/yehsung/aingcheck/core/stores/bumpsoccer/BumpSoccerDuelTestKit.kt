@@ -398,10 +398,14 @@ internal class BsdRig(val scope: TestScope, val clock: BsdClock, val server: Bsd
     /** 이 사람의 보고 답을 이만큼(가상 초) 늦춘다(멎은 보고 흉내). */
     val stallFor = mutableMapOf<String, Double>()
 
+    /** (사람, RPC) 가 이 안에 있으면 서버에 닿지 않고 전송 실패(12-08: 다시 켠 앱이 `lost_state` 기권 답을 기다리는 창을 열려고). */
+    val offline = mutableSetOf<Pair<String, String>>()
+
     fun store(user: String): BumpSoccerDuelStore {
         val stub = DuelStubServer(scope)
         for (rpc in BumpSoccerDuelWire.RPC.all + BumpSoccerDuelWire.doorRPC) {
             stub.respondWith(rpc) { body, _ ->
+                if ((user to rpc) in offline) return@respondWith StubReply.Offline
                 val reply = server.handle(user, rpc, body)?.let { StubReply.Json(it) }
                 val hold = stallFor[user]
                 if (reply != null && hold != null && rpc == BumpSoccerDuelWire.RPC.report) StubReply.Delayed(hold, reply) else reply

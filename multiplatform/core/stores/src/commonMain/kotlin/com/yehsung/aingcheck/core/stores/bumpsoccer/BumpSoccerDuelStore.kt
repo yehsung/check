@@ -466,13 +466,28 @@ class BumpSoccerDuelStore(
      * 점수를 모르는가 — 판은 시작됐는데 이 실행에 판 세션이 없다(내 최종 보고 뒤 다시 켠 앱 · 판 도중 다시 켜져 기권한 앱 · 다른 기기 판 — 맥 5dbb33d8).
      *  · 끝난 판은 서버 점수가 있으면 안다(점수판은 서버 점수 · 시계만 '—'). 무효 · 기권 · 자리 비움 패는 서버 점수가 없어 '—'.
      *  · 시작 전에 끝난 판(준비 안 함 · 느린 연결 — 시작 시각 없음)은 0:0 이 맞다.
+     *  · 진행 판은 시작 시각이 있는데 세션이 없으면 모른다(12-08 맥 4fc44ba5 · 아이폰 c8f9640c 와 같게 넓힘 — 다시 켠 앱이 결과를 기다리는 동안,
+     *    `lost_state` 기권 답을 기다리는 몇 초 포함, 점수판이 '0:0 · 1:00' 이었다). 세션은 시작 시각을 받은 그 state 적용 안에서 바로 서니
+     *    시작 시각 + 세션 없음은 결과 기다림 · 기권 답 기다림 · 다른 기기 판 · 판 번호 다름뿐이다.
      */
     val scoreUnknown: Boolean
         get() {
             val m = match ?: return false
             if (session != null) return false
             if (m.isFinished) return m.startAtServerMs != null && m.myFinalGoals == null
-            return m.meFinalSent || (m.otherDevice && m.startAtServerMs != null)
+            return m.meFinalSent || m.startAtServerMs != null
+        }
+
+    /**
+     * 이 기기 판이 **결과만 기다리는가**(12-08 세 기기 글 ①) — 세션 없이: 내 최종 보고가 서버에 있음(`me.final_sent` — 앞 실행이 냈다) 또는 판 도중
+     * 다시 켜져 `lost_state` 기권을 낸 판(답을 기다리는 몇 초 — 답이 `final_sent` 면 앞 갈래로 이어진다 · 계약 §6-9). 가운데 카드는 '곧 시작해요'가
+     * 아니라 [BumpSoccerDuelText.resultChecking] 이고 점수판 · 시계는 [scoreUnknown] 의 '—' 다.
+     */
+    val awaitingResult: Boolean
+        get() {
+            val m = match ?: return false
+            if (m.isFinished || m.otherDevice || session != null) return false
+            return m.meFinalSent || lostStateResigned.contains(m.id)
         }
 
     /** 기권 단추를 켜는가 — 끝난 판 · 다른 기기 판 · **내 최종 보고 뒤**(이 실행이 냈든 앞 실행이 냈든)는 끈다. */

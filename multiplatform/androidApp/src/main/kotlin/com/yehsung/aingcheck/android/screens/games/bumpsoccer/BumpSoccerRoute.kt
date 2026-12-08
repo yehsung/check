@@ -79,6 +79,9 @@ internal fun bumpSoccerDuelFacts(games: GamesStore, store: BumpSoccerDuelStore):
     entryVisible = { games.bumpSoccerEntryVisible },
     entryBlock = { GamesBusyText.entryBlock(games.bumpSoccerEntryBlock) },
     rubyBalance = { games.rubyBalance },
+    // 1:1 대기방(12-08 — 다른 게임 로비와 같은 방 스토어 · 신고 길).
+    duelRooms = games.context.duelRooms,
+    messages = games.context.messagesSafety,
 )
 
 /** 시스템 뒤로 가기 길(시험이 직접 부른다). 판이 있으면 머리 [‹ 게임] 과 같다 — 연습을 접고 나간다. 로비에서는 BackHandler 가 꺼져 셸이 내린다. */

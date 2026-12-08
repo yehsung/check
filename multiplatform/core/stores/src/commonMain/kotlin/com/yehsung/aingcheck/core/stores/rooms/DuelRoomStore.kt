@@ -198,6 +198,16 @@ class DuelRoomStore(
             onJoined?.invoke(game, matchID.lowercase())
             return
         }
+        // 박치기 축구 몫 거절(server_busy · dispute_hold · pair_hold …)은 공용 바꿈표에 없어 `room_gone` + `reason` 으로 온다 — **방은 그대로
+        // 열려 있다**(계약 §9 · 아이폰 DuelRoomStore.join). 그 까닭 문구를 띄우고 방 줄은 지우지 않는다. `host_…` 이면 방이 닫혔다(공용 '방이 닫혔어요').
+        if (response.status == DuelRoomStatus.roomGone && game == DuelRoomGame.bumpSoccer &&
+            !com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneClosesRoom(response.reason)
+        ) {
+            notice = com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneReason(response.reason)
+                ?: DuelRoomText.notice(DuelRoomStatus.invalid, room.stake)
+            refresh(game)
+            return
+        }
         notice = DuelRoomText.notice(response.status, response.need ?: room.stake)
         if (response.status == DuelRoomStatus.roomGone || response.status == DuelRoomStatus.hostBusy) {
             rooms = rooms + (game to rooms(game).filter { it.id != room.id })

@@ -1,3 +1,5 @@
+@file:OptIn(com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPreviewOnly::class)
+
 // 원본 없음 — 박치기 축구 화면의 시스템 뒤로 가기(BumpSoccerRoute → BumpSoccerBackPlan).
 //
 // 판이 있으면 머리 [‹ 게임] 과 같은 길이다: 연습을 접고(다음에 들어오면 로비) 나간다. 접지 않고 나가기만 하면 앱에 하나인 연습 모델에 판이 남아

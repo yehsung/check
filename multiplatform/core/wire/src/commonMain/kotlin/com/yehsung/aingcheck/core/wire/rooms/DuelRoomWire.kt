@@ -31,7 +31,10 @@ enum class DuelRoomGame(val rawValue: String, val title: String) {
     tetris("tetris", "테트리스"),
     reversi("reversi", "아잉 뒤집기"),
     crossyDuel("crossy_duel", "1:1 길건너"),
-    alkkagi("alkkagi", "1:1 알까기");
+    alkkagi("alkkagi", "1:1 알까기"),
+
+    /** 아잉 박치기 축구 1:1(12-08 — 아이폰 `DuelRoomGame.bumpSoccer` · 서버 `duel_room_open('bump_soccer', …)`, 계약 §9). */
+    bumpSoccer("bump_soccer", "1:1 박치기 축구");
 
     companion object {
         fun of(raw: String?): DuelRoomGame? = entries.firstOrNull { it.rawValue == raw }

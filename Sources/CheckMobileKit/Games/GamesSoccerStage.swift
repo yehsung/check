@@ -86,7 +86,8 @@ package struct GamesSoccerMatchModel {
     package enum Cover: Equatable {
         case none
         case waiting(line: String, subline: String?)
-        case slow(rtt: Int64?, opponent: String?, answered: String?, deadlineSeconds: Int?)
+        /// `rttLine` = 머리 오른쪽 왕복 글(잰 값이면 '왕복 420ms' · 메아리가 한 번도 없었으면 '응답이 없어요' · 모르면 nil — 12-08).
+        case slow(rttLine: String?, opponent: String?, answered: String?, deadlineSeconds: Int?)
         case curtain(mine: Bool, seconds: Int, score: String)
         case hint
         case resultChecking
@@ -145,10 +146,18 @@ package struct GamesSoccerMatchModel {
             scene = GamesSoccerScene(backdrop: match.backdrop, pose: GamesSoccerScene.kickoffPose)
             scene.chipText = BumpSoccerNoticeText.duelChip
             scene.phase = .live
-            // 내 최종 보고가 서버에 있는데 판 상태가 없다(앱을 다시 켬 — K4): 0:0 · 1:00 은 틀린 말이다 → '—'.
-            // 판정은 코어 한 곳(`scoreUnknown` — 맥 `BumpSoccerDuelStage.scene` 과 같은 값)에서 읽는다.
+            // 판이 서기 전 시계 = 그 판 규칙의 판 시간(12-08 · 맥 d1404e8c 와 같다 — 늘 '1:00' 이었다). 로비 머리 글(`rulesLine`)과 같은
+            // 판 행 규칙 값에서, 킥오프 엔진이 걸음 0 에 보일 시계 그대로 — 서버가 판 시간을 바꾸면 두 숫자가 같이 바뀐다.
+            scene.clockText = GamesSoccerScene.clock(seconds: Self.kickoffSecondsLeft(match.rules?.engineRules ?? .duel), golden: false)
             if store.scoreUnknown {
+                // 판은 시작됐는데 이 실행에 판 세션이 없다(내 최종 보고 뒤 다시 켬 · 판 도중 다시 켜 기권 답 기다림 · 다른 기기 판):
+                // 0:0 · 1:00 은 틀린 말이다 → '—'. 판정은 코어 한 곳(`scoreUnknown` — 맥 `BumpSoccerDuelStage.scene` 과 같은 값).
                 scene.scoreUnknown = true
+                scene.clockText = BumpSoccerDuelText.unknownScore
+            } else if match.isFinished, match.startAtServerMs != nil, let mine = match.myFinalGoals, let theirs = match.theirFinalGoals {
+                // 세션 없이 받은 결과(다시 켠 앱 · 다른 기기 판) — 점수판은 서버 점수, 남은 시간은 모른다(맥과 같다).
+                scene.myGoals = mine
+                scene.theirGoals = theirs
                 scene.clockText = BumpSoccerDuelText.unknownScore
             }
         }
@@ -157,7 +166,6 @@ package struct GamesSoccerMatchModel {
             scene.goldenSince = nil
             scene.countdownDigit = nil
             scene.showsMeMarker = false
-            scene.scoreUnknown = false
             let outcome = match.outcome ?? .draw
             // '60초 끝' · '먼저 5골' 의 숫자는 그 판 규칙 값(서버 판 행)에서(12-07 K5 · RULES §2.13 — 맥과 같은 인자).
             let reason = BumpSoccerNoticeText.endReason(match.endReason, outcome: match.outcome, meReady: match.meReady,
@@ -172,6 +180,8 @@ package struct GamesSoccerMatchModel {
             // 판이 열리지 않은 끝(준비 안 함 · 느린 연결)은 점수 줄을 숨긴다(RULES §2.13 '준비 안 함이면 점수 줄을 숨긴다' · §5.4
             // '판이 열리지 않음') — 0 : 0 은 둔 적 없는 판의 점수다.
             result.hidesScore = Self.hidesScore(match.endReason)
+            // 서버 점수 없는 끝(기권 · 무효 · 자리 비움)을 세션 없이 받았다 — 결과 카드 점수도 '—'(맥과 같은 코어 값).
+            result.scoreUnknown = store.scoreUnknown
             scene.result = result
         }
         return scene
@@ -181,6 +191,9 @@ package struct GamesSoccerMatchModel {
     package static func hidesScore(_ reason: BumpSoccerEndReason?) -> Bool {
         reason == .noShow || reason == .slowLink
     }
+
+    /// 그 규칙으로 막 선 판(걸음 0)의 남은 초 — 판 중 시계와 같은 셈(올림 · 맥 `kickoffSecondsLeft` 와 같다).
+    package static func kickoffSecondsLeft(_ rules: BumpSoccerRules) -> Int64 { BumpSoccerGame(rules: rules).secondsLeft }
 
     /// 1:1 한 장. 판이 없으면 nil(로비).
     @MainActor
@@ -229,7 +242,9 @@ package struct GamesSoccerMatchModel {
             default: BumpSoccerDuelText.slowOpponentPicking
             }
             let left = slow?.deadlineMs.map { Int((($0 - store.estimatedServerNowMs) / 1000).rounded(.up)) }
-            cover = .slow(rtt: slow?.rttMs ?? store.readyRTTMs, opponent: opponent, answered: answered, deadlineSeconds: left)
+            // 잰 왕복이 있을 때만 'ms' · 메아리가 한 번도 없었으면(8000 — 잰 값이 아니다) '응답이 없어요'(12-08 · 맥과 같은 코어 글).
+            cover = .slow(rttLine: BumpSoccerDuelText.slowRTTLine(slow?.rttMs ?? store.readyRTTMs), opponent: opponent, answered: answered,
+                          deadlineSeconds: left)
         case .countdown, .playing:
             if store.waitLevel == .curtain {
                 cover = .curtain(mine: store.curtainIsMine, seconds: store.curtainSeconds(at: now),
@@ -433,7 +448,10 @@ extension GamesSoccerText {
     /// 판 보이스오버 — 점수 · 시계(판 그림은 말하지 않는다).
     package static func canvasAccessibility(_ scene: GamesSoccerScene) -> String {
         if let result = scene.result {
-            return "\(result.headline ?? BumpSoccerNoticeText.headline(result.outcome)) · 나 \(result.mine) 대 \(result.theirs)"
+            let headline = result.headline ?? BumpSoccerNoticeText.headline(result.outcome)
+            // 점수 줄을 숨긴 카드(판이 안 열림) · 모르는 점수는 숫자를 말하지 않는다 — 그림에 없는 '0 대 0' 은 거짓이다(12-08).
+            if result.hidesScore || result.scoreUnknown { return headline }
+            return "\(headline) · 나 \(result.mine) 대 \(result.theirs)"
         }
         if scene.scoreUnknown { return BumpSoccerDuelText.resultChecking }
         return "판 · 나 \(scene.myGoals) 대 \(scene.theirGoals) · \(scene.clockText)"
@@ -574,8 +592,8 @@ struct GamesSoccerCoverView: View {
                         .multilineTextAlignment(.center)
                 }
             }
-        case .slow(let rtt, let opponent, let answered, let deadline):
-            slowCard(rtt: rtt, opponent: opponent, answered: answered, deadline: deadline)
+        case .slow(let rttLine, let opponent, let answered, let deadline):
+            slowCard(rttLine: rttLine, opponent: opponent, answered: answered, deadline: deadline)
         case .curtain(let mine, let seconds, let score):
             curtain(mine: mine, seconds: seconds, score: score)
         case .hint:
@@ -679,7 +697,7 @@ struct GamesSoccerCoverView: View {
     }
 
     /// 느린 연결 카드(계약 §6-3 — 둘 다 [계속]이어야 시작). 마감까지 세고, 상대 칸은 '고르는 중' · '계속을 눌렀어요'.
-    private func slowCard(rtt: Int64?, opponent: String?, answered: String?, deadline: Int?) -> some View {
+    private func slowCard(rttLine: String?, opponent: String?, answered: String?, deadline: Int?) -> some View {
         let pending = GamesSoccerPalette.color(MobileThemePalette.pending, scheme)
         return ZStack {
             Rectangle().fill(GamesSoccerInk.dim.opacity(0.6))
@@ -688,8 +706,8 @@ struct GamesSoccerCoverView: View {
                     Image(systemName: "tortoise.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(pending)
                     Text(BumpSoccerDuelText.slowTitle).font(.system(size: 17, weight: .heavy)).foregroundStyle(Color.white)
                     Spacer(minLength: 0)
-                    if let rtt {
-                        Text(BumpSoccerDuelText.slowRTT(rtt)).font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    if let rttLine {
+                        Text(rttLine).font(.system(size: 11, weight: .semibold).monospacedDigit())
                             .foregroundStyle(Color.white.opacity(0.65))
                     }
                 }

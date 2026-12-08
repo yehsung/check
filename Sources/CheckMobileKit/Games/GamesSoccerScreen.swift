@@ -42,7 +42,8 @@ struct GamesSoccerScreen: View {
         let showsDuel = store.showsBumpSoccerDuel
         return ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
-                Text(BumpSoccerDuelText.tagline)
+                // 규칙 한 줄은 판 행 규칙 값에서(12-08 · 맥 머리 글과 같은 식) — 판 안 시계 · 끝 사유와 같은 숫자를 말한다.
+                Text(BumpSoccerNoticeText.rulesLine(duel.match?.rules?.engineRules ?? .duel))
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label2)
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)

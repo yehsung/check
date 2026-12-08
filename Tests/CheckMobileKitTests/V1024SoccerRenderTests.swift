@@ -427,8 +427,36 @@ struct V1024SoccerRenderTests {
             m.reset()
         }
 
+        // 12-08(맥 d1404e8c 짝): 판이 서기 전 90초 판 — 판 안 시계는 판 행 규칙 값(1:30) · 준비 안 함(30초)으로 끝난 판 — 점수 줄 숨긴 낮은 카드.
+        var shotNoShow: [CGFloat: [SCRMode: SCRImage]] = [:]
+        do {
+            let clock = SCClock()
+            let server = SCServer(clock: clock, liveTicks: 10_800)
+            let (p, _, _) = scStore(server: server, clock: clock, hub: nil, userID: scUserA, label: "r-noshow-a", phone: true)
+            let (m, _, _) = scStore(server: server, clock: clock, hub: nil, userID: scUserB, label: "r-noshow-b", phone: false)
+            try await scAcceptedPair(server, a: p, b: m)
+            await scSettle(server, [p, m])
+            let waiting = try #require(GamesSoccerMatchModel.duel(store: p, now: clock.up, myName: "나", myCharacter: nil))
+            #expect(waiting.scene.clockText == "1:30" && !waiting.scene.scoreUnknown, "판 전 시계 — \(waiting.scene.clockText)")
+            try scrShoot("duel-prestart-90s", waiting, sprites: scrSprites(p.match?.backdrop ?? .dusk))
+            for _ in 0..<40 where p.match?.isFinished != true {
+                p.tick()
+                await scSettle(server, [p])
+                clock.advance(1)
+            }
+            #expect(p.match?.endReason == .noShow, "준비 안 함으로 안 끝났다 — \(String(describing: p.match?.endReason))")
+            clock.advance(1.1)
+            var result = try #require(GamesSoccerMatchModel.duel(store: p, now: clock.up, myName: "나", myCharacter: nil))
+            #expect(result.scene.result?.hidesScore == true && result.scene.clockText == "1:30")
+            if case .result(let a, let b, _, let e) = result.controls { result.controls = .result(primary: a, secondary: b, unlocked: true, primaryEnabled: e) }
+            shotNoShow = try scrShoot("duel-noshow-result", result, sprites: scrSprites(p.match?.backdrop ?? .dusk))
+            p.reset()
+            m.reset()
+        }
+
         for width in [CGFloat(375), 430] {
             #expect(scrModeIoU(shotPlaying, width: width) > 0.7, "폭 \(width): 1:1 판 다크 · 라이트 구성 겹침 \(scrModeIoU(shotPlaying, width: width))")
+            #expect(scrModeIoU(shotNoShow, width: width) > 0.7, "폭 \(width): 준비 안 함 결과 다크 · 라이트 구성 겹침 \(scrModeIoU(shotNoShow, width: width))")
         }
     }
 }

@@ -240,7 +240,7 @@ struct V1024SoccerPhoneTests {
 
     /// 12-07 검토(K5 · RULES §2.13 · §5.4): 폰 1:1 결과 카드도 맥과 같은 값을 읽는다.
     /// 없으면: 판 행 규칙이 바뀌어도 '60초 끝' · '먼저 5골' 거짓 · 준비 안 함으로 끝난 판에 '0 : 0' · 다시 켠 '—' 판정이 맥과 갈림.
-    @Test("1:1 결과 카드: 판 행 규칙 숫자 · 준비 안 함 · 느린 연결은 점수 줄 숨김 · '—' 는 코어 값 (기준선: 규칙 없으면 60초 · 골 끝은 점수 보임 · 다른 기기 판은 '—' 아님)")
+    @Test("1:1 결과 카드: 판 행 규칙 숫자 · 준비 안 함 · 느린 연결은 점수 줄 숨김 · '—' 는 코어 값 (기준선: 규칙 없으면 60초 · 골 끝은 점수 보임 · 시작 전 다른 기기 판은 '—' 아님)")
     func duelResultCardFollowsTheMatchRow() {
         let wire = BumpSoccerDuelRules(tickHz: 120, liveTicks: 240, goldenTicks: 600, winGoals: 3, introTicks: 60, goldenReset: true,
                                        capSeconds: 180)
@@ -283,14 +283,21 @@ struct V1024SoccerPhoneTests {
         var scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
         #expect(store.scoreUnknown && scene.scoreUnknown && scene.clockText == BumpSoccerDuelText.unknownScore)
         #expect(!store.canResign)
-        // ★ 기준선: 다른 기기가 두는 판은 이 기기 '—' 가 아니다(코어 판정 — 폰이 따로 셈하면 여기서 갈린다).
+        // 다른 기기가 두는 판(12-08 · 맥 5dbb33d8 · 4fc44ba5 코어 판정 — 폰이 따로 셈하면 여기서 갈린다): 시작 전이면 숫자(★ 기준선),
+        // 시작했으면 이 기기는 점수를 모른다 → '—'.
+        m.meFinalSent = false
         m.otherDevice = true
         store.match = m
         scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
-        #expect(!store.scoreUnknown && !scene.scoreUnknown, "다른 기기 판에 '—'")
-        // ★ 기준선: final 전에는 숫자.
+        #expect(!store.scoreUnknown && !scene.scoreUnknown, "시작 전 다른 기기 판에 '—'")
+        m.startAtServerMs = 1_000
+        store.match = m
+        scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
+        #expect(store.scoreUnknown && scene.scoreUnknown && scene.clockText == BumpSoccerDuelText.unknownScore,
+                "시작한 다른 기기 판이 점수를 안다고 한다")
+        // ★ 기준선: final 전 · 시작 전에는 숫자.
         m.otherDevice = false
-        m.meFinalSent = false
+        m.startAtServerMs = nil
         store.match = m
         scene = GamesSoccerMatchModel.duelScene(store: store, now: 0)
         #expect(!scene.scoreUnknown && scene.clockText != BumpSoccerDuelText.unknownScore && store.canResign)

@@ -53,8 +53,10 @@ package struct GamesSoccerScene: Equatable {
         package var headline: String?
         /// 점수 밑 상대 이름표(1:1 '상대'). nil 이면 연습 '컴퓨터'.
         package var theirsCaption: String?
-        /// 점수 줄을 숨긴다(준비 안 함 · 느린 연결 — 판이 열리지 않았다 · RULES §2.13).
+        /// 점수 줄을 숨긴다(준비 안 함 · 느린 연결 — 판이 열리지 않았다 · RULES §2.13). 숨긴 카드는 그 줄만큼 낮다(12-08).
         package var hidesScore = false
+        /// 점수를 모른다(1:1 — 판 세션 없이 받은 결과에 서버 점수가 없음 · 코어 `scoreUnknown`) — 두 숫자 자리에 '—'(12-08 · 맥과 같다).
+        package var scoreUnknown = false
     }
 
     package var backdrop: BumpSoccerBackdrop
@@ -723,7 +725,12 @@ package enum GamesSoccerPainter {
     private static func resultCard(_ result: GamesSoccerScene.Result, _ burst: CGImage?, _ players: GamesSoccerPlayers,
                                    _ ctx: inout GraphicsContext) {
         ctx.fill(Path(CGRect(origin: .zero, size: logicalSize)), with: .color(GamesSoccerInk.dim.opacity(0.62)))
-        let x: CGFloat = 22, top: CGFloat = 76, w: CGFloat = 248, h: CGFloat = 172
+        // 점수 줄을 숨기는 카드(1:1 준비 안 함 · 느린 연결)는 그 줄(점수 · 이름표 52pt)만큼 낮다 — 숨긴 자리가 빈칸으로 남지 않게
+        // (12-08 · 맥 d1404e8c 와 같다). 자리 차례(머리 글 → 사유 → 줄 → 아랫줄) · 글은 같고, 스티커만 작게(40) 머리 글 줄 오른쪽에
+        // 선다(사유 두 줄 칸과 겹치지 않게). 카드 가운데는 그대로.
+        let compact = result.hidesScore
+        let x: CGFloat = 22, w: CGFloat = 248, h: CGFloat = compact ? resultCompactHeight : resultHeight
+        let top: CGFloat = resultCenterY - h / 2
         if result.outcome == .win, result.headline == nil, let burst {
             var crown = ctx
             crown.clip(to: Path(CGRect(x: 0, y: 38, width: 292, height: top + 7 - 38)))
@@ -755,10 +762,12 @@ package enum GamesSoccerPainter {
         if !result.hidesScore {
             let nx = x + 44
             let big = Font.system(size: 40, weight: .heavy, design: .rounded)
-            ctx.draw(Text("\(result.mine)").font(big).foregroundColor(GamesSoccerInk.me), at: CGPoint(x: nx, y: top + 104), anchor: .center)
+            let mineText = result.scoreUnknown ? BumpSoccerDuelText.unknownScore : "\(result.mine)"
+            let theirsText = result.scoreUnknown ? BumpSoccerDuelText.unknownScore : "\(result.theirs)"
+            ctx.draw(Text(mineText).font(big).foregroundColor(GamesSoccerInk.me), at: CGPoint(x: nx, y: top + 104), anchor: .center)
             ctx.draw(Text(":").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundColor(.white.opacity(0.45)),
                      at: CGPoint(x: nx + 34, y: top + 102), anchor: .center)
-            ctx.draw(Text("\(result.theirs)").font(big).foregroundColor(GamesSoccerInk.opponent), at: CGPoint(x: nx + 68, y: top + 104),
+            ctx.draw(Text(theirsText).font(big).foregroundColor(GamesSoccerInk.opponent), at: CGPoint(x: nx + 68, y: top + 104),
                      anchor: .center)
             let small = Font.system(size: 10.5, weight: .bold)
             ctx.draw(Text(BumpSoccerPracticeText.meShort).font(small).foregroundColor(.white.opacity(0.6)),
@@ -766,12 +775,19 @@ package enum GamesSoccerPainter {
             ctx.draw(Text(result.theirsCaption ?? BumpSoccerPracticeText.opponentShort).font(small).foregroundColor(.white.opacity(0.6)),
                      at: CGPoint(x: nx + 68, y: top + 130), anchor: .center)
         }
-        let stickerRect = CGRect(x: x + w - 84, y: top + 62, width: 60, height: 60)
+        let stickerRect = compact ? CGRect(x: x + w - 60, y: top + 11, width: 40, height: 40)
+                                  : CGRect(x: x + w - 84, y: top + 62, width: 60, height: 60)
         if let sticker = players.stickers[result.outcome], result.headline == nil {
             ctx.draw(image(sticker), in: stickerRect)
         }
-        ctx.fill(Path(CGRect(x: x + 16, y: top + 142, width: w - 32, height: 1)), with: .color(.white.opacity(0.10)))
+        let rule = top + h - 30
+        ctx.fill(Path(CGRect(x: x + 16, y: rule, width: w - 32, height: 1)), with: .color(.white.opacity(0.10)))
         ctx.draw(Text(result.footnote).font(.system(size: 12, weight: .bold)).foregroundColor(.white.opacity(0.75)),
-                 at: CGPoint(x: x + 20, y: top + 157), anchor: .leading)
+                 at: CGPoint(x: x + 20, y: rule + 15), anchor: .leading)
     }
+
+    /// 결과 카드 높이 · 점수 줄 숨긴 카드 높이(점수 줄 52 뺌 — 사유 두 줄 칸 아래 바로 줄) · 카드 가운데 y(두 카드 같다 — 시험이 잰다).
+    package static let resultHeight: CGFloat = 172
+    package static let resultCompactHeight: CGFloat = 120
+    package static let resultCenterY: CGFloat = 76 + 172 / 2
 }

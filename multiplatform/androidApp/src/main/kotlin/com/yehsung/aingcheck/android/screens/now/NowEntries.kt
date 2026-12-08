@@ -3,6 +3,7 @@
 // 지금 탭 진입 함수(조립 K11 이 NavGraph 의 자리표시 줄을 이것으로 바꾼다 — assembly.md). aingcheck://now(위젯 탭)는 탭 자체라 쌓는 화면이 없다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.android.screens.stage.AingStage
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -74,6 +75,8 @@ fun NowHomeEntry(
         teamChat = teamChat,
         focus = focus,
         personProfile = personProfile,
+        // 〔새 디자인 2단계 · C18〕 내 카드 위 무대 = 살아 있는 아잉이(나 탭과 같은 재생기) — 받침 · 그림자 · 발밑 빛 없이(카드 뒤에 선다).
+        stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize, floor = spec.floor, shadow = spec.shadow, interactive = false) },
         // 업데이트 필요 화면과 같은 목적지(AppLinks — https 라 스토어 앱이 없어도 브라우저가 연다).
         onOpenUpdate = {
             AppLinks.updateDestination(ClientPlatform.ANDROID)?.let { url ->

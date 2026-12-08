@@ -7,6 +7,10 @@
 // 여기서는 넘치면 카운터를 빨갛게 하고 [추가]·[완료]를 막는다(TodoInputRules). 엔진(TodoListStore)도 상한 초과를 받지 않는다.
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.ui.draw.clip
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -89,7 +93,9 @@ internal fun NowTodoSection(store: NowStore) {
     var oldExpanded by rememberSaveable { mutableStateOf(false) }
     val isEmpty = rows.main.isEmpty() && rows.old.isEmpty()
     SectionHeader(NowText.todoTitle, if (remaining > 0) NowText.todoRemaining(remaining) else null)
-    Column(Modifier.padding(horizontal = AingDimens.sideMargin).fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))) {
+    // 〔새 디자인 2단계 · SCREENS §2 오늘 할 일〕 묶음 목록(C09): 면 카드 · 테 · 위 빛 · 줄 50 · 글 16/500 · 구분선 시작 50.
+    val shape = RoundedCornerShape(AingDimens.groupRadius)
+    Column(Modifier.padding(horizontal = AingDimens.sideMargin).fillMaxWidth().clip(shape).background(colors.surface, shape).glassEdge(shape)) {
         TodoInputRow(store, draft)
         if (isEmpty) {
             Divider(TEXT_LEADING)
@@ -145,12 +151,12 @@ private fun TodoInputRow(store: NowStore, draft: TextFieldState) {
         if (store.addTodo(draft.text.toString())) draft.clearText()
     }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = AingDimens.cardPadding, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = AingDimens.cardPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AingIcon(sf("plus.circle.fill", AppIcon.AddCircleFill), null, size = 22.dp, tint = if (enabled) colors.accent else colors.label3)
-        AingTextInput(draft, NowText.todoPlaceholder, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal),
+        AingTextInput(draft, NowText.todoPlaceholder, Modifier.weight(1f), style = AingType.type16,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), onSubmit = ::submit, enabled = enabled, tag = NowTags.TODO_FIELD)
         NowTodoDraft.counterText(text)?.let { counter ->
             Text(counter, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal),
@@ -184,8 +190,8 @@ private fun TodoRow(store: NowStore, row: NowTodoRow) {
     ) {
         // 체크 칸은 누르는 자리 44 · 보이는 원 22(iOS 와 같은 자리 — 원은 줄 여백 16 에서 시작하고 글자는 50 에서 시작한다).
         Row(
-            Modifier.fillMaxWidth().background(colors.surface).heightIn(min = 44.dp)
-                .padding(start = AingDimens.cardPadding - CHECK_OVERHANG, end = AingDimens.cardPadding, top = 4.dp, bottom = 4.dp)
+            Modifier.fillMaxWidth().background(colors.surface).heightIn(min = 50.dp)
+                .padding(start = AingDimens.cardPadding - CHECK_OVERHANG, end = AingDimens.cardPadding, top = 3.dp, bottom = 3.dp)
                 .semantics { customActions = listOf(CustomAccessibilityAction(NowText.todoDelete) { store.deleteTodo(row.id); true }) }
                 .testTag(NowTags.todoRow(row.id)),
             verticalAlignment = Alignment.CenterVertically,
@@ -197,15 +203,14 @@ private fun TodoRow(store: NowStore, row: NowTodoRow) {
             } else {
                 Text(
                     row.title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal,
-                        textDecoration = if (row.isDone) TextDecoration.LineThrough else TextDecoration.None),
+                    style = AingType.type16.copy(textDecoration = if (row.isDone) TextDecoration.LineThrough else TextDecoration.None),
                     color = if (row.isDone) colors.label3Text else colors.label,
                     modifier = Modifier.weight(1f).clickable(enabled = store.canEditTodos, onClickLabel = NowText.todoEdit) { store.beginEditing(row.id) },
                 )
             }
             row.carryBadge?.let { badge ->
-                Text(badge, style = MaterialTheme.typography.labelSmall, color = colors.label2,
-                    modifier = Modifier.padding(start = 11.dp).background(colors.fill, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                // 이월 꼬리표(C06 `.flat` 22 — 흰 8% 알약 · 12/500 `label2`).
+                AingChip(badge, Modifier.padding(start = 11.dp))
             }
         }
     }
@@ -222,7 +227,7 @@ private fun androidx.compose.foundation.layout.RowScope.TodoEditField(store: Now
     DisposableEffect(row.id) {
         onDispose { if (store.editingTodoID == row.id) commit() }
     }
-    AingTextInput(state, NowText.todoEditPlaceholder, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Normal),
+    AingTextInput(state, NowText.todoEditPlaceholder, Modifier.weight(1f), style = AingType.type16,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), onSubmit = ::commit)
 }
 

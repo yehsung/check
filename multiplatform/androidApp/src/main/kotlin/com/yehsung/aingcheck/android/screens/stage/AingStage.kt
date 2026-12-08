@@ -109,6 +109,13 @@ fun AingStage(
     handle: StageHandle? = null,
     /** 발밑 빛을 그릴까(사람 프로필의 쉬는 중 · 숨김은 끈다 — `MeStageSpec.floor`). 기본 켬. */
     floor: Boolean = true,
+    /** 〔새 디자인 2단계 · C18〕 초상으로 설 때 그림 모양 그림자. 새 무대는 끈다. */
+    shadow: Boolean = true,
+    /**
+     * 두드리기(반응 · 톡백 단추)를 받을까. 지금 탭 무대는 끈다 — 그림 칸 위쪽 빈자리(투명)가 날짜 줄 · 맨 위 안내 위에 겹쳐 그 줄을 누르는 손을
+     * 가로채면 안 되고, 지금 탭 캐릭터는 전에도 누르는 자리가 아니었다(초상 54). 나 탭 · 사람 프로필은 켠다.
+     */
+    interactive: Boolean = true,
 ) {
     val library by produceState<BakeLibrary?>(null, assets) {
         value = withContext(Dispatchers.IO) { assets.libraryOrNull() }
@@ -133,10 +140,10 @@ fun AingStage(
     Box(modifier.size(artSize + 6.dp, artSize + 12.dp).testTag(STAGE_TAG)) {
         // 바탕 = ui 무대 그대로(발밑 빛). 살아 있는 아잉이가 준비되기 전 · 초상 모드에서는 초상까지 그린다.
         val art = if (ready == null) rememberStageArt(characterId, (mood ?: CharacterMood.Plain).expression, artSize.value) else null
-        CharacterStage(art = art, mood = mood, artSize = artSize, floor = floor)
+        CharacterStage(art = art, mood = mood, artSize = artSize, floor = floor, shadow = shadow)
         val lib = library
         if (ready != null && lib != null) {
-            StageLive(lib, ready, characterId, artSize, revealKey, onTap, clock, handle)
+            StageLive(lib, ready, characterId, artSize, revealKey, onTap, clock, handle, interactive)
         }
     }
 }
@@ -160,6 +167,7 @@ private fun StageLive(
     onTap: ((TapOutcome) -> Unit)?,
     clock: StageClock,
     handle: StageHandle?,
+    interactive: Boolean = true,
 ) {
     val director = remember(store) { StageDirector(library, store.finish, clock.now()) }
     handle?.director = director
@@ -244,21 +252,28 @@ private fun StageLive(
             .size(artSize + 6.dp, artSize + 12.dp)
             .onSizeChanged { sizePx = it }
             .testTag(STAGE_LIVE_TAG)
-            .semantics {
-                contentDescription = description
-                role = Role.Button
-                onClick(label = "두드리기") {
-                    val p = placement ?: return@onClick false
-                    // 몸 가운데(틀 280×340 의 (137.5, 137.5) — 정면 idle 몸 상자 가운데)를 두드린 것으로 본다.
-                    tapAt(Vec2(StageFraming.BODY_CENTER_X * p.scale, 137.5 * p.scale)) == TapOutcome.hit
-                }
-            }
-            .pointerInput(director, placement) {
-                detectTapGestures { pos ->
-                    val p = placement ?: return@detectTapGestures
-                    tapAt(Vec2(pos.x - p.originX, pos.y - p.originY))
-                }
-            },
+            .then(
+                if (!interactive) {
+                    Modifier
+                } else {
+                    Modifier
+                        .semantics {
+                            contentDescription = description
+                            role = Role.Button
+                            onClick(label = "두드리기") {
+                                val p = placement ?: return@onClick false
+                                // 몸 가운데(틀 280×340 의 (137.5, 137.5) — 정면 idle 몸 상자 가운데)를 두드린 것으로 본다.
+                                tapAt(Vec2(StageFraming.BODY_CENTER_X * p.scale, 137.5 * p.scale)) == TapOutcome.hit
+                            }
+                        }
+                        .pointerInput(director, placement) {
+                            detectTapGestures { pos ->
+                                val p = placement ?: return@detectTapGestures
+                                tapAt(Vec2(pos.x - p.originX, pos.y - p.originY))
+                            }
+                        }
+                },
+            ),
     ) {
         val f = frameState.value ?: return@Canvas
         val p = placement ?: return@Canvas

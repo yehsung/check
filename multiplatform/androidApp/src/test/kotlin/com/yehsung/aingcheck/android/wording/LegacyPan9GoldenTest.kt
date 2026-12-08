@@ -55,19 +55,19 @@ class LegacyPan9GoldenTest {
     }
 
     private companion object {
-        /** 마지막으로 확인한 골든의 블롭 id — `git hash-object multiplatform/<경로>`(12-08 새 디자인 0단계. 그 전은 판 9 53052003). */
+        /** 마지막으로 확인한 골든의 블롭 id — `git hash-object multiplatform/<경로>`(12-08 새 디자인 0단계 · 지금 탭 now-* 일곱 장은 2단계. 그 전은 판 9 53052003). */
         val REVIEWED: Map<String, String> = mapOf(
         "androidApp/snapshots/shell/tab-bar-dark-badges.png" to "8b9d6347b7550848433b87c55c176544c8463f81",
         "androidApp/snapshots/shell/tab-bar-dark-plain.png" to "62727f1edee4b18728a3988d543e5abc112601bc",
         "androidApp/snapshots/shell/tab-bar-light-badges.png" to "380b158bb7a265b43c7a05222c7c29f3c15448a7",
         "androidApp/snapshots/shell/tab-bar-light-plain.png" to "864afbba2f276fdca4323fb0f2cab7fd2fa0e53b",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-dark.png" to "3d1d5e9c9e808cb948b53292d4d4606bd330594b",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-light.png" to "0ebdee8e2fc20167856eff19e76196b5ecfd5f70",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-dark.png" to "93da29fdb487e97226b2b3d1614dadb7c336b2cb",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-light.png" to "ed555c856bd14ee9809194c514e533b6d8562868",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-sw600dp-light.png" to "d3719b7457e3fd6fb4b76484753cf3deab146c1d",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-dark.png" to "1815c52524d658117d6d68abafd7a81bd65b9431",
-        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-light.png" to "373772a8f7e8c8387dafe6eb9a933a62552bf603",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-dark.png" to "cc6569c0cdf506aa96467ec713c36ad44086abfb",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-phone-light.png" to "f47f329c8209c51e5d5bc96f1761df5863cd92c9",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-dark.png" to "d8a14690fb283633c7e09d21957649f484ab9a16",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-streak-phone-light.png" to "5d2f1fe73efdad64fe5a0c34ae53b514a07b9f6b",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-sw600dp-light.png" to "b59fa98bb0caf695256cd983bf0f8577478f4e97",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-dark.png" to "9abdb7764da074f6fb537864c616ab41fa498558",
+        "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-update-notice-light.png" to "e03bc18162226efd1e184286802088bdf6841b97",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-dark.png" to "8558d0889fd9edc1894cbe00137ad56bf3325558",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-font-130.png" to "3fa4f0811c413b1ec55b0efd284d3d37f780f128",
         "androidApp/src/test/kotlin/com/yehsung/aingcheck/android/screens/now/golden/now-working-focus-phone-large-font.png" to "0f182c1b755f86fc4c219f4df74bf202eff5a33f",

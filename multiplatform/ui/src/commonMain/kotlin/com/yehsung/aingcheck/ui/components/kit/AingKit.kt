@@ -114,11 +114,13 @@ fun AingButton(
     contentDescription: String? = null,
     descriptionReplacesText: Boolean = true,
     maxLines: Int = 2,
+    /** 좌우 안쪽 여백(없으면 크기 값). 좁은 3열 줄(지금 탭 그룹 카드)처럼 칸 폭이 정해진 자리만 줄인다. */
+    horizontalPadding: Dp? = null,
     trailing: (@Composable RowScope.(ink: Color) -> Unit)? = null,
 ) {
     AingButtonFrame(
         modifier, kind, size, fillsWidth, enabled = enabled && !isBusy, showsDisabled = !enabled,
-        contentDescription = contentDescription, descriptionReplacesText = descriptionReplacesText, onClick = onClick,
+        contentDescription = contentDescription, descriptionReplacesText = descriptionReplacesText, horizontalPadding = horizontalPadding, onClick = onClick,
     ) { ink ->
         if (isBusy) {
             CircularProgressIndicator(Modifier.size(if (size == ButtonSize.Sm) 14.dp else 18.dp), color = if (kind == ButtonKind.Secondary) AingTheme.colors.label2 else ink, strokeWidth = 2.dp)
@@ -179,6 +181,7 @@ fun AingButtonFrame(
     showsDisabled: Boolean = !enabled,
     contentDescription: String? = null,
     descriptionReplacesText: Boolean = true,
+    horizontalPadding: Dp? = null,
     onClick: () -> Unit,
     content: @Composable RowScope.(ink: Color) -> Unit,
 ) {
@@ -214,7 +217,7 @@ fun AingButtonFrame(
                         else -> Modifier
                     },
                 )
-                .padding(horizontal = if (kind == ButtonKind.Plain) 8.dp else size.horizontal, vertical = 4.dp),
+                .padding(horizontal = horizontalPadding ?: if (kind == ButtonKind.Plain) 8.dp else size.horizontal, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (kind == ButtonKind.Primary) 7.dp else 6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) { content(ink) }

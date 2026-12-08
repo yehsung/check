@@ -91,13 +91,15 @@ fun CharacterStage(
     artSize: Dp = CharacterStageMetrics.artSize,
     /** 발밑 빛(타원)을 그릴까. 거짓이면 그림과 그림자만(사람 프로필의 쉬는 중 · 숨김 — [com.yehsung.aingcheck.ui.screens.me.MeStageSpec.floor]). */
     floor: Boolean = true,
+    /** 〔새 디자인 2단계 · C18〕 그림 모양 그림자. 새 무대는 끈다. */
+    shadow: Boolean = true,
 ) {
     val colors = AingTheme.colors
     val tint = stageFloorTint(mood, colors)
     val width = artSize + 6.dp
     val height = artSize + 12.dp
     val densityValue = LocalDensity.current.density
-    val shadow = remember(art, artSize, densityValue) { art?.let { stageShadow(it, artSize.value * densityValue, densityValue) } }
+    val shadowArt = remember(art, artSize, densityValue, shadow) { if (shadow) art?.let { stageShadow(it, artSize.value * densityValue, densityValue) } else null }
     Canvas(modifier.size(width, height).semantics { contentDescription = portraitDescription(mood ?: CharacterMood.Plain) }) {
         val m = CharacterStageMetrics
         // 발밑 빛: 아래 가운데 타원(122×28), 반경 62 방사형을 세로로 눌러 그린다.
@@ -120,10 +122,10 @@ fun CharacterStage(
         val side = artSize.toPx()
         val artTop = size.height - m.artBottomPadding.toPx() - side
         val artLeft = (size.width - side) / 2f
-        if (shadow != null) {
+        if (shadowArt != null) {
             drawImage(
-                image = shadow,
-                srcOffset = IntOffset.Zero, srcSize = IntSize(shadow.width, shadow.height),
+                image = shadowArt,
+                srcOffset = IntOffset.Zero, srcSize = IntSize(shadowArt.width, shadowArt.height),
                 dstOffset = IntOffset(artLeft.roundToInt(), (artTop + m.SHADOW_Y * density).roundToInt()),
                 dstSize = IntSize(side.roundToInt(), side.roundToInt()),
                 alpha = m.SHADOW_ALPHA,

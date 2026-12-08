@@ -6,6 +6,14 @@
 // 그룹 화면 몸통(목록 · 상세 · 설정 · 초대 · 대화방)은 다른 WP 의 목적지다 — 여기서는 등록된 목적지로 여는 입구만 둔다([NowGroupNav]).
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.ui.components.kit.AingCard
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.components.kit.ChipStyle
+import com.yehsung.aingcheck.ui.components.kit.ChipTone
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -181,7 +189,7 @@ private fun NowGroupNamePicker(
     val colors = AingTheme.colors
     var open by remember { mutableStateOf(false) }
     val title: @Composable (Modifier) -> Unit = { m ->
-        Text(name, style = MaterialTheme.typography.titleMedium, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m)
+        Text(name, style = AingType.type16Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = m)
     }
     if (entries.isEmpty()) {
         title(modifier.semantics { heading() })
@@ -199,7 +207,7 @@ private fun NowGroupNamePicker(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             title(Modifier.weight(1f, fill = false))
-            AingIcon(sf("chevron.down", AppIcon.ExpandMore), null, size = 20.dp, tint = colors.label2)
+            AingIcon(sf("chevron.down", AppIcon.ExpandMore), null, size = 15.dp, tint = colors.label2)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag(NowGroupTags.PICKER_MENU)) {
             for (entry in entries) {
@@ -261,57 +269,65 @@ internal fun NowGroupCard(
     val loaded = store.hasLoadedTeam && boardIsThisGroup
     val memberCount = store.boardTeam?.takeIf { boardIsThisGroup && it.teamId == group.teamId }?.memberCount ?: group.memberCount
     val average = if (boardIsThisGroup) store.groupAverageWeekSeconds else null
-    Column(
-        modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowGroupTags.GROUP_CARD),
-    ) {
+    // 〔새 디자인 2단계 · SCREENS §2 그룹 카드〕 면 카드(안쪽 14 — a.css:136 `.grp`): 머리 44(표지 44 · 이름▾ `type16` 600 · 요약 `type13` `label2` · 톱니)
+    // → 근무 줄(`type13` 500 — 근무 중만 민트) → 3열 보조 단추 md 44(사이 8). 톱니 · 역할 칩은 동작(그룹 설정 입구 · 시험)이라 이 커밋에서 남긴다
+    // (SCREENS §2 는 톱니를 그룹 화면으로 · 역할 칩을 그룹 화면에만 — 따로 바꾼다).
+    AingCard(modifier.testTag(NowGroupTags.GROUP_CARD), padding = 14.dp, spacing = 0.dp) {
         Row(
-            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = { nav.openGroup(group.teamId) })
-                .semantics { contentDescription = NowText.groupOpenDetail(name) }
-                .padding(start = 16.dp, top = 12.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button, onClick = { nav.openGroup(group.teamId) })
+                .semantics { contentDescription = NowText.groupOpenDetail(name) },
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 〔판 13 · 그룹 사진 #5〕 카드 첫 줄 앞 40dp 표지(누름 줄이 '…그룹 보기'로 말을 합친다 — 표지 말은 숨김).
-            GroupPhotoIcon(group.photoPath, name, 40.dp, Modifier.padding(end = 10.dp))
+            // 〔판 13 · 그룹 사진 #5〕 표지(C17 GroupCover 44 — 사진이 있으면 사진, 없으면 라벤더 틴트 글자 네모). 누름 줄이 '…그룹 보기'로 말을 합친다.
+            GroupPhotoIcon(group.photoPath, name, 44.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 〔다음 판〕 이름(▾)만 팝업 — 카드의 나머지(둘째 줄 · 빈 곳)를 누르면 지금처럼 그룹 화면이다.
                     NowGroupNamePicker(name, picker, onSelect = { store.selectGroup(it) }, onAddGroup = nav.openGroups, Modifier.weight(1f, fill = false))
-                    NowGroupRules.badge(group)?.let { badge ->
-                        Text(badge, style = MaterialTheme.typography.labelMedium, color = colors.accent, maxLines = 1,
-                            modifier = Modifier.background(colors.fill, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp))
-                    }
+                    NowGroupRules.badge(group)?.let { badge -> AingChip(badge, style = ChipStyle.Flat, tone = ChipTone.Accent) }
                 }
                 Text(
                     NowText.groupCardSummary(memberCount, NowGroupRules.visibilityText(group), average),
-                    style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 2,
+                    style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = colors.label2, maxLines = 2,
                 )
             }
             // 톱니: 그룹원 모두에게 보인다(맨 위 '나에게만 적용' — B안 보완). 관리 몫은 그 화면이 역할 · 운영자 관리로 가른다.
             Box(
                 Modifier.size(44.dp).clickable(role = Role.Button, onClick = { nav.openSettings(group.teamId) })
                     .semantics { contentDescription = NowText.groupSettings }.testTag(NowGroupTags.GROUP_SETTINGS),
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(sf("gearshape", AppIcon.Settings), null, size = 20.dp, tint = colors.label2) }
+                contentAlignment = Alignment.CenterEnd,
+            ) { AingIcon(sf("gearshape", AppIcon.Settings), null, size = 20.dp, tint = colors.label3) }
         }
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Box(Modifier.padding(top = 10.dp)) {
             if (!loaded) {
                 LoadingRow()
             } else {
                 val names = working.sortedBy { if (it.id == me) 1 else 0 }.take(3).joinToString(" · ") { if (it.id == me) "나" else it.name }
                 val line = if (working.isEmpty()) NowText.groupNobodyWorking else "${NowText.groupWorkingCount(working.size)} · $names"
-                Text(line, style = MaterialTheme.typography.bodySmall, color = if (working.isEmpty()) colors.label2 else colors.working, maxLines = 1,
+                Text(line, style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = if (working.isEmpty()) colors.label2 else colors.working, maxLines = 1,
                     overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // 시험 표식은 단추 몫(TeamChatTags.entry(teamId)) — 감싸는 칸을 두면 문이 닫혀도 빈 칸이 간격을 먹는다.
-            if (teamChat != null) TeamChatEntryButton(teamChat, group.teamId) { nav.openChat(group.teamId) }
-            if (NowGroupRules.showsInvite(group, entriesOpen, suspended)) {
-                AingButton(NowText.groupInviteButton, { nav.openInvite(group.teamId) }, Modifier.testTag(NowGroupTags.GROUP_INVITE),
-                    kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+            // 3열 보조 단추 md 44(사이 8 · 안쪽 10). 칸이 좁으면(360 폭 — 칸 95) 기호를 빼고 글만 — 글('대화방' + 배지)이 잘리지 않게. 기호는 꾸밈이다.
+            val icons = (maxWidth - NowGroupCardLayout.BUTTON_GAP * 2) / 3 >= NowGroupCardLayout.ICON_COLUMN_MIN
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(NowGroupCardLayout.BUTTON_GAP)) {
+                // 시험 표식은 단추 몫(TeamChatTags.entry(teamId)) — 감싸는 칸을 두면 문이 닫혀도 빈 칸이 간격을 먹는다.
+                if (teamChat != null) {
+                    TeamChatEntryButton(teamChat, group.teamId, Modifier.weight(1f), showsIcon = icons, horizontalPadding = NowGroupCardLayout.BUTTON_PADDING, fillsWidth = true) {
+                        nav.openChat(group.teamId)
+                    }
+                }
+                if (NowGroupRules.showsInvite(group, entriesOpen, suspended)) {
+                    KitButton(NowText.groupInviteButton, { nav.openInvite(group.teamId) }, Modifier.weight(1f).testTag(NowGroupTags.GROUP_INVITE),
+                        kind = ButtonKind.Secondary, size = ButtonSize.Md, fillsWidth = true, icon = if (icons) AppIcon.PersonAdd else null, maxLines = 1,
+                        horizontalPadding = NowGroupCardLayout.BUTTON_PADDING)
+                }
+                KitButton(NowText.groupRankingButton, nav.openRankings, Modifier.weight(1f).testTag(NowGroupTags.GROUP_RANKING),
+                    kind = ButtonKind.Secondary, size = ButtonSize.Md, fillsWidth = true, icon = if (icons) AppIcon.Trophy else null, maxLines = 1,
+                    horizontalPadding = NowGroupCardLayout.BUTTON_PADDING)
             }
-            AingButton(NowText.groupRankingButton, nav.openRankings, Modifier.testTag(NowGroupTags.GROUP_RANKING),
-                kind = AingButtonKind.Gray, size = AingButtonSize.Sm)
         }
     }
 }
@@ -372,4 +388,12 @@ internal fun NowGroupNoticeRow(groups: GroupsStore, modifier: Modifier = Modifie
             AingIcon(sf("xmark", AppIcon.Close), null, size = 16.dp, tint = colors.label2)
         }
     }
+}
+
+/** 지금 탭 그룹 카드 단추 줄(SCREENS §2 — 3열 Btn.sec.s = md 44 · 사이 8). */
+internal object NowGroupCardLayout {
+    val BUTTON_GAP = 8.dp
+    val BUTTON_PADDING = 10.dp
+    /** 기호 17 + 6 + '대화방' 15/500 + 6 + 배지 18 + 안쪽 10×2 ≈ 110 — 이보다 좁은 칸은 기호를 뺀다. */
+    val ICON_COLUMN_MIN = 110.dp
 }

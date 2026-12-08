@@ -4,6 +4,7 @@
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -209,18 +210,20 @@ fun GroupListHeader(title: String, trailing: String? = null, modifier: Modifier 
     }
 }
 
-/** 그룹 그림(아이폰 `GroupBadgeIcon`) — 파란 둥근 네모(모서리 = 변의 28%) 안 그룹 이름 첫 글자(흰 굵은 글 · 변의 42%). TalkBack 은 줄 글이 말한다. */
+/** 그룹 그림(C17 `GroupCover` — 아이폰 `GroupBadgeIcon`): 라벤더 틴트 둥근 네모(44 · 52 는 모서리 14, 작은 꼴은 변의 28%) + 안쪽 테 `accentLine` ·
+ * 첫 글자 `accent` 굵게(변의 43%). 채운 파랑 네모 + 흰 글은 버렸다(U-18). TalkBack 은 줄 글이 말한다. */
 @Composable
 fun GroupBadgeIcon(name: String, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val colors = AingTheme.colors
+    val shape = RoundedCornerShape(if (size >= 44.dp) com.yehsung.aingcheck.ui.theme.AingDimens.radiusSmall else size * 0.28f)
     Box(
-        modifier.size(size).background(colors.accentFill, RoundedCornerShape(size * 0.28f)).clearAndSetSemantics {},
+        modifier.size(size).background(colors.accentTint, shape).border(1.dp, colors.accentLine, shape).clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
             initialOf(name),
-            style = androidx.compose.ui.text.TextStyle(fontSize = (size.value * 0.42f).sp, fontWeight = FontWeight.Bold),
-            color = colors.onAccentFill, maxLines = 1,
+            style = androidx.compose.ui.text.TextStyle(fontSize = (size.value * 0.43f).sp, fontWeight = FontWeight.Bold),
+            color = colors.accent, maxLines = 1,
         )
     }
 }
@@ -250,24 +253,31 @@ private fun UnreadBadge(count: Long, muted: Boolean, modifier: Modifier = Modifi
  * 알림 끈 방의 수는 회색.
  */
 @Composable
-fun TeamChatEntryButton(store: TeamChatStore, teamID: String, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+fun TeamChatEntryButton(
+    store: TeamChatStore,
+    teamID: String,
+    modifier: Modifier = Modifier,
+    /** 말풍선 기호(좁은 3열에서 글이 잘리면 끈다 — 기호는 꾸밈이다). */
+    showsIcon: Boolean = true,
+    horizontalPadding: androidx.compose.ui.unit.Dp? = null,
+    /** 칸 폭을 다 채울까(3열 줄의 같은 폭 단추). */
+    fillsWidth: Boolean = false,
+    onOpen: () -> Unit,
+) {
     if (store.rooms.none { it.teamID == teamID }) return // 문 닫힘 · 개인 · 내 그룹이 아님
-    val colors = AingTheme.colors
     val unread = store.unreadCount(teamID)
     val muted = store.isEffectivelyMuted(teamID)
-    Row(
-        modifier
-            .heightIn(min = 36.dp)
-            .background(colors.fill, RoundedCornerShape(10.dp))
-            .clickable(role = Role.Button, onClick = onOpen)
-            .semantics { contentDescription = TeamChatText.rowAccessibility(store.groupName(teamID), unread, muted) }
-            .testTag(TeamChatTags.entry(teamID))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        AingIcon(AppIcon.ChatBubbleFill, null, size = 16.dp, tint = colors.accent)
-        Text(TeamChatText.entryButton, style = MaterialTheme.typography.labelLarge, color = colors.label)
-        if (unread > 0) UnreadBadge(unread, muted)
-    }
+    // 〔새 디자인 2단계〕 보조 단추 md 44(C04 — surface + 테 · 위 빛 · 15/500 · 말풍선 기호) + 안 읽은 수 배지(C07 — 알림 끈 방은 회색). 말은 단추 한 문장.
+    com.yehsung.aingcheck.ui.components.kit.AingButton(
+        TeamChatText.entryButton, onOpen,
+        modifier.testTag(TeamChatTags.entry(teamID)),
+        kind = com.yehsung.aingcheck.ui.components.kit.ButtonKind.Secondary,
+        size = com.yehsung.aingcheck.ui.components.kit.ButtonSize.Md,
+        fillsWidth = fillsWidth,
+        icon = if (showsIcon) AppIcon.ChatBubble else null,
+        contentDescription = TeamChatText.rowAccessibility(store.groupName(teamID), unread, muted),
+        maxLines = 1,
+        horizontalPadding = horizontalPadding,
+        trailing = if (unread > 0) ({ _ -> com.yehsung.aingcheck.ui.components.kit.CountBadge(unread.coerceAtMost(999).toInt(), muted = muted) }) else null,
+    )
 }

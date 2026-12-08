@@ -31,6 +31,8 @@ data class MeStageSpec(
      * 켜고 쉬는 중 · 숨김 · 정지 · 차단 · 같은 그룹 아님은 끈다(아이폰 프로필 무대와 같다 — 인계 1-2 #2).
      */
     val floor: Boolean = true,
+    /** 〔새 디자인 2단계 · C18〕 그림 모양 그림자를 그릴까. 새 무대(카드 뒤에 서는 캐릭터)는 받침 · 그림자 · 발밑 빛이 없다 — 끈다. 기본 켬(옛 자리 그대로). */
+    val shadow: Boolean = true,
 ) {
     /** 칸 폭 = 그림 + 6(iOS `frame(width: artSize + 6)`). */
     val slotWidth: Dp get() = artSize + 6.dp
@@ -46,6 +48,6 @@ object MeStageDefaults {
     /** 정지 무대(초상). 그림은 [LocalScreenArt] 창구에서 받는다(시험은 저장소 원본을 동기로 넘긴다). */
     val Static: MeStageContent = { spec, modifier ->
         val art = LocalScreenArt.current.stage(spec.characterId, spec.mood, spec.artSize)
-        CharacterStage(art = art, mood = spec.mood, modifier = modifier, artSize = spec.artSize, floor = spec.floor)
+        CharacterStage(art = art, mood = spec.mood, modifier = modifier, artSize = spec.artSize, floor = spec.floor, shadow = spec.shadow)
     }
 }

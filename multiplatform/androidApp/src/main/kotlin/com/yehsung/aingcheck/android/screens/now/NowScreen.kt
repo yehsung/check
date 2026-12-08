@@ -21,6 +21,7 @@
 // 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.android.nav.LocalShellContentBottom
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
 import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
 import com.yehsung.aingcheck.ui.screens.profile.PersonProfileDeps
@@ -121,6 +122,17 @@ import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
+import com.yehsung.aingcheck.ui.components.kit.AingCard
+import com.yehsung.aingcheck.ui.components.kit.CharacterStageCard
+import com.yehsung.aingcheck.ui.components.kit.ProgressBar
+import com.yehsung.aingcheck.ui.components.kit.StagePlacement
+import com.yehsung.aingcheck.ui.components.kit.StageSlotGeometry
+import com.yehsung.aingcheck.ui.components.kit.WorkingLabel
+import com.yehsung.aingcheck.ui.components.kit.AingButton as KitButton
+import com.yehsung.aingcheck.ui.screens.me.MeStageContent
+import com.yehsung.aingcheck.ui.screens.me.MeStageDefaults
+import com.yehsung.aingcheck.ui.screens.me.MeStageSpec
+import com.yehsung.aingcheck.ui.theme.AingType
 import kotlinx.coroutines.launch
 
 /**
@@ -200,6 +212,8 @@ fun NowScreen(
     teamChat: TeamChatStore? = null,
     focus: MessagesStore? = null,
     personProfile: PersonProfileDeps? = null,
+    /** 〔새 디자인 2단계 · C18〕 내 카드 위 무대 캐릭터 자리(기본 정지 초상 — 앱 조립은 살아 있는 아잉 AingStage 를 넣는다). */
+    stage: MeStageContent = MeStageDefaults.Static,
 ) {
     val colors = AingTheme.colors
     LaunchedEffect(store) { store.tabDidAppear() }
@@ -212,6 +226,8 @@ fun NowScreen(
     val profile by store.context.sessionStore.profileFlow.collectAsState()
     val groupsOpen = gate.groupsOpen
     val now = rememberNow(store.context.clock, everySeconds = 1)
+    // 〔새 디자인 2단계 · C13〕 목록이 떠 있는 탭 막대 뒤로 지나간다 — 끝 여백 = 막대 자리 + 24(셸이 준다 · 막대가 없으면 24). 되돌리기 토스트는 막대 위.
+    val contentBottom = LocalShellContentBottom.current
     Box(modifier.fillMaxSize().background(colors.background).testTag(NowTags.SCREEN), contentAlignment = Alignment.TopCenter) {
         // 〔판 13 · B04〕 아이폰 NowTab `.refreshable { groups.needs(.groups); await store.refreshNow() }` — 내 그룹 · 근무 현황 · 할 일.
         // 스크롤 칸이 높이를 다 써서 내용이 짧아도 어디서든 당겨진다.
@@ -219,36 +235,33 @@ fun NowScreen(
             val groupsRead = groups?.takeIf { it.isOpen }?.refresh()
             store.refreshNow()
             groupsRead?.join()
-        }, Modifier.fillMaxSize()) { Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = AingDimens.space8)) {
-            Column(Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 8.dp, bottom = 4.dp)) {
-                // 〔WP-17 검토〕 제목 오른쪽 위 [집중](B안) — 켬/끔은 set_focus_mode 하나 · 함수 없는 서버(PGRST202)면 단추가 숨는다.
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(NowText.title, style = MaterialTheme.typography.headlineLarge, color = colors.label, modifier = Modifier.weight(1f).semantics { heading() })
-                    focus?.let { MessagesFocusModeButton(it) }
+        }, Modifier.fillMaxSize()) { Column(Modifier.widthIn(max = READABLE_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = contentBottom)) {
+            // 〔새 디자인 2단계 · SCREENS §2〕 맨 위 안내(그룹 한 줄 알림 · 운영 공지 · 새 버전 · 경고 · 초대 링크 · 방금 만든 팀)는 날짜 줄 **위**에 선다 —
+            // 내 카드 위 무대 캐릭터가 카드 위 88 까지 올라와(머리 칸 62 + 여백 30 = 92) 그 사이에 줄이 끼면 캐릭터가 줄을 가린다.
+            Column {
+                if (groupsOpen) {
+                    // 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾) 팝업으로 고른다.
+                    // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다).
+                    groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
                 }
-                focus?.takeIf { it.showsFocusModeSwitch }?.focusModeNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = 4.dp)) }
-                // 〔판 10〕 그룹 화면 문이 열리면 그룹 이름은 칩 · 카드가 말한다 — 부제는 날짜만.
-                val subtitleTeam = if (groupsOpen) null else store.membership?.teamName
-                Text(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                // 〔판 10 · WP-17〕 운영자 공지 한 장(두 모드 — A-09). 그룹 대상 공지는 내 그룹을 안 뒤에만(소속 고리를 구독해 다시 판정).
+                AppNoticeSlot(store.appNotice, profile?.takeIf { it.groupsLoaded }?.groups?.mapTo(HashSet()) { it.teamId }, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
+                if (latestBuild != null && store.showsUpdateNotice) {
+                    NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
+                }
+                store.notice?.let { InlineNotice(it, NoticeKind.Warning, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
+                // 〔판 10 · WP-13〕 문이 닫힌 동안 받은 초대 링크(팀이 있을 때) — '곧 열려요' 한 줄(A-30). 무소속이면 아래 합류 카드에 코드가 채워진다.
+                store.inviteLinkNotice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
+                store.createdTeamCode?.let { code -> CreatedTeamSection(code, onConfirm = store::dismissCreatedTeamCode) }
             }
-            if (groupsOpen) {
-                // 〔다음 판 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾) 팝업으로 고른다.
-                // 〔판 10〕 그룹 한 줄 알림(나가게 됐어요 · 나왔어요 · 해산했어요 — WP-03 · WP-08 이 GroupsStore.postNotice 로 남긴다). 제목 아래(B안 공지 자리).
-                groups?.let { NowGroupNoticeRow(it, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
-            }
-            // 〔판 10 · WP-17〕 운영자 공지 한 장(두 모드 · 칩 아래 — A-09). 그룹 대상 공지는 내 그룹을 안 뒤에만(소속 고리를 구독해 다시 판정).
-            AppNoticeSlot(store.appNotice, profile?.takeIf { it.groupsLoaded }?.groups?.mapTo(HashSet()) { it.teamId }, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
-            if (latestBuild != null && store.showsUpdateNotice) {
-                NowUpdateNoticeRow(onOpenUpdate, store::dismissUpdateNotice, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp))
-            }
-            store.notice?.let { InlineNotice(it, NoticeKind.Warning, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
-            // 〔판 10 · WP-13〕 문이 닫힌 동안 받은 초대 링크(팀이 있을 때) — '곧 열려요' 한 줄(A-30). 무소속이면 아래 합류 카드에 코드가 채워진다.
-            store.inviteLinkNotice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)) }
-            store.createdTeamCode?.let { code -> CreatedTeamSection(code, onConfirm = store::dismissCreatedTeamCode) }
-            StatusSection(store, work, characterID, now, onEditGoal, groupsOpen)
+            // 〔새 디자인 2단계 · C11 지금 탭 꼴〕 큰 제목 '지금' 없음(대표 12-07) — 머리 칸 62 안에 날짜 한 줄(15/600 label2 · x = 20 · 위 12).
+            // 〔판 10 · 판 13〕 그룹 화면 문이 열리면 그룹 이름은 카드가 말한다 — 날짜만(legacy 는 지금처럼 날짜 · 팀).
+            val subtitleTeam = if (groupsOpen) null else store.membership?.teamName
+            NowDateHeader(NowText.expandedSubtitle(NowFormat.longDate(now), subtitleTeam))
+            StatusSection(store, work, characterID, now, onEditGoal, groupsOpen, focus, stage)
             if (groupsOpen && profile?.groupsLoaded == true) {
                 val selected = profile?.selectedGroup
-                val cardModifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp)
+                val cardModifier = Modifier.padding(start = AingDimens.sideMargin, end = AingDimens.sideMargin, top = 12.dp)
                 // 〔판 10〕 정지(WP-04)면 [초대] · 개인 카드 단추를 숨긴다 — 그룹 현황 · 대화방 읽기는 그대로(보내기는 방이 끈다).
                 if (selected != null) {
                     NowGroupCard(
@@ -271,7 +284,7 @@ fun NowScreen(
             } else null
             WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster, onOpenProfile = openProfile, canOpen = { personProfile.canOpen(it, groupsOpen) })
         } }
-        NowUndoToast(store, Modifier.align(Alignment.BottomCenter))
+        NowUndoToast(store, Modifier.align(Alignment.BottomCenter).padding(bottom = contentBottom - NowHeaderLayout.TOAST_ABOVE_END))
     }
     val request = profileFor
     if (personProfile != null && request != null) {
@@ -352,38 +365,89 @@ private fun NowUpdateNoticeRow(onOpen: () -> Unit, onDismiss: () -> Unit, modifi
 
 // ---------------------------------------------------------------- 내 상태
 
+/**
+ * 〔새 디자인 2단계 · C11 지금 탭 꼴〕 머리 칸 62: 날짜 한 줄 `type15` 600 `label2`(x = 20 · 위 12). 큰 제목 '지금'은 없다(대표 12-07 "쓸데없이 상단에 지금
+ * 이라는 단어는 왜 넣어 이상하니까 빼") — 탭 이름 '지금'은 아래 탭 막대가 말한다. 날짜 줄을 머리로 읽는다(화면 첫 머리).
+ */
 @Composable
-private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: String?, now: SwiftDate, onEditGoal: () -> Unit, groupsOpen: Boolean = false) {
-    val colors = AingTheme.colors
+private fun NowDateHeader(text: String) {
+    Box(Modifier.fillMaxWidth().height(NowHeaderLayout.HEIGHT)) {
+        Text(
+            text, style = AingType.type15Strong, color = AingTheme.colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            // 오른쪽은 무대 캐릭터 머리 자리(머리 끝이 이 칸 위 4 에 선다) — 글은 보이는 몸 왼쪽 8 앞에서 줄임표로 멈춘다.
+            modifier = Modifier.padding(start = AingDimens.titleMargin, end = NowHeaderLayout.textEnd, top = NowHeaderLayout.TOP).semantics { heading() },
+        )
+    }
+}
+
+/** 지금 탭 머리 칸(C11 지금 탭 꼴 — a.css:127 · SCREENS §2). */
+object NowHeaderLayout {
+    val HEIGHT: Dp = 62.dp
+    val TOP: Dp = 12.dp
+    /** 날짜 글 오른쪽 끝 여백 = 옆 여백 + 무대 캐릭터 보이는 몸 폭(카드 오른쪽 끝부터) + 8. */
+    val textEnd: Dp get() = AingDimens.sideMargin + StageSlotGeometry.bodyLeftFromEnd(StagePlacement.Now) + 8.dp
+    /** 되돌리기 토스트 칸 아래 끝 = 목록 끝 여백(막대 자리 + 24)에서 24 아래 — 토스트 자체 여백 12 와 더해 막대 위 12(막대가 없으면 화면 아래 12 — 전과 같다). */
+    val TOAST_ABOVE_END: Dp = 24.dp
+}
+
+// ---------------------------------------------------------------- 내 상태
+
+@Composable
+private fun StatusSection(
+    store: NowStore,
+    work: NowWorkActions?,
+    characterID: String?,
+    now: SwiftDate,
+    onEditGoal: () -> Unit,
+    groupsOpen: Boolean = false,
+    focus: MessagesStore? = null,
+    stage: MeStageContent = MeStageDefaults.Static,
+) {
     var confirmingStop by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    Column(Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 8.dp)) {
+    Column(Modifier.padding(horizontal = AingDimens.sideMargin)) {
         // 무소속 합류 카드는 legacy(판 9) 몫이다. 〔판 10〕 group 은 hasNoTeam 이 서지 않는다 — 개인도 아래 내 카드 · 근무 단추를 그린다(짝 게이트).
         if (store.blocksWorkForNoTeam) {
             // 무소속: 맨 위 버튼은 꺼진 채 이유를 말한다 — 아래 합류 카드가 그 이유를 푸는 자리다.
             if (work?.showsDisabledWorkControlForNoTeam == true) {
-                Card { WorkControlRow(store, work, onStop = {}) }
+                Spacer(Modifier.height(8.dp))
+                AingCard { WorkControlRow(store, work, onStop = {}) }
                 Spacer(Modifier.height(AingDimens.rowSpacing))
             }
             NowTeamJoinSection(store.teamJoin)
         } else {
             val showsControl = work?.showsWorkControl == true
-            Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowTags.STATUS_CARD)) {
-                Box(Modifier.padding(16.dp)) {
-                    val card = store.myCard(now)
-                    // 〔판 10〕 group 의 목표 머리 '주말 스터디 목표 · 1인당 주 20시간'(B안 ①) — 그룹 화면 문이 열렸고 목표가 있을 때만.
-                    // 〔판 14 · A48〕 고리가 내 목표면 "내 목표 · 주 30시간"이고 그룹 목표 연필은 숨긴다(내 목표는 설정에서 — NowStore.goalCaption · showsGoalEdit).
-                    val goalCaption = if (groupsOpen) store.goalCaption(card) else null
-                    when {
-                        card != null -> StatusCard(card, characterID, store.myStreakDays, onEditGoal, canEditGoal = store.showsGoalEdit, goalCaption = goalCaption)
-                        store.myCardLoadState == NowLoadState.failed ->
-                            LoadFailureRow(NowText.statusUnavailableTitle, store.isRefreshing, retry = { store.refresh() })
-                        else -> LoadingRow()
+            val card = store.myCard(now)
+            val mood = card?.let(NowWorkLines::mood)
+            // 〔C18〕 캐릭터가 카드 뒤에 선다(받침 · 그림자 · 발밑 빛 없음). [집중] 단추가 있는 날도 무대 자리는 그대로 — 단추는 카드 안 첫 줄 오른쪽이다.
+            val spec = MeStageSpec(characterId = characterID ?: DEFAULT_CHARACTER, mood = mood, artSize = StagePlacement.Now.artSize, floor = false, shadow = false)
+            CharacterStageCard(
+                StagePlacement.Now,
+                character = { m -> Box(m.clearAndSetSemantics {}) { stage(spec, Modifier.fillMaxSize()) } },
+                cardModifier = Modifier.testTag(NowTags.STATUS_CARD),
+            ) {
+                // 〔WP-17 검토 → 새 디자인 2단계〕 [집중](B안 · 켬/끔은 set_focus_mode 하나 · 함수 없는 서버면 숨는다)은 머리에서 카드 첫 줄 오른쪽으로 옮겼다 —
+                // 머리 오른쪽은 무대 캐릭터 머리 자리다.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        if (card != null) {
+                            WorkingLabel(card.stateText, NowWorkLines.stateColor(card, AingTheme.colors), dot = card.isWorking)
+                        }
                     }
+                    focus?.let { MessagesFocusModeButton(it) }
+                }
+                focus?.takeIf { it.showsFocusModeSwitch }?.focusModeNotice?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = 4.dp)) }
+                // 〔판 10〕 group 의 목표 머리 '주말 스터디 목표 · 1인당 주 20시간'(B안 ①) — 그룹 화면 문이 열렸고 목표가 있을 때만.
+                // 〔판 14 · A48〕 고리가 내 목표면 "내 목표 · 주 30시간"이고 그룹 목표 연필은 숨긴다(내 목표는 설정에서 — NowStore.goalCaption · showsGoalEdit).
+                val goalCaption = if (groupsOpen) store.goalCaption(card) else null
+                when {
+                    card != null -> StatusCard(card, store.myStreakDays, onEditGoal, canEditGoal = store.showsGoalEdit, goalCaption = goalCaption)
+                    store.myCardLoadState == NowLoadState.failed ->
+                        LoadFailureRow(NowText.statusUnavailableTitle, store.isRefreshing, retry = { store.refresh() })
+                    else -> LoadingRow()
                 }
                 if (showsControl && work != null) {
-                    HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding), thickness = AingDimens.hairline, color = colors.separator)
-                    Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 14.dp)) {
+                    Box(Modifier.padding(top = 18.dp)) {
                         WorkControlRow(store, work, onStop = { confirmingStop = true })
                     }
                 }
@@ -391,6 +455,7 @@ private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: S
         }
     }
     if (confirmingStop && work != null) {
+        val colors = AingTheme.colors
         ModalPresenceMark()
         AlertDialog(
             onDismissRequest = { confirmingStop = false },
@@ -405,12 +470,16 @@ private fun StatusSection(store: NowStore, work: NowWorkActions?, characterID: S
     }
 }
 
+/** 면 카드 한 장(C08 — 반지름 24 · 테 · 위 빛 · 안쪽 16). */
 @Composable
 private fun Card(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth().background(AingTheme.colors.surface, RoundedCornerShape(AingDimens.groupRadius)).padding(16.dp)) { content() }
+    AingCard { content() }
 }
 
-/** 근무 시작·종료 줄: 근무 중이 아니면 [근무 시작](채움), 근무 중이면 [근무 종료](회색 — 누르면 확인). 아래 안내 줄 · 결과 · 알림 꺼짐 경고. */
+/**
+ * 근무 시작·종료 줄(C03 주 단추 lg 50 — 근무 중이면 [근무 종료], 아니면 [근무 시작], 같은 자리 · 같은 모양. 종료는 누르면 확인).
+ * 아래 안내 줄 · 결과 · 알림 꺼짐 경고.
+ */
 @Composable
 private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> Unit) {
     val colors = AingTheme.colors
@@ -419,15 +488,15 @@ private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> 
     val origin = work.myWorkOrigin
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (working) {
-            AingButton(NowText.workStop, onStop, Modifier.testTag(NowTags.WORK_STOP), kind = AingButtonKind.Gray, fillsWidth = true,
+            KitButton(NowText.workStop, onStop, Modifier.testTag(NowTags.WORK_STOP), fillsWidth = true,
                 isBusy = store.isWorkBusy, enabled = !store.isWorkBusy, icon = sf("stop.fill", AppIcon.StopFill))
         } else {
-            AingButton(NowText.workStart, { scope.launch { work.clockIn() } }, Modifier.testTag(NowTags.WORK_START), fillsWidth = true,
+            KitButton(NowText.workStart, { scope.launch { work.clockIn() } }, Modifier.testTag(NowTags.WORK_START), fillsWidth = true,
                 isBusy = store.isWorkBusy, enabled = !store.isWorkBusy && !store.blocksWorkForNoTeam, icon = sf("play.fill", AppIcon.PlayArrowFill))
         }
         // 무소속 막기는 legacy 만(짝 게이트 — 스토어 쪽 PhoneWorkController 와 같은 값 NowStore.blocksWorkForNoTeam). group 개인은 단추가 켜진다.
         for (line in NowWorkLines.lines(store.blocksWorkForNoTeam, working, origin, store.phoneSession?.checkAfterSeconds)) {
-            Text(line, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            Text(line, style = AingType.type13, color = colors.label2)
         }
         store.workNotice?.let { InlineNotice(it, NoticeKind.Info) }
         if (working && origin == NowWorkOrigin.phone && work.isPushDenied) InlineNotice(NowText.pushOffWarning, NoticeKind.Warning)
@@ -447,6 +516,13 @@ object NowWorkLines {
         }
     }
 
+    /** 첫 줄 상태 글 색(C17 근무 글): 근무 중 `working` · 끊김 `pending` · 근무 안 함 `label2`(색 없음 — 민트는 근무 중에만). */
+    fun stateColor(card: NowMyCard, colors: com.yehsung.aingcheck.ui.theme.AingColors): androidx.compose.ui.graphics.Color = when {
+        !card.isWorking -> colors.label2
+        card.isStale -> colors.pending
+        else -> colors.working
+    }
+
     /** 상태 카드 초상 기분(근무 중 · 끊김 · 안 함). */
     fun mood(card: NowMyCard): CharacterMood = if (card.isWorking) (if (card.isStale) CharacterMood.Lost else CharacterMood.Working) else CharacterMood.Off
 
@@ -458,70 +534,86 @@ object NowWorkLines {
     }
 }
 
-/** 상태 카드(시안 `.b-hero`): [초상 · 상태 글자 · 부제 · 목표 연필] / 큰 타이머(옆에 연속 근무 칩) / 이번 주 줄 + 막대. [streakDays] 가 null 이면 칩이 없다(서버가 안 알려 줌). */
+/**
+ * 내 카드 몸(시안 a-now `.mine` — a.css:127-135): 큰 타이머 `timer54`(옆에 연속 근무 칩) → '10:20부터' `type13` → 이번 주 줄
+ * ('이번 주 **15시간 48분** / 40시간' · % `accent` 600 · 목표 연필) → 막대(달성도도 라벤더 — 민트는 근무 중 표시에만).
+ * 첫 줄 상태 글(근무 글)은 카드가 그린다. [streakDays] 가 null 이면 칩이 없다(서버가 안 알려 줌).
+ */
 @Composable
 private fun StatusCard(
     card: NowMyCard,
-    characterID: String?,
     streakDays: Long?,
     onEditGoal: () -> Unit,
     canEditGoal: Boolean = true,
     goalCaption: String? = null,
 ) {
     val colors = AingTheme.colors
-    val mood = NowWorkLines.mood(card)
-    val art = rememberPortrait(characterID ?: DEFAULT_CHARACTER, mood.expression)
-    val stateColor = when {
-        !card.isWorking -> colors.offWork
-        card.isStale -> colors.pending
-        else -> colors.working
-    }
     Column {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            CharacterPortrait(art, mood, 54.dp)
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Text(card.stateText, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = stateColor)
-                Text(NowWorkLines.subtitle(card), style = MaterialTheme.typography.bodySmall, color = if (card.isStale) colors.pending else colors.label2)
-            }
-            // 목표 연필: legacy 는 소속이 있으면 늘(판 9). 〔판 10〕 group 은 그룹장·부그룹장 ∧ 운영자 관리 아님만 · 개인은 목표가 없어 없다.
-            if (canEditGoal && card.hasGoal) {
-                Box(
-                    Modifier.size(44.dp).clickable(role = Role.Button, onClick = onEditGoal)
-                        .semantics { contentDescription = NowText.goalEdit }.testTag(NowTags.EDIT_GOAL),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(Modifier.size(34.dp).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
-                        AingIcon(sf("pencil", AppIcon.Edit), null, size = 18.dp, tint = colors.label2)
-                    }
-                }
-            }
-        }
-        NowTimerLine(streakDays, Modifier.padding(top = 12.dp)) {
+        NowTimerLine(streakDays, Modifier.padding(top = 4.dp)) {
             Text(
                 NowFormat.clock(card.todaySeconds),
-                style = MaterialTheme.typography.displayLarge,
+                style = AingType.timer54.copy(fontFeatureSettings = "tnum"),
                 color = colors.label,
                 maxLines = 1,
                 modifier = Modifier.testTag(NowTags.TIMER)
                     .clearAndSetSemantics { contentDescription = "${NowText.todayLabel} ${NowFormat.spokenDuration(card.todaySeconds)}" },
             )
         }
+        Text(NowWorkLines.subtitle(card), style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = if (card.isStale) colors.pending else colors.label2)
         if (!card.hasGoal) {
             // 〔판 10〕 목표 없는 카드(개인 — PR-04): 고리 · % · 막대 없이 이번 주 시간만.
-            Text("${NowText.weekPrefix} ${NowFormat.hoursMinutesText(card.weekSeconds)}", style = MaterialTheme.typography.bodyMedium, color = colors.label2,
-                modifier = Modifier.padding(top = 10.dp).testTag(NowTags.WEEK_NO_GOAL).clearAndSetSemantics { contentDescription = card.weekLine })
+            Text(
+                weekLine(NowFormat.hoursMinutesText(card.weekSeconds), null), style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = colors.label2,
+                modifier = Modifier.padding(top = 18.dp).testTag(NowTags.WEEK_NO_GOAL).clearAndSetSemantics { contentDescription = card.weekLine },
+            )
             return@Column
         }
-        Column(Modifier.padding(top = 10.dp).clearAndSetSemantics { contentDescription = listOfNotNull(goalCaption, card.weekLine).joinToString(", ") },
-            verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            goalCaption?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${NowText.weekPrefix} ${NowFormat.hoursMinutesText(card.weekSeconds)} ${NowText.goalSuffix(card.goalHours)}",
-                    style = MaterialTheme.typography.bodyMedium, color = colors.label2, modifier = Modifier.weight(1f))
-                Text("${card.percent}%", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (card.isGoalComplete) colors.working else colors.label)
+        Column(Modifier.padding(top = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.clearAndSetSemantics { contentDescription = listOfNotNull(goalCaption, card.weekLine).joinToString(", ") }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                goalCaption?.let { Text(it, style = AingType.type13, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(weekLine(NowFormat.hoursMinutesText(card.weekSeconds), NowText.goalSuffix(card.goalHours)),
+                        style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = colors.label2, modifier = Modifier.weight(1f))
+                    Text("${card.percent}%", style = AingType.type13Strong.copy(fontFeatureSettings = "tnum"), color = colors.accent)
+                }
             }
-            ProgressBar(card.progress, if (card.isGoalComplete) colors.working else colors.accentFill)
+            // 목표 연필: legacy 는 소속이 있으면 늘(판 9). 〔판 10〕 group 은 그룹장·부그룹장 ∧ 운영자 관리 아님만 · 개인은 목표가 없어 없다.
+            // 〔새 디자인 2단계〕 막대 오른쪽 끝 원 단추(누르는 칸 44 — 원 28). 이번 주 줄 누르기로 바꿀지는 SCREENS §2 제안 — 동작이라 이 커밋에서 바꾸지 않는다.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                ProgressBar(card.progress, Modifier.weight(1f))
+                if (canEditGoal) {
+                    Box(
+                        Modifier.size(width = 44.dp, height = 28.dp).layout { m, c ->
+                            // 보이는 원은 28 · 누르는 칸은 44(막대 줄 높이를 늘리지 않게 위아래로 8 씩 넘친다).
+                            val p = m.measure(c.copy(minHeight = 0, maxHeight = Int.MAX_VALUE))
+                            layout(p.width, 28.dp.roundToPx()) { p.place(0, (28.dp.roundToPx() - p.height) / 2) }
+                        }.height(44.dp).clickable(role = Role.Button, onClick = onEditGoal)
+                            .semantics { contentDescription = NowText.goalEdit }.testTag(NowTags.EDIT_GOAL),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(Modifier.size(28.dp).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+                            AingIcon(sf("pencil", AppIcon.Edit), null, size = 15.dp, tint = colors.label2)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** '이번 주 **15시간 48분** / 40시간' — 값만 `label` 600(a.css:131 `.wk b`). [goal] 이 null 이면 목표 없이. */
+@Composable
+private fun weekLine(value: String, goal: String?): androidx.compose.ui.text.AnnotatedString {
+    val colors = AingTheme.colors
+    return androidx.compose.ui.text.buildAnnotatedString {
+        append(NowText.weekPrefix)
+        append(" ")
+        pushStyle(androidx.compose.ui.text.SpanStyle(color = colors.label, fontWeight = FontWeight.SemiBold))
+        append(value)
+        pop()
+        if (goal != null) {
+            append(" ")
+            append(goal)
         }
     }
 }

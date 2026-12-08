@@ -131,6 +131,8 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import org.junit.After
+import com.yehsung.aingcheck.ui.components.kit.StagePlacement
+import com.yehsung.aingcheck.ui.components.kit.StageSlotGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -757,6 +759,32 @@ class NowScreenSnapshotTest {
         assertTrue("칩이 타이머 줄 높이 안에 없다", chip.top >= with.timerTop && chip.bottom <= with.timerBottom)
         assertTrue("칩 높이 22dp 이상", chip.bottom - chip.top >= 22.dp)
         assertTrue("칩이 카드 안쪽 여백 밖으로 나갔다", chip.right <= 412.dp - 16.dp)
+    }
+
+    /**
+     * 〔새 디자인 2단계 · C18〕 무대 캐릭터 머리가 화면 위에서 잘리지 않고(머리 칸 62 + 카드 위 여백 30 ≥ 보이는 머리 88),
+     * 날짜 글은 캐릭터 몸 왼쪽 앞에서 멈춘다(글 위에 캐릭터가 겹치지 않게). 360 폭 · 긴 날짜 줄(날짜 · 팀 이름).
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun stageHeadClearsTheTopAndTheDateStopsBeforeTheCharacter() {
+        load()
+        assertTrue(
+            "머리 칸이 무대 머리보다 낮다",
+            StageSlotGeometry.headAboveCard(StagePlacement.Now) <= NowHeaderLayout.HEIGHT + StagePlacement.Now.top,
+        )
+        runComposeUiTest {
+            setContent { Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) } }
+            waitForIdle()
+            val screen = onNodeWithTag(NowTags.SCREEN).getBoundsInRoot()
+            val card = onNodeWithTag(NowTags.STATUS_CARD).getBoundsInRoot()
+            assertTrue("무대 머리가 화면 위로 잘린다", card.top - StageSlotGeometry.headAboveCard(StagePlacement.Now) >= screen.top)
+            // 화면 첫 머리(날짜 줄) — 아래 절 머리들도 머리다.
+            val date = onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading))[0].getBoundsInRoot()
+            val bodyLeft = card.right - StageSlotGeometry.bodyLeftFromEnd(StagePlacement.Now)
+            assertTrue("날짜 글이 캐릭터 몸 밑으로 들어간다(${date.right} > $bodyLeft)", date.right <= bodyLeft)
+            assertTrue("날짜가 머리 칸 안에 있다", date.bottom <= card.top)
+        }
     }
 
     /** Swift `ViewThatFits` 둘째 갈래: 큰 글자로 한 줄에 안 들어가면 그때만 아래로 — 타이머는 칩 때문에 줄어들지 않는다. 대조군은 위 시험(같은 칩, 작은 글자는 한 줄). */

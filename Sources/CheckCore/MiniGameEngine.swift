@@ -17,6 +17,9 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     /// 2026-12-06 "아잉 언덕 드라이브"(대표 #d_BUsrA9tavC4Q — 시안·추천 그대로). 앞의 넷과 같은 이유로 **맨 뒤**다.
     /// 맥 먼저 — 폰은 `phoneCases` 에 아직 없다(폰 판이 페달·딥링크와 같이 연다).
     case hill = "hill"
+    /// 2026-12-07 "아잉 탱크"(대표 #d_0YgTe8wFuxE2 "네모난 미니 탱크로" — 설계 tank/SPEC-v0.1 + v0.2 변경점). 앞의 넷과 같은 이유로
+    /// **맨 뒤**다. 맥 먼저 — 폰은 `phoneCases` 에 아직 없다(폰 판이 두 막대 조작 · 딥링크와 같이 연다).
+    case tank = "tank"
 
     package var id: String { rawValue }
 
@@ -28,6 +31,7 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris: "테트리스"
         case .crossy: "길건너 아잉이"
         case .hill: "아잉 언덕 드라이브"
+        case .tank: "아잉 탱크"
         }
     }
 
@@ -42,6 +46,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris: "테트리스"
         case .crossy: "길건너 아잉이"
         case .hill: "언덕 드라이브"
+        // 아잉 탱크(2026-12-07)는 `title` 과 같은 글자다(82pt 칸 안쪽 74pt 에 든다 — 시험이 자연 폭을 잰다).
+        case .tank: title
         }
     }
 
@@ -54,6 +60,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         switch self {
         case .timingBar, .flappy, .tetris, .crossy: String(score) + "점"
         case .hill: Self.groupedThousands(score) + " m"
+        // 아잉 탱크는 점수 한 정수에 '깬 판'과 '묶음 시간'이 같이 들어 있어(설계서 §8.1) '13번째 판 · 1:23.4' 로 풀어 쓴다.
+        case .tank: TankScoreText.score(score)
         }
     }
 
@@ -89,6 +97,10 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         // CoreGlyphs `name_availability.plist` 도입 2022.1 = macOS 13.0 · iOS 16.1 — 이 앱의 바닥(macOS 14 · iOS 18)에서
         // 실재한다(시험이 `NSImage(systemSymbolName:)` 로 되묻는다).
         case .hill: "car.side.fill"
+        // 아잉 탱크가 `scope`(조준경)인 이유(설계서 §1.2): "겨눠 쏜다"를 한 글자로 말하고, 다른 넷(메트로놈 · 새 · 2×2 격자 · 걷는 사람)·
+        // 같이 하기 문 기호와 실루엣이 겹치지 않는다. macOS 11 / iOS 14 도입 — 이 앱의 바닥(macOS 14)에서 실재한다(시험이
+        // `NSImage(systemSymbolName:)` 로 되묻는다). 일일 미션 줄 아이콘도 이 값이다(`DailyMissionCopy.icon(game:)`).
+        case .tank: "scope"
         }
     }
 
@@ -108,6 +120,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .crossy: 5000
         // 서버 `minigame_score_cap('hill')` 와 같은 값(설계서 §6.1). 엔진은 `HillGame.maxScore` 로 이 값을 그대로 읽는다.
         case .hill: 10000
+        // 서버 `minigame_score_cap('tank')` 와 글자까지 같은 값(설계서 §8.2) — 엔진 `TankConst.maxScore` 와 같다(시험이 묶는다).
+        case .tank: 2_099_999
         }
     }
 
@@ -133,6 +147,9 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         // 언덕 드라이브: 길건너와 같은 줄(설계서 §6.1). 판 상한은 엔진이 10분(`HillGame` 시간 상한)으로 자르지만
         // 정지·3-2-1 이 끼면 벽시계로는 더 길다 — 길건너처럼 판 시작에 새 토큰 + 20분째 갈아 끼우기로 TTL 30분을 지킨다.
         case .hill: 2 * 60
+        // 아잉 탱크: 길건너와 같은 줄(설계서 §8.2). 한 놀이가 보통 15~30분, 최악 약 70분(20판 + 실패 셋 × 180초)이라
+        // 판 시작에 거의 새 토큰을 쥐고, 20분째부터 판 도중에 갈아 끼운다.
+        case .tank: 2 * 60
         }
     }
 
@@ -148,7 +165,7 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     package var roundTokenMidRunRefreshSeconds: TimeInterval? {
         switch self {
         case .timingBar, .flappy, .tetris: nil
-        case .crossy, .hill: 20 * 60
+        case .crossy, .hill, .tank: 20 * 60
         }
     }
 
@@ -160,6 +177,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris: "줄을 채워 지워 · 쌓여서 꼭대기에 닿으면 끝"
         case .crossy: "한 칸씩 뛰어 앞으로 · 차 · 강 · 기차를 피해"
         case .hill: "가속·브레이크로 언덕을 넘어 · 머리가 땅에 닿거나 커피가 떨어지면 끝"
+        // 설계서 §6 문구에 v0.2 이름(포탄)을 입혔다.
+        case .tank: "벽에 튕기는 포탄으로 동료 탱크를 모두 맞혀 · 한 방이면 목숨 하나"
         }
     }
 
@@ -176,6 +195,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .crossy: "↑↓←→ · WASD 로 뛰기 · 클릭·스페이스 앞으로"
         // 누르고 있는 동안만 밟는다(떼면 놓음). 스페이스·클릭은 시작·[다시]만 한다.
         case .hill: "→ · D 가속 · ← · A 브레이크"
+        // 설계서 §6 · §7.1 — v0.2 이름(지뢰). 방향키도 같이 받지만 처음 한 판에 필요한 것만 적는다.
+        case .tank: "WASD 이동 · 마우스 겨눠 클릭 · 스페이스 지뢰"
         }
     }
 
@@ -236,6 +257,8 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
         case .tetris, .crossy: true
         // 언덕은 폰에서 **페달 두 개**(누르고 있기)다 — 캔버스 끌기가 아니다(설계서 §5.3).
         case .hill: false
+        // 탱크는 폰에서 캔버스가 아니라 **조작 띠**(이동 막대 · 겨눔 막대 · 지뢰 단추)로 받는다(설계서 §8.2).
+        case .tank: false
         }
     }
 }
@@ -489,6 +512,18 @@ package struct MiniGameInput: Equatable, Sendable {
     /// 브레이크·뒤로(← · A)를 누르고 있는가.
     package var brakeHeld: Bool = false
 
+    // ── 아잉 탱크(2026-12-07)만 읽는 칸들 ───────────────────────────────────────────────
+    // 같은 원칙으로 **더하는 방향으로만** 넓혔다(설계서 §7.1 ① — 앞 게임들의 잎 뷰는 한 줄도 안 바뀐다).
+    // 키보드 두 가지(누르고 있는 이동 · 지뢰 횟수)만 여기로 온다. 마우스(겨눔 · 클릭 발사)는 허브를 거치지 않는다 — 맥 탱크 판은
+    // 344×356 공용 캔버스가 아니라 큰 판이라(v0.2 — 놀 때 순위 칸 접기) 판 좌표를 아는 것이 잎 뷰뿐이고, 겨눔은 마우스가 움직일
+    // 때마다 바뀌어 허브 상태로 올리면 창 전체가 다시 그려진다(설계서 §7.1 ② 의 '유휴 CPU 0%' 와 같은 까닭).
+
+    /// 누르고 있는 이동 비트(1 위 · 2 아래 · 4 왼 · 8 오른 — 엔진 `TankInput` 과 같은 값). 뗄 때 0 으로 되돌리는 것은
+    /// 화면의 몫이다 — 어느 출구에서든(`MiniGameKeyLatch.releaseAll`) 놓는다(안 그러면 다음 판이 혼자 굴러간다).
+    package var tankMoveBits: Int = 0
+    /// 지뢰(스페이스) 누른 횟수. 카운터라 같은 프레임 둘도 접히지 않는다. 시작 카드 · 결과 카드에서는 '시작'이다(§7.1 표).
+    package var tankMineCount: Int = 0
+
     /// B3: 모듈 밖(맥 타깃)에서 쓰는 memberwise init — 합성 init 은 internal 이라 명시했다(모양 동일).
     /// 새 인자는 전부 기본값이라 `MiniGameInput()` · `MiniGameInput(actionCount:)` 호출이 그대로 산다.
     package init(
@@ -500,7 +535,9 @@ package struct MiniGameInput: Equatable, Sendable {
         rotateCounterClockwiseCount: Int = 0,
         holdCount: Int = 0,
         gasHeld: Bool = false,
-        brakeHeld: Bool = false
+        brakeHeld: Bool = false,
+        tankMoveBits: Int = 0,
+        tankMineCount: Int = 0
     ) {
         self.actionCount = actionCount
         self.moveLeftHeld = moveLeftHeld
@@ -511,6 +548,8 @@ package struct MiniGameInput: Equatable, Sendable {
         self.holdCount = holdCount
         self.gasHeld = gasHeld
         self.brakeHeld = brakeHeld
+        self.tankMoveBits = tankMoveBits
+        self.tankMineCount = tankMineCount
     }
 }
 

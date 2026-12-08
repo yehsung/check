@@ -31,6 +31,8 @@ extension WorkTimerStore {
     static func soloGameBlockKey(_ kind: MiniGameKind) -> String? {
         switch kind {
         case .hill: return GameBlockKey.hill
+        // 아잉 탱크는 아직 임시 자리(`miniGameBlockReason` · GroupGameBlockTank)를 읽는다 — 진짜 코어로 바꾸는 갈래가 여기를 잇는다(맥 0.4.6 합치기).
+        case .tank: return nil
         case .timingBar, .flappy, .tetris, .crossy: return nil
         }
     }

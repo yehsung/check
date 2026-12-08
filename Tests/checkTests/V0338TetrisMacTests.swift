@@ -137,6 +137,7 @@ func theMonitorKeepsBothGatesApart() throws {
 
     // 뗌이 없으면 눌림이 굳는다.
     // 2026-12-06: 언덕 페달이 `.flagsChanged` 를 더 받는다(`modifierCancelsPedals`) — 뜻(뗌을 본다)은 같아 앞머리로 잰다.
+    // 2026-12-07: 탱크 이동 놓기가 `.flagsChanged` 를 더 받는다(`modifierCancelsHeldMoves`) — 뜻(뗌을 본다)은 같아 앞머리로 잰다.
     #expect(install.contains("matching: [.keyDown, .keyUp"), "모니터가 뗌을 안 본다")
 
     // 방향 가지가 **먼저**다(스페이스 게이트가 방향키를 먼저 거르면 모르는 창에서 방향키가 죽는다).
@@ -488,7 +489,8 @@ func iconOnlyChipsStillAnnounceTheirName() throws {
     // v0.3.69 — 칩이 사이드바 줄(`MiniGameSidebarRow`)이 되며 이름이 늘 보인다. 그래도 보이스오버 이름은 줄마다 단다
     // (아이콘 타일은 아무 말도 안 하고, 받은 신청 점은 색뿐이라 말로도 붙여야 한다).
     let row = try tmRegion(after: "struct MiniGameSidebarRow: View", in: panel)
-    #expect(row.contains(".accessibilityLabel(hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title)"),
+    // 맥 0.4.6 GGL(언덕 1:1 문 자물쇠): 막힌 줄은 '잠김 · 까닭'을 먼저 읽고, 막히지 않은 줄은 지금과 같은 글이다(`lockReason == nil`).
+    #expect(row.contains("?? (hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title))"),
             "사이드바 줄이 VoiceOver 에게 게임 이름(과 받은 신청)을 안 말한다")
     #expect(row.contains(".accessibilityAddTraits(isSelected ? .isSelected : [])"), "고른 줄이 보이스오버에게 '선택됨' 을 안 말한다")
     #expect(row.contains("Text(title)"), "사이드바 줄이 이름을 안 그린다 — 다시 아이콘 전용 칩이 됐다")
@@ -544,7 +546,8 @@ func theResultCardKeepsTheScoreOnOneLine() throws {
 @Test("정지 카드 부제: 테트리스는 중단해도 점수가 **기록된다**")
 func thePauseSubtitleTellsTheTruthForTetris() throws {
     let panel = tmStripped(try tmPanelSource())
-    let block = try tmRegion(after: "private var pauseSubtitle: String", in: panel)
+    // 맥 0.4.6 합치기: 탱크 갈래가 정지 문구를 정적 함수(`pauseSubtitle(_ kind:)`)로 바꿨다 — 같은 글자 표다.
+    let block = try tmRegion(after: "static func pauseSubtitle(_ kind: MiniGameKind) -> String", in: panel)
     let tetris = try #require(tmBetween(block, "case .tetris:", "\n"))
     #expect(tetris.contains("기록돼요"), "테트리스 부제: \(tetris)")
     #expect(!tetris.contains("기록되지 않아요"), "interrupt() 가 점수를 확정하는데 '기록되지 않아요'는 거짓말이다")

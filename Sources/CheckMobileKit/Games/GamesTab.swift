@@ -710,6 +710,8 @@ private struct GamesTileArt: View {
             case .crossy: crossy(geo.size)
             // 아잉 언덕 드라이브(2026-12-06)는 폰 타일 목록(`phoneCases`)에 없어 여기 오지 않는다 — 망라 switch 를 지키는 빈 그림.
             case .hill: EmptyView()
+            // 아잉 탱크(2026-12-07)는 폰 타일 목록(`phoneCases`)에 없어 여기 오지 않는다 — 망라 switch 를 지키는 빈 그림.
+            case .tank: EmptyView()
             }
         }
         .accessibilityHidden(true)
@@ -934,6 +936,11 @@ private struct GamesGameIconSquare: View {
                 Image(systemName: kind.icon)
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(Color.white)
+            case .tank:
+                // 폰에 없음(`phoneCases`) — 기호 하나로 망라 switch 만 지킨다.
+                Image(systemName: kind.icon)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color.white)
             }
         }
         .frame(width: 30, height: 30)
@@ -948,6 +955,7 @@ private struct GamesGameIconSquare: View {
         case .tetris: return [gamesHex(0x24204E), gamesHex(0x3A2A5E)]
         case .crossy: return [gamesHex(0x2E5A2A), gamesHex(0x4F8A3C)]   // 풀밭(타일 그림과 같은 두 색)
         case .hill: return [gamesHex(0x1E3056), gamesHex(0x4F7AD9)]   // 폰에 없음(`phoneCases`) — 밤 언덕 두 색
+        case .tank: return [gamesHex(0x262B38), gamesHex(0x2E9A80)]   // 폰에 없음(`phoneCases`) — 판 바닥 · 동료 옥빛
         }
     }
 }

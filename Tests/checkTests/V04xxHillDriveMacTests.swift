@@ -95,7 +95,8 @@ struct V04xxHillDriveMacTests {
     @MainActor
     @Test("MiniGameKind.hill: 맨 뒤 · rawValue 'hill' · 이름 · 실재하는 아이콘 · 상한 = 엔진 10,000 · 맥에만(폰 목록 밖) · 접어도 거리가 남는다")
     func kindContract() {
-        #expect(MiniGameKind.allCases.last == .hill, "맨 뒤가 아니다 — 앞 넷의 자리 · 저장된 선택이 밀린다")
+        // 맥 0.4.6 에 여섯째 아잉 탱크가 그 뒤에 붙었다 — 언덕은 다섯째 그대로다(맨 뒤는 TankMacTests 몫).
+        #expect(MiniGameKind.allCases[4] == .hill, "다섯째가 아니다 — 앞 넷의 자리 · 저장된 선택이 밀린다")
         #expect(MiniGameKind.hill.rawValue == "hill", "rawValue 는 서버 표 game 칸의 값이다(설계서 §9)")
         #expect(MiniGameKind(rawValue: "hill") == .hill)
         #expect(MiniGameKind.hill.title == "아잉 언덕 드라이브")
@@ -123,9 +124,9 @@ struct V04xxHillDriveMacTests {
                 "언덕이 상한 밖이다 — 정지 카드의 '간 거리가 점수로 기록돼요'가 거짓이 된다")
     }
 
-    @Test("짧은 이름(사이드바 칸): 다섯 다 · 시안 글자 그대로 · 칸 한 줄에 맞게 짧다")
+    @Test("짧은 이름(사이드바 칸): 여섯 다(맥 0.4.6 탱크 포함) · 시안 글자 그대로 · 칸 한 줄에 맞게 짧다")
     func shortTitles() {
-        #expect(MiniGameKind.allCases.map(\.shortTitle) == ["타이밍 바", "플래피 아잉", "테트리스", "길건너 아잉이", "언덕 드라이브"])
+        #expect(MiniGameKind.allCases.map(\.shortTitle) == ["타이밍 바", "플래피 아잉", "테트리스", "길건너 아잉이", "언덕 드라이브", "아잉 탱크"])
         for kind in MiniGameKind.allCases {
             #expect(kind.shortTitle.count <= 7, "\(kind) 짧은 이름 '\(kind.shortTitle)' 이 길다")
         }
@@ -253,7 +254,8 @@ struct V04xxHillDriveMacTests {
 
         let canvas = try #require(hdBlock(after: "private func canvasStack(size: CGSize)", in: panel))
         #expect(canvas.contains("case .hill:") && canvas.contains("HillGameView(host: host, input: input)"))
-        let subtitle = try #require(hdBlock(after: "private var pauseSubtitle: String", in: panel))
+        // 맥 0.4.6 합치기: 탱크 갈래가 정지 문구를 정적 함수(`pauseSubtitle(_ kind:)`)로 바꿨다 — 뜻(언덕 갈래 글자)은 같다.
+        let subtitle = try #require(hdBlock(after: "static func pauseSubtitle(_ kind: MiniGameKind) -> String", in: panel))
         #expect(subtitle.contains("case .hill: return \"지금 그만두면 지금까지 간 거리가 점수로 기록돼요\""))
         // 머리 줄 · 순위 행 · 어제 1등이 게임 단위를 쓴다(언덕만 m).
         #expect(panel.contains("Text(\"최고 \" + store.miniGameKind.scoreText(bestScore))"), "머리 줄이 'N점' 을 박았다")
@@ -423,7 +425,7 @@ struct V04xxHillDriveMacTests {
     }
 
     @MainActor
-    @Test("사이드바 그림: 다섯 칸이 두 칸 격자로 선다 · 고른 언덕 칸에 강조 · 빈 여섯째 자리는 비어 있다 · 같이 하기 머리가 옛 자리 그대로")
+    @Test("사이드바 그림: 여섯 칸(맥 0.4.6 탱크 포함)이 두 칸 격자로 선다 · 고른 언덕 칸에 강조 · 빈 일곱째 자리는 비어 있다 · 같이 하기 머리가 옛 자리 그대로")
     func sidebarGridDraws() throws {
         let layout = MiniGameWindowLayout.self
         let sidebar = MiniGameSidebar(selected: .hill, isPlaying: false, isFrozen: false, invites: MiniGameDuelInvites(),
@@ -443,17 +445,17 @@ struct V04xxHillDriveMacTests {
                               + CGFloat(row) * (layout.sidebarRowHeight + layout.sidebarRowSpacing),
                           width: layout.sidebarSoloCellWidth, height: layout.sidebarRowHeight)
         }
-        // 다섯 칸 모두 잉크(아이콘 타일 · 이름)가 있다.
+        // 여섯 칸 모두 잉크(아이콘 타일 · 이름)가 있다.
         for (index, kind) in MiniGameKind.macCases.enumerated() {
             let ink = hdInkCount(bitmap, in: cell(index), against: background)
             #expect(ink > 150, "\(kind) 칸(\(cell(index)))이 비어 있다: 잉크 \(ink)")
         }
-        // 고른 칸(언덕 = 다섯째 → 셋째 줄 왼쪽)의 모서리 근처 바탕은 강조색이다 — 빈 자리(오른쪽)는 바탕 그대로.
+        // 고른 칸(언덕 = 다섯째 → 셋째 줄 왼쪽)의 모서리 근처 바탕은 강조색이다 — 빈 자리(넷째 줄 왼쪽 · 일곱째)는 바탕 그대로.
         let hillCell = cell(4)
         let corner = hdColor(bitmap, CGPoint(x: hillCell.minX + 8, y: hillCell.maxY - 4))
         #expect(hdDistance(corner, background) > 12, "고른 언덕 칸에 강조 바탕이 없다: \(corner) vs \(background)")
-        let emptySlot = cell(5).insetBy(dx: 2, dy: 2)
-        #expect(hdInkCount(bitmap, in: emptySlot, against: background) == 0, "빈 여섯째 자리에 무언가 그려졌다")
+        let emptySlot = cell(6).insetBy(dx: 2, dy: 2)
+        #expect(hdInkCount(bitmap, in: emptySlot, against: background) == 0, "빈 일곱째 자리에 무언가 그려졌다")
         // 같이 하기 머리가 옛 자리(혼자 하기 넷 줄 시절과 같은 y)에 선다.
         let duelTitle = CGRect(x: layout.sidebarPadding, y: layout.sidebarDuelGroupRect.minY,
                                width: 80, height: layout.sidebarGroupTitleHeight)

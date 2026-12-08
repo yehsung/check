@@ -168,6 +168,9 @@ package enum GamesMiniGameText {
         // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다(`phoneCases`) — 망라 switch 를 지키는 자리다. 맥과 같은 뜻
         // (접으면 그때까지 간 거리를 확정)이라 맥 정지 카드와 같은 글자를 미리 둔다.
         case .hill: return "지금 그만두면 지금까지 간 거리가 점수로 기록돼요"
+        // 아잉 탱크(2026-12-07)는 폰에 아직 없다(`phoneCases`) — 망라 switch 를 지키는 자리다. 맥과 같은 뜻
+        // (접으면 그때까지 깬 판을 확정)이라 맥 정지 카드와 같은 글자를 미리 둔다.
+        case .tank: return "그만두면 여기까지 깬 판이 기록돼요"
         }
     }
 
@@ -201,6 +204,7 @@ package enum GamesMiniGameText {
         // 하나만 적으면 쓸기를 모르는 사람은 뒤·좌·우로 갈 길을 영영 못 찾는다.
         case .crossy: return kind.howToPlay + "\n쓸어서 그 방향으로 한 칸 · 탭하면 앞으로 한 칸"
         case .hill: return kind.howToPlay   // 폰에 없음(위 pauseSubtitle 주석) — 폰 판이 페달 줄을 더한다
+        case .tank: return kind.howToPlay   // 폰에 없음(위 pauseSubtitle 주석) — 폰 판이 막대 조작 줄을 더한다
         }
     }
 
@@ -234,6 +238,7 @@ package enum GamesMiniGameText {
         // 라벨이 조작 둘을 그대로 말한다.
         case .crossy: return "\(kind.title) 게임 화면 — 탭해서 앞으로 · 쓸어서 그 방향으로"
         case .hill: return "\(kind.title) 게임 화면"   // 폰에 없음(위 pauseSubtitle 주석)
+        case .tank: return "\(kind.title) 게임 화면"   // 폰에 없음(위 pauseSubtitle 주석)
         }
     }
 

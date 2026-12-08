@@ -140,6 +140,8 @@ import Testing
             case .crossy: #expect(controller.crossy.phase == .ready)
             // 언덕 드라이브는 폰에 아직 없다(`phoneCases` 밖) — 이 고리에 들어오면 폰판을 만든 것이니 갈래를 채워라.
             case .hill: Issue.record("폰 목록에 언덕 드라이브가 들어왔다 — 폰 구동기 갈래를 채워라")
+            // 아잉 탱크는 폰에 아직 없다(`phoneCases` 밖) — 이 고리에 들어오면 폰판을 만든 것이니 갈래를 채워라.
+            case .tank: Issue.record("폰 목록에 아잉 탱크가 들어왔다 — 폰 구동기 갈래를 채워라")
             }
             gamesDrive(controller, from: start.addingTimeInterval(1), frames: 120)
             #expect(finished.isEmpty, "\(kind): 버린 판을 끝났다고 알렸다 → 제출된다")

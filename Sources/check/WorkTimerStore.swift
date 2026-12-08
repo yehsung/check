@@ -799,6 +799,12 @@ final class WorkTimerStore {
     /// "잘 놀았는데 순위표에 없다"가 되고 그건 재현도 신고도 안 된다(이 저장소의 규약).
     /// 인편이 살아 있는 동안은 "못 올렸어요"가 아니라 **아직 올리는 중**이라는 문장이다(`MiniGameSubmitCopy.pending`).
     var miniGameSubmitNotice: String?
+    /// 그룹이 막아 둔 게임(`team_mine().blocked_games` 의 거울 — 2026-12-07 아잉 탱크 자리, 설계서 v0.2 §4).
+    /// nil = 칸 없음(서버 스위치 꺼짐 · 아직 모름) = 막힘 없음. **12-07 지금 이 칸을 채우는 앱 코드는 없다** — 시험 · 렌더만 넣는다
+    /// (`GroupGameBlockTank.swift` 머리말). 읽는 배선이 오면 이 칸 하나만 채우면 사이드바 자물쇠 · 시작 카드 까닭 · 시작 막기가 선다.
+    var miniGameBlockedGames: [GroupGameBlockRow]?
+    /// 아잉 탱크 이어하기 자리(defaults 에 산다)가 바뀐 횟수 — 관찰 값(시작 카드의 [N번째 판부터] 가 바로 다음 그리기부터 서게).
+    var tankCheckpointRevision = 0
 
     // ── 소속 센터 (v0.3.13) ──
     /// 내 소속 센터의 **서버값**(profiles.center 미러, nil = 미지정이거나 아직 모름).
@@ -4734,6 +4740,8 @@ extension WorkTimerStore {
         isMiniGamePanelVisible = false
         CheckMiniGameWindowController.shared.close()
         miniGameInterruptToken += 1
+        // 그룹 막기 거울도 계정의 것이다(앞 사람 그룹이 막은 게임이 다음 사람 화면에 자물쇠로 남지 않게).
+        miniGameBlockedGames = nil
         miniGameBoard = []
         miniGameBoardLoaded = false
         miniGameBoardLoading = false

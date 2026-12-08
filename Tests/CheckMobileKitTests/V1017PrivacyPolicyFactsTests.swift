@@ -145,10 +145,10 @@ struct V1017PrivacyPolicyFactsTests {
     func miniGameItemNamesEveryKind() throws {
         let lines = try Self.privacyLines()
         let mini = try Self.line(lines, prefix: "- 미니게임 일별 최고기록")
-        // 언덕 드라이브(2026-12-06)는 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 게임이다. 보관된 옛 판의 글자를
+        // 언덕 드라이브(2026-12-06) · 아잉 탱크(2026-12-07)는 옛 판(11-30까지 시행 · 보관 주소)이 끝난 **뒤에** 생긴 게임이다. 보관된 옛 판의 글자를
         // 고쳐 이름을 넣으면 그 기간에 없던 게임을 적는 거짓 기록이 된다 — 그래서 옛 판에는 넣지 않고, 지금 시행 중인 새 판
         // (`docs/privacy.md`)이 게임 이름을 나열하지 않는 일반 문장("게임 종류")으로 덮는지를 잰다. 옛 판 넷은 그대로 이름으로 잰다.
-        let laterKinds: Set<MiniGameKind> = [.hill]
+        let laterKinds: Set<MiniGameKind> = [.hill, .tank]
         for kind in MiniGameKind.allCases where !laterKinds.contains(kind) {
             #expect(mini.contains(kind.title), "미니게임 항목에 '\(kind.title)' 이 없다")
         }

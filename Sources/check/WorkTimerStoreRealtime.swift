@@ -169,7 +169,12 @@ extension WorkTimerStore {
     /// 링에 사건을 넣고 나온 effect 를 실행한다. **스토어가 링에 시각을 주는 유일한 문.**
     func realtimeApply(_ event: RealtimeEvent, at now: Date = Date()) {
         let before = realtime.link.state
-        let effects = realtime.link.apply(event, now: now, jitter: Self.realtimeJitter)
+        var effects = realtime.link.apply(event, now: now, jitter: Self.realtimeJitter)
+        // 〔A46 · 맥 0.4.6〕 대화방 가림 · 반응 신호(`team_chat_update`)를 링은 아직 몰라 `.drain`(take_pokes)으로 떨어뜨린다 — 링은 아이폰과
+        // 한 벌이라 그대로 두고 여기서 그 drain 만 대화방 다시 읽기로 바꾼다(아이폰 `MobileRealtimeRunner.apply` 와 같은 자리). 살아 있다는 증거는
+        // 링이 이미 적었다. 구독 중이 아니면 링이 효과를 안 내므로 아무것도 안 한다.
+        let chatUpdate = Self.isTeamChatUpdate(event) && effects.contains(.drain)
+        if chatUpdate { effects.removeAll { $0 == .drain } }
         let after = realtime.link.state
         realtime.diagnostics.record(from: before, to: after, cause: Self.cause(of: event), at: now)
         // **화면이 읽는 값은 여기서만 쓴다.** 다른 곳에서 realtimeState 를 직접 대입하면
@@ -178,6 +183,7 @@ extension WorkTimerStore {
         // `.tick` 으로 **상태가 안 바뀌는 호출**을 훨씬 자주 받는다.
         if realtimeState != after { realtimeState = after }
         run(effects, now: now)
+        if chatUpdate { handleTeamChatUpdateSignal() }
         // 깨어남(결합 게이트가 열린 뒤 넣는 `.didWake`)은 오목 받은 신청·대국을 다시 볼 시점이기도 하다.
         // **전송자가 있으면 여기서 쏘지 않는다** — 이 `.didWake` 가 곧 재조인이고, 조인이 성공하면 `.catchUp`
         // 가지가 오목 따라잡기(realtimeDidJoin)를 한다. 여기서도 쏘면 조인 직후에 요청이 하나 더 나가

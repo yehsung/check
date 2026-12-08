@@ -98,6 +98,18 @@ final class GroupChatState {
     /// 이 맥이 보낸 글 id — 새 글 말풍선이 '마지막 글이 내 글'을 가른다(그때는 보낸 사람 이름을 쓰지 않는다).
     @ObservationIgnored var sentMessageIDs: Set<Int64> = []
 
+    // ── 그룹장 · 부그룹장 글 가리기(A46 · 맥 0.4.6) — 흐름은 `WorkTimerStoreGroupChatHide.swift` ──
+    /// 확인 카드에 올린 글(nil = 카드 없음). 방을 닫거나 바꾸면 내린다.
+    var hideConfirm: GroupChatHideConfirm?
+    /// 서버가 `team_chat_hide` 를 모른다(404) · 그룹 모드가 아니라고 했다 — 이번 로그인 동안 메뉴를 닫는다.
+    var hideClosed = false
+    /// 가리기 · 다시 보이기가 날아가는 글(같은 글을 겹쳐 보내지 않는다).
+    var hidingIDs: Set<Int64> = []
+    /// `team_chat_update` 묶기(그 안에 온 신호는 한 번).
+    @ObservationIgnored var updateSignalTask: Task<Void, Never>?
+    /// 묶는 간격(시험이 줄인다).
+    @ObservationIgnored var updateCoalesceSeconds: TimeInterval = GroupChatHideRules.updateCoalesce
+
     // ── '@이름' 부르기(12-06 대표 #d_KTgASmLvh9MM · 맥 0.4.5) — 흐름은 `WorkTimerStoreGroupChatMentions.swift` ──
     /// 고른 사람 — 초안과 함께 쥔다(보내기 성공이면 비우고 · 거절이면 그대로). 어느 그룹에서 골랐는지는 `pickedMentionsTeamID`.
     var pickedMentions: [GroupChatPickedMention] = []
@@ -150,6 +162,7 @@ final class GroupChatState {
         if photoPreparing { photoPreparing = false }
         if photoViewer != nil { photoViewer = nil }
         if stickerGridOpen { stickerGridOpen = false }
+        if hideConfirm != nil { hideConfirm = nil }
         closeMentionPicker()
     }
 
@@ -188,6 +201,10 @@ final class GroupChatState {
         serverQuietHours = false
         serverMutedTeamIDs = []
         returnsToPoke = false
+        hideClosed = false
+        hidingIDs = []
+        updateSignalTask?.cancel()
+        updateSignalTask = nil
     }
 }
 

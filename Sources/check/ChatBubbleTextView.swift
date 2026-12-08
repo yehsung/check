@@ -40,6 +40,19 @@ enum ChatBubbleMenuText {
     static let reportSymbol = "exclamationmark.bubble"
 }
 
+/// 말풍선 우클릭 메뉴에 덧붙이는 줄 하나(그룹 대화방 [가리기] 등). 제목 · 기호 · 누르면 할 일.
+struct ChatBubbleMenuAction {
+    let title: String
+    var symbol: String?
+    let perform: @MainActor () -> Void
+}
+
+/// 메뉴 줄의 `representedObject` 로 들고 다니는 상자(NSMenuItem 은 객체만 담는다).
+final class ChatBubbleMenuActionBox: NSObject {
+    let action: ChatBubbleMenuAction
+    init(_ action: ChatBubbleMenuAction) { self.action = action }
+}
+
 /// 말풍선 본문 글자 뷰. `ChatBubbleText`(SwiftUI 래퍼) 밖에서는 시험만 직접 만든다.
 final class ChatBubbleTextView: NSTextView {
     /// [복사]가 **고른 글자가 없을 때** 담는 원문(마크다운 기호·이모티콘 토큰 그대로 — 붙여넣어 다시 보내면 같은 꾸밈·그림이 된다).
@@ -51,6 +64,8 @@ final class ChatBubbleTextView: NSTextView {
     var onReportReason: ((ContentReportReason) -> Void)?
     /// 사유 하위 메뉴의 제목(`GroupReportCopy.chatAction`).
     var reportReasonTitle = ""
+    /// 신고 뒤에 덧붙일 줄(그룹 대화방 [가리기] — A46 맥 0.4.6). 비면 지금 메뉴 그대로.
+    var trailingActions: [ChatBubbleMenuAction] = []
     /// 칠한 '@이름' 을 한 번 눌렀다(그룹 대화방 0.4.5) — 값은 소문자 user id. 글자를 끌어 고르는 중이면 부르지 않는다(누름이 고르기로 간다).
     var onOpenMention: ((String) -> Void)?
     /// 검사를 지난 링크를 여는 문. 앱은 기본 브라우저다 — **시험은 반드시 갈아 끼운다**(진짜 브라우저가 뜬다).
@@ -202,7 +217,18 @@ final class ChatBubbleTextView: NSTextView {
             report.image = NSImage(systemSymbolName: ChatBubbleMenuText.reportSymbol, accessibilityDescription: nil)
             menu.addItem(report)
         }
+        for action in trailingActions {
+            let item = NSMenuItem(title: action.title, action: #selector(extraActionFromMenu(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = ChatBubbleMenuActionBox(action)
+            if let symbol = action.symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+            menu.addItem(item)
+        }
         return menu
+    }
+
+    @objc private func extraActionFromMenu(_ sender: NSMenuItem) {
+        (sender.representedObject as? ChatBubbleMenuActionBox)?.action.perform()
     }
 
     @objc private func copyFromMenu(_ sender: NSMenuItem) {
@@ -425,6 +451,8 @@ struct ChatBubbleText: NSViewRepresentable {
     /// 그룹 대화방 [이 글 신고하기 ▸ 사유]. 있으면 `onReport` 대신 하위 메뉴.
     var reportReasonTitle = ""
     var onReportReason: ((ContentReportReason) -> Void)?
+    /// 신고 뒤에 덧붙일 메뉴 줄(그룹 대화방 [가리기]). 비면 지금 메뉴 그대로.
+    var trailingActions: [ChatBubbleMenuAction] = []
     /// 그룹 대화방 '@이름'(본문 `raw` 기준 서버 자리 — 그린 글로 옮겨 칠한다). 1:1 은 빈 목록.
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
@@ -468,6 +496,7 @@ struct ChatBubbleText: NSViewRepresentable {
         view.onReport = onReport
         view.onReportReason = onReportReason
         view.reportReasonTitle = reportReasonTitle
+        view.trailingActions = trailingActions
         view.onOpenMention = onOpenMention
         let key = ShownKey(shown: shown, isMine: isMine, format: format, raw: mentions.isEmpty ? "" : raw, mentions: mentions,
                            textSize: textSize)

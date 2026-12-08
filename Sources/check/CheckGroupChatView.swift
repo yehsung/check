@@ -128,6 +128,14 @@ struct GroupChatContent: View {
                     )
                 }
             }
+            // [가리기] · [다시 보이기] 확인 카드(A46 맥 0.4.6) — 글 목록 가운데. 흐린 막이 뒤 목록을 누르지 못하게 받는다.
+            .overlay {
+                if let confirm = chat.hideConfirm, !overlayShown {
+                    GroupChatHideConfirmCard(confirm: confirm,
+                                             onConfirm: { store.confirmGroupChatHide() },
+                                             onCancel: { store.cancelGroupChatHide() })
+                }
+            }
             // '@' 고르기 목록(0.4.5) — 입력줄 바로 위. 사진 미리 보기 · 이모티콘 칸이 떠 있으면 서지 않는다(`groupChatMentionPickerShown`).
             .overlay(alignment: .bottom) {
                 if store.groupChatMentionPickerShown {
@@ -285,7 +293,9 @@ struct GroupChatContent: View {
                             onOpenProfile: Self.profileAction(store: store, message: message),
                             format: format,
                             rendersPlainText: full || clips || plainPreview,
-                            onOpenMention: Self.mentionAction(store: store, message: message)
+                            onOpenMention: Self.mentionAction(store: store, message: message),
+                            onHide: store.canHideGroupChatMessage(message) ? { store.askGroupChatHide(message, hiding: true) } : nil,
+                            onUnhide: store.canUnhideGroupChatMessage(message) ? { store.askGroupChatHide(message, hiding: false) } : nil
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                         .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
@@ -437,6 +447,10 @@ struct GroupChatMessageRow: View {
     var rendersPlainText = false
     /// 칠한 '@이름' 을 눌렀다(값 = 소문자 user id) — 그 사람 프로필(0.4.5). nil 이면 칠하기만.
     var onOpenMention: ((String) -> Void)? = nil
+    /// 우클릭 [가리기](A46 맥 0.4.6 — 그룹장 · 부그룹장). nil 이면 메뉴에 없다(`WorkTimerStore.canHideGroupChatMessage`).
+    var onHide: (() -> Void)? = nil
+    /// 그룹장이 가린 자리표의 우클릭 [다시 보이기]. nil 이면 메뉴에 없다(운영자 가림 · 그룹원).
+    var onUnhide: (() -> Void)? = nil
     /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
     @Environment(\.chatTextSize) private var chatTextSize
 
@@ -483,7 +497,13 @@ struct GroupChatMessageRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-        .modifier(GroupReportContextMenu(title: GroupReportCopy.chatAction, onPick: onReport))
+        .modifier(GroupChatRowContextMenu(onReport: onReport, onHide: onHide, onUnhide: onUnhide))
+    }
+
+    /// 글 말풍선(AppKit 글자 뷰)의 우클릭 메뉴에 신고 뒤로 덧붙일 줄 — [가리기](줄 메뉴 `GroupChatRowContextMenu` 와 같은 차례).
+    private var bubbleTrailingActions: [ChatBubbleMenuAction] {
+        guard let onHide else { return [] }
+        return [ChatBubbleMenuAction(title: GroupChatHideCopy.hideAction, symbol: GroupChatRowContextMenu.hideSymbol, perform: { onHide() })]
     }
 
     /// 보낸 사람 얼굴 — 앱의 다른 사람 얼굴과 같은 규칙 한 벌(`CheckAvatarView`: 올린 사진 → 착용 캐릭터 → 이니셜).
@@ -519,7 +539,8 @@ struct GroupChatMessageRow: View {
     private var bubble: some View {
         if message.hidden == true {
             textBubble {
-                Text(GroupChatCopy.hidden)
+                // 그룹장 · 부그룹장이 가린 글이면 '그룹장이 가린 글이에요', 그 밖(운영자 · 칸 없음 · 모르는 값)은 '운영자가 가린 글이에요'(A46).
+                Text(GroupChatHideRules.placeholder(message))
                     .italic()
                     .foregroundStyle(CheckTheme.secondaryText)
             }
@@ -571,6 +592,7 @@ struct GroupChatMessageRow: View {
                 format: format,
                 reportReasonTitle: GroupReportCopy.chatAction,
                 onReportReason: onReport,
+                trailingActions: bubbleTrailingActions,
                 mentions: mentions,
                 onOpenMention: onOpenMention
             )

@@ -744,18 +744,19 @@ class NowScreenSnapshotTest {
     }
 
     /** Swift `viewContract`: 새 줄 · 새 절 없이 타이머 오른쪽 빈자리에 선다 — 카드 높이 그대로, 타이머 크기 그대로, 칩이 카드 안. */
-    @Test
+    @Test @Config(qualifiers = "w412dp-h800dp-xhdpi")
     fun streakChipSitsBesideTheTimerWithoutGrowingTheCard() {
         load()
-        val without = streakBounds(null, 360.dp)
-        val with = streakBounds(12, 360.dp)
+        // 〔새 디자인 2단계〕 타이머가 54 로 커져 360 폭에서는 칩이 한 줄에 안 들어간다(아래 시험의 둘째 갈래) — 들어가는 폭(412 — 흔한 안드로이드 폭)에서 잰다.
+        val without = streakBounds(null, 412.dp)
+        val with = streakBounds(12, 412.dp)
         val chip = requireNotNull(with.chip)
         assertEquals("칩이 카드 높이를 늘렸다", without.cardHeight, with.cardHeight)
         assertEquals("칩이 타이머를 줄였다", without.timerWidth, with.timerWidth)
         assertTrue("칩이 타이머 오른쪽 빈자리에 없다", chip.left >= with.timerRight + 8.dp)
         assertTrue("칩이 타이머 줄 높이 안에 없다", chip.top >= with.timerTop && chip.bottom <= with.timerBottom)
         assertTrue("칩 높이 22dp 이상", chip.bottom - chip.top >= 22.dp)
-        assertTrue("칩이 카드 안쪽 여백 밖으로 나갔다", chip.right <= 360.dp - 16.dp)
+        assertTrue("칩이 카드 안쪽 여백 밖으로 나갔다", chip.right <= 412.dp - 16.dp)
     }
 
     /** Swift `ViewThatFits` 둘째 갈래: 큰 글자로 한 줄에 안 들어가면 그때만 아래로 — 타이머는 칩 때문에 줄어들지 않는다. 대조군은 위 시험(같은 칩, 작은 글자는 한 줄). */

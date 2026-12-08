@@ -31,6 +31,7 @@ enum AingWidgetColors {
     static let danger = color(AingWidgetPalette.danger)
     static let accent = color(AingWidgetPalette.accent)
     static let accentFill = color(AingWidgetPalette.accentFill)
+    static let onAccentFill = color(AingWidgetPalette.onAccentFill)
     static let track = color(AingWidgetPalette.track)
     static let avatarInks = AingWidgetPalette.avatarInks.map(color)
 
@@ -343,7 +344,7 @@ struct AingWidgetCheck: View {
                     .overlay {
                         Image(systemName: "checkmark")
                             .font(.system(size: size * 0.42, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(AingWidgetColors.onAccentFill) // 라벤더 위 잉크(12-08 — 흰 체크는 1.78:1)
                     }
             }
         }

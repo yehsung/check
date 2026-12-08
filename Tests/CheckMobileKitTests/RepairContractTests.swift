@@ -39,8 +39,13 @@ struct RepairContractTests {
             .opacity(highlightFill)
             .composited(over: MobileThemePalette.surface.light)
         let chip = MobileThemePalette.accentTint.light.composited(over: row)
-        #expect(MobileThemePalette.accent.light.contrast(against: chip) < 4.5,
-                "대조가 깨졌다(칠한 칩이 통과한다면 테두리형이 필요 없다): \(MobileThemePalette.accent.light.contrast(against: chip))")
+        // 12-08 새 디자인 0단계: 라벤더 강조(#6346C4)는 옛 파랑보다 짙어 칠한 칩 위에서도 4.5:1 을 넘는다 — 테두리형은 이제
+        // 대비 때문이 아니라 위계(내 행 안에 칠을 또 겹치지 않는다) 규칙으로 남는다. 칩 모양은 부품 단계에서 다시 본다.
+        #expect(MobileThemePalette.accent.light.contrast(against: chip) >= 4.5,
+                "라벤더 강조가 칠한 칩 위에서 \(MobileThemePalette.accent.light.contrast(against: chip)):1")
+        // 대조군: 같은 칩 위 기호 전용 3단(label3)은 글자로 못 쓴다 — 이 계산이 실제로 가른다.
+        #expect(MobileThemePalette.label3.light.contrast(against: chip) < 4.5,
+                "대조가 깨졌다: label3 가 칩 위에서 \(MobileThemePalette.label3.light.contrast(against: chip)):1")
         #expect(MobileThemePalette.accent.light.contrast(against: row) >= 4.5,
                 "테두리형 칩 글자(행 바탕 위) \(MobileThemePalette.accent.light.contrast(against: row))")
         let darkRow = MobileThemePalette.accent.dark

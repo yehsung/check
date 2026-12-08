@@ -134,4 +134,70 @@ class MeHomeRulesTest {
         assertEquals("Mac mini (${groups[0].nameParts.tail})", groups[0].name)
         assertEquals("(A1B2)", AILimitDeviceNameParts.tailText("A1B2"))
     }
+
+    // ------------------------------------------------------------ 〔새 디자인 2단계 · SCREENS §5〕 루트 미션 카드 · 이번 주 근무 카드
+
+    private fun daily(vararg states: Pair<Boolean, Boolean>): List<com.yehsung.aingcheck.core.rules.achievements.DailyMissionStatus.Mission> =
+        states.mapIndexed { i, (achieved, claimed) ->
+            com.yehsung.aingcheck.core.rules.achievements.DailyMissionStatus.Mission(
+                game = "chess",
+                row = com.yehsung.aingcheck.core.rules.achievements.AchievementStatus.Mission.of(key = "d$i", title = "미션 $i", reward = 5, achieved = achieved, claimed = claimed),
+            )
+        }
+
+    /** 오늘 칸: 받을 수 있음 · 받음 = 완료, 진행 중은 아님. 줄이 없으면 칸을 세우지 않는다(숫자를 지어내지 않는다). */
+    @Test
+    fun missionDailyCountsAchievedRowsAndHidesWithoutRows() {
+        assertNull(MeHomeRules.missionDaily(null), "절을 감춘 서버 · 아직 모름")
+        assertNull(MeHomeRules.missionDaily(emptyList()))
+        val rows = daily(true to true, true to false, false to false, false to false, true to true, false to false)
+        assertEquals(MeMissionDaily(done = 3, total = 6), MeHomeRules.missionDaily(rows))
+        assertEquals("/6 완료", MeHomeRules.missionDailyTail(6))
+    }
+
+    private fun weekly(workedHours: Double, vararg tiers: Long) = com.yehsung.aingcheck.core.rules.weekly.WeeklyWorkStatus(
+        workedSeconds = (workedHours * 3_600).toLong(),
+        tiers = tiers.map { com.yehsung.aingcheck.core.rules.weekly.WeeklyWorkStatus.Tier(hours = it, ruby = 50, claimed = false) },
+    )
+
+    /** 주간 칸: 다음 단계까지 남은 시간(미션 화면 게이지와 같은 단계) · 다 채우면 '이번 주 근무 완료' · 값이 없거나 카드를 안 세우면 null. */
+    @Test
+    fun missionWeeklyShowsTimeLeftToTheNextTier() {
+        val s = weekly(15.8, 10, 20, 30) // 15시간 48분
+        assertEquals("주간 20시간 보상까지", MeHomeRules.missionWeekly(s, shows = true)?.title, "10시간은 지났다 — 다음 단계")
+        assertEquals("4시간 12분", MeHomeRules.missionWeekly(s, shows = true)?.value)
+        assertEquals(0.79, MeHomeRules.missionWeekly(s, shows = true)!!.fraction, 1e-9)
+        val done = MeHomeRules.missionWeekly(weekly(31.0, 10, 20, 30), shows = true)
+        assertEquals(MeMissionWeekly("이번 주 근무 완료", "31시간", 1.0), done)
+        assertNull(MeHomeRules.missionWeekly(s, shows = false), "카드를 안 세우는 서버")
+        assertNull(MeHomeRules.missionWeekly(null, shows = true), "불러오는 중 · 실패")
+        assertNull(MeHomeRules.missionWeekly(weekly(3.0), shows = true), "단계가 없는 응답")
+    }
+
+    @Test
+    fun weekWorkValueAndSpokenSentence() {
+        assertEquals("15시간 48분", MeHomeRules.weekWorkValue(weekly(15.8, 10, 20), shows = true))
+        assertEquals("–", MeHomeRules.weekWorkValue(null, shows = true), "모르면 0 이 아니라 '–'")
+        assertEquals("–", MeHomeRules.weekWorkValue(weekly(15.8, 10), shows = false))
+        assertEquals("연속 5일", MeHomeRules.streakPill(5))
+        assertEquals(
+            "미션, 오늘 3/6 완료, 주간 20시간 보상까지 4시간 12분, 받을 보상 2개",
+            MeHomeRules.missionsCardSpoken(MeMissionDaily(3, 6), MeMissionWeekly("주간 20시간 보상까지", "4시간 12분", 0.79), "받을 보상 2개"),
+        )
+        assertEquals("미션", MeHomeRules.missionsCardSpoken(null, null, null))
+    }
+
+    /** AI 리밋 막대: 두 창 모두 강조색 · 위험 단계(글자가 빨개지는 그 경계)만 위험색. 머리 글은 두 창 모두 label2. */
+    @Test
+    fun aiLimitBarsAreAccentUntilDanger() {
+        val c = com.yehsung.aingcheck.ui.theme.AingColors.Dark
+        for (w in com.yehsung.aingcheck.core.rules.ailimit.AILimitWindow.entries) {
+            assertEquals(c.accent, MeAILimitColumnColor.bar(w, 40.0, c))
+            assertEquals(c.accent, MeAILimitColumnColor.bar(w, 75.0, c), "주의 단계는 막대가 아니라 글자가 말한다")
+            assertEquals(c.accent, MeAILimitColumnColor.bar(w, null, c), "모르는 값")
+            assertEquals(c.danger, MeAILimitColumnColor.bar(w, 89.5, c), "글자가 90% 라고 적으면 막대도 위험")
+            assertEquals(c.danger, MeAILimitColumnColor.bar(w, 97.0, c))
+            assertEquals(c.label2, MeAILimitColumnColor.header(w, c))
+        }
+    }
 }

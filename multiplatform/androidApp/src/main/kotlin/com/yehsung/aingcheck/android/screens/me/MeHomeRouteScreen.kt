@@ -5,6 +5,8 @@
 // 조립(K11)은 NavGraph 의 MeHomePlaceholder 줄을 이 화면으로 바꾸고 [open] 에 NavController.navigate(MeDestinations.dest(it)) 를 넘긴다(assembly.md).
 package com.yehsung.aingcheck.android.screens.me
 
+import com.yehsung.aingcheck.android.nav.LocalShellContentBottom
+
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -44,7 +46,9 @@ fun MeHomeRouteScreen(
         MeHomeRules.myGroupsRow(gate.groupsOpen, g.groups, g.selectedGroupID)
     }
     // 〔판 13 · B04〕 아이폰 MeTab `.refreshable { await store.refreshRoot() }` — 머리 · 루비 · 기록 · 미션 · AI 리밋을 신선도와 무관하게.
-    MeHomeScreen(store, presence, open, scope, modifier, stage = stage, cakeGiftRow = cakeGiftRow, myGroups = myGroups, onPullRefresh = { store.refreshRoot() })
+    // 〔새 디자인 C13〕 목록이 떠 있는 탭 막대 뒤로 지나간다 — 끝 여백 = 막대 자리 + 24(ShellTabBarRules.scrollsBehind 에 MeHome).
+    MeHomeScreen(store, presence, open, scope, modifier, stage = stage, cakeGiftRow = cakeGiftRow, myGroups = myGroups, onPullRefresh = { store.refreshRoot() },
+        contentBottom = LocalShellContentBottom.current)
 }
 
 /** 나 탭 하위 화면(MeDestination) → 내비 목적지(Dest). 목적지가 아직 없는 화면은 null(보고 — 조립이 Dest 를 더한다). */

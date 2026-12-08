@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.components.kit.AingCard
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.ailimit.AILimitDeviceNameParts
 import com.yehsung.aingcheck.core.rules.ailimit.AILimitDisplay
@@ -72,13 +73,8 @@ fun MeAILimitsCard(limits: AILimitsStore, retryLabel: String, onRetry: () -> Uni
     val colors = AingTheme.colors
     val groups = limits.displayGroups
     val (today, recent) = limits.phoneTokenTotals()
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))
-            .padding(AingDimens.cardPadding),
-        verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
-    ) {
+    // 〔새 디자인 2단계〕 카드 면(C08 — 반지름 24 · 테 · 위 빛 · 그림자 없음). 안의 짜임 · 예산은 그대로.
+    AingCard(modifier, spacing = AingDimens.space3) {
         MeAILimitsTitle(limits.fiveHourSummary)
         if (groups.isEmpty()) {
             MeAILimitsEmptyLine(limits.state.hasLoaded, limits.state.hasFailed, limits.state.isLoading, retryLabel, onRetry)
@@ -320,7 +316,7 @@ private fun MeAILimitCell(row: AILimitDisplayRow, window: AILimitWindow, modifie
         MeAILimitBar(
             percent = display?.percent,
             floorOnly = display?.floorOnly ?: false,
-            tint = MeAILimitColumnColor.bar(window, colors),
+            tint = MeAILimitColumnColor.bar(window, display?.percent, colors),
             track = if (display == null) MeAILimitColumnColor.absentTrack(colors) else MeAILimitColumnColor.emptyTrack(colors),
             isAbsent = display == null,
             modifier = Modifier.weight(1f),
@@ -368,7 +364,7 @@ private fun MeAILimitRowStacked(row: AILimitDisplayRow) {
                 MeAILimitBar(
                     percent = display?.percent,
                     floorOnly = display?.floorOnly ?: false,
-                    tint = MeAILimitColumnColor.bar(window, colors),
+                    tint = MeAILimitColumnColor.bar(window, display?.percent, colors),
                     track = if (display == null) MeAILimitColumnColor.absentTrack(colors) else MeAILimitColumnColor.emptyTrack(colors),
                     isAbsent = display == null,
                     modifier = Modifier.fillMaxWidth(),
@@ -434,9 +430,7 @@ object MeAILimitColumnColor {
     }
 
     private val fiveHourBar = Pair(0xFF3B7BE8, 0xFF5B8DEF)
-    private val fiveHourHeader = Pair(0xFF1F62C9, 0xFF7FA8F5)
     private val weeklyBar = Pair(0xFF7A5FD6, 0xFF8A76E0)
-    private val weeklyHeader = Pair(0xFF5A42B8, 0xFFA796E8)
     // INV-AILimitColumnStyle-57d6a56f 이식: 라이트 값은 승인본(어두운 한 벌)을 그대로 쓰지 않는다 — #30343B 트랙은 흰 카드 위에서 검은 막대(= 100% 찬 바)로
     //   읽히고 #7FA8F5 머리는 흰 바탕에서 3.2:1 이다. 그래서 어두운 쪽만 승인본 16진수, 밝은 쪽은 같은 색상에서 명도를 뒤집은 값이다.
     private val emptyTrack = Pair(0xFFE3E5EA, 0xFF30343B)
@@ -451,17 +445,27 @@ object MeAILimitColumnColor {
     //   사실은 글자 하나로만 말하지 않는다 — 더 조용한 트랙 · 채움 없음 · 사선 해치가 같이 말한다.
     private val absentText = Pair(0xFF717176, 0xFF9798A4)
 
-    // INV-AILimitColumnStyle-1694c631 이식: 창이 **셋**이 되는 날 새 창이 조용히 5시간 열(파랑)로 떨어지지 않게 빠짐없는 when 이다(else 없음 —
-    //   AILimitWindow 를 넓히면 여기가 컴파일로 막힌다).
-    fun bar(window: AILimitWindow, colors: AingColors): Color = when (window) {
+    // 〔새 디자인 2단계 · SCREENS §5 'AI 리밋' 12-08〕 폰 카드의 막대는 두 창 모두 `accent` 단색이고, 바닥에 가까울 때(사용량 위험 단계 —
+    //   글자가 빨개지는 그 경계 [usage])만 `danger` 다. 창 종류는 막대 색이 아니라 머리 글(5시간 · 주간)이 말한다 — 파랑 · 보라 두 색은 맥 팝오버 ·
+    //   위젯 몫으로 남는다([legacyBar] · Windows 리밋 페이지는 제 표를 쓴다).
+    // INV-AILimitColumnStyle-1694c631 이식: 창이 **셋**이 되는 날을 위해 창 종류는 여전히 받는다(빠짐없는 when — AILimitWindow 를 넓히면 컴파일로 막힌다).
+    fun bar(window: AILimitWindow, percent: Double?, colors: AingColors): Color {
+        when (window) {
+            AILimitWindow.fiveHour, AILimitWindow.weekly -> Unit
+        }
+        return if (AILimitUsageStage.stage(percent?.let(AILimitFreshnessRule::wholePercent)) == AILimitUsageStage.danger) colors.danger else colors.accent
+    }
+
+    /** 옛 두 색(5시간 파랑 · 주간 보라 — 맥 승인본 값). 폰 카드는 더 쓰지 않는다(새 디자인). */
+    fun legacyBar(window: AILimitWindow, colors: AingColors): Color = when (window) {
         AILimitWindow.fiveHour -> fiveHourBar
         AILimitWindow.weekly -> weeklyBar
     }.pick(colors)
 
+    /** 창 머리 글(5시간 · 주간): 새 디자인에서는 두 창 모두 `label2` — 색이 아니라 글이 창을 가른다. */
     fun header(window: AILimitWindow, colors: AingColors): Color = when (window) {
-        AILimitWindow.fiveHour -> fiveHourHeader
-        AILimitWindow.weekly -> weeklyHeader
-    }.pick(colors)
+        AILimitWindow.fiveHour, AILimitWindow.weekly -> colors.label2
+    }
     fun emptyTrack(colors: AingColors): Color = emptyTrack.pick(colors)
     fun absentTrack(colors: AingColors): Color = absentTrack.pick(colors)
     fun absentText(colors: AingColors): Color = absentText.pick(colors)

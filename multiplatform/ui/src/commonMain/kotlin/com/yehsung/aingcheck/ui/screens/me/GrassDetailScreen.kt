@@ -153,6 +153,8 @@ object GrassDetailTags {
     const val GRID = "grass-grid"
     const val STEP_BACK = "grass-step-back"
     const val STEP_FORWARD = "grass-step-forward"
+    /** 〔새 디자인 2단계〕 근무 축 맨 아래 지난주 회고 · 근무 리듬 카드. */
+    const val RECORDS = "grass-records"
     fun row(week: Int) = "grass-row:$week"
 }
 
@@ -224,6 +226,11 @@ fun GrassDetailScreen(store: MeStore, initialAxis: MeGrassAxis, scope: Coroutine
                 }
             }
             Text(MeText.grassScale(axis), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal), color = colors.label2, modifier = Modifier.padding(vertical = AingDimens.space3))
+            // 〔새 디자인 2단계 · 대표-07 ① 12-08 #d_UZXsEuAZkARC〕 나 탭 루트에 있던 지난주 회고 · 근무 리듬은 근무 잔디 상세 맨 아래로 왔다
+            //   (근무 축만 — 둘 다 근무 기록이다). 처음 열면 맨 아래로 내려와 있어 최근 주 바로 아래에 보인다.
+            if (axis == MeGrassAxis.work) {
+                MeRecordsCard(store, scope, Modifier.padding(bottom = AingDimens.space3).testTag(GrassDetailTags.RECORDS))
+            }
         }
         // 아래 고정 막대: [하루 전] 날짜 · 값 [하루 뒤].
         Row(

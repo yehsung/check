@@ -5,6 +5,11 @@
 // 나 탭 루트의 **화면 판정**(순수 — JVM 시험이 닿는다). Composable 은 이 답을 그리기만 한다(E§3 끝 · 기억 ios-views-invisible-to-mac-suite).
 package com.yehsung.aingcheck.ui.screens.me
 
+import com.yehsung.aingcheck.core.rules.achievements.AchievementStatus
+import com.yehsung.aingcheck.core.rules.achievements.DailyMissionStatus
+import com.yehsung.aingcheck.core.rules.weekly.WeeklyWorkStatus
+import com.yehsung.aingcheck.core.stores.now.NowFormat
+
 import com.yehsung.aingcheck.core.rules.insights.WorkRhythmHeatmap
 import com.yehsung.aingcheck.core.stores.groups.GroupsText
 import com.yehsung.aingcheck.core.stores.me.MeCharacterCards
@@ -138,7 +143,60 @@ object MeHomeRules {
 
     /** 잔디 축 → 상세 목적지. */
     fun grassDestination(axis: MeGrassAxis): MeDestination = MeDestination.Grass(axis)
+
+    // ------------------------------------------------------------ 〔새 디자인 2단계 · SCREENS §5〕 루트 미션 카드 · 이번 주 근무 카드
+
+    /** 미션 카드 '오늘' 칸 머리. */
+    const val missionDailyCaption: String = "오늘"
+
+    /** "/6 완료"(큰 숫자 뒤 작은 꼬리). */
+    fun missionDailyTail(total: Int): String = "/$total 완료"
+
+    /**
+     * 오늘 칸: 일일 줄 중 다 한 것(받을 수 있음 · 받음) / 전체. 줄이 없으면(절을 감춘 서버 · 아직 모름) null — 칸을 세우지 않는다.
+     * 수는 미션 화면 일일 절과 같은 줄(`MeStore.dailyMissionRows` — 날을 넘긴 응답은 새 날 모양)에서 센다.
+     */
+    fun missionDaily(rows: List<DailyMissionStatus.Mission>?): MeMissionDaily? {
+        if (rows.isNullOrEmpty()) return null
+        return MeMissionDaily(done = rows.count { it.row.state != AchievementStatus.RowState.inProgress }, total = rows.size)
+    }
+
+    /**
+     * 주간 칸: 다음 보상 단계까지 남은 근무(미션 화면 주간 게이지와 같은 `WeeklyWorkStatus.gauge`). 다 채웠으면 '이번 주 근무 완료' + 이번 주 근무.
+     * 카드를 안 세우는 서버 · 값 없음(불러오는 중 · 실패)이면 null.
+     */
+    fun missionWeekly(status: WeeklyWorkStatus?, shows: Boolean): MeMissionWeekly? {
+        if (!shows) return null
+        val gauge = status?.gauge ?: return null
+        val worked = status.displayWorkedSeconds
+        if (gauge.isComplete) return MeMissionWeekly(MeText.weeklyDoneTitle, NowFormat.hoursMinutesText(worked.toIntClamped()), 1.0)
+        val left = maxOf(0L, gauge.questHours * 3_600 - worked)
+        return MeMissionWeekly("주간 ${gauge.questHours}시간 보상까지", NowFormat.hoursMinutesText(left.toIntClamped()), gauge.fill)
+    }
+
+    /** 미션 카드 읽는 말 한 문장(누르면 미션 화면). 받을 것이 있으면 끝에 "받을 보상 N개". */
+    fun missionsCardSpoken(daily: MeMissionDaily?, weekly: MeMissionWeekly?, claimHint: String?): String = buildList {
+        add(MeText.missionsPageTitle)
+        if (daily != null) add("$missionDailyCaption ${daily.done}/${daily.total} 완료")
+        if (weekly != null) add("${weekly.title} ${weekly.value}")
+        if (claimHint != null) add(claimHint)
+    }.joinToString(", ")
+
+    /** 이번 주 근무 큰 글: 서버의 이번 주 근무(보상 계산과 같은 값). 모르면 '–'(0 으로 지어내지 않는다). */
+    fun weekWorkValue(status: WeeklyWorkStatus?, shows: Boolean): String =
+        if (shows && status?.isUsable == true) NowFormat.hoursMinutesText(status.displayWorkedSeconds.toIntClamped()) else "–"
+
+    /** 연속 근무 작은 알약 글(시안 '연속 5일'). 읽는 말은 HeaderStreakCopy.accessibilityLabel. */
+    fun streakPill(days: Long): String = "연속 ${maxOf(0L, days)}일"
+
+    private fun Long.toIntClamped(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
 }
+
+/** 미션 카드 '오늘' 칸(다 한 일일 줄 / 전체). */
+data class MeMissionDaily(val done: Int, val total: Int)
+
+/** 미션 카드 주간 칸: 머리 · 큰 값 · 막대 채움(0~1). */
+data class MeMissionWeekly(val title: String, val value: String, val fraction: Double)
 
 /** 지난주 근무 리듬 격자 치수(Swift `MeRhythmMetrics`). */
 object MeRhythmMetrics {

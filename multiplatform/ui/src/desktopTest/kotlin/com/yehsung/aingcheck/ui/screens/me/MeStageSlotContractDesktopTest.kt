@@ -57,7 +57,7 @@ class MeStageSlotContractDesktopTest {
     }
 
     @Test
-    fun meTabStageSlotIs138x144AndCarriesTheEquippedCharacter() {
+    fun meTabStageSlotIs176x182AndCarriesTheEquippedCharacter() {
         val store = ScreenScenes.me()
         val seen = mutableListOf<MeStageSpec>()
         var greedy by mutableStateOf(false)
@@ -79,16 +79,19 @@ class MeStageSlotContractDesktopTest {
             waitForIdle()
             val slot = onNodeWithTag(MeStageTags.SLOT).bounds()
             val header = onNodeWithTag(MeAnchor.Header.tag).bounds()
-            assertSize("나 탭 무대 칸", 138f, 144f, slot)
+            // 〔새 디자인 2단계 · C18〕 무대가 카드 뒤에 선다 — 그림 칸 170(StagePlacement.Me) · 칸 = 그림 + 6 × 그림 + 12(계약은 그대로).
+            assertSize("나 탭 무대 칸", 176f, 182f, slot)
             greedy = true
             waitForIdle()
             assertSame("무대 칸", slot, onNodeWithTag(MeStageTags.SLOT).bounds())
             assertSame("무대 카드", header, onNodeWithTag(MeAnchor.Header.tag).bounds())
         }
         val spec = seen.last()
-        assertEquals(132f, spec.artSize.value, "그림 크기 = iOS artSize 132")
-        assertEquals(138f, spec.slotWidth.value)
-        assertEquals(144f, spec.slotHeight.value)
+        assertEquals(170f, spec.artSize.value, "그림 크기 = 새 무대 StagePlacement.Me 170(옛 iOS artSize 132)")
+        assertEquals(176f, spec.slotWidth.value)
+        assertEquals(182f, spec.slotHeight.value)
+        assertEquals(false, spec.floor, "새 무대는 발밑 빛이 없다")
+        assertEquals(false, spec.shadow, "새 무대는 그림자가 없다")
         assertEquals(store.equippedCharacterID, spec.characterId, "착용 캐릭터를 넘긴다")
         assertEquals(CharacterMood.Working, spec.mood, "근무 상태(presence)를 넘긴다")
     }

@@ -98,6 +98,8 @@ enum class RubyChipStyle(val gem: Dp, val height: Dp, val fontSize: Float, val w
     Toolbar(22.dp, 44.dp, 16f, FontWeight.SemiBold, 10.dp, 14.dp),
     /** 탭 첫 화면 머리 알약(C11 `HeaderPill` — 높이 44 · 좌 12 우 16 · 보석 20 · 숫자 15/600 · 사이 6 · surface + 테 + 위 빛). */
     Header(20.dp, 44.dp, 15f, FontWeight.SemiBold, 12.dp, 16.dp),
+    /** 작은 머리 알약(C11 `HeaderPill(.small)` · 시안 `.chip.xs` — 높이 30 · 좌 8 우 10 · 보석 15 · 숫자 13/600 · 사이 5). 나 탭 무대 칩 줄. */
+    HeaderSmall(15.dp, 30.dp, 13f, FontWeight.SemiBold, 8.dp, 10.dp),
 }
 
 /**
@@ -120,7 +122,7 @@ fun RubyBalanceChip(
             Modifier.background(colors.accentTint, shape).border(1.dp, colors.accentLine, shape)
         RubyChipStyle.Glass, RubyChipStyle.Toolbar ->
             Modifier.background(colors.glass, shape).border(0.5.dp, colors.stroke, shape)
-        RubyChipStyle.Header -> Modifier.background(colors.surface, shape).glassEdge(shape)
+        RubyChipStyle.Header, RubyChipStyle.HeaderSmall -> Modifier.background(colors.surface, shape).glassEdge(shape)
     }
     val clickable = if (onClick != null) Modifier.heightIn(min = AingDimens.minimumTarget).clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier
     Box(modifier.then(clickable), contentAlignment = Alignment.Center) {
@@ -130,7 +132,14 @@ fun RubyBalanceChip(
                 .then(background)
                 .defaultMinSize(minHeight = style.height)
                 .padding(start = style.leading, end = style.trailing),
-            horizontalArrangement = Arrangement.spacedBy(if (style == RubyChipStyle.Small) 3.dp else if (style == RubyChipStyle.Toolbar || style == RubyChipStyle.Header) 6.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(
+                when (style) {
+                    RubyChipStyle.Small -> 3.dp
+                    RubyChipStyle.Toolbar, RubyChipStyle.Header -> 6.dp
+                    RubyChipStyle.HeaderSmall -> 5.dp
+                    else -> 4.dp
+                },
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RubyIcon(art, style.gem)

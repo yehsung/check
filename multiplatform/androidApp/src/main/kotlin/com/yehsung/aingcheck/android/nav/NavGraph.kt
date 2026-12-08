@@ -576,8 +576,8 @@ private fun NavGraphBuilder.meGraph(app: AppScreens, nav: NavHostController, ope
                 presence = MeHomeRules.presence(p.now.myCard(p.environment.clock.now())),
                 // 〔WP-03〕 다른 탭에 사는 목적지('내 그룹' → 지금 탭)는 그 탭으로 옮겨 쌓는다(MeDestinations.open).
                 open = { d -> MeDestinations.open(d, open, navigator) { tab -> p.tabDidChange(RouteTargets.tab(tab)) } },
-                // W5-c 무대 칸(나 탭 132 · 근무 상태 발밑 빛) — 크기는 MeStageSpec 이 modifier 에 이미 걸었다.
-                stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize) },
+                // 〔새 디자인 2단계 · C18〕 무대 칸(나 탭 170 — 카드 뒤에 선다 · 발밑 빛 · 그림자 없음) — 크기는 MeStageSpec 이 modifier 에 이미 걸었다.
+                stage = { spec, m -> AingStage(spec.characterId, spec.mood, m, artSize = spec.artSize, floor = spec.floor, shadow = spec.shadow) },
                 cakeGiftRow = { MeCakeGiftReopenRow(p.me) },
                 groups = app.groups, // 〔WP-03〕 '내 그룹' 줄
             )

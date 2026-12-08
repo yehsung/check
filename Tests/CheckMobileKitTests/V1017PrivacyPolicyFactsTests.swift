@@ -205,11 +205,9 @@ struct V1017PrivacyPolicyFactsTests {
     /// 서버에 안 남김)이 있어야 한다. 12-08 새 판(대표 #d_rOAmIAzkzx7K "오늘 게시하고 바로 적용" · main 0f9e3b69 · 앞 판 보관
     /// `privacy-2026-12-07`)에 '1:1 언덕 드라이브' 가 들어가 언덕 합칠 때 둔 `withKnownIssue` 를 걷었다. 계정 삭제 절은 새 판이 게임 이름 없이
     /// '대결 기록' · '1:1 대결(아잉 윷놀이 빼고)은 … 진 것으로' 로 덮는다 — 이름은 이 항목에서만 잰다.
-    /// 아잉 박치기 축구 1:1 은 아직 게시된 판에 없다 — 처리방침 글은 대표 결재 몫이라 이 가지에서 고치지 않고 **알려진 문제**로 둔다
-    /// (`unpublishedDuels`). 새 판에 이름이 들어가면 "나지 않은 알려진 문제"로 빨개져 `withKnownIssue` 를 걷어 내라고 알린다.
-    static let unpublishedDuels: [ChessPhoneText.BusyGame] = [.bumpSoccer]
-
-    @Test("⑦ 옛 판 뒤에 생긴 대결(언덕 드라이브 · 윷놀이 · 줄다리기 · 박치기 축구)은 새 판(docs/privacy.md)의 대결 기록 항목이 이름으로 덮는다 — 축구는 대표 결재 대기")
+    /// 아잉 박치기 축구 1:1 은 12-08 둘째 판(대표 #d_tEo4JujmE3Zh "오늘 게시하고 바로 적용" · main 4ac77545 · 앞 판 보관 `privacy-2026-12-08`)에
+    /// 들어가, 축구를 합칠 때 둔 `withKnownIssue` 를 걷었다.
+    @Test("⑦ 옛 판 뒤에 생긴 대결(언덕 드라이브 · 윷놀이 · 줄다리기 · 박치기 축구)은 새 판(docs/privacy.md)의 대결 기록 항목이 이름으로 덮는다")
     func laterDuelsNeedTheCurrentPolicy() throws {
         let current = try String(contentsOf: Self.root.appendingPathComponent("docs/privacy.md"), encoding: .utf8)
             .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
@@ -218,15 +216,9 @@ struct V1017PrivacyPolicyFactsTests {
         #expect(duel.contains(AlkkagiNoticeText.gameName.replacingOccurrences(of: "1:1 ", with: "")) && duel.contains(MahjongNoticeText.gameName),
                 "전제: 새 판 대결 기록 항목이 게임 이름을 나열하지 않는다 — 일반 문장이면 이 시험을 고쳐라")
         #expect(Set(Self.laterDuels) == [.hillDuel, .yut, .tug, .bumpSoccer], "옛 판 뒤 대결 목록이 바뀌었다 — 새 게임이면 새 판에 이름이 있는지 함께 본다")
-        for game in Self.laterDuels where !Self.unpublishedDuels.contains(game) {
+        for game in Self.laterDuels {
             let name = game.gameName.replacingOccurrences(of: "1:1 ", with: "")
             #expect(duel.contains(name), "새 판 대결 기록 항목에 '\(name)' 이 없다")
-        }
-        withKnownIssue("처리방침 새 판(docs/privacy.md 대결 기록)에 아잉 박치기 축구 1:1 이 아직 없다 — 대표 결재 대기") {
-            for game in Self.unpublishedDuels {
-                let name = game.gameName.replacingOccurrences(of: "1:1 ", with: "")
-                #expect(duel.contains(name), "새 판 대결 기록 항목에 '\(name)' 이 없다")
-            }
         }
     }
 }

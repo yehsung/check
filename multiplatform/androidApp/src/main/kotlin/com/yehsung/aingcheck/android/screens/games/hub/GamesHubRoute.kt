@@ -5,6 +5,7 @@
 package com.yehsung.aingcheck.android.screens.games.hub
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import com.yehsung.aingcheck.android.nav.Dest
 import com.yehsung.aingcheck.android.nav.GameSection
@@ -15,8 +16,10 @@ import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFacts
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBumpSoccer
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubScreen
-import com.yehsung.aingcheck.ui.games.minigame.rememberMiniGameArt
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubGroup
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHub
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubGroupScreen
 
 /** 게임 목적지 ↔ 셸 목적지. */
 object GamesRoutes {
@@ -71,7 +74,10 @@ object GamesRoutes {
     }
 }
 
-/** 게임 탭 첫 화면(셸이 Dest.GamesHome 자리에 둔다). [open] 은 셸 내비게이션(목적지가 없으면 부르지 않는다). */
+/**
+ * 게임 탭 첫 화면(셸이 Dest.GamesHome 자리에 둔다 — 새 디자인 게임 고르기). [open] 은 셸 내비게이션(목적지가 없으면 부르지 않는다).
+ * [bumpSoccer] · [tank] = 박치기 축구 · 탱크 칸 재료(폰 조립만 넣는다 — 잠금 까닭이 앱 모델에 있다). null 이면 그 칸이 서지 않는다.
+ */
 @Composable
 fun GamesHubRoute(
     store: GamesStore,
@@ -79,19 +85,48 @@ fun GamesHubRoute(
     now: () -> SwiftDate,
     open: (Any) -> Unit,
     onOpenShop: () -> Unit,
-    onOpenRankings: () -> Unit,
     modifier: Modifier = Modifier,
     bumpSoccer: GamesHubBumpSoccer? = null,
-    tank: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank? = null,
+    tank: GamesHubTank? = null,
 ) {
-    GamesHubScreen(
+    PhoneGamesHub(
         store = store,
         facts = facts,
-        art = rememberMiniGameArt(),
         now = now,
         onOpen = { destination -> GamesRoutes.destination(destination)?.let(open) },
+        onOpenGroup = { group -> open(Dest.GamesGroup(group.rawValue)) },
         onOpenShop = onOpenShop,
-        onOpenRankings = onOpenRankings,
+        modifier = modifier,
+        bumpSoccer = bumpSoccer,
+        tank = tank,
+    )
+}
+
+/** 무리 전체 화면(Dest.GamesGroup). 모르는 무리 글자면 뒤로. 칸 재료는 첫 화면과 같은 한 벌. */
+@Composable
+fun GamesHubGroupRoute(
+    store: GamesStore,
+    facts: GamesHubBoardFacts,
+    group: String,
+    now: () -> SwiftDate,
+    open: (Any) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    bumpSoccer: GamesHubBumpSoccer? = null,
+    tank: GamesHubTank? = null,
+) {
+    val g = GamesHubGroup.entries.firstOrNull { it.rawValue == group }
+    if (g == null) {
+        LaunchedEffect(group) { onBack() }
+        return
+    }
+    PhoneGamesHubGroupScreen(
+        store = store,
+        facts = facts,
+        group = g,
+        now = now,
+        onOpen = { destination -> GamesRoutes.destination(destination)?.let(open) },
+        onBack = onBack,
         modifier = modifier,
         bumpSoccer = bumpSoccer,
         tank = tank,

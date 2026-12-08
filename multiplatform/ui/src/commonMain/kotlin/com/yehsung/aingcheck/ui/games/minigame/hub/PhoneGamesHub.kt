@@ -1,0 +1,545 @@
+// 원본(값): .claude/mobile-design-1207/spec/GAMES-HUB.md §1 · §3 · §4 · COMPONENTS C01 · C02 · C11 · C21 — 새 디자인 1단계 게임 고르기(폰 전용).
+//
+// 머리(제목 + 루비 알약) → 진행 중 내 대결 띠(있을 때만) → 무리 셋(혼자 · 1:1 대결 · 여럿이) 머리 + 옆으로 넘기는 한 줄. 무리 머리를 누르면 3열 격자.
+// 목록 · 칸 폭 · 딱지 차례 · 글은 두 폰이 같이 쓰는 GamesHubCatalog 한 벌이다. 판단(…EntryBlock · 받은 신청 수 · 전적 · 그룹 잠그기)은 옛 카드와 같은 스토어
+// 값을 그대로 읽고 자리만 옮긴다(클라 게이트는 짝 — 딥링크 쪽은 GamesStore.routeStep). Windows 는 옛 GamesHubScreen 을 그대로 쓴다(v1 동결).
+package com.yehsung.aingcheck.ui.games.minigame.hub
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
+import com.yehsung.aingcheck.core.stores.games.GamesBusyText
+import com.yehsung.aingcheck.core.stores.games.GamesDestination
+import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
+import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.core.stores.games.GamesText
+import com.yehsung.aingcheck.core.stores.rummy.pendingIncomingInviteCount
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.ui.components.CharacterArt
+import com.yehsung.aingcheck.ui.components.RubyBalanceChip
+import com.yehsung.aingcheck.ui.components.RubyChipStyle
+import com.yehsung.aingcheck.ui.components.RubyIcon
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import com.yehsung.aingcheck.ui.components.kit.ChipStyle
+import com.yehsung.aingcheck.ui.components.kit.ChipTone
+import com.yehsung.aingcheck.ui.components.kit.InfoBand
+import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
+import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
+import com.yehsung.aingcheck.ui.components.kit.Toast
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
+import kotlinx.coroutines.delay
+
+/** 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(잠김 까닭 · 다른 판 두 줄). */
+@Immutable
+data class PhoneHubTile(
+    val entry: GamesHubEntry,
+    val destination: GamesDestination,
+    val facts: GamesHubTileFacts,
+    /** 그룹이 막은 까닭 한 줄(GameBlockText — 그룹 이름 포함). */
+    val lockReason: String? = null,
+    /** 다른 판 때문에 막혔을 때 토스트 두 줄(GamesBusyText.entryBlockNotice). */
+    val busyNotice: String? = null,
+) {
+    val state: GamesHubTileState get() = GamesHubTileState.resolve(entry, facts)
+
+    /** 들어가지 못할 때 토스트 · 읽는 힌트. */
+    val refusal: String? get() = if (state.opens) null else lockReason ?: busyNotice
+}
+
+/** 게임 고르기 꼬리표(시험 · 계측). 칸은 옛 `games.hub.tile.<id>` 꼴을 잇는다(미니게임 id = rawValue 그대로). */
+object PhoneGamesHubTags {
+    fun tile(id: String): String = "games.hub.tile.$id"
+    fun group(group: GamesHubGroup): String = "games.hub.group.${group.rawValue}"
+    fun shelf(group: GamesHubGroup): String = "games.hub.shelf.${group.rawValue}"
+    const val BAND: String = "games.hub.band"
+    const val PRIZE: String = "games.hub.prize"
+    const val TOAST: String = "games.hub.toast"
+    const val GRID: String = "games.hub.grid"
+}
+
+/**
+ * 이 빌드에 서는 칸(목록 차례). 입구가 없는 칸 — 스토어 없음(떼어 내기 깃발 · 조립) · 서버 문 닫힘(1:1 언덕) · 폰 조립이 재료를 주지 않은
+ * 박치기 축구 · 탱크(데스크톱 · Windows 창) — 은 서지 않고 머리 개수에서도 빠진다. 판돈 꺼짐이면 받은 신청 · 보낸 신청을 세지 않는다(§3-1 끝).
+ * 박치기 축구 · 탱크는 옛 허브 카드와 같은 규칙: 다른 판이 흘러도 막지 않고, 그룹 잠금 까닭은 폰 조립이 준다([GamesHubBumpSoccer] · [GamesHubTank]).
+ */
+fun phoneHubTiles(
+    store: GamesStore,
+    board: GamesHubBoardFacts,
+    bumpSoccer: GamesHubBumpSoccer? = null,
+    tank: GamesHubTank? = null,
+): List<PhoneHubTile> = GamesHubCatalog.entries.mapNotNull { phoneHubTile(store, board, it, bumpSoccer, tank) }
+
+private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesHubEntry, bumpSoccer: GamesHubBumpSoccer?, tank: GamesHubTank?): PhoneHubTile? {
+    MiniGameKind.fromRawValue(e.id)?.let { kind ->
+        if (kind !in store.miniGames.visibleKinds) return null
+        val lock = store.miniGameGroupLock(kind)
+        val hub = store.miniGames
+        val facts = GamesHubTileFacts(blocked = lock != null, todayRank = hub.myRank(kind), todayScore = hub.myTodayBest(kind)?.toInt())
+        return PhoneHubTile(e, GamesDestination.MiniGame(kind), facts, lockReason = lock)
+    }
+
+    fun duel(
+        game: GamesBusyGame, destination: GamesDestination, block: GamesBusyGame?, mine: Boolean, incoming: Int,
+        outgoing: Boolean = false, wins: Int = 0, losses: Int = 0, draws: Int = 0,
+    ): PhoneHubTile {
+        val lock = store.groupLock(game)
+        val facts = GamesHubTileFacts(
+            blocked = lock != null, busyElsewhere = block != null, mine = mine, incoming = incoming, outgoing = outgoing,
+            wins = wins, losses = losses, draws = draws,
+        )
+        return PhoneHubTile(e, destination, facts, lockReason = lock, busyNotice = GamesBusyText.entryBlockNotice(block, game))
+    }
+
+    return when (e.id) {
+        "gomoku" -> board.gomokuRecord.let { r ->
+            duel(
+                GamesBusyGame.gomoku, GamesDestination.Gomoku, store.gomokuEntryBlock, store.hasLiveGomokuMatch, store.gomokuIncomingCount,
+                board.gomokuHasOutgoing, r?.wins?.toInt() ?: 0, r?.losses?.toInt() ?: 0, r?.draws?.toInt() ?: 0,
+            )
+        }
+        "chess" -> board.chessRecord.let { r ->
+            duel(
+                GamesBusyGame.chess, GamesDestination.Chess, store.chessEntryBlock, store.hasLiveChessMatch, if (board.chessHasIncoming) 1 else 0,
+                board.chessHasOutgoing, r?.wins?.toInt() ?: 0, r?.losses?.toInt() ?: 0, r?.draws?.toInt() ?: 0,
+            )
+        }
+        "tetris.duel" -> store.tetris.let { t ->
+            val r = t.record
+            duel(
+                GamesBusyGame.tetris, GamesDestination.TetrisDuel, store.tetrisEntryBlock, store.hasLiveTetrisMatch,
+                if (t.duelsEnabled && t.visibleIncoming != null) 1 else 0, t.duelsEnabled && t.outgoing != null, r?.wins ?: 0, r?.losses ?: 0, r?.draws ?: 0,
+            )
+        }
+        "crossy.duel" -> store.crossyDuel?.let {
+            duel(GamesBusyGame.crossyDuel, GamesDestination.CrossyDuel, store.crossyDuelEntryBlock, store.hasLiveCrossyDuelMatch, if (it.duelsEnabled) it.visibleIncomingInvites.size else 0)
+        }
+        "alkkagi" -> store.alkkagi?.let {
+            duel(GamesBusyGame.alkkagi, GamesDestination.Alkkagi, store.alkkagiEntryBlock, store.hasLiveAlkkagiMatch, if (it.duelsEnabled) it.visibleIncomingInvites.size else 0)
+        }
+        "reversi" -> store.reversi?.let { rv ->
+            val r = rv.record
+            duel(
+                GamesBusyGame.reversi, GamesDestination.Reversi, store.reversiEntryBlock, store.hasLiveReversiMatch, rv.visibleIncomingInvites.size,
+                rv.outgoing != null, r?.wins ?: 0, r?.losses ?: 0, r?.draws ?: 0,
+            )
+        }
+        "yut" -> store.yut?.let { duel(GamesBusyGame.yut, GamesDestination.Yut, store.yutEntryBlock, store.hasLiveYutMatch, it.visibleInvites.size) }
+        "tug" -> store.tug?.let {
+            duel(GamesBusyGame.tug, GamesDestination.Tug, store.tugEntryBlock, store.hasLiveTugMatch, if (it.duelsEnabled) it.visibleInvites.size else 0)
+        }
+        "hill.duel" -> store.hillDuel?.takeIf { store.hillDuelEntryVisible }?.let {
+            duel(GamesBusyGame.hillDuel, GamesDestination.HillDuel, store.hillDuelEntryBlock, store.hasLiveHillDuelMatch, if (it.duelsEnabled) it.visibleInvites.size else 0)
+        }
+        "rummy" -> store.context.rummy?.let {
+            duel(GamesBusyGame.rummy, GamesDestination.Rummy, store.rummyEntryBlock, store.hasLiveRummyMatch, it.pendingIncomingInviteCount)
+        }
+        "mahjong" -> store.mahjong?.let {
+            duel(GamesBusyGame.mahjong, GamesDestination.Mahjong, store.mahjongEntryBlock, store.hasLiveMahjongSeat, if (it.duelsEnabled) it.visibleInvites.size else 0)
+        }
+        // 박치기 축구(12-06): 연습 판은 서버 없이 늘 열린다 · 1:1 받은 신청 · 대국 중은 서버 문이 열렸을 때만(옛 카드 칩과 같은 규칙).
+        "bump_soccer" -> bumpSoccer?.let { s ->
+            val lock = s.lockReason()
+            val door = store.bumpSoccerEntryVisible
+            val facts = GamesHubTileFacts(
+                blocked = lock != null,
+                mine = door && store.hasLiveBumpSoccerMatch,
+                incoming = if (door) store.bumpSoccer?.visibleInvites?.size ?: 0 else 0,
+            )
+            PhoneHubTile(e, GamesDestination.BumpSoccer, facts, lockReason = lock)
+        }
+        // 아잉 탱크(12-07): 혼자 판 · 서버 순위 딱지 없음(탱크 순위는 판 화면 아래 줄).
+        "tank" -> tank?.let { t ->
+            val lock = t.lockReason()
+            PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(blocked = lock != null), lockReason = lock)
+        }
+        else -> null
+    }
+}
+
+/** 자정(서울) 상금까지 남은 분. 서울은 서머타임이 없다(UTC+9 고정). */
+fun prizeMinutesLeft(now: SwiftDate): Int {
+    val seoul = (now.timeIntervalSince1970.toLong() + 9 * 3600).mod(86_400L)
+    return ((86_400L - seoul) / 60).toInt()
+}
+
+/** 상금 줄 읽는 말(§4 상금): "자정에 1·2·3등에게 루비 20·10·5, N시간 남음". */
+fun prizeSpoken(minutesLeft: Int): String = GamesMiniGameText.prizeCaption + ", " + GamesHubText.prizeRemaining(minutesLeft)
+
+/**
+ * 게임 탭 첫 화면(새 디자인). [onOpenGroup] 은 무리 전체 화면(셸 목적지 — core GamesDestination 은 건드리지 않는다).
+ * [contentBottom] 은 마지막 줄 아래 여백(탭 막대 자리 + 24 — 셸이 준다).
+ */
+@Composable
+fun PhoneGamesHub(
+    store: GamesStore,
+    facts: GamesHubBoardFacts,
+    now: () -> SwiftDate,
+    onOpen: (GamesDestination) -> Unit,
+    onOpenGroup: (GamesHubGroup) -> Unit,
+    onOpenShop: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentBottom: Dp = 24.dp,
+    bumpSoccer: GamesHubBumpSoccer? = null,
+    tank: GamesHubTank? = null,
+) {
+    LaunchedEffect(store) { store.hubDidAppear() }
+    val colors = AingTheme.colors
+    val tiles = phoneHubTiles(store, facts, bumpSoccer, tank)
+    val toast = rememberHubToast()
+    Box(modifier.fillMaxSize().background(colors.background)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val large = LocalDensity.current.fontScale >= GamesHubLayout.largeTextFontScale
+            val tileWidth = GamesHubLayout.shelfTileWidth(maxWidth.value.toInt(), large).dp
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = contentBottom)) {
+                ScreenHeader(GamesText.tabTitle) {
+                    RubyBalanceChip(store.rubyBalance, rememberRubyArt(20f), style = RubyChipStyle.Header, onClick = onOpenShop)
+                }
+                val live = tiles.firstOrNull { it.facts.mine && it.entry.group != GamesHubGroup.solo }
+                if (live != null) LiveBand(live, Modifier.padding(top = 2.dp)) { onOpen(live.destination) }
+                for (group in GamesHubGroup.entries) {
+                    val row = GamesHubTileState.ordered(tiles.filter { it.entry.group == group }) { it.state }
+                    if (row.isEmpty()) continue
+                    GroupHeader(group, row.size, now, Modifier.padding(top = 10.dp)) { onOpenGroup(group) }
+                    Shelf(group, row, tileWidth, large, onOpen = { onOpen(it.destination) }, onRefused = toast::show)
+                }
+            }
+        }
+        HubToastHost(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = contentBottom))
+    }
+}
+
+/** 무리 전체 화면(무리 머리를 누름 — §1-8): 머리줄(뒤로 + 무리 이름) · '혼자'만 상금 한 줄 · 3열(큰 글자 2열) 격자. */
+@Composable
+fun PhoneGamesHubGroupScreen(
+    store: GamesStore,
+    facts: GamesHubBoardFacts,
+    group: GamesHubGroup,
+    now: () -> SwiftDate,
+    onOpen: (GamesDestination) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentBottom: Dp = 24.dp,
+    bumpSoccer: GamesHubBumpSoccer? = null,
+    tank: GamesHubTank? = null,
+) {
+    val colors = AingTheme.colors
+    val tiles = GamesHubTileState.ordered(phoneHubTiles(store, facts, bumpSoccer, tank).filter { it.entry.group == group }) { it.state }
+    val toast = rememberHubToast()
+    Box(modifier.fillMaxSize().background(colors.background)) {
+        Column(Modifier.fillMaxSize()) {
+            SubpageHeader(group.title, onBack = onBack)
+            if (group == GamesHubGroup.solo) {
+                PrizeLine(now, Modifier.padding(start = GamesHubLayout.titleMargin.dp, end = GamesHubLayout.titleMargin.dp, bottom = 12.dp))
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val large = LocalDensity.current.fontScale >= GamesHubLayout.largeTextFontScale
+                val cell = GamesHubLayout.gridTileWidth(maxWidth.value.toInt(), large).dp
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(GamesHubLayout.gridColumns(large)),
+                    modifier = Modifier.fillMaxSize().testTag(PhoneGamesHubTags.GRID),
+                    contentPadding = PaddingValues(start = GamesHubLayout.sideMargin.dp, end = GamesHubLayout.sideMargin.dp, top = 4.dp, bottom = contentBottom),
+                    horizontalArrangement = Arrangement.spacedBy(GamesHubLayout.tileSpacing.dp),
+                    verticalArrangement = Arrangement.spacedBy(GamesHubLayout.gridRowSpacing.dp),
+                ) {
+                    items(tiles, key = { it.entry.id }) { tile ->
+                        GamesHubTile(tile, cell, large, onOpen = { onOpen(tile.destination) }, onRefused = toast::show)
+                    }
+                }
+            }
+        }
+        HubToastHost(toast, Modifier.align(Alignment.BottomCenter).padding(bottom = contentBottom))
+    }
+}
+
+// MARK: 무리 머리 · 줄
+
+@Composable
+private fun GroupHeader(group: GamesHubGroup, count: Int, now: () -> SwiftDate, modifier: Modifier, onClick: () -> Unit) {
+    val colors = AingTheme.colors
+    // 겉 자리는 24 그대로, 누름만 44 — 위 10 · 아래 2 를 여백에서 빼고 줄을 44 로 둔다(GAMES-HUB §1-1 #3).
+    Row(
+        modifier.fillMaxWidth().padding(start = GamesHubLayout.titleMargin.dp, end = GamesHubLayout.titleMargin.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.heightIn(min = 44.dp)
+                .clickable(role = Role.Button, onClickLabel = GamesHubText.groupHint(group), onClick = onClick)
+                .clearAndSetSemantics {
+                    contentDescription = GamesHubText.groupSpoken(group, count)
+                    heading()
+                    role = Role.Button
+                    onClick(label = GamesHubText.groupHint(group)) { onClick(); true }
+                }
+                .testTag(PhoneGamesHubTags.group(group)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(group.title, style = AingType.type17Bold, color = colors.label, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text("$count", style = AingType.type15, color = colors.label3Text, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 14.dp, tint = colors.label3)
+        }
+        Spacer(Modifier.weight(1f))
+        if (group == GamesHubGroup.solo) PrizeLine(now, Modifier.padding(start = 8.dp))
+    }
+}
+
+/** 상금: 트로피 14 accent · "상금" · 루비 15 · "20·10·5" · "·" · "N시간 남음". 따로 한 칸으로 읽는다. */
+@Composable
+private fun PrizeLine(now: () -> SwiftDate, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    val minutes = prizeMinutesLeft(now())
+    val prizes = GamesMiniGameText.rubyPrizes.joinToString("·")
+    Row(
+        modifier.clearAndSetSemantics { contentDescription = prizeSpoken(minutes) }.testTag(PhoneGamesHubTags.PRIZE),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 14.dp, tint = colors.accent)
+        Spacer(Modifier.width(4.dp))
+        Text("상금", style = AingType.type13, color = colors.label2, maxLines = 1)
+        RubyIcon(rememberRubyArt(15f), 15.dp, Modifier.padding(start = 3.dp))
+        Text(prizes, style = AingType.type13Strong, color = colors.label, maxLines = 1)
+        Text(" · ", style = AingType.type13, color = colors.label3Text, maxLines = 1)
+        Text(GamesHubText.prizeRemaining(minutes), style = AingType.type13, color = colors.label2, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Shelf(
+    group: GamesHubGroup,
+    tiles: List<PhoneHubTile>,
+    tileWidth: Dp,
+    large: Boolean,
+    onOpen: (PhoneHubTile) -> Unit,
+    onRefused: (String) -> Unit,
+) {
+    val state = rememberLazyListState()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+        val spacing = GamesHubLayout.tileSpacing.dp
+        val side = GamesHubLayout.sideMargin.dp
+        val fits = side * 2 + tileWidth * tiles.size + spacing * (tiles.size - 1) <= maxWidth
+        LazyRow(
+            state = state,
+            modifier = Modifier.fillMaxWidth().testTag(PhoneGamesHubTags.shelf(group)),
+            contentPadding = PaddingValues(horizontal = side),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
+            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
+            userScrollEnabled = !fits,
+        ) {
+            items(tiles, key = { it.entry.id }) { tile -> GamesHubTile(tile, tileWidth, large, onOpen = { onOpen(tile) }, onRefused = onRefused) }
+        }
+    }
+}
+
+// MARK: 칸
+
+/** C01 게임 칸: 정사각 그림(반지름 22 · 테 + 위 빛) + 이름 한 줄(큰 글자 두 줄) + 딱지 하나 · '1:1' 딱지. 눌림 0.96배(공통 눌림의 유일한 예외). */
+@Composable
+fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Unit, onRefused: (String) -> Unit, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    val state = tile.state
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(120), label = "hubTilePress")
+    val refusal = tile.refusal
+    val hint = refusal ?: GamesHubText.tileHint
+    val act: () -> Unit = { if (refusal == null) onOpen() else onRefused(refusal) }
+    val dim = if (state.dimmed) 0.45f else 1f
+    Column(
+        modifier.width(width)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClickLabel = hint, onClick = act)
+            .clearAndSetSemantics {
+                contentDescription = GamesHubText.tileSpoken(tile.entry, state.badge)
+                role = Role.Button
+                if (tile.facts.blocked) stateDescription = GamesHubText.locked
+                onClick(label = hint) { act(); true }
+            }
+            .testTag(PhoneGamesHubTags.tile(tile.entry.id)),
+    ) {
+        Box(Modifier.size(width)) {
+            HubTileArt(tile.entry, width, Modifier.alpha(dim))
+            if (tile.entry.variantBadge) DuelBadge(Modifier.align(Alignment.TopEnd).padding(GamesHubLayout.badgeInset.dp))
+            state.badge?.let { TileBadge(it, Modifier.align(Alignment.BottomStart).padding(GamesHubLayout.badgeInset.dp)) }
+        }
+        Text(
+            tile.entry.tileName,
+            style = AingType.type15,
+            color = colors.label,
+            maxLines = if (large) 2 else 1,
+            minLines = if (large) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = GamesHubLayout.nameGap.dp).alpha(dim),
+        )
+    }
+}
+
+/** 칸 그림: `files/art/hub-<artKey>.webp`(앱 안 예비). 오기 전 · 없으면 `backdrop` 단색. 1:1 판은 좌우 뒤집기. */
+@Composable
+private fun HubTileArt(entry: GamesHubEntry, size: Dp, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(GamesHubLayout.tileRadius.dp)
+    val art = rememberHubArt(entry.artKey)
+    Box(modifier.size(size).clip(shape).background(Color(0xFF000000 or entry.backdrop)).glassEdge(shape)) {
+        if (art != null) {
+            Image(
+                art, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize().graphicsLayer { if (entry.variantBadge) scaleX = -1f },
+            )
+        }
+    }
+}
+
+/** 앱 안 예비 그림 경로(GAMES-HUB §6-3 — 이름 `hub-<artKey>.webp`). */
+fun hubArtPath(artKey: String): String = "files/art/hub-$artKey.webp"
+
+@Composable
+private fun rememberHubArt(artKey: String): ImageBitmap? {
+    val path = hubArtPath(artKey)
+    val art by produceState<ImageBitmap?>(null, path) { value = CharacterArt.decode(path) }
+    return art
+}
+
+/** '1:1' 딱지: 오른쪽 위 · 높이 22 · 안쪽 8 · 11/700 흰 · glassChip 캡슐 + 흰 14% 테. */
+@Composable
+private fun DuelBadge(modifier: Modifier) {
+    val colors = AingTheme.colors
+    Box(
+        modifier.height(22.dp).clip(CircleShape).background(colors.glassChip).glassEdge(CircleShape).padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(GamesHubText.duelBadge, style = AingType.type11, color = Color.White, maxLines = 1) }
+}
+
+/** 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 잠김은 자물쇠 · 여럿이 인원은 사람 기호. */
+@Composable
+private fun TileBadge(badge: GamesHubBadge, modifier: Modifier) {
+    val colors = AingTheme.colors
+    AingChip(
+        badge.short,
+        modifier,
+        style = ChipStyle.Overlay,
+        tone = if (badge.isTodo) ChipTone.Accent else ChipTone.Neutral,
+        icon = when (badge) {
+            GamesHubBadge.Locked -> AppIcon.LockFill
+            is GamesHubBadge.Players -> AppIcon.PersonFill
+            else -> null
+        },
+        leading = if (badge.isTodo) ({ Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent)) }) else null,
+    )
+}
+
+// MARK: 띠 · 토스트
+
+/** 진행 중 내 대결 띠(§1-9 · C21): 그 게임 그림 32 + "{칸 이름}" + "대결 중"/"방에서 기다리는 중" · 꺾쇠. 상대 이름 · 얼굴은 다음 변경(기기마다 스토어가 달라 따로 모은다). */
+@Composable
+private fun LiveBand(tile: PhoneHubTile, modifier: Modifier, onClick: () -> Unit) {
+    val multi = tile.entry.group == GamesHubGroup.multi
+    val detail = if (multi) GamesHubText.inRoom else GamesHubText.inMatch
+    InfoBand(
+        title = tile.entry.tileName,
+        modifier = modifier.padding(horizontal = GamesHubLayout.sideMargin.dp)
+            .semantics(mergeDescendants = true) { contentDescription = tile.entry.fullName + ", " + detail }
+            .testTag(PhoneGamesHubTags.BAND),
+        detail = detail,
+        onClick = onClick,
+        leading = {
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))) { HubTileArt(tile.entry, 32.dp) }
+        },
+    )
+}
+
+class HubToastState {
+    var text: String? by mutableStateOf(null)
+        private set
+    var serial: Int by mutableStateOf(0)
+        private set
+
+    fun show(text: String) {
+        this.text = text
+        serial++
+    }
+
+    fun clear() {
+        text = null
+    }
+}
+
+@Composable
+private fun rememberHubToast(): HubToastState = remember { HubToastState() }
+
+/** 막힌 칸을 눌렀을 때 2.5초 토스트(잠김 까닭 · 다른 판 두 줄). */
+@Composable
+private fun HubToastHost(state: HubToastState, modifier: Modifier) {
+    val text = state.text ?: return
+    LaunchedEffect(state.serial) {
+        delay(2_500)
+        state.clear()
+    }
+    Toast(text, modifier.padding(horizontal = GamesHubLayout.sideMargin.dp, vertical = 12.dp).testTag(PhoneGamesHubTags.TOAST))
+}

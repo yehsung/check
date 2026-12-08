@@ -526,6 +526,26 @@ fun SheetHeader(
 }
 
 /**
+ * 탭 첫 화면 머리(C11): 최소 줄 56 · 바깥 위 4 · 아래 6 · 큰 제목 32/700 왼쪽(x = 20) · 오른쪽 한 자리(알약 · 원 단추, 오른쪽 끝 16).
+ * 머리는 내용과 함께 올라간다(접힌 가운데 작은 제목 없음). 제목은 머리 특성으로 읽는다.
+ */
+@Composable
+fun ScreenHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val c = AingTheme.colors
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 56.dp).padding(top = 4.dp, bottom = 6.dp).padding(start = 20.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = AingType.type32, color = c.label, modifier = Modifier.weight(1f).semantics { heading() })
+        if (trailing != null) trailing()
+    }
+}
+
+/**
  * 하위 화면 머리줄(C12): 최소 52 · 바깥 위 4 · 왼쪽 뒤로(원 단추 44) · 가운데 제목 17/600 · 오른쪽 한 자리(44).
  * 제목은 [title] 이 비면 없다(내용 큰 머리가 말한다).
  */

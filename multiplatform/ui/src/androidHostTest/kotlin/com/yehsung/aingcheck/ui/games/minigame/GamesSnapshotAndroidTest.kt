@@ -34,7 +34,10 @@ import com.yehsung.aingcheck.ui.components.PixelImage
 import com.yehsung.aingcheck.ui.components.SnapshotCompare
 import com.yehsung.aingcheck.ui.components.SnapshotPolicy
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFactsSnapshot
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubGroup
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubScreen
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHub
+import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubGroupScreen
 import com.yehsung.aingcheck.ui.games.tetris.GamesTetrisDuelMatchView
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.awaitCancellation
@@ -82,6 +85,21 @@ class GamesSnapshotAndroidTest {
         val store = store()
         val facts = GamesHubBoardFactsSnapshot(gomokuRecord = GomokuRecord(12, 9, 1), chessRecord = ChessRecord(3, 2, 0), chessHasIncoming = chessIncoming)
         return { AingTheme(dark = false) { GamesHubScreen(store, facts, art, { now }, {}, {}, {}, Modifier.size(PHONE_W.dp, PHONE_H.dp)) } }
+    }
+
+    /** 새 디자인 게임 고르기(1단계). [chessIncoming] = 체스 받은 신청 1 — 칸 딱지 '신청 1' + 1:1 줄 맨 앞(대조 장면). [group] 이 있으면 무리 전체 격자. */
+    private fun phoneHubScene(dark: Boolean, chessIncoming: Boolean = false, group: GamesHubGroup? = null): @Composable () -> Unit {
+        val store = store()
+        val facts = GamesHubBoardFactsSnapshot(gomokuRecord = GomokuRecord(12, 9, 1), chessRecord = ChessRecord(3, 2, 0), chessHasIncoming = chessIncoming)
+        return {
+            AingTheme(dark = dark) {
+                if (group == null) {
+                    PhoneGamesHub(store, facts, { now }, {}, {}, {}, Modifier.size(PHONE_W.dp, PHONE_H.dp))
+                } else {
+                    PhoneGamesHubGroupScreen(store, facts, group, { now }, {}, {}, Modifier.size(PHONE_W.dp, PHONE_H.dp))
+                }
+            }
+        }
     }
 
     private fun matchScene(meName: String): @Composable () -> Unit {
@@ -156,6 +174,15 @@ class GamesSnapshotAndroidTest {
     @Test fun phonePausedTetrisLight() = check("games/minigame", "phone-paused-tetris-light", phonePausedScene(countdown = false), phonePausedScene(countdown = true))
 
     @Test fun hubLight() = check("games/minigame", "hub-light", hubScene(), hubScene(chessIncoming = true))
+
+    @Test fun phoneHubDark() = check("games/hub", "phone-hub-dark", phoneHubScene(dark = true), phoneHubScene(dark = true, chessIncoming = true))
+
+    @Test fun phoneHubLight() = check("games/hub", "phone-hub-light", phoneHubScene(dark = false), phoneHubScene(dark = false, chessIncoming = true))
+
+    @Test fun phoneHubDuelGridDark() = check(
+        "games/hub", "phone-hub-duel-grid-dark",
+        phoneHubScene(dark = true, group = GamesHubGroup.duel), phoneHubScene(dark = true, chessIncoming = true, group = GamesHubGroup.duel),
+    )
 
     @Test fun tetrisSoloCanvas() = check(
         "games/minigame", "tetris-solo-dark",

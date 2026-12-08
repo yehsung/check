@@ -93,6 +93,10 @@ class MiniGameCanvasSourceContractTest {
     fun allTimeIsPhonePathOnly() {
         val hubScreen = code("minigame/hub/GamesHubScreen.kt")
         for (word in listOf("allTime", "AllTime", "MiniGameBoardScope", "역대")) assertTrue(word !in hubScreen, "허브 화면에 역대 순위 흔적 '$word'")
+        // 새 디자인 폰 게임 고르기(1단계)도 오늘 표만 — 칸 딱지 '1위 · 점수'는 오늘 순위(GAMES-HUB §3-1 8번).
+        val phoneHub = code("minigame/hub/PhoneGamesHub.kt")
+        for (word in listOf("allTime", "AllTime", "MiniGameBoardScope", "역대")) assertTrue(word !in phoneHub, "폰 게임 고르기에 역대 순위 흔적 '$word'")
+        assertTrue("hub.myRank(kind)" in phoneHub && "hub.myTodayBest(kind)" in phoneHub, "폰 게임 고르기가 오늘 순위를 읽지 않는다(빈 파일이면 위 '없음'이 거저 초록)")
         val screen = code("minigame/GamesMiniGameScreen.kt")
         assertTrue("val showsAllTime = isPhone && hub.boardScope == MiniGameBoardScope.allTime" in screen, "역대 판이 폰 경로 게이트 없이 열린다")
         // 기준선: 오늘 순위(hub.boards — 허브의 오늘 표)는 읽는다(빈 파일이면 위 '없음'이 거저 초록이다).

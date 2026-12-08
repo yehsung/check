@@ -65,6 +65,8 @@ object Dest {
     // ---- 탭: 게임 ----
     @Serializable data object GamesGraph
     @Serializable data object GamesHome
+    /** 게임 고르기 무리 전체 화면(새 디자인 1단계 — 무리 머리를 누름). [group] = GamesHubGroup.rawValue(solo · duel · multi). core GamesDestination 은 건드리지 않는다. */
+    @Serializable data class GamesGroup(val group: String)
     /** AingMiniGame.raw(timing·flappy·tetris·crossy·hill). */
     @Serializable data class MiniGame(val game: String)
     /** 오목 한 화면(로비·신청·대국·관전·순위·AI 를 화면 안 탭으로). [section] = GameSection.raw. */

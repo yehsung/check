@@ -103,7 +103,8 @@ val syncCharacterArt = tasks.register<Sync>("aingcheckSyncCharacterArt") {
     }
     from(repoDir.resolve("Sources/CheckMobileKit/Resources/Art")) {
         // aing-side.png: 플래피 아잉 옆모습(W4-b — 미니게임 캐릭터는 아잉 고정, MiniGameArt.FLAPPY_SIDE_PATH). 없으면 캔버스가 초록 원으로 폴백한다.
-        include("ruby.png", "ruby-48.png", "ruby-96.png", "stage-*-neutral.png", "aing-side.png")
+        // hub-*.webp: 새 디자인 게임 고르기 칸 그림 15장(앱 안 예비 — GAMES-HUB §6-3 · §6-4 C, 640 WebP). 빠지면 칸이 바탕 단색만 그린다.
+        include("ruby.png", "ruby-48.png", "ruby-96.png", "stage-*-neutral.png", "aing-side.png", "hub-*.webp")
         into("files/art")
     }
     from(repoDir.resolve("Sources/CheckCore/Resources/Stickers")) {

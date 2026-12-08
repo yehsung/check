@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
 
 /** 보석 크기·그림 고르기 규칙. */
 object RubyGlyph {
@@ -95,6 +96,8 @@ enum class RubyChipStyle(val gem: Dp, val height: Dp, val fontSize: Float, val w
     Glass(20.dp, 44.dp, 17f, FontWeight.SemiBold, 10.dp, 14.dp),
     /** 도구 막대 안 유리 알약(보석 22 · 숫자 16). */
     Toolbar(22.dp, 44.dp, 16f, FontWeight.SemiBold, 10.dp, 14.dp),
+    /** 탭 첫 화면 머리 알약(C11 `HeaderPill` — 높이 44 · 좌 12 우 16 · 보석 20 · 숫자 15/600 · 사이 6 · surface + 테 + 위 빛). */
+    Header(20.dp, 44.dp, 15f, FontWeight.SemiBold, 12.dp, 16.dp),
 }
 
 /**
@@ -117,6 +120,7 @@ fun RubyBalanceChip(
             Modifier.background(colors.accentTint, shape).border(1.dp, colors.accentLine, shape)
         RubyChipStyle.Glass, RubyChipStyle.Toolbar ->
             Modifier.background(colors.glass, shape).border(0.5.dp, colors.stroke, shape)
+        RubyChipStyle.Header -> Modifier.background(colors.surface, shape).glassEdge(shape)
     }
     val clickable = if (onClick != null) Modifier.heightIn(min = AingDimens.minimumTarget).clickable(onClickLabel = onClickLabel, onClick = onClick) else Modifier
     Box(modifier.then(clickable), contentAlignment = Alignment.Center) {
@@ -126,7 +130,7 @@ fun RubyBalanceChip(
                 .then(background)
                 .defaultMinSize(minHeight = style.height)
                 .padding(start = style.leading, end = style.trailing),
-            horizontalArrangement = Arrangement.spacedBy(if (style == RubyChipStyle.Small) 3.dp else if (style == RubyChipStyle.Toolbar) 6.dp else 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (style == RubyChipStyle.Small) 3.dp else if (style == RubyChipStyle.Toolbar || style == RubyChipStyle.Header) 6.dp else 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RubyIcon(art, style.gem)

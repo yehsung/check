@@ -234,7 +234,7 @@ struct GamesAlkkagiBoardView: View {
         if let text = model.guideBandText {
             Text(text)
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(MobileTheme.onBadge) // `accent` 칠 위 글 — 밝은 흰 · 어두운 잉크(새 디자인 12-08)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 14)
@@ -362,7 +362,8 @@ enum GamesAlkkagiGuideDrawing {
         context.fill(Path(mineRect), with: .color(MobileTheme.accent.opacity(0.55)))
         context.stroke(Path(roundedRect: mineRect.insetBy(dx: 3, dy: 3), cornerRadius: 8),
                        with: .color(MobileTheme.accent), style: StrokeStyle(lineWidth: 2.5, dash: [10, 5]))
-        let mineLabel = context.resolve(Text(AlkkagiPhoneGuideText.mineZone).font(.footnote.weight(.heavy)).foregroundStyle(.white))
+        // `accent` 알약 위 글 — 밝은 흰 · 어두운 잉크(새 디자인 12-08).
+        let mineLabel = context.resolve(Text(AlkkagiPhoneGuideText.mineZone).font(.footnote.weight(.heavy)).foregroundStyle(MobileTheme.onBadge))
         let labelSize = mineLabel.measure(in: CGSize(width: 200, height: 40))
         let labelY = mine == .black ? mineRect.maxY - 18 : mineRect.minY + 18
         let pill = CGRect(x: mineRect.midX - labelSize.width / 2 - 10, y: labelY - labelSize.height / 2 - 4,

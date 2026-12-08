@@ -105,7 +105,9 @@ private struct GroupChatRow: View {
                             .accessibilityHidden(true)
                     }
                     if row.unread > 0 {
-                        Text("\(row.unread)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                        // 라벤더 칠 위는 잉크(새 디자인 12-08 — 흰 글은 1.78:1). 조용한 방(회색)은 그대로.
+                        Text("\(row.unread)").font(.caption.weight(.bold).monospacedDigit())
+                            .foregroundStyle(row.muted ? Color.white : MobileTheme.onAccentFill)
                             .padding(.horizontal, 7).padding(.vertical, 2)
                             .background(Capsule().fill(row.muted ? MobileTheme.label3 : MobileTheme.accentFill))
                     }

@@ -21,7 +21,20 @@ package enum MobileTheme {
     package static let separator = color(MobileThemePalette.separator)
     package static let glass = color(MobileThemePalette.glass)
     package static let glassLine = color(MobileThemePalette.glassLine)
+    /// 테 1pt(옛 `glassLine` — 새 디자인 12-08).
+    package static let stroke = color(MobileThemePalette.stroke)
+    /// 위 하이라이트(안쪽 위 1pt 결 테).
+    package static let highlight = color(MobileThemePalette.highlight)
+    /// 게임 그림 위 딱지 단색(흐림 없음).
+    package static let glassChip = color(MobileThemePalette.glassChip)
     package static let bubbleIn = color(MobileThemePalette.bubbleIn)
+    /// 줄 · 카드 · 탭 알약 눌림(위에 더한다).
+    package static let pressedOverlay = color(MobileThemePalette.pressedOverlay)
+    /// 밝은 판만 들림 그림자 색(어두운 판 알파 0).
+    package static let liftShadow = color(MobileThemePalette.liftShadow)
+    /// 탭 막대 고른 칸 알약 · 안 고른 칸 잉크.
+    package static let tabPill = color(MobileThemePalette.tabPill)
+    package static let tabInkOff = color(MobileThemePalette.tabInkOff)
 
     // MARK: 글자
     package static let label = color(MobileThemePalette.label)
@@ -37,6 +50,8 @@ package enum MobileTheme {
     package static let accentLine = color(MobileThemePalette.accentLine)
     package static let onAccentFill = color(MobileThemePalette.onAccentFill)
     package static let tabSelected = color(MobileThemePalette.tabSelected)
+    /// 내 줄 바탕(순위 · 명단의 '나').
+    package static let mineHighlight = color(MobileThemePalette.mineHighlight)
     package static let working = color(MobileThemePalette.working)
     package static let workingDot = color(MobileThemePalette.workingDot)
     package static let workingTint = color(MobileThemePalette.workingTint)
@@ -47,8 +62,14 @@ package enum MobileTheme {
     package static let pendingTint = color(MobileThemePalette.pendingTint)
     package static let danger = color(MobileThemePalette.danger)
     package static let dangerTint = color(MobileThemePalette.dangerTint)
+    /// 빨강 채움 위 글자 · 기호.
+    package static let onDanger = color(MobileThemePalette.onDanger)
     package static let aiToken = color(MobileThemePalette.aiToken)
     package static let badge = color(MobileThemePalette.badge)
+    /// 배지(= 강조 `accent` 값) 위 숫자 — 밝은 흰 · 어두운 잉크. `accent` 로 칠한 알약 위 글자에도 쓴다(같은 값).
+    package static let onBadge = color(MobileThemePalette.onBadge)
+    /// 막대 · 세그먼트 칠(진행 · 목표 막대).
+    package static let barFill = color(MobileThemePalette.barFill)
 
     // MARK: 메달
     package static let gold = color(MobileThemePalette.gold)

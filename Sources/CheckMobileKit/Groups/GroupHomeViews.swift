@@ -337,7 +337,7 @@ private struct GroupHomeTile: View {
                 HStack(spacing: 4) {
                     Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                     if count > 0 {
-                        Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                        Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(MobileTheme.onBadge)
                             .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
                     }
                 }

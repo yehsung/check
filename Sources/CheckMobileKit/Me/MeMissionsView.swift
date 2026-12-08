@@ -70,11 +70,12 @@ private struct MeMissionsRowContent: View {
     var body: some View {
         // 기호는 맥 레일 [미션] 칸과 같은 `checklist` 다(같은 곳을 가리키는 그림은 두 기계에서 같아야 한다).
         // 타일 색만 메뉴 그룹(회색 `systemGray`)과 다르다: 여기는 **받을 것이 있는 곳**이고 루비 칩 바로 아래 서는 줄이다.
+        // 라벤더 채움 + 잉크 기호(새 디자인 12-08 — 안드로이드 판 14 미션 줄 타일과 같은 짝. 밝은 판 #6346C4 위 잉크는 안 읽힌다).
         Image(systemName: "checklist")
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(MobileTheme.onAccentFill)
             .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(MobileTheme.accent))
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(MobileTheme.accentFill))
             .accessibilityHidden(true)
         // 큰 글자에서 보조 글자가 제목을 밀어내면 보조 글자를 뺀다(`MeMenuRowContent` 와 같은 처방).
         // **배지는 버리지 않는다** — 받을 것이 있다는 사실이 이 줄을 누를 까닭이고, 그것을 버리면 루비를 못 받고 지나간다.

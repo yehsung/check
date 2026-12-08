@@ -146,7 +146,7 @@ private struct GroupCardButton: View {
                 Image(systemName: systemImage).font(.footnote.weight(.semibold))
                 Text(title).font(.footnote.weight(.semibold))
                 if count > 0 {
-                    Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                    Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(MobileTheme.onBadge)
                         .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
                 }
             }

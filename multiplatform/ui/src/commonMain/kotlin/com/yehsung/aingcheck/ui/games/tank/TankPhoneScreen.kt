@@ -3,7 +3,7 @@
 //   **글 · 배치 기준은 아이폰**(12-08 — 두 폰이 갈리던 시작 카드 단추 · 정지 카드 · 막대 색 · 상태 칸 · 아래 순위를 아이폰 쪽으로 맞췄다).
 //
 // 아잉 탱크 폰 화면(안드로이드 혼자 판). 아이폰 미니게임 화면과 같은 차례:
-//   머리 [‹ · 아잉 탱크 · ⏸ 일시정지(판이 돌 때 · 3-2-1 동안)] · 머리 줄(🏆 최고 '13번째 판 · 1:23.4' · 오늘 N위 / 오늘 기록 없음) ·
+//   머리 [‹ · 아잉 탱크 · ⏸(아이콘만 — 접근성 이름 '일시정지' · 판이 돌 때 · 3-2-1 동안)] · 머리 줄(🏆 최고 '13번째 판 · 1:23.4' · 오늘 N위 / 오늘 기록 없음) ·
 //   캔버스(292:302 — 위 띠 · 판 · 아래 띠, 둘레 14 · 옅은 선) · 조작 띠(캔버스 밖 아래 132 판: 이동 막대 104 · 지뢰 56 · 겨눔 막대 104) ·
 //   그 아래 스크롤 = **오늘 순위 [오늘 | 역대]**(서버 minigame_board 'tank' — [TankBoardModel]).
 // 시작 · 결과 카드는 판 위 논리 232×158(아이폰 `GamesTankCardLayout` 표) · 정지는 공용 정지 화면(판을 가리는 스크림 + 카드 / 3-2-1).
@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,9 +97,6 @@ import com.yehsung.aingcheck.ui.games.minigame.kit.InsetGroup
 import com.yehsung.aingcheck.ui.games.minigame.kit.LoadFailureRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.LoadingRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.NoticeKind
-import com.yehsung.aingcheck.ui.games.minigame.kit.PillButton
-import com.yehsung.aingcheck.ui.games.minigame.kit.PillKind
-import com.yehsung.aingcheck.ui.games.minigame.kit.PillSize
 import com.yehsung.aingcheck.ui.games.minigame.kit.RankBadge
 import com.yehsung.aingcheck.ui.games.minigame.kit.SectionHeader
 import com.yehsung.aingcheck.ui.games.minigame.kit.SectionTrailing
@@ -120,6 +118,7 @@ object TankTags {
     const val CANVAS = "tank.canvas"
     const val PAUSE = "tank.pause"
     const val START_CARD = "tank.startCard"
+    const val CARD_SCOPE = "tank.startCard.scope"
     const val RESULT_CARD = "tank.resultCard"
     const val PAUSE_CARD = "tank.pauseCard"
     const val COUNTDOWN = "tank.countdown"
@@ -191,12 +190,14 @@ fun TankPhoneScreen(
                 model.quit()
                 onBack()
             },
-            trailingWidth = null,
+            // 아이폰 툴바처럼 **아이콘만**(12-08 — 전에는 '⏸ 일시정지' 알약). 이름은 보이스오버 · 톡백용으로 남긴다.
             trailing = if (!showsPause) null else ({
-                PillButton(
-                    TankPhoneText.pause, Modifier.testTag(TankTags.PAUSE),
-                    kind = PillKind.Plain, size = PillSize.Sm, icon = AppIcon.PauseFill,
-                ) { model.togglePause() }
+                Box(
+                    Modifier.size(AingDimens.minimumTarget).testTag(TankTags.PAUSE)
+                        .clickable(role = Role.Button) { model.togglePause() }
+                        .semantics { contentDescription = TankPhoneText.pause },
+                    contentAlignment = Alignment.Center,
+                ) { AingIcon(AppIcon.PauseFill, contentDescription = null, size = 24.dp, tint = colors.accent) }
             }),
         )
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = TankLayout.sideMargin)) {
@@ -356,12 +357,12 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
             verticalArrangement = Arrangement.spacedBy(k * 5f),
         ) {
             Box(Modifier.size(k * 28f).background(iconTint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-                val icon = when {
-                    blocked != null -> AppIcon.LockFill
-                    result -> AppIcon.SportsScore
-                    else -> AppIcon.Target
+                when {
+                    blocked != null -> AingIcon(AppIcon.LockFill, contentDescription = null, size = k * 14f, tint = iconTint)
+                    result -> AingIcon(AppIcon.SportsScore, contentDescription = null, size = k * 14f, tint = iconTint)
+                    // 시작 카드는 아이폰과 같은 겨눔 고리(SF 'scope') — 전에는 Material 'target'(겹 고리 과녁)이었다(12-08).
+                    else -> TankScopeGlyph(k * 14f, iconTint, Modifier.testTag(TankTags.CARD_SCOPE))
                 }
-                AingIcon(icon, contentDescription = null, size = k * 14f, tint = iconTint)
             }
             Text(
                 title, style = MaterialTheme.typography.titleLarge.copy(fontSize = logicalSp(if (result) 20f else 17f, k), fontWeight = FontWeight.ExtraBold),
@@ -662,5 +663,22 @@ fun TankTabThumbnail() {
     val dark = AingTheme.colors.isDark
     Box(Modifier.size(60.dp).clip(RoundedCornerShape(percent = 20)).clearAndSetSemantics { }) {
         Canvas(Modifier.fillMaxSize()) { drawTankThumbnail(dark) }
+    }
+}
+
+/**
+ * 시작 카드 겨눔 그림 — 아이폰 시작 카드의 SF Symbols 'scope'(고리 하나 + 고리를 가로질러 안팎으로 뻗는 십자 넷, 가운데는 빔)와 같은 꼴.
+ * 앱 아이콘 집합(Material Symbols Rounded 177장)에 같은 그림이 없어(가장 가까운 'target' 은 겹 고리 과녁) 24 칸 격자에 선으로 그린다.
+ */
+@Composable
+internal fun TankScopeGlyph(size: Dp, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val u = this.size.minDimension / 24f
+        val c = center
+        val w = 2f * u
+        drawCircle(tint, radius = 7.5f * u, center = c, style = Stroke(width = w))
+        for ((dx, dy) in listOf(0f to -1f, 0f to 1f, -1f to 0f, 1f to 0f)) {
+            drawLine(tint, Offset(c.x + dx * 3.5f * u, c.y + dy * 3.5f * u), Offset(c.x + dx * 11f * u, c.y + dy * 11f * u), strokeWidth = w, cap = StrokeCap.Round)
+        }
     }
 }

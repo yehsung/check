@@ -266,6 +266,8 @@ class TankScreenDesktopTest {
         for (i in want.indices) assertTrue(kotlin.math.abs(want[i] - got[i]) <= 1.5f, "카드 자리가 아이폰 표와 다르다: 원함 $want · 실제 $got")
         var t = texts()
         assertTrue(t.any { TankTags.FROM_START in it && "d=톡 해서 시작" in it }, "열린 자리 없는 시작 카드 단추가 '톡 해서 시작'이 아니다: " + t.filter { "tank." in it })
+        // 시작 카드 그림 = 아이폰 'scope' 꼴 겨눔 고리(12-08 — 전에는 Material 'target').
+        assertTrue(t.any { " ${TankTags.CARD_SCOPE} " in it }, "시작 카드에 겨눔 고리가 없다: " + t.filter { "tank.startCard" in it })
         assertFalse(t.any { TankTags.FROM_CHECKPOINT in it }, "열린 자리 없는데 둘째 단추가 있다")
         assertFalse(t.any { "내 기록" in it || "하는 법" in it || "놓을 수 있어요" in it }, "아이폰에 없는 줄이 있다")
         for (word in listOf("t=이동", "t=겨눔", "t=지뢰", "t=오늘 순위", "t=최고 깬 판 없음")) assertTrue(t.any { word in it }, "'$word' 가 없다")
@@ -274,7 +276,12 @@ class TankScreenDesktopTest {
         onNodeWithTag(TankTags.FROM_START).performClick()
         waitForIdle()
         assertEquals(TankPlayModel.Phase.playing, m.phase)
-        assertTrue(texts().any { TankTags.PAUSE in it && "d=일시정지" in it }, "머리 [일시정지]가 없다")
+        t = texts()
+        assertTrue(t.any { " ${TankTags.PAUSE} " in it && "d=일시정지" in it }, "머리 [일시정지]가 없다")
+        // 아이폰 툴바처럼 아이콘만 — 글자 '일시정지' 는 화면에 없고(접근성 이름만) 단추 폭은 손가락 자리 하나다(12-08).
+        assertTrue(t.any { " ${TankTags.PAUSE} t=- d=일시정지 " in it }, "머리 [일시정지]에 글자가 붙어 있다: " + t.filter { TankTags.PAUSE in it })
+        assertFalse(t.any { "t=일시정지" in it }, "판이 도는데 '일시정지' 글자가 보인다(아이폰은 아이콘만)")
+        assertTrue(bounds(TankTags.PAUSE).width <= 48f * density.density + 0.5f, "머리 [일시정지] 폭이 알약이다: ${bounds(TankTags.PAUSE)}")
         onNodeWithTag(TankTags.PAUSE).performClick()
         waitForIdle()
         t = texts()
@@ -282,7 +289,9 @@ class TankScreenDesktopTest {
         assertFalse(t.any { " ${TankTags.PAUSE} " in it }, "정지 카드가 떠 있는데 머리 [일시정지]가 남았다")
         onNodeWithTag(TankTags.QUIT).performClick()
         waitForIdle()
-        assertTrue(texts().any { TankTags.FROM_START in it && "d=톡 해서 다시" in it }, "결과 카드 단추가 '톡 해서 다시'가 아니다")
+        t = texts()
+        assertTrue(t.any { TankTags.FROM_START in it && "d=톡 해서 다시" in it }, "결과 카드 단추가 '톡 해서 다시'가 아니다")
+        assertFalse(t.any { " ${TankTags.CARD_SCOPE} " in it }, "결과 카드에 시작 카드 겨눔 고리가 있다(결과는 깃발)")
     }
 
     /** ⑥ 막힌 카드: 까닭 한 줄 + '지금은 할 수 없어요'(안 눌림). */

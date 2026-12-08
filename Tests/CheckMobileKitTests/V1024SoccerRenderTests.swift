@@ -23,6 +23,10 @@ enum SCRMode: String, CaseIterable, Sendable {
         let rgb = self == .dark ? MobileThemePalette.background.dark : MobileThemePalette.background.light
         return (Int((rgb.r * 255).rounded()), Int((rgb.g * 255).rounded()), Int((rgb.b * 255).rounded()))
     }
+    var surfaceRGB: (r: Int, g: Int, b: Int) {
+        let rgb = self == .dark ? MobileThemePalette.surface.dark : MobileThemePalette.surface.light
+        return (Int((rgb.r * 255).rounded()), Int((rgb.g * 255).rounded()), Int((rgb.b * 255).rounded()))
+    }
 }
 
 /// 굳은 장(첫 두 장은 다른 경로로 구워진다 — 연속 두 장이 같을 때까지, 최소 3장 · 최대 6장).
@@ -133,6 +137,23 @@ struct SCRImage {
         }
         return mask
     }
+
+    /// 글자 · 기호 · 그림 자리(바탕과도 면과도 채널 합 차 > 60) — 사각형(pt) 밖은 뺀다. 면 · 테 · 밝은 판의 옅은 들림 그림자(질감 — 대표 규칙이
+    /// 두 모드에 다르게 허락한 것)는 세지 않는다. 새 디자인(12-08) 밝은 판은 면(#F8F6FC)과 바탕(#EEEAF7)이 가까워 `inkMask`(> 18)가 면 · 그림자
+    /// 가장자리를 모드마다 다르게 세었다(같은 구성인데 어긋남 0.074 — 구성이 다른 장 0.143 의 절반을 넘음).
+    func glyphMask(background bg: (r: Int, g: Int, b: Int), surface sf: (r: Int, g: Int, b: Int), excluding hole: CGRect) -> [Bool] {
+        var mask = [Bool](repeating: false, count: width * height)
+        let hx0 = Int(hole.minX * 2), hx1 = Int(hole.maxX * 2), hy0 = Int(hole.minY * 2), hy1 = Int(hole.maxY * 2)
+        for y in 0..<height {
+            for x in 0..<width {
+                if x >= hx0, x < hx1, y >= hy0, y < hy1 { continue }
+                let c = rgb(x, y)
+                mask[y * width + x] = abs(c.r - bg.r) + abs(c.g - bg.g) + abs(c.b - bg.b) > 60
+                    && abs(c.r - sf.r) + abs(c.g - sf.g) + abs(c.b - sf.b) > 60
+            }
+        }
+        return mask
+    }
 }
 
 /// 두 잉크 자리의 겹침(교집합 / 합집합).
@@ -197,6 +218,14 @@ private func scrModeIoU(_ shots: [CGFloat: [SCRMode: SCRImage]], width: CGFloat)
     let hole = scrCanvasRect(width: width)
     return scrIoU(dark.inkMask(background: SCRMode.dark.backgroundRGB, excluding: hole),
                   light.inkMask(background: SCRMode.light.backgroundRGB, excluding: hole))
+}
+
+/// 두 모드 글자 · 기호 자리 겹침(`glyphMask`) — 판 캔버스 칸은 뺀다.
+private func scrModeGlyphIoU(_ shots: [CGFloat: [SCRMode: SCRImage]], width: CGFloat) -> Double {
+    guard let dark = shots[width]?[.dark], let light = shots[width]?[.light] else { return 0 }
+    let hole = scrCanvasRect(width: width)
+    return scrIoU(dark.glyphMask(background: SCRMode.dark.backgroundRGB, surface: SCRMode.dark.surfaceRGB, excluding: hole),
+                  light.glyphMask(background: SCRMode.light.backgroundRGB, surface: SCRMode.light.surfaceRGB, excluding: hole))
 }
 
 /// 연습 봇(쉬움 골이 나는 단순한 꼴).
@@ -313,13 +342,16 @@ struct V1024SoccerRenderTests {
         try scrShoot("practice-easy-vector", vectorModel, sprites: GamesSoccerSprites())
 
         for width in [CGFloat(375), 430] {
-            let same = scrModeIoU(shotPlaying, width: width)
+            // 글자 · 기호 자리로 잰다(새 디자인 12-08 — 면 · 밝은 판 들림 그림자는 질감이라 빼고, 들어가는 요소 · 자리 · 글만 본다).
+            let same = scrModeGlyphIoU(shotPlaying, width: width)
             let hole = scrCanvasRect(width: width)
+            let dark = SCRMode.dark
             let mixed = scrIoU(
-                try #require(shotPlaying[width]?[.dark]).inkMask(background: SCRMode.dark.backgroundRGB, excluding: hole),
-                try #require(shotResult[width]?[.dark]).inkMask(background: SCRMode.dark.backgroundRGB, excluding: hole))
+                try #require(shotPlaying[width]?[.dark]).glyphMask(background: dark.backgroundRGB, surface: dark.surfaceRGB, excluding: hole),
+                try #require(shotResult[width]?[.dark]).glyphMask(background: dark.backgroundRGB, surface: dark.surfaceRGB, excluding: hole))
             // 어긋남(1 − 겹침)으로 잰다: 같은 구성의 두 모드 어긋남이 단추 줄만 바꾼 장 어긋남의 절반도 안 돼야 한다.
-            // (덧셈 문턱 0.1 은 SE 폭에서 단추 줄 두 꼴이 비슷한 넓이라 0.099 로 걸렸다 — 375: 0.038 vs 0.137 · 430: 0.038 vs 0.235.)
+            // (덧셈 문턱 0.1 은 SE 폭에서 단추 줄 두 꼴이 비슷한 넓이라 0.099 로 걸렸다 — 375: 0.038 vs 0.137 · 430: 0.038 vs 0.235.
+            //  12-08 새 색 · 글자 자리: 375 에서 0.085 vs 0.78.)
             #expect((1 - same) * 2 < 1 - mixed, "폭 \(width): 다크 · 라이트 구성 어긋남 \(1 - same) 이 구성이 다른 장 어긋남 \(1 - mixed) 의 절반을 넘는다")
             #expect(same > 0.7, "폭 \(width): 다크 · 라이트 구성 겹침 \(same)")
             #expect(shotPlaying[width]?[.dark]?.height == shotPlaying[width]?[.light]?.height)

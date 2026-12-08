@@ -708,8 +708,9 @@ struct V1024HillDuelRenderTests {
             let plain = try hdrBitmap(hdrScreen(won, width: width, height: height, mode: mode) { EmptyView() }, "rematch-base")
             let a = try HDRImage(withInvite), b = try HDRImage(plain)
             let accent = hdrHex(MobileThemePalette.accentFill, mode)
-            let blue = a.count { hdrNear($0, accent, tolerance: 10) }
-            #expect(blue > 2_000 && b.count { hdrNear($0, accent, tolerance: 10) } < 50, "\(Int(height))pt: 수락 단추가 화면 안에 없다(\(blue))")
+            // 새 디자인(12-08): 결과 화면 자체에도 강조 칠 자리가 조금 있다(라벤더 `accent` = `accentFill`) — 신청 카드가 **더한** 칠로 잰다.
+            let blue = a.count { hdrNear($0, accent, tolerance: 10) }, plainBlue = b.count { hdrNear($0, accent, tolerance: 10) }
+            #expect(blue - plainBlue > 2_000, "\(Int(height))pt: 수락 단추가 화면 안에 없다(\(blue) − 신청 없는 장 \(plainBlue))")
             // 결과 카드 이김 제목(유령 색 금빛)은 두 장 다 판 그림 칸 안에 있다 — 신청이 판 그림을 줄여도 결과 카드가 밀려나지 않는다.
             let gold = { (c: (r: Int, g: Int, b: Int)) in hdrNear(c, 0xFFC978, tolerance: 36) }
             let goldWith = a.count(gold), goldPlain = b.count(gold)
@@ -720,7 +721,8 @@ struct V1024HillDuelRenderTests {
             let bg = hdrHex(MobileThemePalette.background, mode)
             var lastInkRow = 0
             for y in stride(from: a.height - 1, through: 0, by: -1) {
-                if (0..<a.width).contains(where: { !hdrNear(a.rgb($0, y), bg, tolerance: 12) }) { lastInkRow = y; break }
+                // 허용 4(새 디자인 12-08): 밝은 판 카드 면(#F8F6FC)이 바탕(#EEEAF7)과 채널 12 안이라 12 로는 카드 아래쪽이 바탕으로 읽혔다.
+                if (0..<a.width).contains(where: { !hdrNear(a.rgb($0, y), bg, tolerance: 4) }) { lastInkRow = y; break }
             }
             let blank = Double(height) - Double(lastInkRow + 1) / 2
             #expect(blank <= 12, "\(Int(height))pt: 신청 카드 아래가 \(blank)pt 비었다 — 판 그림이 그 키를 받아야 한다")

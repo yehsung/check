@@ -557,7 +557,6 @@ struct TankMacHUDTests {
 
 // MARK: - ⑥ 스토어(이어하기 자리 · 그룹 잠금)
 
-@MainActor
 /// 〔GGL〕 세션 막힘 한 값을 세운다(스위치 `features.team_game_blocks` + `team_mine.blocked_games` — 앱이 읽는 그 길).
 @MainActor
 func tkBlock(_ store: WorkTimerStore, _ rows: [GroupBlockedGame], switchOn: Bool = true) {
@@ -568,6 +567,7 @@ func tkBlock(_ store: WorkTimerStore, _ rows: [GroupBlockedGame], switchOn: Bool
     store.groupState.list = GroupList(status: .ok, mode: .group, teams: [], requestsOut: [], blockedGames: rows)
 }
 
+@MainActor
 private func tkStore(host: String, defaults: UserDefaults? = nil, userID: String = "00000000-0000-0000-0000-000000000002",
                      function: String = #function) -> WorkTimerStore {
     let service = SupabaseWorkService(

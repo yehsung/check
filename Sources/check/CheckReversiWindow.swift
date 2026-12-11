@@ -17,14 +17,16 @@ import CheckCore
 //   · ★ `MiniGameSpaceKey.standaloneWindowIDs` 에 이 창의 자동저장 이름이 들어가야 미니게임 창의 전역 스페이스 모니터가
 //     이 창의 키를 양보한다 — 등록은 통합 갈래(T)가 `MiniGamePanel.swift` 에서 한다.
 
-/// 아잉 뒤집기 창의 **고정** 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다(체스 숫자 그대로, SPEC §5.2).
+/// 아잉 뒤집기 **판 단계**의 고정 레이아웃. 순수 상수 — 판 크기를 두 곳에 적지 않는다(체스 숫자 그대로, SPEC §5.2).
+/// 로비(대기창)는 맥 0.4.7 부터 열두 1:1 창이 같은 공용 틀(`DuelLobbyLayout` 820×600 — 인계 `HANDOFF-0407-lobby.md` §2)이고,
+/// 판(대국 · 결과 · 관전)이 서면 창이 이 크기(1240×700)로 바뀐다 — 화면(`ReversiPanel`)이 `.duelWindowStage` 로 알리면
+/// `DuelWindowChrome` 이 창 위 가운데 점을 그대로 두고 바꾼다.
 ///
-/// 화면은 전부 **두 열**이다(로비만 세 열):
+/// 판 화면은 전부 **두 열**이다:
 ///   · 대국 = [판 608 | 오른쪽 열 572]. 오른쪽 열은 위에서부터 상대 카드 · 내 카드 · 판돈과 상태 줄 ·
 ///     **돌 수·수 기록 카드** · [기권] 한 줄.
 ///   · 결과 = [판 | 결과 카드 · 돌 수·수 기록 카드].
-///   · 관전 = 대국과 같은 두 열(`phase` 는 `.lobby` 그대로, `spectating` 이 있으면 로비 자리에 선다).
-///   · 로비 = [상대 420 | 순위 340 | 오른쪽 400] — 오른쪽 열은 위에서부터 내 전적 · 지금 대결 중 · 받은/보낸 신청.
+///   · 관전 = 대국과 같은 두 열(`phase` 는 `.lobby` 그대로, `spectating` 이 있으면 판 단계에 선다).
 ///
 /// ── 숫자의 근거 ──
 ///  · `contentSize 1240×700` — 오목·체스 창과 같은 크기(13" 맥 작업 영역에 들어가는 상한이 1240 이라는 실측이 오목 창에 있다).
@@ -37,7 +39,7 @@ import CheckCore
 ///  · `moveVisibleRows 11` = (262 + 2) / (22 + 2). 한 줄 = 흑 한 수 + 백 한 수(패스 줄 포함, 색으로 짝을 짓는다)라
 ///    60수 판은 최대 30줄이고 12번째 줄부터 스크롤이다(스냅샷은 클립 갈래).
 enum ReversiWindowLayout {
-    /// 창 콘텐츠 크기(고정). 컨트롤러의 min/max 도 이 값 하나를 쓴다.
+    /// 판 단계 창 콘텐츠 크기(고정). 컨트롤러의 판 단계 크기도 이 값 하나를 쓴다.
     static let contentSize = CGSize(width: 1240, height: 700)
     static let contentPadding: CGFloat = 20
     static let columnSpacing: CGFloat = 20
@@ -102,7 +104,10 @@ enum ReversiWindowLayout {
     /// 수 한 칸 폭("d3 · 자동" 이 줄지 않고 든다).
     static let moveCellWidth: CGFloat = 110
 
-    // MARK: 로비 세 열
+    // MARK: 옛 로비 세 열(0.4.6)
+    //
+    // 뒤집기 대기창은 0.4.7 부터 공용 틀(`DuelLobbyLayout`)이라 아래 로비 상수 · 판돈 창 폭을 쓰지 않는다. **1:1 알까기 로비
+    // (`AlkkagiPanelLobby` · `AlkkagiOnlinePanel` — 이 상수를 그대로 빌려 쓴 옛 틀)가 아직 쓴다** — 그 게임을 공용 틀로 옮길 때 걷는다.
 
     static var lobbyListWidth: CGFloat { innerSize.width - columnSpacing - lobbySideWidth }
     static let lobbyUsersWidth: CGFloat = 420
@@ -142,10 +147,9 @@ enum ReversiWindowLayout {
 
     // MARK: 가운데 작은 창
 
+    /// 옛 판돈 창 폭(알까기 판돈 창이 아직 빌려 쓴다 — 위 옛 로비 상수와 같다).
     static let stakePromptWidth: CGFloat = 340
-    /// AI 색 고르기 창 폭(흑 · 백 · 무작위 세 버튼이 한 줄에 선다).
-    static let aiPromptWidth: CGFloat = 400
-    /// 규칙 창 폭 · 예시 판 한 변.
+    /// 규칙 창(판 단계 덮개) 폭 · 예시 판 한 변.
     static let rulesWidth: CGFloat = 860
     static let rulesExampleSide: CGFloat = 150
 
@@ -167,6 +171,8 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
     /// 자리 저장이 조용히 죽는다(`frameAutosaveActive` 로 잰다). `MiniGameSpaceKey.standaloneWindowIDs` 가 읽는 식별자이기도 하다.
     static let frameAutosaveName = "check.reversi.window"
 
+    /// 판 단계 콘텐츠 크기 — 고정. 숫자는 `ReversiWindowLayout.contentSize` 한 곳에서 온다. 창은 대기창(820×600)으로 시작하고
+    /// 판이 서면 이 크기로 바뀐다(`DuelWindowChrome` — 지금 단계의 크기는 `DuelWindowChrome.contentSize(of:)`).
     static let fixedContentSize = NSSize(
         width: ReversiWindowLayout.contentSize.width,
         height: ReversiWindowLayout.contentSize.height
@@ -245,9 +251,8 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
+        // 대기창 단계(820×600 · 머리 52)로 둔다 — 복원한 자리의 위 가운데 점을 그대로 두고 크기만 바꾼다(호스팅 뷰를 넣은 뒤).
+        DuelWindowChrome.prepare(created, hosting: hosting)
         // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
@@ -288,8 +293,8 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
             NSApp.activate()
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계(로비 820×600 / 판 1240×700)의 크기 · 머리를 다시 입힌다 — 억지로 바뀐 틀도 여기서 돌아온다.
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         notifyVisibility(true)
@@ -356,9 +361,10 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
         isOpen = true
     }
 
+    /// 크기 고정의 마지막 문 — 지금 단계의 크기(로비 820×600 / 판 1240×700)로만.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -401,6 +407,7 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
         stuckWindowRebuilds += 1
         old.delegate = nil
         old.contentView = nil
+        DuelWindowChrome.forget(old)
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
@@ -432,6 +439,7 @@ final class CheckReversiWindowController: NSObject, NSWindowDelegate {
         guard let old = windowStorage else { return }
         old.delegate = nil
         old.contentView = nil
+        DuelWindowChrome.forget(old)
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
         old.close()

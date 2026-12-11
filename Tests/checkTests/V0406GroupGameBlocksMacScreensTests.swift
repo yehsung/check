@@ -95,8 +95,10 @@ struct V0406GroupGameBlocksMacScreensTests {
         let reversiOpen = ReversiUser(id: "r-o", displayName: "열림")
         #expect(!ReversiChallengeGate.isOpen(reversiBlocked))
         #expect(ReversiChallengeGate.isOpen(reversiOpen))
-        #expect(ReversiOpponentList.rank(reversiBlocked) > ReversiOpponentList.rank(ReversiUser(id: "x", displayName: "옛판", isCapable: false)),
+        #expect(ReversiOpponentSection.rank(reversiBlocked) > ReversiOpponentSection.rank(ReversiUser(id: "x", displayName: "옛판", isCapable: false)),
                 "못 하는 사람이 맨 뒤가 아니다")
+        // 0.4.7 대기창 — 같이 못 하는 사람 줄의 상태 글은 '이 게임 못 함'(인계 §6), 단추 글은 그 게임 글 그대로('도전').
+        #expect(ReversiText.status(for: reversiBlocked) == GameBlockText.lobbyUserBlocked)
 
         let alkkagi = AlkkagiLobbyUser(id: "a-b", displayName: "막힘", isWorking: true, isGameBlocked: true)
         #expect(AlkkagiOpponentRow.statusLine(alkkagi) == GameBlockText.lobbyUserBlocked)
@@ -117,8 +119,9 @@ struct V0406GroupGameBlocksMacScreensTests {
                                    "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("ChessPanel.swift", ["if user.gameBlocked { return 4 }", "!isBusy && !user.gameBlocked",
                                   "user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge"]),
-            ("ReversiPanelLobby.swift", ["GameBlockText.reversiLobbyLegend", "&& !user.gameBlocked",
-                                         ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 0.4.7 — 뒤집기 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 풀이 한 줄은 공용 글(0.4.6 뒤집기 글 그대로).
+            ("ReversiPanelLobby.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
+                                         "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),
             ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.gameBlocked { return GameBlockText.lobbyUserBlocked }"]),
             ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", ".opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),

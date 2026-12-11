@@ -73,7 +73,6 @@ class ScreenSnapshotDesktopTest {
     // ---------------------------------------------------------------- 나 탭 하위 화면(잔디 상세 · 캐릭터 고르기 · 프로필 · 제보 · 차단한 사람)
 
     private val sub by lazy { ScreenScenes.me(subScreens = true) }
-    private val subShort by lazy { ScreenScenes.me(rubyOverride = 10, subScreens = true) }
     private val subTyped by lazy { ScreenScenes.me(subScreens = true).also { it.displayNameDraft = "새벽이"; it.feedbackDraft = "위젯이 안 보여요" } }
 
     /** 떠날 때 상태를 바꾸는 화면(제보 — 떠나면 새 답장을 '봤음'으로 적는다)은 그릴 때마다 새 스토어를 쓴다(세 번 그려 같은지 재는 자리). */
@@ -98,7 +97,7 @@ class ScreenSnapshotDesktopTest {
     fun characterPickerLight() = check(
         "screens/me", "me-character-picker-light", PICKER_H,
         scene(false, PICKER_H) { CharacterPickerScene(sub, it) },
-        scene(false, PICKER_H) { CharacterPickerScene(subShort, it) },
+        scene(false, PICKER_H) { CharacterPickerScene(sub, it, heroCharacter = "shiba") },
     )
 
     /**

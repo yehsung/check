@@ -221,8 +221,8 @@ class ScreenSnapshotAndroidTest {
     @Test
     fun characterPickerDark() {
         val store = ScreenScenes.me(subScreens = true)
-        val short = ScreenScenes.me(rubyOverride = 10, subScreens = true)
-        check("screens/me", "me-character-picker-dark", PICKER_H, scene(true, PICKER_H) { CharacterPickerScene(store, it) }, scene(true, PICKER_H) { CharacterPickerScene(short, it) })
+        // 기준선 = 머리 그림만 시바(〔B12〕 머리 판이 커져 루비 모자람 색만으로는 굵은 대조가 못 가른다).
+        check("screens/me", "me-character-picker-dark", PICKER_H, scene(true, PICKER_H) { CharacterPickerScene(store, it) }, scene(true, PICKER_H) { CharacterPickerScene(store, it, heroCharacter = "shiba") })
     }
 
     /** 프로필. 기준선 = 별명 칸에 "새벽이". */

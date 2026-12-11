@@ -4,6 +4,7 @@
 // 기준선은 늘 다른 입력이다(같은 입력 둘을 비교하지 않는다): 갈래마다 한 칸씩 바꾼 입력이 다른 결과로 가는지 본다.
 package com.yehsung.aingcheck.ui.screens.me
 
+import com.yehsung.aingcheck.core.stores.me.MeText
 import com.yehsung.aingcheck.core.stores.me.MeCharacterTileStatus
 import com.yehsung.aingcheck.core.stores.me.MeLoadState
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -47,9 +48,24 @@ class MeSubScreenRulesTest {
         assertEquals(2, CharacterPickerRules.columns(1.3f))
         assertEquals(1, CharacterPickerRules.columns(2f))
         assertEquals(CharacterPickerTap.OpenGachaMachine, CharacterPickerRules.tap(showsGacha = true, owned = false, gachaOnly = true))
-        assertEquals(CharacterPickerTap.Choose, CharacterPickerRules.tap(showsGacha = false, owned = false, gachaOnly = true), "뽑기가 닫힌 서버면 고르기가 얻는 길을 말한다")
-        assertEquals(CharacterPickerTap.Choose, CharacterPickerRules.tap(showsGacha = true, owned = true, gachaOnly = true), "가진 것은 입는다")
-        assertEquals(CharacterPickerTap.Choose, CharacterPickerRules.tap(showsGacha = true, owned = false, gachaOnly = false))
+        assertEquals(CharacterPickerTap.Explain, CharacterPickerRules.tap(showsGacha = false, owned = false, gachaOnly = true), "뽑기가 닫힌 서버면 얻는 길을 말한다")
+        // 〔B12〕 가진 것은 입지 않고 고른다(입기는 [착용]).
+        assertEquals(CharacterPickerTap.Select, CharacterPickerRules.tap(showsGacha = true, owned = true, gachaOnly = true), "가진 것은 고른다")
+        assertEquals(CharacterPickerTap.Explain, CharacterPickerRules.tap(showsGacha = true, owned = false, gachaOnly = false))
+        assertEquals(CharacterPickerTap.Select, CharacterPickerRules.tap(showsGacha = true, owned = false, gachaOnly = false, unlocked = true), "풀린 것(아잉 · 선물)은 고른다")
+    }
+
+    /** 〔B12〕 처음 열면 입은 것이 골라져 있다 · 다른 것을 고르면 [착용] · 입은 것을 고르면 '착용 중' · 저장 중이면 저장 중 · 착용을 못 받았으면 단추 없음. */
+    @Test
+    fun pickerSelectionAndWearButton() {
+        assertEquals("fox", CharacterPickerRules.selected(picked = null, equippedID = "fox", equippedLoaded = true), "처음 = 입은 것")
+        assertEquals(null, CharacterPickerRules.selected(picked = null, equippedID = "aing", equippedLoaded = false), "착용을 못 받았으면 고른 것 없음")
+        assertEquals("shiba", CharacterPickerRules.selected(picked = "shiba", equippedID = "fox", equippedLoaded = true))
+        assertEquals(CharacterWearButton.Wear, CharacterPickerRules.wearButton("shiba", "fox", equippedLoaded = true, savingID = null))
+        assertEquals(CharacterWearButton.Wearing, CharacterPickerRules.wearButton("fox", "fox", equippedLoaded = true, savingID = null))
+        assertEquals(CharacterWearButton.Saving, CharacterPickerRules.wearButton("shiba", "fox", equippedLoaded = true, savingID = "shiba"))
+        assertEquals(CharacterWearButton.Hidden, CharacterPickerRules.wearButton(null, "aing", equippedLoaded = false, savingID = null))
+        assertEquals("보유 · 지금 입은 캐릭터는 여우", MeText.pickedNotWorn("여우"))
     }
 
     @Test

@@ -5,6 +5,8 @@
 // 기준선(다른 입력): 빈 초안의 [보내기] · 확인을 취소한 [차단 해제] · 안 가진 캐릭터 누름은 요청을 보내지 않는다.
 package com.yehsung.aingcheck.ui.screens.me
 
+import com.yehsung.aingcheck.core.stores.me.MeCharacterName
+import com.yehsung.aingcheck.core.stores.me.equippedCharacterID
 import com.yehsung.aingcheck.core.stores.me.feedbackDidDisappear
 import com.yehsung.aingcheck.core.stores.me.feedbackDidAppear
 import com.yehsung.aingcheck.core.stores.me.attachFeedbackShots
@@ -19,6 +21,10 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithTag
@@ -227,12 +233,37 @@ class MeSubScreensInteractionDesktopTest {
             waitForIdle()
             assertEquals(0, h.calls("/rest/v1/rpc/set_character"))
             assertTrue(store.characterNotice?.contains("상점에서 살 수 있어요") == true, "잠긴 캐릭터 안내: ${store.characterNotice}")
-            // 가진 시바 → set_character 한 번.
+            // 〔B12〕 가진 시바 칸 → 고르기만(서버에 묻지 않는다) · 머리 판이 시바 + [착용].
             onNodeWithTag(CharacterPickerTags.tile("shiba")).performScrollTo().performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertEquals(0, h.calls("/rest/v1/rpc/set_character"), "칸 누름은 입지 않는다")
+            onNodeWithTag(CharacterPickerTags.HERO).assert(hasAnyDescendant(hasText(MeCharacterName.display("shiba"))))
+            onNodeWithTag(CharacterPickerTags.tile("shiba")).assertIsSelected()
+            // [착용] → set_character 한 번(지금과 같은 호출) → 같은 자리가 '착용 중'(누름 없음).
+            onNodeWithTag(CharacterPickerTags.WEAR).performScrollTo().assertTextEquals(MeText.wear).performClick()
             testScheduler.advanceUntilIdle()
             waitForIdle()
             assertEquals(1, h.calls("/rest/v1/rpc/set_character"))
             assertTrue("\"shiba\"" in h.requests.last { it.path == "/rest/v1/rpc/set_character" }.bodyText)
+            onNodeWithTag(CharacterPickerTags.WEAR).assertTextEquals(MeText.equipped).assertIsNotEnabled()
+        }
+    }
+
+    /** 〔B12〕 처음 열면 지금 입은 캐릭터가 골라져 있고 단추 자리는 '착용 중'(누름 없음) — 서버에 아무것도 보내지 않는다. */
+    @Test
+    fun pickerOpensWithTheWornCharacterSelected() = runTest {
+        val h = signedIn()
+        advanceUntilIdle()
+        val store = h.meStore()
+        runComposeUiTest {
+            show { CharacterPickerScreen(store, openShop = {}, openGachaMachine = {}) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            val worn = store.equippedCharacterID
+            onNodeWithTag(CharacterPickerTags.tile(worn)).performScrollTo().assertIsSelected()
+            onNodeWithTag(CharacterPickerTags.WEAR).performScrollTo().assertTextEquals(MeText.equipped).assertIsNotEnabled()
+            assertEquals(0, h.calls("/rest/v1/rpc/set_character"))
         }
     }
 

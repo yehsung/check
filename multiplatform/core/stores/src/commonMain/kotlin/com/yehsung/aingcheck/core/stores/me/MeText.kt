@@ -498,6 +498,10 @@ object MeText {
     const val buyAction = "구매하기"
     const val owned = "보유"
     const val equipped = "착용 중"
+    /** 〔B12〕 캐릭터 고르기 머리 판 단추 — 고른 캐릭터를 입는다. */
+    const val wear = "착용"
+    /** 〔B12〕 입지 않은 캐릭터를 골랐을 때 머리 판 둘째 줄. */
+    fun pickedNotWorn(wornName: String): String = "$owned · 지금 입은 캐릭터는 $wornName"
     const val equippedLoadFailed = "착용 정보를 불러오지 못했어요"
     const val headerLoadFailed = "프로필을 불러오지 못했어요"
     const val characterSaved = "캐릭터를 바꿨어요"

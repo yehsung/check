@@ -420,8 +420,13 @@ fun GrassDetailScene(store: MeStore, axis: com.yehsung.aingcheck.core.stores.me.
 }
 
 @Composable
-fun CharacterPickerScene(store: MeStore, modifier: Modifier) {
-    com.yehsung.aingcheck.ui.screens.me.CharacterPickerScreen(store, openShop = {}, openGachaMachine = {}, modifier = modifier, scrollable = false)
+fun CharacterPickerScene(store: MeStore, modifier: Modifier, heroCharacter: String? = null) {
+    com.yehsung.aingcheck.ui.screens.me.CharacterPickerScreen(
+        store, openShop = {}, openGachaMachine = {}, modifier = modifier, scrollable = false,
+        // 스냅숏 기준선: 머리 그림만 다른 캐릭터로(한 군데만 다르다 — 〔B12〕 머리 판이 커져 루비 모자람 색만으로는 굵은 대조가 못 가른다).
+        hero = if (heroCharacter == null) com.yehsung.aingcheck.ui.screens.me.CharacterPickerHero.Static
+        else { spec, m -> com.yehsung.aingcheck.ui.screens.me.CharacterPickerHero.Static(spec.copy(characterId = heroCharacter), m) },
+    )
 }
 
 @Composable

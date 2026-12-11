@@ -36,6 +36,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -103,6 +107,8 @@ object CharacterPickerTags {
     const val SHOP = "picker-go-shop"
     const val HERO = "picker-hero"
     const val HERO_SLOT = "picker-hero-slot"
+    /** 〔B12〕 머리 판 [착용] 단추(입은 것을 고르면 같은 자리에 누를 수 없는 '착용 중'). */
+    const val WEAR = "picker-wear"
 }
 
 /**
@@ -134,8 +140,14 @@ object CharacterPickerHero {
 /** 타일에 얹는 표시(뜻이 다르면 모양도 다르다). */
 enum class MeCharacterTileMark { None, Picked, Equipped }
 
-/** 타일을 눌렀을 때 할 일. */
-enum class CharacterPickerTap { Choose, OpenGachaMachine }
+/**
+ * 타일을 눌렀을 때 할 일. 〔B12 · 대표 #d_9hEwOpsxynWy〕 칸 누름은 **입지 않는다**:
+ * [Select] = 위 머리 판에 크게 고르기(입기는 [착용]) · [Explain] = 안 가진 것 — 지금처럼 얻는 길 안내(서버에 묻지 않음) · [OpenGachaMachine] = 뽑기 기계.
+ */
+enum class CharacterPickerTap { Select, Explain, OpenGachaMachine }
+
+/** 〔B12〕 머리 판 단추: 없음(착용 정보를 아직 못 받음) · [착용] · 저장 중 · '착용 중'(누름 없음). */
+enum class CharacterWearButton { Hidden, Wear, Saving, Wearing }
 
 /** 고르기 화면 판정(순수 — Swift pickerTile · MeCharacterTile 의 정적 함수). */
 object CharacterPickerRules {
@@ -182,8 +194,25 @@ object CharacterPickerRules {
     }
 
     /** 안 가진 뽑기 전용(황금 · 무지개) → 기계를 연다(뽑기가 열린 서버일 때만 — 아니면 고르기가 얻는 길을 말한다). */
-    fun tap(showsGacha: Boolean, owned: Boolean, gachaOnly: Boolean): CharacterPickerTap =
-        if (showsGacha && !owned && gachaOnly) CharacterPickerTap.OpenGachaMachine else CharacterPickerTap.Choose
+    fun tap(showsGacha: Boolean, owned: Boolean, gachaOnly: Boolean, unlocked: Boolean = owned): CharacterPickerTap = when {
+        showsGacha && !owned && gachaOnly -> CharacterPickerTap.OpenGachaMachine
+        unlocked -> CharacterPickerTap.Select
+        else -> CharacterPickerTap.Explain
+    }
+
+    /**
+     * 〔B12〕 고른 캐릭터: 누른 칸이 있으면 그것, 없으면 지금 입은 캐릭터(착용을 받은 뒤 — 화면을 처음 열면 입은 것이 골라져 있다).
+     * 착용을 아직 못 받았으면 null(머리 판은 지금처럼 입은 자리 · 불러오는 중).
+     */
+    fun selected(picked: String?, equippedID: String, equippedLoaded: Boolean): String? = picked ?: equippedID.takeIf { equippedLoaded }
+
+    /** 〔B12〕 머리 판 단추. 저장 중이면 어느 것을 골랐든 저장 중(두 번 못 누른다). */
+    fun wearButton(selected: String?, equippedID: String, equippedLoaded: Boolean, savingID: String?): CharacterWearButton = when {
+        savingID != null -> CharacterWearButton.Saving
+        selected == null || !equippedLoaded -> CharacterWearButton.Hidden
+        selected == equippedID -> CharacterWearButton.Wearing
+        else -> CharacterWearButton.Wear
+    }
 
     /** 타일 읽기 글자(Swift MeCharacterTile.accessibilityText). */
     fun accessibilityText(name: String, status: MeCharacterTileStatus): String = when (status) {
@@ -241,20 +270,23 @@ fun CharacterPickerScreen(
         onDispose {}
     }
     val ids = CharacterPickerRules.ordered(store.pickerIDs) { store.isOwned(it) }
+    // 〔B12〕 누른 칸(화면 상태 — 나갔다 오면 다시 입은 것부터). 입기는 머리 판 [착용] 한 곳.
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected = CharacterPickerRules.selected(picked, store.equippedCharacterID, store.equippedLoaded)
     val columns = CharacterPickerRules.columns(LocalDensity.current.fontScale)
     val scroll = if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(
         modifier.fillMaxWidth().background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.rowSpacing),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
-        PickerHero(store, hero)
+        PickerHero(store, hero, selected)
         store.characterNotice?.let { InlineNotice(it, if (store.isCharacterNoticeError) NoticeKind.Warning else NoticeKind.Info) }
         SectionTitle(MeText.charactersTitle, Modifier.padding(top = AingDimens.space1)) {
             Text(MeText.ownedCount(ids.count { store.isOwned(it) }, ids.size), style = MaterialTheme.typography.bodyMedium, color = colors.label2)
         }
         ids.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-                row.forEach { id -> PickerTile(store, id, openGachaMachine, Modifier.weight(1f)) }
+                row.forEach { id -> PickerTile(store, id, selected, onSelect = { picked = it }, openGachaMachine, Modifier.weight(1f)) }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
@@ -270,10 +302,18 @@ fun CharacterPickerScreen(
 }
 
 @Composable
-private fun PickerHero(store: MeStore, hero: MeStageContent) {
+private fun PickerHero(store: MeStore, hero: MeStageContent, selected: String?) {
     val colors = AingTheme.colors
-    val id = store.equippedCharacterID
-    val (statusText, kind) = CharacterPickerRules.heroStatus(store.equippedLoaded, store.equippedLoadFailed)
+    val id = selected ?: store.equippedCharacterID
+    val button = CharacterPickerRules.wearButton(selected, store.equippedCharacterID, store.equippedLoaded, store.savingCharacterID)
+    // 〔B12〕 줄 구성: 입지 않은 것을 골랐으면 이름 · '보유 · 지금 입은 캐릭터는 여우' · [착용](설명 줄 없음 — 시안).
+    //   입은 것을 골랐으면 이름 · 설명 줄 · '착용 중'(단추 자리 하나 — 둘째 줄에 또 쓰지 않는다). 착용을 아직 못 받았으면 지금처럼 이름 · 불러오는 중/실패 · 설명 줄.
+    val pickedOther = id != store.equippedCharacterID && button != CharacterWearButton.Hidden
+    val status: Pair<String, MeWearKind>? = when {
+        pickedOther -> MeText.pickedNotWorn(MeCharacterName.display(store.equippedCharacterID)) to MeWearKind.Loading
+        button == CharacterWearButton.Hidden -> CharacterPickerRules.heroStatus(store.equippedLoaded, store.equippedLoadFailed)
+        else -> null
+    }
     AingCard(Modifier.testTag(CharacterPickerTags.HERO)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
             hero(
@@ -282,24 +322,50 @@ private fun PickerHero(store: MeStore, hero: MeStageContent) {
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(MeCharacterName.display(id), style = MaterialTheme.typography.titleLarge, color = colors.label)
-                Text(
-                    statusText,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = when (kind) {
-                        MeWearKind.Value -> colors.accent
-                        MeWearKind.Failed -> colors.pending
-                        MeWearKind.Loading -> colors.label2
-                    },
-                )
-                Text(if (LocalDesktopWording.current) MeText.pickerCaptionDesktop else MeText.pickerCaption, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                status?.let { (statusText, kind) ->
+                    Text(
+                        statusText,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = when (kind) {
+                            MeWearKind.Value -> colors.accent
+                            MeWearKind.Failed -> colors.pending
+                            MeWearKind.Loading -> colors.label2
+                        },
+                    )
+                }
+                if (!pickedOther) {
+                    Text(if (LocalDesktopWording.current) MeText.pickerCaptionDesktop else MeText.pickerCaption, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                }
+                // 〔B12〕 [착용] = 입기(서버 저장은 지금과 같은 set_character 한 번). 입은 것을 고르면 같은 자리에 '착용 중'(누름 없음).
+                when (button) {
+                    CharacterWearButton.Hidden -> Unit
+                    CharacterWearButton.Wear, CharacterWearButton.Saving -> AingButton(
+                        MeText.wear,
+                        AingButtonKind.Filled,
+                        onClick = { selected?.let(store::chooseCharacter) },
+                        fillsWidth = true,
+                        enabled = button == CharacterWearButton.Wear,
+                        busy = button == CharacterWearButton.Saving,
+                        modifier = Modifier.padding(top = AingDimens.space1).testTag(CharacterPickerTags.WEAR),
+                    )
+                    CharacterWearButton.Wearing -> AingButton(
+                        MeText.equipped,
+                        AingButtonKind.Tinted,
+                        onClick = {},
+                        fillsWidth = true,
+                        enabled = false,
+                        modifier = Modifier.padding(top = AingDimens.space1).testTag(CharacterPickerTags.WEAR),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PickerTile(store: MeStore, id: String, openGachaMachine: () -> Unit, modifier: Modifier) {
+private fun PickerTile(store: MeStore, id: String, selected: String?, onSelect: (String) -> Unit, openGachaMachine: () -> Unit, modifier: Modifier) {
     val isOn = store.equippedLoaded && id == store.equippedCharacterID
+    val isPicked = id == selected
     val owned = store.isOwned(id)
     val giftOnly = store.isGiftOnly(id)
     val gachaOnly = store.isGachaOnly(id)
@@ -327,18 +393,24 @@ private fun PickerTile(store: MeStore, id: String, openGachaMachine: () -> Unit,
         id = id,
         name = name,
         status = status,
-        mark = if (isOn) MeCharacterTileMark.Equipped else MeCharacterTileMark.None,
+        // 〔B12〕 착용 = 파랑 테 + '착용 중' 딱지(지금 그대로) · 고름(입지 않은 것) = 라벤더 바탕 + 파랑 이름.
+        mark = when {
+            isOn -> MeCharacterTileMark.Equipped
+            isPicked -> MeCharacterTileMark.Picked
+            else -> MeCharacterTileMark.None
+        },
         modifier = modifier
             .testTag(CharacterPickerTags.tile(id))
             .clearAndSetSemantics {
                 contentDescription = label
-                selected = isOn
+                this.selected = isPicked
             },
         enabled = store.savingCharacterID == null,
         onClick = {
-            when (CharacterPickerRules.tap(store.showsGacha, owned, gachaOnly)) {
+            when (CharacterPickerRules.tap(store.showsGacha, owned, gachaOnly, unlocked)) {
                 CharacterPickerTap.OpenGachaMachine -> openGachaMachine()
-                CharacterPickerTap.Choose -> store.chooseCharacter(id)
+                CharacterPickerTap.Select -> onSelect(id)
+                CharacterPickerTap.Explain -> store.chooseCharacter(id)
             }
         },
     )

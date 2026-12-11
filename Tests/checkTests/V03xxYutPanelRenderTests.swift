@@ -205,4 +205,12 @@ struct V03xxYutPanelRenderTests {
         #expect(DailyMissionCopy.icon(game: "yut") == YutEntryIcon.resolved)
         #expect(DailyMissionCopy.icon(game: "yut") != AchievementCopy.fallbackIcon)
     }
+
+    @Test("말 누르기는 폰과 같은 한 곳(GamesYutTapRule)을 따른다 — 맥 판 말 · 기다리는 말 둘 다")
+    func tapRuleIsShared() throws {
+        let src = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/V03xxYutPanelRenderTests.swift",
+                                                                              with: "Sources/check/YutPanel.swift"), encoding: .utf8)
+        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 2)
+        #expect(!src.contains("if picked == move"))
+    }
 }

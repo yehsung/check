@@ -70,7 +70,12 @@ class AppScreens(
     val social: SocialSignInStore? = null,
     /** 아잉 박치기 축구 그림 받기·디스크(AndroidBumpSoccerArtSource). null 이면 벡터만(계측 시험 — 망을 타지 않는다). */
     bumpSoccerArtSource: BumpSoccerArtSource? = null,
+    /** 〔B9〕 게임 칸 그림 받기·디스크(AndroidHubArtSource). null 이면 앱 안 그림만(계측 시험 — 망을 타지 않는다). */
+    hubArtSource: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArtSource? = null,
 ) {
+    /** 〔B9〕 게임 칸 그림 저장소(앱에 하나 — 게임 고르기를 처음 열 때 실행에 한 번 받는다 · 없으면 앱 안 그림). */
+    val hubArt: com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArt = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubArt(hubArtSource)
+
     /** 아잉 큐브 그림 저장소(앱에 하나 — 받기는 실행에 한 번). */
     val rummyArt: GamesRummyArt = GamesRummyArt(rummyArtSource)
 

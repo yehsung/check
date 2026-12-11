@@ -435,7 +435,8 @@ private fun NavGraphBuilder.gamesGraph(
         refresh = { app.refreshTankHubBoard() },
     )
     shellScreen<Dest.GamesHome> {
-        GamesHubRoute(
+        // 〔B9〕 받은 칸 그림(없으면 앱 안 그림) — 게임 고르기 · 무리 격자가 같은 한 벌을 본다.
+        androidx.compose.runtime.CompositionLocalProvider(com.yehsung.aingcheck.ui.games.minigame.hub.LocalGamesHubArt provides app.hubArt) { GamesHubRoute(
             store = p.games,
             facts = remember { GamesHubBoardFacts.of(p.gomoku, p.chess) },
             now = { p.environment.clock.now() },
@@ -443,10 +444,10 @@ private fun NavGraphBuilder.gamesGraph(
             onOpenShop = { open(Dest.Shop) },
             bumpSoccer = bumpSoccerTile,
             tank = tankTile,
-        )
+        ) }
     }
     shellScreen<Dest.GamesGroup> {
-        GamesHubGroupRoute(
+        androidx.compose.runtime.CompositionLocalProvider(com.yehsung.aingcheck.ui.games.minigame.hub.LocalGamesHubArt provides app.hubArt) { GamesHubGroupRoute(
             store = p.games,
             facts = remember { GamesHubBoardFacts.of(p.gomoku, p.chess) },
             group = it.toRoute<Dest.GamesGroup>().group,
@@ -455,7 +456,7 @@ private fun NavGraphBuilder.gamesGraph(
             onBack = { nav.popBackStack() },
             bumpSoccer = bumpSoccerTile,
             tank = tankTile,
-        )
+        ) }
     }
     shellScreen<Dest.Tank> {
         // 아래 줄 서버 순위(minigame_board 'tank') — 미니게임 허브와 같은 문맥 · 같은 받기. 계정이 바뀌면 새로(화면을 열 때마다 받는다).

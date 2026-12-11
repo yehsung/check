@@ -249,6 +249,9 @@ class AppContainer(
             ),
             social = socialSignIn,
             bumpSoccerArtSource = AndroidBumpSoccerArtSource({ bumpSoccerArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, AndroidBumpSoccerArtSource.CACHE_DIR)),
+            hubArtSource = com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource(
+                { hubArtHttp }, ProdConfig.SUPABASE_URL, File(app.cacheDir, com.yehsung.aingcheck.android.screens.games.hub.AndroidHubArtSource.CACHE_DIR),
+            ),
         )
     }
 
@@ -275,6 +278,8 @@ class AppContainer(
     private val bumpSoccerArtHttp by lazy { HttpEngineFactory.ktorClient() }
     /** 아잉 탱크 그림 받기(앱의 단일 HTTP 엔진). 탱크 화면을 처음 열 때 만든다. */
     private val tankArtHttp by lazy { HttpEngineFactory.ktorClient() }
+    /** 〔B9〕 게임 칸 그림 받기(앱의 단일 HTTP 엔진). 게임 고르기를 처음 열 때 만든다. */
+    private val hubArtHttp by lazy { HttpEngineFactory.ktorClient() }
 
     /**
      * 〔판 14 · A13〕 원격 그림 캐릭터(눈사람) 초상 받기 · 디스크를 그림 창구에 넣는다(앱 시작에 한 번 — 시험 프로세스는 넣지 않아 망 0).

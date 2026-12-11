@@ -10,6 +10,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.core.wire.games.AlkkagiPlayerWire
 import com.yehsung.aingcheck.core.wire.games.AlkkagiMatchPhase
 import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -334,6 +335,7 @@ fun PhoneGamesHub(
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
     LaunchedEffect(tank) { tank?.refresh?.invoke() }
+    HubArtLoad()
     val colors = AingTheme.colors
     val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))
     val toast = rememberHubToast()
@@ -373,6 +375,7 @@ fun PhoneGamesHubGroupScreen(
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
 ) {
+    HubArtLoad()
     val colors = AingTheme.colors
     val today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970)
     val tiles = GamesHubTileState.ordered(phoneHubTiles(store, facts, bumpSoccer, tank, today).filter { it.entry.group == group }) { it.state }
@@ -528,18 +531,34 @@ fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Un
     }
 }
 
-/** 칸 그림: `files/art/hub-<artKey>.webp`(앱 안 예비). 오기 전 · 없으면 `backdrop` 단색. 1:1 판은 좌우 뒤집기. */
+/**
+ * 칸 그림(〔B9〕 GAMES-HUB §6-4 C): 받은 그림([LocalGamesHubArt]) → 앱 안 예비 `files/art/hub-<artKey>.webp` → `backdrop` 단색. 1:1 판은 좌우 뒤집기.
+ * 받은 그림은 앱 안 그림 위에 겹쳐 150ms 로 나타난다(받기 전 · 받은 것이 없으면 겹 없음 — 지금 화면 그대로).
+ */
 @Composable
 private fun HubTileArt(entry: GamesHubEntry, size: Dp, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(GamesHubLayout.tileRadius.dp)
-    val art = rememberHubArt(entry.artKey)
+    val bundled = rememberHubArt(entry.artKey)
+    val received = LocalGamesHubArt.current?.get(entry.artKey)
+    val flip = Modifier.fillMaxSize().graphicsLayer { if (entry.variantBadge) scaleX = -1f }
     Box(modifier.size(size).clip(shape).background(Color(0xFF000000 or entry.backdrop)).glassEdge(shape)) {
-        if (art != null) {
-            Image(
-                art, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().graphicsLayer { if (entry.variantBadge) scaleX = -1f },
-            )
+        if (bundled != null) Image(bundled, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
+        Crossfade(received, animationSpec = tween(HUB_ART_CROSSFADE_MILLIS), label = "hubArt") { image ->
+            if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
         }
+    }
+}
+
+/** 받은 칸 그림으로 바꿀 때 겹치는 시간(§6-4 C). */
+private const val HUB_ART_CROSSFADE_MILLIS = 150
+
+/** 〔B9〕 게임 고르기 · 무리 격자가 뜰 때 캐시를 올리고 실행에 한 번 서버 그림을 묻는다(저장소가 없으면 아무것도 안 한다). */
+@Composable
+private fun HubArtLoad() {
+    val art = LocalGamesHubArt.current ?: return
+    LaunchedEffect(art) {
+        art.prepare()
+        art.refreshIfNeeded()
     }
 }
 

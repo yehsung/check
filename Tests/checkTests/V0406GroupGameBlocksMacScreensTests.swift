@@ -298,6 +298,7 @@ struct V0406GroupGameBlocksMacScreensTests {
         await store.previewInvite(code: "ABCD2345")
         #expect(store.groupState.invitePreview?.gameBlocksLine == "오목·체스는 이 그룹 사람끼리 할 수 없어요")
         #expect(GameBlockText.preJoinLine([GameBlockKey.all]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["gomoku", "mahjong"]) == "오목·마작은 이 그룹 사람끼리 할 수 없어요", "받침 있는 끝 이름은 '은'(12-12)")
         #expect(GameBlockText.preJoinLine(["moon"]) == nil)
         let screens = try? ggsSource("CheckGroupScreens.swift")
         #expect(screens?.contains("if let preview = state.invitePreview, preview.canJoin, let line = preview.gameBlocksLine") == true)

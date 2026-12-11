@@ -2216,7 +2216,7 @@ private struct UpdateBanner: View {
                 // 나중에 혼자 교체해 더 혼란스럽다). 표식이 아직 없으면 예전 문구 그대로다.
                 Text(runner.status == .running
                      ? (runner.progress.stage?.userText ?? "업데이트 중…")
-                     : "새 버전 \(versionText)가 나왔어요")
+                     : "새 버전 \(versionText)\(KoreanParticle.subject(versionText)) 나왔어요")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)

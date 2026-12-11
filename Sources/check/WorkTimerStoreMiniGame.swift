@@ -1115,3 +1115,17 @@ extension MiniGameDuelDoor {
     /// #d_C5un7dW45ppb '세 판은 두 게임을 숨긴 채'). 저장된 값은 건드리지 않는다. 다시 열 때 `hiddenFromSidebar` 만 비우면 같이 돌아온다.
     static var hiddenGameBlockKeys: Set<String> { Set(hiddenFromSidebar.map(\.gameBlockKey)) }
 }
+
+/// 그룹 게임 잠그기 글에서 내린 게임 이름을 거른다 — 아이폰 `GamesTakedown` · 안드로이드 `GamesTakedown.kt` 와 같은 결과(12-12).
+/// **보이는 글에만** 쓴다. 저장할 값에는 쓰지 않는다(이미 막아 둔 윷놀이 · 줄다리기는 서버에 그대로 남는다). `all` 은 그대로('모든 게임').
+enum MacGameBlocksTakedown {
+    /// 이름을 말할 막은 게임 키 — 내린 게임을 뺀다.
+    static func namedBlockKeys(_ keys: [String]?) -> [String]? {
+        keys.map { $0.filter { !MiniGameDuelDoor.hiddenGameBlockKeys.contains(GameBlockKey.keyOf($0)) } }
+    }
+
+    /// 가입 전 한 줄(미리보기 · 가입 요청 · 공개 목록) — 내린 게임만 막은 그룹이면 nil(줄 없음).
+    static func preJoinLine(_ keys: [String]?) -> String? {
+        GameBlockText.preJoinLine(namedBlockKeys(keys))
+    }
+}

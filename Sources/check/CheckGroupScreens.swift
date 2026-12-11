@@ -399,7 +399,7 @@ struct OutgoingRequestRow: View {
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.pending)
                 // 〔GGL §3-2〕 들기 전 한 줄(그 그룹이 막은 게임) — 켜짐이고 막은 게임이 있을 때만.
-                if let line = GameBlockText.preJoinLine(request.gameBlocks?.keys) {
+                if let line = MacGameBlocksTakedown.preJoinLine(request.gameBlocks?.keys) {
                     GroupGameBlocksPreJoinLine(text: line)
                 }
             }
@@ -775,7 +775,7 @@ private struct PublicGroupRow: View {
                     .foregroundStyle(CheckTheme.secondaryText)
                     .lineLimit(1)
                 // 〔GGL §3-2〕 들기 전 한 줄 — 아직 안 든 그룹 줄만(내 그룹 줄은 설정 칸이 말한다).
-                if state != .member, let line = GameBlockText.preJoinLine(item.gameBlocks?.keys) {
+                if state != .member, let line = MacGameBlocksTakedown.preJoinLine(item.gameBlocks?.keys) {
                     GroupGameBlocksPreJoinLine(text: line)
                 }
             }
@@ -1449,7 +1449,7 @@ struct GroupGameBlocksSection: View {
             if store.canEditSelectedGroupGameBlocks {
                 editor
             } else {
-                Text(GameBlockText.settingsSummary(store.selectedGroupSavedGameBlocks))
+                Text(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys(store.selectedGroupSavedGameBlocks)))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)

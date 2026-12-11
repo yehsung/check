@@ -736,7 +736,7 @@ extension WorkTimerStore {
                     code: normalized, status: response.status ?? .ok, name: team?.name, memberCount: team?.memberCount,
                     weeklyGoalHours: team?.weeklyGoalHours, joinPolicy: team?.joinPolicy, visibility: team?.visibility,
                     teamID: team?.id, isMember: team?.isMember, photoURL: GroupPhoto.url(path: team?.photoPath),
-                    gameBlocksLine: GameBlockText.preJoinLine(team?.gameBlocks?.keys)
+                    gameBlocksLine: MacGameBlocksTakedown.preJoinLine(team?.gameBlocks?.keys)
                 )
             } else if let legacy = try await service.lookupTeamByCode(code: normalized) {
                 preview = GroupInvitePreview(code: normalized, status: .ok, name: legacy.name, memberCount: legacy.memberCount,

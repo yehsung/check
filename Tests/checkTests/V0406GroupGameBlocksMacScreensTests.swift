@@ -287,7 +287,7 @@ struct V0406GroupGameBlocksMacScreensTests {
         #expect(GameBlockText.settingsLeaderNote.contains("이 그룹 사람끼리") && GameBlockText.settingsLeaderNote.contains("혼자 · 컴퓨터 상대 · 다른 사람과는 할 수 있어요"))
     }
 
-    @Test func 설정_칸은_내린_윷놀이_줄다리기_줄을_세우지_않고_저장된_값은_그대로() {
+    @Test func 설정_칸은_내린_윷놀이_줄다리기_줄을_세우지_않고_저장된_값은_그대로() throws {
         // 12-12: 0.4.6 은 윷놀이 · 줄다리기를 숨긴 채 낸다(#d_C5un7dW45ppb) — 안드로이드 판 14처럼 고르기 줄도 열 개.
         #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug])
         #expect(GroupGameBlocksSection.pickableGames.map(\.key)
@@ -297,6 +297,15 @@ struct V0406GroupGameBlocksMacScreensTests {
         let (store, _) = ggsStore("hidden-kept", blocks: [GameBlockKey.yut, GameBlockKey.gomoku])
         store.toggleSelectedGroupGameBlock(GameBlockKey.chess)
         #expect(store.selectedGroupGameBlocksShown == [GameBlockKey.gomoku, GameBlockKey.chess, GameBlockKey.yut])
+        // 보이는 글(그룹원 요약 · 들기 전 한 줄)은 내린 게임 이름을 말하지 않는다 — 아이폰 · 안드로이드와 같은 결과.
+        #expect(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.yut, GameBlockKey.gomoku])) == "오목")
+        #expect(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.tug])) == GameBlockText.settingsNone)
+        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.yut, GameBlockKey.tug]) == nil, "내린 게임만 막은 그룹은 줄이 없다")
+        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.tug, GameBlockKey.chess]) == "체스는 이 그룹 사람끼리 할 수 없어요")
+        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.all]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")
+        let code = try ggsCode("CheckGroupScreens.swift") + (try ggsCode("WorkTimerStoreGroups.swift"))
+        #expect(!code.contains("GameBlockText.preJoinLine("), "들기 전 한 줄이 내린 게임을 거르지 않는 길로 그려진다")
+        #expect(code.contains("GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys("), "그룹원 요약이 내린 게임을 거르지 않는다")
     }
 
     // MARK: D 들기 전 한 줄 · 순위 · 연습
@@ -314,8 +323,8 @@ struct V0406GroupGameBlocksMacScreensTests {
         #expect(GameBlockText.preJoinLine(["moon"]) == nil)
         let screens = try? ggsSource("CheckGroupScreens.swift")
         #expect(screens?.contains("if let preview = state.invitePreview, preview.canJoin, let line = preview.gameBlocksLine") == true)
-        #expect(screens?.contains("if let line = GameBlockText.preJoinLine(request.gameBlocks?.keys)") == true, "보낸 요청 줄에 한 줄이 없다")
-        #expect(screens?.contains("if state != .member, let line = GameBlockText.preJoinLine(item.gameBlocks?.keys)") == true,
+        #expect(screens?.contains("if let line = MacGameBlocksTakedown.preJoinLine(request.gameBlocks?.keys)") == true, "보낸 요청 줄에 한 줄이 없다")
+        #expect(screens?.contains("if state != .member, let line = MacGameBlocksTakedown.preJoinLine(item.gameBlocks?.keys)") == true,
                 "공개 목록 줄에 한 줄이 없다")
         #expect(screens?.contains("if store.showsSelectedGroupGameBlocks {") == true)
     }

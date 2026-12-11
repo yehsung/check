@@ -85,6 +85,9 @@ package final class MobileWeeklyGoalStore {
     /// 다시 묻는 것은 다음 '읽는 때'(앞으로 올 때 · 그룹을 바꿀 때)이고 60초 새로고침마다 되풀이하지 않는다.
     package func load(teamID: String?) async {
         guard context.session.isSignedIn else { return }
+        #if DEBUG
+        if demoPinned { return }
+        #endif
         let generation = context.generation
         loadSerial &+= 1
         let serial = loadSerial
@@ -164,6 +167,21 @@ package final class MobileWeeklyGoalStore {
 
     package func clearNotice() { notice = nil }
 
+    #if DEBUG
+    /// 데모 캡처 전용(`-AingCheckDemoWeeklyGoal mine|none`) — 받은 값처럼 놓고 고정한다(이후 읽기가 데모 404 로 지우지 않게 ·
+    /// 데모 로그인의 reset 뒤에도 다시 놓는다).
+    @ObservationIgnored private var demoPinned = false
+    @ObservationIgnored private var demoGoal: PersonalWeeklyGoal?
+    package func demoApply(_ goal: PersonalWeeklyGoal) {
+        demoGoal = goal
+        self.goal = goal
+        isMissing = false
+        hasLoaded = true
+        stale = false
+        demoPinned = true
+    }
+    #endif
+
     /// 로그아웃 · 모드 바뀜(group ↔ legacy) — 받아 둔 값을 비운다.
     package func reset() {
         loadSerial &+= 1
@@ -175,6 +193,9 @@ package final class MobileWeeklyGoalStore {
         hasLoaded = false
         stale = true
         pendingLoad = nil
+        #if DEBUG
+        if let demoGoal { demoApply(demoGoal) }
+        #endif
     }
 
     /// 저장 직후 다시 읽기 전 모습 — 내 목표를 정했으면 켠 뒤 고르기는 내 목표(스위치가 켜졌으면 고리도). 비웠으면 다시 읽기가 맞춘다.

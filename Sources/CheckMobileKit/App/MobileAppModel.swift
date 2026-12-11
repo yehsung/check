@@ -382,6 +382,15 @@ public final class MobileAppModel {
         }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        #if DEBUG
+        // 〔1.0.25 · A48〕 `-AingCheckDemoWeeklyGoal mine|none`: 내 주간 목표를 받은 값처럼 놓는다(스위치 켜짐 — 설정 줄 · 화면 · 지금 탭 머리글 캡처용).
+        if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoWeeklyGoal"),
+           ProcessInfo.processInfo.arguments.indices.contains(flag + 1) {
+            let mine = ProcessInfo.processInfo.arguments[flag + 1] == "mine"
+            let choice = mine ? WeeklyGoalChoice(source: .personal, hours: 30) : WeeklyGoalChoice(source: .group, hours: 20, teamName: "주말 스터디")
+            now.weeklyGoal.demoApply(PersonalWeeklyGoal(enabled: true, goalHours: mine ? 30 : nil, effective: choice, effectiveWhenOn: choice))
+        }
+        #endif
         // `-AingCheckDemoSocial YES` — 로그인 · 가입 화면에 구글 · 애플 단추를 세운다(캡처용).
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
         // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).

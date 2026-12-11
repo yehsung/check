@@ -111,10 +111,14 @@ struct MeSettingsView: View {
         .task {
             // 데모 캡처(`-AingCheckDemoSettingsPush devices`): 기기 목록을 받은 뒤 '로그인한 기기' 화면을 쌓는다.
             let args = ProcessInfo.processInfo.arguments
-            guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoSettingsPush"),
-                  args.indices.contains(index + 1), args[index + 1] == "devices" else { return }
+            guard store.context.isDemo else { return }
+            guard let index = args.firstIndex(of: "-AingCheckDemoSettingsPush"), args.indices.contains(index + 1) else { return }
             try? await Task.sleep(for: .milliseconds(900))
-            store.context.router.push(MeDestination.signedInDevices, on: .me)
+            switch args[index + 1] {
+            case "devices": store.context.router.push(MeDestination.signedInDevices, on: .me)
+            case "weeklygoal": store.context.router.push(MeDestination.weeklyGoal, on: .me)
+            default: break
+            }
         }
         .task {
             // 데모 캡처(`-AingCheckDemoConfirm signout`): 로그아웃 확인 시트(§10 · C20)를 연다. 출시 빌드엔 없다.
@@ -451,6 +455,37 @@ struct MeSettingsView: View {
     /// 머리 '근무' → 설명 줄 둘(13 `label2`). '내 주간 목표' 줄(A48 화면)이 서면 이 묶음 안 설명 위에 선다.
     private var workSection: some View {
         section(NowText.settingsWorkSection) {
+            // 〔1.0.25 · A48〕 '내 주간 목표 · 주 N시간 ›' — 서버 스위치가 켜졌을 때만(디버그 빌드는 꺼져도 미리 보기). 출시 · 꺼짐이면 지금 화면 그대로.
+            if let goal = store.context.links.now?.weeklyGoal, goal.showsSettingsRow {
+                InsetGroup {
+                    GroupRow(divider: .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                        Button {
+                            store.context.router.push(MeDestination.weeklyGoal, on: .me)
+                        } label: {
+                            HStack(spacing: MobileTheme.space3) {
+                                Text(WeeklyGoalText.row)
+                                    .font(MobileTheme.type16)
+                                    .foregroundStyle(MobileTheme.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: MobileTheme.space2)
+                                Text(goal.rowValue)
+                                    .font(MobileTheme.type15)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(MobileTheme.label3)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(NowText.settingsWorkFooter, id: \.self) { line in
                     Text(line)

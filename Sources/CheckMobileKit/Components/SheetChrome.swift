@@ -26,12 +26,12 @@ package struct SheetHeader<Trailing: View>: View {
         ZStack {
             VStack(spacing: 1) {
                 Text(title)
-                    .font(.headline)
+                    .font(MobileTheme.type17)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .font(.caption)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .lineLimit(1)
                 }
@@ -40,11 +40,12 @@ package struct SheetHeader<Trailing: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             HStack {
-                GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, action: onClose)
+                GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, symbolSize: 17, action: onClose)
                 Spacer(minLength: 0)
                 trailing
             }
         }
+        .frame(minHeight: 52)
         .padding(.horizontal, MobileTheme.sideMargin)
         .padding(.top, MobileTheme.space3)
         .padding(.bottom, MobileTheme.space2)
@@ -95,14 +96,14 @@ package struct AingConfirmSheet: View {
     package var body: some View {
         VStack(spacing: MobileTheme.space3) {
             Text(title)
-                .font(.headline)
+                .font(MobileTheme.type17)
                 .foregroundStyle(MobileTheme.label)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             if let message {
                 Text(message)
-                    .font(.subheadline)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
@@ -111,9 +112,9 @@ package struct AingConfirmSheet: View {
                 .padding(.top, MobileTheme.space1)
             AingButton(cancelTitle, kind: .gray, fillsWidth: true, action: onCancel)
         }
-        .padding(.horizontal, MobileTheme.sideMargin)
-        .padding(.top, MobileTheme.space4)
-        .padding(.bottom, MobileTheme.space4)
+        .padding(.horizontal, MobileTheme.space5)
+        .padding(.top, MobileTheme.space3)
+        .padding(.bottom, MobileTheme.space5)
         .frame(maxWidth: .infinity)
         .background {
             GeometryReader { geo in
@@ -126,6 +127,7 @@ package struct AingConfirmSheet: View {
         }
         .presentationDetents([.height(measured)])
         .presentationBackground(MobileTheme.surface)
+        .presentationCornerRadius(MobileTheme.radiusCard)
         .presentationDragIndicator(.visible)
     }
 }

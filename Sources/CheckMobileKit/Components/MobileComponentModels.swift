@@ -401,7 +401,7 @@ package enum ContributionGridLayout {
 
 // MARK: - 버튼
 
-/// 버튼 3단(채움 50 · 틴트 40 · 글자 30) — 보이는 높이. 누름 영역은 늘 44 이상(작은 버튼은 투명 여백으로 채운다).
+/// 단추 3단(lg 50 · md 44 · sm 30 — 새 디자인 C03) — 보이는 높이. 누름 영역은 늘 44 이상(작은 단추는 투명 여백으로 채운다).
 package enum AingButtonMetrics {
     package enum Size: String, CaseIterable, Sendable {
         case lg, md, sm
@@ -410,7 +410,7 @@ package enum AingButtonMetrics {
         package var height: CGFloat {
             switch self {
             case .lg: return 50
-            case .md: return 40
+            case .md: return 44
             case .sm: return 30
             }
         }
@@ -431,6 +431,16 @@ package enum AingButtonMetrics {
     /// 누름 영역 높이.
     package static func targetHeight(for size: Size) -> CGFloat {
         max(size.height, minimumTarget)
+    }
+}
+
+// MARK: - 숫자 배지
+
+/// 숫자 배지 글(새 디자인 C07): 0 이하 = 빈 글(그리지 않음) · 100 이상 '99+' — 안드로이드 `countBadgeText` 와 같다.
+package enum CountBadgeRule {
+    package static func text(_ count: Int) -> String {
+        if count <= 0 { return "" }
+        return count > 99 ? "99+" : String(count)
     }
 }
 

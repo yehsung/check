@@ -211,7 +211,7 @@ struct GroupPersonSheet: View {
         HStack(alignment: .center, spacing: MobileTheme.space3) {
             PersonAvatar(name: state.name, colorSeed: key.userID, url: state.photoURL, userID: key.userID, size: 44, characterHint: state.characterID)
                 .accessibilityHidden(true)
-            PersonName(state.name, center: state.center, chips: chips(state), font: MobileTheme.sectionTitle)
+            PersonName(state.name, center: state.center, chips: chips(state), font: MobileTheme.title(.title3))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }

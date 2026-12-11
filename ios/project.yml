@@ -116,6 +116,8 @@ targets:
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         # 앱 아이콘: App/Assets.xcassets/AppIcon(맥 packaging/appicon/icon-1024.png 에서 여백·투명 모서리를 걷어 낸 1024 한 장)
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # 전역 강조색(새 디자인 12-08 — TOKENS §6-1): 다크 #C9B8FF · 밝은 #6A4FC8. 알림창 · 확인 대화 · 공유 · 사진 고르기 같은 시스템 화면이 이 색을 쓴다.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         # ★ 2026-09-22(빌드 10): 이 타깃만 스크립트 샌드박스를 끈다. 아래 postBuildScripts 의
         # '데모 픽스처 빼기' 와 샌드박스는 **구조적으로 양립하지 않는다** — 샌드박스는 선언된 출력에
         # 쓰기만 주고 읽기를 주지 않는데, `rm -rf` 는 지울 트리를 opendir 해야 한다. 그래서 Fixtures

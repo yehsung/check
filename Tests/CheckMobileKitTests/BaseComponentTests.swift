@@ -191,9 +191,9 @@ import Testing
 
     // MARK: 버튼 · 막대
 
-    @Test("버튼 3단 높이 50/40/30 · 누름 영역은 늘 44 이상 · 막대 비율 자르기")
+    @Test("버튼 3단 높이 50/44/30(새 디자인 C03) · 누름 영역은 늘 44 이상 · 막대 비율 자르기")
     func buttonMetricsAndProgress() {
-        #expect(AingButtonMetrics.Size.allCases.map(\.height) == [50, 40, 30])
+        #expect(AingButtonMetrics.Size.allCases.map(\.height) == [50, 44, 30])
         for size in AingButtonMetrics.Size.allCases {
             #expect(AingButtonMetrics.targetHeight(for: size) >= 44)
         }

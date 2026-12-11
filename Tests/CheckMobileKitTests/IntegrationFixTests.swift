@@ -249,12 +249,15 @@ import Testing
         }
         #expect(!(try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTodoSection.swift")).contains("DisclosureGroup("),
                 "시스템 DisclosureGroup 은 펼친 줄의 자리를 몰라 카드 조각이 끊긴다")
-        // 시안 B: 인셋 그룹·카드는 반경 22 · surface · 테두리 없음. 카드 조각과 AingCard 가 같은 토큰을 쓴다.
+        // 새 디자인 C08 · C09: 묶음·카드는 반지름 24 · surface · 1pt 결 테(stroke + 위 highlight). 카드 조각과 AingCard 가 같은 토큰을 쓴다.
         let segment = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileCardSegment.swift")
         let card = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileComponents.swift")
         for (name, code) in [("카드 조각", segment), ("AingCard", card)] {
-            #expect(code.contains("MobileTheme.groupRadius") && code.contains("fill(MobileTheme.surface)"), "\(name) 가 그룹 토큰(반경 · surface)을 쓰지 않는다")
+            #expect(code.contains("MobileTheme.radiusCard") && code.contains("fill(MobileTheme.surface)"), "\(name) 가 카드 토큰(반지름 · surface)을 쓰지 않는다")
         }
-        #expect(!segment.contains(".stroke(MobileTheme.separator"), "카드 조각에 테두리가 남았다(시안 B 그룹은 테두리가 없다)")
+        #expect(card.contains(".aingEdge(shape)"), "AingCard 에 결 테가 없다")
+        #expect(segment.contains("strokeBorder(edgeStyle") && segment.contains("MobileTheme.stroke") && segment.contains("MobileTheme.highlight"),
+                "카드 조각에 AingCard 와 같은 결 테가 없다 — 한 화면에서 카드와 조각 모양이 갈린다")
+        #expect(!segment.contains(".stroke(MobileTheme.separator"), "카드 조각 테를 구분선 색으로 긋는다(테는 stroke 토큰)")
     }
 }

@@ -2,9 +2,10 @@
 import CheckMobileShared
 import SwiftUI
 
-// 목록은 카드마다 한 장이 아니라 **인셋 그룹 한 장 안의 행**(시안 B). 구분선은 0.5pt · 글자 시작점부터(아이콘·아바타 뒤).
+// 목록은 카드마다 한 장이 아니라 **묶음 한 장 안의 줄**(새 디자인 C09). 구분선은 1pt `separator` · 글자 시작점부터(기호·얼굴 뒤 — 50).
 
-/// 인셋 그룹 카드(반경 22 · surface · 좌우 바깥 여백은 부르는 쪽이 `MobileTheme.sideMargin`). 행 사이 구분선은 `GroupRow` 가 긋는다.
+/// 묶음 목록 카드(반지름 24 · surface · 1pt 테 + 위 빛 · 넘치는 것 둥글게 잘라냄 · 좌우 바깥 여백은 부르는 쪽이 `MobileTheme.sideMargin`).
+/// 줄 사이 구분선은 `GroupRow` 가 긋는다.
 ///
 ///     InsetGroup {
 ///         GroupRow(divider: .inset(52)) { … }
@@ -22,12 +23,13 @@ package struct InsetGroup<Content: View>: View {
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
-        .clipShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
+        .background(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous).fill(MobileTheme.surface))
+        .clipShape(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous))
+        .aingEdge(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous))
     }
 }
 
-/// 그룹 안 한 행(최소 44pt · 좌우 16 · 위아래 10). 아래 구분선은 `divider` 로 — 마지막 행은 `.none`.
+/// 묶음 안 한 줄(최소 50pt · 좌우 16 · 위아래 8 — 새 디자인 C09). 아래 구분선은 `divider` 로 — 마지막 줄은 `.none`.
 package struct GroupRow<Content: View>: View {
     package enum Divider: Equatable, Sendable {
         case none
@@ -43,11 +45,11 @@ package struct GroupRow<Content: View>: View {
     @Environment(\.displayScale) private var displayScale
 
     /// - Parameters:
-    ///   - isHighlighted: 내 행(파랑 틴트 6% — `accentTint` 보다 옅게 · 시안 `.b-mine`).
+    ///   - isHighlighted: 내 줄(`mineHighlight` — 강조 6~7%).
     package init(
         divider: Divider = .inset(MobileTheme.cardPadding),
         minHeight: CGFloat = MobileTheme.rowHeight,
-        padding: EdgeInsets = EdgeInsets(top: 10, leading: MobileTheme.cardPadding, bottom: 10, trailing: MobileTheme.cardPadding),
+        padding: EdgeInsets = EdgeInsets(top: 8, leading: MobileTheme.cardPadding, bottom: 8, trailing: MobileTheme.cardPadding),
         isHighlighted: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
@@ -64,7 +66,7 @@ package struct GroupRow<Content: View>: View {
         }
         .padding(padding)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .leading)
-        .background(isHighlighted ? MobileTheme.accent.opacity(0.06) : Color.clear)
+        .background(isHighlighted ? MobileTheme.mineHighlight : Color.clear)
         .overlay(alignment: .bottom) {
             if case .inset(let leading) = divider {
                 Rectangle()
@@ -76,8 +78,8 @@ package struct GroupRow<Content: View>: View {
     }
 }
 
-/// 섹션 머리(시안 `.b-sh`): 제목 19 bold + 오른쪽 보조 글자 또는 링크. 좌우 20 · 위 22 · 아래 8 은 `padded` 로 켠다
-/// (카드 안에서 쓰면 끈다).
+/// 섹션 머리(새 디자인 C10): 제목 13 / 600 `label2` + 오른쪽 보조 글자(13 / 500 `label3Text`) 또는 동작(13 / 600 `accent` · 누르는 높이 44).
+/// 글 시작 20(바깥 4) · 위 24 · 아래 8 은 `padded` 로 켠다(카드 안에서 쓰면 끈다).
 package struct SectionHeader: View {
     package enum Trailing {
         case none
@@ -112,7 +114,7 @@ package struct SectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
                 .font(MobileTheme.sectionTitle)
-                .foregroundStyle(MobileTheme.label)
+                .foregroundStyle(MobileTheme.label2)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             switch trailing {
@@ -120,19 +122,19 @@ package struct SectionHeader: View {
                 EmptyView()
             case .text(let text):
                 Text(text)
-                    .font(.subheadline)
+                    .font(MobileTheme.type13)
                     .monospacedDigit()
-                    .foregroundStyle(MobileTheme.label2)
+                    .foregroundStyle(MobileTheme.label3Text)
             case .action(let label, let action):
                 Button(label, action: action)
-                    .font(.subheadline)
+                    .font(MobileTheme.type13Strong)
                     .foregroundStyle(MobileTheme.accent)
                     .frame(minHeight: AingButtonMetrics.minimumTarget)
                     .contentShape(Rectangle())
             }
         }
         .padding(.horizontal, padded ? MobileTheme.titleMargin - MobileTheme.sideMargin : 0)
-        .padding(.top, padded ? 22 : 0)
+        .padding(.top, padded ? 24 : 0)
         .padding(.bottom, padded ? 8 : 0)
     }
 }
@@ -145,7 +147,7 @@ package struct SectionHeaderBar<Trailing: View>: View {
     private let trailing: Trailing
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    package init(_ title: String, topPadding: CGFloat = 22, @ViewBuilder trailing: () -> Trailing) {
+    package init(_ title: String, topPadding: CGFloat = 24, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
         self.topPadding = topPadding
         self.trailing = trailing()
@@ -174,7 +176,7 @@ package struct SectionHeaderBar<Trailing: View>: View {
     private var titleText: some View {
         Text(title)
             .font(MobileTheme.sectionTitle)
-            .foregroundStyle(MobileTheme.label)
+            .foregroundStyle(MobileTheme.label2)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }

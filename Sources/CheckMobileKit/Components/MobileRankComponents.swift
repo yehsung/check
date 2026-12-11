@@ -79,25 +79,28 @@ package struct CrownBadge: View {
 
 /// 작은 캡슐 칩("우리 팀" · "비공개" · "목표 달성"). 뜻 색 틴트 + 같은 색 글자. `outlined` 는 틴트 행 안에서 테두리형.
 ///
-/// 높이 두 벌만 있다(그 사이 값을 만들지 않는다 — 순위 탭과 게임 탭이 각자 18pt 칩을 따로 만들어 같은 이름 줄이
-/// 화면마다 다른 높이로 보였다):
-/// - `.regular` 22pt · 13pt semibold · 좌우 8(시안 `.b-chip`) — 카드 안 상태 칩.
-/// - `.small` 18pt · 11pt bold · 좌우 6(시안 `.b-me-chip`) — **이름 줄**. `CenterBadge` 와 같은 키라 이름 뒤에서 높이가 맞는다.
+/// 높이는 정해진 벌만 있다(그 사이 값을 만들지 않는다 — 순위 탭과 게임 탭이 각자 18pt 칩을 따로 만들어 같은 이름 줄이
+/// 화면마다 다른 높이로 보였다). 새 디자인 C06(안드로이드 `AingChip` 과 같은 값):
+/// - `.regular` 22pt · 12 / 500 · 좌우 8 — 면 위 딱지(`.flat`).
+/// - `.small` 18pt · 11 / 600 · 좌우 6 — **이름 줄**('나' · 역할). `CenterBadge` 와 같은 키라 이름 뒤에서 높이가 맞는다.
+/// - `.overlay` 24pt · 12 / 600 · 좌우 8 — 그림 위 딱지(`glassChip` 단색 + 흰 14% 테, 흐림 없음). 글 색은 흰 또는 `accent`.
 package struct AingChip: View {
     package enum Size: Sendable {
         case regular
         case small
+        case overlay
 
         var font: Font {
             switch self {
-            case .regular: return .system(.caption, weight: .semibold)
-            case .small: return .system(.caption2, weight: .bold)
+            case .regular: return MobileTheme.type12Regular
+            case .small: return MobileTheme.type11Semi
+            case .overlay: return MobileTheme.type12
             }
         }
 
         var horizontalPadding: CGFloat {
             switch self {
-            case .regular: return 8
+            case .regular, .overlay: return 8
             case .small: return 6
             }
         }
@@ -106,6 +109,7 @@ package struct AingChip: View {
             switch self {
             case .regular: return 22
             case .small: return 18
+            case .overlay: return 24
             }
         }
     }
@@ -145,13 +149,17 @@ package struct AingChip: View {
             .padding(.horizontal, size.horizontalPadding)
             .frame(minHeight: size.minHeight)
             .background {
-                if outlined {
+                if size == .overlay {
+                    Capsule().fill(background ?? MobileTheme.glassChip)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: MobileTheme.hairline))
+                } else if outlined {
                     Capsule().strokeBorder(border ?? tint.opacity(0.38), lineWidth: 1)
                 } else {
                     Capsule().fill(background ?? tint.opacity(0.14))
                 }
             }
             .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 

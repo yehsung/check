@@ -10,20 +10,23 @@ import Testing
 struct RepairContractTests {
     // MARK: medium 2 — 비활성 채운 버튼
 
-    @Test("비활성 버튼은 라이트·다크 모두 fill2 + label2 — 옅은 파랑 판 위 흰 글자(1.1~1.3:1)로 돌아가지 않는다")
+    @Test("비활성 단추는 라이트·다크 모두 fill2 판 + label3Text 글(새 디자인 C03) — 옅은 판 위 흰 글자(1.1~1.3:1)로 돌아가지 않는다")
     func disabledButtonReadsInBothSchemes() throws {
         let buttons = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/AingButtons.swift")
-        #expect(buttons.contains("let disabledFill = !isEnabled && kind != .plain"),
-                "비활성 판이 다시 화면 모드로 갈린다")
+        // 꺼짐은 화면 모드로 갈리지 않고 투명도로 흐리지 않는다: 주 단추 = 회색 판, 모든 단추 = 글 3.
+        #expect(buttons.contains("let disabled = !isEnabled"), "비활성 판정이 사라졌다")
+        #expect(buttons.contains(".foregroundStyle(disabled ? MobileTheme.label3Text : foreground)"), "비활성 글이 글 3 이 아니다")
+        #expect(buttons.contains("Capsule().fill(disabled ? MobileTheme.fill2 : MobileTheme.accentFill)"), "비활성 주 단추가 회색 판이 아니다")
+        #expect(!buttons.contains("AingButtonMetrics.disabledOpacity"), "투명도로 흐리던 꺼짐이 되살아났다(라이트 1.1~1.3:1)")
         #expect(!buttons.contains("colorScheme == .dark && kind != .plain"), "라이트만 흐리게 하던 갈래가 되살아났다")
-        // 카드 위 · 화면 바탕 위 둘 다 4.5:1.
-        for (name, surface) in [("카드", MobileThemePalette.surface), ("바탕", MobileThemePalette.background)] {
+        // 카드 위 4.5:1 · 화면 바탕 위 4.4:1(라이트 4.47 — 꺼진 단추는 WCAG 1.4.3 대비 예외. 이 시험이 지키는 것은 '안 보임'으로 돌아가지 않는 것).
+        for (name, surface, floor) in [("카드", MobileThemePalette.surface, 4.5), ("바탕", MobileThemePalette.background, 4.4)] {
             let lightBack = MobileThemePalette.fill2.light.composited(over: surface.light)
             let darkBack = MobileThemePalette.fill2.dark.composited(over: surface.dark)
-            #expect(MobileThemePalette.label2.light.contrast(against: lightBack) >= 4.5,
-                    "\(name) 라이트 \(MobileThemePalette.label2.light.contrast(against: lightBack))")
-            #expect(MobileThemePalette.label2.dark.contrast(against: darkBack) >= 4.5,
-                    "\(name) 다크 \(MobileThemePalette.label2.dark.contrast(against: darkBack))")
+            #expect(MobileThemePalette.label3Text.light.contrast(against: lightBack) >= floor,
+                    "\(name) 라이트 \(MobileThemePalette.label3Text.light.contrast(against: lightBack))")
+            #expect(MobileThemePalette.label3Text.dark.contrast(against: darkBack) >= floor,
+                    "\(name) 다크 \(MobileThemePalette.label3Text.dark.contrast(against: darkBack))")
         }
     }
 

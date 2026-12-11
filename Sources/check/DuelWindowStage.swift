@@ -124,6 +124,10 @@ extension View {
     func duelWindowStage(_ stage: DuelWindowStage, isActive: Bool = true) -> some View {
         if isActive {
             background(DuelWindowStageReader(stage: stage))
+                // 대기창은 콘텐츠를 제목 줄 밑까지 깐다(`.fullSizeContentView` + 빈 도구 막대). 호스팅 뷰가 주는 위 안전 여백(66)을
+                // 따르면 600 높이가 아래 534 에 가운데로 놓여 머리 · 그림 띠가 33pt 내려가고 아래 33pt 가 잘린다(렌더 시험은 창이 없어
+                // 못 본다 — V0407LobbyWindowSafeAreaTests 가 실제 창으로 잰다). 판 단계는 제목 줄 아래 콘텐츠라 여백이 0 — 그대로다.
+                .ignoresSafeArea()
         } else {
             self
         }

@@ -325,32 +325,12 @@ struct GamesAlkkagiStakeSheet: View {
             VStack(alignment: .leading, spacing: MobileTheme.space4) {
                 HStack(spacing: 10) {
                     ForEach(store.alkkagi.offeredStakes, id: \.rawValue) { stake in
-                        let affordable = balance.map { $0 >= stake.rawValue } ?? true
-                        Button { selected = stake } label: {
-                            VStack(spacing: 4) {
-                                if stake.isFree {
-                                    // 판돈 없는 판(그룹 개편 DU-04): "판돈 없이" 한 줄 — 루비 그림 · "이기면 +0" 줄 없음.
-                                    Text(DuelGroupText.stakeFree).font(.title3.weight(.bold))
-                                } else {
-                                    HStack(spacing: 3) {
-                                        RubyIcon(size: 16)
-                                        Text("\(stake.rawValue)").font(.title3.weight(.bold)).monospacedDigit()
-                                    }
-                                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                                        .font(.caption)
-                                        .foregroundStyle(MobileTheme.label2)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 72)
-                            .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .fill(selected == stake ? MobileTheme.accentTint : MobileTheme.surface))
-                            .overlay(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .strokeBorder(selected == stake ? MobileTheme.accent : .clear, lineWidth: 1.5))
+                        // 〔새 디자인 4단계 · §8〕 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크) — 고르기 동작 그대로(누르면 고름).
+                        GamesStakeCell(stake: stake.rawValue, isSelected: selected == stake,
+                                       affordable: balance.map { $0 >= stake.rawValue } ?? true,
+                                       gainLine: GomokuPhoneText.stakeGain(stake.rawValue), shortfall: AlkkagiPhoneText.stakeShortfall) {
+                            selected = stake
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!affordable)
-                        .opacity(affordable ? 1 : 0.45)
-                        .accessibilityLabel(Text(stake.isFree ? DuelGroupText.stakeFree : "판돈 \(stake.rawValue)"))
                     }
                 }
                 if let balance, store.alkkagi.offeredStakes.contains(where: { balance < $0.rawValue }) {

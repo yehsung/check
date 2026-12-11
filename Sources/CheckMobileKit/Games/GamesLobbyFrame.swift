@@ -262,6 +262,62 @@ extension View {
     }
 }
 
+/// 〔새 디자인 4단계 · §8 판돈 시트〕 판돈 칸 하나 — 오목 · 체스 · 뒤집기 · 1:1 테트리스 판돈 시트 칸과 같은 꼴.
+/// 고른 칸 = 라벤더 옅은 바탕 + 라벤더 테 2 + 오른쪽 위 체크 · 모자라면 흐린 가격(RubyPrice 짧음) + 비활성.
+/// **고르기만** 한다 — 신청은 시트 아래 주 단추 하나(Btn.pri).
+struct GamesStakeCell: View {
+    let stake: Int
+    let isSelected: Bool
+    let affordable: Bool
+    var enabled: Bool = true
+    /// 가격 아래 작은 줄(1:1 은 "이기면 +N"). 없으면(여럿 탁자 — 나눠 받는 판) 가격만 · 칸 높이 56.
+    var gainLine: String? = nil
+    var shortfall: String = GomokuPhoneText.stakeShortfall
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
+        Button(action: action) {
+            VStack(spacing: 2) {
+                if stake <= 0 {
+                    // 판돈 없는 판(그룹 개편 DU-04): 루비 그림 없이 "판돈 없이" 한 낱말 · "이기면 +0" 줄 없음.
+                    Text(DuelGroupText.stakeFree)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label)
+                } else {
+                    RubyPrice(stake, isShort: !affordable, gemSize: 20, style: .title3)
+                    if let gainLine {
+                        Text(gainLine)
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(affordable ? MobileTheme.label2 : MobileTheme.label3Text)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: gainLine == nil ? 56 : 72)
+            .background(shape.fill(isSelected ? MobileTheme.accentTint : MobileTheme.surface))
+            .overlay(shape.strokeBorder(isSelected ? MobileTheme.accent : Color.clear, lineWidth: 2))
+            .overlay(alignment: .topTrailing) {
+                if isSelected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(MobileTheme.accent)
+                        .padding(7)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .disabled(!(affordable && enabled))
+        .accessibilityLabel(stake <= 0 ? DuelGroupText.stakeFree : "판돈 루비 \(stake)")
+        .accessibilityValue(isSelected ? "선택됨" : (affordable ? "" : shortfall))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
 package enum GamesLobbyText {
     package static func rubyAccessibility(_ balance: Int) -> String { "내 루비 \(balance)" }
 }

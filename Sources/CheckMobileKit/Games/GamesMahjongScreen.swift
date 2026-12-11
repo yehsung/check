@@ -470,12 +470,15 @@ struct GamesMahjongCreateRoomSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space4) {
                     choice(GamesMahjongText.stakeLabel) {
-                        Picker(GamesMahjongText.stakeLabel, selection: Binding(get: { mahjong.selectedStake }, set: { mahjong.selectedStake = $0 })) {
+                        // 〔새 디자인 4단계 · §8 판돈 시트〕 옛 나눔 막대 → 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크).
+                        // 늘 하나가 골라져 있다(옛 막대와 같음) — 판돈 없는 판은 "판돈 없이"(DU-04). 잔액 막음은 옛처럼 없다(만들 때 서버가 본다).
+                        HStack(spacing: 10) {
                             ForEach(mahjong.offeredStakes, id: \.rawValue) { stake in
-                                Text(stake.isFree ? DuelGroupText.stakeFree : "루비 \(stake.rawValue)").tag(stake)  // 판돈 없는 판(DU-04)
+                                GamesStakeCell(stake: stake.rawValue, isSelected: mahjong.selectedStake == stake, affordable: true) {
+                                    mahjong.selectedStake = stake
+                                }
                             }
                         }
-                        .pickerStyle(.segmented)
                     }
                     choice(GamesMahjongText.formatLabel) {
                         Picker(GamesMahjongText.formatLabel, selection: Binding(get: { mahjong.selectedFormat }, set: { mahjong.selectedFormat = $0 })) {

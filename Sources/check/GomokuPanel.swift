@@ -1034,8 +1034,8 @@ enum GomokuChallengeGate {
     @MainActor
     static func isEnabled(user: GomokuUser, store: GomokuStore) -> Bool {
         user.isCapable && !user.inMatch && store.outgoing == nil && store.match == nil && !store.isBusy
-            // 〔GGL〕 상대가 못 하는 게임 · 내 그룹이 막은 게임이면 신청하지 않는다(맥은 내가 막히면 모든 [도전]을 끈다).
-            && !user.gameBlocked && store.gameBlockHook?.localBlock(GameBlockKey.gomoku) == nil
+            // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대(서버 로비 `game_blocked` — 보는 사람 기준)에게는 신청하지 않는다.
+            && !user.gameBlocked
     }
 }
 

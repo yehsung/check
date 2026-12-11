@@ -51,8 +51,7 @@ final class BumpSoccerPracticeModel {
     @ObservationIgnored var makeSeed: () -> UInt64 = { UInt64.random(in: 1...UInt64.max) }
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     @ObservationIgnored var onHoldingActivityChange: (@MainActor (Bool) -> Void)?
-    /// 연습 입구 잠금 까닭(그룹 게임 막기 — 계정의 `blocked_games` 에 'bump_soccer' · 스위치 켜짐). nil = 열림. 앱 배선이 1:1 스토어에 잇는다.
-    @ObservationIgnored var lockReason: @MainActor () -> String? = { nil }
+    // 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 연습 입구 잠금(`lockReason`)은 없앴다.
     @ObservationIgnored private var lastFrame: Date?
     @ObservationIgnored private var resultShownAt: TimeInterval?
     @ObservationIgnored private var unlockTask: Task<Void, Never>?
@@ -79,7 +78,6 @@ final class BumpSoccerPracticeModel {
 
     /// 세기를 골라 바로 한 경기.
     func start(_ chosen: BumpSoccerPracticeLevel) {
-        guard lockReason() == nil else { return }
         if level != chosen { level = chosen }
         defaults.set(chosen.rawValue, forKey: Self.levelKey)
         run = BumpSoccerPracticeRun(level: chosen, seed: makeSeed())
@@ -420,17 +418,6 @@ struct BumpSoccerLobby: View {
                 }
             }
             .padding(.top, 18)
-            .disabled(model.lockReason() != nil)
-            .opacity(model.lockReason() != nil ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 막힌 칸 · 문과 같은 0.55
-            if let reason = model.lockReason() {
-                // 그룹 게임 막기(내 그룹이 이 게임을 막아 둠 · 스위치 켜짐) — 자물쇠 + 한 줄 까닭(GGL §3-3).
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .bold))
-                    Text(reason).font(.system(size: 11.5, weight: .semibold)).lineLimit(2)
-                }
-                .foregroundStyle(CheckTheme.pending)
-                .padding(.top, 10)
-            }
             Spacer(minLength: 0)
             Text(BumpSoccerPracticeText.lobbyPick)
                 .font(.system(size: 11, weight: .medium))

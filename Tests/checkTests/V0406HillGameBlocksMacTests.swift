@@ -6,12 +6,12 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// 〔맥 0.4.6 · GGL × 언덕〕 언덕 드라이브 입구를 그룹 게임 잠그기에 잇기(대표 #d_kYCWMB54nmSW — 언덕을 게임 잠그기와 같은 판).
-// 계약 CONTRACT-GGL §1 스위치 · §3-3 blocked_games · §4 거절 두 이름 · §4-3 하던 판 · §6-1 로비 사람 줄.
-//  A 세션 한 값(`WorkTimerStore.gameBlocks`) — 꺼짐 · 로그아웃 = 막힘 없음(지금과 같음) · 켜짐 = 언덕 까닭(그룹 이름).
-//  B 혼자 칸 · 캔버스 — 언덕만 잠김 · 하던 판은 열어 둠. 언덕 1:1 문 — 하던 판 없으면 잠김 · 열지 않음.
-//  C 언덕 1:1 고리 조립 · 로비 줄(맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐) · 받은 신청(까닭 + [거절]만).
-//  D 그림(어두운 · 밝은) — 언덕 칸 잠김(창 전체) · 언덕 로비 막힌 사람 + 막힌 받은 신청. PNG 는 `CHECK_HILL_GGL_RENDER_DIR`.
+// 〔맥 0.4.6 · GGL v2 × 언덕〕 "막은 그룹 사람끼리만"(대표 #d_7cormrLxxfAD · #d_HrSigZXx2cNw · 12-11).
+// 계약 v2 — CHANGE-1211-같은-그룹끼리만.md §6: 판정은 서버(쌍) · 로비 `game_blocked` 는 보는 사람 기준 · 거절은 `game_blocked` 하나.
+//  A 세션 한 값(`WorkTimerStore.gameBlocks` — 내 그룹 줄) — 꺼짐 · 로그아웃 = 막힘 없음 · 켜짐 = 언덕 까닭(그룹 이름).
+//  B 혼자 칸 · 언덕 1:1 문 — 그룹이 막아도 열린다(v1 잠금 없앰).
+//  C 언덕 1:1 고리 조립 · 로비 줄(맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐 · 다른 사람은 켜짐) · 받은 신청(서버가 거절한 것만 까닭 + [거절]만).
+//  D 그림(어두운 · 밝은) — 언덕 창(잠김 없음) · 언덕 로비 못 하는 사람 + 거절된 받은 신청. PNG 는 `CHECK_HILL_GGL_RENDER_DIR`.
 
 private let ggMe = hdwMe
 
@@ -27,12 +27,14 @@ private func ggStore(switchOn: Bool, blocked: Bool, function: String = #function
     store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: ggMe)
     store.appBootstrap = AppBootstrap(status: .ok, contract: 1, mode: .group, gate: .off,
                                       features: .init(teamGameBlocks: switchOn))
-    let rows = blocked ? [GroupBlockedGame(key: GameBlockKey.hill, teamIds: ["t-soma"], teamNames: ["소마"])] : []
-    store.groupState.list = GroupList(status: .ok, mode: .group, teams: [], requestsOut: [], blockedGames: rows)
+    var team = GroupSummary(teamId: "t-soma", name: "소마", role: .owner)
+    team.gameBlocks = GameBlockList(blocked ? [GameBlockKey.hill] : [])
+    store.groupState.list = GroupList(status: .ok, mode: .group, teams: [team], requestsOut: [])
     return store
 }
 
-private let ggReason = "소마 그룹이 막아 둔 게임이에요"
+private let ggReason = "소마 그룹 사람끼리는 할 수 없는 게임이에요"
+private let ggInvite = "bbbbbbbb-0000-4000-8000-0000000000bb"
 
 @MainActor
 private func ggLobby() throws -> HillDuelLobbyResponse {
@@ -101,57 +103,39 @@ private func ggDiff(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) throws -> Chec
 @Suite("맥 0.4.6 · GGL × 언덕 — 입구 · 고리 · 로비 · 받은 신청", .serialized)
 @MainActor
 struct V0406HillGameBlocksMacTests {
-    @Test("A 꺼짐 = 지금과 같음: 스위치 꺼짐이면 같은 막힘 줄이 와도 막힘 없음 · 칸 · 문 · 로비 모두 열림")
+    @Test("A 꺼짐 = 지금과 같음: 스위치 꺼짐이면 같은 그룹 줄이 와도 막힘 없음 · 로비 열림")
     func switchOffIsUnchanged() throws {
         let store = ggStore(switchOn: false, blocked: true)
         defer { store.hillDuel.reset() }
         #expect(!store.gameBlocks.any)
-        #expect(store.miniGameSoloLockReason(.hill) == nil)
-        #expect(store.hillDuelDoorLockReason == nil)
-        #expect(store.hillDuel.gameBlockHook?.localBlock(GameBlockKey.hill) == nil)
+        #expect(store.hillDuel.gameBlockHook?.pairReason(GameBlockKey.hill) == GameBlockText.blockedFallback, "꺼짐인데 그룹 이름을 붙였다")
         let duel = ggDuelStore("off", blocks: .none)
         duel.lobby = try ggLobby()
-        let view = HillDuelLobbyView(store: duel)
-        #expect(view.myLockReason == nil)
         let peer = try #require(duel.visibleUsers.first { $0.id == hdwPeer })
-        #expect(HillDuelLobbyView.canChallenge(peer, store: duel, myLock: view.myLockReason))
+        #expect(HillDuelLobbyView.canChallenge(peer, store: duel))
         #expect(HillDuelLobbyView.rowOpacity(peer) == 1 && HillDuelLobbyView.tag(for: peer) == HillDuelNoticeText.working)
-        #expect(duel.inviteBlockReason("bbbbbbbb-0000-4000-8000-0000000000bb") == nil)
+        #expect(duel.inviteBlockReason(ggInvite) == nil)
     }
 
-    @Test("A 세션 한 값: 켜짐 + blocked_games(hill) = 그룹 이름 까닭 · 로그아웃 = 막힘 없음 · 줄 없음 = 막힘 없음")
+    @Test("A 세션 한 값: 켜짐 + 내 그룹 줄 game_blocks(hill) = 그룹 이름 까닭 · 로그아웃 = 막힘 없음 · 줄 없음 = 막힘 없음")
     func sessionValue() {
         let store = ggStore(switchOn: true, blocked: true)
         defer { store.hillDuel.reset() }
-        #expect(store.gameBlocks.isBlocked(GameBlockKey.hill))
-        #expect(store.gameBlocks.reason(GameBlockKey.hill) == ggReason)
-        // 일일 미션 줄(daily_hill)도 같은 키로 접힌다(공용 미션 처리 — 확인만).
-        #expect(store.gameBlocks.isBlocked("daily_hill"))
+        #expect(store.gameBlocks.pairReason(GameBlockKey.hill) == ggReason)
+        #expect(store.gameBlocks.blockingGroupNames("daily_hill") == ["소마"], "미션 줄 이름도 같은 키로 접힌다")
         store.session = nil
         #expect(!store.gameBlocks.any, "로그아웃 뒤에도 막힘이 남았다")
         let open = ggStore(switchOn: true, blocked: false)
         defer { open.hillDuel.reset() }
-        #expect(!open.gameBlocks.any && open.miniGameSoloLockReason(.hill) == nil)
+        #expect(!open.gameBlocks.any)
     }
 
-    @Test("B 혼자 칸: 언덕만 잠김(다른 넷은 지금과 같음) · 캔버스는 하던 판이 없을 때만 잠김")
-    func soloEntry() {
+    @Test("B 혼자 칸 · 언덕 1:1 문: 그룹이 언덕을 막아도 혼자 판 표를 묻고 · 1:1 창을 연다(v2)")
+    func soloAndDoorOpen() throws {
         let store = ggStore(switchOn: true, blocked: true)
         defer { store.hillDuel.reset() }
-        #expect(store.miniGameSoloLockReason(.hill) == ggReason)
-        for kind in [MiniGameKind.timingBar, .flappy, .tetris, .crossy] {
-            #expect(store.miniGameSoloLockReason(kind) == nil, "\(kind) 이 잠겼다 — 이 갈래는 언덕만")
-        }
-        #expect(WorkTimerStore.soloCanvasLock(reason: ggReason, roundOpen: false) == ggReason)
-        #expect(WorkTimerStore.soloCanvasLock(reason: ggReason, roundOpen: true) == nil, "하던 판이 잠겼다(§4-3)")
-        #expect(WorkTimerStore.soloCanvasLock(reason: nil, roundOpen: false) == nil)
-    }
-
-    @Test("B 언덕 1:1 문: 막혔고 하던 판이 없으면 잠김 · 눌러도 창을 열지 않음 · 하던 판이 있으면 열림")
-    func duelDoor() throws {
-        let store = ggStore(switchOn: true, blocked: true)
-        defer { store.hillDuel.reset() }
-        #expect(store.hillDuelDoorLockReason == ggReason)
+        store.requestMiniGameRoundToken(kind: .hill)
+        #expect(store.miniGameRoundTokenInFlightKind == .hill, "그룹이 언덕을 막았다고 혼자 판 표를 묻지 않았다")
         var opened = 0
         store.hillDuel.presentWindow = { opened += 1 }
         store.hillDuel.loopStepSeconds = 3_600
@@ -160,92 +144,46 @@ struct V0406HillGameBlocksMacTests {
         store.hillDuel.outgoingPollSeconds = 3_600
         store.hillDuel.makeFrameChannel = { nil }
         store.openHillDuelFromMiniGame()
-        #expect(opened == 0, "막힌 문이 창을 열었다")
-        let nowMs = Date().timeIntervalSince1970 * 1_000
-        store.hillDuel.applyState(try hdwDecode(HillDuelStatePayload.self,
-                                                hdwStateJSON(nowMs: nowMs, startMs: nowMs + 3_000, stake: 5, opSeq: 1)))
-        #expect(store.hillDuel.match != nil)
-        #expect(store.hillDuelDoorLockReason == nil, "하던 판이 있는데 문이 잠겼다(§4-3)")
+        #expect(opened == 1, "그룹이 언덕을 막았다고 1:1 창(다른 사람과 1:1)을 안 열었다")
     }
 
-    @Test("C 고리 조립: 앱이 언덕 스토어에 고리를 단다 — 내 그룹 이름 까닭 · 상대 막힘은 이름 없는 글")
+    @Test("C 고리 조립: 앱이 언덕 스토어에 고리를 단다 — 거절 글에 그룹 이름 · 받은 신청은 서버가 거절한 것만")
     func hookAssembly() {
         let store = ggStore(switchOn: true, blocked: true)
         defer { store.hillDuel.reset() }
         #expect(store.hillDuel.gameBlockHook != nil, "앱이 언덕 스토어에 고리를 안 달았다")
-        #expect(store.hillDuel.gameBlockHook?.localBlock(GameBlockKey.hill) == ggReason)
-        #expect(store.hillDuel.statusNotice(.targetGameBlocked) == GameBlockText.targetBlocked)
+        #expect(store.hillDuel.gameBlockHook?.pairReason(GameBlockKey.hill) == ggReason)
+        #expect(store.hillDuel.inviteBlockReason(ggInvite) == nil, "서버가 거절하지 않은 받은 신청을 내 그룹 막힘으로 잠갔다(v1 잠금)")
         #expect(HillDuelNoticeText.status(.gameBlocked) == GameBlockText.blockedFallback)
     }
 
-    @Test("C 로비: 막힌 사람은 맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐 / 내가 막히면 모든 [신청] 꺼짐 · 받은 신청 까닭")
+    @Test("C 로비: 못 하는 사람은 맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐 / 내 그룹이 막아도 다른 사람 [신청]은 켜짐 · 거절된 받은 신청만 까닭")
     func lobbyRows() throws {
         let blocks = ggStore(switchOn: true, blocked: true).gameBlocks
         let duel = ggDuelStore("lobby", blocks: .none)
         duel.lobby = try ggLobby()
         let people = duel.visibleUsers
-        #expect(people.map(\.id).last == "00000000-0000-4000-8000-0000000000b1", "막힌 사람이 맨 뒤가 아니다")
+        #expect(people.map(\.id).last == "00000000-0000-4000-8000-0000000000b1", "못 하는 사람이 맨 뒤가 아니다")
         let blockedPerson = try #require(people.last)
         #expect(HillDuelLobbyView.tag(for: blockedPerson) == GameBlockText.lobbyUserBlocked)
         #expect(HillDuelLobbyView.rowOpacity(blockedPerson) == 0.55)
-        #expect(!HillDuelLobbyView.canChallenge(blockedPerson, store: duel, myLock: nil))
-        let peer = try #require(people.first)
-        #expect(HillDuelLobbyView.canChallenge(peer, store: duel, myLock: nil))
-        #expect(!HillDuelLobbyView.canChallenge(peer, store: duel, myLock: ggReason), "내가 막혔는데 [신청]이 켜졌다")
+        #expect(!HillDuelLobbyView.canChallenge(blockedPerson, store: duel))
         let mine = ggDuelStore("lobby-mine", blocks: blocks)
         mine.lobby = try ggLobby()
-        #expect(HillDuelLobbyView(store: mine).myLockReason == ggReason)
+        let peer = try #require(mine.visibleUsers.first)
+        #expect(HillDuelLobbyView.canChallenge(peer, store: mine), "내 그룹이 막았다고 다른 사람 [신청]까지 껐다")
+        #expect(mine.inviteBlockReason(ggInvite) == nil)
+        mine.blockedInviteIDs.insert(ggInvite)
+        #expect(mine.inviteBlockReason(ggInvite) == ggReason, "서버가 거절한 받은 신청에 그룹 이름 까닭이 없다")
     }
 
-    @Test("D 그림: 언덕 칸 잠김(창 전체) — 사이드바 자물쇠 · 캔버스 자물쇠 + 까닭 / 기준선(막힘 없음)과 다르다 · 어두운 · 밝은")
-    func renderSoloLocked() throws {
-        defer { MiniGameSpaceKey.remove() }
-        func window(_ blocked: Bool, _ scheme: ColorScheme) throws -> NSBitmapImageRep {
-            let store = ggStore(switchOn: true, blocked: blocked)
-            store.isMiniGamePanelVisible = true
-            store.miniGameKind = .hill
-            store.miniGameBoardLoaded = true
-            let view = CheckMiniGameWindowView(store: store, clipsOverflowInsteadOfScroll: true).background(CheckTheme.background)
-            let bitmap = try ggBitmap(view, scheme: scheme)
-            store.hillDuel.reset()
-            return bitmap
-        }
-        let darkLocked = try window(true, .dark)
-        let lightLocked = try window(true, .light)
-        let darkOpen = try window(false, .dark)
-        ggSave(darkLocked, "01-window-hill-locked-dark")
-        ggSave(lightLocked, "02-window-hill-locked-light")
-        ggSave(darkOpen, "03-window-hill-open-dark")
-        #expect(try ggDiff(darkLocked, darkOpen).looksDifferent, "막힌 창이 막힘 없는 창과 같다 — 자물쇠가 안 그려졌다")
-        #expect(darkLocked.pixelsWide == Int(MiniGameWindowLayout.contentSize.width) * 2)
-        // 캔버스 부품만 따로(글 · 자물쇠) — 까닭 한 줄이 실제로 선다.
-        let canvas = MiniGameBlockedCanvas(kind: .hill, reason: ggReason).frame(width: 360, height: 300).background(CheckTheme.fieldFill)
-        let canvasOther = MiniGameBlockedCanvas(kind: .hill, reason: "다른 그룹이 막아 둔 게임이에요").frame(width: 360, height: 300)
-            .background(CheckTheme.fieldFill)
-        let a = try ggBitmap(canvas, scheme: .dark), b = try ggBitmap(canvasOther, scheme: .dark)
-        ggSave(a, "04-canvas-locked-dark")
-        ggSave(try ggBitmap(canvas, scheme: .light), "05-canvas-locked-light")
-        #expect(try ggDiff(a, b).looksDifferent, "까닭 글이 캔버스에 안 그려졌다")
-        // 사이드바 언덕 1:1 문(서버 문이 열렸을 때만 서는 줄): 잠김 = 끝에 자물쇠 · 흐림 0.55 / 기준선 = '새 창' 표시.
-        func door(_ reason: String?, _ scheme: ColorScheme) throws -> NSBitmapImageRep {
-            try ggBitmap(MiniGameHillDuelEntryButton(hasInvite: true, lockReason: reason) {}
-                .frame(width: MiniGameWindowLayout.sidebarWidth - 2 * MiniGameWindowLayout.sidebarPadding)
-                .padding(MiniGameWindowLayout.sidebarPadding).background(CheckTheme.fieldFill).background(CheckTheme.background),
-                scheme: scheme)
-        }
-        let doorLocked = try door(ggReason, .dark), doorOpen = try door(nil, .dark)
-        ggSave(doorLocked, "13-door-locked-dark")
-        ggSave(doorOpen, "15-door-open-dark")
-        ggSave(try door(ggReason, .light), "14-door-locked-light")
-        #expect(try ggDiff(doorLocked, doorOpen).looksDifferent, "막힌 문 줄이 그대로다")
-    }
-
-    @Test("D 그림: 언덕 로비 막힌 사람(맨 뒤 · 흐림 · '이 게임 못 함') + 내가 막힘(자물쇠 줄 · 받은 신청 [거절]만) · 어두운 · 밝은")
+    @Test("D 그림: 언덕 로비 못 하는 사람(맨 뒤 · 흐림 · '이 게임 못 함') + 서버가 거절한 받은 신청([거절]만) · 어두운 · 밝은")
     func renderLobbyBlocked() throws {
         let blocks = ggStore(switchOn: true, blocked: true).gameBlocks
         let mine = ggDuelStore("render-mine", blocks: blocks)
         mine.lobby = try ggLobby()
-        let open = ggDuelStore("render-open", blocks: .none)
+        mine.blockedInviteIDs.insert(ggInvite)
+        let open = ggDuelStore("render-open", blocks: blocks)
         open.lobby = try ggLobby()
         let dark = try ggBitmap(HillDuelPanel(store: mine, clipsListInsteadOfScroll: true), scheme: .dark)
         let light = try ggBitmap(HillDuelPanel(store: mine, clipsListInsteadOfScroll: true), scheme: .light)
@@ -253,7 +191,7 @@ struct V0406HillGameBlocksMacTests {
         ggSave(dark, "06-lobby-blocked-dark")
         ggSave(light, "07-lobby-blocked-light")
         ggSave(baseline, "08-lobby-others-blocked-only-dark")
-        #expect(try ggDiff(dark, baseline).looksDifferent, "내가 막혔는데 로비가 그대로다(자물쇠 줄 · [수락] 숨김)")
+        #expect(try ggDiff(dark, baseline).looksDifferent, "서버가 거절했는데 받은 신청 카드가 그대로다(까닭 · [수락] 숨김)")
         // 받은 신청 카드만: 막힘 = [거절]만 + 까닭 · 기준선 = [거절] [수락].
         let row = try #require(mine.visibleInvites.first)
         let card = HillDuelIncomingCard(store: mine, row: row, serverNowMs: 1_800_000_010_000, blockReason: ggReason)
@@ -263,7 +201,9 @@ struct V0406HillGameBlocksMacTests {
         let c1 = try ggBitmap(card, scheme: .dark), c2 = try ggBitmap(cardOpen, scheme: .dark)
         ggSave(c1, "09-incoming-blocked-dark")
         ggSave(c2, "10-incoming-open-dark")
-        #expect(c1.pixelsHigh == c2.pixelsHigh, "막힌 받은 신청 카드 높이가 달라졌다 — 로비 오른쪽 열이 넘친다")
+        // v2 까닭('○○ 그룹 사람끼리는 할 수 없는 게임이에요')은 이 폭에서 두 줄 — 카드가 한 줄(≤ 8pt)만큼만 커진다(로비 오른쪽 열 여유 안).
+        #expect(c1.pixelsHigh >= c2.pixelsHigh && c1.pixelsHigh - c2.pixelsHigh <= 16,
+                "거절된 받은 신청 카드가 한 줄보다 더 커졌다 — 로비 오른쪽 열이 넘친다 \(c1.pixelsHigh) \(c2.pixelsHigh)")
         #expect(try ggDiff(c1, c2).looksDifferent, "막힌 받은 신청에 까닭 · [거절]만이 안 그려졌다")
         // 팝오버 배너: 둘째 줄이 자물쇠 + 까닭 · [수락] 없음 — 높이 예산(92pt)은 그대로.
         func banner(_ reason: String?) throws -> NSBitmapImageRep {

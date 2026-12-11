@@ -414,20 +414,18 @@ struct V03xxReversiSidebarTests {
         let panel = V0317ShopTests.stripped(try V0317ShopTests.source("MiniGamePanel.swift"))
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         let order: String = [
-            "MiniGameGomokuEntryButton(hasInvite: invites.gomoku, lockReason: duelLockReason(.gomoku)) { onGomoku() } ",
-            "MiniGameChessEntryButton(hasInvite: invites.chess, lockReason: duelLockReason(.chess)) { onChess() } ",
-            "MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris, lockReason: duelLockReason(.tetris)) { onTetrisDuel() } ",
-            "MiniGameRummyEntryButton(hasInvite: invites.rummy, lockReason: duelLockReason(.rummy)) { onRummy() } ",
-            "MiniGameReversiEntryButton(hasInvite: invites.reversi, lockReason: duelLockReason(.reversi)) { onReversi() } ",
-            "MiniGameMahjongEntryButton(hasInvite: invites.mahjong, lockReason: duelLockReason(.mahjong)) { onMahjong() } ",
-            "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel, lockReason: duelLockReason(.crossyDuel)) { onCrossyDuel() } ",
-            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi, lockReason: duelLockReason(.alkkagi)) { onAlkkagi() } ",
+            "MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() } ",
+            "MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() } ",
+            "MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() } ",
+            "MiniGameRummyEntryButton(hasInvite: invites.rummy) { onRummy() } ",
+            "MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() } ",
+            "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() } ",
+            "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } ",
+            "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } ",
             // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(주석은 소스 계약이 걷어 내므로 알까기 바로 뒤가 언덕 1:1 이다).
             // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 보이는 마지막 문은 박치기 축구).
-            // 〔맥 0.4.6 GGL〕 막힌 언덕 1:1 문은 자물쇠(lockReason — V0406HillGameBlocksMacTests).
-            "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } } ",
-            // 〔맥 0.4.6 GGL〕 막힌 박치기 축구 문도 자물쇠(lockReason — V0406SoccerTankGameBlocksMacTests).
-            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() } }",
+            "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } ",
+            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 0.4.4.1: 윷놀이 · 줄다리기 문은 사이드바에 없다(다시 열 때 이 두 줄을 걷는다).

@@ -55,7 +55,6 @@ struct ReversiOpponentList: View {
                     VStack(spacing: ReversiWindowLayout.lobbyUserRowSpacing) {
                         ForEach(sortedUsers) { user in
                             ReversiOpponentRow(user: user, isBusy: store.isBusy,
-                                               myLocked: store.gameBlockHook?.localBlock(GameBlockKey.reversi) != nil,
                                                onChallenge: { onChallenge(user) })
                                 .frame(height: ReversiWindowLayout.lobbyUserRowHeight)
                         }
@@ -94,8 +93,6 @@ enum ReversiChallengeGate {
 struct ReversiOpponentRow: View {
     let user: ReversiUser
     let isBusy: Bool
-    /// 〔GGL〕 내 그룹이 뒤집기를 막았다(맥은 모든 [도전]을 끈다).
-    var myLocked: Bool = false
     let onChallenge: () -> Void
 
     var body: some View {
@@ -135,7 +132,7 @@ struct ReversiOpponentRow: View {
         .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
-    private var canChallenge: Bool { ReversiChallengeGate.isOpen(user) && !isBusy && !myLocked }
+    private var canChallenge: Bool { ReversiChallengeGate.isOpen(user) && !isBusy }
 
     /// 잠긴 까닭(칩). 열려 있으면 nil.
     private var lockChip: String? {

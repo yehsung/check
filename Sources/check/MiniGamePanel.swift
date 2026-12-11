@@ -1095,12 +1095,7 @@ struct CheckMiniGameWindowView: View {
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-            // 〔GGL〕 혼자 칸 잠금은 세션 한 값 하나(언덕 · 탱크 — `soloGameBlockKey`).
-            soloLockReason: { store.miniGameSoloLockReason($0) },
-            hillDuelLockReason: store.hillDuelDoorLockReason,
-            bumpSoccerLockReason: store.bumpSoccerDoorLockReason,
-            duelLockReason: { store.duelDoorLockReason($0) }
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
     }
 
@@ -1198,13 +1193,7 @@ struct CheckMiniGameWindowView: View {
     @ViewBuilder
     private func canvasStack(size: CGSize) -> some View {
         ZStack {
-            // 〔GGL〕 내 그룹이 이 혼자 게임을 막았고 하던 판이 없으면 판을 세우지 않는다 — 자물쇠 + 까닭 한 줄(시작 안 함). 하던 판은 그대로(§4-3).
-            // 탱크는 큰 판 배치(`tankGameArea` — 자기 잠금 `blockReason`)라 여기서 거르지 않는다.
-            if store.miniGameKind != .tank,
-               let reason = WorkTimerStore.soloCanvasLock(reason: store.miniGameSoloLockReason(store.miniGameKind),
-                                                         roundOpen: soloRoundOpen || isPlaying) {
-                MiniGameBlockedCanvas(kind: store.miniGameKind, reason: reason)
-            } else {
+            // 〔GGL v2 · 12-11〕 혼자 게임은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 캔버스 잠금은 없앴다.
             switch store.miniGameKind {
             case .timingBar:
                 TimingBarGameView(host: host, input: input)
@@ -1228,7 +1217,6 @@ struct CheckMiniGameWindowView: View {
                 // 탱크는 이 캔버스(344×356)를 안 쓴다 — 큰 판 배치(`tankGameArea`)가 body 에서 먼저 갈린다. 이 가지는
                 // switch 를 다 채우려고만 있다(닿으면 빈 바닥 — 판을 두 번 세우지 않는다).
                 CheckTheme.fieldFill
-            }
             }
             if pauseState.isFrozen {
                 pauseOverlay
@@ -1425,8 +1413,8 @@ struct CheckMiniGameWindowView: View {
             host: host,
             input: input,
             checkpoint: store.tankCheckpoint,
-            // 〔GGL〕 시작 카드 자물쇠 + 까닭 · 시작 안 함(TankScreen `blocked` — 하던 판 · 정지 · 결과는 그대로, §4-3).
-            blockReason: store.miniGameSoloLockReason(.tank),
+            // 〔GGL v2 · 12-11〕 혼자 게임은 그룹이 막지 않는다 — 시작 카드 잠금 자리(TankScreen `blocked`)는 늘 비운다.
+            blockReason: nil,
             side: tankSideInfo,
             onCheckpoint: { store.noteTankCheckpoint($0) },
             onShowRanks: { openTankRanks() },
@@ -1827,7 +1815,6 @@ struct CheckMiniGameWindowView: View {
 
     /// 지금 보는 판의 행 수.
     private var boardCount: Int {
-        if store.miniGameGroupBoardBlockedLine != nil { return 0 }   // 〔GGL〕 그룹이 막은 게임의 그룹 판은 그리지 않는다
         return showsAllTime ? store.miniGameAllTimeBoard.count : store.miniGameBoard.count
     }
 
@@ -1870,23 +1857,7 @@ struct CheckMiniGameWindowView: View {
     @ViewBuilder
     private func rows(placeholders visibleRows: Int) -> some View {
         VStack(spacing: MiniGameWindowLayout.rowSpacing) {
-            if let blocked = store.miniGameGroupBoardBlockedLine {
-                // 〔GGL §6-2〕 고른 그룹이 이 게임(또는 모든 게임)을 막았다 — 그 그룹 판 대신 자물쇠 + 한 줄.
-                HStack(spacing: 6) {
-                    Image(systemName: "lock.fill").font(.system(size: 10, weight: .bold))
-                    Text(blocked)
-                        .font(.caption2)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 4)
-                }
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.horizontal, 10)
-                .frame(maxWidth: .infinity, minHeight: MiniGameWindowLayout.rowHeight * 1.5, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.fieldFill))
-                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-            } else if boardCount == 0, store.showsRankScopePicker,
+            if boardCount == 0, store.showsRankScopePicker,
                let note = RankScopeHeader(store: store, board: .minigame).emptyNote {
                 // 그룹 개편(RK-01 · §13-6 H): 개인의 [그룹] 판 · 스위치를 안 켠 [전체] 판은 '왜 비었는가'를 먼저 말한다.
                 RankScopeEmptyRow(header: RankScopeHeader(store: store, board: .minigame), note: note)
@@ -2239,14 +2210,8 @@ struct MiniGameSidebar: View {
     var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 〔GGL〕 혼자 게임 칸의 막힘 까닭(nil = 막힘 없음 — 기본값이면 지금과 같다). 칸은 자물쇠 · 흐림 0.55 · 말풍선 까닭, 고르면 캔버스가 까닭 한 줄.
-    var soloLockReason: (MiniGameKind) -> String? = { _ in nil }
-    /// 〔GGL〕 언덕 1:1 문의 막힘 까닭(하던 판이 있으면 nil — 스토어 `hillDuelDoorLockReason`).
-    var hillDuelLockReason: String? = nil
-    /// 〔GGL〕 박치기 축구 문의 막힘 까닭(하던 1:1 판이 있으면 nil — 스토어 `bumpSoccerDoorLockReason`). nil 이면 지금과 같다.
-    var bumpSoccerLockReason: String? = nil
-    /// 〔맥 0.4.6 GGL〕 나머지 1:1 문 열의 막힘 까닭(하던 판이 있으면 nil — 스토어 `duelDoorLockReason`). 기본값이면 지금과 같다.
-    var duelLockReason: (MiniGameDuelDoor) -> String? = { _ in nil }
+    // 〔GGL v2 · 12-11〕 사이드바 칸 · 문에는 자물쇠를 달지 않는다 — 그룹이 막는 것은 같은 그룹 사람끼리의 신청 · 수락뿐이라 서버가 거절하고
+    //   로비가 '이 게임 못 함'으로 보인다(대표 #d_HrSigZXx2cNw).
 
     /// 대결 문이 열려 있는가(위 잠금 규칙).
     private var doorsOpen: Bool { !isPlaying || isFrozen }
@@ -2258,19 +2223,19 @@ struct MiniGameSidebar: View {
                 // 줄 순서 = `MiniGameDuelDoor.sidebarDoors` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
                 MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
                                             hiddenDoors: showsHillDuel ? [] : [.hillDuel]) {
-                    MiniGameGomokuEntryButton(hasInvite: invites.gomoku, lockReason: duelLockReason(.gomoku)) { onGomoku() }
-                    MiniGameChessEntryButton(hasInvite: invites.chess, lockReason: duelLockReason(.chess)) { onChess() }
-                    MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris, lockReason: duelLockReason(.tetris)) { onTetrisDuel() }
-                    MiniGameRummyEntryButton(hasInvite: invites.rummy, lockReason: duelLockReason(.rummy)) { onRummy() }
-                    MiniGameReversiEntryButton(hasInvite: invites.reversi, lockReason: duelLockReason(.reversi)) { onReversi() }
-                    MiniGameMahjongEntryButton(hasInvite: invites.mahjong, lockReason: duelLockReason(.mahjong)) { onMahjong() }
-                    MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel, lockReason: duelLockReason(.crossyDuel)) { onCrossyDuel() }
-                    MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi, lockReason: duelLockReason(.alkkagi)) { onAlkkagi() }
+                    MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }
+                    MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }
+                    MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() }
+                    MiniGameRummyEntryButton(hasInvite: invites.rummy) { onRummy() }
+                    MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() }
+                    MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
+                    MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
+                    MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
                     // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(`MiniGameDuelDoor.hiddenFromSidebar` — 다시 열 때 두 줄을 되살린다).
                     if showsHillDuel {
-                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() }
+                        MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
                     }
-                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() }
+                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
                 }
             }
             .disabled(!doorsOpen)
@@ -2319,8 +2284,7 @@ struct MiniGameSidebar: View {
                             MiniGameSidebarCell(
                                 kind: kind,
                                 isSelected: kind == selected,
-                                isEnabled: !isPlaying || isFrozen || kind == selected,
-                                lockReason: soloLockReason(kind)
+                                isEnabled: !isPlaying || isFrozen || kind == selected
                             ) {
                                 onSelect(kind)
                             }
@@ -2343,9 +2307,6 @@ struct MiniGameSidebarCell: View {
     var tint: Color = CheckTheme.accent
     var isSelected: Bool = false
     var isEnabled: Bool = true
-    /// 〔GGL〕 내 그룹이 이 게임을 막았으면 까닭(nil = 지금과 같다). 타일에 자물쇠 · 칸 흐림 0.55 · 말풍선 까닭. 고르기는 막지 않는다 —
-    /// 고르면 캔버스가 자물쇠 + 까닭 한 줄을 보이고 판을 세우지 않는다(`MiniGameBlockedCanvas`).
-    var lockReason: String? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -2376,9 +2337,6 @@ struct MiniGameSidebarCell: View {
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint)
                     )
-                    .overlay(alignment: .topTrailing) {
-                        if lockReason != nil { MiniGameLockBadge().offset(x: 5, y: -4) }
-                    }
                 Self.titleText(kind)
                     .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.82))
                     .lineLimit(1)
@@ -2392,11 +2350,10 @@ struct MiniGameSidebarCell: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(enabled ? (lockReason == nil ? 1 : MiniGameLockBadge.lockedOpacity) : 0.45)
+        .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(lockReason == nil ? kind.title : "\(kind.title) — \(GameBlockText.lockedBadge)")
+        .accessibilityLabel(kind.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .modifier(MiniGameSidebarHelp(text: lockReason))
     }
 
     private var fill: Color {
@@ -2423,8 +2380,6 @@ struct MiniGameSidebarRow: View {
     var opensWindow: Bool = false
     var hasInvite: Bool = false
     var help: String? = nil
-    /// 〔GGL〕 막힌 대결 문(언덕 1:1 · 박치기 축구) — 끝에 자물쇠('새 창' 표시 자리) · 줄 흐림 0.55 · 말풍선은 까닭 · 보이스오버 '잠김'. nil 이면 지금과 같다.
-    var lockReason: String? = nil
     /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
     var titleMinimumScale: CGFloat = 1
     let action: () -> Void
@@ -2445,13 +2400,7 @@ struct MiniGameSidebarRow: View {
                     .lineLimit(1)
                     .minimumScaleFactor(titleMinimumScale)
                 Spacer(minLength: 0)
-                if lockReason != nil {
-                    // 줄 폭(사이드바 172pt)에 칩 '잠김'을 넣으면 '1:1 언덕 드라이브'가 잘린다 — '새 창' 표시와 같은 크기의 자물쇠만.
-                    // '잠김' 글은 보이스오버 이름에, 까닭은 말풍선에 있다.
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                } else if opensWindow {
+                if opensWindow {
                     Image(systemName: "arrow.up.forward.app")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(CheckTheme.secondaryText)
@@ -2467,12 +2416,11 @@ struct MiniGameSidebarRow: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
-        .opacity(enabled ? (lockReason == nil ? 1 : MiniGameLockBadge.lockedOpacity) : 0.45)
+        .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(lockReason.map { "\(title) — \(GameBlockText.lockedBadge) · \($0)" }
-            ?? (hasInvite ? "\(title) — \(Self.inviteAccessibility)" : title))
+        .accessibilityLabel(hasInvite ? "\(title) — \(Self.inviteAccessibility)" : title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .modifier(MiniGameSidebarHelp(text: lockReason ?? help))
+        .modifier(MiniGameSidebarHelp(text: help))
     }
 
     private var fill: Color {
@@ -2545,13 +2493,11 @@ struct MiniGameGomokuEntryButton: View {
     static let help = "렌주룰 1:1 오목 대결 창을 열어요"
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2563,14 +2509,12 @@ struct MiniGameChessEntryButton: View {
     static let help = "FIDE 규칙 1:1 체스 대결 창을 열어요"
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         // 아이콘 이름은 이 맥에서 실제로 풀리는 것만 쓴다(없으면 아무것도 안 그려 자리만 빈다 — ChessEntryIcon).
         MiniGameSidebarRow(title: Self.title, icon: ChessEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2581,13 +2525,11 @@ struct MiniGameTetrisDuelEntryButton: View {
     static let help = "공격형 1:1 테트리스 대결 창을 열어요"
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: TetrisDuelEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2598,13 +2540,11 @@ struct MiniGameRummyEntryButton: View {
     static let help = "2~4인 아잉 큐브 창을 열어요"
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: RummyEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2615,13 +2555,11 @@ struct MiniGameReversiEntryButton: View {
     static let help = ReversiText.sidebarHelp
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: ReversiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2632,13 +2570,11 @@ struct MiniGameAlkkagiEntryButton: View {
     static let help = AlkkagiText.sidebarHelp
 
     var hasInvite = false
-    /// 〔GGL〕 내 그룹이 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(문 함수도 같은 판정으로 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }
 
@@ -2652,13 +2588,11 @@ struct MiniGameBumpSoccerEntryButton: View {
     static let titleMinimumScale: CGFloat = 1
 
     var hasInvite = false
-    /// 〔GGL〕 내 그룹이 박치기 축구를 막았고 하던 1:1 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(스토어가 창을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, titleMinimumScale: Self.titleMinimumScale,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale,
                            action: action)
     }
 }

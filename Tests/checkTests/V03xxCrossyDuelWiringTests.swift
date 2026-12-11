@@ -442,8 +442,8 @@ struct V03xxCrossyDuelWiringTests {
         #expect(MiniGameCrossyDuelEntryButton.title == "1:1 길건너")
         #expect(MiniGameCrossyDuelEntryButton.help == "100점에 먼저 닿으면 이기는 1:1 길건너 대결 창을 열어요")
         let panel = try cdwMac("MiniGamePanel.swift")
-        #expect(panel.contains("MiniGameMahjongEntryButton(hasInvite: invites.mahjong, lockReason: duelLockReason(.mahjong)) { onMahjong() } "
-                                + "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel, lockReason: duelLockReason(.crossyDuel)) { onCrossyDuel() }"), "일곱째 문이 마작 뒤에 없다")
+        #expect(panel.contains("MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() } "
+                                + "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }"), "일곱째 문이 마작 뒤에 없다")
         #expect(panel.contains("onMahjong: { store.openMahjongFromMiniGame() }, onCrossyDuel: { store.openCrossyDuelFromMiniGame() }"))
         #expect(panel.contains("let onMahjong: () -> Void let onCrossyDuel: () -> Void"), "문을 기본값 없이 받지 않는다")
         #expect(panel.contains("mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {"),
@@ -453,7 +453,7 @@ struct V03xxCrossyDuelWiringTests {
         // 결과: 첨자가 제 칸을 읽는다.
         #expect(MiniGameDuelInvites(crossyDuel: true)[.crossyDuel] && !MiniGameDuelInvites(mahjong: true)[.crossyDuel])
         let miniGame = try cdwMac("WorkTimerStoreMiniGame.swift")
-        #expect(miniGame.contains("func openCrossyDuelFromMiniGame() { guard duelDoorLockReason(.crossyDuel) == nil else { return } noteMiniGameDuelReturn(.crossyDuel) "
+        #expect(miniGame.contains("func openCrossyDuelFromMiniGame() { noteMiniGameDuelReturn(.crossyDuel) "
                                     + "crossyDuel.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
                 "1:1 길건너 창을 먼저 띄우고 미니게임 창을 내려야 한다")
         #expect(miniGame.contains("case gomoku, chess, tetris, rummy, reversi, mahjong, crossyDuel, alkkagi, yut, tug, hillDuel, bumpSoccer }"))

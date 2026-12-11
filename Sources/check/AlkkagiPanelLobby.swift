@@ -90,9 +90,8 @@ struct AlkkagiOpponentList: View {
     /// 서버 게이트와 같은 뜻의 앞단 잠금일 뿐이다 — 근무 여부는 보지 않는다.
     @MainActor
     static func canChallenge(_ user: AlkkagiLobbyUser, store: AlkkagiOnlineStore) -> Bool {
+        // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대는 `canBeChallenged` 가 뺀다(서버 로비 `game_blocked` — 보는 사람 기준).
         user.canBeChallenged && !store.isBusy && store.availability == .available
-            // 〔GGL〕 내 그룹이 알까기를 막았으면 모든 [도전]을 끈다(못 하는 상대는 `canBeChallenged` 가 이미 뺀다).
-            && store.gameBlockHook?.localBlock(GameBlockKey.alkkagi) == nil
     }
 }
 

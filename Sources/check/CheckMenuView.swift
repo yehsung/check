@@ -570,8 +570,8 @@ struct CheckMenuView: View {
                 onJoin: { joinHillDuelInvite(room) },
                 onDecline: { declineHillDuelInvite(room) },
                 onOpen: { openHillDuelInvite(room) },
-                // 〔GGL §4-3〕 수락이 막혔으면(서버 거절 · 내 그룹이 언덕을 막음) 까닭 + [거절] · [열기]만.
-                blockReason: store.hillDuel.inviteBlockReason(room.matchId) ?? store.gameBlocks.reason(GameBlockKey.hill)
+                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [열기]만.
+                blockReason: store.hillDuel.inviteBlockReason(room.matchId)
             )
         }
     }
@@ -709,7 +709,7 @@ struct CheckMenuView: View {
                 onJoin: { joinBumpSoccerInvite(room) },
                 onDecline: { declineBumpSoccerInvite(room) },
                 onOpen: { openBumpSoccerInvite(room) },
-                // 〔GGL §4-3〕 수락이 막혔으면(서버 거절 · 내 그룹이 박치기 축구를 막음) 까닭 + [거절] · [열기]만.
+                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [열기]만.
                 blockReason: store.bumpSoccerInviteBlockReason(room.matchId)
             )
         }
@@ -1340,8 +1340,6 @@ struct CheckMenuView: View {
                             eventMissions: store.eventMissionRows,
                             // 일일 미션 6줄(v0.3.64 — 응답의 `daily`, 하루가 끝났으면 새 날의 모양). nil 이면 6줄만 감춘다(3시간 줄은 남는다).
                             dailyMissions: store.dailyMissionRows,
-                            // 〔GGL §7〕 막힌 일일 줄의 까닭(내 그룹 이름) — 줄이 `blocked` 일 때만 쓴다.
-                            dailyLockReason: { store.dailyMissionLockReason($0) },
                             weeklyWork: store.weeklyWork,
                             hasLoaded: store.missionsLoaded,
                             hasFailed: store.ultraBalanceFailed,
@@ -6236,7 +6234,6 @@ private struct MissionPanel: View {
     /// 일일 미션 줄(v0.3.64 — 서버 `daily`, 하루가 끝난 응답이면 새 날의 모양). **nil = 감춘다**(옛 서버 · 404 · 해석 실패 · 아직 모름).
     var dailyMissions: [DailyMissionStatus.Mission]? = nil
     /// 〔GGL §7 · 대표 #d_LzkrZT0yEu8U〕 막힌 일일 줄의 까닭. 막히지 않은 줄이면 nil.
-    var dailyLockReason: (DailyMissionStatus.Mission) -> String? = { _ in nil }
     /// 이번 주 누적 근무 보상(v0.3.55). nil 이거나 줄을 그릴 만큼 모르면(`gauge == nil`) 줄을 **안 그린다** — 함수가 없는
     /// 옛 서버 · 첫 조회 전. 3시간 줄 **바로 아래**에 선다(둘 다 근무로 받는 루비다).
     var weeklyWork: WeeklyWorkStatus? = nil
@@ -6372,7 +6369,7 @@ private struct MissionPanel: View {
                            maxHeight: Self.noticeStripHeight - 12, alignment: .leading)
                     .padding(.top, 12 - Self.rowSpacing)
             }
-            ForEach(daily) { AchievementRowView(mission: $0.row, group: .daily(game: $0.game), lockReason: dailyLockReason($0)) }
+            ForEach(daily) { AchievementRowView(mission: $0.row, group: .daily(game: $0.game)) }
             // ── 주간 미션 — 줄을 그릴 만큼 모르면 머리째 안 그린다(빈 묶음을 세우지 않는다) ──
             if let weeklyRow {
                 MissionGroupHeader(title: WeeklyMissionCopy.sectionTitle)

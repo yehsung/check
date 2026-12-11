@@ -471,9 +471,8 @@ private struct TetrisDuelOpponentList: View {
 
     /// [신청] — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다. **근무 여부는 보지 않는다**(D1).
     private func canChallenge(_ user: TetrisDuelUser) -> Bool {
+        // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대는 `canBeChallenged` 가 뺀다(서버 로비 `game_blocked` — 보는 사람 기준).
         user.canBeChallenged && !store.isBusy && store.availability == .available
-            // 〔GGL〕 내 그룹이 테트리스를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 이미 뺀다).
-            && store.gameBlockHook?.localBlock(GameBlockKey.tetris) == nil
     }
 
     private var emptyText: String {

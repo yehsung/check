@@ -178,44 +178,18 @@ struct V04xxBumpSoccerDuelStoreTests {
         revived.reset()
     }
 
-    /// 없으면: 그룹이 막아 둔 게임을 연습 입구가 그대로 연다 · 상대 문구에 상대 그룹 이름이 샌다.
-    @Test("그룹 게임 막기(GGL 고리): 막힘 값에 bump_soccer → 연습 잠금 + 한 줄 까닭(그룹 이름) · 다른 게임 키 · 고리 없음 · 꺼짐은 열림 · 상대 막힘엔 이름 없음",
+    /// 없으면: 서버 거절 글 · 대기방 사유가 엉뚱한 줄로 읽히거나, 못 하는 사람에게 신청 단추가 선다.
+    /// 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다 — v1 의 연습 잠금은 없앴다(대표 #d_HrSigZXx2cNw).
+    @Test("그룹 게임 막기(GGL v2) 글표: game_blocked = 같은 그룹 사람끼리 글 · 옛 target 도 같은 글 · 대기방 사유 · 사람 줄 '이 게임 못 함'",
           .gomokuDefaultsCleanup)
-    func groupGameBlockLocksPractice() throws {
-        let store = BumpSoccerDuelStore()
-        #expect(store.practiceLockReason == nil)
-        let rows = BSDBox<[GroupBlockedGame]>([])
-        let switchOn = BSDBox(true)
-        store.gameBlockHook = GameBlockHook(blocks: { GameBlocks.of(switchOn: switchOn.value, rows: rows.value) })
-        #expect(store.practiceLockReason == nil, "막힘이 없는데 잠갔다")
-        rows.value = [GroupBlockedGame(key: "hill_duel", teamIds: ["t1"], teamNames: ["소마"])]
-        #expect(store.practiceLockReason == nil, "다른 게임 키로 잠그면 안 된다")
-        rows.value = [GroupBlockedGame(key: "bump_soccer", teamIds: ["t1"], teamNames: ["소마"])]
-        #expect(store.practiceLockReason == "소마 그룹이 막아 둔 게임이에요")
-        rows.value = [GroupBlockedGame(key: "bump_soccer", teamIds: ["t1", "t2"], teamNames: ["소마", nil])]
-        #expect(store.practiceLockReason == "소마 그룹 외 1곳이 막아 둔 게임이에요")
-        rows.value = [GroupBlockedGame(key: "bump_soccer", teamIds: ["t1"], teamNames: [nil])]
-        #expect(store.practiceLockReason == "내 그룹이 막아 둔 게임이에요")
-        switchOn.value = false
-        #expect(store.practiceLockReason == nil, "스위치가 꺼졌는데 잠갔다")
-        switchOn.value = true
-
-        let model = BumpSoccerPracticeModel(defaults: GomokuTestDefaults.make("bss-lock"))
-        model.lockReason = { [store] in store.practiceLockReason }
-        model.start(.normal)
-        #expect(model.run == nil && model.screen == .lobby, "잠긴 연습이 열렸다")
-        model.lockReason = { nil }
-        model.start(.normal)
-        #expect(model.run != nil && model.screen == .match, "★ 기준선: 잠금이 없으면 연다")
-        model.quit()
-
-        // 서버 상태 → 문구: 글표는 이름 없는 공용 글(내 그룹 이름은 스토어 고리가 붙인다) · 상대 쪽은 이름 없이.
-        #expect(BumpSoccerDuelText.status(.gameBlocked) == "내 그룹이 막아 둔 게임이에요")
-        #expect(BumpSoccerDuelText.status(.targetGameBlocked) == "상대가 이 게임을 할 수 없어요")
+    func groupGameBlockTexts() throws {
+        // 서버 상태 → 문구: 글표는 이름 없는 공용 글(그룹 이름은 스토어 고리가 붙인다).
+        #expect(BumpSoccerDuelText.status(.gameBlocked) == "같은 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(BumpSoccerDuelText.status(.targetGameBlocked) == "같은 그룹 사람끼리는 할 수 없는 게임이에요")
         // 대기방: room_gone + reason(박치기 축구 몫 거절은 방이 그대로 열림 · host_ 는 닫힘).
         #expect(BumpSoccerDuelText.roomGoneReason("server_busy") == BumpSoccerDuelText.serverBusy)
         #expect(BumpSoccerDuelText.roomGoneReason("game_blocked") == GameBlockText.blockedFallback)
-        #expect(BumpSoccerDuelText.roomGoneReason("target_game_blocked") == "상대가 이 게임을 할 수 없어요")
+        #expect(BumpSoccerDuelText.roomGoneReason("target_game_blocked") == GameBlockText.blockedFallback)
         #expect(BumpSoccerDuelText.roomGoneReason("host_left") == nil && BumpSoccerDuelText.roomGoneClosesRoom("host_left"))
         #expect(!BumpSoccerDuelText.roomGoneClosesRoom("dispute_hold") && BumpSoccerDuelText.roomGoneClosesRoom(nil))
         // 사람 줄: 막힌 사람은 이름 없이 '이 게임 못 함'(GGL 공용 글) · 신청 단추 꺼짐.
@@ -225,25 +199,24 @@ struct V04xxBumpSoccerDuelStoreTests {
     }
 
     /// 없으면: 서버가 game_blocked 로 거절해도 앱이 '지금은 신청할 수 없어요' 같은 엉뚱한 줄을 띄우거나 상대 그룹 이름을 흘린다.
-    @Test("신청 거절 game_blocked → 내 그룹 이름 한 줄 + team_mine 다시 읽기 · target_game_blocked → 이름 없는 상대 줄 (가짜 서버 왕복)")
+    @Test("신청 거절 game_blocked → 그룹 이름 붙은 같은 그룹 줄 + team_mine 다시 읽기 · 옛 target 도 같은 줄 (가짜 서버 왕복)")
     func challengeRefusedByGroupBlock() async throws {
         let clock = BSDClock()
         let server = BSDServer(clock: clock)
         let (a, _, _) = bsdStore(server: server, clock: clock, hub: nil, userID: bsdUserA, label: "gb")
         let rereads = BSDBox(0)
         a.gameBlockHook = GameBlockHook(
-            blocks: { GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: "bump_soccer", teamIds: ["t1"], teamNames: ["소마"])]) },
+            blocks: { GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["bump_soccer"])]) },
             onRefusal: { rereads.value += 1 })
         await a.refreshDoor(force: true)
         server.setChallengeRefusal("game_blocked")
         await a.challenge(userID: bsdUserB)
-        #expect(a.notice == "소마 그룹이 막아 둔 게임이에요", "\(a.notice ?? "nil")")
+        #expect(a.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요", "\(a.notice ?? "nil")")
         #expect(rereads.value == 1, "game_blocked 거절인데 그룹 목록을 다시 읽지 않았다")
         server.setChallengeRefusal("target_game_blocked")
         await a.challenge(userID: bsdUserB)
-        #expect(a.notice == "상대가 이 게임을 할 수 없어요", "\(a.notice ?? "nil")")
-        #expect(rereads.value == 1, "상대 막힘에 내 그룹 목록을 다시 읽었다")
-        #expect(!(a.notice ?? "").contains("소마"), "상대 문구에 그룹 이름이 샜다")
+        #expect(a.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요", "\(a.notice ?? "nil")")
+        #expect(rereads.value == 2)
         // ★ 기준선: 막힘이 없으면 신청이 선다.
         server.setChallengeRefusal(nil)
         await a.challenge(userID: bsdUserB)
@@ -263,7 +236,7 @@ struct V04xxBumpSoccerDuelStoreTests {
         script.on("duel_rooms_list", DuelRoomsResponse(status: .unknown))
         let store = DuelRoomStore(service: script)
         store.gameBlockHook = GameBlockHook(blocks: {
-            GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: "bump_soccer", teamIds: ["t1"], teamNames: ["소마"])])
+            GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["bump_soccer"])])
         })
         store.rooms[.bumpSoccer] = [room]
         await store.join(room)
@@ -274,11 +247,11 @@ struct V04xxBumpSoccerDuelStoreTests {
                 "★ 기준선: host_ 사유면 방이 닫혔다")
         store.rooms[.bumpSoccer] = [room]
         await store.join(room)
-        #expect(store.notice == "소마 그룹이 막아 둔 게임이에요")
+        #expect(store.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
         // 축구 몫 거절로 온 game_blocked(room_gone + reason)도 같은 고리 — 내 그룹 줄 · 방 줄은 그대로.
         store.rooms[.bumpSoccer] = [room]
         await store.join(room)
-        #expect(store.notice == "소마 그룹이 막아 둔 게임이에요" && store.rooms(for: .bumpSoccer).count == 1,
+        #expect(store.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요" && store.rooms(for: .bumpSoccer).count == 1,
                 "room_gone + game_blocked 가 고리를 지나지 않았다 · \(store.notice ?? "nil")")
     }
 

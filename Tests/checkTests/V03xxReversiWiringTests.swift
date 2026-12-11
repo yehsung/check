@@ -544,8 +544,8 @@ struct V03xxReversiWiringTests {
         #expect(MiniGameReversiEntryButton.help == "리버시 규칙 1:1 대결 창을 열어요")
         let panel = try rwtMac("MiniGamePanel.swift")
         let group: String = [
-            "MiniGameRummyEntryButton(hasInvite: invites.rummy, lockReason: duelLockReason(.rummy)) { onRummy() } ",
-            "MiniGameReversiEntryButton(hasInvite: invites.reversi, lockReason: duelLockReason(.reversi)) { onReversi() }",
+            "MiniGameRummyEntryButton(hasInvite: invites.rummy) { onRummy() } ",
+            "MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() }",
         ].joined()
         #expect(panel.contains(group), "같이 하기 묶음에 아잉 뒤집기 문이 큐브 뒤에 없다")
         #expect(panel.contains("onRummy: { store.openRummyFromMiniGame() }, onReversi: { store.openReversiFromMiniGame() }"))
@@ -561,7 +561,7 @@ struct V03xxReversiWiringTests {
         #expect(rummyDoor.upperBound <= reversiDoor.lowerBound)
 
         let miniGame = try rwtMac("WorkTimerStoreMiniGame.swift")
-        #expect(miniGame.contains("func openReversiFromMiniGame() { guard duelDoorLockReason(.reversi) == nil else { return } noteMiniGameDuelReturn(.reversi) reversi.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
+        #expect(miniGame.contains("func openReversiFromMiniGame() { noteMiniGameDuelReturn(.reversi) reversi.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
                 "아잉 뒤집기 창을 먼저 띄우고 미니게임 창을 내려야 한다")
     }
 

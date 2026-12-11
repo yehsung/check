@@ -360,15 +360,15 @@ struct TetrisDuelEntryTests {
     func theHeaderCarriesTheTetrisDoorThroughTheStoreDoor() throws {
         // 없으면: 버튼은 있는데 아무 데도 안 이어지거나(머리글 클로저 기본값 {}), 스토어 문을 건너뛰어 미니게임 창이 남는다.
         let panel = twStripped(try twSource("MiniGamePanel.swift"))
-        #expect(panel.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris, lockReason: duelLockReason(.tetris)) { onTetrisDuel() }"), "사이드바에 테트리스 입구가 없다")
+        #expect(panel.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() }"), "사이드바에 테트리스 입구가 없다")
         #expect(panel.contains("onTetrisDuel: { store.openTetrisDuelFromMiniGame() }"),
                 "테트리스 입구가 스토어의 문을 안 지난다 — 미니게임 창이 안 닫힌다")
         // 대결 문이 **한 묶음**(사이드바 '같이 하기') 안에 있다 — v0.3.69 전에는 머리글의 초록 캡슐 묶음이었다.
         // 묶음 안에 있어야 잠금 규칙(판이 도는 중엔 문을 잠근다 — `.disabled(!doorsOpen)`)이 문 전부에 한 번에 걸린다.
         let group = try #require(twBlock(panel, after: "group(Self.duelTitle) {"))
-        #expect(group.contains("MiniGameGomokuEntryButton(hasInvite: invites.gomoku, lockReason: duelLockReason(.gomoku)) { onGomoku() }")
-                && group.contains("MiniGameChessEntryButton(hasInvite: invites.chess, lockReason: duelLockReason(.chess)) { onChess() }")
-                && group.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris, lockReason: duelLockReason(.tetris)) { onTetrisDuel("),
+        #expect(group.contains("MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }")
+                && group.contains("MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }")
+                && group.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel("),
                 "1:1 입구 셋이 한 묶음 안에 없다: \(group)")
         #expect(panel.contains("group(Self.duelTitle) {") && panel.contains(".disabled(!doorsOpen)"), "대결 문 묶음에 잠금이 없다")
         #expect(panel.contains("CheckTetrisDuelWindowController.frameAutosaveName"),
@@ -390,10 +390,11 @@ struct TetrisDuelEntryTests {
         let panel = twStripped(try twSource("MiniGamePanel.swift"))
         let row = try #require(twBetween(panel, "struct MiniGameSidebarRow: View {", "private var fill: Color {"))
         #expect(row.contains("Text(title)"), "사이드바 줄이 이름을 안 그린다")
-        // 맥 0.4.6 GGL — 막힌 줄은 '잠김 · 까닭'을 먼저 읽고 말풍선도 까닭이다. 막히지 않은 줄(`lockReason == nil`)은 지금과 같은 글.
-        #expect(row.contains("?? (hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title))"),
+        // 맥 0.4.6 GGL v2 — 1:1 문 줄은 잠그지 않는다(같은 그룹 사람끼리만 서버가 거절) · 보이스오버 글은 이름(+ 받은 신청).
+        #expect(row.contains(".accessibilityLabel(hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title)"),
                 "사이드바 줄이 보이스오버에게 게임 이름을 안 말한다")
-        #expect(row.contains(".modifier(MiniGameSidebarHelp(text: lockReason ?? help))"), "사이드바 줄에 말풍선 문이 없다")
+        #expect(row.contains(".modifier(MiniGameSidebarHelp(text: help))"), "사이드바 줄에 말풍선 문이 없다")
+        #expect(!row.contains("lockReason"), "사이드바 줄에 v1 자물쇠가 남았다")
         let door = try #require(twBetween(panel, "struct MiniGameTetrisDuelEntryButton: View {", "struct MiniGameRummyEntryButton"))
         #expect(door.contains("help: Self.help"), "테트리스 문이 말풍선 안내를 안 넘긴다")
         #expect(NSImage(systemSymbolName: TetrisDuelEntryIcon.resolved, accessibilityDescription: nil) != nil,

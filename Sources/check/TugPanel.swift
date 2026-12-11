@@ -164,9 +164,8 @@ struct TugLobbyView: View {
                                     Spacer()
                                     Button(TugNoticeText.challenge) { Task { await store.challenge(userID: person.id) } }
                                         .disabled(!person.canBeChallenged || store.outgoing != nil || store.isWorking
-                                                  || store.updateRequired
-                                                  // 〔GGL〕 내 그룹이 줄다리기를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 뺀다).
-                                                  || store.gameBlockHook?.localBlock(GameBlockKey.tug) != nil)
+                                                  // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대는 `canBeChallenged` 가 뺀다.
+                                                  || store.updateRequired)
                                 }
                                 // 〔GGL〕 못 하는 사람 줄은 흐리게 0.55(맨 뒤는 스토어 `visibleUsers`).
                                 .opacity(person.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)

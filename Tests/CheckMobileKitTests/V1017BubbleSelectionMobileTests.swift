@@ -359,9 +359,10 @@ struct V1017BubbleSelectionContractTests {
         #expect(show.contains("MessagesBubbleSelection.selectionTint(isMine: next.isMine)"))
 
         // 여백은 글 칸 안 하나다 — 바깥 SwiftUI padding 이 남으면 여백이 두 번 더해진다.
-        let bubbleText = try BS17.block(of: "private struct MessagesBubbleText: View", in: code)
+        // 1.0.24: 그룹 대화방도 이 칸을 써서 private 를 풀었고, 꾸밈 폭 · [차단] · 신고 글자를 더 넘긴다(1:1 은 기본값 = 지금 그대로).
+        let bubbleText = try BS17.block(of: "struct MessagesBubbleText: View", in: code)
         #expect(!bubbleText.contains(".padding("), "말풍선 여백이 글 칸 밖에도 있다")
-        #expect(bubbleText.contains("MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw)"))
+        #expect(bubbleText.contains("MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,"))
         let update = try BS17.block(of: "func updateUIView(_ view: MessagesBubbleTextUIView, context: Context)", in: label)
         #expect(update.contains("view.wholeCopyRaw = wholeCopyRaw"), "글 칸이 이모티콘 원문을 못 받는다")
         let link = try BS17.block(of: "func link(at point: CGPoint) -> URL?", in: view)
@@ -384,7 +385,9 @@ struct V1017BubbleSelectionContractTests {
 
         let report = try BS17.block(of: "private func reportMenuItem()", in: view)
         #expect(report.contains("guard onReport != nil else { return nil }"), "내 말풍선에도 신고가 붙는다")
-        #expect(report.contains("BlockReportText.reportMessageAction") && report.contains("attributes: .destructive"))
+        // 1.0.24: 신고 글자는 부르는 쪽이 넘긴다(기본 1:1 '이 메시지 신고하기' · 그룹 '이 글 신고하기').
+        #expect(report.contains("title: reportTitle") && report.contains("attributes: .destructive"))
+        #expect(view.contains("var reportTitle = BlockReportText.reportMessageAction"), "1:1 신고 글자 기본값이 바뀌었다")
         let fromMenu = try BS17.block(of: "private func reportFromMenu()", in: view)
         #expect(fromMenu.contains("onReport?()"))
         // 폰 1.0.19: 사진 묶음(photoContext · onOpenPhoto)이 뒤에 붙었다 — 신고 문은 그대로 받은 말풍선만.

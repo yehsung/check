@@ -298,6 +298,7 @@ struct GamesCrossyDuelRankingSection: View {
         let duel = store.crossyDuel
         VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
             SectionHeader(CrossyDuelPhoneText.rankTitle, trailing: .text(CrossyDuelPhoneText.rankHelp))
+            DuelRankScopeBar(duelGroup: duel.duelGroup) { query in Task { await duel.selectRankQuery(query) } }
             InsetGroup {
                 if let board = duel.ranking, !board.entries.isEmpty {
                     ForEach(Array(board.entries.prefix(20).enumerated()), id: \.element.id) { offset, entry in

@@ -387,6 +387,7 @@ struct GamesAlkkagiRankingSection: View {
         let alkkagi = store.alkkagi
         VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
             SectionHeader(AlkkagiPhoneText.rankTitle, trailing: .text(AlkkagiPhoneText.rankHelp))
+            DuelRankScopeBar(duelGroup: alkkagi.duelGroup) { query in Task { await alkkagi.selectRankQuery(query) } }
             InsetGroup {
                 if let board = alkkagi.ranking, !board.entries.isEmpty {
                     let entries = Array(board.entries.prefix(20))

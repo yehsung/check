@@ -139,6 +139,8 @@ struct MeMissionsView: View {
                 // 범위가 좁은 쪽부터 넓어진다(오늘 → 이번 주 → 통산). 한때 일일 절이 나 탭 루트의 주간 카드
                 // 위에 서 있었는데, 그건 사용자가 고치라고 한 "쭈루룩 나열"을 하나 더 늘리는 일이었다
                 // (`MeTab.swift` 의 ★ 주석). 셋 다 서버에 기능이 없으면 자기 절이 통째로 빠진다.
+                // 〔1.0.24 A01〕 기간 이벤트(크리스마스 근무 미션 → 순록 아잉이)는 맨 위(맥 · 안드로이드와 같은 자리). 기간 밖이면 없다.
+                MeEventMissionsSection(store: store)
                 MeDailyMissionsSection(store: store)
                 MeWeeklyWorkCard(store: store)
                 MeAchievementsSection(store: store)

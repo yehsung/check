@@ -2,7 +2,7 @@ import CheckCore
 import CheckMobileShared
 import Foundation
 
-/// 제보: 쓰기(`submit_feedback` — 앱 버전 "iOS 0.1.0 (1)" · OS 버전, **진단 줄 없음**) · 내 제보 목록과 답장(`feedback_list`) ·
+/// 제보: 쓰기(`submit_feedback` — 앱 버전 "iOS 0.1.0 (1)" · OS 버전 · 〔1.0.24 · B49〕 본문 뒤 진단 줄 `MeFeedbackDiagnostics`) · 내 제보 목록과 답장(`feedback_list`) ·
 /// 답장 배지(`feedback_reply_latest` vs 이 계정이 본 시각).
 ///
 /// 문구는 코어 `FeedbackText` 를 그대로 쓴다(맥과 같은 문장). 초안은 전송 **성공**에서만 비운다(스키마 부재 문구의 "쓰신 글은 그대로 둘게요" 약속).
@@ -13,13 +13,32 @@ extension MeStore {
     }
 
     package var feedbackAutoAttachNotice: String {
-        MeText.feedbackAutoAttach(appVersion: context.appInfo.feedbackAppVersion, osVersion: context.appInfo.osVersion)
+        MeText.feedbackAutoAttach(appVersion: context.appInfo.feedbackAppVersion, osVersion: context.appInfo.osVersion,
+                                  includesDiagnostics: !feedbackDiagnosticsLines.isEmpty)
+    }
+
+    /// 〔1.0.24 · B49〕 제보 뒤에 실을 진단 줄 — 알림 권한 · 알림 기기 · 초인종 차례(자리가 모자라면 뒤에서부터 빠진다 — 폰 제보는
+    /// '알림이 안 와요'가 가장 많아 알림 두 줄을 앞에 둔다). 값은 정해진 낱말과 시각뿐(토큰 값 · 기기 id 없음).
+    package var feedbackDiagnosticsLines: [String] {
+        let push = context.links.push
+        var device = context.session.deviceRegistrationDiagnostics
+        if push?.lastRegistrationError != nil { device += " · APNs 실패" }
+        return [
+            MeFeedbackDiagnostics.line(label: MeFeedbackDiagnostics.pushAuthorizationLabel,
+                                       value: MeFeedbackDiagnostics.pushAuthorization(push?.authorization)),
+            MeFeedbackDiagnostics.line(label: MeFeedbackDiagnostics.deviceLabel, value: device),
+            MeFeedbackDiagnostics.line(label: MeFeedbackDiagnostics.realtimeLabel,
+                                       value: MeFeedbackDiagnostics.realtime(context.realtime.state,
+                                                                             transportAvailable: context.realtime.transport != nil)),
+        ].compactMap { $0 }
     }
 
     package func sendFeedback() async {
         guard context.session.isSignedIn, !isSendingFeedback else { return }
         let body = FeedbackComposer.normalized(feedbackDraft)
         guard FeedbackComposer.isSendable(body) else { return }
+        // 진단은 **보낼 수 있는가를 판정한 뒤에** 붙인다(판정은 사용자 글로만 — 버튼과 서버가 다르게 보지 않게). 사용자 글은 자르지 않는다.
+        let sentBody = MeFeedbackDiagnostics.compose(body: body, lines: feedbackDiagnosticsLines)
         let kind = feedbackKind
         let appVersion = context.appInfo.feedbackAppVersion
         let osVersion = context.appInfo.osVersion
@@ -32,7 +51,7 @@ extension MeStore {
         let service = context.service
         do {
             let returnedID = try await context.withMobileSessionRetry { session in
-                try await service.submitFeedback(accessToken: session.accessToken, kind: kind, body: body, appVersion: appVersion, osVersion: osVersion)
+                try await service.submitFeedback(accessToken: session.accessToken, kind: kind, body: sentBody, appVersion: appVersion, osVersion: osVersion)
             }
             guard generation == context.generation else { return }
             feedbackDraft = ""

@@ -8,6 +8,8 @@ import UIKit
 struct GroupSheetChrome<Content: View>: View {
     let title: String
     var trailingTitle: String?
+    /// 〔1.0.24 · 프로필 재검토 2차〕 머리 ✕ 를 끈다(신고 보내는 중 — 끌어 닫기만 막던 R-2 의 빈 곳).
+    var closeDisabled = false
     @ViewBuilder let content: Content
     @Environment(\.dismiss) private var dismiss
 
@@ -29,6 +31,7 @@ struct GroupSheetChrome<Content: View>: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
+                        .disabled(closeDisabled)
                         .accessibilityLabel(GroupsText.close)
                 }
             }
@@ -140,7 +143,7 @@ struct GroupInviteSheet: View {
             } else {
                 ForEach(Array(home.requests.enumerated()), id: \.element.id) { index, request in
                     GroupRow(divider: index == home.requests.count - 1 ? .none : .inset(MobileTheme.cardPadding + 48)) {
-                        PersonAvatar(name: request.name, colorSeed: request.userID, userID: request.userID, size: 36)
+                        PersonAvatar(name: request.name, colorSeed: request.userID, userID: request.userID, size: 36, characterHint: request.character)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(request.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
                             Text(MobileRelativeTime.text(for: request.requestedAt, now: now())).font(.caption).foregroundStyle(MobileTheme.label2)

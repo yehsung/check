@@ -29,6 +29,20 @@ package struct GroupChipItem: Equatable, Identifiable, Sendable {
     }
 }
 
+/// 〔1.0.24 · F03〕 토큰 · 미니게임 순위 요청에 싣는 범위(`p_scope` · `p_team_id`). 둘 다 nil 이면 지금 바이트(legacy —
+/// 서버가 내 그룹 전부로 본다). 맥 `rankArguments` 와 같은 값.
+package struct GroupRankArguments: Equatable, Sendable {
+    package var scope: RankScope?
+    package var teamID: String?
+
+    package init(scope: RankScope?, teamID: String?) {
+        self.scope = scope
+        self.teamID = teamID
+    }
+
+    package static let none = GroupRankArguments(scope: nil, teamID: nil)
+}
+
 /// 지금 탭에서 고른 그룹의 카드(그림 ①: 이름 · 역할 · 인원 · 공개 · 평균 · 근무 중 사람 · [대화방][초대][순위]).
 package struct GroupCardState: Equatable, Sendable {
     package enum Role: Equatable, Sendable { case owner, deputy, member }
@@ -48,10 +62,18 @@ package struct GroupCardState: Equatable, Sendable {
     package var pendingRequests: Int
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.24 · F25〕 운영자가 이 그룹 이름을 가렸다 — 그룹 화면 · 설정에 한 줄 안내.
+    package var nameHidden: Bool
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 운영자가 그룹 사진을 가렸다(`photo_hidden` = `photo_hidden_at is not null` — 경로와 상관없음, 계약 §8-3-12).
+    package var photoHidden: Bool
+    /// 운영자가 그룹 사진 바꾸기를 잠갔다(`photo_locked`).
+    package var photoLocked: Bool
+    /// 지금 사진을 내가 올렸다(`photo_mine` — 신고 고르기에서 [그룹 사진]을 뺀다, 계약 §8-1-10).
+    package var photoMine: Bool
 
     package init(groupID: String, name: String, role: Role = .member, isPublic: Bool = true, adminManaged: Bool = false,
                  memberCount: Int, workingNames: [String] = [], averageSeconds: Int? = nil, chatUnread: Int = 0, pendingRequests: Int = 0,
-                 photoURL: URL? = nil) {
+                 photoURL: URL? = nil, nameHidden: Bool = false, photoHidden: Bool = false, photoLocked: Bool = false, photoMine: Bool = false) {
         self.groupID = groupID
         self.name = name
         self.role = role
@@ -63,6 +85,10 @@ package struct GroupCardState: Equatable, Sendable {
         self.chatUnread = chatUnread
         self.pendingRequests = pendingRequests
         self.photoURL = photoURL
+        self.nameHidden = nameHidden
+        self.photoHidden = photoHidden
+        self.photoLocked = photoLocked
+        self.photoMine = photoMine
     }
 
     package var canInvite: Bool { !adminManaged }
@@ -101,7 +127,9 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
 /// 대화방 글 한 줄(B안 ⑤). 읽음 숫자는 없다(MS-04 — 읽음은 1:1 에만).
 package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     /// 사진 글: 그릴 수 있는 사진(서버 모양 · 이 방 경로일 때만 — 아니면 nil 자리표) + 설명(있으면).
-    package enum Kind: Equatable, Sendable { case text(String), photo(MessagePhotoAttachment?, caption: String?), hiddenByOperator }
+    /// 〔1.0.24 · A46〕 가린 글은 가린 이로 가른다 — 운영자(`hiddenByOperator`) · 그룹장 · 부그룹장(`hiddenByLeader` — 그룹장 · 부그룹장이 다시 보이게 할 수 있다).
+    /// 둘 다 본문 · 사진이 없는 자리표다(그룹장에게도 본문은 안 보인다 — 계약 §2-1).
+    package enum Kind: Equatable, Sendable { case text(String), photo(MessagePhotoAttachment?, caption: String?), hiddenByOperator, hiddenByLeader }
 
     package let id: Int64
     package var isMine: Bool
@@ -132,6 +160,14 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.senderID = senderID
         self.senderAvatarURL = senderAvatarURL
         self.senderCharacter = senderCharacter
+    }
+
+    /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).
+    package var isHidden: Bool {
+        switch kind {
+        case .hiddenByOperator, .hiddenByLeader: true
+        case .text, .photo: false
+        }
     }
 }
 
@@ -176,7 +212,7 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
     package var lock: Lock?
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
-    /// 운영자가 이름을 가린 남의 그룹(서버 `name_hidden`) — 1.0.23 에선 신고 입구가 없다(`GroupsRules.canReportLeagueRow`).
+    /// 운영자가 이름을 가린 남의 그룹(서버 `name_hidden`) — 이름 신고 입구는 없고, 사진이 보이면 [그룹 사진 신고]만(`GroupsRules.leagueReport` — 1.0.24).
     package var nameHidden: Bool
 
     package init(id: String, name: String, visibleMembers: Int, workingCount: Int = 0, averageSeconds: Int,
@@ -212,9 +248,13 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
     package var status: Status?
     /// 〔1.0.23 · 덧붙임 1〕 서버 등수(`PersonRankRow.rank` — 동점이면 같은 등수). nil 이면(옛 서버 · 데모) 줄 자리 + 1(`displayRank`).
     package var rank: Int?
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 줄 얼굴 사진(서버 `avatar_url` — 빈 글자는 nil). 내 줄도 사진 먼저.
+    package var avatarURL: URL?
+    /// 줄이 실어 온 착용 캐릭터(사진이 없고 표가 이 사람을 모를 때 쓰는 힌트).
+    package var character: String?
 
     package init(id: String, name: String, seconds: Int, role: GroupCardState.Role = .member, isMe: Bool = false, status: Status? = nil,
-                 rank: Int? = nil) {
+                 rank: Int? = nil, avatarURL: URL? = nil, character: String? = nil) {
         self.id = id
         self.name = name
         self.seconds = seconds
@@ -222,6 +262,8 @@ package struct GroupPersonRankRowState: Equatable, Identifiable, Sendable {
         self.isMe = isMe
         self.status = status
         self.rank = rank
+        self.avatarURL = avatarURL
+        self.character = character
     }
 
     /// 화면에 쓰는 등수 — 서버 등수, 없으면 줄 자리 + 1. 그룹 화면 · 순위 탭 · 프로필이 같은 숫자를 쓴다.
@@ -288,12 +330,15 @@ package struct GroupJoinRequestState: Equatable, Identifiable, Sendable {
     package var userID: String
     package var name: String
     package var requestedAt: Date
+    /// 〔1.0.24〕 서버가 실어 주는 착용 캐릭터(그룹 밖이라 사진은 안 온다 — 힌트로 이니셜 깜박임만 막는다).
+    package var character: String?
 
-    package init(id: String, userID: String, name: String, requestedAt: Date) {
+    package init(id: String, userID: String, name: String, requestedAt: Date, character: String? = nil) {
         self.id = id
         self.userID = userID
         self.name = name
         self.requestedAt = requestedAt
+        self.character = character
     }
 }
 
@@ -324,14 +369,21 @@ package struct GroupMemberState: Equatable, Identifiable, Sendable {
     /// 센터 칩(서버가 줄 때만 — 소마 안에서만 준다, RG-01).
     package var center: String?
     package var isSuspended: Bool
+    /// 〔1.0.24 얼굴 규칙 #d_ZyQZSTg31DEm〕 줄 얼굴 사진(보드 `avatar_url` — 빈 글자는 nil). 나도 사진 먼저.
+    package var avatarURL: URL?
+    /// 보드가 실어 온 착용 캐릭터(사진이 없고 표가 이 사람을 모를 때 쓰는 힌트).
+    package var character: String?
 
-    package init(id: String, name: String, role: GroupCardState.Role = .member, isMe: Bool = false, center: String? = nil, isSuspended: Bool = false) {
+    package init(id: String, name: String, role: GroupCardState.Role = .member, isMe: Bool = false, center: String? = nil, isSuspended: Bool = false,
+                 avatarURL: URL? = nil, character: String? = nil) {
         self.id = id
         self.name = name
         self.role = role
         self.isMe = isMe
         self.center = center
         self.isSuspended = isSuspended
+        self.avatarURL = avatarURL
+        self.character = character
     }
 }
 
@@ -466,9 +518,12 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
     package var pendingRequestID: String?
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.24〕 운영자가 이름을 가린 공개 그룹(서버가 `name` 을 null 로 준다 — 계약 §8-5-3). 이 줄의 신고는 [그룹 사진]만.
+    package var nameHidden: Bool
 
     package init(id: String, name: String, memberCount: Int, weeklyGoalHours: Int? = nil, isPublic: Bool = true,
-                 needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil, photoURL: URL? = nil) {
+                 needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil, photoURL: URL? = nil,
+                 nameHidden: Bool = false) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -478,6 +533,7 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
         self.isMember = isMember
         self.pendingRequestID = pendingRequestID
         self.photoURL = photoURL
+        self.nameHidden = nameHidden
     }
 }
 
@@ -506,6 +562,8 @@ package enum GroupPreviewOutcome: Equatable, Sendable {
 /// 신고 대상(명세 7-3 · 계약 §3-11 `report_target` kind): 그룹 이름(team_name) · 대화 글(team_chat) · 사람(profile).
 package enum GroupReportTarget: Equatable, Sendable {
     case group(groupID: String)
+    /// 〔1.0.24〕 그룹 사진 신고(`report_target(team_photo, p_team_id)` — 계약 §2-6).
+    case groupPhoto(groupID: String)
     case chatMessage(groupID: String, messageID: Int64)
     /// 사람 신고 — 서버는 닿을 수 있는 사람만 받는다(아니면 invalid, §13-7 11-26). 차단보다 먼저 보낸다.
     case profile(userID: String)
@@ -513,3 +571,61 @@ package enum GroupReportTarget: Equatable, Sendable {
 
 /// 신고 이유는 CheckCore `ContentReportReason`(spam · harassment · inappropriate · other) 그대로 쓴다 — 서버 `report_target` 과
 /// `report_content` 가 같은 CHECK 넷만 받는다(다른 글자는 `invalid_reason`). 화면 글자도 1:1 신고 · 운영자 화면과 같다.
+
+/// 〔1.0.24〕 그룹 대화방 끝이 바뀐 결과(`GroupsRules.chatArrival`).
+package struct GroupChatArrival: Equatable, Sendable {
+    /// 맨 밑에서 다시 선다(처음 연 방 · 틈).
+    package var jumps: Bool
+    package var arrival: MessagesArrival
+    /// 다음에 쥘 '본 가장 큰 서버 글 id'(작아지지 않는다).
+    package var seenMaxID: Int64?
+}
+
+/// 〔1.0.24〕 그룹 대화방 끝을 재는 열쇠 — 끝 줄 id(보내는 중 포함)와 가장 큰 서버 글 id. 둘 중 하나만 바뀌어도 본다
+/// (보내는 중인 내 글이 끝에 있는 동안 남의 글이 그 앞에 붙으면 끝 줄 id 는 그대로다).
+package struct GroupChatTail: Equatable, Sendable {
+    package var lastID: Int64?
+    package var maxServerID: Int64?
+
+    package init(_ messages: [GroupChatMessageState]) {
+        lastID = messages.last?.id
+        maxServerID = messages.lazy.filter { $0.id > 0 }.map(\.id).max()
+    }
+}
+
+/// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` · 올리기 · `team_set_photo` / `team_remove_photo` 의 결과(인계 B3-5).
+package enum GroupPhotoOutcome: Equatable, Sendable {
+    /// 바뀜 · 지워짐 — 서버가 돌려준 `team__mine_row` 의 값.
+    case changed(photoURL: URL?, hidden: Bool, locked: Bool, mine: Bool)
+    /// `forbidden{role}` — 그룹장 · 부그룹장 아님 · 그룹원 아님 · 해산.
+    case forbidden
+    /// `forbidden{photo_locked}` — 운영자가 잠금.
+    case locked
+    case suspended
+    /// `rate_limited`(begin 만 — 하루 10번).
+    case rateLimited
+    /// `not_enabled` · `unauthorized` · 함수 없음 — 입구를 숨긴다.
+    case notEnabled
+    /// `invalid` · `invalid_photo` · Storage 실패 · 망 · 모르는 값.
+    case failed
+}
+
+/// 〔1.0.24〕 그룹 설정 사진 칸 안내 줄(`GroupsRules.photoNote` — 잠금이 가림보다 앞선다).
+package enum GroupPhotoNote: Equatable, Sendable {
+    case locked
+    case hidden
+}
+
+/// 〔1.0.24〕 리그 · 공개 줄의 신고 입구(`GroupsRules.leagueReport` · `publicReport` — 계약 §8-3-4 · §8-5-3 · §8-7-1).
+package enum GroupLeagueReport: Equatable, Sendable {
+    /// 이름이 보이는 줄 — 지금처럼 그룹 신고(사진이 있으면 시트 첫 걸음에서 고른다).
+    case group
+    /// 이름 가린 남의 줄 · 사진 보임 — [그룹 사진 신고]만.
+    case photoOnly
+}
+
+/// 〔1.0.24〕 그룹 신고 시트의 첫 걸음(`GroupsRules.reportChoices`).
+package enum GroupReportChoice: Equatable, Sendable {
+    case name
+    case photo
+}

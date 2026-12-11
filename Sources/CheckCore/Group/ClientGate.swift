@@ -115,10 +115,13 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
         /// app_config.team_photo_enabled` 다. **없거나 false 면 바꾸기 입구를 숨긴다**(보기는 이 값과 상관없다).
         /// chatGroupFormat 과 같이 너그럽게 읽는다(아래 init) — boolean 이 아니면 꺼짐, 부트 전체를 버리지 않는다.
         package var teamPhoto: Bool?
+        /// 〔12-06 A46〕 그룹장 · 부그룹장 대화방 글 가리기(키 `team_chat_hide` — 서버 값이 이미 group 모드일 때만 참). 없거나 false 면 메뉴를 숨긴다.
+        /// chatGroupFormat 과 같이 너그럽게 읽는다 — boolean 이 아니면 꺼짐, 부트 전체를 버리지 않는다.
+        package var teamChatHide: Bool?
 
         package init(groupsUi: Bool? = nil, teamChat: Bool? = nil, globalRank: Bool? = nil, socialLogin: Bool? = nil,
                      stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, chatGroupFormat: Bool? = nil,
-                     teamPhoto: Bool? = nil) {
+                     teamPhoto: Bool? = nil, teamChatHide: Bool? = nil) {
             self.groupsUi = groupsUi
             self.teamChat = teamChat
             self.globalRank = globalRank
@@ -128,10 +131,11 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             self.avatarFolder = avatarFolder
             self.chatGroupFormat = chatGroupFormat
             self.teamPhoto = teamPhoto
+            self.teamChatHide = teamChatHide
         }
 
         private enum CodingKeys: String, CodingKey {
-            case groupsUi, teamChat, globalRank, socialLogin, stakeFree, personWork, avatarFolder, chatGroupFormat, teamPhoto
+            case groupsUi, teamChat, globalRank, socialLogin, stakeFree, personWork, avatarFolder, chatGroupFormat, teamPhoto, teamChatHide
         }
 
         /// 옛 칸은 지금처럼(합성 디코드와 같은 규칙) 읽고, `chatGroupFormat` · `teamPhoto` 만 너그럽게 — boolean 이 아니면 꺼짐(계약 §2-1).
@@ -147,6 +151,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             avatarFolder = try c.decodeIfPresent(Bool.self, forKey: .avatarFolder)
             chatGroupFormat = (try? c.decodeIfPresent(Bool.self, forKey: .chatGroupFormat)) ?? nil
             teamPhoto = (try? c.decodeIfPresent(Bool.self, forKey: .teamPhoto)) ?? nil
+            teamChatHide = (try? c.decodeIfPresent(Bool.self, forKey: .teamChatHide)) ?? nil
         }
     }
 
@@ -219,6 +224,8 @@ package struct GroupGates: Equatable, Sendable {
     package var groupChatFormat: ChatMarkdownFormat { chatGroupFormat ? .full : .linksOnly }
     /// 그룹 사진 바꾸기 입구(`features.team_photo`). 칸이 없으면 거짓 — 입구를 숨긴다(그룹장이 `not_enabled` 오류를 보지 않게).
     package let teamPhoto: Bool
+    /// 〔12-06 A46〕 대화방 '가리기' 메뉴(`features.team_chat_hide`) — group 모드 ∧ 참일 때만. 누구에게 보일지(그룹장 · 부그룹장)는 화면이 가른다.
+    package let teamChatHide: Bool
     /// G 전용 동작(빠른 문구만·확성기 그룹 고르기·순위 범위 인자·팀 없는 개인 근무) — 질문 Q13 답 전까지는 모드로 가른다.
     package var isGroupMode: Bool { mode.isGroup }
 
@@ -235,6 +242,7 @@ package struct GroupGates: Equatable, Sendable {
         avatarFolder = features?.avatarFolder ?? false
         chatGroupFormat = resolved.resolvedMode.isGroup && features?.chatGroupFormat == true
         teamPhoto = features?.teamPhoto ?? false
+        teamChatHide = resolved.resolvedMode.isGroup && features?.teamChatHide == true
     }
 
     package static let legacy = GroupGates(bootstrap: nil)

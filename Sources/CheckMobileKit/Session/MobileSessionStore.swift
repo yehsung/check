@@ -668,6 +668,17 @@ package final class MobileSessionStore {
         requestDeviceRegistration(.apnsTokenChanged)
     }
 
+    /// 〔1.0.24 · B49〕 제보 진단 '알림 기기' 값 — 토큰 **값**은 싣지 않고 있음 · 없음과, 지금 토큰 · 계정 · 판으로 서버에 등록된 시각만.
+    /// 서명(계정 · 판 · 토큰 · 환경)이 지금과 다르면 '서버 등록 안 됨'(토큰이 바뀐 뒤 아직 못 보냈다 등).
+    package var deviceRegistrationDiagnostics: String {
+        let token = apnsToken == nil ? "토큰 없음" : "토큰 있음"
+        guard let current = session,
+              storage.defaults.string(forKey: AingSharedKeys.deviceRegisteredSignature) == registrationSignature(userID: current.userID),
+              let at = storage.defaults.object(forKey: AingSharedKeys.deviceRegisteredAt) as? Date
+        else { return "\(token) · 서버 등록 안 됨" }
+        return "\(token) · 서버 등록 \(MeFeedbackDiagnostics.registeredAt(at))"
+    }
+
     /// 등록 요청. 진행 중이면 한 번만 줄 세운다(연달아 온 사건이 요청을 쌓지 않게).
     package func requestDeviceRegistration(_ reason: DeviceRegistrationReason) {
         guard isSignedIn else { return }

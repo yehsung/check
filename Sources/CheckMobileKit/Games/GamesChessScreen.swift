@@ -118,7 +118,7 @@ struct GamesChessScreen: View {
                 GamesDuelRoomsSection(store: store.context.duelRooms, game: .chess)
                 // 로봇과 두기 — 사람 목록 바로 위, 시간이 흐르는 것(받은·보낸 신청)보다 아래.
                 // 판돈도 순위도 없고 **로그인을 보지 않는다**(화면 머리말).
-                GamesChessAISection(store: chess)
+                GamesChessAISection(store: chess, me: { GamesMeIdentity.current(store.context) })
                     .padding(.top, MobileTheme.rowSpacing)
                 opponents
                 // 관전("지금 대결 중" 목록 + 관전 판)과 순위는 **제자리 절**이다(화면 머리말).

@@ -29,7 +29,7 @@ struct MessagesMegaphoneSheet: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
                                 ForEach(store.megaphoneGroupChoices) { group in
-                                    GroupChip(title: group.name, count: nil, isSelected: group.id == mega.selectedTeamID) {
+                                    GroupChip(title: group.name, count: nil, isSelected: group.id == mega.selectedTeamID, badgeName: group.name, badgeURL: group.photoURL) {
                                         store.selectMegaphoneGroup(group.id)
                                     }
                                 }

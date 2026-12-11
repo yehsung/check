@@ -575,7 +575,7 @@ private struct GamesReversiWatchPlayerRow: View {
         let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
         HStack(spacing: MobileTheme.space3) {
             // 표정은 늘 `.plain` — 관전 응답에 근무 칸이 없어 근무 표정을 쓰면 전원이 근무 중으로 보인다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
             VStack(alignment: .leading, spacing: 1) {
                 PersonName(GamesReversiWatchStatus.displayName(user),
                            center: CenterLabel.serverValue(forDisplay: user?.center))

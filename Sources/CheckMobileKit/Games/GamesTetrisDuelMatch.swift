@@ -526,7 +526,7 @@ struct GamesTetrisDuelMatchView: View {
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 HStack(spacing: 6) {
                     CharacterPortrait(id: match.opponent.characterID,
-                                      mood: match.opponent.isWorking ? .working : .off, size: 26)
+                                      mood: match.opponent.isWorking ? .working : .off, size: 26, subject: .opponent)
                     Text(chrome.opponentName)
                         .font(MobileTheme.rowTitle)
                         .foregroundStyle(MobileTheme.label)

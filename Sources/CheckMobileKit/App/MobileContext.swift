@@ -168,6 +168,8 @@ package final class MobileGomokuHost: GomokuStoreHost {
     /// 미러에 쓴 횟수. 늦게 도착한 응답이 "떠난 뒤 다른 쓰기가 있었나"를 **값이 아니라 횟수로** 묻는다 — 값으로 물으면
     /// 사이에 같은 값이 한 번 더 써진 경우(ABA: 주간 조회가 150 을 읽은 뒤 뽑기 −50 이 떠날 때의 100 으로 되돌림)를 못 가른다.
     @ObservationIgnored package private(set) var rubyWriteSerial = 0
+    /// 〔1.0.24 · F06〕 대결 순위 스위치(`my_account.rank`)를 읽는 곳 — 앱 모델이 잇는다(약참조).
+    @ObservationIgnored package weak var groups: GroupsStore?
 
     package init(sessionStore: MobileSessionStore, realtime: MobileRealtimeRunner) {
         self.sessionStore = sessionStore
@@ -186,4 +188,13 @@ package final class MobileGomokuHost: GomokuStoreHost {
     package func classifyAuthError(_ error: Error) -> AuthErrorDisposition {
         AuthErrorRules.classify(error)
     }
+}
+
+/// 〔1.0.24 · F06 · 대표 #d_jQ7S9XzwRvQy〕 대결 8종(같은 호스트에 붙는다)이 모드와 순위 스위치를 공용 층에서 읽게 한다 — 맥
+/// `WorkTimerStore: DuelGroupGatesSource` 와 같은 규칙. 이 연결이 없으면 대결은 켜는 날 뒤에도 legacy(자유 글 · 순위 범위 없음)로 돈다.
+///  · 모드 = 세션의 `app_bootstrap`(로그아웃이면 legacy — 다음 사람에게 앞사람 모드가 새지 않는다).
+///  · 순위 스위치 = 그룹 화면이 읽어 둔 `my_account.rank`(아직 안 읽었으면 nil — 서버 `need_opt_in` 만 본다).
+extension MobileGomokuHost: DuelGroupGatesSource {
+    package var duelGroupGates: GroupGates { sessionStore.isSignedIn ? GroupGates(bootstrap: sessionStore.bootstrap) : .legacy }
+    package var duelAccountRank: RankVisibility? { sessionStore.isSignedIn ? groups?.rankSwitches : nil }
 }

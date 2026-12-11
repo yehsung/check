@@ -210,6 +210,9 @@ package struct GamesChessAIChrome: Equatable, Sendable {
 ///   1:1 판이 열려 있거나 보낸 신청이 떠 있을 때다(수락되는 순간 1:1 이 로봇 판을 이기므로).
 struct GamesChessAISection: View {
     let store: ChessStore
+    /// 〔1.0.24 얼굴 규칙〕 판 위 내 카드의 착용 캐릭터 · 표정(클로저 — 화면 본문에서 읽어야 근무 표정이 따라 바뀐다).
+    /// 모르면(비로그인 등) id 가 nil 이라 아잉이 선다 — 로그인을 보지 않는 규약(§6 ⑫) 그대로.
+    var me: () -> GamesMeIdentity = { GamesMeIdentity(name: nil, characterID: nil, mood: .plain) }
 
     @State private var isScreenPresented = false
 
@@ -249,7 +252,7 @@ struct GamesChessAISection: View {
         // 판을 통째로 덮어 띄운다 — 탭 막대·로비 위에 서므로 라우팅 표를 건드리지 않는다(다른 레인의 파일이다).
         .fullScreenCover(isPresented: $isScreenPresented) {
             NavigationStack {
-                GamesChessAIScreen(store: store)
+                GamesChessAIScreen(store: store, me: me)
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             GlassCircleButton(systemImage: "xmark", accessibilityLabel: ChessPhoneText.close) {
@@ -268,6 +271,7 @@ struct GamesChessAISection: View {
 /// 판돈 줄·순위·기보 열·무승부 제안·대화는 없다(상대가 사람이 아니고 걸린 루비가 없다).
 struct GamesChessAIScreen: View {
     let store: ChessStore
+    var me: () -> GamesMeIdentity = { GamesMeIdentity(name: nil, characterID: nil, mood: .plain) }
 
     @State private var showsResignConfirm = false
 
@@ -441,10 +445,12 @@ struct GamesChessAIScreen: View {
         let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
         return HStack(spacing: MobileTheme.space3) {
             if isMe {
-                GamesChessAIColorDot(color: color, size: 32)
-                    .frame(width: 44, height: 44)
+                // 로봇 판의 나도 판 위 선수 = 착용 캐릭터 + 돌 배지(오목 AI · 뒤집기 로봇 판과 같다 — 12-06 #d_ZyQZSTg31DEm).
+                let identity = me()
+                CharacterPortrait(id: identity.characterID, mood: identity.mood, size: 44, badge: .stone(isBlack: color == .black))
             } else {
-                CharacterPortrait(id: chrome.opponent?.characterID, mood: .plain, size: 44)
+                CharacterPortrait(id: chrome.opponent?.characterID, mood: .plain, size: 44, badge: .stone(isBlack: color == .black),
+                                  subject: .opponent)
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(isMe ? ChessPhoneText.me : (chrome.opponent?.displayName ?? ChessPhoneText.robotName))

@@ -421,11 +421,16 @@ import Testing
         let callers = try IntegrationContractTests.files(containing: ["blockPeer("], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Games/GamesGomokuChat.swift",
+            "Sources/CheckMobileKit/Groups/GroupChatViews.swift",
             "Sources/CheckMobileKit/Groups/GroupPersonSheet.swift",
             "Sources/CheckMobileKit/Messages/MessagesBlockStore.swift",
             "Sources/CheckMobileKit/Messages/MessagesConversationView.swift",
             "Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift",
         ], "차단을 부르는 파일이 늘었다: \(callers)")
+        // 1.0.24: 그룹 대화방 말풍선 [차단](안드로이드 판 13 과 같은 자리) — 이것도 확인 시트 한 곳만 지난다.
+        let groupChat = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift")
+        #expect(groupChat.contains("MessagesBlockConfirmSheet(") && groupChat.components(separatedBy: "blockPeer(").count - 1 == 1,
+                "그룹 대화방의 차단이 확인 시트 한 곳을 지나지 않는다")
         let feed = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift")
         #expect(feed.contains("MessagesBlockConfirmSheet(") && feed.components(separatedBy: "store.blockPeer(").count - 1 == 1,
                 "지난 확성기의 차단이 확인 시트 한 곳을 지나지 않는다")

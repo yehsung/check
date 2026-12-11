@@ -331,7 +331,7 @@ struct GamesTetrisWatchPanel: View {
                 name: name, lines: value.lines, pending: value.pending))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    CharacterPortrait(id: value.user?.characterID, mood: .plain, size: 22)
+                    CharacterPortrait(id: value.user?.characterID, mood: .plain, size: 22, subject: .player)
                     Text(name)
                         .font(MobileTheme.rowTitle)
                         .foregroundStyle(MobileTheme.label)

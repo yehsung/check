@@ -159,9 +159,10 @@ struct GroupFindView: View {
 
     @State private var query = ""
     @State private var previewRow: GroupPublicRowState?
-    @State private var reportGroupID: String?
-    /// 미리보기 시트의 [이 그룹 신고] — 미리보기가 다 닫힌 뒤 신고 시트를 연다(시트가 닫히는 중에 새 시트를 세우면 뜨지 않는다).
-    @State private var reportAfterPreview: String?
+    /// 〔1.0.24 · B1-6 공개 줄〕 신고 대상 — 이름 보이는 줄은 그룹 신고, 이름 가린 줄은 사진 신고(`GroupsRules.publicReport`).
+    @State private var reportTarget: GroupReportTarget?
+    /// 미리보기 시트의 신고 단추 — 미리보기가 다 닫힌 뒤 신고 시트를 연다(시트가 닫히는 중에 새 시트를 세우면 뜨지 않는다).
+    @State private var reportAfterPreview: GroupReportTarget?
 
     var body: some View {
         let full = !GroupsRules.canAddGroup(count: groups.items.count, max: groups.teamsMax)
@@ -175,11 +176,12 @@ struct GroupFindView: View {
                 } else {
                     InsetGroup {
                         ForEach(Array(groups.publicRows.enumerated()), id: \.element.id) { index, row in
-                            GroupPublicRow(row: row, joinDisabled: full, showsReport: groups.canReport,
+                            let report = GroupsRules.publicReport(row, canReport: groups.canReport, photoOpen: groups.teamPhotoOpen)
+                            GroupPublicRow(row: row, joinDisabled: full, report: report, reportLabel: reportLabel(row, report),
                                            isLast: index == groups.publicRows.count - 1,
                                            onOpen: { previewRow = row },
                                            onJoin: { join(row) },
-                                           onReport: { reportGroupID = row.id })
+                                           onReport: { reportTarget = Self.target(row, report) })
                             .onAppear {
                                 if index == groups.publicRows.count - 1 { Task { await groups.loadMorePublic() } }
                             }
@@ -202,17 +204,19 @@ struct GroupFindView: View {
             await groups.loadPublic(query: query)
         }
         .sheet(item: $previewRow, onDismiss: {
-            if let id = reportAfterPreview {
+            if let target = reportAfterPreview {
                 reportAfterPreview = nil
-                reportGroupID = id
+                reportTarget = target
             }
         }) { row in
+            let report = GroupsRules.publicReport(row, canReport: groups.canReport, photoOpen: groups.teamPhotoOpen)
             GroupPublicPreviewSheet(groups: groups, row: row, now: now, onOpenGroup: { id in
                 router.push(GroupDestination.home(groupID: id), on: router.selectedTab)
-            }, onReport: { reportAfterPreview = row.id })
+            }, onReport: report == nil ? nil : { reportAfterPreview = Self.target(row, report) },
+               reportTitle: report == .photoOnly ? GroupsText.reportPhotoFlag : GroupsText.reportGroup)
         }
-        .sheet(isPresented: Binding(get: { reportGroupID != nil }, set: { if !$0 { reportGroupID = nil } })) {
-            if let id = reportGroupID { GroupReportSheet(groups: groups, target: .group(groupID: id)) }
+        .sheet(isPresented: Binding(get: { reportTarget != nil }, set: { if !$0 { reportTarget = nil } })) {
+            if let reportTarget { GroupReportSheet(groups: groups, target: reportTarget) }
         }
         .groupToast(groups)
     }
@@ -238,6 +242,19 @@ struct GroupFindView: View {
         }
     }
 
+    /// 깃발 읽는 말: 사진만이면 "그룹 사진 신고", 첫 걸음에서 고를 줄이면 "그룹 신고", 그 밖은 지금 "이 그룹 신고"(계약 §8-2-3).
+    private func reportLabel(_ row: GroupPublicRowState, _ report: GroupLeagueReport?) -> String {
+        switch report {
+        case .photoOnly?: return GroupsText.reportPhotoFlag
+        case .group?: return groups.reportChoices(row.id).count > 1 ? GroupsText.reportGroupFlag : GroupsText.reportGroup
+        case nil: return GroupsText.reportGroup
+        }
+    }
+
+    private static func target(_ row: GroupPublicRowState, _ report: GroupLeagueReport?) -> GroupReportTarget {
+        report == .photoOnly ? .groupPhoto(groupID: row.id) : .group(groupID: row.id)
+    }
+
     private func join(_ row: GroupPublicRowState) {
         Task {
             if let id = await groups.joinPublic(row, now: now()) {
@@ -251,7 +268,9 @@ struct GroupFindView: View {
 private struct GroupPublicRow: View {
     let row: GroupPublicRowState
     let joinDisabled: Bool
-    let showsReport: Bool
+    /// 〔1.0.24〕 깃발 갈래(nil = 깃발 없음 — 내 그룹 줄 · 이름 가린 줄에 사진 없음 · 신고 문 닫힘).
+    let report: GroupLeagueReport?
+    let reportLabel: String
     let isLast: Bool
     let onOpen: () -> Void
     let onJoin: () -> Void
@@ -276,10 +295,10 @@ private struct GroupPublicRow: View {
             }
             .buttonStyle(.plain)
             trailing
-            if showsReport {
+            if report != nil {
                 Button(action: onReport) { Image(systemName: "flag").font(.footnote).foregroundStyle(MobileTheme.label3) }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(GroupsText.reportGroup)
+                    .accessibilityLabel(reportLabel)
             }
         }
     }
@@ -309,6 +328,8 @@ struct GroupPublicPreviewSheet: View {
     var onReport: (() -> Void)?
     /// 초대 링크로 왔으면 그 코드로 들어간다(`team_join(code)`). nil 이면 공개 목록 들어가기(`team_join_public`).
     var code: String?
+    /// 〔1.0.24〕 신고 단추 글자 — 이름 가린 줄이면 "그룹 사진 신고"(계약 §8-5-3).
+    var reportTitle: String = GroupsText.reportGroup
 
     @State private var isSending = false
     @Environment(\.dismiss) private var dismiss
@@ -333,7 +354,7 @@ struct GroupPublicPreviewSheet: View {
                 InlineNotice(text: GroupsText.previewNotice, kind: .info)
                 actions(current)
                 if let onReport, groups.canReport {
-                    Button(GroupsText.reportGroup) { dismiss(); onReport() }
+                    Button(reportTitle) { dismiss(); onReport() }
                         .font(.footnote).foregroundStyle(MobileTheme.label2)
                         .frame(maxWidth: .infinity)
                 }
@@ -446,6 +467,8 @@ struct GroupReportSheet: View {
     @State private var reason: ContentReportReason?
     @State private var detail = ""
     @State private var isSending = false
+    /// 〔1.0.24 · 그룹 사진 B1-4〕 첫 걸음 '무엇을 신고할까요?'에서 고른 것(그룹 신고에 [그룹 이름][그룹 사진]이 둘 다 설 때만).
+    @State private var picked: GroupReportChoice?
     /// 처음 높이. 프로필에서 열 때는 꽉 — 작은 폰(SE) 반쯤 높이에선 [신고하고 차단] 아래가 잘린다(프로필 검토 1차).
     @State private var detent: PresentationDetent
     @Environment(\.dismiss) private var dismiss
@@ -461,9 +484,62 @@ struct GroupReportSheet: View {
     }
 
     var body: some View {
+        GroupSheetChrome(title: title, closeDisabled: isSending) {
+            if let resolved {
+                reasons(resolved)
+            } else {
+                pickStep
+            }
+        }
+        .presentationDetents([.medium, .large], selection: $detent)
+        // 보내는 중엔 끌어 내려 닫지 못한다 — 실패 문구가 아래 화면에 가려지지 않게(사진 미리 보기와 같은 규약, 프로필 검토 R-2).
+        .interactiveDismissDisabled(isSending)
+        .groupToast(groups)
+        #if DEBUG
+        .onAppear {
+            // 캡처용(`-AingCheckDemoReportReason other`) — '기타' 입력칸까지 연 모양을 본다. 데모는 DEBUG 에만 있다(검토 꼭-1).
+            if MobileDemoGroups.reportReason() == "other" { reason = .other }
+        }
+        #endif
+    }
+
+    /// 실제로 보낼 대상. 그룹 신고(`.group`)는 고를 수 있는 것(`GroupsStore.reportChoices` — 그룹장 · `photo_mine` · 사진 문)에 따라
+    /// 이름 · 사진으로 바로 가거나, 둘 다 서면 첫 걸음에서 고를 때까지 nil.
+    private var resolved: GroupReportTarget? {
+        guard case .group(let id) = target else { return target }
+        if let picked { return picked == .photo ? .groupPhoto(groupID: id) : target }
+        let choices = groups.reportChoices(id)
+        if choices.count > 1 { return nil }
+        return choices == [.photo] ? .groupPhoto(groupID: id) : target
+    }
+
+    /// 첫 걸음 — [그룹 이름] [그룹 사진](계약 §8-2-3 '신고 고르기').
+    private var pickStep: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            InsetGroup {
+                pickRow(GroupsText.reportPickName, .name, isLast: false)
+                pickRow(GroupsText.reportPickPhoto, .photo, isLast: true)
+            }
+        }
+    }
+
+    private func pickRow(_ text: String, _ choice: GroupReportChoice, isLast: Bool) -> some View {
+        Button {
+            picked = choice
+        } label: {
+            GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding)) {
+                Text(text).font(.body).foregroundStyle(MobileTheme.label)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func reasons(_ resolved: GroupReportTarget) -> some View {
         let overflow = !ContentReportDetail.isWithinLimit(detail)
-        GroupSheetChrome(title: title) {
-            VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
                 InsetGroup {
                     ForEach(Array(ContentReportReason.allCases.enumerated()), id: \.element) { index, item in
                         Button {
@@ -498,7 +574,7 @@ struct GroupReportSheet: View {
                     guard let reason else { return }
                     isSending = true
                     Task {
-                        let sent = await groups.report(target, reason: reason, detail: reason == .other ? detail : nil)
+                        let sent = await groups.report(resolved, reason: reason, detail: reason == .other ? detail : nil)
                         isSending = false
                         if sent {
                             dismiss()
@@ -509,24 +585,15 @@ struct GroupReportSheet: View {
                 .buttonStyle(AingButtonStyle(.destructive, size: .lg, fillsWidth: true))
                 .disabled(reason == nil || isSending || (reason == .other && overflow))
             }
-        }
-        .presentationDetents([.medium, .large], selection: $detent)
-        // 보내는 중엔 끌어 내려 닫지 못한다 — 실패 문구가 아래 화면에 가려지지 않게(사진 미리 보기와 같은 규약, 프로필 검토 R-2).
-        .interactiveDismissDisabled(isSending)
-        .groupToast(groups)
-        #if DEBUG
-        .onAppear {
-            // 캡처용(`-AingCheckDemoReportReason other`) — '기타' 입력칸까지 연 모양을 본다. 데모는 DEBUG 에만 있다(검토 꼭-1).
-            if MobileDemoGroups.reportReason() == "other" { reason = .other }
-        }
-        #endif
     }
 
     private var title: String {
-        switch target {
-        case .group: return GroupsText.reportGroupTitle
-        case .chatMessage: return GroupsText.reportMessageTitle
-        case .profile: return GroupsText.reportProfileTitle(personName ?? "")
+        switch resolved {
+        case nil: return GroupsText.reportWhichTitle
+        case .group?: return GroupsText.reportGroupTitle
+        case .groupPhoto?: return GroupsText.reportPhotoTitle
+        case .chatMessage?: return GroupsText.reportMessageTitle
+        case .profile?: return GroupsText.reportProfileTitle(personName ?? "")
         }
     }
 }

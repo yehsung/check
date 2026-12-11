@@ -1,0 +1,18 @@
+{
+  "__note": [
+    "ruby_ledger_page(p_before_id, p_limit) — 〔폰 1.0.24 · A02〕 계약 .claude/feature-survey-1206/server/A02-ruby-ledger-page-contract.md.",
+    "데모 시계 2026-09-17 14:05 KST — 오늘 · 어제 · 9월 14일 월요일 세 묶음. 첫 쪽만(next_before_id null → '처음 내역까지 다 봤어요')."
+  ],
+  "status": "ok",
+  "balance": 120,
+  "items": [
+    {"id": 14400, "at": "2026-09-17T04:54:42.123+00:00", "kst_day": "2026-09-17", "delta": -4, "balance_after": 120, "kind": "ultra", "game": null, "label": "울트라 사기", "extra": {"count": 1}},
+    {"id": 14390, "at": "2026-09-17T03:10:00+00:00", "kst_day": "2026-09-17", "delta": 30, "balance_after": 124, "kind": "work_mission", "game": null, "label": "근무 3시간 미션", "extra": {"hours": 3, "lap": 1}},
+    {"id": 14371, "at": "2026-09-16T11:00:00+00:00", "kst_day": "2026-09-16", "delta": 8, "balance_after": 94, "kind": "duel_prize", "game": "gomoku", "label": "1:1 오목 상금", "extra": {"stake": 5, "gross": 10, "fee": 2}},
+    {"id": 14370, "at": "2026-09-16T10:40:00+00:00", "kst_day": "2026-09-16", "delta": -5, "balance_after": 86, "kind": "duel_stake", "game": "gomoku", "label": "1:1 오목 판돈", "extra": {"stake": 5}},
+    {"id": 14301, "at": "2026-09-16T01:20:00+00:00", "kst_day": "2026-09-16", "delta": -30, "balance_after": 91, "kind": "megaphone", "game": null, "label": "확성기", "extra": {"recipients": 46}},
+    {"id": 14250, "at": "2026-09-14T09:00:00+00:00", "kst_day": "2026-09-14", "delta": 20, "balance_after": 121, "kind": "minigame_prize", "game": "flappy", "label": "플래피 아잉 1등 상금", "extra": {"rank": 1, "day": "2026-09-13"}},
+    {"id": 14200, "at": "2026-09-14T00:30:00+00:00", "kst_day": "2026-09-14", "delta": -50, "balance_after": 101, "kind": "gacha", "game": null, "label": "뽑기", "extra": {"character": "aing_gold", "duplicate": false}}
+  ],
+  "next_before_id": null
+}

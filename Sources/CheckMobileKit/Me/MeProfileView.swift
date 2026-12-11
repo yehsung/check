@@ -4,8 +4,9 @@ import PhotosUI
 import SwiftUI
 
 /// 프로필 편집: 사진(PhotosPicker → 256px JPEG → 업로드) · 별명(12자 · 7일 쿨타임).
-/// 채운 버튼은 [저장] 하나 — 드물게 쓰는 [사진 바꾸기]는 틴트(w14 비평 28). 사진·별명은 다른 사람에게 보이는 모습이고(사진이 없으면
-/// 그 자리에 착용 캐릭터 — 위 아바타도 같은 규칙으로 그린다), 내 화면에는 착용 캐릭터가 선다는 것을 아래 카드가 밝힌다(무엇이 '나'로 쓰이는지).
+/// 채운 버튼은 [저장] 하나 — 드물게 쓰는 [사진 바꾸기]는 틴트(w14 비평 28). 사진은 목록·순위·대화의 줄 얼굴이고(나도 · 사진이 없으면
+/// 착용 캐릭터 — 위 아바타도 같은 규칙으로 그린다), 크게 보이는 무대(지금 카드 · 나 탭 · 프로필 위 · 게임 판)에는 착용 캐릭터가 선다는 것을
+/// 아래 카드가 밝힌다(12-06 #d_ZyQZSTg31DEm).
 struct MeProfileView: View {
     let store: MeStore
     @State private var pickerItem: PhotosPickerItem?
@@ -171,7 +172,7 @@ struct MeProfileView: View {
         }
     }
 
-    /// 내 화면에 서는 것은 착용 캐릭터 — 초상 + 한 줄 + [캐릭터 바꾸기] 행.
+    /// 무대에 서는 것은 착용 캐릭터 — 초상 + 한 줄 + [캐릭터 바꾸기] 행.
     private var characterRoleCard: some View {
         Button {
             store.context.router.push(MeDestination.characters, on: .me)

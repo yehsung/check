@@ -397,7 +397,8 @@ private struct GamesGomokuOpponentRow: View {
     }
 
     private var avatar: some View {
-        PersonAvatar(name: user.displayName, colorSeed: user.id, status: user.presence, url: user.avatarLink, userID: user.id, size: 36)
+        PersonAvatar(name: user.displayName, colorSeed: user.id, status: user.presence, url: user.avatarLink, userID: user.id, size: 36,
+                     characterHint: user.characterID)
     }
 
     private var info: some View {
@@ -443,7 +444,7 @@ struct GamesGomokuInviteCard: View {
             let header = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
             header {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id, status: invite.peer.presence,
-                             url: invite.peer.avatarLink, userID: invite.peer.id, size: 44)
+                             url: invite.peer.avatarLink, userID: invite.peer.id, size: 44, characterHint: invite.peer.characterID)
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(GomokuPhoneText.incomingTitle(name: invite.peer.displayName),
                                center: CenterLabel.serverValue(forDisplay: invite.peer.center))
@@ -528,7 +529,7 @@ struct GamesGomokuOutgoingRow: View {
 
     private var avatar: some View {
         PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id, status: invite.peer.presence,
-                     url: invite.peer.avatarLink, userID: invite.peer.id, size: 36)
+                     url: invite.peer.avatarLink, userID: invite.peer.id, size: 36, characterHint: invite.peer.characterID)
     }
 
     private var texts: some View {

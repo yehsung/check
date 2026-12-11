@@ -408,7 +408,7 @@ private struct GamesGomokuWatchPlayerRow: View {
             // 표정은 **늘 `.plain`**(상태 없음 — 링도 발광도 없다). 0.3.41 은 `user?.mood` 를 읽었는데 그 값은
             // `isWorking ? .working : .off`(`GamesComponents.swift`)라, 관전 응답에 `is_working` 키가 없는 탓에
             // 전원 근무 표정(웃음 + 초록 링 + 발광)이 됐다. 근무 상태를 모르는 자리에서 링은 상태 점과 같은 단정이다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
             VStack(alignment: .leading, spacing: 1) {
                 // `??` 로는 이름을 못 접는다: 코어 경계 `peerUser` 가 이름을 모를 때 nil 이 아니라 **빈 문자열**을
                 // 넣으므로(`displayName ?? ""`), 서버가 이름을 안 실은 판은 "—" 대신 이름 줄이 통째로 비었다.

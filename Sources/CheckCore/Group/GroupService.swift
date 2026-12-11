@@ -235,6 +235,16 @@ extension SupabaseWorkService {
     package func fetchGroupChatUnread(accessToken: String) async throws -> GroupChatUnreadList? {
         try await optionalRPC("team_chat_unread", body: EmptyRPCBody(), accessToken: accessToken)
     }
+
+    /// 〔12-06 A46〕 그룹장 · 부그룹장 가리기 · 다시 보이기(`team_chat_hide`). nil = 이 서버에 함수가 없음(되돌림 — 메뉴를 닫는다).
+    package func hideGroupChatMessage(accessToken: String, teamID: String, messageID: Int64, hidden: Bool) async throws -> GroupChatHideResponse? {
+        try await optionalRPC("team_chat_hide", body: TeamChatHideRequest(pTeamId: teamID, pMessageId: messageID, pHidden: hidden), accessToken: accessToken)
+    }
+
+    /// 〔12-06 A46〕 받아 둔 글 다시 읽기(`team_chat_items` — 실시간 `team_chat_update` 뒤 · 다시 보이기 뒤). id 는 부르는 쪽이 100개 안으로 줄인다.
+    package func fetchGroupChatItems(accessToken: String, teamID: String, ids: [Int64]) async throws -> GroupChatItemsResponse? {
+        try await optionalRPC("team_chat_items", body: TeamChatItemsRequest(pTeamId: teamID, pIds: ids), accessToken: accessToken)
+    }
 }
 
 /// 인자 없는 RPC 본문 `{}`.

@@ -75,6 +75,9 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     package var photoMine: Bool?
     /// 소마 그룹인가(계약 §8-6 · 키 `is_soma` — 디코드만, 화면에서 쓰는 곳 없음).
     package var isSoma: Bool?
+    /// 〔1.0.24 · F25〕 운영자가 이름을 가렸다(`team__mine_row` `name_hidden` — 그룹원에게는 이름을 그대로 주고 이 깃발만 켠다).
+    /// 그룹 밖(목록 · 리그 · 초대 미리보기)에서는 이름이 null 이다. 그룹장이 이름을 바꿔도 풀리지 않는다(운영자만 푼다).
+    package var nameHidden: Bool?
 
     package var id: String { teamId }
 

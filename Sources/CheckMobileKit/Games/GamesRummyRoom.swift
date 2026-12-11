@@ -117,8 +117,9 @@ struct GamesRummyRoomView: View {
     private var chairs: [RummyTableChair] {
         let me = GamesMeIdentity.current(store.context)
         let myID = store.context.session.session.flatMap { UUID(uuidString: $0.userID) }
+        // 판을 시작하기 전 대기방 의자는 줄 얼굴(J1 · 12-06 #d_ZyQZSTg31DEm) — 방을 만들기 전 내 의자도 내 사진(나 탭이 아는 값), 없으면 캐릭터.
         return GamesRummySeating.chairs(room: room, myUserID: myID, myName: me.name ?? GamesRummyText.me,
-                                        myAvatarURL: nil, myCharacter: me.characterID)
+                                        myAvatarURL: store.context.links.me?.avatarURL?.absoluteString, myCharacter: me.characterID)
     }
 
     var body: some View {

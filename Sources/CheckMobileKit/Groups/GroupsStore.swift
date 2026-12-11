@@ -50,6 +50,13 @@ package enum GroupWrite: Equatable, Sendable {
     case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?)
     /// `team_chat_mark_read(p_team_id, p_up_to)`.
     case chatMarkRead(groupID: String, upTo: Int64)
+    /// 〔1.0.24 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — 그룹장 · 부그룹장 가리기(true) · 다시 보이기(false).
+    case chatHide(groupID: String, messageID: Int64, hidden: Bool)
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
+    /// 세대 검사와 다시 하기 규칙이 `GroupsSync` 한 곳에 있다). `jpeg` 는 384×384 결과(≤ 480KB).
+    case setGroupPhoto(groupID: String, jpeg: Data)
+    /// `team_remove_photo`(첫 글자 표지로). 파일은 앱이 지우지 않는다(청소가 지움).
+    case removeGroupPhoto(groupID: String)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
     case create(GroupCreateDraft, requestID: String)
     /// `report_target(p_kind, p_reason, p_target_user, p_ref, p_team_id, p_detail)`(계약 §13-6 J).
@@ -64,6 +71,31 @@ package enum GroupRead: Equatable, Sendable {
     case preview(code: String)
     /// `team_chat_page(p_team_id, p_before)` — 최근 쪽(before nil) 또는 그 글 앞.
     case chatPage(groupID: String, before: Int64?)
+    /// 〔1.0.24 · A46〕 `team_chat_items(p_team_id, p_ids)` — 받아 둔 글 다시 읽기(가림 · 반응이 바뀜). id 는 100개까지.
+    case chatItems(groupID: String, ids: [Int64])
+}
+
+/// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답(`team_chat_hide` 상태값을 화면 말로).
+package enum GroupChatHideOutcome: Equatable, Sendable {
+    /// 됐다(이미 그 상태였어도) — 지금 가려졌나 · 가린 이(가려졌을 때).
+    case done(hidden: Bool, kind: GroupChatHiddenKind?)
+    /// 그룹장 · 부그룹장이 아님 · 부그룹장이 그룹장 글.
+    case forbidden
+    /// 가리기: 운영자가 문제없다고 푼 글.
+    case adminDecided
+    /// 다시 보이기: 운영자가 가린 글.
+    case adminHidden
+    /// 그 그룹 글이 아님 · 30일이 지났다.
+    case notFound
+    case suspended
+    /// 서버에 함수가 없다(되돌림) 또는 그룹 모드가 아니다 — 메뉴를 닫는다.
+    case unavailable
+    case failed
+}
+
+/// 〔1.0.24 · F07〕 글이 없는 대화방 가운데 줄(`GroupsStore.roomFirstState`).
+package enum GroupRoomFirstState: Equatable, Sendable {
+    case loading, failed, empty, shown
 }
 
 package enum GroupReadResult: Equatable, Sendable {
@@ -71,6 +103,8 @@ package enum GroupReadResult: Equatable, Sendable {
     case preview(GroupPreviewOutcome)
     /// 오래된 → 새 순 글 · 더 앞 글이 있나.
     case chatPage([GroupChatMessageState], hasMore: Bool)
+    /// 〔1.0.24 · A46〕 다시 읽은 글(물은 id 가운데 서버가 돌려준 것) · 물은 id(돌려주지 않은 id = 더는 보이지 않는 글).
+    case chatItems([GroupChatMessageState], requested: [Int64])
     case failed
 }
 
@@ -97,6 +131,10 @@ package enum GroupWriteResult: Equatable, Sendable {
     case create(GroupCreateOutcome)
     /// 대화방 글이 들어갔다(서버 글 id · 시각).
     case chatSent(messageID: Int64, at: Date?)
+    /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답.
+    case chatHide(GroupChatHideOutcome)
+    /// 〔1.0.24〕 그룹 사진 바꾸기 · 지우기 답.
+    case groupPhoto(GroupPhotoOutcome)
     /// 대화방 사진을 서버가 받지 않았다(G10 `invalid_photo` 사유 · 올리기 거절) — 띄울 한 줄 · 같은 사진을 새 이름으로 다시 보낼지.
     case photoRefused(notice: String, renewID: Bool)
     /// 신고 하루 상한(서버 10건 · rate_limit)에 걸렸다.
@@ -162,6 +200,16 @@ package final class GroupsStore {
     package private(set) var createAbility: GroupCreateAbility = .allowed
     /// 그룹 화면들이 함께 띄우는 짧은 안내(나가기 · 저장 실패 · 승인 …). 띄운 쪽이 2초 뒤 지운다.
     package var toast: String?
+    /// 〔1.0.24 · B43〕 내 그룹이 목록에서 빠졌다 — 내보내짐 '‘주말 스터디’ 그룹에서 나가게 됐어요' · 해산 '… 그룹이 해산됐어요'.
+    /// 그룹 화면 안내(`toast`)와 따로 둔다: 그룹 화면은 그 순간 닫히므로 탭 막대 위 덮개(`GroupDepartureNoticeOverlay`)가 어느 화면에서든 한 번 그린다.
+    package var departureNotice: String?
+    /// 〔1.0.24 · B43〕 내가 이 기기에서 나가기 · 해산한 그룹 — 목록에서 빠져도 위 한 줄을 띄우지 않는다(`leftToast` · `disbandedToast` 가 이미 말했다).
+    @ObservationIgnored private var selfDepartedIDs: Set<String> = []
+
+    /// 〔1.0.24 · B43〕 목록에서 빠진 그룹이 내가 이 기기에서 나간 · 해산한 것이면 true(한 번 쓰면 지운다 — 다시 들었다 빠지면 그때는 남의 일이다).
+    package func consumeSelfDeparture(_ groupID: String) -> Bool {
+        selfDepartedIDs.remove(groupID) != nil
+    }
     /// 쓰기 → 서버. 11-28 CheckCore 그룹 서비스를 합칠 때 앱 모델이 잇는다. nil 이면 데모 — 서버 없이 바로 성공으로 본다
     /// (켜는 날 문 `groups_ui` 는 넘김 전엔 닫혀 있어 운영 앱이 이 갈래를 타지 않는다).
     @ObservationIgnored package var writeCall: ((GroupWrite) async -> GroupWriteResult)?
@@ -175,6 +223,9 @@ package final class GroupsStore {
     package private(set) var roomOlderLoading: Set<String> = []
     /// 앞 글 받기가 실패한 방 — 저절로 다시 부르지 않는다(맨 위 [다시 시도]를 사람이 누를 때만).
     package private(set) var roomOlderFailed: Set<String> = []
+    /// 〔1.0.24 · F07〕 첫 쪽(최근 글)을 아직 한 번도 못 받았는데 받기가 실패한 방 — '아직 글이 없어요' 대신 실패 줄 + [다시 시도].
+    /// 한 번이라도 받은 방은 넣지 않는다(받아 둔 글을 그대로 보인다).
+    package private(set) var roomFirstFailed: Set<String> = []
     // 대화방 사진(MS-02 · 명세 쓰기 칸 — `GroupChatPhotos.swift`).
     /// 사진 그림 캐시(메모리만 · 경로가 열쇠 · 계정이 바뀌면 비움 — 1:1 사진과 같은 부품).
     @ObservationIgnored package let photoImages = MessagesPhotoImageCache()
@@ -189,10 +240,28 @@ package final class GroupsStore {
     @ObservationIgnored var photoPrepareToken = 0
     /// 신고 함수가 있나(`report_target` — 없으면 깃발 · 신고 단추를 숨긴다, 명세 7-3).
     package var canReport = false
+    /// 〔1.0.24 · 대표 #d_CJxxRfAyalfw〕 그룹 대화방 말풍선 꾸밈 폭. **이번 실행에 받은 이 계정의 `app_bootstrap`** 이 group ∧ `chat_group_format == true`
+    /// 일 때만 `.full`(굵게 · 제목) — 디스크에 두지 않는다(지난 실행의 '켬'이 남지 않게). 읽기 실패는 값을 건드리지 않는다(켬 유지) · 로그아웃이면 `reset()` 이
+    /// 링크만으로. 계약 `.claude/chat-asks-1206/server/MARKDOWN-SWITCH-contract.md` · 안드로이드 판 13(5eea33ff)과 같은 표.
+    package var chatFormat: ChatMarkdownFormat = .linksOnly
     /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat` — 안드로이드 판 10 과 같은 판정). 열려야 나 탭 설정에 '그룹 대화방' 알림 줄이 선다.
     package var teamChatOpen = false
     /// 확성기를 그룹 단위로 다루는가(group 모드 + 그룹 화면 문 — 맥 `megaphoneUsesGroups` 와 같은 술어). 메시지 탭 확성기 작성 · 지난 확성기가 읽는다.
     package var megaphoneByGroup = false
+    /// 〔1.0.24 · A46〕 대화방 [가리기] 문 — 대화방 문 ∧ `features.team_chat_hide`(이번 실행의 부트). 누구에게 보일지는 `GroupsRules.canHideMessage`.
+    package var chatHideOpen = false
+    /// 〔1.0.24 · A46〕 서버가 `team_chat_hide` 를 모른다(404 — 되돌림) · 그룹 모드가 아니라고 했다 — 이번 로그인 동안 메뉴를 닫는다.
+    package private(set) var chatHideClosed = false
+    /// 〔1.0.24 · A46〕 가리기 · 다시 보이기가 날아가는 글(같은 글을 겹쳐 보내지 않는다).
+    package private(set) var hidingMessageIDs: Set<Int64> = []
+    /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
+    package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(`groups_ui ∧ features.team_photo` — 이번 실행의 부트). 보기에는 문이 없다.
+    /// 서버가 함수를 모르거나 `not_enabled` 면 이번 로그인 동안 닫는다(입구 숨김).
+    package var teamPhotoOpen = false
+    /// 올리는 중 · 지우는 중인 그룹(단추를 끄고 진행 글을 보인다 · 겹쳐 보내지 않는다).
+    package private(set) var photoUploadingIDs: Set<String> = []
+    package private(set) var photoRemovingIDs: Set<String> = []
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -508,9 +577,105 @@ package final class GroupsStore {
     /// 방을 열 때 · 신호가 왔을 때 최근 쪽을 읽고 읽음으로 둔다. 읽기 함수가 없으면(데모) 하지 않는다.
     package func loadRoom(_ groupID: String, markRead: Bool) async {
         guard let readCall else { return }
-        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else { return }
+        roomFirstFailed.remove(groupID)
+        guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else {
+            // 〔1.0.24 · F07〕 아직 한 번도 못 받은 방만 실패로 적는다 — 받아 둔 글이 있으면 그대로 둔다(신호 · 푸시로 다시 읽다 실패한 경우).
+            if roomMessages[groupID] == nil { roomFirstFailed.insert(groupID) }
+            return
+        }
         applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: false)
         if markRead { markRoomRead(groupID) }
+    }
+
+    // MARK: 〔1.0.24 · A46〕 그룹장 · 부그룹장 가리기
+
+    /// 보낸 사람의 이 그룹 역할(받아 둔 현황에서 — 모르면 nil). 부그룹장이 그룹장 글에 [가리기]를 세우지 않으려고 쓴다.
+    package func senderRole(_ groupID: String, _ message: GroupChatMessageState) -> GroupRole? {
+        guard let sender = message.senderID else { return nil }
+        return boardMember(groupID, userID: sender)?.role
+    }
+
+    package func canHide(_ groupID: String, _ message: GroupChatMessageState) -> Bool {
+        GroupsRules.canHideMessage(message, hideOpen: hideMenuOpen, card: cards[groupID], senderRole: senderRole(groupID, message))
+    }
+
+    package func canUnhide(_ groupID: String, _ message: GroupChatMessageState) -> Bool {
+        GroupsRules.canUnhideMessage(message, hideOpen: hideMenuOpen, card: cards[groupID], senderRole: senderRole(groupID, message))
+    }
+
+    /// 가리기(`hidden` true) · 다시 보이기(false) — 확인 창 뒤. 됐으면 true.
+    /// 가렸으면 그 자리를 곧바로 자리표로(서버가 말한 가린 이대로), 다시 보이게 했으면 그 글을 `team_chat_items` 로 다시 받는다(본문은 서버만 안다).
+    /// 운영자가 가린 글이었으면(`admin_hidden`) 자리표를 운영자 가림으로 고친다(메뉴가 사라진다). 함수가 없으면 메뉴를 닫는다.
+    @discardableResult
+    package func setMessageHidden(_ groupID: String, messageID: Int64, hidden: Bool) async -> Bool {
+        guard writeCall != nil, messageID > 0, !hidingMessageIDs.contains(messageID) else { return false }
+        hidingMessageIDs.insert(messageID)
+        let result = await perform(.chatHide(groupID: groupID, messageID: messageID, hidden: hidden))
+        hidingMessageIDs.remove(messageID)
+        let outcome: GroupChatHideOutcome
+        if case .chatHide(let answer) = result { outcome = answer } else { outcome = .failed }
+        toast = GroupsRules.hideText(outcome, hiding: hidden)
+        switch outcome {
+        case .done(let nowHidden, let kind):
+            if nowHidden {
+                replaceKind(groupID, messageID, with: kind == .leader ? .hiddenByLeader : .hiddenByOperator)
+            } else {
+                await reloadItems(groupID, ids: [messageID])
+            }
+            return true
+        case .adminHidden:
+            replaceKind(groupID, messageID, with: .hiddenByOperator)
+        case .unavailable:
+            chatHideClosed = true
+        default:
+            break
+        }
+        return false
+    }
+
+    /// 받아 둔 글을 다시 읽어 그 자리를 서버 값으로 바꾼다(가림 · 반응이 바뀜 — 실시간 `team_chat_update` · 다시 보이기 뒤).
+    /// 서버가 돌려주지 않은 id 는 더는 보이지 않는 글이라 뺀다. 아직 안 닿은 내 글(음수 id)은 건드리지 않는다. 실패면 그대로 둔다.
+    package func reloadItems(_ groupID: String, ids: [Int64]) async {
+        guard let readCall else { return }
+        let asked = Self.itemIDs(ids)
+        guard !asked.isEmpty, case .chatItems(let fresh, let requested) = await readCall(.chatItems(groupID: groupID, ids: asked)) else { return }
+        applyRoomItems(groupID, items: fresh, requested: requested)
+    }
+
+    /// 보고 있는 방의 받아 둔 서버 글 가운데 가장 새 100개를 다시 읽는다(계약 §2-4).
+    package func reloadLoadedItems(_ groupID: String) async {
+        guard let list = roomMessages[groupID] else { return }
+        await reloadItems(groupID, ids: list.map(\.id))
+    }
+
+    /// 서버에 물을 id — 서버 글(양수)만 · 겹침 없이 · 가장 새 것부터 100개.
+    package static func itemIDs(_ ids: [Int64]) -> [Int64] {
+        Array(Set(ids.filter { $0 > 0 }).sorted(by: >).prefix(GroupChatItemsResponse.maxIDs))
+    }
+
+    /// 다시 읽은 글을 제자리에 넣는다(차례는 그대로). 물은 id 가운데 돌아오지 않은 것은 뺀다.
+    package func applyRoomItems(_ groupID: String, items: [GroupChatMessageState], requested: [Int64]) {
+        guard let list = roomMessages[groupID] else { return }
+        let fresh = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let asked = Set(requested)
+        roomMessages[groupID] = list.compactMap { message in
+            guard message.id > 0, asked.contains(message.id) else { return message }
+            return fresh[message.id]
+        }
+    }
+
+    private func replaceKind(_ groupID: String, _ messageID: Int64, with kind: GroupChatMessageState.Kind) {
+        guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == messageID }) else { return }
+        roomMessages[groupID]?[index].kind = kind
+    }
+
+    /// 〔1.0.24 · F07〕 글이 없을 때 방 가운데에 무엇을 세우나 — 받는 중(처음) · 실패([다시 시도]) · 정말 빈 방('아직 글이 없어요').
+    /// 글이 하나라도 있으면(보내는 중인 내 글 포함) `.shown`. 읽기 함수가 없으면(데모) 받는 중으로 남지 않게 빈 방으로 본다.
+    package func roomFirstState(_ groupID: String) -> GroupRoomFirstState {
+        if let list = roomMessages[groupID], !list.isEmpty { return .shown }
+        if roomFirstFailed.contains(groupID) { return .failed }
+        if readCall != nil, roomMessages[groupID] == nil { return .loading }
+        return .empty
     }
 
     /// 위로 올려 앞 글 더 읽기(저절로 · [다시 시도] 공통). 한 방에 한 번만 날아간다 — 받는 중이면 아무것도 안 한다.
@@ -556,9 +721,17 @@ package final class GroupsStore {
         roomMessages = [:]
         roomOlderLoading = []
         roomOlderFailed = []
+        roomFirstFailed = []
         isVisible = false
         teamChatOpen = false
+        chatFormat = .linksOnly
         megaphoneByGroup = false
+        chatHideOpen = false
+        chatHideClosed = false
+        hidingMessageIDs = []
+        teamPhotoOpen = false
+        photoUploadingIDs = []
+        photoRemovingIDs = []
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0
@@ -598,6 +771,8 @@ package final class GroupsStore {
         teamsMax = 5
         createAbility = .allowed
         toast = nil
+        departureNotice = nil
+        selfDepartedIDs = []
         defaults?.removeObject(forKey: Self.selectedKey)
         defaults?.removeObject(forKey: Self.rankingsAllKey)
     }
@@ -608,6 +783,17 @@ package final class GroupsStore {
     package var rankingScope: GroupRankingScope {
         guard !rankingsShowsAll, let id = selectedID else { return .all }
         return .group(id)
+    }
+
+    /// 〔1.0.24 · F03 · 대표 #d_KHHsREmO0EVL 추천 11가지 · 판 나누기 #d_yqxZzEGZ7LPn〕 토큰 · 미니게임 순위(순위 탭 · 게임 탭)가 싣는 범위 — 칩이 [전체]면 전체,
+    /// 그룹이면 그 그룹(맥 `rankArguments`). 그룹 화면이 안 보이면(legacy) 범위를 싣지 않는다(지금 바이트).
+    /// 예전엔 늘 범위 없이 불러 [전체]를 골라도 · 그룹을 골라도 '내 그룹 전부를 합친' 순위가 나왔다.
+    package var rankArguments: GroupRankArguments {
+        guard isVisible else { return .none }
+        switch rankingScope {
+        case .all: return GroupRankArguments(scope: .global, teamID: nil)
+        case .group(let id): return GroupRankArguments(scope: .group, teamID: id)
+        }
     }
 
     package func selectRankingAll() {
@@ -766,7 +952,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .photoRefused, .limited, .invalid, .failed: decision = .failed
+        case .invite, .join, .create, .chatSent, .chatHide, .groupPhoto, .photoRefused, .limited, .invalid, .failed: decision = .failed
         }
         if decision == .ok || decision == .notFound {
             removeRequest(groupID, requestID)
@@ -815,7 +1001,10 @@ extension GroupsStore {
     @discardableResult
     package func leave(_ groupID: String) async -> Bool {
         guard let card = cards[groupID] else { return false }
+        // 서버가 지우는 순간 'team' 신호 → 다시 읽기가 이 응답보다 먼저 올 수 있다 — 보내기 전에 적어 둔다(실패면 거둔다).
+        selfDepartedIDs.insert(groupID)
         guard await perform(.leave(groupID: groupID)) == .ok else {
+            selfDepartedIDs.remove(groupID)
             toast = GroupsText.retryLater
             return false
         }
@@ -828,7 +1017,9 @@ extension GroupsStore {
     @discardableResult
     package func disband(_ groupID: String) async -> Bool {
         guard let card = cards[groupID], GroupsRules.isOwner(card) else { return false }
+        selfDepartedIDs.insert(groupID)
         guard await perform(.disband(groupID: groupID)) == .ok else {
+            selfDepartedIDs.remove(groupID)
             toast = GroupsText.retryLater
             return false
         }
@@ -883,6 +1074,80 @@ extension GroupsStore {
         if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].name = name }
         if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].name = name }
         return true
+    }
+
+    // MARK: 그룹 사진 바꾸기(1.0.24 — 인계 group-photo-1206/HANDOFF-ios.md B3-6)
+
+    /// 사진 칸 · 큰 표지 누르기가 서는가 — 문 ∧ 그룹장 · 부그룹장(소마도 같다 — `canEditGroupPhoto`).
+    package func canEditGroupPhoto(_ groupID: String) -> Bool {
+        guard teamPhotoOpen, let card = cards[groupID] else { return false }
+        return GroupsRules.canEditGroupPhoto(card)
+    }
+
+    /// 지금 사진을 바꿀 수 있나(잠금 · 정지 · 보내는 중이면 단추를 끈다).
+    package func canChangeGroupPhoto(_ groupID: String) -> Bool {
+        guard canEditGroupPhoto(groupID), let card = cards[groupID], !card.photoLocked, createAbility != .suspended else { return false }
+        return !photoUploadingIDs.contains(groupID) && !photoRemovingIDs.contains(groupID)
+    }
+
+    /// 자르기 화면 [완료] — begin → 올리기 → set. 성공이면 세 자리(카드 · 칩 · 대화방 줄)의 표지를 곧바로 바꾼다.
+    @discardableResult
+    package func setGroupPhoto(_ groupID: String, jpeg: Data) async -> Bool {
+        guard canChangeGroupPhoto(groupID) else { return false }
+        photoUploadingIDs.insert(groupID)
+        let result = await perform(.setGroupPhoto(groupID: groupID, jpeg: jpeg))
+        photoUploadingIDs.remove(groupID)
+        return applyPhoto(groupID, Self.photoOutcome(result), removing: false)
+    }
+
+    /// [지우기] 확인 뒤. 사진이 없으면 보내지 않는다.
+    @discardableResult
+    package func removeGroupPhoto(_ groupID: String) async -> Bool {
+        guard canChangeGroupPhoto(groupID), cards[groupID]?.photoURL != nil else { return false }
+        photoRemovingIDs.insert(groupID)
+        let result = await perform(.removeGroupPhoto(groupID: groupID))
+        photoRemovingIDs.remove(groupID)
+        return applyPhoto(groupID, Self.photoOutcome(result), removing: true)
+    }
+
+    /// 쓰기 답 → 사진 갈래. 데모(`writeCall` 없음 → `.ok`)나 다른 답은 실패로 본다.
+    nonisolated static func photoOutcome(_ result: GroupWriteResult) -> GroupPhotoOutcome {
+        if case .groupPhoto(let outcome) = result { return outcome }
+        return .failed
+    }
+
+    private func applyPhoto(_ groupID: String, _ outcome: GroupPhotoOutcome, removing: Bool) -> Bool {
+        toast = GroupsRules.photoText(outcome, removing: removing)
+        switch outcome {
+        case .changed(let url, let hidden, let locked, let mine):
+            cards[groupID]?.photoURL = url
+            cards[groupID]?.photoHidden = hidden
+            cards[groupID]?.photoLocked = locked
+            cards[groupID]?.photoMine = mine
+            if let index = items.firstIndex(where: { $0.id == groupID }) { items[index].photoURL = url }
+            if let index = chatRows.firstIndex(where: { $0.id == groupID }) { chatRows[index].photoURL = url }
+            return true
+        case .locked:
+            cards[groupID]?.photoLocked = true
+        case .forbidden:
+            // 역할이 바뀌었다 — 목록을 다시 읽어 입구를 서버 값으로(동기화 `write` 도 같은 읽기를 묶는다).
+            needs(.groups)
+        case .notEnabled:
+            teamPhotoOpen = false
+        case .suspended, .rateLimited, .failed:
+            break
+        }
+        return false
+    }
+
+    /// 신고 고르기 재료 — 내 그룹 카드 · 공개 목록 · 리그 줄 가운데 처음 찾은 사진.
+    package func groupPhotoURL(_ id: String) -> URL? {
+        cards[id]?.photoURL ?? publicRows.first { $0.id == id }?.photoURL ?? leagueByWeek.values.joined().first { $0.id == id }?.photoURL
+    }
+
+    /// 그룹 신고(`.group`)에서 고를 수 있는 것(그룹장 · `photo_mine` · 사진 문 — `GroupsRules.reportChoices`).
+    package func reportChoices(_ id: String) -> [GroupReportChoice] {
+        GroupsRules.reportChoices(card: cards[id], photoOpen: teamPhotoOpen, hasPhoto: groupPhotoURL(id) != nil)
     }
 
     /// 목표 시트 [저장](그룹장 · 부그룹장).
@@ -1126,6 +1391,7 @@ extension GroupsStore {
         boardFetching.remove(groupID)
         chatRows.removeAll { $0.id == groupID }
         roomMessages[groupID] = nil
+        roomFirstFailed.remove(groupID)
         for key in personRanking.keys where key.hasPrefix(groupID + "#") { personRanking[key] = nil }
         if selectedID == groupID || !items.contains(where: { $0.id == selectedID }) {
             setSelected(GroupsRules.resolvedSelection(saved: nil, items: items))

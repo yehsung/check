@@ -440,19 +440,40 @@ struct AingMyTodayContent: View {
             todayValue(me)
             Spacer(minLength: 0)
             VStack(spacing: 5) {
-                // "이번 주 24.8/40시간 … 62%" — 큰 글자에서 한 줄에 안 들어가면 "이번 주"를 떼고 숫자를 지킨다(말줄임 없음).
-                ViewThatFits(in: .horizontal) {
-                    weekRow(AingWidgetText.weekLine(me.weekCaption), percent: me.percent)
-                    weekRow(me.weekCaption, percent: me.percent)
+                if me.hasGoal {
+                    // "이번 주 24.8/40시간 … 62%" — 큰 글자에서 한 줄에 안 들어가면 "이번 주"를 떼고 숫자를 지킨다(말줄임 없음).
+                    ViewThatFits(in: .horizontal) {
+                        weekRow(AingWidgetText.weekLine(me.weekCaption), percent: me.percent)
+                        weekRow(me.weekCaption, percent: me.percent)
+                    }
+                    AingWidgetBar(progress: me.progress, isComplete: me.isGoalComplete, height: 5)
+                } else {
+                    // 〔1.0.24 · F10〕 그룹 없이 혼자 근무: 목표가 없다 — "이번 주 24.8시간" 한 줄만(퍼센트 · 막대 없음).
+                    ViewThatFits(in: .horizontal) {
+                        weekPlainRow(AingWidgetText.weekLine(me.weekCaption))
+                        weekPlainRow(me.weekCaption)
+                    }
                 }
-                AingWidgetBar(progress: me.progress, isComplete: me.isGoalComplete, height: 5)
             }
             .padding(.bottom, 1)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(AingWidgetText.weekGoalSpoken(me.percent)))
-            .accessibilityValue(Text(AingWidgetText.weekLine(me.weekCaption)))
+            .accessibilityLabel(Text(me.hasGoal ? AingWidgetText.weekGoalSpoken(me.percent) : AingWidgetText.weekLine(me.weekCaption)))
+            .accessibilityValue(Text(me.hasGoal ? AingWidgetText.weekLine(me.weekCaption) : ""))
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func weekPlainRow(_ caption: String) -> some View {
+        let ink = AingWidgetInk(renderingMode)
+        return HStack(spacing: 0) {
+            Text(caption)
+                .monospacedDigit()
+                .aingFont(11, relativeTo: .caption2)
+                .foregroundStyle(ink.secondary)
+                .lineLimit(1)
+                .fixedSize()
+            Spacer(minLength: 0)
+        }
     }
 
     private func weekRow(_ caption: String, percent: Int) -> some View {

@@ -296,7 +296,7 @@ import Testing
         #expect(MessagesComposerRules.sendButtonMetrics(scaledDiameter: 44).diameter == 44)
         #expect(MessagesComposerRules.sendButtonMetrics(scaledDiameter: .nan).diameter == 44)
         #expect(MessagesComposerRules.minimumTouchTarget >= 44)
-        #expect(MessagesScrollFollow.newMessageButtonMinHeight >= 44, "'새 메시지 ↓' 버튼 높이가 44pt 아래(예전 31.7pt)")
+        #expect(MessagesScrollFollow.newMessageButtonMinHeight >= 44, "'새 글 N개 ↓' 버튼 높이가 44pt 아래(예전 31.7pt)")
     }
 
     @Test("대화 머리: 이름을 알면 이름·이니셜, 모르면 '대화' 제목에 이니셜 없음(일반 아이콘) · 보이스오버는 받는 중/못 받음을 가른다")

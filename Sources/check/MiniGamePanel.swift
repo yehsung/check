@@ -74,7 +74,7 @@ enum MiniGameWindowLayout {
     /// 줄 왼쪽 아이콘 타일 한 변(옛 칩 아이콘은 caption2 ≈ 12pt 였다).
     static let sidebarIconSize: CGFloat = 30
     /// 사이드바의 같이 하기 문 수 — 문 목록(`MiniGameDuelDoor`) 하나에서 온다.
-    static var sidebarDuelRows: Int { MiniGameDuelDoor.allCases.count }
+    static var sidebarDuelRows: Int { MiniGameDuelDoor.sidebarDoors.count }
 
     /// 줄들만의 세로(머리 빼고).
     static func sidebarRowsHeight(rows: Int) -> CGFloat {
@@ -1611,7 +1611,7 @@ extension MiniGameDuelInvites {
     /// 가운데 가장 아래 문). 없으면 nil(굴리지 않는다). 가장 아래인 이유: 위쪽 문은 맨 위 화면에 이미 보이고, 접힘 아래로 숨는 것은
     /// 아래쪽 문이다(대표 결정 C 의 약점 "아래 줄 · 그 신청 점을 놓치기 쉬움"을 메우는 자리).
     static func scrollTarget(from old: MiniGameDuelInvites?, to new: MiniGameDuelInvites) -> MiniGameDuelDoor? {
-        MiniGameDuelDoor.allCases.last { new[$0] && !(old?[$0] ?? false) }
+        MiniGameDuelDoor.sidebarDoors.last { new[$0] && !(old?[$0] ?? false) }
     }
 }
 
@@ -1667,7 +1667,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 줄과 같은 자리의 투명 자리표(id = 문).
     private var anchors: some View {
         VStack(spacing: L.sidebarRowSpacing) {
-            ForEach(MiniGameDuelDoor.allCases, id: \.self) { door in
+            ForEach(MiniGameDuelDoor.sidebarDoors, id: \.self) { door in
                 Color.clear.frame(height: L.sidebarRowHeight).id(door)
             }
         }
@@ -1677,7 +1677,7 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     /// 마지막 문은 꼬리까지 내려 흐림 위에 온전히 세운다. 다른 문은 최소한만 굴려 문 전체가 보이게 한다(이미 보이면 안 움직인다).
     private func reveal(_ door: MiniGameDuelDoor?, _ proxy: ScrollViewProxy) {
         guard let door else { return }
-        if door == MiniGameDuelDoor.allCases.last {
+        if door == MiniGameDuelDoor.sidebarDoors.last {
             proxy.scrollTo(Self.tailID, anchor: .bottom)
         } else {
             proxy.scrollTo(door, anchor: nil)
@@ -1754,7 +1754,7 @@ struct MiniGameSidebar: View {
                 }
             }
             group(Self.duelTitle) {
-                // 줄 순서 = `MiniGameDuelDoor` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
+                // 줄 순서 = `MiniGameDuelDoor.sidebarDoors` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
                 MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll) {
                     MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }
                     MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }
@@ -1764,8 +1764,7 @@ struct MiniGameSidebar: View {
                     MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
-                    MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() }
-                    MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() }
+                    // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(`MiniGameDuelDoor.hiddenFromSidebar` — 다시 열 때 두 줄을 되살린다).
                 }
             }
             .disabled(!doorsOpen)

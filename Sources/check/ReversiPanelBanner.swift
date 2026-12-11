@@ -333,7 +333,8 @@ struct ReversiInviteBanner: View {
                 Button(action: onAccept) {
                     Text(ReversiText.accept)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
+                        // 라벤더로 채운 단추 위 글은 잉크(0.4.7 — 흰 글은 라벤더 위에서 안 읽힌다).
+                        .foregroundStyle(CheckTheme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))

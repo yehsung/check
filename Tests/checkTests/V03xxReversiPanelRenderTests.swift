@@ -703,8 +703,9 @@ private func rvStoneWidth(_ bitmap: NSBitmapImageRep, idx: Int) -> Int {
     return width
 }
 
-/// 판 안 **합법 수 점** 덩어리(연결 성분)의 중심들(창 좌표 pt). 점 색은 accent 0.60 이 초록 위에 얹힌 (83,162,196) 근처 —
-/// 파랑이 초록보다 20 이상 높은 픽셀이다(칸 초록 · 돌 · 좌표 글자 · 빨간 점은 어느 것도 이 조건에 안 든다).
+/// 판 안 **합법 수 점** 덩어리(연결 성분)의 중심들(창 좌표 pt). 점 색은 accent 0.60 이 초록 위에 얹힌 색 — 맥 0.4.7 부터 강조색이
+/// 라벤더(#C9B8FF)라 (153,170,196) 근처다(0.4.6 파랑 때는 (83,162,196)). 파랑이 초록보다 20 이상 높은 픽셀이다(칸 초록 · 돌 ·
+/// 좌표 글자 · 빨간 점은 어느 것도 이 조건에 안 든다 — 빨강 상한 175 는 라벤더 점의 153 과 흰 돌 245 사이).
 private func rvDotBlobs(_ bitmap: NSBitmapImageRep, rect: CGRect = rvBoardRect.insetBy(dx: 4, dy: 4),
                         minimumSize: Int = 60) -> [CGPoint] {
     guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return [] }
@@ -717,7 +718,7 @@ private func rvDotBlobs(_ bitmap: NSBitmapImageRep, rect: CGRect = rvBoardRect.i
         for x in 0..<w {
             let o = (y + y0) * bpr + (x + x0) * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            mask[y * w + x] = b >= 170 && b >= g + 20 && r <= 140
+            mask[y * w + x] = b >= 170 && b >= g + 20 && r <= 175
         }
     }
     var seen = [Bool](repeating: false, count: w * h)

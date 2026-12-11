@@ -51,8 +51,8 @@ enum DuelLobbyTheme {
     /// 파랑이면 `Color(red: 0.33, green: 0.67, blue: 1.0)`, 라벤더면 `Color(red: 0.788, green: 0.722, blue: 1.0)`.
     /// 대기창 · 시트 코드는 `CheckTheme.accent` 를 직접 쓰지 않고 이 값만 쓴다(그래야 한 줄로 바뀐다).
     static var accent: Color { CheckTheme.accent }
-    /// 라벤더로 **채운** 단추 · 칩 위 글 — 흰색이 아니라 짙은 남보라 잉크(폰 `onAccentFill`).
-    static var onAccent: Color { CheckTheme.onAccent }
+    /// 강조색으로 **채운** 단추 · 칩 위 글 — 지금 맥처럼 흰색(맥 강조색 결재 #d_JTV8OcqTqBOn "맥은 지금 파랑 그대로").
+    static let onAccent = Color.white
     /// 옅은 틴트 바탕(틴트 단추 · '나' 칩).
     static var accentTint: Color { accent.opacity(0.14) }
     /// 틴트 테.

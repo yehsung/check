@@ -31,12 +31,7 @@ package enum CheckTheme {
     package static let working = Color(red: 0.35, green: 0.88, blue: 0.63)
     package static let offWork = Color(red: 0.58, green: 0.68, blue: 0.80)
     package static let pending = Color(red: 1.0, green: 0.72, blue: 0.33)
-    /// 강조색 = 라벤더 #C9B8FF(맥 0.4.7 — 대표 결재 #d_OXH1glyynva3 "맥 전체를 라벤더로" · 폰 A 밤 유리 `accent` 와 같은 값).
-    /// 라벤더로 **채운** 단추 · 칩 위 글은 흰색이 아니라 잉크 `onAccent`(#17122B)다 — 흰 글은 라벤더 위 1.78:1 이라 안 읽힌다.
-    /// 0.4.6 까지는 파랑 rgb(0.33, 0.67, 1.0) 이었다.
-    package static let accent = Color(red: 0.788, green: 0.722, blue: 1.0)
-    /// 강조색으로 채운 바탕 위 글 · 기호(짙은 남보라 잉크 #17122B — 폰 `onAccentFill`).
-    package static let onAccent = Color(red: 0.090, green: 0.071, blue: 0.169)
+    package static let accent = Color(red: 0.33, green: 0.67, blue: 1.0)
     package static let danger = Color(red: 1.0, green: 0.45, blue: 0.46)
     /// AI 토큰 잔디의 표시색(보라). 내 기록 패널에서 근무 잔디(초록)·근무 리듬 히트맵(파랑 accent)과
     /// **한눈에 갈리는 세 번째 축**이 필요해 새로 둔다 — 잔디 둘이 같은 파랑이라 근무와 토큰이 헷갈린다는

@@ -174,6 +174,28 @@ struct V0407LobbyKitRenderTests {
         try LobbyKitRender.save(try LobbyKitRender.bitmap(room), "kit-room")
     }
 
+    @Test("대기창 강조색은 한 줄 — 공용 부품은 CheckTheme.accent 를 DuelLobbyTheme.accent 한 곳에서만 읽는다")
+    func lobbyAccentIsOneToken() throws {
+        // 맥 강조색 결재(#d_JTV8OcqTqBOn — 맥을 파랑 그대로 둘지) 답에 따라 대기창 강조색을 한 줄로 바꿀 수 있어야 한다(총괄 12-12).
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        var hits: [String] = []
+        for name in ["DuelLobbyKit", "DuelLobbySheets", "DuelLobbyRooms", "DuelWindowStage"] {
+            let text = try String(contentsOf: root.appendingPathComponent("Sources/check/\(name).swift"), encoding: .utf8)
+            for (index, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                let code = line.trimmingCharacters(in: .whitespaces)
+                guard !code.hasPrefix("//") else { continue }   // 주석은 세지 않는다
+                if code.contains("CheckTheme.accent") { hits.append("\(name):\(index + 1)") }
+            }
+        }
+        let tokenLine = try #require(try Self.accentTokenLine(root))
+        #expect(hits == ["DuelLobbyKit:\(tokenLine)"], "대기창 강조색을 읽는 곳: \(hits)")
+    }
+
+    private static func accentTokenLine(_ root: URL) throws -> Int? {
+        let text = try String(contentsOf: root.appendingPathComponent("Sources/check/DuelLobbyKit.swift"), encoding: .utf8)
+        return text.split(separator: "\n", omittingEmptySubsequences: false).firstIndex { $0.contains("static var accent: Color {") }.map { $0 + 1 }
+    }
+
     @Test("창 단계가 바뀌면 위 가운데 점을 그대로 두고 화면 안으로 밀어 넣는다")
     func stageFrameKeepsTopCenter() {
         let old = NSRect(x: 100, y: 200, width: 820, height: 600)   // 위 가운데 = (510, 800)

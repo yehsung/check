@@ -15,7 +15,7 @@ import SwiftUI
 
 // MARK: - 색(폰 토큰 어두운 판)
 
-/// 대기창 색. 강조색은 앱 전체가 함께 쓰는 `CheckTheme.accent`(라벤더 #C9B8FF) 하나다 — 여기서 따로 정하지 않는다.
+/// 대기창 색. 강조색은 아래 `accent` **한 줄**에서 나온다(틴트 · 테 · 내 줄 바탕 · 주 단추 · 고른 칸 글).
 /// 근무중 초록 · 위험 빨강 · 루비 분홍 같은 '뜻 색'도 `CheckTheme` 값을 그대로 쓴다(§7 "바뀌지 않는 것").
 enum DuelLobbyTheme {
     /// 바탕 — 앱 바탕 남색 #1A1C26(대표 12-07 #d_R6drvoxADwEk "바탕은 지금 남색 그대로").
@@ -46,16 +46,19 @@ enum DuelLobbyTheme {
     static let label3Text = Color.white.opacity(0.54)
     /// 기호 전용(꺾쇠 · 빈 원 · i 기호).
     static let label3 = Color.white.opacity(0.46)
-    /// 강조(라벤더) — 앱 공용 값.
+    /// 강조 — **대기창 강조색은 이 한 줄이다.** 지금은 앱 강조색(`CheckTheme.accent` — 3e995f9f5 부터 라벤더 #C9B8FF)을 따른다.
+    /// 맥 강조색 결재(#d_JTV8OcqTqBOn — 맥을 지금 파랑 그대로 둘지) 답에 따라 이 줄만 바꾼다:
+    /// 파랑이면 `Color(red: 0.33, green: 0.67, blue: 1.0)`, 라벤더면 `Color(red: 0.788, green: 0.722, blue: 1.0)`.
+    /// 대기창 · 시트 코드는 `CheckTheme.accent` 를 직접 쓰지 않고 이 값만 쓴다(그래야 한 줄로 바뀐다).
     static var accent: Color { CheckTheme.accent }
     /// 라벤더로 **채운** 단추 · 칩 위 글 — 흰색이 아니라 짙은 남보라 잉크(폰 `onAccentFill`).
     static var onAccent: Color { CheckTheme.onAccent }
     /// 옅은 틴트 바탕(틴트 단추 · '나' 칩).
-    static var accentTint: Color { CheckTheme.accent.opacity(0.14) }
+    static var accentTint: Color { accent.opacity(0.14) }
     /// 틴트 테.
-    static var accentLine: Color { CheckTheme.accent.opacity(0.22) }
+    static var accentLine: Color { accent.opacity(0.22) }
     /// 내 줄 바탕.
-    static var mineHighlight: Color { CheckTheme.accent.opacity(0.07) }
+    static var mineHighlight: Color { accent.opacity(0.07) }
     /// 게임 그림 위 유리 딱지(흐림 없음).
     static let glassChip = Color(red: 30 / 255, green: 32 / 255, blue: 42 / 255).opacity(0.72)
     /// 그림 위 딱지 테.

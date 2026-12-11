@@ -99,4 +99,17 @@ struct V1025DesignMeTests {
         let line = try GamesChessSpectateTests.block(of: "private var teamLine: some View", in: tab)
         #expect(line.contains("let groupMode = groups.map { $0.isVisible } == true"), "단추가 서는 조건이 그룹 화면 문과 다르다")
     }
+
+    @Test("B13 · 동작 바뀜: 메뉴에 '설정' 줄 없음(프로필 → 제보 순서 그대로) · 설정은 머리 톱니 하나 · 톱니 읽는 말 '설정'")
+    func settingsOnlyFromGear() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeTab.swift")
+        let menu = try GamesChessSpectateTests.block(of: "struct MeMenuGroup", in: tab)
+        #expect(!menu.contains("row(.settings"), "메뉴에 '설정' 줄이 남았다(설정으로 가는 길이 둘)")
+        let profile = try #require(menu.range(of: "row(.profile"))
+        let feedback = try #require(menu.range(of: "row(.feedback"))
+        #expect(profile.lowerBound < feedback.lowerBound, "메뉴 순서가 바뀌었다")
+        #expect(tab.components(separatedBy: "MeDestination.settings").count - 1 == 1, "설정으로 가는 길이 톱니 하나가 아니다")
+        #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle) {\n                            store.context.router.push(MeDestination.settings, on: .me)"))
+        #expect(MeText.settingsTitle == "설정")
+    }
 }

@@ -575,7 +575,6 @@ package enum MeText {
 
     package static let profileMenuDetail = "사진 · 별명"
     package static let feedbackMenuDetail = "버그 · 요청"
-    package static let settingsMenuDetail = "알림 · 화면 모드"
 
     // MARK: 캐릭터 · 상점 (맥 ShopText · WorkTimerStore 상점 문구)
 

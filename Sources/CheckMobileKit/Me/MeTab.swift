@@ -297,8 +297,8 @@ struct MeMenuGroup: View {
         InsetGroup {
             row(.profile, title: MeText.profileTitle, detail: MeText.profileMenuDetail, systemImage: "person.fill", divider: .inset(Self.textInset))
             row(.feedback, title: MeText.feedbackTitle, detail: MeText.feedbackMenuDetail, systemImage: "exclamationmark.bubble.fill",
-                showsReply: store.hasUnseenFeedbackReply, divider: .inset(Self.textInset))
-            row(.settings, title: MeText.settingsTitle, detail: MeText.settingsMenuDetail, systemImage: "gearshape.fill", divider: .none)
+                showsReply: store.hasUnseenFeedbackReply, divider: .none)
+            // 〔B13 · 동작 바뀜〕 '설정' 줄은 없앴다 — 설정은 머리 톱니 하나로 간다(같은 화면으로 가는 길이 둘이던 것, 안드로이드 630ba77f 와 같다).
         }
     }
 

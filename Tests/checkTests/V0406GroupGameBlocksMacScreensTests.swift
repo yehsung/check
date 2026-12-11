@@ -99,6 +99,10 @@ struct V0406GroupGameBlocksMacScreensTests {
                 "못 하는 사람이 맨 뒤가 아니다")
         // 0.4.7 대기창 — 같이 못 하는 사람 줄의 상태 글은 '이 게임 못 함'(인계 §6), 단추 글은 그 게임 글 그대로('도전').
         #expect(ReversiText.status(for: reversiBlocked) == GameBlockText.lobbyUserBlocked)
+        // 1:1 길건너도 같다 — 못 함이 옛 앱 · 대결 중보다 앞선다(0.4.6 상태 글 순서 그대로), 단추 글은 '신청' 그대로.
+        let crossyBlocked = CrossyDuelUser(id: "c-b", displayName: "막힘", isWorking: true, isCapable: false, inMatch: true, gameBlocked: true)
+        #expect(CrossyDuelText.status(for: crossyBlocked) == GameBlockText.lobbyUserBlocked)
+        #expect(!crossyBlocked.canBeChallenged)
 
         let alkkagi = AlkkagiLobbyUser(id: "a-b", displayName: "막힘", isWorking: true, isGameBlocked: true)
         #expect(AlkkagiOpponentRow.statusLine(alkkagi) == GameBlockText.lobbyUserBlocked)
@@ -123,7 +127,9 @@ struct V0406GroupGameBlocksMacScreensTests {
             ("ReversiPanelLobby.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
                                          "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),
-            ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.gameBlocked { return GameBlockText.lobbyUserBlocked }"]),
+            // 0.4.7 — 길건너 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 상태 글은 `CrossyDuelText.status`(못 함이 맨 앞) · 풀이 한 줄은 공용 글.
+            ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "CrossyDuelText.status(for: user)",
+                                            "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", ".opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
             ("RummyPanelLobby.swift", ["$0.gameBlocked != true", "users.filter { $0.capable != false && $0.gameBlocked == true }",
                                        "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),

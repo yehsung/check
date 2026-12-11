@@ -186,9 +186,9 @@ private let cdFlatCanvas: CGImage = {
     return ctx.makeImage()!
 }()
 
-/// 패널 한 장(660×504 · scale 2). 판 화면이면 3D 를 `previewCanvas` 로 넣는다(`threeD` 가 거짓이면 단색 판).
+/// 패널 한 장(scale 2 — 로비는 0.4.7 대기창 820×600, 판은 660×504). 판 화면이면 3D 를 `previewCanvas` 로 넣는다(`threeD` 가 거짓이면 단색 판).
 @MainActor
-private func cdRender(_ store: CrossyDuelStore, name: String? = nil, tab: CrossyDuelLobbyTab? = nil,
+private func cdRender(_ store: CrossyDuelStore, name: String? = nil,
                       stakeTarget: CrossyDuelUser? = nil, stake: CrossyDuelStake? = nil,
                       confirmResign: Bool = false, threeD: Bool = true) throws -> NSBitmapImageRep {
     var canvas: CGImage?
@@ -197,7 +197,7 @@ private func cdRender(_ store: CrossyDuelStore, name: String? = nil, tab: Crossy
     }
     let panel = CrossyDuelPanel(store: store, me: { cdMe }, clipsOverflowInsteadOfScroll: true,
                                 previewStakeTarget: stakeTarget, previewStakeSelection: stake,
-                                previewConfirmResign: confirmResign, previewLobbyTab: tab, previewCanvas: canvas,
+                                previewConfirmResign: confirmResign, previewCanvas: canvas,
                                 previewCharacters: cdCharacters)
         .environment(\.colorScheme, .dark)
     guard let bitmap = CheckRenderSettle.bitmap(panel, scale: 2) else { throw CDPanelRenderError.render }
@@ -293,7 +293,10 @@ struct V03xxCrossyDuelPanelRenderTests {
         // 없으면: Picker·TextField 가 섞여 ImageRenderer 가 노란 상자로 그리거나, 한 장면이 통째로 빈 그림이어도 초록이다.
         var shots: [(String, NSBitmapImageRep)] = []
         shots.append(("01-lobby", try cdRender(cdLobbyStore(), name: "01-lobby")))
-        shots.append(("02-lobby-ranking", try cdRender(cdLobbyStore(), name: "02-lobby-ranking", tab: .ranking)))
+        // 0.4.7 대기창은 [순위] 탭 대신 오른쪽 칸 아래 순위 칸이다 — 상대를 둘로 줄여 순위 칸까지 한 그림에 든다.
+        let ranking = cdLobbyStore()
+        ranking.users = Array(ranking.users.prefix(2))
+        shots.append(("02-lobby-ranking", try cdRender(ranking, name: "02-lobby-ranking")))
         shots.append(("03-stake", try cdRender(cdLobbyStore(), name: "03-stake", stakeTarget: cdMinsu, stake: .five)))
 
         let countdown = cdStore()
@@ -334,10 +337,12 @@ struct V03xxCrossyDuelPanelRenderTests {
             cdFinishedStore(outcome: .draw, reason: .void, finalMe: 31, finalOpponent: 22, delta: 0, local: 31),
             name: "15-result-void")))
 
-        let full = CGRect(origin: .zero, size: CrossyDuelWindowLayout.contentSize)
         for (name, bitmap) in shots {
-            #expect(bitmap.pixelsWide == Int(CrossyDuelWindowLayout.contentSize.width * 2)
-                    && bitmap.pixelsHigh == Int(CrossyDuelWindowLayout.contentSize.height * 2), "\(name) 크기")
+            // 로비 셋(01~03)은 0.4.7 대기창 820×600, 판(04~)은 판 단계 660×504 그대로다(창이 단계마다 크기를 바꾼다).
+            let size = ["01-lobby", "02-lobby-ranking", "03-stake"].contains(name)
+                ? DuelLobbyLayout.contentSize : CrossyDuelWindowLayout.contentSize
+            let full = CGRect(origin: .zero, size: size)
+            #expect(bitmap.pixelsWide == Int(size.width * 2) && bitmap.pixelsHigh == Int(size.height * 2), "\(name) 크기")
             #expect(cdInk(bitmap, near: (255, 204, 0), tolerance: 12, in: full).count == 0,
                     "\(name): 노란 상자(TextField·Picker 자리)가 섞였다")
             #expect(cdBright(bitmap, in: full) > 200, "\(name): 글자 잉크가 거의 없다 — 빈 그림")

@@ -83,11 +83,12 @@ private final class CWBox {
 @Suite("1:1 길건너 — 맥 창(SPEC §9.1)", .serialized)
 struct V03xxCrossyDuelWindowTests {
 
-    @Test("창 정체 — 제목 · 자동저장 이름 · 660×504 고정 · 최소화 가능 · 크기 고정 · 비활성에도 남음 · 다크")
+    @Test("창 정체 — 제목 · 자동저장 이름 · 판 660×504 고정 · 최소화 가능 · 크기 고정 · 비활성에도 남음 · 다크")
     func windowIdentity() {
         // 없으면: 자동저장 이름이 다른 창과 겹쳐 자리 저장이 죽거나, 크기가 바뀌어 판 배율이 흔들리거나, 다른 앱을 누르면 창이 사라진다.
         #expect(CheckCrossyDuelWindowController.windowTitle == "1:1 길건너")
         #expect(CheckCrossyDuelWindowController.frameAutosaveName == "check.crossy-duel.window")
+        // 판 단계 크기(준비 · 카운트다운 · 판 · 결과). 대기창은 0.4.7 부터 열두 창 같은 820×600 이다(`windowSizeIsFixedPerStage`).
         #expect(CheckCrossyDuelWindowController.fixedContentSize == NSSize(width: 660, height: 504))
         let window = CheckCrossyDuelWindowController.makeWindow()
         defer { window.close() }
@@ -99,6 +100,41 @@ struct V03xxCrossyDuelWindowTests {
         #expect(window.alphaValue == CheckPanelVisibility.panelAlpha)
         #expect(window.identifier?.rawValue == CheckCrossyDuelWindowController.frameAutosaveName)
         #expect(CheckPanelVisibility.isRunningTests, "테스트 판정이 꺼져 있으면 이 스위트가 사용자 화면에 창을 띄운다")
+    }
+
+    /// 0.4.7 — 크기는 **단계마다** 고정이다: 대기창 820×600(열두 창 같다) · 판 660×504(`fixedContentSize`). 사용자는 어느 단계에서도
+    /// 크기를 못 바꾸고(손잡이 · 확대 없음 · `windowWillResize` 가 그 단계 크기로 되돌린다), 다시 열면 마지막 단계 크기로 돌아온다.
+    /// 대기창(820×600)이 판(660×504)보다 크다 — 판 단계에서 창이 줄어드는 것이 맞다(인계 §2).
+    @Test("창 크기는 단계마다 고정 — 대기창 820×600 으로 서고 판 단계는 660×504 · 억지로 바꿔도 다시 열면 그 단계 크기")
+    func windowSizeIsFixedPerStage() throws {
+        // 없으면: 판이 끝나 로비로 돌아온 창이 660×504 로 남아 820×600 대기창이 잘리거나, 판 단계가 대기창 크기로 남아 판 배율이 흔들린다.
+        let controller = cwController(CrossyDuelStore())
+        defer { controller.discardWindowForTesting() }
+        controller.show()
+        cwMoveOffscreen(controller)
+        let live = try #require(controller.currentWindow)
+        let lobby = DuelLobbyLayout.contentSize
+        #expect(DuelWindowChrome.stage(of: live) == .lobby, "창이 대기창 단계로 안 섰다")
+        #expect(DuelWindowChrome.contentSize(of: live) == lobby)
+        let lobbyFrame = live.frameRect(forContentRect: NSRect(origin: .zero, size: lobby)).size
+        #expect(live.frame.size == lobbyFrame, "대기창 단계 창이 \(live.frame.size) 다(기대 \(lobbyFrame))")
+        #expect(controller.windowWillResize(live, to: NSSize(width: 1_000, height: 900)) == lobbyFrame)
+        #expect(controller.windowShouldZoom(live, toFrame: NSRect(x: 0, y: 0, width: 1_000, height: 900)) == false)
+
+        // 판 단계(660×504)도 같은 문으로 고정이다 — 화면이 판을 세우면 `DuelWindowChrome` 이 바꾼다.
+        let fixed = CheckCrossyDuelWindowController.fixedContentSize
+        DuelWindowChrome.apply(.board(fixed), to: live, animate: false)
+        let board = live.frameRect(forContentRect: NSRect(origin: .zero, size: fixed)).size
+        #expect(live.frame.size == board, "판 단계 창이 \(live.frame.size) 다(기대 \(board))")
+        #expect(controller.windowWillResize(live, to: NSSize(width: 1_000, height: 900)) == board)
+        live.setFrame(NSRect(x: live.frame.origin.x, y: live.frame.origin.y, width: 900, height: 500), display: false)
+        controller.close()
+        controller.show()
+        cwMoveOffscreen(controller)
+        #expect(live.frame.size == board, "다시 연 판 단계 창이 \(live.frame.size) 다(기대 \(board))")
+        // 로비로 돌아오면 다시 820×600.
+        DuelWindowChrome.apply(.lobby, to: live, animate: false)
+        #expect(live.frame.size == lobbyFrame, "로비로 돌아온 창이 \(live.frame.size) 다(기대 \(lobbyFrame))")
     }
 
     @Test("자동저장 이름이 다른 창과 겹치지 않는다 — 실제로 열어 setFrameAutosaveName 이 참")

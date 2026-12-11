@@ -31,7 +31,7 @@ import Testing
 
     @Test("값: 모르면 nil(잠금) · 판 한 칸 바꾸기는 그 칸만 · 순위 탭 카드는 '꺼짐을 알 때만'(모름 · 문 닫힘이면 카드 없음)")
     func storeRules() async {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1020-rank-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1020-rank"))
         #expect(store.rankSwitchValue(.token, .global) == nil)
         #expect(!store.needsGlobalOptIn(.tokens), "값을 모르는데 '켜면 보여요'를 띄웠다")
         #expect(!(await store.setRankSwitch(.token, .global, true)), "값을 모르는데 보냈다")

@@ -175,7 +175,9 @@ struct MeTextParityTests {
             "전주와 같아요", "목표 달성", MeText.alreadyOwned, MeText.pickSomething, "샀어요!", MeText.buyFailed,
             MeText.displayNameEmpty, MeText.displayNameTaken, MeText.displayNameInvalid, MeText.displayNameNetwork,
             MeText.avatarSaved, MeText.avatarFailed, MeText.displayNameHelp,
-            MeText.tokenPublicTitle, MeText.tokenPublicDetail, MeText.miniGamePublicTitle, MeText.miniGamePublicDetail,
+            // 0.4.5 맥 설정 창 새 모양(44a1f943)부터 맥 스위치 제목은 '내 그룹 토큰 순위에 보이기' · '내 그룹 미니게임 순위에 보이기'다
+            // (`.claude/mac-settings-1207/AUDIT.md` 11 · 14번 — 옛 '… 공개'). 폰 제목은 폰이 따로 정한다 — 설명 문장만 같은 글자로 잰다.
+            MeText.tokenPublicDetail, MeText.miniGamePublicDetail,
             "일주일에 한 번만 바꿀 수 있어요 · ",
             RankingsText.leagueFilteredOut, RankingsText.tokenNoUploads, RankingsText.tokenNoPastRecords, RankingsText.tokenFailed,
             RankingsText.miniGameEmpty, RankingsText.miniGameFailed, "어제 1등", "우리 팀", " AI 토큰 소모량",

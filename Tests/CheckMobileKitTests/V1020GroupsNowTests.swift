@@ -8,10 +8,8 @@ import Testing
 @MainActor
 @Suite struct V1020GroupsNowTests {
     private static func suite(_ label: String) -> UserDefaults {
-        let name = "v1020-groups-\(label)-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defaults.removePersistentDomain(forName: name)
-        return defaults
+        // 스크래치 경로(절대 경로) — ~/Library/Preferences 에 떨어지지 않게(`PreferencesLeakGateTests`). 이름표는 시험마다 다르다.
+        MobileTestScratch.defaults("v1020-groups-\(label)")
     }
 
     private static let two = [

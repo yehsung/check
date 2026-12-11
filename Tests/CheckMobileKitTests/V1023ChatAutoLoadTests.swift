@@ -188,7 +188,7 @@ struct V1023ChatAutoLoadTests {
 
     @Test("그룹 — 최근 쪽 한 번 · 위로 올린 신호가 겹쳐도 한 번 · 커서는 가장 옛 글 · 끝이면 멈춘다")
     func groupPaging() async {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1023-autoload-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1023-autoload"))
         var calls: [Int64?] = []
         store.readCall = { read in
             guard case .chatPage(_, let before) = read else { return .failed }
@@ -218,7 +218,7 @@ struct V1023ChatAutoLoadTests {
 
     @Test("그룹 — 실패면 저절로 다시 안 부르고 · [다시 시도]가 부른다")
     func groupFailure() async {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1023-autoload-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1023-autoload"))
         var failOlder = true
         var calls = 0
         store.readCall = { read in
@@ -239,7 +239,7 @@ struct V1023ChatAutoLoadTests {
 
     @Test("그룹 — 새 글 신호로 최근 쪽을 다시 받아도 위로 올려 읽던 앞 글이 남고 · 새 글은 맨 아래 · 안 닿은 내 글은 그 뒤 · 끝 표시도 그대로")
     func groupRefreshKeepsOlder() {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1023-autoload-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1023-autoload"))
         let g = "g-3"
         store.applyRoomPage(g, messages: page(51...100), hasMore: true, older: false)
         store.applyRoomPage(g, messages: page(1...50), hasMore: false, older: true)

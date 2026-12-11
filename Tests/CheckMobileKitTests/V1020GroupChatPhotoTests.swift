@@ -80,7 +80,7 @@ import Testing
 
     @Test("데모(서버 없음): 고른 사진을 보내면 내 사진 줄이 그 자리에 선다 · 로그아웃 reset 은 그림 캐시 · 고른 사진을 비운다")
     func demoAndReset() async throws {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1020-photo-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1020-photo"))
         store.setVisible(true)
         store.photoOwner = MobileDemo.userID
         store.applyChat(rows: [GroupChatRowState(id: Self.group, name: "주말", memberCount: 3, lastLine: nil, lastAt: nil, unread: 0, muted: false)])

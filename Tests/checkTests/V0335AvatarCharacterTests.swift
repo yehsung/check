@@ -483,7 +483,9 @@ private func avFetches(_ host: String) -> Int {
         // 맥 0.4.7 대기창 한 모양: 공용 부품(DuelLobbyKit.swift `DuelLobbyFace`)이 한 자리를 더했다(69 + 1). 1:1 테트리스 대기창이
         // 로비 얼굴 다섯 자리(상대 줄 · 받은 신청 · 순위 행 · 지금 대결 중 둘)를 그 공용 얼굴로 옮겼다 — 70 − 5 = 65. 옮긴 자리는
         // `tetrisLobbyFace` 한 곳이 그 사람 id · 사진 · 착용값을 넘긴다(아래 `userID:` 검사는 공용 얼굴의 한 자리가 받는다).
-        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 마작 대기창이 로비 얼굴 세 자리(사람 줄 · 순위 행 · 초대/공개 방 방장)를 공용 얼굴로 옮겼다 — 65 − 3 = 62
+        // (`mahjongLobbyFace` · `mahjongMyFace` 한 곳 — V0407MahjongLobbyRenderTests 가 자리마다 되묻는다).
+        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
@@ -604,14 +606,12 @@ private func avFetches(_ host: String) -> Int {
                     "ReversiPanelLobby.swift 에 \(id) · \(hint) 짝이 없다")
         }
 
-        // 아잉 마작 네 자리: 로비 사람 줄 · 순위 행 · 초대/공개 방 카드 방장 · 판 결과 줄(탁자 자리는 0.4.4 무대 부품). 49 만 올리면 한
-        // 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
+        // 아잉 마작 한 자리: 판 결과 줄(탁자 자리는 0.4.4 무대 부품). 0.4.7 대기창의 사람 줄 · 순위 행 · 초대/공개 방 방장 · 내 방 자리는
+        // 공용 얼굴(`DuelLobbyFace`)을 부르는 `mahjongLobbyFace` 한 곳으로 옮겼다 — 그 자리마다의 id · 착용값은
+        // `V0407MahjongLobbyRenderTests.lobbyFacesCarryTheirOwnPerson` 가 되묻는다.
         let mahjong = avatars.filter { $0.file.hasPrefix("Mahjong") }
-        #expect(mahjong.count == 4, "\(mahjong.map(\.text))")
+        #expect(mahjong.count == 1, "\(mahjong.map(\.text))")
         let mahjongIDs: [(String, String, String)] = [
-            ("MahjongPanelLobby.swift", "userID: user.id.uuidString.lowercased()", "characterHint: user.character"),
-            ("MahjongPanelLobby.swift", "userID: row.userId,", "characterHint: row.character"),
-            ("MahjongPanelLobby.swift", "userID: room.host?.id,", "characterHint: room.host?.character"),
             ("MahjongPanelResult.swift", "userID: seat.user?.userId,", "characterHint: seat.user?.character"),
         ]
         for (file, id, hint) in mahjongIDs {

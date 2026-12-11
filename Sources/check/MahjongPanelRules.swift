@@ -86,8 +86,28 @@ enum MahjongPossibleYaku {
 
 extension MahjongText {
     static let possibleYakuLegend = "● 지금 손으로 될 수 있는 역(내 손과 공개된 정보로만)"
+    static var rulesTitle: String { "\(title) 규칙" }
 }
 
+/// 규칙 세 탭의 색 · 짜임 — 판 화면 덮개(980×600 · 0.4.6 그대로)와 대기창 시트(0.4.7 공용 토큰 · 인계 §12 M7 '주황 소제목 → 라벤더 ·
+/// 글 2')가 같은 내용을 같은 길로 그린다.
+struct MahjongRulesStyle {
+    let title: Color
+    let text: Color
+    let secondary: Color
+    let cellFill: Color
+    /// 점수표 두 칸(자 · 친)을 위아래로(좁은 대기창 시트 — 칸 글이 잘리지 않게).
+    let stacksScoreGrids: Bool
+
+    static let board = MahjongRulesStyle(title: CheckTheme.pending, text: CheckTheme.primaryText, secondary: CheckTheme.secondaryText,
+                                         cellFill: CheckTheme.fieldFill, stacksScoreGrids: false)
+    static var lobby: MahjongRulesStyle {
+        MahjongRulesStyle(title: DuelLobbyTheme.accent, text: DuelLobbyTheme.label2, secondary: DuelLobbyTheme.label3Text,
+                          cellFill: DuelLobbyTheme.fill, stacksScoreGrids: true)
+    }
+}
+
+/// 판 화면 [규칙] · [역] · [점수표] 덮개(980×600 — 0.4.6 그대로. 판 화면은 색만 — 고른 탭 글이 라벤더 위 잉크).
 struct MahjongRulesSheet: View {
     let store: MahjongStore
     let tab: MahjongRulesTab
@@ -99,7 +119,7 @@ struct MahjongRulesSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("\(MahjongText.title) 규칙").font(.title3.weight(.heavy))
+                Text(MahjongText.rulesTitle).font(.title3.weight(.heavy))
                 MahjongChoiceRow(options: [(MahjongRulesTab.rules, MahjongText.rules), (.yaku, MahjongText.yaku),
                                            (.scores, MahjongText.scoreTable)],
                                  selected: tab, onSelect: onSelect)
@@ -109,11 +129,7 @@ struct MahjongRulesSheet: View {
                                      action: onClose)
                     .frame(width: 80)
             }
-            switch tab {
-            case .rules: rulesBody
-            case .yaku: yakuBody
-            case .scores: scoresBody
-            }
+            MahjongRulesBody(store: store, tab: tab, style: .board)
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Text(MahjongRulesText.footer).font(.caption2).foregroundStyle(CheckTheme.secondaryText)
@@ -129,6 +145,115 @@ struct MahjongRulesSheet: View {
         .frame(width: MahjongWindowLayout.rulesSize.width, height: MahjongWindowLayout.rulesSize.height, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18).fill(CheckTheme.panelElevated))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(CheckTheme.border, lineWidth: 1))
+    }
+}
+
+/// 대기창 규칙 시트 — 머리 책 단추에서(인계 §5.2). 머리 아래로 내려오는 시트(대기창 폭 − 좌우 18 · 메뉴 면 · 아래 모서리 20)에
+/// 지금 세 탭 [규칙 │ 역 │ 점수표] 그대로. 규칙 탭 맨 위에 로비에서 뺀 머리 부제 · 안내 글을 모은다. 본문은 넘치면 스크롤.
+/// 공용 `DuelRulesSheet` 는 탭 · 아래 글 자리가 없어 같은 토큰으로 이 안에서 짓는다(시트 모양은 `DuelLobbySheet` 와 같은 값).
+struct MahjongLobbyRulesSheet: View {
+    static let width = DuelLobbyLayout.contentSize.width - DuelLobbyLayout.sidePadding * 2
+    /// 본문 높이 — 머리 아래 548 에서 시트 머리 36 · 아래 글 34 · [닫기] 44 · 사이 14+12+12 · 위아래 18 을 뺀 자리(시트 540).
+    static let bodyHeight: CGFloat = 352
+
+    let store: MahjongStore
+    let tab: MahjongRulesTab
+    var scrolls = true
+    let onSelect: (MahjongRulesTab) -> Void
+    let onClose: () -> Void
+    var onReopenGuide: () -> Void = {}
+
+    private static let tabs: [(MahjongRulesTab, String)] = [(.rules, MahjongText.rules), (.yaku, MahjongText.yaku),
+                                                           (.scores, MahjongText.scoreTable)]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Text(MahjongText.rulesTitle)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DuelLobbyTheme.label)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                DuelLobbySmallPicker(choices: Self.tabs.map { DuelLobbyChoice(title: $0.1) },
+                                     selection: Binding(get: { Self.tabs.firstIndex { $0.0 == tab } ?? 0 },
+                                                        set: { onSelect(Self.tabs[$0].0) }))
+                    .frame(width: 252)
+            }
+            // 본문 높이는 탭마다 같다(탭을 바꿔도 시트가 출렁이지 않게) — 넘치면 스크롤(렌더 시험은 잘라 그린다).
+            Group {
+                if scrolls {
+                    ScrollView(.vertical) { content }.scrollIndicators(.automatic)
+                } else {
+                    content
+                }
+            }
+            .frame(height: Self.bodyHeight, alignment: .top)
+            .clipped()
+            .padding(.top, 14)
+            HStack(alignment: .center, spacing: 10) {
+                Text(MahjongRulesText.footer)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(DuelLobbyTheme.label3Text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Spacer(minLength: 8)
+                if tab == .rules {
+                    DuelLobbyButton(title: MahjongText.guideReopen, kind: .secondary, action: onReopenGuide)
+                }
+            }
+            .frame(height: DuelLobbyLayout.smallButtonHeight)
+            .padding(.top, 12)
+            DuelLobbyButton(title: DuelLobbyText.close, kind: .secondary, height: DuelLobbyLayout.largeButtonHeight,
+                            fillsWidth: true, action: onClose)
+                .keyboardShortcut(.cancelAction)
+                .padding(.top, 12)
+        }
+        .padding(18)
+        .frame(width: Self.width, alignment: .leading)
+        .background(
+            UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20, style: .continuous)
+                .fill(DuelLobbyTheme.menu)
+                .shadow(color: .black.opacity(0.5), radius: 17, y: 12)
+        )
+        .overlay(
+            UnevenRoundedRectangle(bottomLeadingRadius: 20, bottomTrailingRadius: 20, style: .continuous)
+                .stroke(Color.white.opacity(0.10), lineWidth: 1)
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if tab == .rules {
+                // 로비에서 뺀 머리 부제 · 안내 글(인계 §5.2).
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(MahjongText.subtitle)
+                    Text(MahjongText.noRoomHint)
+                }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DuelLobbyTheme.label2)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            MahjongRulesBody(store: store, tab: tab, style: .lobby)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// 세 탭 본문(규칙 두 칸 · 역 세 칸 + 역만 · 점수표 자 / 친) — 글 · 숫자는 한 곳(`MahjongRulesText` · `MahjongScoring`).
+struct MahjongRulesBody: View {
+    let store: MahjongStore
+    let tab: MahjongRulesTab
+    let style: MahjongRulesStyle
+
+    var body: some View {
+        switch tab {
+        case .rules: rulesBody
+        case .yaku: yakuBody
+        case .scores: scoresBody
+        }
     }
 
     // MARK: 규칙
@@ -146,8 +271,8 @@ struct MahjongRulesSheet: View {
         VStack(alignment: .leading, spacing: 9) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(row.title).font(.callout.weight(.bold)).foregroundStyle(CheckTheme.pending)
-                    Text(row.detail).font(.caption).foregroundStyle(CheckTheme.primaryText)
+                    Text(row.title).font(.callout.weight(.bold)).foregroundStyle(style.title)
+                    Text(row.detail).font(.caption).foregroundStyle(style.text)
                         .fixedSize(horizontal: false, vertical: true)
                     if let tiles = MahjongTiles.parse(row.example), !tiles.isEmpty {
                         MahjongTileStrip(tiles: tiles.enumerated().map { MahjongStripTile(face: MahjongTileFace($1), size: .smallMeld,
@@ -181,11 +306,11 @@ struct MahjongRulesSheet: View {
                                 Text(row.yaku.koreanName).font(.caption.weight(.semibold))
                                 Spacer()
                                 Text(row.open.map { "\(row.closed)판 · 울면 \($0)판" } ?? "\(row.closed)판 · 멘젠만")
-                                    .font(.caption.monospacedDigit()).foregroundStyle(CheckTheme.secondaryText)
+                                    .font(.caption.monospacedDigit()).foregroundStyle(style.secondary)
                             }
                             .padding(.horizontal, 8)
                             .frame(height: 22)
-                            .background(RoundedRectangle(cornerRadius: 6).fill(CheckTheme.fieldFill))
+                            .background(RoundedRectangle(cornerRadius: 6).fill(style.cellFill))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -194,30 +319,38 @@ struct MahjongRulesSheet: View {
             if !possible.isEmpty {
                 Text(MahjongText.possibleYakuLegend).font(.caption.weight(.semibold)).foregroundStyle(CheckTheme.accent)
             }
-            Text("역만").font(.callout.weight(.bold)).foregroundStyle(CheckTheme.pending)
+            Text("역만").font(.callout.weight(.bold)).foregroundStyle(style.title)
             Text(MahjongRulesText.yakumanList.map(\.koreanName).joined(separator: " · "))
-                .font(.caption).foregroundStyle(CheckTheme.primaryText)
+                .font(.caption).foregroundStyle(style.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: 점수표
 
+    @ViewBuilder
     private var scoresBody: some View {
-        HStack(alignment: .top, spacing: 16) {
-            scoreGrid(dealer: false, title: "자(친이 아닐 때)")
-            scoreGrid(dealer: true, title: "친")
+        if style.stacksScoreGrids {
+            VStack(alignment: .leading, spacing: 14) {
+                scoreGrid(dealer: false, title: "자(친이 아닐 때)")
+                scoreGrid(dealer: true, title: "친")
+            }
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                scoreGrid(dealer: false, title: "자(친이 아닐 때)")
+                scoreGrid(dealer: true, title: "친")
+            }
         }
     }
 
     private func scoreGrid(dealer: Bool, title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.callout.weight(.bold)).foregroundStyle(CheckTheme.pending)
+            Text(title).font(.callout.weight(.bold)).foregroundStyle(style.title)
             HStack(spacing: 0) {
                 Text("부 \\ 판").frame(width: 56, alignment: .leading)
                 ForEach(MahjongRulesText.hanColumns, id: \.self) { han in Text("\(han)판").frame(maxWidth: .infinity) }
             }
-            .font(.caption.weight(.semibold)).foregroundStyle(CheckTheme.secondaryText)
+            .font(.caption.weight(.semibold)).foregroundStyle(style.secondary)
             ForEach(MahjongRulesText.fuRows, id: \.self) { fu in
                 HStack(spacing: 0) {
                     Text("\(fu)부").frame(width: 56, alignment: .leading)
@@ -227,7 +360,7 @@ struct MahjongRulesSheet: View {
                 }
                 .font(.caption.monospacedDigit())
                 .frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 6).fill(CheckTheme.fieldFill))
+                .background(RoundedRectangle(cornerRadius: 6).fill(style.cellFill))
             }
             ForEach([(5, "만관"), (6, "하네만"), (8, "배만"), (11, "삼배만")], id: \.0) { han, name in
                 limitRow(name: name, han: han, dealer: dealer)
@@ -248,7 +381,7 @@ struct MahjongRulesSheet: View {
         }
         .padding(.horizontal, 8)
         .frame(height: 24)
-        .background(RoundedRectangle(cornerRadius: 6).fill(CheckTheme.fieldFill))
+        .background(RoundedRectangle(cornerRadius: 6).fill(style.cellFill))
     }
 
     /// 칸: "론 N / 쯔모 a·b"(자) · "론 N / 쯔모 a 모두"(친).

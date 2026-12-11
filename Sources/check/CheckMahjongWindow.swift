@@ -13,46 +13,30 @@ import CheckCore
 //     비움이 될 뿐이다(대표 카드 ⑨ — 자리 비움, 루비는 실제 등수대로). 그래서 이 컨트롤러는 판에 쓰는 RPC 를 **하나도 모른다**.
 //   · **첫 클릭을 받는다**(CC-05 · D50): `contentView` = `MahjongHostingView`(`acceptsFirstMouse → true`). 메뉴바 앱이라 사람은
 //     늘 다른 앱을 쓰다 이 창으로 온다 — 첫 누름이 '창 앞으로'에 먹히면 5초 중 0.5~1초를 잃고 "버렸는데 안 버려졌다"가 된다.
-//   · **작은 화면**(CC-14 · D51): `show()` 마다 그 화면 visibleFrame 으로 배율(`MahjongWindowScale`)을 정하고 원점을 화면 안으로
-//     민다(`CheckMiniGameWindowController.originKeepingOnScreen` — 부르기만).
+//   · **작은 화면**(CC-14 · D51): `show()` 마다 그 화면 visibleFrame 으로 배율(`MahjongWindowScale`)을 정한다. 배율은 판 단계에만
+//     입힌다(0.4.7 — 대기창 820×600 은 어디든 들어간다). 창 크기 · 자리는 단계가 정한다(`DuelWindowChrome` — 위 가운데 점을 지킨 채
+//     화면 안으로 민다).
 //   · ★ `MiniGameSpaceKey.standaloneWindowIDs` 에 `check.mahjong.window` 를 넣는 일, `presentWindow`·`onClosed` 배선, App Nap
 //     붙들기(`MahjongActivityHold`)를 스토어 신호에 잇는 일은 통합 갈래(T)가 `CheckApp`·`MiniGamePanel` 에서 한다.
 
-/// 로비·방 화면의 **고정** 레이아웃 — 큐브 `RummyWindowLayout` 숫자 그대로(SPEC §5.2). 순수 상수.
+/// 아잉 마작 창 **판 단계**의 고정 크기 — 순수 상수.
+///
+/// 화면은 두 단계다(0.4.7 — 인계 HANDOFF-0407-lobby §2).
+///   · 대기창(로비 · 내 방 · 못 여는 때) = 열두 1:1 게임이 같이 쓰는 820×600(`DuelLobbyLayout` · `DuelLobbyFrame`). 어디든 들어가
+///     줄이지 않는다.
+///   · 판(루비 판 · 연습판 · 국 결과 · 판 결과) = 1240×700(본문 1200×660 + 여백 20 — 큐브 `RummyWindowLayout` 숫자 그대로, SPEC §5.2).
+///     작은 화면에서는 이 판만 통째로 줄인다(`MahjongWindowScale` — 하한 0.82).
+/// 판이 서면 창이 판 크기로 바뀌고 로비로 돌아오면 다시 820×600 이다(`DuelWindowStage.swift`).
 enum MahjongWindowLayout {
     static let contentPadding: CGFloat = 20
-    static let columnSpacing: CGFloat = 20
-    static let headerHeight: CGFloat = 40
-    static let headerSpacing: CGFloat = 12
-    static let innerWidth: CGFloat = 1200
-    static let bodyHeight: CGFloat = 608
 
-    /// 창 콘텐츠 크기(고정 1240×700). 컨트롤러의 min/max 도 이 값 하나를 쓴다.
+    /// 판 단계 콘텐츠 크기(고정 1240×700 — 배율 1 일 때). 컨트롤러의 판 크기도 이 값 하나를 쓴다.
     static var contentSize: CGSize {
-        CGSize(width: innerWidth + contentPadding * 2,
-               height: contentPadding * 2 + headerHeight + headerSpacing + bodyHeight)
+        CGSize(width: MahjongMatchLayout.bodySize.width + contentPadding * 2,
+               height: MahjongMatchLayout.bodySize.height + contentPadding * 2)
     }
 
-    // MARK: 로비 두 열 [사람·순위 탭 440 | 오른쪽 740]
-    static let lobbyListWidth: CGFloat = 440
-    static var lobbySideWidth: CGFloat { innerWidth - columnSpacing - lobbyListWidth }
-    static let lobbyTabHeight: CGFloat = 28
-    /// 사람 행(56pt — SPEC §5.8).
-    static let lobbyRowHeight: CGFloat = 56
-    static let lobbyRowSpacing: CGFloat = 6
-    static let cardPadding: CGFloat = 14
-    static let sideSpacing: CGFloat = 12
-    /// 받은 초대 + 공개 방 카드 한 줄의 높이(카드 셋이 한 줄에 든다).
-    static let joinCardHeight: CGFloat = 176
-    static var joinCardWidth: CGFloat { (lobbySideWidth - sideSpacing * 2) / 3 }
-    static let joinEmptyHeight: CGFloat = 44
-    static func tableCardHeight(hasJoinables: Bool) -> CGFloat {
-        bodyHeight - (hasJoinables ? joinCardHeight : joinEmptyHeight) - sideSpacing
-    }
-    static let tableStageHeight: CGFloat = 280
-
-    // MARK: 가운데 작은 창
-    static let sheetWidth: CGFloat = 380
+    /// 판 화면 [규칙] · [역] · [점수표] 덮개(980×600 — 판 단계 안에 가운데). 대기창은 같은 세 탭을 시트로 본다(`MahjongLobbyRulesSheet`).
     static let rulesSize = CGSize(width: 980, height: 600)
 }
 
@@ -157,7 +141,8 @@ enum MahjongMatchLayout {
     static let handResultSize = CGSize(width: 600, height: 400)
 }
 
-/// 작은 화면 배율(CC-14 · D51 — 순수). 창 틀 포함 1240×728 이 visibleFrame 에 안 들면 본문을 줄인다.
+/// 작은 화면 배율(CC-14 · D51 — 순수). 창 틀 포함 1240×728 이 visibleFrame 에 안 들면 **판** 본문을 줄인다
+/// (대기창 820×600 은 어디든 들어가 줄이지 않는다 — 인계 §2).
 enum MahjongWindowScale {
     /// 창 틀(제목 막대 포함) 크기.
     static let titleBarHeight: CGFloat = 28
@@ -177,8 +162,14 @@ enum MahjongWindowScale {
         max(lowerBound, rawFit(visible: visible))
     }
 
-    /// 하한보다도 작은 화면 — 로비 머리에 한 줄 안내.
+    /// 하한보다도 작은 화면 — 대기창 아래 알림(경고) 한 번.
     static func isCramped(visible: CGSize) -> Bool { rawFit(visible: visible) < lowerBound }
+
+    /// 그 배율의 판 단계 콘텐츠 크기(내림 — 반올림하면 1pt 넘쳐 화면 밖으로 나간다). 창 단계(`DuelWindowStage.board`)가 이 값이다.
+    static func boardContentSize(scale: CGFloat) -> CGSize {
+        CGSize(width: (MahjongWindowLayout.contentSize.width * scale).rounded(.down),
+               height: (MahjongWindowLayout.contentSize.height * scale).rounded(.down))
+    }
 
     /// 창 자리 한 번 정하기(순수 — 시험 문). 창과 가장 많이 겹치는 화면(없으면 첫 화면)의 visibleFrame 으로 배율을 정하고,
     /// 그 배율의 창 크기로 **위 변을 지킨 채** 줄인 뒤 원점을 화면 안으로 민다.
@@ -213,18 +204,16 @@ final class MahjongHostingView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// 배율을 입힌 루트 — 본문은 늘 1240×700 좌표로 그리고 통째로 줄인다(입력 좌표도 같이 줄어든다).
+/// 배율 상자를 화면에 흘리는 루트. **판 단계만** 줄인다 — 판은 늘 1240×700 좌표로 그리고 통째로 줄이며(입력 좌표도 같이 줄어든다),
+/// 대기창(820×600)은 배율과 상관없이 제 크기다. 어느 단계인지는 화면(`MahjongPanel`)이 알아 그 자리에서 배율을 입힌다.
 struct MahjongScaledRoot<Content: View>: View {
     let box: MahjongWindowScaleBox
     @ViewBuilder let content: Content
 
     var body: some View {
-        let size = MahjongWindowLayout.contentSize
         content
             .environment(\.mahjongCramped, box.cramped)
-            .frame(width: size.width, height: size.height)
-            .scaleEffect(box.scale, anchor: .topLeading)
-            .frame(width: size.width * box.scale, height: size.height * box.scale, alignment: .topLeading)
+            .environment(\.mahjongScale, box.scale)
     }
 }
 
@@ -232,11 +221,21 @@ private struct MahjongCrampedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct MahjongScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+
 extension EnvironmentValues {
-    /// 화면이 하한보다도 좁다(로비 머리에 "화면이 좁아 마작 판이 잘려요").
+    /// 화면이 하한보다도 좁다(대기창 아래 알림 "화면이 좁아 마작 판이 잘려요").
     var mahjongCramped: Bool {
         get { self[MahjongCrampedKey.self] }
         set { self[MahjongCrampedKey.self] = newValue }
+    }
+
+    /// 판 단계 배율(작은 화면 — 하한 0.82). 대기창은 읽지 않는다.
+    var mahjongScale: CGFloat {
+        get { self[MahjongScaleKey.self] }
+        set { self[MahjongScaleKey.self] = newValue }
     }
 }
 
@@ -252,10 +251,15 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
     /// 창 위치를 기억하는 키(다른 창과 겹치면 `setFrameAutosaveName` 이 false — `frameAutosaveActive` 로 잰다).
     static let frameAutosaveName = "check.mahjong.window"
 
-    static let fixedContentSize = NSSize(
-        width: MahjongWindowLayout.contentSize.width,
-        height: MahjongWindowLayout.contentSize.height
-    )
+    /// 대기창 단계 콘텐츠 크기(열두 1:1 창 같은 값 — 0.4.7).
+    nonisolated static var lobbyContentSize: NSSize {
+        NSSize(width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.contentSize.height)
+    }
+
+    /// 판 단계 콘텐츠 크기(배율 1) — 0.4.6 까지의 고정 크기 그대로. 작은 화면이면 `MahjongWindowScale.boardContentSize(scale:)`.
+    nonisolated static var boardContentSize: NSSize {
+        NSSize(width: MahjongWindowLayout.contentSize.width, height: MahjongWindowLayout.contentSize.height)
+    }
 
     /// 창을 물릴 재료. 스토어와 콘텐츠를 **함께** 묶는다.
     struct Wiring {
@@ -315,7 +319,15 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
         guard let wiring else { return nil }
         let created = Self.makeWindow()
         let box = scaleBox
-        let root = AnyView(MahjongScaledRoot(box: box) { wiring.content(wiring.store) })
+        let root = AnyView(
+            MahjongScaledRoot(box: box) { wiring.content(wiring.store) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .background(CheckTheme.background)
+                // 대기창은 콘텐츠를 제목 줄 밑까지 깐다(`.fullSizeContentView` — DuelWindowStage.swift). 호스팅 뷰가 주는 위 안전
+                // 여백(제목 줄 + 빈 도구 막대)을 따르면 머리 52 가 내려가고 아래가 잘린다(테트리스 창 12-12 헤드리스 탐침과 같은 까닭).
+                // 판 단계는 제목 줄 아래 콘텐츠라 여백이 0 — 그대로다.
+                .ignoresSafeArea()
+        )
         let hosting = MahjongHostingView(rootView: root)
         hosting.autoresizingMask = [.width, .height]
         created.contentView = hosting
@@ -323,6 +335,9 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
+        // 창 크기는 단계가 정한다(대기창 820×600 ↔ 판 1240×700 · 작은 화면 배율) — 호스팅 뷰가 크기를 붙들지 않게 하고 대기창으로
+        // 시작한다. 판 화면이 서면 패널이 `.duelWindowStage(.board(…))` 로 알린다.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
         return created
@@ -335,17 +350,17 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
     /// 아잉 마작 창을 만든다.
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedContentSize),
-            // `.resizable` 은 없다(고정 — 작은 화면 배율만 컨트롤러가 정한다).
+            contentRect: NSRect(origin: .zero, size: lobbyContentSize),
+            // `.resizable` 은 없다(고정 — 단계 크기와 작은 화면 배율만 컨트롤러가 정한다).
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         window.title = windowTitle
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = NSSize(width: fixedContentSize.width * MahjongWindowScale.lowerBound,
-                                       height: fixedContentSize.height * MahjongWindowScale.lowerBound)
-        window.contentMaxSize = fixedContentSize
+        // 고정 크기 — 단계가 바뀔 때마다 `DuelWindowChrome` 이 그 단계 크기(판은 배율을 입힌 크기)로 다시 묶는다.
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
@@ -355,18 +370,18 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
         return window
     }
 
-    /// 지금 화면에 맞춘 배율·자리를 창에 입힌다.
+    /// 지금 화면에 맞춘 배율을 정하고 단계 크기를 창에 다시 입힌다. 배율은 **판 단계에만** 쓴다 — 판이면 그 배율의 판 크기로,
+    /// 대기창이면 820×600 그대로(`DuelWindowChrome` 이 위 가운데 점을 지킨 채 화면 안으로 민다).
     func fitToScreen() {
         guard let window = windowStorage else { return }
         let placed = MahjongWindowScale.placement(frame: window.frame, visibleFrames: visibleFrames())
         scaleBox.scale = placed.scale
         scaleBox.cramped = placed.cramped
-        let content = NSSize(width: (Self.fixedContentSize.width * placed.scale).rounded(.down),
-                             height: (Self.fixedContentSize.height * placed.scale).rounded(.down))
-        let target = window.frameRect(forContentRect: NSRect(origin: .zero, size: content))
-        var frame = NSRect(x: placed.frame.minX, y: window.frame.maxY - target.height, width: target.width, height: target.height)
-        frame.origin = CheckMiniGameWindowController.originKeepingOnScreen(frame, visibleFrames: visibleFrames())
-        if window.frame != frame { window.setFrame(frame, display: true) }
+        if case .board? = DuelWindowChrome.stage(of: window) {
+            DuelWindowChrome.apply(.board(MahjongWindowScale.boardContentSize(scale: placed.scale)), to: window, animate: false, force: true)
+        } else {
+            DuelWindowChrome.reapply(window)
+        }
     }
 
     // MARK: - 열기 / 닫기
@@ -449,7 +464,7 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frame.size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -493,6 +508,7 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
         show()
@@ -524,6 +540,7 @@ final class CheckMahjongWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

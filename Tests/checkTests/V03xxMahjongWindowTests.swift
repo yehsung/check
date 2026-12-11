@@ -17,15 +17,20 @@ struct V03xxMahjongWindowTests {
         return controller
     }
 
-    @Test("1240×700 고정 · 제목 = 게임 이름 한 곳 · 크기 조절 없음")
+    @Test("판 1240×700 · 대기창 820×600 고정 · 제목 = 게임 이름 한 곳 · 크기 조절 없음")
     func fixedSizeAndTitle() throws {
-        // 없으면: 창 크기·제목이 두 곳에 적혀 한쪽만 바뀌어도 초록이다.
+        // 없으면: 창 크기·제목이 두 곳에 적혀 한쪽만 바뀌어도 초록이다. 0.4.7: 한 창 두 크기 — 대기창 820×600(열두 1:1 창 같음) ·
+        // 판 단계는 지금 판 크기 1240×700 그대로(작은 화면 배율은 판에만).
         #expect(MahjongWindowLayout.contentSize == CGSize(width: 1240, height: 700))
+        #expect(CheckMahjongWindowController.boardContentSize == NSSize(width: 1240, height: 700))
+        #expect(CheckMahjongWindowController.lobbyContentSize == NSSize(width: 820, height: 600))
         #expect(CheckMahjongWindowController.windowTitle == "아잉 마작")
         #expect(CheckMahjongWindowController.windowTitle == MahjongNoticeText.gameName)
         let made = CheckMahjongWindowController.makeWindow()
         defer { made.close() }
-        #expect(made.contentRect(forFrameRect: made.frame).size == CGSize(width: 1240, height: 700))
+        #expect(made.contentRect(forFrameRect: made.frame).size == CGSize(width: 820, height: 600), "새 창이 대기창 크기가 아니다")
+        #expect(made.contentMinSize == CheckMahjongWindowController.lobbyContentSize
+                && made.contentMaxSize == CheckMahjongWindowController.lobbyContentSize, "새 창이 대기창 크기로 묶이지 않았다")
         #expect(!made.styleMask.contains(.resizable) && made.styleMask.contains(.closable))
         #expect(made.identifier?.rawValue == "check.mahjong.window")
         #expect(!made.isVisible, "만들기만 했는데 화면에 올라왔다")
@@ -58,8 +63,11 @@ struct V03xxMahjongWindowTests {
             for b in all[(i + 1)...] { #expect(!a.intersects(b), "\(a) 와 \(b) 가 겹친다") }
         }
         #expect(L.bodyOrigin.x + L.bodySize.width + MahjongWindowLayout.contentPadding == MahjongWindowLayout.contentSize.width)
-        #expect(MahjongWindowLayout.lobbyListWidth + MahjongWindowLayout.columnSpacing + MahjongWindowLayout.lobbySideWidth
-                == MahjongWindowLayout.innerWidth)
+        #expect(L.bodyOrigin.y + L.bodySize.height + MahjongWindowLayout.contentPadding == MahjongWindowLayout.contentSize.height)
+        // 0.4.7: 로비는 열두 1:1 창 공용 대기창(820×600 · 두 칸 383) — 옛 [사람·순위 440 | 오른쪽 740] 두 열 산식 대신
+        // 두 칸이 창 폭과 맞는지 잰다.
+        #expect(DuelLobbyLayout.sidePadding * 2 + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing
+                == DuelLobbyLayout.contentSize.width, "로비 두 칸이 창 폭과 안 맞는다")
     }
 
     @Test("지연 생성 · 멱등 · autosave 이름이 겹치지 않는다")
@@ -88,8 +96,8 @@ struct V03xxMahjongWindowTests {
         #expect(!NSHostingView(rootView: EmptyView()).acceptsFirstMouse(for: nil), "기준선이 참이면 이 단언은 뜻이 없다")
     }
 
-    @Test("작은 화면 — 1440×900 배율 1 · 1280×800 배율 < 1 이고 ≥ 0.82 · 1024×640 하한 아래 안내 · 원점은 화면 안")
-    func smallScreenScale() {
+    @Test("작은 화면 — 1440×900 배율 1 · 1280×800 배율 < 1 이고 ≥ 0.82 · 1024×640 하한 아래 안내 · 원점은 화면 안 · 판에만 배율")
+    func smallScreenScale() throws {
         // 없으면: 13" 큰 글자·1024×640 에서 손패·ACTIONS(맨 아래·오른쪽)가 화면 밖으로 잘려도 초록이다(CC-14).
         // visibleFrame = 화면 − 메뉴바 25 − 독 70.
         let big = CGSize(width: 1440, height: 900 - 95), mid = CGSize(width: 1280, height: 800 - 95)
@@ -107,15 +115,26 @@ struct V03xxMahjongWindowTests {
                 #expect(visible.contains(placed.frame), "\(screen): 창 \(placed.frame) 이 화면 \(visible) 밖")
             }
         }
-        // 컨트롤러가 창에 입힌다(화면에 올리지 않고).
+        // 컨트롤러가 창에 입힌다(화면에 올리지 않고). 0.4.7: 배율은 **판 단계에만** — 대기창(820×600)은 어디든 들어가 그대로다.
         let c = controller()
         c.visibleFrames = { [NSRect(x: 0, y: 70, width: mid.width, height: mid.height)] }
-        _ = c.prepareWindow()
+        let window = try #require(c.prepareWindow())
         defer { c.discardWindowForTesting() }
+        func content() -> CGSize { window.contentRect(forFrameRect: window.frame).size }
         c.fitToScreen()
         #expect(c.scaleBox.scale == midScale && !c.scaleBox.cramped)
-        let content = c.currentWindow.map { $0.contentRect(forFrameRect: $0.frame).size }
-        #expect(content == CGSize(width: (1240 * midScale).rounded(.down), height: (700 * midScale).rounded(.down)))
+        #expect(content() == CGSize(width: 820, height: 600), "대기창이 작은 화면 배율로 줄었다(\(content()))")
+        // 판이 서면(패널이 `.board` 를 알린다) 그 배율의 판 크기 — 다시 맞춰도(`show()` · 화면 바뀜) 판 단계를 잊지 않는다.
+        DuelWindowChrome.apply(.board(MahjongWindowLayout.contentSize), to: window, animate: false)
+        c.fitToScreen()
+        #expect(content() == CGSize(width: (1240 * midScale).rounded(.down), height: (700 * midScale).rounded(.down)))
+        #expect(MahjongWindowScale.boardContentSize(scale: midScale) == content())
+        let proposed = c.windowWillResize(window, to: NSSize(width: 2_000, height: 2_000))
+        #expect(window.contentRect(forFrameRect: NSRect(origin: .zero, size: proposed)).size == content(), "크기 바꾸기가 판 단계 크기를 안 지킨다")
+        // 로비로 돌아오면 다시 820×600(배율과 상관없이).
+        DuelWindowChrome.apply(.lobby, to: window, animate: false)
+        c.fitToScreen()
+        #expect(content() == CGSize(width: 820, height: 600))
     }
 
     @Test("닫기와 최소화 · onClosed 사람/프로그램 가름")

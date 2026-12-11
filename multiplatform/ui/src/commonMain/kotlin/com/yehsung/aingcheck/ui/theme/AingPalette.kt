@@ -103,6 +103,9 @@ object AingPalette {
     val highlight = AingPair(AingRgb.hex(0xFFFFFF, 0.9), AingRgb.hex(0xFFFFFF, 0.18))
     /** 게임 그림 위 딱지(흐림 없음 · 두 모드 같은 값). */
     val glassChip = AingPair.both(AingRgb.rgb255(30, 32, 42, 0.72))
+    /** 게임 그림 위 딱지의 강조 글 · 점('● 내 차례' · '신청 N' · '초대 N'). 바탕 [glassChip] 이 두 모드 같은 밤 톤이라 두 모드 같은 라벤더(어두운 [accent] 값) —
+     *  밝은 accent(#6346C4)는 이 바탕 위에서 읽히지 않았다(아이폰 96f4042d · 인계 ios-to-android-1211 §1). */
+    val accentOnGlass = AingPair.both(AingRgb.hex(0xC9B8FF))
     val bubbleIn = AingPair(AingRgb.hex(0xF8F6FC), AingRgb.hex(0x31333C))
 
     // MARK: 글자 — '흰'은 #FFFFFF 에 알파(남색 면 · 꼬리표 위 4.5:1)

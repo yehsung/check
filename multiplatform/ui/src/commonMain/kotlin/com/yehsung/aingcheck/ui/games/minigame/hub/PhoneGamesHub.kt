@@ -580,10 +580,12 @@ private fun DuelBadge(modifier: Modifier) {
     ) { Text(GamesHubText.duelBadge, style = AingType.type11, color = Color.White, maxLines = 1) }
 }
 
-/** 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 잠김은 자물쇠 · 여럿이 인원은 사람 기호. */
+/**
+ * 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더(accentOnGlass) 글 + 점 6 하나(점은 [AingChip] 이 그린다) · 잠김은 자물쇠 · 여럿이 인원은 사람 기호.
+ * 12-11: 여기서도 점을 하나 더 그려 '● ● 내 차례'로 겹쳐 보였다(아이폰은 점 하나 — 인계 ios-to-android-1211 대조 중 발견).
+ */
 @Composable
-private fun TileBadge(badge: GamesHubBadge, text: String, modifier: Modifier) {
-    val colors = AingTheme.colors
+internal fun TileBadge(badge: GamesHubBadge, text: String, modifier: Modifier = Modifier) {
     AingChip(
         text,
         modifier,
@@ -594,7 +596,6 @@ private fun TileBadge(badge: GamesHubBadge, text: String, modifier: Modifier) {
             is GamesHubBadge.Players -> AppIcon.PersonFill
             else -> null
         },
-        leading = if (badge.isTodo) ({ Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent)) }) else null,
     )
 }
 

@@ -272,7 +272,7 @@ enum class ChipTone { Neutral, Accent }
 
 /**
  * 표시용 딱지(C06).
- * - overlay: 24 · glassChip + 흰 14% 테 · 12/600 흰(accent 면 글 accent + 점 6)
+ * - overlay: 24 · glassChip + 흰 14% 테 · 12/600 흰(accent 면 글 · 점 6 = accentOnGlass — 바탕이 두 모드 같은 밤 톤이라 강조도 두 모드 같은 라벤더)
  * - flat 보통: 22 · fill · 12/500 label2 / flat 작음: 18 · 11/600('나' · 역할 = accent 뜻 → accentTint + accent, 센터 같은 회색 = fill + label2)
  * 뜻 색이 따로 있는 자리(근무 중 · 대기 · 위험)는 [ink] 를 넘기면 바탕이 그 색의 옅은 칠이 된다.
  */
@@ -296,7 +296,7 @@ fun AingChip(
     }
     val textColor = when {
         ink != null -> ink
-        style == ChipStyle.Overlay -> if (tone == ChipTone.Accent) c.accent else Color.White
+        style == ChipStyle.Overlay -> if (tone == ChipTone.Accent) c.accentOnGlass else Color.White
         tone == ChipTone.Accent -> c.accent
         else -> c.label2
     }
@@ -324,7 +324,7 @@ fun AingChip(
     ) {
         leading?.invoke()
         if (style == ChipStyle.Overlay && tone == ChipTone.Accent && icon == null) {
-            Box(Modifier.size(6.dp).background(c.accent, CircleShape))
+            Box(Modifier.size(6.dp).background(c.accentOnGlass, CircleShape))
         }
         if (icon != null) AingIcon(icon, contentDescription = null, size = 13.dp, tint = textColor)
         Text(text, style = textStyle, color = textColor, maxLines = 1, overflow = TextOverflow.Clip)

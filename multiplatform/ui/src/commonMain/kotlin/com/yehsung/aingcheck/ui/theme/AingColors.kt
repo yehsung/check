@@ -25,6 +25,8 @@ class AingColors private constructor(val isDark: Boolean) {
     val highlight = c(AingPalette.highlight)
     /** 게임 그림 위 딱지. */
     val glassChip = c(AingPalette.glassChip)
+    /** 게임 그림 위 딱지의 강조 글 · 점(두 모드 같은 라벤더). */
+    val accentOnGlass = c(AingPalette.accentOnGlass)
     val bubbleIn = c(AingPalette.bubbleIn)
 
     // 글자

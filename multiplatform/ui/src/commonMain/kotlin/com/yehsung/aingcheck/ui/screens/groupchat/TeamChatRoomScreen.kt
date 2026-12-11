@@ -155,6 +155,10 @@ import com.yehsung.aingcheck.ui.screens.session.kit.hairlineBorder
 import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoUnavailableLabel
+import androidx.compose.ui.text.style.TextAlign
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.text.input.placeCursorAtEnd
@@ -190,6 +194,10 @@ object TeamChatRowMetrics {
     val timeGap: Dp = 4.dp
     /** 이모티콘 그림 한 변(1:1 대화 · 맥과 같은 120 — 글자 크기를 따라 키우지 않는다). */
     val sticker: Dp = 120.dp
+    /** 〔새 디자인 3단계〕 말풍선 반대쪽 최소 여백(1:1 OPPOSITE_INSET 과 같은 64) · 큰 글자(아래 배율부터) 24. */
+    val opposite: Dp = 64.dp
+    val oppositeLarge: Dp = 24.dp
+    const val LARGE_TEXT_SCALE: Float = 1.3f
 }
 
 /**
@@ -441,51 +449,58 @@ private fun TeamChatStickerSheet(store: TeamChatStore, teamID: String, onClose: 
 private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit) {
     val colors = AingTheme.colors
     val roomMuted = store.isRoomMuted(teamID)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
         Box(
-            Modifier.size(AingDimens.minimumTarget + 4.dp)
+            Modifier.align(Alignment.CenterStart).size(AingDimens.minimumTarget + 4.dp)
                 .clickable(role = Role.Button, onClick = onBack)
                 .semantics { contentDescription = TeamChatRoomText.back }
                 .testTag(TeamChatTags.BACK),
             contentAlignment = Alignment.Center,
         ) { AingIcon(AppIcon.ChevronLeft, null, size = 26.dp, tint = colors.label) }
-        // 〔판 13 · 그룹 사진〕 이름 앞 28dp 표지. 바로 옆 이름 글자가 읽으므로 표지 말은 숨긴다(CONTRACT §8-5-4).
-        GroupPhotoIcon(store.groupPhotoPath(teamID), store.groupName(teamID), 28.dp, Modifier.padding(start = 4.dp))
-        Text(
-            store.groupName(teamID),
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = colors.label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-        )
-        // 〔B11c · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이 방 알림 끄기 · 켜기 = 머리 종 단추(⋯ 메뉴 안 → 머리). 하는 일 · 알림 글은 그대로.
-        // 종은 이 방 설정을 보인다(꺼짐 = 빗금 종). 방은 켜져 있는데 그룹 알림이 꺼져 이 방도 조용하면 작은 '알림 끔' 표시를 따로 둔다.
-        if (store.isEffectivelyMuted(teamID) && !roomMuted) {
-            AingIcon(AppIcon.NotificationsOff, TeamChatText.mutedMarker, size = 18.dp, tint = colors.label3, modifier = Modifier.testTag(TeamChatTags.MUTED_ICON))
-        }
-        // 1:1 대화 종(ConversationScreen MuteBellButton)과 같은 꼴 · 같은 상태 글('알림 켜짐/꺼짐'). 저장이 날아가는 동안 잠긴다.
-        Box(
-            Modifier.size(AingDimens.minimumTarget)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, enabled = !store.isMuting) { store.setRoomMuted(teamID, !roomMuted) }
-                .semantics {
-                    contentDescription = if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction
-                    stateDescription = if (roomMuted) MessageMuteText.mutedState else MessageMuteText.unmutedState
-                }
-                .testTag(TeamChatTags.MUTE_BELL),
-            contentAlignment = Alignment.Center,
+        // 〔새 디자인 3단계 · 아이폰 96a50e02〕 1:1 머리와 같은 꼴 — 가운데 표지 32 + 이름 type15 600 / 'n명 · 대화방' type12 label2(사이 8).
+        // 〔판 13 · 그룹 사진〕 바로 옆 이름 글자가 읽으므로 표지 말은 숨긴다(CONTRACT §8-5-4).
+        Row(
+            Modifier.align(Alignment.Center).padding(horizontal = ROOM_HEADER_SIDE),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AingIcon(
-                if (roomMuted) AppIcon.NotificationsOff else AppIcon.Notifications, null, size = 22.dp,
-                tint = if (roomMuted) colors.label3 else colors.label,
-            )
+            GroupPhotoIcon(store.groupPhotoPath(teamID), store.groupName(teamID), 32.dp)
+            Column(Modifier.semantics(mergeDescendants = true) { heading() }) {
+                Text(store.groupName(teamID), style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                store.groupMemberCount(teamID)?.let {
+                    Text(TeamChatText.roomSubtitle(it), style = AingType.type12Regular, color = colors.label2, maxLines = 1)
+                }
+            }
+        }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            // 〔B11c · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이 방 알림 끄기 · 켜기 = 머리 종 단추(⋯ 메뉴 안 → 머리). 하는 일 · 알림 글은 그대로.
+            // 종은 이 방 설정을 보인다(꺼짐 = 빗금 종). 방은 켜져 있는데 그룹 알림이 꺼져 이 방도 조용하면 작은 '알림 끔' 표시를 따로 둔다.
+            if (store.isEffectivelyMuted(teamID) && !roomMuted) {
+                AingIcon(AppIcon.NotificationsOff, TeamChatText.mutedMarker, size = 18.dp, tint = colors.label3, modifier = Modifier.testTag(TeamChatTags.MUTED_ICON))
+            }
+            // 1:1 대화 종(ConversationScreen MuteBellButton)과 같은 꼴 · 같은 상태 글('알림 켜짐/꺼짐'). 저장이 날아가는 동안 잠긴다.
+            Box(
+                Modifier.size(AingDimens.minimumTarget)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, enabled = !store.isMuting) { store.setRoomMuted(teamID, !roomMuted) }
+                    .semantics {
+                        contentDescription = if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction
+                        stateDescription = if (roomMuted) MessageMuteText.mutedState else MessageMuteText.unmutedState
+                    }
+                    .testTag(TeamChatTags.MUTE_BELL),
+                contentAlignment = Alignment.Center,
+            ) {
+                AingIcon(
+                    if (roomMuted) AppIcon.NotificationsOff else AppIcon.Notifications, null, size = 22.dp,
+                    tint = if (roomMuted) colors.label3 else colors.label,
+                )
+            }
         }
     }
 }
+
+/** 〔새 디자인 3단계〕 대화방 머리 가운데 묶음이 양옆(뒤로 · 알림 끔 표시 + 종)과 겹치지 않게 비우는 폭(1:1 머리와 같은 값). */
+private val ROOM_HEADER_SIDE = 92.dp
 
 @Composable
 private fun RoomList(
@@ -599,7 +614,7 @@ private fun RoomList(
             ChatNewMessagesButton(bottom.count, TeamChatTags.NEW_MESSAGE_BUTTON, onTap = {
                 bottom.jumped()
                 scope.launch { listState.animateScrollToItem(0) }
-            }, Modifier.align(Alignment.BottomCenter))
+            }, Modifier.align(Alignment.BottomCenter), floating = true)
         }
     }
 }
@@ -608,10 +623,16 @@ private fun RoomList(
 @Composable
 private fun RoomInfo(store: TeamChatStore, teamID: String) {
     val colors = AingTheme.colors
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(TeamChatText.joinedOnlyNote, style = MaterialTheme.typography.labelSmall, color = colors.label3)
-        if (store.isGroupMuted(teamID)) Text(TeamChatText.groupMutedNote, style = MaterialTheme.typography.labelSmall, color = colors.label3)
-        Text(TeamChatText.quietNote, style = MaterialTheme.typography.labelSmall, color = colors.label3)
+    // 〔새 디자인 3단계 · 아이폰 96a50e02 방 맨 위 안내〕 가운데 한 줄씩 type12 500 label2 · 알약 없음 · 좌우 화면 여백 · 위 8 아래 4.
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(top = 8.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        val note = AingType.type12Regular
+        Text(TeamChatText.joinedOnlyNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
+        if (store.isGroupMuted(teamID)) Text(TeamChatText.groupMutedNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
+        Text(TeamChatText.quietNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
     }
 }
 
@@ -649,10 +670,13 @@ private fun MessageRow(
     // 〔판 13〕 글 말풍선의 도구 막대 끝 항목(남의 글만 — 내 글은 [복사] · [모두 선택]뿐).
     val reportAction: (() -> Unit)? = if (canReport) ({ onReport(row) }) else null
     val blockAction: (() -> Unit)? = if (row.canBlock) ({ onBlock(row) }) else null
+    // 〔새 디자인 3단계 · 아이폰 96a50e02〕 말풍선 반대쪽 최소 여백 64(큰 글자 24) — 1:1 과 같다.
+    val opposite = if (LocalDensity.current.fontScale >= TeamChatRowMetrics.LARGE_TEXT_SCALE) TeamChatRowMetrics.oppositeLarge else TeamChatRowMetrics.opposite
     Row(
         Modifier
             .fillMaxWidth()
             .padding(top = if (row.startsRun) TeamChatRowMetrics.runGap else 0.dp)
+            .padding(start = if (row.isMine) opposite else 0.dp, end = if (row.isMine) 0.dp else opposite)
             .testTag(TeamChatTags.bubble(row.messageID)),
         horizontalArrangement = if (row.isMine) Arrangement.End else Arrangement.Start,
         verticalAlignment = Alignment.Top,
@@ -967,11 +991,14 @@ private fun PhotoBubble(
     LaunchedEffect(photo.path) { store.requestPhoto(photo.path) }
     val bitmap = rememberPhotoBitmap(store.photoImage(photo.path))
     val shape = RoundedCornerShape(14.dp)
+    val failed = state == TeamChatPhotoState.failed && bitmap == null
     Box(
         Modifier
             .size(w.dp, h.dp)
             .clip(shape)
-            .background(colors.fill, shape)
+            // 〔새 디자인 3단계 · 아이폰 96a50e02〕 1:1 사진과 같은 부품 — 테 1 stroke · 못 보임 자리 surface.
+            .background(if (failed) colors.surface else colors.fill, shape)
+            .border(1.dp, colors.stroke, shape)
             .combinedClickable(
                 role = Role.Button,
                 onClick = { if (state == TeamChatPhotoState.failed) store.retryPhoto(photo.path) else if (bitmap != null) onOpen(photo) },
@@ -983,10 +1010,7 @@ private fun PhotoBubble(
     ) {
         when {
             bitmap != null -> Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            state == TeamChatPhotoState.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AingIcon(AppIcon.Refresh, null, size = 16.dp, tint = colors.label2)
-                Text(TeamChatText.photoFailed, style = MaterialTheme.typography.labelSmall, color = colors.label2)
-            }
+            state == TeamChatPhotoState.failed -> MessagesPhotoUnavailableLabel(AppIcon.Refresh, TeamChatText.photoFailed)
             else -> CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = TeamChatText.photoLoading }, strokeWidth = 2.dp)
         }
     }
@@ -995,14 +1019,13 @@ private fun PhotoBubble(
 @Composable
 private fun PhotoRefusedBox(messageID: Long) {
     val colors = AingTheme.colors
+    // 〔새 디자인 3단계 · 아이폰 96a50e02〕 못 보임 자리 = surface + 테 1 stroke · 모서리 14 · 180×130 하나(1:1 실패와 같은 부품).
+    val shape = RoundedCornerShape(14.dp)
     Box(
-        Modifier.size(160.dp, 90.dp).background(colors.fill, RoundedCornerShape(14.dp)).testTag(TeamChatTags.photo(messageID)),
+        Modifier.size(180.dp, 130.dp).background(colors.surface, shape).border(1.dp, colors.stroke, shape).testTag(TeamChatTags.photo(messageID)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AingIcon(AppIcon.Image, null, size = 18.dp, tint = colors.label3)
-            Text(TeamChatText.photoRefused, style = MaterialTheme.typography.labelSmall, color = colors.label2)
-        }
+        MessagesPhotoUnavailableLabel(AppIcon.Image, TeamChatText.photoRefused)
     }
 }
 
@@ -1101,14 +1124,16 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
                     if (store.photoPreparing) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        AingIcon(AppIcon.Image, null, size = 22.dp, tint = if (enabled) colors.accent else colors.label3)
+                        // 〔새 디자인 3단계 · C22〕 앞 부속 기호 22 label2 한 색(꺼지면 label3) — 1:1 쓰기 줄과 같다.
+                        AingIcon(AppIcon.Image, null, size = 22.dp, tint = if (enabled) colors.label2 else colors.label3)
                     }
                 }
             }
-            val radius = (MessagesComposerRules.minimumTouchTarget / 2).dp
+            // 〔새 디자인 3단계 · C22 — 아이폰 96a50e02〕 1:1 과 한 꼴: 칸 surface + 1 stroke · 모서리 18 · 넘치면 테 danger.
+            val radius = AingDimens.radiusBand
             Row(
                 Modifier.weight(1f).background(colors.surface, RoundedCornerShape(radius))
-                    .hairlineBorder(if (overflowing) colors.danger else colors.separator, radius, if (overflowing) 1.dp else AingDimens.hairline),
+                    .hairlineBorder(if (overflowing) colors.danger else colors.stroke, radius, 1.dp),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 AingTextInput(

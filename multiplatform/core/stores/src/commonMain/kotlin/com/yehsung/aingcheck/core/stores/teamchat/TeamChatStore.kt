@@ -323,6 +323,9 @@ class TeamChatStore(
 
     fun groupName(teamID: String): String = group(teamID)?.name?.takeIf { it.isNotEmpty() } ?: TeamChatText.unnamedGroup
 
+    /** 〔새 디자인 3단계〕 대화방 머리 부제 'n명 · 대화방' 의 사람 수(team_mine `member_count` — 모르면 null → 부제 없음). */
+    fun groupMemberCount(teamID: String): Long? = group(teamID)?.memberCount
+
     /** 〔판 13 · 그룹 사진〕 대화방 머리 표지(team_mine `photo_path` — 없으면 null). */
     fun groupPhotoPath(teamID: String): String? = group(teamID)?.photoPath
 

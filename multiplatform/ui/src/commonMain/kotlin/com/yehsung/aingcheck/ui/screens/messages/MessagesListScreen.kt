@@ -88,6 +88,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
 import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
+import com.yehsung.aingcheck.ui.components.kit.CountBadge as KitCountBadge
+import com.yehsung.aingcheck.ui.components.kit.GlassIconButton
+import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
+import com.yehsung.aingcheck.ui.screens.now.NowWorkingFacesLayout
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
 
 /** 메시지 탭 글자(Swift `MessagesListText`). */
 object MessagesListText {
@@ -127,6 +136,11 @@ fun MessagesListScreen(
     groupChat: TeamChatStore? = null,
     /** 〔판 13 · B04〕 당겨서 새로고침(폰 조립이 넘긴다 — 아이폰 MessagesTab `.refreshable`). null 이면 당기기 없음(Windows 플라이아웃 · 스냅숏). */
     onPullRefresh: (suspend () -> Unit)? = null,
+    /**
+     * 〔새 디자인 3단계 · 아이폰 299fbb45〕 폰 그림 — 탭 머리 C11 · 묶음 머리 C10 · 두 줄 줄 56(얼굴 40) · 숫자 배지 C07 · 근무 중 얼굴 줄(지금 탭과 같은 값).
+     * 거짓이면 옛 그림 그대로(Windows 플라이아웃은 v1 동결). 판정 · 정렬 · 서버 호출은 두 길이 같다.
+     */
+    isPhone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     DisposableEffect(store) {
@@ -152,12 +166,10 @@ fun MessagesListScreen(
         // 〔판 13 · B04〕 당기기 틀(없으면 판 12 그대로) — 목록이 짧아도 빈 아래에서 당겨지게 목록 칸이 높이를 다 쓴다.
         AingPullRefresh(onPullRefresh, Modifier.fillMaxSize()) { LazyColumn(Modifier.widthIn(max = READABLE_WIDTH).fillMaxWidth().then(if (onPullRefresh != null) Modifier.fillMaxHeight() else Modifier)) {
             item("title") {
-                ListTitleBar(
-                    subtitle = MessagesListRules.subtitle(store.badgeCount + roomsUnread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
-                    onMegaphone = onMegaphone,
-                    onNewConversation = onNewConversation,
-                    megaphoneOff = rememberMegaphoneEntryBlock(store),
-                )
+                val subtitle = MessagesListRules.subtitle(store.badgeCount + roomsUnread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                val megaphoneOff = rememberMegaphoneEntryBlock(store)
+                if (isPhone) PhoneListHeader(subtitle, onMegaphone, onNewConversation, megaphoneOff)
+                else ListTitleBar(subtitle = subtitle, onMegaphone = onMegaphone, onNewConversation = onNewConversation, megaphoneOff = megaphoneOff)
             }
             // 〔다음 판〕 대화방 묶음이 서면 [모두 읽음]은 묶음 위 — 1:1 과 대화방을 함께 읽음으로(아이폰 1.0.20 B안 ④ · 명세 11-1).
             if (groupSectionShows && (store.sortUnreadPeerIDs.isNotEmpty() || roomsUnread > 0)) {
@@ -166,11 +178,8 @@ fun MessagesListScreen(
             topSection?.let { section -> item("team-chat") { section() } } // 〔WP-12〕 그룹 대화방 절(B안 — 메시지 탭 맨 위)
             if (groupSectionShows) {
                 item("direct-header") {
-                    GroupListHeader(
-                        TeamChatText.directSectionTitle,
-                        modifier = Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 14.dp, bottom = 6.dp)
-                            .testTag(MessagesTags.DIRECT_HEADER),
-                    )
+                    // 〔새 디자인 3단계 · C10〕 '그룹 대화방 n개' 와 한 꼴(글 시작 = 화면 20 · 위 24 아래 8). 묶음은 폰 조립만 세운다.
+                    GroupListHeader(TeamChatText.directSectionTitle, modifier = Modifier.padding(horizontal = AingDimens.sideMargin).testTag(MessagesTags.DIRECT_HEADER))
                 }
             }
             // 내가 집중 중이면 목록 위 한 줄 — 입력줄 사유 · 서버 거절과 같은 문장("맥에서 집중을 끄면 보낼 수 있어요"). 맥에서 끈 값을 받으면
@@ -218,14 +227,26 @@ fun MessagesListScreen(
                     item("mark-all-read") { MarkAllReadRow(markAll) }
                 }
                 itemsIndexed(rows, key = { _, row -> "row-${row.id}" }) { index, row ->
-                    ThreadRowCard(row, presence.peers[row.peerUserID], row.peerUserID in focused, index, rows.size) { onOpen(row.peerUserID) }
+                    ThreadRowCard(row, presence.peers[row.peerUserID], row.peerUserID in focused, index, rows.size, isPhone) { onOpen(row.peerUserID) }
                 }
                 item("expiry") {
                     // 〔다음 판 12-05〕 30일 목록을 받은 뒤에는 "30일이 지난 메시지는 사라져요"(목록이 정말 30일을 보인다). 모르면 예전 24시간 문장.
                     ExpiryNote(Modifier.padding(horizontal = AingDimens.titleMargin).padding(top = 8.dp, bottom = 4.dp), text = store.listExpiryNotice)
                 }
             }
-            if (presence.isKnown) {
+            if (presence.isKnown && isPhone) {
+                // 〔새 디자인 3단계〕 머리 C10('지금 근무 중' · 오른쪽 '바로 말 걸기') + 지금 탭 얼굴 줄과 같은 값의 면 카드.
+                item("working-header") {
+                    KitSectionHeader(
+                        MessagesListText.workingTitle, Modifier.padding(horizontal = AingDimens.sideMargin), trailingText = MessagesListText.workingTrailing,
+                    )
+                }
+                item("working-strip") {
+                    Box(Modifier.padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6)) {
+                        PhoneWorkingStrip(presence.working, focused, onOpen, onNewConversation)
+                    }
+                }
+            } else if (presence.isKnown) {
                 item("working-header") {
                     Row(
                         Modifier.fillMaxWidth().padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 16.dp, bottom = 8.dp),
@@ -278,6 +299,35 @@ private fun ListTitleBar(subtitle: String?, onMegaphone: () -> Unit, onNewConver
     }
 }
 
+/**
+ * 〔새 디자인 3단계 · C11 — 아이폰 MessagesListHeader〕 탭 머리 '메시지' type32 + 오른쪽 유리 원 둘(확성기 · 새 대화 — C05 44 · 사이 12) ·
+ * 그 아래 '안 읽은 메시지 N' 한 줄(type13 label2 · 글 시작 20). [megaphoneOff] 면 📢 기호만 흐리게(누르면 시트가 까닭을 말한다).
+ */
+@Composable
+private fun PhoneListHeader(subtitle: String?, onMegaphone: () -> Unit, onNewConversation: () -> Unit, megaphoneOff: String?) {
+    val colors = AingTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        ScreenHeader(MessagesListText.title) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                GlassIconButton(
+                    sf("megaphone", AppIcon.Campaign), megaphoneOff?.let { "${MessagesListText.megaphone}, $it" } ?: MessagesListText.megaphone, onMegaphone,
+                    Modifier.testTag(MessagesTags.MEGAPHONE_BUTTON), dimmed = megaphoneOff != null,
+                )
+                GlassIconButton(
+                    sf("square.and.pencil", AppIcon.EditSquare), MessagesListText.newConversation, onNewConversation,
+                    Modifier.testTag(MessagesTags.NEW_CONVERSATION_BUTTON),
+                )
+            }
+        }
+        if (subtitle != null) {
+            Text(
+                subtitle, style = AingType.type13.copy(fontFeatureSettings = "tnum"), color = colors.label2,
+                modifier = Modifier.padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, bottom = 4.dp).testTag(MessagesTags.LIST_SUBTITLE),
+            )
+        }
+    }
+}
+
 /** 오른쪽 위 유리 원 단추(기호는 글자색 — 이모지는 다크 모드에서 혼자 튄다). */
 @Composable
 internal fun ToolbarCircle(icon: AppIcon, label: String, tag: String, onClick: () -> Unit, dimmed: Boolean = false) {
@@ -298,7 +348,7 @@ internal fun ToolbarCircle(icon: AppIcon, label: String, tag: String, onClick: (
 
 /** 한 그룹 안의 대화 줄(시안 B — 위아래 모서리는 첫·마지막 줄만 둥글다, 구분선은 이름 글자 시작점부터). */
 @Composable
-private fun ThreadRowCard(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, index: Int, count: Int, onClick: () -> Unit) {
+private fun ThreadRowCard(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, index: Int, count: Int, isPhone: Boolean, onClick: () -> Unit) {
     val colors = AingTheme.colors
     val radius = AingDimens.groupRadius
     val shape = RoundedCornerShape(
@@ -306,14 +356,18 @@ private fun ThreadRowCard(row: MessagesThreadItem, presence: MessagesPeerPresenc
         bottomStart = if (index == count - 1) radius else 0.dp, bottomEnd = if (index == count - 1) radius else 0.dp,
     )
     Column(Modifier.padding(horizontal = AingDimens.sideMargin).background(colors.surface, shape)) {
-        MessagesThreadRow(row, presence, isFocused, onClick)
+        MessagesThreadRow(row, presence, isFocused, onClick, isPhone)
         if (index < count - 1) {
-            HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding + THREAD_AVATAR + 12.dp), thickness = AingDimens.hairline, color = colors.separator)
+            val avatar = if (isPhone) PHONE_THREAD_AVATAR else THREAD_AVATAR
+            HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding + avatar + 12.dp), thickness = AingDimens.hairline, color = colors.separator)
         }
     }
 }
 
 private val THREAD_AVATAR = 48.dp
+/** 〔새 디자인 3단계 · C09〕 폰 줄 얼굴 40 · 위아래 8(줄 56) — 그룹 대화방 줄(표지 44 · 위아래 6)과 한 높이. */
+private val PHONE_THREAD_AVATAR = 40.dp
+private val PHONE_THREAD_VERTICAL = 8.dp
 
 /**
  * 목록 한 줄(시안 B `.b-thread-row`). 값은 전부 MessagesThreadItem 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
@@ -331,9 +385,13 @@ private fun MarkAllReadRow(onClick: () -> Unit) {
 }
 
 @Composable
-fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, onClick: () -> Unit) {
+fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, onClick: () -> Unit, isPhone: Boolean = false) {
     val colors = AingTheme.colors
     val description = MessagesThreadListRules.accessibilityText(row, MessagesPresenceRules.headerLine(presence), isFocused)
+    if (isPhone) {
+        PhoneThreadRow(row, presence, isFocused, description, onClick)
+        return
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -386,6 +444,63 @@ fun MessagesThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, 
         }
     }
 }
+
+/**
+ * 〔새 디자인 3단계 · C09 — 아이폰 MessagesThreadRow 299fbb45〕 폰 줄(두 줄 56 — 그룹 대화방 줄과 한 꼴): 얼굴 40 · 이름 type16 500(안 읽음 600) ·
+ * 시각 type12 label3Text(안 읽음 accent) · 미리보기 type15 label2 한 줄(큰 글자 두 줄) · 숫자 배지 C07. 값은 줄 값 그대로(조건을 세지 않는다).
+ */
+@Composable
+private fun PhoneThreadRow(row: MessagesThreadItem, presence: MessagesPeerPresence?, isFocused: Boolean, description: String, onClick: () -> Unit) {
+    val colors = AingTheme.colors
+    val previewLines = if (LocalDensity.current.fontScale >= PHONE_PREVIEW_TWO_LINES_SCALE) 2 else 1
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .clearAndSetSemantics {
+                contentDescription = description
+                role = Role.Button
+                onClick { onClick(); true }
+                testTag = MessagesTags.threadRow(row.peerUserID)
+            }
+            .padding(horizontal = AingDimens.cardPadding, vertical = PHONE_THREAD_VERTICAL),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (row.isPeerDeleted) DeletedPersonAvatar(PHONE_THREAD_AVATAR)
+        else PersonAvatar(row.peerName, row.peerUserID, row.peerAvatarURL, PHONE_THREAD_AVATAR, status = presence?.status)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val nameStyle = if (row.isUnread) AingType.type16Strong else AingType.type16
+                if (row.isReadOnly) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PersonName(row.peerName, presence?.center, Modifier.weight(1f, fill = false), style = nameStyle, focusChip = personFocusChip(isFocused))
+                        ReadOnlyChip()
+                    }
+                } else {
+                    PersonName(row.peerName, presence?.center, Modifier.weight(1f), style = nameStyle, focusChip = personFocusChip(isFocused))
+                }
+                Text(
+                    row.timeText,
+                    style = (if (row.isUnread) AingType.type12 else AingType.type12Regular).copy(fontFeatureSettings = "tnum"),
+                    color = if (row.isUnread) colors.accent else colors.label3Text,
+                    maxLines = 1,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    (if (row.previewNeedsMinePrefix) "나: " else "") + row.previewText,
+                    style = AingType.type15, color = colors.label2, maxLines = previewLines, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                row.countBadge?.let { KitCountBadge(it) }
+            }
+        }
+    }
+}
+
+/** 이 글자 배율부터 폰 줄 미리보기를 두 줄로(아이폰 AX 크기 — 한 줄이면 몇 글자 뒤 말줄임이 된다). */
+private const val PHONE_PREVIEW_TWO_LINES_SCALE = 1.3f
 
 /** 안 읽은 개수 배지(파랑 채움 캡슐 · 흰 13 · 최소 22). 시스템 빨강 배지는 탭 막대만 쓴다. */
 @Composable
@@ -451,6 +566,70 @@ private fun WorkingStrip(people: List<MessagesWorkingPerson>, focused: Set<Strin
             }
             NewConversationTile(onNewConversation)
         }
+    }
+}
+
+/**
+ * 〔새 디자인 3단계 — 아이폰 MessagesWorkingStrip 299fbb45〕 폰 '지금 근무 중' 면 카드: 지금 탭 얼굴 줄과 같은 값(얼굴 52 · 칸 60 · 사이 12~24 ·
+ * 안쪽 14/12/16 · 이름 type12 500 label2 · '새 대화' 이름 label3Text). 아무도 없으면 '새 대화' 원 + 한 줄 안내(type15 label2).
+ */
+@Composable
+private fun PhoneWorkingStrip(people: List<MessagesWorkingPerson>, focused: Set<String>, onOpen: (String) -> Unit, onNewConversation: () -> Unit) {
+    val colors = AingTheme.colors
+    val shape = RoundedCornerShape(AingDimens.groupRadius)
+    val inset = Modifier.padding(
+        start = NowWorkingFacesLayout.INSET_SIDE, end = NowWorkingFacesLayout.INSET_SIDE,
+        top = NowWorkingFacesLayout.INSET_TOP, bottom = NowWorkingFacesLayout.INSET_BOTTOM,
+    )
+    if (people.isEmpty()) {
+        Row(
+            Modifier.fillMaxWidth().background(colors.surface, shape).then(inset),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PhoneFaceTile(MessagesListText.newConversation, colors.label3Text, newConversationTileModifier(onNewConversation)) { NewConversationCircle() }
+            Text(MessagesListText.nobodyWorking, style = AingType.type15, color = colors.label2)
+        }
+        return
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surface, shape)) {
+        val gap = NowWorkingFacesLayout.gap(maxWidth - NowWorkingFacesLayout.INSET_SIDE * 2, people.size + 1)
+        Row(Modifier.horizontalScroll(rememberScrollState()).then(inset), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            for (person in people) {
+                val label = MessagesPresenceRules.workingAccessibilityText(person, person.id in focused)
+                PhoneFaceTile(person.name, colors.label2, Modifier.clearAndSetSemantics {
+                    contentDescription = label
+                    role = Role.Button
+                    onClick { onOpen(person.id); true }
+                }.clickable { onOpen(person.id) }) {
+                    PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, NowWorkingFacesLayout.FACE, status = person.status, characterHint = person.character)
+                }
+            }
+            PhoneFaceTile(MessagesListText.newConversation, colors.label3Text, newConversationTileModifier(onNewConversation)) { NewConversationCircle() }
+        }
+    }
+}
+
+private fun newConversationTileModifier(onClick: () -> Unit): Modifier = Modifier.clearAndSetSemantics {
+    contentDescription = MessagesListText.newConversation
+    role = Role.Button
+    onClick { onClick(); true }
+}.clickable(onClick = onClick)
+
+@Composable
+private fun NewConversationCircle() {
+    val colors = AingTheme.colors
+    Box(Modifier.size(NowWorkingFacesLayout.FACE).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+        AingIcon(sf("plus", AppIcon.Add), null, size = 22.dp, tint = colors.label2)
+    }
+}
+
+/** 얼굴 칸(폭 60 · 얼굴과 이름 사이 6 · 이름 type12 500 한 줄 말줄임). */
+@Composable
+private fun PhoneFaceTile(title: String, titleColor: androidx.compose.ui.graphics.Color, modifier: Modifier, avatar: @Composable () -> Unit) {
+    Column(modifier.width(NowWorkingFacesLayout.CELL), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        avatar()
+        Text(title, style = AingType.type12Regular, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

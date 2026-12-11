@@ -150,6 +150,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.rememberStickerArt
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import kotlinx.coroutines.launch
 import kotlin.uuid.ExperimentalUuidApi
@@ -183,6 +184,11 @@ fun ConversationScreen(
      * 이름을 모르는 머리(얼굴 대신 일반 인물 기호)는 누를 수 없다. 시트의 [메시지 보내기]는 시트만 닫는다(이미 이 대화다).
      */
     profile: PersonProfileDeps? = null,
+    /**
+     * 〔새 디자인 3단계 · 아이폰 96a50e02〕 폰 그림 — 머리 가운데 얼굴 32 + 이름표(옛 아래 유리 이름표 없음) · 쓰기 줄 C22 · 새 글 유리 알약 36.
+     * 거짓이면 옛 그림 그대로(Windows 플라이아웃은 v1 동결). 보내기 · 판정 · 서버 호출은 두 길이 같다.
+     */
+    isPhone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val token = rememberSaveable(peerID) { Uuid.random().toString() }
@@ -239,8 +245,12 @@ fun ConversationScreen(
             } else {
                 null
             },
+            isPhone = isPhone,
+            statusMessage = statusMessage,
+            isFocused = peerFocused,
         )
-        Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
+        // 〔새 디자인 3단계〕 폰은 이름표가 머리 가운데(얼굴 옆)에 있다 — 아래 유리 이름표 띠는 옛 그림(Windows)만.
+        if (!isPhone) Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
         store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice -> MuteNoticeLine(notice, onShown = { store.mutes.dismissNotice(notice) }) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ConversationList(
@@ -263,6 +273,7 @@ fun ConversationScreen(
                 photoHooks = photoHooks,
                 // 〔판 13 · 반응〕 폰 조립(chatReactionsGate)만 — Windows 는 꺼진 채라 칩 · [반응 달기]가 없다.
                 reactionHooks = if (store.reactions.enabled) MessagesReactionHooks(store, peerID) else null,
+                isPhone = isPhone,
             )
             store.reactions.notice?.takeIf { it.peerID == peerID.lowercase() }?.let { notice ->
                 ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) }, Modifier.align(Alignment.BottomCenter))
@@ -271,9 +282,9 @@ fun ConversationScreen(
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(Modifier.widthIn(max = READABLE_WIDTH)) {
                 if (composerState != null) {
-                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, state = composerState, onPickPhoto = onPickPhoto)
+                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, state = composerState, onPickPhoto = onPickPhoto, isPhone = isPhone)
                 } else {
-                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, onPickPhoto = onPickPhoto)
+                    MessageComposer(store, peerID, onStickerSheet = { showsStickers = true }, onPickPhoto = onPickPhoto, isPhone = isPhone)
                 }
             }
         }
@@ -353,6 +364,9 @@ private fun ConversationTopBar(
     peerDeleted: Boolean = false,
     onOpenProfile: (() -> Unit)? = null,
     muteBell: MuteBell? = null,
+    isPhone: Boolean = false,
+    statusMessage: String? = null,
+    isFocused: Boolean = false,
 ) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
@@ -365,30 +379,122 @@ private fun ConversationTopBar(
         ) { AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label) }
         // 〔프로필 12-05〕 얼굴을 누르면 프로필(누름은 의미 블록 안에 — 블록 밖 clickable 은 TalkBack 이 누르지 못한다).
         val faceOpen = if (peerDeleted) null else onOpenProfile
-        Box(
-            Modifier.align(Alignment.Center)
-                .testTag(MessagesTags.HEADER_AVATAR)
-                .clearAndSetSemantics {
-                    if (faceOpen != null) {
-                        contentDescription = header.title
-                        role = Role.Button
-                        onClick(label = PersonProfileText.openHint) { faceOpen(); true }
-                    }
-                }
-                .then(if (faceOpen != null) Modifier.clickable(onClick = faceOpen) else Modifier),
-        ) {
-            val name = header.avatarName
-            if (peerDeleted) {
-                DeletedPersonAvatar(40.dp)
-            } else if (name != null) {
-                PersonAvatar(name, peerID, avatarURL, 40.dp, status = presence?.status, ringColor = colors.background)
-            } else {
-                AingIcon(sf(MessagesConversationHeader.unknownAvatarSymbol, AppIcon.AccountCircle), null, size = 36.dp, tint = colors.label2)
+        if (isPhone) {
+            // 〔새 디자인 3단계 · 아이폰 96a50e02〕 가운데 = 얼굴 32 + 이름표(사이 8). 양옆 단추 자리를 비워 둔다(이름이 길면 이름이 말줄임).
+            Row(
+                Modifier.align(Alignment.Center).padding(horizontal = PHONE_HEADER_SIDE),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeaderFace(header, peerID, avatarURL, presence, peerDeleted, faceOpen, PHONE_HEADER_FACE)
+                PhoneNameplate(header, presence, statusMessage, isFocused, onOpenProfile)
             }
+        } else {
+            HeaderFace(header, peerID, avatarURL, presence, peerDeleted, faceOpen, 40.dp, Modifier.align(Alignment.Center))
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
             muteBell?.let { MuteBellButton(it) }
             ReportBlockMenuButton(onReport, onBlock)
+        }
+    }
+}
+
+/** 〔새 디자인 3단계〕 폰 머리 얼굴 32(옛 40) · 가운데 묶음이 양옆 단추(뒤로 · 종 + ⋯)와 겹치지 않게 비우는 폭. */
+private val PHONE_HEADER_FACE = 32.dp
+private val PHONE_HEADER_SIDE = 92.dp
+
+/** 머리 얼굴(탈퇴 = '탈' 원 · 이름 모름 = 일반 인물 기호 — 가짜 이니셜 금지). 누르면 프로필. */
+@Composable
+private fun HeaderFace(
+    header: MessagesConversationHeader,
+    peerID: String,
+    avatarURL: String?,
+    presence: MessagesPeerPresence?,
+    peerDeleted: Boolean,
+    faceOpen: (() -> Unit)?,
+    size: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier,
+) {
+    val colors = AingTheme.colors
+    Box(
+        modifier
+            .testTag(MessagesTags.HEADER_AVATAR)
+            .clearAndSetSemantics {
+                if (faceOpen != null) {
+                    contentDescription = header.title
+                    role = Role.Button
+                    onClick(label = PersonProfileText.openHint) { faceOpen(); true }
+                }
+            }
+            .then(if (faceOpen != null) Modifier.clickable(onClick = faceOpen) else Modifier),
+    ) {
+        val name = header.avatarName
+        if (peerDeleted) {
+            DeletedPersonAvatar(size)
+        } else if (name != null) {
+            PersonAvatar(name, peerID, avatarURL, size, status = presence?.status, ringColor = colors.background)
+        } else {
+            AingIcon(sf(MessagesConversationHeader.unknownAvatarSymbol, AppIcon.AccountCircle), null, size = size - 4.dp, tint = colors.label2)
+        }
+    }
+}
+
+/**
+ * 〔새 디자인 3단계 · 아이폰 MessagesConversationNameplate 96a50e02〕 머리 가운데 이름표(얼굴 32 오른쪽 · 왼쪽 정렬): 이름 type15 600(+ '집중 중' 칩) /
+ * 상태 한 줄 type12 500("● 근무 중 · 서울" — 근무 중이면 working, 아니면 label2 · 상태메시지는 같은 줄 ' · ' 뒤 꼬리 줄임 · 폭 220 까지).
+ * TalkBack 은 옛 이름표와 같은 말을 읽는다(머리 특성 · 누르면 프로필).
+ */
+@Composable
+private fun PhoneNameplate(
+    header: MessagesConversationHeader,
+    presence: MessagesPeerPresence?,
+    statusMessage: String?,
+    isFocused: Boolean,
+    onOpenProfile: (() -> Unit)?,
+) {
+    val colors = AingTheme.colors
+    val line = MessagesPresenceRules.headerLine(presence)
+    val label = listOfNotNull(
+        header.accessibilityLabel, if (isFocused) MessagesFocusText.accessibility else null, line, statusMessage?.let { "상태메시지 $it" },
+    ).joinToString(", ")
+    Column(
+        Modifier
+            .testTag(MessagesTags.NAMEPLATE)
+            .clearAndSetSemantics {
+                contentDescription = label
+                heading()
+                if (onOpenProfile != null) {
+                    role = Role.Button
+                    onClick(label = PersonProfileText.openHint) { onOpenProfile(); true }
+                }
+            }
+            .then(if (onOpenProfile != null) Modifier.clickable(onClick = onOpenProfile) else Modifier),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                header.title, style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (isFocused) FocusChip(MessagesFocusText.conversationChip)
+        }
+        if (line != null || statusMessage != null) {
+            Row(Modifier.widthIn(max = 220.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val status = presence?.status
+                if (status != null && status != PresenceStatus.off) StatusDot(status, 6.dp)
+                if (line != null) {
+                    Text(
+                        line, style = AingType.type12Regular, maxLines = 1, softWrap = false,
+                        color = if (status == PresenceStatus.working) colors.working else colors.label2,
+                    )
+                }
+                if (statusMessage != null) {
+                    if (line != null) Text("·", style = AingType.type12Regular, color = colors.label3Text, maxLines = 1)
+                    Text(
+                        statusMessage, style = AingType.type12Regular, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+            }
         }
     }
 }
@@ -531,6 +637,7 @@ private fun ConversationList(
     onOlder: () -> Unit = {},
     photoHooks: MessagesPhotoHooks? = null,
     reactionHooks: MessagesReactionHooks? = null,
+    isPhone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val listState = rememberLazyListState()
@@ -606,7 +713,7 @@ private fun ConversationList(
             ChatNewMessagesButton(bottom.count, MessagesTags.NEW_MESSAGE_BUTTON, onTap = {
                 bottom.jumped()
                 scope.launch { listState.animateScrollToItem(0) }
-            }, Modifier.align(Alignment.BottomCenter))
+            }, Modifier.align(Alignment.BottomCenter), floating = isPhone)
         }
     }
 }

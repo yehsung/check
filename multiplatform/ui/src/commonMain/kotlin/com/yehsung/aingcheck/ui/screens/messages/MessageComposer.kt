@@ -75,6 +75,11 @@ fun MessageComposer(
     state: TextFieldState = rememberSaveable(peerID, saver = TextFieldState.Saver) { TextFieldState(store.draft(peerID)) },
     /** 시스템 사진 고르기를 여는 곳(판 9 — Android 껍데기가 넣는다 · Windows v1 은 null → [사진] 버튼 없음). */
     onPickPhoto: (() -> Unit)? = null,
+    /**
+     * 〔새 디자인 3단계 · C22 — 아이폰 96a50e02〕 폰 칸 = surface + 1 stroke · 모서리 18(옛 22 캡슐) · 넘치면 테 danger · 사진 기호 22 label2.
+     * 거짓이면 옛 그림 그대로(Windows). 보내기 · 되돌리기 · 글자 수 판정은 같다.
+     */
+    isPhone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     // 칸 ↔ 스토어 초안(상대별 · 대화를 나갔다 와도 남는다). 조합 중에는 바깥 값으로 덮지 않는다(FieldStoreSync).
@@ -144,14 +149,17 @@ fun MessageComposer(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             StickerButton(onStickerSheet, enabled = block == null)
             // [사진](판 9 · 아이폰 1.0.19) — 시스템 사진 고르기(권한 창 없음). 문이 닫힌 세션엔 서지 않는다(다음 대화 열기에 다시).
-            if (onPickPhoto != null && store.showsPhotoButton(peerID)) PhotoButton(store, peerID, onPickPhoto)
-            val shape = RoundedCornerShape((MessagesComposerRules.minimumTouchTarget / 2).dp)
+            if (onPickPhoto != null && store.showsPhotoButton(peerID)) PhotoButton(store, peerID, onPickPhoto, isPhone)
+            val radius = if (isPhone) AingDimens.radiusBand else (MessagesComposerRules.minimumTouchTarget / 2).dp
+            val shape = RoundedCornerShape(radius)
             Row(
                 Modifier
                     .weight(1f)
                     .background(colors.surface, shape)
-                    .hairlineBorder(if (overflowing) colors.danger else colors.separator, (MessagesComposerRules.minimumTouchTarget / 2).dp,
-                        if (overflowing) 1.dp else AingDimens.hairline),
+                    .then(
+                        if (isPhone) Modifier.hairlineBorder(if (overflowing) colors.danger else colors.stroke, radius, 1.dp)
+                        else Modifier.hairlineBorder(if (overflowing) colors.danger else colors.separator, radius, if (overflowing) 1.dp else AingDimens.hairline),
+                    ),
                 verticalAlignment = Alignment.Bottom,
             ) {
                 AingTextInput(
@@ -226,7 +234,7 @@ internal fun StickerButton(onClick: () -> Unit, enabled: Boolean = true, tag: St
 
 /** 입력칸 왼쪽 바깥의 사진 단추(판 9). 고르면 줄인 뒤 미리 보기 시트가 뜬다(대화 화면이 그린다). 줄이는 중이면 도는 표시. */
 @Composable
-private fun PhotoButton(store: MessagesStore, peerID: String, onPick: () -> Unit) {
+private fun PhotoButton(store: MessagesStore, peerID: String, onPick: () -> Unit, isPhone: Boolean = false) {
     val colors = AingTheme.colors
     val metrics = MessagesComposerRules.sendButtonMetrics(MessagesComposerRules.minimumTouchTarget)
     val enabled = store.canSendPhoto(peerID)
@@ -241,7 +249,9 @@ private fun PhotoButton(store: MessagesStore, peerID: String, onPick: () -> Unit
         if (store.photoPreparing) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
         } else {
-            AingIcon(sf("photo", AppIcon.Image), null, size = (metrics.visibleDiameter * 0.62).dp, tint = if (enabled) colors.accent else colors.label3)
+            // 〔새 디자인 3단계 · C22〕 폰 = 앞 부속 기호 22 label2 한 색(꺼지면 label3). Windows 는 옛 강조색 기호.
+            if (isPhone) AingIcon(sf("photo", AppIcon.Image), null, size = 22.dp, tint = if (enabled) colors.label2 else colors.label3)
+            else AingIcon(sf("photo", AppIcon.Image), null, size = (metrics.visibleDiameter * 0.62).dp, tint = if (enabled) colors.accent else colors.label3)
         }
     }
 }

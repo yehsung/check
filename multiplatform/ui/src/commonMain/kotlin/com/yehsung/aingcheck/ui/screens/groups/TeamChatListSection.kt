@@ -42,9 +42,9 @@ import com.yehsung.aingcheck.core.stores.teamchat.TeamChatRoomRow
 import com.yehsung.aingcheck.core.stores.teamchat.TeamChatStore
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
-import com.yehsung.aingcheck.ui.screens.session.kit.AingCard
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 대화방 화면 · 절의 시험 표식. */
 object TeamChatTags {
@@ -113,21 +113,32 @@ fun TeamChatListSection(store: TeamChatStore, onOpen: (String) -> Unit, modifier
     val rooms = store.rooms
     if (rooms.isEmpty()) return
     val colors = AingTheme.colors
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 6.dp).testTag(TeamChatTags.SECTION),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    Column(modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).testTag(TeamChatTags.SECTION)) {
         // 〔다음 판 · 아이폰 그림 ④〕 묶음 머리 '그룹 대화방' · 오른쪽 'N개'(아래 1:1 묶음 머리 '1:1 대화'와 같은 모양 — [GroupListHeader]).
-        GroupListHeader(TeamChatText.sectionTitle, TeamChatText.sectionCount(rooms.size), Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
-        AingCard(padding = 0.dp) {
+        GroupListHeader(TeamChatText.sectionTitle, TeamChatText.sectionCount(rooms.size))
+        // 〔새 디자인 3단계 · C09 — 아이폰 299fbb45〕 1:1 줄 묶음과 같은 면(surface · 반지름 groupRadius) · 구분선은 글자 시작(16 + 44 + 12).
+        Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))) {
             rooms.forEachIndexed { index, room ->
-                if (index > 0) HorizontalDivider(color = colors.separator, thickness = AingDimens.hairline, modifier = Modifier.padding(start = 64.dp))
+                if (index > 0) {
+                    HorizontalDivider(
+                        color = colors.separator, thickness = AingDimens.hairline,
+                        modifier = Modifier.padding(start = AingDimens.cardPadding + ROOM_COVER + 12.dp),
+                    )
+                }
                 TeamChatRoomRowView(room) { onOpen(room.teamID) }
             }
         }
     }
 }
 
+/** 〔새 디자인 3단계 · C09〕 그룹 대화방 줄 표지 44 · 위아래 6(줄 56 — 1:1 줄 얼굴 40 · 위아래 8 과 한 높이). */
+private val ROOM_COVER = 44.dp
+
+/**
+ * 그룹 대화방 줄(〔새 디자인 3단계 · C09 — 아이폰 GroupChatRow 299fbb45〕 1:1 줄과 한 꼴 — 두 줄 56): 표지 44 · 이름 type16 500(안 읽음 600) +
+ * 'n명' type12 label3Text + (빗금 종 label3Text) · 시각 type12 label3Text(안 읽음 · 알림 켬이면 accent) · 미리보기 type15 label2 한 줄 ·
+ * '@' type15 600 accent + 숫자 배지 C07(알림 끈 방 = fill + label2).
+ */
 @Composable
 private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
     val colors = AingTheme.colors
@@ -137,7 +148,6 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = description
@@ -145,73 +155,71 @@ private fun TeamChatRoomRowView(room: TeamChatRoomRow, onClick: () -> Unit) {
                 onClick { onClick(); true }
                 testTag = TeamChatTags.row(room.teamID)
             }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = AingDimens.cardPadding, vertical = 6.dp)
+            .heightIn(min = ROOM_COVER),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 네모 그림(그룹) — 1:1 줄의 둥근 얼굴과 갈린다. 〔다음 판 · 아이폰 GroupBadgeIcon〕 파란 둥근 네모 44dp 안 그룹 이름 첫 글자.
         // 〔판 13 · 그룹 사진〕 사진이 있으면 사진, 없으면 첫 글자 네모. 줄 말이 이름을 읽으므로 표지 말은 숨긴다(CONTRACT §8-3-5).
-        GroupPhotoIcon(room.photoPath, room.name, 44.dp)
+        GroupPhotoIcon(room.photoPath, room.name, ROOM_COVER)
         // 〔다음 판 · 대표 "단체방도 콕/메세지 창으로 위치하게"〕 1:1 대화 줄과 같은 짜임 — 윗줄 이름(+종 꺼짐) · 오른쪽 끝 마지막 글 시각,
         // 아랫줄 마지막 말(이모티콘은 '아잉이 기쁨') · 오른쪽 끝 안 읽은 수.
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         room.name,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        style = if (room.unread > 0) AingType.type16Strong else AingType.type16,
                         color = colors.label,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    room.memberCount?.let { Text(TeamChatText.memberCount(it), style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1) }
-                    if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 14.dp, tint = colors.label3)
+                    room.memberCount?.let { Text(TeamChatText.memberCount(it), style = AingType.type12Regular, color = colors.label3Text, maxLines = 1) }
+                    if (room.muted) AingIcon(AppIcon.NotificationsOff, null, size = 13.dp, tint = colors.label3Text)
                 }
                 room.timeText?.let {
-                    val unread = room.unread > 0 && !room.muted
+                    val unread = room.unread > 0
                     Text(
                         it,
-                        style = if (unread) MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.bodySmall,
-                        color = if (unread) colors.accent else colors.label2,
+                        style = (if (unread) AingType.type12 else AingType.type12Regular).copy(fontFeatureSettings = "tnum"),
+                        color = if (unread && !room.muted) colors.accent else colors.label3Text,
                         maxLines = 1,
                         modifier = Modifier.testTag(TeamChatTags.roomTime(room.teamID)),
                     )
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    room.preview, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    room.preview, style = AingType.type15, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 // 〔판 13 · 멘션〕 나를 부른 안 읽은 글 — 수 배지 앞 강조색 '@'(알림 끈 회색 배지 방에서도 강조색).
                 if (room.mentionsUnread > 0) {
                     Text(
-                        "@", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = colors.accent,
+                        "@", style = AingType.type15Strong, color = colors.accent,
                         modifier = Modifier.testTag(TeamChatTags.mentionMark(room.teamID)),
                     )
                 }
-                if (room.unread > 0) UnreadBadge(room.unread, room.muted, Modifier.testTag(TeamChatTags.badge(room.teamID)))
+                if (room.unread > 0) {
+                    com.yehsung.aingcheck.ui.components.kit.CountBadge(
+                        room.unread.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), Modifier.testTag(TeamChatTags.badge(room.teamID)), muted = room.muted,
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * 메시지 탭 묶음 머리 — '그룹 대화방 N개' 와 '1:1 대화' 가 같은 모양(아이폰 `GroupListHeader` — 굵은 큰 글 · 오른쪽 작은 회색 글).
- * 메시지 목록([com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen])이 1:1 묶음 머리로도 쓴다.
+ * 메시지 탭 묶음 머리 — '그룹 대화방 N개' 와 '1:1 대화' 가 같은 모양(〔새 디자인 3단계 · 아이폰 GroupListHeader 299fbb45〕 C10 `SectionHeader` —
+ * type13 600 label2 · 오른쪽 글 type13 label3Text · 위 24 아래 8 · 글 시작 = 화면 20). 부르는 쪽은 화면 옆 여백(sideMargin) 안에 둔다.
+ * 메시지 목록([com.yehsung.aingcheck.ui.screens.messages.MessagesListScreen])이 1:1 묶음 머리로도 쓴다(폰 조립만 — 묶음은 폰에만 선다).
  */
 @Composable
-fun GroupListHeader(title: String, trailing: String? = null, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-        Text(
-            title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.label,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        trailing?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = colors.label2, maxLines = 1) }
-    }
-}
+fun GroupListHeader(title: String, trailing: String? = null, modifier: Modifier = Modifier) =
+    com.yehsung.aingcheck.ui.components.kit.SectionHeader(title, modifier, trailingText = trailing)
 
 /** 그룹 그림(C17 `GroupCover` — 아이폰 `GroupBadgeIcon`): 라벤더 틴트 둥근 네모(44 · 52 는 모서리 14, 작은 꼴은 변의 28%) + 안쪽 테 `accentLine` ·
  * 첫 글자 `accent` 굵게(변의 43%). 채운 파랑 네모 + 흰 글은 버렸다(U-18). TalkBack 은 줄 글이 말한다. */
@@ -227,25 +235,6 @@ fun GroupBadgeIcon(name: String, size: androidx.compose.ui.unit.Dp, modifier: Mo
             initialOf(name),
             style = androidx.compose.ui.text.TextStyle(fontSize = (size.value * 0.43f).sp, fontWeight = FontWeight.Bold),
             color = colors.accent, maxLines = 1,
-        )
-    }
-}
-
-/** 안 읽은 수 — 알림 끈 방은 회색(탭 배지에서는 빠진다). */
-@Composable
-private fun UnreadBadge(count: Long, muted: Boolean, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    Box(
-        modifier
-            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
-            .background(if (muted) colors.fill else colors.badge, RoundedCornerShape(50))
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (count > 99) "99+" else count.toString(),
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = if (muted) colors.label2 else colors.onBadge,
         )
     }
 }

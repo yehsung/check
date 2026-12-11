@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.messages.MessagesScrollFollow
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
 
 /** 바닥 따라가기 한 벌 — 코어 판정([follow]) + 화면이 읽는 값(단추를 세우는가 · 개수). 코어 값을 바꾼 뒤 [sync] 로 화면 값에 옮긴다. */
 internal class ChatBottomFollow(val follow: MessagesScrollFollow = MessagesScrollFollow()) {
@@ -82,10 +83,34 @@ internal fun rememberChatBottomFollow(listState: LazyListState, key: Any? = null
     return state
 }
 
+/** 〔새 디자인 3단계〕 폰 새 글 알약의 보이는 높이(누르는 자리는 MessagesScrollFollow.newMessageButtonMinHeight 44). */
+private val NEW_MESSAGE_PILL = 36.dp
+
 /** '새 글 N개 ↓' 단추(목록 위 겹친 상자의 아래 가운데). 누르면 [onTap] — 부르는 쪽이 [ChatBottomFollow.jumped] 하고 맨 밑으로 굴린다. */
 @Composable
-internal fun ChatNewMessagesButton(count: Int, tag: String, onTap: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChatNewMessagesButton(count: Int, tag: String, onTap: () -> Unit, modifier: Modifier = Modifier, floating: Boolean = false) {
     val colors = AingTheme.colors
+    if (floating) {
+        // 〔새 디자인 3단계 · 아이폰 ChatNewMessagesButton 96a50e02〕 보이는 알약 36 · 떠 있는 작은 유리(안드로이드 = 불투명 surface + 테 · 위 빛 —
+        // 토스트 C21 과 같은 면) · 누르는 자리 44(알약 위아래로 4씩) · 아래 4.
+        Box(
+            modifier
+                .padding(bottom = 4.dp)
+                .heightIn(min = MessagesScrollFollow.newMessageButtonMinHeight.dp)
+                .clickable(onClick = onTap)
+                .semantics { contentDescription = MessagesScrollFollow.newMessageButtonAccessibility(count) }
+                .testTag(tag),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.heightIn(min = NEW_MESSAGE_PILL).background(colors.surface, CircleShape).glassEdge(CircleShape).padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(MessagesScrollFollow.newMessageButtonTitle(count), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
+            }
+        }
+        return
+    }
     Box(
         modifier
             .padding(bottom = 8.dp)

@@ -39,6 +39,8 @@ object TeamChatText {
     fun sectionCount(count: Int): String = "${count}개"
     /** 방 줄 이름 뒤 인원('6명'). */
     fun memberCount(count: Long): String = "${count}명"
+    /** 〔새 디자인 3단계 · 아이폰 GroupsText.roomSubtitle〕 대화방 머리 이름 아래 한 줄. */
+    fun roomSubtitle(count: Long): String = "${count}명 · 대화방"
     /** 내 글 미리보기 머리('나: …' — 서버 `last.mine`). */
     const val mePrefix = "나"
     const val unnamedGroup = "이름 없는 그룹"

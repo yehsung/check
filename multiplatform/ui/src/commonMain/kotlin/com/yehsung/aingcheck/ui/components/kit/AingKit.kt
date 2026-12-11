@@ -228,7 +228,10 @@ fun AingButtonFrame(
 
 // ---------------------------------------------------------------- C05 원 단추
 
-/** 원 단추 44(C05): surface + 테 · 위 빛 · 기호 22 label. 꺼짐 = 기호 label3 · 켜짐형 = 기호 accent. */
+/**
+ * 원 단추 44(C05): surface + 테 · 위 빛 · 기호 22 label. 꺼짐 = 기호 label3 · 켜짐형 = 기호 accent.
+ * [dimmed] = 눌리기는 하되 기호만 label3(메시지 탭 📢 — 보낼 수 없어도 지난 확성기는 본다 · 까닭은 [contentDescription]).
+ */
 @Composable
 fun GlassIconButton(
     icon: AppIcon,
@@ -240,6 +243,7 @@ fun GlassIconButton(
     iconSize: Dp = 22.dp,
     size: Dp = AingDimens.minimumTarget,
     isBusy: Boolean = false,
+    dimmed: Boolean = false,
 ) {
     val c = AingTheme.colors
     val (source, pressed) = rememberPress()
@@ -257,7 +261,7 @@ fun GlassIconButton(
             if (isBusy) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = c.label2, strokeWidth = 2.dp)
             } else {
-                AingIcon(icon, contentDescription = null, size = iconSize, tint = if (!enabled) c.label3 else if (active) c.accent else c.label)
+                AingIcon(icon, contentDescription = null, size = iconSize, tint = if (!enabled || dimmed) c.label3 else if (active) c.accent else c.label)
             }
         }
     }
@@ -336,6 +340,13 @@ fun AingChip(
 @Composable
 fun CountBadge(count: Int, modifier: Modifier = Modifier, muted: Boolean = false) {
     if (count <= 0) return
+    CountBadge(countBadgeText(count), modifier, muted)
+}
+
+/** 숫자 배지(C07) — 글을 줄 값이 미리 정한 자리(메시지 목록 `countBadge` — '99+' 등). 빈 글이면 그리지 않는다. */
+@Composable
+fun CountBadge(text: String, modifier: Modifier = Modifier, muted: Boolean = false) {
+    if (text.isEmpty()) return
     val c = AingTheme.colors
     Box(
         modifier
@@ -345,7 +356,7 @@ fun CountBadge(count: Int, modifier: Modifier = Modifier, muted: Boolean = false
             .padding(horizontal = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(countBadgeText(count), style = AingType.type11.copy(fontFeatureSettings = "tnum"), color = if (muted) c.label2 else c.onAccentFill, maxLines = 1)
+        Text(text, style = AingType.type11.copy(fontFeatureSettings = "tnum"), color = if (muted) c.label2 else c.onAccentFill, maxLines = 1)
     }
 }
 

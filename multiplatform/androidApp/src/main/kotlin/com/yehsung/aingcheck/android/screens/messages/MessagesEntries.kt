@@ -107,6 +107,8 @@ fun MessagesListEntry(
         modifier = modifier,
         topSection = teamChat?.let { chat -> { TeamChatListSection(chat, onOpen = { teamId -> open(Dest.TeamChat(teamId)) }) } },
         groupChat = teamChat,
+        // 〔새 디자인 3단계 · 아이폰 299fbb45〕 폰 그림(탭 머리 · 묶음 머리 · 두 줄 줄 56 · 근무 중 얼굴 줄). Windows 플라이아웃은 옛 그림.
+        isPhone = true,
         // 〔판 13 · B04〕 아이폰 MessagesTab `.refreshable { groups.needs(.groups); await store.refreshNow() }` — 내 그룹(대화방 묶음)과 대화 목록.
         onPullRefresh = {
             val groupsRead = groups?.takeIf { it.isOpen }?.refresh()
@@ -144,7 +146,8 @@ fun ConversationEntry(
             store.preparePhoto(data ?: ByteArray(0), peerId)
         }
     }
-    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, profile = profile, onPickPhoto = {
+    // 〔새 디자인 3단계 · 아이폰 96a50e02〕 폰 그림(머리 얼굴 32 + 이름표 · 쓰기 줄 C22 · 새 글 유리 알약). Windows 플라이아웃은 옛 그림.
+    ConversationScreen(store, peerId, onBack = back, onLeave = leaveToList, modifier = modifier, profile = profile, isPhone = true, onPickPhoto = {
         picker.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }

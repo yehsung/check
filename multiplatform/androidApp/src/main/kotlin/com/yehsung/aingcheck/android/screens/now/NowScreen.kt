@@ -105,6 +105,7 @@ import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.CharacterPortrait
 import com.yehsung.aingcheck.ui.screens.messages.MessagesFocusModeButton
 import com.yehsung.aingcheck.ui.screens.now.AppNoticeSlot
+import com.yehsung.aingcheck.ui.screens.now.NowWorkingFacesLayout
 import com.yehsung.aingcheck.ui.screens.session.CreatedTeamCard
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberPortrait
 import com.yehsung.aingcheck.ui.icons.AingIcon
@@ -680,19 +681,6 @@ sealed interface NowWorkingTap {
     data class Profile(val open: () -> Unit) : NowWorkingTap
     data class Talk(val open: () -> Unit) : NowWorkingTap
     data object None : NowWorkingTap
-}
-
-/** 〔B1〕 얼굴 줄 자리 값(시안 `.crew` · `.cw`). */
-object NowWorkingFacesLayout {
-    val FACE = 52.dp
-    /** 얼굴 칸 폭(이름 말줄임 폭). */
-    val CELL = 60.dp
-    val MIN_GAP = 12.dp
-    val MAX_GAP = 24.dp
-
-    /** 칸 사이: 다 들어가면 줄 폭에 고르게(12 … 24), 넘치면 12 로 두고 옆으로 넘긴다. */
-    fun gap(available: Dp, count: Int): Dp =
-        if (count <= 1) 0.dp else ((available - CELL * count) / (count - 1)).coerceIn(MIN_GAP, MAX_GAP)
 }
 
 /** 'n명 ›' — 명단이 있으면 누르면 명단 화면(누르는 높이 44 · 자리는 글자 높이만), 없으면 'n명' 글만. */

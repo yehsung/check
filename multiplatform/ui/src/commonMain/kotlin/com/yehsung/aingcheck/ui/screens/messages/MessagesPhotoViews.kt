@@ -83,6 +83,9 @@ import com.yehsung.aingcheck.ui.screens.session.kit.SheetHeader
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import androidx.compose.ui.text.style.TextAlign
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.foundation.border
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
@@ -119,11 +122,14 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
     val bitmap = rememberPhotoBitmap(hooks.image(photo.path))
     LaunchedEffect(photo.path) { hooks.request(photo.path) }
     val shape = RoundedCornerShape(PHOTO_CORNER)
+    val failed = state == MessagesPhotoLoadState.failed && bitmap == null
     Box(
         Modifier
             .size(w.dp, h.dp)
             .clip(shape)
-            .background(colors.fill, shape)
+            // 〔새 디자인 3단계 · 아이폰 96a50e02〕 못 보임 자리 = surface · 사진 테 1 stroke(받는 중 · 그림 위에도). 사진 말풍선은 폰 조립만 선다.
+            .background(if (failed) colors.surface else colors.fill, shape)
+            .border(1.dp, colors.stroke, shape)
             .combinedClickable(
                 role = Role.Button,
                 onClick = { if (state == MessagesPhotoLoadState.failed) hooks.retry(photo.path) else hooks.open(photo) },
@@ -135,12 +141,26 @@ internal fun MessagesPhotoBubble(photo: MessagePhotoAttachment, hooks: MessagesP
     ) {
         when {
             bitmap != null -> Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            state == MessagesPhotoLoadState.failed -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                AingIcon(sf("arrow.clockwise", AppIcon.Refresh), null, size = 16.dp, tint = colors.label2)
-                Text(MessagePhotoText.unavailable, style = MaterialTheme.typography.labelSmall, color = colors.label2)
-            }
+            state == MessagesPhotoLoadState.failed -> MessagesPhotoUnavailableLabel(sf("arrow.clockwise", AppIcon.Refresh))
             else -> CircularProgressIndicator(Modifier.size(18.dp).semantics { contentDescription = MessagePhotoText.loadingLabel }, strokeWidth = 2.dp)
         }
+    }
+}
+
+/**
+ * 〔새 디자인 3단계 · 아이폰 MessagesPhotoUnavailableLabel 96a50e02〕 못 보임 자리 안 — 기호 22 label3 + 글 type12 500 label2 한 줄(사이 6 · 좌우 8).
+ * 1:1 실패 · 그룹 실패 · 그룹 못 보이는 사진이 같이 쓴다(누르면 다시 받기는 부르는 쪽 그대로).
+ */
+@Composable
+internal fun MessagesPhotoUnavailableLabel(icon: AppIcon, text: String = MessagePhotoText.unavailable) {
+    val colors = AingTheme.colors
+    Column(
+        Modifier.padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        AingIcon(icon, null, size = 22.dp, tint = colors.label3)
+        Text(text, style = AingType.type12Regular, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

@@ -35,7 +35,8 @@ class V9MessagePhotoWiringTest {
     @Test
     fun composerConversationAndAndroidShellAreWiredToTheStore() {
         val composer = code("ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/messages/MessageComposer.kt")
-        assertTrue(composer.contains("if(onPickPhoto!=null&&store.showsPhotoButton(peerID))PhotoButton(store,peerID,onPickPhoto)"))
+        // 〔새 디자인 3단계〕 폰 그림 길(isPhone)이 기호만 바꾼다 — 고르기 · 판정은 그대로.
+        assertTrue(composer.contains("if(onPickPhoto!=null&&store.showsPhotoButton(peerID))PhotoButton(store,peerID,onPickPhoto,isPhone)"))
         assertTrue(composer.contains(".clickable(enabled=enabled,role=Role.Button,onClick=onPick)") && composer.contains("valenabled=store.canSendPhoto(peerID)"))
         val view = code("ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/messages/ConversationScreen.kt")
         assertTrue(view.contains("if(store.photoEncoder==null)nullelseMessagesPhotoHooks.of(store){photoViewer=it}"), "Windows v1 은 사진 묶음이 없어야 한다")

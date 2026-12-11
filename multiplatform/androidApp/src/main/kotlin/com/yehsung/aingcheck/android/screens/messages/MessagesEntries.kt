@@ -164,7 +164,7 @@ fun NewConversationSheetEntry(store: MessagesStore, open: (Any) -> Unit, dismiss
 /** 확성기 시트(Dest.MegaphoneSheet). [rubyBalance] 는 오목·체스·상점과 같은 미러(W2-c RubyBalanceMirror — 조립이 넘긴다). */
 @Composable
 fun MegaphoneSheetEntry(store: MessagesStore, rubyBalance: Long?, dismiss: () -> Unit) {
-    MessagesMegaphoneSheet(store, rubyBalance, onClose = dismiss)
+    MessagesMegaphoneSheet(store, rubyBalance, onClose = dismiss, isPhone = true)
 }
 
 /**

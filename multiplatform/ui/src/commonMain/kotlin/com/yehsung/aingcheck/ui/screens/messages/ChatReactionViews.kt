@@ -37,6 +37,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.clip
+import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.rules.text.ChatReactionChip
 import com.yehsung.aingcheck.core.rules.text.ChatReactionKind
@@ -77,11 +79,11 @@ fun ChatReactionChips(
             val key = chip.kind.key
             val shape = RoundedCornerShape(50)
             val people = onPeople?.takeIf { interactive }
-            Row(
+            // 〔새 디자인 3단계 · 아이폰 78d01286〕 누르는 자리 28 · 보이는 알약 24(fill + 1 stroke / 내 것 accentTint + accentLine).
+            Box(
                 Modifier
-                    .heightIn(min = 28.dp)
-                    .background(if (chip.mine) colors.accentTint else colors.fill, shape)
-                    .then(if (chip.mine) Modifier.border(1.dp, colors.accentLine, shape) else Modifier)
+                    .heightIn(min = CHIP_TOUCH)
+                    .clip(shape)
                     .then(
                         if (interactive) {
                             Modifier.combinedClickable(
@@ -99,18 +101,25 @@ fun ChatReactionChips(
                             onClick(if (chip.mine) ChatReactionText.removeAction else ChatReactionText.addAction) { onTap(key); true }
                             if (people != null) customActions = listOf(CustomAccessibilityAction(ChatReactionText.peopleAction) { people(key); true })
                         }
-                    }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(chip.kind.emoji, fontSize = 14.sp)
-                Text(
-                    chip.count.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (chip.mine) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (chip.mine) colors.accent else colors.label2,
-                )
+                Row(
+                    Modifier
+                        .heightIn(min = CHIP_HEIGHT)
+                        .background(if (chip.mine) colors.accentTint else colors.fill, shape)
+                        .border(1.dp, if (chip.mine) colors.accentLine else colors.stroke, shape)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(chip.kind.emoji, fontSize = 14.sp)
+                    Text(
+                        chip.count.toString(),
+                        style = AingType.type12.copy(fontFeatureSettings = "tnum"),
+                        color = if (chip.mine) colors.accent else colors.label2,
+                    )
+                }
             }
         }
     }
@@ -122,7 +131,7 @@ fun ChatReactionPickerRow(owner: String, mineKey: String?, onPick: (String) -> U
     val colors = AingTheme.colors
     Row(
         modifier
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp)
             .semantics { paneTitle = ChatReactionText.pickerTitle }
             .testTag(ChatReactionTags.picker(owner)),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -147,3 +156,7 @@ fun ChatReactionPickerRow(owner: String, mineKey: String?, onPick: (String) -> U
         }
     }
 }
+
+/** 반응 알약 보이는 높이 · 누르는 높이(아이폰 ChatReactionChip.height · touchHeight). */
+internal val CHIP_HEIGHT = 24.dp
+internal val CHIP_TOUCH = 28.dp

@@ -143,7 +143,7 @@ internal fun NavGraphBuilder.groupManageEntries(deps: GroupNavDeps) {
     // 〔WP-14〕 확성기 작성 시트 안의 지난 확성기 페이지와 같은 화면(같은 스토어) — 그 그룹 칩으로 연다.
     dialog<GroupManageDest.Megaphones> { entry ->
         val teamId = entry.toRoute<GroupManageDest.Megaphones>().teamId
-        MessagesMegaphoneFeedPage(app.phone.messages, onBack = deps.back, initialTeamID = teamId)
+        MessagesMegaphoneFeedPage(app.phone.messages, onBack = deps.back, initialTeamID = teamId, isPhone = true)
     }
 }
 

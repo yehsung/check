@@ -57,6 +57,8 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.core.rules.text.AingSticker
 import com.yehsung.aingcheck.core.rules.text.AingStickerText
 import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedText
@@ -346,7 +348,14 @@ private fun PersonRowCard(person: PokeDirectoryEntry, isFocused: Boolean, index:
  * [rubyBalance] 는 오목·체스·상점과 같은 미러(조립이 넘긴다 — null 이면 칩을 세우지 않는다).
  */
 @Composable
-fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun MessagesMegaphoneSheet(
+    store: MessagesStore,
+    rubyBalance: Long?,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** 〔새 디자인 3단계 · 아이폰 445dabe8〕 폰 그림(입력칸 C22 · 확인 카드 모서리 24 + 결 테 · 글꼴 토큰). Windows 플라이아웃은 거짓(옛 그림). */
+    isPhone: Boolean = false,
+) {
     val colors = AingTheme.colors
     val mega = store.megaphone
     val now = rememberNow(store.context.clock, everySeconds = 30)
@@ -368,7 +377,7 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
     var showsFeed by remember { mutableStateOf(false) }
     LaunchedEffect(store) { store.megaphoneFeed.rearm() }
     if (showsFeed) {
-        MessagesMegaphoneFeedPage(store, onBack = { showsFeed = false }, modifier = modifier)
+        MessagesMegaphoneFeedPage(store, onBack = { showsFeed = false }, modifier = modifier, isPhone = isPhone)
         return
     }
 
@@ -391,38 +400,49 @@ fun MessagesMegaphoneSheet(store: MessagesStore, rubyBalance: Long?, onClose: ()
             Modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
         ) {
-            Text(if (groupMode) MegaphoneText.groupExplainer else MegaphoneText.explainer, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+            Text(if (groupMode) MegaphoneText.groupExplainer else MegaphoneText.explainer, style = if (isPhone) AingType.type15 else MaterialTheme.typography.bodyMedium, color = colors.label2)
             // 지난 확성기 문(맥 작성기 설명 줄 끝 · 아이폰 작성 시트 설명 아래와 같은 글자). 서버가 모른다고 했을 때만 숨는다.
             if (store.showsMegaphoneFeedEntry) {
                 Text(
                     MegaphoneFeedText.entryLink,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent,
+                    style = if (isPhone) AingType.type15Strong else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent,
                     modifier = Modifier.clickable(role = Role.Button) { showsFeed = true }.testTag(MessagesTags.MEGAPHONE_FEED_ENTRY),
                 )
             }
             MegaphoneGroupPicker(mega)
+            // 〔새 디자인 C22 입력칸 · 폰〕 띠 모서리 18 · 1 stroke(넘치면 danger) — 대화 입력줄과 같은 꼴. Windows 는 옛 칸(innerRadius · 실선 separator).
+            val fieldRadius = if (isPhone) AingDimens.radiusBand else AingDimens.innerRadius
+            val fieldEdge = when {
+                mega.isOverLength -> colors.danger
+                isPhone -> colors.stroke
+                else -> colors.separator
+            }
             AingTextInput(
                 field, if (groupMode) MegaphoneText.groupPlaceholder else MegaphoneText.placeholder,
                 Modifier.fillMaxWidth().heightIn(min = 96.dp)
-                    .background(colors.surface, RoundedCornerShape(AingDimens.innerRadius))
-                    .hairlineBorder(if (mega.isOverLength) colors.danger else colors.separator, AingDimens.innerRadius, if (mega.isOverLength) 1.dp else AingDimens.hairline)
+                    .background(colors.surface, RoundedCornerShape(fieldRadius))
+                    .hairlineBorder(fieldEdge, fieldRadius, if (mega.isOverLength || isPhone) 1.dp else AingDimens.hairline)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 3, maxHeightInLines = 6),
                 enabled = !mega.isSending,
                 tag = MessagesTags.MEGAPHONE_FIELD,
             )
             Row(verticalAlignment = Alignment.Top) {
-                Text(mega.infoLine(now), style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
-                Text(mega.counterText, style = MaterialTheme.typography.labelSmall, color = if (mega.isOverLength) colors.danger else colors.label2,
+                Text(mega.infoLine(now), style = if (isPhone) AingType.type13 else MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
+                Text(mega.counterText, style = if (isPhone) AingType.type12.copy(fontFeatureSettings = "tnum") else MaterialTheme.typography.labelSmall,
+                    color = if (mega.isOverLength) colors.danger else colors.label2,
                     modifier = Modifier.semantics { contentDescription = "${mega.draftLength}자 중 ${mega.maxLength}자" })
             }
             mega.notice?.let { InlineNotice(it, if (mega.noticeIsError) NoticeKind.Error else NoticeKind.Info) }
             val question = mega.confirmQuestion
             if (mega.isConfirming && question != null) {
-                Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.tileRadius)).padding(AingDimens.cardPadding),
+                // 〔새 디자인 · 폰〕 확인 카드 = 모서리 24(radius.card) + 결 테 · 질문 type16 600 · 아래 줄 type13.
+                val confirmShape = RoundedCornerShape(if (isPhone) AingDimens.radiusCard else AingDimens.tileRadius)
+                Column(Modifier.fillMaxWidth().background(colors.surface, confirmShape).then(if (isPhone) Modifier.glassEdge(confirmShape) else Modifier)
+                    .padding(AingDimens.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-                    Text(question, style = MaterialTheme.typography.titleMedium, color = colors.label)
-                    Text("보내면 되돌릴 수 없어요", style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                    Text(question, style = if (isPhone) AingType.type16Strong else MaterialTheme.typography.titleMedium, color = colors.label)
+                    Text("보내면 되돌릴 수 없어요", style = if (isPhone) AingType.type13 else MaterialTheme.typography.bodySmall, color = colors.label2)
                     // INV-MessagesMegaphoneSheet-e185f735 이식: 실제 요청은 이 단추 하나뿐이다(confirmSend). 위의 [보내기]는 이 단계로 오기만 한다.
                     AingButton(MegaphoneText.sendButton, { commitThen { mega.confirmSend() } }, Modifier.padding(top = 4.dp).testTag(MessagesTags.MEGAPHONE_CONFIRM),
                         fillsWidth = true, isBusy = mega.isSending)

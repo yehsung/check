@@ -18,7 +18,7 @@ object MegaphoneBannerPhoneRules {
     fun needsMore(hasVisualOverflow: Boolean, isExpanded: Boolean): Boolean = !isExpanded && hasVisualOverflow
 
     /** 카드 모서리. */
-    const val cornerRadius = 22f
+    const val cornerRadius = 24f
 
     /** 상태바 아래 첫 틈. */
     const val topGap = 8f

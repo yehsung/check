@@ -49,7 +49,7 @@ import kotlin.test.assertTrue
 
 /** 장면 재료: 판 10 확성기 응답(G05 초안 모양)으로 채운 메시지 스토어. */
 @OptIn(ExperimentalCoroutinesApi::class)
-private object WP14Scenes {
+internal object WP14Scenes {
     const val ME = DemoFixtures.DEMO_USER
     private const val BASE_US = (1_789_621_500L - 3_600) * 1_000_000
 

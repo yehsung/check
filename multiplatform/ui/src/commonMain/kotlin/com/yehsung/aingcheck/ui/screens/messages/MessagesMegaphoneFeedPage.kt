@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.core.rules.text.ChatMarkdown
 import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedItem
 import com.yehsung.aingcheck.core.rules.text.MegaphoneFeedRules
@@ -83,7 +84,14 @@ import kotlinx.coroutines.launch
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier: Modifier = Modifier, initialTeamID: String? = null) {
+fun MessagesMegaphoneFeedPage(
+    store: MessagesStore,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    initialTeamID: String? = null,
+    /** 〔새 디자인 3단계 · 아이폰 445dabe8〕 폰 그림(얼굴 40 · 사이 12 · 이름 type16 · 시각 type12 label3Text). Windows 플라이아웃은 거짓(옛 그림). */
+    isPhone: Boolean = false,
+) {
     val colors = AingTheme.colors
     val feed = store.megaphoneFeed
     val items = store.visibleMegaphoneFeed
@@ -154,6 +162,7 @@ fun MessagesMegaphoneFeedPage(store: MessagesStore, onBack: () -> Unit, modifier
                             groupTag = store.megaphoneGroupTag(item),
                             onHide = if (store.canGroupHideMegaphone(item)) ({ hideTarget = item.id }) else null,
                             hiding = feed.hidingID == item.id,
+                            isPhone = isPhone,
                         )
                     }
                     item("footer") { FeedFooter(feed) }
@@ -229,6 +238,8 @@ private fun FooterButton(text: String, color: androidx.compose.ui.graphics.Color
 }
 
 private val AVATAR = 32.dp
+private val PHONE_AVATAR = 40.dp
+private val PHONE_GAP = 12.dp
 
 @Composable
 private fun FeedRow(
@@ -243,29 +254,36 @@ private fun FeedRow(
     groupTag: String? = null,
     onHide: (() -> Unit)? = null,
     hiding: Boolean = false,
+    isPhone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val text = remember(item.body) { ChatMarkdown.plainPreview(item.body) }
+    val avatar = if (isPhone) PHONE_AVATAR else AVATAR
+    val gap = if (isPhone) PHONE_GAP else 10.dp
     var overflows by remember(item.id) { mutableStateOf(false) }
     val r = AingDimens.groupRadius
     val shape = RoundedCornerShape(topStart = if (first) r else 0.dp, topEnd = if (first) r else 0.dp,
         bottomStart = if (last) r else 0.dp, bottomEnd = if (last) r else 0.dp)
     Column(Modifier.fillMaxWidth().background(colors.surface, shape).testTag(MessagesTags.megaphoneFeedRow(item.id))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.cardPadding, vertical = 10.dp), verticalAlignment = Alignment.Top) {
-            PersonAvatar(item.senderName, item.senderID, item.senderAvatarURL?.absoluteString, AVATAR)
-            Spacer(Modifier.width(10.dp))
+            PersonAvatar(item.senderName, item.senderID, item.senderAvatarURL?.absoluteString, avatar)
+            Spacer(Modifier.width(gap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(item.senderName, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
+                    Text(item.senderName, style = if (isPhone) AingType.type16 else MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (item.isOwn) {
                         Spacer(Modifier.width(6.dp))
-                        Text(MegaphoneFeedText.ownBadge, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        Text(MegaphoneFeedText.ownBadge, style = if (isPhone) AingType.type12 else MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.accent, maxLines = 1,
                             modifier = Modifier.background(colors.accentTint, RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 1.dp))
                     }
                     Spacer(Modifier.weight(1f).width(4.dp))
-                    Text(meta, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1)
+                    if (isPhone) {
+                        Text(meta, style = AingType.type12Regular.copy(fontFeatureSettings = "tnum"), color = colors.label3Text, maxLines = 1)
+                    } else {
+                        Text(meta, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1)
+                    }
                     if (onReport != null && onBlock != null) ReportBlockMenuButton(onReport, onBlock)
                 }
                 Text(
@@ -300,6 +318,6 @@ private fun FeedRow(
                 }
             }
         }
-        if (!last) HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding + AVATAR + 10.dp), color = colors.separator)
+        if (!last) HorizontalDivider(Modifier.padding(start = AingDimens.cardPadding + avatar + gap), color = colors.separator)
     }
 }

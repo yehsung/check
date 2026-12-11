@@ -276,7 +276,7 @@ fun ConversationScreen(
                 isPhone = isPhone,
             )
             store.reactions.notice?.takeIf { it.peerID == peerID.lowercase() }?.let { notice ->
-                ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) }, Modifier.align(Alignment.BottomCenter))
+                ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) }, Modifier.align(Alignment.TopCenter))
             }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -882,6 +882,7 @@ private fun BubbleRow(
             alignEnd = entry.isMine,
             interactive = canReact,
             onTap = { key -> reactionHooks.react(entry.id, key) },
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
     }
@@ -903,17 +904,20 @@ class MessagesReactionHooks(private val store: MessagesStore, private val peerID
 /** 〔판 13 · 반응〕 실패 · 문 닫힘 한 줄(목록 아래 · 2.5초 뒤 걷힌다 · TalkBack 이 읽는다). */
 @Composable
 private fun ReactionNoticeLine(text: String, serial: Int, onShown: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
     LaunchedEffect(serial) {
         kotlinx.coroutines.delay(MUTE_NOTICE_MILLIS)
         onShown()
     }
+    // 〔새 디자인 3단계 · 아이폰 78d01286 ChatReactionNoticeLine〕 위 가운데 검은 알약(78%) · 흰 type13 600 · 안쪽 14/8 · 바깥 좌우 24 · 위 8.
+    // 반응은 폰 조립만 켠다(Windows 는 reactionHooks 가 null) — 두 모드 같은 알약.
     Text(
         text,
-        style = MaterialTheme.typography.labelMedium,
-        color = colors.danger,
+        style = AingType.type13Strong,
+        color = Color.White,
         textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth().background(colors.surface.copy(alpha = 0.94f)).padding(horizontal = 16.dp, vertical = 6.dp)
+        modifier = modifier.padding(horizontal = 24.dp).padding(top = 8.dp)
+            .background(Color.Black.copy(alpha = 0.78f), CircleShape)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(MessagesTags.REACTION_NOTICE),
     )

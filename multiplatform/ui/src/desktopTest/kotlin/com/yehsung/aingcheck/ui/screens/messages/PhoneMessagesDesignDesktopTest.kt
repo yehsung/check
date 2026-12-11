@@ -87,19 +87,25 @@ class PhoneMessagesDesignDesktopTest {
     private fun card(id: String, name: String, character: String) =
         """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"$character","status_message":null,"focus_mode":null,"center":null,"badge":null}"""
 
-    private fun line(id: Long, from: String, body: String, at: String) =
-        """{"message_id":$id,"from":$from,"from_deleted":false,"body":"$body","photo":null,"created_at":"2026-12-01T00:$at""" + """Z","hidden":false}"""
+    private fun line(id: Long, from: String, body: String, at: String, reactions: String? = null) =
+        """{"message_id":$id,"from":$from,"from_deleted":false,"body":"$body","photo":null,"created_at":"2026-12-01T00:$at""" + """Z","hidden":false""" +
+            (reactions?.let { ""","reactions":$it""" } ?: "") + "}"
 
-    /** 방 한 쪽: 가나 둘 · 다라 하나 · 못 보이는 사진(모양 틀림 — 자리 상자) · 나 둘. [lastBody] 가 기준선 손잡이. */
-    private fun roomPage(lastBody: String): String {
+    /**
+     * 방 한 쪽: 가나 둘 · 다라 하나 · 못 보이는 사진(모양 틀림 — 자리 상자) · 나 둘. [lastBody] 가 기준선 손잡이.
+     * [reactions] 면 반응 알약을 싣는다(민트 둘째 말: 좋아요 2 · 내 하트 3 · 웃음 1 / 내 마지막 말: 확인 1).
+     */
+    private fun roomPage(lastBody: String, reactions: Boolean = false): String {
         val ga = card(mint, "민트", "fox")
         val da = card(bori, "보리", "aing")
         val mine = card(me, "나", "aing")
         val photo = """{"message_id":4,"from":$da,"from_deleted":false,"body":null,"photo":{"path":"u1/f1.jpg","width":640,"height":480},""" +
             """"created_at":"2026-12-01T00:05:40Z","hidden":false}"""
         return """{"status":"ok","items":[""" + listOf(
-            line(1, ga, "오늘 회의 몇 시였죠?", "05:01"), line(2, ga, "자료는 제가 올려 둘게요", "05:20"), line(3, da, "세 시요!", "05:30"), photo,
-            line(5, mine, "고마워요", "06:00"), line(6, mine, lastBody, "06:10"),
+            line(1, ga, "오늘 회의 몇 시였죠?", "05:01"),
+            line(2, ga, "자료는 제가 올려 둘게요", "05:20", if (reactions) REACTIONS_A else null),
+            line(3, da, "세 시요!", "05:30"), photo,
+            line(5, mine, "고마워요", "06:00"), line(6, mine, lastBody, "06:10", if (reactions) REACTIONS_B else null),
         ).joinToString(",") + """],"next":null}"""
     }
 
@@ -115,6 +121,7 @@ class PhoneMessagesDesignDesktopTest {
         openRoom: Boolean = false,
         warmPeer: String? = null,
         limeBody: String = "다음 주에 봬요",
+        reactions: Boolean = false,
     ): Stores {
         lateinit var out: Stores
         runTest {
@@ -129,11 +136,13 @@ class PhoneMessagesDesignDesktopTest {
             val directory = "[" + listOf(person(mint, "민트", true, "회의 중"), person(bori, "보리", true), person(lime, "라임", false)).joinToString(",") + "]"
             val h = ScreenHarness(this, DemoFixtures(DemoFixtures.me), scenario = "me")
             h.serverMode = TestServerMode.group
-            h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
+            val boot = if (reactions) BOOT_REACTIONS else ServerModeFixtures.appBootstrapGroup
+            h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":$boot}""")
             h.override = { r ->
                 when (r.rpcName) {
                     ServerModeFixtures.TEAM_MINE -> teamMine()
-                    "team_chat_page" -> roomPage(roomLast)
+                    ServerModeFixtures.APP_BOOTSTRAP -> if (reactions) boot else null
+                    "team_chat_page" -> roomPage(roomLast, reactions)
                     "team_chat_mark_read" -> """{"status":"ok"}"""
                     "team_chat_unread" ->
                         """{"status":"ok","items":[{"team_id":"team-1","unread":4,"last":{"message_id":3,"from_display_name":"보리","preview":"세 시요!","created_at":"2026-09-17T04:58:00Z"}}]}"""
@@ -198,8 +207,8 @@ class PhoneMessagesDesignDesktopTest {
     /**
      * 그릴 때마다 새로 연 방(방 화면이 내려가면 스토어가 글을 비운다 — 기준 그림은 세 번 그려 같아야 한다). [pool] 에서 한 벌씩 꺼낸다.
      */
-    private fun roomScenes(dark: Boolean, roomLast: String, count: Int): @Composable () -> Unit {
-        val pool = ArrayDeque(List(count) { stores(roomLast = roomLast, openRoom = true) })
+    private fun roomScenes(dark: Boolean, roomLast: String, count: Int, reactions: Boolean = false): @Composable () -> Unit {
+        val pool = ArrayDeque(List(count) { stores(roomLast = roomLast, openRoom = true, reactions = reactions) })
         return frame(dark, CHAT_H) {
             val s = androidx.compose.runtime.remember { pool.removeFirst() }
             TeamChatRoomScreen(s.team, "team-1", onBack = {}, onPickPhoto = {})
@@ -229,6 +238,36 @@ class PhoneMessagesDesignDesktopTest {
     @Test fun conversationLight() = conversationShot(false)
     @Test fun roomDark() = roomShot(true)
     @Test fun roomLight() = roomShot(false)
+
+    /** 〔5절 · 아이폰 78d01286〕 반응 알약(보이는 24 · 1 테 · 내 것 강조) — 기준선은 마지막 말 한 줄. */
+    private fun reactionsShot(dark: Boolean) = W4cDesktopSnapshots.check(
+        "screens/messages", "phone-messages-reactions-${mode(dark)}", W, CHAT_H,
+        roomScenes(dark, "내일 봬요", 3, reactions = true), roomScenes(dark, "내일 만나요", 1, reactions = true),
+    )
+
+    @Test fun reactionsDark() = reactionsShot(true)
+    @Test fun reactionsLight() = reactionsShot(false)
+
+    /** 알약 누르는 자리는 28(보이는 24 는 그 안) · 말풍선 밑 · 칩 사이 4. 두 모드 같은 자리. */
+    @Test
+    fun reactionChipTouchIs28AndSitsUnderTheBubble() {
+        fun bounds(dark: Boolean): List<androidx.compose.ui.geometry.Rect> {
+            lateinit var out: List<androidx.compose.ui.geometry.Rect>
+            val s = stores(openRoom = true, reactions = true)
+            runComposeUiTest {
+                setContent { frame(dark, CHAT_H) { TeamChatRoomScreen(s.team, "team-1", onBack = {}, onPickPhoto = {}) }() }
+                waitForIdle()
+                out = listOf("thumbs_up", "heart", "laugh").map { key ->
+                    onNodeWithTag(ChatReactionTags.chip("2", key), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+                }.map { r -> androidx.compose.ui.geometry.Rect(r.left / density.density, r.top / density.density, r.right / density.density, r.bottom / density.density) }
+            }
+            return out
+        }
+        val light = bounds(false)
+        light.forEach { assertEquals(28f, it.height, 0.5f, "알약 누르는 자리가 28 이 아니다: $it") }
+        assertEquals(4f, light[1].left - light[0].right, 0.5f, "알약 사이가 4 가 아니다")
+        assertEquals(light, bounds(true), "두 모드 알약 자리가 다르다")
+    }
 
     // ---------------------------------------------------------------- 뜻
 
@@ -312,6 +351,9 @@ class PhoneMessagesDesignDesktopTest {
     private fun mode(dark: Boolean) = if (dark) "dark" else "light"
 
     private companion object {
+        val BOOT_REACTIONS = ServerModeFixtures.appBootstrapGroup.replace("\"avatar_folder\":true", "\"avatar_folder\":true,\"chat_reactions\":true")
+        const val REACTIONS_A = """[{"key":"thumbs_up","count":2,"mine":false},{"key":"heart","count":3,"mine":true},{"key":"laugh","count":1,"mine":false}]"""
+        const val REACTIONS_B = """[{"key":"check","count":1,"mine":false}]"""
         const val W = 390
         const val LIST_H = 900
         const val CHAT_H = 760

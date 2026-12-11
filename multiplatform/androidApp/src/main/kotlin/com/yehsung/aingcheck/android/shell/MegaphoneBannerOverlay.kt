@@ -64,12 +64,28 @@ import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneText
 import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlin.math.roundToInt
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.session.kit.AingButton
+import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonKind
+import com.yehsung.aingcheck.ui.screens.session.kit.AingButtonSize
 
 /** 시험이 찾는 이름표. */
 object MegaphoneBannerTags {
     const val CARD = "megaphoneBanner.card"
     const val CLOSE = "megaphoneBanner.close"
     const val MORE = "megaphoneBanner.more"
+    const val ICON = "megaphoneBanner.icon"
 }
 
 /** 좌우 여백(iOS MobileTheme.sideMargin 과 같은 16). */
@@ -125,12 +141,14 @@ private fun BannerCard(banner: MegaphoneBanner, store: MegaphoneBannerStore) {
     var isExpanded by remember(banner.megaphoneID) { mutableStateOf(false) }
     var overflows by remember(banner.megaphoneID) { mutableStateOf(false) }
     val colors = AingTheme.colors
+    // 〔새 디자인 3단계 · 아이폰 445dabe8〕 떠 있는 유리(불투명 surface + 결 테 · 위 빛) · 모서리 24 · 그림자 없음.
+    val cardShape = RoundedCornerShape(MegaphoneBannerPhoneRules.cornerRadius.dp)
     Surface(
-        shape = RoundedCornerShape(MegaphoneBannerPhoneRules.cornerRadius.dp),
+        shape = cardShape,
         color = colors.surface,
-        shadowElevation = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .glassEdge(cardShape)
             .offset { IntOffset(0, with(density) { MegaphoneBannerPhoneRules.dragOffset(drag).dp.roundToPx() }) }
             .testTag(MegaphoneBannerTags.CARD)
             .semantics {
@@ -167,43 +185,72 @@ private fun BannerCard(banner: MegaphoneBanner, store: MegaphoneBannerStore) {
                 }
             },
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        // 윗줄 = 얼굴 32 · 이름 type15 600 · 확성기 선 기호 16 accent · 오른쪽 ✕ 원 30(누름 44) / 본문 type16 600(4줄) / 넘칠 때만 [더 보기] 작은 보조 단추.
+        Column(Modifier.padding(16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PersonAvatar(name = banner.senderName, userID = banner.senderID, url = banner.senderAvatarURL?.absoluteString, size = 32.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    banner.senderName,
-                    color = colors.label,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(MegaphoneText.icon, fontSize = 15.sp)
+                // 이름 + 기호 묶음이 남은 폭을 쥐고(이름은 넘치면 말줄임) ✕ 는 오른쪽 끝에 선다.
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        banner.senderName,
+                        style = AingType.type15Strong,
+                        color = colors.label,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    AingIcon(AppIcon.Campaign, null, size = 16.dp, tint = colors.accent, modifier = Modifier.testTag(MegaphoneBannerTags.ICON))
+                }
+                BannerCloseButton { store.dismissCurrent() }
             }
-            Spacer(Modifier.padding(top = 8.dp))
+            Spacer(Modifier.height(8.dp))
             // 서식 기호 · 이모티콘 토큰을 벗긴 글(판 7 — iOS 1.0.17 · 맥 배너와 같은 plainPreview). 링크는 누를 수 없는 글자다. TalkBack 라벨도 같은 글이다.
             Text(
                 MegaphoneBannerPhoneText.shownBody(banner.body),
+                style = AingType.type16Strong,
                 color = colors.label,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
                 maxLines = if (isExpanded) Int.MAX_VALUE else MegaphoneBannerPhoneRules.bodyLineLimit,
                 overflow = TextOverflow.Ellipsis,
                 onTextLayout = { layout -> if (!isExpanded) overflows = layout.hasVisualOverflow },
             )
             if (MegaphoneBannerPhoneRules.needsMore(overflows, isExpanded)) {
-                TextButton(onClick = { isExpanded = true }, modifier = Modifier.testTag(MegaphoneBannerTags.MORE)) {
-                    Text(MegaphoneBannerPhoneText.more, color = colors.accent, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = { store.dismissCurrent() }, modifier = Modifier.testTag(MegaphoneBannerTags.CLOSE)) {
-                    Text(MegaphoneBannerPhoneText.close, color = colors.label2)
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.End) {
+                    AingButton(
+                        MegaphoneBannerPhoneText.more, { isExpanded = true }, Modifier.testTag(MegaphoneBannerTags.MORE),
+                        kind = AingButtonKind.Gray, size = AingButtonSize.Sm,
+                    )
                 }
             }
         }
     }
 }
+
+/**
+ * 배너 오른쪽 위 ✕(보이는 원 30 · fill 바탕 · 기호 13 label2 — 누르는 자리 44). 배치는 30 으로 잡아 윗줄 높이가 얼굴(32)을 넘지 않게 하고,
+ * 누르는 자리는 바깥으로 7씩 넓힌다(아이폰 MegaphoneBannerCloseButton 과 같은 꼴 · TalkBack '닫기').
+ */
+@Composable
+private fun BannerCloseButton(onClose: () -> Unit) {
+    val colors = AingTheme.colors
+    Box(
+        Modifier
+            .size(CLOSE_VISIBLE)
+            .layout { measurable, constraints ->
+                val touch = CLOSE_TOUCH.roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = touch, maxWidth = touch, minHeight = touch, maxHeight = touch))
+                val visible = CLOSE_VISIBLE.roundToPx()
+                layout(visible, visible) { placeable.place((visible - touch) / 2, (visible - touch) / 2) }
+            }
+            .clickable(role = Role.Button, onClickLabel = MegaphoneBannerPhoneText.close, onClick = onClose)
+            .semantics { contentDescription = MegaphoneBannerPhoneText.close }
+            .testTag(MegaphoneBannerTags.CLOSE),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(CLOSE_VISIBLE).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
+            AingIcon(AppIcon.Close, null, size = 13.dp, tint = colors.label2)
+        }
+    }
+}
+
+private val CLOSE_VISIBLE = 30.dp
+private val CLOSE_TOUCH = 44.dp

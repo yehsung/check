@@ -158,6 +158,7 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoUnavailableLabel
 import androidx.compose.ui.text.style.TextAlign
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
 import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.alpha
@@ -785,6 +786,7 @@ private fun MessageRow(
                 interactive = canReact,
                 onTap = { key -> store.react(teamID, row.messageID, key) },
                 onPeople = { key -> store.openReactionPeople(teamID, row.messageID, key) },
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
     }
@@ -1182,14 +1184,15 @@ private fun MentionPicker(
     Column(
         Modifier
             .fillMaxWidth()
+            // 〔새 디자인 3단계 · 아이폰 442a568e〕 떠 있는 작은 유리(불투명 surface + 결 테 · 위 빛).
             .background(colors.surface, RoundedCornerShape(MENTION_PICKER_RADIUS))
-            .hairlineBorder(colors.separator, MENTION_PICKER_RADIUS, AingDimens.hairline)
+            .glassEdge(RoundedCornerShape(MENTION_PICKER_RADIUS))
             .padding(vertical = 4.dp)
             .testTag(TeamChatTags.MENTION_PICKER),
     ) {
         if (limitReached) {
             Text(
-                TeamChatText.tooManyMentions, style = MaterialTheme.typography.labelSmall, color = colors.label2,
+                TeamChatText.tooManyMentions, style = AingType.type13, color = colors.label2,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             )
         }
@@ -1207,10 +1210,10 @@ private fun MentionPicker(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    PersonAvatar(candidate.name, candidate.userID, candidate.avatarURL, 28.dp, characterHint = candidate.character)
+                    PersonAvatar(candidate.name, candidate.userID, candidate.avatarURL, 32.dp, characterHint = candidate.character)
                     Text(
                         candidate.name,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
+                        style = AingType.type15,
                         color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -1259,14 +1262,14 @@ private fun TeamChatReactionPeopleSheet(state: TeamChatReactionPeopleState, onRe
             ) {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
-                Text(ChatReactionText.peopleLoading, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                Text(ChatReactionText.peopleLoading, style = AingType.type13, color = colors.label2)
             }
             state.failed -> Column(
                 Modifier.fillMaxWidth().padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(ChatReactionText.peopleFailed, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
+                Text(ChatReactionText.peopleFailed, style = AingType.type15, color = colors.label2, textAlign = TextAlign.Center)
                 AingButton(ChatReactionText.peopleRetry, onRetry, kind = AingButtonKind.Gray)
             }
             else -> {
@@ -1278,20 +1281,21 @@ private fun TeamChatReactionPeopleSheet(state: TeamChatReactionPeopleState, onRe
                         item(key = "h-${group.key}") {
                             Text(
                                 ChatReactionText.peopleHeader(kind, count),
-                                style = MaterialTheme.typography.titleSmall,
+                                style = AingType.type15Strong,
                                 color = colors.label,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 8.dp).semantics { heading() },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin).padding(top = 14.dp, bottom = 4.dp)
+                                    .semantics { heading() },
                             )
                         }
                         items(group.people, key = { "p-${group.key}-${it.userId}" }) { person ->
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = AingDimens.sideMargin),
+                                Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = AingDimens.sideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 val name = person.displayName?.takeIf { it.isNotEmpty() } ?: TeamChatText.deletedUser
                                 PersonAvatar(name, person.userId, person.avatarUrl, 32.dp, characterHint = person.character)
-                                Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(name, style = AingType.type15, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         val rest = count - group.people.size
@@ -1299,9 +1303,9 @@ private fun TeamChatReactionPeopleSheet(state: TeamChatReactionPeopleState, onRe
                             item(key = "m-${group.key}") {
                                 Text(
                                     ChatReactionText.peopleMore(rest),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = AingType.type13,
                                     color = colors.label2,
-                                    modifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = AingDimens.sideMargin, vertical = 8.dp),
                                 )
                             }
                         }

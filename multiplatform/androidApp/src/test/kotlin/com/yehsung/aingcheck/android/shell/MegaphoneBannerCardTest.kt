@@ -18,6 +18,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import com.yehsung.aingcheck.core.stores.messages.MegaphoneBannerStore
 import com.yehsung.aingcheck.core.wire.SwiftDate
 import com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneText
@@ -51,7 +54,8 @@ class MegaphoneBannerCardTest {
 
         // 기준선: 같은 카드에서 [닫기]는 찾힌다 — 아래 '없다'가 빈 화면으로 초록이 되지 않게.
         compose.onAllNodesWithTag(MegaphoneBannerTags.CARD).assertCountEquals(1)
-        compose.onAllNodesWithText(MegaphoneBannerPhoneText.close).assertCountEquals(1)
+        // 〔새 디자인 3단계〕 [닫기]는 오른쪽 위 ✕ 원 — 글자가 아니라 읽는 이름으로 찾는다.
+        compose.onAllNodesWithContentDescription(MegaphoneBannerPhoneText.close).assertCountEquals(1)
         compose.onAllNodesWithText("답장").assertCountEquals(0)
         compose.onAllNodes(hasClickAction()).assertCountEquals(1)
 
@@ -59,6 +63,35 @@ class MegaphoneBannerCardTest {
         compose.waitForIdle()
         assertNull("[닫기]를 눌렀는데 배너가 남았다", store.current)
     }
+
+    /**
+     * 〔새 디자인 3단계 · 아이폰 445dabe8〕 윗줄 = 얼굴 · 이름 · 확성기 선 기호(📢 글자 아님) · ✕ 원(보이는 30 · 누르는 44 — 원 밖 귀퉁이를 눌러도 닫힌다) ·
+     * [닫기] 글자 단추 없음 · 짧은 글이면 [더 보기]도 없다. 모서리 24.
+     */
+    @Test
+    fun newDesignHasCloseCircleLineIconAndSmallMoreButton() {
+        val store = MegaphoneBannerStore(null, CoroutineScope(Dispatchers.Unconfined), null, clock = { SwiftDate(1_800_000_000.0) }, schedule = { _, _ -> })
+        compose.setContent { MegaphoneBannerOverlay(store) }
+        store.presentFromPush("mp-1", senderName = "보낸사람", body = "다들 화이팅", senderID = "00000000-0000-4000-8000-0000000000aa")
+        compose.waitForIdle()
+        assertEquals(24f, com.yehsung.aingcheck.feature.phone.messages.MegaphoneBannerPhoneRules.cornerRadius)
+        compose.onAllNodesWithTag(MegaphoneBannerTags.ICON, useUnmergedTree = true).assertCountEquals(1)
+        compose.onAllNodesWithText(com.yehsung.aingcheck.core.rules.text.MegaphoneText.icon, substring = true).assertCountEquals(0)
+        compose.onAllNodesWithText(MegaphoneBannerPhoneText.close).assertCountEquals(0)
+        compose.onAllNodesWithTag(MegaphoneBannerTags.MORE).assertCountEquals(0)
+        val close = compose.onNodeWithTag(MegaphoneBannerTags.CLOSE).getBoundsInRoot()
+        assertEquals("✕ 누르는 자리가 44 가 아니다: $close", 44f, (close.right - close.left).value, 0.5f)
+        assertEquals("✕ 누르는 자리가 44 가 아니다: $close", 44f, (close.bottom - close.top).value, 0.5f)
+        val card = compose.onNodeWithTag(MegaphoneBannerTags.CARD).getBoundsInRoot()
+        assertTrue("✕ 가 카드 오른쪽 위가 아니다: $close · $card", close.right <= card.right && close.right > card.right - 30.dp && close.top < card.top + 30.dp)
+        // 원 밖 귀퉁이(누르는 자리 안 · 보이는 원 밖)를 눌러도 닫힌다.
+        compose.onNodeWithTag(MegaphoneBannerTags.CLOSE).performTouchInput { click(androidx.compose.ui.geometry.Offset(3f, 3f)) }
+        compose.waitForIdle()
+        assertNull("✕ 원 밖 귀퉁이를 눌렀는데 배너가 남았다", store.current)
+    }
+
+    // [더 보기](넘칠 때만 · 작은 보조 단추 30)는 여기서 못 잰다 — Robolectric 글 배치가 줄을 바꾸지 않아(긴 글도 1줄) 넘침이 서지 않는다.
+    // 넘침 판정은 MegaphoneBannerPhoneRules.needsMore 한 곳 그대로이고, 단추 꼴은 실기기 · 에뮬레이터 캡처로 본다.
 
     // 2026-10-31 모바일 세션 지적: 5초 안에 본문(최대 198자)을 다 못 듣고, "누르고 있으면 멈춤"은 화면 읽기 조작이 아니다.
     /** 놀던 기기의 판 화면(가로)에도 배너가 뜬다 — 카드가 화면 안이고 낮은 높이를 다 덮지 않는다. */

@@ -426,22 +426,13 @@ struct GamesMahjongRankingSection: View {
                 }
                 if let rows = mahjong.ranking?.rows, !rows.isEmpty {
                     let shown = Array(rows.prefix(20))
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(shown.enumerated()), id: \.offset) { offset, row in
-                        GroupRow(divider: offset == shown.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text(GamesMahjongText.rank(row.rank))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 36, alignment: .leading)
-                            PersonAvatar(name: row.displayName ?? "?", colorSeed: row.userId ?? "\(offset)",
-                                         url: row.avatarUrl.flatMap(URL.init(string:)), userID: row.userId ?? "\(offset)", size: 28,
-                                         characterHint: row.character)
-                            PersonName(row.displayName ?? "?")
-                            Spacer(minLength: 8)
-                            Text(GamesMahjongText.avgRank(row.avgRank))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄 — 순위를 모르는 줄은 "—"(옛 "—" 글과 같음) · 오른쪽 평균 순위.
+                        GamesSimpleRankRow(rank: row.rank, name: row.displayName ?? "?", id: row.userId ?? "\(offset)",
+                                           url: row.avatarUrl.flatMap(URL.init(string:)), characterID: row.character,
+                                           center: row.center, value: GamesMahjongText.avgRank(row.avgRank),
+                                           isMe: row.userId?.lowercased() == mine && mine != nil, isLast: offset == shown.count - 1)
                     }
                 } else {
                     Text(mahjong.rankingUnavailable ? GamesMahjongText.unavailable

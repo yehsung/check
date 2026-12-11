@@ -282,22 +282,14 @@ struct GamesCrossyDuelRankingSection: View {
             DuelRankScopeBar(duelGroup: duel.duelGroup) { query in Task { await duel.selectRankQuery(query) } }
             InsetGroup {
                 if let board = duel.ranking, !board.entries.isEmpty {
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(board.entries.prefix(20).enumerated()), id: \.element.id) { offset, entry in
-                        GroupRow(divider: offset == min(board.entries.count, 20) - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text("\(entry.rank)")
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 28)
-                            PersonAvatar(name: entry.user.displayName, colorSeed: entry.user.id,
-                                         url: entry.user.avatarURL.flatMap(URL.init(string:)), userID: entry.user.id, size: 28,
-                                         characterHint: entry.user.characterID)
-                            PersonName(entry.user.displayName)
-                            Spacer(minLength: 8)
-                            Text(CrossyDuelPhoneText.points(entry.points))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 숫자 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 '나' 칠.
+                        GamesSimpleRankRow(rank: entry.rank, name: entry.user.displayName, id: entry.user.id,
+                                           url: entry.user.avatarURL.flatMap(URL.init(string:)), characterID: entry.user.characterID,
+                                           value: CrossyDuelPhoneText.points(entry.points),
+                                           isMe: entry.user.id.lowercased() == mine,
+                                           isLast: offset == min(board.entries.count, 20) - 1)
                     }
                 } else {
                     Text(duel.ranking == nil ? CrossyDuelPhoneText.rankLoading : CrossyDuelPhoneText.rankEmpty)

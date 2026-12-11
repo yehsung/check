@@ -349,6 +349,67 @@ struct GamesLiveFaces: View {
     }
 }
 
+/// 〔새 디자인 4단계 · §8 게임 안 순위〕 순위 한 줄 — 순위 탭 · 오목 · 체스 · 뒤집기 · 1:1 테트리스 · 큐브와 같은 공용 부품
+/// (`RankRow` · `RankRowBody` · 순위 숫자 · 얼굴 30 · 이름 + 센터 · 오른쪽 값). 내 행은 공용 '나' 칠 + '나' 칩.
+/// 순위를 모르는 줄(서버가 nil — 마작)은 숫자 자리에 "—".
+struct GamesSimpleRankRow: View {
+    let rank: Int?
+    let name: String
+    let id: String
+    let url: URL?
+    let characterID: String?
+    var center: String? = nil
+    let value: String
+    var detail: String? = nil
+    let isMe: Bool
+    let isLast: Bool
+
+    private let metrics = RankRowScaledMetrics()
+
+    var body: some View {
+        RankRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 30),
+                minHeight: 48, verticalPadding: (7, 7)) {
+            if let rank {
+                RankRowBody(rank: rank, alignment: .center) { face } content: { content }
+            } else {
+                HStack(spacing: RankRowMetrics.gap) {
+                    Text("—")
+                        .font(MobileTheme.type15Strong)
+                        .foregroundStyle(MobileTheme.label2)
+                        .frame(minWidth: metrics.rankSide)
+                    face
+                    content.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var face: some View {
+        PersonAvatar(name: name, colorSeed: id, url: url, userID: id, size: 30, characterHint: characterID)
+    }
+
+    private var content: some View {
+        HStack(alignment: .center, spacing: 8) {
+            PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe, onTint: true)
+            Spacer(minLength: 4)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(value)
+                    .font(MobileTheme.number(.callout, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.label)
+                if let detail {
+                    Text(detail)
+                        .font(MobileTheme.rowSubtitle)
+                        .monospacedDigit()
+                        .foregroundStyle(MobileTheme.label2)
+                }
+            }
+            .fixedSize()
+        }
+    }
+}
+
 package enum GamesLobbyText {
     package static func rubyAccessibility(_ balance: Int) -> String { "내 루비 \(balance)" }
 }

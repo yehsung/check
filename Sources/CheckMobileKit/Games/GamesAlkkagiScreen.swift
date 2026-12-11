@@ -377,22 +377,13 @@ struct GamesAlkkagiRankingSection: View {
             InsetGroup {
                 if let board = alkkagi.ranking, !board.entries.isEmpty {
                     let entries = Array(board.entries.prefix(20))
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
-                        GroupRow(divider: offset == entries.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text("\(entry.rank)")
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 28)
-                            PersonAvatar(name: entry.displayName, colorSeed: entry.id,
-                                         url: entry.avatarURL.flatMap(URL.init(string:)), userID: entry.id, size: 28,
-                                         characterHint: entry.characterID)
-                            PersonName(entry.displayName)
-                            Spacer(minLength: 8)
-                            Text(AlkkagiPhoneText.points(entry.points))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 숫자 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 '나' 칠.
+                        GamesSimpleRankRow(rank: entry.rank, name: entry.displayName, id: entry.id,
+                                           url: entry.avatarURL.flatMap(URL.init(string:)), characterID: entry.characterID,
+                                           value: AlkkagiPhoneText.points(entry.points),
+                                           isMe: entry.id.lowercased() == mine, isLast: offset == entries.count - 1)
                     }
                 } else {
                     Text(alkkagi.rankingUnavailable ? AlkkagiPhoneText.rankSoon

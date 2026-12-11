@@ -6,6 +6,11 @@
 // 그룹 화면 몸통(목록 · 상세 · 설정 · 초대 · 대화방)은 다른 WP 의 목적지다 — 여기서는 등록된 목적지로 여는 입구만 둔다([NowGroupNav]).
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
+import com.yehsung.aingcheck.core.wire.models.TeamMemberStatus
+import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.components.kit.AingCard
 import com.yehsung.aingcheck.ui.components.kit.AingChip
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
@@ -106,6 +111,9 @@ object NowGroupTags {
     const val GROUP_INVITE = "now-group-invite"
     const val GROUP_RANKING = "now-group-ranking"
     const val GROUP_SETTINGS = "now-group-settings"
+    /** 〔B3〕 카드 머리 오른쪽 근무 중 얼굴 겹침(최대 3) + ›. */
+    const val GROUP_FACES = "now-group-faces"
+    fun groupFace(userID: String) = "now-group-face:$userID"
     const val PERSONAL_CARD = "now-personal-card"
     const val PERSONAL_CREATE = "now-personal-create"
     const val PERSONAL_FIND = "now-personal-find"
@@ -148,6 +156,15 @@ object NowGroupRules {
     fun displayName(group: GroupSummary): String = group.name?.takeIf { it.isNotEmpty() } ?: NowText.unnamedGroup
 
     /** 역할 배지 글자(운영자 관리 그룹이 먼저 — 그 그룹에는 그룹장 표시가 없다). 그룹원은 배지 없음. */
+    /**
+     * 〔B3 · 대표 #d_4ipI2nzxoLHP〕 카드 머리 칩: 역할(그룹장 · 부그룹장)은 카드에서 뺐다(그룹 화면 정보 판에만). '운영자 관리'는 역할이 아니라
+     * [초대]가 없는 까닭이라 남긴다.
+     */
+    fun headBadge(group: GroupSummary): String? = if (group.adminManaged == true) NowText.adminManaged else null
+
+    /** 〔B3〕 머리 얼굴: 근무 중 중 다른 사람 먼저 · 나는 끝(근무 줄 이름 차례와 같다), 최대 3. */
+    fun <T> headFaces(working: List<T>, isMe: (T) -> Boolean): List<T> = working.sortedBy { if (isMe(it)) 1 else 0 }.take(3)
+
     fun badge(group: GroupSummary): String? = when {
         group.adminManaged == true -> NowText.adminManaged
         GroupRole.resolve(group.role) == GroupRole.owner -> NowText.roleOwner
@@ -285,19 +302,15 @@ internal fun NowGroupCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     // 〔다음 판〕 이름(▾)만 팝업 — 카드의 나머지(둘째 줄 · 빈 곳)를 누르면 지금처럼 그룹 화면이다.
                     NowGroupNamePicker(name, picker, onSelect = { store.selectGroup(it) }, onAddGroup = nav.openGroups, Modifier.weight(1f, fill = false))
-                    NowGroupRules.badge(group)?.let { badge -> AingChip(badge, style = ChipStyle.Flat, tone = ChipTone.Accent) }
+                    NowGroupRules.headBadge(group)?.let { badge -> AingChip(badge, style = ChipStyle.Flat, tone = ChipTone.Accent) }
                 }
                 Text(
                     NowText.groupCardSummary(memberCount, NowGroupRules.visibilityText(group), average),
                     style = AingType.type13.copy(fontWeight = FontWeight.Medium), color = colors.label2, maxLines = 2,
                 )
             }
-            // 톱니: 그룹원 모두에게 보인다(맨 위 '나에게만 적용' — B안 보완). 관리 몫은 그 화면이 역할 · 운영자 관리로 가른다.
-            Box(
-                Modifier.size(44.dp).clickable(role = Role.Button, onClick = { nav.openSettings(group.teamId) })
-                    .semantics { contentDescription = NowText.groupSettings }.testTag(NowGroupTags.GROUP_SETTINGS),
-                contentAlignment = Alignment.CenterEnd,
-            ) { AingIcon(sf("gearshape", AppIcon.Settings), null, size = 20.dp, tint = colors.label3) }
+            // 〔B3〕 톱니 없음(설정 = 그룹 화면 머리 톱니). 오른쪽 = 근무 중 얼굴 32 겹침(최대 3 · 사진 우선) + › — 머리 누름(그룹 화면)의 일부다.
+            NowGroupHeadFaces(NowGroupRules.headFaces(working) { it.id == me })
         }
         Box(Modifier.padding(top = 10.dp)) {
             if (!loaded) {
@@ -396,4 +409,30 @@ internal object NowGroupCardLayout {
     val BUTTON_PADDING = 10.dp
     /** 기호 17 + 6 + '대화방' 15/500 + 6 + 배지 18 + 안쪽 10×2 ≈ 110 — 이보다 좁은 칸은 기호를 뺀다. */
     val ICON_COLUMN_MIN = 110.dp
+    /** 〔B3〕 머리 얼굴 32 · 겹침 걸음 22(10 겹침 — 시안 a-now `.grp .faces`). */
+    val FACE = 32.dp
+    val FACE_STEP = 22.dp
+}
+
+/** 〔B3〕 그룹 카드 머리 오른쪽: 근무 중 얼굴 32(사진 우선 — 없으면 착용 캐릭터) 22 간격 겹침 + ›. 읽기는 머리 줄 한 문장에 맡긴다. */
+@Composable
+private fun NowGroupHeadFaces(faces: List<TeamMemberStatus>) {
+    val colors = AingTheme.colors
+    Row(Modifier.testTag(NowGroupTags.GROUP_FACES), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (faces.isNotEmpty()) {
+            Box(Modifier.size(NowGroupCardLayout.FACE + NowGroupCardLayout.FACE_STEP * (faces.size - 1), NowGroupCardLayout.FACE)) {
+                faces.forEachIndexed { i, m ->
+                    Box(
+                        Modifier.offset(x = NowGroupCardLayout.FACE_STEP * i).size(NowGroupCardLayout.FACE)
+                            .background(colors.surface, CircleShape).padding(2.dp)
+                            // 얼굴은 머리 줄 한 문장('…그룹 보기')에 맡겨 따로 읽지 않는다.
+                            .clearAndSetSemantics { testTag = NowGroupTags.groupFace(m.id) },
+                    ) {
+                        PersonAvatar(m.name, m.id, m.avatarURL?.absoluteString, NowGroupCardLayout.FACE - 4.dp, characterHint = m.character)
+                    }
+                }
+            }
+        }
+        AingIcon(sf("chevron.right", AppIcon.ChevronRight), null, size = 14.dp, tint = colors.label3)
+    }
 }

@@ -9,6 +9,7 @@
 //  그룹 한 줄 알림(GroupsStore.notice — 닫기 · 보인 뒤 떠나면 걷힘) · 정지면 [+ 그룹] · [초대] · 목표 연필 · 개인 카드 단추 없음(읽기 · 대화방 입구는 그대로).
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.core.wire.models.WorkStatus
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -299,13 +300,13 @@ class NowGroupScreenTest {
             waitForIdle()
             onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist()
             onNodeWithTag(NowGroupTags.GROUP_CARD).assertExists()
-            onNodeWithText("그룹장").assertExists()
+            onNodeWithText("그룹장").assertDoesNotExist() // 〔B3〕 역할 칩은 그룹 화면에만
             onNodeWithText("1명 근무 중 · 다나").assertExists() // 보이는 근무 중 그룹원
             // [대화방 n] = WP-12 입구 단추(대화방 스토어 — team_chat_unread 전에는 team_mine.chat_unread 3).
             onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("주말 스터디", 3, false)))
             onNodeWithTag(NowGroupTags.GROUP_INVITE).assertExists()
             onNodeWithTag(NowGroupTags.GROUP_RANKING).assertExists()
-            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertExists()
+            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertDoesNotExist() // 〔B3〕 톱니 없음(설정 = 그룹 화면 머리 톱니)
             onNodeWithTag(NowGroupTags.PERSONAL_CARD).assertDoesNotExist()
             onNodeWithTag(NowTags.EDIT_GOAL).assertExists() // 그룹장 연필
             onNodeWithTag(NowTags.TEAM_JOIN).assertDoesNotExist()
@@ -314,14 +315,13 @@ class NowGroupScreenTest {
             onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
             onNodeWithTag(NowGroupTags.GROUP_INVITE).performClick()
             onNodeWithTag(NowGroupTags.GROUP_RANKING).performClick()
-            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).performClick()
             onNodeWithTag(NowGroupTags.PICKER).performClick()
             waitForIdle()
             onNodeWithTag(NowGroupTags.PICKER_ADD).performClick()
             waitForIdle()
             onNodeWithTag(NowGroupTags.PICKER_MENU).assertDoesNotExist() // 고르면 닫힌다
             // [초대] = 그 그룹의 초대 시트(공유 시트는 시트 안 [초대 링크 보내기] — 서버 링크 그대로, ◇38).
-            assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "settings:g-1", "groups"), opened)
+            assertEquals(listOf("chat:g-1", "invite:g-1", "rankings", "groups"), opened)
 
             // 이름 팝업으로 소마 15기(운영자 관리 · 그룹원)를 고른다 → 카드 이름이 바뀜 · 연필 없음 · [초대] 없음 · 배지 '운영자 관리'.
             onNodeWithTag(NowGroupTags.PICKER).performClick()
@@ -342,6 +342,45 @@ class NowGroupScreenTest {
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
         }
         assertEquals("g-2", session.profile?.selectedGroupID)
+    }
+
+    /**
+     * 〔B3 · 동작 바뀜 — 대표 #d_4ipI2nzxoLHP〕 카드 머리(이름 줄)를 누르면 그룹 화면 · 이름(▾)은 그룹 고르기(겹치지 않는다) ·
+     * 머리 오른쪽 = 근무 중 얼굴(최대 3) + › — 톱니 · 역할 칩 없음. 옛 머리(톱니 · '그룹장')면 실패한다.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun groupCardHeadOpensTheGroupWithWorkingFacesInsteadOfGearAndRole() {
+        teams = listOf(group("g-1", "주말 스터디", role = "owner", unread = 3, inviteCode = "ABCD2345"))
+        load()
+        show {
+            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertDoesNotExist()
+            onNodeWithText(NowText.roleOwner).assertDoesNotExist()
+            onNodeWithTag(NowGroupTags.GROUP_FACES, useUnmergedTree = true).assertExists()
+            val working = store.teamMembers.filter { it.workVisible && !it.suspended && it.status == WorkStatus.working }
+            assertTrue("근무 중 그룹원이 있는 장면이어야 한다", working.isNotEmpty())
+            for (m in working.take(3)) onNodeWithTag(NowGroupTags.groupFace(m.id), useUnmergedTree = true).assertExists()
+            // 이름(▾) = 그룹 고르기 팝업 — 그룹 화면으로 가지 않는다.
+            onNodeWithTag(NowGroupTags.PICKER).performClick()
+            waitForIdle()
+            onNodeWithTag(NowGroupTags.PICKER_MENU).assertExists()
+            Espresso.pressBack()
+            waitForIdle()
+            assertEquals(emptyList<String>(), opened)
+            // 머리 줄 오른쪽(얼굴 · ›)을 누르면 그룹 화면 — 머리 줄 누름의 일부다.
+            onNodeWithContentDescription(NowText.groupOpenDetail("주말 스터디")).assertExists()
+            onNodeWithTag(NowGroupTags.GROUP_FACES, useUnmergedTree = true).performClick()
+            waitForIdle()
+            assertEquals(listOf("group:g-1"), opened)
+        }
+    }
+
+    /** 〔B3〕 머리 얼굴 차례: 다른 사람 먼저 · 나는 끝 · 최대 3. */
+    @Test
+    fun groupHeadFacesPutMeLastAndKeepThree() {
+        assertEquals(listOf("a", "b", "c"), NowGroupRules.headFaces(listOf("me", "a", "b", "c")) { it == "me" })
+        assertEquals(listOf("a", "me"), NowGroupRules.headFaces(listOf("me", "a")) { it == "me" })
+        assertEquals(emptyList<String>(), NowGroupRules.headFaces(emptyList<String>()) { it == "me" })
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -466,7 +505,7 @@ class NowGroupScreenTest {
             onNodeWithTag(NowTags.EDIT_GOAL).assertDoesNotExist()
             onNodeWithTag(TeamChatTags.entry("g-1")).assertExists() // 대화방 읽기는 연다 — 보내기는 방이 끈다(WP-12)
             onNodeWithTag(NowGroupTags.GROUP_RANKING).assertExists()
-            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertExists() // 나에게만 적용 · 나가기(WP-08 이 관리 몫을 숨긴다)
+            onNodeWithTag(NowGroupTags.GROUP_SETTINGS).assertDoesNotExist() // 〔B3〕 톱니는 그룹 화면에만
             // 그룹 고르기 · 현황 읽기는 그대로 — 팝업에 '+ 그룹'만 없다.
             onNodeWithTag(NowGroupTags.PICKER).performClick()
             waitForIdle()

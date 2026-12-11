@@ -427,7 +427,13 @@ private fun NavGraphBuilder.gamesGraph(
         chip = { GamesHubBumpSoccer.duelChip(p.games) },
     )
     // 아잉 탱크 〔판 14〕 그룹 잠금 = `tank` 키(도는 판이 있으면 열림 — TankPlayModel.entryLock).
-    val tankTile = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(lockReason = { app.tankPlay.entryLock })
+    // 칸 딱지 = 오늘 순위표 내 줄('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 글) · 게임 고르기를 열 때 받는다(AppScreens.refreshTankHubBoard).
+    val tankTile = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(
+        lockReason = { app.tankPlay.entryLock },
+        todayRank = { app.tankHubBoard.myRank(p.session.userID) },
+        todayBest = { app.tankHubBoard.myTodayBest(p.session.userID) },
+        refresh = { app.refreshTankHubBoard() },
+    )
     shellScreen<Dest.GamesHome> {
         GamesHubRoute(
             store = p.games,

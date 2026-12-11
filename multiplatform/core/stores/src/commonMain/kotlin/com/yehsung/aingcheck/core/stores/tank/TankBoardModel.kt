@@ -85,6 +85,12 @@ class TankBoardModel(
         return if (i < 0) null else i + 1
     }
 
+    /** 오늘 순위표의 내 점수(없으면 null) — 게임 고르기 탱크 칸 딱지(아이폰 허브 `myTodayBest(.tank)` 와 같은 뜻). */
+    fun myTodayBest(userID: String?): Int? {
+        val me = userID?.lowercase() ?: return null
+        return board.entries.firstOrNull { it.userID.lowercase() == me }?.bestScore?.coerceIn(0L, TankConst.maxScore.toLong())?.toInt()
+    }
+
     /** 머리 줄 오른쪽 글('오늘 N위' · '오늘 기록 없음' · 모르면 null — 아이폰 `rankLine`). */
     fun rankLine(userID: String?): String? = GamesMiniGameText.rankLine(myRank(userID), board.knowsPlayerCount)
 

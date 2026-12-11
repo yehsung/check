@@ -50,6 +50,10 @@ class TankBoardModelTest {
         assertEquals(GamesMiniGameText.noRankToday, m.rankLine("someone"))
         assertEquals("13번째 판 · 1:23.4", TankBoardText.score(m.board.yesterdayWinner!!.score))
         assertEquals(s6.toInt(), m.serverBest("me"))
+        // 게임 고르기 탱크 칸 딱지 — 오늘 순위표의 내 점수(대소문자 무시) · 없는 사람은 null.
+        assertEquals(s6.toInt(), m.myTodayBest("ME"))
+        assertNull(m.myTodayBest("someone"))
+        assertNull(m.myTodayBest(null))
         m.select(MiniGameBoardScope.allTime)
         assertEquals(MiniGameBoardScope.allTime, m.scope)
         assertTrue(m.allTimeLoaded)

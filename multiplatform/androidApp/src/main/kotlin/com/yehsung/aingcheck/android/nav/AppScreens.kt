@@ -106,6 +106,30 @@ class AppScreens(
     val tankRecorder: com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder =
         com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.of(phone.games.miniGames, blockReason = { tankPlay.lockReason() })
 
+    /**
+     * 게임 고르기 탱크 칸의 오늘 순위(앱에 하나 — 탱크 화면의 순위 칸과 같은 받기 · game 'tank'). 아이폰은 탱크가 미니게임 종류라 허브 요약이 함께 받는다 —
+     * 여기서는 [refreshTankHubBoard] 가 같은 규칙(60초 스로틀 · 새 판이 서버에 올라갔으면 바로)으로 받는다.
+     */
+    val tankHubBoard: com.yehsung.aingcheck.core.stores.tank.TankBoardModel =
+        com.yehsung.aingcheck.core.stores.tank.TankBoardModel.of(phone.games.miniGames.context)
+    private var tankHubLoadedAt: com.yehsung.aingcheck.core.wire.SwiftDate? = null
+    private var tankHubRevision: Long = -1L
+    private var tankHubUser: String? = null
+
+    /** 게임 고르기를 열 때(GamesHubTank.refresh). 계정이 바뀌었거나 · 새 판이 올라갔거나 · 60초가 지났으면 오늘 순위를 받는다. */
+    suspend fun refreshTankHubBoard() {
+        val now = phone.environment.clock.now()
+        val user = phone.session.userID
+        val last = tankHubLoadedAt
+        val fresh = last != null && user == tankHubUser && tankRecorder.recordedRevision == tankHubRevision &&
+            now.timeIntervalSince(last) < com.yehsung.aingcheck.core.stores.minigame.GamesMiniGameHub.summaryThrottleSeconds
+        if (fresh || tankHubBoard.board.loading) return
+        tankHubLoadedAt = now
+        tankHubUser = user
+        tankHubRevision = tankRecorder.recordedRevision
+        tankHubBoard.loadToday(withWinner = false)
+    }
+
     init {
         // 로그아웃 사슬(PhoneAppModel.sessionDidSignOut 끝) — 앞 계정의 이어하기 · 최고를 지우고 돌던 판을 접는다. 앞 계정의 토큰 · 인편도 버린다.
         phone.signOutListeners += {

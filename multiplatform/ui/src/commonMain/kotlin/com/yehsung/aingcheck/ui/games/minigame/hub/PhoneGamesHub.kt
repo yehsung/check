@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
 import com.yehsung.aingcheck.core.stores.games.GamesBusyText
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankScoreText
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -118,6 +119,36 @@ data class PhoneHubTile(
 
     /** 들어가지 못할 때 토스트 · 읽는 힌트. */
     val refusal: String? get() = if (state.opens) null else lockReason ?: busyNotice
+
+    /**
+     * 칸 딱지 글(아이폰 d38565182 `PhoneHubTile.badgeShort`). 혼자 판 오늘 기록은 게임 점수 글자(언덕 "1,985 m" · 탱크 "13번째 판 · 1:23.4")를 쓴다 —
+     * 공용 목록 글([GamesHubText.todayShort])은 'N점' 게임만 맞다. 'N점' 게임은 목록 글 그대로("1위 · 692" / "692점").
+     */
+    val badgeShort: String?
+        get() {
+            val badge = state.badge ?: return null
+            val unit = unitScore(badge) ?: return badge.short
+            return unit.first?.let { "${it}위 · " + unit.second } ?: unit.second
+        }
+
+    /** 칸 읽는 말(§1-5): "{전체 이름}, {딱지 긴 말}" — 점수 단위가 'N점' 이 아니면 "오늘 최고 {글자}, {N}위". */
+    val spoken: String
+        get() {
+            val badge = state.badge ?: return entry.fullName
+            val unit = unitScore(badge) ?: return GamesHubText.tileSpoken(entry, badge)
+            return entry.fullName + ", " + (unit.first?.let { "오늘 최고 ${unit.second}, ${it}위" } ?: "오늘 최고 ${unit.second}")
+        }
+
+    /** 점수 단위가 'N점' 이 아닌 혼자 판의 오늘 기록(순위 · 점수 글자). 탱크는 늘 탱크 글자. 그 밖엔 null. */
+    private fun unitScore(badge: GamesHubBadge): Pair<Int?, String>? {
+        if (badge !is GamesHubBadge.TodayRank) return null
+        val text = when (val d = destination) {
+            is GamesDestination.MiniGame -> d.kind.scoreText(badge.score).takeIf { it != "${badge.score}점" }
+            GamesDestination.Tank -> TankScoreText.score(badge.score)
+            else -> null
+        } ?: return null
+        return badge.rank to text
+    }
 }
 
 /** 게임 고르기 꼬리표(시험 · 계측). 칸은 옛 `games.hub.tile.<id>` 꼴을 잇는다(미니게임 id = rawValue 그대로). */
@@ -264,10 +295,10 @@ private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesH
             )
             PhoneHubTile(e, GamesDestination.BumpSoccer, facts, lockReason = lock)
         }
-        // 아잉 탱크(12-07): 혼자 판 · 서버 순위 딱지 없음(탱크 순위는 판 화면 아래 줄).
+        // 아잉 탱크(12-07): 혼자 판 · 오늘 순위표 내 줄이 있으면 기록 딱지('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 칸 글).
         "tank" -> tank?.let { t ->
             val lock = t.lockReason()
-            PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(blocked = lock != null), lockReason = lock)
+            PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(blocked = lock != null, todayRank = t.todayRank(), todayScore = t.todayBest()), lockReason = lock)
         }
         else -> null
     }
@@ -300,6 +331,7 @@ fun PhoneGamesHub(
     tank: GamesHubTank? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
+    LaunchedEffect(tank) { tank?.refresh?.invoke() }
     val colors = AingTheme.colors
     val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))
     val toast = rememberHubToast()
@@ -470,7 +502,7 @@ fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Un
             // 꼬리표는 의미 지우기보다 앞(바깥)에 — 뒤에 두면 clearAndSetSemantics 가 꼬리표까지 지워 시험 · 계측이 칸을 못 찾는다.
             .testTag(PhoneGamesHubTags.tile(tile.entry.id))
             .clearAndSetSemantics {
-                contentDescription = GamesHubText.tileSpoken(tile.entry, state.badge)
+                contentDescription = tile.spoken
                 role = Role.Button
                 if (tile.facts.blocked) stateDescription = GamesHubText.locked
                 onClick(label = hint) { act(); true }
@@ -479,7 +511,7 @@ fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Un
         Box(Modifier.size(width)) {
             HubTileArt(tile.entry, width, Modifier.alpha(dim))
             if (tile.entry.variantBadge) DuelBadge(Modifier.align(Alignment.TopEnd).padding(GamesHubLayout.badgeInset.dp))
-            state.badge?.let { TileBadge(it, Modifier.align(Alignment.BottomStart).padding(GamesHubLayout.badgeInset.dp)) }
+            state.badge?.let { TileBadge(it, tile.badgeShort ?: it.short, Modifier.align(Alignment.BottomStart).padding(GamesHubLayout.badgeInset.dp)) }
         }
         Text(
             tile.entry.tileName,
@@ -530,10 +562,10 @@ private fun DuelBadge(modifier: Modifier) {
 
 /** 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 잠김은 자물쇠 · 여럿이 인원은 사람 기호. */
 @Composable
-private fun TileBadge(badge: GamesHubBadge, modifier: Modifier) {
+private fun TileBadge(badge: GamesHubBadge, text: String, modifier: Modifier) {
     val colors = AingTheme.colors
     AingChip(
-        badge.short,
+        text,
         modifier,
         style = ChipStyle.Overlay,
         tone = if (badge.isTodo) ChipTone.Accent else ChipTone.Neutral,

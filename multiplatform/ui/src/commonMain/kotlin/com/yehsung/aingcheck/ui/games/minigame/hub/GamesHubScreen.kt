@@ -181,7 +181,15 @@ class GamesHubBumpSoccer(
  * 혼자 판이라 다른 판이 흘러도 막지 않는다(박치기 축구 카드와 같은 꼴). [lockReason] = 그룹 잠금 까닭(null = 열림) — 지금은 자리만,
  * 그룹 게임 막기 배선이 들어올 때 `tank` 키의 실제 막힘에 잇는다.
  */
-class GamesHubTank(val lockReason: () -> String? = { null })
+class GamesHubTank(
+    val lockReason: () -> String? = { null },
+    /** 오늘 순위표 내 등수(1부터 · 없으면 null) — 칸 딱지 '1위 · 13번째 판 · 1:23.4'(아이폰은 탱크가 미니게임 종류라 허브가 함께 받는다). */
+    val todayRank: () -> Int? = { null },
+    /** 오늘 순위표 내 점수(탱크 점수 정수 · 없으면 null = 딱지 없음). */
+    val todayBest: () -> Int? = { null },
+    /** 게임 고르기를 열 때 오늘 순위를 받는다(폰 조립이 스로틀 — 미니게임 요약과 같은 60초 · 새 판이 올라갔으면 바로). */
+    val refresh: suspend () -> Unit = {},
+)
 
 /** 이 빌드 게임 탭에 서는 미니게임(폰 노출 규칙 ∩ 표시 깃발). 타일·오늘 내 순위·새로고침이 **같은 한 목록**을 본다. */
 val hubMiniGames: List<MiniGameKind> get() = MiniGameExposure.visible

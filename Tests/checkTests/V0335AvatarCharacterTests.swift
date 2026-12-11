@@ -480,7 +480,10 @@ private func avFetches(_ host: String) -> Int {
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
         // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
-        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.7 대기창 한 모양: 공용 부품(DuelLobbyKit.swift `DuelLobbyFace`)이 한 자리를 더했다(69 + 1). 1:1 테트리스 대기창이
+        // 로비 얼굴 다섯 자리(상대 줄 · 받은 신청 · 순위 행 · 지금 대결 중 둘)를 그 공용 얼굴로 옮겼다 — 70 − 5 = 65. 옮긴 자리는
+        // `tetrisLobbyFace` 한 곳이 그 사람 id · 사진 · 착용값을 넘긴다(아래 `userID:` 검사는 공용 얼굴의 한 자리가 받는다).
+        #expect(avatars.count == 65, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")

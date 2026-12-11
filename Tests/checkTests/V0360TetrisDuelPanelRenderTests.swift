@@ -5,8 +5,10 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// v0.3.60 1:1 테트리스 **화면** 렌더 — 로비 · 순위 탭 · 판돈 창 · 받은 신청 · 준비 · 카운트다운 · 판(방해 줄 미터 · 상대 판) ·
+// v0.3.60 1:1 테트리스 **화면** 렌더 — 로비 · 순위 · 판돈 · 받은 신청 · 준비 · 카운트다운 · 판(방해 줄 미터 · 상대 판) ·
 // 120초 뒤 가속 표시 · 결과 승/패 · 기권 확인 · 미니게임 머리글 입구 묶음. 라이트·다크 둘 다.
+// 0.4.7: 로비는 열두 1:1 창 공용 대기창(820×600 두 칸 · 탭 없음 · 판돈/규칙은 시트 · 안내는 창 아래 알림 하나)이다 —
+// 로비 시험은 그 자리(공용 틀 값)에서 같은 뜻을 잰다. 판 화면(900×554)은 그대로다.
 //
 // 전부 ImageRenderer(scale 2)로 그리고 `CHECK_SNAPSHOT_DIR/stills/` 에 PNG 를 남긴다(사람이 직접 열어 본다 —
 // 디자인 작업에서 초록 테스트는 아무것도 증명하지 않는다). 단언은 **"그 자리에 그 잉크가 있는가"** 이고, 언제나
@@ -164,15 +166,15 @@ private func trFinishedStore(outcome: TetrisDuelOutcome, reason: TetrisDuelEndRe
 
 private enum TRError: Error { case render }
 
-/// 창 화면 한 장(900×554 · scale 2). `scheme` 은 시스템 모양 — 창은 다크로 고정되지만, 시스템 의미 색이 새면 라이트에서 드러난다.
+/// 창 화면 한 장(로비 820×600 · 판 900×554 · scale 2). `scheme` 은 시스템 모양 — 창은 다크로 고정되지만, 시스템 의미 색이 새면 라이트에서 드러난다.
 @MainActor
-private func trRender(_ store: TetrisDuelStore, scheme: ColorScheme = .dark, tab: TetrisDuelLobbyTab? = nil,
+private func trRender(_ store: TetrisDuelStore, scheme: ColorScheme = .dark,
                       stakeTarget: TetrisDuelUser? = nil, stake: TetrisDuelStake? = nil,
                       confirmResign: Bool = false, rules: Bool = false,
                       name: String? = nil) throws -> NSBitmapImageRep {
     let panel = TetrisDuelPanel(store: store, me: { trMe }, clipsOverflowInsteadOfScroll: true,
                                 previewStakeTarget: stakeTarget, previewStakeSelection: stake,
-                                previewConfirmResign: confirmResign, previewLobbyTab: tab, previewRules: rules)
+                                previewConfirmResign: confirmResign, previewRules: rules)
         .environment(\.colorScheme, scheme)
     let bitmap = try trBitmap(panel)
     if let name {
@@ -271,13 +273,37 @@ private var trMeterBand: CGRect {
                   y: trCanvasRect.minY + t.origin.y + logical.minY * t.scale,
                   width: logical.width * t.scale, height: logical.height * t.scale)
 }
-private var trLobbyListRect: CGRect {
-    CGRect(x: TetrisDuelWindowLayout.contentPadding, y: trBodyTop + TetrisDuelWindowLayout.lobbyTabHeight + 10,
-           width: TetrisDuelWindowLayout.lobbyListWidth,
-           height: TetrisDuelWindowLayout.bodyHeight - TetrisDuelWindowLayout.lobbyTabHeight - 10)
+/// 대기창(0.4.7) 오른쪽 칸 = 상대(방 · 상대 고르기 · 지금 대결 중 · 순위) — 공용 틀 값에서만.
+private var trLobbyRightRect: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
+}
+/// 대기창 왼쪽 칸 그림 띠 아래(받은 · 보낸 신청 자리).
+private var trLobbyBelowBand: CGRect {
+    let top = DuelLobbyLayout.headerHeight + DuelLobbyLayout.columnTop + DuelLobbyLayout.bandHeight
+    return CGRect(x: DuelLobbyLayout.sidePadding, y: top, width: DuelLobbyLayout.columnWidth,
+                  height: DuelLobbyLayout.contentSize.height - top)
 }
 
-private let trAccent = (84, 171, 255)
+/// `rect` 안에서 채널 차가 24 를 넘는 픽셀 수(같은 크기 두 그림).
+private func trDifferentPixels(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, in rect: CGRect) -> Int {
+    guard let da = a.bitmapData, let db = b.bitmapData, a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh
+    else { return -1 }
+    let spp = a.samplesPerPixel, bpr = a.bytesPerRow
+    let x0 = max(0, Int(rect.minX * 2)), x1 = min(a.pixelsWide - 1, Int(rect.maxX * 2))
+    let y0 = max(0, Int(rect.minY * 2)), y1 = min(a.pixelsHigh - 1, Int(rect.maxY * 2))
+    var differ = 0
+    for y in y0...y1 {
+        for x in x0...x1 {
+            let o = y * bpr + x * spp
+            if (0..<3).contains(where: { abs(Int(da[o + $0]) - Int(db[o + $0])) > 24 }) { differ += 1 }
+        }
+    }
+    return differ
+}
+
+/// 강조색(0.4.7 라벤더 #C9B8FF — `CheckTheme.accent`).
+private let trAccent = (201, 184, 255)
 private let trWorking = (89, 224, 161)
 private let trDanger = (255, 115, 117)
 private let trPending = (255, 184, 84)
@@ -340,60 +366,69 @@ struct TetrisDuelPanelRenderTests {
         // 없으면: 상대 목록·[신청] 단추가 안 그려지거나(빈 로비와 같은 그림), 노란 상자(입력 컨트롤)가 섞여도 모른다.
         let full = try trRender(trLobbyStore(), name: "lobby")
         _ = try trRender(trLobbyStore(), scheme: .light, name: "lobby")
+        #expect(full.pixelsWide == 1640 && full.pixelsHigh == 1200, "로비가 공용 대기창 820×600 이 아니다")
         let empty = try trRender(trLobbyStore(users: false))
-        let fullAccent = trCount(full, near: trAccent, tolerance: 20, in: trLobbyListRect)
-        let emptyAccent = trCount(empty, near: trAccent, tolerance: 20, in: trLobbyListRect)
-        print("[로비] 목록 칸 파랑(신청 단추) \(fullAccent)px · 빈 로비 \(emptyAccent)px")
-        #expect(fullAccent > emptyAccent + 2_000, "상대 줄의 [신청] 단추가 안 보인다")
+        let fullAccent = trCount(full, near: trAccent, tolerance: 20, in: trLobbyRightRect)
+        let emptyAccent = trCount(empty, near: trAccent, tolerance: 20, in: trLobbyRightRect)
+        print("[로비] 오른쪽 칸 라벤더(신청 단추) \(fullAccent)px · 빈 로비 \(emptyAccent)px")
+        #expect(fullAccent > emptyAccent + 500, "상대 줄의 [신청] 단추가 안 보인다")
         #expect(trYellowPixels(full) == 0, "노란 상자가 그려졌다 — TextField·분절 Picker 가 섞였다")
-        // 받은 신청 카드(오른쪽 열 맨 아래)의 [수락] 파랑 — 신청이 없으면 그 자리는 비어 있다.
-        let side = CGRect(x: TetrisDuelWindowLayout.contentPadding + TetrisDuelWindowLayout.lobbyListWidth
-                            + TetrisDuelWindowLayout.columnSpacing,
-                          y: trBodyTop + TetrisDuelWindowLayout.bodyHeight - TetrisDuelWindowLayout.invitesMaxHeight,
-                          width: TetrisDuelWindowLayout.lobbySideWidth, height: TetrisDuelWindowLayout.invitesMaxHeight)
+        // 받은 신청 카드(왼쪽 칸 그림 띠 아래)의 [수락] 라벤더 채움 — 신청이 없으면 그 자리는 비어 있다.
         let noInvites = try trRender(trLobbyStore(invites: false), name: "lobby-no-invites")
-        let withInvites = trCount(full, near: trAccent, tolerance: 20, in: side)
-        let without = trCount(noInvites, near: trAccent, tolerance: 20, in: side)
-        print("[로비] 신청 칸 파랑 \(withInvites)px · 신청 없음 \(without)px")
+        let withInvites = trCount(full, near: trAccent, tolerance: 20, in: trLobbyBelowBand)
+        let without = trCount(noInvites, near: trAccent, tolerance: 20, in: trLobbyBelowBand)
+        print("[로비] 신청 칸 라벤더 \(withInvites)px · 신청 없음 \(without)px")
         #expect(withInvites > without + 1_000, "받은 신청 카드의 [수락] 이 안 보인다")
     }
 
-    @Test("받은·보낸 신청 칸: 가장 긴 내용(카드 · 보낸 줄 · 두 줄 안내)의 자연 높이가 예산 안이다")
-    func theInvitesBoxFitsItsBudget() throws {
-        // 없으면: 예산을 상수 산수로만 믿다가 실제 칸이 더 길어 부모 열의 `.clipped()` 에 안내 줄 끝이 잘린다(체스에서 실측된 사고).
+    @Test("안내는 칸 안 줄이 아니라 창 아래 알림 하나 — 가장 긴 안내도 두 칸을 밀지 않는다")
+    func theNoticeIsOneToastThatNeverPushesTheColumns() throws {
+        // 없으면: 안내가 칸 안 줄로 돌아가 칸을 밀거나 끝이 잘려도(옛 신청 칸 예산 사고 — 체스에서 실측), 알림이 아예 안 떠도 모른다.
+        // 0.4.6 까지 이 시험은 '받은·보낸 신청 칸의 자연 높이가 예산 안' 을 쟀다. 0.4.7 은 칸이 스크롤되고 안내가 칸 밖(창 아래
+        // 알약)으로 나가 예산이 없어졌다 — 같은 뜻(안내 때문에 무엇도 잘리거나 밀리지 않는다)을 이 자리에서 잰다.
         let store = trLobbyStore()
         store.notice = "상대가 다른 대결 중이에요 — 이 안내는 일부러 길게 써서 두 줄로 접히는지 본다(가장 긴 안내 자리)"
-        let full = try trBitmap(TetrisDuelInvitesBox(store: store).frame(width: TetrisDuelWindowLayout.lobbySideWidth))
+        let noticed = try trRender(store, name: "lobby-notice")
         store.notice = nil
-        let short = try trBitmap(TetrisDuelInvitesBox(store: store).frame(width: TetrisDuelWindowLayout.lobbySideWidth))
-        let fullHeight = Double(full.pixelsHigh) / 2, shortHeight = Double(short.pixelsHigh) / 2
-        print("[신청 칸] 두 줄 안내 \(fullHeight)pt · 안내 없음 \(shortHeight)pt / 예산 \(TetrisDuelWindowLayout.invitesMaxHeight)pt")
-        #expect(fullHeight <= Double(TetrisDuelWindowLayout.invitesMaxHeight), "신청 칸이 예산을 넘는다 — 안내 끝이 잘린다")
-        #expect(fullHeight > shortHeight + 20, "두 줄 안내가 칸을 안 키운다 — 이 시험이 가장 긴 경우를 안 잰다")
+        let quiet = try trRender(store)
+        let bottom = CGRect(x: 0, y: DuelLobbyLayout.contentSize.height - 100, width: DuelLobbyLayout.contentSize.width, height: 100)
+        let upper = CGRect(x: 0, y: 0, width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.contentSize.height - 110)
+        let shown = trDifferentPixels(noticed, quiet, in: bottom)
+        print("[안내] 창 아래 알림 \(shown)px · 위쪽 차 \(trDifferentPixels(noticed, quiet, in: upper))px")
+        #expect(shown > 2_000, "안내가 창 아래 알림으로 안 뜬다")
+        #expect(trDifferentPixels(noticed, quiet, in: upper) == 0, "안내가 칸을 밀었다")
     }
 
-    @Test("순위 탭: 1~3위 금빛 등수 · 판돈 창: 고른 판돈과 [신청하기]")
+    @Test("순위 칸: 1~3위 라벤더 등수 · 판돈 시트: 고른 판돈과 [신청하기]")
     func theRankingTabAndTheStakePrompt() throws {
-        // 없으면: 순위 탭이 빈 안내만 그리거나(순위표가 안 선다), 판돈 창이 처음부터 판돈을 골라 둔 채 열린다.
-        let store = trLobbyStore()
-        let ranking = try trRender(store, tab: .ranking, name: "ranking")
-        _ = try trRender(store, scheme: .light, tab: .ranking, name: "ranking")
-        let noRanking = trLobbyStore()
+        // 없으면: 순위 칸이 빈 안내만 그리거나(순위표가 안 선다), 판돈 시트가 처음부터 판돈을 골라 둔 채 열린다.
+        // 순위는 오른쪽 칸 맨 아래다 — 상대 둘 · 지금 대결 없음이면 한 화면에 든다(앱은 칸이 스크롤된다).
+        func rankingStore() -> TetrisDuelStore {
+            let store = trLobbyStore(invites: false)
+            store.users = Array(store.users.prefix(2))
+            store.liveMatches = []
+            return store
+        }
+        let ranking = try trRender(rankingStore(), name: "ranking")
+        _ = try trRender(rankingStore(), scheme: .light, name: "ranking")
+        let noRanking = rankingStore()
         noRanking.ranking = nil
-        let empty = try trRender(noRanking, tab: .ranking)
-        let rankGold = trCount(ranking, near: trPending, tolerance: 20, in: trLobbyListRect)
-        let emptyGold = trCount(empty, near: trPending, tolerance: 20, in: trLobbyListRect)
-        print("[순위] 금빛 등수 \(rankGold)px · 순위 없음 \(emptyGold)px")
-        #expect(rankGold > emptyGold + 100, "순위 탭이 순위를 안 그린다")
+        let empty = try trRender(noRanking)
+        let rankAccent = trCount(ranking, near: trAccent, tolerance: 20, in: trLobbyRightRect)
+        let emptyAccent = trCount(empty, near: trAccent, tolerance: 20, in: trLobbyRightRect)
+        print("[순위] 라벤더 등수 \(rankAccent)px · 순위 없음 \(emptyAccent)px")
+        #expect(rankAccent > emptyAccent + 100, "순위 칸이 순위를 안 그린다")
 
+        let store = trLobbyStore()
         let prompt = try trRender(store, stakeTarget: trMinsu, stake: .five, name: "stake-prompt")
         _ = try trRender(store, scheme: .light, stakeTarget: trMinsu, stake: .five, name: "stake-prompt")
         let unchosen = try trRender(store, stakeTarget: trMinsu, stake: nil, name: "stake-prompt-unchosen")
-        let center = CGRect(x: 280, y: 150, width: 340, height: 260)
-        let chosenBlue = trCount(prompt, near: trAccent, tolerance: 20, in: center)
-        let unchosenBlue = trCount(unchosen, near: trAccent, tolerance: 20, in: center)
-        print("[판돈] 고름 \(chosenBlue)px · 안 고름 \(unchosenBlue)px")
-        #expect(chosenBlue > unchosenBlue + 3_000, "판돈을 골라도 단추·[신청하기] 가 안 선다(처음엔 아무것도 안 골라져야 한다)")
+        let sheet = CGRect(x: (DuelLobbyLayout.contentSize.width - DuelLobbyLayout.sheetWidth) / 2,
+                           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.sheetWidth, height: 260)
+        let chosenAccent = trCount(prompt, near: trAccent, tolerance: 20, in: sheet)
+        let unchosenAccent = trCount(unchosen, near: trAccent, tolerance: 20, in: sheet)
+        print("[판돈] 고름 \(chosenAccent)px · 안 고름 \(unchosenAccent)px")
+        #expect(chosenAccent > unchosenAccent + 3_000, "판돈을 골라도 [신청하기] 가 안 켜진다(처음엔 아무것도 안 골라져야 한다)")
     }
 
     @Test("준비 · 카운트다운: 기다림 카드와 큰 숫자 3")

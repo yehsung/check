@@ -4,9 +4,14 @@ import CheckCore
 
 // MARK: - 1:1 테트리스 창 화면 (v0.3.60)
 //
-// `CheckTetrisDuelWindowController` 가 담는 화면이다: 로비(상대 고르기 · 순위 탭 · 내 전적 · 지금 대결 중 · 받은/보낸 신청)
-// → 대결(준비 → 카운트다운 3·2·1 → 판 → 결과). 상태·동작은 전부 `TetrisDuelStore`(CheckCore)에 있고 여기는
-// **그리기와 탭 전달**만 한다.
+// `CheckTetrisDuelWindowController` 가 담는 화면이다: 로비 → 대결(준비 → 카운트다운 3·2·1 → 판 → 결과) · 관전.
+// 상태·동작은 전부 `TetrisDuelStore`(CheckCore)에 있고 여기는 **그리기와 탭 전달**만 한다.
+//
+// 0.4.7(대표 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로"): 로비는 열두 1:1 창이 같이 쓰는
+// 대기창(820×600 · 머리 52 · 두 칸 — `DuelLobbyKit.swift`)이다. 왼쪽 = 나(그림 띠 · 받은 신청 · 보낸 신청), 오른쪽 = 상대
+// (기다리는 방 · 상대 고르기 · 지금 대결 중 · 테트리스 순위). 옛 [방 │ 상대 고르기 │ 순위] 탭 · 머리 칩 · 가운데 판돈 창 · 규칙 덮개는
+// 칸 · 그림 띠 딱지 · 판돈 시트 · 규칙 시트로 옮겼다. 판 화면(대결 · 결과 · 관전)은 지금 화면 · 지금 크기(900×554) 그대로이고,
+// 판이 서면 창이 그 크기로 바뀐다(`DuelWindowStage.swift`).
 //
 // 이 파일이 지키는 약속(체스 화면에서 물려받은 것 + 테트리스에서 새로 생긴 것):
 //   · **Picker/Menu/TextField 를 쓰지 않는다**(ImageRenderer 가 노란 상자로 그리거나 아무것도 안 그린다 — 체스 머리 주석).
@@ -47,45 +52,70 @@ enum TetrisDuelText {
     static let rulesTitle = "1:1 테트리스 규칙"
     static let close = "닫기"
 
-    static let usersTab = "상대 고르기"
-    static let rankTab = "순위"
+    /// 로비 상대 고르기 안내(0.4.7 — 로비에서 빼 규칙 시트로 모았다).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = TetrisDuelNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
     static let challenge = "신청"
-    static let needsUpdate = "앱 업데이트 필요"
     static let inMatch = "대결 중"
     static let working = "근무 중"
-    static let focused = "집중 모드"
+    /// 근무 중이 아닌 사람의 상태 자리(지금 글 그대로).
+    static let notWorking = "—"
 
     static let stakeTitle = "판돈"
     /// 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자다.
     static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
-    static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
-    static let stakePromptCaption = "판돈을 고르세요"
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 신청하기" : "\(stake) 걸고 신청하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
-    static let incomingTitle = "받은 신청"
-    static func incomingMore(_ count: Int) -> String { "외 \(count)건" }
     static func inviteBannerTitle(name: String) -> String { "\(name)님이 테트리스 대결을 신청했어요" }
     static let inviteBannerSubtitle = "1분 안에 응답하세요"
     static let acceptHelp = "수락하고 테트리스 창을 열어요"
     static let viewInvite = "보기"
     static let viewInviteHelp = "테트리스 창에서 이 신청을 봐요"
-    static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
     static let accept = "수락"
     static let decline = "거절"
     static let cancel = "취소"
+    /// 보낸 신청 줄 가운데 글(인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
 
-    static let recordTitle = "내 전적"
     static let liveTitle = "지금 대결 중"
-    static let noLive = "지금 진행 중인 대결이 없어요"
     static let myMatch = "내 판"
+    /// 대기창 순위 칸 머리(시안 m-tetris '테트리스 순위').
+    static let rankingTitle = "테트리스 순위"
+
+    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
+    static func incomingLine(stake: Int, seconds: Int) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: seconds))"
+    }
+
+    /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …').
+    static func outgoingLine(stake: Int, seconds: Int) -> String {
+        "\(DuelGroupText.stakeAmount(stake)) · \(outgoingWaiting) · \(DuelLobbyText.remaining(seconds: seconds))"
+    }
+
+    /// 관전 줄 둘째 줄 — '5 · 1분 10초째 · 관전 1'(보는 사람이 없으면 관전 수를 빼고 · 판돈 없으면 '판돈 없이 · …').
+    static func liveLine(stake: Int, elapsedSeconds: Int, watchers: Int) -> String {
+        let head = "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.elapsed(seconds: elapsedSeconds))"
+        return watchers > 0 ? "\(head) · \(watch) \(watchers)" : head
+    }
+
+    /// 순위 줄 오른쪽 값(승점) — '+8' · '0' · '-2'.
+    static func rankValue(_ points: Int) -> String { points > 0 ? "+\(points)" : "\(points)" }
+
+    /// 순위 칸 머리 오른쪽 — '승점 = 승 − 패'(서버가 기록 시작일을 주면 ' · M월 d일부터').
+    static func rankCaption(since: Date?) -> String {
+        guard let since else { return rankHelp }
+        return "\(rankHelp) · \(rankSince(since))"
+    }
+
+    /// 대기창 알림의 꼴 — 그룹 게임 잠그기 거절 글(이름 붙은 것 포함)은 경고, 그 밖은 안내.
+    static func noticeKind(_ text: String) -> DuelLobbyNotice.Kind {
+        text == GameBlockText.blockedFallback || text.hasSuffix("사람끼리는 할 수 없는 게임이에요") ? .warning : .info
+    }
 
     // ── 관전 (v0.3.65) ──
     static let watch = "관전"
@@ -123,7 +153,17 @@ enum TetrisDuelText {
     }
 
     static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
-    static func points(_ value: Int) -> String { "승점 \(value >= 0 ? "+" : "")\(value)" }
+
+    /// 내 전적 한 줄 — 로비 전적이 권위다. 순위 응답의 내 줄이 **같은 전적**일 때만 등수를 덧붙인다(두 출처를 섞지 않는다).
+    /// 판 화면 머리 칩과 대기창 그림 띠 딱지가 같은 글을 읽는다.
+    @MainActor
+    static func recordLine(_ store: TetrisDuelStore) -> String {
+        let line = Self.record(store.record)
+        guard let mine = store.ranking?.me, let rank = mine.rank, let held = store.record,
+              mine.wins == held.wins, mine.losses == held.losses, mine.draws == held.draws
+        else { return line }
+        return "\(line) · \(rank)위"
+    }
 
     // ── 대결 화면 ──
     static let me = "나"
@@ -207,9 +247,7 @@ struct TetrisDuelPanel: View {
     var previewStakeSelection: TetrisDuelStake? = nil
     /// 스냅샷 전용: [기권] 자리를 확인 상태로. 앱은 false.
     var previewConfirmResign: Bool = false
-    /// 스냅샷 전용: 로비 탭. 앱은 nil(화면 @State 가 정한다).
-    var previewLobbyTab: TetrisDuelLobbyTab? = nil
-    /// 스냅샷 전용: 규칙 창을 띄운 채로. 앱은 false.
+    /// 스냅샷 전용: 규칙 창(대기창은 규칙 시트 · 판 화면은 규칙 덮개)을 띄운 채로. 앱은 false.
     var previewRules: Bool = false
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳. nil 이면 이니셜로 떨어진다.
     var safety: WorkTimerStore? = nil
@@ -217,17 +255,45 @@ struct TetrisDuelPanel: View {
     @State private var confirmResign = false
     @State private var stakeTarget: TetrisDuelUser?
     @State private var rulesVisible = false
-    @State private var lobbyTab: TetrisDuelLobbyTab = .rooms
+    /// 대기방 '+ 방 만들기' 시트(0.4.7 — 방 칸이 오른쪽 칸 맨 위로 올라오며 방 만들기도 판돈 시트 꼴이 됐다).
+    @State private var creatingRoom = false
 
     private var activeStakeTarget: TetrisDuelUser? { stakeTarget ?? previewStakeTarget }
-    /// 방 문이 닫혀 있으면 방 탭은 없다 — 상대 고르기로 접는다(1:1 대기방).
-    private var activeTab: TetrisDuelLobbyTab {
-        let tab = previewLobbyTab ?? lobbyTab
-        return tab == .rooms && !duelRoomsTabAvailable() ? .users : tab
-    }
     private var myUserID: String? { safety?.session?.userID.lowercased() }
+    /// 대기창 단계인가 — 내 판(준비 · 대결 · 결과)도 관전도 아니다. 아니면 판 단계(창이 판 크기 900×554 로 바뀐다).
+    private var isLobby: Bool { !(store.match != nil && store.phase != .lobby) && store.spectating == nil }
 
     var body: some View {
+        stageContent
+            // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
+            .checkTooltipLayer()
+            // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
+            .appUserAvatarCharacters(from: safety)
+            // 대기창 820×600 ↔ 판 900×554(인계 §2). 스냅숏은 창이 없다 — AppKit 뷰를 깔지 않는다.
+            .duelWindowStage(isLobby ? .lobby : .board(TetrisDuelWindowLayout.contentSize),
+                             isActive: !clipsOverflowInsteadOfScroll)
+            .onChange(of: store.match?.id) { _, _ in
+                confirmResign = false
+                // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
+                stakeTarget = nil
+            }
+            // 기권 확인은 **그 판 그 화면에서 연 것**만 산다.
+            .onChange(of: store.phase) { _, _ in confirmResign = false }
+            .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
+    }
+
+    @ViewBuilder
+    private var stageContent: some View {
+        if isLobby {
+            lobby
+        } else {
+            board
+        }
+    }
+
+    // MARK: 판 단계(대결 · 결과 · 관전) — 0.4.6 화면 그대로
+
+    private var board: some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: TetrisDuelWindowLayout.headerSpacing) {
                 TetrisDuelHeader(store: store, onRules: { rulesVisible = true })
@@ -237,33 +303,14 @@ struct TetrisDuelPanel: View {
                            alignment: .topLeading)
             }
             .padding(TetrisDuelWindowLayout.contentPadding)
-            // 덮개는 한 번에 하나.
             if rulesVisible || previewRules {
                 TetrisDuelRulesOverlay(onClose: { rulesVisible = false })
-            } else if let target = activeStakeTarget, store.phase == .lobby {
-                TetrisDuelStakePrompt(store: store, target: target, initialSelection: previewStakeSelection,
-                                      onClose: { stakeTarget = nil })
             }
         }
         .frame(width: TetrisDuelWindowLayout.contentSize.width, height: TetrisDuelWindowLayout.contentSize.height,
                alignment: .topLeading)
         .background(CheckTheme.background)
         .foregroundStyle(CheckTheme.primaryText)
-        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
-        .checkTooltipLayer()
-        // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
-        .appUserAvatarCharacters(from: safety)
-        .onChange(of: store.match?.id) { _, _ in
-            confirmResign = false
-            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 창을 들고 있으면 로비로 돌아올 때 되살아난다.
-            stakeTarget = nil
-        }
-        // 기권 확인은 **그 판 그 화면에서 연 것**만 산다.
-        .onChange(of: store.phase) { _, _ in confirmResign = false }
-        .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
-        .onChange(of: lobbyTab) { _, tab in
-            if tab == .ranking { store.refreshRankingIfStale() }
-        }
     }
 
     @ViewBuilder
@@ -274,42 +321,57 @@ struct TetrisDuelPanel: View {
             // 관전은 **로비 자리**에 선다(`phase` 는 `.lobby` 그대로이고 `spectating` 하나가 화면을 가른다 — 체스와 같다).
             // 내 판 갈래를 **먼저** 본다: 내 판이 서면 스토어가 관전을 내리지만, 그 한 틱 사이에도 판이 관전을 이긴다.
             TetrisDuelSpectateView(store: store, watch: watch)
-        } else {
-            lobby
         }
     }
 
-    // MARK: 로비 (두 열)
+    // MARK: 대기창 단계(0.4.7 — 공용 틀 820×600 · 두 칸)
 
     private var lobby: some View {
-        HStack(alignment: .top, spacing: TetrisDuelWindowLayout.columnSpacing) {
-            VStack(alignment: .leading, spacing: 10) {
-                TetrisDuelLobbyTabs(selected: activeTab, onSelect: { lobbyTab = $0 })
-                    .frame(height: TetrisDuelWindowLayout.lobbyTabHeight)
-                switch activeTab {
-                case .rooms:
-                    if let rooms = DuelRoomsHub.store { DuelRoomsTab(store: rooms, game: .tetris) }
-                case .users:
-                    TetrisDuelOpponentList(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                                           onChallenge: { stakeTarget = $0 })
-                case .ranking:
-                    TetrisDuelRankList(store: store, myUserID: myUserID,
-                                       clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                }
-            }
-            .frame(width: TetrisDuelWindowLayout.lobbyListWidth, height: TetrisDuelWindowLayout.bodyHeight,
-                   alignment: .top)
-            .clipped()
-            .task {
-                // 1:1 대기방 문을 아직 모르면 한 번 묻는다(열려 있으면 '방' 탭이 선다).
-                if let rooms = DuelRoomsHub.store, rooms.doorOpen == nil { await rooms.refresh(.tetris) }
-            }
-            TetrisDuelLobbySide(store: store, me: me(), myUserID: myUserID,
-                                clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(width: TetrisDuelWindowLayout.lobbySideWidth, height: TetrisDuelWindowLayout.bodyHeight,
-                       alignment: .top)
-                .clipped()
+        DuelLobbyFrame(
+            title: TetrisDuelText.title,
+            onRules: { rulesVisible = true },
+            notice: lobbyNotice,
+            sheet: lobbySheet,
+            onDismissSheet: dismissSheet,
+            scrolls: !clipsOverflowInsteadOfScroll,
+            drawsWindowDots: clipsOverflowInsteadOfScroll,
+            noticeStays: clipsOverflowInsteadOfScroll
+        ) {
+            TetrisDuelLobbyMine(store: store)
+        } right: {
+            TetrisDuelLobbyOthers(store: store, myUserID: myUserID,
+                                  onChallenge: { stakeTarget = $0 }, onCreateRoom: { creatingRoom = true })
         }
+        // 순위가 늘 보인다(옛 [순위] 탭을 열 때 묻던 한 번 — 60초 스로틀이라 폴링과 겹치지 않는다).
+        .task { store.refreshRankingIfStale() }
+    }
+
+    /// 대기창 알림 하나 — 게임 안내가 먼저, 없으면 방 칸 안내(인계 §4 알림 · 지시서 5).
+    private var lobbyNotice: DuelLobbyNotice? {
+        if let text = store.notice { return DuelLobbyNotice(text: text, kind: TetrisDuelText.noticeKind(text)) }
+        return DuelRoomsSection.notice()
+    }
+
+    /// 떠 있는 시트는 한 번에 하나 — 규칙 · 판돈 · 방 만들기 차례(옛 덮개 차례 그대로: 규칙이 먼저).
+    private var lobbySheet: AnyView? {
+        if rulesVisible || previewRules {
+            return AnyView(TetrisDuelRulesSheet(scrolls: !clipsOverflowInsteadOfScroll, onClose: { rulesVisible = false }))
+        }
+        if let target = activeStakeTarget, store.phase == .lobby {
+            return AnyView(TetrisDuelStakeSheet(store: store, target: target, initialSelection: previewStakeSelection,
+                                                scrolls: !clipsOverflowInsteadOfScroll, onClose: { stakeTarget = nil }))
+        }
+        if creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .tetris, scrolls: !clipsOverflowInsteadOfScroll,
+                                               onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    private func dismissSheet() {
+        rulesVisible = false
+        stakeTarget = nil
+        creatingRoom = false
     }
 
     // MARK: 대결 (위 띠 + 세 열)
@@ -340,9 +402,6 @@ struct TetrisDuelPanel: View {
     }
 }
 
-/// 로비 왼쪽 열의 탭 — 상대 고르기 · 순위(전적과 순위표 탭).
-enum TetrisDuelLobbyTab: Equatable { case rooms, users, ranking }
-
 // MARK: - 머리글
 
 private struct TetrisDuelHeader: View {
@@ -367,7 +426,7 @@ private struct TetrisDuelHeader: View {
             Spacer(minLength: 12)
             HStack(spacing: 5) {
                 Image(systemName: "flag.checkered")
-                Text(recordLine).monospacedDigit()
+                Text(TetrisDuelText.recordLine(store)).monospacedDigit()
             }
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10)
@@ -382,91 +441,155 @@ private struct TetrisDuelHeader: View {
                 .checkTooltip(TetrisDuelText.rulesHelp)
         }
     }
-
-    /// 전적 캡슐 — 로비 전적이 권위다. 순위 응답의 내 줄이 **같은 전적**일 때만 등수를 덧붙인다(두 출처를 섞지 않는다).
-    private var recordLine: String {
-        let record = TetrisDuelText.record(store.record)
-        guard let mine = store.ranking?.me, let rank = mine.rank, let held = store.record,
-              mine.wins == held.wins, mine.losses == held.losses, mine.draws == held.draws
-        else { return record }
-        return "\(record) · \(rank)위"
-    }
 }
 
-// MARK: - 로비: 탭 · 상대 목록 · 순위
+// MARK: - 대기창: 왼쪽 칸(나)
 
-private struct TetrisDuelLobbyTabs: View {
-    let selected: TetrisDuelLobbyTab
-    let onSelect: (TetrisDuelLobbyTab) -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if duelRoomsTabAvailable() {
-                let count = DuelRoomsHub.store?.rooms(for: .tetris).count ?? 0
-                tab(.rooms, title: count > 0 ? "\(DuelRoomText.tabRooms) \(count)" : DuelRoomText.tabRooms, icon: "door.left.hand.open")
-            }
-            tab(.users, title: TetrisDuelText.usersTab, icon: "person.2.fill")
-            tab(.ranking, title: TetrisDuelText.rankTab, icon: "trophy.fill")
-            Spacer(minLength: 4)
-        }
-    }
-
-    private func tab(_ value: TetrisDuelLobbyTab, title: String, icon: String) -> some View {
-        let isOn = selected == value
-        return Button { onSelect(value) } label: {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(isOn ? CheckTheme.accent : CheckTheme.secondaryText)
-                .padding(.horizontal, 12)
-                .frame(height: TetrisDuelWindowLayout.lobbyTabHeight)
-                .background(Capsule().fill(isOn ? CheckTheme.accent.opacity(0.20) : Color.white.opacity(0.04)))
-                .overlay(Capsule().stroke(isOn ? CheckTheme.accent.opacity(0.55) : CheckTheme.border, lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-private struct TetrisDuelOpponentList: View {
+/// 대기창 왼쪽 칸 = 나(인계 §3 · §10 테트리스 줄): ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청(있을 때만 · 여러 건이면 한 카드에
+/// 줄로, 머리 오른쪽 'N건') → ③ 보낸 신청(있을 때만). 테트리스는 연습이 없다 — ④ 는 칸째 뺀다.
+struct TetrisDuelLobbyMine: View {
     let store: TetrisDuelStore
-    let clipsOverflowInsteadOfScroll: Bool
-    let onChallenge: (TetrisDuelUser) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 제목은 탭이 이미 말한다("상대 고르기") — 카드는 안내 한 줄만.
-            Text(TetrisDuelText.lobbyCaption)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            if store.visibleUsers.isEmpty {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .tetris, record: TetrisDuelText.recordLine(store), trailing: .ruby(store.rubyBalance))
+            let incoming = store.visibleIncomingInvites
+            if !incoming.isEmpty {
+                DuelLobbySectionHeader(
+                    title: DuelLobbyText.received,
+                    trailing: incoming.count > 1 ? .caption(DuelLobbyText.count(items: incoming.count)) : .none
+                )
+                DuelLobbyList(data: incoming, id: \.id) { invite in
+                    TetrisDuelIncomingRow(store: store, invite: invite)
+                }
+            }
+            if let outgoing = store.outgoing {
+                DuelLobbySectionHeader(title: DuelLobbyText.sent)
+                DuelLobbyCard { TetrisDuelOutgoingRow(store: store, invite: outgoing) }
+            }
+        }
+    }
+}
+
+/// 대기창 줄의 얼굴(사진 → 캐릭터 → 머리글자).
+@MainActor
+private func tetrisLobbyFace(_ user: TetrisDuelUser, size: CGFloat = DuelLobbyLayout.faceSize,
+                             showsWorking: Bool = false) -> DuelLobbyFace {
+    DuelLobbyFace(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)),
+                  characterHint: user.characterID, size: size, isWorking: showsWorking && user.isWorking)
+}
+
+/// 대기창 줄의 초 — 남은 초(신청 만료까지) · 흐른 초(판 시작부터). 음수는 0, 소수는 버린다(옛 `TetrisDuelText.clock` 과 같은 셈).
+enum TetrisDuelLobbyClock {
+    static func secondsLeft(until deadline: Date, now: Date) -> Int {
+        Int(max(0, deadline.timeIntervalSince(now)).rounded(.down))
+    }
+
+    static func secondsSince(_ start: Date, now: Date) -> Int {
+        Int(max(0, now.timeIntervalSince(start)).rounded(.down))
+    }
+}
+
+/// ② 받은 신청 줄 — 얼굴 · 이름 · '💎5 · 이기면 +5 · 48초' · [거절][수락]. 남은 초는 **잎**에서만 흐르고 창이 안 보이면 멈춘다
+/// (옛 `TetrisDuelCountdownText` 와 같은 규약 — '지금' 은 스토어 벽시계라 시험이 갈아 끼운다).
+private struct TetrisDuelIncomingRow: View {
+    let store: TetrisDuelStore
+    let invite: TetrisDuelInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            let seconds = TetrisDuelLobbyClock.secondsLeft(until: invite.expiresAt, now: store.clock())
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                line: .ruby(stake: invite.stake, text: TetrisDuelText.incomingLine(stake: invite.stake, seconds: seconds)),
+                face: { tetrisLobbyFace(invite.peer) }
+            ) {
+                HStack(spacing: 6) {
+                    DuelLobbyButton(title: TetrisDuelText.decline, kind: .secondary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
+                    }
+                    DuelLobbyButton(title: TetrisDuelText.accept, kind: .primary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ③ 보낸 신청 줄 — 얼굴 · 이름 · '💎10 · 답을 기다려요 · 31초' · [취소].
+private struct TetrisDuelOutgoingRow: View {
+    let store: TetrisDuelStore
+    let invite: TetrisDuelInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            let seconds = TetrisDuelLobbyClock.secondsLeft(until: invite.expiresAt, now: store.clock())
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                line: .ruby(stake: invite.stake, text: TetrisDuelText.outgoingLine(stake: invite.stake, seconds: seconds)),
+                face: { tetrisLobbyFace(invite.peer) }
+            ) {
+                DuelLobbyButton(title: TetrisDuelText.cancel, kind: .secondary, isEnabled: !store.isBusy) {
+                    Task { await store.cancelChallenge() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 대기창: 오른쪽 칸(상대)
+
+/// 대기창 오른쪽 칸 = 상대: ⑤ 기다리는 방(서버가 문을 열었을 때만) → ⑥ 상대 고르기 → ⑦ 지금 대결 중(판이 있을 때만) → ⑧ 테트리스 순위.
+/// 옛 [방 │ 상대 고르기 │ 순위] 탭은 없앴다 — 칸이 차례로 선다.
+struct TetrisDuelLobbyOthers: View {
+    let store: TetrisDuelStore
+    let myUserID: String?
+    let onChallenge: (TetrisDuelUser) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelRoomsSection(game: .tetris, onCreate: onCreateRoom, isFirst: true)
+            opponents
+            live
+            ranking
+        }
+    }
+
+    // MARK: ⑥ 상대 고르기
+
+    @ViewBuilder
+    private var opponents: some View {
+        let users = store.visibleUsers
+        DuelLobbySectionHeader(
+            title: DuelLobbyText.opponents,
+            trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+            isFirst: !DuelRoomsSection.isAvailable()
+        )
+        DuelLobbyCard {
+            if users.isEmpty {
+                DuelLobbyEmptyRow(text: emptyText)
                 if store.lobbyLoadFailed {
-                    TetrisDuelActionButton(title: TetrisDuelText.reloadUsers, icon: "arrow.clockwise",
-                                           style: .outline, height: 30, fullWidth: true) {
+                    DuelLobbyButton(title: TetrisDuelText.reloadUsers, systemImage: "arrow.clockwise", kind: .secondary,
+                                    fillsWidth: true) {
                         Task { await store.refreshLobby() }
                     }
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 14)
                 }
             } else {
-                TetrisDuelScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: TetrisDuelWindowLayout.lobbyRowSpacing) {
-                        // 서버 정렬 그대로(스토어 `sortedForLobby` 가 같은 규칙으로 되맞춘다 — 여기서 다시 줄 세우지 않는다).
-                        ForEach(store.visibleUsers) { user in
-                            TetrisDuelOpponentRow(user: user, isEnabled: canChallenge(user),
-                                                  onChallenge: { onChallenge(user) })
-                                .frame(height: TetrisDuelWindowLayout.lobbyRowHeight)
-                        }
-                    }
+                // 서버 정렬 그대로(스토어 `sortedForLobby` 가 같은 규칙으로 되맞춘다 — 못 하는 사람은 맨 뒤).
+                ForEach(Array(users.enumerated()), id: \.element.id) { index, user in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    TetrisDuelOpponentRow(user: user, isEnabled: canChallenge(user), onChallenge: { onChallenge(user) })
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
+        // 〔GGL v2 · 인계 §6〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄.
+        if users.contains(where: \.gameBlocked) {
+            DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+        }
     }
 
     /// [신청] — 서버가 어차피 거절할 상대(구버전 · 대결 중 · 집중)만 끈다. **근무 여부는 보지 않는다**(D1).
@@ -484,218 +607,27 @@ private struct TetrisDuelOpponentList: View {
         if store.lobbyLoadFailed { return TetrisDuelText.usersLoadFailed }
         return store.hasLoadedLobby ? TetrisDuelText.emptyUsers : TetrisDuelText.loadingUsers
     }
-}
 
-private struct TetrisDuelOpponentRow: View {
-    let user: TetrisDuelUser
-    let isEnabled: Bool
-    let onChallenge: () -> Void
+    // MARK: ⑦ 지금 대결 중
 
-    var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName, userID: user.id,
-                            avatarURL: user.avatarURL.flatMap(URL.init(string:)), size: 32,
-                            characterHint: user.characterID)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(statusLine)
-                    .font(.caption2)
-                    .foregroundStyle(user.isCapable ? CheckTheme.secondaryText : CheckTheme.pending)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 테트리스 버튼 자리).
-            TetrisDuelActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge, height: 28,
-                                   isEnabled: isEnabled, action: onChallenge)
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
-    }
-
-    /// 상태 글자: 구버전 > 대결 중 > 집중 > 근무 중 > "—".
-    private var statusLine: String {
-        if !user.isCapable { return TetrisDuelText.needsUpdate }
-        if user.inMatch { return TetrisDuelText.inMatch }
-        if user.isFocused { return TetrisDuelText.focused }
-        return user.isWorking ? TetrisDuelText.working : "—"
-    }
-}
-
-private struct TetrisDuelRankList: View {
-    let store: TetrisDuelStore
-    let myUserID: String?
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // 제목은 탭이 이미 말한다("순위") — 카드는 승점 산식과 기록 시작일만.
-            HStack(alignment: .firstTextBaseline) {
-                Text(TetrisDuelText.rankHelp)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Spacer(minLength: 4)
-                if let since = store.ranking?.recordSince {
-                    Text(TetrisDuelText.rankSince(since))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-            }
-            if let board = store.ranking, !board.entries.isEmpty {
-                TetrisDuelScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: 5) {
-                        ForEach(board.entries) { entry in
-                            TetrisDuelRankRow(entry: entry, isMe: entry.user.id == myUserID)
-                                .frame(height: 34)
-                        }
-                    }
-                }
-            } else {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
-    }
-
-    private var emptyText: String {
-        if store.rankingUnavailable { return TetrisDuelText.rankSoon }
-        if store.rankingLoadFailed, !store.hasLoadedRanking { return TetrisDuelText.rankFailed }
-        if !store.hasLoadedRanking { return TetrisDuelText.rankLoading }
-        return TetrisDuelText.rankEmpty
-    }
-}
-
-private struct TetrisDuelRankRow: View {
-    let entry: TetrisDuelRankEntry
-    let isMe: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(entry.rank)")
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 24, alignment: .trailing)
-                .foregroundStyle(entry.rank <= 3 ? CheckTheme.pending : CheckTheme.secondaryText)
-            CheckAvatarView(name: entry.user.displayName, userID: entry.user.id,
-                            avatarURL: entry.user.avatarURL.flatMap(URL.init(string:)), size: 22,
-                            characterHint: entry.user.characterID)
-            Text(entry.user.displayName)
-                .font(.caption.weight(isMe ? .bold : .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(TetrisDuelText.points(entry.points))
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                Text(TetrisDuelText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
-            }
-            .frame(width: 96, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isMe ? CheckTheme.accent.opacity(0.14) : Color.white.opacity(0.03))
-        )
-    }
-}
-
-// MARK: - 로비: 오른쪽 열
-
-private struct TetrisDuelLobbySide: View {
-    let store: TetrisDuelStore
-    let me: ChessPlayerFace
-    let myUserID: String?
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TetrisDuelWindowLayout.lobbySideSpacing) {
-            recordCard
-                .frame(height: TetrisDuelWindowLayout.lobbyRecordHeight)
-            // "지금 대결 중" 이 남는 높이를 먹는다(최소 `lobbyLiveHeight`) — 신청 칸은 **자연 높이**로 바닥에 붙는다.
-            // 신청 칸에 `.frame(maxHeight:)` 를 걸면 그 칸도 늘어나는 칸이 되어 남는 높이를 나눠 갖고, 내용이 그 안에서 정렬돼
-            // 간격 위에 빈 띠가 생긴다(첫 두 스틸에서 실측). 예산(`invitesMaxHeight`)은 자연 높이의 상한이고 아래 시험이 잰다.
-            liveBox
-                .frame(minHeight: TetrisDuelWindowLayout.lobbyLiveHeight, maxHeight: .infinity)
-            // ★ 예산을 넘기면 잘린다(부모 열이 `.clipped()` 다) — 예산은 조각을 더해서 낸다(`invitesMaxHeight`).
-            TetrisDuelInvitesBox(store: store)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var recordCard: some View {
-        HStack(spacing: 10) {
-            CharacterPortrait(characterID: me.characterID)
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(TetrisDuelText.recordTitle)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text(TetrisDuelText.record(store.record))
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-            }
-            Spacer(minLength: 4)
-            if let mine = store.ranking?.me, let record = store.record,
-               mine.wins == record.wins, mine.losses == record.losses, mine.draws == record.draws {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(TetrisDuelText.points(mine.points))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                    if let rank = mine.rank {
-                        Text("\(rank)위")
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .monospacedDigit()
-                    }
+    @ViewBuilder
+    private var live: some View {
+        let matches = store.liveMatches
+        if !matches.isEmpty {
+            DuelLobbySectionHeader(title: TetrisDuelText.liveTitle,
+                                   trailing: .caption(DuelLobbyText.count(matches: matches.count)))
+            DuelLobbyCard {
+                ForEach(Array(matches.enumerated()), id: \.element.id) { index, live in
+                    if index > 0 { DuelLobbyRowDivider(inset: TetrisDuelLiveRow.textInset) }
+                    // [관전](v0.3.65): 주 스위치가 꺼진 배선에서는 **단추 자체를 두지 않는다**(`onWatch` nil).
+                    // 잠금 게이트는 `watchUnavailable` 하나다 — `rankingUnavailable` 과 겸업시키면 멀쩡한
+                    // 관전 입구가 순위 404 하나로 죽는다(오목이 2026-10-01 에 데인 자리).
+                    TetrisDuelLiveRow(
+                        store: store, live: live, isMine: isMine(live), canWatch: !store.watchUnavailable,
+                        onWatch: store.spectatorFeaturesEnabled ? { store.startWatching(matchID: live.id) } : nil)
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .tetrisDuelCard(padding: 12)
-    }
-
-    private var liveBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(TetrisDuelText.liveTitle).font(.headline)
-            if store.liveMatches.isEmpty {
-                Text(TetrisDuelText.noLive)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                TetrisDuelScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: 6) {
-                        ForEach(store.liveMatches) { live in
-                            // [관전](v0.3.65): 주 스위치가 꺼진 배선에서는 **칩 자체를 두지 않는다**(`onWatch` nil).
-                            // 잠금 게이트는 `watchUnavailable` 하나다 — `rankingUnavailable` 과 겸업시키면 멀쩡한
-                            // 관전 입구가 순위 404 하나로 죽는다(오목이 2026-10-01 에 데인 자리).
-                            TetrisDuelLiveRow(
-                                live: live, isMine: isMine(live), canWatch: !store.watchUnavailable,
-                                onWatch: store.spectatorFeaturesEnabled
-                                    ? { store.startWatching(matchID: live.id) } : nil)
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
     }
 
     private func isMine(_ live: TetrisDuelLiveMatch) -> Bool {
@@ -703,148 +635,117 @@ private struct TetrisDuelLobbySide: View {
         guard let myUserID else { return false }
         return live.a.id == myUserID || live.b.id == myUserID
     }
+
+    // MARK: ⑧ 순위
+
+    @ViewBuilder
+    private var ranking: some View {
+        DuelLobbySectionHeader(title: TetrisDuelText.rankingTitle,
+                               trailing: .caption(TetrisDuelText.rankCaption(since: store.ranking?.recordSince)))
+        DuelLobbyCard {
+            if let board = store.ranking, !board.entries.isEmpty {
+                // 서버 순서 그대로. 순위 줄은 사이 선 없이 — 내 줄 틴트가 카드 모서리를 넘지 않게 자른다.
+                VStack(spacing: 0) {
+                    ForEach(board.entries) { entry in
+                        DuelLobbyRankRow(
+                            rank: entry.rank, name: entry.user.displayName, isMe: entry.user.id == myUserID,
+                            line: TetrisDuelText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws),
+                            value: TetrisDuelText.rankValue(entry.points)
+                        ) {
+                            tetrisLobbyFace(entry.user)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: DuelLobbyLayout.cardRadius, style: .continuous))
+            } else {
+                DuelLobbyEmptyRow(text: rankEmptyText)
+            }
+        }
+    }
+
+    private var rankEmptyText: String {
+        if store.rankingUnavailable { return TetrisDuelText.rankSoon }
+        if store.rankingLoadFailed, !store.hasLoadedRanking { return TetrisDuelText.rankFailed }
+        if !store.hasLoadedRanking { return TetrisDuelText.rankLoading }
+        return TetrisDuelText.rankEmpty
+    }
 }
 
+/// ⑥ 상대 줄 60 — 얼굴 40(+ 근무 점) · 이름 · 상태 · [신청] 틴트. 못 거는 줄은 같은 단추 꺼진 꼴(글은 '신청' 그대로).
+/// 〔GGL v2 · 인계 §6〕 같이 못 하는 사람 = 상태 자리 '이 게임 못 함' · 줄 흐림 0.55 · 맨 뒤(스토어 정렬) · 단추 글은 그대로 꺼짐.
+struct TetrisDuelOpponentRow: View {
+    let user: TetrisDuelUser
+    let isEnabled: Bool
+    let onChallenge: () -> Void
+
+    var body: some View {
+        DuelLobbyRow(title: user.displayName, line: Self.statusLine(user), dimmed: user.gameBlocked,
+                     face: { tetrisLobbyFace(user, showsWorking: true) }) {
+            DuelLobbyButton(title: TetrisDuelText.challenge, kind: .tint, isEnabled: isEnabled, action: onChallenge)
+        }
+    }
+
+    /// 상태 글: 이 게임 못 함 > 구버전 > 대결 중 > 집중 모드 > 근무 중 > "—"(같은 상태는 같은 글 — 인계 §9).
+    static func statusLine(_ user: TetrisDuelUser) -> DuelLobbyRowLine {
+        if user.gameBlocked { return .muted(DuelLobbyText.blockedStatus) }
+        if !user.isCapable { return .plain(DuelLobbyText.updateRequired) }
+        if user.inMatch { return .plain(TetrisDuelText.inMatch) }
+        if user.isFocused { return .plain(DuelLobbyText.focused) }
+        return user.isWorking ? .working(TetrisDuelText.working) : .plain(TetrisDuelText.notWorking)
+    }
+}
+
+/// ⑦ 관전 줄 64 — 겹친 얼굴 32 둘 · 'A vs B' · '💎5 · 1분 10초째 · 관전 1' · [관전](또는 내 판이면 '내 판' 딱지 · 주 스위치가
+/// 꺼진 배선이면 아무것도). 공용 `DuelLobbyWatchRow` 와 같은 값이고 오른쪽 자리만 셋으로 가른다. 흐른 초는 잎에서만 흐른다.
 private struct TetrisDuelLiveRow: View {
+    let store: TetrisDuelStore
     let live: TetrisDuelLiveMatch
     let isMine: Bool
-    /// [관전] 칩을 누를 수 있는가(서버에 관전이 열렸는가). 잠기면 흐리게 서 있다.
+    /// [관전]을 누를 수 있는가(서버에 관전이 열렸는가). 잠기면 꺼진 꼴로 서 있다.
     var canWatch: Bool = true
-    /// [관전] 칩. **nil 이면 칩이 없다** — 주 스위치가 꺼진 배선이 그렇다.
+    /// [관전]. **nil 이면 단추가 없다** — 주 스위치가 꺼진 배선이 그렇다.
     var onWatch: (() -> Void)? = nil
 
-    var body: some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: live.a.displayName, userID: live.a.id,
-                            avatarURL: live.a.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.a.characterID)
-            Text(live.a.displayName).font(.caption2).lineLimit(1)
-            Text("vs").font(.caption2).foregroundStyle(CheckTheme.secondaryText)
-            CheckAvatarView(name: live.b.displayName, userID: live.b.id,
-                            avatarURL: live.b.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.b.characterID)
-            Text(live.b.displayName).font(.caption2).lineLimit(1)
-            Spacer(minLength: 4)
-            HStack(spacing: 3) {
-                if DuelGroupText.showsRuby(stake: live.stake.rawValue) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                Text(DuelGroupText.stakeAmount(live.stake.rawValue)).monospacedDigit()
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(CheckTheme.secondaryText)
-            // 관전자 수(v0.3.65) — [관전] 칩 **옆**. 높이는 칩과 같은 18 이라 줄이 32 를 유지한다.
-            WatcherCountChip(count: live.watchers, height: TetrisDuelWindowLayout.liveWatchChipHeight)
-            if isMine {
-                Text(TetrisDuelText.myMatch)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: TetrisDuelWindowLayout.liveWatchChipHeight)
-            } else if let onWatch {
-                TetrisDuelActionButton(title: TetrisDuelText.watch, icon: "eye", style: .outline,
-                                       height: TetrisDuelWindowLayout.liveWatchChipHeight,
-                                       isEnabled: canWatch, action: onWatch)
-                    .checkTooltip(canWatch ? TetrisDuelText.watchHelp : TetrisDuelNoticeText.unavailable)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-    }
-}
-
-/// 로비 오른쪽 열 맨 아래 — 받은 신청 1장(가장 최근) + 보낸 신청 줄 + 안내 줄.
-/// **내부 타입이다**(private 아님) — 테스트가 예산 안과 자연 높이로 두 번 그려 잉크를 견준다(체스와 같은 규약).
-struct TetrisDuelInvitesBox: View {
-    let store: TetrisDuelStore
+    /// 줄 사이 선 들여쓰기 = 왼쪽 16 + 겹친 얼굴 54 + 12.
+    static let textInset: CGFloat = DuelLobbyLayout.rowInset + 54 + DuelLobbyLayout.rowGap
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TetrisDuelWindowLayout.invitesSpacing) {
-            HStack(spacing: 6) {
-                Text(TetrisDuelText.incomingTitle).font(.headline)
-                let more = store.visibleIncomingInvites.count - 1
-                if more > 0 {
-                    Text(TetrisDuelText.incomingMore(more))
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            let elapsed = TetrisDuelLobbyClock.secondsSince(live.startedAt, now: store.clock())
+            HStack(spacing: DuelLobbyLayout.rowGap) {
+                HStack(spacing: -10) {
+                    tetrisLobbyFace(live.a, size: 32)
+                    tetrisLobbyFace(live.b, size: 32)
+                        .overlay(Circle().stroke(DuelLobbyTheme.surface, lineWidth: 2))
                 }
-            }
-            .frame(height: TetrisDuelWindowLayout.invitesTitleHeight)
-            if let invite = store.visibleIncoming {
-                TetrisDuelInviteCard(store: store, invite: invite)
-            } else {
-                Text(TetrisDuelText.noIncoming)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            if let outgoing = store.outgoing {
-                TetrisDuelOutgoingLine(store: store, invite: outgoing)
-            }
-            if let notice = store.notice {
-                TetrisDuelNoticeLine(text: notice)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
-    }
-}
-
-private struct TetrisDuelInviteCard: View {
-    let store: TetrisDuelStore
-    let invite: TetrisDuelInvite
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                CheckAvatarView(name: invite.peer.displayName, userID: invite.peer.id,
-                                avatarURL: invite.peer.avatarURL.flatMap(URL.init(string:)), size: 28,
-                                characterHint: invite.peer.characterID)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(invite.peer.displayName)님의 신청")
-                        .font(.caption.weight(.semibold))
+                .frame(width: 54, alignment: .leading)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(DuelLobbyText.versus(live.a.displayName, live.b.displayName))
+                        .font(.system(size: 15, weight: .semibold))
                         .lineLimit(1)
-                    Text(TetrisDuelText.stakeLine(invite.stake))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
+                    DuelLobbyRowLineView(
+                        line: .ruby(stake: live.stake.rawValue,
+                                    text: TetrisDuelText.liveLine(stake: live.stake.rawValue, elapsedSeconds: elapsed,
+                                                                  watchers: live.watchers)),
+                        fontSize: 12)
                 }
-                Spacer(minLength: 4)
-                TetrisDuelCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible, now: store.clock)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                trailing
             }
-            HStack(spacing: 8) {
-                TetrisDuelActionButton(title: TetrisDuelText.accept, height: 28, fullWidth: true,
-                                       isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: true) }
-                }
-                TetrisDuelActionButton(title: TetrisDuelText.decline, tint: CheckTheme.offWork, style: .outline,
-                                       height: 28, fullWidth: true, isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: false) }
-                }
-            }
+            .padding(.horizontal, DuelLobbyLayout.rowInset)
+            .frame(height: DuelLobbyLayout.watchRowHeight)
         }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(CheckTheme.accent.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(CheckTheme.accent.opacity(0.4), lineWidth: 1))
     }
-}
 
-private struct TetrisDuelOutgoingLine: View {
-    let store: TetrisDuelStore
-    let invite: TetrisDuelInvite
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(TetrisDuelText.outgoingTitle) · \(invite.peer.displayName) · \(invite.stake)")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            TetrisDuelCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible, now: store.clock)
-            Spacer(minLength: 4)
-            TetrisDuelActionButton(title: TetrisDuelText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                   height: 26, isEnabled: !store.isBusy) {
-                Task { await store.cancelChallenge() }
-            }
+    @ViewBuilder
+    private var trailing: some View {
+        if isMine {
+            DuelLobbyBadge(text: TetrisDuelText.myMatch)
+        } else if let onWatch {
+            DuelLobbyButton(title: TetrisDuelText.watch, systemImage: "eye", kind: .secondary, isEnabled: canWatch,
+                            action: onWatch)
+                .checkTooltip(canWatch ? TetrisDuelText.watchHelp : TetrisDuelNoticeText.unavailable)
         }
-        .frame(maxWidth: .infinity, minHeight: TetrisDuelWindowLayout.outgoingLineHeight, alignment: .leading)
     }
 }
 
@@ -1724,115 +1625,71 @@ private struct TetrisDuelSpectateInfo: View {
     }
 }
 
-// MARK: - 가운데 작은 창들
+// MARK: - 대기창 시트(0.4.7)
 
-/// 판돈 고르기. **고르기와 신청이 갈려 있다** — 처음엔 아무것도 안 골라져 있고, 골라야 [신청하기] 가 선다(체스와 같다).
-private struct TetrisDuelStakePrompt: View {
+/// 판돈 시트 — [신청]을 누르면 머리 아래로 '<이름>님에게 신청'(인계 §5-1 · 옛 가운데 판돈 창을 이것으로).
+/// 고르기 = 서버 판돈 그대로(0 이 있을 때만 맨 앞에 '판돈 없이') · **처음엔 아무것도 안 골라져 있고** 골라야 확인 단추가 켜진다 ·
+/// 루비가 모자란 칸은 흐리고 못 누른다(잔액을 모르면 막지 않는다 — 서버가 `insufficient` 로 말한다). 글은 옛 판돈 창 그대로.
+struct TetrisDuelStakeSheet: View {
     let store: TetrisDuelStore
     let target: TetrisDuelUser
+    /// 스냅숏 전용: 처음 고른 판돈. 앱은 nil.
     let initialSelection: TetrisDuelStake?
+    var scrolls = true
     let onClose: () -> Void
 
-    @State private var selection: TetrisDuelStake?
+    @State private var selection: Int?
 
-    private var chosen: TetrisDuelStake? { selection ?? initialSelection }
+    private var chosen: Int? { selection ?? initialSelection?.rawValue }
 
     var body: some View {
-        TetrisDuelOverlayScrim {
-            VStack(spacing: 12) {
-                Text(TetrisDuelText.stakePromptTitle(name: target.displayName)).font(.headline)
-                Text(chosen.map { TetrisDuelText.stakePromptChosen($0.rawValue) } ?? TetrisDuelText.stakePromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: 20)
-                HStack(spacing: 10) {
-                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
-                        TetrisDuelStakeButton(stake: stake, isSelected: chosen == stake,
-                                              isEnabled: affordable(stake)) {
-                            selection = (chosen == stake) ? nil : stake
-                        }
-                    }
-                }
-                if let chosen, !affordable(chosen) {
-                    Text(TetrisDuelText.stakeShortfall)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.danger)
-                }
-                if let chosen, affordable(chosen) {
-                    TetrisDuelActionButton(title: TetrisDuelText.challengeWithStake(chosen.rawValue),
-                                           icon: "paperplane.fill", height: 34, fullWidth: true,
-                                           isEnabled: !store.isBusy) {
-                        onClose()
-                        Task { await store.challenge(userID: target.id, stake: chosen) }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    TetrisDuelActionButton(title: TetrisDuelText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                           height: 34, fullWidth: true, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(20)
-            .frame(width: TetrisDuelWindowLayout.stakePromptWidth)
-            .tetrisDuelCard(padding: 0)
-            // Esc 는 고른 뒤에도 언제나 닫는다(위 [취소] 가 사라지는 갈래가 있으므로 한 번 더 건다).
-            .overlay(
-                Button(action: onClose) { Color.clear.frame(width: 0, height: 0) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-            )
+        // 서버 판돈 그대로(`offeredStakes` = `DuelStakeSheetText.options` 와 같은 거르기) · 잔액을 모르면 막지 않는다.
+        let balance = store.rubyBalance
+        let options = store.offeredStakes.map { stake in
+            DuelStakeOption(stake: stake.rawValue, isAffordable: stake.rawValue <= 0 || (balance ?? Int.max) >= stake.rawValue)
         }
-    }
-
-    /// 잔액을 모르면(nil) 막지 않는다 — 서버가 `insufficient` 로 말한다.
-    private func affordable(_ stake: TetrisDuelStake) -> Bool {
-        guard let balance = store.rubyBalance else { return true }
-        return balance >= stake.rawValue
+        let shortfall = chosen.flatMap { stake in
+            options.first { $0.stake == stake }.map(\.isAffordable) == false ? TetrisDuelText.stakeShortfall : nil
+        }
+        DuelStakeSheet(
+            title: DuelLobbyText.challengeTitle(target.displayName),
+            options: options,
+            selection: Binding(get: { chosen }, set: { selection = $0 }),
+            summary: { TetrisDuelText.stakePromptChosen($0) },
+            confirmTitle: { $0.map(TetrisDuelText.challengeWithStake) ?? TetrisDuelText.challenge },
+            isConfirmEnabled: !store.isBusy,
+            warning: shortfall,
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { stake in
+                guard let value = TetrisDuelStake(rawValue: stake) else { return }
+                onClose()
+                Task { await store.challenge(userID: target.id, stake: value) }
+            }
+        )
     }
 }
 
-private struct TetrisDuelStakeButton: View {
-    let stake: TetrisDuelStake
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
+/// 규칙 시트 — 대기창 머리 책 단추(인계 §5-2). 로비에서 뺀 부제 · 상대 고르기 안내와 옛 규칙 덮개의 다섯 줄을 그대로 모은다.
+struct TetrisDuelRulesSheet: View {
+    var scrolls = true
+    let onClose: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                if stake.isFree {
-                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
-                    Text(DuelGroupText.stakeFree)
-                        .font(.callout.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    RubyIcon(size: 18)
-                    Text("\(stake.rawValue)")
-                        .font(.callout.weight(.bold))
-                        .monospacedDigit()
-                }
+        DuelRulesSheet(title: TetrisDuelText.rulesTitle, maxBodyHeight: 420, scrolls: scrolls, content: {
+            DuelRulesParagraph(text: TetrisDuelText.subtitle)
+            DuelRulesParagraph(text: TetrisDuelText.lobbyCaption)
+            ForEach(TetrisDuelText.rules, id: \.title) { line in
+                DuelRulesHeading(text: line.title)
+                DuelRulesParagraph(text: line.detail)
             }
-            .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 62)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? CheckTheme.accent : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : CheckTheme.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.35)
+        }, onClose: onClose)
     }
 }
 
-/// 규칙 보기 — 사용자 어휘로 다섯 줄.
+// MARK: - 판 화면 덮개
+
+/// 규칙 보기(판 화면 머리 [규칙]) — 사용자 어휘로 다섯 줄. 대기창은 같은 글을 `TetrisDuelRulesSheet` 로 본다.
 private struct TetrisDuelRulesOverlay: View {
     let onClose: () -> Void
 
@@ -1997,20 +1854,6 @@ struct TetrisDuelInviteBanner: View {
     }
 }
 
-private struct TetrisDuelNoticeLine: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.caption)
-        .foregroundStyle(CheckTheme.secondaryText)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// 둥근 사각 버튼(채움/외곽선) — 체스 창과 같은 모양. Menu·Picker 대신 쓴다.
 struct TetrisDuelActionButton: View {
     enum Style { case filled, outline }
@@ -2052,25 +1895,6 @@ struct TetrisDuelActionButton: View {
         .buttonStyle(.plain)
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.4)
-    }
-}
-
-/// 스크롤 칸. 스냅샷에서는 **클립 갈래**로 그린다 — ImageRenderer 는 ScrollView 안을 못 그린다.
-private struct TetrisDuelScrollBox<Content: View>: View {
-    let clips: Bool
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if clips {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
-        } else {
-            ScrollView(.vertical, showsIndicators: false) {
-                content.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
     }
 }
 

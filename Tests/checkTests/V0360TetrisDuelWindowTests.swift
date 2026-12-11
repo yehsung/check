@@ -91,12 +91,14 @@ func theDuelWindowLayoutAddsUp() {
     let inner = TetrisDuelWindowLayout.canvasSize.width + TetrisDuelWindowLayout.opponentColumnWidth
         + TetrisDuelWindowLayout.sideColumnWidth + TetrisDuelWindowLayout.columnSpacing * 2
     #expect(inner == TetrisDuelWindowLayout.innerWidth)
-    #expect(TetrisDuelWindowLayout.lobbyListWidth + TetrisDuelWindowLayout.columnSpacing
-            + TetrisDuelWindowLayout.lobbySideWidth == TetrisDuelWindowLayout.innerWidth, "로비 두 열이 안쪽 폭과 안 맞는다")
+    // 0.4.7: 로비는 열두 1:1 창 공용 대기창(820×600 · 두 칸 383 — 칸마다 스크롤하니 '지금 대결 중' 칸이 눌릴 일이 없다).
+    // 두 칸이 창 폭과 맞는지 · 판 단계가 지금 판 크기 그대로인지를 잰다.
+    #expect(DuelLobbyLayout.sidePadding * 2 + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing
+            == DuelLobbyLayout.contentSize.width, "로비 두 칸이 창 폭과 안 맞는다")
+    #expect(CheckTetrisDuelWindowController.lobbyContentSize == NSSize(width: 820, height: 600))
     let expectedBody: CGFloat = 462        // 위 띠 34 + 간격 12 + 이름 카드 52 + 간격 8 + 캔버스 356
     #expect(TetrisDuelWindowLayout.bodyHeight == expectedBody)
     #expect(TetrisDuelWindowLayout.contentSize == CGSize(width: 900, height: 554))
-    #expect(TetrisDuelWindowLayout.lobbyLiveHeight >= 80, "지금 대결 중 칸이 \(TetrisDuelWindowLayout.lobbyLiveHeight)pt 로 눌렸다")
     // 13" 맥 작업 영역(1440×900 − 메뉴바·독)에 든다.
     #expect(TetrisDuelWindowLayout.contentSize.width <= 1240 && TetrisDuelWindowLayout.contentSize.height <= 700)
     // 상대 미니 판 — 셀 9pt(설계서 "8~9pt"), 상대 열 안에 여백과 함께 든다.
@@ -191,9 +193,13 @@ struct TetrisDuelWindowLifecycleTests {
         // 없으면: 자동저장 이름이 다른 창과 겹쳐 자리 저장이 조용히 죽거나, 식별자가 달라 전역 모니터가 이 창을 못 알아본다.
         #expect(CheckTetrisDuelWindowController.windowTitle == "1:1 테트리스")
         #expect(CheckTetrisDuelWindowController.frameAutosaveName == "check.tetris-duel.window")
-        #expect(CheckTetrisDuelWindowController.fixedContentSize == NSSize(width: 900, height: 554))
+        // 0.4.7: 한 창 두 크기 — 대기창 820×600(열두 창 같음) · 판 단계는 지금 판 크기 900×554 그대로.
+        #expect(CheckTetrisDuelWindowController.lobbyContentSize == NSSize(width: 820, height: 600))
+        #expect(CheckTetrisDuelWindowController.boardContentSize == NSSize(width: 900, height: 554))
         let window = CheckTetrisDuelWindowController.makeWindow()
         defer { window.close() }
+        #expect(window.contentMinSize == CheckTetrisDuelWindowController.lobbyContentSize
+                && window.contentMaxSize == CheckTetrisDuelWindowController.lobbyContentSize, "새 창이 대기창 크기로 묶이지 않았다")
         #expect(window.styleMask.contains(.miniaturizable))
         #expect(!window.styleMask.contains(.resizable), "크기가 바뀌면 판 배율이 창에 딸려 흔들린다")
         #expect(!window.isReleasedWhenClosed)
@@ -201,6 +207,32 @@ struct TetrisDuelWindowLifecycleTests {
         #expect(window.alphaValue == CheckPanelVisibility.panelAlpha)
         #expect(window.identifier?.rawValue == CheckTetrisDuelWindowController.frameAutosaveName)
         #expect(CheckPanelVisibility.isRunningTests, "테스트 판정이 꺼져 있으면 이 스위트가 사용자 화면에 창을 띄운다")
+    }
+
+    @Test
+    func theWindowFollowsTheStageLobbyThenBoardThenLobby() throws {
+        // 없으면: 창이 한 크기(옛 900×554)에 묶여 대기창 820×600 이 잘리거나, 판이 서도 창이 대기창 크기에 남아 판이 잘리거나,
+        //        `show()` · 크기 바꾸기 시도가 마지막 단계를 잊고 옛 고정 크기로 되돌린다.
+        let controller = twController(twStore())
+        defer { controller.discardWindowForTesting() }
+        controller.show()
+        twMoveOffscreen(controller)
+        let window = try #require(controller.currentWindow)
+        func content() -> NSSize { window.contentRect(forFrameRect: window.frame).size }
+        #expect(content() == CheckTetrisDuelWindowController.lobbyContentSize, "처음 연 창이 대기창 820×600 이 아니다(\(content()))")
+        #expect(window.styleMask.contains(.fullSizeContentView), "대기창 머리 52 를 화면이 그리지 않는다(시스템 제목 줄)")
+
+        DuelWindowChrome.apply(.board(TetrisDuelWindowLayout.contentSize), to: window, animate: false)
+        #expect(content() == CheckTetrisDuelWindowController.boardContentSize, "판이 섰는데 창이 판 크기가 아니다(\(content()))")
+        #expect(!window.styleMask.contains(.fullSizeContentView), "판 화면 머리가 지금(시스템 제목 줄)과 다르다")
+        let proposed = controller.windowWillResize(window, to: NSSize(width: 2_000, height: 2_000))
+        #expect(window.contentRect(forFrameRect: NSRect(origin: .zero, size: proposed)).size
+                    == CheckTetrisDuelWindowController.boardContentSize, "크기 바꾸기가 판 단계 크기를 안 지킨다")
+        controller.show()
+        #expect(content() == CheckTetrisDuelWindowController.boardContentSize, "다시 열었더니 판 단계를 잊었다")
+
+        DuelWindowChrome.apply(.lobby, to: window, animate: false)
+        #expect(content() == CheckTetrisDuelWindowController.lobbyContentSize, "로비로 돌아왔는데 창이 대기창 크기가 아니다")
     }
 
     @Test
@@ -548,10 +580,15 @@ func theAppWiresTheTetrisDuelWindowAndAllItsDoors() throws {
     #expect(!visibility.contains("windowDidClose"), "'안 보임' 통지에 닫기가 섞였다 — 최소화가 결과 화면을 접는다")
 
     let panel = twStripped(try twSource("TetrisDuelPanel.swift"))
-    #expect(panel.contains("height: TetrisDuelWindowLayout.contentSize.height, alignment: .topLeading) "
-                           + ".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) "
-                           + ".checkTooltipLayer() .appUserAvatarCharacters(from: safety)"),
+    // 0.4.7: 창 루트는 단계(대기창 · 판) 하나를 그린 뒤 레이어 · 표 · 단계 알림을 건다 — 두 단계가 같은 레이어 아래에 있다.
+    #expect(panel.contains("stageContent .checkTooltipLayer() .appUserAvatarCharacters(from: safety) "
+                           + ".duelWindowStage(isLobby ? .lobby : .board(TetrisDuelWindowLayout.contentSize),"),
             "창 루트의 툴팁 레이어·캐릭터 표 두 줄이 그 자리에 없다")
+    #expect(panel.contains("height: TetrisDuelWindowLayout.contentSize.height, alignment: .topLeading) "
+                           + ".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText)"),
+            "판 화면이 지금 판 크기(900×554)로 안 선다")
+    #expect(window.contains("DuelWindowChrome.prepare(created, hosting: hosting)") && window.contains("DuelWindowChrome.reapply(window)"),
+            "창이 단계(대기창 ↔ 판) 크기를 따르지 않는다")
     #expect(twCount(".checkTooltip(", in: panel) >= 3, "말풍선 툴팁 자리가 모자라다 — 레이어가 장식이다")
     #expect(!panel.contains("Picker(") && !panel.contains("Menu(") && !panel.contains("TextField("),
             "ImageRenderer 가 못 그리는 컨트롤이 들어왔다")

@@ -146,7 +146,10 @@ struct V03xxDuelRoomsStoreTests {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
             #expect(src.contains("DuelRoomsLobbyColumn(game: \(game))"), "\(file) 로비에 방 탭이 없다")
         }
-        for (file, game) in [("TetrisDuelPanel", ".tetris"), ("CrossyDuelPanelLobby", ".crossyDuel")] {
+        // 테트리스(0.4.7)는 공용 대기창 오른쪽 칸 맨 위 '기다리는 방' 칸이다 — 그 그림 · 문 조건은 V0407TetrisLobbyRenderTests 가 잰다.
+        let tetris = try String(contentsOf: root.appendingPathComponent("Sources/check/TetrisDuelPanel.swift"), encoding: .utf8)
+        #expect(tetris.contains("DuelRoomsSection(game: .tetris"), "TetrisDuelPanel 대기창에 방 칸이 없다")
+        for (file, game) in [("CrossyDuelPanelLobby", ".crossyDuel")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
             #expect(src.contains("DuelRoomsTab(store: rooms, game: \(game))"), "\(file) 로비에 방 탭이 없다")
         }
@@ -203,7 +206,7 @@ struct V03xxDuelRoomsRenderTests {
     private func lobbies() -> [(String, AnyView)] {
         [("1-gomoku", AnyView(GomokuPanel(store: GomokuStore(), clipsOverflowInsteadOfScroll: true))),
          ("2-chess", AnyView(ChessPanel(store: ChessStore(), clipsOverflowInsteadOfScroll: true))),
-         ("3-tetris", AnyView(TetrisDuelPanel(store: TetrisDuelStore(), clipsOverflowInsteadOfScroll: true))),
+         // 3-tetris: 0.4.7 공용 대기창으로 옮겨 방 칸이 오른쪽 칸 ⑤ 다 — V0407TetrisLobbyRenderTests.roomsSectionFollowsTheDoor.
          ("4-reversi", AnyView(ReversiPanel(store: ReversiStore(), clipsOverflowInsteadOfScroll: true))),
          ("5-crossy", AnyView(CrossyDuelPanel(store: CrossyDuelStore(), clipsOverflowInsteadOfScroll: true))),
          ("6-alkkagi", AnyView(AlkkagiOnlinePanel(store: AlkkagiOnlineStore(), clipsOverflowInsteadOfScroll: true)))]

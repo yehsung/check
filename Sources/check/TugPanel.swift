@@ -133,7 +133,7 @@ struct TugLobbyView: View {
                             let name = TugNoticeText.displayName(row.from?.displayName)
                             YutTugPersonRow(name: name, userID: row.from?.id, avatarURL: photo(row.from?.id), character: row.from?.character,
                                             line: stakeLine(row.stake, tail: row.stake > 0 ? YutTugLobbyText.tugWinLine(stake: row.stake) : nil,
-                                                            expiresAtMs: row.expiresAtMs)) {
+                                                            expiresAtMs: row.expiresAtMs), stake: row.stake) {
                                 HStack(spacing: 6) {
                                     YutTugPill(title: TugNoticeText.decline, kind: .gray, enabled: !store.isWorking) {
                                         Task { await store.respond(matchID: row.matchId, accept: false) }
@@ -152,7 +152,7 @@ struct TugLobbyView: View {
                     YutTugCard {
                         YutTugPersonRow(name: TugNoticeText.displayName(out.to?.displayName), userID: out.to?.id, avatarURL: photo(out.to?.id),
                                         character: out.to?.character,
-                                        line: stakeLine(out.stake, tail: YutTugLobbyText.tugWaitingAnswer, expiresAtMs: out.expiresAtMs)) {
+                                        line: stakeLine(out.stake, tail: YutTugLobbyText.tugWaitingAnswer, expiresAtMs: out.expiresAtMs), stake: out.stake) {
                             YutTugPill(title: TugNoticeText.cancel, kind: .gray, enabled: !store.isWorking) { Task { await store.cancelChallenge() } }
                         }
                     }
@@ -218,9 +218,10 @@ struct TugLobbyView: View {
         return TugNoticeText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0)
     }
 
-    /// '5루비 · 이기면 +5 · 42초'(판돈 없으면 '판돈 없이 · …'). 남은 초는 서버 시각 추정으로(줄이 다시 그려질 때마다).
+    /// 판돈 뒤 글 '이기면 +5 · 42초'(판돈 숫자 · 루비 그림은 줄이 앞에 붙인다 — 폰과 같은 꼴) · 판돈 없으면 '판돈 없이 · …'.
+    /// 남은 초는 서버 시각 추정으로(줄이 다시 그려질 때마다).
     private func stakeLine(_ stake: Int, tail: String?, expiresAtMs: Double?) -> String {
-        var parts = [TugNoticeText.stake(stake)]
+        var parts = stake > 0 ? [] : [TugNoticeText.stake(stake)]
         if let tail { parts.append(tail) }
         if let expiresAtMs { parts.append("\(max(0, Int(((expiresAtMs - store.estimatedServerNowMs) / 1000).rounded(.up))))초") }
         return parts.joined(separator: " · ")

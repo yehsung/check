@@ -249,6 +249,8 @@ struct YutTugPersonRow<Trailing: View>: View {
     var character: String? = nil
     var isMe = false
     let line: String
+    /// 신청 줄의 판돈 — 있으면 둘째 줄 앞에 루비 그림 + 숫자(폰 `GamesStakeLine` 꼴). 0 이하 · nil 이면 글만.
+    var stake: Int? = nil
     var working = false
     var dimmed = false
     @ViewBuilder var trailing: Trailing
@@ -272,8 +274,16 @@ struct YutTugPersonRow<Trailing: View>: View {
                 }
                 HStack(spacing: 5) {
                     if working { Circle().fill(YutTugLobbyColors.working).frame(width: 6, height: 6) }
-                    Text(line).font(.system(size: 12.5, weight: .medium))
-                        .foregroundStyle(working ? YutTugLobbyColors.working : YutTugLobbyColors.label2).lineLimit(1)
+                    if let stake, stake > 0 {
+                        HStack(spacing: 2) {
+                            RubyIcon(size: 12)
+                            Text("\(stake) · " + line).monospacedDigit()
+                        }
+                        .font(.system(size: 12.5, weight: .medium)).foregroundStyle(YutTugLobbyColors.label2).lineLimit(1)
+                    } else {
+                        Text(line).font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(working ? YutTugLobbyColors.working : YutTugLobbyColors.label2).lineLimit(1)
+                    }
                 }
             }
             .accessibilityElement(children: .combine)

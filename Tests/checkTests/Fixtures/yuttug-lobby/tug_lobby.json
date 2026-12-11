@@ -10,7 +10,7 @@
  "line": 15,
  "duration_ms": 20000,
  "me": {
-  "ruby_balance": 100,
+  "ruby_balance": 42,
   "wins": 3,
   "losses": 3,
   "draws": 0,

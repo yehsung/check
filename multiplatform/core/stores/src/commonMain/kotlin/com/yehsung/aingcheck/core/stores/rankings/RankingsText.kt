@@ -257,9 +257,11 @@ object RankingsText {
         return if (beforeJoin) peopleBeforeJoin else peopleEmpty
     }
 
-    fun peopleRowAccessibility(rank: Int, name: String, seconds: Long, isMe: Boolean): String {
+    /** [status] = 폰 사람 줄 상태 글('근무 중 · 1시간 20분째' — 읽을 때는 쉼표). */
+    fun peopleRowAccessibility(rank: Int, name: String, seconds: Long, isMe: Boolean, status: String? = null): String {
         val parts = arrayListOf("${rank}위", name)
         if (isMe) parts += meChip
+        if (!status.isNullOrEmpty()) parts += status.replace(" · ", ", ")
         parts += peopleValue(seconds)
         return parts.joinToString(", ")
     }

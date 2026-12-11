@@ -402,8 +402,12 @@ private fun NavGraphBuilder.rankingsGraph(app: AppScreens, openRoute: (AingRoute
             )
             // 〔다듬기 3〕 사람별 순위 줄 → 사람 시트: [메시지 보내기]는 메시지 탭의 그 사람 대화로(셸 라우트 — 탭별 스택에 쌓는다).
             // 〔프로필 12-05〕 프로필 재료가 있으면 옛 사람 시트 대신 프로필 시트(내 줄도 열린다).
-            val person = remember(p.messages, profile) {
-                RankingsPersonDeps(p.messages, profile) { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } }
+            // 〔새 디자인 3단계 §1-6〕 사람 줄 근무 상태 = 지금 탭이 이미 받은 같은 그룹 명단(다른 그룹이면 상태 없이).
+            val person = remember(p.messages, profile, p.now) {
+                RankingsPersonDeps(
+                    p.messages, profile,
+                    presence = { team -> if (p.now.boardGroupID == team) p.now.teamRoster(p.environment.clock.now()) else null },
+                ) { peer -> AingRoute.safeId(peer)?.let { id -> openRoute(AingRoute.Message(id)) } }
             }
             RankingsRouteScreen(store = p.rankings, boardArg = it.toRoute<Dest.RankingsHome>().board, me = me, person = person)
         }

@@ -11,6 +11,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasContentDescription
+import com.yehsung.aingcheck.core.stores.messages.MessagesStore
+import com.yehsung.aingcheck.core.stores.now.NowText
+import com.yehsung.aingcheck.core.stores.now.NowTeamRosterRow
+import com.yehsung.aingcheck.core.stores.now.NowTeamRoster
 import com.yehsung.aingcheck.ui.screens.groups.GroupReportTags
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import androidx.compose.ui.test.performTouchInput
@@ -74,7 +79,10 @@ class PhoneRankingsDesignDesktopTest {
         ScreenScene(dark, art, Modifier.size(W.dp, H.dp)) { modifier ->
             val scope = rememberCoroutineScope()
             CompositionLocalProvider(LocalScopeMenuOpenAtStart provides menuOpen, LocalLeagueLiftAtStart provides liftAtStart) {
-                RankingsScreen(store, meFace, scope, onSelectBoard = { store.select(it) }, modifier = modifier, scrollable = false, isPhone = true, groupPhotos = true)
+                RankingsScreen(
+                    store, meFace, scope, onSelectBoard = { store.select(it) }, modifier = modifier, scrollable = false, isPhone = true, groupPhotos = true,
+                    person = personDeps[store],
+                )
             }
         }
     }
@@ -124,7 +132,25 @@ class PhoneRankingsDesignDesktopTest {
         }
     }
 
-    private fun store(board: RankingsBoard, people: Boolean = false, topName: String? = null, allTime: Boolean = false): RankingsStore {
+    /** 〔§1-6〕 사람 줄 상태 — 지금 탭이 받은 같은 그룹 명단(시안 a-r4: 근무 중 둘 · 쉬는 중 · 끊김 · 모름 하나). */
+    private fun rosterRow(id: String, name: String, working: Boolean, stale: Boolean = false, elapsed: Int? = null, isMe: Boolean = false) = NowTeamRosterRow(
+        id = id, name = name, avatarURL = null, center = null, isMe = isMe, isWorking = working, isStale = stale, elapsedSeconds = elapsed,
+        lastSeenAt = null, statusMessage = null, weekSeconds = 0, goalProgress = 0.0, isGoalMet = false,
+    )
+
+    private val roster = NowTeamRoster(
+        working = listOf(rosterRow("u-1", "라떼", true, elapsed = 4800), rosterRow(DemoFixtures.DEMO_USER, "새벽", true, elapsed = 1500, isMe = true),
+            rosterRow("u-4", "호두", true, stale = true, elapsed = 3600)),
+        resting = listOf(rosterRow("u-3", "구름", false)),
+    )
+
+    /** 스토어마다 사람 줄 재료(상태 명단을 실을 때만). 없으면 줄은 누를 수 없고 상태 없이 한 줄(옛 기준 그림과 같은 길). */
+    private val personDeps = java.util.IdentityHashMap<RankingsStore, RankingsPersonDeps>()
+
+    private fun store(
+        board: RankingsBoard, people: Boolean = false, topName: String? = null, allTime: Boolean = false,
+        presence: ((String) -> NowTeamRoster?)? = null,
+    ): RankingsStore {
         lateinit var store: RankingsStore
         runTest {
             val scenario = when (board) {
@@ -138,6 +164,7 @@ class PhoneRankingsDesignDesktopTest {
             h.signIn()
             advanceUntilIdle()
             store = RankingsStore(h.context, h.storeScope, ScreenTestCollation)
+            if (presence != null) personDeps[store] = RankingsPersonDeps(MessagesStore(h.context, h.storeScope, ScreenTestCollation), presence = presence) {}
             if (allTime) store.select(MiniGameBoardScope.allTime)
             store.tabDidAppear()
             advanceUntilIdle()
@@ -165,8 +192,8 @@ class PhoneRankingsDesignDesktopTest {
 
     @Test fun leagueDark() = check("league", true) { store(RankingsBoard.league, topName = it) }
     @Test fun leagueLight() = check("league", false) { store(RankingsBoard.league, topName = it) }
-    @Test fun peopleDark() = check("people", true) { store(RankingsBoard.league, people = true, topName = it) }
-    @Test fun peopleLight() = check("people", false) { store(RankingsBoard.league, people = true, topName = it) }
+    @Test fun peopleDark() = check("people", true) { store(RankingsBoard.league, people = true, topName = it, presence = { roster }) }
+    @Test fun peopleLight() = check("people", false) { store(RankingsBoard.league, people = true, topName = it, presence = { roster }) }
     @Test fun tokensDark() = check("tokens", true) { store(RankingsBoard.tokens, topName = it) }
     @Test fun tokensLight() = check("tokens", false) { store(RankingsBoard.tokens, topName = it) }
     @Test fun miniGameDark() = check("minigame", true) { store(RankingsBoard.minigame, topName = it) }
@@ -330,6 +357,31 @@ class PhoneRankingsDesignDesktopTest {
         assertEquals(1, all.count { it.selected })
         val closed = PhoneScopeRules.rows(RankingsBoard.tokens, RankingsScope.group, groupsOpen = false, groups = listOf(a), chip = null)
         assertEquals(listOf(ScopeMenuKind.All, ScopeMenuKind.Mine), closed.map { it.kind }, "그룹 화면 문이 닫히면 그룹 줄 없음")
+    }
+
+    // 〔§1-6〕 없으면: 사람 줄에 근무 상태가 안 보이거나, 지금 탭이 다른 그룹 명단을 들고 있을 때 남의 그룹 상태를 이 그룹 사람에게 붙인다.
+    @Test
+    fun peopleRowsShowWorkStatusOnlyFromTheSameGroup() {
+        var asked: String? = null
+        val same = store(RankingsBoard.league, people = true, presence = { team -> asked = team; if (team == "team-1") roster else null })
+        runComposeUiTest {
+            setContent { scene(same, dark = true)() }
+            onNodeWithText("근무 중 · 1시간 20분째", useUnmergedTree = true).assertExists()
+            onNodeWithText(NowText.teamRosterResting, useUnmergedTree = true).assertExists()
+            onNodeWithText(NowText.connectionLost, useUnmergedTree = true).assertExists()
+            // 화면 읽기도 같은 사실(쉼표로).
+            onNode(hasContentDescription("1위, 라떼, 근무 중, 1시간 20분째", substring = true)).assertExists()
+            // 명단에 없는 사람(모카)은 상태 없이 한 줄.
+            onNode(hasContentDescription("5위, 모카, ", substring = true)).assertExists()
+            onAllNodes(hasContentDescription("5위, 모카, 근무", substring = true)).assertCountEquals(0)
+        }
+        assertEquals("team-1", asked, "고른 그룹 id 로 묻는다")
+        val other = store(RankingsBoard.league, people = true, presence = { null })
+        runComposeUiTest {
+            setContent { scene(other, dark = true)() }
+            onAllNodesWithText(NowText.teamRosterResting, useUnmergedTree = true).assertCountEquals(0)
+            onAllNodesWithText("근무 중 · 1시간 20분째", useUnmergedTree = true).assertCountEquals(0)
+        }
     }
 
     // 대표 상시 규칙(#r_HxsSbcUerv2o): 어둡게 · 밝게는 색만 다르다 — 같은 판의 글 · 말 차례가 두 모드에서 똑같다.

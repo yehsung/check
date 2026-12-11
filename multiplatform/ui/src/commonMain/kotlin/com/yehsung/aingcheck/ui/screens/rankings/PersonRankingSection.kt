@@ -8,6 +8,8 @@
 // [신고하고 차단]은 신고가 ok 일 때만 차단(MessagesStore.submitProfileReport), [차단]은 1:1 차단 확인 시트를 지난다.
 package com.yehsung.aingcheck.ui.screens.rankings
 
+import com.yehsung.aingcheck.core.stores.groups.GroupHomeRules
+import com.yehsung.aingcheck.core.stores.now.NowTeamRoster
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +88,16 @@ import kotlinx.coroutines.launch
  * [openConversation] 은 [메시지 보내기](그 사람과의 1:1 대화로 — 메시지 탭).
  * 〔다음 판 · 프로필 12-05〕 [profile] 이 있으면 줄을 누르면 옛 사람 시트 대신 프로필 시트가 열리고 **내 줄도 열린다**([내 프로필 고치기]).
  */
-class RankingsPersonDeps(val messages: MessagesStore, val profile: PersonProfileDeps? = null, val openConversation: (String) -> Unit)
+/**
+ * [presence] 〔새 디자인 3단계 §1-6〕 그 그룹의 지금 근무 명단(지금 탭이 같은 그룹을 받았을 때만 — 다르거나 모르면 null: 상태 줄 없이 한 줄).
+ * 서버를 따로 부르지 않는다(지금 탭 스토어가 이미 받은 값).
+ */
+class RankingsPersonDeps(
+    val messages: MessagesStore,
+    val profile: PersonProfileDeps? = null,
+    val presence: ((teamID: String) -> NowTeamRoster?)? = null,
+    val openConversation: (String) -> Unit,
+)
 
 object PersonSheetTags {
     fun row(userID: String): String = "rankings-person:$userID"
@@ -145,6 +156,8 @@ internal fun PersonRankingSection(
         }
         notice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(bottom = 8.dp).testTag(PersonSheetTags.NOTICE)) }
         val rows = if (team != null && people.teamID == team) people.ordered else emptyList()
+        // 〔§1-6〕 폰 사람 줄 상태('근무 중 · 1시간 20분째' · '쉬는 중') — 지금 탭 명단이 이 그룹일 때만.
+        val presence = if (phone && team != null) person?.presence?.invoke(team)?.let { r -> (r.working + r.resting).associateBy { it.id } } else null
         if (rows.isEmpty()) {
             EmptyCard(RankingsScreenRules.peopleEmpty(store)) { if (team != null) scope.launch { people.load(team) } }
         } else {
@@ -175,6 +188,7 @@ internal fun PersonRankingSection(
                         PhonePersonRow(
                             people.displayRank(index, row), name, row.person.userId, row.person.avatarUrl, row.person.character, row.weekSeconds ?: 0,
                             isMe, if (isMe) me else null,
+                            status = presence?.get(row.person.userId)?.let(GroupHomeRules::status),
                             dividerInset = phoneDivider(index, rows.lastIndex) { i -> RankingsScreenRules.isMe(rows[i].person.userId, store.myUserID) },
                             onClick = opens,
                             onClickLabel = if (profile != null && opens != null) PersonProfileText.openHint else null,

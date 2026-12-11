@@ -4,6 +4,10 @@
 // 맨 아래 상금 한 줄. Windows 플라이아웃은 RankingsScreen.kt 의 옛 조각 그대로(v1 동결). 글 · 판정은 RankingsText · RankingsScreenRules 그대로.
 package com.yehsung.aingcheck.ui.screens.rankings
 
+import androidx.compose.ui.graphics.compositeOver
+import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
+import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
+import com.yehsung.aingcheck.core.stores.groups.GroupRankStatusKind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -343,16 +347,41 @@ private fun PhoneLeagueSubtitle(entry: TeamLeaderboardEntry, now: SwiftDate) {
 internal fun phoneDivider(index: Int, lastIndex: Int, isMine: (Int) -> Boolean): Dp? =
     if (index == lastIndex || isMine(index) || isMine(index + 1)) null else RankRowDefaults.dividerInset
 
-/** 그룹을 고른 근무 판의 사람 줄(§1-6): 얼굴 40(사진 우선) · 이름 + '나' · 값 17/500. 막대 없음. */
+/**
+ * 그룹을 고른 근무 판의 사람 줄(§1-6): 얼굴 40(사진 우선 · 근무 점) · 이름 + '나' · 상태 13(근무 중 `working` '근무 중 · 1시간 20분째' /
+ * 끊김 `pending` / 쉬는 중 `label2` / 모르면 없음 — 한 줄) · 값 17/500. 막대 없음. 상태 글 · 점은 그룹 화면 순위(GroupInfoScreen)와 같은 규칙.
+ */
 @Composable
 internal fun PhonePersonRow(
     rank: Int, name: String, userID: String, avatarURL: String?, character: String?, seconds: Long, isMe: Boolean, me: RankingsMyFace?,
     dividerInset: Dp?, onClick: (() -> Unit)?, onClickLabel: String?, tag: String?,
+    status: Pair<String, GroupRankStatusKind>? = null,
 ) {
+    val c = AingTheme.colors
+    val presence = when (status?.second) {
+        GroupRankStatusKind.Working -> PresenceStatus.working
+        GroupRankStatusKind.Stale -> PresenceStatus.pending
+        else -> null
+    }
     KitRankRow(
         rank = rank, name = name,
-        description = RankingsText.peopleRowAccessibility(rank, name, seconds, isMe),
-        face = { RowFace(name, userID, avatarURL, RankRowDefaults.faceSize, me, characterHint = character) },
+        description = RankingsText.peopleRowAccessibility(rank, name, seconds, isMe, status?.first),
+        face = {
+            PersonAvatar(
+                name, userID, avatarURL, RankRowDefaults.faceSize, status = presence,
+                ringColor = if (isMe) c.mineHighlight.compositeOver(c.surface) else c.surface,
+                characterHint = if (me != null) me.characterId ?: DEFAULT_CHARACTER else character,
+            )
+        },
+        status = status?.let { (text, kind) ->
+            {
+                when (kind) {
+                    GroupRankStatusKind.Working -> RankStatus(text, c.working, dot = true)
+                    GroupRankStatusKind.Stale -> RankStatus(text, c.pending, dot = true)
+                    GroupRankStatusKind.Resting -> RankStatus(text, c.label2)
+                }
+            }
+        },
         modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
         value = RankingsText.peopleValue(seconds),
         isMine = isMe, mineLabel = if (isMe) RankingsText.meChip else null,

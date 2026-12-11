@@ -682,6 +682,7 @@ private struct GamesTetrisLiveRow: View {
 
     private var inline: some View {
         HStack(spacing: MobileTheme.space3) {
+            faces
             texts
             Spacer(minLength: 0)
             entry
@@ -690,15 +691,24 @@ private struct GamesTetrisLiveRow: View {
 
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 6) {
+            faces
             texts
             entry
         }
     }
 
+    /// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32 — 다른 게임 '지금 대결' 줄과 같은 꼴(옛 줄엔 얼굴이 없었다).
+    private var faces: some View {
+        GamesLiveFaces(a: GamesLiveFace(name: live.a.displayName, id: live.a.id, url: live.a.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.a.characterID),
+                       b: GamesLiveFace(name: live.b.displayName, id: live.b.id, url: live.b.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.b.characterID))
+    }
+
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(TetrisPhoneText.liveRow(live.a.displayName, live.b.displayName))
-                .font(MobileTheme.rowTitle)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .fixedSize(horizontal: false, vertical: true)
             GamesStakeLine(stake: live.stake.rawValue, prefix: TetrisPhoneText.stakeTitle)

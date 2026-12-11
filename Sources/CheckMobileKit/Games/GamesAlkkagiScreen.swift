@@ -196,9 +196,14 @@ struct GamesAlkkagiScreen: View {
         } else {
             ForEach(Array(matches.enumerated()), id: \.element.id) { offset, match in
                 GroupRow(divider: offset == matches.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 52) {
+                    // 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 줄엔 얼굴이 없었다).
+                    GamesLiveFaces(a: GamesLiveFace(name: match.black.displayName, id: match.black.id,
+                                                    url: match.black.avatarURL.flatMap(URL.init(string:)), characterID: match.black.characterID),
+                                   b: GamesLiveFace(name: match.white.displayName, id: match.white.id,
+                                                    url: match.white.avatarURL.flatMap(URL.init(string:)), characterID: match.white.characterID))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(AlkkagiPhoneText.liveLine(match))
-                            .font(MobileTheme.rowTitle)
+                            .font(MobileTheme.type15Strong)
                             .foregroundStyle(MobileTheme.label)
                             .lineLimit(1)
                         Text(AlkkagiPhoneText.liveDetail(match))
@@ -208,7 +213,7 @@ struct GamesAlkkagiScreen: View {
                     }
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: 8)
-                    AingButton(AlkkagiPhoneText.watch, systemImage: "eye", kind: .tinted, size: .sm) {
+                    AingButton(AlkkagiPhoneText.watch, systemImage: "eye", kind: .gray, size: .sm) {
                         alkkagi.watch(matchID: match.id)
                     }
                     .disabled(store.hasLiveAlkkagiMatch)

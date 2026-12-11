@@ -255,25 +255,18 @@ private struct GamesReversiLiveRow: View {
         }
     }
 
+    /// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 30 + "vs" 글자).
     private var faces: some View {
-        HStack(spacing: 8) {
-            PersonAvatar(name: live.a.displayName, colorSeed: live.a.id,
-                         url: live.a.avatarURL.flatMap(URL.init(string:)), userID: live.a.id, size: 30,
-                         characterHint: live.a.characterID)
-            Text("vs")
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label2)
-            PersonAvatar(name: live.b.displayName, colorSeed: live.b.id,
-                         url: live.b.avatarURL.flatMap(URL.init(string:)), userID: live.b.id, size: 30,
-                         characterHint: live.b.characterID)
-        }
-        .accessibilityHidden(true)
+        GamesLiveFaces(a: GamesLiveFace(name: live.a.displayName, id: live.a.id, url: live.a.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.a.characterID),
+                       b: GamesLiveFace(name: live.b.displayName, id: live.b.id, url: live.b.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.b.characterID))
     }
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(ReversiPhoneText.livePair(live))
-                .font(MobileTheme.rowTitle)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .fixedSize(horizontal: false, vertical: true)
             // 경과는 **잎 뷰 자리**에서만 센다(절 루트가 시계를 읽으면 1초마다 목록이 다시 그려진다).
@@ -312,7 +305,7 @@ private struct GamesReversiLiveRow: View {
         case .soon:
             caption(ReversiPhoneText.watchSoonCaption, voiceOver: ReversiNoticeText.unavailable)
         case .chip:
-            AingButton(ReversiPhoneText.watch, kind: .tinted, size: .sm) {
+            AingButton(ReversiPhoneText.watch, systemImage: "eye", kind: .gray, size: .sm) {
                 store.startWatching(matchID: live.id)
             }
             .fixedSize()

@@ -318,6 +318,37 @@ struct GamesStakeCell: View {
     }
 }
 
+/// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32 — 'A vs B' 는 옆 이름 줄이 말하므로 얼굴 사이 "vs" 글자는 없다.
+/// 뒤 얼굴이 앞 얼굴을 10 덮고, 카드 바탕 테 2 로 둘을 가른다. 보이스오버는 이름 줄만 읽는다(얼굴은 숨김).
+struct GamesLiveFace {
+    let name: String
+    let id: String
+    let url: URL?
+    let characterID: String?
+}
+
+struct GamesLiveFaces: View {
+    let a: GamesLiveFace
+    let b: GamesLiveFace
+
+    static let size: CGFloat = 32
+    static let overlap: CGFloat = 10
+
+    var body: some View {
+        HStack(spacing: -Self.overlap) {
+            face(a)
+            face(b)
+                .background(Circle().fill(MobileTheme.surface).padding(-2))
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func face(_ face: GamesLiveFace) -> some View {
+        PersonAvatar(name: face.name, colorSeed: face.id, url: face.url, userID: face.id, size: Self.size,
+                     characterHint: face.characterID)
+    }
+}
+
 package enum GamesLobbyText {
     package static func rubyAccessibility(_ balance: Int) -> String { "내 루비 \(balance)" }
 }

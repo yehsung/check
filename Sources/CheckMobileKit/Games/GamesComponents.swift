@@ -350,23 +350,16 @@ struct GamesLiveMatchRow: View {
         }
     }
 
+    /// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 30 + "vs" 글자).
     private var faces: some View {
-        HStack(spacing: 8) {
-            PersonAvatar(name: live.a.displayName, colorSeed: live.a.id, url: live.a.avatarLink, userID: live.a.id, size: 30,
-                         characterHint: live.a.characterID)
-            Text("vs")
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label2)
-            PersonAvatar(name: live.b.displayName, colorSeed: live.b.id, url: live.b.avatarLink, userID: live.b.id, size: 30,
-                         characterHint: live.b.characterID)
-        }
-        .accessibilityHidden(true)
+        GamesLiveFaces(a: GamesLiveFace(name: live.a.displayName, id: live.a.id, url: live.a.avatarLink, characterID: live.a.characterID),
+                       b: GamesLiveFace(name: live.b.displayName, id: live.b.id, url: live.b.avatarLink, characterID: live.b.characterID))
     }
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(GomokuPhoneText.livePair(live))
-                .font(MobileTheme.rowTitle)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .fixedSize(horizontal: false, vertical: true)
             TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -426,7 +419,7 @@ struct GamesLiveMatchRow: View {
                     // 보이스오버에는 온전한 문장으로 — 짧게 자른 것은 눈으로 보는 폭 때문이지 뜻을 줄인 게 아니다.
                     .accessibilityLabel(Text(GomokuNoticeText.watchUnavailable))
             } else {
-                AingButton(GomokuPhoneText.watchChip, kind: .tinted, size: .sm) {
+                AingButton(GomokuPhoneText.watchChip, systemImage: "eye", kind: .gray, size: .sm) {
                     gomoku.startWatching(matchID: live.id)
                 }
                 .fixedSize()

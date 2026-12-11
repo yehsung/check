@@ -501,8 +501,7 @@ struct NowStatusSection: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         if let card = store.myCard(now: now) {
-            NowStatusCard(card: card, streakDays: store.myStreakDays,
-                          onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
+            NowStatusCard(card: card, onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
         } else if store.teamLoadState == .failed || (store.isPersonalInGroupMode && store.personalWorkFetchedAt != nil) {
             // 〔1.0.20〕 개인: 내 근무를 물었는데 서버가 모른다(함수 없음) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
             // 시도는 끝났는데 모른다(오프라인 · 5xx) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
@@ -595,8 +594,6 @@ struct NowUnavailableRow: View {
 /// 첫 줄 근무 글 · 캐릭터는 무대 카드가 그린다. 근무 상태는 근무 글 색과 캐릭터 표정이 말한다(민트 근무 중 · 앰버 연결 끊김 · 회색 근무 안 함).
 struct NowStatusCard: View {
     let card: NowMyCard
-    /// 연속 근무일. nil 이면 칩이 없다(서버가 안 알려 줌).
-    let streakDays: Int?
     /// 목표 연필(nil = 세우지 않음 — group 모드 일반 그룹원 · 개인). 〔1.0.20〕
     let onEditGoal: (() -> Void)?
 
@@ -619,26 +616,8 @@ struct NowStatusCard: View {
         return card.isStale ? MobileTheme.pending : MobileTheme.working
     }
 
-    /// 큰 타이머 줄. 칩은 그 오른쪽 빈자리에 선다 — 타이머보다 낮아 카드 높이를 1pt 도 안 더한다. 큰 글자에서 한 줄에 안 들어가면
-    /// 그때만 아래로 내린다(타이머가 칩 때문에 줄어들지 않는다).
-    @ViewBuilder
-    private var timerLine: some View {
-        if let streakDays {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 8) {
-                    timer
-                    Spacer(minLength: 0)
-                    NowStreakChip(days: streakDays)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    timer
-                    NowStreakChip(days: streakDays)
-                }
-            }
-        } else {
-            timer
-        }
-    }
+    /// 큰 타이머 줄 — 타이머 혼자다. 〔B2 · 동작 바뀜〕 연속 근무 칩은 나 탭 '이번 주 근무' 카드의 작은 알약으로 옮겼다(안드로이드 1ac47b0b 와 같다).
+    private var timerLine: some View { timer }
 
     private var timer: some View {
         Text(NowFormat.clock(card.todaySeconds))
@@ -724,31 +703,6 @@ struct NowStatusCard: View {
             .monospacedDigit()
             .foregroundStyle(MobileTheme.accent)
             .fixedSize()
-    }
-}
-
-/// 연속 근무 칩(맥 `HeaderStreakChipLabel` 과 같은 문장 · 같은 기호). 0일도 그린다(사용자 예시가 "연속 0일 근무!"다).
-/// 불꽃만 빨강이다 — 앰버(`pending`)는 같은 카드에서 '연결 끊김'을 말한다.
-private struct NowStreakChip: View {
-    let days: Int
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: HeaderStreakCopy.icon)
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(MobileTheme.danger)
-            Text(HeaderStreakCopy.text(days))
-                .font(.caption.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(MobileTheme.label2)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 8)
-        .frame(minHeight: 22)
-        .background(Capsule().fill(MobileTheme.fill))
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(HeaderStreakCopy.accessibilityLabel(days)))
     }
 }
 

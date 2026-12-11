@@ -131,7 +131,7 @@ extension MeStore {
             + eventMissionClaimableCount
     }
 
-    /// 지금 연속 근무일(지금 탭 칩). nil 이면 칩을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다.
+    /// 지금 연속 근무일(나 탭 '이번 주 근무' 카드의 작은 알약 — B2, 예전엔 지금 탭 칩). nil 이면 알약을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다.
     package var streakDays: Int? {
         guard achievementsAvailable, context.session.isSignedIn else { return nil }
         return achievements?.streakDays

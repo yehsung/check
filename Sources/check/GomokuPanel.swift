@@ -1783,7 +1783,8 @@ private struct GomokuSpeechBubble: View {
     var body: some View {
         Text(text)
             .font(.callout.weight(.medium))
-            .foregroundStyle(isMine ? Color.white : CheckTheme.primaryText)
+            // 라벤더로 채운 내 말풍선 위 글은 잉크(onAccent) — 흰 글은 라벤더 위에서 안 읽힌다(0.4.7).
+            .foregroundStyle(isMine ? CheckTheme.onAccent : CheckTheme.primaryText)
             .lineLimit(2)
             .truncationMode(.tail)
             .multilineTextAlignment(.leading)
@@ -2278,7 +2279,7 @@ private struct GomokuChatComposer: View {
                     Text(GomokuText.chatSend)
                         .font(.caption.weight(.bold))
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(CheckTheme.onAccent)
                 .frame(width: Self.sendWidth, height: 32)
                 .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(CheckTheme.accent.opacity(canSendNow ? 1 : 0.35)))
@@ -3507,7 +3508,7 @@ struct GomokuInviteBanner: View {
                 Button(action: onAccept) {
                     Text(GomokuText.accept)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(CheckTheme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
@@ -3780,7 +3781,8 @@ private struct GomokuActionButton: View {
                     .font(height >= 38 ? .callout.weight(.bold) : .caption.weight(.bold))
                     .lineLimit(1)
             }
-            .foregroundStyle(style == .filled ? Color.white : tint)
+            // 라벤더로 채운 단추의 글은 잉크(onAccent) — 위험 빨강 같은 다른 채움은 흰 글 그대로(0.4.7).
+            .foregroundStyle(style == .filled ? (tint == CheckTheme.accent ? CheckTheme.onAccent : Color.white) : tint)
             .padding(.horizontal, 14)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: height)

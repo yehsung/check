@@ -353,6 +353,7 @@ import Testing
                 id != Self.gold && !CharacterCatalog.isRainbowAing(id) && !CharacterCatalog.isGiftOnlyBuiltIn(id) && !CharacterCatalog.isShardOnlyBuiltIn(id)
                     && !CharacterCatalog.isRubyAing(id)   // v0.3.78 루비도 서버 목록에 있을 때만 선다(V0378RubyCoreTests)
                     && !CharacterCatalog.isMissionRewardBuiltIn(id)    // v0.3.81 개발 아잉이 · 순록 아잉이(미션 보상)도 같다(V0381DevAingCoreTests · ReindeerAingShopTests)
+                    && RemoteArtCharacters.entry(id) == nil    // 맥 0.4.6 눈사람 아잉이(원격 그림)는 서버 행 · 보유 · 착용일 때만 선다(SnowmanAingMacTests)
             }
             #expect(!ids.contains(CharacterCatalog.hwooAingID), "\(server): 서버가 안 낸 흑우가 고르기에 섰다 \(ids)")
             #expect(!ids.contains(CharacterCatalog.rubyAingID), "\(server): 서버가 안 낸 루비가 고르기에 섰다 \(ids)")

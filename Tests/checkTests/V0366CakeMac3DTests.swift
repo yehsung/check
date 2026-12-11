@@ -541,9 +541,11 @@ import Testing
         // v0.3.77: 빼빼로 그림까지 실리면 6(누적 — 6 의 기준선은 V0377PeperoCoreTests).
         let expected = V0377PeperoCoreTests.expectedMacProtocolFromIsulOn
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == expected)
+        // 맥 0.4.6: 스토어 번호는 번들 실재 + 원격 그림 선언(눈사람 아잉이)이라 번들만의 번호와 따로 잰다(V0377PeperoCoreTests).
+        let storeExpected = V0377PeperoCoreTests.expectedMacStoreProtocol
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
         let store = V0317ShopTests.plainStore()
-        #expect(store.shopProtocolVersion == expected && store.shopProtocolVersion >= ShopWire.cakeProtocol && store.supportsCakeGift)
+        #expect(store.shopProtocolVersion == storeExpected && store.shopProtocolVersion >= ShopWire.cakeProtocol && store.supportsCakeGift)
         for kind in CakeAingFinish.Kind.allCases {
             #expect(CakeAingFinish.isDrawable(kind))
             #expect(CakeAingFinish.requiredResourceNames(kind) == ["\(kind.characterID)-neutral", "\(kind.characterID)-negative", "aing_rainbow-shade"])

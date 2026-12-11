@@ -137,6 +137,8 @@ private func avFetches(_ host: String) -> Int {
         let reindeerPortraits = ReindeerAingCoreTests.macReindeerPortraitsInSourceTree ? 1 : 0
         #expect(AppUserAvatarArt.knownIDs.count == 7 + (goldPortraits ? 1 : 0) + (rainbowPortraits ? 1 : 0) + cakePortraits + isulPortraits
                     + peperoPortraits + hwooPortraits + rubyPortraits + devPortraits + busanPortraits + seoulPortraits + santaPortraits + reindeerPortraits
+                    // 맥 0.4.6: 원격 그림 캐릭터(눈사람 아잉이)는 초상을 묻지 않고 늘 안다(`AppUserAvatarArt.knownIDs` — 받아 둔 초상 또는 아잉 초상).
+                    + RemoteArtCharacters.ids.count
                     && AppUserAvatarArt.knownIDs.contains("aing"),
                 Comment(rawValue: "아는 캐릭터 \(AppUserAvatarArt.knownIDs) · 금 초상 \(goldPortraits) · 무지개 초상 \(rainbowPortraits)"))
         // 로봇(2026-10-05)은 **폴더만 넣어** 들어온 일곱 번째다 — 카탈로그가 번들 폴더를 실제로 훑는다는 증거다.

@@ -339,7 +339,9 @@ struct V0336FaceScaleTests {
         let seoul = RegionAingCoreTests.macSeoulPortraitsInSourceTree ? 1 : 0
         let santa = SantaAingCoreTests.macSantaPortraitsInSourceTree ? 1 : 0
         let reindeer = ReindeerAingCoreTests.macReindeerPortraitsInSourceTree ? 1 : 0
-        #expect(widths.count == 9 + cakes + isul + pepero + hwoo + ruby + dev + busan + seoul + santa + reindeer, "\(widths.count) 종만 쟀다")
+        // 맥 0.4.6: 원격 그림 캐릭터(눈사람 아잉이)도 knownIDs 에 늘 든다 — 초상은 받아 둔 것 또는 아잉 초상이라 같은 상한 안이다.
+        let remote = RemoteArtCharacters.ids.count
+        #expect(widths.count == 9 + cakes + isul + pepero + hwoo + ruby + dev + busan + seoul + santa + reindeer + remote, "\(widths.count) 종만 쟀다")
         let values = widths.map(\.1)
         let lo = try #require(values.min()), hi = try #require(values.max())
         #expect(hi / lo < 1.30, "얼굴 폭이 \(hi / lo) 배 갈렸다 — \(widths)")
@@ -356,7 +358,8 @@ struct V0336FaceScaleTests {
             #expect(CGFloat(art.width) == size.width && CGFloat(art.height) == size.height,
                     "\(id) 표는 \(size) 인데 실제는 \(art.width)×\(art.height) 다")
         }
-        #expect(Set(V0336PortraitBoxTests.artSizes.map(\.id)) == Set(AppUserAvatarArt.knownIDs))
+        // 맥 0.4.6: 원격 그림 캐릭터(눈사람 아잉이)는 번들 그림이 없어 표에 없다(초상은 Storage 에서 받거나 아잉 초상).
+        #expect(Set(V0336PortraitBoxTests.artSizes.map(\.id)) == Set(AppUserAvatarArt.knownIDs).subtracting(RemoteArtCharacters.ids))
     }
 
     /// 크기 편차의 **뿌리**: 상자 높이는 여섯이 지름 대비 거의 같아야 한다(아잉만 가로 상한에 걸려 조금 작다).

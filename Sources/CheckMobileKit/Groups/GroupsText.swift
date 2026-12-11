@@ -352,6 +352,8 @@ package enum GroupsText {
 
     // 순위 탭(B안 ⑦ · 명세 12)
     package static let rankingsAllChip = "전체"
+    /// 〔B11d〕 순위 탭 머리 범위 메뉴의 보이스오버 이름(값 = 고른 범위 이름).
+    package static let rankingScopeLabel = "순위 범위"
     /// 그룹 모드 세그먼트 첫 칸(켜는 날 전은 지금처럼 '팀 리그').
     package static let workSegment = "근무"
     package static let leagueTitle = "그룹 리그"

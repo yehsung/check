@@ -595,7 +595,8 @@ struct V1024GroupPhotoEditTests {
         #expect(now.contains("GroupBadgeIcon(name:badgeName,url:badgeURL,size:16,outlined:true).accessibilityHidden(true)"))
         #expect(now.contains("ifoutlined{RoundedRectangle(cornerRadius:size*0.28,style:.continuous).strokeBorder(Color.black.opacity(0.10),lineWidth:1)"))
         let ranking = try code("Sources/CheckMobileKit/Groups/GroupRankingViews.swift")
-        #expect(ranking.contains("badgeName:item.name,badgeURL:item.photoURL"))
+        // 〔B11d〕 칩 줄이 머리 '전체 ▾' 메뉴로 접혔다 — 고른 그룹 이름 앞 16pt 표지는 메뉴 알약에 선다.
+        #expect(ranking.contains("GroupBadgeIcon(name:picked.name,url:picked.photoURL,size:16,outlined:true).accessibilityHidden(true)"))
         #expect(!ranking.contains("GroupChip(title:GroupsText.rankingsAllChip,count:nil,isSelected:isSelected,systemImage:\"globe\",badgeName"))
         for needle in ["GroupsRules.leagueReport(", "GroupsText.reportPhotoFlag", ".groupPhoto(groupID:row.id)"] {
             #expect(ranking.contains(needle), "\(needle)")

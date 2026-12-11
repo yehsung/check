@@ -4,70 +4,53 @@ import SwiftUI
 // 순위 탭 그룹 모드(1.0.20 B안 그림 ⑦ · 명세 12). 켜는 날 전(`GroupsStore.isVisible == false`)에는 하나도 그려지지 않는다 —
 // 순위 탭은 지금 모습(팀 리그 · AI 토큰 · 미니게임) 그대로다. 줄·메달·주 넘기기는 순위 탭 공용 부품을 그대로 쓴다.
 
-/// 순위 탭 맨 위 칩 줄: [🌐 전체] [소마 15기] [주말 스터디]. 지금 탭과 같은 칩 · 그룹이 넷 이상이면 이름 한 줄 펼침 메뉴(보완 (6)).
-/// 그룹이 0개면 [전체] 하나.
-struct GroupRankingChipBar: View {
+/// 〔B11d · 동작 바뀜 — 대표 #d_9hEwOpsxynWy · behavior-1208 B11d〕 순위 범위 = 탭 머리 오른쪽 한 줄 '전체 ▾' 메뉴(SCREENS §4 머리 + 범위).
+/// 예전 칩 줄([🌐 전체] [소마 15기] [주말 스터디] — 넷 이상이면 펼침 메뉴)을 한 자리로 접었다. 메뉴 = 전체 · 내 그룹들(그룹 목록 차례 그대로).
+/// 고른 값 저장(`rankingScope`)과 고르기 길(`selectRankingAll` · `selectRankingGroup`)은 그대로다. 알약은 머리 알약(C11 `HeaderPill` 44)과 같은 면.
+struct GroupRankingScopeMenu: View {
     let groups: GroupsStore
 
     var body: some View {
         let scope = groups.rankingScope
-        Group {
-            if GroupsRules.usesMenu(chipCount: groups.items.count) {
-                menu(scope: scope)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        allChip(isSelected: scope == .all)
-                        ForEach(groups.items) { item in
-                            GroupChip(title: item.name, count: nil, isSelected: scope == .group(item.id), badgeName: item.name, badgeURL: item.photoURL) {
-                                groups.selectRankingGroup(item.id)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, MobileTheme.sideMargin)
-                }
-                .padding(.horizontal, -MobileTheme.sideMargin)
+        let picked = scope.groupID.flatMap { id in groups.items.first { $0.id == id } }
+        let title = picked?.name ?? GroupsText.rankingsAllChip
+        Menu {
+            Button { groups.selectRankingAll() } label: {
+                Label(GroupsText.rankingsAllChip, systemImage: scope == .all ? "checkmark" : "globe")
             }
-        }
-    }
-
-    private func allChip(isSelected: Bool) -> some View {
-        GroupChip(title: GroupsText.rankingsAllChip, count: nil, isSelected: isSelected, systemImage: "globe") {
-            groups.selectRankingAll()
-        }
-    }
-
-    private func menu(scope: GroupRankingScope) -> some View {
-        HStack(spacing: 8) {
-            allChip(isSelected: scope == .all)
-            Menu {
-                ForEach(groups.items) { item in
-                    Button {
-                        groups.selectRankingGroup(item.id)
-                    } label: {
-                        if scope == .group(item.id) { Label(item.name, systemImage: "checkmark") } else { Text(item.name) }
-                    }
+            if !groups.items.isEmpty { Divider() }
+            ForEach(groups.items) { item in
+                Button { groups.selectRankingGroup(item.id) } label: {
+                    if scope == .group(item.id) { Label(item.name, systemImage: "checkmark") } else { Text(item.name) }
                 }
-            } label: {
-                let picked = scope.groupID.flatMap { id in groups.items.first { $0.id == id } }
-                let name = picked?.name
-                HStack(spacing: 6) {
-                    // 〔1.0.24 · 그룹 사진 B1-5 · 계약 §8-5-5〕 고른 그룹 이름 앞 16pt 표지(작은 칩과 같은 모양 · 읽는 말은 이름 글자가 맡는다).
-                    if let picked {
-                        GroupBadgeIcon(name: picked.name, url: picked.photoURL, size: 16, outlined: true).accessibilityHidden(true)
-                    }
-                    Text(name ?? GroupsText.menuTitle(count: groups.items.count))
-                        .font(.subheadline.weight(name == nil ? .regular : .semibold))
-                        .lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(name == nil ? MobileTheme.label : MobileTheme.onAccentFill)
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Capsule().fill(name == nil ? MobileTheme.surface : MobileTheme.accentFill))
-                .overlay(Capsule().strokeBorder(name == nil ? MobileTheme.separator : Color.clear, lineWidth: 0.5))
             }
+        } label: {
+            HStack(spacing: 6) {
+                // 〔1.0.24 · 그룹 사진 B1-5 · 계약 §8-5-5〕 고른 그룹 이름 앞 16pt 표지(읽는 말은 이름 글자가 맡는다). 전체면 지구 기호.
+                if let picked {
+                    GroupBadgeIcon(name: picked.name, url: picked.photoURL, size: 16, outlined: true).accessibilityHidden(true)
+                } else {
+                    Image(systemName: "globe").font(.system(size: 15, weight: .medium)).foregroundStyle(MobileTheme.label2)
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(MobileTheme.type15Strong)
+                    .foregroundStyle(MobileTheme.label)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(MobileTheme.label2)
+                    .accessibilityHidden(true)
+            }
+            .padding(.leading, 12)
+            .padding(.trailing, 14)
+            .frame(minHeight: AingButtonMetrics.minimumTarget)
+            .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
+            .contentShape(Capsule())
         }
+        .accessibilityLabel(Text(GroupsText.rankingScopeLabel))
+        .accessibilityValue(Text(title))
     }
 }
 

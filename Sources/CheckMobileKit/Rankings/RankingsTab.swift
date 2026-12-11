@@ -10,22 +10,21 @@ struct RankingsTab: View {
 
     var body: some View {
         let router = store.context.router
-        // 1.0.20 B안 ⑦: 그룹 문(`groups_ui`)이 열렸을 때만 맨 위 [전체 | 내 그룹] 칩과 그룹 판을 그린다. 닫혀 있으면 지금 모습 그대로.
+        // 1.0.20 B안 ⑦: 그룹 문(`groups_ui`)이 열렸을 때만 범위 메뉴(머리 오른쪽 '전체 ▾' — B11d)와 그룹 판을 그린다. 닫혀 있으면 지금 모습 그대로.
         let groups = store.context.links.groups.flatMap { $0.isVisible ? $0 : nil }
         NavigationStack(path: router.pathBinding(for: .rankings)) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         // 〔새 디자인 3단계 · SCREENS §4 · C11 길 (가)〕 탭 머리 '순위'(막대 숨김) · 아래 한 줄 판 기간.
-                        ScreenHeader(AingTab.rankings.title)
-                            .padding(.horizontal, -MobileTheme.sideMargin)
-                        RankingsBoardSubtitle(text: store.boardSubtitle)
-                        if let groups {
-                            GroupRankingChipBar(groups: groups)
-                                .padding(.top, 12)
+                        // 〔B11d〕 그룹 문이 열렸으면 머리 오른쪽 한 줄 '전체 ▾'(예전 칩 줄을 접었다).
+                        ScreenHeader(AingTab.rankings.title) {
+                            if let groups { GroupRankingScopeMenu(groups: groups) }
                         }
+                        .padding(.horizontal, -MobileTheme.sideMargin)
+                        RankingsBoardSubtitle(text: store.boardSubtitle)
                         boardPicker(groupMode: groups != nil)
-                            .padding(.top, groups == nil ? 14 : 10)
+                            .padding(.top, 14)
                         switch store.board {
                         case .league:
                             if let groups {

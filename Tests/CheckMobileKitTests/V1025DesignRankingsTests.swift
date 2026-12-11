@@ -43,4 +43,19 @@ struct V1025DesignRankingsTests {
         let group = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupRankingViews.swift")
         #expect(group.contains("AingButton(GroupsText.optInButton, kind: .filled, size: .lg, fillsWidth: true, action: onOptIn)"))
     }
+
+    @Test("B11d 동작: 순위 범위 = 머리 오른쪽 한 줄 '전체 ▾' 메뉴(전체 · 내 그룹들) — 칩 줄 없음 · 고르기 길 · 저장값 그대로")
+    func scopeMenuInHeader() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
+        #expect(tab.contains("if let groups { GroupRankingScopeMenu(groups: groups) }"), "범위 메뉴가 머리 오른쪽에 없다")
+        #expect(!tab.contains("GroupRankingChipBar"), "옛 칩 줄이 남았다")
+        let group = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupRankingViews.swift")
+        let menu = try GamesChessSpectateTests.block(of: "struct GroupRankingScopeMenu: View", in: group)
+        #expect(menu.contains("let scope = groups.rankingScope"), "고른 값을 저장값에서 읽지 않는다")
+        #expect(menu.contains("Button { groups.selectRankingAll() }") && menu.contains("Button { groups.selectRankingGroup(item.id) }"),
+                "메뉴가 예전 칩과 같은 고르기 길을 안 쓴다")
+        #expect(menu.contains("ForEach(groups.items)"), "내 그룹 차례가 그룹 목록과 다르다")
+        #expect(menu.contains(".accessibilityLabel(Text(GroupsText.rankingScopeLabel))") && menu.contains(".accessibilityValue(Text(title))"))
+        #expect(!group.contains("struct GroupRankingChipBar"))
+    }
 }

@@ -518,6 +518,8 @@ private fun NavGraphBuilder.gamesGraph(
             myUserID = p.session.userID,
             meName = p.me.displayName,
             onBack = { nav.popBackStack() },
+            // 결과 덮개의 내 캐릭터 — 오목 · 체스와 같은 착용값(BoardGameMeRule).
+            meCharacterID = app.boardGameMe().characterID,
         )
     }
     shellScreen<Dest.Rummy> {

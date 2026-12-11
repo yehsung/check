@@ -108,6 +108,14 @@ import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.PortraitSubject
 import com.yehsung.aingcheck.ui.games.gomoku.boardSeatCharacter
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
 
 /** 판 구동기가 아직 없을 때(시드를 받기 전) 그릴 빈 판 — 맥 창과 같은 자리표시다. */
 private val placeholderGame: TetrisGame by lazy { TetrisGame(0uL) }
@@ -117,9 +125,11 @@ private val placeholderGame: TetrisGame by lazy { TetrisGame(0uL) }
 internal fun GamesPortrait(
     characterID: String?, mood: CharacterMood, size: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier,
     userID: String? = null, subject: String = PortraitSubject.OPPONENT,
+    /** 〔새 디자인 4단계 · 결과 덮개〕 표정만 따로(짐 = 시무룩) — 기본은 [mood] 의 표정. */
+    expression: CharacterExpression? = null,
 ) {
     val id = boardSeatCharacter(LocalAppUserCharacters.current, userID, characterID)
-    CharacterPortrait(rememberPortraitArt(id, mood.expression), mood, size, modifier, subject = subject)
+    CharacterPortrait(rememberPortraitArt(id, expression ?: mood.expression), mood, size, modifier, subject = subject)
 }
 
 /**
@@ -136,6 +146,8 @@ fun GamesTetrisDuelMatchView(
     reduceMotion: Boolean,
     meName: String?,
     modifier: Modifier = Modifier,
+    /** 결과 덮개의 내 캐릭터(폰 — 게임 탭이 이미 아는 착용값). 모르면 아잉. */
+    meCharacterID: String? = null,
 ) {
     val tetris = store.tetris
     val match = tetris.match ?: return
@@ -162,6 +174,9 @@ fun GamesTetrisDuelMatchView(
         confirmsResign = false
         touch.reset()
     }
+    val phone = LocalGamesPhoneDesign.current
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 펼친다.
+    var resultFolded by remember(match.id) { mutableStateOf(false) }
     val colors = AingTheme.colors
     // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](띠 끝 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
     val duelSafety = remember { com.yehsung.aingcheck.ui.games.duel.DuelSafetyState() }
@@ -175,11 +190,38 @@ fun GamesTetrisDuelMatchView(
     ) {
         TopStrip(tetris, chrome, safetyMenu = duelSafetyMenu) { confirmsResign = true }
         OpponentRow(tetris, match, chrome)
-        BoardBox(tetris, chrome, touch, refreshHz, reduceMotion, Modifier.weight(1f).fillMaxWidth())
+        BoardBox(tetris, chrome, touch, refreshHz, reduceMotion, Modifier.weight(1f).fillMaxWidth()) {
+            // 〔B14 · 폰〕 결과는 판 위 덮개(판 접근성 요소 **바깥** — 판 크기 상자). 제목 · 까닭 · 루비는 GamesTetrisDuelChrome.Result 그대로
+            // (판돈 없는 판은 루비 칸 없음 — DU-04).
+            val result = chrome.result
+            if (phone && result != null) {
+                val tone = when {
+                    result.isDraw -> GamesResultTone.Draw
+                    result.tone == GamesTetrisDuelTone.good -> GamesResultTone.Won
+                    result.tone == GamesTetrisDuelTone.bad -> GamesResultTone.Lost
+                    else -> GamesResultTone.Draw
+                }
+                GamesResultOverlay(
+                    title = result.title, tone = tone, reason = result.reason.ifEmpty { null },
+                    ruby = if (chrome.stake > 0) result.rubyDelta.toLong() to result.rubyDeltaText else null,
+                    folded = resultFolded, onFoldedChange = { resultFolded = it }, modifier = Modifier.matchParentSize(),
+                    portrait = {
+                        GamesPortrait(meCharacterID, CharacterMood.Plain, GamesResultMetrics.portrait, subject = PortraitSubject.MINE,
+                            expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+                    },
+                )
+            }
+        }
         if (chrome.showsLeaveWarning) WarningRow(chrome, meName)
         chrome.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.fillMaxWidth()) }
         val result = chrome.result
-        if (result != null) ResultCard(result, stakeFree = chrome.stake <= 0) { tetris.backToLobby() } else Controls(tetris, chrome)
+        if (result != null) {
+            // 〔B14 · 폰〕 조작 줄 자리(화면 아래)에 [로비로] 50 — 1:1 테트리스에는 '다시 하기'가 없다(옛 결과 카드와 같다).
+            if (phone) GamesResultActions(againTitle = null, lobbyTitle = TetrisPhoneText.backToLobby, onLobby = { tetris.backToLobby() })
+            else ResultCard(result, stakeFree = chrome.stake <= 0) { tetris.backToLobby() }
+        } else {
+            Controls(tetris, chrome)
+        }
     }
     // 확인은 **불투명 대화상자**로 — 기권만 확인을 받는다(판돈을 잃는다). 조작 버튼에는 확인을 넣지 않는다(계약 ⑥).
     if (confirmsResign) {
@@ -237,7 +279,10 @@ private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, saf
 }
 
 @Composable
-private fun stripText() = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM)
+private fun stripText() =
+    // 〔새 디자인 4단계〕 폰 머리 칩 글자 = type13 600(Windows 창은 옛 글꼴).
+    if (LocalGamesPhoneDesign.current) AingType.type13Strong.copy(fontFeatureSettings = TNUM)
+    else MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM)
 
 @Composable
 private fun StripChip(tint: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
@@ -272,6 +317,7 @@ private fun ElapsedLeaf(tetris: TetrisDuelStore, stage: GamesTetrisDuelChrome.St
 @Composable
 private fun OpponentRow(tetris: TetrisDuelStore, match: TetrisDuelMatchState, chrome: GamesTetrisDuelChrome) {
     val colors = AingTheme.colors
+    val phone = LocalGamesPhoneDesign.current
     val (_, miniHeight) = TetrisMiniBoardLayout.boardSize(GamesTetrisDuelChrome.miniBoardCell)
     Row(Modifier.fillMaxWidth().heightIn(min = miniHeight.dp), horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
         Box(contentAlignment = Alignment.Center) {
@@ -280,13 +326,16 @@ private fun OpponentRow(tetris: TetrisDuelStore, match: TetrisDuelMatchState, ch
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AingDimens.space1)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                GamesPortrait(match.opponent.characterID, if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off, 26.dp, userID = match.opponent.id)
-                Text(chrome.opponentName, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // 〔새 디자인 4단계 · 폰〕 얼굴 26 → 32 · 이름 type15 600.
+                GamesPortrait(match.opponent.characterID, if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off,
+                    if (phone) GamesPlayerBandMetrics.face else 26.dp, userID = match.opponent.id)
+                Text(chrome.opponentName, style = if (phone) AingType.type15Strong else rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             PresenceLeaf(tetris, match.opponentBoard, chrome.stage)
             Spacer(Modifier.weight(1f, fill = false))
             Stat(TetrisPhoneText.linesTitle, chrome.opponentLines, colors.label)
-            Stat(TetrisPhoneText.attackTitle, chrome.opponentAttack, colors.working)
+            // 〔U-04 · 폰〕 '보낸 공격' 숫자 accent — 초록은 '근무 중'만.
+            Stat(TetrisPhoneText.attackTitle, chrome.opponentAttack, if (phone) colors.accent else colors.working)
             Stat(TetrisPhoneText.incomingLinesTitle, chrome.opponentPending, if (chrome.opponentPending > 0) colors.danger else colors.label2)
         }
     }
@@ -350,6 +399,7 @@ private fun BoardBox(
     refreshHz: Int,
     reduceMotion: Boolean,
     modifier: Modifier,
+    cover: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
 ) {
     val density = LocalDensity.current.density
     var frame by remember { mutableIntStateOf(0) }
@@ -410,6 +460,12 @@ private fun BoardBox(
             GamesTetrisDuelCanvas(game, reduceMotion, Modifier.fillMaxSize(), frame)
             if (chrome.showsBoardOverlay) BoardOverlay(tetris, chrome, frame)
         }
+        // 판과 같은 크기 상자(같은 aspect-fit) — 판 접근성 요소의 형제라 덮개 글 · 접기 단추가 읽힌다.
+        Box(
+            // wrapContentSize 를 붙이면 최소 크기가 0 으로 풀려 덮개만 든 상자가 0×0 이 된다 — 판과 같은 고정 크기 그대로 둔다.
+            Modifier.aspectRatio((TetrisLayout.logicalSize.width / TetrisLayout.logicalSize.height).toFloat(), matchHeightConstraintsFirst = true),
+            content = cover,
+        )
     }
 }
 
@@ -450,7 +506,8 @@ private fun BoardOverlay(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome,
                 icon = "exclamationmark.triangle.fill", tint = colors.danger, scale = 0.9f,
             )
             // 결과는 **아래 카드**가 말한다(판은 그대로 보인다 — 마지막 판이 눈에 남아야 한다). 여기는 판을 어둡게만 덮는다.
-            GamesTetrisDuelChrome.Stage.finished -> Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            // 〔B14 · 폰〕 결과는 판 위 덮개가 말한다 — 접으면 마지막 판이 그대로 보여야 하므로 어둡게 덮지 않는다(Windows 창은 옛 어둡게 덮기).
+            GamesTetrisDuelChrome.Stage.finished -> if (!LocalGamesPhoneDesign.current) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
         }
     }
 }

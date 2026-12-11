@@ -132,6 +132,8 @@ fun GamesTetrisDuelScreen(
     reduceMotion: Boolean = false,
     meName: String? = null,
     now: () -> SwiftDate = { store.tetris.clock() },
+    /** 결과 덮개의 내 캐릭터(폰 조립만 넣는다 — 새 서버 호출 없음). */
+    meCharacterID: String? = null,
 ) {
     DisposableEffect(store) {
         store.tetrisScreenDidAppear()
@@ -175,7 +177,7 @@ fun GamesTetrisDuelScreen(
             }
             else ->
                 // 준비·카운트다운·판·결과는 한 화면이 맡는다. phase != lobby 는 **판을 들고 있다는 뜻**이다(코어가 match 에서만 단계를 낸다).
-                GamesTetrisDuelMatchView(store, refreshHz, appActive, reduceMotion, meName, Modifier.fillMaxSize().testTag(TetrisDuelTags.MATCH))
+                GamesTetrisDuelMatchView(store, refreshHz, appActive, reduceMotion, meName, Modifier.fillMaxSize().testTag(TetrisDuelTags.MATCH), meCharacterID = meCharacterID)
         }
     }
     stakeTarget?.let { target -> GamesTetrisStakeSheet(store, target, onDismiss = { stakeTarget = null }) }

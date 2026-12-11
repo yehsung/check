@@ -24,6 +24,7 @@ fun TetrisDuelRoute(
     meName: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    meCharacterID: String? = null,
 ) {
     val foreground by lifecycle.isForeground.collectAsStateWithLifecycle()
     GamesTetrisDuelScreen(
@@ -35,5 +36,6 @@ fun TetrisDuelRoute(
         appActive = foreground,
         reduceMotion = rememberReduceMotion(),
         meName = meName,
+        meCharacterID = meCharacterID,
     )
 }

@@ -214,6 +214,11 @@ class NowScreenSnapshotTest {
             ?: return 404 to """{"code":"PGRST202","message":"Could not find the function public.$key"}"""
         val parsed = runCatching { Json.parseToJsonElement(hit.text) }.getOrNull()
         if (parsed is JsonObject && parsed["__status"] != null) return (parsed["__status"]!!.jsonPrimitive.intOrNull ?: 500) to (parsed["__body"]?.toString() ?: "{}")
+        // 〔B1〕 아무도 근무하지 않는 장면: 다른 그룹 사람(사람 목록 is_working)도 끈다.
+        if (key == "rpc.app_user_directory" && allOffWork) {
+            val rows = requireNotNull(parsed as? JsonArray).map { row -> JsonObject(row.jsonObject + ("is_working" to JsonPrimitive(false))) }
+            return 200 to JsonArray(rows).toString()
+        }
         if (key == "rpc.app_user_directory" && focusIDs.isNotEmpty()) {
             val rows = requireNotNull(parsed as? JsonArray).map { row ->
                 val o = row.jsonObject
@@ -466,7 +471,8 @@ class NowScreenSnapshotTest {
             waitForIdle()
             onAllNodes(hasScrollAction()).filterToOne(hasAnyDescendant(hasTestTag(NowTags.TEAM_ROSTER_ENTRY))).performScrollToNode(hasTestTag(NowTags.TEAM_ROSTER_ENTRY))
             onNodeWithTag(NowTags.TEAM_ROSTER_ENTRY).assertIsDisplayed()
-            onNodeWithText(NowText.teamRosterSeeAll, useUnmergedTree = true).assertIsDisplayed()
+            // 〔B1〕 입구 = 머리 오른쪽 'n명 ›'.
+            onNodeWithText(NowText.peopleCount(store.workingPeople(clock.now()).size), useUnmergedTree = true).assertIsDisplayed()
             onNodeWithTag(TeamRosterTags.SCREEN).assertDoesNotExist()
             onNodeWithTag(NowTags.TEAM_ROSTER_ENTRY).performTouchInput {
                 click()
@@ -485,20 +491,41 @@ class NowScreenSnapshotTest {
         }
     }
 
-    /** 우리 팀에 근무 중인 사람이 없으면 입구가 절 머리로 옮겨 "우리 팀 전체 보기"라고 말한다. "다른 팀" 줄에는 붙지 않는다. */
+    /** 〔B1〕 받았고 근무 중인 사람이 0명이면 '지금 근무 중' 절이 없다(머리 · 카드 · 명단 입구 모두). 옛 '근무 중인 사람이 없어요' 카드면 실패. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun teamRosterEntryMovesToSectionHeaderWhenNoTeammateWorks() {
+    fun workingSectionHiddenWhenNobodyWorks() {
         allOffWork = true
         load()
-        assertTrue("장면: 근무 중인 팀원이 없다", store.workingPeople(clock.now()).none { it.isTeammate })
+        assertTrue("장면: 근무 중인 사람이 없다", store.workingPeople(clock.now()).isEmpty())
+        assertTrue("장면: 명단은 받았다", store.showsTeamRosterEntry)
+        runComposeUiTest {
+            setContent { Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}, onOpenTeamRoster = {}) } }
+            waitForIdle()
+            onNodeWithTag(NowTags.WORKING_FACES).assertDoesNotExist()
+            onNodeWithTag(NowTags.TEAM_ROSTER_ENTRY).assertDoesNotExist()
+            onAllNodes(hasText(NowText.workingTitle(null)), useUnmergedTree = true).assertCountEquals(0)
+            onAllNodes(hasText(NowText.workingEmpty), useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
+    /** 〔B1〕 'n명 ›' 입구는 TalkBack 에 "n명, 우리 팀 전체 보기"로 읽히고 누르면 명단을 연다. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun workingCountOpensTheRoster() {
+        loadFocus()
+        val n = store.workingPeople(clock.now()).size
         var opened = 0
         runComposeUiTest {
-            setContent { Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}, onOpenTeamRoster = { opened += 1 }) } }
+            setContent {
+                Frame(false) {
+                    Column(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
+                        WorkingSection(store, now = clock.now(), onTalk = {}, onOpenTeamRoster = { opened += 1 })
+                    }
+                }
+            }
             waitForIdle()
-            onAllNodes(hasScrollAction()).filterToOne(hasAnyDescendant(hasTestTag(NowTags.TEAM_ROSTER_ENTRY))).performScrollToNode(hasTestTag(NowTags.TEAM_ROSTER_ENTRY))
-            onNodeWithText("우리 팀 전체 보기", useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithText("전체 보기", useUnmergedTree = true).assertDoesNotExist()
+            onNodeWithTag(NowTags.TEAM_ROSTER_ENTRY).assert(hasContentDescription("${NowText.peopleCount(n)}, ${NowText.rosterSeeAllInHeader(store.groupsOpen)}"))
             onNodeWithTag(NowTags.TEAM_ROSTER_ENTRY).performClick()
             waitForIdle()
             assertEquals(1, opened)
@@ -764,13 +791,17 @@ class NowScreenSnapshotTest {
     }
 
     @Composable
-    private fun WorkingOnly(dark: Boolean, source: MessagesStore, fontScale: Float?) {
+    private fun WorkingOnly(dark: Boolean, source: MessagesStore, fontScale: Float?, bareCharacters: Boolean = false) {
         // 지금 탭이 읽을 메시지 스토어를 고른다 — 그리기 전에 정한다(같은 지금 탭 스토어 · 같은 명부, 집합의 출처만 다르다).
         focusSource = source
         val body: @Composable () -> Unit = {
             Frame(dark) {
-                Column(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
-                    WorkingSection(store, phoneWorkWired = true, now = clock.now(), onTalk = {}, onOpenTeamRoster = {})
+                // 음성 기준선용: 사람들이 고른 캐릭터를 모르는 목록(받기 전) — 얼굴만 기본 모습으로 바뀐다.
+                val directory = if (bareCharacters) AppUserCharacterDirectory(CharacterArt.knownCharacterIds) else LocalAppUserCharacters.current
+                CompositionLocalProvider(LocalAppUserCharacters provides directory) {
+                    Column(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
+                        WorkingSection(store, now = clock.now(), onTalk = {}, onOpenTeamRoster = {})
+                    }
                 }
             }
         }
@@ -782,10 +813,14 @@ class NowScreenSnapshotTest {
         }
     }
 
+    /**
+     * 〔B1〕 지금 근무 중 얼굴 줄 골든. 이름은 옛 집중 장면 그대로(판 9 확인 표가 이 이름을 쥔다) — 얼굴 줄에는 집중 칩이 없다.
+     * 음성 기준선: 같은 명부 · 같은 자리인데 사람들이 고른 캐릭터를 모르는 목록 — 얼굴 그림만 기본 모습으로 바뀐다.
+     */
     private fun checkWorkingFocus(name: String, dark: Boolean, fontScale: Float? = null) {
         loadFocus()
         val scene: @Composable () -> Unit = { WorkingOnly(dark, focusOn, fontScale) }
-        val other: @Composable () -> Unit = { WorkingOnly(dark, focusOff, fontScale) }
+        val other: @Composable () -> Unit = { WorkingOnly(dark, focusOn, fontScale, bareCharacters = true) }
         val first = render(360.dp, 760.dp, scene)
         assertEquals("$name: 두 번 그린 장면이 다르다", 0, first.differing(render(360.dp, 760.dp, scene)))
         assertTrue("$name: 장면이 그려지지 않았다", first.argb.toHashSet().size >= 64)
@@ -805,13 +840,12 @@ class NowScreenSnapshotTest {
             first.writePng(File(mpRoot, "androidApp/build/aingcheck-snapshots/$name-actual.png"))
             fail("$name: 골든과 다르다(diff=$diff block=$block)")
         }
-        // 음성 기준선: 게이트 끈 스토어(Windows) — 같은 명부인데 칩 두 개만 없다.
         val baseline = render(360.dp, 760.dp, other)
         val negative = first.differing(baseline)
         println("AINGCHECK-SNAPSHOT-NEGATIVE android now/$name diff=$negative block=${first.maxBlockDelta(baseline)}")
-        assertFalse("$name: 칩만 다른 장면인데 같은 픽셀 — 비교가 칩을 못 본다", negative == 0)
-        assertTrue("$name: 기준선 차이 ${negative}px — 칩 자리만 달라야 한다", negative in 1 until first.argb.size / 10)
-        assertTrue("$name: 굵은 대조가 칩만 다른 장면을 못 잡는다", first.maxBlockDelta(baseline) > 64)
+        assertFalse("$name: 얼굴 그림만 다른 장면인데 같은 픽셀 — 비교가 얼굴을 못 본다", negative == 0)
+        assertTrue("$name: 기준선 차이 ${negative}px — 얼굴 자리만 달라야 한다", negative in 1 until first.argb.size / 10)
+        assertTrue("$name: 굵은 대조가 얼굴만 다른 장면을 못 잡는다", first.maxBlockDelta(baseline) > 64)
     }
 
     @Test fun workingFocusPhoneLight() = checkWorkingFocus("now-working-focus-phone-light", dark = false)
@@ -820,73 +854,55 @@ class NowScreenSnapshotTest {
 
     @Test fun workingFocusPhoneLargeFont() = checkWorkingFocus("now-working-focus-phone-large-font", dark = false, fontScale = 1.6f)
 
-    /** 글꼴 '크게'(1.3 — iOS xxxLarge 쯤): 아직 한 줄 모양이다(검토 F5). 칩 · 배지 · 경과가 있어도 이름이 말줄임표만 남지 않는지 사람이 PNG 를 연다. */
+    /** 글꼴 '크게'(1.3): 얼굴 줄은 한 줄 그대로 · 이름은 한 줄 말줄임(사람이 PNG 를 연다). */
     @Test fun workingFocusPhoneFont130() = checkWorkingFocus("now-working-focus-phone-font-130", dark = false, fontScale = 1.3f)
 
-    /**
-     * 큰 글자 모양의 기준(검토 F5): 줄을 쌓는 것은 iOS `NowWorkingRow` 의 `isAccessibilitySize` 갈래(AX 크기부터)다 — 이 화면 새 버전 안내 ·
-     * 나 탭 AI 한도와 같은 1.5 자리. 1.0 · 1.3('크게' · iOS xxxLarge 쯤)은 판 7 전과 같은 한 줄 모양(우리 팀 경과가 이름 줄 오른쪽),
-     * 1.5 · 1.6 은 쌓은 모양(경과가 이름 아래 줄)이다. 잰다: 민트(우리 팀 · 집중) 줄에서 경과 글자의 윗변이 이름 글자의 아랫변 아래인가.
-     */
+    /** 〔B1〕 얼굴 줄은 글자 크기와 상관없이 한 줄(모든 얼굴 윗변이 같다) · 같은 그룹 사람이 먼저. */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun workingRowStacksOnlyFromAccessibilitySizes() {
+    fun workingFacesStayOneRowTeammatesFirst() {
         loadFocus()
-        val name = store.workingPeople(clock.now()).first { it.id == FOCUS_TEAMMATE }.name
-        val inRow = hasAnyAncestor(hasTestTag(NowTags.workingRow(FOCUS_TEAMMATE)))
-        // 경과 글자 = "근무 …째"(얼굴의 상태 점 "근무 중"과 가른다).
-        val elapsed = SemanticsMatcher("우리 팀 경과") { node ->
-            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("근무 ") && it.endsWith("째") }
-        }
-        fun stackedAt(scale: Float): Boolean {
-            var stacked: Boolean? = null
+        val people = store.workingPeople(clock.now())
+        val expectedOrder = people.filter { it.isTeammate }.map { it.id } + people.filter { !it.isTeammate }.map { it.id }
+        for (scale in listOf(1.0f, 1.6f)) {
             runComposeUiTest {
                 setContent { WorkingOnly(false, focusOn, scale) }
                 waitForIdle()
-                val nameBox = onNode(hasText(name) and inRow, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-                val elapsedBox = onNode(elapsed and inRow, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-                stacked = elapsedBox.top >= nameBox.bottom
+                // 옆으로 넘기는 줄이라 화면 밖 얼굴은 보이는 상자가 0 으로 잘린다 — 잘리지 않은 자리(positionInRoot)로 잰다.
+                val spots = expectedOrder.map { onNodeWithTag(NowTags.workingRow(it)).fetchSemanticsNode().positionInRoot }
+                assertEquals("글자 $scale: 얼굴이 한 줄이 아니다(${spots.map { it.y }})", 1, spots.map { kotlin.math.round(it.y) }.toSet().size)
+                assertEquals("글자 $scale: 같은 그룹 사람이 먼저가 아니다", spots.sortedBy { it.x }, spots)
             }
-            return requireNotNull(stacked)
         }
-        assertEquals("보통 글자(1.0)는 한 줄 모양", false, stackedAt(1.0f))
-        assertEquals("'크게'(1.3 — iOS xxxLarge 쯤)는 아직 한 줄 모양이어야 한다(iOS 는 AX 크기부터 쌓는다)", false, stackedAt(1.3f))
-        assertEquals("접근성 크기(1.5)부터 쌓는다", true, stackedAt(1.5f))
-        assertEquals("1.6 은 쌓은 모양", true, stackedAt(1.6f))
     }
 
     /**
-     * 부르는 자리: 집중인 줄(우리 팀 민트 · 다른 팀 하늘)에만 칩이 서고, 이 줄은 조각을 하나씩 읽으므로 칩 자신이 "집중"이 아니라 "집중 중"으로 읽힌다.
-     * 기준선: 집중 아닌 줄(라임 · 코랄)엔 없다 · 게이트 끈 스토어(Windows)는 같은 명부에서도 칩이 하나도 없다.
+     * 〔B1 · 동작 바뀜〕 첫 화면 얼굴 줄에는 상태메시지 · 집중 칩 · 경과 · 따로 선 [말 걸기] 단추가 없다(명단 화면 줄에 있다).
+     * 얼굴은 "이름, 근무 중"으로 읽힌다. 옛 줄이면 실패한다.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun workingRowChipSpeaksAndFollowsTheMessagesStore() {
+    fun workingFacesCarryNoStatusFocusElapsedOrTalkButton() {
         loadFocus()
-        fun chipIn(id: String) = hasContentDescription(MessagesFocusText.accessibility) and hasAnyAncestor(hasTestTag(NowTags.workingRow(id)))
+        val people = store.workingPeople(clock.now())
         runComposeUiTest {
             setContent { WorkingOnly(false, focusOn, null) }
             waitForIdle()
-            onNode(chipIn(FOCUS_TEAMMATE)).assertExists()
-            onNode(chipIn(FOCUS_OTHER)).assertExists()
-            onNode(chipIn(PLAIN_TEAMMATE)).assertDoesNotExist()
-            onNode(chipIn(PLAIN_OTHER)).assertDoesNotExist()
-            // 칩 글자 '집중'은 따로 읽히지 않는다(칩이 "집중 중" 한 마디로 읽힌다). TalkBack 이 읽는 트리(병합 트리 — clearAndSetSemantics 가 걷은
-            // 자식은 빠진다)로 잰다. 병합하지 않은 시험 트리는 걷힌 자식도 그대로 보여 준다.
-            onAllNodes(hasText(MessagesFocusText.personChip)).assertCountEquals(0)
-            onAllNodes(hasContentDescription(MessagesFocusText.accessibility)).assertCountEquals(2)
-        }
-        runComposeUiTest {
-            setContent { WorkingOnly(false, focusOff, null) }
-            waitForIdle()
-            onNodeWithTag(NowTags.workingRow(FOCUS_TEAMMATE)).assertExists()
+            onNodeWithTag(NowTags.WORKING_FACES).assertExists()
             onAllNodes(hasContentDescription(MessagesFocusText.accessibility)).assertCountEquals(0)
+            onAllNodes(hasContentDescription("근무 ", substring = true) and hasContentDescription("째", substring = true)).assertCountEquals(0)
+            for (p in people) {
+                onNodeWithTag(NowTags.talk(p.id)).assertDoesNotExist()
+                p.statusMessage?.let { onAllNodes(hasText(it), useUnmergedTree = true).assertCountEquals(0) }
+                onNodeWithTag(NowTags.workingRow(p.id)).assert(hasContentDescription(if (p.isStale) "${p.name}, 연결 끊김" else "${p.name}, 근무 중"))
+            }
+            onNodeWithText(NowText.workingFooter).assertDoesNotExist()
         }
     }
 
     /**
-     * 〔다음 판 · 프로필 12-05〕 부르는 자리: 근무 중 목록에서 우리 그룹 줄(라임 · 민트)만 누르면 프로필을 연다 — 다른 그룹 줄(하늘 · 코랄)은
-     * 프로필을 열지 않는다(그 사람의 그룹 맥락이 없다 · 말풍선 단추만). 기준선: 재료 없음(Windows · 그룹 문 닫힘)은 우리 그룹 줄도 누름 의미가 없다.
+     * 〔B1 · 프로필 12-05〕 얼굴을 누르면: 같은 그룹 사람(라임 · 민트) = 프로필(재료가 있을 때만) · 다른 그룹 사람(하늘 · 코랄) = 대화(옛 줄의 [말 걸기]).
+     * 기준선: 재료 없음(Windows · 그룹 문 닫힘)은 같은 그룹 얼굴에 누름이 없다 · 다른 그룹 얼굴은 그대로 대화.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -895,6 +911,7 @@ class NowScreenSnapshotTest {
         val click = SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)
         val noClick = SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick)
         val opened = mutableListOf<String>()
+        val talked = mutableListOf<String>()
         for (withProfile in listOf(true, false)) {
             runComposeUiTest {
                 setContent {
@@ -902,7 +919,7 @@ class NowScreenSnapshotTest {
                     Frame(false) {
                         Column(Modifier.fillMaxSize().background(AingTheme.colors.background)) {
                             WorkingSection(
-                                store, phoneWorkWired = true, now = clock.now(), onTalk = {}, onOpenTeamRoster = {},
+                                store, now = clock.now(), onTalk = { talked += it }, onOpenTeamRoster = {},
                                 onOpenProfile = if (withProfile) ({ p -> opened += p.id }) else null, canOpen = { true },
                             )
                         }
@@ -913,21 +930,15 @@ class NowScreenSnapshotTest {
                     onNode(hasTestTag(NowTags.workingRow(id))).assert(if (withProfile) click else noClick)
                 }
                 for (id in listOf(PLAIN_OTHER, FOCUS_OTHER)) {
-                    onNode(hasTestTag(NowTags.workingRow(id))).assert(noClick)
+                    onNode(hasTestTag(NowTags.workingRow(id))).assert(click)
                 }
-                // 〔검토 C-5〕 누를 수 있게 된 줄(자식 말을 한 덩이로 합친다)에서도 집중 칩이 "집중 중"으로 읽힌다 — 누름 줄의 병합 트리로 잰다.
-                if (withProfile) {
-                    onNode(hasTestTag(NowTags.workingRow(FOCUS_TEAMMATE)) and hasContentDescription(MessagesFocusText.accessibility)).assertExists()
-                    onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE)) and hasContentDescription(MessagesFocusText.accessibility)).assertDoesNotExist()
-                }
-                if (withProfile) {
-                    onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).performClick()
-                    onNode(hasTestTag(NowTags.workingRow(PLAIN_OTHER))).performClick()
-                    waitForIdle()
-                }
+                if (withProfile) onNode(hasTestTag(NowTags.workingRow(PLAIN_TEAMMATE))).performClick()
+                onNode(hasTestTag(NowTags.workingRow(PLAIN_OTHER))).performClick()
+                waitForIdle()
             }
         }
         assertEquals(listOf(PLAIN_TEAMMATE), opened)
+        assertEquals(listOf(PLAIN_OTHER, PLAIN_OTHER), talked)
     }
 
     /**

@@ -21,6 +21,9 @@
 // 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.horizontalScroll
 import com.yehsung.aingcheck.android.nav.LocalShellContentBottom
 import com.yehsung.aingcheck.core.stores.profile.PersonProfileOrigin
 import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
@@ -179,6 +182,8 @@ object NowTags {
     const val TODO_UNDO = "now-todo-undo"
     fun workingRow(id: String): String = "now-working-$id"
     fun talk(id: String): String = "now-talk-$id"
+    /** 〔B1〕 지금 근무 중 얼굴 줄 카드. 얼굴 칸은 [workingRow]. */
+    const val WORKING_FACES = "now-working-faces"
     const val TEAM_JOIN = "now-team-join"
     const val TEAM_ROSTER_ENTRY = "now-team-roster-entry"
     const val CREATED_TEAM_CARD = "now-created-team"
@@ -283,7 +288,7 @@ fun NowScreen(
                     )
                 }
             } else null
-            WorkingSection(store, work != null, now, onTalk, onOpenTeamRoster, onOpenProfile = openProfile, canOpen = { personProfile.canOpen(it, groupsOpen) })
+            WorkingSection(store, now, onTalk, onOpenTeamRoster, onOpenProfile = openProfile, canOpen = { personProfile.canOpen(it, groupsOpen) })
         } }
         NowUndoToast(store, Modifier.align(Alignment.BottomCenter).padding(bottom = contentBottom - NowHeaderLayout.TOAST_ABOVE_END))
     }
@@ -629,253 +634,142 @@ internal fun ProgressBar(fraction: Double, fill: androidx.compose.ui.graphics.Co
 // ---------------------------------------------------------------- 지금 근무 중
 
 // internal: 지금 탭 시험이 근무 중 절만 따로 찍는다(화면 한 장 높이 아래에 있어 NowScreen 골든에는 안 잡힌다).
+/**
+ * 〔B1 · 대표-04 ① #d_UZXsEuAZkARC〕 지금 근무 중 = 머리 '지금 근무 중' + 'n명 ›'(누르면 명단 화면) → 면 카드 안 얼굴 줄(얼굴 52 + 이름 12/500,
+ * 많으면 옆으로 넘김). 얼굴을 누르면: 같은 그룹 사람 = 프로필 시트([말 걸기]는 시트 안) · 다른 그룹 사람 = 대화(옛 줄의 [말 걸기]) · 그 밖 = 누름 없음.
+ * 상태메시지 · 집중 칩 · 경과는 첫 화면에서 빠지고 명단 화면 줄에 있다. 받았고 0명이면 절이 없다. 못 받았으면 · 받는 중이면 카드 한 줄(지금과 같음).
+ */
 @Composable
 internal fun WorkingSection(
     store: NowStore,
-    phoneWorkWired: Boolean,
     now: SwiftDate,
     onTalk: (String) -> Unit,
     onOpenTeamRoster: () -> Unit,
     onOpenProfile: ((NowWorkingPerson) -> Unit)? = null,
     canOpen: (String) -> Boolean = { false },
 ) {
-    // 〔프로필 12-05〕 같은 그룹 줄만 프로필을 연다(다른 그룹 줄은 말풍선만).
-    val rowProfile: ((NowWorkingPerson) -> (() -> Unit)?) = { person ->
-        if (onOpenProfile != null && person.isTeammate && canOpen(person.id)) ({ onOpenProfile(person) }) else null
-    }
-    val colors = AingTheme.colors
     val people = store.workingPeople(now)
-    // 집중 중인 사람은 **한 번** 받아 줄마다 묻는다 — 출처는 메시지 스토어 한 곳(NowStore.focusedPeerIDs → MessagesStore.focusedPeerIDs —
-    // [보내기] 잠금과 같은 겹치기 · 같은 차단 거르기).
-    val focused = store.focusedPeerIDs
-    val teammates = people.filter { it.isTeammate }
-    val others = people.filter { !it.isTeammate }
     val state = store.workingLoadState
-    // [전체 보기]는 "우리 팀" 줄에 있다. 근무 중인 팀원이 없으면 그 줄이 없으므로 절 머리로 옮긴다 — 줄을 하나 더 세우면 첫 화면이 길어지고,
-    // 머리의 사람 수는 "다른 팀" 줄(또는 "근무 중인 사람이 없어요")이 이미 말하고 있어 잃는 것이 없다.
+    if (state == NowLoadState.loaded && people.isEmpty()) return
+    // 같은 그룹(팀) 사람 먼저 — 각 무더기 안은 스토어 차례.
+    val ordered = people.filter { it.isTeammate } + people.filter { !it.isTeammate }
+    val tap: (NowWorkingPerson) -> NowWorkingTap = { p ->
+        when {
+            onOpenProfile != null && p.isTeammate && canOpen(p.id) -> NowWorkingTap.Profile { onOpenProfile(p) }
+            !p.isTeammate -> NowWorkingTap.Talk { onTalk(p.id) }
+            else -> NowWorkingTap.None
+        }
+    }
     val showRoster: (() -> Unit)? = if (store.showsTeamRosterEntry) onOpenTeamRoster else null
-    // 〔판 10〕 group: 첫 묶음 머리 = 고른 그룹 이름 · 둘째 = '내 다른 그룹'. legacy 는 '우리 팀' · '다른 팀'(판 9).
-    // 〔WP-19〕 이름을 모르는 그룹 묶음은 '이 그룹'(문이 열렸을 때 — DV-09).
-    val groupWording = store.groupsOpen
-    val ourLabel = if (store.isGroupMode) store.membership?.teamName ?: NowText.ourLabel(groupWording) else NowText.ourTeam
-    val otherLabel = if (store.isGroupMode) NowText.otherGroups else NowText.otherTeams
-    // 〔판 13 · 그룹 사진 #17〕 첫 묶음 머리가 고른 그룹 이름일 때만 표지('이 그룹' · '내 다른 그룹' · legacy '우리 팀'에는 없음).
-    val showsOurIcon = store.isGroupMode && store.membership?.teamName != null
-    NowSectionHeader(
-        title = NowText.workingTitle(null),
-        trailing = if (state == NowLoadState.loaded) NowText.peopleCount(people.size) else null,
-        onShowTeamRoster = if (teammates.isEmpty()) showRoster else null,
-        groupWording = groupWording,
+    KitSectionHeader(
+        NowText.workingTitle(null),
+        Modifier.padding(horizontal = AingDimens.sideMargin),
+        trailing = if (state == NowLoadState.loaded) ({ NowWorkingCount(people.size, showRoster, store.groupsOpen) }) else null,
     )
-    Column(Modifier.padding(horizontal = AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (state != NowLoadState.loaded || people.isEmpty()) {
-            Card {
-                when (state) {
-                    NowLoadState.loading -> LoadingRow()
-                    // 모르는데 "근무 중인 사람이 없어요"나 스피너를 보이지 않는다.
-                    NowLoadState.failed -> LoadFailureRow(NowText.workingUnavailable, retry = null)
-                    NowLoadState.loaded -> Text(NowText.workingEmpty, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                }
-            }
-        } else if (teammates.isNotEmpty() && others.isNotEmpty()) {
-            WorkingGroup(
-                ourLabel, teammates, focused, now, store, onTalk, onShowRoster = showRoster,
-                groupPhotoPath = store.boardGroupPhotoPath, showsGroupIcon = showsOurIcon, rowProfile = rowProfile,
-            )
-            WorkingGroup(otherLabel, others, focused, now, store, onTalk, rowProfile = rowProfile)
-        } else {
-            // 다른 팀 묶음에는 [전체 보기]를 붙이지 않는다 — 우리 팀 명단으로 가는 입구다.
-            WorkingGroup(
-                if (teammates.isEmpty()) otherLabel else ourLabel, people, focused, now, store, onTalk,
-                onShowRoster = if (teammates.isEmpty()) null else showRoster,
-                groupPhotoPath = store.boardGroupPhotoPath, showsGroupIcon = showsOurIcon && teammates.isNotEmpty(),
-                rowProfile = rowProfile,
-            )
-        }
-        // 폰 근무 문이 이어졌고 서버에 함수가 있을 때만 "이 탭 맨 위 버튼으로" 를 말한다.
-        Text(
-            if (phoneWorkWired && store.phoneWorkAvailable) NowText.workingFooter else NowText.workingFooterMacOnly,
-            style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = 4.dp),
-        )
-    }
-}
-
-/** 절 머리. [onShowTeamRoster] 가 있으면 오른쪽 글자 대신 [우리 팀 전체 보기] 링크를 둔다. 큰 글자에서 한 줄에 안 들어가면 링크가 아래 줄로 내려간다(제목이 꺾이지 않게). */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun NowSectionHeader(title: String, trailing: String?, onShowTeamRoster: (() -> Unit)?, groupWording: Boolean = false) {
-    if (onShowTeamRoster == null) {
-        SectionHeader(title, trailing)
-    } else {
-        FlowRow(
-            Modifier.fillMaxWidth().padding(start = AingDimens.titleMargin, end = AingDimens.titleMargin, top = 16.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.Bottom,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = AingTheme.colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            NowTeamRosterLink(NowText.rosterSeeAllInHeader(groupWording), onShowTeamRoster, groupWording)
+    Box(Modifier.padding(horizontal = AingDimens.sideMargin)) {
+        when (state) {
+            NowLoadState.loading -> Card { LoadingRow() }
+            // 모르는데 "근무 중인 사람이 없어요"나 스피너를 보이지 않는다.
+            NowLoadState.failed -> Card { LoadFailureRow(NowText.workingUnavailable, retry = null) }
+            NowLoadState.loaded -> NowWorkingFaces(ordered, tap)
         }
     }
 }
 
-/**
- * [전체 보기] 링크. 누르는 칸은 44 이지만 **자리는 글자 높이만큼만 차지한다** — 지금 탭 첫 화면 길이를 늘리지 않는 것이 이 링크의 조건이다(iOS 음수 여백 -14).
- * 큰 글자에서는 겹침을 풀어 준다 — 글자가 44 를 넘으면 위아래 줄과 겹친다. 톡백은 어느 자리에서든 "우리 팀 전체 보기"로 읽는다.
- */
+/** 〔B1〕 얼굴을 누르면 무엇을 하나. */
+sealed interface NowWorkingTap {
+    data class Profile(val open: () -> Unit) : NowWorkingTap
+    data class Talk(val open: () -> Unit) : NowWorkingTap
+    data object None : NowWorkingTap
+}
+
+/** 〔B1〕 얼굴 줄 자리 값(시안 `.crew` · `.cw`). */
+object NowWorkingFacesLayout {
+    val FACE = 52.dp
+    /** 얼굴 칸 폭(이름 말줄임 폭). */
+    val CELL = 60.dp
+    val MIN_GAP = 12.dp
+    val MAX_GAP = 24.dp
+
+    /** 칸 사이: 다 들어가면 줄 폭에 고르게(12 … 24), 넘치면 12 로 두고 옆으로 넘긴다. */
+    fun gap(available: Dp, count: Int): Dp =
+        if (count <= 1) 0.dp else ((available - CELL * count) / (count - 1)).coerceIn(MIN_GAP, MAX_GAP)
+}
+
+/** 'n명 ›' — 명단이 있으면 누르면 명단 화면(누르는 높이 44 · 자리는 글자 높이만), 없으면 'n명' 글만. */
 @Composable
-private fun NowTeamRosterLink(title: String, onClick: () -> Unit, groupWording: Boolean = false) {
+private fun NowWorkingCount(count: Int, onShowRoster: (() -> Unit)?, groupWording: Boolean) {
     val colors = AingTheme.colors
-    val overlap = if (LocalDensity.current.fontScale >= TeamRosterLayout.STACK_FONT_SCALE) 0.dp else 14.dp
+    val text = NowText.peopleCount(count)
+    if (onShowRoster == null) {
+        Text(text, style = AingType.type13.copy(fontFeatureSettings = "tnum"), color = colors.label3Text, maxLines = 1)
+        return
+    }
     Row(
         Modifier
             .testTag(NowTags.TEAM_ROSTER_ENTRY)
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
-                val inset = overlap.roundToPx()
+                val inset = 14.dp.roundToPx()
                 layout(placeable.width, (placeable.height - inset * 2).coerceAtLeast(0)) { placeable.place(0, -inset) }
             }
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = NowText.rosterSeeAllInHeader(groupWording) }
+            .clickable(role = Role.Button, onClick = onShowRoster)
+            .semantics { contentDescription = text + ", " + NowText.rosterSeeAllInHeader(groupWording) }
             .heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(title, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.accent, maxLines = 1)
-        AingIcon(sf("chevron.right", AppIcon.ChevronRight), null, size = 12.dp, tint = colors.accent)
+        Text(text, style = AingType.type13.copy(fontFeatureSettings = "tnum"), color = colors.label3Text, maxLines = 1)
+        AingIcon(sf("chevron.right", AppIcon.ChevronRight), null, size = 12.dp, tint = colors.label3)
     }
 }
 
-/** [onShowRoster] 는 우리 팀 묶음만. 그때 사람 수는 이름 옆으로 오고 오른쪽 끝이 [전체 보기]다(큰 글자에서 한 줄에 안 들어가면 링크가 아래 줄로). */
-@OptIn(ExperimentalLayoutApi::class)
+/** 면 카드 안 얼굴 줄: 안쪽 위 14 · 아래 12 · 좌우 16, 많으면 옆으로 넘김. */
 @Composable
-private fun WorkingGroup(
-    label: String,
-    people: List<NowWorkingPerson>,
-    focused: Set<String>,
-    now: SwiftDate,
-    store: NowStore,
-    onTalk: (String) -> Unit,
-    onShowRoster: (() -> Unit)? = null,
-    /** 〔판 13 · 그룹 사진 #17〕 머리 글자 앞 18dp 표지(머리 글자가 그룹 이름 — 표지 말은 숨김). */
-    groupPhotoPath: String? = null,
-    showsGroupIcon: Boolean = false,
-    rowProfile: (NowWorkingPerson) -> (() -> Unit)? = { null },
-) {
+private fun NowWorkingFaces(people: List<NowWorkingPerson>, tap: (NowWorkingPerson) -> NowWorkingTap) {
     val colors = AingTheme.colors
-    val headerStyle = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-    Column(Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius))) {
-        if (onShowRoster != null) {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (showsGroupIcon) GroupPhotoIcon(groupPhotoPath, label, 18.dp)
-                    Text(label, style = headerStyle, color = colors.label2, modifier = Modifier.semantics { heading() })
-                    Text(NowText.peopleCount(people.size), style = headerStyle, color = colors.label2)
-                }
-                NowTeamRosterLink(NowText.teamRosterSeeAll, onShowRoster, store.groupsOpen)
-            }
-        } else {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showsGroupIcon) {
-                    GroupPhotoIcon(groupPhotoPath, label, 18.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(label, style = headerStyle, color = colors.label2, modifier = Modifier.weight(1f).semantics { heading() })
-                Text(NowText.peopleCount(people.size), style = headerStyle, color = colors.label2)
-            }
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowTags.WORKING_FACES),
+    ) {
+        val gap = NowWorkingFacesLayout.gap(maxWidth - 32.dp, people.size)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            for (person in people) NowWorkingFace(person, tap(person))
         }
-        people.forEachIndexed { index, person ->
-            WorkingRow(person, person.id in focused, now, onOpenProfile = rowProfile(person)) { onTalk(person.id) }
-            if (index < people.size - 1) HorizontalDivider(Modifier.padding(start = 64.dp), thickness = AingDimens.hairline, color = colors.separator)
-        }
-        Spacer(Modifier.height(6.dp))
+    }
+}
+
+/** 얼굴 52(사진 우선 · 근무 점 — 끊겼으면 pending) + 이름 12/500 label2 한 줄. 읽는 말 = "이름, 근무 중"(끊김이면 "연결 끊김"). */
+@Composable
+private fun NowWorkingFace(person: NowWorkingPerson, tap: NowWorkingTap) {
+    val colors = AingTheme.colors
+    val status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working
+    val click = when (tap) {
+        is NowWorkingTap.Profile -> Modifier.opensProfile(tap.open)
+        is NowWorkingTap.Talk -> Modifier.clickable(role = Role.Button, onClickLabel = NowText.talkTo(person.name), onClick = tap.open)
+        NowWorkingTap.None -> Modifier
+    }
+    Column(
+        Modifier.width(NowWorkingFacesLayout.CELL).testTag(NowTags.workingRow(person.id)).then(click)
+            .semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, NowWorkingFacesLayout.FACE, status = status, characterHint = person.character)
+        Text(
+            person.name, style = AingType.type12.copy(fontWeight = FontWeight.Medium), color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
 /**
- * 근무 중 줄의 큰 글자 모양 기준(검토 F5). iOS `NowWorkingRow` 는 접근성 크기(AX)부터 쌓는다 — 이 화면 새 버전 안내([NowUpdateNoticeLayout]) ·
- * 나 탭 AI 한도와 같은 1.5 자리다. 명단 줄([TeamRosterLayout] 1.3)을 따르면 '크게'(1.3 — iOS xxxLarge 쯤)에서 집중과 무관한 모든 줄의 배치가
- * 판 7 전과 달라진다(iOS xxxLarge 는 한 줄 그대로).
+ * 근무 중 줄의 큰 글자 모양 기준(검토 F5). 〔B1〕 지금 탭은 얼굴 줄이라 쓰지 않는다 — 같은 값을 쓰는 다른 화면 기준으로 남긴다.
  */
 object NowWorkingRowLayout {
     const val STACK_FONT_SCALE: Float = NowUpdateNoticeLayout.STACK_FONT_SCALE
-}
-
-/**
- * 사람 한 줄. [isFocused] = 이 사람이 집중 중(우리 팀 · 다른 팀 줄 모두 — 대표 답 #d_6A32rmcoJZZd). 이름 뒤 '집중' 칩 — 이 줄은 조각을 하나씩
- * 읽으므로 TalkBack 은 칩 자신이 "집중 중"으로 말한다(FocusChip). 다른 팀 줄의 [말 걸기]는 그대로 대화를 연다(보내기만 막힌다).
- *
- * 두 모양(iOS NowWorkingRow 의 보통 · 접근성 크기 갈래 — 칩은 두 모양 모두 이름 줄에 선다): 큰 글자([NowWorkingRowLayout.STACK_FONT_SCALE] 이상 —
- * iOS `isAccessibilitySize` 자리)에서는 첫 줄이 얼굴 · 이름(+ 칩)(+ 다른 팀 말 걸기)이고, 상태메시지 · 끊김 부제 · 우리 팀 경과는 아랫줄로 내린다.
- * 한 줄에 얼굴 · 이름 · 배지 · 칩 · 경과를 두면 큰 글자에서 이름이 말줄임표만 남는다(판 7 큰 글꼴 골든 실측 — iOS 는 AX5 에서 이름이 꺾였다).
- */
-@Composable
-private fun WorkingRow(person: NowWorkingPerson, isFocused: Boolean, now: SwiftDate, onOpenProfile: (() -> Unit)? = null, onTalk: () -> Unit) {
-    val colors = AingTheme.colors
-    val stacked = LocalDensity.current.fontScale >= NowWorkingRowLayout.STACK_FONT_SCALE
-    // 〔프로필 12-05〕 testTag 는 clickable 보다 앞(누름 의미가 줄 노드에 붙는다). 누름이 없으면 예전 그대로.
-    val rowModifier = if (onOpenProfile == null) {
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp).testTag(NowTags.workingRow(person.id))
-    } else {
-        Modifier.fillMaxWidth().testTag(NowTags.workingRow(person.id)).opensProfile(onOpenProfile).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp)
-    }
-    val avatar: @Composable () -> Unit = {
-        PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, 36.dp, status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working, characterHint = person.character)
-    }
-    val statusText: @Composable (Int) -> Unit = { lines ->
-        person.statusMessage?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = lines, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { contentDescription = "상태메시지 $it" })
-        }
-    }
-    val staleText: @Composable () -> Unit = {
-        if (person.isStale) {
-            Text(NowText.staleLastSeen(person.lastSeenAt?.let { MobileRelativeTime.text(it, now) }),
-                style = MaterialTheme.typography.bodySmall, color = colors.pending)
-        }
-    }
-    val trailing: @Composable () -> Unit = {
-        if (person.isTeammate) {
-            // 경과(분 단위). 신호가 끊긴 사람은 스토어가 멈춘 값을 준다.
-            val seconds = NowWorkingElapsed.seconds(person, now)
-            Text(NowFormat.hoursMinutesText(seconds), style = MaterialTheme.typography.bodyMedium, color = colors.label2,
-                modifier = Modifier.semantics { contentDescription = "근무 ${NowFormat.spokenDuration(seconds)}째" })
-        } else {
-            Box(
-                Modifier.size(44.dp).clickable(role = Role.Button, onClick = onTalk)
-                    .semantics { contentDescription = NowText.talkTo(person.name) }.testTag(NowTags.talk(person.id)),
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(sf("bubble.left", AppIcon.ChatBubble), null, size = 22.dp, tint = colors.accent) }
-        }
-    }
-    if (stacked) {
-        Column(rowModifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                avatar()
-                PersonName(person.name, person.center, Modifier.weight(1f), focusChip = personFocusChip(isFocused))
-                if (!person.isTeammate) trailing()
-            }
-            // 상태메시지는 아랫줄에서 여러 줄로 접혀도 이름을 꺾지 않는다(iOS 3줄).
-            statusText(3)
-            staleText()
-            if (person.isTeammate) trailing()
-        }
-    } else {
-        Row(rowModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            avatar()
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                PersonName(person.name, person.center, focusChip = personFocusChip(isFocused))
-                statusText(1)
-                staleText()
-            }
-            trailing()
-        }
-    }
 }
 
 /** 우리 팀 경과(Swift `NowWorkingRow.elapsed`): 끊겼으면 멈춘 값, 아니면 시작 시각부터 지금까지. */

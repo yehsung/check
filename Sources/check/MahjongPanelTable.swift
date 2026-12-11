@@ -281,7 +281,8 @@ private struct MahjongAidsBox: View {
         Button(action: action) {
             Text(title)
                 .font(.caption.weight(on ? .bold : .regular))
-                .foregroundStyle(on ? Color.white : CheckTheme.secondaryText)
+                // 라벤더로 채운 칸 위 글은 짙은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                .foregroundStyle(on ? CheckTheme.onAccent : CheckTheme.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

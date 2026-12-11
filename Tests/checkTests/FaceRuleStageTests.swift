@@ -78,12 +78,18 @@ struct FaceRuleStageSourceTests {
         #expect(stage.contains("ChessPlayerFace.fallbackCharacterID"), "모르는 사람을 아잉으로 접지 않는다(판정 J6)")
     }
 
-    @Test("줄 얼굴은 나도 사진 — 마작 빈 탁자 내 의자 · 마작 결과 내 줄 · 내 확성기 배너 · 알까기 판 null = 아잉의 배선")
+    @Test("줄 얼굴은 나도 사진 — 마작 내 방 내 자리 · 마작 순위 내 줄 · 마작 결과 내 줄 · 내 확성기 배너 · 알까기 판 null = 아잉의 배선")
     func rowFacesCarryMyPhotoWiring() throws {
         let sources = try FR.sources()
+        // 0.4.7: 마작 빈 탁자 내 의자(큐브 탁자 그림)는 없어지고 내 방 자리 줄 · 순위 내 줄이 같은 '내 얼굴' 한 곳을 쓴다(인계 §5.4).
         let room = try #require(sources["MahjongPanelRoom.swift"])
-        #expect(room.contains("RummyTableStage(chairs: [Self.soloChair(me: me, myUserID: store.host?.session?.userID)]"))
-        #expect(!room.contains("RummyTableChair(kind: .person, name: me.name, character: me.characterID, isMe: true)"), "옛 의자(사진 없음)가 남았다")
+        #expect(room.contains("mahjongMyFace(me, userID: seat.peer?.id, server: seat.peer)"), "내 방 내 자리가 내 얼굴 한 곳을 안 쓴다")
+        #expect(room.contains("me.avatarURL ?? server?.avatarUrl.flatMap(URL.init(string:))"), "내 자리 사진이 내 사진 먼저가 아니다")
+        #expect(!room.contains("RummyTableChair"), "옛 탁자 의자가 남았다")
+        let lobby = try #require(sources["MahjongPanelLobby.swift"])
+        #expect(lobby.contains("avatarURL: MahjongRoomSummary.myAvatarURL(me: me, server: server),"))
+        #expect(lobby.contains("characterHint: me.characterID)"), "내 얼굴이 이 맥의 캐릭터를 안 쓴다")
+        #expect(lobby.contains("mahjongMyFace(me, userID: myID)"), "순위 내 줄이 내 얼굴 한 곳을 안 쓴다")
         let result = try #require(sources["MahjongPanelResult.swift"])
         #expect(result.contains("avatarURL: Self.rowAvatarURL(seat: seat, mySeat: payload.mySeat, me: me)"))
         let table = try #require(sources["MahjongPanelTable.swift"])
@@ -176,17 +182,24 @@ struct FaceRuleStageRuleTests {
         #expect(MahjongMatchResultCard.rowAvatarURL(seat: try seat(2, avatar: server), mySeat: 0, me: withPhoto) == URL(string: server))
     }
 
-    @Test("마작 빈 탁자 내 의자: 내 id · 내 사진 · 이 맥의 캐릭터(큐브 빈 탁자와 같은 꼴) · 사진 모르면 nil")
+    @Test("마작 내 방 내 자리 · 순위 내 줄: 내 id · 내 사진(없으면 서버 사진) · 이 맥의 캐릭터 · 사진 모르면 nil")
     @MainActor
-    func mahjongSoloChair() throws {
+    func mahjongMySeatFace() throws {
+        // 0.4.7: 옛 빈 탁자 내 의자(`soloChair`)의 뜻이 내 방 자리 줄 · 순위 내 줄의 '내 얼굴'로 옮겨 왔다(판정 J1 그대로).
         let photo = try #require(URL(string: "https://x.invalid/me.jpg"))
-        let chair = MahjongRoomCard.soloChair(me: ChessPlayerFace(name: "예성", avatarURL: photo, characterID: "shiba"), myUserID: FR.me)
-        #expect(chair.kind == .person && chair.isMe)
-        #expect(chair.userID == UUID(uuidString: FR.me))
-        #expect(chair.avatarURL == photo.absoluteString)
-        #expect(chair.character == "shiba" && chair.name == "예성")
-        let personal = MahjongRoomCard.soloChair(me: ChessPlayerFace(name: "예성", avatarURL: nil, characterID: "shiba"), myUserID: nil)
-        #expect(personal.avatarURL == nil && personal.userID == nil && personal.character == "shiba")
+        let server = "https://x.invalid/server.jpg"
+        let withPhoto = ChessPlayerFace(name: "예성", avatarURL: photo, characterID: "shiba")
+        let noPhoto = ChessPlayerFace(name: "예성", avatarURL: nil, characterID: "shiba")
+        let peer = MahjongPeer(id: FR.me, displayName: "예성", avatarUrl: server, character: "fox")
+        #expect(MahjongRoomSummary.myAvatarURL(me: withPhoto, server: nil) == photo)
+        #expect(MahjongRoomSummary.myAvatarURL(me: withPhoto, server: peer) == photo, "서버 사진이 내 사진을 이겼다")
+        #expect(MahjongRoomSummary.myAvatarURL(me: noPhoto, server: peer) == URL(string: server))
+        #expect(MahjongRoomSummary.myAvatarURL(me: noPhoto, server: nil) == nil)
+        let face = mahjongMyFace(withPhoto, userID: FR.me, server: peer)
+        #expect(face.userID == FR.me && face.avatarURL == photo && face.name == "예성")
+        #expect(face.characterHint == "shiba", "내 자리가 서버 착용값을 이 맥의 캐릭터보다 먼저 쓴다")
+        let personal = mahjongMyFace(noPhoto, userID: nil)
+        #expect(personal.avatarURL == nil && personal.userID == nil && personal.characterHint == "shiba")
     }
 }
 

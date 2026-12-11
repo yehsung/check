@@ -5,8 +5,8 @@ import CheckCore
 // MARK: - 아잉 큐브 창 (v0.3.69)
 //
 // 계약은 설계서 §5: 테트리스 창(`CheckTetrisDuelWindow.swift`) 계약 그대로 — 지연 생성 · 멱등 show · 닫아도 파괴 안 함 ·
-// 고정 크기 **1240×700**(오목·체스와 같은 13" 상한) · .darkAqua · `CheckPanelVisibility.panelAlpha`(테스트 알파 0) ·
-// 고착 감시자 + 재생성 상한 3 · 닫기와 최소화/가림을 **다른 통지**로.
+// 고정 크기 두 단계(0.4.7 — 대기창 **820×600** ↔ 판 · 결과 **1240×700**, `DuelWindowStage.swift`) · .darkAqua ·
+// `CheckPanelVisibility.panelAlpha`(테스트 알파 0) · 고착 감시자 + 재생성 상한 3 · 닫기와 최소화/가림을 **다른 통지**로.
 // 테트리스와 달라지는 것.
 //   · **키 모니터가 없다.** 판은 마우스 끌기로만 움직인다 — 미니게임 창의 스페이스 모니터와 다툴 키가 없다.
 //   · 스토어 통지 문이 둘이다: `setWindowVisible(_:)`(보임/안 보임 — 열기·닫기·최소화) · `setWindowOccluded(_:)`(가림 —
@@ -18,12 +18,13 @@ import CheckCore
 //   · 창이 키를 잃어도 아무것도 하지 않는다(`windowDidResignKey` 가 없는 것이 계약이다).
 // 루트는 `RummyPanel(store:me:safety:)` + `.checkTooltipLayer().appUserAvatarCharacters(from: safety)`(패널 안에 있다).
 
-/// 아잉 큐브 창의 **고정** 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
+/// 아잉 큐브 창 **판 단계**의 고정 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
 ///
-/// 화면은 셋이다.
-///   · 로비·방 = 두 열 [사람·순위 탭 440 | 오른쪽 740(탁자 — 새 탁자 또는 내 탁자 · 받은 초대 + 공개 방 한 줄)].
-///   · 판 = 위 자리 띠 72 · 가운데 판 356 · 아래 랙 칸 160(상태 줄 22 + 간격 8 + 랙 카드 130).
-///   · 결과 = 판 자리에 등수 카드.
+/// 창은 두 단계다(0.4.7 — 인계 HANDOFF-0407-lobby §2).
+///   · 대기창(로비 · 내 탁자 · 못 여는 때) = 열두 1:1 게임이 같이 쓰는 820×600(`DuelLobbyLayout` · `DuelLobbyFrame`).
+///   · 판 = 위 자리 띠 72 · 가운데 판 356 · 아래 랙 칸 160(상태 줄 22 + 간격 8 + 랙 카드 130) — 1240×700.
+///   · 결과 = 판 자리에 등수 카드(같은 1240×700).
+/// 판이 서면 창이 판 크기로 바뀌고 로비로 돌아오면 다시 820×600 이다.
 ///
 /// ── 숫자의 근거 ──
 ///  · 폭 1240 · 높이 700 — 오목·체스 창과 같은 고정 크기(13" 작업 영역 상한). 안쪽 = 1200 × 608.
@@ -40,31 +41,11 @@ enum RummyWindowLayout {
     static let innerWidth: CGFloat = 1200
     static let bodyHeight: CGFloat = 608
 
-    /// 창 콘텐츠 크기(고정). 컨트롤러의 min/max 도 이 값 하나를 쓴다.
+    /// 판 단계 콘텐츠 크기(고정 1240×700). 컨트롤러의 판 크기도 이 값 하나를 쓴다.
     static var contentSize: CGSize {
         CGSize(width: innerWidth + contentPadding * 2,
                height: contentPadding * 2 + headerHeight + headerSpacing + bodyHeight)
     }
-
-    // MARK: 로비 두 열
-    static let lobbyListWidth: CGFloat = 440
-    static var lobbySideWidth: CGFloat { innerWidth - columnSpacing - lobbyListWidth }
-    static let lobbyTabHeight: CGFloat = 28
-    static let lobbyRowHeight: CGFloat = 52
-    static let lobbyRowSpacing: CGFloat = 6
-    static let cardPadding: CGFloat = 14
-    static let sideSpacing: CGFloat = 12
-    /// 받은 초대 + 공개 방 카드 한 줄의 높이(카드 셋이 한 줄에 든다 — 넘치면 가로 스크롤).
-    static let joinCardHeight: CGFloat = 176
-    static var joinCardWidth: CGFloat { (lobbySideWidth - sideSpacing * 2) / 3 }
-    /// 받을 것이 없을 때의 한 줄(빈 카드 대신).
-    static let joinEmptyHeight: CGFloat = 44
-    /// 탁자 카드 = 나머지(받을 것이 없으면 그만큼 커진다).
-    static func tableCardHeight(hasJoinables: Bool) -> CGFloat {
-        bodyHeight - (hasJoinables ? joinCardHeight : joinEmptyHeight) - sideSpacing
-    }
-    /// 탁자 그림(둥근 판 + 의자 넷)이 차지하는 높이 — 위·아래 의자가 판 가장자리에 18pt 걸친다.
-    static let tableStageHeight: CGFloat = 280
 
     // MARK: 판
     /// 0.3.70: 판 화면은 창 머리글을 따로 두지 않는다(루비·반응·규칙·기권이 판의 위 띠 빈칸으로 들어간다 — `RummyMatchLayout`
@@ -110,7 +91,13 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
     /// 돌려주고 자리 저장이 조용히 죽는다).
     static let frameAutosaveName = "check.rummy.window"
 
-    static var fixedContentSize: NSSize {
+    /// 대기창 단계 콘텐츠 크기(열두 1:1 창 같은 값 — 0.4.7).
+    nonisolated static var lobbyContentSize: NSSize {
+        NSSize(width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.contentSize.height)
+    }
+
+    /// 판 단계 콘텐츠 크기 — 0.4.6 까지의 고정 크기 그대로(판 · 결과).
+    nonisolated static var boardContentSize: NSSize {
         NSSize(width: RummyWindowLayout.contentSize.width, height: RummyWindowLayout.contentSize.height)
     }
 
@@ -166,6 +153,10 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
                     .environment(prompt)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(CheckTheme.background)
+                    // 대기창은 콘텐츠를 제목 줄 밑까지 깐다(`.fullSizeContentView` — DuelWindowStage.swift). 호스팅 뷰가 주는 위 안전
+                    // 여백(제목 줄 + 빈 도구 막대)을 따르면 머리 52 가 내려가고 아래가 잘린다(테트리스 창 12-12 헤드리스 탐침과 같은 까닭).
+                    // 판 단계는 제목 줄 아래 콘텐츠라 여백이 0 — 그대로다.
+                    .ignoresSafeArea()
             )
         })
     }
@@ -188,9 +179,9 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
+        // 창 크기는 단계가 정한다(대기창 820×600 ↔ 판 1240×700) — 호스팅 뷰가 크기를 붙들지 않게 하고 대기창으로 시작한다.
+        // 판 화면이 서면 패널이 `.duelWindowStage(.board(…))` 로 알린다.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
@@ -199,16 +190,17 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
 
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedContentSize),
-            // `.resizable` 없음(고정 — 판·랙 배치가 창 크기에 딸려 흔들리면 끌던 자리가 바뀐다).
+            contentRect: NSRect(origin: .zero, size: lobbyContentSize),
+            // `.resizable` 없음(고정 — 판·랙 배치가 창 크기에 딸려 흔들리면 끌던 자리가 바뀐다. 단계 크기만 컨트롤러가 정한다).
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         window.title = windowTitle
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = fixedContentSize
-        window.contentMaxSize = fixedContentSize
+        // 고정 크기 — 단계가 바뀔 때마다 `DuelWindowChrome` 이 그 단계 크기로 다시 묶는다.
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         // 다른 앱을 클릭해도 창은 남는다(판은 서버 시계로 계속 흐른다).
@@ -229,8 +221,8 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
             NSApp.activate()
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계(대기창 · 판)의 크기를 다시 입힌다 — 위 가운데 점을 지킨 채 화면 안으로.
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         notifyVisibility(true)
@@ -350,7 +342,7 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -391,6 +383,7 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
         show()
@@ -421,6 +414,7 @@ final class CheckRummyWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

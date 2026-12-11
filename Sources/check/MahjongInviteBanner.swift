@@ -158,7 +158,8 @@ private struct MahjongBannerButton: View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(primary ? Color.white : tint)
+                // 채운 단추 위 글 — 라벤더면 짙은 잉크, 주황(자리 비움 [돌아가기]) 같은 뜻 색이면 흰 글 그대로(0.4.7).
+                .foregroundStyle(primary ? mahjongFilledInk(on: tint) : tint)
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
                 .background(

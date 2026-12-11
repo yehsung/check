@@ -5,7 +5,6 @@ import Testing
 
 // v0.3.69 아잉 큐브 — 렌더 검토에서 나온 글자 두 가지와 C-fix 갈래가 넣은 작은 판단들의 단위 시험.
 //  · 내 차례 상태 줄: 첫 등록 뒤 판을 바꿨는데 [완료]가 꺼지면 꺼진 이유(설계서 §4.3 표 문구) — `RummyText.myTurnStatus`
-//  · 로비 사람 목록 머리: 방 없음 · 내가 방장 · 남의 방 — `RummyText.peopleCaption(inRoom:amHost:)`
 //  · stale 문구는 동작마다 다르다(V5-D5) · 같은 차례 판단(`RummyEditorKey` · `RummyTurnEditor.standsOn`, V3-1·V5-D1)
 
 private func stFaces(_ texts: [String]) -> [RummyFace] { texts.compactMap(RummyFace.init(text:)) }
@@ -61,13 +60,6 @@ struct V0369RummyStatusTextTests {
         #expect(touched.move(try stRackID(touched, "A6"), to: .meld(meld, index: nil)))
         #expect(touched.reason == .initialTableTouched)
         #expect(RummyText.myTurnStatus(touched) == "첫 등록 차례에는 판에 있던 묶음을 건드릴 수 없어요.")
-    }
-
-    @Test("로비 사람 목록 머리 — 방 없음 · 내가 방장 · 남의 방")
-    func peopleCaptionFollowsMyRole() {
-        #expect(RummyText.peopleCaption(inRoom: false, amHost: false) == "[초대]를 누르면 탁자가 열리고 바로 불러요")
-        #expect(RummyText.peopleCaption(inRoom: true, amHost: true) == "초대할 사람을 골라요")
-        #expect(RummyText.peopleCaption(inRoom: true, amHost: false) == "방장만 초대할 수 있어요")
     }
 
     @Test("stale 문구 — 차례 동작(완료·뽑기·작업)만 '차례가 넘어갔어요', 나머지(시작 등)는 '다시 시도'")

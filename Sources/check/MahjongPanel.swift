@@ -3,7 +3,9 @@ import CheckCore
 
 // MARK: - 아잉 마작 창 루트 (설계서 mj/SPEC.md §5)
 //
-// 화면: 로비(방 포함) · 판(루비 판·연습판 한 길 — `store.table`) · 국 결과·판 결과(판 위 카드) · 규칙(덮개) · 시트(방 만들기·연습 시작).
+// 화면: 대기창(로비 · 내 방 · 못 여는 때 — 0.4.7 공용 틀 820×600) · 판(루비 판·연습판 한 길 — `store.table`, 1240×700 · 작은 화면
+// 배율) · 국 결과·판 결과(판 위 카드). 대기창의 규칙 · 방 만들기 · 혼자 연습 · '처음이에요'는 머리 아래로 내려오는 시트, 판 화면의
+// [규칙]은 가운데 덮개(980×600 그대로).
 //
 // ── 이 화면이 지키는 것 ──
 //  · **단추·버릴 수 있는 패는 `store.myDecision` 에 있는 것만** — 클라 판정으로 켜지 않는다(SPEC §4 머리). 판·부·점수는 늘 서버 값.
@@ -12,7 +14,7 @@ import CheckCore
 //  · 시각은 `store.clock()` 하나 — 렌더 시험이 시계를 고정한다. 서버 ms → 기기 시각은 `store.serverClockOffset` 로 옮긴다(②).
 //  · 문구: 서버 응답 문구는 스토어 `notice`(코어 `MahjongNoticeText`), 화면 고정 글자는 `MahjongText` 한 곳. 진단 어휘 금지.
 //  · 상태는 스토어 칸만 읽는다(렌더 시험은 `applyState`·`applyLobby`·`package internal(set)` 칸으로 심는다 — 주입구 없음).
-//    렌더 전용 인자는 덮개(`previewOverlay`)·호버(`previewHoverIndex`)·로비 탭뿐이다.
+//    렌더 전용 인자는 덮개(`previewOverlay`)·호버(`previewHoverIndex`)뿐이다.
 
 /// 화면 고정 글자 — 서버 응답 문구는 여기 두지 않는다(스토어 `notice`).
 enum MahjongText {
@@ -23,21 +25,18 @@ enum MahjongText {
     static let scoreTable = "점수표"
     static let close = "닫기"
     static let practice = "혼자 연습"
-    static let usersTab = "사람"
-    static let rankTab = "순위"
     static let invite = "초대"
     static let invited = "초대함"
     static let join = "참가"
     static let decline = "거절"
     static let emptyUsers = "함께할 사람이 아직 없어요"
-    static let loadingUsers = "사람 목록을 불러오는 중…"
     static let inMatchChip = "대국 중"
-    static let outdatedChip = "업데이트 필요"
-    static let focusChip = "집중 모드"
     static let workingChip = "근무 중"
-    static let invitesTitle = "받은 초대"
-    static let publicRoomsTitle = "공개 방"
+    /// 부를 사람 줄 — 근무하지 않는 사람(시안 st-room · 오목 상대 줄과 같은 말).
+    static let notWorkingChip = "근무 안 함"
     static let noJoinables = "받은 초대나 열린 공개 방이 없어요"
+    /// 받은 초대는 있고(왼쪽 칸) 열린 공개 방만 없을 때 오른쪽 '기다리는 방' 빈 글(위 글의 공개 방 몫).
+    static let noPublicRooms = "열린 공개 방이 없어요"
     static let createTitle = "방 만들기"
     static let createButton = "만들기"
     static let createHint = "판돈은 시작할 때 모두에게서 걷고, 등수대로 나눠 가져요."
@@ -46,19 +45,27 @@ enum MahjongText {
     static let publicLabel = "공개"
     static let publicOn = "누구나 참가"
     static let publicOff = "초대한 사람만"
-    static let myRoomTitle = "내 방"
     static let start = "시작"
     static let leave = "나가기"
-    static let emptySeat = "빈자리"
+    static let emptySeat = "빈 자리"
     static let hostTag = "방장"
     static let invitedTag = "초대 중"
     static let joinedTag = "참가"
+    /// 내 방 자리 줄 둘째 줄(시안 st-room — 인계 §5.4 · §12 #8).
+    static let seatHostLine = "방장 · 들어옴"
+    static let seatJoinedLine = "들어옴"
+    static let seatInvitedLine = "부르는 중 · 답을 기다려요"
+    static let seatEmptyLine = "부르거나 누가 들어오길 기다려요"
     static let needFour = "4명이 모여야 시작해요"
     static let unseenDrop = "앱을 끈 사람은 시작할 때 빠져요"
     static let waitingHost = "방장이 시작하기를 기다리고 있어요"
     static let noRoomHint = "[초대]를 누르면 방이 열리고 바로 불러요 · 방에서 넷째를 기다리며 혼자 연습할 수 있어요"
     static let roomViewButton = "방 보기"
     static let practiceViewButton = "연습판 보기"
+    /// 내 방 아래 글 단추(인계 §12 M2 — 연습판이 있으면 '연습판 보기').
+    static let practiceWhileWaiting = "기다리며 혼자 연습"
+    /// 대기창 연습 줄 설명(시안 m-mahjong).
+    static let practiceLine = "로봇 셋과 · 연습판은 루비·기록이 없어요"
     static let practiceTitle = "혼자 연습"
     static let practiceTimedOff = "넉넉히"
     static let practiceTimedOn = "실전처럼 5+20"
@@ -101,15 +108,26 @@ enum MahjongText {
     static let aidNoCalls = "울지 않기"
     static let aidTsumogiri = "쯔모기리"
     static let recordUnranked = "10판부터 순위"
+    /// 대기창 오른쪽 칸 ⑧(인계 §10).
+    static let rankingTitle = "마작 순위"
     static let rankHeader = "평균 등수 순 · 10판 이상"
     static let emptyRanking = "아직 10판을 채운 사람이 없어요"
     static let gamesUntilRanked = "판 더 하면 순위에 올라요"
     static let firstTimeTitle = "처음이에요"
-    /// 사람 줄 잠금(대국 중 · 업데이트 필요 · 집중 모드) — SF Symbol(이모지 아님).
-    static let lockSymbol = "lock.fill"
+    /// 꺼진 [초대]의 읽는 말(대국 중 · 업데이트 · 집중 · 같은 그룹 — 0.4.7 부터 자물쇠 단추 대신 같은 단추 꺼진 꼴, 인계 §12 M6).
     static let lockedLabel = "지금은 초대할 수 없어요"
     /// 연습판 봇 자리 카드 꼬리표(UX:359).
     static let practiceBotTag = "연습 상대"
+
+    /// 순위에 없는 내 줄(10판 전) 둘째 줄 — "7판 · 3판 더 하면 순위에 올라요".
+    static func myRankLine(games: Int, untilRanked: Int) -> String {
+        untilRanked > 0 ? "\(games)판 · \(untilRanked)\(gamesUntilRanked)" : "\(games)판"
+    }
+
+    /// 대기창 알림 꼴 — 같은 그룹이라 막힌 거절 글은 경고(인계 §6), 나머지는 안내.
+    static func noticeKind(_ text: String) -> DuelLobbyNotice.Kind {
+        text.contains(GameBlockText.blockedFallback) || text.hasSuffix("사람끼리는 할 수 없는 게임이에요") ? .warning : .info
+    }
 
     static func record(avg: Double?, games: Int) -> String {
         guard games >= MahjongRules.rankingMinGames, let avg else { return "\(games)판 · \(recordUnranked)" }
@@ -219,9 +237,6 @@ enum MahjongText {
     }
 }
 
-/// 로비 왼쪽 열 탭.
-enum MahjongLobbyTab: Equatable { case users, ranking }
-
 /// 덮개(한 번에 하나).
 enum MahjongOverlay: Equatable {
     case rules(MahjongRulesTab)
@@ -270,12 +285,12 @@ struct MahjongPanel: View {
     var me: @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳. nil 이면 이니셜로 떨어진다.
     var safety: WorkTimerStore? = nil
-    /// 스냅샷 전용: 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안을 못 그린다). 앱은 false.
+    /// 스냅샷 전용: 칸 · 목록을 ScrollView 대신 클립으로 그리고(ImageRenderer 는 ScrollView 안을 못 그린다) 창에 단계를 알리지 않는다
+    /// (AppKit 뷰를 깔지 않는다 — 노란 '못 그림' 판). 대기창 그림엔 신호등을 그리고 알림을 사라지게 하지 않는다. 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 스냅샷 전용 덮개 · 호버 · 로비 탭(앱은 nil).
+    /// 스냅샷 전용 덮개 · 호버(앱은 nil).
     var previewOverlay: MahjongOverlay? = nil
     var previewHoverIndex: Int? = nil
-    var previewLobbyTab: MahjongLobbyTab? = nil
     /// '처음이에요'를 봤는지 적는 곳(앱 = 표준 · 시험 = 시험 전용 스위트).
     var guideDefaults: UserDefaults = .standard
     /// 반응 말풍선 공급기 — nil 이면 창 루트가 자기 것을 쥔다(렌더 시험은 미리 먹인 것을 넘긴다).
@@ -284,76 +299,142 @@ struct MahjongPanel: View {
     var previewNow: Date? = nil
 
     @State private var overlay: MahjongOverlay?
-    @State private var lobbyTab: MahjongLobbyTab = .users
     /// 판 결과에서 [로비로]·[한 판 더]를 누른 판 id(스토어는 그 판을 들고 있어도 화면은 로비로).
     @State private var dismissedMatchID: String?
     @State private var ownReactionFeed = MahjongReactionFeed()
     @Environment(\.mahjongCramped) private var cramped
+    @Environment(\.mahjongScale) private var scale
 
     private var shownOverlay: MahjongOverlay? { previewOverlay ?? overlay }
 
     var body: some View {
         let screen = MahjongScreen.of(store, dismissedMatchID: dismissedMatchID)
-        ZStack(alignment: .topLeading) {
+        Group {
             switch screen {
-            case .table:
-                if let payload = store.table {
-                    MahjongTableView(store: store, payload: payload, me: me(), hoverIndex: previewHoverIndex,
-                                     feed: reactionFeed ?? ownReactionFeed, fixedNow: previewNow,
-                                     onRules: { overlay = .rules($0) },
-                                     onToLobby: { dismissedMatchID = payload.match?.id },
-                                     onRematch: { dismissedMatchID = payload.match?.id; overlay = .createRoom })
-                        // 받은 팔레트가 바뀌면(세션에 많아야 한 번) 패 띠를 새 색으로 다시 그린다.
-                        .id(MahjongArt.shared.paletteRevision)
-                        .frame(width: MahjongMatchLayout.bodySize.width, height: MahjongMatchLayout.bodySize.height,
-                               alignment: .topLeading)
-                        .offset(x: MahjongMatchLayout.bodyOrigin.x, y: MahjongMatchLayout.bodyOrigin.y)
-                }
-            case .lobby, .unavailable:
-                VStack(alignment: .leading, spacing: MahjongWindowLayout.headerSpacing) {
-                    MahjongLobbyHeader(store: store, cramped: cramped,
-                                       onPractice: { overlay = .practiceStart },
-                                       onRules: { overlay = .rules(.rules) })
-                        .frame(height: MahjongWindowLayout.headerHeight)
-                    if screen == .unavailable {
-                        MahjongUnavailableView(availability: store.availability)
-                            .frame(width: MahjongWindowLayout.innerWidth, height: MahjongWindowLayout.bodyHeight)
-                    } else {
-                        MahjongLobbyView(store: store, me: me(), tab: previewLobbyTab ?? lobbyTab,
-                                         onSelectTab: { lobbyTab = $0 },
-                                         onCreate: { overlay = .createRoom },
-                                         onPractice: { overlay = .practiceStart },
-                                         clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                            .frame(width: MahjongWindowLayout.innerWidth, height: MahjongWindowLayout.bodyHeight,
-                                   alignment: .topLeading)
-                    }
-                }
-                .padding(MahjongWindowLayout.contentPadding)
+            case .table: board
+            case .lobby: lobby
+            case .unavailable: unavailable
+            }
+        }
+        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
+        .checkTooltipLayer()
+        // 사람 아바타의 캐릭터 한 표(짝 — 남의 시험이 센다, §4.6 #23).
+        .appUserAvatarCharacters(from: safety)
+        // 대기창 820×600 ↔ 판 1240×700(작은 화면이면 그 배율 — 인계 §2). 스냅숏은 창이 없다 — AppKit 뷰를 깔지 않는다.
+        .duelWindowStage(screen == .table ? .board(MahjongWindowScale.boardContentSize(scale: scale)) : .lobby,
+                         isActive: !clipsOverflowInsteadOfScroll)
+        .onChange(of: store.phase) { _, phase in
+            if phase == .playing, overlay == .createRoom || overlay == .practiceStart { overlay = nil }
+        }
+    }
+
+    // MARK: 판 단계 — 0.4.6 화면 그대로(작은 화면이면 통째로 줄인다)
+
+    private var board: some View {
+        let size = MahjongWindowLayout.contentSize
+        return ZStack(alignment: .topLeading) {
+            if let payload = store.table {
+                MahjongTableView(store: store, payload: payload, me: me(), hoverIndex: previewHoverIndex,
+                                 feed: reactionFeed ?? ownReactionFeed, fixedNow: previewNow,
+                                 onRules: { overlay = .rules($0) },
+                                 onToLobby: { dismissedMatchID = payload.match?.id },
+                                 onRematch: { dismissedMatchID = payload.match?.id; overlay = .createRoom })
+                    // 받은 팔레트가 바뀌면(세션에 많아야 한 번) 패 띠를 새 색으로 다시 그린다.
+                    .id(MahjongArt.shared.paletteRevision)
+                    .frame(width: MahjongMatchLayout.bodySize.width, height: MahjongMatchLayout.bodySize.height,
+                           alignment: .topLeading)
+                    .offset(x: MahjongMatchLayout.bodyOrigin.x, y: MahjongMatchLayout.bodyOrigin.y)
             }
             if let shown = shownOverlay {
                 MahjongOverlayHost(store: store, overlay: shown, onClose: { closeOverlay(shown) },
                                    onSwitchRules: { overlay = .rules($0) },
                                    onStartPractice: startPractice,
-                                   onGuidePage: { page in
-                                       if case .firstTime(_, let launch) = shown { overlay = .firstTime(page: page, launch: launch) }
-                                   },
+                                   onGuidePage: { page in guidePage(page, of: shown) },
                                    onReopenGuide: { overlay = .firstTime(page: 0, launch: nil) })
             }
         }
-        .frame(width: MahjongWindowLayout.contentSize.width, height: MahjongWindowLayout.contentSize.height,
-               alignment: .topLeading)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
         .background(CheckTheme.background)
         .foregroundStyle(CheckTheme.primaryText)
-        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
-        .checkTooltipLayer()
-        // 사람 아바타의 캐릭터 한 표(짝 — 남의 시험이 센다, §4.6 #23).
-        .appUserAvatarCharacters(from: safety)
-        .onChange(of: lobbyTab) { _, tab in
-            if tab == .ranking { Task { await store.refreshRanking() } }
+        .scaleEffect(scale, anchor: .topLeading)
+        .frame(width: size.width * scale, height: size.height * scale, alignment: .topLeading)
+    }
+
+    // MARK: 대기창 단계(0.4.7 — 공용 틀 820×600 · 두 칸)
+
+    /// 대기창 — 방이 없으면 로비(왼쪽 나 · 오른쪽 기다리는 방 · 마작 순위), 방에 들었으면 '아잉 마작 · 내 방'(왼쪽 방 사람 · 오른쪽
+    /// 부를 사람 — 손님이면 마작 순위). 옛 [사람 │ 순위] 탭 · 머리 부제 · 전적 칩 · 루비 칩 · [혼자 연습] · [규칙]은 걷었다(인계 §3 · §5).
+    private var lobby: some View {
+        let room = MahjongRoomSummary.of(store)
+        let myFace = me()
+        return DuelLobbyFrame(
+            title: room == nil ? MahjongText.title : DuelLobbyText.myRoomTitle(MahjongText.title),
+            onRules: { overlay = .rules(.rules) },
+            notice: lobbyNotice,
+            sheet: lobbySheet,
+            onDismissSheet: dismissSheet,
+            scrolls: !clipsOverflowInsteadOfScroll,
+            drawsWindowDots: clipsOverflowInsteadOfScroll,
+            noticeStays: clipsOverflowInsteadOfScroll
+        ) {
+            if let room {
+                MahjongRoomPeople(store: store, room: room, me: myFace, onPractice: { overlay = .practiceStart })
+            } else {
+                MahjongLobbyMine(store: store, onPractice: { overlay = .practiceStart })
+            }
+        } right: {
+            if let room {
+                // 부를 사람은 방장만 — 손님은 그 자리에 마작 순위(인계 §12 #1).
+                if room.iAmHost {
+                    MahjongRoomInvitees(store: store, room: room)
+                } else {
+                    MahjongLobbyRanking(store: store, me: myFace, isFirst: true)
+                }
+            } else {
+                MahjongLobbyOthers(store: store, me: myFace, onCreate: { overlay = .createRoom })
+            }
         }
-        .onChange(of: store.phase) { _, phase in
-            if phase == .playing, overlay == .createRoom || overlay == .practiceStart { overlay = nil }
+    }
+
+    /// 서버가 아직 없거나 앱이 낡았다 — 같은 창 · 같은 머리, 몸통 가운데 한 줄.
+    private var unavailable: some View {
+        MahjongUnavailableLobby(availability: store.availability, isLive: !clipsOverflowInsteadOfScroll,
+                                sheet: lobbySheet, onRules: { overlay = .rules(.rules) }, onDismissSheet: dismissSheet)
+    }
+
+    /// 대기창 알림 하나 — 스토어 안내(거절 · 빠짐 · 방 닫힘 …)가 먼저, 없으면 좁은 화면 경고(인계 §12 M4 — 옛 머리 부제 자리).
+    private var lobbyNotice: DuelLobbyNotice? {
+        if let text = store.notice { return DuelLobbyNotice(text: text, kind: MahjongText.noticeKind(text)) }
+        if cramped { return .warning(MahjongText.crampedNotice) }
+        return nil
+    }
+
+    /// 대기창 시트(한 번에 하나 — 덮개 값 그대로): 규칙 세 탭 · 방 만들기 · 혼자 연습 · '처음이에요'.
+    private var lobbySheet: AnyView? {
+        guard let shown = shownOverlay else { return nil }
+        let scrolls = !clipsOverflowInsteadOfScroll
+        switch shown {
+        case .rules(let tab):
+            return AnyView(MahjongLobbyRulesSheet(store: store, tab: tab, scrolls: scrolls,
+                                                  onSelect: { overlay = .rules($0) }, onClose: { closeOverlay(shown) },
+                                                  onReopenGuide: { overlay = .firstTime(page: 0, launch: nil) }))
+        case .createRoom:
+            return AnyView(MahjongCreateRoomSheet(store: store, onClose: { closeOverlay(shown) }))
+        case .practiceStart:
+            return AnyView(MahjongPracticeStartSheet(store: store, onClose: { closeOverlay(shown) }, onStart: startPractice))
+        case .firstTime(let page, let launch):
+            return AnyView(MahjongFirstTimeGuideSheet(page: page, launch: launch, onPage: { guidePage($0, of: shown) },
+                                                      onFinish: { closeOverlay(shown) }))
         }
+    }
+
+    /// 시트 바깥(흐린 자리)을 누름 = 그 시트의 닫기(옛 덮개 바깥 누름과 같다 — 안내면 '봤음'을 적는다).
+    private func dismissSheet() {
+        if let shown = shownOverlay { closeOverlay(shown) }
+    }
+
+    private func guidePage(_ page: Int, of shown: MahjongOverlay) {
+        if case .firstTime(_, let launch) = shown { overlay = .firstTime(page: page, launch: launch) }
     }
 
     /// [연습 시작] — 처음이면 '처음이에요' 4장 뒤에 연다(§5.7).
@@ -377,26 +458,49 @@ struct MahjongPanel: View {
     }
 }
 
-/// 서버가 아직 없거나 앱이 낡았다.
-private struct MahjongUnavailableView: View {
+/// 서버가 아직 없거나 앱이 낡았다 — 대기창과 같은 창 · 같은 머리(게임 이름 · 책 단추), 몸통 가운데 그림 + 한 줄(지금 글).
+/// 공용 틀(`DuelLobbyFrame`)은 두 칸 몸통뿐이라 머리 · 시트 자리를 같은 토큰으로 이 안에서 잇는다.
+private struct MahjongUnavailableLobby: View {
     let availability: MahjongAvailability
+    let isLive: Bool
+    let sheet: AnyView?
+    let onRules: () -> Void
+    let onDismissSheet: () -> Void
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: MahjongEntryIcon.resolved)
-                .font(.system(size: 34, weight: .bold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            Text(availability == .updateRequired ? MahjongText.updateRequired : MahjongText.unavailable)
-                .font(.title3.weight(.semibold))
+        ZStack(alignment: .top) {
+            DuelLobbyTheme.background
+            VStack(spacing: 0) {
+                DuelLobbyHeader(title: MahjongText.title, onRules: onRules, drawsWindowDots: !isLive, isLiveWindow: isLive)
+                VStack(spacing: 12) {
+                    Image(systemName: MahjongEntryIcon.resolved)
+                        .font(.system(size: 34, weight: .semibold))
+                        .foregroundStyle(DuelLobbyTheme.label3)
+                    Text(availability == .updateRequired ? MahjongText.updateRequired : MahjongText.unavailable)
+                        .font(.system(size: 17, weight: .semibold))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, DuelLobbyLayout.headerHeight)
+                .blur(radius: sheet == nil ? 0 : 4)
+            }
+            if let sheet {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: DuelLobbyLayout.headerHeight)
+                    DuelLobbyTheme.dim.contentShape(Rectangle()).onTapGesture(perform: onDismissSheet)
+                }
+                sheet.padding(.top, DuelLobbyLayout.headerHeight)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 16).fill(CheckTheme.panel.opacity(0.7)))
+        .frame(width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.contentSize.height, alignment: .top)
+        .foregroundStyle(DuelLobbyTheme.label)
+        .environment(\.colorScheme, .dark)
     }
 }
 
-// MARK: - 덮개 그릇
+// MARK: - 판 화면 덮개 그릇
 
-/// 가운데 덮개 — 어둡게 깐 판 위에 카드 하나.
+/// 판 화면 가운데 덮개 — 어둡게 깐 판 위에 카드 하나(판 [규칙] · [역] · [점수표] 980×600 · 거기서 다시 연 '처음이에요').
+/// 대기창의 같은 내용은 머리 아래 시트로 뜬다(`MahjongPanel.lobbySheet`).
 struct MahjongOverlayHost: View {
     let store: MahjongStore
     let overlay: MahjongOverlay
@@ -419,7 +523,7 @@ struct MahjongOverlayHost: View {
             case .practiceStart:
                 MahjongPracticeStartSheet(store: store, onClose: onClose, onStart: onStartPractice)
             case .firstTime(let page, let launch):
-                MahjongFirstTimeGuideSheet(page: page, launch: launch, onPage: onGuidePage, onFinish: onClose)
+                MahjongFirstTimeGuideSheet(page: page, launch: launch, onPage: onGuidePage, onFinish: onClose, attached: false)
             }
         }
         .frame(width: MahjongWindowLayout.contentSize.width, height: MahjongWindowLayout.contentSize.height)
@@ -427,6 +531,10 @@ struct MahjongOverlayHost: View {
 }
 
 // MARK: - 작은 공용 부품
+
+/// 채운 바탕 위 글 색 — 강조색(라벤더)으로 채우면 짙은 잉크 `onAccent`, 그 밖의 뜻 색(친 주황 · 위험 빨강 · 근무 초록)은 흰 글 그대로
+/// (0.4.7 인계 §7 — 라벤더 위 흰 글은 안 읽힌다).
+func mahjongFilledInk(on tint: Color) -> Color { tint == CheckTheme.accent ? CheckTheme.onAccent : Color.white }
 
 /// 칩(작은 캡슐 글자).
 struct MahjongChip: View {
@@ -437,7 +545,7 @@ struct MahjongChip: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.bold))
-            .foregroundStyle(filled ? Color.white : tint)
+            .foregroundStyle(filled ? mahjongFilledInk(on: tint) : tint)
             .lineLimit(1)
             .padding(.horizontal, 7)
             .frame(height: 18)
@@ -466,7 +574,7 @@ struct MahjongCapsuleButton: View {
                 if !title.isEmpty { Text(title) }
             }
                 .font(.callout.weight(.bold))
-                .foregroundStyle(filled ? Color.white : tint)
+                .foregroundStyle(filled ? mahjongFilledInk(on: tint) : tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
@@ -494,7 +602,7 @@ struct MahjongChoiceRow<Value: Hashable>: View {
                 Button { onSelect(option.value) } label: {
                     Text(option.title)
                         .font(.callout.weight(on ? .bold : .regular))
-                        .foregroundStyle(on ? Color.white : CheckTheme.primaryText)
+                        .foregroundStyle(on ? CheckTheme.onAccent : CheckTheme.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .background(RoundedRectangle(cornerRadius: 8).fill(on ? CheckTheme.accent : CheckTheme.fieldFill))

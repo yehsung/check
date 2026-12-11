@@ -128,7 +128,9 @@ struct V0406GroupGameBlocksMacScreensTests {
             // 0.4.7 — 뒤집기 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 풀이 한 줄은 공용 글(0.4.6 뒤집기 글 그대로).
             ("ReversiPanelLobby.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
                                          "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
-            ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),
+            // 0.4.7 — 테트리스 줄도 공용 대기창 줄 · 상태 글 자리 흐린 '이 게임 못 함' · 줄 흐림 · 풀이 줄.
+            ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "if user.gameBlocked { return .muted(DuelLobbyText.blockedStatus) }",
+                                       "dimmed: user.gameBlocked", "DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)"]),
             // 0.4.7 — 길건너 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 상태 글은 `CrossyDuelText.status`(못 함이 맨 앞) · 풀이 한 줄은 공용 글.
             ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "CrossyDuelText.status(for: user)",
                                             "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
@@ -136,9 +138,14 @@ struct V0406GroupGameBlocksMacScreensTests {
             ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.isGameBlocked { return .muted(text) }",
                                          "dimmed: user.isGameBlocked", "DuelLobbyText.blockedLegend"]),
             ("RummyPanelLobby.swift", ["$0.gameBlocked != true", "users.filter { $0.capable != false && $0.gameBlocked == true }",
-                                       "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),
+                                       "&& user.gameBlocked != true",
+                                       "if user.gameBlocked == true, user.capable != false { return .muted(DuelLobbyText.blockedStatus) }",
+                                       "dimmed: dimmed || (user.gameBlocked == true && user.capable != false)",
+                                       "DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)"]),
             ("MahjongPanelLobby.swift", ["private var blocked: Bool { user.gameBlocked == true }", "|| blocked }",
-                                        "MahjongChip(text: GameBlockText.lobbyUserBlocked"]),
+                                        "if user.gameBlocked == true { return .muted(DuelLobbyText.blockedStatus) }",
+                                        "dimmed: membership == nil && (blocked || short)",
+                                        "DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)"]),
             ("TugPanel.swift", ["!person.canBeChallenged", "if person.gameBlocked == true { return GameBlockText.lobbyUserBlocked }",
                                 ".opacity(person.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)"]),
             ("YutPanel.swift", ["if user.gameBlocked == true {", ".disabled(!user.canBeInvited)",

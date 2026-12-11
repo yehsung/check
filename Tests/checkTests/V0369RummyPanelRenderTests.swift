@@ -148,13 +148,13 @@ private func rpBitmap(_ view: some View) throws -> NSBitmapImageRep {
 /// 창 화면 한 장(1240×700 · scale 2). 첫 두 장은 다르게 나온다(실측) — 한 번 굳힌 뒤 둘째 장을 쓴다.
 @MainActor
 private func rpRender(store: RummyStore = RummyStore(), lobby: RummyLobby? = nil, match: RummyMatchState? = nil,
-                      editor: RummyTurnEditor? = nil, phase: RummyStore.Phase? = nil, tab: RummyLobbyTab? = nil,
+                      editor: RummyTurnEditor? = nil, phase: RummyStore.Phase? = nil,
                       overlay: RummyPreviewOverlay? = nil, drag: RummyPreviewDrag? = nil, notice: String? = nil,
                       ranking: RummyRanking? = nil, name: String? = nil) throws -> NSBitmapImageRep {
     let panel = RummyPanel(store: store, me: { rpMe }, clipsOverflowInsteadOfScroll: true, previewPhase: phase,
                            previewLobby: lobby, previewMatch: match, previewEditor: editor, previewRanking: ranking,
                            previewNow: rpNow, previewNotice: notice, previewMyUserID: UUID(uuidString: uMe),
-                           previewLobbyTab: tab, previewOverlay: overlay, previewDrag: drag)
+                           previewOverlay: overlay, previewDrag: drag)
         .environment(\.colorScheme, .dark)
     _ = try rpBitmap(panel)
     let bitmap = try rpBitmap(panel)

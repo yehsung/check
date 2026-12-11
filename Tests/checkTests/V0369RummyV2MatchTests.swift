@@ -132,7 +132,11 @@ private func mvDiff(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, in r: CGRect, 
 }
 
 private func mvRGB(_ rgb: RummyTilePalette.RGB) -> (Int, Int, Int) { (rgb.r, rgb.g, rgb.b) }
-private let mvAccent = (84, 171, 255)
+// 판 강조색은 CheckTheme.accent 한 값에서 읽는다(0.4.7 브랜치가 그 값을 바꿔도 판 화면 단언은 같은 뜻 — 판 색은 대기창 일과 무관).
+private var mvAccent: (Int, Int, Int) {
+    let c = NSColor(CheckTheme.accent).usingColorSpace(.sRGB) ?? .systemBlue
+    return (Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+}
 private let mvWorking = (89, 224, 161)
 
 private typealias W = RummyWindowLayout

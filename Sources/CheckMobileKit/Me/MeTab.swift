@@ -3,9 +3,9 @@ import CheckCore
 import CheckMobileShared
 import SwiftUI
 
-/// 나 탭 화면(SPEC-ios §3.6 · w15 재디자인). 루트: **무대**(착용 캐릭터 · 이름 · 팀 · 센터 · 큰 루비 칩 · 근무 상태 · [캐릭터 바꾸기][상점])
-/// → **[미션] 줄**(v1.0.13 — 「이번 주 근무」 카드와 「도전 미션」 절은 이 줄 뒤의 미션 화면으로 갔다) → **기록**(회고 한 줄 +
-/// 12주 근무 · AI 토큰 잔디가 스크롤 없이 한눈에 + 지난주 근무 리듬) → 프로필 · 제보 · 설정 그룹.
+/// 나 탭 화면(SPEC-ios §3.6 · 새 디자인 2단계 SCREENS §5 · 시안 a-me). 루트: 머리('나' + 톱니 원 단추) → **무대 카드**(C18 — 착용 캐릭터가
+/// 카드 뒤 · 이름 · 그룹 · 센터 · 루비 작은 알약 · 근무 글 · [캐릭터 바꾸기][상점]) → **미션 카드**(v1.0.13 미션 화면 입구 — 오늘 n/N · 주간 남은 시간)
+/// → **이번 주 근무 + 잔디 둘**(누르면 그 축의 잔디 상세 — 지난주 회고 · 리듬은 잔디 상세 근무 축 맨 아래, 대표-07 ①) → AI 리밋 → 프로필 · 제보 · 설정.
 /// 하위 화면은 `MeDestination` 을 `router.pathBinding(for: .me)` 에 쌓는다. 딥링크 `me` · `me/shop` · `me/settings` · `feedback[/<id>]`.
 struct MeTab: View {
     let store: MeStore
@@ -81,8 +81,16 @@ struct MeHomeView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+                    // 〔새 디자인 2단계 · C11〕 머리 = '나' type32 + 톱니 원 단추 44(C05 — 설정). 무대 캐릭터 머리가 이 칸에 걸친다(손은 안 받는다).
+                    ScreenHeader(AingTab.me.title) {
+                        GlassCircleButton(systemImage: "gearshape", accessibilityLabel: MeText.settingsTitle) {
+                            store.context.router.push(MeDestination.settings, on: .me)
+                        }
+                    }
+                    .padding(.horizontal, -MobileTheme.sideMargin)
                     MeStageCard(store: store)
                         .id(MeAnchor.header)
+                        .padding(.top, -MobileTheme.rowSpacing)
                     // v0.3.66 생일 선물 '다시 열기' 줄 — 축하 시트를 고르지 않고 닫았으면 **수령할 때까지** 무대 바로 아래에 선다
                     // (열린 선물이 없거나 시트가 떠 있으면 아무것도 그리지 않는다).
                     MeCakeGiftReopenRow(store: store)
@@ -102,11 +110,8 @@ struct MeHomeView: View {
                     }
                     MeMissionsRow(store: store)
                         .id(MeAnchor.missions)
-                    // 카드 경계 = 시간 범위 하나. 무대 → 「지난주」(회고 + 근무 리듬) → 「최근 12주」(잔디 두 벌) → 메뉴 순으로
-                    // 범위가 단조롭게 넓어진다. 예전에는 [회고 + 잔디] 뒤에 [리듬]이 따로 서서 지난주 → 12주 → 지난주로 튀었다
-                    // (사용자 지적 0.3.31). 기록이 먼저, 메뉴 그룹이 마지막인 것은 그대로다(w15 검증 낮음 2).
-                    MeRecordsCard(store: store)
-                        .id(MeAnchor.records)
+                    // 〔새 디자인 2단계 · 대표-07 ① #d_UZXsEuAZkARC〕 「지난주」 회고 · 근무 리듬 카드(`MeRecordsCard`)는 루트에서 잔디 상세(근무 축)
+                    // 맨 아래로 옮겼다 — 루트는 '이번 주 근무 + 잔디 둘' 카드 하나(시안 a-me `.work`). 기록이 먼저, 메뉴 그룹이 마지막인 것은 그대로다.
                     MeGrassCard(store: store)
                         .id(MeAnchor.tokenGrass)
                     // 「AI 리밋」은 범위가 아니라 **축**으로 갈린 카드다(5시간 + 주간이 한 카드 안에 있다 — 범위 단조성에
@@ -118,24 +123,13 @@ struct MeHomeView: View {
                         .id(MeAnchor.menu)
                 }
                 .padding(.horizontal, MobileTheme.sideMargin)
-                .padding(.top, MobileTheme.space1)
                 .padding(.bottom, MobileTheme.space6)
             }
             .refreshable { await store.refreshRoot() }
             .background(MobileTheme.background.ignoresSafeArea())
+            // 제목은 화면에 안 보이고(C11 길 (가) — 막대를 숨긴다) 하위 화면 뒤로 단추 글자 · 접근성 제목으로만 남는다.
             .navigationTitle(AingTab.me.title)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        store.context.router.push(MeDestination.settings, on: .me)
-                    } label: {
-                        Image(systemName: "gearshape")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(MobileTheme.label)
-                    }
-                    .accessibilityLabel(Text(MeText.settingsTitle))
-                }
-            }
+            .tabRootHeaderChrome()
             .onAppear { MeDemoHooks.scrollIfRequested(proxy) }
         }
     }
@@ -149,50 +143,34 @@ enum MeAnchor: String {
     case aiLimits
 }
 
-// MARK: - 무대(A 09 구성)
+// MARK: - 무대(새 디자인 C18 · 시안 a-me)
 
-/// 착용 캐릭터를 크게 세운 무대 카드. 캐릭터 132pt(원·링 없이 전신) + 발밑 빛(근무 상태 색) · 이름 · 팀 · 센터 · 큰 루비 칩(→ 상점) ·
-/// 근무 상태 한 줄 · [캐릭터 바꾸기][상점]. 접근성 글자 크기에서는 캐릭터를 위로 올리고 버튼을 세로로 쌓는다.
+/// 무대 카드(C18 · `StagePlacement.me` — 그림 칸 170 · 칸 가운데 = 카드 오른쪽 끝에서 136 · 카드 위 32 + 12): 착용 캐릭터가 카드 **뒤**에 서고
+/// 머리가 카드 위로(받침 · 그림자 · 발밑 빛 없음). 카드 안 16: 이름 `type26` · 그룹 줄 `type15` 500 `label2` + 센터 딱지 · 칩 줄(루비 작은 머리 알약
+/// → 상점 · 근무 글 C17 — 근무 중 · 끊김만) · [캐릭터 바꾸기][상점] 보조 44. 착용 캐릭터 이름 줄은 없앴다(못 읽었을 때만 대기색 한 줄 — 안드로이드 stage2b 와 같다).
 struct MeStageCard: View {
     let store: MeStore
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    /// 무대 캐릭터 크기(시안 A 112×126 · 명세 120~140).
-    private let artSize: CGFloat = 132
-
     var body: some View {
         let mood = presence
         let id = store.equippedCharacterID
-        VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
-                        stage(id: id, mood: mood)
-                            .frame(maxWidth: .infinity)
-                        identity(mood: mood)
-                    }
-                } else {
-                    HStack(alignment: .center, spacing: MobileTheme.space2) {
-                        stage(id: id, mood: mood)
-                        identity(mood: mood)
-                        Spacer(minLength: 0)
-                    }
-                }
-            }
+        CharacterStageCard(.me, extraTop: 12, padding: CharacterStageCardDefaults.mePadding) {
+            CharacterPortrait(id: id, mood: mood ?? .plain, size: StagePlacement.me.artSize, framed: false)
+        } content: {
+            identity(mood: mood)
             if store.headerState.hasFailed, !store.headerState.hasLoaded {
                 LoadFailureRow(MeText.headerLoadFailed, isRetrying: store.headerState.isLoading) {
                     Task { await store.loadHeader() }
                 }
+                .padding(.top, MobileTheme.space3)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: MobileTheme.space2) { actions }
                 VStack(spacing: MobileTheme.space2) { actions }
             }
+            .padding(.top, MobileTheme.space4)
         }
-        .padding(.top, MobileTheme.space2)
-        .padding([.horizontal, .bottom], MobileTheme.cardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
     }
 
     /// 내 근무 상태: 지금 탭 내 카드(가장 새 값) → 없으면 위젯 스냅샷의 지난 값 → 둘 다 없으면 모름(nil).
@@ -203,50 +181,30 @@ struct MeStageCard: View {
         return store.context.widgetSnapshots.current?.me.map { CharacterMood($0.resolvedStatus) }
     }
 
-    private func stage(id: String, mood: CharacterMood?) -> some View {
-        ZStack(alignment: .bottom) {
-            // 발밑 빛(시안 A .a-floor) — 색은 근무 상태 뜻 색(모르면 회색).
-            Ellipse()
-                .fill(RadialGradient(
-                    colors: [floorTint(mood).opacity(0.45), floorTint(mood).opacity(0.12), .clear],
-                    center: .center, startRadius: 0, endRadius: 62
-                ))
-                .frame(width: 122, height: 28)
-                .accessibilityHidden(true)
-            CharacterPortrait(id: id, mood: mood ?? .plain, size: artSize, framed: false)
-                .shadow(color: .black.opacity(0.22), radius: 8, y: 6)
-                .padding(.bottom, 10)
-        }
-        .frame(width: artSize + 6, height: artSize + 12)
-    }
-
-    private func floorTint(_ mood: CharacterMood?) -> Color {
-        switch mood {
-        case .working: return MobileTheme.workingDot
-        case .lost: return MobileTheme.pendingDot
-        case .off: return MobileTheme.offWorkDot
-        case .plain, nil: return MobileTheme.label3
-        }
-    }
-
     private func identity(mood: CharacterMood?) -> some View {
         // 이메일은 프로필을 **받았는데** 별명이 비었을 때만 제목으로 쓴다 — 못 받은 채(오프라인) 이메일을 제목으로 세우던 결함(통합 검증 E-me).
         let email = store.headerState.hasLoaded ? store.context.session.profile?.email : nil
         let name = store.displayName ?? email ?? MeText.meFallbackName
-        return VStack(alignment: .leading, spacing: 7) {
+        return VStack(alignment: .leading, spacing: 0) {
             Text(name)
-                .font(MobileTheme.title(.title))
+                .aingType26()
                 .foregroundStyle(MobileTheme.label)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
                 .fixedSize(horizontal: false, vertical: true)
+                // 이름은 캐릭터 몸(카드 위 끝 + 48 까지 내려온다) 앞에서 멈춘다 — 큰 글자 · 접근성 크기에선 몸 아래로 내려가니 폭을 다 쓴다.
+                .padding(.trailing, typeSize.isAccessibilitySize ? 0 : StageSlotGeometry.bodyLeftFromEnd(.me) - MobileTheme.cardPadding + MobileTheme.space2)
             teamLine
-            RubyBalanceChip(store.rubyBalance, style: .large) {
-                store.context.router.push(MeDestination.shop, on: .me)
+                .padding(.top, 2)
+            chipLine(mood: mood)
+                .padding(.top, MobileTheme.space3)
+            if store.equippedLoadFailed {
+                Text(MeText.equippedLoadFailed)
+                    .font(MobileTheme.type13)
+                    .foregroundStyle(MobileTheme.pending)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, MobileTheme.space2)
             }
-            .accessibilityHint(Text("상점 열기"))
-            .padding(.vertical, -5)
-            statusLine(mood: mood)
         }
     }
 
@@ -265,7 +223,7 @@ struct MeStageCard: View {
                 GroupBadgeIcon(name: badgeItem.name, url: badgeItem.photoURL, size: 18).accessibilityHidden(true)
             }
             Text(label)
-                .font(.subheadline)
+                .font(MobileTheme.type15)
                 .foregroundStyle(MobileTheme.label2)
         }
         return ViewThatFits(in: .horizontal) {
@@ -280,46 +238,24 @@ struct MeStageCard: View {
         }
     }
 
-    /// "● 근무 중 · 여우 착용 중". 착용값을 모르면 불러오는 중 · 실패 문구.
-    private func statusLine(mood: CharacterMood?) -> some View {
-        let wear: Text
-        if store.equippedLoaded {
-            wear = Text(MeText.wearing(MeCharacterCards.displayName(for: store.equippedCharacterID)))
-                .foregroundStyle(MobileTheme.label2)
-        } else if store.equippedLoadFailed {
-            wear = Text(MeText.equippedLoadFailed).foregroundStyle(MobileTheme.pending)
-        } else {
-            wear = Text(MeText.loading).foregroundStyle(MobileTheme.label2)
-        }
-        let status = mood.flatMap(MeText.stageStatus)
-        let line = status.map { Text($0).fontWeight(.semibold).foregroundStyle(statusColor(mood)) + Text(" · ").foregroundStyle(MobileTheme.label2) + wear } ?? wear
-        return HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let mood, let dot = mood.ring {
-                StatusDot(dot)
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+    /// 칩 줄(사이 10): 루비 작은 머리 알약(30 — 누르면 상점) + 근무 글(C17 — 근무 중 민트 · 끊김 대기색, 쉬는 중 · 모름은 없음).
+    private func chipLine(mood: CharacterMood?) -> some View {
+        HStack(spacing: 10) {
+            RubyHeaderPill(balance: store.rubyBalance, hint: "상점 열기", size: .small) {
+                store.context.router.push(MeDestination.shop, on: .me)
             }
-            line
-                .font(.footnote)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func statusColor(_ mood: CharacterMood?) -> Color {
-        switch mood {
-        case .working: return MobileTheme.working
-        case .lost: return MobileTheme.pending
-        case .off: return MobileTheme.offWork
-        case .plain, nil: return MobileTheme.label2
+            if let mood, let status = MeText.stageStatus(mood), mood == .working || mood == .lost {
+                WorkingLabel(status, color: mood == .working ? MobileTheme.working : MobileTheme.pending)
+            }
         }
     }
 
     @ViewBuilder
     private var actions: some View {
-        AingButton(MeText.changeCharacter, systemImage: "person.crop.square", kind: .tinted, size: .md, fillsWidth: true) {
+        AingButton(MeText.changeCharacter, systemImage: "person.crop.square", kind: .gray, size: .md, fillsWidth: true) {
             store.context.router.push(MeDestination.characters, on: .me)
         }
-        AingButton(MeText.shopTitle, systemImage: "bag", kind: .tinted, size: .md, fillsWidth: true) {
+        AingButton(MeText.shopTitle, systemImage: "bag", kind: .gray, size: .md, fillsWidth: true) {
             store.context.router.push(MeDestination.shop, on: .me)
         }
     }
@@ -340,8 +276,8 @@ struct MeMenuGroup: View {
         }
     }
 
-    /// 구분선 시작 = 좌 여백 16 + 타일 30 + 틈 12.
-    private static let textInset: CGFloat = MobileTheme.cardPadding + 30 + MobileTheme.space3
+    /// 구분선 시작 = 좌 여백 16 + 기호 22 + 틈 12(= `MobileTheme.dividerInset` 50 — 새 디자인 C09).
+    private static let textInset: CGFloat = MobileTheme.dividerInset
 
     private func row(_ destination: MeDestination, title: String, detail: String, systemImage: String, showsReply: Bool = false, divider: GroupRow<AnyView>.Divider) -> some View {
         Button {
@@ -366,11 +302,11 @@ private struct MeMenuRowContent: View {
     let showsReply: Bool
 
     var body: some View {
+        // 〔새 디자인 C09〕 맨 기호 22 `label3`(색 타일 없앰).
         Image(systemName: systemImage)
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(uiColor: .systemGray)))
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(MobileTheme.label3)
+            .frame(width: 22, height: 22)
             .accessibilityHidden(true)
         // 큰 글자에서 보조 글자가 제목을 밀어내면 보조 글자를 뺀다(제목·'새 답장'·› 는 남는다).
         ViewThatFits(in: .horizontal) {
@@ -393,23 +329,24 @@ private struct MeMenuRowContent: View {
 
     private var titleText: some View {
         Text(title)
-            .font(.body)
+            .font(MobileTheme.type16)
             .foregroundStyle(MobileTheme.label)
     }
 
     private var detailText: some View {
         Text(detail)
-            .font(.subheadline)
+            .font(MobileTheme.type15)
             .foregroundStyle(MobileTheme.label2)
     }
 
+    /// '새 답장'(C07 글 배지 — 라벤더 `badge` + `onBadge`).
     private var replyBadge: some View {
         Text(MeText.feedbackReplyBadge)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(MobileTheme.onAccentFill)
+            .font(MobileTheme.type12)
+            .foregroundStyle(MobileTheme.onBadge)
             .padding(.horizontal, 8)
             .frame(minHeight: 20)
-            .background(Capsule().fill(MobileTheme.accentFill))
+            .background(Capsule().fill(MobileTheme.badge))
             .fixedSize()
     }
 }

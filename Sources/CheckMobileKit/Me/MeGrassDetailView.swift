@@ -53,6 +53,13 @@ struct MeGrassDetailView: View {
                         calendarBody(work: work, token: token, tokenUsable: tokenUsable, width: gridWidth)
                     }
                     scaleLine
+                    // 〔새 디자인 2단계 · 대표-07 ① #d_UZXsEuAZkARC〕 지난주 회고 · 근무 리듬은 나 탭 루트에서 여기(근무 축 맨 아래)로 왔다 —
+                    // 처음 열면 맨 아래로 내려와 있어 최근 주 바로 아래 보인다(안드로이드 GrassDetailScreen 과 같은 자리).
+                    if axis == .work {
+                        MeRecordsCard(store: store)
+                            .id(MeAnchor.records)
+                            .padding(.top, MobileTheme.space2)
+                    }
                 }
                 .padding(.horizontal, MobileTheme.sideMargin)
                 .padding(.vertical, MobileTheme.space2)

@@ -40,16 +40,19 @@ struct V1013MissionPageTests {
 
     static func code(_ path: String) throws -> String { try IntegrationContractTests.code(path) }
 
-    /// [미션] 줄의 소스 — 버튼 껍데기(`MeMissionsRow`)와 내용(`MeMissionsRowContent`)을 **합쳐서** 본다.
+    /// [미션] 줄(〔새 디자인 2단계〕 루트 **미션 카드**)의 소스 — 파일의 「루트의 카드」 절 **전체**(카드 struct + 칸 배치 도우미)를 본다.
     ///
-    /// 줄은 메뉴 그룹(`MeMenuGroup` + `MeMenuRowContent`)의 관용구를 그대로 써서 **두 struct 로 갈려** 있다.
-    /// 껍데기만 재면 내용을 다른 struct 로 옮기기만 해도 꺾쇠·보조 글자·큰 글자 분기 단언이 조용히 빠진다
-    /// (통합 때 실제로 그렇게 빨개졌다 — 레인 B 프로브는 한 struct 였다). 줄의 계약은 **두 블록의 합**이다.
+    /// 예전 줄은 껍데기(`MeMissionsRow`)와 내용(`MeMissionsRowContent`) 두 struct 의 합을 쟀다 — 껍데기만 재면 내용을 다른 struct 로
+    /// 옮기기만 해도 꺾쇠·보조 글자·큰 글자 분기 단언이 조용히 빠지기 때문이다. 새 카드는 한 struct 지만 같은 까닭으로 **절 전체**를 잰다
+    /// (칸 배치를 도우미로 뺐다 — 다시 struct 를 나눠도 단언이 빠지지 않는다).
     static func rowSource() throws -> String {
-        let page = try code(pagePath)
-        let shell = try GamesChessSpectateTests.block(of: "struct MeMissionsRow", in: page)
-        let content = try GamesChessSpectateTests.block(of: "struct MeMissionsRowContent", in: page)
-        return shell + "\n" + content
+        // 절 머리(MARK 주석)로 자르므로 원문을 읽고, 자른 뒤에 주석을 걷는다.
+        let page = try String(contentsOf: IntegrationContractTests.root.appendingPathComponent(pagePath), encoding: .utf8)
+        let start = try #require(page.range(of: "// MARK: - 루트의 카드"), "미션 카드 절 머리가 없다(이름이 바뀌었나)")
+        let end = try #require(page.range(of: "// MARK: - 화면", range: start.upperBound..<page.endIndex), "미션 화면 절 머리가 없다")
+        let section = GamesChessSpectateTests.stripComments(String(page[start.upperBound..<end.lowerBound]))
+        _ = try #require(section.range(of: "struct MeMissionsRow"), "절 안에 [미션] 카드가 없다")
+        return section
     }
 
     /// 요청을 `METHOD 경로` 로 센 표(쿼리·본문은 세지 않는다 — 어느 덩어리가 다시 읽혔는지만 본다).

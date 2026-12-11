@@ -21,15 +21,21 @@ struct MeDesignContractTests {
         // v1.0.13: 무대 **바로 다음**은 [미션] 줄이다 — 「이번 주 근무」 카드와 「도전 미션」 절(9줄 ≈ 672pt)이 여기 있다가
         // 미션 화면으로 갔고(사용자 지시 2026-10-23), 남은 것은 줄 하나다. 자리는 그대로 루비 칩 바로 아래다.
         let missionsRow = try #require(home.range(of: "MeMissionsRow(store: store)"), "루트에 [미션] 줄이 없다")
-        let lastWeek = try #require(home.range(of: "MeRecordsCard(store: store)"))
         let grass = try #require(home.range(of: "MeGrassCard(store: store)"))
         // v0.3.45: 잔디 **뒤**에 「AI 리밋」 카드가 선다(잔디까지가 지난 기록 · 리밋은 지금 남은 한도 — 시제가 바뀐다).
         let aiLimits = try #require(home.range(of: "MeAILimitsCard(store: store)"))
         let menu = try #require(home.range(of: "MeMenuGroup(store: store)"))
-        #expect(stage.lowerBound < missionsRow.lowerBound && missionsRow.lowerBound < lastWeek.lowerBound
-                && lastWeek.lowerBound < grass.lowerBound
+        #expect(stage.lowerBound < missionsRow.lowerBound && missionsRow.lowerBound < grass.lowerBound
                 && grass.lowerBound < aiLimits.lowerBound && aiLimits.lowerBound < menu.lowerBound,
-                "첫 화면 순서: 무대 → [미션] 줄 → 「지난주」(회고+리듬) → 「최근 12주」(잔디) → 「AI 리밋」 → 메뉴")
+                "첫 화면 순서: 무대 → [미션] 카드 → 이번 주 근무 + 「최근 12주」(잔디) → 「AI 리밋」 → 메뉴")
+        // 〔새 디자인 2단계 · 대표-07 ① #d_UZXsEuAZkARC〕 「지난주」(회고 + 리듬) 카드는 루트를 떠나 잔디 상세 **근무 축 맨 아래** 한 곳에 선다
+        // (지난주 → 12주 → 지난주로 튀던 배치가 되돌아오지 않게 — 루트에 다시 서면 빨개진다).
+        #expect(!home.contains("MeRecordsCard(store: store)"), "「지난주」 카드가 루트로 되돌아왔다")
+        let detail = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeGrassDetailView.swift")
+        let scale = try #require(detail.range(of: "scaleLine"), "잔디 상세 눈금 줄이 없다")
+        let lastWeek = try #require(detail.range(of: "MeRecordsCard(store: store)"), "잔디 상세에 「지난주」 카드가 없다")
+        #expect(scale.upperBound < lastWeek.lowerBound && detail.contains("if axis == .work {"),
+                "「지난주」 카드가 잔디 상세 근무 축 맨 아래가 아니다")
         #expect(!home.contains("MeRhythmCard(store: store)"), "리듬이 루트에서 다시 별개 카드다")
         // 앵커 이름을 바꾸면 저장소 밖 데모 스크린샷 명령(-AingCheckDemoMeAnchor)이 깨진다.
         let anchors = try #require(home.range(of: "enum MeAnchor"))
@@ -83,15 +89,17 @@ struct MeDesignContractTests {
         // 홈 잔디는 '문'이다 — 칸 단위 탭(9.7pt)을 만들지 않는다.
         let records = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeRecordsViews.swift")
         #expect(records.contains("MeDestination.grass(axis)"), "홈 잔디를 눌러도 상세로 가지 않는다")
-        #expect(records.contains("MeText.grassOpenRow"), "[잔디 자세히 보기] 진입 행이 없다")
+        // 〔새 디자인 2단계〕 '잔디 자세히 보기' 줄은 없앴다 — 상세로 가는 길은 잔디(문) 하나다(안드로이드 stage2b 와 같다). 문이 남았는지는 위 단언이 잰다.
+        #expect(!records.contains("MeText.grassOpenRow"), "[잔디 자세히 보기] 줄이 되돌아왔다(누르는 길이 둘)")
         #expect(!records.contains("SpatialTapGesture"), "9.7pt 칸에 좌표 역산을 붙였다(이웃 날 값을 조용히 보여주는 오답)")
     }
 
     @Test("무대: 착용 캐릭터 초상(원 없이 전신) · 큰 루비 칩 → 상점 · 이니셜 원 머리 없음")
     func stageUsesCharacter() throws {
         let home = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeTab.swift")
-        #expect(home.contains("CharacterPortrait(id: id, mood: mood ?? .plain, size: artSize, framed: false)"))
-        #expect(home.contains("RubyBalanceChip(store.rubyBalance, style: .large)"))
+        // 〔새 디자인 2단계 · C18〕 초상은 무대 카드 뒤(그림 칸 170 — `StagePlacement.me.artSize`) · 루비는 작은 머리 알약(30)이 상점을 연다.
+        #expect(home.contains("CharacterPortrait(id: id, mood: mood ?? .plain, size: StagePlacement.me.artSize, framed: false)"))
+        #expect(home.contains("RubyHeaderPill(balance: store.rubyBalance, hint: \"상점 열기\", size: .small) {\n                store.context.router.push(MeDestination.shop, on: .me)"))
         #expect(!home.contains("AvatarView("), "나 탭 머리가 다시 이니셜·사진 원이다(나 = 착용 캐릭터)")
         #expect(!home.contains("RubyLabel("), "옛 루비 표기")
     }

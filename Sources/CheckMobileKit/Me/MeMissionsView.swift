@@ -26,99 +26,165 @@ import SwiftUI
 // 다시 쓰지 않는다. 줄을 세울지 · 화면이 비었는지도 스토어가 판정한다(`showsMissionsRow` · `missionsPageIsEmpty`) —
 // 화면이 `weeklyWorkAvailable` 같은 반쪽 값을 직접 보면 줄과 카드가 서로 다른 말을 한다.
 
-// MARK: - 루트의 줄
+// MARK: - 루트의 카드
 
-/// 루트 [미션] 줄 — 누르면 미션 화면을 쌓는다(`MeDestination.missions`).
+/// 루트 미션 카드(〔새 디자인 2단계 · 시안 a-me `.mis`〕 — v1.0.13 [미션] 줄의 새 모양) — 누르면 미션 화면을 쌓는다(`MeDestination.missions`).
+/// 머리(체크 기호 `accent` 20 · '미션' `type16` 600 · 받을 것 배지 C07 · ›) → 2열(1 : 1.25 · 사이 18)
+/// [오늘 · `3`/6 완료 · 칸 막대] [주간 N시간 보상까지 · 남은 시간 · 막대]. 숫자 규칙 = `MeHomeRules`(안드로이드와 같은 말).
+/// 둘 다 없으면 머리 아래 보조 글("일일 · 이번 주 · 누적 미션"). 카드 전체가 한 단추 · 한 요소다.
 ///
-/// 모양은 메뉴 그룹 행(`MeMenuGroup` · `MeMenuRowContent`)의 관용구를 **그대로** 쓴다: `InsetGroup` +
-/// `GroupRow(divider: .none, minHeight: 50)` + `MeRowButtonStyle` + 큰 글자 `ViewThatFits` + 줄 전체 한 요소.
-/// 메뉴 그룹에 끼워 넣지 않고 자기 그룹 한 장으로 서는 까닭: 자리가 **루비 칩 바로 아래**여야 한다(루비가 어디서 오는지
-/// 머리 옆에서 보인다) — 메뉴 그룹은 루트의 마지막이다.
-///
-/// 서버에 주간·도전 미션이 **둘 다 없으면 줄이 아예 안 선다**(`store.showsMissionsRow`) — 1.0.12 까지 카드 둘이 통째로
-/// 빠지던 것과 같은 규약이다. 그래서 눌러 들어갔더니 빈 화면인 일은 없다(옛 서버 · 로그인 전).
+/// 서버에 주간·도전 미션이 **둘 다 없으면 카드가 아예 안 선다**(`store.showsMissionsRow`) — 눌러 들어갔더니 빈 화면인 일은 없다.
+/// 받을 보상 수는 **탭 막대 배지와 같은 함수**를 지난다(`missionClaimableCount` — 도전 미션 + 주간).
 struct MeMissionsRow: View {
     let store: MeStore
 
     var body: some View {
         if store.showsMissionsRow {
-            InsetGroup {
-                Button {
-                    store.context.router.push(MeDestination.missions, on: .me)
-                } label: {
-                    GroupRow(divider: .none, minHeight: 50) {
-                        // 받을 보상 수는 **탭 막대 배지와 같은 함수**를 지난다(`missionClaimableCount` — 도전 미션 + 주간).
-                        // 반쪽 값(`achievementClaimableCount`)을 쓰면 배지는 "1"인데 줄은 아무 말도 안 하는 날이 온다.
-                        AnyView(MeMissionsRowContent(pendingHint: MeText.claimPendingHint(store.missionClaimableCount)))
+            let daily = MeHomeRules.missionDaily(store.dailyMissionRows)
+            let weekly = MeHomeRules.missionWeekly(store.weeklyWork, shows: store.showsWeeklyWork)
+            let claimable = store.missionClaimableCount
+            let claimHint = MeText.claimPendingHint(store.missionClaimableCount)
+            Button {
+                store.context.router.push(MeDestination.missions, on: .me)
+            } label: {
+                VStack(alignment: .leading, spacing: 0) {
+                    head(claimable: claimable)
+                    if daily != nil || weekly != nil {
+                        // 큰 글자에서 두 칸이 한 줄에 안 들어가면 위아래로 쌓는다(`MeRatioColumns` 의 이상 폭 = 두 칸 글자가 잘리지 않는 폭).
+                        ViewThatFits(in: .horizontal) {
+                            MeRatioColumns(spacing: 18) { columns(daily: daily, weekly: weekly) }
+                            VStack(alignment: .leading, spacing: MobileTheme.space3) { columns(daily: daily, weekly: weekly) }
+                        }
+                        .padding(.top, MobileTheme.space3)
+                    } else {
+                        Text(MeText.missionsRowDetail)
+                            .font(MobileTheme.type13)
+                            .foregroundStyle(MobileTheme.label2)
+                            .padding(.top, MobileTheme.space1)
                     }
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(MeRowButtonStyle())
-                // 줄 전체가 한 요소다 — 보이스오버가 "미션, 받을 보상 2개, 버튼"을 한 줄로 읽는다(메뉴 행과 같은 처방).
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isButton)
+                .padding(MobileTheme.cardPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
+                    shape.fill(MobileTheme.surface).aingEdge(shape)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(PressedOpacityStyle())
+            // 카드 전체가 한 요소 — "미션, 오늘 3/6 완료, 주간 20시간 보상까지 4시간 12분, 받을 보상 2개, 버튼".
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(MeHomeRules.missionsCardSpoken(daily: daily, weekly: weekly, claimHint: claimHint)))
+            .accessibilityAddTraits(.isButton)
+        }
+    }
+
+    @ViewBuilder
+    private func columns(daily: MeMissionDaily?, weekly: MeMissionWeekly?) -> some View {
+        if let daily { dailyColumn(daily) }
+        if let weekly { weeklyColumn(weekly) }
+    }
+
+    private func head(claimable: Int) -> some View {
+        HStack(spacing: MobileTheme.space2) {
+            // 기호는 맥 레일 [미션] 칸과 같은 `checklist` 다(같은 곳을 가리키는 그림은 두 기계에서 같아야 한다).
+            Image(systemName: "checklist")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(MobileTheme.accent)
+                .frame(width: 22, height: 22)
+            Text(MeText.missionsPageTitle)
+                .font(MobileTheme.type16Strong)
+                .foregroundStyle(MobileTheme.label)
+            Spacer(minLength: MobileTheme.space2)
+            // 받을 것 배지(C07 라벤더 — 탭 막대 '나' 배지와 같은 수).
+            CountBadge(claimable)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(MobileTheme.label3)
+        }
+        .frame(minHeight: 24)
+    }
+
+    private func dailyColumn(_ daily: MeMissionDaily) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(MeHomeRules.missionDailyCaption)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
+            (Text("\(daily.done)").font(MobileTheme.type22.weight(.medium)).foregroundStyle(MobileTheme.label)
+                + Text(MeHomeRules.missionDailyTail(total: daily.total)).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            // 칸 막대: 한 칸 = 일일 줄 하나(다 한 줄 = 라벤더). 덧그림이라 칸 폭을 넓히지 않는다(큰 글자 판정은 글자 폭만 본다).
+            Color.clear
+                .frame(maxWidth: .infinity, minHeight: 6, maxHeight: 6)
+                .overlay(alignment: .leading) {
+                    HStack(spacing: 4) {
+                        ForEach(0..<daily.total, id: \.self) { index in
+                            Capsule()
+                                .fill(index < daily.done ? MobileTheme.accent : MobileTheme.fill)
+                                .frame(maxWidth: 24, minHeight: 6, maxHeight: 6)
+                        }
+                    }
+                }
+                .padding(.top, 6)
+        }
+    }
+
+    private func weeklyColumn(_ weekly: MeMissionWeekly) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(weekly.title)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Text(weekly.value)
+                .font(MobileTheme.type22.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(MobileTheme.label)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            ProgressBar(weekly.fraction, style: .accent)
+                .padding(.top, 6)
         }
     }
 }
 
-/// 줄의 내용(타일 · 제목 · 배지 또는 보조 글자 · ›) — `MeMenuRowContent` 와 같은 모양이다.
-private struct MeMissionsRowContent: View {
-    /// "받을 보상 2개"(`MeText.claimPendingHint`) — 받을 것이 없으면 nil 이고 그 자리에 보조 글자가 선다.
-    let pendingHint: String?
+/// 두 칸을 1 : 1.25 로 나눈다(시안 a-me `.mis` — 사이 `spacing`). 칸이 하나면 그 칸이 폭을 다 쓴다.
+private struct MeRatioColumns: Layout {
+    let spacing: CGFloat
+    private let weights: [CGFloat] = [1, 1.25]
 
-    var body: some View {
-        // 기호는 맥 레일 [미션] 칸과 같은 `checklist` 다(같은 곳을 가리키는 그림은 두 기계에서 같아야 한다).
-        // 타일 색만 메뉴 그룹(회색 `systemGray`)과 다르다: 여기는 **받을 것이 있는 곳**이고 루비 칩 바로 아래 서는 줄이다.
-        // 라벤더 채움 + 잉크 기호(새 디자인 12-08 — 안드로이드 판 14 미션 줄 타일과 같은 짝. 밝은 판 #6346C4 위 잉크는 안 읽힌다).
-        Image(systemName: "checklist")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(MobileTheme.onAccentFill)
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(MobileTheme.accentFill))
-            .accessibilityHidden(true)
-        // 큰 글자에서 보조 글자가 제목을 밀어내면 보조 글자를 뺀다(`MeMenuRowContent` 와 같은 처방).
-        // **배지는 버리지 않는다** — 받을 것이 있다는 사실이 이 줄을 누를 까닭이고, 그것을 버리면 루비를 못 받고 지나간다.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: MobileTheme.space2) {
-                titleText.lineLimit(1)
-                Spacer(minLength: MobileTheme.space2)
-                if let pendingHint { badge(pendingHint) } else { detailText.lineLimit(1) }
-            }
-            HStack(spacing: MobileTheme.space2) {
-                titleText.fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: MobileTheme.space2)
-                if let pendingHint { badge(pendingHint) }
-            }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        // 이상 폭(제안 폭 없음 — `ViewThatFits` 가 잰다) = 칸마다 글자가 잘리지 않는 폭을 비율로 되돌린 것 중 가장 큰 것.
+        let width = proposal.width ?? idealWidth(subviews)
+        let widths = columnWidths(total: width, count: subviews.count)
+        let height = zip(subviews, widths).map { $0.sizeThatFits(ProposedViewSize(width: $1, height: nil)).height }.max() ?? 0
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let widths = columnWidths(total: bounds.width, count: subviews.count)
+        var x = bounds.minX
+        for (subview, width) in zip(subviews, widths) {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: width, height: bounds.height))
+            x += width + spacing
         }
-        Image(systemName: "chevron.right")
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(MobileTheme.label3)
-            .accessibilityHidden(true)
     }
 
-    private var titleText: some View {
-        Text(MeText.missionsPageTitle)
-            .font(.body)
-            .foregroundStyle(MobileTheme.label)
+    private func idealWidth(_ subviews: Subviews) -> CGFloat {
+        let used = Array(weights.prefix(subviews.count))
+        let sum = used.reduce(0, +)
+        let unit = zip(subviews, used).map { $0.sizeThatFits(.unspecified).width / $1 }.max() ?? 0
+        return unit * sum + spacing * CGFloat(max(0, subviews.count - 1))
     }
 
-    private var detailText: some View {
-        Text(MeText.missionsRowDetail)
-            .font(.subheadline)
-            .foregroundStyle(MobileTheme.label2)
-    }
-
-    /// 받을 보상 수 캡슐(제보 줄의 '새 답장' 배지와 같은 모양 · 같은 토큰). 글자 색은 `onAccentFill` 이다 — `accentFill`
-    /// 위에 `label` 을 올리면 다크에서 읽히지 않는다.
-    private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(MobileTheme.onAccentFill)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 20)
-            .background(Capsule().fill(MobileTheme.accentFill))
-            .fixedSize()
+    private func columnWidths(total: CGFloat, count: Int) -> [CGFloat] {
+        guard count > 1 else { return [total] }
+        let used = Array(weights.prefix(count))
+        let free = max(0, total - spacing * CGFloat(count - 1))
+        let sum = used.reduce(0, +)
+        return used.map { free * $0 / sum }
     }
 }
 

@@ -52,31 +52,40 @@ extension ScreenHeader where Trailing == EmptyView {
 /// 머리 알약(C11 `HeaderPill`): 높이 44 · 왼 12 오른 16 · 사이 6 · `surface` + 테 + 위 빛 · 캡슐 · 눌림 75%.
 /// 루비 잔량(게임 탭 → 상점)이 쓴다. 숫자를 모르면 '–'.
 package struct RubyHeaderPill: View {
+    /// C11 `HeaderPill`: 보통 44(보석 20 · `type15` 600 · 좌 12 우 16) · 작은 꼴 30(보석 15 · `type13` 600 · 좌 8 우 12 — 나 탭 무대 칩 줄).
+    package enum Size: Sendable { case regular, small }
+
     private let balance: Int?
     private let hint: String?
+    private let size: Size
     private let action: () -> Void
 
-    package init(balance: Int?, hint: String? = nil, action: @escaping () -> Void) {
+    package init(balance: Int?, hint: String? = nil, size: Size = .regular, action: @escaping () -> Void) {
         self.balance = balance
         self.hint = hint
+        self.size = size
         self.action = action
     }
 
     package var body: some View {
+        let small = size == .small
         Button(action: action) {
-            HStack(spacing: 6) {
-                RubyIcon(size: 20, scalesWithText: false)
+            HStack(spacing: small ? 5 : 6) {
+                RubyIcon(size: small ? 15 : 20, scalesWithText: false)
                 Text(balance.map { "\($0)" } ?? "–")
-                    .font(MobileTheme.type15Strong)
+                    .font(small ? MobileTheme.type13Strong : MobileTheme.type15Strong)
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
             }
-            .padding(.leading, 12)
-            .padding(.trailing, 16)
-            .frame(minHeight: AingButtonMetrics.minimumTarget)
+            .padding(.leading, small ? 8 : 12)
+            .padding(.trailing, small ? 12 : 16)
+            .frame(minHeight: small ? 30 : AingButtonMetrics.minimumTarget)
             .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
-            .contentShape(Capsule())
+            // 작은 꼴도 누르는 칸은 44(보이는 알약 30 — 위아래 7 씩 넘친다, 줄 높이는 30 그대로).
+            .frame(minHeight: AingButtonMetrics.minimumTarget)
+            .contentShape(Rectangle())
+            .padding(.vertical, small ? -7 : 0)
             .fixedSize()
         }
         .buttonStyle(PressedOpacityStyle())

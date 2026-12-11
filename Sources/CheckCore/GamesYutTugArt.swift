@@ -32,15 +32,11 @@ package final class GamesYutTugArt: @unchecked Sendable {
         case tugRibbon = "tug/ribbon"
         case tugFloor = "tug/floor"
         case tugCheer = "tug/cheer"
-        /// 〔새 로비 12-11 #d_SsvLtxgNl7Wz〕 로비 그림 띠 — 폰 게임 칸 그림과 같은 자리(`game-art/hub/<게임>.webp` · 정사각).
-        /// 폰은 칸 그림 저장소(`GamesHubRemoteArt` · 앱 안 그림)가 따로 있다 — 맥 창은 이 두 장만 여기서 받는다.
-        case hubYut = "hub/yut"
-        case hubTug = "hub/tug"
 
         /// 세로/가로 허용 범위 — 잘못 올린 그림(시트 통째 · 엉뚱한 비율)만 거른다.
         package var aspectRange: ClosedRange<Double> {
             switch self {
-            case .yutBoard, .yutPieceMe, .yutPieceBot, .tugMe, .tugBot, .tugRibbon, .tugCheer, .hubYut, .hubTug: return 0.7...1.4
+            case .yutBoard, .yutPieceMe, .yutPieceBot, .tugMe, .tugBot, .tugRibbon, .tugCheer: return 0.7...1.4
             case .yutStick, .yutStickBack: return 3.5...5.0
             case .tugFloor: return 0.2...0.6
             case .tugRope: return 0.2...0.8

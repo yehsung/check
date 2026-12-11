@@ -80,6 +80,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import com.yehsung.aingcheck.core.stores.messages.MessageMuteText
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -439,7 +440,6 @@ private fun TeamChatStickerSheet(store: TeamChatStore, teamID: String, onClose: 
 @Composable
 private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit) {
     val colors = AingTheme.colors
-    var menuOpen by remember { mutableStateOf(false) }
     val roomMuted = store.isRoomMuted(teamID)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp),
@@ -462,28 +462,27 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit)
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
-        if (store.isEffectivelyMuted(teamID)) {
+        // 〔B11c · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이 방 알림 끄기 · 켜기 = 머리 종 단추(⋯ 메뉴 안 → 머리). 하는 일 · 알림 글은 그대로.
+        // 종은 이 방 설정을 보인다(꺼짐 = 빗금 종). 방은 켜져 있는데 그룹 알림이 꺼져 이 방도 조용하면 작은 '알림 끔' 표시를 따로 둔다.
+        if (store.isEffectivelyMuted(teamID) && !roomMuted) {
             AingIcon(AppIcon.NotificationsOff, TeamChatText.mutedMarker, size = 18.dp, tint = colors.label3, modifier = Modifier.testTag(TeamChatTags.MUTED_ICON))
         }
-        Box {
-            Box(
-                Modifier.size(AingDimens.minimumTarget)
-                    .clickable(role = Role.Button) { menuOpen = true }
-                    .semantics { contentDescription = TeamChatText.menuAccessibility }
-                    .testTag(TeamChatTags.MENU),
-                contentAlignment = Alignment.Center,
-            ) { AingIcon(AppIcon.MoreHoriz, null, size = 22.dp, tint = colors.label) }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction) },
-                    onClick = {
-                        menuOpen = false
-                        store.setRoomMuted(teamID, !roomMuted)
-                    },
-                    enabled = !store.isMuting,
-                    modifier = Modifier.testTag(TeamChatTags.MUTE_ACTION),
-                )
-            }
+        // 1:1 대화 종(ConversationScreen MuteBellButton)과 같은 꼴 · 같은 상태 글('알림 켜짐/꺼짐'). 저장이 날아가는 동안 잠긴다.
+        Box(
+            Modifier.size(AingDimens.minimumTarget)
+                .clip(CircleShape)
+                .clickable(role = Role.Button, enabled = !store.isMuting) { store.setRoomMuted(teamID, !roomMuted) }
+                .semantics {
+                    contentDescription = if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction
+                    stateDescription = if (roomMuted) MessageMuteText.mutedState else MessageMuteText.unmutedState
+                }
+                .testTag(TeamChatTags.MUTE_BELL),
+            contentAlignment = Alignment.Center,
+        ) {
+            AingIcon(
+                if (roomMuted) AppIcon.NotificationsOff else AppIcon.Notifications, null, size = 22.dp,
+                tint = if (roomMuted) colors.label3 else colors.label,
+            )
         }
     }
 }

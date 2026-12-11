@@ -51,8 +51,11 @@ object TeamChatTags {
     const val SECTION = "team-chat-section"
     const val ROOM_SCREEN = "team-chat-room"
     const val BACK = "team-chat-back"
+    /** 옛 ⋯ 메뉴(〔B11c〕 머리 종으로 옮겨 이제 없다 — 시험이 '없음'을 잰다). */
     const val MENU = "team-chat-menu"
     const val MUTE_ACTION = "team-chat-mute"
+    /** 〔B11c〕 머리 종(이 방 알림 끄기 · 켜기). */
+    const val MUTE_BELL = "team-chat-mute-bell"
     const val MUTED_ICON = "team-chat-muted-icon"
     const val NOTICE = "team-chat-notice"
     const val COMPOSER_FIELD = "team-chat-field"

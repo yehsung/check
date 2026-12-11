@@ -10,6 +10,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import com.yehsung.aingcheck.core.stores.messages.MessageMuteText
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -64,10 +68,10 @@ class TeamChatScreensDesktopTest {
         setContent { ScreenScene(false, art, Modifier) { Box(Modifier.size(380.dp, 900.dp)) { content() } } }
     }
 
-    private fun teamMine(chatMuted: Boolean) =
+    private fun teamMine(chatMuted: Boolean, notifyMuted: Boolean = false) =
         """{"status":"ok","mode":"group","teams":[{"team_id":"team-1","name":"아잉 데모팀","role":"member","visibility":"public","join_policy":"open",""" +
             """"admin_managed":false,"member_count":3,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-12-01T03:00:00+00:00",""" +
-            """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":$chatMuted,"celebrate":true},"invite":null,"pending_requests":0,"chat_unread":0}],"requests_out":[]}"""
+            """"prefs":{"show_work":true,"notify_muted":$notifyMuted,"chat_muted":$chatMuted,"celebrate":true},"invite":null,"pending_requests":0,"chat_unread":0}],"requests_out":[]}"""
 
     private val page =
         """{"status":"ok","items":[""" +
@@ -85,6 +89,7 @@ class TeamChatScreensDesktopTest {
     private fun TestScope.rig(
         override: (RecordedRequest, Boolean) -> String? = { _, _ -> null },
         muted: () -> Boolean = { false },
+        groupMuted: Boolean = false,
         pageBody: String = page,
         unreadBody: String = defaultUnread,
     ): Rig {
@@ -93,7 +98,7 @@ class TeamChatScreensDesktopTest {
         h.prefs.putString(ServerGate.STORE_KEY, """{"user_id":"$me","bootstrap":${ServerModeFixtures.appBootstrapGroup}}""")
         h.override = { r ->
             when (r.rpcName) {
-                ServerModeFixtures.TEAM_MINE -> teamMine(muted())
+                ServerModeFixtures.TEAM_MINE -> teamMine(muted(), groupMuted)
                 "team_chat_page" -> pageBody
                 "team_chat_mark_read" -> """{"status":"ok"}"""
                 "team_chat_unread" -> unreadBody
@@ -274,9 +279,9 @@ class TeamChatScreensDesktopTest {
         assertEquals(0L, r.store.rooms.single().unread)
     }
 
-    // 없으면: ⋯ 의 '이 방 알림 끄기'가 서버 값을 안 바꾸거나 · 끈 뒤 머리에 끔 표시가 서지 않는다.
+    // 〔B11c〕 없으면: 머리 종이 서버 값을 안 바꾸거나 · 끈 뒤 종이 빗금 종(읽는 말 '켜기' · 상태 '꺼짐')으로 안 바뀌거나 · ⋯ 메뉴가 남는다.
     @Test
-    fun muteFromMenuShowsMutedMark() = runTest {
+    fun muteFromHeaderBellShowsMutedBell() = runTest {
         var muted = false
         val r = rig(override = { req, _ ->
             if (req.rpcName == "team_set_my_prefs") {
@@ -292,14 +297,32 @@ class TeamChatScreensDesktopTest {
             testScheduler.advanceUntilIdle()
             waitForIdle()
             onNodeWithTag(TeamChatTags.MUTED_ICON).assertDoesNotExist()
-            onNodeWithTag(TeamChatTags.MENU).performClick()
-            waitForIdle()
-            onNodeWithText(TeamChatText.muteAction).performClick()
+            onAllNodesWithTag(TeamChatTags.MENU).assertCountEquals(0)
+            onNodeWithTag(TeamChatTags.MUTE_BELL).assertContentDescriptionEquals(TeamChatText.muteAction)
+            onNodeWithTag(TeamChatTags.MUTE_BELL).assert(hasStateDescription(MessageMuteText.unmutedState))
+            onNodeWithTag(TeamChatTags.MUTE_BELL).performClick()
             testScheduler.advanceUntilIdle()
             waitForIdle()
             assertTrue(r.h.requests.last { it.rpcName == "team_set_my_prefs" }.bodyText.contains("\"chat_muted\":true"))
-            onNodeWithTag(TeamChatTags.MUTED_ICON).assertExists()
+            onNodeWithTag(TeamChatTags.MUTE_BELL).assertContentDescriptionEquals(TeamChatText.unmuteAction)
+            onNodeWithTag(TeamChatTags.MUTE_BELL).assert(hasStateDescription(MessageMuteText.mutedState))
+            // 방을 끈 것은 종이 보인다 — 따로 '알림 끔' 표시를 겹쳐 세우지 않는다.
+            onNodeWithTag(TeamChatTags.MUTED_ICON).assertDoesNotExist()
             onNodeWithText(TeamChatText.mutedNotice).assertExists()
+        }
+    }
+
+    // 〔B11c〕 없으면: 그룹 알림을 꺼서 이 방도 조용한데 머리에 아무 표시가 없다(종은 방 설정만 보이므로 켜진 종 옆에 작은 '알림 끔').
+    @Test
+    fun groupMutedRoomShowsMarkBesideAnOnBell() = runTest {
+        val r = rig(groupMuted = true)
+        advanceUntilIdle()
+        runComposeUiTest {
+            show { TeamChatRoomScreen(r.store, "team-1", onBack = {}) }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(TeamChatTags.MUTED_ICON).assertExists()
+            onNodeWithTag(TeamChatTags.MUTE_BELL).assertContentDescriptionEquals(TeamChatText.muteAction)
         }
     }
 

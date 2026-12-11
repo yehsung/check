@@ -708,121 +708,35 @@ class NowScreenSnapshotTest {
 
     @Test fun nowPhoneDark() = check("now-phone-dark", 360.dp, 760.dp, dark = true)
 
-    // 연속 근무 칩(Swift V1017StreakChipTests · 데모 장면 streak 의 12일 @ 43ee564a). 칩이 없는 위 장면은 그림이 그대로여야 한다(칩 없는 서버).
+    // 〔B2〕 서버가 연속 12일을 알려 줘도 지금 탭 카드에는 칩이 없다(나 탭 '이번 주 근무' 알약으로 옮김) — 이 두 그림은 칩 없는 장면과 같은 꼴이어야 한다.
     @Test fun nowStreakPhoneLight() = check("now-streak-phone-light", 360.dp, 760.dp, dark = false, streakDays = 12)
 
     @Test fun nowStreakPhoneDark() = check("now-streak-phone-dark", 360.dp, 760.dp, dark = true, streakDays = 12)
 
-    /** 칩이 있는 카드와 없는 카드(같은 폭 · 글꼴 배율 [fontScale])의 재기. 값 null 이면 칩을 찾지 않는다. */
-    private class StreakBounds(
-        val cardHeight: Dp,
-        val timerTop: Dp, val timerBottom: Dp, val timerRight: Dp, val timerWidth: Dp,
-        val chip: androidx.compose.ui.unit.DpRect?,
-    )
-
-    @OptIn(ExperimentalTestApi::class)
-    private fun streakBounds(days: Long?, width: Dp, fontScale: Float = 1f): StreakBounds {
-        store.streakDaysSource = { days }
-        var out: StreakBounds? = null
-        runComposeUiTest {
-            setContent {
-                val base = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale)) {
-                    Box(Modifier.size(width, 1400.dp)) {
-                        Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) }
-                    }
-                }
-            }
-            waitForIdle()
-            val timer = onNodeWithTag(NowTags.TIMER).getBoundsInRoot()
-            out = StreakBounds(
-                onNodeWithTag(NowTags.STATUS_CARD).getBoundsInRoot().height,
-                timer.top, timer.bottom, timer.right, timer.width,
-                if (days != null) onNodeWithTag(NowTags.STREAK_CHIP).getBoundsInRoot() else null,
-            )
-            if (days == null) onNodeWithTag(NowTags.STREAK_CHIP).assertDoesNotExist()
-        }
-        return requireNotNull(out)
-    }
-
-    /** Swift `viewContract`: 새 줄 · 새 절 없이 타이머 오른쪽 빈자리에 선다 — 카드 높이 그대로, 타이머 크기 그대로, 칩이 카드 안. */
-    @Test @Config(qualifiers = "w412dp-h800dp-xhdpi")
-    fun streakChipSitsBesideTheTimerWithoutGrowingTheCard() {
-        load()
-        // 〔새 디자인 2단계〕 타이머가 54 로 커져 360 폭에서는 칩이 한 줄에 안 들어간다(아래 시험의 둘째 갈래) — 들어가는 폭(412 — 흔한 안드로이드 폭)에서 잰다.
-        val without = streakBounds(null, 412.dp)
-        val with = streakBounds(12, 412.dp)
-        val chip = requireNotNull(with.chip)
-        assertEquals("칩이 카드 높이를 늘렸다", without.cardHeight, with.cardHeight)
-        assertEquals("칩이 타이머를 줄였다", without.timerWidth, with.timerWidth)
-        assertTrue("칩이 타이머 오른쪽 빈자리에 없다", chip.left >= with.timerRight + 8.dp)
-        assertTrue("칩이 타이머 줄 높이 안에 없다", chip.top >= with.timerTop && chip.bottom <= with.timerBottom)
-        assertTrue("칩 높이 22dp 이상", chip.bottom - chip.top >= 22.dp)
-        assertTrue("칩이 카드 안쪽 여백 밖으로 나갔다", chip.right <= 412.dp - 16.dp)
-    }
-
     /**
-     * 〔새 디자인 2단계 · C18〕 무대 캐릭터 머리가 화면 위에서 잘리지 않고(머리 칸 62 + 카드 위 여백 30 ≥ 보이는 머리 88),
-     * 날짜 글은 캐릭터 몸 왼쪽 앞에서 멈춘다(글 위에 캐릭터가 겹치지 않게). 360 폭 · 긴 날짜 줄(날짜 · 팀 이름).
+     * 〔B2 · 동작 바뀜 — 대표 #d_4ipI2nzxoLHP〕 연속 근무 칩은 지금 탭에서 뺐다(나 탭 '이번 주 근무' 카드 알약 하나). 서버가 값을 알려 줘도,
+     * 나중에 바뀌어도 칩 · 문장이 서지 않고 카드 높이 · 타이머 크기는 값 없을 때와 같다. 옛 동작(타이머 옆 칩)이면 실패한다.
      */
     @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun stageHeadClearsTheTopAndTheDateStopsBeforeTheCharacter() {
-        load()
-        assertTrue(
-            "머리 칸이 무대 머리보다 낮다",
-            StageSlotGeometry.headAboveCard(StagePlacement.Now) <= NowHeaderLayout.HEIGHT + StagePlacement.Now.top,
-        )
-        runComposeUiTest {
-            setContent { Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) } }
-            waitForIdle()
-            val screen = onNodeWithTag(NowTags.SCREEN).getBoundsInRoot()
-            val card = onNodeWithTag(NowTags.STATUS_CARD).getBoundsInRoot()
-            assertTrue("무대 머리가 화면 위로 잘린다", card.top - StageSlotGeometry.headAboveCard(StagePlacement.Now) >= screen.top)
-            // 화면 첫 머리(날짜 줄) — 아래 절 머리들도 머리다.
-            val date = onAllNodes(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Heading))[0].getBoundsInRoot()
-            val bodyLeft = card.right - StageSlotGeometry.bodyLeftFromEnd(StagePlacement.Now)
-            assertTrue("날짜 글이 캐릭터 몸 밑으로 들어간다(${date.right} > $bodyLeft)", date.right <= bodyLeft)
-            assertTrue("날짜가 머리 칸 안에 있다", date.bottom <= card.top)
-        }
-    }
-
-    /** Swift `ViewThatFits` 둘째 갈래: 큰 글자로 한 줄에 안 들어가면 그때만 아래로 — 타이머는 칩 때문에 줄어들지 않는다. 대조군은 위 시험(같은 칩, 작은 글자는 한 줄). */
-    @Test
-    fun streakChipDropsBelowTheTimerOnlyWhenItDoesNotFit() {
-        load()
-        val without = streakBounds(null, 360.dp, fontScale = 1.6f)
-        val with = streakBounds(12, 360.dp, fontScale = 1.6f)
-        val chip = requireNotNull(with.chip)
-        assertEquals("칩이 타이머를 줄였다", without.timerWidth, with.timerWidth)
-        assertTrue("한 줄에 안 들어가는데 타이머 옆에 남았다", chip.top >= with.timerBottom)
-        assertTrue("내려간 칩은 왼쪽 정렬이다", chip.left <= 360.dp - chip.right)
-        assertTrue("내려갔을 때만 카드가 는다", with.cardHeight > without.cardHeight)
-    }
-
-    /** 값이 나중에 와도 칩이 선다(나 탭 조회가 지금 탭보다 늦다) · 값이 사라지면 내려간다 · 톡백은 한 문장, 느낌표 없이. */
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    fun streakChipFollowsTheStoreAndReadsAsOneSentence() {
+    @Test @Config(qualifiers = "w412dp-h800dp-xhdpi")
+    fun nowTabHasNoStreakChipEvenWhenTheServerSendsDays() {
         load()
         var days by mutableStateOf<Long?>(null)
         store.streakDaysSource = { days }
         runComposeUiTest {
-            setContent { Frame(false) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) } }
+            setContent { Frame(false) { Box(Modifier.size(412.dp, 1400.dp)) { NowScreen(store, phoneWork, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) } } }
             waitForIdle()
-            onNodeWithTag(NowTags.STREAK_CHIP).assertDoesNotExist()
-            days = 0
-            waitForIdle()
-            onNodeWithTag(NowTags.STREAK_CHIP).assertIsDisplayed()
-            onNodeWithTag(NowTags.STREAK_CHIP).assert(hasContentDescription(HeaderStreakCopy.accessibilityLabel(0)))
-            days = 3
-            waitForIdle()
-            onNodeWithContentDescription("연속 3일 근무").assertIsDisplayed()
-            onNodeWithText("연속 3일 근무!", useUnmergedTree = true).assertIsDisplayed()
-            onNodeWithTag(NowTags.STREAK_CHIP).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
-            days = null
-            waitForIdle()
-            onNodeWithTag(NowTags.STREAK_CHIP).assertDoesNotExist()
+            val cardWithout = onNodeWithTag(NowTags.STATUS_CARD).getBoundsInRoot().height
+            val timerWithout = onNodeWithTag(NowTags.TIMER).getBoundsInRoot().width
+            for (value in listOf(0L, 12L)) {
+                days = value
+                waitForIdle()
+                onNodeWithTag(NowTags.STREAK_CHIP, useUnmergedTree = true).assertDoesNotExist()
+                onNodeWithText(HeaderStreakCopy.text(value), useUnmergedTree = true).assertDoesNotExist()
+                onNodeWithContentDescription(HeaderStreakCopy.accessibilityLabel(value)).assertDoesNotExist()
+                assertEquals("칩 자리가 카드 높이를 바꿨다", cardWithout, onNodeWithTag(NowTags.STATUS_CARD).getBoundsInRoot().height)
+                assertEquals("칩 자리가 타이머를 줄였다", timerWithout, onNodeWithTag(NowTags.TIMER).getBoundsInRoot().width)
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 // 원본: Sources/CheckMobileKit/Now/NowTab.swift @ 3bd04bd (NowTab · NowStatusSection · NowWorkControlRow · NowStatusCard · NowWorkingSection · NowWorkingRow)
 // 원본: Sources/CheckMobileKit/Components/InsetGroup.swift @ 3bd04bd (ProgressBar — 막대)
-// 원본: Sources/CheckMobileKit/Now/NowTab.swift:426 @ 1ca907fa (timerLine) · :568 (NowStreakChip — 연속 근무 칩)
+// 원본: Sources/CheckMobileKit/Now/NowTab.swift:426 @ 1ca907fa (timerLine) — 〔B2〕 연속 근무 칩(:568)은 나 탭으로 옮겨 여기 없다
 // 원본: Sources/CheckMobileKit/Now/NowTab.swift @ 23b91326 (NowSectionHeader · NowTeamRosterLink · NowWorkingSection · NowWorkingGroup — [전체 보기] 입구)
 //
 // 지금 탭(SPEC-ios §3.2 · 재디자인 B 01·02): 큰 제목 + 부제(날짜 · 팀) · 내 상태 카드(착용 캐릭터 초상 · 큰 타이머 · 이번 주 막대) ·
@@ -81,7 +81,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.yehsung.aingcheck.core.rules.achievements.HeaderStreakCopy
 import com.yehsung.aingcheck.core.session.signup.SignUpText
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
@@ -441,7 +440,7 @@ private fun StatusSection(
                 // 〔판 14 · A48〕 고리가 내 목표면 "내 목표 · 주 30시간"이고 그룹 목표 연필은 숨긴다(내 목표는 설정에서 — NowStore.goalCaption · showsGoalEdit).
                 val goalCaption = if (groupsOpen) store.goalCaption(card) else null
                 when {
-                    card != null -> StatusCard(card, store.myStreakDays, onEditGoal, canEditGoal = store.showsGoalEdit, goalCaption = goalCaption)
+                    card != null -> StatusCard(card, onEditGoal, canEditGoal = store.showsGoalEdit, goalCaption = goalCaption)
                     store.myCardLoadState == NowLoadState.failed ->
                         LoadFailureRow(NowText.statusUnavailableTitle, store.isRefreshing, retry = { store.refresh() })
                     else -> LoadingRow()
@@ -535,21 +534,20 @@ object NowWorkLines {
 }
 
 /**
- * 내 카드 몸(시안 a-now `.mine` — a.css:127-135): 큰 타이머 `timer54`(옆에 연속 근무 칩) → '10:20부터' `type13` → 이번 주 줄
+ * 내 카드 몸(시안 a-now `.mine` — a.css:127-135): 큰 타이머 `timer54` → '10:20부터' `type13` → 이번 주 줄
  * ('이번 주 **15시간 48분** / 40시간' · % `accent` 600 · 목표 연필) → 막대(달성도도 라벤더 — 민트는 근무 중 표시에만).
- * 첫 줄 상태 글(근무 글)은 카드가 그린다. [streakDays] 가 null 이면 칩이 없다(서버가 안 알려 줌).
+ * 첫 줄 상태 글(근무 글)은 카드가 그린다. 〔B2 · 대표 #d_4ipI2nzxoLHP〕 연속 근무 칩은 여기 없다 — 나 탭 '이번 주 근무' 카드 알약 하나로 옮겼다.
  */
 @Composable
 private fun StatusCard(
     card: NowMyCard,
-    streakDays: Long?,
     onEditGoal: () -> Unit,
     canEditGoal: Boolean = true,
     goalCaption: String? = null,
 ) {
     val colors = AingTheme.colors
     Column {
-        NowTimerLine(streakDays, Modifier.padding(top = 4.dp)) {
+        Box(Modifier.padding(top = 4.dp)) {
             Text(
                 NowFormat.clock(card.todaySeconds),
                 style = AingType.timer54.copy(fontFeatureSettings = "tnum"),
@@ -615,70 +613,6 @@ private fun weekLine(value: String, goal: String?): androidx.compose.ui.text.Ann
             append(" ")
             append(goal)
         }
-    }
-}
-
-/**
- * 큰 타이머 줄(Swift `timerLine`). 칩은 그 오른쪽 빈자리에 선다 — 타이머(48)보다 낮아 카드 높이를 1dp 도 안 더한다. 큰 글자에서 한 줄에 안 들어가면
- * 그때만 아래로 내린다(타이머가 칩 때문에 줄어들지 않는다). 칩이 없으면 타이머 혼자다.
- */
-@Composable
-private fun NowTimerLine(streakDays: Long?, modifier: Modifier = Modifier, timer: @Composable () -> Unit) {
-    if (streakDays == null) {
-        Box(modifier) { timer() }
-        return
-    }
-    Layout(content = { timer(); NowStreakChip(streakDays) }, modifier = modifier) { measurables, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val timerPlaceable = measurables[0].measure(loose)
-        val chipPlaceable = measurables[1].measure(loose)
-        val rowWidth = timerPlaceable.width + NowTimerLineLayout.ROW_SPACING.roundToPx() + chipPlaceable.width
-        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else rowWidth
-        if (rowWidth <= width) {
-            val height = maxOf(timerPlaceable.height, chipPlaceable.height)
-            layout(width, height) {
-                timerPlaceable.place(0, (height - timerPlaceable.height) / 2)
-                chipPlaceable.place(width - chipPlaceable.width, (height - chipPlaceable.height) / 2)
-            }
-        } else {
-            val chipTop = timerPlaceable.height + NowTimerLineLayout.STACK_SPACING.roundToPx()
-            layout(width, chipTop + chipPlaceable.height) {
-                timerPlaceable.place(0, 0)
-                chipPlaceable.place(0, chipTop)
-            }
-        }
-    }
-}
-
-/** 타이머 줄 간격(Swift `HStack(spacing: 8)` · `VStack(spacing: 6)`). */
-private object NowTimerLineLayout {
-    val ROW_SPACING: Dp = 8.dp
-    val STACK_SPACING: Dp = 6.dp
-}
-
-/**
- * 연속 근무 칩(iOS `NowStreakChip`과 같은 문장 · 같은 기호). 0일도 그린다. 불꽃만 빨강이다 — 앰버(`pending`)는 같은 카드에서 '연결 끊김'을 말한다.
- * 톡백은 칩 전체를 한 문장으로 읽는다(느낌표 없이). 누르는 자리가 아니다.
- */
-@Composable
-private fun NowStreakChip(days: Long) {
-    val colors = AingTheme.colors
-    Row(
-        Modifier.testTag(NowTags.STREAK_CHIP)
-            .clearAndSetSemantics { contentDescription = HeaderStreakCopy.accessibilityLabel(days) }
-            .heightIn(min = 22.dp)
-            .background(colors.fill, CircleShape)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        AingIcon(sf(HeaderStreakCopy.icon, AppIcon.LocalFireDepartmentFill), null, size = 13.dp, tint = colors.danger)
-        Text(
-            HeaderStreakCopy.text(days),
-            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            color = colors.label2,
-            maxLines = 1,
-        )
     }
 }
 

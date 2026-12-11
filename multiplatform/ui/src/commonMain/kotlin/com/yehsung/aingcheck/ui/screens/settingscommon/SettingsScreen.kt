@@ -10,6 +10,9 @@
 //   profiles PATCH 아님). 폰 조립만 [focus] 를 넘기고(Windows 동결 조립은 없음 → 판 9 그대로), 서버에 함수가 없으면(PGRST202) 줄이 숨는다.
 package com.yehsung.aingcheck.ui.screens.settingscommon
 
+import com.yehsung.aingcheck.core.stores.now.NowText
+import com.yehsung.aingcheck.ui.screens.session.LocalDesktopWording
+import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -98,6 +101,8 @@ object SettingsTags {
     const val ACCOUNT_DELETION_ROW = "settings-account-deletion"
     const val SIGN_OUT = "settings-sign-out"
     const val VERSION = "settings-version"
+    /** 〔B4〕 '근무' 묶음 설명 줄(폰만). */
+    const val WORK_FOOTER = "settings-work-footer"
     const val PRIVACY_POLICY = "settings-privacy-policy"
     const val TERMS = "settings-terms"
     const val CENTER_ROW = "settings-center"
@@ -197,7 +202,8 @@ fun SettingsScreen(
         SafetySection(actions, focus)
         if (notifications != null) notifications()
         AppearanceSection(appearance)
-        store.weeklyGoal?.let { WeeklyGoalSection(it, actions) }
+        // 〔B4〕 폰: '근무' 묶음(주간 목표 줄 + 근무 설명 줄 — 지금 탭 근무 단추 아래에서 옮김). Windows 는 지금처럼 주간 목표 절만.
+        if (LocalDesktopWording.current) store.weeklyGoal?.let { WeeklyGoalSection(it, actions) } else WorkSection(store.weeklyGoal, actions)
         TeamSection(store, actions)
         AccountSection(store, actions, SettingsRules.showsCenterRow(showsCenterRow, gate.groupWording, profile?.groups.orEmpty()))
         InsetGroup {
@@ -465,6 +471,29 @@ private fun WeeklyGoalSection(goal: WeeklyGoalStore, actions: SettingsActions) {
             GroupRow(divider = RowDivider.None, onClick = actions::openWeeklyGoal, modifier = Modifier.testTag(WeeklyGoalTags.ROW)) {
                 ChevronRowContent(WeeklyGoalText.rowTitle, goal.rowValue)
             }
+        }
+    }
+}
+
+/**
+ * 〔B4 · 대표 #d_4ipI2nzxoLHP〕 폰 설정 '근무' 묶음: 머리 '근무' → (서버 스위치가 켜졌으면) '내 주간 목표 · 주 30시간 ›' → 설명 줄 둘(type13 label2).
+ * 설명 줄은 지금 탭 근무 단추 아래에 있던 폰 · 맥 · PC 근무 안내다(두 폰 같은 자리 · 같은 글).
+ */
+@Composable
+private fun WorkSection(goal: WeeklyGoalStore?, actions: SettingsActions) {
+    val colors = AingTheme.colors
+    goal?.let { LaunchedEffect(it) { it.settingsDidAppear() } }
+    Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
+        SectionTitle(NowText.settingsWorkSection)
+        if (goal?.showsSettingsRow == true) {
+            InsetGroup {
+                GroupRow(divider = RowDivider.None, onClick = actions::openWeeklyGoal, modifier = Modifier.testTag(WeeklyGoalTags.ROW)) {
+                    ChevronRowContent(WeeklyGoalText.rowTitle, goal.rowValue)
+                }
+            }
+        }
+        Column(Modifier.padding(horizontal = 4.dp).testTag(SettingsTags.WORK_FOOTER), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (line in NowText.settingsWorkFooter) Text(line, style = AingType.type13, color = colors.label2)
         }
     }
 }

@@ -171,6 +171,17 @@ object NowText {
     const val macWorkCaption = "맥에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     const val pcWorkCaption = "PC에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     const val pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
+
+    /** 〔B4〕 설정 '근무' 묶음 머리(폰). 주간 목표 줄이 있으면 이 묶음 안에 선다. */
+    const val settingsWorkSection = "근무"
+
+    /**
+     * 〔B4〕 설정 '근무' 묶음 설명 줄(폰 — 지금 탭 근무 단추 아래에서 옮겼다). 확인 알림까지의 시간은 서버 값이라(근무 중에만 안다) 숫자를 쓰지 않는다.
+     */
+    val settingsWorkFooter: List<String> = listOf(
+        "폰에서 연 근무는 폰을 잠가도 이어지고, 앱을 오래 열지 않으면 확인 알림을 보내요",
+        "맥 · PC에서 연 근무도 지금 탭에서 끝낼 수 있어요",
+    )
     fun idleClosed(time: String?): String =
         if (time == null) "앱을 오래 열지 않아 근무를 끝냈어요" else "앱을 오래 열지 않아 ${time}에 근무를 끝냈어요"
 

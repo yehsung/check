@@ -11,15 +11,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class NowWorkLinesTest {
+    /** 〔B4 · 동작 바뀜〕 근무 단추 아래는 최대 한 줄 — 폰 · 맥 · PC 근무 설명 줄은 없다(설정 '근무' 묶음으로). 옛 줄 목록이면 실패한다. */
     @Test
-    fun linesUnderTheButton() {
-        assertEquals(listOf(NowText.workNeedsTeam), NowWorkLines.lines(hasNoTeam = true, working = false, origin = NowWorkOrigin.unknown, checkAfterSeconds = null))
-        assertEquals(emptyList<String>(), NowWorkLines.lines(false, working = false, origin = NowWorkOrigin.phone, checkAfterSeconds = 9000))
-        assertEquals(listOf(NowText.phoneWorkCaption(5400)), NowWorkLines.lines(false, true, NowWorkOrigin.phone, 5400))
-        assertEquals(listOf(NowText.macWorkCaption), NowWorkLines.lines(false, true, NowWorkOrigin.mac, null))
-        assertEquals(emptyList<String>(), NowWorkLines.lines(false, true, NowWorkOrigin.unknown, null))
-        assertEquals("Windows 가 연 근무는 PC 안내 줄이다(맥 안내로 접지 않는다)", listOf(NowText.pcWorkCaption), NowWorkLines.lines(false, true, NowWorkOrigin.windows, null))
-        assertEquals("PC에서 연 근무예요 · 여기서 끝낼 수도 있어요", NowText.pcWorkCaption)
+    fun atMostOneNoticeUnderTheButton() {
+        // 근무 중 설명 줄은 서지 않는다(어디서 연 근무든).
+        for (origin in NowWorkOrigin.entries) {
+            assertEquals("$origin 근무 중 설명 줄이 남았다", null, NowWorkLines.notice(false, working = true, origin = origin, pushDenied = false, result = null))
+        }
+        // ① 폰 근무 중 알림 꺼짐 = 경고 한 줄(결과 줄보다 먼저).
+        assertEquals(NowText.pushOffWarning to true, NowWorkLines.notice(false, true, NowWorkOrigin.phone, pushDenied = true, result = NowText.startFailed))
+        // 맥에서 연 근무는 폰 알림과 상관없다.
+        assertEquals(null, NowWorkLines.notice(false, true, NowWorkOrigin.mac, pushDenied = true, result = null))
+        // ② 방금 누른 결과.
+        assertEquals(NowText.startFailed to false, NowWorkLines.notice(false, false, NowWorkOrigin.unknown, pushDenied = false, result = NowText.startFailed))
+        // ③ legacy 무소속(단추가 꺼진 까닭).
+        assertEquals(NowText.workNeedsTeam to false, NowWorkLines.notice(true, false, NowWorkOrigin.unknown, pushDenied = false, result = null))
+        assertEquals(null, NowWorkLines.notice(false, false, NowWorkOrigin.phone, pushDenied = true, result = null))
+        // 옮긴 글은 설정 '근무' 묶음 설명 줄에 있다.
+        assertEquals("근무", NowText.settingsWorkSection)
+        assertEquals(2, NowText.settingsWorkFooter.size)
     }
 
     @Test

@@ -167,6 +167,8 @@ object NowTags {
     const val STREAK_CHIP = "now-streak-chip"
     const val WORK_START = "now-work-start"
     const val WORK_STOP = "now-work-stop"
+    /** 〔B4〕 근무 단추 아래 안내 한 줄(최대 하나). */
+    const val WORK_NOTICE = "now-work-notice"
     const val EDIT_GOAL = "now-edit-goal"
     /** 〔판 10〕 목표 없는 카드의 이번 주 줄. */
     const val WEEK_NO_GOAL = "now-week-no-goal"
@@ -477,7 +479,7 @@ private fun Card(content: @Composable () -> Unit) {
 
 /**
  * 근무 시작·종료 줄(C03 주 단추 lg 50 — 근무 중이면 [근무 종료], 아니면 [근무 시작], 같은 자리 · 같은 모양. 종료는 누르면 확인).
- * 아래 안내 줄 · 결과 · 알림 꺼짐 경고.
+ * 〔B4 · 대표 #d_4ipI2nzxoLHP〕 아래 안내는 **최대 한 줄**([NowWorkLines.notice]). 폰 근무 · 맥 · PC 근무 설명 줄은 설정 '근무' 묶음 설명으로 옮겼다.
  */
 @Composable
 private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> Unit) {
@@ -494,25 +496,23 @@ private fun WorkControlRow(store: NowStore, work: NowWorkActions, onStop: () -> 
                 isBusy = store.isWorkBusy, enabled = !store.isWorkBusy && !store.blocksWorkForNoTeam, icon = sf("play.fill", AppIcon.PlayArrowFill))
         }
         // 무소속 막기는 legacy 만(짝 게이트 — 스토어 쪽 PhoneWorkController 와 같은 값 NowStore.blocksWorkForNoTeam). group 개인은 단추가 켜진다.
-        for (line in NowWorkLines.lines(store.blocksWorkForNoTeam, working, origin, store.phoneSession?.checkAfterSeconds)) {
-            Text(line, style = AingType.type13, color = colors.label2)
+        NowWorkLines.notice(store.blocksWorkForNoTeam, working, origin, work.isPushDenied, store.workNotice)?.let { (text, warning) ->
+            InlineNotice(text, if (warning) NoticeKind.Warning else NoticeKind.Info, Modifier.testTag(NowTags.WORK_NOTICE))
         }
-        store.workNotice?.let { InlineNotice(it, NoticeKind.Info) }
-        if (working && origin == NowWorkOrigin.phone && work.isPushDenied) InlineNotice(NowText.pushOffWarning, NoticeKind.Warning)
     }
 }
 
-/** 버튼 아래 안내 줄(Swift `NowWorkControlRow.lines`). 순수 — 시험이 잰다. */
+/** 버튼 아래 안내(Swift `NowWorkControlRow`). 순수 — 시험이 잰다. */
 object NowWorkLines {
-    fun lines(hasNoTeam: Boolean, working: Boolean, origin: NowWorkOrigin, checkAfterSeconds: Int?): List<String> {
-        if (hasNoTeam) return listOf(NowText.workNeedsTeam)
-        if (!working) return emptyList()
-        return when (origin) {
-            NowWorkOrigin.phone -> listOf(NowText.phoneWorkCaption(checkAfterSeconds))
-            NowWorkOrigin.mac -> listOf(NowText.macWorkCaption)
-            NowWorkOrigin.windows -> listOf(NowText.pcWorkCaption)
-            NowWorkOrigin.unknown -> emptyList()
-        }
+    /**
+     * 〔B4〕 근무 단추 아래 **최대 한 줄**(글 · 경고인가). 차례: ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 [workNotice])
+     * ③ legacy 무소속(단추가 꺼진 까닭). 그 밖(폰 · 맥 · PC 근무 설명)은 없다 — 설정 '근무' 묶음 설명 줄([NowText.settingsWorkFooter]).
+     */
+    fun notice(hasNoTeam: Boolean, working: Boolean, origin: NowWorkOrigin, pushDenied: Boolean, result: String?): Pair<String, Boolean>? = when {
+        working && origin == NowWorkOrigin.phone && pushDenied -> NowText.pushOffWarning to true
+        result != null -> result to false
+        hasNoTeam -> NowText.workNeedsTeam to false
+        else -> null
     }
 
     /** 첫 줄 상태 글 색(C17 근무 글): 근무 중 `working` · 끊김 `pending` · 근무 안 함 `label2`(색 없음 — 민트는 근무 중에만). */

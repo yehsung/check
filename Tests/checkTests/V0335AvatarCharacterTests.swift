@@ -486,7 +486,9 @@ private func avFetches(_ host: String) -> Int {
         // (알까기 `V03xxAlkkagiPanelRenderTests.copyAndSourceContracts`). 다음 게임 대기창이 옮겨 오면 이 숫자를 같이 내린다.
         // 언덕 드라이브 1:1 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 60 − 3 = 57 — 자리마다
         // 그 사람 id · 착용값을 넘기는지는 `V0407HillLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
-        #expect(avatars.count == 57, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 박치기 축구 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 57 − 3 = 54 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407BumpSoccerLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        #expect(avatars.count == 54, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let duelLobbyKit = avatars.filter { $0.file == "DuelLobbyKit.swift" }
         #expect(duelLobbyKit.count == 1, "\(duelLobbyKit.map(\.text))")
         #expect(duelLobbyKit.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
@@ -499,14 +501,9 @@ private func avFetches(_ host: String) -> Int {
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
                 "설정 창의 내 얼굴이 내 id · 사진을 안 넘긴다")
-        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
-        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
-            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
-                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        // 박치기 축구 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" || $0.file == "BumpSoccerPanel.swift" }
+        #expect(bumpSoccerDuel.isEmpty, "\(bumpSoccerDuel.map(\.text))")
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,

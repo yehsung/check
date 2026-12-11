@@ -267,6 +267,8 @@ package enum GroupsText {
     package static let addGroupTitle = "그룹 더하기"
     package static let codePlaceholder = "초대 코드"
     package static let enter = "들어가기"
+    /// 〔B11e ④〕 승인제 공개 그룹 줄 단추(안드로이드와 같은 글).
+    package static let requestShort = "요청"
     package static let createAllowed = "하루 3개까지 만들 수 있어요"
     package static let createNeedsSocial = "구글·애플로 가입한 계정만 그룹을 만들 수 있어요"
     package static let createSuspended = "이용이 정지된 계정이에요"

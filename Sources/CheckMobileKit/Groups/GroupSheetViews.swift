@@ -262,7 +262,7 @@ struct GroupGoalSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 InsetGroup {
                     GroupRow(divider: .none) {
-                        Stepper(GroupsText.goalHoursOption(hours), value: $hours, in: 1...80)
+                        Stepper(GroupsText.goalHoursOption(hours), value: $hours, in: GroupsRules.goalHoursRange)
                     }
                 }
                 Button(GroupsText.save) {
@@ -272,7 +272,10 @@ struct GroupGoalSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .onAppear { hours = groups.home(groupID)?.weeklyGoalHours ?? 20 }
+        .onAppear {
+            let saved = groups.home(groupID)?.weeklyGoalHours ?? 20
+            hours = min(GroupsRules.goalHoursRange.upperBound, max(GroupsRules.goalHoursRange.lowerBound, saved))
+        }
         .groupToast(groups)
     }
 }
@@ -333,6 +336,8 @@ struct GroupMyGroupsSheet: View {
 
     private func groupRow(_ item: GroupChipItem, isLast: Bool) -> some View {
         let card = groups.cards[item.id]
+        let isSelected = groups.selectedID == item.id
+        let badge = GroupsRules.myGroupBadge(item, card: card)
         return Button {
             groups.select(item.id)
             dismiss()
@@ -350,11 +355,19 @@ struct GroupMyGroupsSheet: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                // 〔B11e ②③ · 두 폰 합의 12-11〕 배지 하나(안 읽은 대화 · 없으면 받은 가입 요청) · 지금 고른 그룹 = 오른쪽 체크 accent, 나머지 = ›.
+                if let badge { CountBadge(badge.count, muted: badge.muted) }
+                if isSelected {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(MobileTheme.accent)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var addBlock: some View {

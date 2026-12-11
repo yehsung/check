@@ -64,7 +64,7 @@ struct GroupCreateSheet: View {
                         Text(GroupsText.goalStepperNote).font(.footnote).foregroundStyle(MobileTheme.label2)
                     }
                     Spacer(minLength: MobileTheme.space2)
-                    Stepper(GroupsText.goalSheetTitle, value: $draft.weeklyGoalHours, in: 1...80).labelsHidden()
+                    Stepper(GroupsText.goalSheetTitle, value: $draft.weeklyGoalHours, in: GroupsRules.goalHoursRange).labelsHidden()
                 }
             }
             .padding(.top, 14)
@@ -308,7 +308,8 @@ private struct GroupPublicRow: View {
         } else if row.pendingRequestID != nil {
             Text(GroupsText.waitingApproval).font(.caption.weight(.semibold)).foregroundStyle(MobileTheme.pending)
         } else {
-            Button(GroupsText.enter, action: onJoin)
+            // 〔B11e ④ · 두 폰 합의 12-11〕 승인제 그룹 = [요청](바로 들어가지 않는다는 것이 글자로 보인다) · 아니면 [들어가기].
+            Button(row.needsApproval ? GroupsText.requestShort : GroupsText.enter, action: onJoin)
                 .buttonStyle(AingButtonStyle(.filled, size: .sm))
                 .disabled(joinDisabled)
         }

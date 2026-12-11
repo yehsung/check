@@ -479,6 +479,18 @@ package enum GroupsRules {
         card.adminManaged ? GroupsText.adminManaged : roleBadge(card.role)
     }
 
+    /// 〔B11e ③ · 두 폰 합의 12-11〕 내 그룹 줄 배지 하나: 안 읽은 대화 수(방 알림 끔이면 흐린 배지),
+    /// 없으면 관리하는 사람(그룹장 · 부그룹장)에게 받은 가입 요청 수. 둘 다 없으면 nil.
+    package static func myGroupBadge(_ item: GroupChipItem, card: GroupCardState?) -> (count: Int, muted: Bool)? {
+        if item.chatUnread > 0 { return (item.chatUnread, item.chatMuted) }
+        if let card, canManage(card), card.pendingRequests > 0 { return (card.pendingRequests, false) }
+        return nil
+    }
+
+    /// 〔B11e ⑥ · 두 폰 합의 12-11〕 1인당 주 목표 시간 범위 — 서버 · 맥 · 안드로이드 · 지금 탭 목표와 같은 1~168
+    /// (옛 그룹 시트 1~80 은 다른 기기에서 80 넘게 정한 그룹을 범위 밖 값으로 받았다).
+    package static let goalHoursRange: ClosedRange<Int> = 1...168
+
     /// 그룹을 더할 수 있나(GR-01 — 든 그룹 수가 상한보다 적다). 기다리는 요청은 세지 않는다(서버가 승인 때 다시 잰다).
     package static func canAddGroup(count: Int, max: Int) -> Bool { count < max }
 

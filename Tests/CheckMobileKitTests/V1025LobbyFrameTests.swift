@@ -48,4 +48,33 @@ struct V1025LobbyFrameTests {
         let positions = try order.map { try #require(alkkagi.range(of: $0), "\($0)").lowerBound }
         #expect(positions == positions.sorted(), "알까기 로비 순서가 틀 순서가 아니다")
     }
+
+    @Test("여덟 게임 로비 모두 그림 띠 · 옛 요약 두 칸 없음 · 연습 상대 카드 · 신청 줄은 한 카드 안")
+    func allLobbies() throws {
+        let heroes: [(String, String)] = [
+            ("GamesGomokuScreen", "\"gomoku\""), ("GamesChessScreen", "\"chess\""), ("GamesReversiScreen", "\"reversi\""),
+            ("GamesTetrisDuelScreen", "\"tetris.duel\""), ("GamesAlkkagiScreen", "\"alkkagi\""), ("GamesCrossyDuelScreen", "\"crossy.duel\""),
+            ("GamesRummyLobby", "\"rummy\""), ("GamesMahjongScreen", "\"mahjong\""),
+        ]
+        for (file, id) in heroes {
+            let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/\(file).swift")
+            #expect(code.contains("GamesLobbyHero(entryID: \(id)"), "\(file): 그림 띠가 없다")
+            #expect(!code.contains("summaryCell("), "\(file): 옛 요약 두 칸이 남았다")
+        }
+        for file in ["GamesChessAIViews", "GamesReversiAI"] {
+            #expect(try IntegrationContractTests.code("Sources/CheckMobileKit/Games/\(file).swift").contains("GamesLobbyPracticeCard("), "\(file)")
+        }
+        let mahjong = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMahjongScreen.swift")
+        #expect(mahjong.contains("GamesRulesBookButton(label: GamesMahjongText.rules) { sheet = .rules }") && mahjong.contains("GamesLobbyPracticeCard("))
+        let crossy = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesCrossyDuelScreen.swift")
+        #expect(crossy.contains("GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)"))
+        // 뒤집기 · 1:1 테트리스: 받은 신청이 그림 띠 아래(B11f 순서 하나)
+        for file in ["GamesReversiScreen", "GamesTetrisDuelScreen"] {
+            let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/\(file).swift")
+            let summary = try #require(code.range(of: "                summary\n")?.lowerBound ?? code.range(of: "                    summary\n")?.lowerBound)
+            let incoming = try #require(code.range(of: "incoming\n", range: summary..<code.endIndex))
+            #expect(summary < incoming.lowerBound, "\(file): 받은 신청이 띠 위다")
+        }
+    }
 }
+

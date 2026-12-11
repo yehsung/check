@@ -250,10 +250,10 @@ struct GamesTetrisDuelScreen: View {
     private var lobby: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // ★ 받은 신청이 **맨 위**다(설계서 P5 의 '배너' 자리 — 폰엔 전역 배너 부품도 탭 배지도 없다).
-                //   신청은 60초 뒤 사라지므로 스크롤을 내려야 보이는 자리에 두면 그 사이 만료된다.
-                incoming
+                // 〔B11f 로비 순서 하나〕 그림 띠(132) → 받은 신청. 신청은 띠 바로 밑이라 여전히 첫 화면 안이다
+                //   (옛: 받은 신청이 맨 위 — 설계서 P5 '배너' 자리. 60초 뒤 사라지므로 스크롤 밖에 두지 않는다는 뜻은 그대로).
                 summary
+                incoming
                 caption
                 notice
                 blockedByOtherGame
@@ -284,47 +284,12 @@ struct GamesTetrisDuelScreen: View {
         }
     }
 
-    // MARK: 머리 두 칸 — 내 전적 · 내 루비
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(TetrisPhoneText.recordTitle) {
-                    Text(TetrisPhoneText.record(tetris.record))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel(TetrisPhoneText.myRecordAccessibility(tetris.record))
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(TetrisPhoneText.myRubyTitle) {
-                    // 공유 미러 먼저(나 탭 상점 구매도 적는다) — `GamesStore.rubyBalance` 와 같은 순서.
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(TetrisPhoneText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, MobileTheme.rowSpacing)
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "tetris.duel", record: tetris.record.map { TetrisPhoneText.record($0) },
+                       recordAccessibility: TetrisPhoneText.myRecordAccessibility(tetris.record), ruby: store.rubyBalance)
+            .padding(.top, MobileTheme.rowSpacing)
     }
 
     private var caption: some View {

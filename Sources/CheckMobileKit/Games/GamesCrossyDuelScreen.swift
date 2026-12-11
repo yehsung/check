@@ -8,6 +8,8 @@ import SwiftUI
 struct GamesCrossyDuelScreen: View {
     let store: GamesStore
     @State private var stakeTarget: CrossyDuelUser?
+    /// 머리 책 → 하는 법 시트(B11f — 옛 로비는 '내 전적' 카드 안에 줄글로 두었다).
+    @State private var showsRules = false
 
     var body: some View {
         let duel = store.crossyDuel
@@ -34,6 +36,10 @@ struct GamesCrossyDuelScreen: View {
         let blockedBy = store.crossyDuelEntryBlock
         return ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+                // 〔새 디자인 4단계 · 로비 틀〕 게임 그림 띠 — 옛 아래쪽 '내 전적' 카드의 전적 + 내 루비.
+                GamesLobbyHero(entryID: "crossy.duel", record: duel.record.map { CrossyDuelPhoneText.record($0) },
+                               recordAccessibility: "\(CrossyDuelPhoneText.recordTitle) \(CrossyDuelPhoneText.record(duel.record))",
+                               ruby: store.rubyBalance)
                 Text(CrossyDuelPhoneText.lobbyCaption)
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label2)
@@ -49,9 +55,17 @@ struct GamesCrossyDuelScreen: View {
                                  kind: .error)
                 }
                 if !duel.visibleIncomingInvites.isEmpty {
+                    let invites = duel.visibleIncomingInvites
                     SectionHeader(CrossyDuelPhoneText.incomingTitle)
-                    ForEach(duel.visibleIncomingInvites) { invite in
-                        InsetGroup { GamesCrossyDuelInviteCard(store: store, invite: invite) }
+                    // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+                    InsetGroup {
+                        ForEach(Array(invites.enumerated()), id: \.element.id) { index, invite in
+                            GamesCrossyDuelInviteCard(store: store, invite: invite)
+                            if index < invites.count - 1 {
+                                Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                                    .padding(.leading, MobileTheme.cardPadding)
+                            }
+                        }
                     }
                 }
                 if let outgoing = duel.outgoing {
@@ -62,31 +76,20 @@ struct GamesCrossyDuelScreen: View {
                 GamesDuelRoomsSection(store: store.context.duelRooms, game: .crossyDuel, parentSpaced: true)
                 SectionHeader(CrossyDuelPhoneText.usersTitle)
                 InsetGroup { users(blockedBy: blockedBy) }
-                SectionHeader(CrossyDuelPhoneText.recordTitle)
-                InsetGroup {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(CrossyDuelPhoneText.record(duel.record))
-                            .font(.headline)
-                            .monospacedDigit()
-                        Text(CrossyDuelPhoneText.howTitle)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label2)
-                        ForEach(CrossyDuelPhoneText.howLines, id: \.self) { line in
-                            Text("· " + line)
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(MobileTheme.cardPadding)
-                }
                 GamesCrossyDuelRankingSection(store: store)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { await duel.refreshLobby() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: CrossyDuelPhoneText.howTitle) { showsRules = true }
+            }
+        }
+        .sheet(isPresented: $showsRules) {
+            GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)
+        }
     }
 
     @ViewBuilder

@@ -277,8 +277,9 @@ struct GamesReversiScreen: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if GamesReversiLobbyPlan.showsPeopleSections(reversi) {
-                    incoming
+                    // 〔B11f 로비 순서 하나〕 그림 띠 → 받은 신청 → … (옛 뒤집기만 받은 신청이 요약 카드 위였다).
                     summary
+                    incoming
                     caption
                     notice
                     blockedByOtherGame
@@ -323,45 +324,11 @@ struct GamesReversiScreen: View {
 
     // MARK: 머리 두 칸 — 내 전적 · 내 루비
 
+    /// 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀).
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(ReversiPhoneText.recordTitle) {
-                    Text(ReversiPhoneText.record(reversi.record))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel(ReversiPhoneText.myRecordAccessibility(reversi.record))
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(ReversiPhoneText.myRubyTitle) {
-                    // 공유 미러 먼저(나 탭 상점 구매도 적는다) — `GamesStore.rubyBalance` 와 같은 순서.
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(ReversiPhoneText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, MobileTheme.rowSpacing)
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "reversi", record: reversi.record.map { ReversiPhoneText.record($0) },
+                       recordAccessibility: ReversiPhoneText.myRecordAccessibility(reversi.record), ruby: store.rubyBalance)
+            .padding(.top, MobileTheme.rowSpacing)
     }
 
     /// 규칙 한 줄 — 한 수 시간은 **서버가 말한 값**.
@@ -403,10 +370,13 @@ struct GamesReversiScreen: View {
             SectionHeader(ReversiPhoneText.incomingTitle,
                           trailing: .text(ReversiPhoneText.inviteTtlHint(ttlSeconds: Int(reversi.inviteTTLSeconds))),
                           padded: true)
-            VStack(spacing: MobileTheme.rowSpacing) {
-                ForEach(invites) { invite in
-                    InsetGroup {
-                        GamesReversiInviteCard(store: store, invite: invite, onAccept: accept)
+            // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+            InsetGroup {
+                ForEach(Array(invites.enumerated()), id: \.element.id) { index, invite in
+                    GamesReversiInviteCard(store: store, invite: invite, onAccept: accept)
+                    if index < invites.count - 1 {
+                        Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                            .padding(.leading, MobileTheme.cardPadding)
                     }
                 }
             }

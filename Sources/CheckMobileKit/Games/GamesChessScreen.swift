@@ -160,46 +160,11 @@ struct GamesChessScreen: View {
         }
     }
 
-    // MARK: 머리 두 칸 — 내 전적 · 내 루비
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(ChessPhoneText.recordTitle) {
-                    Text(ChessPhoneText.record(chess.record))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel(ChessPhoneText.myRecordAccessibility(chess.record))
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(ChessPhoneText.myRubyTitle) {
-                    // 공유 미러 먼저(나 탭 상점 구매도 적는다) — `GamesStore.rubyBalance` 와 같은 순서.
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(ChessPhoneText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "chess", record: chess.record.map { ChessPhoneText.record($0) },
+                       recordAccessibility: ChessPhoneText.myRecordAccessibility(chess.record), ruby: store.rubyBalance)
     }
 
     /// 규칙 한 줄 — **시간 수치는 서버가 말한 값**에서 만든다(상수를 베끼지 않는다. 로비 응답이 오면 그 값으로 덮인다).

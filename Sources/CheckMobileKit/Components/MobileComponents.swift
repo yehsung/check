@@ -94,7 +94,7 @@ package struct AvatarSpacer: View {
 /// · 사이 16 · 보조 단추 md 하나(채운 단추 아님). 아잉이 표정 그림은 자산이 오면(C18).
 package struct EmptyStateView: View {
     private let systemImage: String
-    private let title: String
+    private let title: String?
     private let message: String?
     private let actionTitle: String?
     private let action: (() -> Void)?
@@ -107,6 +107,16 @@ package struct EmptyStateView: View {
         self.action = action
     }
 
+    /// 〔새 디자인 §10 · C19〕 제목 줄 없는 꼴 — 기호 + 한 줄 15 / 500 `label2`(안드로이드 `EmptyState(message, icon)` 과 같은 꼴).
+    /// 카드 속 회색 한 줄로 그리던 빈 목록(순위 · 그룹 찾기)이 이것을 쓴다.
+    package init(systemImage: String, message: String, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = systemImage
+        self.title = nil
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
     package var body: some View {
         VStack(spacing: 0) {
             Image(systemName: systemImage)
@@ -114,17 +124,19 @@ package struct EmptyStateView: View {
                 .foregroundStyle(MobileTheme.label3)
                 .accessibilityHidden(true)
                 .padding(.bottom, 12)
-            Text(title)
-                .font(MobileTheme.type15Strong)
-                .foregroundStyle(MobileTheme.label)
-                .multilineTextAlignment(.center)
+            if let title {
+                Text(title)
+                    .font(MobileTheme.type15Strong)
+                    .foregroundStyle(MobileTheme.label)
+                    .multilineTextAlignment(.center)
+            }
             if let message {
                 Text(message)
                     .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 4)
+                    .padding(.top, title == nil ? 0 : 4)
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
@@ -439,12 +451,16 @@ extension InfoBand where Leading == EmptyView {
 package struct AingToast: View {
     private let text: String
     private let systemImage: String?
+    private let symbolTint: Color
     private let actionTitle: String?
     private let action: (() -> Void)?
 
-    package init(_ text: String, systemImage: String? = nil, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+    /// `symbolTint` — 기호 색(기본 `label2` · 실패 알림은 `danger` — 글은 늘 `label`).
+    package init(_ text: String, systemImage: String? = nil, symbolTint: Color = MobileTheme.label2,
+                 actionTitle: String? = nil, action: (() -> Void)? = nil) {
         self.text = text
         self.systemImage = systemImage
+        self.symbolTint = symbolTint
         self.actionTitle = actionTitle
         self.action = action
     }
@@ -455,7 +471,7 @@ package struct AingToast: View {
             if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 17, weight: .regular))
-                    .foregroundStyle(MobileTheme.label2)
+                    .foregroundStyle(symbolTint)
                     .accessibilityHidden(true)
             }
             Text(text)

@@ -223,22 +223,16 @@ struct GroupFindView: View {
 
     @ViewBuilder
     private var emptyState: some View {
+        // 〔새 디자인 §10 · C19〕 실패 = 공용 실패 줄 · 비었음 = 카드 밖 가운데 빈 화면(옛 카드 속 회색 한 줄).
         if groups.publicFailed {
             InsetGroup {
-                HStack {
-                    Text(GroupsText.findFailed).font(.subheadline).foregroundStyle(MobileTheme.label2)
-                    Spacer(minLength: 0)
-                    RetryButton { Task { await groups.loadPublic(query: query) } }
-                }
-                .padding(MobileTheme.cardPadding)
+                LoadFailureRow(GroupsText.findFailed) { Task { await groups.loadPublic(query: query) } }
+                    .padding(MobileTheme.cardPadding)
             }
         } else if groups.publicLoading || !groups.publicLoaded {
             InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }
         } else {
-            InsetGroup {
-                Text(GroupsRules.publicEmptyText(query: groups.publicQuery)).font(.subheadline).foregroundStyle(MobileTheme.label2)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(MobileTheme.cardPadding)
-            }
+            EmptyStateView(systemImage: "magnifyingglass", message: GroupsRules.publicEmptyText(query: groups.publicQuery))
         }
     }
 

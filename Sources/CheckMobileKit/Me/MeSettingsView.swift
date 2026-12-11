@@ -82,13 +82,19 @@ struct MeSettingsView: View {
             // 설정 앱에서 알림을 켜고 돌아오면 바로 반영한다.
             if phase == .active { refreshAuthorization() }
         }
-        .confirmationDialog(MeText.signOutConfirmTitle, isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button(MeText.signOut, role: .destructive) {
-                Task { await store.signOut() }
-            }
-            Button("취소", role: .cancel) {}
-        } message: {
-            Text(MeText.signOutConfirmMessage)
+        // 〔새 디자인 §10 · C20〕 로그아웃 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        .sheet(isPresented: $confirmingSignOut) {
+            AingConfirmSheet(
+                title: MeText.signOutConfirmTitle,
+                message: MeText.signOutConfirmMessage,
+                confirmTitle: MeText.signOut,
+                cancelTitle: "취소",
+                onConfirm: {
+                    confirmingSignOut = false
+                    Task { await store.signOut() }
+                },
+                onCancel: { confirmingSignOut = false }
+            )
         }
         // 계정 삭제는 확인 대화상자가 아니라 **시트**다 — 지워지는 것의 목록과 비밀번호 입력이 들어가야 하고, 기권 확인과 같은 이유로
         // 알림창의 재질·시스템 빨강을 피한다(`AingConfirmSheet` 주석). 도는 중에는 시트가 닫히지 않는다.
@@ -101,6 +107,14 @@ struct MeSettingsView: View {
             guard store.context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoAccountDeletion") else { return }
             try? await Task.sleep(for: .milliseconds(600))
             showsAccountDeletion = true
+        }
+        .task {
+            // 데모 캡처(`-AingCheckDemoConfirm signout`): 로그아웃 확인 시트(§10 · C20)를 연다. 출시 빌드엔 없다.
+            let args = ProcessInfo.processInfo.arguments
+            guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoConfirm"),
+                  args.indices.contains(index + 1), args[index + 1] == "signout" else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            confirmingSignOut = true
         }
         #endif
     }

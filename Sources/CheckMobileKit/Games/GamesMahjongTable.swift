@@ -35,11 +35,19 @@ struct GamesMahjongTableView: View {
         .onChange(of: mahjong.table?.match?.id) { _, _ in resultFolded = false }
         .hidesTabBar(for: .mahjongMatch)
         .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog(GamesMahjongPhoneText.leaveTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
-            Button(GamesMahjongPhoneText.leaveConfirm, role: .destructive) { leave() }
-            Button(GamesMahjongPhoneText.stay, role: .cancel) {}
-        } message: {
-            Text(GamesMahjongPhoneText.leaveDetail)
+        // 〔새 디자인 §10 · C20〕 나가기 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        .sheet(isPresented: $confirmingLeave) {
+            AingConfirmSheet(
+                title: GamesMahjongPhoneText.leaveTitle,
+                message: GamesMahjongPhoneText.leaveDetail,
+                confirmTitle: GamesMahjongPhoneText.leaveConfirm,
+                cancelTitle: GamesMahjongPhoneText.stay,
+                onConfirm: {
+                    confirmingLeave = false
+                    leave()
+                },
+                onCancel: { confirmingLeave = false }
+            )
         }
     }
 

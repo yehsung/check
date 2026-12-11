@@ -192,7 +192,8 @@ struct RankingsNameLine: View {
     }
 }
 
-/// 빈 목록·불러오는 중·실패(인셋 그룹 한 장 — 실패면 공용 `LoadFailureRow`: 경고 한 줄 + 44pt [다시 시도]).
+/// 빈 목록·불러오는 중·실패. 불러오는 중 · 실패는 인셋 그룹 한 장(공용 `LoadingRow` · `LoadFailureRow`: 경고 한 줄 + 44pt [다시 시도]),
+/// 비었으면 〔새 디자인 §10 · C19〕 카드 밖 가운데 빈 화면(기호 + 한 줄 — 옛 카드 속 회색 한 줄).
 struct RankingsEmptyCard: View {
     let text: String
     let showsRetry: Bool
@@ -200,21 +201,19 @@ struct RankingsEmptyCard: View {
     let retry: () -> Void
 
     var body: some View {
-        InsetGroup {
-            Group {
-                if isLoading {
-                    LoadingRow(text)
-                } else if showsRetry {
-                    LoadFailureRow(text, retry: retry)
-                } else {
-                    Text(text)
-                        .font(.subheadline)
-                        .foregroundStyle(MobileTheme.label2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
+        if isLoading || showsRetry {
+            InsetGroup {
+                Group {
+                    if isLoading {
+                        LoadingRow(text)
+                    } else {
+                        LoadFailureRow(text, retry: retry)
+                    }
                 }
+                .padding(MobileTheme.cardPadding)
             }
-            .padding(MobileTheme.cardPadding)
+        } else {
+            EmptyStateView(systemImage: "trophy", message: text)
         }
     }
 }

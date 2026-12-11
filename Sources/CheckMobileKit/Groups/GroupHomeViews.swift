@@ -14,14 +14,10 @@ struct GroupToastOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let text = groups.toast {
-                Text(text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(Color.black.opacity(0.8)))
+                // 〔새 디자인 §10 · C21〕 검은 알약 → 공용 토스트 · 탭 막대 위 12.
+                AingToast(text)
                     .padding(.horizontal, MobileTheme.sideMargin)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 12)
                     .transition(.opacity)
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(2.2))

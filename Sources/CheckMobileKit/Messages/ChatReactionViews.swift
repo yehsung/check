@@ -212,19 +212,15 @@ private struct ChatReactionPersonRow: View {
     }
 }
 
-/// 1:1 반응 실패 한 줄(알림 끄기 한 줄과 같은 꼴 — 위 가운데 검은 알약 · 보이스오버가 읽는다).
+/// 1:1 반응 실패 한 줄(알림 끄기 한 줄과 같은 꼴 — 위 가운데 공용 토스트 · 보이스오버가 읽는다).
 struct ChatReactionNoticeLine: View {
     let text: String
     let serial: Int
 
     var body: some View {
-        Text(text)
-            .font(MobileTheme.type13Strong)
-            .foregroundStyle(Color.white)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(Capsule().fill(Color.black.opacity(0.78)))
-            .padding(.horizontal, 24)
+        // 〔새 디자인 §10 · C21〕 검은 알약 → 공용 토스트(알림 끄기 한 줄과 같은 자리 · 같은 꼴).
+        AingToast(text)
+            .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.top, 8)
             .transition(.opacity)
             .onAppear { AccessibilityNotification.Announcement(text).post() }

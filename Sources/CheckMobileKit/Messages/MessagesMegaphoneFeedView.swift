@@ -62,14 +62,19 @@ struct MessagesMegaphoneFeedView: View {
             if let groupID { store.showMegaphoneFeed(for: groupID) }
             feed.open()
         }
-        .alert(MessagesGroupMegaphoneText.hideConfirmTitle, isPresented: Binding(get: { hideTarget != nil }, set: { if !$0 { hideTarget = nil } })) {
-            Button(MessagesGroupMegaphoneText.hideAction, role: .destructive) {
-                if let item = hideTarget { store.hideGroupMegaphone(item) }
-                hideTarget = nil
-            }
-            Button("취소", role: .cancel) { hideTarget = nil }
-        } message: {
-            Text(MessagesGroupMegaphoneText.hideConfirmBody)
+        // 〔새 디자인 §10 · C20〕 가리기 확인 = 아래 확인 시트(시스템 알림창 대신). 문구 · 결과 그대로.
+        .sheet(item: $hideTarget) { item in
+            AingConfirmSheet(
+                title: MessagesGroupMegaphoneText.hideConfirmTitle,
+                message: MessagesGroupMegaphoneText.hideConfirmBody,
+                confirmTitle: MessagesGroupMegaphoneText.hideAction,
+                cancelTitle: "취소",
+                onConfirm: {
+                    store.hideGroupMegaphone(item)
+                    hideTarget = nil
+                },
+                onCancel: { hideTarget = nil }
+            )
         }
         .onDisappear { feed.close() }
         .sheet(item: $reportTarget) { target in

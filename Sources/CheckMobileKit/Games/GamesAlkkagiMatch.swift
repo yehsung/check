@@ -68,10 +68,18 @@ struct GamesAlkkagiMatchView: View {
             }
             .onAppear { model.attachOnline(alkkagi) }
             .onChange(of: state.id) { _, _ in resultFolded = false }
-            .confirmationDialog(AlkkagiPhoneText.resignWarning(stake: state.stake), isPresented: $confirmingResign,
-                                titleVisibility: .visible) {
-                Button(AlkkagiPhoneText.confirmResign, role: .destructive) { Task { await alkkagi.resign() } }
-                Button(AlkkagiPhoneText.keepPlaying, role: .cancel) {}
+            // 〔새 디자인 §10 · C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
+            .sheet(isPresented: $confirmingResign) {
+                AingConfirmSheet(
+                    title: AlkkagiPhoneText.resignWarning(stake: state.stake),
+                    confirmTitle: AlkkagiPhoneText.confirmResign,
+                    cancelTitle: AlkkagiPhoneText.keepPlaying,
+                    onConfirm: {
+                        confirmingResign = false
+                        Task { await alkkagi.resign() }
+                    },
+                    onCancel: { confirmingResign = false }
+                )
             }
         }
     }

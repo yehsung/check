@@ -51,9 +51,18 @@ struct GamesCrossyDuelMatchView: View {
             .onChange(of: context.date) { _, _ in duel.tick() }
         }
         .onChange(of: store.crossyDuel.match?.id) { _, _ in resultFolded = false }
-        .confirmationDialog(CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake), isPresented: $confirmingResign, titleVisibility: .visible) {
-            Button(CrossyDuelPhoneText.confirmResign, role: .destructive) { Task { await duel.resign() } }
-            Button(CrossyDuelPhoneText.keepPlaying, role: .cancel) {}
+        // 〔새 디자인 §10 · C20〕 기권 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        .sheet(isPresented: $confirmingResign) {
+            AingConfirmSheet(
+                title: CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake),
+                confirmTitle: CrossyDuelPhoneText.confirmResign,
+                cancelTitle: CrossyDuelPhoneText.keepPlaying,
+                onConfirm: {
+                    confirmingResign = false
+                    Task { await duel.resign() }
+                },
+                onCancel: { confirmingResign = false }
+            )
         }
         // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
         .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: store.crossyDuel.match?.opponent.id, myID: nil, isRobot: false,

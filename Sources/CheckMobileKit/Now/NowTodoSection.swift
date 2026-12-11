@@ -239,32 +239,10 @@ struct NowUndoToast: View {
 
     var body: some View {
         if store.undoTodoID != nil {
-            HStack(spacing: 12) {
-                Image(systemName: "trash")
-                    .foregroundStyle(MobileTheme.label2)
-                    .accessibilityHidden(true)
-                Text(NowText.todoDeleted)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MobileTheme.label)
-                Spacer(minLength: 8)
-                // 5초만 뜨는 토스트라 누르기 쉬워야 한다 — 글자만이면 높이 20pt 안팎이었다. 칸을 44pt 로 키우고 토스트 위아래 여백을 그만큼 줄였다.
-                Button {
-                    store.undoDelete()
-                } label: {
-                    Text(NowText.todoUndo)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(MobileTheme.accent)
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .padding(.trailing, -12)
+            // 〔새 디자인 §10 · C21〕 공용 토스트(떠 있는 작은 유리 · [되돌리기] = 글자 단추 md 44 · 15 / 600 accent).
+            AingToast(NowText.todoDeleted, systemImage: "trash", actionTitle: NowText.todoUndo) {
+                store.undoDelete()
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 18)
-            .padding(.vertical, 4)
-            .background(GlassBackground(shape: Capsule()))
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))

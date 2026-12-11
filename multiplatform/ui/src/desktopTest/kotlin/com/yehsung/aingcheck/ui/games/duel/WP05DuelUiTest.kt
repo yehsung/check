@@ -131,7 +131,7 @@ class WP05DuelUiTest {
         val rummyResult = compact("$g/rummy/GamesRummyResultView.kt")
         assertTrue(rummyResult.contains("valnet=if(stakeFree)nullelse"), "큐브 결과 머리가 판돈 0 에서 루비 칸을 그린다")
         assertTrue(rummyResult.contains("if((stake?:1L)>0L)RubyNet("), "큐브 결과 줄이 판돈 0 에서 루비 칸을 그린다")
-        assertTrue(compact("$g/mahjong/GamesMahjongResult.kt").contains("payload.match?.isVoid!=true&&!stakeFree)"), "마작 결과 줄이 판돈 0 에서 루비 칸을 그린다")
+        assertTrue(compact("$g/mahjong/GamesMahjongResult.kt").contains("payload.match?.isVoid!=true&&!stakeFree"), "마작 결과 줄이 판돈 0 에서 루비 칸을 그린다") // 〔새 디자인 4단계〕 덮개 · 순위 줄이 같은 showsRuby 를 쓴다
         assertTrue(compact("$g/mahjong/GamesMahjongTable.kt").contains("elseif((match?.stake?:1)<=0){"), "마작 판 정보가 판돈 0 에서 루비 0 을 그린다")
     }
 

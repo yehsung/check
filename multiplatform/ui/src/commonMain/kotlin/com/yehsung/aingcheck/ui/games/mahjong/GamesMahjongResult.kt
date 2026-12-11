@@ -58,6 +58,13 @@ import com.yehsung.aingcheck.ui.games.minigame.kit.TNUM
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlin.math.ceil
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.GamesResultRankLine
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
 
 object MahjongResultTags {
     const val HAND = "mahjong.result.hand"
@@ -221,77 +228,75 @@ private fun Deltas(payload: MahjongStatePayload, result: MahjongHandResult) {
     }
 }
 
+/**
+ * 〔B14 · 새 디자인 4단계〕 끝난 판 = 판 위 결과 덮개(가로 — 머리 왼쪽 · 순위 줄 넷 오른쪽). 옛 판 전체를 덮던 '판 결과' 패널을 바꿨다.
+ * 글(제목 '판 결과' · 끝난 까닭 · 등수 · 점수 · 루비 순수익 · '나' · 탈퇴 딱지) · 연습/무효/판돈 없는 판 루비 숨김은 그대로. 접으면 손패 바로 위 알약.
+ */
 @Composable
-fun GamesMahjongMatchResultCard(store: GamesStore, mahjong: MahjongStore, payload: MahjongStatePayload) {
+fun GamesMahjongResultCover(
+    mahjong: MahjongStore, payload: MahjongStatePayload, myCharacter: String?, folded: Boolean, onFolded: (Boolean) -> Unit, modifier: Modifier = Modifier,
+) {
     val seats = (payload.seats ?: emptyList()).sortedWith(compareBy({ it.finalRank ?: 9 }, { it.seatNo }))
     val stake = payload.match?.stake ?: 0
-    val colors = AingTheme.colors
-    val ruby = rememberRubyArt(13f)
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        Modifier.fillMaxSize().clip(shape).background(GamesMahjongPalette.panel).border(1.dp, Color.White.copy(alpha = 0.15f), shape).padding(14.dp)
-            .testTag(MahjongResultTags.MATCH),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("판 결과", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
-            Spacer(Modifier.weight(1f))
-            Text(GamesMahjongText.matchEnd(payload.match?.endReason), fontSize = 12.sp, color = GamesMahjongPalette.secondary, maxLines = 2, textAlign = TextAlign.End)
-        }
-        // 〔판 10 · WP-05〕 판돈 없는 판은 자리마다 루비 칸(루비 그림 + 0)을 그리지 않고 이 한 줄로 말한다.
-        val stakeFree = payload.match?.stake?.let { it <= 0 } == true
-        if (stakeFree && !mahjong.isPractice) {
-            Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, fontSize = 12.sp, color = GamesMahjongPalette.secondary)
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            seats.forEach { seat ->
-                val mine = seat.seatNo == payload.mySeat
-                Row(
-                    Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (mine) GamesMahjongPalette.accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f)).padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(GamesMahjongText.rank(seat.finalRank), style = LocalTextStyle.current.copy(fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, fontFeatureSettings = TNUM), color = Color.White, modifier = Modifier.width(40.dp), textAlign = TextAlign.Center)
+    // 〔판 10 · WP-05〕 판돈 없는 판은 자리마다 루비 칸(루비 그림 + 0)을 그리지 않고 한 줄로 말한다.
+    val stakeFree = payload.match?.stake?.let { it <= 0 } == true
+    val showsRuby = !mahjong.isPractice && payload.match?.isVoid != true && !stakeFree
+    val mine = seats.firstOrNull { it.seatNo == payload.mySeat }
+    val myNet = mine?.let { (it.payout ?: 0) - stake }
+    val tone = if (mine?.finalRank == 1) GamesResultTone.Won else GamesResultTone.Draw
+    GamesResultOverlay(
+        title = "판 결과", tone = tone, reason = GamesMahjongText.matchEnd(payload.match?.endReason),
+        ruby = if (showsRuby) myNet?.let { it.toLong() to GamesMahjongText.net(it) } else null,
+        note = if (stakeFree && !mahjong.isPractice) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch else null,
+        folded = folded, onFoldedChange = onFolded, wide = true,
+        modifier = modifier,
+        portrait = { BoardPortrait(myCharacter, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = null) },
+        extra = {
+            Column(Modifier.testTag(MahjongResultTags.MATCH), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                seats.forEach { seat ->
+                    val isMine = seat.seatNo == payload.mySeat
+                    val net = (seat.payout ?: 0) - stake
                     val id = seat.user?.userId ?: "seat-${seat.seatNo}"
-                    PersonAvatar(seat.user?.displayName ?: "?", id, 30.dp, url = seat.user?.avatarUrl, characterHint = seat.user?.character)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (mine) "나" else seat.user?.displayName ?: "?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (seat.deleted == true) GamesMahjongChip(GamesMahjongText.deletedChip, colors.danger)
-                        }
-                        Text("${GamesMahjongText.grouped(seat.finalScore ?: seat.score ?: 0)}점", style = LocalTextStyle.current.copy(fontSize = 12.sp, fontFeatureSettings = TNUM), color = GamesMahjongPalette.secondary)
-                    }
-                    if (!mahjong.isPractice && payload.match?.isVoid != true && !stakeFree) {
-                        val net = (seat.payout ?: 0) - stake
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            RubyIcon(ruby, size = 13.dp)
-                            Text(
-                                GamesMahjongText.net(net), style = LocalTextStyle.current.copy(fontSize = 17.sp, fontFeatureSettings = TNUM),
-                                color = if (net > 0) colors.working else if (net < 0) colors.danger else GamesMahjongPalette.secondary,
-                            )
-                        }
-                    }
+                    GamesResultRankLine(
+                        rank = GamesMahjongText.rank(seat.finalRank), isTop = seat.finalRank == 1,
+                        name = if (isMine) "나" else seat.user?.displayName ?: "?",
+                        detail = "${GamesMahjongText.grouped(seat.finalScore ?: seat.score ?: 0)}점",
+                        isMine = isMine,
+                        ruby = if (showsRuby) net.toLong() to GamesMahjongText.net(net) else null,
+                        chip = if (seat.deleted == true) GamesMahjongText.deletedChip else null,
+                    ) { PersonAvatar(seat.user?.displayName ?: "?", id, 28.dp, url = seat.user?.avatarUrl, characterHint = seat.user?.character) }
                 }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (mahjong.isPractice) {
-                PillButton(GamesMahjongText.practiceEnd, Modifier.weight(1f).testTag(MahjongResultTags.END), kind = PillKind.Gray, fillsWidth = true) { mahjong.endPractice() }
-                PillButton(GamesMahjongText.practiceAgain, Modifier.weight(1f).testTag(MahjongResultTags.AGAIN), kind = PillKind.Filled, fillsWidth = true) { mahjong.restartPractice() }
-            } else {
-                PillButton(GamesMahjongText.toLobby, Modifier.weight(1f).testTag(MahjongResultTags.LOBBY), kind = PillKind.Gray, fillsWidth = true) {
-                    store.mahjongDismissedMatchID = payload.match?.id
-                }
-                PillButton(
-                    GamesMahjongText.rematch, Modifier.weight(1f).testTag(MahjongResultTags.REMATCH), kind = PillKind.Filled, fillsWidth = true,
-                    enabled = !mahjong.isWorking && store.mahjongEntryBlock == null && mahjong.duelsEnabled,
-                ) {
+        },
+    )
+}
+
+/**
+ * 〔B14〕 끝난 판의 아래 단추 줄 — 손패 자리에 선다(판이 끝나면 손패는 쓸 데가 없다). 단추 · 흐름은 옛 패널 그대로:
+ * 연습 [연습 끝내기][다시 하기] · 판 [로비로][한 판 더](방 만들기 — 접은 판 표시 뒤).
+ */
+@Composable
+fun GamesMahjongResultActions(store: GamesStore, mahjong: MahjongStore, payload: MahjongStatePayload, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxSize().background(GamesMahjongPalette.background).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        if (mahjong.isPractice) {
+            GamesResultActions(
+                againTitle = GamesMahjongText.practiceAgain, lobbyTitle = GamesMahjongText.practiceEnd,
+                lobbyTag = MahjongResultTags.END, againTag = MahjongResultTags.AGAIN,
+                onLobby = { mahjong.endPractice() }, onAgain = { mahjong.restartPractice() },
+            )
+        } else {
+            GamesResultActions(
+                againTitle = GamesMahjongText.rematch, lobbyTitle = GamesMahjongText.toLobby,
+                againEnabled = !mahjong.isWorking && store.mahjongEntryBlock == null && mahjong.duelsEnabled,
+                lobbyTag = MahjongResultTags.LOBBY, againTag = MahjongResultTags.REMATCH,
+                onLobby = { store.mahjongDismissedMatchID = payload.match?.id },
+                onAgain = {
                     store.mahjongDismissedMatchID = payload.match?.id
                     // 〔판 10 · WP-05〕 판돈 없는 판의 '한 판 더'는 판돈 없이 그대로(다시 신청은 0 을 지킨다).
                     if (payload.match?.stake == 0) mahjong.selectedStake = com.yehsung.aingcheck.core.stores.mahjong.MahjongStake.zero
                     mahjong.scope.launch { mahjong.createRoom() }
-                }
-            }
+                },
+            )
         }
     }
 }

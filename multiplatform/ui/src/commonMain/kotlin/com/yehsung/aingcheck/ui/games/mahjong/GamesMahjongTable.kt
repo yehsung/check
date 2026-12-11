@@ -245,6 +245,8 @@ private fun TableContent(
 ) {
     val layout = GamesMahjongTableLayout(width, height)
     val mySeat = payload.mySeat ?: 0
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 편다.
+    var resultFolded by remember(payload.match?.id) { mutableStateOf(false) }
     fun seat(compass: MahjongCompass): MahjongStateSeat? {
         val number = MahjongSeatCompass.seat(compass, mySeat)
         return payload.seats?.firstOrNull { it.seatNo == number }
@@ -270,8 +272,11 @@ private fun TableContent(
         Place(layout.hand) { HandView(mahjong, payload, layout.handTileHeight) }
         val felt = layout.felt
         if (payload.match?.matchStatus == MahjongMatchStatus.finished) {
-            val w = minOf(width - 32, 520f)
-            Place(Rect((width - w) / 2, 12f, (width - w) / 2 + w, height - 12f)) { GamesMahjongMatchResultCard(store, mahjong, payload) }
+            // 〔B14〕 판 위 덮개(손패 위 전체 — 접으면 알약이 손패 바로 위) + 손패 자리 아래 단추 줄.
+            Place(Rect(0f, 0f, width, layout.handTop)) {
+                GamesMahjongResultCover(mahjong, payload, myCharacter, resultFolded, { resultFolded = it }, Modifier.fillMaxSize())
+            }
+            Place(layout.hand) { GamesMahjongResultActions(store, mahjong, payload) }
         } else if (payload.match?.phase == "hand_end") {
             payload.lastHand?.let { result ->
                 Place(Rect(felt.left - 20, felt.top - 5, felt.right + 20, felt.bottom + 5)) { GamesMahjongHandResultCard(mahjong, payload, result) }

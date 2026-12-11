@@ -733,12 +733,17 @@ struct V0325TooltipTests {
         // 1:1 길건너 창(CrossyDuelPanel) 루트가 열한 번째다(CD/SPEC.md §9.5 #23 — 창 루트에 레이어 + 아바타 표, 짝은 V0335).
         // 1:1 알까기 창(AlkkagiOnlinePanel)은 열두 번째다 — v2(alkkagi/v2 SPEC §5.1)에서 레이어가 독립 실행기 도우미
         // (`alkkagiTooltipLayer()`, AlkkagiGameView.swift)에서 창 루트 패널로 옮겨 왔다(독립 실행기는 로컬 연습만 — §5.10).
+        // 맥 0.4.7 대기창 한 모양: 1:1 언덕 드라이브 창(HillDuelPanel) 루트가 열세 번째다 — 공용 대기창 부품(책 단추 · 그림 띠 딱지)의
+        // 말풍선을 받으려고 창 루트(두 단계 Group 바깥 · 창 단계 다음)에 하나 걸었다.
         // 숫자만 올리지 않고 아래에서 자리(클리핑 바깥)까지 잰다.
         #expect(layerSites == [
             "AlkkagiOnlinePanel.swift:1", "CheckMenuView.swift:1", "CheckSettingsView.swift:1", "CheckTodoBoardWindow.swift:1",
-            "ChessPanel.swift:1", "CrossyDuelPanel.swift:1", "GomokuPanel.swift:1", "MahjongPanel.swift:1", "MiniGamePanel.swift:1",
-            "ReversiPanel.swift:1", "RummyPanel.swift:1", "TetrisDuelPanel.swift:1",
+            "ChessPanel.swift:1", "CrossyDuelPanel.swift:1", "GomokuPanel.swift:1", "HillDuelPanel.swift:1", "MahjongPanel.swift:1",
+            "MiniGamePanel.swift:1", "ReversiPanel.swift:1", "RummyPanel.swift:1", "TetrisDuelPanel.swift:1",
         ], "레이어 자리: \(layerSites)")
+        // 언덕 창: 레이어는 대기창 · 판 두 단계를 고르는 Group 바깥(창 루트) — 대기창 칸의 클립(`DuelLobbyColumn`) · 판 고정 프레임 안쪽이 아니다.
+        let hill = try #require(Self.between(sources["HillDuelPanel.swift"] ?? "", "if showsLobby { lobby } else { board }", ".preferredColorScheme(.dark)"))
+        #expect(hill.contains(".checkTooltipLayer()"), "언덕 창 레이어가 창 루트(두 단계 바깥)에 없다")
         // 아잉 큐브 창: 오목·체스와 **같은 자리**(창 고정 프레임·배경·전경색 뒤). 판·랙·목록·덮개 ZStack 은 전부 그 안쪽이라
         // 어느 클립(`RummyScrollBox` 의 clipped · 로비 열의 clipped)도 레이어를 자르지 않는다. 반응 말풍선 덮개
         // (`rummyReactionLayer`)는 본문 VStack 에 붙어 레이어 **안쪽**이다 — 레이어 뒤로 빠지면 말풍선이 툴팁을 덮는다.

@@ -672,9 +672,10 @@ struct V04xxHillDuelRenderTests {
 
     // MARK: 12-07 결정 H1 · H2 · H4
 
-    /// 받은 신청 카드(12-07 결정 H1 — 아이폰 글이 기준): 제목 '…님의 신청' 줄 아래에 '판돈 5루비 · 이기면 +5 · 42초 남음' 줄이 선다.
-    /// 판돈 없는 신청은 '판돈 없이 · 42초 남음'(H5). 옛 맥 줄은 이름 · '3루비' · 단추가 한 줄이었다.
-    /// ★ 기준선 둘(같은 카드에서 값 하나씩): 이름만 바꾸면 제목 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 제목 **아래**에 있다.
+    /// 받은 신청 줄(12-07 결정 H1 → 맥 0.4.7 대기창 한 모양 · 인계 §4 ② · §9): 이름 줄 아래에 '5 · 이기면 +5 · 42초' 줄이 선다(루비 그림 +
+    /// 숫자 — 옛 카드의 '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'은 대기창 열두 창 같은 꼴로 바뀌었다. 창 밖 글 · 폰 글은 코어 그대로).
+    /// 판돈 없는 신청은 '판돈 없이 · 42초'(H5). 만료 시각을 모르면 판돈 마디만.
+    /// ★ 기준선 둘(같은 줄에서 값 하나씩): 이름만 바꾸면 이름 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 이름 **아래**에 있다.
     @Test
     func incomingCardTitleAboveStakeLine() throws {
         let clock = HDSClock()
@@ -685,25 +686,36 @@ struct V04xxHillDuelRenderTests {
                               from: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "fox"),
                               stake: stake, expiresAtMs: nowMs + 41_200, terrainVersion: 1, physicsVersion: 1)
         }
-        let paid = HillDuelIncomingCard(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
-        let free = HillDuelIncomingCard(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
-        let renamed = HillDuelIncomingCard(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
-        #expect(paid.title == "구름빵님의 신청" && paid.detail == "판돈 5루비 · 이기면 +5 · 42초 남음")
-        #expect(free.title == "구름빵님의 신청" && free.detail == "판돈 없이 · 42초 남음", "판돈 없는 신청의 둘째 줄(H5) — \(free.detail)")
-        func card(_ view: HillDuelIncomingCard) throws -> NSBitmapImageRep {
-            try hrBitmap(view.frame(width: 276).padding(13).background(HillDuelPalette.window), "incoming-card")
+        let paid = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
+        let free = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
+        let renamed = HillDuelIncomingRow(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
+        #expect(paid.name == "구름빵" && paid.line(serverNowMs: nowMs) == "5 · 이기면 +5 · 42초")
+        #expect(free.line(serverNowMs: nowMs) == "판돈 없이 · 42초", "판돈 없는 신청의 둘째 줄(H5) — \(free.line(serverNowMs: nowMs))")
+        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: nil) == "3 · 이기면 +3", "만료 시각을 모르면 판돈 마디만")
+        #expect(HillDuelPanelText.incomingLine(stake: 5, secondsLeft: 65) == "5 · 이기면 +5 · 1분 05초", "남은 시간은 공용 글(§9)")
+        #expect(paid.lockReason == nil, "★ 기준선: 받을 수 있는 신청에 까닭 줄이 섰다")
+        func card(_ view: HillDuelIncomingRow) throws -> NSBitmapImageRep {
+            try hrBitmap(view.frame(width: DuelLobbyLayout.columnWidth).padding(13).background(DuelLobbyTheme.surface), "incoming-card")
         }
         let paidImage = try card(paid), freeImage = try card(free)
         hrSave(paidImage, "15-incoming-card")
         hrSave(freeImage, "15-incoming-card-free")
         let a = try HRImage(paidImage)
-        // 사진(왼쪽 13 + 30pt)은 이름 글자를 따라 바뀌므로 글자 열(사진 오른쪽)만 본다.
-        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 48 }
+        // 얼굴(왼쪽 13 + 16 + 40pt)은 이름 글자를 따라 바뀌므로 글자 열(얼굴 오른쪽 · 단추 왼쪽)만 본다.
+        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 78 && d.x < 260 }
         let titleDiff = hrDiff(a, try HRImage(try card(renamed))).filter(textColumn)
         let stakeDiff = hrDiff(a, try HRImage(freeImage)).filter(textColumn)
-        #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 카드가 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
+        #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 줄이 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
         let titleBottom = titleDiff.map(\.y).max() ?? 0, stakeTop = stakeDiff.map(\.y).min() ?? 0
-        #expect(stakeTop > titleBottom, "판돈 줄이 제목 줄 아래에 따로 서지 않는다(제목 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
+        #expect(stakeTop > titleBottom, "판돈 줄이 이름 줄 아래에 따로 서지 않는다(이름 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
+        // 이 앱 판 번호로 못 받는 신청 — [수락] 대신 줄 아래 '앱 업데이트가 필요해요'(옛 카드의 주황 '앱 업데이트 필요' 자리 · §9 같은 글).
+        var newer = row(name: "구름빵", stake: 5)
+        newer.physicsVersion = HillDuelWire.physicsVersion + 1
+        let outdated = HillDuelIncomingRow(store: store, row: newer, serverNowMs: nowMs)
+        #expect(outdated.lockReason == DuelLobbyText.updateRequired)
+        let outdatedImage = try card(outdated)
+        hrSave(outdatedImage, "15-incoming-card-outdated")
+        #expect(outdatedImage.pixelsHigh > paidImage.pixelsHigh, "판 번호가 다른 신청에 까닭 줄이 안 섰다")
         store.reset()
     }
 
@@ -817,9 +829,9 @@ struct V04xxHillDuelRenderTests {
         #expect(inkFree > 20 && Double(inkFree) < Double(inkPaid) * 0.6, "배너 둘째 줄이 판돈 한 줄이 아니다 — 잉크 \(inkFree) / \(inkPaid)")
     }
 
-    /// 보낸 신청 줄(12-07 결정 H7 — 아이폰 꼴): 제목 '받는사람님의 대답을 기다려요' 아래에 '판돈 5루비 · 이기면 +5 · 51초 남음'
-    /// (판돈 없으면 '판돈 없이 · 51초 남음'). 옛 맥 줄은 이름 · '5루비' · [취소]가 한 줄이었다.
-    /// ★ 기준선 둘(같은 줄에서 값 하나씩): 이름만 바꾸면 제목 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 제목 **아래**에 있다.
+    /// 보낸 신청 줄(12-07 결정 H7 → 맥 0.4.7 대기창 한 모양 · 인계 §4 ③ · §9): 이름 줄 아래에 '5 · 답을 기다려요 · 51초'
+    /// (판돈 없으면 '판돈 없이 · 답을 기다려요 · 51초') · [취소]. 옛 줄은 '받는사람님의 대답을 기다려요' / '판돈 5루비 · 이기면 +5 · 51초 남음'.
+    /// ★ 기준선 둘(같은 줄에서 값 하나씩): 이름만 바꾸면 이름 줄만, 판돈만 0 으로 바꾸면 둘째 줄만 갈린다 — 둘째 줄이 이름 **아래**에 있다.
     @Test
     func outgoingRowStakeLine() throws {
         let clock = HDSClock()
@@ -833,26 +845,20 @@ struct V04xxHillDuelRenderTests {
         let paid = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 5), serverNowMs: nowMs)
         let free = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 0), serverNowMs: nowMs)
         let renamed = HillDuelOutgoingRow(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
-        #expect(paid.title == "받는사람님의 대답을 기다려요" && paid.detail == "판돈 5루비 · 이기면 +5 · 51초 남음", "보낸 신청 줄: \(paid.detail)")
-        #expect(free.detail == "판돈 없이 · 51초 남음", "판돈 없는 보낸 신청 줄: \(free.detail)")
+        #expect(paid.name == "받는사람" && paid.line(serverNowMs: nowMs) == "5 · 답을 기다려요 · 51초",
+                "보낸 신청 줄: \(paid.line(serverNowMs: nowMs))")
+        #expect(free.line(serverNowMs: nowMs) == "판돈 없이 · 답을 기다려요 · 51초", "판돈 없는 보낸 신청 줄: \(free.line(serverNowMs: nowMs))")
+        #expect(HillDuelPanelText.outgoingLine(stake: 3, secondsLeft: nil) == "3 · 답을 기다려요", "만료 시각을 모르면 남은 초 마디를 뺀다")
         func line(_ view: HillDuelOutgoingRow) throws -> NSBitmapImageRep {
-            try hrBitmap(view.frame(width: 276).padding(13).background(HillDuelPalette.window), "outgoing-row")
+            try hrBitmap(view.frame(width: DuelLobbyLayout.columnWidth).padding(13).background(DuelLobbyTheme.surface), "outgoing-row")
         }
         let a = try HRImage(try line(paid))
-        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 48 && d.x < 220 }
+        let textColumn = { (d: (x: Double, y: Double, a: (r: Int, g: Int, b: Int), b: (r: Int, g: Int, b: Int))) in d.x >= 78 && d.x < 300 }
         let titleDiff = hrDiff(a, try HRImage(try line(renamed))).filter(textColumn)
         let stakeDiff = hrDiff(a, try HRImage(try line(free))).filter(textColumn)
         #expect(titleDiff.count > 60 && stakeDiff.count > 60, "★ 기준선: 이름 · 판돈만 바꿨는데 줄이 안 갈렸다(\(titleDiff.count) · \(stakeDiff.count))")
         let titleBottom = titleDiff.map(\.y).max() ?? 0, stakeTop = stakeDiff.map(\.y).min() ?? 0
-        #expect(stakeTop > titleBottom, "판돈 줄이 제목 줄 아래에 따로 서지 않는다(제목 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
-        // 둘째 줄의 글자 잉크: '판돈 없이 · 51초 남음'은 '판돈 5루비 · 이기면 +5 · 51초 남음'의 40~85%(줄이 옛 '5루비'류 판돈 글이면 빨갛다).
-        let stakeBottom = stakeDiff.map(\.y).max() ?? 0
-        let band = CGRect(x: 48, y: stakeTop - 2, width: 172, height: stakeBottom - stakeTop + 4)
-        let light = { (c: (r: Int, g: Int, b: Int)) in min(c.r, c.g, c.b) > 100 }
-        let freeImage = try HRImage(try line(free))
-        let inkPaid = a.count(in: band, light), inkFree = freeImage.count(in: band, light)
-        #expect(Double(inkFree) > Double(inkPaid) * 0.4 && Double(inkFree) < Double(inkPaid) * 0.85,
-                "보낸 신청 둘째 줄이 판돈 한 줄 + 남은 초가 아니다 — 잉크 \(inkFree) / \(inkPaid)")
+        #expect(stakeTop > titleBottom, "판돈 줄이 이름 줄 아래에 따로 서지 않는다(이름 바닥 \(titleBottom) · 판돈 줄 꼭대기 \(stakeTop))")
         // 로비 그림(보낸 신청 카드가 선 로비) — 사람 눈 확인용.
         store.doorOpen = true
         store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(
@@ -985,21 +991,21 @@ struct V04xxHillDuelRenderTests {
         #expect(inkFree > 1_200 && Double(inkFree) < Double(inkPaid) * 0.7, "판돈 없는 확인 제목이 짧은 한 줄이 아니다 — 잉크 \(inkFree) / \(inkPaid)")
     }
 
-    /// 로비 '신청할 사람' 칸이 빌 때: 로비를 아직 못 받았으면 '상대 목록을 불러오고 있어요'(아이폰과 같은 글), 못 받아 실패했으면
-    /// '연결을 확인해 주세요', 받은 로비에 사람이 없을 때만 '지금 신청할 수 있는 사람이 없어요'. ★ 기준선: 사람이 있는 로비는 목록이 선다.
+    /// 로비 '상대 고르기' 칸(옛 '신청할 사람')이 빌 때: 로비를 아직 못 받았으면 '상대 목록을 불러오고 있어요'(아이폰과 같은 글), 못 받아
+    /// 실패했으면 '연결을 확인해 주세요', 받은 로비에 사람이 없을 때만 '지금 신청할 수 있는 사람이 없어요'. ★ 기준선: 사람이 있는 로비는 목록이 선다.
     @Test
     func lobbyEmptyPeopleText() throws {
         let clock = HDSClock()
         let store = hrMake("lobby-empty", clock: clock)
         defer { store.reset() }
-        let view = HillDuelLobbyView(store: store)
-        #expect(store.lobby == nil && view.emptyPeopleText == "상대 목록을 불러오고 있어요", "로비 받기 전: \(view.emptyPeopleText)")
+        func empty() -> String { HillDuelOpponentList.emptyText(store) }
+        #expect(store.lobby == nil && empty() == "상대 목록을 불러오고 있어요", "로비 받기 전: \(empty())")
         hrSave(try hrBitmap(HillDuelPanel(store: store, clipsListInsteadOfScroll: true), "lobby-loading"), "22-lobby-loading")
         store.lobbyLoadFailed = true
-        #expect(view.emptyPeopleText == HillDuelNoticeText.checkConnection)
+        #expect(empty() == HillDuelNoticeText.checkConnection)
         store.lobbyLoadFailed = false
         store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(nowMs: clock.wallMs, users: false))
-        #expect(store.visibleUsers.isEmpty && view.emptyPeopleText == HillDuelNoticeText.noPeople, "받은 로비에 사람 없음: \(view.emptyPeopleText)")
+        #expect(store.visibleUsers.isEmpty && empty() == HillDuelNoticeText.noPeople, "받은 로비에 사람 없음: \(empty())")
         store.lobby = try hdwDecode(HillDuelLobbyResponse.self, hdwLobbyJSON(nowMs: clock.wallMs, users: true))
         #expect(!store.visibleUsers.isEmpty, "★ 기준선: 사람이 있는 로비에 목록이 안 선다")
     }

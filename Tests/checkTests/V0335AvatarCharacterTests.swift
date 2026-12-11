@@ -484,7 +484,9 @@ private func avFetches(_ host: String) -> Int {
         // (DuelLobbyKit.swift — CheckAvatarView 한 자리)로 옮겼다. 69 − 5 − 5 + 1 = 60. 아래 `duelLobbyKit` 필터가 공용 얼굴이 받은 id ·
         // 사진 · 착용값을 그대로 넘기는지 되묻고, 게임마다 얼굴이 그 사람 id · 착용값을 넘기는지는 그 게임 시험이 되묻는다
         // (알까기 `V03xxAlkkagiPanelRenderTests.copyAndSourceContracts`). 다음 게임 대기창이 옮겨 오면 이 숫자를 같이 내린다.
-        #expect(avatars.count == 60, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 언덕 드라이브 1:1 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 60 − 3 = 57 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407HillLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        #expect(avatars.count == 57, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let duelLobbyKit = avatars.filter { $0.file == "DuelLobbyKit.swift" }
         #expect(duelLobbyKit.count == 1, "\(duelLobbyKit.map(\.text))")
         #expect(duelLobbyKit.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
@@ -509,13 +511,9 @@ private func avFetches(_ host: String) -> Int {
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
                 "프로필 카드가 그 사람 id · 착용값을 안 넘긴다")
+        // 언덕 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
         let hillDuel = avatars.filter { $0.file == "HillDuelPanel.swift" }
-        #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: row.to?.id,", "characterHint: row.to?.character")] {
-            #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        #expect(hillDuel.isEmpty, "\(hillDuel.map(\.text))")
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         // F16(12-08): 탈퇴한 보낸 사람은 `DeletedPersonFace` 가 열쇠 · 사진 · 착용값을 비운다('탈' 이니셜 원) — 그 밖에는 그 사람 id · 착용값 그대로.

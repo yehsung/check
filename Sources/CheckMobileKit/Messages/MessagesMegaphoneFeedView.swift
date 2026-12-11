@@ -28,7 +28,7 @@ struct MessagesMegaphoneFeedView: View {
         let now = store.context.clock.now()
         List {
             Text(MegaphoneFeedText.windowNote)
-                .font(.footnote)
+                .font(MobileTheme.type13)
                 .foregroundStyle(MobileTheme.label2)
                 .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
                 .cardListPlainRow(top: 8, bottom: 4)
@@ -45,7 +45,7 @@ struct MessagesMegaphoneFeedView: View {
                         .cardSegmentRow(.of(index: offset, count: items.count),
                                         padding: EdgeInsets(top: 10, leading: MobileTheme.cardPadding, bottom: 10,
                                                             trailing: MobileTheme.cardPadding),
-                                        dividerLeading: MobileTheme.cardPadding + Self.avatarSize + 10)
+                                        dividerLeading: MobileTheme.cardPadding + Self.avatarSize + Self.gap)
                 }
                 footer(feed)
                     .cardListPlainRow(top: 10, bottom: 20)
@@ -87,7 +87,9 @@ struct MessagesMegaphoneFeedView: View {
         }
     }
 
-    static let avatarSize: CGFloat = 32
+    /// 〔새 디자인 SCREENS §3 확성기 지난 글 — ListCard 줄(C09)〕 얼굴 40 · 얼굴과 글 사이 12.
+    static let avatarSize: CGFloat = 40
+    static let gap: CGFloat = 12
 
     @ViewBuilder
     private func emptyState(_ feed: MegaphoneFeedStore) -> some View {
@@ -112,11 +114,11 @@ struct MessagesMegaphoneFeedView: View {
                 ProgressView()
             } else if feed.loadMoreFailed {
                 Button(MegaphoneFeedText.loadMoreFailed) { feed.loadMore() }
-                    .font(.footnote.weight(.semibold))
+                    .font(MobileTheme.type13Strong)
                     .foregroundStyle(MobileTheme.pending)
             } else if feed.hasMore {
                 Button(MegaphoneFeedText.loadMore) { feed.loadMore() }
-                    .font(.footnote.weight(.semibold))
+                    .font(MobileTheme.type13Strong)
                     .foregroundStyle(MobileTheme.accent)
             }
             Spacer(minLength: 0)
@@ -129,17 +131,17 @@ struct MessagesMegaphoneFeedView: View {
         let me = store.context.gomokuHost.session?.userID
         let target = MessagesMegaphoneFeedRules.actionTarget(for: item, me: me)
         let text = ChatMarkdown.plainPreview(item.body)
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: Self.gap) {
             PersonAvatar(name: item.senderName, url: item.senderAvatarURL, userID: item.senderID, size: Self.avatarSize)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
                     Text(item.senderName)
-                        .font(.subheadline.weight(.semibold))
+                        .font(MobileTheme.type16)
                         .foregroundStyle(MobileTheme.label)
                         .lineLimit(1)
                     if item.isOwn {
                         Text(MegaphoneFeedText.ownBadge)
-                            .font(.caption2.weight(.semibold))
+                            .font(MobileTheme.type12)
                             .foregroundStyle(MobileTheme.accent)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 1)
@@ -148,9 +150,9 @@ struct MessagesMegaphoneFeedView: View {
                     }
                     Spacer(minLength: 4)
                     Text(MessagesMegaphoneFeedRules.metaText(item, now: now))
-                        .font(.caption2)
+                        .font(MobileTheme.type12Regular)
                         .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
+                        .foregroundStyle(MobileTheme.label3Text)
                         .lineLimit(1)
                         .fixedSize()
                     if target != nil || store.offersGroupMegaphoneHide {
@@ -172,7 +174,7 @@ struct MessagesMegaphoneFeedView: View {
                             }
                         } label: {
                             Image(systemName: "ellipsis")
-                                .font(.footnote.weight(.semibold))
+                                .font(MobileTheme.type13Strong)
                                 .foregroundStyle(MobileTheme.label2)
                                 .frame(width: 28, height: 22)
                                 .contentShape(Rectangle())
@@ -181,7 +183,7 @@ struct MessagesMegaphoneFeedView: View {
                     }
                 }
                 Text(text)
-                    .font(.subheadline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(expanded ? nil : MegaphoneFeedRules.collapsedLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +192,7 @@ struct MessagesMegaphoneFeedView: View {
                     .background(alignment: .topLeading) {
                         if !expanded {
                             Text(text)
-                                .font(.subheadline)
+                                .font(MobileTheme.type15)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .hidden()
                                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { full in
@@ -205,7 +207,7 @@ struct MessagesMegaphoneFeedView: View {
                     Button(expanded ? MegaphoneFeedText.collapse : MegaphoneFeedText.expand) {
                         if expanded { expandedIDs.remove(item.id) } else { expandedIDs.insert(item.id) }
                     }
-                    .font(.footnote.weight(.semibold))
+                    .font(MobileTheme.type13Strong)
                     .foregroundStyle(MobileTheme.accent)
                     .buttonStyle(.plain)
                 }

@@ -44,7 +44,16 @@ struct MegaphoneBannerOverlay: View {
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.25), value: store.current?.id)
-        .onAppear { store.holdsAutoDismiss = { UIAccessibility.isVoiceOverRunning } }
+        .onAppear {
+            store.holdsAutoDismiss = { UIAccessibility.isVoiceOverRunning }
+            #if DEBUG
+            // 데모 장면(`-AingCheckDemoMessages banner`) — 배너 모양 캡처용. 데모가 아니면 아무것도 안 한다.
+            if let body = MessagesDemoLaunch.megaphoneBannerBody(isDemo: model.context.isDemo) {
+                store.presentFromPush(megaphoneID: "demo-\(UUID().uuidString)", senderName: "소라", body: body,
+                                      senderID: "d0000000-0000-4000-8000-0000000000b2")
+            }
+            #endif
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             store.autoDismissHoldChanged()
         }
@@ -117,7 +126,9 @@ private struct MegaphoneBannerInteractiveCard: View {
     }
 }
 
-/// 카드 모양: 유리 둥근 카드 · 아바타 · 닉네임 · 📢 · 본문(최대 4줄 — 넘치면 [더 보기]로 같은 자리에서 펼친다) · [닫기].
+/// 카드 모양(새 디자인 SCREENS §3 확성기 띠 · 대표 #d_4ipI2nzxoLHP): 떠 있는 유리 카드(모서리 24 · 그림자 없음 · 안쪽 16) ·
+/// 윗줄 = 얼굴 32 · 이름 `type15` 600 · 확성기 선 기호 16 `accent` · 오른쪽 ✕ 원 30(누름 44) /
+/// 본문 `type16` 600(최대 4줄 — 넘치면 [더 보기] 작은 보조 단추로 같은 자리에서 펼친다). 표시 규칙 · 자리 · 시간은 그대로.
 private struct MegaphoneBannerCard: View {
     let banner: MegaphoneBanner
     let onClose: () -> Void
@@ -129,21 +140,23 @@ private struct MegaphoneBannerCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                PersonAvatar(name: banner.senderName, url: banner.senderAvatarURL, userID: banner.senderID, size: 36)
+            HStack(spacing: 8) {
+                PersonAvatar(name: banner.senderName, url: banner.senderAvatarURL, userID: banner.senderID, size: 32)
                 Text(banner.senderName)
-                    .font(.subheadline.weight(.semibold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
-                Text(MegaphoneText.icon)
-                    .font(.subheadline)
+                Image(systemName: "megaphone")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(MobileTheme.accent)
                     .accessibilityHidden(true)
                 Spacer(minLength: 0)
+                MegaphoneBannerCloseButton(action: onClose)
             }
             // 서식 기호 · 이모티콘 토큰을 벗긴 글(1.0.17 — 맥 배너와 같은 `ChatMarkdown.plainPreview`). 링크는 누를 수 없는 글자다(맥과 같다).
             // 보이스오버 라벨(아래)도 같은 함수를 지난다.
             Text(MegaphoneBannerPhoneText.shownBody(banner.body))
-                .font(.body.weight(.semibold))
+                .font(MobileTheme.type16Strong)
                 .foregroundStyle(MobileTheme.label)
                 .lineLimit(isExpanded ? nil : MegaphoneBannerPhoneRules.bodyLineLimit)
                 .multilineTextAlignment(.leading)
@@ -155,7 +168,7 @@ private struct MegaphoneBannerCard: View {
                 // 같은 폭 · 같은 글꼴의 줄 제한 없는 글을 숨겨 깔아 전체 높이를 잰다(넘치는지 알 길이 SwiftUI 엔 이것뿐이다).
                 .background(alignment: .topLeading) {
                     Text(MegaphoneBannerPhoneText.shownBody(banner.body))
-                        .font(.body.weight(.semibold))
+                        .font(MobileTheme.type16Strong)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,14 +176,11 @@ private struct MegaphoneBannerCard: View {
                         .accessibilityHidden(true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
                 }
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                if !isExpanded && MegaphoneBannerPhoneRules.needsMore(fullHeight: fullHeight, foldedHeight: foldedHeight) {
-                    AingButton(MegaphoneBannerPhoneText.more, kind: .tinted, size: .md) {
-                        withAnimation(.spring(duration: 0.25)) { isExpanded = true }
-                    }
+            // 단추는 넘칠 때의 [더 보기] 하나(Btn.sec.s) — 닫기는 윗줄 ✕ 가 맡는다.
+            if !isExpanded && MegaphoneBannerPhoneRules.needsMore(fullHeight: fullHeight, foldedHeight: foldedHeight) {
+                AingButton(MegaphoneBannerPhoneText.more, kind: .gray, size: .sm) {
+                    withAnimation(.spring(duration: 0.25)) { isExpanded = true }
                 }
-                AingButton(MegaphoneBannerPhoneText.close, kind: .gray, size: .md) { onClose() }
             }
         }
         .padding(16)
@@ -178,6 +188,25 @@ private struct MegaphoneBannerCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(MegaphoneBannerPhoneText.accessibilityLabel(name: banner.senderName, body: banner.body)))
         .accessibilityHint(Text(MegaphoneBannerPhoneText.accessibilityHint))
+    }
+}
+/// 배너 오른쪽 위 ✕(보이는 원 30 · `fill` 바탕 · 기호 13 `label2` — 누르는 자리는 44). 배치는 30 으로 잡아 윗줄 높이가 얼굴(32)을 넘지 않게 한다.
+private struct MegaphoneBannerCloseButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(MobileTheme.label2)
+                .frame(width: 30, height: 30)
+                .background(Circle().fill(MobileTheme.fill))
+                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(-(AingButtonMetrics.minimumTarget - 30) / 2)
+        .accessibilityLabel(Text(MegaphoneBannerPhoneText.close))
     }
 }
 #endif

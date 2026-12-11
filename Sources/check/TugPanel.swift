@@ -6,7 +6,7 @@ import CheckCore
 // '영차' 원 · 당기기 단추) · 결과. 판 화면은 스토어 `snapshot(at:)` 한 장만 그린다(TimelineView). 문구는 코어 `TugNoticeText` 한 곳.
 // 대표 결정 #d_xuZ8pQuBpRUh 의 초안 그림(줄 · 리본 · 내 선 · 상대 선 · 영차 원 · 큰 단추) 그대로. '생존' · 다리 무대 연출 없음.
 
-/// 색 — 두 모드는 색만 다르고 구성은 같다(대표 #r_HxsSbcUerv2o · 디자인 확정 #d_GyLV4nDDYMBE 맥 어두운 · 밝은). 창은 시스템 모드를 따른다.
+/// 색 — 두 모드는 색만 다르고 구성은 같다(대표 #r_HxsSbcUerv2o · 디자인 확정 #d_GyLV4nDDYMBE). 맥 창은 늘 어둡게(#d_OXH1glyynva3) — 밝은 값은 폰과 같은 색표로 남겨 둔다.
 enum TugPalette {
     static func dyn(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil) -> Color {
         func ns(_ hex: UInt32, _ a: CGFloat) -> NSColor {

@@ -98,7 +98,6 @@ struct V03xxTugPanelRenderTests {
         lobbyStore.ranking = try trrDecode(TugRankingResponse.self, "ranking")
         let lobby = try trrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
-        MiniGameSnapshots.save(try trrBitmap(lobbyStore, scheme: .light), name: "1-lobby-light.png", sub: sub)
         #expect(lobby.pixelsWide == Int(TugWindowLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(TugWindowLayout.contentSize.height * 2))
         // 새 로비(12-11)는 맨 위 그림 띠에 게임 칸 그림(밧줄 · 리본)이 설 수 있다 — 띠 아래(머리 34 + 띠 132 + 여백)부터 판 리본을 찾는다.
         let belowBand = Int((TugWindowLayout.padding + 34 + 14 + 132 + 8) * 2)

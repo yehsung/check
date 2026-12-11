@@ -5,7 +5,7 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// 〔새 로비 12-11 — 대표 결재 #d_SsvLtxgNl7Wz〕 맥 줄다리기 · 윷놀이 로비 · 내 방 그림(두 모드). 그림은 CHECK_SNAPSHOT_DIR/yuttug-lobby/ 에 남는다.
+// 〔새 로비 12-11 — 대표 결재 #d_SsvLtxgNl7Wz〕 맥 줄다리기 · 윷놀이 로비 · 내 방 그림(창은 늘 어둡게 — #d_OXH1glyynva3). 그림은 CHECK_SNAPSHOT_DIR/yuttug-lobby/ 에 남는다.
 // 사람 · 기록은 폰 데모와 같은 지어낸 픽스처(`Fixtures/yuttug-lobby/*.json` = 아이폰 Demo/Fixtures/games/_games-* 사본)라 세 기기 그림이 같은 장면이다.
 // 띠 그림은 `CHECK_YUTTUG_ART_DIR` 에 `hub_tug` · `hub_yut` 가 있을 때만 선다(없으면 단색 바탕 — 앱도 같다).
 
@@ -92,7 +92,7 @@ private func ytlBitmap(_ view: some View, scheme: ColorScheme) throws -> NSBitma
 @MainActor
 @Suite("맥 줄다리기 · 윷놀이 새 로비 렌더(12-11)", .serialized)
 struct V0407YutTugLobbyMacRenderTests {
-    @Test("세 화면 × 두 모드 — 폰과 같은 장면 · 같은 순서")
+    @Test("세 화면(맥은 늘 어두운 모드 — #d_OXH1glyynva3) — 폰과 같은 장면 · 같은 순서")
     func lobbiesInBothModes() throws {
         let sub = "yuttug-lobby"
         let tug = try ytlTug()
@@ -101,7 +101,7 @@ struct V0407YutTugLobbyMacRenderTests {
         #expect(yut.screen == .lobby && yut.visibleInvites.count == 1 && yut.visiblePublicRooms.count == 2)
         let room = try ytlYut(room: true)
         #expect(room.screen == .room && room.isHostOfRoom)
-        for (scheme, name) in [(ColorScheme.dark, "dark"), (.light, "light")] {
+        for (scheme, name) in [(ColorScheme.dark, "dark")] {
             let tugShot = try ytlBitmap(TugPanel(store: tug, clipsListInsteadOfScroll: true), scheme: scheme)
             #expect(tugShot.pixelsWide == Int(TugWindowLayout.contentSize.width) * 2)
             MiniGameSnapshots.save(tugShot, name: "mac-tug-\(name).png", sub: sub)
@@ -111,6 +111,12 @@ struct V0407YutTugLobbyMacRenderTests {
             MiniGameSnapshots.save(try ytlBitmap(YutPanel(store: room, fixedNow: ytlNow, clipsForRender: true), scheme: scheme),
                                    name: "mac-yut-room-\(name).png", sub: sub)
         }
+    }
+
+    @Test("두 창은 늘 어둡게 — 시스템 모드를 따르지 않는다(대표 #d_OXH1glyynva3 '게임 창은 어둡게')")
+    func windowsStayDark() {
+        #expect(CheckTugWindowController.makeWindow().appearance?.name == .darkAqua)
+        #expect(CheckYutWindowController.makeWindow().appearance?.name == .darkAqua)
     }
 
     @Test("글은 코어 한 표 — 방 부제 · 기다린 시간 · 신청 남은 초")

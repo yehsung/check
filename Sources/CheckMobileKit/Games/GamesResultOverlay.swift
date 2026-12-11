@@ -41,6 +41,8 @@ struct GamesResultOverlay<Portrait: View>: View {
     let reason: String?
     /// 루비 증감(값 · 화면 글자). nil 이면 루비 칸 없음(AI 판 · 판돈 0 — 그룹 개편 DU-04).
     let ruby: (delta: Int, text: String)?
+    /// 루비 밑 작은 한 줄(무승부 환불 · '기록 없음' 등 — 게임 문구 그대로). 없으면 줄 없음.
+    var note: String? = nil
     @Binding var isFolded: Bool
     @ViewBuilder var portrait: Portrait
 
@@ -79,6 +81,13 @@ struct GamesResultOverlay<Portrait: View>: View {
             }
             if let ruby {
                 GamesResultRubyDelta(delta: ruby.delta, text: ruby.text, iconSize: 20, font: MobileTheme.type17)
+            }
+            if let note {
+                Text(note)
+                    .font(MobileTheme.type12Regular)
+                    .foregroundStyle(MobileTheme.label2)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 20)
@@ -166,40 +175,55 @@ struct GamesResultRubyDelta: View {
     }
 }
 
-/// 화면 아래 고정 단추 줄 — [로비로 sec 50][다시 pri 50]. 긴 [다시] 글은 제 폭을 갖고 [로비로]가 남은 폭을 채운다
-/// (반반으로 나누면 두 줄로 꺾였다 — 비평 26). 한 줄에 안 들어가면 위아래로([다시]가 위).
-/// 화면 바탕을 깔아 스크롤한 판이 단추 밑으로 비치지 않게 한다.
+/// 게임 화면 아래 고정 막대(대국 중 [기권] 줄 · 끝나면 [로비로][다시] 줄 — SCREENS §8 아래 단추 줄은 **같은 자리**).
+/// 화면 바탕을 깔아 스크롤한 판이 단추 밑으로 비치지 않게 한다(옛 체스 막대의 '불투명 바닥'과 같은 까닭 — 글자가 겹쳐 읽힌다).
+struct GamesBottomBar<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background(MobileTheme.background)
+    }
+}
+
+/// 끝난 판 단추 줄 — [로비로 sec 50][다시 pri 50]. 긴 [다시] 글은 제 폭을 갖고 [로비로]가 남은 폭을 채운다
+/// (반반으로 나누면 두 줄로 꺾였다 — 비평 26). 한 줄에 안 들어가면 위아래로([다시]가 위). [다시]가 없는 판(사람 체스 등)은 [로비로]만.
 struct GamesResultActions: View {
-    let againTitle: String
+    /// nil 이면 [다시] 없음.
+    let againTitle: String?
     var againSymbol: String? = "arrow.clockwise"
     var againDisabled: Bool = false
     var lobbyTitle: String = GamesResultText.backToLobby
     let onLobby: () -> Void
-    let onAgain: () -> Void
+    var onAgain: () -> Void = {}
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                lobby
-                again(fillsWidth: false).fixedSize()
+        if let againTitle {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    lobby
+                    again(againTitle, fillsWidth: false).fixedSize()
+                }
+                VStack(spacing: 10) {
+                    again(againTitle, fillsWidth: true)
+                    lobby
+                }
             }
-            VStack(spacing: 10) {
-                again(fillsWidth: true)
-                lobby
-            }
+        } else {
+            lobby
         }
-        .padding(.horizontal, MobileTheme.sideMargin)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(MobileTheme.background)
     }
 
     private var lobby: some View {
         AingButton(lobbyTitle, kind: .gray, size: .lg, fillsWidth: true, action: onLobby)
     }
 
-    private func again(fillsWidth: Bool) -> some View {
-        AingButton(againTitle, systemImage: againSymbol, kind: .filled, size: .lg, fillsWidth: fillsWidth, action: onAgain)
+    private func again(_ title: String, fillsWidth: Bool) -> some View {
+        AingButton(title, systemImage: againSymbol, kind: .filled, size: .lg, fillsWidth: fillsWidth, action: onAgain)
             .disabled(againDisabled)
     }
 }

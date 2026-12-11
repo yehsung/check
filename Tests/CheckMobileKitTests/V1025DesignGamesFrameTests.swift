@@ -48,4 +48,20 @@ struct V1025DesignGamesFrameTests {
         let title = try GamesChessSpectateTests.block(of: "struct GamesNavTitle<Subtitle: View>: View", in: code)
         #expect(title.contains(".font(MobileTheme.type15Strong)") && title.contains(".font(MobileTheme.type12Regular)") && !title.contains(".headline"))
     }
+
+    @Test("체스 대국 · 관전도 선수 띠 — 시계 글자 type17(칸 바탕 없음 · 앰버 없음) · '좋음' 색 = accent")
+    func chessUsesBand() throws {
+        let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesChessMatch.swift")
+        let card = try GamesChessSpectateTests.block(of: "struct GamesChessPlayerCard: View", in: match)
+        #expect(card.contains("GamesPlayerBand(isTurn: isTurn, status: nil)") && card.contains("GamesChessClockLeaf(store: store, color: color, isTurn: isTurn, isMine: isMySeat)"))
+        let clock = try GamesChessSpectateTests.block(of: "struct GamesChessClockLeaf: View", in: match)
+        #expect(clock.contains(".font(MobileTheme.type17Num)") && !clock.contains(".background(RoundedRectangle"))
+        let ink = try GamesChessSpectateTests.block(of: "enum GamesChessInk", in: match)
+        #expect(ink.contains("case .good: return MobileTheme.accent") && !ink.contains("MobileTheme.working"), "체스 · 뒤집기 '좋음'이 초록이다(U-04)")
+        let watch = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesChessWatch.swift")
+        let row = try GamesChessSpectateTests.block(of: "private struct GamesChessWatchPlayerRow: View", in: watch)
+        #expect(row.contains("GamesPlayerBand(isTurn: isTurn") && !row.contains("workingDot"))
+        #expect(watch.contains("case .turn: return MobileTheme.accent"))
+    }
 }
+

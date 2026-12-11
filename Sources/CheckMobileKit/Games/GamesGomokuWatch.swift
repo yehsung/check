@@ -491,7 +491,7 @@ private struct GamesGomokuWatchStatusBox: View {
     private static func tint(_ kind: GomokuPhoneWatchStatus.Kind) -> Color {
         switch kind {
         case .loading: return MobileTheme.label2
-        case .turn: return MobileTheme.working
+        case .turn: return MobileTheme.accent  // 〔새 디자인 4단계 · U-04〕 진행 중 = accent(초록은 '근무 중' 뜻만)
         case .overdue: return MobileTheme.pending
         case .ended: return MobileTheme.offWork
         }

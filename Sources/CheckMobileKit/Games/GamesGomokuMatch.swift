@@ -407,9 +407,11 @@ struct GamesGomokuResult: View {
         .gamesDemoScrollAnchor(isDemo: store.context.isDemo)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
-                GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,
-                                   lobbyTitle: GomokuPhoneText.backToLobby,
-                                   onLobby: { gomoku.backToLobby() }, onAgain: rematch)
+                GamesBottomBar {
+                    GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,
+                                       lobbyTitle: GomokuPhoneText.backToLobby,
+                                       onLobby: { gomoku.backToLobby() }, onAgain: rematch)
+                }
                 if chrome.showsChatDrawer {
                     GamesGomokuChatDrawer(store: gomoku, opponent: match.opponent,
                                           messages: store.context.links.messages, isExpanded: $chatExpanded)

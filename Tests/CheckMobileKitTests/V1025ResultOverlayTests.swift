@@ -38,7 +38,9 @@ struct V1025ResultOverlayTests {
         let code = try IntegrationContractTests.code(Self.overlay)
         let bar = try GamesChessSpectateTests.block(of: "struct GamesResultActions: View", in: code)
         #expect(bar.contains("kind: .gray, size: .lg, fillsWidth: true") && bar.contains("kind: .filled, size: .lg, fillsWidth: fillsWidth"))
-        #expect(bar.contains("ViewThatFits(in: .horizontal)") && bar.contains(".background(MobileTheme.background)"))
+        #expect(bar.contains("ViewThatFits(in: .horizontal)"))
+        let bottom = try GamesChessSpectateTests.block(of: "struct GamesBottomBar<Content: View>: View", in: code)
+        #expect(bottom.contains(".background(MobileTheme.background)"), "아래 막대가 비친다 — 스크롤한 판이 단추 글자와 겹친다")
     }
 
     @Test("오목 결과: 덮개 + 아래 고정 단추 줄 — 로비 · 다시 흐름 · 막힘 조건은 옛 결과 카드 그대로 · 새 판이면 다시 펼침")
@@ -47,11 +49,25 @@ struct V1025ResultOverlayTests {
         let result = try GamesChessSpectateTests.block(of: "struct GamesGomokuResult: View", in: match)
         #expect(result.contains("GamesResultOverlay(title: GomokuPhoneText.outcomeTitle(match.outcome), tone: tone,")
                 && result.contains("reason: chrome.endReason(match.endReason, outcome: match.outcome), ruby: ruby,"))
-        #expect(result.contains("GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,")
+        #expect(result.contains("GamesBottomBar {") && result.contains("GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,")
                 && result.contains("onLobby: { gomoku.backToLobby() }, onAgain: rematch)"))
         #expect(result.contains("gomoku.restartAIMatch()") && result.contains("Task { await gomoku.rematch() }"))
         #expect(result.contains(".onChange(of: match.id) { _, _ in isFolded = false }"))
         #expect(result.contains("expression: tone == .lost ? .negative : .neutral"), "덮개 캐릭터가 결과 표정을 모른다")
         #expect(!result.contains("InsetGroup {"), "옛 결과 카드가 남았다")
+    }
+
+    @Test("체스 결과: 판 위 덮개(판 접근성 요소 바깥) · 옛 판 위 결과 카드 없음 · 끝나면 같은 아래 막대 [로비로](+ 로봇 [다시 두기])")
+    func chessWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesChessMatch.swift")
+        #expect(!code.contains("GamesChessResultCard"), "옛 판 위 결과 카드가 남았다")
+        let board = try GamesChessSpectateTests.block(of: "private func board(match: ChessMatchState, chrome: GamesChessMatchChrome, visible: CGSize) -> some View", in: code)
+        let ignore = try #require(board.range(of: ".accessibilityElement(children: .ignore)"))
+        let cover = try #require(board.range(of: "resultOverlay(result, match: match)"))
+        #expect(ignore.upperBound < cover.lowerBound, "덮개가 판 접근성 요소(.ignore) 안쪽에 있다 — 덮개 글 · 접기 단추가 읽히지 않는다")
+        #expect(code.contains("note: result.rubyNote, isFolded: $resultFolded)") && code.contains("ruby: result.showsRubyDelta ? (result.rubyDelta, result.rubyDeltaText) : nil,"))
+        #expect(code.contains("GamesResultActions(againTitle: showsPlayAgain ? GamesChessText.playAgain : nil,")
+                && code.contains("onLobby: { store.backToLobby() }, onAgain: { store.restartAIMatch() })"))
+        #expect(code.contains("GamesBottomBar {") && code.contains("resultFolded = false"))
     }
 }

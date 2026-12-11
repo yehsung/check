@@ -273,6 +273,10 @@ object RankingsText {
     const val optInBody = "전체 순위 공개를 켜면 켠 사람끼리 볼 수 있어요"
     const val optInButton = "켜기"
     const val optInSaving = "켜는 중…"
+    /** 〔폰 · 아이폰 GroupsText.optInBody 와 같은 글〕 켜면 다른 그룹 사람에게 무엇이 보이는지(고르기 전에 읽어야 하는 말). Windows 는 [optInBody] 그대로. */
+    const val optInBodyPhone = "'전체 순위 공개'를 켜면 다른 그룹 사람과 함께 순위에 나와요. 다른 그룹 사람에게는 별명·캐릭터만 보여요."
+    /** 〔폰〕 카드 맨 아래 설정 안내(아이폰 GroupsText.optInSettingsHint 와 같은 글). */
+    const val optInSettingsHint = "나 → 설정 → 순위 공개에서도 바꿀 수 있어요"
 
     /** 순위 공개 스위치 저장 실패(낙관 반영을 되돌린 뒤). */
     const val switchSaveFailed = "순위 공개 설정을 저장하지 못했어요 — 잠시 뒤 다시 시도해 주세요"

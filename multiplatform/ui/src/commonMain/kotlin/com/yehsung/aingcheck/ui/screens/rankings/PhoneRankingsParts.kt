@@ -176,13 +176,13 @@ private fun PhoneStepperArrow(icon: AppIcon, label: String, enabled: Boolean, ac
 
 // ---------------------------------------------------------------- 공용
 
-/** 리그 줄 순위 숫자(§1-4): 폭 16 가운데 · 15/600 고정폭 · 1~3위 `accent` · 그 밖 `label2`. 메달 동그라미 없음. */
+/** 리그 줄 순위 숫자(§1-4): 폭 16 가운데 · 15/600 고정폭 · 1~3위 `accent` · 그 밖 `label3Text`(아이폰 16d876b7 · 키트 RankRow 와 같은 값). 메달 동그라미 없음. */
 @Composable
 internal fun PhoneRankNumber(rank: Int, modifier: Modifier = Modifier) {
     val c = AingTheme.colors
     Text(
         rank.toString(), modifier.width(16.dp), style = AingType.type15.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-        color = if (rank in 1..3) c.accent else c.label2, textAlign = TextAlign.Center, maxLines = 1,
+        color = if (rank in 1..3) c.accent else c.label3Text, textAlign = TextAlign.Center, maxLines = 1,
     )
 }
 
@@ -300,7 +300,9 @@ internal fun PhoneLeagueRow(
                 }
                 PhoneLeagueSubtitle(entry, now)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PhoneRankBar(entry.goal.progress, if (isMyTeam) c.accent else c.barOther, Modifier.weight(1f))
+                    // 〔아이폰 16d876b7 맞춤〕 막대 = 내 그룹 · 목표 달성 `accent` / 남 `barOther`(판정은 RankingsText.leagueBarKind 그대로 · 색만).
+                    val barColor = if (RankingsText.leagueBarKind(entry, isMyTeam) == RankingsText.LeagueBarKind.accent) c.barOther else c.accent
+                    PhoneRankBar(entry.goal.progress, barColor, Modifier.weight(1f))
                     Text(
                         RankingsText.leaguePercentText(entry), Modifier.widthIn(min = 28.dp),
                         style = AingType.type12.copy(fontFeatureSettings = "tnum"), color = if (isMyTeam) c.accent else c.label3Text,

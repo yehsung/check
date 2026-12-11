@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
@@ -29,6 +30,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
+import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.InsetGroup
 import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
 import com.yehsung.aingcheck.ui.components.kit.SegmentedPicker
@@ -176,7 +178,7 @@ private fun PhoneTokenSection(store: RankingsStore, me: RankingsMyFace, scope: C
             )
         }
         if (store.showsOptInCard) {
-            RankingsOptInCard(store, scope)
+            PhoneOptInCard(store, scope)
         } else if (entries.isEmpty()) {
             EmptyCard(RankingsScreenRules.tokenEmpty(state, isCurrent)) { scope.launch { store.loadTokens() } }
         } else {
@@ -220,7 +222,7 @@ private fun PhoneMiniGameSection(store: RankingsStore, me: RankingsMyFace, scope
             optionModifier = { Modifier.testTag(GamesBoardScopeTags.segment(it)) },
         )
         if (store.showsOptInCard) {
-            Box(Modifier.padding(top = 12.dp)) { RankingsOptInCard(store, scope) }
+            Box(Modifier.padding(top = 12.dp)) { PhoneOptInCard(store, scope) }
             return@Column
         }
         if (store.miniGameScope == MiniGameBoardScope.allTime) {
@@ -271,5 +273,28 @@ private fun PhoneMiniGameAllTime(store: RankingsStore, me: RankingsMyFace, scope
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         PhoneCaption(GamesMiniGameText.allTimeRuleCaption)
         PhoneCaption(GamesMiniGameText.allTimeDayCaption)
+    }
+}
+
+/**
+ * 전체 순위 켜기 카드(폰 · 아이폰 16d876b7 `GroupGlobalOptInCard` 와 같은 꼴 — SCREENS §4): 면 카드 안쪽 16 · 한 줄 `type15` 500 + 설명 `type13` `label2` +
+ * 주 단추 50 가득 + 설정 안내 `type12` `label3Text`. 설명 · 안내는 남긴다(켜면 다른 그룹 사람에게 무엇이 보이는지 — 고르기 전에 읽어야 한다).
+ * Windows 플라이아웃은 옛 [OptInCard] 그대로(v1 동결).
+ */
+@Composable
+internal fun PhoneOptInCard(store: RankingsStore, scope: CoroutineScope) {
+    val c = AingTheme.colors
+    val saving = store.switches.saving.isNotEmpty()
+    InsetGroup(Modifier.testTag(RankingsTags.OPT_IN_CARD)) {
+        Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(RankingsText.optInTitle, style = AingType.type15.copy(fontWeight = FontWeight.Medium), color = c.label)
+            Text(RankingsText.optInBodyPhone, style = AingType.type13, color = c.label2)
+            AingButton(
+                if (saving) RankingsText.optInSaving else RankingsText.optInButton, { scope.launch { store.optInGlobal() } },
+                Modifier.padding(top = 6.dp).testTag(RankingsTags.OPT_IN_BUTTON), fillsWidth = true, enabled = !saving,
+            )
+            Text(RankingsText.optInSettingsHint, style = AingType.type12Regular, color = c.label3Text)
+            store.switches.notice?.let { InlineNotice(it, NoticeKind.Error) }
+        }
     }
 }

@@ -227,7 +227,10 @@ class RankingsGroupDesktopTest {
         setContent { scene(tokens)() }
         onNodeWithTag(RankingsTags.OPT_IN_CARD).assertExists()
         onNodeWithTag(RankingsTags.OPT_IN_BUTTON).assertExists()
-        onNodeWithText(RankingsText.optInBody).assertExists()
+        // 〔아이폰 16d876b7 맞춤〕 폰 카드 = 한 줄 + 켜면 무엇이 보이는지 + [켜기] + 설정 안내(세 기기 같은 글).
+        onNodeWithText(RankingsText.optInTitle).assertExists()
+        onNodeWithText(RankingsText.optInBodyPhone).assertExists()
+        onNodeWithText(RankingsText.optInSettingsHint).assertExists()
         onNodeWithTag(PhoneScopeTags.PILL).assertExists()
     }
 

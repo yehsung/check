@@ -18,6 +18,10 @@ extension TugStore {
                                beatCloseness: 0, position: 0, lastGrade: nil, lastGradeBeat: nil, myPower: 0, opponentPower: 0,
                                waitingForResult: false)
         guard let match else { return shot }
+        shot.rounds = match.rounds
+        shot.roundNo = match.roundNo
+        shot.myRoundWins = match.myRoundWins
+        shot.opponentRoundWins = match.opponentRoundWins
         let elapsed = startUptime.map { Int(((now - $0) * 1000).rounded(.down)) }
         let mine = myArrays(elapsedMs: elapsed ?? -1, open: true)
         let theirs = opponentArrays(elapsedMs: elapsed ?? -1)
@@ -38,6 +42,11 @@ extension TugStore {
         if elapsed < 0 {
             shot.screen = .countdown
             shot.countdown = Double(-elapsed) / 1000
+            // 둘째 판부터의 카운트다운 = 판 사이 쉼(방금 끝난 판 · 점수를 함께 보인다).
+            if match.roundNo > 1, !match.roundResults.isEmpty {
+                shot.isRoundBreak = true
+                shot.lastRoundOutcome = match.roundResults.last
+            }
             return shot
         }
         shot.screen = .playing
@@ -156,9 +165,10 @@ extension TugStore {
         let id = match.id
         let seq = match.mySeq + 1
         let count = hits.count
+        let round = match.roundNo
         Task {
             let result = await perform { service, token in
-                try await service.tugReport(accessToken: token, matchID: id, seq: seq, hits: hits, extras: extras)
+                try await service.tugReport(accessToken: token, matchID: id, seq: seq, hits: hits, extras: extras, round: round)
             }
             reportInFlight = false
             guard let result else { return }
@@ -171,7 +181,9 @@ extension TugStore {
                 reportFailures = 0
                 connectionTrouble = false
                 noteServerNow(response.state?.serverNowMs)
-                if response.status == .ok || response.status == .stale {
+                // 보낸 판이 아직 지금 판일 때만 보고 셈을 올린다(판이 넘어간 뒤 온 앞 판 응답이 다음 판 보고를 막지 않게).
+                if response.status == .ok || response.status == .stale, self.match?.id == id, self.match?.roundNo == round,
+                   (response.state?.currentRound ?? round) == round {
                     lastReportedBeats = max(lastReportedBeats, response.status == .ok ? count : (response.state?.me?.hits?.count ?? -1))
                 }
                 if response.status == .otherDevice { notice = TugNoticeText.otherDevice }
@@ -201,7 +213,8 @@ extension TugStore {
 
     func sendFrame(hits: [Int?], extras: [Int]) {
         guard frameTopicOpen != nil, let channel = frameChannel, let me = myUserID, let match else { return }
-        channel.send(event: TugFrame.event, payload: TugFrame(sender: me, seq: match.mySeq, hits: hits, extras: extras).payload)
+        channel.send(event: TugFrame.event,
+                     payload: TugFrame(sender: me, seq: match.mySeq, hits: hits, extras: extras, round: match.roundNo).payload)
     }
 
     package func receiveFrameEvent(_ event: TugFrameChannelEvent) {
@@ -237,7 +250,7 @@ extension TugStore {
 
     /// 상대 방송 한 장 — 상대가 보낸 것 · 지금 가진 것보다 길고 앞부분이 같을 때만 받는다(표시 전용).
     package func applyFrame(_ frame: TugFrame) {
-        guard var current = match, !current.isFinished, !current.isPractice,
+        guard var current = match, !current.isFinished, !current.isPractice, frame.round == current.roundNo,
               frame.sender.lowercased() == current.opponentID, frame.hits.count > current.opponentHits.count,
               Array(frame.hits.prefix(current.opponentHits.count)) == current.opponentHits else { return }
         current.opponentHits = frame.hits
@@ -257,9 +270,13 @@ extension TugStore {
         clearMatch()
         let level = practiceLevel
         let seed = practiceSeed()
+        practiceBaseSeed = seed
         practicePresses = TugBot.presses(level: level, seed: seed)
-        match = TugMatch(id: TugMatch.practicePrefix + String(seed, radix: 16), isPractice: true, practiceLevel: level,
-                         opponentID: "ai", opponentName: TugNoticeText.practiceOpponent(level), meReady: true, opponentReady: true)
+        var next = TugMatch(id: TugMatch.practicePrefix + String(seed, radix: 16), isPractice: true, practiceLevel: level,
+                            opponentID: "ai", opponentName: TugNoticeText.practiceOpponent(level), meReady: true, opponentReady: true)
+        // 연습판도 세 판 두 판(#d_kH9fVK4xqz7l '함께 정하는 것' 4).
+        next.rounds = TugRules.rounds
+        match = next
         startUptime = uptime() + Double(TugRules.countdownMs) / 1000
         ensureLoop()
     }
@@ -273,9 +290,26 @@ extension TugStore {
         let verdict = TugRules.judge(challengerHits: mine.hits, challengerExtras: mine.extras,
                                      opponentHits: theirs.hits, opponentExtras: theirs.extras,
                                      final: elapsed >= TugRules.durationMs)
-        guard verdict.result != .none else { return }
-        let outcome: TugOutcome = verdict.result == .challengerWin ? .win : (verdict.result == .opponentWin ? .loss : .draw)
-        finishPractice(outcome: outcome, reason: verdict.reason == .pull ? .pull : .time, pos: verdict.pos, beat: verdict.beat)
+        guard verdict.result != .none, var current = match, current.isPractice, !current.isFinished else { return }
+        let roundOutcome: TugOutcome = verdict.result == .challengerWin ? .win : (verdict.result == .opponentWin ? .loss : .draw)
+        practiceRoundResults.append(verdict.result)
+        current.roundResults.append(roundOutcome)
+        current.roundPos.append(verdict.pos)
+        let overall = TugRules.roundsResult(practiceRoundResults, rounds: current.rounds)
+        if overall == .none {
+            // 다음 판 — 쉼(점수 · 3초 세기) 뒤 시작 · 컴퓨터 누름은 판마다 새 씨앗.
+            current.roundNo += 1
+            match = current
+            pressLog = TugPressLog()
+            practicePresses = TugBot.presses(level: current.practiceLevel ?? practiceLevel,
+                                             seed: practiceBaseSeed &+ UInt64(current.roundNo))
+            self.startUptime = now + Double(TugRules.roundBreakMs) / 1000
+            return
+        }
+        match = current
+        let outcome: TugOutcome = overall == .challengerWin ? .win : (overall == .opponentWin ? .loss : .draw)
+        let reason: TugEndReason = current.rounds > 1 ? .rounds : (verdict.reason == .pull ? .pull : .time)
+        finishPractice(outcome: outcome, reason: reason, pos: verdict.pos, beat: verdict.beat)
     }
 
     func currentPracticePosition() -> Int { snapshot(at: uptime()).position }

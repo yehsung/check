@@ -51,6 +51,15 @@ package nonisolated struct TugMatch: Equatable, Sendable {
     package var otherDevice: Bool
     /// 방송 토픽(서버가 켰을 때만).
     package var frameTopic: String?
+    /// 세 판 두 판 — 판 수(옛 판 1) · 지금 판(1 부터) · 끝난 판들(내 쪽) · 그 판들의 줄 자리(내 쪽 +).
+    package var rounds: Int = 1
+    package var roundNo: Int = 1
+    package var roundResults: [TugOutcome] = []
+    package var roundPos: [Int] = []
+
+    /// 이긴 판 · 진 판 수(점수 '1 : 0').
+    package var myRoundWins: Int { roundResults.filter { $0 == .win }.count }
+    package var opponentRoundWins: Int { roundResults.filter { $0 == .loss }.count }
 
     package init(id: String, isPractice: Bool = false, practiceLevel: TugBotLevel? = nil, stake: Int = 0, opponentID: String,
                  opponentName: String, opponentCharacter: String? = nil, startAtServerMs: Double? = nil,
@@ -107,6 +116,13 @@ package nonisolated struct TugSnapshot: Equatable, Sendable {
     package var opponentPower: Int
     /// 시간이 끝났거나 결판이 보여 서버 결과를 기다린다.
     package var waitingForResult: Bool
+    /// 세 판 두 판 — 판 수 · 지금 판 · 점수(내 쪽 · 상대 쪽) · 판 사이 쉼인가 · 방금 끝난 판(쉼 동안 '1 : 0' 과 함께 보인다).
+    package var rounds: Int = 1
+    package var roundNo: Int = 1
+    package var myRoundWins: Int = 0
+    package var opponentRoundWins: Int = 0
+    package var isRoundBreak: Bool = false
+    package var lastRoundOutcome: TugOutcome?
 }
 
 @MainActor
@@ -168,6 +184,9 @@ package final class TugStore {
     @ObservationIgnored var reportFailures = 0
     @ObservationIgnored var lastFinalPollUptime: TimeInterval = -.infinity
     @ObservationIgnored var lastFrameBeats = -1
+    /// 연습판 판 결과(신청자 = 나 쪽 · 서버 판정 꼴) — 세 판 승부를 앱이 혼자 센다.
+    @ObservationIgnored var practiceRoundResults: [TugRules.Result] = []
+    @ObservationIgnored var practiceBaseSeed: UInt64 = 0
     @ObservationIgnored var frameChannel: (any TugFrameChannel)?
     @ObservationIgnored var frameTopicOpen: String?
     @ObservationIgnored var frameRetries = 0
@@ -469,6 +488,8 @@ package final class TugStore {
         if let current = match, current.id == id {
             if current.isFinished, !state.isFinished { return .ignored }
             if (state.me?.seq ?? 0) < current.mySeq, !state.isFinished { return .ignored }
+            // 세 판 두 판: 앞 판의 늦은 응답은 버린다(판 번호는 줄지 않는다).
+            if state.currentRound < current.roundNo, !state.isFinished { return .ignored }
         } else if let current = match, !current.isFinished, !current.isPractice, !state.isFinished {
             // 다른 진행 중 판이 이미 있다 — 늦게 온 옛 판 응답은 받지 않는다.
             if current.id != id, state.isActive == false { return .ignored }
@@ -484,7 +505,16 @@ package final class TugStore {
             reportFailures = 0
             connectionTrouble = false
             closeFrames()
+        } else if let previous, state.currentRound > previous.roundNo, !state.isFinished {
+            // 다음 판 — 누름 장부 · 시작 시각 · 보고 셈을 새로(방송 소켓은 같은 토픽이라 그대로 둔다). 준비는 첫 판만.
+            pressLog = TugPressLog()
+            startUptime = nil
+            lastReportedBeats = -1
+            lastReportUptime = -.infinity
+            lastFrameBeats = -1
+            lastFinalPollUptime = -.infinity
         }
+        let sameRound = previous.map { $0.roundNo == state.currentRound } ?? false
         var next = TugMatch(
             id: id, stake: state.stake ?? 0, opponentID: (state.opponent?.id ?? "").lowercased(),
             opponentName: state.opponent?.name ?? TugNoticeText.someone, opponentCharacter: state.opponent?.character,
@@ -492,10 +522,14 @@ package final class TugStore {
             meReady: state.me?.ready ?? false, opponentReady: state.opponent?.ready ?? false, mySeq: state.me?.seq ?? 0,
             myServerHits: state.me?.hits ?? [], myServerExtras: state.me?.extras ?? [], isFinished: state.isFinished, otherDevice: state.isOtherDevice,
             frameTopic: state.frames?.activeTopic)
-        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽.
+        next.rounds = max(1, state.rounds ?? 1)
+        next.roundNo = state.currentRound
+        next.roundResults = state.roundOutcomes
+        next.roundPos = state.roundPos ?? []
+        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽 — 같은 판일 때만(다음 판은 응답 값부터).
         let serverHits = state.opponent?.hits ?? []
         let serverExtras = state.opponent?.extras ?? []
-        let held = (previous?.opponentHits ?? [], previous?.opponentExtras ?? [])
+        let held = sameRound ? (previous?.opponentHits ?? [], previous?.opponentExtras ?? []) : ([], [])
         if held.0.count > serverHits.count, Array(held.0.prefix(serverHits.count)) == serverHits {
             next.opponentHits = held.0
             next.opponentExtras = held.1
@@ -565,6 +599,7 @@ package final class TugStore {
         pressLog = TugPressLog()
         startUptime = nil
         practicePresses = []
+        practiceRoundResults = []
         readySent = false
         connectionTrouble = false
     }

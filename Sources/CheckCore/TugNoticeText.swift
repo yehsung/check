@@ -70,7 +70,21 @@ package nonisolated enum TugNoticeText {
         case .abandoned: return "상대가 떠났어요"
         case .noShow: return "둘 다 준비하지 않아 무효가 됐어요(루비는 돌려받아요)"
         case .void: return "판이 무효가 됐어요(루비는 돌려받아요)"
+        case .rounds:
+            if won == nil { return "이긴 판 수가 같아 비겼어요(루비는 돌려받아요)" }
+            return won == true ? "세 판 가운데 더 많이 이겼어요" : "상대가 세 판 가운데 더 많이 이겼어요"
         case .unknown: return ""
+        }
+    }
+    /// 세 판 두 판 — '2판째' · 점수 '1 : 0'(내 쪽 먼저) · 판 사이 한 줄.
+    package static func roundLabel(_ n: Int) -> String { "\(n)판째" }
+    package static func roundScore(my: Int, opponent: Int) -> String { "\(my) : \(opponent)" }
+    package static func roundBreakLine(_ outcome: TugOutcome?) -> String {
+        switch outcome {
+        case .win: return "이번 판은 이겼어요"
+        case .loss: return "이번 판은 졌어요"
+        case .draw: return "이번 판은 비겼어요"
+        case nil: return ""
         }
     }
     package static func rubyDelta(_ delta: Int) -> String { delta > 0 ? "+\(delta)루비" : (delta < 0 ? "\(delta)루비" : "") }

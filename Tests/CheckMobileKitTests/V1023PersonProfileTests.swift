@@ -675,7 +675,8 @@ struct V1023PersonProfileTests {
         let chat = try code("Groups/GroupChatViews.swift")
         #expect(chat.contains("origin:.groupChat"))
         #expect(chat.contains(".lineLimit(1).profileTap(onOpenSender)"), "덧붙임 5: 대화방 별명 글자가 프로필 입구가 아니다")
-        #expect(chat.contains("GroupMembersView(groups:groups,router:router,groupID:groupID,picksNewOwner:picksNewOwner,now:now,messages:messages)"))
+        // 〔1.0.25〕 넘기고 나가기 — leavesAfter 가 더해졌다(V1025TransferAndLeaveTests).
+        #expect(chat.contains("GroupMembersView(groups:groups,router:router,groupID:groupID,picksNewOwner:picksNewOwner,leavesAfter:leavesAfter,now:now,messages:messages)"))
         let conversation = try code("Messages/MessagesConversationView.swift")
         #expect(conversation.components(separatedBy: ".profileTap(profileOpener(header))").count - 1 == 2, "1:1 머리 얼굴 · 이름표가 둘 다 입구가 아니다")
         #expect(conversation.contains("guardheader.avatarName!=nil,store.context.links.groups?.isVisible==true,store.readOnlyBlock(for:peerID)!=.peerDeletedelse{returnnil}"))

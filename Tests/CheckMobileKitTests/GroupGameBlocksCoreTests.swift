@@ -67,6 +67,13 @@ struct GroupGameBlocksRulesTests {
         #expect(GameBlockText.preJoinLine(["chess", "gomoku", "tetris", "reversi"])
                 == "테트리스·오목·체스 외 1개는 이 그룹 사람끼리 할 수 없어요")
         #expect(GameBlockText.preJoinLine(["all"]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")
+        // 조사는 마지막 이름의 받침을 따른다(12-12 — 전에는 늘 '는'이라 "오목는" · "마작는").
+        #expect(GameBlockText.preJoinLine(["gomoku"]) == "오목은 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["chess"]) == "체스는 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["mahjong", "chess"]) == "체스·마작은 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["tetris", "crossy", "gomoku"]) == "테트리스·길건너 아잉이·오목은 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["tetris", "crossy", "gomoku", "chess"])
+                == "테트리스·길건너 아잉이·오목 외 1개는 이 그룹 사람끼리 할 수 없어요", "'외 N개'는 늘 '는'")
         #expect(GameBlockText.settingsSummary(["chess", "gomoku"]) == "오목 · 체스")
         #expect(GameBlockText.settingsSummary(["all"]) == "모든 게임을 막아 두었어요")
         #expect(GameBlockText.settingsSummary([]) == "막은 게임이 없어요")
@@ -114,6 +121,34 @@ struct GroupGameBlocksRulesTests {
         #expect(reloads == 2)
         #expect(hook.pairReason("gomoku") == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
         #expect(reloads == 2, "받은 신청 까닭은 다시 읽지 않는다")
+    }
+
+    @Test("들기 전 한 줄 — 열두 게임 이름 하나씩: 받침 있는 '오목' · '마작'만 '은', 나머지는 '는'")
+    func preJoinParticlePerGame() {
+        let withFinal: Set<String> = ["gomoku", "mahjong"]
+        for (key, name) in GameBlockKey.ordered {
+            let particle = withFinal.contains(key) ? "은" : "는"
+            #expect(GameBlockText.preJoinLine([key]) == "\(name)\(particle) 이 그룹 사람끼리 할 수 없어요", "\(key)")
+        }
+    }
+
+    @Test("조사 고르기 — 한글 받침 · 숫자 소리 · 로마자 · 빈 글")
+    func koreanParticleRules() {
+        #expect(KoreanParticle.topic("오목") == "은")
+        #expect(KoreanParticle.topic("체스") == "는")
+        #expect(KoreanParticle.topic("언덕 드라이브") == "는")
+        #expect(KoreanParticle.object("마작") == "을")
+        #expect(KoreanParticle.object("알까기") == "를")
+        #expect(KoreanParticle.subject("박치기 축구") == "가")
+        #expect(KoreanParticle.subject("달") == "이", "ㄹ 받침도 받침")
+        #expect(KoreanParticle.topic("오목 ") == "은", "끝 빈칸은 떼고 본다")
+        let digits = ["0": "이", "1": "이", "2": "가", "3": "이", "4": "가", "5": "가", "6": "이", "7": "이", "8": "이", "9": "가"]
+        for (d, particle) in digits {
+            #expect(KoreanParticle.subject("v0.4.\(d)") == particle, "v0.4.\(d)")
+        }
+        #expect(KoreanParticle.subject("v0.4.10") == "이", "10 = 십")
+        #expect(KoreanParticle.topic("ABC") == "는")
+        #expect(KoreanParticle.topic("") == "는")
     }
 }
 

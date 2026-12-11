@@ -103,6 +103,9 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
+import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
 
 object MahjongLobbyTags {
     const val LOBBY = "mahjong.lobby"
@@ -156,8 +159,11 @@ private fun ScreenBody(
             onLeaveTable = { onBack?.invoke() }, modifier = modifier,
         )
         GamesMahjongScreenRule.lobby -> Column(modifier.fillMaxSize().background(colors.background)) {
-            GamesHeaderBar(GamesMahjongText.title, onBack = onBack)
-            Lobby(store, mahjong, onCreate = { sheet = MahjongSheet.createRoom }, onPractice = { sheet = MahjongSheet.practice }, onRules = { sheet = MahjongSheet.rules })
+            // 〔새 디자인 4단계 · 로비 틀〕 규칙 = 머리 책 단추(옛 머리 카드의 [규칙] 알약).
+            GamesHeaderBar(GamesMahjongText.title, onBack = onBack) {
+                GamesRulesBookButton(GamesMahjongText.rules, onClick = { sheet = MahjongSheet.rules }, modifier = Modifier.testTag(MahjongLobbyTags.RULES))
+            }
+            Lobby(store, mahjong, onCreate = { sheet = MahjongSheet.createRoom }, onPractice = { sheet = MahjongSheet.practice })
         }
         GamesMahjongScreenRule.unavailable -> Column(modifier.fillMaxSize().background(colors.background)) {
             GamesHeaderBar(GamesMahjongText.title, onBack = onBack)
@@ -178,7 +184,7 @@ private fun ScreenBody(
 }
 
 @Composable
-private fun Lobby(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit, onPractice: () -> Unit, onRules: () -> Unit) {
+private fun Lobby(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit, onPractice: () -> Unit) {
     val colors = AingTheme.colors
     val blockedBy = store.mahjongEntryBlock
     Column(
@@ -186,43 +192,45 @@ private fun Lobby(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit
             .padding(top = AingDimens.space2, bottom = AingDimens.space6).testTag(MahjongLobbyTags.LOBBY),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
+        // 〔새 디자인 4단계 · 로비 틀 B11f〕 그림 띠(전적 + 내 루비) → 받은 초대 → 방 → 공개 방 → 연습 상대 → 사람 → 순위. 규칙은 머리 책.
+        GamesLobbyHero(
+            "mahjong", record = GamesMahjongText.record(mahjong.record?.avgRank, mahjong.record?.games ?: 0), ruby = store.rubyBalance,
+        )
         Text(GamesMahjongText.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
         mahjong.notice?.let { InlineNotice(it, kind = NoticeKind.Info) }
         GamesBusyText.entryBlockNotice(blockedBy, GamesBusyGame.mahjong)?.let { InlineNotice(it, kind = NoticeKind.Warning) }
-        Header(mahjong, onPractice, onRules)
-        SectionHeader(GamesMahjongPhoneText.roomTitle, padded = true)
-        InsetGroup { RoomCard(store, mahjong, blockedBy, onCreate, onPractice) }
         val invites = mahjong.visibleInvites
         if (invites.isNotEmpty()) {
             SectionHeader(GamesMahjongText.invitesTitle, padded = true)
-            invites.forEach { room -> InsetGroup { JoinCard(store, mahjong, room, invited = true, blockedBy = blockedBy) } }
+            JoinRows(store, mahjong, invites, invited = true, blockedBy = blockedBy)
         }
+        SectionHeader(GamesMahjongPhoneText.roomTitle, padded = true)
+        InsetGroup { RoomCard(store, mahjong, blockedBy, onCreate, onPractice) }
         val rooms = mahjong.publicRooms.filter { room -> invites.none { it.id == room.id } }
         if (rooms.isNotEmpty()) {
             SectionHeader(GamesMahjongText.publicRoomsTitle, padded = true)
-            rooms.forEach { room -> InsetGroup { JoinCard(store, mahjong, room, invited = false, blockedBy = blockedBy) } }
+            JoinRows(store, mahjong, rooms, invited = false, blockedBy = blockedBy)
         }
+        // 연습 상대(봇 셋) — 사람 목록 바로 위. 옛 머리 카드의 [혼자 연습] · 도움말 글 그대로(연습 중이면 [연습 판 보기]).
+        GamesLobbyPracticeCard(
+            if (mahjong.practice != null) GamesMahjongText.practiceViewButton else GamesMahjongText.practice, GamesMahjongPhoneText.practiceHelp,
+            enabled = true, onClick = { if (mahjong.practice != null) mahjong.showPractice() else onPractice() },
+            modifier = Modifier.testTag(MahjongLobbyTags.PRACTICE),
+        )
         SectionHeader(GamesMahjongText.usersTab, padded = true)
         InsetGroup { Users(store, mahjong, onCreate) }
         Ranking(mahjong)
     }
 }
 
-/** 전적 한 줄 · [혼자 연습] · [규칙]. */
+/** 받은 초대 · 공개 방 — 한 카드 안 줄(로비 틀 · 옛 방마다 카드 한 장). */
 @Composable
-private fun Header(mahjong: MahjongStore, onPractice: () -> Unit, onRules: () -> Unit) {
+private fun JoinRows(store: GamesStore, mahjong: MahjongStore, rooms: List<MahjongRoom>, invited: Boolean, blockedBy: GamesBusyGame?) {
     val colors = AingTheme.colors
     InsetGroup {
-        Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(GamesMahjongText.record(mahjong.record?.avgRank, mahjong.record?.games ?: 0), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton(
-                    if (mahjong.practice != null) GamesMahjongText.practiceViewButton else GamesMahjongText.practice,
-                    Modifier.weight(1f).testTag(MahjongLobbyTags.PRACTICE), kind = PillKind.Tinted, fillsWidth = true,
-                ) { if (mahjong.practice != null) mahjong.showPractice() else onPractice() }
-                PillButton(GamesMahjongText.rules, Modifier.weight(1f).testTag(MahjongLobbyTags.RULES), kind = PillKind.Gray, fillsWidth = true, onClick = onRules)
-            }
-            Text(GamesMahjongPhoneText.practiceHelp, style = MaterialTheme.typography.labelSmall, color = colors.label3)
+        rooms.forEachIndexed { index, room ->
+            JoinCard(store, mahjong, room, invited = invited, blockedBy = blockedBy)
+            if (index < rooms.size - 1) Box(Modifier.padding(start = AingDimens.cardPadding).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
         }
     }
 }

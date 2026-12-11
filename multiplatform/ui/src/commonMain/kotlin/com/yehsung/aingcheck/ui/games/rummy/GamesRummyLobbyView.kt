@@ -103,6 +103,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
 
 /** 로비 꼬리표(시험·계측). */
 object GamesRummyLobbyTags {
@@ -152,7 +153,13 @@ fun GamesRummyLobbyView(
                 .padding(top = AingDimens.space2, bottom = AingDimens.space6),
         ) {
             // ★ 탭이 **위**다. 큐브 로비는 받은 초대 · 공개 방 · 새 탁자가 더 있어서 절 아래에 두면 [순위]가 첫 화면에서 안 보인다(iOS 실화면).
-            Summary(rummy, balance)
+            // 〔새 디자인 4단계 · 로비 틀 B11f〕 게임 그림 띠(옛 '전적 · 내 루비' 두 칸 — 같은 두 값을 그림 위 딱지로).
+            val mine = rummy.lobby?.me
+            val recordText = RummyPhoneText.record(mine?.games, mine?.wins)
+            GamesLobbyHero(
+                "rummy", record = mine?.let { recordText }, ruby = balance,
+                modifier = Modifier.padding(top = AingDimens.rowSpacing), recordAccessibility = "${RummyPhoneText.recordTitle} $recordText",
+            )
             val storeNotice = GamesRummyLobbyPlan.storeNotice(rummy.notice, warnings)
             if (storeNotice != null) {
                 InlineNotice(storeNotice, Modifier.padding(top = AingDimens.rowSpacing), NoticeKind.Warning)

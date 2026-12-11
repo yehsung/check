@@ -358,12 +358,23 @@ struct MeGachaExchangeSheet: View {
         .background(MobileTheme.background.ignoresSafeArea())
         .presentationDetents([.large])
         .onDisappear { store.exchangeSheetDidDisappear() }
-        .confirmationDialog(confirmTitle, isPresented: confirmingBinding, titleVisibility: .visible, presenting: confirming) { row in
-            Button(MeText.exchangeAction) { store.exchangeShards(for: row.characterID) }
-            Button("취소", role: .cancel) {}
-        } message: { row in
-            if let cost = row.availability.cost, let shards = store.gachaShards {
-                Text(MeText.exchangeConfirmMessage(cost: cost, shards: shards))
+        // 〔B5 · C20〕 조각 교환 확인 = 아래 확인 시트(주 단추). 문구 · 결과 그대로.
+        .sheet(isPresented: confirmingBinding) {
+            if let row = confirming {
+                AingConfirmSheet(
+                    title: confirmTitle,
+                    message: row.availability.cost.flatMap { cost in
+                        store.gachaShards.map { MeText.exchangeConfirmMessage(cost: cost, shards: $0) }
+                    },
+                    confirmTitle: MeText.exchangeAction,
+                    cancelTitle: "취소",
+                    destructive: false,
+                    onConfirm: {
+                        confirming = nil
+                        store.exchangeShards(for: row.characterID)
+                    },
+                    onCancel: { confirming = nil }
+                )
             }
         }
     }

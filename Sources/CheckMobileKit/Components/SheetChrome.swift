@@ -67,12 +67,15 @@ extension SheetHeader where Trailing == EmptyView {
 /// 아니라 시스템 빨강이라 색 뜻 규칙 밖이었다. 시트는 `presentationBackground` 로 카드 색을 불투명하게 깔 수 있어 뒤 화면과 무관하게
 /// dangerTint 위 danger(4.5:1)가 보장된다.
 ///
-/// 버튼 두 개는 세로로 쌓는다(큰 글자에서 가로 두 칸은 글자가 두 줄로 접힌다). 위가 위험한 동작(`.destructive`), 아래가 취소(`.gray`).
+/// 버튼 두 개는 세로로 쌓는다(큰 글자에서 가로 두 칸은 글자가 두 줄로 접힌다). 위가 확인 — 위험하면 `.destructive`, 아니면 주 단추 `.filled`
+/// (〔B5 · C20〕 상점 사기 · 교환 · 공개 바꾸기 · 차단 풀기 · 그룹장 넘기기 길) — 아래가 취소(`.gray`). 읽는 차례도 제목 → 설명 → 확인 → 취소.
+/// 뒤로(아래로 끌기) · 바깥 누름 = 취소(시트가 닫히며 `isPresented` 가 거짓이 된다 — 부르는 쪽 상태 그대로).
 package struct AingConfirmSheet: View {
     private let title: String
     private let message: String?
     private let confirmTitle: String
     private let cancelTitle: String
+    private let destructive: Bool
     private let onConfirm: () -> Void
     private let onCancel: () -> Void
     @State private var measured: CGFloat = 200
@@ -82,6 +85,7 @@ package struct AingConfirmSheet: View {
         message: String? = nil,
         confirmTitle: String,
         cancelTitle: String,
+        destructive: Bool = true,
         onConfirm: @escaping () -> Void,
         onCancel: @escaping () -> Void
     ) {
@@ -89,6 +93,7 @@ package struct AingConfirmSheet: View {
         self.message = message
         self.confirmTitle = confirmTitle
         self.cancelTitle = cancelTitle
+        self.destructive = destructive
         self.onConfirm = onConfirm
         self.onCancel = onCancel
     }
@@ -108,7 +113,7 @@ package struct AingConfirmSheet: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            AingButton(confirmTitle, kind: .destructive, fillsWidth: true, action: onConfirm)
+            AingButton(confirmTitle, kind: destructive ? .destructive : .filled, fillsWidth: true, action: onConfirm)
                 .padding(.top, MobileTheme.space1)
             AingButton(cancelTitle, kind: .gray, fillsWidth: true, action: onCancel)
         }

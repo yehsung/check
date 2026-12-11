@@ -520,32 +520,54 @@ struct GroupSettingsView: View {
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.bottom, 24)
         }
-        .alert(leaveTitle(card), isPresented: $showsLeave) {
-            leaveActions(card)
-        } message: {
-            Text(leaveMessage(card))
+        // 〔B5 · C20〕 확인 넷 = 아래 확인 시트(안드로이드와 같은 한 벌). 고르는 것 · 결과 · 문구 그대로 — 창만 바뀐다.
+        .sheet(isPresented: $showsLeave) {
+            let leave = leaveConfirm(card)
+            AingConfirmSheet(
+                title: leaveTitle(card), message: leaveMessage(card), confirmTitle: leave.title, cancelTitle: GroupsText.cancel,
+                destructive: leave.destructive,
+                onConfirm: {
+                    showsLeave = false
+                    leave.action()
+                },
+                onCancel: { showsLeave = false }
+            )
         }
-        .alert(GroupsText.photoRemoveTitle, isPresented: $showsRemovePhoto) {
-            Button(GroupsText.photoRemove, role: .destructive) { Task { await groups.removeGroupPhoto(groupID) } }
-            Button(GroupsText.cancel, role: .cancel) {}
-        } message: {
-            Text(GroupsText.photoRemoveBody)
+        .sheet(isPresented: $showsRemovePhoto) {
+            AingConfirmSheet(
+                title: GroupsText.photoRemoveTitle, message: GroupsText.photoRemoveBody, confirmTitle: GroupsText.photoRemove,
+                cancelTitle: GroupsText.cancel,
+                onConfirm: {
+                    showsRemovePhoto = false
+                    Task { await groups.removeGroupPhoto(groupID) }
+                },
+                onCancel: { showsRemovePhoto = false }
+            )
         }
-        .alert(GroupsText.disbandTitle(card.name), isPresented: $showsDisband) {
-            Button(GroupsText.disbandButton, role: .destructive) {
-                Task { if await groups.disband(groupID) { router.popToRoot(router.selectedTab) } }
-            }
-            Button(GroupsText.cancel, role: .cancel) {}
-        } message: {
-            Text(GroupsText.disbandBody)
+        .sheet(isPresented: $showsDisband) {
+            AingConfirmSheet(
+                title: GroupsText.disbandTitle(card.name), message: GroupsText.disbandBody, confirmTitle: GroupsText.disbandButton,
+                cancelTitle: GroupsText.cancel,
+                onConfirm: {
+                    showsDisband = false
+                    Task { if await groups.disband(groupID) { router.popToRoot(router.selectedTab) } }
+                },
+                onCancel: { showsDisband = false }
+            )
         }
-        .alert(card.isPublic ? GroupsText.makePrivateTitle : GroupsText.makePublicTitle, isPresented: $showsVisibility) {
-            Button(card.isPublic ? GroupsText.makePrivate : GroupsText.makePublic) {
-                Task { await groups.setVisibility(groupID, isPublic: !card.isPublic) }
-            }
-            Button(GroupsText.cancel, role: .cancel) {}
-        } message: {
-            Text(card.isPublic ? GroupsText.makePrivateBody : GroupsText.makePublicBody)
+        .sheet(isPresented: $showsVisibility) {
+            AingConfirmSheet(
+                title: card.isPublic ? GroupsText.makePrivateTitle : GroupsText.makePublicTitle,
+                message: card.isPublic ? GroupsText.makePrivateBody : GroupsText.makePublicBody,
+                confirmTitle: card.isPublic ? GroupsText.makePrivate : GroupsText.makePublic,
+                cancelTitle: GroupsText.cancel,
+                destructive: false,
+                onConfirm: {
+                    showsVisibility = false
+                    Task { await groups.setVisibility(groupID, isPublic: !card.isPublic) }
+                },
+                onCancel: { showsVisibility = false }
+            )
         }
     }
 
@@ -680,18 +702,18 @@ struct GroupSettingsView: View {
     }
 
     @ViewBuilder
-    private func leaveActions(_ card: GroupCardState) -> some View {
+    /// 나가기 확인의 단추 하나(글 · 위험한가 · 할 일). 그룹장이 넘겨야 하면 [그룹장 넘기기] = 넘길 사람 고르기(주 단추).
+    private func leaveConfirm(_ card: GroupCardState) -> (title: String, destructive: Bool, action: () -> Void) {
         switch GroupsRules.leaveConfirm(card) {
         case .ownerMustTransfer:
-            Button(GroupsText.transferOwner) {
+            return (GroupsText.transferOwner, false, {
                 router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true), on: router.selectedTab)
-            }
+            })
         case .ownerAlone:
-            Button(GroupsText.ownerAloneButton, role: .destructive) { leave() }
+            return (GroupsText.ownerAloneButton, true, { leave() })
         case .member, .adminManaged:
-            Button(GroupsText.leaveButton, role: .destructive) { leave() }
+            return (GroupsText.leaveButton, true, { leave() })
         }
-        Button(GroupsText.cancel, role: .cancel) {}
     }
 
     private func leave() {
@@ -744,23 +766,32 @@ struct GroupMembersView: View {
         .background(MobileTheme.background.ignoresSafeArea())
         .navigationTitle(GroupsText.membersTitle(card?.memberCount ?? members.count, home?.memberLimit))
         .navigationBarTitleDisplayMode(.inline)
-        .alert(pendingKick.map { GroupsText.kickTitle($0.name) } ?? "", isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } })) {
-            Button(GroupsText.kick, role: .destructive) {
-                guard let member = pendingKick else { return }
-                Task { await groups.memberAction(groupID, userID: member.id, .kick) }
+        // 〔B5 · C20〕 내보내기 · 그룹장 넘기기 확인 = 아래 확인 시트(둘 다 위험 — 안드로이드와 같음). 문구 · 결과 그대로.
+        .sheet(isPresented: Binding(get: { pendingKick != nil }, set: { if !$0 { pendingKick = nil } })) {
+            if let member = pendingKick {
+                AingConfirmSheet(
+                    title: GroupsText.kickTitle(member.name), message: GroupsText.kickBody(member.name), confirmTitle: GroupsText.kick,
+                    cancelTitle: GroupsText.cancel,
+                    onConfirm: {
+                        pendingKick = nil
+                        Task { await groups.memberAction(groupID, userID: member.id, .kick) }
+                    },
+                    onCancel: { pendingKick = nil }
+                )
             }
-            Button(GroupsText.cancel, role: .cancel) {}
-        } message: {
-            Text(pendingKick.map { GroupsText.kickBody($0.name) } ?? "")
         }
-        .alert(pendingTransfer.map { GroupsText.transferTitle($0.name) } ?? "", isPresented: Binding(get: { pendingTransfer != nil }, set: { if !$0 { pendingTransfer = nil } })) {
-            Button(GroupsText.transferButton) {
-                guard let member = pendingTransfer else { return }
-                Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
+        .sheet(isPresented: Binding(get: { pendingTransfer != nil }, set: { if !$0 { pendingTransfer = nil } })) {
+            if let member = pendingTransfer {
+                AingConfirmSheet(
+                    title: GroupsText.transferTitle(member.name), message: GroupsText.transferBody, confirmTitle: GroupsText.transferButton,
+                    cancelTitle: GroupsText.cancel,
+                    onConfirm: {
+                        pendingTransfer = nil
+                        Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
+                    },
+                    onCancel: { pendingTransfer = nil }
+                )
             }
-            Button(GroupsText.cancel, role: .cancel) {}
-        } message: {
-            Text(GroupsText.transferBody)
         }
         .sheet(item: $profile) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
         .groupToast(groups)

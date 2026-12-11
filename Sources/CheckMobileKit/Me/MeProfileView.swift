@@ -105,13 +105,17 @@ struct MeProfileView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.profileDidAppear() }
         .onDisappear { store.profileDidDisappear() }
-        .confirmationDialog(AvatarRemovalText.action, isPresented: $confirmingAvatarRemoval, titleVisibility: .visible) {
-            Button(AvatarRemovalText.confirm, role: .destructive) {
-                Task { await store.removeAvatar() }
-            }
-            Button(AvatarRemovalText.cancel, role: .cancel) {}
-        } message: {
-            Text(AvatarRemovalText.confirmDetail)
+        // 〔B5 · C20〕 사진 지우기 확인 = 아래 확인 시트(위험). 문구 · 결과 그대로.
+        .sheet(isPresented: $confirmingAvatarRemoval) {
+            AingConfirmSheet(
+                title: AvatarRemovalText.action, message: AvatarRemovalText.confirmDetail, confirmTitle: AvatarRemovalText.confirm,
+                cancelTitle: AvatarRemovalText.cancel,
+                onConfirm: {
+                    confirmingAvatarRemoval = false
+                    Task { await store.removeAvatar() }
+                },
+                onCancel: { confirmingAvatarRemoval = false }
+            )
         }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }

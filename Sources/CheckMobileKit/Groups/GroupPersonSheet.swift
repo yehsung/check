@@ -107,6 +107,8 @@ struct GroupPersonSheet: View {
                 message: BlockReportText.unblockConfirmMessage,
                 confirmTitle: BlockReportText.unblockConfirm,
                 cancelTitle: BlockReportText.blockCancel,
+                // 〔B5〕 차단 풀기는 위험한 일이 아니다 — 주 단추(안드로이드와 같음).
+                destructive: false,
                 onConfirm: {
                     confirmsUnblock = false
                     triedUnblock = true

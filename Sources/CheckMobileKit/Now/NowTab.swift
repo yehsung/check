@@ -444,14 +444,30 @@ struct NowStatusSection: View {
                     }
                 }
                 .nowStageRow()
-            }
-            .confirmationDialog(NowText.workStopConfirmTitle, isPresented: $isConfirmingStop, titleVisibility: .visible) {
-                Button(NowText.workStop, role: .destructive) {
-                    Task { await store.clockOut() }
+                #if DEBUG
+                .task {
+                    // 데모 스크린샷 전용(`-AingCheckDemoConfirm stop`): 근무 종료 확인 시트(B5)를 연다. 출시 빌드엔 없다.
+                    let args = ProcessInfo.processInfo.arguments
+                    guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoConfirm"),
+                          args.indices.contains(index + 1), args[index + 1] == "stop" else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    if store.showsWorkControl { isConfirmingStop = true }
                 }
-                Button(NowText.close, role: .cancel) {}
-            } message: {
-                Text(NowText.workStopConfirmMessage(origin: store.myWorkOrigin))
+                #endif
+            }
+            // 〔B5 · C20〕 근무 종료 확인 = 아래 확인 시트(안드로이드와 같은 한 벌). 문구 · 결과 그대로.
+            .sheet(isPresented: $isConfirmingStop) {
+                AingConfirmSheet(
+                    title: NowText.workStopConfirmTitle,
+                    message: NowText.workStopConfirmMessage(origin: store.myWorkOrigin),
+                    confirmTitle: NowText.workStop,
+                    cancelTitle: NowText.close,
+                    onConfirm: {
+                        isConfirmingStop = false
+                        Task { await store.clockOut() }
+                    },
+                    onCancel: { isConfirmingStop = false }
+                )
             }
         }
     }

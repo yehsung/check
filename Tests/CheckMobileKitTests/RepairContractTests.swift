@@ -84,8 +84,10 @@ struct RepairContractTests {
         #expect(!match.contains(".alert("), "기권 확인이 다시 시스템 알림창이다")
         let chrome = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/SheetChrome.swift")
         #expect(chrome.contains("presentationBackground(MobileTheme.surface)"), "확인 시트 바탕이 불투명하지 않다")
-        #expect(chrome.contains("kind: .destructive") && chrome.contains("kind: .gray"),
-                "확인 시트 버튼이 앱 토큰(dangerTint 위 danger)이 아니다")
+        // 〔B5〕 확인 단추는 위험하면 `.destructive`(기본 — 기권 · 삭제), 아니면 주 단추. 취소는 `.gray`.
+        #expect(chrome.contains("kind: destructive ? .destructive : .filled") && chrome.contains("destructive: Bool = true")
+                && chrome.contains("kind: .gray"), "확인 시트 버튼이 앱 토큰(dangerTint 위 danger)이 아니다")
+        #expect(!match.contains("destructive: false"), "기권 확인이 위험 단추가 아니다")
         // dangerTint 위 danger 는 4.5:1(시스템 빨강 대신 쓰는 이유).
         let lightBack = MobileThemePalette.dangerTint.light.composited(over: MobileThemePalette.surface.light)
         let darkBack = MobileThemePalette.dangerTint.dark.composited(over: MobileThemePalette.surface.dark)

@@ -209,13 +209,22 @@ struct MeShopView: View {
         .sheet(isPresented: $showsGachaOdds) { MeGachaOddsSheet(store: store) }
         .sheet(isPresented: $showsGachaExchange) { MeGachaExchangeSheet(store: store) }
         .gachaMachineCover(store: store, isPresented: $showsGachaMachine)
-        .confirmationDialog(confirmTitle, isPresented: $confirming, titleVisibility: .visible) {
-            Button(MeText.buyAction) { store.confirmPurchase() }
-            Button("취소", role: .cancel) {}
-        } message: {
-            if let price = store.shopSelectionPrice, let balance = store.rubyBalance {
-                Text(MeText.purchaseConfirmMessage(price: price, balance: balance))
-            }
+        // 〔B5 · C20〕 사기 확인 = 아래 확인 시트(주 단추 — 위험한 일이 아니다). 문구 · 결과 그대로.
+        .sheet(isPresented: $confirming) {
+            AingConfirmSheet(
+                title: confirmTitle,
+                message: store.shopSelectionPrice.flatMap { price in
+                    store.rubyBalance.map { MeText.purchaseConfirmMessage(price: price, balance: $0) }
+                },
+                confirmTitle: MeText.buyAction,
+                cancelTitle: "취소",
+                destructive: false,
+                onConfirm: {
+                    confirming = false
+                    store.confirmPurchase()
+                },
+                onCancel: { confirming = false }
+            )
         }
     }
 

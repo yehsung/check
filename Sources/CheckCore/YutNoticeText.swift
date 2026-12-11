@@ -44,6 +44,45 @@ package nonisolated enum YutNoticeText {
     package static func piecesOut(_ n: Int, of total: Int) -> String { "\(n)/\(total) 남" }
     package static func secondsLeft(_ s: Int) -> String { "\(s)초" }
 
+    // MARK: 새 판(1.0.26 · 디자인 확정 #d_GyLV4nDDYMBE ③ ~ ⑥)
+
+    /// 결과는 배(X 없는 평평한 면)가 위인 가락 수로 센다 — 결과 밑 작은 줄.
+    package static func throwDetail(_ t: YutThrow) -> String {
+        switch t {
+        case .backDo: return "빽 가락만 배 · 한 칸 뒤로 가요"
+        case .do_: return "배 한 개 · 한 칸 가요"
+        case .gae: return "배 두 개 · 두 칸 가요"
+        case .geol: return "배 세 개 · 세 칸 가요"
+        case .yut: return "배 네 개 · 네 칸 가요"
+        case .mo: return "모두 등 · 다섯 칸 가요"
+        }
+    }
+    package static func stepsWord(_ t: YutThrow) -> String {
+        switch t {
+        case .backDo: return "한 칸 뒤로"
+        case .do_: return "한 칸"
+        case .gae: return "두 칸"
+        case .geol: return "세 칸"
+        case .yut: return "네 칸"
+        case .mo: return "다섯 칸"
+        }
+    }
+    package static let throwing = "던지는 중…"
+    package static let lastThrowLabel = "던진 결과"
+    package static func pickPiece(_ t: YutThrow) -> String { "\(t.name)! 빛나는 말을 눌러 \(stepsWord(t)) 가요" }
+    package static let confirmMove = "도착 고리나 말을 한 번 더 누르면 가요"
+    package static let stacked = "내 말끼리 업혔어요 · 이제 둘이 함께 가요"
+    package static let stackedBubble = "업었다!"
+    package static let captureBanner = "잡았다!"
+    package static let captureBannerSub = "한 번 더 던져요"
+    package static let canCapture = "잡을 수 있어요"
+    package static let myTurnTag = "내 차례"
+    package static let turnTag = "차례"
+    package static let stackTag = "업힘"
+    /// 결과 덮개 까닭 줄.
+    package static func finishReason(won: Bool) -> String { won ? "말 넷을 먼저 다 냈어요" : "상대가 먼저 말 넷을 다 냈어요" }
+    package static func seatCounts(home: Int, board: Int, out: Int) -> String { "기다림 \(home) · 판 위 \(board) · 남 \(out)" }
+
     // 상태값 → 한 줄(진단 어휘 없이)
     package static let checkConnection = "연결을 확인해 주세요"
     package static let updateRequired = "새 버전으로 업데이트하면 할 수 있어요"

@@ -4,7 +4,7 @@ import CheckCore
 
 // MARK: - 아잉 줄다리기 창(내부 이름 tug) — tug/SPEC.md §3
 //
-// 윷 창(`CheckYutWindow.swift`)의 틀: 지연 생성 · 멱등 `show()` · 닫아도 파괴 안 함 · 고정 크기 · darkAqua · 첫 클릭을 받는 호스팅 뷰.
+// 윷 창(`CheckYutWindow.swift`)의 틀: 지연 생성 · 멱등 `show()` · 닫아도 파괴 안 함 · 고정 크기 · 시스템 모드 · 첫 클릭을 받는 호스팅 뷰.
 // 닫기 ≠ 기권 — 서버 판은 그대로 흐르고 보고도 간다(스토어 `windowDidClose`). 가림(occlusion)을 스토어에 알린다(폴링 · 준비 문).
 // 스페이스는 이 창이 키 창일 때만 줄을 당긴다 — 뷰의 `onKeyPress` 가 받고, 키 반복(누르고 있기)은 거른다.
 
@@ -66,7 +66,7 @@ final class CheckTugWindowController: NSObject, NSWindowDelegate {
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        // 1.0.26 새 디자인(#d_GyLV4nDDYMBE)은 맥 어두운 · 밝은 두 벌 — 창은 시스템 모드를 따른다(구성은 같고 색만 다르다 · #r_HxsSbcUerv2o).
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.alphaValue = CheckPanelVisibility.panelAlpha
         return window

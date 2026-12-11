@@ -6,27 +6,50 @@ import CheckCore
 // '영차' 원 · 당기기 단추) · 결과. 판 화면은 스토어 `snapshot(at:)` 한 장만 그린다(TimelineView). 문구는 코어 `TugNoticeText` 한 곳.
 // 대표 결정 #d_xuZ8pQuBpRUh 의 초안 그림(줄 · 리본 · 내 선 · 상대 선 · 영차 원 · 큰 단추) 그대로. '생존' · 다리 무대 연출 없음.
 
+/// 색 — 두 모드는 색만 다르고 구성은 같다(대표 #r_HxsSbcUerv2o · 디자인 확정 #d_GyLV4nDDYMBE 맥 어두운 · 밝은). 창은 시스템 모드를 따른다.
 enum TugPalette {
-    static let window = Color(red: 0.12, green: 0.14, blue: 0.19)
-    static let card = Color.white.opacity(0.06)
-    static let ground = Color(red: 0.23, green: 0.25, blue: 0.32)
+    static func dyn(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1, darkAlpha: CGFloat? = nil) -> Color {
+        func ns(_ hex: UInt32, _ a: CGFloat) -> NSColor {
+            NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: a)
+        }
+        return Color(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? ns(dark, darkAlpha ?? alpha) : ns(light, alpha)
+        })
+    }
+
+    static let window = dyn(0xEEEAF7, 0x1A1C26)
+    static let card = dyn(0xFFFFFF, 0xFFFFFF, alpha: 0.72, darkAlpha: 0.06)
+    static let label = dyn(0x241F30, 0xFFFFFF, alpha: 1, darkAlpha: 0.94)
+    static let label2 = dyn(0x241F30, 0xFFFFFF, alpha: 0.62, darkAlpha: 0.6)
+    static let stroke = dyn(0x241F30, 0xFFFFFF, alpha: 0.10, darkAlpha: 0.10)
+    static let sky = dyn(0xF6F3FE, 0x2C2B48)
+    static let track = dyn(0xDCD7EA, 0x3A3C49)
+    static let ground = dyn(0xC9C2DD, 0x3A3C49)
     static let rope = Color(red: 0.85, green: 0.70, blue: 0.48)
-    static let ribbon = Color(red: 1.0, green: 0.36, blue: 0.56)
-    static let myLine = Color(red: 0.44, green: 0.83, blue: 0.64)
-    static let opponentLine = Color(red: 1.0, green: 0.54, blue: 0.54)
-    static let beat = Color(red: 0.62, green: 0.71, blue: 1.0)
-    static let button = Color(red: 0.42, green: 0.55, blue: 1.0)
+    static let ribbon = Color(red: 0.90, green: 0.22, blue: 0.25)
+    static let myLine = dyn(0x5CC79E, 0x6FD4A6)
+    static let myZone = dyn(0x8FDDBF, 0x5CC79E)
+    static let opponentLine = dyn(0xF07C84, 0xFF8A8A)
+    static let opponentZone = dyn(0xF2A6AC, 0xB9676B)
+    static let beat = dyn(0xA996F5, 0xB7A6FF)
+    static let beatFill = dyn(0xE6DEFF, 0x47406E)
+    static let dotMissed = dyn(0xC9C2DD, 0x5A5870)
+    static let dotUpcoming = dyn(0xE2DDF0, 0x34343F)
+    static let button = dyn(0xC6B6FF, 0xC3B2FF)
+    static let buttonInk = dyn(0x2A2244, 0x221C38)
+    static let woodTop = Color(red: 0.66, green: 0.47, blue: 0.29)
+    static let woodBottom = Color(red: 0.49, green: 0.33, blue: 0.20)
     static let me = Color(red: 0.73, green: 0.64, blue: 1.0)
-    static let opponent = Color(red: 1.0, green: 0.79, blue: 0.47)
-    static let highlight = Color(red: 1.0, green: 0.84, blue: 0.45)
+    static let opponent = Color(red: 1.0, green: 0.72, blue: 0.47)
+    static let highlight = dyn(0xB7791F, 0xFFD673)
+    static let eyes = Color(white: 0.15)
 
     static func grade(_ grade: TugRules.Grade?) -> Color {
         switch grade {
-        case .great: return myLine
-        case .good: return beat
-        case .ok: return highlight
-        case .slip, .miss: return opponentLine
-        case nil: return .white
+        case .great: return dyn(0x2FA97A, 0x6BD6A8)
+        case .good, .ok: return dyn(0xE07A3E, 0xF0A15E)
+        case .slip, .miss: return dyn(0xD9555D, 0xF08088)
+        case nil: return label
         }
     }
 }
@@ -56,9 +79,10 @@ struct TugPanel: View {
             .padding(TugWindowLayout.padding)
         }
         .frame(width: TugWindowLayout.contentSize.width, height: TugWindowLayout.contentSize.height)
-        .foregroundStyle(Color.white)
-        .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
+        .foregroundStyle(TugPalette.label)
+        .onAppear {
+            if let url = store.host?.service.projectURL { GamesYutTugArt.shared.refreshIfNeeded(projectURL: url, isDemo: false) }
+        }
     }
 
     private var header: some View {
@@ -67,7 +91,7 @@ struct TugPanel: View {
             Text(TugNoticeText.title).font(.system(size: 20, weight: .bold, design: .rounded))
             Text(TugNoticeText.oneOnOne).font(.system(size: 12, weight: .semibold))
                 .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(Capsule().fill(Color.white.opacity(0.12)))
+                .background(Capsule().fill(TugPalette.stroke))
             Spacer()
             if let notice = store.notice {
                 Text(notice).font(.system(size: 13, weight: .medium)).foregroundStyle(TugPalette.highlight).lineLimit(1)
@@ -159,7 +183,7 @@ struct TugLobbyView: View {
                                     Text(person.name).lineLimit(1)
                                     if let tag = tag(for: person) {
                                         Text(tag).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
-                                            .background(Capsule().fill(Color.white.opacity(0.1)))
+                                            .background(Capsule().fill(TugPalette.stroke))
                                     }
                                     Spacer()
                                     Button(TugNoticeText.challenge) { Task { await store.challenge(userID: person.id) } }
@@ -224,7 +248,10 @@ struct TugLobbyView: View {
     }
 }
 
-// MARK: - 판
+// MARK: - 판(새 디자인 12-11 — 대표 확정 #d_GyLV4nDDYMBE ⑦ ⑧ · 세 판 두 판 #d_kH9fVK4xqz7l)
+// 위에서부터: 점수 줄(나 ●○ · 세 판 중 n판 · 남은 시간 · 상대 ○○) → 위 막대(빨간 점 = 리본 자리) → 판(하늘 · '영차' 원 · 머리 위 힘 글 ·
+// 끝에서 끝까지 밧줄 · 양 끝 아잉이 · 원목 마루 세 선) → 박자 점 줄 → [기권] · 큰 [당기기 (스페이스)]. 판 사이 쉼 = 판 위 '1 : 0' + 3초 세기.
+// 배치 계산 · 그림은 폰과 같은 한 벌(CheckCore `GamesTugLayout` · `GamesYutTugArt`). 그림이 없으면 벡터.
 
 struct TugMatchView: View {
     @Bindable var store: TugStore
@@ -232,61 +259,60 @@ struct TugMatchView: View {
 
     var body: some View {
         let match = store.match
-        VStack(spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(TugNoticeText.me).font(.system(size: 17, weight: .bold))
-                    Text(TugNoticeText.pullCount(shot.myPower)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(timerText).font(.system(size: 20, weight: .bold).monospacedDigit()).foregroundStyle(TugPalette.beat)
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(match?.opponentName ?? TugNoticeText.someone).font(.system(size: 17, weight: .bold)).lineLimit(1)
-                    Text(TugNoticeText.pullCount(shot.opponentPower)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                }
-            }
+        let art = GamesYutTugArt.shared.sprites()
+        VStack(spacing: 10) {
+            TugScoreRow(shot: shot, opponentName: match?.opponentName ?? TugNoticeText.someone)
+            TugTopBar(position: shot.position)
             ZStack {
-                TugField(position: shot.position)
-                if shot.screen == .playing || shot.screen == .countdown {
-                    TugBeatCircle(closeness: shot.beatCloseness, grade: shot.lastGrade,
-                                  live: shot.screen == .playing && !shot.waitingForResult)
-                        .offset(y: -118)
-                }
+                TugField(shot: shot, art: art)
                 overlay
             }
-            .frame(height: 340)
+            .frame(height: 262)
+            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(TugPalette.stroke))
+            if shot.screen != .finished {
+                TugBeatDotsRow(grades: shot.beatGrades)
+            }
+            Spacer(minLength: 0)
             HStack(spacing: 12) {
                 if shot.screen != .finished {
-                    Button(TugNoticeText.resign) { Task { await store.resign() } }
-                        .disabled(match?.isFinished != false)
+                    Button { Task { await store.resign() } } label: {
+                        Text(TugNoticeText.resign)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(TugPalette.label2)
+                            .padding(.horizontal, 16).padding(.vertical, 7)
+                            .overlay(Capsule().strokeBorder(TugPalette.stroke, lineWidth: 1.2))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(match?.isFinished != false)
+                } else {
+                    Color.clear.frame(width: 60, height: 1)
+                }
+                Spacer()
+                if shot.screen != .finished {
+                    Button {
+                        store.press()
+                    } label: {
+                        Text("\(TugNoticeText.pull) (\(TugNoticeText.pullHint))")
+                            .font(.system(size: 17, weight: .heavy))
+                            .foregroundStyle(TugPalette.buttonInk)
+                            .frame(width: 320, height: 50)
+                            .background(Capsule().fill(TugPalette.button))
+                            .shadow(color: TugPalette.button.opacity(0.4), radius: 10, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(shot.screen != .playing)
+                    .opacity(shot.screen == .playing && !shot.waitingForResult ? 1 : 0.5)
                 }
                 Spacer()
                 if store.connectionTrouble {
                     Text(TugNoticeText.connectionTrouble).font(.caption).foregroundStyle(TugPalette.highlight)
+                } else {
+                    Color.clear.frame(width: 60, height: 1)
                 }
-                Spacer()
-                Button {
-                    store.press()
-                } label: {
-                    Text("\(TugNoticeText.pull) (\(TugNoticeText.pullHint))")
-                        .font(.system(size: 17, weight: .bold))
-                        .frame(width: 220, height: 48)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(TugPalette.button))
-                }
-                .buttonStyle(.plain)
-                .disabled(shot.screen != .playing)
-                .opacity(shot.screen == .playing ? 1 : 0.45)
-                Spacer()
-                Color.clear.frame(width: 60, height: 1)
             }
+            .frame(height: 50)
         }
-    }
-
-    private var timerText: String {
-        if shot.screen == .finished { return "0:00" }
-        if let left = shot.remainingSeconds { return "0:" + String(format: "%02d", left) }
-        return "0:\(TugRules.durationMs / 1000)"
     }
 
     @ViewBuilder
@@ -295,15 +321,9 @@ struct TugMatchView: View {
         case .waiting:
             banner(TugNoticeText.waitingReady, sub: store.match?.otherDevice == true ? TugNoticeText.otherDevice : nil)
         case .countdown:
-            let n = Int((shot.countdown ?? 0).rounded(.up))
-            Text(n > 0 ? "\(n)" : TugNoticeText.go)
-                .font(.system(size: 72, weight: .heavy, design: .rounded))
-                .shadow(radius: 8)
-                .offset(y: -40)   // 줄 · 리본 위에 겹치지 않게
+            TugCountdownBadge(shot: shot)
         case .playing:
-            if shot.waitingForResult {
-                banner(TugNoticeText.judging, sub: nil)
-            }
+            if shot.waitingForResult { banner(TugNoticeText.judging, sub: nil) }
         case .finished:
             TugResultCard(store: store)
         case .lobby:
@@ -313,65 +333,232 @@ struct TugMatchView: View {
 
     private func banner(_ title: String, sub: String?) -> some View {
         VStack(spacing: 6) {
-            Text(title).font(.system(size: 22, weight: .bold))
-            if let sub { Text(sub).font(.callout).foregroundStyle(.secondary) }
+            Text(title).font(.system(size: 20, weight: .bold)).foregroundStyle(.white)
+            if let sub { Text(sub).font(.callout).foregroundStyle(.white.opacity(0.75)) }
         }
-        .padding(.horizontal, 22).padding(.vertical, 14)
+        .padding(.horizontal, 22).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.black.opacity(0.55)))
+        .offset(y: -50)
     }
 }
 
-/// 줄 · 리본 · 두 선 · 두 아잉이. 리본은 가운데에서 `position` 칸만큼 **내 쪽(왼쪽)** 으로 간다.
-struct TugField: View {
+/// 나 ●○ │ 세 판 중 n판 · 0:12 │ 상대 ○○ (점 = 이긴 판).
+struct TugScoreRow: View {
+    let shot: TugSnapshot
+    let opponentName: String
+
+    var body: some View {
+        HStack(alignment: .center) {
+            side(name: TugNoticeText.me, wins: shot.myRoundWins, leading: true)
+            Spacer()
+            VStack(spacing: 1) {
+                Text(TugNoticeText.roundOf(shot.roundNo, rounds: shot.rounds))
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(TugPalette.label2)
+                Text(timerText).font(.system(size: 26, weight: .bold).monospacedDigit())
+            }
+            Spacer()
+            side(name: opponentName, wins: shot.opponentRoundWins, leading: false)
+        }
+    }
+
+    private var timerText: String {
+        if shot.screen == .finished { return "0:00" }
+        if let left = shot.remainingSeconds { return "0:" + String(format: "%02d", max(0, left)) }
+        return "0:\(TugRules.durationMs / 1000)"
+    }
+
+    private func side(name: String, wins: Int, leading: Bool) -> some View {
+        VStack(alignment: leading ? .leading : .trailing, spacing: 5) {
+            Text(name).font(.system(size: 15, weight: .bold)).lineLimit(1)
+            if shot.rounds > 1 {
+                HStack(spacing: 5) {
+                    ForEach(0..<(shot.rounds / 2 + 1), id: \.self) { i in
+                        Circle().strokeBorder(TugPalette.beat, lineWidth: 1.5)
+                            .background(Circle().fill(i < wins ? TugPalette.beat : .clear))
+                            .frame(width: 11, height: 11)
+                    }
+                }
+            }
+        }
+        .frame(width: 180, alignment: leading ? .leading : .trailing)
+    }
+}
+
+/// 위 막대 — 양 끝 띠(내 선 너머 초록 · 상대 선 너머 빨강) · 가운데 눈금 · 빨간 점(리본 자리) · 아래 한 줄.
+struct TugTopBar: View {
     let position: Int
 
     var body: some View {
+        VStack(spacing: 5) {
+            GeometryReader { geo in
+                let bar = GamesTugBarLayout(width: geo.size.width)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(TugPalette.track).frame(height: 6)
+                    Capsule().fill(TugPalette.myZone).frame(width: bar.zoneWidth, height: 6)
+                    Capsule().fill(TugPalette.opponentZone).frame(width: bar.zoneWidth, height: 6).offset(x: geo.size.width - bar.zoneWidth)
+                    Rectangle().fill(TugPalette.label2).frame(width: 1.5, height: 14).offset(x: geo.size.width / 2 - 0.75)
+                    Circle().fill(TugPalette.ribbon)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2.5))
+                        .frame(width: 18, height: 18)
+                        .offset(x: bar.dotX(position) - 9)
+                        .animation(.easeOut(duration: 0.25), value: position)
+                }
+                .frame(height: 18)
+            }
+            .frame(height: 18)
+            Text(TugNoticeText.ribbonHint).font(.system(size: 11)).foregroundStyle(TugPalette.label2)
+        }
+    }
+}
+
+/// 박자 점 12개 + '박자 맞춤 n/k'.
+struct TugBeatDotsRow: View {
+    let grades: [TugRules.Grade]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(Array(GamesTugBeatDots.dots(grades).enumerated()), id: \.offset) { _, dot in
+                Circle()
+                    .fill(dot == .hit ? TugPalette.beat : (dot == .missed ? TugPalette.dotMissed : TugPalette.dotUpcoming))
+                    .frame(width: 11, height: 11)
+            }
+            Spacer()
+            Text(TugNoticeText.beatsHit(GamesTugBeatDots.hitCount(grades), of: grades.count))
+                .font(.system(size: 12).monospacedDigit()).foregroundStyle(TugPalette.label2)
+        }
+    }
+}
+
+/// 하늘 · '영차' 원 · 머리 위 힘 글 · 밧줄 · 리본 · 양 끝 아잉이 · 원목 마루 세 선(폰과 같은 배치 — 맥은 아잉이가 더 크다).
+struct TugField: View {
+    let shot: TugSnapshot
+    let art: GamesYutTugSprites
+
+    var body: some View {
         GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            let centerX = w / 2
-            let unit = (w * 0.32) / CGFloat(TugRules.line)
-            let groundY = h * 0.68
-            let ropeY = groundY - 34
-            let ribbonX = centerX - CGFloat(position) * unit
-            let lean = CGFloat(position) / CGFloat(TugRules.line)
-            ZStack {
-                RoundedRectangle(cornerRadius: 4).fill(TugPalette.ground)
-                    .frame(width: w - 8, height: 8).position(x: centerX, y: groundY)
-                line(x: centerX - CGFloat(TugRules.line) * unit, color: TugPalette.myLine, label: TugNoticeText.myLine, y: groundY)
-                line(x: centerX + CGFloat(TugRules.line) * unit, color: TugPalette.opponentLine, label: TugNoticeText.opponentLine,
-                     y: groundY)
-                Path { p in
-                    p.move(to: CGPoint(x: 76, y: ropeY))
-                    p.addQuadCurve(to: CGPoint(x: w - 76, y: ropeY), control: CGPoint(x: centerX, y: ropeY + 10))
+            let layout = GamesTugLayout(width: geo.size.width, height: geo.size.height, figureRatio: 0.44)
+            let position = shot.position
+            ZStack(alignment: .topLeading) {
+                TugPalette.sky
+                floor(layout)
+                if shot.screen == .playing || (shot.screen == .countdown && !shot.isRoundBreak) {
+                    TugBeatCircle(closeness: shot.beatCloseness, grade: shot.lastGrade, live: shot.screen == .playing && !shot.waitingForResult)
+                        .position(x: layout.centerX, y: layout.height * 0.17)
                 }
-                .stroke(TugPalette.rope, style: StrokeStyle(lineWidth: 9, lineCap: .round))
-                Path { p in
-                    p.move(to: CGPoint(x: centerX, y: ropeY - 30))
-                    p.addLine(to: CGPoint(x: centerX, y: groundY))
-                }
-                .stroke(Color.white.opacity(0.3), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                RoundedRectangle(cornerRadius: 3).fill(TugPalette.ribbon)
-                    .frame(width: 16, height: 32)
-                    .position(x: ribbonX, y: ropeY + 4)
+                if shot.screen == .playing {
+                    Group {
+                        powerLabel(shot.myLastLabel, grade: shot.lastGrade)
+                            .position(x: max(40, layout.myFigureX(position)), y: max(16, layout.labelY))
+                        powerLabel(shot.opponentLastLabel, grade: shot.opponentLastGrade)
+                            .position(x: min(layout.width - 40, layout.opponentFigureX(position)), y: max(16, layout.labelY))
+                    }
                     .animation(.easeOut(duration: 0.25), value: position)
-                TugAingFigure(color: TugPalette.me, size: 76, lean: -0.25 - max(0, lean) * 0.2)
-                    .position(x: 44, y: ropeY - 4)
-                TugAingFigure(color: TugPalette.opponent, size: 76, lean: 0.25 + max(0, -lean) * 0.2)
-                    .position(x: w - 44, y: ropeY - 4)
+                }
+                Group {
+                    rope(layout, position: position)
+                    ribbon(layout, position: position)
+                    figure(art[.tugMe], color: TugPalette.me, size: layout.figure, lean: -1)
+                        .position(x: layout.myFigureX(position), y: layout.ropeY - layout.figure * 0.05)
+                    figure(art[.tugBot], color: TugPalette.opponent, size: layout.figure, lean: 1)
+                        .position(x: layout.opponentFigureX(position), y: layout.ropeY - layout.figure * 0.05)
+                }
+                .animation(.easeOut(duration: 0.25), value: position)
             }
         }
     }
 
-    private func line(x: CGFloat, color: Color, label: String, y: CGFloat) -> some View {
-        ZStack {
-            Rectangle().fill(color).frame(width: 6, height: 80).position(x: x, y: y - 30)
-            Text(label).font(.caption).foregroundStyle(color).position(x: x, y: y + 18)
+    private func floor(_ layout: GamesTugLayout) -> some View {
+        let height = layout.height - layout.floorTop
+        return ZStack(alignment: .top) {
+            if let wood = art[.tugFloor] {
+                wood.image.resizable().aspectRatio(contentMode: .fill).frame(width: layout.width, height: height).clipped()
+            } else {
+                LinearGradient(colors: [TugPalette.woodTop, TugPalette.woodBottom], startPoint: .top, endPoint: .bottom)
+            }
+            line(x: layout.myLineX, color: TugPalette.myZone, label: TugNoticeText.myLine, height: height)
+            line(x: layout.centerX, color: .white.opacity(0.85), label: TugNoticeText.center, height: height)
+            line(x: layout.opponentLineX, color: TugPalette.opponentLine, label: TugNoticeText.opponentLine, height: height)
+        }
+        .frame(width: layout.width, height: height)
+        .offset(y: layout.floorTop)
+    }
+
+    private func line(x: CGFloat, color: Color, label: String, height: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            Rectangle().fill(color).frame(width: 3, height: height * 0.62)
+            Text(label).font(.system(size: 11, weight: .bold)).foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+        }
+        .padding(.top, height * 0.08)
+        .position(x: x, y: height * 0.5)
+    }
+
+    private func rope(_ layout: GamesTugLayout, position: Int) -> some View {
+        let width = layout.width + CGFloat(TugRules.line) * layout.unit * 2
+        return Group {
+            if let rope = art[.tugRope] {
+                rope.image.resizable(resizingMode: .tile).frame(width: width, height: 13)
+            } else {
+                Capsule().fill(TugPalette.rope).frame(width: width, height: 9)
+            }
+        }
+        .position(x: layout.centerX - layout.shift(position), y: layout.ropeY)
+    }
+
+    private func ribbon(_ layout: GamesTugLayout, position: Int) -> some View {
+        Group {
+            if let ribbon = art[.tugRibbon] {
+                ribbon.image.resizable().aspectRatio(contentMode: .fit).frame(width: 40, height: 40)
+            } else {
+                RoundedRectangle(cornerRadius: 3).fill(TugPalette.ribbon).frame(width: 16, height: 30)
+            }
+        }
+        .position(x: layout.ribbonX(position), y: layout.ropeY + 12)
+    }
+
+    @ViewBuilder
+    private func figure(_ sprite: GamesYutTugSprite?, color: Color, size: CGFloat, lean: CGFloat) -> some View {
+        if let sprite {
+            sprite.image.resizable().aspectRatio(contentMode: .fit).frame(width: size, height: size)
+        } else {
+            TugAingFigure(color: color, size: size * 0.8, lean: lean * 0.3)
+        }
+    }
+
+    @ViewBuilder
+    private func powerLabel(_ text: String?, grade: TugRules.Grade?) -> some View {
+        if let text {
+            Text(text).font(.system(size: 15, weight: .heavy)).foregroundStyle(TugPalette.grade(grade))
+                .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
         }
     }
 }
 
-/// '영차' 원 — 박자 정각에 가까울수록 커지고 밝아진다. 끝난 박자의 이름표를 가운데에 쓴다.
+/// 카운트다운 · 판 사이 쉼(1 : 0 · 이번 판 결과 · n판째 · 남은 초).
+struct TugCountdownBadge: View {
+    let shot: TugSnapshot
+
+    var body: some View {
+        let n = Int((shot.countdown ?? 0).rounded(.up))
+        VStack(spacing: 5) {
+            if shot.isRoundBreak {
+                Text(TugNoticeText.roundScore(my: shot.myRoundWins, opponent: shot.opponentRoundWins))
+                    .font(.system(size: 40, weight: .heavy).monospacedDigit())
+                Text(TugNoticeText.roundBreakLine(shot.lastRoundOutcome)).font(.system(size: 15, weight: .semibold))
+                Text(TugNoticeText.roundLabel(shot.roundNo) + " · \(min(n, TugRules.countdownMs / 1000))")
+                    .font(.system(size: 12).monospacedDigit())
+                    .opacity(n <= TugRules.countdownMs / 1000 ? 1 : 0)
+            } else {
+                Text(n > 0 ? "\(n)" : TugNoticeText.go).font(.system(size: 56, weight: .heavy, design: .rounded))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 26).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black.opacity(0.55)))
+        .offset(y: -50)
+    }
+}
+
+/// '영차' 원 — 박자 정각에 가까울수록 차오른다. 끝난 박자의 이름표를 가운데에 쓴다.
 struct TugBeatCircle: View {
     let closeness: Double
     let grade: TugRules.Grade?
@@ -379,18 +566,17 @@ struct TugBeatCircle: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(TugPalette.beat, lineWidth: 4).frame(width: 64, height: 64)
-            Circle().fill(TugPalette.beat.opacity(0.2 + 0.5 * closeness))
-                .frame(width: 30 + 34 * closeness, height: 30 + 34 * closeness)
+            Circle().fill(TugPalette.beatFill.opacity(0.55 + 0.45 * closeness))
+            Circle().strokeBorder(TugPalette.beat, lineWidth: 2.5)
             Text(live ? (grade.map(TugNoticeText.gradeText) ?? "영차!") : "영차!")
                 .font(.system(size: 14, weight: .heavy))
-                .foregroundStyle(live ? TugPalette.grade(grade) : .white)
+                .foregroundStyle(live ? TugPalette.grade(grade) : TugPalette.label)
         }
-        .frame(width: 90, height: 90)
+        .frame(width: 62 + 8 * closeness, height: 62 + 8 * closeness)
     }
 }
 
-/// 아잉이 한 마리(초안 그림 그대로 — 동그란 몸 · 눈 둘 · 볼). `lean` 은 −1…1(왼쪽 · 오른쪽으로 기울기).
+/// 아잉이 한 마리(그림이 없을 때 — 동그란 몸 · 눈 둘 · 볼). `lean` 은 −1…1(왼쪽 · 오른쪽으로 기울기).
 struct TugAingFigure: View {
     let color: Color
     let size: CGFloat
@@ -400,8 +586,8 @@ struct TugAingFigure: View {
         ZStack {
             Ellipse().fill(color).frame(width: size * 0.9, height: size)
             HStack(spacing: size * 0.18) {
-                Circle().fill(TugPalette.window).frame(width: size * 0.13)
-                Circle().fill(TugPalette.window).frame(width: size * 0.13)
+                Circle().fill(TugPalette.eyes).frame(width: size * 0.13)
+                Circle().fill(TugPalette.eyes).frame(width: size * 0.13)
             }
             .offset(y: -size * 0.12)
             HStack(spacing: size * 0.36) {
@@ -415,33 +601,39 @@ struct TugAingFigure: View {
     }
 }
 
-/// 결과 카드(판 화면 위).
+/// 결과 카드(판 화면 위) — 제목 · 까닭 · 세 판 점수 · 루비 · 단추.
 struct TugResultCard: View {
     @Bindable var store: TugStore
 
     var body: some View {
         let match = store.match
         let won: Bool? = match?.outcome == .win ? true : (match?.outcome == .loss ? false : nil)
-        VStack(spacing: 10) {
-            Text(title(match?.outcome)).font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(match?.outcome == .win ? TugPalette.highlight : .white)
+        VStack(spacing: 8) {
+            Text(title(match?.outcome)).font(.system(size: 28, weight: .heavy, design: .rounded))
+                .foregroundStyle(match?.outcome == .win ? TugPalette.beat : TugPalette.label)
             if let reason = match?.endReason {
-                Text(TugNoticeText.reasonText(reason, won: won)).font(.callout).foregroundStyle(.secondary)
+                Text(TugNoticeText.reasonText(reason, won: won)).font(.callout).foregroundStyle(TugPalette.label2)
+            }
+            if let match, match.rounds > 1 {
+                Text(TugNoticeText.roundScore(my: match.myRoundWins, opponent: match.opponentRoundWins))
+                    .font(.system(size: 20, weight: .bold).monospacedDigit())
             }
             if let delta = match?.rubyDelta, delta != 0 {
                 Text(TugNoticeText.rubyDelta(delta)).font(.headline.monospacedDigit())
                     .foregroundStyle(delta > 0 ? TugPalette.myLine : TugPalette.opponentLine)
             }
             HStack(spacing: 10) {
-                if match?.isPractice == true {
-                    Button(TugNoticeText.againPractice) { store.startPractice() }.buttonStyle(.borderedProminent).tint(TugPalette.button)
-                }
                 Button(TugNoticeText.backToLobby) { store.backToLobby() }
+                if match?.isPractice == true {
+                    Button(TugNoticeText.againPractice) { store.startPractice() }.buttonStyle(.borderedProminent).tint(TugPalette.beat)
+                }
             }
             .padding(.top, 4)
         }
-        .padding(.horizontal, 30).padding(.vertical, 20)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Color.black.opacity(0.62)))
+        .padding(.horizontal, 34).padding(.vertical, 18)
+        .background(RoundedRectangle(cornerRadius: 18).fill(TugPalette.window.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(TugPalette.stroke))
+        .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
     }
 
     private func title(_ outcome: TugOutcome?) -> String {
@@ -466,10 +658,10 @@ struct TugChoiceRow<Option: Hashable>: View {
                 Button { selection = option } label: {
                     Text(label(option))
                         .font(.system(size: 13, weight: picked ? .bold : .medium))
-                        .foregroundStyle(picked ? Color.white : Color.white.opacity(0.75))
+                        .foregroundStyle(picked ? TugPalette.buttonInk : TugPalette.label2)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
-                        .background(Capsule().fill(picked ? TugPalette.button : Color.white.opacity(0.08)))
+                        .background(Capsule().fill(picked ? TugPalette.button : TugPalette.stroke))
                 }
                 .buttonStyle(.plain)
             }

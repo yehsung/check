@@ -123,6 +123,11 @@ package nonisolated struct TugSnapshot: Equatable, Sendable {
     package var opponentRoundWins: Int = 0
     package var isRoundBreak: Bool = false
     package var lastRoundOutcome: TugOutcome?
+    /// 새 화면(디자인 확정 #d_GyLV4nDDYMBE ⑦) — 끝난 박자들의 내 이름표(박자 점 줄) · 마지막 박자의 힘 글(아잉이 머리 위).
+    package var beatGrades: [TugRules.Grade] = []
+    package var myLastLabel: String?
+    package var opponentLastLabel: String?
+    package var opponentLastGrade: TugRules.Grade?
 }
 
 @MainActor

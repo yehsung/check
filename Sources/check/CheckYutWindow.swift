@@ -5,7 +5,7 @@ import CheckCore
 // MARK: - 아잉 윷놀이 창(내부 이름 yut) — YUT/SPEC.md §4
 //
 // 마작 창(`CheckMahjongWindow.swift`)의 틀을 줄여 옮겼다: 지연 생성 · 멱등 `show()` · 닫아도 파괴 안 함 · 고정 크기 ·
-// darkAqua · 첫 클릭을 받는 호스팅 뷰 · `close()`(프로그램)와 `windowWillClose`(사람) 두 길로 `onClosed(byUser:)` 를 가른다.
+// 시스템 모드 · 첫 클릭을 받는 호스팅 뷰 · `close()`(프로그램)와 `windowWillClose`(사람) 두 길로 `onClosed(byUser:)` 를 가른다.
 // 닫기 ≠ 기권 — 서버 판은 자리 비움이 되고 서버가 대신 둔다(Y-15). 이 컨트롤러는 판에 쓰는 RPC 를 모른다.
 
 enum YutWindowLayout {
@@ -67,7 +67,7 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
-        window.appearance = NSAppearance(named: .darkAqua)
+        // 1.0.26 새 디자인(#d_GyLV4nDDYMBE)은 맥 어두운 · 밝은 두 벌 — 창은 시스템 모드를 따른다(구성은 같고 색만 다르다 · #r_HxsSbcUerv2o).
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.alphaValue = CheckPanelVisibility.panelAlpha
         return window

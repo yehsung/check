@@ -57,21 +57,22 @@ private func trrStore(userID: String = "00000000-0000-4000-8000-000000000002") -
 }
 
 @MainActor
-private func trrBitmap(_ store: TugStore, shot: TugSnapshot? = nil) throws -> NSBitmapImageRep {
-    guard let bitmap = CheckRenderSettle.bitmap(TugPanel(store: store, fixedSnapshot: shot, clipsListInsteadOfScroll: true).fixedSize(),
+private func trrBitmap(_ store: TugStore, shot: TugSnapshot? = nil, scheme: ColorScheme = .dark) throws -> NSBitmapImageRep {
+    guard let bitmap = CheckRenderSettle.bitmap(TugPanel(store: store, fixedSnapshot: shot, clipsListInsteadOfScroll: true).fixedSize()
+                                                    .environment(\.colorScheme, scheme),
                                                 scale: 2) else {
         throw TRRError()
     }
     return bitmap
 }
 
-/// 리본 색(분홍) 픽셀이 화면 가운데에서 몇 픽셀 오른쪽(+) · 왼쪽(−)에 있는가 — 줄 자리가 그림에 맞게 서는지.
+/// 리본 · 위 막대 점 색(빨강 — 12-11 새 디자인) 픽셀이 화면 가운데에서 몇 픽셀 오른쪽(+) · 왼쪽(−)에 있는가 — 줄 자리가 그림에 맞게 서는지.
 private func trrRibbonOffset(_ bitmap: NSBitmapImageRep) -> Double? {
     var xs: [Int] = []
     for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
         for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
             guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if c.redComponent > 0.9 && c.greenComponent < 0.5 && c.blueComponent > 0.45 && c.blueComponent < 0.7 { xs.append(x) }
+            if c.redComponent > 0.75 && c.greenComponent < 0.35 && c.blueComponent < 0.38 && c.redComponent - c.greenComponent > 0.45 { xs.append(x) }
         }
     }
     guard !xs.isEmpty else { return nil }
@@ -97,6 +98,7 @@ struct V03xxTugPanelRenderTests {
         lobbyStore.ranking = try trrDecode(TugRankingResponse.self, "ranking")
         let lobby = try trrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
+        MiniGameSnapshots.save(try trrBitmap(lobbyStore, scheme: .light), name: "1-lobby-light.png", sub: sub)
         #expect(lobby.pixelsWide == Int(TugWindowLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(TugWindowLayout.contentSize.height * 2))
         #expect(trrRibbonOffset(lobby) == nil, "로비에 리본이 그려졌다")
 
@@ -144,6 +146,36 @@ struct V03xxTugPanelRenderTests {
         }
         #expect(practice.match?.outcome == .win && practice.match?.endReason == .rounds)
         MiniGameSnapshots.save(try trrBitmap(practice, shot: practice.snapshot(at: up)), name: "6-result-practice.png", sub: sub)
+    }
+
+    @Test("새 판(12-11 · #d_GyLV4nDDYMBE) 두 모드 — 판 중 · 판 사이 쉼 · 세 판 결과: 크기 같고 바탕만 다르다")
+    func newDesignBothModes() throws {
+        let sub = "tug"
+        let store = trrStore()
+        store.applyState(try #require(try trrDecode(TugActionResponse.self, "report_countdown").state))
+        var playing = trrShot(.playing, position: 7, remaining: 12, closeness: 0.7, grade: .great, my: 30, op: 24)
+        playing.rounds = 3
+        playing.roundNo = 2
+        playing.myRoundWins = 1
+        playing.beatGrades = [.great, .good, .miss, .great, .ok, .good, .great, .miss, .good]
+        playing.myLastLabel = "+3 딱!"
+        playing.opponentLastLabel = "+2"
+        playing.opponentLastGrade = .good
+        var rest = trrShot(.countdown, countdown: 2.4)
+        rest.rounds = 3
+        rest.roundNo = 2
+        rest.myRoundWins = 1
+        rest.isRoundBreak = true
+        rest.lastRoundOutcome = .win
+        for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
+            let a = try trrBitmap(store, shot: playing, scheme: scheme)
+            MiniGameSnapshots.save(a, name: "7-new-playing-\(tag).png", sub: sub)
+            MiniGameSnapshots.save(try trrBitmap(store, shot: rest, scheme: scheme), name: "8-new-break-\(tag).png", sub: sub)
+            #expect(a.pixelsWide == Int(TugWindowLayout.contentSize.width * 2))
+            let corner = try #require(a.colorAt(x: 4, y: a.pixelsHigh - 4)?.usingColorSpace(.sRGB))
+            #expect(scheme == .dark ? corner.brightnessComponent < 0.3 : corner.brightnessComponent > 0.85, "\(tag) 바탕 \(corner)")
+            #expect((try #require(trrRibbonOffset(a))) < -40, "\(tag): 리본이 내 쪽에 서지 않는다")
+        }
     }
 
     @Test("일일 미션 daily_tug 줄 아이콘 = 미니게임 창의 줄다리기 문 기호")

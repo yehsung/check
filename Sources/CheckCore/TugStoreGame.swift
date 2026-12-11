@@ -58,6 +58,12 @@ extension TugStore {
         if let last = closed.hits.indices.last {
             shot.lastGradeBeat = last
             shot.lastGrade = TugRules.grade(hit: closed.hits[last], extra: closed.extras[last])
+            shot.myLastLabel = TugNoticeText.powerLabel(hit: closed.hits[last], extra: closed.extras[last])
+        }
+        shot.beatGrades = zip(closed.hits, closed.extras).map { TugRules.grade(hit: $0.0, extra: $0.1) }
+        if let last = theirs.hits.indices.last, last < theirs.extras.count {
+            shot.opponentLastGrade = TugRules.grade(hit: theirs.hits[last], extra: theirs.extras[last])
+            shot.opponentLastLabel = TugNoticeText.powerLabel(hit: theirs.hits[last], extra: theirs.extras[last])
         }
         let decided = TugRules.judge(challengerHits: closed.hits, challengerExtras: closed.extras,
                                      opponentHits: theirs.hits, opponentExtras: theirs.extras, final: false).result != .none

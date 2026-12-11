@@ -112,8 +112,9 @@ struct V0406GroupGameBlocksMacScreensTests {
     @Test func 열_로비_배선_소스계약() throws {
         // 줄 흐림 0.55 · '이 게임 못 함' · 신청 판정에 막힘(사람 · 나)을 넣는 배선이 로비마다 있다.
         let lobbies: [(file: String, must: [String])] = [
+            // 0.4.7 — 오목 줄은 공용 대기창 줄(`DuelLobbyRow(dimmed:)` — 흐림 0.55 는 그 줄이 쥔다) · 풀이 한 줄은 공용 글.
             ("GomokuPanel.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
-                                   ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+                                   "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("ChessPanel.swift", ["if user.gameBlocked { return 4 }", "!isBusy && !user.gameBlocked",
                                   "user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge"]),
             ("ReversiPanelLobby.swift", ["GameBlockText.reversiLobbyLegend", "&& !user.gameBlocked",
@@ -142,6 +143,8 @@ struct V0406GroupGameBlocksMacScreensTests {
             }
         }
         #expect(MiniGameLockBadge.lockedOpacity == 0.55)
+        #expect(try ggsSource("DuelLobbyKit.swift").contains(".opacity(dimmed ? MiniGameLockBadge.lockedOpacity : 1)"),
+                "공용 대기창 줄의 흐림이 0.55 잣대를 안 쓴다")
     }
 
     // MARK: B 일일 미션

@@ -480,7 +480,9 @@ private func avFetches(_ host: String) -> Int {
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
         // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
-        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.7 1:1 대기창: 공용 대기창 얼굴(DuelLobbyKit.swift `DuelLobbyFace`)이 한 자리를 더했고(69 + 1), 오목 대기창이 그 얼굴로 옮기며
+        // 로비 줄 셋(상대 줄 · 대결 카드 · 순위 행)을 덜었다(70 − 3 = 67). 다른 게임 대기창이 옮기면 그 몫만큼 또 준다.
+        #expect(avatars.count == 67, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
@@ -546,17 +548,26 @@ private func avFetches(_ host: String) -> Int {
         }
         // 순위판(토큰)과 콕 찌르기 목록 — 같은 모양 둘.
         #expect(avatars.filter { $0.file == "CheckMenuView.swift" && $0.text.contains("userID: entry.userID") }.count == 2)
-        // 오목 여섯 자리: 로비 · 보낸 신청 · 받은 신청 · 결과 머리 · 대결 카드 · 순위 행(0.3.41). 행이 이미 받은 착용값도 함께 넘긴다.
+        // 오목 세 자리(0.4.7): 관전 열의 보낸 신청 · 받은 신청 카드 · 결과 머리. 대기창 줄(상대 · 받은/보낸 신청 · 대결 · 순위)은 0.4.7 부터
+        // 공용 대기창 얼굴(`DuelLobbyFace` — DuelLobbyKit.swift 의 한 자리)을 오목 얼굴 `GomokuLobbyFace` 하나로 지난다. 6 − 3.
+        // 행이 이미 받은 착용값도 함께 넘긴다.
         let gomoku = avatars.filter { $0.file == "GomokuPanel.swift" }
-        #expect(gomoku.count == 6)
+        #expect(gomoku.count == 3, "\(gomoku.map(\.text))")
         for call in gomoku {
             #expect(call.text.contains("characterHint:"), "오목 \(call.text) 가 행의 착용값을 버린다")
         }
-        #expect(gomoku.filter { $0.text.contains("userID: user.id") && $0.text.contains("characterHint: user.characterID") }.count == 2)
         #expect(gomoku.filter { $0.text.contains("userID: invite.peer.id") && $0.text.contains("characterHint: invite.peer.characterID") }.count == 2)
         #expect(gomoku.filter { $0.text.contains("userID: match.opponent.id") && $0.text.contains("characterHint: match.opponent.characterID") }.count == 1)
-        // 순위 행 — 6 만 올리면 순위 행이 착용 캐릭터를 버리고 이니셜만 그려도 초록이라 필터로 되묻는다.
-        #expect(gomoku.filter { $0.text.contains("userID: entry.user.id") && $0.text.contains("characterHint: entry.user.characterID") }.count == 1)
+        // 대기창 줄 — 오목 얼굴이 그 사람의 id · 사진 · 착용값을 공용 얼굴에 넘기고, 순위 행도 그 얼굴을 쓴다(착용 캐릭터를 버리고 이니셜만
+        // 그려도 초록이 되지 않게 자리마다 되묻는다).
+        let gomokuLobbyFace = try Self.calls(of: "DuelLobbyFace").filter { $0.file == "GomokuPanel.swift" }
+        #expect(gomokuLobbyFace.count == 1 && gomokuLobbyFace.allSatisfy {
+            $0.text.contains("userID: user.id") && $0.text.contains("avatarURL: user.avatarURL") && $0.text.contains("characterHint: user.characterID")
+        }, "오목 대기창 얼굴이 그 사람 id · 사진 · 착용값을 안 넘긴다: \(gomokuLobbyFace.map(\.text))")
+        let gomokuRows = try Self.calls(of: "GomokuLobbyFace").filter { $0.file == "GomokuPanel.swift" }.map(\.text)
+        for row in ["user: user,", "user: invite.peer", "user: live.a,", "user: live.b,", "user: entry.user"] {
+            #expect(gomokuRows.contains { $0.contains(row) }, "오목 대기창 줄이 그 줄의 사람을 얼굴에 안 넘긴다: \(row) — \(gomokuRows)")
+        }
 
         // 아잉 큐브 여섯 자리: 사람 행 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람 · 결과 줄.
         // (판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`.)

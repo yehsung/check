@@ -768,10 +768,15 @@ struct V0325TooltipTests {
         let alkkagiLayer = try #require(alkkagi.range(of: ".checkTooltipLayer()"))
         let alkkagiStake = try #require(alkkagi.range(of: "AlkkagiStakePrompt("))
         #expect(alkkagiStake.upperBound <= alkkagiLayer.lowerBound, "판돈 덮개가 툴팁 레이어 바깥에 붙었다")
-        // 오목 창: 창 고정 프레임·배경·전경색 뒤(판·목록 클리핑 바깥).
+        // 오목 창: 두 단계(0.4.7 — 대기창 820×600 · 판 1240×700)를 함께 감싼 루트의 창 단계 알림 뒤(판·목록·시트 클리핑 바깥).
+        // 판 단계는 창 고정 프레임·배경·전경색 그대로고, 규칙 덮개는 그 안쪽이다.
         let gomoku = try #require(Self.between(sources["GomokuPanel.swift"] ?? "",
                                                "struct GomokuPanel: View {", "private var content: some View {"))
-        #expect(gomoku.contains("height: GomokuWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
+        #expect(gomoku.contains(".duelWindowStage(isLobby ? .lobby : .board(GomokuWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll) .checkTooltipLayer()"))
+        #expect(gomoku.contains("height: GomokuWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText)"))
+        let gomokuLayer = try #require(gomoku.range(of: ".checkTooltipLayer()"))
+        let gomokuBoard = try #require(gomoku.range(of: "GomokuRulesOverlay("))
+        #expect(gomokuLayer.upperBound <= gomokuBoard.lowerBound, "툴팁 레이어가 두 단계를 감싸지 않는다(판 단계 덮개 앞에서 끝나야 루트다)")
 
         // 팝오버: 창 전체를 덮는 가장 바깥 시각 체인(배경·전경색) 바로 뒤.
         let menu = try #require(Self.between(sources["CheckMenuView.swift"] ?? "",

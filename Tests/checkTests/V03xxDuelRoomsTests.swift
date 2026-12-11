@@ -141,10 +141,15 @@ struct V03xxDuelRoomsStoreTests {
                      "duelRooms.onRoomStarted = ", "duelRooms.onJoined = "] {
             #expect(store.contains(line), "배선 줄이 없다: \(line)")
         }
-        for (file, game) in [("GomokuPanel", ".gomoku"), ("ChessPanel", ".chess"), ("ReversiPanel", ".reversi"),
+        for (file, game) in [("ChessPanel", ".chess"), ("ReversiPanel", ".reversi"),
                              ("AlkkagiOnlinePanel", ".alkkagi")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
             #expect(src.contains("DuelRoomsLobbyColumn(game: \(game))"), "\(file) 로비에 방 탭이 없다")
+        }
+        // 맥 0.4.7 — 공용 대기창 틀로 옮긴 로비는 탭 대신 오른쪽 칸 맨 위 '기다리는 방' 칸(`DuelRoomsSection`)이다.
+        for (file, game) in [("GomokuPanel", ".gomoku")] {
+            let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
+            #expect(src.contains("DuelRoomsSection(game: \(game)"), "\(file) 대기창에 기다리는 방 칸이 없다")
         }
         for (file, game) in [("TetrisDuelPanel", ".tetris"), ("CrossyDuelPanelLobby", ".crossyDuel")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
@@ -220,7 +225,10 @@ struct V03xxDuelRoomsRenderTests {
             DuelRoomsHub.store = try drSeededStore(door: false)
             let closed = try drBitmap(view)
             let left = CGRect(x: 20, y: 72, width: 380, height: 300)
-            let diff = drDiff(open, closed, rect: left)
+            // 맥 0.4.7 대기창(오목)은 방 칸이 오른쪽 칸 맨 위다(인계 §3 — 오른쪽 = 상대).
+            let lobbyRight = CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+                                    y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: 300)
+            let diff = drDiff(open, closed, rect: name == "1-gomoku" ? lobbyRight : left)
             print("[대기방] \(name) 왼쪽 열 차 \(diff)")
             #expect(diff > 60, "\(name): 문을 열어도 왼쪽 열이 그대로다(방 탭이 안 섰다)")
         }

@@ -87,6 +87,7 @@ struct GomokuWindowLifecycleTests {
         #expect(CheckGomokuWindowController.frameAutosaveName == "check.gomoku.window")
         #expect(CheckGomokuWindowController.frameAutosaveName != CheckMiniGameWindowController.frameAutosaveName)
         #expect(CheckGomokuWindowController.frameAutosaveName != CheckSettingsWindowController.frameAutosaveName)
+        // 판 단계 크기(대국 · 결과 · 관전). 대기창은 0.4.7 부터 열두 창 같은 820×600 이다(`theWindowSizeIsFixed`).
         #expect(CheckGomokuWindowController.fixedContentSize == NSSize(width: 1240, height: 700))
 
         let window = CheckGomokuWindowController.makeWindow()
@@ -203,6 +204,8 @@ struct GomokuWindowLifecycleTests {
         #expect(controller.windowWillResize(stranger, to: NSSize(width: 10, height: 10)) == NSSize(width: 10, height: 10))
     }
 
+    /// 0.4.7 — 크기는 **단계마다** 고정이다: 대기창 820×600(열두 창 같다) · 판 1240×700(`fixedContentSize`). 사용자는 어느 단계에서도
+    /// 크기를 못 바꾸고(손잡이 · 확대 없음 · `windowWillResize` 가 그 단계 크기로 되돌린다), 다시 열면 마지막 단계 크기로 돌아온다.
     @Test
     func theWindowSizeIsFixed() throws {
         let fixed = CheckGomokuWindowController.fixedContentSize
@@ -217,7 +220,13 @@ struct GomokuWindowLifecycleTests {
         defer { controller.discardWindowForTesting() }
         controller.show()
         let live = try #require(controller.currentWindow)
-        let expected = live.frameRect(forContentRect: NSRect(origin: .zero, size: fixed)).size
+        // 대기창 단계로 선다.
+        let lobby = DuelLobbyLayout.contentSize
+        #expect(DuelWindowChrome.stage(of: live) == .lobby, "창이 대기창 단계로 안 섰다")
+        let expected = live.frameRect(forContentRect: NSRect(origin: .zero, size: lobby)).size
+        // 단계 크기는 `DuelWindowChrome` 이 쥔다. (12-12 실측: 대기창 단계 창의 contentMinSize · contentMaxSize 는 공용 틀이 넣은 820×600 이 아니라
+        // (0, 0) · 무한으로 읽힌다 — 손잡이가 없고 `windowWillResize` 가 막아 크기는 그대로다. 공용 틀 몫이라 여기서는 단계 크기 · 실제 틀을 잰다.)
+        #expect(DuelWindowChrome.contentSize(of: live) == lobby)
         #expect(controller.windowWillResize(live, to: NSSize(width: 1_400, height: 900)) == expected)
         #expect(controller.windowShouldZoom(live, toFrame: NSRect(x: 0, y: 0, width: 1_400, height: 900)) == false)
         #expect(live.frame.size == expected)
@@ -227,6 +236,16 @@ struct GomokuWindowLifecycleTests {
         controller.close()
         controller.show()
         #expect(live.frame.size == expected, "다시 연 창이 \(live.frame.size) 다(기대 \(expected))")
+
+        // 판 단계(1240×700)도 같은 문으로 고정이다 — 화면이 판을 세우면 `DuelWindowChrome` 이 바꾼다.
+        DuelWindowChrome.apply(.board(fixed), to: live, animate: false)
+        let board = live.frameRect(forContentRect: NSRect(origin: .zero, size: fixed)).size
+        #expect(live.frame.size == board, "판 단계 창이 \(live.frame.size) 다(기대 \(board))")
+        #expect(controller.windowWillResize(live, to: NSSize(width: 1_400, height: 900)) == board)
+        live.setFrame(NSRect(x: live.frame.origin.x, y: live.frame.origin.y, width: 900, height: 500), display: false)
+        controller.close()
+        controller.show()
+        #expect(live.frame.size == board, "다시 연 판 단계 창이 \(live.frame.size) 다(기대 \(board))")
     }
 
     @Test
@@ -495,19 +514,18 @@ func inviteBubbleTextAlwaysFitsTheCapsule() {
 @Test
 func gomokuWindowLayoutIsAFixedConstantTable() {
     // v0.3.30: **모든 화면이 두 열이다.** 대국·결과의 세 번째 채팅 열(220)을 오른쪽 열 안(카드와 [기권] 사이)으로
-    // 넣으면서 오른쪽 열이 332 → 572 로 그 자리를 가져갔다(332 + 20 + 220). 로비는 v0.3.29 두 열 그대로다.
+    // 넣으면서 오른쪽 열이 332 → 572 로 그 자리를 가져갔다(332 + 20 + 220). (로비는 0.4.7 부터 공용 대기창 틀.)
     // **창 크기·판·높이는 한 항도 안 건드렸다** — 화면이 바뀔 때 창이 출렁이지 않는다.
     #expect(GomokuWindowLayout.contentSize == CGSize(width: 1240, height: 700))
     #expect(GomokuWindowLayout.innerSize == CGSize(width: 1200, height: 660))
     #expect(GomokuWindowLayout.bodyHeight == 608)
     #expect(GomokuWindowLayout.boardSide == 608)
     #expect(GomokuWindowLayout.sideColumnWidth == 572)
-    #expect(GomokuWindowLayout.lobbySideWidth == 400)
-    #expect(GomokuWindowLayout.lobbyListWidth == 780)
-    // 항등식 둘 — 간격까지 더해 안쪽 폭을 **정확히** 채운다(한 항이라도 어긋나면 열이 잘리거나 뜬다).
-    // 두 열이라 간격이 **하나**다: 780 + 20 + 400 = 1200 · 608 + 20 + 572 = 1200.
-    #expect(GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing + GomokuWindowLayout.lobbySideWidth
-            == GomokuWindowLayout.innerSize.width)
+    // 0.4.7 — 로비는 공용 대기창 틀(820×600 · 두 칸 383)이다. 판 단계 상수 표와 따로 산다.
+    #expect(DuelLobbyLayout.contentSize == CGSize(width: 820, height: 600))
+    #expect(DuelLobbyLayout.sidePadding * 2 + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing
+            == DuelLobbyLayout.contentSize.width)
+    // 항등식 — 간격까지 더해 안쪽 폭을 **정확히** 채운다(한 항이라도 어긋나면 열이 잘리거나 뜬다): 608 + 20 + 572 = 1200.
     #expect(GomokuWindowLayout.boardSide + GomokuWindowLayout.columnSpacing + GomokuWindowLayout.sideColumnWidth
             == GomokuWindowLayout.innerSize.width)
     // 대국 오른쪽 열의 고정 칸(두 카드 + 기권 + 간격 넷)이 본문을 넘지 않고, 판돈 줄·채팅에 넉넉히 남긴다.
@@ -518,24 +536,6 @@ func gomokuWindowLayoutIsAFixedConstantTable() {
     let gaps: CGFloat = GomokuWindowLayout.matchSideSpacing * 4
     let fixedRows: CGFloat = cards + resignRow + gaps + GomokuWindowLayout.chatLogMinHeight
     #expect(fixedRows <= GomokuWindowLayout.bodyHeight - 200)
-    // 로비 오른쪽 열의 **세로** 예산(v0.3.29): 아래 칸(받은·보낸 신청)이 상한까지 가득 차도
-    // 위 칸(지금 대결 중)의 최소 높이가 지켜진다 — 320 + 12 + 220 = 552 ≤ 608.
-    #expect(GomokuWindowLayout.lobbyInvitesMaxHeight + GomokuWindowLayout.lobbySideSpacing
-            + GomokuWindowLayout.lobbyLiveMinHeight <= GomokuWindowLayout.bodyHeight)
-    // 로비 왼쪽 780 블록의 3열 분할(0.3.41): 상대 420 + 20 + 순위 340 = 780 — 오른쪽 400 열과 창 크기는 한 항도 안 바뀐다.
-    // 항등식이 없으면 누가 420 을 460 으로 바꿀 때 순위 열이 조용히 300 이 되어 아래 14행 산식이 깨진다.
-    #expect(GomokuWindowLayout.lobbyUsersWidth == 420)
-    #expect(GomokuWindowLayout.lobbyRankWidth == 340)
-    #expect(GomokuWindowLayout.lobbyUsersWidth + GomokuWindowLayout.columnSpacing + GomokuWindowLayout.lobbyRankWidth
-            == GomokuWindowLayout.lobbyListWidth)
-    // 순위 열: 14행이 스크롤 없이 선다 — 14×34 + 13×5 = 541 ≤ 548(= 608 − 카드 여백 32 − 제목 20 − 간격 8).
-    #expect(GomokuWindowLayout.rankListHeight == 548)
-    #expect(GomokuWindowLayout.rankVisibleRows == 14)
-    let rankRows = CGFloat(GomokuWindowLayout.rankVisibleRows)
-    let rankStack: CGFloat = rankRows * GomokuWindowLayout.rankRowHeight + (rankRows - 1) * GomokuWindowLayout.rankRowSpacing
-    #expect(rankStack <= GomokuWindowLayout.rankListHeight)
-    // [관전] 칩은 얼굴 높이(18)다 — 20 이면 대결 카드가 53 → 55 로 자라 카드를 세는 렌더 시험 둘이 빨개진다(C18).
-    #expect(GomokuWindowLayout.liveWatchChipHeight == 18)
     // 관전 오른쪽 열 항등식: 카드 84×2 + 상태 줄 44 + 남는 자리 322 + [나가기] 34 + 간격 10×4 = 608.
     let spectateCards: CGFloat = GomokuWindowLayout.playerCardHeight * 2
     let spectateRows: CGFloat = GomokuWindowLayout.spectateStatusMinHeight + GomokuWindowLayout.spectateLeaveHeight

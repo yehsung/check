@@ -100,6 +100,7 @@ import com.yehsung.aingcheck.ui.components.kit.glassEdge
 import com.yehsung.aingcheck.ui.components.rememberRubyArt
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.theme.AingMotion
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.theme.AingType
 import kotlinx.coroutines.delay
@@ -543,14 +544,11 @@ private fun HubTileArt(entry: GamesHubEntry, size: Dp, modifier: Modifier = Modi
     val flip = Modifier.fillMaxSize().graphicsLayer { if (entry.variantBadge) scaleX = -1f }
     Box(modifier.size(size).clip(shape).background(Color(0xFF000000 or entry.backdrop)).glassEdge(shape)) {
         if (bundled != null) Image(bundled, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
-        Crossfade(received, animationSpec = tween(HUB_ART_CROSSFADE_MILLIS), label = "hubArt") { image ->
+        Crossfade(received, animationSpec = AingMotion.fade(AingMotion.SHORT_MS), label = "hubArt") { image ->
             if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
         }
     }
 }
-
-/** 받은 칸 그림으로 바꿀 때 겹치는 시간(§6-4 C). */
-private const val HUB_ART_CROSSFADE_MILLIS = 150
 
 /** 〔B9〕 게임 고르기 · 무리 격자가 뜰 때 캐시를 올리고 실행에 한 번 서버 그림을 묻는다(저장소가 없으면 아무것도 안 한다). */
 @Composable

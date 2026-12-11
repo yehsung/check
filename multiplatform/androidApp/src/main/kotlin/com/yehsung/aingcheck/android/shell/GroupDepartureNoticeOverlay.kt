@@ -4,18 +4,13 @@ package com.yehsung.aingcheck.android.shell
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,10 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.ui.theme.AingMotion
 import kotlinx.coroutines.delay
 
@@ -80,16 +72,13 @@ fun GroupDepartureNoticeOverlay(text: String?, tabBarShown: Boolean, onDismiss: 
         exit = fadeOut(AingMotion.fade(AingMotion.SHORT_MS)),
     ) {
         val line = shown ?: return@AnimatedVisibility
-        val scheme = MaterialTheme.colorScheme
-        Box(
+        // 〔새 디자인 4단계 · §10 C21〕 옛 반전색 알약 → 공용 토스트(떠 있는 작은 유리). 자리 · 4초 · 누르면 닫힘 · 꼬리표 그대로.
+        com.yehsung.aingcheck.ui.components.kit.Toast(
+            line,
             Modifier
                 .testTag(GroupDepartureNoticeMetrics.TAG)
-                .background(scheme.inverseSurface, RoundedCornerShape(percent = 50))
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { text?.let(onDismiss) }
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
-            Text(line, color = scheme.inverseOnSurface, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        }
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }

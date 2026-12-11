@@ -253,21 +253,16 @@ private fun CheckButton(isOn: Boolean, title: String, modifier: Modifier, onClic
 /** "삭제됨 · 되돌리기" 토스트(5초 — 스토어 타이머). */
 @Composable
 internal fun NowUndoToast(store: NowStore, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
     if (store.undoTodoID == null) return
-    Row(
-        modifier.padding(horizontal = AingDimens.sideMargin, vertical = 12.dp).fillMaxWidth()
-            .background(colors.glass, CircleShape).padding(start = 18.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        AingIcon(sf("trash", AppIcon.Delete), null, size = 18.dp, tint = colors.label2)
-        Text(NowText.todoDeleted, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label, modifier = Modifier.weight(1f))
-        Box(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button) { store.undoDelete() }.padding(horizontal = 12.dp).testTag(NowTags.TODO_UNDO),
-            contentAlignment = Alignment.Center) {
-            Text(NowText.todoUndo, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.accent)
-        }
-    }
+    // 〔새 디자인 4단계 · §10 C21〕 공용 토스트(떠 있는 작은 유리 · 휴지통 기호 · [되돌리기] 강조색 글 단추). 자리 · 5초 · 꼬리표 그대로.
+    com.yehsung.aingcheck.ui.components.kit.Toast(
+        NowText.todoDeleted,
+        modifier.padding(horizontal = AingDimens.sideMargin, vertical = 12.dp),
+        icon = sf("trash", AppIcon.Delete),
+        actionLabel = NowText.todoUndo,
+        onAction = { store.undoDelete() },
+        actionModifier = Modifier.testTag(NowTags.TODO_UNDO),
+    )
 }
 
 /** 주간 목표 시트(1인당 · 1~168시간 · 팀 전체가 같이 바뀐다). 저장하면 닫는다. */

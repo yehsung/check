@@ -4,38 +4,25 @@
 // 놀던 기기 · 손님 나가기는 묻지 않으므로 여기 오지 않는다.
 package com.yehsung.aingcheck.ui.games.rummy
 
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import com.yehsung.aingcheck.core.rules.rummy.RummyCloseDecision
 import com.yehsung.aingcheck.core.stores.rummy.RummyPhoneText
-import com.yehsung.aingcheck.ui.components.ModalPresenceMark
-import com.yehsung.aingcheck.ui.icons.AingIcon
-import com.yehsung.aingcheck.ui.icons.AppIcon
-import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 /** [decision] = 스토어가 묻는 판단. 묻지 않는 판단이면 아무것도 그리지 않는다. */
 @Composable
 fun GamesRummyExitDialog(decision: RummyCloseDecision, onKeep: () -> Unit, onConfirm: () -> Unit) {
     val copy = RummyPhoneText.exit(decision) ?: return
-    val colors = AingTheme.colors
-    ModalPresenceMark()
-    AlertDialog(
-        onDismissRequest = onKeep,
-        icon = {
-            AingIcon(if (decision == RummyCloseDecision.confirmCloseRoom) AppIcon.Logout else AppIcon.FlagFill, contentDescription = null, tint = colors.danger)
-        },
-        title = { Text(copy.title) },
-        text = { Text(copy.detail) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GamesRummyTags.EXIT_CONFIRM)) { Text(copy.confirm, color = colors.danger) }
-        },
-        dismissButton = {
-            TextButton(onClick = onKeep, modifier = Modifier.testTag(GamesRummyTags.EXIT_KEEP)) { Text(RummyPhoneText.keepPlaying) }
-        },
-        containerColor = colors.surface,
+    // 〔새 디자인 4단계 · §10 C20〕 가운데 알림창 → 아래 확인 시트(빨강 확인 · 회색 [계속하기]). 문구 · 결과 · 꼬리표 그대로.
+    // 끌어 내리기 · 바깥 누름 · 뒤로 = [계속하기](옛 창의 onDismissRequest 와 같은 길 — 스토어 확인이 남지 않는다).
+    ConfirmSheet(
+        title = copy.title,
+        message = copy.detail,
+        confirmText = copy.confirm,
+        cancelText = RummyPhoneText.keepPlaying,
+        onConfirm = onConfirm,
+        onDismiss = onKeep,
+        confirmTag = GamesRummyTags.EXIT_CONFIRM,
+        cancelTag = GamesRummyTags.EXIT_KEEP,
     )
 }

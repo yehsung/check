@@ -111,8 +111,10 @@ fun GroupTopBar(title: String, onBack: () -> Unit, trailing: String? = null, clo
             modifier = Modifier.align(Alignment.CenterStart).semantics { contentDescription = if (closeIcon) GroupListText.close else GroupListText.back },
         ) {
             if (closeIcon) {
+                // 〔새 디자인 4단계 · §10 C12 시트 머리〕 폰: ✕ 기호 17 label(공용 SheetHeader 와 같은 크기 · 색). 자리(왼쪽) · 원은 그대로. Windows 는 옛 18 label2.
+                val phone = com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current
                 Box(Modifier.size(32.dp).background(colors.fill, CircleShape), contentAlignment = Alignment.Center) {
-                    AingIcon(sf("xmark", AppIcon.Close), null, size = 18.dp, tint = colors.label2)
+                    AingIcon(sf("xmark", AppIcon.Close), null, size = if (phone) 17.dp else 18.dp, tint = if (phone) colors.label else colors.label2)
                 }
             } else {
                 AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label)

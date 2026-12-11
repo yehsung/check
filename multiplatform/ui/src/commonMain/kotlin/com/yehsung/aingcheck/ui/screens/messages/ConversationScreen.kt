@@ -251,7 +251,8 @@ fun ConversationScreen(
         )
         // 〔새 디자인 3단계〕 폰은 이름표가 머리 가운데(얼굴 옆)에 있다 — 아래 유리 이름표 띠는 옛 그림(Windows)만.
         if (!isPhone) Nameplate(header, presence, statusMessage, peerFocused, onOpenProfile = openProfile)
-        store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice -> MuteNoticeLine(notice, onShown = { store.mutes.dismissNotice(notice) }) }
+        // 〔새 디자인 4단계 · §10 C21〕 폰은 알림 끄기 한 줄을 목록 위 토스트로(아래 Box) — Windows 는 옛 한 줄 그대로.
+        if (!isPhone) store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice -> MuteNoticeLine(notice, onShown = { store.mutes.dismissNotice(notice) }) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             ConversationList(
                 items = items,
@@ -275,8 +276,14 @@ fun ConversationScreen(
                 reactionHooks = if (store.reactions.enabled) MessagesReactionHooks(store, peerID) else null,
                 isPhone = isPhone,
             )
-            store.reactions.notice?.takeIf { it.peerID == peerID.lowercase() }?.let { notice ->
-                ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) }, Modifier.align(Alignment.TopCenter))
+            // 대화방 안의 안내는 위 자리(아래는 쓰기 칸 · '새 글' 단추 자리) — 둘이 겹치면 위아래로 쌓는다.
+            Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (isPhone) store.mutes.notice?.takeIf { it.peerID == peerID }?.let { notice ->
+                    MuteNoticeToast(notice, onShown = { store.mutes.dismissNotice(notice) })
+                }
+                store.reactions.notice?.takeIf { it.peerID == peerID.lowercase() }?.let { notice ->
+                    ReactionNoticeLine(notice.text, notice.serial, onShown = { store.reactions.dismissNotice(notice) })
+                }
             }
         }
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -540,6 +547,21 @@ private fun MuteNoticeLine(notice: MessageMuteNotice, onShown: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(MessagesTags.MUTE_NOTICE),
+    )
+}
+
+/** 〔새 디자인 4단계 · §10 C21〕 폰: 종을 누른 뒤 한 줄 = 공용 토스트(떠 있는 작은 유리). 실패는 빨간 글 → 빨간 기호 · 글은 label. 2.5초 · 꼬리표 그대로. */
+@Composable
+private fun MuteNoticeToast(notice: MessageMuteNotice, onShown: () -> Unit) {
+    LaunchedEffect(notice) {
+        kotlinx.coroutines.delay(MUTE_NOTICE_MILLIS)
+        onShown()
+    }
+    com.yehsung.aingcheck.ui.components.kit.Toast(
+        notice.text,
+        Modifier.padding(horizontal = 24.dp).padding(top = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(MessagesTags.MUTE_NOTICE),
+        icon = if (notice.isError) AppIcon.ErrorFill else null,
+        iconTint = AingTheme.colors.danger,
     )
 }
 
@@ -908,16 +930,11 @@ private fun ReactionNoticeLine(text: String, serial: Int, onShown: () -> Unit, m
         kotlinx.coroutines.delay(MUTE_NOTICE_MILLIS)
         onShown()
     }
-    // 〔새 디자인 3단계 · 아이폰 78d01286 ChatReactionNoticeLine〕 위 가운데 검은 알약(78%) · 흰 type13 600 · 안쪽 14/8 · 바깥 좌우 24 · 위 8.
-    // 반응은 폰 조립만 켠다(Windows 는 reactionHooks 가 null) — 두 모드 같은 알약.
-    Text(
+    // 〔새 디자인 4단계 · §10 C21〕 옛 검은 알약(78%) → 공용 토스트(떠 있는 작은 유리 · 15/500 label). 자리(위 가운데 · 좌우 24 · 위 8) · 시간 · 꼬리표 그대로.
+    // 반응은 폰 조립만 켠다(Windows 는 reactionHooks 가 null).
+    com.yehsung.aingcheck.ui.components.kit.Toast(
         text,
-        style = AingType.type13Strong,
-        color = Color.White,
-        textAlign = TextAlign.Center,
-        modifier = modifier.padding(horizontal = 24.dp).padding(top = 8.dp)
-            .background(Color.Black.copy(alpha = 0.78f), CircleShape)
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+        modifier.padding(horizontal = 24.dp).padding(top = 8.dp)
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag(MessagesTags.REACTION_NOTICE),
     )

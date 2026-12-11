@@ -804,6 +804,10 @@ fun Toast(
     icon: AppIcon? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    /** 기호 색(아이폰 AingToast symbolTint) — 오류 줄은 danger. 기본 label2. */
+    iconTint: Color? = null,
+    /** 동작 단추에 거는 수식자(시험 꼬리표 자리). */
+    actionModifier: Modifier = Modifier,
 ) {
     val c = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.radiusBand)
@@ -817,10 +821,10 @@ fun Toast(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (icon != null) AingIcon(icon, contentDescription = null, size = 17.dp, tint = c.label2)
+        if (icon != null) AingIcon(icon, contentDescription = null, size = 17.dp, tint = iconTint ?: c.label2)
         Text(text, style = AingType.type15, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (actionLabel != null && onAction != null) {
-            AingButton(actionLabel, onAction, kind = ButtonKind.Plain, size = ButtonSize.Md, maxLines = 1)
+            AingButton(actionLabel, onAction, actionModifier, kind = ButtonKind.Plain, size = ButtonSize.Md, maxLines = 1)
         }
     }
 }

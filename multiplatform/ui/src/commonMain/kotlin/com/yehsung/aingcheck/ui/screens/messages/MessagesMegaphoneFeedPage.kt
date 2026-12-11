@@ -77,6 +77,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 /**
  * 지난 확성기 페이지(시트 안). [onBack] — 작성 시트로 돌아간다(머리의 ✕ 자리 · 낱말 '뒤로').
@@ -178,6 +179,22 @@ fun MessagesMegaphoneFeedPage(
         }
     }
     hideTarget?.let { id ->
+        if (isPhone) {
+            // 〔새 디자인 4단계 · §10 C20〕 가리기 확인 = 아래 확인 시트(폰만 — Windows 는 옛 가운데 창). 문구 · 결과 · 꼬리표 그대로.
+            ConfirmSheet(
+                title = MegaphoneFeedText.groupHideConfirmTitle,
+                message = MegaphoneFeedText.groupHideConfirmBody,
+                confirmText = MegaphoneFeedText.groupHideAction,
+                cancelText = MegaphoneFeedText.groupHideCancel,
+                onConfirm = {
+                    hideTarget = null
+                    feed.groupHide(id)
+                },
+                onDismiss = { hideTarget = null },
+                confirmTag = MegaphoneGroupTags.FEED_HIDE_CONFIRM,
+            )
+            return@let
+        }
         ModalPresenceMark()
         AlertDialog(
             onDismissRequest = { hideTarget = null },

@@ -64,8 +64,6 @@ import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign
 import com.yehsung.aingcheck.core.session.reset.PasswordResetStore
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.input.InputTransformation
-import androidx.compose.foundation.text.input.TextFieldBuffer
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -78,6 +76,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.ui.draw.alpha
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
 
 /** 앱 표시 이름(iOS `CheckMobileIdentifiers.appDisplayName`). */
 const val APP_DISPLAY_NAME = "아잉체크"
@@ -325,15 +327,6 @@ internal object CodeCellMetrics {
     val gap = 8.dp
 }
 
-/** 숫자만 · 여섯 자까지(칸 밖 일곱째 글이 보이지 않게 숨는 일을 막는다 — 검사 · 보내는 값은 옛처럼 스토어가 정규화). 붙여넣은 "123 456" 도 숫자만 남긴다. */
-private object CodeCellsInput : InputTransformation {
-    override fun TextFieldBuffer.transformInput() {
-        val now = asCharSequence().toString()
-        val cleaned = PasswordResetStore.normalizedCode(now).take(PasswordResetStore.CODE_LENGTH)
-        if (cleaned != now) replace(0, length, cleaned)
-    }
-}
-
 /**
  * 코드 칸 여섯. 입력은 **보이지 않는 입력칸 하나**가 받는다 — 붙여넣기 · 숫자 자판 · [이동] 제출 · 꼬리표([SessionTags.CODE]) ·
  * 화면 읽기 이름(코드 라벨)이 옛 입력칸과 같다. 칸 여섯은 그 글을 그리기만 한다(누르면 그 입력칸이 받는다).
@@ -345,10 +338,17 @@ internal fun CodeCells(code: TextFieldState, onSubmit: () -> Unit, modifier: Mod
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val length = PasswordResetStore.CODE_LENGTH
+    // 숫자만 · 여섯 자까지(칸 밖 일곱째 글이 보이지 않게 숨는 일을 막는다 — 검사 · 보내는 값은 옛처럼 스토어가 정규화). 붙여넣은 "123 456" 도 숫자만 남긴다.
+    // 입력 변환(InputTransformation)은 쓰지 않는다(조합 중에도 고친다 — 화면 규칙 T1) — 바뀐 뒤 조합이 아닐 때만 고쳐 쓴다(T3).
+    LaunchedEffect(code) {
+        snapshotFlow { code.text.toString() }.collect { now ->
+            val cleaned = PasswordResetStore.normalizedCode(now).take(length)
+            if (cleaned != now && !code.isComposing) code.setTextAndPlaceCursorAtEnd(cleaned)
+        }
+    }
     BasicTextField(
         state = code,
         modifier = modifier.fillMaxWidth().semantics { contentDescription = PasswordResetText.codeLabel }.testTag(SessionTags.CODE),
-        inputTransformation = CodeCellsInput,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.Transparent),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
         onKeyboardAction = { onSubmit() },

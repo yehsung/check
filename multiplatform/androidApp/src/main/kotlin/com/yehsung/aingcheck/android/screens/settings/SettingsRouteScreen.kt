@@ -1,7 +1,7 @@
 // 원본: Sources/CheckMobileKit/Me/MeSettingsView.swift @ 3bd04bd (설정 화면 — onAppear/onDisappear · scenePhase active 에서 권한 다시 읽기 · 로그아웃 확인 · 처리방침 열기 · 공유)
 //
 // 설정 껍데기(Android). 공용 화면(ui …/screens/settingscommon SettingsScreen)에 Android 몫을 꽂는다: 알림 절(두 겹 스위치 — AndroidNotificationSettings),
-// 링크 열기(ACTION_VIEW), 공유 시트(ACTION_SEND), 로그아웃 확인 대화상자(M3 AlertDialog), POST_NOTIFICATIONS 요청(ActivityResult).
+// 링크 열기(ACTION_VIEW), 공유 시트(ACTION_SEND), 로그아웃 확인(아래 확인 시트 ConfirmSheet — 새 디자인 4단계 §10), POST_NOTIFICATIONS 요청(ActivityResult).
 // 화면 모드는 AppearanceStore(셸이 AingTheme 에 건다 — assembly.md). 계정 삭제는 [openAccountDeletion] 으로 화면만 연다(삭제를 부르지 않는다).
 package com.yehsung.aingcheck.android.screens.settings
 
@@ -11,9 +11,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,7 +36,6 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.AppearanceStore
 import com.yehsung.aingcheck.ui.screens.settingscommon.NotificationSettingsSection
 import com.yehsung.aingcheck.ui.screens.settingscommon.SettingsActions
 import com.yehsung.aingcheck.ui.screens.settingscommon.SettingsScreen
-import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import kotlinx.coroutines.launch
 
 /** 런타임 알림 권한을 한 번이라도 물었는가(설정 저장소 한 칸 — 기기 값, 로그아웃과 무관). */
@@ -145,18 +141,17 @@ fun SettingsRouteScreen(
     )
 
     if (confirmingSignOut) {
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { confirmingSignOut = false },
-            title = { Text(MeText.signOutConfirmTitle) },
-            text = { Text(MeText.signOutConfirmMessage) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingSignOut = false
-                    scope.launch { store.signOut() }
-                }) { Text(MeText.signOut) }
+        // 〔새 디자인 4단계 · §10 C20〕 로그아웃 확인 = 아래 확인 시트(빨강 [로그아웃] · 회색 [취소]). 문구 · 결과 그대로.
+        com.yehsung.aingcheck.ui.components.kit.ConfirmSheet(
+            title = MeText.signOutConfirmTitle,
+            message = MeText.signOutConfirmMessage,
+            confirmText = MeText.signOut,
+            cancelText = SettingsText.signOutCancel,
+            onConfirm = {
+                confirmingSignOut = false
+                scope.launch { store.signOut() }
             },
-            dismissButton = { TextButton(onClick = { confirmingSignOut = false }) { Text(SettingsText.signOutCancel) } },
+            onDismiss = { confirmingSignOut = false },
         )
     }
 }

@@ -232,6 +232,12 @@ internal fun SectionHeader(title: String, leading: (@Composable () -> Unit)? = n
 /** 빈 목록·불러오는 중·실패(인셋 그룹 한 장). */
 @Composable
 internal fun EmptyCard(state: RankingsEmptyCardState, onRetry: () -> Unit) {
+    if (!state.isLoading && !state.showsRetry && com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current) {
+        // 〔새 디자인 4단계 · §10 C19〕 폰: 비었음 = 카드 밖 가운데 빈 화면(트로피 기호 + 한 줄 — 옛 카드 속 회색 한 줄). 글 그대로.
+        // 불러오는 중 · 실패는 카드 안 공용 줄 그대로. Windows 는 옛 카드.
+        com.yehsung.aingcheck.ui.components.kit.EmptyState(state.text, icon = AppIcon.Trophy)
+        return
+    }
     InsetGroup {
         Box(Modifier.padding(AingDimens.cardPadding)) {
             when {

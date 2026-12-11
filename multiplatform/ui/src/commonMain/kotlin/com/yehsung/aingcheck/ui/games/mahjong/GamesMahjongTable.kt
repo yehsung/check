@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,7 +35,6 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -119,6 +117,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 object MahjongTableTags {
     const val TABLE = "mahjong.table"
@@ -206,22 +205,22 @@ private fun TableViewBody(
         }
     }
     if (confirmingLeave) {
-        AlertDialog(
-            onDismissRequest = { confirmingLeave = false },
-            title = { Text(GamesMahjongPhoneText.leaveTitle) },
-            text = { Text(GamesMahjongPhoneText.leaveDetail) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingLeave = false
-                    if (mahjong.isPractice) {
-                        mahjong.endPractice()
-                    } else {
-                        mahjong.scope.launch { mahjong.leaveTable() }
-                        onLeaveTable()
-                    }
-                }) { Text(GamesMahjongPhoneText.leaveConfirm, color = AingTheme.colors.danger) }
+        // 〔새 디자인 4단계 · §10 C20〕 나가기 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        ConfirmSheet(
+            title = GamesMahjongPhoneText.leaveTitle,
+            message = GamesMahjongPhoneText.leaveDetail,
+            confirmText = GamesMahjongPhoneText.leaveConfirm,
+            cancelText = GamesMahjongPhoneText.stay,
+            onConfirm = {
+                confirmingLeave = false
+                if (mahjong.isPractice) {
+                    mahjong.endPractice()
+                } else {
+                    mahjong.scope.launch { mahjong.leaveTable() }
+                    onLeaveTable()
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmingLeave = false }) { Text(GamesMahjongPhoneText.stay) } },
+            onDismiss = { confirmingLeave = false },
         )
     }
 }

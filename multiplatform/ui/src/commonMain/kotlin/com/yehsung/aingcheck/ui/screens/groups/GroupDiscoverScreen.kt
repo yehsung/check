@@ -253,9 +253,10 @@ fun GroupDiscoverContent(
                     DiscoverBody.NotEnabled -> AingCard { EmptyStateView(sf("person.3", AppIcon.Groups), GroupListText.discoverNotEnabled) }
                     DiscoverBody.Loading -> AingCard { LoadingRow(GroupListText.loading) }
                     DiscoverBody.Failed -> AingCard { LoadFailureRow(GroupListText.discoverFailed, retry = onRetry) }
-                    DiscoverBody.Empty -> AingCard {
-                        EmptyStateView(sf("magnifyingglass", AppIcon.Search), loadedQuery?.let(GroupListText::discoverNoMatch) ?: GroupListText.discoverEmpty)
-                    }
+                    // 〔새 디자인 4단계 · §10 C19〕 비었음 = 카드 밖 가운데 빈 화면(기호 + 한 줄 15/500 label2 · 제목 줄 없음). 글 그대로.
+                    DiscoverBody.Empty -> com.yehsung.aingcheck.ui.components.kit.EmptyState(
+                        loadedQuery?.let(GroupListText::discoverNoMatch) ?: GroupListText.discoverEmpty, icon = sf("magnifyingglass", AppIcon.Search),
+                    )
                     DiscoverBody.Rows -> {
                         InsetGroup {
                             rows.forEachIndexed { index, row ->

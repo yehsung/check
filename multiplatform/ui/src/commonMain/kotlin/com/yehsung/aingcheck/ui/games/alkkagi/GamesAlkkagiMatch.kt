@@ -21,10 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -89,6 +87,7 @@ import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
 import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 object AlkkagiTags {
     const val MATCH = "alkkagi.match"
@@ -184,16 +183,16 @@ fun GamesAlkkagiMatchView(
         }
     }
     if (confirmingResign) {
-        AlertDialog(
-            onDismissRequest = { confirmingResign = false },
-            title = { Text(AlkkagiPhoneText.resignWarning(state.stake?.toInt())) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingResign = false
-                    alkkagi.scope.launch { alkkagi.resign() }
-                }) { Text(AlkkagiPhoneText.confirmResign, color = colors.danger) }
+        // 〔새 디자인 4단계 · §10 C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
+        ConfirmSheet(
+            title = AlkkagiPhoneText.resignWarning(state.stake?.toInt()),
+            confirmText = AlkkagiPhoneText.confirmResign,
+            cancelText = AlkkagiPhoneText.keepPlaying,
+            onConfirm = {
+                confirmingResign = false
+                alkkagi.scope.launch { alkkagi.resign() }
             },
-            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(AlkkagiPhoneText.keepPlaying) } },
+            onDismiss = { confirmingResign = false },
         )
     }
 }

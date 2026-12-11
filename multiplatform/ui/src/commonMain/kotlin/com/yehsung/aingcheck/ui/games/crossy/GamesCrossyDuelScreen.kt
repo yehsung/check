@@ -29,10 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -148,6 +146,7 @@ import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 import com.yehsung.aingcheck.ui.games.GamesStakeCell
 import com.yehsung.aingcheck.ui.games.GamesMatchHeaderBar
 import com.yehsung.aingcheck.ui.games.gomoku.BoardStakeLine
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -501,17 +500,17 @@ fun GamesCrossyDuelMatchView(
         GamesBottomBar { MatchFooter(duel, phase, snapshot, onResign = { confirmingResign = true }) }
     }
     if (confirmingResign) {
-        AlertDialog(
-            onDismissRequest = { confirmingResign = false },
+        // 〔새 디자인 4단계 · §10 C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
+        ConfirmSheet(
             // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
-            title = { Text(if ((duel.match?.stake ?: 1) <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else CrossyDuelPhoneText.resignWarning) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingResign = false
-                    duel.scope.launch { duel.resign() }
-                }) { Text(CrossyDuelPhoneText.confirmResign, color = colors.danger) }
+            title = if ((duel.match?.stake ?: 1) <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else CrossyDuelPhoneText.resignWarning,
+            confirmText = CrossyDuelPhoneText.confirmResign,
+            cancelText = CrossyDuelPhoneText.keepPlaying,
+            onConfirm = {
+                confirmingResign = false
+                duel.scope.launch { duel.resign() }
             },
-            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(CrossyDuelPhoneText.keepPlaying) } },
+            onDismiss = { confirmingResign = false },
         )
     }
 }

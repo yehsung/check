@@ -999,11 +999,8 @@ struct V04xxBumpSoccerMacTests {
         let cardX = Int(DuelLobbyLayout.sidePadding)
         let lobbyCard = bsmEdgeColumns(lobbyPx, y: 330, from: cardX - 4, to: cardX + 4)
         print("[박치기 1배] 로비 카드 \(lobbyCard)")
-        // 공용 카드 테는 `stroke`(가운데 걸침)라 1배에서 번진다 — 공용 틀(`DuelLobbyKit.swift`)의 몫이라 게임 쪽에서 우회하지 않는다
-        // (맥 화면 개선에 `strokeBorder` 로 고쳐 달라고 올림). 공용 틀이 고쳐지면 이 알려진 문제가 사라져 빨강이 된다 — 그때 이 감쌈을 걷는다.
-        withKnownIssue("공용 대기창 카드 테가 stroke — 1배에서 두 열에 반 밝기로 번진다(공용 틀 고침 요청)") {
-            #expect(lobbyCard.peak >= kitInset.peak - 4, "로비 연습 카드 테가 1배에서 번진다(\(lobbyCard) · 공용 색 기준 \(kitInset))")
-        }
+        // 공용 카드 테는 안쪽 한 열(`strokeBorder` — DuelLobbyKit.swift `DuelLobbyCardBackground`)이라 1배에서도 또렷하다.
+        #expect(lobbyCard.peak >= kitInset.peak - 4, "로비 연습 카드 테가 1배에서 번진다(\(lobbyCard) · 공용 색 기준 \(kitInset))")
     }
 }
 

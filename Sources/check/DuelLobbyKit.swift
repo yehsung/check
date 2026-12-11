@@ -428,6 +428,8 @@ struct DuelLobbyCard<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(DuelLobbyCardBackground())
+        // 안(내 줄 틴트 · 눌림 바탕)을 카드 모서리로 자른다 — 마지막 줄 틴트가 아래 둥근 모서리 밖으로 네모나게 비치지 않게.
+        .clipShape(RoundedRectangle(cornerRadius: DuelLobbyLayout.cardRadius, style: .continuous))
     }
 }
 
@@ -440,17 +442,18 @@ struct DuelLobbyCardBackground: View {
         RoundedRectangle(cornerRadius: radius, style: .continuous)
             .fill(fill)
             .overlay(
+                // 안쪽 테(`strokeBorder`) — 가운데 걸친 `stroke` 는 1배 화면에서 두 열에 반 밝기로 번진다(박치기 축구 1배 시험).
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(DuelLobbyTheme.stroke, lineWidth: 1)
+                    .strokeBorder(DuelLobbyTheme.stroke, lineWidth: 1)
             )
             .overlay(alignment: .top) {
                 // 위 안쪽 1pt 하이라이트(유리 면의 윗날).
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .stroke(
+                RoundedRectangle(cornerRadius: radius - 1, style: .continuous)
+                    .strokeBorder(
                         LinearGradient(colors: [DuelLobbyTheme.highlight, .clear], startPoint: .top, endPoint: .center),
                         lineWidth: 1
                     )
-                    .padding(0.5)
+                    .padding(1)
             }
     }
 }

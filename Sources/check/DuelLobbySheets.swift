@@ -362,7 +362,7 @@ struct DuelRoomStakeCard: View {
     var split: String? = nil
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 3) {
             Text(DuelLobbyText.stakeWord).font(.system(size: 15, weight: .semibold))
             if stake > 0 {
                 RubyIcon(size: 14)
@@ -372,8 +372,10 @@ struct DuelRoomStakeCard: View {
             }
             if let detail {
                 Text("· \(detail)").font(.system(size: 12, weight: .medium)).foregroundStyle(DuelLobbyTheme.label2).lineLimit(1)
+                    .padding(.leading, 3)
+                    .layoutPriority(1)
             }
-            Spacer(minLength: 6)
+            Spacer(minLength: 8)
             if let split {
                 Text(split).font(.system(size: 12, weight: .medium)).foregroundStyle(DuelLobbyTheme.label2)
                     .monospacedDigit().lineLimit(1)

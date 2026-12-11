@@ -1172,6 +1172,22 @@ extension GroupsStore {
         return true
     }
 
+    /// 〔1.0.25〕 넘기고 나가기의 끝.
+    package enum TransferAndLeaveResult: Equatable, Sendable {
+        /// 넘기고 나갔다.
+        case left
+        /// 넘겼지만 나가기가 실패했다(이제 부그룹장 — 나가기를 다시 누르면 된다).
+        case transferredOnly
+        /// 넘기지 못했다(아무것도 바뀌지 않았다).
+        case failed
+    }
+
+    /// 〔1.0.25 · 안드로이드 판 14 `transferAndLeave`〕 고른 사람에게 그룹장을 넘기고 바로 나간다. 넘기기가 실패하면 나가지 않는다.
+    package func transferAndLeave(_ groupID: String, userID: String) async -> TransferAndLeaveResult {
+        guard await memberAction(groupID, userID: userID, .transferOwner) else { return .failed }
+        return await leave(groupID) ? .left : .transferredOnly
+    }
+
     /// 해산(그룹장만).
     @discardableResult
     package func disband(_ groupID: String) async -> Bool {

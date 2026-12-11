@@ -731,7 +731,7 @@ struct GroupSettingsView: View {
         switch GroupsRules.leaveConfirm(card) {
         case .ownerMustTransfer:
             return (GroupsText.transferOwner, false, {
-                router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true), on: router.selectedTab)
+                router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true, leavesAfter: true), on: router.selectedTab)
             })
         case .ownerAlone:
             return (GroupsText.ownerAloneButton, true, { leave() })
@@ -753,6 +753,8 @@ struct GroupMembersView: View {
     let groupID: String
     /// '그룹장 넘기기'로 왔다 — 줄을 누르면 넘기기 확인.
     let picksNewOwner: Bool
+    /// 〔1.0.25〕 나가기 확인에서 왔다 — 확인이 '넘기고 나가기'가 되고, 넘기면 바로 나간다(안드로이드 판 14 `transferAndLeave`).
+    var leavesAfter: Bool = false
     /// 앱 시계(프로필의 '…째' · 오늘 · 이번 주).
     let now: () -> Date
     /// 프로필의 차단 · 차단 여부(메시지 스토어가 차단 관계를 쥔다).
@@ -771,7 +773,7 @@ struct GroupMembersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if picksNewOwner {
-                    Text(GroupsText.transferBody).font(.footnote).foregroundStyle(MobileTheme.label2)
+                    Text(leavesAfter ? GroupsText.pickSuccessorThenLeave : GroupsText.transferBody).font(.footnote).foregroundStyle(MobileTheme.label2)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
                 }
                 if let card, !members.isEmpty {
@@ -806,15 +808,35 @@ struct GroupMembersView: View {
         }
         .sheet(isPresented: Binding(get: { pendingTransfer != nil }, set: { if !$0 { pendingTransfer = nil } })) {
             if let member = pendingTransfer {
-                AingConfirmSheet(
-                    title: GroupsText.transferTitle(member.name), message: GroupsText.transferBody, confirmTitle: GroupsText.transferButton,
-                    cancelTitle: GroupsText.cancel,
-                    onConfirm: {
-                        pendingTransfer = nil
-                        Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
-                    },
-                    onCancel: { pendingTransfer = nil }
-                )
+                if leavesAfter {
+                    // 〔1.0.25〕 넘기고 나가기 — 넘기기 → 나가기를 한 번에. 나가면 그룹 화면들을 닫고, 넘긴 뒤 나가기만 실패하면
+                    // (이제 부그룹장) 설정으로 돌아가 다시 나가기를 누를 수 있게 한다.
+                    AingConfirmSheet(
+                        title: GroupsText.transferAndLeaveTitle(member.name), message: GroupsText.transferAndLeaveBody,
+                        confirmTitle: GroupsText.transferAndLeaveButton, cancelTitle: GroupsText.cancel,
+                        onConfirm: {
+                            pendingTransfer = nil
+                            Task {
+                                switch await groups.transferAndLeave(groupID, userID: member.id) {
+                                case .left: router.popToRoot(router.selectedTab)
+                                case .transferredOnly: dismiss()
+                                case .failed: break
+                                }
+                            }
+                        },
+                        onCancel: { pendingTransfer = nil }
+                    )
+                } else {
+                    AingConfirmSheet(
+                        title: GroupsText.transferTitle(member.name), message: GroupsText.transferBody, confirmTitle: GroupsText.transferButton,
+                        cancelTitle: GroupsText.cancel,
+                        onConfirm: {
+                            pendingTransfer = nil
+                            Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
+                        },
+                        onCancel: { pendingTransfer = nil }
+                    )
+                }
             }
         }
         .sheet(item: $profile) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }

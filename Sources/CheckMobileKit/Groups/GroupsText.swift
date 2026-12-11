@@ -213,6 +213,11 @@ package enum GroupsText {
     package static func transferTitle(_ name: String) -> String { "\(name)님에게 그룹장을 넘길까요?" }
     package static let transferBody = "넘기면 나는 부그룹장이 돼요."
     package static let transferButton = "넘기기"
+    // 〔1.0.25〕 넘기고 나가기(나가기 확인 → [그룹장 넘기기] → 고르기) — 안드로이드 판 14 GroupManageText 와 같은 글.
+    package static let pickSuccessorThenLeave = "그룹장을 넘길 사람을 골라 주세요 · 넘긴 뒤 바로 나가요"
+    package static func transferAndLeaveTitle(_ name: String) -> String { "‘\(name)’님에게 그룹장을 넘기고 나갈까요?" }
+    package static let transferAndLeaveBody = "넘기면 나는 부그룹장이 돼요 · 되돌리려면 새 그룹장이 다시 넘겨 줘야 해요"
+    package static let transferAndLeaveButton = "넘기고 나가기"
     package static let suspendedMember = "이용 정지"
     package static let sendMessage = "메시지 보내기"
     package static let block = "차단"

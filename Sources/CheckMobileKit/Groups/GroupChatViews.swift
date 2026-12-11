@@ -25,8 +25,9 @@ struct GroupDestinationView: View {
             GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now, messages: messages)
         case .settings(let groupID):
             GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
-        case .members(let groupID, let picksNewOwner):
-            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner, now: now, messages: messages)
+        case .members(let groupID, let picksNewOwner, let leavesAfter):
+            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner, leavesAfter: leavesAfter,
+                             now: now, messages: messages)
         case .find:
             GroupFindView(groups: groups, router: router, now: now)
         case .megaphoneFeed(let groupID):

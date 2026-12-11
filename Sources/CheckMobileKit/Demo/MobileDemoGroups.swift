@@ -364,12 +364,14 @@ enum MobileDemoGroups {
         return arguments[index + 1].uppercased() == "YES"
     }
 
-    /// `-AingCheckDemoGroupPush settings|members` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    /// `-AingCheckDemoGroupPush settings|members|transferleave` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
     static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
         switch arguments[index + 1].lowercased() {
         case "settings": return [.settings(groupID: groupID)]
         case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        // 〔1.0.25〕 나가기 확인의 [그룹장 넘기기]로 온 고르기 화면(넘기고 나가기).
+        case "transferleave": return [.settings(groupID: groupID), .members(groupID: groupID, picksNewOwner: true, leavesAfter: true)]
         case "find": return [.find]
         default: return []
         }

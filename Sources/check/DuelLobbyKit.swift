@@ -1,8 +1,10 @@
 // 맥 1:1 대기창 한 모양(0.4.7) — 공용 틀과 부품.
 //
-// 근거: 대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로"(12-11). 계기 #d_IAVgSRJCrKnU
+// 근거: 대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게"(12-11). 계기 #d_IAVgSRJCrKnU
 // "근데 대기창들이 다 왜 제각각이야?". 시안 `.claude/mac-lobby-audit-1211/mock/`(자료 f_4n8cv0Uzx3I2) · 인계
-// `HANDOFF-0407-lobby.md` §2~§4. 값은 폰 시안 부품(A 밤 유리 · 어두운 판 `mobile-design-1207/spec/TOKENS.md`) 그대로다.
+// `HANDOFF-0407-lobby.md` §2~§4. 크기 · 짜임은 폰 시안 부품 값 그대로, **색은 지금 맥 `CheckTheme` 값**이다 — 12-12 결재
+// #d_JTV8OcqTqBOn "맥은 지금 파랑 그대로 — 0.4.7 에서 라벤더 바꾸기 빼기"(인계 '12-12 바뀜': 강조 = 파랑 · 면 = panel ·
+// 2차 면 = panelElevated · 테 = border · 글 = primaryText / secondaryText · 채운 단추 위 글 = 흰색).
 //
 // 짜임: 창 콘텐츠 820×600 고정 · 머리 52(가운데 게임 이름 16/600 · 오른쪽 책 단추 = 규칙 시트) · 두 칸(좌우 여백 18 · 칸 사이 18 →
 // 칸 하나 383, 폰 화면 폭과 같다). 칸마다 따로 스크롤하고 아래 26 은 흐려지며 끝난다. 왼쪽 칸 = 나(그림 띠 · 받은 신청 · 보낸 신청 · 연습),
@@ -15,41 +17,41 @@ import SwiftUI
 
 // MARK: - 색(폰 토큰 어두운 판)
 
-/// 대기창 색. 강조색은 아래 `accent` **한 줄**에서 나온다(틴트 · 테 · 내 줄 바탕 · 주 단추 · 고른 칸 글).
-/// 근무중 초록 · 위험 빨강 · 루비 분홍 같은 '뜻 색'도 `CheckTheme` 값을 그대로 쓴다(§7 "바뀌지 않는 것").
+/// 대기창 색 — 지금 맥 `CheckTheme` 값(12-12 결재 #d_JTV8OcqTqBOn). 강조색은 아래 `accent` **한 줄**에서 나온다
+/// (틴트 · 테 · 내 줄 바탕 · 주 단추 · 고른 칸 글). 근무중 초록 · 위험 빨강 · 루비 분홍 같은 '뜻 색'도 `CheckTheme` 그대로.
+/// 흰 투명도 값(fill · pillOn · separator 등)은 면 위에 얹는 무채색이라 맥 값에 짝이 없어 그대로 둔다.
 enum DuelLobbyTheme {
-    /// 바탕 — 앱 바탕 남색 #1A1C26(대표 12-07 #d_R6drvoxADwEk "바탕은 지금 남색 그대로").
-    static let background = Color(lobbyHex: 0x1A1C26)
-    /// 면: 카드 · 목록 묶음 · 보조 단추 바탕 받침.
-    static let surface = Color(lobbyHex: 0x282A33)
-    /// 2차 면: 얼굴 받침 · 시트 안 묶음 · 시트(메뉴 면).
-    static let surface2 = Color(lobbyHex: 0x31333C)
-    /// 시트 · 알림 알약 면(메뉴 면).
-    static let menu = Color(lobbyHex: 0x31333C)
+    /// 바탕 — 앱 바탕(`CheckTheme.background` 그러데이션 — 팝오버 · 게임 창과 같다).
+    static let background = CheckTheme.background
+    /// 면: 카드 · 목록 묶음 · 원 단추 바탕(`CheckTheme.panel`).
+    static let surface = CheckTheme.panel
+    /// 2차 면: 시트 안 묶음 · 확인 카드(`CheckTheme.panelElevated`).
+    static let surface2 = CheckTheme.panelElevated
+    /// 시트 · 알림 알약 면(`CheckTheme.panelElevated`).
+    static let menu = CheckTheme.panelElevated
     /// 트랙 · 꼬리표 · 칩 바탕.
     static let fill = Color.white.opacity(0.08)
     /// 꺼진 단추 바탕.
     static let fill2 = Color.white.opacity(0.06)
     /// 세그먼트 고른 칸.
     static let pillOn = Color.white.opacity(0.12)
-    /// 테(면 · 단추 · 칩).
-    static let stroke = Color.white.opacity(0.10)
+    /// 테(면 · 단추 · 칩) — `CheckTheme.border`.
+    static let stroke = CheckTheme.border
     /// 면 위 안쪽 하이라이트(위 1pt).
     static let highlight = Color.white.opacity(0.18)
     /// 줄 사이 선.
     static let separator = Color.white.opacity(0.08)
-    /// 글 1.
-    static let label = Color(lobbyHex: 0xF4F4F7)
-    /// 글 2.
-    static let label2 = Color.white.opacity(0.58)
-    /// 글 3(개수 · 순위 번호 · 꺼진 단추 글) — 남색 면 위 4.5:1 을 지키는 가장 낮은 값.
-    static let label3Text = Color.white.opacity(0.54)
-    /// 기호 전용(꺾쇠 · 빈 원 · i 기호).
-    static let label3 = Color.white.opacity(0.46)
-    /// 강조 — **대기창 강조색은 이 한 줄이다.** 지금은 앱 강조색(`CheckTheme.accent` — 3e995f9f5 부터 라벤더 #C9B8FF)을 따른다.
-    /// 맥 강조색 결재(#d_JTV8OcqTqBOn — 맥을 지금 파랑 그대로 둘지) 답에 따라 이 줄만 바꾼다:
-    /// 파랑이면 `Color(red: 0.33, green: 0.67, blue: 1.0)`, 라벤더면 `Color(red: 0.788, green: 0.722, blue: 1.0)`.
-    /// 대기창 · 시트 코드는 `CheckTheme.accent` 를 직접 쓰지 않고 이 값만 쓴다(그래야 한 줄로 바뀐다).
+    /// 글 1 — `CheckTheme.primaryText`.
+    static let label = CheckTheme.primaryText
+    /// 글 2 — `CheckTheme.secondaryText`.
+    static let label2 = CheckTheme.secondaryText
+    /// 글 3(개수 · 순위 번호 · 꺼진 단추 글) — 맥에는 글 3 이 없어 `secondaryText`(면 위 4.5:1 근처).
+    static let label3Text = CheckTheme.secondaryText
+    /// 기호 전용(꺾쇠 · 빈 원 · i 기호) — `secondaryText`.
+    static let label3 = CheckTheme.secondaryText
+    /// 강조 — **대기창 강조색은 이 한 줄이다.** 앱 강조색(`CheckTheme.accent` — 맥 파랑 rgb(0.33, 0.67, 1.0))을 따른다
+    /// (결재 #d_JTV8OcqTqBOn "맥은 지금 파랑 그대로" — 맥 안에서는 한 색). 다른 색이 필요해지면 이 줄만 바꾼다.
+    /// 대기창 · 시트 코드는 `CheckTheme.accent` 를 직접 쓰지 않고 이 값만 쓴다(그래야 한 줄로 바뀐다 — 시험 `lobbyAccentIsOneToken`).
     static var accent: Color { CheckTheme.accent }
     /// 강조색으로 **채운** 단추 · 칩 위 글 — 지금 맥처럼 흰색(맥 강조색 결재 #d_JTV8OcqTqBOn "맥은 지금 파랑 그대로").
     static let onAccent = Color.white
@@ -682,11 +684,11 @@ struct DuelLobbyEmptyRow: View {
 
 /// 단추 꼴(§4).
 enum DuelLobbyButtonStyleKind {
-    /// 주 단추 — 라벤더 채움 · 잉크 글.
+    /// 주 단추 — 강조색 채움 · 흰 글.
     case primary
     /// 보조 — 면 위 흰 8% · 글 1.
     case secondary
-    /// 틴트 — 라벤더 14% · 라벤더 글 · 테 22%([도전] · [신청] · [참가] · [초대]).
+    /// 틴트 — 강조 14% · 강조 글 · 테 22%([도전] · [신청] · [참가] · [초대]).
     case tint
     /// 위험 — 옅은 빨강 알약.
     case danger

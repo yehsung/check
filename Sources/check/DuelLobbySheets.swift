@@ -387,7 +387,7 @@ struct DuelRoomStakeCard: View {
     }
 }
 
-/// 글 단추(라벤더 글 — '기다리며 혼자 연습').
+/// 글 단추(강조색 글 — '기다리며 혼자 연습').
 struct DuelLobbyTextButton: View {
     let title: String
     var isEnabled = true

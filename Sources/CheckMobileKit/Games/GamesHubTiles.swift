@@ -120,7 +120,8 @@ extension GamesStore {
     package var hubTiles: [PhoneHubTile] {
         // 〔B15〕 '새 게임' 딱지는 앱 시계의 서울 날로 센다(안드로이드 `phoneHubTiles(today =)` 와 같음).
         let today = GamesHubCatalog.seoulDay(epochSeconds: context.clock.now().timeIntervalSince1970)
-        return GamesHubCatalog.entries.compactMap { hubTile($0, today: today) }
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기)은 칸이 서지 않는다 — 입구 · '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠 모두 빠짐.
+        return GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }
     }
 
     /// 오늘 순위표를 하나라도 불러오지 못했다(§3-2 — 상금 자리에 "기록을 불러오지 못했어요"). 당겨서 다시 받는다.

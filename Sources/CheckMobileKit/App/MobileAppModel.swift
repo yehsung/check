@@ -242,14 +242,15 @@ public final class MobileAppModel {
         let yut = YutStore()
         yut.attach(host: host)
         yut.clock = { clock.now() }
-        realtime.yut = yut
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown`)은 초인종을 잇지 않는다 — 신호 · 다시 붙기가 로비를 읽지 않는다(안드로이드 판 14 는 스토어째 안 만든다).
+        realtime.yut = GamesTakedown.hides(GameBlockKey.yut) ? nil : yut
         let tug = TugStore()
         tug.attach(host: host)
         tug.clock = { clock.now() }
         // 줄다리기 판 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 폴링만 — 맥 기본값과 같은 스위치).
         let liveFrames = env.realtimeTransport is LiveRealtimeTransport
         tug.makeFrameChannel = { liveFrames ? LiveTugFrameChannel() : nil }
-        realtime.tug = tug
+        realtime.tug = GamesTakedown.hides(GameBlockKey.tug) ? nil : tug
         // 아잉 박치기 축구 1:1(되감기 실시간 — 맥 68919eac 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
         // ★ 문은 **아이폰 문**이다(`bump_soccer_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
         // ★ 기기 이름(`p_platform`)도 `ios` — 상대 카드의 기기 글자 · 서버의 기기 섞기 승률 표가 이 값을 쓴다(RULES §2.9).

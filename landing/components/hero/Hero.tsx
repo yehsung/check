@@ -1,7 +1,7 @@
 // components/hero/Hero.tsx — 히어로 #top(docs/v3/brief.md §4.3 · §8 · §9.4). server 컴포넌트 — 움직이는 부분은 HeroStage(아잉)·GlassFx(굴절).
 // 왼쪽 글(H1 두 줄 · 리드 · 버튼 줄 · 메타 · 설치 방법 보기) / 오른쪽 thick 유리 베젤 안 근무 중 팝오버 렌더 통째.
 // 팝오버의 오른쪽 끝 = 메뉴바 오른쪽 끝(--bar-pad), 위 = 메뉴바 아래 10px(실제 macOS 팝오버 자리).
-// 렌더 높이 --pop-h(1242×1863@3x → 621pt — 12-01 그룹 화면으로 다시 찍음), 둘레 베젤 16px. 크롭·마스크 없음(모서리 14px 둥글림은 렌더 바깥 여백만 닿는다).
+// 렌더 높이 --pop-h(1242×1755@3x → 585pt — 12-12 맥 0.4.5 홈으로 다시 찍음), 둘레 베젤 16px. 크롭·마스크 없음(모서리 14px 둥글림은 렌더 바깥 여백만 닿는다).
 // 들어오는 순간(유일한 자동 연출 — globals.css): 글 줄 200–700 차례로 · 팝오버 응결 300–1100(.hero-pop) · 아잉 1200~(HeroStage).
 // 버튼 줄은 두 벌을 SSR 하고 폭·플랫폼으로 하나만 보인다(깜빡임 0):
 //   ≥768 · iOS·안드로이드 아님 : [Mac용 다운로드](보라 유리 — 클릭하면 설치 선택 창 §11) [brew 알약] · 메타 '무료 · macOS 14 이상 · Apple 공증'
@@ -111,7 +111,7 @@ export function Hero({ release }: { release: ReleaseInfo }) {
               <RenderImage
                 asset="ui/popover-working"
                 widthPt={414}
-                heightPt={621}
+                heightPt={585}
                 alt={ALT['ui/popover-working'] ?? ''}
                 eager
                 fetchPriority="high"

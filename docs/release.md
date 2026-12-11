@@ -1,16 +1,16 @@
 # 배포(release) 운영 가이드 — brew 배포
 
-aing-check 를 팀원에게 배포하는 경로는 세 가지입니다. 셋 다 같은 릴리스·같은 공증 앱입니다.
+aing-check 를 사용자에게 배포하는 경로는 세 가지입니다. 셋 다 같은 릴리스·같은 공증 앱입니다.
 
-1. **brew 배포 (기본)** — 공증된 앱을 GitHub Releases 에 올리고, tap 저장소의 Homebrew Cask 로 설치/업데이트하는 방식. **이 문서가 다루는 내용이며, v0.1.0 부터 라이브입니다.** 최초 `brew install` 한 번 이후로 팀원은 `brew upgrade` 만으로 최신 버전을 받습니다.
+1. **brew 배포 (기본)** — 공증된 앱을 GitHub Releases 에 올리고, tap 저장소의 Homebrew Cask 로 설치/업데이트하는 방식. **이 문서가 다루는 내용이며, v0.1.0 부터 라이브입니다.** 최초 `brew install` 한 번 이후로 사용자는 `brew upgrade` 만으로 최신 버전을 받습니다.
 2. **DMG 내려받기 (brew 없이)** — 같은 GitHub 릴리스에 공증·스테이플된 `aing-check.dmg` 가 함께 올라갑니다(v0.3.47 부터). `https://github.com/yehsung/check/releases/latest/download/aing-check.dmg` 가 늘 최신 DMG 를 가리키므로 이 주소만 주면 됩니다 — 열고 앱을 Applications 로 끌어 놓으면 끝. v0.3.49 부터는 DMG 로 설치한 사람도 앱 안 [지금 업데이트] 한 번으로 올라갑니다 — 앱이 **바로 이 주소에서** 새 DMG 를 받아 공증·서명 신원·build 를 확인한 뒤 자기 번들을 바꾸고 다시 켭니다. 그래서 이 자산이 빠진 릴리스(`SKIP_DMG=1`)는 DMG 설치자의 원클릭을 통째로 멈춘다는 뜻입니다. 0.3.48 이하로 설치한 사람만 한 번 수동으로 받으면 됩니다.
 3. **zip 직접 전달 (비상용)** — `package-notarized.sh` 산출물 `dist/aing-check.zip` 을 직접 보내는 방법(공증본이라 그대로 열림). Cask 가 받는 것도 이 zip 입니다. (`package-local.sh` 의 ad-hoc 서명본은 개발 확인용 — 배포에 쓰지 말 것.)
 
-> 이 셋과 **별개 앱**으로 맥 앱스토어 판(`com.yehsung.aingcheck` · `scripts/package-mas.sh`)이 있습니다 — 맨 아래 [맥 앱스토어(MAS) 판](#맥-앱스토어mas-판).
+> 이 셋과 **별개 앱**으로 맥 앱스토어 판(`com.yehsung.aingcheck` · `scripts/package-mas.sh`)을 준비했었습니다(맥 앱스토어 판은 2026-10-18 출시를 접었습니다 — 맨 아래 [맥 앱스토어(MAS) 판](#맥-앱스토어mas-판-접음--기록) 절은 기록용).
 
 > 이 저장소의 owner 는 `yehsung` 으로 확정되어 있습니다. `release-brew.sh` 는 릴리즈·태그·tap 대상을 `GH_OWNER` 환경변수(또는 `.env.local` 의 `CHECK_GH_OWNER`)로 정하므로, 아래 실행 전에 `GH_OWNER=yehsung` 을 설정하면 됩니다.
 >
-> Cask 템플릿 `packaging/homebrew/aing-check.rb` 의 `url`/`homepage` 는 `__GH_OWNER__` 자리표시자를 쓰고, `release-brew.sh` 가 `__VERSION__`·`__SHA256__` 과 함께 치환합니다. 공증·brew 배포는 활성 상태입니다 — Developer ID 서명 + 공증 프로파일은 키체인 `check-notary`, 산출 앱은 유니버설(arm64+x86_64)입니다.
+> Cask 템플릿 `packaging/homebrew/aing-check.rb` 의 `url` 은 `__GH_OWNER__` 자리표시자를 쓰고(`homepage` 는 공식 페이지 `https://aing-check.vercel.app`), `release-brew.sh` 가 `__VERSION__`·`__SHA256__` 과 함께 치환합니다. 공증·brew 배포는 활성 상태입니다 — Developer ID 서명 + 공증 프로파일은 키체인 `check-notary`, 산출 앱은 유니버설(arm64+x86_64)입니다.
 
 ## 구성 요소
 
@@ -123,7 +123,7 @@ CHECK_E2E=1 CHECK_E2E_SR_KEY_FILE=<apikeys.json> swift test --filter LiveE2E   #
 #    맨 끝 서버 게시만 실패했다면 brew 쪽(태그·릴리즈·tap)은 이미 끝난 것이다 — 원인을 고치고 게시만 다시:
 #    ./scripts/release-brew.sh 0.2.0 --server-only
 
-# 4) 팀원은 최신 버전으로 업그레이드 (켜져 있는 앱은 5분 안에 스스로 알린다 — 아래 "서버 릴리스 알림")
+# 4) 사용자는 최신 버전으로 업그레이드 (켜져 있는 앱은 5분 안에 스스로 알린다 — 아래 "서버 릴리스 알림")
 brew update && brew upgrade --cask aing-check
 ```
 
@@ -140,7 +140,7 @@ brew update && brew upgrade --cask aing-check
 3. **Cask 커밋** — zip 의 sha256 을 계산해 `packaging/homebrew/aing-check.rb` 의 version/sha256 을 치환한 뒤 tap 저장소의 `Casks/aing-check.rb` 로 복사·커밋. 변경이 없으면 커밋을 건너뜁니다.
 4. **tap 푸시 + 원격 게이트** — tap 로컬이 원격보다 앞서 있으면 푸시합니다(푸시할 HEAD 의 Cask 가 이번 version/sha256 일 때만 — 엉뚱한 커밋은 올리지 않습니다). 그다음 `git fetch` 로 **원격**의 `Casks/aing-check.rb` 를 되읽어 version·sha256 이 이번 zip 과 같은지 확인합니다. 다르면 서버에 게시하지 않고 멈춥니다.
 5. **서버 릴리스 알림 게시** — `app_publish_release` 로 버전·build·노트를 올리고, `app_latest_release()` 를 되읽어 build 가 맞는지 확인한 뒤 결과(`published`/`refreshed`/`unchanged`)를 출력합니다.
-6. **안내 출력** — 팀원 최초 설치 명령과 업그레이드 명령, brew 없이 받을 DMG 주소(`releases/latest/download/aing-check.dmg`)를 출력합니다.
+6. **안내 출력** — 사용자 최초 설치 명령과 업그레이드 명령, brew 없이 받을 DMG 주소(`releases/latest/download/aing-check.dmg`)를 출력합니다.
 
 **다시 실행해도 되나** — 같은 버전·같은 zip 으로 다시 돌리는 것은 안전하게 짜여 있습니다. 태그·릴리즈는 건너뛰거나 자산만 덮어쓰고, Cask 에 변경이 없으면 커밋을 건너뛰되 **지난 실행이 커밋만 하고 푸시에 실패했으면 4 에서 그 커밋을 푸시**하고, 서버 게시는 같은 build 면 `unchanged`(노트만 바뀌었으면 `refreshed`)로 끝납니다. 다만 "완전히 멱등"은 아닙니다.
 
@@ -172,12 +172,12 @@ GH_OWNER=yehsung ./scripts/release-brew.sh 0.2.0 --server-only --dry-run
 - **만들기** — [dmgbuild](https://github.com/dmgbuild/dmgbuild) 1.6.5 를 `.build/dmgbuild-venv` 에 처음 한 번 설치합니다(`/usr/bin/python3 -m venv`, PyPI 접속 필요). Finder AppleScript 를 쓰지 않고 `.DS_Store` 를 직접 써서 창 배치·배경·볼륨 아이콘을 넣으므로 권한 창이 뜨지 않습니다. 포맷 UDZO, 파일시스템 HFS+, 볼륨 이름 `aing-check`.
 - **서명·공증** — DMG 자체를 Developer ID 로 서명하고 `notarytool submit --wait` 로 **따로 한 번 더** 공증한 뒤 스테이플합니다. 공증은 종료코드와 `status == Accepted` 를 **둘 다** 보고, 실패하면 `notarytool log` 를 찍고 멈춥니다.
 - **검증(전부 실패 시 종료, DMG 를 남기지 않음)** — DMG 의 `stapler validate` · `spctl -a -t open --context context:primary-signature`(출처 `Notarized Developer ID`) · `hdiutil verify`, 읽기 전용 마운트 후 안의 앱 `codesign --verify --deep --strict` · `stapler validate` · `spctl --assess --type execute` · 버전/build/CDHash 가 입력 앱과 같은지 · `Applications` 링크 · `.background.tiff`/`.DS_Store`/`.VolumeIcon.icns`. 시작할 때 옛 `dist/aing-check.dmg` 를 먼저 지우므로, 실패한 뒤 낡은 DMG 가 남아 릴리스에 붙는 일이 없습니다.
-- **창 배치를 바꿀 때** — `packaging/dmg/settings.py` 의 좌표와 `background.html` 의 좌표는 짝입니다. 둘 다 고치고 `node packaging/dmg/render-background.mjs` 로 1x(640x420)·2x(1280x840) PNG 를 다시 굽습니다(Playwright 는 `PLAYWRIGHT_BASE` 또는 `~/Aingo` 의 것을, 글꼴은 `PRETENDARD_DIR` 또는 `~/aing-check-promo/public/fonts` 의 Pretendard 를 씁니다). dmgbuild 가 같은 폴더의 `@2x` 를 찾아 `tiffutil -cathidpicheck` 로 한 장의 HiDPI TIFF 로 묶습니다.
+- **창 배치를 바꿀 때** — `packaging/dmg/settings.py` 의 좌표와 `background.html` 의 좌표는 짝입니다. 둘 다 고치고 `node packaging/dmg/render-background.mjs` 로 1x(640x420)·2x(1280x840) PNG 를 다시 굽습니다(Playwright 는 `$PLAYWRIGHT_BASE` 가 가리키는 것을, 글꼴은 `$PRETENDARD_DIR` 의 Pretendard 를 씁니다 — 비우면 스크립트의 기본 위치). dmgbuild 가 같은 폴더의 `@2x` 를 찾아 `tiffutil -cathidpicheck` 로 한 장의 HiDPI TIFF 로 묶습니다.
 - **Finder 사실(2026-10-12 macOS 27 실측)** — `.DS_Store` 의 WindowBounds 는 **제목 막대까지 포함한 창 전체**라, 창을 내용 640x400 + 28 로 잡고 배경을 아래로 20 더 길게 굽습니다. 아이콘 이름 글자색은 바꿀 수 없어(라이트 모드 검정 · 다크 모드 흰색) 이름이 놓이는 띠를 중간 밝기로 칠했습니다. `hide_extensions` 는 쓰면 안 됩니다 — `.app` 에 `com.apple.FinderInfo` 가 붙어 `codesign --strict` 가 거절합니다.
 
 ## 서버 릴리스 알림
 
-예전에는 앱이 **팝오버를 열 때만, 하루 한 번** GitHub `releases/latest` 를 물어 새 버전을 알았습니다 — 팀원은 하루 늦게 알거나, 팝오버를 안 열면 아예 모르고 지나갔습니다. 이제는 릴리스 스크립트가 맨 마지막에 **서버에 새 버전을 게시**하고, 켜져 있는 앱이 그 값을 주기적으로 읽습니다.
+예전에는 앱이 **팝오버를 열 때만, 하루 한 번** GitHub `releases/latest` 를 물어 새 버전을 알았습니다 — 사용자는 하루 늦게 알거나, 팝오버를 안 열면 아예 모르고 지나갔습니다. 이제는 릴리스 스크립트가 맨 마지막에 **서버에 새 버전을 게시**하고, 켜져 있는 앱이 그 값을 주기적으로 읽습니다.
 
 | 서버 객체 | 역할 |
 | --- | --- |
@@ -257,9 +257,9 @@ select public.app_latest_release();   -- 되읽어 확인
 supabase db query --linked --agent=no -o json "select public.app_latest_release() as r"
 ```
 
-## 팀원 설치 / 업그레이드
+## 사용자 설치 / 업그레이드
 
-배포 담당자가 릴리즈를 마치면 팀원에게 아래를 안내합니다.
+배포 담당자가 릴리즈를 마치면 사용자에게 아래를 안내합니다.
 
 ```sh
 # 최초 1회
@@ -271,30 +271,30 @@ brew install --cask aing-check
 brew update && brew upgrade --cask aing-check
 ```
 
-brew 를 쓰지 않는 팀원에게는 DMG 주소를 줍니다: `https://github.com/yehsung/check/releases/latest/download/aing-check.dmg` (열고 앱을 Applications 로 끌어 놓기. 새 버전도 같은 주소에서 다시 받습니다).
+brew 를 쓰지 않는 사용자에게는 DMG 주소를 줍니다: `https://github.com/yehsung/check/releases/latest/download/aing-check.dmg` (열고 앱을 Applications 로 끌어 놓기. 새 버전도 같은 주소에서 다시 받습니다).
 
-앱은 공증(notarized)되어 있으므로 팀원은 격리 해제(`xattr`)나 `설치하기.command` 없이 바로 실행됩니다. 실행하면 메뉴바에 아이콘이 뜨고, 이후 가입/로그인 절차는 [`docs/team-install.md`](team-install.md) 의 2번 이후와 동일합니다.
+앱은 공증(notarized)되어 있으므로 사용자는 격리 해제(`xattr`)나 `설치하기.command` 없이 바로 실행됩니다. 실행하면 메뉴바에 아이콘이 뜨고, 이후 가입/로그인 절차는 [`docs/team-install.md`](team-install.md) 의 2번 이후와 동일합니다.
 
 Cask 는 업그레이드/삭제 시 실행 중인 앱을 먼저 종료하고(`uninstall quit` — 앱 종료 훅이 근무중이면 퇴근 동기화 후 종료), 설치/업그레이드 완료 후에는 `postflight` 가 앱을 백그라운드로 재실행합니다 — 업그레이드가 앱을 종료만 하고 방치해 근무가 미기록되는 일을 막기 위한 짝입니다.
 
 ## 공개 릴리즈의 의미 (사용자 인지 사항)
 
-brew 배포는 앱 소스 저장소와 tap 저장소를 **public** 으로 두는 것을 전제로 합니다(private 저장소는 팀원마다 GitHub 인증 설정이 필요해 배포가 번거로워짐). 즉 **앱 바이너리(공증된 zip)와 Cask 가 인터넷에 공개**됩니다.
+brew 배포는 앱 소스 저장소와 tap 저장소를 **public** 으로 두는 것을 전제로 합니다(private 저장소는 사용자마다 GitHub 인증 설정이 필요해 배포가 번거로워짐). 즉 **앱 바이너리(공증된 zip)와 Cask 가 인터넷에 공개**됩니다.
 
 이것이 허용되는 이유:
 
-- aing-check 의 실제 관문은 **팀 초대코드**입니다. 앱을 누구나 내려받아 실행해도, 유효한 팀 코드가 없으면 어떤 팀에도 합류할 수 없고 데이터를 볼 수 없습니다(팀 목록은 공개하지 않으며 `코드가 곧 열쇠`).
+- 앱은 누구나 받아 가입할 수 있습니다. 데이터 경계는 서버가 지킵니다 — 근무·메시지·찌르기는 같은 그룹 사람끼리만 보이고 닿으며, 비공개 그룹은 초대 코드·링크로만 들어옵니다.
 - Supabase 접근은 RLS 로 보호되며, 번들에 들어가는 값은 **anon/public key** 뿐입니다(공개되어도 무방한 키). service_role 키나 비밀은 배포물에 포함되지 않습니다.
 
 따라서 앱 공개는 **인지된 상태에서 허용한 리스크**입니다. 다만 다음은 유지해야 합니다.
 
 - `.env.local`, service key, Supabase 대시보드 크리덴셜은 절대 커밋하지 않습니다(`.gitignore` 로 `.env.local`, `dist/` 등 제외).
-- 초대코드는 팀 owner 만 공유하며, 유출 시 팀 카드에서 재발급(새 팀 생성) 등으로 대응합니다.
-- 공개를 원치 않으면 두 저장소를 private 으로 만들 수 있으나, 팀원마다 `brew` 의 GitHub 인증(`HOMEBREW_GITHUB_API_TOKEN` 또는 `gh auth`)이 필요해집니다.
+- 비공개 그룹의 초대 코드는 그룹장·부그룹장이 공유하며, 유출되면 그룹 설정에서 새 코드를 만들어 대응합니다.
+- 공개를 원치 않으면 두 저장소를 private 으로 만들 수 있으나, 사용자마다 `brew` 의 GitHub 인증(`HOMEBREW_GITHUB_API_TOKEN` 또는 `gh auth`)이 필요해집니다.
 
 ## 서버(Supabase) 운영
 
-앱은 Supabase(Auth + REST)와 동기화합니다. URL: `https://xfnhfjvubetkdnfkfljg.supabase.co`.
+앱은 Supabase(Auth + REST)와 동기화합니다. URL: `https://<프로젝트 ref>.supabase.co`.
 anon key 원문은 git 에 커밋하지 않습니다 — 로컬에선 `.env.local` 의 `CHECK_SUPABASE_ANON_KEY` 로 주입합니다.
 앱에 `Supabase 키 오류`가 표시되면 주입한 anon key 가 원격에서 거부된 것입니다. Dashboard 의
 Project Settings > API 에서 현재 anon/public key 를 다시 가져와 주입하세요.
@@ -304,7 +304,7 @@ Project Settings > API 에서 현재 anon/public key 를 다시 가져와 주입
 기존 스키마는 이미 적용되어 정상 동작 중입니다. 다만 **새 마이그레이션 SQL 이 추가된 릴리즈는 앱을 올리기 전에 반드시 적용**해야 합니다(위 파이프라인 1-1 단계). 새 표를 쓰는 앱을 먼저 배포하면 그 표를 쓰는 기능(예: 토큰 사용량 업로드)이 조용히 실패한 채 돌아갑니다 — 앱은 `DB 스키마 필요`를 표시하지만 다음 동기화에서 문구가 갱신되므로 놓치기 쉽습니다. 적용이 늦어도 로컬 원장이 그 달치를 보관하므로 push 직후 값은 스스로 복구됩니다.
 
 ```sh
-supabase link --project-ref xfnhfjvubetkdnfkfljg
+supabase link --project-ref <프로젝트 ref>
 supabase db push
 ```
 
@@ -472,8 +472,10 @@ notify pgrst, 'reload schema';
 
 ### 관리자 SQL (선택)
 
+> 2026-12-01 그룹 개편 전 기준 기록입니다(표·함수 이름 teams·create_team 은 서버 옛 이름).
+
 팀 생성/합류는 앱 UI 로 충분하지만, SQL Editor 에서 직접 다룰 수도 있습니다. `weekly_goal_hours` 는
-**팀원 1인당 주간 목표**입니다(팀 총합 아님). 참여코드는 `create_team` RPC 로 만들 때만 자동 발급됩니다.
+**구성원 1인당 주간 목표**입니다(그룹 총합 아님). 참여코드는 `create_team` RPC 로 만들 때만 자동 발급됩니다.
 
 ```sql
 -- 앱과 동일하게 참여코드까지 자동 발급하며 만들기(로그인 사용자 컨텍스트):
@@ -495,15 +497,17 @@ update public.teams set weekly_goal_hours = 40 where name = '팀이름';
 - **`gh auth status` 실패** — `gh auth login` 을 다시 실행합니다.
 - **tap 저장소를 찾을 수 없음** — `../homebrew-check` 에 클론했는지, 아니면 `GH_TAP_DIR` 로 경로를 지정했는지 확인합니다. 저장소가 없으면 스크립트가 `gh repo create ...` 안내를 출력합니다. 이 확인은 사전점검이라 태그·릴리즈가 나가기 전에 멈춥니다.
 - **`서버 게시(app_publish_release)가 실패했습니다`** — brew 쪽(태그·릴리즈·tap)은 이미 끝났습니다. 함께 출력된 원인(바로 아래 항목)을 고친 뒤 **게시만 다시** 하세요: `./scripts/release-brew.sh <버전> --server-only` (먼저 `--dry-run` 을 붙여 확인). 게시가 됐는지 모르겠으면 [지금 무엇이 게시돼 있나](#지금-무엇이-게시돼-있나-읽기-전용)로 봅니다 — 같은 build 로 다시 게시하면 `unchanged` 로 끝나니 재실행은 안전합니다.
-- **`서버의 현재 릴리스를 읽지 못했습니다` / `supabase db query` 실패** — 대개 셋 중 하나입니다. (1) 릴리스 알림 마이그레이션이 아직 서버에 없음(`function public.app_latest_release() does not exist`) → 위 "스키마 적용" 대로 먼저 적용. (2) supabase CLI 가 다른 계정으로 로그인됨(403) → `supabase projects list` 에 `xfnhfjvubetkdnfkfljg` 가 보이는지 확인하고, 안 보이면 `supabase login` 으로 소유 계정에 다시 로그인. (3) 이 체크아웃이 link 되지 않음 → `supabase link --project-ref xfnhfjvubetkdnfkfljg` (`supabase/` 는 git 에서 제외라 새로 클론한 곳·워크트리에는 link 정보가 없습니다).
+- **`서버의 현재 릴리스를 읽지 못했습니다` / `supabase db query` 실패** — 대개 셋 중 하나입니다. (1) 릴리스 알림 마이그레이션이 아직 서버에 없음(`function public.app_latest_release() does not exist`) → 위 "스키마 적용" 대로 먼저 적용. (2) supabase CLI 가 다른 계정으로 로그인됨(403) → `supabase projects list` 에 `<프로젝트 ref>` 가 보이는지 확인하고, 안 보이면 `supabase login` 으로 소유 계정에 다시 로그인. (3) 이 체크아웃이 link 되지 않음 → `supabase link --project-ref <프로젝트 ref>` (`supabase/` 는 git 에서 제외라 새로 클론한 곳·워크트리에는 link 정보가 없습니다).
 - **`… 역행이라 아무것도 건드리지 않고 멈춥니다` / `app_release_regression`** — 대개 `dist/aing-check.zip` 이 낡았거나 버전을 잘못 골랐습니다. zip 을 다시 만들고 버전을 확인하세요. 정말 되돌리는 것이면 [되돌리기](#되돌리기-운영자-수동)대로 운영자가 직접 강제 게시합니다.
 - **`tap 원격(origin/main)의 Casks/aing-check.rb 가 이번 릴리스가 아닙니다`** — 전체 실행이면 tap 푸시가 원격에 닿지 않은 것입니다. `git -C ../homebrew-check status`, `git -C ../homebrew-check log --oneline -1 origin/main` 으로 확인하고 같은 명령을 다시 돌리면 앞선 커밋을 푸시합니다. `--server-only` 라면 대개 `dist/aing-check.zip` 이 배포된 zip 과 다릅니다(그 뒤 다시 패키징함) — 배포된 zip 으로 되돌리거나 새 버전으로 릴리스하세요.
 - **`tap 저장소가 원격보다 N커밋 뒤처져 있습니다`** — 다른 곳에서 tap 이 갱신됐습니다. `git -C ../homebrew-check pull --ff-only` 후 다시 실행합니다.
 - **`HEAD 의 Cask 가 이번 릴리스가 아닙니다 — 푸시하지 않습니다`** — tap 로컬에 이번 릴리스와 무관한 커밋이 푸시되지 않은 채 남아 있습니다. `git -C ../homebrew-check log --oneline @{u}..HEAD` 로 무엇인지 보고, 필요 없는 커밋이 확실할 때만 `git -C ../homebrew-check reset --hard @{u}` 로 정리한 뒤 다시 실행합니다.
 - **`항목이 서버 알림 규칙(8줄 이하 · 한 줄 200자 이하)에 어긋납니다`** — CHANGELOG 섹션의 `- ` 항목을 8줄 이하로 줄이거나 긴 줄을 나눕니다(배너에는 어차피 앞의 몇 줄만 보입니다).
-- **팀원이 옛 버전을 받음** — `brew update` 로 tap 을 먼저 갱신한 뒤 `brew upgrade --cask aing-check` 를 실행하도록 안내합니다.
+- **사용자가 옛 버전을 받음** — `brew update` 로 tap 을 먼저 갱신한 뒤 `brew upgrade --cask aing-check` 를 실행하도록 안내합니다.
 
-## 맥 앱스토어(MAS) 판
+## 맥 앱스토어(MAS) 판 (접음 · 기록)
+
+> 맥 앱스토어 판은 2026-10-18 출시를 접었습니다. 아래 절은 그때의 절차를 남긴 기록입니다.
 
 같은 소스를 `-DCHECK_MAS` 로 빌드한 **별개 앱**입니다. 아이폰과 같은 App Store 레코드 **아잉체크(6812768622)** 에 macOS 를 붙인 유니버설 구매이고,
 번들 ID 도 아이폰과 같은 `com.yehsung.aingcheck` 입니다. Developer ID 판(`kingcheck` — brew·DMG)은 **그대로 유지**합니다. 둘은 번들 ID 가 달라
@@ -521,10 +525,10 @@ update public.teams set weekly_goal_hours = 40 where name = '팀이름';
 
 | 무엇 | 어디 | 만료 |
 | --- | --- | --- |
-| 앱 서명 `Apple Distribution: yesung kim (MQ2KQK37WD)` | 로그인 키체인(아이폰 배포와 공용) | 2027-09-17 |
-| pkg 서명 `3rd Party Mac Developer Installer: yesung kim (MQ2KQK37WD)` | **전용 키체인** `~/Library/Keychains/aing-mas.keychain-db` — 검색 목록에 넣지 않았다. 스크립트가 `productbuild --keychain` 으로 지정하고, 암호 `~/.aing-check-secrets/mas/keychain-password`(600)를 stdin 으로 넘겨 잠금을 푼다(암호 창 없음) | 2027-10-13 |
-| 프로파일 `aing check Mac AppStore`(MAC_APP_STORE) | `~/.aing-check-secrets/mas/aingcheck-mac-appstore.provisionprofile` → 앱의 `Contents/embedded.provisionprofile` | 2027-09-17 |
-| ASC API 키 | `~/.appstoreconnect/private_keys/AuthKey_JT2GT9FY5N.p8`, 발급자 ID 는 `.env.local` 의 `ASC_API_ISSUER`(공개 저장소라 여기 적지 않는다) | — |
+| 앱 서명 `Apple Distribution: <개발자 이름> (<팀 ID>)` | 로그인 키체인(아이폰 배포와 공용) | 2027-09-17 |
+| pkg 서명 `3rd Party Mac Developer Installer: <개발자 이름> (<팀 ID>)` | **전용 키체인** `~/Library/Keychains/<전용 키체인>.keychain-db` — 검색 목록에 넣지 않았다. 스크립트가 `productbuild --keychain` 으로 지정하고, 암호 `<비밀 폴더>/mas/keychain-password`(600)를 stdin 으로 넘겨 잠금을 푼다(암호 창 없음) | 2027-10-13 |
+| 프로파일 `aing check Mac AppStore`(MAC_APP_STORE) | `<비밀 폴더>/mas/aingcheck-mac-appstore.provisionprofile` → 앱의 `Contents/embedded.provisionprofile` | 2027-09-17 |
+| ASC API 키 | `~/.appstoreconnect/private_keys/AuthKey_<키 ID>.p8`, 발급자 ID 는 `.env.local` 의 `ASC_API_ISSUER`(공개 저장소라 여기 적지 않는다) | — |
 
 프로파일은 **그 Apple Distribution 인증서에 묶여** 있습니다. 인증서를 새로 만들면 프로파일도 같은 이름으로 다시 만들어야 하고, 스크립트는 서명에 쓴
 인증서가 프로파일 안에 없으면 멈춥니다.
@@ -537,7 +541,7 @@ update public.teams set weekly_goal_hours = 40 where name = '팀이름';
 | `com.apple.security.network.client` | Supabase REST · Realtime 웹소켓 · 사용량 API |
 | `com.apple.security.files.user-selected.read-only` | 아바타 사진 고르기(NSOpenPanel) |
 | `com.apple.security.temporary-exception.files.home-relative-path.read-only` = `/.claude/` `/.codex/` `/.gemini/` `/Library/Application Support/orca/` `/Library/Application Support/Claude/local-agent-mode-sessions/`(v0.3.73) | AI 토큰 집계가 사용자 홈의 AI 도구 사용 기록을 **읽기만** 한다(2026-10-14 소유자 결정: 폴더 고르기 대신 예외 권한 신청, 반려 위험 감수). ASC 의 *App Sandbox Entitlement Usage Information* 에 사유를 적어야 한다 |
-| `com.apple.application-identifier` · `com.apple.developer.team-identifier` | 프로파일과 짝(`MQ2KQK37WD.com.yehsung.aingcheck` · `MQ2KQK37WD`) |
+| `com.apple.application-identifier` · `com.apple.developer.team-identifier` | 프로파일과 짝(`<팀 ID>.com.yehsung.aingcheck` · `<팀 ID>`) |
 
 그 밖의 키는 없습니다 — Developer ID 전용(하드닝 런타임 예외 등)도, `get-task-allow` 도 없고, 스크립트가 서명 뒤 **서명된 엔타이틀먼트가 이 파일과
 정확히 같은지** 다시 잽니다. 키를 더하면 프로파일이 허락하는지(`security cms -D -i <프로파일>` 의 `Entitlements`)부터 보세요.
@@ -584,7 +588,7 @@ Developer ID 판처럼 넣지 않습니다(넣으면 시스템 패널 언어와 
 
 ```sh
 xcrun altool --upload-package dist/mas/AingCheck.pkg --apple-id 6812768622 \
-  --api-key JT2GT9FY5N --api-issuer "$ASC_API_ISSUER" --wait
+  --api-key <키 ID> --api-issuer "$ASC_API_ISSUER" --wait
 ```
 
 - 검증과 업로드는 **호출을 나눕니다**(파이프로 묶은 테스트가 빨간 채로 푸시된 전례). 검증이 초록인 `validate.log` 를 본 뒤에 올립니다.
@@ -612,7 +616,7 @@ MAS 판은 심사를 거치는 만큼 늦게 도착합니다. **서버의 build 
   안 들어간 빌드). 금지 목록에서 지우는 것으로 해결하지 마세요 — 그 기능을 앱스토어 판에 **남기기로** 정했고 심사상 안전할 때만 목록을 고칩니다.
 - **`서명 인증서(SHA-1 …)가 프로파일에 없다`** — 프로파일이 다른 Apple Distribution 인증서로 만들어졌습니다. 프로파일을 지금 인증서로 다시 만듭니다.
 - **`'Apple Distribution: …' 가 여럿이다`** — 갱신 직후 유효한 인증서가 둘입니다. 프로파일에 든 쪽의 SHA-1 을 `MAS_APP_IDENTITY_HASH` 로 줍니다.
-- **`설치 패키지 키체인을 열지 못했다`** — `~/.aing-check-secrets/mas/keychain-password` 가 키체인 암호와 다릅니다.
+- **`설치 패키지 키체인을 열지 못했다`** — `<비밀 폴더>/mas/keychain-password` 가 키체인 암호와 다릅니다.
 - **`altool 이 rc 0 인데 성공 문구가 없다`** — `dist/mas/validate.log` 를 직접 읽고 판정합니다(문구가 바뀌었을 수 있다).
 - **`write: Permission denied` 네 줄(pkgbuild/productbuild)** — 에이전트의 샌드박스 셸에서 빈 폴더 하나짜리 `pkgbuild --root` 도 똑같이 찍었습니다.
   내용물과 무관하고 pkg 는 정상이었습니다(서명 확인 · 펼침 · CDHash · `VERIFY SUCCEEDED`).

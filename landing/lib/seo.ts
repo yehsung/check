@@ -18,18 +18,18 @@ import { OG_IMAGE, SITE_NAME, SITE_URL } from "./site.ts";
 export const TITLE = "아잉체크(aing-check): Mac 메뉴바 근무 타이머";
 /** meta description · og/twitter description */
 export const DESCRIPTION =
-  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
+  "아잉체크는 클릭 한 번으로 켜는 맥 메뉴바 무료 근무 타이머예요. 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 봐요. 아이폰·안드로이드 앱도 있어요.";
 /** llms.txt 맨 위 '> ' 한 줄 */
 export const LLMS_SUMMARY =
-  "아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 같은 그룹 사람이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.";
+  "아잉체크는 맥 메뉴바에서 쓰는 무료 근무 타이머로, 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 함께 봐요. 아이폰·안드로이드 앱도 있어요.";
 /** 영문 이름 — 푸터 '아잉체크(aing-check)' 와 title 에 보인다. */
 export const ALT_NAME = "aing-check";
 
 /** IndexNow 키(public/<키>.txt 의 유일한 내용 — scripts/indexnow.mjs 가 이 줄을 읽는다). */
 export const INDEXNOW_KEY = "2222ffef55f40d5ebd1b1e70838d8dec";
 
-/** 페이지 내용이 마지막으로 바뀐 날(sitemap lastmod). licenses = git log landing/app/licenses(a422c6a6) · delete-account = 4cf98bfb. */
-export const CONTENT_UPDATED = { home: "2026-10-30", licenses: "2026-10-12", deleteAccount: "2026-10-28" } as const;
+/** 페이지 내용이 마지막으로 바뀐 날(sitemap lastmod). home · delete-account = 2026-12-12 글 갱신(맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13 기준) · licenses = git log landing/app/licenses(a422c6a6). */
+export const CONTENT_UPDATED = { home: "2026-12-12", licenses: "2026-10-12", deleteAccount: "2026-12-12" } as const;
 
 /** 계정 삭제 경로(app/delete-account — canonical 과 같다). LINKS 에 없는 유일한 공개 경로라 여기 둔다. */
 export const DELETE_ACCOUNT_PATH = "/delete-account";
@@ -68,6 +68,10 @@ export function absUrl(pathOrUrl: string, siteUrl: string = SITE_URL): string {
 export const MAC_REQUIREMENT: string = INSTALL_COPY.metaTail[0];
 /** 'iOS 18 이상' — 아이폰 카드 'iOS 18 이상 · 무료' 의 앞 항목. */
 export const IOS_REQUIREMENT: string = INSTALL_COPY.iphoneMeta.split(" · ")[0];
+/** 'Android 8.0 이상' — 안드로이드 카드 'Android 8.0 이상 · 무료' 의 앞 항목(아이폰 카드와 같은 꼴). */
+export const ANDROID_REQUIREMENT: string = ANDROID_COPY.meta.split(" · ")[0];
+/** llms.txt 요약 아래 한 줄 — 기기 중립 메타 '무료 · macOS 14 이상 · iOS 18 이상 · Android 8.0 이상'(화면 메타 줄들의 항목만 잇는다 — 아이폰·안드로이드 짝). */
+export const PLATFORM_META: string = [HERO_COPY.meta.split(" · ")[0], MAC_REQUIREMENT, IOS_REQUIREMENT, ANDROID_REQUIREMENT].join(" · ");
 
 /** 기능 제목 두 줄을 화면처럼 한 줄로('한 번 클릭으로 시작하고 다시 클릭으로 마무리해요'). */
 export const FEATURE_TITLES: readonly string[] = FEATURE_COPY.map((c) => c.title.join(" "));
@@ -127,7 +131,7 @@ export function verificationFromEnv(env: Readonly<Record<string, string | undefi
 // ─── 첫 페이지 JSON-LD(@graph) ────────────────────────────────────────────────────────────────
 
 export interface HomeLdInput {
-  links: Pick<SeoLinks, "github" | "appStore" | "dmgLatest" | "zipLatest">;
+  links: Pick<SeoLinks, "github" | "appStore" | "androidStore" | "dmgLatest" | "zipLatest">;
   /** 설치 카드와 같은 값(installChoice(release, RELEASE_FALLBACK)) */
   choice: SeoChoice;
   /**
@@ -140,7 +144,7 @@ export interface HomeLdInput {
   siteUrl?: string;
 }
 
-/** WebSite · Organization · Mac SoftwareApplication · iPhone MobileApplication. 별점·리뷰 없음. */
+/** WebSite · Organization · Mac SoftwareApplication · iPhone MobileApplication · Android MobileApplication(아이폰과 짝 — 2026-12-12). 별점·리뷰 없음. */
 export function homeJsonLd({ links, choice, live, screenshot, siteUrl = SITE_URL }: HomeLdInput) {
   const home = absUrl("/", siteUrl);
   const id = (frag: string) => `${home}#${frag}`;
@@ -165,7 +169,7 @@ export function homeJsonLd({ links, choice, live, screenshot, siteUrl = SITE_URL
         name: SITE_NAME,
         url: home,
         logo: { "@type": "ImageObject", url: absUrl(LOGO.path, siteUrl), width: LOGO.width, height: LOGO.height },
-        sameAs: [links.github, links.appStore],
+        sameAs: [links.github, links.appStore, links.androidStore],
       },
       {
         "@type": "SoftwareApplication",
@@ -195,6 +199,17 @@ export function homeJsonLd({ links, choice, live, screenshot, siteUrl = SITE_URL
         offers: free,
         installUrl: links.appStore,
         downloadUrl: links.appStore,
+        publisher: org,
+      },
+      {
+        "@type": "MobileApplication",
+        "@id": id("android-app"),
+        name: SITE_NAME,
+        operatingSystem: ANDROID_REQUIREMENT,
+        applicationCategory: "BusinessApplication",
+        offers: free,
+        installUrl: links.androidStore,
+        downloadUrl: links.androidStore,
         publisher: org,
       },
     ],
@@ -266,11 +281,11 @@ export interface LlmsInput {
 }
 
 /**
- * llms.txt 설치 묶음의 안드로이드 한 줄(docs/v3/brief.md §12.8 — iPhone 줄과 같은 꼴 · 설치 절 카드 한 줄 그대로):
- * '- Android: [Play 스토어](스토어 주소) — {한 줄}'. 안드로이드 MobileApplication LD 는 아직 싣지 않는다(이번엔 문구·링크만 — §12.8).
+ * llms.txt 설치 묶음의 안드로이드 한 줄(docs/v3/brief.md §12.8 — iPhone 줄 '— iOS 18 이상 · 무료' 와 같은 꼴 · 설치 절 카드 메타 그대로):
+ * '- Android: [Play 스토어](스토어 주소) — Android 8.0 이상 · 무료'. 카드 한 줄(ANDROID_COPY.line)은 FAQ 2번 답 맨 끝에 실린다.
  */
 export function androidLine(storeUrl: string): string {
-  return `- Android: [Play 스토어](${storeUrl}) — ${ANDROID_COPY.line}`;
+  return `- Android: [Play 스토어](${storeUrl}) — ${ANDROID_COPY.meta}`;
 }
 
 /** 내비 링크 경로(data/site-links NAV_LINKS) — llms.txt 본문 묶음의 이름표가 이 내비 이름이다. */
@@ -297,7 +312,7 @@ export function llmsTxt({ links, brewInstall, choice, live, publishedAt, footerL
     "",
     `> ${LLMS_SUMMARY}`,
     "",
-    HERO_COPY.metaPhone, // '무료 · iOS 18 이상 · macOS 14 이상'(폰 히어로 메타)
+    PLATFORM_META, // '무료 · macOS 14 이상 · iOS 18 이상 · Android 8.0 이상'(기기 중립 — 아이폰·안드로이드 짝)
     "",
     ...block(nav(NAV_HREF.install), [
       `- Homebrew: \`${brewInstall}\` — ${INSTALL_COPY.sub}`,

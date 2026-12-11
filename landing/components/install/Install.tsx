@@ -1,6 +1,6 @@
 // components/install/Install.tsx — 설치 #install(docs/v3/brief.md §4.5 · 문구 §8 '설치' · §9.3 · 안드로이드 §12). server 컴포넌트 — 움직이는 건 BrewTerminal 하나.
 // brew 가 주인공: 가운데 H2 두 줄 + 부제 → 왼쪽(넓게 ≈60%) regular 유리 터미널 / 오른쪽 regular 유리 카드 둘
-// (Homebrew를 안 쓴다면 — DMG · 아이폰에서도 — App Store·QR) → 아래 전폭 안드로이드 카드(#android — 한 줄 + Google Play 배지).
+// (Homebrew를 안 쓴다면 — DMG · 아이폰에서도 — App Store·QR) → 아래 전폭 안드로이드 카드(#android — 한 줄 + Google Play 배지 + 메타 줄).
 // v3.1(§9.3): 터미널 아래 업데이트 줄은 지웠다(upgrade 명령을 보이지 않는다).
 //
 // 배치
@@ -54,8 +54,9 @@ const CARD_H = 't-h4 text-ink-1';
 
 /**
  * 안드로이드 카드(#android — §12.8 · 옛 QR·공유 링크 /#android 가 이 자리로 온다). 제목 · 한 줄 · Google Play 공식 배지(LINKS.androidStore 새 탭 —
- * 아이폰 카드의 App Store 배지와 짝, 같은 높이 48 · 같은 여백 규칙). ≥768 은 3번째 줄 두 칸 전폭의 낮은 띠(제목 · 한 줄 가로로, 배지는 오른쪽 끝) ·
- * 폰은 쌓고(배지는 왼쪽 — 아이폰 카드와 같다), 안드로이드 기기면 맨 앞(-order-1 — 폰에서만 순서가 바뀐다).
+ * 아이폰 카드의 App Store 배지와 짝, 같은 높이 48 · 같은 여백 규칙) · 메타 줄 'Android 8.0 이상 · 무료'(아이폰 카드 'iOS 18 이상 · 무료' 와 짝 — 배지 아래).
+ * ≥768 은 3번째 줄 두 칸 전폭의 낮은 띠(제목 · 한 줄 가로로, 배지는 오른쪽 끝 · 메타는 배지 왼쪽 같은 줄) ·
+ * 폰은 쌓고(배지는 왼쪽, 메타는 배지 아래 — 아이폰 카드와 같다), 안드로이드 기기면 맨 앞(-order-1 — 폰에서만 순서가 바뀐다).
  */
 function AndroidCard() {
   return (
@@ -65,16 +66,21 @@ function AndroidCard() {
       data-install="android"
       className={
         `${CARD} [html[data-android]_&]:-order-1 min-[768px]:col-span-2 min-[768px]:col-start-1 min-[768px]:row-start-3 ` +
-        'min-[768px]:flex-row min-[768px]:flex-wrap min-[768px]:items-center min-[768px]:gap-x-6 min-[768px]:gap-y-3'
+        'min-[768px]:flex-row min-[768px]:items-center min-[768px]:gap-x-6'
       }
     >
-      <h3 className={CARD_H}>{A.title}</h3>
+      <h3 className={`${CARD_H} shrink-0`}>{A.title}</h3>
       <p data-android-line="" className="t-small mt-2 text-pretty text-ink-2 min-[768px]:mt-0">
         {A.line}
       </p>
-      {/* 배지 여백(높이/4)은 그대로 두고 바깥 음수 여백으로 보이는 배지 왼쪽을 글 열에 맞춘다(아이폰 카드와 같다) */}
-      <div className="mt-5 flex min-[768px]:my-0 min-[768px]:ml-auto">
+      {/* 배지 여백(높이/4)은 그대로 두고 바깥 음수 여백으로 보이는 배지 왼쪽을 글 열에 맞춘다(아이폰 카드와 같다).
+          메타 줄은 폰에선 배지 아래(아이폰 카드와 같은 자리), ≥768 띠에선 거꾸로 놓아 배지 왼쪽 같은 줄(띠 높이 그대로).
+          띠는 줄을 넘기지 않는다(wrap 없음) — 좁은 768 대에선 한 줄 글만 두 줄로 접히고 배지·메타 묶음은 줄지 않는다(shrink-0) */}
+      <div className="mt-5 flex flex-col items-start min-[768px]:my-0 min-[768px]:ml-auto min-[768px]:shrink-0 min-[768px]:flex-row-reverse min-[768px]:items-center min-[768px]:gap-x-6">
         <PlayStoreBadge height={48} placement="install-play" className="-m-3" />
+        <p data-android-meta="" className="t-small mt-3.5 text-pretty text-ink-2 min-[768px]:mt-0">
+          {A.meta}
+        </p>
       </div>
     </Glass>
   );

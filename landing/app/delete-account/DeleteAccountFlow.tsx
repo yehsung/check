@@ -105,7 +105,7 @@ export function DeleteAccountFlow() {
         </h2>
         <div role="status" className="mt-4 max-w-[44em] rounded-2xl border border-white/15 bg-white/[.04] p-6">
           <p className="t-body text-ink-1">계정을 지웠어요.</p>
-          <p className="t-small mt-2 text-ink-2">이 계정으로 로그인해 있던 맥·아이폰 앱도 곧 로그아웃돼요. 그동안 써 주셔서 고마워요.</p>
+          <p className="t-small mt-2 text-ink-2">이 계정으로 로그인해 있던 맥·아이폰·안드로이드 앱도 곧 로그아웃돼요. 그동안 써 주셔서 고마워요.</p>
         </div>
       </section>
     );

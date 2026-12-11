@@ -1,6 +1,6 @@
 // components/features/copy.ts — 핵심 기능 6장면 문구(정본: docs/v3/brief.md §8 '핵심 기능' 표, 글자 그대로).
 // 칸 = 세그먼트(목차) 칸 이름 · 제목 = 두 줄(줄마다 <br>) · 문장 = 하나. 장면 키커·눈썹 라벨·섹션 머리 제목은 없다(칸 이름이 그 역할).
-// id 6개는 내비('기능' → /#f-timer)·다른 절이 링크하므로 바꾸지 않는다. import 0 — copy.test.ts 가 node 로 바로 읽는다.
+// id 6개는 내비('기능' → /#f-timer)·다른 절이 링크하므로 바꾸지 않는다(f-iphone 은 이제 '휴대폰' 칸 — 아이폰·안드로이드 짝이지만 id 는 그대로). import 0 — copy.test.ts 가 node 로 바로 읽는다.
 
 export type FeatureId = 'f-timer' | 'f-tokens' | 'f-message' | 'f-rhythm' | 'f-games' | 'f-iphone';
 
@@ -31,7 +31,7 @@ export const FEATURE_COPY: readonly FeatureCopy[] = [
     id: 'f-message',
     tab: '메시지',
     title: ['그룹 사람에게 할 말이 있을 땐', '메뉴바에서 바로 보내요'],
-    body: "메뉴바는 물론 아이폰에서도 1:1 메시지를 전하고, 상대가 읽으면 옆의 '1'이 사라져요.",
+    body: "맥 메뉴바는 물론 아이폰·안드로이드에서도 1:1 메시지를 주고받고, 상대가 읽으면 보낸 말 옆 '1'이 사라져요.",
   },
   {
     id: 'f-rhythm',
@@ -43,13 +43,13 @@ export const FEATURE_COPY: readonly FeatureCopy[] = [
     id: 'f-games',
     tab: '게임',
     title: ['머리 식히고 싶을 땐', '미니게임 한 판 해요'],
-    body: '타이밍 바·플래피 아잉으로 오늘 순위를 겨루고, 오목·체스·테트리스는 1:1 대결도 할 수 있어요.',
+    body: '타이밍 바·플래피 아잉 등 미니게임 넷으로 순위를 겨루고, 오목·체스·테트리스 같은 1:1 대결도 즐겨요.',
   },
   {
     id: 'f-iphone',
-    tab: '아이폰',
-    title: ['근무는 맥에서 켜고', '확인은 아이폰에서 해요'],
-    body: '그룹 현황·메시지·할 일·게임은 물론 AI 리밋이 몇 % 찼는지도 앱과 홈 화면 위젯에서 봐요.',
+    tab: '휴대폰',
+    title: ['아이폰·안드로이드에서도', '근무를 시작하고 확인해요'],
+    body: '그룹 현황·메시지·할 일·게임부터 맥에서 쓰는 AI 리밋이 몇 % 찼는지까지 앱과 홈 화면 위젯에서 봐요.',
   },
 ];
 

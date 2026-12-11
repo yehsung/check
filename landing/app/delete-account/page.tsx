@@ -134,7 +134,7 @@ export default function DeleteAccountPage() {
             </h2>
             <ul role="list" className={LIST}>
               <li>아이폰·안드로이드: 나 → 설정 → 계정 삭제</li>
-              <li>맥: 설정 → 내 정보 → 계정 삭제</li>
+              <li>맥: 설정 → 차단 · 계정 → 계정 삭제(0.4.4 이하는 설정 → 내 정보)</li>
             </ul>
           </section>
 

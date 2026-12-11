@@ -576,7 +576,7 @@ private fun LiveBand(tile: PhoneHubTile, modifier: Modifier, onClick: () -> Unit
         leading = {
             if (rival != null) {
                 // 이름은 띠 읽는 말에 이미 있다 — 얼굴의 읽는 말은 지운다(꼬리표만 남김).
-                PersonAvatar(rival.name, rival.userID, rival.avatarURL, 32.dp, Modifier.clearAndSetSemantics { testTag = PhoneGamesHubTags.BAND_FACE }, characterHint = rival.characterID)
+                PersonAvatar(rival.name, rival.userID, url = rival.avatarURL, size = 32.dp, modifier = Modifier.clearAndSetSemantics { testTag = PhoneGamesHubTags.BAND_FACE }, characterHint = rival.characterID)
             } else {
                 Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))) { HubTileArt(tile.entry, 32.dp) }
             }

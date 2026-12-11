@@ -17,7 +17,7 @@ class WorkingFaceHintCallSiteContractTest {
 
     /** (자리, 파일, 그 안 함수 이름, 최소 호출 수). */
     private val sites = listOf(
-        Site("지금 탭 근무 중 줄", "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/now/NowScreen.kt", "WorkingRow", 1),
+        Site("지금 탭 근무 중 얼굴 줄(B1)", "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/now/NowScreen.kt", "NowWorkingFace", 1),
         Site("전체 명단 줄", "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/screens/now/TeamRosterScreen.kt", "TeamRosterRow", 2),
         Site("메시지 탭 근무 중 띠", "ui/src/commonMain/kotlin/com/yehsung/aingcheck/ui/screens/messages/MessagesListScreen.kt", "WorkingStrip", 1),
     )

@@ -114,8 +114,10 @@ struct V0406GroupGameBlocksMacScreensTests {
         let lobbies: [(file: String, must: [String])] = [
             ("GomokuPanel.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
                                    ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 0.4.7 대기창(인계 §6): '이 게임 못 함' 은 상태 글 자리 · 단추 글은 '도전' 그대로 꺼짐 · 줄 흐림 · 목록 아래 풀이 줄.
             ("ChessPanel.swift", ["if user.gameBlocked { return 4 }", "!isBusy && !user.gameBlocked",
-                                  "user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge"]),
+                                  "if user.gameBlocked { return .muted(DuelLobbyText.blockedStatus) }",
+                                  "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("ReversiPanelLobby.swift", ["GameBlockText.reversiLobbyLegend", "&& !user.gameBlocked",
                                          ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
             ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),

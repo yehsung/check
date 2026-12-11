@@ -6,6 +6,7 @@ import Testing
 @testable import CheckCore
 
 // v0.3.44 1:1 체스 **화면** 렌더 — 로비 · 대국 · 관전 · 승격 창 · 미니게임 헤더 입구 둘.
+// 0.4.7: 로비는 대기창 한 모양(820×600 두 칸 — `DuelLobbyFrame`)이고 대국 · 결과 · 관전은 판 단계(1240×700) 그대로다.
 //
 // 전부 ImageRenderer(scale 2)로 그리고 `CHECK_SNAPSHOT_DIR/chess/` 에 PNG 를 남긴다(사람이 직접 열어 본다 —
 // 디자인 작업에서 초록 테스트는 아무것도 증명하지 않는다).
@@ -191,19 +192,16 @@ private var cpMatchSideColumn: CGRect {
            y: cpBoardOrigin.y, width: ChessWindowLayout.sideColumnWidth, height: ChessWindowLayout.bodyHeight)
 }
 
-private var cpLobbyUsersColumn: CGRect {
-    CGRect(x: cpBoardOrigin.x, y: cpBoardOrigin.y,
-           width: ChessWindowLayout.lobbyUsersWidth, height: ChessWindowLayout.bodyHeight)
+/// 대기창(0.4.7) 왼쪽 칸 = 나(그림 띠 · 받은 · 보낸 신청 · 연습) — 머리 52 아래 · 여백 18 · 칸 383.
+private var cpLobbyMineColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-private var cpLobbyRankColumn: CGRect {
-    CGRect(x: cpLobbyUsersColumn.maxX + ChessWindowLayout.columnSpacing, y: cpBoardOrigin.y,
-           width: ChessWindowLayout.lobbyRankWidth, height: ChessWindowLayout.bodyHeight)
-}
-
-private var cpLobbySideColumn: CGRect {
-    CGRect(x: cpLobbyRankColumn.maxX + ChessWindowLayout.columnSpacing, y: cpBoardOrigin.y,
-           width: ChessWindowLayout.lobbySideWidth, height: ChessWindowLayout.bodyHeight)
+/// 대기창 오른쪽 칸 = 상대(상대 고르기 · 지금 대결 중 · 순위).
+private var cpLobbyOthersColumn: CGRect {
+    CGRect(x: cpLobbyMineColumn.maxX + DuelLobbyLayout.columnSpacing, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 /// 두 사람 카드 안 **시계 칸**의 창 좌표. index 0 = 위(상대) · 1 = 아래(나).
@@ -228,34 +226,33 @@ private func cpSquareProbe(_ square: ChessSquare, _ geometry: ChessBoardGeometry
 
 @MainActor
 @Test
-func theLobbyDrawsInkInAllThreeColumns() throws {
+func theLobbyDrawsInkInBothColumns() throws {
     let full = try cpBitmap(cpPanel(cpLobbyStore()))
     let bare = try cpBitmap(cpPanel(cpLobbyStore(populated: false)))
     cpSave(full, name: "lobby")
     cpSave(bare, name: "lobby-empty")
 
-    let size = ChessWindowLayout.contentSize
+    // 0.4.7 — 대기창은 열두 1:1 창 같은 820×600 이다(판 1240×700 은 판 단계에서만).
+    let size = DuelLobbyLayout.contentSize
     #expect(full.pixelsWide == Int(size.width) * 2 && full.pixelsHigh == Int(size.height) * 2,
             "로비가 \(full.pixelsWide)×\(full.pixelsHigh)px 다 — 고정 창을 넘치거나 모자란다")
     #expect(cpYellowPixels(full) == 0, "로비에 노란 상자가 있다 — TextField·분절 Picker 가 섞였다")
 
-    // ★ 각 열이 **내용을 그린다**. 기준선은 '빈 가게' 다 — 크롬(카드 테두리·제목)은 두 장에서 같으므로
-    //   차이는 오직 내용(사람 목록 · 순위 행 · 지금 대결 중 · 받은/보낸 신청)에서 온다.
-    //   "노란 상자 0" 만 보면 세 열이 전부 비어 있어도 초록이다(Menu·Picker 는 노란 상자를 안 그린다).
-    for (label, rect, minimum) in [("상대 목록", cpLobbyUsersColumn, 4_000),
-                                   ("순위", cpLobbyRankColumn, 4_000),
-                                   ("오른쪽(전적·대결·신청)", cpLobbySideColumn, 2_000)] {
+    // ★ 두 칸이 **내용을 그린다**. 기준선은 '빈 가게' 다 — 틀(머리 · 그림 띠 · 연습 카드 · 칸 머리)은 두 장에서 같으므로
+    //   차이는 오직 내용(받은/보낸 신청 · 사람 목록 · 지금 대결 중 · 순위 줄)에서 온다.
+    //   "노란 상자 0" 만 보면 두 칸이 전부 비어 있어도 초록이다(Menu·Picker 는 노란 상자를 안 그린다).
+    for (label, rect, minimum) in [("왼쪽(받은·보낸 신청)", cpLobbyMineColumn, 2_000),
+                                   ("오른쪽(상대·대결·순위)", cpLobbyOthersColumn, 4_000)] {
         let withContent = cpInk(full, rect: rect)
         let withoutContent = cpInk(bare, rect: rect)
         print("[로비] \(label): 잉크 \(withContent)px (빈 가게 \(withoutContent)px)")
         #expect(withContent > withoutContent + minimum,
-                "\(label) 열이 내용을 안 그린다(잉크 \(withContent) vs 빈 가게 \(withoutContent))")
+                "\(label) 칸이 내용을 안 그린다(잉크 \(withContent) vs 빈 가게 \(withoutContent))")
     }
 
-    // 세 열은 **서로 다른 것**을 그린다(한 열을 세 번 그린 화면이 아니다).
-    #expect(cpMaxChannelDifference(full, bare, rect: cpLobbyUsersColumn) > 60)
-    #expect(cpMaxChannelDifference(full, bare, rect: cpLobbyRankColumn) > 60)
-    #expect(cpMaxChannelDifference(full, bare, rect: cpLobbySideColumn) > 60)
+    // 두 칸은 **서로 다른 것**을 그린다(한 칸을 두 번 그린 화면이 아니다).
+    #expect(cpMaxChannelDifference(full, bare, rect: cpLobbyMineColumn) > 60)
+    #expect(cpMaxChannelDifference(full, bare, rect: cpLobbyOthersColumn) > 60)
 }
 
 @MainActor
@@ -300,9 +297,12 @@ func theSpectateScreenStandsInTheLobbySlotAndDrawsTheBoard() throws {
     cpSave(loading, name: "spectate-loading")
     #expect(cpYellowPixels(watching) == 0, "관전 화면에 노란 상자가 있다")
 
-    // 관전은 로비 자리에 선다 — 같은 phase(.lobby) 인데 화면이 통째로 다르다.
-    #expect(cpMaxChannelDifference(watching, lobby, rect: cpBoardRect) > 60,
-            "관전이 로비 자리에 안 선다 — 판이 안 그려졌다")
+    // 관전은 **판 단계**로 선다 — 같은 phase(.lobby) 인데 화면이 통째로 다르다(대기창 820×600 이 아니라 판 1240×700).
+    let board = ChessWindowLayout.contentSize, lobbySize = DuelLobbyLayout.contentSize
+    #expect(watching.pixelsWide == Int(board.width) * 2 && watching.pixelsHigh == Int(board.height) * 2,
+            "관전이 판 단계로 안 선다(\(watching.pixelsWide)×\(watching.pixelsHigh)px)")
+    #expect(lobby.pixelsWide == Int(lobbySize.width) * 2 && lobby.pixelsHigh == Int(lobbySize.height) * 2,
+            "기준선: 같은 가게에서 관전을 빼면 대기창이다")
     #expect(cpPieceInk(watching, rect: cpBoardInkRect) > 20_000,
             "관전 판에 말이 안 그려졌다(말 잉크 \(cpPieceInk(watching, rect: cpBoardInkRect))px)")
     // 첫 응답 전(흑·백 모름)과 받은 뒤가 다르다 — 로딩 화면이 실제로 다른 그림이다.

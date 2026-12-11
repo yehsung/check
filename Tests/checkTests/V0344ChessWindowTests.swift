@@ -8,7 +8,7 @@ import Testing
 //
 // 창은 오목 창(v0.3.27)의 수명 규약을 그대로 쓴다. 여기서 못 박는 것은 **체스에서만 틀릴 수 있는 것**들이다:
 //   · 자동저장 이름이 저장소 안 모든 창과 겹치지 않는다(겹치면 자리 저장이 **조용히** 죽는다).
-//   · 판 608 이 8 로 나누어떨어진다(칸 76pt 정확) · 세 열·오른쪽 열 항등식.
+//   · 판 608 이 8 로 나누어떨어진다(칸 76pt 정확) · 판 두 열·오른쪽 열 항등식 · 대기창(0.4.7) 두 칸 820.
 //   · ★ **미니게임 창의 전역 스페이스 모니터가 체스 창의 키를 양보한다.** 등록이 빠지면 미니게임 창을
 //     띄워 둔 채 체스 창에서 누른 스페이스가 삼켜진다(2026-09-17 오목 채팅 사고와 같은 자리).
 //   · 닫기와 최소화가 **다른 문**이다 — 최소화는 관전을 남기고 닫기는 내린다.
@@ -81,10 +81,10 @@ func theColumnBudgetsAddUpExactly() {
     // 대국·결과·관전: [판 | 오른쪽 열]
     #expect(L.boardSide + L.columnSpacing + L.sideColumnWidth == L.innerSize.width)
     #expect(L.sideColumnWidth == 572)
-    // 로비: [상대 | 순위 | 오른쪽]
-    #expect(L.lobbyUsersWidth + L.columnSpacing + L.lobbyRankWidth == L.lobbyListWidth)
-    #expect(L.lobbyListWidth + L.columnSpacing + L.lobbySideWidth == L.innerSize.width)
-    #expect(L.lobbyRankWidth == 340 && L.lobbyListWidth == 780)
+    // 대기창(0.4.7): [여백 18 | 나 383 | 18 | 상대 383 | 여백 18] = 창 폭 820 — 판 1240 과 다른 단계다(옛 세 열 로비는 없다).
+    let K = DuelLobbyLayout.self
+    #expect(K.sidePadding * 2 + K.columnWidth * 2 + K.columnSpacing == CheckChessWindowController.lobbyContentSize.width)
+    #expect(K.headerHeight + K.columnHeight == CheckChessWindowController.lobbyContentSize.height)
     // 대국 오른쪽 열 세로: 카드 둘 · 판돈 줄 · 기보 · 동작 줄 · 간격 넷
     #expect(L.playerCardHeight * 2 + L.stakeStatusMinHeight + L.moveListHeight + L.actionRowHeight
             + L.matchSideSpacing * 4 == L.bodyHeight)
@@ -96,20 +96,6 @@ func theColumnBudgetsAddUpExactly() {
     #expect(used <= L.moveListInnerHeight, "기보 \(L.moveVisibleRows)줄이 \(used)pt 라 \(L.moveListInnerHeight)pt 를 넘는다")
     let oneMore = used + L.moveRowSpacing + L.moveRowHeight
     #expect(oneMore > L.moveListInnerHeight, "한 줄 더 넣어도 들어간다 — moveVisibleRows 가 모자라게 세고 있다")
-    // 로비 오른쪽 열 세로: 내 전적 · 지금 대결 중 · 받은/보낸 신청 · 간격 둘
-    #expect(L.lobbyRecordHeight + L.lobbyLiveHeight + L.lobbyInvitesMaxHeight
-            + L.lobbySideSpacing * 2 == L.bodyHeight)
-    // 받은/보낸 신청 칸의 예산은 **조각의 합**이다(옛 값 200 은 카드 여백 32 와 제목 20 을 안 세서 모자랐다 —
-    // 실제 높이 209pt 를 `V0345ChessRenderGapTests` 가 렌더로 잰다).
-    #expect(L.lobbyInvitesMaxHeight == L.cardPadding * 2 + L.lobbyInvitesTitleHeight + L.lobbyInviteCardHeight
-            + L.lobbyOutgoingLineHeight + L.lobbyNoticeLineHeight + L.lobbyInvitesSpacing * 3)
-    #expect(L.lobbyInvitesMaxHeight == 232)
-    #expect(L.lobbyLiveHeight == 280)
-    // "지금 대결 중" 카드 다섯 장은 그래도 언제나 보인다(행 36 · 간격 6 → 204 ≤ 남는 높이).
-    let liveInner = L.lobbyLiveHeight - L.cardPadding * 2 - L.rankHeaderHeight - L.rankHeaderSpacing
-    #expect(36 * 5 + 6 * 4 <= Int(liveInner), "지금 대결 중 카드 다섯 장이 안 들어간다(남는 높이 \(liveInner)pt)")
-    // 순위 열: 14행이 548 에 든다
-    #expect(L.rankListHeight == 548 && L.rankVisibleRows == 14)
     // 승격 창: 말 넷이 판 칸 크기로 한 줄에 선다
     #expect(L.promotionTileSide == L.cellSide)
     #expect(L.promotionTileSide * 4 + 12 * 3 + 20 * 2 == L.promotionPromptWidth)
@@ -188,10 +174,14 @@ struct ChessWindowLifecycleTests {
         #expect(CheckChessWindowController.frameAutosaveName != CheckGomokuWindowController.frameAutosaveName)
         #expect(CheckChessWindowController.frameAutosaveName != CheckMiniGameWindowController.frameAutosaveName)
         #expect(CheckChessWindowController.frameAutosaveName != CheckSettingsWindowController.frameAutosaveName)
-        #expect(CheckChessWindowController.fixedContentSize == NSSize(width: 1240, height: 700))
+        // 0.4.7 — 창은 두 단계다: 대기창 820×600(열두 1:1 창 같다) · 판 1240×700(지금 판 크기 그대로).
+        #expect(CheckChessWindowController.lobbyContentSize == NSSize(width: 820, height: 600))
+        #expect(CheckChessWindowController.boardContentSize == NSSize(width: 1240, height: 700))
 
         let window = CheckChessWindowController.makeWindow()
         defer { window.close() }
+        #expect(window.contentRect(forFrameRect: window.frame).size == CheckChessWindowController.lobbyContentSize,
+                "창이 대기창 크기로 태어나지 않는다")
         #expect(window.title == "1:1 체스")
         #expect(window.styleMask.contains(.titled) && window.styleMask.contains(.closable))
         #expect(window.styleMask.contains(.miniaturizable))
@@ -466,11 +456,14 @@ func theAppWiresTheChessWindowAndItsMasterSwitch() throws {
 @Test
 func theChessWindowRootCarriesTheTooltipLayerAndTheCharacterTable() throws {
     let panel = cwStripped(try cwSource("ChessPanel.swift"))
-    // 창 고정 프레임·배경·전경색 **뒤**다(판·목록 클리핑 바깥 — 안쪽에 두면 말풍선이 카드에 잘린다).
-    #expect(panel.contains("height: ChessWindowLayout.contentSize.height, alignment: .topLeading) "
-                           + ".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) "
+    // 창 루트(대기창 · 판 두 단계를 가르는 자리 · 창 단계 알림) **뒤**다 — 두 단계의 고정 프레임 · 칸 · 목록 클리핑 바깥
+    // (안쪽에 두면 말풍선이 카드에 잘린다). 판 단계는 지금 그대로 고정 프레임 · 배경 · 전경색으로 끝난다.
+    #expect(panel.contains("isActive: !clipsOverflowInsteadOfScroll) "
                            + ".checkTooltipLayer() .appUserAvatarCharacters(from: safety)"),
             "체스 창 루트의 툴팁 레이어·캐릭터 표 두 줄이 그 자리에 없다 — 툴팁이 안 뜨고 남의 얼굴이 전부 이니셜이 된다")
+    #expect(panel.contains("height: ChessWindowLayout.contentSize.height, alignment: .topLeading) "
+                           + ".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) }"),
+            "판 단계의 고정 프레임 · 배경 · 전경색이 그 자리에 없다")
     #expect(cwCount(".checkTooltipLayer()", in: panel) == 1, "체스 창에 레이어가 하나가 아니다")
     #expect(cwCount(".appUserAvatarCharacters(from:", in: panel) == 1, "체스 창에 캐릭터 표가 하나가 아니다")
     // 레이어가 **실제로 쓰이는** 자리도 함께 본다: 레이어만 있고 `.checkTooltip(` 이 한 곳도 없으면 장식이다.

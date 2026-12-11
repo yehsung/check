@@ -749,10 +749,15 @@ struct V0325TooltipTests {
         let rummyBubbles = try #require(rummy.range(of: ".rummyReactionLayer("))
         #expect(rummyBubbles.upperBound <= rummyLayer.lowerBound, "반응 말풍선 덮개가 툴팁 레이어 바깥에 붙었다")
         #expect(!rummy.contains(".clipped()") && !rummy.contains(".clipShape("), "창 루트 체인에 클립이 생겼다")
-        // 체스 창도 오목과 **같은 자리**다: 창 고정 프레임·배경·전경색 뒤(판·목록 클리핑 바깥).
+        // 체스 창(0.4.7 — 대기창 · 판 두 단계)도 **같은 자리**다: 두 단계를 가르는 창 루트(창 단계 알림) 뒤 — 대기창 칸 ·
+        // 시트 · 판 · 목록 클리핑 바깥. 시트(판돈 · 규칙 · 방 만들기)와 판 덮개(승격 · 규칙)는 전부 그 안쪽이다.
         let chess = try #require(Self.between(sources["ChessPanel.swift"] ?? "",
                                               "struct ChessPanel: View {", "private var content: some View {"))
-        #expect(chess.contains("height: ChessWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
+        #expect(chess.contains("isActive: !clipsOverflowInsteadOfScroll) .checkTooltipLayer()"))
+        let chessLayer = try #require(chess.range(of: ".checkTooltipLayer()"))
+        #expect(chess[..<chessLayer.lowerBound].contains("Group { if showsLobby { lobby } else { board } }"),
+                "툴팁 레이어가 두 단계(대기창 · 판)를 함께 감싸지 않는다")
+        #expect(!chess[..<chessLayer.lowerBound].contains(".clipped()"), "창 루트 체인에 클립이 생겼다")
         // 아잉 뒤집기 창도 체스와 **같은 자리**다: 창 고정 프레임·배경·전경색 뒤. 덮개(규칙·판돈·AI 색 고르기)와 판·목록은
         // 전부 그 안쪽 ZStack 이라 어느 클립도 레이어를 자르지 않고, 덮개가 레이어 바깥으로 빠져 말풍선을 덮지도 않는다.
         let reversi = try #require(Self.between(sources["ReversiPanel.swift"] ?? "",

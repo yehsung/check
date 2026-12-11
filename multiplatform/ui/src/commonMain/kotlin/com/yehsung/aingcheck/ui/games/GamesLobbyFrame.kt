@@ -1,0 +1,230 @@
+// 원본: Sources/CheckMobileKit/Games/GamesLobbyFrame.swift @ 4ec2b4415(아이폰 B11f 로비 틀 1) — 안드로이드 판 14 · 새 디자인 4단계
+// 계약: .claude/mobile-design-1207/handoff/ios-to-android-1211.md §6-2
+//
+// 게임 로비 틀 하나: 머리(뒤로 · 게임 이름 가운데 · 오른쪽 책 = 규칙 시트) → **게임 그림 띠** → 받은 신청 → 보낸 신청 → 대기방 → 연습 상대 → 상대 → 지금 대결 → 순위.
+// 옛 로비는 게임마다 '전적 · 내 루비' 두 칸 요약 카드를 따로 두었다. 이제 그 자리는 모두 그림 띠다(같은 두 값을 그림 위 유리 딱지로).
+// Windows 앱이 같이 쓰는 오목 · 체스 · 1:1 테트리스 로비는 [LocalGamesPhoneDesign] 이 참일 때만 이 틀을 쓴다(v1 동결).
+package com.yehsung.aingcheck.ui.games
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.format.TokenNumberFormatter
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.components.RubyIcon
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import com.yehsung.aingcheck.ui.components.kit.ChipStyle
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.components.rememberRubyArt
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubCatalog
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubEntryArt
+import com.yehsung.aingcheck.ui.games.minigame.kit.GamesHeaderBar
+import com.yehsung.aingcheck.ui.games.minigame.kit.GamesSheet
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.components.kit.GroupRow
+import com.yehsung.aingcheck.ui.components.kit.InsetGroup
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
+
+/** 게임 그림 띠 치수. */
+object GamesLobbyHeroMetrics {
+    val height = 132.dp
+    val chipInset = 12.dp
+}
+
+object GamesLobbyTags {
+    const val HERO = "games-lobby-hero"
+    const val HERO_RECORD = "games-lobby-hero-record"
+    const val HERO_RUBY = "games-lobby-hero-ruby"
+    const val PRACTICE = "games-lobby-practice"
+    const val INVITE_ROW = "games-lobby-invite-row"
+    const val RULES_BOOK = "games-lobby-rules-book"
+    const val RULES_SHEET = "games-lobby-rules-sheet"
+}
+
+object GamesLobbyText {
+    fun rubyAccessibility(balance: Long): String = "내 루비 $balance"
+}
+
+/**
+ * 로비 맨 위 게임 그림 띠: 모서리 24 · 높이 132 · 바탕 = 그 게임 칸 그림의 단색 바탕(backdrop) · 그림(정사각)은 오른쪽 끝에 높이만큼 —
+ * 그림 바탕이 단색이라 띠 바탕과 이어진다. 왼쪽 아래 유리 딱지 = 내 전적 · 그 옆 내 루비(옛 요약 카드의 두 값 그대로 · 값이 없으면 그 딱지만 빠짐).
+ */
+@Composable
+fun GamesLobbyHero(entryID: String, record: String?, ruby: Long?, modifier: Modifier = Modifier, recordAccessibility: String? = null) {
+    val shape = RoundedCornerShape(AingDimens.radiusCard)
+    val entry = GamesHubCatalog.entry(entryID)
+    Box(
+        modifier.testTag(GamesLobbyTags.HERO).fillMaxWidth().height(GamesLobbyHeroMetrics.height).clip(shape)
+            .background(Color(0xFF000000 or (entry?.backdrop ?: 0x1A1C26L))).glassEdge(shape),
+    ) {
+        if (entry != null) GamesHubEntryArt(entry, Modifier.align(Alignment.CenterEnd).size(GamesLobbyHeroMetrics.height).clearAndSetSemantics { })
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(GamesLobbyHeroMetrics.chipInset),
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (record != null) {
+                AingChip(record, Modifier.testTag(GamesLobbyTags.HERO_RECORD).clearAndSetSemantics { contentDescription = recordAccessibility ?: record }, style = ChipStyle.Overlay)
+            }
+            if (ruby != null) HeroRubyChip(ruby)
+        }
+    }
+}
+
+/** 내 루비 딱지: 루비 14 + type12 흰 글 · glassChip 캡슐 + 흰 14% 머리카락 테 · 최소 24. */
+@Composable
+private fun HeroRubyChip(balance: Long) {
+    Row(
+        Modifier.testTag(GamesLobbyTags.HERO_RUBY).clearAndSetSemantics { contentDescription = GamesLobbyText.rubyAccessibility(balance) }
+            .heightIn(min = 24.dp).clip(CircleShape).background(AingTheme.colors.glassChip)
+            .border(AingDimens.hairline, Color.White.copy(alpha = 0.14f), CircleShape).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RubyIcon(rememberRubyArt(14f), size = 14.dp)
+        Text(TokenNumberFormatter.grouped(balance), style = AingType.type12.copy(fontFeatureSettings = "tnum"), color = Color.White, maxLines = 1)
+    }
+}
+
+/** 큰 글자(접근성 크기) — 안드로이드 글자 배율 1.3 이상(다른 화면과 같은 문턱). */
+@Composable
+internal fun gamesLargeText(): Boolean = LocalDensity.current.fontScale >= 1.3f
+
+/**
+ * 받은 신청 한 줄: 얼굴 40 · 글 두 줄 · 오른쪽 작은 [거절][수락]. 큰 글자면 얼굴 → 글 → 단추 줄 위아래(옆에 두면 판돈 줄이 꺾이고 단추 글자가 낱글자로 꺾인다).
+ * 단추 · 동작 · 막힘은 게임마다 넘긴다(이 부품은 자리만 정한다). 여럿이면 한 카드 안에 줄 + 머리카락 선(부르는 쪽).
+ */
+@Composable
+fun GamesLobbyInviteRow(
+    modifier: Modifier = Modifier,
+    face: @Composable () -> Unit,
+    texts: @Composable () -> Unit,
+    buttons: @Composable RowScope.() -> Unit,
+) {
+    val m = modifier.testTag(GamesLobbyTags.INVITE_ROW).fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = AingDimens.cardPadding, vertical = 12.dp)
+    if (gamesLargeText()) {
+        Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            face()
+            texts()
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
+        }
+    } else {
+        Row(m, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically) {
+            face()
+            Box(Modifier.weight(1f)) { texts() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
+        }
+    }
+}
+
+/**
+ * 연습 상대 한 줄: 카드 하나 · 로봇 아잉 얼굴 40 · 제목 type15 600 · 설명 type13 label2 · ›. 못 하는 동안은 흐리고 › 없음 —
+ * 그룹이 막은 까닭이 있으면 설명 자리에 자물쇠와 함께.
+ */
+@Composable
+fun GamesLobbyPracticeCard(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    lockReason: String? = null,
+    /** 누르면 무엇이 열리는지(화면 읽기 — 게임 문구 그대로). */
+    hint: String? = null,
+) {
+    val colors = AingTheme.colors
+    InsetGroup(modifier.testTag(GamesLobbyTags.PRACTICE)) {
+        Row(
+            Modifier.fillMaxWidth()
+                .let { if (enabled) it.clickable(onClickLabel = hint, role = Role.Button, onClick = onClick) else it }
+                .semantics(mergeDescendants = true) { }
+                .heightIn(min = 64.dp).padding(horizontal = AingDimens.cardPadding, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BoardPortrait("robot", CharacterMood.Plain, 40.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (enabled) 1f else 0.5f), subject = null)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = AingType.type15Strong, color = if (enabled) colors.label else colors.label2)
+                if (lockReason != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AingIcon(AppIcon.LockFill, contentDescription = null, size = 13.dp, tint = colors.label2)
+                        Text(lockReason, style = AingType.type13, color = colors.label2)
+                    }
+                } else {
+                    Text(subtitle, style = AingType.type13, color = colors.label2)
+                }
+            }
+            if (enabled) AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
+        }
+    }
+}
+
+/** 머리 오른쪽 책 단추(규칙 시트 열기). 화면 읽기 이름 = 게임의 '규칙' 글. */
+@Composable
+fun GamesRulesBookButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.testTag(GamesLobbyTags.RULES_BOOK).size(AingDimens.minimumTarget).clip(CircleShape)
+            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { AingIcon(AppIcon.MenuBook, contentDescription = null, size = 22.dp, tint = AingTheme.colors.accent) }
+}
+
+/** 규칙 시트(머리 책 → 아래 시트). 번호 줄 목록 — 번호 원 22(accentTint 바탕 · accent 글) · 글 type15. 글은 게임 문구 그대로. */
+@Composable
+fun GamesRulesListSheet(title: String, lines: List<String>, onDismiss: () -> Unit, subtitle: String? = null) {
+    val colors = AingTheme.colors
+    GamesSheet(onDismiss) {
+        GamesHeaderBar(title, subtitle = subtitle, onBack = onDismiss, backIcon = AppIcon.Close)
+        Column(
+            Modifier.testTag(GamesLobbyTags.RULES_SHEET).verticalScroll(rememberScrollState())
+                .padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space4),
+        ) {
+            InsetGroup {
+                lines.forEachIndexed { index, line ->
+                    GroupRow(
+                        dividerInset = if (index == lines.size - 1) null else AingDimens.cardPadding + 22.dp + AingDimens.space3,
+                        modifier = Modifier.semantics(mergeDescendants = true) { },
+                    ) {
+                        Box(Modifier.size(22.dp).clip(CircleShape).background(colors.accentTint).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+                            Text("${index + 1}", style = AingType.type12.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = colors.accent)
+                        }
+                        Text(line, style = AingType.type15, color = colors.label, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(AingDimens.space6))
+        }
+    }
+}

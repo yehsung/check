@@ -569,6 +569,23 @@ fun GameThumb(entryID: String, size: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+/**
+ * 〔새 디자인 4단계 · 로비 그림 띠(B11f)〕 칸 그림 정사각 — 칸 그림과 같은 순서(받은 그림 → 앱 안 예비 · 1:1 판 좌우 뒤집기).
+ * 바탕 단색 · 테 · 자르기는 부르는 쪽([com.yehsung.aingcheck.ui.games.GamesLobbyHero])이 한다. 말은 없다.
+ */
+@Composable
+fun GamesHubEntryArt(entry: GamesHubEntry, modifier: Modifier = Modifier) {
+    val bundled = rememberHubArt(entry.artKey)
+    val received = LocalGamesHubArt.current?.get(entry.artKey)
+    val flip = Modifier.fillMaxSize().graphicsLayer { if (entry.variantBadge) scaleX = -1f }
+    Box(modifier) {
+        if (bundled != null) Image(bundled, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
+        Crossfade(received, animationSpec = AingMotion.fade(AingMotion.SHORT_MS), label = "lobbyHeroArt") { image ->
+            if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = flip)
+        }
+    }
+}
+
 /** 〔B9〕 게임 고르기 · 무리 격자가 뜰 때 캐시를 올리고 실행에 한 번 서버 그림을 묻는다(저장소가 없으면 아무것도 안 한다). */
 @Composable
 private fun HubArtLoad() {

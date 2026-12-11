@@ -97,6 +97,9 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 object ChessScreenTags {
     const val screen = "chess-screen"
@@ -433,11 +436,19 @@ internal fun ChessLobby(games: GamesStore, chess: ChessStore, roster: GamesLobby
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(ChessScreenTags.lobby)
             .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2, bottom = AingDimens.space6),
     ) {
-        BoardSummary(
-            leftTitle = ChessPhoneText.recordTitle, leftValue = ChessPhoneText.record(chess.record),
-            rightTitle = ChessPhoneText.myRubyTitle, rubyBalance = games.rubyBalance?.toLong(),
-            leftDescription = ChessPhoneText.myRecordAccessibility(chess.record),
-        )
+        if (LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 로비 틀 B11f〕 게임 그림 띠(옛 '전적 · 내 루비' 두 칸 — 같은 두 값을 그림 위 딱지로). Windows 는 옛 두 칸 그대로.
+            GamesLobbyHero(
+                "chess", record = chess.record?.let { ChessPhoneText.record(it) }, ruby = games.rubyBalance?.toLong(),
+                recordAccessibility = ChessPhoneText.myRecordAccessibility(chess.record),
+            )
+        } else {
+            BoardSummary(
+                leftTitle = ChessPhoneText.recordTitle, leftValue = ChessPhoneText.record(chess.record),
+                rightTitle = ChessPhoneText.myRubyTitle, rubyBalance = games.rubyBalance?.toLong(),
+                leftDescription = ChessPhoneText.myRecordAccessibility(chess.record),
+            )
+        }
         // 규칙 한 줄 — 시간 수치는 서버가 말한 값에서 만든다.
         BoardCaption(ChessPhoneText.subtitle(chess.initialMs, chess.incrementMs))
         chess.notice?.let { Spacer(Modifier.height(AingDimens.rowSpacing)); BoardNotice(it) }
@@ -480,6 +491,7 @@ private fun ChessBlockedByOtherGame(games: GamesStore) {
 }
 
 /** 받은 신청 — 서버가 한 번에 하나만 말해 준다. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ChessIncoming(games: GamesStore, chess: ChessStore, state: ChessScreenState) {
     val invite = chess.visibleIncoming ?: return
@@ -488,6 +500,33 @@ private fun ChessIncoming(games: GamesStore, chess: ChessStore, state: ChessScre
     BoardSectionHeader(ChessPhoneText.incomingTitle, trailing = ChessPhoneText.inviteTtlHint(chess.inviteTTLSeconds.toInt()))
     // INV-GamesChessScreen-7e1110b7 이식: 수락이 **루비가 실제로 빠지는 순간**이다(신청만 한 상태에서는 0원도 안 움직인다).
     val canRespond = !chess.isBusy && games.chessEntryBlock == null
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · 로비 틀〕 받은 신청 한 줄(얼굴 40 · 글 두 줄 · 작은 [거절][수락]) — 동작 · 막힘 · 로봇 판 확인 그대로.
+        BoardGroup {
+            GamesLobbyInviteRow(
+                face = { BoardAvatar(invite.peer.displayName, invite.peer.id, 40.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID) },
+                texts = {
+                    Column(Modifier.semantics(mergeDescendants = true) {}) {
+                        BoardPersonName(ChessPhoneText.incomingTitle(invite.peer.displayName), center = invite.peer.center)
+                        androidx.compose.foundation.layout.FlowRow {
+                            BoardStakeLine(invite.stake, prefix = ChessPhoneText.stakeTitle, suffix = ChessPhoneText.stakeGainSuffix(invite.stake))
+                            Text(" · " + ChessPhoneText.remainingPhrase(invite.expiresAt.timeIntervalSince(chess.clock())), style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label2,
+                                modifier = Modifier.semantics { contentDescription = ChessPhoneText.remainingAccessibility(invite.expiresAt.timeIntervalSince(chess.clock())) })
+                        }
+                    }
+                },
+            ) {
+                BoardButton(ChessPhoneText.decline, kind = BoardButtonKind.Gray, small = true, enabled = !chess.isBusy, testTag = ChessScreenTags.decline(invite.id)) {
+                    chess.scope.launch { chess.respond(invite.id, accept = false) }
+                }
+                BoardButton(ChessPhoneText.accept, kind = BoardButtonKind.Filled, small = true, enabled = canRespond, testTag = ChessScreenTags.accept(invite.id)) {
+                    if (games.hasLiveChessRobotGame) state.acceptNeedsRobotConfirm = invite
+                    else chess.scope.launch { chess.respond(invite.id, accept = true) }
+                }
+            }
+        }
+        return
+    }
     BoardGroup {
         Row(Modifier.fillMaxWidth().padding(start = AingDimens.cardPadding, end = AingDimens.cardPadding, top = 14.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically) {

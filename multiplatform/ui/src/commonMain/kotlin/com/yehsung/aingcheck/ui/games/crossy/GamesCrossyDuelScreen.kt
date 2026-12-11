@@ -138,6 +138,12 @@ import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
 import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
 import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
+import com.yehsung.aingcheck.ui.games.GamesRulesListSheet
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -174,6 +180,8 @@ fun GamesCrossyDuelScreen(
         onDispose { store.crossyDuelScreenDidDisappear() }
     }
     var stakeTarget by remember { mutableStateOf<CrossyDuelUser?>(null) }
+    // 〔새 디자인 4단계 · 로비 틀 B11f〕 머리 책 → 규칙 시트('이렇게 겨뤄요' — 옛 '내 전적' 카드 줄글).
+    var showsRules by remember { mutableStateOf(false) }
     LaunchedEffect(duel.match?.id) { stakeTarget = null }
     val colors = AingTheme.colors
     // 〔판 10 · WP-05〕 판 화면 · 끝난 판의 [신고]·[차단](머리 ⋯ — group 은 report_target('duel_match'), legacy 는 report_content).
@@ -185,13 +193,18 @@ fun GamesCrossyDuelScreen(
     } else null
     com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, messages)
     Column(modifier.fillMaxSize().background(colors.background)) {
-        GamesHeaderBar(CrossyDuelPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
+        GamesHeaderBar(
+            CrossyDuelPhoneText.title, onBack = onBack,
+            trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } }
+                ?: if (duel.phase == CrossyDuelPhase.lobby) ({ GamesRulesBookButton(CrossyDuelPhoneText.howTitle, onClick = { showsRules = true }) }) else null,
+        )
         when (duel.phase) {
             CrossyDuelPhase.lobby -> CrossyDuelLobby(store, duel, myUserID, onChallenge = { stakeTarget = it })
             else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH), myCharacterID = myCharacterID)
         }
     }
     stakeTarget?.let { target -> CrossyDuelStakeSheet(store, duel, target, onDismiss = { stakeTarget = null }) }
+    if (showsRules) GamesRulesListSheet(CrossyDuelPhoneText.howTitle, CrossyDuelPhoneText.howLines, onDismiss = { showsRules = false })
 }
 
 // MARK: - 로비
@@ -205,6 +218,11 @@ private fun CrossyDuelLobby(store: GamesStore, duel: CrossyDuelStore, myUserID: 
             .padding(top = AingDimens.space2, bottom = AingDimens.space6).testTag(CrossyDuelTags.LOBBY),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
+        // 〔새 디자인 4단계 · 로비 틀〕 게임 그림 띠 — 옛 아래쪽 '내 전적' 카드의 전적 + 내 루비.
+        GamesLobbyHero(
+            "crossy.duel", record = duel.record?.let { CrossyDuelPhoneText.record(it) }, ruby = store.rubyBalance?.toLong(),
+            recordAccessibility = "${CrossyDuelPhoneText.recordTitle} ${CrossyDuelPhoneText.record(duel.record)}",
+        )
         Text(
             CrossyDuelPhoneText.lobbyCaption, style = MaterialTheme.typography.bodySmall, color = colors.label2,
             modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin),
@@ -220,7 +238,13 @@ private fun CrossyDuelLobby(store: GamesStore, duel: CrossyDuelStore, myUserID: 
         val incoming = duel.visibleIncomingInvites
         if (incoming.isNotEmpty()) {
             SectionHeader(CrossyDuelPhoneText.incomingTitle, padded = true)
-            incoming.forEach { invite -> InsetGroup { CrossyDuelInviteCard(store, duel, invite) } }
+            // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+            InsetGroup {
+                incoming.forEachIndexed { index, invite ->
+                    CrossyDuelInviteCard(store, duel, invite)
+                    if (index < incoming.size - 1) Box(Modifier.padding(start = AingDimens.cardPadding).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
+                }
+            }
         }
         duel.outgoing?.let { outgoing ->
             SectionHeader(CrossyDuelPhoneText.outgoingTitle, padded = true)
@@ -231,16 +255,6 @@ private fun CrossyDuelLobby(store: GamesStore, duel: CrossyDuelStore, myUserID: 
         // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
         SectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(CrossyDuelPhoneText.usersTitle, store.context.serverGate.state.isGroupMode), padded = true)
         InsetGroup { CrossyDuelUsers(duel, blockedBy, onChallenge) }
-        SectionHeader(CrossyDuelPhoneText.recordTitle, padded = true)
-        InsetGroup {
-            Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(CrossyDuelPhoneText.record(duel.record), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label)
-                Text(CrossyDuelPhoneText.howTitle, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2)
-                CrossyDuelPhoneText.howLines.forEach { line ->
-                    Text("· $line", style = MaterialTheme.typography.bodySmall, color = colors.label2)
-                }
-            }
-        }
         CrossyDuelRankingSection(duel, myUserID)
     }
 }
@@ -279,31 +293,30 @@ private fun CrossyDuelUsers(duel: CrossyDuelStore, blockedBy: GamesBusyGame?, on
     }
 }
 
-/** 받은 신청 한 장(수락 · 거절). 수락하면 판으로 넘어간다(코어가 phase 를 바꾼다). */
+/** 받은 신청 한 줄(로비 틀 공용 줄 — 얼굴 40 · 글 두 줄 · 작은 [거절][수락]). 수락하면 판으로 넘어간다(코어가 phase 를 바꾼다). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CrossyDuelInviteCard(store: GamesStore, duel: CrossyDuelStore, invite: CrossyDuelInvite) {
     val canAccept = store.crossyDuelEntryBlock == null && !duel.isBusy && (store.rubyBalance?.let { it >= invite.stake } ?: true)
-    Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
-            PersonAvatar(invite.peer.displayName, invite.peer.id, 44.dp, url = invite.peer.avatarURL, characterHint = invite.peer.characterID)
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    GamesLobbyInviteRow(
+        face = { PersonAvatar(invite.peer.displayName, invite.peer.id, 40.dp, url = invite.peer.avatarURL, characterHint = invite.peer.characterID) },
+        texts = {
+            Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(CrossyDuelPhoneText.incomingFrom(invite.peer.displayName))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 판돈 · 남은 시간 — 폭이 모자라면 남은 시간이 통째로 다음 줄로(글자 단위로 꺾이지 않게).
+                FlowRow {
                     StakeLine(invite.stake, prefix = CrossyDuelPhoneText.stakeTitle, suffix = CrossyDuelPhoneText.stakeGainSuffix(invite.stake))
                     RemainingText(duel, invite.expiresAt)
                 }
             }
+        },
+    ) {
+        PillButton(CrossyDuelPhoneText.decline, Modifier.testTag(CrossyDuelTags.decline(invite.id)), kind = PillKind.Gray, size = PillSize.Sm, enabled = !duel.isBusy) {
+            duel.scope.launch { duel.respond(invite.id, accept = false) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(
-                CrossyDuelPhoneText.decline, Modifier.weight(1f).testTag(CrossyDuelTags.decline(invite.id)), kind = PillKind.Gray, fillsWidth = true,
-                enabled = !duel.isBusy,
-            ) { duel.scope.launch { duel.respond(invite.id, accept = false) } }
-            if (duel.duelsEnabled) {
-                PillButton(
-                    CrossyDuelPhoneText.accept, Modifier.weight(1f).testTag(CrossyDuelTags.accept(invite.id)), kind = PillKind.Filled, fillsWidth = true,
-                    enabled = canAccept,
-                ) { duel.scope.launch { duel.respond(invite.id, accept = true) } }
+        if (duel.duelsEnabled) {
+            PillButton(CrossyDuelPhoneText.accept, Modifier.testTag(CrossyDuelTags.accept(invite.id)), kind = PillKind.Filled, size = PillSize.Sm, enabled = canAccept) {
+                duel.scope.launch { duel.respond(invite.id, accept = true) }
             }
         }
     }

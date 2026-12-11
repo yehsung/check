@@ -61,6 +61,10 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,13 +90,21 @@ internal fun GomokuLobby(games: GamesStore, gomoku: GomokuStore, roster: GamesLo
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(GomokuScreenTags.lobby)
             .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2, bottom = AingDimens.space6),
     ) {
-        BoardSummary(
-            leftTitle = GomokuPhoneText.recordTitle,
-            leftValue = gomoku.record?.let(GomokuScreenText::record) ?: "–",
-            rightTitle = GomokuPhoneText.myRubyTitle,
-            rubyBalance = games.rubyBalance?.toLong(),
-            leftDescription = "내 오목 전적 ${GomokuScreenText.record(gomoku.record)}",
-        )
+        if (LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 로비 틀 B11f〕 게임 그림 띠(옛 '전적 · 내 루비' 두 칸 — 같은 두 값을 그림 위 딱지로). Windows 는 옛 두 칸 그대로.
+            GamesLobbyHero(
+                "gomoku", record = gomoku.record?.let(GomokuScreenText::record), ruby = games.rubyBalance?.toLong(),
+                recordAccessibility = "내 오목 전적 ${GomokuScreenText.record(gomoku.record)}",
+            )
+        } else {
+            BoardSummary(
+                leftTitle = GomokuPhoneText.recordTitle,
+                leftValue = gomoku.record?.let(GomokuScreenText::record) ?: "–",
+                rightTitle = GomokuPhoneText.myRubyTitle,
+                rubyBalance = games.rubyBalance?.toLong(),
+                leftDescription = "내 오목 전적 ${GomokuScreenText.record(gomoku.record)}",
+            )
+        }
         // 규칙 한 줄은 머리가 아니라 첫 카드 아래(바탕 위 4.7:1 — w15 검증 medium 5).
         BoardCaption(GomokuPhoneText.subtitle)
         gomoku.notice?.let { Spacer(Modifier.height(AingDimens.rowSpacing)); BoardNotice(it) }
@@ -175,6 +187,10 @@ internal fun GomokuOutgoingSection(gomoku: GomokuStore) {
 @Composable
 internal fun GomokuInviteCard(gomoku: GomokuStore, invite: GomokuInvite, showsCountdown: Boolean, isLast: Boolean) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        GomokuPhoneInviteRow(gomoku, invite, showsCountdown, isLast)
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().padding(start = AingDimens.cardPadding, end = AingDimens.cardPadding, top = 14.dp, bottom = 10.dp),
@@ -207,11 +223,51 @@ internal fun GomokuInviteCard(gomoku: GomokuStore, invite: GomokuInvite, showsCo
     }
 }
 
+/** 〔새 디자인 4단계 · 로비 틀〕 받은 신청 한 줄(폰) — 얼굴 40 · 글 두 줄 · 오른쪽 작은 [거절 회색][수락 채움]. 동작 · 막힘 · 글 그대로. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun GomokuPhoneInviteRow(gomoku: GomokuStore, invite: GomokuInvite, showsCountdown: Boolean, isLast: Boolean) {
+    val colors = AingTheme.colors
+    Column(Modifier.fillMaxWidth()) {
+        GamesLobbyInviteRow(
+            face = { BoardAvatar(invite.peer.displayName, invite.peer.id, 40.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID) },
+            texts = {
+                Column(Modifier.semantics(mergeDescendants = true) {}) {
+                    BoardPersonName(GomokuPhoneText.incomingTitle(invite.peer.displayName), center = invite.peer.center)
+                    // 판돈 · 남은 시간 — 폭이 모자라면 남은 시간이 통째로 다음 줄로.
+                    androidx.compose.foundation.layout.FlowRow {
+                        BoardStakeLine(invite.stake, suffix = GomokuPhoneText.stakeGainSuffix(invite.stake.toInt()))
+                        if (showsCountdown) {
+                            Text(" · " + GomokuPhoneText.remainingPhrase(invite.expiresAt.timeIntervalSince(gomoku.clock())), style = BoardText.digits(BoardText.rowSubtitle()), color = colors.label2)
+                        }
+                    }
+                }
+            },
+        ) {
+            BoardButton(GomokuPhoneText.decline, kind = BoardButtonKind.Gray, small = true, enabled = !gomoku.isBusy, testTag = GomokuScreenTags.decline(invite.id)) {
+                gomoku.scope.launch { gomoku.respond(invite.id, accept = false) }
+            }
+            BoardButton(GomokuPhoneText.accept, kind = BoardButtonKind.Filled, small = true, enabled = !gomoku.isBusy, testTag = GomokuScreenTags.accept(invite.id)) {
+                gomoku.scope.launch { gomoku.respond(invite.id, accept = true) }
+            }
+        }
+        if (!isLast) Box(Modifier.padding(start = AingDimens.cardPadding).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
+    }
+}
+
 /** [AI와 두기] 입구(사람 목록 바로 위 — 시간이 흐르는 받은·보낸 신청보다 아래). 루비·전적 없이 연습한다. */
 @Composable
 internal fun GomokuAIEntryCard(gomoku: GomokuStore, onPlay: () -> Unit) {
     val colors = AingTheme.colors
     val enabled = gomoku.canStartAIMatch
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(
+            GomokuPhoneText.aiButton, GomokuPhoneText.aiButtonHelp, enabled = enabled, onClick = onPlay,
+            modifier = Modifier.testTag(GomokuScreenTags.aiEntry), hint = GomokuPhoneText.aiPromptCaption,
+        )
+        return
+    }
     // Swift `.accessibilityHint(aiPromptCaption)` — 누르면 무엇이 열리는지(돌 색 고르기)를 누름 이름표로.
     BoardGroup(Modifier.testTag(GomokuScreenTags.aiEntry).let { if (enabled) it.clickable(onClickLabel = GomokuPhoneText.aiPromptCaption, onClick = onPlay) else it }) {
         BoardRow(minHeight = 56.dp) {

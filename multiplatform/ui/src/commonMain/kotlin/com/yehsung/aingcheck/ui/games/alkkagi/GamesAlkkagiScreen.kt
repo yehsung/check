@@ -83,6 +83,15 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
+import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
+import com.yehsung.aingcheck.ui.games.GamesRulesListSheet
+import com.yehsung.aingcheck.core.stores.games.localBlock
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 
 object AlkkagiLobbyTags {
     const val LOBBY = "alkkagi.lobby"
@@ -113,6 +122,8 @@ fun GamesAlkkagiScreen(
     }
     var stakeTarget by remember { mutableStateOf<AlkkagiLobbyUser?>(null) }
     var practicing by remember { mutableStateOf(false) }
+    // 〔새 디자인 4단계 · 로비 틀 B11f〕 머리 책 → 규칙 시트(옛 로비는 규칙을 '내 전적' 카드 안에 줄글로 두었다).
+    var showsRules by remember { mutableStateOf(false) }
     LaunchedEffect(alkkagi.state?.id) {
         if (alkkagi.state != null) {
             practicing = false
@@ -144,12 +155,13 @@ fun GamesAlkkagiScreen(
                 GamesAlkkagiPracticeView(refreshHz, reduceMotion, onExit = { practicing = false }, guidePrefs = store.context.keyValueStore)
             }
             else -> {
-                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack)
+                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailing = { GamesRulesBookButton(AlkkagiPhoneText.rulesTitle, onClick = { showsRules = true }) })
                 AlkkagiLobby(store, alkkagi, myUserID, onChallenge = { stakeTarget = it }, onPractice = { if (!alkkagi.refusePracticeIfBlocked()) practicing = true })
             }
         }
     }
     stakeTarget?.let { target -> AlkkagiStakeSheet(store, alkkagi, target, onDismiss = { stakeTarget = null }) }
+    if (showsRules) GamesRulesListSheet(AlkkagiPhoneText.rulesTitle, AlkkagiPhoneText.rulesLines, onDismiss = { showsRules = false })
 }
 
 private fun availabilityLine(availability: AlkkagiAvailability): String? = when (availability) {
@@ -167,6 +179,11 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
             .padding(top = AingDimens.space2, bottom = AingDimens.space6).testTag(AlkkagiLobbyTags.LOBBY),
         verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing),
     ) {
+        // 〔새 디자인 4단계 · 로비 틀〕 게임 그림 띠 — 옛 아래쪽 '내 전적' 카드의 전적 + 내 루비.
+        GamesLobbyHero(
+            "alkkagi", record = alkkagi.record?.let { AlkkagiPhoneText.record(it) }, ruby = store.rubyBalance?.toLong(),
+            recordAccessibility = "${AlkkagiPhoneText.recordTitle} ${AlkkagiPhoneText.record(alkkagi.record)}",
+        )
         Text(AlkkagiPhoneText.lobbyCaption, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin))
         // 처음 한 번 따라 하기(판 9 · 아이폰 1.0.19) — 로비에서만(판 · 연습 · 관전 중엔 시간이 흐른다). [알겠어요]로 닫으면 다시 저절로 안 뜬다(이 기기 설정).
         val prefs = store.context.keyValueStore
@@ -187,7 +204,13 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
         val incoming = alkkagi.visibleIncomingInvites
         if (incoming.isNotEmpty()) {
             SectionHeader(AlkkagiPhoneText.incomingTitle, padded = true)
-            incoming.forEach { invite -> InsetGroup { InviteCard(store, alkkagi, invite) } }
+            // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+            InsetGroup {
+                incoming.forEachIndexed { index, invite ->
+                    InviteCard(store, alkkagi, invite)
+                    if (index < incoming.size - 1) Box(Modifier.padding(start = AingDimens.cardPadding).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
+                }
+            }
         }
         alkkagi.outgoing?.let { sent ->
             SectionHeader(AlkkagiPhoneText.outgoingTitle, padded = true)
@@ -195,6 +218,12 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
         }
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
         com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi, messages = store.context.messagesSafety)
+        // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL〕 연습판은 서버를 거치지 않는다 — 내 그룹이 알까기를 막았으면 앱이 막는다.
+        val practiceLock = alkkagi.gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.alkkagi)
+        GamesLobbyPracticeCard(
+            AlkkagiPhoneText.practiceButton, AlkkagiPhoneText.practiceHelp, enabled = practiceLock == null, onClick = onPractice,
+            modifier = Modifier.testTag(AlkkagiLobbyTags.PRACTICE), lockReason = practiceLock, hint = practiceLock ?: AlkkagiPhoneText.practiceHelp,
+        )
         // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
         SectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(AlkkagiPhoneText.usersTitle, store.context.serverGate.state.isGroupMode), padded = true)
         InsetGroup { Users(alkkagi, blockedBy, onChallenge) }
@@ -217,16 +246,6 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
                         }
                     }
                 }
-            }
-        }
-        SectionHeader(AlkkagiPhoneText.recordTitle, padded = true)
-        InsetGroup {
-            Column(Modifier.fillMaxWidth().padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(AlkkagiPhoneText.record(alkkagi.record), style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label)
-                Text(AlkkagiPhoneText.rulesTitle, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2)
-                AlkkagiPhoneText.rulesLines.forEach { Text("· $it", style = MaterialTheme.typography.bodySmall, color = colors.label2) }
-                PillButton(AlkkagiPhoneText.practiceButton, Modifier.testTag(AlkkagiLobbyTags.PRACTICE), kind = PillKind.Tinted, fillsWidth = true) { onPractice() }
-                Text(AlkkagiPhoneText.practiceHelp, style = MaterialTheme.typography.labelSmall, color = colors.label2)
             }
         }
         Ranking(alkkagi, myUserID)
@@ -266,29 +285,31 @@ private fun Users(alkkagi: AlkkagiOnlineStore, blockedBy: GamesBusyGame?, onChal
     }
 }
 
+/** 받은 신청 한 줄(로비 틀 공용 줄): 얼굴 40 · 글 두 줄 · 오른쪽 작은 [거절 회색][수락 채움]. 동작 · 막힘 그대로. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InviteCard(store: GamesStore, alkkagi: AlkkagiOnlineStore, invite: AlkkagiInvite) {
     val stake = invite.stake?.toInt()
     val canAccept = store.alkkagiEntryBlock == null && !alkkagi.isBusy && (stake == null || (store.rubyBalance?.let { it >= stake } ?: true))
-    Column(Modifier.padding(AingDimens.cardPadding), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
-            PersonAvatar(invite.opponent.displayName, invite.opponent.id, 44.dp, url = invite.opponent.avatarURL, characterHint = invite.opponent.characterID)
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    GamesLobbyInviteRow(
+        face = { PersonAvatar(invite.opponent.displayName, invite.opponent.id, 40.dp, url = invite.opponent.avatarURL, characterHint = invite.opponent.characterID) },
+        texts = {
+            Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PersonName(AlkkagiPhoneText.incomingFrom(invite.opponent.displayName))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // 판돈 · 남은 시간 — 폭이 모자라면 남은 시간이 통째로 다음 줄로(글자 단위로 꺾이지 않게).
+                FlowRow {
                     if (stake != null) StakeLine(stake, prefix = AlkkagiPhoneText.stakeTitle, suffix = AlkkagiPhoneText.stakeGainSuffix(stake))
                     RemainingLeaf(alkkagi, invite.expiresAtMs)
                 }
             }
+        },
+    ) {
+        PillButton(AlkkagiPhoneText.decline, Modifier.testTag(AlkkagiLobbyTags.decline(invite.id)), kind = PillKind.Gray, size = PillSize.Sm, enabled = !alkkagi.isBusy) {
+            alkkagi.scope.launch { alkkagi.respond(invite.id, accept = false) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PillButton(AlkkagiPhoneText.decline, Modifier.weight(1f).testTag(AlkkagiLobbyTags.decline(invite.id)), kind = PillKind.Gray, fillsWidth = true, enabled = !alkkagi.isBusy) {
-                alkkagi.scope.launch { alkkagi.respond(invite.id, accept = false) }
-            }
-            if (alkkagi.duelsEnabled) {
-                PillButton(AlkkagiPhoneText.accept, Modifier.weight(1f).testTag(AlkkagiLobbyTags.accept(invite.id)), kind = PillKind.Filled, fillsWidth = true, enabled = canAccept) {
-                    alkkagi.scope.launch { alkkagi.respond(invite.id, accept = true) }
-                }
+        if (alkkagi.duelsEnabled) {
+            PillButton(AlkkagiPhoneText.accept, Modifier.testTag(AlkkagiLobbyTags.accept(invite.id)), kind = PillKind.Filled, size = PillSize.Sm, enabled = canAccept) {
+                alkkagi.scope.launch { alkkagi.respond(invite.id, accept = true) }
             }
         }
     }

@@ -96,6 +96,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
 
 /** 판 한 번을 그리는 값 묶음 — **판 인자가 여기서 한 번 만들어진다**. 판을 읽을 수 없으면(FEN 결함) null. */
 data class ChessRobotBoardInput(
@@ -219,6 +220,14 @@ internal fun ChessRobotEntry(chess: ChessStore, onOpen: () -> Unit, portraitSile
     val colors = AingTheme.colors
     val chrome = ChessRobotChrome.of(chess)
     val opens = chrome.canStart || chess.isAIMatch
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(
+            ChessPhoneText.robotButton, chrome.blockReason ?: ChessPhoneText.robotButtonHelp, enabled = opens, onClick = onOpen,
+            modifier = Modifier.testTag(ChessScreenTags.robotEntry), hint = ChessPhoneText.robotNoRecord,
+        )
+        return
+    }
     // Swift `.accessibilityHint(robotNoRecord)` — 기록이 남지 않는 연습이라는 사실을 누름 이름표로.
     BoardGroup(Modifier.testTag(ChessScreenTags.robotEntry).let { if (opens) it.clickable(onClickLabel = ChessPhoneText.robotNoRecord, onClick = onOpen) else it }.semantics(mergeDescendants = true) {}) {
         BoardRow(minHeight = AingDimens.rowHeightTwoLine) {

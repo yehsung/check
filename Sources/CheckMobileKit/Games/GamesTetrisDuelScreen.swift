@@ -894,7 +894,7 @@ private struct GamesTetrisStakeSheet: View {
 
 /// 규칙 시트 — 문구 표의 `rules` 를 그대로 그린다. ★ "앱을 나가면" 항목이 **맥과 다른 사실**이다(P7):
 /// 맥은 "창을 가려도 판은 흘러간다"가 안심이고, 폰은 앱을 나가면 15초 침묵으로 **진다**.
-private struct GamesTetrisRulesSheet: View {
+struct GamesTetrisRulesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

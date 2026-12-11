@@ -375,6 +375,16 @@ struct GamesTetrisDuelMatchView: View {
                 // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
                 .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: false, matchID: match.id),
                                    peerName: match.opponent.displayName)
+                // 〔새 디자인 4단계 · §8 대국 머리〕 가운데 이름 + 부제(판돈 · 관전 n) — 옛 머리 띠의 판돈 칩 · 관전 수가 여기로 올라왔다.
+                .toolbar {
+                    ToolbarItem(placement: .principal) {
+                        GamesNavTitle(title: TetrisPhoneText.title) {
+                            GamesStakeLine(stake: match.stake, suffix: TetrisPhoneText.stakeGainSuffix(match.stake), gemSize: 13)
+                            GamesWatcherBadge(count: tetris.spectatorCount, font: .caption)
+                        }
+                    }
+                }
+                .gamesRulesBook(TetrisPhoneText.rulesTitle) { GamesTetrisRulesSheet() }
         }
     }
 
@@ -446,19 +456,7 @@ struct GamesTetrisDuelMatchView: View {
     /// 보이스오버는 접히기 전 문장을 그대로 읽는다.
     private func topStrip(_ chrome: GamesTetrisDuelChrome) -> some View {
         HStack(spacing: MobileTheme.space2) {
-            chip(icon: nil, tint: MobileTheme.label) {
-                HStack(spacing: 3) {
-                    if chrome.stake > 0 { RubyIcon(size: 13) }  // 판돈 없는 판(0)은 "판돈 없이" 글자만(DU-04)
-                    Text(chrome.stakeLine)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(chrome.stake > 0 ? "\(TetrisPhoneText.stakeTitle) \(chrome.stakeLine)" : chrome.stakeLine)
-            // 내 판을 보고 있는 사람 수(0.3.65 — 명세 §3 '대국자 본인 화면: 판돈 칩 줄에 같이').
-            // 0 이면 서지 않으므로 띠의 폭 예산(SE 에서 칩 넷)은 **관전자가 붙을 때만** 한 칸 늘어난다.
-            GamesWatcherBadge(count: tetris.spectatorCount, font: .footnote.weight(.semibold))
+            // 판돈 · 관전 수는 대국 머리 부제로 올라갔다(새 디자인 4단계 · §8). 띠엔 경과 · 가속 · [기권]만.
             GamesTetrisDuelElapsedLeaf(store: tetris, stage: chrome.stage)
             if chrome.showsSpeedUp {
                 speedChip(chrome)

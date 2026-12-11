@@ -237,6 +237,31 @@ struct GamesRulesBookButton: View {
     }
 }
 
+/// 〔새 디자인 4단계 · §8 대국 머리〕 오른쪽 위 책 → 규칙 시트를 **이 화면이 스스로** 띄운다(대국 화면처럼 로비 시트에 닿지 않는 곳).
+/// 판 안에서도 규칙을 읽는다 — 로비 책과 같은 시트다.
+struct GamesRulesBookToolbar<Sheet: View>: ViewModifier {
+    let label: String
+    @ViewBuilder var sheet: () -> Sheet
+    @State private var isShown = false
+
+    func body(content: Content) -> some View {
+        content
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    GamesRulesBookButton(label: label) { isShown = true }
+                }
+            }
+            .sheet(isPresented: $isShown) { sheet() }
+    }
+}
+
+extension View {
+    /// 머리 책 + 규칙 시트 한 쌍. ⋯(신고 · 차단)보다 **바깥**에 걸어 책이 ⋯ 와 같은 자리 관례(뒤집기 판)를 따른다.
+    func gamesRulesBook<Sheet: View>(_ label: String, @ViewBuilder sheet: @escaping () -> Sheet) -> some View {
+        modifier(GamesRulesBookToolbar(label: label, sheet: sheet))
+    }
+}
+
 package enum GamesLobbyText {
     package static func rubyAccessibility(_ balance: Int) -> String { "내 루비 \(balance)" }
 }

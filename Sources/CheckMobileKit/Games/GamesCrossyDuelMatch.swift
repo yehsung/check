@@ -59,6 +59,19 @@ struct GamesCrossyDuelMatchView: View {
         .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: store.crossyDuel.match?.opponent.id, myID: nil, isRobot: false,
                                                             matchID: store.crossyDuel.match?.id),
                            peerName: store.crossyDuel.match?.opponent.displayName ?? "")
+        // 〔새 디자인 4단계 · §8 대국 머리〕 가운데 이름 + 부제(판돈) · 책 → 로비와 같은 '이렇게 겨뤄요' 시트.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                GamesNavTitle(title: CrossyDuelPhoneText.title) {
+                    if let stake = store.crossyDuel.match?.stake {
+                        GamesStakeLine(stake: stake, suffix: GomokuPhoneText.stakeGainSuffix(stake), gemSize: 13)
+                    }
+                }
+            }
+        }
+        .gamesRulesBook(CrossyDuelPhoneText.howTitle) {
+            GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)
+        }
     }
 
     // MARK: 머리(점수 · 남은 시간 · 상대)

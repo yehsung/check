@@ -62,6 +62,10 @@ struct GamesAlkkagiMatchView: View {
                     }
                 }
             }
+            // 〔새 디자인 4단계 · §8 대국 머리〕 책 → 로비와 같은 규칙 시트.
+            .gamesRulesBook(AlkkagiPhoneText.rulesTitle) {
+                GamesRulesListSheet(title: AlkkagiPhoneText.rulesTitle, lines: AlkkagiPhoneText.rulesLines)
+            }
             .onAppear { model.attachOnline(alkkagi) }
             .onChange(of: state.id) { _, _ in resultFolded = false }
             .confirmationDialog(AlkkagiPhoneText.resignWarning(stake: state.stake), isPresented: $confirmingResign,
@@ -188,6 +192,9 @@ struct GamesAlkkagiPracticeView: View {
                     Text(AlkkagiPhoneText.practiceSubtitle).font(.caption)
                 }
             }
+        }
+        .gamesRulesBook(AlkkagiPhoneText.rulesTitle) {
+            GamesRulesListSheet(title: AlkkagiPhoneText.rulesTitle, lines: AlkkagiPhoneText.rulesLines)
         }
     }
 

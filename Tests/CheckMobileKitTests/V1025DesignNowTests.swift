@@ -1,4 +1,5 @@
 import CoreGraphics
+import CheckCore
 import Foundation
 import Testing
 @testable import CheckMobileKit
@@ -77,5 +78,40 @@ struct V1025DesignNowTests {
         let todo = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTodoSection.swift")
         #expect(todo.contains("EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 12, trailing: MobileTheme.cardPadding)"))
         #expect(todo.components(separatedBy: ".font(MobileTheme.type16)").count - 1 == 4 && !todo.contains(".font(.callout)"))
+    }
+
+    @Test("B3 · 동작 바뀜: 그룹 카드 머리 — 역할 칩 없음 · 오른쪽 = 근무 중 얼굴(다른 사람 먼저 · 나는 끝 · 최대 3) + › · 이름(▾)만 팝업, 나머지 머리 = 그룹 화면")
+    func groupCardHead() throws {
+        // 얼굴 차례 · 셋.
+        #expect(GroupsRules.headFaces(["나", "다나", "민준", "하린"], isMe: { $0 == "나" }) == ["다나", "민준", "하린"])
+        #expect(GroupsRules.headFaces(["나", "다나"], isMe: { $0 == "나" }) == ["다나", "나"])
+        #expect(GroupsRules.headFaces([String](), isMe: { _ in false }).isEmpty)
+        // 서버 지도: 근무를 보인 근무 중(끊김 아님)만 · 이름 줄과 같은 사람 · 나는 '나'로 끝.
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let board = try decoder.decode(GroupBoard.self, from: Data("""
+        {"status":"ok","team":{"team_id":"g","week_seconds_total":0},"members":[
+          {"user_id":"me","display_name":"지우","work":{"visible":true,"is_working":true}},
+          {"user_id":"a","display_name":"다나","avatar_url":"https://example.com/a.png","character":"squirrel","work":{"visible":true,"is_working":true}},
+          {"user_id":"b","display_name":"민준","work":{"visible":true,"is_working":true,"stale":true}},
+          {"user_id":"c","display_name":"하린","work":{"visible":true,"is_working":false}}
+        ]}
+        """.utf8))
+        let summary = try decoder.decode(GroupSummary.self, from: Data(#"{"team_id":"g","name":"주말 스터디","member_count":4}"#.utf8))
+        let card = GroupsServerMapping.card(summary, board: board, myUserID: "me")
+        #expect(card.workingFaces.map(\.id) == ["a", "me"], "\(card.workingFaces)")
+        #expect(card.workingFaces.first?.character == "squirrel" && card.workingFaces.first?.avatarURL != nil)
+        #expect(card.workingFaces.last?.name == GroupsText.meChip)
+        #expect(card.workingNames == ["다나", GroupsText.meChip], "얼굴과 이름 줄이 다른 사람을 말한다")
+        // 화면: 역할 칩 없음 · 얼굴 + › 가 남은 머리 폭 전부를 덮는 그룹 화면 단추 · 이름은 팝업 그대로.
+        let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift")
+        let nowCard = try GamesChessSpectateTests.block(of: "struct GroupNowCard: View", in: views)
+        #expect(!nowCard.contains("roleBadge"), "카드에 역할 칩이 남았다")
+        #expect(nowCard.contains("GroupHeadFaces(faces: card.workingFaces)"))
+        #expect(nowCard.contains(".frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)"), "머리 남은 폭이 그룹 화면 입구가 아니다")
+        #expect(nowCard.components(separatedBy: "Button(action: onOpen)").count - 1 == 3, "표지 · 요약 · 얼굴+› 셋이 그룹 화면이 아니다")
+        #expect(nowCard.contains("Menu {") && nowCard.contains("Button { onSelect(id) }"), "이름(▾) 팝업이 사라졌다")
+        let faces = try GamesChessSpectateTests.block(of: "struct GroupHeadFaces: View", in: views)
+        #expect(faces.contains("static let face: CGFloat = 32") && faces.contains("static let step: CGFloat = 22") && faces.contains(".accessibilityHidden(true)"))
     }
 }

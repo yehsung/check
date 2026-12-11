@@ -359,6 +359,11 @@ package enum GroupsRules {
 
     package static let stageMax = 3
 
+    /// 〔B3〕 지금 탭 그룹 카드 머리 얼굴: 근무 중 가운데 다른 사람 먼저 · 나는 끝(근무 줄 이름 차례와 같다), 최대 3.
+    package static func headFaces<T>(_ working: [T], isMe: (T) -> Bool) -> [T] {
+        Array((working.filter { !isMe($0) } + working.filter(isMe)).prefix(3))
+    }
+
     /// 무대 캐릭터 id — 표가 아는 착용 → 줄이 실어 온 착용. 이 빌드가 그릴 수 없으면(`canDraw`) 그 사람은 서지 않는다(물음표 그림 금지).
     package static func stageCharacters(_ rows: [GroupPersonRankRowState], characters: AppUserCharacterDirectory,
                                         canDraw: (String) -> Bool) -> [String] {

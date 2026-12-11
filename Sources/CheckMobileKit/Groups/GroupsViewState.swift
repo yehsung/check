@@ -56,6 +56,8 @@ package struct GroupCardState: Equatable, Sendable {
     package var memberCount: Int
     /// 지금 근무 중(보이기를 켠 사람만 — 서버 판정 그대로).
     package var workingNames: [String]
+    /// 〔B3〕 지금 탭 카드 머리 얼굴 — 위 이름과 같은 사람(다른 사람 먼저 · 나는 끝), 최대 3.
+    package var workingFaces: [GroupFaceState] = []
     /// 이번 주 그룹 평균(초). nil = 아직 모름.
     package var averageSeconds: Int?
     package var chatUnread: Int
@@ -92,6 +94,21 @@ package struct GroupCardState: Equatable, Sendable {
     }
 
     package var canInvite: Bool { !adminManaged }
+}
+
+/// 〔B3〕 지금 탭 그룹 카드 머리의 근무 중 얼굴 하나(사진 우선 — 없으면 착용 캐릭터 · 이니셜).
+package struct GroupFaceState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var name: String
+    package var avatarURL: URL?
+    package var character: String?
+
+    package init(id: String, name: String, avatarURL: URL? = nil, character: String? = nil) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.character = character
+    }
 }
 
 /// 메시지 탭 맨 위 '그룹 대화방' 묶음의 한 줄(B안 ④ · MS-05). 넘김 뒤 `team_chat_unread` 줄(+ `last`)에서 만든다.

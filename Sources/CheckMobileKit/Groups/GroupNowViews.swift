@@ -58,7 +58,7 @@ struct GroupNowCard: View {
 
     // 〔새 디자인 2단계 · SCREENS §2 그룹 카드〕 면 카드(안쪽 14 — 시안 a.css:136 `.grp`): 머리 44(표지 44 · 이름▾ `type16` 600 · 요약 `type13` `label2` · ›)
     // → (10) 근무 줄(`type13` 500 — 근무 중만 민트) → (14) 3열 보조 단추 md 44(사이 8 · 안쪽 10). 안드로이드 stage2a 와 같은 값.
-    // 역할 칩 · › 는 동작(그룹 화면 입구)이라 이 커밋에서 남긴다(SCREENS §2 정리는 따로).
+    // 〔B3 · 동작 바뀜〕 역할 칩 · 홀로 선 › 대신 오른쪽 = 근무 중 얼굴 32 겹침(최대 3 · 나는 끝) + › — 이름(▾) 밖 머리는 모두 그룹 화면.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 이름 줄만 팝업이다(단추 안에 메뉴를 넣지 않는다 — 누르는 자리가 겹친다). 나머지 머리는 그룹 화면으로.
@@ -66,24 +66,24 @@ struct GroupNowCard: View {
                 Button(action: onOpen) { GroupBadgeIcon(name: card.name, url: card.photoURL).accessibilityHidden(true) }
                     .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
-                        namePicker
-                        if let badge = GroupsRules.roleBadge(card.role) {
-                            Text(badge).font(.caption2.weight(.semibold)).foregroundStyle(MobileTheme.accent)
-                                .padding(.horizontal, 6).padding(.vertical, 1)
-                                .overlay(Capsule().strokeBorder(MobileTheme.accentLine, lineWidth: 1))
-                        }
-                    }
+                    // 역할(그룹장 · 부그룹장)은 그룹 화면 정보 판에만 — '운영자 관리'는 아래 요약 줄이 말한다.
+                    namePicker
                     Button(action: onOpen) {
                         Text(GroupsRules.cardSubtitle(card)).font(MobileTheme.type13).foregroundStyle(MobileTheme.label2).lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
+                // 이름 · 요약이 먼저 자리를 잡고 얼굴 + › 가 남은 폭을 덮는다(요약이 얼굴에 밀려 잘리지 않게).
+                .layoutPriority(1)
+                // 남은 머리 폭 전부가 그룹 화면 입구(얼굴은 따로 읽지 않는다 — 단추 한 문장 '그룹 화면').
                 Button(action: onOpen) {
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
-                        .frame(width: 32, height: 44)
-                        .contentShape(Rectangle())
+                    HStack(spacing: 4) {
+                        GroupHeadFaces(faces: card.workingFaces)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                            .frame(width: 14)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(GroupsText.groupScreen))
@@ -145,6 +145,29 @@ struct GroupNowCard: View {
             }
             .accessibilityLabel(Text(card.name))
             .accessibilityHint(Text(GroupsText.pickerHint))
+        }
+    }
+}
+
+/// 〔B3〕 그룹 카드 머리 오른쪽 근무 중 얼굴 32(사진 우선 — 없으면 착용 캐릭터 · 이니셜) 22 걸음 겹침(시안 a-now `.grp .faces`).
+struct GroupHeadFaces: View {
+    let faces: [GroupFaceState]
+    static let face: CGFloat = 32
+    static let step: CGFloat = 22
+
+    var body: some View {
+        if !faces.isEmpty {
+            ZStack(alignment: .leading) {
+                ForEach(Array(faces.enumerated()), id: \.element.id) { index, face in
+                    PersonAvatar(name: face.name, colorSeed: face.id, url: face.avatarURL, userID: face.id,
+                                 size: Self.face - 4, scalesWithText: false, characterHint: face.character)
+                        .padding(2)
+                        .background(Circle().fill(MobileTheme.surface))
+                        .offset(x: Self.step * CGFloat(index))
+                }
+            }
+            .frame(width: Self.face + Self.step * CGFloat(faces.count - 1), height: Self.face, alignment: .leading)
+            .accessibilityHidden(true)
         }
     }
 }

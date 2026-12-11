@@ -55,9 +55,14 @@ package enum GroupsServerMapping {
         let working = members.filter { $0.work?.isVisible == true && $0.work?.isWorking == true && $0.work?.stale != true }
         let others = working.filter { $0.userId != myUserID }.map { $0.displayName ?? "" }
         let mine = working.contains { $0.userId == myUserID } ? [GroupsText.meChip] : []
+        // 〔B3〕 머리 얼굴: 같은 사람을 다른 사람 먼저 · 나는 끝, 최대 3(안드로이드 `NowGroupRules.headFaces` 와 같은 차례).
+        let faces = GroupsRules.headFaces(working, isMe: { $0.userId == myUserID }).map { member in
+            GroupFaceState(id: member.userId, name: member.userId == myUserID ? GroupsText.meChip : (member.displayName ?? ""),
+                           avatarURL: personPhotoURL(member.avatarUrl), character: nonEmpty(member.character))
+        }
         let visibleCount = members.filter { $0.work?.isVisible == true }.count
         let average = board?.team?.weekSecondsTotal.flatMap { total in visibleCount > 0 ? total / visibleCount : nil }
-        return GroupCardState(groupID: summary.teamId, name: summary.name ?? board?.team?.name ?? "",
+        var card = GroupCardState(groupID: summary.teamId, name: summary.name ?? board?.team?.name ?? "",
                               role: role(summary.role ?? board?.team?.myRole),
                               isPublic: summary.visibility != .private,
                               adminManaged: summary.adminManaged == true,
@@ -71,6 +76,8 @@ package enum GroupsServerMapping {
                               photoHidden: summary.photoHidden == true,
                               photoLocked: summary.photoLocked == true,
                               photoMine: summary.photoMine == true)
+        card.workingFaces = faces
+        return card
     }
 
     /// 초대 코드 — 코드와 링크(서버 글자 그대로, ◇38)가 다 있어야 입구가 선다.

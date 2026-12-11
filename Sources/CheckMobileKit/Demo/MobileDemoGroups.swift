@@ -91,9 +91,16 @@ enum MobileDemoGroups {
                 GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
                                workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12,
                                photoURL: photos["g-soma"]),
-                GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
-                               workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2,
-                               photoURL: photos["g-weekend"]),
+                {
+                    var card = GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
+                                              workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2,
+                                              photoURL: photos["g-weekend"])
+                    // 〔B3〕 머리 얼굴(위 이름과 같은 사람 — 나는 끝).
+                    card.workingFaces = [GroupFaceState(id: "d-dana", name: "다나", character: characters["d-dana"]),
+                                         GroupFaceState(id: "d-minjun", name: "민준", character: characters["d-minjun"]),
+                                         GroupFaceState(id: MobileDemo.userID, name: "나")]
+                    return card
+                }(),
             ]
             store.apply(items: items, cards: cards)
             store.select("g-weekend")

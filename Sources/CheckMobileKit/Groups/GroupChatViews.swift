@@ -46,74 +46,75 @@ struct GroupChatListSection: View {
                     .buttonStyle(.plain)
                     // 〔1.0.25 · '@이름'〕 읽어 주기 꼬리 — 나를 부른 안 읽은 글이 있으면 줄 끝에 '나를 부른 글이 있어요'.
                     .accessibilityValue(Text(GroupsRules.chatRowMentionValue(row) ?? ""))
+                    // 〔새 디자인 3단계 · C09〕 1:1 줄과 한 꼴 — 위아래 6(표지 44 + 12 = 56) · 구분선은 글자 시작(16 + 44 + 12).
                     .cardSegmentRow(CardSegmentPosition.of(index: index, count: rows.count),
-                                    padding: EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 12, trailing: MobileTheme.cardPadding),
-                                    dividerLeading: MobileTheme.cardPadding + 56)
+                                    padding: EdgeInsets(top: 6, leading: MobileTheme.cardPadding, bottom: 6, trailing: MobileTheme.cardPadding),
+                                    dividerLeading: MobileTheme.cardPadding + GroupChatRow.coverSide + 12)
             }
         } header: {
+            // 머리 자리는 목록 줄과 같은 안쪽(화면 20 — '1:1 대화' 머리와 같은 줄 시작).
             GroupListHeader(title: GroupsText.chatSectionTitle, trailing: GroupsText.chatSectionCount(rows.count))
                 .textCase(nil)
+                .listRowInsets(EdgeInsets(top: 0, leading: MobileTheme.sideMargin, bottom: 0, trailing: MobileTheme.sideMargin))
         }
     }
 }
 
-/// 메시지 탭 묶음 머리 — '그룹 대화방 2개' 와 '1:1 대화' 가 같은 모양이다(그림 ④).
+/// 메시지 탭 묶음 머리 — '그룹 대화방 2개' 와 '1:1 대화' 가 같은 모양이다(〔새 디자인 3단계〕 C10 `SectionHeader` — `type13` 600 `label2` ·
+/// 오른쪽 글 `type13` `label3Text` · 위 24 아래 8 · 글 시작 = 화면 20).
 struct GroupListHeader: View {
     let title: String
     var trailing: String?
 
     var body: some View {
-        HStack {
-            Text(title).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label)
-            Spacer()
-            if let trailing {
-                Text(trailing).font(.footnote).foregroundStyle(MobileTheme.label2)
-            }
-        }
-        .padding(.horizontal, MobileTheme.titleMargin)
+        SectionHeader(title, trailing: trailing.map { .text($0) } ?? .none, padded: true)
     }
 }
 
+/// 그룹 대화방 줄(〔새 디자인 3단계 · C09〕 1:1 줄과 한 꼴 — 두 줄 56): 표지 44 · 이름 `type16` 500(안 읽음 600) + 'n명' `type12` `label3Text` + (빗금 종) ·
+/// 시각 `type12` `label3Text`(안 읽음 `accent`) · 미리보기 `type15` `label2` 한 줄 · '@' + 숫자 배지(C07 — 알림 끈 방 = `fill` + `label2`).
 private struct GroupChatRow: View {
+    static let coverSide: CGFloat = 44
+
     let row: GroupChatRowState
     let now: Date
 
     var body: some View {
-        HStack(spacing: 12) {
-            GroupBadgeIcon(name: row.name, url: row.photoURL, size: 44).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(row.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
-                    Text(GroupsText.memberCount(row.memberCount)).font(.caption2).foregroundStyle(MobileTheme.label2)
+        let unread = row.unread > 0
+        HStack(alignment: .center, spacing: 12) {
+            GroupBadgeIcon(name: row.name, url: row.photoURL, size: Self.coverSide).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(row.name).font(unread ? MobileTheme.type16Strong : MobileTheme.type16).foregroundStyle(MobileTheme.label).lineLimit(1)
+                    Text(GroupsText.memberCount(row.memberCount)).font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label3Text)
+                        .fixedSize()
                     if row.muted {
-                        Image(systemName: "bell.slash").font(.caption2).foregroundStyle(MobileTheme.label3)
+                        Image(systemName: "bell.slash").font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label3Text)
                             .accessibilityLabel("알림 끔")
                     }
+                    Spacer(minLength: 4)
+                    if let at = row.lastAt {
+                        // 〔1.0.25 · F16〕 1:1 목록 줄과 같은 시각(오늘 13:58 · 어제 · 12월 4일 · 지난해 2025. 12. 4.) — 상대 시각('방금' · 'N분 전') 아님.
+                        Text(MessagesListRules.timeText(at, now: now))
+                            .font(unread ? MobileTheme.type12 : MobileTheme.type12Regular).monospacedDigit()
+                            .foregroundStyle(unread && !row.muted ? MobileTheme.accent : MobileTheme.label3Text)
+                            .fixedSize()
+                    }
                 }
-                Text(row.lastLine ?? GroupsText.roomEmpty).font(.subheadline).foregroundStyle(MobileTheme.label2).lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 4) {
-                if let at = row.lastAt {
-                    // 〔1.0.25 · F16〕 1:1 목록 줄과 같은 시각(오늘 13:58 · 어제 · 12월 4일 · 지난해 2025. 12. 4.) — 상대 시각('방금' · 'N분 전') 아님.
-                    Text(MessagesListRules.timeText(at, now: now)).font(.caption).monospacedDigit().foregroundStyle(MobileTheme.label2)
-                }
-                HStack(spacing: 4) {
+                HStack(alignment: .center, spacing: 6) {
+                    Text(row.lastLine ?? GroupsText.roomEmpty).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     // 〔1.0.25 · '@이름'〕 나를 부른 안 읽은 글 — 배지 앞 강조색 굵은 '@'(방 알림을 꺼 둔 방에도 · 안드로이드 · 맥과 같다).
                     if row.mentionsUnread {
-                        Text(verbatim: "@").font(.subheadline.weight(.heavy)).foregroundStyle(MobileTheme.accent)
+                        Text(verbatim: "@").font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.accent)
                             .accessibilityHidden(true)
                     }
-                    if row.unread > 0 {
-                        // 라벤더 칠 위는 잉크(새 디자인 12-08 — 흰 글은 1.78:1). 조용한 방(회색)은 그대로.
-                        Text("\(row.unread)").font(.caption.weight(.bold).monospacedDigit())
-                            .foregroundStyle(row.muted ? Color.white : MobileTheme.onAccentFill)
-                            .padding(.horizontal, 7).padding(.vertical, 2)
-                            .background(Capsule().fill(row.muted ? MobileTheme.label3 : MobileTheme.accentFill))
-                    }
+                    // 라벤더 칠 위는 잉크(새 디자인 12-08 — 흰 글은 1.78:1). 조용한 방은 `fill` + `label2`(C07).
+                    CountBadge(row.unread, muted: row.muted)
                 }
             }
         }
+        .frame(minHeight: Self.coverSide)
         .contentShape(Rectangle())
     }
 }

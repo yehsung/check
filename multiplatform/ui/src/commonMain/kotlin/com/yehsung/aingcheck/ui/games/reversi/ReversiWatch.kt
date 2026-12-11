@@ -66,6 +66,11 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesTurnClockText
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 관전 절. `reversi.spectating` 이 모양을 고른다. */
 @Composable
@@ -253,6 +258,21 @@ private fun WatchPlayerRow(reversi: ReversiStore, watch: ReversiSpectating, colo
         subtitle = if (index == 0 && !watch.isFinished) ReversiPhoneText.watchLoading else null
     }
     val isTurn = known && !watch.isFinished && watch.turn == color
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 선수 띠(대국과 같은 [GamesPlayerBand]). 차례 테는 색을 알 때만 — 마감이 지나도 차례는 그 사람 것이다.
+        GamesPlayerBand(
+            isTurn = isTurn, status = subtitle?.let { it to colors.label2 },
+            face = {
+                BoardPortrait(user?.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = if (known) color == ReversiColor.black else null,
+                    userID = user?.id, subject = PortraitSubject.PLAYER)
+            },
+            name = { BoardPersonName(GamesReversiWatchStatus.displayName(user), center = user?.center, style = AingType.type15Strong) },
+        ) {
+            val deadline = watch.deadline
+            if (isTurn && deadline != null) WatchClockText(reversi, deadline)
+        }
+        return
+    }
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
         // 차례인 카드만 초록 테두리. 남은 시간이 0 이어도 초록이다 — 차례는 여전히 그 사람 것이다(결과가 아니다).
@@ -285,6 +305,14 @@ private fun WatchRing(reversi: ReversiStore, deadline: SwiftDate) {
     ReversiRing(remaining, GamesReversiMatchChrome.ringFraction(remaining, reversi.turnSeconds), GamesReversiWatchStatus.clockTint(remaining))
 }
 
+/** 관전 시계 글자(폰) — 〔새 디자인 4단계〕 옛 링 → [GamesTurnClockText]. 0초는 대기색(마감이 지난 남의 판은 자동 착수 **대기**지 패배가 아니다). */
+@Composable
+private fun WatchClockText(reversi: ReversiStore, deadline: SwiftDate) {
+    val tick = rememberTicker(running = reversi.isWindowVisible, periodMillis = 200)
+    val remaining = tick.let { maxOf(0.0, deadline.timeIntervalSince(reversi.clock())) }
+    GamesTurnClockText(remaining, ReversiPhoneText.remaining(remaining), ReversiPhoneText.clockAccessibility(remaining), isMine = false, expired = AingTheme.colors.pending)
+}
+
 /** 상태 상자 — 진행 중은 초록 · 끝은 청회색 · 모름은 회색. **빨강은 쓰지 않는다**(관전자에게 결과를 지어내는 색이다). */
 @Composable
 private fun WatchStatusBox(reversi: ReversiStore, watch: ReversiSpectating) {
@@ -292,7 +320,8 @@ private fun WatchStatusBox(reversi: ReversiStore, watch: ReversiSpectating) {
     val kind = GamesReversiWatchStatus.kind(watch)
     val (tint, icon) = when (kind) {
         GamesReversiWatchStatus.Kind.loading -> colors.label2 to AppIcon.HourglassEmpty
-        is GamesReversiWatchStatus.Kind.turn -> colors.working to AppIcon.Visibility
+        // 〔새 디자인 4단계 · U-04〕 폰은 진행 중 = accent(초록은 '근무 중' 뜻만). Windows 창은 옛 초록.
+        is GamesReversiWatchStatus.Kind.turn -> (if (LocalGamesPhoneDesign.current) colors.accent else colors.working) to AppIcon.Visibility
         GamesReversiWatchStatus.Kind.ended -> colors.offWork to AppIcon.SportsScore
     }
     Column(

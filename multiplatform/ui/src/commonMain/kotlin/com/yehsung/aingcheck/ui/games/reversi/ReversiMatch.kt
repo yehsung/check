@@ -86,13 +86,29 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesTurnClockText
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 
 /** 표의 **뜻**을 토큰으로 옮기는 한 자리(글자 색). */
 @Composable
 internal fun ReversiMatchTint.color(): Color {
     val colors = AingTheme.colors
     return when (this) {
-        ReversiMatchTint.good -> colors.working
+        // 〔새 디자인 4단계 · U-04〕 폰은 '좋음'(내 차례 · 이김) = accent — 초록은 '근무 중' 뜻만. Windows 창은 옛 초록.
+        ReversiMatchTint.good -> if (LocalGamesPhoneDesign.current) colors.accent else colors.working
         ReversiMatchTint.bad -> colors.danger
         ReversiMatchTint.warn -> colors.pending
         ReversiMatchTint.quiet -> colors.label2
@@ -127,6 +143,9 @@ internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: Rev
     val match = reversi.match ?: return
     val chrome = GamesReversiMatchChrome.make(match, reversi.notice, reversi.isBusy, reversi.turnSeconds)
     val (largeText, accessibilitySize) = reversiTextSizes()
+    val phone = LocalGamesPhoneDesign.current
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 펼친다.
+    var resultFolded by remember(match.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag(ReversiScreenTags.match)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val side = GamesReversiBoardLayout.side(maxWidth.value.toDouble(), maxHeight.value.toDouble(), AingDimens.sideMargin.value.toDouble(), largeText, accessibilitySize).dp
@@ -135,7 +154,8 @@ internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: Rev
                     .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = AingDimens.space4),
                 verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
             ) {
-                chrome.result?.let { ReversiResultCard(it, me, match.myColor) }
+                // 〔B14 · 폰〕 결과는 판 위 덮개. Windows 창은 옛 판 위 카드 그대로.
+                if (!phone) chrome.result?.let { ReversiResultCard(it, me, match.myColor) }
                 val opponentColor = match.myColor.opponent
                 ReversiPlayerCard(
                     reversi = reversi,
@@ -147,7 +167,29 @@ internal fun ReversiMatchView(reversi: ReversiStore, me: BoardGameMe, state: Rev
                     subtitle = GamesReversiMatchChrome.cardSubtitle(opponentColor, match.counts, match.opponentAutoStreak, match.autoAbandonStreak),
                     isTurn = !match.isFinished && match.turn == opponentColor, isAI = chrome.isAI, turnSeconds = chrome.turnSeconds,
                 )
-                ReversiMatchBoard(reversi, match, side)
+                val result = chrome.result
+                if (phone && result != null) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(side)) {
+                            ReversiMatchBoard(reversi, match, side)
+                            // 판 접근성 요소 **바깥**(판 형제)에 얹는다. 상대 줄('상대 · 이름')은 위 상대 띠가 말한다.
+                            val tone = if (result.isDraw) GamesResultTone.Draw else if (match.outcome == com.yehsung.aingcheck.core.stores.reversi.ReversiMatchOutcome.won) GamesResultTone.Won else GamesResultTone.Lost
+                            GamesResultOverlay(
+                                title = result.title, tone = tone, reason = result.reason,
+                                ruby = if (result.showsRubyDelta) result.rubyDelta.toLong() to result.rubyDeltaText else null,
+                                highlight = result.scoreLine, note = result.rubyNote,
+                                folded = resultFolded, onFoldedChange = { resultFolded = it },
+                                modifier = Modifier.matchParentSize().testTag(ReversiScreenTags.result),
+                                portrait = {
+                                    BoardPortrait(me.characterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = match.myColor == ReversiColor.black,
+                                        expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    ReversiMatchBoard(reversi, match, side)
+                }
                 ReversiPlayerCard(
                     reversi = reversi, characterID = me.characterID, mood = me.mood,
                     name = me.name ?: ReversiPhoneText.me, center = null, isMe = me.name != null,
@@ -210,6 +252,25 @@ private fun FootLine(text: String, color: Color, bold: Boolean = false) {
 @Composable
 private fun ReversiActionBar(reversi: ReversiStore, chrome: GamesReversiMatchChrome, state: ReversiScreenState) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 [기권] · 끝나면 같은 자리 [로비로](+ 로봇 [같은 색으로 다시 두기]).
+        GamesBottomBar {
+            when (val row = chrome.actionRow) {
+                is GamesReversiMatchChrome.ActionRow.playing ->
+                    BoardButton(ReversiPhoneText.resign, Modifier.fillMaxWidth(), kind = BoardButtonKind.Destructive, enabled = row.canResign, fillsWidth = true,
+                        icon = AppIcon.Flag, testTag = ReversiScreenTags.resign) {
+                        if (GomokuPhoneResignGuard.acceptsTap(state.shownAt, reversi.clock())) state.confirmsResign = true
+                    }
+                // 로봇 판의 "다시"는 같은 색의 새 로컬 판이다(맥 [다시 두기]와 같은 문 — 코어 `restartAIMatch`).
+                is GamesReversiMatchChrome.ActionRow.finished -> GamesResultActions(
+                    againTitle = if (row.showsPlayAgain) ReversiPhoneText.aiRematch else null,
+                    lobbyTitle = ReversiPhoneText.backToLobby, lobbyTag = ReversiScreenTags.backToLobby, againTag = ReversiScreenTags.rematch,
+                    onLobby = { reversi.backToLobby() }, onAgain = { reversi.restartAIMatch() },
+                )
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         Box(Modifier.fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
         val padding = Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 10.dp)
@@ -264,6 +325,23 @@ private fun ReversiPlayerCard(
     mine: Boolean = true,
 ) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 선수 띠 — 얼굴 32 · 부제(돌 수 · 자동 n/3) 고정폭 · 차례면 시계 글자(로봇 차례면 "생각 중") · 차례 accentLine 테.
+        GamesPlayerBand(
+            isTurn = isTurn, status = subtitle to colors.label2,
+            face = {
+                BoardPortrait(characterID, mood, GamesPlayerBandMetrics.face, stoneIsBlack = color == ReversiColor.black,
+                    userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT)
+            },
+            name = { BoardPersonName(name, center = center, isMe = isMe, style = AingType.type15Strong) },
+        ) {
+            if (isTurn) {
+                if (isAI) ReversiThinkingMark(GamesPlayerBandMetrics.face + 8.dp)
+                else ReversiTurnClock(reversi, turnSeconds, isMine = mine)
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape)
@@ -293,6 +371,17 @@ private fun ReversiTurnRing(reversi: ReversiStore, turnSeconds: Int) {
     ReversiRing(remaining, GamesReversiMatchChrome.ringFraction(remaining, turnSeconds), GamesReversiMatchChrome.ringTint(remaining))
 }
 
+/**
+ * 차례인 사람의 시계 글자(폰) — **잎**. 〔새 디자인 4단계〕 옛 30초 링 → [GamesTurnClockText](type17 고정폭 · 내 차례 accent · 10초 이하 danger).
+ * 로봇 판 사람 시계는 화면이 안 보이면 코어가 멈춘다(마감 없음 — 그동안은 한 수 초를 그대로 보인다).
+ */
+@Composable
+private fun ReversiTurnClock(reversi: ReversiStore, turnSeconds: Int, isMine: Boolean) {
+    val tick = rememberTicker(running = reversi.isWindowVisible, periodMillis = 200)
+    val remaining = tick.let { reversi.remainingSeconds(reversi.clock()) ?: turnSeconds.toDouble() }
+    GamesTurnClockText(remaining, ReversiPhoneText.remaining(remaining), ReversiPhoneText.clockAccessibility(remaining), isMine = isMine)
+}
+
 /** 링 그림 한 벌(내 판 링 · 관전 링 공용). 화면 읽기는 "남은 시간 12초" 한 덩이. */
 @Composable
 internal fun ReversiRing(remaining: Double, fraction: Double, tint: ReversiMatchTint) {
@@ -314,10 +403,10 @@ internal fun ReversiRing(remaining: Double, fraction: Double, tint: ReversiMatch
 
 /** 로봇 차례에 링 자리(44)에 서는 "생각 중" 표시. 시계를 읽지 않는다(정지 그림 — iOS 동작 줄이기 모양). */
 @Composable
-private fun ReversiThinkingMark() {
+private fun ReversiThinkingMark(side: Dp = 44.dp) {
     val colors = AingTheme.colors
     val accent = colors.accent
-    Box(Modifier.size(44.dp).padding(2.dp).clearAndSetSemantics { contentDescription = ReversiPhoneText.aiThinking }, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(side).padding(2.dp).clearAndSetSemantics { contentDescription = ReversiPhoneText.aiThinking }, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val w = 4.dp.toPx()
             drawArc(accent.copy(alpha = 0.35f), 0f, 360f, false, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), style = Stroke(w))

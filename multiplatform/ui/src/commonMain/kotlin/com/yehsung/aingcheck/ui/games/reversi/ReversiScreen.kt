@@ -374,20 +374,41 @@ private fun ReversiTopBar(reversi: ReversiStore, onBack: () -> Unit, safety: com
     val inMatch = match != null && reversi.phase != ReversiPhase.lobby
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(AppIcon.ChevronLeft, "뒤로", ReversiScreenTags.back, onClick = onBack)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(ReversiPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            if (inMatch && match != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (!match.isAI) {
-                        BoardStakeLine(match.stake.toLong(), prefix = ReversiPhoneText.stakeTitle, suffix = ReversiPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp, style = BoardText.caption())
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
-                            Text(ReversiPhoneText.aiStakeChip, style = BoardText.caption(), color = colors.label2, maxLines = 1)
+        if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 대국 머리〕 이름 type15 600 + 부제 type12 label2(판돈 · 관전 n). 로비는 부제 없음.
+            val caption = com.yehsung.aingcheck.ui.theme.AingType.type12Regular
+            com.yehsung.aingcheck.ui.games.GamesNavTitle(
+                ReversiPhoneText.title, Modifier.weight(1f),
+                subtitle = if (!inMatch || match == null) null else {
+                    {
+                        if (!match.isAI) {
+                            BoardStakeLine(match.stake.toLong(), prefix = ReversiPhoneText.stakeTitle, suffix = ReversiPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp, style = caption)
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
+                                Text(ReversiPhoneText.aiStakeChip, style = caption, color = colors.label2, maxLines = 1)
+                            }
                         }
+                        WatcherBadge(reversi.spectatorCount.toLong(), style = caption)
                     }
-                    // 내 판을 보고 있는 사람 수. 0 이면 서지 않으므로 로봇 판에서도 모양이 그대로다.
-                    WatcherBadge(reversi.spectatorCount.toLong(), style = BoardText.caption())
+                },
+            )
+        } else {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(ReversiPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
+                if (inMatch && match != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!match.isAI) {
+                            BoardStakeLine(match.stake.toLong(), prefix = ReversiPhoneText.stakeTitle, suffix = ReversiPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp, style = BoardText.caption())
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
+                                Text(ReversiPhoneText.aiStakeChip, style = BoardText.caption(), color = colors.label2, maxLines = 1)
+                            }
+                        }
+                        // 내 판을 보고 있는 사람 수. 0 이면 서지 않으므로 로봇 판에서도 모양이 그대로다.
+                        WatcherBadge(reversi.spectatorCount.toLong(), style = BoardText.caption())
+                    }
                 }
             }
         }

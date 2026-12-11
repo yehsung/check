@@ -132,7 +132,8 @@ fun GamesPlayerBand(
         Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             name()
             status?.let { (text, tint) ->
-                Text(text, style = if (tint == colors.label2) AingType.type12Regular else AingType.type12, color = tint)
+                // 상태 줄 숫자는 고정폭(돌 수 · 자동 n/3 이 바뀌어도 글이 흔들리지 않는다).
+                Text(text, style = (if (tint == colors.label2) AingType.type12Regular else AingType.type12).copy(fontFeatureSettings = "tnum"), color = tint)
             }
         }
         trailing()

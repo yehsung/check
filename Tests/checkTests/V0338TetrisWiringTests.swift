@@ -199,6 +199,7 @@ func phoneScreensIterateThePhoneList() throws {
     // `allCases` 를 도는 폰 자리가 하나라도 남으면 테트리스 타일·칩이 **그 자리에서만** 보인다(조작 없는 화면이 열린다).
     let files = [
         "Sources/CheckMobileKit/Games/GamesTab.swift",
+        "Sources/CheckMobileKit/Games/GamesHubTiles.swift",
         "Sources/CheckMobileKit/Games/GamesMiniGameHub.swift",
         "Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift",
     ]
@@ -209,10 +210,13 @@ func phoneScreensIterateThePhoneList() throws {
         #expect(code.contains("MiniGameKind.phoneCases"), "\(file) 가 phoneCases 를 안 쓴다")
     }
 
-    // ★ 기준선: 폰 탭이 실제로 세 자리(타일 두 갈래 + 오늘 순위 + 새로고침)에서 그 목록을 돈다.
+    // ★ 기준선: 폰 게임 고르기가 실제로 그 목록을 돈다 — 1.0.25(새 디자인 1단계 d3856518)부터 타일 · 요약은
+    //   `GamesHubTiles`(칸 기록 유무) · `GamesMiniGameHub`(첫 화면 오늘 순위 · 새로고침)로 옮겨 갔고 탭은 새로고침 한 자리다.
     let tab = try v0338MobileSource("Sources/CheckMobileKit/Games/GamesTab.swift")
-    #expect(tab.components(separatedBy: "MiniGameKind.phoneCases").count - 1 >= 5,
-            "게임 탭이 phoneCases 를 도는 자리가 모자란다(새로고침 · 타일 두 갈래 · 오늘 순위 두 번)")
+    let tiles = try v0338MobileSource("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+    let hub = try v0338MobileSource("Sources/CheckMobileKit/Games/GamesMiniGameHub.swift")
+    let sites = [tab, tiles, hub].map { $0.components(separatedBy: "MiniGameKind.phoneCases").count - 1 }.reduce(0, +)
+    #expect(sites >= 4, "게임 고르기가 phoneCases 를 도는 자리가 모자란다(탭 새로고침 · 칸 기록 · 허브 오늘 순위 둘)")
 }
 
 // MARK: - 입력은 더하는 방향으로만 넓혔다

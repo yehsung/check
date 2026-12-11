@@ -84,9 +84,10 @@ class MeHomeRulesTest {
     @Test
     fun menuAndMissionsRow() {
         val rows = MeHomeRules.menuRows(hasUnseenFeedbackReply = true)
-        assertEquals(listOf(MeDestination.Profile, MeDestination.Feedback, MeDestination.Settings), rows.map { it.destination })
-        assertEquals(listOf("프로필", "제보", "설정"), rows.map { it.title })
-        assertEquals(listOf(false, true, false), rows.map { it.showsReply }, "답장 배지는 제보 행에만")
+        // 〔B13〕 설정 줄 없음 — 설정은 머리 톱니 하나로(MeSettingsEntryDesktopTest).
+        assertEquals(listOf(MeDestination.Profile, MeDestination.Feedback), rows.map { it.destination })
+        assertEquals(listOf("프로필", "제보"), rows.map { it.title })
+        assertEquals(listOf(false, true), rows.map { it.showsReply }, "답장 배지는 제보 행에만")
         assertEquals("받을 보상 2개" to true, MeHomeRules.missionsTrailing(2))
         assertEquals("일일 · 이번 주 · 누적 미션" to false, MeHomeRules.missionsTrailing(0))
     }

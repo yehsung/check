@@ -150,7 +150,7 @@ fun MeHomeScreen(
     ) {
         // 〔새 디자인 2단계 · SCREENS §5 · 시안 a-me〕 머리 '나' + 톱니 원 단추(C05 · C11) → 무대(C18) → 미션 카드 → 이번 주 근무 + 잔디 → AI 리밋 → 메뉴.
         ScreenHeader(MeScreenText.tabTitle, trailing = {
-            GlassIconButton(AppIcon.Settings, MeText.settingsTitle, onClick = { open(MeDestination.Settings) })
+            GlassIconButton(AppIcon.Settings, MeText.settingsTitle, onClick = { open(MeDestination.Settings) }, modifier = Modifier.testTag(MeHomeTags.SETTINGS_GEAR))
         })
         Column(Modifier.padding(horizontal = AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
             MeStageCard(store, MeHomeRules.characterMood(presence), stage, open, scope, Modifier.testTag(MeAnchor.Header.tag), myGroups)
@@ -286,6 +286,8 @@ private fun MeMyGroupsLine(row: MeMyGroupsRow, onOpen: () -> Unit, modifier: Mod
 object MeHomeTags {
     /** 〔판 10 · WP-03〕 '내 그룹' 줄. */
     const val MY_GROUPS = "me-my-groups"
+    /** 〔B13〕 머리 톱니 = 설정으로 가는 하나뿐인 길. 읽는 말 '설정'. */
+    const val SETTINGS_GEAR = "me-settings-gear"
 }
 
 /**

@@ -125,11 +125,13 @@ object MeHomeRules {
         MeRecordsPhase.Failed -> MeText.recordsFailed
     }
 
-    /** 메뉴 그룹 세 행(순서 = 프로필 · 제보 · 설정). 받을 답장이 있으면 제보 행이 배지를 단다. */
+    /**
+     * 메뉴 그룹 두 행(순서 = 프로필 · 제보). 받을 답장이 있으면 제보 행이 배지를 단다.
+     * 〔B13 · 대표 #d_9hEwOpsxynWy〕 '설정' 줄은 뺐다 — 설정은 머리 톱니 하나로 간다(두 폰 같게).
+     */
     fun menuRows(hasUnseenFeedbackReply: Boolean): List<MeMenuRow> = listOf(
         MeMenuRow(MeDestination.Profile, MeText.profileTitle, MeText.profileMenuDetail, AppIcon.PersonFill),
         MeMenuRow(MeDestination.Feedback, MeText.feedbackTitle, MeText.feedbackMenuDetail, AppIcon.FeedbackFill, showsReply = hasUnseenFeedbackReply),
-        MeMenuRow(MeDestination.Settings, MeText.settingsTitle, MeText.settingsMenuDetail, AppIcon.SettingsFill),
     )
 
     /**

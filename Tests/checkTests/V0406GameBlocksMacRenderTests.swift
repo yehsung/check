@@ -171,4 +171,21 @@ struct V0406GameBlocksMacRenderTests {
         let rep = try GGR.bitmap(GGR.panel(store).fixedSize())
         try GGR.save(rep, "09-prejoin-line-dark")
     }
+
+    @Test("들기 전 한 줄 — 받침 있는 끝 이름은 '은'(12-12 조사 고침): '오목·마작은 이 그룹 사람끼리 할 수 없어요' · 어두운 판")
+    func preJoinLineFinalConsonant() async throws {
+        let store = groupScreenStore("ggr-prejoin-batchim", bootstrap: GGR.boot()) { call, _ in
+            call.rpc == "team_preview"
+                ? .init(body: #"{"status":"ok","team":{"name":"새벽","member_count":3,"weekly_goal_hours":40,"join_policy":"open","visibility":"public","game_blocks":["mahjong","gomoku"]}}"#)
+                : nil
+        }
+        defer { groupScreenStopLoops(store) }
+        groupScreenSeed(store, mine: GGR.mine([]))
+        store.openGroupPanel(.hub(.code))
+        store.groupState.codeDraft = "ABCD2345"
+        await store.previewInvite(code: "ABCD2345")
+        #expect(store.groupState.invitePreview?.gameBlocksLine == "오목·마작은 이 그룹 사람끼리 할 수 없어요")
+        let rep = try GGR.bitmap(GGR.panel(store).fixedSize())
+        try GGR.save(rep, "09b-prejoin-line-final-consonant-dark")
+    }
 }

@@ -1434,6 +1434,11 @@ private struct GroupAdminSection: View {
 ///    '모두 막기'면 낱개는 모두 켠 채 흐리게(풀려면 '모두 막기'를 먼저 끈다). 같은 값이면 저장 단추가 꺼진다(서버를 부르지 않는다).
 ///  - 그 밖(그룹원 · 운영자 관리 그룹): 요약 한 줄(없음 · 모두 · 이름들) + 그룹원 안내.
 struct GroupGameBlocksSection: View {
+    /// 고르기 줄 — 공용 목록 차례 그대로, 내린 게임(윷놀이 · 줄다리기 — `MiniGameDuelDoor.hiddenGameBlockKeys`)만 뺀다.
+    static var pickableGames: [(key: String, name: String)] {
+        GameBlockKey.ordered.filter { !MiniGameDuelDoor.hiddenGameBlockKeys.contains($0.key) }
+    }
+
     let store: WorkTimerStore
 
     static let columns = 3
@@ -1475,7 +1480,7 @@ struct GroupGameBlocksSection: View {
         }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6, alignment: .leading), count: Self.columns),
                   alignment: .leading, spacing: 4) {
-            ForEach(GameBlockKey.ordered, id: \.key) { item in
+            ForEach(Self.pickableGames, id: \.key) { item in
                 GroupGameBlockCheck(title: item.name, detail: nil, checked: allOn || shown.contains(item.key),
                                     enabled: !busy && !allOn) {
                     store.toggleSelectedGroupGameBlock(item.key)

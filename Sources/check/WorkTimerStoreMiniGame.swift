@@ -1092,4 +1092,26 @@ extension MiniGameDuelDoor {
 
     /// 사이드바 같이 하기 칸의 줄 순서 = 저절로 굴리기 자리표 순서(숨긴 문을 뺀 allCases).
     static var sidebarDoors: [MiniGameDuelDoor] { allCases.filter { !hiddenFromSidebar.contains($0) } }
+
+    /// 이 문의 그룹 게임 잠그기 키(`GameBlockKey`).
+    var gameBlockKey: String {
+        switch self {
+        case .gomoku: GameBlockKey.gomoku
+        case .chess: GameBlockKey.chess
+        case .tetris: GameBlockKey.tetris
+        case .rummy: GameBlockKey.rummy
+        case .reversi: GameBlockKey.reversi
+        case .mahjong: GameBlockKey.mahjong
+        case .crossyDuel: GameBlockKey.crossy
+        case .alkkagi: GameBlockKey.alkkagi
+        case .yut: GameBlockKey.yut
+        case .tug: GameBlockKey.tug
+        case .hillDuel: GameBlockKey.hill
+        case .bumpSoccer: GameBlockKey.bumpSoccer
+        }
+    }
+
+    /// 내린 문의 게임 잠그기 키 — 그룹 설정 '막은 게임'에도 고르기 줄을 세우지 않는다(12-12 · 안드로이드 판 14와 같음 ·
+    /// #d_C5un7dW45ppb '세 판은 두 게임을 숨긴 채'). 저장된 값은 건드리지 않는다. 다시 열 때 `hiddenFromSidebar` 만 비우면 같이 돌아온다.
+    static var hiddenGameBlockKeys: Set<String> { Set(hiddenFromSidebar.map(\.gameBlockKey)) }
 }

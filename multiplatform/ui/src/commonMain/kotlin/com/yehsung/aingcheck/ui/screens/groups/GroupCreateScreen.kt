@@ -85,7 +85,10 @@ fun GroupCreateScreen(
                 when {
                     created != null -> {
                         val share = store.shareText
-                        GroupCreatedCard(created.name, store.inviteCode, store.inviteLink, onCopy = actions::copy, onShare = share?.let { text -> { actions.share(text) } })
+                        GroupCreatedCard(
+                            created.name, store.inviteCode, store.inviteLink, onCopy = actions::copy, onShare = share?.let { text -> { actions.share(text) } },
+                            photoPath = created.photoPath,
+                        )
                         store.showWork?.let { line -> GroupShowWorkRow(line.text, line.actionTitle, line.isSaving, line.failure, { line.toggle() }) }
                         AingButton(GroupListText.openGroup, { actions.openGroup(created.teamID) }, Modifier.testTag(GroupTags.OPEN_GROUP),
                             kind = AingButtonKind.Gray, size = AingButtonSize.Lg, fillsWidth = true)

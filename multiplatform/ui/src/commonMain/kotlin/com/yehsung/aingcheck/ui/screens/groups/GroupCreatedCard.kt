@@ -35,7 +35,7 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 
 /**
  * 공유 카드(그리기만). [code] 가 없으면 코드 줄 · 복사 · 공유를 숨긴다(소속 다시 읽기 전 · 서버가 안 줌). [link] 는 글로만 보인다 — 누르는 것은 공유 단추.
- * 복사는 부르는 쪽([onCopy] — 붙여넣기판)이 한다.
+ * 복사는 부르는 쪽([onCopy] — 붙여넣기판)이 한다. [photoPath] = 만든 뒤 올린 사진 경로(올리기 실패 · 사진 없이 만든 판이면 null → 기본 아잉이).
  */
 @Composable
 fun GroupCreatedCard(
@@ -45,6 +45,7 @@ fun GroupCreatedCard(
     onCopy: (String) -> Unit,
     onShare: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    photoPath: String? = null,
 ) {
     val colors = AingTheme.colors
     var copied by remember(code) { mutableStateOf(false) }
@@ -53,9 +54,9 @@ fun GroupCreatedCard(
             AingIcon(sf("checkmark.circle.fill", AppIcon.CheckCircleFill), null, size = 24.dp, tint = colors.working)
             Column(Modifier.weight(1f)) {
                 Text(GroupListText.createdTitle, style = MaterialTheme.typography.titleMedium, color = colors.label)
-                // 〔판 13 · 그룹 사진 #22〕 막 만든 그룹은 사진이 없어 늘 첫 글자 네모(표지가 없던 자리에 새로 넣을 때도 같은 규칙 — 계약 §1).
+                // 〔판 14 · 사진 필수〕 만들 때 올린 사진이 바뀌었으면 그 사진, 올리기에 실패했으면(사진 없음) 기본 아잉이 — 아이폰 1.0.25 · 맥 0.4.5 와 같다.
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GroupPhotoIcon(null, name, 24.dp)
+                    GroupPhotoIcon(photoPath, name, 24.dp)
                     Text("‘$name’", style = MaterialTheme.typography.bodyMedium, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

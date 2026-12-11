@@ -47,6 +47,10 @@ import com.yehsung.aingcheck.ui.screens.settingscommon.ScreenTestCollation
 import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.padding
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -286,6 +290,45 @@ class GroupPhotoRequiredDesktopTest {
         }
     }
 
+    // ================================================================ '만들었어요' 카드 표지(검토 12-11 · REVIEW-1211 안드로이드 한 곳)
+
+    /** 올린 사진을 받을 수 있는 판(앞머리 + 받기가 [jpeg] 를 돌려줌 — 미리 받아 첫 장부터 그린다). */
+    private val photoKit: KitScreenArt by lazy {
+        KitScreenArt(AvatarPhotoLoader { url -> if (url.endsWith(CREATED_PATH)) jpeg.decodeToImageBitmap() else null }, groupPhotoBase = "https://golden.invalid").also { art ->
+            runBlocking {
+                checkNotNull(art.bundled.get(CharacterArt.portraitPath("aing", CharacterExpression.Neutral))) { "아잉이 얼굴 그림" }
+                checkNotNull(art.groupPhotos.get(checkNotNull(art.groupPhotoURL(CREATED_PATH)))) { "올린 사진" }
+            }
+        }
+    }
+
+    private fun createdCard(name: String, photoPath: String?): @Composable () -> Unit = {
+        androidx.compose.foundation.layout.Box(Modifier.padding(16.dp)) {
+            GroupCreatedCard(name, "AB12CD34", null, onCopy = {}, onShare = {}, photoPath = photoPath)
+        }
+    }
+
+    // 없으면(판 14 검토 12-11): 만들기 + 사진 올리기에 성공해도 '만들었어요' 카드 표지가 늘 기본 아잉이다(아이폰 1.0.25 · 맥 0.4.5 와 다름).
+    @Test
+    fun createdCardShowsTheUploadedPhotoAndAingOnlyWhenTheUploadFailed() {
+        for ((photoPath, tag) in listOf(CREATED_PATH to GroupPhotoTags.PHOTO, null to GroupPhotoTags.AING)) runComposeUiTest {
+            setContent { frame(false, CARD_H, photoKit) { createdCard("새벽 커피단", photoPath)() }() }
+            waitForIdle()
+            onAllNodesWithTag(tag, useUnmergedTree = true).assertCountEquals(1)
+            onAllNodesWithTag(if (tag == GroupPhotoTags.PHOTO) GroupPhotoTags.AING else GroupPhotoTags.PHOTO, useUnmergedTree = true).assertCountEquals(0)
+        }
+    }
+
+    private fun createdShot(dark: Boolean) = W4cDesktopSnapshots.check(
+        "screens/groups", "group-photo-required-created-photo-${theme(dark)}", W, CARD_H,
+        frame(dark, CARD_H, photoKit) { createdCard("새벽 커피단", CREATED_PATH)() },
+        frame(dark, CARD_H, photoKit) { createdCard("새벽 커피단", null)() },
+        maxChangedFraction = 0.2,
+    )
+
+    @Test fun createdPhotoDark() = createdShot(true)
+    @Test fun createdPhotoLight() = createdShot(false)
+
     // ================================================================ 두 모드 기준 그림(검토 캡처 — 공통 §6 · §7)
 
     private fun theme(dark: Boolean) = if (dark) "dark" else "light"
@@ -443,6 +486,8 @@ class GroupPhotoRequiredDesktopTest {
         const val LEAGUE_H = 440
         const val W = 390
         const val CREATE_H = 860
+        const val CARD_H = 360
+        const val CREATED_PATH = "0f8fad5b-d9cb-469f-a165-70867728950e.jpg"
         const val INFO_H = 420
         const val SETTINGS_H = 520
         const val DISCOVER_H = 420

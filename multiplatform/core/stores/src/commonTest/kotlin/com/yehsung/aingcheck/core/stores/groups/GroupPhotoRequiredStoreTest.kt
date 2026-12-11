@@ -137,6 +137,7 @@ class GroupPhotoRequiredStoreTest {
         assertEquals(listOf("team_create", "team_photo_begin", "upload", "team_set_photo"), h.order())
         assertEquals(jpeg.decodeToString(), h.server.requests.single { it.path.startsWith(storagePrefix) }.bodyText, "고른 JPEG 그대로 올린다")
         assertEquals("g-new", store.created?.teamID)
+        assertEquals(newPath, store.created?.photoPath, "만든 카드 표지 = 방금 올린 사진(아이폰 1.0.25 · 맥 0.4.5 와 같다)")
         assertFalse(store.isSubmitting)
         assertNull(groups.heldPhoto("g-new"), "올렸으면 들지 않는다")
         val settings = GroupSettingsStore(groups, "g-new")
@@ -181,6 +182,7 @@ class GroupPhotoRequiredStoreTest {
         assertNotNull(store.submit()).join()
         advanceUntilIdle()
         assertEquals("g-new", store.created?.teamID, "그룹은 남는다(되돌리지 않는다)")
+        assertNull(store.created?.photoPath, "올리기 실패 → 만든 카드 표지는 기본 아잉이(경로 없음)")
         assertEquals(1, h.calls("team_create").size)
         assertContentEquals(jpeg, groups.heldPhoto("g-new"), "고른 JPEG 을 그 그룹 id 로 든다")
 
@@ -215,6 +217,7 @@ class GroupPhotoRequiredStoreTest {
             assertNotNull(store.submit()).join()
             advanceUntilIdle()
             assertEquals("g-new", store.created?.teamID, "$at 실패에도 그룹은 남는다")
+            assertNull(store.created?.photoPath, "$at 실패 → 만든 카드 표지는 기본 아잉이")
             assertNotNull(groups.heldPhoto("g-new"), "$at 실패 → 사진을 든다")
         }
     }

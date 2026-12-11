@@ -78,7 +78,11 @@ object GroupNameRules {
  * 만든 그룹(공유 카드 재료). 코드는 `team_create.invite_code`, 링크는 `team_create.link`(서버 초안 G04) → 없으면 다시 읽은 `team_mine.invite.link`
  * (◇38 — 짓지 않는다). 이름은 다시 읽은 소속의 이름이 있으면 그것(같은 요청 id 로 이어 만든 그룹은 처음 보낸 이름일 수 있다).
  */
-data class GroupCreated(val teamID: String, val name: String, val inviteCode: String?, val link: String? = null)
+/**
+ * 만든 그룹(공유 카드 재료). [photoPath] — 〔판 14 · 사진 필수〕 만든 뒤 올린 사진이 바뀌었으면 그 경로(카드 표지가 그 사진),
+ * 올리기에 실패했거나 사진 없이 만들었으면 null(표지 = 기본 아잉이). 아이폰 1.0.25 · 맥 0.4.5 와 같은 규칙.
+ */
+data class GroupCreated(val teamID: String, val name: String, val inviteCode: String?, val link: String? = null, val photoPath: String? = null)
 
 /**
  * 새 그룹 만들기(WP-07). 칸은 화면이 쓰고([name] · [goalHours] · [isPublic] · [requiresApproval]) 이 스토어가 왕복을 띄운다. 앱에 하나가 아니라 **화면마다 하나**
@@ -259,9 +263,9 @@ class GroupCreateStore(
                     if (created != null) created = made
                 }
                 if (photo != null) {
-                    uploadCreatedPhoto(teamID, photo, generation)
+                    val shown = uploadCreatedPhoto(teamID, photo, generation)
                     if (generation != context.generation) return@launch
-                    created = made
+                    created = made.copy(photoPath = shown)
                 }
                 showWork = GroupShowWorkLine.of(groups, teamID)
                 isSubmitting = false
@@ -294,11 +298,17 @@ class GroupCreateStore(
     /**
      * 〔판 14 · 공통 §2 ②~④〕 새 그룹에 사진을 올린다(설정 [사진 바꾸기]와 같은 길 — 새 그룹의 설정 스토어를 잠깐 세운다). 바뀌었으면 끝.
      * 아니면 그룹은 그대로 두고, 사진 문이 아직 열려 있을 때만 JPEG 을 그 그룹 id 로 든다(`not_enabled` · 함수 없음 · `unauthorized` 는 문을 닫는다 — 띠 없음).
+     * 돌려주는 값 = 바뀐 사진의 경로(서버가 돌려준 경로 · 소속 다시 읽기 값 순) — 실패면 null(만든 카드 표지는 아잉이).
      */
-    private suspend fun uploadCreatedPhoto(teamID: String, jpeg: ByteArray, generation: Int) {
+    private suspend fun uploadCreatedPhoto(teamID: String, jpeg: ByteArray, generation: Int): String? {
         val photoStore = GroupSettingsStore(groups, teamID)
+        var shown: String? = null
         val end = try {
-            photoStore.uploadPhotoNow(jpeg)
+            photoStore.uploadPhotoNow(jpeg).also { end ->
+                if (end == GroupPhotoUploadEnd.Changed) {
+                    shown = photoStore.displayPhotoPath ?: groups.groups.firstOrNull { it.teamId == teamID }?.photoPath
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -307,9 +317,11 @@ class GroupCreateStore(
         } finally {
             photoStore.close()
         }
-        if (end == GroupPhotoUploadEnd.Changed || generation != context.generation) return
-        if (!context.serverGate.state.teamPhotoOpen) return
+        if (end == GroupPhotoUploadEnd.Changed) return shown
+        if (generation != context.generation) return null
+        if (!context.serverGate.state.teamPhotoOpen) return null
         groups.holdPhoto(teamID, jpeg)
+        return null
     }
 
     /** 만든 그룹의 초대 코드(만들기 응답 → 없으면 다시 읽은 소속의 invite). */

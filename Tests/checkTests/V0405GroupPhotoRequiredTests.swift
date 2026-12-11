@@ -337,6 +337,11 @@ struct V0405GroupPhotoRequiredTests {
         groupScreenSeed(store, mine: F.mineJSON([GPR.row(role: "owner"), GPR.row(F.teamB, "별마루", role: "owner")]))
         store.currentTeamID = F.teamB
         #expect(store.groupPhotoBand == .prompt && store.groupPhotoBandDetail?.text == GroupPhotoCopy.bandPromptDetail, "\(String(describing: store.groupPhotoBandDetail))")
+        // 다른 그룹도 실패 ② 여도 그 그룹 자기 글(앞 그룹의 '오늘은…'이 따라오지 않는다).
+        store.groupPhoto.failedCreatePhotos[F.teamB] = jpeg
+        #expect(store.groupPhotoBand == .failed && store.groupPhotoBandDetail?.text == GroupPhotoCopy.bandFailedDetail,
+                "\(String(describing: store.groupPhotoBandDetail))")
+        store.groupPhoto.failedCreatePhotos[F.teamB] = nil
         store.currentTeamID = F.teamA
         #expect(store.groupPhotoBandDetail?.text == GroupPhotoCopy.rateLimited)
         // 설정 [사진 바꾸기]로 사진이 생기면 들고 있던 JPEG · 띠 글이 함께 사라진다.
@@ -476,6 +481,12 @@ struct V0405GroupPhotoRequiredTests {
         #expect(picked.pixelsHigh < empty.pixelsHigh, "고른 뒤에도 '사진과 이름' 줄이 남았다")
         #expect(creating.pixelsHigh == picked.pixelsHigh, "진행 표시가 단추 높이와 다르다")
         #expect(!GPR.sameBitmap(creating, picked), "만드는 중인데 [그룹 만들기] 단추가 그대로다")
+        // 단추 줄(아래에서 41pt) — 고른 뒤는 초록 단추, 만드는 중은 초록이 없다(흐린 단추로 바꿔치기해도 초록이 남는다).
+        func greenAt(_ rep: NSBitmapImageRep) -> Bool {
+            guard let c = rep.colorAt(x: 80, y: rep.pixelsHigh - 82)?.usingColorSpace(.sRGB) else { return false }
+            return c.greenComponent - c.redComponent > 0.2
+        }
+        #expect(greenAt(picked) && !greenAt(creating), "만드는 중 진행 표시가 단추 자리에 서지 않았다")
         #expect(!GPR.sameBitmap(empty, nudge), "빨간 표시가 안 그려졌다")
         // 만든 뒤 사진을 올리는 동안은 만든 카드가 아니라 만들기 칸(진행 표시)이 선다 — 카드는 올리기가 끝난 뒤(공통 §2).
         let uploading = try shot("created-uploading") {
@@ -532,7 +543,7 @@ struct V0405GroupPhotoRequiredTests {
         #expect(hidden.store.groupPhotoBand == .hidden && locked.store.groupPhotoBand == .locked && member.store.groupPhotoBand == nil)
         #expect(prompt.rep.pixelsHigh == failed.rep.pixelsHigh && failed.rep.pixelsHigh == hidden.rep.pixelsHigh
                 && hidden.rep.pixelsHigh == locked.rep.pixelsHigh, "띠 갈래마다 높이가 다르다")
-        #expect(member.rep.pixelsHigh <= prompt.rep.pixelsHigh, "띠가 그려지지 않았다")
+        #expect(member.rep.pixelsHigh < prompt.rep.pixelsHigh, "홈에 띠가 그려지지 않았다 \(member.rep.pixelsHigh) \(prompt.rep.pixelsHigh)")
         // 큰 그룹(목록이 상한에 걸림) — 띠 몫만큼 팀원 줄을 줄여 창이 띠 없는 홈보다 길지 않다(700pt 상한).
         let bigBand = try home("big-band", role: "owner", row: { GPR.row(role: $0, count: 9) }, members: 9)
         defer { groupScreenStopLoops(bigBand.store) }

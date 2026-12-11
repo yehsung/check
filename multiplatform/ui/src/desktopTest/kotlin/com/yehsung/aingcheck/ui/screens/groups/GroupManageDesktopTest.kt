@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import com.yehsung.aingcheck.core.stores.groups.GroupLeaveState
 import com.yehsung.aingcheck.core.stores.groups.GroupHomeText
@@ -241,24 +242,24 @@ class GroupManageDesktopTest {
         val cases = listOf(
             Expect(
                 Row(role = "owner"),
-                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.NAME_FIELD, T.TOGGLE_PUBLIC, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.DISBAND, T.LEAVE, T.PREF_CHAT),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.ROW_NAME, T.ROW_VISIBILITY, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.ROW_GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.DISBAND, T.LEAVE, T.PREF_CHAT),
                 setOf(T.ADMIN_NOTE),
             ),
             Expect(
                 Row(role = "deputy"),
-                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.LEAVE),
-                setOf(T.NAME_FIELD, T.TOGGLE_PUBLIC, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.DISBAND, T.ADMIN_NOTE),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.ROW_GOAL, T.ROW_CODE, T.ROW_MANAGE_MEMBERS, T.LEAVE),
+                setOf(T.ROW_NAME, T.ROW_VISIBILITY, T.TOGGLE_APPROVAL, T.TOGGLE_INVITE_BY_MEMBERS, T.DISBAND, T.ADMIN_NOTE),
             ),
             Expect(
                 Row(role = "member"),
                 setOf(T.LEAVE, T.PREF_SHOW_WORK, T.PREF_NOTIFY),
-                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.DISBAND, T.ROW_CODE, T.ADMIN_NOTE),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.ROW_GOAL, T.DISBAND, T.ROW_CODE, T.ADMIN_NOTE),
             ),
             Expect(Row(role = "member", invite = true), setOf(T.ROW_INVITE, T.LEAVE), setOf(T.ROW_REQUESTS, T.MANAGE)),
             Expect(
                 Row(role = "owner", adminManaged = true),
                 setOf(T.LEAVE, T.ADMIN_NOTE, T.PREF_SHOW_WORK),
-                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.GOAL, T.DISBAND, T.NAME_FIELD),
+                setOf(T.ROW_INVITE, T.ROW_REQUESTS, T.MANAGE, T.ROW_GOAL, T.DISBAND, T.ROW_NAME),
             ),
         )
         val chat = TeamChatTags.entry("g-1")
@@ -738,6 +739,59 @@ class GroupManageDesktopTest {
      * 〔B5 · 대표 #d_UZXsEuAZkARC〕 그룹원 ⋯ 메뉴 · 내보내기 확인 · 코드 바꾸기가 가운데 창이 아니라 아래 시트다. 고르는 것 · 결과 · 문구는 그대로:
      * 메뉴 '취소' = 아무것도 안 부름 · 내보내기 확인 '취소' = 안 부름 · 코드 바꾸기 확인 = 고른 만료 · 횟수로 team_rotate_code 한 번.
      */
+    // 〔B11b〕 없으면: 이름 · 목표 · 공개가 다시 카드 안 바로 고치기로 돌아가거나 · 시트가 서버에 옛 값 · 틀린 갈래를 보내거나 · 저장 뒤 시트가 남는다.
+    @Test
+    fun nameGoalVisibilityOpenSmallSheets() = runTest {
+        val r = rig(Row(role = "owner")) { req -> if (req.rpcName == "team_update") """{"status":"ok"}""" else null }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        fun updates() = r.h.requests.filter { it.rpcName == "team_update" }.map { it.bodyText }
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupSettingsScreen(store, noSettings, scrollable = false) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            // 카드 안 바로 고치기 칸은 없다 — 줄만(값을 오른쪽에).
+            onAllNodesWithTag(GroupManageTags.NAME_FIELD).assertCountEquals(0)
+            onAllNodesWithTag(GroupManageTags.TOGGLE_PUBLIC).assertCountEquals(0)
+            onNode(hasText("새벽반") and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_NAME))).assertExists()
+            onNode(hasText(GroupManageText.visibilityPublic) and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_VISIBILITY))).assertExists()
+            onNode(hasText(GroupManageText.goalHours(40)) and hasAnyAncestor(hasTestTag(GroupManageTags.ROW_GOAL))).assertExists()
+
+            // 이름: 줄 → 시트 → 고쳐 저장 → team_update 이름 · 시트 닫힘.
+            onNodeWithTag(GroupManageTags.ROW_NAME).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.NAME_SHEET).assertExists()
+            onNodeWithTag(GroupManageTags.NAME_FIELD).performTextReplacement("아침반")
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.NAME_SAVE).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertTrue(updates().any { it == """{"p_team_id":"g-1","p_patch":{"name":"아침반"}}""" }, "이름 시트가 보낸 값: ${updates()}")
+            onAllNodesWithTag(GroupManageTags.NAME_SHEET).assertCountEquals(0)
+
+            // 목표: 줄 → 시트 → + 한 번 → 저장 → 41시간 · 시트 닫힘.
+            onNodeWithTag(GroupManageTags.ROW_GOAL).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.GOAL).assertExists()
+            onNode(hasContentDescription("늘리기") and hasAnyAncestor(hasTestTag(GroupManageTags.GOAL))).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.GOAL_SAVE).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertTrue(updates().any { it.contains("41") && it.contains("weekly_goal") }, "목표 시트가 보낸 값: ${updates()}")
+            onAllNodesWithTag(GroupManageTags.GOAL).assertCountEquals(0)
+
+            // 공개 → 비공개: 줄 → 확인 시트(비공개로 바꿀까요?) → [비공개로 바꾸기] → visibility private.
+            onNodeWithTag(GroupManageTags.ROW_VISIBILITY).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
+            onNodeWithText(GroupManageText.makePrivateTitle).assertExists()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            assertTrue(updates().any { it == """{"p_team_id":"g-1","p_patch":{"visibility":"private"}}""" }, "공개 시트가 보낸 값: ${updates()}")
+        }
+    }
+
     @Test
     fun memberMenuKickConfirmAndRotateAreBottomSheets() = runTest {
         val r = rig(Row(role = "owner")) { req ->

@@ -103,6 +103,8 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     val summary = store.summary
     val permissions = store.permissions(gate)
     var confirmingLeave by rememberSaveable { mutableStateOf(false) }
+    // 〔B11b · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이름 · 목표 · 공개는 줄을 누르면 작은 아래 시트(카드 안 바로 고치기 → 시트).
+    var editing by rememberSaveable { mutableStateOf<GroupEditSheet?>(null) }
     var confirmingDisband by rememberSaveable { mutableStateOf(false) }
     var confirmingPhotoRemove by rememberSaveable { mutableStateOf(false) }
     // 〔판 13 · CONTRACT §8-5-2〕 [이 그룹 신고] 시트 걸음("pick" · team_name · team_photo — null 이면 닫힘).
@@ -140,12 +142,13 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                 Column(Modifier.fillMaxWidth().testTag(GroupManageTags.MANAGE), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
                     SectionTitle(GroupManageText.manageTitle)
                     if (permissions.canEditProfile) {
-                        NameCard(store)
                         InsetGroup {
-                            GroupToggleRow(
-                                GroupManageText.visibilityTitle, GroupManageText.visibilityDetail, store.isPublic, GroupManageTags.TOGGLE_PUBLIC,
-                                enabled = !store.isSaving(GroupSettingField.Visibility),
-                            ) { store.setPublic(it) }
+                            GroupNavRow(GroupManageText.nameTitle, store.name, GroupManageTags.ROW_NAME) { editing = GroupEditSheet.Name }
+                            GroupNavRow(
+                                GroupManageText.visibilityRow,
+                                if (store.isPublic) GroupManageText.visibilityPublic else GroupManageText.visibilityPrivate,
+                                GroupManageTags.ROW_VISIBILITY,
+                            ) { editing = GroupEditSheet.Visibility }
                             GroupToggleRow(
                                 GroupManageText.joinPolicyTitle, GroupManageText.joinPolicyDetail, store.requiresApproval, GroupManageTags.TOGGLE_APPROVAL,
                                 enabled = !store.isSaving(GroupSettingField.JoinPolicy),
@@ -156,7 +159,14 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                             ) { store.setInviteByMembers(it) }
                         }
                     }
-                    if (permissions.canEditGoal) GoalCard(store)
+                    if (permissions.canEditGoal) {
+                        InsetGroup {
+                            GroupNavRow(
+                                GroupManageText.goalTitle, GroupManageText.goalHours(store.weeklyGoalHours ?: GroupGoalRule.DEFAULT),
+                                GroupManageTags.ROW_GOAL, isLast = true,
+                            ) { editing = GroupEditSheet.Goal }
+                        }
+                    }
                     if (store.canEditGameBlocks(gate)) GroupGameBlocksCard(store, editable = true)
                     val rows = buildList<@Composable (Boolean) -> Unit> {
                         if (permissions.canRotateCode || permissions.canShareInvite) {
@@ -205,6 +215,26 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
             }
             store.notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.testTag(GroupManageTags.NOTICE)) }
         }
+    }
+
+    when (editing) {
+        GroupEditSheet.Name -> if (permissions.canEditProfile) NameSheet(store) { editing = null } else editing = null
+        GroupEditSheet.Goal -> if (permissions.canEditGoal) GoalSheet(store) { editing = null } else editing = null
+        GroupEditSheet.Visibility -> if (permissions.canEditProfile) {
+            val toPublic = !store.isPublic
+            ConfirmSheet(
+                title = if (toPublic) GroupManageText.makePublicTitle else GroupManageText.makePrivateTitle,
+                message = if (toPublic) GroupManageText.makePublicBody else GroupManageText.makePrivateBody,
+                confirmText = if (toPublic) GroupManageText.makePublic else GroupManageText.makePrivate,
+                onConfirm = { editing = null; store.setPublic(toPublic) },
+                onDismiss = { editing = null },
+                destructive = false,
+                cancelText = GroupManageText.cancel,
+                confirmTag = GroupManageTags.CONFIRM,
+                cancelTag = GroupManageTags.CONFIRM_CANCEL,
+            )
+        } else editing = null
+        null -> Unit
     }
 
     if (confirmingLeave) {
@@ -328,15 +358,20 @@ private fun GroupPhotoCard(store: GroupSettingsStore, suspended: Boolean, enable
     }
 }
 
-/** 이름(그룹장) — 앞뒤 공백을 걷어 1~20자. 저장 단추는 바뀌었고 규칙 안일 때만. */
+/** 〔B11b〕 설정 줄이 여는 작은 시트. */
+internal enum class GroupEditSheet { Name, Goal, Visibility }
+
+/** 이름(그룹장) 시트 — 앞뒤 공백을 걷어 1~20자(검사 그대로). 저장 단추는 바뀌었고 규칙 안일 때만 · 저장되면 닫힌다(실패면 시트에 남아 알림 줄). */
 @Composable
-private fun NameCard(store: GroupSettingsStore) {
+private fun NameSheet(store: GroupSettingsStore, onClose: () -> Unit) {
     var draft by rememberSaveable(store.teamID) { mutableStateOf(store.name.orEmpty()) }
     val normalized = GroupNameRule.normalized(draft)
     val count = GroupNameRule.length(normalized)
     val saving = store.isSaving(GroupSettingField.Name)
-    AingCard {
-        Text(GroupManageText.nameTitle, style = MaterialTheme.typography.bodyMedium, color = AingTheme.colors.label2)
+    val scope = rememberCoroutineScope()
+    AingSheet(onDismiss = onClose, dismissible = !saving, tag = GroupManageTags.NAME_SHEET) {
+        AingSheetTitle(GroupManageText.nameTitle)
+        Spacer(Modifier.height(AingDimens.space3))
         CountedTextField(
             value = draft,
             onValueChange = { draft = it },
@@ -347,27 +382,36 @@ private fun NameCard(store: GroupSettingsStore) {
             fieldModifier = Modifier.testTag(GroupManageTags.NAME_FIELD),
             enabled = !saving,
         )
+        store.notice?.takeIf { store.noticeIsError }?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space2)) }
+        Spacer(Modifier.height(AingDimens.space3))
         AingButton(
-            GroupManageText.nameSave, AingButtonKind.Tinted, onClick = { store.saveName(draft) }, fillsWidth = true,
+            GroupManageText.nameSave, AingButtonKind.Filled, fillsWidth = true,
+            onClick = {
+                val job = store.saveName(draft)
+                if (job != null) scope.launch { job.join(); if (!store.noticeIsError) onClose() }
+            },
             enabled = normalized != store.name && GroupNameRule.isValid(normalized), busy = saving,
             modifier = Modifier.testTag(GroupManageTags.NAME_SAVE),
         )
     }
 }
 
-/** 주간 목표(그룹장 · 부그룹장) 1~168. */
+/** 주간 목표(그룹장 · 부그룹장) 시트 1~168(범위 그대로) — − · + 로 고르고 저장되면 닫힌다. */
 @Composable
-private fun GoalCard(store: GroupSettingsStore) {
+private fun GoalSheet(store: GroupSettingsStore, onClose: () -> Unit) {
     val colors = AingTheme.colors
     val current = store.weeklyGoalHours ?: GroupGoalRule.DEFAULT
     var hours by rememberSaveable(store.teamID) { mutableLongStateOf(current.coerceIn(GroupGoalRule.range)) }
     val saving = store.isSaving(GroupSettingField.WeeklyGoal)
-    AingCard(Modifier.testTag(GroupManageTags.GOAL)) {
+    val scope = rememberCoroutineScope()
+    AingSheet(onDismiss = onClose, dismissible = !saving, tag = GroupManageTags.GOAL) {
+        AingSheetTitle(GroupManageText.goalTitle, GroupManageText.goalDetail)
+        Spacer(Modifier.height(AingDimens.space3))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) { stateDescription = GroupManageText.goalHours(hours) }) {
-                Text(GroupManageText.goalTitle, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                Text(GroupManageText.goalHours(hours), style = MaterialTheme.typography.headlineSmall, color = colors.label)
-            }
+            Text(
+                GroupManageText.goalHours(hours), style = AingType.type22, color = colors.label,
+                modifier = Modifier.weight(1f).semantics { stateDescription = GroupManageText.goalHours(hours) },
+            )
             StepperButtons(
                 onMinus = { hours = (hours - 1).coerceIn(GroupGoalRule.range) },
                 onPlus = { hours = (hours + 1).coerceIn(GroupGoalRule.range) },
@@ -375,9 +419,14 @@ private fun GoalCard(store: GroupSettingsStore) {
                 canPlus = hours < GroupGoalRule.range.last && !saving,
             )
         }
-        Text(GroupManageText.goalDetail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+        store.notice?.takeIf { store.noticeIsError }?.let { InlineNotice(it, NoticeKind.Error, Modifier.padding(top = AingDimens.space2)) }
+        Spacer(Modifier.height(AingDimens.space3))
         AingButton(
-            GroupManageText.goalSave, AingButtonKind.Tinted, onClick = { store.saveWeeklyGoal(hours) }, fillsWidth = true,
+            GroupManageText.goalSave, AingButtonKind.Filled, fillsWidth = true,
+            onClick = {
+                val job = store.saveWeeklyGoal(hours)
+                if (job != null) scope.launch { job.join(); if (!store.noticeIsError) onClose() }
+            },
             enabled = hours != current, busy = saving, modifier = Modifier.testTag(GroupManageTags.GOAL_SAVE),
         )
     }

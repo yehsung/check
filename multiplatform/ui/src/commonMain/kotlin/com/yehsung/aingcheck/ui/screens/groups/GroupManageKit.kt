@@ -116,6 +116,11 @@ object GroupManageTags {
     const val COPY = "group-invite-copy"
     const val SHARE = "group-invite-share"
     const val ROTATE = "group-invite-rotate"
+    /** 〔B11b〕 설정 줄 → 작은 시트(이름 · 목표 · 공개). 목표 시트 태그는 옛 목표 카드 [GOAL] 그대로. */
+    const val ROW_NAME = "group-settings-row-name"
+    const val ROW_GOAL = "group-settings-row-goal"
+    const val ROW_VISIBILITY = "group-settings-row-visibility"
+    const val NAME_SHEET = "group-settings-name-sheet"
     const val ROTATE_DIALOG = "group-rotate-dialog"
     fun expiryChoice(days: Int?) = "group-rotate-expiry:${days ?: "none"}"
     fun usesChoice(uses: Long?) = "group-rotate-uses:${uses ?: "none"}"

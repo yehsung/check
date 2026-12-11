@@ -117,8 +117,9 @@ package enum GameBlockText {
     }
 
     /// 가입 전 한 줄(미리보기 · 가입 요청 · 공개 목록 · 로그인 전 코드). 아는 키만 차례대로:
-    /// "오목·체스는 이 그룹 사람끼리 할 수 없어요"(가운뎃점 붙여 씀) · 넷 이상이면 셋 + "외 N개" · `all` 이면
+    /// "오목·체스는 이 그룹 사람끼리 할 수 없어요"(가운뎃점 붙여 씀) · 넷 이상이면 셋 + "외 N개는" · `all` 이면
     /// "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요". 막힘 없음 · 모르는 키뿐이면 nil(줄을 그리지 않는다).
+    /// 조사는 마지막 이름의 받침을 따른다 — "체스·오목은" · "오목·체스는"(12-12 고침: 전에는 늘 '는'이라 "오목는" · "마작는"이 나갔다).
     package static func preJoinLine(_ keys: [String]?) -> String? {
         let shown = GameBlockKey.normalized(keys)
         if shown.isEmpty { return nil }
@@ -126,7 +127,9 @@ package enum GameBlockText {
         let names = shown.compactMap(GameBlockKey.name)
         if names.isEmpty { return nil }
         let head = names.prefix(3).joined(separator: "·")
-        return names.count <= 3 ? "\(head)는 이 그룹 사람끼리 할 수 없어요" : "\(head) 외 \(names.count - 3)개는 이 그룹 사람끼리 할 수 없어요"
+        return names.count <= 3
+            ? "\(head)\(KoreanParticle.topic(head)) 이 그룹 사람끼리 할 수 없어요"
+            : "\(head) 외 \(names.count - 3)개는 이 그룹 사람끼리 할 수 없어요"
     }
 }
 

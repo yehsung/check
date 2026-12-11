@@ -117,6 +117,8 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.icons.AingIcon
 
 object MahjongTableTags {
     const val TABLE = "mahjong.table"
@@ -254,12 +256,11 @@ private fun TableContent(
     Box(Modifier.fillMaxSize()) {
         Place(layout.info) { InfoBox(mahjong, payload) }
         Place(layout.chrome) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SmallButton(GamesMahjongText.rules, GamesMahjongPalette.secondary, Modifier.weight(0.4f).testTag(MahjongTableTags.RULES), onRules)
-                SmallButton(
-                    if (mahjong.isPractice) GamesMahjongText.practiceEnd else GamesMahjongText.leave, AingTheme.colors.danger,
-                    Modifier.weight(0.6f).testTag(MahjongTableTags.LEAVE), onLeave,
-                )
+            // 〔새 디자인 4단계 · §8 대국 머리〕 큐브 탁자와 같은 꼴 — 왼쪽 원 나가기 · 그 옆 책(규칙). 옛 글자 알약 둘([규칙][나가기 · 연습 끝내기])의
+            // 낱말은 화면 읽기 이름으로 그대로, 하는 일 · 꼬리표 그대로.
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TableCircleButton(AppIcon.ChevronLeft, if (mahjong.isPractice) GamesMahjongText.practiceEnd else GamesMahjongText.leave, MahjongTableTags.LEAVE, onLeave)
+                TableCircleButton(AppIcon.MenuBook, GamesMahjongText.rules, MahjongTableTags.RULES, onRules)
             }
         }
         seat(MahjongCompass.left)?.let { Place(layout.leftSeat) { SeatCard(mahjong, payload, it, mine = false) } }
@@ -316,14 +317,17 @@ private fun InfoBox(mahjong: MahjongStore, payload: MahjongStatePayload) {
     }
 }
 
+/** 원 30(큐브 탁자 머리 단추와 같은 재질 — surface + 머리카락 테) · 기호 14 · 누르는 칸은 원보다 넓게(줄 높이 전체 · 폭 44). */
 @Composable
-private fun SmallButton(title: String, tint: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun TableCircleButton(icon: AppIcon, label: String, tag: String, onClick: () -> Unit) {
+    val colors = AingTheme.colors
     Box(
-        modifier.fillMaxHeight().clip(CircleShape).border(1.dp, tint.copy(alpha = 0.7f), CircleShape).clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp),
+        Modifier.width(44.dp).fillMaxHeight().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label }.testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
-        Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.size(30.dp).background(colors.surface, CircleShape).border(0.8.dp, colors.separator, CircleShape), contentAlignment = Alignment.Center) {
+            AingIcon(icon, contentDescription = null, size = 14.dp, tint = colors.label)
+        }
     }
 }
 

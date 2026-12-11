@@ -33,6 +33,8 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.test.TestScope
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.ui.games.minigame.UiGamesHarness
 
 @OptIn(ExperimentalTestApi::class)
 class PhoneCrossyDuelDesignDesktopTest {
@@ -62,12 +64,13 @@ class PhoneCrossyDuelDesignDesktopTest {
     }
 
     private fun scene(dark: Boolean, name: String, opponent: String? = null, character: String = "fox"): @Composable () -> Unit {
-        val pool = ArrayDeque(List(POOL) { store(name, opponent) })
+        // 〔새 디자인 4단계 · §8 대국 머리〕 화면 통째(머리줄 — 이름 + 판돈 부제 · 책 — 까지)를 그린다.
+        val pool = ArrayDeque(List(POOL) { store(name, opponent) to GamesStore(UiGamesHarness(TestScope(), AppConfig(duelsEnabled = true)) { null }.context) })
         return {
-            val s = remember { pool.removeFirst() }
+            val (s, games) = remember { pool.removeFirst() }
             BoardTestTheme(dark) {
                 Box(Modifier.size(W.dp, H.dp).background(AingTheme.colors.background)) {
-                    GamesCrossyDuelMatchView(s, refreshHz = 60, reduceMotion = true, modifier = Modifier.size(W.dp, H.dp), myCharacterID = character)
+                    GamesCrossyDuelScreen(games, s, myUserID = null, refreshHz = 60, modifier = Modifier.size(W.dp, H.dp), onBack = {}, reduceMotion = true, myCharacterID = character)
                 }
             }
         }

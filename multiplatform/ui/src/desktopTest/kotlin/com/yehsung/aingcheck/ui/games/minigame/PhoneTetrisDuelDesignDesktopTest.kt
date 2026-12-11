@@ -60,8 +60,9 @@ class PhoneTetrisDuelDesignDesktopTest {
             val store = remember { pool.removeFirst() }
             AingTheme(dark = dark) {
                 CompositionLocalProvider(LocalGamesPhoneDesign provides true) {
+                    // 〔새 디자인 4단계 · §8 대국 머리〕 폰 머리줄(이름 + 판돈 · 관전 부제 · 책)이 서게 뒤로 · 책을 넘긴다.
                     GamesTetrisDuelMatchView(store, refreshHz = 60, appActive = true, reduceMotion = true, meName = meName,
-                        modifier = Modifier.size(W.dp, H.dp), meCharacterID = meCharacter)
+                        modifier = Modifier.size(W.dp, H.dp), meCharacterID = meCharacter, onBack = {}, onRules = {})
                 }
             }
         }

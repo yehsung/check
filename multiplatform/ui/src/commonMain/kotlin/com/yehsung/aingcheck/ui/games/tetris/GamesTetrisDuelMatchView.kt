@@ -116,6 +116,8 @@ import com.yehsung.aingcheck.ui.games.GamesResultActions
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
+import com.yehsung.aingcheck.ui.games.GamesMatchHeaderBar
+import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
 
 /** 판 구동기가 아직 없을 때(시드를 받기 전) 그릴 빈 판 — 맥 창과 같은 자리표시다. */
 private val placeholderGame: TetrisGame by lazy { TetrisGame(0uL) }
@@ -148,6 +150,9 @@ fun GamesTetrisDuelMatchView(
     modifier: Modifier = Modifier,
     /** 결과 덮개의 내 캐릭터(폰 — 게임 탭이 이미 아는 착용값). 모르면 아잉. */
     meCharacterID: String? = null,
+    /** 〔새 디자인 4단계 · §8 대국 머리〕 폰 머리줄의 뒤로 · 책(규칙 시트). 폰에서만 머리줄이 선다. */
+    onBack: (() -> Unit)? = null,
+    onRules: (() -> Unit)? = null,
 ) {
     val tetris = store.tetris
     val match = tetris.match ?: return
@@ -184,11 +189,32 @@ fun GamesTetrisDuelMatchView(
     val safetyTarget = if (messages != null) com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(match.opponent.id, match.opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, match.id) } else null
     val duelSafetyMenu: (@Composable () -> Unit)? = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } }
     com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, messages)
+    Column(modifier.fillMaxSize().background(colors.background)) {
+    if (phone) {
+        // 〔새 디자인 4단계 · §8 대국 머리〕 가운데 이름 + 부제(판돈 · 관전 n — 옛 머리 띠의 판돈 칩 · 관전 수) · 책 · ⋯.
+        GamesMatchHeaderBar(
+            TetrisPhoneText.title, onBack = onBack,
+            subtitle = {
+                Row(
+                    Modifier.semantics(mergeDescendants = true) { contentDescription = if (chrome.stake > 0) "${TetrisPhoneText.stakeTitle} ${chrome.stakeLine}" else chrome.stakeLine },
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (chrome.stake > 0) RubyIcon(rememberRubyArt(13f), size = 13.dp)
+                    Text(chrome.stakeLine, style = AingType.type12Regular.copy(fontFeatureSettings = TNUM), color = colors.label2, maxLines = 1)
+                }
+                WatcherBadge(tetris.spectatorCount, style = AingType.type12Regular)
+            },
+            trailing = {
+                if (onRules != null) GamesRulesBookButton(TetrisPhoneText.rulesTitle, onClick = onRules)
+                duelSafetyMenu?.invoke()
+            },
+        )
+    }
     Column(
-        modifier.fillMaxSize().background(colors.background).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
+        Modifier.weight(1f).fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
-        TopStrip(tetris, chrome, safetyMenu = duelSafetyMenu) { confirmsResign = true }
+        TopStrip(tetris, chrome, safetyMenu = if (phone) null else duelSafetyMenu, showsStakeFacts = !phone) { confirmsResign = true }
         OpponentRow(tetris, match, chrome)
         BoardBox(tetris, chrome, touch, refreshHz, reduceMotion, Modifier.weight(1f).fillMaxWidth()) {
             // 〔B14 · 폰〕 결과는 판 위 덮개(판 접근성 요소 **바깥** — 판 크기 상자). 제목 · 까닭 · 루비는 GamesTetrisDuelChrome.Result 그대로
@@ -223,6 +249,7 @@ fun GamesTetrisDuelMatchView(
             Controls(tetris, chrome)
         }
     }
+    }
     // 확인은 **불투명 대화상자**로 — 기권만 확인을 받는다(판돈을 잃는다). 조작 버튼에는 확인을 넣지 않는다(계약 ⑥).
     if (confirmsResign) {
         ModalPresenceMark()
@@ -247,18 +274,21 @@ fun GamesTetrisDuelMatchView(
 
 /** 판돈 · 관전자 수 · 경과(잎) · 가속 칩 · [기권]. 좁은 화면에서 가속 칩이 **짧은 꼴로 접힌다**(보이스오버는 접히기 전 문장을 읽는다). */
 @Composable
-private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, safetyMenu: (@Composable () -> Unit)? = null, onResign: () -> Unit) {
+private fun TopStrip(tetris: TetrisDuelStore, chrome: GamesTetrisDuelChrome, safetyMenu: (@Composable () -> Unit)? = null, showsStakeFacts: Boolean = true, onResign: () -> Unit) {
     val colors = AingTheme.colors
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val narrow = maxWidth < 360.dp
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-            StripChip(colors.label, Modifier.semantics(mergeDescendants = true) { contentDescription = "${TetrisPhoneText.stakeTitle} ${chrome.stakeLine}" }) {
-                // 〔판 10〕 판돈 없는 판은 루비 그림 없이 "판돈 없이".
-                if (chrome.stake > 0) RubyIcon(rememberRubyArt(13f), size = 13.dp)
-                Text(chrome.stakeLine, style = stripText(), color = colors.label, maxLines = 1)
+            // 〔새 디자인 4단계 · §8〕 폰은 판돈 · 관전 수가 머리 부제로 올라갔다 — 띠엔 경과 · 가속 · [기권]만.
+            if (showsStakeFacts) {
+                StripChip(colors.label, Modifier.semantics(mergeDescendants = true) { contentDescription = "${TetrisPhoneText.stakeTitle} ${chrome.stakeLine}" }) {
+                    // 〔판 10〕 판돈 없는 판은 루비 그림 없이 "판돈 없이".
+                    if (chrome.stake > 0) RubyIcon(rememberRubyArt(13f), size = 13.dp)
+                    Text(chrome.stakeLine, style = stripText(), color = colors.label, maxLines = 1)
+                }
+                // 내 판을 보고 있는 사람 수(0.3.65 — 대국자 본인 화면: 판돈 칩 줄에 같이). 0 이면 서지 않는다.
+                WatcherBadge(tetris.spectatorCount, style = stripText())
             }
-            // 내 판을 보고 있는 사람 수(0.3.65 — 대국자 본인 화면: 판돈 칩 줄에 같이). 0 이면 서지 않는다.
-            WatcherBadge(tetris.spectatorCount, style = stripText())
             ElapsedLeaf(tetris, chrome.stage)
             if (chrome.showsSpeedUp) {
                 val full = TetrisPhoneText.speedUp + " · " + TetrisPhoneText.speedLevel(chrome.speedLevel)

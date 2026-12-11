@@ -173,6 +173,27 @@ fun GamesNavTitle(title: String, modifier: Modifier = Modifier, subtitle: (@Comp
     }
 }
 
+/**
+ * 〔새 디자인 4단계 · §8 대국 머리〕 판 화면 머리줄 — 하위 화면 머리(C12)와 같은 자리(최소 52 · 왼쪽 뒤로 원 단추 44)에
+ * 가운데 [GamesNavTitle](이름 type15 600 + 부제 type12 label2 — 판돈 · 관전 n) · 오른쪽 [trailing](책 → 규칙 시트 · ⋯ 신고 · 차단).
+ */
+@Composable
+fun GamesMatchHeaderBar(
+    title: String,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    subtitle: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable RowScope.() -> Unit)? = null,
+) {
+    Box(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(top = 4.dp).padding(horizontal = 8.dp)) {
+        if (onBack != null) {
+            com.yehsung.aingcheck.ui.components.kit.GlassIconButton(AppIcon.ChevronLeft, "뒤로", onBack, modifier = Modifier.align(Alignment.CenterStart))
+        }
+        GamesNavTitle(title, Modifier.align(Alignment.Center).padding(horizontal = AingDimens.minimumTarget * 2 + AingDimens.space2), subtitle)
+        if (trailing != null) Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, content = trailing)
+    }
+}
+
 // MARK: - 결과 덮개
 
 /**

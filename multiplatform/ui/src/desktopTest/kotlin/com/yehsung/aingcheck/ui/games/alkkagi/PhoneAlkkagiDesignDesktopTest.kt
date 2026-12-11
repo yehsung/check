@@ -33,6 +33,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import com.yehsung.aingcheck.core.stores.games.GamesStore
+import com.yehsung.aingcheck.ui.games.minigame.UiGamesHarness
+import com.yehsung.aingcheck.core.session.app.AppConfig
 
 @OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class PhoneAlkkagiDesignDesktopTest {
@@ -66,12 +69,13 @@ class PhoneAlkkagiDesignDesktopTest {
     }
 
     private fun scene(dark: Boolean, name: String, myName: String = "나"): @Composable () -> Unit {
-        val pool = ArrayDeque(List(POOL) { store(name) })
+        // 〔새 디자인 4단계 · §8 대국 머리〕 화면 통째(머리줄 — 책 · ⋯ — 까지)를 그린다.
+        val pool = ArrayDeque(List(POOL) { store(name) to GamesStore(UiGamesHarness(TestScope(), AppConfig(duelsEnabled = true)) { null }.context) })
         return {
-            val s = remember { pool.removeFirst() }
+            val (s, games) = remember { pool.removeFirst() }
             BoardTestTheme(dark) {
                 Box(Modifier.size(W.dp, H.dp).background(AingTheme.colors.background)) {
-                    GamesAlkkagiMatchView(s, requireNotNull(s.state), myName, refreshHz = 60, reduceMotion = true, myCharacterID = "fox")
+                    GamesAlkkagiScreen(games, s, myUserID = null, myName = myName, refreshHz = 60, modifier = Modifier.size(W.dp, H.dp), onBack = {}, reduceMotion = true, myCharacterID = "fox")
                 }
             }
         }

@@ -213,7 +213,8 @@ class GamesMahjongTableLayout(val width: Float, val height: Float) {
             return Rect(x, y, x + w, y + h)
         }
     val info: Rect get() = Rect(0f, 0f, sideW, 34f)
-    val chrome: Rect get() = Rect(0f, 38f, sideW, 64f)
+    /** 머리 단추 줄 — 유리 원 30 둘(나가기 · 책). 〔새 디자인 4단계 · §8〕 옛 글자 알약 줄 26 → 30(왼쪽 자리 y 70 보다 위에서 끝난다). */
+    val chrome: Rect get() = Rect(0f, 37f, sideW, 67f)
     val mySeat: Rect get() = Rect(0f, handTop - 74f, sideW, handTop - 4f)
     val leftSeat: Rect get() = Rect(0f, 70f, sideW, 70f + maxOf(60f, mySeat.top - 74f))
     val topSeat: Rect get() = Rect(centerX + centerW * 0.15f, 0f, centerX + centerW * 0.85f, topStrip)

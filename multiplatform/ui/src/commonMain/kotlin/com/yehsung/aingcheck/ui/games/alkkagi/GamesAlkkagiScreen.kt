@@ -148,7 +148,13 @@ fun GamesAlkkagiScreen(
                 val safetyTarget = if (store.context.messagesSafety != null) {
                     com.yehsung.aingcheck.ui.games.duel.duelSafetyTarget(opponent.id, opponent.displayName, null) { id, name -> com.yehsung.aingcheck.core.stores.games.DuelReportTarget.match(id, name, state.id) }
                 } else null
-                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
+                // 〔새 디자인 4단계 · §8 대국 머리〕 책 → 로비와 같은 규칙 시트 · ⋯.
+                GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailingWidth = null, trailing = {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        GamesRulesBookButton(AlkkagiPhoneText.rulesTitle, onClick = { showsRules = true })
+                        safetyTarget?.let { t -> com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) }
+                    }
+                })
                 GamesAlkkagiMatchView(alkkagi, state, myName, refreshHz, reduceMotion, guidePrefs = store.context.keyValueStore, myCharacterID = myCharacterID)
             }
             watched != null -> {
@@ -156,7 +162,7 @@ fun GamesAlkkagiScreen(
                 GamesAlkkagiWatchView(alkkagi, watched, refreshHz, onLeave = { alkkagi.stopWatching() })
             }
             practicing -> {
-                GamesHeaderBar(AlkkagiPhoneText.practiceTitle, onBack = { practicing = false })
+                GamesHeaderBar(AlkkagiPhoneText.practiceTitle, onBack = { practicing = false }, trailing = { GamesRulesBookButton(AlkkagiPhoneText.rulesTitle, onClick = { showsRules = true }) })
                 GamesAlkkagiPracticeView(refreshHz, reduceMotion, onExit = { practicing = false }, guidePrefs = store.context.keyValueStore)
             }
             else -> {

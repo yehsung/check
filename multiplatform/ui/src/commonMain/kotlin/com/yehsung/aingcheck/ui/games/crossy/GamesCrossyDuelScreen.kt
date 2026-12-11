@@ -146,6 +146,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 import com.yehsung.aingcheck.ui.games.GamesStakeCell
+import com.yehsung.aingcheck.ui.games.GamesMatchHeaderBar
+import com.yehsung.aingcheck.ui.games.gomoku.BoardStakeLine
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -195,11 +197,22 @@ fun GamesCrossyDuelScreen(
     } else null
     com.yehsung.aingcheck.ui.games.duel.DuelSafetySheets(duelSafety, messages)
     Column(modifier.fillMaxSize().background(colors.background)) {
-        GamesHeaderBar(
-            CrossyDuelPhoneText.title, onBack = onBack,
-            trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } }
-                ?: if (duel.phase == CrossyDuelPhase.lobby) ({ GamesRulesBookButton(CrossyDuelPhoneText.howTitle, onClick = { showsRules = true }) }) else null,
-        )
+        if (duel.phase == CrossyDuelPhase.lobby || match == null) {
+            GamesHeaderBar(CrossyDuelPhoneText.title, onBack = onBack, trailing = { GamesRulesBookButton(CrossyDuelPhoneText.howTitle, onClick = { showsRules = true }) })
+        } else {
+            // 〔새 디자인 4단계 · §8 대국 머리〕 가운데 이름 + 부제 판돈(옛엔 판돈이 안 보였다) · 책 → '이렇게 겨뤄요'(판 안에서도) · ⋯.
+            GamesMatchHeaderBar(
+                CrossyDuelPhoneText.title, onBack = onBack,
+                subtitle = {
+                    BoardStakeLine(match.stake.toLong(), prefix = CrossyDuelPhoneText.stakeTitle, suffix = CrossyDuelPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp,
+                        style = com.yehsung.aingcheck.ui.theme.AingType.type12Regular)
+                },
+                trailing = {
+                    GamesRulesBookButton(CrossyDuelPhoneText.howTitle, onClick = { showsRules = true })
+                    safetyTarget?.let { t -> com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) }
+                },
+            )
+        }
         when (duel.phase) {
             CrossyDuelPhase.lobby -> CrossyDuelLobby(store, duel, myUserID, onChallenge = { stakeTarget = it })
             else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH), myCharacterID = myCharacterID)

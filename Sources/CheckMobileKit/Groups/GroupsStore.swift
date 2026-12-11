@@ -287,6 +287,10 @@ package final class GroupsStore {
     package private(set) var chatReactionsClosed = false
     /// 〔1.0.25 · 반응〕 반응 왕복이 날아가는 글(한 글에 하나 — 그동안 그 글의 칩 · 고르개 잠금 · 늦게 온 다시 읽기가 덮지 않음).
     package private(set) var reactingMessageIDs: Set<Int64> = []
+    /// 〔1.0.25 · 반응〕 반응 시계 — 글의 칩에 손댈 때(누름 · 답의 칩을 적음) 오른다. 다시 읽기(첫 쪽 · `team_chat_items`)는 떠날 때 값을 들고 가,
+    /// 그 뒤에 손댄 글의 칩은 덮지 않는다(누르는 동안 떠난 읽기가 답보다 늦게 와도 방금 단 칩을 지우지 않게 — 맥 0.4.6 `touchGroupChatReaction`).
+    @ObservationIgnored private var reactionClock = 0
+    @ObservationIgnored private var reactionTouched: [Int64: Int] = [:]
     /// 반응 입구(칩 누르기 · 고르개 · 누른 사람)를 세울지.
     package var reactOpen: Bool { chatReactionsOpen && !chatReactionsClosed }
     /// 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸의 문 — `features.team_game_blocks`(group 모드에서만 참 · 이번 실행의 부트). 꺼짐이면 칸이 없어 서버를 부르지 않는다.
@@ -614,7 +618,8 @@ package final class GroupsStore {
     /// - 최근 쪽(방 열기 · 새 글 신호): 〔1.0.23〕 최근 쪽이 지금 가진 글과 **이어지면**(가진 글의 가장 새 id ≥ 최근 쪽의 가장 옛 id)
     ///   그보다 옛 글은 그대로 두고 겹친 구간만 서버 것으로 바꾼다 — 위로 올려 읽던 앞 글이 새 글 한 통에 사라져 자리가 튀지 않게.
     ///   이어지지 않으면(그 사이 한 쪽보다 많은 새 글) 예전처럼 최근 쪽으로 바꾼다. 옛 글을 남겼으면 '더 있음'은 앞 쪽이 정한 값 그대로다.
-    package func applyRoomPage(_ groupID: String, messages: [GroupChatMessageState], hasMore: Bool, older: Bool) {
+    /// `readStartedAt` = 그 읽기가 떠날 때의 반응 시계(nil = 지금) — 그 뒤에 반응에 손댄 글은 지금 칩을 지킨다.
+    package func applyRoomPage(_ groupID: String, messages: [GroupChatMessageState], hasMore: Bool, older: Bool, readStartedAt: Int? = nil) {
         let current = roomMessages[groupID] ?? []
         let incoming = messages.sorted { $0.id < $1.id }
         if older {
@@ -625,7 +630,7 @@ package final class GroupsStore {
         }
         let pending = current.filter { $0.id < 0 }
         let kept = GroupsRules.olderKeptOnRefresh(current: current, incoming: incoming)
-        roomMessages[groupID] = kept + keepingReactionsInFlight(incoming, current: current) + pending
+        roomMessages[groupID] = kept + keepingFreshReactions(incoming, current: current, readStartedAt: readStartedAt ?? reactionClock) + pending
         guard kept.isEmpty else { return }
         if hasMore { roomHasMore.insert(groupID) } else { roomHasMore.remove(groupID) }
     }
@@ -658,12 +663,13 @@ package final class GroupsStore {
     package func loadRoom(_ groupID: String, markRead: Bool) async {
         guard let readCall else { return }
         roomFirstFailed.remove(groupID)
+        let readStartedAt = reactionClock
         guard case .chatPage(let messages, let hasMore) = await readCall(.chatPage(groupID: groupID, before: nil)) else {
             // 〔1.0.24 · F07〕 아직 한 번도 못 받은 방만 실패로 적는다 — 받아 둔 글이 있으면 그대로 둔다(신호 · 푸시로 다시 읽다 실패한 경우).
             if roomMessages[groupID] == nil { roomFirstFailed.insert(groupID) }
             return
         }
-        applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: false)
+        applyRoomPage(groupID, messages: messages, hasMore: hasMore, older: false, readStartedAt: readStartedAt)
         if markRead { markRoomRead(groupID) }
     }
 
@@ -718,8 +724,9 @@ package final class GroupsStore {
     package func reloadItems(_ groupID: String, ids: [Int64]) async {
         guard let readCall else { return }
         let asked = Self.itemIDs(ids)
+        let readStartedAt = reactionClock
         guard !asked.isEmpty, case .chatItems(let fresh, let requested) = await readCall(.chatItems(groupID: groupID, ids: asked)) else { return }
-        applyRoomItems(groupID, items: fresh, requested: requested)
+        applyRoomItems(groupID, items: fresh, requested: requested, readStartedAt: readStartedAt)
     }
 
     /// 보고 있는 방의 받아 둔 서버 글 가운데 가장 새 100개를 다시 읽는다(계약 §2-4).
@@ -734,23 +741,26 @@ package final class GroupsStore {
     }
 
     /// 다시 읽은 글을 제자리에 넣는다(차례는 그대로). 물은 id 가운데 돌아오지 않은 것은 뺀다.
-    package func applyRoomItems(_ groupID: String, items: [GroupChatMessageState], requested: [Int64]) {
+    /// `readStartedAt` = 그 읽기가 떠날 때의 반응 시계(nil = 지금) — 그 뒤에 반응에 손댄 글은 지금 칩을 지킨다.
+    package func applyRoomItems(_ groupID: String, items: [GroupChatMessageState], requested: [Int64], readStartedAt: Int? = nil) {
         guard let list = roomMessages[groupID] else { return }
+        let readStartedAt = readStartedAt ?? reactionClock
         let fresh = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let asked = Set(requested)
         roomMessages[groupID] = list.compactMap { message in
             guard message.id > 0, asked.contains(message.id) else { return message }
             guard var updated = fresh[message.id] else { return nil }
-            // 〔1.0.25 · 반응〕 내 반응 왕복이 날아가는 글은 지금 칠한 칩을 지킨다(답이 오면 답의 칩으로 바뀐다).
-            if reactingMessageIDs.contains(message.id) { updated.reactions = message.reactions }
+            // 〔1.0.25 · 반응〕 내 반응 왕복이 날아가는 글 · 이 읽기가 떠난 뒤 반응에 손댄 글(누름 · 답)은 지금 칩을 지킨다.
+            if keepsCurrentReactions(message.id, readStartedAt: readStartedAt) { updated.reactions = message.reactions }
             return updated
         }
     }
 
-    /// 〔1.0.25 · 반응〕 다시 받은 글 가운데 반응 왕복이 날아가는 글은 지금 칩을 지킨다.
-    private func keepingReactionsInFlight(_ incoming: [GroupChatMessageState], current: [GroupChatMessageState]) -> [GroupChatMessageState] {
-        guard !reactingMessageIDs.isEmpty else { return incoming }
-        let painted = Dictionary(current.filter { reactingMessageIDs.contains($0.id) }.map { ($0.id, $0.reactions) },
+    /// 〔1.0.25 · 반응〕 다시 받은 글 가운데 반응 왕복이 날아가는 글 · 이 읽기가 떠난 뒤 반응에 손댄 글은 지금 칩을 지킨다.
+    private func keepingFreshReactions(_ incoming: [GroupChatMessageState], current: [GroupChatMessageState],
+                                       readStartedAt: Int) -> [GroupChatMessageState] {
+        guard !reactingMessageIDs.isEmpty || !reactionTouched.isEmpty else { return incoming }
+        let painted = Dictionary(current.filter { keepsCurrentReactions($0.id, readStartedAt: readStartedAt) }.map { ($0.id, $0.reactions) },
                                  uniquingKeysWith: { first, _ in first })
         return incoming.map { message in
             guard let chips = painted[message.id] else { return message }
@@ -758,6 +768,17 @@ package final class GroupsStore {
             kept.reactions = chips
             return kept
         }
+    }
+
+    /// 〔1.0.25 · 반응〕 이 글의 칩을 다시 읽은 값으로 바꾸지 않는가 — 왕복이 날아가는 중 · 그 읽기가 떠난 뒤 손댐(누름 · 답의 칩).
+    private func keepsCurrentReactions(_ messageID: Int64, readStartedAt: Int) -> Bool {
+        reactingMessageIDs.contains(messageID) || (reactionTouched[messageID] ?? 0) > readStartedAt
+    }
+
+    /// 〔1.0.25 · 반응〕 그 글의 칩에 손댔다(누름 · 답의 칩을 적음) — 그 앞에 떠난 다시 읽기는 이 글의 칩을 덮지 않는다.
+    private func touchReaction(_ messageID: Int64) {
+        reactionClock += 1
+        reactionTouched[messageID] = reactionClock
     }
 
     // MARK: 〔1.0.25 · 반응〕 이모지 반응 — 안드로이드 판 13 · 계약 REACTIONS-HIDE §2
@@ -777,12 +798,15 @@ package final class GroupsStore {
         let tap = ChatReactionRules.tap(before, kind)
         setReactions(groupID, messageID, tap.chips)
         reactingMessageIDs.insert(messageID)
+        touchReaction(messageID)
         let result = await perform(.chatReact(groupID: groupID, messageID: messageID, kind: kind, on: tap.on))
         reactingMessageIDs.remove(messageID)
         let outcome: ChatReactionOutcome
         if case .chatReact(let answer) = result { outcome = answer } else { outcome = .failed }
         if case .applied(let chips) = outcome {
             setReactions(groupID, messageID, chips)
+            // 답의 칩을 적을 때도 시계를 올린다 — 누르는 동안 떠난 읽기가 답보다 늦게 와도 덮지 않는다(맥 그룹과 같다 · 실패는 그 사이 읽은 서버 값을 따른다).
+            touchReaction(messageID)
             return true
         }
         setReactions(groupID, messageID, before)
@@ -885,6 +909,7 @@ package final class GroupsStore {
         chatReactionsOpen = false
         chatReactionsClosed = false
         reactingMessageIDs = []
+        reactionTouched = [:]
         gameBlocksOpen = false
         gameBlocksSavingIDs = []
         teamPhotoOpen = false

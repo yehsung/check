@@ -10,6 +10,7 @@ import Observation
 ///  · 읽기: 열린 대화의 이력이 올 때마다(열기 · 24시간 다시 읽기 · 새 말 · 다시 이음) · 실시간 `message_reaction` → 화면 차례 최근 100개 id.
 ///    한 번에 하나 — 날아가는 동안 또 부르면 끝난 뒤 한 번 더. 지난 쪽을 받으면 그 쪽 id(100개씩).
 ///    물은 말 가운데 돌려주지 않은 말 = 반응 없음(칩을 지운다). 누른 말이 날아가는 동안 · 읽기가 날아간 뒤 누른 말은 늦게 온 읽기가 덮지 않는다.
+///    반응 시계는 누를 때와 **답을 적을 때** 둘 다 오른다 — 누르는 동안 떠난 읽기가 답보다 늦게 와도 답을 덮지 않는다(맥 0.4.6 `touchMessageReaction` 과 같다).
 ///  · 누르기: 누르는 즉시 칠하고(공용 `ChatReactionRules.tap`), 답이 `ok` 면 답의 칩 · 아니면 되돌리고 한 줄. 한 말에 왕복은 하나.
 ///  · 함수 없음 · `not_enabled` → 이번 로그인 동안 닫는다(읽기도 멈춤). 대화를 다 닫으면 칩을 비운다. 로그아웃이면 다 비운다.
 ///  · 1:1 은 누른 사람 목록이 없다(둘뿐 — 내 것은 `mine` 강조).
@@ -54,8 +55,8 @@ package final class MessageReactionStore {
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var recentReading = false
     @ObservationIgnored private var recentAgain = false
-    @ObservationIgnored private var tapCounter = 0
-    @ObservationIgnored private var lastTap: [String: Int] = [:]
+    @ObservationIgnored private var clock = 0
+    @ObservationIgnored private var touched: [String: Int] = [:]
     @ObservationIgnored private var serial = 0
 
     package init() {}
@@ -111,11 +112,12 @@ package final class MessageReactionStore {
         let tap = ChatReactionRules.tap(before, kind)
         set(key, tap.chips)
         inFlight.insert(key)
-        tapCounter += 1
-        lastTap[key] = tapCounter
+        touch(key)
         let outcome = await write(messageID, kind, tap.on)
         guard generation == self.generation else { return false }
         inFlight.remove(key)
+        // 답(성패 상관없이)을 적을 때도 시계를 올린다 — 누르는 동안 떠난 읽기가 답보다 늦게 와도 덮지 않는다(맥 1:1 과 같다).
+        touch(key)
         if case .applied(let server) = outcome {
             set(key, server)
             return true
@@ -134,7 +136,7 @@ package final class MessageReactionStore {
         if notice != nil { notice = nil }
         recentReading = false
         recentAgain = false
-        lastTap = [:]
+        touched = [:]
     }
 
     /// 로그아웃 · 계정 바꾸기 — 다음 사람의 값이 아니다(문도 다음 부트가 다시 연다).
@@ -148,13 +150,13 @@ package final class MessageReactionStore {
 
     private func load(peerID: String, ids: [String], generation: Int) async {
         guard let read else { return }
-        let startedAt = tapCounter
+        let startedAt = clock
         let result = await read(peerID, ids)
         guard generation == self.generation else { return }
         switch result {
         case .ok(let byID):
             var next = chips
-            for id in ids.map(Self.key) where !inFlight.contains(id) && (lastTap[id] ?? 0) <= startedAt {
+            for id in ids.map(Self.key) where !inFlight.contains(id) && (touched[id] ?? 0) <= startedAt {
                 let value = byID[id] ?? []
                 next[id] = value.isEmpty ? nil : value
             }
@@ -164,6 +166,12 @@ package final class MessageReactionStore {
         case .failed:
             break
         }
+    }
+
+    /// 그 말의 칩에 손댔다(누름 · 답을 적음) — 그 앞에 떠난 읽기는 이 말의 칩을 덮지 않는다.
+    private func touch(_ key: String) {
+        clock += 1
+        touched[key] = clock
     }
 
     private func set(_ key: String, _ value: [ChatReactionChip]) {

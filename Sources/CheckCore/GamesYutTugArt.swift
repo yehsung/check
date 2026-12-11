@@ -1,4 +1,3 @@
-import CheckCore
 import CoreGraphics
 import Foundation
 import ImageIO

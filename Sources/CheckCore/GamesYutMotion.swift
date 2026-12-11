@@ -1,4 +1,3 @@
-import CheckCore
 import CoreGraphics
 import Foundation
 
@@ -43,7 +42,7 @@ package struct GamesYutGeometry: Equatable, Sendable {
 /// 윷 던지기 움직임(시안 `stick_css` 를 시각 함수로 옮김). 시각 t 는 던지기 시작부터 초.
 package enum GamesYutThrowMotion {
     /// 가락 넷의 (최종 x, y, 각도, 시작 x, 구르기 바퀴) — 시안 `STICKS`. 셋째(2)가 빽도 가락.
-    static let sticks: [(x: Double, y: Double, angle: Double, launchX: Double, turns: Int)] = [
+    package static let sticks: [(x: Double, y: Double, angle: Double, launchX: Double, turns: Int)] = [
         (-0.10, 0.06, 8, -0.05, 3), (0.19, 0.02, -60, -0.02, 4), (0.02, -0.15, 28, 0.03, 3), (-0.16, -0.27, -18, 0.06, 4),
     ]
     package static let backStick = 2
@@ -139,6 +138,15 @@ package struct GamesYutMove: Equatable, Sendable {
     /// 도착해서 업힌 뒤 그 자리 우리 말 수(업히지 않았으면 nil).
     package var stackedCount: Int?
 
+    package init(side: Int, pieces: [Int], from: Int, path: [Int], captured: [(side: Int, piece: Int, at: Int)], stackedCount: Int?) {
+        self.side = side
+        self.pieces = pieces
+        self.from = from
+        self.path = path
+        self.captured = captured
+        self.stackedCount = stackedCount
+    }
+
     package static func == (a: GamesYutMove, b: GamesYutMove) -> Bool {
         a.side == b.side && a.pieces == b.pieces && a.from == b.from && a.path == b.path && a.stackedCount == b.stackedCount
             && a.captured.map { [$0.side, $0.piece, $0.at] } == b.captured.map { [$0.side, $0.piece, $0.at] }
@@ -231,6 +239,12 @@ package struct GamesYutStack: Hashable, Sendable {
     package let side: Int
     package let pos: Int
     package let pieces: [Int]
+
+    package init(side: Int, pos: Int, pieces: [Int]) {
+        self.side = side
+        self.pos = pos
+        self.pieces = pieces
+    }
 
     package static func stacks(_ game: YutGameState) -> [GamesYutStack] {
         var out: [GamesYutStack] = []

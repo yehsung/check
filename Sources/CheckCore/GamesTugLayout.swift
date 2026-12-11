@@ -1,4 +1,3 @@
-import CheckCore
 import CoreGraphics
 
 // 아잉 줄다리기 새 판 배치(디자인 확정 #d_GyLV4nDDYMBE ⑦ · 시안 `yut/design-1211/web2/tug.py`) — 순수 계산(맥 `swift test` 가 잰다).

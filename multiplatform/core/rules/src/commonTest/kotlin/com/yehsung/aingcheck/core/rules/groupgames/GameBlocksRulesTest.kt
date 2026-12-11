@@ -64,6 +64,14 @@ class GameBlocksRulesTest {
             GameBlockText.preJoinLine(listOf("chess", "gomoku", "crossy", "tetris")),
         )
         assertEquals("이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요", GameBlockText.preJoinLine(listOf("all")))
+        // 〔12-12 조사〕 없으면: 받침 있는 이름이 끝이면 '오목는' · '마작는'(세 기기 함께 고침).
+        assertEquals("오목은 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("gomoku")))
+        assertEquals("테트리스·오목은 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("gomoku", "tetris")))
+        assertEquals("체스·마작은 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("mahjong", "chess")))
+        assertEquals("언덕 드라이브는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("hill")), "'브'는 받침 없음")
+        assertEquals("오목·언덕 드라이브는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("hill", "gomoku")), "조사는 끝 이름만 본다")
+        assertEquals("테트리스·길건너 아잉이·오목 외 1개는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("tetris", "crossy", "gomoku", "mahjong")), "'외 N개는'은 늘 '는'")
+        assertEquals(listOf("은", "는", "는", "는", "는"), listOf("목", "스", "A", "", "3").map { GameBlockText.topicParticle(it) })
         assertNull(GameBlockText.preJoinLine(emptyList()))
         assertNull(GameBlockText.preJoinLine(listOf("tank")), "혼자뿐인 게임만 = 줄 없음")
         assertNull(GameBlockText.preJoinLine(null))

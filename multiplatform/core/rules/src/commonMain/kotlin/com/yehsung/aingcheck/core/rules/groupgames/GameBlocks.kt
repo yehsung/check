@@ -114,6 +114,7 @@ object GameBlockText {
     /**
      * 가입 전 한 줄(미리보기 · 가입 요청 · 공개 목록 · 로그인 전 코드). 아는 키만 차례대로: "오목·체스는 이 그룹 사람끼리 할 수 없어요"(가운뎃점 붙여 씀) ·
      * 넷 이상이면 셋 + "외 N개" · `all` 이면 "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요". 막힘 없음 · 모르는 키뿐이면 null(줄을 그리지 않는다).
+     * 〔12-12 조사〕 끝 이름의 끝 글자에 받침이 있으면 '은'(오목은 · 마작은), 없으면 '는'(체스는 · 언덕 드라이브는). "외 N개는" 은 늘 '는'.
      */
     fun preJoinLine(keys: List<String>?): String? {
         val shown = GameBlockKeys.normalized(keys)
@@ -123,7 +124,14 @@ object GameBlockText {
         val names = shown.filterNot { GamesTakedown.hides(it) }.mapNotNull { GameBlockKeys.name(it) }
         if (names.isEmpty()) return null
         val head = names.take(3).joinToString("·")
-        return if (names.size <= 3) "${head}는 이 그룹 사람끼리 할 수 없어요" else "$head 외 ${names.size - 3}개는 이 그룹 사람끼리 할 수 없어요"
+        return if (names.size <= 3) "$head${topicParticle(head)} 이 그룹 사람끼리 할 수 없어요" else "$head 외 ${names.size - 3}개는 이 그룹 사람끼리 할 수 없어요"
+    }
+
+    /** 주제 조사 '은/는' — 끝 글자가 받침 있는 한글 음절이면 '은', 그 밖(받침 없음 · 한글 아님 · 빈 글)은 '는'. */
+    internal fun topicParticle(word: String): String {
+        val last = word.trimEnd().lastOrNull()?.code ?: return "는"
+        if (last !in 0xAC00..0xD7A3) return "는"
+        return if ((last - 0xAC00) % 28 == 0) "는" else "은"
     }
 }
 

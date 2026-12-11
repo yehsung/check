@@ -1,5 +1,5 @@
 // 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §3-2(requests_out · team_preview · team_public_list 의 game_blocks) · CHANGE-1211 §6(v2 글)
-// 〔판 14 · GGL v2〕 들기 전 '○○·○○는 이 그룹 사람끼리 할 수 없어요' 한 줄(맥 · 아이폰 공용 코어 글 그대로).
+// 〔판 14 · GGL v2〕 들기 전 '○○·○○은/는 이 그룹 사람끼리 할 수 없어요' 한 줄(맥 · 아이폰 공용 코어 글 그대로 · 12-12 조사는 끝 글자 받침으로).
 package com.yehsung.aingcheck.ui.screens.groups
 
 import com.yehsung.aingcheck.core.wire.models.ClientReleaseResponse
@@ -68,7 +68,7 @@ class GroupPreJoinGameBlocksDesktopTest {
         val member = mutableStateOf(false)
         setContent { join(blocks.value, member.value) }
         waitForIdle()
-        onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("테트리스·오목는 이 그룹 사람끼리 할 수 없어요")
+        onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("테트리스·오목은 이 그룹 사람끼리 할 수 없어요")
         blocks.value = listOf("all")
         waitForIdle()
         onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")

@@ -76,6 +76,14 @@ package final class NowStore {
     @ObservationIgnored var phoneTouchRerun = false
     /// 생존 신호 횟수(테스트).
     @ObservationIgnored package internal(set) var phoneTouchCount = 0
+    /// 〔1.0.25 · 대표 12-11 "근무시작 버튼을 눌러도 표시가 바로 안바뀌어"〕 누른 즉시 보이는 근무 상태(`NowPendingWork` — NowStorePhoneWork.swift).
+    /// 카드 · 단추 · 초상 표정이 서버 답을 기다리지 않는다. 실패 · 거절이면 걷고, 서버가 받은 뒤 떠난 새로고침이 내 상태를 새로 받으면 걷는다.
+    package internal(set) var pendingWork: NowPendingWork?
+    /// 〔1.0.25〕 근무가 바뀌었다 — 고른 그룹 현황을 **새로** 읽어야 한다. 받아 둔 `groupBoardMembers` 는 누르기 전 것이라 다시 쓰면
+    /// 카드가 '근무 안 함'에 머문다(1.0.20 ~ 1.0.24 — 앱을 다시 열거나 당겨서 새로고침해야 바뀌었다).
+    @ObservationIgnored var groupBoardNeedsFetch = false
+    /// 〔1.0.25〕 떠난 새로고침 수(`performRefresh` 머리에서 +1). 누른 근무를 서버가 받은 **뒤에** 떠난 새로고침만 `pendingWork` 를 걷는다.
+    @ObservationIgnored var refreshStartSerial = 0
 
     // MARK: 주간 목표
 
@@ -340,6 +348,10 @@ package final class NowStore {
         let service = context.service
         isRefreshing = true
         refreshCount += 1
+        refreshStartSerial &+= 1
+        let serial = refreshStartSerial
+        // 이번 새로고침이 내 근무 상태를 서버에서 새로 받았다(받아 둔 현황을 다시 쓴 것은 아니다).
+        var receivedMyWork = false
         var failures: [Error] = []
         func stillCurrent() -> Bool {
             generation == context.generation && context.session.userID == userID
@@ -398,7 +410,8 @@ package final class NowStore {
 
         // ③ 우리 팀 상태(읽기 GET 넷 — 코어 서비스). 반영은 값으로만.
         //   그룹 모드에서 고른 그룹 현황을 이미 받았으면 그 명단을 쓴다(옛 표에는 정지 칸이 없어 정지된 그룹원이 근무 중으로 선다).
-        if context.session.serverMode.isGroup, let board = groupBoardMembers {
+        //   〔1.0.25〕 단 근무가 막 바뀌었으면(`groupBoardNeedsFetch`) 받아 둔 것은 누르기 전 현황이다 — 아래 갈래로 새로 읽는다.
+        if context.session.serverMode.isGroup, !groupBoardNeedsFetch, let board = groupBoardMembers {
             teamMembers = board.members
             teamFetchedAt = board.at
             teamStatusFailedSinceFetch = false
@@ -418,6 +431,11 @@ package final class NowStore {
                     }
                     teamFetchedAt = now
                     teamStatusFailedSinceFetch = false
+                    // 〔1.0.25〕 그룹 연결이 꽂아 둔 현황이 있으면 새 것으로 갈아 둔다 — 두지 않으면 다음 60초 새로고침이 누르기 전 현황으로 되돌린다.
+                    //   꽂힌 적이 없으면 그대로 비워 둔다(그룹 화면 문이 닫힌 동안 이 갈래가 60초마다 직접 읽는 지금 규칙 그대로).
+                    if groupBoardMembers != nil { groupBoardMembers = (teamID, teamMembers, now) }
+                    groupBoardNeedsFetch = false
+                    receivedMyWork = true
                 } else {
                     failures.append(NowGroupListUnavailable())
                 }
@@ -435,6 +453,7 @@ package final class NowStore {
                 guard stillCurrent() else { return }
                 personalWork = state
                 personalWorkFetchedAt = context.clock.now()
+                receivedMyWork = state != nil
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
@@ -449,12 +468,16 @@ package final class NowStore {
                 teamMembers = statuses
                 teamFetchedAt = now
                 teamStatusFailedSinceFetch = false
+                receivedMyWork = true
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
                 if AuthErrorRules.classify(error) != .cancelled { teamStatusFailedSinceFetch = true }
             }
         }
+
+        // 〔1.0.25〕 누른 근무를 서버가 받은 뒤에 떠난 이 새로고침이 내 상태를 새로 받았다 — 이제 카드는 서버 값을 따른다.
+        settlePendingWork(refreshSerial: serial, receivedMyWork: receivedMyWork)
 
         // ⑤ 〔1.0.25 · A48〕 내 주간 목표 — 처음 · 앞으로 올 때 · 고른 그룹이 바뀌었을 때만(60초 틱 · 당겨서 새로고침마다는 안 읽는다).
         //   실패는 조용히 지금 규칙(안내 한 줄에 넣지 않는다 — 꺼진 동안 지금 화면과 같게). legacy 는 부르지 않고, 받아 둔 값이 있으면 비운다(모드 바뀜).
@@ -669,8 +692,15 @@ package final class NowStore {
         return teamMembers.first { $0.id == id }
     }
 
-    /// 내 상태 카드(팀 상태를 한 번이라도 받았을 때만).
+    /// 내 상태 카드(팀 상태를 한 번이라도 받았을 때만). 〔1.0.25〕 방금 누른 근무가 서버 값과 다르면 누른 쪽으로 보인다(`NowPendingWork`).
     package func myCard(now: Date) -> NowMyCard? {
+        guard let card = serverMyCard(now: now) else { return nil }
+        guard let pending = pendingWork, pending.working != card.isWorking else { return card }
+        return pending.card(over: card, atPress: serverMyCard(now: pending.pressedAt), now: now)
+    }
+
+    /// 받은 값만으로 만든 내 상태 카드(누른 근무를 얹기 전).
+    private func serverMyCard(now: Date) -> NowMyCard? {
         let ring = ringGoal
         if isPersonalInGroupMode {
             // 개인: 서버 값(열린 몫 포함)에 받은 뒤 지난 시간을 더한다(끊긴 세션은 멈춘 값). 목표 없음 —

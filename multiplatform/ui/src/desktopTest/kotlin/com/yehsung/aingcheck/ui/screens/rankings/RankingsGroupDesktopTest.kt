@@ -173,8 +173,9 @@ class RankingsGroupDesktopTest {
     fun groupShowsScopeNoteAndFlagsLegacyShowsNone() = runComposeUiTest {
         val group = groupLeague()
         setContent { scene(group)() }
-        onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertExists()
-        onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.group.rawValue).assertExists()
+        // 〔B11d〕 범위는 머리 오른쪽 알약 '전체 ▾' — 옛 [전체 │ 내 그룹] 세그먼트는 없다.
+        onNodeWithTag(PhoneScopeTags.PILL).assertExists()
+        onAllNodesWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertCountEquals(0)
         // 〔새 디자인 3단계 §1-3〕 폰 순위 탭은 판 위 긴 설명('여러 그룹 근무는 …')을 뺐다 — 판 이름도 '근무' 하나.
         onAllNodesWithTag(RankingsTags.LEAGUE_NOTE).assertCountEquals(0)
         onNodeWithText(RankingsText.privateOursChip, useUnmergedTree = true).assertExists()
@@ -191,13 +192,15 @@ class RankingsGroupDesktopTest {
         onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription) and
             SemanticsMatcher("신고 동작") { node -> node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == GroupListText.reportName } == true })
             .assertCountEquals(1)
-        // [내 그룹] 을 누르면 사람별 판(그룹 칩 · 사람별 절)이 선다.
-        onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.group.rawValue).performClick()
+        // 메뉴에서 내 그룹 하나를 고르면 사람별 판이 선다. 근무 판 메뉴에는 '모든 그룹'이 없다(사람별은 한 그룹씩).
+        onNodeWithTag(PhoneScopeTags.PILL).performClick()
+        waitForIdle()
+        onAllNodesWithTag(PhoneScopeTags.ALL_GROUPS).assertCountEquals(0)
+        onNodeWithTag(PhoneScopeTags.group("team-1")).performClick()
         waitForIdle()
         assertTrue(group.showsPeople)
         onNodeWithTag(RankingsTags.PEOPLE).assertExists()
-        onNodeWithTag(RankingsTags.CHIP_PREFIX + "team-1").assertExists()
-        onAllNodesWithTag(RankingsTags.ALL_GROUPS_CHIP).assertCountEquals(0)
+        onAllNodesWithTag(RankingsTags.CHIP_PREFIX + "team-1").assertCountEquals(0)
     }
 
     @Test
@@ -212,7 +215,7 @@ class RankingsGroupDesktopTest {
         onAllNodesWithText("팀 리그").assertCountEquals(0)
         onAllNodesWithText("그룹 리그").assertCountEquals(0)
         onAllNodesWithText("내 그룹").assertCountEquals(0)
-        onAllNodesWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertCountEquals(0)
+        onAllNodesWithTag(PhoneScopeTags.PILL).assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.LEAGUE_NOTE).assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.OPT_IN_CARD).assertCountEquals(0)
         assertTrue(legacy.leagueDisplay.isNotEmpty(), "데모 픽스처(옛 길)로 리그가 선다")
@@ -227,7 +230,7 @@ class RankingsGroupDesktopTest {
         onNodeWithTag(RankingsTags.OPT_IN_CARD).assertExists()
         onNodeWithTag(RankingsTags.OPT_IN_BUTTON).assertExists()
         onNodeWithText(RankingsText.optInBody).assertExists()
-        onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertExists()
+        onNodeWithTag(PhoneScopeTags.PILL).assertExists()
     }
 
     // ---------------------------------------------------------------- 설정 스위치(짝 게이트)

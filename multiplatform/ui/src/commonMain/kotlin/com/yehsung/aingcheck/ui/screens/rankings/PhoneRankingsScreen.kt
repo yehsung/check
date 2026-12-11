@@ -48,11 +48,9 @@ internal fun PhoneRankingsBody(
     groupPhotos: Boolean,
 ) {
     Column(modifier.fillMaxWidth().padding(bottom = AingDimens.space6)) {
-        ScreenHeader(RankingsScreenText.tabTitle)
+        // 〔B11d〕 범위는 머리 오른쪽 알약 '전체 ▾' 메뉴 — 옛 [전체 │ 내 그룹] 세그먼트 · 그룹 칩 줄은 없다(문이 닫히면 알약도 없다).
+        ScreenHeader(RankingsScreenText.tabTitle) { if (store.showsScopePicker) PhoneScopePill(store) }
         Column(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin)) {
-            // 범위 칸 · 그룹 칩(판 10) — 머리 오른쪽 '전체 ▾' 메뉴(B11d)로 옮기기 전까지 이 자리.
-            if (store.showsScopePicker) RankingsScopePicker(store, Modifier.padding(top = 4.dp, bottom = 10.dp))
-            if (store.showsGroupChips) RankingsGroupChips(store, Modifier.padding(bottom = 10.dp), groupPhotos = groupPhotos)
             SegmentedPicker(
                 options = RankingsScreenRules.boards.map { it to RankingsText.boardTitle(it) },
                 selection = store.board,

@@ -8,6 +8,7 @@ package com.yehsung.aingcheck.ui.screens.rankings
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -15,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +30,7 @@ import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsScope
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
 import com.yehsung.aingcheck.core.stores.rankings.RankingsText
+import com.yehsung.aingcheck.core.wire.models.GroupSummary
 import com.yehsung.aingcheck.core.wire.models.MiniGameBoardScope
 import com.yehsung.aingcheck.testkit.mock.RecordedRequest
 import com.yehsung.aingcheck.testkit.mock.TestServerMode
@@ -59,10 +62,12 @@ class PhoneRankingsDesignDesktopTest {
     private val art = RepoScreenArt(DesktopSnapshots.DENSITY) { DesktopSnapshots.repoImage(it) }
     private val meFace = RankingsMyFace("fox", CharacterMood.Working)
 
-    private fun scene(store: RankingsStore, dark: Boolean): @Composable () -> Unit = {
+    private fun scene(store: RankingsStore, dark: Boolean, menuOpen: Boolean = false): @Composable () -> Unit = {
         ScreenScene(dark, art, Modifier.size(W.dp, H.dp)) { modifier ->
             val scope = rememberCoroutineScope()
-            RankingsScreen(store, meFace, scope, onSelectBoard = { store.select(it) }, modifier = modifier, scrollable = false, isPhone = true, groupPhotos = true)
+            CompositionLocalProvider(LocalScopeMenuOpenAtStart provides menuOpen) {
+                RankingsScreen(store, meFace, scope, onSelectBoard = { store.select(it) }, modifier = modifier, scrollable = false, isPhone = true, groupPhotos = true)
+            }
         }
     }
 
@@ -142,8 +147,8 @@ class PhoneRankingsDesignDesktopTest {
 
     private fun theme(dark: Boolean) = if (dark) "dark" else "light"
 
-    private fun check(name: String, dark: Boolean, make: (topName: String?) -> RankingsStore) = W4cDesktopSnapshots.check(
-        "screens/rankings", "phone-rankings-$name-${theme(dark)}", W, H, scene(make(null), dark), scene(make("한밤라면"), dark),
+    private fun check(name: String, dark: Boolean, menuOpen: Boolean = false, make: (topName: String?) -> RankingsStore) = W4cDesktopSnapshots.check(
+        "screens/rankings", "phone-rankings-$name-${theme(dark)}", W, H, scene(make(null), dark, menuOpen), scene(make("한밤라면"), dark, menuOpen),
     )
 
     // ---------------------------------------------------------------- ① 기준 그림(두 모드)
@@ -156,6 +161,10 @@ class PhoneRankingsDesignDesktopTest {
     @Test fun tokensLight() = check("tokens", false) { store(RankingsBoard.tokens, topName = it) }
     @Test fun miniGameDark() = check("minigame", true) { store(RankingsBoard.minigame, topName = it) }
     @Test fun miniGameLight() = check("minigame", false) { store(RankingsBoard.minigame, topName = it) }
+
+    /** 〔B11d〕 머리 알약을 누른 메뉴(시안 a-r2): '전체'(체크) → 구분선 + '내 그룹' 머리 → 내 그룹 둘. */
+    @Test fun scopeMenuDark() = check("scope-menu", true, menuOpen = true) { store(RankingsBoard.league, topName = it) }
+    @Test fun scopeMenuLight() = check("scope-menu", false, menuOpen = true) { store(RankingsBoard.league, topName = it) }
 
     // ---------------------------------------------------------------- ② 화면 뜻
 
@@ -224,6 +233,51 @@ class PhoneRankingsDesignDesktopTest {
         waitForIdle()
         assertEquals(MiniGameBoardScope.allTime, mini.miniGameScope)
         onAllNodesWithTag(PhoneRankingsTags.CHAMPION).assertCountEquals(0)
+    }
+
+    // 〔B11d〕 없으면: 토큰 판 메뉴에 '모든 그룹'이 빠지거나, 그룹을 골라도 지금 탭과 같은 고른 그룹이 안 바뀌거나, '전체'로 못 돌아간다.
+    @Test
+    fun tokensMenuPicksAllGroupsAGroupAndAll() = runComposeUiTest {
+        val tokens = store(RankingsBoard.tokens)
+        setContent { scene(tokens, dark = false)() }
+        val pill = { onNodeWithTag(PhoneScopeTags.PILL).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
+        assertEquals("${RankingsText.scopeMenuLabel}, ${RankingsText.allGroupsChip}", pill())
+        onNodeWithTag(PhoneScopeTags.PILL).performClick()
+        waitForIdle()
+        onNodeWithTag(PhoneScopeTags.ALL_GROUPS).assertIsSelected()
+        onNodeWithTag(PhoneScopeTags.group("team-2")).performClick()
+        waitForIdle()
+        assertEquals("team-2", tokens.selectedChipGroupID)
+        assertEquals("team-2", tokens.selectedGroupID, "지금 탭과 같은 고른 그룹")
+        assertEquals("${RankingsText.scopeMenuLabel}, 새벽 스터디", pill())
+        onNodeWithTag(PhoneScopeTags.PILL).performClick()
+        waitForIdle()
+        onNodeWithTag(PhoneScopeTags.ALL).performClick()
+        waitForIdle()
+        assertEquals(RankingsScope.all, tokens.currentScope)
+        onAllNodesWithTag(PhoneScopeTags.MENU).assertCountEquals(0)
+    }
+
+    // 없으면: 그룹이 없을 때 '내 그룹' 머리 아래 빈 메뉴가 되거나, 알약 글이 고른 값과 어긋난다.
+    @Test
+    fun scopeRowsFollowTheBoardAndTheGroups() {
+        val a = GroupSummary(teamId = "a", name = "가나")
+        val b = GroupSummary(teamId = "b", name = null)
+        val none = PhoneScopeRules.rows(RankingsBoard.league, RankingsScope.group, groupsOpen = true, groups = emptyList(), chip = null)
+        assertEquals(listOf(ScopeMenuKind.All, ScopeMenuKind.Mine), none.map { it.kind })
+        assertEquals(RankingsText.scopeGroup, PhoneScopeRules.pillLabel(none))
+        val league = PhoneScopeRules.rows(RankingsBoard.league, RankingsScope.group, groupsOpen = true, groups = listOf(a, b), chip = "a")
+        assertEquals(listOf(ScopeMenuKind.All, ScopeMenuKind.Header, ScopeMenuKind.Group, ScopeMenuKind.Group), league.map { it.kind })
+        assertEquals("가나", PhoneScopeRules.pillLabel(league))
+        assertEquals(RankingsText.scopeGroup, league.last().label, "이름 없는 그룹은 '내 그룹'")
+        val tokens = PhoneScopeRules.rows(RankingsBoard.tokens, RankingsScope.group, groupsOpen = true, groups = listOf(a, b), chip = null)
+        assertEquals(ScopeMenuKind.AllGroups, tokens[2].kind)
+        assertEquals(RankingsText.allGroupsChip, PhoneScopeRules.pillLabel(tokens))
+        val all = PhoneScopeRules.rows(RankingsBoard.minigame, RankingsScope.all, groupsOpen = true, groups = listOf(a), chip = "a")
+        assertEquals(RankingsText.scopeAll, PhoneScopeRules.pillLabel(all))
+        assertEquals(1, all.count { it.selected })
+        val closed = PhoneScopeRules.rows(RankingsBoard.tokens, RankingsScope.group, groupsOpen = false, groups = listOf(a), chip = null)
+        assertEquals(listOf(ScopeMenuKind.All, ScopeMenuKind.Mine), closed.map { it.kind }, "그룹 화면 문이 닫히면 그룹 줄 없음")
     }
 
     // 대표 상시 규칙(#r_HxsSbcUerv2o): 어둡게 · 밝게는 색만 다르다 — 같은 판의 글 · 말 차례가 두 모드에서 똑같다.

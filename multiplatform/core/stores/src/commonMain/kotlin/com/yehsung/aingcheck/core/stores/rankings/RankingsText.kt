@@ -357,6 +357,10 @@ object RankingsText {
         return if (isCurrent) "$name · 이번 달" else name
     }
 
+    /** 〔B11d〕 머리 오른쪽 범위 알약의 읽는 이름 · 누르기 설명('순위 범위, 전체'). */
+    const val scopeMenuLabel = "순위 범위"
+    const val scopeMenuHint = "범위 바꾸기"
+
     /** 미니게임 맨 아래 한 줄의 앞(상금 글의 짧은 꼴 — 루비 그림 · 금액은 화면이 잇는다). */
     const val prizeShortLead = "자정에 1·2·3등"
 

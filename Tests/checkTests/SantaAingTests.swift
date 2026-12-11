@@ -289,7 +289,8 @@ import Testing
         let end = try #require(squashed[start...].range(of: "</string>")).lowerBound
         let version = String(squashed[start..<end])
         let parts = version.split(separator: ".").map { Int($0) }
-        try #require(parts.count == 3 && parts.allSatisfy { $0 != nil }, "맥 버전 '\(version)' 을 못 읽었다")
+        // 세 자리(0.4.5) 또는 네 자리(0.4.4.1 — 급히 낸 작은 판)다. 앱의 판 비교(SemverCompare)도 자릿수가 달라도 0 으로 채워 잰다.
+        try #require((3...4).contains(parts.count) && parts.allSatisfy { $0 != nil }, "맥 버전 '\(version)' 을 못 읽었다")
         let beyondLastSantaFreeRelease = [0, 3, 86].lexicographicallyPrecedes(parts.compactMap { $0 })
 
         let markers = ["가안", "결정 대기", "출시 전 교체"]

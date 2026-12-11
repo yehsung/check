@@ -15,7 +15,8 @@ import Testing
 //   ④⑬ 관전 시계가 스스로 흐르지 않았다(잎 TimelineView 가 없었다)          — M16 SURVIVED
 //   ⑨ 체크 덮개가 **어느 왕인가**에 그물이 없었다                            — M13 SURVIVED
 //   ⑩ 관전 판돈 칩이 "이기면 +n" 을 말해도 초록이었다                        — M20 SURVIVED
-//   ⑭ 받은/보낸 신청 칸이 200pt 예산을 넘쳐 안내 줄 아래가 잘렸다            — 렌더 프로브 실측
+//   (⑭ 받은/보낸 신청 칸의 200pt 세로 예산은 0.4.7 에 없어졌다 — 대기창은 칸마다 따로 스크롤하고 받은 · 보낸 신청은
+//    줄 60 하나씩이다. 줄이 실제로 그려지는가는 `V0407ChessLobbyRenderTests` 가 잰다.)
 //   ⑮ 고른 칸·갈 수 있는 칸·체크 왕 강조를 전부 지워도 체스 40건이 초록이었다
 //   ⑯ 기보 줄수 단언이 상수끼리의 산수라 실제 렌더와 묶여 있지 않았다
 
@@ -397,79 +398,6 @@ func theSpectateStakeChipNeverPromisesAReward() throws {
             "관전 칩이 대국 칩과 같은 양을 그린다(관전 \(watchChipInk) vs 대국 \(playChipInk)) — 관전자에게 '이기면 +n' 을 약속하고 있다")
     #expect(cgMaxChannelDifference(watchPanel, playPanel, rect: chipRect) > 60,
             "관전·대국의 판돈 칩이 같은 픽셀이다 — showsReward 가 그림까지 안 간다")
-}
-
-// MARK: - ⑭ 받은/보낸 신청 칸이 세로 예산 안에 든다
-
-/// 없으면: 예산이 칸의 실제 높이를 못 덮어도 초록이다. 옛 값 200pt 는 **처음부터 모자랐다**(실측 209pt) —
-/// `.frame(maxHeight:)` 는 가운데 정렬이라 모자란 만큼 내용이 위로 밀려 위 칸("지금 대결 중")과 붙고,
-/// 아래로도 같은 양이 새어 부모 열의 `.clipped()`(하단 680pt)가 카드의 아래 여백·테두리를 자른다.
-/// 근거 주석이 `chessCard` 여백 16×2 와 "받은 신청" 제목 줄 20 을 안 세서 생긴 일이다.
-@MainActor
-@Test
-func theLobbyInvitesBoxFitsInsideItsVerticalBudget() throws {
-    let store = cgLobbyStore()
-    store.incoming = ChessInvite(id: "in-1", peer: cgMinsu, stake: 5,
-                                 expiresAt: Date(timeIntervalSince1970: 1_790_000_048))
-    store.outgoing = ChessInvite(id: "out-1", peer: cgJunho, stake: 10,
-                                 expiresAt: Date(timeIntervalSince1970: 1_790_000_031))
-    // 두 줄로 접히는 안내(평범한 상태다: 내가 A에게 신청 + B가 나에게 신청 + 안내 한 줄).
-    store.setNotice("상대의 루비가 모자라서 지금은 대결을 시작할 수 없어요. 잠시 뒤에 다시 신청해 주세요.")
-
-    let width = ChessWindowLayout.lobbySideWidth
-    let natural = try cgBitmap(ChessLobbyInvitesBox(store: store).frame(width: width))
-    let naturalHeight = Double(natural.pixelsHigh) / 2
-    print("[신청 칸] 자연 높이 \(naturalHeight)pt · 예산 \(ChessWindowLayout.lobbyInvitesMaxHeight)pt")
-    #expect(naturalHeight > 200,
-            "전제: 받은+보낸+두 줄 안내가 옛 예산 200pt 를 넘는다(\(naturalHeight)pt) — 안 넘으면 이 시험이 아무것도 안 잰다")
-    #expect(naturalHeight <= Double(ChessWindowLayout.lobbyInvitesMaxHeight),
-            "신청 칸의 실제 높이 \(naturalHeight)pt 가 예산 \(ChessWindowLayout.lobbyInvitesMaxHeight)pt 를 넘는다 — 아래가 잘린다")
-
-    // ★ 결과로 잰다. 앱의 칸은 `.frame(maxHeight:)` 라 **가운데 정렬**이다 — 예산이 모자라면 카드가 위아래로
-    //   같은 양씩 삐져나가고 부모 열의 `.clipped()` 가 그만큼을 자른다. 사용자가 보는 것은 **끊긴 상자**다:
-    //   둥근 위·아래 테두리가 사라지고 카드가 위 칸("지금 대결 중")에 붙는다.
-    //   그래서 "예산 높이로 자른 그림에서 카드의 위·아래 테두리가 **그림 안쪽**에 있는가" 를 잰다.
-    let fitted = try cgCardEdges(store, width: width, box: ChessWindowLayout.lobbyInvitesMaxHeight)
-    let squeezed = try cgCardEdges(store, width: width, box: 200)
-    print("[신청 칸] 카드 위·아래 끝: 예산 안 \(fitted) · 옛 예산 200pt \(squeezed)")
-    #expect(fitted.top > 0 && fitted.bottom < Double(ChessWindowLayout.lobbyInvitesMaxHeight) - 1,
-            "예산 \(ChessWindowLayout.lobbyInvitesMaxHeight)pt 안에서 카드 테두리가 잘린다(\(fitted)) — 상자가 끊겨 보인다")
-    // ★ 기준선이 갈린다: 옛 예산 200pt 에서는 **같은 내용**의 위·아래가 둘 다 그림 경계에 닿는다(= 잘렸다).
-    #expect(squeezed.top == 0 && squeezed.bottom >= 199,
-            "옛 예산 200pt 에서도 카드가 온전하다(\(squeezed)) — 이 시험의 측정이 죽었다")
-
-    // 예산은 조각의 합이다(주석이 아니라 코드) — 조각 하나를 바꾸면 합도 따라 바뀐다.
-    let L = ChessWindowLayout.self
-    #expect(L.lobbyInvitesMaxHeight == L.cardPadding * 2 + L.lobbyInvitesTitleHeight + L.lobbyInviteCardHeight
-            + L.lobbyOutgoingLineHeight + L.lobbyNoticeLineHeight + L.lobbyInvitesSpacing * 3)
-    #expect(L.lobbyRecordHeight + L.lobbyLiveHeight + L.lobbyInvitesMaxHeight
-            + L.lobbySideSpacing * 2 == L.bodyHeight, "로비 오른쪽 열의 세로 예산이 안 맞는다")
-}
-
-/// 신청 칸을 앱과 **같은 모양**(`.frame(maxHeight:)` = 가운데 정렬)으로 `box` 높이에 넣고 자른 뒤,
-/// 카드(배경이 깔린 영역)의 위·아래 끝 줄을 돌려준다. 잘렸으면 그 끝이 그림 경계에 닿는다.
-@MainActor
-private func cgCardEdges(_ store: ChessStore, width: CGFloat,
-                         box: CGFloat) throws -> (top: Double, bottom: Double) {
-    let bitmap = try cgBitmap(
-        ChessLobbyInvitesBox(store: store)
-            .frame(width: width)
-            .frame(maxHeight: box)
-            .clipped()
-            .frame(width: width, height: box)
-            .background(Color.black)
-    )
-    var top: Double? = nil
-    var bottom: Double? = nil
-    for y in 0..<bitmap.pixelsHigh {
-        let band = CGRect(x: 0, y: Double(y) / 2, width: Double(bitmap.pixelsWide) / 2, height: 0.5)
-        // 카드 배경(CheckTheme.panel 0.85)은 검정 위에서 어느 채널이든 20 을 넘는다.
-        guard cgCount(bitmap, rect: band, where: { r, g, b in max(r, max(g, b)) > 20 }) > 4 else { continue }
-        if top == nil { top = Double(y) / 2 }
-        bottom = Double(y) / 2
-    }
-    guard let top, let bottom else { throw CGRenderError.failed }
-    return (top, bottom)
 }
 
 // MARK: - ⑮ 입력 2단의 '보이는 절반'

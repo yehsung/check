@@ -18,23 +18,20 @@ import Testing
 
 @MainActor
 struct V0369RummyWindowLayoutTests {
-@Test("아잉 큐브 창 크기 항등식 — 1240×700 고정 · 로비 두 열 · 판 세로 예산 · 랙 줄 폭")
+@Test("아잉 큐브 창 크기 항등식 — 판 1240×700 · 대기창 820×600 두 칸 · 판 세로 예산 · 랙 줄 폭")
 func theRummyWindowLayoutAddsUp() {
-    // 없으면: 한 칸 숫자를 바꾼 것이 창을 몇 pt 넘치게 해 아래 버튼 줄이 잘리거나, 로비 두 열이 안쪽 폭과 어긋난다.
+    // 없으면: 한 칸 숫자를 바꾼 것이 창을 몇 pt 넘치게 해 아래 버튼 줄이 잘리거나, 대기창 두 칸이 창 폭과 어긋난다.
+    // 0.4.7: 한 창 두 크기 — 대기창(로비 · 내 탁자) 820×600(열두 1:1 창 같음) · 판 · 결과는 지금 크기 1240×700 그대로.
     typealias L = RummyWindowLayout
     #expect(L.contentSize == CGSize(width: 1240, height: 700), "설계서 §5 고정 크기가 아니다")
-    #expect(CheckRummyWindowController.fixedContentSize == NSSize(width: 1240, height: 700))
+    #expect(CheckRummyWindowController.boardContentSize == NSSize(width: 1240, height: 700))
+    #expect(CheckRummyWindowController.lobbyContentSize == NSSize(width: 820, height: 600))
     #expect(L.innerWidth + L.contentPadding * 2 == L.contentSize.width)
     #expect(L.contentPadding * 2 + L.headerHeight + L.headerSpacing + L.bodyHeight == L.contentSize.height)
-    #expect(L.lobbyListWidth + L.columnSpacing + L.lobbySideWidth == L.innerWidth, "로비 두 열이 안쪽 폭과 안 맞는다")
-    #expect(L.lobbyListWidth == 440)
-    // 2판 로비: 탁자 + (받은 초대·공개 방 카드 한 줄 | 없으면 한 줄 안내) = 본문. 카드 셋이 한 줄 폭에 든다.
-    for has in [true, false] {
-        #expect(L.tableCardHeight(hasJoinables: has) + L.sideSpacing + (has ? L.joinCardHeight : L.joinEmptyHeight) == L.bodyHeight)
-    }
-    #expect(L.joinCardWidth * 3 + L.sideSpacing * 2 == L.lobbySideWidth)
-    #expect(L.tableCardHeight(hasJoinables: true) >= L.tableStageHeight + 26 + 38 + 16 + 8 * 3 + 28,
-            "탁자 카드가 머리·탁자 그림·안내·버튼을 다 못 담는다(\(L.tableCardHeight(hasJoinables: true))pt)")
+    // 대기창(옛 [사람·순위 440 | 탁자 740] 두 열 · 탁자 카드 + 받을 것 한 줄 산식 대신): 두 칸 383 이 창 폭과 맞는다.
+    #expect(DuelLobbyLayout.sidePadding * 2 + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing
+            == DuelLobbyLayout.contentSize.width, "대기창 두 칸이 창 폭과 안 맞는다")
+    #expect(DuelLobbyLayout.headerHeight + DuelLobbyLayout.columnHeight == DuelLobbyLayout.contentSize.height)
     // 판 세로 예산: 자리 띠 + 판 + 아래 칸(상태 줄 + 랙 카드) = 본문.
     #expect(L.seatBarHeight + L.sectionSpacing + L.boardHeight + L.sectionSpacing + L.bottomHeight == L.bodyHeight)
     #expect(L.bottomHeight == L.statusLineHeight + L.statusSpacing + L.rackCardHeight)
@@ -86,8 +83,9 @@ struct V0369RummyWindowLifecycleTests {
         #expect(!window.isReleasedWhenClosed)
         #expect(!window.hidesOnDeactivate, "다른 앱을 누르면 창이 사라진다 — 차례 시계는 계속 흐르는데 안 보인다")
         #expect(window.appearance?.name == .darkAqua)
-        #expect(window.contentMinSize == CheckRummyWindowController.fixedContentSize)
-        #expect(window.contentMaxSize == CheckRummyWindowController.fixedContentSize)
+        // 새 창은 대기창 크기로 묶인다(판이 서면 단계가 판 크기로 다시 묶는다 — 아래 `stagesSwapTheFixedSize`).
+        #expect(window.contentMinSize == CheckRummyWindowController.lobbyContentSize)
+        #expect(window.contentMaxSize == CheckRummyWindowController.lobbyContentSize)
         #expect(window.alphaValue == CheckPanelVisibility.panelAlpha)
         #expect(window.identifier?.rawValue == CheckRummyWindowController.frameAutosaveName)
         #expect(window.title == "아잉 큐브")
@@ -107,17 +105,39 @@ struct V0369RummyWindowLifecycleTests {
         #expect(controller.isOpen && controller.frameAutosaveActive, "자동저장 이름이 다른 창과 겹친다")
         controller.show()
         #expect(controller.currentWindow === first, "두 번 열었더니 창이 새로 생겼다")
-        #expect(first.contentLayoutRect.size == CheckRummyWindowController.fixedContentSize)
+        #expect(first.contentRect(forFrameRect: first.frame).size == CheckRummyWindowController.lobbyContentSize)
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification, object: first))
         #expect(!controller.isOpen)
         #expect(controller.hasWindow && controller.currentWindow === first, "닫았더니 창이 버려졌다")
         controller.show()
         #expect(controller.currentWindow === first && controller.isOpen, "닫은 창을 다시 열지 못했다")
-        // 크기 고정 — 늘리려 해도 고정 크기가 돌아온다.
+        // 크기 고정 — 늘리려 해도 그 단계의 고정 크기가 돌아온다(대기창 → 판 → 대기창).
         let asked = controller.windowWillResize(first, to: NSSize(width: 2000, height: 1400))
         #expect(asked == first.frameRect(forContentRect: NSRect(origin: .zero,
-                                                               size: CheckRummyWindowController.fixedContentSize)).size)
+                                                               size: CheckRummyWindowController.lobbyContentSize)).size)
         #expect(!controller.windowShouldZoom(first, toFrame: .zero))
+    }
+
+    @Test
+    func stagesSwapTheFixedSize() throws {
+        // 없으면: 판이 서도 창이 대기창 820×600 에 머물러 판 · 랙이 잘리거나, 로비로 돌아와도 1240×700 이 남거나,
+        //        `show()` 가 다시 열 때 옛 고정 크기(한 창 한 크기)를 입혀 판 단계를 잊는다.
+        let controller = rwController(RummyStore())
+        defer { controller.discardWindowForTesting() }
+        controller.show()
+        rwMoveOffscreen(controller)
+        let window = try #require(controller.currentWindow)
+        func content() -> CGSize { window.contentRect(forFrameRect: window.frame).size }
+        #expect(content() == CheckRummyWindowController.lobbyContentSize, "새 창이 대기창 크기가 아니다(\(content()))")
+        DuelWindowChrome.apply(.board(RummyWindowLayout.contentSize), to: window, animate: false)
+        #expect(content() == CheckRummyWindowController.boardContentSize, "판이 섰는데 창이 판 크기가 아니다(\(content()))")
+        let asked = controller.windowWillResize(window, to: NSSize(width: 2000, height: 1400))
+        #expect(window.contentRect(forFrameRect: NSRect(origin: .zero, size: asked)).size == CheckRummyWindowController.boardContentSize,
+                "크기 바꾸기가 판 단계 크기를 안 지킨다")
+        controller.show()
+        #expect(content() == CheckRummyWindowController.boardContentSize, "다시 열었더니 판 단계를 잊었다")
+        DuelWindowChrome.apply(.lobby, to: window, animate: false)
+        #expect(content() == CheckRummyWindowController.lobbyContentSize, "로비로 돌아왔는데 판 크기가 남았다")
     }
 
     @Test

@@ -23,24 +23,30 @@ struct V03xxMahjongPanelRenderTests {
 
     @Test(.gomokuDefaultsCleanup)
     func lobbyDrawsPeopleRoomAndJoinables() throws {
-        // 없으면: 로비가 크롬(카드 테두리·제목)만 그리고 사람·초대·공개 방이 비어도 초록이다.
+        // 없으면: 로비가 크롬(카드 테두리·제목)만 그리고 초대·공개 방·순위가 비어도 초록이다.
+        // 0.4.7: 공용 대기창 820×600 — 받은 초대는 왼쪽 칸(그림 띠 아래), 공개 방 · 마작 순위는 오른쪽 칸. 옛 [사람 │ 순위] 탭은
+        // 없앴다(사람 목록은 내 방의 '부를 사람' — roomOfFourShowsStartForHost 가 잰다) — 순위는 탭을 열지 않아도 같은 화면에 선다.
         let filled = try mjLobbyStore()
         #expect(filled.visibleUsers.count == 4 && filled.visibleInvites.count == 1 && filled.publicRooms.count == 1)
         #expect(filled.record?.games == 12)
         let full = try mjBitmap(mjPanel(filled))
         let bare = try mjBitmap(mjPanel(MahjongStore(clock: { mjNow })))
         mjSave(full, "lobby")
-        #expect(full.pixelsWide == 2480 && full.pixelsHigh == 1400)
-        let left = CGRect(x: 20, y: 72, width: 440, height: 608)
-        let joinRow = CGRect(x: 480, y: 504, width: 740, height: 176)
-        #expect(mjInk(full, left) > mjInk(bare, left) + 4_000, "사람 목록이 안 그려졌다")
-        #expect(mjInk(full, joinRow) > 8_000, "받은 초대·공개 방 카드가 안 그려졌다")
-        // 전적 캡슐 문구(값) — 10판 이상이면 평균 등수.
+        #expect(full.pixelsWide == 1640 && full.pixelsHigh == 1200)
+        let belowBand = CGRect(x: 18, y: 52 + 4 + 132, width: 383, height: 600 - 52 - 4 - 132)
+        let right = CGRect(x: 419, y: 52, width: 383, height: 548)
+        #expect(mjInk(full, belowBand) > mjInk(bare, belowBand) + 2_000, "받은 초대가 안 그려졌다")
+        #expect(mjInk(full, right) > mjInk(bare, right) + 4_000, "공개 방 · 순위가 안 그려졌다")
+        // 전적 딱지 문구(값) — 10판 이상이면 평균 등수.
         #expect(MahjongText.record(avg: 2.25, games: 12) == "평균 2.25등 · 12판")
         #expect(MahjongText.record(avg: 2.0, games: 7) == "7판 · 10판부터 순위")
-        let ranking = try mjBitmap(mjPanel(filled, tab: .ranking))
-        mjSave(ranking, "lobby-ranking")
-        #expect(mjMaxDiff(ranking, full, left) > 60, "순위 탭이 사람 탭과 같게 그려졌다")
+        // 순위만 뺀 기준선 — 오른쪽 칸 아래(순위 자리)만 다르다.
+        let unranked = try mjLobbyStore()
+        unranked.ranking = nil
+        let noRanking = try mjBitmap(mjPanel(unranked))
+        mjSave(noRanking, "lobby-no-ranking")
+        #expect(mjMaxDiff(full, noRanking, right) > 60, "순위가 오른쪽 칸에 안 그려졌다")
+        #expect(mjMaxDiff(full, noRanking, belowBand) == 0, "순위가 왼쪽 칸을 건드렸다")
     }
 
     // MARK: ② 방
@@ -58,8 +64,13 @@ struct V03xxMahjongPanelRenderTests {
         let threeBitmap = try mjBitmap(mjPanel(three))
         mjSave(fourBitmap, "room-four")
         mjSave(threeBitmap, "room-three")
-        let buttons = CGRect(x: 494, y: 520, width: 712, height: 100)
+        // 0.4.7 내 방(왼쪽 칸): 방 사람 넷 · 판돈 카드 · 안내 한 줄 · [나가기][시작] — [시작]은 오른쪽 반(라벤더 채움 ↔ 흐림).
+        #expect(fourBitmap.pixelsWide == 1640 && fourBitmap.pixelsHigh == 1200)
+        let buttons = CGRect(x: 18 + 383 / 2 + 5, y: mjRoomButtonsTop, width: 383 / 2 - 5, height: 44)
         #expect(mjMaxDiff(fourBitmap, threeBitmap, buttons) > 60, "넷과 셋의 [시작] 줄이 같다")
+        // 기준선: 손님(방장 아님)에게는 [시작] 자리가 없다 — 같은 자리가 [나가기] 한 단추(전체 폭)의 오른쪽이다.
+        let leave = CGRect(x: 18, y: mjRoomButtonsTop, width: 383 / 2 - 5, height: 44)
+        #expect(mjInk(fourBitmap, leave) > 200, "[나가기]가 안 그려졌다")
     }
 
     // MARK: ③ 내 차례
@@ -256,17 +267,24 @@ struct V03xxMahjongPanelRenderTests {
     @Test
     func rulesAndPracticeSheets() throws {
         // 없으면: 덮개 셋(규칙·역·점수표)과 연습 시작 시트가 빈 카드여도 초록이다.
+        // 0.4.7: 대기창에서는 머리 아래로 내려오는 시트(규칙 784 폭 · 연습 420 폭), 판 화면 [규칙]은 980×600 덮개 그대로.
         let store = try mjLobbyStore()
         let lobby = try mjBitmap(mjPanel(store))
-        let center = CGRect(x: 300, y: 150, width: 640, height: 400)
+        let sheet = CGRect(x: 18, y: 52, width: 784, height: 400)
         for (tab, name) in [(MahjongRulesTab.rules, "rules"), (.yaku, "rules-yaku"), (.scores, "rules-scores")] {
             let bitmap = try mjBitmap(mjPanel(store, overlay: .rules(tab)))
             mjSave(bitmap, name)
-            #expect(mjMaxDiff(bitmap, lobby, center) > 60, "\(name) 가 안 그려졌다")
+            #expect(mjMaxDiff(bitmap, lobby, sheet) > 60, "\(name) 가 안 그려졌다")
         }
         let practice = try mjBitmap(mjPanel(store, overlay: .practiceStart))
         mjSave(practice, "practice-start")
-        #expect(mjMaxDiff(practice, lobby, center) > 60)
+        #expect(mjMaxDiff(practice, lobby, CGRect(x: 200, y: 52, width: 420, height: 240)) > 60)
+        let table = try mjTableStore(mjActive())
+        let board = try mjBitmap(mjPanel(table))
+        let boardRules = try mjBitmap(mjPanel(table, overlay: .rules(.scores)))
+        mjSave(boardRules, "board-rules-scores")
+        #expect(boardRules.pixelsWide == 2480 && boardRules.pixelsHigh == 1400, "판 화면 규칙 덮개가 판 크기를 바꿨다")
+        #expect(mjMaxDiff(boardRules, board, CGRect(x: 300, y: 150, width: 640, height: 400)) > 60)
         // 규칙 문구에 다른 서비스 이름이 없다(상표 — 값으로).
         let text = MahjongRulesText.rules.map { $0.title + $0.detail }.joined() + MahjongRulesText.footer
         #expect(!text.contains("작" + "혼") && !text.contains("천" + "봉"))
@@ -299,12 +317,13 @@ struct V03xxMahjongPanelRenderTests {
     func firstTimeGuidePagesAndTheRulesReopenButton() throws {
         // 없으면: '처음이에요' 네 장이 빈 카드거나 모두 같은 장으로 그려지거나(장 넘김이 안 됨), 예시 손이 안 서거나,
         // [규칙] 창에 [처음이에요 다시 보기]가 없어도 초록이다.
+        // 0.4.7: 대기창에서는 머리 아래로 내려오는 640×400 시트(가운데 · 위 52).
         let store = try mjLobbyStore()
         let lobby = try mjBitmap(mjPanel(store))
         let launch = MahjongPracticeLaunch(format: .tonpuu, timed: false)
         let size = MahjongFirstTimeGuideSheet.size
-        let card = CGRect(x: (MahjongWindowLayout.contentSize.width - size.width) / 2,
-                          y: (MahjongWindowLayout.contentSize.height - size.height) / 2, width: size.width, height: size.height)
+        let card = CGRect(x: (DuelLobbyLayout.contentSize.width - size.width) / 2, y: DuelLobbyLayout.headerHeight,
+                          width: size.width, height: size.height)
         var pages: [NSBitmapImageRep] = []
         for page in 0..<4 {
             let bitmap = try mjBitmap(mjPanel(store, overlay: .firstTime(page: page, launch: page == 3 ? launch : nil)))
@@ -315,14 +334,23 @@ struct V03xxMahjongPanelRenderTests {
         for a in 0..<4 { for b in (a + 1)..<4 { #expect(mjMaxDiff(pages[a], pages[b], card) > 60, "\(a + 1)장과 \(b + 1)장이 같다") } }
         // 첫 장 예시 손(123m456p789s11122z = 14장, 34×46)이 크림 덩어리로 선다.
         #expect(mjCreamBlobs(pages[0], rect: card, minHeight: 80) == 14, "예시 손 패 수가 틀리다")
-        // [규칙] 탭에만 [처음이에요 다시 보기](오른쪽 아래) — 역 탭과 그 자리가 다르다.
+        // [규칙] 탭에만 [처음이에요 다시 보기](아래 글 줄 오른쪽) — 역 탭과 그 자리가 다르다. 대기창 시트: 위 52 + 여백 18 + 탭 36 +
+        // 14 + 본문 + 12 = 아래 글 줄(34).
         let rules = try mjBitmap(mjPanel(store, overlay: .rules(.rules)))
         let yaku = try mjBitmap(mjPanel(store, overlay: .rules(.yaku)))
+        let footerTop = DuelLobbyLayout.headerHeight + 18 + 36 + 14 + MahjongLobbyRulesSheet.bodyHeight + 12
+        let reopen = CGRect(x: 18 + 784 - 18 - 170, y: footerTop, width: 170, height: 34)
+        #expect(mjInk(rules, reopen) > 300 && mjMaxDiff(rules, yaku, reopen) > 60, "[처음이에요 다시 보기]가 없다")
+        // 판 화면 [규칙] 덮개(980×600 그대로)에도 같은 단추(오른쪽 아래).
+        let table = try mjTableStore(mjActive())
+        let boardRules = try mjBitmap(mjPanel(table, overlay: .rules(.rules)))
+        let boardYaku = try mjBitmap(mjPanel(table, overlay: .rules(.yaku)))
         let sheet = MahjongWindowLayout.rulesSize
         let origin = CGPoint(x: (MahjongWindowLayout.contentSize.width - sheet.width) / 2,
                              y: (MahjongWindowLayout.contentSize.height - sheet.height) / 2)
-        let reopen = CGRect(x: origin.x + sheet.width - 20 - 170, y: origin.y + sheet.height - 20 - 28, width: 170, height: 28)
-        #expect(mjInk(rules, reopen) > 300 && mjMaxDiff(rules, yaku, reopen) > 60, "[처음이에요 다시 보기]가 없다")
+        let boardReopen = CGRect(x: origin.x + sheet.width - 20 - 170, y: origin.y + sheet.height - 20 - 28, width: 170, height: 28)
+        #expect(mjInk(boardRules, boardReopen) > 300 && mjMaxDiff(boardRules, boardYaku, boardReopen) > 60,
+                "판 화면 규칙 덮개에 [처음이에요 다시 보기]가 없다")
     }
 
     // MARK: ⑦-3 반응 덮개(U2)
@@ -370,7 +398,10 @@ struct V03xxMahjongPanelRenderTests {
         #expect(MahjongPossibleYaku.of(try #require(tenpai.table)) == [.bakaze, .jikaze, .menzenTsumo])
         let notTenpai = try mjTableStore(mjActive())   // 쯔모한 적5만을 쥔 14장 — 화료 꼴 아님
         #expect(MahjongPossibleYaku.of(try #require(notTenpai.table)).isEmpty)
-        let lobby = try mjBitmap(mjPanel(try mjLobbyStore(), overlay: .rules(.yaku)))
+        // 기준선 = 판이 없는 스토어의 같은 판 화면 [역] 덮개(점 없음). 0.4.7: 로비의 [역]은 머리 아래 시트(다른 꼴)라 덮개 그릇을
+        // 판 화면과 같은 글 색으로 바로 그린다.
+        let lobby = try mjBitmap(MahjongOverlayHost(store: try mjLobbyStore(), overlay: .rules(.yaku), onClose: {}, onSwitchRules: { _ in })
+            .background(CheckTheme.background).foregroundStyle(CheckTheme.primaryText))
         let dotted = try mjBitmap(mjPanel(tenpai, overlay: .rules(.yaku)))
         let plain = try mjBitmap(mjPanel(notTenpai, overlay: .rules(.yaku)))
         mjSave(dotted, "rules-yaku-possible")
@@ -438,7 +469,7 @@ struct V03xxMahjongPanelRenderTests {
             state["my_decision"] = decision
         })))
         #expect(mjCreamBlobs(pon, rect: actions, minHeight: 30) == 0)
-        #expect(MahjongText.lockSymbol == "lock.fill" && NSImage(systemSymbolName: MahjongText.lockSymbol, accessibilityDescription: nil) != nil)
+        // 0.4.7: 사람 줄 자물쇠 단추는 없앴다(같은 [초대] 꺼진 꼴 + 둘째 줄 까닭 — 인계 §12 M6). 이모지가 어디에도 없는지만 남는다.
         let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/check")
         for name in try FileManager.default.contentsOfDirectory(atPath: sources.path) where name.hasPrefix("Mahjong") {
@@ -852,9 +883,9 @@ private func mjHostedStore(_ label: String) throws -> MahjongStore {
 
 @MainActor
 private func mjPanel(_ store: MahjongStore, overlay: MahjongOverlay? = nil, hover: Int? = nil,
-                     tab: MahjongLobbyTab? = nil, feed: MahjongReactionFeed? = nil) -> MahjongPanel {
+                     feed: MahjongReactionFeed? = nil) -> MahjongPanel {
     MahjongPanel(store: store, me: { ChessPlayerFace(name: "영식", avatarURL: nil, characterID: "shiba") },
-                 clipsOverflowInsteadOfScroll: true, previewOverlay: overlay, previewHoverIndex: hover, previewLobbyTab: tab,
+                 clipsOverflowInsteadOfScroll: true, previewOverlay: overlay, previewHoverIndex: hover,
                  guideDefaults: mjRenderDefaults, reactionFeed: feed ?? MahjongReactionFeed(), previewNow: mjNow)
 }
 
@@ -863,6 +894,10 @@ private func mjPanel(_ store: MahjongStore, overlay: MahjongOverlay? = nil, hove
 private let mjRenderDefaults = GomokuTestDefaults.make("v03xx-mahjong-render-guide")
 
 // MARK: - 좌표(창 pt) · 픽셀 도우미
+
+/// 내 방 [나가기][시작] 줄 위(대기창 pt): 머리 52 + 칸 위 4 + 칸 머리 28 + 자리 넷(60×4 + 선 3) + 12 + 판돈 카드 44 +
+/// 안내 한 줄(8 + 15) + 14.
+private let mjRoomButtonsTop: CGFloat = 52 + 4 + 28 + 243 + 12 + 44 + 23 + 14
 
 /// 판 본문 사각형 → 창 좌표.
 private func mjBody(_ rect: CGRect) -> CGRect {

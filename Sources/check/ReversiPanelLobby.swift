@@ -1,19 +1,199 @@
 import SwiftUI
 import CheckCore
 
-// 아잉 뒤집기 — **로비**(상대 목록 · 순위 · 내 전적 · 지금 대결 중 · 받은/보낸 신청)와 가운데 작은 창 둘(판돈 고르기 · AI 색 고르기).
-// 계약은 설계서 FLIP/SPEC.md §5.2(세 열 420 | 340 | 400) · §5.8. 틀은 체스 로비(`ChessPanel.swift` 의 같은 이름 부품)를 베꼈다.
+// 아잉 뒤집기 — **대기창(로비)**. 맥 0.4.7 부터 1:1 대기창 공용 틀(`DuelLobbyFrame` 820×600 · 머리 52 · 두 칸)에 뒤집기 칸을 세운다
+// (대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로" · 인계 `HANDOFF-0407-lobby.md` §3 · §4 · §10 뒤집기 줄 ·
+// 시안 `mock/shots/m-reversi.png`). 0.4.6 의 세 열(상대 420 | 순위 340 | 오른쪽 400)과 가운데 작은 창 둘(판돈 · AI 색 고르기)을 걷었다.
+//   · 왼쪽 칸 = 나: ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청(있을 때만) → ③ 보낸 신청(있을 때만) → ④ 연습(AI 카드)
+//   · 오른쪽 칸 = 상대: ⑤ 기다리는 방(서버가 방 문을 열었을 때만) → ⑥ 상대 고르기 → ⑦ 지금 대결 중(있을 때만) → ⑧ 아잉 뒤집기 순위
+// 판돈은 [도전] 뒤 머리 아래 시트(`ReversiStakeSheet`), 규칙은 머리 책 → 시트(`ReversiRulesSheet` — ReversiPanelRules.swift)다.
 // 신청에는 **근무 조건이 없다**(서버가 근무를 안 본다) — 근무 여부는 줄 글자로만 말하고 [도전] 을 잠그지 않는다.
+//
+// 초 단위 값(받은 · 보낸 신청 남은 초, 대결 흐른 시간)은 **잎**(`ReversiIncomingRow` · `ReversiOutgoingRow` · `ReversiLiveRow` 의
+// TimelineView)만 읽는다 — 대기창과 창 루트는 시계를 읽지 않는다. 잎은 창이 안 보이면 멈춘다(`isWindowVisible`). 렌더 시험은 판 잎과
+// 같은 문(`reversiPreviewNow` — 창 루트 `previewNow`)으로 "지금"을 고정한다(앱은 nil).
 
-// MARK: - 로비: 상대 목록
+// MARK: - 대기창
 
-struct ReversiOpponentList: View {
+/// 대기창 한 장 — 공용 틀(`DuelLobbyFrame` 820×600)에 뒤집기 칸을 세운다. 안내(`store.notice`)는 창 아래 알림 알약 하나다 —
+/// 그룹 게임 잠그기 거절은 경고(.warning), 나머지는 안내. 방 칸 안내는 뒤집기 안내가 없을 때만(게임 것 먼저).
+struct ReversiLobby: View {
     let store: ReversiStore
-    let clipsOverflowInsteadOfScroll: Bool
-    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 창은 **창 가운데**에 서야 해서 행이 직접 못 띄운다.
+    /// 내 user id(소문자) — 순위표에서 내 줄을 칠한다. 모르면 nil(칠하지 않는다 — 지어내지 않는다).
+    let myUserID: String?
+    /// 앱은 true(칸마다 따로 스크롤). 렌더 시험은 false — ImageRenderer 는 ScrollView 안을 못 그린다.
+    let scrolls: Bool
+    let sheet: AnyView?
+    @Binding var aiSide: Int
+    let onDismissSheet: () -> Void
+    let onChallenge: (ReversiUser) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        DuelLobbyFrame(
+            title: ReversiText.title,
+            onRules: { store.isRulesVisible = true },
+            notice: ReversiLobbyNotice.from(store.notice) ?? DuelRoomsSection.notice(),
+            sheet: sheet,
+            onDismissSheet: onDismissSheet,
+            scrolls: scrolls,
+            drawsWindowDots: !scrolls,
+            noticeStays: !scrolls
+        ) {
+            left
+        } right: {
+            right
+        }
+    }
+
+    @ViewBuilder
+    private var left: some View {
+        // 내 전적 딱지 = 0.4.6 머리글 캡슐과 **한 출처**(`ReversiRecordSource.headerLine` — 순위 응답이 로비 전적과 같을 때만 순위 · 승점).
+        DuelLobbyHeroBand(art: .reversi, record: ReversiRecordSource.headerLine(store), trailing: .ruby(store.rubyBalance),
+                          recordHelp: ReversiText.rankHelp)
+        // 받은 신청은 `visibleIncomingInvites` — 차단 거울을 거르고 지금 내 판과 같은 id 를 뺀 목록(시계를 읽지 않는다).
+        let incoming = store.visibleIncomingInvites
+        if !incoming.isEmpty {
+            DuelLobbySectionHeader(title: DuelLobbyText.received,
+                                   trailing: incoming.count > 1 ? .caption(DuelLobbyText.count(items: incoming.count)) : .none)
+            DuelLobbyCard {
+                ForEach(Array(incoming.enumerated()), id: \.element.id) { index, invite in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    ReversiIncomingRow(store: store, invite: invite)
+                }
+            }
+        }
+        if let outgoing = store.outgoing {
+            DuelLobbySectionHeader(title: DuelLobbyText.sent)
+            DuelLobbyCard {
+                ReversiOutgoingRow(store: store, outgoing: outgoing)
+            }
+        }
+        DuelLobbySectionHeader(title: DuelLobbyText.practice)
+        ReversiPracticeCard(store: store, side: $aiSide)
+    }
+
+    @ViewBuilder
+    private var right: some View {
+        DuelRoomsSection(game: .reversi, onCreate: onCreateRoom, loadsRooms: scrolls, isFirst: true)
+        ReversiOpponentSection(store: store, isFirst: !DuelRoomsSection.isAvailable(), onChallenge: onChallenge)
+        if !store.liveMatches.isEmpty {
+            ReversiLiveSection(store: store)
+        }
+        ReversiRankSection(store: store, myUserID: myUserID)
+    }
+}
+
+/// 뒤집기 안내 한 줄 → 대기창 알림 알약(순수 — 값으로 검증한다). 그룹 게임 잠그기 거절(이름 붙은 까닭 · 이름 없는 글)은 경고,
+/// 나머지는 안내다(인계 §6 '내 신청이 막히면 아래 알림(경고)'). 받은 신청 수락이 막힌 것도 스토어가 줄을 가르지 않으므로 이 알림이다.
+enum ReversiLobbyNotice {
+    static func from(_ text: String?) -> DuelLobbyNotice? {
+        guard let text else { return nil }
+        let blocked = text.contains(GameBlockText.blockedFallback) || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+        return DuelLobbyNotice(text: text, kind: blocked ? .warning : .info)
+    }
+}
+
+/// 대기창 줄의 얼굴 40(사진 → 캐릭터 → 머리글자) — 행이 이미 받은 착용값(`characterHint`)도 함께 넘긴다.
+private struct ReversiLobbyFace: View {
+    let user: ReversiUser
+    var size: CGFloat = DuelLobbyLayout.faceSize
+    var showsWorking = false
+
+    var body: some View {
+        DuelLobbyFace(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)),
+                      characterHint: user.characterID, size: size, isWorking: showsWorking && user.isWorking)
+    }
+}
+
+// MARK: - 왼쪽 칸: 받은 · 보낸 신청 · 연습
+
+/// ② 받은 신청 줄 — '민수' · '💎10 · 이기면 +10 · 31초' · [거절][수락]. 남은 초를 읽는 **잎**이다(창이 안 보이면 멈춘다).
+private struct ReversiIncomingRow: View {
+    let store: ReversiStore
+    let invite: ReversiInvite
+    /// 스냅샷 전용 "지금"(창 루트 `previewNow`). 앱은 nil — 잎 시계를 쓴다.
+    @Environment(\.reversiPreviewNow) private var previewNow
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            let now = previewNow ?? context.date
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                tag: invite.peer.center,
+                line: .ruby(stake: invite.stake,
+                            text: ReversiText.incomingLine(stake: invite.stake, remaining: invite.expiresAt.timeIntervalSince(now))),
+                face: { ReversiLobbyFace(user: invite.peer) }
+            ) {
+                HStack(spacing: 6) {
+                    DuelLobbyButton(title: ReversiText.decline, kind: .secondary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
+                    }
+                    DuelLobbyButton(title: ReversiText.accept, kind: .primary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ③ 보낸 신청 줄 — '서연' · '💎10 · 답을 기다려요 · 31초' · [취소]. 남은 초를 읽는 **잎**이다.
+private struct ReversiOutgoingRow: View {
+    let store: ReversiStore
+    let outgoing: ReversiOutgoing
+    @Environment(\.reversiPreviewNow) private var previewNow
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            let now = previewNow ?? context.date
+            DuelLobbyRow(
+                title: outgoing.peer.displayName,
+                tag: outgoing.peer.center,
+                line: .ruby(stake: outgoing.stake,
+                            text: ReversiText.outgoingLine(stake: outgoing.stake, remaining: outgoing.expiresAt.timeIntervalSince(now))),
+                face: { ReversiLobbyFace(user: outgoing.peer) }
+            ) {
+                DuelLobbyButton(title: ReversiText.cancel, kind: .secondary, isEnabled: !store.isBusy) {
+                    Task { await store.cancelChallenge() }
+                }
+            }
+        }
+    }
+}
+
+/// ④ 연습 카드 — 'AI와 두기' · 'AI와 둔 판은 루비·전적·순위에 남지 않아요' · 돌 색 세 칸(흑 '먼저 둬요' · 백 '나중에 둬요' · 무작위) ·
+/// [연습 시작]. 따로 뜨던 색 고르기 창(옛 `ReversiAIPrompt`)을 카드 하나로(인계 §5-3). 시작 조건은 지금 그대로 `canStartAIMatch`
+/// (로비 · 판 없음 · 보낸 신청 없음 · 서버가 진행 중이라 말한 판 없음 · 왕복 없음). 난이도는 없다(옛 창에도 없었다).
+struct ReversiPracticeCard: View {
+    let store: ReversiStore
+    @Binding var side: Int
+
+    var body: some View {
+        DuelLobbyPracticeCard(
+            title: ReversiText.aiButton,
+            line: ReversiText.aiInfo,
+            levels: ReversiText.aiSides.map { DuelLobbyChoice(title: $0.name, detail: $0.detail) },
+            level: $side,
+            isStartEnabled: store.canStartAIMatch,
+            face: { DuelLobbySymbolFace(systemImage: "cpu") },
+            onStart: { store.startAIMatch(humanColor: ReversiText.aiColor(side: side)) }
+        )
+    }
+}
+
+// MARK: - 오른쪽 칸: 상대 고르기
+
+/// ⑥ 상대 고르기 — 머리 '상대 고르기' · 'N명' + 카드(사람 줄 60). 정렬은 지금 그대로(신청할 수 있는 사람 — 근무 중 먼저 → 대결 중 →
+/// 그 밖 → 같이 못 하는 사람 맨 뒤 · 서버 순서는 그 안에서 유지). 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(인계 §6).
+/// 이 앱 · 서버 조합에서 뒤집기를 못 쓰면(옛 앱 · 서버 없음) 목록 대신 그 까닭 한 줄이다(0.4.6 그대로).
+struct ReversiOpponentSection: View {
+    let store: ReversiStore
+    var isFirst = false
+    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
     let onChallenge: (ReversiUser) -> Void
 
-    /// 신청할 수 있는 사람 먼저, 그다음 대결 중, 그 밖(서버 순서는 그 안에서 유지). 차단한 사람은 빠져 있다(`visibleUsers`).
+    /// 차단한 사람은 빠져 있다(`visibleUsers`).
     private var sortedUsers: [ReversiUser] {
         store.visibleUsers.enumerated().sorted { lhs, rhs in
             let a = Self.rank(lhs.element), b = Self.rank(rhs.element)
@@ -28,57 +208,37 @@ struct ReversiOpponentList: View {
         return 3
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(ReversiText.lobbyTitle).font(.headline)
-                Spacer()
-                Text(ReversiText.lobbyCaption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            if let blocked = availabilityText {
-                Text(blocked)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if store.visibleUsers.isEmpty {
-                Text(ReversiText.emptyUsers)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: ReversiWindowLayout.lobbyUserRowSpacing) {
-                        ForEach(sortedUsers) { user in
-                            ReversiOpponentRow(user: user, isBusy: store.isBusy,
-                                               onChallenge: { onChallenge(user) })
-                                .frame(height: ReversiWindowLayout.lobbyUserRowHeight)
-                        }
-                    }
-                }
-                // 〔GGL〕 못 하는 사람이 있으면 목록 아래 풀이 한 줄(안드로이드 판 14 뒤집기 로비).
-                if store.visibleUsers.contains(where: \.gameBlocked) {
-                    Text(GameBlockText.reversiLobbyLegend)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(2)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-
-    /// 이 앱·서버 조합에서 아잉 뒤집기를 못 쓰는 까닭(쓸 수 있으면 nil).
+    /// 이 앱 · 서버 조합에서 아잉 뒤집기를 못 쓰는 까닭(쓸 수 있으면 nil).
     private var availabilityText: String? {
         switch store.availability {
         case .available: return nil
         case .updateRequired: return ReversiNoticeText.updateRequired
         case .serverMissing: return ReversiNoticeText.unavailable
+        }
+    }
+
+    var body: some View {
+        let blocked = availabilityText
+        let users = blocked == nil ? sortedUsers : []
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.opponents,
+                                   trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if let blocked {
+                    DuelLobbyEmptyRow(text: blocked)
+                } else if users.isEmpty {
+                    DuelLobbyEmptyRow(text: ReversiText.emptyUsers)
+                }
+                ForEach(Array(users.enumerated()), id: \.element.id) { index, user in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    ReversiOpponentRow(user: user, isBusy: store.isBusy, onChallenge: { onChallenge(user) })
+                }
+            }
+            // 〔GGL〕 못 하는 사람이 있으면 목록 아래 풀이 한 줄(0.4.6 뒤집기에만 있던 글 — 0.4.7 부터 공용 글).
+            if users.contains(where: \.gameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+            }
         }
     }
 }
@@ -90,106 +250,167 @@ enum ReversiChallengeGate {
     }
 }
 
-struct ReversiOpponentRow: View {
+/// 사람 줄 60 — 얼굴 40 + 근무 점 · 이름 + 지역 꼬리표 · 상태 글 · [도전] 틴트. 못 거는 줄은 같은 단추가 꺼진 꼴이다
+/// (대결 중인 사람은 '대결 중', 나머지는 '도전' — 같이 못 하는 사람도 글을 '이 게임 못 함'으로 바꾸지 않는다, 인계 §6).
+/// 0.4.6 의 자물쇠 칩(앱 업데이트 필요 · 대결 중 · 집중 모드)은 상태 글과 같은 말이라 걷고, 그 칩의 풀이를 꺼진 단추의 툴팁으로 옮겼다.
+private struct ReversiOpponentRow: View {
     let user: ReversiUser
     let isBusy: Bool
     let onChallenge: () -> Void
 
-    var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName, userID: user.id,
-                            avatarURL: user.avatarURL.flatMap(URL.init(string:)), size: 34,
-                            center: user.center, characterHint: user.characterID)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(statusLine)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if let chip = lockChip {
-                HStack(spacing: 4) {
-                    Image(systemName: "lock.fill").font(.system(size: 9, weight: .bold))
-                    Text(chip).font(.caption2.weight(.bold)).lineLimit(1)
-                }
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.horizontal, 8)
-                .frame(height: 22)
-                .background(Capsule().fill(Color.white.opacity(0.06)))
-                .checkTooltip(ReversiText.challengeLockedHelp)
-            }
-            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 뒤집기 버튼 자리).
-            ChessActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : ReversiText.challenge, height: 28,
-                              isEnabled: canChallenge, action: onChallenge)
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
-    }
-
     private var canChallenge: Bool { ReversiChallengeGate.isOpen(user) && !isBusy }
 
-    /// 잠긴 까닭(칩). 열려 있으면 nil.
-    private var lockChip: String? {
-        if !user.isCapable { return ReversiText.needsUpdate }
-        if user.inMatch { return ReversiText.inMatch }
-        if user.focusMode { return ReversiText.focusMode }
-        return nil
+    /// 둘째 줄 꼴 — 글은 `ReversiText.status` 하나에서 온다(꼴만 여기서 고른다).
+    private var line: DuelLobbyRowLine {
+        let text = ReversiText.status(for: user)
+        if user.gameBlocked { return .muted(text) }
+        if user.isCapable, !user.inMatch, !user.focusMode, user.isWorking { return .working(text) }
+        return .plain(text)
     }
 
-    private var statusLine: String {
-        if !user.isCapable { return ReversiText.needsUpdate }
-        if user.inMatch { return ReversiText.inMatch }
-        if user.focusMode { return ReversiText.focusMode }
-        return user.isWorking ? ReversiText.working : "—"
+    /// 사람 사정으로 못 거는 줄(옛 앱 · 대결 중 · 집중 모드)의 풀이 — 0.4.6 자물쇠 칩 툴팁 그대로. 열려 있으면 빈 글(툴팁 없음).
+    private var lockedHelp: String {
+        user.isCapable && !user.inMatch && !user.focusMode ? "" : ReversiText.challengeLockedHelp
+    }
+
+    var body: some View {
+        DuelLobbyRow(title: user.displayName, tag: user.center, line: line, dimmed: user.gameBlocked,
+                     face: { ReversiLobbyFace(user: user, showsWorking: true) }) {
+            DuelLobbyButton(
+                title: user.inMatch && !user.gameBlocked ? ReversiText.inMatch : ReversiText.challenge,
+                kind: .tint, isEnabled: canChallenge,
+                accessibilityLabel: "\(user.displayName)님에게 \(ReversiText.challenge)",
+                action: onChallenge
+            )
+            .checkTooltip(lockedHelp)
+        }
     }
 }
 
-// MARK: - 로비: 순위 열
+// MARK: - 오른쪽 칸: 지금 대결 중
 
-struct ReversiRankColumn: View {
+/// ⑦ 지금 대결 중 — 대결 중인 판이 있을 때만 선다(0.4.6 의 빈 상자 '지금 진행 중인 대결이 없어요'는 없앴다 · 인계 §3).
+/// 줄 순서는 **서버 순서 그대로** — 여기서 다시 정렬하지 마라.
+private struct ReversiLiveSection: View {
     let store: ReversiStore
-    let myUserID: String?
-    let clipsOverflowInsteadOfScroll: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.rankHeaderSpacing) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(ReversiText.rankTitle).font(.headline)
-                Spacer(minLength: 4)
-                if let since = store.ranking?.recordSince {
-                    Text(ReversiText.rankSince(since))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.liveMatches,
+                                   trailing: .caption(DuelLobbyText.count(matches: store.liveMatches.count)))
+            DuelLobbyCard {
+                ForEach(Array(store.liveMatches.enumerated()), id: \.element.id) { index, live in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    ReversiLiveRow(
+                        live: live,
+                        isLive: store.isWindowVisible,
+                        // ★ 스토어 판정(내 user id 가 줄에 있다)을 쓴다 — 로비가 그려질 때 `store.match` 는 늘 nil 이라
+                        //   판 id 비교로는 내 판에도 [관전] 이 선다.
+                        isMine: store.isMine(live),
+                        // ★ 관전 입구의 잠금은 `watchUnavailable` **하나**로만 판정한다(깃발 겸업 금지).
+                        canWatch: !store.watchUnavailable,
+                        onWatch: { store.startWatching(matchID: live.id) }
+                    )
                 }
-            }
-            .frame(height: ReversiWindowLayout.rankHeaderHeight)
-            if !store.rankingUnavailable, let board = store.ranking, !board.entries.isEmpty {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: ReversiWindowLayout.rankRowSpacing) {
-                        ForEach(board.entries) { entry in
-                            ReversiRankRow(entry: entry, isMe: isMe(entry))
-                                .frame(height: ReversiWindowLayout.rankRowHeight)
-                        }
-                    }
-                }
-                .frame(height: ReversiWindowLayout.rankListHeight, alignment: .top)
-            } else {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
+    }
+}
+
+/// 관전 줄 64 — 겹친 얼굴 32 둘 · 'A vs B' · '💎3 · 4분째 · 관전 2' · [관전](내 판이면 '내 판' 딱지).
+/// 흐른 시간을 읽는 **잎**이다(창이 안 보이면 멈춘다).
+private struct ReversiLiveRow: View {
+    let live: ReversiLiveMatch
+    let isLive: Bool
+    let isMine: Bool
+    let canWatch: Bool
+    let onWatch: () -> Void
+    @Environment(\.reversiPreviewNow) private var previewNow
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !isLive)) { context in
+            let now = previewNow ?? context.date
+            let title = DuelLobbyText.versus(live.a.displayName, live.b.displayName)
+            let line = DuelLobbyRowLine.ruby(
+                stake: live.stake,
+                text: ReversiText.liveLine(stake: live.stake, elapsed: now.timeIntervalSince(live.startedAt),
+                                           watchers: live.watchers)
+            )
+            if isMine {
+                ReversiMyLiveRow(title: title, line: line,
+                                 faceA: { ReversiLobbyFace(user: live.a, size: 32) },
+                                 faceB: { ReversiLobbyFace(user: live.b, size: 32) })
+            } else {
+                DuelLobbyWatchRow(title: title, line: line, isWatchEnabled: canWatch,
+                                  faceA: { ReversiLobbyFace(user: live.a, size: 32) },
+                                  faceB: { ReversiLobbyFace(user: live.b, size: 32) },
+                                  onWatch: onWatch)
+            }
+        }
+    }
+}
+
+/// 내 판 관전 줄 — `DuelLobbyWatchRow` 와 같은 자리 · 같은 값에 오른쪽만 '내 판' 딱지(로비에 잠깐 보이는 틈 — 내 판은 관전하지 않는다).
+private struct ReversiMyLiveRow<FaceA: View, FaceB: View>: View {
+    let title: String
+    let line: DuelLobbyRowLine
+    @ViewBuilder let faceA: () -> FaceA
+    @ViewBuilder let faceB: () -> FaceB
+
+    var body: some View {
+        HStack(spacing: DuelLobbyLayout.rowGap) {
+            HStack(spacing: -10) {
+                faceA().frame(width: 32, height: 32)
+                faceB().frame(width: 32, height: 32)
+                    .overlay(Circle().stroke(DuelLobbyTheme.surface, lineWidth: 2))
+            }
+            .frame(width: 54, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                DuelLobbyRowLineView(line: line, fontSize: 12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DuelLobbyBadge(text: ReversiText.myMatch)
+        }
+        .padding(.horizontal, DuelLobbyLayout.rowInset)
+        .frame(height: DuelLobbyLayout.watchRowHeight)
+    }
+}
+
+// MARK: - 오른쪽 칸: 순위
+
+/// ⑧ 아잉 뒤집기 순위 — 머리 '아잉 뒤집기 순위' · '승점 = 승 − 패'(+ 컷이 있으면 ' · M월 d일부터'). **행 순서는 스토어(= 서버) 그대로**다.
+/// 갈래는 0.4.6 순위 열 그대로: 행이 있고 `rankingUnavailable` 이 아니면 행, 아니면 '순위는 곧 열려요'(서버에 순위가 아직 없다 —
+/// 관전 잠금 깃발과 **다른 깃발**) · '순위를 불러오고 있어요'(아직 못 받음) · '아직 순위가 없어요'(받았는데 0행).
+private struct ReversiRankSection: View {
+    let store: ReversiStore
+    let myUserID: String?
+
+    private var caption: String {
+        guard let since = store.ranking?.recordSince else { return ReversiText.rankHelp }
+        return "\(ReversiText.rankHelp) · \(ReversiText.rankSince(since))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: ReversiText.rankTitle, trailing: .caption(caption))
+            DuelLobbyCard {
+                if !store.rankingUnavailable, let board = store.ranking, !board.entries.isEmpty {
+                    ForEach(Array(board.entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        DuelLobbyRankRow(rank: entry.rank, name: entry.user.displayName, isMe: isMe(entry),
+                                         line: ReversiText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws),
+                                         value: ReversiText.signedPoints(entry.points)) {
+                            ReversiLobbyFace(user: entry.user)
+                        }
+                        // 보이스오버: 한 줄이 한 문장("2 지우 +3 5승 2패 1무").
+                        .accessibilityElement(children: .combine)
+                    }
+                } else {
+                    DuelLobbyEmptyRow(text: emptyText)
+                }
+            }
+        }
     }
 
     private func isMe(_ entry: ReversiRankEntry) -> Bool {
@@ -197,7 +418,6 @@ struct ReversiRankColumn: View {
         return entry.user.id.lowercased() == myUserID.lowercased()
     }
 
-    /// `rankingUnavailable`(서버에 순위가 아직 없다) 이면 "곧" — 관전 잠금 깃발과 **다른 깃발**이다.
     private var emptyText: String {
         if store.rankingUnavailable { return ReversiText.rankSoon }
         if store.ranking == nil { return ReversiText.rankLoading }
@@ -205,439 +425,65 @@ struct ReversiRankColumn: View {
     }
 }
 
-struct ReversiRankRow: View {
-    let entry: ReversiRankEntry
-    let isMe: Bool
+// MARK: - 판돈 시트
 
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(entry.rank)")
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 24, alignment: .trailing)
-                .foregroundStyle(entry.rank <= 3 ? CheckTheme.pending : CheckTheme.secondaryText)
-            CheckAvatarView(name: entry.user.displayName, userID: entry.user.id,
-                            avatarURL: entry.user.avatarURL.flatMap(URL.init(string:)), size: 22,
-                            center: entry.user.center, characterHint: entry.user.characterID)
-            Text(entry.user.displayName)
-                .font(.caption.weight(isMe ? .bold : .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(ReversiText.points(entry.points))
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                Text(ReversiText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
-            }
-            .frame(width: ReversiWindowLayout.rankTrailingWidth, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isMe ? CheckTheme.accent.opacity(0.14) : Color.white.opacity(0.03))
-        )
-    }
-}
-
-// MARK: - 로비: 오른쪽 열
-
-struct ReversiLobbySide: View {
-    let store: ReversiStore
-    let me: ReversiPlayerFace
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.lobbySideSpacing) {
-            ReversiRecordCard(store: store, me: me)
-                .frame(height: ReversiWindowLayout.lobbyRecordHeight)
-            liveBox
-                .frame(height: ReversiWindowLayout.lobbyLiveHeight)
-            // ★ 예산을 **넘기면 잘린다**(부모 열이 `.clipped()` 다) — 예산은 조각의 합이다.
-            ReversiLobbyInvitesBox(store: store)
-                .frame(maxHeight: ReversiWindowLayout.lobbyInvitesMaxHeight)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var liveBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(ReversiText.liveTitle).font(.headline)
-            if store.liveMatches.isEmpty {
-                Text(ReversiText.noLive)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: 6) {
-                        ForEach(store.liveMatches) { live in
-                            ReversiLiveRow(
-                                live: live,
-                                // ★ 스토어 판정(내 user id 가 줄에 있다)을 쓴다 — 로비가 그려질 때 `store.match` 는 늘 nil 이라
-                                //   판 id 비교로는 내 판에도 [관전] 이 선다.
-                                isMine: store.isMine(live),
-                                // ★ 관전 입구의 잠금은 `watchUnavailable` **하나**로만 판정한다(깃발 겸업 금지).
-                                canWatch: !store.watchUnavailable,
-                                onWatch: { store.startWatching(matchID: live.id) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-}
-
-/// 로비 오른쪽 열 맨 아래 — 받은 신청 1장 + 보낸 신청 줄 + 안내 줄.
-/// 받은 신청은 **`visibleIncoming`** 하나다(차단 거울을 거르고 지금 내 판과 같은 id 를 뺀 첫 신청 — 시계를 읽지 않는다).
-struct ReversiLobbyInvitesBox: View {
-    let store: ReversiStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.lobbyInvitesSpacing) {
-            Text(ReversiText.incomingTitle).font(.headline)
-                .frame(height: ReversiWindowLayout.lobbyInvitesTitleHeight)
-            if let invite = store.visibleIncoming {
-                ReversiInviteCard(store: store, invite: invite)
-            } else {
-                Text(ReversiText.noIncoming)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            if let outgoing = store.outgoing {
-                ReversiOutgoingLine(store: store, outgoing: outgoing)
-            }
-            if let notice = store.notice {
-                ReversiNoticeLine(text: notice)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-}
-
-/// 내 전적 카드(로비 오른쪽 맨 위). 순위 응답과 **같은 출처**를 쓴다(머리글 캡슐과 같은 규칙).
-struct ReversiRecordCard: View {
-    let store: ReversiStore
-    let me: ReversiPlayerFace
-
-    var body: some View {
-        HStack(spacing: 10) {
-            CharacterPortrait(characterID: me.characterID)
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ReversiText.recordTitle)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text(ReversiText.record(store.record))
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-            }
-            Spacer(minLength: 4)
-            if let mine = ReversiRecordSource.consistentRank(store) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(ReversiText.points(mine.points))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                    if let rank = mine.rank {
-                        Text("\(rank)위")
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .monospacedDigit()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .chessCard(padding: 12)
-    }
-}
-
-struct ReversiLiveRow: View {
-    let live: ReversiLiveMatch
-    let isMine: Bool
-    let canWatch: Bool
-    let onWatch: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: live.a.displayName, userID: live.a.id,
-                            avatarURL: live.a.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.a.characterID)
-            Text(live.a.displayName).font(.caption2).lineLimit(1)
-            Text("vs").font(.caption2).foregroundStyle(CheckTheme.secondaryText)
-            CheckAvatarView(name: live.b.displayName, userID: live.b.id,
-                            avatarURL: live.b.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.b.characterID)
-            Text(live.b.displayName).font(.caption2).lineLimit(1)
-            Spacer(minLength: 4)
-            // 관전자 수 — 칩 높이는 [관전] 칩과 **같은 18**(더 크면 카드가 자란다). 0 이면 안 그린다.
-            WatcherCountChip(count: live.watchers, height: ReversiWindowLayout.liveWatchChipHeight)
-            if isMine {
-                Text(ReversiText.myMatch)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: ReversiWindowLayout.liveWatchChipHeight)
-            } else {
-                Button(action: onWatch) {
-                    Text(ReversiText.watch)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .padding(.horizontal, 8)
-                        .frame(height: ReversiWindowLayout.liveWatchChipHeight)
-                        .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canWatch)
-                .opacity(canWatch ? 1 : 0.4)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-    }
-}
-
-struct ReversiInviteCard: View {
-    let store: ReversiStore
-    let invite: ReversiInvite
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                CheckAvatarView(name: invite.peer.displayName, userID: invite.peer.id,
-                                avatarURL: invite.peer.avatarURL.flatMap(URL.init(string:)), size: 28,
-                                center: invite.peer.center, characterHint: invite.peer.characterID)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ReversiText.incomingLine(name: invite.peer.displayName))
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(ReversiText.stakeLine(invite.stake))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                }
-                Spacer(minLength: 4)
-                ChessCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible)
-            }
-            HStack(spacing: 8) {
-                ChessActionButton(title: ReversiText.accept, height: 30, fullWidth: true, isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: true) }
-                }
-                ChessActionButton(title: ReversiText.decline, tint: CheckTheme.offWork, style: .outline,
-                                  height: 30, fullWidth: true, isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: false) }
-                }
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(CheckTheme.accent.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(CheckTheme.accent.opacity(0.4), lineWidth: 1))
-    }
-}
-
-struct ReversiOutgoingLine: View {
-    let store: ReversiStore
-    let outgoing: ReversiOutgoing
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(ReversiText.outgoingTitle) · \(outgoing.peer.displayName)")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            ChessCountdownText(expiresAt: outgoing.expiresAt, isLive: store.isWindowVisible)
-            Spacer(minLength: 4)
-            ChessActionButton(title: ReversiText.cancel, tint: CheckTheme.offWork, style: .outline,
-                              height: 26, isEnabled: !store.isBusy) {
-                Task { await store.cancelChallenge() }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-    }
-}
-
-// MARK: - 판돈 고르기 창
-
-/// 판돈 고르기 창. **고르기와 신청이 갈려 있다** — 판돈 버튼은 고르기만 하고 신청은 [도전하기] 한 곳에서만 나간다.
-/// 루비가 모자란 판돈은 흐리게 막는다(서버도 `insufficient` 로 막는다 — 앞단은 친절일 뿐이다).
-struct ReversiStakePrompt: View {
+/// 판돈 시트 — [도전]을 누르면 창 머리 바로 아래로 내려온다(인계 §5-1 · 옛 가운데 작은 창 `ReversiStakePrompt` 자리).
+///
+/// 0.4.6 흐름 그대로: 시트는 **아무 판돈도 안 골라진 채** 열린다 · 판돈 칸은 **고르기만** 한다(같은 칸을 다시 누르면 해제) · 확인 단추
+/// '[N 걸고 도전하기]'를 눌러야 신청이 나간다. Esc · 바깥 클릭 · [취소]가 같은 문이다. 판돈 칸은 서버 `stakes` 그대로(0 이 있을 때만 맨 앞
+/// '판돈 없이'). 루비가 모자란 칸은 흐리고 못 누르며, 고른 판돈이 모자라게 되면(시트가 떠 있는 동안 잔액이 줄면) 빨간 '루비가 모자라요'
+/// 한 줄이 서고 확인 단추가 꺼진다 — 잔액을 모르면(nil) 막지 않는다. 신청할 때 고른 값을 `store.selectedStake` 에 적는다.
+/// 도움 줄은 없다(0.4.6 판돈 창에도 없었다). **`Menu`·`Picker` 를 쓰지 않는다** — ImageRenderer 가 그 자리를 못 그린다.
+struct ReversiStakeSheet: View {
     let store: ReversiStore
     let target: ReversiUser
-    let initialSelection: ReversiStake?
+    let scrolls: Bool
     let onClose: () -> Void
 
-    @State private var selection: ReversiStake?
+    /// 이 시트에서 고른 판돈. **시트가 뜰 때마다 새로 만들어진다**(`stakeTarget` 이 nil → 값으로 바뀌며 뷰가 새로 선다).
+    @State private var selected: ReversiStake?
 
-    private var chosen: ReversiStake? { selection ?? initialSelection }
-
-    var body: some View {
-        ReversiOverlayScrim {
-            VStack(spacing: 12) {
-                Text(ReversiText.stakePromptTitle(name: target.displayName)).font(.headline)
-                Text(chosen.map { ReversiText.stakePromptChosen($0.rawValue) } ?? ReversiText.stakePromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: 20)
-                HStack(spacing: 10) {
-                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
-                        ReversiStakeButton(stake: stake, isSelected: chosen == stake, isEnabled: affordable(stake)) {
-                            selection = (chosen == stake) ? nil : stake
-                        }
-                    }
-                }
-                if let chosen, !affordable(chosen) {
-                    Text(ReversiText.stakeShortfall)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.danger)
-                }
-                if let chosen, affordable(chosen) {
-                    ChessActionButton(title: ReversiText.challengeWithStake(chosen.rawValue), icon: "paperplane.fill",
-                                      height: 34, fullWidth: true, isEnabled: !store.isBusy) {
-                        store.selectedStake = chosen
-                        onClose()
-                        Task { await store.challenge(userID: target.id) }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    ChessActionButton(title: ReversiText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                      height: 34, fullWidth: true, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(20)
-            .frame(width: ReversiWindowLayout.stakePromptWidth)
-            .chessCard(padding: 0)
-            .overlay(
-                Button(action: onClose) { Color.clear.frame(width: 0, height: 0) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-            )
-        }
+    init(store: ReversiStore, target: ReversiUser, initialSelection: ReversiStake?, scrolls: Bool, onClose: @escaping () -> Void) {
+        self.store = store
+        self.target = target
+        self.scrolls = scrolls
+        self.onClose = onClose
+        _selected = State(initialValue: initialSelection)
     }
 
+    /// 이 판돈을 걸 수 있는가. **잔액을 모르면(nil) 막지 않는다**.
     private func affordable(_ stake: ReversiStake) -> Bool {
         guard let balance = store.rubyBalance else { return true }
         return balance >= stake.rawValue
     }
-}
-
-struct ReversiStakeButton: View {
-    let stake: ReversiStake
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                if stake.isFree {
-                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
-                    Text(DuelGroupText.stakeFree)
-                        .font(.callout.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    RubyIcon(size: 18)
-                    Text("\(stake.rawValue)")
-                        .font(.callout.weight(.bold))
-                        .monospacedDigit()
+        // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04).
+        let offered = store.offeredStakes
+        DuelStakeSheet(
+            title: ReversiText.stakePromptTitle(name: target.displayName),
+            subtitle: ReversiText.stakePromptCaption,
+            options: offered.map { DuelStakeOption(stake: $0.rawValue, isAffordable: affordable($0)) },
+            selection: Binding(
+                get: { selected?.rawValue },
+                set: { tapped in
+                    // 고르기만 한다 — 신청은 확인 단추가 보낸다. 같은 칸을 다시 누르면 해제.
+                    guard let tapped, let stake = ReversiStake(rawValue: tapped) else { return }
+                    selected = selected == stake ? nil : stake
                 }
+            ),
+            summary: { ReversiText.stakePromptChosen($0) },
+            confirmTitle: { stake in stake.map(ReversiText.challengeWithStake) ?? ReversiText.challenge },
+            isConfirmEnabled: !store.isBusy,
+            warning: selected.flatMap { affordable($0) ? nil : ReversiText.stakeShortfall },
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { raw in
+                guard let stake = ReversiStake(rawValue: raw), affordable(stake), !store.isBusy else { return }
+                store.selectedStake = stake
+                onClose()
+                Task { await store.challenge(userID: target.id) }
             }
-            .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 62)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? CheckTheme.accent : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : CheckTheme.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.35)
-    }
-}
-
-// MARK: - AI 색 고르기 창
-
-/// AI 와 둘 색 고르기 — 흑(먼저) · 백(나중) · 무작위(nil). 고르면 곧바로 판이 열린다(루비·전적 없음).
-struct ReversiAIPrompt: View {
-    let store: ReversiStore
-    let onClose: () -> Void
-
-    var body: some View {
-        ReversiOverlayScrim {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "cpu")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(CheckTheme.accent)
-                    Text(ReversiText.aiPromptTitle).font(.headline)
-                }
-                Text(ReversiText.aiPromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                HStack(spacing: 8) {
-                    colorButton(.black, title: ReversiText.aiPlayBlack)
-                    colorButton(.white, title: ReversiText.aiPlayWhite)
-                    colorButton(nil, title: ReversiText.aiPlayRandom)
-                }
-                Text(ReversiText.aiInfo)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                ChessActionButton(title: ReversiText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                  height: 32, fullWidth: true, action: onClose)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(20)
-            .frame(width: ReversiWindowLayout.aiPromptWidth)
-            .chessCard(padding: 0)
-        }
-    }
-
-    private func colorButton(_ color: ReversiColor?, title: String) -> some View {
-        Button {
-            onClose()
-            store.startAIMatch(humanColor: color)
-        } label: {
-            VStack(spacing: 6) {
-                if let color {
-                    ReversiStoneDot(color: color, size: 24)
-                } else {
-                    HStack(spacing: -6) {
-                        ReversiStoneDot(color: .black, size: 20)
-                        ReversiStoneDot(color: .white, size: 20)
-                    }
-                    .frame(height: 24)
-                }
-                Text(title)
-                    .font(.caption.weight(.bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 70)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!store.canStartAIMatch)
-        .opacity(store.canStartAIMatch ? 1 : 0.45)
+        )
     }
 }

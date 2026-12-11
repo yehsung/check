@@ -4,7 +4,7 @@ import CheckCore
 
 // MARK: - 1:1 길건너 창 (SPEC v1.3 §9.1)
 //
-// `CheckTetrisDuelWindow.swift` 의 **형제**다(지연 생성 · 멱등 `show()` · 고정 크기 · `.resizable` 없음 · `.miniaturizable` ·
+// `CheckTetrisDuelWindow.swift` 의 **형제**다(지연 생성 · 멱등 `show()` · 단계마다 고정 크기(대기창 820×600 · 판 660×504) · `.resizable` 없음 · `.miniaturizable` ·
 // `hidesOnDeactivate=false` · darkAqua · 고착 감시 재생성 3회 · 테스트 알파 0 · 최소화는 '안 보임' · 닫기와 최소화를 다른 통지로 ·
 // `close()→onClosed?(false)` · 빨간 점 `windowWillClose→onClosed?(true)`). 길건너에서 달라지는 것:
 //
@@ -20,17 +20,18 @@ import CheckCore
 //   · ★ `MiniGameSpaceKey.standaloneWindowIDs` 에 이 창의 자동저장 이름을 넣는 일, `presentWindow`·`onClosed` 배선, App Nap 붙들기
 //     (`CrossyDuelActivityHold`)를 스토어 신호에 잇는 일은 통합 갈래(T)가 `CheckApp`·`MiniGamePanel` 에서 한다(§9.5).
 
-/// 1:1 길건너 창의 **고정** 레이아웃(v1.2 — Q2 답 C 경주 트랙). 순수 상수 — 창 크기를 두 곳에 적지 않는다.
+/// 1:1 길건너 **판 단계**의 고정 레이아웃(v1.2 — Q2 답 C 경주 트랙). 순수 상수 — 판 크기를 두 곳에 적지 않는다.
+/// 로비(대기창)는 맥 0.4.7 부터 열두 1:1 창이 같은 공용 틀(`DuelLobbyLayout` 820×600 — 인계 `HANDOFF-0407-lobby.md` §2)이고,
+/// 판(준비 · 카운트다운 · 판 · 결과)이 서면 창이 이 크기(660×504)로 바뀐다 — 화면(`CrossyDuelPanel`)이 `.duelWindowStage` 로 알리면
+/// `DuelWindowChrome` 이 창 위 가운데 점을 그대로 두고 바꾼다. 대기창이 판보다 크다 — 판 단계에서 줄어드는 것이 맞다(인계 §2).
 ///
-/// 화면은 두 가지다.
-///   · 대결(준비·카운트다운·판·결과) = 경주 트랙 띠(44) 아래 두 열 [캔버스 344 | 오른쪽 256].
-///   · 로비 = 두 열 [사람·순위 탭 360 | 오른쪽 240(내 전적 · 받은/보낸 신청 · 규칙 요약)].
+/// 판 화면 = 경주 트랙 띠(44) 아래 두 열 [캔버스 344 | 오른쪽 256].
 ///
 /// ── 숫자의 근거 ──
 ///  · `canvasSize 344×356` — **솔로 미니게임 캔버스와 같은 상수**다(`MiniGameWindowLayout.canvasSize`). 3D 구도·렌더 시험
 ///    '아잉이 52~60pt' 가 그대로 산다(MX:149).
 ///  · 본문 높이 = 띠 44 + 간격 12 + 캔버스 356 = **412**. 창 높이 = 여백 20×2 + 머리글 40 + 간격 12 + 412 = **504**.
-///  · 폭 = 여백 20×2 + 캔버스 344 + 열 간격 20 + 오른쪽 256 = **660**. 로비도 같은 본문(360 + 20 + 240 = 620).
+///  · 폭 = 여백 20×2 + 캔버스 344 + 열 간격 20 + 오른쪽 256 = **660**.
 enum CrossyDuelWindowLayout {
     static let contentPadding: CGFloat = 20
     static let columnSpacing: CGFloat = 20
@@ -53,21 +54,8 @@ enum CrossyDuelWindowLayout {
     /// 띠 아래 두 열이 쓰는 높이(= 캔버스 높이).
     static var matchColumnHeight: CGFloat { canvasSize.height }
 
-    // MARK: 로비 두 열
-    static let lobbyListWidth: CGFloat = 360
-    static var lobbySideWidth: CGFloat { innerWidth - columnSpacing - lobbyListWidth }
-    static let lobbyTabHeight: CGFloat = 28
-    static let lobbyRowHeight: CGFloat = 52
-    static let lobbyRowSpacing: CGFloat = 6
-    static let lobbySideSpacing: CGFloat = 12
-    static let lobbyRecordHeight: CGFloat = 64
-    static let invitesTitleHeight: CGFloat = 20
-    static let outgoingLineHeight: CGFloat = 30
-    static let invitesSpacing: CGFloat = 8
-    static let stakePromptWidth: CGFloat = 320
-
     static var innerWidth: CGFloat { canvasSize.width + columnSpacing + sideColumnWidth }
-    /// 창 콘텐츠 크기(고정 660×504). 컨트롤러의 min/max 도 이 값 하나를 쓴다.
+    /// 판 단계 창 콘텐츠 크기(고정 660×504). 컨트롤러의 판 단계 크기도 이 값 하나를 쓴다.
     static var contentSize: CGSize {
         CGSize(width: innerWidth + contentPadding * 2,
                height: contentPadding * 2 + headerHeight + headerSpacing + bodyHeight)
@@ -111,6 +99,8 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
     /// 자리 저장이 조용히 죽는다). `MiniGameSpaceKey.standaloneWindowIDs`(T)와 키 모니터 게이트가 이 문자열을 읽는다.
     static let frameAutosaveName = "check.crossy-duel.window"
 
+    /// 판 단계 콘텐츠 크기 — 고정. 숫자는 `CrossyDuelWindowLayout.contentSize` 한 곳에서 온다. 창은 대기창(820×600)으로 시작하고
+    /// 판이 서면 이 크기로 바뀐다(`DuelWindowChrome` — 지금 단계의 크기는 `DuelWindowChrome.contentSize(of:)`).
     static var fixedContentSize: NSSize {
         NSSize(width: CrossyDuelWindowLayout.contentSize.width, height: CrossyDuelWindowLayout.contentSize.height)
     }
@@ -184,9 +174,8 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
+        // 대기창 단계(820×600 · 머리 52)로 둔다 — 복원한 자리의 위 가운데 점을 그대로 두고 크기만 바꾼다(호스팅 뷰를 넣은 뒤).
+        DuelWindowChrome.prepare(created, hosting: hosting)
         // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
@@ -228,8 +217,8 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
             NSApp.activate()
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계(로비 820×600 / 판 660×504)의 크기 · 머리를 다시 입힌다 — 억지로 바뀐 틀도 여기서 돌아온다.
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         frameRateMonitor.update(for: window)
@@ -299,9 +288,10 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
         frameRateMonitor.update(for: window)
     }
 
+    /// 크기 고정의 마지막 문 — 지금 단계의 크기(로비 820×600 / 판 660×504)로만.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -364,6 +354,7 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
         stuckWindowRebuilds += 1
         old.delegate = nil
         old.contentView = nil
+        DuelWindowChrome.forget(old)
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
@@ -398,6 +389,7 @@ final class CheckCrossyDuelWindowController: NSObject, NSWindowDelegate {
         guard let old = windowStorage else { return }
         old.delegate = nil
         old.contentView = nil
+        DuelWindowChrome.forget(old)
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
         old.close()

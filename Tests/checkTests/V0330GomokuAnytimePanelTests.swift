@@ -24,7 +24,7 @@ private func m2gBitmap(_ view: some View) throws -> NSBitmapImageRep {
     return bitmap
 }
 
-/// 채운 accent(84,171,255) 계열 픽셀 수(사각형 pt 안).
+/// accent 계열 픽셀 수(사각형 pt 안). 0.4.7 — 강조색이 라벤더(201,184,255)로 바뀌었다(옛 파랑 (84,171,255) 잣대는 라벤더를 못 본다).
 private func m2gAccentPixels(_ bitmap: NSBitmapImageRep, in rect: CGRect) -> Int {
     guard let data = bitmap.bitmapData else { return -1 }
     let bpr = bitmap.bytesPerRow, spp = bitmap.samplesPerPixel
@@ -35,7 +35,7 @@ private func m2gAccentPixels(_ bitmap: NSBitmapImageRep, in rect: CGRect) -> Int
         for x in x0..<x1 {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            if b >= 230 && r >= 60 && r <= 110 && g >= 150 && g <= 190 { hits += 1 }
+            if b >= 190 && b >= r + 30 && b >= g + 45 { hits += 1 }
         }
     }
     return hits
@@ -158,8 +158,9 @@ struct V0330GomokuAnytimePanelTests {
         #expect(!GomokuChallengeGate.isEnabled(user: free, store: store), "대국 중인데 [도전]이 켜졌다")
     }
 
-    /// 로비 행이 판정을 **실제로** 쓴다: 비근무 상대 행의 [도전]은 채운 accent 버튼이고, 신청이 성립할 수 없는 상대
-    /// (대국 중) 행은 테두리뿐이다. 두 그림의 [도전] 자리 accent 픽셀 수가 확실히 갈린다.
+    /// 로비 행이 판정을 **실제로** 쓴다: 비근무 상대 행의 [도전]은 켜진 accent 버튼이고, 신청이 성립할 수 없는 상대
+    /// (대국 중) 행은 꺼진 회색 단추다. 두 그림의 [도전] 자리 accent 픽셀 수가 확실히 갈린다.
+    /// (0.4.7 — [도전]은 대기창 오른쪽 칸 상대 줄의 틴트 단추: 라벤더 글 · 옅은 라벤더 면. 꺼지면 회색 면 · 흐린 글.)
     @Test(.gomokuDefaultsCleanup)
     func 로비의_비근무_상대_행에서_도전_버튼이_켜져_그려진다() throws {
         func lobby(_ user: GomokuUser) throws -> NSBitmapImageRep {
@@ -172,23 +173,23 @@ struct V0330GomokuAnytimePanelTests {
         let enabled = try lobby(m2gUser("민수", 11, working: false))
         let disabled = try lobby(m2gUser("민수", 11, working: false, inMatch: true))
         MiniGameSnapshots.save(enabled, name: "v0330-lobby-offwork-challenge.png", sub: "gomoku")
-        // 0.3.41: 왼쪽 780 블록이 [상대 420 | 순위 340] 으로 갈렸다 — [도전] 은 **상대 열**에서만 잰다(순위 열의 픽셀이 섞이면
-        // 이 시험은 [도전] 이 아니라 다른 것을 센다, C23).
+        // [도전] 은 **상대 칸 첫 줄**에서만 잰다(순위 칸의 픽셀이 섞이면 이 시험은 [도전] 이 아니라 다른 것을 센다, C23).
+        // 줄 오른쪽 120pt(단추 자리)만 — 얼굴 원의 보라 · 파랑 배경이 라벤더 잣대에 섞이지 않게.
         let list = CGRect(
-            x: GomokuWindowLayout.contentPadding,
-            y: GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing,
-            width: GomokuWindowLayout.lobbyUsersWidth, height: 140
+            x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing - 120,
+            y: DuelLobbyLayout.headerHeight,
+            width: 120, height: 110
         )
         let on = m2gAccentPixels(enabled, in: list)
         let off = m2gAccentPixels(disabled, in: list)
-        #expect(on > 1000, "비근무 상대 행에 채운 [도전] 버튼이 없다(accent \(on)px)")
+        #expect(on > 100, "비근무 상대 행에 켜진 [도전] 버튼이 없다(accent \(on)px)")
         #expect(on > off * 3, "켜진 [도전]과 꺼진 [도전]이 픽셀로 안 갈린다(\(on) vs \(off))")
 
         let panel = try m2gSource("GomokuPanel.swift")
-        let row = try #require(m2gRegion(panel, from: "private struct GomokuOpponentRow: View {", to: "// MARK: - 로비: 오른쪽 열"))
+        let row = try #require(m2gRegion(panel, from: "private struct GomokuOpponentRow: View {", to: "private struct GomokuLobbyReloadRow: View {"))
         #expect(row.contains("GomokuChallengeGate.isEnabled(user: user, store: store)"))
         #expect(row.contains("isEnabled: canChallenge"))
-        let gate = try #require(m2gRegion(panel, from: "enum GomokuChallengeGate {", to: "private struct GomokuOpponentRow: View {"))
+        let gate = try #require(m2gRegion(panel, from: "enum GomokuChallengeGate {", to: "private struct GomokuOutgoingLine: View {"))
         #expect(!gate.contains("isWorking"), "[도전] 활성 조건에 근무가 되살아났다")
         // 로비 안내가 옛 규칙을 말하지 않는다.
         #expect(!GomokuText.lobbyCaption.contains("근무 중일 때"))

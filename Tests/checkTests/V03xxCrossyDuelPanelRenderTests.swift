@@ -186,9 +186,9 @@ private let cdFlatCanvas: CGImage = {
     return ctx.makeImage()!
 }()
 
-/// 패널 한 장(660×504 · scale 2). 판 화면이면 3D 를 `previewCanvas` 로 넣는다(`threeD` 가 거짓이면 단색 판).
+/// 패널 한 장(scale 2 — 로비는 0.4.7 대기창 820×600, 판은 660×504). 판 화면이면 3D 를 `previewCanvas` 로 넣는다(`threeD` 가 거짓이면 단색 판).
 @MainActor
-private func cdRender(_ store: CrossyDuelStore, name: String? = nil, tab: CrossyDuelLobbyTab? = nil,
+private func cdRender(_ store: CrossyDuelStore, name: String? = nil,
                       stakeTarget: CrossyDuelUser? = nil, stake: CrossyDuelStake? = nil,
                       confirmResign: Bool = false, threeD: Bool = true) throws -> NSBitmapImageRep {
     var canvas: CGImage?
@@ -197,7 +197,7 @@ private func cdRender(_ store: CrossyDuelStore, name: String? = nil, tab: Crossy
     }
     let panel = CrossyDuelPanel(store: store, me: { cdMe }, clipsOverflowInsteadOfScroll: true,
                                 previewStakeTarget: stakeTarget, previewStakeSelection: stake,
-                                previewConfirmResign: confirmResign, previewLobbyTab: tab, previewCanvas: canvas,
+                                previewConfirmResign: confirmResign, previewCanvas: canvas,
                                 previewCharacters: cdCharacters)
         .environment(\.colorScheme, .dark)
     guard let bitmap = CheckRenderSettle.bitmap(panel, scale: 2) else { throw CDPanelRenderError.render }
@@ -253,9 +253,17 @@ private func cdBright(_ bitmap: NSBitmapImageRep, in rect: CGRect) -> Int {
     cdInk(bitmap, near: (250, 250, 250), tolerance: 10, in: rect).count
 }
 
-// 테마 색(sRGB 0~255). 띠의 얼굴 점 테두리: 나 = accent(파랑) · 상대 = pending(주황).
-private let cdBlue = (84, 171, 255)
+// 테마 색(sRGB 0~255). 띠의 얼굴 점 테두리: 나 = accent · 상대 = pending(주황). 내 점 잣대는 숫자를 박지 않고 테마에서 읽는다 —
+// 강조색 값이 바뀌어도(0.4.7 가지의 라벤더 ↔ 맥 파랑, 결재 #d_JTV8OcqTqBOn) '내 점 = 강조색 테두리'라는 뜻이 그대로 잰다.
+@MainActor private let cdAccent = cdRGB(CheckTheme.accent)
 private let cdOrange = (255, 184, 84)
+
+/// SwiftUI 색 → sRGB 0~255 세 값.
+@MainActor
+private func cdRGB(_ color: Color) -> (Int, Int, Int) {
+    let ns = NSColor(color).usingColorSpace(.sRGB) ?? .black
+    return (Int((ns.redComponent * 255).rounded()), Int((ns.greenComponent * 255).rounded()), Int((ns.blueComponent * 255).rounded()))
+}
 
 /// 띠 안 얼굴 점 **윗 호**만 보는 줄(트랙 선 · 눈금 · 깃발 · 얼굴 안쪽을 피한다 — 테두리 바깥 2pt 만).
 private func cdArcRows(bandTop: CGFloat) -> (minY: CGFloat, maxY: CGFloat) {
@@ -293,7 +301,10 @@ struct V03xxCrossyDuelPanelRenderTests {
         // 없으면: Picker·TextField 가 섞여 ImageRenderer 가 노란 상자로 그리거나, 한 장면이 통째로 빈 그림이어도 초록이다.
         var shots: [(String, NSBitmapImageRep)] = []
         shots.append(("01-lobby", try cdRender(cdLobbyStore(), name: "01-lobby")))
-        shots.append(("02-lobby-ranking", try cdRender(cdLobbyStore(), name: "02-lobby-ranking", tab: .ranking)))
+        // 0.4.7 대기창은 [순위] 탭 대신 오른쪽 칸 아래 순위 칸이다 — 상대를 둘로 줄여 순위 칸까지 한 그림에 든다.
+        let ranking = cdLobbyStore()
+        ranking.users = Array(ranking.users.prefix(2))
+        shots.append(("02-lobby-ranking", try cdRender(ranking, name: "02-lobby-ranking")))
         shots.append(("03-stake", try cdRender(cdLobbyStore(), name: "03-stake", stakeTarget: cdMinsu, stake: .five)))
 
         let countdown = cdStore()
@@ -334,10 +345,12 @@ struct V03xxCrossyDuelPanelRenderTests {
             cdFinishedStore(outcome: .draw, reason: .void, finalMe: 31, finalOpponent: 22, delta: 0, local: 31),
             name: "15-result-void")))
 
-        let full = CGRect(origin: .zero, size: CrossyDuelWindowLayout.contentSize)
         for (name, bitmap) in shots {
-            #expect(bitmap.pixelsWide == Int(CrossyDuelWindowLayout.contentSize.width * 2)
-                    && bitmap.pixelsHigh == Int(CrossyDuelWindowLayout.contentSize.height * 2), "\(name) 크기")
+            // 로비 셋(01~03)은 0.4.7 대기창 820×600, 판(04~)은 판 단계 660×504 그대로다(창이 단계마다 크기를 바꾼다).
+            let size = ["01-lobby", "02-lobby-ranking", "03-stake"].contains(name)
+                ? DuelLobbyLayout.contentSize : CrossyDuelWindowLayout.contentSize
+            let full = CGRect(origin: .zero, size: size)
+            #expect(bitmap.pixelsWide == Int(size.width * 2) && bitmap.pixelsHigh == Int(size.height * 2), "\(name) 크기")
             #expect(cdInk(bitmap, near: (255, 204, 0), tolerance: 12, in: full).count == 0,
                     "\(name): 노란 상자(TextField·Picker 자리)가 섞였다")
             #expect(cdBright(bitmap, in: full) > 200, "\(name): 글자 잉크가 거의 없다 — 빈 그림")
@@ -353,7 +366,7 @@ struct V03xxCrossyDuelPanelRenderTests {
         let start = band.minX + CrossyDuelRaceTrackLayout.trackStartX
         func ratio(my: Int, opponent: Int) throws -> CGFloat {
             let bitmap = try cdRender(cdPlayingStore(game: cdGame(score: my), opponentScore: opponent), threeD: false)
-            let mine = try #require(cdDotCenter(bitmap, color: cdBlue, bandLeft: band.minX, bandTop: band.minY), "내 점 못 찾음")
+            let mine = try #require(cdDotCenter(bitmap, color: cdAccent, bandLeft: band.minX, bandTop: band.minY), "내 점 못 찾음")
             let theirs = try #require(cdDotCenter(bitmap, color: cdOrange, bandLeft: band.minX, bandTop: band.minY),
                                       "상대 점 못 찾음")
             return (mine - start) / (theirs - start)
@@ -372,7 +385,7 @@ struct V03xxCrossyDuelPanelRenderTests {
         let rect = cdTrackScanRect(bandLeft: band.minX, bandTop: band.minY)
         func inks(my: Int, opponent: Int) throws -> (blue: Int, orange: Int) {
             let bitmap = try cdRender(cdPlayingStore(game: cdGame(score: my), opponentScore: opponent), threeD: false)
-            return (cdInk(bitmap, near: cdBlue, in: rect).count, cdInk(bitmap, near: cdOrange, in: rect).count)
+            return (cdInk(bitmap, near: cdAccent, in: rect).count, cdInk(bitmap, near: cdOrange, in: rect).count)
         }
         let overlap = try inks(my: 40, opponent: 41)
         #expect(overlap.orange > overlap.blue * 3 / 2, "40:41 에서 상대(주황) 점이 위가 아니다 — 파랑 \(overlap.blue) · 주황 \(overlap.orange)")
@@ -387,7 +400,7 @@ struct V03xxCrossyDuelPanelRenderTests {
         // 없으면: 내 점이 서버 me(늦게 오는 값)를 따라가 내가 뛴 칸이 2~5초 늦게 트랙에 선다(CC-25).
         let band = CrossyDuelWindowLayout.raceBandRect
         let bitmap = try cdRender(cdPlayingStore(game: cdGame(score: 40), myServer: 38, opponentScore: 70), threeD: false)
-        let mine = try #require(cdDotCenter(bitmap, color: cdBlue, bandLeft: band.minX, bandTop: band.minY))
+        let mine = try #require(cdDotCenter(bitmap, color: cdAccent, bandLeft: band.minX, bandTop: band.minY))
         let at40 = band.minX + CrossyDuelRaceTrackLayout.centerX(score: 40, goal: 100, bandWidth: band.width)
         let at38 = band.minX + CrossyDuelRaceTrackLayout.centerX(score: 38, goal: 100, bandWidth: band.width)
         #expect(at40 - at38 > 7, "전제: 두 기준 자리가 갈려야 단언이 뜻이 있다(\(at40 - at38)pt)")

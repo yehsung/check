@@ -4,6 +4,9 @@ import SwiftUI
 
 // MARK: - 아잉 박치기 축구 창 (RULES §5.2 — 888×470 · 연습 + 1:1)
 //
+// 0.4.7 부터 창은 두 단계다(`DuelWindowStage.swift` — 인계 §2): **대기창** 820×600(열두 1:1 창 같은 틀)과 **판**(1:1 · 연습) 888×470
+// (`BumpSoccerWindowLayout.contentSize` 그대로). 어느 단계인지는 화면(`BumpSoccerPanel` 의 `.duelWindowStage`)이 정하고 창 틀은
+// `DuelWindowChrome` 이 바꾼다(위 가운데 점 고정 · 화면 안으로).
 // 길건너 1:1 창(`CheckCrossyDuelWindow.swift`)의 형제다: 지연 생성 · 멱등 `show()` · 고정 크기(`.resizable` 없음) · `.miniaturizable` ·
 // `hidesOnDeactivate=false` · darkAqua · 시험 알파 0 · 첫 클릭을 받는 호스팅 뷰 · 자기 주사율 모니터 · 창 전용 로컬 키 모니터.
 // 길건너와 다른 것:
@@ -15,7 +18,7 @@ import SwiftUI
 // 사이드바 문 → 이 창: 스토어(`openBumpSoccerFromMiniGame`)가 `BumpSoccerWindowDoor.present` 를 부른다(`CheckApp` 배선 — 시험에서는 nil
 // 이라 창이 안 뜬다).
 
-/// 박치기 축구 창의 **고정** 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
+/// 박치기 축구 **판 화면**(1:1 · 연습)의 고정 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다(대기창은 공용 `DuelLobbyLayout`).
 ///
 /// 판 화면 세 열 [나 232 | 20 | 캔버스 344 | 20 | 상대 232] = 848 · 여백 20×2 → 폭 888.
 /// 높이 = 여백 20 + 머리글 40 + 간격 12 + 캔버스 356 + 조작 줄 22 + 여백 20 = 470.
@@ -48,10 +51,6 @@ enum BumpSoccerWindowLayout {
         CGRect(x: contentPadding + sideColumnWidth + columnSpacing, y: contentPadding + headerHeight + headerSpacing,
                width: canvasSize.width, height: canvasSize.height)
     }
-
-    // 로비
-    static let lobbyCardWidth: CGFloat = 484
-    static let lobbyLevelRowHeight: CGFloat = 58
 }
 
 /// 사이드바 문 → 창을 여는 고리(앱 배선이 채운다 — 시험에서는 nil 이라 창이 안 뜬다).
@@ -80,9 +79,10 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
     /// 창 위치 키 = 창 식별자. `MiniGameSpaceKey.standaloneWindowIDs` 와 키 모니터 게이트가 이 문자열을 읽는다.
     static let frameAutosaveName = "check.bump-soccer.window"
 
-    static var fixedContentSize: NSSize {
-        NSSize(width: BumpSoccerWindowLayout.contentSize.width, height: BumpSoccerWindowLayout.contentSize.height)
-    }
+    /// 대기창 단계 콘텐츠 크기(0.4.7 — 열두 1:1 창 같은 820×600). 창은 이 크기로 태어난다.
+    nonisolated static let lobbyContentSize = DuelLobbyLayout.contentSize
+    /// 판 단계(1:1 · 연습) 콘텐츠 크기 — 지금 판 크기 그대로(`BumpSoccerWindowLayout.contentSize` 888×470).
+    nonisolated static let boardContentSize = BumpSoccerWindowLayout.contentSize
 
     let model: BumpSoccerPracticeModel
     let frameRateMonitor = MiniGameFrameRateMonitor()
@@ -129,22 +129,23 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         created.contentView = hosting
         created.delegate = self
         if !created.setFrameUsingName(Self.frameAutosaveName) { created.center() }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
+        // 창 단계: 새 창은 대기창으로 둔다(저장된 자리가 판 크기여도 그 **위 가운데 점**을 두고 820×600 으로) · 호스팅 뷰가 창 크기를
+        // 붙들지 않게. 판이 서 있으면 화면이 곧바로 판 단계를 알린다.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         windowStorage = created
         observeScreenParameters()
         return created
     }
 
+    /// 박치기 축구 창을 만든다(대기창 크기로 태어난다 — 단계 바꾸기는 `DuelWindowChrome`).
     static func makeWindow() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(origin: .zero, size: fixedContentSize),
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: lobbyContentSize),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = windowTitle
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = fixedContentSize
-        window.contentMaxSize = fixedContentSize
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
@@ -159,8 +160,8 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         guard let window else { return }
         if !CheckPanelVisibility.isRunningTests { NSApp.activate() }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계를 다시 입힌다(대기창 / 판 — 닫힌 사이 바뀐 화면 배율 · 자리도 여기서 맞춘다).
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         frameRateMonitor.update(for: window)
@@ -214,9 +215,10 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         frameRateMonitor.update(for: window)
     }
 
+    /// 크기 바꾸기 없음 — 지금 단계(대기창 · 판)의 크기 그대로.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -250,6 +252,7 @@ final class CheckBumpSoccerWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

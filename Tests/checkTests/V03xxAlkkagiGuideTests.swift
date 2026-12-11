@@ -283,13 +283,16 @@ struct V03xxAlkkagiGuideTests {
         store.hasLoadedLobby = true
         store.rubyBalance = 42
         store.ranking = AlkkagiRankingBoard(entries: [], me: nil)
+        // 대기창(0.4.7 — 820×600) 위 가운데에 선다. 방 칸 없이(문 모름) 잰다.
+        let savedRooms = DuelRoomsHub.store
+        DuelRoomsHub.store = nil
+        defer { DuelRoomsHub.store = savedRooms }
         let shown = try agRender(store, coach: true, name: "0-lobby-coach")
         let plain = try agRender(store, name: "0-lobby")
-        let center = CGRect(x: BoardGameLayout.contentSize.width / 2 - 150, y: BoardGameLayout.contentSize.height / 2 - 60,
-                            width: 300, height: 120)
-        // 카드의 [알겠어요] 단추(파랑) · 글자 — 기준선(스냅숏 기본 = 안 띄움)과 갈린다.
-        let lit = agCount(shown, CGRect(x: 0, y: 0, width: BoardGameLayout.contentSize.width,
-                                        height: BoardGameLayout.contentSize.height), where: agBlue)
+        let lobby = DuelLobbyLayout.contentSize
+        let center = CGRect(x: lobby.width / 2 - 150, y: lobby.height / 2 - 60, width: 300, height: 120)
+        // 카드의 [알겠어요] 단추(라벤더 · 0.4.7) · 글자 — 기준선(스냅숏 기본 = 안 띄움)과 갈린다.
+        let lit = agCount(shown, CGRect(x: 0, y: 0, width: lobby.width, height: lobby.height), where: agBlue)
         let base = agCount(plain, center, where: { r, g, b in r + g + b > 600 })
         let card = agCount(shown, center, where: { r, g, b in r + g + b > 600 })
         print("[alk-guide] 따라 하기 파랑 \(lit) · 가운데 밝은 점 카드 \(card) · 로비 \(base)")

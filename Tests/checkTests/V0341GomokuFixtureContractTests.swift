@@ -584,18 +584,18 @@ private func fxBoxTops(_ bitmap: NSBitmapImageRep, rect: CGRect, height: Int, mi
 
 private var fxBodyTop: CGFloat { GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing }
 
-private var fxUsersColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding, y: fxBodyTop, width: GomokuWindowLayout.lobbyUsersWidth, height: GomokuWindowLayout.bodyHeight)
+/// 대기창(0.4.7) 왼쪽 칸 — 나. 순위 칸(오른쪽 칸 맨 아래)이 이 칸을 흔들면 안 된다.
+@MainActor
+private var fxLobbyLeft: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-private var fxRankColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyUsersWidth + GomokuWindowLayout.columnSpacing,
-           y: fxBodyTop, width: GomokuWindowLayout.lobbyRankWidth, height: GomokuWindowLayout.bodyHeight)
-}
-
-private var fxLobbySideColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing,
-           y: fxBodyTop, width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight)
+/// 순위 칸 하나만(칸 폭 383) 그린다 — 대기창 칸은 칸마다 스크롤하므로 행 수는 칸 단독 그림의 높이로 잰다.
+@MainActor
+private func fxRankSection(_ store: GomokuStore) throws -> NSBitmapImageRep {
+    try fxBitmap(GomokuRankSection(store: store).frame(width: DuelLobbyLayout.columnWidth).background(DuelLobbyTheme.background)
+        .foregroundStyle(DuelLobbyTheme.label).environment(\.colorScheme, .dark))
 }
 
 private var fxBoardRect: CGRect {
@@ -646,18 +646,24 @@ func 실서버_순위_픽스처가_순위_열에_다섯_행을_그리고_빈_표
     full.ranking = GomokuStore.rankingBoard(from: try fxDecode(GomokuRankingResponse.self, "gomoku_ranking__ok"))
     let empty = fxLobbyStore()
     empty.ranking = GomokuStore.rankingBoard(from: try fxDecode(GomokuRankingResponse.self, "gomoku_ranking__ok_empty"))
-    let fullBitmap = try fxBitmap(fxPanel(full))
-    let emptyBitmap = try fxBitmap(fxPanel(empty))
+    full.hasLoadedRanking = true
+    empty.hasLoadedRanking = true
+    let fullBitmap = try fxRankSection(full)
+    let emptyBitmap = try fxRankSection(empty)
     fxSave(fullBitmap, name: "rank-ok")
     fxSave(emptyBitmap, name: "rank-empty")
     #expect(full.ranking?.entries.count == 5 && empty.ranking?.entries.isEmpty == true)
-    #expect(fxYellowPixels(fullBitmap, rect: fxRankColumn) == 0 && fxYellowPixels(emptyBitmap, rect: fxRankColumn) == 0, "노란 상자 — Picker/Menu 가 섞였다")
-    #expect(fxMaxChannelDifference(fullBitmap, emptyBitmap, rect: fxRankColumn) > 60, "5행과 0행의 순위 열이 같다 — 행이 안 그려진다")
-    let rowTops = fxBoxTops(fullBitmap, rect: fxRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500)
-    #expect(rowTops.count == 5, "실서버 5행인데 행 상자가 \(rowTops.count)장이다(윗변 \(rowTops))")
-    #expect(fxBoxTops(emptyBitmap, rect: fxRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500).isEmpty, "빈 표에 행 상자가 있다")
-    #expect(fxMaxChannelDifference(fullBitmap, emptyBitmap, rect: fxUsersColumn) <= 2 && fxMaxChannelDifference(fullBitmap, emptyBitmap, rect: fxLobbySideColumn) <= 2,
-            "순위 열이 상대 목록·오른쪽 열을 흔들었다")
+    let whole = { (b: NSBitmapImageRep) in CGRect(x: 0, y: 0, width: CGFloat(b.pixelsWide) / 2, height: CGFloat(b.pixelsHigh) / 2) }
+    #expect(fxYellowPixels(fullBitmap, rect: whole(fullBitmap)) == 0 && fxYellowPixels(emptyBitmap, rect: whole(emptyBitmap)) == 0,
+            "노란 상자 — Picker/Menu 가 섞였다")
+    // 칸 높이 = 머리 46 + N×56 + 줄 사이 선 (N−1). 실서버 5행이면 5행이 서고, 빈 표는 행 없이 문구 한 줄이다.
+    let fiveRows = 46 + 5 * Int(DuelLobbyLayout.rankRowHeight) + 4
+    #expect(fullBitmap.pixelsHigh == fiveRows * 2, "실서버 5행인데 순위 칸이 \(fullBitmap.pixelsHigh / 2)pt 다(기대 \(fiveRows))")
+    #expect(emptyBitmap.pixelsHigh < 46 * 2 + Int(DuelLobbyLayout.rankRowHeight) * 2 + 20, "빈 표에 행이 있다")
+    // 대기창 전체: 순위 칸은 오른쪽 칸 안에서만 바뀐다 — 왼쪽 칸(나)은 순위 유무와 무관하게 같다.
+    let fullPanel = try fxBitmap(fxPanel(full))
+    let emptyPanel = try fxBitmap(fxPanel(empty))
+    #expect(fxMaxChannelDifference(fullPanel, emptyPanel, rect: fxLobbyLeft) <= 2, "순위 칸이 왼쪽 칸을 흔들었다")
 }
 
 @MainActor

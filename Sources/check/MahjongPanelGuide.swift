@@ -67,7 +67,9 @@ extension MahjongText {
     static func guidePage(_ page: Int, of count: Int) -> String { "\(page + 1)/\(count)" }
 }
 
-/// 안내 카드 한 장(덮개 가운데). 장 번호는 덮개 값(`MahjongOverlay.firstTime(page:launch:)`)이 쥔다 — 렌더 시험이 장마다 굽는다.
+/// 안내 카드 한 장. 장 번호는 덮개 값(`MahjongOverlay.firstTime(page:launch:)`)이 쥔다 — 렌더 시험이 장마다 굽는다.
+/// 0.4.7(인계 §12 M7): 크기 640×400 은 그대로 · 색 · 단추만 대기창 부품으로(초록 테 · 주황 제목 → 라벤더 · 글 2). 대기창에서는 머리
+/// 아래로 내려오는 시트(`attached` — 아래 모서리만 둥글게), 판 화면 [규칙]에서 다시 열면 가운데 카드.
 struct MahjongFirstTimeGuideSheet: View {
     static let size = CGSize(width: 640, height: 400)
 
@@ -75,53 +77,70 @@ struct MahjongFirstTimeGuideSheet: View {
     let launch: MahjongPracticeLaunch?
     let onPage: (Int) -> Void
     let onFinish: () -> Void
+    var attached = true
 
     var body: some View {
         let pages = MahjongFirstTimeGuide.pages
         let index = max(0, min(pages.count - 1, page))
         let current = pages[index]
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                MahjongChip(text: MahjongText.firstTimeTitle, tint: CheckTheme.working, filled: true)
+                Text(MahjongText.firstTimeTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DuelLobbyTheme.accent)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(Capsule().fill(DuelLobbyTheme.accentTint))
                 Text(MahjongText.guidePage(index, of: pages.count))
-                    .font(.callout.weight(.semibold).monospacedDigit()).foregroundStyle(CheckTheme.secondaryText)
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(DuelLobbyTheme.label3Text)
                 Spacer()
-                MahjongCapsuleButton(title: MahjongText.guideSkip, tint: CheckTheme.secondaryText, filled: false, height: 28,
-                                     action: onFinish)
-                    .frame(width: 90)
+                DuelLobbyButton(title: MahjongText.guideSkip, kind: .secondary, action: onFinish)
             }
-            Text(current.title).font(.title2.weight(.heavy)).foregroundStyle(CheckTheme.pending)
-            Text(current.detail).font(.body).foregroundStyle(CheckTheme.primaryText)
+            Text(current.title)
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(DuelLobbyTheme.accent)
+            Text(current.detail)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(DuelLobbyTheme.label2)
                 .fixedSize(horizontal: false, vertical: true)
             example(current.example)
                 .frame(maxWidth: .infinity, minHeight: 60)
             Spacer(minLength: 0)
-            HStack(spacing: 6) {
-                ForEach(0..<pages.count, id: \.self) { dot in
-                    Capsule().fill(dot == index ? CheckTheme.accent : CheckTheme.border)
-                        .frame(width: dot == index ? 22 : 8, height: 8)
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    ForEach(0..<pages.count, id: \.self) { dot in
+                        Capsule().fill(dot == index ? DuelLobbyTheme.accent : DuelLobbyTheme.highlight)
+                            .frame(width: dot == index ? 22 : 8, height: 8)
+                    }
                 }
                 Spacer()
                 if index > 0 {
-                    MahjongCapsuleButton(title: MahjongText.guidePrevious, tint: CheckTheme.secondaryText, filled: false) {
+                    DuelLobbyButton(title: MahjongText.guidePrevious, kind: .secondary, height: DuelLobbyLayout.largeButtonHeight) {
                         onPage(index - 1)
                     }
-                    .frame(width: 100)
                 }
                 if let next = MahjongFirstTimeGuide.next(after: index) {
-                    MahjongCapsuleButton(title: MahjongText.guideNext, tint: CheckTheme.accent) { onPage(next) }
-                        .frame(width: 120)
+                    DuelLobbyButton(title: MahjongText.guideNext, kind: .primary, height: DuelLobbyLayout.largeButtonHeight) {
+                        onPage(next)
+                    }
                 } else {
-                    MahjongCapsuleButton(title: launch == nil ? MahjongText.guideDone : MahjongText.guideStartPractice,
-                                         tint: CheckTheme.working, action: onFinish)
-                        .frame(width: 120)
+                    DuelLobbyButton(title: launch == nil ? MahjongText.guideDone : MahjongText.guideStartPractice, kind: .primary,
+                                    height: DuelLobbyLayout.largeButtonHeight, action: onFinish)
                 }
             }
         }
         .padding(24)
         .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 18).fill(CheckTheme.panelElevated))
-        .overlay(RoundedRectangle(cornerRadius: 18).stroke(CheckTheme.working.opacity(0.6), lineWidth: 2))
+        .background(shape.fill(DuelLobbyTheme.menu).shadow(color: .black.opacity(0.5), radius: 17, y: 12))
+        .overlay(shape.stroke(Color.white.opacity(0.10), lineWidth: 1))
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        let top: CGFloat = attached ? 0 : 20
+        return UnevenRoundedRectangle(topLeadingRadius: top, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: top,
+                                      style: .continuous)
     }
 
     @ViewBuilder

@@ -6,6 +6,7 @@ import Testing
 @testable import CheckCore
 
 // v0.3.27 1:1 오목 **화면** 렌더 — 로비 · 대국(흑 차례 X) · 결과 · 규칙 보기 · 팝오버 배너 · 미니게임 헤더 입구.
+// 맥 0.4.7 — 로비는 1:1 대기창 공용 틀(820×600 · 두 칸)이다. 로비 단언은 새 모양의 같은 뜻으로 고쳤다(칸 자리는 `DuelLobbyLayout`).
 //
 // 전부 ImageRenderer(scale 2)로 그리고 `CHECK_SNAPSHOT_DIR/gomoku/` 에 PNG 를 남긴다 — 사람이 직접 열어 본다
 // (디자인 작업에서 초록 테스트는 아무것도 증명하지 않는다). 모든 장에서 **노란 상자(255,204,0) 픽셀 0** 을 단언한다:
@@ -144,7 +145,8 @@ private var gpBoardOrigin: CGPoint {
 @MainActor
 @Test
 func gomokuLobbyRendersWithoutYellowBoxes() throws {
-    let size = GomokuWindowLayout.contentSize
+    // 0.4.7 — 로비는 대기창 820×600(판 1240×700 은 판 단계 크기다).
+    let size = DuelLobbyLayout.contentSize
     for (name, outgoing) in [("lobby", false), ("lobby-outgoing", true)] {
         let bitmap = try gpBitmap(gpPanel(gpLobbyStore(outgoing: outgoing)))
         gpSave(bitmap, name: name)
@@ -153,16 +155,15 @@ func gomokuLobbyRendersWithoutYellowBoxes() throws {
         #expect(gpYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다 — Picker/Menu/TextField 가 섞였다")
     }
 
-    // 상대가 많아도 목록 카드가 608pt 본문을 넘지 않는다(2026-09-16 실측 결함: 10명에서 카드가 창 아래로 뚫고 나갔다).
-    // 창 아래 여백 띠(마지막 20pt 중 안쪽 16pt)는 사람이 2명이든 10명이든 **한 픽셀도 달라지지 않아야** 한다.
+    // 상대가 많아도 목록이 창을 키우거나 다른 칸을 밀지 않는다(2026-09-16 실측 결함: 10명에서 카드가 창 아래로 뚫고 나갔다).
+    // 0.4.7 — 칸마다 따로 스크롤하므로 사람 수가 바꾸는 것은 **오른쪽 칸**뿐이고, 창 크기와 왼쪽 칸(나)은 한 픽셀도 그대로다.
     let crowded = try gpBitmap(gpPanel(gpLobbyStore(outgoing: false)))
     let sparse = gpLobbyStore(outgoing: false)
     sparse.users = Array(sparse.users.prefix(2))
     let few = try gpBitmap(gpPanel(sparse))
-    let band = CGRect(x: 0, y: size.height - GomokuWindowLayout.contentPadding + 2,
-                      width: size.width, height: GomokuWindowLayout.contentPadding - 4)
-    #expect(gpMaxChannelDifference(crowded, few, rect: band) <= 2,
-            "상대가 많을 때 목록 카드가 본문 아래 여백까지 자란다 — 창 밖으로 잘린다")
+    #expect(crowded.pixelsWide == few.pixelsWide && crowded.pixelsHigh == few.pixelsHigh, "사람 수가 창 크기를 바꿨다")
+    #expect(gpMaxChannelDifference(crowded, few, rect: gpLobbyLeftColumn) <= 2, "상대 목록이 왼쪽 칸(나)을 흔들었다")
+    #expect(gpMaxChannelDifference(crowded, few, rect: gpLobbyRightColumn) > 60, "사람 수가 달라도 상대 칸이 그대로다")
 }
 
 /// 상대 목록 조회가 실패하면 빈 목록을 "대결할 사람이 없어요"로 말하지 않는다 — 연결 안내와 [다시 불러오기].
@@ -190,10 +191,8 @@ func lobbyLoadFailureShowsConnectionHelpInsteadOfAnEmptyList() throws {
     for (name, bitmap) in [("failedEmpty", failedEmpty), ("failedList", failedList), ("emptyLoaded", emptyLoaded), ("loading", loading)] {
         #expect(gpYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다")
     }
-    // 목록 카드 안(왼쪽 540pt 열)에서 실패 화면이 '상대 없음'·'불러오는 중'과 다르게 그려진다.
-    let list = CGRect(x: GomokuWindowLayout.contentPadding,
-                      y: GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing,
-                      width: GomokuWindowLayout.lobbyListWidth, height: GomokuWindowLayout.bodyHeight)
+    // 상대 고르기 카드(0.4.7 — 오른쪽 칸)에서 실패 화면이 '상대 없음'·'불러오는 중'과 다르게 그려진다.
+    let list = gpLobbyRightColumn
     #expect(gpMaxChannelDifference(failedEmpty, emptyLoaded, rect: list) > 60, "조회 실패가 '대결할 사람이 없어요'와 똑같이 보인다")
     #expect(gpMaxChannelDifference(loading, emptyLoaded, rect: list) > 60, "불러오는 중이 '대결할 사람이 없어요'와 똑같이 보인다")
     #expect(gpMaxChannelDifference(failedList, okList, rect: list) > 60, "목록이 있을 때 조회 실패 안내가 안 보인다")
@@ -415,88 +414,65 @@ func chatLogSticksToTheNewestMessageInBothBranches() throws {
     #expect(column.contains("overlay(alignment: .bottom)"), "스냅샷 갈래가 아래(최신)를 기준으로 그리지 않는다")
 }
 
-/// 로비 오른쪽 **위** 칸: "지금 대결 중". v0.3.29 부터 **자르지 않고 스크롤한다** —
-/// 옛 상한(`maxCards = 6`)과 "외 N건" 줄은 없앴다(사용자 요구).
+/// 로비 "지금 대결 중" — v0.3.29 부터 **자르지 않고 스크롤한다**(옛 상한 `maxCards = 6` 과 "외 N건" 줄은 없앴다 · 사용자 요구).
 ///
-/// 스냅샷은 클립 갈래를 타므로(ImageRenderer 는 ScrollView 안을 못 그린다) **칸에 들어가는 만큼만** 보인다.
-/// 그래서 "12건과 20건이 한 픽셀도 다르지 않다"가 곧 '접은 것이 아니라 잘랐다'의 증거다 — 상한으로
-/// 접는 화면이었다면 그 자리에 '외 6건'과 '외 14건'이라는 **서로 다른 글자**가 섰을 것이다.
+/// 0.4.7 — '지금 대결 중'은 오른쪽 칸(상대)의 한 칸(줄 64)이고 칸 전체가 따로 스크롤한다. 칸 하나만 그려 높이를 재면
+/// N 판 = 머리 46(위 18 · 글 20 · 아래 8) + N×64 + 줄 사이 선 (N−1) 이 **정확히** 선다 — 상한으로 접거나 자르면 20판이 그보다 짧다.
 @MainActor
 @Test
 func lobbyRightColumnScrollsLiveMatchesInsteadOfTruncating() throws {
-    let quiet = gpLobbyStore(outgoing: false)
-    let busy = gpLobbyStore(outgoing: false)
-    busy.liveMatches = gpLiveMatches(3)
-    let crowded = gpLobbyStore(outgoing: false)
-    crowded.liveMatches = gpLiveMatches(9)
-    let many = gpLobbyStore(outgoing: false)
-    many.liveMatches = gpLiveMatches(12)
-    let tooMany = gpLobbyStore(outgoing: false)
-    tooMany.liveMatches = gpLiveMatches(20)
+    func section(_ count: Int) throws -> NSBitmapImageRep {
+        let store = gpLobbyStore(outgoing: false)
+        store.liveMatches = gpLiveMatches(count)
+        return try gpBitmap(GomokuLiveSection(store: store)
+            .frame(width: DuelLobbyLayout.columnWidth)
+            .background(DuelLobbyTheme.background)
+            .foregroundStyle(DuelLobbyTheme.label)
+            .environment(\.colorScheme, .dark))
+    }
+    for count in [1, 3, 12, 20] {
+        let bitmap = try section(count)
+        if count == 3 { gpSave(bitmap, name: "lobby-live-matches") }
+        #expect(gpYellowPixels(bitmap) == 0, "\(count)판 칸에 노란 상자가 있다")
+        let expected = 46 + count * Int(DuelLobbyLayout.watchRowHeight) + (count - 1)
+        #expect(bitmap.pixelsHigh == expected * 2,
+                "\(count)판인데 칸이 \(bitmap.pixelsHigh / 2)pt 다(기대 \(expected)) — 줄을 자르거나 접는다")
+    }
 
+    // 로비 전체: 대결이 있으면 오른쪽 칸이 바뀌고, 왼쪽 칸(나)은 대결 수와 무관하게 그대로다(두 칸이 서로의 자리를 침범하지 않는다).
+    let quiet = gpLobbyStore(outgoing: false)
+    quiet.users = Array(quiet.users.prefix(2))
+    let busy = gpLobbyStore(outgoing: false)
+    busy.users = quiet.users
+    busy.liveMatches = gpLiveMatches(3)
+    let tooMany = gpLobbyStore(outgoing: false)
+    tooMany.users = quiet.users
+    tooMany.liveMatches = gpLiveMatches(20)
     let quietBitmap = try gpBitmap(gpPanel(quiet))
     let busyBitmap = try gpBitmap(gpPanel(busy))
-    let crowdedBitmap = try gpBitmap(gpPanel(crowded))
-    let manyBitmap = try gpBitmap(gpPanel(many))
     let tooManyBitmap = try gpBitmap(gpPanel(tooMany))
-    gpSave(busyBitmap, name: "lobby-live-matches")
-    gpSave(crowdedBitmap, name: "lobby-live-matches-crowded")
-    gpSave(manyBitmap, name: "lobby-live-matches-many")
-    for (name, bitmap) in [("3건", busyBitmap), ("9건", crowdedBitmap), ("12건", manyBitmap), ("20건", tooManyBitmap)] {
-        #expect(gpYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다")
-    }
-    #expect(gpMaxChannelDifference(quietBitmap, busyBitmap, rect: gpLobbySideColumn) > 60,
-            "'지금 대결 중' 카드가 안 그려졌다")
-    // 상대 목록은 오른쪽 열이 차도 그대로다(두 열이 서로의 자리를 침범하지 않는다).
-    #expect(gpMaxChannelDifference(quietBitmap, busyBitmap, rect: gpLobbyListColumn) <= 2,
-            "대결 중 목록이 상대 목록을 흔들었다")
+    gpSave(tooManyBitmap, name: "lobby-live-matches-many")
+    #expect(gpYellowPixels(busyBitmap) == 0 && gpYellowPixels(tooManyBitmap) == 0)
+    #expect(gpMaxChannelDifference(quietBitmap, busyBitmap, rect: gpLobbyRightColumn) > 60, "'지금 대결 중' 칸이 안 그려졌다")
+    #expect(gpMaxChannelDifference(quietBitmap, busyBitmap, rect: gpLobbyLeftColumn) <= 2, "대결 중 목록이 왼쪽 칸을 흔들었다")
+    #expect(tooManyBitmap.pixelsHigh == busyBitmap.pixelsHigh, "대결이 많으면 창이 자란다 — 칸 안에서 스크롤해야 한다")
 
-    // --- 자르지 않는다: **보이는 카드를 직접 센다** ---
-    // 여백 띠 단언만으로는 아무것도 증명되지 않는다(옛 시험의 교훈: `prefix(maxCards)` 를 지워도 초록이었다).
-    let three = gpBoxTops(busyBitmap, rect: gpLobbySideColumn, height: gpLiveCardHeight)
-    let twelve = gpBoxTops(manyBitmap, rect: gpLobbySideColumn, height: gpLiveCardHeight)
-    let twenty = gpBoxTops(tooManyBitmap, rect: gpLobbySideColumn, height: gpLiveCardHeight)
-    #expect(three.count == 3, "3건인데 카드가 \(three.count)장이다(윗변 \(three))")
-    #expect(twelve.count > 3,
-            "12건인데 카드가 \(twelve.count)장뿐이다 — 칸이 남는데 옛 상한이 아직 자른다(윗변 \(twelve))")
-    #expect(twelve == twenty,
-            "20건과 12건이 다르게 보인다 — 칸 안에서 잘리는 것이 아니라 건수를 세어 접고 있다 \(twelve) vs \(twenty)")
-
-    // 옛 "외 N건" 줄이 사라졌다 — 마지막 카드 **아래**가 12건과 20건에서 한 픽셀도 다르지 않다.
-    let lastBottom = try #require(twelve.last) + gpLiveCardHeight
-    let moreLine = CGRect(x: gpLobbySideColumn.minX, y: CGFloat(lastBottom) + 2,
-                          width: gpLobbySideColumn.width, height: 20)
-    #expect(gpMaxChannelDifference(manyBitmap, tooManyBitmap, rect: moreLine) <= 2,
-            "마지막 카드 아래에서 12건과 20건이 다르다 — '외 N건' 같은 글자가 아직 남아 있다")
-
-    // 창 아래 여백 띠는 몇 건이든 한 픽셀도 달라지지 않는다(칸 밖으로 안 자란다).
-    let size = GomokuWindowLayout.contentSize
-    let band = CGRect(x: 0, y: size.height - GomokuWindowLayout.contentPadding + 2,
-                      width: size.width, height: GomokuWindowLayout.contentPadding - 4)
-    for (name, bitmap) in [("9건", crowdedBitmap), ("12건", manyBitmap), ("20건", tooManyBitmap)] {
-        #expect(gpMaxChannelDifference(busyBitmap, bitmap, rect: band) <= 2,
-                "\(name)에서 '지금 대결 중'이 창 아래 여백까지 자란다 — 창 밖으로 잘린다")
-    }
-
-    // 소스 계약 — 상한·접기가 정말 없어졌고, 스크롤 두 갈래가 서 있다.
+    // 소스 계약 — 상한·접기가 정말 없고, 칸 스크롤은 공용 틀의 두 갈래(앱 ScrollView · 스냅샷 클립)를 탄다.
     let panel = gpStripped(try gpSource("GomokuPanel.swift"))
-    let column = try #require(gpRegion(panel, from: "private struct GomokuLiveMatchColumn: View {",
-                                       to: "private struct GomokuLiveMatchCard: View {"))
-    #expect(!column.contains("maxCards"), "'지금 대결 중'이 아직 상한으로 자른다")
+    let column = try #require(gpRegion(panel, from: "struct GomokuLiveSection: View {", to: "private struct GomokuLiveRow: View {"))
+    #expect(!column.contains("maxCards") && !column.contains("prefix("), "'지금 대결 중'이 아직 상한으로 자른다")
     #expect(!column.contains("GomokuText.more("), "'지금 대결 중'이 아직 '외 N건'으로 접는다")
-    #expect(column.contains("ScrollView"), "앱 갈래에 스크롤이 없다 — 넘치는 대결을 볼 길이 아예 없다")
-    #expect(column.contains("clipsOverflowInsteadOfScroll"),
-            "스냅샷 갈래가 없다 — ImageRenderer 는 ScrollView 안을 못 그려 이 칸에서 눈이 먼다")
-    #expect(column.contains("minHeight: 0"), "minHeight 0 이 없다 — 카드가 608pt 본문을 뚫는다")
+    #expect(column.contains("ForEach(Array(store.liveMatches.enumerated())"), "'지금 대결 중'이 서버 목록을 그대로 다 그리지 않는다")
+    let root = try #require(gpRegion(panel, from: "struct GomokuPanel: View {", to: "private struct GomokuHeader: View {"))
+    #expect(root.contains("scrolls: !clipsOverflowInsteadOfScroll"),
+            "대기창이 앱에서 칸 스크롤을 안 켠다(또는 스냅샷 클립 갈래가 없다) — 넘치는 대결을 볼 길이 없다")
 }
 
-/// 로비의 판돈 카드는 없다(v0.3.29) — 상대 목록 · (0.3.41 부터 순위) · 오른쪽 400.
+/// 로비의 판돈 카드는 없다(v0.3.29) — 판돈은 [도전] 뒤에만 고른다.
 ///
-/// 두 가지를 픽셀로 잰다. ① 상대 행의 [도전] 버튼이 **상대 목록 열(420)** 의 오른쪽 끝까지 간다(실측 412pt = 20 + 420 − 카드 여백 16 −
-/// 행 여백 12) — 옛 540pt 열이었다면 x 530 언저리, v0.3.29~30 의 780 열이었다면 771.5 에서 멈춘다. 0.3.41 에 왼쪽 780 블록이
-/// [상대 420 | 순위 340] 으로 갈려 재기준했다(C23). **상대 열에서만** 잰다: 순위 행의 이니셜 아바타 팔레트가 푸른 픽셀로 잡혀
-/// 상자를 순위 열까지 부풀린다. ② 오른쪽 열 **맨 위**가 "지금 대결 중"이다 — 대결 건수를 바꾸면 그 자리 픽셀이 바뀐다
-/// (옛 화면에서 그 자리는 판돈 카드라 꿈쩍도 안 했다).
+/// 0.4.7 — 로비는 두 칸(왼쪽 나 · 오른쪽 상대, 칸 383)이다. 두 가지를 잰다. ① 상대 줄의 [도전](라벤더 틴트 글)이 **오른쪽 칸 안**
+/// 오른쪽 끝(줄 오른쪽 여백 16)에서 끝난다 — 칸 폭을 다 쓰고 칸 밖으로 안 넘친다. ② 판돈 칸 부품은 로비 칸에 없고 **판돈 시트에만**
+/// 있다(소스).
 @MainActor
 @Test
 func lobbyIsTwoColumnsAndTheStakeCardIsGone() throws {
@@ -504,52 +480,40 @@ func lobbyIsTwoColumnsAndTheStakeCardIsGone() throws {
     store.liveMatches = gpLiveMatches(3)
     let bitmap = try gpBitmap(gpPanel(store))
     gpSave(bitmap, name: "lobby-two-columns")
-    #expect(gpYellowPixels(bitmap) == 0, "두 열 로비에 노란 상자가 있다")
+    #expect(gpYellowPixels(bitmap) == 0, "두 칸 로비에 노란 상자가 있다")
 
-    // ① [도전] 버튼(채운 accent)이 상대 목록 열 오른쪽 끝까지 간다.
-    let challenge = gpAccentBounds(bitmap, rect: gpLobbyUsersColumn)
-    #expect(challenge.count > 1000, "상대 목록에 [도전] 버튼이 안 보인다")
-    #expect(challenge.box.maxX > GomokuWindowLayout.lobbyUsersWidth - 60,
-            "[도전] 버튼이 x \(challenge.box.maxX)pt 에서 끝난다 — 상대 목록이 \(Int(GomokuWindowLayout.lobbyUsersWidth))pt 폭을 안 쓴다")
-    #expect(challenge.box.maxX < gpLobbyUsersColumn.maxX, "[도전] 버튼이 상대 목록 열 밖으로 넘친다")
+    // ① [도전] 틴트 단추(라벤더 글)가 오른쪽 칸 오른쪽 끝까지 간다.
+    let challenge = gpAccentBounds(bitmap, rect: gpLobbyRightColumn)
+    #expect(challenge.count > 100, "상대 칸에 [도전] 단추가 안 보인다")
+    #expect(challenge.box.maxX > gpLobbyRightColumn.maxX - 40,
+            "[도전] 단추가 x \(challenge.box.maxX)pt 에서 끝난다 — 상대 칸이 \(Int(DuelLobbyLayout.columnWidth))pt 폭을 안 쓴다")
+    #expect(challenge.box.maxX < gpLobbyRightColumn.maxX, "[도전] 단추가 상대 칸 밖으로 넘친다")
 
-    // ② 오른쪽 열 맨 위가 '지금 대결 중'이다(그 자리가 대결 건수에 반응한다).
-    let noneBitmap = try gpBitmap(gpPanel(gpLobbyStore(outgoing: false)))
-    let topBand = CGRect(x: gpLobbySideColumn.minX, y: gpLobbySideColumn.minY + 28,
-                         width: gpLobbySideColumn.width, height: 60)
-    #expect(gpMaxChannelDifference(noneBitmap, bitmap, rect: topBand) > 60,
-            "오른쪽 열 맨 위가 대결 건수에 반응하지 않는다 — 그 자리가 아직 판돈 카드다")
-
-    // 소스 계약 — 판돈 버튼은 로비 열에서 사라지고 **판돈 창에만** 있다.
+    // ② 소스 계약 — 판돈 칸은 로비 칸에서 사라지고 **판돈 시트에만** 있다. 로비는 공용 틀 하나이고 세 번째 열(채팅 폭)이 없다.
     let panel = gpStripped(try gpSource("GomokuPanel.swift"))
-    let side = try #require(gpRegion(panel, from: "private struct GomokuLobbySide: View {",
-                                     to: "private struct GomokuOutgoingLine: View {"))
-    #expect(!side.contains("GomokuStakeButton("), "로비 오른쪽 열에 아직 판돈 카드가 있다")
-    let prompt = try #require(gpRegion(panel, from: "private struct GomokuStakePrompt: View {",
-                                       to: "struct GomokuInviteBanner: View {"))
-    #expect(prompt.contains("GomokuStakeButton("), "판돈 창에 판돈 버튼이 없다")
-    // 로비는 두 열이라 세 번째 열(채팅 폭)을 그리지 않는다.
-    let lobby = try #require(gpRegion(panel, from: "private var lobby: some View {", to: "private func playing("))
-    #expect(!lobby.contains("chatWidth"), "로비가 아직 세 번째 열(chatWidth)을 그린다")
+    let lobby = try #require(gpRegion(panel, from: "private struct GomokuLobby: View {", to: "enum GomokuLobbyNotice {"))
+    #expect(lobby.contains("DuelLobbyFrame("), "로비가 공용 대기창 틀을 안 쓴다")
+    #expect(!lobby.contains("DuelStakePicker(") && !lobby.contains("DuelStakeSheet("), "로비 칸에 아직 판돈 칸이 있다")
+    let sheet = try #require(gpRegion(panel, from: "private struct GomokuStakeSheet: View {", to: "private struct GomokuRulesSheet: View {"))
+    #expect(sheet.contains("DuelStakeSheet("), "판돈 시트에 판돈 칸이 없다")
+    let root = try #require(gpRegion(panel, from: "struct GomokuPanel: View {", to: "private struct GomokuHeader: View {"))
+    #expect(!root.contains("chatWidth"), "로비가 아직 세 번째 열(chatWidth)을 그린다")
 }
 
-/// 판돈 창: [도전]을 누르면 화면 **가운데**에 뜨고, 뒤가 어두워지고, 판돈 버튼 **셋**이 각자 자리에 선다.
+/// 판돈 시트(0.4.7 — 옛 가운데 작은 창 자리): [도전]을 누르면 창 머리 **바로 아래**로 '<이름>님에게 신청' 시트가 내려오고
+/// 뒤(두 칸)는 흐려진다. 판돈 칸 셋(3 · 5 · 10)이 각자 자리에 있다 — 하나를 고르면 그 칸만 라벤더로 찬다.
 ///
-/// 버튼 셋을 세는 법: 고른 판돈만 accent 로 꽉 차고 나머지는 테두리뿐이다. 그래서 버튼 줄을 셋으로 쪼개면
-/// **고른 칸에만** 잉크가 있다 — 3·5·10 을 차례로 골라 잉크가 왼쪽→가운데→오른쪽으로 옮겨 가면 세 자리가
-/// 모두 실재한다는 뜻이다(버튼 하나를 지우면 나머지가 넓어져 칸이 어긋난다).
-///
-/// v0.3.30: 창은 **아무것도 안 골라진 채** 열리고(지난번 판돈 `store.selectedStake` 로 강조하지 않는다),
-/// 맨 아래 버튼이 미선택이면 [취소](테두리), 고르면 같은 자리에서 [N 걸고 도전하기](채운 accent)로 바뀐다.
+/// v0.3.30 그대로: 시트는 **아무것도 안 골라진 채** 열리고(지난번 판돈 `store.selectedStake` 로 강조하지 않는다),
+/// 확인 단추는 고르기 전엔 꺼진 '[도전]', 고르면 같은 자리에서 채운 '[N 걸고 도전하기]'다(시트는 [취소]가 늘 옆에 있다).
 @MainActor
 @Test
 func stakePromptDimsTheLobbyAndDrawsThreeStakeButtons() throws {
-    let card = CGRect(x: (GomokuWindowLayout.contentSize.width - GomokuWindowLayout.stakePromptWidth) / 2, y: 0,
-                      width: GomokuWindowLayout.stakePromptWidth, height: GomokuWindowLayout.contentSize.height)
+    let sheet = CGRect(x: (DuelLobbyLayout.contentSize.width - DuelLobbyLayout.sheetWidth) / 2, y: DuelLobbyLayout.headerHeight,
+                       width: DuelLobbyLayout.sheetWidth, height: 320)
     func lobbyStore(balance: Int?) -> GomokuStore {
         let store = gpLobbyStore(outgoing: false)
         store.liveMatches = gpLiveMatches(3)
-        // 지난번에 10 을 걸었다 — 새 창이 이 값을 강조하면 v0.3.29 의 "열자마자 골라져 있음"이 되살아난 것이다.
+        // 지난번에 10 을 걸었다 — 새 시트가 이 값을 강조하면 v0.3.29 의 "열자마자 골라져 있음"이 되살아난 것이다.
         store.selectedStake = .ten
         store.rubyBalance = balance
         return store
@@ -559,97 +523,103 @@ func stakePromptDimsTheLobbyAndDrawsThreeStakeButtons() throws {
                                  clipsOverflowInsteadOfScroll: true, previewStakeTarget: gpMinsu,
                                  previewStakeSelection: selection))
     }
-    /// 판돈 버튼 줄(창 위 y 319~363 에 선다 — 2026-09-16 실측)을 셋으로 쪼갠 각 칸의 accent 잉크.
-    func thirds(_ bitmap: NSBitmapImageRep) -> [Int] {
-        let row = CGRect(x: card.minX + 20, y: 340, width: card.width - 40, height: 8)
+    /// 판돈 칸 줄(시트 안 · 제목 · 부제 아래 높이 44)을 셋으로 쪼갠 각 칸이 **기준 그림과 얼마나 다른가**(채널 최대 차).
+    /// 칸마다 루비 그림(분홍 · 보라)이 있어 라벤더 잉크로는 못 가른다 — 골라진 칸만 면(밝은 알약)과 글 색이 바뀐다.
+    func thirds(_ bitmap: NSBitmapImageRep, against base: NSBitmapImageRep) -> [Int] {
+        let row = CGRect(x: sheet.minX + 21, y: gpStakeRowY, width: sheet.width - 42, height: 30)
         let third = row.width / 3
         return (0..<3).map { index in
-            gpAccentBounds(bitmap, rect: CGRect(x: row.minX + third * CGFloat(index), y: row.minY,
-                                                width: third, height: row.height)).count
+            gpMaxChannelDifference(bitmap, base, rect: CGRect(x: row.minX + third * CGFloat(index) + 2, y: row.minY,
+                                                              width: third - 4, height: row.height))
         }
     }
-    /// 맨 아래 버튼 띠(판돈 줄 아래 · 카드 안). 채운 [도전하기]는 이 띠를 accent 로 거의 다 칠하고,
-    /// 테두리뿐인 [취소]는 획과 글자만 칠한다(실측: 미선택 수천 px · 선택 수만 px).
-    let bottomBand = CGRect(x: card.minX + 20, y: 395, width: card.width - 40, height: 60)
 
     let closed = try gpBitmap(gpPanel(lobbyStore(balance: 42)))
     let open = try promptBitmap(selection: nil, balance: 42)
     gpSave(open, name: "lobby-stake-prompt")
-    #expect(gpYellowPixels(open) == 0, "판돈 창에 노란 상자가 있다 — Menu/Picker 가 섞였다")
+    #expect(gpYellowPixels(open) == 0, "판돈 시트에 노란 상자가 있다 — Menu/Picker 가 섞였다")
 
-    // ① 뒤가 어두워진다 — 창에서 먼 상대 목록 구석까지 덮개가 깔린다(실측 (50,52,66) → (19,20,25)).
-    let corner = gpPixel(closed, x: 40, y: 600), dimmed = gpPixel(open, x: 40, y: 600)
-    #expect(dimmed.0 < corner.0 - 15 && dimmed.1 < corner.1 - 15 && dimmed.2 < corner.2 - 15,
-            "판돈 창을 열었는데 뒤가 안 어두워졌다 \(corner) → \(dimmed)")
-    #expect(gpMaxChannelDifference(closed, open, rect: gpLobbyListColumn) > 60, "덮개가 상대 목록을 안 덮는다")
+    // ① 머리는 그대로 · 뒤가 어두워진다 — 시트 밖 왼쪽 칸 아래 구석까지 덮개가 깔린다.
+    // 시트 그림자(아래로 12 · 반경 17)가 머리 아래 끝 몇 pt 에 스민다 — 머리의 글 · 단추 자리(위 44pt)만 잰다.
+    let header = CGRect(x: 0, y: 0, width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.headerHeight - 8)
+    #expect(gpMaxChannelDifference(closed, open, rect: header) <= 6, "판돈 시트가 창 머리를 가렸다")
+    let corner = gpPixel(closed, x: 40, y: 560), dimmed = gpPixel(open, x: 40, y: 560)
+    #expect(dimmed.0 + dimmed.1 + dimmed.2 < corner.0 + corner.1 + corner.2 - 15,
+            "판돈 시트를 열었는데 뒤가 안 어두워졌다 \(corner) → \(dimmed)")
+    #expect(gpMaxChannelDifference(closed, open, rect: gpLobbyRightColumn) > 60, "시트 · 덮개가 상대 칸을 안 덮는다")
 
-    // ② 처음 열면 **아무것도 안 골라져 있다** — 지난번 판돈(10)이 가게에 남아 있어도 세 칸 모두 비었다.
-    #expect(thirds(open) == [0, 0, 0], "판돈 창이 이미 골라진 채 열렸다 \(thirds(open))")
-
-    // ③ 판돈 버튼 셋이 각자 자리에 있다.
+    // ②③ 판돈 칸 셋이 각자 자리에 있고, 처음 열면 **아무것도 안 골라져 있다** — 하나를 고른 그림은 처음 그림과 **그 칸에서만** 다르다.
+    //     지난번 판돈(10)이 가게에 남아 처음부터 10 이 골라져 있으면, 3 · 5 를 고른 그림이 셋째 칸에서도 달라져 빨개진다.
     var chosen: [NSBitmapImageRep] = []
     for (index, stake) in [GomokuStake.three, .five, .ten].enumerated() {
         let bitmap = try promptBitmap(selection: stake, balance: 42)
         chosen.append(bitmap)
-        let counts = thirds(bitmap)
-        #expect(counts[index] > 1500, "판돈 \(stake.rawValue)을 골랐는데 \(index + 1)번째 칸이 안 찼다 \(counts)")
+        let counts = thirds(bitmap, against: open)
+        #expect(counts[index] > 30, "판돈 \(stake.rawValue)을 골랐는데 \(index + 1)번째 칸이 안 찼다 \(counts)")
         for other in 0..<3 where other != index {
-            #expect(counts[other] == 0, "판돈 \(stake.rawValue)을 골랐는데 \(other + 1)번째 칸도 찼다 \(counts)")
+            #expect(counts[other] <= 2, "판돈 \(stake.rawValue)을 골랐는데 \(other + 1)번째 칸도 바뀌었다(처음부터 골라져 있었다) \(counts)")
         }
     }
     gpSave(chosen[1], name: "lobby-stake-prompt-chosen")
-    #expect(gpYellowPixels(chosen[1]) == 0, "판돈을 고른 창에 노란 상자가 있다")
+    #expect(gpYellowPixels(chosen[1]) == 0, "판돈을 고른 시트에 노란 상자가 있다")
 
-    // ④ 맨 아래 버튼이 [취소] → [도전하기]로 바뀐다(같은 자리에서 테두리 → 채운 accent).
-    let cancelInk = gpAccentInk(open, rect: bottomBand)
-    let challengeInk = gpAccentInk(chosen[1], rect: bottomBand)
-    #expect(cancelInk < 8_000, "고르기 전인데 맨 아래가 채운 버튼이다(accent \(cancelInk)px) — [취소]가 아니다")
-    #expect(challengeInk > 20_000, "판돈을 골랐는데 맨 아래가 [도전하기](채운 accent)로 안 바뀌었다(\(challengeInk)px)")
-    // 캡션도 고른 판돈을 말한다("판돈을 고르세요" → "판돈 5 · 이기면 +5").
-    let caption = CGRect(x: card.minX + 20, y: 280, width: card.width - 40, height: 24)
-    #expect(gpMaxChannelDifference(open, chosen[1], rect: caption) > 60, "판돈을 골랐는데 캡션이 그대로다")
+    // ④ 확인 단추가 꺼진 [도전] → 채운 [N 걸고 도전하기]로 바뀐다(같은 자리 · 라벤더 채움).
+    let buttons = CGRect(x: sheet.minX, y: gpStakeRowY + 30, width: sheet.width, height: 200)
+    let cancelInk = gpAccentInk(open, rect: buttons)
+    let challengeInk = gpAccentInk(chosen[1], rect: buttons)
+    #expect(cancelInk < 2_000, "고르기 전인데 확인 단추가 채워져 있다(라벤더 \(cancelInk)px) — 누를 수 있어 보인다")
+    #expect(challengeInk > 20_000, "판돈을 골랐는데 확인 단추가 [도전하기](채운 라벤더)로 안 바뀌었다(\(challengeInk)px)")
+    // 요약 줄도 고른 판돈을 말한다("판돈 5 · 이기면 +5").
+    #expect(gpMaxChannelDifference(open, chosen[1], rect: CGRect(x: sheet.minX, y: gpStakeRowY + 30, width: sheet.width, height: 24)) > 60,
+            "판돈을 골랐는데 요약 줄이 안 섰다")
 
-    // ⑤ 루비가 모자란 판돈은 비활성 — **골라 둔 값이어도** 안 찬다(+ 이유 한 줄이 뜬다) · [도전하기]도 흐리다.
+    // ⑤ 루비가 모자란 판돈은 비활성 — **골라 둔 값이어도** 안 찬다(+ 까닭 한 줄이 뜬다) · 확인 단추도 꺼진다.
     let rich = try promptBitmap(selection: .ten, balance: 42)
     let poor = try promptBitmap(selection: .ten, balance: 4)
     gpSave(poor, name: "lobby-stake-prompt-short")
-    #expect(gpYellowPixels(poor) == 0, "모자람 안내가 뜬 판돈 창에 노란 상자가 있다")
-    #expect(thirds(rich)[2] > 1500, "루비가 넉넉한데 판돈 10이 안 골라졌다 \(thirds(rich))")
-    #expect(thirds(poor)[2] == 0, "루비 4개로 판돈 10을 고를 수 있게 그려졌다 \(thirds(poor))")
-    #expect(gpMaxChannelDifference(rich, poor, rect: card) > 60, "모자란 이유 한 줄이 안 뜬다")
-    // 모자람 줄이 한 줄 끼어 버튼 띠가 아래로 밀린다 — 띠를 넉넉히 잡아 흐린 [도전하기]를 잰다.
-    let poorBand = CGRect(x: bottomBand.minX, y: bottomBand.minY, width: bottomBand.width, height: bottomBand.height + 30)
-    #expect(gpAccentInk(poor, rect: poorBand) < 8_000,
-            "루비가 모자란데 [도전하기]가 또렷하다(\(gpAccentInk(poor, rect: poorBand))px) — 누를 수 있어 보인다")
+    #expect(gpYellowPixels(poor) == 0, "모자람 안내가 뜬 판돈 시트에 노란 상자가 있다")
+    let poorOpen = try promptBitmap(selection: nil, balance: 4)
+    #expect(thirds(rich, against: open)[2] > 30, "루비가 넉넉한데 판돈 10이 안 골라졌다 \(thirds(rich, against: open))")
+    #expect(thirds(poor, against: poorOpen)[2] <= 2, "루비 4개로 판돈 10을 고를 수 있게 그려졌다 \(thirds(poor, against: poorOpen))")
+    #expect(gpMaxChannelDifference(rich, poor, rect: sheet) > 60, "모자란 까닭 한 줄이 안 뜬다")
+    #expect(gpAccentInk(poor, rect: buttons) < 2_000,
+            "루비가 모자란데 확인 단추가 또렷하다(\(gpAccentInk(poor, rect: buttons))px) — 누를 수 있어 보인다")
     // 같은 사실은 앱 어디서나 같은 말로 — 상점·신청 거절과 한 출처를 쓴다.
     #expect(GomokuText.stakeShortfall == WorkTimerStore.shortfallNotice(need: nil, have: nil),
-            "판돈 창의 모자람 문구가 앱의 다른 화면과 다른 말을 한다")
+            "판돈 시트의 모자람 문구가 앱의 다른 화면과 다른 말을 한다")
 
-    // 소스 계약 — 판돈 버튼은 **고르기만** 하고, 신청은 [도전하기] 한 곳에서만 나간다. Esc 는 언제나 닫는다.
+    // 소스 계약 — 판돈 칸은 **고르기만** 하고(한 번 더 누르면 해제), 신청은 확인 단추 한 곳에서만 나간다. Esc · ↩ 는 공용 시트
+    // 단추(`DuelLobbySheetActions` — 취소 .cancelAction · 확인 .defaultAction)가 쥔다.
     let panel = gpStripped(try gpSource("GomokuPanel.swift"))
-    let prompt = try #require(gpRegion(panel, from: "private struct GomokuStakePrompt: View {",
-                                       to: "struct GomokuInviteBanner: View {"))
+    let prompt = try #require(gpRegion(panel, from: "private struct GomokuStakeSheet: View {",
+                                       to: "private struct GomokuRulesSheet: View {"))
     #expect(prompt.components(separatedBy: "store.challenge(").count - 1 == 1, "신청이 나가는 자리가 하나가 아니다")
-    let stakeButtons = try #require(gpRegion(prompt, from: "GomokuStakeButton(", to: "if store.offeredStakes.contains"))
-    #expect(!stakeButtons.contains("store.challenge("), "판돈 버튼이 아직 누르자마자 신청한다")
-    #expect(stakeButtons.contains("GomokuStakeSelection.toggled("), "판돈 버튼이 고르기 규칙(한 번 더 누르면 해제)을 안 지난다")
-    #expect(!prompt.contains("isSelected: store.selectedStake"), "판돈 창이 지난번 판돈으로 강조된 채 열린다")
-    #expect(prompt.contains(".keyboardShortcut(.cancelAction)"), "Esc 로 판돈 창이 안 닫힌다")
-    #expect(prompt.contains(".keyboardShortcut(.defaultAction)"), "판돈을 고른 뒤 ↩ 로 신청할 수 없다")
+    let picking = try #require(gpRegion(prompt, from: "selection: Binding(", to: "help:"))
+    #expect(!picking.contains("store.challenge("), "판돈 칸이 아직 누르자마자 신청한다")
+    #expect(picking.contains("GomokuStakeSelection.toggled("), "판돈 칸이 고르기 규칙(한 번 더 누르면 해제)을 안 지난다")
+    #expect(!prompt.contains("store.selectedStake?") && !prompt.contains("initialValue: store.selectedStake"),
+            "판돈 시트가 지난번 판돈으로 강조된 채 열린다")
+    #expect(prompt.contains("DuelStakeSheet("), "판돈 시트가 공용 시트(취소 Esc · 확인 ↩)를 안 쓴다")
+    let kit = gpStripped(try gpSource("DuelLobbySheets.swift"))
+    let actions = try #require(gpRegion(kit, from: "struct DuelLobbySheetActions: View {", to: "struct DuelStakeOption"))
+    #expect(actions.contains(".keyboardShortcut(.cancelAction)"), "Esc 로 판돈 시트가 안 닫힌다")
+    #expect(actions.contains(".keyboardShortcut(.defaultAction)"), "판돈을 고른 뒤 ↩ 로 신청할 수 없다")
 }
 
-/// 받은 신청이 늘수록 오른쪽 열 **아래 칸**이 자라고 **위 칸**이 그만큼 줄어든다 — 그리고 둘은 언제나
-/// 열을 정확히 채운다(`위 + 12 + 아래 = 608`). 받은 신청이 없으면 아래 칸은 한 줄로 접힌다.
+/// 판돈 시트의 판돈 칸 줄 윗변(창 y, pt) — 머리 52 + 시트 안쪽 18 + 제목 · 부제 · 본문 위 간격. 칸 높이 44 의 가운데 30pt 를 잰다.
+private let gpStakeRowY: CGFloat = 128
+
+/// 받은 신청이 없으면 '받은 신청' 칸은 **통째로 없다**(빈 칸 대신 생략 — 인계 §3). 받은 신청이 늘면 왼쪽 칸(나)에만 줄이 붙고,
+/// 보낸 신청은 그 아래 '보낸 신청' 칸 한 줄로 붙는다. 어떤 경우에도 오른쪽 칸(상대)과 창 크기는 한 픽셀도 안 흔들린다.
 ///
-/// 잰 값(2026-09-16, 안내 줄 없는 가게): 0건 → 537+12+59 · 2건 → 350+12+246 · 5건 → 329+12+267 ·
-/// 5건+보낸 신청 → 286+12+310. 아래 칸이 가장 두꺼운 경우(310)도 예산(320) 안이고, 위 칸은 언제나
-/// 최소 높이(220) 위다 — 이 둘이 깨지면 [취소]가 잘려 보낸 신청을 거둘 길이 사라진다.
+/// 옛 시험(0.4.6)은 오른쪽 열의 두 칸(지금 대결 중 · 받은 신청)이 608pt 를 나눠 쓰는 산식을 쟀다 — 0.4.7 은 칸마다 따로 스크롤하는
+/// 두 칸이라 그 산식이 없다. 같은 뜻(받은 신청 칸이 접히고 · 자라고 · 옆 칸을 침범하지 않는다)을 새 꼴에서 잰다.
 @MainActor
 @Test
 func lobbyInvitesBoxCollapsesAndTheLiveBoxTakesTheRest() throws {
     func store(incoming: Int, outgoing: Bool) -> GomokuStore {
         let store = gpLobbyStore(outgoing: false)
-        store.notice = nil                    // 안내 줄은 이 시험이 재는 두 칸 밖의 세 번째 칸이다
+        store.notice = nil                    // 알림 알약은 이 시험이 재는 칸 밖이다
         store.liveMatches = gpLiveMatches(3)
         let frozen = Date(timeIntervalSince1970: 2_000_000_000)
         store.incoming = (0..<incoming).map {
@@ -658,129 +628,92 @@ func lobbyInvitesBoxCollapsesAndTheLiveBoxTakesTheRest() throws {
         store.outgoing = outgoing ? GomokuInvite(id: "out-1", peer: gpJunho, stake: 10, expiresAt: frozen) : nil
         return store
     }
-    /// 두 칸의 경계를 그림에서 찾는다: 넓은 획 둘이 **정확히 칸 간격(12pt)** 만큼 떨어진 마지막 짝이
-    /// 위 칸의 아랫변과 아래 칸의 윗변이다(카드 사이 간격은 8pt 라 섞이지 않는다).
-    func split(_ bitmap: NSBitmapImageRep) -> (live: Int, invites: Int)? {
-        let spacing = Int(GomokuWindowLayout.lobbySideSpacing)
-        let rows = gpWideRows(bitmap, rect: gpLobbySideColumn, minimum: 600)
-        guard let boundary = rows.last(where: { rows.contains($0 + spacing) }) else { return nil }
-        return (live: boundary - Int(gpLobbySideColumn.minY),
-                invites: Int(gpLobbySideColumn.maxY) - (boundary + spacing))
-    }
-
-    var lives: [Int] = [], invites: [Int] = []
-    for (name, incoming, outgoing) in [("0건", 0, false), ("2건", 2, false), ("5건", 5, false),
-                                       ("5건+보낸신청", 5, true)] {
+    var bitmaps: [NSBitmapImageRep] = []
+    for (name, incoming, outgoing) in [("0건", 0, false), ("1건", 1, false), ("2건", 2, false), ("2건+보낸신청", 2, true)] {
         let bitmap = try gpBitmap(gpPanel(store(incoming: incoming, outgoing: outgoing)))
         gpSave(bitmap, name: "lobby-invites-\(incoming)\(outgoing ? "-out" : "")")
         #expect(gpYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다")
-        let measured = try #require(split(bitmap), "\(name): 오른쪽 열에서 두 칸의 경계를 못 찾았다")
-        lives.append(measured.live)
-        invites.append(measured.invites)
-        #expect(measured.live + Int(GomokuWindowLayout.lobbySideSpacing) + measured.invites
-                == Int(GomokuWindowLayout.bodyHeight),
-                "\(name): 위 \(measured.live) + 12 + 아래 \(measured.invites) 가 608 이 아니다 — 열이 뜨거나 넘친다")
-        #expect(CGFloat(measured.invites) <= GomokuWindowLayout.lobbyInvitesMaxHeight,
-                "\(name): 아래 칸이 \(measured.invites)pt 로 예산 \(Int(GomokuWindowLayout.lobbyInvitesMaxHeight))pt 를 넘는다")
-        #expect(CGFloat(measured.live) >= GomokuWindowLayout.lobbyLiveMinHeight,
-                "\(name): 위 칸이 \(measured.live)pt 로 최소 \(Int(GomokuWindowLayout.lobbyLiveMinHeight))pt 보다 얇다")
+        #expect(bitmap.pixelsWide == bitmaps.first?.pixelsWide ?? bitmap.pixelsWide
+                && bitmap.pixelsHigh == bitmaps.first?.pixelsHigh ?? bitmap.pixelsHigh, "\(name): 받은 신청이 창 크기를 바꿨다")
+        if let first = bitmaps.first {
+            if outgoing {
+                // 보낸 신청이 떠 있으면 [도전]이 모두 꺼진다(`GomokuChallengeGate` — 0.4.6 그대로) — 오른쪽 칸이 달라지는 유일한 까닭이다.
+                #expect(gpMaxChannelDifference(first, bitmap, rect: gpLobbyRightColumn) > 20, "\(name): 보낸 신청이 있는데 [도전]이 켜져 있다")
+            } else {
+                #expect(gpMaxChannelDifference(first, bitmap, rect: gpLobbyRightColumn) <= 2, "\(name): 받은 신청이 오른쪽 칸을 흔들었다")
+            }
+        }
+        bitmaps.append(bitmap)
     }
-    #expect(invites == invites.sorted(), "받은 신청이 늘어도 아래 칸이 안 자란다 \(invites)")
-    #expect(invites[0] < 100, "받은 신청이 없는데 아래 칸이 \(invites[0])pt 다 — 한 줄로 안 접혔다")
-    #expect(lives[0] > lives[1] && lives[1] > lives[2] && lives[2] > lives[3],
-            "받은 신청이 늘었는데 위 칸이 그만큼 안 줄었다 \(lives)")
-    #expect(invites[3] > invites[2], "보낸 신청 한 줄이 아래 칸에 안 붙었다 \(invites)")
+    // 그림 띠(132) 아래부터가 받은 · 보낸 신청 칸이다 — 0건이면 그 자리에 곧장 '연습' 칸이 선다.
+    let belowBand = CGRect(x: gpLobbyLeftColumn.minX, y: gpLobbyLeftColumn.minY + 150,
+                           width: gpLobbyLeftColumn.width, height: gpLobbyLeftColumn.height - 150)
+    #expect(gpMaxChannelDifference(bitmaps[0], bitmaps[1], rect: belowBand) > 60, "받은 신청 한 건이 왼쪽 칸에 안 섰다")
+    #expect(gpMaxChannelDifference(bitmaps[1], bitmaps[2], rect: belowBand) > 60, "받은 신청이 늘어도 칸이 그대로다")
+    #expect(gpMaxChannelDifference(bitmaps[2], bitmaps[3], rect: belowBand) > 60, "보낸 신청 한 줄이 안 붙었다")
+    // 그림 띠는 받은 신청 수와 무관하게 그대로다(칸이 위로 밀어 올리지 않는다).
+    let band = CGRect(x: gpLobbyLeftColumn.minX, y: gpLobbyLeftColumn.minY, width: gpLobbyLeftColumn.width, height: 140)
+    #expect(gpMaxChannelDifference(bitmaps[0], bitmaps[3], rect: band) <= 2, "받은 신청이 그림 띠를 흔들었다")
+    // 소스 계약 — 빈 칸을 그리지 않는다(받은 · 보낸 신청 칸은 있을 때만).
+    let panel = gpStripped(try gpSource("GomokuPanel.swift"))
+    let lobby = try #require(gpRegion(panel, from: "private struct GomokuLobby: View {", to: "enum GomokuLobbyNotice {"))
+    #expect(lobby.contains("if !incoming.isEmpty {") && lobby.contains("if let outgoing = store.outgoing {"),
+            "받은 · 보낸 신청 칸이 비어 있어도 선다")
 }
 
 // MARK: - 소속 센터 배지 (v0.3.29)
 
-/// "지금 대결 중" 카드 한 장의 높이(pt). **두 시험이 같은 값을 읽는다** — 갈리면 한쪽이 카드를
-/// 못 세거나 엉뚱한 띠를 잰다.
-///
-/// 0.3.29 에서 48 → 53 으로 커졌다: 이름 줄에 18pt 얼굴(센터 배지가 설 자리)이 들어와 그 줄이
-/// 글자 높이(13pt)가 아니라 얼굴 높이로 선다. 실측(ImageRenderer scale 2, 세 건):
-/// 넓은 획 행 [72, 106, 159, 167, 220, 228, 281] — 카드 윗변 106·167·228, 아랫변이 각각 +53,
-/// 카드 사이 간격은 8pt(159 → 167). 72 는 열을 감싼 카드의 윗변이다.
-private let gpLiveCardHeight = 53
-
-/// 로비 왼쪽 **블록**(780 — 0.3.41 부터 [상대 목록 420 | 순위 340] 두 열이다). 두 열을 함께 잴 때만 쓴다.
+/// 대기창 왼쪽 칸(나 — 그림 띠 · 받은/보낸 신청 · 연습). 0.4.7 공용 틀 `DuelLobbyLayout` 에서만 나온다.
 @MainActor
-private var gpLobbyListColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding, y: gpBoardOrigin.y,
-           width: GomokuWindowLayout.lobbyListWidth, height: GomokuWindowLayout.bodyHeight)
+private var gpLobbyLeftColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-/// 로비 왼쪽 **상대 목록** 열(420). [도전] 같은 상대 행의 픽셀은 여기서만 잰다 — 순위 열의 픽셀이 섞이면 다른 것을 재게 된다(C23).
+/// 대기창 오른쪽 칸(상대 — 방 · 상대 고르기 · 지금 대결 중 · 순위). [도전] 같은 상대 줄의 픽셀은 여기서만 잰다.
 @MainActor
-private var gpLobbyUsersColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding, y: gpBoardOrigin.y,
-           width: GomokuWindowLayout.lobbyUsersWidth, height: GomokuWindowLayout.bodyHeight)
-}
-
-/// 로비 **오른쪽** 열(v0.3.29 — 위 칸 지금 대결 중 · 아래 칸 받은/보낸 신청). 두 열이라 이 열이 끝이다.
-@MainActor
-private var gpLobbySideColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing,
-           y: gpBoardOrigin.y, width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight)
+private var gpLobbyRightColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 /// 센터를 아는 나(대국 화면 내 카드 — 앱은 `WorkTimerStore.myCenter` 에서 읽어 넘긴다).
 private let gpMeCentered = GomokuPlayerFace(name: "영식", avatarURL: nil, characterID: "shiba", center: "서울")
 
-/// 센터 배지(서울·부산)가 오목 **다섯 자리 모두**에서 실제 픽셀을 만든다.
+/// 센터(서울·부산)가 오목 **사람 자리마다** 실제 픽셀을 만든다.
 ///
-/// ★ 자리마다 **따로** 잰다. 한 장에서 한 번만 재면 다섯 중 하나만 배선돼도 초록이다 —
+/// 0.4.7 — 대기창 줄은 얼굴 가운데 배지 대신 이름 옆 **지역 꼬리표**다(인계 §4 ⑥ '이름 + 지역 꼬리표'). 상대 줄 · 받은 신청 줄에
+/// 꼬리표가 서고, '지금 대결 중' 줄(공용 관전 줄 — 꼬리표 자리가 없다)은 센터를 안 그린다. 판 화면(대국 · 결과)은 그대로 배지다.
+///
+/// ★ 자리마다 **따로** 잰다. 한 장에서 한 번만 재면 하나만 배선돼도 초록이다 —
 ///   그러면 `center:` 를 넘기는 걸 잊어도 통과하는, 이 변경이 답하려는 질문을 못 답하는 시험이 된다.
-/// ★ 시각이 흐르는 글자(신청 카운트다운 · 대결 경과 m:ss · 차례 시계)는 재는 자리에서 **뺀다.**
-///   두 렌더 사이에 초가 바뀌기만 해도 픽셀이 달라져서, 배선이 끊겨도 초록을 만든다.
-/// ★ 두 그림의 입력은 **센터 말고 전부 같다**(만료·시작 시각까지 bare 에서 그대로 가져온다) —
-///   기준선이 다르면 그 시험은 배지가 아니라 다른 것을 잰다.
+/// ★ 시각이 흐르는 글자(신청 카운트다운 · 대결 경과 · 차례 시계)는 재는 자리에서 **뺀다**(두 그림의 만료 시각은 같은 값이다).
+/// ★ 두 그림의 입력은 **센터 말고 전부 같다** — 기준선이 다르면 그 시험은 꼬리표가 아니라 다른 것을 잰다.
 @MainActor
 @Test
 func centerBadgesDrawPixelsOnEveryGomokuFace() throws {
-    // ── 로비: 상대 행 · 받은 신청 카드 · 지금 대결 중 카드 ──────────────────────────────
-    let live = gpLiveMatches(3)
+    // ── 로비: 상대 줄 · 받은 신청 줄 ──────────────────────────────
+    let frozen = Date(timeIntervalSince1970: 2_000_000_000)
     let bare = gpLobbyStore(outgoing: false)
-    bare.liveMatches = live
+    bare.notice = nil
+    bare.incoming = bare.incoming.map { GomokuInvite(id: $0.id, peer: $0.peer, stake: $0.stake, expiresAt: frozen) }
     let badged = gpLobbyStore(outgoing: false)
+    badged.notice = nil
     badged.users = bare.users.enumerated().map { gpWithCenter($1, $0.isMultiple(of: 2) ? "서울" : "부산") }
     badged.incoming = bare.incoming.map {
         GomokuInvite(id: $0.id, peer: gpWithCenter($0.peer, "부산"), stake: $0.stake, expiresAt: $0.expiresAt)
     }
-    badged.liveMatches = live.map {
-        GomokuLiveMatch(id: $0.id, a: gpWithCenter($0.a, "서울"), b: gpWithCenter($0.b, "부산"),
-                        stake: $0.stake, startedAt: $0.startedAt)
-    }
     let bareLobby = try gpBitmap(gpPanel(bare))
     let badgedLobby = try gpBitmap(gpPanel(badged))
     gpSave(badgedLobby, name: "lobby-center-badges")
-    #expect(gpYellowPixels(badgedLobby) == 0, "배지를 단 로비에 노란 상자가 있다")
-    #expect(gpMaxChannelDifference(bareLobby, badgedLobby, rect: gpLobbyListColumn) > 60,
-            "상대 목록 행의 아바타에 센터 배지가 없다")
-    // 신청 카드는 **왼쪽 90pt** 만 잰다 — 카드 오른쪽 끝의 '남은 초'는 두 렌더 사이에 달라진다.
-    // v0.3.29 부터 받은 신청은 오른쪽 열 **아래 칸**이다. 열 전체를 재면 위 칸(대결 카드)의 얼굴에만
-    // 배지가 달려도 이 단언이 초록이 되므로 **아래 칸만** 잘라 잰다.
-    // 실측(이 가게): 위 칸 72..377 · 아래 칸 389..635 · 안내 줄 647..680.
-    let inviteFaces = CGRect(x: gpLobbySideColumn.minX, y: 389, width: 90, height: 635 - 389)
-    #expect(gpMaxChannelDifference(bareLobby, badgedLobby, rect: inviteFaces) > 60,
-            "받은 신청 카드의 아바타에 센터 배지가 없다")
-    // 대결 카드는 **윗줄(두 사람 줄)만** 잰다 — 아랫줄의 경과 m:ss 는 초가 바뀐다.
-    let cardTops = gpBoxTops(bareLobby, rect: gpLobbySideColumn, height: gpLiveCardHeight)
-    // 실패하면 **잰 값**을 함께 보여 준다 — 카드 높이가 바뀌었을 때 다음 사람이 숫자를 찾아 헤매지 않게.
-    #expect(cardTops.count == live.count,
-            """
-            지금 대결 중 카드가 \(cardTops.count)장 보인다(기대 \(live.count)장) — 카드 높이 상수 \
-            \(gpLiveCardHeight)pt 가 틀렸다. 이 그림의 넓은 획 행: \
-            \(gpWideRows(bareLobby, rect: gpLobbySideColumn, minimum: 300))
-            """)
-    // 띠는 카드 안쪽 여백 8 + 얼굴 18 + 배지가 아래로 넘치는 2pt 까지 덮고, 아랫줄(판돈·경과)이 시작하는
-    // top+32 앞에서 끝난다 — 그래야 배지를 놓치지도, 매초 바뀌는 경과 글자를 집지도 않는다.
-    for top in cardTops {
-        let nameRow = CGRect(x: gpLobbySideColumn.minX, y: CGFloat(top) + 2,
-                             width: gpLobbySideColumn.width, height: 28)
-        #expect(gpMaxChannelDifference(bareLobby, badgedLobby, rect: nameRow) > 60,
-                "지금 대결 중 카드(윗변 \(top))의 두 사람에 센터 배지가 없다")
-    }
+    #expect(gpYellowPixels(badgedLobby) == 0, "꼬리표를 단 로비에 노란 상자가 있다")
+    #expect(gpMaxChannelDifference(bareLobby, badgedLobby, rect: gpLobbyRightColumn) > 60,
+            "상대 줄에 지역 꼬리표가 없다")
+    // 받은 신청 줄은 왼쪽 칸(그림 띠 아래)만 잰다 — 오른쪽 칸 꼬리표가 섞이면 받은 신청 배선이 끊겨도 초록이 된다.
+    let inviteRows = CGRect(x: gpLobbyLeftColumn.minX, y: gpLobbyLeftColumn.minY + 150,
+                            width: gpLobbyLeftColumn.width, height: 150)
+    #expect(gpMaxChannelDifference(bareLobby, badgedLobby, rect: inviteRows) > 60,
+            "받은 신청 줄에 지역 꼬리표가 없다")
 
     // ── 대국: 상대 카드 · 내 카드 ───────────────────────────────────────────────────────
     let barePlaying = gpPlayingStore(turn: .black)
@@ -868,7 +801,7 @@ private func gpIsAutoGrey(_ pixel: (Int, Int, Int)) -> Bool {
     return low >= 130 && high <= 190 && high - low <= 25
 }
 
-/// 사각형(pt) 안에서 파랑이 확실히 앞서는 픽셀 수(CheckTheme.accent 계열 — 내 말풍선 배경·강조 글자).
+/// 사각형(pt) 안에서 라벤더(CheckTheme.accent — 0.4.7 (201,184,255))가 확실한 픽셀 수(내 말풍선 배경·강조 글자·채운 단추).
 private func gpAccentInk(_ bitmap: NSBitmapImageRep, rect: CGRect) -> Int {
     gpAccentBounds(bitmap, rect: rect).count
 }
@@ -887,7 +820,8 @@ private func gpAccentBounds(_ bitmap: NSBitmapImageRep, rect: CGRect) -> (count:
         for x in x0...x1 {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            if b > 140 && b > r + 60 && b > g + 30 {
+            // 강조색 잣대 — 맥 파랑(84,171,255)도 라벤더(201,184,255)도 잡는다(결재 #d_JTV8OcqTqBOn 뒤로 맥은 파랑).
+            if b >= 190 && b >= r + 30 && b >= g + 45 {
                 count += 1
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y)
@@ -901,29 +835,52 @@ private func gpAccentBounds(_ bitmap: NSBitmapImageRep, rect: CGRect) -> (count:
 
 // MARK: - v0.3.30: 빈 대결 칸 폭 · 카드 말풍선 · 오른쪽 열 세로 예산 · 기권 방어
 
-/// 로비 "지금 대결 중" 칸은 **대결이 하나도 없어도** 오른쪽 열 폭(400pt)을 다 채운다.
+/// 로비 "지금 대결 중" 칸은 칸 폭(383pt)을 다 채운다 — 그리고 대결이 하나도 없으면 칸이 **통째로 없다**(0.4.7 · 인계 §3).
 ///
-/// 2026-09-17 사용자 스크린샷: 빈 목록일 때 카드가 글자 폭(약 140pt)만 감싸 400pt 열 가운데에 세로 막대로 섰다.
-/// 목록이 있으면 ScrollView 가 폭을 펴서 옛 시험(전부 3건 이상)이 한 번도 못 봤다. 여기서는 **빈 목록**으로 잰다:
-/// 카드 윗변·아랫변 획이 열 폭 거의 전부(둥근 모서리 두 개를 뺀 368pt = 736px 이상)에 깔려야 한다.
+/// 2026-09-17 사용자 스크린샷: 빈 목록일 때 카드가 글자 폭(약 140pt)만 감싸 열 가운데에 세로 막대로 섰다. 0.4.7 은 빈 카드를
+/// 아예 안 그리므로(빈 칸 생략) 그 막대가 설 자리가 없다. 남은 뜻 둘을 잰다: ① 한 판짜리 칸의 카드 윗변 · 아랫변 획이 칸 폭
+/// 거의 전부(둥근 모서리 둘을 뺀 340pt = 680px 이상)에 깔린다 ② 대결이 없으면 로비가 그 칸을 세우지 않는다(소스).
 @MainActor
 @Test
 func lobbyLiveMatchesCardFillsTheColumnWhenEmpty() throws {
     let store = gpLobbyStore(outgoing: false)
-    store.incoming = []
-    store.notice = nil
-    store.liveMatches = []
-    let bitmap = try gpBitmap(gpPanel(store))
-    gpSave(bitmap, name: "lobby-live-empty")
+    store.liveMatches = gpLiveMatches(1)
+    let bitmap = try gpBitmap(GomokuLiveSection(store: store)
+        .frame(width: DuelLobbyLayout.columnWidth)
+        .background(DuelLobbyTheme.background)
+        .foregroundStyle(DuelLobbyTheme.label)
+        .environment(\.colorScheme, .dark))
+    gpSave(bitmap, name: "lobby-live-one")
     #expect(gpYellowPixels(bitmap) == 0)
-    let wide = gpWideRows(bitmap, rect: gpLobbySideColumn, minimum: 700)
-    let top = Int(gpLobbySideColumn.minY)
-    #expect(wide.contains(top),
-            "빈 '지금 대결 중' 카드의 윗변이 열 폭을 못 채운다 — 가운데 좁은 막대로 섰다(넓은 획 행 \(wide))")
-    // 아랫변도 같다(윗변만 넓고 아래가 좁은 '종이 접힘'이 아니다). 받은 신청 칸 윗변과 12pt 떨어진 짝으로 찾는다.
-    let spacing = Int(GomokuWindowLayout.lobbySideSpacing)
-    #expect(wide.contains { $0 > top && wide.contains($0 + spacing) },
-            "빈 '지금 대결 중' 카드의 아랫변이 열 폭을 못 채운다(넓은 획 행 \(wide))")
+    // 카드 면(DuelLobbyTheme.surface)이 카드 윗변 바로 아래 줄(머리 46 + 4pt)과 아랫변 바로 위 줄에 칸 폭 거의 전부 깔린다.
+    let cardTop = 46, cardBottom = bitmap.pixelsHigh / 2
+    for y in [cardTop + 4, cardBottom - 5] {
+        let run = gpSurfaceRun(bitmap, y: CGFloat(y))
+        #expect(run >= 680, "한 판짜리 '지금 대결 중' 카드가 칸 폭을 못 채운다 — y \(y)pt 의 카드 면 \(run)px(기대 680 이상)")
+    }
+
+    let panel = gpStripped(try gpSource("GomokuPanel.swift"))
+    let lobby = try #require(gpRegion(panel, from: "private struct GomokuLobby: View {", to: "enum GomokuLobbyNotice {"))
+    #expect(lobby.contains("if !store.liveMatches.isEmpty { GomokuLiveSection(store: store) }"),
+            "대결이 없어도 '지금 대결 중' 칸이 선다 — 빈 칸은 생략한다")
+}
+
+/// 한 pt 행에서 대기창 카드 면으로 칠해진 픽셀 수. 면 색은 박지 않고 그 행 가운데(카드 안 · 글 없는 자리)에서 읽는다 —
+/// 대기창 면은 맥 `CheckTheme.panel`(결재 #d_JTV8OcqTqBOn 뒤, 폰 토큰 #282A33 에서 바뀜)이고 바탕 위에 겹쳐 그려진다.
+private func gpSurfaceRun(_ bitmap: NSBitmapImageRep, y: CGFloat) -> Int {
+    guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }
+    let py = min(max(Int(y * 2), 0), bitmap.pixelsHigh - 1)
+    let mid = py * bitmap.bytesPerRow + (bitmap.pixelsWide / 2) * bitmap.samplesPerPixel
+    let face = (Int(data[mid]), Int(data[mid + 1]), Int(data[mid + 2]))
+    // 기준선: 면이 바탕과 갈려야 이 자가 '카드 면'을 잰다(바탕과 같으면 칸 전체가 면으로 세어진다).
+    let bg = (Int(data[py * bitmap.bytesPerRow]), Int(data[py * bitmap.bytesPerRow + 1]), Int(data[py * bitmap.bytesPerRow + 2]))
+    guard abs(face.0 - bg.0) + abs(face.1 - bg.1) + abs(face.2 - bg.2) > 6 else { return 0 }
+    var hits = 0
+    for x in 0..<bitmap.pixelsWide {
+        let o = py * bitmap.bytesPerRow + x * bitmap.samplesPerPixel
+        if abs(Int(data[o]) - face.0) <= 3 && abs(Int(data[o + 1]) - face.1) <= 3 && abs(Int(data[o + 2]) - face.2) <= 3 { hits += 1 }
+    }
+    return hits
 }
 
 /// 카드 말풍선 판정 시각. 말은 T0(상대)·T0+2(나)에 왔다.
@@ -1233,13 +1190,14 @@ func gomokuTextIsPlainUserLanguage() throws {
     #expect(GomokuText.record(nil) == "전적 —")
     #expect(GomokuText.record(GomokuRecord(wins: 3, losses: 2, draws: 1)) == "3승 2패 1무")
     #expect(GomokuText.status(for: gpUser("a", 1, inMatch: true)) == "대국 중")
-    #expect(GomokuText.status(for: gpUser("a", 1, working: false, capable: false)) == "업데이트 필요")
+    // 0.4.7 — 같은 상태는 열두 대기창이 같은 글로(인계 §9): '업데이트 필요' → '앱 업데이트가 필요해요'.
+    #expect(GomokuText.status(for: gpUser("a", 1, working: false, capable: false)) == "앱 업데이트가 필요해요")
     #expect(GomokuText.status(for: gpUser("a", 1)) == "근무 중")
     #expect(GomokuText.status(for: gpUser("a", 1, working: false)) == "근무 안 함")
 
     var shown: [String] = [
         GomokuText.subtitle, GomokuText.lobbyCaption, GomokuText.emptyUsers, GomokuText.stakeCaption,
-        GomokuText.noIncoming, GomokuText.myTurn, GomokuText.opponentTurn, GomokuText.blackPassed,
+        GomokuText.stakeFreeCaption, GomokuText.myTurn, GomokuText.opponentTurn, GomokuText.blackPassed,
         GomokuText.resignConfirm, GomokuText.inviteBannerSubtitle, GomokuText.inviteTitle(name: "민수"),
         CheckOverlayController.gomokuInviteBubbleText(name: "민수", stake: 5),
         GomokuText.loadingUsers, GomokuText.usersLoadFailed, GomokuText.reloadUsers, GomokuText.stakeLine(5),
@@ -1264,13 +1222,15 @@ func gomokuTextIsPlainUserLanguage() throws {
         GomokuText.chatTitle, GomokuText.chatMute, GomokuText.chatUnmute, GomokuText.chatEmpty,
         GomokuText.chatPlaceholder, GomokuText.chatSend, GomokuText.chatSendHelp,
         GomokuText.chatMuteHelp, GomokuText.chatUnmuteHelp,
-        GomokuText.liveTitle, GomokuText.noLiveMatches, GomokuText.elapsed(75), GomokuText.more(3),
+        GomokuText.elapsed(75), GomokuText.more(3),
         GomokuText.autoPlacedCount(2),
-        // v0.3.29 판돈 창 · [도전] 툴팁 · 보낸 신청 한 줄.
-        GomokuText.stakePromptTitle(name: "민수"), GomokuText.stakePromptCaption, GomokuText.stakeShortfall,
-        GomokuText.challengeHelp, GomokuText.outgoingTitle(name: "준호"), GomokuText.outgoingTitle,
+        // v0.3.29 판돈 창 · [도전] 툴팁 · 보낸 신청 한 줄(0.4.7 — 판돈 시트 · 대기창 줄 글).
+        DuelLobbyText.challengeTitle("민수"), DuelLobbyText.pickStake, GomokuText.stakeShortfall,
+        GomokuText.challengeHelp, GomokuText.outgoingTitle(name: "준호"), DuelLobbyText.sent,
+        GomokuText.incomingLine(stake: 5, remaining: 48), GomokuText.outgoingLine(stake: 10, remaining: 31),
+        GomokuText.liveLine(stake: 10, elapsed: 95, watchers: 3), DuelLobbyText.received, DuelLobbyText.liveMatches,
         // v0.3.30 판돈 창 고른 뒤 캡션 · [도전하기].
-        GomokuText.stakePromptChosen(5), GomokuText.challengeWithStake(5), GomokuText.challengeNowHelp,
+        GomokuText.stakePromptChosen(5), GomokuText.challengeWithStake(5), GomokuText.challengeWithStake(0),
         GomokuNoticeText.chatMutedByMe, GomokuNoticeText.chatMutedByOpponent,
         GomokuNoticeText.chatOpponentOutdated, GomokuNoticeText.chatBlocked,
         GomokuNoticeText.chatTooLong(100), GomokuNoticeText.autoPlaced, GomokuNoticeText.autoPlacedStone,

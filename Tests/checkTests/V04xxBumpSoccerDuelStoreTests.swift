@@ -194,7 +194,7 @@ struct V04xxBumpSoccerDuelStoreTests {
         #expect(!BumpSoccerDuelText.roomGoneClosesRoom("dispute_hold") && BumpSoccerDuelText.roomGoneClosesRoom(nil))
         // 사람 줄: 막힌 사람은 이름 없이 '이 게임 못 함'(GGL 공용 글) · 신청 단추 꺼짐.
         let blocked = BumpSoccerDuelUserRow(id: "x", capable: true, gameBlocked: true)
-        #expect(BumpSoccerDuelLobbyColumn.tag(for: blocked) == "이 게임 못 함" && !blocked.canBeChallenged)
+        #expect(BumpSoccerOpponentRow.statusText(blocked) == "이 게임 못 함" && !blocked.canBeChallenged)
         #expect(BumpSoccerDuelUserRow(id: "y", capable: true).canBeChallenged)
     }
 

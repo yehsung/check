@@ -21,52 +21,72 @@ enum CrossyDuelText {
     /// 메뉴바 점 보이스오버 사유(SPEC §1).
     static let dotReason = "1:1 길건너 신청"
 
-    // ── 로비 ──
-    static let usersTab = "상대 고르기"
-    static let rankTab = "순위"
+    // ── 로비(0.4.7 — 1:1 대기창 공용 틀) ──
+    /// 상대 칸 안내 — 0.4.6 상대 목록 머리의 작은 글. 0.4.7 부터 규칙 시트(머리 책 단추)로 옮겼다(인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = CrossyDuelNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
     static let challenge = "신청"
-    static let needsUpdate = "앱 업데이트 필요"
+    /// 대결 중인 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(시안 m-crossy '대결 중' · 오목 · 뒤집기와 같은 꼴).
     static let inMatch = "대결 중"
     static let working = "근무 중"
-    static let focused = "집중 모드"
+    static let focused = DuelLobbyText.focused
+
+    /// 사람 줄 둘째 줄(0.4.6 상태 글 — 앞선 것이 이긴다: 못 함 > 옛 앱 > 대결 중 > 집중 > 근무 중 > '—').
+    /// '앱 업데이트 필요'는 같은 상태 같은 글(§9)로 '앱 업데이트가 필요해요'. 〔GGL〕 못 함은 안드로이드 판 14 길건너 부제 자리와 같은 글.
+    static func status(for user: CrossyDuelUser) -> String {
+        if user.gameBlocked { return DuelLobbyText.blockedStatus }
+        if !user.isCapable { return DuelLobbyText.updateRequired }
+        if user.inMatch { return inMatch }
+        if user.isFocused { return focused }
+        return user.isWorking ? working : "—"
+    }
 
     static let stakeTitle = "판돈"
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자다.
     static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
     /// 판 화면 머리글 칩(시안 그대로 "판돈 5 · 이기면 +5").
     static func stakeChip(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
-    static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
-    static let stakePromptCaption = "판돈을 고르세요"
+    static func stakePromptTitle(name: String) -> String { DuelLobbyText.challengeTitle(name) }
+    static let stakePromptCaption = DuelLobbyText.pickStake
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
     static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 신청하기" : "\(stake) 걸고 신청하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
-    static let incomingTitle = "받은 신청"
-    static func incomingMore(_ count: Int) -> String { "외 \(count)건" }
-    static func incomingFrom(_ name: String) -> String { "\(name)님의 신청" }
-    static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
     static let accept = "수락"
     static let decline = "거절"
     static let cancel = "취소"
+    /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
 
-    static let recordTitle = "내 전적"
+    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 남은 시간은 같은 글(§9 — 0.4.6 '0:48')로 `DuelLobbyText.remaining`.
+    static func incomingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
+    static func outgoingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(DuelGroupText.stakeAmount(stake)) · \(outgoingWaiting) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 규칙 시트 제목 — 0.4.6 로비 오른쪽 열 '이렇게 겨뤄요' 카드가 머리 책 단추의 시트로 옮겼다(인계 §5-2).
     static let howTitle = "이렇게 겨뤄요"
-    /// 로비 오른쪽 열의 규칙 요약(결정 DEC:10-14 그대로).
+    /// 규칙 시트의 규칙 요약(결정 DEC:10-14 그대로).
     static let howLines: [String] = [
         "두 사람이 같은 길을 달려요",
         "죽으면 3초 뒤 그 줄에서 다시 서요",
         "3분이 지나면 점수가 높은 쪽이 이겨요",
     ]
 
+    /// 대기창 오른쪽 칸 순위 칸 머리(시안 m-crossy '길건너 순위' — 0.4.6 [순위] 탭 자리).
+    static let rankTitle = "길건너 순위"
     static let rankLoading = "순위를 불러오고 있어요"
     static let rankEmpty = "아직 순위가 없어요"
     static let rankSoon = "순위는 곧 열려요"
+    /// 순위 칸 머리 오른쪽 작은 글 · 내 전적 딱지 툴팁.
     static let rankHelp = "승점 = 승 − 패"
     static func rankSince(_ date: Date) -> String {
         let formatter = DateFormatter()
@@ -81,7 +101,8 @@ enum CrossyDuelText {
     }
 
     static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
-    static func points(_ value: Int) -> String { "승점 \(value >= 0 ? "+" : "")\(value)" }
+    /// 순위 줄 오른쪽 값('+7' · '-1' · '+0' — 0.4.6 순위 줄 '승점 +7'의 숫자 그대로).
+    static func signedPoints(_ value: Int) -> String { "\(value >= 0 ? "+" : "")\(value)" }
 
     // ── 창 밖(배너 · 말풍선 · 알림) ──
     static func inviteBannerTitle(name: String) -> String { "\(name)님이 \(gameName) 대결을 신청했어요" }

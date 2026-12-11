@@ -5,7 +5,8 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// 아잉 박치기 축구 1:1 렌더(맥 창 888×470 @2x) — 신청 · 대기방 · 준비 · 느린 연결 · 판 해질녘 · 판 밤 · 골! · 가림막 · 결과(정산 · 무효).
+// 아잉 박치기 축구 1:1 렌더(맥 판 창 888×470 @2x · 대기창은 0.4.7 공용 틀 820×600) — 신청 · 대기방 · 준비 · 느린 연결 · 판 해질녘 · 판 밤 ·
+// 골! · 가림막 · 결과(정산 · 무효).
 // 장면은 진짜 스토어 둘 + 가짜 서버 + 메모리 채널로 세운다(왕복 시험과 같은 받침). 단언은 **값 하나만 다른 장면**과 맞댄다.
 // PNG 는 `CHECK_BUMP_SOCCER_DUEL_RENDER_DIR`, 그림(시안 sprites)은 `CHECK_BUMP_SOCCER_ART_DIR` 에서 주입(없으면 벡터).
 
@@ -164,13 +165,15 @@ private func bsvPanel(_ store: BumpSoccerDuelStore?, model: BumpSoccerPracticeMo
 @Suite("박치기 축구 1:1 렌더 — 신청 · 대기방 · 준비 · 느린 연결 · 해질녘 · 밤 · 골! · 가림막 · 결과", .serialized)
 struct V04xxBumpSoccerDuelRenderTests {
     private var canvas: CGRect { BumpSoccerWindowLayout.canvasRect }
-    /// 로비 왼쪽 1:1 칸.
-    private var lobbyColumn: CGRect {
-        CGRect(x: BumpSoccerWindowLayout.contentPadding, y: canvas.minY, width: canvas.width, height: BumpSoccerWindowLayout.bodyHeight)
-    }
+    /// 대기창(0.4.7 · 820×600) 왼쪽 칸(나) — 그림 띠 아래(받은 · 보낸 신청 · 연습).
+    private var lobbyMineBelowBand: CGRect { CGRect(x: 18, y: 52 + 4 + 132, width: 383, height: 600 - 188) }
+    /// 대기창 왼쪽 칸 그림 띠.
+    private var lobbyBand: CGRect { CGRect(x: 18, y: 56, width: 383, height: 132) }
+    /// 대기창 오른쪽 칸(상대 — 기다리는 방 · 상대 고르기).
+    private var lobbyOthers: CGRect { CGRect(x: 419, y: 52, width: 383, height: 548) }
 
-    /// 신청: 팝오버 배너(높이 예산 92pt 안) · 창 로비 받은 신청 줄. 기준선 = 같은 로비에서 받은 신청만 뺀 그림.
-    @Test("신청 — 팝오버 배너 · 창 로비 받은 신청 줄(기준선: 신청 없음)", .gomokuDefaultsCleanup)
+    /// 신청: 팝오버 배너(높이 예산 92pt 안) · 대기창 받은 신청 줄. 기준선 = 같은 로비에서 받은 신청만 뺀 그림.
+    @Test("신청 — 팝오버 배너 · 대기창 받은 신청 줄(기준선: 신청 없음)", .gomokuDefaultsCleanup)
     func invite() async throws {
         let art = bsvArt(), players = BumpSoccerFaces.players()
         let saved = (DuelRoomsHub.store, BumpSoccerDuelSlot.isOpen)
@@ -199,18 +202,20 @@ struct V04xxBumpSoccerDuelRenderTests {
         #expect(bannerHeight <= Double(CheckMenuView.bumpSoccerInviteBannerHeight) + 1,
                 "배너가 \(bannerHeight)pt — 팝오버 높이 예산(\(CheckMenuView.bumpSoccerInviteBannerHeight)pt)을 넘는다")
         let with = try bsvPanel(b, art: art, players: players, "02-invite-lobby")
-        let d = with.diff(without, in: lobbyColumn)
+        #expect(with.width == 1_640 && with.height == 1_200, "대기창이 820×600 @2x 가 아니다(\(with.width)×\(with.height))")
+        let d = with.diff(without, in: lobbyMineBelowBand)
         print("[박치기 1:1 렌더] 받은 신청 줄 갈린 픽셀 \(d)")
-        #expect(d > 1_500, "받은 신청 줄이 로비에 안 그려졌다(갈린 픽셀 \(d))")
-        // 연습 카드(오른쪽)는 그대로.
-        let practice = CGRect(x: lobbyColumn.maxX + 20, y: canvas.minY, width: 484, height: canvas.height)
-        #expect(with.diff(without, in: practice) < 200, "받은 신청이 연습 카드를 건드렸다")
+        #expect(d > 1_500, "받은 신청 줄이 대기창 왼쪽 칸에 안 그려졌다(갈린 픽셀 \(d))")
+        // 그림 띠(전적 · 루비)와 오른쪽 칸(상대)은 그대로 — 받은 신청은 왼쪽 칸 띠 아래에만 선다(연습 카드는 그 아래로 내려간다 — §3 칸 차례).
+        #expect(with.diff(without, in: lobbyBand) < 200, "받은 신청이 그림 띠를 건드렸다")
+        #expect(with.diff(without, in: lobbyOthers) < 200, "받은 신청이 상대 칸을 건드렸다")
         a.reset()
         b.reset()
     }
 
-    /// 대기방: 문이 열린 방 스토어면 1:1 칸 맨 위에 [대기방 | 사람] 탭 · 방 줄(사진). 기준선 = 방 스토어 문 닫힘(사람 목록만).
-    @Test("대기방 — 1:1 칸의 방 탭(방 셋) · 기준선: 방 문 닫힘", .gomokuDefaultsCleanup)
+    /// 대기방: 문이 열린 방 스토어면 대기창 오른쪽 칸 맨 위에 '기다리는 방' 칸 · 방 줄(사진) — 탭 없이 상대 고르기 위에.
+    /// 기준선 = 방 스토어 문 닫힘(상대 고르기만).
+    @Test("대기방 — 대기창 오른쪽 칸 맨 위 '기다리는 방'(방 셋) · 기준선: 방 문 닫힘", .gomokuDefaultsCleanup)
     func rooms() async throws {
         let saved = (DuelRoomsHub.store, BumpSoccerDuelSlot.isOpen)
         defer { DuelRoomsHub.store = saved.0; BumpSoccerDuelSlot.isOpen = saved.1 }
@@ -237,23 +242,15 @@ struct V04xxBumpSoccerDuelRenderTests {
             return store
         }
         let art = bsvArt(), players = BumpSoccerFaces.players()
-        func column(_ name: String?) throws -> BSVPixels {
-            let view = BumpSoccerDuelLobbyColumn(store: b, initialTab: .rooms, loadsRooms: false)
-                .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
-                .padding(20).background(CheckTheme.background).environment(\.colorScheme, .dark)
-            guard let rep = CheckRenderSettle.bitmap(view, scale: 2) else { throw BSVError(what: "rooms") }
-            if let name { bsvSave(rep, name) }
-            return try BSVPixels(rep)
-        }
         DuelRoomsHub.store = roomStore(door: false)
-        let closed = try column(nil)
+        let closed = try bsvPanel(b, art: art, players: players, nil)
         DuelRoomsHub.store = roomStore(door: true)
-        let open = try column("03-rooms")
-        // 창 전체(로비 왼쪽 1:1 칸 + 오른쪽 연습 카드) — 처음 탭은 사람.
-        _ = try bsvPanel(b, art: art, players: players, "03-rooms-window")
-        let d = open.diff(closed, in: open.all)
-        print("[박치기 1:1 렌더] 방 탭 갈린 픽셀 \(d)")
-        #expect(d > 3_000, "방 문을 열어도 1:1 칸이 그대로다(방 탭이 안 섰다 · \(d))")
+        // 창 전체(대기창 — 왼쪽 나 · 오른쪽 기다리는 방 + 상대 고르기).
+        let open = try bsvPanel(b, art: art, players: players, "03-rooms-window")
+        let d = open.diff(closed, in: lobbyOthers)
+        print("[박치기 1:1 렌더] 기다리는 방 칸 갈린 픽셀 \(d)")
+        #expect(d > 3_000, "방 문을 열어도 오른쪽 칸이 그대로다('기다리는 방' 칸이 안 섰다 · \(d))")
+        #expect(open.diff(closed, in: lobbyBand) < 200, "방 칸이 왼쪽 칸(나)을 건드렸다")
         b.reset()
     }
 

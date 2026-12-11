@@ -235,10 +235,10 @@ private var wuChessBodyTop: CGFloat {
     ChessWindowLayout.contentPadding + ChessWindowLayout.headerHeight + ChessWindowLayout.headerSpacing
 }
 
-/// 체스 로비 오른쪽 열(400) — "지금 대결 중" 이 여기 있다.
+/// 체스 대기창(0.4.7) 오른쪽 칸 = 상대(383) — "지금 대결 중" 이 여기 있다(상대 고르기 아래).
 private var wuChessLobbySide: CGRect {
-    CGRect(x: ChessWindowLayout.contentPadding + ChessWindowLayout.lobbyListWidth + ChessWindowLayout.columnSpacing,
-           y: wuChessBodyTop, width: ChessWindowLayout.lobbySideWidth, height: ChessWindowLayout.bodyHeight)
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 /// 체스 대국·관전 오른쪽 열(572).
@@ -275,7 +275,7 @@ func v0364ChessLobbyRowShowsWatchersWithoutGrowingTheRow() throws {
 
     // ★ 둘째 줄은 **한 픽셀도** 안 움직인다: 달라진 행의 세로 범위가 한 줄 높이 안쪽이다.
     let band = try #require(wuDiffBand(base, seven, rect: wuChessLobbySide), "아무 행도 안 달라졌다")
-    print("[체스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 36)")
+    print("[체스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (관전 줄 높이 64 — 수는 둘째 줄 글에 든다)")
     #expect(band.bottom - band.top <= 40,
             "달라진 띠가 \(band.bottom - band.top)pt 다 — 첫 줄이 자라 아래 줄이 통째로 밀렸다")
 }
@@ -350,9 +350,10 @@ private var wuGomokuBodyTop: CGFloat {
     GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing
 }
 
+/// 0.4.7 — 오목 대기창 오른쪽 칸(상대 고르기 · 지금 대결 중 · 순위).
 private var wuGomokuLobbySide: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing,
-           y: wuGomokuBodyTop, width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight)
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 private var wuGomokuSideColumn: CGRect {
@@ -372,6 +373,7 @@ private var wuGomokuStatusBox: CGRect {
 // MARK: - ④ 오목
 
 /// 없으면: 오목 로비 카드에서 관전자 수를 지워도, 칩 높이를 올려 카드가 53 → 55 로 자라도 초록이다.
+/// (0.4.7 — 카드는 대기창 관전 줄 64 다. 관전자 수는 줄 둘째 줄 '💎5 · 1분 35초째 · 관전 9' 의 끝이다.)
 @MainActor
 @Test
 func v0364GomokuLobbyCardShowsWatchersWithoutGrowingTheCard() throws {
@@ -384,8 +386,8 @@ func v0364GomokuLobbyCardShowsWatchersWithoutGrowingTheCard() throws {
     #expect(drawn > 150, "관전자 9명인데 로비 카드가 0명일 때와 \(drawn)px 밖에 안 다르다")
     #expect(counted > 0, "9 와 14 가 같은 그림이다 — 수가 그림까지 안 간다")
     let band = try #require(wuDiffBand(base, nine, rect: wuGomokuLobbySide), "아무 행도 안 달라졌다")
-    print("[오목 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (카드 높이 53)")
-    #expect(band.bottom - band.top <= 56,
+    print("[오목 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 64)")
+    #expect(band.bottom - band.top <= DuelLobbyLayout.watchRowHeight + 2,
             "달라진 띠가 \(band.bottom - band.top)pt 다 — 카드가 자라 아래 카드가 밀렸다(C18)")
 }
 
@@ -447,11 +449,10 @@ private var wuTetrisBodyTop: CGFloat {
     TetrisDuelWindowLayout.contentPadding + TetrisDuelWindowLayout.headerHeight + TetrisDuelWindowLayout.headerSpacing
 }
 
+/// 대기창(0.4.7 공용 820×600) 오른쪽 칸 — '지금 대결 중' 줄이 서는 칸.
 private var wuTetrisLobbySide: CGRect {
-    CGRect(x: TetrisDuelWindowLayout.contentPadding + TetrisDuelWindowLayout.lobbyListWidth
-              + TetrisDuelWindowLayout.columnSpacing,
-           y: wuTetrisBodyTop, width: TetrisDuelWindowLayout.lobbySideWidth,
-           height: TetrisDuelWindowLayout.bodyHeight)
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 /// 내 판이 선 스토어(진행 중). 대결 화면 위 띠의 관전자 칩은 **내 판을 보고 있는 사람 수**다
@@ -497,7 +498,8 @@ func v0364TetrisLobbyRowShowsWatchersWithoutGrowingTheRow() throws {
     #expect(drawn > 150, "관전자 4명인데 로비 줄이 0명일 때와 \(drawn)px 밖에 안 다르다")
     #expect(counted > 0, "4 와 16 이 같은 그림이다")
     let band = try #require(wuDiffBand(base, four, rect: wuTetrisLobbySide), "아무 행도 안 달라졌다")
-    print("[테트리스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 32)")
+    // 0.4.7: 관전자 수는 줄 둘째 줄 '💎5 · 0초째 · 관전 4' 안의 글이다(관전 줄 64) — 달라지는 띠는 그 한 줄 높이 안이다.
+    print("[테트리스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 64)")
     #expect(band.bottom - band.top <= 36,
             "달라진 띠가 \(band.bottom - band.top)pt 다 — 첫 줄이 자라 아래 줄이 밀렸다")
 }

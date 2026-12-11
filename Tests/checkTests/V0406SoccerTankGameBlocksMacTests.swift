@@ -11,8 +11,8 @@ import Testing
 //  A 꺼짐 = 지금과 같음 · 세션 한 값(켜짐 = 그룹 이름 까닭 · 로그아웃 = 막힘 없음 · 탱크 키는 고를 수 없음).
 //  B 혼자 입구 — 탱크 · 축구 연습 · 축구 문은 그룹이 막아도 열린다(v1 잠금 없앰).
 //  C 고리 조립(축구 스토어 · 대기방) · 로비(맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐 · 다른 사람은 신청 켜짐) ·
-//    받은 신청(서버가 수락을 거절한 카드만 까닭 + [거절]만) · 기권 단추.
-//  D 그림(어두운 · 밝은) — 축구 로비 · 띠. PNG 는 `CHECK_SOCCER_TANK_GGL_RENDER_DIR`.
+//    받은 신청(서버가 수락을 거절한 줄만 까닭 + [거절]만) · 기권 단추.
+//  D 그림 — 축구 대기창(맥 0.4.7 공용 틀 · 늘 어둡게) · 띠(어두운 · 밝은). PNG 는 `CHECK_SOCCER_TANK_GGL_RENDER_DIR`.
 
 private let stMe = "00000000-0000-4000-8000-0000000000a1"
 private let stPeer = "00000000-0000-4000-8000-0000000000b2"
@@ -92,6 +92,17 @@ private func stDiff(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) throws -> Chec
 
 private let stBoth = [GameBlockKey.bumpSoccer, "tank"]
 
+/// 축구 대기창 한 장(맥 0.4.7 공용 틀 820×600 · 칸 · 시트를 잘라 그린다 · 창 단계 알림 없음). 1:1 문은 시험이 연다(`BumpSoccerDuelSlot`).
+@MainActor
+private func stLobbyPanel(_ store: BumpSoccerDuelStore) -> some View {
+    let me = ChessPlayerFace(name: "시험사용자1", avatarURL: nil, characterID: ChessPlayerFace.fallbackCharacterID)
+    let art = BumpSoccerArt(cacheDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("st-no-art-\(UUID().uuidString)"),
+                            readsCache: false, usesNetwork: false)
+    return BumpSoccerPanel(model: BumpSoccerPracticeModel(defaults: GomokuTestDefaults.make("st-soccer-lobby")), me: { me }, art: art,
+                           players: BumpSoccerFaces.players(), duel: store)
+        .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
+}
+
 @Suite("맥 0.4.6 · GGL × 박치기 축구 · 탱크 — 입구 · 고리 · 로비 · 받은 신청 · 기권", .serialized)
 @MainActor
 struct V0406SoccerTankGameBlocksMacTests {
@@ -103,10 +114,10 @@ struct V0406SoccerTankGameBlocksMacTests {
         #expect(store.bumpSoccerInviteBlockReason(stInvite) == nil)
         let duel = try stDuel(blocks: .none)
         let peer = try #require(duel.visibleUsers.first { $0.id == stPeer })
-        #expect(BumpSoccerDuelLobbyColumn.canChallenge(peer, store: duel))
-        #expect(BumpSoccerDuelLobbyColumn.rowOpacity(peer) == 1 && BumpSoccerDuelLobbyColumn.tag(for: peer) == BumpSoccerDuelText.working)
+        #expect(BumpSoccerOpponentList.canChallenge(peer, store: duel))
+        #expect(!BumpSoccerOpponentRow.isDimmed(peer) && BumpSoccerOpponentRow.statusText(peer) == BumpSoccerDuelText.working)
         let invite = try #require(duel.visibleInvites.first)
-        #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: duel) == nil)
+        #expect(BumpSoccerIncomingRow(store: duel, row: invite, blockReason: duel.inviteBlockReason(invite.matchId)).lockReason == nil)
     }
 
     @Test("A 세션 한 값: 켜짐 + 내 그룹 줄 game_blocks(bump_soccer) = 그룹 이름 까닭 · 탱크 키는 고를 수 없음 · 로그아웃 = 막힘 없음")
@@ -157,44 +168,50 @@ struct V0406SoccerTankGameBlocksMacTests {
         let people = duel.visibleUsers
         #expect(people.map(\.id) == [stPeer, stBlocked], "못 하는 사람이 맨 뒤가 아니다")
         let blockedPerson = try #require(people.last)
-        #expect(BumpSoccerDuelLobbyColumn.tag(for: blockedPerson) == GameBlockText.lobbyUserBlocked)
-        #expect(BumpSoccerDuelLobbyColumn.rowOpacity(blockedPerson) == 0.55)
+        #expect(BumpSoccerOpponentRow.statusText(blockedPerson) == GameBlockText.lobbyUserBlocked)
+        #expect(BumpSoccerOpponentRow.rowLine(blockedPerson) == .muted(GameBlockText.lobbyUserBlocked))
+        // 흐림 0.55 = 공용 줄(`DuelLobbyRow` 의 `dimmed`)이 `MiniGameLockBadge.lockedOpacity` 로 그린다.
+        #expect(BumpSoccerOpponentRow.isDimmed(blockedPerson) && MiniGameLockBadge.lockedOpacity == 0.55)
         // 부제 차례: 못 하는 사람이 옛 판 · 대국 중 · 집중 · 근무 중을 함께 가져도 '이 게임 못 함'이 맨 앞(아이폰 · 안드로이드와 같은 차례).
         let busyBlocked = try stDecode(BumpSoccerDuelUserRow.self, """
         {"id": "x1", "capable": false, "in_match": true, "focus_mode": true, "is_working": true, "game_blocked": true}
         """)
-        #expect(BumpSoccerDuelLobbyColumn.tag(for: busyBlocked) == GameBlockText.lobbyUserBlocked, "못 하는 사람 부제가 다른 까닭에 밀렸다")
+        #expect(BumpSoccerOpponentRow.statusText(busyBlocked) == GameBlockText.lobbyUserBlocked, "못 하는 사람 부제가 다른 까닭에 밀렸다")
         var unblocked = busyBlocked
         unblocked.gameBlocked = nil
-        #expect(BumpSoccerDuelLobbyColumn.tag(for: unblocked) == BumpSoccerDuelText.outdated, "★ 기준선: 막힘이 없으면 다음 까닭")
-        #expect(!BumpSoccerDuelLobbyColumn.canChallenge(blockedPerson, store: duel))
+        // 옛 '업데이트 전'은 0.4.7 대기창에서 같은 글 '앱 업데이트가 필요해요'(인계 §9).
+        #expect(BumpSoccerOpponentRow.statusText(unblocked) == DuelLobbyText.updateRequired, "★ 기준선: 막힘이 없으면 다음 까닭")
+        #expect(!BumpSoccerOpponentList.canChallenge(blockedPerson, store: duel))
         let mine = try stDuel(blocks: stStore(switchOn: true, keys: [GameBlockKey.bumpSoccer]).gameBlocks)
         let peer = try #require(mine.visibleUsers.first)
-        #expect(BumpSoccerDuelLobbyColumn.canChallenge(peer, store: mine), "내 그룹이 막았다고 다른 사람 [신청]까지 껐다")
+        #expect(BumpSoccerOpponentList.canChallenge(peer, store: mine), "내 그룹이 막았다고 다른 사람 [신청]까지 껐다")
         let invite = try #require(mine.visibleInvites.first)
-        #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: mine) == nil, "서버가 거절하지 않은 신청을 잠갔다")
-        // 서버가 수락을 game_blocked 로 거절한 신청 — 그 카드만 까닭(고리가 있으면 그룹 이름).
+        func reason(_ store: BumpSoccerDuelStore) -> String? {
+            BumpSoccerIncomingRow(store: store, row: invite, blockReason: store.inviteBlockReason(invite.matchId)).lockReason
+        }
+        #expect(reason(mine) == nil, "서버가 거절하지 않은 신청을 잠갔다")
+        // 서버가 수락을 game_blocked 로 거절한 신청 — 그 줄만 까닭(고리가 있으면 그룹 이름).
         mine.blockedInviteIDs.insert(stInvite)
-        #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: mine) == stReason)
+        #expect(reason(mine) == stReason)
         duel.blockedInviteIDs.insert(stInvite)
-        #expect(BumpSoccerDuelLobbyColumn.inviteBlockReason(invite, store: duel) == GameBlockText.blockedFallback)
+        #expect(reason(duel) == GameBlockText.blockedFallback)
     }
 
-    @Test("C [수락] 숨김(결과): 서버가 거절한 받은 신청은 이 앱 판 · 옛 판 신청이 같은 그림(수락 칸 자체가 없음) — 기준선(거절 없음)은 [수락] ↔ '업데이트 필요'로 다르다 · 로비 카드 · 띠")
+    @Test("C [수락] 숨김(결과): 서버가 거절한 받은 신청은 이 앱 판 · 옛 판 신청이 같은 그림(수락 칸 자체가 없음) — 기준선(거절 없음)은 [수락] ↔ '앱 업데이트가 필요해요'로 다르다 · 대기창 받은 신청 줄 · 띠")
     func acceptHiddenWhenBlocked() throws {
         let savedHub = DuelRoomsHub.store
-        defer { DuelRoomsHub.store = savedHub }
+        let savedSlot = BumpSoccerDuelSlot.isOpen
+        defer { DuelRoomsHub.store = savedHub; BumpSoccerDuelSlot.isOpen = savedSlot }
         DuelRoomsHub.store = nil
+        BumpSoccerDuelSlot.isOpen = { true }
         let blocks = stStore(switchOn: true, keys: [GameBlockKey.bumpSoccer]).gameBlocks
         func column(_ refused: Bool, old: Bool) throws -> NSBitmapImageRep {
-            try stBitmap(BumpSoccerDuelLobbyColumn(store: try stDuel(blocks: blocks, oldInvite: old, refused: refused), initialTab: .people, loadsRooms: false)
-                .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
-                .padding(12).background(CheckTheme.background), scheme: .dark)
+            try stBitmap(stLobbyPanel(try stDuel(blocks: blocks, oldInvite: old, refused: refused)), scheme: .dark)
         }
         let openNow = try column(false, old: false), openOld = try column(false, old: true)
-        #expect(try stDiff(openNow, openOld).looksDifferent, "★ 기준선: 거절 안 된 로비 카드가 [수락] ↔ '업데이트 필요'를 못 가른다(내 그룹 막힘만으로는 잠그지 않는다)")
+        #expect(try stDiff(openNow, openOld).looksDifferent, "★ 기준선: 거절 안 된 받은 신청 줄이 [수락] ↔ '앱 업데이트가 필요해요'를 못 가른다(내 그룹 막힘만으로는 잠그지 않는다)")
         let lockedNow = try column(true, old: false), lockedOld = try column(true, old: true)
-        #expect(try stDiff(lockedNow, lockedOld).looksSame, "막힌 받은 신청 카드에 [수락](또는 '업데이트 필요')이 남았다")
+        #expect(try stDiff(lockedNow, lockedOld).looksSame, "막힌 받은 신청 줄에 [수락](또는 '앱 업데이트가 필요해요')이 남았다")
         func banner(_ reason: String?, old: Bool) throws -> NSBitmapImageRep {
             let row = try #require(try stDuel(blocks: .none, oldInvite: old).visibleInvites.first)
             return try stBitmap(BumpSoccerInviteBanner(room: row, onJoin: {}, onDecline: {}, onOpen: {}, blockReason: reason)
@@ -218,25 +235,27 @@ struct V0406SoccerTankGameBlocksMacTests {
         #expect(panel.contains("tint: CheckTheme.offWork, prominent: false, enabled: store.canResign) {"), "판 화면 [기권]이 코어 값을 안 읽는다")
     }
 
-    @Test("D 그림: 축구 로비 못 하는 사람(맨 뒤 · 흐림 · '이 게임 못 함') + 서버가 거절한 받은 신청([거절]만) · 띠 · 어두운 · 밝은")
+    @Test("D 그림: 축구 대기창 못 하는 사람(맨 뒤 · 흐림 · '이 게임 못 함') + 서버가 거절한 받은 신청([거절]만) · 대기창은 늘 어둡게 · 띠 어두운 · 밝은")
     func renderLobbyBlocked() throws {
         let savedHub = DuelRoomsHub.store
-        defer { DuelRoomsHub.store = savedHub }
+        let savedSlot = BumpSoccerDuelSlot.isOpen
+        defer { DuelRoomsHub.store = savedHub; BumpSoccerDuelSlot.isOpen = savedSlot }
         DuelRoomsHub.store = nil
+        BumpSoccerDuelSlot.isOpen = { true }
         let blocks = stStore(switchOn: true, keys: [GameBlockKey.bumpSoccer]).gameBlocks
         let mine = try stDuel(blocks: blocks, refused: true)
         let open = try stDuel(blocks: blocks)
         func column(_ store: BumpSoccerDuelStore, _ scheme: ColorScheme) throws -> NSBitmapImageRep {
-            try stBitmap(BumpSoccerDuelLobbyColumn(store: store, initialTab: .people, loadsRooms: false)
-                .environment(\.bumpSoccerClipsListInsteadOfScroll, true)
-                .padding(12).background(CheckTheme.background), scheme: scheme)
+            try stBitmap(stLobbyPanel(store), scheme: scheme)
         }
         let dark = try column(mine, .dark), light = try column(mine, .light), baseline = try column(open, .dark)
         stSave(dark, "07-lobby-blocked-dark")
         stSave(light, "08-lobby-blocked-light")
         stSave(baseline, "09-lobby-others-blocked-only-dark")
-        #expect(dark.pixelsHigh == baseline.pixelsHigh, "거절된 받은 신청이 있으면 로비 칸 높이가 바뀐다 — 창이 넘친다")
-        #expect(try stDiff(dark, baseline).looksDifferent, "서버가 거절했는데 받은 신청 카드가 그대로다(까닭 · [수락] 숨김)")
+        #expect(dark.pixelsHigh == baseline.pixelsHigh, "거절된 받은 신청이 있으면 대기창 높이가 바뀐다 — 창이 넘친다")
+        #expect(try stDiff(dark, baseline).looksDifferent, "서버가 거절했는데 받은 신청 줄이 그대로다(까닭 · [수락] 숨김)")
+        // 0.4.7 게임 창은 늘 어둡게(인계 §1-3) — 밝은 모드 환경이 와도 대기창은 같은 그림이다(옛 1:1 칸은 `CheckTheme` 동적 색이라 갈렸다).
+        #expect(try stDiff(dark, light).looksSame, "밝은 모드에서 대기창 색이 바뀌었다")
         // 팝오버 띠: 둘째 줄이 자물쇠 + 까닭 · [수락] 없음 — 높이 예산(92pt)은 그대로.
         let row = try #require(mine.visibleInvites.first)
         func banner(_ reason: String?, _ scheme: ColorScheme) throws -> NSBitmapImageRep {

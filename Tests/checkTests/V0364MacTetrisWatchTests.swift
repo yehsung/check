@@ -424,7 +424,7 @@ func v0364TetrisWatchSourceNeverMentionsChallengerResultStrings() throws {
         try String(contentsOf: v0364RepoURL("Sources/check/TetrisDuelPanel.swift"), encoding: .utf8))
     // ★ 끝 표시는 **주석이 아닌 줄**이어야 한다 — 이 저장소는 소스를 읽기 전에 주석을 걷는다(`// MARK:` 는 사라진다).
     let section = try #require(v0364Between(source, "enum TetrisWatchStatusText {",
-                                            "private struct TetrisDuelStakePrompt: View {"),
+                                            "struct TetrisDuelStakeSheet: View {"),
                                "관전 절을 못 찾았다")
     for token in ["challenger_win", "opponent_win", "challenger", "isMine("] {
         #expect(!section.contains(token), "관전 절이 \(token) 를 읽는다 — 관전 봉투에 없는 것을 아는 척한다")
@@ -563,7 +563,11 @@ func v0364TetrisWatchTakesTheLobbySlotButNeverBeatsMyOwnMatch() throws {
     let whole = CGRect(x: 0, y: 0, width: TWL.contentSize.width, height: TWL.contentSize.height)
     let watching = try twwBitmap(twwStore())
     let lobbyShot = try twwBitmap(twwBareStore())
-    #expect(twwDiff(watching, lobbyShot, rect: whole) > 20_000, "관전 상태인데 로비와 같은 화면이다")
+    // 0.4.7: 로비는 공용 대기창(820×600)이고 관전 · 내 판은 판 단계(900×554)다 — 크기부터 갈린다.
+    func isLobbyShape(_ bitmap: NSBitmapImageRep) -> Bool { bitmap.pixelsWide == 1640 && bitmap.pixelsHigh == 1200 }
+    #expect(isLobbyShape(lobbyShot), "전제: 로비가 대기창 820×600 이다")
+    #expect(!isLobbyShape(watching) && watching.pixelsWide == Int(TWL.contentSize.width * 2),
+            "관전 상태인데 로비와 같은 화면이다")
 
     // 내 판이 서면 관전은 내려간다 — 그것을 **스토어가** 한다(화면은 그 결과를 그릴 뿐이다).
     let mine = twwStore()
@@ -573,7 +577,7 @@ func v0364TetrisWatchTakesTheLobbySlotButNeverBeatsMyOwnMatch() throws {
     mine.phase = .playing
     let mineShot = try twwBitmap(mine)
     #expect(twwDiff(mineShot, watching, rect: whole) > 20_000, "전제: 내 판 화면과 관전 화면은 전혀 다르다")
-    #expect(twwDiff(mineShot, lobbyShot, rect: whole) > 20_000, "전제: 내 판 화면과 로비도 전혀 다르다")
+    #expect(!isLobbyShape(mineShot), "전제: 내 판 화면과 로비도 전혀 다르다")
 
     // ★ 두 상태가 동시에 참인 한 틱. `match` 를 **먼저** 적어 didSet 을 지나보낸 뒤 관전을 손으로 세운다.
     let both = twwBareStore()
@@ -615,7 +619,7 @@ func v0364TetrisWatchBoardHasNoInputHandlersAtAll() throws {
         #expect(!root.contains(token), "관전 틀에 입력이 있다: \(token)")
     }
     let info = try #require(v0364Between(source, "private struct TetrisDuelSpectateInfo: View {",
-                                         "private struct TetrisDuelStakePrompt: View {"))
+                                         "struct TetrisDuelStakeSheet: View {"))
     #expect(info.contains("store.leaveWatch()"), "[나가기] 가 `leaveWatch` 를 안 부른다 — 로비 목록이 낡은 채 돌아온다")
     #expect(!info.contains("store.startWatching("), "관전 화면이 또 관전을 건다")
     // 이 열만 **글자 문구**다("3명이 보고 있어요") — 자리가 넉넉한데 숫자만 두면 무엇의 N 인지 안 읽힌다.

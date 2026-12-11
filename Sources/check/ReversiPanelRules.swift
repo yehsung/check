@@ -1,7 +1,9 @@
 import SwiftUI
 import CheckCore
 
-// 아잉 뒤집기 — **규칙 창**(줄 목록 = 순수 값 `ReversiRulesOverlayLines` + 예시 판 네 장). 계약은 설계서 FLIP/SPEC.md §5.7.
+// 아잉 뒤집기 — **규칙**(줄 목록 = 순수 값 `ReversiRulesOverlayLines` + 예시 판 네 장). 계약은 설계서 FLIP/SPEC.md §5.7.
+// 두 자리에서 같은 내용을 그린다: 대기창은 머리 책 단추 → 시트(`ReversiRulesSheet` — 맥 0.4.7 인계 §5-2), 판 단계(대국 · 결과 · 관전)는
+// 0.4.6 그대로 머리글 [규칙] → 덮개(`ReversiRulesOverlay`).
 // 줄 목록은 체스식(시험이 값으로 되묻도록 뷰 밖에 둔다), 예시 판은 오목식(작은 판을 그대로 그린다).
 // 보통명칭 '리버시'는 **설명으로만** 쓴다(8번 줄) — 등록 상표 이름은 화면·코드 어디에도 쓰지 않는다(DEC:23).
 // 툴팁만으로 설명하지 않는다 — 전부 글자와 그림이다.
@@ -111,7 +113,7 @@ struct ReversiRulesOverlay: View {
                         alignment: .leading, spacing: 16
                     ) {
                         ForEach(ReversiRuleExample.all) { example in
-                            exampleTile(example)
+                            ReversiRuleExampleTile(example: example, side: ReversiWindowLayout.rulesExampleSide)
                         }
                     }
                 }
@@ -123,10 +125,16 @@ struct ReversiRulesOverlay: View {
         }
         .frame(width: ReversiWindowLayout.contentSize.width, height: ReversiWindowLayout.contentSize.height)
     }
+}
 
-    private func exampleTile(_ example: ReversiRuleExample) -> some View {
-        let side = ReversiWindowLayout.rulesExampleSide
-        return VStack(alignment: .leading, spacing: 6) {
+/// 예시 판 한 장 — 판 · 제목(강조색) · 풀이 두 줄. 덮개(판 단계)와 시트(대기창)가 같은 그림을 쓴다(글 색만 그 자리 것).
+struct ReversiRuleExampleTile: View {
+    let example: ReversiRuleExample
+    let side: CGFloat
+    var detailColor: Color = CheckTheme.secondaryText
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
             ReversiBoardView(
                 board: example.board,
                 geometry: ReversiBoardGeometry(side: side),
@@ -140,11 +148,60 @@ struct ReversiRulesOverlay: View {
                 .foregroundStyle(CheckTheme.accent)
             Text(example.detail)
                 .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
+                .foregroundStyle(detailColor)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(height: 28, alignment: .top)
         }
         .frame(width: side, alignment: .leading)
+    }
+}
+
+// MARK: - 규칙 시트(대기창 · 0.4.7)
+
+/// 규칙 시트 — 대기창 머리 책 단추에서(인계 §5-2). 0.4.6 규칙 덮개의 내용 그대로(여덟 줄 + 예시 판 넷)에 로비에서 뺀 글
+/// (머리 부제 '리버시 규칙 · 흑 선공 · 한 수 30초' · 상대 목록 머리 안내 '근무 중이 아니어도 신청하고 받을 수 있어요')을 모았다.
+/// 판 단계의 [규칙]은 판 화면 그대로 덮개다(판 화면은 0.4.7 범위 밖).
+struct ReversiRulesSheet: View {
+    let scrolls: Bool
+    let onClose: () -> Void
+
+    /// 예시 판 한 변 — 시트 본문 폭 384 에 두 칸(168 × 2 + 간격 18 = 354). 168 = 8 × 21 이라 칸이 정수다(격자에 반 픽셀 이음선이 없다).
+    static let exampleSide: CGFloat = 168
+    static let exampleSpacing: CGFloat = 18
+
+    var body: some View {
+        DuelRulesSheet(title: ReversiText.rulesTitle, scrolls: scrolls, content: {
+            DuelRulesHeading(text: ReversiText.subtitle)
+            DuelRulesParagraph(text: ReversiText.lobbyCaption)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(ReversiRulesOverlayLines.all.enumerated()), id: \.offset) { index, line in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DuelLobbyTheme.accent)
+                            .frame(width: 18, height: 18)
+                            .background(Circle().fill(DuelLobbyTheme.accentTint))
+                        Text(line)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(DuelLobbyTheme.label2)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.bottom, 14)
+            let examples = ReversiRuleExample.all
+            let rows = stride(from: 0, to: examples.count, by: 2).map { Array(examples[$0..<min($0 + 2, examples.count)]) }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(alignment: .top, spacing: Self.exampleSpacing) {
+                        ForEach(row) { example in
+                            ReversiRuleExampleTile(example: example, side: Self.exampleSide, detailColor: DuelLobbyTheme.label2)
+                        }
+                    }
+                }
+            }
+        }, onClose: onClose)
     }
 }

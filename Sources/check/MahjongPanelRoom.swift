@@ -1,272 +1,312 @@
 import SwiftUI
 import CheckCore
 
-// MARK: - 아잉 마작 방 · 방 만들기 · 연습 시작 · 방 띠 (SPEC §5.8 · 카드 ③)
+// MARK: - 아잉 마작 내 방 · 방 만들기 · 연습 시작 · 방 띠 (SPEC §5.8 · 카드 ③ · 0.4.7 인계 §5.4 · §12 · 시안 st-room)
 //
-// 방 = 큐브 탁자(`RummyTableStage`, internal — 그대로)에 의자 넷(앉은 순서, 바람은 아직 없음).
+// 방을 만들거나 들면 대기창이 '아잉 마작 · 내 방'이 된다. 왼쪽 칸 = 방 사람(자리 줄 넷 — 방장 '방장' · 들어옴 '참가' · 부른 사람
+// '초대 중'(흐리게) · 빈 자리 점선 원) + 판돈 카드(판돈 · 판 길이 · 공개 + 나눔 줄) + 안내 한 줄 + [나가기][시작] + '기다리며 혼자 연습'.
+// 오른쪽 칸 = 부를 사람(방장만 — 손님은 마작 순위). 옛 큐브 타원 탁자(`RummyTableStage`) 그림은 쓰지 않는다.
 // **[시작]은 방장이고 4명일 때만**(카드 ③ — 스토어 `canStart` 하나), "4명이 모여야 시작해요" · "앱을 끈 사람은 시작할 때 빠져요"(D34).
-// 방에서도 [혼자 연습] — 연습 탁자 위에 방 띠(`store.roomBand`)가 서고, 넷째가 앉으면 띠가 "4명이 모였어요 [시작]"(방장)으로 바뀐다.
+// 방에서도 혼자 연습 — 연습 탁자 위에 방 띠(`store.roomBand`)가 서고, 넷째가 앉으면 띠가 "4명이 모였어요 [시작]"(방장)으로 바뀐다.
 
-struct MahjongRoomCard: View {
-    let store: MahjongStore
-    let me: ChessPlayerFace
-    let onCreate: () -> Void
-    let onPractice: () -> Void
-
-    /// 앉은 방(forming) — 판 state 가 먼저, 없으면 로비 me.room.
-    private var formingMatch: MahjongStateMatch? {
-        guard let match = store.match?.match, match.matchStatus == .forming else { return nil }
-        return match
+/// 내 방 화면 값 — 판 state 의 forming 방이 먼저, 없으면 로비 `me.room`(옛 방 카드와 같은 차례). 방에 안 들었으면 nil.
+struct MahjongRoomSummary {
+    struct Seat: Identifiable, Equatable {
+        let id: String
+        let state: DuelSeatState
+        let peer: MahjongPeer?
+        let isMe: Bool
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if formingMatch != nil || store.lobbyRoom != nil {
-                roomContent
-            } else {
-                emptyContent
-            }
-        }
-        .padding(MahjongWindowLayout.cardPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(MahjongCardBackground())
-    }
+    /// 자리 넷 — 들어온 사람(서버 차례) → 부른 사람 → 빈 자리.
+    let seats: [Seat]
+    let stake: Int
+    let format: MahjongFormat?
+    let isPublic: Bool
+    let joined: Int
+    let expiresMs: Double?
+    /// 내가 방장이다(부를 사람 칸 · [시작] 자리).
+    let iAmHost: Bool
+    /// 방에 든 사람(소문자 id → 들어옴?) — 부를 사람 줄 딱지('참가' · '초대함').
+    let members: [String: Bool]
 
-    // MARK: 방이 있을 때
+    func membership(of id: UUID) -> Bool? { members[id.uuidString.lowercased()] }
 
-    private var chairs: [RummyTableChair] {
+    @MainActor
+    static func of(_ store: MahjongStore) -> MahjongRoomSummary? {
         let myID = store.host?.session?.userID.lowercased()
-        var list: [RummyTableChair] = []
-        if let members = store.match?.members, formingMatch != nil {
-            for member in members {
-                let id = member.user?.id?.lowercased()
-                list.append(RummyTableChair(
-                    kind: .person, userID: id.flatMap(UUID.init(uuidString:)), name: member.user?.displayName ?? "?",
-                    avatarURL: member.user?.avatarUrl, character: member.user?.character,
-                    tag: member.isHost == true ? MahjongText.hostTag
-                        : (member.state == "joined" ? MahjongText.joinedTag : MahjongText.invitedTag),
-                    isHost: member.isHost == true, isMe: id != nil && id == myID, dimmed: member.state != "joined"))
+        var people: [(peer: MahjongPeer?, joined: Bool, host: Bool)] = []
+        let stake: Int, format: MahjongFormat?, isPublic: Bool, expiresMs: Double?, iAmHost: Bool
+        if let match = store.match?.match, match.matchStatus == .forming {
+            for member in store.match?.members ?? [] {
+                people.append((member.user, member.state == "joined", member.isHost == true))
             }
+            stake = match.stake ?? 0
+            format = match.formatKind
+            isPublic = match.isPublic ?? false
+            expiresMs = match.roomExpiresMs
+            iAmHost = store.isHost
         } else if let room = store.lobbyRoom {
+            let hostID = room.host?.id?.lowercased()
             for seat in room.seats ?? [] {
                 let id = seat.user?.id?.lowercased()
-                let isHost = id != nil && id == room.host?.id?.lowercased()
-                list.append(RummyTableChair(
-                    kind: .person, userID: id.flatMap(UUID.init(uuidString:)), name: seat.user?.displayName ?? "?",
-                    avatarURL: seat.user?.avatarUrl, character: seat.user?.character,
-                    tag: isHost ? MahjongText.hostTag : (seat.isJoined ? MahjongText.joinedTag : MahjongText.invitedTag),
-                    isHost: isHost, isMe: id != nil && id == myID, dimmed: !seat.isJoined))
+                people.append((seat.user, seat.isJoined, id != nil && id == hostID))
             }
+            stake = room.stake ?? 0
+            format = room.formatKind
+            isPublic = room.isPublic ?? false
+            expiresMs = room.expiresAtMs
+            iAmHost = myID != nil && hostID == myID
+        } else {
+            return nil
         }
-        // 앉은 사람 먼저(앉은 순서), 초대 중은 뒤.
-        let joined = list.filter { !$0.dimmed } + list.filter(\.dimmed)
-        let padded = Array(joined.prefix(4))
-            + Array(repeating: RummyTableChair(kind: .empty, name: MahjongText.emptySeat), count: max(0, 4 - joined.count))
-        return padded
+        // 앉은 사람 먼저(앉은 순서), 초대 중은 뒤 — 옛 탁자 의자 차례 그대로.
+        let ordered = people.filter(\.joined) + people.filter { !$0.joined }
+        var seats = ordered.prefix(4).enumerated().map { index, person -> Seat in
+            let id = person.peer?.id?.lowercased()
+            return Seat(id: id ?? "seat-\(index)", state: person.host ? .host : (person.joined ? .joined : .invited),
+                        peer: person.peer, isMe: id != nil && id == myID)
+        }
+        while seats.count < 4 { seats.append(Seat(id: "empty-\(seats.count)", state: .empty, peer: nil, isMe: false)) }
+        var members: [String: Bool] = [:]
+        for person in people { if let id = person.peer?.id?.lowercased() { members[id] = person.joined } }
+        return MahjongRoomSummary(seats: seats, stake: stake, format: format, isPublic: isPublic,
+                                  joined: people.filter(\.joined).count, expiresMs: expiresMs, iAmHost: iAmHost, members: members)
     }
 
-    private var stake: Int? { formingMatch?.stake ?? store.lobbyRoom?.stake }
-    private var format: MahjongFormat? {
-        formingMatch?.formatKind ?? store.lobbyRoom?.formatKind
-    }
-    private var isPublic: Bool { formingMatch?.isPublic ?? store.lobbyRoom?.isPublic ?? false }
-    private var joinedCount: Int {
-        if formingMatch != nil { return store.match?.members?.filter { $0.state == "joined" }.count ?? 0 }
-        return store.lobbyRoom?.joinedCount ?? 0
+    /// 판돈 카드 옆 작은 글 — '동풍전 · 초대한 사람만'(지금 글).
+    var detail: String { "\(MahjongText.format(format)) · \(isPublic ? MahjongText.publicOn : MahjongText.publicOff)" }
+
+    /// 자리 줄 둘째 줄(시안 st-room).
+    static func line(_ state: DuelSeatState) -> String {
+        switch state {
+        case .host: MahjongText.seatHostLine
+        case .joined: MahjongText.seatJoinedLine
+        case .invited: MahjongText.seatInvitedLine
+        case .empty: MahjongText.seatEmptyLine
+        }
     }
 
-    private var roomContent: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text(MahjongText.myRoomTitle).font(.headline)
-                MahjongChip(text: MahjongText.format(format), tint: CheckTheme.accent)
-                MahjongChip(text: isPublic ? MahjongText.publicOn : MahjongText.publicOff, tint: CheckTheme.secondaryText)
-                MahjongChip(text: MahjongText.seats(joinedCount), tint: joinedCount == 4 ? CheckTheme.working : CheckTheme.secondaryText)
-                Spacer()
-                if let expires = MahjongClockMath.local(formingMatch?.roomExpiresMs ?? store.lobbyRoom?.expiresAtMs, store: store) {
-                    MahjongTick(store: store, interval: 1) { now in
-                        Text("남은 \(MahjongText.remaining(max(0, Int(expires.timeIntervalSince(now)))))")
-                            .font(.caption.monospacedDigit()).foregroundStyle(CheckTheme.secondaryText)
-                    }
-                }
-            }
-            RummyTableStage(chairs: chairs, inviteHint: store.isHost) {
-                VStack(spacing: 4) {
-                    HStack(spacing: 4) {
-                        if DuelGroupText.showsRuby(stake: stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text(MahjongText.stakeLabel)
-                            RubyIcon(size: 13)
+    /// 자리 줄 오른쪽 딱지(지금 글 — '방장' · '참가' · '초대 중', 빈 자리는 없음).
+    static func badge(_ state: DuelSeatState) -> String? {
+        switch state {
+        case .host: MahjongText.hostTag
+        case .joined: MahjongText.joinedTag
+        case .invited: MahjongText.invitedTag
+        case .empty: nil
+        }
+    }
+
+    /// 내 자리 사진 — 내 사진이 먼저, 없으면 서버가 실어 준 사진(판정 J1 — 큐브 빈 탁자 · 마작 결과 내 줄과 같은 꼴).
+    static func myAvatarURL(me: ChessPlayerFace, server: MahjongPeer?) -> URL? {
+        me.avatarURL ?? server?.avatarUrl.flatMap(URL.init(string:))
+    }
+
+    /// 방 사람 칸 머리 오른쪽 — '2/4명 · 남은 4분 12초'(남은 시간을 모르면 사람 수만).
+    static func caption(joined: Int, seconds: Int?) -> String {
+        [MahjongText.seats(joined), seconds.map(DuelLobbyText.remainingLong(seconds:))].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// 안내 한 줄 — 넷이 모이면 방장 '4명이 모였어요' · 손님 '방장이 시작하기를 기다리고 있어요', 아니면 '4명이 모여야 시작해요'.
+    /// 뒤에 늘 '앱을 끈 사람은 시작할 때 빠져요'(지금 글 둘을 한 줄로).
+    static func status(joined: Int, isHost: Bool) -> (text: String, ready: Bool) {
+        let head = joined == 4 ? (isHost ? MahjongNoticeText.fourGathered : MahjongText.waitingHost) : MahjongText.needFour
+        return ("\(head) · \(MahjongText.unseenDrop)", joined == 4)
+    }
+}
+
+/// 내 방 왼쪽 칸 — 방 사람 · 판돈 카드 · 안내 · [나가기][시작] · '기다리며 혼자 연습'(연습판이 있으면 '연습판 보기').
+struct MahjongRoomPeople: View {
+    let store: MahjongStore
+    let room: MahjongRoomSummary
+    let me: ChessPlayerFace
+    let onPractice: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            DuelLobbyCard {
+                ForEach(Array(room.seats.enumerated()), id: \.element.id) { index, seat in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    DuelSeatRow(state: seat.state, name: seat.state == .empty ? MahjongText.emptySeat : (seat.peer?.displayName ?? "?"),
+                                isMe: seat.isMe, line: MahjongRoomSummary.line(seat.state), badge: MahjongRoomSummary.badge(seat.state)) {
+                        if seat.isMe {
+                            mahjongMyFace(me, userID: seat.peer?.id, server: seat.peer)
+                        } else {
+                            mahjongLobbyFace(peer: seat.peer)
                         }
-                        Text(DuelGroupText.stakeAmount(stake ?? 0)).fontWeight(.bold)
                     }
-                    .font(.callout)
-                    Text(MahjongText.split(stake: stake ?? 0)).font(.caption2).foregroundStyle(Color.white.opacity(0.8))
                 }
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: MahjongWindowLayout.tableStageHeight)
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(joinedCount == 4 ? (store.isHost ? MahjongNoticeText.fourGathered : MahjongText.waitingHost)
-                     : MahjongText.needFour)
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(joinedCount == 4 ? CheckTheme.working : CheckTheme.primaryText)
-                Text(MahjongText.unseenDrop).font(.caption).foregroundStyle(CheckTheme.secondaryText)
-                if let notice = store.notice {
-                    Text(notice).font(.caption).foregroundStyle(CheckTheme.pending).lineLimit(2)
-                }
-            }
-            HStack(spacing: 8) {
-                if store.isHost {
-                    MahjongCapsuleButton(title: MahjongText.start, tint: CheckTheme.working,
-                                         isEnabled: store.canStart && !store.isWorking) {
-                        Task { await store.start() }
-                    }
-                    .frame(width: 140)
-                }
-                if store.practice != nil {
-                    // 방 띠의 [방 보기]로 나왔으면 하던 연습판으로 돌아가는 길(CC-02).
-                    MahjongCapsuleButton(title: MahjongText.practiceViewButton, tint: CheckTheme.working, filled: false) {
-                        store.showPractice()
-                    }
-                    .frame(width: 120)
-                } else {
-                    MahjongCapsuleButton(title: MahjongText.practice, tint: CheckTheme.working, filled: false, action: onPractice)
-                        .frame(width: 120)
-                }
-                Spacer()
-                MahjongCapsuleButton(title: MahjongText.leave, tint: CheckTheme.danger, filled: false,
-                                     isEnabled: !store.isWorking) {
+            DuelRoomStakeCard(stake: room.stake, detail: room.detail, split: MahjongText.split(stake: room.stake))
+                .padding(.top, 12)
+            MahjongRoomStatusLine(status: MahjongRoomSummary.status(joined: room.joined, isHost: room.iAmHost))
+            HStack(spacing: 10) {
+                DuelLobbyButton(title: MahjongText.leave, kind: .secondary, height: DuelLobbyLayout.largeButtonHeight,
+                                fillsWidth: true, isEnabled: !store.isWorking) {
                     Task { await store.leaveRoom() }
                 }
-                .frame(width: 100)
+                if room.iAmHost {
+                    DuelLobbyButton(title: MahjongText.start, kind: .primary, height: DuelLobbyLayout.largeButtonHeight,
+                                    fillsWidth: true, isEnabled: store.canStart && !store.isWorking) {
+                        Task { await store.start() }
+                    }
+                }
+            }
+            .padding(.top, 14)
+            if store.practice != nil {
+                // 방 띠의 [방 보기]로 나왔으면 하던 연습판으로 돌아가는 길(CC-02).
+                DuelLobbyTextButton(title: MahjongText.practiceViewButton) { store.showPractice() }
+                    .padding(.top, 6)
+            } else {
+                DuelLobbyTextButton(title: MahjongText.practiceWhileWaiting, action: onPractice)
+                    .padding(.top, 6)
             }
         }
     }
 
-    // MARK: 방이 없을 때
-
-    /// 방이 없을 때 탁자의 내 의자. 대국 전 대기 탁자 = 로비 = 줄 얼굴 → **나도 사진 먼저**(12-06 결재 #d_ZyQZSTg31DEm 판정 J1).
-    /// 큐브 빈 탁자(`RummyTableSeating.chairs` 의 solo)와 같은 꼴 — 내 id · 내 사진 · 이 맥의 캐릭터. 개인 모드처럼 사진을 모르면 캐릭터.
-    static func soloChair(me: ChessPlayerFace, myUserID: String?) -> RummyTableChair {
-        RummyTableChair(kind: .person, userID: myUserID.flatMap { UUID(uuidString: $0) }, name: me.name,
-                        avatarURL: me.avatarURL?.absoluteString, character: me.characterID, isMe: true)
+    /// '방 사람' · '2/4명 · 남은 4분 12초' — 남은 초는 이 머리만 매초 다시 그린다.
+    @ViewBuilder
+    private var header: some View {
+        if let expires = MahjongClockMath.local(room.expiresMs, store: store) {
+            MahjongTick(store: store, interval: 1) { now in
+                DuelLobbySectionHeader(title: DuelLobbyText.roomPeople,
+                                       trailing: .caption(MahjongRoomSummary.caption(joined: room.joined,
+                                                                                     seconds: Int(expires.timeIntervalSince(now)))),
+                                       isFirst: true)
+            }
+        } else {
+            DuelLobbySectionHeader(title: DuelLobbyText.roomPeople,
+                                   trailing: .caption(MahjongRoomSummary.caption(joined: room.joined, seconds: nil)), isFirst: true)
+        }
     }
+}
 
-    private var emptyContent: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(MahjongText.createTitle).font(.headline)
-            RummyTableStage(chairs: [Self.soloChair(me: me, myUserID: store.host?.session?.userID)]
-                + Array(repeating: RummyTableChair(kind: .empty, name: MahjongText.emptySeat), count: 3),
-                inviteHint: false) {
-                Text(MahjongText.needFour).font(.callout.weight(.semibold))
+/// 안내 한 줄 — 넷이 모이면 근무 초록(인계 §12 M3 — 뜻 색), 아니면 공용 풀이 줄.
+private struct MahjongRoomStatusLine: View {
+    let status: (text: String, ready: Bool)
+
+    var body: some View {
+        if status.ready {
+            HStack(alignment: .top, spacing: 6) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 15, height: 15)
+                Text(status.text)
+                    .font(.system(size: 12, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: MahjongWindowLayout.tableStageHeight)
-            Text(MahjongText.noRoomHint).font(.caption).foregroundStyle(CheckTheme.secondaryText).lineLimit(2)
-            if let notice = store.notice {
-                Text(notice).font(.caption).foregroundStyle(CheckTheme.pending).lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                MahjongCapsuleButton(title: MahjongText.createTitle, isEnabled: !store.isWorking, action: onCreate)
-                    .frame(width: 160)
-                MahjongCapsuleButton(title: MahjongText.practice, tint: CheckTheme.working, filled: false, action: onPractice)
-                    .frame(width: 120)
-                Spacer()
-            }
+            .foregroundStyle(DuelLobbyTheme.working)
+            .padding(.horizontal, 4)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            DuelLobbyNoteLine(text: status.text)
         }
     }
 }
 
 // MARK: - 방 만들기 시트
 
+/// 방 만들기 — 판돈 시트와 같은 꼴(머리 아래 420 · 인계 §5.1). 안의 고르기 · 글은 지금 그대로: 판돈(서버가 0 을 줄 때만 '판돈 없이') ·
+/// 판 길이 · 공개 · 나눔 + '판돈은 시작할 때 …' · [닫기][만들기].
 struct MahjongCreateRoomSheet: View {
     let store: MahjongStore
     let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(MahjongText.createTitle).font(.title3.weight(.bold))
-            labeled(MahjongText.stakeLabel) {
-                MahjongChoiceRow(options: store.offeredStakes.map { ($0, $0.isFree ? DuelGroupText.stakeFree : "\($0.rawValue)") },
-                                 selected: store.selectedStake,
-                                 onSelect: { store.selectedStake = $0 })
+        DuelLobbySheet(title: MahjongText.createTitle) {
+            VStack(alignment: .leading, spacing: 8) {
+                MahjongSheetLabel(text: MahjongText.stakeLabel)
+                DuelStakePicker(
+                    options: store.offeredStakes.map { DuelStakeOption(stake: $0.rawValue) },
+                    selection: Binding(get: { store.selectedStake.rawValue },
+                                       set: { if let value = $0, let stake = MahjongStake(rawValue: value) { store.selectedStake = stake } })
+                )
+                MahjongSheetLabel(text: MahjongText.formatLabel)
+                DuelLobbyLevelPicker(choices: MahjongSheetChoices.formats,
+                                     selection: Binding(get: { MahjongSheetChoices.formatIndex(store.selectedFormat) },
+                                                        set: { store.selectedFormat = MahjongSheetChoices.format(at: $0) }),
+                                     height: DuelLobbyLayout.largeButtonHeight)
+                MahjongSheetLabel(text: MahjongText.publicLabel)
+                DuelLobbyLevelPicker(choices: [DuelLobbyChoice(title: MahjongText.publicOff), DuelLobbyChoice(title: MahjongText.publicOn)],
+                                     selection: Binding(get: { store.selectedPublic ? 1 : 0 }, set: { store.selectedPublic = $0 == 1 }),
+                                     height: DuelLobbyLayout.largeButtonHeight)
+                Text(MahjongText.split(stake: store.selectedStake.rawValue) + " · " + MahjongText.createHint)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(DuelLobbyTheme.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 4)
             }
-            labeled(MahjongText.formatLabel) {
-                MahjongChoiceRow(options: [(MahjongFormat.tonpuu, MahjongText.format(.tonpuu)),
-                                           (.hanchan, MahjongText.format(.hanchan))],
-                                 selected: store.selectedFormat, onSelect: { store.selectedFormat = $0 })
+        } actions: {
+            DuelLobbySheetActions(cancelTitle: MahjongText.close, confirmTitle: MahjongText.createButton,
+                                  isConfirmEnabled: !store.isWorking, onCancel: onClose) {
+                onClose()
+                Task { await store.createRoom() }
             }
-            labeled(MahjongText.publicLabel) {
-                MahjongChoiceRow(options: [(false, MahjongText.publicOff), (true, MahjongText.publicOn)],
-                                 selected: store.selectedPublic, onSelect: { store.selectedPublic = $0 })
-            }
-            Text(MahjongText.split(stake: store.selectedStake.rawValue) + " · " + MahjongText.createHint)
-                .font(.caption).foregroundStyle(CheckTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                MahjongCapsuleButton(title: MahjongText.close, tint: CheckTheme.secondaryText, filled: false, action: onClose)
-                MahjongCapsuleButton(title: MahjongText.createButton, isEnabled: !store.isWorking) {
-                    onClose()
-                    Task { await store.createRoom() }
-                }
-            }
-        }
-        .padding(20)
-        .frame(width: MahjongWindowLayout.sheetWidth)
-        .background(RoundedRectangle(cornerRadius: 16).fill(CheckTheme.panelElevated))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(CheckTheme.border, lineWidth: 1))
-    }
-
-    private func labeled<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(CheckTheme.secondaryText)
-            content()
         }
     }
 }
 
 // MARK: - 연습 시작 시트
 
+/// 혼자 연습 — 판돈 시트와 같은 420 시트(인계 §12 M7). 판 길이 · 생각 시간 · '내 자리는 무작위예요' · '연습판은 루비·기록이 없어요' ·
+/// [닫기][연습 시작]. 여는 일은 창 루트가 한다 — 처음이면 '처음이에요' 4장 뒤에(§5.7).
 struct MahjongPracticeStartSheet: View {
     let store: MahjongStore
     let onClose: () -> Void
-    /// 여는 일은 창 루트가 한다 — 처음이면 '처음이에요' 4장 뒤에(§5.7).
     var onStart: (MahjongPracticeLaunch) -> Void = { _ in }
     @State private var format: MahjongFormat = .tonpuu
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(MahjongText.practiceTitle).font(.title3.weight(.bold))
-            VStack(alignment: .leading, spacing: 6) {
-                Text(MahjongText.formatLabel).font(.caption.weight(.semibold)).foregroundStyle(CheckTheme.secondaryText)
-                MahjongChoiceRow(options: [(MahjongFormat.tonpuu, MahjongText.format(.tonpuu)),
-                                           (.hanchan, MahjongText.format(.hanchan))],
-                                 selected: format, onSelect: { format = $0 })
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(MahjongText.practiceTimeLabel).font(.caption.weight(.semibold)).foregroundStyle(CheckTheme.secondaryText)
-                MahjongChoiceRow(options: [(false, MahjongText.practiceTimedOff), (true, MahjongText.practiceTimedOn)],
-                                 selected: store.practiceTimed, onSelect: { store.practiceTimed = $0 })
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(MahjongText.practiceSeatNote)
-                Text(MahjongText.practiceNoRuby)
-            }
-            .font(.caption).foregroundStyle(CheckTheme.secondaryText)
-            HStack(spacing: 8) {
-                MahjongCapsuleButton(title: MahjongText.close, tint: CheckTheme.secondaryText, filled: false, action: onClose)
-                MahjongCapsuleButton(title: MahjongText.practiceStart, tint: CheckTheme.working) {
-                    onStart(MahjongPracticeLaunch(format: format, timed: store.practiceTimed))
+        DuelLobbySheet(title: MahjongText.practiceTitle) {
+            VStack(alignment: .leading, spacing: 8) {
+                MahjongSheetLabel(text: MahjongText.formatLabel)
+                DuelLobbyLevelPicker(choices: MahjongSheetChoices.formats,
+                                     selection: Binding(get: { MahjongSheetChoices.formatIndex(format) },
+                                                        set: { format = MahjongSheetChoices.format(at: $0) }),
+                                     height: DuelLobbyLayout.largeButtonHeight)
+                MahjongSheetLabel(text: MahjongText.practiceTimeLabel)
+                DuelLobbyLevelPicker(choices: [DuelLobbyChoice(title: MahjongText.practiceTimedOff),
+                                               DuelLobbyChoice(title: MahjongText.practiceTimedOn)],
+                                     selection: Binding(get: { store.practiceTimed ? 1 : 0 }, set: { store.practiceTimed = $0 == 1 }),
+                                     height: DuelLobbyLayout.largeButtonHeight)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(MahjongText.practiceSeatNote)
+                    Text(MahjongText.practiceNoRuby)
                 }
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DuelLobbyTheme.label2)
+                .padding(.top, 4)
+            }
+        } actions: {
+            DuelLobbySheetActions(cancelTitle: MahjongText.close, confirmTitle: MahjongText.practiceStart, onCancel: onClose) {
+                onStart(MahjongPracticeLaunch(format: format, timed: store.practiceTimed))
             }
         }
-        .padding(20)
-        .frame(width: MahjongWindowLayout.sheetWidth)
-        .background(RoundedRectangle(cornerRadius: 16).fill(CheckTheme.panelElevated))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(CheckTheme.border, lineWidth: 1))
     }
+}
+
+/// 시트 안 작은 머리(12/600 `label2`) — 고르기 칸 이름('판돈' · '판 길이' · '공개' · '생각 시간').
+private struct MahjongSheetLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(DuelLobbyTheme.label2)
+            .padding(.top, 2)
+    }
+}
+
+/// 시트 고르기 칸 값(판 길이 — 동풍전 │ 반장전).
+enum MahjongSheetChoices {
+    static var formats: [DuelLobbyChoice] {
+        [DuelLobbyChoice(title: MahjongText.format(.tonpuu)), DuelLobbyChoice(title: MahjongText.format(.hanchan))]
+    }
+
+    static func formatIndex(_ format: MahjongFormat) -> Int { format == .hanchan ? 1 : 0 }
+    static func format(at index: Int) -> MahjongFormat { index == 1 ? .hanchan : .tonpuu }
 }
 
 // MARK: - 연습 탁자 위 방 띠

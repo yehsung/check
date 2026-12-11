@@ -482,7 +482,30 @@ private func avFetches(_ host: String) -> Int {
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
         // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
-        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.7 대기창 공용 부품(DuelLobbyKit.swift — DuelLobbyFace)이 한 자리를 더했다(대기창 줄 얼굴 한 곳 — 윷 · 줄다리기 대기창이 먼저 쓴다).
+        // 69 + 1 — 아래 `lobbyKit` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
+        // 아잉 뒤집기 대기창이 같은 얼굴로 옮기며 로비 다섯 자리(상대 줄 · 순위 행 · 대결 줄 두 사람 · 받은 신청 카드)를 덜었다(67 − 5 = 62).
+        // 1:1 길건너 대기창이 같은 얼굴로 옮기며 로비 세 자리(상대 줄 · 순위 행 · 받은 신청 카드)를 덜었다(62 − 3 = 59).
+        // 맥 0.4.7 대기창 한 모양(#d_OXH1glyynva3): 체스(다섯 자리) · 알까기(다섯 자리) 대기창 얼굴이 공용 `DuelLobbyFace`
+        // (DuelLobbyKit.swift — CheckAvatarView 한 자리)로 옮겼다. 69 − 5 − 5 + 1 = 60. 아래 `duelLobbyKit` 필터가 공용 얼굴이 받은 id ·
+        // 사진 · 착용값을 그대로 넘기는지 되묻고, 게임마다 얼굴이 그 사람 id · 착용값을 넘기는지는 그 게임 시험이 되묻는다
+        // (알까기 `V03xxAlkkagiPanelRenderTests.copyAndSourceContracts`). 다음 게임 대기창이 옮겨 오면 이 숫자를 같이 내린다.
+        // 언덕 드라이브 1:1 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 60 − 3 = 57 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407HillLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        // 아잉 박치기 축구 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 57 − 3 = 54 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407BumpSoccerLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        // 맥 0.4.7 대기창 한 모양: 공용 부품(DuelLobbyKit.swift `DuelLobbyFace`)이 한 자리를 더했다(69 + 1). 1:1 테트리스 대기창이
+        // 로비 얼굴 다섯 자리(상대 줄 · 받은 신청 · 순위 행 · 지금 대결 중 둘)를 그 공용 얼굴로 옮겼다 — 70 − 5 = 65. 옮긴 자리는
+        // `tetrisLobbyFace` 한 곳이 그 사람 id · 사진 · 착용값을 넘긴다(아래 `userID:` 검사는 공용 얼굴의 한 자리가 받는다).
+        // 아잉 마작 대기창이 로비 얼굴 세 자리(사람 줄 · 순위 행 · 초대/공개 방 방장)를 공용 얼굴로 옮겼다 — 65 − 3 = 62
+        // (`mahjongLobbyFace` · `mahjongMyFace` 한 곳 — V0407MahjongLobbyRenderTests 가 자리마다 되묻는다).
+        // 아잉 큐브 대기창이 로비 얼굴 다섯 자리(사람 줄 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람)를 공용 얼굴로
+        // 옮겼다 — 62 − 5 = 57(`rummyLobbyFace` · `rummyMyFace` 한 곳 — V0407RummyLobbyRenderTests 가 자리마다 되묻는다).
+        #expect(avatars.count == 30, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let lobbyKit = avatars.filter { $0.file == "DuelLobbyKit.swift" }
+        #expect(lobbyKit.count == 1, "\(lobbyKit.map(\.text))")
+        #expect(lobbyKit.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
+            && $0.text.contains("characterHint: characterHint") }, "대기창 줄 얼굴이 그 사람 id · 사진 · 착용값을 안 넘긴다")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
@@ -491,25 +514,16 @@ private func avFetches(_ host: String) -> Int {
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
                 "설정 창의 내 얼굴이 내 id · 사진을 안 넘긴다")
-        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
-        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
-            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
-                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        // 박치기 축구 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" || $0.file == "BumpSoccerPanel.swift" }
+        #expect(bumpSoccerDuel.isEmpty, "\(bumpSoccerDuel.map(\.text))")
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
                 "프로필 카드가 그 사람 id · 착용값을 안 넘긴다")
+        // 언덕 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
         let hillDuel = avatars.filter { $0.file == "HillDuelPanel.swift" }
-        #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: row.to?.id,", "characterHint: row.to?.character")] {
-            #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        #expect(hillDuel.isEmpty, "\(hillDuel.map(\.text))")
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         // F16(12-08): 탈퇴한 보낸 사람은 `DeletedPersonFace` 가 열쇠 · 사진 · 착용값을 비운다('탈' 이니셜 원) — 그 밖에는 그 사람 id · 착용값 그대로.
@@ -548,84 +562,90 @@ private func avFetches(_ host: String) -> Int {
         }
         // 순위판(토큰)과 콕 찌르기 목록 — 같은 모양 둘.
         #expect(avatars.filter { $0.file == "CheckMenuView.swift" && $0.text.contains("userID: entry.userID") }.count == 2)
-        // 오목 여섯 자리: 로비 · 보낸 신청 · 받은 신청 · 결과 머리 · 대결 카드 · 순위 행(0.3.41). 행이 이미 받은 착용값도 함께 넘긴다.
+        // 오목 세 자리(0.4.7): 관전 열의 보낸 신청 · 받은 신청 카드 · 결과 머리. 대기창 줄(상대 · 받은/보낸 신청 · 대결 · 순위)은 0.4.7 부터
+        // 공용 대기창 얼굴(`DuelLobbyFace` — DuelLobbyKit.swift 의 한 자리)을 오목 얼굴 `GomokuLobbyFace` 하나로 지난다. 6 − 3.
+        // 행이 이미 받은 착용값도 함께 넘긴다.
         let gomoku = avatars.filter { $0.file == "GomokuPanel.swift" }
-        #expect(gomoku.count == 6)
+        #expect(gomoku.count == 3, "\(gomoku.map(\.text))")
         for call in gomoku {
             #expect(call.text.contains("characterHint:"), "오목 \(call.text) 가 행의 착용값을 버린다")
         }
-        #expect(gomoku.filter { $0.text.contains("userID: user.id") && $0.text.contains("characterHint: user.characterID") }.count == 2)
         #expect(gomoku.filter { $0.text.contains("userID: invite.peer.id") && $0.text.contains("characterHint: invite.peer.characterID") }.count == 2)
         #expect(gomoku.filter { $0.text.contains("userID: match.opponent.id") && $0.text.contains("characterHint: match.opponent.characterID") }.count == 1)
-        // 순위 행 — 6 만 올리면 순위 행이 착용 캐릭터를 버리고 이니셜만 그려도 초록이라 필터로 되묻는다.
-        #expect(gomoku.filter { $0.text.contains("userID: entry.user.id") && $0.text.contains("characterHint: entry.user.characterID") }.count == 1)
+        // 대기창 줄 — 오목 얼굴이 그 사람의 id · 사진 · 착용값을 공용 얼굴에 넘기고, 순위 행도 그 얼굴을 쓴다(착용 캐릭터를 버리고 이니셜만
+        // 그려도 초록이 되지 않게 자리마다 되묻는다).
+        let gomokuLobbyFace = try Self.calls(of: "DuelLobbyFace").filter { $0.file == "GomokuPanel.swift" }
+        #expect(gomokuLobbyFace.count == 1 && gomokuLobbyFace.allSatisfy {
+            $0.text.contains("userID: user.id") && $0.text.contains("avatarURL: user.avatarURL") && $0.text.contains("characterHint: user.characterID")
+        }, "오목 대기창 얼굴이 그 사람 id · 사진 · 착용값을 안 넘긴다: \(gomokuLobbyFace.map(\.text))")
+        let gomokuRows = try Self.calls(of: "GomokuLobbyFace").filter { $0.file == "GomokuPanel.swift" }.map(\.text)
+        for row in ["user: user,", "user: invite.peer", "user: live.a,", "user: live.b,", "user: entry.user"] {
+            #expect(gomokuRows.contains { $0.contains(row) }, "오목 대기창 줄이 그 줄의 사람을 얼굴에 안 넘긴다: \(row) — \(gomokuRows)")
+        }
 
-        // 아잉 큐브 여섯 자리: 사람 행 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람 · 결과 줄.
-        // (판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`.)
-        // 38 만 올리면 한 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
+        // 아잉 큐브: 결과 줄 한 자리(판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`). 0.4.7 대기창의 다섯 자리(사람 줄 ·
+        // 순위 행 · 탁자 자리 줄(옛 의자) · 받은 초대/공개 탁자 방장 · 앉은 사람)는 공용 얼굴(`DuelLobbyFace`)로 옮겼다 — 아래에서 그 배선을
+        // 자리마다 되묻는다(한 자리가 남의 id 나 착용값 없이 그려도 초록이 되지 않게).
         let rummy = avatars.filter { $0.file.hasPrefix("Rummy") }
-        #expect(rummy.count == 6, "\(rummy.map(\.text))")
+        #expect(rummy.count == 1, "\(rummy.map(\.text))")
         for call in rummy {
             #expect(call.text.contains("characterHint:"), "아잉 큐브 \(call.text) 가 행의 착용값을 버린다")
         }
-        let rummyIDs: [(String, String, String)] = [
-            ("RummyPanelLobby.swift", "userID: user.id.uuidString.lowercased()", "characterHint: user.character"),
-            ("RummyPanelLobby.swift", "userID: row.id.uuidString.lowercased()", "characterHint: row.character"),
-            ("RummyPanelLobby.swift", "userID: chair.userID?.uuidString.lowercased()", "characterHint: chair.character"),
-            ("RummyPanelLobby.swift", "userID: room.host?.id.uuidString.lowercased()", "characterHint: room.host?.character"),
-            ("RummyPanelLobby.swift", "userID: seat.userId.uuidString.lowercased()", "characterHint: seat.character"),
-            ("RummyPanelResult.swift", "userID: seat.userId.uuidString.lowercased()", "characterHint: seat.character"),
-        ]
-        for (file, id, hint) in rummyIDs {
-            #expect(rummy.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")
-        }
-        // 탁자 의자의 id 는 그 자리 사람의 것이다(나 = 세션 id, 남 = 자리 user_id) — 엉뚱한 칸을 넘기면 남의 캐릭터가 선다.
+        #expect(rummy.contains { $0.file == "RummyPanelResult.swift" && $0.text.contains("userID: seat.userId.uuidString.lowercased()")
+                                 && $0.text.contains("characterHint: seat.character") }, "RummyPanelResult.swift 에 id · 착용값 짝이 없다")
         let lobbyCode = try #require(try V0325TooltipTests.strippedSources()["RummyPanelLobby.swift"])
-        #expect(lobbyCode.contains("RummyTableChair(kind: .person, userID: myUserID, name: me.name,"))
-        #expect(lobbyCode.contains("return RummyTableChair(kind: .person, userID: seat.userId, name: seat.displayName ?? \"?\","))
-
-        // 아잉 뒤집기 다섯 자리: 로비 상대 줄 · 순위 행 · 지금 대결 중(두 사람) · 받은 신청 카드. 44 만 올리면 한 자리가 남의 id 나
-        // 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
-        let reversi = avatars.filter { $0.file.hasPrefix("Reversi") }
-        #expect(reversi.count == 5, "\(reversi.map(\.text))")
-        for call in reversi {
-            #expect(call.text.contains("characterHint:"), "아잉 뒤집기 \(call.text) 가 행의 착용값을 버린다")
-        }
-        let reversiIDs: [(String, String)] = [
-            ("userID: user.id,", "characterHint: user.characterID)"),
-            ("userID: entry.user.id,", "characterHint: entry.user.characterID)"),
-            ("userID: live.a.id,", "characterHint: live.a.characterID)"),
-            ("userID: live.b.id,", "characterHint: live.b.characterID)"),
-            ("userID: invite.peer.id,", "characterHint: invite.peer.characterID)"),
+        let rummyFaces: [(String, String)] = [
+            ("userID: user.id.uuidString.lowercased(),", "characterHint: user.character,"),
+            ("userID: row.id.uuidString.lowercased(),", "characterHint: row.character)"),
+            ("userID: host?.id.uuidString.lowercased(),", "characterHint: host?.character)"),
+            ("userID: seat.userId.uuidString.lowercased(),", "characterHint: seat.character)"),
         ]
-        for (id, hint) in reversiIDs {
-            #expect(reversi.contains { $0.file == "ReversiPanelLobby.swift" && $0.text.contains(id) && $0.text.contains(hint) },
-                    "ReversiPanelLobby.swift 에 \(id) · \(hint) 짝이 없다")
+        for (id, hint) in rummyFaces {
+            #expect(lobbyCode.contains(id) && lobbyCode.contains(hint), "아잉 큐브 대기창 얼굴에 \(id) · \(hint) 짝이 없다")
+        }
+        // 탁자 자리 줄의 id 는 그 자리 사람의 것이다(나 = 세션 id, 남 = 자리 user_id) — 엉뚱한 칸을 넘기면 남의 캐릭터가 선다.
+        let roomCode = try #require(try V0325TooltipTests.strippedSources()["RummyPanelRoom.swift"])
+        #expect(roomCode.contains("rummyMyFace(me, userID: scene.myUserID, server: line.seat)"))
+        #expect(roomCode.contains("rummyLobbyFace(seat: seat)"))
+
+        // 아잉 뒤집기(0.4.7): 대기창 줄(상대 · 받은/보낸 신청 · 대결 두 사람 · 순위)은 공용 대기창 얼굴(`DuelLobbyFace` — DuelLobbyKit.swift 의
+        // 한 자리)을 뒤집기 얼굴 `ReversiLobbyFace` 하나로 지난다 — `CheckAvatarView(` 직접 호출은 0 이다(판 · 관전 카드는 캐릭터 초상).
+        // 숫자만 내리면 한 줄이 남의 id 나 착용값 없이 그려도 초록이라, 얼굴이 그 사람의 id · 사진 · 착용값을 넘기는지와 줄마다 그 줄의
+        // 사람을 얼굴에 넘기는지를 되묻는다.
+        let reversi = avatars.filter { $0.file.hasPrefix("Reversi") }
+        #expect(reversi.isEmpty, "\(reversi.map(\.text))")
+        let reversiLobbyFace = try Self.calls(of: "DuelLobbyFace").filter { $0.file == "ReversiPanelLobby.swift" }
+        #expect(reversiLobbyFace.count == 1 && reversiLobbyFace.allSatisfy {
+            $0.text.contains("userID: user.id") && $0.text.contains("avatarURL: user.avatarURL") && $0.text.contains("characterHint: user.characterID")
+        }, "뒤집기 대기창 얼굴이 그 사람 id · 사진 · 착용값을 안 넘긴다: \(reversiLobbyFace.map(\.text))")
+        let reversiRows = try Self.calls(of: "ReversiLobbyFace").filter { $0.file == "ReversiPanelLobby.swift" }.map(\.text)
+        for row in ["user: user,", "user: invite.peer", "user: outgoing.peer", "user: live.a,", "user: live.b,", "user: entry.user"] {
+            #expect(reversiRows.contains { $0.contains(row) }, "뒤집기 대기창 줄이 그 줄의 사람을 얼굴에 안 넘긴다: \(row) — \(reversiRows)")
         }
 
-        // 아잉 마작 네 자리: 로비 사람 줄 · 순위 행 · 초대/공개 방 카드 방장 · 판 결과 줄(탁자 자리는 0.4.4 무대 부품). 49 만 올리면 한
-        // 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
+        // 아잉 마작 한 자리: 판 결과 줄(탁자 자리는 0.4.4 무대 부품). 0.4.7 대기창의 사람 줄 · 순위 행 · 초대/공개 방 방장 · 내 방 자리는
+        // 공용 얼굴(`DuelLobbyFace`)을 부르는 `mahjongLobbyFace` 한 곳으로 옮겼다 — 그 자리마다의 id · 착용값은
+        // `V0407MahjongLobbyRenderTests.lobbyFacesCarryTheirOwnPerson` 가 되묻는다.
         let mahjong = avatars.filter { $0.file.hasPrefix("Mahjong") }
-        #expect(mahjong.count == 4, "\(mahjong.map(\.text))")
+        #expect(mahjong.count == 1, "\(mahjong.map(\.text))")
         let mahjongIDs: [(String, String, String)] = [
-            ("MahjongPanelLobby.swift", "userID: user.id.uuidString.lowercased()", "characterHint: user.character"),
-            ("MahjongPanelLobby.swift", "userID: row.userId,", "characterHint: row.character"),
-            ("MahjongPanelLobby.swift", "userID: room.host?.id,", "characterHint: room.host?.character"),
             ("MahjongPanelResult.swift", "userID: seat.user?.userId,", "characterHint: seat.user?.character"),
         ]
         for (file, id, hint) in mahjongIDs {
             #expect(mahjong.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")
         }
-        // 1:1 길건너 세 자리(로비) — 자리마다 그 사람 id 와 착용값을 함께 넘긴다. 경주 띠 둘 · 대국 중 상대 카드는 0.4.4 무대 부품.
+        // 1:1 길건너(0.4.7): 대기창 줄(상대 · 받은/보낸 신청 · 순위)은 공용 대기창 얼굴(`DuelLobbyFace`)을 길건너 얼굴 `CrossyDuelLobbyFace`
+        // 하나로 지난다 — `CheckAvatarView(` 직접 호출은 0 이다(경주 띠 둘 · 대국 중 상대 카드는 0.4.4 무대 부품). 숫자만 내리면 한 줄이
+        // 남의 id 나 착용값 없이 그려도 초록이라, 얼굴이 그 사람의 id · 사진 · 착용값을 넘기는지와 줄마다 그 줄의 사람을 얼굴에 넘기는지를 되묻는다.
         let crossyDuel = avatars.filter { $0.file.hasPrefix("CrossyDuel") }
-        #expect(crossyDuel.count == 3, "\(crossyDuel.map(\.text))")
-        let crossyDuelIDs: [(String, String, String)] = [
-            ("CrossyDuelPanelLobby.swift", "userID: user.id,", "characterHint: user.characterID"),
-            ("CrossyDuelPanelLobby.swift", "userID: entry.user.id,", "characterHint: entry.user.characterID"),
-            ("CrossyDuelPanelLobby.swift", "userID: invite.peer.id,", "characterHint: invite.peer.characterID"),
-        ]
-        for (file, id, hint) in crossyDuelIDs {
-            #expect(crossyDuel.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")
+        #expect(crossyDuel.isEmpty, "\(crossyDuel.map(\.text))")
+        let crossyLobbyFace = try Self.calls(of: "DuelLobbyFace").filter { $0.file == "CrossyDuelPanelLobby.swift" }
+        #expect(crossyLobbyFace.count == 1 && crossyLobbyFace.allSatisfy {
+            $0.text.contains("userID: user.id") && $0.text.contains("avatarURL: user.avatarURL") && $0.text.contains("characterHint: user.characterID")
+        }, "길건너 대기창 얼굴이 그 사람 id · 사진 · 착용값을 안 넘긴다: \(crossyLobbyFace.map(\.text))")
+        let crossyRows = try Self.calls(of: "CrossyDuelLobbyFace").filter { $0.file == "CrossyDuelPanelLobby.swift" }.map(\.text)
+        for row in ["user: user,", "user: invite.peer", "user: entry.user"] {
+            #expect(crossyRows.contains { $0.contains(row) }, "길건너 대기창 줄이 그 줄의 사람을 얼굴에 안 넘긴다: \(row) — \(crossyRows)")
         }
         // 1:1 대기방 한 자리: 방 줄의 방장 얼굴 — 방장 id · 방장 착용값(방 id 로 대신하지 않는다).
         let duelRooms = avatars.filter { $0.file == "DuelRoomsLobby.swift" }

@@ -5,6 +5,9 @@ import CheckCore
 // MARK: - 언덕 드라이브 1:1 창(내부 이름 hill_duel) — 계약 §6 · 설계서 §9 · 시안 mock/duel.png(660×504)
 //
 // 줄다리기 창(`CheckTugWindow.swift`)의 틀: 지연 생성 · 멱등 `show()` · 닫아도 파괴 안 함 · 고정 크기 · darkAqua · 첫 클릭을 받는 호스팅 뷰.
+// 0.4.7 부터 창은 두 단계다(`DuelWindowStage.swift` — 인계 §2): **대기창** 820×600(열두 1:1 창 같은 틀)과 **판**(대국 · 결과) 660×504
+// (`HillDuelWindowLayout.contentSize` 그대로). 어느 단계인지는 화면(`HillDuelPanel` 의 `.duelWindowStage`)이 정하고 창 틀은
+// `DuelWindowChrome` 이 바꾼다(위 가운데 점 고정 · 화면 안으로).
 // 닫기 ≠ 기권 — 서버 판은 그대로 흐르고 보고도 간다(스토어 `windowDidClose`). 가림(occlusion)을 스토어에 알린다(폴링 · 준비 문).
 // 페달(→ · D 가속, ← · A 브레이크)은 이 창으로 간 키만 받는다 — 미니게임 창 페달과 **같은 표**(`MiniGameSpaceKey.pedal`)를 쓰고,
 // 뗌은 게이트보다 먼저 언제나 보낸다(밟힌 채 굳지 않게). 키 창을 잃거나 ⌘ · ⌃ · ⌥ 가 눌리면 둘 다 놓는다.
@@ -29,6 +32,10 @@ final class CheckHillDuelWindowController: NSObject, NSWindowDelegate {
     static let shared = CheckHillDuelWindowController()
     static let windowTitle = HillDuelNoticeText.title
     static let frameAutosaveName = "check.hill-duel.window"
+    /// 대기창 단계 콘텐츠 크기(0.4.7 — 열두 1:1 창 같은 820×600). 창은 이 크기로 태어난다.
+    nonisolated static let lobbyContentSize = DuelLobbyLayout.contentSize
+    /// 판 단계(대국 · 결과) 콘텐츠 크기 — 지금 판 크기 그대로(`HillDuelWindowLayout.contentSize` 660×504).
+    nonisolated static let boardContentSize = HillDuelWindowLayout.contentSize
 
     private var store: HillDuelStore?
     private var content: (@MainActor (HillDuelStore) -> AnyView)?
@@ -54,6 +61,9 @@ final class CheckHillDuelWindowController: NSObject, NSWindowDelegate {
         created.delegate = self
         if !created.setFrameUsingName(Self.frameAutosaveName) { created.center() }
         created.setFrameAutosaveName(Self.frameAutosaveName)
+        // 창 단계: 새 창은 대기창으로 둔다(저장된 자리가 판 크기여도 그 **위 가운데 점**을 두고 820×600 으로) · 호스팅 뷰가 창 크기를
+        // 붙들지 않게. 판이 서 있으면 화면이 곧바로 판 단계를 알린다.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         windowStorage = created
         return created
     }
@@ -61,8 +71,9 @@ final class CheckHillDuelWindowController: NSObject, NSWindowDelegate {
     @discardableResult
     func prepareWindow() -> NSWindow? { window }
 
+    /// 언덕 1:1 창을 만든다(대기창 크기로 태어난다 — 단계 바꾸기는 `DuelWindowChrome`).
     static func makeWindow() -> NSWindow {
-        let size = HillDuelWindowLayout.contentSize
+        let size = lobbyContentSize
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = windowTitle
@@ -82,6 +93,8 @@ final class CheckHillDuelWindowController: NSObject, NSWindowDelegate {
         guard let window else { return }
         if !CheckPanelVisibility.isRunningTests { NSApp.activate() }
         if window.isMiniaturized { window.deminiaturize(nil) }
+        // 마지막 단계를 다시 입힌다(대기창 / 판 — 닫힌 사이 바뀐 화면 배율 · 자리도 여기서 맞춘다).
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         HillDuelKeys.install(owner: self, window: { [weak self] in self?.windowStorage }, store: { [weak self] in self?.store })
@@ -136,6 +149,7 @@ final class CheckHillDuelWindowController: NSObject, NSWindowDelegate {
         old.delegate = nil
         old.contentView = nil
         old.setFrameAutosaveName("")
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

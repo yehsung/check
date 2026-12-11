@@ -4,8 +4,12 @@ import CheckCore
 
 // MARK: - 1:1 길건너 창 화면 (SPEC v1.3 §9)
 //
-// `CheckCrossyDuelWindowController` 가 담는 화면이다: 로비(상대 고르기 · 순위 탭 · 내 전적 · 받은/보낸 신청) → 대결(준비 →
+// `CheckCrossyDuelWindowController` 가 담는 화면이다: 로비(대기창 — 상대 고르기 · 순위 · 내 전적 · 받은/보낸 신청) → 대결(준비 →
 // 카운트다운 3·2·1 → 판 → 결과). 상태·동작은 전부 `CrossyDuelStore`(CheckCore)에 있고 여기는 **그리기와 탭 전달**만 한다.
+//
+// 로비는 맥 0.4.7 부터 1:1 대기창 공용 틀(`DuelLobbyFrame` — 820×600 · 머리 52 · 두 칸, `CrossyDuelPanelLobby.swift`)이다(대표 결재
+// #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로" · 인계 `.claude/mac-lobby-audit-1211/HANDOFF-0407-lobby.md`).
+// 판(준비 · 카운트다운 · 판 · 결과)이 서면 창이 판 크기(660×504)로 바뀌고 판 화면은 0.4.6 그대로다(`.duelWindowStage`).
 //
 // 이 화면이 지키는 약속(테트리스 화면에서 물려받은 것 + 길건너에서 새로 생긴 것):
 //   · **Picker/Menu/TextField 를 쓰지 않는다**(ImageRenderer 가 노란 상자로 그리거나 아무것도 안 그린다). 전부 Button + Shape.
@@ -18,13 +22,10 @@ import CheckCore
 //   · 경주 트랙의 상대 점수는 스냅숏 `opponentScore`(이미 프레임·DB max 가 된 값, §8.4) 그대로 — 화면은 그 값만 그린다.
 //   · 문구는 `CrossyDuelText`(화면 글자)와 `CrossyDuelNoticeText`(안내·결과 사유, 코어) 두 표에만 있다.
 
-/// 로비 왼쪽 열의 탭 — 상대 고르기 · 순위.
-enum CrossyDuelLobbyTab: Equatable { case rooms, users, ranking }
-
 // MARK: - 창 루트
 
 struct CrossyDuelPanel: View {
-    /// 창 콘텐츠 좌표 이름(캔버스 프레임을 창 기준으로 잴 때).
+    /// 창 콘텐츠 좌표 이름(캔버스 프레임을 창 기준으로 잴 때 — 판 단계).
     nonisolated static let coordinateSpace = "crossy-duel-panel"
 
     let store: CrossyDuelStore
@@ -32,16 +33,19 @@ struct CrossyDuelPanel: View {
     var me: @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳. nil 이면 이니셜 대신 착용값(`characterHint`)으로 떨어진다.
     var safety: WorkTimerStore? = nil
-    /// 스냅샷 전용: 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안을 못 그린다). 앱은 false.
+    /// 스냅샷 전용: 대기창 칸 · 시트 본문을 ScrollView 대신 클립으로 그리고(ImageRenderer 는 ScrollView 안을 못 그린다)
+    /// 창 단계 알림을 끈다(AppKit 뷰는 노란 상자로 그려진다). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 스냅샷 전용: 판돈 창을 이 상대에게 띄운 채로 그린다. 앱은 nil.
+    /// 스냅샷 전용: 판돈 시트(0.4.7 — 옛 가운데 판돈 덮개)를 이 상대에게 띄운 채로 그린다. 앱은 nil.
     var previewStakeTarget: CrossyDuelUser? = nil
-    /// 스냅샷 전용: 판돈 창에서 이 판돈을 고른 상태로. 앱은 nil.
+    /// 스냅샷 전용: 판돈 시트에서 이 판돈을 고른 상태로. 앱은 nil(시트는 언제나 미선택으로 열린다).
     var previewStakeSelection: CrossyDuelStake? = nil
     /// 스냅샷 전용: [기권] 자리를 확인 상태로. 앱은 false.
     var previewConfirmResign: Bool = false
-    /// 스냅샷 전용: 로비 탭. 앱은 nil(화면 @State 가 정한다).
-    var previewLobbyTab: CrossyDuelLobbyTab? = nil
+    /// 스냅샷 전용: 규칙 시트(머리 책 단추)를 띄운 채로. 앱은 false.
+    var previewRules: Bool = false
+    /// 스냅샷 전용: 내 user id(순위표 내 줄 — 앱은 `safety` 세션에서 읽는다). 앱은 nil.
+    var previewMyUserID: String? = nil
     /// 스냅샷 전용: 3D 판 대신 그릴 그림(오프스크린 `SCNRenderer` 로 찍은 344×356 장). **ImageRenderer 는 SCNView 를 빈 칸으로
     /// 그린다**(MC:91) — 이 그림이 있으면 SCNView 를 아예 마운트하지 않는다. 앱은 nil.
     var previewCanvas: CGImage? = nil
@@ -54,16 +58,18 @@ struct CrossyDuelPanel: View {
     var frameRateMonitor: MiniGameFrameRateMonitor? = nil
 
     @State private var confirmResign = false
+    /// [신청]을 누른 상대 — 판돈 시트가 이 값으로 열린다. nil 이면 닫혀 있다.
     @State private var stakeTarget: CrossyDuelUser?
-    @State private var lobbyTab: CrossyDuelLobbyTab = .rooms
+    /// 머리 책 단추 — 규칙 시트가 뜬다.
+    @State private var rulesVisible = false
+    /// 기다리는 방 칸의 '+ 방 만들기' — 방 만들기 시트가 뜬다.
+    @State private var creatingRoom = false
 
     private var activeStakeTarget: CrossyDuelUser? { stakeTarget ?? previewStakeTarget }
-    /// 방 문이 닫혀 있으면 방 탭은 없다 — 상대 고르기로 접는다(1:1 대기방).
-    private var activeTab: CrossyDuelLobbyTab {
-        let tab = previewLobbyTab ?? lobbyTab
-        return tab == .rooms && !duelRoomsTabAvailable() ? .users : tab
-    }
-    private var myUserID: String? { safety?.session?.userID.lowercased() }
+    private var myUserID: String? { previewMyUserID ?? safety?.session?.userID.lowercased() }
+
+    /// 대기창 단계인가 — 판(준비 · 카운트다운 · 판 · 결과)이 아니면 로비다. 판 단계 갈래는 0.4.6 `content` 와 같은 조건이다.
+    private var isLobby: Bool { store.match == nil || store.phase == .lobby }
 
     /// 창 컨트롤러의 주사율 모니터를 끼운다(창 파일의 `CrossyDuelPanel(store:me:safety:)` 생성 글자를 그대로 두려고 따로 뺐다).
     func frameRate(_ monitor: MiniGameFrameRateMonitor?) -> CrossyDuelPanel {
@@ -73,43 +79,89 @@ struct CrossyDuelPanel: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: CrossyDuelWindowLayout.headerSpacing) {
-                CrossyDuelHeader(store: store)
-                    .frame(height: CrossyDuelWindowLayout.headerHeight)
-                content
-                    .frame(width: CrossyDuelWindowLayout.innerWidth, height: CrossyDuelWindowLayout.bodyHeight,
-                           alignment: .topLeading)
-            }
-            .padding(CrossyDuelWindowLayout.contentPadding)
-            .modifier(CrossyDuelPreviewCharacters(directory: previewCharacters))
-            if let target = activeStakeTarget, store.phase == .lobby {
-                CrossyDuelStakePrompt(store: store, target: target, initialSelection: previewStakeSelection,
-                                      onClose: { stakeTarget = nil })
+        Group {
+            if isLobby {
+                lobby
+            } else {
+                board
             }
         }
-        .frame(width: CrossyDuelWindowLayout.contentSize.width, height: CrossyDuelWindowLayout.contentSize.height,
-               alignment: .topLeading)
-        .background(CheckTheme.background)
-        .foregroundStyle(CheckTheme.primaryText)
-        .coordinateSpace(.named(Self.coordinateSpace))
-        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
+        .modifier(CrossyDuelPreviewCharacters(directory: previewCharacters))
+        // 창 크기 · 머리를 단계에 맞춘다(로비 820×600 ↔ 판 660×504). 렌더 시험은 AppKit 뷰를 못 그려 끈다.
+        .duelWindowStage(isLobby ? .lobby : .board(CrossyDuelWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll)
+        // 툴팁 말풍선 레이어 — 창 루트 하나(두 단계 모두 이 안쪽 · 판 · 목록 · 시트 클리핑 바깥).
         .checkTooltipLayer()
         // 사람 아바타의 캐릭터 한 표(v1.1 CC-7 — 다른 1:1 창과 같은 짝). 빠지면 로비·경주 띠의 남의 얼굴이 이니셜로 떨어진다.
         .appUserAvatarCharacters(from: safety)
         .onChange(of: store.match?.id) { _, _ in
             confirmResign = false
-            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 창을 들고 있으면 로비로 돌아올 때 되살아난다.
+            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 · 규칙 · 방 만들기 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
             stakeTarget = nil
+            rulesVisible = false
+            creatingRoom = false
         }
         // 기권 확인은 **그 판 그 화면에서 연 것**만 산다.
         .onChange(of: store.phase) { _, _ in confirmResign = false }
         .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
-        .onChange(of: lobbyTab) { _, tab in
-            if tab == .ranking { Task { await store.refreshRanking() } }
-        }
     }
 
+    // MARK: 로비(0.4.7 — 공용 틀)
+
+    /// 대기창 — 820×600 · 머리 52(가운데 '1:1 길건너' · 오른쪽 책 = 규칙 시트) · 두 칸. 시트는 한 번에 하나다(규칙 → 판돈 → 방 만들기 —
+    /// 시트가 떠 있는 동안에는 뒤(책 단추 · [신청] 포함)를 못 누르므로 뒤집히는 조합이 없다).
+    private var lobby: some View {
+        CrossyDuelLobby(
+            store: store,
+            myUserID: myUserID,
+            scrolls: !clipsOverflowInsteadOfScroll,
+            sheet: lobbySheet,
+            onRules: { rulesVisible = true },
+            onDismissSheet: {
+                rulesVisible = false
+                stakeTarget = nil
+                creatingRoom = false
+            },
+            onChallenge: { stakeTarget = $0 },
+            onCreateRoom: { creatingRoom = true }
+        )
+    }
+
+    private var lobbySheet: AnyView? {
+        let scrolls = !clipsOverflowInsteadOfScroll
+        if rulesVisible || previewRules {
+            return AnyView(CrossyDuelRulesSheet(scrolls: scrolls, onClose: { rulesVisible = false }))
+        }
+        // 판돈 시트는 로비 흐름에서만(0.4.6 덮개 조건 그대로 — 판에서 막 돌아오는 틈에는 열지 않는다).
+        if let target = activeStakeTarget, store.phase == .lobby {
+            return AnyView(CrossyDuelStakeSheet(store: store, target: target, initialSelection: previewStakeSelection,
+                                                scrolls: scrolls, onClose: { stakeTarget = nil }))
+        }
+        if creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .crossyDuel, scrolls: scrolls,
+                                               onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    // MARK: 판(준비 · 카운트다운 · 판 · 결과 — 0.4.6 화면 그대로)
+
+    private var board: some View {
+        VStack(alignment: .leading, spacing: CrossyDuelWindowLayout.headerSpacing) {
+            CrossyDuelHeader(store: store)
+                .frame(height: CrossyDuelWindowLayout.headerHeight)
+            content
+                .frame(width: CrossyDuelWindowLayout.innerWidth, height: CrossyDuelWindowLayout.bodyHeight,
+                       alignment: .topLeading)
+        }
+        .padding(CrossyDuelWindowLayout.contentPadding)
+        .frame(width: CrossyDuelWindowLayout.contentSize.width, height: CrossyDuelWindowLayout.contentSize.height,
+               alignment: .topLeading)
+        .background(CheckTheme.background)
+        .foregroundStyle(CheckTheme.primaryText)
+        .coordinateSpace(.named(Self.coordinateSpace))
+    }
+
+    /// 판 단계의 본문(`isLobby` 가 거짓일 때만 선다 — 갈래 조건이 같다).
     @ViewBuilder
     private var content: some View {
         if let match = store.match, store.phase != .lobby {
@@ -117,16 +169,14 @@ struct CrossyDuelPanel: View {
                                 confirmResign: $confirmResign, showsConfirmPreview: previewConfirmResign,
                                 previewCanvas: previewCanvas, frameRateMonitor: frameRateMonitor,
                                 onCanvasFrame: onCanvasFrame)
-        } else {
-            CrossyDuelLobbyView(store: store, me: me(), myUserID: myUserID, tab: activeTab,
-                                clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                                onSelectTab: { lobbyTab = $0 }, onChallenge: { stakeTarget = $0 })
         }
     }
 }
 
 // MARK: - 머리글
 
+/// 판 단계(준비 · 카운트다운 · 판 · 결과)의 머리글 — 0.4.6 그대로다. 로비 머리는 공용 틀(`DuelLobbyHeader`)이 그린다.
+/// (로비에서만 서던 전적 캡슐 · 루비 칩은 0.4.7 에 대기창 그림 띠 딱지로 옮겼다 — `CrossyDuelRecordSource`.)
 private struct CrossyDuelHeader: View {
     let store: CrossyDuelStore
 
@@ -158,19 +208,6 @@ private struct CrossyDuelHeader: View {
                         .foregroundStyle(CheckTheme.danger)
                 }
                 stakeChip(match.stake)
-            } else {
-                HStack(spacing: 5) {
-                    Image(systemName: CrossyDuelEntryIcon.resolved)
-                    Text(recordLine).monospacedDigit()
-                }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Capsule().fill(Color.white.opacity(0.06)))
-                .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
-                .checkTooltip(CrossyDuelText.rankHelp)
-                RubyBalanceChip(balance: store.rubyBalance, large: true)
-                    .checkTooltip("내 루비")
             }
         }
     }
@@ -194,15 +231,6 @@ private struct CrossyDuelHeader: View {
         .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(CrossyDuelText.stakeChip(stake))
-    }
-
-    /// 전적 캡슐 — 로비 전적이 권위다. 순위 응답의 내 줄이 **같은 전적**일 때만 등수를 덧붙인다(두 출처를 섞지 않는다).
-    private var recordLine: String {
-        let record = CrossyDuelText.record(store.record)
-        guard let mine = store.ranking?.me, let rank = mine.rank, let held = store.record,
-              mine.wins == held.wins, mine.losses == held.losses, mine.draws == held.draws
-        else { return record }
-        return "\(record) · \(rank)위"
     }
 }
 
@@ -228,38 +256,5 @@ extension View {
             .padding(padding)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(CheckTheme.panel.opacity(0.85)))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-    }
-}
-
-/// 스크롤 칸. 스냅샷에서는 **클립 갈래**로 그린다 — ImageRenderer 는 ScrollView 안을 못 그린다.
-struct CrossyDuelScrollBox<Content: View>: View {
-    let clips: Bool
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if clips {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
-        } else {
-            ScrollView(.vertical, showsIndicators: false) {
-                content.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-}
-
-struct CrossyDuelNoticeLine: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.caption)
-        .foregroundStyle(CheckTheme.secondaryText)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

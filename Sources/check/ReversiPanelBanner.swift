@@ -33,39 +33,62 @@ enum ReversiText {
     static let close = "닫기"
     static let myRubyHelp = "내 루비"
 
-    // MARK: 로비
+    // MARK: 로비(0.4.7 — 1:1 대기창 공용 틀)
 
-    static let lobbyTitle = "상대 고르기"
+    /// 상대 칸 안내 — 0.4.6 상대 목록 머리의 작은 글. 0.4.7 부터 규칙 시트 맨 위(머리 부제 아래)로 옮겼다(인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     static let challenge = "도전"
-    static let needsUpdate = "앱 업데이트 필요"
+    /// 대결 중인 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(0.4.6 자물쇠 칩 글 그대로).
     static let inMatch = "대결 중"
-    static let focusMode = "집중 모드"
+    static let focusMode = DuelLobbyText.focused
     static let working = "근무 중"
+    /// 사람 사정(옛 앱 · 대결 중 · 집중 모드)으로 꺼진 [도전]의 툴팁(0.4.6 자물쇠 칩 툴팁 그대로).
     static let challengeLockedHelp = "지금은 신청할 수 없는 상대예요"
 
+    /// 사람 줄 둘째 줄(0.4.6 상태 글 — 앞선 것이 이긴다). '앱 업데이트 필요'는 같은 상태 같은 글(§9)로 '앱 업데이트가 필요해요'.
+    /// 〔GGL〕 같은 그룹이라 함께 못 하는 사람은 '이 게임 못 함'(인계 §6 — 상태 글 자리).
+    static func status(for user: ReversiUser) -> String {
+        if user.gameBlocked { return DuelLobbyText.blockedStatus }
+        if !user.isCapable { return DuelLobbyText.updateRequired }
+        if user.inMatch { return inMatch }
+        if user.focusMode { return focusMode }
+        return user.isWorking ? working : "—"
+    }
+
     static let stakeTitle = "판돈"
-    static let stakeUnknown = "—"
     /// 판돈 줄. 이기면 **순이익**(`DuelFee.winnerNet` — 수수료 0) — 결과 카드의 루비 변화와 같은 숫자다.
     static func stakeLine(_ stake: Int) -> String { DuelGroupText.stakeLine(stake) }  // 0 = "판돈 없이"(그룹 개편 DU-04)
-    static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
-    static let stakePromptCaption = "판돈을 고르세요"
+    static func stakePromptTitle(name: String) -> String { DuelLobbyText.challengeTitle(name) }
+    static let stakePromptCaption = DuelLobbyText.pickStake
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
-    static let incomingTitle = "받은 신청"
-    static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
     static let accept = "수락"
     static let decline = "거절"
     static let cancel = "취소"
-    static func incomingLine(name: String) -> String { "\(name)님의 신청" }
+    /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
 
-    static let recordTitle = "내 전적"
-    static let liveTitle = "지금 대결 중"
-    static let noLive = "지금 진행 중인 대결이 없어요"
+    /// 받은 신청 줄 둘째 줄 — '10 · 이기면 +10 · 31초' / '판돈 없이 · 31초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 남은 시간은 같은 글(§9 — 0.4.6 '0:31')로 `DuelLobbyText.remaining`.
+    static func incomingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
+    static func outgoingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(DuelGroupText.stakeAmount(stake)) · \(outgoingWaiting) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 지금 대결 중 줄 둘째 줄 — '3 · 4분째 · 관전 2'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
+    static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
+        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        if watchers > 0 { parts.append("\(watch) \(watchers)") }
+        return parts.joined(separator: " · ")
+    }
+
     static let watch = "관전"
     static let myMatch = "내 판"
     static let leaveWatch = "나가기"
@@ -76,6 +99,7 @@ enum ReversiText {
     static let rankLoading = "순위를 불러오고 있어요"
     static let rankEmpty = "아직 순위가 없어요"
     static let rankSoon = "순위는 곧 열려요"
+    /// 순위 칸 머리 오른쪽 작은 글 · 내 전적 딱지 툴팁.
     static let rankHelp = "승점 = 승 − 패"
     static func rankSince(_ date: Date) -> String {
         let formatter = DateFormatter()
@@ -91,7 +115,9 @@ enum ReversiText {
 
     static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
     static func myRank(rank: Int, points: Int) -> String { "\(rank)위 · \(self.points(points))" }
-    static func points(_ value: Int) -> String { "승점 \(value >= 0 ? "+" : "")\(value)" }
+    /// 순위 줄 오른쪽 값('+5' · '-1' · '+0' — 0.4.6 '승점 +5'의 숫자 그대로).
+    static func signedPoints(_ value: Int) -> String { "\(value >= 0 ? "+" : "")\(value)" }
+    static func points(_ value: Int) -> String { "승점 \(signedPoints(value))" }
 
     // MARK: 팝오버 배너 · 말풍선 · 차례 알림
 
@@ -186,13 +212,17 @@ enum ReversiText {
     // MARK: AI
 
     static let aiButton = "AI와 두기"
-    static let aiButtonHelp = "루비·전적 없이 AI와 연습해요"
-    static let aiPromptTitle = "AI와 두기"
-    static let aiPromptCaption = "돌 색을 고르면 바로 시작해요"
-    static let aiPlayBlack = "흑 · 먼저 둬요"
-    static let aiPlayWhite = "백 · 나중에 둬요"
-    static let aiPlayRandom = "무작위"
     static let aiInfo = "AI와 둔 판은 루비·전적·순위에 남지 않아요"
+    /// 연습 카드 돌 색 세 칸(0.4.6 색 고르기 창 단추 글 '흑 · 먼저 둬요' · '백 · 나중에 둬요' · '무작위' 그대로 — 이름과 설명을 나눠 둔다).
+    static let aiSides: [(name: String, detail: String?)] = [("흑", "먼저 둬요"), ("백", "나중에 둬요"), ("무작위", nil)]
+    /// 연습 카드 칸 번호 → 내가 둘 색(2 = 무작위 → nil, 스토어가 고른다).
+    static func aiColor(side: Int) -> ReversiColor? {
+        switch side {
+        case 0: return .black
+        case 1: return .white
+        default: return nil
+        }
+    }
     static let aiOpponentName = "AI"
     static let aiThinking = "AI가 생각 중이에요"
     static let aiThinkingShort = "생각 중"

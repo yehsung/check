@@ -594,8 +594,8 @@ func serverDoorsFilterAIMatchIDs() throws {
 private let aiRenderMe = GomokuPlayerFace(name: "영식", avatarURL: nil, characterID: "shiba")
 
 @MainActor
-private func aiPanel(_ store: GomokuStore, prompt: Bool = false) -> some View {
-    GomokuPanel(store: store, me: { aiRenderMe }, clipsOverflowInsteadOfScroll: true, previewAIPrompt: prompt)
+private func aiPanel(_ store: GomokuStore) -> some View {
+    GomokuPanel(store: store, me: { aiRenderMe }, clipsOverflowInsteadOfScroll: true)
 }
 
 private enum AIRenderError: Error { case failed }
@@ -651,8 +651,7 @@ private func aiLuma(_ bitmap: NSBitmapImageRep, x: CGFloat, y: CGFloat) -> Int {
 }
 
 @MainActor
-private func aiExpectFitsWindow(_ bitmap: NSBitmapImageRep, _ name: String) {
-    let size = GomokuWindowLayout.contentSize
+private func aiExpectFitsWindow(_ bitmap: NSBitmapImageRep, _ name: String, size: CGSize = GomokuWindowLayout.contentSize) {
     #expect(bitmap.pixelsWide == Int(size.width) * 2 && bitmap.pixelsHigh == Int(size.height) * 2,
             "\(name) 가 \(bitmap.pixelsWide)×\(bitmap.pixelsHigh)px 다 — 고정 창을 넘치거나 모자란다")
     #expect(aiYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다")
@@ -682,6 +681,16 @@ private var aiSideMiddle: CGRect {
     return CGRect(x: x, y: top + 260, width: GomokuWindowLayout.sideColumnWidth, height: 200)
 }
 
+/// 대기창 왼쪽 칸(나 — 그림 띠 · 신청 · 연습 카드).
+@MainActor
+private var aiLobbyLeft: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
+}
+
+/// 0.4.7 — 머리글 [AI와 두기] + 가운데 돌 색 고르기 창(0.3.32)은 대기창 왼쪽 칸의 **연습 카드** 하나가 됐다(인계 §5-3): 난이도 세 칸 ·
+/// 돌 색 작은 고르기 · [연습 시작]. 시작 조건은 그대로 `canStartAIMatch`(보낸 신청 · 왕복 중이면 꺼짐)이고, 판 단계(대국 · 결과)에는
+/// 연습 카드가 없다(판 화면은 대기창이 아니다).
 @MainActor
 @Test
 func lobbyHeaderShowsTheAIButtonAndThePromptOpensInTheMiddle() throws {
@@ -695,16 +704,20 @@ func lobbyHeaderShowsTheAIButtonAndThePromptOpensInTheMiddle() throws {
     }
     let enabled = try aiBitmap(aiPanel(lobby()))
     aiSave(enabled, "ai-lobby")
-    aiExpectFitsWindow(enabled, "로비")
+    aiExpectFitsWindow(enabled, "로비", size: DuelLobbyLayout.contentSize)
 
-    // 보낸 신청이 떠 있으면 버튼이 흐려진다 — 머리글 오른쪽이 달라져야 버튼이 실제로 서 있다는 뜻이다.
+    // 왕복 중이면 [연습 시작] 이 흐려진다 — 다른 칸은 그대로라 왼쪽 칸의 차이가 곧 단추 상태다.
+    let roundTrip = lobby()
+    roundTrip.isBusy = true
+    let busyBitmap = try aiBitmap(aiPanel(roundTrip))
+    #expect(aiDiff(enabled, busyBitmap, rect: aiLobbyLeft) > 200, "연습 카드에 [연습 시작] 단추가 없거나 상태에 반응하지 않는다")
+    // 보낸 신청이 떠 있어도 꺼진다(같은 `canStartAIMatch`).
     let busy = lobby()
     busy.outgoing = GomokuInvite(id: aiPvPMatchID, peer: busy.users[0], stake: 5,
                                  expiresAt: Date(timeIntervalSince1970: 2_000_000_000))
-    let disabled = try aiBitmap(aiPanel(busy))
-    #expect(aiDiff(enabled, disabled, rect: aiHeaderRight) > 200, "머리글에 [AI와 두기] 버튼이 없거나 상태에 반응하지 않는다")
+    #expect(!busy.canStartAIMatch && lobby().canStartAIMatch)
 
-    // 대국 중 머리글에는 버튼이 없다 — 1:1 대국 머리글과 AI 대국 머리글이 같은 픽셀이다.
+    // 대국 중에는 연습 카드가 없다 — 판 단계(1240×700)라 대기창이 안 선다.
     let pvp = lobby()
     pvp.match = GomokuMatchState(
         id: aiPvPMatchID, stake: 5, myColor: .black, opponent: pvp.users[0], board: GomokuBoard(), lastMove: nil,
@@ -713,16 +726,22 @@ func lobbyHeaderShowsTheAIButtonAndThePromptOpensInTheMiddle() throws {
     )
     pvp.phase = .playing
     let pvpBitmap = try aiBitmap(aiPanel(pvp))
-    #expect(aiDiff(pvpBitmap, enabled, rect: aiHeaderRight) > 200, "대국 중에도 머리글 버튼이 남아 있다")
+    aiExpectFitsWindow(pvpBitmap, "1:1 대국")
+    let panel = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+                            .deletingLastPathComponent().appendingPathComponent("Sources/check/GomokuPanel.swift"), encoding: .utf8)
+    let headerStart = try #require(panel.range(of: "private struct GomokuHeader: View {"))
+    let headerEnd = try #require(panel.range(of: "private struct GomokuLobby: View {"))
+    #expect(!panel[headerStart.lowerBound..<headerEnd.lowerBound].contains("startAIMatch"), "판 머리글에 아직 [AI와 두기] 가 있다")
 
-    let prompt = try aiBitmap(aiPanel(lobby(), prompt: true))
-    aiSave(prompt, "ai-prompt")
-    aiExpectFitsWindow(prompt, "돌 색 고르기 창")
-    let center = CGRect(x: (GomokuWindowLayout.contentSize.width - GomokuWindowLayout.stakePromptWidth) / 2,
-                        y: GomokuWindowLayout.contentSize.height / 2 - 80,
-                        width: GomokuWindowLayout.stakePromptWidth, height: 160)
-    #expect(aiDiff(prompt, enabled, rect: center) > 5_000, "가운데에 돌 색 고르기 창이 안 떴다")
-    #expect(aiLuma(prompt, x: 30, y: 660) + 10 < aiLuma(enabled, x: 30, y: 660), "창 뒤가 어두워지지 않았다")
+    // 난이도 · 돌 색은 카드 안에서 고른다 — 난이도를 바꾸면 카드가 그 칸을 골라진 꼴로 그린다(따로 뜨는 고르기 창이 없다).
+    let hard = lobby()
+    hard.setAIDifficulty(.hard)
+    let easy = lobby()
+    easy.setAIDifficulty(.easy)
+    let hardBitmap = try aiBitmap(aiPanel(hard))
+    let easyBitmap = try aiBitmap(aiPanel(easy))
+    aiSave(hardBitmap, "ai-practice-hard")
+    #expect(aiDiff(hardBitmap, easyBitmap, rect: aiLobbyLeft) > 200, "연습 카드의 난이도 칸이 스토어 난이도를 안 그린다")
 }
 
 @MainActor

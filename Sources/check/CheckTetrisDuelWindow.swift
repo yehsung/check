@@ -18,11 +18,12 @@ import CheckCore
 //   · ★ **`MiniGameSpaceKey.standaloneWindowIDs` 에 이 창의 자동저장 이름이 들어 있어야 한다.** 빠지면 미니게임 창을
 //     띄워 둔 채 이 창에서 누른 스페이스(하드드롭)를 미니게임 모니터가 먼저 삼킨다(방향키는 미니게임 쪽이 이미 양보한다).
 
-/// 1:1 테트리스 창의 **고정** 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
+/// 1:1 테트리스 창 **판 화면**의 고정 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
 ///
 /// 화면은 두 가지다.
-///   · 대결(준비·카운트다운·판·결과) = 위 띠(판돈 · 경과 · 속도) 아래 세 열 [내 판 344 | 상대 220 | 오른쪽 256].
-///   · 로비 = 두 열 [상대·순위 탭 440 | 오른쪽 400(내 전적 · 지금 대결 중 · 받은/보낸 신청)].
+///   · 대결(준비·카운트다운·판·결과) · 관전 = 위 띠(판돈 · 경과 · 속도) 아래 세 열 [내 판 344 | 상대 220 | 오른쪽 256]. 이 파일의 값.
+///   · 로비 = 0.4.7 부터 열두 1:1 게임이 같이 쓰는 대기창 820×600(`DuelLobbyLayout` · `DuelLobbyFrame`). 판이 서면 창이
+///     이 판 크기(900×554)로 바뀌고 로비로 돌아오면 다시 820×600 이다(`DuelWindowStage.swift`).
 ///
 /// ── 숫자의 근거 ──
 ///  · `canvasSize 344×356` — **솔로 미니게임 캔버스와 같은 상수**다(`MiniGameWindowLayout.canvasSize`). 두 판의 배율이
@@ -59,32 +60,8 @@ enum TetrisDuelWindowLayout {
     static let sideColumnWidth: CGFloat = 256
     static let actionRowHeight: CGFloat = 34
 
-    // MARK: 로비 두 열
-    static let lobbyListWidth: CGFloat = 440
-    static var lobbySideWidth: CGFloat { innerWidth - columnSpacing - lobbyListWidth }
-    static let lobbyTabHeight: CGFloat = 28
-    static let lobbyRowHeight: CGFloat = 52
-    static let lobbyRowSpacing: CGFloat = 6
-    static let lobbySideSpacing: CGFloat = 12
-    static let lobbyRecordHeight: CGFloat = 64
+    /// 카드 안 여백(`tetrisDuelCard` 기본값 — 큐브 창도 같은 카드를 쓴다).
     static let cardPadding: CGFloat = 14
-    /// 받은·보낸 신청 칸 높이 예산(여백 14×2 + 제목 20 + 받은 카드 86 + 보낸 줄 30 + 안내 두 줄 36 + 간격 8×3).
-    static let invitesTitleHeight: CGFloat = 20
-    static let inviteCardHeight: CGFloat = 86
-    static let outgoingLineHeight: CGFloat = 30
-    static let noticeLineHeight: CGFloat = 36
-    static let invitesSpacing: CGFloat = 8
-    static var invitesMaxHeight: CGFloat {
-        cardPadding * 2 + invitesTitleHeight + inviteCardHeight + outgoingLineHeight + noticeLineHeight + invitesSpacing * 3
-    }
-    /// "지금 대결 중" 칸 = 나머지.
-    static var lobbyLiveHeight: CGFloat {
-        bodyHeight - lobbyRecordHeight - invitesMaxHeight - lobbySideSpacing * 2
-    }
-    /// 로비 "지금 대결 중" 한 줄의 [관전] 칩·관전자 칩 높이. **18 이어야** 줄이 얼굴(18)보다 자라지 않는다 —
-    /// 체스·오목이 같은 값으로 데인 자리다(20 으로 두면 카드가 통째로 자란다).
-    static let liveWatchChipHeight: CGFloat = 18
-    static let stakePromptWidth: CGFloat = 340
 
     // MARK: 관전 화면 (v0.3.65)
     //
@@ -138,7 +115,11 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
     /// 자리 저장이 조용히 죽는다). `MiniGameSpaceKey.standaloneWindowIDs` 와 키 모니터 게이트가 이 문자열을 읽는다.
     static let frameAutosaveName = "check.tetris-duel.window"
 
-    static var fixedContentSize: NSSize {
+    /// 대기창 단계 콘텐츠 크기(열두 1:1 창 같은 값 — 0.4.7).
+    nonisolated static var lobbyContentSize: NSSize { NSSize(width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.contentSize.height) }
+
+    /// 판 단계(대결 · 결과 · 관전) 콘텐츠 크기 — 0.4.6 까지의 고정 크기 그대로.
+    nonisolated static var boardContentSize: NSSize {
         NSSize(width: TetrisDuelWindowLayout.contentSize.width, height: TetrisDuelWindowLayout.contentSize.height)
     }
 
@@ -183,6 +164,10 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
                 TetrisDuelPanel(store: tetris, me: me, safety: safety)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(CheckTheme.background)
+                    // 대기창은 콘텐츠를 제목 줄 밑까지 깐다(`.fullSizeContentView` — DuelWindowStage.swift). 호스팅 뷰가 주는 위 안전
+                    // 여백(제목 줄 + 빈 도구 막대)을 따르면 600 높이가 그 아래 남은 자리에 가운데로 놓여 머리 52 가 33pt 내려가고
+                    // 아래 33pt 가 잘린다(12-12 헤드리스 탐침: 안전 여백 위 66). 판 단계는 제목 줄 아래 콘텐츠라 여백이 0 — 그대로다.
+                    .ignoresSafeArea()
             )
         })
     }
@@ -205,9 +190,9 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
+        // 창 크기는 단계가 정한다(대기창 820×600 ↔ 판 900×554) — 호스팅 뷰가 크기를 붙들지 않게 하고 대기창으로 시작한다.
+        // 판 화면이 서면 패널이 `.duelWindowStage(.board(…))` 로 알린다.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
@@ -216,7 +201,7 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
 
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedContentSize),
+            contentRect: NSRect(origin: .zero, size: lobbyContentSize),
             // `.resizable` 없음(고정 — 판 배율이 창 크기에 딸려 흔들리면 안 된다). `.miniaturizable` 은 넣는다 —
             // 최소화해도 판은 흐른다(D10). 숨겨서 멈추는 이득이 없으니 치워 두는 표면으로 남겨도 된다.
             styleMask: [.titled, .closable, .miniaturizable],
@@ -226,8 +211,9 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
         window.title = windowTitle
         // ★ 이 식별자가 `MiniGameSpaceKey.yieldsToOtherWindow` 와 `TetrisDuelKeys` 의 판정 재료다(머리 주석 ★).
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = fixedContentSize
-        window.contentMaxSize = fixedContentSize
+        // 고정 크기 — 단계가 바뀔 때마다 `DuelWindowChrome` 가 그 단계 크기로 다시 묶는다.
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         // 다른 앱을 클릭해도 창은 남는다(판은 계속 흐른다).
@@ -248,8 +234,8 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
             NSApp.activate()
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계(대기창 · 판)의 크기 · 머리를 다시 입힌다.
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         installKeys()
@@ -315,7 +301,7 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
 
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool { false }
@@ -369,6 +355,7 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
         show()
@@ -400,6 +387,7 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

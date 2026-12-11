@@ -10,11 +10,12 @@ import CheckCore
 // 화면은 전부 **두 열**이다(v0.3.30). 대국은 [판 | 오른쪽 열]이고 오른쪽 열이 위에서부터 상대 카드 · 내 카드 ·
 // 판돈과 상태줄 · **채팅 카드** · [기권]이다 — 옛 세 번째 채팅 열을 카드와 [기권] 사이 빈 공간으로 옮겼고,
 // 보낸 말은 그 사람 카드 안 말풍선으로도 5초 뜬다. 결과는 [판 | 결과 카드 · 채팅 카드](끝난 뒤 인사 유예 120초).
-// 로비는 [상대 목록 | 순위 | 오른쪽]이다(0.3.41 — 왼쪽 780 블록을 [상대 420 | 순위 340] 으로 갈랐다). 오른쪽 위가
-// "지금 대결 중"(남는 높이 전부 · 넘치면 그 칸 안에서 스크롤), 아래가 "받은 신청"과 그 맨 아래 "보낸 신청 한 줄 + [취소]".
-// **판돈 카드는 없다** — 판돈은 [도전]을 누를 때 화면 가운데 작은 창(`GomokuStakePrompt`)에서 고르고, 고르기 전에는
-// [취소]만, 고른 뒤에는 [도전하기]가 선다.
-// 관전(0.3.41)은 `store.spectating` 이 있으면 **로비 자리**에 서는 [판 | 오른쪽 열]이다(`phase` 는 `.lobby` 그대로). 판은
+// 로비는 맥 0.4.7 부터 1:1 대기창 공용 틀(`DuelLobbyFrame` — 820×600 · 머리 52 · 두 칸)이다(대표 결재 #d_OXH1glyynva3
+// "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로" · 인계 `HANDOFF-0407-lobby.md`). 왼쪽 칸 = 나(그림 띠 · 받은 신청 ·
+// 보낸 신청 · 연습 = AI 카드), 오른쪽 칸 = 상대(기다리는 방 · 상대 고르기 · 지금 대결 중 · 오목 순위). 판돈은 [도전] 뒤 머리 아래
+// 시트(`GomokuStakeSheet`), 규칙은 머리 책 단추 → 시트(`GomokuRulesSheet`), 안내는 창 아래 알림 알약 하나다.
+// 판(대국 · 결과 · 관전)이 서면 창이 판 크기(1240×700)로 바뀌고 판 화면은 0.4.6 그대로다(`.duelWindowStage`).
+// 관전(0.3.41)은 `store.spectating` 이 있으면 **판 단계**에 서는 [판 | 오른쪽 열]이다(`phase` 는 `.lobby` 그대로). 판은
 // 입력이 없고(탭·호버·미리보기 돌·금수 X 없음), 오른쪽 열은 흑·백 카드 · 판돈과 상태 상자 · **받은 신청 카드와 보낸 신청
 // [취소]와 안내줄(C12 — 관전 중에도 신청을 거둘 수 있어야 한다)** · 관전 안내 카드 · [나가기]다. 채팅 카드는 없다.
 //
@@ -84,9 +85,9 @@ enum GomokuText {
     /// (남은 시간 자체는 서버 마감에서 온다).
     static let turnSeconds: Double = 30
 
-    static let lobbyTitle = "상대 고르기"
     /// v0.3.30 — 서버가 신청·수락의 근무 조건을 지웠다. 옛 문구("둘 다 근무 중일 때 신청하고 받을 수 있어요")를 남기면
     /// 근무 안 하는 사람의 [도전]이 켜져 있는데 안내는 못 한다고 말하는, 화면끼리 싸우는 줄이 된다.
+    /// 0.4.7 — 상대 칸 머리 오른쪽 자리는 'N명'이 되어 이 글은 규칙 시트(머리 책)로 옮겼다(인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     /// 상대 목록을 아직 한 번도 받지 못했다(첫 조회가 도는 중).
@@ -95,25 +96,24 @@ enum GomokuText {
     static let usersLoadFailed = GomokuNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
     static let challenge = "도전"
+    /// 판 단계 판돈 칩 머리말(대국 · 관전).
     static let stakeTitle = "판돈"
     /// 판돈 문구는 **순수익** 기준이다(수락 때 건 판돈을 빼고 이기면 판돈만큼 더 받는다) — 결과 카드의 +N 과 같은 눈금.
     /// v0.3.64: 판돈 수수료를 없앴다(사용자 결정 2026-10-22 "멀티 미니게임 수수료 다시 제거해줘") — 이긴 사람은 2×판돈을 받는다.
     /// 숫자는 바로 위 "이기면 +N" 이 순이익으로 말한다: 3/5/10 → +3/+5/+10.
     static let stakeCaption = "수락하는 순간 두 사람 모두 걸고, 이기면 판돈만큼 더 받아요"
-    /// 판돈 창(v0.3.29 — [도전]을 누르면 화면 가운데에 뜬다).
-    static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
-    static let stakePromptCaption = "판돈을 고르세요"
-    /// 판돈을 고른 뒤 캡션 자리(v0.3.30) — 무엇을 걸었는지와 이기면 얼마인지를 대국 화면 판돈 줄과 **같은 말**로.
+    /// 판돈 시트에서 '판돈 없이'를 골랐을 때의 도움 줄 — '걸고 · 더 받아요'가 틀린 말이 된다(그룹 개편 DU-04).
+    static let stakeFreeCaption = DuelGroupText.stakeFreeMatch + " · 루비가 오가지 않아요"
+    /// 판돈을 고른 뒤 요약 줄(v0.3.30) — 무엇을 걸었는지와 이기면 얼마인지를 대국 화면 판돈 줄과 **같은 말**로.
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
-    /// 판돈을 고르면 [취소] 자리에 서는 버튼(v0.3.30). 누르기 전에 무엇을 거는지 한 번 더 읽히게 숫자를 싣는다.
+    /// 판돈을 고르면 확인 단추가 되는 글(v0.3.30). 누르기 전에 무엇을 거는지 한 번 더 읽히게 숫자를 싣는다.
     static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
-    static let challengeNowHelp = "고른 판돈으로 신청해요 (↩)"
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 `WorkTimerStore.shortfallNotice(need:have:)` 의
     /// 모르는 경우 문구와 **같은 말**이다(같은 사실이 화면마다 다른 말을 하면 그게 곧 다음 조사거리다).
     static let stakeShortfall = "루비가 모자라요"
     static let incomingTitle = "받은 신청"
-    static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
+    /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
     static let accept = "수락"
     static let decline = "거절"
     static let cancel = "취소"
@@ -137,16 +137,48 @@ enum GomokuText {
     /// 전적 한 줄의 정본 꼴 — 머리글 캡슐·순위 행이 같은 글자를 쓴다(순위 응답의 `me`·행은 `GomokuRecord` 가 아니라 숫자 셋이다).
     static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
 
+    /// 대기창 그림 띠 왼쪽 아래 '내 전적' 딱지(0.4.6 머리글 전적 캡슐 글 그대로) — **한 출처**(C16). 순위 응답의 `me` 가 로비 전적과
+    /// 같을 때만(`myRankConsistentWithRecord`) 전적·순위·승점을 전부 그 값으로 그린다. 순위가 아직·실패·어긋나면 종전대로 로비
+    /// 전적만 — 두 출처를 섞으면 "8승 3패 · 승점 +4" 같은 자기모순 문장이 뜬다. 0판(순위 밖)이면 전적만.
+    @MainActor
+    static func recordLine(_ store: GomokuStore) -> String {
+        guard let mine = store.myRankConsistentWithRecord else { return record(store.record) }
+        let line = record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
+        guard let rank = mine.rank else { return line }
+        return "\(line) · \(myRank(rank: rank, points: mine.points))"
+    }
+
     /// [도전] 툴팁. 판돈은 **이 버튼을 누른 뒤에** 고르므로 여기서 숫자를 말하지 않는다(v0.3.29).
     static let challengeHelp = "판돈을 고르고 신청해요"
 
-    /// 상대 행 상태 칩 문구. 우선순위: 대국 중 > 업데이트 필요 > 근무 중/근무 안 함.
+    /// 상대 줄 둘째 줄 문구. 우선순위: 대국 중 > 앱 업데이트가 필요해요 > 근무 중/근무 안 함.
+    /// 0.4.7 — 같은 상태는 열두 대기창이 같은 글(인계 §9 '업데이트 필요' → '앱 업데이트가 필요해요').
     static func status(for user: GomokuUser) -> String {
         // 〔GGL〕 그룹이 막아 이 게임을 못 하는 사람(로비 `game_blocked`) — 안드로이드 판 14 오목 부제 자리.
         if user.gameBlocked { return GameBlockText.lobbyUserBlocked }
-        if user.inMatch { return "대국 중" }
-        if !user.isCapable { return "업데이트 필요" }
+        if user.inMatch { return inMatch }
+        if !user.isCapable { return DuelLobbyText.updateRequired }
         return user.isWorking ? "근무 중" : "근무 안 함"
+    }
+
+    /// 대국 중인 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(시안 m-gomoku '대국 중').
+    static let inMatch = "대국 중"
+
+    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    static func incomingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
+    static func outgoingLine(stake: Int, remaining seconds: Double) -> String {
+        "\(DuelGroupText.stakeAmount(stake)) · \(outgoingWaiting) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+    }
+
+    /// 지금 대결 중 줄 둘째 줄 — '10 · 1분 35초째 · 관전 3'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
+    static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
+        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        if watchers > 0 { parts.append("\(watch) \(watchers)") }
+        return parts.joined(separator: " · ")
     }
 
     static func reasonLabel(_ reason: GomokuForbiddenReason) -> String {
@@ -264,10 +296,7 @@ enum GomokuText {
     /// placeholder 는 비어 있을 때만 보이므로 **줄바꿈 방법을 말하는 자리는 여기뿐이다**(메시지 칸과 같은 규약).
     static let chatSendHelp = "보내기 (↩) · 줄바꿈은 ⇧↩"
 
-    // MARK: 로비 — 지금 대결 중(v0.3.28)
-
-    static let liveTitle = "지금 대결 중"
-    static let noLiveMatches = "지금 대결 중인 사람이 없어요"
+    // MARK: 관전 안내 카드 — 흐른 시간(v0.3.28)
 
     /// 대결이 시작된 뒤 흐른 시간(m:ss). 초 단위 값이라 **잎 뷰 안에서만** 부른다.
     static func elapsed(_ seconds: Double) -> String {
@@ -284,21 +313,18 @@ enum GomokuText {
 
     // MARK: AI 대국 (docs/plan/gomoku-ai.md §5)
 
+    /// 연습 카드 제목(0.4.7 — 머리글 [AI와 두기] 단추와 가운데 고르기 창이 왼쪽 칸 연습 카드 하나가 됐다).
     static let aiButton = "AI와 두기"
-    static let aiButtonHelp = "루비·전적 없이 AI와 연습해요"
-    static let aiPromptTitle = "AI와 두기"
-    static let aiPromptCaption = "돌 색을 고르면 바로 시작해요"
     /// 사용자 결정 둘(루비 안 걸기 · 기록 안 남기기)을 **시작 전에** 한 번, 대국 중 안내 카드에서 한 번 더 말한다.
     static let aiNoRecord = "루비·전적·순위에 남지 않아요"
-    static let aiPlayBlack = "흑 · 먼저 둬요"
-    static let aiPlayWhite = "백 · 나중에 둬요"
+    /// 돌 색 작은 고르기 '흑 · 먼저 둬요 │ 백 · 나중에 둬요'(옛 고르기 창의 두 단추 글 그대로 — 이름과 설명을 나눠 둔다).
+    static let aiSides: [(name: String, detail: String)] = [("흑", "먼저 둬요"), ("백", "나중에 둬요")]
     static let aiOpponentName = "AI"
     static let aiThinking = "AI가 생각 중이에요"
     static let aiThinkingShort = "생각 중"
     static let aiStakeChip = "AI 대국 · 기록 없음"
     /// 판 머리 칩: 난이도까지(예 "AI 대국 · 보통 · 기록 없음").
     static func aiStakeChip(_ difficulty: GomokuAIDifficulty) -> String { "AI 대국 · \(aiDifficultyName(difficulty)) · 기록 없음" }
-    static let aiDifficultyTitle = "난이도 · AI가 몇 수 앞까지 계산할지"
     static func aiDifficultyName(_ difficulty: GomokuAIDifficulty) -> String {
         switch difficulty {
         case .easy: return "쉬움"
@@ -659,20 +685,19 @@ struct GomokuPanel: View {
     let store: GomokuStore
     /// 내 얼굴을 읽는 문(앱 배선이 WorkTimerStore 에서 읽는다). 기본은 "나" + 기본 캐릭터.
     var me: @MainActor () -> GomokuPlayerFace = { GomokuPlayerFace.fallback }
-    /// 스냅샷 전용: 상대 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안을 못 그린다). 앱은 false.
+    /// 스냅샷 전용: 대기창 칸 · 시트 본문을 ScrollView 대신 클립으로 그리고(ImageRenderer 는 ScrollView 안을 못 그린다) 창 단계 알림을
+    /// 끈다(AppKit 뷰는 노란 상자로 그려진다). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 스냅샷 전용: 판돈 창을 이 상대에게 띄운 채로 그린다. `@State` 는 밖에서 못 채우기 때문에 두는 문이고
+    /// 스냅샷 전용: 판돈 시트(0.4.7 — 옛 판돈 창)를 이 상대에게 띄운 채로 그린다. `@State` 는 밖에서 못 채우기 때문에 두는 문이고
     /// (`CheckMenuView(previewGomokuInvite:)` 와 같은 수법), **앱은 언제나 nil** 이다.
     var previewStakeTarget: GomokuUser? = nil
-    /// 스냅샷 전용: 판돈 창에서 이 판돈을 **고른 상태**로 그린다(앱은 nil — 창은 언제나 미선택으로 열린다).
+    /// 스냅샷 전용: 판돈 시트에서 이 판돈을 **고른 상태**로 그린다(앱은 nil — 시트는 언제나 미선택으로 열린다).
     var previewStakeSelection: GomokuStake? = nil
     /// 스냅샷 전용: [기권] 자리를 확인 상태(기권하기 · 계속 두기)로 그린다. 앱은 false.
     var previewConfirmResign: Bool = false
     /// 스냅샷 전용: 카드 말풍선이 읽는 시계. ImageRenderer 는 `.task` 를 안 돌리므로 "지금"을 넘겨 그 순간의
     /// 말풍선을 그린다. **앱은 nil** — 말풍선 잎 뷰가 스스로 켜고 끈다.
     var previewBubbleNow: Date? = nil
-    /// 스냅샷 전용: AI 돌 색 고르기 창을 띄운 채로 그린다. 앱은 false.
-    var previewAIPrompt: Bool = false
     /// 신고·차단(v0.3.34)을 보내는 곳 — 앱 배선이 `WorkTimerStore` 를 넘긴다(`CheckGomokuWindowController.configure(safety:)`).
     /// **nil 이면 채팅 머리의 ··· 가 서지 않는다**(오목 스토어만으로 그리는 렌더 테스트·미리보기). 오목 스토어는 차단을 모른다 —
     /// 차단은 메시지·찌르기·오목을 함께 막는 관계라, 그 사실을 한 스토어가 쥔다(폰도 메시지 스토어가 쥔다).
@@ -681,41 +706,35 @@ struct GomokuPanel: View {
     @State private var hovered: GomokuPoint?
     @State private var confirmResign = false
     @State private var forbiddenMemo = GomokuForbiddenMemo()
-    /// [도전]을 누른 상대 — 판돈 창이 이 값으로 열린다. nil 이면 닫혀 있다.
+    /// [도전]을 누른 상대 — 판돈 시트가 이 값으로 열린다. nil 이면 닫혀 있다.
     @State private var stakeTarget: GomokuUser?
-    /// 머리글 [AI와 두기] 를 눌렀다 — 돌 색 고르기 창이 뜬다.
-    @State private var aiPromptVisible = false
+    /// 기다리는 방 칸의 '+ 방 만들기' — 방 만들기 시트가 뜬다.
+    @State private var creatingRoom = false
+    /// 연습 카드의 돌 색(0 = 흑 · 먼저 둬요, 1 = 백 · 나중에 둬요). 옛 고르기 창처럼 고른 색을 기억하지 않는다.
+    @State private var aiSide = 0
 
-    /// 지금 판돈 창이 서야 하는 상대(앱은 `stakeTarget`, 스냅샷은 주입값).
+    /// 지금 판돈 시트가 서야 하는 상대(앱은 `stakeTarget`, 스냅샷은 주입값).
     private var activeStakeTarget: GomokuUser? { stakeTarget ?? previewStakeTarget }
 
+    /// 대기창 단계인가 — 판(대국 · 결과 · 관전)이 아니면 로비다. 판 단계 갈래는 `content` 와 같은 조건이다.
+    private var isLobby: Bool {
+        switch store.phase {
+        case .playing, .result: return store.match == nil
+        case .lobby: return store.spectating == nil
+        }
+    }
+
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            VStack(alignment: .leading, spacing: GomokuWindowLayout.headerSpacing) {
-                GomokuHeader(store: store, onAIMatch: { aiPromptVisible = true })
-                    .frame(height: GomokuWindowLayout.headerHeight)
-                content
-                    .frame(width: GomokuWindowLayout.innerSize.width, height: GomokuWindowLayout.bodyHeight, alignment: .topLeading)
-            }
-            .padding(GomokuWindowLayout.contentPadding)
-            // 덮개는 **한 번에 하나**다. 규칙이 먼저인 이유는 판돈 창이 떠 있는 동안에는 뒤를 못 누르기 때문에
-            // 규칙을 새로 열 길 자체가 없어서다(뒤집히는 조합이 생기지 않는다).
-            // 신고·차단 시트(v0.3.34)가 맨 앞이다 — 채팅 머리의 ··· 에서만 열리고, 그때는 다른 덮개가 설 수 없다(판 중이다).
-            if let safety, let sheet = safety.blockReportSheet(on: .gomoku) {
-                GomokuBlockReportOverlay(safety: safety, sheet: sheet, rendersPlainText: clipsOverflowInsteadOfScroll)
-            } else if store.isRulesVisible {
-                GomokuRulesOverlay(onClose: { store.isRulesVisible = false })
-            } else if let target = activeStakeTarget {
-                GomokuStakePrompt(store: store, target: target, initialSelection: previewStakeSelection,
-                                  onClose: { stakeTarget = nil })
-            } else if aiPromptVisible || previewAIPrompt {
-                GomokuAIPrompt(store: store, onClose: { aiPromptVisible = false })
+        Group {
+            if isLobby {
+                lobby
+            } else {
+                board
             }
         }
-        .frame(width: GomokuWindowLayout.contentSize.width, height: GomokuWindowLayout.contentSize.height, alignment: .topLeading)
-        .background(CheckTheme.background)
-        .foregroundStyle(CheckTheme.primaryText)
-        // 툴팁 말풍선 레이어 — 창 루트 하나. 판·목록 클리핑 바깥이다.
+        // 창 크기 · 머리를 단계에 맞춘다(로비 820×600 ↔ 판 1240×700). 렌더 시험은 AppKit 뷰를 못 그려 끈다.
+        .duelWindowStage(isLobby ? .lobby : .board(GomokuWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll)
+        // 툴팁 말풍선 레이어 — 창 루트 하나. 판·목록 클리핑 바깥이다(두 단계 모두 이 안쪽).
         .checkTooltipLayer()
         // 사람 아바타의 캐릭터 한 표(2026-09-20) — 오목 창 루트(로비 · 받은 신청 · 대국 머리의 아바타가 이 아래다). 표는 앱 스토어가
         // 쥐고, 이 창에 들어오는 앱 스토어는 `safety`(신고·차단 문) 하나다 — 같은 `WorkTimerStore` 다. nil(오목 스토어만으로 그리는
@@ -724,9 +743,9 @@ struct GomokuPanel: View {
         .onChange(of: store.match?.id) { _, _ in
             confirmResign = false
             hovered = nil
-            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 창을 들고 있으면 로비로 돌아올 때 되살아난다.
+            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 · 방 만들기 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
             stakeTarget = nil
-            aiPromptVisible = false
+            creatingRoom = false
             // 앞 판 채팅에서 선 신고·차단 결과 한 줄과 시트는 새 판의 것이 아니다(v0.3.34). 시트는 읽는 자리도 판 id 를 대조해
             // 앞 판의 덮개가 다음 판을 가리지 않지만(`blockReportSheet(on:)`), 상태까지 여기서 걷어 둔다.
             safety?.clearBlockReportNotice(on: .gomoku)
@@ -738,38 +757,76 @@ struct GomokuPanel: View {
         .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
     }
 
+    // MARK: 로비(0.4.7 — 공용 틀)
+
+    /// 대기창 — 820×600 · 머리 52(가운데 '1:1 오목' · 오른쪽 책 = 규칙 시트) · 두 칸. 시트는 한 번에 하나다:
+    /// 규칙이 먼저인 이유는 판돈 시트가 떠 있는 동안에는 뒤(책 단추 포함)를 못 누르기 때문에 뒤집히는 조합이 없어서다.
+    private var lobby: some View {
+        GomokuLobby(
+            store: store,
+            scrolls: !clipsOverflowInsteadOfScroll,
+            sheet: lobbySheet,
+            aiSide: $aiSide,
+            onDismissSheet: {
+                store.isRulesVisible = false
+                stakeTarget = nil
+                creatingRoom = false
+            },
+            onChallenge: { stakeTarget = $0 },
+            onCreateRoom: { creatingRoom = true }
+        )
+    }
+
+    private var lobbySheet: AnyView? {
+        let scrolls = !clipsOverflowInsteadOfScroll
+        if store.isRulesVisible {
+            return AnyView(GomokuRulesSheet(scrolls: scrolls, onClose: { store.isRulesVisible = false }))
+        }
+        if let target = activeStakeTarget {
+            return AnyView(GomokuStakeSheet(store: store, target: target, initialSelection: previewStakeSelection,
+                                            scrolls: scrolls, onClose: { stakeTarget = nil }))
+        }
+        if creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .gomoku, scrolls: scrolls, onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    // MARK: 판(대국 · 결과 · 관전 — 0.4.6 화면 그대로)
+
+    private var board: some View {
+        ZStack(alignment: .topLeading) {
+            VStack(alignment: .leading, spacing: GomokuWindowLayout.headerSpacing) {
+                GomokuHeader(store: store)
+                    .frame(height: GomokuWindowLayout.headerHeight)
+                content
+                    .frame(width: GomokuWindowLayout.innerSize.width, height: GomokuWindowLayout.bodyHeight, alignment: .topLeading)
+            }
+            .padding(GomokuWindowLayout.contentPadding)
+            // 덮개는 **한 번에 하나**다. 신고·차단 시트(v0.3.34)가 맨 앞이다 — 채팅 머리의 ··· 에서만 열리고, 그때는 다른 덮개가
+            // 설 수 없다(판 중이다).
+            if let safety, let sheet = safety.blockReportSheet(on: .gomoku) {
+                GomokuBlockReportOverlay(safety: safety, sheet: sheet, rendersPlainText: clipsOverflowInsteadOfScroll)
+            } else if store.isRulesVisible {
+                GomokuRulesOverlay(onClose: { store.isRulesVisible = false })
+            }
+        }
+        .frame(width: GomokuWindowLayout.contentSize.width, height: GomokuWindowLayout.contentSize.height, alignment: .topLeading)
+        .background(CheckTheme.background)
+        .foregroundStyle(CheckTheme.primaryText)
+    }
+
+    /// 판 단계의 본문(`isLobby` 가 거짓일 때만 선다 — 갈래 조건이 같다).
     @ViewBuilder
     private var content: some View {
         switch store.phase {
         case .playing:
-            if let match = store.match { playing(match) } else { lobby }
+            if let match = store.match { playing(match) }
         case .result:
-            if let match = store.match { result(match) } else { lobby }
+            if let match = store.match { result(match) }
         case .lobby:
-            // 관전(0.3.41)은 로비 자리에 선다 — `phase` 는 `.lobby` 그대로이고 `spectating` 하나가 화면을 가른다.
-            if let watch = store.spectating { spectate(watch) } else { lobby }
-        }
-    }
-
-    // MARK: 로비
-
-    /// 로비는 **세 열**이다(0.3.41): 왼쪽 상대 목록 420 · 순위 340(합 780 — 옛 상대 목록 자리) · 오른쪽 400.
-    private var lobby: some View {
-        HStack(alignment: .top, spacing: GomokuWindowLayout.columnSpacing) {
-            DuelRoomsLobbyColumn(game: .gomoku) {
-                GomokuOpponentList(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                                   onChallenge: { stakeTarget = $0 })
-            }
-                .frame(width: GomokuWindowLayout.lobbyUsersWidth, height: GomokuWindowLayout.bodyHeight, alignment: .top)
-            GomokuRankColumn(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(width: GomokuWindowLayout.lobbyRankWidth, height: GomokuWindowLayout.bodyHeight, alignment: .top)
-                // 아래 오른쪽 열과 같은 보험 — 행이 예산을 넘겨도 창 아래 여백을 칠하지 않는다.
-                .clipped()
-            GomokuLobbySide(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight, alignment: .top)
-                // 상대 목록과 같은 보험 — 칸이 예산을 넘겨도 제 틀 밖(창 아래 여백)을 칠하지 않는다.
-                // 접는 일은 안쪽 두 칸이 하고, 이건 그게 틀렸을 때의 안전망이다.
-                .clipped()
+            // 관전(0.3.41)은 판 단계에 선다 — `phase` 는 `.lobby` 그대로이고 `spectating` 하나가 화면을 가른다.
+            if let watch = store.spectating { spectate(watch) }
         }
     }
 
@@ -850,10 +907,10 @@ struct GomokuPanel: View {
 
 // MARK: - 머리글
 
+/// 판 단계(대국 · 결과 · 관전)의 머리글 — 0.4.6 그대로다. 로비 머리는 공용 틀(`DuelLobbyHeader`)이 그린다.
+/// ([AI와 두기] 단추는 로비에서만 서던 것이라 0.4.7 에 왼쪽 칸 연습 카드로 옮겼다.)
 private struct GomokuHeader: View {
     let store: GomokuStore
-    /// [AI와 두기] — 창 루트가 돌 색 고르기 창을 띄운다(판돈 창과 같은 관례: 가운데 창은 루트만 띄운다).
-    var onAIMatch: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
@@ -884,13 +941,6 @@ private struct GomokuHeader: View {
             .checkTooltip(GomokuText.rankHelp)
             RubyBalanceChip(balance: store.rubyBalance, large: true)
                 .checkTooltip("내 루비")
-            // 로비에서만 선다 — 대국·결과 화면의 머리글은 1:1 그대로다(판 중에 새 판을 열 길을 두지 않는다).
-            // 관전 중에도 숨긴다(0.3.41) — AI 판이 서면 관전이 내려가는데, 보고 있던 판을 버튼 하나로 잃게 두지 않는다.
-            if store.phase == .lobby, store.spectating == nil {
-                GomokuActionButton(title: GomokuText.aiButton, icon: "cpu", style: .outline, height: 30,
-                                   isEnabled: store.canStartAIMatch, action: onAIMatch)
-                    .checkTooltip(GomokuText.aiButtonHelp)
-            }
             GomokuActionButton(title: GomokuText.rulesButton, icon: "book.fill", style: .outline, height: 30) {
                 store.isRulesVisible = true
             }
@@ -898,27 +948,193 @@ private struct GomokuHeader: View {
         }
     }
 
-    /// 전적 캡슐 글자 — **한 출처**(C16). 순위 응답의 `me` 가 로비 전적과 같을 때만(`myRankConsistentWithRecord`) 전적·순위·승점을
-    /// 전부 그 값으로 그린다. 순위가 아직·실패·어긋나면 종전대로 로비 전적만 — 두 출처를 섞으면 "8승 3패 · 승점 +4" 같은
-    /// 자기모순 문장이 뜬다. 0판(순위 밖)이면 전적만.
-    private var recordLine: String {
-        guard let mine = store.myRankConsistentWithRecord else { return GomokuText.record(store.record) }
-        let record = GomokuText.record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
-        guard let rank = mine.rank else { return record }
-        return "\(record) · \(GomokuText.myRank(rank: rank, points: mine.points))"
+    /// 전적 캡슐 글자 — 대기창 그림 띠 딱지와 **한 출처**(`GomokuText.recordLine` — C16).
+    private var recordLine: String { GomokuText.recordLine(store) }
+}
+
+// MARK: - 로비(0.4.7 — 1:1 대기창 공용 틀)
+
+/// 대기창 한 장 — 공용 틀(`DuelLobbyFrame` 820×600)에 오목 칸을 세운다(인계 §3 · §10 오목 줄).
+///   · 왼쪽 칸 = 나: ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청(있을 때만) → ③ 보낸 신청(있을 때만) → ④ 연습(AI 카드)
+///   · 오른쪽 칸 = 상대: ⑤ 기다리는 방(서버가 방 문을 열었을 때만) → ⑥ 상대 고르기 → ⑦ 지금 대결 중(있을 때만) → ⑧ 오목 순위
+/// 안내(`store.notice`)는 창 아래 알림 알약 하나다 — 그룹 게임 잠그기 거절은 경고(.warning), 나머지는 안내. 방 칸 안내는
+/// 오목 안내가 없을 때만(게임 것 먼저).
+///
+/// 초 단위 값(받은 · 보낸 신청 남은 초, 대결 흐른 시간)은 **잎**(`GomokuIncomingRow` · `GomokuOutgoingRow` · `GomokuLiveRow` 의
+/// TimelineView)만 읽는다 — 이 뷰와 창 루트는 시계를 읽지 않는다.
+private struct GomokuLobby: View {
+    let store: GomokuStore
+    /// 앱은 true(칸마다 따로 스크롤). 렌더 시험은 false — ImageRenderer 는 ScrollView 안을 못 그린다.
+    let scrolls: Bool
+    let sheet: AnyView?
+    @Binding var aiSide: Int
+    let onDismissSheet: () -> Void
+    let onChallenge: (GomokuUser) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        DuelLobbyFrame(
+            title: GomokuText.title,
+            onRules: { store.isRulesVisible = true },
+            notice: GomokuLobbyNotice.from(store.notice) ?? DuelRoomsSection.notice(),
+            sheet: sheet,
+            onDismissSheet: onDismissSheet,
+            scrolls: scrolls,
+            drawsWindowDots: !scrolls,
+            noticeStays: !scrolls
+        ) {
+            left
+        } right: {
+            right
+        }
+    }
+
+    @ViewBuilder
+    private var left: some View {
+        DuelLobbyHeroBand(art: .gomoku, record: GomokuText.recordLine(store), trailing: .ruby(store.rubyBalance),
+                          recordHelp: GomokuText.rankHelp)
+        // 차단해 걷어낸 사람의 신청은 **곧바로** 빠진다(`visibleIncoming` — v0.3.34). 배너·메뉴바 점도 같은 값을 읽는다.
+        let incoming = store.visibleIncoming
+        if !incoming.isEmpty {
+            DuelLobbySectionHeader(title: DuelLobbyText.received,
+                                   trailing: incoming.count > 1 ? .caption(DuelLobbyText.count(items: incoming.count)) : .none)
+            DuelLobbyCard {
+                ForEach(Array(incoming.enumerated()), id: \.element.id) { index, invite in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    GomokuIncomingRow(store: store, invite: invite)
+                }
+            }
+        }
+        if let outgoing = store.outgoing {
+            DuelLobbySectionHeader(title: DuelLobbyText.sent)
+            DuelLobbyCard {
+                GomokuOutgoingRow(store: store, invite: outgoing)
+            }
+        }
+        DuelLobbySectionHeader(title: DuelLobbyText.practice)
+        GomokuPracticeCard(store: store, side: $aiSide)
+    }
+
+    @ViewBuilder
+    private var right: some View {
+        DuelRoomsSection(game: .gomoku, onCreate: onCreateRoom, loadsRooms: scrolls, isFirst: true)
+        GomokuOpponentSection(store: store, isFirst: !DuelRoomsSection.isAvailable(), onChallenge: onChallenge)
+        if !store.liveMatches.isEmpty {
+            GomokuLiveSection(store: store)
+        }
+        GomokuRankSection(store: store)
     }
 }
 
-// MARK: - 로비: 상대 목록
+/// 오목 안내 한 줄 → 대기창 알림 알약(순수 — 값으로 검증한다). 그룹 게임 잠그기 거절(이름 붙은 까닭 · 이름 없는 글)은 경고,
+/// 나머지는 안내다(인계 §6 '내 신청이 막히면 아래 알림(경고)').
+enum GomokuLobbyNotice {
+    static func from(_ text: String?) -> DuelLobbyNotice? {
+        guard let text else { return nil }
+        let blocked = text.contains(GameBlockText.blockedFallback) || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+        return DuelLobbyNotice(text: text, kind: blocked ? .warning : .info)
+    }
+}
 
-private struct GomokuOpponentList: View {
+/// 대기창 줄의 얼굴 40(사진 → 캐릭터 → 머리글자) — 행이 이미 받은 착용값(`characterHint`)도 함께 넘긴다.
+private struct GomokuLobbyFace: View {
+    let user: GomokuUser
+    var size: CGFloat = DuelLobbyLayout.faceSize
+    var showsWorking = false
+
+    var body: some View {
+        DuelLobbyFace(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)),
+                      characterHint: user.characterID, size: size, isWorking: showsWorking && user.isWorking)
+    }
+}
+
+/// ② 받은 신청 줄 — '민수' · '💎5 · 이기면 +5 · 48초' · [거절][수락]. 남은 초를 읽는 **잎**이다(창이 안 보이면 멈춘다).
+private struct GomokuIncomingRow: View {
     let store: GomokuStore
-    let clipsOverflowInsteadOfScroll: Bool
-    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 창은 **창 가운데**에 서야 해서 행이 직접 못 띄운다.
-    let onChallenge: (GomokuUser) -> Void
+    let invite: GomokuInvite
 
-    static let rowHeight: CGFloat = 56
-    static let rowSpacing: CGFloat = 6
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                tag: invite.peer.center,
+                line: .ruby(stake: invite.stake,
+                            text: GomokuText.incomingLine(stake: invite.stake, remaining: invite.expiresAt.timeIntervalSince(context.date))),
+                face: { GomokuLobbyFace(user: invite.peer) }
+            ) {
+                HStack(spacing: 6) {
+                    DuelLobbyButton(title: GomokuText.decline, kind: .secondary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
+                    }
+                    DuelLobbyButton(title: GomokuText.accept, kind: .primary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ③ 보낸 신청 줄 — '서연' · '💎10 · 답을 기다려요 · 31초' · [취소]. 남은 초를 읽는 **잎**이다.
+private struct GomokuOutgoingRow: View {
+    let store: GomokuStore
+    let invite: GomokuInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                tag: invite.peer.center,
+                line: .ruby(stake: invite.stake,
+                            text: GomokuText.outgoingLine(stake: invite.stake, remaining: invite.expiresAt.timeIntervalSince(context.date))),
+                face: { GomokuLobbyFace(user: invite.peer) }
+            ) {
+                DuelLobbyButton(title: GomokuText.cancel, kind: .secondary, isEnabled: !store.isBusy) {
+                    Task { await store.cancelChallenge() }
+                }
+                .checkTooltip("보낸 신청을 거둬요")
+            }
+        }
+    }
+}
+
+/// ④ 연습 카드 — 'AI와 두기' · 난이도 세 칸(쉬움 '2수 앞까지' · 보통 '6수 앞까지' · 어려움 '끝까지 계산') · 돌 색 작은 고르기 ·
+/// [연습 시작]. 따로 뜨던 고르기 창(0.3.32)을 카드 하나로(인계 §5-3). 난이도는 지금처럼 고르는 즉시 스토어에 적고(기억된다),
+/// 시작 조건은 지금 그대로 `canStartAIMatch`(로비 · 판 없음 · 보낸 신청 없음 · 왕복 없음).
+private struct GomokuPracticeCard: View {
+    let store: GomokuStore
+    @Binding var side: Int
+
+    private static let levels = GomokuAIDifficulty.allCases
+
+    var body: some View {
+        DuelLobbyPracticeCard(
+            title: GomokuText.aiButton,
+            line: GomokuText.aiNoRecord,
+            levels: Self.levels.map { DuelLobbyChoice(title: GomokuText.aiDifficultyName($0), detail: GomokuText.aiDifficultyDepth($0)) },
+            level: Binding(
+                get: { Self.levels.firstIndex(of: store.aiDifficulty) ?? 0 },
+                set: { index in
+                    guard Self.levels.indices.contains(index) else { return }
+                    store.setAIDifficulty(Self.levels[index])
+                }
+            ),
+            sides: GomokuText.aiSides.map { DuelLobbyChoice(title: $0.name, detail: $0.detail) },
+            side: $side,
+            isStartEnabled: store.canStartAIMatch,
+            face: { DuelLobbySymbolFace(systemImage: "cpu") },
+            onStart: { store.startAIMatch(humanColor: side == 0 ? .black : .white) }
+        )
+    }
+}
+
+/// ⑥ 상대 고르기 — 머리 '상대 고르기' · 'N명' + 카드(사람 줄 60). 정렬은 지금 그대로(근무 중·가능 → 대국 중 → 가능 → 옛 앱 →
+/// 같이 못 하는 사람 맨 뒤 · 서버 순서는 그 안에서 유지). 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(인계 §6).
+struct GomokuOpponentSection: View {
+    let store: GomokuStore
+    var isFirst = false
+    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
+    let onChallenge: (GomokuUser) -> Void
 
     /// 근무 중·가능한 사람 먼저(서버 순서는 그 안에서 유지). 차단해 걷어낸 사람은 **곧바로** 빠진다(`visibleUsers` — v0.3.34).
     private var sortedUsers: [GomokuUser] {
@@ -937,108 +1153,36 @@ private struct GomokuOpponentList: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(GomokuText.lobbyTitle).font(.headline)
-                Spacer()
-                Text(GomokuText.lobbyCaption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            if store.lobbyLoadFailed, !store.visibleUsers.isEmpty {
-                // 전에 받은 목록은 그대로 두고, 지금 목록이 낡았을 수 있다는 것만 알린다.
-                failureStrip
-            }
-            if store.visibleUsers.isEmpty {
+        let users = sortedUsers
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.opponents,
+                                   trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
                 if store.lobbyLoadFailed {
-                    failurePanel
-                } else {
-                    Text(store.hasLoadedLobby ? GomokuText.emptyUsers : GomokuText.loadingUsers)
-                        .font(.callout)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 목록을 못 받았다 — 빈 목록을 "상대가 없다"로 말하지 않는다. 전에 받은 목록은 그대로 두고 낡았을 수 있다는 것만 알린다.
+                    GomokuLobbyReloadRow(text: GomokuText.usersLoadFailed, title: GomokuText.reloadUsers,
+                                         help: "상대 목록을 다시 불러와요") {
+                        Task { await store.refreshLobby() }
+                    }
+                    if !users.isEmpty { DuelLobbyRowDivider() }
+                } else if users.isEmpty {
+                    DuelLobbyEmptyRow(text: store.hasLoadedLobby ? GomokuText.emptyUsers : GomokuText.loadingUsers)
                 }
-            } else if clipsOverflowInsteadOfScroll {
-                // minHeight 0 이 핵심이다 — 없으면 이 틀이 행들의 자연 높이를 그대로 보고해 카드가 608pt 본문을 뚫고
-                // 창 아래로 자란다(2026-09-16 스냅샷 실측: 사람 10명에서 카드 아래 테두리가 창 밖으로 나갔다).
-                rows
-                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .clipped()
-            } else {
-                ScrollView {
-                    rows
+                ForEach(Array(users.enumerated()), id: \.element.id) { index, user in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    GomokuOpponentRow(store: store, user: user, onChallenge: onChallenge)
                 }
-                .scrollIndicators(.automatic)
             }
-        }
-        .gomokuCard()
-    }
-
-    private var rows: some View {
-        VStack(spacing: Self.rowSpacing) {
-            ForEach(sortedUsers) { user in
-                GomokuOpponentRow(store: store, user: user, onChallenge: onChallenge)
-                    .frame(height: Self.rowHeight)
+            if users.contains(where: \.gameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
             }
         }
     }
-
-    /// 목록을 한 번도 못 받았다 — 빈 목록 문구 대신 연결 안내와 [다시 불러오기].
-    private var failurePanel: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(CheckTheme.pending)
-            Text(GomokuText.usersLoadFailed)
-                .font(.callout)
-                .foregroundStyle(CheckTheme.secondaryText)
-            reloadButton(height: 32)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// 전에 받은 목록이 있는데 방금 조회가 실패했다.
-    private var failureStrip: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.exclamationmark")
-                .foregroundStyle(CheckTheme.pending)
-            Text(GomokuText.usersLoadFailed)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-            Spacer(minLength: 6)
-            reloadButton(height: 26)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.pending.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.pending.opacity(0.35), lineWidth: 1))
-    }
-
-    private func reloadButton(height: CGFloat) -> some View {
-        GomokuActionButton(title: GomokuText.reloadUsers, icon: "arrow.clockwise", style: .outline, height: height) {
-            Task { await store.refreshLobby() }
-        }
-        .checkTooltip("상대 목록을 다시 불러와요")
-    }
 }
 
-/// 로비 [도전] 버튼의 활성 조건(순수 — 결정적 검증 지점).
-///
-/// **근무 여부를 보지 않는다**(v0.3.30). 서버 `gomoku_challenge`·`gomoku_respond` 가 근무 조건을 지웠으므로, 여기서
-/// `user.isWorking` 을 요구하면 서버가 허락하는 신청을 화면이 막는다 — 서버만 풀고 이 줄이 남으면 초록인 채로 아무것도
-/// 안 바뀌는 "두 겹 게이트"의 뷰 쪽 짝이다. 남는 조건은 **지금 신청이 성립할 수 없는 사정**뿐이다:
-/// 상대가 오목을 아는 버전인가 · 상대가 대국 중이 아닌가 · 내가 보낸 신청이 이미 떠 있지 않은가 · 내가 대국 중이 아닌가 ·
-/// 왕복이 진행 중이 아닌가. 근무 중인 사람을 목록 위로 올리는 **정렬**(`GomokuOpponentList.rank`)은 보기 좋게 두는 용도로 남는다.
-enum GomokuChallengeGate {
-    @MainActor
-    static func isEnabled(user: GomokuUser, store: GomokuStore) -> Bool {
-        user.isCapable && !user.inMatch && store.outgoing == nil && store.match == nil && !store.isBusy
-            // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대(서버 로비 `game_blocked` — 보는 사람 기준)에게는 신청하지 않는다.
-            && !user.gameBlocked
-    }
-}
-
+/// 사람 줄 60 — 얼굴 40 + 근무 점 · 이름 + 지역 꼬리표 · 상태 글 · [도전] 틴트. 못 거는 줄은 같은 단추가 꺼진 꼴이다
+/// (대국 중인 사람은 '대국 중', 나머지는 '도전' — 같이 못 하는 사람도 글을 '이 게임 못 함'으로 바꾸지 않는다, 인계 §6).
 private struct GomokuOpponentRow: View {
     let store: GomokuStore
     let user: GomokuUser
@@ -1048,114 +1192,342 @@ private struct GomokuOpponentRow: View {
         GomokuChallengeGate.isEnabled(user: user, store: store)
     }
 
-    private var chipTint: Color {
-        if user.gameBlocked { return CheckTheme.secondaryText }
-        if user.inMatch { return CheckTheme.pending }
-        if !user.isCapable { return CheckTheme.secondaryText }
-        return user.isWorking ? CheckTheme.working : CheckTheme.offWork
+    /// 둘째 줄 꼴 — 글은 `GomokuText.status` 하나에서 온다(꼴만 여기서 고른다).
+    private var line: DuelLobbyRowLine {
+        let text = GomokuText.status(for: user)
+        if user.gameBlocked { return .muted(text) }
+        if !user.inMatch, user.isCapable, user.isWorking { return .working(text) }
+        return .plain(text)
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)), size: 34,
-                            center: user.center, characterHint: user.characterID)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(user.displayName)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(GomokuText.status(for: user))
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(chipTint)
-                    .padding(.horizontal, 7)
-                    .frame(height: 18)
-                    .background(Capsule().fill(chipTint.opacity(0.16)))
-            }
-            Spacer(minLength: 8)
-            GomokuActionButton(
-                title: GomokuText.challenge, icon: "bolt.fill",
-                style: canChallenge ? .filled : .outline, height: 30, isEnabled: canChallenge
+        DuelLobbyRow(title: user.displayName, tag: user.center, line: line, dimmed: user.gameBlocked,
+                     face: { GomokuLobbyFace(user: user, showsWorking: true) }) {
+            DuelLobbyButton(
+                title: user.inMatch && !user.gameBlocked ? GomokuText.inMatch : GomokuText.challenge,
+                kind: .tint, isEnabled: canChallenge,
+                accessibilityLabel: "\(user.displayName)님에게 \(GomokuText.challenge)"
             ) {
-                // 여기서 바로 신청하지 않는다 — 판돈을 고르는 창이 먼저 뜨고, 신청은 그 창이 보낸다(v0.3.29).
+                // 여기서 바로 신청하지 않는다 — 판돈을 고르는 시트가 먼저 뜨고, 신청은 그 시트가 보낸다(v0.3.29).
                 onChallenge(user)
             }
             .checkTooltip(GomokuText.challengeHelp)
         }
-        .padding(.horizontal, 12)
-        .frame(maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 못 하는 사람 줄 흐리게 0.55
     }
 }
 
-// MARK: - 로비: 오른쪽 열(지금 대결 중 · 받은/보낸 신청)
-
-/// 로비 오른쪽 열(400pt). **위**가 "지금 대결 중", **아래**가 받은 신청이고, 그 맨 아래 한 줄이
-/// 내가 보낸 신청이다(v0.3.29 — 둘 다 사용자가 고른 자리). 판돈 카드는 여기 없다: 판돈은
-/// [도전]을 누른 뒤 `GomokuStakePrompt` 에서 고른다.
-///
-/// 세로 예산은 `GomokuWindowLayout` 한 곳에 있다. 아래 칸이 `lobbyInvitesMaxHeight` 까지 **내용만큼**
-/// 쓰고, 위 칸이 나머지를 전부 먹는다(최소 `lobbyLiveMinHeight`). 받은 신청이 없으면 아래 칸은
-/// "받은 신청이 없어요" 한 줄로 접히고 그만큼 대결 목록이 길어진다 — 항등식은
-/// `위 칸 + 간격 + 아래 칸 (+ 안내 줄) = 608` 이다.
-private struct GomokuLobbySide: View {
-    let store: GomokuStore
-    /// 위 칸(지금 대결 중)에 그대로 넘긴다 — 스냅샷은 ScrollView 대신 클립 갈래를 탄다.
-    let clipsOverflowInsteadOfScroll: Bool
-
-    /// 받은 신청 카드는 두 장까지(나머지는 "외 N건"). **여기는 스크롤하지 않는다** — 위 칸이 이미
-    /// 스크롤이라 한 열에 스크롤이 둘이면 어느 쪽이 움직이는지 손이 헷갈린다.
-    static let maxIncomingCards = 2
+/// 목록을 못 받았을 때 카드 맨 위 한 줄 — 연결 안내 + [다시 불러오기](상대 목록 · 순위가 같은 꼴을 쓴다).
+private struct GomokuLobbyReloadRow: View {
+    let text: String
+    let title: String
+    let help: String
+    let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: GomokuWindowLayout.lobbySideSpacing) {
-            GomokuLiveMatchColumn(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(maxWidth: .infinity, minHeight: GomokuWindowLayout.lobbyLiveMinHeight,
-                       maxHeight: .infinity, alignment: .top)
-            invites
-                // **ideal 높이로 못 박는다.** 이 한 줄이 없으면(대신 `maxHeight` 만 주면) VStack 이 두 칸을
-                // 모두 '늘어나는 칸'으로 보고 남는 높이를 나눠 준다 — 받은 신청이 없어도 위 칸이 안 자라고
-                // 열 아래가 52pt 비었다(2026-09-16 실측: 오른쪽 열이 680 이 아니라 628 에서 끝났다).
+        HStack(spacing: 10) {
+            Image(systemName: "wifi.exclamationmark")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(CheckTheme.pending)
+                .frame(width: 20)
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(DuelLobbyTheme.label2)
+                .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-            if let notice = store.notice {
-                GomokuNoticeLine(text: notice)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            DuelLobbyButton(title: title, systemImage: "arrow.clockwise", kind: .secondary, action: action)
+                .checkTooltip(help)
         }
-    }
-
-    private var invites: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(GomokuText.incomingTitle).font(.subheadline.weight(.bold))
-            // 차단해 걷어낸 사람의 신청은 **곧바로** 빠진다(`visibleIncoming` — v0.3.34). 배너·메뉴바 점도 같은 값을 읽는다.
-            let incoming = store.visibleIncoming
-            if incoming.isEmpty {
-                Text(GomokuText.noIncoming)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            } else {
-                ForEach(incoming.prefix(Self.maxIncomingCards)) { invite in
-                    GomokuInviteCard(store: store, invite: invite)
-                }
-                if incoming.count > Self.maxIncomingCards {
-                    Text(GomokuText.more(incoming.count - Self.maxIncomingCards))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                }
-            }
-            // 보낸 신청은 **받은 신청 아래 한 줄**이다(사용자 선택). 카드가 아니라 한 줄인 이유는
-            // 이 칸이 "지금 대결 중"에게서 가져가는 높이를 최소로 하기 위해서다.
-            if let outgoing = store.outgoing {
-                Divider().overlay(CheckTheme.border)
-                GomokuOutgoingLine(store: store, invite: outgoing)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .gomokuCard(padding: 12)
+        .padding(.horizontal, DuelLobbyLayout.rowInset)
+        .frame(minHeight: DuelLobbyLayout.rowHeight)
     }
 }
 
-/// 받은 신청 칸 맨 아래 한 줄 — 내가 보낸 신청과 [취소](v0.3.29).
+/// ⑦ 지금 대결 중 — 대결 중인 판이 있을 때만 선다(빈 카드는 없앴다 · 인계 §3). 줄 순서는 **서버 순서 그대로**(accepted_at desc) —
+/// 여기서 다시 정렬하지 마라(스토어 `liveMatches` 주석과 같은 규약). 판 내용은 싣지 않는다(서버도 board·turn 을 안 준다).
+struct GomokuLiveSection: View {
+    let store: GomokuStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.liveMatches,
+                                   trailing: .caption(DuelLobbyText.count(matches: store.liveMatches.count)))
+            DuelLobbyCard {
+                ForEach(Array(store.liveMatches.enumerated()), id: \.element.id) { index, live in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    // [관전](0.3.41): 내 판이면 단추 대신 '내 판' 딱지. 서버에 관전이 아직 없으면 단추를 끈다.
+                    // ★ 게이트는 `watchUnavailable` 이다 — `rankingUnavailable` 이 아니다(관전 404 가 멀쩡한 순위표를 접던 깃발과
+                    //   갈라 둔 것 · 2026-10-01). 순위 칸과 관전 입구는 서로 다른 사실을 본다.
+                    GomokuLiveRow(live: live, isLive: store.isWindowVisible, isMine: store.isMine(live),
+                                  canWatch: !store.watchUnavailable,
+                                  onWatch: { store.startWatching(matchID: live.id) })
+                }
+            }
+        }
+    }
+}
+
+/// 관전 줄 64 — 겹친 얼굴 32 둘 · 'A vs B' · '10 · 1분 35초째 · 관전 3' · [관전](내 판이면 '내 판' 딱지).
+/// 흐른 시간을 읽는 **잎**이다(창이 안 보이면 멈춘다).
+private struct GomokuLiveRow: View {
+    let live: GomokuLiveMatch
+    let isLive: Bool
+    let isMine: Bool
+    let canWatch: Bool
+    let onWatch: () -> Void
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !isLive)) { context in
+            let title = DuelLobbyText.versus(live.a.displayName, live.b.displayName)
+            let line = DuelLobbyRowLine.ruby(
+                stake: live.stake.rawValue,
+                text: GomokuText.liveLine(stake: live.stake.rawValue, elapsed: context.date.timeIntervalSince(live.startedAt),
+                                          watchers: live.watchers)
+            )
+            if isMine {
+                GomokuMyLiveRow(title: title, line: line,
+                                faceA: { GomokuLobbyFace(user: live.a, size: 32) },
+                                faceB: { GomokuLobbyFace(user: live.b, size: 32) })
+            } else {
+                DuelLobbyWatchRow(title: title, line: line, isWatchEnabled: canWatch,
+                                  faceA: { GomokuLobbyFace(user: live.a, size: 32) },
+                                  faceB: { GomokuLobbyFace(user: live.b, size: 32) },
+                                  onWatch: onWatch)
+                    .checkTooltip(canWatch ? GomokuText.watchHelp : GomokuNoticeText.watchUnavailable)
+            }
+        }
+    }
+}
+
+/// 내 판 관전 줄 — `DuelLobbyWatchRow` 와 같은 자리 · 같은 값에 오른쪽만 '내 판' 딱지(로비에 잠깐 보이는 틈 — 내 판은 관전하지 않는다).
+private struct GomokuMyLiveRow<FaceA: View, FaceB: View>: View {
+    let title: String
+    let line: DuelLobbyRowLine
+    @ViewBuilder let faceA: () -> FaceA
+    @ViewBuilder let faceB: () -> FaceB
+
+    var body: some View {
+        HStack(spacing: DuelLobbyLayout.rowGap) {
+            HStack(spacing: -10) {
+                faceA().frame(width: 32, height: 32)
+                faceB().frame(width: 32, height: 32)
+                    .overlay(Circle().stroke(DuelLobbyTheme.surface, lineWidth: 2))
+            }
+            .frame(width: 54, alignment: .leading)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                DuelLobbyRowLineView(line: line, fontSize: 12)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            DuelLobbyBadge(text: GomokuText.myMatch)
+        }
+        .padding(.horizontal, DuelLobbyLayout.rowInset)
+        .frame(height: DuelLobbyLayout.watchRowHeight)
+    }
+}
+
+/// ⑧ 오목 순위 — 머리 '오목 순위' · '승점 = 승 − 패'(+ 컷이 있으면 ' · M월 d일부터'). **행 순서는 스토어(= 서버) 그대로**다 —
+/// 여기서 다시 정렬하지 않는다. 내 행은 `store.myUserID` 로 고른다(순위 응답의 `me` 와 무관하게 행 자체가 나인가).
+///
+/// 갈래 **순서가 곧 우선순위**다(0.4.6 순위 열 그대로):
+/// ★ 행을 들고 있으면 **행이 이긴다** — `rankingUnavailable` 은 관전 조회의 404 하나로도 섰고(GomokuStoreWatch 의 C17 경로),
+///   그 깃발이 맨 앞에 있어서 멀쩡한 5행이 "곧 열려요"로 통째로 덮였다(2026-10-01).
+/// ★ 그렇다고 `rankingUnavailable` 을 0행 갈래 **아래로** 내리지 마라: 서버에 함수가 없는 차가운 창은
+///   `hasLoadedRanking = true`·`ranking = nil`·`rankingLoadFailed = false` 라서, 아래로 내리면 "곧 열려요" 대신
+///   "아직 전적이 없어요"가 떠 사용자는 제 전적이 사라진 줄 안다.
+/// ★ 조회 실패 줄은 **0행 갈래에도** 선다 — 빈 순위표를 받은 뒤 실패하면 실패 줄도 [다시 불러오기]도 없던 결함(2026-10-01).
+struct GomokuRankSection: View {
+    let store: GomokuStore
+
+    /// 캡션: 정렬 기준 + (컷이 있으면) "M월 d일부터". 컷은 서버 순간 그대로의 달력 값이다.
+    private var caption: String {
+        guard let since = store.ranking?.recordSince else { return GomokuText.rankCaption }
+        return "\(GomokuText.rankCaption) · \(GomokuText.rankSince(since))"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: GomokuText.rankTitle, trailing: .caption(caption))
+            DuelLobbyCard {
+                content
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let ranking = store.ranking, !ranking.entries.isEmpty {
+            if store.rankingLoadFailed {
+                reloadRow
+                DuelLobbyRowDivider()
+            }
+            let mine = store.myUserID
+            ForEach(Array(ranking.entries.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 { DuelLobbyRowDivider() }
+                DuelLobbyRankRow(rank: entry.rank, name: entry.user.displayName, isMe: entry.id == mine,
+                                 line: GomokuText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws),
+                                 value: GomokuText.signedPoints(entry.points)) {
+                    GomokuLobbyFace(user: entry.user)
+                }
+                // 보이스오버: 한 줄이 한 문장("3 민수 +4 6승 2패 1무").
+                .accessibilityElement(children: .combine)
+            }
+        } else if store.rankingUnavailable {
+            DuelLobbyEmptyRow(text: GomokuText.rankingUnavailable)
+        } else if store.hasLoadedRanking {
+            // 받았는데 0행 — 전적을 컷으로 초기화한 직후가 그렇다.
+            if store.rankingLoadFailed {
+                reloadRow
+                DuelLobbyRowDivider()
+            }
+            DuelLobbyEmptyRow(text: GomokuText.noRanking)
+        } else if store.rankingLoadFailed {
+            reloadRow
+        } else {
+            DuelLobbyEmptyRow(text: GomokuText.rankingLoading)
+        }
+    }
+
+    private var reloadRow: some View {
+        GomokuLobbyReloadRow(text: GomokuText.rankingLoadFailed, title: GomokuText.reloadRanking, help: "순위를 다시 불러와요") {
+            Task { await store.loadRanking() }
+        }
+    }
+}
+
+// MARK: - 로비 시트(0.4.7)
+
+/// 판돈 시트 — [도전]을 누르면 창 머리 바로 아래로 내려온다(인계 §5-1 · 옛 가운데 작은 창 `GomokuStakePrompt` 자리).
+///
+/// v0.3.30 흐름 그대로: 시트는 **아무 판돈도 안 골라진 채** 열린다(지난번 판돈 `store.selectedStake` 로 강조하지 않는다) ·
+/// 판돈 칸은 **고르기만** 한다(한 번 더 누르면 해제 — `GomokuStakeSelection.toggled`) · 고른 뒤의 확인 단추 '[N 걸고 도전하기]'를
+/// 눌러야 신청이 나간다. Esc · 바깥 클릭 · [취소]가 같은 문이고, 고른 뒤의 ↩ 는 확인이다. 판돈 칸은 서버 `stakes` 그대로
+/// (0 이 있을 때만 맨 앞 '판돈 없이'). 루비가 모자란 칸은 흐리고 못 누르며 까닭 한 줄('루비가 모자라요')이 선다 — 잔액을 모르면(nil)
+/// 막지 않는다(서버가 거절하면 그때 안내가 뜬다). 신청할 때 고른 값을 `store.selectedStake` 에 적는다(결과 화면 [다시 신청]이 쓴다).
+/// **`Menu`·`Picker` 를 쓰지 않는다** — ImageRenderer 가 그 자리를 노란 상자로 그려 픽셀 검증이 눈이 먼다.
+private struct GomokuStakeSheet: View {
+    let store: GomokuStore
+    let target: GomokuUser
+    let scrolls: Bool
+    let onClose: () -> Void
+
+    /// 이 시트에서 고른 판돈. **시트가 뜰 때마다 새로 만들어진다**(`stakeTarget` 이 nil → 값으로 바뀌며 뷰가 새로 선다).
+    @State private var selected: GomokuStake?
+
+    init(store: GomokuStore, target: GomokuUser, initialSelection: GomokuStake?, scrolls: Bool, onClose: @escaping () -> Void) {
+        self.store = store
+        self.target = target
+        self.scrolls = scrolls
+        self.onClose = onClose
+        _selected = State(initialValue: initialSelection)
+    }
+
+    /// 이 판돈을 걸 수 있는가. **잔액을 모르면(nil) 막지 않는다**.
+    private func affordable(_ stake: GomokuStake) -> Bool {
+        guard let balance = store.rubyBalance else { return true }
+        return balance >= stake.rawValue
+    }
+
+    var body: some View {
+        // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04).
+        let offered = store.offeredStakes
+        DuelStakeSheet(
+            title: DuelLobbyText.challengeTitle(target.displayName),
+            options: offered.map { DuelStakeOption(stake: $0.rawValue, isAffordable: affordable($0)) },
+            selection: Binding(
+                // 루비가 모자란 칸은 **골라 둔 값이어도** 골라진 꼴로 안 그린다(시트가 떠 있는 동안 잔액이 줄 수 있다 — v0.3.30 그대로).
+                get: { selected.flatMap { affordable($0) ? $0.rawValue : nil } },
+                set: { tapped in
+                    // 고르기만 한다 — 신청은 확인 단추가 보낸다. 같은 칸을 다시 누르면 해제.
+                    guard let tapped, let stake = GomokuStake(rawValue: tapped) else { return }
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        selected = GomokuStakeSelection.toggled(current: selected, tapped: stake)
+                    }
+                }
+            ),
+            // 판돈 없이를 골랐으면 '걸고 · 더 받아요'가 틀린 말이다(그룹 개편 DU-04).
+            help: selected?.rawValue == 0 ? GomokuText.stakeFreeCaption : GomokuText.stakeCaption,
+            summary: { GomokuText.stakePromptChosen($0) },
+            confirmTitle: { stake in stake.map(GomokuText.challengeWithStake) ?? GomokuText.challenge },
+            isConfirmEnabled: !store.isBusy,
+            // 왜 못 누르는지를 **글자로도** 말한다 — 흐린 칸만으로는 이유를 알 수 없다.
+            warning: offered.contains(where: { !affordable($0) }) ? GomokuText.stakeShortfall : nil,
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { raw in
+                guard let stake = GomokuStake(rawValue: raw), affordable(stake), !store.isBusy else { return }
+                store.selectedStake = stake
+                onClose()
+                Task { await store.challenge(userID: target.id) }
+            }
+        )
+    }
+}
+
+/// 규칙 시트 — 머리 책 단추에서(인계 §5-2). 0.4.6 규칙 덮개(`GomokuRulesOverlay`)의 내용 그대로에 로비에서 뺀 글
+/// (머리 부제 '렌주룰 · 흑 선공 · 한 수 30초' · 상대 칸 안내 '근무 중이 아니어도 신청하고 받을 수 있어요')을 모았다.
+/// 판 단계의 [규칙]은 판 화면 그대로 덮개다(판 화면은 0.4.7 범위 밖).
+private struct GomokuRulesSheet: View {
+    let scrolls: Bool
+    let onClose: () -> Void
+
+    /// 예시 판 한 변 — 시트 본문 폭 384 에 세 칸(116 × 3 + 18 × 2).
+    static let exampleSide: CGFloat = 116
+
+    var body: some View {
+        DuelRulesSheet(title: GomokuText.rulesTitle, scrolls: scrolls, content: {
+            DuelRulesHeading(text: GomokuText.subtitle)
+            DuelRulesParagraph(text: GomokuText.lobbyCaption)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(GomokuRuleExample.ruleLines.enumerated()), id: \.offset) { index, line in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(index + 1)")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DuelLobbyTheme.accent)
+                            .frame(width: 18, height: 18)
+                            .background(Circle().fill(DuelLobbyTheme.accentTint))
+                        Text(line)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(DuelLobbyTheme.label2)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(.bottom, 14)
+            let rows = stride(from: 0, to: GomokuRuleExample.all.count, by: 3).map {
+                Array(GomokuRuleExample.all[$0..<min($0 + 3, GomokuRuleExample.all.count)])
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                    HStack(alignment: .top, spacing: 18) {
+                        ForEach(row) { example in
+                            GomokuRuleExampleTile(example: example, side: Self.exampleSide)
+                        }
+                    }
+                }
+            }
+        }, onClose: onClose)
+    }
+}
+
+/// 로비 [도전] 버튼의 활성 조건(순수 — 결정적 검증 지점).
+///
+/// **근무 여부를 보지 않는다**(v0.3.30). 서버 `gomoku_challenge`·`gomoku_respond` 가 근무 조건을 지웠으므로, 여기서
+/// `user.isWorking` 을 요구하면 서버가 허락하는 신청을 화면이 막는다 — 서버만 풀고 이 줄이 남으면 초록인 채로 아무것도
+/// 안 바뀌는 "두 겹 게이트"의 뷰 쪽 짝이다. 남는 조건은 **지금 신청이 성립할 수 없는 사정**뿐이다:
+/// 상대가 오목을 아는 버전인가 · 상대가 대국 중이 아닌가 · 내가 보낸 신청이 이미 떠 있지 않은가 · 내가 대국 중이 아닌가 ·
+/// 왕복이 진행 중이 아닌가. 근무 중인 사람을 목록 위로 올리는 **정렬**(`GomokuOpponentSection.rank`)은 보기 좋게 두는 용도로 남는다.
+enum GomokuChallengeGate {
+    @MainActor
+    static func isEnabled(user: GomokuUser, store: GomokuStore) -> Bool {
+        user.isCapable && !user.inMatch && store.outgoing == nil && store.match == nil && !store.isBusy
+            // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대(서버 로비 `game_blocked` — 보는 사람 기준)에게는 신청하지 않는다.
+            && !user.gameBlocked
+    }
+}
+
+/// 관전 오른쪽 열의 받은 신청 칸 맨 아래 한 줄 — 내가 보낸 신청과 [취소](v0.3.29 · 0.4.7 부터 관전 화면만 쓴다).
 private struct GomokuOutgoingLine: View {
     let store: GomokuStore
     let invite: GomokuInvite
@@ -1186,51 +1558,8 @@ private struct GomokuOutgoingLine: View {
     }
 }
 
-private struct GomokuStakeButton: View {
-    let stake: Int
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if stake <= 0 {
-                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
-                    Text(DuelGroupText.stakeFree)
-                        .font(.system(size: 16, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    RubyIcon(size: 18)
-                    Text("\(stake)")
-                        .font(.system(size: 18, weight: .bold))
-                        .monospacedDigit()
-                }
-            }
-            .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isSelected ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(isSelected ? CheckTheme.accent : CheckTheme.border, lineWidth: isSelected ? 1.5 : 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        // 못 고르는 판돈은 **마지막에 고른 값이어도** 흐리다 — 골라져 보이는데 안 눌리면 고장으로 읽힌다.
-        .opacity(isEnabled ? 1 : 0.45)
-        .checkTooltip(isEnabled ? (stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stake)루비") : GomokuText.stakeShortfall)
-    }
-}
-
-/// 받은 신청 카드 한 장. **받은 것만** 그린다 — 내가 보낸 신청은 v0.3.29 부터 카드가 아니라
-/// 이 칸 맨 아래 한 줄(`GomokuOutgoingLine`)이다.
+/// 관전 오른쪽 열의 받은 신청 카드 한 장(0.4.7 부터 관전 화면만 쓴다 — 로비는 `GomokuIncomingRow`). **받은 것만** 그린다 —
+/// 내가 보낸 신청은 카드가 아니라 이 칸 맨 아래 한 줄(`GomokuOutgoingLine`)이다.
 private struct GomokuInviteCard: View {
     let store: GomokuStore
     let invite: GomokuInvite
@@ -1818,15 +2147,6 @@ private struct GomokuSpeechBubbleShape: Shape {
     }
 }
 
-private struct GomokuStoneDot: View {
-    let color: GomokuColor
-    let size: CGFloat
-
-    var body: some View {
-        BoardGameStoneDot(color: color == .black ? .black : .white, size: size)
-    }
-}
-
 /// 차례인 사람의 30초 링 — **잎 뷰**. 남은 시간은 스토어가 서버 마감으로 계산한다(`remainingSeconds(now:)`).
 struct GomokuTurnClock: View {
     let store: GomokuStore
@@ -2354,156 +2674,6 @@ private struct GomokuChatComposer: View {
     }
 }
 
-// MARK: - 로비 오른쪽 위: 지금 대결 중 (v0.3.28 · v0.3.29 스크롤)
-
-/// 로비 오른쪽 **위** 칸. 누구와 누가 · 얼마를 걸고 · 얼마나 됐는지만 말한다 — **판 내용은 싣지 않는다**
-/// (서버도 `matches[]` 에 board·turn·move_count 를 안 준다).
-///
-/// v0.3.29 부터 **자르지 않는다**(사용자 요구: "대결 중인 사람이 많으면 그 칸 안에서 스크롤"). 옛 상한
-/// `maxCards = 6` 과 "외 N건" 줄은 없앴다. 스크롤 관례는 `GomokuOpponentList`·`MessageConversationView` 와
-/// 같다: ImageRenderer 는 `ScrollView` 안을 못 그리므로 스냅샷은 클립 갈래를 타고, **두 갈래가 같은 끝**
-/// — 여기서는 **위쪽**(가장 최근에 시작한 판) — 을 그린다. 두 그림이 다르면 스냅샷으로 아무것도 확인할 수 없다.
-///
-/// **`minHeight: 0` 을 빠뜨리지 마라** — 없으면 이 틀이 카드들의 자연 높이를 그대로 보고해 칸이 608pt
-/// 본문을 뚫고 창 밖으로 자란다(상대 목록·채팅 로그가 겪은 그것).
-private struct GomokuLiveMatchColumn: View {
-    let store: GomokuStore
-    /// 스냅샷 전용(부모의 `clipsOverflowInsteadOfScroll`): 카드를 ScrollView 대신 클립으로 그린다. 앱은 false.
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(GomokuText.liveTitle).font(.subheadline.weight(.bold))
-                if !store.liveMatches.isEmpty {
-                    Text("\(store.liveMatches.count)")
-                        .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(CheckTheme.pending)
-                        .padding(.horizontal, 6)
-                        .frame(height: 16)
-                        .background(Capsule().fill(CheckTheme.pending.opacity(0.16)))
-                }
-            }
-            if store.liveMatches.isEmpty {
-                // 빈 칸은 **가운데**에 조용히 말한다. 글자만 두면 칸 위쪽 한 줄에 붙어 "칸이 고장 났다"로 읽힌다.
-                VStack(spacing: 8) {
-                    Image(systemName: "person.2")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(CheckTheme.secondaryText.opacity(0.7))
-                    Text(GomokuText.noLiveMatches)
-                        .font(.caption)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if clipsOverflowInsteadOfScroll {
-                cards
-                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                    .clipped()
-            } else {
-                ScrollView {
-                    cards
-                }
-                .scrollIndicators(.automatic)
-                .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-            }
-        }
-        // ★ 크롬(`gomokuCard`) **전에** 칸을 열 폭·높이로 편다(v0.3.30). 이 한 줄이 없으면 빈 목록 갈래에서 카드가
-        //   글자 폭(약 140pt)만 감싸고, 바깥 `maxWidth: .infinity` 틀이 그 좁은 카드를 가운데로 민다 — 400pt 열에
-        //   세로로 긴 막대만 섰다(2026-09-17 사용자 스크린샷). 목록이 있으면 ScrollView 가 폭을 펴서 안 보였다.
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .gomokuCard(padding: 12)
-    }
-
-    /// **서버 순서 그대로**(accepted_at desc) — 여기서 다시 정렬하지 마라. 스토어 정렬과 뷰 정렬이
-    /// 갈리면 같은 목록이 화면마다 다른 순서로 보인다(스토어 `liveMatches` 주석과 같은 규약).
-    private var cards: some View {
-        VStack(spacing: 8) {
-            ForEach(store.liveMatches) { live in
-                // [관전](0.3.41): 내 판이면 칩 대신 "내 판" 캡션. 서버에 관전이 아직 없으면 칩을 잠근다.
-                // ★ 게이트는 `watchUnavailable` 이다 — `rankingUnavailable` 이 아니다. 예전엔 깃발 하나가 둘을 겸업했는데,
-                //   관전 404 가 멀쩡한 순위표를 접는 것을 막으려고 그 깃발을 좁히자 이 게이트가 신호를 잃어 **죽은 버튼이
-                //   활성으로 광고되고 누를 때마다 404 를 반복했다**(2026-10-01 실측). 순위 열과 관전 입구는 서로 다른 사실을 본다.
-                GomokuLiveMatchCard(
-                    live: live, isLive: store.isWindowVisible,
-                    isMine: store.isMine(live), canWatch: !store.watchUnavailable,
-                    onWatch: { store.startWatching(matchID: live.id) }
-                )
-            }
-        }
-    }
-}
-
-private struct GomokuLiveMatchCard: View {
-    let live: GomokuLiveMatch
-    let isLive: Bool
-    /// 내 판인가 — [관전] 대신 "내 판" 캡션(로비에 잠깐 보이는 틈만 해당). **맨 끝 · 기본값** 이라 기존 호출부는 그대로다.
-    var isMine: Bool = false
-    /// [관전] 칩을 누를 수 있는가(서버에 관전이 열렸는가). 잠기면 흐리게 서 있다.
-    var canWatch: Bool = true
-    /// [관전] 칩. nil 이면 칩이 없다(관전을 모르는 호출부).
-    var onWatch: (() -> Void)? = nil
-
-    /// 이름 앞 얼굴. 센터 배지가 설 자리를 만드는 것이 이 아바타의 목적이다 — 이름만 있는 카드에는
-    /// 배지를 얹을 모서리가 없다(배지 자리는 언제나 얼굴 모서리다 — CheckAvatarView).
-    private static let faceSize: CGFloat = 18
-    /// 아바타와 이름 사이. 배지는 아바타 오른쪽으로 4pt 넘쳐 그려지므로 그보다 넓어야 이름을 안 덮는다.
-    private static let faceGap: CGFloat = 7
-
-    private func face(_ user: GomokuUser) -> some View {
-        HStack(spacing: Self.faceGap) {
-            CheckAvatarView(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)),
-                            size: Self.faceSize, center: user.center, characterHint: user.characterID)
-            Text(user.displayName)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-        }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            // 첫째 줄 높이는 얼굴 18 이다 — [관전] 칩도 **18**(`liveWatchChipHeight`)이라 카드가 53 을 유지한다(C18: 20 이면 55 로 자란다).
-            HStack(spacing: 4) {
-                face(live.a)
-                Text("vs")
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                face(live.b)
-                Spacer(minLength: 4)
-                // 관전자 수(v0.3.65) — [관전] 칩 **옆**. 높이는 칩과 같은 18 이어야 카드가 53 을 유지한다(C18).
-                WatcherCountChip(count: live.watchers, height: GomokuWindowLayout.liveWatchChipHeight)
-                if isMine {
-                    Text(GomokuText.myMatch)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .padding(.horizontal, 6)
-                        .frame(height: GomokuWindowLayout.liveWatchChipHeight)
-                        .background(Capsule().fill(CheckTheme.accent.opacity(0.18)))
-                } else if let onWatch {
-                    GomokuActionButton(title: GomokuText.watch, icon: "eye", style: .outline,
-                                       height: GomokuWindowLayout.liveWatchChipHeight, isEnabled: canWatch, action: onWatch)
-                        .checkTooltip(canWatch ? GomokuText.watchHelp : GomokuNoticeText.watchUnavailable)
-                }
-            }
-            HStack(spacing: 5) {
-                if DuelGroupText.showsRuby(stake: live.stake.rawValue) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                Text(DuelGroupText.stakeAmount(live.stake.rawValue))
-                    .font(.caption2.weight(.bold))
-                    .monospacedDigit()
-                Spacer(minLength: 4)
-                GomokuElapsedText(startedAt: live.startedAt, isLive: isLive)
-            }
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-    }
-}
-
 /// 대결이 시작된 뒤 흐른 시간(m:ss) — **잎 뷰**. 창이 안 보이면 멈춘다(`GomokuCountdownText` 와 같은 관례).
 struct GomokuElapsedText: View {
     let startedAt: Date
@@ -2516,245 +2686,6 @@ struct GomokuElapsedText: View {
                 .monospacedDigit()
                 .foregroundStyle(CheckTheme.secondaryText)
         }
-    }
-}
-
-// MARK: - 로비 가운데 열: 순위표 (0.3.41)
-
-/// 로비 가운데 열(340pt) — 승점(승 − 패) 순위표. **행 순서는 스토어(= 서버) 그대로**다, 여기서 다시 정렬하지 않는다
-/// (재정렬하면 서버·앱 두 규칙이 갈려 같은 목록이 화면마다 다른 순서가 된다 — `GomokuLiveMatchColumn` 과 같은 규약).
-///
-/// 네 상태: 준비 중(서버에 아직 없다 — "곧 열려요") · 불러오는 중 · 실패([다시 불러오기]) · 목록(비면 "아직 전적이 없어요").
-/// 목록은 `rankVisibleRows`(14)행까지 스크롤 없이 서고 그 뒤는 ScrollView 다 — 스냅샷은 클립 갈래(ImageRenderer 는 ScrollView 안을
-/// 못 그린다), 두 갈래가 같은 끝(위)을 그린다. **`minHeight: 0` 을 빠뜨리지 마라** — 없으면 행들의 자연 높이가 카드를 608pt 본문 밖으로
-/// 밀어낸다(상대 목록·채팅 로그가 겪은 그것). 실패는 안내줄이 아니라 이 열 안에서만 말한다(순위 실패는 notice 로 새지 않는다).
-private struct GomokuRankColumn: View {
-    let store: GomokuStore
-    /// 스냅샷 전용(부모의 `clipsOverflowInsteadOfScroll`): 행을 ScrollView 대신 클립으로 그린다. 앱은 false.
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: GomokuWindowLayout.rankHeaderSpacing) {
-            header
-                .frame(height: GomokuWindowLayout.rankHeaderHeight)
-            content
-        }
-        // 크롬 전에 열 폭·높이로 편다(대결 칸이 겪은 '좁은 막대' — 빈 상태 갈래에서 카드가 글자 폭만 감싼다).
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .gomokuCard()
-    }
-
-    /// 캡션: 정렬 기준 + (컷이 있으면) "M월 d일부터". 컷은 서버 순간 그대로의 달력 값이다.
-    private var caption: String {
-        guard let since = store.ranking?.recordSince else { return GomokuText.rankCaption }
-        return "\(GomokuText.rankCaption) · \(GomokuText.rankSince(since))"
-    }
-
-    private var header: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(GomokuText.rankTitle).font(.headline)
-            Spacer(minLength: 4)
-            Text(caption)
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-        }
-    }
-
-    /// 갈래 **순서가 곧 우선순위**다.
-    /// ★ 행을 들고 있으면 **행이 이긴다** — `rankingUnavailable` 은 관전 조회의 404 하나로도 섰고(GomokuStoreWatch 의 C17 경로),
-    ///   그 깃발이 맨 앞에 있어서 멀쩡한 5행이 "곧 열려요"로 통째로 덮였다(2026-10-01). 스토어도 같은 곳을 `ranking == nil` 로
-    ///   막았지만 화면이 한 벌 더 막는다 — 깃발을 세우는 곳은 하나가 아니다(클라 게이트는 짝으로 온다).
-    /// ★ 그렇다고 `rankingUnavailable` 을 0행 갈래 **아래로** 내리지 마라: 서버에 함수가 없는 차가운 창은
-    ///   `hasLoadedRanking = true`·`ranking = nil`·`rankingLoadFailed = false` 라서, 아래로 내리면 "곧 열려요" 대신
-    ///   "아직 전적이 없어요"가 떠 사용자는 제 전적이 사라진 줄 안다.
-    @ViewBuilder
-    private var content: some View {
-        if let ranking = store.ranking, !ranking.entries.isEmpty {
-            withFailureStrip {
-                if clipsOverflowInsteadOfScroll {
-                    rows(ranking.entries)
-                        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                        .clipped()
-                } else {
-                    ScrollView {
-                        rows(ranking.entries)
-                    }
-                    .scrollIndicators(.automatic)
-                    .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
-                }
-            }
-        } else if store.rankingUnavailable {
-            centered(GomokuText.rankingUnavailable, icon: "clock")
-        } else if store.hasLoadedRanking {
-            // 받았는데 0행 — 전적을 컷으로 초기화한 직후가 그렇다.
-            withFailureStrip {
-                centered(GomokuText.noRanking, icon: "flag.checkered")
-            }
-        } else if store.rankingLoadFailed {
-            failurePanel
-        } else {
-            centered(GomokuText.rankingLoading, icon: nil)
-        }
-    }
-
-    /// 실패 띠(조건부) + 본문. 전에 받은 목록은 그대로 두고, 지금 목록이 낡았을 수 있다는 것만 알린다(상대 목록과 같은 결).
-    /// ★ 띠는 **0행 갈래에도** 선다. 전에는 "비어 있지 않은" 갈래 안에만 있어서, 빈 순위표를 한 번 받은 뒤 조회가 실패하면
-    ///   화면에 실패 띠도 [다시 불러오기]도 없었다 — "아직 전적이 없어요"만 남아 사용자는 서버가 멀쩡한 줄 안다
-    ///   (2026-10-01 모바일 세션 제보). 전적을 컷으로 초기화한 직후에는 **실제로 0행**이라 가장 닿기 쉬운 자리다.
-    private func withFailureStrip(@ViewBuilder _ body: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: GomokuWindowLayout.rankHeaderSpacing) {
-            if store.rankingLoadFailed { failureStrip }
-            body()
-        }
-    }
-
-    /// **서버 순서 그대로.** 내 행은 `store.myUserID` 로 고른다(순위 응답의 `me` 와 무관하게 행 자체가 나인가).
-    private func rows(_ entries: [GomokuRankEntry]) -> some View {
-        let mine = store.myUserID
-        return VStack(spacing: GomokuWindowLayout.rankRowSpacing) {
-            ForEach(entries) { entry in
-                GomokuRankRowView(entry: entry, isMe: entry.id == mine)
-                    .frame(height: GomokuWindowLayout.rankRowHeight)
-            }
-        }
-    }
-
-    private func centered(_ text: String, icon: String?) -> some View {
-        VStack(spacing: 8) {
-            if let icon {
-                Image(systemName: icon)
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.7))
-            }
-            Text(text)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    /// 순위를 한 번도 못 받았다 — 연결 안내와 [다시 불러오기].
-    private var failurePanel: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "wifi.exclamationmark")
-                .font(.system(size: 26, weight: .semibold))
-                .foregroundStyle(CheckTheme.pending)
-            Text(GomokuText.rankingLoadFailed)
-                .font(.callout)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            reloadButton(height: 32)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var failureStrip: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "wifi.exclamationmark")
-                .foregroundStyle(CheckTheme.pending)
-            Text(GomokuText.rankingLoadFailed)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 6)
-            reloadButton(height: 26)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.pending.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.pending.opacity(0.35), lineWidth: 1))
-    }
-
-    private func reloadButton(height: CGFloat) -> some View {
-        GomokuActionButton(title: GomokuText.reloadRanking, icon: "arrow.clockwise", style: .outline, height: height) {
-            Task { await store.loadRanking() }
-        }
-        .checkTooltip("순위를 다시 불러와요")
-    }
-}
-
-/// 순위 한 줄: 순위 배지 22 · 아바타 22 · 이름(남는 폭 ≈ 133) · 오른쪽 96(위 승점 · 아래 승·패·무 — **둘 다** 그린다, U2).
-/// 내 행은 accent 채움 + 왼쪽 막대('나' 칩 없이 — 20pt 를 이름에 준다).
-///
-/// 아바타를 `isCapable` 로 흐리게 하지 않는다 — 순위 행의 `user` 는 `GomokuStore.user(from:)` 경계에서 근무·가능·대국 중이
-/// 전부 false 라, 그 값으로 흐리면 전원이 흐려진다. `center` 는 이미 화면 글자다("서울").
-private struct GomokuRankRowView: View {
-    let entry: GomokuRankEntry
-    let isMe: Bool
-
-    static let badgeSize: CGFloat = 22
-    static let avatarSize: CGFloat = 22
-
-    /// 1~3위 메달색. **노란 상자 판정(R≥240·G≥195·B≤40)에 걸리지 않는 값**이어야 렌더 검증이 이 자리를 눈이 멀었다고 보지 않는다 —
-    /// 금색의 G 를 195 아래, B 를 40 위에 둔다.
-    private var badgeTint: Color {
-        switch entry.rank {
-        case 1: return Color(red: 0.96, green: 0.74, blue: 0.34)
-        case 2: return Color(red: 0.78, green: 0.80, blue: 0.86)
-        case 3: return Color(red: 0.82, green: 0.56, blue: 0.38)
-        default: return CheckTheme.secondaryText
-        }
-    }
-
-    private var pointsTint: Color {
-        if entry.points > 0 { return CheckTheme.working }
-        if entry.points < 0 { return CheckTheme.pending }
-        return CheckTheme.secondaryText
-    }
-
-    var body: some View {
-        HStack(spacing: 7) {
-            Text("\(entry.rank)")
-                .font(.caption2.weight(.bold))
-                .monospacedDigit()
-                .foregroundStyle(entry.rank <= 3 ? Color.black.opacity(0.78) : badgeTint)
-                .frame(width: Self.badgeSize, height: Self.badgeSize)
-                .background(Circle().fill(entry.rank <= 3 ? badgeTint : Color.white.opacity(0.06)))
-            CheckAvatarView(name: entry.user.displayName, userID: entry.user.id, avatarURL: entry.user.avatarURL.flatMap(URL.init(string:)),
-                            size: Self.avatarSize, center: entry.user.center, characterHint: entry.user.characterID)
-            Text(entry.user.displayName)
-                .font(.caption.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 7)
-            VStack(alignment: .trailing, spacing: 1) {
-                Text(GomokuText.signedPoints(entry.points))
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(pointsTint)
-                Text(GomokuText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(width: GomokuWindowLayout.rankTrailingWidth, alignment: .trailing)
-        }
-        .padding(.leading, 5)
-        .padding(.trailing, 9)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isMe ? CheckTheme.accent.opacity(0.18) : Color.white.opacity(0.04))
-        )
-        // 테두리는 내 행도 중성(흰 14%)이다 — 렌더 검증이 상자를 세는 획이라 색을 바꾸면 내 행만 안 세어진다. 나는 채움과 왼쪽 막대로 말한다.
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .overlay(alignment: .leading) {
-            if isMe {
-                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                    .fill(CheckTheme.accent)
-                    .frame(width: 3)
-                    .padding(.vertical, 7)
-            }
-        }
-        // 보이스오버: 한 줄이 한 문장("3 민수 +4 6승 2패 1무").
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -3223,7 +3154,7 @@ private struct GomokuRulesOverlay: View {
                         alignment: .leading, spacing: 16
                     ) {
                         ForEach(GomokuRuleExample.all) { example in
-                            exampleTile(example)
+                            GomokuRuleExampleTile(example: example, side: Self.exampleSide)
                         }
                     }
                 }
@@ -3236,13 +3167,22 @@ private struct GomokuRulesOverlay: View {
         }
         .frame(width: GomokuWindowLayout.contentSize.width, height: GomokuWindowLayout.contentSize.height)
     }
+}
 
-    private func exampleTile(_ example: GomokuRuleExample) -> some View {
+/// 규칙 예시 한 칸(9×9 잘라 낸 판 · 제목 · 설명) — 판 단계 규칙 덮개(158)와 로비 규칙 시트(116)가 같은 칸을 쓴다.
+/// 제목은 둘 수 있는 자리(5목 · 괜찮음)면 초록, 금수면 빨강(뜻 색).
+private struct GomokuRuleExampleTile: View {
+    let example: GomokuRuleExample
+    let side: CGFloat
+
+    var body: some View {
         let crop = GomokuRuleExample.cropGeometry
-        return VStack(alignment: .leading, spacing: 6) {
+        // 좁은 칸(규칙 시트)은 설명이 세 줄까지 든다.
+        let detailLines = side < 140 ? 3 : 2
+        VStack(alignment: .leading, spacing: 6) {
             GomokuBoardView(
                 board: example.board,
-                geometry: GomokuBoardGeometry(side: Self.exampleSide, lines: crop.lines,
+                geometry: GomokuBoardGeometry(side: side, lines: crop.lines,
                                               originX: crop.originX, originY: crop.originY, insetRatio: 0.07),
                 marks: example.marks,
                 showsCoordinates: false
@@ -3253,171 +3193,21 @@ private struct GomokuRulesOverlay: View {
             Text(example.detail)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(2)
+                .lineLimit(detailLines)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: 28, alignment: .top)
+                .frame(height: CGFloat(detailLines) * 14, alignment: .top)
         }
-        .frame(width: Self.exampleSide, alignment: .leading)
+        .frame(width: side, alignment: .leading)
     }
 }
 
-// MARK: - 판돈 고르기(도전 → 가운데 작은 창, v0.3.29 · v0.3.30 고른 뒤 [도전하기])
+// MARK: - 판돈 고르기 규칙(v0.3.30 · 0.4.7 부터 판돈 시트 `GomokuStakeSheet`)
 
-/// 판돈 창의 고르기 규칙(순수 — 결정적 검증 지점, v0.3.30). 누른 판돈이 이미 골라져 있으면 **해제**, 아니면 그것을 고른다.
+/// 판돈 칸의 고르기 규칙(순수 — 결정적 검증 지점, v0.3.30). 누른 판돈이 이미 골라져 있으면 **해제**, 아니면 그것을 고른다.
 enum GomokuStakeSelection {
     static func toggled(current: GomokuStake?, tapped: GomokuStake) -> GomokuStake? {
         current == tapped ? nil : tapped
     }
-}
-
-/// [도전]을 누르면 화면 **가운데**에 뜨는 작은 창. 덮개·닫기 관례는 `GomokuRulesOverlay` 그대로다
-/// (바깥을 누르면 닫히고, 떠 있는 동안 뒤의 [도전]은 덮개에 막혀 안 눌린다).
-///
-/// v0.3.30 흐름(사용자 요구): 창은 **아무 판돈도 안 골라진 채** 열린다 — 옛 창은 지난번 판돈을 강조해 둬서
-/// 한 번 누르면 곧바로 신청이 나갔고, 무엇을 걸었는지 되돌아볼 틈이 없었다. 이제
-///   · 판돈 버튼은 **고르기만** 한다(한 번 더 누르면 해제),
-///   · 맨 아래 버튼이 미선택이면 [취소], 고르면 그 자리에서 **[N 걸고 도전하기]** 로 바뀌고, 그것을 눌러야 신청이 나간다.
-/// Esc·바깥 클릭은 고른 여부와 상관없이 닫는다(바깥 클릭·Esc·[취소]가 같은 문). 고른 뒤의 ↩ 는 [도전하기]다.
-/// 신청할 때 고른 값을 `store.selectedStake` 에 적는다 — 결과 화면 [다시 신청]이 그 값을 쓴다.
-/// 실패 문구는 로비 안내 자리(`store.notice`)에 뜬다.
-///
-/// **`Menu`·`Picker` 를 쓰지 않는다** — ImageRenderer 가 그 자리를 노란 상자로 그려 픽셀 검증이 눈이 먼다.
-/// 판돈은 버튼 셋이다. 툴팁 레이어(`.checkTooltipLayer()`)는 **창 루트 하나뿐**이라 여기에 또 달지 않는다.
-private struct GomokuStakePrompt: View {
-    let store: GomokuStore
-    let target: GomokuUser
-    /// 스냅샷 전용 첫 선택(부모의 `previewStakeSelection`). 앱은 nil — 창은 언제나 미선택으로 열린다.
-    let initialSelection: GomokuStake?
-    let onClose: () -> Void
-
-    /// 이 창에서 고른 판돈. **창이 뜰 때마다 새로 만들어진다**(`stakeTarget` 이 nil → 값으로 바뀌며 뷰가 새로 선다).
-    @State private var selected: GomokuStake?
-
-    init(store: GomokuStore, target: GomokuUser, initialSelection: GomokuStake?, onClose: @escaping () -> Void) {
-        self.store = store
-        self.target = target
-        self.initialSelection = initialSelection
-        self.onClose = onClose
-        _selected = State(initialValue: initialSelection)
-    }
-
-    /// 이 판돈을 걸 수 있는가. **잔액을 모르면(nil) 막지 않는다** — 서버가 거절하면 그때 안내가 뜬다.
-    /// 여기서 모른다고 막으면 잔액 조회가 한 번 늦은 사람은 아무것도 못 건다.
-    private func affordable(_ stake: GomokuStake) -> Bool {
-        guard let balance = store.rubyBalance else { return true }
-        return balance >= stake.rawValue
-    }
-
-    /// 지금 신청을 보낼 수 있는 판돈(고른 값이 있고, 걸 수 있고, 왕복 중이 아니다).
-    private var sendable: GomokuStake? {
-        guard let selected, affordable(selected), !store.isBusy else { return nil }
-        return selected
-    }
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.62)
-                .contentShape(Rectangle())
-                .onTapGesture { onClose() }
-            VStack(alignment: .leading, spacing: 12) {
-                Text(GomokuText.stakePromptTitle(name: target.displayName))
-                    .font(.headline)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(selected.map { GomokuText.stakePromptChosen($0.rawValue) } ?? GomokuText.stakePromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(selected == nil ? CheckTheme.secondaryText : CheckTheme.primaryText)
-                HStack(spacing: 8) {
-                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
-                        GomokuStakeButton(
-                            stake: stake.rawValue,
-                            isSelected: selected == stake,
-                            isEnabled: affordable(stake) && !store.isBusy
-                        ) {
-                            // 고르기만 한다 — 신청은 맨 아래 [도전하기]가 보낸다.
-                            withAnimation(.easeOut(duration: 0.15)) {
-                                selected = GomokuStakeSelection.toggled(current: selected, tapped: stake)
-                            }
-                        }
-                    }
-                }
-                // 왜 못 누르는지를 **글자로도** 말한다 — 흐린 버튼만으로는 이유를 알 수 없고,
-                // 툴팁은 픽셀을 안 만들어 렌더 검증이 못 본다(이 파일 머리 주석의 규칙).
-                if store.offeredStakes.contains(where: { !affordable($0) }) {
-                    Text(GomokuText.stakeShortfall)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(CheckTheme.pending)
-                }
-                // 판돈 없이를 골랐으면 '걸고 · 더 받아요'가 틀린 말이다(그룹 개편 DU-04).
-                Text(selected?.rawValue == 0 ? DuelGroupText.stakeFreeMatch + " · 루비가 오가지 않아요" : GomokuText.stakeCaption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-                bottomButton
-            }
-            .padding(20)
-            .frame(width: GomokuWindowLayout.stakePromptWidth)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(CheckTheme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
-            // Esc 는 **고른 여부와 상관없이** 닫는다 — 바깥 클릭·[취소]와 같은 문이다. 버튼이 [도전하기]로 바뀌어도
-            // 이 지름길은 남는다(버튼에 매달면 고른 순간 Esc 가 사라진다).
-            .background {
-                // 시스템 모양 버튼을 쓰지 않는다 — ImageRenderer 가 AppKit 컨트롤 자리를 노란 상자로 그린다. 키보드 탐색으로
-                // 보이지 않는 버튼에 초점이 앉지 않게 `focusable(false)`.
-                Button(action: onClose) { Color.clear.frame(width: 1, height: 1) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-                    .focusable(false)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(width: GomokuWindowLayout.contentSize.width, height: GomokuWindowLayout.contentSize.height)
-    }
-
-    /// 맨 아래 버튼 — 미선택이면 [취소], 고르면 **같은 자리**에서 [N 걸고 도전하기]. 높이·폭이 같아 창이 출렁이지 않는다.
-    @ViewBuilder
-    private var bottomButton: some View {
-        ZStack {
-            if let selected {
-                Button {
-                    guard let stake = sendable else { return }
-                    store.selectedStake = stake
-                    onClose()
-                    Task { await store.challenge(userID: target.id) }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "bolt.fill")
-                            .font(.system(size: 12, weight: .bold))
-                        if DuelGroupText.showsRuby(stake: selected.rawValue) { RubyIcon(size: 15) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                        Text(GomokuText.challengeWithStake(selected.rawValue))
-                            .font(.callout.weight(.bold))
-                            .monospacedDigit()
-                    }
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: Self.bottomButtonHeight)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(CheckTheme.accent.opacity(sendable == nil ? 0.4 : 1)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(sendable == nil)
-                .keyboardShortcut(.defaultAction)
-                .checkTooltip(GomokuText.challengeNowHelp)
-                .transition(.opacity)
-            } else {
-                GomokuActionButton(title: GomokuText.cancel, style: .outline, height: Self.bottomButtonHeight,
-                                   fullWidth: true, action: onClose)
-                    .transition(.opacity)
-            }
-        }
-        .frame(height: Self.bottomButtonHeight)
-    }
-
-    /// 맨 아래 버튼 높이 — [취소]와 [도전하기]가 같은 값을 써서 바뀔 때 창 높이가 안 흔들린다.
-    static let bottomButtonHeight: CGFloat = 36
 }
 
 // MARK: - 신고·차단 덮개 (v0.3.34)
@@ -3560,139 +3350,6 @@ struct GomokuInviteBanner: View {
 }
 
 // MARK: - AI 대국 (docs/plan/gomoku-ai.md §5)
-
-/// 머리글 [AI와 두기] 를 누르면 화면 **가운데**에 뜨는 돌 색 고르기 창. 덮개·닫기 관례는 판돈 창(`GomokuStakePrompt`) 그대로다
-/// (바깥 클릭·Esc·[취소]가 같은 문). 색을 누르면 곧바로 시작한다 — 걸 것이 없어 확인 단계를 두지 않는다.
-/// 창이 떠 있는 동안 1:1 판이 열리거나 신청을 보내면 두 버튼이 흐려진다(`canStartAIMatch`).
-private struct GomokuAIPrompt: View {
-    let store: GomokuStore
-    let onClose: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.62)
-                .contentShape(Rectangle())
-                .onTapGesture { onClose() }
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 8) {
-                    Image(systemName: "cpu")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(CheckTheme.accent)
-                    Text(GomokuText.aiPromptTitle)
-                        .font(.headline)
-                }
-                Text(GomokuText.aiPromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(GomokuText.aiDifficultyTitle)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                    HStack(spacing: 6) {
-                        ForEach(GomokuAIDifficulty.allCases, id: \.self) { difficulty in
-                            GomokuAIDifficultyButton(difficulty: difficulty, isSelected: store.aiDifficulty == difficulty) {
-                                store.setAIDifficulty(difficulty)
-                            }
-                        }
-                    }
-                }
-                HStack(spacing: 8) {
-                    GomokuAIColorButton(color: .black, title: GomokuText.aiPlayBlack, isEnabled: store.canStartAIMatch) {
-                        start(.black)
-                    }
-                    GomokuAIColorButton(color: .white, title: GomokuText.aiPlayWhite, isEnabled: store.canStartAIMatch) {
-                        start(.white)
-                    }
-                }
-                Text(GomokuText.aiNoRecord)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                GomokuActionButton(title: GomokuText.cancel, style: .outline, height: 36, fullWidth: true, action: onClose)
-            }
-            .padding(20)
-            .frame(width: GomokuWindowLayout.stakePromptWidth)
-            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(CheckTheme.panel))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
-            .background {
-                // 판돈 창과 같은 Esc 문(시스템 모양 버튼은 ImageRenderer 가 노란 상자로 그린다).
-                Button(action: onClose) { Color.clear.frame(width: 1, height: 1) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-                    .focusable(false)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .frame(width: GomokuWindowLayout.contentSize.width, height: GomokuWindowLayout.contentSize.height)
-    }
-
-    private func start(_ color: GomokuColor) {
-        onClose()
-        store.startAIMatch(humanColor: color)
-    }
-}
-
-/// 난이도 버튼 한 개(이름 + 몇 수 앞). 고른 것은 강조색 테두리와 옅은 바탕.
-private struct GomokuAIDifficultyButton: View {
-    let difficulty: GomokuAIDifficulty
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                Text(GomokuText.aiDifficultyName(difficulty))
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(isSelected ? CheckTheme.accent : CheckTheme.primaryText)
-                Text(GomokuText.aiDifficultyDepth(difficulty))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isSelected ? CheckTheme.accent.opacity(0.14) : Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(isSelected ? CheckTheme.accent : CheckTheme.border, lineWidth: isSelected ? 1.5 : 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(GomokuText.aiDifficultyName(difficulty)), \(GomokuText.aiDifficultyDepth(difficulty))")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// 돌 색 버튼 한 개(돌 그림 + 글자).
-private struct GomokuAIColorButton: View {
-    let color: GomokuColor
-    let title: String
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                GomokuStoneDot(color: color, size: 22)
-                Text(title)
-                    .font(.caption.weight(.bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 64)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.45)
-    }
-}
 
 /// AI 판에서 채팅 카드 자리에 서는 안내 카드 — 기록이 안 남는다는 것과 시계가 멈추는 조건을 말한다.
 /// 대국 화면에서는 "기록 없음" 칩이 이미 같은 말을 해서 첫 줄을 뺀다(`showsNoRecord: false`) — 한 화면에 같은 말을 두 번 하지 않는다.

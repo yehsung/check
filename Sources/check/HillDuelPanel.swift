@@ -2,12 +2,22 @@ import AppKit
 import SwiftUI
 import CheckCore
 
-// 언덕 드라이브 1:1 창 안(계약 §6 · 설계서 §9 · 시안 mock/duel.png): 로비(대기방 · 신청할 사람 · 받은 신청 · 보낸 신청 · 판돈 · 순위 · 전적) ·
-// 판(위 진행 막대 두 점 · 판 그림에 내 차 + 상대 유령 · 오른쪽 상대 카드 · 넘어진 횟수 · 조작 · 기권) · 결과 카드.
-// 판 화면은 스토어 `snapshot(at:)` 한 장 + 엔진(`store.game`) + 유령(`store.ghost`)만 그린다(TimelineView). 문구는 코어 `HillDuelNoticeText`.
-// 얼굴 규칙(12-06): 목록 · 순위 · 로비는 **사진**(CheckAvatarView), 판 무대(진행 막대 점 · 상대 카드 · 유령)는 **캐릭터**.
-// 반복 애니메이션 · 흐림 · 레이어 그리기 없음(MiniGameHill 머리말과 같은 규약) — 흐리게는 불투명도로만.
+// 언덕 드라이브 1:1 창 안(계약 §6 · 설계서 §9 · 시안 mock/duel.png). 두 단계다(`.duelWindowStage` — 판이 서면 창이 판 크기로 바뀐다):
+//   · **대기창**(맥 0.4.7 한 모양 · 대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로") — 820×600 · 머리 52 ·
+//     두 칸. 틀 · 부품은 공용 `DuelLobbyKit.swift` · `DuelLobbySheets.swift` · `DuelLobbyRooms.swift` 의 것이고, 시안
+//     `.claude/mac-lobby-audit-1211/mock/shots/m-hill.png` · 인계 `HANDOFF-0407-lobby.md` §3 · §10 의 칸을 세운다:
+//       왼쪽 칸(나) = 그림 띠('4승 2패 1무 · 3등' · 내 루비) → 받은 신청(있을 때만) → 보낸 신청(있을 때만). 연습은 이 창에 없다.
+//       오른쪽 칸(상대) = 기다리는 방(문이 열렸을 때만) → 상대 고르기 [신청]. 관전 · 순위는 이 게임에 없다(칸째 뺀다).
+//     판돈은 [신청] 뒤 머리 아래로 내려오는 시트(옛 로비 안 판돈 칩), '이기는 법' · 키 안내 · 머리 한 줄 규칙은 머리 책 단추 → 규칙 시트,
+//     머리 오른쪽 안내 글은 창 아래 알림 하나(§4 · §5). 대기창 색은 공용 토큰(`DuelLobbyTheme`)뿐 — `HillDuelPalette` 단추 파랑은 걷었다.
+//   · **판**(지금 화면 · 지금 크기 660×504 그대로): 위 진행 막대 두 점 · 판 그림에 내 차 + 상대 유령 · 오른쪽 상대 카드 · 넘어진 횟수 ·
+//     조작 · 기권 · 결과 카드.
+// 판 화면은 스토어 `snapshot(at:)` 한 장 + 엔진(`store.game`) + 유령(`store.ghost`)만 그린다(TimelineView). 문구는 코어 `HillDuelNoticeText`
+// (대기창에만 있는 글은 맥 `HillDuelPanelText`).
+// 얼굴 규칙(12-06): 목록 · 로비는 **사진**(공용 `DuelLobbyFace` — 안에서 CheckAvatarView), 판 무대(진행 막대 점 · 상대 카드 · 유령)는 **캐릭터**.
+// 판 화면은 반복 애니메이션 · 흐림 · 레이어 그리기 없음(MiniGameHill 머리말과 같은 규약) — 흐리게는 불투명도로만.
 
+/// 판 화면 색(계약 §7). 대기창 · 시트 · 단추는 이 팔레트를 쓰지 않는다(공용 `DuelLobbyTheme` — 인계 §7 게임별 단추 색 걷기).
 enum HillDuelPalette {
     static let window = Color(red: 0.118, green: 0.125, blue: 0.161)
     static let card = Color.white.opacity(0.045)
@@ -27,7 +37,7 @@ enum HillDuelPalette {
 
 /// 맥 창 안에만 있는 글 — 아이폰 `GamesHillDuelText` 의 같은 자리 글을 글자 그대로 옮겼다(코어는 그대로).
 enum HillDuelPanelText {
-    /// 로비를 아직 한 번도 못 받은 동안 '신청할 사람' 칸(아이폰 `loadingUsers`).
+    /// 로비를 아직 한 번도 못 받은 동안 '상대 고르기' 칸(아이폰 `loadingUsers`).
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     /// [기권] 확인 카드 제목(아이폰 `resignWarning`) — 판돈 없는 판은 '기권하면 이 판은 져요'.
     static func resignWarning(stake: Int?) -> String {
@@ -36,23 +46,169 @@ enum HillDuelPanelText {
     }
     static let confirmResign = "기권하기"
     static let keepPlaying = "계속하기"
+
+    // MARK: 대기창(0.4.7)
+
+    /// 판돈 시트 도움 줄 — 옛 로비 판돈 칸 아래 글 그대로(인계 §5-1 '언덕 · 줄다리기').
+    static let stakeHelp = "이기면 건 만큼 더 받고, 비기면 돌려받아요"
+    /// 판돈 시트 확인 단추 — [신청] 게임의 같은 꼴('5 걸고 신청하기' · '판돈 없이 신청하기' — 1:1 테트리스 · 길건너와 같은 글, 인계 §5-1).
+    static func challengeWithStake(_ stake: Int) -> String {
+        stake <= 0 ? "\(HillDuelNoticeText.noStake) 신청하기" : "\(stake) 걸고 신청하기"
+    }
+    /// 보낸 신청 줄 가운데 글(인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
+
+    /// 신청 만료까지 남은 초(서버 보정 시계 기준 · 올림 · 0 아래로 안 내려간다 — 옛 카드 '42초 남음'과 같은 셈).
+    static func secondsLeft(expiresAtMs: Double, serverNowMs: Double) -> Int {
+        max(0, Int(((expiresAtMs - serverNowMs) / 1000).rounded(.up)))
+    }
+
+    /// 줄 둘째 글의 판돈 마디 — 루비 그림 옆 숫자('5'), 판돈 없으면 '판돈 없이'.
+    private static func stakeMark(_ stake: Int) -> String { stake > 0 ? "\(stake)" : HillDuelNoticeText.noStake }
+
+    /// 받은 신청 줄 둘째 글(인계 §4 ② · §9) — '3 · 이기면 +3 · 50초', 판돈 없으면 '판돈 없이 · 50초'. 만료 시각을 모르면 판돈 마디만.
+    static func incomingLine(stake: Int, secondsLeft: Int?) -> String {
+        var parts = [stakeMark(stake)]
+        if stake > 0 { parts.append("이기면 +\(stake)") }
+        if let secondsLeft { parts.append(DuelLobbyText.remaining(seconds: secondsLeft)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 보낸 신청 줄 둘째 글(인계 §4 ③ · §9) — '5 · 답을 기다려요 · 38초', 판돈 없으면 '판돈 없이 · 답을 기다려요 · 38초'.
+    static func outgoingLine(stake: Int, secondsLeft: Int?) -> String {
+        var parts = [stakeMark(stake), outgoingWaiting]
+        if let secondsLeft { parts.append(DuelLobbyText.remaining(seconds: secondsLeft)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 그림 띠 왼쪽 아래 '내 전적' 딱지 — 옛 '내 전적' 카드 글 그대로('4승 2패 1무' + 순위를 알면 ' · 3등'). 전적이 아직 없으면 nil(딱지 없음).
+    static func bandRecord(me: HillDuelLobbyMe?, rank: Int?) -> String? {
+        guard let me, let wins = me.wins else { return nil }
+        return HillDuelNoticeText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0) + (rank.map { " · \($0)등" } ?? "")
+    }
+
+    /// 규칙 시트 키 줄 — 옛 '이기는 법' 칸의 조작 한 줄(`HillDuelNoticeText.controlsLine` '→ · D 가속 · ← · A 브레이크')을 키 · 뜻 두 줄로.
+    static let controlKeys: [HillDuelControlKey] = [
+        HillDuelControlKey(keys: "→ · D", meaning: "가속"),
+        HillDuelControlKey(keys: "← · A", meaning: "브레이크"),
+    ]
+
+    /// 같은 그룹 막힘 거절 글인가(알림을 경고로 — 인계 §6). 그룹 이름 붙은 글 · 이름 없는 글 모두 같은 꼬리다.
+    static func isGameBlockedNotice(_ text: String) -> Bool {
+        text == GameBlockText.blockedFallback || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+    }
+}
+
+/// 규칙 시트 키 줄 하나('→ · D' · '가속').
+struct HillDuelControlKey: Hashable {
+    let keys: String
+    let meaning: String
 }
 
 struct HillDuelPanel: View {
     @Bindable var store: HillDuelStore
     /// 렌더 시험이 판 화면을 고정한다(시각 하나 — 엔진 · 유령 · 한 장을 그 시각으로 읽는다).
     var fixedNow: TimeInterval? = nil
-    /// 스냅샷 전용: 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
+    /// 스냅샷 전용: 칸 · 시트를 ScrollView 대신 잘라 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
+    /// 대기창에서는 창 단계를 창에 알리지 않고(창이 없다) 렌더 그림에 신호등 세 점을 그린다.
     var clipsListInsteadOfScroll = false
+    /// 스냅샷 전용: 판돈 시트를 이 상대에게 띄운 채로 그린다. 앱은 nil.
+    var previewStakeTarget: HillDuelUserRow? = nil
+    /// 스냅샷 전용: 규칙 시트를 띄운 채로 그린다. 앱은 false.
+    var previewRules = false
+
+    /// [신청]을 누른 상대 — 판돈 시트가 이 값으로 열린다. nil 이면 닫혀 있다.
+    @State private var stakeTarget: HillDuelUserRow?
+    /// 머리 책 단추 → 규칙 시트.
+    @State private var rulesVisible = false
+    /// 기다리는 방 '+ 방 만들기' 시트.
+    @State private var creatingRoom = false
+
+    private var showsLobby: Bool { store.match == nil }
 
     var body: some View {
+        Group {
+            if showsLobby { lobby } else { board }
+        }
+        // 창 단계 — 대기창 820×600 ↔ 판 660×504(인계 §2). 렌더 시험(클립 갈래)은 창이 없으니 알리지 않는다.
+        .duelWindowStage(showsLobby ? .lobby : .board(HillDuelWindowLayout.contentSize), isActive: !clipsListInsteadOfScroll)
+        // 툴팁 말풍선 레이어 — 창 루트 하나(공용 책 단추 · 그림 띠 딱지의 말풍선).
+        .checkTooltipLayer()
+        .environment(\.colorScheme, .dark)
+        .preferredColorScheme(.dark)
+        .onChange(of: store.match?.id) { _, _ in
+            // 판이 시작되면 로비가 사라진다 — 열려 있던 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
+            stakeTarget = nil
+            creatingRoom = false
+            rulesVisible = false
+        }
+    }
+
+    // MARK: 대기창
+
+    private var lobby: some View {
+        let clips = clipsListInsteadOfScroll
+        return DuelLobbyFrame(
+            title: HillDuelNoticeText.title,
+            onRules: { rulesVisible = true },
+            notice: lobbyNotice,
+            sheet: lobbySheet,
+            onDismissSheet: dismissLobbySheet,
+            scrolls: !clips,
+            drawsWindowDots: clips,
+            noticeStays: clips
+        ) {
+            HillDuelLobbyMine(store: store)
+        } right: {
+            HillDuelLobbyOthers(store: store, loadsRooms: !clips,
+                                onChallenge: { stakeTarget = $0 }, onCreateRoom: { creatingRoom = true })
+        }
+        // 순위는 그림 띠 '내 전적' 딱지의 ' · N등' 에만 쓴다(옛 로비와 같다 — 순위 칸은 없다).
+        .task { await store.loadRanking() }
+    }
+
+    /// 창 아래 알림 하나 — 언덕 안내 먼저(같은 그룹 막힘은 경고), 없으면 방 칸 안내(인계 §4 알림 · §6). 옛 머리 오른쪽 주황 글 자리.
+    private var lobbyNotice: DuelLobbyNotice? {
+        if let text = store.notice {
+            return DuelLobbyNotice(text: text, kind: HillDuelPanelText.isGameBlockedNotice(text) ? .warning : .info)
+        }
+        return DuelRoomsSection.notice()
+    }
+
+    /// 떠 있는 시트 하나 — 규칙 · 판돈 · 방 만들기(한 번에 하나 · 규칙이 앞).
+    private var lobbySheet: AnyView? {
+        let scrolls = !clipsListInsteadOfScroll
+        if rulesVisible || previewRules {
+            return AnyView(HillDuelRulesSheet(scrolls: scrolls, onClose: { rulesVisible = false }))
+        }
+        if let target = stakeTarget ?? previewStakeTarget {
+            return AnyView(HillDuelStakeSheet(store: store, target: target, scrolls: scrolls, onClose: { stakeTarget = nil }))
+        }
+        if creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .hillDuel, scrolls: scrolls, onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    /// 시트 뒤 덮개를 누르면 위의 시트 하나를 닫는다.
+    private func dismissLobbySheet() {
+        if rulesVisible {
+            rulesVisible = false
+        } else if stakeTarget != nil {
+            stakeTarget = nil
+        } else {
+            creatingRoom = false
+        }
+    }
+
+    // MARK: 판
+
+    /// 판 화면 — 0.4.7 대기창 범위 밖이라 지금 화면 · 지금 크기(660×504) 그대로다.
+    private var board: some View {
         ZStack {
             HillDuelPalette.window.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 13) {
-                if store.match == nil {
-                    HillDuelHeader(store: store, stake: nil)
-                    HillDuelLobbyView(store: store, clipsListInsteadOfScroll: clipsListInsteadOfScroll)
-                } else if let fixedNow {
+                if let fixedNow {
                     HillDuelMatchView(store: store, now: fixedNow)
                 } else {
                     // 끝난 판은 그림이 멈춰 있다(G1 — 코어가 엔진 · 유령을 더 안 민다) — 매 화면 주사로 다시 그리지 않는다(폰과 같다).
@@ -65,12 +221,10 @@ struct HillDuelPanel: View {
         }
         .frame(width: HillDuelWindowLayout.contentSize.width, height: HillDuelWindowLayout.contentSize.height)
         .foregroundStyle(Color.white)
-        .environment(\.colorScheme, .dark)
-        .preferredColorScheme(.dark)
     }
 }
 
-/// 머리 — 동그란 차 아이콘 · 이름 · 한 줄 규칙 · (판 중) 판돈 칩 · (로비) 안내 줄.
+/// 머리 — 동그란 차 아이콘 · 이름 · 한 줄 규칙 · 판돈 칩 · 안내 줄(판 화면 — 지금 그대로). 대기창 머리는 공용 `DuelLobbyFrame` 머리(이름 + 책)다.
 struct HillDuelHeader: View {
     @Bindable var store: HillDuelStore
     let stake: Int?
@@ -116,254 +270,300 @@ struct HillDuelHeader: View {
     }
 }
 
-// MARK: - 로비
+// MARK: - 대기창: 왼쪽 칸(나)
 
-struct HillDuelLobbyView: View {
-    @Bindable var store: HillDuelStore
-    var clipsListInsteadOfScroll = false
+/// ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청 → ③ 보낸 신청. 받은 · 보낸 칸은 있을 때만 선다(§3). 연습은 이 게임에 없다.
+struct HillDuelLobbyMine: View {
+    let store: HillDuelStore
 
-    /// '신청할 사람' 칸이 빌 때의 한 줄 — 로비를 못 받았으면 '연결을 확인해 주세요', 아직 한 번도 안 왔으면 '상대 목록을 불러오고 있어요'
+    /// 내 루비 — 앱 한 값(호스트 `rubyBalance` — 다른 창 · 상점과 같은 값), 아직 모르면 로비 응답 값.
+    @MainActor
+    static func rubyBalance(_ store: HillDuelStore) -> Int? { store.host?.rubyBalance ?? store.lobby?.me?.rubyBalance }
+
+    var body: some View {
+        let invites = store.visibleInvites
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .hill,
+                              record: HillDuelPanelText.bandRecord(me: store.lobby?.me, rank: store.ranking?.me?.rank),
+                              trailing: .ruby(Self.rubyBalance(store)))
+            if !invites.isEmpty {
+                // 여러 건이면 한 카드에 줄로 · 머리 오른쪽 'N건'(인계 §4 ②).
+                DuelLobbySectionHeader(title: HillDuelNoticeText.incomingHeading,
+                                       trailing: invites.count > 1 ? .caption(DuelLobbyText.count(items: invites.count)) : .none)
+                DuelLobbyCard {
+                    ForEach(Array(invites.enumerated()), id: \.element.id) { index, row in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        HillDuelIncomingRow(store: store, row: row, blockReason: store.inviteBlockReason(row.matchId))
+                    }
+                }
+            }
+            if let out = store.outgoing {
+                DuelLobbySectionHeader(title: HillDuelNoticeText.outgoingHeading)
+                DuelLobbyCard { HillDuelOutgoingRow(store: store, row: out) }
+            }
+        }
+    }
+}
+
+/// ② 받은 신청 줄 — 얼굴 · 이름 · '3 · 이기면 +3 · 50초' · [거절] [수락]. 받은 신청은 60초를 산다 — 남은 초를 1초마다 다시 쓴다.
+/// 〔GGL §6 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절된 신청(`HillDuelStore.inviteBlockReason`)은 [거절]만 남기고 줄 아래
+/// 자물쇠 + 까닭. 이 앱 엔진으로 받을 수 없는 신청(판 번호가 다름)도 [수락] 대신 같은 자리에 '앱 업데이트가 필요해요'.
+struct HillDuelIncomingRow: View {
+    let store: HillDuelStore
+    let row: HillDuelInviteRow
+    /// 서버가 거절한 받은 신청의 까닭(그룹 이름 — 지금 스토어 값). nil 이면 받을 수 있다.
+    var blockReason: String? = nil
+    /// 렌더 시험이 시각을 고정한다. 앱은 nil(서버 보정 시계).
+    var serverNowMs: Double? = nil
+
+    var name: String { HillDuelNoticeText.displayName(row.from?.displayName) }
+
+    /// 둘째 글 — 판돈 마디 · 이기면 · 남은 초(인계 §9 '42초').
+    func line(serverNowMs now: Double) -> String {
+        HillDuelPanelText.incomingLine(
+            stake: row.stake,
+            secondsLeft: row.expiresAtMs.map { HillDuelPanelText.secondsLeft(expiresAtMs: $0, serverNowMs: now) })
+    }
+
+    /// [수락] 자리를 막는 까닭 — 서버가 거절한 신청(그룹) > 이 앱이 못 받는 판 번호. nil 이면 [수락]이 선다.
+    var lockReason: String? {
+        if let blockReason { return blockReason }
+        return row.matchesThisApp ? nil : DuelLobbyText.updateRequired
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let now = serverNowMs ?? store.estimatedServerNowMs
+            VStack(alignment: .leading, spacing: 0) {
+                DuelLobbyRow(
+                    title: name,
+                    line: .ruby(stake: row.stake, text: line(serverNowMs: now)),
+                    face: {
+                        DuelLobbyFace(name: name, userID: row.from?.id, avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)),
+                                      characterHint: row.from?.character)
+                    }
+                ) {
+                    HStack(spacing: 6) {
+                        DuelLobbyButton(title: HillDuelNoticeText.decline, kind: .secondary, isEnabled: !store.isWorking) {
+                            Task { await store.respond(matchID: row.matchId, accept: false) }
+                        }
+                        // [수락] 없음 — 서버가 수락을 거절한다(신청은 만료로 사라진다) · 또는 이 앱 판 번호로는 못 받는다.
+                        if lockReason == nil {
+                            DuelLobbyButton(title: HillDuelNoticeText.accept, kind: .primary,
+                                            isEnabled: !store.isWorking && !store.updateRequired) {
+                                Task { await store.respond(matchID: row.matchId, accept: true) }
+                            }
+                        }
+                    }
+                }
+                if let lockReason {
+                    DuelLobbyBlockedReasonLine(text: lockReason)
+                }
+            }
+        }
+    }
+}
+
+/// ③ 보낸 신청 줄 — 얼굴 · 이름 · '5 · 답을 기다려요 · 38초' · [취소]. 보낸 신청도 60초를 산다 — 남은 초를 1초마다 다시 쓴다.
+struct HillDuelOutgoingRow: View {
+    let store: HillDuelStore
+    let row: HillDuelInviteRow
+    /// 렌더 시험이 시각을 고정한다. 앱은 nil(서버 보정 시계).
+    var serverNowMs: Double? = nil
+
+    var name: String { HillDuelNoticeText.displayName(row.to?.displayName) }
+
+    func line(serverNowMs now: Double) -> String {
+        HillDuelPanelText.outgoingLine(
+            stake: row.stake,
+            secondsLeft: row.expiresAtMs.map { HillDuelPanelText.secondsLeft(expiresAtMs: $0, serverNowMs: now) })
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            let now = serverNowMs ?? store.estimatedServerNowMs
+            DuelLobbyRow(
+                title: name,
+                line: .ruby(stake: row.stake, text: line(serverNowMs: now)),
+                face: {
+                    DuelLobbyFace(name: name, userID: row.to?.id, avatarURL: row.to?.avatarUrl.flatMap(URL.init(string:)),
+                                  characterHint: row.to?.character)
+                }
+            ) {
+                DuelLobbyButton(title: HillDuelNoticeText.cancel, kind: .secondary, isEnabled: !store.isWorking) {
+                    Task { await store.cancelChallenge() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 대기창: 오른쪽 칸(상대)
+
+/// ⑤ 기다리는 방(문이 열렸을 때만) → ⑥ 상대 고르기. 지금 대결 중 · 순위 칸은 이 게임에 없다(인계 §3 · §10).
+struct HillDuelLobbyOthers: View {
+    let store: HillDuelStore
+    let loadsRooms: Bool
+    /// [신청]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
+    let onChallenge: (HillDuelUserRow) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        let roomsShown = DuelRoomsSection.isAvailable()
+        VStack(alignment: .leading, spacing: 0) {
+            DuelRoomsSection(game: .hillDuel, onCreate: onCreateRoom, loadsRooms: loadsRooms, isFirst: true)
+            HillDuelOpponentList(store: store, isFirst: !roomsShown, onChallenge: onChallenge)
+        }
+    }
+}
+
+/// ⑥ 상대 고르기 — 줄 순서는 스토어 한 곳(`visibleUsers` — 차단한 사람 빼고 같이 못 하는 사람은 맨 뒤 · §6). 빈 글은 지금 글 세 갈래.
+struct HillDuelOpponentList: View {
+    let store: HillDuelStore
+    var isFirst = false
+    let onChallenge: (HillDuelUserRow) -> Void
+
+    /// 칸이 빌 때의 한 줄 — 로비를 못 받았으면 '연결을 확인해 주세요', 아직 한 번도 안 왔으면 '상대 목록을 불러오고 있어요'
     /// (아이폰과 같은 글 — 창을 막 연 1초 동안 '지금 신청할 수 있는 사람이 없어요'가 먼저 비쳤다), 받은 로비에 사람이 없을 때만 noPeople.
-    var emptyPeopleText: String {
+    @MainActor
+    static func emptyText(_ store: HillDuelStore) -> String {
         if store.lobbyLoadFailed { return HillDuelNoticeText.checkConnection }
         if store.lobby == nil { return HillDuelPanelText.loadingUsers }
         return HillDuelNoticeText.noPeople
     }
 
-    var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            DuelRoomsLobbyColumn(game: .hillDuel) {
-                card {
-                    Text(HillDuelNoticeText.peopleHeading).font(.headline)
-                    let people = store.visibleUsers
-                    if people.isEmpty {
-                        Text(emptyPeopleText)
-                            .font(.callout).foregroundStyle(HillDuelPalette.secondary)
-                    }
-                    peopleList {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(people) { person in personRow(person) }
-                        }
-                    }
-                }
-            }
-            .frame(width: 300)
-
-            VStack(alignment: .leading, spacing: 11) {
-                if !store.visibleInvites.isEmpty {
-                    card {
-                        Text(HillDuelNoticeText.incomingHeading).font(.headline)
-                        // 받은 신청은 60초를 산다 — 남은 초를 1초마다 다시 쓴다(폰 로비와 같은 박자 · 같은 글).
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            let serverNowMs = store.estimatedServerNowMs
-                            VStack(alignment: .leading, spacing: 10) {
-                                ForEach(store.visibleInvites) { row in
-                                    HillDuelIncomingCard(store: store, row: row, serverNowMs: serverNowMs,
-                                                         blockReason: store.inviteBlockReason(row.matchId))
-                                }
-                            }
-                        }
-                    }
-                }
-                if let out = store.outgoing {
-                    card {
-                        Text(HillDuelNoticeText.outgoingHeading).font(.headline)
-                        // 보낸 신청도 60초를 산다 — 받은 신청 카드처럼 남은 초를 1초마다 다시 쓴다(폰 보낸 신청 줄과 같은 박자 · 같은 글).
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            HillDuelOutgoingRow(store: store, row: out, serverNowMs: store.estimatedServerNowMs)
-                        }
-                    }
-                }
-                card {
-                    Text(HillDuelNoticeText.stakeHeading).font(.headline)
-                    HillDuelChoiceRow(options: store.stakes, selection: $store.selectedStake) { HillDuelNoticeText.stake($0) }
-                    Text("이기면 건 만큼 더 받고, 비기면 돌려받아요").font(.caption).foregroundStyle(HillDuelPalette.secondary)
-                }
-                card {
-                    Text(HillDuelNoticeText.howToHeading).font(.headline)
-                    Text(HillDuelNoticeText.howTo).font(.callout).foregroundStyle(HillDuelPalette.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(HillDuelNoticeText.controlsLine).font(.caption.weight(.semibold))
-                }
-                if let me = store.lobby?.me, let wins = me.wins {
-                    card {
-                        HStack {
-                            Text("내 전적").font(.headline)
-                            Spacer()
-                            Text(HillDuelNoticeText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0)
-                                 + (store.ranking?.me?.rank.map { " · \($0)등" } ?? ""))
-                                .font(.callout.monospacedDigit())
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .task { await store.loadRanking() }
-    }
-
-    private func personRow(_ person: HillDuelUserRow) -> some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)), size: 26,
-                            characterHint: person.character)
-            Text(person.name).lineLimit(1)
-            if let tag = Self.tag(for: person) {
-                Text(tag).font(.caption2).padding(.horizontal, 5).padding(.vertical, 1)
-                    .background(Capsule().fill(HillDuelPalette.chip))
-            }
-            Spacer()
-            Button(HillDuelNoticeText.challenge) { Task { await store.challenge(userID: person.id) } }
-                .disabled(!Self.canChallenge(person, store: store))
-        }
-        // 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 흐리게(다른 게임 로비 · 아이폰과 같은 0.55). 스토어가 이미 맨 뒤로 보냈다.
-        .opacity(Self.rowOpacity(person))
-    }
-
     /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL v2〕 같은 그룹이라 '이 게임 못 함'이면 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음.
+    @MainActor
     static func canChallenge(_ person: HillDuelUserRow, store: HillDuelStore) -> Bool {
         person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired
     }
 
-    /// 〔GGL §6-1〕 줄 불투명도 — 막힌 사람 0.55(`MiniGameLockBadge.lockedOpacity`), 그 밖 1.
-    static func rowOpacity(_ person: HillDuelUserRow) -> Double { person.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1 }
-
-    @ViewBuilder
-    private func peopleList(@ViewBuilder _ content: () -> some View) -> some View {
-        if clipsListInsteadOfScroll {
-            content().frame(maxHeight: 300, alignment: .top).clipped()
-        } else {
-            ScrollView { content() }.frame(maxHeight: 300)
+    var body: some View {
+        let people = store.visibleUsers
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.opponents,
+                                   trailing: people.isEmpty ? .none : .caption(DuelLobbyText.count(people: people.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if people.isEmpty {
+                    DuelLobbyEmptyRow(text: Self.emptyText(store))
+                } else {
+                    ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        HillDuelOpponentRow(person: person, canChallenge: Self.canChallenge(person, store: store),
+                                            onChallenge: { onChallenge(person) })
+                    }
+                }
+            }
+            // 〔GGL v2〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(§6).
+            if people.contains(where: \.isGameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+            }
         }
     }
+}
 
-    /// 이름 옆 짧은 부제. 〔GGL §6-1〕 '이 게임 못 함'이 맨 앞(그룹 이름 · 까닭 없이 — 1:1 길건너 · 아이폰 `userStatus` 와 같은 자리).
-    static func tag(for person: HillDuelUserRow) -> String? {
-        if person.isGameBlocked { return GameBlockText.lobbyUserBlocked }
-        if !(person.capable ?? false) { return HillDuelNoticeText.outdated }
+/// 상대 줄 60 — 얼굴(+ 근무 점) · 이름 · 상태 글 · [신청] 틴트(못 거는 줄은 같은 단추 꺼진 꼴 — 글은 '신청' 그대로).
+struct HillDuelOpponentRow: View {
+    let person: HillDuelUserRow
+    let canChallenge: Bool
+    let onChallenge: () -> Void
+
+    /// 상태 글(옛 이름 옆 꼬리표 자리 — 첫 맞는 것 하나): 이 게임 못 함 > 앱 업데이트가 필요해요(`capable` 거짓 **또는 nil**) > 대결 중 >
+    /// 집중 모드 > 근무 중 > 없음. '앱 업데이트 필요'는 인계 §9 같은 글로.
+    static func statusText(_ person: HillDuelUserRow) -> String? {
+        if person.isGameBlocked { return DuelLobbyText.blockedStatus }
+        if !(person.capable ?? false) { return DuelLobbyText.updateRequired }
         if person.inMatch == true { return HillDuelNoticeText.inMatch }
         if person.focusMode == true { return HillDuelNoticeText.focused }
         if person.isWorking == true { return HillDuelNoticeText.working }
         return nil
     }
 
-    @ViewBuilder
-    private func card(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 8, content: content)
-            .padding(13)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(HillDuelPalette.card)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(HillDuelPalette.cardLine, lineWidth: 1)))
+    /// 상태 글의 꼴 — 같이 못 하는 사람은 흐린 글, 근무 중은 초록 점 + 글(뜻 색), 나머지는 글 2. 글이 없으면 줄도 없다(옛 줄과 같다).
+    static func rowLine(_ person: HillDuelUserRow) -> DuelLobbyRowLine? {
+        guard let text = statusText(person) else { return nil }
+        if person.isGameBlocked { return .muted(text) }
+        if text == HillDuelNoticeText.working { return .working(text) }
+        return .plain(text)
     }
-}
 
-/// 받은 신청 한 장 — 사진 · '구름빵님의 신청' / '판돈 5루비 · 이기면 +5 · 42초 남음'(판돈 없는 신청은 '판돈 없이 · 42초 남음') · [거절] [수락].
-/// 글은 코어 한 곳(`HillDuelNoticeText.incomingTitle` · `inviteDetail`)이라 아이폰 카드와 같다(12-07 결정 H1 · H5). 글 두 줄이 단추 둘과
-/// 한 줄에 서기엔 로비 오른쪽 열(302pt)이 좁아 단추는 아래 줄에 선다(폰 카드와 같은 차례).
-struct HillDuelIncomingCard: View {
-    @Bindable var store: HillDuelStore
-    let row: HillDuelInviteRow
-    let serverNowMs: Double
-    /// 〔GGL §4-3 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절됐으면(`HillDuelStore.inviteBlockReason`) 까닭 —
-    /// 그 카드는 자물쇠 + 까닭 한 줄을 보이고 [수락]을 빼 [거절]만 남긴다(아이폰 받은 신청 카드와 같은 꼴). nil 이면 지금과 같다.
-    var blockReason: String? = nil
-
-    var title: String { HillDuelNoticeText.incomingTitle(row.from?.displayName) }
-    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+    /// 〔GGL §6〕 이 게임을 못 하는 사람 줄은 흐리게(`DuelLobbyRow` 의 `dimmed` — 다른 게임 · 아이폰과 같은 0.55). 바쁜 줄은 흐리지 않는다.
+    static func isDimmed(_ person: HillDuelUserRow) -> Bool { person.isGameBlocked }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 9) {
-                CheckAvatarView(name: HillDuelNoticeText.displayName(row.from?.displayName), userID: row.from?.id,
-                                avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 30, characterHint: row.from?.character)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).fontWeight(.semibold).lineLimit(1)
-                    Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 8) {
-                if let blockReason {
-                    // 〔GGL §4-3〕 단추 줄 왼쪽에 자물쇠 + 까닭(두 줄까지 — v2 글은 이 폭에서 두 줄, 카드가 6pt 커진다 · 로비 오른쪽 열 여유 안) · [거절]만.
-                    HillDuelLockLine(reason: blockReason).lineLimit(2)
-                }
-                Spacer(minLength: 0)
-                Button(HillDuelNoticeText.decline) { Task { await store.respond(matchID: row.matchId, accept: false) } }
-                    .disabled(store.isWorking)
-                if blockReason != nil {
-                    // [수락] 없음 — 서버가 수락을 거절한다(신청은 만료로 사라진다).
-                } else if row.matchesThisApp {
-                    Button(HillDuelNoticeText.accept) { Task { await store.respond(matchID: row.matchId, accept: true) } }
-                        .buttonStyle(.borderedProminent).tint(HillDuelPalette.myBar)
-                        .disabled(store.isWorking || store.updateRequired)
-                } else {
-                    Text(HillDuelNoticeText.outdated).font(.caption).foregroundStyle(HillDuelPalette.ghost.color)
-                }
-            }
+        DuelLobbyRow(title: person.name, line: Self.rowLine(person), dimmed: Self.isDimmed(person),
+                     face: {
+                         DuelLobbyFace(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)),
+                                       characterHint: person.character, isWorking: person.isWorking == true)
+                     }) {
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '신청' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            DuelLobbyButton(title: HillDuelNoticeText.challenge, kind: .tint, isEnabled: canChallenge,
+                            accessibilityLabel: "\(person.name)님에게 \(HillDuelNoticeText.title) \(HillDuelNoticeText.challenge)",
+                            action: onChallenge)
         }
     }
 }
 
-/// 〔GGL〕 자물쇠 + 까닭 한 줄(받은 신청 카드). 글은 코어 `GameBlockText.pairReason` 이 지은 그대로.
-struct HillDuelLockLine: View {
-    let reason: String
+// MARK: - 대기창: 시트
+
+/// 판돈 시트(인계 §5-1) — '<이름>님에게 신청' · '판돈을 고르세요' · 서버 판돈 그대로(0 이 오면 '판돈 없이') · 요약 '판돈 5 · 이기면 +5' ·
+/// 도움 줄(옛 로비 판돈 칸 글) · [취소] + ['5 걸고 신청하기']. 옛 로비 안 판돈 칩을 이것으로 — 고른 값은 지금처럼 `store.selectedStake` 에
+/// 남고(다음 시트가 그 값을 골라 둔 채 열린다) 신청은 확인 단추 한 곳에서만 나간다(`store.challenge` 가 그 값을 보낸다).
+/// 루비가 모자란지는 앞에서 막지 않는다(지금 그대로 — 서버가 `insufficient` '루비가 모자라요'로 거절하면 알림으로 보인다).
+struct HillDuelStakeSheet: View {
+    let store: HillDuelStore
+    let target: HillDuelUserRow
+    var scrolls = true
+    let onClose: () -> Void
+
+    @State private var selection: Int?
+
+    /// 시트가 열릴 때 골라 둘 판돈 — 지난번 고른 값(`store.selectedStake`)이 서버 목록에 있을 때만, 아니면 고르지 않은 채.
+    @MainActor
+    static func initialStake(_ store: HillDuelStore) -> Int? {
+        store.stakes.contains(store.selectedStake) ? store.selectedStake : nil
+    }
+
+    private var chosen: Int? { selection ?? Self.initialStake(store) }
+
+    /// 시트가 떠 있는 사이 바뀐 그 사람 줄(대결 중이 됨 등) — 목록에서 사라졌으면 누른 때의 줄.
+    private var current: HillDuelUserRow { store.visibleUsers.first { $0.id == target.id } ?? target }
 
     var body: some View {
-        Label {
-            Text(reason).fixedSize(horizontal: false, vertical: true)
-        } icon: {
-            Image(systemName: "lock.fill")
-        }
-        .font(.system(size: 12, weight: .medium))
-        .foregroundStyle(HillDuelPalette.secondary)
+        DuelStakeSheet(
+            title: DuelLobbyText.challengeTitle(target.name),
+            options: store.stakes.map { DuelStakeOption(stake: $0) },
+            selection: Binding(get: { chosen }, set: { selection = $0 }),
+            help: HillDuelPanelText.stakeHelp,
+            summary: { HillDuelNoticeText.stakeChip($0) },
+            confirmTitle: { $0.map(HillDuelPanelText.challengeWithStake) ?? HillDuelNoticeText.challenge },
+            isConfirmEnabled: HillDuelOpponentList.canChallenge(current, store: store),
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { stake in
+                store.selectedStake = stake
+                onClose()
+                Task { await store.challenge(userID: target.id) }
+            }
+        )
     }
 }
 
-/// 보낸 신청 한 줄 — 사진 · '구름빵님의 대답을 기다려요' / '판돈 3루비 · 이기면 +3 · 51초 남음'(판돈 없으면 '판돈 없이 · 51초 남음') · [취소].
-/// 둘째 줄은 받은 신청 카드와 같은 코어 한 줄(`HillDuelNoticeText.inviteDetail`)이라 아이폰 · 안드로이드 보낸 신청 줄과 같은 글(12-07 결정 H7 —
-/// 옛 맥 줄은 '3루비' 하나였다). 글 두 줄 옆에 [취소] — 폰 줄과 같은 차례.
-struct HillDuelOutgoingRow: View {
-    @Bindable var store: HillDuelStore
-    let row: HillDuelInviteRow
-    let serverNowMs: Double
-
-    var title: String { HillDuelNoticeText.waitingFor(HillDuelNoticeText.displayName(row.to?.displayName)) }
-    var detail: String { HillDuelNoticeText.inviteDetail(stake: row.stake, expiresAtMs: row.expiresAtMs, serverNowMs: serverNowMs) }
+/// 규칙 시트(인계 §5-2) — 머리 책 단추에서. 제목 '이기는 법'(옛 로비 칸 제목) · 대기창에서 뺀 머리 한 줄 규칙 · 옛 '이기는 법' 글 ·
+/// 키 줄 둘(옛 조작 한 줄 '→ · D 가속 · ← · A 브레이크').
+struct HillDuelRulesSheet: View {
+    var scrolls = true
+    let onClose: () -> Void
 
     var body: some View {
-        HStack(spacing: 9) {
-            CheckAvatarView(name: HillDuelNoticeText.displayName(row.to?.displayName), userID: row.to?.id,
-                            avatarURL: row.to?.avatarUrl.flatMap(URL.init(string:)), size: 30, characterHint: row.to?.character)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).fontWeight(.semibold).lineLimit(1)
-                Text(detail).font(.caption.monospacedDigit()).foregroundStyle(HillDuelPalette.secondary).lineLimit(1)
+        DuelRulesSheet(title: HillDuelNoticeText.howToHeading, scrolls: scrolls, content: {
+            DuelRulesParagraph(text: HillDuelNoticeText.tagline)
+            DuelRulesParagraph(text: HillDuelNoticeText.howTo)
+            ForEach(HillDuelPanelText.controlKeys, id: \.self) { key in
+                DuelRulesKeyLine(keys: key.keys, meaning: key.meaning)
             }
-            Spacer(minLength: 6)
-            Button(HillDuelNoticeText.cancel) { Task { await store.cancelChallenge() } }.disabled(store.isWorking)
-        }
-    }
-}
-
-/// 고르기 줄(캡슐 단추) — 판돈. 시스템 분할 단추 대신 쓴다(그림 뜨기에도 같게 그려진다).
-struct HillDuelChoiceRow<Option: Hashable>: View {
-    let options: [Option]
-    @Binding var selection: Option
-    let label: (Option) -> String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            ForEach(options, id: \.self) { option in
-                let picked = option == selection
-                Button { selection = option } label: {
-                    Text(label(option))
-                        .font(.system(size: 13, weight: picked ? .bold : .medium))
-                        .foregroundStyle(picked ? Color.white : Color.white.opacity(0.75))
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(Capsule().fill(picked ? HillDuelPalette.myBar : HillDuelPalette.chip))
-                }
-                .buttonStyle(.plain)
-            }
-        }
+        }, onClose: onClose)
     }
 }
 

@@ -142,7 +142,7 @@ fun TeamJoinFields(form: TeamJoinForm, onSubmit: () -> Unit, modifier: Modifier 
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), onSubmit = onSubmit, tag = TeamTags.TEAM_NAME)
                 }
                 GroupRow(dividerInset = null, minHeight = FIELD_ROW_HEIGHT) {
-                    AingIcon(sf("target", AppIcon.Target), null, size = 20.dp, tint = colors.label2, modifier = Modifier.size(FIELD_ICON))
+                    AingIcon(sf("target", AppIcon.Target), null, size = 20.dp, tint = colors.label2, modifier = Modifier.size(fieldIconWidth()))
                     Text(SignUpText.weeklyGoal, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
                     Text(SignUpText.goalHours(goal), style = MaterialTheme.typography.bodyLarge, color = colors.label,
                         modifier = Modifier.semantics { contentDescription = SignUpText.weeklyGoal; stateDescription = SignUpText.goalHours(goal) })

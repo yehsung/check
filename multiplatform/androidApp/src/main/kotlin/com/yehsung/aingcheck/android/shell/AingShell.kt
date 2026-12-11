@@ -207,6 +207,8 @@ private fun AssembledShell(
         LocalSocialSignIn provides app.social,
         // 〔새 디자인 4단계〕 게임 화면 새 모양은 폰만(Windows 게임 창은 같은 화면을 옛 모양으로 — v1 동결).
         com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign provides true,
+        // 〔새 디자인 4단계 · 로그인 · 공통 상태 · 설정〕 공용 화면의 폰 새 모양(Windows 는 같은 화면을 옛 모양으로 — v1 동결).
+        com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign provides true,
     ) {
         when (phase) {
             ShellPhase.LAUNCHING -> LaunchEntry()

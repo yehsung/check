@@ -16,6 +16,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign
+import androidx.compose.runtime.CompositionLocalProvider
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -31,10 +33,13 @@ class SessionScreensSnapshotTest {
         harness.freeze()
         ScreenSnapshots.check(
             "screens/session", name, frame, art,
-            scene = { ScreenSnapshots.Frame(dark, art, null) { LoginScreen(harness.session, {}, {}, {}) } },
+            // 〔새 디자인 4단계 · §9〕 폰 앱 셸이 주는 새 모양(주 단추 [로그인] · 머리 28/700 · 기호 칸 22).
+            scene = { ScreenSnapshots.Frame(dark, art, null) { CompositionLocalProvider(LocalPhoneDesign provides true) { LoginScreen(harness.session, {}, {}, {}) } } },
             other = {
                 ScreenSnapshots.Frame(dark, art, null) {
-                    LoginScreen(harness.session, {}, {}, {}, email = rememberTextFieldState("other@aing-check.invalid"))
+                    CompositionLocalProvider(LocalPhoneDesign provides true) {
+                        LoginScreen(harness.session, {}, {}, {}, email = rememberTextFieldState("other@aing-check.invalid"))
+                    }
                 }
             },
         )

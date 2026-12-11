@@ -76,6 +76,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.icons.SfSymbols
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import androidx.compose.ui.unit.sp
 
 /** SF 기호 이름 → 기호(대응표 SfSymbols). 표에 없으면 [fallback] — 화면이 빈 칸이 되지 않게. */
 fun sf(name: String, fallback: AppIcon = AppIcon.Info): AppIcon = SfSymbols.toAppIcon[name] ?: fallback
@@ -240,6 +241,11 @@ fun CenteredScreen(
     }
 }
 
+/** 폰 BrandHeader 제목 — 28 / 700(아이폰 scaledFont 28 bold). 줄 간격 · 자간은 이웃 단계(26/32 · −0.02em)를 따른다. */
+private val BRAND_TITLE_PHONE: androidx.compose.ui.text.TextStyle
+    @Composable @androidx.compose.runtime.ReadOnlyComposable
+    get() = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+
 /** 로그인 계열 화면의 머리: 아잉(표정 = 상태) · 큰 제목 · 설명. 아잉 그림은 104(원본 192px — 크게 키우면 흐려진다). */
 @Composable
 fun BrandHeader(mood: CharacterMood, title: String, message: String, modifier: Modifier = Modifier) {
@@ -247,9 +253,11 @@ fun BrandHeader(mood: CharacterMood, title: String, message: String, modifier: M
     val art = rememberPortrait(BRAND_CHARACTER, mood.expression)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
         CharacterPortrait(art = art, mood = mood, size = BRAND_ART, framed = false)
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = colors.label, textAlign = TextAlign.Center,
+        // 〔새 디자인 4단계 · §9 BrandHeader〕 폰: 제목 28 / 700 가운데 · 한 줄 13 label2(옛 32 · 15). Windows 는 옛 모양.
+        val phone = com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current
+        Text(title, style = if (phone) BRAND_TITLE_PHONE else MaterialTheme.typography.headlineLarge, color = colors.label, textAlign = TextAlign.Center,
             modifier = Modifier.semantics { heading() })
-        Text(message, style = MaterialTheme.typography.bodyMedium, color = colors.label2, textAlign = TextAlign.Center)
+        Text(message, style = if (phone) com.yehsung.aingcheck.ui.theme.AingType.type13 else MaterialTheme.typography.bodyMedium, color = colors.label2, textAlign = TextAlign.Center)
     }
 }
 

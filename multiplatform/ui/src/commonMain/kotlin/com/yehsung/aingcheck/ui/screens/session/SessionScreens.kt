@@ -61,6 +61,23 @@ import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign
+import com.yehsung.aingcheck.core.session.reset.PasswordResetStore
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.alpha
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 앱 표시 이름(iOS `CheckMobileIdentifiers.appDisplayName`). */
 const val APP_DISPLAY_NAME = "아잉체크"
@@ -231,21 +248,36 @@ fun LoginScreen(
                     kind = AingButtonKind.Plain, size = AingButtonSize.Sm)
             }
         }
-        StartGradientButton(if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, enabled = !signingIn, isBusy = signingIn,
-            modifier = Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN))
+        if (LocalPhoneDesign.current) {
+            // 〔새 디자인 4단계 · §9〕 [로그인] = 주 단추(채움 lg · 꽉 찬 폭 · 도는 표시) — 옛 초록→청록 그라데이션 캡슐 + 남색 글 없앰(폰만).
+            // 글 · 막힘 · 도는 표시 · 꼬리표 그대로. Windows 는 옛 그라데이션 그대로.
+            com.yehsung.aingcheck.ui.components.kit.AingButton(
+                if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN),
+                kind = com.yehsung.aingcheck.ui.components.kit.ButtonKind.Primary, size = com.yehsung.aingcheck.ui.components.kit.ButtonSize.Lg,
+                fillsWidth = true, enabled = !signingIn, isBusy = signingIn,
+            )
+        } else {
+            StartGradientButton(if (signingIn) LoginText.signingIn else LoginText.signIn, ::signIn, enabled = !signingIn, isBusy = signingIn,
+                modifier = Modifier.padding(top = AingDimens.space4).testTag(SessionTags.SIGN_IN))
+        }
     }
 }
 
-/** 입력 줄(기호 칸 24 + 칸). 구분선은 글자 시작점부터. */
+/** 입력 줄(기호 칸 24 — 폰 새 모양 22 + 칸). 구분선은 글자 시작점부터. */
 @Composable
 internal fun FieldRow(sfName: String, fallback: AppIcon, divider: Boolean, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    GroupRow(dividerInset = if (divider) AingDimens.cardPadding + FIELD_ICON + AingDimens.space3 else null, minHeight = FIELD_ROW_HEIGHT) {
-        AingIcon(sf(sfName, fallback), null, size = 20.dp, tint = AingTheme.colors.label2, modifier = Modifier.width(FIELD_ICON))
+    val icon = fieldIconWidth()
+    GroupRow(dividerInset = if (divider) AingDimens.cardPadding + icon + AingDimens.space3 else null, minHeight = FIELD_ROW_HEIGHT) {
+        AingIcon(sf(sfName, fallback), null, size = 20.dp, tint = AingTheme.colors.label2, modifier = Modifier.width(icon))
         content()
     }
 }
 
 internal val FIELD_ICON = 24.dp
+
+/** 〔새 디자인 4단계 · §9〕 폰 입력 줄 기호 칸 22(아이폰 iconWidth 24 → 22). Windows 는 옛 24. */
+@Composable
+internal fun fieldIconWidth(): androidx.compose.ui.unit.Dp = if (LocalPhoneDesign.current) 22.dp else FIELD_ICON
 internal val FIELD_ROW_HEIGHT = 52.dp
 
 /**
@@ -254,21 +286,98 @@ internal val FIELD_ROW_HEIGHT = 52.dp
  */
 @Composable
 fun CodeEntryGroup(sentToEmail: String, code: TextFieldState, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = AingTheme.colors
-    InsetGroup(modifier) {
-        GroupRow(minHeight = AingDimens.rowHeightTwoLine) {
-            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                Text(PasswordResetText.sentTo, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-                Text(sentToEmail, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+    if (LocalPhoneDesign.current) {
+        // 〔새 디자인 4단계 · §9〕 폰: 보낸 주소 칸 + 그 아래 코드 칸 여섯(옛 한 줄 입력칸).
+        Column(modifier) {
+            InsetGroup { SentToRow(sentToEmail) }
+            CodeCells(code, onSubmit, Modifier.padding(top = AingDimens.space3))
         }
+        return
+    }
+    InsetGroup(modifier) {
+        SentToRow(sentToEmail)
         FieldRow("number", AppIcon.Tag, divider = false) {
             AingTextInput(code, PasswordResetText.codeLabel, Modifier.weight(1f),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
                 onSubmit = onSubmit, tag = SessionTags.CODE)
         }
     }
+}
+
+/** 어디로 보냈는지 두 줄(주소를 잘못 적었을 때 스스로 알아챌 유일한 단서). */
+@Composable
+private fun SentToRow(sentToEmail: String) {
+    val colors = AingTheme.colors
+    GroupRow(minHeight = AingDimens.rowHeightTwoLine) {
+        Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(PasswordResetText.sentTo, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+            Text(sentToEmail, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** 코드 칸 하나(〔새 디자인 4단계 · §9〕 surface · 모서리 14 · 48 × 56 · 간격 8 · 여섯). */
+internal object CodeCellMetrics {
+    val width = 48.dp
+    val height = 56.dp
+    val radius = 14.dp
+    val gap = 8.dp
+}
+
+/** 숫자만 · 여섯 자까지(칸 밖 일곱째 글이 보이지 않게 숨는 일을 막는다 — 검사 · 보내는 값은 옛처럼 스토어가 정규화). 붙여넣은 "123 456" 도 숫자만 남긴다. */
+private object CodeCellsInput : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        val now = asCharSequence().toString()
+        val cleaned = PasswordResetStore.normalizedCode(now).take(PasswordResetStore.CODE_LENGTH)
+        if (cleaned != now) replace(0, length, cleaned)
+    }
+}
+
+/**
+ * 코드 칸 여섯. 입력은 **보이지 않는 입력칸 하나**가 받는다 — 붙여넣기 · 숫자 자판 · [이동] 제출 · 꼬리표([SessionTags.CODE]) ·
+ * 화면 읽기 이름(코드 라벨)이 옛 입력칸과 같다. 칸 여섯은 그 글을 그리기만 한다(누르면 그 입력칸이 받는다).
+ * 지금 칸(입력칸에 초점이 있을 때 다음에 채울 칸 — 다 차면 마지막 칸)만 강조색 테 2, 나머지는 머리카락 테.
+ */
+@Composable
+internal fun CodeCells(code: TextFieldState, onSubmit: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = AingTheme.colors
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val length = PasswordResetStore.CODE_LENGTH
+    BasicTextField(
+        state = code,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = PasswordResetText.codeLabel }.testTag(SessionTags.CODE),
+        inputTransformation = CodeCellsInput,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.Transparent),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Go),
+        onKeyboardAction = { onSubmit() },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        interactionSource = interaction,
+        cursorBrush = SolidColor(Color.Transparent),
+        decorator = { inner ->
+            val digits = PasswordResetStore.normalizedCode(code.text.toString())
+            Box(Modifier.fillMaxWidth().heightIn(min = CodeCellMetrics.height), contentAlignment = Alignment.Center) {
+                // 진짜 입력칸은 보이지 않게 깔아 둔다(자판 · 붙여넣기 · 자동 채우기가 받는 자리). 자리표시는 두지 않는다 — 칸 뒤에 비친다.
+                Box(Modifier.matchParentSize().alpha(0f)) { inner() }
+                Row(horizontalArrangement = Arrangement.spacedBy(CodeCellMetrics.gap, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) {
+                    for (index in 0 until length) {
+                        val isCurrent = focused && index == minOf(digits.length, length - 1)
+                        val shape = RoundedCornerShape(CodeCellMetrics.radius)
+                        Box(
+                            Modifier.weight(1f, fill = false).widthIn(max = CodeCellMetrics.width).fillMaxWidth().heightIn(min = CodeCellMetrics.height)
+                                .background(colors.surface, shape)
+                                .border(if (isCurrent) 2.dp else AingDimens.hairline, if (isCurrent) colors.accent else colors.stroke, shape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(digits.getOrNull(index)?.toString() ?: "", style = AingType.type22.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+                                color = colors.label)
+                        }
+                    }
+                }
+            }
+        },
+    )
 }
 
 /** "코드가 안 왔나요? [다시 받기 (N초)]" 줄(재설정 · 가입 인증 공용). */

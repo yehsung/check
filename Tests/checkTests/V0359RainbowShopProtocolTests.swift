@@ -131,8 +131,10 @@ struct V0359RainbowShopProtocolTests {
         let santa = SantaAingCoreTests.macSantaArtInSourceTree ? CharacterCatalog.santaGiftBuiltInIDs : []
         // 순록 아잉이 그림까지 실리면 12 다(누적).
         let reindeer = ReindeerAingCoreTests.macReindeerArtInSourceTree ? CharacterCatalog.eventRewardBuiltInIDs : []
+        // 맥 0.4.6: 스토어는 원격 그림 선언(눈사람 아잉이 — `RemoteArtCharacters`)까지 더한 목록으로 번호를 낸다(순록까지 실리면 13 — 누적).
         let expected = ShopWire.protocolVersion(drawableCharacterIDs:
-            (robot ? ["robot"] : []) + (gold ? ["aing_gold"] : []) + (rainbow ? ["aing_rainbow"] : []) + cakes + isul + pepero + hwoo + ruby + dev + region + santa + reindeer)
+            (robot ? ["robot"] : []) + (gold ? ["aing_gold"] : []) + (rainbow ? ["aing_rainbow"] : []) + cakes + isul + pepero + hwoo + ruby + dev + region + santa + reindeer
+            + RemoteArtCharacters.ids)
         #expect(rainbow, "무지개 그림 네 장이 소스 트리에 없다 — scripts/make-rainbow-aing.swift 를 돌려라")
 
         let host = "v0359-rainbow-bundle-\(UUID().uuidString.prefix(8))".lowercased()

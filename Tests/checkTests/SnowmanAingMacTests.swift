@@ -48,9 +48,8 @@ import UniformTypeIdentifiers
 
     @Test("입은 눈사람은 아잉으로 접히지 않는다(카탈로그에 있다) · 모르는 id 는 그대로 아잉")
     func wornSnowmanIsKept() throws {
-        let suite = "snowman-mac-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        // 스위트는 스크래치 경로로(Preferences 에 떨어지지 않게 — PreferencesLeakGateTests).
+        let defaults = CheckTestScratch.defaults("snowman-worn")
         defaults.set(Self.id, forKey: CheckMascotAssets.selectionDefaultsKey)
         #expect(CheckMascotAssets.resolvedCharacterID(defaults: defaults) == Self.id)
         defaults.set("aing_snowman_x", forKey: CheckMascotAssets.selectionDefaultsKey)

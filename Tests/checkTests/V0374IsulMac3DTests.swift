@@ -393,9 +393,11 @@ import Testing
         let expected = V0377PeperoCoreTests.expectedMacProtocolFromIsulOn
         #expect(expected >= ShopWire.isulProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == expected)
+        // 맥 0.4.6: 스토어 번호는 원격 그림 선언(눈사람)까지 — 기준선은 V0377PeperoCoreTests.expectedMacStoreProtocol.
+        let storeExpected = V0377PeperoCoreTests.expectedMacStoreProtocol
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
         let store = V0317ShopTests.plainStore()
-        #expect(store.shopProtocolVersion == expected && store.supportsDrinkGift && store.supportsCakeGift)
+        #expect(store.shopProtocolVersion == storeExpected && store.supportsDrinkGift && store.supportsCakeGift)
         #expect(IsulAingFinish.isDrawable())
         #expect(IsulAingFinish.requiredResourceNames() == ["aing_isul-label", "aing_isul-neutral", "aing_isul-negative", "aing_rainbow-shade"])
         for missing in IsulAingFinish.requiredResourceNames() {

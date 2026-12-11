@@ -54,6 +54,12 @@ struct V0377PeperoCoreTests {
             : ShopWire.cakeProtocol
     }
 
+    /// 맥 0.4.6: 스토어 · `bundledDrawableCharacterIDs` 의 번호 = 번들 실재 + 원격 그림 선언(눈사람 아잉이 — `RemoteArtCharacters`).
+    /// 원격 선언은 번들 그림이 아니라 코드라 늘 들어간다 — 순록(12)까지 실린 빌드면 13, 그 전이면 번들 번호 그대로(누적 규칙).
+    static var expectedMacStoreProtocol: Int {
+        expectedMacProtocolFromIsulOn == ShopWire.reindeerProtocol ? ShopWire.snowmanProtocol : expectedMacProtocolFromIsulOn
+    }
+
     // MARK: - ① 카탈로그
 
     @Test("카탈로그: id · 표시 이름(한 곳 상수) · scene3D · 내장 일곱째(이슬 뒤) · 정확한 id 만")
@@ -162,9 +168,11 @@ struct V0377PeperoCoreTests {
         #expect(drawable.contains(Self.pepero) == art, "빼빼로 그림 판정이 소스 트리와 갈렸다 — \(drawable)")
         #expect(WorkTimerStore.bundledDrawableCharacterIDs.contains(Self.pepero) == art)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == expected)
+        // 맥 0.4.6: 스토어 번호는 원격 그림 선언(눈사람)까지 — 번들만의 번호(위)와 따로 잰다.
+        let storeExpected = Self.expectedMacStoreProtocol
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
         let store = V0317ShopTests.plainStore()
-        #expect(store.shopProtocolVersion == expected, "스토어 번호 \(store.shopProtocolVersion)")
+        #expect(store.shopProtocolVersion == storeExpected, "스토어 번호 \(store.shopProtocolVersion)")
         #expect(ShopWire.supportsPeperoGift(protocolVersion: store.shopProtocolVersion) == (expected >= ShopWire.peperoProtocol), "v0.3.78 흑우가 얹히면 7(누적)")
         // 판정은 마감 실재 한 곳 — 그림 셋 중 하나만 빠져도 빼빼로는 빠지고 번호는 5 로 내려간다.
         if art {

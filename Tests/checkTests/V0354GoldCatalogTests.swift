@@ -36,7 +36,8 @@ struct V0354GoldCatalogTests {
         #expect(Array(ids.prefix(14)) == ["aing", "aing_gold", "aing_rainbow", "aing_cake_strawberry", "aing_cake_choco", "aing_isul", "aing_pepero", "aing_hwoo", "aing_ruby", "aing_dev", "aing_busan", "aing_seoul", "aing_santa", "aing_reindeer"])   // v0.3.59 무지개가 셋째 · v0.3.66 케이크 둘이 넷째 · 다섯째 · v0.3.74 이슬이 여섯째 · v0.3.77 빼빼로가 일곱째 · v0.3.78 흑우가 여덟째 · 루비가 아홉째 내장
         let rest = Array(ids.dropFirst(14))
         #expect(rest == rest.sorted())
-        #expect(Set(rest) == ["fox", "ghost", "jellyfish", "robot", "shiba", "squirrel"], Comment(rawValue: "\(rest)"))
+        // 맥 0.4.6: 걷는 몸까지 그리는 원격 그림 캐릭터(눈사람 아잉이)도 맥 카탈로그에 든다(칸은 서버 행 · 보유 · 착용일 때만 — SnowmanAingMacTests).
+        #expect(Set(rest) == Set(["fox", "ghost", "jellyfish", "robot", "shiba", "squirrel"] + RemoteArtCharacters.ids), Comment(rawValue: "\(rest)"))
         // 3D 경로가 쓰는 카탈로그(별도 인스턴스)도 같은 목록이다.
         #expect(CheckCharacter3DScene.catalog.allIDs == ids)
     }

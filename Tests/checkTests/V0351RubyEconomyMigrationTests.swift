@@ -421,6 +421,8 @@ struct V0351RubyEconomyMigrationTests {
             $0 != CharacterCatalog.builtInAingID && !CharacterCatalog.isRainbowAing($0) && !CharacterCatalog.isGiftOnlyBuiltIn($0)
                 && !CharacterCatalog.isShardOnlyBuiltIn($0) && !CharacterCatalog.isRubyAing($0)
                 && !CharacterCatalog.isMissionRewardBuiltIn($0)
+                // 맥 0.4.6: 원격 그림 캐릭터(눈사람 아잉이 — A13 계약 '루비로 못 산다(not_for_sale)')도 2배 표의 대상이 아니다.
+                && RemoteArtCharacters.entry($0) == nil
         }).subtracting(gachaOnly)
         #expect(Set(newPrices.keys) == paid, "가격을 고친 캐릭터 \(newPrices.keys.sorted()) ≠ 번들의 유료 캐릭터 \(paid.sorted())")
     }

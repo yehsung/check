@@ -38,34 +38,60 @@ public struct GamesHubEntry: Equatable, Sendable {
     public let blockKey: String
     /// 여럿이 인원 글(딱지 · 읽는 말). 혼자 · 1:1 은 nil.
     public let players: String?
+    /// 〔B15〕 처음 낸 날 'YYYY-MM-DD'(서울) — 그날부터 `GamesHubCatalog.newGameDays`일 동안 '새 게임' 딱지. 옛 게임은 nil.
+    public let since: String?
 }
 
 public enum GamesHubCatalog {
     /// 18칸(서로 다른 게임 15). 배열 차례가 곧 무리 안 기본 차례(출시 순 — 1:1 앞 여섯은 시안 차례).
     public static let entries: [GamesHubEntry] = [
-        GamesHubEntry(id: "timing_bar", group: .solo, tileName: "타이밍 바", fullName: "타이밍 바", variantBadge: false, artKey: "timing", backdrop: 0x18294B, blockKey: "timing_bar", players: nil),
-        GamesHubEntry(id: "flappy", group: .solo, tileName: "플래피 아잉", fullName: "플래피 아잉", variantBadge: false, artKey: "flappy", backdrop: 0x2C7077, blockKey: "flappy", players: nil),
-        GamesHubEntry(id: "tetris", group: .solo, tileName: "테트리스", fullName: "테트리스", variantBadge: false, artKey: "tetris", backdrop: 0x292F69, blockKey: "tetris", players: nil),
-        GamesHubEntry(id: "crossy", group: .solo, tileName: "길건너 아잉이", fullName: "길건너 아잉이", variantBadge: false, artKey: "crossy", backdrop: 0x2D4C22, blockKey: "crossy", players: nil),
-        GamesHubEntry(id: "hill", group: .solo, tileName: "언덕 드라이브", fullName: "아잉 언덕 드라이브", variantBadge: false, artKey: "hill", backdrop: 0x3C471D, blockKey: "hill", players: nil),
-        GamesHubEntry(id: "tank", group: .solo, tileName: "아잉 탱크", fullName: "아잉 탱크", variantBadge: false, artKey: "tank", backdrop: 0x64391B, blockKey: "tank", players: nil),
-        GamesHubEntry(id: "gomoku", group: .duel, tileName: "오목", fullName: "1:1 오목", variantBadge: false, artKey: "gomoku", backdrop: 0x875126, blockKey: "gomoku", players: nil),
-        GamesHubEntry(id: "chess", group: .duel, tileName: "체스", fullName: "1:1 체스", variantBadge: false, artKey: "chess", backdrop: 0x402719, blockKey: "chess", players: nil),
-        GamesHubEntry(id: "tetris.duel", group: .duel, tileName: "테트리스", fullName: "1:1 테트리스", variantBadge: true, artKey: "tetris", backdrop: 0x292F69, blockKey: "tetris", players: nil),
-        GamesHubEntry(id: "crossy.duel", group: .duel, tileName: "길건너 아잉이", fullName: "1:1 길건너", variantBadge: true, artKey: "crossy", backdrop: 0x2D4C22, blockKey: "crossy", players: nil),
-        GamesHubEntry(id: "alkkagi", group: .duel, tileName: "알까기", fullName: "1:1 알까기", variantBadge: false, artKey: "alkkagi", backdrop: 0x325079, blockKey: "alkkagi", players: nil),
-        GamesHubEntry(id: "reversi", group: .duel, tileName: "아잉 뒤집기", fullName: "아잉 뒤집기", variantBadge: false, artKey: "reversi", backdrop: 0x225943, blockKey: "reversi", players: nil),
-        GamesHubEntry(id: "yut", group: .duel, tileName: "아잉 윷놀이", fullName: "아잉 윷놀이", variantBadge: false, artKey: "yut", backdrop: 0x50421D, blockKey: "yut", players: nil),
-        GamesHubEntry(id: "tug", group: .duel, tileName: "아잉 줄다리기", fullName: "아잉 줄다리기", variantBadge: false, artKey: "tug", backdrop: 0x214C48, blockKey: "tug", players: nil),
-        GamesHubEntry(id: "hill.duel", group: .duel, tileName: "언덕 드라이브", fullName: "1:1 언덕 드라이브", variantBadge: true, artKey: "hill", backdrop: 0x3C471D, blockKey: "hill", players: nil),
-        GamesHubEntry(id: "bump_soccer", group: .duel, tileName: "박치기 축구", fullName: "아잉 박치기 축구", variantBadge: false, artKey: "bump_soccer", backdrop: 0x214A26, blockKey: "bump_soccer", players: nil),
-        GamesHubEntry(id: "rummy", group: .multi, tileName: "아잉 큐브", fullName: "아잉 큐브", variantBadge: false, artKey: "rummy", backdrop: 0x50244F, blockKey: "rummy", players: "2~4명"),
-        GamesHubEntry(id: "mahjong", group: .multi, tileName: "아잉 마작", fullName: "아잉 마작", variantBadge: false, artKey: "mahjong", backdrop: 0x216563, blockKey: "mahjong", players: "4명"),
+        GamesHubEntry(id: "timing_bar", group: .solo, tileName: "타이밍 바", fullName: "타이밍 바", variantBadge: false, artKey: "timing", backdrop: 0x18294B, blockKey: "timing_bar", players: nil, since: nil),
+        GamesHubEntry(id: "flappy", group: .solo, tileName: "플래피 아잉", fullName: "플래피 아잉", variantBadge: false, artKey: "flappy", backdrop: 0x2C7077, blockKey: "flappy", players: nil, since: nil),
+        GamesHubEntry(id: "tetris", group: .solo, tileName: "테트리스", fullName: "테트리스", variantBadge: false, artKey: "tetris", backdrop: 0x292F69, blockKey: "tetris", players: nil, since: nil),
+        GamesHubEntry(id: "crossy", group: .solo, tileName: "길건너 아잉이", fullName: "길건너 아잉이", variantBadge: false, artKey: "crossy", backdrop: 0x2D4C22, blockKey: "crossy", players: nil, since: nil),
+        GamesHubEntry(id: "hill", group: .solo, tileName: "언덕 드라이브", fullName: "아잉 언덕 드라이브", variantBadge: false, artKey: "hill", backdrop: 0x3C471D, blockKey: "hill", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "tank", group: .solo, tileName: "아잉 탱크", fullName: "아잉 탱크", variantBadge: false, artKey: "tank", backdrop: 0x64391B, blockKey: "tank", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "gomoku", group: .duel, tileName: "오목", fullName: "1:1 오목", variantBadge: false, artKey: "gomoku", backdrop: 0x875126, blockKey: "gomoku", players: nil, since: nil),
+        GamesHubEntry(id: "chess", group: .duel, tileName: "체스", fullName: "1:1 체스", variantBadge: false, artKey: "chess", backdrop: 0x402719, blockKey: "chess", players: nil, since: nil),
+        GamesHubEntry(id: "tetris.duel", group: .duel, tileName: "테트리스", fullName: "1:1 테트리스", variantBadge: true, artKey: "tetris", backdrop: 0x292F69, blockKey: "tetris", players: nil, since: nil),
+        GamesHubEntry(id: "crossy.duel", group: .duel, tileName: "길건너 아잉이", fullName: "1:1 길건너", variantBadge: true, artKey: "crossy", backdrop: 0x2D4C22, blockKey: "crossy", players: nil, since: nil),
+        GamesHubEntry(id: "alkkagi", group: .duel, tileName: "알까기", fullName: "1:1 알까기", variantBadge: false, artKey: "alkkagi", backdrop: 0x325079, blockKey: "alkkagi", players: nil, since: nil),
+        GamesHubEntry(id: "reversi", group: .duel, tileName: "아잉 뒤집기", fullName: "아잉 뒤집기", variantBadge: false, artKey: "reversi", backdrop: 0x225943, blockKey: "reversi", players: nil, since: nil),
+        GamesHubEntry(id: "yut", group: .duel, tileName: "아잉 윷놀이", fullName: "아잉 윷놀이", variantBadge: false, artKey: "yut", backdrop: 0x50421D, blockKey: "yut", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "tug", group: .duel, tileName: "아잉 줄다리기", fullName: "아잉 줄다리기", variantBadge: false, artKey: "tug", backdrop: 0x214C48, blockKey: "tug", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "hill.duel", group: .duel, tileName: "언덕 드라이브", fullName: "1:1 언덕 드라이브", variantBadge: true, artKey: "hill", backdrop: 0x3C471D, blockKey: "hill", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "bump_soccer", group: .duel, tileName: "박치기 축구", fullName: "아잉 박치기 축구", variantBadge: false, artKey: "bump_soccer", backdrop: 0x214A26, blockKey: "bump_soccer", players: nil, since: "2026-12-11"),
+        GamesHubEntry(id: "rummy", group: .multi, tileName: "아잉 큐브", fullName: "아잉 큐브", variantBadge: false, artKey: "rummy", backdrop: 0x50244F, blockKey: "rummy", players: "2~4명", since: nil),
+        GamesHubEntry(id: "mahjong", group: .multi, tileName: "아잉 마작", fullName: "아잉 마작", variantBadge: false, artKey: "mahjong", backdrop: 0x216563, blockKey: "mahjong", players: "4명", since: nil),
     ]
 
     public static func entry(_ id: String) -> GamesHubEntry? { entries.first { $0.id == id } }
 
     public static func entries(in group: GamesHubGroup) -> [GamesHubEntry] { entries.filter { $0.group == group } }
+
+    /// 〔B15 · 정함 12-08 #d_9hEwOpsxynWy〕 '새 게임' 딱지를 다는 날 수 — `since` 날이 1일째, 15일째부터 없다.
+    public static let newGameDays = 14
+
+    /// 'YYYY-MM-DD' → 1970-01-01 부터 날 수(시간대 없는 달력 셈). 꼴이 틀리면 nil.
+    public static func dayNumber(_ ymd: String) -> Int? {
+        let p = ymd.split(separator: "-").compactMap { Int($0) }
+        guard p.count == 3, (1...12).contains(p[1]), (1...31).contains(p[2]) else { return nil }
+        let y = p[1] <= 2 ? p[0] - 1 : p[0]
+        let era = (y >= 0 ? y : y - 399) / 400
+        let yoe = y - era * 400
+        let doy = (153 * ((p[1] + 9) % 12) + 2) / 5 + p[2] - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    /// 서울 날짜의 날 수(서울은 서머타임이 없다 — UTC+9 고정).
+    public static func seoulDay(epochSeconds: Double) -> Int { Int(((epochSeconds + 9 * 3600) / 86_400).rounded(.down)) }
+
+    /// 오늘(서울 날 수)이 `entry` 의 `since` 날부터 `newGameDays`일 안인가.
+    public static func isNew(_ entry: GamesHubEntry, today: Int) -> Bool {
+        guard let since = entry.since, let start = dayNumber(since) else { return false }
+        return (0..<newGameDays).contains(today - start)
+    }
 }
 
 /// 자리 값(GAMES-HUB §1-1 · §1-2 · §1-3 · §1-8). 칸 폭은 시안 비율(390 → 128, 셋째 칸 약 73%)을 폭마다 지킨다.
@@ -124,14 +150,16 @@ public struct GamesHubTileFacts: Equatable, Sendable {
     public var wins: Int = 0
     public var losses: Int = 0
     public var draws: Int = 0
+    /// 〔B15〕 `since` 부터 14일 안(`GamesHubCatalog.isNew`).
+    public var isNew: Bool = false
 
     public init(
         blocked: Bool = false, busyElsewhere: Bool = false, mine: Bool = false, myTurn: Bool = false, incoming: Int = 0, outgoing: Bool = false,
-        todayRank: Int? = nil, todayScore: Int? = nil, wins: Int = 0, losses: Int = 0, draws: Int = 0
+        todayRank: Int? = nil, todayScore: Int? = nil, wins: Int = 0, losses: Int = 0, draws: Int = 0, isNew: Bool = false
     ) {
         self.blocked = blocked; self.busyElsewhere = busyElsewhere; self.mine = mine; self.myTurn = myTurn
         self.incoming = incoming; self.outgoing = outgoing; self.todayRank = todayRank; self.todayScore = todayScore
-        self.wins = wins; self.losses = losses; self.draws = draws
+        self.wins = wins; self.losses = losses; self.draws = draws; self.isNew = isNew
     }
 }
 
@@ -144,6 +172,8 @@ public enum GamesHubBadge: Equatable, Sendable {
     case incoming(Int)
     case invites(Int)
     case outgoing
+    /// 〔B15〕 '새 게임'(§3-1 7번 — 기록 딱지보다 앞).
+    case newGame
     case todayRank(rank: Int?, score: Int)
     case record(wins: Int, losses: Int, draws: Int)
     case players(String)
@@ -158,6 +188,7 @@ public enum GamesHubBadge: Equatable, Sendable {
         case let .incoming(n): GamesHubText.incomingShort(n)
         case let .invites(n): GamesHubText.invitesShort(n)
         case .outgoing: GamesHubText.outgoingShort
+        case .newGame: GamesHubText.newGame
         case let .todayRank(rank, score): GamesHubText.todayShort(rank: rank, score: score)
         case let .record(w, l, _): GamesHubText.recordShort(wins: w, losses: l)
         case let .players(p): p
@@ -174,6 +205,7 @@ public enum GamesHubBadge: Equatable, Sendable {
         case let .incoming(n): GamesHubText.incomingSpoken(n)
         case let .invites(n): GamesHubText.invitesSpoken(n)
         case .outgoing: GamesHubText.outgoingSpoken
+        case .newGame: GamesHubText.newGame
         case let .todayRank(rank, score): GamesHubText.todaySpoken(rank: rank, score: score)
         case let .record(w, l, d): GamesHubText.recordSpoken(wins: w, losses: l, draws: d)
         case let .players(p): GamesHubText.playersSpoken(p)
@@ -197,7 +229,7 @@ public struct GamesHubTileState: Equatable, Sendable {
     /// 누르면 들어가는가(잠김 · 막힘이면 토스트만).
     public let opens: Bool
 
-    /// §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 기록 → 없음.
+    /// §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음.
     public static func resolve(_ entry: GamesHubEntry, _ f: GamesHubTileFacts) -> GamesHubTileState {
         if f.blocked { return GamesHubTileState(badge: .locked, dimmed: true, opens: false) }
         if f.busyElsewhere && !f.mine { return GamesHubTileState(badge: nil, dimmed: true, opens: false) }
@@ -210,6 +242,8 @@ public struct GamesHubTileState: Equatable, Sendable {
             badge = entry.group == .multi ? .invites(f.incoming) : .incoming(f.incoming)
         } else if f.outgoing && entry.group == .duel {
             badge = .outgoing
+        } else if f.isNew {
+            badge = .newGame
         } else {
             switch entry.group {
             case .solo: badge = f.todayScore.map { .todayRank(rank: f.todayRank, score: $0) }
@@ -220,10 +254,11 @@ public struct GamesHubTileState: Equatable, Sendable {
         return GamesHubTileState(badge: badge, dimmed: false, opens: true)
     }
 
-    /// 무리 안 차례(§2-4): 받은 신청 · 초대 딱지 칸이 맨 앞(그 칸들끼리는 목록 차례) · 나머지는 자리 그대로.
+    /// 무리 안 차례(§2-4): 받은 신청 · 초대 딱지 칸이 맨 앞 → '새 게임' 딱지 칸(B15) → 나머지 자리 그대로. 각 무더기 안은 목록 차례.
     public static func ordered<T>(_ items: [T], state: (T) -> GamesHubTileState) -> [T] {
         let todo = items.filter { isRequest(state($0).badge) }
-        return todo + items.filter { !isRequest(state($0).badge) }
+        let rest = items.filter { !isRequest(state($0).badge) }
+        return todo + rest.filter { state($0).badge == .newGame } + rest.filter { state($0).badge != .newGame }
     }
 
     private static func isRequest(_ badge: GamesHubBadge?) -> Bool {
@@ -248,6 +283,7 @@ public enum GamesHubText {
     public static let tileHint = "열어요"
     public static let bandHint = "판으로 가요"
     public static let duelBadge = "1:1"
+    public static let newGame = "새 게임"
 
     public static func incomingShort(_ n: Int) -> String { "신청 \(n)" }
     public static func incomingSpoken(_ n: Int) -> String { "받은 신청 \(n)건" }

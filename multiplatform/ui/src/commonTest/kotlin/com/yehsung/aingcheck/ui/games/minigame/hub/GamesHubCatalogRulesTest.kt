@@ -18,6 +18,7 @@ import com.yehsung.aingcheck.core.stores.tetris.TetrisPhoneText
 import com.yehsung.aingcheck.core.stores.tug.TugNoticeText
 import com.yehsung.aingcheck.core.stores.yut.YutNoticeText
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -110,6 +111,50 @@ class GamesHubCatalogRulesTest {
         val facts = mapOf("reversi" to GamesHubTileFacts(incoming = 1), "chess" to GamesHubTileFacts(blocked = true, incoming = 1), "alkkagi" to GamesHubTileFacts(incoming = 2))
         val ordered = GamesHubTileState.ordered(duel) { GamesHubTileState.resolve(it, facts[it.id] ?: GamesHubTileFacts()) }
         assertEquals(listOf("alkkagi", "reversi", "gomoku", "chess"), ordered.map { it.id }.take(4))
+    }
+
+    /** 〔B15 · 동작 바뀜〕 '새 게임' 14일: since 날 = 1일째 · 14일째까지 딱지 · 15일째 없음 · 기록 딱지보다 앞 · 할 일보다 뒤. 딱지가 없던 옛 규칙이면 실패. */
+    @Test
+    fun newGameBadgeLastsFourteenDaysFromSince() {
+        assertEquals(0, GamesHubCatalog.dayNumber("1970-01-01"))
+        assertEquals(20_798, GamesHubCatalog.dayNumber("2026-12-11"))
+        assertEquals(2, GamesHubCatalog.dayNumber("2000-03-01")!! - GamesHubCatalog.dayNumber("2000-02-28")!!)
+        assertNull(GamesHubCatalog.dayNumber("2026-13-01"))
+        // 서울 자정(12-11 00:00 KST = 12-10 15:00 UTC) 앞뒤 1초.
+        assertEquals(GamesHubCatalog.dayNumber("2026-12-11"), GamesHubCatalog.seoulDay(1_796_914_800.0))
+        assertEquals(GamesHubCatalog.dayNumber("2026-12-10"), GamesHubCatalog.seoulDay(1_796_914_799.0))
+        assertEquals(14, GamesHubCatalog.newGameDays)
+        // 이번 판 새 게임(언덕 · 탱크 · 윷 · 줄다리기 · 1:1 언덕 · 박치기 축구)만 since 가 있고 모두 같은 날(출시 날).
+        val fresh = GamesHubCatalog.entries.filter { it.since != null }
+        assertEquals(listOf("hill", "tank", "yut", "tug", "hill.duel", "bump_soccer"), fresh.map { it.id })
+        assertEquals(1, fresh.map { it.since }.toSet().size, "새 게임 since 가 서로 다르다")
+        val hill = GamesHubCatalog.entry("hill")!!
+        val start = GamesHubCatalog.dayNumber(hill.since!!)!!
+        assertFalse(GamesHubCatalog.isNew(hill, start - 1), "since 전날에 새 게임")
+        assertTrue(GamesHubCatalog.isNew(hill, start), "since 날에 새 게임이 아니다")
+        assertTrue(GamesHubCatalog.isNew(hill, start + 13), "14일째에 새 게임이 아니다")
+        assertFalse(GamesHubCatalog.isNew(hill, start + 14), "15일째에도 새 게임")
+        assertFalse(GamesHubCatalog.isNew(GamesHubCatalog.entry("gomoku")!!, start), "옛 게임이 새 게임")
+        // 차례: 보낸 신청 > 새 게임 > 기록 · 인원.
+        assertEquals(GamesHubBadge.NewGame, GamesHubTileState.resolve(hill, GamesHubTileFacts(todayRank = 1, todayScore = 5, isNew = true)).badge)
+        assertEquals(GamesHubBadge.NewGame, GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!!, GamesHubTileFacts(wins = 2, isNew = true)).badge)
+        assertEquals(GamesHubBadge.Incoming(1), GamesHubTileState.resolve(GamesHubCatalog.entry("yut")!!, GamesHubTileFacts(incoming = 1, isNew = true)).badge)
+        assertEquals(GamesHubBadge.Outgoing, GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!!, GamesHubTileFacts(outgoing = true, isNew = true)).badge)
+        assertEquals(GamesHubBadge.Locked, GamesHubTileState.resolve(hill, GamesHubTileFacts(blocked = true, isNew = true)).badge)
+        assertEquals("새 게임", GamesHubBadge.NewGame.short)
+        assertEquals("새 게임", GamesHubBadge.NewGame.spoken)
+        assertFalse(GamesHubBadge.NewGame.isTodo, "새 게임이 할 일 색")
+        assertEquals("아잉 탱크, 새 게임", GamesHubText.tileSpoken(GamesHubCatalog.entry("tank")!!, GamesHubBadge.NewGame))
+    }
+
+    /** 〔B15〕 차례: 받은 신청 · 초대 칸 → '새 게임' 칸 → 나머지 자리 그대로. */
+    @Test
+    fun newGameTilesComeRightAfterRequestTiles() {
+        val duel = GamesHubCatalog.entries(GamesHubGroup.duel)
+        val facts = mapOf("reversi" to GamesHubTileFacts(incoming = 1), "tug" to GamesHubTileFacts(isNew = true), "yut" to GamesHubTileFacts(isNew = true))
+        val ordered = GamesHubTileState.ordered(duel) { GamesHubTileState.resolve(it, facts[it.id] ?: GamesHubTileFacts()) }
+        assertEquals(listOf("reversi", "yut", "tug", "gomoku", "chess"), ordered.map { it.id }.take(5))
+        assertEquals(duel.size, ordered.size)
     }
 
     @Test

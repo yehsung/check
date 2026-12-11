@@ -74,6 +74,23 @@ class PhoneHubSoccerTankTilesTest {
         }
     }
 
+    /** 〔B15〕 오늘(서울 날 수)을 주면 since 부터 14일 안인 칸에 '새 게임' · 15일째 없음 · 옛 게임은 늘 없음 · 오늘을 안 주면 따지지 않음. */
+    @Test
+    fun newGameBadgeFollowsTodayAndSince() {
+        val store = store()
+        val start = GamesHubCatalog.dayNumber(GamesHubCatalog.entry("tank")!!.since!!)!!
+        val inWindow = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 13)
+        assertEquals(GamesHubBadge.NewGame, assertNotNull(inWindow.tile("tank")).state.badge, "14일째 탱크에 '새 게임'이 없다")
+        assertEquals(GamesHubBadge.NewGame, assertNotNull(inWindow.tile("bump_soccer")).state.badge, "14일째 박치기 축구에 '새 게임'이 없다")
+        assertNull(assertNotNull(inWindow.tile("timing_bar")).state.badge, "옛 게임에 딱지")
+        val solo = GamesHubTileState.ordered(inWindow.filter { it.entry.group == GamesHubGroup.solo }) { it.state }
+        val head = solo.takeWhile { it.state.badge == GamesHubBadge.NewGame }.map { it.entry.id }
+        assertTrue("tank" in head && solo.drop(head.size).none { it.state.badge == GamesHubBadge.NewGame }, "새 게임 칸이 무리 앞으로 오지 않았다: ${solo.map { it.entry.id }}")
+        val after = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 14)
+        assertNull(assertNotNull(after.tile("tank")).state.badge, "15일째에도 '새 게임'")
+        assertNull(assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank()).tile("tank")).state.badge, "오늘을 안 줬는데 '새 게임'")
+    }
+
     @Test
     fun otherGamesDoNotBlockAndClosedDuelDoorCountsNothing() {
         val wired = phoneHubTiles(store(), facts, GamesHubBumpSoccer(), GamesHubTank())

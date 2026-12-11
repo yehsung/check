@@ -43,34 +43,60 @@ data class GamesHubEntry(
     val blockKey: String,
     /** 여럿이 인원 글(딱지 · 읽는 말). 혼자 · 1:1 은 null. */
     val players: String?,
+    /** 〔B15〕 처음 낸 날 'YYYY-MM-DD'(서울) — 그날부터 [GamesHubCatalog.newGameDays]일 동안 '새 게임' 딱지. 옛 게임은 null. */
+    val since: String? = null,
 )
 
 object GamesHubCatalog {
     /** 18칸(서로 다른 게임 15). 배열 차례가 곧 무리 안 기본 차례(출시 순 — 1:1 앞 여섯은 시안 차례). */
     val entries: List<GamesHubEntry> = listOf(
-        GamesHubEntry(id = "timing_bar", group = GamesHubGroup.solo, tileName = "타이밍 바", fullName = "타이밍 바", variantBadge = false, artKey = "timing", backdrop = 0x18294B, blockKey = "timing_bar", players = null),
-        GamesHubEntry(id = "flappy", group = GamesHubGroup.solo, tileName = "플래피 아잉", fullName = "플래피 아잉", variantBadge = false, artKey = "flappy", backdrop = 0x2C7077, blockKey = "flappy", players = null),
-        GamesHubEntry(id = "tetris", group = GamesHubGroup.solo, tileName = "테트리스", fullName = "테트리스", variantBadge = false, artKey = "tetris", backdrop = 0x292F69, blockKey = "tetris", players = null),
-        GamesHubEntry(id = "crossy", group = GamesHubGroup.solo, tileName = "길건너 아잉이", fullName = "길건너 아잉이", variantBadge = false, artKey = "crossy", backdrop = 0x2D4C22, blockKey = "crossy", players = null),
-        GamesHubEntry(id = "hill", group = GamesHubGroup.solo, tileName = "언덕 드라이브", fullName = "아잉 언덕 드라이브", variantBadge = false, artKey = "hill", backdrop = 0x3C471D, blockKey = "hill", players = null),
-        GamesHubEntry(id = "tank", group = GamesHubGroup.solo, tileName = "아잉 탱크", fullName = "아잉 탱크", variantBadge = false, artKey = "tank", backdrop = 0x64391B, blockKey = "tank", players = null),
-        GamesHubEntry(id = "gomoku", group = GamesHubGroup.duel, tileName = "오목", fullName = "1:1 오목", variantBadge = false, artKey = "gomoku", backdrop = 0x875126, blockKey = "gomoku", players = null),
-        GamesHubEntry(id = "chess", group = GamesHubGroup.duel, tileName = "체스", fullName = "1:1 체스", variantBadge = false, artKey = "chess", backdrop = 0x402719, blockKey = "chess", players = null),
-        GamesHubEntry(id = "tetris.duel", group = GamesHubGroup.duel, tileName = "테트리스", fullName = "1:1 테트리스", variantBadge = true, artKey = "tetris", backdrop = 0x292F69, blockKey = "tetris", players = null),
-        GamesHubEntry(id = "crossy.duel", group = GamesHubGroup.duel, tileName = "길건너 아잉이", fullName = "1:1 길건너", variantBadge = true, artKey = "crossy", backdrop = 0x2D4C22, blockKey = "crossy", players = null),
-        GamesHubEntry(id = "alkkagi", group = GamesHubGroup.duel, tileName = "알까기", fullName = "1:1 알까기", variantBadge = false, artKey = "alkkagi", backdrop = 0x325079, blockKey = "alkkagi", players = null),
-        GamesHubEntry(id = "reversi", group = GamesHubGroup.duel, tileName = "아잉 뒤집기", fullName = "아잉 뒤집기", variantBadge = false, artKey = "reversi", backdrop = 0x225943, blockKey = "reversi", players = null),
-        GamesHubEntry(id = "yut", group = GamesHubGroup.duel, tileName = "아잉 윷놀이", fullName = "아잉 윷놀이", variantBadge = false, artKey = "yut", backdrop = 0x50421D, blockKey = "yut", players = null),
-        GamesHubEntry(id = "tug", group = GamesHubGroup.duel, tileName = "아잉 줄다리기", fullName = "아잉 줄다리기", variantBadge = false, artKey = "tug", backdrop = 0x214C48, blockKey = "tug", players = null),
-        GamesHubEntry(id = "hill.duel", group = GamesHubGroup.duel, tileName = "언덕 드라이브", fullName = "1:1 언덕 드라이브", variantBadge = true, artKey = "hill", backdrop = 0x3C471D, blockKey = "hill", players = null),
-        GamesHubEntry(id = "bump_soccer", group = GamesHubGroup.duel, tileName = "박치기 축구", fullName = "아잉 박치기 축구", variantBadge = false, artKey = "bump_soccer", backdrop = 0x214A26, blockKey = "bump_soccer", players = null),
-        GamesHubEntry(id = "rummy", group = GamesHubGroup.multi, tileName = "아잉 큐브", fullName = "아잉 큐브", variantBadge = false, artKey = "rummy", backdrop = 0x50244F, blockKey = "rummy", players = "2~4명"),
-        GamesHubEntry(id = "mahjong", group = GamesHubGroup.multi, tileName = "아잉 마작", fullName = "아잉 마작", variantBadge = false, artKey = "mahjong", backdrop = 0x216563, blockKey = "mahjong", players = "4명"),
+        GamesHubEntry(id = "timing_bar", group = GamesHubGroup.solo, tileName = "타이밍 바", fullName = "타이밍 바", variantBadge = false, artKey = "timing", backdrop = 0x18294B, blockKey = "timing_bar", players = null, since = null),
+        GamesHubEntry(id = "flappy", group = GamesHubGroup.solo, tileName = "플래피 아잉", fullName = "플래피 아잉", variantBadge = false, artKey = "flappy", backdrop = 0x2C7077, blockKey = "flappy", players = null, since = null),
+        GamesHubEntry(id = "tetris", group = GamesHubGroup.solo, tileName = "테트리스", fullName = "테트리스", variantBadge = false, artKey = "tetris", backdrop = 0x292F69, blockKey = "tetris", players = null, since = null),
+        GamesHubEntry(id = "crossy", group = GamesHubGroup.solo, tileName = "길건너 아잉이", fullName = "길건너 아잉이", variantBadge = false, artKey = "crossy", backdrop = 0x2D4C22, blockKey = "crossy", players = null, since = null),
+        GamesHubEntry(id = "hill", group = GamesHubGroup.solo, tileName = "언덕 드라이브", fullName = "아잉 언덕 드라이브", variantBadge = false, artKey = "hill", backdrop = 0x3C471D, blockKey = "hill", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "tank", group = GamesHubGroup.solo, tileName = "아잉 탱크", fullName = "아잉 탱크", variantBadge = false, artKey = "tank", backdrop = 0x64391B, blockKey = "tank", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "gomoku", group = GamesHubGroup.duel, tileName = "오목", fullName = "1:1 오목", variantBadge = false, artKey = "gomoku", backdrop = 0x875126, blockKey = "gomoku", players = null, since = null),
+        GamesHubEntry(id = "chess", group = GamesHubGroup.duel, tileName = "체스", fullName = "1:1 체스", variantBadge = false, artKey = "chess", backdrop = 0x402719, blockKey = "chess", players = null, since = null),
+        GamesHubEntry(id = "tetris.duel", group = GamesHubGroup.duel, tileName = "테트리스", fullName = "1:1 테트리스", variantBadge = true, artKey = "tetris", backdrop = 0x292F69, blockKey = "tetris", players = null, since = null),
+        GamesHubEntry(id = "crossy.duel", group = GamesHubGroup.duel, tileName = "길건너 아잉이", fullName = "1:1 길건너", variantBadge = true, artKey = "crossy", backdrop = 0x2D4C22, blockKey = "crossy", players = null, since = null),
+        GamesHubEntry(id = "alkkagi", group = GamesHubGroup.duel, tileName = "알까기", fullName = "1:1 알까기", variantBadge = false, artKey = "alkkagi", backdrop = 0x325079, blockKey = "alkkagi", players = null, since = null),
+        GamesHubEntry(id = "reversi", group = GamesHubGroup.duel, tileName = "아잉 뒤집기", fullName = "아잉 뒤집기", variantBadge = false, artKey = "reversi", backdrop = 0x225943, blockKey = "reversi", players = null, since = null),
+        GamesHubEntry(id = "yut", group = GamesHubGroup.duel, tileName = "아잉 윷놀이", fullName = "아잉 윷놀이", variantBadge = false, artKey = "yut", backdrop = 0x50421D, blockKey = "yut", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "tug", group = GamesHubGroup.duel, tileName = "아잉 줄다리기", fullName = "아잉 줄다리기", variantBadge = false, artKey = "tug", backdrop = 0x214C48, blockKey = "tug", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "hill.duel", group = GamesHubGroup.duel, tileName = "언덕 드라이브", fullName = "1:1 언덕 드라이브", variantBadge = true, artKey = "hill", backdrop = 0x3C471D, blockKey = "hill", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "bump_soccer", group = GamesHubGroup.duel, tileName = "박치기 축구", fullName = "아잉 박치기 축구", variantBadge = false, artKey = "bump_soccer", backdrop = 0x214A26, blockKey = "bump_soccer", players = null, since = "2026-12-11"),
+        GamesHubEntry(id = "rummy", group = GamesHubGroup.multi, tileName = "아잉 큐브", fullName = "아잉 큐브", variantBadge = false, artKey = "rummy", backdrop = 0x50244F, blockKey = "rummy", players = "2~4명", since = null),
+        GamesHubEntry(id = "mahjong", group = GamesHubGroup.multi, tileName = "아잉 마작", fullName = "아잉 마작", variantBadge = false, artKey = "mahjong", backdrop = 0x216563, blockKey = "mahjong", players = "4명", since = null),
     )
 
     fun entry(id: String): GamesHubEntry? = entries.firstOrNull { it.id == id }
 
     fun entries(group: GamesHubGroup): List<GamesHubEntry> = entries.filter { it.group == group }
+
+    /** 〔B15 · 정함 12-08 #d_9hEwOpsxynWy〕 '새 게임' 딱지를 다는 날 수 — `since` 날이 1일째, 15일째부터 없다. */
+    const val newGameDays: Int = 14
+
+    /** 'YYYY-MM-DD' → 1970-01-01 부터 날 수(시간대 없는 달력 셈). 꼴이 틀리면 null. */
+    fun dayNumber(ymd: String): Int? {
+        val p = ymd.split("-").mapNotNull { it.toIntOrNull() }
+        if (p.size != 3 || p[1] !in 1..12 || p[2] !in 1..31) return null
+        val y = if (p[1] <= 2) p[0] - 1 else p[0]
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val doy = (153 * ((p[1] + 9) % 12) + 2) / 5 + p[2] - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146_097 + doe - 719_468
+    }
+
+    /** 서울 날짜의 날 수(서울은 서머타임이 없다 — UTC+9 고정). */
+    fun seoulDay(epochSeconds: Double): Int = floor((epochSeconds + 9 * 3600) / 86_400).toInt()
+
+    /** 오늘(서울 날 수)이 [entry] 의 `since` 날부터 [newGameDays]일 안인가. */
+    fun isNew(entry: GamesHubEntry, today: Int): Boolean {
+        val start = entry.since?.let(::dayNumber) ?: return false
+        return today - start in 0 until newGameDays
+    }
 }
 
 /** 자리 값(GAMES-HUB §1-1 · §1-2 · §1-3 · §1-8). 칸 폭은 시안 비율(390 → 128, 셋째 칸 약 73%)을 폭마다 지킨다. */
@@ -132,9 +158,11 @@ data class GamesHubTileFacts(
     val wins: Int = 0,
     val losses: Int = 0,
     val draws: Int = 0,
+    /** 〔B15〕 `since` 부터 14일 안([GamesHubCatalog.isNew]). */
+    val isNew: Boolean = false,
 )
 
-/** 칸 딱지(칸마다 하나만 — §3-1). '새 게임'(제안 7번)은 아직 정하지 않아 없다. */
+/** 칸 딱지(칸마다 하나만 — §3-1). */
 sealed interface GamesHubBadge {
     data object Locked : GamesHubBadge
     data object MyTurn : GamesHubBadge
@@ -143,6 +171,8 @@ sealed interface GamesHubBadge {
     data class Incoming(val count: Int) : GamesHubBadge
     data class Invites(val count: Int) : GamesHubBadge
     data object Outgoing : GamesHubBadge
+    /** 〔B15〕 '새 게임'(§3-1 7번 — 기록 딱지보다 앞). */
+    data object NewGame : GamesHubBadge
     data class TodayRank(val rank: Int?, val score: Int) : GamesHubBadge
     data class Record(val wins: Int, val losses: Int, val draws: Int) : GamesHubBadge
     data class Players(val players: String) : GamesHubBadge
@@ -157,6 +187,7 @@ sealed interface GamesHubBadge {
             is Incoming -> GamesHubText.incomingShort(count)
             is Invites -> GamesHubText.invitesShort(count)
             Outgoing -> GamesHubText.outgoingShort
+            NewGame -> GamesHubText.newGame
             is TodayRank -> GamesHubText.todayShort(rank, score)
             is Record -> GamesHubText.recordShort(wins, losses)
             is Players -> players
@@ -172,6 +203,7 @@ sealed interface GamesHubBadge {
             is Incoming -> GamesHubText.incomingSpoken(count)
             is Invites -> GamesHubText.invitesSpoken(count)
             Outgoing -> GamesHubText.outgoingSpoken
+            NewGame -> GamesHubText.newGame
             is TodayRank -> GamesHubText.todaySpoken(rank, score)
             is Record -> GamesHubText.recordSpoken(wins, losses, draws)
             is Players -> GamesHubText.playersSpoken(players)
@@ -190,7 +222,7 @@ data class GamesHubTileState(
     val opens: Boolean,
 ) {
     companion object {
-        /** §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 기록 → 없음. */
+        /** §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음. */
         fun resolve(entry: GamesHubEntry, f: GamesHubTileFacts): GamesHubTileState {
             if (f.blocked) return GamesHubTileState(GamesHubBadge.Locked, dimmed = true, opens = false)
             if (f.busyElsewhere && !f.mine) return GamesHubTileState(null, dimmed = true, opens = false)
@@ -200,6 +232,7 @@ data class GamesHubTileState(
                 f.incoming > 0 && entry.group != GamesHubGroup.solo ->
                     if (entry.group == GamesHubGroup.multi) GamesHubBadge.Invites(f.incoming) else GamesHubBadge.Incoming(f.incoming)
                 f.outgoing && entry.group == GamesHubGroup.duel -> GamesHubBadge.Outgoing
+                f.isNew -> GamesHubBadge.NewGame
                 else -> when (entry.group) {
                     GamesHubGroup.solo -> f.todayScore?.let { GamesHubBadge.TodayRank(f.todayRank, it) }
                     GamesHubGroup.duel -> if (f.wins + f.losses + f.draws > 0) GamesHubBadge.Record(f.wins, f.losses, f.draws) else null
@@ -209,10 +242,11 @@ data class GamesHubTileState(
             return GamesHubTileState(badge, dimmed = false, opens = true)
         }
 
-        /** 무리 안 차례(§2-4): 받은 신청 · 초대 딱지 칸이 맨 앞(그 칸들끼리는 목록 차례) · 나머지는 자리 그대로. */
+        /** 무리 안 차례(§2-4): 받은 신청 · 초대 딱지 칸이 맨 앞 → '새 게임' 딱지 칸(B15) → 나머지 자리 그대로. 각 무더기 안은 목록 차례. */
         fun <T> ordered(items: List<T>, state: (T) -> GamesHubTileState): List<T> {
             val (todo, rest) = items.partition { val b = state(it).badge; b is GamesHubBadge.Incoming || b is GamesHubBadge.Invites }
-            return todo + rest
+            val (fresh, others) = rest.partition { state(it).badge == GamesHubBadge.NewGame }
+            return todo + fresh + others
         }
     }
 }
@@ -231,6 +265,7 @@ object GamesHubText {
     const val tileHint: String = "열어요"
     const val bandHint: String = "판으로 가요"
     const val duelBadge: String = "1:1"
+    const val newGame: String = "새 게임"
 
     fun incomingShort(n: Int): String = "신청 $n"
     fun incomingSpoken(n: Int): String = "받은 신청 ${n}건"

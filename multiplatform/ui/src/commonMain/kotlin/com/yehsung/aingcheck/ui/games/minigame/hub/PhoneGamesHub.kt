@@ -128,13 +128,19 @@ object PhoneGamesHubTags {
  * 이 빌드에 서는 칸(목록 차례). 입구가 없는 칸 — 스토어 없음(떼어 내기 깃발 · 조립) · 서버 문 닫힘(1:1 언덕) · 폰 조립이 재료를 주지 않은
  * 박치기 축구 · 탱크(데스크톱 · Windows 창) — 은 서지 않고 머리 개수에서도 빠진다. 판돈 꺼짐이면 받은 신청 · 보낸 신청을 세지 않는다(§3-1 끝).
  * 박치기 축구 · 탱크는 옛 허브 카드와 같은 규칙: 다른 판이 흘러도 막지 않고, 그룹 잠금 까닭은 폰 조립이 준다([GamesHubBumpSoccer] · [GamesHubTank]).
+ * [today] = 서울 날 수([GamesHubCatalog.seoulDay]) — 주면 `since` 부터 14일 안인 칸에 '새 게임'(B15). null 이면 따지지 않는다.
  */
 fun phoneHubTiles(
     store: GamesStore,
     board: GamesHubBoardFacts,
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
-): List<PhoneHubTile> = GamesHubCatalog.entries.mapNotNull { phoneHubTile(store, board, it, bumpSoccer, tank) }
+    today: Int? = null,
+): List<PhoneHubTile> = GamesHubCatalog.entries.mapNotNull { e ->
+    phoneHubTile(store, board, e, bumpSoccer, tank)?.let { t ->
+        if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
+    }
+}
 
 private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesHubEntry, bumpSoccer: GamesHubBumpSoccer?, tank: GamesHubTank?): PhoneHubTile? {
     MiniGameKind.fromRawValue(e.id)?.let { kind ->
@@ -251,7 +257,7 @@ fun PhoneGamesHub(
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
     val colors = AingTheme.colors
-    val tiles = phoneHubTiles(store, facts, bumpSoccer, tank)
+    val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))
     val toast = rememberHubToast()
     Box(modifier.fillMaxSize().background(colors.background)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -290,7 +296,8 @@ fun PhoneGamesHubGroupScreen(
     tank: GamesHubTank? = null,
 ) {
     val colors = AingTheme.colors
-    val tiles = GamesHubTileState.ordered(phoneHubTiles(store, facts, bumpSoccer, tank).filter { it.entry.group == group }) { it.state }
+    val today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970)
+    val tiles = GamesHubTileState.ordered(phoneHubTiles(store, facts, bumpSoccer, tank, today).filter { it.entry.group == group }) { it.state }
     val toast = rememberHubToast()
     Box(modifier.fillMaxSize().background(colors.background)) {
         Column(Modifier.fillMaxSize()) {

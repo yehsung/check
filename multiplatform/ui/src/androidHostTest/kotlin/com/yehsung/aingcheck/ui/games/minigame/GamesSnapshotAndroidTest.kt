@@ -34,6 +34,7 @@ import com.yehsung.aingcheck.ui.components.PixelImage
 import com.yehsung.aingcheck.ui.components.SnapshotCompare
 import com.yehsung.aingcheck.ui.components.SnapshotPolicy
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubBoardFactsSnapshot
+import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubCatalog
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubGroup
 import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubScreen
 import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHub
@@ -88,8 +89,9 @@ class GamesSnapshotAndroidTest {
     }
 
     /** 새 디자인 게임 고르기(1단계). [chessIncoming] = 체스 받은 신청 1 — 칸 딱지 '신청 1' + 1:1 줄 맨 앞(대조 장면). [group] 이 있으면 무리 전체 격자. */
-    private fun phoneHubScene(dark: Boolean, chessIncoming: Boolean = false, group: GamesHubGroup? = null): @Composable () -> Unit {
+    private fun phoneHubScene(dark: Boolean, chessIncoming: Boolean = false, group: GamesHubGroup? = null, at: SwiftDate = now): @Composable () -> Unit {
         val store = store()
+        val now = at
         val facts = GamesHubBoardFactsSnapshot(gomokuRecord = GomokuRecord(12, 9, 1), chessRecord = ChessRecord(3, 2, 0), chessHasIncoming = chessIncoming)
         return {
             AingTheme(dark = dark) {
@@ -178,6 +180,16 @@ class GamesSnapshotAndroidTest {
     @Test fun phoneHubDark() = check("games/hub", "phone-hub-dark", phoneHubScene(dark = true), phoneHubScene(dark = true, chessIncoming = true))
 
     @Test fun phoneHubLight() = check("games/hub", "phone-hub-light", phoneHubScene(dark = false), phoneHubScene(dark = false, chessIncoming = true))
+
+    /** 〔B15〕 이번 판 새 게임 since 뒤 4일째(서울) — 새 게임 칸에 '새 게임' 딱지 · 무리 앞(할 일 칸 뒤). 기준선 = 같은 날 체스 받은 신청 1(한 군데). */
+    @Test fun phoneHubNewGameLight() = newGameDay().let { day ->
+        check("games/hub", "phone-hub-new-game-light", phoneHubScene(dark = false, at = day), phoneHubScene(dark = false, chessIncoming = true, at = day))
+    }
+
+    private fun newGameDay(): SwiftDate {
+        val start = GamesHubCatalog.dayNumber(GamesHubCatalog.entry("hill")!!.since!!)!!
+        return SwiftDate((start + 3) * 86_400.0 - 9 * 3600 + 12 * 3600) // 그날 서울 12:00
+    }
 
     @Test fun phoneHubDuelGridDark() = check(
         "games/hub", "phone-hub-duel-grid-dark",

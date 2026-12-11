@@ -81,6 +81,44 @@ import Testing
         #expect(Array(ordered.map(\.id).prefix(4)) == ["alkkagi", "reversi", "gomoku", "chess"])
     }
 
+    @Test("〔B15〕 '새 게임' 14일 — since 날 1일째 · 14일째까지 · 15일째 없음 · 기록보다 앞 · 할 일보다 뒤")
+    func newGameBadge() {
+        #expect(GamesHubCatalog.dayNumber("1970-01-01") == 0)
+        #expect(GamesHubCatalog.dayNumber("2026-12-11") == 20_798)
+        #expect(GamesHubCatalog.dayNumber("2026-13-01") == nil)
+        #expect(GamesHubCatalog.seoulDay(epochSeconds: 1_796_914_800) == GamesHubCatalog.dayNumber("2026-12-11"))
+        #expect(GamesHubCatalog.seoulDay(epochSeconds: 1_796_914_799) == GamesHubCatalog.dayNumber("2026-12-10"))
+        #expect(GamesHubCatalog.newGameDays == 14)
+        let fresh = GamesHubCatalog.entries.filter { $0.since != nil }
+        #expect(fresh.map(\.id) == ["hill", "tank", "yut", "tug", "hill.duel", "bump_soccer"])
+        #expect(Set(fresh.map(\.since)).count == 1)
+        let hill = GamesHubCatalog.entry("hill")!
+        let start = GamesHubCatalog.dayNumber(hill.since!)!
+        #expect(!GamesHubCatalog.isNew(hill, today: start - 1))
+        #expect(GamesHubCatalog.isNew(hill, today: start))
+        #expect(GamesHubCatalog.isNew(hill, today: start + 13))
+        #expect(!GamesHubCatalog.isNew(hill, today: start + 14))
+        #expect(!GamesHubCatalog.isNew(GamesHubCatalog.entry("gomoku")!, today: start))
+        #expect(GamesHubTileState.resolve(hill, GamesHubTileFacts(todayRank: 1, todayScore: 5, isNew: true)).badge == .newGame)
+        #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!, GamesHubTileFacts(wins: 2, isNew: true)).badge == .newGame)
+        #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("yut")!, GamesHubTileFacts(incoming: 1, isNew: true)).badge == .incoming(1))
+        #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!, GamesHubTileFacts(outgoing: true, isNew: true)).badge == .outgoing)
+        #expect(GamesHubTileState.resolve(hill, GamesHubTileFacts(blocked: true, isNew: true)).badge == .locked)
+        #expect(GamesHubBadge.newGame.short == "새 게임")
+        #expect(GamesHubBadge.newGame.spoken == "새 게임")
+        #expect(!GamesHubBadge.newGame.isTodo)
+        #expect(GamesHubText.tileSpoken(GamesHubCatalog.entry("tank")!, badge: .newGame) == "아잉 탱크, 새 게임")
+    }
+
+    @Test("〔B15〕 차례: 받은 신청 · 초대 칸 → '새 게임' 칸 → 나머지 자리 그대로")
+    func newGameAfterRequests() {
+        let duel = GamesHubCatalog.entries(in: .duel)
+        let facts: [String: GamesHubTileFacts] = ["reversi": .init(incoming: 1), "tug": .init(isNew: true), "yut": .init(isNew: true)]
+        let ordered = GamesHubTileState.ordered(duel) { GamesHubTileState.resolve($0, facts[$0.id] ?? .init()) }
+        #expect(Array(ordered.map(\.id).prefix(5)) == ["reversi", "yut", "tug", "gomoku", "chess"])
+        #expect(ordered.count == duel.count)
+    }
+
     @Test("글 — §4 표")
     func wording() {
         #expect(GamesHubBadge.incoming(3).spoken == "받은 신청 3건")

@@ -25,7 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.games.DuelGroupState
-import com.yehsung.aingcheck.core.stores.groups.GroupListText
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.stores.me.MeLinks
 import com.yehsung.aingcheck.core.stores.me.MeStore
 import com.yehsung.aingcheck.core.stores.me.settingsDidAppear
@@ -185,12 +185,10 @@ class RankingsGroupDesktopTest {
         assertTrue(group.leagueTitle.startsWith("그룹별 "), group.leagueTitle)
         onAllNodesWithText("팀 리그").assertCountEquals(0)
         onAllNodesWithText(RankingsText.myTeamChip, useUnmergedTree = true).assertCountEquals(0)
-        onNodeWithTag(RankingsTags.REPORT_PREFIX + "g-out", useUnmergedTree = true).assertExists()
-        onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "team-1", useUnmergedTree = true).assertCountEquals(0)
-        onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "team-2", useUnmergedTree = true).assertCountEquals(0)
-        // 줄은 한 문장으로 읽히므로 깃발은 화면 읽기의 사용자 지정 동작으로도 닿는다.
+        // 〔B11a〕 깃발은 없다(길게 누르기) — 신고는 바깥 그룹 줄 하나의 화면 읽기 사용자 동작 '신고하기'로도 닿는다. 내 그룹 줄에는 없다.
+        onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "g-out", useUnmergedTree = true).assertCountEquals(0)
         onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription) and
-            SemanticsMatcher("신고 동작") { node -> node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == GroupListText.reportName } == true })
+            SemanticsMatcher("신고 동작") { node -> node.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == BlockReportText.reportAction } == true })
             .assertCountEquals(1)
         // 메뉴에서 내 그룹 하나를 고르면 사람별 판이 선다. 근무 판 메뉴에는 '모든 그룹'이 없다(사람별은 한 그룹씩).
         onNodeWithTag(PhoneScopeTags.PILL).performClick()

@@ -12,7 +12,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -27,7 +34,6 @@ import com.yehsung.aingcheck.ui.components.kit.ScreenHeader
 import com.yehsung.aingcheck.ui.components.kit.SegmentedPicker
 import com.yehsung.aingcheck.ui.games.minigame.kit.GamesBoardScopeTags
 import com.yehsung.aingcheck.ui.screens.groups.groupReportFirstStep
-import com.yehsung.aingcheck.ui.screens.groups.groupReportFlagLabel
 import com.yehsung.aingcheck.ui.screens.settingscommon.InlineNotice
 import com.yehsung.aingcheck.ui.screens.settingscommon.NoticeKind
 import com.yehsung.aingcheck.ui.theme.AingDimens
@@ -47,7 +53,9 @@ internal fun PhoneRankingsBody(
     person: RankingsPersonDeps?,
     groupPhotos: Boolean,
 ) {
-    Column(modifier.fillMaxWidth().padding(bottom = AingDimens.space6)) {
+    // 〔B11a〕 길게 눌러 줄이 떠 있는 동안 뒤 순위 몸은 흐림 4(덮개 · 떠오른 줄 · 메뉴는 위 겹 창).
+    val lift = remember { mutableStateOf<LeagueLift?>(null) }
+    Column(modifier.fillMaxWidth().then(if (lift.value != null) Modifier.blur(4.dp) else Modifier).padding(bottom = AingDimens.space6)) {
         // 〔B11d〕 범위는 머리 오른쪽 알약 '전체 ▾' 메뉴 — 옛 [전체 │ 내 그룹] 세그먼트 · 그룹 칩 줄은 없다(문이 닫히면 알약도 없다).
         ScreenHeader(RankingsScreenText.tabTitle) { if (store.showsScopePicker) PhoneScopePill(store) }
         Column(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin)) {
@@ -63,7 +71,7 @@ internal fun PhoneRankingsBody(
                 when (store.board) {
                     RankingsBoard.league ->
                         if (store.showsPeople) PersonRankingSection(store, me, scope, person, groupPhotos = groupPhotos, phone = true)
-                        else PhoneLeagueSection(store, scope, groupPhotos)
+                        else PhoneLeagueSection(store, scope, groupPhotos, lift)
                     RankingsBoard.tokens -> PhoneTokenSection(store, me, scope)
                     RankingsBoard.minigame -> PhoneMiniGameSection(store, me, scope)
                 }
@@ -81,7 +89,7 @@ internal fun PhoneCaption(text: String, modifier: Modifier = Modifier) {
 // ---------------------------------------------------------------- 근무(그룹 리그)
 
 @Composable
-private fun PhoneLeagueSection(store: RankingsStore, scope: CoroutineScope, groupPhotos: Boolean) {
+private fun PhoneLeagueSection(store: RankingsStore, scope: CoroutineScope, groupPhotos: Boolean, lift: MutableState<LeagueLift?>) {
     val now = store.leagueNow
     val page = store.leagueDisplayPage
     val entries = page.entries
@@ -106,28 +114,52 @@ private fun PhoneLeagueSection(store: RankingsStore, scope: CoroutineScope, grou
         } else {
             if (state.hasFailed) InlineNotice(RankingsText.leagueFailedText(isPast), NoticeKind.Warning, Modifier.padding(bottom = 8.dp))
             InsetGroup {
-                entries.forEachIndexed { index, entry ->
-                    val targets = store.reportTargets(entry, groupPhotos)
-                    PhoneLeagueRow(
-                        rank = store.leagueDisplayRank(index, entry),
-                        entry = entry,
-                        isMyTeam = store.isMine(entry),
-                        privateOurs = store.isPrivateOurs(entry),
-                        showsDivider = phoneDivider(index, entries.lastIndex) { i -> store.isMine(entries[i]) } != null,
-                        now = now,
-                        groupWording = groupWording,
-                        groupPhoto = groupPhotos && groupWording,
-                        onReport = if (store.canReport(entry, groupPhotos)) ({ report.open(store, entry, groupReportFirstStep(targets)) }) else null,
-                        reportLabel = groupReportFlagLabel(targets),
-                    )
+                // 〔B11a〕 0.5초 길게 누르기(기본 문턱 대신 — 시안 · 아이폰과 같은 길이).
+                val base = LocalViewConfiguration.current
+                val slow = remember(base) { object : ViewConfiguration by base { override val longPressTimeoutMillis: Long get() = LONG_PRESS_MS } }
+                CompositionLocalProvider(LocalViewConfiguration provides slow) {
+                    entries.forEachIndexed { index, entry ->
+                        val rank = store.leagueDisplayRank(index, entry)
+                        val reportable = store.canReport(entry, groupPhotos)
+                        val firstStep = if (reportable) groupReportFirstStep(store.reportTargets(entry, groupPhotos)) else null
+                        PhoneLeagueRow(
+                            rank = rank,
+                            entry = entry,
+                            isMyTeam = store.isMine(entry),
+                            privateOurs = store.isPrivateOurs(entry),
+                            showsDivider = phoneDivider(index, entries.lastIndex) { i -> store.isMine(entries[i]) } != null,
+                            now = now,
+                            groupWording = groupWording,
+                            groupPhoto = groupPhotos && groupWording,
+                            onReport = if (reportable) ({ report.open(store, entry, firstStep) }) else null,
+                            onLift = if (reportable) ({ topLeft, size -> lift.value = LeagueLift(entry, rank, topLeft, size, firstStep) }) else null,
+                        )
+                    }
                 }
             }
         }
         // 지난 주를 볼 때만 한 줄(인원 기준 · 내 그룹이 없던 주) — 이번 주의 긴 설명은 없다(§1-3).
         RankingsText.leagueWeekNote(isPast, page.myTeamMissing, groupWording)?.let { PhoneCaption(it, Modifier.padding(top = 10.dp)) }
     }
+    lift.value?.let { lifted ->
+        PhoneLiftOverlay(
+            lifted,
+            onDismiss = { lift.value = null },
+            onReport = {
+                lift.value = null
+                report.open(store, lifted.entry, lifted.firstStep)
+            },
+        ) {
+            PhoneLeagueRow(
+                rank = lifted.rank, entry = lifted.entry, isMyTeam = false, privateOurs = store.isPrivateOurs(lifted.entry), showsDivider = false, now = now,
+                groupWording = groupWording, groupPhoto = groupPhotos && groupWording, onReport = null, lifted = true,
+            )
+        }
+    }
     LeagueReportSheetHost(report, store, scope)
 }
+
+private const val LONG_PRESS_MS = 500L
 
 // ---------------------------------------------------------------- AI 토큰
 

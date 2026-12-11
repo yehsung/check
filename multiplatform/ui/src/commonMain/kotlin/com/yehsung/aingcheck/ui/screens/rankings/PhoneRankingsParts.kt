@@ -5,6 +5,33 @@
 package com.yehsung.aingcheck.ui.screens.rankings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import kotlin.math.roundToInt
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -91,7 +118,14 @@ object PhoneRankingsTags {
     const val GAME_CHIPS = "rankings-game-chips"
     fun gameChip(kind: MiniGameKind): String = "rankings-game-chip:${kind.rawValue}"
     fun leagueRow(teamID: String): String = "rankings-league-row:$teamID"
+    /** 〔B11a〕 길게 눌러 뜬 겹: 덮개 · 떠오른 줄 · '신고하기' 메뉴 줄. */
+    const val LIFT_SCRIM = "rankings-lift-scrim"
+    const val LIFTED_ROW = "rankings-lift-row"
+    const val LIFT_REPORT = "rankings-lift-report"
 }
+
+/** 기준 그림이 이 그룹 줄을 길게 누른 장면을 그리게(시험만 — 앱은 null). */
+internal val LocalLeagueLiftAtStart = androidx.compose.runtime.staticCompositionLocalOf<String?> { null }
 
 internal object PhoneRankingsMetrics {
     /** 리그 줄 글자 시작 = 좌 16 + 숫자 16 + 12 + 표지 44 + 12 — 구분선이 여기서 시작한다. */
@@ -184,7 +218,9 @@ internal fun PhoneScoreValue(text: String, modifier: Modifier = Modifier) {
 /**
  * 리그 줄(§1-4): 최소 78 · 안쪽 위 13 좌우 16 아래 12 · [숫자][표지 44][본문 3줄] — ① 이름 16/500 + 꼬리표 ······ 값 17/500
  * ② 'n명 · ● n명 근무 중 · 목표 40시간' 13/500 ③ 막대 5 + '63%' 12/600. 내 그룹 줄 바탕 `mineHighlight` · 막대 · % = `accent`, 남 = `barOther` · `label3Text`.
- * 줄은 한 문장으로 읽힌다([RankingsText.leagueRowAccessibility]) — 신고는 화면 읽기의 사용자 동작([reportLabel]).
+ * 줄은 한 문장으로 읽힌다([RankingsText.leagueRowAccessibility]).
+ * 〔B11a〕 신고가 되는 줄([onLift] 있음)은 깃발 없이 0.5초 길게 누르면(가벼운 진동) 줄이 떠오르고 '신고하기' 메뉴가 뜬다 — 화면 읽기는 줄의
+ * 사용자 동작 '신고하기'([onReport] — 메뉴를 건너 신고 창으로 바로). [lifted] = 떠오른 겹의 복사본(바탕 · 구분선 · 꼬리표 없음).
  */
 @Composable
 internal fun PhoneLeagueRow(
@@ -197,17 +233,40 @@ internal fun PhoneLeagueRow(
     groupWording: Boolean,
     groupPhoto: Boolean,
     onReport: (() -> Unit)?,
-    reportLabel: String,
     modifier: Modifier = Modifier,
+    onLift: ((topLeftOnScreen: Offset, size: IntSize) -> Unit)? = null,
+    lifted: Boolean = false,
 ) {
     val c = AingTheme.colors
     val name = RankingsText.leagueName(entry)
+    val haptics = LocalHapticFeedback.current
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val liftAtStart = LocalLeagueLiftAtStart.current
+    val startLift = remember { booleanArrayOf(liftAtStart == entry.id) }
+    val press = if (onLift == null) Modifier else Modifier
+        .onGloballyPositioned { coords ->
+            place[0] = coords
+            if (startLift[0]) {
+                startLift[0] = false
+                onLift(coords.positionOnScreen(), coords.size)
+            }
+        }
+        .pointerInput(onLift) {
+            detectTapGestures(onLongPress = {
+                val coords = place[0]
+                if (coords != null && coords.isAttached) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLift(coords.positionOnScreen(), coords.size)
+                }
+            })
+        }
     Column(
-        modifier.fillMaxWidth().testTag(PhoneRankingsTags.leagueRow(entry.id))
-            .background(if (isMyTeam) c.mineHighlight else Color.Transparent)
+        modifier.fillMaxWidth().testTag(if (lifted) PhoneRankingsTags.LIFTED_ROW else PhoneRankingsTags.leagueRow(entry.id))
+            .background(if (isMyTeam && !lifted) c.mineHighlight else Color.Transparent)
+            .then(press)
             .clearAndSetSemantics {
                 contentDescription = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs, groupWording)
-                if (onReport != null) customActions = listOf(CustomAccessibilityAction(reportLabel) { onReport(); true })
+                if (onReport != null && !lifted) customActions = listOf(CustomAccessibilityAction(BlockReportText.reportAction) { onReport(); true })
             },
     ) {
         Row(
@@ -234,13 +293,6 @@ internal fun PhoneLeagueRow(
                     }
                     Spacer(Modifier.width(10.dp))
                     Text(RankingsText.leagueValue(entry), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
-                    if (onReport != null) {
-                        Box(
-                            Modifier.size(32.dp).clickable(role = Role.Button, onClick = onReport)
-                                .semantics { contentDescription = reportLabel }.testTag(RankingsTags.REPORT_PREFIX + entry.id),
-                            contentAlignment = Alignment.Center,
-                        ) { AingIcon(AppIcon.Flag, contentDescription = null, size = 16.dp, tint = c.label3) }
-                    }
                 }
                 PhoneLeagueSubtitle(entry, now)
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -253,7 +305,7 @@ internal fun PhoneLeagueRow(
                 }
             }
         }
-        if (showsDivider) Box(Modifier.padding(start = PhoneRankingsMetrics.leagueDivider).fillMaxWidth().height(AingDimens.hairline).background(c.separator))
+        if (showsDivider && !lifted) Box(Modifier.padding(start = PhoneRankingsMetrics.leagueDivider).fillMaxWidth().height(AingDimens.hairline).background(c.separator))
     }
 }
 
@@ -494,3 +546,72 @@ internal fun PhonePrizeLine(players: String?, modifier: Modifier = Modifier, spo
         )
     }
 }
+
+// ---------------------------------------------------------------- 〔B11a〕 길게 눌러 신고
+
+/** 떠오른 줄(화면 좌표 · 크기)과 그 줄의 신고 첫 걸음. */
+internal class LeagueLift(val entry: TeamLeaderboardEntry, val rank: Int, val topLeftOnScreen: Offset, val size: IntSize, val firstStep: String?)
+
+/** 겹 창을 앱 창 맨 위 왼쪽에 둔다(안에서 화면 좌표 차로 줄 자리를 맞춘다). */
+private object WindowOrigin : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset = IntOffset.Zero
+}
+
+/**
+ * 길게 누른 뒤 겹(§1-5): 화면 전체 덮개 `scrim`(뒤 순위 몸은 흐림 4 — 몸이 건다) · 그 줄만 1.03배 · `radius` 20 · `menuSurface` + 메뉴 그림자 ·
+ * 줄 바로 아래(사이 8) 왼쪽 28 에 메뉴 200 한 줄 '신고하기'(깃발 18 + 글 `danger`). 아래 자리가 모자라면 줄 위로. 밖을 누르거나 뒤로 가면 닫힌다.
+ */
+@Composable
+internal fun PhoneLiftOverlay(lift: LeagueLift, onDismiss: () -> Unit, onReport: () -> Unit, row: @Composable () -> Unit) {
+    val c = AingTheme.colors
+    Popup(popupPositionProvider = WindowOrigin, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        var origin by remember { mutableStateOf<Offset?>(null) }
+        val quiet = remember { MutableInteractionSource() }
+        Box(
+            Modifier.fillMaxSize().testTag(PhoneRankingsTags.LIFT_SCRIM)
+                .onGloballyPositioned { origin = it.positionOnScreen() }
+                .background(c.scrim)
+                .clickable(interactionSource = quiet, indication = null, onClickLabel = LIFT_CLOSE) { onDismiss() },
+        ) {
+            val o = origin ?: return@Box
+            val local = lift.topLeftOnScreen - o
+            val shape = RoundedCornerShape(20.dp)
+            Layout(
+                content = {
+                    Box(
+                        Modifier.graphicsLayer { scaleX = LIFT_SCALE; scaleY = LIFT_SCALE }
+                            .shadow(20.dp, shape, ambientColor = c.menuShadow, spotColor = c.menuShadow)
+                            .clip(shape).background(c.menuSurface, shape),
+                    ) { row() }
+                    PhoneMenuSurface(width = 200.dp) {
+                        Row(
+                            Modifier.fillMaxWidth().height(46.dp).clickable(role = Role.Button, onClick = onReport)
+                                .testTag(PhoneRankingsTags.LIFT_REPORT).padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            AingIcon(AppIcon.Flag, contentDescription = null, size = 18.dp, tint = c.danger)
+                            Text(BlockReportText.reportAction, style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = c.danger, maxLines = 1)
+                        }
+                    }
+                },
+            ) { measurables, constraints ->
+                val rowPlaceable = measurables[0].measure(Constraints.fixed(lift.size.width, lift.size.height))
+                val menu = measurables[1].measure(constraints.copy(minWidth = 0, minHeight = 0))
+                val grow = (lift.size.height * (LIFT_SCALE - 1f) / 2f).roundToInt()
+                val gap = 8.dp.roundToPx()
+                val rowX = local.x.roundToInt()
+                val rowY = local.y.roundToInt()
+                val below = rowY + lift.size.height + grow + gap
+                val menuY = if (below + menu.height <= constraints.maxHeight - gap) below else (rowY - grow - gap - menu.height).coerceAtLeast(0)
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    rowPlaceable.place(rowX, rowY)
+                    menu.place(28.dp.roundToPx(), menuY)
+                }
+            }
+        }
+    }
+}
+
+private const val LIFT_SCALE = 1.03f
+private const val LIFT_CLOSE = "닫기"

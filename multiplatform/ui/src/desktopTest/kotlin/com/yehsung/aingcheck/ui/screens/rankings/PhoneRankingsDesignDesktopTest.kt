@@ -11,6 +11,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import com.yehsung.aingcheck.ui.screens.groups.GroupReportTags
+import com.yehsung.aingcheck.core.rules.text.BlockReportText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -62,10 +70,10 @@ class PhoneRankingsDesignDesktopTest {
     private val art = RepoScreenArt(DesktopSnapshots.DENSITY) { DesktopSnapshots.repoImage(it) }
     private val meFace = RankingsMyFace("fox", CharacterMood.Working)
 
-    private fun scene(store: RankingsStore, dark: Boolean, menuOpen: Boolean = false): @Composable () -> Unit = {
+    private fun scene(store: RankingsStore, dark: Boolean, menuOpen: Boolean = false, liftAtStart: String? = null): @Composable () -> Unit = {
         ScreenScene(dark, art, Modifier.size(W.dp, H.dp)) { modifier ->
             val scope = rememberCoroutineScope()
-            CompositionLocalProvider(LocalScopeMenuOpenAtStart provides menuOpen) {
+            CompositionLocalProvider(LocalScopeMenuOpenAtStart provides menuOpen, LocalLeagueLiftAtStart provides liftAtStart) {
                 RankingsScreen(store, meFace, scope, onSelectBoard = { store.select(it) }, modifier = modifier, scrollable = false, isPhone = true, groupPhotos = true)
             }
         }
@@ -147,9 +155,11 @@ class PhoneRankingsDesignDesktopTest {
 
     private fun theme(dark: Boolean) = if (dark) "dark" else "light"
 
-    private fun check(name: String, dark: Boolean, menuOpen: Boolean = false, make: (topName: String?) -> RankingsStore) = W4cDesktopSnapshots.check(
-        "screens/rankings", "phone-rankings-$name-${theme(dark)}", W, H, scene(make(null), dark, menuOpen), scene(make("한밤라면"), dark, menuOpen),
-    )
+    private fun check(name: String, dark: Boolean, menuOpen: Boolean = false, liftAtStart: String? = null, make: (topName: String?) -> RankingsStore) =
+        W4cDesktopSnapshots.check(
+            "screens/rankings", "phone-rankings-$name-${theme(dark)}", W, H,
+            scene(make(null), dark, menuOpen, liftAtStart), scene(make("한밤라면"), dark, menuOpen, liftAtStart),
+        )
 
     // ---------------------------------------------------------------- ① 기준 그림(두 모드)
 
@@ -165,6 +175,10 @@ class PhoneRankingsDesignDesktopTest {
     /** 〔B11d〕 머리 알약을 누른 메뉴(시안 a-r2): '전체'(체크) → 구분선 + '내 그룹' 머리 → 내 그룹 둘. */
     @Test fun scopeMenuDark() = check("scope-menu", true, menuOpen = true) { store(RankingsBoard.league, topName = it) }
     @Test fun scopeMenuLight() = check("scope-menu", false, menuOpen = true) { store(RankingsBoard.league, topName = it) }
+
+    /** 〔B11a〕 1위 줄(바깥 그룹)을 길게 누른 겹(시안 a-r3): 덮개 + 흐림 · 떠오른 줄 · 아래 '신고하기' 메뉴. 기준선 = 떠오른 줄 이름만 다르다(뒤 판은 흐려 못 잰다). */
+    @Test fun liftDark() = check("lift", true, liftAtStart = "g-1") { store(RankingsBoard.league, topName = it) }
+    @Test fun liftLight() = check("lift", false, liftAtStart = "g-1") { store(RankingsBoard.league, topName = it) }
 
     // ---------------------------------------------------------------- ② 화면 뜻
 
@@ -233,6 +247,44 @@ class PhoneRankingsDesignDesktopTest {
         waitForIdle()
         assertEquals(MiniGameBoardScope.allTime, mini.miniGameScope)
         onAllNodesWithTag(PhoneRankingsTags.CHAMPION).assertCountEquals(0)
+    }
+
+    // 〔B11a〕 없으면: 깃발이 남거나, 길게 눌러도 아무것도 안 뜨거나, 내 그룹 줄도 떠오르거나, '신고하기'가 신고 창을 안 열거나, 밖을 눌러도 안 닫힌다.
+    @Test
+    fun longPressLiftsOnlyOtherGroupsAndOpensTheReport() = runComposeUiTest {
+        val league = store(RankingsBoard.league)
+        setContent { scene(league, dark = true)() }
+        onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "g-1", useUnmergedTree = true).assertCountEquals(0)
+        // 화면 읽기: 바깥 그룹 셋(g-1 · g-3 · g-5)에만 사용자 동작 '신고하기'.
+        onAllNodes(SemanticsMatcher("신고 동작") { n -> n.config.getOrNull(SemanticsActions.CustomActions)?.any { it.label == BlockReportText.reportAction } == true })
+            .assertCountEquals(3)
+        // 내 그룹 줄은 길게 눌러도 그대로.
+        onNodeWithTag(PhoneRankingsTags.leagueRow("team-1")).performTouchInput { longClick(durationMillis = 800) }
+        waitForIdle()
+        onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
+        // 짧게 누르면(0.3초) 아무것도 — 0.5초 문턱.
+        onNodeWithTag(PhoneRankingsTags.leagueRow("g-3")).performTouchInput {
+            down(center)
+            advanceEventTime(300)
+            up()
+        }
+        waitForIdle()
+        onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
+        // 바깥 그룹 줄: 덮개 · 떠오른 줄 · 메뉴. 밖(덮개)을 누르면 닫힌다.
+        onNodeWithTag(PhoneRankingsTags.leagueRow("g-3")).performTouchInput { longClick(durationMillis = 800) }
+        waitForIdle()
+        onNodeWithTag(PhoneRankingsTags.LIFT_SCRIM).assertExists()
+        onNodeWithTag(PhoneRankingsTags.LIFTED_ROW, useUnmergedTree = true).assertExists()
+        onNodeWithTag(PhoneRankingsTags.LIFT_SCRIM).performTouchInput { click(Offset(10f, 10f)) }
+        waitForIdle()
+        onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
+        // 다시 길게 눌러 '신고하기' → 겹이 닫히고 지금 신고 창(이름 하나면 이름 신고 창 바로).
+        onNodeWithTag(PhoneRankingsTags.leagueRow("g-3")).performTouchInput { longClick(durationMillis = 800) }
+        waitForIdle()
+        onNodeWithTag(PhoneRankingsTags.LIFT_REPORT).performClick()
+        waitForIdle()
+        onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
+        onNodeWithTag(GroupReportTags.SHEET, useUnmergedTree = true).assertExists()
     }
 
     // 〔B11d〕 없으면: 토큰 판 메뉴에 '모든 그룹'이 빠지거나, 그룹을 골라도 지금 탭과 같은 고른 그룹이 안 바뀌거나, '전체'로 못 돌아간다.

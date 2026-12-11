@@ -25,7 +25,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ import com.yehsung.aingcheck.ui.components.CharacterMood
 import com.yehsung.aingcheck.ui.components.DesktopSnapshots
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsMyFace
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsScreen
+import com.yehsung.aingcheck.ui.screens.rankings.PhoneRankingsTags
 import com.yehsung.aingcheck.ui.screens.rankings.RankingsTags
 import com.yehsung.aingcheck.ui.screens.session.kit.AvatarPhotoLoader
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalScreenArt as LocalKitScreenArt
@@ -283,15 +286,20 @@ class GroupPhotoDesktopTest {
                     onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).fetchSemanticsNodes().size
                 if (phone) {
                     assertTrue(faces >= 2, "폰: 리그 줄 표지(둥근 네모) — $faces")
-                    onNodeWithTag(RankingsTags.REPORT_PREFIX + "g-hidden", useUnmergedTree = true).assertExists()
-                    onNodeWithContentDescription(GroupPhotoText.reportFlagPhoto, useUnmergedTree = true).assertExists()
-                    onNodeWithTag(RankingsTags.REPORT_PREFIX + "g-hidden", useUnmergedTree = true).performClick()
+                    // 〔B11a〕 깃발 대신 줄을 길게 누른다 → 떠오른 줄 · '신고하기' 메뉴 → 이름 가린 그룹은 사진 신고 창으로 바로.
+                    onNodeWithTag(PhoneRankingsTags.leagueRow("g-hidden")).performTouchInput { longClick(durationMillis = 800) }
                     waitForIdle()
+                    onNodeWithTag(PhoneRankingsTags.LIFT_REPORT).performClick()
+                    waitForIdle()
+                    onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
                     onAllNodesWithTag(GroupReportTags.TARGET_SHEET).assertCountEquals(0)
                     onAllNodesWithText(GroupPhotoText.reportPhotoTitle).assertCountEquals(1)
                 } else {
                     assertEquals(0, faces, "Windows(기본): 리그 얼굴은 원 그대로")
-                    onAllNodesWithTag(RankingsTags.REPORT_PREFIX + "g-hidden", useUnmergedTree = true).assertCountEquals(0)
+                    // 사진 신고 길이 꺼졌으면 이름 가린 그룹은 신고할 것이 없다 — 길게 눌러도 아무것도 뜨지 않는다.
+                    onNodeWithTag(PhoneRankingsTags.leagueRow("g-hidden")).performTouchInput { longClick(durationMillis = 800) }
+                    waitForIdle()
+                    onAllNodesWithTag(PhoneRankingsTags.LIFT_SCRIM).assertCountEquals(0)
                 }
             }
         }

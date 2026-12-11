@@ -32,6 +32,7 @@ struct MeTab: View {
                     case .missions: MeMissionsView(store: store)
                     // 〔1.0.24 · A02〕 루비 내역 — 상점에서 쌓는 읽기 화면(잔디 상세와 같은 까닭으로 push).
                     case .rubyLedger: MeRubyLedgerView(store: store)
+                    case .signedInDevices: MeSignedInDevicesView(store: store)
                     }
                     }
                     .pushedBarFollowsAppScheme()

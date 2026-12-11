@@ -109,6 +109,14 @@ struct MeSettingsView: View {
             showsAccountDeletion = true
         }
         .task {
+            // 데모 캡처(`-AingCheckDemoSettingsPush devices`): 기기 목록을 받은 뒤 '로그인한 기기' 화면을 쌓는다.
+            let args = ProcessInfo.processInfo.arguments
+            guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoSettingsPush"),
+                  args.indices.contains(index + 1), args[index + 1] == "devices" else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            store.context.router.push(MeDestination.signedInDevices, on: .me)
+        }
+        .task {
             // 데모 캡처(`-AingCheckDemoConfirm signout`): 로그아웃 확인 시트(§10 · C20)를 연다. 출시 빌드엔 없다.
             let args = ProcessInfo.processInfo.arguments
             guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoConfirm"),
@@ -546,6 +554,35 @@ struct MeSettingsView: View {
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
+                    }
+                }
+                // 〔1.0.25 · A45〕 '로그인한 기기 · N대 ›' — 목록을 한 번이라도 받은 뒤에만(이메일 아래 · 로그아웃 위 — 안드로이드와 같은 자리).
+                if let count = store.signedInDevicesCountText {
+                    GroupRow(divider: .inset(MobileTheme.cardPadding), padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                        Button {
+                            store.context.router.push(MeDestination.signedInDevices, on: .me)
+                        } label: {
+                            HStack(spacing: MobileTheme.space3) {
+                                Text(SignedInDeviceText.menuTitle)
+                                    .font(MobileTheme.type16)
+                                    .foregroundStyle(MobileTheme.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: MobileTheme.space2)
+                                Text(count)
+                                    .font(MobileTheme.type15)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(MobileTheme.label3)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
                     }
                 }
                 // 〔새 디자인 §7〕 로그아웃 = 빨간 글 줄(옛 빨강 캡슐). 누르면 같은 확인 시트 · 도는 동안 '로그아웃 중' + 도는 표시.

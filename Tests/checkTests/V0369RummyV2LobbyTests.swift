@@ -13,6 +13,7 @@ import Testing
 //  · 소스 계약: 종료 훅이 근무 가드 **앞에서** 이탈을 띄우고 두 길 다 기다린다 · 로그아웃 버튼 · 창 닫기 문 · 받침대 저장 · 깨어남 하트비트.
 //  · 렌더(ImageRenderer scale 2): 로비(사람 많음·초대·공개 방) · 받을 것 없음 · 업데이트 필요 펼침 · 방(방장·손님) · 결과 · 최종 판 ·
 //    창 닫기 확인 · 반응 말풍선. `RUMMY_STILLS_DIR` 이 있으면 PNG 를 거기 남긴다(사람이 연다). 단언은 언제나 한 값만 바꾼 기준선과 견준다.
+//    0.4.7: 로비 · 방은 대기창(820×600 두 칸 — `V0407RummyLobbyRenderTests` 가 시안 꼴을 잰다), 결과 · 판은 1240×700 그대로.
 
 // MARK: - 픽스처
 
@@ -204,23 +205,26 @@ private func lxYellowBoxes(_ bitmap: NSBitmapImageRep) -> Int {
 }
 
 private typealias L = RummyWindowLayout
-private let lxAccent = (84, 171, 255)
-private let lxWorking = (89, 224, 161)
+private var lxAccent: (Int, Int, Int) { lxLobbyAccent }
 private let lxDanger = (255, 115, 117)
 private let lxWhite = (255, 255, 255)
 
 private var lxBodyOrigin: CGPoint { CGPoint(x: L.contentPadding, y: L.contentPadding + L.headerHeight + L.headerSpacing) }
 private func lxInBody(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: lxBodyOrigin.x, dy: lxBodyOrigin.y) }
-private func lxTableRect(hasJoinables: Bool) -> CGRect {
-    lxInBody(CGRect(x: L.lobbyListWidth + L.columnSpacing, y: 0, width: L.lobbySideWidth,
-                    height: L.tableCardHeight(hasJoinables: hasJoinables)))
+
+/// 대기창 두 칸(0.4.7 — 공용 틀 값에서만 나온다).
+private var lxLeftColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
-private var lxJoinBand: CGRect {
-    lxInBody(CGRect(x: L.lobbyListWidth + L.columnSpacing, y: L.tableCardHeight(hasJoinables: true) + L.sideSpacing,
-                    width: L.lobbySideWidth, height: L.joinCardHeight))
+private var lxRightColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
-private var lxPeopleRect: CGRect {
-    lxInBody(CGRect(x: 0, y: L.lobbyTabHeight + 10, width: L.lobbyListWidth, height: L.bodyHeight - L.lobbyTabHeight - 10))
+/// 강조색(지금 `CheckTheme.accent`) 0~255.
+private var lxLobbyAccent: (Int, Int, Int) {
+    let c = NSColor(CheckTheme.accent).usingColorSpace(.sRGB) ?? .systemBlue
+    return (Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
 }
 
 // MARK: - 판단 표
@@ -298,29 +302,37 @@ struct V0369RummyV2LobbyTests {
         #expect(RummyResultView.rematchInvitees(match) == [lxID(2), lxID(3)].compactMap(UUID.init(uuidString:)))
     }
 
-    @Test("받을 것 한 목록 — 초대 먼저 · 같은 방 한 번 · 지금 앉은 방은 뺀다")
+    @Test("받을 것 — 받은 초대(왼쪽 칸) · 열린 공개 탁자(오른쪽 칸): 같은 탁자 한 번 · 지금 앉은 탁자는 뺀다")
     func joinablesMergeInvitesAndPublicRooms() throws {
+        // 0.4.7: 옛 '받은 초대 + 공개 방' 한 줄 카드가 두 칸으로 갈렸다(받은 초대 = 왼쪽 ② · 열린 탁자 = 오른쪽 ⑤). 거르기는 그대로.
         let lobby = try lxLobby(invites: [lxInvite], publicRooms: [lxPublic, lxInvite])
         let scene = RummyScene(phase: .lobby, availability: .available, lobby: lobby, match: nil, editor: nil,
                                isMyTurn: false, otherDraft: nil, notice: nil, isWorking: false, ranking: nil,
                                myUserID: UUID(uuidString: uMe), fixedNow: lxNow, isPreview: true)
-        let list = RummyLobbyView.joinables(scene)
-        #expect(list.map(\.id.uuidString).map { $0.lowercased() } == [roomB, roomC])
-        #expect(list.map(\.isInvite) == [true, false])
+        #expect(scene.lobbyInvites.map(\.id.uuidString).map { $0.lowercased() } == [roomB])
+        #expect(scene.lobbyPublicRooms.map(\.id.uuidString).map { $0.lowercased() } == [roomC], "받은 초대가 공개 탁자에도 섰다")
+        // 지금 앉은 탁자는 둘 다에서 빠진다.
+        let seated = try lxLobby(room: lxInvite, invites: [lxInvite], publicRooms: [lxInvite, lxPublic])
+        var mine = scene
+        mine.lobby = seated
+        #expect(mine.lobbyInvites.isEmpty && mine.lobbyPublicRooms.map(\.id.uuidString).map { $0.lowercased() } == [roomC])
     }
 
-    @Test("탁자 의자 — 나는 아래 · 앉은 사람은 내 다음 자리부터 시계 방향 · 초대 중은 그 뒤(흐리게) · 나머지 빈 의자")
+    @Test("탁자 사람 자리 — 방장 먼저 · 앉은 사람은 자리 번호 차례 · 부른 사람은 그 뒤(흐리게 · 반응 앵커 없음) · 나머지 빈 자리")
     func tableSeating() throws {
+        // 0.4.7: 타원 탁자 둘레 의자 넷(나는 아래 · 시계 방향) → 내 탁자 자리 줄(마작 · 윷과 같은 꼴 — 인계 §5.4). 뜻(누가 어느 자리 ·
+        // 부른 사람은 흐리게 · 빈 자리를 채운다 · 앉은 사람만 반응 앵커)은 그대로 잰다.
         let room = try lxDecode(RummyRoom.self, lxRoom(roomA, host: lxID(2), seats: [
             (lxID(2), "joined", 0), (uMe, "joined", 2), (lxID(3), "joined", 3), (lxID(4), "invited", nil),
         ]))
-        let chairs = RummyTableSeating.chairs(room: room, me: lxMe, myUserID: UUID(uuidString: uMe))
-        #expect(chairs.map(\.name) == ["영식", "준호", "민수", "서연"], "\(chairs.map(\.name))")
-        #expect(chairs[0].isMe && chairs[0].seatNo == 2)
-        #expect(chairs[2].isHost && chairs[2].tag == RummyText.hostTag)
-        #expect(chairs[3].dimmed && chairs[3].seatNo == nil, "초대 중 자리에 반응 앵커가 붙는다")
-        let empty = RummyTableSeating.chairs(room: nil, me: lxMe, myUserID: UUID(uuidString: uMe))
-        #expect(empty.map(\.kind) == [.person, .empty, .empty, .empty])
+        let lines = RummyRoomSeats.lines(room: room, myUserID: UUID(uuidString: uMe))
+        #expect(lines.map { $0.seat?.displayName } == ["민수", "영식", "준호", "서연"], "\(lines.map { $0.seat?.displayName })")
+        #expect(lines.map(\.state) == [.host, .joined, .joined, .invited])
+        #expect(lines[1].isMe && lines[1].seat?.seatNo == 2)
+        #expect(RummyRoomSeats.badge(lines[0].state) == RummyText.hostTag)
+        #expect(lines[3].seat?.seatNo == nil, "초대 중 자리에 반응 앵커가 붙는다")
+        let alone = try lxDecode(RummyRoom.self, lxRoom(roomA, host: uMe, seats: [(uMe, "joined", 0)]))
+        #expect(RummyRoomSeats.lines(room: alone, myUserID: UUID(uuidString: uMe)).map(\.state) == [.host, .empty, .empty, .empty])
     }
 
     @Test("방위 — 둘이면 마주 봄 · 셋이면 왼·오른 · 넷이면 왼·위·오른(내 다음 자리부터)")
@@ -401,8 +413,9 @@ struct V0369RummyV2LobbyTests {
 
     // MARK: 렌더
 
-    @Test("로비 — 사람 많음: 초대 가능 위 · 바쁨 흐리게 · 업데이트 필요 접힘 · 방 없이도 [초대] · 받은 초대+공개 방 한 줄 · 기준선 = 받을 것 없음")
+    @Test("로비 — 사람 많음: 부를 수 있는 사람 위 · 바쁨 뒤 · 업데이트 필요 접힘 · 방 없이도 [초대] · 받은 초대(왼쪽) · 공개 탁자(오른쪽) · 기준선 = 받을 것 없음")
     func lobbyRenders() throws {
+        // 0.4.7 대기창(820×600 두 칸): 받은 초대는 왼쪽 칸 그림 띠 아래, 공개 탁자는 오른쪽 칸 '열린 탁자'. 옛 탁자 펠트 그림은 없다.
         let store = RummyStore()
         store.selectedStake = 5
         let busy = try lxRender(store: store, lobby: try lxLobby(invites: [lxInvite], publicRooms: [lxPublic]), name: "lobby")
@@ -412,45 +425,43 @@ struct V0369RummyV2LobbyTests {
         let folded = try lxRender(store: store, lobby: try lxLobby(users: few))
         let opened = try lxRender(store: store, lobby: try lxLobby(users: few), overlay: .outdatedExpanded,
                                   name: "lobby-outdated-open")
+        #expect(busy.pixelsWide == 1640 && busy.pixelsHigh == 1200, "로비가 대기창 820×600 이 아니다")
         #expect(lxYellowBoxes(busy) == 0 && lxYellowBoxes(quiet) == 0 && lxYellowBoxes(opened) == 0)
-        // 받은 초대 [참가] 초록 · 공개 방 카드가 한 줄에 선다(없으면 한 줄 안내만).
-        let joinBusy = lxCount(busy, near: lxWorking, tolerance: 24, in: lxJoinBand)
-        let joinQuiet = lxCount(quiet, near: lxWorking, tolerance: 24, in: lxJoinBand)
-        #expect(joinBusy > joinQuiet + 500, "받은 초대 [참가] 초록이 없다(\(joinQuiet) → \(joinBusy))")
-        // 탁자 펠트는 둘 다 · 받을 것이 없으면 탁자 카드가 커진다(빈 카드 대신).
-        #expect(lxFeltCount(busy, in: lxTableRect(hasJoinables: true)) > 40_000, "탁자 펠트가 없다")
-        #expect(lxFeltCount(busy, in: lxPeopleRect) < 2_000, "사람 칸에 펠트 색이 번졌다(측정이 무채색 배경을 센다)")
-        #expect(lxDiff(busy, quiet, in: lxJoinBand) > 0.05)
-        // 방이 없어도 사람 행 [초대](파랑)가 산다 — 초대 가능한 사람 줄에.
-        let inviteColumn = CGRect(x: lxPeopleRect.maxX - 110, y: lxPeopleRect.minY + 20, width: 100, height: 240)
-        #expect(lxCount(quiet, near: lxAccent, tolerance: 24, in: inviteColumn) > 600, "방 없는 로비에 [초대] 가 없다")
-        // 업데이트 필요 접힘 → 펼치면 사람 칸이 바뀐다.
-        #expect(lxDiff(folded, opened, in: lxPeopleRect) > 0.01, "업데이트 필요 사람을 펼쳐도 그대로다")
-        // 긴 목록이 '업데이트 필요' 접힌 줄을 칸 밖으로 밀지 않는다(그 줄의 노랑 글자가 사람 칸 바닥에 있다).
-        let foldBand = CGRect(x: lxPeopleRect.minX, y: lxPeopleRect.maxY - 60, width: lxPeopleRect.width, height: 60)
-        #expect(lxCount(busy, near: (255, 184, 84), tolerance: 30, in: foldBand) > 150, "'업데이트 필요' 줄이 칸 밖으로 밀렸다")
+        // 받은 초대 [참가](강조 채움) — 왼쪽 칸 그림 띠 아래에 선다(없으면 띠뿐).
+        let belowBand = CGRect(x: lxLeftColumn.minX, y: lxLeftColumn.minY + DuelLobbyLayout.columnTop + DuelLobbyLayout.bandHeight,
+                               width: lxLeftColumn.width, height: 200)
+        let joinBusy = lxCount(busy, near: lxLobbyAccent, tolerance: 20, in: belowBand)
+        let joinQuiet = lxCount(quiet, near: lxLobbyAccent, tolerance: 20, in: belowBand)
+        #expect(joinBusy > joinQuiet + 500, "받은 초대 [참가] 가 없다(\(joinQuiet) → \(joinBusy))")
+        // 공개 탁자 줄이 오른쪽 칸 위에 선다(없으면 빈 글 한 줄).
+        let tables = CGRect(x: lxRightColumn.minX, y: lxRightColumn.minY, width: lxRightColumn.width, height: 110)
+        #expect(lxDiff(busy, quiet, in: tables) > 0.05, "공개 탁자 줄이 안 보인다")
+        // 방이 없어도 사람 줄 [초대](강조 틴트)가 산다 — 오른쪽 칸 부를 사람 줄 오른쪽 끝.
+        let inviteColumn = CGRect(x: lxRightColumn.maxX - 90, y: lxRightColumn.minY + 110, width: 90, height: 380)
+        #expect(lxCount(quiet, near: lxLobbyAccent, tolerance: 24, in: inviteColumn) > 300, "방 없는 로비에 [초대] 가 없다")
+        // 업데이트 필요 접힘 → 펼치면 부를 사람 칸이 바뀐다.
+        #expect(lxDiff(folded, opened, in: lxRightColumn) > 0.01, "업데이트 필요 사람을 펼쳐도 그대로다")
     }
 
-    @Test("방 — 방장: 탁자 둘레 의자 · 상금 · [N명으로 시작] 초록 · 기준선 = 같은 방의 손님(시작 없음)")
+    @Test("방 — 방장: 탁자 사람 자리 줄 · 판돈 카드 · [N명으로 시작] 강조 · 기준선 = 같은 방의 손님(시작 없음)")
     func roomRenders() throws {
         let hostSeats: [(String, String, Int?)] = [(uMe, "joined", 0), (lxID(2), "joined", 1), (lxID(3), "invited", nil)]
         let host = try lxRender(lobby: try lxLobby(room: lxRoom(roomA, host: uMe, seats: hostSeats)), name: "room-host")
         let guestSeats: [(String, String, Int?)] = [(lxID(2), "joined", 0), (uMe, "joined", 1), (lxID(3), "invited", nil)]
         let guest = try lxRender(lobby: try lxLobby(room: lxRoom(roomA, host: lxID(2), seats: guestSeats)), name: "room-guest")
         #expect(lxYellowBoxes(host) == 0 && lxYellowBoxes(guest) == 0)
-        let table = lxTableRect(hasJoinables: false)
-        let startBand = CGRect(x: table.maxX - 250, y: table.maxY - 60, width: 250, height: 60)
-        let startHost = lxCount(host, near: lxWorking, tolerance: 24, in: startBand)
-        let startGuest = lxCount(guest, near: lxWorking, tolerance: 24, in: startBand)
-        #expect(startHost > startGuest + 1500, "방장의 [시작] 초록이 없다(방장 \(startHost) · 손님 \(startGuest))")
-        // 반응 말풍선: 방 의자 앵커 위에 흰 말풍선(기준선 = 같은 방 말풍선 없음).
+        // [N명으로 시작] 은 왼쪽 칸 아래 단추 줄 오른쪽(손님은 [나가기] 하나 — 강조 없음).
+        let startHost = lxCount(host, near: lxLobbyAccent, tolerance: 20, in: lxLeftColumn)
+        let startGuest = lxCount(guest, near: lxLobbyAccent, tolerance: 20, in: lxLeftColumn)
+        #expect(startHost > startGuest + 1500, "방장의 [시작] 이 없다(방장 \(startHost) · 손님 \(startGuest))")
+        // 반응 말풍선: 탁자 사람 줄 앵커 옆에 흰 말풍선(기준선 = 같은 방 말풍선 없음).
         let bubbles = [RummyReactionBubble(id: 1, seatNo: 1, sticker: .heart, isMine: false, receivedAt: lxNow.addingTimeInterval(-0.6)),
                        RummyReactionBubble(id: 2, seatNo: 0, sticker: .joy, isMine: true, receivedAt: lxNow.addingTimeInterval(-1))]
         let reacted = try lxRender(lobby: try lxLobby(room: lxRoom(roomA, host: uMe, seats: hostSeats)), reactions: bubbles,
                                    name: "room-reactions")
-        let white = lxCount(reacted, near: lxWhite, tolerance: 6, in: table)
-        let plainWhite = lxCount(host, near: lxWhite, tolerance: 6, in: table)
-        #expect(white > plainWhite + 3000, "반응 말풍선이 의자 위에 안 섰다(\(plainWhite) → \(white))")
+        let white = lxCount(reacted, near: lxWhite, tolerance: 6, in: lxLeftColumn)
+        let plainWhite = lxCount(host, near: lxWhite, tolerance: 6, in: lxLeftColumn)
+        #expect(white > plainWhite + 3000, "반응 말풍선이 탁자 사람 줄에 안 섰다(\(plainWhite) → \(white))")
     }
 
     @Test("결과 — [한 판 더] 파랑 · [최종 판] 은 배치 그대로 펠트 위 묶음 · 창 닫기 확인 덮개 · 기준선 = 등수 줄")

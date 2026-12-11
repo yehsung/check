@@ -485,7 +485,9 @@ private func avFetches(_ host: String) -> Int {
         // `tetrisLobbyFace` 한 곳이 그 사람 id · 사진 · 착용값을 넘긴다(아래 `userID:` 검사는 공용 얼굴의 한 자리가 받는다).
         // 아잉 마작 대기창이 로비 얼굴 세 자리(사람 줄 · 순위 행 · 초대/공개 방 방장)를 공용 얼굴로 옮겼다 — 65 − 3 = 62
         // (`mahjongLobbyFace` · `mahjongMyFace` 한 곳 — V0407MahjongLobbyRenderTests 가 자리마다 되묻는다).
-        #expect(avatars.count == 62, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 아잉 큐브 대기창이 로비 얼굴 다섯 자리(사람 줄 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람)를 공용 얼굴로
+        // 옮겼다 — 62 − 5 = 57(`rummyLobbyFace` · `rummyMyFace` 한 곳 — V0407RummyLobbyRenderTests 가 자리마다 되묻는다).
+        #expect(avatars.count == 57, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
@@ -563,29 +565,30 @@ private func avFetches(_ host: String) -> Int {
         // 순위 행 — 6 만 올리면 순위 행이 착용 캐릭터를 버리고 이니셜만 그려도 초록이라 필터로 되묻는다.
         #expect(gomoku.filter { $0.text.contains("userID: entry.user.id") && $0.text.contains("characterHint: entry.user.characterID") }.count == 1)
 
-        // 아잉 큐브 여섯 자리: 사람 행 · 순위 행 · 탁자 의자 · 초대/공개 방 카드 방장 · 그 카드의 앉은 사람 · 결과 줄.
-        // (판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`.)
-        // 38 만 올리면 한 자리가 남의 id 나 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.
+        // 아잉 큐브: 결과 줄 한 자리(판 자리는 0.4.4 얼굴 규칙으로 무대 부품 — `FaceRuleStageTests`). 0.4.7 대기창의 다섯 자리(사람 줄 ·
+        // 순위 행 · 탁자 자리 줄(옛 의자) · 받은 초대/공개 탁자 방장 · 앉은 사람)는 공용 얼굴(`DuelLobbyFace`)로 옮겼다 — 아래에서 그 배선을
+        // 자리마다 되묻는다(한 자리가 남의 id 나 착용값 없이 그려도 초록이 되지 않게).
         let rummy = avatars.filter { $0.file.hasPrefix("Rummy") }
-        #expect(rummy.count == 6, "\(rummy.map(\.text))")
+        #expect(rummy.count == 1, "\(rummy.map(\.text))")
         for call in rummy {
             #expect(call.text.contains("characterHint:"), "아잉 큐브 \(call.text) 가 행의 착용값을 버린다")
         }
-        let rummyIDs: [(String, String, String)] = [
-            ("RummyPanelLobby.swift", "userID: user.id.uuidString.lowercased()", "characterHint: user.character"),
-            ("RummyPanelLobby.swift", "userID: row.id.uuidString.lowercased()", "characterHint: row.character"),
-            ("RummyPanelLobby.swift", "userID: chair.userID?.uuidString.lowercased()", "characterHint: chair.character"),
-            ("RummyPanelLobby.swift", "userID: room.host?.id.uuidString.lowercased()", "characterHint: room.host?.character"),
-            ("RummyPanelLobby.swift", "userID: seat.userId.uuidString.lowercased()", "characterHint: seat.character"),
-            ("RummyPanelResult.swift", "userID: seat.userId.uuidString.lowercased()", "characterHint: seat.character"),
-        ]
-        for (file, id, hint) in rummyIDs {
-            #expect(rummy.contains { $0.file == file && $0.text.contains(id) && $0.text.contains(hint) }, "\(file) 에 \(id) · \(hint) 짝이 없다")
-        }
-        // 탁자 의자의 id 는 그 자리 사람의 것이다(나 = 세션 id, 남 = 자리 user_id) — 엉뚱한 칸을 넘기면 남의 캐릭터가 선다.
+        #expect(rummy.contains { $0.file == "RummyPanelResult.swift" && $0.text.contains("userID: seat.userId.uuidString.lowercased()")
+                                 && $0.text.contains("characterHint: seat.character") }, "RummyPanelResult.swift 에 id · 착용값 짝이 없다")
         let lobbyCode = try #require(try V0325TooltipTests.strippedSources()["RummyPanelLobby.swift"])
-        #expect(lobbyCode.contains("RummyTableChair(kind: .person, userID: myUserID, name: me.name,"))
-        #expect(lobbyCode.contains("return RummyTableChair(kind: .person, userID: seat.userId, name: seat.displayName ?? \"?\","))
+        let rummyFaces: [(String, String)] = [
+            ("userID: user.id.uuidString.lowercased(),", "characterHint: user.character,"),
+            ("userID: row.id.uuidString.lowercased(),", "characterHint: row.character)"),
+            ("userID: host?.id.uuidString.lowercased(),", "characterHint: host?.character)"),
+            ("userID: seat.userId.uuidString.lowercased(),", "characterHint: seat.character)"),
+        ]
+        for (id, hint) in rummyFaces {
+            #expect(lobbyCode.contains(id) && lobbyCode.contains(hint), "아잉 큐브 대기창 얼굴에 \(id) · \(hint) 짝이 없다")
+        }
+        // 탁자 자리 줄의 id 는 그 자리 사람의 것이다(나 = 세션 id, 남 = 자리 user_id) — 엉뚱한 칸을 넘기면 남의 캐릭터가 선다.
+        let roomCode = try #require(try V0325TooltipTests.strippedSources()["RummyPanelRoom.swift"])
+        #expect(roomCode.contains("rummyMyFace(me, userID: scene.myUserID, server: line.seat)"))
+        #expect(roomCode.contains("rummyLobbyFace(seat: seat)"))
 
         // 아잉 뒤집기 다섯 자리: 로비 상대 줄 · 순위 행 · 지금 대결 중(두 사람) · 받은 신청 카드. 44 만 올리면 한 자리가 남의 id 나
         // 착용값 없이 그려도 초록이라, 자리마다 **그 사람의** id·착용값을 되묻는다.

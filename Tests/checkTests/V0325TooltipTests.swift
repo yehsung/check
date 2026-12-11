@@ -744,10 +744,14 @@ struct V0325TooltipTests {
         // (`rummyReactionLayer`)는 본문 VStack 에 붙어 레이어 **안쪽**이다 — 레이어 뒤로 빠지면 말풍선이 툴팁을 덮는다.
         let rummy = try #require(Self.between(sources["RummyPanel.swift"] ?? "",
                                               "struct RummyPanel: View {", "private var reactionBubbles: [RummyReactionBubble] {"))
-        #expect(rummy.contains("height: RummyWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
-        let rummyLayer = try #require(rummy.range(of: ".checkTooltipLayer()"))
-        let rummyBubbles = try #require(rummy.range(of: ".rummyReactionLayer("))
-        #expect(rummyBubbles.upperBound <= rummyLayer.lowerBound, "반응 말풍선 덮개가 툴팁 레이어 바깥에 붙었다")
+        // 0.4.7: 창 루트는 두 단계(판 = 1240×700 지금 화면 · 대기창 = 820×600 공용 틀)를 한 `Group` 에 담고 그 뒤에 레이어를 단다 —
+        // 두 단계 모두 레이어 안쪽이다.
+        #expect(rummy.contains("Group { if board { boardStage(scene) } else { lobbyStage(scene) } } .checkTooltipLayer()"))
+        // 반응 말풍선 덮개는 두 단계 본문 안쪽(판 `boardStage` · 대기창 `lobbyStage`)에 붙는다 — 창 루트 체인(레이어 뒤)에는 없다.
+        #expect(!rummy.contains(".rummyReactionLayer("), "반응 말풍선 덮개가 툴팁 레이어 바깥에 붙었다")
+        let rummyStages = try #require(Self.between(sources["RummyPanel.swift"] ?? "",
+                                                    "private func boardStage(", "private struct RummyHeader: View {"))
+        #expect(rummyStages.components(separatedBy: ".rummyReactionLayer(").count == 3, "두 단계 중 말풍선 덮개가 빠진 단계가 있다")
         #expect(!rummy.contains(".clipped()") && !rummy.contains(".clipShape("), "창 루트 체인에 클립이 생겼다")
         // 체스 창도 오목과 **같은 자리**다: 창 고정 프레임·배경·전경색 뒤(판·목록 클리핑 바깥).
         let chess = try #require(Self.between(sources["ChessPanel.swift"] ?? "",

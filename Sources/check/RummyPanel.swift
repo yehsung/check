@@ -24,8 +24,6 @@ enum RummyText {
     static let rulesButton = "규칙"
     static let rulesTitle = "아잉 큐브 규칙"
     static let close = "닫기"
-    static let usersTab = "사람"
-    static let rankTab = "순위"
     static let publicRoomsTitle = "공개 방"
     static let noPublicRooms = "지금 열린 공개 방이 없어요"
     static let peopleCaptionNoRoom = "[초대]를 누르면 탁자가 열리고 바로 불러요"
@@ -49,7 +47,6 @@ enum RummyText {
     static let start = "시작"
     static let leave = "나가기"
     static let forfeit = "기권"
-    static let emptySeat = "빈자리"
     static let hostTag = "방장"
     static let invitedTag = "초대 중"
     static let joinedTag = "참가"
@@ -80,6 +77,7 @@ enum RummyText {
     static let leaveRoomTitle = "방에서 나갈까요?"
     static let leaveRoomDetail = "판이 시작되기 전이라 루비는 그대로예요."
     static let keepPlaying = "계속하기"
+    static let reaction = "반응"
 
     static func record(games: Int?, wins: Int?) -> String {
         "판 수 \(games ?? 0) · 1등 \(wins ?? 0)"
@@ -125,10 +123,6 @@ enum RummyText {
     }
 
     static func seconds(_ value: Int) -> String { "\(value)초" }
-
-    static func clock(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
 
     static func rank(_ rank: Int?) -> String { rank.map { "\($0)등" } ?? "—" }
 
@@ -200,11 +194,8 @@ enum RummyText {
     ]
 }
 
-/// 로비 왼쪽 열의 탭.
-enum RummyLobbyTab: Equatable { case users, ranking }
-
-/// 렌더 시험이 띄우는 덮개.
-enum RummyPreviewOverlay: Equatable { case rules, confirmLeave, closeForfeit, finalBoard, outdatedExpanded }
+/// 렌더 시험이 띄우는 덮개 · 시트(대기창은 머리 아래 시트 · 판 화면은 가운데 덮개).
+enum RummyPreviewOverlay: Equatable { case rules, confirmLeave, closeForfeit, closeRoom, openTable, finalBoard, outdatedExpanded }
 
 /// 한 장면에 그릴 값 — 스토어 또는 렌더 주입구에서 한 번에 모은다.
 struct RummyScene {
@@ -225,7 +216,7 @@ struct RummyScene {
     /// 마지막으로 안 내 루비 잔액(스토어 `rubyBalance` — 판 중에도 남는다). nil 이면 로비 `me.ruby_balance`.
     var rubyBalance: Int? = nil
 
-    /// 머리글 💎 칸 — 판 중엔 로비가 없어도(렌더·늦은 로비) 스토어가 마지막으로 안 잔액을 보인다.
+    /// 그림 띠 · 머리글 💎 칸 — 판 중엔 로비가 없어도(렌더·늦은 로비) 스토어가 마지막으로 안 잔액을 보인다.
     var shownRubyBalance: Int? { rubyBalance ?? lobby?.me?.rubyBalance }
 
     var mySeat: RummyMatchSeat? {
@@ -239,7 +230,7 @@ struct RummyScene {
     }
 
     /// 내 방 — 들고 있는 forming 판 state 가 먼저, 없으면 로비 me.room(`RummyStore.shownRoom` 한 곳이 정한다).
-    /// 로비 me.room 만 보면 만들기·참가·초인종이 phase 를 방으로 바꿔도 30초 로비 폴링까지 '방 만들기' 카드에 머문다.
+    /// 로비 me.room 만 보면 만들기·참가·초인종이 phase 를 방으로 바꿔도 30초 로비 폴링까지 탁자 없는 대기창에 머문다.
     /// 내가 방장인가는 방장 id 와 내 id(세션) 또는 판 state 의 내 자리로 가린다.
     var myRoom: RummyRoom? { RummyStore.shownRoom(match: match, lobby: lobby) }
 
@@ -272,7 +263,8 @@ struct RummyPanel: View {
     var me: @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳. nil 이면 이니셜로 떨어진다.
     var safety: WorkTimerStore? = nil
-    /// 스냅샷 전용: 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안을 못 그린다). 앱은 false.
+    /// 스냅샷 전용: 칸 · 목록을 ScrollView 대신 클립으로 그리고(ImageRenderer 는 ScrollView 안을 못 그린다) 창에 단계를 알리지 않는다
+    /// (AppKit 뷰를 깔지 않는다 — 노란 '못 그림' 판). 대기창 그림엔 신호등을 그리고 알림을 사라지게 하지 않는다. 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 스냅샷 전용 주입구(앱은 전부 nil).
     var previewPhase: RummyStore.Phase? = nil
@@ -283,7 +275,6 @@ struct RummyPanel: View {
     var previewNow: Date? = nil
     var previewNotice: String? = nil
     var previewMyUserID: UUID? = nil
-    var previewLobbyTab: RummyLobbyTab? = nil
     var previewOverlay: RummyPreviewOverlay? = nil
     /// 스냅샷 전용: 이 타일을 이 자리(판 화면 좌표)로 끌고 있는 장면.
     var previewDrag: RummyPreviewDrag? = nil
@@ -292,8 +283,10 @@ struct RummyPanel: View {
     /// 스냅샷 전용: 머리글 루비 잔액(스토어가 마지막으로 안 값 자리).
     var previewRubyBalance: Int? = nil
 
-    @State private var lobbyTab: RummyLobbyTab = .users
+    /// 판 화면 [기권] 확인(가운데 덮개) · 대기창 [나가기] 확인(머리 아래 시트).
     @State private var confirmLeave = false
+    /// 대기창 탁자 열기 시트.
+    @State private var openTable = false
     /// 방 없이 누른 [초대] · [한 판 더] 의 부를 사람 줄(2판 — 방이 서면 한 사람씩 초대).
     @State private var inviteQueue = RummyInviteQueue()
     /// 창 닫기 확인(창 컨트롤러가 환경으로 준다 — 렌더·시험은 없다).
@@ -302,8 +295,6 @@ struct RummyPanel: View {
     private var isPreview: Bool {
         previewPhase != nil || previewLobby != nil || previewMatch != nil || previewEditor != nil
     }
-
-    private var activeTab: RummyLobbyTab { previewLobbyTab ?? lobbyTab }
 
     private var sessionUserID: UUID? {
         safety?.session.flatMap { UUID(uuidString: $0.userID) }
@@ -341,6 +332,44 @@ struct RummyPanel: View {
 
     var body: some View {
         let scene = scene
+        let board = Self.isBoardStage(scene)
+        Group {
+            if board {
+                boardStage(scene)
+            } else {
+                lobbyStage(scene)
+            }
+        }
+        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
+        .checkTooltipLayer()
+        // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
+        .appUserAvatarCharacters(from: safety)
+        // 대기창 820×600 ↔ 판 · 결과 1240×700(인계 §2). 스냅숏은 창이 없다 — AppKit 뷰를 깔지 않는다.
+        .duelWindowStage(board ? .board(RummyWindowLayout.contentSize) : .lobby, isActive: !clipsOverflowInsteadOfScroll)
+        // 기권·나가기 확인은 **그 화면에서 연 것**만 산다.
+        .onChange(of: store.phase) { _, _ in confirmLeave = false; openTable = false; exitPrompt?.cancel() }
+        .rummyInviteQueue(inviteQueue, store: store)
+        .onChange(of: store.match?.id) { _, _ in confirmLeave = false }
+    }
+
+    private var reactionBubbles: [RummyReactionBubble] {
+        if isPreview { return previewReactions ?? [] }
+        return store.reactionFeed.map(RummyReactionBubble.init)
+    }
+
+    /// 판 화면(머리글 없이 본문이 창을 채운다)인가 — `boardContent` 가 `RummyMatchView` 를 그리는 조건과 같다.
+    static func isMatchScreen(_ scene: RummyScene) -> Bool {
+        scene.phase == .playing && scene.match != nil
+    }
+
+    /// 판 단계(판 · 결과 — 1240×700 지금 화면)인가. 아니면 대기창(로비 · 내 탁자 · 못 여는 때 — 820×600).
+    static func isBoardStage(_ scene: RummyScene) -> Bool {
+        (scene.phase == .playing || scene.phase == .finished) && scene.match != nil
+    }
+
+    // MARK: 판 단계 — 0.4.6 화면 그대로
+
+    private func boardStage(_ scene: RummyScene) -> some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: RummyWindowLayout.headerSpacing) {
                 // 0.3.70: 판 화면은 머리글을 판의 위 띠로 옮긴다(판 칸이 머리글 높이만큼 커진다 — `matchBodyHeight`).
@@ -350,7 +379,7 @@ struct RummyPanel: View {
                                 reactionButton: scene.match == nil ? nil : RummyReactionButton(store: store))
                         .frame(height: RummyWindowLayout.headerHeight)
                 }
-                content(scene)
+                boardContent(scene)
                     .frame(width: RummyWindowLayout.innerWidth,
                            height: Self.isMatchScreen(scene) ? RummyWindowLayout.matchBodyHeight : RummyWindowLayout.bodyHeight,
                            alignment: .topLeading)
@@ -365,8 +394,7 @@ struct RummyPanel: View {
             } else if store.rulesShown || previewOverlay == .rules {
                 RummyRulesOverlay(onClose: { store.rulesShown = false })
             } else if confirmLeave || previewOverlay == .confirmLeave {
-                RummyConfirmOverlay(scene: scene,
-                                    onConfirm: { confirmLeave = false; store.leave() },
+                RummyConfirmOverlay(onConfirm: { confirmLeave = false; store.leave() },
                                     onCancel: { confirmLeave = false })
             }
         }
@@ -374,63 +402,116 @@ struct RummyPanel: View {
                alignment: .topLeading)
         .background(CheckTheme.background)
         .foregroundStyle(CheckTheme.primaryText)
-        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
-        .checkTooltipLayer()
-        // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
-        .appUserAvatarCharacters(from: safety)
-        // 기권·나가기 확인은 **그 화면에서 연 것**만 산다.
-        .onChange(of: store.phase) { _, _ in confirmLeave = false; exitPrompt?.cancel() }
-        .rummyInviteQueue(inviteQueue, store: store)
-        .onChange(of: store.match?.id) { _, _ in confirmLeave = false }
-        .onChange(of: lobbyTab) { _, tab in
-            if tab == .ranking { store.refreshRanking() }
-        }
-    }
-
-    private var reactionBubbles: [RummyReactionBubble] {
-        if isPreview { return previewReactions ?? [] }
-        return store.reactionFeed.map(RummyReactionBubble.init)
-    }
-
-    /// 판 화면(머리글 없이 본문이 창을 채운다)인가 — `content` 가 `RummyMatchView` 를 그리는 조건과 같다.
-    static func isMatchScreen(_ scene: RummyScene) -> Bool {
-        scene.phase == .playing && scene.match != nil
-    }
-
-    private func lobby(_ scene: RummyScene) -> RummyLobbyView {
-        RummyLobbyView(store: store, scene: scene, tab: activeTab, onSelectTab: { lobbyTab = $0 },
-                       onLeaveRoom: { confirmLeave = true },
-                       clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll, me: me(),
-                       calling: inviteQueue.pending, onInvite: { inviteQueue.invite($0, store: store) },
-                       showsOutdated: previewOverlay == .outdatedExpanded)
     }
 
     @ViewBuilder
-    private func content(_ scene: RummyScene) -> some View {
-        switch scene.phase {
-        case .lobby, .room:
-            lobby(scene)
-        case .playing:
-            if let match = scene.match {
+    private func boardContent(_ scene: RummyScene) -> some View {
+        if let match = scene.match {
+            if scene.phase == .playing {
                 RummyMatchView(store: store, scene: scene, match: match, me: me(),
                                clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
                                previewDrag: previewDrag, onForfeit: { confirmLeave = true })
             } else {
-                lobby(scene)
-            }
-        case .finished:
-            if let match = scene.match {
                 RummyResultView(store: store, scene: scene, match: match,
                                 onPlayAgain: { inviteQueue.createAndInvite($0, store: store) },
                                 startsWithBoard: previewOverlay == .finalBoard)
-            } else {
-                lobby(scene)
             }
+        }
+    }
+
+    // MARK: 대기창 단계(0.4.7 — 공용 틀 820×600 · 두 칸)
+
+    /// 대기창 — 탁자가 없으면 로비(왼쪽 나 · 오른쪽 열린 탁자 · 큐브 순위), 탁자에 들었으면 '아잉 큐브 · 내 탁자'(왼쪽 탁자 사람 ·
+    /// 오른쪽 부를 사람 — 손님이면 큐브 순위). 서버가 없거나 앱이 낡았으면 같은 머리 · 가운데 한 줄.
+    @ViewBuilder
+    private func lobbyStage(_ scene: RummyScene) -> some View {
+        let clips = clipsOverflowInsteadOfScroll
+        if scene.availability != .available, scene.myRoom == nil {
+            RummyUnavailableLobby(scene: scene, isLive: !clips, sheet: lobbySheet(scene),
+                                  onRules: { store.rulesShown = true }, onDismissSheet: dismissSheet)
+        } else {
+            let room = scene.myRoom
+            let myFace = me()
+            DuelLobbyFrame(
+                title: RummyRoomSeats.title(room: room, amHost: scene.amHost),
+                onRules: { store.rulesShown = true },
+                notice: scene.notice.map { DuelLobbyNotice(text: $0, kind: RummyLobbyText.noticeKind($0)) },
+                sheet: lobbySheet(scene),
+                onDismissSheet: dismissSheet,
+                scrolls: !clips,
+                drawsWindowDots: clips,
+                noticeStays: clips
+            ) {
+                if let room {
+                    RummyRoomPeople(store: store, scene: scene, room: room, me: myFace, onLeave: { confirmLeave = true })
+                } else {
+                    RummyLobbyMine(store: store, scene: scene)
+                }
+            } right: {
+                if room != nil {
+                    // 부를 사람은 방장만 — 손님은 그 자리에 큐브 순위(인계 §12 #1).
+                    if scene.amHost {
+                        RummyRoomInvitees(scene: scene, calling: inviteQueue.pending,
+                                          onInvite: { inviteQueue.invite($0, store: store) },
+                                          startsExpanded: previewOverlay == .outdatedExpanded)
+                    } else {
+                        RummyLobbyRanking(scene: scene, me: myFace, isFirst: true)
+                    }
+                } else {
+                    RummyLobbyOthers(store: store, scene: scene, me: myFace, onOpenTable: { openTable = true },
+                                     calling: inviteQueue.pending, onInvite: { inviteQueue.invite($0, store: store) },
+                                     startsExpanded: previewOverlay == .outdatedExpanded)
+                }
+            }
+            // [반응] — 탁자(forming)에서만, 머리 책 단추 왼쪽(인계 §12 #6).
+            .overlay(alignment: .topTrailing) {
+                if room != nil, scene.match != nil, lobbySheet(scene) == nil {
+                    RummyReactionCircleButton(store: store)
+                        .padding(.trailing, 14 + 36 + 10)
+                        .frame(height: DuelLobbyLayout.headerHeight)
+                }
+            }
+            // 받은 반응 말풍선 — 탁자 사람 줄 앵커 위에.
+            .rummyReactionLayer(bubbles: reactionBubbles, compass: { scene.compass(of: $0) }, fixedNow: scene.fixedNow)
+        }
+    }
+
+    /// 대기창 시트(한 번에 하나): 창 닫기 확인 · 규칙 · [나가기] 확인 · 탁자 열기.
+    private func lobbySheet(_ scene: RummyScene) -> AnyView? {
+        let scrolls = !clipsOverflowInsteadOfScroll
+        if let decision = exitPrompt?.pending ?? (previewOverlay == .closeRoom ? .confirmCloseRoom : nil) {
+            return AnyView(RummyExitSheet(decision: decision, onConfirm: { exitPrompt?.confirm() },
+                                          onCancel: { exitPrompt?.cancel() }))
+        }
+        if store.rulesShown || previewOverlay == .rules {
+            return AnyView(RummyRulesSheet(scrolls: scrolls, onClose: { store.rulesShown = false }))
+        }
+        if confirmLeave || previewOverlay == .confirmLeave {
+            return AnyView(RummyLeaveSheet(amHost: scene.amHost,
+                                           onConfirm: { confirmLeave = false; store.leave() },
+                                           onCancel: { confirmLeave = false }))
+        }
+        if openTable || previewOverlay == .openTable {
+            return AnyView(RummyOpenTableSheet(store: store, scene: scene, scrolls: scrolls, onClose: { openTable = false }))
+        }
+        return nil
+    }
+
+    /// 시트 바깥(흐린 자리)을 누름 = 그 시트의 닫기(옛 덮개의 [계속하기] · [닫기]와 같다).
+    private func dismissSheet() {
+        if exitPrompt?.pending != nil {
+            exitPrompt?.cancel()
+        } else if store.rulesShown {
+            store.rulesShown = false
+        } else if confirmLeave {
+            confirmLeave = false
+        } else {
+            openTable = false
         }
     }
 }
 
-// MARK: - 머리글
+// MARK: - 머리글(결과 화면 — 판 단계)
 
 private struct RummyHeader: View {
     let scene: RummyScene
@@ -451,20 +532,10 @@ private struct RummyHeader: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 12)
-            if scene.phase == .playing || scene.phase == .finished, let match = scene.match {
+            if let match = scene.match {
                 HStack(spacing: 5) {
                     if DuelGroupText.showsRuby(stake: match.stake) { RubyIcon(size: 13) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
                     Text(RummyText.stake(match.stake)).monospacedDigit()
-                }
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .frame(height: 30)
-                .background(Capsule().fill(Color.white.opacity(0.06)))
-                .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
-            } else {
-                HStack(spacing: 5) {
-                    Image(systemName: "flag.checkered")
-                    Text(RummyText.record(games: scene.lobby?.me?.games, wins: scene.lobby?.me?.wins)).monospacedDigit()
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 10)
@@ -607,16 +678,13 @@ private struct RummyRulesOverlay: View {
     }
 }
 
-/// 기권·나가기 확인 — 판이면 기권, 방이면 (방장) 방 닫기 / 나가기.
+/// 판 화면 [기권] 확인(가운데 덮개 — 0.4.6 그대로). 탁자의 [나가기] 확인은 대기창 시트(`RummyLeaveSheet`)다.
 private struct RummyConfirmOverlay: View {
-    let scene: RummyScene
     let onConfirm: () -> Void
     let onCancel: () -> Void
 
     private var copy: (title: String, detail: String, button: String) {
-        if scene.phase == .playing { return (RummyText.forfeitTitle, RummyText.forfeitDetail, RummyText.forfeit) }
-        if scene.amHost { return (RummyText.closeRoomTitle, RummyText.closeRoomDetail, RummyText.leave) }
-        return (RummyText.leaveRoomTitle, RummyText.leaveRoomDetail, RummyText.leave)
+        (RummyText.forfeitTitle, RummyText.forfeitDetail, RummyText.forfeit)
     }
 
     var body: some View {
@@ -643,26 +711,6 @@ private struct RummyConfirmOverlay: View {
 }
 
 // MARK: - 공용 조각
-
-/// 스크롤 칸. 스냅샷에서는 **클립 갈래**로 그린다 — ImageRenderer 는 ScrollView 안을 못 그린다.
-struct RummyScrollBox<Content: View>: View {
-    var axis: Axis.Set = .vertical
-    let clips: Bool
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        if clips {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .clipped()
-        } else {
-            ScrollView(axis, showsIndicators: false) {
-                content.frame(maxWidth: axis == .vertical ? .infinity : nil, alignment: .topLeading)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-}
 
 /// 작은 상태 칩.
 struct RummyChip: View {

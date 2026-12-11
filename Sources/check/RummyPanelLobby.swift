@@ -1,30 +1,35 @@
 import SwiftUI
 import CheckCore
 
-// MARK: - 아잉 큐브 로비·방 (2판 설계서 §3 — 시안 B "둘러앉은 탁자")
+// MARK: - 아잉 큐브 대기창(0.4.7 — 공용 틀 820×600 · 두 칸, 인계 HANDOFF-0407-lobby §3 · §5 · §10 큐브 줄 · §12 · 시안 m-rummy)
 //
-// 두 열 [사람·순위 탭 440 | 오른쪽 740]. 로비와 방은 **같은 화면**이다 — 오른쪽 탁자가 '새 탁자' ↔ '내 탁자' 로 갈린다.
-//   · 왼쪽 사람 탭 = **초대할 수 있는 사람이 위**(서버 순서 그대로) → 지금 바쁜 사람(게임 중·집중, 흐리게) →
-//     '업데이트가 필요한 사람 N명' 은 바닥에 **접혀** 있다(눌러야 펼친다).
-//   · [초대] 는 방이 없어도 살아 있다 — 누르면 고른 판돈·공개 여부로 탁자를 열고 그 사람을 부른다(`RummyInviteQueue`).
-//   · 오른쪽 위 = 탁자(가운데 판돈, 둘레에 의자 넷 — 나는 아래). 방이면 판돈 × 인원 = 상금 · 등수 분배 · 남은 시간 · [시작]·[나가기].
-//   · 오른쪽 아래 = **받은 초대 + 공개 방 한 목록**(카드 한 줄). 없으면 카드 대신 한 줄짜리 안내로 접고 탁자가 그만큼 커진다.
-//   · 내 전적은 머리글 칩에 있다(따로 빈 카드를 두지 않는다).
-// 버튼을 끄는 판단은 "서버가 어차피 거절할 것"만 본다(구버전·게임 중·집중·가득 참). 나머지 거절은 서버 문구(`notice`)가 말한다.
+// 탁자가 없을 때 — 왼쪽 칸 = 나: ① 그림 띠(내 전적 '판 수 N · 1등 M' · 내 루비) → ② 받은 초대(있을 때만 · 여러 건이면 'N건').
+//                  오른쪽 칸 = 상대: ⑤ 열린 탁자(공개 탁자 · 머리 '+ 탁자 열기' = 탁자 열기 시트) → 부를 사람 → ⑧ 큐브 순위('1등 많은 순').
+// 탁자에 들면 대기창이 '아잉 큐브 · 내 탁자'가 된다(RummyPanelRoom.swift) — 왼쪽 = 탁자 사람, 오른쪽 = 부를 사람(방장) · 큐브 순위(손님).
+// 옛 [사람 │ 순위] 탭 · 머리 부제 · 전적 칩 · 루비 칩 · [규칙] · 타원 탁자 그림 · 받은 초대 + 공개 탁자 한 줄 카드는 걷었다.
+// 큐브엔 연습 · 보낸 신청 · 관전 칸이 없다(인계 §3 — 기능이 없는 칸은 늘 없음). 부른 사람은 탁자 사람 줄 '초대 중'.
+// 버튼을 끄는 판단은 "서버가 어차피 거절할 것"만 본다(구버전·게임 중·집중·가득 참). 나머지 거절은 서버 문구(`notice` — 창 아래 알림)가 말한다.
 
 enum RummyLobbyText {
-    static let newTable = "새 탁자"
     static let myTable = "내 탁자"
-    static let newTableHint = "[초대]를 누르거나 탁자를 열어요"
     static let openTable = "탁자 열기"
-    static let readyHeader = "초대 가능"
-    static let busyHeader = "지금은 바빠요"
     static let calling = "부르는 중"
-    static let waitingAnswer = "답 기다리는 중"
-    static let seated = "앉음"
-    static let me = "나"
     static let take = "앉기"
     static let joinEmpty = "받은 초대나 열린 공개 탁자가 생기면 여기에 떠요"
+    /// 대기창 오른쪽 칸 ⑧(인계 §10 · 시안 m-rummy).
+    static let rankingTitle = "큐브 순위"
+    /// 내 탁자 왼쪽 칸 머리(시안 §12 cube-*).
+    static let tablePeople = "탁자 사람"
+    static let emptySeat = "빈 자리"
+    /// 탁자 사람 줄 둘째 줄(시안 st-room · cube-guest — 마작 내 방과 같은 자리 줄).
+    static let seatHostLine = "방장"
+    static let seatJoinedLine = "들어옴"
+    static let seatInvitedLine = "부르는 중 · 답을 기다려요"
+    static let seatEmptyLine = "부르거나 누가 앉길 기다려요"
+    /// 부를 사람 줄 상태(지금 글 — 같은 상태는 같은 글: '집중' → '집중 모드' · '업데이트 필요' → '앱 업데이트가 필요해요', 인계 §9).
+    static let inMatchStatus = "게임 중"
+    static let workingStatus = "근무 중"
+    static let restingStatus = "쉬는 중"
 
     static func outdatedFold(_ count: Int, expanded: Bool) -> String {
         expanded ? "업데이트가 필요한 사람 \(count)명 접기" : "업데이트가 필요한 사람 \(count)명"
@@ -36,6 +41,9 @@ enum RummyLobbyText {
 
     static func publicTable(of name: String) -> String { "\(name)님의 공개 탁자" }
 
+    /// 손님으로 든 탁자 머리(시안 cube-guest '아잉 큐브 · 구름빵님의 탁자').
+    static func hostTable(of name: String) -> String { "\(name)님의 탁자" }
+
     static func freeSeats(_ count: Int) -> String { "빈자리 \(count)" }
 
     static func pot(stake: Int, players: Int) -> String {
@@ -44,10 +52,35 @@ enum RummyLobbyText {
 
     static func startWith(_ players: Int) -> String { "\(players)명으로 시작" }
 
-    static func closesIn(_ seconds: Int) -> String { "\(RummyText.clock(seconds)) 뒤 닫혀요" }
+    /// 닫히기까지 남은 시간 — '8분 42초 뒤 닫혀요' · '58초 뒤 닫혀요'(인계 §9 · §12 #2).
+    static func closesIn(_ seconds: Int) -> String { "\(DuelLobbyText.remaining(seconds: seconds)) 뒤 닫혀요" }
 
     static func stakeCaption(_ stake: Int) -> String {
         stake <= 0 ? "\(DuelGroupText.stakeFree) · 한 차례 60초" : "판돈 \(stake) · 끝나면 등수대로 · 한 차례 60초"
+    }
+
+    /// 순위 줄 아래 글 · 오른쪽 값(옛 '판 수 X · 1등 Y' 한 줄을 시안 꼴로 둘로).
+    static func rankGames(_ games: Int?) -> String { "판 수 \(games ?? 0)" }
+    static func rankWins(_ wins: Int?) -> String { "1등 \(wins ?? 0)" }
+
+    /// 받은 초대 줄 둘째 줄(루비 그림 뒤) — '3 · 2/4명 · 남은 9분 12초'(남은 시간을 모르면 뺀다 · 인계 §12 #10).
+    static func inviteLine(stake: Int, joined: Int, max: Int, seconds: Int?) -> String {
+        [DuelGroupText.stakeAmount(stake), RummyText.seats(joined, max: max), seconds.map(DuelLobbyText.remainingLong(seconds:))]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+    }
+
+    /// 공개 탁자 줄 둘째 줄(루비 그림 뒤) — '5 · 빈자리 2'.
+    static func publicLine(stake: Int, free: Int) -> String { "\(DuelGroupText.stakeAmount(stake)) · \(freeSeats(free))" }
+
+    /// 탁자 사람 칸 머리 오른쪽 — '2/4명 · 8분 42초 뒤 닫혀요'(남은 시간을 모르면 사람 수만).
+    static func roomCaption(joined: Int, max: Int, seconds: Int?) -> String {
+        [RummyText.seats(joined, max: max), seconds.map(closesIn)].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// 대기창 알림 꼴 — 같은 그룹이라 막힌 거절 글은 경고(인계 §6), 나머지는 안내.
+    static func noticeKind(_ text: String) -> DuelLobbyNotice.Kind {
+        text.contains(GameBlockText.blockedFallback) || text.hasSuffix("사람끼리는 할 수 없는 게임이에요") ? .warning : .info
     }
 }
 
@@ -59,175 +92,324 @@ extension View {
     }
 }
 
-// MARK: - 로비 화면
+// MARK: 얼굴(사진 → 캐릭터 → 머리글자) — 자리마다 그 사람의 id · 사진 · 착용값
 
-struct RummyLobbyView: View {
+@MainActor
+func rummyLobbyFace(_ user: RummyLobbyUser) -> DuelLobbyFace {
+    DuelLobbyFace(name: user.displayName ?? "?", userID: user.id.uuidString.lowercased(),
+                  avatarURL: user.avatarUrl.flatMap(URL.init(string:)), characterHint: user.character,
+                  isWorking: user.isWorking == true)
+}
+
+@MainActor
+func rummyLobbyFace(host: RummyPeer?) -> DuelLobbyFace {
+    DuelLobbyFace(name: host?.displayName ?? "?", userID: host?.id.uuidString.lowercased(),
+                  avatarURL: host?.avatarUrl.flatMap(URL.init(string:)), characterHint: host?.character)
+}
+
+@MainActor
+func rummyLobbyFace(rank row: RummyRankRow) -> DuelLobbyFace {
+    DuelLobbyFace(name: row.displayName ?? "?", userID: row.id.uuidString.lowercased(),
+                  avatarURL: row.avatarUrl.flatMap(URL.init(string:)), characterHint: row.character)
+}
+
+@MainActor
+func rummyLobbyFace(seat: RummyRoomSeat) -> DuelLobbyFace {
+    DuelLobbyFace(name: seat.displayName ?? "?", userID: seat.userId.uuidString.lowercased(),
+                  avatarURL: seat.avatarUrl.flatMap(URL.init(string:)), characterHint: seat.character)
+}
+
+/// 내 얼굴 — 대국 전 대기 자리 = 줄 얼굴 → **나도 사진 먼저**(12-06 결재 #d_ZyQZSTg31DEm 판정 J1): 내 사진(없으면 서버가 실어 준
+/// 사진) · 이 맥에서 고른 캐릭터 · 내 id(옛 빈 탁자 내 의자와 같은 값).
+@MainActor
+func rummyMyFace(_ me: ChessPlayerFace, userID: UUID?, server: RummyRoomSeat? = nil) -> DuelLobbyFace {
+    DuelLobbyFace(name: me.name, userID: userID?.uuidString.lowercased(),
+                  avatarURL: me.avatarURL ?? server?.avatarUrl.flatMap(URL.init(string:)), characterHint: me.characterID)
+}
+
+// MARK: - 받을 것(받은 초대 · 공개 탁자)
+
+extension RummyScene {
+    /// 받은 초대(서버 순서 · 지금 앉은 탁자는 뺀다).
+    var lobbyInvites: [RummyRoom] {
+        let mine = myRoom?.id
+        return (lobby?.invites ?? []).filter { $0.id != mine }
+    }
+
+    /// 열린 공개 탁자(서버 순서 · 받은 초대(왼쪽 칸)와 지금 앉은 탁자는 뺀다 — 옛 '받은 초대 + 공개 탁자' 한 줄의 거르기 그대로).
+    var lobbyPublicRooms: [RummyRoom] {
+        let mine = myRoom?.id
+        let invited = Set(lobbyInvites.map(\.id))
+        return (lobby?.publicRooms ?? []).filter { $0.id != mine && !invited.contains($0.id) }
+    }
+
+    /// 탁자에 앉을 수 있나(내 탁자가 없고 · 일하는 중이 아니고 · 열 수 있다).
+    var canJoinTables: Bool { myRoom == nil && !isWorking && availability == .available }
+
+    /// 탁자를 열 수 있나.
+    var canOpenTable: Bool { !isWorking && availability == .available }
+
+    /// 그 탁자가 닫히기까지 남은 초 — 앱은 스토어(서버 시계 보정), 렌더는 주입 시각.
+    @MainActor
+    func remaining(of room: RummyRoom, _ store: RummyStore) -> (Date) -> TimeInterval? {
+        let expires = room.expiresAtMs
+        if isPreview {
+            return { date in expires.map { max(0, $0 / 1000 - date.timeIntervalSince1970) } }
+        }
+        return { date in store.deviceDate(serverMs: expires).map { max(0, $0.timeIntervalSince(date)) } }
+    }
+}
+
+extension RummyRoom {
+    var joinedCount: Int { (seats ?? []).filter { $0.state == .joined }.count }
+    var seatLimit: Int { maxSeats ?? 4 }
+    var isFull: Bool { joinedCount >= seatLimit }
+}
+
+// MARK: - 왼쪽 칸(나)
+
+/// 대기창 왼쪽 칸(탁자 없음) — ① 그림 띠 → ② 받은 초대(있을 때만).
+struct RummyLobbyMine: View {
     let store: RummyStore
     let scene: RummyScene
-    let tab: RummyLobbyTab
-    let onSelectTab: (RummyLobbyTab) -> Void
-    let onLeaveRoom: () -> Void
-    let clipsOverflowInsteadOfScroll: Bool
-    var me: ChessPlayerFace = .fallback
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .rummy,
+                              record: RummyText.record(games: scene.lobby?.me?.games, wins: scene.lobby?.me?.wins),
+                              trailing: .ruby(scene.shownRubyBalance))
+            let invites = scene.lobbyInvites
+            if !invites.isEmpty {
+                DuelLobbySectionHeader(title: DuelLobbyText.receivedInvites,
+                                       trailing: invites.count > 1 ? .caption(DuelLobbyText.count(items: invites.count)) : .none)
+                DuelLobbyCard {
+                    ForEach(Array(invites.enumerated()), id: \.element.id) { index, room in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        RummyInviteRow(store: store, scene: scene, room: room)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ② 받은 초대 줄 — '구름빵님이 불렀어요' · '💎3 · 2/4명 · 남은 9분 12초' · [거절][참가].
+private struct RummyInviteRow: View {
+    let store: RummyStore
+    let scene: RummyScene
+    let room: RummyRoom
+
+    var body: some View {
+        RummyLobbyRoomRow(title: RummyLobbyText.called(by: room.host?.displayName ?? "?"), stake: room.stake ?? 0,
+                          remaining: scene.remaining(of: room, store), fixedNow: scene.fixedNow,
+                          line: { RummyLobbyText.inviteLine(stake: room.stake ?? 0, joined: room.joinedCount, max: room.seatLimit,
+                                                            seconds: $0) },
+                          face: rummyLobbyFace(host: room.host)) {
+            HStack(spacing: 6) {
+                DuelLobbyButton(title: RummyText.decline, kind: .secondary) { store.decline(room.id) }
+                DuelLobbyButton(title: RummyText.join, kind: .primary, isEnabled: scene.canJoinTables && !room.isFull) {
+                    store.join(room.id)
+                }
+            }
+        }
+    }
+}
+
+/// 탁자 줄 60(받은 초대) — 공용 사람 줄과 같은 자리 · 같은 글 크기. 둘째 줄의 남은 초는 이 잎에서만 흐른다.
+private struct RummyLobbyRoomRow<Trailing: View>: View {
+    let title: String
+    let stake: Int
+    let remaining: (Date) -> TimeInterval?
+    let fixedNow: Date?
+    let line: (Int?) -> String
+    let face: DuelLobbyFace
+    @ViewBuilder let trailing: () -> Trailing
+
+    var body: some View {
+        HStack(spacing: DuelLobbyLayout.rowGap) {
+            face.frame(width: DuelLobbyLayout.faceSize, height: DuelLobbyLayout.faceSize)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 16, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if let fixedNow {
+                    lineView(at: fixedNow)
+                } else {
+                    TimelineView(.periodic(from: .now, by: 1)) { context in lineView(at: context.date) }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            trailing()
+        }
+        .padding(.horizontal, DuelLobbyLayout.rowInset)
+        .frame(height: DuelLobbyLayout.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func lineView(at date: Date) -> some View {
+        let seconds = remaining(date).map { Int($0.rounded(.up)) }
+        return DuelLobbyRowLineView(line: .ruby(stake: stake, text: line(seconds)))
+    }
+}
+
+// MARK: - 오른쪽 칸(상대)
+
+/// 대기창 오른쪽 칸(탁자 없음) — ⑤ 열린 탁자(공개 탁자 [앉기] · 머리 '+ 탁자 열기' = 탁자 열기 시트) → 부를 사람 → ⑧ 큐브 순위.
+struct RummyLobbyOthers: View {
+    let store: RummyStore
+    let scene: RummyScene
+    let me: ChessPlayerFace
+    let onOpenTable: () -> Void
     var calling: [UUID] = []
     var onInvite: (UUID) -> Void = { _ in }
-    var showsOutdated: Bool = false
-
-    /// 받은 초대 + 공개 방 한 목록(초대 먼저 · 서버 순서 · 같은 방은 한 번 · 지금 앉은 방은 뺀다).
-    static func joinables(_ scene: RummyScene) -> [RummyJoinable] {
-        let mine = scene.myRoom?.id
-        let invites = (scene.lobby?.invites ?? []).filter { $0.id != mine }
-        let invited = Set(invites.map(\.id))
-        let rooms = (scene.lobby?.publicRooms ?? []).filter { $0.id != mine && !invited.contains($0.id) }
-        return invites.map { RummyJoinable(room: $0, isInvite: true) } + rooms.map { RummyJoinable(room: $0, isInvite: false) }
-    }
+    var startsExpanded = false
 
     var body: some View {
-        let joinables = Self.joinables(scene)
-        HStack(alignment: .top, spacing: RummyWindowLayout.columnSpacing) {
-            VStack(alignment: .leading, spacing: 10) {
-                RummyLobbyTabs(selected: tab, onSelect: onSelectTab)
-                    .frame(height: RummyWindowLayout.lobbyTabHeight)
-                switch tab {
-                case .users:
-                    RummyPeopleColumn(scene: scene, clips: clipsOverflowInsteadOfScroll, calling: calling,
-                                      onInvite: onInvite, startsExpanded: showsOutdated)
-                case .ranking:
-                    RummyRankList(scene: scene, clips: clipsOverflowInsteadOfScroll)
-                }
-            }
-            .frame(width: RummyWindowLayout.lobbyListWidth, height: RummyWindowLayout.bodyHeight, alignment: .top)
-            .clipped()
-            VStack(spacing: RummyWindowLayout.sideSpacing) {
-                RummyTableCard(store: store, scene: scene, me: me, onLeave: onLeaveRoom)
-                    .frame(height: RummyWindowLayout.tableCardHeight(hasJoinables: !joinables.isEmpty))
-                if joinables.isEmpty {
-                    RummyJoinEmptyLine()
-                        .frame(height: RummyWindowLayout.joinEmptyHeight)
+        let rooms = scene.lobbyPublicRooms
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(
+                title: DuelLobbyText.openTables,
+                trailing: .action(title: RummyLobbyText.openTable, isEnabled: scene.canOpenTable, action: onOpenTable),
+                isFirst: true
+            )
+            DuelLobbyCard {
+                if rooms.isEmpty {
+                    // 지금 빈 글 — 받은 초대가 왼쪽 칸에 있으면 그 몫을 뺀 말.
+                    DuelLobbyEmptyRow(text: scene.lobbyInvites.isEmpty ? RummyLobbyText.joinEmpty : RummyText.noPublicRooms)
                 } else {
-                    RummyJoinRow(store: store, scene: scene, joinables: joinables, clips: clipsOverflowInsteadOfScroll)
-                        .frame(height: RummyWindowLayout.joinCardHeight)
+                    ForEach(Array(rooms.enumerated()), id: \.element.id) { index, room in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        RummyPublicTableRow(room: room, isEnabled: scene.canJoinTables) { store.join(room.id) }
+                    }
                 }
             }
-            .frame(width: RummyWindowLayout.lobbySideWidth, height: RummyWindowLayout.bodyHeight, alignment: .top)
+            RummyInviteesSection(scene: scene, calling: calling, onInvite: onInvite, startsExpanded: startsExpanded,
+                                 note: RummyText.peopleCaption(inRoom: false, amHost: false))
+            RummyLobbyRanking(scene: scene, me: me)
         }
     }
 }
 
-struct RummyJoinable: Identifiable, Equatable {
+/// 공개 탁자 줄 60 — '달토끼님의 공개 탁자' · '💎5 · 빈자리 2' · [앉기] 틴트(가득 차면 같은 단추 꺼짐).
+private struct RummyPublicTableRow: View {
     let room: RummyRoom
-    let isInvite: Bool
-    var id: UUID { room.id }
-}
-
-// MARK: - 탭
-
-private struct RummyLobbyTabs: View {
-    let selected: RummyLobbyTab
-    let onSelect: (RummyLobbyTab) -> Void
+    let isEnabled: Bool
+    let onJoin: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            tab(.users, title: RummyText.usersTab, icon: "person.2.fill")
-            tab(.ranking, title: RummyText.rankTab, icon: "trophy.fill")
-            Spacer(minLength: 4)
+        let name = room.host?.displayName ?? "?"
+        DuelLobbyRow(title: RummyLobbyText.publicTable(of: name),
+                     line: .ruby(stake: room.stake ?? 0,
+                                 text: RummyLobbyText.publicLine(stake: room.stake ?? 0, free: max(0, room.seatLimit - room.joinedCount))),
+                     face: { rummyLobbyFace(host: room.host) }) {
+            DuelLobbyButton(title: RummyLobbyText.take, kind: .tint, isEnabled: isEnabled && !room.isFull,
+                            accessibilityLabel: "\(RummyLobbyText.publicTable(of: name)) \(RummyLobbyText.take)", action: onJoin)
         }
-    }
-
-    private func tab(_ value: RummyLobbyTab, title: String, icon: String) -> some View {
-        let isOn = selected == value
-        return Button { onSelect(value) } label: {
-            Label(title, systemImage: icon)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(isOn ? CheckTheme.accent : CheckTheme.secondaryText)
-                .padding(.horizontal, 12)
-                .frame(height: RummyWindowLayout.lobbyTabHeight)
-                .background(Capsule().fill(isOn ? CheckTheme.accent.opacity(0.20) : Color.white.opacity(0.04)))
-                .overlay(Capsule().stroke(isOn ? CheckTheme.accent.opacity(0.55) : CheckTheme.border, lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
-// MARK: - 사람 탭
+// MARK: - ⑧ 큐브 순위
 
-private struct RummyPeopleColumn: View {
+/// 큐브 순위 칸 — 서버 순서 그대로(1~3위 강조 · 내 줄 옅은 틴트). 순위에 없는 나는 맨 아래 한 줄. 옛 [순위] 탭과 같은 값 —
+/// 탭이 없어져 늘 보인다(새로 읽기는 스토어 폴링 그대로 · 창을 열 때 · 로비 60초).
+struct RummyLobbyRanking: View {
     let scene: RummyScene
-    let clips: Bool
+    let me: ChessPlayerFace
+    var isFirst = false
+
+    var body: some View {
+        let rows = scene.ranking?.rows ?? []
+        let myID = scene.myUserID
+        let mine = scene.ranking?.me
+        let listed = myID != nil && rows.contains { $0.id == myID }
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: RummyLobbyText.rankingTitle, trailing: .caption(RummyText.rankHeader), isFirst: isFirst)
+            DuelLobbyCard {
+                if rows.isEmpty {
+                    DuelLobbyEmptyRow(text: RummyText.emptyRanking)
+                }
+                VStack(spacing: 0) {
+                    // 순위·배열 순서 모두 서버 것(재정렬 금지).
+                    ForEach(rows) { row in
+                        DuelLobbyRankRow(rank: row.rank, name: row.displayName ?? "?", isMe: myID != nil && row.id == myID,
+                                         line: RummyLobbyText.rankGames(row.games), value: RummyLobbyText.rankWins(row.wins)) {
+                            rummyLobbyFace(rank: row)
+                        }
+                    }
+                    if let mine, !listed, (mine.games ?? 0) > 0 {
+                        DuelLobbyRankRow(rank: mine.rank, name: me.name, isMe: true,
+                                         line: RummyLobbyText.rankGames(mine.games), value: RummyLobbyText.rankWins(mine.wins)) {
+                            rummyMyFace(me, userID: myID)
+                        }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: DuelLobbyLayout.cardRadius, style: .continuous))
+            }
+        }
+    }
+}
+
+// MARK: - 부를 사람
+
+/// 부를 사람 칸 — '부를 사람'(머리 오른쪽 'N명') + 사람 줄 + '업데이트가 필요한 사람 N명' 접힘 줄 + (같이 못 하는 사람이 있으면) 풀이 한 줄.
+/// 서버 차례 그대로 · 부를 수 있는 사람 → 지금 바쁜 사람(게임 중 · 집중) → 같이 못 하는 사람(맨 뒤 · 흐리게).
+struct RummyInviteesSection: View {
+    let scene: RummyScene
     let calling: [UUID]
     let onInvite: (UUID) -> Void
-    var startsExpanded: Bool = false
+    var startsExpanded = false
+    var isFirst = false
+    /// 머리 아래 풀이 한 줄(지금 글).
+    var note: String? = nil
 
     @State private var expanded = false
 
     private var users: [RummyLobbyUser] { scene.lobby?.users ?? [] }
-    /// 서버 정렬(근무 중 → 가능 → 이름)을 지키며 셋으로 나눈다 — 줄 안에서 다시 줄 세우지 않는다.
-    private var ready: [RummyLobbyUser] {
-        users.filter { $0.capable != false && $0.inMatch != true && $0.focusMode != true && $0.gameBlocked != true }
-    }
-    /// 〔GGL〕 그룹이 막아 큐브를 못 하는 사람(`game_blocked`)은 이미 흐린 '바쁜 사람' 무리의 **맨 뒤**에 둔다(안드로이드 · 아이폰과 같은 자리).
-    private var busy: [RummyLobbyUser] {
-        users.filter { $0.capable != false && ($0.inMatch == true || $0.focusMode == true) && $0.gameBlocked != true }
-            + users.filter { $0.capable != false && $0.gameBlocked == true }
-    }
+    private var listed: [RummyLobbyUser] { Self.ordered(users) }
     private var outdated: [RummyLobbyUser] { users.filter { $0.capable == false } }
     private var showOutdated: Bool { expanded || startsExpanded }
 
+    /// 서버 정렬(근무 중 → 가능 → 이름)을 지키며 셋으로 나눈다 — 줄 안에서 다시 줄 세우지 않는다.
+    /// 〔GGL〕 그룹이 막아 큐브를 못 하는 사람(`game_blocked`)은 흐린 '바쁜 사람' 뒤 **맨 뒤**에 둔다(안드로이드 · 아이폰과 같은 자리).
+    static func ordered(_ users: [RummyLobbyUser]) -> [RummyLobbyUser] {
+        let ready = users.filter { $0.capable != false && $0.inMatch != true && $0.focusMode != true && $0.gameBlocked != true }
+        let busy = users.filter { $0.capable != false && ($0.inMatch == true || $0.focusMode == true) && $0.gameBlocked != true }
+        return ready + busy + users.filter { $0.capable != false && $0.gameBlocked == true }
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(RummyText.peopleCaption(inRoom: scene.myRoom != nil, amHost: scene.amHost))
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            if users.isEmpty {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                // 목록은 남은 높이만 차지한다(덮개로 얹어 긴 목록이 아래 '업데이트 필요' 줄을 밀어내지 않게 — 클립 갈래 렌더 포함).
-                Color.clear.overlay(alignment: .topLeading) {
-                RummyScrollBox(clips: clips) {
-                    VStack(alignment: .leading, spacing: RummyWindowLayout.lobbyRowSpacing) {
-                        if !ready.isEmpty {
-                            sectionHeader(RummyLobbyText.readyHeader, count: ready.count, tint: CheckTheme.working)
-                            rows(ready, dimmed: false)
-                        }
-                        if !busy.isEmpty {
-                            sectionHeader(RummyLobbyText.busyHeader, count: busy.count, tint: CheckTheme.secondaryText)
-                            rows(busy, dimmed: true)
-                        }
-                        if showOutdated, !outdated.isEmpty {
-                            rows(outdated, dimmed: true)
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.invitePeople,
+                                   trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if users.isEmpty {
+                    DuelLobbyEmptyRow(text: emptyText, isLoading: scene.lobby == nil && scene.availability == .available)
+                } else {
+                    ForEach(Array(listed.enumerated()), id: \.element.id) { index, user in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        RummyUserRow(user: user, action: action(for: user)) { onInvite(user.id) }
+                    }
+                    if showOutdated {
+                        ForEach(Array(outdated.enumerated()), id: \.element.id) { index, user in
+                            if index > 0 || !listed.isEmpty { DuelLobbyRowDivider() }
+                            RummyUserRow(user: user, action: .hidden, dimmed: true) {}
                         }
                     }
                 }
-                }
-                .clipped()
-                if !outdated.isEmpty {
-                    RummyOutdatedFold(count: outdated.count, expanded: showOutdated, onToggle: { expanded.toggle() })
-                        .frame(height: 40)
-                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
-    }
-
-    private func sectionHeader(_ title: String, count: Int, tint: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(tint).frame(width: 6, height: 6)
-            Text("\(title) \(count)").font(.caption.weight(.bold)).foregroundStyle(tint)
-        }
-        .padding(.top, 2)
-    }
-
-    private func rows(_ list: [RummyLobbyUser], dimmed: Bool) -> some View {
-        ForEach(list) { user in
-            RummyPersonRow(user: user, action: action(for: user), onInvite: { onInvite(user.id) }, dimmed: dimmed)
-                .frame(height: RummyWindowLayout.lobbyRowHeight)
+            if !outdated.isEmpty {
+                RummyOutdatedFold(count: outdated.count, expanded: showOutdated, onToggle: { expanded.toggle() })
+            }
+            if let note {
+                DuelLobbyNoteLine(text: note)
+            }
+            // 〔GGL v2 · 인계 §6〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄.
+            if listed.contains(where: { $0.gameBlocked == true }) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+            }
         }
     }
 
@@ -239,8 +421,8 @@ private struct RummyPeopleColumn: View {
         }
     }
 
-    /// 사람 행 오른쪽: 방이 없으면 [초대](= 탁자 열고 부르기), 내 방(방장)이면 [초대]·'초대함'·'참가함', 남의 방이면 없음.
-    private func action(for user: RummyLobbyUser) -> RummyPersonRow.Action {
+    /// 사람 줄 오른쪽: 탁자가 없으면 [초대](= 탁자 열고 부르기), 내 탁자(방장)면 [초대] · '초대함' · '참가함', 남의 탁자면 없음.
+    private func action(for user: RummyLobbyUser) -> RummyUserRow.Action {
         if calling.contains(user.id) { return .tag(RummyLobbyText.calling) }
         let canInvite = user.capable != false && user.inMatch != true && user.focusMode != true && !scene.isWorking
             && user.gameBlocked != true   // 〔GGL〕 못 하는 사람은 부르지 않는다
@@ -260,7 +442,49 @@ private struct RummyPeopleColumn: View {
     }
 }
 
-/// '업데이트가 필요한 사람 N명' 접힌 줄.
+/// 부를 사람 줄 60 — 얼굴(+ 근무 점) · 이름 · 상태 한 줄 · [초대] 틴트. 이미 탁자에 든 사람은 단추 대신 딱지('참가함' · '초대함').
+/// 못 부르는 사람(게임 중 · 집중 모드 · 같은 그룹)은 **같은 [초대] 꺼진 꼴**(글 그대로).
+/// 〔GGL v2 · 인계 §6〕 같이 못 하는 사람 = 상태 자리 '이 게임 못 함' · 흐림 0.55 · 맨 뒤 · 단추 글 '초대' 그대로 꺼짐.
+struct RummyUserRow: View {
+    enum Action: Equatable {
+        case hidden
+        case invite(enabled: Bool)
+        case tag(String)
+    }
+
+    let user: RummyLobbyUser
+    let action: Action
+    var dimmed = false
+    let onInvite: () -> Void
+
+    var body: some View {
+        DuelLobbyRow(title: user.displayName ?? "?", line: Self.statusLine(user),
+                     dimmed: dimmed || (user.gameBlocked == true && user.capable != false),
+                     face: { rummyLobbyFace(user) }) {
+            switch action {
+            case .hidden:
+                EmptyView()
+            case .invite(let enabled):
+                DuelLobbyButton(title: RummyText.invite, kind: .tint, isEnabled: enabled,
+                                accessibilityLabel: "\(user.displayName ?? "?") \(RummyText.invite)", action: onInvite)
+            case .tag(let text):
+                DuelLobbyBadge(text: text)
+            }
+        }
+    }
+
+    /// 상태 한 줄(같은 상태는 같은 글 — 인계 §9): 이 게임 못 함 > 앱 업데이트가 필요해요 > 게임 중 > 집중 모드 > 근무 중 > 쉬는 중.
+    static func statusLine(_ user: RummyLobbyUser) -> DuelLobbyRowLine {
+        if user.gameBlocked == true, user.capable != false { return .muted(DuelLobbyText.blockedStatus) }   // 〔GGL〕
+        if user.capable == false { return .plain(DuelLobbyText.updateRequired) }
+        if user.inMatch == true { return .plain(RummyLobbyText.inMatchStatus) }
+        if user.focusMode == true { return .plain(DuelLobbyText.focused) }
+        if user.isWorking == true { return .working(RummyLobbyText.workingStatus) }
+        return .plain(RummyLobbyText.restingStatus)
+    }
+}
+
+/// '업데이트가 필요한 사람 N명' 접힌 줄(목록 아래 — 누르면 흐린 줄로 펼친다).
 private struct RummyOutdatedFold: View {
     let count: Int
     let expanded: Bool
@@ -270,526 +494,25 @@ private struct RummyOutdatedFold: View {
         Button(action: onToggle) {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.app")
-                Text(RummyLobbyText.outdatedFold(count, expanded: expanded)).font(.caption.weight(.bold))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DuelLobbyTheme.label3)
+                Text(RummyLobbyText.outdatedFold(count, expanded: expanded))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DuelLobbyTheme.label2)
                 Text(RummyLobbyText.outdatedHint)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(DuelLobbyTheme.label3Text)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption2.weight(.bold))
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(DuelLobbyTheme.label3)
             }
-            .foregroundStyle(CheckTheme.pending)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.pending.opacity(0.08)))
+            .padding(.horizontal, 4)
+            .frame(height: 30)
+            .padding(.top, 6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-    }
-}
-
-struct RummyPersonRow: View {
-    enum Action: Equatable {
-        case hidden
-        case invite(enabled: Bool)
-        case tag(String)
-    }
-
-    let user: RummyLobbyUser
-    let action: Action
-    let onInvite: () -> Void
-    var dimmed: Bool = false
-
-    var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName ?? "?", userID: user.id.uuidString.lowercased(),
-                            avatarURL: user.avatarUrl.flatMap(URL.init(string:)), size: 32,
-                            characterHint: user.character)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(user.displayName ?? "?")
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                RummyChip(text: status.text, tint: status.tint)
-            }
-            Spacer(minLength: 8)
-            switch action {
-            case .hidden:
-                EmptyView()
-            case .invite(let enabled):
-                TetrisDuelActionButton(title: RummyText.invite, icon: "paperplane.fill", height: 28,
-                                       isEnabled: enabled, action: onInvite)
-            case .tag(let text):
-                RummyChip(text: text, tint: CheckTheme.working)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .opacity(dimmed ? 0.55 : 1)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(dimmed ? 0.02 : 0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-    }
-
-    /// 상태 칩: 구버전 > 게임 중 > 집중 > 근무 중 > 쉬는 중.
-    private var status: (text: String, tint: Color) {
-        if user.gameBlocked == true, user.capable != false { return (GameBlockText.lobbyUserBlocked, CheckTheme.secondaryText) }   // 〔GGL〕
-        if user.capable == false { return ("업데이트 필요", CheckTheme.pending) }
-        if user.inMatch == true { return ("게임 중", CheckTheme.accent) }
-        if user.focusMode == true { return ("집중", CheckTheme.aiToken) }
-        if user.isWorking == true { return ("근무 중", CheckTheme.working) }
-        return ("쉬는 중", CheckTheme.secondaryText)
-    }
-}
-
-// MARK: - 순위 탭
-
-private struct RummyRankList: View {
-    let scene: RummyScene
-    let clips: Bool
-
-    var body: some View {
-        let rows = scene.ranking?.rows ?? []
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(RummyText.rankHeader).font(.caption).foregroundStyle(CheckTheme.secondaryText)
-                Spacer()
-                if let me = scene.ranking?.me {
-                    Text("내 순위 \(RummyText.rank(me.rank)) · \(RummyText.record(games: me.games, wins: me.wins))")
-                        .font(.caption.weight(.semibold))
-                        .monospacedDigit()
-                }
-            }
-            if rows.isEmpty {
-                Text(RummyText.emptyRanking)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                RummyScrollBox(clips: clips) {
-                    VStack(spacing: RummyWindowLayout.lobbyRowSpacing) {
-                        // 순위·배열 순서 모두 서버 것(재정렬 금지).
-                        ForEach(rows) { row in
-                            HStack(spacing: 12) {
-                                Text(row.rank.map(String.init) ?? "—")
-                                    .font(.callout.weight(.heavy))
-                                    .monospacedDigit()
-                                    .frame(width: 28)
-                                CheckAvatarView(name: row.displayName ?? "?", userID: row.id.uuidString.lowercased(),
-                                                avatarURL: row.avatarUrl.flatMap(URL.init(string:)), size: 30,
-                                                characterHint: row.character)
-                                Text(row.displayName ?? "?").font(.callout.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(RummyText.record(games: row.games, wins: row.wins))
-                                    .font(.caption.weight(.semibold))
-                                    .monospacedDigit()
-                                    .foregroundStyle(CheckTheme.secondaryText)
-                            }
-                            .padding(.horizontal, 12)
-                            .frame(height: 46)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                .fill(Color.white.opacity(0.04)))
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
-    }
-}
-
-// MARK: - 탁자(새 탁자 · 내 탁자)
-
-/// 의자 배치의 맥 서명(순서는 코어 `RummyTableSeating` 한 곳 · 여기는 맥 글자와 얼굴만). 나 = 세션 id, 남 = 자리 user_id.
-extension RummyTableSeating {
-    static func chairs(room: RummyRoom?, me: ChessPlayerFace, myUserID: UUID?) -> [RummyTableChair] {
-        let mine = RummyTableChair(kind: .person, userID: myUserID, name: me.name,
-                                   avatarURL: me.avatarURL?.absoluteString, character: me.characterID,
-                                   tag: RummyLobbyText.me, isMe: true)
-        return chairs(room: room, myUserID: myUserID, solo: mine) { seat, facts in
-            let tag: String
-            if facts.isInvited {
-                tag = RummyLobbyText.waitingAnswer
-            } else if facts.isMe {
-                tag = facts.isHost ? "\(RummyLobbyText.me) · \(RummyText.hostTag)" : RummyLobbyText.me
-            } else {
-                tag = facts.isHost ? RummyText.hostTag : RummyLobbyText.seated
-            }
-            return RummyTableChair(kind: .person, userID: seat.userId, name: seat.displayName ?? "?",
-                                   avatarURL: seat.avatarUrl, character: seat.character,
-                                   seatNo: seat.state == .joined ? seat.seatNo : nil, tag: tag, isHost: facts.isHost,
-                                   isMe: facts.isMe, dimmed: facts.isInvited)
-        }
-    }
-}
-
-private struct RummyTableCard: View {
-    let store: RummyStore
-    let scene: RummyScene
-    let me: ChessPlayerFace
-    let onLeave: () -> Void
-
-    private var room: RummyRoom? { scene.myRoom }
-    private var joinedCount: Int { room?.seats?.filter { $0.state == .joined }.count ?? 0 }
-    private var canAct: Bool { !scene.isWorking && scene.availability == .available }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            header
-                .frame(height: 26)
-            Spacer(minLength: 0)
-            RummyTableStage(chairs: RummyTableSeating.chairs(room: room, me: me, myUserID: scene.myUserID),
-                            inviteHint: room == nil || scene.amHost) {
-                center
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: RummyWindowLayout.tableStageHeight)
-            Spacer(minLength: 0)
-            if let line = noticeLine {
-                RummyNoticeLine(text: line)
-                    .frame(height: 16)
-            }
-            controls
-                .frame(height: 38)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tetrisDuelCard()
-    }
-
-    private var noticeLine: String? {
-        if let notice = scene.notice { return notice }
-        guard room != nil else { return nil }
-        return scene.amHost ? RummyText.startHintHost : RummyText.startHintGuest
-    }
-
-    @ViewBuilder
-    private var header: some View {
-        HStack(spacing: 8) {
-            Text(room == nil ? RummyLobbyText.newTable : RummyLobbyText.myTable).font(.headline)
-            if let room {
-                RummyChip(text: RummyText.stake(room.stake), tint: CheckTheme.pending)
-                RummyChip(text: room.isPublic == true ? RummyText.publicOn : RummyText.publicOff,
-                          tint: room.isPublic == true ? CheckTheme.working : CheckTheme.secondaryText)
-                Spacer()
-                HStack(spacing: 4) {
-                    Image(systemName: "hourglass")
-                    RummyCountdownLeaf(remaining: scene.roomRemaining(store), fixedNow: scene.fixedNow,
-                                       label: RummyLobbyText.closesIn, urgentBelow: 60)
-                }
-                .font(.caption.weight(.bold))
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Capsule().fill(CheckTheme.accent.opacity(0.12)))
-                .overlay(Capsule().stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-            } else {
-                RummyChip(text: RummyLobbyText.newTableHint)
-                Spacer()
-            }
-        }
-    }
-
-    /// 탁자 가운데 — 방이 없으면 판돈 고르기, 방이면 상금(판돈 × 인원)과 등수 분배.
-    @ViewBuilder
-    private var center: some View {
-        if let room {
-            let stake = room.stake ?? 0
-            VStack(spacing: 8) {
-                HStack(spacing: 6) {
-                    if stake > 0 { RubyIcon(size: 16) }
-                    Text(RummyLobbyText.pot(stake: stake, players: max(joinedCount, 1)))
-                        .font(.title3.weight(.heavy))
-                        .monospacedDigit()
-                }
-                .padding(.horizontal, 16)
-                .frame(height: 38)
-                .background(Capsule().fill(Color.black.opacity(0.25)))
-                .overlay(Capsule().stroke(RummyTableStyle.ruby.opacity(0.8), lineWidth: 2))
-                Text(RummyText.split(seatCount: max(joinedCount, 2), stake: stake))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-        } else {
-            let stakes = DuelStakeInts.offered(serverStakes: scene.lobby?.stakes)  // 0 = 판돈 없이(맨 앞, 그룹 개편 DU-04)
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    ForEach(stakes, id: \.self) { stake in
-                        let isOn = stake == store.selectedStake
-                        Button { store.selectedStake = stake } label: {
-                            HStack(spacing: 5) {
-                                if stake <= 0 {
-                                    Text(DuelGroupText.stakeFree).font(.callout.weight(.heavy))
-                                        .lineLimit(1).minimumScaleFactor(0.7)
-                                } else {
-                                    RubyIcon(size: 13)
-                                    Text("\(stake)").font(.callout.weight(.heavy)).monospacedDigit()
-                                }
-                            }
-                            .foregroundStyle(CheckTheme.primaryText)
-                            .frame(width: 70, height: 34)
-                            .background(Capsule().fill(isOn ? RummyTableStyle.ruby.opacity(0.22) : Color.black.opacity(0.25)))
-                            .overlay(Capsule().stroke(isOn ? RummyTableStyle.ruby : Color.white.opacity(0.14),
-                                                      lineWidth: isOn ? 2 : 1))
-                            .contentShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(isOn ? .isSelected : [])
-                    }
-                }
-                Text(RummyLobbyText.stakeCaption(store.selectedStake))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var controls: some View {
-        HStack(spacing: 10) {
-            if room != nil {
-                if !scene.amHost {
-                    Spacer()
-                }
-                TetrisDuelActionButton(title: RummyText.leave, icon: "rectangle.portrait.and.arrow.right",
-                                       tint: CheckTheme.danger, style: .outline, height: 38,
-                                       isEnabled: !scene.isWorking, action: onLeave)
-                    .frame(width: 140)
-                if scene.amHost {
-                    Spacer()
-                    TetrisDuelActionButton(title: RummyLobbyText.startWith(joinedCount), icon: "play.fill",
-                                           tint: CheckTheme.working, height: 38, fullWidth: true,
-                                           isEnabled: joinedCount >= 2 && !scene.isWorking,
-                                           action: { store.startGame() })
-                        .frame(width: 220)
-                }
-            } else {
-                Button { store.createPublic.toggle() } label: {
-                    HStack(spacing: 8) {
-                        ZStack(alignment: store.createPublic ? .trailing : .leading) {
-                            Capsule().fill(store.createPublic ? CheckTheme.working : Color.white.opacity(0.18))
-                                .frame(width: 38, height: 22)
-                            Circle().fill(Color.white).frame(width: 18, height: 18).padding(2)
-                        }
-                        Text(store.createPublic ? RummyText.publicOn : RummyText.publicOff)
-                            .font(.callout)
-                            .foregroundStyle(CheckTheme.primaryText)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                TetrisDuelActionButton(title: RummyLobbyText.openTable, icon: "plus", height: 38, fullWidth: true,
-                                       isEnabled: canAct, action: { store.createRoom() })
-                    .frame(width: 220)
-            }
-        }
-    }
-}
-
-enum RummyTableStyle {
-    /// 루비 분홍(판돈 테두리).
-    static let ruby = Color(red: 1.0, green: 0.42, blue: 0.72)
-    /// 탁자 테두리 — 판 화면 받침대·판 테두리와 같은 분홍 → 보라(펠트 천은 `RummyFeltPaint` — 판 화면과 같은 그림).
-    static var rim: LinearGradient {
-        LinearGradient(colors: [Color(red: 1.0, green: 0.50, blue: 0.80), Color(red: 0.62, green: 0.42, blue: 1.0)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-}
-
-/// 둥근 탁자 + 둘레 의자 넷([아래, 왼, 위, 오른]).
-struct RummyTableStage<Center: View>: View {
-    let chairs: [RummyTableChair]
-    var inviteHint: Bool = true
-    @ViewBuilder let center: Center
-
-    static var ovalSize: CGSize { CGSize(width: 380, height: 128) }
-    static var chairSize: CGSize { CGSize(width: 120, height: 88) }
-
-    /// 의자 중심의 탁자 중심 기준 자리(pt).
-    static func offset(_ index: Int) -> CGSize {
-        let oval = ovalSize
-        let chair = chairSize
-        switch index {
-        case 0: return CGSize(width: 0, height: oval.height / 2 + chair.height / 2 - 18)
-        case 1: return CGSize(width: -(oval.width / 2 + chair.width / 2 + 8), height: 0)
-        case 2: return CGSize(width: 0, height: -(oval.height / 2 + chair.height / 2 - 18))
-        default: return CGSize(width: oval.width / 2 + chair.width / 2 + 8, height: 0)
-        }
-    }
-
-    var body: some View {
-        ZStack {
-            RummyFeltPaint()
-                .overlay(RadialGradient(colors: [Color.clear, Color.black.opacity(0.35)], center: .center,
-                                        startRadius: 40, endRadius: 220))
-                .clipShape(Capsule())
-                .overlay(Capsule().strokeBorder(RummyTableStyle.rim, lineWidth: 6))
-                .overlay(Capsule().inset(by: 6).stroke(Color.black.opacity(0.35), lineWidth: 2).blur(radius: 2).clipShape(Capsule()))
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                .frame(width: Self.ovalSize.width, height: Self.ovalSize.height)
-            center
-            ForEach(Array(chairs.prefix(4).enumerated()), id: \.offset) { index, chair in
-                RummyTableChairView(chair: chair, inviteHint: inviteHint)
-                    .frame(width: Self.chairSize.width, height: Self.chairSize.height)
-                    .offset(Self.offset(index))
-            }
-        }
-    }
-}
-
-private struct RummyTableChairView: View {
-    let chair: RummyTableChair
-    let inviteHint: Bool
-
-    var body: some View {
-        VStack(spacing: 4) {
-            switch chair.kind {
-            case .person:
-                ZStack(alignment: .top) {
-                    CheckAvatarView(name: chair.name, userID: chair.userID?.uuidString.lowercased(),
-                                    avatarURL: chair.avatarURL.flatMap(URL.init(string:)), size: 46,
-                                    characterHint: chair.character)
-                        .overlay(Circle().stroke(chair.isMe ? CheckTheme.accent : Color.white.opacity(0.25),
-                                                 lineWidth: chair.isMe ? 2.5 : 1.5))
-                        .opacity(chair.dimmed ? 0.5 : 1)
-                    if chair.isHost {
-                        Image(systemName: "crown.fill")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(CheckTheme.pending)
-                            .offset(y: -12)
-                    }
-                }
-                // 아래 의자(나)는 위가 탁자 가운데라 말풍선을 오른쪽에 세운다.
-                .rummyReactionAnchor(seatNo: chair.seatNo, edge: chair.isMe ? .trailing : .top)
-                Text(chair.name).font(.caption.weight(.bold)).lineLimit(1)
-                if let tag = chair.tag {
-                    RummyChip(text: tag, tint: chair.dimmed ? CheckTheme.secondaryText
-                                             : (chair.isHost ? CheckTheme.pending : CheckTheme.working))
-                }
-            case .empty:
-                Circle()
-                    .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                    .foregroundStyle(inviteHint ? CheckTheme.accent.opacity(0.8) : CheckTheme.border)
-                    .frame(width: 46, height: 46)
-                    .overlay(Image(systemName: "plus").font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(inviteHint ? CheckTheme.accent : CheckTheme.secondaryText))
-                Text(inviteHint ? RummyText.invite : RummyText.emptySeat)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-        }
-    }
-}
-
-// MARK: - 받은 초대 + 공개 방 한 목록
-
-private struct RummyJoinRow: View {
-    let store: RummyStore
-    let scene: RummyScene
-    let joinables: [RummyJoinable]
-    let clips: Bool
-
-    private var canJoin: Bool { scene.myRoom == nil && !scene.isWorking && scene.availability == .available }
-
-    var body: some View {
-        RummyScrollBox(axis: .horizontal, clips: clips) {
-            HStack(spacing: RummyWindowLayout.sideSpacing) {
-                ForEach(joinables) { item in
-                    RummyJoinCard(item: item, canJoin: canJoin && !isFull(item.room),
-                                  onJoin: { store.join(item.room.id) }, onDecline: { store.decline(item.room.id) })
-                        .frame(width: RummyWindowLayout.joinCardWidth, height: RummyWindowLayout.joinCardHeight)
-                }
-            }
-        }
-    }
-
-    private func isFull(_ room: RummyRoom) -> Bool {
-        (room.seats?.filter { $0.state == .joined }.count ?? 0) >= (room.maxSeats ?? 4)
-    }
-}
-
-private struct RummyJoinCard: View {
-    let item: RummyJoinable
-    let canJoin: Bool
-    let onJoin: () -> Void
-    let onDecline: () -> Void
-
-    private var room: RummyRoom { item.room }
-    private var joined: [RummyRoomSeat] { (room.seats ?? []).filter { $0.state == .joined } }
-
-    var body: some View {
-        let hostName = room.host?.displayName ?? "?"
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                CheckAvatarView(name: hostName, userID: room.host?.id.uuidString.lowercased(),
-                                avatarURL: room.host?.avatarUrl.flatMap(URL.init(string:)), size: 32,
-                                characterHint: room.host?.character)
-                Text(item.isInvite ? RummyLobbyText.called(by: hostName) : RummyLobbyText.publicTable(of: hostName))
-                    .font(.callout.weight(.bold))
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            HStack(spacing: 6) {
-                RummyChip(text: RummyText.stake(room.stake), tint: CheckTheme.pending)
-                RummyChip(text: item.isInvite ? RummyText.seats(joined.count, max: room.maxSeats ?? 4)
-                                              : RummyLobbyText.freeSeats(max(0, (room.maxSeats ?? 4) - joined.count)),
-                          tint: item.isInvite ? CheckTheme.secondaryText : CheckTheme.working)
-            }
-            HStack(spacing: -6) {
-                ForEach(joined.prefix(4)) { seat in
-                    CheckAvatarView(name: seat.displayName ?? "?", userID: seat.userId.uuidString.lowercased(),
-                                    avatarURL: seat.avatarUrl.flatMap(URL.init(string:)), size: 24,
-                                    characterHint: seat.character)
-                        .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 2))
-                }
-            }
-            Spacer(minLength: 0)
-            HStack(spacing: 8) {
-                if item.isInvite {
-                    TetrisDuelActionButton(title: RummyText.join, tint: CheckTheme.working, height: 32, fullWidth: true,
-                                           isEnabled: canJoin, action: onJoin)
-                    TetrisDuelActionButton(title: RummyText.decline, style: .outline, height: 32, action: onDecline)
-                } else {
-                    TetrisDuelActionButton(title: RummyLobbyText.take, style: .outline, height: 32, fullWidth: true,
-                                           isEnabled: canJoin, action: onJoin)
-                }
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(item.isInvite ? CheckTheme.accent.opacity(0.10) : CheckTheme.panel.opacity(0.85)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .stroke(item.isInvite ? CheckTheme.accent.opacity(0.55) : CheckTheme.border, lineWidth: item.isInvite ? 1.5 : 1))
-    }
-}
-
-/// 초대·공개 방이 없을 때 — 빈 카드 대신 한 줄.
-private struct RummyJoinEmptyLine: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "tray")
-            Text(RummyLobbyText.joinEmpty).font(.caption)
-            Spacer()
-        }
-        .foregroundStyle(CheckTheme.secondaryText)
-        .padding(.horizontal, RummyWindowLayout.cardPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-            .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
-            .foregroundStyle(CheckTheme.border))
-    }
-}
-
-struct RummyNoticeLine: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.caption)
-        .foregroundStyle(CheckTheme.secondaryText)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(DuelLobbyPressStyle())
     }
 }

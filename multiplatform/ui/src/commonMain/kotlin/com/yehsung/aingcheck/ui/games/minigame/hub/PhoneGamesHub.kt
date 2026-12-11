@@ -416,13 +416,14 @@ private fun GroupHeader(group: GamesHubGroup, count: Int, now: () -> SwiftDate, 
         Row(
             Modifier.heightIn(min = 44.dp)
                 .clickable(role = Role.Button, onClickLabel = GamesHubText.groupHint(group), onClick = onClick)
+                // 꼬리표는 의미 지우기보다 앞(바깥)에 — 뒤에 두면 clearAndSetSemantics 가 꼬리표까지 지워 시험 · 계측이 머리를 못 찾는다(칸과 같은 규칙).
+                .testTag(PhoneGamesHubTags.group(group))
                 .clearAndSetSemantics {
                     contentDescription = GamesHubText.groupSpoken(group, count)
                     heading()
                     role = Role.Button
                     onClick(label = GamesHubText.groupHint(group)) { onClick(); true }
-                }
-                .testTag(PhoneGamesHubTags.group(group)),
+                },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(group.title, style = AingType.type17Bold, color = colors.label, maxLines = 1)

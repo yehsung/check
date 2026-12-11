@@ -16,7 +16,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
@@ -76,7 +78,8 @@ class YutTugHiddenDeviceTest {
         settle()
         assertGone()
         shot("$prefix-1-games-tab")
-        compose.onNodeWithTag(PhoneGamesHubTags.group(GamesHubGroup.duel), useUnmergedTree = true).performClick()
+        // 머리는 clearAndSetSemantics 로 누름을 접근성 동작으로 건다 — 그 동작(탭과 같은 onClick)을 부른다(합성 터치는 이 에뮬레이터에서 거부됨).
+        compose.onNodeWithTag(PhoneGamesHubTags.group(GamesHubGroup.duel), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
         waitFor(PhoneGamesHubTags.GRID)
         settle()
         shot("$prefix-2-duel-list")

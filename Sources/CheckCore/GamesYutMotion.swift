@@ -257,6 +257,25 @@ package struct GamesYutStack: Hashable, Sendable {
     }
 }
 
+/// 말 누르기 규칙 — **세 기기가 이 한 곳을 따른다**(안드로이드는 코어 `YutTapRule` 같은 값). 대표 결재 #d_5YqkAN0xzflo 로 정한다.
+/// `confirmsWithSecondTap` = true: 먼저 갈 길(점선)과 도착 고리를 보여 주고 한 번 더 눌러 옮긴다 · false: 한 번 눌러 바로 옮긴다(12-11 확정 시안대로).
+package enum GamesYutTapRule {
+    package static let confirmsWithSecondTap = true
+
+    package enum Outcome: Equatable {
+        /// 갈 길만 보여 준다(고른 말 = 이것).
+        case show(YutMove)
+        /// 옮긴다.
+        case move(YutMove)
+    }
+
+    /// 빛나는 말(또는 기다리는 말)을 눌렀을 때. 이미 고른 말을 다시 누르면 옮긴다.
+    package static func tap(_ move: YutMove, picked: YutMove?, secondTap: Bool = confirmsWithSecondTap) -> Outcome {
+        if !secondTap || picked == move { return .move(move) }
+        return .show(move)
+    }
+}
+
 /// 데모 캡처 전용 — 윷 판 화면이 멈춰 그릴 움직임(`GamesStore.demoYutFreeze`). 값 타입이라 DEBUG 밖에 둔다(쓰는 자리는 DEBUG 뿐).
 package struct GamesYutDemoFreeze: Equatable, Sendable {
     package var event: GamesYutEvent?

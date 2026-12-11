@@ -161,12 +161,23 @@ struct GamesYutTableView: View {
 
     private func tap(stack: GamesYutStack) {
         guard stack.side == game.turnSide, let move = moves.first(where: { fromPosition($0) == stack.pos }) else { return }
-        if picked == move { confirm() } else { picked = move }
+        handle(GamesYutTapRule.tap(move, picked: picked))
     }
 
     private func tapWaiting() {
         guard let move = enterMove else { return }
-        if picked == move { confirm() } else { picked = move }
+        handle(GamesYutTapRule.tap(move, picked: picked))
+    }
+
+    /// 누르기 규칙(`GamesYutTapRule` — 한 번 / 두 번 누르기는 그 한 곳에서 정한다).
+    private func handle(_ outcome: GamesYutTapRule.Outcome) {
+        switch outcome {
+        case .show(let move):
+            picked = move
+        case .move(let move):
+            picked = move
+            confirm()
+        }
     }
 
     private func confirm() {

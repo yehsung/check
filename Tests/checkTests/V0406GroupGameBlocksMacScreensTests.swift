@@ -114,10 +114,12 @@ struct V0406GroupGameBlocksMacScreensTests {
                                        "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),
             ("MahjongPanelLobby.swift", ["private var blocked: Bool { user.gameBlocked == true }", "|| blocked }",
                                         "MahjongChip(text: GameBlockText.lobbyUserBlocked"]),
-            ("TugPanel.swift", ["localBlock(GameBlockKey.tug) != nil", "if person.gameBlocked == true { return GameBlockText.lobbyUserBlocked }",
-                                ".opacity(person.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)"]),
-            ("YutPanel.swift", ["if user.gameBlocked == true {", ".disabled(!user.canBeInvited)",
-                                ".opacity(user.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 〔새 로비 12-11 #d_SsvLtxgNl7Wz〕 줄 부제는 코어 한 표(`YutTugLobbyText` — 막힘이 맨 앞) · 흐림은 줄 부품(`YutTugPersonRow.dimmed` → 0.55).
+            ("TugPanel.swift", ["localBlock(GameBlockKey.tug) == nil", "line: YutTugLobbyText.tugUserStatus(person)",
+                                "dimmed: person.gameBlocked == true"]),
+            ("YutPanel.swift", ["line: YutTugLobbyText.yutUserStatus(user)", "enabled: user.canBeInvited && !store.isWorking",
+                                "dimmed: user.gameBlocked == true"]),
+            ("YutTugLobbyMac.swift", [".opacity(dimmed ? MiniGameLockBadge.lockedOpacity : 1)"]),
         ]
         for lobby in lobbies {
             let text = try ggsSource(lobby.file)
@@ -126,6 +128,13 @@ struct V0406GroupGameBlocksMacScreensTests {
             }
         }
         #expect(MiniGameLockBadge.lockedOpacity == 0.55)
+        // 줄다리기 · 윷놀이 줄 부제 — 못 하는 사람은 다른 상태(대결 중 · 근무 중)보다 '이 게임 못 함'이 먼저.
+        var tugPerson = TugUserRow(id: "a", isWorking: true, inMatch: true, capable: true)
+        tugPerson.gameBlocked = true
+        var yutPerson = YutPerson(userId: "a", displayName: "가", isWorking: true, inMatch: true, capable: true)
+        yutPerson.gameBlocked = true
+        #expect(YutTugLobbyText.tugUserStatus(tugPerson) == GameBlockText.lobbyUserBlocked)
+        #expect(YutTugLobbyText.yutUserStatus(yutPerson) == GameBlockText.lobbyUserBlocked)
     }
 
     // MARK: B 일일 미션

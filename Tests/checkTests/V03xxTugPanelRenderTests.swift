@@ -67,9 +67,9 @@ private func trrBitmap(_ store: TugStore, shot: TugSnapshot? = nil, scheme: Colo
 }
 
 /// 리본 · 위 막대 점 색(빨강 — 12-11 새 디자인) 픽셀이 화면 가운데에서 몇 픽셀 오른쪽(+) · 왼쪽(−)에 있는가 — 줄 자리가 그림에 맞게 서는지.
-private func trrRibbonOffset(_ bitmap: NSBitmapImageRep) -> Double? {
+private func trrRibbonOffset(_ bitmap: NSBitmapImageRep, fromY: Int = 0) -> Double? {
     var xs: [Int] = []
-    for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
+    for y in stride(from: fromY, to: bitmap.pixelsHigh, by: 2) {
         for x in stride(from: 0, to: bitmap.pixelsWide, by: 2) {
             guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
             if c.redComponent > 0.75 && c.greenComponent < 0.35 && c.blueComponent < 0.38 && c.redComponent - c.greenComponent > 0.45 { xs.append(x) }
@@ -100,7 +100,9 @@ struct V03xxTugPanelRenderTests {
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
         MiniGameSnapshots.save(try trrBitmap(lobbyStore, scheme: .light), name: "1-lobby-light.png", sub: sub)
         #expect(lobby.pixelsWide == Int(TugWindowLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(TugWindowLayout.contentSize.height * 2))
-        #expect(trrRibbonOffset(lobby) == nil, "로비에 리본이 그려졌다")
+        // 새 로비(12-11)는 맨 위 그림 띠에 게임 칸 그림(밧줄 · 리본)이 설 수 있다 — 띠 아래(머리 34 + 띠 132 + 여백)부터 판 리본을 찾는다.
+        let belowBand = Int((TugWindowLayout.padding + 34 + 14 + 132 + 8) * 2)
+        #expect(trrRibbonOffset(lobby, fromY: belowBand) == nil, "로비에 리본이 그려졌다")
 
         // 판 하나(서버 판 — 신청을 받아 수락한 쪽).
         let matchStore = trrStore()

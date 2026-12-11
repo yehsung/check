@@ -480,7 +480,13 @@ private func avFetches(_ host: String) -> Int {
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
         // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
-        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 윷놀이 · 줄다리기 새 로비(12-11 #d_SsvLtxgNl7Wz — YutTugLobbyMac.swift)가 두 자리를 더했다(사람 · 방 줄 · 순위 줄 — 두 로비 · 내 방이
+        // 같이 쓴다). 69 + 2 — 아래 `yutTug` 필터가 줄마다 그 사람 id · 사진 · 착용값을 되묻는다.
+        #expect(avatars.count == 71, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let yutTug = avatars.filter { $0.file == "YutTugLobbyMac.swift" }
+        #expect(yutTug.count == 2, "\(yutTug.map(\.text))")
+        #expect(yutTug.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
+            && $0.text.contains("characterHint: character") }, "윷 · 줄 로비 줄이 그 사람 id · 사진 · 착용값을 안 넘긴다")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")
@@ -683,7 +689,9 @@ private func avFetches(_ host: String) -> Int {
         // 아잉 마작 창(MahjongPanel)이 열째 루트다(MJ/SPEC.md §4.6 #23 — 툴팁 레이어 짝은 V0325).
         // 1:1 길건너 창(CrossyDuelPanel)이 열한째 루트다(CD/SPEC.md §9.5 #23).
         // 1:1 알까기 창(AlkkagiOnlinePanel)이 열두째 루트다(alkkagi/v2 SPEC §5.1 — 툴팁 레이어 짝은 V0325).
-        #expect(roots == ["AlkkagiOnlinePanel.swift:1", "CheckMegaphoneBannerWindow.swift:1", "CheckMenuView.swift:1", "CheckSettingsView.swift:1", "ChessPanel.swift:1",
+        // 줄다리기 · 윷놀이 창(새 로비 12-11)이 열셋 · 열넷째 루트다 — 창 콘트롤러가 패널을 `configure(store:safety:)` 로 감싼다(로비 줄 남의 얼굴).
+        #expect(roots == ["AlkkagiOnlinePanel.swift:1", "CheckMegaphoneBannerWindow.swift:1", "CheckMenuView.swift:1", "CheckSettingsView.swift:1",
+                          "CheckTugWindow.swift:1", "CheckYutWindow.swift:1", "ChessPanel.swift:1",
                           "CrossyDuelPanel.swift:1", "GomokuPanel.swift:1", "MahjongPanel.swift:1", "MiniGamePanel.swift:1",
                           "ReversiPanel.swift:1", "RummyPanel.swift:1", "TetrisDuelPanel.swift:1"],
                 "\(roots)")

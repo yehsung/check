@@ -33,9 +33,10 @@ final class CheckTugWindowController: NSObject, NSWindowDelegate {
     var hasWindow: Bool { windowStorage != nil }
     var currentWindow: NSWindow? { windowStorage }
 
-    func configure(store: TugStore, content: (@MainActor (TugStore) -> AnyView)? = nil) {
+    /// `safety` = 사람 얼굴 캐릭터 한 표의 주인(새 로비 12-11 — 줄마다 상대 캐릭터 얼굴. 체스 창 꼴 · 약참조). nil 이면 빈 표(이니셜).
+    func configure(store: TugStore, safety: WorkTimerStore? = nil, content: (@MainActor (TugStore) -> AnyView)? = nil) {
         self.store = store
-        self.content = content ?? { AnyView(TugPanel(store: $0)) }
+        self.content = content ?? { [weak safety] in AnyView(TugPanel(store: $0).appUserAvatarCharacters(from: safety)) }
     }
 
     private var window: NSWindow? {

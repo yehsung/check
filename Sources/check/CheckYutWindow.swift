@@ -34,9 +34,10 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
     var hasWindow: Bool { windowStorage != nil }
     var currentWindow: NSWindow? { windowStorage }
 
-    func configure(store: YutStore, content: (@MainActor (YutStore) -> AnyView)? = nil) {
+    /// `safety` = 사람 얼굴 캐릭터 한 표의 주인(새 로비 12-11 — 줄마다 상대 캐릭터 얼굴. 체스 창 꼴 · 약참조). nil 이면 빈 표(이니셜).
+    func configure(store: YutStore, safety: WorkTimerStore? = nil, content: (@MainActor (YutStore) -> AnyView)? = nil) {
         self.store = store
-        self.content = content ?? { AnyView(YutPanel(store: $0)) }
+        self.content = content ?? { [weak safety] in AnyView(YutPanel(store: $0).appUserAvatarCharacters(from: safety)) }
     }
 
     private var window: NSWindow? {

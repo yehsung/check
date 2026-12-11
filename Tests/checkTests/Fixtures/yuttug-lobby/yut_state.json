@@ -1,0 +1,39 @@
+{
+ "status": "ok",
+ "server_now_ms": 1800000000000,
+ "state": {
+  "id": "9b2d1e3f-4a50-4b61-8c72-0d8e1f2a3bff",
+  "status": "forming",
+  "is_public": true,
+  "seats_max": 2,
+  "teams": false,
+  "host": {
+   "user_id": "d0000000-0000-4000-8000-000000000001",
+   "display_name": "지우",
+   "character": "aing"
+  },
+  "created_at_ms": 1799999970000,
+  "expires_at_ms": 1800000600000,
+  "seq": 1,
+  "members": [
+   {
+    "user": {
+     "user_id": "d0000000-0000-4000-8000-000000000001",
+     "display_name": "지우",
+     "character": "aing"
+    },
+    "state": "joined",
+    "is_host": true
+   },
+   {
+    "user": {
+     "user_id": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73",
+     "display_name": "구름빵",
+     "character": "squirrel"
+    },
+    "state": "invited",
+    "is_host": false
+   }
+  ]
+ }
+}

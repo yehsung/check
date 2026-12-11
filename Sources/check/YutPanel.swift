@@ -11,15 +11,24 @@ struct YutPanel: View {
     var fixedNow: Date? = nil
     /// 렌더 시험이 움직임 한 순간(던지기 · 폴짝 · 잡기)을 멈춰 그린다.
     var frozen: GamesYutDemoFreeze? = nil
+    /// 렌더 시험: 로비 · 방의 넘기는 칸을 자르는 칸으로(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
+    var clipsForRender = false
 
     var body: some View {
         ZStack {
             YutPalette.window.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
-                header
                 switch store.screen {
-                case .lobby: YutLobbyView(store: store)
-                case .room: YutRoomView(store: store)
+                case .lobby, .room:
+                    // 〔새 로비 12-11〕 머리 = 이름(방이면 부제 '내 방 · 1/2') + 책(규칙). 판 화면 머리는 확인받은 그대로.
+                    YutTugLobbyHeader(title: YutNoticeText.title, subtitle: roomSubtitle, rulesTitle: YutTugLobbyText.yutRulesTitle,
+                                      rules: YutTugLobbyText.yutRules(), notice: store.notice)
+                case .playing, .finished:
+                    header
+                }
+                switch store.screen {
+                case .lobby: YutLobbyView(store: store, clips: clipsForRender)
+                case .room: YutRoomView(store: store, clips: clipsForRender)
                 case .playing, .finished:
                     if let table = store.table {
                         YutTableView(store: store, table: table, fixedNow: fixedNow, frozen: frozen)
@@ -35,6 +44,13 @@ struct YutPanel: View {
         .onAppear {
             if let url = store.host?.service.projectURL { GamesYutTugArt.shared.refreshIfNeeded(projectURL: url, isDemo: false) }
         }
+    }
+
+    private var roomSubtitle: String? {
+        guard store.screen == .room, let room = store.shownRoom else { return nil }
+        let joined = (room.members ?? []).filter { $0.state == "joined" }.count
+        return YutTugLobbyText.roomSubtitle(isMine: store.isHostOfRoom, hostName: room.host?.name ?? YutNoticeText.someone,
+                                            joined: joined, max: room.seatsMax ?? 2)
     }
 
     private var header: some View {
@@ -53,92 +69,141 @@ struct YutPanel: View {
 
 // MARK: - 로비
 
+/// 〔새 로비 12-11 · 대표 결재 #d_SsvLtxgNl7Wz〕 폰과 같은 부품 · 같은 순서를 두 열로: 왼쪽 = 그림 띠(전적 · '루비 없이 하는 게임') · 받은 초대 · 연습
+/// / 오른쪽 = 기다리는 방('+ 방 만들기' → 누구나 / 부른 사람만) · 윷놀이 순위. 옛 '방 만들기 · 공개 스위치' · '내 전적' 카드는 없앴다.
 struct YutLobbyView: View {
     @Bindable var store: YutStore
-    @State private var isPublic = true
+    /// 렌더 시험 — 넘기는 칸 대신 자르는 칸(ImageRenderer 는 ScrollView 안쪽을 못 그린다).
+    var clips = false
+    @State private var makingRoom = false
 
     var body: some View {
+        let canAct = !store.isWorking && !store.updateRequired
+        let nowMs = store.estimatedServerNowMs
         HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 14) {
-                card {
-                    Text(YutNoticeText.practiceTitle).font(.headline)
-                    Text(YutNoticeText.practiceDetail).font(.callout).foregroundStyle(.secondary)
-                    Button("컴퓨터와 1:1") { store.startPractice() }
-                        .buttonStyle(.borderedProminent)
+            YutTugColumn(clips: clips) {
+                YutTugLobbyBand(art: .hubYut, backdrop: 0x524420, record: (store.ranking?.me ?? store.lobby?.me?.record).map(YutTugLobbyText.yutRecord),
+                                note: YutTugLobbyText.yutHeroNote)
+                if store.updateRequired {
+                    Text(YutNoticeText.updateRequired).font(.system(size: 12.5, weight: .medium)).foregroundStyle(YutPalette.highlight)
                 }
-                card {
-                    Text(YutNoticeText.roomTitle).font(.headline)
-                    Text(YutNoticeText.roomDetail).font(.callout).foregroundStyle(.secondary)
-                    Toggle("공개 방(누구나 들어와요)", isOn: $isPublic)
-                    Button("방 만들기") { Task { await store.createRoom(isPublic: isPublic) } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(store.isWorking || store.updateRequired)
-                }
-                // 순위 응답의 내 줄(전적 + 등수, 한 응답이라 서로 맞다)을 먼저, 없으면 로비 전적.
-                if let record = store.ranking?.me ?? store.lobby?.me?.record {
-                    card {
-                        Text("내 전적").font(.headline)
-                        Text("\(record.games)판 \(record.wins)승" + (record.rank.map { " · \($0)등" } ?? ""))
-                            .font(.title3.monospacedDigit())
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(width: 440)
-
-            VStack(alignment: .leading, spacing: 14) {
-                if !store.visibleInvites.isEmpty {
-                    card {
-                        Text(YutNoticeText.invitesTitle).font(.headline)
-                        ForEach(store.visibleInvites) { room in
-                            HStack {
-                                YutRoomLine(room: room)
-                                Spacer()
-                                Button("들어가기") { Task { await store.join(roomID: room.id) } }.buttonStyle(.borderedProminent)
-                                Button("거절") { Task { await store.decline(roomID: room.id) } }
+                let invites = store.visibleInvites
+                if !invites.isEmpty {
+                    YutTugSectionHead(YutTugLobbyText.yutInvitesHeading, note: nil).padding(.top, 4)
+                    YutTugCard {
+                        ForEach(Array(invites.enumerated()), id: \.element.id) { index, room in
+                            YutTugPersonRow(name: YutTugLobbyText.roomOf(room.host?.name ?? YutNoticeText.someone), userID: room.host?.userId,
+                                            avatarURL: room.host?.avatarUrl.flatMap(URL.init(string:)), character: room.host?.character,
+                                            line: YutTugLobbyText.yutInviteLine(agoMs: nowMs - (room.createdAtMs ?? nowMs))) {
+                                HStack(spacing: 6) {
+                                    YutTugPill(title: YutTugLobbyText.decline, kind: .gray, enabled: !store.isWorking) {
+                                        Task { await store.decline(roomID: room.id) }
+                                    }
+                                    YutTugPill(title: YutTugLobbyText.join, kind: .primary, enabled: canAct) { Task { await store.join(roomID: room.id) } }
+                                }
                             }
+                            if index < invites.count - 1 { YutTugRowDivider() }
                         }
                     }
                 }
-                card {
-                    Text(YutNoticeText.publicRoomsTitle).font(.headline)
+                YutTugSectionHead(YutTugLobbyText.practiceHeading, note: nil).padding(.top, 4)
+                let lock = store.gameBlockHook?.localBlock(GameBlockKey.yut)
+                Button { store.startPractice() } label: {
+                    YutTugCard {
+                        YutTugPracticeLine(title: YutTugLobbyText.yutPracticeTitle, line: YutTugLobbyText.yutPracticeLine, lock: lock, chevron: true)
+                            .padding(.horizontal, 14).frame(minHeight: 64)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(lock != nil)
+            }
+            .frame(width: 470)
+
+            YutTugColumn(clips: clips) {
+                YutTugSectionHead(title: YutTugLobbyText.yutRoomsHeading) {
+                    Button(YutTugLobbyText.yutMakeRoom) { makingRoom = true }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(YutTugLobbyColors.accent)
+                        .disabled(!canAct)
+                        .popover(isPresented: $makingRoom, arrowEdge: .bottom) { YutMakeRoomPopover(store: store) { makingRoom = false } }
+                }
+                YutTugCard {
                     let rooms = store.visiblePublicRooms
                     if rooms.isEmpty {
-                        Text(YutNoticeText.noPublicRooms).foregroundStyle(.secondary)
+                        Text(YutTugLobbyText.yutNoRooms).font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2).padding(14)
                     }
-                    ForEach(rooms) { room in
-                        HStack {
-                            YutRoomLine(room: room)
-                            Spacer()
-                            Button("들어가기") { Task { await store.join(roomID: room.id) } }
+                    ForEach(Array(rooms.enumerated()), id: \.element.id) { index, room in
+                        YutTugPersonRow(name: YutTugLobbyText.roomOf(room.host?.name ?? YutNoticeText.someone), userID: room.host?.userId,
+                                        avatarURL: room.host?.avatarUrl.flatMap(URL.init(string:)), character: room.host?.character,
+                                        line: YutTugLobbyText.yutRoomLine(waitedMs: nowMs - (room.createdAtMs ?? nowMs))) {
+                            YutTugPill(title: YutTugLobbyText.join, kind: .tinted, enabled: canAct) { Task { await store.join(roomID: room.id) } }
                         }
+                        if index < rooms.count - 1 { YutTugRowDivider() }
                     }
                 }
-                if let rows = store.ranking?.rows, !rows.isEmpty {
-                    card {
-                        Text("이긴 판 순위").font(.headline)
-                        ForEach(rows.prefix(8), id: \.self) { row in
-                            HStack {
-                                Text("\(row.rank)").frame(width: 24, alignment: .trailing).monospacedDigit()
-                                Text(row.user?.name ?? YutNoticeText.someone).fontWeight(row.isMe == true ? .bold : .regular)
-                                Spacer()
-                                Text("\(row.wins)승 · \(row.games)판").monospacedDigit().foregroundStyle(.secondary)
-                            }
+                YutTugSectionHead(YutTugLobbyText.yutRankingHeading, note: YutTugLobbyText.yutRankingRule).padding(.top, 4)
+                YutTugCard {
+                    if let rows = store.ranking?.rows, !rows.isEmpty {
+                        let shown = Array(rows.prefix(10))
+                        ForEach(Array(shown.enumerated()), id: \.offset) { index, row in
+                            YutTugRankRow(rank: row.rank, name: row.user?.name ?? YutNoticeText.someone, userID: row.user?.userId,
+                                          avatarURL: row.user?.avatarUrl.flatMap(URL.init(string:)), character: row.user?.character,
+                                          isMe: row.isMe == true, detail: YutTugLobbyText.yutRankDetail(games: row.games),
+                                          value: YutTugLobbyText.yutRankValue(wins: row.wins))
+                            if index < shown.count - 1 { YutTugRowDivider(inset: 14 + 22 + 12 + 36 + 12) }
                         }
+                    } else {
+                        Text(store.ranking == nil ? YutTugLobbyText.rankLoading : YutTugLobbyText.rankEmpty)
+                            .font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2).padding(14)
                     }
                 }
-                Spacer(minLength: 0)
             }
         }
         .task { await store.loadRanking() }
     }
+}
 
-    @ViewBuilder
-    private func card(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 10, content: content)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 14).fill(YutPalette.card))
+/// '+ 방 만들기' — 누구나 들어오는 방 / 부른 사람만 고르고 [방 만들기](폰 시트와 같은 글).
+struct YutMakeRoomPopover: View {
+    @Bindable var store: YutStore
+    let onDone: () -> Void
+    @State private var isPublic = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(YutTugLobbyText.makeRoomTitle).font(.system(size: 15, weight: .bold))
+            YutTugCard {
+                option(true, YutTugLobbyText.makeRoomPublic, YutTugLobbyText.makeRoomPublicLine)
+                YutTugRowDivider(inset: 14)
+                option(false, YutTugLobbyText.makeRoomPrivate, YutTugLobbyText.makeRoomPrivateLine)
+            }
+            YutTugPill(title: YutTugLobbyText.makeRoomConfirm, kind: .primary, enabled: !store.isWorking && !store.updateRequired, wide: true, height: 38) {
+                let isPublic = isPublic
+                onDone()
+                Task { await store.createRoom(isPublic: isPublic) }
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+
+    private func option(_ value: Bool, _ title: String, _ line: String) -> some View {
+        let picked = isPublic == value
+        return Button { isPublic = value } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Text(line).font(.system(size: 12)).foregroundStyle(YutTugLobbyColors.label2).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: picked ? "checkmark.circle.fill" : "circle").font(.system(size: 18))
+                    .foregroundStyle(picked ? YutTugLobbyColors.accent : YutTugLobbyColors.label3)
+            }
+            .padding(.horizontal, 14).frame(minHeight: 56).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -146,84 +211,102 @@ struct YutRoomLine: View {
     let room: YutRoom
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(room.host?.name ?? YutNoticeText.someone)의 방").fontWeight(.semibold)
-            Text("\(YutNoticeText.roomCount(room.joinedCount ?? 1, room.seatsMax ?? 2)) · " + YutNoticeText.oneOnOne)
-                .font(.caption).foregroundStyle(.secondary)
-        }
+        Text(YutTugLobbyText.roomOf(room.host?.name ?? YutNoticeText.someone))
     }
 }
 
 // MARK: - 방
 
+/// '내 방'(또는 들어간 방) — 왼쪽 = 방 사람(두 자리 · 빈 자리) · 안내 한 줄 · [방 닫기][시작] / 오른쪽 = 부를 사람([부르기] · [부름]).
 struct YutRoomView: View {
     @Bindable var store: YutStore
+    var clips = false
 
     var body: some View {
         let room = store.shownRoom
-        let members = room?.members ?? []
+        // 자리는 들어온 사람만 앉는다(방장 먼저) — 부른 사람은 '부를 사람' 줄의 [부름]으로 보인다(폰 · 시안 그대로).
+        let everyone = room?.members ?? []
+        let members = everyone.filter { $0.state == "joined" }.sorted { ($0.isHost == true ? 0 : 1) < ($1.isHost == true ? 0 : 1) }
+        let seats = room?.seatsMax ?? 2
+        let isHost = store.isHostOfRoom
+        let me = store.myUserID
+        let taken = Set(everyone.compactMap { $0.user?.userId?.lowercased() })
         HStack(alignment: .top, spacing: 20) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("\(room?.host?.name ?? YutNoticeText.someone)의 방").font(.title2.bold())
-                Text("\(YutNoticeText.roomCount(members.filter { $0.state == "joined" }.count, room?.seatsMax ?? 2)) · "
-                     + YutNoticeText.oneOnOne
-                     + ((room?.isPublic ?? false) ? " · 공개 방" : " · 초대한 사람만"))
-                    .foregroundStyle(.secondary)
-                ForEach(members, id: \.self) { member in
-                    HStack(spacing: 10) {
-                        YutAingToken(side: (members.firstIndex(of: member) ?? 0) % 4, size: 26)
-                        Text(member.user?.name ?? YutNoticeText.someone)
-                        if member.isHost == true { Text("방장").font(.caption).foregroundStyle(YutPalette.highlight) }
-                        Spacer()
-                        Text(member.state == "invited" ? "부르는 중" : "들어옴").font(.caption).foregroundStyle(.secondary)
+            YutTugColumn(clips: clips) {
+                YutTugSectionHead(YutTugLobbyText.roomMembersHeading, note: YutTugLobbyText.roomCount(members.count, seats))
+                YutTugCard {
+                    let empties = max(0, seats - members.count)
+                    ForEach(Array(members.enumerated()), id: \.offset) { index, member in
+                        YutTugPersonRow(name: member.user?.name ?? YutNoticeText.someone, userID: member.user?.userId,
+                                        avatarURL: member.user?.avatarUrl.flatMap(URL.init(string:)), character: member.user?.character,
+                                        isMe: member.user?.userId?.lowercased() == me,
+                                        line: YutTugLobbyText.memberLine(isHost: member.isHost == true, state: member.state)) { EmptyView() }
+                        if index < members.count - 1 || empties > 0 { YutTugRowDivider() }
+                    }
+                    ForEach(0..<empties, id: \.self) { index in
+                        HStack(spacing: 12) {
+                            Circle().strokeBorder(YutTugLobbyColors.label3, style: StrokeStyle(lineWidth: 2, dash: [4, 4])).frame(width: 40, height: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(YutTugLobbyText.emptySeat).font(.system(size: 15, weight: .semibold)).foregroundStyle(YutTugLobbyColors.label3)
+                                Text(YutTugLobbyText.emptySeatLine).font(.system(size: 12.5, weight: .medium)).foregroundStyle(YutTugLobbyColors.label2)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.horizontal, 14).frame(minHeight: 60)
+                        if index < empties - 1 { YutTugRowDivider() }
                     }
                 }
-                Spacer(minLength: 0)
-                HStack {
-                    if store.isHostOfRoom {
-                        Button("시작") { Task { await store.start() } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(members.filter { $0.state == "joined" }.count < 2 || store.isWorking)
-                    } else {
-                        Text(YutNoticeText.waitingForHost).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "info.circle").font(.system(size: 12)).foregroundStyle(YutTugLobbyColors.label3)
+                    Text(isHost ? YutTugLobbyText.hostHint(isPublic: room?.isPublic ?? false, full: members.count >= seats) : YutNoticeText.waitingForHost)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(YutTugLobbyColors.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 4)
+                if isHost {
+                    HStack(spacing: 10) {
+                        YutTugPill(title: YutTugLobbyText.closeRoom, kind: .gray, enabled: !store.isWorking, wide: true, height: 42) {
+                            Task { await store.leaveRoom() }
+                        }
+                        YutTugPill(title: YutTugLobbyText.start, kind: .primary, enabled: members.count >= 2 && !store.isWorking, wide: true, height: 42) {
+                            Task { await store.start() }
+                        }
                     }
-                    Spacer()
-                    Button(store.isHostOfRoom ? "방 닫기" : "나가기") { Task { await store.leaveRoom() } }
+                } else {
+                    YutTugPill(title: YutTugLobbyText.leaveRoom, kind: .gray, enabled: !store.isWorking, wide: true, height: 42) {
+                        Task { await store.leaveRoom() }
+                    }
                 }
             }
-            .padding(18)
-            .frame(width: 440)
-            .background(RoundedRectangle(cornerRadius: 14).fill(YutPalette.card))
+            .frame(width: 470)
 
-            if store.isHostOfRoom {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(YutNoticeText.inviteTitle).font(.headline)
-                    ScrollView {
-                        VStack(spacing: 6) {
-                            ForEach(store.visibleUsers, id: \.self) { user in
-                                HStack {
-                                    Circle().fill(user.isWorking == true ? Color.green : Color.gray.opacity(0.5)).frame(width: 8)
-                                    Text(user.name)
-                                    Spacer()
-                                    if user.gameBlocked == true {
-                                        // 〔GGL〕 그룹이 막아 윷놀이를 못 하는 사람 — 부르기 대신 '이 게임 못 함'(안드로이드 판 14 부르기 줄).
-                                        Text(GameBlockText.lobbyUserBlocked).font(.caption).foregroundStyle(.secondary)
-                                    } else if user.inMatch == true {
-                                        Text("대결 중").font(.caption).foregroundStyle(.secondary)
-                                    } else if let id = user.userId {
-                                        Button("부르기") { Task { await store.invite(userID: id) } }
-                                            .disabled(!user.canBeInvited)
+            YutTugColumn(clips: clips) {
+                if isHost {
+                    let users = store.visibleUsers
+                    YutTugSectionHead(YutTugLobbyText.roomInviteHeading, note: users.isEmpty ? nil : YutTugLobbyText.peopleCount(users.count))
+                    YutTugCard {
+                        if users.isEmpty {
+                            Text("부를 수 있는 사람이 없어요").font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2).padding(14)
+                        }
+                        ForEach(Array(users.enumerated()), id: \.offset) { index, user in
+                            let called = user.userId.map { taken.contains($0.lowercased()) } ?? false
+                            YutTugPersonRow(name: user.name, userID: user.userId, avatarURL: user.avatarUrl.flatMap(URL.init(string:)),
+                                            character: user.character, line: YutTugLobbyText.yutUserStatus(user),
+                                            working: user.isWorking == true && user.canBeInvited,
+                                            // 〔GGL〕 못 하는 사람 줄은 흐리게 0.55(맨 뒤는 스토어 `visibleUsers`).
+                                            dimmed: user.gameBlocked == true) {
+                                if called {
+                                    YutTugPill(title: YutTugLobbyText.invitedButton, kind: .gray, enabled: false) {}
+                                } else if let id = user.userId {
+                                    YutTugPill(title: YutTugLobbyText.invite, kind: .tinted, enabled: user.canBeInvited && !store.isWorking) {
+                                        Task { await store.invite(userID: id) }
                                     }
                                 }
-                                .padding(.vertical, 4)
-                                .opacity(user.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
                             }
+                            if index < users.count - 1 { YutTugRowDivider() }
                         }
                     }
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 14).fill(YutPalette.card))
             }
         }
     }

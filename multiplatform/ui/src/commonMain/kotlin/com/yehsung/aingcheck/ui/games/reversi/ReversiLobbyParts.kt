@@ -67,6 +67,8 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 /** 큰 글자인가(iOS `dynamicTypeSize.isAccessibilitySize` 자리 — 글꼴 배율 1.3 이상). 게임 탭 타일과 같은 문턱. */
 @Composable
@@ -129,6 +131,10 @@ internal fun ReversiOpponentRow(games: GamesStore, reversi: ReversiStore, user: 
  */
 @Composable
 internal fun ReversiInviteCard(games: GamesStore, reversi: ReversiStore, invite: ReversiInvite, bannerTitle: String? = null, more: Int = 0, onAccept: (ReversiInvite) -> Unit) {
+    if (LocalGamesPhoneDesign.current && bannerTitle == null && more == 0) {
+        ReversiPhoneInviteRow(games, reversi, invite, onAccept)
+        return
+    }
     val colors = AingTheme.colors
     val large = reversiLargeFont()
     val header: @Composable (Modifier) -> Unit = { m ->
@@ -348,5 +354,28 @@ private fun ReversiStakeOption(stake: ReversiStake, selected: ReversiStake?, bal
         }
         Text(ReversiPhoneText.stakeGain(stake.rawValue), style = BoardText.digits(BoardText.caption()), color = if (affordable) colors.label2 else colors.label3Text)
         if (isSelected) AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)
+    }
+}
+
+/** 〔새 디자인 4단계 · 로비 틀〕 받은 신청 한 줄(폰) — 얼굴 40 · 글 두 줄 · 작은 [거절 회색][수락 채움]. 동작 · 막힘 · 글 그대로. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ReversiPhoneInviteRow(games: GamesStore, reversi: ReversiStore, invite: ReversiInvite, onAccept: (ReversiInvite) -> Unit) {
+    GamesLobbyInviteRow(
+        face = { BoardAvatar(invite.peer.displayName, invite.peer.id, 40.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID) },
+        texts = {
+            Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                BoardPersonName(ReversiPhoneText.incomingTitle(invite.peer.displayName), center = invite.peer.center)
+                androidx.compose.foundation.layout.FlowRow {
+                    BoardStakeLine(invite.stake.toLong(), prefix = ReversiPhoneText.stakeTitle, suffix = ReversiPhoneText.stakeGainSuffix(invite.stake))
+                    ReversiRemainingText(reversi, invite.expiresAt, prefix = " · ")
+                }
+            }
+        },
+    ) {
+        BoardButton(ReversiPhoneText.decline, kind = BoardButtonKind.Gray, small = true, enabled = GamesReversiRespond.canDecline(games),
+            testTag = ReversiScreenTags.decline(invite.id)) { reversi.scope.launch { GamesReversiRespond.decline(games, invite.id) } }
+        BoardButton(ReversiPhoneText.accept, kind = BoardButtonKind.Filled, small = true, enabled = GamesReversiRespond.canAccept(games),
+            testTag = ReversiScreenTags.accept(invite.id)) { onAccept(invite) }
     }
 }

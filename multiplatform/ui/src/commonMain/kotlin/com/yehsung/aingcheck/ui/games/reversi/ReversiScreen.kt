@@ -97,6 +97,8 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 object ReversiScreenTags {
     const val screen = "reversi-screen"
@@ -453,8 +455,17 @@ internal fun ReversiLobby(games: GamesStore, reversi: ReversiStore, state: Rever
                     .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space2, bottom = AingDimens.space6),
             ) {
                 if (GamesReversiLobbyPlan.showsPeopleSections(reversi)) {
-                    ReversiIncoming(games, reversi, accept)
-                    ReversiSummary(games, reversi)
+                    if (LocalGamesPhoneDesign.current) {
+                        // 〔새 디자인 4단계 · 로비 틀 B11f〕 순서 하나: 그림 띠(옛 '전적 · 내 루비' 두 칸) → 받은 신청(옛엔 받은 신청이 요약 위였다).
+                        GamesLobbyHero(
+                            "reversi", record = reversi.record?.let { ReversiPhoneText.record(it) }, ruby = games.rubyBalance?.toLong(),
+                            recordAccessibility = ReversiPhoneText.myRecordAccessibility(reversi.record),
+                        )
+                        ReversiIncoming(games, reversi, accept)
+                    } else {
+                        ReversiIncoming(games, reversi, accept)
+                        ReversiSummary(games, reversi)
+                    }
                     // 규칙 한 줄 — 한 수 시간은 **서버가 말한 값**.
                     BoardCaption(ReversiPhoneText.lobbySubtitle(reversi.turnSeconds))
                     ReversiNoticeLine(reversi)
@@ -543,6 +554,17 @@ private fun ReversiIncoming(games: GamesStore, reversi: ReversiStore, accept: (R
     val invites = reversi.visibleIncomingInvites
     if (invites.isEmpty()) return
     BoardSectionHeader(ReversiPhoneText.incomingTitle, trailing = ReversiPhoneText.inviteTtlHint(reversi.inviteTTLSeconds.toInt()))
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · 로비 틀〕 한 카드 안 줄 — 옛 신청마다 카드 한 장.
+        val colors = AingTheme.colors
+        BoardGroup {
+            invites.forEachIndexed { index, invite ->
+                ReversiPhoneInviteRow(games, reversi, invite, onAccept = accept)
+                if (index < invites.size - 1) Box(Modifier.padding(start = AingDimens.cardPadding).fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
+            }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
         for (invite in invites) {
             BoardGroup { ReversiInviteCard(games, reversi, invite, onAccept = accept) }

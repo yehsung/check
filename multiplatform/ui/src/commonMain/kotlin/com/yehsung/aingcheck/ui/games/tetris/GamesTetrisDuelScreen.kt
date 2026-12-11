@@ -99,6 +99,9 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesLobbyHero
+import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 /** 화면 꼬리표(시험·계측). */
 object TetrisDuelTags {
@@ -204,8 +207,17 @@ private fun TetrisLobby(
     ) {
         // INV-GamesTetrisDuelScreen-f3d8de30 이식: 받은 신청이 **맨 위**다(폰엔 전역 배너 부품도 탭 배지도 없다). 신청은 60초 뒤 사라지므로 스크롤을
         //   내려야 보이는 자리에 두면 그 사이 만료된다.
-        IncomingSection(store, now)
-        Summary(store)
+        if (LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 로비 틀 B11f〕 그림 띠(132 — 옛 두 칸 요약의 같은 두 값) → 받은 신청. 신청은 띠 바로 밑이라 여전히 첫 화면 안이다.
+            GamesLobbyHero(
+                "tetris.duel", record = tetris.record?.let { TetrisPhoneText.record(it) }, ruby = store.rubyBalance?.toLong(),
+                recordAccessibility = TetrisPhoneText.myRecordAccessibility(tetris.record),
+            )
+            IncomingSection(store, now)
+        } else {
+            IncomingSection(store, now)
+            Summary(store)
+        }
         Text(
             TetrisPhoneText.subtitle, style = MaterialTheme.typography.bodySmall, color = colors.label2,
             modifier = Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin).padding(top = AingDimens.space2),
@@ -291,6 +303,10 @@ private fun IncomingSection(store: GamesStore, now: () -> SwiftDate) {
 private fun InviteCard(store: GamesStore, invite: TetrisDuelInvite, now: () -> SwiftDate) {
     val tetris = store.tetris
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        PhoneInviteRow(store, invite, now)
+        return
+    }
     Column {
         Row(
             Modifier.padding(start = AingDimens.cardPadding, end = AingDimens.cardPadding, top = 14.dp, bottom = 10.dp),
@@ -320,6 +336,35 @@ private fun InviteCard(store: GamesStore, invite: TetrisDuelInvite, now: () -> S
                     enabled = GamesTetrisDuelAcceptGate.isEnabled(tetris, store.tetrisEntryBlock),
                 ) { tetris.scope.launch { tetris.respond(invite.id, accept = true) } }
             }
+        }
+    }
+}
+
+/** 〔새 디자인 4단계 · 로비 틀〕 받은 신청 한 줄(폰) — 얼굴 40 · 글 두 줄 · 작은 [거절 회색][수락 채움]. 수락 게이트 · 깃발 · 글 그대로. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PhoneInviteRow(store: GamesStore, invite: TetrisDuelInvite, now: () -> SwiftDate) {
+    val tetris = store.tetris
+    GamesLobbyInviteRow(
+        face = { PersonAvatar(invite.peer.displayName, invite.peer.id, 40.dp, working = invite.peer.isWorking, url = invite.peer.avatarURL, characterHint = invite.peer.characterID) },
+        texts = {
+            Column(Modifier.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                PersonName(TetrisPhoneText.incomingTitle(invite.peer.displayName))
+                androidx.compose.foundation.layout.FlowRow {
+                    StakeLine(invite.stake, prefix = TetrisPhoneText.stakeTitle, suffix = TetrisPhoneText.stakeGainSuffix(invite.stake))
+                    RemainingText(invite.expiresAt, now, prefix = " · ")
+                }
+            }
+        },
+    ) {
+        PillButton(TetrisPhoneText.decline, Modifier.testTag(TetrisDuelTags.decline(invite.id)), kind = PillKind.Gray, size = PillSize.Sm, enabled = !tetris.isBusy) {
+            tetris.scope.launch { tetris.respond(invite.id, accept = false) }
+        }
+        if (tetris.duelsEnabled) {
+            PillButton(
+                TetrisPhoneText.accept, Modifier.testTag(TetrisDuelTags.accept(invite.id)), kind = PillKind.Filled, size = PillSize.Sm,
+                enabled = GamesTetrisDuelAcceptGate.isEnabled(tetris, store.tetrisEntryBlock),
+            ) { tetris.scope.launch { tetris.respond(invite.id, accept = true) } }
         }
     }
 }

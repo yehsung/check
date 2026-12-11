@@ -81,6 +81,33 @@ class PhoneTetrisDuelDesignDesktopTest {
     @Test fun lostDark() = shot("lost", true, "demo-tetris-lost", baselineCharacter = "shiba")
     @Test fun lostLight() = shot("lost", false, "demo-tetris-lost", baselineCharacter = "shiba")
 
+    /** 〔새 디자인 4단계 · 로비 틀 §6-2〕 로비: 그림 띠 → 받은 신청 줄 → …. 기준선은 내 루비 딱지 숫자 하나. Windows 는 옛 기준 그림(lobby-invites-light)이 지킨다. */
+    private fun lobbyStore(ruby: Long): GamesStore {
+        val h = UiGamesHarness(TestScope(), AppConfig(duelsEnabled = true)) { null }
+        h.tetris.clock = { now }
+        h.tetris.uptime = { 1_000.0 }
+        val store = GamesStore(h.context)
+        val lobby = SwiftJson.decode(com.yehsung.aingcheck.core.wire.games.TetrisLobbyResponse.serializer(), RepoFiles.readText("$FIXTURES/_games-tetris-lobby-invites/rpc.tetris_lobby.json"))
+        kotlinx.coroutines.runBlocking { store.tetris.applyLobby(lobby) }
+        h.tetris.rubyBalance = ruby // 로비 응답이 잔액을 싣는다(42) — 기준선이 달라지게 받은 뒤에 덮는다.
+        return store
+    }
+
+    private fun lobbyScene(dark: Boolean, ruby: Long = 100): @Composable () -> Unit {
+        val pool = ArrayDeque(List(POOL) { lobbyStore(ruby) })
+        return {
+            val store = remember { pool.removeFirst() }
+            AingTheme(dark = dark) {
+                CompositionLocalProvider(LocalGamesPhoneDesign provides true) {
+                    com.yehsung.aingcheck.ui.games.tetris.GamesTetrisDuelScreen(store, myUserID = null, refreshHz = 60, now = { now }, modifier = Modifier.size(W.dp, LOBBY_H.dp))
+                }
+            }
+        }
+    }
+
+    @Test fun lobbyDark() = W4cDesktopSnapshots.check("games/tetris", "phone-tetris-duel-lobby-dark", W, LOBBY_H, lobbyScene(true), lobbyScene(true, ruby = 7))
+    @Test fun lobbyLight() = W4cDesktopSnapshots.check("games/tetris", "phone-tetris-duel-lobby-light", W, LOBBY_H, lobbyScene(false), lobbyScene(false, ruby = 7))
+
     /** 폰 결과: 판 위 덮개 → 접기 → 알약 → 펼치기 · 조작 줄 자리 [로비로] 하나(다시 하기 없음). */
     @Test
     fun phoneResultFoldsAndLobbySitsWhereTheControlsWere() = runDesktopComposeUiTest(W, H) {
@@ -106,6 +133,7 @@ class PhoneTetrisDuelDesignDesktopTest {
     private companion object {
         const val W = 390
         const val H = 844
+        const val LOBBY_H = 1200
         const val POOL = 6
         const val FIXTURES = "Sources/CheckMobileKit/Demo/Fixtures/games"
     }

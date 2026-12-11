@@ -46,12 +46,22 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 /** 로비의 [로봇과 연습하기] 카드. 맥은 로비 머리글에만 버튼을 세운다(판 중에 새 판을 열 길을 두지 않는다) — 폰도 로비에만 있다. 누르면 돌 색 시트(주인은 화면 루트). */
 @Composable
 internal fun ReversiAIEntryCard(reversi: ReversiStore, onPlay: () -> Unit) {
     val colors = AingTheme.colors
     val entry = GamesReversiAIEntry.of(reversi)
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(
+            ReversiPhoneText.aiButton, entry.caption, enabled = entry.canStart, onClick = onPlay,
+            modifier = Modifier.testTag(ReversiScreenTags.aiEntry), hint = ReversiPhoneText.aiNoRecord,
+        )
+        return
+    }
     BoardGroup(
         Modifier.clickable(enabled = entry.canStart, role = Role.Button, onClickLabel = ReversiPhoneText.aiNoRecord, onClick = onPlay)
             .semantics(mergeDescendants = true) {}

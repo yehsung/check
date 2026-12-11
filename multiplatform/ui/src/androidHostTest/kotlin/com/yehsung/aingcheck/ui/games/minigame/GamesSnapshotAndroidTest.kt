@@ -175,9 +175,10 @@ class GamesSnapshotAndroidTest {
         }
     }
 
-    @Test fun phonePausedHillLight() = check("games/minigame", "phone-paused-hill-light", hillPausedScene(countdown = false), hillPausedScene(countdown = true))
+    // 〔새 디자인 4단계 · §8〕 카드가 떠 있는 유리 판이 되어 카드 ↔ 3-2-1 차이(한 군데 — 카드 자리)가 화면의 10% 를 조금 넘는다(데스크톱 254029b8f 와 같은 몫).
+    @Test fun phonePausedHillLight() = check("games/minigame", "phone-paused-hill-light", hillPausedScene(countdown = false), hillPausedScene(countdown = true), maxChangedFraction = 0.2)
 
-    @Test fun phonePausedTetrisLight() = check("games/minigame", "phone-paused-tetris-light", phonePausedScene(countdown = false), phonePausedScene(countdown = true))
+    @Test fun phonePausedTetrisLight() = check("games/minigame", "phone-paused-tetris-light", phonePausedScene(countdown = false), phonePausedScene(countdown = true), maxChangedFraction = 0.2)
 
     @Test fun hubLight() = check("games/minigame", "hub-light", hubScene(), hubScene(chessIncoming = true))
 
@@ -224,7 +225,7 @@ class GamesSnapshotAndroidTest {
         return requireNotNull(out)
     }
 
-    private fun check(group: String, name: String, scene: @Composable () -> Unit, other: @Composable () -> Unit) {
+    private fun check(group: String, name: String, scene: @Composable () -> Unit, other: @Composable () -> Unit, maxChangedFraction: Double = 0.1) {
         val renders = List(3) { render(scene) }
         val out = AndroidSnapshots.outDir()
         for (i in 1..2) {
@@ -260,7 +261,7 @@ class GamesSnapshotAndroidTest {
         val negativeCoarse = SnapshotCompare.coarse(actual, baseline)
         println("AINGCHECK-SNAPSHOT-NEGATIVE android $name diff=$negative coarse=$negativeCoarse")
         assertFalse("$name: 한 군데 다른 장면인데 같은 픽셀 — 비교가 내용을 못 본다", negative.identical)
-        assertTrue("$name: 기준선 차이 ${negative.differingPixels}px — 한 군데만 달라야 한다", negative.differingPixels in 1 until actual.argb.size / 10)
+        assertTrue("$name: 기준선 차이 ${negative.differingPixels}px — 한 군데만 달라야 한다", negative.differingPixels in 1 until (actual.argb.size * maxChangedFraction).toInt())
         assertFalse("$name: 굵은 대조가 한 군데 다른 장면을 못 잡는다($negativeCoarse)", negativeCoarse.withinTolerance)
     }
 

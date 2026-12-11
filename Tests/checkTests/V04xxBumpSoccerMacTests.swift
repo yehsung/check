@@ -553,12 +553,14 @@ struct V04xxBumpSoccerMacTests {
     /// 없는 기호로 빈 칸이 그려지거나, 이름이 말줄임으로 잘려도 초록이다.
     @Test
     func theNinthDoorIsTheBumpSoccerDoor() {
-        // 맥 0.4.6 에서 윷놀이 · 줄다리기 · 언덕 1:1(서버 문) 뒤에 붙어 열두째 문 · 레이아웃 줄은 열하나(언덕 1:1 은 줄 수에 없다).
+        // 맥 0.4.6 에서 윷놀이 · 줄다리기 · 언덕 1:1(서버 문) 뒤에 붙어 열두째 문. 0.4.4.1 에서 윷 · 줄다리기 줄을 내려(`hiddenFromSidebar`)
+        // 레이아웃 줄은 아홉이다(언덕 1:1 은 줄 수에 없다 — 9×42 + 8×4 = 410).
         #expect(MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.allCases.count == 12)
+        #expect(MiniGameDuelDoor.sidebarDoors.last == .bumpSoccer)
         let layout = MiniGameWindowLayout.self
-        #expect(layout.sidebarDuelRows == 11 && layout.sidebarDuelRowsHeight == 502)
+        #expect(layout.sidebarDuelRows == 9 && layout.sidebarDuelRowsHeight == 410)
         #expect(layout.sidebarDuelViewportHeight == 202, "혼자 하기 넷째 줄이 있는 가지라 같이 하기 칸은 202 그대로")
-        #expect(layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight == 316)
+        #expect(layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight == 224)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckBumpSoccerWindowController.frameAutosaveName))
         #expect(CheckBumpSoccerWindowController.frameAutosaveName == "check.bump-soccer.window")
         // S1: 사이드바는 짧은 이름(언덕 '언덕 드라이브' 와 같은 kind.shortTitle 꼴) · 창 머리글은 긴 이름.

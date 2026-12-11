@@ -23,9 +23,9 @@ private enum MSB {
     }
     static var viewportBottom: CGFloat { duelRowsTop + layout.sidebarDuelViewportHeight }
     static var maxScroll: CGFloat { layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight }
-    /// 열째 문(아잉 줄다리기) · 열두째 문(아잉 박치기 축구 — 열한째 언덕 1:1 은 서버 문이라 레이아웃 줄에 없다)까지 붙은 뒤로 끝까지 내리면
-    /// 여섯째 문이 칸 위로 넘어간다 — 여섯째를 흐림 위에 온전히 세우는 자리는 끝에서 세 줄 덜 내린 곳(여덟 문일 때의 끝)이다.
-    static var sixthDoorScroll: CGFloat { maxScroll - 3 * (layout.sidebarRowHeight + layout.sidebarRowSpacing) }
+    /// 여섯째를 흐림 위에 온전히 세우는 자리 = 여덟 문일 때의 끝(178). 0.4.4.1 에서 윷놀이 · 줄다리기 줄을 내려 레이아웃 줄은 여덟 + 박치기 축구
+    /// (열한째 언덕 1:1 은 서버 문이라 레이아웃 줄에 없다) — 끝에서 그 넘는 줄 수만큼 덜 내린 곳이다.
+    static var sixthDoorScroll: CGFloat { maxScroll - CGFloat(layout.sidebarDuelRows - 8) * (layout.sidebarRowHeight + layout.sidebarRowSpacing) }
     /// 여섯째(아잉 마작) 문 초대가 오면 굴러가는 거리 — 그 줄 바닥이 칸 바닥에 닿을 만큼만(`scrollTo(door, anchor: nil)`, 마지막 문이 아니다).
     static var mahjongRevealScroll: CGFloat {
         6 * layout.sidebarRowHeight + 5 * layout.sidebarRowSpacing - layout.sidebarDuelViewportHeight
@@ -144,13 +144,13 @@ struct V03xxMahjongSidebarTests {
         #expect(MSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(MSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 1:1 길건너가 일곱째(CD/SPEC.md §9.5 #18) — 마작은 여섯째 그대로다.
-        #expect(MSB.layout.sidebarDuelRows == 11)
+        #expect(MSB.layout.sidebarDuelRows == 9)  // 0.4.4.1 에서 윷놀이 · 줄다리기 줄을 내림 — 여덟 + 박치기 축구
         #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
         #expect(MiniGameDuelDoor.allCases.firstIndex(of: .mahjong) == 5, "마작이 여섯째 자리가 아니다")
         #expect(MSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
-        #expect(MSB.layout.sidebarDuelRowsHeight == 502, "줄 열하나 = 11×42 + 10×4")
+        #expect(MSB.layout.sidebarDuelRowsHeight == 410, "줄 아홉 = 9×42 + 8×4")
         #expect(MSB.layout.sidebarDuelFadeHeight == 16)
-        #expect(MSB.maxScroll == 316)
+        #expect(MSB.maxScroll == 224)
         let sixthRowTop = MSB.duelRowsTop + 5 * (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing)
         // 마작 초대는 그 줄 바닥이 칸 바닥에 닿을 만큼만 굴린다(70) — 끝까지 내리면 여섯째 문은 흐림 위에 온전히 선다.
         #expect(MSB.mahjongRevealScroll == 70)
@@ -158,8 +158,8 @@ struct V03xxMahjongSidebarTests {
         #expect(sixthRowTop - MSB.sixthDoorScroll + MSB.layout.sidebarRowHeight <= MSB.viewportBottom - MSB.layout.sidebarDuelFadeHeight,
                 "여덟 문일 때의 끝(178)까지 내리면 여섯째 문 바닥이 흐림 위에 선다")
         #expect(MSB.sixthDoorScroll == 178)
-        // ★ 기준선: 열 문일 때의 끝 거리(270)와 갈린다.
-        #expect(MSB.maxScroll - (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 270)
+        // ★ 기준선: 0.4.4 의 열 문일 때 끝 거리(270)와 갈린다 — 윷놀이 · 줄다리기 줄이 안 빠졌으면 여기서 걸린다.
+        #expect(MSB.maxScroll + (MSB.layout.sidebarRowHeight + MSB.layout.sidebarRowSpacing) == 270)
     }
 
     /// 없으면(결과): 칸 안 실제 ScrollView 의 내용이 여섯 줄 + 꼬리가 아니라 끝까지 내려도 여섯째 문(아잉 마작)이 안 보이거나 흐림 밑에 깔린다.
@@ -169,7 +169,7 @@ struct V03xxMahjongSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(msbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (502 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 열하나 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
         #expect(msbScrolled(scrollView) < 0.5, "초대가 없는데 처음부터 굴러가 있다")
         let top = try msbHostBitmap(host)
         // ★ 기준선: 맨 위에서는 여섯째 문 자리가 칸 바닥 아래(보이지 않음)다.

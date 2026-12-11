@@ -171,7 +171,8 @@ struct V04xxHillDuelWiringTests {
     func theSidebarDoorStandsOnlyWhenTheServerDoorIsOpen() throws {
         let panel = try hwMac("MiniGamePanel.swift")
         #expect(panel.contains("showsHillDuel: store.hillDuel.doorOpen, onHillDuel: { store.openHillDuelFromMiniGame() },"))
-        #expect(panel.contains("MiniGameTugEntryButton(hasInvite: invites.tug, lockReason: duelLockReason(.tug)) { onTug() } "
+        // 0.4.4.1 에서 윷놀이 · 줄다리기 문을 내려 언덕 1:1 줄은 알까기 바로 뒤에 선다.
+        #expect(panel.contains("MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi, lockReason: duelLockReason(.alkkagi)) { onAlkkagi() } "
                                + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } }"))
         #expect(panel.contains("hiddenDoors: showsHillDuel ? [] : [.hillDuel]"))
         let miniGame = try hwMac("WorkTimerStoreMiniGame.swift")
@@ -181,7 +182,7 @@ struct V04xxHillDuelWiringTests {
         // 맥 0.4.6 에 아잉 박치기 축구 문(열두째)이 언덕 1:1 뒤에 붙었다 — 언덕 1:1 은 열한째 그대로다.
         #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)
         #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel], "다른 문은 서버 문을 기다리지 않는다")
-        #expect(MiniGameWindowLayout.sidebarDuelRows == 11, "닫힌 동안 레이아웃은 열한 문(0.4.5 윷 · 줄다리기 + 0.4.6 박치기 축구)")
+        #expect(MiniGameWindowLayout.sidebarDuelRows == 9, "닫힌 동안 레이아웃은 아홉 문(여덟 + 0.4.6 박치기 축구 — 0.4.4.1 에서 윷 · 줄다리기를 내림)")
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckHillDuelWindowController.frameAutosaveName))
         #expect(CheckHillDuelWindowController.frameAutosaveName == "check.hill-duel.window")
         #expect(Set(MiniGameSpaceKey.standaloneWindowIDs).count == MiniGameSpaceKey.standaloneWindowIDs.count, "창 이름이 겹친다")

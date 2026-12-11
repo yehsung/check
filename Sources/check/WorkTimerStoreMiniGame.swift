@@ -1112,3 +1112,13 @@ extension MiniGameDuelDoor {
     /// 서버 문이 열려야 사이드바에 서는 문인가(언덕 드라이브 1:1 — `HillDuelStore.doorOpen`). 레이아웃 줄 수는 이것을 세지 않는다.
     var needsServerDoor: Bool { self == .hillDuel }
 }
+
+extension MiniGameDuelDoor {
+    /// 사이드바 같이 하기 칸에 **세우지 않는** 문(0.4.4.1). 12-09 대표 "이거 게임 빨리 내려 일단. 다시 개선해서 내야하니까" →
+    /// #d_X1BNi0rx0HAe "버튼만 숨긴 맥 앱을 급히 따로 내기". 서버 문(yut · tug_min_build)도 같은 날 닫았다(takedown-1209).
+    /// 개선판으로 다시 열 때 이 집합을 비운다. 문 목록(allCases) · 창 배선 · 되돌아오기는 그대로 둔다.
+    static let hiddenFromSidebar: Set<MiniGameDuelDoor> = [.yut, .tug]
+
+    /// 사이드바 같이 하기 칸의 줄 순서 = 저절로 굴리기 자리표 순서(숨긴 문을 뺀 allCases).
+    static var sidebarDoors: [MiniGameDuelDoor] { allCases.filter { !hiddenFromSidebar.contains($0) } }
+}

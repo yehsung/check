@@ -126,7 +126,8 @@ struct V1024FaceRuleTests {
     func boardSeatsAreCharacters() throws {
         let alkkagi = try Self.code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
         #expect(!alkkagi.contains("PersonAvatar("), "알까기 판 선수가 사진이다")
-        #expect(alkkagi.contains("CharacterPortrait(id: characterID, mood: .plain, size: 32, badge: .stone(isBlack: color == .black), subject: subject)"))
+        // 1.0.25(새 디자인 4단계): 크기는 선수 띠 공용 값(32 그대로 — `GamesPlayerBandMetrics.face`).
+        #expect(alkkagi.contains("CharacterPortrait(id: characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: .stone(isBlack: color == .black), subject: subject)"))
         #expect(alkkagi.contains("subject: .opponent") && alkkagi.contains("subject: .mine") && alkkagi.contains("subject: .player"))
 
         let mahjong = try Self.code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")

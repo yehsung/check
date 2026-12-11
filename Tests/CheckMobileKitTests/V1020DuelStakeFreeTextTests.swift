@@ -100,6 +100,6 @@ import Testing
         #expect(try code("GamesReversiMatch.swift").contains("showsRubyDelta:!isAI&&match.stake>0"))
         #expect(try code("GamesTetrisDuelMatch.swift").contains("showsRuby:match.stake>0"))
         #expect(try code("GamesCrossyDuelMatch.swift").contains("stake:match.stake)"))
-        #expect(try code("GamesAlkkagiMatch.swift").contains("ifletrubyDelta,(stake??1)>0{"))
+        #expect(try code("GamesAlkkagiMatch.swift").contains("guardletdelta=alkkagi.rubyDelta,(state.stake??1)>0else{returnnil}"))  // 1.0.25 B14 덮개의 루비 칸 문
     }
 }

@@ -90,5 +90,14 @@ struct V1025ResultOverlayTests {
         #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: TetrisPhoneText.backToLobby,") && code.contains("onLobby: { tetris.backToLobby() })"))
         #expect(code.contains("resultFolded = false"))
     }
+
+    @Test("알까기 결과: 판 위 덮개 · 옛 결과 카드 없음 · 끝나면 같은 아래 막대 [로비로] · 판돈 0 판 루비 칸 없음")
+    func alkkagiWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
+        #expect(!code.contains("GamesAlkkagiResultCard"), "옛 결과 카드가 남았다")
+        #expect(code.contains("resultOverlay(alkkagi: alkkagi, state: state, me: me)") && code.contains("guard let delta = alkkagi.rubyDelta, (state.stake ?? 1) > 0 else { return nil }"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: AlkkagiPhoneText.backToLobby, onLobby: { alkkagi.backToLobby() })"))
+        #expect(code.contains("GamesBottomBar {") && !code.contains(".background(.bar)") && code.contains(".onChange(of: state.id) { _, _ in resultFolded = false }"))
+    }
 }
 

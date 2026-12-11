@@ -3,6 +3,14 @@
 // WBS WP-08 · 화면 자리 layout-B.md(톱니 — 맨 위 '나에게만 적용' → 그 아래 그룹장·부그룹장 몫, 운영자 관리 그룹은 관리 부분 없음)
 package com.yehsung.aingcheck.ui.screens.groups
 
+import androidx.compose.foundation.layout.height
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.Spacer
+import com.yehsung.aingcheck.ui.components.kit.AingSheetCancel
+import com.yehsung.aingcheck.ui.components.kit.AingSheetTitle
+import com.yehsung.aingcheck.ui.components.kit.AingSheet
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -395,62 +403,49 @@ private fun SuccessorPicker(store: GroupSettingsStore, needs: GroupLeaveState.Ne
         )
         return
     }
-    ModalPresenceMark()
-    AlertDialog(
-        onDismissRequest = { store.cancelLeave() },
-        modifier = Modifier.testTag(GroupManageTags.TRANSFER_PICKER),
-        title = { Text(GroupManageText.ownerMustTransfer) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(GroupManageText.pickSuccessor, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                when {
-                    needs.loading -> CircularProgressIndicator(Modifier.padding(8.dp))
-                    needs.failed -> LoadFailureRow(GroupManageText.membersFailed, com.yehsung.aingcheck.core.stores.messages.MobileLoadText.retry) { store.loadSuccessors() }
-                    needs.candidates.isEmpty() -> Text(GroupManageText.noSuccessor, style = MaterialTheme.typography.bodyMedium, color = colors.label)
-                    else -> Column(Modifier.verticalScroll(rememberScrollState())) {
-                        needs.candidates.forEach { m ->
-                            val name = m.displayName ?: GroupManageText.unknownPerson
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = AingDimens.minimumTarget)
-                                    .clickable(role = Role.Button) { picked = m.userId }
-                                    .testTag(GroupManageTags.successor(m.userId)),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
-                            ) {
-                                PersonAvatar(name, m.userId, m.avatarUrl, 32.dp, characterHint = m.character)
-                                Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, modifier = Modifier.weight(1f))
-                                GroupRoleBadge(m.role)
-                            }
-                        }
+    AingSheet(onDismiss = { store.cancelLeave() }, tag = GroupManageTags.TRANSFER_PICKER) {
+        AingSheetTitle(GroupManageText.ownerMustTransfer, GroupManageText.pickSuccessor)
+        Spacer(Modifier.height(AingDimens.space3))
+        when {
+            needs.loading -> Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            needs.failed -> LoadFailureRow(GroupManageText.membersFailed, com.yehsung.aingcheck.core.stores.messages.MobileLoadText.retry) { store.loadSuccessors() }
+            needs.candidates.isEmpty() -> Text(GroupManageText.noSuccessor, style = AingType.type15, color = colors.label, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            else -> Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                needs.candidates.forEach { m ->
+                    val name = m.displayName ?: GroupManageText.unknownPerson
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = AingDimens.minimumTarget)
+                            .clickable(role = Role.Button) { picked = m.userId }
+                            .testTag(GroupManageTags.successor(m.userId)),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(AingDimens.space2),
+                    ) {
+                        PersonAvatar(name, m.userId, m.avatarUrl, 32.dp, characterHint = m.character)
+                        Text(name, style = AingType.type16, color = colors.label, modifier = Modifier.weight(1f))
+                        GroupRoleBadge(m.role)
                     }
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = { store.cancelLeave() }, modifier = Modifier.testTag(GroupManageTags.CONFIRM_CANCEL)) { Text(GroupManageText.cancel) }
-        },
-    )
+        }
+        Spacer(Modifier.height(AingDimens.space3))
+        AingSheetCancel(GroupManageText.cancel, { store.cancelLeave() }, GroupManageTags.CONFIRM_CANCEL)
+    }
 }
 
-/** 확인 대화상자 한 벌(위험한 일 — 확인 단추는 빨강 글자). */
+/** 확인 한 벌(위험한 일 — 확인 단추 빨강). 〔B5〕 가운데 창 → 아래 확인 시트(C20). */
 @Composable
 internal fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = true) {
-    val colors = AingTheme.colors
-    ModalPresenceMark()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(body) },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag(GroupManageTags.CONFIRM)) {
-                Text(confirm, color = if (destructive) colors.danger else colors.accent)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag(GroupManageTags.CONFIRM_CANCEL)) { Text(GroupManageText.cancel) }
-        },
+    ConfirmSheet(
+        title = title,
+        message = body,
+        confirmText = confirm,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = destructive,
+        cancelText = GroupManageText.cancel,
+        confirmTag = GroupManageTags.CONFIRM,
+        cancelTag = GroupManageTags.CONFIRM_CANCEL,
     )
 }

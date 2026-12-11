@@ -6,6 +6,7 @@
 // [뽑기] 와 뽑기 전용 타일(황금 · 무지개)이 기계를 연다([onOpenMachine] — Android 는 전체 화면 목적지, 조립 K11).
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import com.yehsung.aingcheck.ui.components.kit.SubpageHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -157,13 +158,13 @@ fun MeShopScreen(
     if (confirming) {
         val price = store.shopSelectionPrice
         val balance = store.rubyBalance
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { confirming = false },
-            title = { Text(MeText.purchaseConfirmTitle(store.shopSelection?.let(MeCharacterName::display) ?: "")) },
-            text = { if (price != null && balance != null) Text(MeText.purchaseConfirmMessage(price, balance)) },
-            confirmButton = { TextButton(onClick = { confirming = false; store.confirmPurchase() }) { Text(MeText.buyAction) } },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("취소") } },
+        ConfirmSheet(
+            title = MeText.purchaseConfirmTitle(store.shopSelection?.let(MeCharacterName::display) ?: ""),
+            message = if (price != null && balance != null) MeText.purchaseConfirmMessage(price, balance) else null,
+            confirmText = MeText.buyAction,
+            onConfirm = { confirming = false; store.confirmPurchase() },
+            onDismiss = { confirming = false },
+            destructive = false,
         )
     }
 }

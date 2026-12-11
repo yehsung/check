@@ -6,6 +6,7 @@
 // GroupManageDesktopTest 는 고치지 않는다(재료 없이 부르는 길 그대로).
 package com.yehsung.aingcheck.ui.screens.profile
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetTags
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -665,6 +666,8 @@ class PersonProfileEntriesDesktopTest {
                 onAllNodesWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Block)).assertCountEquals(0)
                 onNodeWithTag(PersonProfileTags.menuItem(PersonProfileMenuItem.Unblock)).performClick()
                 waitForIdle()
+                // 〔B5〕 차단 풀기 확인 = 아래 확인 시트(C20).
+                onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
                 onNodeWithTag(PersonProfileTags.UNBLOCK_CONFIRM).performClick()
                 settle(this@runTest)
                 if (ok) {

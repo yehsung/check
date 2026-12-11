@@ -5,6 +5,7 @@
 // 서므로(showsGacha) 여기 오는 표는 늘 합 100% 다. 확률 숫자는 서버 값(GachaOddsRow.percentText)만 그린다.
 package com.yehsung.aingcheck.ui.gacha
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -165,15 +166,13 @@ fun MeGachaExchangeSheetContent(store: MeStore, onClose: () -> Unit, modifier: M
     val row = confirming
     val cost = row?.availability?.cost
     if (row != null && cost != null) {
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            title = { Text(MeText.exchangeConfirmTitle(row.name, cost)) },
-            text = { store.gachaShards?.let { Text(MeText.exchangeConfirmMessage(cost, it)) } },
-            confirmButton = {
-                TextButton(onClick = { confirming = null; store.exchangeShards(row.characterID) }) { Text(MeText.exchangeAction) }
-            },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text("취소") } },
+        ConfirmSheet(
+            title = MeText.exchangeConfirmTitle(row.name, cost),
+            message = store.gachaShards?.let { MeText.exchangeConfirmMessage(cost, it) },
+            confirmText = MeText.exchangeAction,
+            onConfirm = { confirming = null; store.exchangeShards(row.characterID) },
+            onDismiss = { confirming = null },
+            destructive = false,
         )
     }
 }

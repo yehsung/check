@@ -10,6 +10,8 @@
 // MessagesStore.focusedPeerIDs)이고, 음성 기준선은 게이트가 꺼진 메시지 스토어(Windows 조립 — 같은 명부인데 칩이 없다)다.
 package com.yehsung.aingcheck.android.screens.now
 
+import androidx.compose.ui.test.assertTextEquals
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetTags
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
@@ -488,6 +490,31 @@ class NowScreenSnapshotTest {
             waitForIdle()
             onNodeWithTag(TeamRosterTags.SCREEN).assertDoesNotExist()
             assertEquals(true, nav.currentDestination?.hasRoute(Dest.NowHome::class))
+        }
+    }
+
+    /**
+     * 〔B5 · 대표 #d_UZXsEuAZkARC〕 [근무 종료] → 가운데 창이 아니라 아래 확인 시트(C20, 아이폰과 같은 한 벌). 문구 그대로:
+     * 제목 · 설명(어디서 연 근무인지) · [근무 종료](위험 빨강) · [닫기]. 닫기 = 근무 그대로.
+     */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun workStopAsksInABottomSheetAndCloseKeepsWorking() {
+        load()
+        val work = phoneWork
+        runComposeUiTest {
+            setContent { Frame(false) { NowScreen(store, work, characterID = null, onTalk = {}, onEditGoal = {}, onOpenUpdate = {}) } }
+            waitForIdle()
+            onNodeWithTag(NowTags.WORK_STOP).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
+            onNodeWithTag(ConfirmSheetTags.TITLE).assertTextEquals(NowText.workStopConfirmTitle)
+            onNodeWithTag(ConfirmSheetTags.MESSAGE).assertTextEquals(NowText.workStopConfirmMessage(work.myWorkOrigin))
+            onNodeWithTag(ConfirmSheetTags.CONFIRM).assertTextEquals(NowText.workStop)
+            onNodeWithTag(ConfirmSheetTags.CANCEL).assertTextEquals(NowText.close).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+            onNodeWithTag(NowTags.WORK_STOP).assertExists()
         }
     }
 

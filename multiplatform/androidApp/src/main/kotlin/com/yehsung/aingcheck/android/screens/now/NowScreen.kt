@@ -21,6 +21,7 @@
 // 연다(짝 게이트: PhoneWorkController.showsWorkControl · clockIn 과 이 화면의 갈래 · 단추 enabled). 문이 닫혀 있으면 판 9 모습 그대로다.
 package com.yehsung.aingcheck.android.screens.now
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import com.yehsung.aingcheck.ui.components.kit.SectionHeader as KitSectionHeader
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.horizontalScroll
@@ -460,18 +461,15 @@ private fun StatusSection(
             }
         }
     }
+    // 〔B5〕 근무 종료 확인 = 아래 확인 시트(C20, 아이폰과 같은 한 벌). 문구 · 결과 그대로.
     if (confirmingStop && work != null) {
-        val colors = AingTheme.colors
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { confirmingStop = false },
-            title = { Text(NowText.workStopConfirmTitle) },
-            text = { Text(NowText.workStopConfirmMessage(work.myWorkOrigin)) },
-            confirmButton = {
-                TextButton({ confirmingStop = false; scope.launch { work.clockOut() } }) { Text(NowText.workStop, color = colors.danger) }
-            },
-            dismissButton = { TextButton({ confirmingStop = false }) { Text(NowText.close) } },
-            containerColor = colors.surface,
+        ConfirmSheet(
+            title = NowText.workStopConfirmTitle,
+            message = NowText.workStopConfirmMessage(work.myWorkOrigin),
+            confirmText = NowText.workStop,
+            onConfirm = { confirmingStop = false; scope.launch { work.clockOut() } },
+            onDismiss = { confirmingStop = false },
+            cancelText = NowText.close,
         )
     }
 }

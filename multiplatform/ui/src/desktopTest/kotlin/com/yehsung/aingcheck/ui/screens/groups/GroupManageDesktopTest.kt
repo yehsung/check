@@ -10,6 +10,12 @@
 //     초대 시트 — 코드 바꾸기 답의 invite 로 코드 · 횟수가 바뀌고 team_mine 은 다시 읽지 않는다.
 package com.yehsung.aingcheck.ui.screens.groups
 
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isHeading
+import com.yehsung.aingcheck.ui.components.kit.AingSheetTags
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetTags
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -419,6 +425,8 @@ class GroupManageDesktopTest {
             waitForIdle()
             onNodeWithTag(GroupManageTags.LEAVE).performClick()
             waitForIdle()
+            // 〔B5〕 나가기 확인 = 아래 확인 시트(C20).
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
             onNodeWithText(GroupManageText.leaveConfirmBody).assertExists()
             onNodeWithTag(GroupManageTags.CONFIRM).performClick()
             testScheduler.advanceUntilIdle()
@@ -426,11 +434,14 @@ class GroupManageDesktopTest {
             assertIs<GroupLeaveState.NeedsTransfer>(store.leaveState)
             onNodeWithText(GroupManageText.pickSuccessor).assertExists()
             assertTrue(onAllNodesWithText(GroupManageText.ownerMustTransfer).fetchSemanticsNodes().isNotEmpty(), "'먼저 그룹장을 넘겨 주세요'")
+            // 〔B5〕 넘길 사람 고르기도 아래 시트 — 머리는 시트 머리(heading)로 읽힌다.
+            onNode(hasText(GroupManageText.ownerMustTransfer) and isHeading() and hasAnyAncestor(hasTestTag(GroupManageTags.TRANSFER_PICKER))).assertExists()
             onNodeWithTag(GroupManageTags.successor("u-2")).assertExists()
             onNodeWithTag(GroupManageTags.successor(me)).assertDoesNotExist()
             onNodeWithTag(GroupManageTags.successor("u-3")).assertExists().performClick()
             waitForIdle()
             onNodeWithText(GroupManageText.transferAndLeaveTitle("달토끼")).assertExists()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
             onNodeWithTag(GroupManageTags.CONFIRM).performClick()
             testScheduler.advanceUntilIdle()
             waitForIdle()
@@ -723,6 +734,71 @@ class GroupManageDesktopTest {
     }
 
     /** 없으면: 코드를 바꾼 뒤 시트가 옛 코드 · 횟수를 그대로 보이거나, 새 링크를 받으려 team_mine 을 또 읽는다(계약 §13-7 — 답에 invite). */
+    /**
+     * 〔B5 · 대표 #d_UZXsEuAZkARC〕 그룹원 ⋯ 메뉴 · 내보내기 확인 · 코드 바꾸기가 가운데 창이 아니라 아래 시트다. 고르는 것 · 결과 · 문구는 그대로:
+     * 메뉴 '취소' = 아무것도 안 부름 · 내보내기 확인 '취소' = 안 부름 · 코드 바꾸기 확인 = 고른 만료 · 횟수로 team_rotate_code 한 번.
+     */
+    @Test
+    fun memberMenuKickConfirmAndRotateAreBottomSheets() = runTest {
+        val r = rig(Row(role = "owner")) { req ->
+            when (req.rpcName) {
+                "team_status_board" -> """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":2,"my_role":"owner"},"members":[""" +
+                    member(me, "나", "owner") + "," + member("u-2", "민트", "member") + "]}"
+                "team_rotate_code" -> """{"status":"ok","invite_code":"NEWC0DE2","invite":{"code":"NEWC0DE2","expires_at":null,"max_uses":10,"uses":0,"link":"https://aing-check.vercel.app/g/NEWC0DE2"}}"""
+                else -> null
+            }
+        }
+        val members = GroupMembersStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupMembersScreen(members, onBack = {}, scrollable = false) }() }
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.memberMenu("u-2"), useUnmergedTree = true).performClick()
+            waitForIdle()
+            onNodeWithTag(AingSheetTags.SHEET).assertExists()
+            onNode(hasText(GroupManageText.memberActionsTitle("민트")) and isHeading()).assertExists()
+            onNodeWithTag(AingSheetTags.CANCEL).performClick()
+            waitForIdle()
+            onNodeWithTag(AingSheetTags.SHEET).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.memberMenu("u-2"), useUnmergedTree = true).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.memberAction(com.yehsung.aingcheck.core.stores.groups.GroupMemberAction.Kick)).performClick()
+            waitForIdle()
+            onNodeWithTag(AingSheetTags.SHEET).assertDoesNotExist()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
+            onNodeWithTag(GroupManageTags.CONFIRM_CANCEL).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+        }
+        assertEquals(listOf("team_status_board"), r.h.groupCalls().distinct(), "취소만 눌렀다 — 관리 RPC 없음")
+
+        val store = GroupSettingsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInviteSheet(store, GroupInvitePort.None, onClose = {}) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.ROTATE).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
+            onNodeWithTag(GroupManageTags.ROTATE_DIALOG).assertExists()
+            onNodeWithTag(GroupManageTags.CONFIRM_CANCEL).performClick()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.ROTATE).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.expiryChoice(7)).performClick()
+            onNodeWithTag(GroupManageTags.usesChoice(10L)).performClick()
+            onNodeWithTag(GroupManageTags.CONFIRM).performClick()
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+            onNodeWithTag(ConfirmSheetTags.SHEET).assertDoesNotExist()
+        }
+        val rotate = r.h.requests.filter { it.rpcName == "team_rotate_code" }
+        assertEquals(1, rotate.size, "취소는 안 부르고 확인만 한 번")
+        val body = rotate.single().bodyText.orEmpty()
+        assertTrue("\"p_max_uses\":10" in body && "\"p_expires_at\":\"" in body, "고른 만료(7일 뒤 날짜) · 10번이 그대로 간다: $body")
+    }
+
     @Test
     fun inviteSheetShowsRotatedInviteWithoutTeamMine() = runTest {
         val rotated = """{"code":"NEWC0DE2","expires_at":null,"max_uses":5,"uses":0,"link":"https://aing-check.vercel.app/g/NEWC0DE2"}"""

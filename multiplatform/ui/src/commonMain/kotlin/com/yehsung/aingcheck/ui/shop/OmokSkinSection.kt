@@ -4,6 +4,7 @@
 // 가진 칸을 누르면 낀다. 낀 돌은 상대 · 관전자 화면에도 그 스킨으로 보인다(대표 #d_RR2dyBIHDMW5 "상대에게도 보임").
 package com.yehsung.aingcheck.ui.shop
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,13 +79,13 @@ fun MeOmokSkinSection(store: MeStore) {
     if (skin != null) {
         val price = store.omokSkinPrice(skin)
         val balance = store.rubyBalance
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { buying = null },
-            title = { Text(OmokSkinPhoneText.confirmTitle(skin)) },
-            text = { if (price != null && balance != null) Text(MeText.purchaseConfirmMessage(price, balance)) },
-            confirmButton = { TextButton(onClick = { buying = null; store.buyOmokSkin(skin) }) { Text(MeText.buyAction) } },
-            dismissButton = { TextButton(onClick = { buying = null }) { Text("취소") } },
+        ConfirmSheet(
+            title = OmokSkinPhoneText.confirmTitle(skin),
+            message = if (price != null && balance != null) MeText.purchaseConfirmMessage(price, balance) else null,
+            confirmText = MeText.buyAction,
+            onConfirm = { buying = null; store.buyOmokSkin(skin) },
+            onDismiss = { buying = null },
+            destructive = false,
         )
     }
 }

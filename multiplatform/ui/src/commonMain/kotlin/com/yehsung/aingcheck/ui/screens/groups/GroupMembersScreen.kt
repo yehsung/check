@@ -4,6 +4,14 @@
 //       '이용 정지' 꼬리표(이 화면은 근무 칸이 원래 없다) · 그 줄 메뉴에 부그룹장 지정 · 넘기기 없음
 package com.yehsung.aingcheck.ui.screens.groups
 
+import androidx.compose.foundation.layout.height
+import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.Spacer
+import com.yehsung.aingcheck.ui.components.kit.AingSheetCancel
+import com.yehsung.aingcheck.ui.components.kit.AingSheetTitle
+import com.yehsung.aingcheck.ui.components.kit.AingSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -129,32 +137,29 @@ fun GroupMembersScreen(
     if (menuMember != null) {
         val actions = store.actionsFor(menuMember, permissions)
         val name = memberName(menuMember)
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { menuFor = null },
-            title = { Text(GroupManageText.memberActionsTitle(name)) },
-            text = {
-                Column {
-                    actions.forEach { action ->
-                        Text(
-                            actionLabel(action),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (action == GroupMemberAction.Kick) colors.danger else colors.accent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = AingDimens.minimumTarget)
-                                .clickable(role = Role.Button) {
-                                    menuFor = null
-                                    confirm = menuMember.userId to action
-                                }
-                                .testTag(GroupManageTags.memberAction(action)),
-                        )
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { menuFor = null }) { Text(GroupManageText.cancel) } },
-        )
+        AingSheet(onDismiss = { menuFor = null }) {
+            AingSheetTitle(GroupManageText.memberActionsTitle(name))
+            Spacer(Modifier.height(AingDimens.space2))
+            actions.forEach { action ->
+                Text(
+                    actionLabel(action),
+                    style = AingType.type16Strong,
+                    color = if (action == GroupMemberAction.Kick) colors.danger else colors.accent,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = AingDimens.minimumTarget)
+                        .clickable(role = Role.Button) {
+                            menuFor = null
+                            confirm = menuMember.userId to action
+                        }
+                        .wrapContentHeight(Alignment.CenterVertically)
+                        .testTag(GroupManageTags.memberAction(action)),
+                )
+            }
+            Spacer(Modifier.height(AingDimens.space2))
+            AingSheetCancel(GroupManageText.cancel, { menuFor = null })
+        }
     }
 
     val pending = confirm?.let { (id, action) -> store.members.firstOrNull { it.userId == id }?.let { it to action } }

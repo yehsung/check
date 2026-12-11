@@ -3,6 +3,8 @@
 // layout-B.md(초대 시트: 코드 8자 [복사] · N일 뒤 만료 · M번 중 k번 · [코드 바꾸기] · [초대 링크 보내기](공유))
 package com.yehsung.aingcheck.ui.screens.groups
 
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -207,35 +209,32 @@ private fun RotateDialog(onConfirm: (Int?, Long?) -> Unit, onDismiss: () -> Unit
     val colors = AingTheme.colors
     var days by remember { mutableStateOf<Int?>(null) }
     var uses by remember { mutableStateOf<Long?>(null) }
-    ModalPresenceMark()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(GroupManageTags.ROTATE_DIALOG),
-        title = { Text(GroupManageText.rotateTitle) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(GroupManageText.rotateDetail, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-                Text(GroupManageText.expiryTitle, style = MaterialTheme.typography.labelLarge, color = colors.label)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GroupManageText.expiryChoices.forEach { d ->
-                        ChoiceChip(GroupManageText.expiryChoiceLabel(d), d == days, GroupManageTags.expiryChoice(d)) { days = d }
-                    }
-                }
-                Text(GroupManageText.usesTitle, style = MaterialTheme.typography.labelLarge, color = colors.label)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GroupManageText.usesChoices.forEach { u ->
-                        ChoiceChip(GroupManageText.usesChoiceLabel(u), u == uses, GroupManageTags.usesChoice(u)) { uses = u }
-                    }
+    ConfirmSheet(
+        title = GroupManageText.rotateTitle,
+        message = GroupManageText.rotateDetail,
+        confirmText = GroupManageText.rotateConfirm,
+        onConfirm = { onConfirm(days, uses) },
+        onDismiss = onDismiss,
+        destructive = false,
+        cancelText = GroupManageText.cancel,
+        confirmTag = GroupManageTags.CONFIRM,
+        cancelTag = GroupManageTags.CONFIRM_CANCEL,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(top = AingDimens.space2).testTag(GroupManageTags.ROTATE_DIALOG), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(GroupManageText.expiryTitle, style = AingType.type15Strong, color = colors.label)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GroupManageText.expiryChoices.forEach { d ->
+                    ChoiceChip(GroupManageText.expiryChoiceLabel(d), d == days, GroupManageTags.expiryChoice(d)) { days = d }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(days, uses) }, modifier = Modifier.testTag(GroupManageTags.CONFIRM)) { Text(GroupManageText.rotateConfirm) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.testTag(GroupManageTags.CONFIRM_CANCEL)) { Text(GroupManageText.cancel) }
-        },
-    )
+            Text(GroupManageText.usesTitle, style = AingType.type15Strong, color = colors.label)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                GroupManageText.usesChoices.forEach { u ->
+                    ChoiceChip(GroupManageText.usesChoiceLabel(u), u == uses, GroupManageTags.usesChoice(u)) { uses = u }
+                }
+            }
+        }
+    }
 }
 
 @Composable

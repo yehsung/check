@@ -8,6 +8,7 @@
 // 그릇은 순위 탭의 옛 사람 시트와 같다: ModalBottomSheet 하나 + ModalPresenceMark 한 번, 안에서 걸음(프로필 → 신고 · 신고하고 차단 · 차단 확인)을 바꾼다.
 package com.yehsung.aingcheck.ui.screens.profile
 
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -329,19 +330,19 @@ fun PersonProfileHost(
         }
     }
     if (askUnblock) {
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { askUnblock = false },
-            title = { Text(BlockReportText.unblockConfirmTitle(name)) },
-            text = { Text(BlockReportText.unblockConfirmMessage) },
-            confirmButton = {
-                TextButton(onClick = {
-                    askUnblock = false
-                    unblockTapped = true
-                    messages.unblock(userID)
-                }, modifier = Modifier.testTag(PersonProfileTags.UNBLOCK_CONFIRM)) { Text(BlockReportText.unblockConfirm) }
+        ConfirmSheet(
+            title = BlockReportText.unblockConfirmTitle(name),
+            message = BlockReportText.unblockConfirmMessage,
+            confirmText = BlockReportText.unblockConfirm,
+            onConfirm = {
+                askUnblock = false
+                unblockTapped = true
+                messages.unblock(userID)
             },
-            dismissButton = { TextButton(onClick = { askUnblock = false }) { Text(BlockReportText.blockCancel) } },
+            onDismiss = { askUnblock = false },
+            destructive = false,
+            cancelText = BlockReportText.blockCancel,
+            confirmTag = PersonProfileTags.UNBLOCK_CONFIRM,
         )
     }
 }

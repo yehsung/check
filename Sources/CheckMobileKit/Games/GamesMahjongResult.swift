@@ -168,80 +168,74 @@ struct GamesMahjongHandResultCard: View {
     }
 }
 
-struct GamesMahjongMatchResultCard: View {
+/// 〔B14 · 새 디자인 4단계〕 끝난 판 = 판 위 결과 덮개(가로 — 머리 왼쪽 · 순위 줄 넷 오른쪽). 옛 판 전체를 덮던 '판 결과' 패널을 바꿨다.
+/// 글(제목 '판 결과' · 끝난 까닭 · 등수 · 점수 · 루비 순수익 · '나' · 탈퇴 딱지) · 연습/무효 판 루비 숨김은 그대로.
+struct GamesMahjongResultCover: View {
     let store: GamesStore
     let payload: MahjongStatePayload
+    @Binding var isFolded: Bool
 
     var body: some View {
         let mahjong = store.mahjong
         let seats = (payload.seats ?? []).sorted { ($0.finalRank ?? 9, $0.seatNo) < ($1.finalRank ?? 9, $1.seatNo) }
         let stake = payload.match?.stake ?? 0
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("판 결과").font(.title3.weight(.heavy))
-                Spacer()
-                Text(GamesMahjongText.matchEnd(payload.match?.endReason))
-                    .font(.caption)
-                    .foregroundStyle(GamesMahjongPalette.secondary)
-                    .lineLimit(2)
-            }
-            ScrollView {
-                VStack(spacing: 6) {
-                    ForEach(seats, id: \.seatNo) { seat in
-                        HStack(spacing: 10) {
-                            Text(GamesMahjongText.rank(seat.finalRank))
-                                .font(.headline.weight(.heavy).monospacedDigit())
-                                .frame(width: 40)
-                            PersonAvatar(name: seat.user?.displayName ?? "?", colorSeed: seat.user?.userId ?? "seat-\(seat.seatNo)",
-                                         url: seat.user?.avatarUrl.flatMap(URL.init(string:)), userID: seat.user?.userId ?? "seat-\(seat.seatNo)",
-                                         size: 30, characterHint: seat.user?.character)
-                            VStack(alignment: .leading, spacing: 1) {
-                                HStack(spacing: 4) {
-                                    Text(seat.seatNo == payload.mySeat ? "나" : (seat.user?.displayName ?? "?"))
-                                        .font(.subheadline.weight(.semibold))
-                                    if seat.deleted == true { GamesMahjongChip(text: GamesMahjongText.deletedChip, tint: MobileTheme.danger) }
-                                }
-                                Text("\((seat.finalScore ?? seat.score ?? 0).formatted())점")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(GamesMahjongPalette.secondary)
-                            }
-                            Spacer()
-                            if !mahjong.isPractice, payload.match?.isVoid != true {
-                                let net = (seat.payout ?? 0) - stake
-                                HStack(spacing: 3) {
-                                    RubyIcon(size: 13)
-                                    Text(GamesMahjongText.net(net))
-                                        .font(.headline.monospacedDigit())
-                                        .foregroundStyle(net > 0 ? MobileTheme.working : (net < 0 ? MobileTheme.danger : GamesMahjongPalette.secondary))
-                                }
-                            }
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: 46)
-                        .background(RoundedRectangle(cornerRadius: 10)
-                            .fill(seat.seatNo == payload.mySeat ? GamesMahjongPalette.accent.opacity(0.18) : Color.white.opacity(0.06)))
+        let showsRuby = !mahjong.isPractice && payload.match?.isVoid != true
+        let mine = seats.first { $0.seatNo == payload.mySeat }
+        let myNet = mine.map { ($0.payout ?? 0) - stake }
+        let tone: GamesResultTone = mine?.finalRank == 1 ? .won : .draw
+        let me = GamesMeIdentity.current(store.context)
+        GamesResultOverlay(title: "판 결과", tone: tone, reason: GamesMahjongText.matchEnd(payload.match?.endReason),
+                           ruby: showsRuby ? myNet.map { ($0, GamesMahjongText.net($0)) } : nil,
+                           isFolded: $isFolded, wide: true) {
+            CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait, expression: .neutral)
+        } extra: {
+            VStack(spacing: 4) {
+                ForEach(seats, id: \.seatNo) { seat in
+                    let net = (seat.payout ?? 0) - stake
+                    let id = seat.user?.userId ?? "seat-\(seat.seatNo)"
+                    GamesResultRankLine(rank: GamesMahjongText.rank(seat.finalRank), isTop: seat.finalRank == 1,
+                                        name: seat.seatNo == payload.mySeat ? "나" : (seat.user?.displayName ?? "?"),
+                                        detail: "\((seat.finalScore ?? seat.score ?? 0).formatted())점",
+                                        isMine: seat.seatNo == payload.mySeat,
+                                        ruby: showsRuby ? (net, GamesMahjongText.net(net)) : nil,
+                                        chip: seat.deleted == true ? GamesMahjongText.deletedChip : nil) {
+                        PersonAvatar(name: seat.user?.displayName ?? "?", colorSeed: id,
+                                     url: seat.user?.avatarUrl.flatMap(URL.init(string:)), userID: id,
+                                     size: 28, characterHint: seat.user?.character)
                     }
-                }
-            }
-            HStack(spacing: 10) {
-                if mahjong.isPractice {
-                    AingButton(GamesMahjongText.practiceEnd, kind: .gray, size: .md, fillsWidth: true) { mahjong.endPractice() }
-                    AingButton(GamesMahjongText.practiceAgain, kind: .filled, size: .md, fillsWidth: true) { mahjong.restartPractice() }
-                } else {
-                    AingButton(GamesMahjongText.toLobby, kind: .gray, size: .md, fillsWidth: true) {
-                        store.mahjongDismissedMatchID = payload.match?.id
-                    }
-                    AingButton(GamesMahjongText.rematch, kind: .filled, size: .md, fillsWidth: true) {
-                        store.mahjongDismissedMatchID = payload.match?.id
-                        Task { await mahjong.createRoom() }
-                    }
-                    .disabled(mahjong.isWorking || store.mahjongEntryBlock != nil)
                 }
             }
         }
-        .padding(14)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(GamesMahjongPalette.panel))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.15), lineWidth: 1))
+    }
+}
+
+/// 〔B14〕 끝난 판의 아래 단추 줄 — 손패 자리에 선다(판이 끝나면 손패는 쓸 데가 없다). 단추 · 흐름은 옛 패널 그대로:
+/// 연습 [연습 끝][다시 연습] · 판 [로비로][다시](방 만들기 — 접은 판 표시 뒤).
+struct GamesMahjongResultActions: View {
+    let store: GamesStore
+    let payload: MahjongStatePayload
+
+    var body: some View {
+        let mahjong = store.mahjong
+        Group {
+            if mahjong.isPractice {
+                GamesResultActions(againTitle: GamesMahjongText.practiceAgain, againSymbol: "arrow.clockwise",
+                                   lobbyTitle: GamesMahjongText.practiceEnd,
+                                   onLobby: { mahjong.endPractice() }, onAgain: { mahjong.restartPractice() })
+            } else {
+                GamesResultActions(againTitle: GamesMahjongText.rematch,
+                                   againDisabled: mahjong.isWorking || store.mahjongEntryBlock != nil,
+                                   lobbyTitle: GamesMahjongText.toLobby,
+                                   onLobby: { store.mahjongDismissedMatchID = payload.match?.id },
+                                   onAgain: {
+                                       store.mahjongDismissedMatchID = payload.match?.id
+                                       Task { await mahjong.createRoom() }
+                                   })
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GamesMahjongPalette.background)
     }
 }
 #endif

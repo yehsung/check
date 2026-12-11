@@ -1834,6 +1834,10 @@ package final class GamesStore {
         if demoPhone1018Route?.opensMahjongPractice == true, store.practice == nil {
             store.startPractice(format: .tonpuu, timed: false)
         }
+        // 데모 `games/mahjong/result`: 끝난 4인 판 하나(결과 덮개 캡처).
+        if demoPhone1018Route?.opensMahjongResult == true, store.match == nil, let payload = MobileDemoMahjongResult.payload() {
+            store.applyState(payload)
+        }
         #endif
     }
 

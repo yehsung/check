@@ -122,5 +122,23 @@ struct V1025ResultOverlayTests {
         #expect(code.contains("isMe ? MobileTheme.mineHighlight : Color.clear") && !code.contains("MobileTheme.gold.opacity(0.12)"))
         #expect(!code.contains("MobileTheme.working"), "U-04: 루비 + 는 accent")
     }
+
+    @Test("마작 결과: 판 위 가로 덮개(머리 왼쪽 · 순위 줄 넷 오른쪽) · 손패 자리 아래 단추 줄 · 옛 판 결과 패널 없음 · 연습/무효 판 루비 없음")
+    func mahjongWiring() throws {
+        let result = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMahjongResult.swift")
+        let table = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")
+        #expect(!result.contains("GamesMahjongMatchResultCard") && !table.contains("GamesMahjongMatchResultCard"), "옛 판 결과 패널이 남았다")
+        #expect(result.contains("let showsRuby = !mahjong.isPractice && payload.match?.isVoid != true"))
+        #expect(result.contains("isFolded: $isFolded, wide: true)") && result.contains("GamesResultRankLine(rank: GamesMahjongText.rank(seat.finalRank)"))
+        #expect(result.contains("lobbyTitle: GamesMahjongText.practiceEnd,") && result.contains("onLobby: { store.mahjongDismissedMatchID = payload.match?.id },"))
+        #expect(table.contains("GamesMahjongResultCover(store: store, payload: payload, isFolded: $resultFolded)")
+                && table.contains(".offset(x: layout.hand.minX, y: layout.hand.minY)") && table.contains("resultFolded = false"))
+    }
+
+    @Test("데모 games/mahjong/result: 끝난 4인 판 상태가 풀린다(나 3등)")
+    func mahjongDemoPayload() throws {
+        let payload = try #require(MobileDemoMahjongResult.payload())
+        #expect(payload.match?.matchStatus == .finished && payload.mySeat == 2 && payload.seats?.count == 4)
+    }
 }
 

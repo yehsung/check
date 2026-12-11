@@ -15,6 +15,8 @@ struct GamesMahjongTableView: View {
     let store: GamesStore
     let onRules: () -> Void
     @State private var confirmingLeave = false
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
 
     private var mahjong: MahjongStore { store.mahjong }
 
@@ -30,6 +32,7 @@ struct GamesMahjongTableView: View {
         }
         .background(GamesMahjongPalette.background.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
+        .onChange(of: mahjong.table?.match?.id) { _, _ in resultFolded = false }
         .hidesTabBar(for: .mahjongMatch)
         .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog(GamesMahjongPhoneText.leaveTitle, isPresented: $confirmingLeave, titleVisibility: .visible) {
@@ -100,9 +103,12 @@ struct GamesMahjongTableView: View {
     private func overlays(payload: MahjongStatePayload, layout: GamesMahjongTableLayout) -> some View {
         let felt = layout.felt
         if payload.match?.matchStatus == .finished {
-            GamesMahjongMatchResultCard(store: store, payload: payload)
-                .frame(width: min(layout.size.width - 32, 520), height: layout.size.height - 24)
-                .offset(x: (layout.size.width - min(layout.size.width - 32, 520)) / 2, y: 12)
+            // 〔B14〕 판 위 덮개(손패 위 전체 — 접으면 알약이 손패 바로 위) + 손패 자리 아래 단추 줄.
+            GamesMahjongResultCover(store: store, payload: payload, isFolded: $resultFolded)
+                .frame(width: layout.size.width, height: layout.handTop)
+            GamesMahjongResultActions(store: store, payload: payload)
+                .frame(width: layout.hand.width, height: layout.hand.height)
+                .offset(x: layout.hand.minX, y: layout.hand.minY)
         } else if payload.match?.phase == "hand_end", let result = payload.lastHand {
             GamesMahjongHandResultCard(store: mahjong, payload: payload, result: result)
                 .frame(width: felt.width + 40, height: felt.height + 10)

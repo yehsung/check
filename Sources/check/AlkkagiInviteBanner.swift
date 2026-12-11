@@ -321,7 +321,8 @@ private struct AlkkagiInviteBannerButton: View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(primary ? Color.white : CheckTheme.accent)
+                // 라벤더로 채운 [수락] 위 글은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                .foregroundStyle(primary ? CheckTheme.onAccent : CheckTheme.accent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
                 .background(

@@ -332,7 +332,8 @@ struct AlkkagiGameView: View {
         if let text = model.guideBandText {
             Text(text)
                 .font(.title3.weight(.bold))
-                .foregroundStyle(.white)
+                // 라벤더로 채운 띠 위 글은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                .foregroundStyle(CheckTheme.onAccent)
                 .padding(.horizontal, 22)
                 .frame(height: 40)
                 .background(Capsule().fill(CheckTheme.accent.opacity(0.92)))
@@ -372,7 +373,7 @@ struct AlkkagiGameView: View {
                 layer.opacity = 0.65
                 AlkkagiDrawing.disc(center: CGPoint(x: preview.x * scale, y: preview.y * scale),
                     radius: AlkkagiGame.stoneRadius * scale, player: stone.owner, context: layer)
-                let tint = model.game.canPlace(stoneID: id, at: preview) ? CheckTheme.accent : CheckTheme.danger
+                let tint = model.game.canPlace(stoneID: id, at: preview) ? AlkkagiGuideDrawing.zoneTint : CheckTheme.danger
                 let radius = AlkkagiGame.stoneRadius * scale + 3
                 context.stroke(Path(ellipseIn: CGRect(x: preview.x * scale - radius, y: preview.y * scale - radius,
                                                      width: radius * 2, height: radius * 2)), with: .color(tint), lineWidth: 2)
@@ -813,7 +814,7 @@ struct AlkkagiChatPanel: View {
                     HStack(spacing: 4) {
                         Image(systemName: "paperplane.fill").font(.system(size: 10, weight: .bold))
                         Text("보내기").font(.caption.weight(.bold))
-                    }.foregroundStyle(.white).frame(width: 68, height: 32)
+                    }.foregroundStyle(CheckTheme.onAccent).frame(width: 68, height: 32)
                 }
                     .buttonStyle(.plain).background(CheckTheme.accent.opacity(model.canSendChat ? 1 : 0.35), in: RoundedRectangle(cornerRadius: 10))
                     .disabled(!model.canSendChat).keyboardShortcut(.return, modifiers: .command).accessibilityLabel("보내기")
@@ -1656,6 +1657,10 @@ enum AlkkagiGuideText {
 }
 
 enum AlkkagiGuideDrawing {
+    /// 내 칸(숨겨 놓기에서 돌을 둘 수 있는 칸) 색 — 0.4.6 까지의 강조 파랑 rgb(0.33, 0.67, 1.0) 을 **판 안 색**으로 묶어 둔다.
+    /// 0.4.7 강조색이 라벤더로 바뀌어도 판 그림 · 판 안 색은 그대로이고(인계 §7), 안내 글 · 따라 하기가 이 칸을 '파란 칸'이라 부른다.
+    static let zoneTint = Color(red: 0.33, green: 0.67, blue: 1.0)
+
     /// 숨겨 놓기에서 돌을 둘 수 있는 칸의 경계(판 좌표) — `AlkkagiGame.canPlace` 와 같은 값(시험이 둘을 맞춰 본다).
     static let blackZoneTop: Double = 320
     static let whiteZoneBottom: Double = 280
@@ -1671,15 +1676,15 @@ enum AlkkagiGuideDrawing {
         let outside = mine == .black ? CGRect(x: 0, y: 0, width: size.width, height: blackTop)
                                      : CGRect(x: 0, y: whiteBottom, width: size.width, height: size.height - whiteBottom)
         context.fill(Path(outside), with: .color(.black.opacity(0.48)))
-        context.fill(Path(mineRect), with: .color(CheckTheme.accent.opacity(0.55)))
+        context.fill(Path(mineRect), with: .color(zoneTint.opacity(0.55)))
         context.stroke(Path(roundedRect: mineRect.insetBy(dx: 4, dy: 4), cornerRadius: 10),
-                       with: .color(CheckTheme.accent), style: StrokeStyle(lineWidth: 3, dash: [12, 6]))
+                       with: .color(zoneTint), style: StrokeStyle(lineWidth: 3, dash: [12, 6]))
         let mineLabel = context.resolve(Text("내 진영").font(.subheadline.weight(.heavy)).foregroundStyle(.white))
         let labelSize = mineLabel.measure(in: CGSize(width: 200, height: 40))
         let labelY = mine == .black ? mineRect.maxY - 22 : mineRect.minY + 22
         let pill = CGRect(x: mineRect.midX - labelSize.width / 2 - 14, y: labelY - labelSize.height / 2 - 5,
                           width: labelSize.width + 28, height: labelSize.height + 10)
-        context.fill(Path(roundedRect: pill, cornerRadius: pill.height / 2), with: .color(CheckTheme.accent))
+        context.fill(Path(roundedRect: pill, cornerRadius: pill.height / 2), with: .color(zoneTint))
         context.draw(mineLabel, at: CGPoint(x: mineRect.midX, y: labelY))
         let theirLabel = context.resolve(Text("상대 진영").font(.headline.weight(.semibold)).foregroundStyle(.white.opacity(0.6)))
         context.draw(theirLabel, at: CGPoint(x: theirRect.midX, y: theirRect.midY))
@@ -1836,7 +1841,8 @@ struct AlkkagiFirstTimeCoachCard: View {
                     Button(action: onDone) {
                         Text(AlkkagiFirstTimeCoach.done)
                             .font(.headline)
-                            .foregroundStyle(.white)
+                            // 라벤더로 채운 단추 위 글은 잉크(0.4.7).
+                            .foregroundStyle(CheckTheme.onAccent)
                             .padding(.horizontal, 22).padding(.vertical, 8)
                             .background(Capsule().fill(CheckTheme.accent))
                     }

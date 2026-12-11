@@ -524,8 +524,8 @@ private extension View {
 }
 
 /// 근무 시작·종료 줄(0.3.51 — 무대 카드 아래). 근무 중이 아니면 [근무 시작], 근무 중이면 [근무 종료](누르면 확인을 받는다) — 새 디자인 C03
-/// 주 단추 lg 50 하나(같은 자리 · 같은 모양 · 근무 종료도 라벤더). 아래 한 줄: 폰이 연 근무의 생존 규칙 · 맥이 연 근무 안내 · 결과 안내 ·
-/// 알림이 꺼졌을 때 경고. 무소속이면 꺼진 [근무 시작]과 이유("팀에 들어가면…").
+/// 주 단추 lg 50 하나(같은 자리 · 같은 모양 · 근무 종료도 라벤더). 〔B4〕 아래 안내는 **최대 한 줄**(`NowWorkLines.notice` — 알림 꺼짐 경고 ·
+/// 방금 누른 결과 · 무소속 까닭). 폰 · 맥 · PC 근무 설명은 설정 '근무' 묶음으로 옮겼다.
 struct NowWorkControlRow: View {
     let store: NowStore
     let onStop: () -> Void
@@ -549,29 +549,10 @@ struct NowWorkControlRow: View {
                 }
                 .disabled(store.isWorkBusy || (store.hasNoTeam && !store.isPersonalInGroupMode))
             }
-            ForEach(lines(working: working, origin: origin), id: \.self) { line in
-                Text(line)
-                    .font(MobileTheme.type13)
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
+            if let notice = NowWorkLines.notice(hasNoTeam: store.hasNoTeam && !store.isPersonalInGroupMode, working: working, origin: origin,
+                                                pushDenied: store.context.links.push?.authorization == .denied, result: store.workNotice) {
+                InlineNotice(text: notice.text, kind: notice.warning ? .warning : .info)
             }
-            if let notice = store.workNotice {
-                InlineNotice(text: notice, kind: .info)
-            }
-            if working, origin == .phone, store.context.links.push?.authorization == .denied {
-                InlineNotice(text: NowText.pushOffWarning, kind: .warning)
-            }
-        }
-    }
-
-    private func lines(working: Bool, origin: NowWorkOrigin) -> [String] {
-        if store.hasNoTeam, !store.isPersonalInGroupMode { return [NowText.workNeedsTeam] }
-        guard working else { return [] }
-        switch origin {
-        case .phone: return [NowText.phoneWorkCaption(checkAfterSeconds: store.phoneSession?.checkAfterSeconds)]
-        case .mac: return [NowText.macWorkCaption]
-        case .windows: return [NowText.pcWorkCaption]
-        case .unknown: return []
         }
     }
 }

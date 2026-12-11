@@ -114,4 +114,36 @@ struct V1025DesignNowTests {
         let faces = try GamesChessSpectateTests.block(of: "struct GroupHeadFaces: View", in: views)
         #expect(faces.contains("static let face: CGFloat = 32") && faces.contains("static let step: CGFloat = 22") && faces.contains(".accessibilityHidden(true)"))
     }
+
+    @Test("B4 · 동작 바뀜: 근무 단추 아래 안내 최대 한 줄 — 알림 꺼짐 경고 → 방금 결과 → 무소속 · 근무 설명은 설정 '근무' 묶음으로")
+    func workNoticeOneLine() throws {
+        // 어디서 연 근무든 설명 줄 없음.
+        for origin in [NowWorkOrigin.phone, .mac, .windows, .unknown] {
+            #expect(NowWorkLines.notice(hasNoTeam: false, working: true, origin: origin, pushDenied: false, result: nil) == nil, "\(origin) 설명 줄이 남았다")
+        }
+        // ① 폰 근무 중 · 알림 꺼짐 = 경고(결과가 있어도 경고가 앞선다).
+        let warn = NowWorkLines.notice(hasNoTeam: false, working: true, origin: .phone, pushDenied: true, result: NowText.workStarted)
+        #expect(warn?.text == NowText.pushOffWarning && warn?.warning == true)
+        // 맥 근무에는 알림 경고가 없다(확인 알림은 폰 근무만).
+        #expect(NowWorkLines.notice(hasNoTeam: false, working: true, origin: .mac, pushDenied: true, result: nil) == nil)
+        // ② 방금 누른 결과 ③ 무소속.
+        let result = NowWorkLines.notice(hasNoTeam: true, working: false, origin: .unknown, pushDenied: false, result: NowText.startFailed)
+        #expect(result?.text == NowText.startFailed && result?.warning == false)
+        let lone = NowWorkLines.notice(hasNoTeam: true, working: false, origin: .unknown, pushDenied: false, result: nil)
+        #expect(lone?.text == NowText.workNeedsTeam && lone?.warning == false)
+        // 화면: 한 자리 · 옛 줄 함수 없음.
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
+        let row = try GamesChessSpectateTests.block(of: "struct NowWorkControlRow: View", in: tab)
+        #expect(row.components(separatedBy: "InlineNotice(").count - 1 == 1 && row.contains("NowWorkLines.notice("), "안내 자리가 하나가 아니다")
+        #expect(!row.contains("phoneWorkCaption") && !row.contains("macWorkCaption") && !row.contains("pcWorkCaption") && !row.contains("ForEach("))
+        // 설정 '근무' 묶음: 화면 모드 뒤 · 팀 앞 · 설명 둘(안드로이드와 같은 글).
+        #expect(NowText.settingsWorkSection == "근무")
+        #expect(NowText.settingsWorkFooter == ["폰에서 연 근무는 폰을 잠가도 이어지고, 앱을 오래 열지 않으면 확인 알림을 보내요",
+                                               "맥 · PC에서 연 근무도 지금 탭에서 끝낼 수 있어요"])
+        let settings = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeSettingsView.swift")
+        let order = ["appearanceSection\n", "workSection\n", "teamSection\n"].map { settings.range(of: $0)?.lowerBound }
+        #expect(order.allSatisfy { $0 != nil } && order[0]! < order[1]! && order[1]! < order[2]!, "'근무' 묶음 자리가 안드로이드와 다르다")
+        let work = try GamesChessSpectateTests.block(of: "private var workSection: some View", in: settings)
+        #expect(work.contains("section(NowText.settingsWorkSection)") && work.contains("ForEach(NowText.settingsWorkFooter"))
+    }
 }

@@ -43,6 +43,9 @@ struct MeSettingsView: View {
                 pushSection
                 appearanceSection
                     .id("appearance")
+                // 〔B4〕 '근무' 묶음 — 지금 탭 근무 단추 아래에 있던 폰 · 맥 · PC 근무 설명(안드로이드와 같은 자리: 화면 모드 뒤 · 팀 앞).
+                workSection
+                    .id("work")
                 if store.context.links.groups?.isVisible != true {
                     // 1.0.20 명세 13: 그룹 모드에서는 '팀' 절을 뺀다(초대는 그룹 초대 시트에서 — DV-14).
                     teamSection
@@ -419,6 +422,23 @@ struct MeSettingsView: View {
         }
         .buttonStyle(MeRowButtonStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    // MARK: 근무(B4)
+
+    /// 머리 '근무' → 설명 줄 둘(13 `label2`). '내 주간 목표' 줄(A48 화면)이 서면 이 묶음 안 설명 위에 선다.
+    private var workSection: some View {
+        section(NowText.settingsWorkSection) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(NowText.settingsWorkFooter, id: \.self) { line in
+                    Text(line)
+                        .font(MobileTheme.type13)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+        }
     }
 
     // MARK: 팀

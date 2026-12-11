@@ -163,6 +163,14 @@ package enum NowText {
     package static let pcWorkCaption = "PC에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     /// 알림이 꺼진 사람이 폰으로 근무 중일 때 — 확인 알림 없이 같은 시각표로 끝난다(서버 결정).
     package static let pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
+    /// 〔B4〕 설정 '근무' 묶음 머리(안드로이드 `NowText.settingsWorkSection` 과 같은 글).
+    package static let settingsWorkSection = "근무"
+    /// 〔B4〕 설정 '근무' 묶음 설명 줄 — 지금 탭 근무 단추 아래에서 옮겼다(두 폰 같은 자리 · 같은 글).
+    /// 확인 알림까지의 시간은 서버 값이라(근무 중에만 안다) 숫자를 쓰지 않는다.
+    package static let settingsWorkFooter = [
+        "폰에서 연 근무는 폰을 잠가도 이어지고, 앱을 오래 열지 않으면 확인 알림을 보내요",
+        "맥 · PC에서 연 근무도 지금 탭에서 끝낼 수 있어요",
+    ]
     /// 서버가 확인 알림 뒤 유예가 지나 소급 마감했다(`work_phone_touch` 의 last.reason = idle). "13:20"(KST).
     package static func idleClosed(at time: String?) -> String {
         guard let time else { return "앱을 오래 열지 않아 근무를 끝냈어요" }
@@ -174,6 +182,19 @@ package enum NowText {
 
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
+/// 〔B4 · 대표 #d_4ipI2nzxoLHP〕 근무 단추 아래 안내 — **최대 한 줄**(안드로이드 `NowWorkLines.notice` 와 같은 차례).
+/// ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`) ③ 무소속(단추가 꺼진 까닭).
+/// 폰 · 맥 · PC 근무 설명 줄은 없다 — 설정 '근무' 묶음 설명(`NowText.settingsWorkFooter`).
+package enum NowWorkLines {
+    package static func notice(hasNoTeam: Bool, working: Bool, origin: NowWorkOrigin, pushDenied: Bool,
+                               result: String?) -> (text: String, warning: Bool)? {
+        if working, origin == .phone, pushDenied { return (NowText.pushOffWarning, true) }
+        if let result { return (result, false) }
+        if hasNoTeam { return (NowText.workNeedsTeam, false) }
+        return nil
+    }
+}
+
 package enum NowWorkOrigin: String, Equatable, Sendable {
     /// `my_work_state.open_session.source`('mac'·'phone'·'windows') — 모르는 값은 `.unknown`(아래 주석과 같은 규칙).
     package init(source: String?) {

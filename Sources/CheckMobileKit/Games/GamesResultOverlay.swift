@@ -41,6 +41,8 @@ struct GamesResultOverlay<Portrait: View>: View {
     let reason: String?
     /// 루비 증감(값 · 화면 글자). nil 이면 루비 칸 없음(AI 판 · 판돈 0 — 그룹 개편 DU-04).
     let ruby: (delta: Int, text: String)?
+    /// 까닭 밑 굵은 한 줄(뒤집기 점수 '흑 34 : 백 30' 등 — 게임 문구 그대로). 없으면 줄 없음.
+    var highlight: String? = nil
     /// 루비 밑 작은 한 줄(무승부 환불 · '기록 없음' 등 — 게임 문구 그대로). 없으면 줄 없음.
     var note: String? = nil
     @Binding var isFolded: Bool
@@ -75,6 +77,14 @@ struct GamesResultOverlay<Portrait: View>: View {
                     Text(reason)
                         .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let highlight {
+                    Text(highlight)
+                        .font(MobileTheme.type15Strong)
+                        .monospacedDigit()
+                        .foregroundStyle(MobileTheme.label)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }

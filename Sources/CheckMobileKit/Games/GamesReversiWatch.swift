@@ -475,7 +475,7 @@ private struct GamesReversiWatchPanel: View {
     private static func tint(_ kind: GamesReversiWatchStatus.Kind) -> Color {
         switch kind {
         case .loading: return MobileTheme.label2
-        case .turn: return MobileTheme.working
+        case .turn: return MobileTheme.accent  // 〔새 디자인 4단계 · U-04〕 진행 중 = accent(초록은 '근무 중' 뜻만)
         case .ended: return MobileTheme.offWork
         }
     }
@@ -572,64 +572,32 @@ private struct GamesReversiWatchPlayerRow: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
+        // 〔새 디자인 4단계〕 선수 띠(대국과 같은 `GamesPlayerBand`). 남은 시간이 0 이어도 차례 테는 그대로 — 차례는 그 사람 것이다.
+        GamesPlayerBand(isTurn: isTurn, status: subtitle.map { ($0, MobileTheme.label2) }) {
             // 표정은 늘 `.plain` — 관전 응답에 근무 칸이 없어 근무 표정을 쓰면 전원이 근무 중으로 보인다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(GamesReversiWatchStatus.displayName(user),
-                           center: CenterLabel.serverValue(forDisplay: user?.center))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(MobileTheme.rowSubtitle)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: badge, subject: .player)
+        } name: {
+            PersonName(GamesReversiWatchStatus.displayName(user),
+                       center: CenterLabel.serverValue(forDisplay: user?.center), font: MobileTheme.type15Strong)
+        } trailing: {
             if isTurn, let deadline {
-                GamesReversiWatchRing(store: store, deadline: deadline)
-                    .frame(width: 44, height: 44)
+                GamesReversiWatchClock(store: store, deadline: deadline)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        // 차례인 카드만 초록 테두리. 남은 시간이 0 이어도 초록이다 — 차례는 여전히 그 사람 것이다(결과가 아니다).
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
-/// 관전 마감 링 — **잎 뷰**. 내 판 링(`GamesReversiTurnRing`)은 `store.remainingSeconds`(**내 판 전용**)를 읽으므로 쓰지 않고,
-/// 관전 판의 마감 시각을 스토어 시계로 직접 센다. 한 수 시간은 로비가 말한 값(`turnSeconds`). 0 은 주황(`clockTint`).
-private struct GamesReversiWatchRing: View {
+/// 관전 마감 시계 — **잎 뷰**. 내 판 시계(`GamesReversiTurnClock`)는 `store.remainingSeconds`(**내 판 전용**)를 읽으므로 쓰지 않고,
+/// 관전 판의 마감 시각을 스토어 시계로 직접 센다. 〔새 디자인 4단계〕 옛 링 → 시계 글자 · 0 은 대기색(빨강은 '졌다'로 읽힌다).
+private struct GamesReversiWatchClock: View {
     let store: ReversiStore
     let deadline: Date
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.2, paused: !store.isWindowVisible)) { _ in
             let remaining = max(0, deadline.timeIntervalSince(store.clock()))
-            let fraction = GamesReversiMatchChrome.ringFraction(remaining: remaining, turnSeconds: store.turnSeconds)
-            let tint = GamesReversiWatchStatus.clockTint(remaining: remaining)
-            ZStack {
-                Circle().stroke(MobileTheme.fill, lineWidth: 4)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(GamesChessInk.dot(tint), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(ReversiPhoneText.remaining(remaining))
-                    .font(.system(size: 13, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(GamesChessInk.color(tint))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .padding(2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ReversiPhoneText.clockAccessibility(remaining))
+            GamesTurnClockText(seconds: remaining, text: ReversiPhoneText.remaining(remaining),
+                               accessibility: ReversiPhoneText.clockAccessibility(remaining), isMine: false, expired: MobileTheme.pending)
         }
     }
 }

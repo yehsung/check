@@ -145,6 +145,7 @@ struct GamesPlayerBand<Face: View, Name: View, Trailing: View>: View {
                 if let status {
                     Text(status.text)
                         .font(status.tint == MobileTheme.label2 ? MobileTheme.type12Regular : MobileTheme.type12)
+                        .monospacedDigit()
                         .foregroundStyle(status.tint)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -63,5 +63,18 @@ struct V1025DesignGamesFrameTests {
         #expect(row.contains("GamesPlayerBand(isTurn: isTurn") && !row.contains("workingDot"))
         #expect(watch.contains("case .turn: return MobileTheme.accent"))
     }
+
+    @Test("뒤집기 대국 · 관전도 선수 띠 — 옛 30초 링 없음 · 관전 0초 대기색 · 관전 진행 중 accent")
+    func reversiUsesBand() throws {
+        let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesReversiMatch.swift")
+        let card = try GamesChessSpectateTests.block(of: "struct GamesReversiPlayerCard: View", in: match)
+        #expect(card.contains("GamesPlayerBand(isTurn: isTurn, status: (subtitle, MobileTheme.label2))")
+                && card.contains("GamesReversiTurnClock(store: store, turnSeconds: turnSeconds, isMine: isMySeat)"))
+        #expect(!match.contains("Circle().trim(") && !match.contains("GamesReversiTurnRing"), "옛 30초 링이 남았다")
+        let watch = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesReversiWatch.swift")
+        let row = try GamesChessSpectateTests.block(of: "private struct GamesReversiWatchPlayerRow: View", in: watch)
+        #expect(row.contains("GamesPlayerBand(isTurn: isTurn") && !watch.contains("Circle().trim("))
+        #expect(watch.contains("isMine: false, expired: MobileTheme.pending") && watch.contains("case .turn: return MobileTheme.accent"))
+    }
 }
 

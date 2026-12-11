@@ -70,4 +70,15 @@ struct V1025ResultOverlayTests {
                 && code.contains("onLobby: { store.backToLobby() }, onAgain: { store.restartAIMatch() })"))
         #expect(code.contains("GamesBottomBar {") && code.contains("resultFolded = false"))
     }
+
+    @Test("뒤집기 결과: 판 위 덮개 — 점수 줄 · 환불/기록 없음 한 줄 그대로 · 옛 결과 카드 없음 · 같은 아래 막대")
+    func reversiWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesReversiMatch.swift")
+        #expect(!code.contains("GamesReversiResultCard"), "옛 판 위 결과 카드가 남았다")
+        #expect(code.contains("highlight: result.scoreLine, note: result.rubyNote, isFolded: $resultFolded)"))
+        #expect(code.contains("GamesResultActions(againTitle: showsPlayAgain ? ReversiPhoneText.aiRematch : nil,")
+                && code.contains("onLobby: { reversi.backToLobby() }, onAgain: { reversi.restartAIMatch() })"))
+        #expect(code.contains("GamesBottomBar {") && code.contains("resultFolded = false") && !code.contains("MobileTheme.hairline"))
+    }
 }
+

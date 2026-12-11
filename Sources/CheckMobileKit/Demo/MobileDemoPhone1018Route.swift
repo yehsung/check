@@ -24,12 +24,18 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         case mahjongPractice = "games/mahjong/practice"
         case alkkagiLobby = "games/alkkagi"
         case alkkagiPractice = "games/alkkagi/practice"
+        /// 아잉 줄다리기 새 판(1.0.26 · 디자인 확정 #d_GyLV4nDDYMBE) — 연습(살아 있는 판) · 서버 판 셋(시각을 멈춘 장면: 판 중 · 판 사이 쉼 · 이김 2:1).
+        case tugPractice = "games/tug/practice"
+        case tugPlaying = "games/tug/match/playing"
+        case tugBreak = "games/tug/match/break"
+        case tugWon = "games/tug/match/won"
 
         /// 게임 탭이 쌓을 화면.
         package var destination: GamesDestination {
             switch self {
             case .mahjongLobby, .mahjongPractice: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
+            case .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
             }
         }
     }
@@ -48,5 +54,56 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
 
     /// 알까기 화면이 서면 연습 판으로 시작하는가.
     package var opensAlkkagiPractice: Bool { scene == .alkkagiPractice }
+
+    /// 줄다리기 화면이 서면 세울 장면(없으면 nil).
+    package var tugScene: Scene? {
+        switch scene {
+        case .tugPractice, .tugPlaying, .tugBreak, .tugWon: scene
+        default: nil
+        }
+    }
+
+    /// 줄다리기 서버 판 장면의 state 원문(서버 `tug__state` 모양 · 나 = 신청자). `nowMs` = 지금 서버 시각.
+    package static func tugStateJSON(_ scene: Scene, myID: String, nowMs: Double) -> String? {
+        let opponent = "00000000-0000-4000-8000-0000000000d2"
+        let me: [Int?] = [0, 30, nil, 80, -20, 0, 140, 10, 0, 40, -60, 0, 20, nil, 0, 10, 0]
+        let them: [Int?] = [60, nil, 90, 150, nil, 30, 0, nil, 120, 80, nil, 40, 0, 160, nil, 90]
+        func arr(_ a: [Int?]) -> String { "[" + a.map { $0.map(String.init) ?? "null" }.joined(separator: ",") + "]" }
+        func zeros(_ n: Int) -> String { "[" + Array(repeating: "0", count: n).joined(separator: ",") + "]" }
+        let status: String
+        var start: Double
+        var round = 2
+        var results = #"["me"]"#
+        var tail = #""result": null, "winner": null, "end_reason": null, "final": null"#
+        var meHits = me
+        var opHits = them
+        switch scene {
+        case .tugPlaying:
+            status = "active"
+            start = nowMs - 8_700
+        case .tugBreak:
+            status = "active"
+            start = nowMs + 2_400
+            meHits = []
+            opHits = []
+        case .tugWon:
+            status = "finished"
+            start = nowMs - 30_000
+            round = 3
+            results = #"["me","op","me"]"#
+            tail = #""result": "challenger_win", "winner": "\#(myID)", "end_reason": "rounds", "final": {"pos": 15, "decided_beat": 12}"#
+        default:
+            return nil
+        }
+        return """
+        {"match_id": "aaaaaaaa-0000-4000-8000-00000000d0d0", "status": "\(status)", "stake": 5,
+         "server_now_ms": \(Int(nowMs)), "accepted_at_ms": \(Int(start - 5000)), "start_at_ms": \(Int(start)),
+         "beats": 41, "line": 15, "duration_ms": 20000, "report_ms": 1000, "countdown_ms": 3000,
+         "rounds": 3, "round_no": \(round), "round_break_ms": 4000, "round_results": \(results),
+         "me": {"id": "\(myID)", "display_name": "나", "ready": true, "seq": 9, "hits": \(arr(meHits)), "extras": \(zeros(meHits.count))},
+         "opponent": {"id": "\(opponent)", "display_name": "솜사탕", "ready": true, "seq": 9, "hits": \(arr(opHits)), "extras": \(zeros(opHits.count))},
+         \(tail), "my_device": null, "frames": null, "ruby_balance": 120}
+        """
+    }
 }
 #endif

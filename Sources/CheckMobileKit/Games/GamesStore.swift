@@ -1994,6 +1994,26 @@ package final class GamesStore {
         } else {
             Task { await store.refreshAll() }
         }
+        #if DEBUG
+        // 데모 `games/tug/…`(1.0.26 새 판 캡처 — `MobileDemoPhone1018Route`): 연습은 살아 있는 판, 서버 판 장면은 시각을 멈춘다.
+        if let scene = demoPhone1018Route?.tugScene, store.match == nil {
+            if scene == .tugPractice {
+                store.startPractice()
+            } else {
+                let nowMs = context.clock.now().timeIntervalSince1970 * 1000
+                let myID = store.myUserID ?? "00000000-0000-4000-8000-0000000000d1"
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+                if let json = MobileDemoPhone1018Route.tugStateJSON(scene, myID: myID, nowMs: nowMs),
+                   let state = try? decoder.decode(TugStatePayload.self, from: Data(json.utf8)) {
+                    store.loopStepSeconds = 3_600
+                    store.applyState(state)
+                    let frozen = store.uptime()
+                    store.uptime = { frozen }
+                }
+            }
+        }
+        #endif
     }
 
     /// 화면을 떠났다. **닫기는 기권이 아니다** — 진행 중 판은 계속 흐르고 보고도 간다. 끝난 판 · 연습판은 코어가 접는다(맥 창 닫기와 같다).

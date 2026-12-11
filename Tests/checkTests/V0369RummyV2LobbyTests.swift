@@ -8,7 +8,8 @@ import Testing
 // 아잉 큐브 2판 — 레인 U2(맥 로비 · 이탈 · 반응).
 //
 //  · 이탈 판단 표: 창 닫기(판 = 기권 확인 · 방 손님 = 그냥 나감 · 방장 = 방 닫힘 확인 · 그 밖 = 닫기), 앱 종료·로그아웃(판·방이면 이탈).
-//  · 초대 줄: 방 없이 [초대] · [한 판 더] → 방이 서면 한 사람씩. 만들기가 거절되면 줄을 버린다.
+//  · 초대 줄(코어 `RummyInviteQueue`): [한 판 더] → 방이 서면 한 사람씩. 만들기가 거절되면 줄을 버린다(맥 0.4.7 대기창은 탁자 먼저 —
+//    방 없는 로비에 [초대] 가 없다, 인계 §5.5).
 //  · 탁자 의자 배치 · 받을 것 한 목록 · 반응 말풍선(자리마다 최근 것 2.5초 · 선형으로 사라짐) · 방위.
 //  · 소스 계약: 종료 훅이 근무 가드 **앞에서** 이탈을 띄우고 두 길 다 기다린다 · 로그아웃 버튼 · 창 닫기 문 · 받침대 저장 · 깨어남 하트비트.
 //  · 렌더(ImageRenderer scale 2): 로비(사람 많음·초대·공개 방) · 받을 것 없음 · 업데이트 필요 펼침 · 방(방장·손님) · 결과 · 최종 판 ·
@@ -413,17 +414,18 @@ struct V0369RummyV2LobbyTests {
 
     // MARK: 렌더
 
-    @Test("로비 — 사람 많음: 부를 수 있는 사람 위 · 바쁨 뒤 · 업데이트 필요 접힘 · 방 없이도 [초대] · 받은 초대(왼쪽) · 공개 탁자(오른쪽) · 기준선 = 받을 것 없음")
+    @Test("로비 — 받은 초대(왼쪽) · 공개 탁자(오른쪽) · 탁자 먼저(방 없는 로비엔 [초대] 없음) · 내 탁자 부를 사람의 업데이트 필요 접힘 · 기준선 = 받을 것 없음")
     func lobbyRenders() throws {
         // 0.4.7 대기창(820×600 두 칸): 받은 초대는 왼쪽 칸 그림 띠 아래, 공개 탁자는 오른쪽 칸 '열린 탁자'. 옛 탁자 펠트 그림은 없다.
         let store = RummyStore()
         store.selectedStake = 5
         let busy = try lxRender(store: store, lobby: try lxLobby(invites: [lxInvite], publicRooms: [lxPublic]), name: "lobby")
         let quiet = try lxRender(store: store, lobby: try lxLobby(), name: "lobby-empty")
-        // 업데이트 필요 접힘/펼침은 사람이 적은 목록에서 잰다(많으면 펼친 줄이 칸 아래로 잘린다 — 앱은 스크롤).
+        // 업데이트 필요 접힘/펼침은 내 탁자(방장) 부를 사람 칸에서, 사람이 적은 목록으로 잰다(많으면 펼친 줄이 칸 아래로 잘린다 — 앱은 스크롤).
         let few = Array(lxUsers.prefix(5))
-        let folded = try lxRender(store: store, lobby: try lxLobby(users: few))
-        let opened = try lxRender(store: store, lobby: try lxLobby(users: few), overlay: .outdatedExpanded,
+        let mine = lxRoom(roomA, host: uMe, seats: [(uMe, "joined", 0)])
+        let folded = try lxRender(store: store, lobby: try lxLobby(room: mine, users: few))
+        let opened = try lxRender(store: store, lobby: try lxLobby(room: mine, users: few), overlay: .outdatedExpanded,
                                   name: "lobby-outdated-open")
         #expect(busy.pixelsWide == 1640 && busy.pixelsHigh == 1200, "로비가 대기창 820×600 이 아니다")
         #expect(lxYellowBoxes(busy) == 0 && lxYellowBoxes(quiet) == 0 && lxYellowBoxes(opened) == 0)
@@ -436,9 +438,14 @@ struct V0369RummyV2LobbyTests {
         // 공개 탁자 줄이 오른쪽 칸 위에 선다(없으면 빈 글 한 줄).
         let tables = CGRect(x: lxRightColumn.minX, y: lxRightColumn.minY, width: lxRightColumn.width, height: 110)
         #expect(lxDiff(busy, quiet, in: tables) > 0.05, "공개 탁자 줄이 안 보인다")
-        // 방이 없어도 사람 줄 [초대](강조 틴트)가 산다 — 오른쪽 칸 부를 사람 줄 오른쪽 끝.
+        // 탁자 먼저(인계 §5.5): 방 없는 로비엔 사람 목록이 없다 — 오른쪽 칸 줄 끝에 [초대](강조 틴트)가 서지 않는다.
+        // 기준선 = 같은 사람들로 내 탁자(방장)를 열면 부를 사람 줄 끝에 [초대] 가 선다.
         let inviteColumn = CGRect(x: lxRightColumn.maxX - 90, y: lxRightColumn.minY + 110, width: 90, height: 380)
-        #expect(lxCount(quiet, near: lxLobbyAccent, tolerance: 24, in: inviteColumn) > 300, "방 없는 로비에 [초대] 가 없다")
+        let noRoomInvite = lxCount(quiet, near: lxLobbyAccent, tolerance: 24, in: inviteColumn)
+        let hostInvite = lxCount(try lxRender(store: store, lobby: try lxLobby(room: mine)), near: lxLobbyAccent, tolerance: 24,
+                                 in: inviteColumn)
+        #expect(noRoomInvite < 100 && hostInvite > noRoomInvite + 300,
+                "방 없는 로비에 [초대] 가 섰거나 내 탁자 [초대] 가 없다(로비 \(noRoomInvite) · 내 탁자 \(hostInvite))")
         // 업데이트 필요 접힘 → 펼치면 부를 사람 칸이 바뀐다.
         #expect(lxDiff(folded, opened, in: lxRightColumn) > 0.01, "업데이트 필요 사람을 펼쳐도 그대로다")
     }

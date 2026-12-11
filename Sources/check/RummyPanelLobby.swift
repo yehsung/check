@@ -4,8 +4,10 @@ import CheckCore
 // MARK: - 아잉 큐브 대기창(0.4.7 — 공용 틀 820×600 · 두 칸, 인계 HANDOFF-0407-lobby §3 · §5 · §10 큐브 줄 · §12 · 시안 m-rummy)
 //
 // 탁자가 없을 때 — 왼쪽 칸 = 나: ① 그림 띠(내 전적 '판 수 N · 1등 M' · 내 루비) → ② 받은 초대(있을 때만 · 여러 건이면 'N건').
-//                  오른쪽 칸 = 상대: ⑤ 열린 탁자(공개 탁자 · 머리 '+ 탁자 열기' = 탁자 열기 시트) → 부를 사람 → ⑧ 큐브 순위('1등 많은 순').
+//                  오른쪽 칸 = 상대: ⑤ 열린 탁자(공개 탁자 · 머리 '+ 탁자 열기' = 탁자 열기 시트) → ⑧ 큐브 순위('1등 많은 순').
 // 탁자에 들면 대기창이 '아잉 큐브 · 내 탁자'가 된다(RummyPanelRoom.swift) — 왼쪽 = 탁자 사람, 오른쪽 = 부를 사람(방장) · 큐브 순위(손님).
+// **탁자 먼저**(인계 §5.5): 로비에는 사람 목록이 없다. 옛 '[초대]를 누르면 탁자가 저절로 열리던' 길 대신 '+ 탁자 열기' → 탁자 열기 시트 →
+// 내 탁자 → 부를 사람 [초대](마작 · 윷과 같은 길). [한 판 더]가 같은 사람으로 탁자를 열고 다시 부르는 길(`createAndInvite`)은 그대로다.
 // 옛 [사람 │ 순위] 탭 · 머리 부제 · 전적 칩 · 루비 칩 · [규칙] · 타원 탁자 그림 · 받은 초대 + 공개 탁자 한 줄 카드는 걷었다.
 // 큐브엔 연습 · 보낸 신청 · 관전 칸이 없다(인계 §3 — 기능이 없는 칸은 늘 없음). 부른 사람은 탁자 사람 줄 '초대 중'.
 // 버튼을 끄는 판단은 "서버가 어차피 거절할 것"만 본다(구버전·게임 중·집중·가득 참). 나머지 거절은 서버 문구(`notice` — 창 아래 알림)가 말한다.
@@ -256,15 +258,12 @@ private struct RummyLobbyRoomRow<Trailing: View>: View {
 
 // MARK: - 오른쪽 칸(상대)
 
-/// 대기창 오른쪽 칸(탁자 없음) — ⑤ 열린 탁자(공개 탁자 [앉기] · 머리 '+ 탁자 열기' = 탁자 열기 시트) → 부를 사람 → ⑧ 큐브 순위.
+/// 대기창 오른쪽 칸(탁자 없음) — ⑤ 열린 탁자(공개 탁자 [앉기] · 머리 '+ 탁자 열기' = 탁자 열기 시트) → ⑧ 큐브 순위.
 struct RummyLobbyOthers: View {
     let store: RummyStore
     let scene: RummyScene
     let me: ChessPlayerFace
     let onOpenTable: () -> Void
-    var calling: [UUID] = []
-    var onInvite: (UUID) -> Void = { _ in }
-    var startsExpanded = false
 
     var body: some View {
         let rooms = scene.lobbyPublicRooms
@@ -285,8 +284,6 @@ struct RummyLobbyOthers: View {
                     }
                 }
             }
-            RummyInviteesSection(scene: scene, calling: calling, onInvite: onInvite, startsExpanded: startsExpanded,
-                                 note: RummyText.peopleCaption(inRoom: false, amHost: false))
             RummyLobbyRanking(scene: scene, me: me)
         }
     }
@@ -353,7 +350,8 @@ struct RummyLobbyRanking: View {
 
 // MARK: - 부를 사람
 
-/// 부를 사람 칸 — '부를 사람'(머리 오른쪽 'N명') + 사람 줄 + '업데이트가 필요한 사람 N명' 접힘 줄 + (같이 못 하는 사람이 있으면) 풀이 한 줄.
+/// 부를 사람 칸(내 탁자 오른쪽 — 방장만) — '부를 사람'(머리 오른쪽 'N명') + 사람 줄 + '업데이트가 필요한 사람 N명' 접힘 줄 +
+/// (같이 못 하는 사람이 있으면) 풀이 한 줄.
 /// 서버 차례 그대로 · 부를 수 있는 사람 → 지금 바쁜 사람(게임 중 · 집중) → 같이 못 하는 사람(맨 뒤 · 흐리게).
 struct RummyInviteesSection: View {
     let scene: RummyScene
@@ -361,8 +359,6 @@ struct RummyInviteesSection: View {
     let onInvite: (UUID) -> Void
     var startsExpanded = false
     var isFirst = false
-    /// 머리 아래 풀이 한 줄(지금 글).
-    var note: String? = nil
 
     @State private var expanded = false
 
@@ -403,9 +399,6 @@ struct RummyInviteesSection: View {
             if !outdated.isEmpty {
                 RummyOutdatedFold(count: outdated.count, expanded: showOutdated, onToggle: { expanded.toggle() })
             }
-            if let note {
-                DuelLobbyNoteLine(text: note)
-            }
             // 〔GGL v2 · 인계 §6〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄.
             if listed.contains(where: { $0.gameBlocked == true }) {
                 DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
@@ -421,16 +414,13 @@ struct RummyInviteesSection: View {
         }
     }
 
-    /// 사람 줄 오른쪽: 탁자가 없으면 [초대](= 탁자 열고 부르기), 내 탁자(방장)면 [초대] · '초대함' · '참가함', 남의 탁자면 없음.
+    /// 사람 줄 오른쪽: 내 탁자(방장)면 [초대] · '초대함' · '참가함'(한 판 더로 부르는 줄은 '부르는 중'), 탁자가 없거나 남의 탁자면 없음
+    /// (탁자 먼저 — 탁자 없이 [초대]로 탁자를 저절로 열던 길은 없앴다, 인계 §5.5).
     private func action(for user: RummyLobbyUser) -> RummyUserRow.Action {
         if calling.contains(user.id) { return .tag(RummyLobbyText.calling) }
         let canInvite = user.capable != false && user.inMatch != true && user.focusMode != true && !scene.isWorking
             && user.gameBlocked != true   // 〔GGL〕 못 하는 사람은 부르지 않는다
-        guard let room = scene.myRoom else {
-            guard scene.availability == .available, user.capable != false else { return .hidden }
-            return .invite(enabled: canInvite)
-        }
-        guard scene.amHost else { return .hidden }
+        guard let room = scene.myRoom, scene.amHost, scene.availability == .available, user.capable != false else { return .hidden }
         if let seat = room.seats?.first(where: { $0.userId == user.id }) {
             switch seat.state {
             case .joined: return .tag(RummyText.joined)

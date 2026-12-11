@@ -212,6 +212,11 @@ struct V0407RummyLobbyRenderTests {
         let noTables = try LobbyKitRender.bitmap(try rlPanel(lobby: try rlLobby(publicRooms: false)))
         #expect(rlDiff(rep, noTables, in: CGRect(x: rlRight.minX, y: rlRight.minY, width: rlRight.width, height: 160)) > 5_000,
                 "열린 탁자 줄이 안 보인다")
+        // 탁자 먼저(인계 §5.5): 로비에는 사람 목록이 없다 — 접속한 사람이 있든 없든 오른쪽 칸(열린 탁자 → 큐브 순위)은 같다.
+        // 사람을 부르는 길은 '+ 탁자 열기' → 탁자 열기 시트 → 내 탁자 부를 사람 [초대] 하나다(아래 myTable 이 방장 칸을 잰다).
+        let nobody = try LobbyKitRender.bitmap(try rlPanel(lobby: try rlLobby(users: [])))
+        #expect(rlDiff(rep, nobody, in: rlRight) == 0, "방 없는 로비에 사람 목록이 섰다")
+        #expect(rlDiff(rep, nobody, in: rlLeft) == 0, "방 없는 로비 왼쪽 칸이 사람 목록에 따라 바뀐다")
 
         // 글(시안과 같은 꼴 · 지금 글 그대로).
         let scene = RummyScene(phase: .lobby, availability: .available, lobby: lobby, match: nil, editor: nil, isMyTurn: false,

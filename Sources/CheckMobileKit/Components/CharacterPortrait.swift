@@ -47,14 +47,17 @@ package struct CharacterPortrait: View {
     private let ringGap: Color
     private let framed: Bool
     private let subject: Subject
+    /// 표정만 따로(결과 덮개 — 이김 웃음 · 짐 시무룩, B14). nil 이면 `mood` 의 표정.
+    private let expression: AingCharacterArt.Expression?
     @Environment(\.displayScale) private var displayScale
 
     /// - Parameters:
     ///   - id: 착용 캐릭터 id(모르는 id·nil 은 아잉 — `AingCharacterArt.resolvedID`).
     ///   - framed: false 면 원·받침·링 없이 그림만(무대 카드의 큰 전신).
     package init(id: String?, mood: CharacterMood, size: CGFloat, badge: Badge = .none, ringGap: Color = MobileTheme.surface, framed: Bool = true,
-                 subject: Subject = .mine) {
+                 subject: Subject = .mine, expression: AingCharacterArt.Expression? = nil) {
         self.id = AingCharacterArt.resolvedID(id)
+        self.expression = expression
         self.mood = mood
         self.size = size
         self.badge = badge
@@ -123,7 +126,7 @@ package struct CharacterPortrait: View {
         // 원격 그림 캐릭터(1.0.25 A13 눈사람)는 받은 판 번호를 읽어 둔다 — 새 그림을 받으면 이 화면이 다시 그려진다.
         _ = AingCharacterArt.remoteIDs.contains(id) ? MobileRemoteCharacterArt.shared.revision : 0
         return ArtImage(
-            MobileArt.character(id: id, expression: mood.expression, pointSize: side, displayScale: displayScale),
+            MobileArt.character(id: id, expression: expression ?? mood.expression, pointSize: side, displayScale: displayScale),
             size: CGSize(width: side, height: side)
         )
     }

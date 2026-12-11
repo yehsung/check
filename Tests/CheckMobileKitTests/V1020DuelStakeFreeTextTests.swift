@@ -95,7 +95,7 @@ import Testing
             #expect(text.contains("DuelGroupText.stakeFree"), "\(file) 의 0 칸이 '판돈 없이'를 안 그린다")
         }
         #expect(try code("GamesComponents.swift").contains("ifstake<=0{"), "GamesStakeLine 이 0 을 가르지 않는다")
-        #expect(try code("GamesGomokuMatch.swift").contains("ifchrome.showsStake,match.stake>0{GamesRubyDelta"))
+        #expect(try code("GamesGomokuMatch.swift").contains("guardchrome.showsStake,match.stake>0else{returnnil}"))  // 1.0.25 B14 덮개의 루비 칸 문
         #expect(try code("GamesChessMatch.swift").contains("showsRubyDelta:!isRobotMatch&&match.stake>0"))
         #expect(try code("GamesReversiMatch.swift").contains("showsRubyDelta:!isAI&&match.stake>0"))
         #expect(try code("GamesTetrisDuelMatch.swift").contains("showsRuby:match.stake>0"))

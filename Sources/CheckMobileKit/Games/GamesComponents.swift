@@ -115,6 +115,79 @@ extension GomokuUser {
     var avatarLink: URL? { avatarURL.flatMap(URL.init(string:)) }
 }
 
+// MARK: - 선수 띠(새 디자인 4단계 · SCREENS §8 선수 카드)
+
+/// 선수 띠 치수 — Band 52 · 얼굴 32 · 차례 테 1.5.
+enum GamesPlayerBandMetrics {
+    static let face: CGFloat = 32
+    static let minHeight: CGFloat = 52
+    static let turnLine: CGFloat = 1.5
+}
+
+/// 〔새 디자인 4단계 · SCREENS §8 선수 카드〕 Band 52 `radius.band` 18: 얼굴 32(판 위라 캐릭터) · 이름 `type15` 600 + 상태 한 줄 `type12` ·
+/// 오른쪽 꼬리(차례 시계 · 상대가 방금 한 말 · AI 생각 중). 차례인 쪽만 1.5pt `accentLine` 테 — 옛 초록 2pt 테(초록은 '근무 중' 뜻만 — U-04).
+/// 판 크기 계산(`boardSide`)은 이 높이에 기대지 않는다(보이는 높이 · 글자 크기만 본다).
+struct GamesPlayerBand<Face: View, Name: View, Trailing: View>: View {
+    let isTurn: Bool
+    /// 상태 한 줄(글 · 색). `label2` 면 보통 굵기, 그 밖(차례 · 경고)은 600.
+    let status: (text: String, tint: Color)?
+    @ViewBuilder var face: Face
+    @ViewBuilder var name: Name
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        HStack(spacing: 12) {
+            face
+                .frame(width: GamesPlayerBandMetrics.face, height: GamesPlayerBandMetrics.face)
+            VStack(alignment: .leading, spacing: 1) {
+                name
+                if let status {
+                    Text(status.text)
+                        .font(status.tint == MobileTheme.label2 ? MobileTheme.type12Regular : MobileTheme.type12)
+                        .foregroundStyle(status.tint)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .layoutPriority(1)
+            Spacer(minLength: 4)
+            trailing
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(minHeight: GamesPlayerBandMetrics.minHeight)
+        .background(shape.fill(MobileTheme.surface))
+        .overlay(shape.strokeBorder(isTurn ? MobileTheme.accentLine : MobileTheme.stroke,
+                                    lineWidth: isTurn ? GamesPlayerBandMetrics.turnLine : MobileTheme.hairline))
+    }
+}
+
+/// 차례 시계 글자(`type17` 500 고정폭 — SCREENS §8): 내 차례 `accent` · 10초 이하 `danger` · 남의 차례 `label`.
+/// `expired` 색이 있으면 0초에 그 색(관전 — 마감이 지난 남의 판은 자동 착수 **대기**지 패배가 아니다).
+struct GamesTurnClockText: View {
+    let seconds: Double
+    let text: String
+    let accessibility: String
+    let isMine: Bool
+    var expired: Color? = nil
+
+    var body: some View {
+        let tint: Color = {
+            if seconds <= 0, let expired { return expired }
+            if seconds <= 10 { return MobileTheme.danger }
+            return isMine ? MobileTheme.accent : MobileTheme.label
+        }()
+        Text(text)
+            .font(MobileTheme.type17Num)
+            .monospacedDigit()
+            .foregroundStyle(tint)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel(Text(accessibility))
+    }
+}
+
 // MARK: - 내비게이션 머리
 
 /// 가운데 제목 + 부제 한 줄(시안 `.b-nav-title`). 부제에 보석 같은 그림이 들어가 `navigationSubtitle`(iOS 26 전용 · 글자만) 대신 쓴다.
@@ -123,13 +196,14 @@ struct GamesNavTitle<Subtitle: View>: View {
     @ViewBuilder var subtitle: Subtitle
 
     var body: some View {
+        // 〔새 디자인 4단계 · SCREENS §8 대국 머리〕 이름 `type15` 600 + 부제 `type12` `label2`(판돈 · 관전 n).
         VStack(spacing: 1) {
             Text(title)
-                .font(.headline)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .lineLimit(1)
             HStack(spacing: 3) { subtitle }
-                .font(.caption)
+                .font(MobileTheme.type12Regular)
                 .foregroundStyle(MobileTheme.label2)
                 .lineLimit(1)
                 .monospacedDigit()

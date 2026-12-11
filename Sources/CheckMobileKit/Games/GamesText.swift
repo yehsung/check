@@ -308,6 +308,15 @@ package enum GamesMiniGameText {
     }
 }
 
+/// 게임 결과 덮개 문구(B14 · 새 디자인 4단계) — 덮개 접기 · 펼치기 · 아래 단추 줄 공통. 게임마다 다른 제목 · 까닭 · [다시] 글은 각 게임 문구 그대로.
+package enum GamesResultText {
+    package static let fold = "결과 접기"
+    package static let foldHint = "판을 볼 수 있게 결과를 아래로 접어요"
+    package static let expandHint = "결과를 다시 펼쳐요"
+    package static let backToLobby = "로비로"
+    package static func rubyAccessibility(_ text: String) -> String { "루비 \(text)" }
+}
+
 /// 오목 화면 문구 — 맥 `GomokuText` 를 옮긴 것(같은 문장). 폰에서 새로 쓴 줄은 `// 폰` 으로 표시했다.
 package enum GomokuPhoneText {
     package static let title = "1:1 오목"

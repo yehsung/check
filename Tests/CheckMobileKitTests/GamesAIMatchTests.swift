@@ -434,7 +434,9 @@ private final class GamesMainFlag {
         // 폰 1.0.18: 칩이 그 판의 난이도를 받는다(`V1018GomokuAIDifficultyTests`).
         #expect(match.components(separatedBy: "GamesAIMatchLine(difficulty:").count - 1 == 2, "대국·결과 내비 부제가 판 종류를 보지 않는다")
         // 1.0.20: 판돈 없는 판(0)도 루비 칸을 안 세운다(그룹 개편 DU-04) — AI 문(showsStake)은 그대로 앞에 선다.
-        #expect(match.components(separatedBy: "if chrome.showsStake, match.stake > 0 { GamesRubyDelta(delta: delta) }").count - 1 == 2, "AI 결과에 루비 변화가 선다")
+        // 1.0.25(B14): 결과가 판 위 덮개 하나가 되어 루비 칸 문이 한 곳(`ruby`)이다 — 덮개는 nil 이면 루비 칸을 안 세운다.
+        #expect(match.contains("guard chrome.showsStake, match.stake > 0 else { return nil }") && match.components(separatedBy: "ruby: ruby,").count - 1 == 1,
+                "AI 결과에 루비 변화가 선다")
         #expect(match.contains("gomoku.restartAIMatch()"), "AI 결과의 다시 두기가 코어 문이 아니다")
         #expect(match.contains("GamesGomokuAIThinkingMark()"), "AI 차례에 '생각 중' 표시가 없다")
         #expect(match.contains("isAI: chrome.isAI"), "상대 카드가 AI 를 모른다(캐릭터·말풍선·초 링이 선다)")

@@ -1,0 +1,57 @@
+import Testing
+@testable import CheckMobileKit
+
+/// B14(#d_9hEwOpsxynWy · 동작 인계 behavior-1208 §2) — 게임 결과 = 판 위 유리 덮개 하나 + 접기 + 화면 아래 고정 [로비로][다시].
+/// 글 · 루비 값 · 다시 흐름은 게임마다 그대로. 아이폰 뷰는 맥 시험이 못 보니 소스를 읽어 자리를 잰다.
+@Suite("1.0.25 B14 — 결과 덮개")
+@MainActor
+struct V1025ResultOverlayTests {
+    private static let overlay = "Sources/CheckMobileKit/Games/GamesResultOverlay.swift"
+
+    @Test("문구: 접기 · 펼치기 · [로비로]는 오목 로비 단추와 같은 글")
+    func texts() {
+        #expect(GamesResultText.fold == "결과 접기")
+        #expect(GamesResultText.backToLobby == GomokuPhoneText.backToLobby)
+        #expect(GamesResultText.rubyAccessibility("+5") == "루비 +5")
+        #expect(!GamesResultText.foldHint.isEmpty && !GamesResultText.expandHint.isEmpty)
+    }
+
+    @Test("덮개: radius.card 유리 · 캐릭터 56 · 제목 type26(이김 accent) · 까닭 type13 label2 · 접기 ⌄ 30 원 · 접히면 알약(⌃)")
+    func overlayShape() throws {
+        let code = try IntegrationContractTests.code(Self.overlay)
+        let view = try GamesChessSpectateTests.block(of: "struct GamesResultOverlay<Portrait: View>: View", in: code)
+        #expect(view.contains("RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)")
+                && view.contains(".background(FloatingGlassBackground(shape: shape))"))
+        #expect(view.contains(".aingType26()") && view.contains("tone == .won ? MobileTheme.accent : MobileTheme.label"))
+        #expect(view.contains(".font(MobileTheme.type13)") && view.contains(".foregroundStyle(MobileTheme.label2)"))
+        #expect(view.contains("if isFolded {") && view.contains("foldedPill") && view.contains("isFolded = false") && view.contains("chevron.up"))
+        #expect(code.contains("static let portrait: CGFloat = 56") && code.contains("static let foldCircle: CGFloat = 30"))
+        let fold = try GamesChessSpectateTests.block(of: "private struct GamesResultFoldButton: View", in: code)
+        #expect(fold.contains("isFolded = true") && fold.contains("chevron.down") && fold.contains("AingButtonMetrics.minimumTarget"))
+        let ruby = try GamesChessSpectateTests.block(of: "struct GamesResultRubyDelta: View", in: code)
+        #expect(ruby.contains("delta > 0 ? MobileTheme.accent : (delta < 0 ? MobileTheme.label2 : MobileTheme.label)") && !ruby.contains("danger"),
+                "루비 증감 색: + accent / − label2(SCREENS §8)")
+    }
+
+    @Test("아래 단추 줄: [로비로] 회색 50 + [다시] 주 50 · 한 줄에 안 들면 위아래([다시] 위)")
+    func actions() throws {
+        let code = try IntegrationContractTests.code(Self.overlay)
+        let bar = try GamesChessSpectateTests.block(of: "struct GamesResultActions: View", in: code)
+        #expect(bar.contains("kind: .gray, size: .lg, fillsWidth: true") && bar.contains("kind: .filled, size: .lg, fillsWidth: fillsWidth"))
+        #expect(bar.contains("ViewThatFits(in: .horizontal)") && bar.contains(".background(MobileTheme.background)"))
+    }
+
+    @Test("오목 결과: 덮개 + 아래 고정 단추 줄 — 로비 · 다시 흐름 · 막힘 조건은 옛 결과 카드 그대로 · 새 판이면 다시 펼침")
+    func gomokuWiring() throws {
+        let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuMatch.swift")
+        let result = try GamesChessSpectateTests.block(of: "struct GamesGomokuResult: View", in: match)
+        #expect(result.contains("GamesResultOverlay(title: GomokuPhoneText.outcomeTitle(match.outcome), tone: tone,")
+                && result.contains("reason: chrome.endReason(match.endReason, outcome: match.outcome), ruby: ruby,"))
+        #expect(result.contains("GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,")
+                && result.contains("onLobby: { gomoku.backToLobby() }, onAgain: rematch)"))
+        #expect(result.contains("gomoku.restartAIMatch()") && result.contains("Task { await gomoku.rematch() }"))
+        #expect(result.contains(".onChange(of: match.id) { _, _ in isFolded = false }"))
+        #expect(result.contains("expression: tone == .lost ? .negative : .neutral"), "덮개 캐릭터가 결과 표정을 모른다")
+        #expect(!result.contains("InsetGroup {"), "옛 결과 카드가 남았다")
+    }
+}

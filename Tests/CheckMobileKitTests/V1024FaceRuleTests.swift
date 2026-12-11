@@ -189,7 +189,8 @@ struct V1024FaceRuleTests {
                 #expect(call.contains("characterHint:"), "\(file): \(call)")
             }
         }
-        #expect(checked >= 7, "오목 얼굴 호출을 \(checked)곳만 찾았다")
+        // 1.0.25 B14: 결과 카드의 '상대 · 이름' 줄 얼굴(20)이 빠졌다 — 결과는 대국과 같은 상대 띠(캐릭터 초상)를 쓴다. 7 → 6.
+        #expect(checked >= 6, "오목 얼굴 호출을 \(checked)곳만 찾았다")
     }
 
     // MARK: 문구

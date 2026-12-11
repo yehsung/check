@@ -169,7 +169,8 @@ struct GamesGomokuMatch: View {
         if let focusedForbidden { return (GomokuPhoneText.forbiddenStatus(focusedForbidden), MobileTheme.danger) }
         if let notice = gomoku.notice { return (notice, MobileTheme.pending) }
         if match.turn == match.myColor {
-            return (GomokuPhoneText.myTurn + " · " + GomokuPhoneText.myTurnHint(preview: previewPoint), MobileTheme.working)
+            // 〔새 디자인 4단계 · U-04〕 내 차례 = accent(초록은 '근무 중' 뜻만).
+            return (GomokuPhoneText.myTurn + " · " + GomokuPhoneText.myTurnHint(preview: previewPoint), MobileTheme.accent)
         }
         // AI 차례면 "AI가 생각 중이에요"(맥 상태줄) — 판이 멈춘 게 아니라 생각하는 중이라고 말한다.
         return (chrome.waitingLine(myColor: match.myColor), MobileTheme.label2)
@@ -207,8 +208,8 @@ struct GamesGomokuMatch: View {
 
 // MARK: - 플레이어 카드
 
-/// 플레이어 한 장(시안 `.b-player` — 맥 60pt 카드 문법): 캐릭터 초상 44 + 돌 배지 · 이름(+ 센터 · '나') · 부제 ·
-/// 오른쪽은 차례면 초 링, 아니면 상대의 방금 한 말(말풍선 — 8초 뒤 사라진다). 차례인 카드만 초록 2pt 테두리.
+/// 플레이어 한 장: 캐릭터 초상 32 + 돌 배지 · 이름(+ 센터 · '나') · 부제 ·
+/// 오른쪽은 차례면 시계 글자, 아니면 상대의 방금 한 말(말풍선 — 8초 뒤 사라진다). 차례인 띠만 accentLine 테(새 디자인 4단계 선수 띠).
 struct GamesGomokuPlayerCard: View {
     let store: GamesStore
     let characterID: String?
@@ -228,40 +229,29 @@ struct GamesGomokuPlayerCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
+        // 〔새 디자인 4단계〕 선수 띠(`GamesPlayerBand` — Band 52 · 얼굴 32 · 차례 accentLine 테 · 오른쪽 시계 글자).
+        GamesPlayerBand(isTurn: isTurn, status: subtitle) {
             if isAI {
-                GamesGomokuAIPortrait(size: 44, stone: color)
+                GamesGomokuAIPortrait(size: GamesPlayerBandMetrics.face, stone: color)
             } else {
-                CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
+                CharacterPortrait(id: characterID, mood: mood, size: GamesPlayerBandMetrics.face, badge: .stone(isBlack: color == .black),
+                                  subject: isMySeat ? .mine : .opponent)
             }
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
-                Text(subtitle.text)
-                    .font(MobileTheme.rowSubtitle.weight(subtitle.tint == MobileTheme.label2 ? .regular : .semibold))
-                    .foregroundStyle(subtitle.tint)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+        } name: {
+            PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe, font: MobileTheme.type15Strong)
+        } trailing: {
             if isTurn {
-                // AI 차례에는 시계가 없다(마감이 없어 링이 0초로 빨갛게 선다) — "생각 중" 표시가 그 자리에 선다(맥과 같다).
+                // AI 차례에는 시계가 없다(마감이 없어 0초로 빨갛게 선다) — "생각 중" 표시가 그 자리에 선다(맥과 같다).
                 if isAI {
                     GamesGomokuAIThinkingMark()
-                        .frame(width: 44, height: 44)
+                        .frame(width: GamesPlayerBandMetrics.face + 8, height: GamesPlayerBandMetrics.face + 8)
                 } else {
-                    GamesGomokuTurnRing(store: store)
-                        .frame(width: 44, height: 44)
+                    GamesGomokuTurnClock(store: store, isMine: isMySeat)
                 }
             } else if !isMe, !isAI, !typeSize.isAccessibilitySize {
                 GamesGomokuSayBubble(store: store)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
@@ -290,35 +280,18 @@ private struct GamesGomokuSayBubble: View {
     }
 }
 
-/// 차례인 사람의 초 링(시안 `.b-ring` 44pt) — **잎 뷰**. 남은 시간은 코어가 서버 마감으로 계산한다(`remainingSeconds(now:)`).
-/// 색: 넉넉하면 초록 · 10초 이하 앰버 · 5초 이하 빨강.
-struct GamesGomokuTurnRing: View {
+/// 차례인 사람의 시계 글자 — **잎 뷰**. 남은 시간은 코어가 서버 마감으로 계산한다(`remainingSeconds(now:)`).
+/// 〔새 디자인 4단계〕 옛 초 링(44 · 초록/앰버/빨강) → `GamesTurnClockText`(type17 고정폭 · 내 차례 accent · 10초 이하 danger).
+struct GamesGomokuTurnClock: View {
     let store: GamesStore
+    let isMine: Bool
 
     var body: some View {
         let gomoku = store.context.gomoku
         TimelineView(.animation(minimumInterval: 0.2, paused: !gomoku.isWindowVisible)) { _ in
             let remaining = gomoku.remainingSeconds(now: store.context.clock.now()) ?? 0
-            let total = Double(max(1, gomoku.turnSeconds))
-            let fraction = min(1, max(0, remaining / total))
-            let ring = remaining <= 5 ? MobileTheme.danger : (remaining <= 10 ? MobileTheme.pendingDot : MobileTheme.workingDot)
-            let ink = remaining <= 5 ? MobileTheme.danger : (remaining <= 10 ? MobileTheme.pending : MobileTheme.working)
-            ZStack {
-                Circle().stroke(MobileTheme.fill, lineWidth: 4)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(ring, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(GomokuPhoneText.remaining(remaining))
-                    .font(.system(size: 13, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(ink)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .padding(2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(GomokuPhoneText.clockAccessibility(remaining))
+            GamesTurnClockText(seconds: remaining, text: GomokuPhoneText.remaining(remaining),
+                               accessibility: GomokuPhoneText.clockAccessibility(remaining), isMine: isMine)
         }
     }
 }
@@ -351,16 +324,19 @@ struct GamesGomokuBoardTimeWarning: View {
 
 // MARK: - 결과
 
-/// 결과(비평 26): 내 초상 · 결과 제목 · 끝난 이유 · 상대 · 오른쪽 루비 변화(이기면 초록 [보석]+N) · [같은 판돈으로 다시 신청 채움] [로비로 회색]
-/// 같은 폭 · 승리선이 그어진 판 · 대화 서랍. 탭 막대는 대국과 같이 숨긴다.
+/// 결과 — 〔B14 · 새 디자인 4단계〕 대국과 같은 짜임(상대 띠 · 판 · 내 띠) 위에 **판 위 유리 덮개 하나**(`GamesResultOverlay`):
+/// 내 캐릭터(이김 웃음 · 짐 시무룩) · 결과 제목 · 끝난 이유 · 루비 변화 + 오른쪽 위 접기(승리선 · 마지막 수 보기).
+/// 단추는 화면 아래 고정 [로비로][같은 판돈으로 다시 신청] — 대화 서랍 위. 탭 막대는 대국과 같이 숨긴다.
+/// 글 · 루비 값 · 다시 흐름은 옛 결과 카드 그대로다(비평 26 의 '긴 [다시]는 제 폭 · [로비로]가 남은 폭'도 단추 줄이 지킨다).
 ///
 /// AI 판(1.0.1): 루비 변화 없음(±0 을 그리면 걸었다가 돌려받은 것처럼 읽힌다 — 맥과 같은 판단) · [같은 색으로 다시 두기]는 새 로컬 판 ·
-/// 상대 줄은 "상대 · AI" · 서랍 대신 기록이 안 남는다는 한 줄.
+/// 상대 띠는 AI · 서랍 대신 기록이 안 남는다는 한 줄.
 struct GamesGomokuResult: View {
     let store: GamesStore
     let match: GomokuMatchState
 
     @State private var chatExpanded = false
+    @State private var isFolded = GamesResultDemo.startsFolded
     @Environment(\.colorScheme) private var colorScheme
 
     private var gomoku: GomokuStore { store.context.gomoku }
@@ -376,19 +352,38 @@ struct GamesGomokuResult: View {
         }
     }
 
+    private var tone: GamesResultTone {
+        switch match.outcome {
+        case .won?: return .won
+        case .lost?: return .lost
+        default: return .draw
+        }
+    }
+
+    /// 루비 칸 — 판돈 없는 판(0) · AI 판은 없음(그룹 개편 DU-04).
+    private var ruby: (delta: Int, text: String)? {
+        guard chrome.showsStake, match.stake > 0 else { return nil }
+        return (delta, GomokuPhoneText.rubyDelta(delta))
+    }
+
     var body: some View {
         let me = GamesMeIdentity.current(store.context)
         ScrollView {
-            VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
-                resultCard(me: me)
+            VStack(alignment: .leading, spacing: 8) {
+                GamesGomokuPlayerCard(
+                    store: store, characterID: match.opponent.characterID, mood: match.opponent.mood,
+                    name: match.opponent.displayName, center: match.opponent.center, isMe: false, color: match.myColor.opponent,
+                    subtitle: (chrome.opponentSubtitle(color: match.myColor.opponent, isWorking: match.opponent.isWorking), MobileTheme.label2),
+                    isTurn: false, isAI: chrome.isAI
+                )
+                board(me: me)
+                GamesGomokuPlayerCard(
+                    store: store, characterID: me.characterID, mood: me.mood,
+                    name: me.name ?? GomokuPhoneText.me, center: nil, isMe: me.name != nil, isMySeat: true, color: match.myColor,
+                    subtitle: (GomokuPhoneText.stoneName(match.myColor), MobileTheme.label2), isTurn: false
+                )
                 if let notice = gomoku.notice {
                     InlineNotice(text: notice, kind: .warning)
-                }
-                // 두 버튼은 같은 글자 크기·높이 — 긴 [다시 신청]은 제 폭을 갖고 [로비로]가 남은 폭을 채운다(반반으로 나누면 두 줄로 꺾이고
-                // 글자가 줄었다 — 비평 26). 한 줄에 안 들어가면 위아래로.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) { lobbyButton; rematchButton(fillsWidth: false).fixedSize() }
-                    VStack(spacing: 10) { rematchButton(fillsWidth: true); lobbyButton }
                 }
                 if chrome.isAI {
                     Label {
@@ -397,37 +392,28 @@ struct GamesGomokuResult: View {
                         Image(systemName: "cpu")
                             .foregroundStyle(MobileTheme.accent)
                     }
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
                 }
-                Color.clear
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay {
-                        GeometryReader { geo in
-                            GamesGomokuBoardCanvas(board: match.board, geometry: GomokuPhoneBoardGeometry(side: geo.size.width),
-                                                   lastMove: match.lastMove, autoPoints: match.autoPoints,
-                                                   winLine: match.endReason == .five ? GomokuPhoneWinLine.ends(board: match.board, lastMove: match.lastMove) : nil,
-                                                   stoneSkins: match.stoneSkins)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel(GomokuPhoneText.boardAccessibility(match, forbiddenCount: 0))
-                        }
-                    }
-                    .shadow(color: colorScheme == .dark ? .black.opacity(0.35) : Color(red: 80 / 255, green: 50 / 255, blue: 10 / 255).opacity(0.18),
-                            radius: 9, y: 6)
-                    .padding(.horizontal, 12 - MobileTheme.sideMargin)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
-            .padding(.top, MobileTheme.space2)
-            .padding(.bottom, MobileTheme.space4)
+            .padding(.top, MobileTheme.space1)
+            .padding(.bottom, MobileTheme.space3)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
         .gamesDemoScrollAnchor(isDemo: store.context.isDemo)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if chrome.showsChatDrawer {
-                GamesGomokuChatDrawer(store: gomoku, opponent: match.opponent,
-                                      messages: store.context.links.messages, isExpanded: $chatExpanded)
+            VStack(spacing: 0) {
+                GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,
+                                   lobbyTitle: GomokuPhoneText.backToLobby,
+                                   onLobby: { gomoku.backToLobby() }, onAgain: rematch)
+                if chrome.showsChatDrawer {
+                    GamesGomokuChatDrawer(store: gomoku, opponent: match.opponent,
+                                          messages: store.context.links.messages, isExpanded: $chatExpanded)
+                }
             }
         }
         .hidesTabBar(for: .gomokuMatch)
@@ -445,73 +431,44 @@ struct GamesGomokuResult: View {
                 GamesGomokuRulesButton(store: gomoku)
             }
         }
+        .onChange(of: match.id) { _, _ in isFolded = false }
         .sensoryFeedback(match.outcome == .won ? .success : .warning, trigger: match.id)
     }
 
-    private func resultCard(me: GamesMeIdentity) -> some View {
-        InsetGroup {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 14) {
-                    portrait(me)
-                    resultTexts
-                    Spacer(minLength: 6)
-                    if chrome.showsStake, match.stake > 0 { GamesRubyDelta(delta: delta) }  // 판돈 없는 판(0)은 루비 칸 없음(그룹 개편 DU-04)
-                }
-                // 큰 글자: 초상·루비 한 줄, 글은 그 아래 — 한 줄에 몰면 "이겼어요!" 가 글자마다 꺾였다(AX 스크린샷 실측).
-                VStack(alignment: .leading, spacing: 10) {
-                    // 판돈 없는 판(0)은 루비 칸 없음(그룹 개편 DU-04)
-                    HStack(spacing: 14) { portrait(me); Spacer(minLength: 6); if chrome.showsStake, match.stake > 0 { GamesRubyDelta(delta: delta) } }
-                    resultTexts
+    /// 승리선이 그어진 판(대국 판과 같은 폭 — 화면 폭 − 24) + 결과 덮개.
+    private func board(me: GamesMeIdentity) -> some View {
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                GeometryReader { geo in
+                    GamesGomokuBoardCanvas(board: match.board, geometry: GomokuPhoneBoardGeometry(side: geo.size.width),
+                                           lastMove: match.lastMove, autoPoints: match.autoPoints,
+                                           winLine: match.endReason == .five ? GomokuPhoneWinLine.ends(board: match.board, lastMove: match.lastMove) : nil,
+                                           stoneSkins: match.stoneSkins)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(GomokuPhoneText.boardAccessibility(match, forbiddenCount: 0))
                 }
             }
-            .padding(MobileTheme.cardPadding)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func portrait(_ me: GamesMeIdentity) -> some View {
-        CharacterPortrait(id: me.characterID, mood: me.mood, size: 60, badge: .stone(isBlack: match.myColor == .black))
-    }
-
-    private var resultTexts: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(GomokuPhoneText.outcomeTitle(match.outcome))
-                .font(MobileTheme.title(.title2))
-                .foregroundStyle(MobileTheme.label)
-                .fixedSize()
-            Text(chrome.endReason(match.endReason, outcome: match.outcome))
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                if chrome.isAI {
-                    GamesGomokuAIPortrait(size: 20)
-                } else {
-                    PersonAvatar(name: match.opponent.displayName, colorSeed: match.opponent.id, url: match.opponent.avatarLink, userID: match.opponent.id, size: 20,
-                                 characterHint: match.opponent.characterID)
+            .shadow(color: colorScheme == .dark ? .black.opacity(0.35) : Color(red: 80 / 255, green: 50 / 255, blue: 10 / 255).opacity(0.18),
+                    radius: 9, y: 6)
+            .overlay {
+                GamesResultOverlay(title: GomokuPhoneText.outcomeTitle(match.outcome), tone: tone,
+                                   reason: chrome.endReason(match.endReason, outcome: match.outcome), ruby: ruby,
+                                   isFolded: $isFolded) {
+                    CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                                      badge: .stone(isBlack: match.myColor == .black), expression: tone == .lost ? .negative : .neutral)
                 }
-                Text(chrome.opponentLine(name: match.opponent.displayName))
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-        }
+            .padding(.horizontal, 12 - MobileTheme.sideMargin)
     }
 
-    private func rematchButton(fillsWidth: Bool) -> some View {
-        AingButton(chrome.rematchTitle, systemImage: "arrow.clockwise", kind: .filled, size: .md, fillsWidth: fillsWidth) {
-            // AI 판의 "다시"는 신청이 아니라 같은 색의 새 로컬 판이다(맥 [같은 색으로 다시 두기]와 같은 문).
-            if chrome.isAI {
-                gomoku.restartAIMatch()
-            } else {
-                Task { await gomoku.rematch() }
-            }
+    private func rematch() {
+        // AI 판의 "다시"는 신청이 아니라 같은 색의 새 로컬 판이다(맥 [같은 색으로 다시 두기]와 같은 문).
+        if chrome.isAI {
+            gomoku.restartAIMatch()
+        } else {
+            Task { await gomoku.rematch() }
         }
-        .disabled(gomoku.isBusy || gomoku.outgoing != nil)
-    }
-
-    private var lobbyButton: some View {
-        AingButton(GomokuPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) { gomoku.backToLobby() }
     }
 }
 
@@ -530,22 +487,4 @@ private struct GamesAIMatchLine: View {
     }
 }
 
-/// 결과 루비 변화 — 이기면 공용 획득 문법(초록 [보석]+N)을 크게, 지면 빨강 −N, 비기면 ±0.
-private struct GamesRubyDelta: View {
-    let delta: Int
-
-    var body: some View {
-        HStack(spacing: 4) {
-            RubyIcon(size: 24)
-                .opacity(delta < 0 ? 0.5 : 1)
-            Text(GomokuPhoneText.rubyDelta(delta))
-                .font(MobileTheme.number(.title2, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(delta > 0 ? MobileTheme.working : (delta < 0 ? MobileTheme.danger : MobileTheme.label))
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("루비 \(GomokuPhoneText.rubyDelta(delta))")
-    }
-}
 #endif

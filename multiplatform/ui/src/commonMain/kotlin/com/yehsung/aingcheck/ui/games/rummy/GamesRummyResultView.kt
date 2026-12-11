@@ -81,6 +81,18 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.components.kit.AingButton
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 
 /** 결과 화면 꼬리표(시험·계측). */
 object GamesRummyResultTags {
@@ -133,93 +145,72 @@ private fun ResultBody(rummy: RummyStore, match: RummyMatchState, me: RummySeatF
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(vertical = AingDimens.space2),
             verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
         ) {
-            ResultHeadline(rummy, match, rows, now)
+            ResultHeadline(rummy, match, rows, me, now, onShowBoard)
             for (seat in rows) ResultRow(seat, match.stake, RummyResultSummary.isMe(seat, match), me)
         }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
-            verticalArrangement = Arrangement.spacedBy(AingDimens.space1),
-        ) {
-            GamesBusyText.entryBlockHint(block, GamesBusyGame.rummy)?.let { Text(it, style = rowSubtitleStyle(), color = colors.pending) }
-            PillButton(
-                RummyPhoneText.playAgain,
-                Modifier.testTag(GamesRummyResultTags.PLAY_AGAIN),
-                kind = PillKind.Filled,
-                size = PillSize.Lg,
-                icon = AppIcon.Refresh,
-                fillsWidth = true,
-                // 잔액은 안 본다 — 로비 값은 정산 전 값이라 이긴 사람을 막을 수 있다(모자라면 서버가 말한다).
-                enabled = !rummy.isWorking && block == null,
-                onClick = { rummy.playAgain() },
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-                PillButton(
-                    RummyPhoneText.finalBoard,
-                    Modifier.weight(1f).testTag(GamesRummyResultTags.BOARD_TOGGLE),
-                    kind = PillKind.Gray,
-                    icon = AppIcon.GridOn,
-                    fillsWidth = true,
-                    onClick = { onShowBoard(true) },
-                )
-                PillButton(
-                    RummyPhoneText.toLobby,
-                    Modifier.weight(1f).testTag(GamesRummyResultTags.TO_LOBBY),
-                    kind = PillKind.Gray,
-                    fillsWidth = true,
-                    onClick = { rummy.dismissResult() },
+        // 〔B14〕 화면 아래 고정 단추 줄 [나가기][한 판 더](다른 게임과 같은 자리 · 같은 흐름 · 같은 막힘). [최종 판]은 머리 카드 안으로.
+        GamesBottomBar {
+            Column(verticalArrangement = Arrangement.spacedBy(AingDimens.space1)) {
+                GamesBusyText.entryBlockHint(block, GamesBusyGame.rummy)?.let { Text(it, style = AingType.type13, color = colors.pending) }
+                GamesResultActions(
+                    againTitle = RummyPhoneText.playAgain,
+                    // 잔액은 안 본다 — 로비 값은 정산 전 값이라 이긴 사람을 막을 수 있다(모자라면 서버가 말한다).
+                    againEnabled = !rummy.isWorking && block == null,
+                    lobbyTitle = RummyPhoneText.toLobby,
+                    lobbyTag = GamesRummyResultTags.TO_LOBBY, againTag = GamesRummyResultTags.PLAY_AGAIN,
+                    onLobby = { rummy.dismissResult() }, onAgain = { rummy.playAgain() },
                 )
             }
         }
     }
 }
 
-/** 머리 카드 — 내 등수 · 끝난 까닭 · 내 루비 · [반응]. 큰 글자에서는 까닭과 루비를 아래로 내린다(한 줄에 두면 까닭이 글자 하나 폭으로 접힌다). */
+/**
+ * 머리 카드 — 〔B14 · 새 디자인 4단계〕 판은 가로뿐이고 등수 화면은 세로라 판 위에 얹지 않는다 — 공용 결과 덮개와 **같은 모양 카드**
+ * (캐릭터 56 · 제목 type26 · 까닭 한 줄 · 루비 증감)를 등수 화면 맨 위에 세우고, 판 보기(= 다른 게임의 접기)는 카드 안 [최종 판]이 한다. 글 · 루비 값은 그대로.
+ */
 @Composable
-private fun ResultHeadline(rummy: RummyStore, match: RummyMatchState, rows: List<RummyMatchSeat>, now: () -> SwiftDate) {
-    val colors = AingTheme.colors
+private fun ResultHeadline(rummy: RummyStore, match: RummyMatchState, rows: List<RummyMatchSeat>, me: RummySeatFace, now: () -> SwiftDate, onShowBoard: (Boolean) -> Unit) {
     val mine = rows.firstOrNull { RummyResultSummary.isMe(it, match) }
     val winner = rows.firstOrNull { it.isWinner == true }
     val winnerIsMe = winner != null && winner === mine
     val title = mine?.let { RummyPhoneText.myResult(it.finalRank, it.state == RummySeatState.forfeit) } ?: RummyPhoneText.resultTitle
     val reason = RummyPhoneText.endReason(match.endReason, RummyResultSummary.winnerName(rows), winnerIsMe)
-    // 〔판 10 · WP-05〕 판돈 없는 판(0)은 루비 칸 대신 "판돈 없는 판이에요"(루비 그림 + 0 을 그리지 않는다).
+    // 〔판 10 · WP-05〕 판돈 없는 판(0)은 루비 칸 없음(DU-04).
     val stakeFree = (match.stake ?: 1L) <= 0L
     val net = if (stakeFree) null else mine?.let { RummyResultSummary.net(it, match.stake) }
-    val stacked = LocalDensity.current.fontScale >= 1.3f
-    InsetGroup {
-        Column(
-            Modifier.padding(start = AingDimens.cardPadding, end = 6.dp, top = 10.dp, bottom = 10.dp).testTag(GamesRummyResultTags.HEADLINE),
-            verticalArrangement = Arrangement.spacedBy(AingDimens.space1),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space2)) {
-                if (!stacked) {
-                    AingIcon(
-                        if (mine?.isWinner == true) AppIcon.TrophyFill else AppIcon.SportsScore, contentDescription = null, size = 22.dp,
-                        tint = if (mine?.isWinner == true) colors.gold else colors.label2,
-                    )
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM), color = colors.label)
-                    if (!stacked) Text(reason, style = rowSubtitleStyle(), color = colors.label2)
-                }
-                if (!stacked && net != null) RubyNet(net)
-                if (!stacked && stakeFree) StakeFreeNote()
+    val tone = when {
+        mine?.isWinner == true -> GamesResultTone.Won
+        mine?.state == RummySeatState.forfeit -> GamesResultTone.Lost
+        else -> GamesResultTone.Draw
+    }
+    GamesResultOverlay(
+        title = title, tone = tone, reason = reason, ruby = net?.let { it to RummyPhoneText.net(it) },
+        // 〔판 10〕 판돈 없는 판은 루비 칸 대신 이 한 줄(글 그대로).
+        note = if (stakeFree) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch else null,
+        folded = false, onFoldedChange = {}, foldable = false,
+        modifier = Modifier.fillMaxWidth().testTag(GamesRummyResultTags.HEADLINE),
+        portrait = {
+            BoardPortrait(me.characterId, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = null,
+                expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+        },
+        extra = {
+            Row(horizontalArrangement = Arrangement.spacedBy(AingDimens.space1), verticalAlignment = Alignment.CenterVertically) {
+                AingButton(
+                    RummyPhoneText.finalBoard, { onShowBoard(true) }, Modifier.testTag(GamesRummyResultTags.BOARD_TOGGLE),
+                    kind = ButtonKind.Tinted, size = ButtonSize.Md, icon = if (LocalDensity.current.fontScale >= 1.3f) null else AppIcon.GridOn, maxLines = 1,
+                )
                 GamesRummyReactionButton(rummy, now)
             }
-            if (stacked) {
-                Text(reason, style = rowSubtitleStyle(), color = colors.label2)
-                if (net != null) RubyNet(net)
-                if (stakeFree) StakeFreeNote()
-            }
-        }
-    }
+        },
+    )
 }
 
 /** 등수 줄 한 사람. 말풍선 앵커가 이 줄이다(맥 `.rummyReactionAnchor(seatNo:)`). */
 @Composable
 private fun ResultRow(seat: RummyMatchSeat, stake: Long?, isMe: Boolean, me: RummySeatFace) {
     val colors = AingTheme.colors
-    val shape = RoundedCornerShape(AingDimens.innerRadius)
+    val shape = RoundedCornerShape(AingDimens.radiusBand)
     val winner = seat.isWinner == true
     val anchors = LocalGamesRummyReactionAnchors.current
     val name = seat.displayName ?: if (isMe) me.name else "?"
@@ -228,8 +219,11 @@ private fun ResultRow(seat: RummyMatchSeat, stake: Long?, isMe: Boolean, me: Rum
             .rummyReactionAnchor(anchors, seat.seatNo)
             .testTag(GamesRummyResultTags.row(seat.seatNo))
             .clip(shape)
-            .background(if (winner) colors.pendingTint else colors.surface, shape)
-            .then(if (isMe) Modifier.border(2.dp, colors.accent.copy(alpha = 0.6f), shape) else Modifier)
+            // 〔새 디자인 4단계 · RankRow〕 내 줄 = mineHighlight 칠 + accentLine 테 · 남의 줄 = surface + 머리카락 테
+            // (옛 1등 금빛 칠 없앰 — 1등은 등수 글자 accent · 왕관).
+            .background(colors.surface, shape)
+            .background(if (isMe) colors.mineHighlight else Color.Transparent, shape)
+            .border(if (isMe) 1.5.dp else AingDimens.hairline, if (isMe) colors.accentLine else colors.stroke, shape)
             .padding(AingDimens.space3),
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
@@ -241,8 +235,8 @@ private fun ResultRow(seat: RummyMatchSeat, stake: Long?, isMe: Boolean, me: Rum
             Text(
                 RummyPhoneText.rank(seat.finalRank),
                 Modifier.width(40.dp),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black, fontFeatureSettings = TNUM),
-                color = if (seat.finalRank == 1L) colors.pending else colors.label,
+                style = AingType.type17Num.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM),
+                color = if (seat.finalRank == 1L) colors.accent else colors.label2,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -255,14 +249,14 @@ private fun ResultRow(seat: RummyMatchSeat, stake: Long?, isMe: Boolean, me: Rum
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(AingDimens.space1)) {
-                    Text(name, Modifier.weight(1f, fill = false), style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(name, Modifier.weight(1f, fill = false), style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (winner) AingIcon(AppIcon.CrownFill, contentDescription = null, size = 16.dp, tint = colors.pending)
                     if (isMe) AingChip(RummyPhoneText.me, small = true)
                     if (seat.state == RummySeatState.forfeit) AingChip(RummyPhoneText.forfeit, tint = colors.danger, small = true)
                 }
                 Text(
                     RummyPhoneText.score(seat.finalScore),
-                    style = rowSubtitleStyle().copy(fontFeatureSettings = TNUM),
+                    style = AingType.type12Regular.copy(fontFeatureSettings = TNUM),
                     color = colors.label2,
                     maxLines = 1,
                 )
@@ -279,7 +273,7 @@ private fun StakeFreeNote() {
     Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = rowSubtitleStyle(), color = AingTheme.colors.label2, maxLines = 1)
 }
 
-/** 루비 순수익(+ 초록 · − 빨강 · 0 기본 글자). 루비 표시는 언제나 RubyIcon + 숫자다. */
+/** 루비 순수익(+ accent · − label2 · 0 기본 글자 — U-04 · 결과 덮개 루비 색과 같다). 루비 표시는 언제나 RubyIcon + 숫자다. */
 @Composable
 private fun RubyNet(net: Long) {
     val colors = AingTheme.colors
@@ -289,11 +283,11 @@ private fun RubyNet(net: Long) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        RubyIcon(rememberRubyArt(18f), size = 18.dp, modifier = Modifier.alpha(if (net < 0) 0.5f else 1f))
+        RubyIcon(rememberRubyArt(16f), size = 16.dp, modifier = Modifier.alpha(if (net < 0) 0.5f else 1f))
         Text(
             text,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black, fontFeatureSettings = TNUM),
-            color = if (net > 0) colors.working else if (net < 0) colors.danger else colors.label,
+            style = AingType.type15Strong.copy(fontFeatureSettings = TNUM),
+            color = if (net > 0) colors.accent else if (net < 0) colors.label2 else colors.label,
             maxLines = 1,
             softWrap = false,
         )

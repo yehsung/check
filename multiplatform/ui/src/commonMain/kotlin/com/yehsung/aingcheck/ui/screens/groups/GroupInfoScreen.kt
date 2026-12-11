@@ -204,28 +204,40 @@ fun GroupInfoScreen(
                 InlineNotice(GroupManageText.adminManagedNote, NoticeKind.Info, Modifier.padding(top = AingDimens.space2).testTag(GroupManageTags.ADMIN_NOTE))
             }
             ShowWorkBand(store, Modifier.padding(top = AingDimens.space3))
-            // [대화방 n](WP-12 TeamChatEntryButton — 조립의 한 줄). 입구는 아직 옛 자리 그대로(입구 옮김은 따로 — 동작 바뀜 B7).
-            actions.chatEntry?.let { entry ->
-                Row(Modifier.fillMaxWidth().padding(top = AingDimens.space3)) { entry(this, true) }
-            }
-            val rows = buildList<@Composable (Boolean) -> Unit> {
-                if (permissions.canShareInvite && gate.groupEntriesOpen) {
-                    add { last -> GroupNavRow(GroupManageText.rowInvite, null, GroupManageTags.ROW_INVITE, last, AppIcon.PersonAdd, actions.openInvite) }
-                }
-                if (permissions.canManageRequests) {
-                    add { last ->
-                        GroupNavRow(GroupManageText.rowRequests, GroupManageText.countDetail(summary.pendingRequests), GroupManageTags.ROW_REQUESTS, last, AppIcon.Inbox, actions.openRequests)
-                    }
-                }
-                add { last ->
-                    GroupNavRow(GroupManageText.rowMembers, GroupManageText.membersLine(summary.memberCount, null), GroupManageTags.ROW_MEMBERS, last, AppIcon.Groups, actions.openMembers)
-                }
-                add { last -> GroupNavRow(GroupManageText.rowSettings, null, GroupManageTags.ROW_SETTINGS, last, AppIcon.Settings, actions.openSettings) }
-            }
-            InsetGroup(Modifier.padding(top = AingDimens.space3)) { rows.forEachIndexed { i, row -> row(i == rows.lastIndex) } }
+            GroupHomeButtons(store, actions, permissions.canShareInvite && gate.groupEntriesOpen, permissions.canManageRequests, summary.pendingRequests ?: 0L)
             store.notice?.let { InlineNotice(it, if (store.noticeIsError) NoticeKind.Error else NoticeKind.Info, Modifier.padding(top = AingDimens.space3).testTag(GroupManageTags.NOTICE)) }
-            SectionHeader(GroupHomeText.weekRankingTitle)
-            if (board != null) GroupRanking(board, home, now) { null }
+            profileNotice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(top = AingDimens.space3).testTag(PersonProfileTags.NOTICE)) }
+            SectionHeader(GroupHomeText.weekRankingTitle) {
+                // 'n명 ›' = 그룹원 화면(옛 메뉴 줄 '그룹원' 자리).
+                val count = GroupHomeText.membersCount(summary.memberCount)
+                Row(
+                    Modifier.heightIn(min = AingDimens.minimumTarget)
+                        .clickable(role = Role.Button, onClickLabel = GroupManageText.rowMembers, onClick = actions.openMembers)
+                        .semantics { contentDescription = "${GroupManageText.rowMembers} $count" }
+                        .testTag(GroupManageTags.ROW_MEMBERS),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(count, style = AingType.type13.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = colors.label3Text)
+                    RowChevron()
+                }
+            }
+            if (board != null) {
+                val opensProfile = profile != null && gate.groupsOpen
+                GroupRanking(board, home, now) { line ->
+                    val p = profile
+                    if (opensProfile && p != null && p.canOpen(line.row.id, gate.groupsOpen)) {
+                        {
+                            profileNotice = null
+                            val member = board.members.firstOrNull { it.userId == line.row.id }
+                            picked = PersonProfileRequest(
+                                line.row.id, line.row.name, PersonProfileOrigin.Members, board.teamID,
+                                avatarURL = if (member != null && board.isSuspendedOther(member)) null else member?.avatarUrl, character = line.row.character,
+                            )
+                        }
+                    } else null
+                }
+            }
         }
     }
     val request = picked

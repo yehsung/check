@@ -117,6 +117,31 @@ class PersonProfileEntriesDesktopTest {
         }
     }
 
+    // ---------------------------------------------------------------- ⓪ 그룹 화면 '이번 주 순위'(B7)
+
+    // 없으면: 순위 줄을 눌러도 아무것도 안 뜬다 — 그룹원 화면과 같은 프로필 시트가 떠야 한다.
+    @Test
+    fun groupHomeRankRowOpensTheSameProfile() = runTest {
+        val r = rig()
+        val store = com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore(r.groups, "g-1")
+        val board = GroupMembersStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent {
+                frame {
+                    com.yehsung.aingcheck.ui.screens.groups.GroupInfoScreen(
+                        store, com.yehsung.aingcheck.ui.screens.groups.GroupInfoActions({}, {}, {}, {}, {}), scrollable = false, board = board, profile = r.deps,
+                    )
+                }()
+            }
+            settle(this@runTest)
+            onNodeWithTag(GroupManageTags.rankRow("u-2")).assert(clickable).performClick()
+            settle(this@runTest)
+            onNodeWithTag(PersonProfileTags.SHEET).assertExists()
+            onNodeWithTag(PersonProfileTags.NAME).assertTextContains("민트")
+        }
+        assertTrue(r.h.requests.none { it.rpcName == "report_target" || it.rpcName == "block_user" })
+    }
+
     // ---------------------------------------------------------------- ① 그룹원 화면
 
     // 없으면: 대표가 말한 '그룹 목록에서 사람을 눌러도 아무것도 안 뜬다'가 그대로이거나, 관리 메뉴로 가는 길이 사라진다.

@@ -14,6 +14,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.yehsung.aingcheck.core.stores.groups.GroupLeaveState
+import com.yehsung.aingcheck.core.stores.groups.GroupHomeText
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
 import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
 import com.yehsung.aingcheck.core.stores.groups.GroupRequestsStore
@@ -329,6 +332,57 @@ class GroupManageDesktopTest {
             onNodeWithTag(TeamChatTags.entry("g-1")).assert(hasContentDescription(TeamChatText.rowAccessibility("새벽반", 7, false)))
             onNodeWithTag(TeamChatTags.entry("g-1")).performClick()
             assertEquals(1, opened)
+        }
+    }
+
+    /**
+     * 〔B7 · 새 디자인 동작 바뀜 — 대표 #d_4ipI2nzxoLHP 시안 a-group〕 그룹 화면 입구: 메뉴 줄 넷이 없어지고
+     * 요청 수 = [초대] 배지 · 그룹원 = '이번 주 순위 · n명 ›' · 설정 = 머리 톱니 · 알림 켬/꺼짐 = 3열 셋째 단추(누르면 바로 저장).
+     */
+    @Test
+    fun groupHomeEntrancesMovedToBadgeHeaderAndGear() = runTest {
+        lateinit var r: Rig
+        r = rig(Row(role = "owner", pending = 2)) { req ->
+            if (req.rpcName == "team_set_my_prefs") """{"status":"ok","prefs":{"show_work":true,"notify_muted":true,"chat_muted":false,"celebrate":true}}""" else null
+        }
+        val store = GroupSettingsStore(r.groups, "g-1")
+        var settings = 0
+        var invite = 0
+        var requests = 0
+        var members = 0
+        val actions = GroupInfoActions({}, { settings += 1 }, { invite += 1 }, { requests += 1 }, { members += 1 })
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, actions, scrollable = false) }() }
+            waitForIdle()
+            // 메뉴 줄 넷 없음(요청 줄은 그룹 설정 · 초대 시트에만).
+            for (tag in listOf(GroupManageTags.ROW_REQUESTS, GroupManageTags.ROW_SETTINGS)) onAllNodesWithTag(tag).assertCountEquals(0)
+            // 요청 수는 [초대] 배지로 읽힌다.
+            onNodeWithTag(GroupManageTags.ROW_INVITE).assert(hasContentDescription("${GroupHomeText.invite}, ${GroupManageText.rowRequests} 2개"))
+            onNodeWithTag(GroupManageTags.ROW_INVITE).performClick()
+            onNodeWithTag(GroupManageTags.ROW_MEMBERS).assertTextContains("3명").performClick()
+            onNodeWithTag(GroupManageTags.GEAR).performClick()
+            // 알림 켬 → 꺼짐(낙관 · 저장 호출 하나).
+            onNodeWithTag(GroupManageTags.NOTIFY_BUTTON).assert(hasContentDescription(GroupHomeText.notifySpoken(false))).performClick()
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.NOTIFY_BUTTON).assert(hasContentDescription(GroupHomeText.notifySpoken(true)))
+            testScheduler.advanceUntilIdle()
+            waitForIdle()
+        }
+        assertEquals(listOf(1, 1, 0, 1), listOf(invite, members, requests, settings), "초대 · 그룹원 · (요청 줄 없음) · 톱니")
+        val saves = r.h.requests.filter { it.rpcName == "team_set_my_prefs" }
+        assertEquals(1, saves.size)
+        assertTrue(saves.single().bodyText.contains("\"p_notify_muted\":true") || saves.single().bodyText.contains("\"notify_muted\":true"), saves.single().bodyText)
+    }
+
+    /** 기다리는 요청이 없으면 [초대]는 배지 없이 '초대' 한 낱말로 읽힌다. */
+    @Test
+    fun inviteWithoutPendingRequestsHasNoBadge() = runTest {
+        val r = rig(Row(role = "owner", pending = 0))
+        val store = GroupSettingsStore(r.groups, "g-1")
+        runComposeUiTest {
+            setContent { frame(TALL_H) { GroupInfoScreen(store, info(r), scrollable = false) }() }
+            waitForIdle()
+            onNodeWithTag(GroupManageTags.ROW_INVITE).assert(hasContentDescription(GroupHomeText.invite))
         }
     }
 

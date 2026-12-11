@@ -170,12 +170,13 @@ fun GroupMembersScreen(
             GroupMemberAction.MakeDeputy -> GroupManageText.makeDeputyConfirmTitle(name) to GroupManageText.makeDeputyConfirmBody
             GroupMemberAction.RemoveDeputy -> GroupManageText.removeDeputyConfirmTitle(name) to GroupManageText.removeDeputyConfirmBody
             GroupMemberAction.TransferOwner -> GroupManageText.transferConfirmTitle(name) to GroupManageText.transferConfirmBody
-            GroupMemberAction.Kick -> GroupManageText.kickConfirmTitle(name) to GroupManageText.kickConfirmBody
+            GroupMemberAction.Kick -> GroupManageText.kickConfirmTitle(name) to GroupManageText.kickConfirmBody(name)
         }
         ConfirmDialog(
             title = title,
             body = body,
-            confirm = actionLabel(action),
+            // 〔B5 · 12-11〕 넘기기 확인 단추는 아이폰처럼 '넘기기'(메뉴 줄은 '그룹장 넘기기' 그대로).
+            confirm = if (action == GroupMemberAction.TransferOwner) GroupManageText.transferConfirm else actionLabel(action),
             destructive = action == GroupMemberAction.Kick || action == GroupMemberAction.TransferOwner,
             onConfirm = {
                 confirm = null

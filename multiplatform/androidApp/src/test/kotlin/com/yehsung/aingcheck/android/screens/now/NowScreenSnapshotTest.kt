@@ -905,7 +905,7 @@ class NowScreenSnapshotTest {
 
     /**
      * 〔B1 · 동작 바뀜〕 첫 화면 얼굴 줄에는 상태메시지 · 집중 칩 · 경과 · 따로 선 [말 걸기] 단추가 없다(명단 화면 줄에 있다).
-     * 얼굴은 "이름, 근무 중"으로 읽힌다. 옛 줄이면 실패한다.
+     * 얼굴은 "이름, 근무 중"으로 읽힌다(집중 중이면 ", 집중 중"). 옛 줄이면 실패한다.
      */
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -921,7 +921,9 @@ class NowScreenSnapshotTest {
             for (p in people) {
                 onNodeWithTag(NowTags.talk(p.id)).assertDoesNotExist()
                 p.statusMessage?.let { onAllNodes(hasText(it), useUnmergedTree = true).assertCountEquals(0) }
-                onNodeWithTag(NowTags.workingRow(p.id)).assert(hasContentDescription(if (p.isStale) "${p.name}, 연결 끊김" else "${p.name}, 근무 중"))
+                // 집중 중이면 칩 없이 읽는 말에만 ", 집중 중"(아이폰 c690a6f0 · 인계 ios-to-android-1211 B1) — 옛 길이면 집중 둘이 "이름, 근무 중"에서 멈춰 빨강.
+                val base = if (p.isStale) "${p.name}, 연결 끊김" else "${p.name}, 근무 중"
+                onNodeWithTag(NowTags.workingRow(p.id)).assert(hasContentDescription(if (p.id in focusOn.focusedPeerIDs) "$base, 집중 중" else base))
             }
             onNodeWithText(NowText.workingFooter).assertDoesNotExist()
         }

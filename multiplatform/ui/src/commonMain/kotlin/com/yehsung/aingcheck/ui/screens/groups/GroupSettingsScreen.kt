@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.groups.GroupGoalRule
+import com.yehsung.aingcheck.core.stores.groups.GroupLeaveConfirm
 import com.yehsung.aingcheck.core.stores.groups.GroupLeaveState
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
 import com.yehsung.aingcheck.core.stores.groups.GroupNameRule
@@ -238,16 +239,24 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     }
 
     if (confirmingLeave) {
-        ConfirmDialog(
-            title = GroupManageText.leaveConfirmTitle(store.name),
-            body = if (store.isSoleOwner) GroupManageText.leaveSoleOwnerBody else GroupManageText.leaveConfirmBody,
-            confirm = GroupManageText.leaveConfirm,
-            onConfirm = {
-                confirmingLeave = false
-                store.leave()
-            },
-            onDismiss = { confirmingLeave = false },
-        )
+        // 〔B5 · 12-11〕 갈래 넷 — 아이폰과 같은 제목 · 글 · 단추 · 색. 그룹원이 있는 그룹장은 주 단추 [그룹장 넘기기] → 넘길 사람 고르기(서버를 먼저 부르지 않는다).
+        val leave = { confirmingLeave = false; store.leave(); Unit }
+        when (store.leaveConfirm) {
+            GroupLeaveConfirm.ownerMustTransfer -> ConfirmDialog(
+                title = GroupManageText.ownerMustTransferTitle, body = null, confirm = GroupManageText.transferOwner, destructive = false,
+                onConfirm = { confirmingLeave = false; store.loadSuccessors() }, onDismiss = { confirmingLeave = false },
+            )
+            GroupLeaveConfirm.ownerAlone -> ConfirmDialog(
+                title = GroupManageText.soleOwnerLeaveTitle, body = GroupManageText.soleOwnerLeaveBody, confirm = GroupManageText.soleOwnerLeaveConfirm,
+                onConfirm = leave, onDismiss = { confirmingLeave = false },
+            )
+            GroupLeaveConfirm.adminManaged, GroupLeaveConfirm.member -> ConfirmDialog(
+                title = GroupManageText.leaveConfirmTitle(store.name),
+                body = if (store.leaveConfirm == GroupLeaveConfirm.adminManaged) GroupManageText.adminLeaveBody else GroupManageText.leaveConfirmBody,
+                confirm = GroupManageText.leaveConfirm,
+                onConfirm = leave, onDismiss = { confirmingLeave = false },
+            )
+        }
     }
     (store.leaveState as? GroupLeaveState.NeedsTransfer)?.let { needs -> SuccessorPicker(store, needs) }
     if (confirmingPhotoRemove) {
@@ -442,7 +451,7 @@ private fun SuccessorPicker(store: GroupSettingsStore, needs: GroupLeaveState.Ne
         val name = pickedMember.displayName ?: GroupManageText.unknownPerson
         ConfirmDialog(
             title = GroupManageText.transferAndLeaveTitle(name),
-            body = GroupManageText.transferConfirmBody,
+            body = GroupManageText.transferAndLeaveBody,
             confirm = GroupManageText.transferAndLeaveConfirm,
             onConfirm = {
                 picked = null
@@ -485,7 +494,7 @@ private fun SuccessorPicker(store: GroupSettingsStore, needs: GroupLeaveState.Ne
 
 /** 확인 한 벌(위험한 일 — 확인 단추 빨강). 〔B5〕 가운데 창 → 아래 확인 시트(C20). */
 @Composable
-internal fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = true) {
+internal fun ConfirmDialog(title: String, body: String?, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit, destructive: Boolean = true) {
     ConfirmSheet(
         title = title,
         message = body,

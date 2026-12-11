@@ -224,10 +224,13 @@ object GroupManageText {
     const val makeDeputyConfirmBody = "주간 목표 · 가입 요청 · 초대 코드 · 그룹원 내보내기를 함께 맡아요"
     fun removeDeputyConfirmTitle(name: String): String = "‘$name’님을 부그룹장에서 해제할까요?"
     const val removeDeputyConfirmBody = "그룹원으로 돌아가요"
-    fun transferConfirmTitle(name: String): String = "‘$name’님에게 그룹장을 넘길까요?"
-    const val transferConfirmBody = "넘기면 나는 부그룹장이 돼요 · 되돌리려면 새 그룹장이 다시 넘겨 줘야 해요"
-    fun kickConfirmTitle(name: String): String = "‘$name’님을 내보낼까요?"
-    const val kickConfirmBody = "근무 기록은 남아요 · 다시 들어오려면 코드나 링크가 필요해요"
+    // 〔B5 · 12-11〕 확인 시트 글은 아이폰 GroupsText 와 같은 말(인계 ios-to-android-1211 대조) — 내보내기 · 넘기기 · 나가기 · 해산.
+    fun transferConfirmTitle(name: String): String = "${name}님에게 그룹장을 넘길까요?"
+    const val transferConfirmBody = "넘기면 나는 부그룹장이 돼요."
+    /** 넘기기 확인 시트의 단추(아이폰 transferButton). 메뉴 줄은 [transferOwner] 그대로. */
+    const val transferConfirm = "넘기기"
+    fun kickConfirmTitle(name: String): String = "${name}님을 내보낼까요?"
+    fun kickConfirmBody(name: String): String = "${name}님 근무 기록은 남고 이 그룹에서만 빠져요. 다시 들어오려면 초대 코드가 필요해요."
     fun madeDeputy(name: String): String = "‘$name’님을 부그룹장으로 지정했어요"
     fun removedDeputy(name: String): String = "‘$name’님을 그룹원으로 바꿨어요"
     fun transferred(name: String): String = "‘$name’님에게 그룹장을 넘겼어요"
@@ -235,18 +238,27 @@ object GroupManageText {
 
     // ---------------------------------------------------------------- 나가기 · 해산
 
-    fun leaveConfirmTitle(name: String?): String = "‘${displayName(name)}’ 그룹에서 나갈까요?"
-    const val leaveConfirmBody = "근무 기록은 남아요 · 다시 들어오려면 코드나 링크가 필요해요"
-    const val leaveSoleOwnerBody = "혼자 남은 그룹이라 나가면 해산돼요 · 바로 화면·리그에서 빠지고 7일 뒤 지워져요"
+    fun leaveConfirmTitle(name: String?): String = "${displayName(name)}에서 나갈까요?"
+    const val leaveConfirmBody = "나가도 내 근무 기록은 남아요. 이 그룹 대화방과 순위에서 빠지고, 다른 그룹을 함께 쓰지 않는 사람과는 지난 대화만 읽을 수 있어요. 그 사람과 걸려 있던 대결 신청은 닫혀요."
+    /** 운영자가 관리하는 그룹에서 나갈 때(아이폰 adminLeaveBody). */
+    const val adminLeaveBody = "운영자가 관리하는 그룹이라 초대 코드로 다시 들어올 수 없어요. 다시 들어오려면 운영자에게 요청해야 해요."
     const val leaveConfirm = "나가기"
+    /** 혼자 남은 그룹장(아이폰 ownerAlone*). */
+    const val soleOwnerLeaveTitle = "혼자 남은 그룹이라 나가면 해산돼요"
+    const val soleOwnerLeaveBody = "7일 뒤 완전히 지워져요."
+    const val soleOwnerLeaveConfirm = "나가고 해산"
+    /** 그룹원이 있는 그룹장의 첫 시트(아이폰 ownerMustTransfer · 단추 transferOwner — 주 단추 → 넘길 사람 고르기). */
+    const val ownerMustTransferTitle = "그룹장은 그룹장을 넘긴 뒤에 나갈 수 있어요"
     const val ownerMustTransfer = "먼저 그룹장을 넘겨 주세요"
     const val pickSuccessor = "그룹장을 넘길 사람을 골라 주세요 · 넘긴 뒤 바로 나가요"
     const val noSuccessor = "넘길 사람이 없어요"
     fun transferAndLeaveTitle(name: String): String = "‘$name’님에게 그룹장을 넘기고 나갈까요?"
+    /** 넘기고 바로 나가기(안드로이드만 있는 길 — 아이폰은 넘기기만 하고 다시 나가기를 누른다). */
+    const val transferAndLeaveBody = "넘기면 나는 부그룹장이 돼요 · 되돌리려면 새 그룹장이 다시 넘겨 줘야 해요"
     const val transferAndLeaveConfirm = "넘기고 나가기"
-    fun disbandConfirmTitle(name: String?): String = "‘${displayName(name)}’ 그룹을 해산할까요?"
-    const val disbandConfirmBody = "바로 화면·리그에서 빠지고 7일 뒤 지워져요"
-    const val disbandConfirm = "해산하기"
+    fun disbandConfirmTitle(name: String?): String = displayName(name).let { "$it${com.yehsung.aingcheck.core.stores.me.MeText.particle(it, "을", "를")} 해산할까요?" }
+    const val disbandConfirmBody = "모든 사람이 이 그룹에서 빠지고 리그·공개 목록에서도 바로 빠져요. 대화방도 닫혀요. 7일 뒤 완전히 지워지고, 근무 기록은 각자에게 남아요."
+    const val disbandConfirm = "해산"
 
     // ---------------------------------------------------------------- 화면이 닫히며 남기는 한 줄(GroupsStore.notice)
 

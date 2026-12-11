@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.session.signup.SignUpText
 import com.yehsung.aingcheck.core.stores.groups.GroupsStore
+import com.yehsung.aingcheck.core.stores.messages.MessagesFocusText
 import com.yehsung.aingcheck.core.stores.messages.MessagesStore
 import com.yehsung.aingcheck.core.stores.messages.MobileRelativeTime
 import com.yehsung.aingcheck.core.stores.messages.PresenceStatus
@@ -669,7 +670,7 @@ internal fun WorkingSection(
             NowLoadState.loading -> Card { LoadingRow() }
             // 모르는데 "근무 중인 사람이 없어요"나 스피너를 보이지 않는다.
             NowLoadState.failed -> Card { LoadFailureRow(NowText.workingUnavailable, retry = null) }
-            NowLoadState.loaded -> NowWorkingFaces(ordered, tap)
+            NowLoadState.loaded -> NowWorkingFaces(ordered, store.focusedPeerIDs, tap)
         }
     }
 }
@@ -724,7 +725,7 @@ private fun NowWorkingCount(count: Int, onShowRoster: (() -> Unit)?, groupWordin
 
 /** 면 카드 안 얼굴 줄: 안쪽 위 14 · 아래 12 · 좌우 16, 많으면 옆으로 넘김. */
 @Composable
-private fun NowWorkingFaces(people: List<NowWorkingPerson>, tap: (NowWorkingPerson) -> NowWorkingTap) {
+private fun NowWorkingFaces(people: List<NowWorkingPerson>, focused: Set<String>, tap: (NowWorkingPerson) -> NowWorkingTap) {
     val colors = AingTheme.colors
     BoxWithConstraints(
         Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(AingDimens.groupRadius)).testTag(NowTags.WORKING_FACES),
@@ -734,14 +735,21 @@ private fun NowWorkingFaces(people: List<NowWorkingPerson>, tap: (NowWorkingPers
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
-            for (person in people) NowWorkingFace(person, tap(person))
+            for (person in people) NowWorkingFace(person, person.id in focused, tap(person))
         }
     }
 }
 
-/** 얼굴 52(사진 우선 · 근무 점 — 끊겼으면 pending) + 이름 12/500 label2 한 줄. 읽는 말 = "이름, 근무 중"(끊김이면 "연결 끊김"). */
+/**
+ * 얼굴 한 칸 읽는 말 — "이름, 근무 중"(끊김이면 "연결 끊김"). 집중 중이면 ", 집중 중"(얼굴 띠는 칩 없이 TalkBack 만 — 대표 답 #d_6A32rmcoJZZd ·
+ * 아이폰 c690a6f0 `NowWorkingFacesRules.spoken` 과 같은 말 · 인계 ios-to-android-1211 B1).
+ */
+internal fun nowWorkingFaceSpoken(name: String, isStale: Boolean, isFocused: Boolean): String =
+    listOfNotNull(name, if (isStale) "연결 끊김" else "근무 중", MessagesFocusText.accessibility.takeIf { isFocused }).joinToString(", ")
+
+/** 얼굴 52(사진 우선 · 근무 점 — 끊겼으면 pending) + 이름 12/500 label2 한 줄. 읽는 말 = [nowWorkingFaceSpoken]. */
 @Composable
-private fun NowWorkingFace(person: NowWorkingPerson, tap: NowWorkingTap) {
+private fun NowWorkingFace(person: NowWorkingPerson, focused: Boolean, tap: NowWorkingTap) {
     val colors = AingTheme.colors
     val status = if (person.isStale) PresenceStatus.pending else PresenceStatus.working
     val click = when (tap) {
@@ -755,7 +763,10 @@ private fun NowWorkingFace(person: NowWorkingPerson, tap: NowWorkingTap) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        PersonAvatar(person.name, person.id, person.avatarURL?.absoluteString, NowWorkingFacesLayout.FACE, status = status, characterHint = person.character)
+        PersonAvatar(
+            person.name, person.id, person.avatarURL?.absoluteString, NowWorkingFacesLayout.FACE, status = status, characterHint = person.character,
+            spoken = nowWorkingFaceSpoken(person.name, person.isStale, focused),
+        )
         Text(
             person.name, style = AingType.type12.copy(fontWeight = FontWeight.Medium), color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.clearAndSetSemantics {},

@@ -14,6 +14,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.isHeading
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
 import com.yehsung.aingcheck.ui.components.kit.AingSheetTags
 import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetTags
 import androidx.compose.runtime.Composable
@@ -402,11 +404,10 @@ class GroupManageDesktopTest {
         val leaves = { r.h.requests.count { it.rpcName == "team_leave" } }
         r = rig(Row(role = "owner")) { req ->
             when (req.rpcName) {
+                // 〔B5 · 12-11〕 그룹원이 있는 그룹장은 첫 시트에서 바로 고르기로 간다 — 나가기는 넘긴 뒤 한 번.
                 "team_leave" -> {
-                    if (leaves() == 1) """{"status":"owner_must_transfer"}""" else {
-                        r.teamMine = mine()
-                        """{"status":"ok"}"""
-                    }
+                    r.teamMine = mine()
+                    """{"status":"ok"}"""
                 }
                 "team_status_board" -> """{"status":"ok","team":{"team_id":"g-1","name":"새벽반","member_count":3,"my_role":"owner"},"members":[""" +
                     member(me, "나", "owner") + "," + member("u-2", "민트", "member") + "," + member("u-3", "달토끼", "deputy") + "]}"
@@ -426,12 +427,16 @@ class GroupManageDesktopTest {
             waitForIdle()
             onNodeWithTag(GroupManageTags.LEAVE).performClick()
             waitForIdle()
-            // 〔B5〕 나가기 확인 = 아래 확인 시트(C20).
+            // 〔B5〕 나가기 확인 = 아래 확인 시트(C20). 〔12-11〕 그룹원이 있는 그룹장 = 아이폰과 같은 '넘긴 뒤에 나갈 수 있어요' + 주 단추 [그룹장 넘기기].
             onNodeWithTag(ConfirmSheetTags.SHEET).assertExists()
-            onNodeWithText(GroupManageText.leaveConfirmBody).assertExists()
+            onNodeWithTag(ConfirmSheetTags.TITLE).assertTextContains(GroupManageText.ownerMustTransferTitle)
+            onNodeWithTag(ConfirmSheetTags.MESSAGE).assertDoesNotExist()
+            onNodeWithTag(GroupManageTags.CONFIRM).assertTextContains(GroupManageText.transferOwner)
+            assertEquals(false, isRed(onNodeWithTag(GroupManageTags.CONFIRM).captureToImage()), "넘기기로 가는 단추는 주 단추(빨강 아님)")
             onNodeWithTag(GroupManageTags.CONFIRM).performClick()
             testScheduler.advanceUntilIdle()
             waitForIdle()
+            assertEquals(0, leaves(), "고르기 전에는 나가기를 부르지 않는다")
             assertIs<GroupLeaveState.NeedsTransfer>(store.leaveState)
             onNodeWithText(GroupManageText.pickSuccessor).assertExists()
             assertTrue(onAllNodesWithText(GroupManageText.ownerMustTransfer).fetchSemanticsNodes().isNotEmpty(), "'먼저 그룹장을 넘겨 주세요'")
@@ -449,9 +454,61 @@ class GroupManageDesktopTest {
             assertEquals(GroupLeaveState.Done(disbanded = false), store.leaveState)
             assertEquals(1, closed, "team_mine 에서 빠짐 → 화면 닫힘 한 번")
         }
-        assertEquals(2, leaves())
+        assertEquals(1, leaves())
         assertTrue(r.h.requests.any { it.rpcName == "team_transfer_owner" && it.bodyText == """{"p_team_id":"g-1","p_user_id":"u-3"}""" })
         assertEquals(GroupManageText.leftNotice("새벽반"), r.groups.notice)
+    }
+
+    /**
+     * 〔B5 · 12-11〕 나가기 확인 갈래 셋(그룹원 · 운영자 관리 · 혼자 남은 그룹장)의 제목 · 글 · 단추 · 빨강이 아이폰 GroupsText 와 같은 말이다(인계 ios-to-android-1211).
+     * 옛 길이면 혼자 남은 그룹장이 '나가기'(글 '혼자 남은 그룹이라 … · 7일 뒤 지워져요') · 운영자 관리 그룹이 일반 글이라 빨강.
+     */
+    @Test
+    fun leaveSheetsSayWhatTheIphoneSays() = runTest {
+        data class Case(val row: Row, val title: String, val body: String, val button: String)
+        val cases = listOf(
+            Case(Row(role = "member"), "새벽반에서 나갈까요?", GroupManageText.leaveConfirmBody, "나가기"),
+            Case(Row(role = "member", adminManaged = true), "소마에서 나갈까요?", GroupManageText.adminLeaveBody, "나가기"),
+            Case(Row(role = "owner", memberCount = 1), "혼자 남은 그룹이라 나가면 해산돼요", "7일 뒤 완전히 지워져요.", "나가고 해산"),
+        )
+        assertTrue(GroupManageText.leaveConfirmBody.startsWith("나가도 내 근무 기록은 남아요."))
+        assertTrue(GroupManageText.adminLeaveBody.startsWith("운영자가 관리하는 그룹이라"))
+        for (case in cases) {
+            val r = rig(case.row)
+            val store = GroupSettingsStore(r.groups, "g-1")
+            runComposeUiTest {
+                setContent { frame(TALL_H) { GroupSettingsScreen(store, noSettings, scrollable = false) }() }
+                waitForIdle()
+                onNodeWithTag(GroupManageTags.LEAVE).performClick()
+                waitForIdle()
+                onNodeWithTag(ConfirmSheetTags.TITLE).assertTextContains(case.title)
+                onNodeWithTag(ConfirmSheetTags.MESSAGE).assertTextContains(case.body)
+                onNodeWithTag(GroupManageTags.CONFIRM).assertTextContains(case.button)
+                assertEquals(true, isRed(onNodeWithTag(GroupManageTags.CONFIRM).captureToImage()), "${case.button} 는 빨강")
+            }
+        }
+        assertEquals("새벽반을 해산할까요?", GroupManageText.disbandConfirmTitle("새벽반"))
+        assertEquals("아침조를 해산할까요?", GroupManageText.disbandConfirmTitle("아침조"))
+        assertEquals("해산", GroupManageText.disbandConfirm)
+        assertEquals("민트님을 내보낼까요?", GroupManageText.kickConfirmTitle("민트"))
+        assertEquals("민트님 근무 기록은 남고 이 그룹에서만 빠져요. 다시 들어오려면 초대 코드가 필요해요.", GroupManageText.kickConfirmBody("민트"))
+        assertEquals("민트님에게 그룹장을 넘길까요?", GroupManageText.transferConfirmTitle("민트"))
+        assertEquals("넘기면 나는 부그룹장이 돼요.", GroupManageText.transferConfirmBody)
+        assertEquals("넘기기", GroupManageText.transferConfirm)
+    }
+
+    /** 단추 가운데 줄의 칠이 빨강 쪽인가(위험 단추 = danger · 주 단추 = 라벤더). */
+    private fun isRed(image: androidx.compose.ui.graphics.ImageBitmap): Boolean {
+        val map = image.toPixelMap()
+        var red = 0L
+        var blue = 0L
+        val y = map.height / 2
+        for (x in 0 until map.width) {
+            val c = map[x, y]
+            red += (c.red * 255).toLong()
+            blue += (c.blue * 255).toLong()
+        }
+        return red > blue
     }
 
     // ================================================================ ② 내 설정 · 요청 · 초대

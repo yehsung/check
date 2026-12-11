@@ -57,6 +57,9 @@ sealed interface GroupPhotoOverlay {
 enum class GroupPrefField { ShowWork, NotifyMuted, ChatMuted }
 
 /** 나가기 흐름. */
+/** 나가기 확인 갈래(아이폰 GroupLeaveConfirm). */
+enum class GroupLeaveConfirm { member, adminManaged, ownerMustTransfer, ownerAlone }
+
 sealed interface GroupLeaveState {
     data object Idle : GroupLeaveState
     data object Leaving : GroupLeaveState
@@ -157,6 +160,18 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
 
     /** 그룹장인데 나 말고 아무도 없다(나가면 해산 — 확인 글을 바꾼다). 판정은 서버가 한다(§13-7). */
     val isSoleOwner: Boolean get() = GroupRole.resolve(summary?.role) == GroupRole.owner && (summary?.memberCount ?: 0) <= 1
+
+    /**
+     * 〔B5 · 12-11〕 나가기 확인의 갈래(아이폰 `GroupsRules.leaveConfirm` 과 같은 차례): 운영자 관리 → 그룹원 → 그룹원이 있는 그룹장(넘겨야 함) → 혼자 남은 그룹장.
+     * 그룹장 판정은 받은 인원으로 하고, 인원이 낡았으면 서버가 `owner_must_transfer` 로 다시 막는다([leave] 의 옛 길 그대로).
+     */
+    val leaveConfirm: GroupLeaveConfirm
+        get() = when {
+            summary?.adminManaged == true -> GroupLeaveConfirm.adminManaged
+            GroupRole.resolve(summary?.role) != GroupRole.owner -> GroupLeaveConfirm.member
+            (summary?.memberCount ?: 0) > 1 -> GroupLeaveConfirm.ownerMustTransfer
+            else -> GroupLeaveConfirm.ownerAlone
+        }
 
     fun clearNotice() {
         notice = null
@@ -367,13 +382,21 @@ class GroupSettingsStore(groups: GroupsStore, teamID: String) : GroupScopedStore
         }
     }
 
-    /** 넘길 사람 명단(team_status_board members — §13-6 K: 보이기를 끈 사람 · 정지된 사람도 이름은 있다). */
-    fun loadSuccessors(): Job = scope.launch {
+    /**
+     * 넘길 사람 명단(team_status_board members — §13-6 K: 보이기를 끈 사람 · 정지된 사람도 이름은 있다).
+     * 〔B5 · 12-11〕 나가기 확인의 [그룹장 넘기기]가 바로 부른다 — [leave] 와 같은 문(그룹 화면이 닫힌 legacy · 나가는 중)에서는 아무것도 안 한다.
+     */
+    fun loadSuccessors(): Job? {
+        if (leaveState is GroupLeaveState.Leaving || leaveState is GroupLeaveState.Transferring || !isAvailable) return null
+        return scope.launch { fetchSuccessors() }
+    }
+
+    private suspend fun fetchSuccessors() {
         leaveState = (leaveState as? GroupLeaveState.NeedsTransfer)?.copy(loading = true, failed = false)
             ?: GroupLeaveState.NeedsTransfer(loading = true)
         val result = call { fetchGroupBoard(it, teamID) }
         val board = (result as? GroupCall.Done)?.value
-        val current = leaveState as? GroupLeaveState.NeedsTransfer ?: return@launch
+        val current = leaveState as? GroupLeaveState.NeedsTransfer ?: return
         leaveState = if (board?.status == RPCStatus.ok) {
             current.copy(candidates = GroupRosterOrder.successors(board.members.orEmpty(), context.sessionStore.userID), loading = false, failed = false)
         } else {

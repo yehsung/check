@@ -83,7 +83,7 @@ fun avatarDescription(name: String, status: PresenceStatus?): String = when (sta
 
 /**
  * 사람 아바타 + 오른쪽 아래 근무 점(working·pending 만). [ringColor] 는 점 둘레 틈 색(아바타가 놓인 면).
- * [url] 은 서버가 준 사진 주소(없으면 캐릭터 → 이니셜).
+ * [url] 은 서버가 준 사진 주소(없으면 캐릭터 → 이니셜). [spoken] 을 주면 읽는 말을 그것으로(지금 탭 얼굴 띠 — 집중 중이면 덧붙임).
  */
 @Composable
 fun PersonAvatar(
@@ -95,10 +95,11 @@ fun PersonAvatar(
     status: PresenceStatus? = null,
     ringColor: Color = AingTheme.colors.surface,
     characterHint: String? = null,
+    spoken: String? = null,
 ) {
     val directory = LocalAppUserCharacters.current
     val avatar = directory.avatar(userID, url?.let { SwiftURL.parse(it) }, characterHint)
-    Box(modifier.size(size).clearAndSetSemantics { contentDescription = avatarDescription(name, status) }) {
+    Box(modifier.size(size).clearAndSetSemantics { contentDescription = spoken ?: avatarDescription(name, status) }) {
         AvatarFace(avatar, name, size)
         if (status != null && status != PresenceStatus.off) {
             val dot = min(13.dp, max(9f, size.value * 0.3f).dp)

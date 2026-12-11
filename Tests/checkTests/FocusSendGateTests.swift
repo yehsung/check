@@ -228,7 +228,7 @@ private func fsServerFixture(_ name: String) throws -> (body: String, rows: [[St
         func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
         let dotAndGap: CGFloat = 6 + 4
         let focusChip = dotAndGap + width(PokeDirectoryRowView.focusChipText)
-        #expect(PokeDirectoryRowView.focusChipText == "집중", "큐브 로비 칩과 같은 낱말이어야 한다(RummyPanelLobby)")
+        #expect(PokeDirectoryRowView.focusChipText == "집중", "팝오버 칩은 짧은 낱말 그대로(대기창 줄은 0.4.7 부터 공용 '집중 모드' — DuelLobbyText.focused)")
         #expect(focusChip <= dotAndGap + width("근무중"), "집중 칩(\(focusChip)pt)이 근무중 칩보다 넓다 — 이름 몫 81.05pt 가 깎인다")
         #expect(focusChip <= width("자리비움"), "집중 칩(\(focusChip)pt)이 자리비움 칩보다 넓다")
     }

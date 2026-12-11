@@ -5,6 +5,11 @@
 // 값을 그대로 읽고 자리만 옮긴다(클라 게이트는 짝 — 딥링크 쪽은 GamesStore.routeStep). Windows 는 옛 GamesHubScreen 을 그대로 쓴다(v1 동결).
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import androidx.compose.ui.semantics.testTag
+import com.yehsung.aingcheck.ui.screens.session.kit.PersonAvatar
+import com.yehsung.aingcheck.core.wire.games.AlkkagiPlayerWire
+import com.yehsung.aingcheck.core.wire.games.AlkkagiMatchPhase
+import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -106,6 +111,8 @@ data class PhoneHubTile(
     val lockReason: String? = null,
     /** 다른 판 때문에 막혔을 때 토스트 두 줄(GamesBusyText.entryBlockNotice). */
     val busyNotice: String? = null,
+    /** 〔B8〕 내 판이면 그 상대(띠 얼굴 · 이름 · 차례). 모르면 null — 띠는 그 게임 그림 + '대결 중'. */
+    val opponent: GamesLiveOpponent? = null,
 ) {
     val state: GamesHubTileState get() = GamesHubTileState.resolve(entry, facts)
 
@@ -119,6 +126,8 @@ object PhoneGamesHubTags {
     fun group(group: GamesHubGroup): String = "games.hub.group.${group.rawValue}"
     fun shelf(group: GamesHubGroup): String = "games.hub.shelf.${group.rawValue}"
     const val BAND: String = "games.hub.band"
+    /** 〔B8〕 띠의 상대 얼굴. */
+    const val BAND_FACE: String = "games.hub.band.face"
     const val PRIZE: String = "games.hub.prize"
     const val TOAST: String = "games.hub.toast"
     const val GRID: String = "games.hub.grid"
@@ -138,7 +147,42 @@ fun phoneHubTiles(
     today: Int? = null,
 ): List<PhoneHubTile> = GamesHubCatalog.entries.mapNotNull { e ->
     phoneHubTile(store, board, e, bumpSoccer, tank)?.let { t ->
-        if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
+        val dated = if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
+        // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례').
+        val rival = if (dated.facts.mine && e.group != GamesHubGroup.multi) hubLiveOpponent(store, e.id) else null
+        if (rival == null) dated else dated.copy(opponent = rival, facts = dated.facts.copy(myTurn = rival.myTurn))
+    }
+}
+
+/**
+ * 〔B8〕 진행 중 내 사람 판의 상대 — 칸 id 로 그 게임 스토어에서 읽기만 한다(판정 없음). 판을 아직 안 들었거나(서버가 id 만 말함) 연습 · AI 판 ·
+ * 끝난 판 · 이름 없음이면 null. 윷은 두 자리 판만(셋 · 넷이면 null — 띠는 그 게임 그림). 여럿이(큐브 · 마작)는 부르지 않는다.
+ */
+fun hubLiveOpponent(store: GamesStore, id: String): GamesLiveOpponent? {
+    val c = store.context
+    fun of(name: String?, userID: String?, avatar: String?, character: String?, myTurn: Boolean = false): GamesLiveOpponent? =
+        name?.takeIf { it.isNotBlank() }?.let { GamesLiveOpponent(it, userID?.lowercase(), avatar, character, myTurn) }
+    return when (id) {
+        "gomoku" -> c.gomoku.liveOpponent
+        "chess" -> c.chess.liveOpponent
+        "tetris.duel" -> c.tetris.match?.takeIf { !it.isFinished }?.opponent?.let { of(it.displayName, it.id, it.avatarURL, it.characterID) }
+        "reversi" -> c.reversi?.match?.takeIf { !it.isFinished && !it.isAI }?.let { m ->
+            of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID, m.isMyTurn)
+        }
+        "crossy.duel" -> c.crossyDuel?.match?.takeIf { !it.isFinished }?.opponent?.let { of(it.displayName, it.id, it.avatarURL, it.characterID) }
+        "alkkagi" -> c.alkkagi?.let { a ->
+            a.state?.takeIf { it.phase != AlkkagiMatchPhase.finished }?.let { s ->
+                val p = if (s.myColor == AlkkagiPlayerWire.black) s.white else s.black
+                of(p.displayName, p.id, p.avatarURL, p.characterID, a.isMyTurn)
+            }
+        }
+        "yut" -> c.yut?.match?.takeIf { it.isActive && it.mySeat != null }?.let { m ->
+            m.seats.orEmpty().filter { it.seatNo != m.mySeat }.singleOrNull()?.user?.let { u -> of(u.displayName, u.userId, u.avatarUrl, u.character, m.isMyTurn) }
+        }
+        "tug" -> c.tug?.match?.takeIf { !it.isPractice && !it.isFinished }?.let { of(it.opponentName, it.opponentID, null, it.opponentCharacter) }
+        "hill.duel" -> c.hillDuel?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
+        "bump_soccer" -> c.bumpSoccer?.match?.takeIf { !it.isFinished }?.let { of(it.opponentName, it.opponentID, it.opponentAvatarURL, it.opponentCharacter) }
+        else -> null
     }
 }
 
@@ -504,20 +548,38 @@ private fun TileBadge(badge: GamesHubBadge, modifier: Modifier) {
 
 // MARK: 띠 · 토스트
 
-/** 진행 중 내 대결 띠(§1-9 · C21): 그 게임 그림 32 + "{칸 이름}" + "대결 중"/"방에서 기다리는 중" · 꺾쇠. 상대 이름 · 얼굴은 다음 변경(기기마다 스토어가 달라 따로 모은다). */
+/**
+ * 진행 중 내 대결 띠(§1-9 · C21). 〔B8〕 상대를 알면 상대 얼굴 32(사진 우선 — 얼굴 규칙 #d_ZyQZSTg31DEm) + "{칸 이름}" + "{상대}과/와 대결 중"
+ * · 내 차례면 끝에 점 + '내 차례'(accent). 상대를 모르면(판을 아직 안 들었음) · 여럿이는 그 게임 그림 32 + "대결 중"/"방에 있어요". 누르면 그 판.
+ */
 @Composable
 private fun LiveBand(tile: PhoneHubTile, modifier: Modifier, onClick: () -> Unit) {
     val multi = tile.entry.group == GamesHubGroup.multi
-    val detail = if (multi) GamesHubText.inRoom else GamesHubText.inMatch
+    val rival = tile.opponent?.takeIf { !multi }
+    val detail = when {
+        multi -> GamesHubText.inRoom
+        rival != null -> GamesHubText.bandVersus(rival.name)
+        else -> GamesHubText.inMatch
+    }
+    val myTurn = rival?.myTurn == true
     InfoBand(
         title = tile.entry.tileName,
         modifier = modifier.padding(horizontal = GamesHubLayout.sideMargin.dp)
-            .semantics(mergeDescendants = true) { contentDescription = tile.entry.fullName + ", " + detail }
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOfNotNull(tile.entry.fullName, detail, GamesHubText.myTurn.takeIf { myTurn }).joinToString(", ")
+            }
             .testTag(PhoneGamesHubTags.BAND),
         detail = detail,
+        trailingText = GamesHubText.myTurn.takeIf { myTurn },
+        trailingDot = myTurn,
         onClick = onClick,
         leading = {
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))) { HubTileArt(tile.entry, 32.dp) }
+            if (rival != null) {
+                // 이름은 띠 읽는 말에 이미 있다 — 얼굴의 읽는 말은 지운다(꼬리표만 남김).
+                PersonAvatar(rival.name, rival.userID, rival.avatarURL, 32.dp, Modifier.clearAndSetSemantics { testTag = PhoneGamesHubTags.BAND_FACE }, characterHint = rival.characterID)
+            } else {
+                Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp))) { HubTileArt(tile.entry, 32.dp) }
+            }
         },
     )
 }

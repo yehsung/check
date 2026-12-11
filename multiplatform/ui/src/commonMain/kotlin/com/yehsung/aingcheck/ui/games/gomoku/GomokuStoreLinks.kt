@@ -5,6 +5,7 @@
 // (assembly.md). 판정은 하나도 없다: 스토어 값을 문 이름으로 옮기기만 한다(Swift `GomokuStore` 가 같은 이름을 직접 내주던 자리).
 package com.yehsung.aingcheck.ui.games.gomoku
 
+import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
 import com.yehsung.aingcheck.core.stores.games.GamesGomokuLink
 import com.yehsung.aingcheck.core.stores.games.GamesLobbyRoster
 import com.yehsung.aingcheck.core.stores.gomoku.GamesGomokuAIThinker
@@ -35,6 +36,10 @@ class GomokuGamesLink(
     override val hasMatch: Boolean get() = store.match != null
     override val hasUnfinishedMatch: Boolean get() = store.match?.let { !it.isFinished } ?: false
     override val isAIMatch: Boolean get() = store.isAIMatch
+    override val liveOpponent: GamesLiveOpponent?
+        get() = store.match?.takeIf { !it.isFinished && !store.isAIMatch && it.opponent.displayName.isNotBlank() }?.let { m ->
+            GamesLiveOpponent(m.opponent.displayName, m.opponent.id.lowercase(), m.opponent.avatarURL, m.opponent.characterID, myTurn = m.turn == m.myColor)
+        }
     override val isWindowVisible: Boolean get() = store.isWindowVisible
     override var presentWindow: (() -> Unit)?
         get() = store.presentWindow

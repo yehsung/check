@@ -4,6 +4,7 @@
 // 판정은 하나도 없다 — 값을 문 이름으로 옮기기만 한다. 조립(AppContainer)이 이 어댑터를 GamesContext 에 넣는다(assembly.md).
 package com.yehsung.aingcheck.ui.games.chess
 
+import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
 import com.yehsung.aingcheck.core.stores.chess.ChessStore
 import com.yehsung.aingcheck.core.stores.chess.ChessUser
 import com.yehsung.aingcheck.core.stores.chess.isAIMatch
@@ -27,6 +28,10 @@ class ChessGamesLink(private val store: ChessStore) : GamesBoardGameLink {
     override val hasMatch: Boolean get() = store.match != null
     override val hasUnfinishedMatch: Boolean get() = store.match?.let { !it.isFinished } ?: false
     override val isAIMatch: Boolean get() = store.isAIMatch
+    override val liveOpponent: GamesLiveOpponent?
+        get() = store.match?.takeIf { !it.isFinished && !store.isAIMatch && it.opponent.displayName.isNotBlank() }?.let { m ->
+            GamesLiveOpponent(m.opponent.displayName, m.opponent.id.lowercase(), m.opponent.avatarURL, m.opponent.characterID, myTurn = m.isMyTurn)
+        }
     override val isWindowVisible: Boolean get() = store.isWindowVisible
     override var presentWindow: (() -> Unit)?
         get() = store.presentWindow

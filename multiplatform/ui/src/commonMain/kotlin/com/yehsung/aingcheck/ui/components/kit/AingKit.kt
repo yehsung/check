@@ -747,6 +747,8 @@ fun InfoBand(
     trailingText: String? = null,
     onClick: (() -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
+    /** 끝 글 앞 점 7(사이 6 · `accent`) — 할 일(예: 게임 띠 '● 내 차례'). */
+    trailingDot: Boolean = false,
 ) {
     val c = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.radiusBand)
@@ -769,7 +771,12 @@ fun InfoBand(
             Text(title, style = AingType.type15Strong, color = c.label, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) Text(detail, style = AingType.type15, color = c.label2, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        if (trailingText != null) Text(trailingText, style = AingType.type13Strong, color = c.accent, maxLines = 1)
+        if (trailingText != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (trailingDot) Box(Modifier.size(7.dp).clip(CircleShape).background(c.accent))
+                Text(trailingText, style = AingType.type13Strong, color = c.accent, maxLines = 1)
+            }
+        }
         if (onClick != null) RowChevron()
     }
 }

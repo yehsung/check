@@ -23,6 +23,7 @@ import com.yehsung.aingcheck.core.rules.minigame.hill.HillGame
 import com.yehsung.aingcheck.core.rules.tetris.TetrisGame
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.stores.chess.ChessRecord
+import com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent
 import com.yehsung.aingcheck.core.stores.games.GamesStore
 import com.yehsung.aingcheck.core.stores.gomoku.GomokuRecord
 import com.yehsung.aingcheck.core.wire.SwiftDate
@@ -64,8 +65,9 @@ class GamesSnapshotAndroidTest {
         MiniGameArt(AndroidSnapshots.repoImage(MiniGameArt.FLAPPY_SIDE_SOURCE), AndroidSnapshots.repoImage(MiniGameArt.FLAPPY_NEGATIVE_SOURCE))
     }
 
-    private fun store(): GamesStore {
+    private fun store(setup: (UiGamesHarness) -> Unit = {}): GamesStore {
         val h = UiGamesHarness(TestScope(), AppConfig(duelsEnabled = true)) { null }
+        setup(h)
         h.tetris.clock = { now }
         h.tetris.uptime = { 1_000.0 } // 판 경과 시계(단조 시계)를 멈춘다 — 렌더 사이에 초가 넘어가면 '1:13 → 1:14' 로 장면이 흔들린다(Android 실측)
         return GamesStore(h.context)
@@ -89,8 +91,10 @@ class GamesSnapshotAndroidTest {
     }
 
     /** 새 디자인 게임 고르기(1단계). [chessIncoming] = 체스 받은 신청 1 — 칸 딱지 '신청 1' + 1:1 줄 맨 앞(대조 장면). [group] 이 있으면 무리 전체 격자. */
-    private fun phoneHubScene(dark: Boolean, chessIncoming: Boolean = false, group: GamesHubGroup? = null, at: SwiftDate = now): @Composable () -> Unit {
-        val store = store()
+    private fun phoneHubScene(
+        dark: Boolean, chessIncoming: Boolean = false, group: GamesHubGroup? = null, at: SwiftDate = now, chessRival: GamesLiveOpponent? = null,
+    ): @Composable () -> Unit {
+        val store = store { h -> if (chessRival != null) { h.chess.activeMatchID = "m-chess"; h.chess.liveOpponent = chessRival } }
         val now = at
         val facts = GamesHubBoardFactsSnapshot(gomokuRecord = GomokuRecord(12, 9, 1), chessRecord = ChessRecord(3, 2, 0), chessHasIncoming = chessIncoming)
         return {
@@ -184,6 +188,11 @@ class GamesSnapshotAndroidTest {
     /** 〔B15〕 이번 판 새 게임 since 뒤 4일째(서울) — 새 게임 칸에 '새 게임' 딱지 · 무리 앞(할 일 칸 뒤). 기준선 = 같은 날 체스 받은 신청 1(한 군데). */
     @Test fun phoneHubNewGameLight() = newGameDay().let { day ->
         check("games/hub", "phone-hub-new-game-light", phoneHubScene(dark = false, at = day), phoneHubScene(dark = false, chessIncoming = true, at = day))
+    }
+
+    /** 〔B8〕 체스 진행 중 · 상대 '민준'(사진 없음 → 캐릭터) · 내 차례 — 띠 얼굴 + '민준과 대결 중' + '● 내 차례' · 체스 칸 '내 차례'. 기준선 = 상대 차례(한 군데). */
+    @Test fun phoneHubBandLight() = GamesLiveOpponent("민준", "u-minjun", null, "shiba", myTurn = true).let { rival ->
+        check("games/hub", "phone-hub-band-light", phoneHubScene(dark = false, chessRival = rival), phoneHubScene(dark = false, chessRival = rival.copy(myTurn = false)))
     }
 
     private fun newGameDay(): SwiftDate {

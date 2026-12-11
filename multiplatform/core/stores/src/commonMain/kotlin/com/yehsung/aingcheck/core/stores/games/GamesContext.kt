@@ -14,9 +14,24 @@ import com.yehsung.aingcheck.core.stores.tetris.TetrisDuelStore
  * W2-d 보다 먼저 서지 못한다. 병합 뒤 W2-d 의 `GomokuStore`·`ChessStore` 가 이 문을 구현하고(또는 조립 지점이 얇은 어댑터를 두고)
  * 폰 문맥(W2-f)이 [GamesContext] 에 넣는다. 게임 판정(한 사람 한 판 · 화면 수명 순서 · 화면 꺼짐)은 이 갈래에 남는다.
  */
+/**
+ * 〔B8 · 새 디자인 동작 바뀜〕 진행 중 내 사람 판의 상대 — 게임 고르기 띠(얼굴 32 사진 우선 · '{상대}과 대결 중' · 내 차례면 '● 내 차례')와
+ * 그 칸 딱지('내 차례')가 읽는다. [myTurn] 은 차례를 아는 게임(오목 · 체스 · 뒤집기 · 알까기 · 윷)만 참일 수 있다.
+ */
+data class GamesLiveOpponent(
+    val name: String,
+    val userID: String?,
+    val avatarURL: String?,
+    val characterID: String?,
+    val myTurn: Boolean = false,
+)
+
 interface GamesBoardGameLink {
     /** 서버가 말한 내 진행 중 대국 id(로비·받은함). 들고 있는 판이 없어도 참일 수 있다. */
     val activeMatchID: String?
+
+    /** 〔B8〕 들고 있는 진행 중 사람 판의 상대(게임 고르기 띠 얼굴 · 이름 · 차례). 판을 안 들었거나 AI 판 · 끝난 판이면 null. */
+    val liveOpponent: GamesLiveOpponent? get() = null
 
     /** 판을 들고 있다(끝난 판 포함 — Swift `match != nil`). */
     val hasMatch: Boolean

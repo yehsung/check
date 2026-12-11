@@ -154,6 +154,7 @@ class UiFakeBoardGameLink : GamesBoardGameLink {
     override var hasMatch: Boolean = false
     override var hasUnfinishedMatch: Boolean = false
     override var isAIMatch: Boolean = false
+    override var liveOpponent: com.yehsung.aingcheck.core.stores.games.GamesLiveOpponent? = null
     override var isWindowVisible: Boolean = false
     override var presentWindow: (() -> Unit)? = null
     override fun openWindow(focusMatchID: String?) = Unit

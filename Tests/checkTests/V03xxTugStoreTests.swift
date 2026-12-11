@@ -235,7 +235,8 @@ struct V03xxTugStoreTests {
         _ = store.press()
         store.tick()
         try await tsWait("붙인 보고") { GomokuStubProtocol.count(host: host, rpc: "tug_report") == 1 && !store.reportInFlight }
-        let body = GomokuStubProtocol.calls(host: host, rpc: "tug_report")[0].json
+        // 기다림이 끝나도(바쁜 맥) 빈 목록을 [0] 으로 읽어 시험 프로세스 전체가 죽지 않게 — 그 시험만 빨강.
+        let body = try #require(GomokuStubProtocol.calls(host: host, rpc: "tug_report").first).json
         let hits = try #require(body["p_hits"] as? [Any])
         #expect(hits.count == 6 && hits[0] as? Int == 10 && hits[1] is NSNull && hits[2] as? Int == 30, "앞 세 박자는 서버 값 그대로")
         #expect(body["p_seq"] as? Int == 4)

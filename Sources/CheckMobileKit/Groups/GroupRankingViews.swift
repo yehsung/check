@@ -151,6 +151,8 @@ struct GroupLeagueSection: View {
 }
 
 private struct GroupLeagueRow: View {
+    static let cover: CGFloat = 44
+
     let rank: Int
     let row: GroupLeagueRowState
     let top: Int
@@ -158,9 +160,10 @@ private struct GroupLeagueRow: View {
     let metrics: RankingsScaledMetrics
 
     var body: some View {
-        RankingsGroupRow(isMine: row.isMine, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
-            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                GroupBadgeIcon(name: row.name, url: row.photoURL, size: 36).accessibilityHidden(true)
+        // 〔새 디자인 SCREENS §4 근무 리그〕 표지 44 · 막대 = 내 것 `accent` · 남 `label3`(그라데이션 없음).
+        RankingsGroupRow(isMine: row.isMine, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: Self.cover), verticalPadding: (12, 13)) {
+            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: Self.cover)) {
+                GroupBadgeIcon(name: row.name, url: row.photoURL, size: Self.cover).accessibilityHidden(true)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -170,7 +173,7 @@ private struct GroupLeagueRow: View {
                     }
                     GroupLeagueSubtitle(row: row)
                         .padding(.top, 2)
-                    ProgressBar(GroupsRules.barFraction(row.averageSeconds, top: top), style: row.isMine ? .accent : .gauge, thin: true)
+                    ProgressBar(GroupsRules.barFraction(row.averageSeconds, top: top), style: row.isMine ? .accent : .muted, thin: true)
                         .padding(.top, 8)
                 }
             }
@@ -187,14 +190,14 @@ private struct GroupLeagueLockedRow: View {
     let metrics: RankingsScaledMetrics
 
     var body: some View {
-        RankingsGroupRow(isMine: false, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (11, 11)) {
-            HStack(alignment: .top, spacing: 10) {
+        RankingsGroupRow(isMine: false, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: GroupLeagueRow.cover), verticalPadding: (11, 11)) {
+            HStack(alignment: .top, spacing: RankRowMetrics.gap) {
                 Image(systemName: "lock.fill")
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label3)
                     .frame(width: metrics.rankSide, height: metrics.rankSide)
-                    .padding(.top, metrics.badgeTopOffset(faceBase: 36))
-                GroupBadgeIcon(name: row.name, url: row.photoURL, size: 36).accessibilityHidden(true)
+                    .padding(.top, metrics.badgeTopOffset(faceBase: GroupLeagueRow.cover))
+                GroupBadgeIcon(name: row.name, url: row.photoURL, size: GroupLeagueRow.cover).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     RankingsTitleLine {
                         PersonName(row.name, chips: [.accent(GroupsText.myGroupChip)])
@@ -294,9 +297,10 @@ struct GroupPersonRankRow: View {
     let metrics: RankingsScaledMetrics
 
     var body: some View {
-        RankingsGroupRow(isMine: row.isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
-            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, base: 36, characterHint: row.character)
+        // 〔새 디자인 SCREENS §4 그룹 안 사람별 — 시안 a-group 순위 줄〕 줄 56 · 얼굴 40(사진 우선) · 상태 type13(근무 중 `working`) · 막대 없음.
+        RankingsGroupRow(isMine: row.isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face)) {
+            RankingsAdaptiveRow(rank: rank, alignment: .center) {
+                RankingsFace(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, base: RankRowMetrics.face, characterHint: row.character)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -312,8 +316,6 @@ struct GroupPersonRankRow: View {
                             .lineLimit(1)
                             .padding(.top, 2)
                     }
-                    ProgressBar(GroupsRules.barFraction(row.seconds, top: top), style: row.isMe ? .accent : .gauge, thin: true)
-                        .padding(.top, 8)
                 }
             }
         }
@@ -327,7 +329,7 @@ struct GroupPersonRankRow: View {
 
     private var statusColor: Color {
         switch row.status {
-        case .working: return MobileTheme.workingDot
+        case .working: return MobileTheme.working
         default: return MobileTheme.label2
         }
     }
@@ -339,20 +341,24 @@ struct GroupGlobalOptInCard: View {
     let onOptIn: () -> Void
 
     var body: some View {
+        // 〔새 디자인 SCREENS §4 전체 순위 켜기〕 면 카드 안쪽 16: 한 줄 `type15` 500 + 설명 `type13` `label2` + Btn.pri 50(화면 주 단추 하나).
+        // 설명 · 설정 안내는 남긴다(켜면 다른 그룹 사람에게 무엇이 보이는지 — 고르기 전에 읽어야 한다).
         InsetGroup {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text(GroupsText.optInTitle)
-                    .font(.headline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(GroupsText.optInBody)
-                    .font(.subheadline)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
-                AingButton(GroupsText.optInButton, kind: .filled, size: .md, action: onOptIn)
-                    .padding(.top, 4)
+                AingButton(GroupsText.optInButton, kind: .filled, size: .lg, fillsWidth: true, action: onOptIn)
+                    .padding(.top, 6)
                 Text(GroupsText.optInSettingsHint)
-                    .font(.footnote)
-                    .foregroundStyle(MobileTheme.label3)
+                    .font(MobileTheme.type12Regular)
+                    .foregroundStyle(MobileTheme.label3Text)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MobileTheme.cardPadding)
@@ -402,7 +408,7 @@ private struct GroupHoursValue: View {
 
     var body: some View {
         Text(GroupsRules.hoursMinutesPadded(seconds))
-            .font(MobileTheme.number(.subheadline, weight: .semibold))
+            .font(MobileTheme.type17Num)
             .monospacedDigit()
             .foregroundStyle(MobileTheme.label)
     }

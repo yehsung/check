@@ -34,12 +34,10 @@ struct RepairContractTests {
 
     @Test("내 행(틴트) 안 파랑 칩은 칠하지 않는다 — 대조: 틴트 위 틴트는 라이트도 4.5:1 에 못 미친다")
     func meChipOnTintedRowIsOutlined() throws {
-        // 내 행 칠(`RankRowSurface.highlightFill`)은 iOS 전용 뷰라 숫자를 여기서 다시 적고 소스와 대조한다.
-        let highlightFill = 0.06
+        // 내 행 칠은 새 디자인 C16 토큰 `mineHighlight`(밝은 6% · 어두운 7%) — iOS 전용 뷰라 소스가 그 토큰을 쓰는지 대조한다.
         let rank = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileRankComponents.swift")
-        #expect(rank.contains("highlightFill = \(highlightFill)"), "내 행 칠 값이 바뀌었다 — 이 테스트의 숫자도 맞춰라")
-        let row = MobileThemePalette.accent.light
-            .opacity(highlightFill)
+        #expect(rank.contains("if isMine { shape.fill(MobileTheme.mineHighlight) }"), "내 행 칠이 토큰이 아니다 — 이 테스트의 계산도 맞춰라")
+        let row = MobileThemePalette.mineHighlight.light
             .composited(over: MobileThemePalette.surface.light)
         let chip = MobileThemePalette.accentTint.light.composited(over: row)
         // 12-08 새 디자인 0단계: 라벤더 강조(#6346C4)는 옛 파랑보다 짙어 칠한 칩 위에서도 4.5:1 을 넘는다 — 테두리형은 이제
@@ -51,8 +49,7 @@ struct RepairContractTests {
                 "대조가 깨졌다: label3 가 칩 위에서 \(MobileThemePalette.label3.light.contrast(against: chip)):1")
         #expect(MobileThemePalette.accent.light.contrast(against: row) >= 4.5,
                 "테두리형 칩 글자(행 바탕 위) \(MobileThemePalette.accent.light.contrast(against: row))")
-        let darkRow = MobileThemePalette.accent.dark
-            .opacity(highlightFill)
+        let darkRow = MobileThemePalette.mineHighlight.dark
             .composited(over: MobileThemePalette.surface.dark)
         #expect(MobileThemePalette.accent.dark.contrast(against: darkRow) >= 4.5,
                 "다크 테두리형 칩 글자 \(MobileThemePalette.accent.dark.contrast(against: darkRow))")

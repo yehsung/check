@@ -188,7 +188,8 @@ package struct SectionHeaderBar<Trailing: View>: View {
 /// 같은 길이의 바가 등호와 하한에서 똑같이 보이면 글자의 "이상"을 읽지 못한 사람에게 바가 거짓말을 한다.
 /// 맥 `AILimitBar` · 위젯 `AingWidgetBar` 와 **같은 값**을 쓴다(`AILimitFloorFill`).
 package struct ProgressBar: View {
-    package enum Style: String, CaseIterable, Sendable { case accent, gauge, done, ai }
+    /// `muted` = 〔새 디자인 C16〕 순위 남의 줄 막대(`label3` — 내 것 · 달성은 `accent`, 그라데이션 없음).
+    package enum Style: String, CaseIterable, Sendable { case accent, gauge, done, ai, muted }
 
     private let fraction: Double
     private let style: Style
@@ -226,6 +227,7 @@ package struct ProgressBar: View {
         case .gauge: return AnyShapeStyle(MobileTheme.gaugeGradient)
         case .done: return AnyShapeStyle(MobileTheme.workingDot)
         case .ai: return AnyShapeStyle(MobileTheme.aiToken)
+        case .muted: return AnyShapeStyle(MobileTheme.label3)
         }
     }
 }

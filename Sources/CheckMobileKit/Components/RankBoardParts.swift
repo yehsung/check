@@ -10,8 +10,12 @@ import SwiftUI
 
 /// 순위판 행 치수(시안 `.b-lg-row` · `.b-mg-row`). 얼굴은 글자를 따라 커지고(`MobileAvatarScale`), 구분선 시작점도 같은 배율로 옮긴다.
 package enum RankRowMetrics {
-    /// 순위 원 ↔ 얼굴 ↔ 이름 사이.
-    package static let gap: CGFloat = 10
+    /// 순위 숫자 ↔ 얼굴 ↔ 이름 사이(〔새 디자인 C16〕 12).
+    package static let gap: CGFloat = 12
+    /// 줄 최소 높이(〔새 디자인 C16〕 56).
+    package static let minHeight: CGFloat = MobileTheme.rowHeightTwoLine
+    /// 얼굴 한 변(〔새 디자인 C16〕 40 — 사진 우선).
+    package static let face: CGFloat = 40
 
     /// 구분선 시작점 = 이름 글자가 시작하는 x. 접근성 글자 크기에서는 행이 두 줄로 쌓여 얼굴 폭이 뜻을 잃으므로 카드 안쪽 여백까지만.
     package static func dividerInset(rankSide: CGFloat, faceBase: CGFloat, textScale: CGFloat, isAccessibilitySize: Bool) -> CGFloat {
@@ -23,7 +27,7 @@ package enum RankRowMetrics {
 /// 순위판 행에서 쓰는 치수 읽기(글자 배율 · 순위 원 크기 — 공용 부품과 같은 기준 글자).
 package struct RankRowScaledMetrics: DynamicProperty {
     @ScaledMetric(relativeTo: .body) package var textScale: CGFloat = 1
-    @ScaledMetric(relativeTo: .subheadline) package var rankSide: CGFloat = 24
+    @ScaledMetric(relativeTo: .subheadline) package var rankSide: CGFloat = 16
     @Environment(\.dynamicTypeSize) package var dynamicTypeSize
 
     package init() {}
@@ -53,7 +57,7 @@ package struct RankRow<Content: View>: View {
         isMine: Bool,
         isLast: Bool,
         dividerInset: CGFloat,
-        minHeight: CGFloat = MobileTheme.rowHeight,
+        minHeight: CGFloat = RankRowMetrics.minHeight,
         verticalPadding: (top: CGFloat, bottom: CGFloat) = (10, 10),
         @ViewBuilder content: () -> Content
     ) {

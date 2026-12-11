@@ -109,16 +109,16 @@ struct RankingsLeagueRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        RankingsGroupRow(isMine: isMyTeam, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
-            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: nil, userID: nil, base: 36)
+        RankingsGroupRow(isMine: isMyTeam, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face), verticalPadding: (12, 13)) {
+            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: RankRowMetrics.face)) {
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: nil, userID: nil, base: RankRowMetrics.face)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
                         RankingsNameLine(name: entry.name, center: entry.center, chips: isMyTeam ? [.myTeam] : [])
                     } value: {
                         Text(RankingsText.leagueValue(entry))
-                            .font(MobileTheme.number(.subheadline, weight: .semibold))
+                            .font(MobileTheme.type17Num)
                             .monospacedDigit()
                             .foregroundStyle(MobileTheme.label)
                     }
@@ -176,11 +176,13 @@ struct RankingsLeagueRow: View {
             .monospacedDigit()
     }
 
+    /// 〔새 디자인 SCREENS §4 근무 리그〕 내 것 · 달성 = `accent` · 남 = `label3` — 그라데이션 · 초록 없음(막대 뜻이 판마다 반대이던 것).
+    /// 판정(`leagueBarKind` — 달성 · 우리 팀 · 남)은 그대로 쓰고 색만 고른다.
     private var barStyle: ProgressBar.Style {
         switch RankingsText.leagueBarKind(entry, isMyTeam: isMyTeam) {
-        case .done: return .done
-        case .gauge: return .gauge
-        case .accent: return .accent
+        case .done: return .accent
+        case .gauge: return .accent
+        case .accent: return .muted
         }
     }
 }
@@ -344,9 +346,9 @@ struct RankingsTokenRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 36), verticalPadding: (12, 13)) {
-            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: 36)) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 36)
+        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face), verticalPadding: (12, 13)) {
+            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: RankRowMetrics.face)) {
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: RankRowMetrics.face)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
@@ -354,7 +356,7 @@ struct RankingsTokenRow: View {
                     } value: {
                         // 억/만 한 체계(도구 줄과 같은 말). 정확한 값은 보이스오버가 읽는다.
                         Text(RankingsText.tokenTotalCompact(entry))
-                            .font(MobileTheme.number(.subheadline, weight: .semibold))
+                            .font(MobileTheme.type17Num)
                             .monospacedDigit()
                             .foregroundStyle(MobileTheme.label)
                     }
@@ -362,7 +364,8 @@ struct RankingsTokenRow: View {
                         detailLine
                             .padding(.top, 2)
                     }
-                    ProgressBar(barFraction, style: .ai, thin: true)
+                    // 〔새 디자인 SCREENS §4 AI 토큰〕 보라 → 강조(라벤더).
+                    ProgressBar(barFraction, style: .accent, thin: true)
                         .padding(.top, 8)
                 }
             }
@@ -423,7 +426,7 @@ struct RankingsTokenRow: View {
         return Text(RankingsText.tokenTodayCompact(entry, todayKey: todayKey))
             .font(.system(.footnote, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(grew ? MobileTheme.aiToken : MobileTheme.label2)
+            .foregroundStyle(grew ? MobileTheme.accent : MobileTheme.label2)
     }
 
     private var chips: [RankingsNameLine.Chip] {
@@ -663,9 +666,10 @@ struct RankingsMiniGameRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 30), minHeight: 48, verticalPadding: (7, 7)) {
+        // 〔새 디자인 C16〕 미니게임 줄도 같은 줄(56 · 얼굴 40).
+        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face)) {
             RankingsAdaptiveRow(rank: rank, alignment: .center) {
-                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: 30)
+                RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: RankRowMetrics.face)
             } content: {
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
@@ -696,7 +700,7 @@ struct RankingsMiniGameRow: View {
                     .foregroundStyle(MobileTheme.label3Text)
             }
             Text(kind.scoreText(entry.bestScore))
-                .font(MobileTheme.number(.callout, weight: .semibold))
+                .font(MobileTheme.type17Num)
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)
         }

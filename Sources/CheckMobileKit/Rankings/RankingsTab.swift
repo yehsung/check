@@ -16,6 +16,9 @@ struct RankingsTab: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
+                        // 〔새 디자인 3단계 · SCREENS §4 · C11 길 (가)〕 탭 머리 '순위'(막대 숨김) · 아래 한 줄 판 기간.
+                        ScreenHeader(AingTab.rankings.title)
+                            .padding(.horizontal, -MobileTheme.sideMargin)
                         RankingsBoardSubtitle(text: store.boardSubtitle)
                         if let groups {
                             GroupRankingChipBar(groups: groups)
@@ -64,7 +67,9 @@ struct RankingsTab: View {
                 // 〔1.0.23〕 사람 프로필에서 신고하면 프로필이 닫히고 '신고를 받았어요'가 이 화면에 뜬다(덧붙임 4).
                 .groupToast(groups)
                 .background(MobileTheme.background.ignoresSafeArea())
+                // 제목은 화면에 안 보이고(C11 길 (가) — 막대를 숨긴다) 하위 화면 뒤로 단추 글자 · 접근성 제목으로만 남는다.
                 .navigationTitle(AingTab.rankings.title)
+                .tabRootHeaderChrome()
                 .onAppear { RankingsDemoHooks.scrollIfRequested(proxy) }
                 // 〔1.0.24 · F03〕 칩([전체] / 그룹)을 바꾸면 토큰 · 미니게임 판을 그 범위로 다시 받는다.
                 .onChange(of: groups?.rankArguments) { _, _ in store.refreshIfStale() }
@@ -100,14 +105,13 @@ struct RankingsTab: View {
 
 // MARK: - 제목 부제
 
-/// 큰 제목 바로 아래 부제(시안 `.b-lt p` — 15pt 보조 글자, 제목과 1pt). 내비 막대 부제(iOS 26 `navigationSubtitle`)는 13pt 에
-/// 막대 높이가 늘어 세그먼트가 한 줄 더 내려가서(실측), 목록 첫 줄로 둔다 — 스크롤하면 제목과 함께 접혀 올라간다.
+/// 탭 머리 바로 아래 한 줄(판의 기간) — 메시지 탭 부제와 같은 꼴(`type13` `label2` · x = 20). 스크롤하면 머리와 함께 올라간다.
 private struct RankingsBoardSubtitle: View {
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.subheadline)
+            .font(MobileTheme.type13)
             .foregroundStyle(MobileTheme.label2)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)

@@ -80,5 +80,15 @@ struct V1025ResultOverlayTests {
                 && code.contains("onLobby: { reversi.backToLobby() }, onAgain: { reversi.restartAIMatch() })"))
         #expect(code.contains("GamesBottomBar {") && code.contains("resultFolded = false") && !code.contains("MobileTheme.hairline"))
     }
+
+    @Test("1:1 테트리스 결과: 판 상자 위 덮개(판 접근성 요소 바깥) · 판을 어둡게 덮지 않음 · 조작 줄 자리에 [로비로] · 옛 결과 카드 없음")
+    func tetrisDuelWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTetrisDuelMatch.swift")
+        #expect(!code.contains("private func resultCard(") && !code.contains("Color.black.opacity(0.35)"))
+        let box = try GamesChessSpectateTests.block(of: "private func boardBox(chrome: GamesTetrisDuelChrome) -> some View", in: code)
+        #expect(box.contains("GamesResultOverlay(title: result.title, tone: tone,") && box.contains("ruby: result.showsRuby ? (result.rubyDelta, result.rubyDeltaText) : nil,"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: TetrisPhoneText.backToLobby,") && code.contains("onLobby: { tetris.backToLobby() })"))
+        #expect(code.contains("resultFolded = false"))
+    }
 }
 

@@ -351,6 +351,8 @@ struct GamesTetrisDuelMatchView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var refreshHz = MiniGameFrameRate.baselineFPS
     @State private var confirmsResign = false
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
     /// 판 위 한 손가락. **관찰 대상이 아닌 참조 상자**라 터치마다 body 가 다시 돌지 않는다.
     @State private var touch = GamesTetrisDuelTouch()
 
@@ -386,13 +388,16 @@ struct GamesTetrisDuelMatchView: View {
             }
             if let notice = chrome.notice {
                 Text(notice)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if let result = chrome.result {
-                resultCard(result)
+            // 〔B14〕 결과는 판 위 덮개(`boardBox` 의 overlay) — 조작 줄 자리(화면 아래)에는 [로비로]가 선다.
+            // 1:1 테트리스에는 '다시 하기'가 없다(옛 결과 카드와 같다).
+            if chrome.result != nil {
+                GamesResultActions(againTitle: nil, lobbyTitle: TetrisPhoneText.backToLobby,
+                                   onLobby: { tetris.backToLobby() })
             } else {
                 controls(chrome)
             }
@@ -416,6 +421,7 @@ struct GamesTetrisDuelMatchView: View {
         }
         .onChange(of: match.id) { _, _ in
             confirmsResign = false
+            resultFolded = false
             touch.reset()
         }
         // 확인은 **불투명 시트**로(오목·체스가 데인 자리 — 확인 대화상자는 iOS 26 에서 위쪽 말풍선으로 떠
@@ -499,7 +505,7 @@ struct GamesTetrisDuelMatchView: View {
             }
             content()
         }
-        .font(.footnote.weight(.semibold))
+        .font(MobileTheme.type13Strong)
         .foregroundStyle(tint)
         .padding(.horizontal, MobileTheme.space2)
         .frame(minHeight: 28)
@@ -529,9 +535,9 @@ struct GamesTetrisDuelMatchView: View {
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 HStack(spacing: 6) {
                     CharacterPortrait(id: match.opponent.characterID,
-                                      mood: match.opponent.isWorking ? .working : .off, size: 26, subject: .opponent)
+                                      mood: match.opponent.isWorking ? .working : .off, size: GamesPlayerBandMetrics.face, subject: .opponent)
                     Text(chrome.opponentName)
-                        .font(MobileTheme.rowTitle)
+                        .font(MobileTheme.type15Strong)
                         .foregroundStyle(MobileTheme.label)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
@@ -539,7 +545,7 @@ struct GamesTetrisDuelMatchView: View {
                 GamesTetrisDuelPresenceLeaf(store: tetris, board: match.opponentBoard, stage: chrome.stage)
                 Spacer(minLength: 0)
                 stat(TetrisPhoneText.linesTitle, chrome.opponentLines, tint: MobileTheme.label)
-                stat(TetrisPhoneText.attackTitle, chrome.opponentAttack, tint: MobileTheme.working)
+                stat(TetrisPhoneText.attackTitle, chrome.opponentAttack, tint: MobileTheme.accent)  // U-04 — 초록은 '근무 중'만
                 stat(TetrisPhoneText.incomingLinesTitle, chrome.opponentPending,
                      tint: chrome.opponentPending > 0 ? MobileTheme.danger : MobileTheme.label2)
             }
@@ -579,6 +585,20 @@ struct GamesTetrisDuelMatchView: View {
                 }
         }
         .aspectRatio(TetrisLayout.logicalSize.width / TetrisLayout.logicalSize.height, contentMode: .fit)
+        // 〔B14〕 결과 덮개 — 판 접근성 요소(.ignore) **바깥**(판 크기 상자)에 얹는다. 제목 · 까닭 · 루비는
+        // `GamesTetrisDuelChrome.Result` 그대로(판돈 없는 판은 루비 칸 없음 — DU-04).
+        .overlay {
+            if let result = chrome.result {
+                let tone: GamesResultTone = result.isDraw ? .draw : (result.tone == .good ? .won : (result.tone == .bad ? .lost : .draw))
+                let me = GamesMeIdentity.current(store.context)
+                GamesResultOverlay(title: result.title, tone: tone, reason: result.reason.isEmpty ? nil : result.reason,
+                                   ruby: result.showsRuby ? (result.rubyDelta, result.rubyDeltaText) : nil,
+                                   isFolded: $resultFolded) {
+                    CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                                      expression: tone == .lost ? .negative : .neutral)
+                }
+            }
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -698,8 +718,8 @@ struct GamesTetrisDuelMatchView: View {
                              action: TetrisPhoneText.playingNow,
                              icon: "exclamationmark.triangle.fill", tint: MobileTheme.danger, scale: 0.9)
         case .finished:
-            // 결과는 **아래 카드**가 말한다(판은 그대로 보인다 — 마지막 판이 눈에 남아야 한다). 여기는 판을 어둡게만 덮는다.
-            Color.black.opacity(0.35).allowsHitTesting(false)
+            // 〔B14〕 결과는 판 바깥 상자의 덮개(`boardBox`)가 말한다 — 접으면 마지막 판이 그대로 보여야 하므로 어둡게 덮지 않는다.
+            Color.clear.allowsHitTesting(false)
         }
     }
 
@@ -737,7 +757,7 @@ struct GamesTetrisDuelMatchView: View {
         return name + " · " + TetrisPhoneText.me
     }
 
-    // MARK: 조작 셋 · 결과 카드
+    // MARK: 조작 셋
 
     /// [홀드][반대로][바로 내리기] — 솔로와 **같은 셋**이고 간격을 뺀 쓸 폭을 26 : 30 : 44 로 나눈다.
     /// 확인 대화상자는 없다(계약 ⑥). 판이 살아 있지 않으면 눌려도 아무 일이 없다(화면 가드 + 코어 `isLive`).
@@ -771,67 +791,6 @@ struct GamesTetrisDuelMatchView: View {
         .frame(height: GamesTetrisDuelControlButton.height)
         // 판 안 글자와 달리 버튼 줄은 시스템 글자를 따라가되, 접근성 크기에서 화면 밖으로 밀리지 않게 막는다.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
-    /// 승/패/무 · 사유 · 루비 증감 · [로비로]. 판은 **그대로 위에 남는다**(마지막 판이 보인다).
-    private func resultCard(_ result: GamesTetrisDuelChrome.Result) -> some View {
-        InsetGroup {
-            VStack(alignment: .leading, spacing: MobileTheme.space2) {
-                HStack(spacing: MobileTheme.space2) {
-                    Image(systemName: Self.icon(result.tone))
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(Self.color(result.tone))
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(result.title)
-                            .font(MobileTheme.title(.title3))
-                            .foregroundStyle(Self.color(result.tone))
-                        if !result.reason.isEmpty {
-                            Text(result.reason)
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    Spacer(minLength: 4)
-                    if result.showsRuby {
-                        HStack(spacing: 4) {
-                            RubyIcon(size: 20)
-                                .opacity(result.rubyDelta < 0 ? 0.5 : 1)
-                            Text(result.rubyDeltaText)
-                                .font(MobileTheme.number(.title3, weight: .bold))
-                                .monospacedDigit()
-                                .foregroundStyle(result.rubyDelta > 0 ? MobileTheme.working
-                                                 : (result.rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label))
-                        }
-                        .fixedSize()
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                AingButton(TetrisPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) {
-                    tetris.backToLobby()
-                }
-            }
-            .padding(MobileTheme.cardPadding)
-        }
-    }
-
-    private static func color(_ tone: GamesTetrisDuelTone) -> Color {
-        switch tone {
-        case .good: return MobileTheme.working
-        case .bad: return MobileTheme.danger
-        case .warn: return MobileTheme.pending
-        case .quiet: return MobileTheme.label2
-        }
-    }
-
-    private static func icon(_ tone: GamesTetrisDuelTone) -> String {
-        switch tone {
-        case .good: return "trophy.fill"
-        case .bad: return "xmark.circle.fill"
-        case .warn: return "hourglass"
-        case .quiet: return "equal.circle.fill"
-        }
     }
 }
 

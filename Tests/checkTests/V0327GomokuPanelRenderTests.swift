@@ -852,7 +852,7 @@ func lobbyLiveMatchesCardFillsTheColumnWhenEmpty() throws {
         .environment(\.colorScheme, .dark))
     gpSave(bitmap, name: "lobby-live-one")
     #expect(gpYellowPixels(bitmap) == 0)
-    // 카드 면(surface #282A33)이 카드 윗변 바로 아래 줄(머리 46 + 4pt)과 아랫변 바로 위 줄에 칸 폭 거의 전부 깔린다.
+    // 카드 면(DuelLobbyTheme.surface)이 카드 윗변 바로 아래 줄(머리 46 + 4pt)과 아랫변 바로 위 줄에 칸 폭 거의 전부 깔린다.
     let cardTop = 46, cardBottom = bitmap.pixelsHigh / 2
     for y in [cardTop + 4, cardBottom - 5] {
         let run = gpSurfaceRun(bitmap, y: CGFloat(y))
@@ -865,14 +865,20 @@ func lobbyLiveMatchesCardFillsTheColumnWhenEmpty() throws {
             "대결이 없어도 '지금 대결 중' 칸이 선다 — 빈 칸은 생략한다")
 }
 
-/// 한 pt 행에서 대기창 카드 면(`DuelLobbyTheme.surface` #282A33)으로 칠해진 픽셀 수.
+/// 한 pt 행에서 대기창 카드 면으로 칠해진 픽셀 수. 면 색은 박지 않고 그 행 가운데(카드 안 · 글 없는 자리)에서 읽는다 —
+/// 대기창 면은 맥 `CheckTheme.panel`(결재 #d_JTV8OcqTqBOn 뒤, 폰 토큰 #282A33 에서 바뀜)이고 바탕 위에 겹쳐 그려진다.
 private func gpSurfaceRun(_ bitmap: NSBitmapImageRep, y: CGFloat) -> Int {
     guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return 0 }
     let py = min(max(Int(y * 2), 0), bitmap.pixelsHigh - 1)
+    let mid = py * bitmap.bytesPerRow + (bitmap.pixelsWide / 2) * bitmap.samplesPerPixel
+    let face = (Int(data[mid]), Int(data[mid + 1]), Int(data[mid + 2]))
+    // 기준선: 면이 바탕과 갈려야 이 자가 '카드 면'을 잰다(바탕과 같으면 칸 전체가 면으로 세어진다).
+    let bg = (Int(data[py * bitmap.bytesPerRow]), Int(data[py * bitmap.bytesPerRow + 1]), Int(data[py * bitmap.bytesPerRow + 2]))
+    guard abs(face.0 - bg.0) + abs(face.1 - bg.1) + abs(face.2 - bg.2) > 6 else { return 0 }
     var hits = 0
     for x in 0..<bitmap.pixelsWide {
         let o = py * bitmap.bytesPerRow + x * bitmap.samplesPerPixel
-        if abs(Int(data[o]) - 0x28) <= 6 && abs(Int(data[o + 1]) - 0x2A) <= 6 && abs(Int(data[o + 2]) - 0x33) <= 6 { hits += 1 }
+        if abs(Int(data[o]) - face.0) <= 3 && abs(Int(data[o + 1]) - face.1) <= 3 && abs(Int(data[o + 2]) - face.2) <= 3 { hits += 1 }
     }
     return hits
 }

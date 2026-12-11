@@ -29,9 +29,18 @@ enum MobileDemoGroups {
         return art.compactMapValues { MobileArtNames.url($0) }
     }
 
+    /// 〔새 디자인 2단계 · 그룹 화면〕 `-AingCheckDemoGroupCharacters YES` 일 때만 주말 스터디 이번 주 줄에 착용 캐릭터(무대 셋 · 얼굴 그림 캡처용).
+    /// 깃발이 없으면 빈 표 = 지금 데모 그대로(얼굴 = 이니셜 · 무대 = 나 하나).
+    static func groupCharacters(arguments: [String] = ProcessInfo.processInfo.arguments) -> [String: String] {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupCharacters"), arguments.indices.contains(index + 1),
+              arguments[index + 1].uppercased() == "YES" else { return [:] }
+        return ["d-dana": "squirrel", "d-minjun": "shiba", "d-harin": "jellyfish", "d-seoyeon": "ghost", "d-doyun": "robot"]
+    }
+
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         let photos = groupPhotos(arguments: arguments)
+        let characters = groupCharacters(arguments: arguments)
         let publicGroups = Self.publicGroups.map { row in
             var row = row
             row.photoURL = photos[row.id]
@@ -162,13 +171,13 @@ enum MobileDemoGroups {
                 ]],
                 people: [
                     (groupID: "g-weekend", weeksAgo: 0, rows: [
-                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20))),
-                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35))),
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20)), character: characters["d-dana"]),
+                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35)), character: characters["d-minjun"]),
                         GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), role: .owner, isMe: true,
                                                 status: .working(seconds: hm(0, 45))),
-                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting),
-                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus),
-                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting, character: characters["d-harin"]),
+                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus, character: characters["d-seoyeon"]),
+                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected, character: characters["d-doyun"]),
                     ]),
                     (groupID: "g-soma", weeksAgo: 0, rows: [
                         GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(31, 2), status: .working(seconds: hm(2, 5))),

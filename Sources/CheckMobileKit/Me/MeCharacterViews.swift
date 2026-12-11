@@ -778,6 +778,11 @@ struct MeCharacterArt: View {
     let id: String
     var size: CGFloat = 76
 
+    /// 이 빌드가 이 캐릭터를 그릴 수 있나(아래 몸체의 앞 두 갈래 — 아니면 물음표). 그룹 화면 무대는 그릴 수 없는 사람을 세우지 않는다.
+    static func canDraw(_ id: String) -> Bool {
+        AingCharacterArt.knownIDs.contains(id) || AingCharacterArt.remoteIDs.contains(id) || MeCharacterCards.image(id: id) != nil
+    }
+
     var body: some View {
         if AingCharacterArt.knownIDs.contains(id) || AingCharacterArt.remoteIDs.contains(id) {
             // 원격 그림 캐릭터(1.0.25 A13 눈사람)는 받은 그림 · 없으면 아잉 초상 — 물음표가 아니다.

@@ -346,6 +346,49 @@ package enum GroupsRules {
         return Int((Double(max(0, averageSeconds)) / Double(goalHours * 3600) * 100).rounded())
     }
 
+    // MARK: 〔새 디자인 2단계 · 그룹 화면〕 무대 · 순위 줄(C16) — 안드로이드 `GroupHomeRules` 와 같은 뜻
+
+    /// 무대에 설 사람: 근무 중(끊김 아님)인 줄을 순위 순으로 최대 셋. 근무를 숨긴 나는 서지 않는다.
+    /// (착용 캐릭터를 이 빌드가 그릴 수 없는 사람은 화면이 뺀다 — 물음표 그림 금지.)
+    package static func stage(_ rows: [GroupPersonRankRowState], showWork: Bool) -> [GroupPersonRankRowState] {
+        Array(rows.filter { row in
+            guard case .working = row.status else { return false }
+            return !row.isMe || showWork
+        }.prefix(stageMax))
+    }
+
+    package static let stageMax = 3
+
+    /// 무대 캐릭터 id — 표가 아는 착용 → 줄이 실어 온 착용. 이 빌드가 그릴 수 없으면(`canDraw`) 그 사람은 서지 않는다(물음표 그림 금지).
+    package static func stageCharacters(_ rows: [GroupPersonRankRowState], characters: AppUserCharacterDirectory,
+                                        canDraw: (String) -> Bool) -> [String] {
+        rows.compactMap { row in
+            guard let id = characters.characterID(for: row.id) ?? row.character, canDraw(id) else { return nil }
+            return id
+        }
+    }
+
+    /// 순위 줄 아래 상태 글과 뜻. 근무 중 = "근무 중 · 1시간 20분째"(1분 안 = "근무 중 · 방금 시작했어요") · 끊김 · 쉬는 중 · 집중.
+    package static func homeStatus(_ status: GroupPersonRankRowState.Status?) -> (text: String, kind: GroupHomeStatusKind)? {
+        switch status {
+        case .working(let seconds):
+            return (seconds >= 60 ? GroupsText.profileWorking(hoursMinutes(seconds)) : GroupsText.profileWorkingJustStarted, .working)
+        case .disconnected: return (GroupsText.statusDisconnected, .stale)
+        case .resting: return (GroupsText.statusResting, .resting)
+        case .focus: return (GroupsText.statusFocus, .resting)
+        case nil: return nil
+        }
+    }
+
+    /// 순위 줄 읽는 말 한 문장: "1위, 다나, 근무 중 · 1시간 20분째, 이번 주 26시간 5분". 근무를 숨긴 내 줄(rank nil) = "나, 이 그룹엔 근무를 안 보여요".
+    package static func homeRowSpoken(rank: Int?, row: GroupPersonRankRowState) -> String {
+        guard let rank else { return "\(GroupsText.meChip), \(GroupsText.myRowHidden)" }
+        var parts = ["\(rank)위", row.isMe ? "\(row.name), \(GroupsText.meChip)" : row.name]
+        if let status = homeStatus(row.status) { parts.append(status.text) }
+        parts.append("\(GroupsText.thisWeek) \(hoursMinutes(row.seconds))")
+        return parts.joined(separator: ", ")
+    }
+
     /// 순위 머리 오른쪽 "● 3명 근무 중" — 지금 근무 중인 줄 수.
     package static func workingCount(_ rows: [GroupPersonRankRowState]) -> Int {
         rows.filter { if case .working = $0.status { return true } else { return false } }.count
@@ -545,4 +588,25 @@ extension GroupsRules {
     package static func mentionExcluded(hidden: Set<String>, blocked: [BlockedUser]) -> Set<String> {
         Set((Array(hidden) + blocked.map(\.userID)).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
     }
+}
+
+/// 〔새 디자인 2단계 · 그룹 화면〕 순위 줄 상태의 뜻(색 · 점) — 근무 중 = 초록 점 · 끊김 = 대기색 점 · 쉬는 중 = 회색 글.
+package enum GroupHomeStatusKind: Equatable, Sendable {
+    case working
+    case stale
+    case resting
+}
+
+/// 〔새 디자인 2단계 · 그룹 화면〕 자리 값(시안 a-group — 안드로이드 `GroupHomeLayout` 과 같은 값).
+package enum GroupHomeLayout {
+    /// 무대가 있을 때 카드 위 여백(css:165 `.hero.grpx{margin-top:44px}`).
+    package static let stageTop: CGFloat = 44
+    /// 무대 캐릭터 칸 · 카드 위로 보이는 높이(판 테가 입 바로 아래 — css:166-169).
+    package static let stageArt: CGFloat = 72
+    package static let stageVisible: CGFloat = 38
+    /// 무대 캐릭터 사이(오른쪽 끝에서 4 · 56 · 108).
+    package static let stageStep: CGFloat = 52
+    package static let stageEnd: CGFloat = 4
+    /// 머리 가운데 이름이 나타나는 스크롤 거리(카드 이름 줄을 지나면).
+    package static let titleAfterScroll: CGFloat = 120
 }

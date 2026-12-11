@@ -98,17 +98,27 @@ package enum GroupsText {
     package static let noGoal = "그룹 목표가 아직 없어요"
     package static func percent(_ value: Int) -> String { "\(value)%" }
     package static let tileChat = "대화방"
-    package static let tileInvite = "초대 · 요청"
+    /// 〔새 디자인 2단계 · 그룹 화면〕 3열 단추 [초대 n](요청 수 배지 — 시안 한 낱말, 안드로이드 `GroupHomeText.invite`).
+    package static let tileInvite = "초대"
     package static let tileNotifyOn = "알림 켬"
     package static let tileNotifyOff = "알림 꺼짐"
     package static let notifyMutedToast = "이 그룹 알림을 껐어요 · 소식은 그대로 오고 소리·알림만 꺼져요"
     package static let notifyUnmutedToast = "이 그룹 알림을 다시 켰어요"
     package static let weekRankingTitle = "이번 주 순위"
     package static let myRowHidden = "이 그룹엔 근무를 안 보여요"
-    package static let homeFooter = [
-        "그룹은 근태 관리용이 아니에요 · 근무를 보이기 싫으면 위에서 끌 수 있어요",
-        "근무를 보이게 한 사람만 순위에 나와요",
-    ]
+    /// 〔새 디자인 2단계 · 그룹 화면〕 정보 판 아래 칸 제목(안드로이드 `GroupHomeText` 와 같은 글).
+    package static let groupAverageTitle = "이번 주 그룹 평균"
+    /// 평균을 모를 때(보인 사람 없음 · 받기 전).
+    package static let unknownAverage = "–"
+    /// "/ 목표 40시간" — 목표가 없으면 nil(줄 · % · 막대 없음).
+    package static func goalSuffix(hours: Int?) -> String? {
+        guard let hours, hours > 0 else { return nil }
+        return "/ 목표 \(hours)시간"
+    }
+    /// 정보 판 이름 아래 "6명 · 공개"(운영자 관리면 "79명 · 운영자 관리"). 역할은 화면이 왕관 + 강조색으로 덧붙인다.
+    package static func homeInfoLine(memberCount: Int, isPublic: Bool, adminManaged: Bool) -> String {
+        "\(memberCount)명 · \(adminManaged ? Self.adminManaged : (isPublic ? visibilityPublic : visibilityPrivate))"
+    }
     package static let homeLoadFailed = "그룹을 불러오지 못했어요"
     /// 〔1.0.24 · F07〕 대화방 첫 쪽을 못 받았다(예전엔 '아직 글이 없어요'가 떴다).
     package static let roomLoadFailed = "대화를 불러오지 못했어요"

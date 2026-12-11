@@ -66,7 +66,9 @@ struct GroupHomeView: View {
     @State private var wasLoaded = false
     /// 〔1.0.24 · F07〕 연 시각 — 그 뒤의 현황 받기 실패만 실패 줄로 보인다.
     @State private var openedAt: Date?
-    private let metrics = RankingsScaledMetrics()
+    /// 〔새 디자인 2단계〕 머리 가운데 그룹 이름은 정보 판 이름 줄을 지나 내린 뒤에만(안드로이드 120 과 같은 거리).
+    @State private var showsTitle = false
+    @Environment(\.appUserCharacters) private var characters
 
     var body: some View {
         let card = groups.cards[groupID]
@@ -79,7 +81,7 @@ struct GroupHomeView: View {
         }
         .onAppear { if openedAt == nil { openedAt = now() } }
         .background(MobileTheme.background.ignoresSafeArea())
-        .navigationTitle(card?.name ?? "")
+        .navigationTitle(showsTitle ? (card?.name ?? "") : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -128,68 +130,101 @@ struct GroupHomeView: View {
         .groupToast(groups)
     }
 
+    /// 〔새 디자인 2단계 · SCREENS §6 · 안드로이드 423a5c63〕 무대(근무 중 최대 셋이 판 뒤) + 정보 판(표지 52 · 이름 · '6명 · 공개 · 👑 그룹장'
+    /// / 이번 주 그룹 평균 · 목표 % · 막대) → 내 근무 보임 띠 → 3열 [대화방 n][초대 n][알림 켬/꺼짐] → '이번 주 순위' → 순위 줄(C16 — 누르면 프로필).
     @ViewBuilder
     private func content(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
         let rows = groups.personRows(groupID, weeksAgo: 0)
+        let showWork = home?.prefs.showWork ?? true
+        let stage = GroupsRules.stageCharacters(GroupsRules.stage(rows, showWork: showWork), characters: characters, canDraw: MeCharacterArt.canDraw)
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if let home { GroupShowWorkBand(isOn: home.prefs.showWork) { Task { await groups.setSwitch(groupID, .showWork, !home.prefs.showWork) } } }
-                infoCard(card, home)
-                tiles(card, home)
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionHeaderBar(GroupsText.weekRankingTitle, topPadding: 6) {
-                        let working = GroupsRules.workingCount(rows)
-                        if working > 0 {
-                            HStack(spacing: 5) {
-                                Circle().fill(MobileTheme.workingDot).frame(width: 7, height: 7)
-                                Text(GroupsText.workingCount(working)).font(.footnote).foregroundStyle(MobileTheme.label2)
-                            }
+            VStack(alignment: .leading, spacing: 0) {
+                ZStack(alignment: .topTrailing) {
+                    // 무대(C18): 근무 중인 사람의 착용 캐릭터가 판 뒤에 서서 위쪽만 보인다 — 왼쪽부터 순위 순(1위가 가장 왼쪽).
+                    // 그림은 꾸밈(말은 순위 줄이 한다).
+                    ForEach(Array(stage.enumerated()), id: \.offset) { index, character in
+                        MeCharacterArt(id: character, size: GroupHomeLayout.stageArt)
+                            .offset(x: -(GroupHomeLayout.stageEnd + GroupHomeLayout.stageStep * CGFloat(stage.count - 1 - index)),
+                                    y: -GroupHomeLayout.stageVisible)
+                            .accessibilityHidden(true)
+                    }
+                    infoCard(card, home)
+                }
+                .padding(.top, stage.isEmpty ? MobileTheme.space2 : GroupHomeLayout.stageTop)
+                if card.nameHidden { GroupNameHiddenNote().padding(.top, MobileTheme.space2) }
+                if let home {
+                    GroupShowWorkBand(isOn: home.prefs.showWork) { Task { await groups.setSwitch(groupID, .showWork, !home.prefs.showWork) } }
+                        .padding(.top, MobileTheme.space3)
+                }
+                // 칸이 좁으면(작은 폰) 기호를 빼고 글만 — 지금 탭 그룹 카드와 같은 규칙(안드로이드 칸 110 기준과 같은 뜻).
+                ViewThatFits(in: .horizontal) {
+                    buttons(card, home, showsIcons: true)
+                    buttons(card, home, showsIcons: false)
+                }
+                .padding(.top, MobileTheme.space3)
+                SectionHeaderBar(GroupsText.weekRankingTitle) {
+                    let working = GroupsRules.workingCount(rows)
+                    if working > 0 {
+                        HStack(spacing: 5) {
+                            Circle().fill(MobileTheme.workingDot).frame(width: 7, height: 7)
+                            Text(GroupsText.workingCount(working)).font(MobileTheme.type13).foregroundStyle(MobileTheme.label3Text)
                         }
                     }
-                    ranking(rows, showWork: home?.prefs.showWork ?? true)
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(GroupsText.homeFooter, id: \.self) { line in
-                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                ranking(rows, showWork: showWork)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
-            .padding(.vertical, 12)
+            .padding(.bottom, 24)
+        }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > GroupHomeLayout.titleAfterScroll
+        } action: { _, scrolled in
+            showsTitle = scrolled
         }
         .refreshable { groups.needs(.detail(groupID: groupID)) }
     }
 
+    /// 정보 판(C08 무대 판 · 안쪽 20, 위 18): 표지 52 · 이름 22/700(두 줄) · '6명 · 공개 · 👑 그룹장' / 구분선 / 이번 주 그룹 평균.
     private func infoCard(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
-        InsetGroup {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 14) {
-                    coverBadge(card)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(card.name).font(.title3.weight(.bold)).foregroundStyle(MobileTheme.label).lineLimit(2)
-                        HStack(spacing: 6) {
-                            GroupTagChip(text: card.adminManaged ? GroupsText.adminManaged
-                                                                 : (card.isPublic ? GroupsText.visibilityPublic : GroupsText.visibilityPrivate))
-                            GroupTagChip(text: GroupsRules.roleBadge(card.role) ?? GroupsText.roleMember, accent: card.role != .member)
-                        }
-                        if let home {
-                            Text(GroupsRules.infoLine(card, home)).font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                coverBadge(card)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.name).font(MobileTheme.type22).foregroundStyle(MobileTheme.label).lineLimit(2)
+                    infoLine(card)
                 }
-                if card.nameHidden {
-                    GroupNameHiddenNote()
-                }
-                Rectangle().fill(MobileTheme.separator).frame(height: 0.5)
-                goalRow(card, home)
+                Spacer(minLength: 0)
             }
-            .padding(MobileTheme.cardPadding)
+            Rectangle().fill(MobileTheme.separator).frame(height: 0.5).padding(.top, 14)
+            goalRow(card, home).padding(.top, 12)
         }
+        .padding(EdgeInsets(top: 18, leading: MobileTheme.stagePadding, bottom: MobileTheme.stagePadding, trailing: MobileTheme.stagePadding))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(MobileTheme.surface))
+        .aingEdge(shape)
     }
 
-    /// 큰 표지(56). 그룹장 · 부그룹장이고 바꿀 수 있으면(문 · 잠금 · 정지) 사진 고르기로 감싼다 — 읽히는 것은 단추 이름 "그룹 사진 바꾸기"뿐.
+    /// '6명 · 공개' + (그룹장 · 부그룹장이면) ' · 👑 그룹장'(왕관 14 + 강조색).
+    private func infoLine(_ card: GroupCardState) -> some View {
+        HStack(spacing: 0) {
+            Text(GroupsText.homeInfoLine(memberCount: card.memberCount, isPublic: card.isPublic, adminManaged: card.adminManaged))
+                .foregroundStyle(MobileTheme.label2)
+            if let role = GroupsRules.roleBadge(card.role) {
+                Text(" · ").foregroundStyle(MobileTheme.label2)
+                HStack(spacing: 3) {
+                    Image(systemName: "crown.fill").font(.system(size: 12, weight: .semibold)).frame(width: 14, height: 14)
+                    Text(role)
+                }
+                .foregroundStyle(MobileTheme.accent)
+            }
+        }
+        .font(MobileTheme.type13)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// 큰 표지(52 — 새 디자인 정보 판). 그룹장 · 부그룹장이고 바꿀 수 있으면(문 · 잠금 · 정지) 사진 고르기로 감싼다 — 읽히는 것은 단추 이름 "그룹 사진 바꾸기"뿐.
     /// 표지 자체는 옆에 이름 글자가 보여 늘 숨김(계약 §8-5-4).
     @ViewBuilder
     private func coverBadge(_ card: GroupCardState) -> some View {
@@ -197,81 +232,106 @@ struct GroupHomeView: View {
         let url = card.photoURL
         if groups.canChangeGroupPhoto(groupID) {
             PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                GroupBadgeIcon(name: name, url: url, size: 56).accessibilityHidden(true)
+                GroupBadgeIcon(name: name, url: url, size: 52).accessibilityHidden(true)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(GroupsText.photoChangeSpoken)
         } else {
-            GroupBadgeIcon(name: name, url: url, size: 56).accessibilityHidden(true)
+            GroupBadgeIcon(name: name, url: url, size: 52).accessibilityHidden(true)
         }
     }
 
+    /// 이번 주 그룹 평균 `type26` 500 고정폭 + '/ 목표 40시간' · 오른쪽 '43%' · 막대. 평균을 모르면 '–', 목표가 없으면 꼬리 · % · 막대 없음.
     private func goalRow(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
         let goal = home?.weeklyGoalHours
         let percent = GroupsRules.goalPercent(averageSeconds: card.averageSeconds, goalHours: goal)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text(goal.map { GroupsText.goalLine(hours: $0) } ?? GroupsText.noGoal)
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(MobileTheme.label)
-                if GroupsRules.canManage(card), home != nil {
-                    Button { showsGoal = true } label: { Image(systemName: "pencil").font(.footnote.weight(.semibold)) }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(MobileTheme.accent)
-                        .accessibilityLabel(GroupsText.goalSheetTitle)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .bottom, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(GroupsText.groupAverageTitle).font(MobileTheme.type13).foregroundStyle(MobileTheme.label2)
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
+                        Text(card.averageSeconds.map(GroupsRules.hoursMinutes) ?? GroupsText.unknownAverage)
+                            .scaledFont(size: 26, weight: .medium, relativeTo: .title)
+                            .monospacedDigit()
+                            .foregroundStyle(MobileTheme.label)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        if let suffix = GroupsText.goalSuffix(hours: goal) {
+                            Text(suffix).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        }
+                        if GroupsRules.canManage(card), home != nil {
+                            Button { showsGoal = true } label: { Image(systemName: "pencil").font(.footnote.weight(.semibold)) }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(MobileTheme.accent)
+                                .accessibilityLabel(GroupsText.goalSheetTitle)
+                        }
+                    }
                 }
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 if let percent {
-                    Text(GroupsText.percent(percent)).font(MobileTheme.number(.subheadline, weight: .bold)).foregroundStyle(MobileTheme.accent)
+                    Text(GroupsText.percent(percent)).font(MobileTheme.type13Strong.monospacedDigit()).foregroundStyle(MobileTheme.accent)
+                        .padding(.bottom, 4)
                 }
             }
-            if let average = card.averageSeconds {
-                Text(GroupsText.groupAverage(GroupsRules.hoursMinutes(average))).font(.footnote).foregroundStyle(MobileTheme.label2)
-            }
-            if let percent { ProgressBar(Double(percent) / 100, style: .accent, thin: true) }
+            if let percent { ProgressBar(Double(percent) / 100, style: .accent) }
         }
     }
 
-    private func tiles(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
+    /// 3열 보조 단추 md 44(C04 · 사이 8): [대화방 n] · [초대 n](요청 수 — 그룹장 · 부그룹장) · [알림 켬/꺼짐](누르면 바로 바뀜).
+    private func buttons(_ card: GroupCardState, _ home: GroupHomeState?, showsIcons: Bool) -> some View {
         HStack(spacing: 8) {
-            GroupHomeTile(title: GroupsText.tileChat, systemImage: "bubble.left.and.bubble.right", count: card.chatUnread) {
+            GroupCardButton(title: GroupsText.tileChat, systemImage: showsIcons ? "bubble.left" : nil, count: card.chatUnread) {
                 router.push(GroupDestination.chat(groupID: groupID), on: router.selectedTab)
             }
             if GroupsRules.showsInvite(card, home) {
-                GroupHomeTile(title: GroupsText.tileInvite, systemImage: "person.badge.plus",
-                              count: GroupsRules.canManage(card) ? card.pendingRequests : 0) { showsInvite = true }
+                GroupCardButton(title: GroupsText.tileInvite, systemImage: showsIcons ? "person.badge.plus" : nil,
+                                count: GroupsRules.canManage(card) ? card.pendingRequests : 0) { showsInvite = true }
             }
             if let home {
                 let muted = home.prefs.notifyMuted
-                GroupHomeTile(title: muted ? GroupsText.tileNotifyOff : GroupsText.tileNotifyOn,
-                              systemImage: muted ? "bell.slash" : "bell", count: 0, dimmed: muted) {
+                GroupCardButton(title: muted ? GroupsText.tileNotifyOff : GroupsText.tileNotifyOn,
+                                systemImage: showsIcons ? (muted ? "bell.slash" : "bell") : nil, count: 0) {
                     Task { await groups.toggleNotify(groupID) }
                 }
             }
         }
     }
 
+    /// 이번 주 순위(C16 줄 · 묶음 목록). 아무도 안 보이면 카드 안 한 줄. 내 줄 위아래 구분선은 숨긴다(css:191).
     @ViewBuilder
     private func ranking(_ rows: [GroupPersonRankRowState], showWork: Bool) -> some View {
         if rows.isEmpty {
             InsetGroup {
-                Text(GroupsText.personEmptyThisWeek).font(.subheadline).foregroundStyle(MobileTheme.label2)
+                Text(GroupsText.personEmptyThisWeek).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(MobileTheme.cardPadding)
             }
         } else {
-            let top = rows.first(where: { showWork || !$0.isMe })?.seconds ?? 0
             InsetGroup {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 · 시간 대신 회색 한 줄(PR-02 ◇).
+                    let hidden = row.isMe && !showWork
+                    let rank: Int? = hidden ? nil : row.displayRank(index: index)
+                    let next = index + 1 < rows.count ? rows[index + 1] : nil
+                    let status = hidden ? nil : GroupsRules.homeStatus(row.status)
                     // 〔1.0.23〕 모든 줄이 프로필 입구다(내 줄 두 모양 → 내 프로필).
-                    Group {
-                        if row.isMe && !showWork {
-                            // 근무 보이기를 끈 나 — 서버는 내 줄을 늘 주지만 숫자 대신 회색 한 줄(PR-02 ◇).
-                            GroupRow(divider: index == rows.count - 1 ? .none : .inset(MobileTheme.cardPadding)) {
-                                PersonAvatar(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, size: 36, characterHint: row.character)
-                                Text("\(GroupsText.meChip) · \(GroupsText.myRowHidden)").font(.subheadline).foregroundStyle(MobileTheme.label2)
-                                Spacer(minLength: 0)
+                    AingRankRow(
+                        rank: rank, name: row.name, value: hidden ? nil : NowFormat.hoursMinutes(row.seconds),
+                        isMine: row.isMe, mineLabel: row.isMe ? GroupsText.meChip : nil,
+                        showsDivider: next.map { !row.isMe && !$0.isMe } ?? false,
+                        spoken: GroupsRules.homeRowSpoken(rank: rank, row: row)
+                    ) {
+                        PersonAvatar(name: row.name, colorSeed: row.id, status: Self.presence(status?.kind), url: row.avatarURL, userID: row.id,
+                                     size: AingRankRowMetrics.faceSize, characterHint: row.character)
+                    } status: {
+                        if hidden {
+                            AingRankStatus(GroupsText.myRowHidden, color: MobileTheme.label2)
+                        } else if let status {
+                            switch status.kind {
+                            case .working: AingRankStatus(status.text, color: MobileTheme.working, dot: true)
+                            case .stale: AingRankStatus(status.text, color: MobileTheme.pending, dot: true)
+                            case .resting: AingRankStatus(status.text, color: MobileTheme.label2)
                             }
-                        } else {
-                            GroupPersonRankRow(rank: row.displayRank(index: index), row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
                         }
                     }
                     .profileTap { person = profileKey(row) }
@@ -279,7 +339,17 @@ struct GroupHomeView: View {
             }
         }
     }
+
+    /// 얼굴 점: 근무 중 = 초록 · 끊김 = 대기색 · 나머지 없음.
+    private static func presence(_ kind: GroupHomeStatusKind?) -> PresenceStatus? {
+        switch kind {
+        case .working: return .working
+        case .stale: return .pending
+        case .resting, nil: return nil
+        }
+    }
 }
+
 
 extension GroupHomeView {
     /// 순위 줄 → 프로필 열쇠(연 그룹 = 이 그룹).
@@ -288,24 +358,36 @@ extension GroupHomeView {
     }
 }
 
-/// 그룹 화면 맨 위 띠 — 이 그룹에 내 근무가 보이는가 + [끄기]/[켜기](PR-02).
+/// 내 근무 보임 띠(정보 판 아래 한 줄 — '이 그룹에 내 근무가 보여요 [끄기]' / '…안 보여요 [켜기]', PR-02).
+/// `surface` + 테 · 반지름 18 · 최소 52 · 눈 기호 20(보임 = 근무 초록 · 숨김 = 회색) · 15/500 · 오른쪽 글 단추 15/600 `accent`(누르는 높이 44).
 private struct GroupShowWorkBand: View {
     let isOn: Bool
     let toggle: () -> Void
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         HStack(spacing: 10) {
-            Image(systemName: isOn ? "eye" : "eye.slash").font(.subheadline.weight(.semibold))
-                .foregroundStyle(isOn ? MobileTheme.accent : MobileTheme.label2)
+            Image(systemName: isOn ? "eye" : "eye.slash").font(.system(size: 17, weight: .medium))
+                .frame(width: 20, height: 20)
+                .foregroundStyle(isOn ? MobileTheme.working : MobileTheme.label2)
+                .accessibilityHidden(true)
             Text(isOn ? GroupsText.showWorkOnBand : GroupsText.showWorkOffBand)
-                .font(.subheadline).foregroundStyle(MobileTheme.label)
-            Spacer(minLength: 0)
-            Button(isOn ? GroupsText.turnOff : GroupsText.turnOn, action: toggle)
-                .buttonStyle(AingButtonStyle(.tinted, size: .sm))
+                .font(MobileTheme.type15).foregroundStyle(MobileTheme.label)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: toggle) {
+                Text(isOn ? GroupsText.turnOff : GroupsText.turnOn)
+                    .font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.accent)
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressedOpacityStyle())
         }
-        .padding(.horizontal, MobileTheme.cardPadding).padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-            .fill(isOn ? MobileTheme.accentTint : MobileTheme.fill))
+        .padding(.leading, 14).padding(.trailing, 4)
+        .frame(minHeight: 52)
+        .background(shape.fill(MobileTheme.surface))
+        .aingEdge(shape)
     }
 }
 
@@ -319,36 +401,6 @@ struct GroupTagChip: View {
             .foregroundStyle(accent ? MobileTheme.accent : MobileTheme.label2)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .overlay(Capsule().strokeBorder(accent ? MobileTheme.accentLine : MobileTheme.separator, lineWidth: 1))
-    }
-}
-
-/// 타일 셋 [대화방 3] [초대 · 요청 2] [알림 켬].
-private struct GroupHomeTile: View {
-    let title: String
-    let systemImage: String
-    let count: Int
-    var dimmed = false
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: systemImage).font(.title3)
-                HStack(spacing: 4) {
-                    Text(title).font(.footnote.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-                    if count > 0 {
-                        Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(MobileTheme.onBadge)
-                            .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
-                    }
-                }
-            }
-            .foregroundStyle(dimmed ? MobileTheme.label2 : MobileTheme.accent)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(count > 0 ? "\(title) \(count)" : title)
     }
 }
 

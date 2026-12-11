@@ -150,7 +150,8 @@ struct GroupNowCard: View {
 }
 
 /// 그룹 카드 보조 단추(새 디자인 C04 보조 md 44 — `surface` + 결 테 캡슐 · 글 `type15` `label` · 안쪽 10) + 개수 배지(C07 라벤더).
-private struct GroupCardButton: View {
+/// 지금 탭 그룹 카드와 그룹 화면 3열 단추가 같이 쓴다.
+struct GroupCardButton: View {
     let title: String
     /// nil = 기호 없이 글만(좁은 칸).
     let systemImage: String?

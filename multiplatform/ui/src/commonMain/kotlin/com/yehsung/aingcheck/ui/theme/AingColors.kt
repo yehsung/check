@@ -28,6 +28,12 @@ class AingColors private constructor(val isDark: Boolean) {
     /** 게임 그림 위 딱지의 강조 글 · 점(두 모드 같은 라벤더). */
     val accentOnGlass = c(AingPalette.accentOnGlass)
     val bubbleIn = c(AingPalette.bubbleIn)
+    /** 떠 있는 메뉴 · 떠오른 줄 면 · 그림자 · 둘레 테 · 길게 누르기 덮개 · 남의 막대(3단계). */
+    val menuSurface = c(AingPalette.menuSurface)
+    val menuShadow = c(AingPalette.menuShadow)
+    val menuRing = c(AingPalette.menuRing)
+    val scrim = c(AingPalette.scrim)
+    val barOther = c(AingPalette.barOther)
 
     // 글자
     val label = c(AingPalette.label)

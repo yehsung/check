@@ -1,0 +1,496 @@
+// 정본: .claude/mobile-design-1207/handoff/stage3-4-1211.md §1 · 시안 mock/s34-1211(shots a-r1 · a-r4 · a-r5 · a-r6 · 밝은 l-mist-a-r*) · s34.css
+//
+// 〔새 디자인 3단계 · 순위〕 폰 순위 탭(isPhone)의 조각 — 기간 줄 · 리그 줄(78) · 사람별 줄(C16 56) · 토큰 줄(64) · 게임 그림 칩 줄 · 어제 1등(68) ·
+// 맨 아래 상금 한 줄. Windows 플라이아웃은 RankingsScreen.kt 의 옛 조각 그대로(v1 동결). 글 · 판정은 RankingsText · RankingsScreenRules 그대로.
+package com.yehsung.aingcheck.ui.screens.rankings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.stores.rankings.RankingsText
+import com.yehsung.aingcheck.core.stores.rankings.isPastWeek
+import com.yehsung.aingcheck.core.wire.CenterLabel
+import com.yehsung.aingcheck.core.wire.SwiftDate
+import com.yehsung.aingcheck.core.wire.models.MiniGameBoardEntry
+import com.yehsung.aingcheck.core.wire.models.MiniGameWinner
+import com.yehsung.aingcheck.core.wire.models.TeamLeaderboardEntry
+import com.yehsung.aingcheck.core.wire.models.TokenBoardEntry
+import com.yehsung.aingcheck.ui.components.RubyIcon
+import com.yehsung.aingcheck.ui.components.kit.AingChip
+import com.yehsung.aingcheck.ui.components.kit.ChipTone
+import com.yehsung.aingcheck.ui.components.kit.RankRow as KitRankRow
+import com.yehsung.aingcheck.ui.components.kit.RankRowDefaults
+import com.yehsung.aingcheck.ui.components.kit.RankStatus
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
+import com.yehsung.aingcheck.ui.games.minigame.hub.GameThumb
+import com.yehsung.aingcheck.ui.icons.AingIcon
+import com.yehsung.aingcheck.ui.icons.AppIcon
+import com.yehsung.aingcheck.ui.screens.groups.GroupPhotoIcon
+import com.yehsung.aingcheck.ui.screens.settingscommon.CenterBadge
+import com.yehsung.aingcheck.ui.screens.settingscommon.InitialAvatar
+import com.yehsung.aingcheck.ui.screens.settingscommon.LocalScreenArt
+import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
+
+/** 폰 순위 탭 시험 꼬리표. */
+object PhoneRankingsTags {
+    const val PERIOD = "rankings-period"
+    const val CHAMPION = "rankings-champion"
+    const val PRIZE = "rankings-prize-line"
+    const val GAME_CHIPS = "rankings-game-chips"
+    fun gameChip(kind: MiniGameKind): String = "rankings-game-chip:${kind.rawValue}"
+    fun leagueRow(teamID: String): String = "rankings-league-row:$teamID"
+}
+
+internal object PhoneRankingsMetrics {
+    /** 리그 줄 글자 시작 = 좌 16 + 숫자 16 + 12 + 표지 44 + 12 — 구분선이 여기서 시작한다. */
+    val leagueDivider: Dp = 100.dp
+    val leagueCover: Dp = 44.dp
+}
+
+// ---------------------------------------------------------------- 기간 줄
+
+/** 판 위 기간 줄(§1-3): 위 18 · 아래 8 · 최소 30 · 왼쪽 글 13/500 `label2`(바깥 4 들임) · 오른쪽 기간 넘기기. */
+@Composable
+internal fun PhonePeriodLine(text: String, modifier: Modifier = Modifier, stepper: (@Composable () -> Unit)? = null) {
+    Row(
+        modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp).heightIn(min = 30.dp).padding(start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text, Modifier.weight(1f).testTag(PhoneRankingsTags.PERIOD), style = AingType.type13, color = AingTheme.colors.label2,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        stepper?.invoke()
+    }
+}
+
+/** 기간 넘기기(§1-3): 알약 30 · 바탕 `fill` · ‹ │ › 각 40 폭 · 기호 17 · 사이 금 1×14 · 갈 수 없으면 `label3`. */
+@Composable
+internal fun PhonePeriodStepper(canStepBack: Boolean, canStepForward: Boolean, backLabel: String, forwardLabel: String, previous: () -> Unit, next: () -> Unit) {
+    val c = AingTheme.colors
+    Row(Modifier.height(30.dp).clip(CircleShape).background(c.fill, CircleShape), verticalAlignment = Alignment.CenterVertically) {
+        PhoneStepperArrow(AppIcon.ChevronLeft, backLabel, canStepBack, previous)
+        Box(Modifier.width(1.dp).height(14.dp).background(c.separator))
+        PhoneStepperArrow(AppIcon.ChevronRight, forwardLabel, canStepForward, next)
+    }
+}
+
+@Composable
+private fun PhoneStepperArrow(icon: AppIcon, label: String, enabled: Boolean, action: () -> Unit) {
+    val c = AingTheme.colors
+    Box(
+        Modifier.width(40.dp).height(30.dp).clickable(enabled = enabled, role = Role.Button, onClick = action).semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) { AingIcon(icon, contentDescription = null, size = 17.dp, tint = if (enabled) c.label else c.label3) }
+}
+
+// ---------------------------------------------------------------- 공용
+
+/** 리그 줄 순위 숫자(§1-4): 폭 16 가운데 · 15/600 고정폭 · 1~3위 `accent` · 그 밖 `label2`. 메달 동그라미 없음. */
+@Composable
+internal fun PhoneRankNumber(rank: Int, modifier: Modifier = Modifier) {
+    val c = AingTheme.colors
+    Text(
+        rank.toString(), modifier.width(16.dp), style = AingType.type15.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
+        color = if (rank in 1..3) c.accent else c.label2, textAlign = TextAlign.Center, maxLines = 1,
+    )
+}
+
+/** 리그 막대(§1-4 ③): 높이 5 · 길 `fill` · 채움 한 색(그라데이션 없음) — 채움은 높이보다 짧아지지 않는다. */
+@Composable
+internal fun PhoneRankBar(fraction: Double, color: Color, modifier: Modifier = Modifier) {
+    val c = AingTheme.colors
+    val f = if (fraction.isNaN()) 0f else fraction.coerceIn(0.0, 1.0).toFloat()
+    Box(modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(c.fill)) {
+        if (f > 0f) Box(Modifier.fillMaxWidth(f).defaultMinSize(minWidth = 5.dp).height(5.dp).clip(CircleShape).background(color))
+    }
+}
+
+/** 점수 글을 숫자와 꼬리 단위로 가른다('968점' → '968' + '점'). 꼬리가 없으면 둘째는 빈 글. */
+internal fun scoreParts(text: String): Pair<String, String> {
+    val last = text.indexOfLast { it.isDigit() }
+    if (last < 0 || last == text.lastIndex) return text to ""
+    return text.substring(0, last + 1) to text.substring(last + 1)
+}
+
+/** 점수 값(17/500 고정폭 + 단위 13/500 `label2`). */
+@Composable
+internal fun PhoneScoreValue(text: String, modifier: Modifier = Modifier) {
+    val c = AingTheme.colors
+    val (number, unit) = scoreParts(text)
+    Text(
+        buildAnnotatedString {
+            append(number)
+            if (unit.isNotEmpty()) withStyle(SpanStyle(fontSize = 13.sp, color = c.label2)) { append(unit) }
+        },
+        modifier, style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1,
+    )
+}
+
+// ---------------------------------------------------------------- 근무 리그 줄(그룹)
+
+/**
+ * 리그 줄(§1-4): 최소 78 · 안쪽 위 13 좌우 16 아래 12 · [숫자][표지 44][본문 3줄] — ① 이름 16/500 + 꼬리표 ······ 값 17/500
+ * ② 'n명 · ● n명 근무 중 · 목표 40시간' 13/500 ③ 막대 5 + '63%' 12/600. 내 그룹 줄 바탕 `mineHighlight` · 막대 · % = `accent`, 남 = `barOther` · `label3Text`.
+ * 줄은 한 문장으로 읽힌다([RankingsText.leagueRowAccessibility]) — 신고는 화면 읽기의 사용자 동작([reportLabel]).
+ */
+@Composable
+internal fun PhoneLeagueRow(
+    rank: Int,
+    entry: TeamLeaderboardEntry,
+    isMyTeam: Boolean,
+    privateOurs: Boolean,
+    showsDivider: Boolean,
+    now: SwiftDate,
+    groupWording: Boolean,
+    groupPhoto: Boolean,
+    onReport: (() -> Unit)?,
+    reportLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val c = AingTheme.colors
+    val name = RankingsText.leagueName(entry)
+    Column(
+        modifier.fillMaxWidth().testTag(PhoneRankingsTags.leagueRow(entry.id))
+            .background(if (isMyTeam) c.mineHighlight else Color.Transparent)
+            .clearAndSetSemantics {
+                contentDescription = RankingsText.leagueRowAccessibility(rank, entry, isMyTeam, now, privateOurs, groupWording)
+                if (onReport != null) customActions = listOf(CustomAccessibilityAction(reportLabel) { onReport(); true })
+            },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 78.dp).padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            PhoneRankNumber(rank, Modifier.padding(top = 12.dp))
+            // 〔인계 §6〕 표지는 한 부품(GroupPhotoIcon — 사진 우선, 없으면 지금 글자 꼴). 문이 닫힌 legacy 는 지금처럼 글자 원.
+            if (groupPhoto) GroupPhotoIcon(entry.photoPath, name, PhoneRankingsMetrics.leagueCover)
+            else InitialAvatar(name, PhoneRankingsMetrics.leagueCover)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(name, Modifier.weight(1f, fill = false), style = AingType.type16, color = c.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // 〔판 10〕 group 은 센터 칩을 뺀다(RG-01) · legacy 는 판 9 처럼 센터 칩.
+                        if (!groupWording) CenterBadge(RankingsScreenRules.centerServerValue(entry.center))
+                        for (chip in RankingsScreenRules.leagueChips(isMyTeam, privateOurs)) {
+                            when (chip) {
+                                RankingsChip.MyTeam -> AingChip(RankingsText.myChip(groupWording), small = true, tone = ChipTone.Accent)
+                                RankingsChip.PrivateOurs -> AingChip(RankingsText.privateOursChip, small = true)
+                                else -> Unit
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(RankingsText.leagueValue(entry), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
+                    if (onReport != null) {
+                        Box(
+                            Modifier.size(32.dp).clickable(role = Role.Button, onClick = onReport)
+                                .semantics { contentDescription = reportLabel }.testTag(RankingsTags.REPORT_PREFIX + entry.id),
+                            contentAlignment = Alignment.Center,
+                        ) { AingIcon(AppIcon.Flag, contentDescription = null, size = 16.dp, tint = c.label3) }
+                    }
+                }
+                PhoneLeagueSubtitle(entry, now)
+                Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PhoneRankBar(entry.goal.progress, if (isMyTeam) c.accent else c.barOther, Modifier.weight(1f))
+                    Text(
+                        RankingsText.leaguePercentText(entry), Modifier.widthIn(min = 28.dp),
+                        style = AingType.type12.copy(fontFeatureSettings = "tnum"), color = if (isMyTeam) c.accent else c.label3Text,
+                        textAlign = TextAlign.End, maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (showsDivider) Box(Modifier.padding(start = PhoneRankingsMetrics.leagueDivider).fillMaxWidth().height(AingDimens.hairline).background(c.separator))
+    }
+}
+
+private const val WORKING_DOT = "working-dot"
+
+/** 둘째 줄: 'n명 · ● n명 근무 중 · 목표 40시간'(근무 중 = `working` 점 6 + 글). 지난 주는 '근무 중' 조각 없이 지금 글 그대로. 한 줄 말줄임. */
+@Composable
+private fun PhoneLeagueSubtitle(entry: TeamLeaderboardEntry, now: SwiftDate) {
+    val c = AingTheme.colors
+    val past = entry.isPastWeek(now)
+    val working = !past && entry.workingCount > 0
+    val text: AnnotatedString = if (past) AnnotatedString(RankingsText.leagueSubtitle(entry, now)) else buildAnnotatedString {
+        append(RankingsText.leagueMembers(entry))
+        append(" · ")
+        if (working) {
+            appendInlineContent(WORKING_DOT, "●")
+            withStyle(SpanStyle(color = c.working)) { append(RankingsText.leagueWorking(entry)) }
+        } else {
+            append(RankingsText.leagueWorking(entry))
+        }
+        append(" · ")
+        append(RankingsText.leagueGoal(entry))
+    }
+    val dot = mapOf(
+        WORKING_DOT to InlineTextContent(Placeholder(10.sp, 13.sp, PlaceholderVerticalAlign.TextCenter)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) { Box(Modifier.size(6.dp).background(c.workingDot, CircleShape)) }
+        },
+    )
+    Text(text, style = AingType.type13, color = c.label2, maxLines = 1, overflow = TextOverflow.Ellipsis, inlineContent = dot)
+}
+
+// ---------------------------------------------------------------- 사람별 · 토큰 · 미니게임 줄(C16 RankRow)
+
+/** 구분선: 마지막 줄 · 내 줄과 그 다음 줄 위아래는 숨김(css:191). */
+internal fun phoneDivider(index: Int, lastIndex: Int, isMine: (Int) -> Boolean): Dp? =
+    if (index == lastIndex || isMine(index) || isMine(index + 1)) null else RankRowDefaults.dividerInset
+
+/** 그룹을 고른 근무 판의 사람 줄(§1-6): 얼굴 40(사진 우선) · 이름 + '나' · 값 17/500. 막대 없음. */
+@Composable
+internal fun PhonePersonRow(
+    rank: Int, name: String, userID: String, avatarURL: String?, character: String?, seconds: Long, isMe: Boolean, me: RankingsMyFace?,
+    dividerInset: Dp?, onClick: (() -> Unit)?, onClickLabel: String?, tag: String?,
+) {
+    KitRankRow(
+        rank = rank, name = name,
+        description = RankingsText.peopleRowAccessibility(rank, name, seconds, isMe),
+        face = { RowFace(name, userID, avatarURL, RankRowDefaults.faceSize, me, characterHint = character) },
+        modifier = if (tag != null) Modifier.testTag(tag) else Modifier,
+        value = RankingsText.peopleValue(seconds),
+        isMine = isMe, mineLabel = if (isMe) RankingsText.meChip else null,
+        dividerInset = dividerInset, onClick = onClick, onClickLabel = onClickLabel,
+    )
+}
+
+/** AI 토큰 줄(§1-7): 64 · 얼굴 40 · 이름 + 지역/'비공개'/'나' · 둘째 줄 도구 글 · 오른쪽 값 17/500 / '오늘 +x' 12(늘었으면 `accent` 600, 아니면 `label3Text` 500). 막대 없음. */
+@Composable
+internal fun PhoneTokenRow(
+    rank: Int, entry: TokenBoardEntry, isMe: Boolean, me: RankingsMyFace?, chips: List<RankingsChip>, todayKey: String?, dividerInset: Dp?,
+) {
+    val c = AingTheme.colors
+    val tools = RankingsTokenCaption.toolUsageLabel(entry)
+    KitRankRow(
+        rank = rank, name = entry.name,
+        description = RankingsText.tokenRowAccessibility(rank, entry, isMe, RankingsChip.PrivateUsage in chips, todayKey),
+        face = { RowFace(entry.name, entry.userID, entry.avatarURL?.absoluteString, RankRowDefaults.faceSize, me) },
+        isMine = isMe, mineLabel = if (isMe) RankingsText.meChip else null,
+        nameExtras = {
+            CenterBadge(RankingsScreenRules.centerServerValue(entry.center))
+            if (RankingsChip.PrivateUsage in chips) AingChip(RankingsText.privateChip, small = true)
+        },
+        status = tools?.let { line -> { RankStatus(line, c.label2) } },
+        trailing = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(RankingsText.tokenTotalCompact(entry), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
+                if (todayKey != null) {
+                    val grew = entry.todayDelta(todayKey) > 0
+                    Text(
+                        RankingsText.tokenTodayCompact(entry, todayKey),
+                        style = AingType.type12.copy(fontWeight = if (grew) FontWeight.SemiBold else FontWeight.Medium, fontFeatureSettings = "tnum"),
+                        color = if (grew) c.accent else c.label3Text, maxLines = 1,
+                    )
+                }
+            }
+        },
+        minHeight = 64.dp, dividerInset = dividerInset,
+    )
+}
+
+/** 미니게임 순위 줄(§1-8): 56 · 얼굴 40 · 이름 + 지역/'나' · 값 '968점'(단위 13/500 `label2`) · [역대]는 값 앞 작은 날짜. */
+@Composable
+internal fun PhoneMiniGameRow(
+    rank: Int, entry: MiniGameBoardEntry, isMe: Boolean, me: RankingsMyFace?, kind: MiniGameKind, dividerInset: Dp?, dateCaption: String? = null,
+) {
+    val c = AingTheme.colors
+    KitRankRow(
+        rank = rank, name = entry.name,
+        description = RankingsText.miniGameRowAccessibility(rank, entry, isMe, kind, dateCaption),
+        face = { RowFace(entry.name, entry.userID, entry.avatarURL?.absoluteString, RankRowDefaults.faceSize, me) },
+        isMine = isMe, mineLabel = if (isMe) RankingsText.meChip else null,
+        nameExtras = { CenterBadge(RankingsScreenRules.centerServerValue(entry.center)) },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (dateCaption != null) Text(dateCaption, style = AingType.type11Semi, color = c.label3Text, maxLines = 1)
+                PhoneScoreValue(RankingsText.score(entry.bestScore, kind))
+            }
+        },
+        dividerInset = dividerInset,
+    )
+}
+
+// ---------------------------------------------------------------- 미니게임 머리
+
+/** 게임 고르기 그림 칩 줄(§1-8): 옆으로 넘김 · 좌우 끝까지(안쪽 16) · 칩 48 알약 · GameThumb 40 · 이름 14/500 `label2` · 고름 = 테 2 `accent` + `accentTint` + 이름 `label` 600. */
+@Composable
+internal fun PhoneGameChips(selected: MiniGameKind, kinds: List<MiniGameKind>, modifier: Modifier = Modifier, select: (MiniGameKind) -> Unit) {
+    val side = AingDimens.sideMargin
+    Row(
+        modifier
+            // 부모의 좌우 16 을 넘어 화면 끝까지 — 줄 안쪽에 같은 16 을 둔다.
+            .layout { measurable, constraints ->
+                val extra = (side * 2).roundToPx()
+                val placeable = measurable.measure(constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra))
+                layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
+            }
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = side)
+            .testTag(PhoneRankingsTags.GAME_CHIPS),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (kind in kinds) PhoneGameChip(kind, kind == selected) { select(kind) }
+    }
+}
+
+@Composable
+private fun PhoneGameChip(kind: MiniGameKind, isSelected: Boolean, tap: () -> Unit) {
+    val c = AingTheme.colors
+    val shape = CircleShape
+    val frame = if (isSelected) Modifier.background(c.accentTint, shape).border(2.dp, c.accent, shape) else Modifier.background(c.surface, shape).glassEdge(shape)
+    Row(
+        Modifier.height(48.dp).clip(shape).then(frame)
+            .clickable(role = Role.Tab, onClick = tap)
+            .testTag(PhoneRankingsTags.gameChip(kind))
+            .clearAndSetSemantics {
+                contentDescription = kind.title
+                selected = isSelected
+                role = Role.Tab
+                onClick { tap(); true }
+            }
+            .padding(start = 4.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        GameThumb(kind.rawValue, 40.dp)
+        Text(
+            kind.title, style = AingType.type15.copy(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium),
+            color = if (isSelected) c.label else c.label2, maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 어제 1등(§1-8 ChampionRow 68 · 면 카드): 얼굴 40 + 얼굴 오른쪽 위 왕관 원 22(`accentFill` · 기호 14 `onAccentFill`) · '어제 1등' 12/500 `label2` /
+ * 이름 15/600 + 지역 · 오른쪽 점수 + '루비 20 받음' 칩 26(`accentTint` · `accent` 12/600). 한 문장으로 읽힌다.
+ */
+@Composable
+internal fun PhoneChampionRow(winner: MiniGameWinner, title: String, kind: MiniGameKind, modifier: Modifier = Modifier) {
+    val c = AingTheme.colors
+    val award = RankingsScreenRules.championAward(winner.awarded)
+    val description = buildList {
+        add(title)
+        add(winner.name)
+        CenterLabel.display(RankingsScreenRules.centerServerValue(winner.center))?.let { add(it) }
+        add(RankingsText.score(winner.score, kind))
+        if (award != null) add("루비 ${award}개 받음")
+    }.joinToString(", ")
+    val shape = androidx.compose.foundation.shape.RoundedCornerShape(AingDimens.radiusCard)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 68.dp).clip(shape).background(c.surface, shape).glassEdge(shape)
+            .testTag(PhoneRankingsTags.CHAMPION).clearAndSetSemantics { contentDescription = description }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(46.dp, 40.dp)) {
+            Box(Modifier.align(Alignment.CenterStart)) { RowFace(winner.name, winner.userID, winner.avatarURL?.absoluteString, 40.dp, null) }
+            Box(
+                // 시안 .champ .crown(left 40 · top 8): 얼굴 왼쪽에서 24 · 얼굴 위로 6 나온 자리.
+                Modifier.align(Alignment.TopEnd).offset(y = (-6).dp).size(22.dp).background(c.accentFill, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { AingIcon(AppIcon.CrownFill, contentDescription = null, size = 14.dp, tint = c.onAccentFill) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, style = AingType.type12Regular, color = c.label2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(winner.name, Modifier.weight(1f, fill = false), style = AingType.type15Strong, color = c.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CenterBadge(RankingsScreenRules.centerServerValue(winner.center))
+            }
+        }
+        PhoneScoreValue(RankingsText.score(winner.score, kind))
+        if (award != null) {
+            val gem = LocalScreenArt.current.ruby(14f)
+            Row(
+                Modifier.height(26.dp).background(c.accentTint, CircleShape).padding(start = 7.dp, end = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                RubyIcon(gem, 14.dp)
+                Text("$award $AWARDED", style = AingType.type12, color = c.accent, maxLines = 1)
+            }
+        }
+    }
+}
+
+private const val AWARDED = "받음"
+
+/** 맨 아래 한 줄(§1-8 · 위 12): 트로피 15 `accent` + '자정에 1·2·3등 [루비] 20·10·5 · n명 참여' 13/500 `label2`(금액 600 `label`). 소리는 한 문장. */
+@Composable
+internal fun PhonePrizeLine(players: String?, modifier: Modifier = Modifier, spokenExtra: String? = null) {
+    val c = AingTheme.colors
+    val gem = LocalScreenArt.current.ruby(14f)
+    // 소리는 줄여 쓰지 않는다 — 상금 문장 + (있으면) 정족수 문장 '오늘 n명 참여 · 3명부터 지급'.
+    val spoken = listOfNotNull(RankingsText.prizeCaption, spokenExtra ?: players).joinToString(", ")
+    Row(
+        modifier.padding(horizontal = 4.dp).testTag(PhoneRankingsTags.PRIZE).clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        AingIcon(AppIcon.TrophyFill, contentDescription = null, size = 15.dp, tint = c.accent)
+        Text(RankingsText.prizeShortLead, style = AingType.type13, color = c.label2, maxLines = 1)
+        RubyIcon(gem, 14.dp)
+        Text(
+            buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = c.label)) { append(RankingsText.prizeAmounts) }
+                if (players != null) append(" · $players")
+            },
+            style = AingType.type13.copy(fontFeatureSettings = "tnum"), color = c.label2, maxLines = 1,
+        )
+    }
+}

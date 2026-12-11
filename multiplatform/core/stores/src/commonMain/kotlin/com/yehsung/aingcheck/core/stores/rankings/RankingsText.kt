@@ -331,6 +331,40 @@ object RankingsText {
     // ---------------------------------------------------------------- 미니게임
 
     const val miniGameRankTitle = "오늘 순위"
+
+    // ---------------------------------------------------------------- 〔새 디자인 3단계 · 인계 stage3-4-1211 §1〕 폰 순위 탭(두 폰 같은 글)
+
+    /** 판 고르기 세 칸. 근무 판 이름은 '근무' 하나(옛 '팀 리그' · '그룹 리그' 대신). */
+    fun boardTitle(board: RankingsBoard): String = when (board) {
+        RankingsBoard.league -> "근무"
+        RankingsBoard.tokens -> "AI 토큰"
+        RankingsBoard.minigame -> "미니게임"
+    }
+
+    /** 기간 줄(판 위 13/500): 근무 전체 '이번 주 · 1인당 평균'. 지난 주는 '11월 30일 주 · 1인당 평균'. */
+    fun leaguePeriod(weekKey: String, now: SwiftDate): String = "${leagueWeekName(weekKey, now)} · $leagueAverageHint"
+
+    /** 그룹을 고른 근무 판: '이번 주 · 6명'(그룹 인원 — 모르면 주만). */
+    fun peoplePeriod(weekKey: String, now: SwiftDate, members: Long?): String {
+        val week = leagueWeekName(weekKey, now)
+        return if (members != null && members > 0) "$week · ${members}명" else week
+    }
+
+    /** AI 토큰: '12월 · 이번 달' · 지난달은 '11월'. */
+    fun tokenPeriod(month: String, now: SwiftDate, isCurrent: Boolean): String {
+        val name = TokenBoardMonthNavigator.displayTitle(month, now.timeIntervalSince1970)
+        if (name.isBlank()) return "이번 달"
+        return if (isCurrent) "$name · 이번 달" else name
+    }
+
+    /** 미니게임 맨 아래 한 줄의 앞(상금 글의 짧은 꼴 — 루비 그림 · 금액은 화면이 잇는다). */
+    const val prizeShortLead = "자정에 1·2·3등"
+
+    /** 금액 '20·10·5'. */
+    val prizeAmounts: String get() = rubyPrizes.joinToString("·")
+
+    /** 참여 인원 꼬리('6명 참여') — 인원을 모르면 null. */
+    fun prizePlayers(knowsPlayerCount: Boolean, players: Int): String? = if (knowsPlayerCount) "${players}명 참여" else null
     const val miniGameEmpty = "아직 기록이 없어요 — 첫 기록의 주인공이 되세요"
     const val miniGameFailed = "순위를 불러오지 못했어요"
     const val yesterdayChampion = "어제 1등"

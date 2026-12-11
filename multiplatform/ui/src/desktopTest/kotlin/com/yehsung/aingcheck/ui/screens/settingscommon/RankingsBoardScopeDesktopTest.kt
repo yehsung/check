@@ -4,6 +4,7 @@ package com.yehsung.aingcheck.ui.screens.settingscommon
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,15 +29,17 @@ class RankingsBoardScopeDesktopTest {
         val store = ScreenScenes.rankings(RankingsBoard.minigame, allTime = true)
         setContent { AingTheme(dark = false) { RankingsScene(store, face, Modifier, isPhone = true) } }
         waitForIdle()
-        onNodeWithText(MiniGameBoardScope.allTime.boardTitle).assertExists()
-        onNodeWithText("역대 · 마감 없이 이어져요").assertExists()
+        // 〔새 디자인 3단계 §1-1 · §1-8〕 폰은 머리 한 줄('순위')뿐 — 판 부제('역대 · 마감 없이 이어져요')와 판 제목('역대 순위')은 없고, 작은 세그먼트 [오늘│역대]가 고른 표를 말한다.
+        onNodeWithTag(GamesBoardScopeTags.segment(MiniGameBoardScope.allTime)).assertIsSelected()
+        onNodeWithText("역대 · 마감 없이 이어져요").assertDoesNotExist()
         onNodeWithText(GamesMiniGameText.allTimeRuleCaption).assertExists()
         onNodeWithText(GamesMiniGameText.allTimeDayCaption).assertExists()
         onNodeWithText(RankingsText.yesterdayChampion, useUnmergedTree = true).assertDoesNotExist()
         onNodeWithTag(GamesBoardScopeTags.segment(MiniGameBoardScope.today)).performClick()
         waitForIdle()
         assertEquals(MiniGameBoardScope.today, store.miniGameScope, "전환이 스토어에 안 닿았다")
-        onNodeWithText(MiniGameBoardScope.today.boardTitle).assertExists()
+        onNodeWithTag(GamesBoardScopeTags.segment(MiniGameBoardScope.today)).assertIsSelected()
+        onNodeWithTag(com.yehsung.aingcheck.ui.screens.rankings.PhoneRankingsTags.PRIZE).assertExists()
         onNodeWithText(GamesMiniGameText.allTimeRuleCaption).assertDoesNotExist()
     }
 

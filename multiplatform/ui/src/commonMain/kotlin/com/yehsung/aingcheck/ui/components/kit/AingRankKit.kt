@@ -62,6 +62,12 @@ fun RankRow(
     dividerInset: Dp? = RankRowDefaults.dividerInset,
     onClick: (() -> Unit)? = null,
     onClickLabel: String? = null,
+    /** 〔3단계 · 순위 탭〕 줄 높이(토큰 줄 64 · 리그는 따로). */
+    minHeight: Dp = RankRowDefaults.minHeight,
+    /** 이름 뒤 꼬리표(지역 · '비공개' 등 — '나' 딱지 [mineLabel] 앞). */
+    nameExtras: (@Composable () -> Unit)? = null,
+    /** 오른쪽 값 자리를 통째로(토큰 줄의 값 + '오늘 +x' 두 줄 · 미니게임 '968점'). 있으면 [value] 대신. */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val c = AingTheme.colors
     val tap = onClick
@@ -74,7 +80,7 @@ fun RankRow(
             }
         },
         dividerInset = dividerInset,
-        minHeight = RankRowDefaults.minHeight,
+        minHeight = minHeight,
         padding = PaddingValues(horizontal = AingDimens.cardPadding, vertical = 8.dp),
         highlighted = isMine,
         onClick = tap,
@@ -95,11 +101,12 @@ fun RankRow(
                     name, Modifier.weight(1f, fill = false), style = AingType.type16.copy(fontWeight = FontWeight.Medium), color = c.label,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
+                nameExtras?.invoke()
                 if (mineLabel != null) AingChip(mineLabel, small = true, tone = ChipTone.Accent)
             }
             status?.invoke()
         }
-        if (value != null) {
+        if (trailing != null) trailing() else if (value != null) {
             Text(value, style = AingType.type17.copy(fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum"), color = c.label, maxLines = 1)
         }
     }

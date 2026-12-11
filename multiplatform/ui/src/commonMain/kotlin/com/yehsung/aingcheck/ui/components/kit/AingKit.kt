@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.yehsung.aingcheck.core.stores.messages.MobileLoadText
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
@@ -828,19 +829,23 @@ fun <T> SegmentedPicker(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     optionModifier: (T) -> Modifier = { Modifier },
+    /** 〔3단계 · 인계 stage3-4-1211 §1-2〕 큰 꼴: 높이 40 · 안쪽 3 · 칸 사이 2 · 글 14(고름 600 accent / 안 고름 500 label2). 순위 판 고르기. */
+    large: Boolean = false,
 ) {
     val c = AingTheme.colors
     val pill = CircleShape
+    val textStyle = if (large) AingType.type15.copy(fontSize = 14.sp, lineHeight = 18.sp) else AingType.type13
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 36.dp)
+            .heightIn(min = if (large) 40.dp else 36.dp)
             .clip(pill)
             .background(c.surface, pill)
             .border(AingDimens.hairline, c.stroke, pill)
-            .padding(2.dp)
+            .padding(if (large) 3.dp else 2.dp)
             .alpha(if (enabled) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (large) 2.dp else 0.dp),
     ) {
         for ((value, title) in options) {
             val selected = value == selection
@@ -848,7 +853,7 @@ fun <T> SegmentedPicker(
             Box(
                 optionModifier(value)
                     .weight(1f)
-                    .heightIn(min = 32.dp)
+                    .heightIn(min = if (large) 34.dp else 32.dp)
                     .clip(pill)
                     .then(
                         if (selected) Modifier.background(c.tabPill, pill)
@@ -863,7 +868,7 @@ fun <T> SegmentedPicker(
             ) {
                 Text(
                     title,
-                    style = if (selected) AingType.type13Strong else AingType.type13.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
+                    style = textStyle.copy(fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Medium),
                     color = if (selected) c.accent else c.label2,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -22,6 +22,8 @@ class AingPaletteSwiftContractTest {
         "fill" to AingPalette.fill, "fill2" to AingPalette.fill2, "separator" to AingPalette.separator,
         "glass" to AingPalette.glass, "stroke" to AingPalette.stroke, "highlight" to AingPalette.highlight,
         "glassChip" to AingPalette.glassChip, "accentOnGlass" to AingPalette.accentOnGlass, "bubbleIn" to AingPalette.bubbleIn,
+        "menuSurface" to AingPalette.menuSurface, "menuShadow" to AingPalette.menuShadow, "menuRing" to AingPalette.menuRing,
+        "scrim" to AingPalette.scrim, "barOther" to AingPalette.barOther,
         "label" to AingPalette.label, "label2" to AingPalette.label2, "label3" to AingPalette.label3, "label3Text" to AingPalette.label3Text,
         "accent" to AingPalette.accent, "accentFill" to AingPalette.accentFill, "accentTint" to AingPalette.accentTint,
         "accentLine" to AingPalette.accentLine, "onAccentFill" to AingPalette.onAccentFill, "tabSelected" to AingPalette.tabSelected,

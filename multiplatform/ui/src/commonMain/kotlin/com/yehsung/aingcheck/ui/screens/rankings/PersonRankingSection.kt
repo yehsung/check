@@ -104,6 +104,8 @@ internal fun PersonRankingSection(
     scope: CoroutineScope,
     person: RankingsPersonDeps? = null,
     groupPhotos: Boolean = false,
+    /** 〔새 디자인 3단계 §1-6〕 폰 순위 탭: 머리 대신 기간 줄('이번 주 · n명' + 넘기기) · 긴 설명 없음 · 줄은 키트 C16(56 · 얼굴 40). */
+    phone: Boolean = false,
 ) {
     val colors = AingTheme.colors
     val people = store.people
@@ -118,18 +120,29 @@ internal fun PersonRankingSection(
         val headerIcon: (@Composable () -> Unit)? = if (groupPhotos && group != null) {
             { GroupPhotoIcon(group.photoPath, group.name?.takeIf { it.isNotEmpty() } ?: RankingsText.scopeGroup, 18.dp) }
         } else null
-        SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now), leading = headerIcon) {
-            if (team != null) {
-                PeriodStepper(
-                    people.canStepBack, people.canStepForward, RankingsText.previousWeek, RankingsText.nextWeek,
-                    previous = { store.stepPeopleWeek(-1) }, next = { store.stepPeopleWeek(1) },
-                )
+        if (phone) {
+            PhonePeriodLine(RankingsText.peoplePeriod(people.weekKey, people.now, group?.memberCount)) {
+                if (team != null) {
+                    PhonePeriodStepper(
+                        people.canStepBack, people.canStepForward, RankingsText.previousWeek, RankingsText.nextWeek,
+                        previous = { store.stepPeopleWeek(-1) }, next = { store.stepPeopleWeek(1) },
+                    )
+                }
             }
+        } else {
+            SectionHeader(RankingsText.peopleTitle(group?.name, people.weekKey, people.now), leading = headerIcon) {
+                if (team != null) {
+                    PeriodStepper(
+                        people.canStepBack, people.canStepForward, RankingsText.previousWeek, RankingsText.nextWeek,
+                        previous = { store.stepPeopleWeek(-1) }, next = { store.stepPeopleWeek(1) },
+                    )
+                }
+            }
+            Text(
+                RankingsText.peopleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
+                modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp),
+            )
         }
-        Text(
-            RankingsText.peopleNote, style = MaterialTheme.typography.bodySmall, color = colors.label2,
-            modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 8.dp),
-        )
         notice?.let { InlineNotice(it, NoticeKind.Info, Modifier.padding(bottom = 8.dp).testTag(PersonSheetTags.NOTICE)) }
         val rows = if (team != null && people.teamID == team) people.ordered else emptyList()
         if (rows.isEmpty()) {
@@ -157,10 +170,22 @@ internal fun PersonRankingSection(
                         }
                         else -> null
                     }
-                    PersonRow(
-                        people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens,
-                        opensProfile = profile != null && opens != null,
-                    )
+                    if (phone) {
+                        val name = personName(row)
+                        PhonePersonRow(
+                            people.displayRank(index, row), name, row.person.userId, row.person.avatarUrl, row.person.character, row.weekSeconds ?: 0,
+                            isMe, if (isMe) me else null,
+                            dividerInset = phoneDivider(index, rows.lastIndex) { i -> RankingsScreenRules.isMe(rows[i].person.userId, store.myUserID) },
+                            onClick = opens,
+                            onClickLabel = if (profile != null && opens != null) PersonProfileText.openHint else null,
+                            tag = if (opens != null) PersonSheetTags.row(row.person.userId) else null,
+                        )
+                    } else {
+                        PersonRow(
+                            people.displayRank(index, row), row, isMe, if (isMe) me else null, index == rows.lastIndex, opens,
+                            opensProfile = profile != null && opens != null,
+                        )
+                    }
                 }
             }
         }

@@ -550,6 +550,25 @@ private fun HubTileArt(entry: GamesHubEntry, size: Dp, modifier: Modifier = Modi
     }
 }
 
+/**
+ * 〔3단계 · 인계 stage3-4-1211 §1-8〕 게임 동그라미 그림(GameThumb): 그 게임 칸 그림(받은 그림 → 앱 안 예비 → 단색)을 원으로 자른다. 순위 탭 미니게임 칩 줄.
+ * 칸 그림과 같은 그림을 쓴다 — 그림을 바꾸면 이 동그라미도 함께 바뀐다. 말은 없다(옆 글자가 게임 이름을 말한다).
+ */
+@Composable
+fun GameThumb(entryID: String, size: Dp, modifier: Modifier = Modifier) {
+    val entry = GamesHubCatalog.entry(entryID)
+    if (entry == null) {
+        Box(modifier.size(size).clip(CircleShape).background(AingTheme.colors.fill))
+        return
+    }
+    val bundled = rememberHubArt(entry.artKey)
+    val received = LocalGamesHubArt.current?.get(entry.artKey)
+    Box(modifier.size(size).clip(CircleShape).background(Color(0xFF000000 or entry.backdrop))) {
+        val image = received ?: bundled
+        if (image != null) Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+}
+
 /** 〔B9〕 게임 고르기 · 무리 격자가 뜰 때 캐시를 올리고 실행에 한 번 서버 그림을 묻는다(저장소가 없으면 아무것도 안 한다). */
 @Composable
 private fun HubArtLoad() {

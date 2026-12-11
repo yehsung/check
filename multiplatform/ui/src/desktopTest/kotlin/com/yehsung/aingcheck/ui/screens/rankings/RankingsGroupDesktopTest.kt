@@ -175,10 +175,12 @@ class RankingsGroupDesktopTest {
         setContent { scene(group)() }
         onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertExists()
         onNodeWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.group.rawValue).assertExists()
-        onNodeWithTag(RankingsTags.LEAGUE_NOTE).assertExists()
+        // 〔새 디자인 3단계 §1-3〕 폰 순위 탭은 판 위 긴 설명('여러 그룹 근무는 …')을 뺐다 — 판 이름도 '근무' 하나.
+        onAllNodesWithTag(RankingsTags.LEAGUE_NOTE).assertCountEquals(0)
         onNodeWithText(RankingsText.privateOursChip, useUnmergedTree = true).assertExists()
-        // 〔WP-19〕 그룹 화면 문이 열렸다 — '그룹 리그' · '그룹별' · 내 줄 칩 '내 그룹'(DV-09), '팀' 낱말은 없다.
-        onNodeWithText("그룹 리그").assertExists()
+        // 〔WP-19〕 그룹 화면 문이 열렸다 — 스토어 머리는 '그룹별' · 내 줄 칩 '내 그룹'(DV-09), '팀' 낱말은 없다.
+        onNodeWithText("근무").assertExists()
+        onAllNodesWithText("그룹 리그").assertCountEquals(0)
         assertTrue(group.leagueTitle.startsWith("그룹별 "), group.leagueTitle)
         onAllNodesWithText("팀 리그").assertCountEquals(0)
         onAllNodesWithText(RankingsText.myTeamChip, useUnmergedTree = true).assertCountEquals(0)
@@ -202,10 +204,12 @@ class RankingsGroupDesktopTest {
     fun legacyLeagueHasNoGroupThings() = runComposeUiTest {
         val legacy = store(TestServerMode.legacy, { r -> if (r.rpcName == "team_league") RankingsLegacyScene.teamLeagueNotEnabled else null })
         setContent { scene(legacy)() }
-        // 〔WP-19〕 legacy 는 판 9 글자 그대로 — '팀 리그' · '팀별' · '우리 팀'(DV-09), '그룹' 낱말은 하나도 없다.
-        onNodeWithText("팀 리그").assertExists()
-        onNodeWithText(legacy.leagueTitle).assertExists()
+        // 〔WP-19〕 legacy 스토어 글은 판 9 그대로('팀별' · '우리 팀' — DV-09). 〔새 디자인 3단계〕 폰 판 이름은 '근무' 하나 · 기간 줄은 짧은 꼴이라
+        // 화면에 '팀 리그' · '그룹' 낱말이 하나도 없다.
+        onNodeWithText("근무").assertExists()
+        onNodeWithText(RankingsText.leaguePeriod(legacy.leagueWeekKey, legacy.leagueNow), useUnmergedTree = true).assertExists()
         assertTrue(legacy.leagueTitle.startsWith("팀별 "), legacy.leagueTitle)
+        onAllNodesWithText("팀 리그").assertCountEquals(0)
         onAllNodesWithText("그룹 리그").assertCountEquals(0)
         onAllNodesWithText("내 그룹").assertCountEquals(0)
         onAllNodesWithTag(RankingsTags.SCOPE_PREFIX + RankingsScope.all.rawValue).assertCountEquals(0)

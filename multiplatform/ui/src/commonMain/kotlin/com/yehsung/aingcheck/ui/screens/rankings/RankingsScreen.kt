@@ -163,6 +163,17 @@ fun RankingsScreen(
     // 질의(모드 · 범위 · 그룹)가 바뀌면 보이는 판을 다시 맞춘다(받는 판단은 스토어 한 곳 — 신선하면 아무것도 안 한다).
     val queryKey = listOf(gate.mode, gate.groupsOpen, gate.globalRankOpen, profile?.selectedGroupID, store.board, store.currentScope)
     LaunchedEffect(queryKey) { if (store.isTabVisible) store.refreshIfStale() }
+    // 〔새 디자인 3단계〕 폰 경로는 새 모양(PhoneRankingsScreen.kt) — Windows 플라이아웃(isPhone 꺼짐)은 아래 옛 몸 그대로(v1 동결).
+    if (isPhone) {
+        AingPullRefresh(pull, modifier) {
+            PhoneRankingsBody(
+                store, me, scope, onSelectBoard,
+                (if (pull != null) Modifier.fillMaxSize() else modifier).background(colors.background).then(scroll),
+                person, groupPhotos,
+            )
+        }
+        return
+    }
     AingPullRefresh(pull, modifier) { Column(
         (if (pull != null) Modifier.fillMaxSize() else modifier).background(colors.background).then(scroll).padding(horizontal = AingDimens.sideMargin).padding(bottom = AingDimens.space6),
     ) {
@@ -369,10 +380,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope, g
     val entries = page.entries
     val state = store.leagueState
     val isPast = store.isLeaguePastWeek
-    var reporting by remember { mutableStateOf<TeamLeaderboardEntry?>(null) }
-    // 〔판 13 · 그룹 사진〕 신고 시트 걸음("pick" · team_name · team_photo).
-    var reportStep by remember { mutableStateOf<String?>(null) }
-    var reportSending by remember { mutableStateOf(false) }
+    val report = rememberLeagueReport()
     Column {
         SectionHeader(store.leagueTitle) {
             if (store.showsLeagueWeekNavigation) {
@@ -408,11 +416,7 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope, g
                     val targets = store.reportTargets(entry, groupPhotos)
                     LeagueRow(
                         store.leagueDisplayRank(index, entry), entry, store.isMine(entry), store.isPrivateOurs(entry), index == entries.lastIndex, now,
-                        onReport = if (store.canReport(entry, groupPhotos)) ({
-                            store.dismissLeagueNotice()
-                            reportStep = groupReportFirstStep(targets)
-                            reporting = entry
-                        }) else null,
+                        onReport = if (store.canReport(entry, groupPhotos)) ({ report.open(store, entry, groupReportFirstStep(targets)) }) else null,
                         groupWording = groupWording,
                         reportLabel = groupReportFlagLabel(targets),
                         groupPhoto = groupPhotos && groupWording,
@@ -421,14 +425,38 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope, g
             }
         }
     }
-    val step = reportStep
-    val target = reporting
+    LeagueReportSheetHost(report, store, scope)
+}
+
+/** 리그 줄 그룹 신고 시트 상태(Windows 깃발 · 폰 길게 누르기가 함께 쓴다). 〔판 13 · 그룹 사진〕 걸음 = "pick" · team_name · team_photo. */
+@androidx.compose.runtime.Stable
+internal class LeagueReportState {
+    var target by mutableStateOf<TeamLeaderboardEntry?>(null)
+    var step by mutableStateOf<String?>(null)
+    var sending by mutableStateOf(false)
+
+    fun open(store: RankingsStore, entry: TeamLeaderboardEntry, firstStep: String?) {
+        store.dismissLeagueNotice()
+        step = firstStep
+        target = entry
+    }
+}
+
+@Composable
+internal fun rememberLeagueReport(): LeagueReportState = remember { LeagueReportState() }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun LeagueReportSheetHost(report: LeagueReportState, store: RankingsStore, scope: CoroutineScope) {
+    val colors = AingTheme.colors
+    val step = report.step
+    val target = report.target
     if (target != null && step != null) {
         // 〔다듬기 3〕 공개 찾기와 같은 그룹 신고 시트(이유 넷 · '기타' 직접 적기 200자) — 보냈으면 닫히고 결과는 위 한 줄.
         // 〔판 13〕 이름 · 사진 둘이면 '무엇을 신고할까요?' 고르기 먼저, 하나면 그 시트로 바로.
         ModalPresenceMark()
         ModalBottomSheet(
-            onDismissRequest = { if (!reportSending) reporting = null },
+            onDismissRequest = { if (!report.sending) report.target = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surface,
         ) {
@@ -437,19 +465,19 @@ private fun RankingsLeagueSection(store: RankingsStore, scope: CoroutineScope, g
                 teamID = target.id,
                 quoteName = RankingsText.leagueName(target),
                 photoPath = target.photoPath,
-                isSending = reportSending,
+                isSending = report.sending,
                 notice = store.leagueNotice?.takeIf { store.leagueNoticeIsError },
                 suspended = store.context.serverGate.isSuspended,
-                onStep = { reportStep = it },
+                onStep = { report.step = it },
                 onSubmit = { kind, reason, detail ->
-                    reportSending = true
+                    report.sending = true
                     scope.launch {
                         val sent = store.reportGroupName(target.id, reason, detail, kind)
-                        reportSending = false
-                        if (sent) reporting = null
+                        report.sending = false
+                        if (sent) report.target = null
                     }
                 },
-                onClose = { reporting = null },
+                onClose = { report.target = null },
             )
         }
     }

@@ -113,6 +113,15 @@ package enum MobileThemePalette {
     package static let accentOnGlass = Pair(both: RGB(hex: 0xC9B8FF))
     /// 받은 말풍선(어두운 = 2차 면 · 밝은 = 면).
     package static let bubbleIn = Pair(light: RGB(hex: 0xF8F6FC), dark: RGB(hex: 0x31333C))
+    /// 〔3단계 · 인계 stage3-4-1211 §4〕 떠 있는 메뉴 · 길게 눌러 떠오른 줄의 면.
+    package static let menuSurface = Pair(light: RGB(hex: 0xF8F6FC), dark: RGB(hex: 0x31333C))
+    /// 메뉴 그림자(0 12 34)와 둘레 테.
+    package static let menuShadow = Pair(light: RGB(r255: 36, g255: 31, b255: 48, alpha: 0.18), dark: RGB(hex: 0x000000, alpha: 0.5))
+    package static let menuRing = Pair(light: RGB(r255: 36, g255: 31, b255: 48, alpha: 0.08), dark: RGB(hex: 0xFFFFFF, alpha: 0.10))
+    /// 길게 누르기 덮개(+ 흐림 4).
+    package static let scrim = Pair(light: RGB(r255: 36, g255: 31, b255: 48, alpha: 0.30), dark: RGB(r255: 10, g255: 11, b255: 16, alpha: 0.52))
+    /// 순위 리그 줄 남의 그룹 막대(어두운 = label3 · 밝은 = 잉크 34%).
+    package static let barOther = Pair(light: RGB(r255: 36, g255: 31, b255: 48, alpha: 0.34), dark: RGB(hex: 0xFFFFFF, alpha: 0.46))
 
     // MARK: 글자
 

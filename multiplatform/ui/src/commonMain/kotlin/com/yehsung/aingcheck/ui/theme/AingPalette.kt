@@ -107,6 +107,15 @@ object AingPalette {
      *  밝은 accent(#6346C4)는 이 바탕 위에서 읽히지 않았다(아이폰 96f4042d · 인계 ios-to-android-1211 §1). */
     val accentOnGlass = AingPair.both(AingRgb.hex(0xC9B8FF))
     val bubbleIn = AingPair(AingRgb.hex(0xF8F6FC), AingRgb.hex(0x31333C))
+    /** 〔3단계 · 인계 stage3-4-1211 §4〕 떠 있는 메뉴 · 길게 눌러 떠오른 줄의 면(어두운 = 2차 면 · 밝은 = 면). */
+    val menuSurface = AingPair(AingRgb.hex(0xF8F6FC), AingRgb.hex(0x31333C))
+    /** 메뉴 그림자(0 12 34 — 어두운 검 50% · 밝은 잉크 18%)와 둘레 테(어두운 흰 10% · 밝은 잉크 8%). */
+    val menuShadow = AingPair(AingRgb.rgb255(36, 31, 48, 0.18), AingRgb.hex(0x000000, 0.5))
+    val menuRing = AingPair(AingRgb.rgb255(36, 31, 48, 0.08), AingRgb.hex(0xFFFFFF, 0.10))
+    /** 길게 누르기 덮개(+ 흐림 4). */
+    val scrim = AingPair(AingRgb.rgb255(36, 31, 48, 0.30), AingRgb.rgb255(10, 11, 16, 0.52))
+    /** 순위 리그 줄 남의 그룹 막대(어두운 = label3 · 밝은 = 잉크 34%). */
+    val barOther = AingPair(AingRgb.rgb255(36, 31, 48, 0.34), AingRgb.hex(0xFFFFFF, 0.46))
 
     // MARK: 글자 — '흰'은 #FFFFFF 에 알파(남색 면 · 꼬리표 위 4.5:1)
     val label = AingPair(AingRgb.hex(0x241F30), AingRgb.hex(0xF4F4F7))

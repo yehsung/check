@@ -380,7 +380,7 @@ package struct GroupOutgoingRequestState: Equatable, Identifiable, Sendable {
     package var createdAt: Date
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
-    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스 게임을 막아 둔 그룹이에요') — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
+    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스는 이 그룹 사람끼리 할 수 없어요' — GGL v2) — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
     package var gameBlocksLine: String?
 
     package init(id: String, groupID: String, name: String, createdAt: Date, photoURL: URL? = nil, gameBlocksLine: String? = nil) {
@@ -597,7 +597,7 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
     package var photoURL: URL?
     /// 〔1.0.24〕 운영자가 이름을 가린 공개 그룹(서버가 `name` 을 null 로 준다 — 계약 §8-5-3). 이 줄의 신고는 [그룹 사진]만.
     package var nameHidden: Bool
-    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스 게임을 막아 둔 그룹이에요') — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
+    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스는 이 그룹 사람끼리 할 수 없어요' — GGL v2) — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
     package var gameBlocksLine: String?
 
     package init(id: String, name: String, memberCount: Int, weeklyGoalHours: Int? = nil, isPublic: Bool = true,

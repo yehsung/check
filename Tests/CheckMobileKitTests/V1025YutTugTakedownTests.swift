@@ -39,11 +39,12 @@ struct V1025YutTugTakedownTests {
         // 가입 전 한 줄
         #expect(GamesTakedown.preJoinLine(["yut"]) == nil, "윷놀이만 막은 그룹에 줄이 선다")
         #expect(GamesTakedown.preJoinLine(["yut", "tug"]) == nil)
-        #expect(GamesTakedown.preJoinLine(["gomoku", "yut", "chess"]) == "오목·체스 게임을 막아 둔 그룹이에요")
-        #expect(GamesTakedown.preJoinLine(["all"]) == "모든 게임을 막아 둔 그룹이에요", "'모두 막기'까지 지웠다")
+        // 〔GGL v2 · 12-11〕 글은 "○○는 이 그룹 사람끼리 할 수 없어요"(코어 `GameBlockText.preJoinLine` — 세 기기 같은 글).
+        #expect(GamesTakedown.preJoinLine(["gomoku", "yut", "chess"]) == "오목·체스는 이 그룹 사람끼리 할 수 없어요")
+        #expect(GamesTakedown.preJoinLine(["all"]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요", "'모두 막기'까지 지웠다")
         #expect(GamesTakedown.preJoinLine(nil) == nil && GamesTakedown.preJoinLine([]) == nil)
         // 기준선: 코어 글자 함수는 그대로(맥이 같이 쓴다) — 아이폰이 부르는 자리에서만 거른다.
-        #expect(GameBlockText.preJoinLine(["yut"]) == "아잉 윷놀이 게임을 막아 둔 그룹이에요")
+        #expect(GameBlockText.preJoinLine(["yut"]) == "아잉 윷놀이는 이 그룹 사람끼리 할 수 없어요")
         // 읽기만 요약
         #expect(GameBlockText.settingsSummary(GamesTakedown.namedBlockKeys(["tug"])) == GameBlockText.settingsNone)
         #expect(GameBlockText.settingsSummary(GamesTakedown.namedBlockKeys(["tug", "gomoku"])) == "오목")

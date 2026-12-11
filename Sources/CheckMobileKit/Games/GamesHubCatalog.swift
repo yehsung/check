@@ -131,8 +131,6 @@ public enum GamesHubLayout {
 
 /// 칸 하나의 사실(기기 스토어가 채운다). 판단 함수(…EntryBlock · 받은 신청 수 · 전적 · 그룹 제한)는 그대로 부르고 값만 넘긴다.
 public struct GamesHubTileFacts: Equatable, Sendable {
-    /// 그룹장이 막은 게임(`blocked_games` 에 blockKey — 서버 스위치가 꺼져 있으면 늘 false).
-    public var blocked: Bool = false
     /// 다른 판 때문에 들어갈 수 없다(B8 — `{game}EntryBlock != nil`).
     public var busyElsewhere: Bool = false
     /// 진행 중 내 판이 이 칸이다(1:1 = 대결 중 · 여럿이 = 방에 있음).
@@ -154,10 +152,10 @@ public struct GamesHubTileFacts: Equatable, Sendable {
     public var isNew: Bool = false
 
     public init(
-        blocked: Bool = false, busyElsewhere: Bool = false, mine: Bool = false, myTurn: Bool = false, incoming: Int = 0, outgoing: Bool = false,
+        busyElsewhere: Bool = false, mine: Bool = false, myTurn: Bool = false, incoming: Int = 0, outgoing: Bool = false,
         todayRank: Int? = nil, todayScore: Int? = nil, wins: Int = 0, losses: Int = 0, draws: Int = 0, isNew: Bool = false
     ) {
-        self.blocked = blocked; self.busyElsewhere = busyElsewhere; self.mine = mine; self.myTurn = myTurn
+        self.busyElsewhere = busyElsewhere; self.mine = mine; self.myTurn = myTurn
         self.incoming = incoming; self.outgoing = outgoing; self.todayRank = todayRank; self.todayScore = todayScore
         self.wins = wins; self.losses = losses; self.draws = draws; self.isNew = isNew
     }
@@ -165,7 +163,6 @@ public struct GamesHubTileFacts: Equatable, Sendable {
 
 /// 칸 딱지(칸마다 하나만 — §3-1). '새 게임'(제안 7번)은 아직 정하지 않아 없다.
 public enum GamesHubBadge: Equatable, Sendable {
-    case locked
     case myTurn
     case inMatch
     case inRoom
@@ -181,7 +178,6 @@ public enum GamesHubBadge: Equatable, Sendable {
     /// 칸 위 짧은 글.
     public var short: String {
         switch self {
-        case .locked: GamesHubText.locked
         case .myTurn: GamesHubText.myTurn
         case .inMatch: GamesHubText.inMatch
         case .inRoom: GamesHubText.inRoom
@@ -195,10 +191,9 @@ public enum GamesHubBadge: Equatable, Sendable {
         }
     }
 
-    /// 읽는 말(보이스오버 · TalkBack). 잠김의 까닭(그룹 이름)은 기기 그룹 제한 글이 붙인다.
+    /// 읽는 말(보이스오버 · TalkBack).
     public var spoken: String {
         switch self {
-        case .locked: GamesHubText.locked
         case .myTurn: GamesHubText.myTurn
         case .inMatch: GamesHubText.inMatch
         case .inRoom: GamesHubText.inRoom
@@ -224,14 +219,13 @@ public enum GamesHubBadge: Equatable, Sendable {
 /// 칸 상태 = 딱지 하나 + 흐림 + 들어갈 수 있는가.
 public struct GamesHubTileState: Equatable, Sendable {
     public let badge: GamesHubBadge?
-    /// 그림 · 이름 불투명도 .45(잠김 · 다른 판으로 막힘).
+    /// 그림 · 이름 불투명도 .45(다른 판으로 막힘).
     public let dimmed: Bool
-    /// 누르면 들어가는가(잠김 · 막힘이면 토스트만).
+    /// 누르면 들어가는가(막힘이면 토스트만).
     public let opens: Bool
 
-    /// §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음.
+    /// §3-1 차례: 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음.
     public static func resolve(_ entry: GamesHubEntry, _ f: GamesHubTileFacts) -> GamesHubTileState {
-        if f.blocked { return GamesHubTileState(badge: .locked, dimmed: true, opens: false) }
         if f.busyElsewhere && !f.mine { return GamesHubTileState(badge: nil, dimmed: true, opens: false) }
         let badge: GamesHubBadge?
         if f.mine && f.myTurn {
@@ -274,7 +268,6 @@ public enum GamesHubText {
     public static let groupSolo = "혼자"
     public static let groupDuel = "1:1 대결"
     public static let groupMulti = "여럿이"
-    public static let locked = "잠김"
     public static let myTurn = "내 차례"
     public static let inMatch = "대결 중"
     public static let inRoom = "방에 있어요"

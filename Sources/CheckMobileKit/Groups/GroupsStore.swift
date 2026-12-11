@@ -1380,7 +1380,7 @@ extension GroupsStore {
 
     /// [막은 게임 저장]. 보내는 값은 §2 차례 · 겹침 하나 · 모르는 키 뺌 · `["all"]` · `[]` = 다 풀기. **같은 값이면 부르지 않는다.**
     /// 됨 = '막은 게임을 저장했어요' · `invalid` = '저장하지 못했어요' · 권한 · 망 실패 = 그룹 설정 다른 칸과 같은 글. 됐으면 `team_mine` 을 다시 읽는다
-    /// (쓰기 뒤 다시 읽기 — 내 그룹이 막은 게임이 내게도 걸리므로 게임 입구 자물쇠가 곧바로 맞는다).
+    /// (쓰기 뒤 다시 읽기 — 거절 글에 붙일 그룹 이름 · 막은 게임 값이 곧바로 맞는다).
     @discardableResult
     package func setGameBlocks(_ groupID: String, keys: [String]) async -> Bool {
         guard canEditGameBlocks(groupID), !gameBlocksSavingIDs.contains(groupID) else { return false }

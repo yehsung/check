@@ -23,13 +23,11 @@ package struct GamesLiveOpponent: Equatable, Sendable {
     }
 }
 
-/// 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(잠김 까닭 · 다른 판 두 줄).
+/// 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(다른 판 두 줄).
 package struct PhoneHubTile: Equatable, Sendable, Identifiable {
     package let entry: GamesHubEntry
     package let destination: GamesDestination
     package var facts: GamesHubTileFacts
-    /// 그룹이 막은 까닭 한 줄(`duelGroupLock` · `miniGameGroupLock` — 그룹 이름 포함).
-    package var lockReason: String? = nil
     /// 다른 판 때문에 막혔을 때 토스트 두 줄(`ChessPhoneText.entryBlockNotice`).
     package var busyNotice: String? = nil
     /// 〔B8〕 내 판이면 그 상대(띠 얼굴 · 이름 · 차례). 모르면 nil — 띠는 그 게임 그림 + '대결 중'.
@@ -38,7 +36,7 @@ package struct PhoneHubTile: Equatable, Sendable, Identifiable {
     package var id: String { entry.id }
     package var state: GamesHubTileState { GamesHubTileState.resolve(entry, facts) }
     /// 들어가지 못할 때 토스트 · 읽는 힌트.
-    package var refusal: String? { state.opens ? nil : (lockReason ?? busyNotice) }
+    package var refusal: String? { state.opens ? nil : busyNotice }
 
     /// 칸 딱지 글. 혼자 판 오늘 기록은 게임 점수 글자(`kind.scoreText` — 언덕 "1,985 m" · 탱크 "13번째 판 · 1:23.4")를 쓴다 —
     /// 공용 목록 글(`GamesHubText.todayShort`)은 'N점' 게임만 맞다. 'N점' 게임은 목록 글 그대로("1위 · 692" / "692점").
@@ -143,9 +141,8 @@ extension GamesStore {
     private func hubTile(_ e: GamesHubEntry) -> PhoneHubTile? {
         if let kind = MiniGameKind(rawValue: e.id) {
             guard kind.isPhoneSupported else { return nil }
-            let lock = miniGameGroupLock(kind)
-            let facts = GamesHubTileFacts(blocked: lock != nil, todayRank: miniGames.myRank(kind), todayScore: miniGames.myTodayBest(kind))
-            return PhoneHubTile(entry: e, destination: .miniGame(kind), facts: facts, lockReason: lock)
+            let facts = GamesHubTileFacts(todayRank: miniGames.myRank(kind), todayScore: miniGames.myTodayBest(kind))
+            return PhoneHubTile(entry: e, destination: .miniGame(kind), facts: facts)
         }
         switch e.id {
         case "gomoku":
@@ -194,15 +191,14 @@ extension GamesStore {
         _ e: GamesHubEntry, _ destination: GamesDestination, _ game: GamesBusyGame, block: GamesBusyGame?, mine: Bool, incoming: Int,
         outgoing: Bool = false, wins: Int? = nil, losses: Int? = nil, draws: Int? = nil
     ) -> PhoneHubTile {
-        let lock = duelGroupLock(game)
         // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례' — §3-1 3번). 여럿이는 부르지 않는다.
         let rival = mine && e.group != .multi ? hubLiveOpponent(e.id) : nil
         let facts = GamesHubTileFacts(
-            blocked: lock != nil, busyElsewhere: block != nil, mine: mine, myTurn: rival?.myTurn ?? false, incoming: incoming, outgoing: outgoing,
+            busyElsewhere: block != nil, mine: mine, myTurn: rival?.myTurn ?? false, incoming: incoming, outgoing: outgoing,
             wins: wins ?? 0, losses: losses ?? 0, draws: draws ?? 0
         )
         return PhoneHubTile(
-            entry: e, destination: destination, facts: facts, lockReason: lock,
+            entry: e, destination: destination, facts: facts,
             busyNotice: ChessPhoneText.entryBlockNotice(playing: block?.text, blocked: game.text), opponent: rival
         )
     }

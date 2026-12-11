@@ -746,7 +746,7 @@ struct GamesHillDuelInviteCard<Avatar: View>: View {
     let avatar: Avatar
     let onAccept: () -> Void
     let onDecline: () -> Void
-    /// 〔GGL §4-3〕 수락이 `game_blocked`(내 그룹이 언덕을 막음)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
+    /// 〔GGL §4-3 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
     /// (`HillDuelStore.inviteBlockReason`). nil 이면 지금과 같다.
     var blockReason: String? = nil
 

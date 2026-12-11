@@ -13,9 +13,9 @@ import Testing
 private struct TPError: Error { let what: String }
 
 @MainActor
-private func tankController(checkpoint: Int = 1, best: Int = 0, blocked: Bool = false) -> GamesPlayController {
+private func tankController(checkpoint: Int = 1, best: Int = 0) -> GamesPlayController {
     let c = GamesPlayController(kind: .tank, seed: 42)
-    c.tankStart = { GamesTankStart(checkpoint: checkpoint, best: best, blocked: blocked) }
+    c.tankStart = { GamesTankStart(checkpoint: checkpoint, best: best) }
     return c
 }
 
@@ -61,10 +61,6 @@ struct V1024TankPhoneTests {
         let d = tankController(checkpoint: 11)
         d.tap(tankHit: .fromStart)
         #expect(d.isPlaying && d.tank.engine.stage == 1)
-
-        let blocked = tankController(checkpoint: 6, blocked: true)
-        blocked.tap()
-        #expect(!blocked.isPlaying)
     }
 
     @Test("카드 단추 표 — 열린 자리가 있으면 둘(왼 처음부터 · 오른 N번째 판부터), 없으면 한 칸 · 화면 점 → 논리 점")
@@ -369,7 +365,8 @@ struct V1024TankRenderTests {
         #expect(GamesTankControlLayout.stickDiameter >= 88 && GamesTankControlLayout.mineDiameter >= 44 && GamesTankControlLayout.height == 132)
     }
 
-    @Test("그룹이 막은 시작 카드 — 까닭 한 줄 · '지금은 할 수 없어요' 한 칸")
+    // 〔GGL v2 · 12-11〕 앱은 탱크를 그룹으로 막지 않아 이 카드를 세우지 않는다(늘 `blockReason: nil`) — 캔버스 부품의 막힘 모양만 남겨 잰다(맥 `MiniGameTank` 과 같다).
+    @Test("막힘 까닭이 있는 시작 카드(부품) — 까닭 한 줄 · '지금은 할 수 없어요' 한 칸")
     func blockedCard() throws {
         let reason = "그룹장이 막아 둔 게임이에요"
         let rep = try tpBitmap(GamesTankCanvas(screen: TankScreen(readyAt: 6), checkpoint: 6, blockReason: reason, sprites: .vector)

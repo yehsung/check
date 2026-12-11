@@ -130,13 +130,11 @@ struct GamesLobbyInviteRow<Face: View, Texts: View, Decline: View, Accept: View>
 }
 
 /// 연습 상대 한 줄(SCREENS §8 '연습 상대(로봇 아잉)'): 카드 하나 · 로봇 아잉 얼굴 40 · 제목 type15 600 · 설명 type13 label2 · ›.
-/// 못 하는 동안(판 · 신청 · 그룹 잠금)은 흐리고 › 없음 — 까닭 한 줄이 있으면 설명 자리에 자물쇠와 함께.
+/// 못 하는 동안(판 · 신청)은 흐리고 › 없음.
 struct GamesLobbyPracticeCard: View {
     let title: String
     let subtitle: String
     let enabled: Bool
-    /// 그룹이 막은 까닭(자물쇠 한 줄). nil 이면 설명을 그대로.
-    var lockReason: String? = nil
     /// 보이스오버 힌트(게임 문구 그대로).
     var hint: String? = nil
     let action: () -> Void
@@ -151,17 +149,10 @@ struct GamesLobbyPracticeCard: View {
                         Text(title)
                             .font(MobileTheme.type15Strong)
                             .foregroundStyle(enabled ? MobileTheme.label : MobileTheme.label2)
-                        if let lockReason {
-                            Label(lockReason, systemImage: "lock.fill")
-                                .font(MobileTheme.type13)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        } else {
-                            Text(subtitle)
-                                .font(MobileTheme.type13)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(subtitle)
+                            .font(MobileTheme.type13)
+                            .foregroundStyle(MobileTheme.label2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 8)
                     if enabled {

@@ -373,7 +373,7 @@ private struct GamesHubDuelBadge: View {
     }
 }
 
-/// 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 잠김은 자물쇠 · 여럿이 인원은 사람 기호(13).
+/// 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 여럿이 인원은 사람 기호(13). 〔GGL v2〕 그룹 잠김 딱지는 없앴다.
 private struct GamesHubBadgeChip: View {
     let badge: GamesHubBadge
     let text: String
@@ -402,7 +402,6 @@ private struct GamesHubBadgeChip: View {
 
     private var symbol: String? {
         switch badge {
-        case .locked: "lock.fill"
         case .players: "person.fill"
         default: nil
         }

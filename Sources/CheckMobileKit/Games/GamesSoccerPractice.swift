@@ -47,8 +47,7 @@ package final class GamesSoccerPracticeModel {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored package var makeSeed: () -> UInt64 = { UInt64.random(in: 1...UInt64.max) }
     @ObservationIgnored package var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
-    /// 연습 입구 잠금 까닭(그룹 게임 막기 — 계정의 `blocked_games` 에 'bump_soccer'). nil = 열림. 앱 배선이 1:1 스토어에 잇는다.
-    @ObservationIgnored package var lockReason: @MainActor () -> String? = { nil }
+    // 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 연습 입구 잠금(`lockReason`)은 없앴다.
     @ObservationIgnored private var lastFrame: Date?
     @ObservationIgnored private var resultShownAt: TimeInterval?
     @ObservationIgnored private var unlockTask: Task<Void, Never>?
@@ -87,7 +86,6 @@ package final class GamesSoccerPracticeModel {
 
     /// 고른 세기로 바로 한 경기.
     package func start(_ chosen: BumpSoccerPracticeLevel? = nil) {
-        guard lockReason() == nil else { return }
         choose(chosen ?? level)
         run = BumpSoccerPracticeRun(level: level, seed: makeSeed())
         lastFrame = nil

@@ -48,9 +48,9 @@ import Testing
         let gomoku = GamesHubCatalog.entry("gomoku")!
         let rummy = GamesHubCatalog.entry("rummy")!
         let timing = GamesHubCatalog.entry("timing_bar")!
-        let full = GamesHubTileFacts(blocked: true, busyElsewhere: true, mine: true, myTurn: true, incoming: 2, outgoing: true, wins: 2, losses: 1)
-        #expect(GamesHubTileState.resolve(gomoku, full) == GamesHubTileState(badge: .locked, dimmed: true, opens: false))
-        var f = full; f.blocked = false; f.mine = false
+        // 〔GGL v2 · 12-11〕 그룹 잠김 딱지(.locked)는 없앴다 — 같은 그룹 사람끼리만 서버가 막는다(칸은 잠그지 않는다).
+        let full = GamesHubTileFacts(busyElsewhere: true, mine: true, myTurn: true, incoming: 2, outgoing: true, wins: 2, losses: 1)
+        var f = full; f.mine = false
         #expect(GamesHubTileState.resolve(gomoku, f) == GamesHubTileState(badge: nil, dimmed: true, opens: false))
         f.busyElsewhere = false; f.mine = true
         #expect(GamesHubTileState.resolve(gomoku, f).badge == .myTurn)
@@ -73,10 +73,10 @@ import Testing
         #expect(GamesHubTileState.resolve(timing, GamesHubTileFacts(incoming: 3)).badge == nil)
     }
 
-    @Test("할 일 먼저: 받은 신청 · 초대 칸이 무리 맨 앞, 그 밖은 자리 그대로(잠긴 칸 포함)")
+    @Test("할 일 먼저: 받은 신청 · 초대 칸이 무리 맨 앞, 그 밖은 자리 그대로(다른 판으로 막힌 칸 포함)")
     func todoFirst() {
         let duel = GamesHubCatalog.entries(in: .duel)
-        let facts: [String: GamesHubTileFacts] = ["reversi": .init(incoming: 1), "chess": .init(blocked: true, incoming: 1), "alkkagi": .init(incoming: 2)]
+        let facts: [String: GamesHubTileFacts] = ["reversi": .init(incoming: 1), "chess": .init(busyElsewhere: true, incoming: 1), "alkkagi": .init(incoming: 2)]
         let ordered = GamesHubTileState.ordered(duel) { GamesHubTileState.resolve($0, facts[$0.id] ?? .init()) }
         #expect(Array(ordered.map(\.id).prefix(4)) == ["alkkagi", "reversi", "gomoku", "chess"])
     }
@@ -103,7 +103,7 @@ import Testing
         #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!, GamesHubTileFacts(wins: 2, isNew: true)).badge == .newGame)
         #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("yut")!, GamesHubTileFacts(incoming: 1, isNew: true)).badge == .incoming(1))
         #expect(GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!, GamesHubTileFacts(outgoing: true, isNew: true)).badge == .outgoing)
-        #expect(GamesHubTileState.resolve(hill, GamesHubTileFacts(blocked: true, isNew: true)).badge == .locked)
+        #expect(GamesHubTileState.resolve(hill, GamesHubTileFacts(busyElsewhere: true, isNew: true)).badge == nil)
         #expect(GamesHubBadge.newGame.short == "새 게임")
         #expect(GamesHubBadge.newGame.spoken == "새 게임")
         #expect(!GamesHubBadge.newGame.isTodo)

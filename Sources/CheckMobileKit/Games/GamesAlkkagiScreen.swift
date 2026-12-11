@@ -105,12 +105,9 @@ struct GamesAlkkagiScreen: View {
                 }
                 // 1:1 대기방(폰 1.0.19) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
                 GamesDuelRoomsSection(store: store.context.duelRooms, game: .alkkagi, parentSpaced: true)
-                // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL〕 연습판은 서버를 거치지 않는다 — 내 그룹이 알까기를 막았으면 앱이 막는다.
-                let practiceLock = store.gameBlocks.reason(GameBlockKey.alkkagi)
+                // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL v2〕 연습판은 그룹이 막지 않는다.
                 GamesLobbyPracticeCard(title: AlkkagiPhoneText.practiceButton, subtitle: AlkkagiPhoneText.practiceHelp,
-                                       enabled: practiceLock == nil, lockReason: practiceLock,
-                                       hint: practiceLock ?? AlkkagiPhoneText.practiceHelp) {
-                    guard store.gameBlocks.reason(GameBlockKey.alkkagi) == nil else { return }
+                                       enabled: true, hint: AlkkagiPhoneText.practiceHelp) {
                     practicing = true
                 }
                 SectionHeader(AlkkagiPhoneText.usersTitle)

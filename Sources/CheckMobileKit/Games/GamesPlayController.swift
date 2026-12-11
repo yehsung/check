@@ -220,7 +220,6 @@ package final class GamesPlayController {
             // 탱크는 판 위 톡이 **시작 · 다시**뿐이다(설계서 §7.2 — 놀이 중에는 아무것도 안 한다). 막대 · 단추는 판을 켜지 않는다.
             guard !tank.isRunning else { break }
             let start = tankStart?() ?? GamesTankStart()
-            guard !start.blocked else { break }
             seedSource &+= 0x9E37_79B9
             _ = tank.start(stage: TankStartChoice.startStage(hit: tankHit, checkpoint: start.checkpoint),
                            seed: seedSource == 0 ? 1 : seedSource, best: start.best)

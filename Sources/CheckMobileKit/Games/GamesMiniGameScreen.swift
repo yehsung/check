@@ -344,7 +344,8 @@ struct GamesMiniGameScreen: View {
             GamesHillCanvas(game: controller.hill, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
                             coffeePop: controller.hillCoffeePop)
         case .tank:
-            GamesTankCanvas(screen: controller.tank, checkpoint: hub.tankCheckpoint, blockReason: hub.tankBlockReason,
+            // 〔GGL v2 · 12-11〕 탱크(혼자뿐)는 그룹이 막지 않는다 — 시작 카드 막힘 까닭은 늘 nil(맥 `MiniGameTank` 과 같다).
+            GamesTankCanvas(screen: controller.tank, checkpoint: hub.tankCheckpoint, blockReason: nil,
                             sprites: GamesTankArt.shared.sprites(), reduceMotion: reduceMotion)
         }
     }

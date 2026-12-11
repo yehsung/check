@@ -166,13 +166,12 @@ struct GamesYutTugStatusLine: View {
 }
 
 /// 연습 카드(축구 연습 카드와 같은 꼴): 로봇 아잉 줄 · 난이도 세 칸(이름 + 컴퓨터가 얼마나 놓치나) · [연습 시작].
-/// 그룹이 줄다리기를 막았으면 자물쇠 한 줄 + 단추 꺼짐(코어 `startPractice` 도 막는다).
+/// 〔GGL v2〕 그룹은 연습판(컴퓨터 상대)을 막지 않는다 — 앱이 미리 잠그는 자물쇠 줄은 없다.
 struct GamesTugPracticeCard: View {
     let store: GamesStore
 
     var body: some View {
         @Bindable var tug = store.tug
-        let lock = store.gameBlocks.reason(GameBlockKey.tug)
         InsetGroup {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: MobileTheme.space3) {
@@ -181,15 +180,9 @@ struct GamesTugPracticeCard: View {
                         Text(YutTugLobbyText.tugPracticeTitle)
                             .font(MobileTheme.type15Strong)
                             .foregroundStyle(MobileTheme.label)
-                        if let lock {
-                            Label(lock, systemImage: "lock.fill")
-                                .font(MobileTheme.type13)
-                                .foregroundStyle(MobileTheme.label2)
-                        } else {
-                            Text(YutTugLobbyText.tugPracticeLine)
-                                .font(MobileTheme.type13)
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        Text(YutTugLobbyText.tugPracticeLine)
+                            .font(MobileTheme.type13)
+                            .foregroundStyle(MobileTheme.label2)
                     }
                     Spacer(minLength: 0)
                 }
@@ -199,7 +192,7 @@ struct GamesTugPracticeCard: View {
                 AingButton(YutTugLobbyText.tugPracticeStart, kind: .gray, size: .md, fillsWidth: true) {
                     tug.startPractice()
                 }
-                .disabled(store.tugEntryBlock != nil || lock != nil)
+                .disabled(store.tugEntryBlock != nil)
             }
             .padding(MobileTheme.cardPadding)
         }

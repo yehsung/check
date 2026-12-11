@@ -46,7 +46,6 @@ struct GamesYutLobby: View {
     var body: some View {
         let yut = store.yut
         let blockedBy = store.yutEntryBlock
-        let practiceLock = store.gameBlocks.reason(GameBlockKey.yut)
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 GamesLobbyHero(entryID: "yut", record: (yut.ranking?.me ?? yut.lobby?.me?.record).map(YutTugLobbyText.yutRecord),
@@ -66,8 +65,7 @@ struct GamesYutLobby: View {
                 }
                 SectionHeader(YutTugLobbyText.practiceHeading)
                 GamesLobbyPracticeCard(title: YutTugLobbyText.yutPracticeTitle, subtitle: YutTugLobbyText.yutPracticeLine,
-                                       enabled: practiceLock == nil, lockReason: practiceLock,
-                                       hint: practiceLock ?? YutTugLobbyText.yutPracticeLine) {
+                                       enabled: true, hint: YutTugLobbyText.yutPracticeLine) {   // 〔GGL v2〕 연습판은 그룹이 막지 않는다
                     yut.startPractice()
                 }
                 ranking

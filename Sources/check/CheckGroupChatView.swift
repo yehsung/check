@@ -492,9 +492,11 @@ struct GroupChatMessageRow: View {
     /// 이상해"). 탈퇴한 사람은 단추가 아니다(`profileAction` 이 nil). 줄의 우클릭 신고(`GroupReportContextMenu`)는 그대로다.
     @ViewBuilder
     private var avatar: some View {
-        let face = CheckAvatarView(name: senderName, userID: message.from?.userId,
-                                   avatarURL: message.from?.avatarUrl.flatMap(URL.init(string:)), size: GroupChatRowLayout.avatarSize,
-                                   characterHint: message.from?.character)
+        let deleted = message.fromDeleted == true
+        let face = CheckAvatarView(name: senderName, userID: DeletedPersonFace.lookupUserID(message.from?.userId, deleted: deleted),
+                                   avatarURL: DeletedPersonFace.photoURL(message.from?.avatarUrl.flatMap(URL.init(string:)), deleted: deleted),
+                                   size: GroupChatRowLayout.avatarSize,
+                                   characterHint: deleted ? nil : message.from?.character)
         if let onOpenProfile {
             Button(action: onOpenProfile) { face.contentShape(Circle()) }
                 .buttonStyle(.plain)

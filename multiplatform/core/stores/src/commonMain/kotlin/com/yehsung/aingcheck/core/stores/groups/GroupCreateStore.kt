@@ -2,6 +2,8 @@
 //       §1-2 이름(앞뒤 공백 자르기 · 1~20자 · 제어 문자 금지) · §13-5(can_create_team — 중립 문구) · §13-6 A(legacy = not_enabled) · ◇38 ·
 //       checkcore-group-layer.md §3-3 · §4-2 (g1) · WBS WP-07 '만들기' · 가정 A-27
 // 〔판 10 · WP-07〕 새 그룹 만들기 양식 · 왕복 · 만든 뒤(공유 카드 · 소속 다시 읽기 · 그 그룹 고르기 · 내 근무 보이기 한 줄).
+// 〔판 14 · 그룹 만들 때 사진 필수〕 .claude/group-photo-required-1211/HANDOFF-common.md §1 · §2 · §6(결재 #d_m5z8s2VhxRtW) — 사진 문이 열렸고 앱이 사진
+//   고르기 길을 넘겼을 때만 사진이 필수다. 만든 뒤 새 그룹에 begin → 올리기 → set(설정 [사진 바꾸기]와 같은 길). 서버는 그대로.
 package com.yehsung.aingcheck.core.stores.groups
 
 import androidx.compose.runtime.getValue
@@ -88,11 +90,18 @@ data class GroupCreated(val teamID: String, val name: String, val inviteCode: St
  *   함수 트랜잭션을 되돌린다) · 함수가 없으면 id 를 버린다(다음은 새 시도 = 새 id). 쥔 동안 칸을 고쳐도 id 는 그대로다(앞 시도가 이미 만들었을 수 있다 —
  *   그때 카드는 다시 읽은 소속의 이름을 보인다).
  * - ok: [created] 공유 카드 · 소속 다시 읽기 · 그 그룹 고르기 · '이 그룹에 내 근무가 보여요 [끄기]'([showWork]).
+ * - 〔판 14〕 사진: [photoPicking](앱이 사진 고르기 길을 넘김 — 안드로이드만, Windows · 시험 기본은 거짓) ∧ 사진 문(`features.team_photo`)이면 [photoRequired].
+ *   자르기 [완료]가 만든 384 JPEG 을 [setPhoto] 로 **들고만 있다**(그룹 id 가 없어 begin 을 부를 수 없다). 사진 없이 [submit] 하면 부르지 않고
+ *   [photoNudge] 를 올린다(칸이 흔들리고 빨간 글). 만든 뒤 새 그룹에 올리고, 2~4 가 실패해도 만들기를 되돌리지 않는다 — 문이 열려 있으면 JPEG 을
+ *   그 그룹 id 로 들고 있어 그룹 화면 띠 [다시 올리기]가 고르기 없이 올린다(`not_enabled` 등으로 문이 닫혔으면 들지 않는다 — 띠도 없다).
+ *   [created] 는 올리기가 끝난 뒤에 선다(그동안 [isSubmitting] — 단추 자리 진행 표시).
  */
 @OptIn(ExperimentalUuidApi::class)
 class GroupCreateStore(
     val groups: GroupsStore,
     private val newRequestID: () -> String = { Uuid.random().toString().lowercase() },
+    /** 〔판 14〕 앱이 사진 고르기 길을 넘겼다(안드로이드 조립). 거짓이면 사진 칸 · 필수 없이 지금 그대로. */
+    val photoPicking: Boolean = false,
 ) {
     var name: String by mutableStateOf("")
     var goalHours: Long by mutableStateOf(DEFAULT_GOAL_HOURS)
@@ -115,6 +124,18 @@ class GroupCreateStore(
     var showWork: GroupShowWorkLine? by mutableStateOf(null)
         private set
 
+    /** 〔판 14〕 고른 사진(자르기 [완료]가 만든 384 JPEG). 화면을 떠나면 스토어와 함께 버려진다. */
+    var photoJpeg: ByteArray? by mutableStateOf(null)
+        private set
+
+    /** 〔판 14〕 사진 없이 [만들기]를 누른 횟수 — 바뀔 때마다 칸이 한 번 흔들린다. */
+    var photoNudge: Int by mutableStateOf(0)
+        private set
+
+    /** 〔판 14〕 사진 없이 눌렀다 — 칸 테 · 아래 글이 빨갛다. 사진을 고르면 걷힌다. */
+    var photoMissingShown: Boolean by mutableStateOf(false)
+        private set
+
     /** 결과를 모르는 채 쥐고 있는 요청 id(다음 [submit] 이 그대로 보낸다). */
     var pendingRequestID: String? = null
         private set
@@ -132,7 +153,33 @@ class GroupCreateStore(
 
     val nameLength: Int get() = GroupNameRules.length(name)
 
-    val canSubmit: Boolean get() = formOpen && !isSubmitting && nameProblem == null && created == null
+    /** 〔판 14 · 공통 §1〕 사진 칸이 서고 사진이 필수인가 — 앱이 고르기 길을 넘겼고 사진 문이 열렸다. 문이 닫히면 지금 그대로 만든다. */
+    val photoRequired: Boolean get() = photoPicking && context.serverGate.state.teamPhotoOpen
+
+    /** 사진이 필요한데 아직 없다. */
+    val photoMissing: Boolean get() = photoRequired && photoJpeg == null
+
+    val canSubmit: Boolean get() = formOpen && !isSubmitting && nameProblem == null && created == null && !photoMissing
+
+    /** 〔판 14〕 자르기 [완료]가 만든 JPEG 을 든다(올리지 않는다). */
+    fun setPhoto(jpeg: ByteArray) {
+        if (jpeg.isEmpty() || isSubmitting || created != null) return
+        photoJpeg = jpeg
+        photoMissingShown = false
+        if (notice == GroupPhotoText.unusable || notice == GroupPhotoText.uploadFailed) notice = null
+    }
+
+    /** 〔판 14〕 고른 파일을 못 읽거나 못 풀었다 · 굽지 못했다(칸은 앞 상태 그대로). */
+    fun sayPhotoUnusable() {
+        notice = GroupPhotoText.unusable
+    }
+
+    /** 〔판 14〕 꺼진 [만들기]를 눌렀는데 사진이 없다 — 요청 없이 칸을 흔든다. */
+    fun nudgePhoto() {
+        if (!photoMissing) return
+        photoMissingShown = true
+        photoNudge += 1
+    }
 
     fun stepGoal(delta: Long) {
         goalHours = (goalHours + delta).coerceIn(GOAL_RANGE)
@@ -157,6 +204,10 @@ class GroupCreateStore(
             notice = GroupListText.createUnavailable
             return null
         }
+        if (photoMissing) {
+            nudgePhoto()
+            return null
+        }
         val cleaned = GroupNameRules.cleaned(name) ?: run {
             notice = nameProblem
             return null
@@ -167,6 +218,8 @@ class GroupCreateStore(
         val policy = if (requiresApproval) GroupJoinPolicy.approval else GroupJoinPolicy.open
         val generation = context.generation
         val service = context.service
+        // 〔판 14〕 보낼 때의 사진(문이 열려 있을 때만 — 닫혔으면 사진 없이 지금 그대로).
+        val photo = photoJpeg?.takeIf { photoRequired }
         isSubmitting = true
         notice = null
         return groups.scope.launch {
@@ -196,12 +249,19 @@ class GroupCreateStore(
                     notice = failure ?: GroupListText.createFailed
                     return@launch
                 }
-                created = GroupCreated(teamID, cleaned, response.inviteCode, response.link?.takeIf { it.isNotEmpty() })
+                var made = GroupCreated(teamID, cleaned, response.inviteCode, response.link?.takeIf { it.isNotEmpty() })
+                if (photo == null) created = made
                 groups.adoptGroup(teamID)
                 if (generation != context.generation) return@launch
                 // 같은 요청 id 로 이어 만든 그룹(서버 replay)은 앞 시도의 이름일 수 있다 — 서버가 아는 이름으로 맞춘다(공유 글이 틀린 이름으로 나가지 않게).
                 groups.groups.firstOrNull { it.teamId == teamID }?.name?.takeIf { it.isNotEmpty() && it != cleaned }?.let { serverName ->
-                    created = created?.copy(name = serverName)
+                    made = made.copy(name = serverName)
+                    if (created != null) created = made
+                }
+                if (photo != null) {
+                    uploadCreatedPhoto(teamID, photo, generation)
+                    if (generation != context.generation) return@launch
+                    created = made
                 }
                 showWork = GroupShowWorkLine.of(groups, teamID)
                 isSubmitting = false
@@ -229,6 +289,27 @@ class GroupCreateStore(
                 }
             }
         }
+    }
+
+    /**
+     * 〔판 14 · 공통 §2 ②~④〕 새 그룹에 사진을 올린다(설정 [사진 바꾸기]와 같은 길 — 새 그룹의 설정 스토어를 잠깐 세운다). 바뀌었으면 끝.
+     * 아니면 그룹은 그대로 두고, 사진 문이 아직 열려 있을 때만 JPEG 을 그 그룹 id 로 든다(`not_enabled` · 함수 없음 · `unauthorized` 는 문을 닫는다 — 띠 없음).
+     */
+    private suspend fun uploadCreatedPhoto(teamID: String, jpeg: ByteArray, generation: Int) {
+        val photoStore = GroupSettingsStore(groups, teamID)
+        val end = try {
+            photoStore.uploadPhotoNow(jpeg)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            // 그룹은 이미 있다 — 던져도 만들기를 실패로 돌리지 않는다(다시 누르면 새 요청 id 로 둘째 그룹이 생긴다).
+            GroupPhotoUploadEnd.Retry
+        } finally {
+            photoStore.close()
+        }
+        if (end == GroupPhotoUploadEnd.Changed || generation != context.generation) return
+        if (!context.serverGate.state.teamPhotoOpen) return
+        groups.holdPhoto(teamID, jpeg)
     }
 
     /** 만든 그룹의 초대 코드(만들기 응답 → 없으면 다시 읽은 소속의 invite). */

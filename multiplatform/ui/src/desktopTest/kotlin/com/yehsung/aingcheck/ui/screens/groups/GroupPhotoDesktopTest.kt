@@ -85,9 +85,10 @@ class GroupPhotoDesktopTest {
 
     // ================================================================ 표지 부품
 
-    // 없으면: 꼴 틀린 경로로 주소를 지어 부르거나, 사진이 있는데도 첫 글자 네모를 그리거나, 이름 옆 표지가 이름을 두 번 읽힌다.
+    // 없으면: 꼴 틀린 경로로 주소를 지어 부르거나, 사진이 있는데도 표지 그림을 그리거나, 이름 옆 표지가 이름을 두 번 읽힌다.
+    // 〔판 14 · 공통 §7〕 사진 없음 · 꼴 틀림은 첫 글자가 아니라 기본 아잉이 얼굴이고, 홀로 읽히면 '그룹 사진 없음'.
     @Test
-    fun iconDrawsPhotoOnlyForServerShapedPathsAndSpeaksOnlyWhenAlone() = runComposeUiTest {
+    fun iconDrawsPhotoOnlyForServerShapedPathsElseAingAndSpeaksOnlyWhenAlone() = runComposeUiTest {
         val art = kit()
         setContent {
             frame(art) {
@@ -100,12 +101,31 @@ class GroupPhotoDesktopTest {
             }()
         }
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
-        onAllNodesWithTag(GroupPhotoTags.INITIAL, useUnmergedTree = true).assertCountEquals(2)
+        onAllNodesWithTag(GroupPhotoTags.AING, useUnmergedTree = true).assertCountEquals(2)
+        onAllNodesWithTag(GroupPhotoTags.INITIAL, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithText("저", useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithText("밤", useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithContentDescription(GroupPhotoText.noPhotoSpoken, useUnmergedTree = true).assertCountEquals(2)
         onNodeWithContentDescription("새벽반 그룹 사진", useUnmergedTree = true).assertExists()
         onAllNodesWithContentDescription("아침반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithContentDescription("저녁반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithContentDescription("밤반 그룹 사진", useUnmergedTree = true).assertCountEquals(0)
         assertEquals(listOf("https://golden.invalid/storage/v1/object/public/team-photos/$good"), asked.distinct(), "꼴 틀린 경로는 부르지 않는다")
+    }
+
+    // 〔판 14 · 공통 §7〕 없으면: 받는 중에 아잉이를 잠깐 보였다가 사진으로 바꾸거나(깜빡임), 받기 실패에 빈 네모가 남는다.
+    @Test
+    fun loadingIsAnEmptySquareAndAFailedLoadIsAing() = runComposeUiTest {
+        val gate = kotlinx.coroutines.CompletableDeferred<ImageBitmap?>()
+        val slow = KitScreenArt(AvatarPhotoLoader { gate.await() }, groupPhotoBase = "https://golden.invalid")
+        setContent { frame(slow) { GroupPhotoIcon(good, "새벽반", 72.dp) }() }
+        waitForIdle()
+        onAllNodesWithTag(GroupPhotoTags.LOADING, useUnmergedTree = true).assertCountEquals(1)
+        onAllNodesWithTag(GroupPhotoTags.AING, useUnmergedTree = true).assertCountEquals(0)
+        gate.complete(null)
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag(GroupPhotoTags.AING, useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        onAllNodesWithTag(GroupPhotoTags.LOADING, useUnmergedTree = true).assertCountEquals(0)
+        onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test
@@ -114,6 +134,7 @@ class GroupPhotoDesktopTest {
         waitForIdle()
         onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).assertCountEquals(0)
         onAllNodesWithTag(GroupPhotoTags.INITIAL, useUnmergedTree = true).assertCountEquals(1)
+        onAllNodesWithTag(GroupPhotoTags.AING, useUnmergedTree = true).assertCountEquals(0)
         assertTrue(asked.isEmpty())
     }
 
@@ -167,7 +188,8 @@ class GroupPhotoDesktopTest {
             onAllNodesWithTag(GroupPhotoTags.CARD).assertCountEquals(if (c.shown) 1 else 0)
             if (c.shown) {
                 onNodeWithTag(GroupPhotoTags.CHANGE).assertIsEnabled()
-                onNodeWithTag(GroupPhotoTags.REMOVE).assertIsEnabled()
+                // 〔판 14 · 공통 §4〕 사진이 있어도 [지우기]가 없다.
+                onAllNodesWithText("지우기").assertCountEquals(0)
                 onNodeWithContentDescription("새벽반 그룹 사진", useUnmergedTree = true).assertExists()
             }
         }
@@ -196,7 +218,7 @@ class GroupPhotoDesktopTest {
             setContent { frame(kit()) { GroupSettingsScreen(hidden, actions(), scrollable = false) }() }
             waitForIdle()
             onNodeWithTag(GroupPhotoTags.CHANGE).assertIsEnabled()
-            onAllNodesWithTag(GroupPhotoTags.REMOVE).assertCountEquals(0)
+            onAllNodesWithText("지우기").assertCountEquals(0)
             onNodeWithTag(GroupPhotoTags.GUIDE).assert(hasAnyDescendant(hasText(GroupPhotoText.hidden)))
         }
         val plain = settings("owner", photo = null)
@@ -283,7 +305,8 @@ class GroupPhotoDesktopTest {
                 }
                 waitForIdle()
                 val faces = onAllNodesWithTag(GroupPhotoTags.INITIAL, useUnmergedTree = true).fetchSemanticsNodes().size +
-                    onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).fetchSemanticsNodes().size
+                    onAllNodesWithTag(GroupPhotoTags.PHOTO, useUnmergedTree = true).fetchSemanticsNodes().size +
+                    onAllNodesWithTag(GroupPhotoTags.AING, useUnmergedTree = true).fetchSemanticsNodes().size
                 if (phone) {
                     assertTrue(faces >= 2, "폰: 리그 줄 표지(둥근 네모) — $faces")
                     // 〔B11a〕 깃발 대신 줄을 길게 누른다 → 떠오른 줄 · '신고하기' 메뉴 → 이름 가린 그룹은 사진 신고 창으로 바로.

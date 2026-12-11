@@ -49,6 +49,7 @@ import com.yehsung.aingcheck.core.stores.groups.GroupListText
 import com.yehsung.aingcheck.core.stores.groups.GroupLoadState
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
 import com.yehsung.aingcheck.core.stores.groups.GroupMembersStore
+import com.yehsung.aingcheck.core.stores.groups.GroupPhotoBand
 import com.yehsung.aingcheck.core.stores.groups.GroupPhotoText
 import com.yehsung.aingcheck.core.stores.groups.GroupPrefField
 import com.yehsung.aingcheck.core.stores.groups.GroupRankLine
@@ -190,8 +191,20 @@ fun GroupInfoScreen(
                 val pick = actions.pickGroupPhoto?.takeIf { store.photoCardShown(gate) && store.photoButtonsEnabled(gate) }
                 GroupInfoCard(store, pick, home?.averageSeconds, board != null)
             }
-            // 〔판 13 · 그룹 사진〕 큰 표지로 올리는 중 · 결과 한 줄은 정보 판 바로 아래(화면 맨 아래 한 줄은 안 보일 수 있다).
-            store.photoWork?.let {
+            // 〔판 14 · 그룹 사진 필수 공통 §3〕 사진 없는 그룹 띠 — 그룹장 · 부그룹장 · 사진 문 열림 · 보이는 사진 없음(판정은 스토어 한 곳).
+            // 앞머리 없는 판(Windows · 사진 없는 시험)은 표지와 같이 지금 그대로다. [올리기] = 설정 사진 바꾸기와 같은 길, [다시 올리기] = 든 사진을 바로.
+            val band = if (groupPhotosShown()) store.photoBand(gate) else null
+            if (band != null) {
+                val canPress = store.photoButtonsEnabled(gate) || store.photoBusy
+                val onButton: (() -> Unit)? = when (band) {
+                    GroupPhotoBand.Failed -> { { store.clearPhotoNotice(); store.retryHeldPhoto(); Unit } }
+                    GroupPhotoBand.Prompt, GroupPhotoBand.Hidden -> actions.pickGroupPhoto?.let { p -> { store.clearPhotoNotice(); p() } }
+                    GroupPhotoBand.Locked -> null
+                }?.takeIf { canPress }
+                GroupPhotoBandView(band, onButton, busy = store.photoBusy, modifier = Modifier.padding(top = AingDimens.space3))
+            }
+            // 〔판 13 · 그룹 사진〕 큰 표지로 올리는 중 · 결과 한 줄은 정보 판 바로 아래(화면 맨 아래 한 줄은 안 보일 수 있다). 띠가 서 있으면 진행 글은 띠가 말한다.
+            if (band == null) store.photoWork?.let {
                 Text(GroupPhotoText.progress(it), style = AingType.type13, color = colors.label2, modifier = Modifier.padding(top = AingDimens.space2).testTag(GroupPhotoTags.PROGRESS))
             }
             store.photoNotice?.let {

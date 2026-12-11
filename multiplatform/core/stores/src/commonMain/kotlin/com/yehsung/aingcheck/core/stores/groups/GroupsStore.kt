@@ -2,6 +2,7 @@
 package com.yehsung.aingcheck.core.stores.groups
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.yehsung.aingcheck.core.net.realtime.TeamChangeSignal
@@ -90,6 +91,24 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
 
     /** 이 기기에서 내가 나가기 · 해산하러 보낸 그룹(소문자) — 목록에서 빠져도 위 한 줄을 띄우지 않는다(그 자리 한 줄이 이미 말했다). */
     private val selfDepartedIDs = mutableSetOf<String>()
+
+    /**
+     * 〔판 14 · 그룹 사진 필수 공통 §2〕 만든 직후 올리지 못한 사진(그룹 id 소문자 → 384 JPEG). 그룹 화면 띠 [다시 올리기]가 고르기 없이 이것을 올린다.
+     * 앱이 켜져 있는 동안만 들고(디스크에 두지 않는다) 로그아웃 · 계정 바뀜([reset])이면 버린다 — 앱을 다시 켜면 띠는 '사진 없음'이 된다.
+     */
+    private val heldPhotos = mutableStateMapOf<String, ByteArray>()
+
+    /** 이 그룹을 위해 들고 있는 사진(없으면 null). */
+    fun heldPhoto(teamID: String): ByteArray? = heldPhotos[teamID.lowercase()]
+
+    fun holdPhoto(teamID: String, jpeg: ByteArray) {
+        heldPhotos[teamID.lowercase()] = jpeg
+    }
+
+    /** 사진이 올라갔다(어느 길로든) — 들고 있던 것을 버린다. */
+    internal fun releasePhoto(teamID: String) {
+        heldPhotos.remove(teamID.lowercase())
+    }
 
     /** 지금 비춘 목록의 주인 · 모드(앞 목록과 견줄 때 — 계정이 바뀌었거나 legacy 꼴이면 견주지 않는다). */
     private var mirroredUserID: String? = null
@@ -221,6 +240,7 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
         departureNotice = null
         departures.clear()
         selfDepartedIDs.clear()
+        heldPhotos.clear()
         mirror(null)
     }
 

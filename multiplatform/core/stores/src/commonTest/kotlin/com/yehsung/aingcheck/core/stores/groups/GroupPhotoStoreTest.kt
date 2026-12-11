@@ -234,36 +234,6 @@ class GroupPhotoStoreTest {
         scenario(status("not_enabled"), setOk, GroupPhotoText.uploadFailed, 0)
     }
 
-    // ================================================================ 지우기
-
-    @Test
-    fun removeShowsInitialAtOnceAndFailureHasItsOwnLine(): Unit = runTest {
-        suspend fun scenario(reply: Reply, check: (GroupSettingsStore) -> Unit) {
-            var reads = 0
-            val (_, store) = make({ reads += 1; mine(row(photo = if (reads <= 1) oldPath else null)) }) { r ->
-                if (r.rpcName == "team_remove_photo") reply else null
-            }
-            val job = assertNotNull(store.removePhoto())
-            assertEquals(GroupPhotoWork.Removing, store.photoWork)
-            assertEquals("사진을 지우는 중…", GroupPhotoText.progress(GroupPhotoWork.Removing))
-            job.join()
-            advanceUntilIdle()
-            assertNull(store.photoWork)
-            check(store)
-        }
-        scenario(Reply.Json("""{"status":"ok","team":{"team_id":"g-1","photo_path":null}}""")) { store ->
-            assertNull(store.displayPhotoPath)
-            assertEquals("그룹 사진을 지웠어요", store.photoNotice)
-            assertFalse(store.photoNoticeIsError)
-        }
-        for (bad in listOf(status("not_enabled"), status("invalid"), Reply.Offline)) {
-            scenario(bad) { store ->
-                assertEquals("지우지 못했어요. 다시 시도해 주세요", store.photoNotice, "지우기 실패는 올리기 실패와 다른 글자 ($bad)")
-                assertTrue(store.photoNoticeIsError)
-            }
-        }
-    }
-
     // ================================================================ 권한 · 칸
 
     private fun perms(role: String, adminManaged: Boolean = false, suspended: Boolean = false) =
@@ -396,16 +366,13 @@ class GroupPhotoStoreTest {
     fun photoTextMatchesTheContract() {
         assertEquals("사진 바꾸기", GroupPhotoText.change)
         assertEquals("그룹 사진을 바꿨어요", GroupPhotoText.changed)
-        assertEquals("그룹 사진을 지웠어요", GroupPhotoText.removed)
         assertEquals("이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요", GroupPhotoText.unusable)
         assertEquals("그룹장·부그룹장만 바꿀 수 있어요", GroupPhotoText.forbiddenRole)
         assertEquals("운영자가 그룹 사진 바꾸기를 잠갔어요", GroupPhotoText.locked)
         assertEquals("운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요", GroupPhotoText.hidden)
         assertEquals("오늘은 그룹 사진을 더 바꿀 수 없어요", GroupPhotoText.rateLimited)
         assertEquals("올리지 못했어요. 다시 시도해 주세요", GroupPhotoText.uploadFailed)
-        assertEquals("지우지 못했어요. 다시 시도해 주세요", GroupPhotoText.removeFailed)
         assertEquals("사진을 올리는 중…", GroupPhotoText.progress(GroupPhotoWork.Uploading))
-        assertEquals("사진을 지우는 중…", GroupPhotoText.progress(GroupPhotoWork.Removing))
         assertEquals("끌어서 옮기고, 두 손가락으로 크기를 맞춰요", GroupPhotoText.cropHint)
         assertEquals("사진 맞추기, 끌어서 옮기고, 두 손가락으로 크기를 맞춰요", GroupPhotoText.cropAccessibility)
         assertEquals("소마 그룹 사진", GroupPhotoText.iconDescription("소마"))

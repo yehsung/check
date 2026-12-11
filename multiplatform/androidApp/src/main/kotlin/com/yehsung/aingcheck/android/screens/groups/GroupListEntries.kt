@@ -87,7 +87,9 @@ private fun GroupsEntry(groups: GroupsStore, deps: GroupNavDeps) {
 
 @Composable
 private fun GroupCreateEntry(groups: GroupsStore, deps: GroupNavDeps) {
-    val store = remember(groups) { GroupCreateStore(groups) }
+    // 〔판 14 · 그룹 만들 때 사진 필수〕 안드로이드는 사진 고르기 길을 넘긴다(사진 문이 열려 있을 때만 필수 — 스토어가 가른다).
+    val store = remember(groups) { GroupCreateStore(groups, photoPicking = true) }
+    val pickPhoto = rememberGroupCreatePhotoPicker(store)
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val actions = remember(deps, context, clipboard) {
@@ -105,7 +107,7 @@ private fun GroupCreateEntry(groups: GroupsStore, deps: GroupNavDeps) {
             }
         }
     }
-    GroupCreateScreen(store, actions)
+    GroupCreateScreen(store, actions, pickPhoto = pickPhoto, reduceMotion = com.yehsung.aingcheck.android.screens.shop.rememberReduceMotion())
 }
 
 @Composable

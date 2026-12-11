@@ -107,7 +107,6 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
     // 〔B11b · 대표 #d_UZXsEuAZkARC — 아이폰 방식〕 이름 · 목표 · 공개는 줄을 누르면 작은 아래 시트(카드 안 바로 고치기 → 시트).
     var editing by rememberSaveable { mutableStateOf<GroupEditSheet?>(null) }
     var confirmingDisband by rememberSaveable { mutableStateOf(false) }
-    var confirmingPhotoRemove by rememberSaveable { mutableStateOf(false) }
     // 〔판 13 · CONTRACT §8-5-2〕 [이 그룹 신고] 시트 걸음("pick" · team_name · team_photo — null 이면 닫힘).
     var reporting by rememberSaveable { mutableStateOf<String?>(null) }
     var reportSending by remember { mutableStateOf(false) }
@@ -122,9 +121,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
             // 〔판 13 · 그룹 사진 #4〕 맨 위 '그룹 사진' 칸 — 사진 문이 열렸고 그룹장 · 부그룹장일 때만(소마도 같다 · '그룹 관리' 칸 밖). 문이 꺼져
             // 있으면 칸이 없어 서버를 부르지 않는다(대표 #d_7oTkpPLM8cQ6 "그룹장이 눌러도 오류를 보지 않아야 합니다").
             if (photoCardShown && pickPhoto != null) {
-                GroupPhotoCard(store, gate.isSuspended, store.photoButtonsEnabled(gate), onPick = { store.clearPhotoNotice(); pickPhoto() }) {
-                    confirmingPhotoRemove = true
-                }
+                GroupPhotoCard(store, gate.isSuspended, store.photoButtonsEnabled(gate), onPick = { store.clearPhotoNotice(); pickPhoto() })
             }
             SectionTitle(GroupManageText.myPrefsTitle)
             GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = { confirmingLeave = true })
@@ -259,18 +256,6 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
         }
     }
     (store.leaveState as? GroupLeaveState.NeedsTransfer)?.let { needs -> SuccessorPicker(store, needs) }
-    if (confirmingPhotoRemove) {
-        ConfirmDialog(
-            title = GroupPhotoText.removeConfirmTitle,
-            body = GroupPhotoText.removeConfirmBody,
-            confirm = GroupPhotoText.removeConfirm,
-            onConfirm = {
-                confirmingPhotoRemove = false
-                store.removePhoto()
-            },
-            onDismiss = { confirmingPhotoRemove = false },
-        )
-    }
     reporting?.let { step ->
         ModalPresenceMark()
         ModalBottomSheet(
@@ -314,12 +299,13 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
 }
 
 /**
- * 〔판 13 · 그룹 사진 CONTRACT §4 · 인계 4-2〕 '그룹 사진' 칸 — 72 표지(홀로 읽히는 유일한 자리 · "<이름> 그룹 사진") · [사진 바꾸기] · [지우기](사진이
- * 있을 때) · 진행 글 · 안내 줄(정지 → 잠금 → 가림) · 결과 한 줄. 큰 글자 · 360dp 에서 단추가 줄을 넘길 수 있게 FlowRow.
+ * 〔판 13 · 그룹 사진 CONTRACT §4 · 인계 4-2〕 '그룹 사진' 칸 — 72 표지(홀로 읽히는 유일한 자리 · "<이름> 그룹 사진", 사진 없으면 '그룹 사진 없음') ·
+ * [사진 바꾸기] · 진행 글 · 안내 줄(정지 → 잠금 → 가림) · 결과 한 줄. 큰 글자 · 360dp 에서 단추가 줄을 넘길 수 있게 FlowRow.
+ * 〔판 14 · 그룹 사진 필수 공통 §4〕 [지우기] · 확인 창을 뺐다(서버 `team_remove_photo` 는 옛 앱용 그대로).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroupPhotoCard(store: GroupSettingsStore, suspended: Boolean, enabled: Boolean, onPick: () -> Unit, onRemove: () -> Unit) {
+private fun GroupPhotoCard(store: GroupSettingsStore, suspended: Boolean, enabled: Boolean, onPick: () -> Unit) {
     val colors = AingTheme.colors
     val summary = store.summary
     val shown = store.displayPhotoPath
@@ -340,12 +326,6 @@ private fun GroupPhotoCard(store: GroupSettingsStore, suspended: Boolean, enable
                         GroupPhotoText.change, AingButtonKind.Tinted, onClick = onPick, small = true, enabled = enabled,
                         busy = store.photoWork == GroupPhotoWork.Uploading, modifier = Modifier.testTag(GroupPhotoTags.CHANGE),
                     )
-                    if (shown != null) {
-                        AingButton(
-                            GroupPhotoText.remove, AingButtonKind.Gray, onClick = onRemove, small = true, enabled = enabled,
-                            busy = store.photoWork == GroupPhotoWork.Removing, modifier = Modifier.testTag(GroupPhotoTags.REMOVE),
-                        )
-                    }
                 }
             }
         }

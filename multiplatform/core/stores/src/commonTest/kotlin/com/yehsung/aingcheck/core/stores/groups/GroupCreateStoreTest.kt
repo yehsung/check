@@ -152,7 +152,7 @@ class GroupCreateStoreTest {
             route = { r -> if (r.rpcName == "team_create") replies.removeFirst() else null },
         )
         var made = 0
-        val store = GroupCreateStore(groups) { "req-${++made}" }
+        val store = GroupCreateStore(groups, newRequestID = { "req-${++made}" })
         store.name = "새 그룹"
         store.submit()
         advanceUntilIdle()
@@ -189,7 +189,7 @@ class GroupCreateStoreTest {
             route = { r -> if (r.rpcName == "team_create") replies.removeFirst() else null },
         )
         var made = 0
-        val store = GroupCreateStore(groups) { "req-${++made}" }
+        val store = GroupCreateStore(groups, newRequestID = { "req-${++made}" })
         store.name = "새 그룹"
         store.submit()
         advanceUntilIdle()

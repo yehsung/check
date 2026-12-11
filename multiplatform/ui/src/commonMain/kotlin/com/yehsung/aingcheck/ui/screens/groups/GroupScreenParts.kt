@@ -69,6 +69,14 @@ object GroupTags {
     const val PUBLIC = "group-create-public"
     const val APPROVAL = "group-create-approval"
     const val SUBMIT = "group-create-submit"
+
+    /** 〔판 14 · 그룹 사진 필수〕 만들기 사진 칸 · 꺼진 [만들기] 누름 자리 · 단추 아래 안내 · 그룹 화면 띠 · 띠 단추. */
+    const val PHOTO_SLOT = "group-create-photo-slot"
+    const val PHOTO_SLOT_CAPTION = "group-create-photo-caption"
+    const val SUBMIT_NUDGE = "group-create-submit-nudge"
+    const val CREATE_HINT = "group-create-hint"
+    const val PHOTO_BAND = "group-photo-band"
+    const val PHOTO_BAND_BUTTON = "group-photo-band-button"
     const val UNAVAILABLE = "group-create-unavailable"
     const val CREATED = "group-created"
     const val COPY = "group-created-copy"

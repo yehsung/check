@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -103,13 +105,22 @@ class GroupPhotoDeviceTest {
         @Volatile var beginRefusal: String? = null
         @Volatile var visibility = "private"
         @Volatile var issued = 0
+        /** 〔판 14 · 사진 필수〕 만들기로 생긴 새 그룹(team_create 뒤에만 내 그룹 목록에 선다) · 그 그룹의 사진. */
+        @Volatile var created = false
+        @Volatile var newPhoto: String? = null
         fun nextPath(): String = "%08x-0000-4000-8000-%012x.jpg".format(0x0f8fad5b + issued, ++issued)
     }
 
     private val st = Stub()
 
+    private fun newTeamRow(): String =
+        """{"team_id":"$NEW_TEAM","name":"$NEW_NAME","role":"owner","visibility":"public","join_policy":"open","admin_managed":false,"member_count":1,""" +
+            """"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-12-11T03:00:00+00:00","prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},""" +
+            """"invite":null,"pending_requests":0,"chat_unread":0,"invite_by_members":false,""" +
+            """"photo_path":${st.newPhoto?.let { "\"$it\"" } ?: "null"},"photo_hidden":false,"photo_locked":false,"photo_mine":${st.newPhoto != null}},"""
+
     private fun teamMine(): String =
-        """{"status":"ok","mode":"group","teams":[{"team_id":"$TEAM","name":"$NAME","role":"${st.role}","visibility":"${st.visibility}","join_policy":"open",""" +
+        """{"status":"ok","mode":"group","teams":[${if (st.created) newTeamRow() else ""}{"team_id":"$TEAM","name":"$NAME","role":"${st.role}","visibility":"${st.visibility}","join_policy":"open",""" +
             """"admin_managed":${st.adminManaged},"member_count":4,"member_cap":${if (st.adminManaged) 200 else 50},"weekly_goal_hours":40,""" +
             """"joined_at":"2026-12-01T03:00:00+00:00","prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},""" +
             """"invite":null,"pending_requests":0,"chat_unread":2,"invite_by_members":false,""" +
@@ -131,6 +142,14 @@ class GroupPhotoDeviceTest {
             call.rpc == "team_photo_begin" -> st.beginRefusal?.let { 200 to """{"status":"$it","retry_after_seconds":3600}""" }
                 ?: (200 to """{"status":"ok","path":"${st.nextPath()}","expires_at":"2026-12-07T09:00:00Z"}""")
             call.path.startsWith("/storage/v1/object/team-photos/") -> 200 to """{"Key":"${call.path.removePrefix("/storage/v1/object/")}"}"""
+            call.rpc == "team_create" -> {
+                st.created = true
+                200 to """{"status":"ok","team_id":"$NEW_TEAM","invite_code":"NEWCODE1"}"""
+            }
+            call.rpc == "team_set_photo" && call.field("p_team_id") == NEW_TEAM -> {
+                st.newPhoto = call.field("p_path")
+                200 to """{"status":"ok","team":{"team_id":"$NEW_TEAM","photo_path":"${st.newPhoto}"}}"""
+            }
             call.rpc == "team_set_photo" -> {
                 st.photo = call.field("p_path")
                 st.hidden = false
@@ -342,10 +361,10 @@ class GroupPhotoDeviceTest {
         shot("gp-08-me")
     }
 
-    // ================================================================ 장면 2 · 3 · 4 — 전체 보이기 흰 여백 · 뒤로 · 지우기
+    // ================================================================ 장면 2 · 3 · 4 — 전체 보이기 흰 여백 · 뒤로 · [지우기] 없음(판 14)
 
     @Test
-    fun fitLeavesWhiteEdgesBackClosesOnlyCropAndRemove() {
+    fun fitLeavesWhiteEdgesBackClosesOnlyCropAndNoRemove() {
         signIn()
         openSettings()
         waitFor(GroupPhotoTags.CARD)
@@ -372,23 +391,9 @@ class GroupPhotoDeviceTest {
         assertTrue(count(GroupManageTags.SETTINGS) > 0)
         assertEquals(uploads, app!!.server.storageUploads.size)
 
-        // 장면 4: 지우기 실패 → 지우기 글자 · 다시 → 첫 글자 네모.
-        st.removeFails = true
-        compose.onNodeWithTag(GroupPhotoTags.REMOVE).performClick()
-        waitFor(GroupManageTags.CONFIRM)
-        shot("gp-11-remove-confirm")
-        compose.onNodeWithTag(GroupManageTags.CONFIRM).performClick()
-        waitText(GroupPhotoText.removeFailed)
-        scrollTo(GroupPhotoTags.CARD)
-        shot("gp-12-remove-failed")
-        st.removeFails = false
-        compose.onNodeWithTag(GroupPhotoTags.REMOVE).performClick()
-        waitFor(GroupManageTags.CONFIRM)
-        compose.onNodeWithTag(GroupManageTags.CONFIRM).performClick()
-        waitText(GroupPhotoText.removed)
-        compose.waitUntil(20_000) { count(GroupPhotoTags.REMOVE) == 0 }
-        scrollTo(GroupPhotoTags.CARD)
-        shot("gp-13-removed")
+        // 장면 4: 〔판 14 · 공통 §4〕 사진이 있어도 [지우기]가 없다(서버 team_remove_photo 는 옛 앱용 그대로 — 새 앱은 부르지 않는다).
+        assertFalse(shows("지우기"))
+        assertEquals(0, app!!.server.calls.count { it.rpc == "team_remove_photo" })
     }
 
     // ================================================================ 장면 5 — 소마 두 상태
@@ -413,11 +418,8 @@ class GroupPhotoDeviceTest {
         waitFor(GroupPhotoTags.CROP_AREA)
         compose.onNodeWithTag(GroupPhotoTags.CROP_DONE).performClick()
         waitText(GroupPhotoText.changed)
-        compose.waitUntil(20_000) { count(GroupPhotoTags.REMOVE) > 0 }
-        compose.onNodeWithTag(GroupPhotoTags.REMOVE).performClick()
-        waitFor(GroupManageTags.CONFIRM)
-        compose.onNodeWithTag(GroupManageTags.CONFIRM).performClick()
-        waitText(GroupPhotoText.removed)
+        waitPhoto()
+        assertFalse("〔판 14〕 [지우기] 없음", shows("지우기"))
     }
 
     @Test
@@ -490,7 +492,7 @@ class GroupPhotoDeviceTest {
         openSettings()
         compose.waitUntil(20_000) { shows(GroupPhotoText.hidden) }
         compose.onNodeWithTag(GroupPhotoTags.CHANGE).assertIsEnabled()
-        assertEquals(0, count(GroupPhotoTags.REMOVE))
+        assertFalse("〔판 14〕 [지우기] 없음", shows("지우기"))
         scrollTo(GroupPhotoTags.CARD)
         shot("gp-17-hidden")
     }
@@ -588,9 +590,79 @@ class GroupPhotoDeviceTest {
         shot("gp-26-dark-list")
     }
 
+    // ================================================================ 판 14 · 만들 때 사진 필수(공통 §6 ① ② ③ ④ — HANDOFF-common.md)
+
+    /** 사진 칸이 읽히는 말(칸 아래 글은 같은 말이라 읽기에서 숨긴다). */
+    private fun slotSays(): String =
+        compose.onNodeWithTag(GroupTags.PHOTO_SLOT, useUnmergedTree = true).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
+
+    private fun order(from: Int): List<String> = app!!.server.calls.drop(from).mapNotNull {
+        when {
+            it.path.startsWith("/storage/v1/object/team-photos/") -> "upload:${it.method}"
+            it.rpc in setOf("team_create", "team_photo_begin", "team_set_photo") -> it.rpc
+            else -> null
+        }
+    }
+
+    // 없으면: 사진 없이 만들어지거나 · 고른 사진이 만들기 전에 올라가거나 · 올리기 실패가 그룹을 지우거나 · [다시 올리기]가 고르기부터 시킨다.
+    @Test
+    fun createNeedsAPhotoUploadsAfterCreateAndAFailureKeepsTheGroupWithARetryBand() {
+        st.beginRefusal = "rate_limited"
+        signIn()
+        open(AingRoute.Groups)
+        waitFor(GroupTags.LIST)
+        scrollTo(GroupTags.CREATE)
+        compose.onNodeWithTag(GroupTags.CREATE).performClick()
+        waitFor(GroupTags.PHOTO_SLOT)
+        compose.onNodeWithTag(GroupTags.NAME).performTextInput(NEW_NAME)
+        assertEquals(GroupPhotoText.createPick, slotSays())
+
+        // ① 사진 없으면 [만들기] 꺼짐 · 누르면 빨간 글(서버를 부르지 않는다).
+        compose.onNodeWithTag(GroupTags.SUBMIT).assertIsNotEnabled()
+        compose.onNodeWithTag(GroupTags.SUBMIT_NUDGE).performClick()
+        waitOrShot("nudge") { slotSays() == GroupPhotoText.createNeedPhoto }
+        assertEquals(0, app!!.server.calls.count { it.rpc == "team_create" })
+        shot("gp-30-create-nudge")
+
+        // ② 칸 → 고르기 → 자르기 [완료] → 칸에 미리보기 · [만들기] 켜짐(아직 올리지 않는다 — 그룹 id 가 없다).
+        compose.onNodeWithTag(GroupTags.PHOTO_SLOT).performClick()
+        waitFor(GroupPhotoTags.CROP_AREA)
+        compose.onNodeWithTag(GroupPhotoTags.CROP_DONE).performClick()
+        waitGone(GroupPhotoTags.CROP)
+        waitOrShot("picked") { slotSays() == GroupPhotoText.createPickedSpoken }
+        assertEquals(0, app!!.server.calls.count { it.rpc == "team_photo_begin" || it.path.startsWith("/storage/v1/object/team-photos/") })
+        compose.onNodeWithTag(GroupTags.SUBMIT).assertIsEnabled()
+        shot("gp-31-create-picked")
+
+        // ③ ④ create → begin(거절) → 그룹은 남고 만든 카드 → 그룹 화면 실패 띠.
+        val before = app!!.server.calls.size
+        compose.onNodeWithTag(GroupTags.SUBMIT).performClick()
+        waitFor(GroupTags.CREATED)
+        assertEquals(listOf("team_create", "team_photo_begin"), order(before))
+        compose.onNodeWithTag(GroupTags.OPEN_GROUP).performClick()
+        waitFor(GroupManageTags.INFO)
+        waitFor(GroupTags.PHOTO_BAND)
+        assertTrue(shows(GroupPhotoText.bandFailedTitle))
+        shot("gp-32-band-failed")
+
+        // [다시 올리기] = 고르기 없이 든 사진으로 begin → 올리기 → set · 사진이 생기면 띠가 사라진다.
+        st.beginRefusal = null
+        val retry = app!!.server.calls.size
+        compose.onNodeWithTag(GroupTags.PHOTO_BAND_BUTTON).performClick()
+        waitGone(GroupTags.PHOTO_BAND)
+        assertEquals(listOf("team_photo_begin", "upload:POST", "team_set_photo"), order(retry))
+        val up = lastUpload()
+        assertEquals(384 to 384, up.width to up.height)
+        waitFor(GroupPhotoTags.INFO_ICON)
+        shot("gp-33-band-gone")
+    }
+
     private companion object {
         const val TEAM = "d0000000-0000-4000-8000-000000007ea1"
         const val OTHER = "d0000000-0000-4000-8000-000000007eb2"
         const val NAME = "새벽 커피단"
+        const val NEW_TEAM = "d0000000-0000-4000-8000-000000007ec3"
+        const val NEW_NAME = "한밤 라면단"
     }
 }

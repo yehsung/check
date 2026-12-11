@@ -132,27 +132,14 @@ class GroupPhotoEndTest {
         assertEquals(GroupPhotoUploadEnd.Retry, offline.end)
     }
 
-    // 없으면: 지우기의 unauthorized 까지 문을 닫거나(아이폰 · 맥은 not_enabled · 함수 없음만), not_enabled 를 놓친다.
-    @Test
-    fun removeClosesTheDoorOnlyWhenTheServerSaysSo(): Unit = runTest {
-        suspend fun remove(reply: Reply): Pair<String?, Boolean> {
-            val (h, store) = make { r -> if (r.rpcName == "team_remove_photo") reply else null }
-            assertNotNull(store.removePhoto()).join()
-            advanceUntilIdle()
-            return store.photoNotice to h.context.serverGate.teamPhotoOpen
-        }
-        assertEquals(GroupPhotoText.removeFailed to false, remove(status("not_enabled")))
-        assertEquals(GroupPhotoText.removeFailed to false, remove(Reply.missingFunction))
-        assertEquals(GroupPhotoText.removeFailed to true, remove(status("unauthorized")), "지우기의 unauthorized 는 한 줄만")
-    }
-
     // 없으면: 서버가 닫은 뒤에도 그룹원 신고 고르기에 [그룹 사진]이 남아 서버에 not_enabled 를 또 부른다.
     @Test
     fun serverClosedDropsThePhotoReportTargetToo(): Unit = runTest {
-        val (h, store) = make { r -> if (r.rpcName == "team_remove_photo") status("not_enabled") else null }
+        // 〔판 14〕 [지우기]를 뺐다 — 서버가 닫는 길은 올리기(begin not_enabled) 하나다.
+        val (h, store) = make { r -> if (r.rpcName == "team_photo_begin") status("not_enabled") else null }
         val before = store.reportTargets(h.context.serverGate.state)
         assertEquals(listOf(GroupReportTarget.Photo), before, "기준선: 그룹장 · 남이 올린 사진 — [그룹 사진]만")
-        assertNotNull(store.removePhoto()).join()
+        assertNotNull(store.uploadPhoto { jpeg }).join()
         advanceUntilIdle()
         assertFalse(GroupReportTarget.Photo in store.reportTargets(h.context.serverGate.state))
     }

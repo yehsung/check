@@ -100,6 +100,15 @@ package enum GroupsText {
     package static let tileChat = "대화방"
     /// 〔새 디자인 2단계 · 그룹 화면〕 3열 단추 [초대 n](요청 수 배지 — 시안 한 낱말, 안드로이드 `GroupHomeText.invite`).
     package static let tileInvite = "초대"
+    /// 〔B7〕 [초대] 읽는 말 — 요청 수 배지(그룹장 · 부그룹장)가 있으면 "초대, 가입 요청 2개"(안드로이드와 같은 말).
+    package static func inviteSpoken(pending: Int) -> String { pending > 0 ? "\(tileInvite), 가입 요청 \(pending)개" : tileInvite }
+    /// 〔B7〕 [알림 켬]/[알림 꺼짐] 읽는 말 — 누르면 무엇이 되는지.
+    package static func notifySpoken(muted: Bool) -> String {
+        muted ? "\(tileNotifyOff), 누르면 이 그룹 알림을 켜요" : "\(tileNotifyOn), 누르면 이 그룹 알림을 꺼요"
+    }
+    /// 〔B7〕 '이번 주 순위' 오른쪽 "6명 ›"(그룹 인원) — 누르면 멤버 화면. 읽는 말 "멤버 6명".
+    package static func membersCount(_ count: Int) -> String { "\(count)명" }
+    package static func membersEntrySpoken(_ count: Int) -> String { "멤버 \(count)명" }
     package static let tileNotifyOn = "알림 켬"
     package static let tileNotifyOff = "알림 꺼짐"
     package static let notifyMutedToast = "이 그룹 알림을 껐어요 · 소식은 그대로 오고 소리·알림만 꺼져요"

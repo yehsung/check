@@ -59,7 +59,6 @@ struct GroupHomeView: View {
     @State private var showsInvite = false
     /// 순위 줄을 눌러 연 사람 프로필(〔1.0.23〕 내 줄도 — 내 프로필).
     @State private var person: PersonProfileKey?
-    @State private var showsGoal = false
     /// 〔1.0.24 · 그룹 사진 B1-2〕 큰 표지를 눌러 고른 사진.
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var didAutoOpen = false
@@ -96,7 +95,6 @@ struct GroupHomeView: View {
             }
         }
         .sheet(isPresented: $showsInvite) { GroupInviteSheet(groups: groups, groupID: groupID, now: now) }
-        .sheet(isPresented: $showsGoal) { GroupGoalSheet(groups: groups, groupID: groupID) }
         .sheet(item: $person) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
         #if DEBUG
         .task {
@@ -162,14 +160,23 @@ struct GroupHomeView: View {
                     buttons(card, home, showsIcons: false)
                 }
                 .padding(.top, MobileTheme.space3)
+                // 〔B7〕 'n명 ›'(그룹 인원) = 멤버 화면 — 설정 화면 '멤버' 줄과 같은 곳.
                 SectionHeaderBar(GroupsText.weekRankingTitle) {
-                    let working = GroupsRules.workingCount(rows)
-                    if working > 0 {
-                        HStack(spacing: 5) {
-                            Circle().fill(MobileTheme.workingDot).frame(width: 7, height: 7)
-                            Text(GroupsText.workingCount(working)).font(MobileTheme.type13).foregroundStyle(MobileTheme.label3Text)
+                    Button {
+                        router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(GroupsText.membersCount(card.memberCount)).font(MobileTheme.type13.monospacedDigit())
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         }
+                        .foregroundStyle(MobileTheme.label3Text)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(PressedOpacityStyle())
+                    // 누르는 높이 44 는 지키되 머리 줄 높이는 글 높이 그대로(나 탭 그룹 이름 줄과 같은 수).
+                    .padding(.vertical, -12)
+                    .accessibilityLabel(Text(GroupsText.membersEntrySpoken(card.memberCount)))
                 }
                 ranking(rows, showWork: showWork)
             }
@@ -242,6 +249,7 @@ struct GroupHomeView: View {
     }
 
     /// 이번 주 그룹 평균 `type26` 500 고정폭 + '/ 목표 40시간' · 오른쪽 '43%' · 막대. 평균을 모르면 '–', 목표가 없으면 꼬리 · % · 막대 없음.
+    /// 〔B7〕 목표 고치기는 그룹 설정 '주간 목표' 줄 한 곳(옛 연필 없앰 — 두 폰 같게).
     private func goalRow(_ card: GroupCardState, _ home: GroupHomeState?) -> some View {
         let goal = home?.weeklyGoalHours
         let percent = GroupsRules.goalPercent(averageSeconds: card.averageSeconds, goalHours: goal)
@@ -258,12 +266,6 @@ struct GroupHomeView: View {
                             .minimumScaleFactor(0.7)
                         if let suffix = GroupsText.goalSuffix(hours: goal) {
                             Text(suffix).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2).lineLimit(1)
-                        }
-                        if GroupsRules.canManage(card), home != nil {
-                            Button { showsGoal = true } label: { Image(systemName: "pencil").font(.footnote.weight(.semibold)) }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(MobileTheme.accent)
-                                .accessibilityLabel(GroupsText.goalSheetTitle)
                         }
                     }
                 }
@@ -285,13 +287,15 @@ struct GroupHomeView: View {
                 router.push(GroupDestination.chat(groupID: groupID), on: router.selectedTab)
             }
             if GroupsRules.showsInvite(card, home) {
+                let pending = GroupsRules.canManage(card) ? card.pendingRequests : 0
                 GroupCardButton(title: GroupsText.tileInvite, systemImage: showsIcons ? "person.badge.plus" : nil,
-                                count: GroupsRules.canManage(card) ? card.pendingRequests : 0) { showsInvite = true }
+                                count: pending, spoken: GroupsText.inviteSpoken(pending: pending)) { showsInvite = true }
             }
             if let home {
                 let muted = home.prefs.notifyMuted
                 GroupCardButton(title: muted ? GroupsText.tileNotifyOff : GroupsText.tileNotifyOn,
-                                systemImage: showsIcons ? (muted ? "bell.slash" : "bell") : nil, count: 0) {
+                                systemImage: showsIcons ? (muted ? "bell.slash" : "bell") : nil, count: 0,
+                                spoken: GroupsText.notifySpoken(muted: muted)) {
                     Task { await groups.toggleNotify(groupID) }
                 }
             }

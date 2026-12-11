@@ -98,4 +98,31 @@ struct V1025DesignGroupTests {
         #expect(band.contains("RoundedRectangle(cornerRadius: MobileTheme.radiusBand") && band.contains(".frame(minHeight: 52)"))
         #expect(band.contains("isOn ? MobileTheme.working : MobileTheme.label2"), "눈 기호 색이 시안과 다르다")
     }
+
+    @Test("B7 · 동작 바뀜: 입구 옮김 — 'n명 ›' = 멤버 화면 · 톱니 = 설정 · 목표 고치기 = 설정 한 곳(연필 없음) · [초대] 배지 · [알림] 읽는 말")
+    func entrancesMoved() throws {
+        let home = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupHomeViews.swift")
+        let view = try GamesChessSpectateTests.block(of: "struct GroupHomeView: View", in: home)
+        // 'n명 ›' — 그룹 인원 · 멤버 화면(설정 '멤버' 줄과 같은 곳).
+        let header = try GamesChessSpectateTests.block(of: "SectionHeaderBar(GroupsText.weekRankingTitle)", in: view)
+        #expect(header.contains("router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)"), "순위 머리가 멤버 화면을 안 연다")
+        #expect(header.contains("GroupsText.membersCount(card.memberCount)") && !header.contains("workingCount"), "옛 '● n명 근무 중'이 남았다")
+        #expect(GroupsText.membersCount(6) == "6명" && GroupsText.membersEntrySpoken(6) == "멤버 6명")
+        // 톱니 = 설정(그대로) · 목표는 설정 '주간 목표' 줄 한 곳.
+        #expect(view.contains("router.push(GroupDestination.settings(groupID: groupID), on: router.selectedTab)"))
+        #expect(!view.contains("\"pencil\"") && !view.contains("GroupGoalSheet") && !view.contains("showsGoal"), "그룹 화면에 목표 연필이 남았다")
+        let settings = try GamesChessSpectateTests.block(of: "struct GroupSettingsView: View", in: home)
+        #expect(settings.contains("navRow(GroupsText.goalRow(hours: home.weeklyGoalHours)) { showsGoal = true }")
+                && settings.contains("GroupGoalSheet(groups: groups, groupID: groupID)"), "설정에서도 목표를 못 고친다")
+        // [초대] = 요청 수 배지(그룹장 · 부그룹장만) · 읽는 말.
+        #expect(view.contains("let pending = GroupsRules.canManage(card) ? card.pendingRequests : 0"))
+        #expect(view.contains("spoken: GroupsText.inviteSpoken(pending: pending)) { showsInvite = true }"))
+        #expect(GroupsText.inviteSpoken(pending: 2) == "초대, 가입 요청 2개" && GroupsText.inviteSpoken(pending: 0) == "초대")
+        // [알림 켬]/[알림 꺼짐] = 내 설정 notify_muted 바로 저장(그룹 설정 스위치와 같은 저장) · 읽는 말.
+        #expect(view.contains("spoken: GroupsText.notifySpoken(muted: muted)) {\n                    Task { await groups.toggleNotify(groupID) }"))
+        #expect(GroupsText.notifySpoken(muted: false) == "알림 켬, 누르면 이 그룹 알림을 꺼요")
+        #expect(GroupsText.notifySpoken(muted: true) == "알림 꺼짐, 누르면 이 그룹 알림을 켜요")
+        // 순위 줄 = 그 사람 프로필(그대로).
+        #expect(view.contains(".profileTap { person = profileKey(row) }"))
+    }
 }

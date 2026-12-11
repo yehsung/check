@@ -156,10 +156,12 @@ struct GroupCardButton: View {
     /// nil = 기호 없이 글만(좁은 칸).
     let systemImage: String?
     let count: Int
+    /// 읽는 말(nil = 보이는 글 그대로). 그룹 화면 [초대] · [알림] 이 뜻을 덧붙인다(B7).
+    var spoken: String? = nil
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
+        let button = Button(action: action) {
             HStack(spacing: 6) {
                 if let systemImage {
                     Image(systemName: systemImage).font(.system(size: 15, weight: .medium))
@@ -177,6 +179,11 @@ struct GroupCardButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(PressedOpacityStyle())
+        if let spoken {
+            button.accessibilityElement(children: .ignore).accessibilityLabel(Text(spoken)).accessibilityAddTraits(.isButton)
+        } else {
+            button
+        }
     }
 }
 

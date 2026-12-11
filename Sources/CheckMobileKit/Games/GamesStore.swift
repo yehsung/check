@@ -352,6 +352,10 @@ package final class GamesStore {
     #if DEBUG
     package var demoPhone1018Route: MobileDemoPhone1018Route?
     #endif
+    #if DEBUG
+    /// 데모 전용: 윷 판 화면이 멈춰 그릴 움직임(`games/yut/match/…`).
+    package var demoYutFreeze: GamesYutDemoFreeze?
+    #endif
 
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
     @ObservationIgnored package let aiThinker = GamesGomokuAIThinker()
@@ -1905,6 +1909,17 @@ package final class GamesStore {
         } else {
             Task { await store.refreshAll() }
         }
+        #if DEBUG
+        // 데모 `games/yut/…`(1.0.26 새 판 캡처 — `MobileDemoPhone1018Route`): 연습은 새 판, 나머지는 만든 상태 + 멈춘 움직임.
+        if let scene = demoPhone1018Route?.yutScene, store.practice == nil {
+            if let made = MobileDemoPhone1018Route.yutScene(scene) {
+                demoYutFreeze = GamesYutDemoFreeze(event: made.event, elapsed: made.elapsed, picksFirst: made.picks)
+                store.demoOpenPractice(made.game)
+            } else {
+                store.startPractice()
+            }
+        }
+        #endif
     }
 
     /// 화면을 떠났다. **떠나기는 기권이 아니다**(맥 창 닫기와 같다) — 진행 중 판은 계속 흐르고 판 루프가 보고도 낸다(앱이 앞에 있는 동안).

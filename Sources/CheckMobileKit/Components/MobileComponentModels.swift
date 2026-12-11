@@ -496,6 +496,8 @@ package enum TabBarPolicy {
         case mahjongMatch
         /// 아잉 줄다리기 판 · 결과(새 디자인 12-11) — 큰 [당기기]가 화면 아래에 있어 탭 막대와 겹친다. 판 시계는 서버 단조 시계로 흐른다.
         case tugMatch
+        /// 아잉 윷놀이 판 · 결과(새 디자인 12-11) — [윷 던지기] · 나가기가 화면 아래에 있고, 온라인 판은 차례 시계가 서버에서 흐른다.
+        case yutMatch
         case shop
         case miniGamePlay
         /// 잔디 상세 — 자체 하단 값 막대를 가진다(막대 둘이 쌓이면 엄지 사정권이 좁아진다).

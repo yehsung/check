@@ -20,6 +20,14 @@ import Testing
             ("games/tug/match/playing", .tugPlaying, .tug, false, false),
             ("games/tug/match/break", .tugBreak, .tug, false, false),
             ("games/tug/match/won", .tugWon, .tug, false, false),
+            // 1.0.26 윷놀이 새 판 캡처 장면.
+            ("games/yut/practice", .yutPractice, .yut, false, false),
+            ("games/yut/match/pick", .yutPick, .yut, false, false),
+            ("games/yut/match/throw", .yutThrow, .yut, false, false),
+            ("games/yut/match/landed", .yutLanded, .yut, false, false),
+            ("games/yut/match/stack", .yutStack, .yut, false, false),
+            ("games/yut/match/capture", .yutCapture, .yut, false, false),
+            ("games/yut/match/won", .yutWon, .yut, false, false),
         ]
         for (raw, scene, destination, mahjongPractice, alkkagiPractice) in rows {
             let route = try #require(MobileDemoPhone1018Route(demoRoute: raw), "\(raw): 값이 안 선다")

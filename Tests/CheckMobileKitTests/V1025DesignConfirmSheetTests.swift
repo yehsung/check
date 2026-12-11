@@ -22,9 +22,7 @@ struct V1025DesignConfirmSheetTests {
             "Sources/CheckMobileKit/Games/GamesHillDuelScreen.swift",
             "Sources/CheckMobileKit/Games/GamesMahjongTable.swift",
             "Sources/CheckMobileKit/Games/GamesRummyScreen.swift",
-            // 대표 12-09: 1.0.25 의 윷 · 줄다리기 코드는 손대지 않는다.
-            "Sources/CheckMobileKit/Games/GamesTugMatch.swift",
-            "Sources/CheckMobileKit/Games/GamesYutScreen.swift",
+            // 1.0.26 윷 · 줄다리기 새 판(#d_GyLV4nDDYMBE)은 아래 확인 창(AingConfirmSheet)으로 옮겼다 — 남은 자리가 아니다.
         ].sorted()
         let found = try IntegrationContractTests.files(containing: [".alert(", ".confirmationDialog("], under: "Sources/CheckMobileKit")
         #expect(found == left, "가운데 확인 창이 남은 곳: \(found)")

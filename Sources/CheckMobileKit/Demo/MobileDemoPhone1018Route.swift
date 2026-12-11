@@ -1,4 +1,5 @@
 #if DEBUG
+import CheckCore
 import Foundation
 
 /// 데모 스크린샷 라우트 `games/mahjong…` · `games/alkkagi…`(폰 1.0.18 — 아잉 마작 · 1:1 알까기)를 **값으로 푼 것**(DEBUG 전용).
@@ -29,6 +30,14 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         case tugPlaying = "games/tug/match/playing"
         case tugBreak = "games/tug/match/break"
         case tugWon = "games/tug/match/won"
+        /// 아잉 윷놀이 새 판(1.0.26) — 연습(살아 있는 판) · 만든 연습 상태 여섯(말 고름 · 던지는 중 · 결과 크게 · 업힘 · 잡기 · 이김).
+        case yutPractice = "games/yut/practice"
+        case yutPick = "games/yut/match/pick"
+        case yutThrow = "games/yut/match/throw"
+        case yutLanded = "games/yut/match/landed"
+        case yutStack = "games/yut/match/stack"
+        case yutCapture = "games/yut/match/capture"
+        case yutWon = "games/yut/match/won"
 
         /// 게임 탭이 쌓을 화면.
         package var destination: GamesDestination {
@@ -36,6 +45,7 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
             case .mahjongLobby, .mahjongPractice: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
             case .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
+            case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
             }
         }
     }
@@ -60,6 +70,60 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         switch scene {
         case .tugPractice, .tugPlaying, .tugBreak, .tugWon: scene
         default: nil
+        }
+    }
+
+    /// 윷놀이 화면이 서면 세울 장면(없으면 nil).
+    package var yutScene: Scene? {
+        switch scene {
+        case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: scene
+        default: nil
+        }
+    }
+
+    /// 윷 장면의 연습판 상태 · 멈춰 그릴 움직임(시작부터 초) · 첫 움직임을 골라 둘지. 연습 장면은 nil(새 판).
+    package static func yutScene(_ scene: Scene) -> (game: YutGameState, event: GamesYutEvent?, elapsed: Double, picks: Bool)? {
+        var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+        func at(_ pos: Int, prev: Int = -1) -> YutPiece { YutPiece(pos: pos, prev: prev) }
+        let home = YutPiece()
+        g.pieces = [[at(3), home, home, home], [at(5), at(13), at(13), home]]
+        g.turnSeat = 0
+        g.turnIndex = 6
+        g.lastThrow = .gae
+        switch scene {
+        case .yutPick:
+            g.phase = .moving
+            g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, nil, 0, true)
+        case .yutThrow, .yutLanded:
+            g.phase = .moving
+            g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, .thrown(.gae), scene == .yutThrow ? 0.62 : 1.75, false)
+        case .yutStack:
+            g.pieces = [[at(18), at(18), home, home], [at(5), at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.throwsLeft = 1
+            g.turnSeat = 1
+            let move = GamesYutMove(side: 0, pieces: [1], from: 16, path: [17, 18], captured: [], stackedCount: 2)
+            return (g, .moved(move), 0.95, false)
+        case .yutCapture:
+            g.pieces = [[at(5), home, home, home], [home, at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.throwsLeft = 1
+            let move = GamesYutMove(side: 0, pieces: [0], from: 3, path: [4, 5], captured: [(side: 1, piece: 0, at: 5)], stackedCount: nil)
+            return (g, .moved(move), 0.6 + 0.36, false)
+        case .yutWon:
+            g.pieces = [[at(YutBoard.out), at(YutBoard.out), at(YutBoard.out), at(YutBoard.out)], [at(9), at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.winnerSide = 0
+            return (g, nil, 0, false)
+        default:
+            return nil
         }
     }
 

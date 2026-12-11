@@ -101,3 +101,16 @@ extension YutStore {
         return session.game.winnerSide == nil && session.game.turnSeat != session.mySeat
     }
 }
+
+#if DEBUG
+extension YutStore {
+    /// 데모 캡처 전용(1.0.26 새 판 화면 — 시뮬레이터를 손으로 누르지 않고 장면을 찍는다): 연습판을 주어진 상태로 연다. 컴퓨터는 움직이지 않는다.
+    package func demoOpenPractice(_ game: YutGameState) {
+        practiceDelaySeconds = 3_600
+        startPractice()
+        botTask?.cancel()
+        botTask = nil
+        practice?.game = game
+    }
+}
+#endif

@@ -21,7 +21,6 @@ package final class GamesYutTugArt: @unchecked Sendable {
     /// 그림 종류. `game` · `name` = Storage 경로 `<game>/<name>.webp`.
     package enum Kind: String, CaseIterable, Sendable {
         case yutBoard = "yut/board"
-        case yutFloor = "yut/floor"
         case yutPieceMe = "yut/piece_me"
         case yutPieceBot = "yut/piece_bot"
         /// 윷가락 돌기 시트 — 400×112 칸 16 개를 세로로(0 = 등 위 · 8 = 배 위). stickBack = 빽도 가락(배 한가운데 '빽').
@@ -40,7 +39,7 @@ package final class GamesYutTugArt: @unchecked Sendable {
             switch self {
             case .yutBoard, .yutPieceMe, .yutPieceBot, .tugMe, .tugBot, .tugRibbon, .tugCheer: return 0.7...1.4
             case .yutStick, .yutStickBack: return 3.5...5.0
-            case .yutFloor, .tugFloor: return 0.2...0.6
+            case .tugFloor: return 0.2...0.6
             case .tugRope: return 0.2...0.8
             }
         }
@@ -307,14 +306,27 @@ package struct GamesYutTugSprite {
     package let cgImage: CGImage
     package let size: CGSize
 
+    /// 세로 시트면 미리 잘라 둔 칸(윷가락 돌기 — 그릴 때마다 자르지 않는다).
+    package let sheetFrames: [Image]
+
     package init(cgImage: CGImage) {
         self.cgImage = cgImage
         image = Image(decorative: cgImage, scale: 1)
         size = CGSize(width: cgImage.width, height: cgImage.height)
+        let n = GamesYutTugArt.Kind.stickFrames
+        if cgImage.height >= cgImage.width * 3, cgImage.height / n > 0 {
+            let h = cgImage.height / n
+            sheetFrames = (0..<n).compactMap { i in
+                cgImage.cropping(to: CGRect(x: 0, y: i * h, width: cgImage.width, height: h)).map { Image(decorative: $0, scale: 1) }
+            }
+        } else {
+            sheetFrames = []
+        }
     }
 
     /// 세로 시트의 한 칸(윷가락 돌기 — `frame` 0 … frames−1, 넘치면 돌려 맞춘다).
     package func frame(_ frame: Int, of frames: Int) -> Image? {
+        if sheetFrames.count == frames { return sheetFrames[((frame % frames) + frames) % frames] }
         let h = cgImage.height / max(1, frames)
         let index = ((frame % frames) + frames) % frames
         guard h > 0, let cut = cgImage.cropping(to: CGRect(x: 0, y: index * h, width: cgImage.width, height: h)) else { return nil }

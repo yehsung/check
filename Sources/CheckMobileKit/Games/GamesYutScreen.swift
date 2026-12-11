@@ -3,7 +3,7 @@ import CheckCore
 import SwiftUI
 
 // 아잉 윷놀이 1:1 폰 화면(맥 feat/aing-yut 와 같은 서버 · 같은 규칙 — 대표 #d_Z2rb2dQABrTX "1대1만" · 판돈 없음 · 순위 = 이긴 판).
-// 로비(받은 초대 · 연습 · 방 만들기 · 들어갈 수 있는 방 · 전적 · 순위) → 방(멤버 · 부르기 · 시작) → 판(말판 · 윷 · 결과 줄 · 자리) → 결과.
+// 로비(12-11 새 틀: 그림 띠 · 받은 초대 · 기다리는 방 + 방 만들기 · 연습 · 순위 · 머리 책 = 규칙) → 내 방(방 사람 · 부르기 · 시작) → 판 → 결과.
 // 상태 · 판정 · 보고는 전부 코어 `YutStore` 다. 이 파일은 그리기와 손짓만 한다. 문구는 코어 `YutNoticeText` + 아래 폰 줄.
 
 struct GamesYutScreen: View {
@@ -35,19 +35,22 @@ struct GamesYutScreen: View {
 
 // MARK: - 로비
 
+/// 〔새 로비 12-11 · 대표 결재 #d_SsvLtxgNl7Wz · 4단계 로비 틀 §2-2〕 다른 1:1 게임과 같은 틀:
+/// 머리 책(규칙 시트) → 게임 그림 띠(전적 · '루비 없이 하는 게임') → 받은 초대 → 기다리는 방(머리 오른쪽 '+ 방 만들기')
+/// → 연습(컴퓨터와 1:1) → 윷놀이 순위. 옛 '방 만들기 · 공개 스위치' 카드와 '내 전적' 카드는 '+ 방 만들기' 시트와 띠로 갔다.
 struct GamesYutLobby: View {
     let store: GamesStore
-    @State private var isPublic = true
+    @State private var makingRoom = false
+    @State private var showsRules = false
 
     var body: some View {
         let yut = store.yut
         let blockedBy = store.yutEntryBlock
+        let practiceLock = store.gameBlocks.reason(GameBlockKey.yut)
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
-                Text(YutNoticeText.noStake)
-                    .font(.footnote)
-                    .foregroundStyle(MobileTheme.label2)
-                    .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                GamesLobbyHero(entryID: "yut", record: (yut.ranking?.me ?? yut.lobby?.me?.record).map(YutTugLobbyText.yutRecord),
+                               ruby: nil, note: YutTugLobbyText.yutHeroNote)
                 if let notice = yut.notice {
                     InlineNotice(text: notice, kind: .info)
                 }
@@ -57,204 +60,322 @@ struct GamesYutLobby: View {
                 if yut.updateRequired {
                     InlineNotice(text: YutNoticeText.updateRequired, kind: .error)
                 }
-                if !yut.visibleInvites.isEmpty {
-                    SectionHeader(YutNoticeText.invitesTitle)
-                    InsetGroup {
-                        ForEach(Array(yut.visibleInvites.enumerated()), id: \.element.id) { offset, room in
-                            roomRow(room, last: offset == yut.visibleInvites.count - 1, canDecline: true, blockedBy: blockedBy)
-                        }
-                    }
+                // 받은 초대 · 기다리는 방 줄은 '방금 · n분째'가 흐른다 — 15초마다 다시 쓴다.
+                TimelineView(.periodic(from: .now, by: 15)) { _ in
+                    rooms(blockedBy: blockedBy)
                 }
-                SectionHeader(YutNoticeText.practiceTitle)
-                InsetGroup {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(YutNoticeText.practiceDetail)
-                            .font(.footnote)
-                            .foregroundStyle(MobileTheme.label2)
-                        AingButton(GamesYutPhoneText.startPractice, kind: .tinted, size: .md, fillsWidth: true) {
-                            yut.startPractice()
-                        }
-                    }
-                    .padding(MobileTheme.cardPadding)
+                SectionHeader(YutTugLobbyText.practiceHeading)
+                GamesLobbyPracticeCard(title: YutTugLobbyText.yutPracticeTitle, subtitle: YutTugLobbyText.yutPracticeLine,
+                                       enabled: practiceLock == nil, lockReason: practiceLock,
+                                       hint: practiceLock ?? YutTugLobbyText.yutPracticeLine) {
+                    yut.startPractice()
                 }
-                SectionHeader(YutNoticeText.roomTitle)
-                InsetGroup {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(YutNoticeText.roomDetail)
-                            .font(.footnote)
-                            .foregroundStyle(MobileTheme.label2)
-                        Toggle(GamesYutPhoneText.publicToggle, isOn: $isPublic)
-                            .font(.subheadline)
-                        AingButton(GamesYutPhoneText.makeRoom, kind: .filled, size: .md, fillsWidth: true, isBusy: yut.isWorking) {
-                            Task { await yut.createRoom(isPublic: isPublic) }
-                        }
-                        .disabled(yut.isWorking || yut.updateRequired || blockedBy != nil)
-                    }
-                    .padding(MobileTheme.cardPadding)
-                }
-                SectionHeader(YutNoticeText.publicRoomsTitle)
-                InsetGroup {
-                    let rooms = yut.visiblePublicRooms
-                    if rooms.isEmpty {
-                        Text(YutNoticeText.noPublicRooms)
-                            .font(.footnote)
-                            .foregroundStyle(MobileTheme.label2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(MobileTheme.cardPadding)
-                    } else {
-                        ForEach(Array(rooms.enumerated()), id: \.element.id) { offset, room in
-                            roomRow(room, last: offset == rooms.count - 1, canDecline: false, blockedBy: blockedBy)
-                        }
-                    }
-                }
-                // 순위 응답의 내 줄(전적 + 등수, 한 응답이라 서로 맞다)을 먼저, 없으면 로비 전적.
-                if let record = yut.ranking?.me ?? yut.lobby?.me?.record {
-                    SectionHeader(GamesYutPhoneText.recordTitle)
-                    InsetGroup {
-                        Text(GamesYutPhoneText.record(record))
-                            .font(.title3.monospacedDigit())
-                            .foregroundStyle(MobileTheme.label)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(MobileTheme.cardPadding)
-                    }
-                }
-                if let rows = yut.ranking?.rows, !rows.isEmpty {
-                    SectionHeader(GamesYutPhoneText.rankingTitle)
-                    InsetGroup {
-                        let shown = Array(rows.prefix(10))
-                        ForEach(Array(shown.enumerated()), id: \.offset) { offset, row in
-                            GroupRow(divider: offset == shown.count - 1 ? .none : .inset(MobileTheme.cardPadding + 28 + 36 + MobileTheme.space3), minHeight: 52) {
-                                Text("\(row.rank)")
-                                    .font(.subheadline.monospacedDigit().weight(.semibold))
-                                    .foregroundStyle(MobileTheme.label2)
-                                    .frame(width: 24, alignment: .trailing)
-                                PersonAvatar(name: row.user?.name ?? YutNoticeText.someone, colorSeed: row.user?.userId ?? "\(row.rank)",
-                                             url: row.user?.avatarUrl.flatMap(URL.init(string:)), userID: row.user?.userId, size: 36,
-                                             characterHint: row.user?.character)
-                                PersonName(row.user?.name ?? YutNoticeText.someone)
-                                    .fontWeight(row.isMe == true ? .bold : .regular)
-                                Spacer(minLength: 8)
-                                Text(GamesYutPhoneText.rankRow(wins: row.wins, games: row.games))
-                                    .font(.footnote.monospacedDigit())
-                                    .foregroundStyle(MobileTheme.label2)
-                            }
-                        }
-                    }
-                }
+                ranking
             }
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { await yut.refreshAll() }
         .task { await yut.loadRanking() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: YutTugLobbyText.yutRulesTitle) { showsRules = true }
+            }
+        }
+        .sheet(isPresented: $showsRules) {
+            GamesRulesListSheet(title: YutTugLobbyText.yutRulesTitle, lines: YutTugLobbyText.yutRules())
+        }
+        .sheet(isPresented: $makingRoom) {
+            GamesYutMakeRoomSheet(store: store)
+        }
     }
 
     @ViewBuilder
-    private func roomRow(_ room: YutRoom, last: Bool, canDecline: Bool, blockedBy: GamesBusyGame?) -> some View {
+    private func rooms(blockedBy: GamesBusyGame?) -> some View {
         let yut = store.yut
-        let hostName = room.host?.name ?? YutNoticeText.someone
         let enabled = blockedBy == nil && !yut.isWorking && !yut.updateRequired
-        GroupRow(divider: last ? .none : .inset(MobileTheme.cardPadding + 36 + MobileTheme.space3), minHeight: 60) {
-            PersonAvatar(name: hostName, colorSeed: room.host?.userId ?? room.id, url: room.host?.avatarUrl.flatMap(URL.init(string:)),
-                         userID: room.host?.userId, size: 36, characterHint: room.host?.character)
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(GamesYutPhoneText.roomOf(hostName))
-                Text("\(YutNoticeText.roomCount(room.joinedCount ?? 1, room.seatsMax ?? 2)) · \(YutNoticeText.oneOnOne)")
-                    .font(MobileTheme.rowSubtitle)
-                    .foregroundStyle(MobileTheme.label2)
-            }
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 8)
-            if canDecline {
-                AingButton(GamesYutPhoneText.decline, kind: .gray, size: .sm) {
-                    Task { await yut.decline(roomID: room.id) }
+        let nowMs = yut.estimatedServerNowMs
+        VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+            let invites = yut.visibleInvites
+            if !invites.isEmpty {
+                SectionHeader(YutTugLobbyText.yutInvitesHeading)
+                InsetGroup {
+                    ForEach(Array(invites.enumerated()), id: \.element.id) { index, room in
+                        let hostName = room.host?.name ?? YutNoticeText.someone
+                        GamesLobbyInviteRow {
+                            face(room)
+                        } texts: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                PersonName(YutTugLobbyText.roomOf(hostName))
+                                Text(YutTugLobbyText.yutInviteLine(agoMs: nowMs - (room.createdAtMs ?? nowMs)))
+                                    .font(MobileTheme.rowSubtitle)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .lineLimit(1)
+                            }
+                            .accessibilityElement(children: .combine)
+                        } decline: {
+                            AingButton(YutTugLobbyText.decline, kind: .gray, size: .sm) {
+                                Task { await yut.decline(roomID: room.id) }
+                            }
+                            .disabled(yut.isWorking)
+                        } accept: {
+                            AingButton(YutTugLobbyText.join, kind: .filled, size: .sm) {
+                                Task { await yut.join(roomID: room.id) }
+                            }
+                            .disabled(!enabled)
+                        }
+                        if index < invites.count - 1 {
+                            Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                                .padding(.leading, MobileTheme.cardPadding + 40 + MobileTheme.space3)
+                        }
+                    }
                 }
-                .fixedSize()
             }
-            AingButton(GamesYutPhoneText.join, kind: enabled ? .tinted : .gray, size: .sm) {
-                Task { await yut.join(roomID: room.id) }
+            SectionHeader(YutTugLobbyText.yutRoomsHeading, trailing: .action(YutTugLobbyText.yutMakeRoom) { makingRoom = true })
+            InsetGroup {
+                let rooms = yut.visiblePublicRooms
+                if rooms.isEmpty {
+                    Text(YutTugLobbyText.yutNoRooms)
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(MobileTheme.cardPadding)
+                } else {
+                    ForEach(Array(rooms.enumerated()), id: \.element.id) { offset, room in
+                        GroupRow(divider: offset == rooms.count - 1 ? .none : .inset(MobileTheme.cardPadding + 40 + MobileTheme.space3), minHeight: 64) {
+                            face(room)
+                            VStack(alignment: .leading, spacing: 1) {
+                                PersonName(YutTugLobbyText.roomOf(room.host?.name ?? YutNoticeText.someone))
+                                Text(YutTugLobbyText.yutRoomLine(waitedMs: nowMs - (room.createdAtMs ?? nowMs)))
+                                    .font(MobileTheme.rowSubtitle)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .lineLimit(1)
+                            }
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 8)
+                            AingButton(YutTugLobbyText.join, kind: enabled ? .tinted : .gray, size: .sm) {
+                                Task { await yut.join(roomID: room.id) }
+                            }
+                            .disabled(!enabled)
+                            .fixedSize()
+                        }
+                    }
+                }
             }
-            .disabled(!enabled)
-            .fixedSize()
         }
+    }
+
+    private func face(_ room: YutRoom) -> some View {
+        PersonAvatar(name: room.host?.name ?? YutNoticeText.someone, colorSeed: room.host?.userId ?? room.id,
+                     url: room.host?.avatarUrl.flatMap(URL.init(string:)), userID: room.host?.userId, size: 40,
+                     characterHint: room.host?.character)
+    }
+
+    /// 윷놀이 순위(이긴 판 수 · 같으면 판 적은 쪽 — 서버 `yut_ranking`) — 다른 1:1 게임과 같은 공용 순위 줄.
+    private var ranking: some View {
+        let yut = store.yut
+        return VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+            SectionHeader(YutTugLobbyText.yutRankingHeading, trailing: .text(YutTugLobbyText.yutRankingRule))
+            InsetGroup {
+                if let rows = yut.ranking?.rows, !rows.isEmpty {
+                    let shown = Array(rows.prefix(20))
+                    ForEach(Array(shown.enumerated()), id: \.offset) { offset, row in
+                        GamesSimpleRankRow(rank: row.rank, name: row.user?.name ?? YutNoticeText.someone,
+                                           id: row.user?.userId ?? "rank-\(row.rank)",
+                                           url: row.user?.avatarUrl.flatMap(URL.init(string:)), characterID: row.user?.character,
+                                           value: YutTugLobbyText.yutRankValue(wins: row.wins),
+                                           detail: YutTugLobbyText.yutRankDetail(games: row.games),
+                                           isMe: row.isMe == true, isLast: offset == shown.count - 1)
+                    }
+                } else {
+                    Text(yut.ranking == nil ? YutTugLobbyText.rankLoading : YutTugLobbyText.rankEmpty)
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(MobileTheme.cardPadding)
+                }
+            }
+        }
+    }
+}
+
+/// '+ 방 만들기' 시트 — 누구나 들어오는 방 / 부른 사람만 고르고 [방 만들기]. 만들면 '내 방' 화면으로 간다(코어가 방을 세운다).
+struct GamesYutMakeRoomSheet: View {
+    let store: GamesStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var isPublic = true
+
+    var body: some View {
+        let yut = store.yut
+        VStack(spacing: 0) {
+            SheetHeader(YutTugLobbyText.makeRoomTitle, onClose: { dismiss() })
+            VStack(spacing: MobileTheme.space4) {
+                InsetGroup {
+                    option(true, title: YutTugLobbyText.makeRoomPublic, line: YutTugLobbyText.makeRoomPublicLine)
+                    Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                        .padding(.leading, MobileTheme.cardPadding)
+                    option(false, title: YutTugLobbyText.makeRoomPrivate, line: YutTugLobbyText.makeRoomPrivateLine)
+                }
+                AingButton(YutTugLobbyText.makeRoomConfirm, kind: .filled, size: .lg, fillsWidth: true, isBusy: yut.isWorking) {
+                    Task {
+                        await yut.createRoom(isPublic: isPublic)
+                        dismiss()
+                    }
+                }
+                .disabled(yut.isWorking || yut.updateRequired || store.yutEntryBlock != nil)
+            }
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .padding(.vertical, MobileTheme.space4)
+            Spacer(minLength: 0)
+        }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.hidden)
+    }
+
+    private func option(_ value: Bool, title: String, line: String) -> some View {
+        let picked = isPublic == value
+        return Button { isPublic = value } label: {
+            HStack(spacing: MobileTheme.space3) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(MobileTheme.type15Strong)
+                        .foregroundStyle(MobileTheme.label)
+                    Text(line)
+                        .font(MobileTheme.type13)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: picked ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(picked ? MobileTheme.accent : MobileTheme.label3Text)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, MobileTheme.cardPadding)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
     }
 }
 
 // MARK: - 방
 
+/// '내 방'(또는 들어간 방) — 머리 부제 '내 방 · 1/2' → 방 사람(두 자리 · 빈 자리) → 안내 한 줄 → [방 닫기][시작] → 부를 사람.
 struct GamesYutRoomView: View {
     let store: GamesStore
+    @State private var showsRules = false
 
     var body: some View {
         let yut = store.yut
         let room = yut.shownRoom
-        let members = room?.members ?? []
+        let members = (room?.members ?? []).sorted { ($0.isHost == true ? 0 : 1) < ($1.isHost == true ? 0 : 1) }
         let joined = members.filter { $0.state == "joined" }.count
+        let seats = room?.seatsMax ?? 2
+        let isHost = yut.isHostOfRoom
+        let me = store.context.session.session?.userID.lowercased()
+        let taken = Set(members.compactMap { $0.user?.userId?.lowercased() })
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 if let notice = yut.notice {
                     InlineNotice(text: notice, kind: .info)
                 }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(GamesYutPhoneText.roomOf(room?.host?.name ?? YutNoticeText.someone))
-                        .font(.title3.bold())
-                        .foregroundStyle(MobileTheme.label)
-                    Text("\(YutNoticeText.roomCount(joined, room?.seatsMax ?? 2)) · \(YutNoticeText.oneOnOne)"
-                         + ((room?.isPublic ?? false) ? " · 공개 방" : " · 초대한 사람만"))
-                        .font(.footnote)
-                        .foregroundStyle(MobileTheme.label2)
-                }
-                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                SectionHeader(YutTugLobbyText.roomMembersHeading, trailing: .text(YutTugLobbyText.roomCount(joined, seats)))
                 InsetGroup {
+                    let empties = max(0, seats - members.count)
                     ForEach(Array(members.enumerated()), id: \.offset) { offset, member in
                         let name = member.user?.name ?? YutNoticeText.someone
-                        GroupRow(divider: offset == members.count - 1 ? .none : .inset(MobileTheme.cardPadding + 36 + MobileTheme.space3), minHeight: 52) {
+                        GroupRow(divider: offset == members.count - 1 && empties == 0 ? .none : .inset(MobileTheme.cardPadding + 40 + MobileTheme.space3), minHeight: 64) {
                             PersonAvatar(name: name, colorSeed: member.user?.userId ?? name, url: member.user?.avatarUrl.flatMap(URL.init(string:)),
-                                         userID: member.user?.userId, size: 36, characterHint: member.user?.character)
-                            PersonName(name)
-                            if member.isHost == true {
-                                Text(GamesYutPhoneText.host)
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(MobileTheme.accent)
+                                         userID: member.user?.userId, size: 40, characterHint: member.user?.character)
+                            VStack(alignment: .leading, spacing: 1) {
+                                PersonName(name, isMe: member.user?.userId?.lowercased() == me)
+                                Text(YutTugLobbyText.memberLine(isHost: member.isHost == true, state: member.state))
+                                    .font(MobileTheme.rowSubtitle)
+                                    .foregroundStyle(MobileTheme.label2)
                             }
-                            Spacer(minLength: 8)
-                            Text(GamesYutPhoneText.memberState(member.state))
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 0)
+                        }
+                    }
+                    ForEach(0..<empties, id: \.self) { index in
+                        GroupRow(divider: index == empties - 1 ? .none : .inset(MobileTheme.cardPadding + 40 + MobileTheme.space3), minHeight: 64) {
+                            Circle()
+                                .strokeBorder(MobileTheme.label3Text, style: StrokeStyle(lineWidth: 2, dash: [4, 4]))
+                                .frame(width: 40, height: 40)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(YutTugLobbyText.emptySeat)
+                                    .font(MobileTheme.rowTitle)
+                                    .foregroundStyle(MobileTheme.label3Text)
+                                Text(YutTugLobbyText.emptySeatLine)
+                                    .font(MobileTheme.rowSubtitle)
+                                    .foregroundStyle(MobileTheme.label2)
+                            }
+                            .accessibilityElement(children: .combine)
+                            Spacer(minLength: 0)
                         }
                     }
                 }
-                if yut.isHostOfRoom {
-                    AingButton(GamesYutPhoneText.start, kind: .filled, size: .lg, fillsWidth: true, isBusy: yut.isWorking) {
-                        Task { await yut.start() }
-                    }
-                    .disabled(joined < 2 || yut.isWorking)
-                } else {
-                    Text(YutNoticeText.waitingForHost)
-                        .font(.subheadline)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "info.circle")
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label3Text)
+                        .accessibilityHidden(true)
+                    Text(isHost ? YutTugLobbyText.hostHint(isPublic: room?.isPublic ?? false, full: joined >= seats) : YutNoticeText.waitingForHost)
+                        .font(MobileTheme.type12Regular)
                         .foregroundStyle(MobileTheme.label2)
-                        .frame(maxWidth: .infinity)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                AingButton(yut.isHostOfRoom ? GamesYutPhoneText.closeRoom : GamesYutPhoneText.leaveRoom, kind: .gray, size: .md, fillsWidth: true) {
-                    Task { await yut.leaveRoom() }
+                .padding(.horizontal, 4)
+                if isHost {
+                    HStack(spacing: 10) {
+                        AingButton(YutTugLobbyText.closeRoom, kind: .gray, size: .lg, fillsWidth: true) {
+                            Task { await yut.leaveRoom() }
+                        }
+                        AingButton(YutTugLobbyText.start, kind: .filled, size: .lg, fillsWidth: true, isBusy: yut.isWorking) {
+                            Task { await yut.start() }
+                        }
+                        .disabled(joined < 2 || yut.isWorking)
+                    }
+                } else {
+                    AingButton(YutTugLobbyText.leaveRoom, kind: .gray, size: .lg, fillsWidth: true) {
+                        Task { await yut.leaveRoom() }
+                    }
                 }
-                if yut.isHostOfRoom {
-                    SectionHeader(YutNoticeText.inviteTitle)
+                if isHost {
+                    let users = yut.visibleUsers
+                    SectionHeader(YutTugLobbyText.roomInviteHeading,
+                                  trailing: users.isEmpty ? .none : .text(YutTugLobbyText.peopleCount(users.count)))
                     InsetGroup {
-                        let users = yut.visibleUsers
+                        if users.isEmpty {
+                            Text(TugNoticeText.noPeople)
+                                .font(.footnote)
+                                .foregroundStyle(MobileTheme.label2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(MobileTheme.cardPadding)
+                        }
                         ForEach(Array(users.enumerated()), id: \.offset) { offset, user in
-                            GroupRow(divider: offset == users.count - 1 ? .none : .inset(MobileTheme.cardPadding + 36 + MobileTheme.space3), minHeight: 52) {
+                            let called = user.userId.map { taken.contains($0.lowercased()) } ?? false
+                            GroupRow(divider: offset == users.count - 1 ? .none : .inset(MobileTheme.cardPadding + 40 + MobileTheme.space3), minHeight: 64) {
                                 PersonAvatar(name: user.name, colorSeed: user.userId ?? user.name, status: user.isWorking == true ? .working : nil,
-                                             url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.userId, size: 36,
+                                             url: user.avatarUrl.flatMap(URL.init(string:)), userID: user.userId, size: 40,
                                              characterHint: user.character)
-                                PersonName(user.name)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    PersonName(user.name)
+                                    GamesYutTugStatusLine(text: YutTugLobbyText.yutUserStatus(user), working: user.isWorking == true && user.canBeInvited)
+                                }
+                                .accessibilityElement(children: .combine)
                                 Spacer(minLength: 8)
-                                if let lock = GamesYutPhoneText.inviteLock(user) {
-                                    Text(lock)
-                                        .font(.footnote)
-                                        .foregroundStyle(MobileTheme.label2)
+                                if called {
+                                    AingButton(YutTugLobbyText.invitedButton, kind: .gray, size: .sm) {}
+                                        .disabled(true)
+                                        .fixedSize()
                                 } else if let id = user.userId {
-                                    AingButton(GamesYutPhoneText.invite, kind: user.canBeInvited ? .tinted : .gray, size: .sm) {
+                                    AingButton(YutTugLobbyText.invite, kind: user.canBeInvited ? .tinted : .gray, size: .sm) {
                                         Task { await yut.invite(userID: id) }
                                     }
                                     .disabled(!user.canBeInvited || yut.isWorking)
@@ -270,6 +391,19 @@ struct GamesYutRoomView: View {
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { await yut.refreshAll() }
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                GamesNavTitle(title: YutNoticeText.title) {
+                    Text(YutTugLobbyText.roomSubtitle(isMine: isHost, hostName: room?.host?.name ?? YutNoticeText.someone, joined: joined, max: seats))
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: YutTugLobbyText.yutRulesTitle) { showsRules = true }
+            }
+        }
+        .sheet(isPresented: $showsRules) {
+            GamesRulesListSheet(title: YutTugLobbyText.yutRulesTitle, lines: YutTugLobbyText.yutRules())
+        }
     }
 }
 

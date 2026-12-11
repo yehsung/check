@@ -167,9 +167,14 @@ struct V1025YutTugGameBlocksPhoneTests {
         #expect(tab.contains("case.tug:") && hub.contains("returnduelTile(e,.tug,.tug,block:tugEntryBlock,"), "줄다리기 칸 자물쇠가 빠졌다")
         let tug = try source("Sources/CheckMobileKit/Games/GamesTugScreen.swift")
         #expect(tug.contains(".opacity(GamesTugPhoneText.userOpacity(user))"), "줄다리기 로비 줄 흐림이 빠졌다")
-        #expect(tug.contains("letenabled=user.canBeChallenged") && tug.contains("Text(GamesTugPhoneText.userStatus(user))"))
+        // 새 로비(12-11 #d_SsvLtxgNl7Wz): 둘째 줄은 근무 점을 그리는 `GamesYutTugStatusLine` 이 같은 판정 글을 쓴다.
+        #expect(tug.contains("letenabled=user.canBeChallenged") && tug.contains("GamesYutTugStatusLine(text:GamesTugPhoneText.userStatus(user)"))
         let yut = try source("Sources/CheckMobileKit/Games/GamesYutScreen.swift")
-        #expect(yut.contains("ifletlock=GamesYutPhoneText.inviteLock(user)"), "윷놀이 부르기 줄이 '이 게임 못 함'을 안 쓴다")
+        // 새 로비(12-11): 단추 대신 서던 한 줄 → 둘째 줄 상태 글 + 꺼진 [부르기](다른 1:1 로비와 같은 꼴). 판정은 코어 한 곳.
+        #expect(yut.contains("GamesYutTugStatusLine(text:YutTugLobbyText.yutUserStatus(user)"), "윷놀이 부르기 줄이 '이 게임 못 함'을 안 쓴다")
+        var blockedPerson = YutPerson(userId: "b", displayName: "막힘", inMatch: true, capable: false)
+        blockedPerson.gameBlocked = true
+        #expect(YutTugLobbyText.yutUserStatus(blockedPerson) == GameBlockText.lobbyUserBlocked, "'이 게임 못 함'이 맨 앞이어야 한다")
         #expect(yut.contains(".opacity(GamesYutPhoneText.userOpacity(user))"), "윷놀이 부르기 줄 흐림이 빠졌다")
         #expect(yut.contains(".disabled(!user.canBeInvited||yut.isWorking)"), "윷놀이 [부르기]가 부르기 판정을 안 읽는다")
         let model = try source("Sources/CheckMobileKit/App/MobileAppModel.swift")

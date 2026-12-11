@@ -23,6 +23,8 @@ struct GamesLobbyHero: View {
     var recordAccessibility: String? = nil
     /// 내 루비(nil 이면 딱지 없음 — 잔액을 모를 때).
     let ruby: Int?
+    /// 루비 대신 서는 한 마디(윷놀이 '루비 없이 하는 게임' — 루비를 걸지 않는 게임). nil 이면 없음.
+    var note: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -44,6 +46,9 @@ struct GamesLobbyHero: View {
                 }
                 if let ruby {
                     rubyChip(ruby)
+                }
+                if let note {
+                    AingChip(text: note, tint: .white, size: .overlay)
                 }
             }
             .padding(GamesLobbyHeroMetrics.chipInset)

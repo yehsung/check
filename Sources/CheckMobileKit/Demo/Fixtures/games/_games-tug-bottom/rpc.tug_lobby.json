@@ -1,0 +1,71 @@
+{
+ "status": "ok",
+ "server_now_ms": 1800000000000,
+ "stakes": [
+  3,
+  5,
+  10
+ ],
+ "beats": 41,
+ "line": 15,
+ "duration_ms": 20000,
+ "me": {
+  "ruby_balance": 100,
+  "wins": 3,
+  "losses": 3,
+  "draws": 0,
+  "active_match_id": null,
+  "incoming": [
+   {
+    "match_id": "7a1c0d2e-3f40-4a51-8b62-9c7d0e1f2a01",
+    "from": {
+     "id": "b03bcc8f-508f-42f8-8b48-59fd9dd4c462",
+     "display_name": "솜사탕",
+     "character": "fox"
+    },
+    "to": {
+     "id": "d0000000-0000-4000-8000-000000000001",
+     "display_name": "지우",
+     "character": "aing"
+    },
+    "stake": 5,
+    "expires_at_ms": 1800000042000
+   }
+  ],
+  "outgoing": null
+ },
+ "users": [
+  {
+   "id": "b03bcc8f-508f-42f8-8b48-59fd9dd4c462",
+   "display_name": "솜사탕",
+   "character": "fox",
+   "is_working": true,
+   "in_match": false,
+   "capable": true
+  },
+  {
+   "id": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73",
+   "display_name": "구름빵",
+   "character": "squirrel",
+   "is_working": false,
+   "in_match": false,
+   "capable": true
+  },
+  {
+   "id": "e25dee01-7a2b-4c3d-9e4f-5a6b7c8d9e01",
+   "display_name": "달토끼",
+   "character": "ghost",
+   "is_working": true,
+   "in_match": true,
+   "capable": true
+  },
+  {
+   "id": "f36eff12-8b3c-4d4e-8f50-6b7c8d9e0f12",
+   "display_name": "옛폰",
+   "character": "jellyfish",
+   "is_working": false,
+   "in_match": false,
+   "capable": false
+  }
+ ]
+}

@@ -28,6 +28,13 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         case alkkagiLobby = "games/alkkagi"
         case alkkagiPractice = "games/alkkagi/practice"
         /// 아잉 줄다리기 새 판(1.0.26 · 디자인 확정 #d_GyLV4nDDYMBE) — 연습(살아 있는 판) · 서버 판 셋(시각을 멈춘 장면: 판 중 · 판 사이 쉼 · 이김 2:1).
+        /// 새 로비(12-11 #d_SsvLtxgNl7Wz) — 픽스처 `Fixtures/games/_games-tug…` · `_games-yut…`(지어낸 사람 · 서버 시각 고정).
+        case tugLobby = "games/tug"
+        /// 같은 로비를 맨 아래(줄다리기 순위)까지 내린 모습.
+        case tugLobbyBottom = "games/tug/bottom"
+        case yutLobby = "games/yut"
+        /// 내가 만든 방(방장 · 한 자리 빔 · 한 사람 부름).
+        case yutRoom = "games/yut/room"
         case tugPractice = "games/tug/practice"
         case tugPlaying = "games/tug/match/playing"
         case tugBreak = "games/tug/match/break"
@@ -46,8 +53,8 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
             switch self {
             case .mahjongLobby, .mahjongPractice, .mahjongResult: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
-            case .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
-            case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
+            case .tugLobby, .tugLobbyBottom, .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
+            case .yutLobby, .yutRoom, .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
             }
         }
     }
@@ -69,6 +76,9 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
 
     /// 알까기 화면이 서면 연습 판으로 시작하는가.
     package var opensAlkkagiPractice: Bool { scene == .alkkagiPractice }
+
+    /// 줄다리기 로비를 순위까지 내려 두는가(캡처 — 손으로 넘기지 않는다).
+    package var scrollsLobbyToBottom: Bool { scene == .tugLobbyBottom }
 
     /// 줄다리기 화면이 서면 세울 장면(없으면 nil).
     package var tugScene: Scene? {

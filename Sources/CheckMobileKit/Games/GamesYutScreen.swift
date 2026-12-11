@@ -272,12 +272,14 @@ struct GamesYutRoomView: View {
     var body: some View {
         let yut = store.yut
         let room = yut.shownRoom
-        let members = (room?.members ?? []).sorted { ($0.isHost == true ? 0 : 1) < ($1.isHost == true ? 0 : 1) }
-        let joined = members.filter { $0.state == "joined" }.count
+        // 자리는 들어온 사람만 앉는다(방장 먼저) — 부른 사람은 아래 '부를 사람' 줄의 [부름]으로 보인다(시안 그대로).
+        let everyone = room?.members ?? []
+        let members = everyone.filter { $0.state == "joined" }.sorted { ($0.isHost == true ? 0 : 1) < ($1.isHost == true ? 0 : 1) }
+        let joined = members.count
         let seats = room?.seatsMax ?? 2
         let isHost = yut.isHostOfRoom
         let me = store.context.session.session?.userID.lowercased()
-        let taken = Set(members.compactMap { $0.user?.userId?.lowercased() })
+        let taken = Set(everyone.compactMap { $0.user?.userId?.lowercased() })
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 if let notice = yut.notice {

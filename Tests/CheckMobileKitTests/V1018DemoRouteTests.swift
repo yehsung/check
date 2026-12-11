@@ -16,6 +16,11 @@ import Testing
             ("games/mahjong/result", .mahjongResult, .mahjong, false, false),
             ("games/alkkagi", .alkkagiLobby, .alkkagi, false, false),
             ("games/alkkagi/practice", .alkkagiPractice, .alkkagi, false, true),
+            // 1.0.26 윷놀이 · 줄다리기 새 로비 캡처 장면(#d_SsvLtxgNl7Wz).
+            ("games/tug", .tugLobby, .tug, false, false),
+            ("games/tug/bottom", .tugLobbyBottom, .tug, false, false),
+            ("games/yut", .yutLobby, .yut, false, false),
+            ("games/yut/room", .yutRoom, .yut, false, false),
             // 1.0.26 줄다리기 새 판 캡처 장면(디자인 확정 #d_GyLV4nDDYMBE).
             ("games/tug/practice", .tugPractice, .tug, false, false),
             ("games/tug/match/playing", .tugPlaying, .tug, false, false),

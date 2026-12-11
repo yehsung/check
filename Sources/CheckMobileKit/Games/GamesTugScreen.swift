@@ -39,6 +39,7 @@ struct GamesTugLobby: View {
         let tug = store.tug
         let blockedBy = store.tugEntryBlock
         let users = tug.visibleUsers
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 GamesLobbyHero(entryID: "tug", record: Self.record(tug), ruby: store.rubyBalance)
@@ -75,9 +76,19 @@ struct GamesTugLobby: View {
                               trailing: users.isEmpty ? .none : .text(YutTugLobbyText.peopleCount(users.count)))
                 InsetGroup { self.users(blockedBy: blockedBy) }
                 GamesTugRankingSection(store: store)
+                    .id(Self.rankingAnchor)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, MobileTheme.rowSpacing)
+        }
+        #if DEBUG
+        // 데모 `games/tug/bottom`(캡처): 순위가 오면 맨 아래까지 내린다.
+        .task(id: tug.ranking?.rows?.count ?? 0) {
+            guard (tug.ranking?.rows?.count ?? 0) > 0, store.demoPhone1018Route?.scrollsLobbyToBottom == true else { return }
+            try? await Task.sleep(for: .milliseconds(400))
+            proxy.scrollTo(Self.rankingAnchor, anchor: .bottom)
+        }
+        #endif
         }
         .refreshable { await tug.refreshLobby() }
         .toolbar {
@@ -92,6 +103,8 @@ struct GamesTugLobby: View {
             GamesTugStakeSheet(store: store, target: user)
         }
     }
+
+    private static let rankingAnchor = "tug-ranking"
 
     /// 그림 띠 왼쪽 아래 전적 딱지('6승 2패 1무'). 로비 응답 전이면 딱지 없음.
     static func record(_ tug: TugStore) -> String? {

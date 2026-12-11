@@ -64,7 +64,7 @@ package nonisolated enum YutNoticeText {
         case .tooManyInvites: "더 부를 수 없어요"
         case .busy: "다른 대결을 하고 있어요"
         case .targetBusy: "그 사람은 다른 대결 중이에요"
-        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: GameBlockText.blockedFallback
         case .targetGameBlocked: GameBlockText.targetBlocked
         case .targetOutdated: "그 사람 앱이 아직 윷놀이를 몰라요"

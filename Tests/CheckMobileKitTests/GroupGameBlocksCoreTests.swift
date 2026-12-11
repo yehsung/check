@@ -2,8 +2,8 @@
 import Foundation
 import Testing
 
-// 그룹 게임 잠그기(GGL) 공용 코어 — 계약 `.claude/group-game-limit-1207/CONTRACT-GGL.md` · 글자는 안드로이드 판 14
-// (`android-ggl-done.md` 글자 표 · `GameBlocks.kt` f8a9a723) 와 같다. 맥 0.4.6 이 같은 코어를 가져간다.
+// 그룹 게임 잠그기(GGL v2 · 12-11 "막은 그룹 사람끼리만") 공용 코어 — 계약 `.claude/group-game-limit-1207/CHANGE-1211-같은-그룹끼리만.md` §6 ·
+// 대표 #d_7cormrLxxfAD · #d_HrSigZXx2cNw. 맥 0.4.6 이 만들고 아이폰 1.0.25 가 가져간다(세 기기 같은 글자).
 
 private func ggDecode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
     let decoder = JSONDecoder()
@@ -11,84 +11,94 @@ private func ggDecode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T 
     return try decoder.decode(T.self, from: Data(json.utf8))
 }
 
-@Suite("그룹 게임 잠그기 — 키 · 글자 규칙(안드로이드 판 14 와 같은 글)")
+@Suite("그룹 게임 잠그기 v2 — 키 · 글자 규칙(세 기기 같은 글)")
 struct GroupGameBlocksRulesTests {
-    @Test("키 열다섯 · §2 차례 · 이름 · 판/방/미션 이름 접기")
+    @Test("키 열둘(함께 하는 판이 있는 게임만) · 차례 · 이름 · 혼자뿐인 키는 모르는 키 · 판/방 이름 접기")
     func keysOrderAndFolding() {
         #expect(GameBlockKey.ordered.map(\.key) == [
-            "timing_bar", "flappy", "tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong",
-            "yut", "tug", "hill", "bump_soccer", "tank",
+            "tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer",
         ])
         #expect(GameBlockKey.ordered.map(\.name) == [
-            "타이밍 바", "플래피 아잉", "테트리스", "길건너 아잉이", "오목", "체스", "아잉 뒤집기", "알까기", "아잉 큐브", "마작",
-            "아잉 윷놀이", "아잉 줄다리기", "언덕 드라이브", "박치기 축구", "탱크",
+            "테트리스", "길건너 아잉이", "오목", "체스", "아잉 뒤집기", "알까기", "아잉 큐브", "마작",
+            "아잉 윷놀이", "아잉 줄다리기", "언덕 드라이브", "박치기 축구",
         ])
+        for solo in ["timing_bar", "flappy", "tank"] {
+            #expect(GameBlockKey.name(solo) == nil, "\(solo) 는 혼자뿐이라 고를 수 없다(v2)")
+        }
         #expect(GameBlockKey.keyOf("daily_tetris_duel") == "tetris")
         #expect(GameBlockKey.keyOf("crossy_duel") == "crossy")
-        #expect(GameBlockKey.keyOf("daily_gomoku") == "gomoku")
         #expect(GameBlockKey.keyOf("bump_soccer") == "bump_soccer", "가운데 밑줄은 건드리지 않는다")
         #expect(GameBlockKey.name("chess") == "체스")
         #expect(GameBlockKey.name("future_game") == nil, "모르는 키는 무시")
     }
 
-    @Test("정규화 — all 이면 all 하나 · 아는 키만 · 겹침 하나 · §2 차례 · 없음은 빈 목록")
+    @Test("정규화 — all 이면 all 하나 · 아는 키만(혼자뿐인 키 뺌) · 겹침 하나 · 차례 · 없음은 빈 목록")
     func normalizedAndCovers() {
         #expect(GameBlockKey.normalized(nil) == [])
         #expect(GameBlockKey.normalized([]) == [])
         #expect(GameBlockKey.normalized(["chess", "all", "gomoku"]) == ["all"])
-        #expect(GameBlockKey.normalized(["chess", "zzz", "tetris", "chess"]) == ["tetris", "chess"])
-        #expect(GameBlockKey.covers(["all"], game: "daily_flappy"))
+        #expect(GameBlockKey.normalized(["chess", "zzz", "tetris", "chess", "flappy", "tank"]) == ["tetris", "chess"])
+        #expect(GameBlockKey.covers(["all"], game: "future_game"), "모두 막기는 앞으로 더해질 게임까지")
         #expect(GameBlockKey.covers(["tetris"], game: "tetris_duel"))
         #expect(!GameBlockKey.covers(["tetris"], game: "chess"))
+        #expect(!GameBlockKey.covers(["flappy"], game: "flappy"), "혼자뿐인 키는 막지 않는다")
         #expect(!GameBlockKey.covers(nil, game: "chess"), "칸이 없으면(꺼짐) 막지 않는다")
     }
 
-    @Test("까닭 한 줄 — 한 그룹 · '그룹'으로 끝나는 이름 · 둘 이상 '외 N곳' · 가린 이름")
-    func reasonLines() {
-        #expect(GameBlockText.reason(teamNames: ["소마"]) == "소마 그룹이 막아 둔 게임이에요")
-        #expect(GameBlockText.reason(teamNames: ["개발 그룹"]) == "개발 그룹이 막아 둔 게임이에요", "'그룹 그룹' 겹침을 피한다")
-        #expect(GameBlockText.reason(teamNames: ["소마", "둘째"]) == "소마 그룹 외 1곳이 막아 둔 게임이에요")
-        #expect(GameBlockText.reason(teamNames: [nil, "둘째"]) == "둘째 그룹 외 1곳이 막아 둔 게임이에요", "첫 아는 이름")
-        #expect(GameBlockText.reason(teamNames: [nil]) == "내 그룹이 막아 둔 게임이에요")
-        #expect(GameBlockText.reason(teamNames: [nil, nil]) == "내 그룹 2곳이 막아 둔 게임이에요")
-        #expect(GameBlockText.reason(teamNames: ["소마"], groupCount: 3) == "소마 그룹 외 2곳이 막아 둔 게임이에요", "team_ids 가 더 길면 큰 쪽")
-        #expect(GameBlockText.reason(teamNames: ["  "]) == "내 그룹이 막아 둔 게임이에요", "빈 이름은 모르는 이름")
-        #expect(GameBlockText.blockedFallback == "내 그룹이 막아 둔 게임이에요")
-        #expect(GameBlockText.targetBlocked == "상대가 이 게임을 할 수 없어요")
+    @Test("까닭 한 줄 — 한 그룹이면 '○○ 그룹 사람끼리는…' · '그룹'으로 끝나는 이름 · 둘 이상 · 가림 · 없음은 이름 없는 글")
+    func pairReasonLines() {
+        #expect(GameBlockText.pairReason(teamNames: ["소마"]) == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(GameBlockText.pairReason(teamNames: ["개발 그룹"]) == "개발 그룹 사람끼리는 할 수 없는 게임이에요", "'그룹 그룹' 겹침을 피한다")
+        #expect(GameBlockText.pairReason(teamNames: ["소마", "둘째"]) == GameBlockText.blockedFallback,
+                "둘 이상이면 상대와 함께 든 그룹이 어느 것인지 앱은 모른다")
+        #expect(GameBlockText.pairReason(teamNames: [nil]) == GameBlockText.blockedFallback)
+        #expect(GameBlockText.pairReason(teamNames: ["  "]) == GameBlockText.blockedFallback, "빈 이름은 모르는 이름")
+        #expect(GameBlockText.pairReason(teamNames: []) == GameBlockText.blockedFallback)
+        #expect(GameBlockText.blockedFallback == "같은 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(GameBlockText.targetBlocked == GameBlockText.blockedFallback, "옛 이름이 와도 같은 글")
+        #expect(GameBlockText.lobbyUserBlocked == "이 게임 못 함")
     }
 
-    @Test("가입 전 한 줄 · 설정 요약")
-    func preJoinAndSummary() {
+    @Test("가입 전 한 줄 · 설정 요약 · 설정 안내 글(대표 카드 #d_HrSigZXx2cNw)")
+    func preJoinSummaryAndNotes() {
         #expect(GameBlockText.preJoinLine(nil) == nil)
-        #expect(GameBlockText.preJoinLine(["zzz"]) == nil, "모르는 키뿐이면 줄 없음")
-        #expect(GameBlockText.preJoinLine(["chess", "gomoku"]) == "오목·체스 게임을 막아 둔 그룹이에요")
-        #expect(GameBlockText.preJoinLine(["chess", "gomoku", "tetris", "tank"])
-                == "테트리스·오목·체스 외 1개 게임을 막아 둔 그룹이에요")
-        #expect(GameBlockText.preJoinLine(["all"]) == "모든 게임을 막아 둔 그룹이에요")
+        #expect(GameBlockText.preJoinLine(["zzz", "flappy"]) == nil, "모르는 키 · 혼자뿐인 키뿐이면 줄 없음")
+        #expect(GameBlockText.preJoinLine(["chess", "gomoku"]) == "오목·체스는 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["chess", "gomoku", "tetris", "reversi"])
+                == "테트리스·오목·체스 외 1개는 이 그룹 사람끼리 할 수 없어요")
+        #expect(GameBlockText.preJoinLine(["all"]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")
         #expect(GameBlockText.settingsSummary(["chess", "gomoku"]) == "오목 · 체스")
         #expect(GameBlockText.settingsSummary(["all"]) == "모든 게임을 막아 두었어요")
         #expect(GameBlockText.settingsSummary([]) == "막은 게임이 없어요")
+        #expect(GameBlockText.settingsLeaderNote
+                == "고른 게임은 이 그룹 사람끼리 1:1 · 대기방에서 함께 할 수 없어요. 혼자 · 컴퓨터 상대 · 다른 사람과는 할 수 있어요. 하던 판은 끝까지 해요.")
+        #expect(GameBlockText.settingsMemberNote == "그룹장 · 부그룹장이 고른 게임은 이 그룹 사람끼리 할 수 없어요.")
     }
 
-    @Test("내게 걸린 막힘 한 값 — 스위치가 꺼지면 늘 없음 · 같은 키는 앞의 것 · 이름 접기")
+    @Test("내 그룹들이 막은 게임 한 값 — 스위치가 꺼지면 늘 없음 · 막은 것 없는 그룹은 뺀다 · 막은 그룹 이름 · all")
     func gameBlocksValue() {
-        let rows = [
-            GroupBlockedGame(key: "tetris", teamIds: ["a"], teamNames: ["하나"]),
-            GroupBlockedGame(key: "tetris", teamIds: ["b"], teamNames: ["뒤"]),
-            GroupBlockedGame(key: "chess", teamIds: ["a", "b"], teamNames: ["하나", nil]),
+        let groups = [
+            GameBlocks.Group(name: "하나", keys: ["tetris", "chess"]),
+            GameBlocks.Group(name: "빈", keys: []),
+            GameBlocks.Group(name: nil, keys: ["chess"]),
+            GameBlocks.Group(name: "모두", keys: ["all"]),
         ]
-        #expect(GameBlocks.of(switchOn: false, rows: rows) == .none)
-        #expect(GameBlocks.of(switchOn: true, rows: nil) == .none)
-        let on = GameBlocks.of(switchOn: true, rows: rows)
-        #expect(on.any)
-        #expect(on.isBlocked("daily_tetris_duel"))
-        #expect(on.reason("tetris") == "하나 그룹이 막아 둔 게임이에요", "같은 키 둘이면 앞의 것")
-        #expect(on.reason("chess") == "하나 그룹 외 1곳이 막아 둔 게임이에요")
-        #expect(on.reason("gomoku") == nil)
-        #expect(!GameBlocks.none.any)
+        #expect(GameBlocks.of(switchOn: false, groups: groups) == .none)
+        #expect(GameBlocks.of(switchOn: true, groups: []) == .none)
+        #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "빈", keys: nil)]) == .none)
+        let on = GameBlocks.of(switchOn: true, groups: groups)
+        #expect(on.any && on.groups.map(\.name) == ["하나", nil, "모두"])
+        #expect(on.blockingGroupNames("daily_tetris_duel") == ["하나", "모두"])
+        #expect(on.blockingGroupNames("gomoku") == ["모두"])
+        #expect(on.pairReason("gomoku") == "모두 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(on.pairReason("chess") == GameBlockText.blockedFallback, "셋이 막았으면 이름 없는 글")
+        let one = GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["gomoku"])])
+        #expect(one.pairReason("gomoku") == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(one.pairReason("chess") == GameBlockText.blockedFallback, "아직 모르는 막힘(서버만 앎)은 이름 없는 글")
+        #expect(!GameBlocks.none.any && GameBlocks.none.blockingGroupNames("gomoku").isEmpty)
     }
 
-    @Test("거절 고리 — game_blocked 글만 이름 붙은 까닭으로 · 다시 읽기를 부른다 · 다른 글은 그대로")
+    @Test("거절 고리 — game_blocked 글만 이름 붙은 까닭으로 · 다시 읽기를 부른다 · 다른 글은 그대로 · 받은 신청 까닭은 다시 읽기 없음")
     @MainActor
     func hookResolves() {
         var reloads = 0
@@ -99,9 +109,11 @@ struct GroupGameBlocksRulesTests {
         #expect(reloads == 0)
         #expect(hook.resolve(GameBlockText.blockedFallback, game: "gomoku") == GameBlockText.blockedFallback, "아직 모르면 이름 없는 글")
         #expect(reloads == 1)
-        blocks = .of(switchOn: true, rows: [GroupBlockedGame(key: "gomoku", teamIds: ["a"], teamNames: ["소마"])])
-        #expect(hook.resolve(GameBlockText.blockedFallback, game: "gomoku") == "소마 그룹이 막아 둔 게임이에요")
+        blocks = .of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["gomoku"])])
+        #expect(hook.resolve(GameBlockText.blockedFallback, game: "gomoku") == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
         #expect(reloads == 2)
+        #expect(hook.pairReason("gomoku") == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(reloads == 2, "받은 신청 까닭은 다시 읽지 않는다")
     }
 }
 
@@ -126,11 +138,11 @@ struct GroupGameBlocksWireTests {
         #expect(AppBootstrap.Features(teamGameBlocks: true).teamGameBlocks == true)
     }
 
-    @Test("team_mine — 꺼짐(칸 없음) = nil · 켜짐 = blocked_games · teams[].game_blocks · requests_out[].game_blocks")
+    @Test("team_mine — 꺼짐(칸 없음) = nil · 켜짐 = teams[].game_blocks · requests_out[].game_blocks · v1 blocked_games 는 읽지 않는다")
     func teamMine() throws {
         let off = try ggDecode(GroupList.self, #"{"status":"ok","mode":"group","teams":[{"team_id":"t1","name":"하나"}],"requests_out":[]}"#)
-        #expect(off.blockedGameRows == nil)
         #expect(off.groups.first?.gameBlocks == nil)
+        #expect(GameBlocks.of(switchOn: true, groups: off.gameBlockGroups) == .none)
         let on = try ggDecode(GroupList.self, #"""
         {"status":"ok","mode":"group",
          "teams":[{"team_id":"t1","name":"하나","game_blocks":["gomoku","tetris"]},{"team_id":"t2","game_blocks":[]}],
@@ -141,16 +153,13 @@ struct GroupGameBlocksWireTests {
         """#)
         #expect(on.groups.map { $0.gameBlocks?.keys } == [["gomoku", "tetris"], []])
         #expect(on.outgoingRequests.first?.gameBlocks?.keys == ["all"])
-        let rows = try #require(on.blockedGameRows)
-        #expect(rows.map(\.key) == ["tetris", "chess", "gomoku"], "키 없는 줄 · 객체 아닌 줄만 버린다")
-        #expect(rows[1].teamNames == ["하나", nil])
-        #expect(rows[2].teamIds == [] && rows[2].teamNames == [nil, "둘"], "글자 아닌 이름 칸은 nil 로 자리를 지킨다")
-        let blocks = GameBlocks.of(switchOn: true, rows: rows)
-        #expect(blocks.reason("chess") == "하나 그룹 외 1곳이 막아 둔 게임이에요")
+        #expect(on.gameBlockGroups.map(\.name) == ["하나", nil])
+        let blocks = GameBlocks.of(switchOn: true, groups: on.gameBlockGroups)
+        #expect(blocks.pairReason("gomoku") == "하나 그룹 사람끼리는 할 수 없는 게임이에요", "이름은 내 그룹 줄에서")
+        #expect(blocks.pairReason("chess") == GameBlockText.blockedFallback, "v1 blocked_games(chess)는 이름 재료가 아니다")
         // game_blocks 가 배열이 아니어도 team_mine 전체는 산다.
         let odd = try ggDecode(GroupList.self, #"{"status":"ok","teams":[{"team_id":"t1","game_blocks":"gomoku"}],"blocked_games":{"x":1}}"#)
         #expect(odd.groups.first?.gameBlocks?.keys == [])
-        #expect(odd.blockedGameRows == [])
     }
 
     @Test("미리보기 · 공개 목록 — 켜짐일 때 game_blocks · 꺼짐 nil")
@@ -158,7 +167,7 @@ struct GroupGameBlocksWireTests {
         let preview = try ggDecode(GroupPreviewResponse.self,
                                    #"{"status":"ok","team":{"name":"하나","member_count":3,"game_blocks":["chess","gomoku"]}}"#)
         #expect(preview.team?.gameBlocks?.keys == ["chess", "gomoku"])
-        #expect(GameBlockText.preJoinLine(preview.team?.gameBlocks?.keys) == "오목·체스 게임을 막아 둔 그룹이에요")
+        #expect(GameBlockText.preJoinLine(preview.team?.gameBlocks?.keys) == "오목·체스는 이 그룹 사람끼리 할 수 없어요")
         let previewOff = try ggDecode(GroupPreviewResponse.self, #"{"status":"ok","team":{"name":"하나"}}"#)
         #expect(previewOff.team?.gameBlocks == nil)
         #expect(GroupPreview(name: "x", gameBlocks: ["all"]).gameBlocks?.keys == ["all"])
@@ -200,7 +209,7 @@ struct GroupGameBlocksWireTests {
         #expect(try !ggDecode(MiniGameStartRoundResponse.self, #"{"status":"ok","token":"t"}"#).isGameBlocked)
     }
 
-    @Test("거절 글 — 내 막힘은 이름 없는 글(스토어 고리가 바꿈) · 상대 막힘은 이름 · 까닭 없음")
+    @Test("거절 글 — game_blocked 는 이름 없는 글(스토어 고리가 그룹 이름으로 바꿈) · 옛 target_game_blocked 도 같은 글")
     func refusalTexts() {
         #expect(DuelRoomText.notice(.gameBlocked) == GameBlockText.blockedFallback)
         #expect(MahjongNoticeText.status(.gameBlocked, for: .invite) == GameBlockText.blockedFallback)
@@ -230,24 +239,19 @@ struct GroupGameBlocksWireTests {
         #expect(!alBlocked.canBeChallenged && alBlocked.isGameBlocked)
     }
 
-    @Test("일일 미션 blocked — [받기] 없음 · 받을 수 · 루비에서 뺌 · 새 날에도 막힘 그대로 · 칸 없으면 거짓")
-    func dailyMissionBlocked() throws {
+    @Test("일일 미션 — v2 는 잠그지 않는다: 옛 blocked 칸이 와도 [받기] · 받을 수 · 루비 그대로")
+    func dailyMissionNotBlocked() throws {
         let status = try ggDecode(DailyMissionStatus.self, #"""
-        {"kst_day":"2026-12-08","reset_at_ms":2000,"claimable_count":1,"claimable_ruby":5,
+        {"kst_day":"2026-12-08","reset_at_ms":2000,"claimable_count":2,"claimable_ruby":10,
          "missions":[{"key":"daily_gomoku","game":"gomoku","title":"오목 한 판 하기","reward":5,"target":1,"progress":1,
                       "achieved":true,"claimed":false,"sort":10,"blocked":true},
                      {"key":"daily_chess","game":"chess","title":"체스 한 판 하기","reward":5,"target":1,"progress":1,
-                      "achieved":true,"claimed":false,"sort":20},
-                     {"key":"daily_flappy","game":"flappy","title":"플래피 한 판","reward":5,"target":1,"progress":1,
-                      "achieved":true,"claimed":true,"sort":30,"blocked":true}]}
+                      "achieved":true,"claimed":false,"sort":20}]}
         """#)
         let gomoku = try #require(status.mission("daily_gomoku"))
-        #expect(gomoku.blocked && gomoku.row.isClaimable && !gomoku.isClaimable, "막힌 줄은 채웠어도 [받기] 없음")
-        #expect(status.mission("daily_chess")?.blocked == false, "칸이 없으면 거짓")
-        #expect(status.mission("daily_flappy")?.row.claimed == true, "막히기 전에 받은 줄은 받음 그대로")
-        #expect(status.claimable(serverNowMs: 1000).map(\.key) == ["daily_chess"])
-        #expect(status.claimableCount(serverNowMs: 1000) == 1)
-        #expect(status.claimableRuby(serverNowMs: 1000) == 5)
-        #expect(status.rows(serverNowMs: 3000).first { $0.key == "daily_gomoku" }?.blocked == true, "새 날 모양에도 막힘은 지금의 사실")
+        #expect(gomoku.isClaimable, "막은 게임 줄도 채웠으면 받는다(대표 #d_HrSigZXx2cNw)")
+        #expect(status.claimable(serverNowMs: 1000).map(\.key) == ["daily_gomoku", "daily_chess"])
+        #expect(status.claimableCount(serverNowMs: 1000) == 2)
+        #expect(status.claimableRuby(serverNowMs: 1000) == 10)
     }
 }

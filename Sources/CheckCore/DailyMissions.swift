@@ -34,31 +34,26 @@ package struct DailyMissionStatus: Equatable, Sendable {
         /// 모르는 값이면 화면이 기본 아이콘을 쓴다(서버가 게임을 더해도 앱을 다시 낼 필요가 없게).
         package let game: String
         package let row: AchievementStatus.Mission
-        /// 〔GGL §7 · 대표 #d_LzkrZT0yEu8U〕 내가 든 그룹이 이 게임을 막았다(`blocked` — 켜짐일 때만 칸이 온다, 없으면 거짓).
-        /// 막힌 줄은 **잠긴 채로**: 자물쇠 + 까닭(`GameBlocks.reason(game)`) · [받기] 없음 · 진행 표시는 그대로. 받을 수(`isClaimable`)에서 뺀다.
-        /// 막히기 전에 이미 받은 줄은 '받음' 그대로다.
-        package let blocked: Bool
+        // 〔GGL v2 · 12-11〕 v1 의 미션 잠금(`blocked` — #d_LzkrZT0yEu8U)은 없앴다: 그룹이 막는 것은 같은 그룹 사람끼리 함께 하는 판뿐이라
+        //   혼자 · 다른 사람과 한 판으로 미션을 채울 수 있다(대표 #d_HrSigZXx2cNw "일일 미션은 잠그지 않습니다").
 
         package var id: String { row.key }
         package var key: String { row.key }
 
-        package init(game: String, row: AchievementStatus.Mission, blocked: Bool = false) {
+        package init(game: String, row: AchievementStatus.Mission) {
             self.game = game
             self.row = row
-            self.blocked = blocked
         }
 
-        /// 지금 [받기]를 세울 줄 — 채웠고 · 안 받았고 · **막히지 않았다**(GGL §7). 일일 줄의 받을 수 · 루비 · 배지는 이 값으로 센다
-        /// (`row.isClaimable` 은 막힘을 모른다 — 일일 줄에는 쓰지 않는다).
-        package var isClaimable: Bool { row.isClaimable && !blocked }
+        /// 지금 [받기]를 세울 줄 — 채웠고 · 안 받았다. 일일 줄의 받을 수 · 루비 · 배지는 이 값으로 센다.
+        package var isClaimable: Bool { row.isClaimable }
 
         /// 새 날의 모양 — 진행 0 · 안 채움 · 안 받음. 날짜를 넘긴 응답의 줄을 이 모양으로 그린다(어제 [받기]를 세우지 않는다).
-        /// 막힘은 날과 상관없는 지금의 사실이라 그대로 둔다.
         package var freshForNewDay: Mission {
             Mission(game: game, row: AchievementStatus.Mission(
                 key: row.key, series: row.series, tier: row.tier, title: row.title, detail: row.detail, reward: row.reward,
                 target: row.target, progress: 0, achieved: false, claimed: false, achievedAtMs: nil, claimedAtMs: nil,
-                sort: row.sort), blocked: blocked)
+                sort: row.sort))
         }
 
         /// 받은 것으로 굳힌 사본(같은 날 늦게 온 옛 응답이 받은 줄을 [받기]로 되돌리지 않게).
@@ -67,7 +62,7 @@ package struct DailyMissionStatus: Equatable, Sendable {
                 key: row.key, series: row.series, tier: row.tier, title: row.title, detail: row.detail, reward: row.reward,
                 target: row.target, progress: row.target, achieved: true, claimed: true,
                 achievedAtMs: row.achievedAtMs ?? previous.row.achievedAtMs,
-                claimedAtMs: row.claimedAtMs ?? previous.row.claimedAtMs, sort: row.sort), blocked: blocked)
+                claimedAtMs: row.claimedAtMs ?? previous.row.claimedAtMs, sort: row.sort))
         }
     }
 
@@ -166,7 +161,7 @@ private struct DailyLossyMission: Decodable {
     let mission: DailyMissionStatus.Mission?
 
     enum CodingKeys: String, CodingKey {
-        case key, game, title, detail, reward, target, progress, achieved, claimed, achievedAtMs, claimedAtMs, sort, blocked
+        case key, game, title, detail, reward, target, progress, achieved, claimed, achievedAtMs, claimedAtMs, sort
     }
 
     init(from decoder: Decoder) throws {
@@ -197,7 +192,7 @@ private struct DailyLossyMission: Decodable {
             achievedAtMs: achievedAtMs,
             claimedAtMs: claimedAtMs,
             sort: c.achievementLossyInt(forKey: .sort) ?? Int.max
-        ), blocked: c.achievementLossy(Bool.self, forKey: .blocked) ?? false)
+        ))
     }
 }
 

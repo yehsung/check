@@ -164,6 +164,10 @@ final class CheckTetrisDuelWindowController: NSObject, NSWindowDelegate {
                 TetrisDuelPanel(store: tetris, me: me, safety: safety)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(CheckTheme.background)
+                    // 대기창은 콘텐츠를 제목 줄 밑까지 깐다(`.fullSizeContentView` — DuelWindowStage.swift). 호스팅 뷰가 주는 위 안전
+                    // 여백(제목 줄 + 빈 도구 막대)을 따르면 600 높이가 그 아래 남은 자리에 가운데로 놓여 머리 52 가 33pt 내려가고
+                    // 아래 33pt 가 잘린다(12-12 헤드리스 탐침: 안전 여백 위 66). 판 단계는 제목 줄 아래 콘텐츠라 여백이 0 — 그대로다.
+                    .ignoresSafeArea()
             )
         })
     }

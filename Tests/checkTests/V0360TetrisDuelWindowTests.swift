@@ -236,6 +236,40 @@ struct TetrisDuelWindowLifecycleTests {
     }
 
     @Test
+    func theLobbyHeaderSitsAtTheTopOfTheRealWindow() throws {
+        // 없으면: 대기창이 제목 줄 밑까지 깔렸는데(`.fullSizeContentView`) 화면이 호스팅 뷰의 위 안전 여백을 따라 600 높이를 그 아래
+        //        남은 자리에 가운데로 놓는다 — 머리 52 · 그림 띠가 33pt 내려가고 아래 33pt 가 잘린다(렌더 시험은 창이 없어 못 본다).
+        let store = twStore()
+        let controller = CheckTetrisDuelWindowController()
+        controller.configure(store: store)   // 실제 화면 배선(앱과 같은 감싸기)
+        defer { controller.discardWindowForTesting(); store.stopPolling() }
+        controller.show()
+        twMoveOffscreen(controller)
+        let window = try #require(controller.currentWindow)
+        let view = try #require(window.contentView)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+        view.layoutSubtreeIfNeeded()
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        // 왼쪽 칸 그림 띠의 첫 줄(밝은 점이 40pt 넘게 이어진 첫 줄) — 렌더 시험 그림에서는 56(머리 52 + 4).
+        var heroTop: CGFloat?
+        for y in 0..<rep.pixelsHigh {
+            var bright = 0
+            for x in Int(100 * scale)..<Int(340 * scale) {
+                guard let c = rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if max(c.redComponent, c.greenComponent, c.blueComponent) > 90.0 / 255.0 { bright += 1 }
+            }
+            if CGFloat(bright) >= 40 * scale { heroTop = CGFloat(y) / scale; break }
+        }
+        let close = window.standardWindowButton(.closeButton)
+        let closeMidFromTop = close.map { window.frame.height - $0.convert($0.bounds, to: nil).midY }
+        print("[창 머리] 그림 띠 위 \(heroTop.map { "\($0)" } ?? "없음")pt · 안전 여백 위 \(view.safeAreaInsets.top) · 신호등 가운데 위에서 \(closeMidFromTop.map { "\($0)" } ?? "?")")
+        let top = try #require(heroTop, "대기창 그림 띠를 못 찾았다")
+        #expect((52...64).contains(top), "대기창 내용이 창 맨 위에서 시작하지 않는다(그림 띠 위 \(top)pt · 렌더 56)")
+    }
+
+    @Test
     func losingKeyMinimizingOrClosingNeverEndsTheMatch() throws {
         // 없으면: 다른 앱을 잠깐 본 것 · 창을 내린 것이 판 중단이 된다 — 루비가 걸린 판을 사용자 실수 한 번에 잃는다.
         #expect(!CheckTetrisDuelWindowController().responds(to: #selector(NSWindowDelegate.windowDidResignKey(_:))),

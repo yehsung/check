@@ -187,10 +187,13 @@ class GamesSnapshotDesktopTest {
     @Test fun phonePausedTetrisDark() = check(
         "games/minigame", "phone-paused-tetris-dark", PHONE_H,
         phonePauseScene(MiniGameKind.tetris, dark = true, freeze = pausedCard), phonePauseScene(MiniGameKind.tetris, dark = true, freeze = countdown),
+        // 〔새 디자인 4단계 · §8〕 카드가 떠 있는 유리 판(모서리 24)이 되어 카드 ↔ 3-2-1 차이(한 군데 — 카드 자리)가 화면의 10% 를 조금 넘는다.
+        maxChangedFraction = 0.2,
     )
     @Test fun phoneCountdownCrossyDark() = check(
         "games/minigame", "phone-countdown-crossy-dark", PHONE_H,
         phonePauseScene(MiniGameKind.crossy, dark = true, freeze = countdown), phonePauseScene(MiniGameKind.crossy, dark = true, freeze = pausedCard),
+        maxChangedFraction = 0.2, // 기준선 = 떠 있는 유리 카드(한 군데 — 카드 자리)
     )
     @Test fun phonePlayingTimingLight() = check(
         "games/minigame", "phone-playing-timing-light", PHONE_H,
@@ -219,7 +222,7 @@ class GamesSnapshotDesktopTest {
 
     @Test fun tetrisMatch() = check("games/tetris", "match-playing-dark", PHONE_H, matchScene("새벽"), matchScene("새벽빵"))
 
-    private fun check(group: String, name: String, heightDp: Int, scene: @Composable () -> Unit, other: @Composable () -> Unit) {
+    private fun check(group: String, name: String, heightDp: Int, scene: @Composable () -> Unit, other: @Composable () -> Unit, maxChangedFraction: Double = 0.1) {
         val renders = List(3) { DesktopSnapshots.render(PHONE_W, heightDp, content = scene) }
         val out = DesktopSnapshots.outDir()
         for (i in 1..2) {
@@ -255,7 +258,7 @@ class GamesSnapshotDesktopTest {
         val negativeCoarse = SnapshotCompare.coarse(actual, baseline)
         println("AINGCHECK-SNAPSHOT-NEGATIVE desktop $name diff=$negative coarse=$negativeCoarse")
         assertFalse(negative.identical, "$name: 한 군데 다른 장면인데 같은 픽셀 — 비교가 내용을 못 본다")
-        assertTrue(negative.differingPixels in 1 until actual.argb.size / 10, "$name: 기준선 차이 ${negative.differingPixels}px — 한 군데만 달라야 한다")
+        assertTrue(negative.differingPixels in 1 until (actual.argb.size * maxChangedFraction).toInt(), "$name: 기준선 차이 ${negative.differingPixels}px — 한 군데만 달라야 한다")
         assertFalse(negativeCoarse.withinTolerance, "$name: 굵은 대조가 한 군데 다른 장면을 못 잡는다($negativeCoarse)")
     }
 

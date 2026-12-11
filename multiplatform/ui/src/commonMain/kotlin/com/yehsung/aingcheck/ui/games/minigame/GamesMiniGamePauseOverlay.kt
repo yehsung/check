@@ -38,6 +38,8 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.glassEdge
 
 /** 판 위 글자의 상한(iOS `dynamicTypeSize(...accessibility1)` 자리). 판 폭(최소 288)을 넘지 않는 크기까지다. */
 private const val MAX_PAUSE_FONT_SCALE: Float = 1.5f
@@ -82,16 +84,20 @@ internal fun GamesMiniGamePauseOverlay(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PauseCard(subtitle: String, onResume: () -> Unit, onQuit: () -> Unit, resumeTag: String, quitTag: String) {
+    // 〔새 디자인 4단계 · §8 미니게임 정지 카드〕 판 밖 글 · 카드 = 앱 토큰(옛 맥 패널 색 GamesCanvasColors) · 떠 있는 작은 유리(모서리 24).
+    // 바깥 스크림은 그대로 불투명(외우기 막음) · 안쪽은 늘 다크 토큰(바깥 AingTheme(dark = true)).
+    val colors = AingTheme.colors
+    val shape = RoundedCornerShape(AingDimens.radiusCard)
     Column(
-        Modifier.padding(AingDimens.space4),
+        Modifier.padding(AingDimens.space3).background(colors.surface, shape).glassEdge(shape).padding(AingDimens.space4),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
     ) {
-        Box(Modifier.size(34.dp).background(GamesCanvasColors.pending.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
-            AingIcon(AppIcon.PauseFill, contentDescription = null, size = 18.dp, tint = GamesCanvasColors.pending)
+        Box(Modifier.size(34.dp).background(colors.pending.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
+            AingIcon(AppIcon.PauseFill, contentDescription = null, size = 18.dp, tint = colors.pending)
         }
-        Text(GamesMiniGameText.pauseTitle, style = MaterialTheme.typography.titleMedium, color = GamesCanvasColors.primaryText)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = GamesCanvasColors.secondaryText, textAlign = TextAlign.Center)
+        Text(GamesMiniGameText.pauseTitle, style = AingType.type17, color = colors.label)
+        Text(subtitle, style = AingType.type13, color = colors.label2, textAlign = TextAlign.Center)
         // 큰 글자에서는 위아래로 접는다 — 좁은 판에서 단추 글자가 잘리면 무엇을 누르는지 모른다.
         FlowRow(
             Modifier.padding(top = AingDimens.space1),
@@ -99,7 +105,8 @@ private fun PauseCard(subtitle: String, onResume: () -> Unit, onQuit: () -> Unit
             verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
         ) {
             PillButton(GamesMiniGameText.resumeAction, Modifier.testTag(resumeTag), kind = PillKind.Filled, icon = AppIcon.PlayArrowFill, onClick = onResume)
-            PillButton(GamesMiniGameText.quitAction, Modifier.testTag(quitTag), kind = PillKind.Destructive, icon = AppIcon.Close, onClick = onQuit)
+            // [계속 주][그만 보조](§8) — 옛 [그만두기]는 빨강 위험 단추였다. 하는 일 · 점수 규칙 그대로.
+            PillButton(GamesMiniGameText.quitAction, Modifier.testTag(quitTag), kind = PillKind.Gray, icon = AppIcon.Close, onClick = onQuit)
         }
     }
 }
@@ -111,7 +118,8 @@ private fun PauseCountdown(remaining: Int) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(remaining.toString(), style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp, fontWeight = FontWeight.ExtraBold), color = GamesCanvasColors.accent)
-        Text(GamesMiniGameText.resumeCountdownCaption, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = GamesCanvasColors.secondaryText)
+        // 〔새 디자인 4단계 · §8〕 3-2-1 숫자 · 글 = 앱 강조색 · label2(옛 맥 패널 색).
+        Text(remaining.toString(), style = MaterialTheme.typography.displayLarge.copy(fontSize = 68.sp, fontWeight = FontWeight.ExtraBold), color = AingTheme.colors.accent)
+        Text(GamesMiniGameText.resumeCountdownCaption, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = AingTheme.colors.label2)
     }
 }

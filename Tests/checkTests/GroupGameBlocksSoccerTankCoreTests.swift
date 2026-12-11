@@ -33,7 +33,7 @@ private func sgbLobby(blockedField: String?) -> String {
 }
 
 private func sgbSoma(_ key: String = GameBlockKey.bumpSoccer) -> GameBlocks {
-    GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: key, teamIds: ["t1"], teamNames: ["소마"])])
+    GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: [key])])
 }
 
 @MainActor
@@ -50,11 +50,13 @@ struct GroupGameBlocksSoccerTankCoreTests {
         #expect(BumpSoccerDuelText.roomGoneReason("game_blocked") == GameBlockText.blockedFallback)
         #expect(BumpSoccerDuelText.roomGoneReason("target_game_blocked") == GameBlockText.targetBlocked)
         // 키(§2 — 영문 고정): 판 · 방 · 미션 이름이 접혀 같은 키가 된다.
-        #expect(GameBlockKey.bumpSoccer == "bump_soccer" && GameBlockKey.tank == "tank")
+        #expect(GameBlockKey.bumpSoccer == "bump_soccer")
         #expect(DuelRoomGame.bumpSoccer.rawValue == GameBlockKey.bumpSoccer)
-        #expect(MiniGameKind.tank.rawValue == GameBlockKey.tank && MiniGameKind.hill.rawValue == GameBlockKey.hill)
-        #expect(GameBlockKey.keyOf("daily_bump_soccer") == GameBlockKey.bumpSoccer && GameBlockKey.keyOf("daily_tank") == GameBlockKey.tank)
-        #expect(GameBlockKey.name(GameBlockKey.bumpSoccer) == "박치기 축구" && GameBlockKey.name(GameBlockKey.tank) == "탱크")
+        #expect(MiniGameKind.hill.rawValue == GameBlockKey.hill)
+        #expect(GameBlockKey.keyOf("daily_bump_soccer") == GameBlockKey.bumpSoccer)
+        #expect(GameBlockKey.name(GameBlockKey.bumpSoccer) == "박치기 축구")
+        // v2(12-11): 탱크는 혼자뿐 — 고를 수 없는 키(모르는 키로 무시).
+        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil)
     }
 
     @Test("로비 사람 값 — 칸 없음 = 막지 않음(지금과 같다) · 참이면 신청 판정에서 뺌 · 이상한 값은 그 칸만 버림")
@@ -82,22 +84,7 @@ struct GroupGameBlocksSoccerTankCoreTests {
         #expect(store.visibleUsers.map(\.id) == ["u1", "u4", "u3"], "차단 거르기가 사라졌다")
     }
 
-    @Test("연습 잠금 — 고리 없음 · 꺼짐 · 다른 게임 막힘은 열림 · bump_soccer 막힘이면 내 그룹 이름 까닭(고리 localBlock)")
-    func practiceLock() {
-        let store = BumpSoccerDuelStore()
-        #expect(store.practiceLockReason == nil, "고리 없는 배선이 잠갔다")
-        let blocks = BSDBox(GameBlocks.none)
-        store.gameBlockHook = GameBlockHook(blocks: { blocks.value })
-        #expect(store.practiceLockReason == nil)
-        blocks.value = GameBlocks.of(switchOn: false, rows: [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamIds: ["t1"], teamNames: ["소마"])])
-        #expect(store.practiceLockReason == nil, "스위치가 꺼졌는데 잠갔다")
-        blocks.value = sgbSoma(GameBlockKey.tank)
-        #expect(store.practiceLockReason == nil, "탱크 막힘에 축구 연습이 잠겼다")
-        blocks.value = sgbSoma()
-        #expect(store.practiceLockReason == "소마 그룹이 막아 둔 게임이에요")
-    }
-
-    @Test("거절 고리 — 신청 game_blocked → 내 그룹 이름 까닭 + team_mine 다시 읽기 · 상대 막힘은 이름 없는 한 줄 · 고리 없으면 이름 없는 글")
+    @Test("거절 고리 — 신청 game_blocked(같은 그룹 사람끼리) → 그룹 이름 까닭 + team_mine 다시 읽기 · 옛 target 도 같은 글 · 고리 없으면 이름 없는 글")
     func challengeRefusals() async throws {
         let clock = BSDClock()
         let server = BSDServer(clock: clock)
@@ -109,15 +96,14 @@ struct GroupGameBlocksSoccerTankCoreTests {
         let rereads = BSDBox(0)
         a.gameBlockHook = GameBlockHook(blocks: { sgbSoma() }, onRefusal: { rereads.value += 1 })
         await a.challenge(userID: bsdUserB)
-        #expect(a.notice == "소마 그룹이 막아 둔 게임이에요" && rereads.value == 1, "\(a.notice ?? "nil") · 다시 읽기 \(rereads.value)")
+        #expect(a.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요" && rereads.value == 1, "\(a.notice ?? "nil") · 다시 읽기 \(rereads.value)")
         server.setChallengeRefusal("target_game_blocked")
         await a.challenge(userID: bsdUserB)
-        #expect(a.notice == GameBlockText.targetBlocked && rereads.value == 1)
-        #expect(!(a.notice ?? "").contains("소마"), "상대 문구에 그룹 이름이 샜다")
+        #expect(a.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요" && rereads.value == 2, "v2 — 옛 이름도 같은 쌍 판정 글")
         a.reset()
     }
 
-    @Test("받은 신청 — 수락이 game_blocked 면 그 카드에 까닭(거절만) · 거절 · 다른 신청 · 상대 막힘은 아님 · 로그아웃이면 지움")
+    @Test("받은 신청 — 수락이 game_blocked 면 그 카드에 까닭(거절만) · 거절 · 다른 신청 · 옛 target 은 카드에 안 남김 · 로그아웃이면 지움")
     func incomingAcceptBlocked() async throws {
         let clock = BSDClock()
         let server = BSDServer(clock: clock)
@@ -139,13 +125,14 @@ struct GroupGameBlocksSoccerTankCoreTests {
         }
         b.gameBlockHook = GameBlockHook(blocks: { sgbSoma() })
         await b.respond(matchID: invite.matchId, accept: true)
-        #expect(b.inviteBlockReason(invite.matchId) == nil && b.notice == GameBlockText.targetBlocked, "상대 막힘인데 내 카드를 잠갔다")
+        #expect(b.inviteBlockReason(invite.matchId) == nil && b.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요",
+                "옛 target 이름은 카드를 잠그지 않는다(안내줄 한 줄)")
         refusal.value = "game_blocked"
         await b.respond(matchID: invite.matchId, accept: false)
         #expect(b.inviteBlockReason(invite.matchId) == nil, "거절인데 카드를 잠갔다")
         await b.respond(matchID: invite.matchId.uppercased(), accept: true)
-        #expect(b.inviteBlockReason(invite.matchId) == "소마 그룹이 막아 둔 게임이에요", "\(b.inviteBlockReason(invite.matchId) ?? "nil")")
-        #expect(b.notice == "소마 그룹이 막아 둔 게임이에요")
+        #expect(b.inviteBlockReason(invite.matchId) == "소마 그룹 사람끼리는 할 수 없는 게임이에요", "\(b.inviteBlockReason(invite.matchId) ?? "nil")")
+        #expect(b.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
         #expect(b.inviteBlockReason("eeeeeeee-0000-4000-8000-0000000000ee") == nil, "다른 신청까지 잠갔다")
         b.gameBlockHook = nil
         #expect(b.inviteBlockReason(invite.matchId) == GameBlockText.blockedFallback, "고리가 없으면 이름 없는 글")
@@ -154,18 +141,11 @@ struct GroupGameBlocksSoccerTankCoreTests {
         a.reset()
     }
 
-    @Test("탱크 — 혼자 판 키 tank 막힘이면 까닭 · 다른 키 · 꺼짐 · 고리 없음은 열림 · 일일 미션 daily_tank 도 같은 값")
-    func tankSoloLock() {
-        #expect(GameBlocks.none.reason(MiniGameKind.tank.rawValue) == nil)
-        let off = GameBlocks.of(switchOn: false, rows: [GroupBlockedGame(key: GameBlockKey.tank, teamIds: ["t1"], teamNames: ["소마"])])
-        #expect(off.reason(MiniGameKind.tank.rawValue) == nil, "스위치가 꺼졌는데 탱크를 잠갔다")
-        #expect(sgbSoma().reason(MiniGameKind.tank.rawValue) == nil, "축구 막힘에 탱크가 잠겼다")
-        let on = GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.tank, teamIds: ["t1", "t2"], teamNames: ["소마", nil])])
-        #expect(on.reason(MiniGameKind.tank.rawValue) == "소마 그룹 외 1곳이 막아 둔 게임이에요")
-        #expect(on.reason("daily_tank") == on.reason(MiniGameKind.tank.rawValue), "일일 미션 줄이 다른 값을 읽는다")
-        #expect(on.reason(MiniGameKind.hill.rawValue) == nil && on.reason(MiniGameKind.flappy.rawValue) == nil)
-        let hook = GameBlockHook(blocks: { on })
-        #expect(hook.localBlock(MiniGameKind.tank.rawValue) == on.reason(GameBlockKey.tank))
+    @Test("탱크 · 혼자뿐인 게임은 v2 에서 막지 않는다 — tank 만 고른 그룹은 막은 것 없는 그룹(정규화에서 빠짐)")
+    func tankNotBlockable() {
+        #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: [MiniGameKind.tank.rawValue])]) == .none)
+        #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["flappy", "timing_bar"])]) == .none)
+        #expect(sgbSoma().blockingGroupNames(MiniGameKind.tank.rawValue).isEmpty, "축구 막힘이 탱크에 번졌다")
     }
 
     @Test("기권 단추 — lost_state 기권 답을 기다리는 동안 · final_sent 로 결과를 기다리는 동안 꺼짐(가운데 카드와 같은 값) · 기준선: 진행 판은 켜짐")
@@ -195,15 +175,15 @@ struct GroupGameBlocksSoccerTankCoreTests {
         #expect(!store.canResign)
     }
 
-    @Test("꺼짐 — 칸 · 거절이 없으면 로비 차례 · 신청 판정 · 연습 · 받은 신청 카드가 지금과 같다(고리가 꺼짐 값을 읽어도)")
+    @Test("꺼짐 — 칸 · 거절이 없으면 로비 차례 · 신청 판정 · 받은 신청 카드가 지금과 같다(고리가 꺼짐 값을 읽어도)")
     func switchOffSameAsNow() throws {
         let store = BumpSoccerDuelStore()
         store.gameBlockHook = GameBlockHook(blocks: {
-            GameBlocks.of(switchOn: false, rows: [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamIds: ["t1"], teamNames: ["소마"])])
+            GameBlocks.of(switchOn: false, groups: [GameBlocks.Group(name: "소마", keys: [GameBlockKey.bumpSoccer])])
         })
         store.lobby = try sgbDecode(BumpSoccerDuelLobbyResponse.self, sgbLobby(blockedField: nil))
         #expect(store.visibleUsers.map(\.id) == ["u1", "u2", "u3", "u4"] && store.visibleUsers.allSatisfy { $0.canBeChallenged })
-        #expect(store.practiceLockReason == nil && store.blockedInviteIDs.isEmpty && store.inviteBlockReason("x") == nil)
+        #expect(store.blockedInviteIDs.isEmpty && store.inviteBlockReason("x") == nil)
         #expect(store.statusNotice(.invalid) == BumpSoccerDuelText.status(.invalid), "다른 거절 글이 고리에서 바뀌었다")
         #expect(store.statusNotice(.ok) == nil)
     }

@@ -30,14 +30,5 @@ extension WorkTimerStore {
         tankCheckpointRevision &+= 1
     }
 
-    /// 이 게임을 그룹이 막았으면 한 줄 까닭(막히지 않았으면 nil). 공용 GGL 코어 한 값(`GameBlocks` — 키는 `MiniGameKind.rawValue` = §2 키)
-    /// · 까닭 글은 `GameBlockText.reason`(세 기기 같은 글).
-    func miniGameBlockReason(_ kind: MiniGameKind) -> String? {
-        GameBlocks.of(switchOn: true, rows: miniGameBlockedGames).reason(kind.rawValue)
-    }
-
-    /// 사이드바 자물쇠 칸들.
-    var miniGameLockedKinds: Set<MiniGameKind> {
-        Set(MiniGameKind.macCases.filter { miniGameBlockReason($0) != nil })
-    }
+    // 〔GGL v2 · 12-11〕 탱크(혼자뿐)는 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 임시 자리(`miniGameBlockReason` · 사이드바 자물쇠)는 걷었다.
 }

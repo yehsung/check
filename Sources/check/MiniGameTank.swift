@@ -340,7 +340,7 @@ struct TankGameView: View {
     let input: MiniGameInput
     /// 열린 이어하기 자리(1 · 6 · 11 · 16).
     let checkpoint: Int
-    /// 그룹이 막아 둔 게임이면 한 줄 까닭(시작 카드에 자물쇠 · 시작 막음).
+    /// 시작 카드 막힘 까닭(자물쇠 · 시작 막음). 〔GGL v2 · 12-11〕 탱크는 혼자뿐이라 그룹이 막지 않아 앱은 늘 nil 을 준다.
     let blockReason: String?
     let side: TankSideInfo
     let onCheckpoint: (Int) -> Void

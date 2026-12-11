@@ -27,7 +27,7 @@ package struct GamesLiveOpponent: Equatable, Sendable {
 package struct PhoneHubTile: Equatable, Sendable, Identifiable {
     package let entry: GamesHubEntry
     package let destination: GamesDestination
-    package let facts: GamesHubTileFacts
+    package var facts: GamesHubTileFacts
     /// 그룹이 막은 까닭 한 줄(`duelGroupLock` · `miniGameGroupLock` — 그룹 이름 포함).
     package var lockReason: String? = nil
     /// 다른 판 때문에 막혔을 때 토스트 두 줄(`ChessPhoneText.entryBlockNotice`).
@@ -117,7 +117,11 @@ package enum GamesHubClock {
 extension GamesStore {
     /// 이 빌드에 서는 칸(목록 차례). 입구가 없는 칸 — 서버 문 닫힘(1:1 언덕 `showsHillDuelCard`) · 폰에서 안 도는 미니게임 — 은 서지 않고
     /// 무리 머리 개수에서도 빠진다.
-    package var hubTiles: [PhoneHubTile] { GamesHubCatalog.entries.compactMap(hubTile) }
+    package var hubTiles: [PhoneHubTile] {
+        // 〔B15〕 '새 게임' 딱지는 앱 시계의 서울 날로 센다(안드로이드 `phoneHubTiles(today =)` 와 같음).
+        let today = GamesHubCatalog.seoulDay(epochSeconds: context.clock.now().timeIntervalSince1970)
+        return GamesHubCatalog.entries.compactMap { hubTile($0, today: today) }
+    }
 
     /// 오늘 순위표를 하나라도 불러오지 못했다(§3-2 — 상금 자리에 "기록을 불러오지 못했어요"). 당겨서 다시 받는다.
     package var hubBoardsFailed: Bool {
@@ -127,6 +131,12 @@ extension GamesStore {
     /// 진행 중 내 판(띠 §1-9 — 한 사람 한 판이라 많아야 하나). 혼자 판은 띠에 안 넣는다.
     package func hubLiveTile(_ tiles: [PhoneHubTile]) -> PhoneHubTile? {
         tiles.first { $0.facts.mine && $0.entry.group != .solo }
+    }
+
+    private func hubTile(_ e: GamesHubEntry, today: Int) -> PhoneHubTile? {
+        guard var tile = hubTile(e) else { return nil }
+        tile.facts.isNew = GamesHubCatalog.isNew(e, today: today)
+        return tile
     }
 
     private func hubTile(_ e: GamesHubEntry) -> PhoneHubTile? {

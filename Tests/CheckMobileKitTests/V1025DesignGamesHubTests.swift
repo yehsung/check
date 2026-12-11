@@ -166,6 +166,40 @@ struct V1025DesignGamesHubTests {
         #expect(band.contains("trailingDot: myTurn") && band.contains(".accessibilityLabel(tile.bandSpoken)"))
     }
 
+    @Test("〔B15〕 '새 게임' 딱지 — 앱 시계의 서울 날로 since 부터 14일(1일째 … 14일째) · 15일째 없음 · 무리 안 앞줄 · 옛 게임은 없음")
+    func newGameBadgeFollowsSeoulDay() async throws {
+        let h = await Self.launched()
+        defer { h.tearDown() }
+        let games = h.model.games
+        func badges() -> [String: GamesHubBadge?] { Dictionary(uniqueKeysWithValues: games.hubTiles.map { ($0.id, $0.state.badge) }) }
+        func move(to iso: String) throws {
+            let target = try #require(ISO8601DateFormatter().date(from: iso))
+            h.clock.advance(target.timeIntervalSince(h.clock.now))
+        }
+        // 데모 시계(9월) — since 전이라 딱지 없음(기준선).
+        #expect(!badges().values.contains(.newGame), "출시 전 날짜에 '새 게임'이 섰다")
+
+        try move(to: "2026-12-13T15:30:00Z")   // 12-14 00:30 서울 = 4일째
+        let fresh = badges()
+        let news = GamesHubCatalog.entries.filter { $0.since != nil }.map(\.id).filter { fresh[$0] != nil }
+        #expect(!news.isEmpty && news.allSatisfy { fresh[$0] == .newGame }, "새 게임 칸에 '새 게임'이 없다: \(fresh)")
+        #expect(fresh["tetris"] != .newGame && fresh["gomoku"] != .newGame && fresh["chess"] != .newGame, "옛 게임에 '새 게임'")
+        let solo = GamesHubTileState.ordered(games.hubTiles.filter { $0.entry.group == .solo }, state: \.state).map(\.id)
+        #expect(solo.prefix(2).allSatisfy { ["hill", "tank"].contains($0) }, "혼자 무리 앞줄이 새 게임이 아니다: \(solo)")
+
+        try move(to: "2026-12-24T14:59:00Z")   // 12-24 23:59 서울 = 14일째(마지막 날)
+        #expect(badges()["hill"] == .newGame, "14일째에 딱지가 사라졌다")
+        try move(to: "2026-12-24T15:00:00Z")   // 12-25 00:00 서울 = 15일째
+        #expect(!badges().values.contains(.newGame), "15일째에도 '새 게임'이 남았다")
+
+        // 기록 딱지와 겹치면 '새 게임'만(§3-1 7번 — 공용 규칙).
+        let hill = try #require(GamesHubCatalog.entry("hill"))
+        let both = GamesHubTileState.resolve(hill, GamesHubTileFacts(todayRank: 2, todayScore: 900, isNew: true))
+        #expect(both.badge == .newGame)
+        #expect(try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+            .contains("GamesHubCatalog.seoulDay(epochSeconds: context.clock.now().timeIntervalSince1970)"), "딱지가 앱 시계가 아닌 날로 센다")
+    }
+
     @Test("순위표 실패 — 하나라도 못 받으면 상금 자리가 실패 한 줄 · 받으면 상금 그대로(기준선)")
     func boardsFailed() async {
         let h = await Self.launched()

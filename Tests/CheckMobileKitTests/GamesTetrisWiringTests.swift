@@ -1014,7 +1014,8 @@ import Testing
         let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
         #expect(GamesHubCatalog.entry("tetris")?.artKey == "tetris" && MobileArtNames.url(MobileArtNames.hub("tetris"), ext: "webp") != nil,
                 "테트리스 칸 그림이 비어 있다")
-        #expect(hub.contains("GamesHubCatalog.entries.compactMap(hubTile)"), "칸이 공용 목록을 안 돈다")
+        // 〔B15〕 칸마다 오늘(서울 날)을 넘겨 '새 게임'을 붙인다 — 도는 목록은 그대로 공용 목록.
+        #expect(hub.contains("GamesHubCatalog.entries.compactMap { hubTile($0, today: today) }"), "칸이 공용 목록을 안 돈다")
         #expect(hub.contains("guard kind.isPhoneSupported else { return nil }"), "칸이 폰 목록을 안 거른다")
     }
 }

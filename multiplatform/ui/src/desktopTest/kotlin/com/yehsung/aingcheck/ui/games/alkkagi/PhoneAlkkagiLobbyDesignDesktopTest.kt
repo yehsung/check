@@ -60,6 +60,7 @@ class PhoneAlkkagiLobbyDesignDesktopTest {
         }
         val s = AlkkagiOnlineStore(scope, stub, clock = { SwiftDate(lobby.serverNowMs / 1000) })
         s.outsidePollStepSeconds = 3_600.0
+        s.spectatorFeaturesEnabled = true // '지금 대결 중' 절(§8 관전 줄 — 두 얼굴 · [관전] 회색 + 눈)이 서게
         // 시험 시계 위에서 로비를 한 번 받는다(runBlocking 으로 기다리면 시험 스케줄러가 안 돌아 멈춘다).
         scope.launch { s.refreshLobby() }
         scope.runCurrent()
@@ -109,7 +110,7 @@ class PhoneAlkkagiLobbyDesignDesktopTest {
 
     private companion object {
         const val W = 390
-        const val H = 1100
+        const val H = 1800
         const val POOL = 6
         const val FIX = "Tests/checkTests/Fixtures/alkkagi-rpc"
     }

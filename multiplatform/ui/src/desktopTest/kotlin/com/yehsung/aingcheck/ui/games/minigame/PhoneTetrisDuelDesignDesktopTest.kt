@@ -133,7 +133,7 @@ class PhoneTetrisDuelDesignDesktopTest {
     private companion object {
         const val W = 390
         const val H = 844
-        const val LOBBY_H = 1200
+        const val LOBBY_H = 1500
         const val POOL = 6
         const val FIXTURES = "Sources/CheckMobileKit/Demo/Fixtures/games"
     }

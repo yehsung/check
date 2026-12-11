@@ -102,6 +102,9 @@ import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.games.GamesLobbyHero
 import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.games.GamesLiveFaces
+import com.yehsung.aingcheck.ui.games.GamesLiveFace
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 화면 꼬리표(시험·계측). */
 object TetrisDuelTags {
@@ -529,20 +532,30 @@ private fun LiveRow(tetris: TetrisDuelStore, live: TetrisDuelLiveMatch, isLast: 
     val colors = AingTheme.colors
     val hasEntry = GamesTetrisWatchPlan.hasTrailingContent(tetris, live)
     val stacked = LocalDensity.current.fontScale >= 1.3f
+    val phone = LocalGamesPhoneDesign.current
+    // 〔새 디자인 4단계 · §8 관전 줄〕 폰은 두 얼굴 겹침 32(옛 줄엔 얼굴이 없었다 — 다른 게임 '지금 대결' 줄과 같은 꼴).
+    val faces: @Composable () -> Unit = {
+        if (phone) GamesLiveFaces(
+            GamesLiveFace(live.a.displayName, live.a.id, live.a.avatarURL, live.a.characterID),
+            GamesLiveFace(live.b.displayName, live.b.id, live.b.avatarURL, live.b.characterID),
+        )
+    }
     val texts: @Composable (Modifier) -> Unit = { m ->
         // 합치기는 **이 글 묶음에만** — 행 전체를 합치면 [관전]이 삼켜져 보이스오버가 누를 수 없다.
         Column(m.semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(TetrisPhoneText.liveRow(live.a.displayName, live.b.displayName), style = rowTitleStyle(), color = colors.label)
+            Text(TetrisPhoneText.liveRow(live.a.displayName, live.b.displayName), style = if (phone) AingType.type15Strong else rowTitleStyle(), color = colors.label)
             StakeLine(live.stake.rawValue, prefix = TetrisPhoneText.stakeTitle)
         }
     }
     GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding, minHeight = 48.dp) {
         if (stacked && hasEntry) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                faces()
                 texts(Modifier)
                 GamesTetrisWatchEntry(tetris, live)
             }
         } else {
+            faces()
             texts(Modifier.weight(1f))
             GamesTetrisWatchEntry(tetris, live)
         }

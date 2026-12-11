@@ -92,6 +92,9 @@ import com.yehsung.aingcheck.core.stores.games.localBlock
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.yehsung.aingcheck.ui.games.GamesLiveFaces
+import com.yehsung.aingcheck.ui.games.GamesLiveFace
+import com.yehsung.aingcheck.ui.theme.AingType
 
 object AlkkagiLobbyTags {
     const val LOBBY = "alkkagi.lobby"
@@ -236,11 +239,16 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
                 } else {
                     live.forEachIndexed { index, match ->
                         GroupRow(dividerInset = if (index == live.size - 1) null else AingDimens.cardPadding, minHeight = 52.dp) {
+                            // 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 줄엔 얼굴이 없었다) · 이름 줄 type15 600 · [관전] 회색 + 눈.
+                            GamesLiveFaces(
+                                GamesLiveFace(match.black.displayName, match.black.id, match.black.avatarURL, match.black.characterID),
+                                GamesLiveFace(match.white.displayName, match.white.id, match.white.avatarURL, match.white.characterID),
+                            )
                             Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(AlkkagiPhoneText.liveLine(match), style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(AlkkagiPhoneText.liveLine(match), style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(AlkkagiPhoneText.liveDetail(match), style = rowSubtitleStyle(), color = colors.label2)
                             }
-                            PillButton(AlkkagiPhoneText.watch, Modifier.testTag(AlkkagiLobbyTags.watch(match.id)), kind = PillKind.Tinted, size = PillSize.Sm) {
+                            PillButton(AlkkagiPhoneText.watch, Modifier.testTag(AlkkagiLobbyTags.watch(match.id)), kind = PillKind.Gray, size = PillSize.Sm, icon = AppIcon.Visibility) {
                                 alkkagi.watch(match.id)
                             }
                         }

@@ -59,6 +59,9 @@ import com.yehsung.aingcheck.ui.components.kit.InsetGroup
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.theme.AingType
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.draw.drawBehind
+import com.yehsung.aingcheck.ui.games.gomoku.BoardAvatar
 
 /** 게임 그림 띠 치수. */
 object GamesLobbyHeroMetrics {
@@ -70,6 +73,7 @@ object GamesLobbyTags {
     const val HERO = "games-lobby-hero"
     const val HERO_RECORD = "games-lobby-hero-record"
     const val HERO_RUBY = "games-lobby-hero-ruby"
+    const val LIVE_FACES = "games-lobby-live-faces"
     const val PRACTICE = "games-lobby-practice"
     const val INVITE_ROW = "games-lobby-invite-row"
     const val RULES_BOOK = "games-lobby-rules-book"
@@ -226,5 +230,35 @@ fun GamesRulesListSheet(title: String, lines: List<String>, onDismiss: () -> Uni
             }
             Spacer(Modifier.height(AingDimens.space6))
         }
+    }
+}
+
+// MARK: 관전 줄 두 얼굴(§8)
+
+/** '지금 대결 중' 줄의 한 사람 얼굴(이름 · 색 씨앗 id · 사진 · 착용 캐릭터). */
+data class GamesLiveFace(val name: String, val id: String, val url: String?, val characterID: String?)
+
+object GamesLiveFacesMetrics {
+    val size = 32.dp
+    val overlap = 10.dp
+    val ring = 2.dp
+}
+
+/**
+ * 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(아이폰 GamesLiveFaces 30fed83a7) — 'A vs B' 는 옆 이름 줄이 말하므로 얼굴 사이 "vs" 글자는 없다.
+ * 뒤 얼굴이 앞 얼굴을 10 덮고, 카드 바탕 테 2 로 둘을 가른다. 화면 읽기는 이름 줄만 읽는다(얼굴은 숨김).
+ */
+@Composable
+fun GamesLiveFaces(a: GamesLiveFace, b: GamesLiveFace, modifier: Modifier = Modifier) {
+    val ringColor = AingTheme.colors.surface
+    val side = GamesLiveFacesMetrics.size
+    val step = side - GamesLiveFacesMetrics.overlap
+    Box(modifier.testTag(GamesLobbyTags.LIVE_FACES).width(side + step).height(side).clearAndSetSemantics { }) {
+        BoardAvatar(a.name, a.id, side, url = a.url, characterHint = a.characterID)
+        Box(
+            Modifier.offset(x = step).size(side).drawBehind {
+                drawCircle(ringColor, radius = this.size.minDimension / 2 + GamesLiveFacesMetrics.ring.toPx())
+            },
+        ) { BoardAvatar(b.name, b.id, side, url = b.url, characterHint = b.characterID) }
     }
 }

@@ -58,6 +58,7 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 
 /**
  * 관전 판. 위에서부터: 절 머리(+오른쪽 [나가기]) · 두 판 나란히(+ 각 판 아래 이름·숫자) · 상태 상자 · 판돈·관전자 수 · 캡션.
@@ -183,7 +184,12 @@ fun GamesTetrisWatchEntry(store: TetrisDuelStore, live: TetrisDuelLiveMatch) {
                 TetrisPhoneText.watchSoonCaption, style = rowSubtitleStyle(), color = colors.label2,
                 modifier = Modifier.clearAndSetSemantics { contentDescription = TetrisDuelNoticeText.unavailable },
             )
-            GamesTetrisWatchPlan.Entry.chip -> PillButton(TetrisPhoneText.watchChip, kind = PillKind.Tinted, size = PillSize.Sm) { store.startWatching(live.id) }
+            // 〔새 디자인 4단계 · §8〕 폰은 [관전] 회색 작은 단추 + 눈(옛 틴트 알약).
+            GamesTetrisWatchPlan.Entry.chip -> if (LocalGamesPhoneDesign.current) {
+                PillButton(TetrisPhoneText.watchChip, kind = PillKind.Gray, size = PillSize.Sm, icon = AppIcon.Visibility) { store.startWatching(live.id) }
+            } else {
+                PillButton(TetrisPhoneText.watchChip, kind = PillKind.Tinted, size = PillSize.Sm) { store.startWatching(live.id) }
+            }
         }
     }
 }

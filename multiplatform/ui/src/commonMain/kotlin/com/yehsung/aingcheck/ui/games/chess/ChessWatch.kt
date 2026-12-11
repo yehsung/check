@@ -68,6 +68,8 @@ import com.yehsung.aingcheck.ui.games.GamesPlayerBand
 import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.games.GamesLiveFaces
+import com.yehsung.aingcheck.ui.games.GamesLiveFace
 
 @Composable
 internal fun ChessWatchSection(chess: ChessStore, state: ChessScreenState, viewportHeight: Dp, columnWidth: Dp) {
@@ -98,16 +100,25 @@ private fun ChessLiveRow(chess: ChessStore, live: ChessLiveMatch, isLast: Boolea
     // INV-GamesChessWatch-17c3ac97 이식: 0.3.65 로 그 슬롯에 **관전자 수**가 같이 선다 — 이 술어가 둘을 **합쳐서** 답한다(수만 있고 입구가 없는 행도 슬롯이 서고,
     //   둘 다 없으면 슬롯을 두지 않는다 — 한 술어를 두 곳에 적지 않는다).
     val hasEntry = entry != GamesChessWatchPlan.Entry.absent || GamesWatcherCount.shows(live.watchers.toInt())
+    val phone = LocalGamesPhoneDesign.current
     rememberTicker()
     BoardRow(divider = !isLast) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BoardAvatar(live.a.displayName, live.a.id, 30.dp, url = live.a.avatarURL, characterHint = live.a.characterID)
-                Text("vs", style = BoardText.rowSubtitle(), color = colors.label2)
-                BoardAvatar(live.b.displayName, live.b.id, 30.dp, url = live.b.avatarURL, characterHint = live.b.characterID)
+            if (phone) {
+                // 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32 · "vs" 글자 없음(이름 줄이 말한다).
+                GamesLiveFaces(
+                    GamesLiveFace(live.a.displayName, live.a.id, live.a.avatarURL, live.a.characterID),
+                    GamesLiveFace(live.b.displayName, live.b.id, live.b.avatarURL, live.b.characterID),
+                )
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BoardAvatar(live.a.displayName, live.a.id, 30.dp, url = live.a.avatarURL, characterHint = live.a.characterID)
+                    Text("vs", style = BoardText.rowSubtitle(), color = colors.label2)
+                    BoardAvatar(live.b.displayName, live.b.id, 30.dp, url = live.b.avatarURL, characterHint = live.b.characterID)
+                }
             }
             Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(ChessPhoneText.livePair(live), style = BoardText.rowTitle(), color = colors.label)
+                Text(ChessPhoneText.livePair(live), style = if (phone) AingType.type15Strong else BoardText.rowTitle(), color = colors.label)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // INV-GamesChessWatch-e96411f9 이식: 남의 판이라 접미사를 붙이지 않는다(판돈 액수만).
                     BoardStakeLine(live.stake.rawValue)
@@ -122,7 +133,10 @@ private fun ChessLiveRow(chess: ChessStore, live: ChessLiveMatch, isLast: Boolea
                         GamesChessWatchPlan.Entry.myMatch -> Text(ChessPhoneText.myMatch, style = BoardText.rowSubtitle(), color = colors.label2)
                         GamesChessWatchPlan.Entry.soon -> Text(ChessPhoneText.watchSoonCaption, style = BoardText.rowSubtitle(), color = colors.label2,
                             modifier = Modifier.semantics { contentDescription = ChessNoticeText.unavailable })
-                        GamesChessWatchPlan.Entry.chip -> BoardButton(ChessPhoneText.watch, kind = BoardButtonKind.Tinted, small = true, testTag = ChessScreenTags.watch(live.id), hint = ChessPhoneText.watchChipHint) {
+                        GamesChessWatchPlan.Entry.chip -> BoardButton(
+                            ChessPhoneText.watch, kind = if (phone) BoardButtonKind.Gray else BoardButtonKind.Tinted, small = true,
+                            icon = if (phone) AppIcon.Visibility else null, testTag = ChessScreenTags.watch(live.id), hint = ChessPhoneText.watchChipHint,
+                        ) {
                             chess.startWatching(live.id)
                         }
                     }

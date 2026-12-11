@@ -71,6 +71,8 @@ import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
 import com.yehsung.aingcheck.ui.games.GamesTurnClockText
 import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.games.GamesLiveFaces
+import com.yehsung.aingcheck.ui.games.GamesLiveFace
 
 /** 관전 절. `reversi.spectating` 이 모양을 고른다. */
 @Composable
@@ -100,17 +102,26 @@ private fun ReversiLiveRow(reversi: ReversiStore, live: ReversiLiveMatch, isLast
     val colors = AingTheme.colors
     val entry = GamesReversiWatchPlan.entry(reversi, reversi.isMine(live))
     val hasEntry = GamesReversiWatchPlan.hasTrailingContent(reversi, live)
+    val phone = LocalGamesPhoneDesign.current
     BoardRow(divider = !isLast) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             // 두 얼굴은 화면 읽기에서 숨는다(이름은 아래 글 묶음이 말한다).
-            Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BoardAvatar(live.a.displayName, live.a.id, 30.dp, url = live.a.avatarURL, characterHint = live.a.characterID)
-                Text("vs", style = BoardText.rowSubtitle(), color = colors.label2)
-                BoardAvatar(live.b.displayName, live.b.id, 30.dp, url = live.b.avatarURL, characterHint = live.b.characterID)
+            if (phone) {
+                // 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32 · "vs" 글자 없음(이름 줄이 말한다).
+                GamesLiveFaces(
+                    GamesLiveFace(live.a.displayName, live.a.id, live.a.avatarURL, live.a.characterID),
+                    GamesLiveFace(live.b.displayName, live.b.id, live.b.avatarURL, live.b.characterID),
+                )
+            } else {
+                Row(Modifier.clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BoardAvatar(live.a.displayName, live.a.id, 30.dp, url = live.a.avatarURL, characterHint = live.a.characterID)
+                    Text("vs", style = BoardText.rowSubtitle(), color = colors.label2)
+                    BoardAvatar(live.b.displayName, live.b.id, 30.dp, url = live.b.avatarURL, characterHint = live.b.characterID)
+                }
             }
             // 합치기는 **이 글 묶음에만** — 행 전체를 합치면 [관전]이 한 덩이에 삼켜져 화면 읽기가 누를 수 없다.
             Column(Modifier.semantics(mergeDescendants = true) {}) {
-                Text(ReversiPhoneText.livePair(live), style = BoardText.rowTitle(), color = colors.label)
+                Text(ReversiPhoneText.livePair(live), style = if (phone) AingType.type15Strong else BoardText.rowTitle(), color = colors.label)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // ★ 남의 판이라 꼬리('이기면 +N')를 붙이지 않는다(판돈 액수만).
                     BoardStakeLine(live.stake.toLong())
@@ -125,8 +136,8 @@ private fun ReversiLiveRow(reversi: ReversiStore, live: ReversiLiveMatch, isLast
                         GamesReversiWatchPlan.Entry.myMatch -> Text(ReversiPhoneText.myMatch, style = BoardText.rowSubtitle(), color = colors.label2)
                         GamesReversiWatchPlan.Entry.soon -> Text(ReversiPhoneText.watchSoonCaption, style = BoardText.rowSubtitle(), color = colors.label2,
                             modifier = Modifier.semantics { contentDescription = ReversiNoticeText.unavailable })
-                        GamesReversiWatchPlan.Entry.chip -> BoardButton(ReversiPhoneText.watch, kind = BoardButtonKind.Tinted, small = true,
-                            testTag = ReversiScreenTags.watchChip(live.id), hint = ReversiPhoneText.watchChipHint) { reversi.startWatching(live.id) }
+                        GamesReversiWatchPlan.Entry.chip -> BoardButton(ReversiPhoneText.watch, kind = if (phone) BoardButtonKind.Gray else BoardButtonKind.Tinted, small = true,
+                            icon = if (phone) AppIcon.Visibility else null, testTag = ReversiScreenTags.watchChip(live.id), hint = ReversiPhoneText.watchChipHint) { reversi.startWatching(live.id) }
                     }
                 }
             }

@@ -298,6 +298,21 @@ package enum GroupsRules {
         card.role == .owner || card.role == .deputy
     }
 
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 띠 — 그룹장 · 부그룹장에게만, 사진 문이 열렸고 보이는 사진이 없을 때만.
+    /// 차례는 안드로이드 `GroupSettingsStore.photoBand` · 맥 0.4.5 와 같다: 잠금 → 가림 → 만든 직후 실패(든 사진) → 사진 없음.
+    package static func photoBand(_ card: GroupCardState?, photoOpen: Bool, holdsCreatePhoto: Bool) -> GroupPhotoBand? {
+        guard photoOpen, let card, canEditGroupPhoto(card), card.photoURL == nil else { return nil }
+        if card.photoLocked { return .locked }
+        if card.photoHidden { return .hidden }
+        if holdsCreatePhoto { return .failed }
+        return .prompt
+    }
+
+    /// 〔1.0.25 · §1〕 [만들기]가 켜지나 — 올바른 이름 ∧ (사진 문이 닫혔거나 사진을 골랐다). 문이 닫히면 지금 그대로 사진 없이 만든다.
+    package static func canSubmitCreate(name: String, photoOpen: Bool, hasPhoto: Bool) -> Bool {
+        validGroupName(name) != nil && (!photoOpen || hasPhoto)
+    }
+
     /// 〔1.0.24〕 사진 칸 안내 줄 — 잠금이 가림보다 앞선다. 가림은 경로와 상관없다(계약 §8-3-12 — 가리면 서버가 경로를 늘 null 로 준다).
     package static func photoNote(locked: Bool, hidden: Bool) -> GroupPhotoNote? {
         if locked { return .locked }
@@ -306,14 +321,14 @@ package enum GroupsRules {
 
     /// 〔1.0.24〕 바꾸기 · 지우기 결과 한 줄. 실패 글자는 둘이 따로다(계약 §8-3-1 — 지우기 실패에 올리기 실패 글자를 쓰지 않는다).
     /// 거절(권한 · 잠금 · 정지)은 서버 세 함수가 같은 순서로 거절하므로 같은 글자.
-    package static func photoText(_ outcome: GroupPhotoOutcome, removing: Bool) -> String {
+    package static func photoText(_ outcome: GroupPhotoOutcome) -> String {
         switch outcome {
-        case .changed: return removing ? GroupsText.photoRemoved : GroupsText.photoChanged
+        case .changed: return GroupsText.photoChanged
         case .forbidden: return GroupsText.photoForbidden
         case .locked: return GroupsText.photoLockedNote
         case .suspended: return GroupsText.suspendedAction
         case .rateLimited: return GroupsText.photoRateLimited
-        case .notEnabled, .failed: return removing ? GroupsText.photoRemoveFailed : GroupsText.photoFailed
+        case .notEnabled, .failed: return GroupsText.photoFailed
         }
     }
 

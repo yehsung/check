@@ -22,7 +22,7 @@ struct V1025DesignConfirmSheetTests {
         #expect(found == left, "가운데 확인 창이 남은 곳: \(found)")
     }
 
-    @Test("바꾼 자리 — 위험한 확인(근무 종료 · 나가기 · 해산 · 사진 지우기 · 내보내기 · 넘기기)은 빨강, 사기 · 교환 · 공개 · 차단 풀기는 주 단추")
+    @Test("바꾼 자리 — 위험한 확인(근무 종료 · 나가기 · 해산 · 내보내기 · 넘기기)은 빨강, 사기 · 교환 · 공개 · 차단 풀기는 주 단추")
     func sitesAndTone() throws {
         func code(_ path: String) throws -> String { try IntegrationContractTests.code("Sources/CheckMobileKit/" + path) }
         func sheet(_ marker: String, in source: String) throws -> String { try GamesChessSpectateTests.block(of: marker, in: source) }
@@ -43,9 +43,9 @@ struct V1025DesignConfirmSheetTests {
         #expect(avatar.contains("await store.removeAvatar()") && !avatar.contains("destructive: false"))
 
         let group = try code("Groups/GroupHomeViews.swift")
-        for marker in [".sheet(isPresented: $showsRemovePhoto)", ".sheet(isPresented: $showsDisband)"] {
-            #expect(!(try sheet(marker, in: group)).contains("destructive: false"), "\(marker) 가 위험 단추가 아니다")
-        }
+        #expect(!(try sheet(".sheet(isPresented: $showsDisband)", in: group)).contains("destructive: false"), "해산이 위험 단추가 아니다")
+        // 〔1.0.25 · 만들 때 사진 필수 §4〕 그룹 사진 [지우기] 확인은 없어졌다.
+        #expect(!group.contains("showsRemovePhoto") && !group.contains("removeGroupPhoto"))
         #expect(try sheet(".sheet(isPresented: $showsVisibility)", in: group).contains("destructive: false"), "공개 바꾸기가 빨강이다")
         let leave = try sheet(".sheet(isPresented: $showsLeave)", in: group)
         #expect(leave.contains("destructive: leave.destructive") && leave.contains("leave.action()"))

@@ -1,4 +1,5 @@
 #if os(iOS)
+import CheckMobileShared
 import SwiftUI
 
 /// 그룹 칩 한 개 — 지금 탭과 순위 탭이 같은 모양을 쓴다(명세 12-1 '지금 탭과 같은 칩 모양').
@@ -210,52 +211,83 @@ struct GroupCardButton: View {
     }
 }
 
-/// 그룹은 둥근 네모(사람은 동그라미 — B안 그림 규칙). 이름 첫 글자.
-/// 그룹 표지 — 그룹 사진이 있으면 사진(둥근 네모 · 1px 안쪽 선), 없거나 받는 중 · 못 받으면 첫 글자 네모(계약 group-photo-1206 §1).
+/// 그룹은 둥근 네모(사람은 동그라미 — B안 그림 규칙).
+/// 그룹 표지 — 그룹 사진이 있으면 사진(둥근 네모 · 1px 안쪽 선), 받는 중이면 빈 네모, 없거나 못 받으면 **기본 아잉이 그림**
+/// (〔1.0.25 · 대표 #d_rHCheXp7xG1x · 인계 group-photo-required-1211 §7〕 첫 글자 갈래는 없앴다 — 세 기기 같은 판).
 /// 크기와 모양이 같아 사진이 도착해도 줄이 흔들리지 않는다. ★ 여기에 `@State` 칸을 두지 않는다 — private 저장 칸이 있으면
 /// 합성 init 이 private 이 되어 다른 파일에서 못 부른다(받은 그림 상태는 `GroupBadgePhoto` 에 둔다).
-/// 읽는 말: 첫 글자 갈래는 숨김. 사진 갈래만 "<이름> 그룹 사진" — 그러나 이름 글자가 곁에 보이는 자리(1.0.23 열한 자리 모두)는
-/// **부르는 자리에서** `.accessibilityHidden(true)` 를 붙여 이름이 두 번 읽히지 않게 한다(계약 §8-3-5 · §8-5-4).
+/// 읽는 말: 아잉이 · 빈 네모 갈래는 숨김(`speaksMissing` 이면 "그룹 사진 없음"). 사진 갈래만 "<이름> 그룹 사진" — 그러나 이름 글자가 곁에 보이는
+/// 자리(1.0.23 열한 자리 모두)는 **부르는 자리에서** `.accessibilityHidden(true)` 를 붙여 이름이 두 번 읽히지 않게 한다(계약 §8-3-5 · §8-5-4).
 struct GroupBadgeIcon: View {
     let name: String
     var url: URL? = nil
     var size: CGFloat = 44
-    /// 〔1.0.24 · 계약 §8-3-7〕 첫 글자 네모에도 1px 안쪽 선 — 고른 칩 바탕(같은 accentFill)에 묻히지 않게. 사진 갈래는 늘 긋는다.
+    /// 〔1.0.24 · 계약 §8-3-7〕 사진 없는 네모에도 1px 안쪽 선 — 고른 칩 바탕(같은 accentFill)에 묻히지 않게. 사진 갈래는 늘 긋는다.
     var outlined: Bool = false
+    /// 이름 글자가 곁에 없는 자리(설정 '그룹 사진' 칸) — 사진 없는 표지를 "그룹 사진 없음"으로 읽는다.
+    var speaksMissing: Bool = false
 
     var body: some View {
         if let url {
-            GroupBadgePhoto(name: name, url: url, size: size) { letterSquare }
+            GroupBadgePhoto(name: name, url: url, size: size) { coverSquare(showsAing: false) } failed: { coverSquare(showsAing: true) }
         } else {
-            letterSquare
+            coverSquare(showsAing: true)
         }
     }
 
-    /// 〔새 디자인 C17 GroupCover〕 라벤더 틴트 + 안쪽 테 `accentLine` + 첫 글자 `accent` 굵게(변의 43%) · 44 이상은 모서리 14(채운 파랑 + 흰 글 버림).
-    private var letterSquare: some View {
+    /// 〔새 디자인 C17 GroupCover · §7〕 라벤더 틴트 + 안쪽 테 `accentLine` · 44 이상은 모서리 14. 안에 기본 아잉이 보통 얼굴(사람 기본 얼굴과 같은 원본)을
+    /// 변의 118% 로 가로 가운데 · 아래로 변의 14% 내려 그리고 네모로 자른다(몸 아래가 테에 걸려 잘리는 꼴). `showsAing` 이 거짓이면 빈 네모(받는 중).
+    private func coverSquare(showsAing: Bool) -> some View {
         let radius = size >= 44 ? MobileTheme.radiusSmall : size * 0.28
-        return RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return shape
             .fill(MobileTheme.accentTint)
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(MobileTheme.accentLine, lineWidth: MobileTheme.hairline))
+            .overlay {
+                if showsAing, let art = AingCharacterArt.portraitImage(id: AingCharacterArt.defaultID, expression: .neutral) {
+                    Image(decorative: art, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .frame(width: size * 1.18, height: size * 1.18)
+                        .offset(y: size * 0.14)
+                }
+            }
+            .clipShape(shape)
+            .overlay(shape.strokeBorder(MobileTheme.accentLine, lineWidth: MobileTheme.hairline))
             .frame(width: size, height: size)
-            .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.43, weight: .bold)).foregroundStyle(MobileTheme.accent))
             .overlay {
                 if outlined {
                     RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 1)
                 }
             }
-            .accessibilityHidden(true)
+            .modifier(GroupCoverSpeech(speaks: speaksMissing && showsAing))
+    }
+}
+
+/// 사진 없는 표지의 읽는 말 — 홀로 읽히는 자리만 "그룹 사진 없음", 나머지는 숨김(이름 글자가 곁에 있다).
+private struct GroupCoverSpeech: ViewModifier {
+    let speaks: Bool
+
+    func body(content: Content) -> some View {
+        if speaks {
+            content.accessibilityElement().accessibilityLabel(GroupsText.noPhotoSpoken).accessibilityAddTraits(.isImage)
+        } else {
+            content.accessibilityHidden(true)
+        }
     }
 }
 
 /// 그룹 사진 갈래 — `MobileCachedAvatarPhoto` 와 같은 꼴이되 캐시는 `groupPhotos`(216px), 선은 사진에만.
-private struct GroupBadgePhoto<Fallback: View>: View {
+/// 받는 중 = `loading`(빈 네모 — 아잉이를 잠깐 보였다가 사진으로 바꾸지 않게), 못 받음 = `failed`(아잉이).
+private struct GroupBadgePhoto<Loading: View, Failed: View>: View {
     let name: String
     let url: URL
     let size: CGFloat
-    @ViewBuilder let fallback: () -> Fallback
+    @ViewBuilder let loading: () -> Loading
+    @ViewBuilder let failed: () -> Failed
     /// 받은 그림(주소와 함께 — 같은 줄이 다른 그룹으로 다시 쓰일 때 앞 그림이 남지 않게).
     @State private var loaded: (url: URL, image: CGImage)?
+    /// 받기에 실패한 주소(같은 줄이 다른 주소로 다시 쓰이면 다시 받는 중).
+    @State private var failedURL: URL?
 
     var body: some View {
         Group {
@@ -270,13 +302,19 @@ private struct GroupBadgePhoto<Fallback: View>: View {
                     .accessibilityElement()
                     .accessibilityLabel(GroupsText.photoBadgeLabel(name))
                     .accessibilityAddTraits(.isImage)
+            } else if failedURL == url {
+                failed()
             } else {
-                fallback()
+                loading()
             }
         }
         .task(id: url) {
             guard MobileAvatarPhotoCache.groupPhotos.cached(url) == nil else { return }
-            if let image = await MobileAvatarPhotoCache.groupPhotos.load(url) { loaded = (url, image) }
+            if let image = await MobileAvatarPhotoCache.groupPhotos.load(url) {
+                loaded = (url, image)
+            } else {
+                failedURL = url
+            }
         }
     }
 }

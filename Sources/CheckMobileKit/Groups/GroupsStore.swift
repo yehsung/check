@@ -60,8 +60,6 @@ package enum GroupWrite: Equatable, Sendable {
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
     /// 세대 검사와 다시 하기 규칙이 `GroupsSync` 한 곳에 있다). `jpeg` 는 384×384 결과(≤ 480KB).
     case setGroupPhoto(groupID: String, jpeg: Data)
-    /// `team_remove_photo`(첫 글자 표지로). 파일은 앱이 지우지 않는다(청소가 지움).
-    case removeGroupPhoto(groupID: String)
     /// `team_create` — `requestID` 는 만들기 화면을 연 때의 uuid(두 번 눌러도 그룹은 하나 — 계약 l.407).
     case create(GroupCreateDraft, requestID: String)
     /// `report_target(p_kind, p_reason, p_target_user, p_ref, p_team_id, p_detail)`(계약 §13-6 J).
@@ -298,9 +296,11 @@ package final class GroupsStore {
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(`groups_ui ∧ features.team_photo` — 이번 실행의 부트). 보기에는 문이 없다.
     /// 서버가 함수를 모르거나 `not_enabled` 면 이번 로그인 동안 닫는다(입구 숨김).
     package var teamPhotoOpen = false
-    /// 올리는 중 · 지우는 중인 그룹(단추를 끄고 진행 글을 보인다 · 겹쳐 보내지 않는다).
+    /// 올리는 중인 그룹(단추를 끄고 진행 글을 보인다 · 겹쳐 보내지 않는다). 〔1.0.25 · 만들 때 사진 필수 §4〕 지우기는 없어졌다.
     package private(set) var photoUploadingIDs: Set<String> = []
-    package private(set) var photoRemovingIDs: Set<String> = []
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수 §2〕 만든 직후 못 올린 사진(그룹 id → 384 JPEG) — 앱이 켜진 동안만 든다(다시 켜면 띠는 '사진 없음').
+    /// 그룹 화면 띠 [다시 올리기]가 고르기 없이 이것을 올린다. 사진이 생기면 지운다.
+    package private(set) var heldCreatePhotos: [String: Data] = [:]
 
     // 공개 그룹 찾기(명세 7-1).
     package private(set) var publicRows: [GroupPublicRowState] = []
@@ -889,7 +889,7 @@ package final class GroupsStore {
         gameBlocksSavingIDs = []
         teamPhotoOpen = false
         photoUploadingIDs = []
-        photoRemovingIDs = []
+        heldCreatePhotos = [:]
         rankingsShowsAll = false
         leagueByWeek = [:]
         leagueWeeksAgo = 0
@@ -1246,7 +1246,7 @@ extension GroupsStore {
     /// 지금 사진을 바꿀 수 있나(잠금 · 정지 · 보내는 중이면 단추를 끈다).
     package func canChangeGroupPhoto(_ groupID: String) -> Bool {
         guard canEditGroupPhoto(groupID), let card = cards[groupID], !card.photoLocked, createAbility != .suspended else { return false }
-        return !photoUploadingIDs.contains(groupID) && !photoRemovingIDs.contains(groupID)
+        return !photoUploadingIDs.contains(groupID)
     }
 
     /// 자르기 화면 [완료] — begin → 올리기 → set. 성공이면 세 자리(카드 · 칩 · 대화방 줄)의 표지를 곧바로 바꾼다.
@@ -1256,17 +1256,7 @@ extension GroupsStore {
         photoUploadingIDs.insert(groupID)
         let result = await perform(.setGroupPhoto(groupID: groupID, jpeg: jpeg))
         photoUploadingIDs.remove(groupID)
-        return applyPhoto(groupID, Self.photoOutcome(result), removing: false)
-    }
-
-    /// [지우기] 확인 뒤. 사진이 없으면 보내지 않는다.
-    @discardableResult
-    package func removeGroupPhoto(_ groupID: String) async -> Bool {
-        guard canChangeGroupPhoto(groupID), cards[groupID]?.photoURL != nil else { return false }
-        photoRemovingIDs.insert(groupID)
-        let result = await perform(.removeGroupPhoto(groupID: groupID))
-        photoRemovingIDs.remove(groupID)
-        return applyPhoto(groupID, Self.photoOutcome(result), removing: true)
+        return applyPhoto(groupID, Self.photoOutcome(result))
     }
 
     /// 쓰기 답 → 사진 갈래. 데모(`writeCall` 없음 → `.ok`)나 다른 답은 실패로 본다.
@@ -1275,10 +1265,11 @@ extension GroupsStore {
         return .failed
     }
 
-    private func applyPhoto(_ groupID: String, _ outcome: GroupPhotoOutcome, removing: Bool) -> Bool {
-        toast = GroupsRules.photoText(outcome, removing: removing)
+    private func applyPhoto(_ groupID: String, _ outcome: GroupPhotoOutcome) -> Bool {
+        toast = GroupsRules.photoText(outcome)
         switch outcome {
         case .changed(let url, let hidden, let locked, let mine):
+            heldCreatePhotos[groupID] = nil
             cards[groupID]?.photoURL = url
             cards[groupID]?.photoHidden = hidden
             cards[groupID]?.photoLocked = locked
@@ -1520,6 +1511,39 @@ extension GroupsStore {
             toast = GroupsRules.createText(outcome, teamsMax: teamsMax)
         }
         return nil
+    }
+
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수 §2〕 [만들기] → (사진이 있으면) begin → 올리기 → set. 부르는 쪽은 끝날 때까지 시트를 닫지 않는다.
+    /// 만들기가 실패하면 nil(사진은 시트가 그대로 든다). 사진 올리기가 실패해도 그룹은 남는다 — 만들기를 되돌리지 않고 id 를 돌려주며,
+    /// 사진은 그 그룹 id 로 들어 띠 [다시 올리기]가 쓴다. 그 사이 문이 닫혔으면(`not_enabled`) 들지 않는다(띠도 없다).
+    package func createWithPhoto(_ draft: GroupCreateDraft, requestID: String, now: Date, jpeg: Data?) async -> String? {
+        guard let id = await create(draft, requestID: requestID, now: now) else { return nil }
+        guard let jpeg, teamPhotoOpen else { return id }
+        let createdToast = toast
+        if await setGroupPhoto(id, jpeg: jpeg) {
+            // 만든 안내('… 그룹을 만들었어요')가 사진 안내에 덮이지 않게.
+            toast = createdToast
+        } else if teamPhotoOpen {
+            heldCreatePhotos[id] = jpeg
+        }
+        return id
+    }
+
+    /// 띠 [다시 올리기] — 든 사진을 고르기 없이 올린다. 성공하면 사진이 생겨 띠가 사라진다(`applyPhoto` 가 든 사진을 지운다).
+    @discardableResult
+    package func retryHeldCreatePhoto(_ groupID: String) async -> Bool {
+        guard let jpeg = heldCreatePhotos[groupID] else { return false }
+        return await setGroupPhoto(groupID, jpeg: jpeg)
+    }
+
+    #if DEBUG
+    /// 데모 캡처 전용(`-AingCheckDemoPhotoBand failed`) — 만든 직후 실패 띠를 세운다.
+    package func demoHoldCreatePhoto(_ groupID: String, jpeg: Data) { heldCreatePhotos[groupID] = jpeg }
+    #endif
+
+    /// 그룹 화면 맨 위 사진 띠(§3).
+    package func photoBand(_ groupID: String) -> GroupPhotoBand? {
+        GroupsRules.photoBand(cards[groupID], photoOpen: teamPhotoOpen, holdsCreatePhoto: heldCreatePhotos[groupID] != nil)
     }
 
     /// 신고(명세 7-3 · 계약 §3-11). 보냈으면 true — [신고하고 차단]은 이것이 true 일 때만 차단으로 넘어간다(신고 → 차단, §13-7 11-26).

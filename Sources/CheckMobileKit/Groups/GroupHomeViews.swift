@@ -146,6 +146,14 @@ struct GroupHomeView: View {
                 }
                 .padding(.top, stage.isEmpty ? MobileTheme.space2 : GroupHomeLayout.stageTop)
                 if card.nameHidden { GroupNameHiddenNote().padding(.top, MobileTheme.space2) }
+                // 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹장 · 부그룹장 · 사진 없음 — 근무 보임 띠보다 위. 사진이 생기면 바로 사라진다.
+                if let band = groups.photoBand(groupID) {
+                    GroupPhotoBandView(band: band, busy: groups.photoUploadingIDs.contains(groupID),
+                                       canChange: groups.canChangeGroupPhoto(groupID), picked: $pickedPhoto) {
+                        Task { await groups.retryHeldCreatePhoto(groupID) }
+                    }
+                    .padding(.top, MobileTheme.space3)
+                }
                 if let home {
                     GroupShowWorkBand(isOn: home.prefs.showWork) { Task { await groups.setSwitch(groupID, .showWork, !home.prefs.showWork) } }
                         .padding(.top, MobileTheme.space3)
@@ -391,6 +399,53 @@ private struct GroupShowWorkBand: View {
     }
 }
 
+/// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 사진 띠 — 근무 보임 띠와 같은 꼴(반지름 18 · 최소 52 · surface + accentLine 테),
+/// 실패는 danger 옅은 바탕. [올리기] = 설정의 사진 바꾸기와 같은 길(고르기 → 자르기 → 올리기) · [다시 올리기] = 든 사진을 바로 올림 · 잠금은 단추 없음.
+private struct GroupPhotoBandView: View {
+    let band: GroupPhotoBand
+    let busy: Bool
+    let canChange: Bool
+    @Binding var picked: PhotosPickerItem?
+    let retry: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        HStack(spacing: 10) {
+            Image(systemName: "camera.fill").font(.system(size: 17, weight: .medium))
+                .frame(width: 22, height: 22)
+                .foregroundStyle(band.isError ? MobileTheme.danger : MobileTheme.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(band.title).font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = band.detail {
+                    Text(detail).font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if busy {
+                ProgressView().frame(minWidth: 44, minHeight: 44)
+            } else if let title = band.button {
+                if band == .failed {
+                    Button(title, action: retry)
+                        .buttonStyle(AingButtonStyle(.filled, size: .sm))
+                        .disabled(!canChange)
+                } else {
+                    PhotosPicker(selection: $picked, matching: .images) { Text(title) }
+                        .buttonStyle(AingButtonStyle(.filled, size: .sm))
+                        .disabled(!canChange)
+                }
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 6)
+        .frame(minHeight: 52)
+        .background(shape.fill(band.isError ? MobileTheme.dangerTint : MobileTheme.surface))
+        .overlay(shape.strokeBorder(band.isError ? MobileTheme.danger.opacity(0.45) : MobileTheme.accentLine, lineWidth: 1))
+    }
+}
+
 /// 정보 카드의 작은 칩([공개] [그룹장] …).
 struct GroupTagChip: View {
     let text: String
@@ -420,9 +475,8 @@ struct GroupSettingsView: View {
     @State private var showsRotate = false
     @State private var showsInvite = false
     @State private var showsReport = false
-    /// 〔1.0.24 · 그룹 사진 B1-1〕 [사진 바꾸기]로 고른 사진 · [지우기] 확인.
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 [사진 바꾸기]로 고른 사진. 〔1.0.25 · 만들 때 사진 필수 §4〕 [지우기]는 뺐다(서버 함수는 옛 앱용 그대로).
     @State private var pickedPhoto: PhotosPickerItem?
-    @State private var showsRemovePhoto = false
     /// 〔1.0.24 · F07〕 연 시각(그룹 화면과 같은 규칙).
     @State private var openedAt: Date?
 
@@ -529,17 +583,6 @@ struct GroupSettingsView: View {
                 onCancel: { showsLeave = false }
             )
         }
-        .sheet(isPresented: $showsRemovePhoto) {
-            AingConfirmSheet(
-                title: GroupsText.photoRemoveTitle, message: GroupsText.photoRemoveBody, confirmTitle: GroupsText.photoRemove,
-                cancelTitle: GroupsText.cancel,
-                onConfirm: {
-                    showsRemovePhoto = false
-                    Task { await groups.removeGroupPhoto(groupID) }
-                },
-                onCancel: { showsRemovePhoto = false }
-            )
-        }
         .sheet(isPresented: $showsDisband) {
             AingConfirmSheet(
                 title: GroupsText.disbandTitle(card.name), message: GroupsText.disbandBody, confirmTitle: GroupsText.disbandButton,
@@ -567,38 +610,23 @@ struct GroupSettingsView: View {
         }
     }
 
-    /// 〔1.0.24 · 그룹 사진 B1-1〕 72pt 표지 · [사진 바꾸기] · [지우기](사진이 있을 때) · 안내 줄(정지 → 잠금 → 가림). 이 칸에는 그룹 이름 글자가 없어
-    /// 표지가 홀로 "<이름> 그룹 사진"으로 읽히는 아이폰의 유일한 자리다(계약 §8-5-4 — 숨기지 않는다).
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 72pt 표지 · [사진 바꾸기] · 안내 줄(정지 → 잠금 → 가림). 이 칸에는 그룹 이름 글자가 없어
+    /// 표지가 홀로 "<이름> 그룹 사진"(사진 없으면 "그룹 사진 없음")으로 읽히는 아이폰의 유일한 자리다(계약 §8-5-4 — 숨기지 않는다).
+    /// 〔1.0.25 · 만들 때 사진 필수 §4〕 [지우기] · 확인 · '지우는 중' 줄을 뺐다 — 새 앱은 바꾸기만.
     @ViewBuilder
     private func photoSection(_ card: GroupCardState) -> some View {
-        let removing = groups.photoRemovingIDs.contains(groupID)
         let canChange = groups.canChangeGroupPhoto(groupID)
         let suspended = groups.createAbility == .suspended
         SectionHeaderBar(GroupsText.photoSection, topPadding: 8) { EmptyView() }
         InsetGroup {
             GroupRow(divider: .none) {
-                GroupBadgeIcon(name: card.name, url: card.photoURL, size: 72)
+                GroupBadgeIcon(name: card.name, url: card.photoURL, size: 72, speaksMissing: true)
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 8) {
-                    PhotosPicker(selection: $pickedPhoto, matching: .images) { Text(GroupsText.photoChange) }
-                        .buttonStyle(AingButtonStyle(.gray, size: .sm))
-                        .disabled(!canChange)
-                    if card.photoURL != nil {
-                        Button(GroupsText.photoRemove) { showsRemovePhoto = true }
-                            .buttonStyle(AingButtonStyle(.destructive, size: .sm))
-                            .disabled(!canChange)
-                    }
-                }
+                PhotosPicker(selection: $pickedPhoto, matching: .images) { Text(GroupsText.photoChange) }
+                    .buttonStyle(AingButtonStyle(.gray, size: .sm))
+                    .disabled(!canChange)
             }
-            if removing {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(GroupsText.photoRemoving).font(.footnote).foregroundStyle(MobileTheme.label2)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, MobileTheme.cardPadding)
-                .padding(.bottom, 12)
-            } else if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
+            if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
                 Text(note).font(.footnote).foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)

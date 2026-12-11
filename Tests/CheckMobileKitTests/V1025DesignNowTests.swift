@@ -70,7 +70,9 @@ struct V1025DesignNowTests {
     @Test("그룹 카드 · 할 일 — 표지 라벤더 틴트 · 보조 단추 44 · 줄 50 · 글 16")
     func groupAndTodo() throws {
         let card = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift")
-        #expect(card.contains(".fill(MobileTheme.accentTint)") && card.contains(".foregroundStyle(MobileTheme.accent))"), "표지가 채운 파랑 + 흰 글이다")
+        // 〔1.0.25 · §7〕 사진 없는 표지 = 라벤더 틴트 + 기본 아잉이(첫 글자 갈래 없음).
+        #expect(card.contains(".fill(MobileTheme.accentTint)") && card.contains("AingCharacterArt.portraitImage(id: AingCharacterArt.defaultID, expression: .neutral)"),
+                "표지가 라벤더 틴트 + 아잉이가 아니다")
         #expect(card.contains("let radius = size >= 44 ? MobileTheme.radiusSmall : size * 0.28"))
         #expect(card.contains(".frame(maxWidth: .infinity, minHeight: 44)") && card.contains("Capsule().fill(MobileTheme.surface).aingEdge(Capsule())"))
         #expect(card.contains("buttons(showsIcons: true)") && card.contains("buttons(showsIcons: false)"), "좁은 칸에서 기호를 빼는 갈래가 없다")

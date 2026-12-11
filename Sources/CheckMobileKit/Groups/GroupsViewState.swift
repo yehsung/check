@@ -457,6 +457,47 @@ package struct GroupHomeState: Equatable, Sendable {
 }
 
 /// 새 그룹을 만들 수 있나(`my_account` — GR-04 · SF-10). 내 그룹 시트 '새 그룹 만들기' 부제를 가른다.
+/// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 띠(그룹장 · 부그룹장 · 문 열림 · 보이는 사진 없음). 판정 `GroupsRules.photoBand`.
+package enum GroupPhotoBand: Equatable, Sendable {
+    /// ① 사진 없음(지금 사진 없는 그룹 · 옛 앱으로 만든 그룹) — [올리기].
+    case prompt
+    /// ② 만든 직후 올리기 실패 — [다시 올리기](든 JPEG 을 고르기 없이 올린다).
+    case failed
+    /// ③ 운영자가 가림 — [올리기].
+    case hidden
+    /// ④ 운영자가 잠금 — 단추 없음.
+    case locked
+
+    package var title: String {
+        switch self {
+        case .prompt: return GroupsText.bandPromptTitle
+        case .failed: return GroupsText.bandFailedTitle
+        case .hidden: return GroupsText.bandHiddenTitle
+        case .locked: return GroupsText.bandLockedTitle
+        }
+    }
+
+    package var detail: String? {
+        switch self {
+        case .prompt: return GroupsText.bandPromptDetail
+        case .failed: return GroupsText.bandFailedDetail
+        case .hidden: return GroupsText.bandHiddenDetail
+        case .locked: return nil
+        }
+    }
+
+    package var button: String? {
+        switch self {
+        case .prompt, .hidden: return GroupsText.bandUpload
+        case .failed: return GroupsText.bandRetry
+        case .locked: return nil
+        }
+    }
+
+    /// 실패 띠는 빨간 결(공통 §3 'danger 옅은 바탕').
+    package var isError: Bool { self == .failed }
+}
+
 package enum GroupCreateAbility: Equatable, Sendable {
     case allowed
     /// 이메일로 가입한 계정 — 구글 · 애플 계정만 만든다.

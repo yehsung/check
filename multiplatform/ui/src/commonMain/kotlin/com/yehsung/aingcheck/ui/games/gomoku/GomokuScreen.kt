@@ -63,6 +63,9 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.games.GamesNavTitle
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 시험·조립이 잡는 표지(testTag). 글자는 바꾸지 않는다 — 시험이 이 값으로 찾는다. */
 object GomokuScreenTags {
@@ -358,20 +361,41 @@ private fun GomokuTopBar(gomoku: GomokuStore, state: GomokuScreenState, onBack: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BarIcon(AppIcon.ChevronLeft, "뒤로", GomokuScreenTags.back, onClick = onBack)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(GomokuPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            if (inMatch && match != null) {
-                val chrome = com.yehsung.aingcheck.core.stores.gomoku.GomokuPhoneMatchChrome(match)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (chrome.showsStake) {
-                        BoardStakeLine(match.stake, prefix = GomokuPhoneText.stakeTitle, suffix = GomokuPhoneText.stakeGainSuffix(match.stake.toInt()), gemSize = 13.dp, style = BoardText.caption())
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
-                            Text(GomokuPhoneText.aiStakeChip(gomoku.aiGame?.difficulty ?: gomoku.aiDifficulty), style = BoardText.caption(), color = colors.label2)
+        if (LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 대국 머리〕 이름 type15 600 + 부제 type12 label2(판돈 · 관전 n). 로비는 부제 없음.
+            val chrome = if (inMatch && match != null) com.yehsung.aingcheck.core.stores.gomoku.GomokuPhoneMatchChrome(match) else null
+            GamesNavTitle(
+                GomokuPhoneText.title, Modifier.weight(1f),
+                subtitle = if (chrome == null || match == null) null else {
+                    {
+                        if (chrome.showsStake) {
+                            BoardStakeLine(match.stake, prefix = GomokuPhoneText.stakeTitle, suffix = GomokuPhoneText.stakeGainSuffix(match.stake.toInt()), gemSize = 13.dp, style = AingType.type12Regular)
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
+                                Text(GomokuPhoneText.aiStakeChip(gomoku.aiGame?.difficulty ?: gomoku.aiDifficulty), style = AingType.type12Regular, color = colors.label2)
+                            }
                         }
+                        if (gomoku.phase == GomokuPhase.playing) WatcherBadge(gomoku.spectatorCount, style = AingType.type12Regular)
                     }
-                    if (gomoku.phase == GomokuPhase.playing) WatcherBadge(gomoku.spectatorCount, style = BoardText.caption())
+                },
+            )
+        } else {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(GomokuPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
+                if (inMatch && match != null) {
+                    val chrome = com.yehsung.aingcheck.core.stores.gomoku.GomokuPhoneMatchChrome(match)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (chrome.showsStake) {
+                            BoardStakeLine(match.stake, prefix = GomokuPhoneText.stakeTitle, suffix = GomokuPhoneText.stakeGainSuffix(match.stake.toInt()), gemSize = 13.dp, style = BoardText.caption())
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AingIcon(AppIcon.Memory, contentDescription = null, size = 13.dp, tint = colors.label2)
+                                Text(GomokuPhoneText.aiStakeChip(gomoku.aiGame?.difficulty ?: gomoku.aiDifficulty), style = BoardText.caption(), color = colors.label2)
+                            }
+                        }
+                        if (gomoku.phase == GomokuPhase.playing) WatcherBadge(gomoku.spectatorCount, style = BoardText.caption())
+                    }
                 }
             }
         }

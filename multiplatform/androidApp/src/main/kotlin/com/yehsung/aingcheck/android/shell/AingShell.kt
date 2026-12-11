@@ -205,6 +205,8 @@ private fun AssembledShell(
         LocalLiveCharacterPreview provides shellLivePreview(),
         // 〔판 10 WP-16〕 구글·애플 로그인 스토어(앱에 하나).
         LocalSocialSignIn provides app.social,
+        // 〔새 디자인 4단계〕 게임 화면 새 모양은 폰만(Windows 게임 창은 같은 화면을 옛 모양으로 — v1 동결).
+        com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign provides true,
     ) {
         when (phase) {
             ShellPhase.LAUNCHING -> LaunchEntry()

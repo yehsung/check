@@ -64,6 +64,21 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesTurnClockText
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 
 /** 사람 행 표정(Swift `GomokuUser.mood` — 근무 중이면 웃는 얼굴 + 초록 링). */
 internal val GomokuUser.mood: CharacterMood get() = if (isWorking) CharacterMood.Working else CharacterMood.Off
@@ -136,7 +151,8 @@ private fun myLine(gomoku: GomokuStore, match: GomokuMatchState, chrome: GomokuP
     val colors = AingTheme.colors
     state.focusedForbidden?.let { return GomokuPhoneText.forbiddenStatus(it) to colors.danger }
     gomoku.notice?.let { return it to colors.pending }
-    if (match.turn == match.myColor) return (GomokuPhoneText.myTurn + " · " + GomokuPhoneText.myTurnHint(previewPoint)) to colors.working
+    // 〔새 디자인 4단계 · U-04〕 폰은 내 차례 = accent(초록은 '근무 중' 뜻만). Windows 창은 옛 초록 그대로(v1 동결).
+    if (match.turn == match.myColor) return (GomokuPhoneText.myTurn + " · " + GomokuPhoneText.myTurnHint(previewPoint)) to (if (LocalGamesPhoneDesign.current) colors.accent else colors.working)
     return GomokuScreenText.waitingLine(chrome, match.myColor) to colors.label2
 }
 
@@ -174,6 +190,10 @@ internal fun GomokuPlayerCard(
     seatUserID: String? = null,
     mine: Boolean = true,
 ) {
+    if (LocalGamesPhoneDesign.current) {
+        GomokuPhonePlayerBand(gomoku, characterID, mood, name, center, isMe, color, subtitle, isTurn, isAI, seatUserID, mine)
+        return
+    }
     val colors = AingTheme.colors
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
@@ -241,6 +261,57 @@ internal fun GomokuTurnRing(gomoku: GomokuStore) {
     }
 }
 
+/**
+ * 플레이어 한 장(폰) — 〔새 디자인 4단계〕 선수 띠([GamesPlayerBand] · Band 52 · 얼굴 32 + 돌 배지 · 이름 type15 600(+ 센터 · '나') · 상태 type12).
+ * 오른쪽은 차례면 시계 글자([GomokuTurnClock] — 옛 초 링 없앰), 아니면 상대의 방금 한 말(8초). 차례인 띠만 accentLine 1.5 테(옛 초록 2 테 — U-04).
+ */
+@Composable
+private fun GomokuPhonePlayerBand(
+    gomoku: GomokuStore,
+    characterID: String?,
+    mood: CharacterMood,
+    name: String,
+    center: String?,
+    isMe: Boolean,
+    color: GomokuColor,
+    subtitle: Pair<String, Color>,
+    isTurn: Boolean,
+    isAI: Boolean,
+    seatUserID: String?,
+    mine: Boolean,
+) {
+    GamesPlayerBand(
+        isTurn = isTurn,
+        status = subtitle,
+        face = {
+            if (isAI) GomokuAIPortrait(GamesPlayerBandMetrics.face, stoneIsBlack = color == GomokuColor.black)
+            else BoardPortrait(
+                characterID, mood, GamesPlayerBandMetrics.face, stoneIsBlack = color == GomokuColor.black,
+                userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT,
+            )
+        },
+        name = { BoardPersonName(name, center = center, isMe = isMe, style = AingType.type15Strong) },
+    ) {
+        if (isTurn) {
+            // AI 차례에는 시계가 없다(마감이 없어 0초로 빨갛게 선다) — "생각 중" 표시가 그 자리에 선다.
+            if (isAI) GomokuAIThinkingMark(GamesPlayerBandMetrics.face + 8.dp) else GomokuTurnClock(gomoku, isMine = mine)
+        } else if (!isMe && !isAI) {
+            GomokuSayBubble(gomoku)
+        }
+    }
+}
+
+/**
+ * 차례인 사람의 시계 글자 — **잎**. 남은 시간은 코어가 서버 마감으로 계산한다(`remainingSeconds(now)` — 시계는 스토어 시계).
+ * 〔새 디자인 4단계〕 옛 초 링(44 · 초록/앰버/빨강) → [GamesTurnClockText](type17 고정폭 · 내 차례 accent · 10초 이하 danger · 남의 것 label).
+ */
+@Composable
+internal fun GomokuTurnClock(gomoku: GomokuStore, isMine: Boolean) {
+    val tick = rememberTicker(running = gomoku.isWindowVisible, periodMillis = 200)
+    val remaining = tick.let { gomoku.remainingSeconds(gomoku.clock()) ?: 0.0 }
+    GamesTurnClockText(remaining, GomokuPhoneText.remaining(remaining), GomokuPhoneText.clockAccessibility(remaining), isMine = isMine)
+}
+
 /** 상대가 방금 한 말(시안 `.b-saybub`) — 8초가 지나면 사라진다. 음소거 중이면 그리지 않는다. */
 @Composable
 private fun GomokuSayBubble(gomoku: GomokuStore) {
@@ -263,10 +334,10 @@ private fun GomokuSayBubble(gomoku: GomokuStore) {
 
 /** AI 차례의 "생각 중" 표시(초 링 자리 — AI 차례에는 마감이 없어 링이 0초로 빨갛게 선다). 움직이지 않는다(스냅숏 결정성). */
 @Composable
-internal fun GomokuAIThinkingMark() {
+internal fun GomokuAIThinkingMark(size: Dp = 44.dp) {
     val colors = AingTheme.colors
     Box(
-        Modifier.size(44.dp).padding(2.dp).border(4.dp, colors.accent.copy(alpha = 0.35f), CircleShape)
+        Modifier.size(size).padding(2.dp).border(4.dp, colors.accent.copy(alpha = 0.35f), CircleShape)
             .clearAndSetSemantics { contentDescription = GomokuPhoneText.aiThinking },
         contentAlignment = Alignment.Center,
     ) {
@@ -291,6 +362,10 @@ internal fun gomokuResultDelta(match: GomokuMatchState): Long {
 
 @Composable
 internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: GomokuMatchState, me: BoardGameMe, state: GomokuScreenState, safety: BoardGameSafety?) {
+    if (LocalGamesPhoneDesign.current) {
+        GomokuPhoneResultView(gomoku, match, me, state, safety)
+        return
+    }
     val chrome = GomokuPhoneMatchChrome(match)
     val colors = AingTheme.colors
     val delta = gomokuResultDelta(match)
@@ -350,6 +425,103 @@ internal fun GomokuResultView(games: GamesStore, gomoku: GomokuStore, match: Gom
                     )
                 }
             }
+        }
+        if (chrome.showsChatDrawer) GomokuChatDrawer(gomoku, match.opponent, safety, state)
+    }
+}
+
+/**
+ * 결과(폰) — 〔B14 · 새 디자인 4단계〕 대국과 같은 짜임(상대 띠 · 판 · 내 띠) 위에 **판 위 유리 덮개 하나**([GamesResultOverlay]):
+ * 내 캐릭터(짐 = 시무룩) · 결과 제목 · 끝난 이유 · 루비 변화 + 오른쪽 위 접기(승리선 · 마지막 수 보기). 새 판(판 id 바뀜)이면 펼친 채 시작.
+ * 단추는 화면 아래 고정 [로비로][같은 판돈으로 다시 신청] — 대화 서랍 위. 글 · 루비 값 · 다시 흐름은 옛 결과 카드 그대로다.
+ * AI 판: 루비 칸 없음 · [같은 색으로 다시 두기]는 새 로컬 판 · 서랍 대신 기록이 안 남는다는 한 줄. 1:1 [다시 신청]은 §8-17 #1 깃발이 꺼지면 숨긴다.
+ */
+@Composable
+private fun GomokuPhoneResultView(gomoku: GomokuStore, match: GomokuMatchState, me: BoardGameMe, state: GomokuScreenState, safety: BoardGameSafety?) {
+    val chrome = GomokuPhoneMatchChrome(match)
+    val colors = AingTheme.colors
+    val delta = gomokuResultDelta(match)
+    var folded by remember(match.id) { mutableStateOf(false) }
+    val tone = when (match.outcome) {
+        GomokuOutcome.won -> GamesResultTone.Won
+        GomokuOutcome.lost -> GamesResultTone.Lost
+        else -> GamesResultTone.Draw
+    }
+    // 〔판 10〕 판돈 없는 판(0) · AI 판은 루비 칸을 그리지 않는다('±0' 을 내지 않는다).
+    val ruby = if (chrome.showsStake && match.stake > 0) delta to GomokuPhoneText.rubyDelta(delta.toInt()) else null
+    Column(Modifier.fillMaxSize().testTag(GomokuScreenTags.result)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val side = gomokuBoardSide(maxWidth, maxHeight, compactHeight = maxHeight < maxWidth * 1.45f)
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = AingDimens.space3),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                GomokuPlayerCard(
+                    gomoku = gomoku,
+                    characterID = match.opponent.characterID, mood = match.opponent.mood,
+                    name = match.opponent.displayName, center = match.opponent.center, isMe = false,
+                    seatUserID = match.opponent.id, mine = false,
+                    color = match.myColor.opponent,
+                    subtitle = GomokuScreenText.opponentSubtitle(chrome, match.myColor.opponent, match.opponent.isWorking) to colors.label2,
+                    isTurn = false, isAI = chrome.isAI,
+                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(side)) {
+                        GomokuBoardCanvas(
+                            GomokuBoardPicture(
+                                board = match.board, lastMove = match.lastMove, autoPoints = match.autoPoints,
+                                winLine = if (match.endReason == GomokuEndReason.five) GomokuPhoneWinLine.ends(match.board, match.lastMove) else null,
+                                stoneSkins = match.stoneSkins,
+                            ),
+                            side = side,
+                            modifier = Modifier.shadow(9.dp, RoundedCornerShape(side * 0.025f), ambientColor = if (colors.isDark) GomokuBoardInk.shadowDark else GomokuBoardInk.shadowLight,
+                                spotColor = if (colors.isDark) GomokuBoardInk.shadowDark else GomokuBoardInk.shadowLight)
+                                .testTag(GomokuScreenTags.board).semantics { contentDescription = GomokuScreenText.boardAccessibility(match, 0) },
+                        )
+                        // 덮개는 판 접근성 요소 **바깥**(판 형제)에 얹는다 — 안이면 화면 읽기가 결과를 못 읽는다.
+                        GamesResultOverlay(
+                            title = GomokuPhoneText.outcomeTitle(match.outcome), tone = tone,
+                            reason = GomokuScreenText.endReason(chrome, match.endReason, match.outcome, stake = match.stake),
+                            ruby = ruby, folded = folded, onFoldedChange = { folded = it },
+                            modifier = Modifier.matchParentSize(),
+                            portrait = {
+                                BoardPortrait(
+                                    me.characterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = match.myColor == GomokuColor.black,
+                                    expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral,
+                                )
+                            },
+                        )
+                    }
+                }
+                GomokuPlayerCard(
+                    gomoku = gomoku,
+                    characterID = me.characterID, mood = me.mood,
+                    name = me.name ?: GomokuPhoneText.me, center = null, isMe = me.name != null,
+                    color = match.myColor,
+                    subtitle = GomokuPhoneText.stoneName(match.myColor) to colors.label2,
+                    isTurn = false,
+                )
+                gomoku.notice?.let { BoardNotice(it) }
+                if (chrome.isAI) {
+                    Row(Modifier.padding(horizontal = AingDimens.titleMargin - AingDimens.sideMargin), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        AingIcon(AppIcon.Memory, contentDescription = null, size = 15.dp, tint = colors.accent)
+                        Text(GomokuPhoneText.aiNoRecord, style = AingType.type13, color = colors.label2)
+                    }
+                }
+            }
+        }
+        GamesBottomBar {
+            GamesResultActions(
+                // AI 판의 "다시"는 신청이 아니라 같은 색의 새 로컬 판이다. 1:1 [다시 신청]은 §8-17 #1 깃발이 꺼지면 숨긴다.
+                againTitle = if (chrome.isAI || !gomoku.duelsLocked) GomokuScreenText.rematchTitle(chrome) else null,
+                againEnabled = !gomoku.isBusy && gomoku.outgoing == null,
+                lobbyTitle = GomokuPhoneText.backToLobby,
+                lobbyTag = GomokuScreenTags.backToLobby,
+                againTag = GomokuScreenTags.rematch,
+                onLobby = { gomoku.backToLobby() },
+                onAgain = { if (chrome.isAI) gomoku.restartAIMatch() else gomoku.scope.launch { gomoku.rematch() } },
+            )
         }
         if (chrome.showsChatDrawer) GomokuChatDrawer(gomoku, match.opponent, safety, state)
     }

@@ -59,6 +59,11 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesTurnClockText
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
 
 /** 관전 첫 화면 세로 예산(Swift `GomokuPhoneWatchBudget` — 기본 글자 dp). 판을 이보다 작게는 줄이지 않는다(관전 판엔 탭이 없어 대국 바닥 240 보다 낮다). */
 internal object GomokuWatchBudget {
@@ -162,6 +167,10 @@ private fun WatchBoard(watch: GomokuSpectateState, side: Dp) {
  */
 @Composable
 private fun WatchPlayerRow(gomoku: GomokuStore, watch: GomokuSpectateState, color: GomokuColor, index: Int) {
+    if (LocalGamesPhoneDesign.current) {
+        WatchPlayerBand(gomoku, watch, color, index)
+        return
+    }
     val colors = AingTheme.colors
     val known = watch.hasServerState
     val user: GomokuUser? = if (known) (if (color == GomokuColor.black) watch.black else watch.white) else watch.faces.getOrNull(index)
@@ -220,6 +229,43 @@ private fun WatchClock(gomoku: GomokuStore, deadline: SwiftDate) {
     }
 }
 
+/** 관전 선수 띠(폰) — 〔새 디자인 4단계〕 */
+@Composable
+private fun WatchPlayerBand(gomoku: GomokuStore, watch: GomokuSpectateState, color: GomokuColor, index: Int) {
+    val colors = AingTheme.colors
+    val known = watch.hasServerState
+    val user: GomokuUser? = if (known) (if (color == GomokuColor.black) watch.black else watch.white) else watch.faces.getOrNull(index)
+    val subtitle: String? = if (known) user?.let { GomokuPhoneWatchText.watchPlayerSubtitle(color) } else if (index == 0 && !watch.isFinished) GomokuPhoneWatchText.watchLoading else null
+    val isTurn = known && !watch.isFinished && watch.turn == color
+    val name = user?.displayName.orEmpty().ifEmpty { "—" }
+    // 〔새 디자인 4단계〕 선수 띠(대국과 같은 [GamesPlayerBand]). 차례 테는 색을 알 때만 — 마감이 지나도 차례는 그 사람 것이다.
+    GamesPlayerBand(
+        isTurn = isTurn,
+        status = subtitle?.let { it to colors.label2 },
+        face = {
+            BoardPortrait(
+                user?.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = if (known) color == GomokuColor.black else null,
+                userID = user?.id, subject = PortraitSubject.PLAYER,
+            )
+        },
+        name = { BoardPersonName(name, center = user?.center, style = AingType.type15Strong) },
+    ) {
+        val deadline = watch.deadline
+        if (isTurn && deadline != null) WatchClockText(gomoku, deadline)
+    }
+}
+
+/**
+ * 관전 차례 시계 — **잎**. 마감을 직접 받아 스토어 시계로 센다. 1초 눈금(남의 시계라 0.2초로 돌릴 까닭이 없다).
+ * 〔새 디자인 4단계〕 옛 링 → 시계 글자([GamesTurnClockText]). **0초 색만 다르다**: 마감이 지난 남의 판은 자동 착수 **대기**지 패배가 아니다(pending).
+ */
+@Composable
+private fun WatchClockText(gomoku: GomokuStore, deadline: SwiftDate) {
+    val tick = rememberTicker()
+    val remaining = tick.let { maxOf(0.0, deadline.timeIntervalSince(gomoku.clock())) }
+    GamesTurnClockText(remaining, GomokuPhoneText.remaining(remaining), GomokuPhoneText.clockAccessibility(remaining), isMine = false, expired = AingTheme.colors.pending)
+}
+
 /** 상태 상자 — **잎**. 문구·색은 `GomokuPhoneWatchStatus` 가 시각으로 고른다. 진행 중은 초록 · 마감 지남은 앰버(빨강 금지) · 끝은 청회색 · 모름은 회색. */
 @Composable
 private fun WatchStatusBox(gomoku: GomokuStore, watch: GomokuSpectateState) {
@@ -229,7 +275,8 @@ private fun WatchStatusBox(gomoku: GomokuStore, watch: GomokuSpectateState) {
     val kind = GomokuPhoneWatchStatus.kind(watch, now)
     val (tint, icon) = when (kind) {
         GomokuPhoneWatchStatus.Kind.loading -> colors.label2 to AppIcon.HourglassEmpty
-        is GomokuPhoneWatchStatus.Kind.turn -> colors.working to AppIcon.Visibility
+        // 〔새 디자인 4단계 · U-04〕 폰은 진행 중 = accent(초록은 '근무 중' 뜻만). Windows 창은 옛 초록 그대로.
+        is GomokuPhoneWatchStatus.Kind.turn -> (if (LocalGamesPhoneDesign.current) colors.accent else colors.working) to AppIcon.Visibility
         GomokuPhoneWatchStatus.Kind.overdue -> colors.pending to AppIcon.RunningWithErrors
         GomokuPhoneWatchStatus.Kind.ended -> colors.offWork to AppIcon.SportsScore
     }

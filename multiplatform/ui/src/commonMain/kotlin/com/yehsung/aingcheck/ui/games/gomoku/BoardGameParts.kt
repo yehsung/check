@@ -326,10 +326,10 @@ fun BoardAvatar(name: String, seed: String, size: Dp, modifier: Modifier = Modif
 
 /** 이름 + 센터 배지 + '나' 칩(Swift `PersonName`). [center] 는 **화면 글자**("서울") — 코어 경계가 한 번만 옮겼다. */
 @Composable
-fun BoardPersonName(name: String, modifier: Modifier = Modifier, center: String? = null, isMe: Boolean = false) {
+fun BoardPersonName(name: String, modifier: Modifier = Modifier, center: String? = null, isMe: Boolean = false, style: TextStyle? = null) {
     val colors = AingTheme.colors
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(name.ifEmpty { "—" }, style = BoardText.rowTitle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(name.ifEmpty { "—" }, style = style ?: BoardText.rowTitle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false))
         if (!center.isNullOrEmpty()) BoardChip(center)
         if (isMe) BoardChip("나", accent = true)
@@ -355,9 +355,11 @@ fun BoardPortrait(
     modifier: Modifier = Modifier,
     userID: String? = null,
     subject: String? = PortraitSubject.MINE,
+    /** 〔새 디자인 4단계 · 결과 덮개〕 표정만 따로(짐 = 시무룩) — 기본은 [mood] 의 표정(다른 부르는 곳은 그대로). */
+    expression: com.yehsung.aingcheck.ui.components.CharacterExpression? = null,
 ) {
     val id = boardSeatCharacter(LocalAppUserCharacters.current, userID, characterID)
-    val art = LocalBoardGameArt.current.portrait(id, mood.expression)
+    val art = LocalBoardGameArt.current.portrait(id, expression ?: mood.expression)
     CharacterPortrait(art, mood, size, modifier, badge = stoneIsBlack?.let { PortraitBadge.Stone(it) } ?: PortraitBadge.None, subject = subject)
 }
 

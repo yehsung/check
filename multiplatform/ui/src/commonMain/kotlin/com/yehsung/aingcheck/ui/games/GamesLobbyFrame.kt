@@ -66,6 +66,8 @@ import com.yehsung.aingcheck.ui.games.minigame.kit.RankBadge
 import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
 import com.yehsung.aingcheck.ui.games.minigame.kit.PersonName
 import com.yehsung.aingcheck.ui.games.minigame.kit.rowSubtitleStyle
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
 
 /** 게임 그림 띠 치수. */
 object GamesLobbyHeroMetrics {
@@ -303,6 +305,68 @@ fun GamesSimpleRankRow(
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(value, style = androidx.compose.material3.MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = colors.label, maxLines = 1)
             if (detail != null) Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = "tnum"), color = colors.label2, maxLines = 1)
+        }
+    }
+}
+
+// MARK: 판돈 칸(§8 판돈 시트)
+
+object GamesStakeText {
+    const val SELECTED = "선택됨"
+    fun accessibility(stake: Int): String = if (stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree else "판돈 루비 $stake"
+}
+
+/**
+ * 〔새 디자인 4단계 · §8 판돈 시트〕 판돈 칸 하나(아이폰 GamesStakeCell f74db1e27) — 1:1 테트리스 판돈 칸과 같은 꼴을 여러 게임이 나눠 쓴다.
+ * 고른 칸 = 라벤더 옅은 바탕 + 라벤더 테 2 + 오른쪽 위 체크 · 모자라면 흐린 가격 + 비활성. **고르기만** 한다(신청은 시트 아래 주 단추 하나).
+ * [gainLine] 은 가격 아래 작은 줄(1:1 은 "이기면 +N") — 없으면(마작 · 나눠 받는 판) 가격만 · 칸 높이 56.
+ */
+@Composable
+fun GamesStakeCell(
+    stake: Int,
+    isSelected: Boolean,
+    affordable: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    gainLine: String? = null,
+    shortfall: String = "",
+    accessibility: String = GamesStakeText.accessibility(stake),
+) {
+    val colors = AingTheme.colors
+    val shape = RoundedCornerShape(AingDimens.tileRadius)
+    Box(
+        modifier.heightIn(min = if (gainLine == null) 56.dp else 72.dp).clip(shape).background(if (isSelected) colors.accentTint else colors.surface, shape)
+            .then(if (isSelected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
+            .clickable(enabled = affordable && enabled, role = Role.Button, onClick = onClick)
+            .semantics {
+                contentDescription = accessibility
+                stateDescription = if (isSelected) GamesStakeText.SELECTED else if (affordable) "" else shortfall
+                selected = isSelected
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말.
+            if (stake <= 0) {
+                Text(
+                    com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1,
+                )
+            } else {
+                com.yehsung.aingcheck.ui.components.RubyPrice(stake.toLong(), isShort = !affordable, art = rememberRubyArt(20f), gemSize = 20.dp, fontSize = 20f)
+            }
+            if (gainLine != null) {
+                Text(
+                    gainLine, style = androidx.compose.material3.MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum"),
+                    color = if (affordable) colors.label2 else colors.label3Text,
+                )
+            }
+        }
+        if (isSelected) {
+            Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) {
+                AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)
+            }
         }
     }
 }

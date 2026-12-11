@@ -105,6 +105,7 @@ import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
 import com.yehsung.aingcheck.ui.games.GamesLiveFaces
 import com.yehsung.aingcheck.ui.games.GamesLiveFace
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.games.GamesStakeCell
 
 /** 화면 꼬리표(시험·계측). */
 object TetrisDuelTags {
@@ -627,38 +628,14 @@ private fun GamesTetrisStakeSheet(store: GamesStore, target: TetrisDuelUser, onD
     }
 }
 
-/** 판돈 칸 하나 — **고르기만** 한다(선택 = 파랑 틴트 + 파랑 테두리 + 체크). 모자라면 흐린 가격 + 비활성, 잔액을 모르면 막지 않는다. */
+/** 판돈 칸 하나 — 공용 [GamesStakeCell](같은 꼴 · 〔새 디자인 4단계〕 다른 게임도 이 칸을 쓴다). 모자라면 흐린 가격 + 비활성, 잔액을 모르면 막지 않는다. */
 @Composable
 private fun StakeOption(stake: TetrisDuelStake, isSelected: Boolean, affordable: Boolean, notBusy: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = AingTheme.colors
-    val shape = RoundedCornerShape(AingDimens.tileRadius)
-    Box(
-        modifier.heightIn(min = 72.dp).clip(shape).background(if (isSelected) colors.accentTint else colors.surface, shape)
-            .then(if (isSelected) Modifier.border(2.dp, colors.accent, shape) else Modifier)
-            .clickable(enabled = affordable && notBusy, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = TetrisPhoneText.stakeOptionAccessibility(stake.rawValue)
-                stateDescription = if (isSelected) TetrisPhoneText.selected else if (affordable) "" else TetrisPhoneText.stakeShortfall
-                selected = isSelected
-            }
-            .testTag(TetrisDuelTags.stake(stake.rawValue)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말(아래 줄 "전적만 남아요").
-            if (stake.rawValue <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
-            else RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(20f), gemSize = 20.dp, fontSize = 20f)
-            Text(
-                TetrisPhoneText.stakeGain(stake.rawValue), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal, fontFeatureSettings = TNUM),
-                color = if (affordable) colors.label2 else colors.label3Text,
-            )
-        }
-        if (isSelected) {
-            Box(Modifier.align(Alignment.TopEnd).padding(7.dp)) {
-                AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 16.dp, tint = colors.accent)
-            }
-        }
-    }
+    GamesStakeCell(
+        stake.rawValue, isSelected, affordable, onClick, modifier.testTag(TetrisDuelTags.stake(stake.rawValue)), enabled = notBusy,
+        gainLine = TetrisPhoneText.stakeGain(stake.rawValue), shortfall = TetrisPhoneText.stakeShortfall,
+        accessibility = TetrisPhoneText.stakeOptionAccessibility(stake.rawValue),
+    )
 }
 
 // MARK: 규칙 시트

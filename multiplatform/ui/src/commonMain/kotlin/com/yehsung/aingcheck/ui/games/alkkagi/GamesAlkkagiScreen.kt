@@ -96,6 +96,7 @@ import com.yehsung.aingcheck.ui.games.GamesLiveFaces
 import com.yehsung.aingcheck.ui.games.GamesLiveFace
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
+import com.yehsung.aingcheck.ui.games.GamesStakeCell
 
 object AlkkagiLobbyTags {
     const val LOBBY = "alkkagi.lobby"
@@ -399,23 +400,12 @@ private fun AlkkagiStakeSheet(store: GamesStore, alkkagi: AlkkagiOnlineStore, ta
                 alkkagi.offeredStakes.forEach { stake ->
                     val affordable = stake.rawValue <= 0 || (balance?.let { it >= stake.rawValue } ?: true)
                     val isSelected = selected == stake && affordable
-                    val shape = RoundedCornerShape(AingDimens.tileRadius)
-                    Box(
-                        Modifier.weight(1f).heightIn(min = 72.dp).clip(shape).background(if (isSelected) colors.accentTint else colors.surface, shape)
-                            .then(if (isSelected) Modifier.border(1.5.dp, colors.accent, shape) else Modifier)
-                            .clickable(enabled = affordable && !alkkagi.isBusy, role = Role.Button) { selected = stake }
-                            .semantics {
-                                contentDescription = AlkkagiPhoneText.stakeAccessibility(stake.rawValue)
-                                this.selected = isSelected
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (stake.rawValue <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
-                            else RubyPrice(stake.rawValue.toLong(), isShort = !affordable, art = rememberRubyArt(16f), gemSize = 16.dp, fontSize = 20f)
-                            Text(AlkkagiPhoneText.stakeGain(stake.rawValue), style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = TNUM), color = if (affordable) colors.label2 else colors.label3Text)
-                        }
-                    }
+                    // 〔새 디자인 4단계 · §8〕 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크) — 고르기 동작 그대로(누르면 고름).
+                    GamesStakeCell(
+                        stake.rawValue, isSelected, affordable, onClick = { selected = stake }, modifier = Modifier.weight(1f), enabled = !alkkagi.isBusy,
+                        gainLine = AlkkagiPhoneText.stakeGain(stake.rawValue), shortfall = AlkkagiPhoneText.stakeShortfall,
+                        accessibility = AlkkagiPhoneText.stakeAccessibility(stake.rawValue),
+                    )
                 }
             }
             if (balance != null && alkkagi.offeredStakes.any { it.rawValue > 0 && balance < it.rawValue }) Text(AlkkagiPhoneText.stakeShortfall, style = MaterialTheme.typography.bodySmall, color = colors.label2)

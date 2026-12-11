@@ -107,6 +107,7 @@ import com.yehsung.aingcheck.ui.games.GamesLobbyHero
 import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
 import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
 import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
+import com.yehsung.aingcheck.ui.games.GamesStakeCell
 
 object MahjongLobbyTags {
     const val LOBBY = "mahjong.lobby"
@@ -120,6 +121,7 @@ object MahjongLobbyTags {
     fun invite(userID: String) = "mahjong.invite.$userID"
     fun join(roomID: String) = "mahjong.join.$roomID"
     fun decline(roomID: String) = "mahjong.decline.$roomID"
+    fun stake(value: Int) = "mahjong.stake.$value"
 }
 
 private enum class MahjongSheet { createRoom, practice, rules }
@@ -489,7 +491,16 @@ private fun CreateRoomSheet(store: GamesStore, mahjong: MahjongStore, onDismiss:
         Column(Modifier.padding(AingDimens.sideMargin), verticalArrangement = Arrangement.spacedBy(AingDimens.space4)) {
             Choice(GamesMahjongText.stakeLabel) {
                 // 〔판 10〕 서버 로비 `stakes`(0 '판돈 없이'는 서버 목록에 0 + `features.stake_free` 일 때만 맨 앞 — '루비 0' 을 만들지 않는다).
-                Segmented(mahjong.offeredStakes.map { it to GamesMahjongText.stakeChoice(it.rawValue) }, mahjong.selectedStake) { mahjong.selectedStake = it }
+                // 〔새 디자인 4단계 · §8 판돈 시트〕 옛 나눔 막대 → 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크). 늘 하나가 골라져 있다(옛 막대와 같음) ·
+                // 잔액 막음은 옛처럼 없다(만들 때 서버가 본다).
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    mahjong.offeredStakes.forEach { stake ->
+                        GamesStakeCell(
+                            stake.rawValue, isSelected = mahjong.selectedStake == stake, affordable = true, onClick = { mahjong.selectedStake = stake },
+                            modifier = Modifier.weight(1f).testTag(MahjongLobbyTags.stake(stake.rawValue)), accessibility = GamesMahjongText.stakeChoice(stake.rawValue),
+                        )
+                    }
+                }
             }
             Choice(GamesMahjongText.formatLabel) {
                 Segmented(listOf(MahjongFormat.tonpuu to GamesMahjongText.format(MahjongFormat.tonpuu), MahjongFormat.hanchan to GamesMahjongText.format(MahjongFormat.hanchan)), mahjong.selectedFormat) { mahjong.selectedFormat = it }

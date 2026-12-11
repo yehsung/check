@@ -408,6 +408,12 @@ private fun StakeChip(stake: Long, isSelected: Boolean, affordable: Boolean, not
         // 판돈 없이 — 루비 그림 · 숫자 없이 한 낱말.
         if (stake <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFree, style = rowTitleStyle().copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
         else RubyPrice(stake, isShort = !affordable, art = rememberRubyArt(18f), gemSize = 18.dp, fontSize = 17f)
+        // 〔새 디자인 4단계 · §8 판돈 시트〕 고른 칸 = 라벤더 테 2 + 체크(1:1 판돈 칸과 같은 표시).
+        if (isSelected) {
+            Box(Modifier.align(Alignment.TopEnd).padding(5.dp)) {
+                AingIcon(AppIcon.CheckCircleFill, contentDescription = null, size = 14.dp, tint = colors.accent)
+            }
+        }
     }
 }
 

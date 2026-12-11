@@ -218,36 +218,10 @@ struct GamesChessAISection: View {
 
     var body: some View {
         let chrome = GamesChessAIChrome(store: store)
-        InsetGroup {
-            Button {
-                isScreenPresented = true
-            } label: {
-                GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
-                    CharacterPortrait(id: ChessUser.chessAI.characterID, mood: .plain, size: 36)
-                        .opacity(chrome.canStart ? 1 : 0.5)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(ChessPhoneText.robotButton)
-                            .font(MobileTheme.rowTitle)
-                            .foregroundStyle(chrome.canStart ? MobileTheme.label : MobileTheme.label2)
-                        Text(chrome.blockReason ?? ChessPhoneText.robotButtonHelp)
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    if chrome.canStart {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label3)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            .disabled(!chrome.canStart)
-            .accessibilityHint(ChessPhoneText.robotNoRecord)
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(title: ChessPhoneText.robotButton, subtitle: chrome.blockReason ?? ChessPhoneText.robotButtonHelp,
+                               enabled: chrome.canStart, hint: ChessPhoneText.robotNoRecord) {
+            isScreenPresented = true
         }
         // 판을 통째로 덮어 띄운다 — 탭 막대·로비 위에 서므로 라우팅 표를 건드리지 않는다(다른 레인의 파일이다).
         .fullScreenCover(isPresented: $isScreenPresented) {

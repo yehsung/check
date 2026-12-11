@@ -11,6 +11,8 @@ struct GamesAlkkagiMatchView: View {
     let store: GamesStore
     @State private var model = GamesAlkkagiBoardModel()
     @State private var confirmingResign = false
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
 
     var body: some View {
         let alkkagi = store.alkkagi
@@ -18,16 +20,20 @@ struct GamesAlkkagiMatchView: View {
             let me = GamesMeIdentity.current(store.context)
             let myPeer = state.myColor == .black ? state.black : state.white
             let opponent = state.myColor == .black ? state.white : state.black
+            // 〔B14〕 결과는 판 위 덮개(아래 판의 overlay) — 판 위 카드(옛 `GamesAlkkagiResultCard`)는 없앴다.
             VStack(spacing: MobileTheme.space2) {
-                if state.phase == .finished {
-                    GamesAlkkagiResultCard(outcome: alkkagi.outcome, reason: alkkagi.endReason, rubyDelta: alkkagi.rubyDelta, stake: state.stake)
-                }
                 GamesAlkkagiPlayerRow(name: opponent.displayName, userID: opponent.id,
                                       characterID: opponent.characterID, subject: .opponent, color: state.myColor.opponent,
                                       detail: detail(for: state.myColor.opponent, state: state, missed: state.opponentMissedTurns),
                                       clock: isTurn(state.myColor.opponent, state: state) ? alkkagi : nil)
                 GamesAlkkagiBoardView(model: model, placingPlayer: state.phase == .placing ? state.myColor : nil)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    // 〔B14〕 결과 덮개 — 제목 · 까닭 · 루비는 옛 결과 카드 그대로(판돈 0 판은 루비 칸 없음 — DU-04).
+                    .overlay {
+                        if state.phase == .finished {
+                            resultOverlay(alkkagi: alkkagi, state: state, me: me)
+                        }
+                    }
                     .layoutPriority(-1)
                 GamesAlkkagiPlayerRow(name: me.name ?? myPeer.displayName, userID: myPeer.id,
                                       characterID: me.characterID ?? myPeer.characterID, subject: .mine, color: state.myColor,
@@ -56,12 +62,40 @@ struct GamesAlkkagiMatchView: View {
                     }
                 }
             }
-            .onAppear { model.attachOnline(alkkagi) }
-            .confirmationDialog(AlkkagiPhoneText.resignWarning(stake: state.stake), isPresented: $confirmingResign,
-                                titleVisibility: .visible) {
-                Button(AlkkagiPhoneText.confirmResign, role: .destructive) { Task { await alkkagi.resign() } }
-                Button(AlkkagiPhoneText.keepPlaying, role: .cancel) {}
+            // 〔새 디자인 4단계 · §8 대국 머리〕 책 → 로비와 같은 규칙 시트.
+            .gamesRulesBook(AlkkagiPhoneText.rulesTitle) {
+                GamesRulesListSheet(title: AlkkagiPhoneText.rulesTitle, lines: AlkkagiPhoneText.rulesLines)
             }
+            .onAppear { model.attachOnline(alkkagi) }
+            .onChange(of: state.id) { _, _ in resultFolded = false }
+            // 〔새 디자인 §10 · C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
+            .sheet(isPresented: $confirmingResign) {
+                AingConfirmSheet(
+                    title: AlkkagiPhoneText.resignWarning(stake: state.stake),
+                    confirmTitle: AlkkagiPhoneText.confirmResign,
+                    cancelTitle: AlkkagiPhoneText.keepPlaying,
+                    onConfirm: {
+                        confirmingResign = false
+                        Task { await alkkagi.resign() }
+                    },
+                    onCancel: { confirmingResign = false }
+                )
+            }
+        }
+    }
+
+    private func resultOverlay(alkkagi: AlkkagiOnlineStore, state: AlkkagiMatch, me: GamesMeIdentity) -> some View {
+        let outcome = alkkagi.outcome
+        let tone: GamesResultTone = outcome == .win ? .won : (outcome == .loss ? .lost : .draw)
+        let reason = AlkkagiNoticeText.endReason(alkkagi.endReason, outcome: outcome, stake: state.stake)
+        let ruby: (delta: Int, text: String)? = {
+            guard let delta = alkkagi.rubyDelta, (state.stake ?? 1) > 0 else { return nil }
+            return (delta, AlkkagiPhoneText.rubyLine(delta))
+        }()
+        return GamesResultOverlay(title: AlkkagiPhoneText.outcomeTitle(outcome), tone: tone, reason: reason.isEmpty ? nil : reason,
+                                  ruby: ruby, isFolded: $resultFolded) {
+            CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                              badge: .stone(isBlack: state.myColor == .black), expression: tone == .lost ? .negative : .neutral)
         }
     }
 
@@ -94,32 +128,34 @@ struct GamesAlkkagiMatchView: View {
                 return (text, MobileTheme.pending)
             }
             if let notice = model.notice { return (notice, MobileTheme.pending) }
-            if alkkagi.isMyTurn, state.phase != .finished { return (model.status, MobileTheme.working) }
-            if state.phase == .placing, !state.myReady { return (model.status, MobileTheme.working) }
+            // 〔새 디자인 4단계 · U-04〕 내 차례 = accent(초록은 '근무 중' 뜻만).
+            if alkkagi.isMyTurn, state.phase != .finished { return (model.status, MobileTheme.accent) }
+            if state.phase == .placing, !state.myReady { return (model.status, MobileTheme.accent) }
             return (model.status, MobileTheme.label2)
         }()
         return GamesAlkkagiStatusBox(text: headline.0, tint: headline.1, power: model.selectedID != nil ? model.power : nil)
     }
 
+    /// 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 안내 한 줄 + [기권] 44 · 끝나면 같은 자리 [로비로] 50
+    /// (알까기에는 다시 하기가 없다 — 그대로).
     @ViewBuilder
     private func actionBar(alkkagi: AlkkagiOnlineStore, state: AlkkagiMatch) -> some View {
-        HStack(spacing: 10) {
+        GamesBottomBar {
             if state.phase == .finished {
-                AingButton(AlkkagiPhoneText.backToLobby, kind: .filled, size: .lg, fillsWidth: true) { alkkagi.backToLobby() }
+                GamesResultActions(againTitle: nil, lobbyTitle: AlkkagiPhoneText.backToLobby, onLobby: { alkkagi.backToLobby() })
             } else {
-                Text(AlkkagiPhoneText.leaveKeepsMatch)
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                AingButton(AlkkagiPhoneText.resign, systemImage: "flag", kind: .destructive, size: .sm) { confirmingResign = true }
-                    .disabled(alkkagi.isBusy)
-                    .fixedSize()
+                HStack(spacing: 10) {
+                    Text(AlkkagiPhoneText.leaveKeepsMatch)
+                        .font(MobileTheme.type12Regular)
+                        .foregroundStyle(MobileTheme.label3Text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    AingButton(AlkkagiPhoneText.resign, systemImage: "flag", kind: .destructive, size: .md) { confirmingResign = true }
+                        .disabled(alkkagi.isBusy)
+                        .fixedSize()
+                }
             }
         }
-        .padding(.horizontal, MobileTheme.sideMargin)
-        .padding(.vertical, MobileTheme.space2)
-        .background(.bar)
     }
 }
 
@@ -147,16 +183,15 @@ struct GamesAlkkagiPracticeView: View {
         .padding(.top, MobileTheme.space1)
         .padding(.bottom, MobileTheme.space2)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 10) {
-                AingButton(AlkkagiPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) { onExit() }
-                AingButton(AlkkagiPhoneText.practiceRestart, systemImage: "arrow.counterclockwise",
-                           kind: game.phase == .finished ? .filled : .tinted, size: .md, fillsWidth: true) {
-                    model.restartPractice()
+            GamesBottomBar {
+                HStack(spacing: 10) {
+                    AingButton(AlkkagiPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) { onExit() }
+                    AingButton(AlkkagiPhoneText.practiceRestart, systemImage: "arrow.counterclockwise",
+                               kind: game.phase == .finished ? .filled : .tinted, size: .md, fillsWidth: true) {
+                        model.restartPractice()
+                    }
                 }
             }
-            .padding(.horizontal, MobileTheme.sideMargin)
-            .padding(.vertical, MobileTheme.space2)
-            .background(.bar)
         }
         .hidesTabBar(for: .alkkagiMatch)
         .toolbar {
@@ -166,13 +201,16 @@ struct GamesAlkkagiPracticeView: View {
                 }
             }
         }
+        .gamesRulesBook(AlkkagiPhoneText.rulesTitle) {
+            GamesRulesListSheet(title: AlkkagiPhoneText.rulesTitle, lines: AlkkagiPhoneText.rulesLines)
+        }
     }
 
     /// 연습 판 상태 색: 안내(놓기 실패) 주황 · 놓기 · 쏘기 차례 초록 · 굴림 · 끝 회색.
     private func practiceTint(_ game: AlkkagiGame) -> Color {
         if model.notice != nil { return MobileTheme.pending }
         switch game.phase {
-        case .placing, .aiming: return MobileTheme.working
+        case .placing, .aiming: return MobileTheme.accent  // U-04 — 초록은 '근무 중' 뜻만
         case .rolling, .finished: return MobileTheme.label2
         }
     }
@@ -193,7 +231,7 @@ struct GamesAlkkagiPracticeView: View {
             Spacer(minLength: 4)
             if active {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    GamesAlkkagiClockText(remaining: model.remainingSeconds)
+                    GamesAlkkagiClockText(remaining: model.remainingSeconds, isMine: true)
                 }
             }
         }
@@ -250,12 +288,11 @@ struct GamesAlkkagiWatchView: View {
         .padding(.top, MobileTheme.space1)
         .padding(.bottom, MobileTheme.space2)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            AingButton(AlkkagiPhoneText.leaveWatch, systemImage: "xmark", kind: .gray, size: .md, fillsWidth: true) {
-                alkkagi.stopWatching()
+            GamesBottomBar {
+                AingButton(AlkkagiPhoneText.leaveWatch, systemImage: "xmark", kind: .gray, size: .md, fillsWidth: true) {
+                    alkkagi.stopWatching()
+                }
             }
-            .padding(.horizontal, MobileTheme.sideMargin)
-            .padding(.vertical, MobileTheme.space2)
-            .background(.bar)
         }
     }
 
@@ -294,22 +331,18 @@ struct GamesAlkkagiPlayerRow: View {
 
     var body: some View {
         let active = clock != nil || deadlineMs != nil
-        HStack(spacing: 10) {
-            CharacterPortrait(id: characterID, mood: .plain, size: 32, badge: .stone(isBlack: color == .black), subject: subject)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(AlkkagiPhoneText.displayName(name))
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label2)
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 4)
+        // 〔새 디자인 4단계〕 선수 띠(`GamesPlayerBand`) — 차례면 accentLine 테(옛 accentTint 칠).
+        GamesPlayerBand(isTurn: active, status: (detail, MobileTheme.label2)) {
+            CharacterPortrait(id: characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: .stone(isBlack: color == .black), subject: subject)
+        } name: {
+            Text(AlkkagiPhoneText.displayName(name))
+                .font(MobileTheme.type15Strong)
+                .foregroundStyle(MobileTheme.label)
+                .lineLimit(1)
+        } trailing: {
             if let clock {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
-                    GamesAlkkagiClockText(remaining: clock.remainingSeconds)
+                    GamesAlkkagiClockText(remaining: clock.remainingSeconds, isMine: subject == .mine)
                 }
             } else if let deadlineMs, let watchStore {
                 TimelineView(.periodic(from: .now, by: 0.5)) { _ in
@@ -317,24 +350,17 @@ struct GamesAlkkagiPlayerRow: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: 46)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .fill(active ? MobileTheme.accentTint : MobileTheme.surface))
-        .accessibilityElement(children: .combine)
     }
 }
 
-/// 남은 초(10초 이하 주황 · 5초 이하 빨강 — 맥 `clockTint` 와 같은 문턱).
+/// 남은 초 — 〔새 디자인 4단계〕 공용 시계 글자(`GamesTurnClockText` · type17 고정폭 · 내 차례 accent · 10초 이하 danger).
 struct GamesAlkkagiClockText: View {
     let remaining: Double
+    var isMine: Bool = false
 
     var body: some View {
-        let tint = remaining <= 5 ? MobileTheme.danger : (remaining <= 10 ? MobileTheme.pending : MobileTheme.working)
-        Text("\(Int(max(0, remaining).rounded(.up)))초")
-            .font(.subheadline.weight(.bold))
-            .monospacedDigit()
-            .foregroundStyle(tint)
+        let seconds = Int(max(0, remaining).rounded(.up))
+        GamesTurnClockText(seconds: remaining, text: "\(seconds)초", accessibility: "남은 시간 \(seconds)초", isMine: isMine)
     }
 }
 
@@ -391,52 +417,6 @@ struct GamesAlkkagiStoneMark: View {
     }
 }
 
-/// 결과 카드(내 기준 — 맥 `AlkkagiResultCard` 와 같은 내용).
-struct GamesAlkkagiResultCard: View {
-    let outcome: AlkkagiOutcome?
-    let reason: AlkkagiEndReason?
-    let rubyDelta: Int?
-    /// 판돈(옛 판 nil). 0 이면 루비 줄을 그리지 않고 사유가 "판돈 없는 판이에요"를 말한다(그룹 개편 DU-04).
-    var stake: Int? = nil
-
-    var body: some View {
-        let tint: Color = outcome == .win ? MobileTheme.working : (outcome == .loss ? MobileTheme.danger : MobileTheme.label2)
-        let reasonText = AlkkagiNoticeText.endReason(reason, outcome: outcome, stake: stake)
-        HStack(spacing: 12) {
-            Image(systemName: outcome == .draw ? "equal.circle.fill" : (outcome == .win ? "trophy.fill" : "flag.fill"))
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(AlkkagiPhoneText.outcomeTitle(outcome))
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(tint)
-                if !reasonText.isEmpty {
-                    Text(reasonText)
-                        .font(.caption)
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Spacer(minLength: 4)
-            if let rubyDelta, (stake ?? 1) > 0 {
-                HStack(spacing: 3) {
-                    RubyIcon(size: 15)
-                    Text(AlkkagiPhoneText.rubyLine(rubyDelta))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(rubyDelta > 0 ? MobileTheme.working : (rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label2))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-            }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(MobileTheme.surface))
-        .accessibilityElement(children: .combine)
-    }
-}
 /// 상태 상자(폰 1.0.19 — 맥 0.3.86 C안의 '오목처럼 큰 글 + 상태 색 상자'). 내 차례 초록 · 기다림 회색 · 경고 주황.
 struct GamesAlkkagiStatusBox: View {
     let text: String

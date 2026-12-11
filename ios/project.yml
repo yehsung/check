@@ -114,7 +114,8 @@ targets:
         # 프로젝트 단 값을 덮는다(실측: 프로젝트 단에만 두면 빌드된 Info.plist 의 UIDeviceFamily 가 [1, 2]).
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
-        # 앱 아이콘: App/Assets.xcassets/AppIcon(맥 packaging/appicon/icon-1024.png 에서 여백·투명 모서리를 걷어 낸 1024 한 장)
+        # 앱 아이콘: App/Assets.xcassets/AppIcon — 12-11 새 아이콘 '그라데이션 · 굵게'(#d_bSI4rWEOs10n · 넣기 #d_hVxIhdvt1967).
+        # 1024 세 장(Xcode 16 형식): 기본(불투명 RGB) · 어두운(dark) · 색 입힘(tinted, 회색조). 원본은 .claude/app-icon-1208/deliver-1211/grad36/ios/.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         # 전역 강조색(새 디자인 12-08 — TOKENS §6-1): 다크 #C9B8FF · 밝은 #6A4FC8. 알림창 · 확인 대화 · 공유 · 사진 고르기 같은 시스템 화면이 이 색을 쓴다.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

@@ -849,7 +849,9 @@ package final class GamesStore {
     package var badgeCount: Int {
         gomokuIncomingCount + context.rummy.incomingInvites.count + context.reversi.visibleIncomingInvites.count
             + context.crossyDuel.visibleIncomingInvites.count + context.alkkagi.visibleIncomingInvites.count
-            + context.mahjong.visibleInvites.count + context.yut.visibleInvites.count + context.tug.visibleInvites.count
+            + context.mahjong.visibleInvites.count
+            + (GamesTakedown.hides(GameBlockKey.yut) ? 0 : context.yut.visibleInvites.count)
+            + (GamesTakedown.hides(GameBlockKey.tug) ? 0 : context.tug.visibleInvites.count)
             + context.hillDuel.visibleInvites.count + context.bumpSoccer.visibleInvites.count
     }
 
@@ -985,6 +987,8 @@ package final class GamesStore {
     /// 아잉 윷놀이 자리(사람끼리뿐 — 연습은 서버 판이 아니다). 판 중만이 아니라 **방에 앉은 것**도 센다 — 서버 `game__busy_users()` 가
     /// 윷 방 joined 를 바쁨으로 보므로(마작과 같다) 방에 앉은 채 다른 게임을 신청하면 busy 로 돌아온다. 같은 계정 다른 기기의 방 · 판도 로비가 말한다.
     package var hasLiveYutMatch: Bool {
+        // 〔12-11 내림〕 내린 게임은 판이 없는 것으로 본다(로비도 읽지 않는다 — `GamesTakedown`).
+        guard !GamesTakedown.hides(GameBlockKey.yut) else { return false }
         let yut = context.yut
         if let match = yut.match, !match.isFinished, !match.isClosedRoom, match.mySeat != nil || match.isForming { return true }
         guard let me = yut.lobby?.me else { return false }
@@ -993,6 +997,7 @@ package final class GamesStore {
 
     /// 아잉 줄다리기 진행 판(대기 · 카운트다운 · 판 — 연습판은 서버 판이 아니다). 같은 계정 다른 기기의 판은 로비 `active_match_id` 가 말한다.
     package var hasLiveTugMatch: Bool {
+        guard !GamesTakedown.hides(GameBlockKey.tug) else { return false }
         let tug = context.tug
         if let match = tug.match, !match.isPractice, !match.isFinished { return true }
         return tug.lobby?.me?.activeMatchId != nil
@@ -1838,6 +1843,10 @@ package final class GamesStore {
         if demoPhone1018Route?.opensMahjongPractice == true, store.practice == nil {
             store.startPractice(format: .tonpuu, timed: false)
         }
+        // 데모 `games/mahjong/result`: 끝난 4인 판 하나(결과 덮개 캡처).
+        if demoPhone1018Route?.opensMahjongResult == true, store.match == nil, let payload = MobileDemoMahjongResult.payload() {
+            store.applyState(payload)
+        }
         #endif
     }
 
@@ -1982,7 +1991,8 @@ package final class GamesStore {
     }
 
     private func presentYutScreen() {
-        guard isAppActive, context.session.isSignedIn, !isYutScreenVisible else { return }
+        // 〔12-11 내림〕 알림 · 링크 · 코어가 불러도 내린 게임 화면은 쌓지 않는다(`GamesTakedown`).
+        guard !GamesTakedown.hides(GameBlockKey.yut), isAppActive, context.session.isSignedIn, !isYutScreenVisible else { return }
         let router = context.router
         router.selectedTab = .games
         router.popToRoot(.games)
@@ -2040,7 +2050,7 @@ package final class GamesStore {
     }
 
     private func presentTugScreen() {
-        guard isAppActive, context.session.isSignedIn, !isTugScreenVisible else { return }
+        guard !GamesTakedown.hides(GameBlockKey.tug), isAppActive, context.session.isSignedIn, !isTugScreenVisible else { return }
         let router = context.router
         router.selectedTab = .games
         router.popToRoot(.games)

@@ -176,7 +176,8 @@ private final class GamesMainFlag {
         #expect(views.components(separatedBy: "store.canStartAIMatch").count - 1 == 2, "입구 카드·색 칸이 코어 가드를 읽지 않는다")
         #expect(views.contains("GomokuPhoneText.aiPlayBlack") && views.contains("GomokuPhoneText.aiPlayWhite"), "맥과 같은 두 선택지가 아니다")
         #expect(views.contains("SheetHeader(GomokuPhoneText.aiPromptTitle"), "시트 머리가 공용 SheetHeader 가 아니다")
-        #expect(views.contains("InsetGroup {") && views.contains("GroupRow("), "입구 카드가 공용 그룹 부품이 아니다")
+        // 1.0.25 새 디자인 4단계: 입구 카드 = 로비 틀 공용 연습 상대 카드(안에 InsetGroup).
+        #expect(views.contains("GamesLobbyPracticeCard(title: GomokuPhoneText.aiButton"), "입구 카드가 공용 부품이 아니다")
         #expect(!views.contains("Color("), "재디자인 B 토큰(MobileTheme) 밖의 색 리터럴")
         #expect(views.contains("typeSize.isAccessibilitySize"), "큰 글자에서 두 칸이 세로로 서지 않는다")
         #expect(views.contains("accessibilityReduceMotion"), "'생각 중' 움직임이 동작 줄이기를 모른다")

@@ -13,6 +13,7 @@ import Testing
         let rows: [(String, S, GamesDestination, Bool, Bool)] = [
             ("games/mahjong", .mahjongLobby, .mahjong, false, false),
             ("games/mahjong/practice", .mahjongPractice, .mahjong, true, false),
+            ("games/mahjong/result", .mahjongResult, .mahjong, false, false),
             ("games/alkkagi", .alkkagiLobby, .alkkagi, false, false),
             ("games/alkkagi/practice", .alkkagiPractice, .alkkagi, false, true),
             // 1.0.26 줄다리기 새 판 캡처 장면(디자인 확정 #d_GyLV4nDDYMBE).

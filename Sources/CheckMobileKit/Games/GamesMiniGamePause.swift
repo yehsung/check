@@ -61,18 +61,19 @@ struct GamesMiniGamePauseOverlay: View {
 
     private var card: some View {
         VStack(spacing: MobileTheme.space2) {
+            // 〔새 디자인 4단계 · §8 미니게임 정지 카드〕 판 밖 글 · 카드 = 앱 토큰(옛 맥 패널 색) · 떠 있는 작은 유리.
             Image(systemName: "pause.fill")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(CheckTheme.pending)
+                .foregroundStyle(MobileTheme.pending)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(CheckTheme.pending.opacity(0.16)))
+                .background(Circle().fill(MobileTheme.pending.opacity(0.16)))
                 .accessibilityHidden(true)
             Text(GamesMiniGameText.pauseTitle)
-                .font(.headline)
-                .foregroundStyle(CheckTheme.primaryText)
+                .font(MobileTheme.type17)
+                .foregroundStyle(MobileTheme.label)
             Text(GamesMiniGameText.pauseSubtitle(kind))
-                .font(.footnote)
-                .foregroundStyle(CheckTheme.secondaryText)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             // 큰 글자에서는 위아래로 접는다 — 좁은 판에서 버튼 글자가 잘리면 무엇을 누르는지 모른다.
@@ -83,6 +84,8 @@ struct GamesMiniGamePauseOverlay: View {
             .padding(.top, MobileTheme.space1)
         }
         .padding(MobileTheme.space4)
+        .background(FloatingGlassBackground(shape: RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)))
+        .padding(MobileTheme.space3)
         // 판 위 글자라 캔버스처럼 상한을 둔다. 판 폭(최소 288pt)을 넘지 않는 크기까지다.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -90,7 +93,8 @@ struct GamesMiniGamePauseOverlay: View {
     @ViewBuilder
     private var buttons: some View {
         AingButton(GamesMiniGameText.resumeAction, systemImage: "play.fill", kind: .filled, size: .md, action: onResume)
-        AingButton(GamesMiniGameText.quitAction, systemImage: "xmark", kind: .destructive, size: .md, action: onQuit)
+        // [계속 주][그만 보조](§8) — 옛 [그만두기]는 빨강 위험 단추였다. 하는 일 · 점수 규칙 그대로.
+        AingButton(GamesMiniGameText.quitAction, systemImage: "xmark", kind: .gray, size: .md, action: onQuit)
     }
 
     private func countdown(_ remaining: Int) -> some View {
@@ -98,10 +102,10 @@ struct GamesMiniGamePauseOverlay: View {
             Text(String(remaining))
                 .font(.system(size: 68, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(CheckTheme.accent)
+                .foregroundStyle(MobileTheme.accent)
             Text(GamesMiniGameText.resumeCountdownCaption)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
+                .foregroundStyle(MobileTheme.label2)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)

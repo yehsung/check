@@ -491,7 +491,7 @@ struct NowStatusSection: View {
     @ViewBuilder
     private func content(now: Date) -> some View {
         if let card = store.myCard(now: now) {
-            NowStatusCard(card: card, onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
+            NowStatusCard(card: card, onEditGoal: store.canEditGoalHere ? onEditGoal : nil, goalCaption: store.personalGoalCaption)
         } else if store.teamLoadState == .failed || (store.isPersonalInGroupMode && store.personalWorkFetchedAt != nil) {
             // 〔1.0.20〕 개인: 내 근무를 물었는데 서버가 모른다(함수 없음) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
             // 시도는 끝났는데 모른다(오프라인 · 5xx) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
@@ -567,6 +567,9 @@ struct NowStatusCard: View {
     let card: NowMyCard
     /// 목표 연필(nil = 세우지 않음 — group 모드 일반 그룹원 · 개인). 〔1.0.20〕
     let onEditGoal: (() -> Void)?
+    /// 〔1.0.25 · A48〕 이번 주 줄 위 머리글 — 고리가 내 목표일 때만 "내 목표 · 주 30시간"(서버 스위치가 켜졌을 때 · 디버그 미리 보기).
+    /// 출시 빌드 · 꺼짐이면 늘 nil 이라 카드가 지금과 같다.
+    var goalCaption: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -626,6 +629,13 @@ struct NowStatusCard: View {
     private var meter: some View {
         if card.hasGoal {
             VStack(alignment: .leading, spacing: 8) {
+                if let goalCaption {
+                    Text(goalCaption)
+                        .font(MobileTheme.type13)
+                        .foregroundStyle(MobileTheme.label2)
+                        .lineLimit(1)
+                        .padding(.bottom, -4)
+                }
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         weekText
@@ -638,7 +648,7 @@ struct NowStatusCard: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(card.weekLine))
+                .accessibilityLabel(Text([goalCaption, card.weekLine].compactMap { $0 }.joined(separator: ", ")))
                 HStack(alignment: .center, spacing: 4) {
                     ProgressBar(card.progress, style: .accent)
                         .accessibilityHidden(true)

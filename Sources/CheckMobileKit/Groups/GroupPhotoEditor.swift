@@ -19,6 +19,8 @@ private struct GroupPhotoFlow: ViewModifier {
     let groups: GroupsStore
     let groupID: String
     @Binding var picked: PhotosPickerItem?
+    /// 〔1.0.25 · 만들 때 사진 필수 §1〕 있으면 [완료]가 올리지 않고 384 JPEG 을 여기로 넘긴다(그룹 id 가 아직 없다).
+    var onRendered: ((Data) -> Void)? = nil
     @State private var draft: GroupPhotoDraft?
 
     func body(content: Content) -> some View {
@@ -40,7 +42,7 @@ private struct GroupPhotoFlow: ViewModifier {
                 }
             }
             .fullScreenCover(item: $draft) { draft in
-                GroupPhotoEditor(groups: groups, draft: draft)
+                GroupPhotoEditor(groups: groups, draft: draft, onRendered: onRendered)
             }
     }
 }
@@ -50,6 +52,12 @@ extension View {
     func groupPhotoFlow(groups: GroupsStore, groupID: String, picked: Binding<PhotosPickerItem?>) -> some View {
         modifier(GroupPhotoFlow(groups: groups, groupID: groupID, picked: picked))
     }
+
+    /// 〔1.0.25 · 만들 때 사진 필수 §1〕 만들기 사진 칸 — 고르기 → 자르기(설정과 같은 화면) → [완료]에서 384 JPEG 을 돌려줄 뿐 올리지 않는다.
+    /// 자르기에서 [취소]면 아무것도 넘기지 않는다(칸은 앞 상태 그대로).
+    func groupPhotoPickFlow(groups: GroupsStore, picked: Binding<PhotosPickerItem?>, onRendered: @escaping (Data) -> Void) -> some View {
+        modifier(GroupPhotoFlow(groups: groups, groupID: "", picked: picked, onRendered: onRendered))
+    }
 }
 
 /// 자르기 화면 — 가운데 정사각 창 · 창 밖 검정 45% · 둥근 네모(28%) 안내선 흰 90% 1.5pt · 끌기 + 두 손가락 + 두 번 누르기.
@@ -57,6 +65,8 @@ extension View {
 struct GroupPhotoEditor: View {
     let groups: GroupsStore
     let draft: GroupPhotoDraft
+    /// 있으면 만들기 칸 모드 — [완료]가 올리지 않고 JPEG 을 넘긴 뒤 닫는다.
+    var onRendered: ((Data) -> Void)? = nil
 
     @State private var crop: GroupPhotoCrop?
     /// 끌기 · 두 손가락은 지난 값과의 차이만 더한다(둘이 함께 움직여도 한쪽이 끝날 때 다른 쪽이 두 번 먹지 않게).
@@ -71,7 +81,7 @@ struct GroupPhotoEditor: View {
     private static let dim: Double = 0.45
     private static let stepZoom: CGFloat = 1.25
 
-    private var sending: Bool { rendering || groups.photoUploadingIDs.contains(draft.groupID) }
+    private var sending: Bool { rendering || (onRendered == nil && groups.photoUploadingIDs.contains(draft.groupID)) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -227,6 +237,11 @@ struct GroupPhotoEditor: View {
         rendering = false
         guard let jpeg else {
             groups.showToast(GroupsText.photoFailed)
+            return
+        }
+        if let onRendered {
+            onRendered(jpeg)
+            dismiss()
             return
         }
         if await groups.setGroupPhoto(draft.groupID, jpeg: jpeg) {

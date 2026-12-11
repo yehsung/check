@@ -475,13 +475,13 @@ package final class GroupsSync {
         case (.rotateCode, _):
             // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
             break
-        case (.setGroupPhoto, .groupPhoto(let outcome)), (.removeGroupPhoto, .groupPhoto(let outcome)):
+        case (.setGroupPhoto, .groupPhoto(let outcome)):
             // 바뀜 · 잠금 · 권한 거절은 `team_mine` 을 다시 읽어 역할 · 잠금 · 입구를 서버 값으로(맥 · 안드로이드와 같은 반응).
             switch outcome {
             case .changed, .locked, .forbidden: coalesce("groups") { await $0.refreshGroups() }
             default: break
             }
-        case (.setGroupPhoto, _), (.removeGroupPhoto, _):
+        case (.setGroupPhoto, _):
             break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
@@ -627,11 +627,6 @@ package final class GroupsSync {
             return .chatReact(ChatReactionRules.outcome(reached))
         case .setGroupPhoto(let groupID, let jpeg):
             return .groupPhoto(await sendGroupPhoto(groupID: groupID, jpeg: jpeg))
-        case .removeGroupPhoto(let groupID):
-            let answer: TeamPhotoWriteResponse?? = await call { s, a in try await s.removeTeamPhoto(accessToken: a.accessToken, teamID: groupID) }
-            guard let reached = answer else { return .groupPhoto(.failed) }
-            guard let response = reached else { return .groupPhoto(.notEnabled) }
-            return .groupPhoto(GroupsServerMapping.photoOutcome(status: response.status, reason: response.reason, team: response.team, projectURL: projectURL))
         }
     }
 

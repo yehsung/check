@@ -42,8 +42,9 @@ struct GamesYutTugPhoneTests {
         let model = harness.model
         #expect(model.context.yut === model.yut && model.games.yut === model.yut)
         #expect(model.context.tug === model.tug && model.games.tug === model.tug)
-        #expect(model.realtime.yut === model.yut, "'yut' 초인종이 갈 곳이 없다")
-        #expect(model.realtime.tug === model.tug, "'tug' 초인종이 갈 곳이 없다")
+        // 〔12-11 내림〕 내린 동안은 초인종을 잇지 않는다(`GamesTakedown` — `V1025YutTugTakedownTests`). 목록에서 빼면 다시 이 스토어로 간다.
+        #expect(model.realtime.yut === (GamesTakedown.hides(GameBlockKey.yut) ? nil : model.yut), "'yut' 초인종 자리가 내림 스위치와 갈렸다")
+        #expect(model.realtime.tug === (GamesTakedown.hides(GameBlockKey.tug) ? nil : model.tug), "'tug' 초인종 자리가 내림 스위치와 갈렸다")
         #expect(model.yut.presentWindow != nil && model.tug.presentWindow != nil, "판이 서도 화면이 안 열린다")
         #expect(model.yut.onMatchFinished != nil && model.tug.onMatchFinished != nil, "판 끝 일일 미션 고리가 없다")
         #expect(model.tug.makeFrameChannel() == nil, "시험 조립이 진짜 방송 소켓을 연다")
@@ -58,13 +59,14 @@ struct GamesYutTugPhoneTests {
         #expect(runner.contains("case.yutSignal:yut?.handleSignal()") && runner.contains("case.tugSignal:tug?.handleSignal()"))
         #expect(runner.contains("yut?.realtimeDidJoin()") && runner.contains("tug?.realtimeDidJoin()"))
         let app = try code("Sources/CheckMobileKit/App/MobileAppModel.swift")
-        for needle in ["yut.attach(host:host)", "tug.attach(host:host)", "realtime.yut=yut", "realtime.tug=tug", "yut.reset()", "tug.reset()",
+        for needle in ["yut.attach(host:host)", "tug.attach(host:host)", "realtime.yut=GamesTakedown.hides(GameBlockKey.yut)?nil:yut", "realtime.tug=GamesTakedown.hides(GameBlockKey.tug)?nil:tug", "yut.reset()", "tug.reset()",
                        "yut.onMatchFinished={[weakme]inme?.refreshAchievementsAfterGameResult(game:\"yut\")}",
                        "tug.onMatchFinished={[weakme]inme?.refreshAchievementsAfterGameResult(game:\"tug\")}"] {
             #expect(app.contains(needle), "앱 모델 배선이 없다: \(needle)")
         }
         let games = try code("Sources/CheckMobileKit/Games/GamesStore.swift")
-        #expect(games.contains("+context.yut.visibleInvites.count+context.tug.visibleInvites.count"), "탭 배지가 두 게임 초대를 안 센다")
+        #expect(games.contains("+(GamesTakedown.hides(GameBlockKey.yut)?0:context.yut.visibleInvites.count)+(GamesTakedown.hides(GameBlockKey.tug)?0:context.tug.visibleInvites.count)"),
+                "탭 배지가 (내리지 않은) 두 게임 초대를 안 센다")
         #expect(games.contains("syncYutHiddenPeers()context.yut.refreshLobbyIfStale()syncTugHiddenPeers()context.tug.refreshLobbyIfStale()"))
         #expect(games.contains("ifisYutScreenVisible,context.yut.screen==.playing{returntrue}"), "판 중 화면 꺼짐 방지가 윷놀이를 모른다")
         #expect(games.contains("ifcontext.tug.defersMegaphoneBanner{returntrue}"), "줄다리기 판 중 화면 꺼짐 방지 · 배너 미루기가 없다")
@@ -76,7 +78,9 @@ struct GamesYutTugPhoneTests {
                 && hub.contains("case\"tug\":returnduelTile(e,.tug,.tug,block:tugEntryBlock,mine:hasLiveTugMatch,incoming:tug.visibleInvites.count)"))
     }
 
-    @Test("한 사람 한 판: 윷 방에 앉으면 다른 아홉 입구가 윷놀이로 막히고, 줄다리기 판이 서면 윷놀이 입구가 줄다리기로 막힌다 · 연습판은 막지 않는다")
+    // 〔12-11 내림〕 내린 동안은 두 게임 판이 입구를 막지 않는다(`V1025YutTugTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("한 사람 한 판: 윷 방에 앉으면 다른 아홉 입구가 윷놀이로 막히고, 줄다리기 판이 서면 윷놀이 입구가 줄다리기로 막힌다 · 연습판은 막지 않는다",
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.yut) && !GamesTakedown.hides(GameBlockKey.tug)))
     @MainActor
     func entryBlocks() async throws {
         let harness = GamesHarness(label: "yut-tug-entry")
@@ -135,7 +139,8 @@ struct GamesYutTugPhoneTests {
         await harness.tearDown()
     }
 
-    @Test("배지: 받은 윷놀이 초대를 게임 탭 배지에 센다(차단한 방장의 초대는 빼고)")
+    // 〔12-11 내림〕 내린 동안은 배지에 세지 않는다(`V1025YutTugTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("배지: 받은 윷놀이 초대를 게임 탭 배지에 센다(차단한 방장의 초대는 빼고)", .enabled(if: !GamesTakedown.hides(GameBlockKey.yut)))
     @MainActor
     func badgeCountsInvites() async throws {
         let harness = GamesHarness(label: "yut-tug-badge")

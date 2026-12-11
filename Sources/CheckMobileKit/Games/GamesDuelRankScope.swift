@@ -43,8 +43,9 @@ struct DuelRankScopeBar: View {
                     get: { DuelRankScopeRules.choice(duelGroup.rankQuery) },
                     set: { select(DuelRankScopeRules.query($0)) }
                 )) {
-                    Text(DuelRankScopeRules.myGroupsLabel).tag(DuelRankScopeChoice.myGroups)
+                    // 〔새 디자인 4단계 · §8 · C23〕 범위 순서 [전체 │ 내 그룹] 하나(05·R02 — 옛 반대 순서). 고른 값 · 처음 값 그대로.
                     Text(DuelRankScopeRules.everyoneLabel).tag(DuelRankScopeChoice.everyone)
+                    Text(DuelRankScopeRules.myGroupsLabel).tag(DuelRankScopeChoice.myGroups)
                 }
                 .pickerStyle(.segmented)
                 if duelGroup.needsRankOptIn {

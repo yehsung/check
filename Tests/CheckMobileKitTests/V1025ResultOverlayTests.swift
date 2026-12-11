@@ -19,7 +19,7 @@ struct V1025ResultOverlayTests {
     @Test("덮개: radius.card 유리 · 캐릭터 56 · 제목 type26(이김 accent) · 까닭 type13 label2 · 접기 ⌄ 30 원 · 접히면 알약(⌃)")
     func overlayShape() throws {
         let code = try IntegrationContractTests.code(Self.overlay)
-        let view = try GamesChessSpectateTests.block(of: "struct GamesResultOverlay<Portrait: View>: View", in: code)
+        let view = try GamesChessSpectateTests.block(of: "struct GamesResultOverlay<Portrait: View, Extra: View>: View", in: code)
         #expect(view.contains("RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)")
                 && view.contains(".background(FloatingGlassBackground(shape: shape))"))
         #expect(view.contains(".aingType26()") && view.contains("tone == .won ? MobileTheme.accent : MobileTheme.label"))
@@ -79,6 +79,66 @@ struct V1025ResultOverlayTests {
         #expect(code.contains("GamesResultActions(againTitle: showsPlayAgain ? ReversiPhoneText.aiRematch : nil,")
                 && code.contains("onLobby: { reversi.backToLobby() }, onAgain: { reversi.restartAIMatch() })"))
         #expect(code.contains("GamesBottomBar {") && code.contains("resultFolded = false") && !code.contains("MobileTheme.hairline"))
+    }
+
+    @Test("1:1 테트리스 결과: 판 상자 위 덮개(판 접근성 요소 바깥) · 판을 어둡게 덮지 않음 · 조작 줄 자리에 [로비로] · 옛 결과 카드 없음")
+    func tetrisDuelWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTetrisDuelMatch.swift")
+        #expect(!code.contains("private func resultCard(") && !code.contains("Color.black.opacity(0.35)"))
+        let box = try GamesChessSpectateTests.block(of: "private func boardBox(chrome: GamesTetrisDuelChrome) -> some View", in: code)
+        #expect(box.contains("GamesResultOverlay(title: result.title, tone: tone,") && box.contains("ruby: result.showsRuby ? (result.rubyDelta, result.rubyDeltaText) : nil,"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: TetrisPhoneText.backToLobby,") && code.contains("onLobby: { tetris.backToLobby() })"))
+        #expect(code.contains("resultFolded = false"))
+    }
+
+    @Test("알까기 결과: 판 위 덮개 · 옛 결과 카드 없음 · 끝나면 같은 아래 막대 [로비로] · 판돈 0 판 루비 칸 없음")
+    func alkkagiWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
+        #expect(!code.contains("GamesAlkkagiResultCard"), "옛 결과 카드가 남았다")
+        #expect(code.contains("resultOverlay(alkkagi: alkkagi, state: state, me: me)") && code.contains("guard let delta = alkkagi.rubyDelta, (state.stake ?? 1) > 0 else { return nil }"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: AlkkagiPhoneText.backToLobby, onLobby: { alkkagi.backToLobby() })"))
+        #expect(code.contains("GamesBottomBar {") && !code.contains(".background(.bar)") && code.contains(".onChange(of: state.id) { _, _ in resultFolded = false }"))
+    }
+
+    @Test("1:1 길건너 결과: 판 접근성 요소 바깥 덮개(옛 카드는 안쪽이라 보이스오버가 못 읽었다) · 최종 점수 줄 · 아래 [로비로]")
+    func crossyDuelWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesCrossyDuelMatch.swift")
+        #expect(!code.contains("GamesCrossyDuelResultCard"), "옛 결과 카드가 남았다")
+        let ignore = try #require(code.range(of: ".accessibilityElement(children: .ignore)"))
+        let cover = try #require(code.range(of: "resultOverlay(duel: duel, match: match)"))
+        #expect(ignore.upperBound < cover.lowerBound, "덮개가 판 접근성 요소 안쪽이다")
+        #expect(code.contains("ruby: match.stake > 0 ? (delta, CrossyDuelPhoneText.rubyLine(delta)) : nil,") && code.contains("highlight: score, isFolded: $resultFolded)"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: CrossyDuelPhoneText.backToLobby, onLobby: { duel.backToLobby() })"))
+    }
+
+    @Test("큐브 결과: 판이 가로뿐이라 세로 등수 화면 맨 위에 같은 모양 카드(접기 없음) · [최종 판]은 카드 안 · 아래 고정 [나가기][한 판 더] · 등수 줄 내 줄 칠")
+    func rummyWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesRummyResult.swift")
+        let overlay = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesResultOverlay.swift")
+        #expect(overlay.contains("var foldable: Bool = true") && overlay.contains("if foldable {"))
+        #expect(code.contains("isFolded: .constant(false), foldable: false)") && code.contains("ruby: net.map { ($0, GamesRummyText.net($0)) },"))
+        #expect(code.contains("GamesResultActions(againTitle: GamesRummyText.playAgain,") && code.contains("onLobby: { rummy.dismissResult() },"))
+        #expect(code.contains("return GamesBottomBar {") && !code.contains("InsetGroup"))
+        #expect(code.contains("isMe ? MobileTheme.mineHighlight : Color.clear") && !code.contains("MobileTheme.gold.opacity(0.12)"))
+        #expect(!code.contains("MobileTheme.working"), "U-04: 루비 + 는 accent")
+    }
+
+    @Test("마작 결과: 판 위 가로 덮개(머리 왼쪽 · 순위 줄 넷 오른쪽) · 손패 자리 아래 단추 줄 · 옛 판 결과 패널 없음 · 연습/무효 판 루비 없음")
+    func mahjongWiring() throws {
+        let result = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMahjongResult.swift")
+        let table = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")
+        #expect(!result.contains("GamesMahjongMatchResultCard") && !table.contains("GamesMahjongMatchResultCard"), "옛 판 결과 패널이 남았다")
+        #expect(result.contains("let showsRuby = !mahjong.isPractice && payload.match?.isVoid != true"))
+        #expect(result.contains("isFolded: $isFolded, wide: true)") && result.contains("GamesResultRankLine(rank: GamesMahjongText.rank(seat.finalRank)"))
+        #expect(result.contains("lobbyTitle: GamesMahjongText.practiceEnd,") && result.contains("onLobby: { store.mahjongDismissedMatchID = payload.match?.id },"))
+        #expect(table.contains("GamesMahjongResultCover(store: store, payload: payload, isFolded: $resultFolded)")
+                && table.contains(".offset(x: layout.hand.minX, y: layout.hand.minY)") && table.contains("resultFolded = false"))
+    }
+
+    @Test("데모 games/mahjong/result: 끝난 4인 판 상태가 풀린다(나 3등)")
+    func mahjongDemoPayload() throws {
+        let payload = try #require(MobileDemoMahjongResult.payload())
+        #expect(payload.match?.matchStatus == .finished && payload.mySeat == 2 && payload.seats?.count == 4)
     }
 }
 

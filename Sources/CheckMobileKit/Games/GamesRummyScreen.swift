@@ -211,11 +211,25 @@ struct GamesRummyScreen: View {
                     GamesRummyReactionPanel(rummy: rummy, onClose: { reactionPanelOpen = false })
                 }
             }
-            .alert(shownPrompt.flatMap(GamesRummyExit.prompt)?.title ?? "", isPresented: exitPromptBinding, presenting: shownPrompt) { asked in
-                Button(GamesRummyExit.prompt(asked)?.confirm ?? GamesRummyText.leave, role: .destructive) { confirmExit(asked) }
-                Button(GamesRummyText.keepPlaying, role: .cancel) { cancelExit() }
-            } message: { asked in
-                Text(GamesRummyExit.prompt(asked)?.detail ?? "")
+            // 〔새 디자인 §10 · C20〕 나가기 · 기권 확인 = 아래 확인 시트(시스템 알림창 대신). 문구 · 결과 · 거두는 순서 그대로.
+            // 알림창처럼 단추로만 닫힌다(끌어 내리기 막음) — 끌어 내리면 setter 만 돌아 스토어 쪽 확인이 남아 시트가 다시 뜬다.
+            // 닫히는 동안 글이 비지 않게 마지막 확인을 쥔다(`lastExitPrompt` — 그리기 전용).
+            .sheet(isPresented: exitPromptBinding) {
+                if let asked = shownPrompt ?? lastExitPrompt {
+                    let prompt = GamesRummyExit.prompt(asked)
+                    AingConfirmSheet(
+                        title: prompt?.title ?? "",
+                        message: prompt?.detail,
+                        confirmTitle: prompt?.confirm ?? GamesRummyText.leave,
+                        cancelTitle: GamesRummyText.keepPlaying,
+                        onConfirm: { confirmExit(asked) },
+                        onCancel: { cancelExit() }
+                    )
+                    .interactiveDismissDisabled()
+                }
+            }
+            .onChange(of: shownPrompt) { _, new in
+                if let new { lastExitPrompt = new }
             }
             .onAppear {
                 store.rummyScreenDidAppear()
@@ -276,6 +290,9 @@ struct GamesRummyScreen: View {
     }
 
     /// 지금 띄울 확인 — 화면의 [나가기]가 세운 것, 없으면 탭 이탈이 세운 것(`GamesStore.rummyDeparturePrompt`).
+    /// 확인 시트가 닫히는 동안 그릴 마지막 확인(그리기 전용 — 판정은 `shownPrompt`).
+    @State private var lastExitPrompt: RummyCloseDecision?
+
     private var shownPrompt: RummyCloseDecision? {
         exitPrompt ?? (rulesSheetUp ? nil : store.rummyDeparturePrompt)
     }

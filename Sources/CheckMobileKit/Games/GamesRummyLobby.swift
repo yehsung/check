@@ -286,45 +286,13 @@ struct GamesRummyLobbyView: View {
         }
     }
 
-    // MARK: 머리 두 칸
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(GamesRummyText.recordLabel) {
-                    Text(GamesRummyLobbyPlan.recordText(rummy.lobby?.me))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(GamesRummyText.myRuby) {
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(GamesRummyText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, MobileTheme.rowSpacing)
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "rummy", record: rummy.lobby?.me.map { _ in GamesRummyLobbyPlan.recordText(rummy.lobby?.me) },
+                       recordAccessibility: "\(GamesRummyText.recordLabel) \(GamesRummyLobbyPlan.recordText(rummy.lobby?.me))",
+                       ruby: store.rubyBalance)
+            .padding(.top, MobileTheme.rowSpacing)
     }
 
     @ViewBuilder

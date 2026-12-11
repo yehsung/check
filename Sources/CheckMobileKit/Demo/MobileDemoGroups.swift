@@ -37,6 +37,19 @@ enum MobileDemoGroups {
         return ["d-dana": "squirrel", "d-minjun": "shiba", "d-harin": "jellyfish", "d-seoyeon": "ghost", "d-doyun": "robot"]
     }
 
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수〕 `-AingCheckDemoPhotoBand prompt|failed|hidden|locked` — 사진 문을 열고(만들기 사진 칸 · 띠가 보인다)
+    /// 주말 스터디(내가 그룹장)를 사진 없는 그룹으로 둔 채 띠 갈래를 고른다. 깃발이 없으면 문이 닫힌 지금 데모 그대로(옛 캡처 · UI 시험 보호).
+    static func photoBand(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoPhotoBand"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// `-AingCheckDemoCreatePhoto picked|nudge` — 만들기 시트 사진 칸을 고른 뒤 / 사진 없이 [만들기] 누른 꼴로 연다(캡처용 · 이름 '새벽 커피단').
+    static func createPhoto(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoCreatePhoto"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         let photos = groupPhotos(arguments: arguments)
@@ -117,7 +130,19 @@ enum MobileDemoGroups {
                     return card
                 }(),
             ]
-            store.apply(items: items, cards: cards)
+            let band = photoBand(arguments: arguments)
+            store.apply(items: items, cards: cards.map { card in
+                guard band != nil, card.groupID == "g-weekend" else { return card }
+                var card = card
+                card.photoURL = nil
+                card.photoHidden = band == "hidden" || band == "locked"
+                card.photoLocked = band == "locked"
+                return card
+            })
+            if let band {
+                store.teamPhotoOpen = true
+                if band == "failed" { store.demoHoldCreatePhoto("g-weekend", jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9])) }
+            }
             store.select("g-weekend")
             // 대화방(B안 ④⑤) — 데모 시계(2026-09-17 14:05 KST) 기준 시각.
             let base = MobileClock.demoInstant
@@ -339,12 +364,14 @@ enum MobileDemoGroups {
         return arguments[index + 1].uppercased() == "YES"
     }
 
-    /// `-AingCheckDemoGroupPush settings|members` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    /// `-AingCheckDemoGroupPush settings|members|transferleave` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
     static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
         switch arguments[index + 1].lowercased() {
         case "settings": return [.settings(groupID: groupID)]
         case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        // 〔1.0.25〕 나가기 확인의 [그룹장 넘기기]로 온 고르기 화면(넘기고 나가기).
+        case "transferleave": return [.settings(groupID: groupID), .members(groupID: groupID, picksNewOwner: true, leavesAfter: true)]
         case "find": return [.find]
         default: return []
         }

@@ -150,8 +150,9 @@ extension View {
         toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(action: action) {
+                    // 〔새 디자인 §10 · C12〕 기호 17 `label`(SheetHeader 유리 원과 같은 크기).
                     Image(systemName: "xmark")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(MobileTheme.label)
                 }
                 .accessibilityLabel(Text(SheetChromeText.close))

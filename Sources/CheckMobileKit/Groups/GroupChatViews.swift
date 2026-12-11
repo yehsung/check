@@ -25,8 +25,9 @@ struct GroupDestinationView: View {
             GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now, messages: messages)
         case .settings(let groupID):
             GroupSettingsView(groups: groups, router: router, groupID: groupID, now: now)
-        case .members(let groupID, let picksNewOwner):
-            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner, now: now, messages: messages)
+        case .members(let groupID, let picksNewOwner, let leavesAfter):
+            GroupMembersView(groups: groups, router: router, groupID: groupID, picksNewOwner: picksNewOwner, leavesAfter: leavesAfter,
+                             now: now, messages: messages)
         case .find:
             GroupFindView(groups: groups, router: router, now: now)
         case .megaphoneFeed(let groupID):
@@ -395,16 +396,20 @@ struct GroupChatRoomView: View {
                 onClose: { blockTarget = nil }
             )
         }
-        .alert(hideTarget.map { $0.hiding ? GroupsText.hideConfirmTitle : GroupsText.unhideConfirmTitle } ?? "",
-               isPresented: Binding(get: { hideTarget != nil }, set: { if !$0 { hideTarget = nil } })) {
-            Button(hideTarget?.hiding == false ? GroupsText.unhideAction : GroupsText.hideAction, role: hideTarget?.hiding == false ? nil : .destructive) {
-                guard let target = hideTarget else { return }
-                hideTarget = nil
-                Task { await groups.setMessageHidden(groupID, messageID: target.messageID, hidden: target.hiding) }
-            }
-            Button(GroupsText.cancel, role: .cancel) { hideTarget = nil }
-        } message: {
-            Text(hideTarget?.hiding == false ? GroupsText.unhideConfirmBody : GroupsText.hideConfirmBody)
+        // 〔새 디자인 §10 · C20〕 가리기 · 다시 보이기 확인 = 아래 확인 시트(가리기 = 빨강 · 다시 보이기 = 주 단추). 문구 · 결과 그대로.
+        .sheet(item: $hideTarget) { target in
+            AingConfirmSheet(
+                title: target.hiding ? GroupsText.hideConfirmTitle : GroupsText.unhideConfirmTitle,
+                message: target.hiding ? GroupsText.hideConfirmBody : GroupsText.unhideConfirmBody,
+                confirmTitle: target.hiding ? GroupsText.hideAction : GroupsText.unhideAction,
+                cancelTitle: GroupsText.cancel,
+                destructive: target.hiding,
+                onConfirm: {
+                    hideTarget = nil
+                    Task { await groups.setMessageHidden(groupID, messageID: target.messageID, hidden: target.hiding) }
+                },
+                onCancel: { hideTarget = nil }
+            )
         }
         .sheet(isPresented: Binding(get: { reportMessageID != nil }, set: { if !$0 { reportMessageID = nil } })) {
             if let id = reportMessageID {
@@ -431,9 +436,9 @@ struct GroupChatRoomView: View {
         .groupToast(groups)
         .overlay(alignment: .top) {
             if let toast {
-                Text(toast).font(.footnote.weight(.semibold)).foregroundStyle(.white)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(Color.black.opacity(0.78)))
+                // 〔새 디자인 §10 · C21〕 검은 알약 → 공용 토스트(1:1 대화방과 같은 위 자리).
+                AingToast(toast)
+                    .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.top, 8)
                     .transition(.opacity)
             }
@@ -697,7 +702,8 @@ private struct GroupChatReactionPeopleTarget: Identifiable {
 }
 
 /// 〔1.0.24 · A46〕 [가리기] · [다시 보이기] 확인 창이 다룰 글.
-private struct GroupChatHideTarget: Equatable {
+private struct GroupChatHideTarget: Equatable, Identifiable {
+    var id: Int64 { messageID }
     let messageID: Int64
     /// true 가리기 · false 다시 보이기.
     let hiding: Bool

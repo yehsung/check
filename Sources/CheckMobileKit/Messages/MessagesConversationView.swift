@@ -1333,14 +1333,10 @@ struct MessagesPhotoViewer: View {
         }
         .overlay(alignment: .bottom) {
             if let notice = saver.notice {
-                Text(notice.text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.78)))
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
+                // 〔새 디자인 §10 · C21〕 사진 저장 결과 = 공용 토스트(아래).
+                AingToast(notice.text)
+                    .padding(.horizontal, MobileTheme.sideMargin)
+                    .padding(.bottom, 12)
                     .transition(.opacity)
                     .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
                     .onChange(of: notice.serial) { _, _ in AccessibilityNotification.Announcement(notice.text).post() }

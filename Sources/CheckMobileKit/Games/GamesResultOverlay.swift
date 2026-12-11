@@ -17,6 +17,9 @@ enum GamesResultTone: Equatable {
 enum GamesResultOverlayMetrics {
     static let portrait: CGFloat = 56
     static let maxWidth: CGFloat = 320
+    /// 가로 판(마작) 덮개 — 머리 열 + 순위 줄 열.
+    static let wideMaxWidth: CGFloat = 560
+    static let wideHeaderWidth: CGFloat = 190
     static let foldCircle: CGFloat = 30
     static let inset: CGFloat = 12
 }
@@ -34,7 +37,7 @@ enum GamesResultDemo {
 
 /// 판 위 결과 덮개. 판 뷰에 `.overlay { GamesResultOverlay(...) }` 로 얹는다 — 판이 뒤로 비친다(유리).
 /// 접으면 판 아래쪽에 작은 알약(제목 · 루비 · ⌃)만 남아 마지막 수가 보인다. 알약을 누르면 다시 펼친다.
-struct GamesResultOverlay<Portrait: View>: View {
+struct GamesResultOverlay<Portrait: View, Extra: View>: View {
     let title: String
     let tone: GamesResultTone
     /// 끝난 까닭 한 줄(없으면 줄 없음).
@@ -46,25 +49,66 @@ struct GamesResultOverlay<Portrait: View>: View {
     /// 루비 밑 작은 한 줄(무승부 환불 · '기록 없음' 등 — 게임 문구 그대로). 없으면 줄 없음.
     var note: String? = nil
     @Binding var isFolded: Bool
+    /// 접기 단추를 둘지. 판이 가로뿐이라 결과가 따로 세로 화면인 게임(큐브)은 접을 판이 없다 — 덮개 모양 카드만 선다(판 보기는 그 게임의 [최종 판]).
+    var foldable: Bool = true
+    /// 가로 판(마작): 머리(캐릭터 · 제목 · 까닭 · 루비)를 왼쪽 열에, 덧붙임(순위 줄)을 오른쪽 열에 — 가로 화면 높이에 세로로 다 안 든다.
+    var wide: Bool = false
     @ViewBuilder var portrait: Portrait
+    /// 덮개 아래쪽 덧붙임(여럿 게임의 순위 줄 넷 — SCREENS §8 '여럿 게임은 순위 줄 넷 추가'). 없으면 `EmptyView`.
+    @ViewBuilder var extra: Extra
 
     var body: some View {
-        ZStack(alignment: isFolded ? .bottom : .center) {
-            Color.clear
-            if isFolded {
-                foldedPill
-            } else {
-                card
+        if foldable {
+            ZStack(alignment: isFolded ? .bottom : .center) {
+                Color.clear
+                if isFolded {
+                    foldedPill
+                } else {
+                    card
+                }
             }
+            .padding(GamesResultOverlayMetrics.inset)
+        } else {
+            card
         }
-        .padding(GamesResultOverlayMetrics.inset)
     }
 
     private var titleTint: Color { tone == .won ? MobileTheme.accent : MobileTheme.label }
 
     private var card: some View {
         let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
-        return VStack(spacing: 10) {
+        return Group {
+            if wide {
+                HStack(alignment: .center, spacing: 20) {
+                    header
+                        .frame(width: GamesResultOverlayMetrics.wideHeaderWidth)
+                    extra
+                        .frame(maxWidth: .infinity)
+                        .padding(.trailing, 30)  // 오른쪽 위 접기(⌄ 30 + 여백)가 첫 줄 루비를 덮지 않게
+                }
+            } else {
+                VStack(spacing: 10) {
+                    header
+                    extra
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 18)
+        .frame(maxWidth: wide ? GamesResultOverlayMetrics.wideMaxWidth : GamesResultOverlayMetrics.maxWidth)
+        .background(FloatingGlassBackground(shape: shape))
+        .overlay(alignment: .topTrailing) {
+            if foldable {
+                GamesResultFoldButton(isFolded: $isFolded)
+                    .padding(10)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// 머리 — 캐릭터 · 제목 · 까닭 · 굵은 한 줄 · 루비 · 작은 한 줄.
+    private var header: some View {
+        VStack(spacing: 10) {
             portrait
                 .frame(width: GamesResultOverlayMetrics.portrait, height: GamesResultOverlayMetrics.portrait)
             VStack(spacing: 4) {
@@ -100,15 +144,6 @@ struct GamesResultOverlay<Portrait: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 18)
-        .frame(maxWidth: GamesResultOverlayMetrics.maxWidth)
-        .background(FloatingGlassBackground(shape: shape))
-        .overlay(alignment: .topTrailing) {
-            GamesResultFoldButton(isFolded: $isFolded)
-                .padding(10)
-        }
-        .accessibilityElement(children: .contain)
     }
 
     private var foldedPill: some View {
@@ -137,6 +172,77 @@ struct GamesResultOverlay<Portrait: View>: View {
         .accessibilityLabel(Text(title))
         .accessibilityHint(Text(GamesResultText.expandHint))
         .accessibilityAddTraits(.isButton)
+    }
+}
+
+extension GamesResultOverlay where Extra == EmptyView {
+    /// 두 사람 게임 — 덧붙임 없음.
+    init(title: String, tone: GamesResultTone, reason: String?, ruby: (delta: Int, text: String)?,
+         highlight: String? = nil, note: String? = nil, isFolded: Binding<Bool>, @ViewBuilder portrait: () -> Portrait) {
+        self.init(title: title, tone: tone, reason: reason, ruby: ruby, highlight: highlight, note: note,
+                  isFolded: isFolded, portrait: portrait, extra: { EmptyView() })
+    }
+}
+
+/// 여럿 게임 결과 덮개의 순위 줄 하나(RankRow 문법 — 등수 숫자 · 얼굴 28 · 이름 · 점수 · 루비 증감). 내 줄은 mineHighlight.
+struct GamesResultRankLine<Face: View>: View {
+    let rank: String
+    let isTop: Bool
+    let name: String
+    let detail: String?
+    let isMine: Bool
+    /// 루비 증감(값 · 글자). nil 이면 칸 없음(연습 · 무효 판).
+    let ruby: (delta: Int, text: String)?
+    /// 이름 옆 위험 딱지(마작 '탈퇴' 등 — 게임 문구 그대로). 없으면 nil.
+    var chip: String? = nil
+    @ViewBuilder var face: Face
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(rank)
+                .font(MobileTheme.type15Strong)
+                .monospacedDigit()
+                .foregroundStyle(isTop ? MobileTheme.accent : MobileTheme.label3Text)
+                .frame(minWidth: 28, alignment: .leading)
+            face
+                .frame(width: 28, height: 28)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(name)
+                        .font(MobileTheme.type15Strong)
+                        .foregroundStyle(MobileTheme.label)
+                        .lineLimit(1)
+                    if let chip {
+                        Text(chip)
+                            .font(MobileTheme.type12)
+                            .foregroundStyle(MobileTheme.danger)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(MobileTheme.dangerTint))
+                            .fixedSize()
+                    }
+                }
+                if let detail {
+                    Text(detail)
+                        .font(MobileTheme.type12Regular)
+                        .monospacedDigit()
+                        .foregroundStyle(MobileTheme.label2)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 4)
+            if let ruby {
+                GamesResultRubyDelta(delta: ruby.delta, text: ruby.text, iconSize: 14, font: MobileTheme.type15Strong)
+            }
+        }
+        .padding(.horizontal, 10)
+        .frame(minHeight: 44)
+        .background {
+            if isMine {
+                RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous).fill(MobileTheme.mineHighlight)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

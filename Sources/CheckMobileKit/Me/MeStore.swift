@@ -21,6 +21,10 @@ package enum MeDestination: Hashable, Sendable {
     case missions
     /// 〔1.0.24 · A02〕 루비 내역 — 상점 '루비 내역 ›' 줄 · 상점 오른쪽 위 잔량 알약이 쌓는다(안드로이드 판 13 · 맥 0.4.4 와 같은 문).
     case rubyLedger
+    /// 〔1.0.25 · A45〕 설정 › '로그인한 기기 · N대' — 목록 · 다른 기기 빼기(push 만 하는 화면 · 딥링크 없음).
+    case signedInDevices
+    /// 〔1.0.25 · A48〕 설정 '근무' › '내 주간 목표' — 1~168시간 · [저장] · [내 목표 없애기](push 만 하는 화면).
+    case weeklyGoal
 }
 
 /// 한 덩어리(머리·기록·상점…)의 불러오기 상태 — 순위 탭과 같은 뜻의 세 깃발 + 마지막 성공 시각.

@@ -53,6 +53,10 @@ struct GamesMahjongScreen: View {
         let blockedBy = store.mahjongEntryBlock
         return ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+                // 〔새 디자인 4단계 · 로비 틀 · B11f〕 그림 띠(전적 + 내 루비) → 받은 초대 → 방 → 연습 상대 → 사람 → 순위. 규칙은 머리 책.
+                GamesLobbyHero(entryID: "mahjong",
+                               record: GamesMahjongText.record(avg: mahjong.record?.avgRank, games: mahjong.record?.games ?? 0),
+                               ruby: store.rubyBalance)
                 Text(GamesMahjongText.subtitle)
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label2)
@@ -63,23 +67,23 @@ struct GamesMahjongScreen: View {
                 if let blockedBy, let line = ChessPhoneText.entryBlockHint(playing: blockedBy.text, blocked: .mahjong) {
                     InlineNotice(text: line, kind: .info)
                 }
-                header
-                SectionHeader(GamesMahjongPhoneText.roomTitle)
-                InsetGroup { GamesMahjongRoomCard(store: store, blockedBy: blockedBy, onCreate: { sheet = .createRoom },
-                                                  onPractice: { sheet = .practice }) }
                 let invites = mahjong.visibleInvites
                 if !invites.isEmpty {
                     SectionHeader(GamesMahjongText.invitesTitle)
-                    ForEach(invites) { room in
-                        InsetGroup { GamesMahjongJoinCard(store: store, room: room, invited: true, blockedBy: blockedBy) }
-                    }
+                    joinRows(invites, invited: true, blockedBy: blockedBy)
                 }
+                SectionHeader(GamesMahjongPhoneText.roomTitle)
+                InsetGroup { GamesMahjongRoomCard(store: store, blockedBy: blockedBy, onCreate: { sheet = .createRoom },
+                                                  onPractice: { sheet = .practice }) }
                 let rooms = mahjong.publicRooms.filter { room in !invites.contains(where: { $0.id == room.id }) }
                 if !rooms.isEmpty {
                     SectionHeader(GamesMahjongText.publicRoomsTitle)
-                    ForEach(rooms) { room in
-                        InsetGroup { GamesMahjongJoinCard(store: store, room: room, invited: false, blockedBy: blockedBy) }
-                    }
+                    joinRows(rooms, invited: false, blockedBy: blockedBy)
+                }
+                // 연습 상대(봇 셋) — 사람 목록 바로 위(로비 틀 순서). 옛 머리 카드의 [혼자 연습] · 도움말 글 그대로.
+                GamesLobbyPracticeCard(title: mahjong.practice != nil ? GamesMahjongText.practiceViewButton : GamesMahjongText.practice,
+                                       subtitle: GamesMahjongPhoneText.practiceHelp, enabled: true) {
+                    if mahjong.practice != nil { mahjong.showPractice() } else { sheet = .practice }
                 }
                 SectionHeader(GamesMahjongText.usersTab)
                 InsetGroup { users }
@@ -89,29 +93,23 @@ struct GamesMahjongScreen: View {
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { mahjong.handleSignal() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: GamesMahjongText.rules) { sheet = .rules }
+            }
+        }
     }
 
-    /// 전적 한 줄 · [혼자 연습] · [규칙].
-    private var header: some View {
-        let mahjong = store.mahjong
-        return InsetGroup {
-            VStack(alignment: .leading, spacing: 10) {
-                Text(GamesMahjongText.record(avg: mahjong.record?.avgRank, games: mahjong.record?.games ?? 0))
-                    .font(.headline)
-                    .monospacedDigit()
-                HStack(spacing: 10) {
-                    AingButton(mahjong.practice != nil ? GamesMahjongText.practiceViewButton : GamesMahjongText.practice,
-                               systemImage: "person.fill", kind: .tinted, size: .md, fillsWidth: true) {
-                        if mahjong.practice != nil { mahjong.showPractice() } else { sheet = .practice }
-                    }
-                    AingButton(GamesMahjongText.rules, systemImage: "book", kind: .gray, size: .md, fillsWidth: true) { sheet = .rules }
+    /// 받은 초대 · 공개 방 — 한 카드 안 줄(로비 틀 · 옛 방마다 카드 한 장).
+    private func joinRows(_ rooms: [MahjongRoom], invited: Bool, blockedBy: GamesBusyGame?) -> some View {
+        InsetGroup {
+            ForEach(Array(rooms.enumerated()), id: \.element.id) { index, room in
+                GamesMahjongJoinCard(store: store, room: room, invited: invited, blockedBy: blockedBy)
+                if index < rooms.count - 1 {
+                    Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                        .padding(.leading, MobileTheme.cardPadding)
                 }
-                Text(GamesMahjongPhoneText.practiceHelp)
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label3)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(MobileTheme.cardPadding)
         }
     }
 
@@ -428,22 +426,13 @@ struct GamesMahjongRankingSection: View {
                 }
                 if let rows = mahjong.ranking?.rows, !rows.isEmpty {
                     let shown = Array(rows.prefix(20))
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(shown.enumerated()), id: \.offset) { offset, row in
-                        GroupRow(divider: offset == shown.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text(GamesMahjongText.rank(row.rank))
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 36, alignment: .leading)
-                            PersonAvatar(name: row.displayName ?? "?", colorSeed: row.userId ?? "\(offset)",
-                                         url: row.avatarUrl.flatMap(URL.init(string:)), userID: row.userId ?? "\(offset)", size: 28,
-                                         characterHint: row.character)
-                            PersonName(row.displayName ?? "?")
-                            Spacer(minLength: 8)
-                            Text(GamesMahjongText.avgRank(row.avgRank))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄 — 순위를 모르는 줄은 "—"(옛 "—" 글과 같음) · 오른쪽 평균 순위.
+                        GamesSimpleRankRow(rank: row.rank, name: row.displayName ?? "?", id: row.userId ?? "\(offset)",
+                                           url: row.avatarUrl.flatMap(URL.init(string:)), characterID: row.character,
+                                           center: row.center, value: GamesMahjongText.avgRank(row.avgRank),
+                                           isMe: row.userId?.lowercased() == mine && mine != nil, isLast: offset == shown.count - 1)
                     }
                 } else {
                     Text(mahjong.rankingUnavailable ? GamesMahjongText.unavailable
@@ -472,12 +461,15 @@ struct GamesMahjongCreateRoomSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space4) {
                     choice(GamesMahjongText.stakeLabel) {
-                        Picker(GamesMahjongText.stakeLabel, selection: Binding(get: { mahjong.selectedStake }, set: { mahjong.selectedStake = $0 })) {
+                        // 〔새 디자인 4단계 · §8 판돈 시트〕 옛 나눔 막대 → 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크).
+                        // 늘 하나가 골라져 있다(옛 막대와 같음) — 판돈 없는 판은 "판돈 없이"(DU-04). 잔액 막음은 옛처럼 없다(만들 때 서버가 본다).
+                        HStack(spacing: 10) {
                             ForEach(mahjong.offeredStakes, id: \.rawValue) { stake in
-                                Text(stake.isFree ? DuelGroupText.stakeFree : "루비 \(stake.rawValue)").tag(stake)  // 판돈 없는 판(DU-04)
+                                GamesStakeCell(stake: stake.rawValue, isSelected: mahjong.selectedStake == stake, affordable: true) {
+                                    mahjong.selectedStake = stake
+                                }
                             }
                         }
-                        .pickerStyle(.segmented)
                     }
                     choice(GamesMahjongText.formatLabel) {
                         Picker(GamesMahjongText.formatLabel, selection: Binding(get: { mahjong.selectedFormat }, set: { mahjong.selectedFormat = $0 })) {

@@ -22,8 +22,8 @@ package enum GamesHubArtRules {
     package static let maxSide = 2048
     /// 정사각 허용(비율 ±2%).
     package static let squareTolerance = 0.02
-    /// 12-09 대표 지시로 내린 게임(윷 · 줄다리기) — 서버 그림을 묻지 않는다(안드로이드 `GamesTakedown.hides` 와 같은 둘).
-    package static let takenDownBlockKeys: Set<String> = ["yut", "tug"]
+    /// 12-09 대표 지시로 내린 게임(윷 · 줄다리기) — 서버 그림을 묻지 않는다. 목록은 `GamesTakedown.hidden` 한 곳(안드로이드 `GamesTakedown.hides` 와 같은 둘).
+    package static var takenDownBlockKeys: Set<String> { GamesTakedown.hidden }
 
     /// Storage 자리(공개 버킷 `game-art` 뒤).
     package static func objectPath(_ artKey: String) -> String { "hub/\(artKey).webp" }

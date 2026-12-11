@@ -14,14 +14,10 @@ struct GroupToastOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let text = groups.toast {
-                Text(text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(Color.black.opacity(0.8)))
+                // 〔새 디자인 §10 · C21〕 검은 알약 → 공용 토스트 · 탭 막대 위 12.
+                AingToast(text)
                     .padding(.horizontal, MobileTheme.sideMargin)
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 12)
                     .transition(.opacity)
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(2.2))
@@ -150,6 +146,14 @@ struct GroupHomeView: View {
                 }
                 .padding(.top, stage.isEmpty ? MobileTheme.space2 : GroupHomeLayout.stageTop)
                 if card.nameHidden { GroupNameHiddenNote().padding(.top, MobileTheme.space2) }
+                // 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹장 · 부그룹장 · 사진 없음 — 근무 보임 띠보다 위. 사진이 생기면 바로 사라진다.
+                if let band = groups.photoBand(groupID) {
+                    GroupPhotoBandView(band: band, busy: groups.photoUploadingIDs.contains(groupID),
+                                       canChange: groups.canChangeGroupPhoto(groupID), picked: $pickedPhoto) {
+                        Task { await groups.retryHeldCreatePhoto(groupID) }
+                    }
+                    .padding(.top, MobileTheme.space3)
+                }
                 if let home {
                     GroupShowWorkBand(isOn: home.prefs.showWork) { Task { await groups.setSwitch(groupID, .showWork, !home.prefs.showWork) } }
                         .padding(.top, MobileTheme.space3)
@@ -395,6 +399,53 @@ private struct GroupShowWorkBand: View {
     }
 }
 
+/// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 사진 띠 — 근무 보임 띠와 같은 꼴(반지름 18 · 최소 52 · surface + accentLine 테),
+/// 실패는 danger 옅은 바탕. [올리기] = 설정의 사진 바꾸기와 같은 길(고르기 → 자르기 → 올리기) · [다시 올리기] = 든 사진을 바로 올림 · 잠금은 단추 없음.
+private struct GroupPhotoBandView: View {
+    let band: GroupPhotoBand
+    let busy: Bool
+    let canChange: Bool
+    @Binding var picked: PhotosPickerItem?
+    let retry: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        HStack(spacing: 10) {
+            Image(systemName: "camera.fill").font(.system(size: 17, weight: .medium))
+                .frame(width: 22, height: 22)
+                .foregroundStyle(band.isError ? MobileTheme.danger : MobileTheme.accent)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(band.title).font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let detail = band.detail {
+                    Text(detail).font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if busy {
+                ProgressView().frame(minWidth: 44, minHeight: 44)
+            } else if let title = band.button {
+                if band == .failed {
+                    Button(title, action: retry)
+                        .buttonStyle(AingButtonStyle(.filled, size: .sm))
+                        .disabled(!canChange)
+                } else {
+                    PhotosPicker(selection: $picked, matching: .images) { Text(title) }
+                        .buttonStyle(AingButtonStyle(.filled, size: .sm))
+                        .disabled(!canChange)
+                }
+            }
+        }
+        .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 6)
+        .frame(minHeight: 52)
+        .background(shape.fill(band.isError ? MobileTheme.dangerTint : MobileTheme.surface))
+        .overlay(shape.strokeBorder(band.isError ? MobileTheme.danger.opacity(0.45) : MobileTheme.accentLine, lineWidth: 1))
+    }
+}
+
 /// 정보 카드의 작은 칩([공개] [그룹장] …).
 struct GroupTagChip: View {
     let text: String
@@ -424,9 +475,8 @@ struct GroupSettingsView: View {
     @State private var showsRotate = false
     @State private var showsInvite = false
     @State private var showsReport = false
-    /// 〔1.0.24 · 그룹 사진 B1-1〕 [사진 바꾸기]로 고른 사진 · [지우기] 확인.
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 [사진 바꾸기]로 고른 사진. 〔1.0.25 · 만들 때 사진 필수 §4〕 [지우기]는 뺐다(서버 함수는 옛 앱용 그대로).
     @State private var pickedPhoto: PhotosPickerItem?
-    @State private var showsRemovePhoto = false
     /// 〔1.0.24 · F07〕 연 시각(그룹 화면과 같은 규칙).
     @State private var openedAt: Date?
 
@@ -533,17 +583,6 @@ struct GroupSettingsView: View {
                 onCancel: { showsLeave = false }
             )
         }
-        .sheet(isPresented: $showsRemovePhoto) {
-            AingConfirmSheet(
-                title: GroupsText.photoRemoveTitle, message: GroupsText.photoRemoveBody, confirmTitle: GroupsText.photoRemove,
-                cancelTitle: GroupsText.cancel,
-                onConfirm: {
-                    showsRemovePhoto = false
-                    Task { await groups.removeGroupPhoto(groupID) }
-                },
-                onCancel: { showsRemovePhoto = false }
-            )
-        }
         .sheet(isPresented: $showsDisband) {
             AingConfirmSheet(
                 title: GroupsText.disbandTitle(card.name), message: GroupsText.disbandBody, confirmTitle: GroupsText.disbandButton,
@@ -571,38 +610,23 @@ struct GroupSettingsView: View {
         }
     }
 
-    /// 〔1.0.24 · 그룹 사진 B1-1〕 72pt 표지 · [사진 바꾸기] · [지우기](사진이 있을 때) · 안내 줄(정지 → 잠금 → 가림). 이 칸에는 그룹 이름 글자가 없어
-    /// 표지가 홀로 "<이름> 그룹 사진"으로 읽히는 아이폰의 유일한 자리다(계약 §8-5-4 — 숨기지 않는다).
+    /// 〔1.0.24 · 그룹 사진 B1-1〕 72pt 표지 · [사진 바꾸기] · 안내 줄(정지 → 잠금 → 가림). 이 칸에는 그룹 이름 글자가 없어
+    /// 표지가 홀로 "<이름> 그룹 사진"(사진 없으면 "그룹 사진 없음")으로 읽히는 아이폰의 유일한 자리다(계약 §8-5-4 — 숨기지 않는다).
+    /// 〔1.0.25 · 만들 때 사진 필수 §4〕 [지우기] · 확인 · '지우는 중' 줄을 뺐다 — 새 앱은 바꾸기만.
     @ViewBuilder
     private func photoSection(_ card: GroupCardState) -> some View {
-        let removing = groups.photoRemovingIDs.contains(groupID)
         let canChange = groups.canChangeGroupPhoto(groupID)
         let suspended = groups.createAbility == .suspended
         SectionHeaderBar(GroupsText.photoSection, topPadding: 8) { EmptyView() }
         InsetGroup {
             GroupRow(divider: .none) {
-                GroupBadgeIcon(name: card.name, url: card.photoURL, size: 72)
+                GroupBadgeIcon(name: card.name, url: card.photoURL, size: 72, speaksMissing: true)
                 Spacer(minLength: 0)
-                VStack(alignment: .trailing, spacing: 8) {
-                    PhotosPicker(selection: $pickedPhoto, matching: .images) { Text(GroupsText.photoChange) }
-                        .buttonStyle(AingButtonStyle(.gray, size: .sm))
-                        .disabled(!canChange)
-                    if card.photoURL != nil {
-                        Button(GroupsText.photoRemove) { showsRemovePhoto = true }
-                            .buttonStyle(AingButtonStyle(.destructive, size: .sm))
-                            .disabled(!canChange)
-                    }
-                }
+                PhotosPicker(selection: $pickedPhoto, matching: .images) { Text(GroupsText.photoChange) }
+                    .buttonStyle(AingButtonStyle(.gray, size: .sm))
+                    .disabled(!canChange)
             }
-            if removing {
-                HStack(spacing: 8) {
-                    ProgressView()
-                    Text(GroupsText.photoRemoving).font(.footnote).foregroundStyle(MobileTheme.label2)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, MobileTheme.cardPadding)
-                .padding(.bottom, 12)
-            } else if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
+            if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
                 Text(note).font(.footnote).foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -707,7 +731,7 @@ struct GroupSettingsView: View {
         switch GroupsRules.leaveConfirm(card) {
         case .ownerMustTransfer:
             return (GroupsText.transferOwner, false, {
-                router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true), on: router.selectedTab)
+                router.push(GroupDestination.members(groupID: groupID, picksNewOwner: true, leavesAfter: true), on: router.selectedTab)
             })
         case .ownerAlone:
             return (GroupsText.ownerAloneButton, true, { leave() })
@@ -729,6 +753,8 @@ struct GroupMembersView: View {
     let groupID: String
     /// '그룹장 넘기기'로 왔다 — 줄을 누르면 넘기기 확인.
     let picksNewOwner: Bool
+    /// 〔1.0.25〕 나가기 확인에서 왔다 — 확인이 '넘기고 나가기'가 되고, 넘기면 바로 나간다(안드로이드 판 14 `transferAndLeave`).
+    var leavesAfter: Bool = false
     /// 앱 시계(프로필의 '…째' · 오늘 · 이번 주).
     let now: () -> Date
     /// 프로필의 차단 · 차단 여부(메시지 스토어가 차단 관계를 쥔다).
@@ -747,7 +773,7 @@ struct GroupMembersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if picksNewOwner {
-                    Text(GroupsText.transferBody).font(.footnote).foregroundStyle(MobileTheme.label2)
+                    Text(leavesAfter ? GroupsText.pickSuccessorThenLeave : GroupsText.transferBody).font(.footnote).foregroundStyle(MobileTheme.label2)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
                 }
                 if let card, !members.isEmpty {
@@ -782,15 +808,35 @@ struct GroupMembersView: View {
         }
         .sheet(isPresented: Binding(get: { pendingTransfer != nil }, set: { if !$0 { pendingTransfer = nil } })) {
             if let member = pendingTransfer {
-                AingConfirmSheet(
-                    title: GroupsText.transferTitle(member.name), message: GroupsText.transferBody, confirmTitle: GroupsText.transferButton,
-                    cancelTitle: GroupsText.cancel,
-                    onConfirm: {
-                        pendingTransfer = nil
-                        Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
-                    },
-                    onCancel: { pendingTransfer = nil }
-                )
+                if leavesAfter {
+                    // 〔1.0.25〕 넘기고 나가기 — 넘기기 → 나가기를 한 번에. 나가면 그룹 화면들을 닫고, 넘긴 뒤 나가기만 실패하면
+                    // (이제 부그룹장) 설정으로 돌아가 다시 나가기를 누를 수 있게 한다.
+                    AingConfirmSheet(
+                        title: GroupsText.transferAndLeaveTitle(member.name), message: GroupsText.transferAndLeaveBody,
+                        confirmTitle: GroupsText.transferAndLeaveButton, cancelTitle: GroupsText.cancel,
+                        onConfirm: {
+                            pendingTransfer = nil
+                            Task {
+                                switch await groups.transferAndLeave(groupID, userID: member.id) {
+                                case .left: router.popToRoot(router.selectedTab)
+                                case .transferredOnly: dismiss()
+                                case .failed: break
+                                }
+                            }
+                        },
+                        onCancel: { pendingTransfer = nil }
+                    )
+                } else {
+                    AingConfirmSheet(
+                        title: GroupsText.transferTitle(member.name), message: GroupsText.transferBody, confirmTitle: GroupsText.transferButton,
+                        cancelTitle: GroupsText.cancel,
+                        onConfirm: {
+                            pendingTransfer = nil
+                            Task { if await groups.memberAction(groupID, userID: member.id, .transferOwner), picksNewOwner { dismiss() } }
+                        },
+                        onCancel: { pendingTransfer = nil }
+                    )
+                }
             }
         }
         .sheet(item: $profile) { key in GroupPersonSheet(groups: groups, key: key, messages: messages, router: router, now: now) }
@@ -869,7 +915,8 @@ struct GroupGameBlocksSummaryCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(GameBlockText.settingsTitle).font(.subheadline).foregroundStyle(MobileTheme.label2)
                         .accessibilityAddTraits(.isHeader)
-                    Text(GameBlockText.settingsSummary(keys)).font(.body).foregroundStyle(MobileTheme.label)
+                    // 〔12-11 내림〕 내린 게임은 이름을 말하지 않는다(`GamesTakedown`).
+                    Text(GameBlockText.settingsSummary(GamesTakedown.namedBlockKeys(keys))).font(.body).foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(GameBlockText.settingsMemberNote).font(.footnote).foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -908,9 +955,11 @@ struct GroupGameBlocksEditor: View {
                 checkRow(GameBlockText.settingsAll, detail: GameBlockText.settingsAllDetail, checked: allOn, enabled: !saving, isLast: false) { on in
                     draft = on ? [GameBlockKey.all] : []
                 }
-                ForEach(Array(GameBlockKey.ordered.enumerated()), id: \.offset) { index, item in
+                // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다 — 이미 막아 둔 값은 `current` 에 남아 저장해도 지우지 않는다.
+                let rows = GamesTakedown.shownBlockKeys
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
                     checkRow(item.name, detail: nil, checked: allOn || current.contains(item.key), enabled: !saving && !allOn,
-                             isLast: index == GameBlockKey.ordered.count - 1) { on in
+                             isLast: index == rows.count - 1) { on in
                         draft = GameBlockKey.normalized(on ? current + [item.key] : current.filter { $0 != item.key })
                     }
                 }

@@ -392,6 +392,10 @@ struct GamesChessMatchView: View {
                     GamesWatcherBadge(count: store.spectatorCount, font: .caption)
                 }
             }
+            // 〔새 디자인 4단계 · §8 대국 머리〕 책 → 로비와 같은 규칙 시트(화면 루트가 코어 깃발로 띄운다).
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: ChessPhoneText.rulesTitle) { store.isRulesVisible = true }
+            }
         }
         .onAppear { shownAt = store.clock() }
         .onChange(of: match.id) { _, _ in

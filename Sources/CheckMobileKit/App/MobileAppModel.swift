@@ -242,14 +242,15 @@ public final class MobileAppModel {
         let yut = YutStore()
         yut.attach(host: host)
         yut.clock = { clock.now() }
-        realtime.yut = yut
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown`)은 초인종을 잇지 않는다 — 신호 · 다시 붙기가 로비를 읽지 않는다(안드로이드 판 14 는 스토어째 안 만든다).
+        realtime.yut = GamesTakedown.hides(GameBlockKey.yut) ? nil : yut
         let tug = TugStore()
         tug.attach(host: host)
         tug.clock = { clock.now() }
         // 줄다리기 판 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 폴링만 — 맥 기본값과 같은 스위치).
         let liveFrames = env.realtimeTransport is LiveRealtimeTransport
         tug.makeFrameChannel = { liveFrames ? LiveTugFrameChannel() : nil }
-        realtime.tug = tug
+        realtime.tug = GamesTakedown.hides(GameBlockKey.tug) ? nil : tug
         // 아잉 박치기 축구 1:1(되감기 실시간 — 맥 68919eac 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
         // ★ 문은 **아이폰 문**이다(`bump_soccer_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
         // ★ 기기 이름(`p_platform`)도 `ios` — 상대 카드의 기기 글자 · 서버의 기기 섞기 승률 표가 이 값을 쓴다(RULES §2.9).
@@ -382,6 +383,15 @@ public final class MobileAppModel {
         }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        #if DEBUG
+        // 〔1.0.25 · A48〕 `-AingCheckDemoWeeklyGoal mine|none`: 내 주간 목표를 받은 값처럼 놓는다(스위치 켜짐 — 설정 줄 · 화면 · 지금 탭 머리글 캡처용).
+        if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoWeeklyGoal"),
+           ProcessInfo.processInfo.arguments.indices.contains(flag + 1) {
+            let mine = ProcessInfo.processInfo.arguments[flag + 1] == "mine"
+            let choice = mine ? WeeklyGoalChoice(source: .personal, hours: 30) : WeeklyGoalChoice(source: .group, hours: 20, teamName: "주말 스터디")
+            now.weeklyGoal.demoApply(PersonalWeeklyGoal(enabled: true, goalHours: mine ? 30 : nil, effective: choice, effectiveWhenOn: choice))
+        }
+        #endif
         // `-AingCheckDemoSocial YES` — 로그인 · 가입 화면에 구글 · 애플 단추를 세운다(캡처용).
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
         // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).

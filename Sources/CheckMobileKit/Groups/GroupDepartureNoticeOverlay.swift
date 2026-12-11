@@ -15,12 +15,8 @@ struct GroupDepartureNoticeOverlay: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             if let text = groups.departureNotice {
-                Text(text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(Color.black.opacity(0.85)))
+                // 〔새 디자인 §10 · C21〕 검은 알약 → 공용 토스트(자리 · 4초 · 누르면 닫힘 그대로).
+                AingToast(text)
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, Self.bottomInset)
                     .transition(.opacity)

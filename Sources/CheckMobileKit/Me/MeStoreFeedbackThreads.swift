@@ -67,7 +67,12 @@ extension MeStore {
                 try await service.fetchFeedbackThreads(accessToken: session.accessToken, reportIDs: ids)
             }
             guard generation == context.generation, isCurrent("feedbackThreads", serial) else { return }
-            if case .loaded(let book) = fetched, feedbackThreads != book { feedbackThreads = book }
+            if case .loaded(var book) = fetched {
+                #if DEBUG
+                if context.isDemo { book = MeDemoFeedbackThread.adjust(book) }
+                #endif
+                if feedbackThreads != book { feedbackThreads = book }
+            }
         } catch {
             guard generation == context.generation, isCurrent("feedbackThreads", serial) else { return }
             if AuthErrorRules.classify(error) == .cancelled { return }

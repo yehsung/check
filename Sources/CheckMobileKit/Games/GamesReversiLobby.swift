@@ -218,14 +218,12 @@ struct GamesReversiInviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
                              status: invite.peer.isWorking ? .working : nil,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
+                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
                              characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     if let bannerTitle {
                         Text(bannerTitle)
@@ -248,32 +246,23 @@ struct GamesReversiInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
         }
     }
 
     private var acceptButton: some View {
-        AingButton(ReversiPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(ReversiPhoneText.accept, kind: .filled, size: .sm) {
             onAccept(invite)
         }
         .disabled(!GamesReversiRespond.canAccept(store))
     }
 
     private var declineButton: some View {
-        AingButton(ReversiPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(ReversiPhoneText.decline, kind: .gray, size: .sm) {
             Task { await GamesReversiRespond.decline(store, inviteID: invite.id) }
         }
         .disabled(!GamesReversiRespond.canDecline(store))

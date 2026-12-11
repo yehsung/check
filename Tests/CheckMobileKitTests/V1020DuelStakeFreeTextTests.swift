@@ -92,14 +92,17 @@ import Testing
             let text = try code(file)
             #expect(!text.contains("ForEach(\(type).allCases"), "\(file) 가 3·5·10 고정 목록을 그린다")
             #expect(text.contains(".offeredStakes"), "\(file) 가 서버 판돈 목록을 안 쓴다")
-            #expect(text.contains("DuelGroupText.stakeFree"), "\(file) 의 0 칸이 '판돈 없이'를 안 그린다")
+            // 1.0.25 새 디자인 4단계: 알까기 · 1:1 길건너 · 마작은 공용 판돈 칸(GamesStakeCell)이 0 칸을 그린다.
+            #expect(text.contains("DuelGroupText.stakeFree") || text.contains("GamesStakeCell("), "\(file) 의 0 칸이 '판돈 없이'를 안 그린다")
         }
+        let cell = try code("GamesLobbyFrame.swift")
+        #expect(cell.contains("ifstake<=0{") && cell.contains("Text(DuelGroupText.stakeFree)"), "공용 판돈 칸이 0 을 가르지 않는다")
         #expect(try code("GamesComponents.swift").contains("ifstake<=0{"), "GamesStakeLine 이 0 을 가르지 않는다")
         #expect(try code("GamesGomokuMatch.swift").contains("guardchrome.showsStake,match.stake>0else{returnnil}"))  // 1.0.25 B14 덮개의 루비 칸 문
         #expect(try code("GamesChessMatch.swift").contains("showsRubyDelta:!isRobotMatch&&match.stake>0"))
         #expect(try code("GamesReversiMatch.swift").contains("showsRubyDelta:!isAI&&match.stake>0"))
         #expect(try code("GamesTetrisDuelMatch.swift").contains("showsRuby:match.stake>0"))
         #expect(try code("GamesCrossyDuelMatch.swift").contains("stake:match.stake)"))
-        #expect(try code("GamesAlkkagiMatch.swift").contains("ifletrubyDelta,(stake??1)>0{"))
+        #expect(try code("GamesAlkkagiMatch.swift").contains("guardletdelta=alkkagi.rubyDelta,(state.stake??1)>0else{returnnil}"))  // 1.0.25 B14 덮개의 루비 칸 문
     }
 }

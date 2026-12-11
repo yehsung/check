@@ -134,7 +134,7 @@ package enum GroupsServerMapping {
             return GroupOutgoingRequestState(id: request.requestId, groupID: teamID, name: request.name ?? "",
                                              createdAt: request.createdAt?.date ?? .distantPast,
                                              photoURL: photoURL(request.photoPath, projectURL),
-                                             gameBlocksLine: GameBlockText.preJoinLine(request.gameBlocks?.keys))
+                                             gameBlocksLine: GamesTakedown.preJoinLine(request.gameBlocks?.keys))
         }
     }
 
@@ -251,7 +251,7 @@ package enum GroupsServerMapping {
                             photoURL: photoURL(item.photoPath, projectURL),
                             // 〔1.0.24〕 서버는 이름을 가렸을 때만 null 을 준다(계약 §8-5-3 — CheckCore 칸 없이 맥 6-8 과 같은 판정).
                             nameHidden: item.name == nil,
-                            gameBlocksLine: GameBlockText.preJoinLine(item.gameBlocks?.keys))
+                            gameBlocksLine: GamesTakedown.preJoinLine(item.gameBlocks?.keys))
     }
 
     /// 커서는 화면 쪽에서 글자 하나로 든다(숫자 커서는 숫자 글자로).
@@ -285,7 +285,7 @@ package enum GroupsServerMapping {
                                               weeklyGoalHours: team.weeklyGoalHours, isPublic: team.visibility != .private,
                                               needsApproval: team.joinPolicy == .approval,
                                               photoURL: photoURL(team.photoPath, projectURL),
-                                              gameBlocksLine: GameBlockText.preJoinLine(team.gameBlocks?.keys)))
+                                              gameBlocksLine: GamesTakedown.preJoinLine(team.gameBlocks?.keys)))
         case "not_found"?: return .notFound
         case "expired"?: return .expired
         case "used_up"?: return .usedUp

@@ -9,26 +9,18 @@ import Testing
 @MainActor
 @Suite("새 디자인 B5 — 확인 창은 아래 확인 시트")
 struct V1025DesignConfirmSheetTests {
-    @Test("남은 가운데 창은 3 · 4단계 화면 · 손대지 않는 윷 · 줄다리기뿐 — 지금 · 상점 · 교환 · 프로필 · 그룹은 아래 시트")
+    @Test("남은 가운데 창은 그대로 두는 언덕 · 손대지 않는 윷 · 줄다리기뿐 — 나머지는 아래 시트(§10 공통 상태까지)")
     func onlyLaterStagesKeepCenterDialogs() throws {
         let left = [
-            // 3단계(대화 · 그룹 대화방)
-            "Sources/CheckMobileKit/Groups/GroupChatViews.swift",
-            "Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift",
-            // 4단계(설정 · 게임 안쪽)
-            "Sources/CheckMobileKit/Me/MeSettingsView.swift",
-            "Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift",
-            "Sources/CheckMobileKit/Games/GamesCrossyDuelMatch.swift",
+            // 언덕 · 탱크 · 박치기 축구 안쪽은 이번 판 새 디자인에서 그대로 둔다(보고 #msg_D7VuWOsSEcoN).
             "Sources/CheckMobileKit/Games/GamesHillDuelScreen.swift",
-            "Sources/CheckMobileKit/Games/GamesMahjongTable.swift",
-            "Sources/CheckMobileKit/Games/GamesRummyScreen.swift",
             // 1.0.26 윷 · 줄다리기 새 판(#d_GyLV4nDDYMBE)은 아래 확인 창(AingConfirmSheet)으로 옮겼다 — 남은 자리가 아니다.
         ].sorted()
         let found = try IntegrationContractTests.files(containing: [".alert(", ".confirmationDialog("], under: "Sources/CheckMobileKit")
         #expect(found == left, "가운데 확인 창이 남은 곳: \(found)")
     }
 
-    @Test("바꾼 자리 — 위험한 확인(근무 종료 · 나가기 · 해산 · 사진 지우기 · 내보내기 · 넘기기)은 빨강, 사기 · 교환 · 공개 · 차단 풀기는 주 단추")
+    @Test("바꾼 자리 — 위험한 확인(근무 종료 · 나가기 · 해산 · 내보내기 · 넘기기)은 빨강, 사기 · 교환 · 공개 · 차단 풀기는 주 단추")
     func sitesAndTone() throws {
         func code(_ path: String) throws -> String { try IntegrationContractTests.code("Sources/CheckMobileKit/" + path) }
         func sheet(_ marker: String, in source: String) throws -> String { try GamesChessSpectateTests.block(of: marker, in: source) }
@@ -49,9 +41,9 @@ struct V1025DesignConfirmSheetTests {
         #expect(avatar.contains("await store.removeAvatar()") && !avatar.contains("destructive: false"))
 
         let group = try code("Groups/GroupHomeViews.swift")
-        for marker in [".sheet(isPresented: $showsRemovePhoto)", ".sheet(isPresented: $showsDisband)"] {
-            #expect(!(try sheet(marker, in: group)).contains("destructive: false"), "\(marker) 가 위험 단추가 아니다")
-        }
+        #expect(!(try sheet(".sheet(isPresented: $showsDisband)", in: group)).contains("destructive: false"), "해산이 위험 단추가 아니다")
+        // 〔1.0.25 · 만들 때 사진 필수 §4〕 그룹 사진 [지우기] 확인은 없어졌다.
+        #expect(!group.contains("showsRemovePhoto") && !group.contains("removeGroupPhoto"))
         #expect(try sheet(".sheet(isPresented: $showsVisibility)", in: group).contains("destructive: false"), "공개 바꾸기가 빨강이다")
         let leave = try sheet(".sheet(isPresented: $showsLeave)", in: group)
         #expect(leave.contains("destructive: leave.destructive") && leave.contains("leave.action()"))
@@ -78,5 +70,28 @@ struct V1025DesignConfirmSheetTests {
         #expect(body.contains("kind: destructive ? .destructive : .filled") && body.contains("destructive: Bool = true"))
         #expect(body.contains(".presentationBackground(MobileTheme.surface)") && body.contains(".presentationCornerRadius(MobileTheme.radiusCard)")
                 && body.contains(".presentationDetents([.height(measured)])"))
+    }
+
+    @Test("§10 바꾼 자리 — 로그아웃 · 알까기 · 1:1 길건너 기권 · 마작 나가기 · 확성기 가리기 = 빨강, 그룹 대화 다시 보이기 = 주 단추, 큐브 나가기 = 단추로만 닫힘")
+    func stage10Sites() throws {
+        func code(_ path: String) throws -> String { try IntegrationContractTests.code("Sources/CheckMobileKit/" + path) }
+        func sheet(_ marker: String, in source: String) throws -> String { try GamesChessSpectateTests.block(of: marker, in: source) }
+
+        let signOut = try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift"))
+        #expect(signOut.contains("AingConfirmSheet(") && signOut.contains("confirmTitle: MeText.signOut") && signOut.contains("await store.signOut()")
+                && !signOut.contains("destructive: false"))
+        let alkkagi = try sheet(".sheet(isPresented: $confirmingResign)", in: try code("Games/GamesAlkkagiMatch.swift"))
+        #expect(alkkagi.contains("confirmTitle: AlkkagiPhoneText.confirmResign") && alkkagi.contains("await alkkagi.resign()"))
+        let crossy = try sheet(".sheet(isPresented: $confirmingResign)", in: try code("Games/GamesCrossyDuelMatch.swift"))
+        #expect(crossy.contains("confirmTitle: CrossyDuelPhoneText.confirmResign") && crossy.contains("await duel.resign()"))
+        let mahjong = try sheet(".sheet(isPresented: $confirmingLeave)", in: try code("Games/GamesMahjongTable.swift"))
+        #expect(mahjong.contains("message: GamesMahjongPhoneText.leaveDetail") && mahjong.contains("leave()"))
+        let megaphone = try sheet(".sheet(item: $hideTarget)", in: try code("Messages/MessagesMegaphoneFeedView.swift"))
+        #expect(megaphone.contains("store.hideGroupMegaphone(item)") && !megaphone.contains("destructive: false"))
+        let groupChat = try sheet(".sheet(item: $hideTarget)", in: try code("Groups/GroupChatViews.swift"))
+        #expect(groupChat.contains("destructive: target.hiding") && groupChat.contains("hidden: target.hiding"))
+        let rummy = try sheet(".sheet(isPresented: exitPromptBinding)", in: try code("Games/GamesRummyScreen.swift"))
+        #expect(rummy.contains("onConfirm: { confirmExit(asked) }") && rummy.contains("onCancel: { cancelExit() }")
+                && rummy.contains(".interactiveDismissDisabled()"), "큐브 나가기 확인을 끌어 내리면 스토어 쪽 확인이 남는다")
     }
 }

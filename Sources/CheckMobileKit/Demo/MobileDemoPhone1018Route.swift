@@ -23,6 +23,8 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
     package enum Scene: String, Hashable, Sendable, CaseIterable {
         case mahjongLobby = "games/mahjong"
         case mahjongPractice = "games/mahjong/practice"
+        /// 끝난 4인 판의 결과 덮개(1.0.25 B14 캡처 — 서버 없이 끝난 판 상태 하나를 얹는다 · 나는 3등).
+        case mahjongResult = "games/mahjong/result"
         case alkkagiLobby = "games/alkkagi"
         case alkkagiPractice = "games/alkkagi/practice"
         /// 아잉 줄다리기 새 판(1.0.26 · 디자인 확정 #d_GyLV4nDDYMBE) — 연습(살아 있는 판) · 서버 판 셋(시각을 멈춘 장면: 판 중 · 판 사이 쉼 · 이김 2:1).
@@ -42,7 +44,7 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         /// 게임 탭이 쌓을 화면.
         package var destination: GamesDestination {
             switch self {
-            case .mahjongLobby, .mahjongPractice: .mahjong
+            case .mahjongLobby, .mahjongPractice, .mahjongResult: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
             case .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
             case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
@@ -61,6 +63,9 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
 
     /// 마작 화면이 서면 연습을 열어야 하는가.
     package var opensMahjongPractice: Bool { scene == .mahjongPractice }
+
+    /// 마작 화면이 서면 끝난 판 하나를 얹어야 하는가(결과 덮개 캡처).
+    package var opensMahjongResult: Bool { scene == .mahjongResult }
 
     /// 알까기 화면이 서면 연습 판으로 시작하는가.
     package var opensAlkkagiPractice: Bool { scene == .alkkagiPractice }
@@ -169,5 +174,15 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
          \(tail), "my_device": null, "frames": null, "ruby_balance": 120}
         """
     }
+}
+/// `games/mahjong/result` 의 끝난 판 — 맥 시험 픽스처 `mahjong_state__finished`(실서버에서 뜬 끝난 판)의 state 에 이름만 데모 이름으로 바꾼 것.
+package enum MobileDemoMahjongResult {
+    package static func payload() -> MahjongStatePayload? {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try? decoder.decode(MahjongStatePayload.self, from: Data(json.utf8))
+    }
+
+    private static let json = #"{"match":{"id":"d33f2d85-6a64-4c5f-b5ed-bccd5a8781e8","seq":2,"host":{"id":"03364ce8-1ea1-4e35-b88d-bc7b138b8fd7","character":null,"avatar_url":null,"display_name":"아잉러"},"honba":0,"phase":"finished","round":0,"stake":5,"format":"tonpuu","status":"finished","base_ms":5000,"hand_no":0,"kyotaku":0,"grace_ms":1000,"extension":false,"is_public":false,"kan_count":0,"turn_seat":null,"wake_seat":null,"created_ms":1793699162353,"end_reason":"target_reached","hand_index":0,"started_ms":1793699162359,"wake_at_ms":null,"dealer_seat":0,"finished_ms":1793699162364,"backup_at_ms":null,"bank_full_ms":20000,"next_hand_ms":null,"wall_remaining":null,"dora_indicators":[113],"room_expires_ms":1793699762353},"seats":[{"away":false,"user":{"center":null,"user_id":"31fb4f28-175e-4936-9405-e5374f7d79fa","character":null,"avatar_url":null,"display_name":"초코칩"},"wind":"E","melds":[],"score":32000,"payout":15,"riichi":false,"deleted":false,"seat_no":0,"discards":[],"is_dealer":true,"final_rank":1,"hand_count":14,"final_score":32000},{"away":false,"user":{"center":null,"user_id":"0dbc7c77-d6ed-4350-a19e-c69c99b44da1","character":null,"avatar_url":null,"display_name":"민트별"},"wind":"S","melds":[],"score":28000,"payout":5,"riichi":false,"deleted":false,"seat_no":1,"discards":[],"is_dealer":false,"final_rank":2,"hand_count":13,"final_score":28000},{"away":false,"user":{"center":null,"user_id":"03364ce8-1ea1-4e35-b88d-bc7b138b8fd7","character":null,"avatar_url":null,"display_name":"아잉러"},"wind":"W","melds":[],"score":22000,"payout":0,"riichi":false,"deleted":false,"seat_no":2,"discards":[],"is_dealer":false,"final_rank":3,"hand_count":13,"final_score":22000},{"away":false,"user":{"center":null,"user_id":"88789e03-03c1-4108-a706-38675345dc7c","character":null,"avatar_url":null,"display_name":"구름빵"},"wind":"N","melds":[],"score":18000,"payout":0,"riichi":false,"deleted":false,"seat_no":3,"discards":[],"is_dealer":false,"final_rank":4,"hand_count":13,"final_score":18000}],"events":[],"members":[],"my_away":null,"my_hand":[11,20,21,22,27,32,44,59,66,92,93,95,120],"my_seat":2,"my_drawn":null,"my_waits":[],"last_hand":null,"reactions":[],"my_furiten":[],"my_decision":null,"ruby_balance":95,"server_now_ms":1793699162365}"#
 }
 #endif

@@ -99,5 +99,16 @@ struct V1025ResultOverlayTests {
         #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: AlkkagiPhoneText.backToLobby, onLobby: { alkkagi.backToLobby() })"))
         #expect(code.contains("GamesBottomBar {") && !code.contains(".background(.bar)") && code.contains(".onChange(of: state.id) { _, _ in resultFolded = false }"))
     }
+
+    @Test("1:1 길건너 결과: 판 접근성 요소 바깥 덮개(옛 카드는 안쪽이라 보이스오버가 못 읽었다) · 최종 점수 줄 · 아래 [로비로]")
+    func crossyDuelWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesCrossyDuelMatch.swift")
+        #expect(!code.contains("GamesCrossyDuelResultCard"), "옛 결과 카드가 남았다")
+        let ignore = try #require(code.range(of: ".accessibilityElement(children: .ignore)"))
+        let cover = try #require(code.range(of: "resultOverlay(duel: duel, match: match)"))
+        #expect(ignore.upperBound < cover.lowerBound, "덮개가 판 접근성 요소 안쪽이다")
+        #expect(code.contains("ruby: match.stake > 0 ? (delta, CrossyDuelPhoneText.rubyLine(delta)) : nil,") && code.contains("highlight: score, isFolded: $resultFolded)"))
+        #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: CrossyDuelPhoneText.backToLobby, onLobby: { duel.backToLobby() })"))
+    }
 }
 

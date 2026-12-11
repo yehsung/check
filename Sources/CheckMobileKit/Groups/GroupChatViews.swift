@@ -338,7 +338,15 @@ struct GroupChatRoomView: View {
             composer
         }
         .background(MobileTheme.background)
-        .onAppear { router.groupChatDidAppear(groupID, token: visibilityToken) }
+        .onAppear {
+            router.groupChatDidAppear(groupID, token: visibilityToken)
+            #if DEBUG
+            if let seed = MobileDemoGroups.roomDraft(isDemo: messageStore?.context.isDemo == true), draft.isEmpty {
+                draft = seed
+                selection = TextSelection(insertionPoint: seed.endIndex)
+            }
+            #endif
+        }
         // 방을 열면 최근 글을 서버에서 읽고 읽음으로 둔다(데모면 읽기 함수가 대화방 글을 주지 않아 픽스처 그대로).
         .task(id: groupID) { await groups.loadRoom(groupID, markRead: true) }
         .onDisappear {
@@ -604,6 +612,8 @@ struct GroupChatRoomView: View {
 
 /// 〔1.0.25 · '@이름' — 대표 #d_KTgASmLvh9MM〕 쓰기 칸 바로 위 고르기 상자(안드로이드 판 13 · 맥 0.4.5 와 같은 모양):
 /// 모서리 18 · 줄 44(얼굴 28 + 별명 15/중간 굵기) · 4줄까지 보이고 넘치면 끌어 본다. 10명이 차면 맨 위 안내 한 줄 + 아직 안 부른 사람 줄은 흐리게(누를 수 없음).
+/// 〔새 디자인 SCREENS §3 멘션 · TOKENS §5〕 바탕 = 떠 있는 작은 유리(`FloatingGlassBackground` — 결 테 포함) · 얼굴 28 → 32(C19 계단) ·
+/// 별명 `type15` 500 · 안내 `type13` `label2`. 줄 높이 · 보이는 줄 수 · 흐림 규칙은 그대로.
 struct GroupChatMentionPicker: View {
     let candidates: [GroupChatMentionCandidate]
     let full: Bool
@@ -618,7 +628,7 @@ struct GroupChatMentionPicker: View {
         VStack(alignment: .leading, spacing: 0) {
             if full {
                 Text(GroupChatMentionText.tooMany)
-                    .font(.footnote).foregroundStyle(MobileTheme.label2)
+                    .font(MobileTheme.type13).foregroundStyle(MobileTheme.label2)
                     .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 4)
             }
             ScrollView {
@@ -631,9 +641,8 @@ struct GroupChatMentionPicker: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: CGFloat(min(candidates.count, Self.visibleRows)) * rowHeight)
         }
-        .background(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous).fill(MobileTheme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous).strokeBorder(MobileTheme.separator))
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .background(FloatingGlassBackground(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)))
     }
 
     private func row(_ candidate: GroupChatMentionCandidate) -> some View {
@@ -641,9 +650,9 @@ struct GroupChatMentionPicker: View {
         return Button { onPick(candidate) } label: {
             HStack(spacing: 10) {
                 PersonAvatar(name: candidate.name, colorSeed: candidate.userID, url: GroupsServerMapping.avatarURL(candidate.avatarURL),
-                             userID: candidate.userID, size: 28, scalesWithText: false, characterHint: candidate.character, cachesPhoto: true)
+                             userID: candidate.userID, size: 32, scalesWithText: false, characterHint: candidate.character, cachesPhoto: true)
                     .accessibilityHidden(true)
-                Text(candidate.name).font(.system(size: 15, weight: .medium)).foregroundStyle(MobileTheme.label).lineLimit(1)
+                Text(candidate.name).font(MobileTheme.type15).foregroundStyle(MobileTheme.label).lineLimit(1)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)

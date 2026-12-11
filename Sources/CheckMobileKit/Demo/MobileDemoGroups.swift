@@ -325,5 +325,11 @@ enum MobileDemoGroups {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
     }
+
+    /// `-AingCheckDemoGroupChatDraft <글>` — 연 대화방 입력칸에 그 글을 넣고 커서를 끝에 둔다('@' 면 고르기 상자가 선다 — 캡처용).
+    static func roomDraft(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChatDraft"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
 }
 #endif

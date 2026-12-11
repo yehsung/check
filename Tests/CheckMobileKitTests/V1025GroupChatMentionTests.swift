@@ -508,11 +508,13 @@ struct V1025GroupChatMentionViewContractTests {
         #expect(code.contains("selection=TextSelection(insertionPoint:String.Index(utf16Offset:result.cursor,in:result.text))"))
     }
 
-    @Test("고르기 상자: 모서리 18 · 줄 44 · 얼굴 28 · 별명 15/중간 · 4줄 · 찼으면 안내 한 줄 + 흐리게(누를 수 없음)")
+    @Test("고르기 상자: 모서리 18 떠 있는 유리 · 줄 44 · 얼굴 32 · 별명 type15 · 4줄 · 찼으면 안내 한 줄 + 흐리게(누를 수 없음)")
     func picker() throws {
         let code = try M25.code(Self.views)
         #expect(code.contains("privatevarrowHeight:CGFloat=44") && code.contains("staticletvisibleRows=4") && code.contains("staticletcornerRadius:CGFloat=18"))
-        #expect(code.contains("size:28,scalesWithText:false") && code.contains(".font(.system(size:15,weight:.medium))"))
+        // 새 디자인(SCREENS §3 멘션): 얼굴 28 → 32 · 별명 type15 500 · 바탕 떠 있는 작은 유리.
+        #expect(code.contains("size:32,scalesWithText:false") && code.contains("Text(candidate.name).font(MobileTheme.type15)"))
+        #expect(code.contains(".background(FloatingGlassBackground(shape:RoundedRectangle(cornerRadius:Self.cornerRadius,style:.continuous)))"))
         #expect(code.contains("iffull{Text(GroupChatMentionText.tooMany)"))
         #expect(code.contains(".disabled(!enabled).opacity(enabled?1:0.4)"))
     }

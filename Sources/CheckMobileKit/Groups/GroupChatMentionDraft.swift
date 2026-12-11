@@ -17,6 +17,13 @@ package struct GroupChatMentionDraft: Equatable, Sendable {
 
     package init() {}
 
+    /// 쓰기 칸이 넘긴 커서 자리(`String.Index`) → 이 글의 UTF-16 자리. 그 자리가 이 글 밖이면(칸이 앞 글의 자리를 쥔 채 글이 바뀜) nil —
+    /// 그대로 세면 표준 라이브러리가 앱을 멈춘다(12-11 대화방을 열자마자 멈춤 — `String.UTF16View.distance` 범위 검사).
+    package static func cursorUTF16(_ index: String.Index, in text: String) -> Int? {
+        guard index >= text.startIndex, index <= text.endIndex else { return nil }
+        return min(max(index.utf16Offset(in: text), 0), text.utf16.count)
+    }
+
     /// 지금 띄울 '@검색어'(nil = 목록 없음). `cursor` 는 UTF-16 자리(고른 구간이면 끝 — 쓰기 칸이 구간 끝을 넘긴다).
     package func query(text: String, cursor: Int?) -> GroupChatMentionQuery? {
         guard let cursor, let query = GroupChatMentionRules.activeQuery(text, cursor: cursor) else { return nil }

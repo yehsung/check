@@ -519,8 +519,8 @@ struct GroupChatRoomView: View {
         guard let selection else { return nil }
         switch selection.indices {
         case .selection(let range):
-            let units = draft.utf16.count
-            return min(max(range.upperBound.utf16Offset(in: draft), 0), units)
+            // 칸의 자리가 지금 글 밖이면(앞 글의 자리) 목록 없음 — 그대로 세면 앱이 멈춘다(`GroupChatMentionDraft.cursorUTF16`).
+            return GroupChatMentionDraft.cursorUTF16(range.upperBound, in: draft)
         case .multiSelection:
             return nil
         @unknown default:

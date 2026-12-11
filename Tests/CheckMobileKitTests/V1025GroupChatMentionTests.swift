@@ -135,6 +135,24 @@ struct V1025GroupChatMentionMappingTests {
 
 @Suite("1.0.25 '@이름' — 쓰기 칸 고르기 상태")
 struct V1025GroupChatMentionDraftTests {
+    @Test("쓰기 칸 커서 → UTF-16 자리: 글 밖 자리(앞 글의 자리)는 nil 이고 멈추지 않는다 · 한글 · 이모지 · 끝 자리는 UTF-16 으로")
+    @MainActor
+    func cursorFromFieldNeverTraps() throws {
+        // 12-11 시뮬레이터: 대화방을 열자마자 `utf16Offset(in:)` 범위 검사로 앱이 멈췄다(칸의 자리가 지금 글보다 뒤).
+        let longer = "안녕하세요 반가워요"
+        #expect(GroupChatMentionDraft.cursorUTF16(longer.endIndex, in: "") == nil)
+        #expect(GroupChatMentionDraft.cursorUTF16(longer.endIndex, in: "안녕") == nil)
+        let korean = "가나다"
+        #expect(GroupChatMentionDraft.cursorUTF16(korean.index(korean.startIndex, offsetBy: 2), in: korean) == 2)
+        #expect(GroupChatMentionDraft.cursorUTF16(korean.endIndex, in: korean) == 3)
+        let emoji = "a😀b"
+        #expect(GroupChatMentionDraft.cursorUTF16(emoji.index(emoji.startIndex, offsetBy: 2), in: emoji) == 3, "이모지는 UTF-16 두 칸")
+        #expect(GroupChatMentionDraft.cursorUTF16("".startIndex, in: "") == 0)
+        let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift")
+        #expect(view.contains("GroupChatMentionDraft.cursorUTF16(range.upperBound, in: draft)") && !view.contains("utf16Offset(in: draft)"),
+                "대화방이 칸의 자리를 다시 바로 센다(글 밖 자리면 멈춘다)")
+    }
+
     @Test("'@' 를 치면 검색어 · 고르면 '@별명 ' 과 그 뒤 커서 · 같은 사람은 한 번 · 이어 치는 동안 목록이 다시 안 뜬다 · 지워 짧아지면 다시 뜬다")
     func pickAndQuiet() throws {
         var draft = GroupChatMentionDraft()

@@ -193,6 +193,15 @@ struct V0406GroupGameBlocksMacScreensTests {
         #expect(store.selectedGroupGameBlocksShown == [])
         #expect(!store.canSaveSelectedGroupGameBlocks, "저장된 값([])으로 돌아왔는데 저장이 켜졌다")
 
+        // '모두 막기'로 저장된 뒤 흐린 낱개 줄을 눌러도 아무 일이 없다 — 고르는 중 값이 생기거나 '저장했어요' 한 줄이 지워지지 않는다
+        // (정규화가 ["all", x] 를 ["all"] 로 접어 보이는 값은 같아도, 막는 줄이 없으면 칸 아래 글이 말없이 사라진다 — 망가뜨리기 C4).
+        let (allSaved, _) = ggsStore("toggle-all-saved", blocks: [GameBlockKey.all])
+        allSaved.groupState.gameBlocksNotice = GameBlockText.saved
+        allSaved.toggleSelectedGroupGameBlock(GameBlockKey.chess)
+        #expect(allSaved.groupState.gameBlocksDraft == nil, "모두 막기인데 낱개 줄이 고르는 중 값을 만들었다")
+        #expect(allSaved.groupState.gameBlocksNotice == GameBlockText.saved, "모두 막기인데 낱개 줄이 '저장했어요' 글을 지웠다")
+        #expect(allSaved.selectedGroupGameBlocksShown == [GameBlockKey.all] && !allSaved.canSaveSelectedGroupGameBlocks)
+
         let (member, _) = ggsStore("toggle-member", role: "member", blocks: [])
         member.toggleSelectedGroupGameBlock(GameBlockKey.chess)
         member.toggleSelectedGroupGameBlocksAll()

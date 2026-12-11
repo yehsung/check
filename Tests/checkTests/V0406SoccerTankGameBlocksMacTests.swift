@@ -65,6 +65,9 @@ private func stLobby(oldInvite: Bool = false) throws -> BumpSoccerDuelLobbyRespo
 @MainActor
 private func stDuel(blocks: GameBlocks, oldInvite: Bool = false, refused: Bool = false) throws -> BumpSoccerDuelStore {
     let store = BumpSoccerDuelStore()
+    // 시계를 견본의 server_now_ms 에 박는다 — 받은 신청 줄의 남은 초가 실제 시계를 따라 흐르면, 같아야 할 두 그림
+    // (거절된 신청 이 앱 판 · 옛 판)을 그리는 사이에 초가 넘어가 다른 그림이 된다(12-12 전체 시험에서 한 번 빨강).
+    store.clock = { Date(timeIntervalSince1970: 1_800_000_000) }
     store.doorOpen = true
     store.lobby = try stLobby(oldInvite: oldInvite)
     store.gameBlockHook = GameBlockHook(blocks: { blocks })

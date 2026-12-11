@@ -869,7 +869,8 @@ struct GroupGameBlocksSummaryCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(GameBlockText.settingsTitle).font(.subheadline).foregroundStyle(MobileTheme.label2)
                         .accessibilityAddTraits(.isHeader)
-                    Text(GameBlockText.settingsSummary(keys)).font(.body).foregroundStyle(MobileTheme.label)
+                    // 〔12-11 내림〕 내린 게임은 이름을 말하지 않는다(`GamesTakedown`).
+                    Text(GameBlockText.settingsSummary(GamesTakedown.namedBlockKeys(keys))).font(.body).foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(GameBlockText.settingsMemberNote).font(.footnote).foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -908,9 +909,11 @@ struct GroupGameBlocksEditor: View {
                 checkRow(GameBlockText.settingsAll, detail: GameBlockText.settingsAllDetail, checked: allOn, enabled: !saving, isLast: false) { on in
                     draft = on ? [GameBlockKey.all] : []
                 }
-                ForEach(Array(GameBlockKey.ordered.enumerated()), id: \.offset) { index, item in
+                // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다 — 이미 막아 둔 값은 `current` 에 남아 저장해도 지우지 않는다.
+                let rows = GamesTakedown.shownBlockKeys
+                ForEach(Array(rows.enumerated()), id: \.offset) { index, item in
                     checkRow(item.name, detail: nil, checked: allOn || current.contains(item.key), enabled: !saving && !allOn,
-                             isLast: index == GameBlockKey.ordered.count - 1) { on in
+                             isLast: index == rows.count - 1) { on in
                         draft = GameBlockKey.normalized(on ? current + [item.key] : current.filter { $0 != item.key })
                     }
                 }

@@ -34,9 +34,9 @@ struct GamesTab: View {
                     // 언덕 드라이브 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
                     await store.hillDuel.refreshDoor(force: true)
                     if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
-                    // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다.
-                    await store.yut.refreshAll()
-                    await store.tug.refreshLobby()
+                    // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다. 〔12-11 내림〕 내린 게임은 묻지 않는다(`GamesTakedown`).
+                    if !GamesTakedown.hides(GameBlockKey.yut) { await store.yut.refreshAll() }
+                    if !GamesTakedown.hides(GameBlockKey.tug) { await store.tug.refreshLobby() }
                     // 박치기 축구 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
                     await store.bumpSoccer.refreshDoor(force: true)
                     if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }

@@ -49,7 +49,7 @@ package struct MobileSignedOutInvite: Equatable, Sendable {
         case .ok:
             let photoURL = projectURL.flatMap { GroupPhoto.url(path: response.team?.photoPath, projectURL: $0) }
             return MobileSignedOutInvite(code: code, groupName: response.team?.name, photoURL: photoURL,
-                                         gameBlocksLine: GameBlockText.preJoinLine(response.team?.gameBlocks?.keys))
+                                         gameBlocksLine: GamesTakedown.preJoinLine(response.team?.gameBlocks?.keys))
         case .notFound: return MobileSignedOutInvite(code: code, problem: GroupsText.previewNotFound)
         case .expired: return MobileSignedOutInvite(code: code, problem: GroupsText.joinExpired)
         case .usedUp: return MobileSignedOutInvite(code: code, problem: GroupsText.joinUsedUp)

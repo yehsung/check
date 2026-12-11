@@ -41,7 +41,9 @@ struct V1025DesignGamesHubTests {
         defer { h.tearDown() }
         let games = h.model.games
         let tiles = games.hubTiles
-        let expected = GamesHubCatalog.entries.map(\.id).filter { $0 != "hill.duel" || games.showsHillDuelCard }
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기)은 칸이 서지 않는다.
+        let expected = GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.map(\.id)
+            .filter { $0 != "hill.duel" || games.showsHillDuelCard }
         #expect(tiles.map(\.id) == expected)
         #expect(Self.destinations.count == GamesHubCatalog.entries.count, "목록에 칸이 늘었다 — 입구 표를 같이 늘려라")
         for tile in tiles {

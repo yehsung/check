@@ -49,6 +49,8 @@ struct GamesHubScreen: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottom) { GamesHubToastHost(state: toast) }
+        // 〔B9〕 칸 그림 서버 받기 — 실행에 한 번(데모 · 시험은 안 함). 없으면 앱 안 그림 그대로.
+        .task { GamesHubRemoteArt.shared.refreshIfNeeded(projectURL: store.context.service.projectURL, isDemo: store.context.isDemo) }
         #if DEBUG
         .task {
             // 데모 스크린샷 전용(`-AingCheckDemoHubBand chess`): 게임 고르기 위에서 체스 데모 판(내 차례)을 들어 띠(B8)를 그린다. 출시 빌드엔 없다.
@@ -105,6 +107,7 @@ struct GamesHubGroupScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .opaqueNavigationEdge()
         .overlay(alignment: .bottom) { GamesHubToastHost(state: toast) }
+        .task { GamesHubRemoteArt.shared.refreshIfNeeded(projectURL: store.context.service.projectURL, isDemo: store.context.isDemo) }
     }
 }
 
@@ -311,28 +314,41 @@ private struct GamesHubTilePressStyle: ButtonStyle {
     }
 }
 
-/// 칸 그림: `hub-<artKey>.webp`(앱 안 예비). 없으면 `backdrop` 단색. 1:1 판은 좌우 뒤집기. 테 1 `stroke` + 위 빛(`aingEdge`).
+/// 칸 그림(〔B9〕 차례): 받은 그림(`GamesHubRemoteArt` — 서버 `game-art/hub/`) → 앱 안 `hub-<artKey>.webp` → `backdrop` 단색.
+/// 받은 그림은 앱 안 그림 위로 150ms 겹쳐 바뀐다(동작 줄이기면 바로). 1:1 판은 좌우 뒤집기. 테 1 `stroke` + 위 빛(`aingEdge`).
 struct GamesHubTileArt: View {
     let entry: GamesHubEntry
     let side: CGFloat
     let radius: CGFloat
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let remote = GamesHubRemoteArt.shared.image(entry.artKey)
         ZStack {
             Rectangle().fill(GamesHubTileArt.color(entry.backdrop))
             if let image = MobileArt.hubTile(entry.artKey) {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: side, height: side)
-                    .scaleEffect(x: entry.variantBadge ? -1 : 1, y: 1)
+                art(Image(uiImage: image))
+            }
+            if let remote {
+                art(Image(decorative: remote, scale: 1))
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .linear(duration: 0.15), value: remote != nil)
         .frame(width: side, height: side)
         .clipShape(shape)
         .aingEdge(shape)
         .accessibilityHidden(true)
+    }
+
+    private func art(_ image: Image) -> some View {
+        image
+            .resizable()
+            .scaledToFill()
+            .frame(width: side, height: side)
+            .scaleEffect(x: entry.variantBadge ? -1 : 1, y: 1)
     }
 
     static func color(_ rgb: UInt32) -> Color {

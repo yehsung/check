@@ -1800,7 +1800,7 @@ struct TetrisDuelInviteBanner: View {
                 Button(action: onAccept) {
                     Text(TetrisDuelText.accept)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.onAccent)
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))

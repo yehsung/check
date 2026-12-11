@@ -532,10 +532,6 @@ struct MahjongOverlayHost: View {
 
 // MARK: - 작은 공용 부품
 
-/// 채운 바탕 위 글 색 — 강조색(라벤더)으로 채우면 짙은 잉크 `onAccent`, 그 밖의 뜻 색(친 주황 · 위험 빨강 · 근무 초록)은 흰 글 그대로
-/// (0.4.7 인계 §7 — 라벤더 위 흰 글은 안 읽힌다).
-func mahjongFilledInk(on tint: Color) -> Color { tint == CheckTheme.accent ? CheckTheme.onAccent : Color.white }
-
 /// 칩(작은 캡슐 글자).
 struct MahjongChip: View {
     let text: String
@@ -545,7 +541,7 @@ struct MahjongChip: View {
     var body: some View {
         Text(text)
             .font(.caption2.weight(.bold))
-            .foregroundStyle(filled ? mahjongFilledInk(on: tint) : tint)
+            .foregroundStyle(filled ? Color.white : tint)
             .lineLimit(1)
             .padding(.horizontal, 7)
             .frame(height: 18)
@@ -574,7 +570,7 @@ struct MahjongCapsuleButton: View {
                 if !title.isEmpty { Text(title) }
             }
                 .font(.callout.weight(.bold))
-                .foregroundStyle(filled ? mahjongFilledInk(on: tint) : tint)
+                .foregroundStyle(filled ? Color.white : tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
@@ -602,7 +598,7 @@ struct MahjongChoiceRow<Value: Hashable>: View {
                 Button { onSelect(option.value) } label: {
                     Text(option.title)
                         .font(.callout.weight(on ? .bold : .regular))
-                        .foregroundStyle(on ? CheckTheme.onAccent : CheckTheme.primaryText)
+                        .foregroundStyle(on ? Color.white : CheckTheme.primaryText)
                         .frame(maxWidth: .infinity)
                         .frame(height: 30)
                         .background(RoundedRectangle(cornerRadius: 8).fill(on ? CheckTheme.accent : CheckTheme.fieldFill))

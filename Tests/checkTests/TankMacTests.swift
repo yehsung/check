@@ -449,9 +449,9 @@ struct TankMacInputTests {
         #expect(panel.contains("MiniGameKeyLatch.apply(stroke, to: &next, isFrozen: pauseState.isFrozen) guard next != input else { return } input = next"))
         #expect(panel.contains("if store.miniGameKind == .tank { tankGameArea(visibleRows: layout.visibleRows) } else {"))
         #expect(panel.contains("onCheckpoint: { store.noteTankCheckpoint($0) }"))
-        // 〔GGL〕 그룹 막기는 세션 한 값 하나(임시 자리 `miniGameBlockReason` · `lockedKinds` 걷음 — 맥 0.4.6).
-        #expect(panel.contains("blockReason: store.miniGameSoloLockReason(.tank)"))
-        #expect(panel.contains("soloLockReason: { store.miniGameSoloLockReason($0) }"))
+        // 〔GGL v2 · 12-11〕 탱크는 혼자뿐이라 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — 시작 카드 막힘 까닭은 늘 없음.
+        #expect(panel.contains("blockReason: nil,"))
+        #expect(!panel.contains("miniGameSoloLockReason") && !panel.contains("soloLockReason"), "탱크에 v1 그룹 잠금이 남았다")
         #expect(!panel.contains("miniGameBlockReason") && !panel.contains("lockedKinds"), "임시 자리 잠금이 남았다")
         // 순위 덮개를 열면 도는 판을 먼저 멈춘다(3-2-1 중이어도 — 12-07 검토, 판정은 `TankRankSheetGate`).
         #expect(panel.contains("private func openTankRanks() { if let next = TankRankSheetGate.pauseOnOpen(isPlaying: isPlaying, pause: pauseState) { applyPause(next) } showsTankRanks = true }"))
@@ -557,14 +557,16 @@ struct TankMacHUDTests {
 
 // MARK: - ⑥ 스토어(이어하기 자리 · 그룹 잠금)
 
-/// 〔GGL〕 세션 막힘 한 값을 세운다(스위치 `features.team_game_blocks` + `team_mine.blocked_games` — 앱이 읽는 그 길).
+/// 〔GGL v2〕 내 그룹이 게임을 막은 상태를 세운다(스위치 `features.team_game_blocks` + `team_mine.teams[].game_blocks` — 앱이 읽는 그 길).
 @MainActor
-func tkBlock(_ store: WorkTimerStore, _ rows: [GroupBlockedGame], switchOn: Bool = true) {
+func tkBlock(_ store: WorkTimerStore, _ keys: [String], switchOn: Bool = true) {
     if store.session == nil {
         store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "00000000-0000-0000-0000-000000000002")
     }
     store.appBootstrap = AppBootstrap(status: .ok, contract: 1, mode: .group, gate: .off, features: .init(teamGameBlocks: switchOn))
-    store.groupState.list = GroupList(status: .ok, mode: .group, teams: [], requestsOut: [], blockedGames: rows)
+    var team = GroupSummary(teamId: "t-soma", name: "소마", role: .owner)
+    team.gameBlocks = GameBlockList(keys)
+    store.groupState.list = GroupList(status: .ok, mode: .group, teams: [team], requestsOut: [])
 }
 
 @MainActor
@@ -632,21 +634,16 @@ struct TankMacStoreTests {
         #expect(again.tankCheckpoint == 16)
     }
 
-    @Test("그룹 잠금(GGL 세션 한 값): 켜짐 + blocked_games 에 'tank' 면 까닭 한 줄 · 없거나 다른 키 · 꺼짐이면 없음 · 로그아웃이 지운다")
-    func groupLock() {
+    @Test("그룹 막기(GGL v2): 그룹이 모든 게임을 막아도 탱크(혼자뿐)는 판 표를 묻는다 · 'tank' 는 고를 수 없는 키")
+    func groupDoesNotLockTank() {
         let store = tkStore(host: "tank-lock.test")
-        #expect(store.miniGameSoloLockReason(.tank) == nil)
-        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamNames: ["소마"])])
-        #expect(store.miniGameSoloLockReason(.tank) == nil, "다른 게임 키로 탱크가 잠겼다")
-        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamIds: ["t1", "t2"], teamNames: ["소마", nil])])
-        #expect(store.miniGameSoloLockReason(.tank) == "소마 그룹 외 1곳이 막아 둔 게임이에요")
-        #expect(store.miniGameSoloLockReason(.flappy) == nil, "막지 않은 게임이 잠겼다")
-        #expect(GameBlockKey.tank == "tank" && WorkTimerStore.soloGameBlockKey(.tank) == GameBlockKey.tank)
-        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])], switchOn: false)
-        #expect(store.miniGameSoloLockReason(.tank) == nil, "스위치가 꺼졌는데 탱크가 잠겼다")
-        tkBlock(store, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])])
-        store.signOut(notifyServer: false)
-        #expect(store.miniGameSoloLockReason(.tank) == nil && !store.gameBlocks.any, "로그아웃 뒤에도 전 계정 그룹의 잠금이 남았다")
+        tkBlock(store, [GameBlockKey.all])
+        #expect(store.gameBlocks.any, "전제: 막힘 값이 섰다")
+        store.requestMiniGameRoundToken(kind: .tank)
+        #expect(store.miniGameRoundTokenInFlightKind == .tank, "그룹이 막았다고 탱크 판 표를 묻지 않았다")
+        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil, "탱크가 설정 칸에 남았다")
+        tkBlock(store, [MiniGameKind.tank.rawValue])
+        #expect(!store.gameBlocks.any, "고를 수 없는 키 하나로 막힘 값이 섰다")
     }
 
     @Test("점수 제출(대본 서버): 판 시작이 minigame_start_round(tank) · 끝난 판이 그 토큰으로 minigame_submit_score(tank, 점수) · 상한 넘으면 안 올림")
@@ -924,10 +921,11 @@ struct TankMacRenderTests {
         _ = try Self.render("06-result") { Self.window(resultStore, scheme: $0, screen: result) }
         // 7 일시정지(놀이 중 판 위 정지 카드).
         _ = try Self.render("07-paused") { Self.window(Self.store("pause"), scheme: $0, pause: .paused, screen: play) }
-        // 8 그룹 잠금(사이드바 자물쇠 · 시작 카드 막힘).
+        // 8 그룹이 모두 막아도(GGL v2) 탱크 로비는 그대로다 — 시작 카드 막힘 없음.
         let lockStore = Self.store("lock")
-        tkBlock(lockStore, [GroupBlockedGame(key: GameBlockKey.tank, teamNames: ["소마"])])
-        let locked = try Self.render("08-group-lock") { Self.window(lockStore, scheme: $0) }
+        lockStore.noteTankCheckpoint(6)   // 기준선(01 로비)과 같은 자리 — 다른 것은 그룹 막힘 하나뿐
+        tkBlock(lockStore, [GameBlockKey.all])
+        let locked = try Self.render("08-group-all-blocked") { Self.window(lockStore, scheme: $0) }
         // 9 순위 덮개(상태 칸 [순위 보기 ›]).
         _ = try Self.render("09-rank-sheet") { Self.window(Self.store("ranks"), scheme: $0, pause: .paused, screen: play, ranks: true) }
         // 10 끈끈이 바닥 · 동료 맞음(12-08 그림 — 끈끈이 바닥 · 맞음 효과 · 막대 벽이 한 화면에).
@@ -963,12 +961,12 @@ struct TankMacRenderTests {
         let block = Self.cellCenter(col: 1, row: 2)
         #expect(!Self.near(Self.pixel(playing.dark, board: block), 0x262B38), "어두운 모드에서 블록 자리가 바닥이다")
         #expect(!Self.near(Self.pixel(playing.light, board: block), 0xECE8F6, tolerance: 20), "밝은 모드에서 블록 자리가 바닥이다")
-        // 잠금: 시작 카드 단추 자리가 잠기지 않은 로비와 다르다(기준선 — 같은 로비 · 같은 모드).
+        // 〔GGL v2〕 그룹이 모두 막아도 시작 카드 단추 자리가 막힘 없는 로비와 같다(v1 은 여기를 흐려 잠갔다 — 차이 > 60).
         let button = TankCardLayout.buttonRects(checkpoint: 6)[1].rect
         let at = CGPoint(x: button.midX, y: button.midY)
         let open = Self.pixel(lobby.dark, board: at)
         let shut = Self.pixel(locked.dark, board: at)
-        #expect(abs(open.r - shut.r) + abs(open.g - shut.g) + abs(open.b - shut.b) > 60, "잠긴 시작 카드가 열린 카드와 같다: \(open) \(shut)")
+        #expect(abs(open.r - shut.r) + abs(open.g - shut.g) + abs(open.b - shut.b) < 30, "그룹 막힘으로 탱크 시작 카드가 잠겼다: \(open) \(shut)")
     }
 }
 

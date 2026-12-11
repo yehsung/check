@@ -60,15 +60,15 @@ private func yrrStore(userID: String = "267a3495-643c-40cc-b1a7-14967166eae1") -
 @MainActor
 private func yrrBitmap(_ store: YutStore, now: Date = yrrNow, frozen: GamesYutDemoFreeze? = nil,
                        scheme: ColorScheme = .dark) throws -> NSBitmapImageRep {
-    guard let bitmap = CheckRenderSettle.bitmap(YutPanel(store: store, fixedNow: now, frozen: frozen).fixedSize()
+    guard let bitmap = CheckRenderSettle.bitmap(YutPanel(store: store, fixedNow: now, frozen: frozen, clipsForRender: true).fixedSize()
                                                     .environment(\.colorScheme, scheme), scale: 2) else { throw YRRError() }
     return bitmap
 }
 
 /// 원목 빛(말판 바탕 — 1.0.26 새 디자인) 픽셀 수 — 말판이 그려졌는가.
-private func yrrPaperPixels(_ bitmap: NSBitmapImageRep) -> Int {
+private func yrrPaperPixels(_ bitmap: NSBitmapImageRep, fromY: Int = 0) -> Int {
     var n = 0
-    for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+    for y in stride(from: fromY, to: bitmap.pixelsHigh, by: 4) {
         for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
             guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
             let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
@@ -112,8 +112,11 @@ struct V03xxYutPanelRenderTests {
         lobbyStore.ranking = try yrrDecode(YutRankingResponse.self, "ranking")
         let lobby = try yrrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
-        #expect(lobby.pixelsWide == 2080 && lobby.pixelsHigh == 1360)
-        #expect(yrrPaperPixels(lobby) < 200, "로비에 말판이 그려졌다")
+        // 0.4.7 대기창(#d_OXH1glyynva3): 로비는 공용 820×600 — 판 화면만 판 크기(1040×680). 그림 띠(윷가락 · 멍석 그림) 아래부터 말판 빛을 센다.
+        #expect(lobby.pixelsWide == Int(DuelLobbyLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(DuelLobbyLayout.contentSize.height * 2))
+        let belowBand = Int((DuelLobbyLayout.headerHeight + DuelLobbyLayout.sectionTop + DuelLobbyLayout.bandHeight + 10) * 2)
+        // 말판이 서면 5,000 을 넘는다(③ 연습판 단언) — 띠 아래 얼굴 머리글자 원(주황)이 수백 점을 낸다.
+        #expect(yrrPaperPixels(lobby, fromY: belowBand) < 1_000, "로비에 말판이 그려졌다")
 
         // ② 방(방장 — 부를 사람 목록).
         let roomStore = yrrStore()

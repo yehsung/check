@@ -154,7 +154,7 @@ struct GroupInvitePreview: Equatable {
     var isMember: Bool? = nil
     /// 그룹 사진 주소(`team.photo_path` — 비공개 그룹 포함, 결재 #d_WJ3xvgGlgEdG). legacy · 꼴 틀림이면 nil(첫 글자 네모).
     var photoURL: URL? = nil
-    /// 〔GGL §3-2〕 들기 전 한 줄("오목·체스 게임을 막아 둔 그룹이에요") — 켜짐이면 서버가 `team.game_blocks` 를 싣는다(로그인 전 포함).
+    /// 〔GGL §3-2〕 들기 전 한 줄("오목·체스는 이 그룹 사람끼리 할 수 없어요") — 켜짐이면 서버가 `team.game_blocks` 를 싣는다(로그인 전 포함).
     /// 막은 게임이 없거나 모르는 키뿐이면 nil(줄 없음). 이미 든 그룹이면 그리지 않는다.
     var gameBlocksLine: String? = nil
 

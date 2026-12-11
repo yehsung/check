@@ -101,7 +101,8 @@ import Testing
         let source = try String(contentsOf: repoRoot.appendingPathComponent("Sources/CheckCore/CheckTheme.swift"), encoding: .utf8)
         let pairs: [(String, MobileThemePalette.RGB)] = [
             ("working", MobileThemePalette.working.dark), ("offWork", MobileThemePalette.offWork.dark),
-            ("pending", MobileThemePalette.pending.dark), ("accent", MobileThemePalette.accent.dark),
+            ("pending", MobileThemePalette.pending.dark),
+            // accent 는 뺐다 — 맥 0.4.7 이 라벤더로 먼저 바뀌었다(#d_OXH1glyynva3). 폰은 ios-1025 에서 라벤더로 바꾸며 같은 줄을 뺐다.
             ("danger", MobileThemePalette.danger.dark), ("aiToken", MobileThemePalette.aiToken.dark),
         ]
         for (name, rgb) in pairs {

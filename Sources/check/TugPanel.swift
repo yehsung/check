@@ -64,19 +64,31 @@ struct TugPanel: View {
     var clipsListInsteadOfScroll = false
 
     var body: some View {
+        Group {
+            if store.match == nil {
+                // 〔0.4.7 대기창 한 모양 #d_OXH1glyynva3〕 로비 = 공용 대기창(820×600 · 머리 52 · 두 칸). 판 화면은 확인받은 그대로 판 크기.
+                TugLobbyView(store: store, clipsListInsteadOfScroll: clipsListInsteadOfScroll)
+                    .duelWindowStage(.lobby, isActive: isLiveWindow)
+            } else {
+                board
+                    .duelWindowStage(.board(TugWindowLayout.contentSize), isActive: isLiveWindow)
+            }
+        }
+        .onAppear {
+            if let url = store.host?.service.projectURL { GamesYutTugArt.shared.refreshIfNeeded(projectURL: url, isDemo: false) }
+        }
+    }
+
+    /// 앱 창인가(렌더 시험이 아닌가) — 렌더 시험은 창 단계를 읽는 AppKit 뷰를 못 그린다(공용 틀 주석).
+    private var isLiveWindow: Bool { fixedSnapshot == nil && !clipsListInsteadOfScroll }
+
+    /// 판 화면(대국 · 결과) — 지금 그대로(머리 · 판 크기 760×560).
+    private var board: some View {
         ZStack {
             TugPalette.window.ignoresSafeArea()
             VStack(alignment: .leading, spacing: 14) {
-                if store.match == nil {
-                    // 〔새 로비 12-11〕 머리 = 이름 + 책(규칙 — 옛 '하는 법' 카드가 여기로). 판 화면 머리는 확인받은 그대로.
-                    YutTugLobbyHeader(title: TugNoticeText.title, rulesTitle: YutTugLobbyText.tugRulesTitle,
-                                      rules: YutTugLobbyText.tugRules(pull: YutTugLobbyText.tugPullMac), notice: store.notice)
-                } else {
-                    header
-                }
-                if store.match == nil {
-                    TugLobbyView(store: store, clipsListInsteadOfScroll: clipsListInsteadOfScroll)
-                } else if let fixedSnapshot {
+                header
+                if let fixedSnapshot {
                     TugMatchView(store: store, shot: fixedSnapshot)
                 } else {
                     TimelineView(.animation) { _ in
@@ -88,9 +100,6 @@ struct TugPanel: View {
         }
         .frame(width: TugWindowLayout.contentSize.width, height: TugWindowLayout.contentSize.height)
         .foregroundStyle(TugPalette.label)
-        .onAppear {
-            if let url = store.host?.service.projectURL { GamesYutTugArt.shared.refreshIfNeeded(projectURL: url, isDemo: false) }
-        }
     }
 
     private var header: some View {
@@ -111,169 +120,188 @@ struct TugPanel: View {
 
 // MARK: - 로비
 
-/// 〔새 로비 12-11 · 대표 결재 #d_SsvLtxgNl7Wz〕 폰과 같은 부품 · 같은 순서를 두 열로: 왼쪽 = 그림 띠(전적 · 내 루비) · 받은 신청 · 보낸 신청 · 연습(난이도 셋)
-/// / 오른쪽 = 상대 고르기 · 줄다리기 순위. 판돈은 [신청]을 누른 뒤 고른다(옛 로비의 판돈 줄은 없앴다 — 폰과 같은 흐름).
+/// 〔새 로비 · 대표 #d_SsvLtxgNl7Wz 시안 → 0.4.7 대기창 공용 부품 #d_OXH1glyynva3〕 폰과 같은 순서를 두 칸으로:
+/// 왼쪽 = 그림 띠(전적 · 내 루비) · 받은 신청 · 보낸 신청 · 연습(난이도 셋) / 오른쪽 = 상대 고르기 · 줄다리기 순위.
+/// 판돈은 [신청] 뒤 시트에서 고른다 · 규칙은 머리 책 → 시트 · 안내는 아래 알림. 글은 코어 `YutTugLobbyText`(폰과 같은 표).
 struct TugLobbyView: View {
     @Bindable var store: TugStore
+    /// 렌더 시험 — 넘기는 칸 대신 자르는 칸 · 신호등 그림(앱은 false).
     var clipsListInsteadOfScroll = false
-    @State private var stakeTarget: TugUserRow?
+    @State private var sheet: Sheet?
+    @State private var stakeSelection: Int?
+
+    enum Sheet: Equatable {
+        case rules
+        case stake(TugUserRow)
+    }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            YutTugColumn(clips: clipsListInsteadOfScroll) {
-                YutTugLobbyBand(art: .hubTug, backdrop: 0x224D49, record: record, ruby: store.lobby?.me?.rubyBalance)
-                if store.updateRequired {
-                    Text(TugNoticeText.updateRequired).font(.system(size: 12.5, weight: .medium)).foregroundStyle(TugPalette.highlight)
-                }
-                let invites = store.visibleInvites
-                if !invites.isEmpty {
-                    YutTugSectionHead(TugNoticeText.incomingHeading, note: nil).padding(.top, 4)
-                    YutTugCard {
-                        ForEach(Array(invites.enumerated()), id: \.element.id) { index, row in
-                            let name = TugNoticeText.displayName(row.from?.displayName)
-                            YutTugPersonRow(name: name, userID: row.from?.id, avatarURL: photo(row.from?.id), character: row.from?.character,
-                                            line: stakeLine(row.stake, tail: row.stake > 0 ? YutTugLobbyText.tugWinLine(stake: row.stake) : nil,
-                                                            expiresAtMs: row.expiresAtMs), stake: row.stake) {
-                                HStack(spacing: 6) {
-                                    YutTugPill(title: TugNoticeText.decline, kind: .gray, enabled: !store.isWorking) {
-                                        Task { await store.respond(matchID: row.matchId, accept: false) }
-                                    }
-                                    YutTugPill(title: TugNoticeText.accept, kind: .primary, enabled: !store.isWorking && !store.updateRequired) {
-                                        Task { await store.respond(matchID: row.matchId, accept: true) }
-                                    }
-                                }
-                            }
-                            if index < invites.count - 1 { YutTugRowDivider() }
-                        }
-                    }
-                }
-                if let out = store.outgoing {
-                    YutTugSectionHead(TugNoticeText.outgoingHeading, note: nil).padding(.top, 4)
-                    YutTugCard {
-                        YutTugPersonRow(name: TugNoticeText.displayName(out.to?.displayName), userID: out.to?.id, avatarURL: photo(out.to?.id),
-                                        character: out.to?.character,
-                                        line: stakeLine(out.stake, tail: YutTugLobbyText.tugWaitingAnswer, expiresAtMs: out.expiresAtMs), stake: out.stake) {
-                            YutTugPill(title: TugNoticeText.cancel, kind: .gray, enabled: !store.isWorking) { Task { await store.cancelChallenge() } }
-                        }
-                    }
-                }
-                YutTugSectionHead(YutTugLobbyText.practiceHeading, note: nil).padding(.top, 4)
-                YutTugCard { practice }
-            }
-            .frame(width: 350)
-
-            YutTugColumn(clips: clipsListInsteadOfScroll) {
-                let people = store.visibleUsers
-                YutTugSectionHead(YutTugLobbyText.tugPeopleHeading, note: people.isEmpty ? nil : YutTugLobbyText.peopleCount(people.count))
-                YutTugCard {
-                    if people.isEmpty {
-                        Text(store.lobby == nil ? "상대 목록을 불러오고 있어요" : TugNoticeText.noPeople)
-                            .font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2).padding(14)
-                    }
-                    ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                        let enabled = person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired
-                            // 〔GGL〕 내 그룹이 줄다리기를 막았으면 모든 [신청]을 끈다(못 하는 상대는 `canBeChallenged` 가 뺀다).
-                            && store.gameBlockHook?.localBlock(GameBlockKey.tug) == nil
-                        YutTugPersonRow(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)),
-                                        character: person.character, line: YutTugLobbyText.tugUserStatus(person),
-                                        working: person.isWorking == true && person.canBeChallenged,
-                                        // 〔GGL〕 못 하는 사람 줄은 흐리게 0.55(맨 뒤는 스토어 `visibleUsers`).
-                                        dimmed: person.gameBlocked == true) {
-                            YutTugPill(title: TugNoticeText.challenge, kind: .tinted, enabled: enabled) { stakeTarget = person }
-                                .popover(isPresented: Binding(get: { stakeTarget?.id == person.id }, set: { if !$0 { stakeTarget = nil } }),
-                                         arrowEdge: .leading) { TugStakePopover(store: store, target: person) { stakeTarget = nil } }
-                        }
-                        if index < people.count - 1 { YutTugRowDivider() }
-                    }
-                }
-                YutTugSectionHead(YutTugLobbyText.tugRankingHeading, note: YutTugLobbyText.tugRankingRule).padding(.top, 4)
-                YutTugCard {
-                    if let rows = store.ranking?.rows, !rows.isEmpty {
-                        let shown = Array(rows.prefix(10))
-                        ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
-                            YutTugRankRow(rank: row.rank, name: row.name, userID: row.id, avatarURL: row.avatarUrl.flatMap(URL.init(string:)),
-                                          character: row.character, isMe: row.id.lowercased() == store.myUserID,
-                                          detail: TugNoticeText.record(wins: row.wins, losses: row.losses, draws: row.draws),
-                                          value: row.points > 0 ? "+\(row.points)" : (row.points < 0 ? "−\(-row.points)" : "0"))
-                            if index < shown.count - 1 { YutTugRowDivider(inset: 14 + 22 + 12 + 36 + 12) }
-                        }
-                    } else {
-                        Text(store.ranking == nil ? YutTugLobbyText.rankLoading : YutTugLobbyText.rankEmpty)
-                            .font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2).padding(14)
-                    }
-                }
-            }
+        DuelLobbyFrame(title: TugNoticeText.title, onRules: { sheet = .rules }, notice: .info(store.notice), sheet: sheetView,
+                       onDismissSheet: { sheet = nil }, scrolls: !clipsListInsteadOfScroll, drawsWindowDots: clipsListInsteadOfScroll) {
+            left
+        } right: {
+            right
         }
         .task { await store.loadRanking() }
     }
 
-    /// 신청 줄 얼굴 사진 — 신청 행에는 사진 주소가 없어 로비 사람 목록에서 찾는다(없으면 캐릭터 · 첫 글자).
-    private func photo(_ userID: String?) -> URL? {
-        guard let userID = userID?.lowercased() else { return nil }
-        return store.lobby?.users?.first { $0.id.lowercased() == userID }?.avatarUrl.flatMap(URL.init(string:))
+    // MARK: 왼쪽 — 나
+
+    @ViewBuilder
+    private var left: some View {
+        DuelLobbyHeroBand(art: .tug, record: record, trailing: .ruby(store.lobby?.me?.rubyBalance))
+        let invites = store.visibleInvites
+        if !invites.isEmpty {
+            DuelLobbySectionHeader(title: DuelLobbyText.received, trailing: invites.count > 1 ? .caption(DuelLobbyText.count(items: invites.count)) : .none)
+            DuelLobbyCard {
+                ForEach(Array(invites.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    DuelLobbyRow(title: TugNoticeText.displayName(row.from?.displayName),
+                                 line: stakeLine(row.stake, tail: row.stake > 0 ? YutTugLobbyText.tugWinLine(stake: row.stake) : nil,
+                                                 expiresAtMs: row.expiresAtMs),
+                                 face: { face(row.from) }) {
+                        HStack(spacing: 6) {
+                            DuelLobbyButton(title: TugNoticeText.decline, kind: .secondary, isEnabled: !store.isWorking) {
+                                Task { await store.respond(matchID: row.matchId, accept: false) }
+                            }
+                            DuelLobbyButton(title: TugNoticeText.accept, kind: .primary, isEnabled: !store.isWorking && !store.updateRequired) {
+                                Task { await store.respond(matchID: row.matchId, accept: true) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let out = store.outgoing {
+            DuelLobbySectionHeader(title: DuelLobbyText.sent)
+            DuelLobbyCard {
+                DuelLobbyRow(title: TugNoticeText.displayName(out.to?.displayName),
+                             line: stakeLine(out.stake, tail: YutTugLobbyText.tugWaitingAnswer, expiresAtMs: out.expiresAtMs),
+                             face: { face(out.to) }) {
+                    DuelLobbyButton(title: TugNoticeText.cancel, kind: .secondary, isEnabled: !store.isWorking) {
+                        Task { await store.cancelChallenge() }
+                    }
+                }
+            }
+        }
+        DuelLobbySectionHeader(title: DuelLobbyText.practice)
+        DuelLobbyPracticeCard(
+            title: YutTugLobbyText.tugPracticeTitle, line: YutTugLobbyText.tugPracticeLine,
+            levels: TugBotLevel.allCases.map { DuelLobbyChoice(title: TugNoticeText.levelName($0), detail: YutTugLobbyText.tugLevelHint($0)) },
+            level: Binding(get: { TugBotLevel.allCases.firstIndex(of: store.practiceLevel) ?? 1 },
+                           set: { store.practiceLevel = TugBotLevel.allCases[$0] }),
+            face: { YutTugRobotFace() },
+            onStart: { store.startPractice() }
+        )
     }
+
+    // MARK: 오른쪽 — 상대
+
+    @ViewBuilder
+    private var right: some View {
+        let people = store.visibleUsers
+        DuelLobbySectionHeader(title: YutTugLobbyText.tugPeopleHeading,
+                               trailing: people.isEmpty ? .none : .caption(DuelLobbyText.count(people: people.count)), isFirst: true)
+        DuelLobbyCard {
+            if people.isEmpty {
+                DuelLobbyEmptyRow(text: store.lobby == nil ? "상대 목록을 불러오고 있어요" : TugNoticeText.noPeople, isLoading: store.lobby == nil)
+            }
+            ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                if index > 0 { DuelLobbyRowDivider() }
+                let blocked = person.gameBlocked == true
+                let working = person.isWorking == true && person.canBeChallenged
+                let status = YutTugLobbyText.tugUserStatus(person)
+                // 〔GGL v2〕 같은 그룹이라 함께 못 하는 상대는 `canBeChallenged` 가 뺀다 · 줄은 흐리게(맨 뒤는 스토어 `visibleUsers`).
+                DuelLobbyRow(title: person.name, line: blocked ? .muted(status) : (working ? .working(status) : .plain(status)),
+                             dimmed: person.gameBlocked == true,
+                             face: { DuelLobbyFace(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)),
+                                                   characterHint: person.character, isWorking: working) }) {
+                    DuelLobbyButton(title: TugNoticeText.challenge, kind: .tint,
+                                    isEnabled: person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired) {
+                        stakeSelection = store.stakes.contains(store.selectedStake) ? store.selectedStake : nil
+                        sheet = .stake(person)
+                    }
+                }
+            }
+        }
+        if people.contains(where: { $0.gameBlocked == true }) {
+            DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+        }
+        DuelLobbySectionHeader(title: YutTugLobbyText.tugRankingHeading, trailing: .caption(YutTugLobbyText.tugRankingRule))
+        DuelLobbyCard {
+            if let rows = store.ranking?.rows, !rows.isEmpty {
+                let shown = Array(rows.prefix(10))
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    DuelLobbyRankRow(rank: row.rank, name: row.name, isMe: row.id.lowercased() == store.myUserID,
+                                     line: TugNoticeText.record(wins: row.wins, losses: row.losses, draws: row.draws),
+                                     value: row.points > 0 ? "+\(row.points)" : (row.points < 0 ? "−\(-row.points)" : "0"),
+                                     face: { DuelLobbyFace(name: row.name, userID: row.id, avatarURL: row.avatarUrl.flatMap(URL.init(string:)),
+                                                           characterHint: row.character) })
+                }
+            } else {
+                DuelLobbyEmptyRow(text: store.ranking == nil ? YutTugLobbyText.rankLoading : YutTugLobbyText.rankEmpty, isLoading: store.ranking == nil)
+            }
+        }
+    }
+
+    // MARK: 시트
+
+    private var sheetView: AnyView? {
+        switch sheet {
+        case nil:
+            return nil
+        case .rules:
+            return AnyView(DuelRulesSheet(title: YutTugLobbyText.tugRulesTitle, scrolls: !clipsListInsteadOfScroll, content: {
+                ForEach(Array(YutTugLobbyText.tugRules(pull: YutTugLobbyText.tugPullMac).enumerated()), id: \.offset) { _, line in
+                    DuelRulesParagraph(text: line)
+                }
+            }, onClose: { sheet = nil }))
+        case .stake(let person):
+            let ruby = store.lobby?.me?.rubyBalance
+            return AnyView(DuelStakeSheet(
+                title: DuelLobbyText.challengeTitle(person.name),
+                options: store.stakes.map { DuelStakeOption(stake: $0, isAffordable: $0 <= 0 || (ruby ?? Int.max) >= $0) },
+                selection: $stakeSelection,
+                help: "이기면 건 만큼 더 받고, 비기면 돌려받아요",
+                confirmTitle: { stake in
+                    guard let stake else { return "신청하기" }
+                    return stake > 0 ? "\(stake) 걸고 신청하기" : "판돈 없이 신청하기"
+                },
+                isConfirmEnabled: !store.isWorking,
+                scrolls: !clipsListInsteadOfScroll,
+                onCancel: { sheet = nil },
+                onConfirm: { stake in
+                    store.selectedStake = stake
+                    sheet = nil
+                    Task { await store.challenge(userID: person.id) }
+                }
+            ))
+        }
+    }
+
+    // MARK: 글 · 얼굴
 
     private var record: String? {
         guard let me = store.lobby?.me, let wins = me.wins else { return nil }
         return TugNoticeText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0)
     }
 
-    /// 판돈 뒤 글 '이기면 +5 · 42초'(판돈 숫자 · 루비 그림은 줄이 앞에 붙인다 — 폰과 같은 꼴) · 판돈 없으면 '판돈 없이 · …'.
+    /// 신청 줄 얼굴 — 신청 행에는 사진 주소가 없어 로비 사람 목록에서 찾는다(없으면 캐릭터 · 첫 글자).
+    private func face(_ peer: TugPeerRow?) -> DuelLobbyFace {
+        let name = TugNoticeText.displayName(peer?.displayName)
+        let photo = peer.flatMap { p in store.lobby?.users?.first { $0.id.lowercased() == p.id.lowercased() }?.avatarUrl }.flatMap(URL.init(string:))
+        return DuelLobbyFace(name: name, userID: peer?.id, avatarURL: photo, characterHint: peer?.character)
+    }
+
+    /// 판돈 줄 — 판돈 있으면 루비 그림 + '5 · 이기면 +5 · 42초'(폰 · 공용 줄 꼴), 없으면 '판돈 없이 · 42초'.
     /// 남은 초는 서버 시각 추정으로(줄이 다시 그려질 때마다).
-    private func stakeLine(_ stake: Int, tail: String?, expiresAtMs: Double?) -> String {
-        var parts = stake > 0 ? [] : [TugNoticeText.stake(stake)]
+    private func stakeLine(_ stake: Int, tail: String?, expiresAtMs: Double?) -> DuelLobbyRowLine {
+        var parts = [stake > 0 ? "\(stake)" : TugNoticeText.stake(stake)]
         if let tail { parts.append(tail) }
         if let expiresAtMs { parts.append("\(max(0, Int(((expiresAtMs - store.estimatedServerNowMs) / 1000).rounded(.up))))초") }
-        return parts.joined(separator: " · ")
-    }
-
-    private var practice: some View {
-        let lock = store.gameBlockHook?.localBlock(GameBlockKey.tug)
-        return VStack(alignment: .leading, spacing: 12) {
-            YutTugPracticeLine(title: YutTugLobbyText.tugPracticeTitle, line: YutTugLobbyText.tugPracticeLine, lock: lock)
-            YutTugLevelPicker(options: TugBotLevel.allCases, selection: $store.practiceLevel,
-                              name: { TugNoticeText.levelName($0) }, hint: { YutTugLobbyText.tugLevelHint($0) })
-            YutTugPill(title: YutTugLobbyText.tugPracticeStart, kind: .gray, enabled: lock == nil, wide: true, height: 40) { store.startPractice() }
-        }
-        .padding(14)
-    }
-}
-
-/// [신청] 뒤 판돈 고르기(폰 판돈 시트와 같은 흐름 — 서버가 준 판돈 · 그룹 모드면 '판돈 없이' 포함) → [N루비 걸고 신청하기].
-struct TugStakePopover: View {
-    @Bindable var store: TugStore
-    let target: TugUserRow
-    let onDone: () -> Void
-    @State private var selected: Int?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("\(TugNoticeText.displayName(target.displayName))님에게 신청").font(.system(size: 15, weight: .bold))
-            Text("판돈을 고르세요").font(.system(size: 12.5)).foregroundStyle(YutTugLobbyColors.label2)
-            HStack(spacing: 8) {
-                ForEach(store.stakes, id: \.self) { stake in
-                    let picked = selected == stake
-                    Button { selected = stake } label: {
-                        Text(TugNoticeText.stake(stake)).font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(picked ? YutTugLobbyColors.accent : YutTugLobbyColors.label)
-                            .frame(maxWidth: .infinity, minHeight: 40)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(picked ? YutTugLobbyColors.tint : YutTugLobbyColors.fill))
-                            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(picked ? YutTugLobbyColors.accent : .clear, lineWidth: 1.5))
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Text("이기면 건 만큼 더 받고, 비기면 돌려받아요").font(.system(size: 11.5)).foregroundStyle(YutTugLobbyColors.label2)
-            YutTugPill(title: selected.map { $0 <= 0 ? "판돈 없이 신청하기" : "\($0)루비 걸고 신청하기" } ?? "판돈을 고르세요",
-                       kind: .primary, enabled: selected != nil && !store.isWorking, wide: true, height: 38) {
-                guard let stake = selected else { return }
-                store.selectedStake = stake
-                onDone()
-                Task { await store.challenge(userID: target.id) }
-            }
-        }
-        .padding(16)
-        .frame(width: 300)
+        let text = parts.joined(separator: " · ")
+        return stake > 0 ? .ruby(stake: stake, text: text) : .plain(text)
     }
 }
 

@@ -303,8 +303,8 @@ struct V03xxMahjongWiringTests {
         #expect(MiniGameMahjongEntryButton.help == "리치 마작 4인 대국 창을 열어요")
         let panel = try mwtMac("MiniGamePanel.swift")
         #expect(panel.contains(
-            "MiniGameReversiEntryButton(hasInvite: invites.reversi, lockReason: duelLockReason(.reversi)) { onReversi() } "
-                + "MiniGameMahjongEntryButton(hasInvite: invites.mahjong, lockReason: duelLockReason(.mahjong)) { onMahjong() }"), "여섯째 문이 리버시 뒤에 없다")
+            "MiniGameReversiEntryButton(hasInvite: invites.reversi) { onReversi() } "
+                + "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }"), "여섯째 문이 리버시 뒤에 없다")
         #expect(panel.contains("onReversi: { store.openReversiFromMiniGame() }, onMahjong: { store.openMahjongFromMiniGame() }"))
         #expect(panel.contains("let onReversi: () -> Void let onMahjong: () -> Void"), "문을 기본값 없이 받지 않는다")
         #expect(panel.contains("reversi: Bool = false, mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {"),
@@ -315,7 +315,7 @@ struct V03xxMahjongWiringTests {
         #expect(MiniGameDuelInvites(mahjong: true)[.mahjong] && !MiniGameDuelInvites(reversi: true)[.mahjong])
         let miniGame = try mwtMac("WorkTimerStoreMiniGame.swift")
         #expect(miniGame.contains(
-            "func openMahjongFromMiniGame() { guard duelDoorLockReason(.mahjong) == nil else { return } noteMiniGameDuelReturn(.mahjong) mahjong.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
+            "func openMahjongFromMiniGame() { noteMiniGameDuelReturn(.mahjong) mahjong.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
                 "마작 창을 먼저 띄우고 미니게임 창을 내려야 한다")
     }
 

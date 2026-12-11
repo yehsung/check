@@ -53,7 +53,7 @@ struct HillDuelInviteBanner: View {
     let onJoin: () -> Void
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
-    /// 〔GGL §4-3〕 수락이 `game_blocked` 로 거절됐거나 내 그룹이 언덕을 막았으면 까닭 — 둘째 줄이 자물쇠 + 까닭이 되고 [수락]을 뺀다
+    /// 〔GGL §4-3 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절됐으면 까닭 — 둘째 줄이 자물쇠 + 까닭이 되고 [수락]을 뺀다
     /// ([거절] · [열기]만). 높이(92)는 그대로다. nil 이면 지금과 같다.
     var blockReason: String? = nil
 
@@ -160,12 +160,10 @@ struct MiniGameHillDuelEntryButton: View {
     static let help = HillDuelNoticeText.sidebarHelp
 
     var hasInvite: Bool = false
-    /// 〔GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 까닭 — 줄 끝 자물쇠 · 흐림 0.55 · 말풍선 까닭(스토어가 문을 열지 않는다).
-    var lockReason: String? = nil
     let action: () -> Void
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: HillDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, lockReason: lockReason, action: action)
+                           hasInvite: hasInvite, help: Self.help, action: action)
     }
 }

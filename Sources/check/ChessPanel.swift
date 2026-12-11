@@ -1128,7 +1128,6 @@ private struct ChessOpponentList: View {
                     VStack(spacing: Self.rowSpacing) {
                         ForEach(sortedUsers) { user in
                             ChessOpponentRow(user: user, isBusy: store.isBusy,
-                                             myLocked: store.gameBlockHook?.localBlock(GameBlockKey.chess) != nil,
                                              onChallenge: { onChallenge(user) })
                                 .frame(height: Self.rowHeight)
                         }
@@ -1149,8 +1148,6 @@ private struct ChessOpponentList: View {
 private struct ChessOpponentRow: View {
     let user: ChessUser
     let isBusy: Bool
-    /// 〔GGL〕 내 그룹이 체스를 막았다(맥은 모든 [도전]을 끈다 — 하던 판으로 창이 열려 있을 때).
-    var myLocked: Bool = false
     let onChallenge: () -> Void
 
     var body: some View {
@@ -1179,7 +1176,7 @@ private struct ChessOpponentRow: View {
         .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
-    private var canChallenge: Bool { user.isCapable && !user.inMatch && !isBusy && !user.gameBlocked && !myLocked }
+    private var canChallenge: Bool { user.isCapable && !user.inMatch && !isBusy && !user.gameBlocked }
 
     private var statusLine: String {
         if !user.isCapable { return ChessText.needsUpdate }

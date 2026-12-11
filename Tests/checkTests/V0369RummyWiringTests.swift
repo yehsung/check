@@ -237,7 +237,7 @@ func theMiniGameWindowOpensTheRummyWindow() throws {
     // v0.3.69 — 입구가 사이드바 줄이 되며 짧은 이름("큐브")을 떼고 **전체 이름**을 단다(사용자 요구 "좀 더 크게").
     #expect(MiniGameRummyEntryButton.title == "아잉 큐브")
     let panel = try rwMac("MiniGamePanel.swift")
-    #expect(panel.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris, lockReason: duelLockReason(.tetris)) { onTetrisDuel() } MiniGameRummyEntryButton(hasInvite: invites.rummy, lockReason: duelLockReason(.rummy)) { onRummy() }"),
+    #expect(panel.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() } MiniGameRummyEntryButton(hasInvite: invites.rummy) { onRummy() }"),
             "같이 하기 묶음에 큐브 입구가 없다")
     #expect(panel.contains("onRummy: { store.openRummyFromMiniGame() }"))
     // 사이드바는 문 넷을 **기본값 없이** 받는다 — 기본값 `{}` 가 있으면 배선을 빠뜨린 문이 조용히 아무 일도 안 한다
@@ -247,6 +247,6 @@ func theMiniGameWindowOpensTheRummyWindow() throws {
 
     let miniGame = try rwMac("WorkTimerStoreMiniGame.swift")
     // 2026-11-03 ⑧: 문 머리에서 '미니게임 창에서 들어왔다' 표지를 적는다(큐브 창을 닫으면 미니게임 창이 다시 선다 — MiniGameDuelReturnTests).
-    #expect(miniGame.contains("func openRummyFromMiniGame() { guard duelDoorLockReason(.rummy) == nil else { return } noteMiniGameDuelReturn(.rummy) rummy.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
+    #expect(miniGame.contains("func openRummyFromMiniGame() { noteMiniGameDuelReturn(.rummy) rummy.openWindow(focusMatchID: nil) closeMiniGamePanel() }"),
             "큐브 창을 먼저 띄우고 미니게임 창을 내려야 한다")
 }

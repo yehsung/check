@@ -49,6 +49,8 @@ final class CheckTugWindowController: NSObject, NSWindowDelegate {
         created.delegate = self
         if !created.setFrameUsingName(Self.frameAutosaveName) { created.center() }
         created.setFrameAutosaveName(Self.frameAutosaveName)
+        // 0.4.7 대기창(#d_OXH1glyynva3): 로비 820×600 ↔ 판 크기 — 단계는 패널이 `.duelWindowStage` 로 알린다. 처음은 대기창.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         windowStorage = created
         return created
     }
@@ -78,6 +80,7 @@ final class CheckTugWindowController: NSObject, NSWindowDelegate {
         guard let window else { return }
         if !CheckPanelVisibility.isRunningTests { NSApp.activate() }
         if window.isMiniaturized { window.deminiaturize(nil) }
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         TugKeys.install(owner: self, window: { [weak self] in self?.windowStorage }, store: { [weak self] in self?.store })

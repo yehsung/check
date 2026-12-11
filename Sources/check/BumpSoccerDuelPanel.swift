@@ -33,10 +33,6 @@ struct BumpSoccerDuelLobbyColumn: View {
     var initialTab: DuelLobbyTab = .people
     var loadsRooms = true
 
-    /// 〔GGL〕 내 그룹이 박치기 축구를 막았으면 까닭 한 줄(고리가 앱의 막힘 한 값을 읽는다 — 고리가 없거나 꺼짐이면 nil = 지금과 같다).
-    /// 사람 칸 머리 아래 자물쇠 + 까닭을 세우고 [신청] · [수락]을 끈다(거절 · 취소는 늘 된다 — 계약 §4-2). 판 화면에는 띄우지 않는다(§4-3).
-    var myLockReason: String? { store.gameBlockHook?.localBlock(GameBlockKey.bumpSoccer) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
@@ -79,10 +75,6 @@ struct BumpSoccerDuelLobbyColumn: View {
             Text(BumpSoccerDuelText.peopleHeading)
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(CheckTheme.secondaryText)
-            // 〔GGL〕 내가 막혔으면 사람 칸 머리 아래 자물쇠 + 까닭 한 줄(언덕 1:1 로비와 같은 자리 · 새 카드를 세우지 않는다 — 칸 높이 예산).
-            if let lock = myLockReason {
-                BumpSoccerDuelLockLine(reason: lock)
-            }
             if people.isEmpty {
                 Text(store.lobbyLoadFailed ? BumpSoccerDuelText.checkConnection : BumpSoccerDuelText.noPeople)
                     .font(.system(size: 11.5))
@@ -122,7 +114,7 @@ struct BumpSoccerDuelLobbyColumn: View {
             }
             Spacer(minLength: 0)
             smallButton(BumpSoccerDuelText.challenge, prominent: true,
-                        enabled: Self.canChallenge(person, store: store, myLock: myLockReason)) {
+                        enabled: Self.canChallenge(person, store: store)) {
                 Task { await store.challenge(userID: person.id) }
             }
         }
@@ -131,18 +123,18 @@ struct BumpSoccerDuelLobbyColumn: View {
         .opacity(Self.rowOpacity(person))
     }
 
-    /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL〕 '이 게임 못 함'은 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음 · 〔GGL〕 내가 막히지 않음.
-    static func canChallenge(_ person: BumpSoccerDuelUserRow, store: BumpSoccerDuelStore, myLock: String?) -> Bool {
-        person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired && myLock == nil
+    /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL v2〕 같은 그룹이라 '이 게임 못 함'이면 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음.
+    static func canChallenge(_ person: BumpSoccerDuelUserRow, store: BumpSoccerDuelStore) -> Bool {
+        person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired
     }
 
     /// 〔GGL §6-1〕 줄 불투명도 — 막힌 사람 0.55(`MiniGameLockBadge.lockedOpacity`), 그 밖 1.
     static func rowOpacity(_ person: BumpSoccerDuelUserRow) -> Double { person.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1 }
 
-    /// 〔GGL §4-3〕 받은 신청 카드의 까닭 — 수락이 `game_blocked` 로 거절됐거나(코어 `inviteBlockReason`) 내 그룹이 막았으면 한 줄.
+    /// 〔GGL §4-3〕 받은 신청 카드의 까닭 — 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절됐으면(코어 `inviteBlockReason`) 한 줄.
     /// 있으면 그 카드는 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다. nil 이면 지금과 같다.
-    static func inviteBlockReason(_ row: BumpSoccerDuelInviteRow, store: BumpSoccerDuelStore, myLock: String?) -> String? {
-        store.inviteBlockReason(row.matchId) ?? myLock
+    static func inviteBlockReason(_ row: BumpSoccerDuelInviteRow, store: BumpSoccerDuelStore) -> String? {
+        store.inviteBlockReason(row.matchId)
     }
 
     /// 사람 줄 꼬리표(못 하는 까닭 하나). 〔GGL §6-1〕 그룹 게임 막기로 못 하는 사람이 맨 앞 — 그룹 이름 · 까닭 없이 '이 게임 못 함'
@@ -157,7 +149,7 @@ struct BumpSoccerDuelLobbyColumn: View {
     }
 
     private func incomingRow(_ row: BumpSoccerDuelInviteRow) -> some View {
-        let blockReason = Self.inviteBlockReason(row, store: store, myLock: myLockReason)
+        let blockReason = Self.inviteBlockReason(row, store: store)
         return HStack(spacing: 8) {
             CheckAvatarView(name: BumpSoccerDuelText.displayName(row.from?.displayName), userID: row.from?.id,
                             avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 26, characterHint: row.from?.character)

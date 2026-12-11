@@ -489,8 +489,8 @@ func iconOnlyChipsStillAnnounceTheirName() throws {
     // v0.3.69 — 칩이 사이드바 줄(`MiniGameSidebarRow`)이 되며 이름이 늘 보인다. 그래도 보이스오버 이름은 줄마다 단다
     // (아이콘 타일은 아무 말도 안 하고, 받은 신청 점은 색뿐이라 말로도 붙여야 한다).
     let row = try tmRegion(after: "struct MiniGameSidebarRow: View", in: panel)
-    // 맥 0.4.6 GGL(언덕 1:1 문 자물쇠): 막힌 줄은 '잠김 · 까닭'을 먼저 읽고, 막히지 않은 줄은 지금과 같은 글이다(`lockReason == nil`).
-    #expect(row.contains("?? (hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title))"),
+    // 맥 0.4.6 GGL v2: 1:1 문 줄은 잠그지 않는다 — 보이스오버 글은 이름(+ 받은 신청).
+    #expect(row.contains(".accessibilityLabel(hasInvite ? \"\\(title) — \\(Self.inviteAccessibility)\" : title)"),
             "사이드바 줄이 VoiceOver 에게 게임 이름(과 받은 신청)을 안 말한다")
     #expect(row.contains(".accessibilityAddTraits(isSelected ? .isSelected : [])"), "고른 줄이 보이스오버에게 '선택됨' 을 안 말한다")
     #expect(row.contains("Text(title)"), "사이드바 줄이 이름을 안 그린다 — 다시 아이콘 전용 칩이 됐다")

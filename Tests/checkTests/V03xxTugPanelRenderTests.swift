@@ -98,9 +98,10 @@ struct V03xxTugPanelRenderTests {
         lobbyStore.ranking = try trrDecode(TugRankingResponse.self, "ranking")
         let lobby = try trrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
-        #expect(lobby.pixelsWide == Int(TugWindowLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(TugWindowLayout.contentSize.height * 2))
-        // 새 로비(12-11)는 맨 위 그림 띠에 게임 칸 그림(밧줄 · 리본)이 설 수 있다 — 띠 아래(머리 34 + 띠 132 + 여백)부터 판 리본을 찾는다.
-        let belowBand = Int((TugWindowLayout.padding + 34 + 14 + 132 + 8) * 2)
+        // 0.4.7 대기창(#d_OXH1glyynva3): 로비는 공용 820×600 — 판 화면만 판 크기(760×560).
+        #expect(lobby.pixelsWide == Int(DuelLobbyLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(DuelLobbyLayout.contentSize.height * 2))
+        // 새 로비는 맨 위 그림 띠에 게임 칸 그림(밧줄 · 리본)이 선다 — 띠 아래(머리 52 + 여백 + 띠 132)부터 판 리본을 찾는다.
+        let belowBand = Int((DuelLobbyLayout.headerHeight + DuelLobbyLayout.sectionTop + DuelLobbyLayout.bandHeight + 10) * 2)
         #expect(trrRibbonOffset(lobby, fromY: belowBand) == nil, "로비에 리본이 그려졌다")
 
         // 판 하나(서버 판 — 신청을 받아 수락한 쪽).

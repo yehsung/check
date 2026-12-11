@@ -198,7 +198,7 @@ package final class HillDuelStore {
     @ObservationIgnored package var onMatchFinished: (() -> Void)?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
-    /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(내 그룹이 언덕을 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다(만료로 사라짐) —
+    /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(같은 그룹 사람끼리 — 함께 든 그룹이 언덕을 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다(만료로 사라짐) —
     /// 그 카드는 까닭 한 줄(`inviteBlockReason`)을 보이고 [거절]만 남긴다. 상대 쪽 막힘(`target_game_blocked`)은 넣지 않는다(안내줄 한 줄로 끝).
     package internal(set) var blockedInviteIDs: Set<String> = []
     @ObservationIgnored package var onInviteArrived: ((HillDuelInviteRow) -> Void)?
@@ -329,11 +329,11 @@ package final class HillDuelStore {
         let rows = (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
         return rows.filter { !$0.isGameBlocked } + rows.filter(\.isGameBlocked)
     }
-    /// 〔GGL §4-3〕 이 받은 신청의 수락이 `game_blocked` 로 거절됐으면 까닭 한 줄(내 그룹 이름 — 고리가 아직 모르면 이름 없는 글), 아니면 nil.
+    /// 〔GGL §4-3〕 이 받은 신청의 수락이 `game_blocked` 로 거절됐으면 까닭 한 줄(그룹 이름 — 고리가 아직 모르면 이름 없는 글), 아니면 nil.
     /// 화면은 이 값이 있으면 그 카드에 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다.
     package func inviteBlockReason(_ matchID: String) -> String? {
         guard blockedInviteIDs.contains(matchID.lowercased()) else { return nil }
-        return gameBlockHook?.localBlock(GameBlockKey.hill) ?? GameBlockText.blockedFallback
+        return gameBlockHook?.pairReason(GameBlockKey.hill) ?? GameBlockText.blockedFallback
     }
     /// 판돈 목록 — 서버 값 그대로(그룹 모드면 0 이 들어온다 — M13). 모르면 기본 셋.
     package var stakes: [Int] { lobby?.stakes ?? [3, 5, 10] }
@@ -681,7 +681,7 @@ package final class HillDuelStore {
             try await service.hillDuelRespond(accessToken: token, matchID: matchID, accept: accept)
         }
         if accept, response?.status == .ok { openWindow() }
-        // 〔GGL §4-3〕 내 그룹이 막아 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
+        // 〔GGL §4-3 · v2〕 같은 그룹 사람끼리라 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
         if accept, response?.status == .gameBlocked { blockedInviteIDs.insert(matchID.lowercased()) }
         await loadLobby(users: false)
     }

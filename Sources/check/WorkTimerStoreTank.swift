@@ -30,5 +30,5 @@ extension WorkTimerStore {
         tankCheckpointRevision &+= 1
     }
 
-    // 그룹 막기 까닭은 세션 한 값(`gameBlocks` · `miniGameSoloLockReason(.tank)` — WorkTimerStoreGameBlocks)이 맡는다(임시 자리 걷음).
+    // 〔GGL v2 · 12-11〕 탱크(혼자뿐)는 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw).
 }

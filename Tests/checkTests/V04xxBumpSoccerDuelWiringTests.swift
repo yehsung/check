@@ -76,7 +76,6 @@ struct V04xxBumpSoccerDuelWiringTests {
             "BumpSoccerWindowDoor.present = { CheckBumpSoccerWindowController.shared.show() }",
             "controller.onClosed = { [weak self] byUser in self?.store.duelWindowDidClose(.bumpSoccer, byUser: byUser) }",
             "BumpSoccerDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }",
-            "controller.model.lockReason = { [weak duel] in duel?.practiceLockReason }",
             "duel.presentWindow = { CheckBumpSoccerWindowController.shared.show() }",
             "duel.dismissWindow = { CheckBumpSoccerWindowController.shared.close() }",
             "duel.onInviteArrived = { [weak self] invite in self?.overlayController?.enqueueBumpSoccerInvite(invite) }",
@@ -106,7 +105,7 @@ struct V04xxBumpSoccerDuelWiringTests {
         #expect(owner.contains("if bumpSoccerDuel.hiddenPeerIDs != bumpHidden { bumpSoccerDuel.hiddenPeerIDs = bumpHidden }"))
         let panel = try bswMac("MiniGamePanel.swift")
         #expect(panel.contains("bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite"))
-        #expect(panel.contains("MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer, lockReason: bumpSoccerLockReason) { onBumpSoccer() }"))
+        #expect(panel.contains("MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }"))
         // 〔GGL〕 축구 스토어 · 대기방 고리 조립(임시 자리 `gameBlockedLine` 배선은 걷었다 — 맥 0.4.6).
         #expect(owner.contains("bumpSoccerDuel.gameBlockHook = makeGameBlockHook()"))
         #expect(owner.contains("duelRooms.gameBlockHook = makeGameBlockHook()"))

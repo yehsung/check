@@ -172,12 +172,12 @@ struct V04xxHillDuelWiringTests {
         let panel = try hwMac("MiniGamePanel.swift")
         #expect(panel.contains("showsHillDuel: store.hillDuel.doorOpen, onHillDuel: { store.openHillDuelFromMiniGame() },"))
         // 0.4.4.1 에서 윷놀이 · 줄다리기 문을 내려 언덕 1:1 줄은 알까기 바로 뒤에 선다.
-        #expect(panel.contains("MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi, lockReason: duelLockReason(.alkkagi)) { onAlkkagi() } "
-                               + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel, lockReason: hillDuelLockReason) { onHillDuel() } }"))
+        #expect(panel.contains("MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } "
+                               + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } }"))
         #expect(panel.contains("hiddenDoors: showsHillDuel ? [] : [.hillDuel]"))
         let miniGame = try hwMac("WorkTimerStoreMiniGame.swift")
         // 〔맥 0.4.6 GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 문을 열지 않는다(V0406HillGameBlocksMacTests).
-        #expect(miniGame.contains("func openHillDuelFromMiniGame() { guard hillDuelDoorLockReason == nil else { return } "
+        #expect(miniGame.contains("func openHillDuelFromMiniGame() { "
                                   + "noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
         // 맥 0.4.6 에 아잉 박치기 축구 문(열두째)이 언덕 1:1 뒤에 붙었다 — 언덕 1:1 은 열한째 그대로다.
         #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)

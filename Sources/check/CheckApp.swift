@@ -916,7 +916,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 아잉 박치기 축구 창 배선(연습 12-06 · 1:1 12-07 — 언덕 1:1 `wireHillDuel` 꼴). 스토어 쪽 문이 옵셔널이라 **전부 빠져도 조용히
     /// 초록이다** — 그래서 소스 계약 시험(V04xxBumpSoccerDuelWiringTests)이 줄마다 되묻는다.
     ///   ① 창 `configure(me:duel:)` · 사이드바 문 → `BumpSoccerWindowDoor.present` → 창 · 사람이 닫으면 미니게임 창으로 되돌아오기.
-    ///   ② 1:1 칸 = 서버 문(`BumpSoccerDuelSlot.isOpen` ← `doorOpen`) · 연습 잠금(`lockReason` ← `practiceLockReason` — 그룹 게임 막기).
+    ///   ② 1:1 칸 = 서버 문(`BumpSoccerDuelSlot.isOpen` ← `doorOpen`). 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2 · 12-11).
     ///   ③ `presentWindow` · `dismissWindow` — 1:1 스토어가 창을 띄우고 닫는 유일한 문.
     ///   ④ `onInviteArrived` — **창 밖에서 신청을 아는 길**(캐릭터 말풍선 · 팝오버 배너 · 메뉴바 점 · 사이드바 점).
     ///   ⑤ `onMatchStarted` — 판이 섰다 → 연습을 접고 창을 띄운다(준비 보고는 창이 보일 때만 나가 창이 안 뜨면 30초 뒤 no_show).
@@ -936,7 +936,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.store.duelWindowDidClose(.bumpSoccer, byUser: byUser)
         }
         BumpSoccerDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }
-        controller.model.lockReason = { [weak duel] in duel?.practiceLockReason }
         duel.presentWindow = { CheckBumpSoccerWindowController.shared.show() }
         duel.dismissWindow = { CheckBumpSoccerWindowController.shared.close() }
         duel.onInviteArrived = { [weak self] invite in

@@ -122,7 +122,7 @@ private func alLavender(_ bitmap: NSBitmapImageRep, rect: CGRect) -> Int {
         for x in Int(rect.minX * 2)..<min(Int(rect.maxX * 2), bitmap.pixelsWide) {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            if abs(r - 201) <= 18 && abs(g - 184) <= 18 && abs(b - 255) <= 14 { hits += 1 }
+            if abs(r - lobbyAccentRGB.0) <= 18 && abs(g - lobbyAccentRGB.1) <= 18 && abs(b - lobbyAccentRGB.2) <= 14 { hits += 1 }
         }
     }
     return hits
@@ -266,11 +266,10 @@ struct V0407AlkkagiLobbyRenderTests {
         #expect(AlkkagiText.practiceHelp == "루비·전적 없이 한 맥에서 둘이 번갈아 연습해요", "연습 줄 설명은 지금 글 그대로")
     }
 
-    @Test("라벤더로 채운 단추 위 글은 짙은 잉크 · 내 칸(숨겨 놓기)은 판 안 색 파랑 그대로")
-    func filledInkAndZoneTint() {
-        #expect(CheckTheme.onAccent != Color.white)
-        #expect(AlkkagiGuideDrawing.zoneTint == Color(red: 0.33, green: 0.67, blue: 1.0), "안내 글이 '파란 칸'이라 부르는 칸")
-        #expect(AlkkagiGuideDrawing.zoneTint != CheckTheme.accent, "기준선: 강조색(라벤더)과 다르다")
+    @Test("대기창 채운 단추 위 글은 흰색 — 맥은 파랑 그대로(#d_JTV8OcqTqBOn · 0.4.6 판 화면과 같은 글 색)")
+    func filledInkIsWhite() {
+        #expect(DuelLobbyTheme.onAccent == Color.white)
+        #expect(DuelLobbyTheme.accent == CheckTheme.accent)
     }
 }
 

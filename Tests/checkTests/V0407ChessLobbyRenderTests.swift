@@ -137,7 +137,7 @@ private func clLavender(_ bitmap: NSBitmapImageRep, rect: CGRect) -> Int {
         for x in Int(rect.minX * 2)..<min(Int(rect.maxX * 2), bitmap.pixelsWide) {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            if abs(r - 201) <= 18 && abs(g - 184) <= 18 && abs(b - 255) <= 14 { hits += 1 }
+            if abs(r - lobbyAccentRGB.0) <= 18 && abs(g - lobbyAccentRGB.1) <= 18 && abs(b - lobbyAccentRGB.2) <= 14 { hits += 1 }
         }
     }
     return hits
@@ -267,10 +267,10 @@ struct V0407ChessLobbyRenderTests {
         #expect(ChessColor.allCases.map { "\(ChessText.stoneName($0)) \(ChessText.moveOrder($0))" } == ["백 선공", "흑 후공"])
     }
 
-    @Test("라벤더로 채운 단추 위 글은 짙은 잉크 — 위험 빨강 같은 뜻 색 위는 흰 글 그대로")
+    @Test("대기창 채운 단추 위 글은 흰색 — 맥은 파랑 그대로(#d_JTV8OcqTqBOn · 0.4.6 판 화면과 같은 글 색)")
     func filledButtonInk() {
-        #expect(ChessActionButton.filledInk(on: CheckTheme.accent) == CheckTheme.onAccent)
-        #expect(ChessActionButton.filledInk(on: CheckTheme.danger) == Color.white)
+        #expect(DuelLobbyTheme.onAccent == Color.white)
+        #expect(DuelLobbyTheme.accent == CheckTheme.accent)
     }
 }
 

@@ -302,8 +302,8 @@ private func trDifferentPixels(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, in 
     return differ
 }
 
-/// 강조색(0.4.7 라벤더 #C9B8FF — `CheckTheme.accent`).
-private let trAccent = (201, 184, 255)
+/// 강조색(`CheckTheme.accent` 에서 읽는다 — 맥 파랑 · #d_JTV8OcqTqBOn).
+private let trAccent = lobbyAccentRGB
 private let trWorking = (89, 224, 161)
 private let trDanger = (255, 115, 117)
 private let trPending = (255, 184, 84)

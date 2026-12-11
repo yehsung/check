@@ -13,7 +13,7 @@ import Testing
 
 private let tlNow = Date(timeIntervalSince1970: 1_800_000_000)
 private let tlNowMs = 1_800_000_000_000.0
-private let tlLavender = (201, 184, 255)
+private let tlLavender = lobbyAccentRGB   // 강조색(맥 파랑 · 이름은 라벤더 가지 때 그대로)
 
 private func tlUser(_ name: String, _ n: Int, character: String? = nil, working: Bool = false, capable: Bool = true,
                     inMatch: Bool = false, focused: Bool = false, blocked: Bool = false) -> TetrisDuelUser {

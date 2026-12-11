@@ -820,7 +820,7 @@ private func gpAccentBounds(_ bitmap: NSBitmapImageRep, rect: CGRect) -> (count:
         for x in x0...x1 {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            // 0.4.7 — 강조색이 파랑에서 라벤더로 바뀌었다(파랑 잣대 b > r + 60 은 라벤더 b − r = 54 를 못 본다).
+            // 강조색 잣대 — 맥 파랑(84,171,255)도 라벤더(201,184,255)도 잡는다(결재 #d_JTV8OcqTqBOn 뒤로 맥은 파랑).
             if b >= 190 && b >= r + 30 && b >= g + 45 {
                 count += 1
                 minX = min(minX, x); maxX = max(maxX, x)

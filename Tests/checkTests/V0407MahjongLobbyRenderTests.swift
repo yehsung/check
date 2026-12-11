@@ -13,7 +13,7 @@ import Testing
 
 private let mlNowMs: Double = 1_793_660_908_000
 private let mlNow = Date(timeIntervalSince1970: mlNowMs / 1_000)
-private let mlLavender = (201, 184, 255)
+private let mlLavender = lobbyAccentRGB   // 강조색(맥 파랑 · 이름은 라벤더 가지 때 그대로)
 private let mlMe = "bbbbbbbb-0000-4000-8000-000000000009"
 
 private struct MLPerson {

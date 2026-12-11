@@ -27,6 +27,7 @@ package enum MobileTheme {
     package static let highlight = color(MobileThemePalette.highlight)
     /// 게임 그림 위 딱지 단색(흐림 없음).
     package static let glassChip = color(MobileThemePalette.glassChip)
+    package static let accentOnGlass = color(MobileThemePalette.accentOnGlass)
     package static let bubbleIn = color(MobileThemePalette.bubbleIn)
     /// 줄 · 카드 · 탭 알약 눌림(위에 더한다).
     package static let pressedOverlay = color(MobileThemePalette.pressedOverlay)

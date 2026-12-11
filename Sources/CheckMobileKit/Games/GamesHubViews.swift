@@ -365,7 +365,7 @@ private struct GamesHubBadgeChip: View {
     var body: some View {
         HStack(spacing: 4) {
             if badge.isTodo {
-                Circle().fill(MobileTheme.accent).frame(width: 6, height: 6)
+                Circle().fill(MobileTheme.accentOnGlass).frame(width: 6, height: 6)
             } else if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 11, weight: .semibold))
@@ -375,7 +375,7 @@ private struct GamesHubBadgeChip: View {
                 .monospacedDigit()
                 .lineLimit(1)
         }
-        .foregroundStyle(badge.isTodo ? MobileTheme.accent : Color.white)
+        .foregroundStyle(badge.isTodo ? MobileTheme.accentOnGlass : Color.white)
         .padding(.horizontal, 8)
         .frame(minHeight: 24)
         .background(Capsule().fill(MobileTheme.glassChip))

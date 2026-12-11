@@ -108,6 +108,9 @@ package enum MobileThemePalette {
     package static let highlight = Pair(light: RGB(hex: 0xFFFFFF, alpha: 0.9), dark: RGB(hex: 0xFFFFFF, alpha: 0.18))
     /// 게임 그림 위 딱지(흐림 없음 · 두 모드 같은 값 — 그림이 밤 톤).
     package static let glassChip = Pair(both: RGB(r255: 30, g255: 32, b255: 42, alpha: 0.72))
+    /// 게임 그림 위 딱지의 강조 글 · 점('내 차례' · '신청 N' · '초대 N'). 딱지 바탕(`glassChip`)이 두 모드 같은 밤 톤이라 강조도 두 모드 같은
+    /// 라벤더다 — 밝은 `accent`(#6346C4)는 이 바탕 위에서 읽히지 않았다(12-11 밝은 그림).
+    package static let accentOnGlass = Pair(both: RGB(hex: 0xC9B8FF))
     /// 받은 말풍선(어두운 = 2차 면 · 밝은 = 면).
     package static let bubbleIn = Pair(light: RGB(hex: 0xF8F6FC), dark: RGB(hex: 0x31333C))
 

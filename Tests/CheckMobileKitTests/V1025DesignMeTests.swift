@@ -112,4 +112,47 @@ struct V1025DesignMeTests {
         #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle) {\n                            store.context.router.push(MeDestination.settings, on: .me)"))
         #expect(MeText.settingsTitle == "설정")
     }
+
+    @Test("안쪽 화면: 캐릭터 칸(그림 정사각 · 착용 = accent 테 + 그림 위 딱지 · 체크 원 없음) · 고르기 머리 빛 없음 · 루비 내역 ± 색 · 미션 틴트 [받기] · 맨 기호")
+    func innerScreens() throws {
+        let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift")
+        let tile = try GamesChessSpectateTests.block(of: "struct MeCharacterTile: View", in: views)
+        #expect(tile.contains("RoundedRectangle(cornerRadius: MobileTheme.radiusTile"))
+        #expect(tile.contains(".aspectRatio(1, contentMode: .fit)\n                .overlay { MeCharacterArt(id: id, size: 76) }"), "그림 크기가 칸을 정한다(칸 폭을 못 채운다)")
+        #expect(tile.contains("shape.strokeBorder(MobileTheme.accent, lineWidth: 2)"))
+        #expect(tile.contains("AingChip(text: MeText.equipped, tint: .white, size: .overlay)"))
+        #expect(!tile.contains("checkmark"), "착용 체크 원이 남았다(표시 셋)")
+        #expect(tile.contains("if status != .equipped { statusLine }"), "착용 글 줄이 딱지와 겹쳐 말한다")
+        #expect(!views.contains("RadialGradient"), "고르기 머리 그림 발밑 빛이 남았다")
+        let ledger = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeRubyLedgerView.swift")
+        #expect(ledger.contains("MeRubyLedgerRules.isGain(item) ? MobileTheme.accent : MobileTheme.label2"))
+        #expect(!ledger.contains("systemGray"), "루비 내역 문 줄에 회색 타일이 남았다")
+        let achievements = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeAchievementViews.swift")
+        #expect(achievements.components(separatedBy: ".background(Capsule().fill(MobileTheme.accentTint))").count - 1 == 2, "[받기] 단추 둘이 틴트가 아니다")
+        #expect(!achievements.contains("MobileTheme.accentFill"), "채운 파랑 [받기]가 남았다")
+        for path in ["MeAchievementViews", "MeDailyMissionViews", "MeEventMissionViews"] {
+            let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/\(path).swift")
+            #expect(!code.contains("cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14))"), "\(path) 줄 앞 타일이 남았다")
+        }
+        let profile = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeProfileView.swift")
+        #expect(profile.contains(".buttonStyle(AingButtonStyle(.gray, size: .md))"), "[사진 바꾸기]가 보조 단추가 아니다")
+    }
+
+    @Test("세그먼트(C23)는 시스템 Picker 한 벌 칠 · 뽑기 기계 바탕은 폰만 앱 바탕 단색(맥 창 그대로) · 머리 루비 알약 보석 20 · 15/600")
+    func segmentGachaPill() throws {
+        let segment = try IntegrationContractTests.code("Sources/CheckMobileKit/Theme/MobileSegmentAppearance.swift")
+        #expect(segment.contains("selectedSegmentTintColor = MobileTheme.uiColor(MobileThemePalette.tabPill)"))
+        #expect(segment.contains("attributes(color: MobileThemePalette.accent, weight: .semibold), for: .selected"))
+        let install = try IntegrationContractTests.code("Sources/CheckMobileKit/Theme/MobileAppModel+Appearance.swift")
+        #expect(install.contains("MobileSegmentAppearance.install()"))
+        let gacha = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeGachaViews.swift")
+        #expect(gacha.contains(".solidBackdrop(MobileTheme.background)"))
+        let machine = try IntegrationContractTests.code("Sources/CheckCore/GachaMachine/GachaMachineView.swift")
+        #expect(machine.contains("LinearGradient(colors: [theme.bgTop, theme.bgBottom]"), "맥 뽑기 창 그라데이션이 사라졌다")
+        #expect(machine.contains("if let solidBackdrop {\n            theme.bgTop = solidBackdrop\n            theme.bgBottom = solidBackdrop\n        }\n        return theme"), "단색은 넘겼을 때만이어야 한다")
+        let macUses = try IntegrationContractTests.files(containing: [".solidBackdrop("], under: "Sources/check")
+        #expect(macUses.isEmpty, "맥 뽑기 창이 단색 바탕을 쓴다")
+        let ruby = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/RubyComponents.swift")
+        #expect(ruby.contains("RubyIcon(size: 20, scalesWithText: false)\n            Text(count.map { \"\\($0)\" } ?? \"–\")\n                .font(MobileTheme.type15Strong)"))
+    }
 }

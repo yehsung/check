@@ -95,16 +95,16 @@ struct MeRubyLedgerEntryRow: View {
         }
     }
 
+    /// 〔새 디자인 2단계 · C09 ListCard 50〕 맨 기호 22 `label3`(회색 타일 없앰) · `type16` 500 · ›(강조색 없음).
     @ViewBuilder
     private var content: some View {
         Image(systemName: "clock.arrow.circlepath")
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(.systemGray)))
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(MobileTheme.label3)
+            .frame(width: 22, height: 22)
             .accessibilityHidden(true)
         Text(RubyLedgerText.entry)
-            .font(.body)
+            .font(MobileTheme.type16.weight(.medium))
             .foregroundStyle(MobileTheme.label)
         Spacer(minLength: MobileTheme.space2)
         Image(systemName: "chevron.right")
@@ -201,26 +201,29 @@ struct MeRubyLedgerView: View {
         return layout {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.label)
-                    .font(.body)
+                    .font(MobileTheme.type16.weight(.medium))
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(MeRubyLedgerRules.subline(item))
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .monospacedDigit()
             }
             if !typeSize.isAccessibilitySize { Spacer(minLength: MobileTheme.space2) }
             VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 3) {
+                // 〔새 디자인 2단계〕 + = `accent` · − = `label2`(옛 근무 초록 · label — 민트는 근무 중에만).
                 Text(RubyLedgerText.delta(item.delta))
-                    .font(.body.weight(.semibold))
+                    .font(MobileTheme.type16Strong)
                     .monospacedDigit()
-                    .foregroundStyle(MeRubyLedgerRules.isGain(item) ? MobileTheme.working : MobileTheme.label)
+                    .foregroundStyle(MeRubyLedgerRules.isGain(item) ? MobileTheme.accent : MobileTheme.label2)
                 Text(RubyLedgerText.balanceAfter(item.balanceAfter))
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label2)
             }
         }
+        // 줄 최소 56(위아래 10 + 36 — 두 줄 줄).
+        .frame(minHeight: 36)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(RubyLedgerText.spoken(item)))
     }

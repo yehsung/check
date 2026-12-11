@@ -237,7 +237,7 @@ struct MeDailyMissionRow: View {
                                                     blockReason: store.dailyMissionBlockReason(mission))
         let tint = content.isLocked ? MobileTheme.label2 : (content.isClaimed ? MobileTheme.working : MobileTheme.accent)
         HStack(alignment: .center, spacing: MobileTheme.space3) {
-            icon(content.icon, tint: tint)
+            icon(content.icon, tint: content.isClaimed ? MobileTheme.working : MobileTheme.label3)
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 titleLine(content, tint: tint)
                 ProgressBar(content.fraction, style: content.isClaimed ? .done : .accent, thin: true)
@@ -264,12 +264,12 @@ struct MeDailyMissionRow: View {
         .accessibilityLabel(Text(content.accessibilityLabel))
     }
 
+    /// 〔새 디자인 2단계〕 맨 기호 22(타일 없앰) — `label3`, 받은 줄만 근무 초록(다 했다는 뜻 그대로). 칸 폭 30 은 그대로(제목 줄이 맞는다).
     private func icon(_ symbol: String, tint: Color) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 18, weight: .regular))
             .foregroundStyle(tint)
             .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
             .accessibilityHidden(true)
     }
 

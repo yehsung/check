@@ -39,7 +39,7 @@ struct MeProfileView: View {
                         PhotosPicker(selection: $pickerItem, matching: .images, photoLibrary: .shared()) {
                             Label(pickerTitle, systemImage: "photo.on.rectangle")
                         }
-                        .buttonStyle(AingButtonStyle(.tinted, size: .md))
+                        .buttonStyle(AingButtonStyle(.gray, size: .md))
                         .disabled(store.isUploadingAvatar || store.isRemovingAvatar)
                         // 사진 지우기: 회색(채운 버튼은 [저장] 하나) · 누르면 확인을 받는다(되돌릴 수 없다). 맥 행과 같은 이유로
                         // 사진 유무로 감추거나 잠그지 않는다(`MeStore.removeAvatar` 주석).

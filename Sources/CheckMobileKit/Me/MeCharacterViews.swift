@@ -461,17 +461,11 @@ struct MeCharacterPickerView: View {
         }
     }
 
+    /// 〔새 디자인 2단계〕 발밑 빛 · 그림자 없앰(나 탭 무대와 같은 말 — 캐릭터는 바탕 위에 그대로 선다).
     private func heroArt(id: String) -> some View {
-        ZStack(alignment: .bottom) {
-            Ellipse()
-                .fill(RadialGradient(colors: [MobileTheme.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 46))
-                .frame(width: 92, height: 20)
-            MeCharacterArt(id: id, size: 92)
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 5)
-                .padding(.bottom, 8)
-        }
-        .frame(width: 100, height: 104)
-        .accessibilityHidden(true)
+        MeCharacterArt(id: id, size: 92)
+            .frame(width: 100, height: 104)
+            .accessibilityHidden(true)
     }
 
     private func heroText(id: String) -> some View {
@@ -602,47 +596,48 @@ struct MeCharacterTile: View {
         }
     }
 
+    /// 〔새 디자인 2단계 · SCREENS §5 상점 · 안드로이드 `CharacterTile.kt`〕 그림 정사각(`radiusTile` 22 · 바탕 `surface` + 테) + 그림 76
+    /// → 이름 15/500 한 줄(0.8 배까지 줄임) → 값 13 `label2`(루비 15). 글은 왼쪽 정렬(게임 칸과 같다).
+    /// 착용 = 그림 칸 `accent` 테 2 + 왼쪽 아래 그림 위 딱지 '착용 중'(C06) — 옛 체크 원 · '착용 중' 글 줄은 없앴다(표시 셋 → 둘).
+    /// 고름 = 그림 칸 `accentTint` + 이름 `accent`.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-        return VStack(spacing: 6) {
-            MeCharacterArt(id: id, size: 76)
-                .frame(maxWidth: .infinity)
-                .frame(height: 88)
-                .background(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous).fill(MobileTheme.surface2))
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusTile, style: .continuous)
+        return VStack(alignment: .leading, spacing: 4) {
+            // 칸 폭을 다 쓰는 정사각(모양이 크기를 정하고 그림 76 은 가운데 얹는다 — 그림의 이상 크기가 칸을 줄이지 않게).
+            shape.fill(mark == .picked ? MobileTheme.accentTint : MobileTheme.surface)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { MeCharacterArt(id: id, size: 76) }
+                .overlay {
+                    if mark == .equipped {
+                        shape.strokeBorder(MobileTheme.accent, lineWidth: 2)
+                    } else {
+                        Color.clear.aingEdge(shape)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if mark == .equipped {
+                        AingChip(text: MeText.equipped, tint: .white, size: .overlay)
+                            .padding(6)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .clipShape(shape)
             Text(name)
-                .font(.subheadline.weight(.semibold))
+                .font(MobileTheme.type15.weight(.medium))
                 .foregroundStyle(mark == .picked ? MobileTheme.accent : MobileTheme.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            statusLine
-                .frame(minHeight: 20)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity)
-        .background {
-            ZStack {
-                shape.fill(MobileTheme.surface)
-                if mark == .picked { shape.fill(MobileTheme.accentTint) }
+                .padding(.leading, 2)
+                .padding(.top, 4)
+            Group {
+                // 착용 중은 그림 위 딱지가 말한다 — 글 줄은 비운다(자리는 지켜 칸 높이가 같다).
+                if status != .equipped { statusLine }
             }
+            .frame(minHeight: 20, alignment: .leading)
+            .padding(.leading, 2)
         }
-        .overlay {
-            if mark == .equipped {
-                shape.strokeBorder(MobileTheme.accent, lineWidth: 2)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if mark == .equipped {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(MobileTheme.onAccentFill)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(MobileTheme.accentFill))
-                    .overlay(Circle().strokeBorder(MobileTheme.surface, lineWidth: 2))
-                    .offset(x: -4, y: 4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(shape)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// 상태 줄. **무엇을 말하는지는 `status.content`**(플랫폼 무관)가 정하고, 여기서는 칠하기만 한다 —
@@ -655,10 +650,10 @@ struct MeCharacterTile: View {
     private var statusLine: some View {
         switch status.content {
         case .ruby(let price, let balance):
-            RubyPrice(price, balance: balance, gemSize: 17, style: .subheadline)
+            RubyPrice(price, balance: balance, gemSize: 15, style: .footnote)
         case .text(let text, let emphasized):
             Text(text)
-                .font(emphasized ? .footnote.weight(.semibold) : .footnote)
+                .font(emphasized ? MobileTheme.type13Strong : MobileTheme.type13)
                 .foregroundStyle(emphasized ? MobileTheme.accent : MobileTheme.label2)
         case .acquire(let text):
             HStack(spacing: 3) {

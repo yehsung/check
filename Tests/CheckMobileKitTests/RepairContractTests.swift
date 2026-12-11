@@ -120,12 +120,13 @@ struct RepairContractTests {
 
     // MARK: medium 7 — 상점 '고름' vs '착용 중'
 
-    @Test("타일 표시는 뜻마다 다른 모양(고름 = 틴트 바탕 · 착용 = 테두리 + 체크) · 잠김 흐림은 두 화면 모두 없다")
+    @Test("타일 표시는 뜻마다 다른 모양(고름 = 틴트 바탕 · 착용 = 테두리 + 그림 위 딱지) · 잠김 흐림은 두 화면 모두 없다")
     func tileMarksDifferByMeaning() throws {
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift")
         #expect(views.contains("enum Mark") && views.contains("case picked") && views.contains("case equipped"))
         #expect(views.contains("mark == .picked ? MobileTheme.accent : MobileTheme.label"), "고른 타일 이름이 파랑이 아니다")
-        #expect(views.contains("if mark == .picked { shape.fill(MobileTheme.accentTint) }"), "고름이 틴트 바탕으로 서지 않는다")
+        // 〔새 디자인 2단계〕 틴트는 그림 칸 바탕에 선다(카드 바탕이 없어졌다) — 뜻은 같다.
+        #expect(views.contains("shape.fill(mark == .picked ? MobileTheme.accentTint : MobileTheme.surface)\n                .aspectRatio(1, contentMode: .fit)"), "고름이 틴트 바탕으로 서지 않는다")
         #expect(views.contains("if mark == .equipped {"), "체크·테두리가 착용 전용이 아니다")
         #expect(!views.contains("isSelected:"), "고름과 착용이 다시 한 깃발이다")
         #expect(!views.contains("saturation(isLocked"), "고르기에서만 그림을 흐리게 그린다(같은 데이터가 화면마다 다르다)")

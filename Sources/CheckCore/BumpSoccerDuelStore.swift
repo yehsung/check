@@ -157,9 +157,9 @@ package final class BumpSoccerDuelStore {
     /// App Nap 붙들기 신호(값이 바뀔 때만).
     @ObservationIgnored package var onHoldingActivityChange: ((Bool) -> Void)?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook` · 다른 1:1 스토어와 같은 자리). 없으면 `game_blocked` 글이
-    /// 이름 없이 그대로 보이고 연습 입구는 잠그지 않는다(스위치 꺼짐 · 고리 없는 배선 = 지금과 같다).
+    /// 이름 없이 그대로 보인다. 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
     package var gameBlockHook: GameBlockHook?
-    /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(내 그룹이 박치기 축구를 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다
+    /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(같은 그룹 사람끼리 — 함께 든 그룹이 박치기 축구를 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다
     /// (만료로 사라짐) — 그 카드는 까닭 한 줄(`inviteBlockReason`)을 보이고 [거절]만 남긴다. 상대 쪽 막힘(`target_game_blocked`)은 넣지 않는다.
     package internal(set) var blockedInviteIDs: Set<String> = []
 
@@ -277,11 +277,11 @@ package final class BumpSoccerDuelStore {
         let rows = (lobby?.users ?? []).filter { !hiddenPeerIDs.contains($0.id.lowercased()) }
         return rows.filter { !$0.isGameBlocked } + rows.filter(\.isGameBlocked)
     }
-    /// 〔GGL §4-3〕 이 받은 신청의 수락이 `game_blocked` 로 거절됐으면 까닭 한 줄(내 그룹 이름 — 고리가 아직 모르면 이름 없는 글), 아니면 nil.
+    /// 〔GGL §4-3〕 이 받은 신청의 수락이 `game_blocked` 로 거절됐으면 까닭 한 줄(그룹 이름 — 고리가 아직 모르면 이름 없는 글), 아니면 nil.
     /// 화면은 이 값이 있으면 그 카드에 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다.
     package func inviteBlockReason(_ matchID: String) -> String? {
         guard blockedInviteIDs.contains(matchID.lowercased()) else { return nil }
-        return gameBlockHook?.localBlock(GameBlockKey.bumpSoccer) ?? GameBlockText.blockedFallback
+        return gameBlockHook?.pairReason(GameBlockKey.bumpSoccer) ?? GameBlockText.blockedFallback
     }
     /// 판돈 목록 — 서버 값 그대로(처음 `[0]`). 다툼 잠금이면 0 만.
     package var stakes: [Int] {
@@ -293,12 +293,6 @@ package final class BumpSoccerDuelStore {
     package var defersMegaphoneBanner: Bool {
         let screen = self.screen
         return screen == .countdown || screen == .playing
-    }
-
-    /// 연습(컴퓨터 상대) 입구 잠금 까닭(GGL §3-3 — 서버를 거치지 않는 판이라 **앱만** 막는다 · 축구 계약 §14). nil = 막힘 없음.
-    /// 하던 연습판은 끊지 않는다(§4-3 — 화면이 시작 단추에만 건다). 고리가 없으면(꺼짐 · 고리 없는 배선) nil.
-    package var practiceLockReason: String? {
-        gameBlockHook?.localBlock(GameBlockKey.bumpSoccer)
     }
 
     /// App Nap 을 붙들어야 하는가 — **이 기기가 두는** 진행 중 판이 있는 동안(준비 · 3-2-1 · 판 · 결과 기다림).
@@ -639,7 +633,7 @@ package final class BumpSoccerDuelStore {
             try await service.bumpSoccerRespond(accessToken: token, matchID: matchID, accept: accept)
         }
         if accept, response?.status == .ok { openWindow() }
-        // 〔GGL §4-3〕 내 그룹이 막아 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
+        // 〔GGL §4-3 · v2〕 같은 그룹 사람끼리라 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
         if accept, response?.status == .gameBlocked { blockedInviteIDs.insert(matchID.lowercased()) }
         await loadLobby(users: false)
     }

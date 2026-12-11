@@ -144,7 +144,7 @@ package nonisolated enum BumpSoccerDuelText {
     package static let checkConnection = "연결을 확인해 주세요"
     package static let updateRequired = "앱을 업데이트해 주세요"
     package static let otherDevice = "다른 기기에서 대결 중이에요"
-    /// 〔GGL §4-1〕 상대가 못 함(그룹 이름 · 까닭 없음 — 공용 글표 그대로).
+    /// 〔GGL v1 이름 `target_game_blocked` — v2 서버는 보내지 않는다〕 와도 `game_blocked` 와 같은 글(공용 글표 그대로).
     package static let targetGameBlocked = GameBlockText.targetBlocked
     package static let serverBusy = "지금 대결하는 사람이 많아요 · 잠시 뒤 다시 해 주세요"
 

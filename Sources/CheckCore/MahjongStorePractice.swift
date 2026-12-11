@@ -99,11 +99,6 @@ extension MahjongStore {
     /// 연습판을 연다(연습 세대만 올리고 서버 표를 건드리지 않는다). 루비 판이 진행 중이면 열지 않는다.
     package func startPractice(format: MahjongFormat, timed: Bool) {
         if let current = match?.match, current.matchStatus == .active { return }
-        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
-        if let reason = gameBlockHook?.localBlock(GameBlockKey.mahjong) {
-            if notice != reason { notice = reason }
-            return
-        }
         beginPractice(format: format, timed: timed)
     }
 

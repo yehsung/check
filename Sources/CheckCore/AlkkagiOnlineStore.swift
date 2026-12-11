@@ -152,14 +152,6 @@ package final class AlkkagiOnlineStore {
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
 
-    /// 〔GGL §4-2 · 맥 0.4.6〕 연습(한 기기에서 둘이 번갈아 — 서버를 안 거쳐 앱만 막을 수 있다) 시작 전 판정. 내 그룹이 알까기를 막았으면
-    /// 까닭 한 줄을 안내줄에 올리고 거짓(연습판을 열지 않는다 — 안드로이드 판 14 '알까기 연습 → 까닭 한 줄만'). 막힘이 없으면 참.
-    @discardableResult
-    package func allowsPractice() -> Bool {
-        guard let reason = gameBlockHook?.localBlock(GameBlockKey.alkkagi) else { return true }
-        notice = reason
-        return false
-    }
     package internal(set) var isBusy = false
     package private(set) var isLoading = false
     package private(set) var isSendingChat = false

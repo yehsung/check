@@ -63,7 +63,7 @@ package nonisolated enum RummyNoticeText {
         switch status {
         case .busy: return "이미 다른 게임 중이에요"
         case .targetBusy: return "상대가 다른 게임 중이에요"
-        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
         case .targetOutdated: return "상대 앱이 아잉 큐브를 아직 몰라요"

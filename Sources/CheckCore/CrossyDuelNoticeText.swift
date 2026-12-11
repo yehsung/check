@@ -36,7 +36,7 @@ package nonisolated enum CrossyDuelNoticeText {
         case .targetOutdated: return targetOutdated
         case .busy: return busy
         case .targetBusy: return targetBusy
-        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
         case .alreadyPending: return "이미 보낸 신청이 있어요"
@@ -64,7 +64,7 @@ package nonisolated enum CrossyDuelNoticeText {
         case .invalid: return "받을 수 없는 신청이에요"
         case .busy: return busy
         case .targetBusy: return targetBusy
-        // 〔GGL §4-1〕 내 그룹이 막음(이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 상대가 못 함(그룹 이름 없음).
+        // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
         case .insufficient:

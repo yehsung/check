@@ -47,10 +47,10 @@ package nonisolated enum TugRPCStatus: String, Equatable, Hashable, Sendable, De
     case notActive = "not_active"
     case stale
     case otherDevice = "other_device"
-    /// 〔GGL §4-1〕 **내가** 든 그룹이 이 게임을 막았다(그룹 이름은 응답에 없다 — 내 `team_mine.blocked_games` 에서). 켜짐일 때만 온다.
+    /// 〔GGL v2 §6〕 나와 이 사람이 함께 든 그룹이 이 게임을 막았다(같은 그룹 사람끼리 — 보는 사람 기준 · 그룹 이름은 응답에 없다). 켜짐일 때만 온다.
     /// 기존 문(정지 · 옛 판 · 잘못된 값 · 시간 · 집중 · 상대 옛 판) 뒤, `busy` 앞. 글은 `GameBlockText` — 받으면 `team_mine` 을 다시 읽는다.
     case gameBlocked = "game_blocked"
-    /// 〔GGL §4-1〕 **상대**가 이 게임을 할 수 없다 — 글 "상대가 이 게임을 할 수 없어요"(그룹 이름 · 까닭 없음).
+    /// 〔GGL v1 이름 — v2 서버는 보내지 않는다〕 옛 서버가 보내도 `game_blocked` 와 같은 글(`GameBlockText.targetBlocked`).
     case targetGameBlocked = "target_game_blocked"
     case unknown
 

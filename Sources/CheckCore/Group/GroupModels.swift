@@ -12,21 +12,21 @@ package struct GroupList: Decodable, Equatable, Sendable {
     /// 내가 낸 **대기 중** 가입 요청(계약 판 1 §13-7 11-26 더함) — 앱을 다시 켜도 '승인 기다리는 중'·[요청 거두기]를 그린다.
     /// legacy 는 `[]`, 옛 서버(칸 없음)는 nil.
     package var requestsOut: [GroupOutgoingRequest]?
-    /// 〔GGL §3-3〕 내게 걸린 막힘 합계(`team_mine.blocked_games` — 켜짐일 때만 온다). 없는 키 = 막힘 없음 · `all` 은 키마다 펼쳐 온다.
-    /// **모든 게임 입구가 이 칸 하나를 같이 읽는다** — 화면은 `GameBlocks.of(switchOn:rows: blockedGameRows)` 로.
-    package var blockedGames: GroupBlockedGameList?
+    // 〔GGL v2 · 12-11〕 v1 의 `blocked_games`(내게 걸린 막힘 합계 — 어디서나 잠금)는 없앴다. 막힘은 상대와의 쌍 판정이라 서버만 안다.
+    //   거절 글의 그룹 이름은 `teams[].game_blocks` 로 안다(`gameBlockGroups`).
 
     package init(status: RPCStatus? = .ok, mode: ServerMode? = .legacy, teams: [GroupSummary]? = [],
-                 requestsOut: [GroupOutgoingRequest]? = nil, blockedGames: [GroupBlockedGame]? = nil) {
+                 requestsOut: [GroupOutgoingRequest]? = nil) {
         self.status = status
         self.mode = mode
         self.teams = teams
         self.requestsOut = requestsOut
-        self.blockedGames = blockedGames.map(GroupBlockedGameList.init)
     }
 
-    /// 막힘 줄(칸이 없으면 nil — 꺼짐 · 옛 서버).
-    package var blockedGameRows: [GroupBlockedGame]? { blockedGames?.rows }
+    /// 〔GGL v2〕 무엇이든 막은 내 그룹(이름 · 막은 키) — `GameBlocks.of(switchOn:groups:)` 의 재료.
+    package var gameBlockGroups: [GameBlocks.Group] {
+        groups.map { GameBlocks.Group(name: $0.name, keys: $0.gameBlocks?.keys) }
+    }
 
     /// 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다 — 소마가 상한에 드는지 질문 Q25.
     package var groups: [GroupSummary] { teams ?? [] }
@@ -85,7 +85,7 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     /// 소마 그룹인가(계약 §8-6 · 키 `is_soma` — 디코드만, 화면에서 쓰는 곳 없음).
     package var isSoma: Bool?
     /// 〔GGL §3-2〕 이 그룹이 막은 게임(`team__mine_row.game_blocks` — 켜짐일 때만, 그룹원 모두). 그룹 설정 '막은 게임' 칸 ·
-    /// 그룹 순위에서 막은 게임 칩 숨기기가 읽는다. 화면 값은 `GameBlockKey.normalized(gameBlocks?.keys)`.
+    /// 거절 글의 그룹 이름(v2 — `GroupList.gameBlockGroups`)이 읽는다. 화면 값은 `GameBlockKey.normalized(gameBlocks?.keys)`.
     package var gameBlocks: GameBlockList?
     /// 〔1.0.24 · F25〕 운영자가 이름을 가렸다(`team__mine_row` `name_hidden` — 그룹원에게는 이름을 그대로 주고 이 깃발만 켠다).
     /// 그룹 밖(목록 · 리그 · 초대 미리보기)에서는 이름이 null 이다. 그룹장이 이름을 바꿔도 풀리지 않는다(운영자만 푼다).

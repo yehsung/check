@@ -83,7 +83,7 @@ private func hgbUsersLobby(blockedField: String? = nil) -> String {
 }
 
 private func hgbSoma() -> GameBlocks {
-    .of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.hill, teamIds: ["t-soma"], teamNames: ["소마"])])
+    .of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: [GameBlockKey.hill])])
 }
 
 @Suite("그룹 게임 잠그기 — 언덕 드라이브 공용 코어(어휘 · 로비 · 순위 선)")
@@ -97,7 +97,7 @@ struct GroupGameBlocksHillWireTests {
         #expect(try hgbDecode(HillDuelActionResponse.self, #"{"status":"team_game_nope"}"#).status == .unknown)
         #expect(HillDuelNoticeText.status(.gameBlocked) == GameBlockText.blockedFallback)
         #expect(HillDuelNoticeText.status(.targetGameBlocked) == GameBlockText.targetBlocked)
-        #expect(HillDuelNoticeText.status(.targetGameBlocked) == "상대가 이 게임을 할 수 없어요")
+        #expect(HillDuelNoticeText.status(.gameBlocked) == "같은 그룹 사람끼리는 할 수 없는 게임이에요", "v2 — 쌍 판정 글 하나")
     }
 
     @Test("로비 사람 값 — 칸 없음 = 막지 않음(지금과 같다) · 참이면 신청 판정에서 뺌 · 이상한 값은 그 칸만 버림")
@@ -140,7 +140,7 @@ struct GroupGameBlocksHillStoreTests {
         #expect(store.visibleUsers.map(\.id) == [hgbPeer, hgbThird], "차단한 사람은 여전히 뺀다")
     }
 
-    @Test("거절 고리 — 신청이 game_blocked 면 내 그룹 이름 까닭 + team_mine 다시 읽기 · 상대 막힘은 이름 없는 한 줄 · 고리 없으면 이름 없는 글")
+    @Test("거절 고리 — 신청이 game_blocked(같은 그룹 사람끼리)면 그룹 이름 까닭 + team_mine 다시 읽기 · 옛 target 도 같은 글 · 고리 없으면 이름 없는 글")
     func challengeRefusals() async throws {
         let (store, server) = hgbMake("ggl-challenge")
         defer { MobileStubURLProtocol.unregister(host: server.host) }
@@ -151,21 +151,22 @@ struct GroupGameBlocksHillStoreTests {
         var reloads = 0
         store.gameBlockHook = GameBlockHook(blocks: { hgbSoma() }, onRefusal: { reloads += 1 })
         await store.challenge(userID: hgbPeer)
-        #expect(store.notice == "소마 그룹이 막아 둔 게임이에요")
+        #expect(store.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
         #expect(reloads == 1, "거절을 받고 team_mine 을 다시 읽지 않았다")
 
+        // v2 서버는 target_game_blocked 를 보내지 않는다 — 와도 같은 쌍 판정 글(이름 붙음).
         server.setDefault("hill_duel_challenge", json: hgbAction("target_game_blocked"))
         await store.challenge(userID: hgbPeer)
-        #expect(store.notice == GameBlockText.targetBlocked)
-        #expect(reloads == 1, "상대 막힘에 내 team_mine 을 다시 읽었다")
+        #expect(store.notice == "소마 그룹 사람끼리는 할 수 없는 게임이에요")
+        #expect(reloads == 2)
 
         server.setDefault("hill_duel_challenge", json: hgbAction("busy"))
         await store.challenge(userID: hgbPeer)
         #expect(store.notice == "지금 다른 대결 중이에요", "다른 글은 그대로")
-        #expect(reloads == 1)
+        #expect(reloads == 2)
     }
 
-    @Test("받은 신청 — 수락이 game_blocked 면 그 카드에 까닭(거절만) · 거절 · 다른 신청 · 상대 막힘은 아님 · 로그아웃이면 지움")
+    @Test("받은 신청 — 수락이 game_blocked 면 그 카드에 까닭(거절만) · 거절 · 다른 신청 · 옛 target 은 카드에 안 남김 · 로그아웃이면 지움")
     func incomingAcceptBlocked() async throws {
         let (store, server) = hgbMake("ggl-incoming")
         defer { MobileStubURLProtocol.unregister(host: server.host) }
@@ -184,7 +185,7 @@ struct GroupGameBlocksHillStoreTests {
 
         var reloads = 0
         store.gameBlockHook = GameBlockHook(blocks: { hgbSoma() }, onRefusal: { reloads += 1 })
-        #expect(store.inviteBlockReason(hgbInvite) == "소마 그룹이 막아 둔 게임이에요", "team_mine 을 읽은 뒤엔 이름 붙은 까닭")
+        #expect(store.inviteBlockReason(hgbInvite) == "소마 그룹 사람끼리는 할 수 없는 게임이에요", "team_mine 을 읽은 뒤엔 이름 붙은 까닭")
         #expect(reloads == 0, "카드 글을 읽는 것은 다시 읽기가 아니다")
         store.reset()
         #expect(store.inviteBlockReason(hgbInvite) == nil, "로그아웃 뒤 남았다")

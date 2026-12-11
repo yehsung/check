@@ -124,4 +124,25 @@ class PhoneHubSoccerTankTilesTest {
         waitForIdle()
         assertEquals(1, onAllNodesWithTag(PhoneGamesHubTags.tile("bump_soccer"), useUnmergedTree = true).fetchSemanticsNodes().size, "1:1 격자에 박치기 축구 칸이 없다")
     }
+
+    /** 〔12-11 내림〕 윷놀이 · 줄다리기 칸은 스토어가 있어도 서지 않는다(GamesTakedown) — '새 게임' 딱지 날에도. 다른 칸은 그대로. */
+    @Test
+    fun yutAndTugTilesNeverStand() {
+        // 두 스토어가 있는 조립(옛 길이면 칸이 선다 — 기준선: store.yut · store.tug 가 있다).
+        val h = UiGamesHarness(TestScope(), AppConfig()) { null }
+        val scope = TestScope()
+        val clock = { SwiftDate(1_797_000_000.0) }
+        val ctx = object : com.yehsung.aingcheck.core.stores.games.GamesContext by h.context {
+            override val yut = com.yehsung.aingcheck.core.stores.yut.YutStore(null, scope, clock)
+            override val tug = com.yehsung.aingcheck.core.stores.tug.TugStore(null, scope, clock)
+        }
+        val store = GamesStore(ctx)
+        assertNotNull(store.yut, "시험 조립: 윷놀이 스토어가 있어야 한다")
+        assertNotNull(store.tug, "시험 조립: 줄다리기 스토어가 있어야 한다")
+        val tiles = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = GamesHubCatalog.seoulDay(1_797_000_000.0))
+        assertNull(tiles.tile("yut"), "윷놀이 칸이 섰다")
+        assertNull(tiles.tile("tug"), "줄다리기 칸이 섰다")
+        assertNotNull(tiles.tile("tank"))
+        assertNotNull(tiles.tile("bump_soccer"))
+    }
 }

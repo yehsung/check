@@ -125,7 +125,8 @@ object GameBlockText {
         val shown = GameBlockKeys.normalized(keys)
         if (shown.isEmpty()) return null
         if (shown == listOf(GameBlockKeys.all)) return "모든 게임을 막아 둔 그룹이에요"
-        val names = shown.mapNotNull { GameBlockKeys.name(it) }
+        // 〔12-11 내림〕 내린 게임(GamesTakedown)은 이름을 말하지 않는다 — 그것만 막은 그룹이면 줄이 없다.
+        val names = shown.filterNot { GamesTakedown.hides(it) }.mapNotNull { GameBlockKeys.name(it) }
         if (names.isEmpty()) return null
         val head = names.take(3).joinToString("·")
         return if (names.size <= 3) "$head 게임을 막아 둔 그룹이에요" else "$head 외 ${names.size - 3}개 게임을 막아 둔 그룹이에요"

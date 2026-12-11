@@ -2,6 +2,8 @@
 package com.yehsung.aingcheck.android.app
 
 import com.yehsung.aingcheck.android.BuildConfig
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.session.app.AppConfig
 
 /**
@@ -9,5 +11,13 @@ import com.yehsung.aingcheck.core.session.app.AppConfig
  * 시험이 AppConfig 를 주입해 켜짐·꺼짐을 둘 다 재야 하므로).
  */
 object AndroidAppConfig {
-    fun fromBuildConfig(): AppConfig = AppConfig(duelsEnabled = BuildConfig.DUELS_ENABLED)
+    /**
+     * 〔12-11 내림〕 윷놀이 · 줄다리기 떼어 내기 깃발은 내린 게임 목록([GamesTakedown]) 하나를 따른다 — 목록에 있으면 스토어를 만들지 않아
+     * 게임 고르기 칸 · 1:1 신청 · 받은 신청 · 방 · 실시간 가지 · 미션 꼬리가 모두 없던 때 그대로다. 다시 열 때는 목록에서 빼면 된다.
+     */
+    fun fromBuildConfig(): AppConfig = AppConfig(
+        duelsEnabled = BuildConfig.DUELS_ENABLED,
+        yutEnabled = !GamesTakedown.hides(GameBlockKeys.yut),
+        tugEnabled = !GamesTakedown.hides(GameBlockKeys.tug),
+    )
 }

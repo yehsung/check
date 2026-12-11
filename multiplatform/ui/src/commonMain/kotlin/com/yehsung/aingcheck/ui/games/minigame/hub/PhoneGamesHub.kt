@@ -74,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
 import com.yehsung.aingcheck.core.stores.games.GamesBusyText
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScoreText
@@ -176,7 +177,8 @@ fun phoneHubTiles(
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
     today: Int? = null,
-): List<PhoneHubTile> = GamesHubCatalog.entries.mapNotNull { e ->
+): List<PhoneHubTile> = GamesHubCatalog.entries.filterNot { GamesTakedown.hides(it.blockKey) }.mapNotNull { e ->
+    // 〔12-11 내림〕 내린 게임(GamesTakedown — 윷놀이 · 줄다리기)은 칸이 서지 않는다(스토어가 있어도 — 입구 · '새 게임' 딱지 · 머리 개수 모두 빠짐).
     phoneHubTile(store, board, e, bumpSoccer, tank)?.let { t ->
         val dated = if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
         // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례').

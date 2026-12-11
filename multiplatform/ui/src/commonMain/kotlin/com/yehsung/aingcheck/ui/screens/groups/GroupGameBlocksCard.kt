@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingField
 import com.yehsung.aingcheck.core.stores.groups.GroupSettingsStore
@@ -46,7 +47,8 @@ object GroupGameBlockTags {
 internal fun gameBlocksSummary(keys: List<String>): String {
     val shown = GameBlockKeys.normalized(keys)
     if (shown == listOf(GameBlockKeys.all)) return GameBlockText.settingsAllOn
-    val names = shown.mapNotNull { GameBlockKeys.name(it) }
+    // 〔12-11 내림〕 내린 게임은 이름을 말하지 않는다(GamesTakedown).
+    val names = shown.filterNot { GamesTakedown.hides(it) }.mapNotNull { GameBlockKeys.name(it) }
     return if (names.isEmpty()) GameBlockText.settingsNone else names.joinToString(" · ")
 }
 
@@ -84,10 +86,12 @@ internal fun GroupGameBlocksCard(store: GroupSettingsStore, editable: Boolean) {
                 draftRaw = if (on) GameBlockKeys.all else ""
             }
             // '모두 막기'면 낱개 체크를 모두 켠 채 흐리게(§2) — 풀려면 '모두 막기'를 먼저 끈다.
-            GameBlockKeys.ordered.forEachIndexed { i, (key, name) ->
+            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다 — 이미 막아 둔 값은 서버에 그대로 남는다(저장해도 지우지 않는다).
+            val rows = GamesTakedown.shownBlockKeys
+            rows.forEachIndexed { i, (key, name) ->
                 GameBlockCheckRow(
                     name, null, allOn || key in draft, enabled = !saving && !allOn, tag = GroupGameBlockTags.row(key),
-                    isLast = i == GameBlockKeys.ordered.lastIndex,
+                    isLast = i == rows.lastIndex,
                 ) { on ->
                     draftRaw = GameBlockKeys.normalized(if (on) draft + key else draft - key).joinToString(",")
                 }

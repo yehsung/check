@@ -125,9 +125,10 @@ class GroupPreJoinGameBlocksDesktopTest {
             setContent { ScreenScene(false, repoArt, Modifier) { Box(Modifier.size(390.dp, 400.dp)) { TeamJoinFields(form, onSubmit = {}) } } }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()
-            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("yut", "tug")) }
+            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 이름을 말하지 않는다 — 함께 막은 체스만.
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("yut", "tug", "chess")) }
             waitForIdle()
-            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("아잉 윷놀이·아잉 줄다리기 게임을 막아 둔 그룹이에요")
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("체스 게임을 막아 둔 그룹이에요")
             runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open") }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()

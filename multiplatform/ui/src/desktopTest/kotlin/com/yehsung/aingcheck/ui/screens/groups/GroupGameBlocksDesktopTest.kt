@@ -97,6 +97,9 @@ class GroupGameBlocksDesktopTest {
             setContent { frame { GroupSettingsScreen(r.store, actions) }() }
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
+            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다.
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.yut)).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.tug)).assertCountEquals(0)
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOff().performClick()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().performClick()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOn()

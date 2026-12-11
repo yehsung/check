@@ -116,7 +116,8 @@ class AssembledStubApp(
                 override fun tryAcquire() = true
                 override fun release() {}
             },
-            appConfig = AppConfig(duelsEnabled = duelsEnabled),
+            // 〔12-11〕 앱과 같은 구성(AndroidAppConfig — 내린 게임 윷놀이 · 줄다리기 스토어 없음)에서 판돈 깃발만 시험이 정한다.
+            appConfig = AndroidAppConfig.fromBuildConfig().copy(duelsEnabled = duelsEnabled),
             scope = scope,
             realtimeTransport = null,
             runsTimers = false,

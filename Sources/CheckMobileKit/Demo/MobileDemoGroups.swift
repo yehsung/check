@@ -54,9 +54,14 @@ enum MobileDemoGroups {
         guard let scene = scene(arguments: arguments) else { return }
         let photos = groupPhotos(arguments: arguments)
         let characters = groupCharacters(arguments: arguments)
+        let blocksDemo = gameBlocksDemo(arguments: arguments)
         let publicGroups = Self.publicGroups.map { row in
             var row = row
             row.photoURL = photos[row.id]
+            // 〔GGL v2 · 캡처용〕 들기 전 한 줄(새벽 커피단 = 오목 · 체스 · 알고리즘 모각코 = 모두).
+            if blocksDemo {
+                row.gameBlocksLine = GamesTakedown.preJoinLine(["g-dawn": ["gomoku", "chess"], "g-algo": ["all"]][row.id])
+            }
             return row
         }
         store.setVisible(true)
@@ -253,6 +258,12 @@ enum MobileDemoGroups {
             for (groupID, json) in [("g-weekend", Self.weekendBoard), ("g-soma", Self.somaBoard)] {
                 if let board = Self.decodeBoard(json) { store.applyBoard(groupID, board, at: MobileClock.demoInstant) }
             }
+            // 〔GGL v2 · 캡처용〕 '막은 게임' 칸 — 주말 스터디(내가 그룹장 = 고르기 카드 · 오목 · 체스) · 소마(운영자 관리 = 읽기만 · 모두 막기).
+            if blocksDemo {
+                store.gameBlocksOpen = true
+                store.demoSetGameBlocks("g-weekend", keys: ["gomoku", "chess"])
+                store.demoSetGameBlocks("g-soma", keys: [GameBlockKey.all])
+            }
             // 순위 공개 스위치: 미니게임만 '전체 순위 공개'를 켜 둔 사람(순위 탭 [전체] × 토큰은 '켜면 보여요' 카드).
             store.globalRankOpen = true
             store.applyRankSwitches(RankVisibility(token: RankSwitchPair(group: true, global: false),
@@ -381,6 +392,13 @@ enum MobileDemoGroups {
     static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoGameBlocks YES` — 〔1.0.25 · GGL v2 캡처용〕 그룹 '막은 게임' 칸과 공개 그룹 들기 전 한 줄을 켠다(스위치 켜짐 모습).
+    /// 깃발이 없으면 지금 데모 그대로(스위치 꺼짐 = 칸 · 줄 없음 — 옛 캡처 · UI 시험 보호).
+    static func gameBlocksDemo(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGameBlocks"), arguments.indices.contains(index + 1) else { return false }
+        return arguments[index + 1].uppercased() == "YES"
     }
 
     /// `-AingCheckDemoReactions chips|picker|people` — 〔1.0.25 · 이모지 반응〕 대화방(그룹 g-soma · 1:1 한결)에 칩을 싣고 문을 연다.

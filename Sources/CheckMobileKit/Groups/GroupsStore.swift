@@ -1580,6 +1580,8 @@ extension GroupsStore {
     #if DEBUG
     /// 데모 캡처 전용(`-AingCheckDemoPhotoBand failed`) — 만든 직후 실패 띠를 세운다.
     package func demoHoldCreatePhoto(_ groupID: String, jpeg: Data) { heldCreatePhotos[groupID] = jpeg }
+    /// 〔GGL v2 · 캡처용〕 그룹 줄의 '막은 게임' 값(`MobileDemoGroups` — `-AingCheckDemoGameBlocks YES`).
+    package func demoSetGameBlocks(_ groupID: String, keys: [String]) { homes[groupID]?.gameBlocks = GameBlockKey.normalized(keys) }
     #endif
 
     /// 그룹 화면 맨 위 사진 띠(§3).

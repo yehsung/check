@@ -502,7 +502,7 @@ struct YutTableView: View {
             ? YutNoticeText.won(game.winnerSide.map(table.sideName) ?? YutNoticeText.someone) : YutNoticeText.youLost))
         return VStack(spacing: 10) {
             Text(title).font(.system(size: 30, weight: .heavy, design: .rounded))
-                .foregroundStyle(won ? GamesYutPalette.me : YutPalette.label)
+                .foregroundStyle(won ? TugPalette.won : YutPalette.label)
             if !table.isVoid, table.mySide != nil {
                 Text(YutNoticeText.finishReason(won: won)).font(.callout).foregroundStyle(YutPalette.label2)
             }

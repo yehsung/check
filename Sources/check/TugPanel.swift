@@ -32,6 +32,8 @@ enum TugPalette {
     static let opponentLine = dyn(0xF07C84, 0xFF8A8A)
     static let opponentZone = dyn(0xF2A6AC, 0xB9676B)
     static let beat = dyn(0xA996F5, 0xB7A6FF)
+    /// 이긴 결과 제목 — 밝은 모드는 짙게(흰 카드 위 대비) · 폰 결과 카드와 같은 초록.
+    static let won = dyn(0x2FA97A, 0x6BD6A8)
     static let beatFill = dyn(0xE6DEFF, 0x47406E)
     static let dotMissed = dyn(0xC9C2DD, 0x5A5870)
     static let dotUpcoming = dyn(0xE2DDF0, 0x34343F)
@@ -610,7 +612,7 @@ struct TugResultCard: View {
         let won: Bool? = match?.outcome == .win ? true : (match?.outcome == .loss ? false : nil)
         VStack(spacing: 8) {
             Text(title(match?.outcome)).font(.system(size: 28, weight: .heavy, design: .rounded))
-                .foregroundStyle(match?.outcome == .win ? TugPalette.beat : TugPalette.label)
+                .foregroundStyle(match?.outcome == .win ? TugPalette.won : TugPalette.label)
             if let reason = match?.endReason {
                 Text(TugNoticeText.reasonText(reason, won: won)).font(.callout).foregroundStyle(TugPalette.label2)
             }

@@ -225,6 +225,9 @@ struct MessagesConversationView: View {
         .overlay(alignment: .top) {
             if let notice = store.mutes.notice {
                 MessageMuteNoticeLine(notice: notice)
+            } else if let notice = store.reactions.notice {
+                // 〔1.0.25 · 이모지 반응〕 실패 한 줄(되돌린 뒤 · 2.5초) — 알림 끄기 한 줄과 같은 자리 · 같은 꼴.
+                ChatReactionNoticeLine(text: notice.text, serial: notice.serial)
             }
         }
         // 차단 확인 — **차단을 부르는 곳은 이 시트 하나다**(메뉴는 열기만 한다).
@@ -266,7 +269,20 @@ struct MessagesConversationView: View {
         .onAppear { store.conversationDidAppear(peerID: peerID, token: token) }
         .onDisappear { store.conversationDidDisappear(token: token) }
         #if DEBUG
-        .task { MessagesDemoLaunch.seedComposerIfRequested(store: store, peerID: peerID) }
+        .task {
+            MessagesDemoLaunch.seedComposerIfRequested(store: store, peerID: peerID)
+            #if DEBUG
+            // 〔1.0.25 · 이모지 반응〕 캡처 전용(`-AingCheckDemoReactions`) — 한결 대화에 칩을 싣는다.
+            if store.context.isDemo, MobileDemoGroups.reactionsScene() != nil {
+                let id = { (tail: String) in "d0000000-0000-4000-8000-00000000\(tail)" }
+                store.reactions.demoSeed([
+                    id("e001"): [ChatReactionChip(kind: .heart, count: 1, mine: true)],
+                    id("e002"): [ChatReactionChip(kind: .thumbsUp, count: 1, mine: false)],
+                    id("e00a"): [ChatReactionChip(kind: .check, count: 1, mine: true), ChatReactionChip(kind: .laugh, count: 1, mine: false)],
+                ])
+            }
+            #endif
+        }
         #endif
     }
 
@@ -374,6 +390,13 @@ struct MessagesConversationView: View {
         .padding(.top, 40)
     }
 
+    /// 〔1.0.25 · 이모지 반응〕 칩 · 고르개 누르기 — 지금 반응을 달 수 있는 말이고 그 말 왕복이 없을 때만(nil = 칩은 그리되 누를 수 없음 · 메뉴 없음).
+    private func reactAction(_ entry: MessageHistoryEntry) -> ((ChatReactionKind) -> Void)? {
+        guard store.canReact(peerID: peerID, messageID: entry.id), !store.reactions.isBusy(entry.id) else { return nil }
+        let id = entry.id
+        return { kind in Task { await store.reactions.react(messageID: id, kind: kind) } }
+    }
+
     @ViewBuilder
     private func row(_ item: MessagesConversationItem) -> some View {
         switch item {
@@ -385,7 +408,8 @@ struct MessagesConversationView: View {
         case .bubble(let line):
             // 신고는 **받은 말풍선만**이다 — 내 말을 내가 신고하는 길은 만들지 않는다(그 메뉴는 뜻이 없다).
             MessagesBubbleRow(line: line, onReport: line.entry.isMine ? nil : { reportMessage(line.entry) },
-                              photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 })
+                              photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 },
+                              reactions: store.reactions.chips(for: line.entry.id), onPickReaction: reactAction(line.entry))
                 // 말한 쪽이 바뀌면 조금 더 띄운다(시안 `.b-gap` 10 = 줄 간격 3 + 7).
                 .padding(.top, line.startsGroup ? 7 : 0)
         case .pending(let pending):
@@ -494,23 +518,34 @@ struct MessagesBubbleRow: View {
     var photoContext: MessagesPhotoBubbleContext?
     /// 사진을 눌러 크게 본다.
     var onOpenPhoto: ((MessagePhotoAttachment) -> Void)?
+    /// 〔1.0.25 · 이모지 반응〕 이 말의 칩(없으면 빈 배열 — 문이 닫혀도 받은 칩은 그린다).
+    var reactions: [ChatReactionChip] = []
+    /// 〔1.0.25 · 이모지 반응〕 칩 · 고르개 누르기(nil = 누를 수 없음 · 메뉴 [반응 달기] 없음). 1:1 은 누른 사람 목록이 없다(둘뿐).
+    var onPickReaction: ((ChatReactionKind) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var picking = false
 
     /// 말풍선 반대쪽 최소 여백(시안 말풍선 최대 폭 약 73%). 큰 글자에서는 줄인다 — 시각 글자까지 커지면 받은 말풍선이 네 글자 폭으로 좁아졌다(AX3 실측).
     private var oppositeInset: CGFloat { dynamicTypeSize.isAccessibilitySize ? 24 : 64 }
 
     var body: some View {
         let entry = line.entry
-        HStack(alignment: .bottom, spacing: 6) {
-            if entry.isMine {
-                Spacer(minLength: oppositeInset)
-                meta
-                bubbleContent
-            } else {
-                bubbleContent
-                meta
-                Spacer(minLength: oppositeInset)
+        VStack(alignment: entry.isMine ? .trailing : .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 6) {
+                if entry.isMine {
+                    Spacer(minLength: oppositeInset)
+                    meta
+                    pickable
+                } else {
+                    pickable
+                    meta
+                    Spacer(minLength: oppositeInset)
+                }
+            }
+            // 〔1.0.25 · 이모지 반응〕 말풍선 밑 4 · 알약 줄(시각 글자는 말풍선 옆 그대로).
+            if !reactions.isEmpty {
+                ChatReactionChipRow(chips: reactions, isMine: entry.isMine, onTap: onPickReaction)
             }
         }
         .frame(maxWidth: .infinity, alignment: entry.isMine ? .trailing : .leading)
@@ -527,7 +562,34 @@ struct MessagesBubbleRow: View {
             if let onReport {
                 Button(BlockReportText.reportMessageAction, action: onReport)
             }
+            if let openPicker { Button(ChatReactionText.react, action: openPicker) }
+            // 줄이 요소 하나라 칩에 따로 닿을 수 없다 — 칩마다 '반응 지우기/달기' 동작(이름에 그림 이름을 붙여 갈린다).
+            if let onPickReaction {
+                ForEach(reactions) { chip in
+                    Button("\(ChatReactionText.chipAction(chip)): \(chip.kind.name)") { onPickReaction(chip.kind) }
+                }
+            }
         }
+        .accessibilityValue(Text(reactions.map(ChatReactionText.chipLabel).joined(separator: " · ")))
+    }
+
+    /// 〔1.0.25 · 이모지 반응〕 [반응 달기] — 달 수 있는 말이면 고르개를 연다.
+    private var openPicker: (() -> Void)? {
+        onPickReaction == nil ? nil : { picking = true }
+    }
+
+    /// 말풍선 + 고르개 팝오버(말풍선 곁 작은 창).
+    private var pickable: some View {
+        bubbleContent
+            .chatReactionPicker(isPresented: $picking, mine: ChatReactionRules.mine(reactions)) { kind in onPickReaction?(kind) }
+            #if DEBUG
+            // 캡처 전용(`-AingCheckDemoReactions picker`) — 데모 한결 대화의 내 마지막 말에 고르개를 띄운다.
+            .task {
+                guard MobileDemoGroups.reactionsScene() == "picker", line.entry.id.hasSuffix("e00c"), onPickReaction != nil else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                picking = true
+            }
+            #endif
     }
 
     /// 이 말풍선의 링크들(보이스오버 동작). 그림 말풍선은 글이 "아잉이 기쁨"이라 링크가 없다.
@@ -541,6 +603,11 @@ struct MessagesBubbleRow: View {
     /// 들어 올림 미리보기도 이모티콘 말풍선에만 남는다.
     @ViewBuilder
     private var stickerMenu: some View {
+        if let openPicker {
+            Button(action: openPicker) {
+                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
+            }
+        }
         Button {
             MessagesBubbleCopy.copy(line.entry.body)
         } label: {
@@ -569,6 +636,11 @@ struct MessagesBubbleRow: View {
                 MessagesPhotoBubble(photo: photo, context: photoContext) { onOpenPhoto?(photo) }
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: MessagesPhotoBubble.corner, style: .continuous))
                     .contextMenu {
+                        if let openPicker {
+                            Button(action: openPicker) {
+                                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
+                            }
+                        }
                         if let onReport {
                             Button(role: .destructive, action: onReport) {
                                 Label(BlockReportText.reportMessageAction, systemImage: MessagesBubbleSelection.reportSymbol)
@@ -577,7 +649,7 @@ struct MessagesBubbleRow: View {
                     }
                 if let caption = line.entry.photoCaption {
                     MessagesBubbleText(text: caption, isMine: line.entry.isMine, onReport: onReport,
-                                       wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: caption))
+                                       wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: caption), onReact: openPicker)
                 }
             }
         } else if let drawn = AingStickerArt.drawable(for: line.entry.body) {
@@ -592,7 +664,7 @@ struct MessagesBubbleRow: View {
             // 받은 말풍선이면 `onReport` 가 편집 메뉴의 [신고]가 된다(내 말풍선은 nil — 메뉴에 없다).
             // 그림을 못 읽은 이모티콘은 글 전체를 골라 [복사]하면 원문 토큰을 담는다(`wholeCopyRaw` — 1.0.16 길게 누름 [복사]와 같은 값).
             MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onReport: onReport,
-                               wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: line.entry.body))
+                               wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: line.entry.body), onReact: openPicker)
         }
     }
 
@@ -702,6 +774,8 @@ struct MessagesBubbleText: View {
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
     var callsMe = false
+    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기](달 수 있는 글만 — nil 이면 없다). 고르개는 부르는 화면이 띄운다.
+    var onReact: (() -> Void)?
 
     /// 나를 부른 말풍선 테두리 두께(pt — 안드로이드 1.5dp · 맥 1.5 와 같다).
     static let callsMeBorder: CGFloat = 1.5
@@ -709,7 +783,7 @@ struct MessagesBubbleText: View {
     var body: some View {
         MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
                             format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide,
-                            mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention)
+                            mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention, onReact: onReact)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
@@ -768,6 +842,7 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     var mentionBody: String?
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
+    var onReact: (() -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -779,6 +854,7 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
         view.onReport = onReport
         view.onBlock = onBlock
         view.onHide = onHide
+        view.onReact = onReact
         view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
         view.onOpenMention = onOpenMention
@@ -846,6 +922,8 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     var reportTitle = BlockReportText.reportMessageAction
     /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 그룹장 · 부그룹장). nil 이면 없다.
     var onHide: (() -> Void)?
+    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기]. nil 이면 없다.
+    var onReact: (() -> Void)?
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
     /// 〔1.0.25 · '@이름'〕 칠한 이름을 한 번 눌렀다(사람 id) — 그 사람 프로필. nil 이면 이름 누름이 없다(1:1 · 내 글도 이름은 누를 수 있다).
@@ -977,7 +1055,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
                                                       block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range),
-                                                      hide: hideMenuItem()))
+                                                      hide: hideMenuItem(), react: reactMenuItem()))
     }
 
     /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
@@ -1025,6 +1103,17 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
             if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
             _ = self.resignFirstResponder()
             self.onBlock?()
+        }
+    }
+
+    /// 〔1.0.25 · 이모지 반응〕 [반응 달기](달 수 있는 글 — `onReact` 가 있을 때). 고른 구간을 지우고 키보드 응답을 놓은 뒤 고르개를 부른다.
+    private func reactMenuItem() -> UIMenuElement? {
+        guard onReact != nil else { return nil }
+        return UIAction(title: ChatReactionText.react, image: UIImage(systemName: MessagesBubbleSelection.reactSymbol)) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onReact?()
         }
     }
 

@@ -171,6 +171,17 @@ package final class MessageReactionStore {
         if chips[key] != stored { chips[key] = stored }
     }
 
+    #if DEBUG
+    /// 데모 장면 전용(`-AingCheckDemoReactions`) — 문을 열고 칩을 싣는다(서버 읽기 없이).
+    package func demoSeed(_ seeded: [String: [ChatReactionChip]]) {
+        // 데모 서버엔 반응 읽기가 없다 — 읽기를 떼어 실어 둔 칩이 지워지지 않게 한다.
+        read = nil
+        closed = false
+        gateOpen = true
+        for (id, value) in seeded { set(Self.key(id), value) }
+    }
+    #endif
+
     private func show(_ text: String) {
         serial += 1
         let mine = serial

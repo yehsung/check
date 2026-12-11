@@ -69,6 +69,21 @@ enum MobileDemoGroups {
                                                                isPublic: false, photoURL: photos["g-soma"])))
                 default: return .preview(.notFound)
                 }
+            case .reactionPeople where reactionsScene(arguments: arguments) != nil:
+                // 〔1.0.25 · 이모지 반응〕 캡처 전용 — 누른 사람 두 묶음.
+                return .reactionPeople([
+                    GroupChatReactionPeopleGroup(key: "heart", count: 3, people: [
+                        PersonCard(userId: "d-me", displayName: "나", character: "fox"),
+                        PersonCard(userId: "d-dana", displayName: "다나", character: "aing_rainbow"),
+                        PersonCard(userId: "d-minjun", displayName: "민준", character: "shiba"),
+                    ]),
+                    GroupChatReactionPeopleGroup(key: "thumbs_up", count: 2, people: [
+                        PersonCard(userId: "d-harin", displayName: "하린", character: "aing_cake_strawberry"),
+                    ]),
+                    GroupChatReactionPeopleGroup(key: "laugh", count: 1, people: [
+                        PersonCard(userId: "d-seoyeon", displayName: "서연"),
+                    ]),
+                ])
             case .chatPage, .chatItems, .reactionPeople:
                 return .failed  // 데모 대화방 글은 위 픽스처 그대로 둔다
             }
@@ -133,6 +148,21 @@ enum MobileDemoGroups {
                                           senderID: "d-seoyeon"),
                 ],
             ])
+            // 〔1.0.25 · 이모지 반응〕 캡처 전용(`-AingCheckDemoReactions chips|picker|people`) — 문을 열고 칩을 싣는다.
+            if reactionsScene(arguments: arguments) != nil {
+                store.chatReactionsOpen = true
+                let chips: [Int64: [ChatReactionChip]] = [
+                    1: [ChatReactionChip(kind: .thumbsUp, count: 2, mine: false), ChatReactionChip(kind: .heart, count: 3, mine: true),
+                        ChatReactionChip(kind: .laugh, count: 1, mine: false)],
+                    4: [ChatReactionChip(kind: .laugh, count: 4, mine: false)],
+                    7: [ChatReactionChip(kind: .thumbsUp, count: 1, mine: false), ChatReactionChip(kind: .check, count: 2, mine: false)],
+                ]
+                for (id, value) in chips {
+                    if let index = store.roomMessages["g-soma"]?.firstIndex(where: { $0.id == id }) {
+                        store.roomMessages["g-soma"]?[index].reactions = value
+                    }
+                }
+            }
             // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).
             store.applyHomes([
                 GroupHomeState(groupID: "g-weekend", weeklyGoalHours: 20, joinNeedsApproval: true,
@@ -324,6 +354,13 @@ enum MobileDemoGroups {
     static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoReactions chips|picker|people` — 〔1.0.25 · 이모지 반응〕 대화방(그룹 g-soma · 1:1 한결)에 칩을 싣고 문을 연다.
+    /// picker = 내 마지막 말에 고르개를 띄운다 · people = 그룹 첫 글 하트 칩의 누른 사람 시트(캡처용).
+    static func reactionsScene(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoReactions"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
     }
 
     /// `-AingCheckDemoGroupChatDraft <글>` — 연 대화방 입력칸에 그 글을 넣고 커서를 끝에 둔다('@' 면 고르기 상자가 선다 — 캡처용).

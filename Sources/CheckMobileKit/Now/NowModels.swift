@@ -395,6 +395,64 @@ package enum NowLoadState: Equatable, Sendable {
     case loaded
 }
 
+/// 〔B1〕 얼굴을 누르면 무엇을 하나(안드로이드 `NowWorkingTap`).
+package enum NowWorkingTap: Equatable, Sendable {
+    /// 같은 그룹(팀) 사람 — 프로필 시트([말 걸기]는 시트 안).
+    case profile
+    /// 다른 그룹 사람 — 대화(옛 줄의 [말 걸기]).
+    case talk
+    /// 그 밖(프로필 문이 닫힌 같은 팀 사람) — 누름 없음.
+    case none
+}
+
+/// 〔B1 · 대표-04 ① #d_UZXsEuAZkARC〕 지금 탭 '지금 근무 중' 얼굴 줄 규칙(안드로이드 `WorkingSection` · `NowWorkingFacesLayout` 과 같은 값).
+/// 머리 '지금 근무 중' + 'n명 ›'(명단이 있으면 누르면 우리 팀 명단) → 면 카드 안 얼굴 52 + 이름 12/500, 많으면 옆으로 넘김.
+/// 상태메시지 · 집중 칩 · 경과 · 따로 선 [말 걸기] · 아래 설명 줄은 첫 화면에서 빠졌다(명단 화면 줄에 그대로).
+package enum NowWorkingFaces {
+    package static let face: CGFloat = 52
+    /// 얼굴 칸 폭(이름 말줄임 폭).
+    package static let cell: CGFloat = 60
+    package static let minGap: CGFloat = 12
+    package static let maxGap: CGFloat = 24
+    /// 카드 안쪽 여백(위 14 · 아래 12 · 좌우 16).
+    package static let insetTop: CGFloat = 14
+    package static let insetBottom: CGFloat = 12
+    package static let insetSide: CGFloat = 16
+
+    /// 칸 사이: 다 들어가면 줄 폭에 고르게(12 … 24), 넘치면 12 로 두고 옆으로 넘긴다.
+    package static func gap(available: CGFloat, count: Int, cell: CGFloat = cell) -> CGFloat {
+        guard count > 1 else { return 0 }
+        return min(maxGap, max(minGap, (available - cell * CGFloat(count)) / CGFloat(count - 1)))
+    }
+
+    /// 같은 그룹(팀) 사람 먼저 — 각 무더기 안은 스토어 차례.
+    package static func ordered(_ people: [NowWorkingPerson]) -> [NowWorkingPerson] {
+        people.filter(\.isTeammate) + people.filter { !$0.isTeammate }
+    }
+
+    /// 받았고 0명이면 절(머리까지)이 없다. 받는 중 · 못 받음은 카드 한 줄.
+    package static func showsSection(state: NowLoadState, count: Int) -> Bool {
+        !(state == .loaded && count == 0)
+    }
+
+    package static func tap(isTeammate: Bool, canOpenProfile: Bool) -> NowWorkingTap {
+        if isTeammate { return canOpenProfile ? .profile : .none }
+        return .talk
+    }
+
+    /// 얼굴 한 칸 읽는 말 — "이름, 근무 중"(끊김이면 "연결 끊김"). 집중 중이면 ", 집중 중"(얼굴 띠는 칩 없이 보이스오버만 — 대표 답 #d_6A32rmcoJZZd).
+    package static func spoken(name: String, isStale: Bool, isFocused: Bool) -> String {
+        var parts = [name, isStale ? "연결 끊김" : "근무 중"]
+        if isFocused { parts.append(MessagesFocusText.accessibility) }
+        return parts.joined(separator: ", ")
+    }
+
+    /// 'n명 ›' 입구 읽는 말 — "3명, 우리 팀 전체 보기"(그룹 모드는 부르는 쪽이 `store.worded` 로 넘긴다).
+    package static func countSpoken(count: Int, rosterTitle: String) -> String {
+        NowText.peopleCount(count) + ", " + rosterTitle
+    }
+}
+
 // MARK: - 서식(순수)
 
 package enum NowFormat {

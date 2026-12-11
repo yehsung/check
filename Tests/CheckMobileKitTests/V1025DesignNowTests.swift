@@ -146,4 +146,40 @@ struct V1025DesignNowTests {
         let work = try GamesChessSpectateTests.block(of: "private var workSection: some View", in: settings)
         #expect(work.contains("section(NowText.settingsWorkSection)") && work.contains("ForEach(NowText.settingsWorkFooter"))
     }
+
+    @Test("B1 · 동작 바뀜: '지금 근무 중'은 얼굴 줄 — 같은 팀 먼저 · 0명이면 절 없음 · 얼굴 누름 갈래 · 칸 사이 · 'n명 ›' 입구")
+    func workingFaceRow() throws {
+        func person(_ id: String, teammate: Bool) -> NowWorkingPerson {
+            NowWorkingPerson(id: id, name: id, avatarURL: nil, center: nil, isTeammate: teammate, startedAt: nil, elapsedSeconds: nil, isStale: false)
+        }
+        let mixed = [person("o1", teammate: false), person("t1", teammate: true), person("o2", teammate: false), person("t2", teammate: true)]
+        #expect(NowWorkingFaces.ordered(mixed).map(\.id) == ["t1", "t2", "o1", "o2"], "같은 팀 먼저 · 무더기 안은 스토어 차례")
+        // 받았고 0명이면 절(머리까지) 없음 · 받는 중 · 못 받음은 카드 한 줄.
+        #expect(!NowWorkingFaces.showsSection(state: .loaded, count: 0))
+        #expect(NowWorkingFaces.showsSection(state: .loading, count: 0) && NowWorkingFaces.showsSection(state: .failed, count: 0))
+        #expect(NowWorkingFaces.showsSection(state: .loaded, count: 2))
+        // 얼굴 누름: 같은 팀 = 프로필(문이 열렸을 때) · 아니면 누름 없음 · 다른 팀 = 대화.
+        #expect(NowWorkingFaces.tap(isTeammate: true, canOpenProfile: true) == .profile)
+        #expect(NowWorkingFaces.tap(isTeammate: true, canOpenProfile: false) == .none)
+        #expect(NowWorkingFaces.tap(isTeammate: false, canOpenProfile: true) == .talk && NowWorkingFaces.tap(isTeammate: false, canOpenProfile: false) == .talk)
+        // 칸 사이: 다 들어가면 고르게(12 … 24) · 넘치면 12 · 한 명이면 0.
+        #expect(NowWorkingFaces.gap(available: 311, count: 3) == 24)
+        #expect(abs(NowWorkingFaces.gap(available: 311, count: 4) - CGFloat(71) / 3) < 0.001)
+        #expect(NowWorkingFaces.gap(available: 311, count: 8) == 12)
+        #expect(NowWorkingFaces.gap(available: 311, count: 1) == 0)
+        #expect(NowWorkingFaces.face == 52 && NowWorkingFaces.cell == 60)
+        #expect(NowWorkingFaces.countSpoken(count: 3, rosterTitle: NowText.teamRosterSeeAllInHeader) == "3명, 우리 팀 전체 보기")
+        // 화면: 옛 줄(상태 · 집중 칩 · 경과 · 따로 선 [말 걸기] · 아래 설명 줄)이 첫 화면에 없다.
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
+        for gone in ["struct NowWorkingRow", "struct NowWorkingGroup", "NowWorkingFooter", "NowText.workingEmpty", "NowText.workingFooter"] {
+            #expect(!tab.contains(gone), "옛 근무 중 줄 조각이 남았다: \(gone)")
+        }
+        let section = try GamesChessSpectateTests.block(of: "struct NowWorkingSection: View", in: tab)
+        #expect(section.contains("NowWorkingFaces.showsSection(state: state, count: people.count)"))
+        #expect(section.contains("NowWorkingFacesRow(people: people, focused: focused)"))
+        #expect(section.contains("store.context.router.open(.message(peerID: person.id))"), "다른 팀 얼굴이 대화를 안 연다")
+        #expect(section.contains("openProfile?(PersonProfileKey(userID: person.id"), "같은 팀 얼굴이 프로필을 안 연다")
+        let row = try GamesChessSpectateTests.block(of: "struct NowWorkingFacesRow: View", in: tab)
+        #expect(row.contains("ScrollView(.horizontal") && row.contains("size: NowWorkingFaces.face") && row.contains(".lineLimit(1)"))
+    }
 }

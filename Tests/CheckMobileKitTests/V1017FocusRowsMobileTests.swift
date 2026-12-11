@@ -262,20 +262,18 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         #expect(!strip.contains("FocusChip") && !strip.contains("focusChips("), "얼굴 띠에 칩을 달았다(대표 답: 보이스오버 말만)")
     }
 
-    @Test("지금 탭 근무 중 줄: 스토어 집합을 한 번 받아 그룹 → 줄로 넘기고 · 우리 팀 · 다른 팀 두 모양(보통 · 큰 글자) 모두 칩을 단다")
+    @Test("지금 탭 근무 중 얼굴 줄(B1): 스토어 집합을 한 번 받아 얼굴 줄로 넘기고 · 얼굴 띠라 칩 없이 보이스오버가 집중을 읽는다")
     func nowWorkingRowsWiring() throws {
         let code = try Self.code("Sources/CheckMobileKit/Now/NowTab.swift")
         let section = try Self.block(of: "struct NowWorkingSection: View", in: code)
         #expect(section.contains("let focused = store.focusedPeerIDs"), "지금 탭이 메시지 스토어와 다른 출처로 집중을 읽는다")
-        #expect(section.components(separatedBy: "NowWorkingGroup(").count - 1 == 3)
-        #expect(section.components(separatedBy: "focused: focused").count - 1 == 3, "근무 중 그룹 셋 중 집중을 안 넘기는 자리가 있다")
-        let group = try Self.block(of: "struct NowWorkingGroup: View", in: code)
-        #expect(group.contains("NowWorkingRow(person: person, isFocused: focused.contains(person.id),"), "그룹이 줄에 집중을 안 넘긴다")
-        let row = try Self.block(of: "struct NowWorkingRow: View", in: code)
-        let body = try Self.block(of: "var body: some View", in: row)
-        #expect(body.components(separatedBy: "PersonName(person.name, center: person.center, chips: PersonName.focusChips(isFocused: isFocused))").count - 1 == 2,
-                "보통 · 큰 글자 두 모양 중 한쪽 이름 줄에 칩이 없다")
-        #expect(!body.contains("PersonName(person.name, center: person.center)\n"), "칩 없는 옛 이름 줄이 남았다")
+        #expect(section.contains("NowWorkingFacesRow(people: people, focused: focused)"), "얼굴 줄에 집중을 안 넘긴다")
+        let row = try Self.block(of: "struct NowWorkingFacesRow: View", in: code)
+        #expect(row.contains("NowWorkingFaces.spoken(name: person.name, isStale: person.isStale, isFocused: focused.contains(person.id))"),
+                "얼굴 보이스오버가 집중을 안 읽는다")
+        #expect(!row.contains("FocusChip") && !row.contains("focusChips("), "얼굴 띠에 칩을 달았다(대표 답: 얼굴 띠는 보이스오버 말만)")
+        #expect(NowWorkingFaces.spoken(name: "다나", isStale: false, isFocused: true) == "다나, 근무 중, \(MessagesFocusText.accessibility)")
+        #expect(NowWorkingFaces.spoken(name: "다나", isStale: true, isFocused: false) == "다나, 연결 끊김")
 
         let store = try Self.code("Sources/CheckMobileKit/Now/NowStore.swift")
         let source = try Self.block(of: "package var focusedPeerIDs: Set<String>", in: store)
@@ -283,16 +281,15 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         #expect(!store.contains("MessagesFocusRules.focusedPeerIDs("), "지금 탭이 겹치기 규칙을 직접 부른다")
     }
 
-    @Test("칩 보이스오버: 조각을 하나씩 읽는 줄(지금 탭)에서 칩이 '집중 중'으로 읽힌다 · 사람 줄 셋이 한 칩 조각을 부른다")
+    @Test("칩 보이스오버: 칩이 '집중 중'으로 읽힌다 · 사람 줄 둘이 한 칩 조각을 부른다(지금 탭은 B1 뒤 얼굴 줄 — 보이스오버 말만)")
     func chipSpeaksAndIsShared() throws {
         let components = try Self.code("Sources/CheckMobileKit/Components/PersonComponents.swift")
         let chip = try Self.block(of: "package struct FocusChip: View", in: components)
-        #expect(chip.contains(".accessibilityLabel(Text(MessagesFocusText.accessibility))"), "지금 탭 줄에서 칩이 '집중'(상태 이름)으로만 읽힌다")
+        #expect(chip.contains(".accessibilityLabel(Text(MessagesFocusText.accessibility))"), "칩이 '집중'(상태 이름)으로만 읽힌다")
         let callers = try IntegrationContractTests.files(containing: ["PersonName.focusChips(isFocused:"], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Messages/MessagesNewConversationSheet.swift",
             "Sources/CheckMobileKit/Messages/MessagesTab.swift",
-            "Sources/CheckMobileKit/Now/NowTab.swift",
         ], "사람 줄 칩 조각을 부르는 자리: \(callers)")
     }
 

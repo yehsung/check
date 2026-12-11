@@ -358,19 +358,16 @@ import Testing
         #expect(tab.contains("case .teamRoster: NowTeamRosterScreen(store: store)"))
         #expect(tab.contains("store.openTeamRoster()"))
         #expect(tab.contains("store.showsTeamRosterEntry"), "입구가 store 판정을 안 본다")
-        #expect(tab.contains("onShowTeamRoster: teammates.isEmpty ? showRoster : nil"), "근무 중인 팀원이 없을 때 입구가 사라졌다")
-        // 1.0.17: 그룹이 집중 집합도 받는다(`focused: focused` — 대표 답 #d_6A32rmcoJZZd). 이 단언이 재는 것(우리 팀 묶음에 [전체 보기])은 그대로다.
-        // 1.0.20: 묶음 이름은 모드를 따른다(`store.worded` — group 모드 '우리 그룹'). 재는 것은 그대로다.
-        #expect(tab.contains("label: store.worded(NowText.ourTeam), people: teammates, focused: focused, anchorID: NowTab.workingSectionID, onShowRoster: showRoster"))
-        #expect(tab.contains("onShowRoster: teammates.isEmpty ? nil : showRoster"), "다른 팀 묶음에 [전체 보기]가 붙으면 안 된다")
+        // 〔B1〕 입구는 절 머리 'n명 ›' 하나 — 근무 중인 팀원이 있든 없든 같은 자리(받은 뒤에만).
+        #expect(tab.contains("let showRoster: (() -> Void)? = store.showsTeamRosterEntry ? { store.openTeamRoster() } : nil"))
+        #expect(tab.contains("onCountTap: state == .loaded ? showRoster : nil"), "근무 중 머리에 명단 입구가 없다")
     }
 
-    @Test("첫 화면 길이: 링크가 44pt 칸을 음수 여백으로 상쇄하고, 명단 줄을 첫 화면에 그리지 않는다")
+    @Test("첫 화면 길이: 'n명 ›' 입구가 44pt 칸을 음수 여백으로 상쇄하고, 명단 줄을 첫 화면에 그리지 않는다")
     func tabStaysShort() throws {
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
-        let start = try #require(tab.range(of: "struct NowTeamRosterLink"))
-        let link = tab[start.lowerBound...]
-        #expect(link.contains(".frame(minHeight: 44)") && link.contains(".padding(.vertical, typeSize.isAccessibilitySize ? 0 : -14)"))
+        let header = try GamesChessSpectateTests.block(of: "struct NowSectionHeader: View", in: tab)
+        #expect(header.contains(".frame(minHeight: 44)") && header.contains(".padding(.vertical, -12)"))
         #expect(!tab.contains("NowTeamRosterRowView"))
         #expect(!tab.contains("teamRoster(now:"))
     }

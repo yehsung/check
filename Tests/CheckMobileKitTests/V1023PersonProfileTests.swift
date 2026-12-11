@@ -662,7 +662,9 @@ struct V1023PersonProfileTests {
         #expect(home.contains(".profileTap(picksNewOwner?nil:{"), "멤버 줄 — 넘기기 모드에서 프로필이 뜬다")
         let now = try code("Now/NowTab.swift")
         #expect(now.contains(".environment(\\.openPersonProfile,store.context.links.groups?.isVisible==true?{profile=$0}:nil)"))
-        #expect(now.contains("guardperson.isTeammate,letopenProfileelse{returnnil}"), "다른 팀 줄까지 프로필이 된다")
+        // 〔B1〕 지금 탭 근무 중은 얼굴 줄 — 같은 팀 얼굴만 프로필(문이 열렸을 때), 다른 팀 얼굴은 대화.
+        #expect(now.contains("NowWorkingFaces.tap(isTeammate:person.isTeammate,canOpenProfile:openProfile!=nil)"))
+        #expect(NowWorkingFaces.tap(isTeammate: false, canOpenProfile: true) == .talk, "다른 팀 얼굴까지 프로필이 된다")
         let roster = try code("Now/NowTeamRosterScreen.swift")
         #expect(roster.contains(".profileTap(profileAction(row))") && roster.contains(".groupToast(store.context.links.groups)"))
         let ranking = try code("Groups/GroupRankingViews.swift")

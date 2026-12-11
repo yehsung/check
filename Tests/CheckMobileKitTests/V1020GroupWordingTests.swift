@@ -60,9 +60,8 @@ struct V1020GroupWordingTests {
     @Test("소스 계약: 지금 탭 근무 묶음 이름 · 명단 링크 · 명단 화면 · 별명 설명 · 위젯 세 자리가 모드를 따른다 — 주석을 걷고 본다")
     func wiring() throws {
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift").filter { !$0.isWhitespace }
-        #expect(tab.contains("label:store.worded(NowText.ourTeam)") && tab.contains("label:store.worded(NowText.otherTeams)"))
-        #expect(tab.contains("label:store.worded(teammates.isEmpty?NowText.otherTeams:NowText.ourTeam)"))
-        #expect(tab.contains("rosterLinkTitle:store.worded(NowText.teamRosterSeeAllInHeader)"))
+        // 〔B1〕 근무 중은 얼굴 줄이라 '우리 팀 · 다른 팀' 묶음 이름이 없다 — 남은 모드 글자는 'n명 ›' 입구 읽는 말(우리 팀/그룹 전체 보기).
+        #expect(tab.contains("rosterTitle:store.worded(NowText.teamRosterSeeAllInHeader)"))
         #expect(!tab.contains("label:NowText.ourTeam") && !tab.contains("label:NowText.otherTeams"), "모드를 안 따르는 근무 묶음 이름이 남았다")
         let roster = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTeamRosterScreen.swift").filter { !$0.isWhitespace }
         #expect(roster.contains(".navigationTitle(store.worded(NowText.ourTeam))"))

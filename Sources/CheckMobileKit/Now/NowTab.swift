@@ -330,10 +330,10 @@ private struct NowUpdateNoticeRow: View {
 struct NowSectionHeader: View {
     let title: String
     let trailing: String?
-    /// 값이 있으면 오른쪽 글자 대신 [우리 팀 전체 보기] 링크를 둔다(우리 팀 줄이 없는 자리 — `NowWorkingSection`).
-    var onShowTeamRoster: (() -> Void)? = nil
-    /// 링크 글자(〔1.0.20〕 group 모드는 '우리 그룹 전체 보기' — 부르는 쪽이 `store.worded` 로 넘긴다).
-    var rosterLinkTitle: String = NowText.teamRosterSeeAllInHeader
+    /// 〔B1〕 값이 있으면 오른쪽 'n명' 글자가 'n명 ›' 입구가 된다(누르면 우리 팀 명단 — 누르는 높이 44 · 자리는 글자 높이만).
+    var onCountTap: (() -> Void)? = nil
+    /// 입구 읽는 말("3명, 우리 팀 전체 보기" — `NowWorkingFaces.countSpoken`).
+    var countSpoken: String? = nil
 
     var body: some View {
         content
@@ -343,56 +343,30 @@ struct NowSectionHeader: View {
 
     @ViewBuilder
     private var content: some View {
-        if let onShowTeamRoster {
-            // 큰 글자에서 한 줄에 안 들어가면 링크를 아래 줄로 내린다(제목이 꺾이지 않게).
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    titleText
-                    Spacer(minLength: 8)
-                    NowTeamRosterLink(title: rosterLinkTitle, action: onShowTeamRoster)
+        if let onCountTap, let trailing {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(MobileTheme.sectionTitle)
+                    .foregroundStyle(MobileTheme.label2)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 8)
+                Button(action: onCountTap) {
+                    HStack(spacing: 2) {
+                        Text(trailing).font(MobileTheme.type13.monospacedDigit())
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundStyle(MobileTheme.label3Text)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    titleText
-                    NowTeamRosterLink(title: rosterLinkTitle, action: onShowTeamRoster)
-                }
+                .buttonStyle(PressedOpacityStyle())
+                // 누르는 높이 44 는 지키되 머리 줄 높이는 글 높이 그대로(그룹 화면 '6명 ›' 과 같은 수).
+                .padding(.vertical, -12)
+                .accessibilityLabel(Text(countSpoken ?? trailing))
             }
         } else {
             SectionHeader(title, trailing: trailing.map { .text($0) } ?? .none)
         }
-    }
-
-    private var titleText: some View {
-        Text(title)
-            .font(MobileTheme.sectionTitle)
-            .foregroundStyle(MobileTheme.label)
-            .lineLimit(1)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// [전체 보기] 링크. 누르는 칸은 44pt 이지만 **자리는 글자 높이만큼만 차지한다** — 지금 탭 첫 화면 길이를 늘리지 않는 것이 이 링크의 조건이다.
-/// 접근성 글자 크기에서는 음수 여백을 풀어 준다 — 글자가 44pt 를 넘으면 위아래 줄과 겹친다.
-struct NowTeamRosterLink: View {
-    let title: String
-    let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 2) {
-                Text(title)
-                Image(systemName: "chevron.right")
-                    .font(.caption2.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(MobileTheme.accent)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : -14)
-        .accessibilityLabel(Text(title))
     }
 }
 
@@ -689,278 +663,120 @@ struct NowStatusCard: View {
 
 // MARK: - 지금 근무 중
 
+/// 〔B1 · 대표-04 ① #d_UZXsEuAZkARC〕 지금 근무 중 = 머리 '지금 근무 중' + 'n명 ›'(명단이 있으면 누르면 우리 팀 명단) → 면 카드 안 얼굴 줄
+/// (얼굴 52 + 이름 12/500 한 줄, 많으면 옆으로 넘김 — 규칙 `NowWorkingFaces`). 얼굴을 누르면: 같은 그룹 사람 = 프로필 시트(그룹 화면 문이 열렸을 때) ·
+/// 다른 그룹 사람 = 대화 · 그 밖 = 누름 없음. 상태메시지 · 집중 칩 · 경과는 명단 화면 줄에 있다. 받았고 0명이면 절이 없다.
 struct NowWorkingSection: View {
     let store: NowStore
+    /// 〔1.0.23〕 같은 그룹 얼굴 → 사람 프로필(`NowTab` 이 그룹 화면 문이 열렸을 때만 건다).
+    @Environment(\.openPersonProfile) private var openProfile
 
     var body: some View {
         let now = store.context.clock.now()
-        let people = store.workingPeople(now: now)
-        // 집중 중인 사람(1.0.17 · 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부")은 **한 번** 받아 줄마다 묻는다 — 출처는 메시지 스토어
-        // 한 곳(`NowStore.focusedPeerIDs` → `MessagesStore.focusedPeerIDs` — [보내기] 잠금과 같은 겹치기 · 같은 차단 거르기).
-        let focused = store.focusedPeerIDs
-        let teammates = people.filter(\.isTeammate)
-        let others = people.filter { !$0.isTeammate }
+        let people = NowWorkingFaces.ordered(store.workingPeople(now: now))
         let state = store.workingLoadState
-        // [전체 보기]는 "우리 팀" 줄에 있다. 근무 중인 팀원이 없으면 그 줄이 없으므로 절 머리로 옮긴다 — 줄을 하나 더 세우면 첫 화면이 길어지고,
-        // 머리의 사람 수는 "다른 팀" 줄(또는 "근무 중인 사람이 없어요")이 이미 말하고 있어 잃는 것이 없다.
-        let showRoster: (() -> Void)? = store.showsTeamRosterEntry
-            ? { store.openTeamRoster() }
-            : nil
-        let header = NowSectionHeader(
-            title: NowText.workingTitle(count: nil),
-            trailing: state == .loaded ? NowText.peopleCount(people.count) : nil,
-            onShowTeamRoster: teammates.isEmpty ? showRoster : nil,
-            rosterLinkTitle: store.worded(NowText.teamRosterSeeAllInHeader)
-        )
-        if state != .loaded || people.isEmpty {
+        if NowWorkingFaces.showsSection(state: state, count: people.count) {
+            // 집중 중인 사람(1.0.17 · 대표 답 #d_6A32rmcoJZZd)은 **한 번** 받아 얼굴마다 묻는다 — 출처는 메시지 스토어 한 곳
+            // (`NowStore.focusedPeerIDs` → `MessagesStore.focusedPeerIDs`). 얼굴 띠라 칩 없이 보이스오버 말만.
+            let focused = store.focusedPeerIDs
+            let showRoster: (() -> Void)? = store.showsTeamRosterEntry ? { store.openTeamRoster() } : nil
             Section {
                 Group {
-                    if state == .loading {
+                    switch state {
+                    case .loading:
                         LoadingRow()
-                    } else if state == .failed {
+                            .cardSegmentRow(.single)
+                    case .failed:
                         // 모르는데 "근무 중인 사람이 없어요"나 스피너를 보이지 않는다. 다시 시도는 내 카드 자리 버튼 · 당겨서 새로고침.
                         LoadFailureRow(NowText.workingUnavailable, retry: nil)
-                    } else {
-                        Text(NowText.workingEmpty)
-                            .font(.subheadline)
-                            .foregroundStyle(MobileTheme.label2)
+                            .cardSegmentRow(.single)
+                    case .loaded:
+                        NowWorkingFacesRow(people: people, focused: focused) { person in
+                            NowWorkingFaces.tap(isTeammate: person.isTeammate, canOpenProfile: openProfile != nil)
+                        } onTap: { person in
+                            open(person)
+                        }
+                        .cardSegmentRow(.single, padding: EdgeInsets())
                     }
                 }
-                .cardSegmentRow(.single)
                 .id(NowTab.workingSectionID)
             } header: {
-                header
-            } footer: {
-                NowWorkingFooter(phoneWorkAvailable: store.phoneWorkAvailable)
-            }
-        } else if !teammates.isEmpty, !others.isEmpty {
-            // 우리 팀 · 다른 팀은 그룹 두 장(시안 02 — 사이 12pt).
-            Section {
-                NowWorkingGroup(store: store, label: store.worded(NowText.ourTeam), people: teammates, focused: focused, anchorID: NowTab.workingSectionID, onShowRoster: showRoster)
-            } header: {
-                header
-            }
-            .listSectionSpacing(12)
-            Section {
-                NowWorkingGroup(store: store, label: store.worded(NowText.otherTeams), people: others, focused: focused, anchorID: nil)
-            } footer: {
-                NowWorkingFooter(phoneWorkAvailable: store.phoneWorkAvailable)
-            }
-        } else {
-            Section {
-                NowWorkingGroup(
-                    store: store,
-                    label: store.worded(teammates.isEmpty ? NowText.otherTeams : NowText.ourTeam),
-                    people: people,
-                    focused: focused,
-                    anchorID: NowTab.workingSectionID,
-                    onShowRoster: teammates.isEmpty ? nil : showRoster
+                NowSectionHeader(
+                    title: NowText.workingTitle(count: nil),
+                    trailing: state == .loaded ? NowText.peopleCount(people.count) : nil,
+                    onCountTap: state == .loaded ? showRoster : nil,
+                    countSpoken: NowWorkingFaces.countSpoken(count: people.count, rosterTitle: store.worded(NowText.teamRosterSeeAllInHeader))
                 )
-            } header: {
-                header
-            } footer: {
-                NowWorkingFooter(phoneWorkAvailable: store.phoneWorkAvailable)
             }
+        }
+    }
+
+    private func open(_ person: NowWorkingPerson) {
+        switch NowWorkingFaces.tap(isTeammate: person.isTeammate, canOpenProfile: openProfile != nil) {
+        case .profile:
+            // 연 그룹 = 고른 그룹(지금 탭 근무 중은 고른 그룹 현황이다).
+            let groupID = store.context.links.groups?.selectedID
+            openProfile?(PersonProfileKey(userID: person.id, fallbackName: person.name, groupID: groupID, origin: .nowTeam))
+        case .talk:
+            store.context.router.open(.message(peerID: person.id))
+        case .none:
+            break
         }
     }
 }
 
-/// 절 아래 한 줄(시안 `.b-foot`). 0.3.51 부터 폰도 근무를 시작·종료한다 — 서버에 그 함수가 없을 때만 옛 문장.
-struct NowWorkingFooter: View {
-    let phoneWorkAvailable: Bool
-
-    var body: some View {
-        Text(phoneWorkAvailable ? NowText.workingFooter : NowText.workingFooterMacOnly)
-            .font(.footnote)
-            .foregroundStyle(MobileTheme.label2)
-            .fixedSize(horizontal: false, vertical: true)
-            .listRowInsets(EdgeInsets(top: 8, leading: MobileTheme.titleMargin, bottom: 12, trailing: MobileTheme.titleMargin))
-    }
-}
-
-/// 한 그룹(인셋 그룹 한 장): 이름 줄 "우리 팀 · 3명" + 사람 줄들. 구분선은 글자 시작점(64pt)부터.
-struct NowWorkingGroup: View {
-    let store: NowStore
-    let label: String
+/// 면 카드 안 얼굴 줄: 안쪽 위 14 · 아래 12 · 좌우 16, 칸 사이는 줄 폭에 고르게(12 … 24), 넘치면 옆으로 넘김(안드로이드 `NowWorkingFaces`).
+struct NowWorkingFacesRow: View {
     let people: [NowWorkingPerson]
-    /// 집중 중인 사람(1.0.17 — `NowStore.focusedPeerIDs`). 줄마다 `contains` 만 묻는다.
     let focused: Set<String>
-    /// 데모 장면 `working` 이 스크롤해 갈 자리(첫 그룹만).
-    let anchorID: String?
-    /// 우리 팀 묶음만: [전체 보기].
-    var onShowRoster: (() -> Void)? = nil
-    /// 〔1.0.23〕 '우리 팀' 줄 → 사람 프로필(`NowTab` 이 그룹 화면 문이 열렸을 때만 건다). 다른 팀 줄은 지금처럼 말풍선 → 대화.
-    @Environment(\.openPersonProfile) private var openProfile
-
-    static let dividerLeading: CGFloat = 64
+    let tap: (NowWorkingPerson) -> NowWorkingTap
+    let onTap: (NowWorkingPerson) -> Void
+    @State private var width: CGFloat = 0
+    /// 얼굴 칸 폭은 글자 크기를 따라 커진다(얼굴 `PersonAvatar` 도 글자 크기를 따른다 — 칸이 얼굴보다 좁아지지 않게).
+    @ScaledMetric(relativeTo: .caption) private var cell = NowWorkingFaces.cell
 
     var body: some View {
-        let count = people.count + 1
-        Group {
-            if let onShowRoster {
-                // 큰 글자에서 셋이 한 줄에 안 들어가면 링크를 아래 줄로 내린다(이름이 세로로 꺾이지 않게 — 절 머리와 같은 처방).
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
-                        labelAndCount
-                        Spacer(minLength: 8)
-                        NowTeamRosterLink(title: NowText.teamRosterSeeAll, action: onShowRoster)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        labelAndCount
-                        NowTeamRosterLink(title: NowText.teamRosterSeeAll, action: onShowRoster)
-                    }
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline) {
-                    labelText
-                    Spacer(minLength: 8)
-                    countText
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: NowWorkingFaces.gap(available: width - NowWorkingFaces.insetSide * 2, count: people.count, cell: cell)) {
+                ForEach(people) { person in
+                    face(person, tap: tap(person))
                 }
             }
+            .padding(EdgeInsets(top: NowWorkingFaces.insetTop, leading: NowWorkingFaces.insetSide,
+                                bottom: NowWorkingFaces.insetBottom, trailing: NowWorkingFaces.insetSide))
         }
-        .font(.footnote.weight(.semibold))
-        .foregroundStyle(MobileTheme.label2)
-        .cardSegmentRow(
-            .of(index: 0, count: count),
-            padding: EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 4, trailing: MobileTheme.cardPadding),
-            dividerLeading: Self.dividerLeading
-        )
-        .id(anchorID ?? label)
-        ForEach(Array(people.enumerated()), id: \.element.id) { offset, person in
-            NowWorkingRow(person: person, isFocused: focused.contains(person.id), clock: store.context.clock) {
-                store.context.router.open(.message(peerID: person.id))
-            }
-            .profileTap(profileAction(person))
-            .cardSegmentRow(.of(index: 1 + offset, count: count), dividerLeading: Self.dividerLeading)
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
-    private var labelText: some View {
-        Text(label)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    /// 우리 팀 줄만 프로필 입구(연 그룹 = 고른 그룹 — 지금 탭 명단은 고른 그룹 현황이다).
-    private func profileAction(_ person: NowWorkingPerson) -> (() -> Void)? {
-        guard person.isTeammate, let openProfile else { return nil }
-        let groupID = store.context.links.groups?.selectedID
-        return { openProfile(PersonProfileKey(userID: person.id, fallbackName: person.name, groupID: groupID, origin: .nowTeam)) }
-    }
-
-    private var countText: some View {
-        Text(NowText.peopleCount(people.count))
-            .monospacedDigit()
-    }
-
-    private var labelAndCount: some View {
-        HStack(alignment: .firstTextBaseline) {
-            labelText
-            countText
-        }
-    }
-}
-
-/// 사람 한 줄(시안 B 사람 행): 이니셜 원 + 상태 점(초록 · 앰버) · 이름 뒤 센터 배지 · (끊김 부제) · 오른쪽 = 우리 팀 경과 / 다른 팀 말 걸기.
-struct NowWorkingRow: View {
-    let person: NowWorkingPerson
-    /// 이 사람이 집중 중인가(1.0.17 · 대표 답 #d_6A32rmcoJZZd — 우리 팀 · 다른 팀 줄 모두). 이름 뒤 '집중' 칩 — 이 줄은 조각을 하나씩
-    /// 읽으므로 보이스오버는 칩 자신이 "집중 중"으로 말한다(`FocusChip`). 다른 팀 줄의 [말 걸기]는 그대로 대화를 연다(보내기만 막힌다).
-    var isFocused: Bool = false
-    let clock: MobileClock
-    let onTalk: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                // 접근성 글자 크기: 한 줄에 아바타 · 이름 · 배지 · 시간을 두면 이름이 한 글자씩 세로로 꺾였다(AX5 스크린샷 실측).
-                // 첫 줄은 아바타 · 이름(+ 다른 팀 말 걸기 버튼), 끊김 부제와 우리 팀 경과는 아랫줄로 내린다.
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .center, spacing: 12) {
-                        avatar
-                        PersonName(person.name, center: person.center, chips: PersonName.focusChips(isFocused: isFocused))
-                        if !person.isTeammate {
-                            Spacer(minLength: 8)
-                            trailing
-                        }
-                    }
-                    // 상태메시지(v0.3.51)는 접근성 크기에서 아랫줄로 — 여러 줄로 접혀도 이름을 꺾지 않는다.
-                    if let status = person.statusMessage { statusText(status, lineLimit: 3) }
-                    if person.isStale { staleText }
-                    if person.isTeammate { trailing }
-                }
-            } else {
-                HStack(spacing: 12) {
-                    avatar
-                    VStack(alignment: .leading, spacing: 1) {
-                        PersonName(person.name, center: person.center, chips: PersonName.focusChips(isFocused: isFocused))
-                        // 상태메시지(v0.3.51) — 있는 사람만 이름 아래 한 줄(꼬리 줄임표).
-                        if let status = person.statusMessage { statusText(status, lineLimit: 1) }
-                        if person.isStale { staleText }
-                    }
-                    Spacer(minLength: 8)
-                    trailing
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-    }
-
-    private func statusText(_ status: String, lineLimit: Int) -> some View {
-        Text(status)
-            .font(MobileTheme.rowSubtitle)
-            .foregroundStyle(MobileTheme.label2)
-            .lineLimit(lineLimit)
-            .truncationMode(.tail)
-            .accessibilityLabel(Text("상태메시지 \(status)"))
-    }
-
-    private var avatar: some View {
-        PersonAvatar(name: person.name, status: person.isStale ? .pending : .working, url: person.avatarURL, userID: person.id, size: 36)
-    }
-
-    private var staleText: some View {
-        let relative = person.lastSeenAt.map { MobileRelativeTime.text(for: $0, now: clock.now()) }
-        return Text(NowText.staleLastSeen(relative))
-            .font(MobileTheme.rowSubtitle)
-            .foregroundStyle(MobileTheme.pending)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
+    /// 얼굴 52(사진 우선 · 근무 점 — 끊겼으면 앰버) + 이름 12/500 `label2` 한 줄. 읽는 말 = "이름, 근무 중"(끊김이면 "연결 끊김").
     @ViewBuilder
-    private var trailing: some View {
-        if person.isTeammate {
-            // 경과는 분 단위라 1분마다만 다시 그린다. 신호가 끊긴 사람은 스토어가 멈춘 값을 준다.
-            TimelineView(.everyMinute) { _ in
-                let seconds = elapsed(now: clock.now())
-                Text(NowFormat.hoursMinutesText(seconds))
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize()
-                    .accessibilityLabel(Text("근무 \(NowFormat.spokenDuration(seconds))째"))
-            }
-        } else {
-            Button(action: onTalk) {
-                Image(systemName: "bubble.left")
-                    .font(.body)
-                    // 기호는 XXXL 에서 멈춘다(누르는 칸은 44pt 그대로) — 접근성 크기에서 카드 끝을 넘었다(AX3 실측).
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundStyle(MobileTheme.accent)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.borderless)
-            .padding(.vertical, -4)
-            .padding(.trailing, -12)
-            .accessibilityLabel(Text(NowText.talkTo(person.name)))
+    private func face(_ person: NowWorkingPerson, tap: NowWorkingTap) -> some View {
+        let cellView = VStack(spacing: 6) {
+            PersonAvatar(name: person.name, status: person.isStale ? .pending : .working, url: person.avatarURL, userID: person.id,
+                         size: NowWorkingFaces.face)
+            Text(person.name)
+                .font(MobileTheme.type12Regular)
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
-    }
-
-    private func elapsed(now: Date) -> Int {
-        if person.isStale { return person.elapsedSeconds ?? 0 }
-        guard let startedAt = person.startedAt else { return person.elapsedSeconds ?? 0 }
-        return max(0, Int(now.timeIntervalSince(startedAt)))
+        .frame(width: cell)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(NowWorkingFaces.spoken(name: person.name, isStale: person.isStale, isFocused: focused.contains(person.id))))
+        switch tap {
+        case .profile:
+            Button { onTap(person) } label: { cellView }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(GroupsText.profileHint))
+        case .talk:
+            Button { onTap(person) } label: { cellView }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text(NowText.talkTo(person.name)))
+        case .none:
+            cellView
+        }
     }
 }
 #endif

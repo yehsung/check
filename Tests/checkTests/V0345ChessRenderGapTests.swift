@@ -547,9 +547,13 @@ func theMoveListDrawsExactlyTheRowsItsBudgetClaims() throws {
     // ★ 기준선 갈림: **한 줄 더 들어갈 자리는 비어 있다**(안 갈리면 위 단언은 몇 줄이든 초록이다).
     #expect(inks[rows] == 0,
             "\(rows + 1)번째 자리에 잉크가 \(inks[rows])px 있다 — 예산이 실제 줄수를 모자라게 세고 있다")
-    // 강조 줄이 실제로 더 진하다(아래 대조의 기준값이 그 줄이다).
+    // 강조 줄이 실제로 칠해진다(아래 대조의 기준값이 그 줄이다). 0.4.7 — 강조색이 라벤더라 16% 채움은 채도가 낮아
+    // 잉크 감지기(채널 폭 ≥ 40)에 안 잡힌다 → **강조 틴트**(파랑 쪽으로 기운 바탕)로 잰다. 기준선: 강조 없는 줄은 0 이다.
     let highlighted = inks[rows - 1]
-    #expect(highlighted > 1_000, "마지막 수 강조가 안 그려졌다(\(highlighted)px) — 아래 대조의 기준이 사라진다")
+    let tints = (0..<rows).map { cgAccentTint(full, rect: cgMoveRowRect($0)) }
+    print("[기보] 줄별 강조 틴트 \(tints)")
+    #expect(tints[rows - 1] > 1_000, "마지막 수 강조가 안 그려졌다(틴트 \(tints[rows - 1])px) — 아래 대조의 기준이 사라진다")
+    #expect(tints.prefix(rows - 1).allSatisfy { $0 < 100 }, "강조 없는 줄도 틴트로 세어진다(\(tints)) — 감지기가 아무것도 안 가른다")
 
     // 한 줄 더 쌓으면 그 자리가 **부분만** 그려진다(= 거기가 바로 클립 경계다).
     // 강조 줄이 그 자리로 옮겨 가므로 온전했을 때의 잉크는 위 `highlighted` 와 같아야 한다.
@@ -657,6 +661,11 @@ private func cgInk(_ bitmap: NSBitmapImageRep, rect: CGRect) -> Int {
         let high = max(r, max(g, b)), low = min(r, min(g, b))
         return (high - low) >= 40 || high >= 150
     }
+}
+
+/// 사각형(pt) 안 **강조 틴트** 픽셀 수 — 강조색(라벤더)을 옅게 깐 바탕 · 강조색 글. 카드 바탕(≈ 41,44,58)과 흰 · 회색 글은 아니다.
+private func cgAccentTint(_ bitmap: NSBitmapImageRep, rect: CGRect) -> Int {
+    cgCount(bitmap, rect: rect) { r, g, b in b >= 80 && b - r >= 18 && b - g >= 18 && r >= 55 }
 }
 
 /// 사각형(pt) 안의 **말 잉크** — 아주 밝거나(≥ 235) 아주 어두운(≤ 55) 픽셀.

@@ -2557,7 +2557,8 @@ struct ChessInviteBanner: View {
                 Button(action: onAccept) {
                     Text(ChessText.accept)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
+                        // 라벤더로 채운 단추 위 글은 짙은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                        .foregroundStyle(CheckTheme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
@@ -2629,6 +2630,9 @@ private struct ChessNoticeLine: View {
 struct ChessActionButton: View {
     enum Style { case filled, outline }
 
+    /// 채운 단추 위 글 색 — 강조색(라벤더)으로 채우면 짙은 잉크 `onAccent`, 그 밖의 뜻 색(위험 빨강 등)은 흰 글 그대로(0.4.7 인계 §7).
+    static func filledInk(on tint: Color) -> Color { tint == CheckTheme.accent ? CheckTheme.onAccent : Color.white }
+
     let title: String
     var icon: String? = nil
     var tint: Color = CheckTheme.accent
@@ -2649,7 +2653,7 @@ struct ChessActionButton: View {
                     .font(height >= 38 ? .callout.weight(.bold) : .caption.weight(.bold))
                     .lineLimit(1)
             }
-            .foregroundStyle(style == .filled ? Color.white : tint)
+            .foregroundStyle(style == .filled ? Self.filledInk(on: tint) : tint)
             .padding(.horizontal, 14)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: height)

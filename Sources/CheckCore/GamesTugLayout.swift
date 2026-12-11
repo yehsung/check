@@ -6,10 +6,13 @@ import CoreGraphics
 package struct GamesTugLayout: Equatable, Sendable {
     package let width: CGFloat
     package let height: CGFloat
+    /// 아잉이 크기 = 판 높이 × 이 값(폰 0.30 · 맥 0.44 — 맥 판은 낮고 넓다). 폭의 21% 를 넘지 않는다.
+    package let figureRatio: CGFloat
 
-    package init(width: CGFloat, height: CGFloat) {
+    package init(width: CGFloat, height: CGFloat, figureRatio: CGFloat = 0.30) {
         self.width = width
         self.height = height
+        self.figureRatio = figureRatio
     }
 
     /// 한 칸(줄 자리 1)의 폭 — 내 선 · 상대 선이 판 가운데에서 폭의 18% 떨어지게(다 끌어도 이긴 쪽 아잉이가 판 안에 남는다).
@@ -22,7 +25,7 @@ package struct GamesTugLayout: Equatable, Sendable {
     package var myLineX: CGFloat { centerX - CGFloat(TugRules.line) * unit }
     package var opponentLineX: CGFloat { centerX + CGFloat(TugRules.line) * unit }
     /// 아잉이 한 마리 크기.
-    package var figure: CGFloat { min(height * 0.30, width * 0.21) }
+    package var figure: CGFloat { min(height * figureRatio, width * 0.21) }
 
     /// 줄 자리 → 왼쪽으로 옮길 거리(선 밖으로는 안 간다).
     package func shift(_ position: Int) -> CGFloat {

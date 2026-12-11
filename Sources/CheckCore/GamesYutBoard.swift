@@ -1,40 +1,47 @@
-#if os(iOS)
-import CheckCore
 import SwiftUI
 
 // 아잉 윷놀이 새 말판(폰 · 디자인 확정 #d_GyLV4nDDYMBE ① ~ ⑤) — 원목 말판 그림(서버에서 받은 것 · 없으면 벡터 나무판) 위에
 // 말(라벤더 = 나 · 주황 = 상대, 업힌 말은 하나 + 둥근 숫자), 갈 길 점선 · 도착 고리, 윷가락 던지기, 결과 크게, '업었다!' · '잡았다!'.
 // 움직임 계산은 `GamesYutMotion`(맥 시험이 잰다). 이 파일은 그리기와 누르기만 한다. 두 모드는 색만 다르다(#r_HxsSbcUerv2o).
+// 폰 판 화면(`GamesYutMatch`)과 맥 윷 창(`YutPanel`)이 같은 한 벌을 쓴다 — 그래서 CheckCore 에 있다(맥은 CheckMobileKit 을 링크하지 않는다).
 
-enum GamesYutPalette {
-    static let woodLight = Color(red: 0.80, green: 0.60, blue: 0.38)
-    static let woodDark = Color(red: 0.62, green: 0.42, blue: 0.24)
-    static let burn = Color(red: 0.30, green: 0.18, blue: 0.10)
-    static let me = Color(red: 0.73, green: 0.64, blue: 1.0)
-    static let opponent = Color(red: 1.0, green: 0.66, blue: 0.40)
-    static let path = Color(red: 0.98, green: 0.96, blue: 1.0)
-    static let glow = Color(red: 0.86, green: 0.80, blue: 1.0)
+package enum GamesYutPalette {
+    package static let woodLight = Color(red: 0.80, green: 0.60, blue: 0.38)
+    package static let woodDark = Color(red: 0.62, green: 0.42, blue: 0.24)
+    package static let burn = Color(red: 0.30, green: 0.18, blue: 0.10)
+    package static let me = Color(red: 0.73, green: 0.64, blue: 1.0)
+    package static let opponent = Color(red: 1.0, green: 0.66, blue: 0.40)
+    package static let path = Color(red: 0.98, green: 0.96, blue: 1.0)
+    package static let glow = Color(red: 0.86, green: 0.80, blue: 1.0)
 
     /// 편 색 — 내 편(관전이면 0 편) 라벤더 · 그 밖 주황.
-    static func side(_ side: Int, mine: Int?) -> Color { side == (mine ?? 0) ? me : opponent }
+    package static func side(_ side: Int, mine: Int?) -> Color { side == (mine ?? 0) ? me : opponent }
 }
 
 /// 아잉이 말 하나(그림 · 없으면 벡터) + 업힌 수 숫자.
-struct GamesYutPiece: View {
+package struct GamesYutPiece: View {
     let mine: Bool
     let art: GamesYutTugSprites
     let width: CGFloat
     var count: Int = 1
     var glowing = false
 
-    var body: some View {
+    package init(mine: Bool, art: GamesYutTugSprites, width: CGFloat, count: Int = 1, glowing: Bool = false) {
+        self.mine = mine
+        self.art = art
+        self.width = width
+        self.count = count
+        self.glowing = glowing
+    }
+
+    package var body: some View {
         let height = width * 232 / 229
         ZStack(alignment: .topLeading) {
             Group {
                 if let sprite = art[mine ? .yutPieceMe : .yutPieceBot] {
                     sprite.image.resizable().aspectRatio(contentMode: .fit)
                 } else {
-                    GamesTugAingFigure(color: mine ? GamesYutPalette.me : GamesYutPalette.opponent, size: width * 0.86, lean: 0)
+                    GamesAingBlob(color: mine ? GamesYutPalette.me : GamesYutPalette.opponent, size: width * 0.86)
                 }
             }
             .frame(width: width, height: height)
@@ -49,12 +56,18 @@ struct GamesYutPiece: View {
 }
 
 /// 업힌 수 — 흰 동그라미 · 편 색 테두리 · 숫자.
-struct GamesYutCountBadge: View {
+package struct GamesYutCountBadge: View {
     let count: Int
     let mine: Bool
     let size: CGFloat
 
-    var body: some View {
+    package init(count: Int, mine: Bool, size: CGFloat) {
+        self.count = count
+        self.mine = mine
+        self.size = size
+    }
+
+    package var body: some View {
         Text("\(count)")
             .font(.system(size: size * 0.62, weight: .heavy, design: .rounded))
             .foregroundStyle(Color(red: 0.18, green: 0.14, blue: 0.26))
@@ -65,7 +78,7 @@ struct GamesYutCountBadge: View {
 }
 
 /// 말판 — 한 변 `side`. 판 위 말 · 고른 말의 길 · 윷 던지기 · 결과 글 · 말풍선을 그린다. 말을 누르면 `onTapStack`, 도착 고리를 누르면 `onConfirm`.
-struct GamesYutBoardView: View {
+package struct GamesYutBoardView: View {
     let game: YutGameState
     let mySide: Int?
     let side: CGFloat
@@ -81,10 +94,26 @@ struct GamesYutBoardView: View {
     var onTapStack: (GamesYutStack) -> Void = { _ in }
     var onConfirm: () -> Void = {}
 
+    package init(game: YutGameState, mySide: Int?, side: CGFloat, art: GamesYutTugSprites, glowing: Set<Int> = [], picked: YutMove? = nil,
+                 pickedFrom: Int? = nil, event: GamesYutEvent? = nil, elapsed: Double = 0,
+                 onTapStack: @escaping (GamesYutStack) -> Void = { _ in }, onConfirm: @escaping () -> Void = {}) {
+        self.game = game
+        self.mySide = mySide
+        self.side = side
+        self.art = art
+        self.glowing = glowing
+        self.picked = picked
+        self.pickedFrom = pickedFrom
+        self.event = event
+        self.elapsed = elapsed
+        self.onTapStack = onTapStack
+        self.onConfirm = onConfirm
+    }
+
     private var g: GamesYutGeometry { GamesYutGeometry(side: side) }
     private func mine(_ s: Int) -> Bool { s == (mySide ?? 0) }
 
-    var body: some View {
+    package var body: some View {
         ZStack(alignment: .topLeading) {
             board
             if let picked, let from = pickedFrom { route(picked, from: from) }
@@ -315,4 +344,31 @@ struct GamesYutBoardView: View {
         }
     }
 }
-#endif
+
+/// 아잉이 한 마리(그림이 없을 때 — 동그란 몸 · 눈 둘 · 볼).
+package struct GamesAingBlob: View {
+    let color: Color
+    let size: CGFloat
+
+    package init(color: Color, size: CGFloat) {
+        self.color = color
+        self.size = size
+    }
+
+    package var body: some View {
+        ZStack {
+            Ellipse().fill(color).frame(width: size * 0.9, height: size)
+            HStack(spacing: size * 0.18) {
+                Circle().fill(Color(white: 0.15)).frame(width: size * 0.13)
+                Circle().fill(Color(white: 0.15)).frame(width: size * 0.13)
+            }
+            .offset(y: -size * 0.12)
+            HStack(spacing: size * 0.36) {
+                Ellipse().fill(Color(red: 1, green: 0.56, blue: 0.7)).frame(width: size * 0.18, height: size * 0.1)
+                Ellipse().fill(Color(red: 1, green: 0.56, blue: 0.7)).frame(width: size * 0.18, height: size * 0.1)
+            }
+            .offset(y: size * 0.08)
+        }
+        .frame(width: size, height: size)
+    }
+}

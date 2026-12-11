@@ -54,7 +54,7 @@ struct MeSettingsView: View {
                 accountSection
                 policyRow
                 Text(store.versionLine)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label2)
                     .frame(maxWidth: .infinity)
@@ -198,7 +198,7 @@ struct MeSettingsView: View {
                            showsGroup: Bool, showsGlobal: Bool) -> some View {
         if showsGroup || showsGlobal {
             Text(header)
-                .font(.footnote.weight(.semibold))
+                .font(MobileTheme.type13Strong)
                 .foregroundStyle(MobileTheme.label2)
                 .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
             InsetGroup {
@@ -259,12 +259,12 @@ struct MeSettingsView: View {
                     } label: {
                         HStack(spacing: MobileTheme.space3) {
                             Text(BlockReportText.blockedListTitle)
-                                .font(.body)
+                                .font(MobileTheme.type16)
                                 .foregroundStyle(MobileTheme.label)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: MobileTheme.space2)
                             Text(BlockReportText.blockedListMenuDetail)
-                                .font(.subheadline)
+                                .font(MobileTheme.type15)
                                 .foregroundStyle(MobileTheme.label2)
                                 .lineLimit(1)
                             Image(systemName: "chevron.right")
@@ -330,12 +330,12 @@ struct MeSettingsView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(authorization.meTitle)
-                                        .font(.body.weight(.semibold))
+                                        .font(MobileTheme.type16Strong)
                                         .foregroundStyle(MobileTheme.label)
                                         .fixedSize(horizontal: false, vertical: true)
                                     if let detail = authorization.meDetail {
                                         Text(detail)
-                                            .font(.footnote)
+                                            .font(MobileTheme.type13)
                                             .foregroundStyle(MobileTheme.label2)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
@@ -421,7 +421,7 @@ struct MeSettingsView: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 Text(MeText.appearanceTitle(mode))
-                    .font(.body)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -462,7 +462,7 @@ struct MeSettingsView: View {
             InsetGroup {
                 GroupRow {
                     Text(store.teamName ?? MeText.noTeam)
-                        .font(.body.weight(.semibold))
+                        .font(MobileTheme.type16Strong)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: MobileTheme.space2)
@@ -470,7 +470,7 @@ struct MeSettingsView: View {
                 centerRow
                 GroupRow(divider: store.inviteCodeFailed || store.inviteCode != nil ? .inset(MobileTheme.cardPadding) : .none) {
                     Text(MeText.inviteCodeTitle)
-                        .font(.subheadline)
+                        .font(MobileTheme.type15)
                         .foregroundStyle(MobileTheme.label2)
                     Spacer(minLength: MobileTheme.space2)
                     if let code = store.inviteCode {
@@ -482,7 +482,7 @@ struct MeSettingsView: View {
                             .accessibilityLabel(Text("팀 코드 \(code.map(String.init).joined(separator: " "))"))
                     } else {
                         Text(store.inviteCodeLoaded || (store.inviteCodeFailed && !store.isLoadingSettings) ? "—" : MeText.loading)
-                            .font(.subheadline)
+                            .font(MobileTheme.type15)
                             .foregroundStyle(MobileTheme.label2)
                     }
                 }
@@ -515,17 +515,17 @@ struct MeSettingsView: View {
             GroupRow(minHeight: MobileTheme.rowHeightTwoLine) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MeText.centerRowTitle)
-                        .font(.body)
+                        .font(MobileTheme.type16)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(MeText.centerRowCaption(state))
-                        .font(.footnote)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: MobileTheme.space2)
                 Text(state.value)
-                    .font(.subheadline.weight(.semibold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize()
             }
@@ -541,18 +541,31 @@ struct MeSettingsView: View {
                 if let email = store.context.session.profile?.email ?? store.context.session.storedEmail {
                     GroupRow {
                         Text(email)
-                            .font(.subheadline)
+                            .font(MobileTheme.type15)
                             .foregroundStyle(MobileTheme.label2)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
                 }
-                GroupRow(divider: .inset(MobileTheme.cardPadding)) {
-                    AingButton(store.isSigningOut ? MeText.signingOut : MeText.signOut, kind: .destructive, size: .md, fillsWidth: true,
-                               isBusy: store.isSigningOut) {
+                // 〔새 디자인 §7〕 로그아웃 = 빨간 글 줄(옛 빨강 캡슐). 누르면 같은 확인 시트 · 도는 동안 '로그아웃 중' + 도는 표시.
+                GroupRow(divider: .inset(MobileTheme.cardPadding), padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                    Button {
                         confirmingSignOut = true
+                    } label: {
+                        HStack(spacing: MobileTheme.space3) {
+                            Text(store.isSigningOut ? MeText.signingOut : MeText.signOut)
+                                .font(MobileTheme.type16)
+                                .foregroundStyle(MobileTheme.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: MobileTheme.space2)
+                            if store.isSigningOut { ProgressView().accessibilityHidden(true) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .disabled(store.isSigningOut || store.isDeletingAccount)
                 }
                 // 계정 삭제 행: 글자만 빨강(`danger`)인 목록 행 — 로그아웃(틴트 캡슐)보다 한 단 낮은 무게. 두 개를 다 캡슐로 두면
                 // 되돌릴 수 없는 쪽이 되돌릴 수 있는 쪽과 같은 무게로 읽힌다. 누르는 곳은 행 전체(44pt — 행의 위아래 여백을 버튼이 갖는다).
@@ -562,7 +575,7 @@ struct MeSettingsView: View {
                     } label: {
                         HStack(spacing: MobileTheme.space3) {
                             Text(MeText.deleteAccount)
-                                .font(.body)
+                                .font(MobileTheme.type16)
                                 .foregroundStyle(MobileTheme.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: MobileTheme.space2)
@@ -598,7 +611,7 @@ struct MeSettingsView: View {
             } label: {
                 HStack(spacing: MobileTheme.space3) {
                     Text(title)
-                        .font(.body)
+                        .font(MobileTheme.type16)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: MobileTheme.space2)
@@ -625,7 +638,7 @@ struct MeSettingsView: View {
             content()
             if let footer {
                 Text(footer)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -642,11 +655,11 @@ struct MeSettingsView: View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
             }

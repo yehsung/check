@@ -115,7 +115,21 @@ fun BlockedPeopleScreen(messages: MessagesStore?, modifier: Modifier = Modifier,
     }
 
     val pending = pendingID?.let { id -> messages?.blockedPeople?.firstOrNull { it.userID == id } }
-    if (messages != null && pending != null) {
+    if (messages != null && pending != null && com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current) {
+        // 〔새 디자인 4단계 · §10 C20〕 폰: 차단 해제 확인 = 아래 확인 시트(아이폰과 같음). 문구 · 결과 · 꼬리표 그대로. Windows 는 옛 창.
+        com.yehsung.aingcheck.ui.components.kit.ConfirmSheet(
+            title = BlockReportText.unblockConfirmTitle(pending.name),
+            message = BlockReportText.unblockConfirmMessage,
+            confirmText = BlockReportText.unblockConfirm,
+            cancelText = BlockReportText.blockCancel,
+            onConfirm = {
+                pendingID = null
+                messages.unblock(pending.userID)
+            },
+            onDismiss = { pendingID = null },
+            confirmTag = BlockedPeopleTags.CONFIRM,
+        )
+    } else if (messages != null && pending != null) {
         ModalPresenceMark()
         AlertDialog(
             onDismissRequest = { pendingID = null },

@@ -2,7 +2,7 @@
 //
 // 설정 화면(공용 한 벌 — §8-4 settings-common). 위에서 아래로: 공개 설정 → 안전(차단한 사람) → 알림(플랫폼 자리) → 화면 모드 → 팀(코드·공유) →
 // 계정(이메일 · 로그아웃 · 계정 삭제 행) → 처리방침 → 버전. **이 화면은 계정 삭제를 부르지 않는다** — 행은 삭제 화면을 열기만 한다(소스 계약,
-// AccountDeletionScreen 만 deleteAccount 를 부른다). 로그아웃은 확인을 한 번 거친다(isConfirmingSignOut — 껍데기가 대화상자를 띄운다).
+// AccountDeletionScreen 만 deleteAccount 를 부른다). 로그아웃은 확인을 한 번 거친다(isConfirmingSignOut — 껍데기가 확인 시트를 띄운다).
 // 플랫폼 몫(알림 절 · 링크 열기 · 공유 시트 · 로그아웃 확인 대화상자)은 인자로 받는다 — Android 껍데기 androidApp …/screens/settings.
 // 〔판 10 · WP-10〕 group(그룹 화면 문)이면 공개 설정 자리에 '순위 공개' — 판마다 '내 그룹 순위에 보이기'(지금 값 승계) · '전체 순위 공개'(처음 꺼짐,
 //   전체 순위 문) + 대결 한 쌍. 저장 길은 스토어 한 곳(MeStore.setRankSwitch — 그룹 쪽 토큰 · 미니게임은 PATCH, 나머지는 set_rank_visibility).
@@ -74,6 +74,12 @@ import com.yehsung.aingcheck.ui.screens.groups.groupPhotosShown
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.Role
 
 /** 설정 화면이 껍데기에 맡기는 일(링크·공유·화면 이동·확인 대화상자). */
 interface SettingsActions {
@@ -538,12 +544,28 @@ private fun AccountSection(store: MeStore, actions: SettingsActions, showsCenter
                     ChevronRowContent(SignedInDeviceText.menuTitle, store.signedInDeviceCountText)
                 }
             }
-            GroupRow {
-                FilledTonalButton(
-                    onClick = actions::confirmSignOut,
-                    enabled = !store.isSigningOut,
-                    modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SIGN_OUT),
-                ) { Text(if (store.isSigningOut) MeText.signingOut else MeText.signOut, color = colors.danger) }
+            if (LocalPhoneDesign.current) {
+                // 〔새 디자인 4단계 · §7〕 폰: 로그아웃 = 계정 칸 안 빨간 글 줄(type16 danger · 왼쪽 정렬 — 옛 토널 단추). 누르면 같은 확인 시트 ·
+                // 도는 동안 '로그아웃 중' + 도는 표시 · 누름 막음. 계정 삭제 줄(빨간 글 + ›) 바로 위. 꼬리표 그대로. Windows 는 옛 단추.
+                val signingOut = store.isSigningOut
+                GroupRow(
+                    onClick = if (signingOut) null else actions::confirmSignOut,
+                    modifier = Modifier.testTag(SettingsTags.SIGN_OUT).semantics {
+                        role = Role.Button
+                        if (signingOut) disabled()
+                    },
+                ) {
+                    if (signingOut) CircularProgressIndicator(Modifier.size(16.dp), color = colors.danger, strokeWidth = 2.dp)
+                    Text(if (signingOut) MeText.signingOut else MeText.signOut, style = AingType.type16, color = colors.danger, modifier = Modifier.weight(1f))
+                }
+            } else {
+                GroupRow {
+                    FilledTonalButton(
+                        onClick = actions::confirmSignOut,
+                        enabled = !store.isSigningOut,
+                        modifier = Modifier.fillMaxWidth().testTag(SettingsTags.SIGN_OUT),
+                    ) { Text(if (store.isSigningOut) MeText.signingOut else MeText.signOut, color = colors.danger) }
+                }
             }
             val enabled = SettingsRules.accountDeletionEnabled(store.isSigningOut, store.isDeletingAccount)
             GroupRow(

@@ -25,6 +25,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertNotNull
 import kotlin.test.fail
+import androidx.compose.runtime.CompositionLocalProvider
 
 class ScreenSnapshotDesktopTest {
     private val art = RepoScreenArt(DesktopSnapshots.DENSITY) { DesktopSnapshots.repoImage(it) }
@@ -264,6 +265,23 @@ class ScreenSnapshotDesktopTest {
     }
     @Test fun settingsLight() = settings(false)
     @Test fun settingsDark() = settings(true)
+
+    /**
+     * 〔새 디자인 4단계 · §7〕 폰 설정(폰 셸이 주는 LocalPhoneDesign): 로그아웃 = 계정 칸 안 빨간 글 줄(옛 토널 단추). 나머지는 위 settings 와 같은 장면.
+     * 기준선 = 모양 고르기만 다름(위와 같은 한 군데).
+     */
+    private fun phoneSettings(dark: Boolean) = check(
+        "screens/settingscommon", "phone-settings-${theme(dark)}", SETTINGS_H,
+        scene(dark, SETTINGS_H) { m ->
+            CompositionLocalProvider(com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign provides true) { SettingsScene(settingsStore, AingAppearanceMode.Dark, notifications, m) }
+        },
+        scene(dark, SETTINGS_H) { m ->
+            CompositionLocalProvider(com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign provides true) { SettingsScene(settingsStore, AingAppearanceMode.Light, notifications, m) }
+        },
+    )
+
+    @Test fun phoneSettingsLight() = phoneSettings(false)
+    @Test fun phoneSettingsDark() = phoneSettings(true)
 
     private fun theme(dark: Boolean) = if (dark) "dark" else "light"
 

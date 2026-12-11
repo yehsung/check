@@ -75,12 +75,27 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesTurnClockText
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import com.yehsung.aingcheck.ui.components.kit.AingButton
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
+import com.yehsung.aingcheck.ui.icons.AppIcon
 
 object AlkkagiTags {
     const val MATCH = "alkkagi.match"
     const val PRACTICE = "alkkagi.practice"
     const val WATCH = "alkkagi.watch"
     const val RESIGN = "alkkagi.resign"
+    const val RESULT = "alkkagi.result"
     const val READY = "alkkagi.ready"
     const val BACK_TO_LOBBY = "alkkagi.backToLobby"
     /** 판 9 안내 — 상태 상자 · 가운데 띠 · 손 안내 · 처음 따라 하기 카드. */
@@ -113,6 +128,8 @@ fun GamesAlkkagiMatchView(
     val myPeer = if (state.myColor == AlkkagiPlayerWire.black) state.black else state.white
     val opponent = if (state.myColor == AlkkagiPlayerWire.black) state.white else state.black
     val colors = AingTheme.colors
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 펼친다.
+    var resultFolded by remember(state.id) { mutableStateOf(false) }
     Column(modifier.fillMaxSize().testTag(AlkkagiTags.MATCH)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1),
@@ -121,25 +138,47 @@ fun GamesAlkkagiMatchView(
             state.stake?.let { stake ->
                 StakeLine(stake.toInt(), prefix = AlkkagiPhoneText.stakeTitle, suffix = AlkkagiPhoneText.stakeGainSuffix(stake.toInt()))
             }
-            if (state.phase == AlkkagiMatchPhase.finished) GamesAlkkagiResultCard(alkkagi.outcome, alkkagi.endReason, alkkagi.rubyDelta, stake = state.stake)
+            // 〔B14〕 결과는 판 위 덮개(아래 판 상자) — 판 위 카드(옛 GamesAlkkagiResultCard)는 이 화면에서 뺐다.
             PlayerRow(opponent, null, myColor.opponent, detail(model, myColor.opponent, state, state.opponentMissedTurns), isTurn(myColor.opponent, state), alkkagi, subject = PortraitSubject.OPPONENT)
-            GamesAlkkagiBoardView(model, if (state.phase == AlkkagiMatchPhase.placing) myColor else null, refreshHz, reduceMotion)
+            Box {
+                GamesAlkkagiBoardView(model, if (state.phase == AlkkagiMatchPhase.placing) myColor else null, refreshHz, reduceMotion)
+                if (state.phase == AlkkagiMatchPhase.finished) {
+                    // 제목 · 까닭 · 루비는 옛 결과 카드 그대로(판돈 0 판은 루비 칸 없음 — DU-04).
+                    val outcome = alkkagi.outcome
+                    val tone = when (outcome) {
+                        AlkkagiOutcome.win -> GamesResultTone.Won
+                        AlkkagiOutcome.loss -> GamesResultTone.Lost
+                        else -> GamesResultTone.Draw
+                    }
+                    val reason = AlkkagiNoticeText.endReason(alkkagi.endReason, outcome, stake = state.stake)
+                    val delta = alkkagi.rubyDelta
+                    GamesResultOverlay(
+                        title = AlkkagiPhoneText.outcomeTitle(outcome), tone = tone, reason = reason.ifEmpty { null },
+                        ruby = if (delta != null && (state.stake ?: 1L) > 0) delta.toLong() to AlkkagiPhoneText.rubyLine(delta) else null,
+                        folded = resultFolded, onFoldedChange = { resultFolded = it }, modifier = Modifier.matchParentSize().testTag(AlkkagiTags.RESULT),
+                        portrait = {
+                            BoardPortrait(myCharacterID ?: myPeer.characterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = myColor == AlkkagiGame.Player.black,
+                                expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+                        },
+                    )
+                }
+            }
             PlayerRow(myPeer, myName, myColor, detail(model, myColor, state, state.myMissedTurns), isTurn(myColor, state), alkkagi, mine = true, myCharacterID = myCharacterID)
             StatusLine(alkkagi, model, state)
             if (state.phase == AlkkagiMatchPhase.placing) GamesAlkkagiPlacementBar(model, state.myReady)
         }
-        Row(
-            Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 안내 한 줄 + [기권] 44 · 끝나면 같은 자리 [로비로] 50
+        // (알까기에는 다시 하기가 없다 — 그대로).
+        GamesBottomBar {
             if (state.phase == AlkkagiMatchPhase.finished) {
-                PillButton(AlkkagiPhoneText.backToLobby, Modifier.weight(1f).testTag(AlkkagiTags.BACK_TO_LOBBY), kind = PillKind.Filled, size = PillSize.Lg, fillsWidth = true) {
-                    alkkagi.backToLobby()
-                }
+                GamesResultActions(againTitle = null, lobbyTitle = AlkkagiPhoneText.backToLobby, lobbyTag = AlkkagiTags.BACK_TO_LOBBY, onLobby = { alkkagi.backToLobby() })
             } else {
-                Text(AlkkagiPhoneText.leaveKeepsMatch, style = MaterialTheme.typography.labelSmall, color = colors.label3Text, modifier = Modifier.weight(1f))
-                PillButton(AlkkagiPhoneText.resign, Modifier.testTag(AlkkagiTags.RESIGN), kind = PillKind.Gray, size = PillSize.Sm, enabled = !alkkagi.isBusy) {
-                    confirmingResign = true
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(AlkkagiPhoneText.leaveKeepsMatch, style = AingType.type12Regular, color = colors.label3Text, modifier = Modifier.weight(1f))
+                    AingButton(
+                        AlkkagiPhoneText.resign, { confirmingResign = true }, Modifier.testTag(AlkkagiTags.RESIGN),
+                        kind = ButtonKind.Destructive, size = ButtonSize.Md, enabled = !alkkagi.isBusy, icon = AppIcon.Flag, maxLines = 1,
+                    )
                 }
             }
         }
@@ -185,9 +224,10 @@ private fun StatusLine(alkkagi: AlkkagiOnlineStore, model: GamesAlkkagiBoardMode
         alkkagi.notice != null -> alkkagi.notice!! to colors.pending
         warning != null -> warning to colors.pending
         model.notice != null -> model.notice!! to colors.pending
-        alkkagi.isMyTurn && state.phase != AlkkagiMatchPhase.finished -> model.status to colors.working
-        // 판 9(아이폰 1.0.19): 숨겨 놓기에서 아직 준비 전이면 내가 할 일 — 초록.
-        state.phase == AlkkagiMatchPhase.placing && !state.myReady -> model.status to colors.working
+        // 〔새 디자인 4단계 · U-04〕 내 차례 = accent(초록은 '근무 중' 뜻만).
+        alkkagi.isMyTurn && state.phase != AlkkagiMatchPhase.finished -> model.status to colors.accent
+        // 판 9(아이폰 1.0.19): 숨겨 놓기에서 아직 준비 전이면 내가 할 일.
+        state.phase == AlkkagiMatchPhase.placing && !state.myReady -> model.status to colors.accent
         else -> model.status to colors.label2
     }
     GamesAlkkagiStatusBox(text, tint, if (model.selectedID != null) model.power else null)
@@ -229,27 +269,25 @@ internal fun PlayerRow(
     mine: Boolean = false, myCharacterID: String? = null, subject: String = PortraitSubject.PLAYER,
 ) {
     val colors = AingTheme.colors
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(if (active) colors.accentTint else colors.surface, RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 6.dp).semantics(mergeDescendants = true) { },
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    // 〔새 디자인 4단계〕 선수 띠([GamesPlayerBand]) — 얼굴 32 · 이름 type15 600 · 차례면 accentLine 테(옛 accentTint 칠) · 시계 글자.
+    GamesPlayerBand(
+        isTurn = active, status = detail to colors.label2,
+        face = {
+            val black = color == AlkkagiGame.Player.black
+            if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = black)
+            else BoardPortrait(peer.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = black, userID = peer.id, subject = subject)
+        },
+        name = { Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = AingType.type15Strong, color = colors.label, maxLines = 1) },
     ) {
-        val black = color == AlkkagiGame.Player.black
-        if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = black)
-        else BoardPortrait(peer.characterID, CharacterMood.Plain, 32.dp, stoneIsBlack = black, userID = peer.id, subject = subject)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label, maxLines = 1)
-            Text(detail, style = MaterialTheme.typography.labelSmall, color = colors.label2, maxLines = 1)
-        }
         if (active && store != null) {
-            ClockLeaf { if (deadlineMs != null) max(0.0, (deadlineMs - store.estimatedServerNowMs) / 1000) else store.remainingSeconds }
+            ClockLeaf(isMine = mine) { if (deadlineMs != null) max(0.0, (deadlineMs - store.estimatedServerNowMs) / 1000) else store.remainingSeconds }
         }
     }
 }
 
-/** 남은 초(0.5초마다 — 잎만 다시 그린다). 5초 이하 빨강 · 10초 이하 주황. */
+/** 남은 초(0.5초마다 — 잎만 다시 그린다). 〔새 디자인 4단계〕 공용 시계 글자([GamesTurnClockText] · type17 고정폭 · 내 차례 accent · 10초 이하 danger). */
 @Composable
-private fun ClockLeaf(remaining: () -> Double) {
+private fun ClockLeaf(isMine: Boolean = false, remaining: () -> Double) {
     var value by remember { mutableIntStateOf(ceil(max(0.0, remaining())).toInt()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -257,9 +295,7 @@ private fun ClockLeaf(remaining: () -> Double) {
             delay(500)
         }
     }
-    val colors = AingTheme.colors
-    val tint = if (value <= 5) colors.danger else if (value <= 10) colors.pending else colors.working
-    Text("${value}초", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM), color = tint)
+    GamesTurnClockText(value.toDouble(), "${value}초", "남은 시간 ${value}초", isMine = isMine)
 }
 
 /** 흑 · 백 돌 표시(오목 돌 그림). */
@@ -303,37 +339,6 @@ fun GamesAlkkagiPlacementBar(model: GamesAlkkagiBoardModel, ready: Boolean) {
     }
 }
 
-/** 결과 카드 — 결과 · 사유 · 루비. */
-@Composable
-fun GamesAlkkagiResultCard(outcome: AlkkagiOutcome?, reason: AlkkagiEndReason?, rubyDelta: Int?, stake: Long? = null) {
-    val colors = AingTheme.colors
-    val tint = when (outcome) {
-        AlkkagiOutcome.win -> colors.working
-        AlkkagiOutcome.loss -> colors.danger
-        else -> colors.label2
-    }
-    val reasonText = AlkkagiNoticeText.endReason(reason, outcome, stake = stake)
-    Column(
-        Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(14.dp)).padding(12.dp).semantics(mergeDescendants = true) { },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(AlkkagiPhoneText.outcomeTitle(outcome), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = tint)
-        if (reasonText.isNotEmpty()) Text(reasonText, style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
-        // 〔판 10〕 판돈 없는 판(0)은 루비 줄 대신 "판돈 없는 판이에요"('0 · 판돈을 돌려받았어요' 를 내지 않는다).
-        if (stake != null && stake <= 0) {
-            Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-        } else if (rubyDelta != null) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                RubyIcon(rememberRubyArt(16f), size = 16.dp)
-                Text(
-                    AlkkagiPhoneText.rubyLine(rubyDelta), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
-                    color = if (rubyDelta > 0) colors.working else if (rubyDelta < 0) colors.danger else colors.label2,
-                )
-            }
-        }
-    }
-}
-
 /** 연습 판 — 한 폰에서 둘이 번갈아(루비 · 전적에 남지 않는다). */
 @Composable
 fun GamesAlkkagiPracticeView(
@@ -359,21 +364,22 @@ fun GamesAlkkagiPracticeView(
             // 연습 판 상태 색: 안내(놓기 실패) 주황 · 놓기 · 쏘기 차례 초록 · 굴림 · 끝 회색(아이폰 1.0.19 practiceTint).
             val practiceTint = when {
                 model.notice != null -> colors.pending
-                game.phase == AlkkagiGame.Phase.placing || game.phase == AlkkagiGame.Phase.aiming -> colors.working
+                // 〔U-04〕 연습 차례 색 accent — 초록은 '근무 중' 뜻만.
+                game.phase == AlkkagiGame.Phase.placing || game.phase == AlkkagiGame.Phase.aiming -> colors.accent
                 else -> colors.label2
             }
             GamesAlkkagiStatusBox(model.notice ?: model.status, practiceTint, if (model.selectedID != null) model.power else null)
             if (game.phase == AlkkagiGame.Phase.placing) GamesAlkkagiPlacementBar(model, false)
         }
-        Row(
-            Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PillButton(AlkkagiPhoneText.backToLobby, Modifier.weight(1f), kind = PillKind.Gray, fillsWidth = true) { onExit() }
-            PillButton(
-                AlkkagiPhoneText.practiceRestart, Modifier.weight(1f), kind = if (game.phase == AlkkagiGame.Phase.finished) PillKind.Filled else PillKind.Tinted,
-                fillsWidth = true,
-            ) { model.restartPractice() }
+        // 〔새 디자인 4단계〕 연습 [로비로][새 판]도 공용 아래 막대(옛 surface 띠 없앰).
+        GamesBottomBar {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(AlkkagiPhoneText.backToLobby, Modifier.weight(1f), kind = PillKind.Gray, fillsWidth = true) { onExit() }
+                PillButton(
+                    AlkkagiPhoneText.practiceRestart, Modifier.weight(1f), kind = if (game.phase == AlkkagiGame.Phase.finished) PillKind.Filled else PillKind.Tinted,
+                    fillsWidth = true,
+                ) { model.restartPractice() }
+            }
         }
     }
 }
@@ -392,7 +398,7 @@ private fun PracticeRow(model: GamesAlkkagiBoardModel, player: AlkkagiGame.Playe
         Text(AlkkagiPhoneText.stoneTitle(player), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.label)
         Text(AlkkagiPhoneText.stonesLeft(game.remaining(player)), style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = TNUM), color = colors.label2)
         Spacer(Modifier.weight(1f))
-        if (active) ClockLeaf { model.remainingSeconds }
+        if (active) ClockLeaf(isMine = true) { model.remainingSeconds }
     }
 }
 
@@ -420,8 +426,9 @@ fun GamesAlkkagiWatchView(alkkagi: AlkkagiOnlineStore, watch: AlkkagiWatchState,
             WatchRow(alkkagi, watch, AlkkagiGame.Player.black)
             Text(AlkkagiPhoneText.watchHeadline(watch), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.label2)
         }
-        Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space2)) {
-            PillButton(AlkkagiPhoneText.leaveWatch, Modifier.weight(1f), kind = PillKind.Gray, fillsWidth = true) { onLeave() }
+        // 〔새 디자인 4단계〕 관전 [나가기]도 공용 아래 막대.
+        GamesBottomBar {
+            PillButton(AlkkagiPhoneText.leaveWatch, Modifier.fillMaxWidth(), kind = PillKind.Gray, fillsWidth = true) { onLeave() }
         }
     }
 }

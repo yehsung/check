@@ -1145,7 +1145,6 @@ class SessionStore(
             groups = list.groups,
             selectedGroupID = resolution.selectedID,
             requestsOut = list.outgoingRequests,
-            blockedGames = list.blockedGames.orEmpty(),
             groupsLoaded = true,
             groupsMode = mode,
         )

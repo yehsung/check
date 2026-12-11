@@ -3,6 +3,7 @@
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -123,6 +124,24 @@ class GroupGameBlocksDesktopTest {
         }
         advanceUntilIdle()
         assertEquals(true, r.patches().last().contains(""""p_patch":{"game_blocks":["all"]}"""), r.patches().last())
+    }
+
+    // 〔판 14 · GGL v2〕 출시 디자인 확인용 그림 — 그룹장 카드(새 안내 글 · 막을 수 있는 게임 줄) · 그룹원 카드 · 두 모드(구성 같음 · 색만 다름).
+    @Test
+    fun cardsRenderInBothModes() = runTest {
+        val leader = rig("owner", blocks = """["gomoku","chess"]""")
+        val member = rig("member", blocks = """["gomoku","chess"]""")
+        val out = DesktopSnapshots.outDir()
+        for ((name, r, editable) in listOf(Triple("leader", leader, true), Triple("member", member, false))) {
+            val h = if (editable) 900 else 200
+            for (dark in listOf(false, true)) {
+                val img = DesktopSnapshots.render(390, h) {
+                    ScreenScene(dark, repoArt, Modifier) { Box(Modifier.size(390.dp, h.dp).padding(16.dp)) { GroupGameBlocksCard(r.store, editable) } }
+                }
+                DesktopSnapshots.writePng(img, java.io.File(out, "ggl-v2-settings-$name-${if (dark) "dark" else "light"}.png"))
+                kotlin.test.assertTrue(img.distinctColors() >= 16, "$name 카드가 그려지지 않았다")
+            }
+        }
     }
 
     // 없으면: 그룹원에게 체크 · 저장이 서거나(서버 forbidden) · 막은 게임을 볼 길이 없거나 · 스위치가 꺼졌는데 칸이 선다.

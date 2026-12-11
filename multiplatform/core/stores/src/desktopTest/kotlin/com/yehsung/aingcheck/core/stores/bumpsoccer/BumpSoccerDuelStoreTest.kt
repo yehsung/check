@@ -194,17 +194,17 @@ class BumpSoccerDuelStoreTest {
         p.a.loadLobby(users = true)
         p.server.challengeRefusal = "game_blocked"
         p.a.gameBlockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
-            override fun reason(key: String): String? = if (key == "bump_soccer") "소마 그룹이 막아 둔 게임이에요" else null
+            override fun reason(key: String): String? = if (key == "bump_soccer") "소마 그룹 사람끼리는 할 수 없는 게임이에요" else null
             override fun serverRefused() {}
         }
         p.a.challenge(BSD_B)
-        assertEquals("소마 그룹이 막아 둔 게임이에요", p.a.notice)
+        assertEquals("소마 그룹 사람끼리는 할 수 없는 게임이에요", p.a.notice)
         p.a.gameBlockHook = null
         p.a.challenge(BSD_B)
         assertEquals(com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback, p.a.notice)
         p.server.challengeRefusal = "target_game_blocked"
         p.a.challenge(BSD_B)
-        assertEquals("상대가 이 게임을 할 수 없어요", p.a.notice)
+        assertEquals(com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback, p.a.notice, "v2 — 옛 이름 target_game_blocked 도 같은 글")
         assertEquals(BumpSoccerDuelText.serverBusy, BumpSoccerDuelText.roomGoneReason("server_busy"))
         assertTrue(BumpSoccerDuelText.roomGoneReason("host_left") == null && BumpSoccerDuelText.roomGoneClosesRoom("host_left"))
         assertEquals(com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback, BumpSoccerDuelText.roomGoneReason("game_blocked"))

@@ -13,7 +13,6 @@
 // Android 판돈 깃발(G §8-17 #1): `duelsEnabled` 가 꺼진 빌드는 신청 · 수락 요청을 내지 않는다(테트리스 · 길건너와 같다).
 package com.yehsung.aingcheck.core.stores.alkkagi
 
-import com.yehsung.aingcheck.core.stores.games.localBlock
 import com.yehsung.aingcheck.core.stores.games.resolveNotice
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -179,16 +178,7 @@ class AlkkagiOnlineStore(
     /** 〔판 14〕 조립이 채우는 막힘 문(서버 거절의 그룹 이름 · 다시 읽기 · 연습판 가드). 없으면 판 13 그대로. */
     var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
 
-    /**
-     * 〔판 14 · 인계 §4 '컴퓨터 상대'〕 연습판(컴퓨터 상대 — 서버를 안 거친다)을 열기 전에 묻는다. 그룹이 알까기를 막았으면 까닭 한 줄을 남기고 true.
-     */
-    fun refusePracticeIfBlocked(): Boolean {
-        val reason = gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.alkkagi) ?: return false
-        notice = reason
-        return true
-    }
-
-    /** 안내 한 줄. 〔판 14〕 서버 `game_blocked` 글은 쓰는 순간 내 그룹 이름으로 바뀌고 막힘을 다시 읽는다(다른 게임의 setNotice 와 같은 문). */
+    /** 안내 한 줄. 〔판 14 · GGL v2〕 서버 `game_blocked` 글은 쓰는 순간 그룹 이름이 붙고 그룹 목록을 다시 읽는다(다른 게임의 setNotice 와 같은 문). */
     var notice: String?
         get() = noticeCell
         internal set(value) {

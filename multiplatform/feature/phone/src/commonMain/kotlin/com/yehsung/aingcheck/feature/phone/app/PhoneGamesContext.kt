@@ -72,21 +72,13 @@ class PhoneGamesContext(private val phone: PhoneContext, override val gomoku: Ph
 
     override fun refreshAchievementsAfterGameResult(game: String) = phone.refreshAchievementsAfterGameResult(game)
 
-    /** 〔판 14 · 그룹 게임 잠그기〕 내게 걸린 막힘 — 그룹 소속 스토어의 한 벌(그룹 설정 · 미션과 같은 값). */
-    override val gameBlocks: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks
-        get() = phone.links.groups?.gameBlocks ?: com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.none
-
-    private var lastBlocksRefresh: Double? = null
-
-    /** 〔판 14〕 스위치가 켜졌을 때만 team_mine 을 다시 읽는다(게임 탭 열기 — 30초에 한 번 · 막힘 거절 — 곧바로 · CONTRACT-GGL §5). */
+    /**
+     * 〔판 14 · GGL v2〕 서버가 `game_blocked` 로 거절했을 때만(고리 [com.yehsung.aingcheck.core.stores.games.GameBlockHook.serverRefused]) 스위치가 켜졌으면
+     * team_mine 을 곧바로 다시 읽는다 — 그사이 그룹장이 막았으면 다음 거절 글부터 그룹 이름이 붙는다. 게임 탭을 열 때는 다시 읽지 않는다(아이폰 e84266fb2 와 같다).
+     */
     override fun refreshGameBlocks(force: Boolean) {
-        if (!phone.serverGate.state.teamGameBlocksOn) return
-        val groups = phone.links.groups ?: return
-        val now = clock.now().timeIntervalSince1970
-        val last = lastBlocksRefresh
-        if (!force && last != null && now - last < 30.0) return
-        lastBlocksRefresh = now
-        groups.refresh()
+        if (!force || !phone.serverGate.state.teamGameBlocksOn) return
+        phone.links.groups?.refresh()
     }
 }
 

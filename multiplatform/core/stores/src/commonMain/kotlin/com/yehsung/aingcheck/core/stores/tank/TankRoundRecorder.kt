@@ -7,8 +7,7 @@
 //   · 판 시작 → minigame_start_round('tank') → 토큰. 판 끝(목숨 다 씀 · 다 깸 · 그만두기 · 뒤로) → minigame_submit_score('tank', 점수, 토큰)
 //     → [recordedRevision] 이 올라 화면이 순위를 다시 받는다 · 일일 미션 재조회(허브 `refreshAchievementsAfterGameResult`).
 //   · 서버에 'tank' 가 아직 없는 창(운영 미반영 — start_round 가 "invalid" 를 주거나 함수가 없다): 토큰이 없으니 판 끝에 아무것도 안 한다. **알림 · 오류 띠 없음**.
-//   · 〔판 14〕 그룹이 막은 게임은 묻지 않는다. 서버가 game_blocked 로 거절하면 막힘을 곧바로 다시 읽는다(§5) — 판은 끝까지 두고(§4-3)
-//     자물쇠 까닭은 판이 끝난 카드 · 게임 탭 카드에서 보인다(TankPlayModel.entryLock). 막히기 전에 받은 토큰이 있으면 그 판은 그대로 올린다(허브 recordScore 와 같다).
+//   · 〔판 14 · GGL v2〕 탱크는 혼자 판이라 그룹이 막지 않는다(막는 것은 같은 그룹 사람끼리 함께 하는 판뿐 — 대표 #d_HrSigZXx2cNw).
 //   · 한 토큰에 한 점수. 올리지 못한 점수(인편)는 하나 — 살아 있는 동안 새 토큰을 받지 않는다(받는 순간 인편의 토큰이 죽는다 — 허브 불변식).
 //   · 〔12-08〕 토큰을 실은 인편은 **기기에 남긴다**(허브 인편과 같은 저장소 KeyValueStore · 계정별 키 · 같은 30분 TTL) — 앱을 꺼도 다음 실행
 //     (앞으로 올 때 · 탱크 화면 열기 · 판 시작)이 같은 토큰으로 올린다. 로그아웃은 메모리만 비운다(같은 계정이 30분 안에 돌아오면 올린다 — 허브와 같다) ·
@@ -50,8 +49,6 @@ class TankRoundRecorder(
     private val isSignedIn: () -> Boolean,
     private val isPublic: () -> Boolean,
     private val refreshPublic: suspend () -> Unit,
-    private val blockReason: () -> String?,
-    private val refreshBlocks: () -> Unit,
     private val startRound: suspend () -> MiniGameStartRoundResponse,
     private val submitScore: suspend (score: Long, token: String) -> MiniGameSubmitScoreResponse,
     private val afterRecorded: () -> Unit = {},
@@ -105,8 +102,6 @@ class TankRoundRecorder(
             pushPending()
             if (pending != null) return@launch
             if (!isSignedIn()) return@launch
-            // 〔판 14 · §4-2〕 그룹이 막은 게임은 서버가 판 표를 주지 않는다 — 묻지 않는다(스위치 꺼짐이면 늘 null).
-            if (blockReason() != null) return@launch
             if (usableToken()) return@launch
             if (requesting) return@launch
             // 공개를 끈 사람에게는 토큰을 받아 두지 않는다(허브 refreshPublic — 재시작 직후의 옛 값을 믿지 않는다).
@@ -171,7 +166,6 @@ class TankRoundRecorder(
             return
         }
         if (requesting || refusedThisRound) return
-        if (blockReason() != null) return
         val at = tokenAt
         if (token != null && at != null && tokenGeneration == sessionGeneration() && now().timeIntervalSince(at) < MID_RUN_REFRESH_SECONDS) return
         log("tank round token refreshed mid-run")
@@ -221,8 +215,6 @@ class TankRoundRecorder(
             if (response.status != RPCStatus.ok || t == null) {
                 log("tank round token refused status=${response.status}")
                 refusedThisRound = true
-                // 〔판 14 · §5〕 그룹이 막았다 — 화면이 옛 값을 보고 있었다. 막힘을 곧바로 다시 읽는다(판은 끝까지 — 자물쇠는 판이 끝난 카드에서).
-                if (response.status == RPCStatus.gameBlocked) refreshBlocks()
                 // 토큰을 기다리던 판 점수는 올릴 길이 없다 — 조용히 버린다.
                 if (pending?.token == null) pending = null
                 return
@@ -425,10 +417,9 @@ class TankRoundRecorder(
         const val KEEPER_INTERVAL_SECONDS: Double = 30.0
 
         /**
-         * 앱 배선 — 허브와 같은 문맥 · 같은 받기 함수 · 같은 공개 여부(game 'tank'). [blockReason] 은 탱크 판 모델의 잠금과 **같은 고리**를 넘긴다
-         * (판 14 GameBlocks 의 `tank` 키 — 스위치 꺼짐이면 늘 null 이라 지금과 똑같이 묻는다).
+         * 앱 배선 — 허브와 같은 문맥 · 같은 받기 함수 · 같은 공개 여부(game 'tank').
          */
-        fun of(hub: GamesMiniGameHub, blockReason: () -> String?): TankRoundRecorder {
+        fun of(hub: GamesMiniGameHub): TankRoundRecorder {
             val context = hub.context
             return TankRoundRecorder(
                 scope = context.scope,
@@ -437,8 +428,6 @@ class TankRoundRecorder(
                 isSignedIn = { context.sessionStore.isSignedIn },
                 isPublic = { hub.isPublic },
                 refreshPublic = { hub.refreshPublic() },
-                blockReason = blockReason,
-                refreshBlocks = { context.refreshGameBlocks(force = true) },
                 startRound = { context.withSessionRetry { s -> context.service.startMiniGameRound(s.accessToken, TankBoardText.GAME) } },
                 submitScore = { score, token ->
                     context.withSessionRetry { s -> context.service.submitMiniGameScore(s.accessToken, TankBoardText.GAME, score, token) }

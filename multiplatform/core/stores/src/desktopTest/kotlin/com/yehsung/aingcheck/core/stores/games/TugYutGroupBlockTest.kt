@@ -1,7 +1,7 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §6-1 · 인계 §4 '컴퓨터 상대'
-// 〔판 14 · 윷놀이 · 줄다리기 합침〕 두 게임도 그룹 게임 잠그기의 같은 문을 지난다:
-// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 · 부르기 막음) · 서버 거절 두 이름(내 그룹 이름으로 바꾸고 다시 읽기 · 상대 막힘은 이름 없이) ·
-// 컴퓨터 연습판은 앱에서 막는다(서버를 안 거친다). 고리가 없으면(Windows · 옛 조립) 판 13 그대로.
+// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §6-1 · CHANGE-1211 §5 · §6(v2)
+// 〔판 14 · 윷놀이 · 줄다리기 합침 · GGL v2〕 두 게임도 그룹 게임 잠그기의 같은 문을 지난다(두 스토어 코드는 판 14 에서 손대지 않는다 — 글 · 고리만 바뀐다):
+// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 · 부르기 막음) · 서버 거절(그룹 이름을 붙이고 다시 읽기 · 옛 이름 target_game_blocked 도 같은 글) ·
+// 컴퓨터 연습판은 막지 않는다(v2). 고리가 없으면(Windows · 옛 조립) 이름 없는 한 줄.
 package com.yehsung.aingcheck.core.stores.games
 
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
@@ -34,7 +34,7 @@ private const val ME = "00000000-0000-4000-8000-000000000001"
 private const val A = "00000000-0000-4000-8000-00000000000a"
 private const val B = "00000000-0000-4000-8000-00000000000b"
 private const val C = "00000000-0000-4000-8000-00000000000c"
-private const val REASON = "구름 그룹이 막아 둔 게임이에요"
+private const val REASON = "구름 그룹 사람끼리는 할 수 없는 게임이에요"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TugYutGroupBlockTest {
@@ -125,8 +125,7 @@ class TugYutGroupBlockTest {
         server.respondWith("tug_challenge") { _, _ -> StubReply.Json("""{"status":"target_game_blocked"}""") }
         store.challenge(B)
         settle()
-        assertEquals(GameBlockText.targetBlocked, store.notice, "상대 막힘 = 그룹 이름 · 까닭 없이")
-        assertEquals(1, hook.refused, "상대 막힘은 내 막힘을 다시 읽지 않는다")
+        assertEquals(REASON, store.notice, "v2 — 옛 이름 target_game_blocked 도 같은 글(그룹 이름)")
     }
 
     // 고리가 없는 조립(Windows · 판 13 조립)도 거절 글은 나온다 — 이름 없는 한 줄.
@@ -154,26 +153,16 @@ class TugYutGroupBlockTest {
         assertEquals(GameBlockText.targetBlocked, YutNoticeText.status(YutRPCStatus.targetGameBlocked))
     }
 
-    // 없으면: 그룹이 막은 게임을 컴퓨터 연습판으로 둔다(서버를 안 거쳐 서버가 못 막는 판 — 인계 §4).
+    // 〔GGL v2〕 없으면(v1 이 남으면): 그룹이 고른 게임의 컴퓨터 연습판이 서지 않는다 — v2 는 혼자 · 컴퓨터 상대를 막지 않는다.
     @Test
-    fun practiceIsBlockedOnTheDevice() = runTest {
+    fun practiceIsNeverGroupBlocked() = runTest {
         val (tug, _) = tug()
-        val tugHook = Hook(REASON)
-        tug.gameBlockHook = tugHook
+        tug.gameBlockHook = Hook(REASON)
         tug.startPractice()
-        assertNull(tug.match, "막혔으면 연습판을 세우지 않는다")
-        assertEquals(REASON, tug.notice)
-        tugHook.reason = null
-        tug.startPractice()
-        assertTrue(tug.match?.isPractice == true, "막힘이 풀리면 연습판이 선다")
+        assertTrue(tug.match?.isPractice == true, "그룹 이름을 아는 고리가 있어도 연습판이 선다")
 
         val (yut, _) = yut()
-        val yutHook = Hook(REASON)
-        yut.gameBlockHook = yutHook
-        yut.startPractice()
-        assertNull(yut.practice)
-        assertEquals(REASON, yut.notice)
-        yutHook.reason = null
+        yut.gameBlockHook = Hook(REASON)
         yut.startPractice()
         assertNotNull(yut.practice)
     }

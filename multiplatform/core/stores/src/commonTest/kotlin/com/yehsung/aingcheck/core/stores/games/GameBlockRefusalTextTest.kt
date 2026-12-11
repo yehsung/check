@@ -1,4 +1,4 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §4-2 — 거절 이름 둘(세 기기 같은 글자).
+// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §4-2 · CHANGE-1211 §6(v2 — 두 이름이 같은 글) — 세 기기 같은 글자.
 package com.yehsung.aingcheck.core.stores.games
 
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
@@ -29,9 +29,11 @@ class GameBlockRefusalTextTest {
     private val mine = GameBlockText.blockedFallback
     private val target = GameBlockText.targetBlocked
 
-    // 없으면: 새 거절 이름이 '잠시 후 다시 해 주세요'(모르는 값)로 접혀 다시 눌러 보게 한다 · 상대 막힘에 내 그룹 글이 붙는다.
+    // 없으면: 거절 이름이 '잠시 후 다시 해 주세요'(모르는 값)로 접혀 다시 눌러 보게 한다 · 옛 이름(target_game_blocked)이 v1 글로 남는다.
     @Test
     fun allEightGamesAndRoomsSayTheTwoRefusals() {
+        assertEquals("같은 그룹 사람끼리는 할 수 없는 게임이에요", mine)
+        assertEquals(mine, target, "v2 — 쌍 판정이라 '누가 막혔나'가 없다(두 이름이 같은 글)")
         assertEquals(GomokuRPCStatus.gameBlocked, SwiftJson.decode(GomokuRPCStatus.serializer(), "\"game_blocked\""))
         assertEquals(TetrisRPCStatus.targetGameBlocked, SwiftJson.decode(TetrisRPCStatus.serializer(), "\"target_game_blocked\""))
         assertEquals(MahjongRPCStatus.gameBlocked, MahjongRPCStatus.of("game_blocked"))
@@ -68,11 +70,11 @@ class GameBlockRefusalTextTest {
     // 없으면: 다른 안내까지 막힘 다시 읽기를 부르거나(망 낭비) · 이름을 알아도 이름 없는 한 줄이 남는다.
     @Test
     fun theOneDoorOnlyTouchesTheRefusalLine() {
-        val hook = Hook("우리 그룹이 막아 둔 게임이에요")
-        assertEquals("우리 그룹이 막아 둔 게임이에요", hook.resolveNotice("chess", mine))
+        val named = "우리 그룹 사람끼리는 할 수 없는 게임이에요"
+        val hook = Hook(named)
+        assertEquals(named, hook.resolveNotice("chess", mine))
         assertEquals(1, hook.refusals)
         assertEquals("신청을 보냈어요", hook.resolveNotice("chess", "신청을 보냈어요"))
-        assertEquals(target, hook.resolveNotice("chess", target))
         assertNull(hook.resolveNotice("chess", null))
         assertEquals(1, hook.refusals)
         val unknown = Hook(null)
@@ -80,6 +82,6 @@ class GameBlockRefusalTextTest {
         assertEquals(1, unknown.refusals)
         assertEquals(mine, (null as GameBlockHook?).resolveNotice("chess", mine))
         assertNull((null as GameBlockHook?).localBlock("chess"))
-        assertEquals("우리 그룹이 막아 둔 게임이에요", hook.localBlock("chess"))
+        assertNull(hook.localBlock("chess"), "v2 — 앱이 미리 잠그는 문은 없다(윷 · 줄다리기 스토어가 아직 부르는 v1 가드는 늘 null)")
     }
 }

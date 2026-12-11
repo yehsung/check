@@ -127,7 +127,7 @@ class BumpSoccerDuelWireGoldenTest {
         assertEquals(BumpSoccerDuelStatus.gameBlocked, BumpSoccerDuelStatus.of("game_blocked"))
         assertEquals(BumpSoccerDuelStatus.targetGameBlocked, BumpSoccerDuelStatus.of("target_game_blocked"))
         assertEquals(BumpSoccerDuelStatus.unknown, BumpSoccerDuelStatus.of("새 상태"))
-        assertEquals("상대가 이 게임을 할 수 없어요", BumpSoccerDuelText.status(BumpSoccerDuelStatus.targetGameBlocked))
+        assertEquals("같은 그룹 사람끼리는 할 수 없는 게임이에요", BumpSoccerDuelText.status(BumpSoccerDuelStatus.targetGameBlocked), "v2 — 옛 이름도 같은 글")
     }
 
     @Test

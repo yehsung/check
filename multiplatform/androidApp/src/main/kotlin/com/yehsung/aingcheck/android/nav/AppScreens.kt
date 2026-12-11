@@ -84,24 +84,22 @@ class AppScreens(
 
     /**
      * 아잉 박치기 축구 연습(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다 · 세기는 기기 값 `bumpSoccer.practiceLevel`).
-     * 그룹 잠금(`lockReason`) = 판 14 GameBlocks 의 `bump_soccer` 키(스위치 꺼짐이면 늘 열림 — 새 연습 시작만 막는다).
+     * 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
      */
     val bumpSoccerPractice: BumpSoccerPracticeModel = BumpSoccerPracticeModel(prefs).also { practice ->
         // 1:1 판이 이 기기에서 시작되면 연습을 접는다(아이폰 onMatchStarted 의 `soccerPractice.quit()` · RULES §2.12 — 12-08).
         phone.games.quitBumpSoccerPractice = { practice.quit() }
-        practice.lockReason = { phone.games.groupLockReason(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer) }
     }
     /** 아잉 탱크 그림 저장소(앱에 하나 — 받기는 실행에 한 번 · 없는 그림은 벡터). */
     val tankArt: com.yehsung.aingcheck.ui.games.tank.TankArt = com.yehsung.aingcheck.ui.games.tank.TankArt(tankArtSource)
 
     /**
      * 아잉 탱크 혼자 판(앱에 하나 — 화면을 떠났다 와도 정지한 판이 남는다). 이어하기 자리 · 내 최고는 계정별 기기 값(`aing.minigame.tank.*.<uid>`)이고
-     * 로그아웃 사슬에서 지운다. 그룹 잠금(`lockReason`) = 판 14 GameBlocks 의 `tank` 키(스위치 꺼짐이면 늘 열림 — 새 판 시작만 막는다).
+     * 로그아웃 사슬에서 지운다. 혼자 판이라 그룹이 막지 않는다(GGL v2).
      */
     val tankPlay: com.yehsung.aingcheck.core.stores.tank.TankPlayModel =
         com.yehsung.aingcheck.core.stores.tank.TankPlayModel(
             prefs, userID = { phone.session.userID },
-            lockReason = { phone.games.groupLockReason(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.tank) },
         )
 
     /**
@@ -109,7 +107,7 @@ class AppScreens(
      * 막힘은 판 모델과 **같은 고리**(스위치 꺼짐이면 늘 열림). 서버에 'tank' 가 없는 창에서는 토큰이 없어 조용히 지나간다.
      */
     val tankRecorder: com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder =
-        com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.of(phone.games.miniGames, blockReason = { tankPlay.lockReason() })
+        com.yehsung.aingcheck.core.stores.tank.TankRoundRecorder.of(phone.games.miniGames)
 
     /**
      * 게임 고르기 탱크 칸의 오늘 순위(앱에 하나 — 탱크 화면의 순위 칸과 같은 받기 · game 'tank'). 아이폰은 탱크가 미니게임 종류라 허브 요약이 함께 받는다 —

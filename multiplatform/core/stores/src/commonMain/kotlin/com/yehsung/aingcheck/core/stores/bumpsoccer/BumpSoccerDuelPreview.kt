@@ -27,6 +27,8 @@ fun BumpSoccerDuelStore.stagePreview(
     slowAnswer: Boolean? = this.slowAnswer,
     /** 판 도중 다시 켜진 앱이 `lost_state` 기권을 내고 답을 기다리는 장면(12-08 세 기기 글 ① 렌더 — [BumpSoccerDuelStore.awaitingResult]). */
     resignedLostState: Boolean = false,
+    /** 〔판 14 · GGL v2〕 수락했는데 서버가 같은 그룹 사람끼리라 거절한 받은 신청 id(그 카드는 까닭 + [거절]만 — [BumpSoccerDuelStore.acceptRefusedIDs]). */
+    acceptRefused: Set<String> = this.acceptRefusedIDs,
 ) {
     match?.let { if (resignedLostState) lostStateResigned.add(it.id) else lostStateResigned.remove(it.id) }
     this.lobby = lobby
@@ -34,4 +36,5 @@ fun BumpSoccerDuelStore.stagePreview(
     this.ranking = ranking
     this.doorOpen = doorOpen
     this.slowAnswer = slowAnswer
+    this.acceptRefusedIDs = acceptRefused.mapTo(LinkedHashSet()) { it.lowercase() }
 }

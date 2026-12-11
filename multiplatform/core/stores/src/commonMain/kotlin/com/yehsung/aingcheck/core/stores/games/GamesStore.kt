@@ -1142,36 +1142,6 @@ class GamesStore(val context: GamesContext) {
         get() = context.yut?.practice?.let { it.game.winnerSide == null } ?: false
 
     /**
-     * 대결 입구가 **그룹 막힘**으로 잠겼으면 까닭 한 줄("○○ 그룹이 막아 둔 게임이에요"), 아니면 null. 스위치가 꺼졌으면 늘 null(판 13 그대로).
-     * 카드(허브) · 딥링크([routeStep]) · 대기방이 **이 값 하나**를 읽는다 — 한 입구만 막으면 남은 입구로 들어가 컴퓨터 상대를 둔다(서버가 못 막는 판).
-     */
-    fun groupLock(game: GamesBusyGame): String? {
-        val blocks = context.gameBlocks
-        if (!blocks.any) return null
-        val reason = blocks.reason(blockKey(game)) ?: return null
-        return if (hasOngoing(game)) null else reason
-    }
-
-    /**
-     * 〔판 14 · 박치기 축구 연습 · 탱크〕 [GamesBusyGame] · [MiniGameKind] 밖 혼자 판의 막힘 까닭(키 — `bump_soccer` · `tank`). 스위치가 꺼졌으면 늘 null.
-     * 하던 판 열어 두기(§4-3)는 그 판 모델 몫이다(연습 · 탱크 판은 서버가 모른다).
-     */
-    fun groupLockReason(key: String): String? {
-        val blocks = context.gameBlocks
-        if (!blocks.any) return null
-        return blocks.reason(key)
-    }
-
-    /** 미니게임 타일 · 오늘 내 순위 줄 · 링크가 읽는 잠금(위와 같은 뜻). 얼려 둔 판(정지 카드)이 있으면 열어 둔다 — 그 판은 이미 받은 판 표로 끝낼 수 있다. */
-    fun miniGameGroupLock(kind: MiniGameKind): String? {
-        val blocks = context.gameBlocks
-        if (!blocks.any) return null
-        val reason = blocks.reason(kind.rawValue) ?: return null
-        val hub = miniGames
-        return if (hub.activeKind == kind && hub.controller?.isFrozen == true) null else reason
-    }
-
-    /**
      * **로봇 체스 판**이 지금 진행 중인가(끝난 판은 아니다).
      * INV-GamesStore-8001b21f 이식: 서버는 이 판을 **볼 수 없다.** `chess__busy` 는 `chess_matches`·`gomoku_matches` 만 보고 로봇 판은 서버에
      *   행이 없다. 그래서 로봇 판 중 → 1:1 신청·수락은 그대로 나간다(코어 `challenge` 에 `isAIMatch` 가드가 없다). 그러면 1:1 판이 서는 순간
@@ -1188,8 +1158,6 @@ class GamesStore(val context: GamesContext) {
     /** 게임 탭 첫 화면이 보였다: 카드의 오늘 최고·순위 · 받은 신청. */
     fun hubDidAppear() {
         if (!context.sessionStore.isSignedIn) return
-        // 〔판 14 · CONTRACT-GGL §5〕 게임 탭을 열 때 막힘을 새로 읽는다(스위치가 켜졌을 때만 · 조립이 스로틀).
-        context.refreshGameBlocks()
         miniGames.refreshSummariesIfStale()
         context.gomoku.refreshInboxIfStale()
         // 체스는 **받은함 RPC 가 없다** — 받은 신청·진행 중 판·내 전적이 전부 `chess_lobby` 의 `me` 로 온다. 허브에서 한 번 당긴다(30초 스로틀).
@@ -2002,9 +1970,8 @@ class GamesStore(val context: GamesContext) {
      */
     fun routeStep(request: GamesRouteRequest): GamesRouteStep? = when (request) {
         GamesRouteRequest.Games -> GamesRouteStep.PopToRoot
-        // 〔판 14〕 그룹이 막은 게임 링크(푸시 · 위젯)도 화면을 쌓지 않고 첫 화면(자물쇠 + 까닭이 보이는 자리)에 세운다.
         is GamesRouteRequest.MiniGame ->
-            if (MiniGameExposure.isVisible(request.kind) && miniGameGroupLock(request.kind) == null) {
+            if (MiniGameExposure.isVisible(request.kind)) {
                 GamesRouteStep.Push(GamesDestination.MiniGame(request.kind))
             } else {
                 GamesRouteStep.PopToRoot
@@ -2023,14 +1990,13 @@ class GamesStore(val context: GamesContext) {
                 GamesRouteRequest.DuelGame.rummy -> rummyEntryBlock to GamesDestination.Rummy.takeIf { context.rummy != null }
                 GamesRouteRequest.DuelGame.mahjong -> mahjongEntryBlock to GamesDestination.Mahjong.takeIf { context.mahjong != null }
             }
-            val locked = groupLock(GamesBusyGame.valueOf(request.game.name)) != null
-            if (block != null || locked || destination == null) GamesRouteStep.PopToRoot else GamesRouteStep.Push(destination)
+            if (block != null || destination == null) GamesRouteStep.PopToRoot else GamesRouteStep.Push(destination)
         }
         GamesRouteRequest.Other -> null
     }
 
     private fun openGomokuRoute(focusID: String?): GamesRouteStep {
-        if (gomokuEntryBlock != null || groupLock(GamesBusyGame.gomoku) != null) return blockedGomokuRoute()
+        if (gomokuEntryBlock != null) return blockedGomokuRoute()
         openGomoku(focusID)
         return GamesRouteStep.Push(GamesDestination.Gomoku)
     }

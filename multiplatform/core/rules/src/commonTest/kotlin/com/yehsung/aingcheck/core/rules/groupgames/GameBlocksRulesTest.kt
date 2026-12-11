@@ -1,8 +1,7 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §2 · §3-3 · 인계 §1 '가입 전'
-// 〔판 14 · 그룹 게임 잠그기〕 키 · 까닭 글 · 가입 전 한 줄 — 세 기기 같은 글자(안드로이드에서 정한 값).
+// 계약: .claude/group-game-limit-1207/CHANGE-1211-같은-그룹끼리만.md §1 · §6 · 맥 · 아이폰 공용 코어 e9d01af77(GroupGameBlocks.swift)
+// 〔판 14 · GGL v2〕 키 열둘 · 거절 글(그룹 이름) · 들기 전 한 줄 · 그룹 목록에서 만든 막힘 — 세 기기 같은 글자.
 package com.yehsung.aingcheck.core.rules.groupgames
 
-import com.yehsung.aingcheck.core.wire.models.GroupBlockedGame
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,63 +10,87 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class GameBlocksRulesTest {
-    // 없으면: 서버 차례와 다른 차례로 체크 줄을 그리거나 · 키 글자가 어긋나 서버가 invalid 를 준다.
+    // 없으면: 서버 차례와 다른 차례로 체크 줄을 그리거나 · 혼자뿐인 게임(타이밍 바 · 플래피 · 탱크)이 설정 목록에 다시 선다.
     @Test
-    fun keysAreTheContractListInOrder() {
+    fun keysAreTheTwelveSharedGamesInOrder() {
         assertEquals(
-            listOf("timing_bar", "flappy", "tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer", "tank"),
+            listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer"),
             GameBlockKeys.ordered.map { it.first },
         )
         assertEquals("아잉 큐브", GameBlockKeys.name("rummy"))
+        assertNull(GameBlockKeys.name("tank"), "혼자뿐인 게임은 v2 에서 모르는 키")
+        assertNull(GameBlockKeys.name("timing_bar"))
         assertNull(GameBlockKeys.name("bowling"), "모르는 키 = 무시")
         assertEquals("tetris", GameBlockKeys.keyOf("daily_tetris_duel"))
         assertEquals("crossy", GameBlockKeys.keyOf("crossy_duel"))
-        assertEquals("timing_bar", GameBlockKeys.keyOf("daily_timing_bar"))
-        assertEquals(listOf("tetris", "gomoku"), GameBlockKeys.normalized(listOf("gomoku", "bowling", "tetris", "gomoku")))
+        assertEquals(listOf("tetris", "gomoku"), GameBlockKeys.normalized(listOf("gomoku", "flappy", "tetris", "gomoku")))
         assertEquals(listOf("all"), GameBlockKeys.normalized(listOf("chess", "all")))
         assertEquals(emptyList(), GameBlockKeys.normalized(null))
+        assertTrue(GameBlockKeys.covers(listOf("all"), "hill"))
+        assertFalse(GameBlockKeys.covers(listOf("chess"), "gomoku"))
     }
 
-    // 없으면: '그룹 그룹' 겹침 · 이름을 가린 그룹의 null 이 글자로 새거나 · 둘 이상일 때 '외 N' 이 빠진다.
+    // 없으면: 거절 글이 v1 어휘('내 그룹이 막아 둔')로 남거나 · '그룹 그룹' 겹침 · 둘 이상일 때 엉뚱한 그룹 이름을 댄다(어느 그룹이 겹치는지 앱은 모른다).
     @Test
-    fun reasonLine() {
-        assertEquals("막기 시험 하나 그룹이 막아 둔 게임이에요", GameBlockText.reason(listOf("막기 시험 하나")))
-        assertEquals("둘째 그룹이 막아 둔 게임이에요", GameBlockText.reason(listOf("둘째 그룹")))
-        assertEquals("둘째 그룹 외 1곳이 막아 둔 게임이에요", GameBlockText.reason(listOf("둘째 그룹", null)))
-        assertEquals("우리 그룹 외 2곳이 막아 둔 게임이에요", GameBlockText.reason(listOf(null, " 우리 ", "셋")))
-        assertEquals("내 그룹이 막아 둔 게임이에요", GameBlockText.reason(listOf(null)))
-        assertEquals("내 그룹 2곳이 막아 둔 게임이에요", GameBlockText.reason(listOf(null, null)))
-        assertEquals("내 그룹이 막아 둔 게임이에요", GameBlockText.reason(emptyList(), 0))
-        assertEquals("하나 그룹 외 1곳이 막아 둔 게임이에요", GameBlockText.reason(listOf("하나"), groupCount = 2), "이름 칸이 짧으면 team_ids 수")
+    fun pairReasonNamesTheGroupOnlyWhenItIsOne() {
+        assertEquals("같은 그룹 사람끼리는 할 수 없는 게임이에요", GameBlockText.blockedFallback)
+        assertEquals(GameBlockText.blockedFallback, GameBlockText.targetBlocked, "옛 이름 target_game_blocked 도 같은 글")
+        assertEquals("구름 그룹 사람끼리는 할 수 없는 게임이에요", GameBlockText.pairReason(listOf("구름")))
+        assertEquals("둘째 그룹 사람끼리는 할 수 없는 게임이에요", GameBlockText.pairReason(listOf(" 둘째 그룹 ")))
+        assertEquals(GameBlockText.blockedFallback, GameBlockText.pairReason(listOf("하나", "둘")), "둘 이상 = 이름 없는 글")
+        assertEquals(GameBlockText.blockedFallback, GameBlockText.pairReason(listOf(null)), "가린 이름")
+        assertEquals(GameBlockText.blockedFallback, GameBlockText.pairReason(listOf("  ")))
+        assertEquals(GameBlockText.blockedFallback, GameBlockText.pairReason(emptyList()))
     }
 
-    // 없으면: 가입 전 줄이 모르는 키 · 빈 목록에도 서거나 · '모두 막기'를 게임 열다섯 개 이름으로 늘어놓는다.
+    // 없으면: 설정 안내 · 로비 풀이가 v1 뜻('혼자 · 컴퓨터 상대 · 관전까지')으로 남아 대표가 정한 규칙과 다르게 말한다.
+    @Test
+    fun guideTextsAreTheV2Words() {
+        assertEquals(
+            "고른 게임은 이 그룹 사람끼리 1:1 · 대기방에서 함께 할 수 없어요. 혼자 · 컴퓨터 상대 · 다른 사람과는 할 수 있어요. 하던 판은 끝까지 해요.",
+            GameBlockText.settingsLeaderNote,
+        )
+        assertEquals("그룹장 · 부그룹장이 고른 게임은 이 그룹 사람끼리 할 수 없어요.", GameBlockText.settingsMemberNote)
+        assertEquals("이 게임 못 함", GameBlockText.lobbyUserBlocked)
+        assertEquals("이 게임 못 함 · 같은 그룹이라 이 게임을 함께 할 수 없는 사람이에요", GameBlockText.reversiLobbyLegend)
+    }
+
+    // 없으면: 가입 전 줄이 모르는 키 · 빈 목록에도 서거나 · '모두 막기'를 게임 이름으로 늘어놓거나 · 내린 게임(윷 · 줄다리기) 이름을 말한다.
     @Test
     fun preJoinLine() {
-        assertEquals("오목·체스 게임을 막아 둔 그룹이에요", GameBlockText.preJoinLine(listOf("chess", "gomoku")))
-        assertEquals("테트리스·오목·체스 외 1개 게임을 막아 둔 그룹이에요", GameBlockText.preJoinLine(listOf("tank", "chess", "gomoku", "tetris")))
-        assertEquals("모든 게임을 막아 둔 그룹이에요", GameBlockText.preJoinLine(listOf("all")))
+        assertEquals("오목·체스는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("chess", "gomoku")))
+        assertEquals(
+            "테트리스·길건너 아잉이·오목 외 1개는 이 그룹 사람끼리 할 수 없어요",
+            GameBlockText.preJoinLine(listOf("chess", "gomoku", "crossy", "tetris")),
+        )
+        assertEquals("이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요", GameBlockText.preJoinLine(listOf("all")))
         assertNull(GameBlockText.preJoinLine(emptyList()))
-        assertNull(GameBlockText.preJoinLine(listOf("bowling")))
+        assertNull(GameBlockText.preJoinLine(listOf("tank")), "혼자뿐인 게임만 = 줄 없음")
         assertNull(GameBlockText.preJoinLine(null))
+        if (GamesTakedown.hides(GameBlockKeys.yut)) {
+            assertNull(GameBlockText.preJoinLine(listOf("yut", "tug")), "내린 게임만 막았으면 줄이 없다")
+        }
     }
 
-    // 없으면: 스위치가 꺼진 날에도 저장된 막힘으로 잠그거나 · 1:1 · 미션 이름으로 물을 때 못 찾는다.
+    // 없으면: 스위치가 꺼진 날에도 저장된 막힘으로 이름을 붙이거나 · 1:1 · 미션 이름으로 물을 때 못 찾거나 · 막은 그룹이 둘인데 한 그룹 이름을 댄다.
     @Test
-    fun blocksFollowTheSwitchAndFoldNames() {
-        val rows = listOf(
-            GroupBlockedGame("tetris", listOf("t1"), listOf("막기 시험 하나")),
-            GroupBlockedGame("chess", listOf("t1", "t2"), listOf("둘째 그룹", null)),
+    fun blocksFollowTheSwitchAndNameOneGroup() {
+        val groups = listOf(
+            GameBlocks.Group("구름", listOf("tetris", "chess")),
+            GameBlocks.Group("바다 그룹", listOf("chess")),
+            GameBlocks.Group("빈 그룹", emptyList()),
         )
-        assertSame(GameBlocks.none, GameBlocks.of(false, rows), "꺼짐 = 막힘 없음")
-        assertSame(GameBlocks.none, GameBlocks.of(true, emptyList()))
-        val on = GameBlocks.of(true, rows)
+        assertSame(GameBlocks.none, GameBlocks.of(false, groups), "꺼짐 = 막힘 없음")
+        assertFalse(GameBlocks.of(true, emptyList()).any)
+        val on = GameBlocks.of(true, groups)
         assertTrue(on.any)
-        assertTrue(on.isBlocked("tetris"))
-        assertTrue(on.isBlocked("daily_tetris_duel"), "미션 키도 같은 게임")
-        assertFalse(on.isBlocked("gomoku"))
-        assertEquals("막기 시험 하나 그룹이 막아 둔 게임이에요", on.reason("tetris"))
-        assertEquals("둘째 그룹 외 1곳이 막아 둔 게임이에요", on.reason("chess"))
-        assertNull(on.reason("gomoku"))
+        assertEquals(2, on.groups.size, "아무것도 막지 않은 그룹은 뺀다")
+        assertEquals(listOf<String?>("구름"), on.blockingGroupNames("daily_tetris_duel"), "미션 · 1:1 이름도 같은 게임")
+        assertEquals("구름 그룹 사람끼리는 할 수 없는 게임이에요", on.pairReason("tetris"))
+        assertEquals(GameBlockText.blockedFallback, on.pairReason("chess"), "두 그룹이 막았으면 이름 없는 글")
+        assertEquals(GameBlockText.blockedFallback, on.pairReason("gomoku"), "막은 내 그룹이 없으면(앱이 모름) 이름 없는 글")
+        val withAll = GameBlocks.of(true, listOf(GameBlocks.Group("구름", listOf("all")), groups[1]))
+        assertEquals(listOf<String?>("구름"), withAll.blockingGroupNames("hill"), "'모두 막기'는 모든 게임")
+        assertEquals(listOf<String?>("구름", "바다 그룹"), withAll.blockingGroupNames("chess"), "내가 든 차례")
     }
 }

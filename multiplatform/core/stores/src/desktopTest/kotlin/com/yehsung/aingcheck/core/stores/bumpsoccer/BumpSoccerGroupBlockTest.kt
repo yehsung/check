@@ -1,7 +1,7 @@
 // 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §4-2 · §6-1 · 대표 #d_ln8ChyZNC6hy(축구 · 탱크를 언덕처럼 세 판에)
 // 〔판 14 · 축구 합침〕 1:1 박치기 축구도 그룹 게임 잠그기의 같은 문을 지난다(언덕 HillDuelGroupBlockTest 와 같은 꼴):
-// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 막음) · 서버 거절 두 이름(내 그룹 이름으로 바꾸고 다시 읽기 · 상대 막힘은 이름 없이) ·
-// 받은 신청 수락 막힘(아는 막힘이면 보내지 않음 · 서버가 거절한 신청은 그 카드가 까닭 + [거절]만). 고리가 없거나 스위치가 꺼졌으면 판 13 그대로.
+// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 막음) · 서버 거절(그룹 이름을 붙이고 다시 읽기 · 옛 이름 target_game_blocked 도 같은 글) ·
+// 〔GGL v2〕 받은 신청은 서버가 수락을 거절한 카드만 까닭 + [거절]만(내 그룹 막힘만으로는 잠그지 않는다). 고리가 없거나 스위치가 꺼졌으면 판 13 그대로.
 package com.yehsung.aingcheck.core.stores.bumpsoccer
 
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
@@ -16,7 +16,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private const val REASON = "구름 그룹이 막아 둔 게임이에요"
+private const val REASON = "구름 그룹 사람끼리는 할 수 없는 게임이에요"
 private const val X = "00000000-0000-4000-8000-0000000000cc"
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -86,8 +86,7 @@ class BumpSoccerGroupBlockTest {
         p.server.challengeRefusal = "target_game_blocked"
         p.a.challenge(BSD_B)
         bsdSettle()
-        assertEquals(GameBlockText.targetBlocked, p.a.notice, "상대 막힘 = 그룹 이름 · 까닭 없이")
-        assertEquals(1, hook.refused, "상대 막힘은 내 막힘을 다시 읽지 않는다")
+        assertEquals(REASON, p.a.notice, "v2 — 옛 이름 target_game_blocked 도 같은 글(그룹 이름)")
     }
 
     // 없으면: 앱이 아직 막힘을 모를 때 수락하다 거절되면 카드에 [수락]이 그대로 남아 같은 거절을 거듭 받는다(§4-2 수락 = 나 game_blocked).
@@ -116,21 +115,25 @@ class BumpSoccerGroupBlockTest {
         assertNull(p.b.inviteBlockReason(invite), "로그아웃 · 리셋은 거절 기억을 걷는다")
     }
 
-    // 없으면: 막힘을 아는데도 수락을 보내 서버 거절만 받는다 — [거절]은 막힘과 상관없이 늘 간다.
+    // 〔GGL v2〕 없으면(v1 이 남으면): 내 그룹이 축구를 막았다는 것만으로 수락을 보내지 않아 다른 그룹 사람의 신청도 못 받는다.
+    //   서버가 거절한 뒤에만 그 카드가 까닭 + [거절]만 — [거절]은 늘 간다.
     @Test
-    fun aKnownBlockKeepsAcceptOnTheDeviceButDeclineStillGoes() = runTest {
+    fun aKnownGroupBlockStillSendsTheAcceptAndOnlyTheRefusalLocksTheCard() = runTest {
         val p = pair()
         val invite = incoming(p)
         p.b.gameBlockHook = Hook(REASON)
+        assertNull(p.b.inviteBlockReason(invite), "서버가 거절하기 전에는 [수락]")
         val before = p.server.log.count { it.rpc == "bump_soccer_respond" }
+        p.server.respondRefusal = "game_blocked"
         p.b.respond(invite, accept = true)
         bsdSettle()
-        assertEquals(before, p.server.log.count { it.rpc == "bump_soccer_respond" }, "아는 막힘인데 수락을 보냈다")
+        assertEquals(before + 1, p.server.log.count { it.rpc == "bump_soccer_respond" }, "수락을 보내지 않았다")
         assertEquals(REASON, p.b.notice)
         assertEquals(REASON, p.b.inviteBlockReason(invite))
+        p.server.respondRefusal = null
         p.b.respond(invite, accept = false)
         bsdSettle()
-        assertEquals(before + 1, p.server.log.count { it.rpc == "bump_soccer_respond" }, "[거절]이 안 나갔다")
+        assertEquals(before + 2, p.server.log.count { it.rpc == "bump_soccer_respond" }, "[거절]이 안 나갔다")
     }
 
     // 스위치 꺼짐(고리가 null 을 주거나 없음) = 판 13 그대로: 수락이 나가고 카드 · 로비 차례가 그대로다.

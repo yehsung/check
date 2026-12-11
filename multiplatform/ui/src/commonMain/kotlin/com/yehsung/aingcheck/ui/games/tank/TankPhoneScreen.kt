@@ -286,7 +286,6 @@ private fun TankBoard(model: TankPlayModel, art: TankArt, palette: TankPalette, 
     val measurer = rememberTextMeasurer()
     val font = canvasFont()
     val phase = model.phase
-    val blocked = model.lockReason()
     val shape = RoundedCornerShape(TankLayout.canvasRadius)
     BoxWithConstraints(
         modifier.clip(shape).border(1.dp, colors.separator, shape)
@@ -307,8 +306,8 @@ private fun TankBoard(model: TankPlayModel, art: TankArt, palette: TankPalette, 
             TankPainter(model.screen, palette, { art[it] }, measurer, font).draw(this)
         }
         when (phase) {
-            TankPlayModel.Phase.ready -> TankCard(model, palette, k, result = false, blocked = blocked)
-            TankPlayModel.Phase.result -> TankCard(model, palette, k, result = true, blocked = blocked)
+            TankPlayModel.Phase.ready -> TankCard(model, palette, k, result = false)
+            TankPlayModel.Phase.result -> TankCard(model, palette, k, result = true)
             TankPlayModel.Phase.paused -> Box(Modifier.fillMaxSize().testTag(TankTags.PAUSE_CARD)) {
                 GamesMiniGamePauseOverlay(
                     TankPhoneText.pauseSubtitle, MiniGamePauseState.Paused, onResume = { model.resume() }, onQuit = { model.quit() },
@@ -332,19 +331,18 @@ private fun logicalSp(pt: Float, k: Dp): TextUnit = with(LocalDensity.current) {
 
 /**
  * 시작 · 결과 카드(아이폰 `GamesTankLogicalBoard.card` — 논리 232×158 · 둥글기 16): 아이콘 원 · 제목 · 부제 · 아래 단추 칸.
- * 단추 하나 = '톡 해서 시작' / '톡 해서 다시'(열린 자리 없음) · 둘 = [처음부터] [N번째 판부터](둘째가 기본) · 막힘 = 자물쇠 + 까닭 + '지금은 할 수 없어요'.
+ * 단추 하나 = '톡 해서 시작' / '톡 해서 다시'(열린 자리 없음) · 둘 = [처음부터] [N번째 판부터](둘째가 기본).
  */
 @Composable
-private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: Boolean, blocked: String?) {
+private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: Boolean) {
     val score = model.screen.engine.score
     val bestAtStart = model.screen.bestAtStart
     val open = TankStartChoice.checkpoint(model.checkpoint)
     val title = if (result) TankResultText.title(score) else TankPhoneText.title
-    val subtitle = blocked ?: if (result) TankResultText.subtitle(score, bestAtStart) else TankPhoneText.howToPlay
-    val record = result && blocked == null && TankResultText.isRecord(score, bestAtStart)
-    val two = blocked == null && open > 1
-    val lockTint = palette.subtext
-    val iconTint = if (blocked != null) lockTint else palette.accent
+    val subtitle = if (result) TankResultText.subtitle(score, bestAtStart) else TankPhoneText.howToPlay
+    val record = result && TankResultText.isRecord(score, bestAtStart)
+    val two = open > 1
+    val iconTint = palette.accent
     val shape = RoundedCornerShape(k * 16f)
     Box(
         Modifier.offset(k * TankLayout.cardX, k * TankLayout.cardY).size(k * TankLayout.CARD_W, k * TankLayout.CARD_H)
@@ -358,7 +356,6 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
         ) {
             Box(Modifier.size(k * 28f).background(iconTint.copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
                 when {
-                    blocked != null -> AingIcon(AppIcon.LockFill, contentDescription = null, size = k * 14f, tint = iconTint)
                     result -> AingIcon(AppIcon.SportsScore, contentDescription = null, size = k * 14f, tint = iconTint)
                     // 시작 카드는 아이폰과 같은 겨눔 고리(SF 'scope') — 전에는 Material 'target'(겹 고리 과녁)이었다(12-08).
                     else -> TankScopeGlyph(k * 14f, iconTint, Modifier.testTag(TankTags.CARD_SCOPE))
@@ -371,11 +368,7 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = logicalSp(10.5f, k), fontWeight = if (record) FontWeight.Bold else FontWeight.Normal),
-                color = when {
-                    blocked != null -> lockTint
-                    record -> palette.good
-                    else -> palette.subtext
-                },
+                color = if (record) palette.good else palette.subtext,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             )
         }
@@ -386,19 +379,15 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
             horizontalArrangement = Arrangement.spacedBy(k * TankLayout.CARD_BUTTON_GAP),
         ) {
             if (!two) {
-                val label = when {
-                    blocked != null -> TankPhoneText.blockedAction
-                    result -> TankPhoneText.againAction
-                    else -> TankPhoneText.startAction
-                }
-                TankCardButton(label, TankTags.FROM_START, primary = true, blocked = blocked != null, palette, k, Modifier.weight(1f)) {
+                val label = if (result) TankPhoneText.againAction else TankPhoneText.startAction
+                TankCardButton(label, TankTags.FROM_START, primary = true, palette, k, Modifier.weight(1f)) {
                     model.start(TankStartChoice.Button.FROM_START)
                 }
             } else {
-                TankCardButton(TankStartChoice.fromStartTitle, TankTags.FROM_START, primary = false, blocked = false, palette, k, Modifier.weight(1f)) {
+                TankCardButton(TankStartChoice.fromStartTitle, TankTags.FROM_START, primary = false, palette, k, Modifier.weight(1f)) {
                     model.start(TankStartChoice.Button.FROM_START)
                 }
-                TankCardButton(TankStartChoice.checkpointTitle(open), TankTags.FROM_CHECKPOINT, primary = true, blocked = false, palette, k, Modifier.weight(1f)) {
+                TankCardButton(TankStartChoice.checkpointTitle(open), TankTags.FROM_CHECKPOINT, primary = true, palette, k, Modifier.weight(1f)) {
                     model.start(TankStartChoice.Button.FROM_CHECKPOINT)
                 }
             }
@@ -406,25 +395,24 @@ private fun TankCard(model: TankPlayModel, palette: TankPalette, k: Dp, result: 
     }
 }
 
-/** 카드 단추(캡슐 — 기본 = 채움 강조 · 둘째 = 옅은 강조 · 막힘 = 흐린 글자, 안 눌림). */
+/** 카드 단추(캡슐 — 기본 = 채움 강조 · 둘째 = 옅은 강조). */
 @Composable
 private fun TankCardButton(
     label: String,
     tag: String,
     primary: Boolean,
-    blocked: Boolean,
     palette: TankPalette,
     k: Dp,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val tint = if (blocked) palette.subtext else palette.accent
-    val filled = primary && !blocked
+    val tint = palette.accent
+    val filled = primary
     Box(
         modifier.fillMaxSize().clip(CircleShape)
             .background(if (filled) tint else tint.copy(alpha = 0.14f), CircleShape)
             .border(1.dp, tint.copy(alpha = 0.45f), CircleShape)
-            .clickable(remember { MutableInteractionSource() }, indication = null, enabled = !blocked, role = Role.Button, onClick = onClick)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(tag),
         contentAlignment = Alignment.Center,

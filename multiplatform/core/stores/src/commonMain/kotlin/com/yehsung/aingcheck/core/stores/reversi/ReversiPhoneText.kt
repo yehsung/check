@@ -322,7 +322,7 @@ object ReversiPhoneText {
 
     /** 목록 아래 풀이 한 줄(그 까닭이 목록에 **있을 때만** 선다). 버튼 글자 + 왜 · 언제 풀리는지. 옛 버전 문장은 코어 거절 문구와 같다. */
     fun lockLegend(lock: Lock): String = when (lock) {
-        Lock.gameBlocked -> "${GameBlockText.lobbyUserBlocked} · 지금은 이 게임을 함께 할 수 없는 사람이에요"
+        Lock.gameBlocked -> GameBlockText.reversiLobbyLegend
         Lock.outdated -> "$needsUpdateButton · ${ReversiNoticeText.targetOutdated} — 상대가 앱을 올리면 신청할 수 있어요"
         Lock.inMatch -> "$inMatchButton · 다른 1:1 판을 두는 중이에요 — 판이 끝나면 신청할 수 있어요"
         Lock.focus -> "$focusButton · 상대가 집중 중이에요 — 집중이 끝나면 신청할 수 있어요"

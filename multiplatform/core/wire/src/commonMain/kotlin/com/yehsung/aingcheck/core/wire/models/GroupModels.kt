@@ -34,11 +34,7 @@ data class GroupList(
     val mode: String? = null,
     val teams: List<GroupSummary>? = null,
     val requestsOut: List<GroupOutgoingRequest>? = null,
-    /**
-     * 〔판 14 · 그룹 게임 잠그기 CONTRACT-GGL §3-3〕 내게 걸린 막힘 합계(내가 든 그룹 가운데 하나라도 막은 게임 키마다 한 줄 — `all` 은 서버가 키마다 펼쳐 싣는다).
-     * 서버 스위치가 켜졌을 때만 온다 — 없음 · null = 막힘 없음. 모든 게임 입구가 이 칸 하나를 같이 읽는다.
-     */
-    val blockedGames: List<GroupBlockedGame>? = null,
+    // 〔판 14 · GGL v2〕 v1 의 `blocked_games`(내게 걸린 막힘 합계)는 뺐다 — 막힘은 상대와의 쌍 판정이라 서버만 안다. 그룹 이름은 [teams] 의 `game_blocks` 로 안다.
 ) {
     /** 처음 든 그룹 먼저(서버 순서 그대로). 상한(5)을 가정하지 않는다(Q25). */
     val groups: List<GroupSummary> get() = teams ?: emptyList()
@@ -57,30 +53,6 @@ data class GroupList(
                 mode = c.lossyString("mode"),
                 teams = c.lossyRows("teams", GroupSummary.serializer()),
                 requestsOut = c.lossyRows("requests_out", GroupOutgoingRequest.serializer()),
-                blockedGames = c.lossyRows("blocked_games", GroupBlockedGame.serializer()),
-            )
-        }
-    }
-}
-
-/**
- * 〔판 14 · CONTRACT-GGL §3-3〕 `team_mine.blocked_games` 한 줄 `{key, team_ids, team_names}`. [key] 가 없는 줄은 버린다.
- * [teamNames] 의 null = 운영자가 이름을 가린 그룹(그 자리를 지키려고 글자가 아닌 칸도 null 로 남긴다 — [teamIds] 와 같은 차례).
- */
-@Serializable(with = GroupBlockedGame.Serializer::class)
-data class GroupBlockedGame(
-    val key: String,
-    val teamIds: List<String> = emptyList(),
-    val teamNames: List<String?> = emptyList(),
-) {
-    object Serializer : SwiftDecodableSerializer<GroupBlockedGame>("GroupBlockedGame") {
-        override fun deserialize(decoder: Decoder): GroupBlockedGame {
-            val c = SwiftDecoding.keyed(decoder)
-            val names = (c.raw("team_names") as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-            return GroupBlockedGame(
-                key = c.string("key"),
-                teamIds = c.lossyStrings("team_ids").orEmpty(),
-                teamNames = names.orEmpty(),
             )
         }
     }

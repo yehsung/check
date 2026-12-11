@@ -17,7 +17,6 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -33,7 +32,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PhoneHubSoccerTankTilesTest {
-    private val lock = GameBlockText.reason(listOf("콩이네"))
     private val facts = GamesHubBoardFactsSnapshot()
     private fun store(): GamesStore = GamesStore(UiGamesHarness(TestScope(), AppConfig()) { null }.context)
     private fun List<PhoneHubTile>.tile(id: String): PhoneHubTile? = firstOrNull { it.entry.id == id }
@@ -54,23 +52,15 @@ class PhoneHubSoccerTankTilesTest {
         assertEquals(GamesHubGroup.solo, tank.entry.group)
     }
 
+    // 〔판 14 · GGL v2〕 없으면(v1 이 남으면): 그룹이 고른 박치기 축구 · 탱크 칸이 잠겨 연습(컴퓨터 상대) · 혼자 판을 못 연다.
     @Test
-    fun groupLockShutsTheTileAndSaysWhy() {
+    fun soccerAndTankTilesAreNeverGroupLocked() {
         val store = store()
-        var locked = false
-        val soccer = GamesHubBumpSoccer(lockReason = { if (locked) lock else null })
-        val tank = GamesHubTank(lockReason = { if (locked) lock else null })
         for (id in listOf("bump_soccer", "tank")) {
-            locked = false
-            val open = assertNotNull(phoneHubTiles(store, facts, soccer, tank).tile(id))
-            assertTrue(open.state.opens, "$id: 까닭 없는 칸이 안 열린다")
-            assertNull(open.refusal, "$id: 열린 칸에 거절 글")
-            locked = true
-            val shut = assertNotNull(phoneHubTiles(store, facts, soccer, tank).tile(id))
-            assertEquals(GamesHubBadge.Locked, shut.state.badge, "$id: 잠김 딱지가 없다")
-            assertTrue(shut.state.dimmed, "$id: 잠긴 칸이 흐리지 않다")
-            assertFalse(shut.state.opens, "$id: 잠긴 칸이 열린다")
-            assertEquals(lock, shut.refusal, "$id: 거절 글이 잠금 까닭이 아니다")
+            val tile = assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank()).tile(id))
+            assertTrue(tile.state.opens, "$id: 칸이 안 열린다")
+            assertFalse(tile.state.dimmed, "$id: 칸이 흐리다")
+            assertNull(tile.refusal, "$id: 열린 칸에 거절 글")
         }
     }
 

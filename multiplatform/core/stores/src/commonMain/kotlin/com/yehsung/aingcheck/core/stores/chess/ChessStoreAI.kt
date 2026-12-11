@@ -1,7 +1,6 @@
 // 원본: Sources/CheckCore/ChessStoreAI.swift @ 1b8260d
 package com.yehsung.aingcheck.core.stores.chess
 
-import com.yehsung.aingcheck.core.stores.games.localBlock
 import com.yehsung.aingcheck.core.rules.ai.ChessAI
 import com.yehsung.aingcheck.core.rules.chess.ChessClock
 import com.yehsung.aingcheck.core.rules.chess.ChessColor
@@ -325,8 +324,6 @@ var ChessStore.aiMoveChooser: ChessAIMoveChooser
 
 /** 로비에서 AI 대국을 시작한다. 사람이 고른 색으로 두고, AI 가 백이면 곧바로 AI 가 생각한다. */
 fun ChessStore.startAIMatch(humanColor: ChessColor) {
-    // 〔판 14 · 인계 §4 '컴퓨터 상대'〕 서버를 안 거치는 판 — 그룹이 체스를 막았으면 까닭 한 줄만.
-    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.chess)?.let { setNotice(it); return }
     if (!canStartAIMatch) {
         if (match != null || activeMatchID != null) setNotice(ChessNoticeText.busy)
         return
@@ -338,7 +335,6 @@ fun ChessStore.startAIMatch(humanColor: ChessColor) {
 fun ChessStore.restartAIMatch() {
     val game = aiGame ?: return
     if (!isAIMatch || !game.isFinished) return
-    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.chess)?.let { setNotice(it); return }
     beginAIGame(game.humanColor)
 }
 

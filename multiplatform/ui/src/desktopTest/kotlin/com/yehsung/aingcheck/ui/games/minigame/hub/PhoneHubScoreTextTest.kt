@@ -37,9 +37,9 @@ class PhoneHubScoreTextTest {
     private fun mini(id: String, kind: MiniGameKind, rank: Int?, score: Int): PhoneHubTile =
         PhoneHubTile(assertNotNull(GamesHubCatalog.entry(id)), GamesDestination.MiniGame(kind), GamesHubTileFacts(todayRank = rank, todayScore = score))
 
-    private fun tank(rank: Int?, best: Int?, locked: Boolean = false): PhoneHubTile =
+    private fun tank(rank: Int?, best: Int?): PhoneHubTile =
         assertNotNull(
-            phoneHubTiles(store(), facts, tank = GamesHubTank(lockReason = { if (locked) "잠김 까닭" else null }, todayRank = { rank }, todayBest = { best }))
+            phoneHubTiles(store(), facts, tank = GamesHubTank(todayRank = { rank }, todayBest = { best }))
                 .firstOrNull { it.entry.id == "tank" },
         )
 
@@ -69,8 +69,6 @@ class PhoneHubScoreTextTest {
         // 오늘 순위표에 내 줄이 없으면 딱지 없음 · 읽는 말은 이름만.
         assertNull(tank(null, null).badgeShort)
         assertEquals("아잉 탱크", tank(null, null).spoken)
-        // 잠김이 기록보다 앞(§3-1).
-        assertEquals(GamesHubText.locked, tank(1, s13, locked = true).badgeShort)
     }
 
     @OptIn(ExperimentalTestApi::class)

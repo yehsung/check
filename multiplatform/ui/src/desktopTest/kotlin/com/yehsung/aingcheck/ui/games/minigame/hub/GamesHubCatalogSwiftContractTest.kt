@@ -53,11 +53,13 @@ class GamesHubCatalogSwiftContractTest {
         val strings = Regex("""public static let (\w+) = "([^"]*)"""").findAll(swift).associate { it.groupValues[1] to it.groupValues[2] }
         val kotlinStrings = mapOf(
             "groupSolo" to GamesHubText.groupSolo, "groupDuel" to GamesHubText.groupDuel, "groupMulti" to GamesHubText.groupMulti,
-            "locked" to GamesHubText.locked, "myTurn" to GamesHubText.myTurn, "inMatch" to GamesHubText.inMatch, "inRoom" to GamesHubText.inRoom,
+            "myTurn" to GamesHubText.myTurn, "inMatch" to GamesHubText.inMatch, "inRoom" to GamesHubText.inRoom,
             "outgoingShort" to GamesHubText.outgoingShort, "outgoingSpoken" to GamesHubText.outgoingSpoken, "tileHint" to GamesHubText.tileHint,
             "bandHint" to GamesHubText.bandHint, "duelBadge" to GamesHubText.duelBadge, "newGame" to GamesHubText.newGame,
         )
-        assertEquals(kotlinStrings, strings, "글 상수")
+        // 〔판 14 · GGL v2〕 '잠김'(locked)은 아이폰 1.0.25(e84266fb2)가 같은 판에서 걷었다 — 이 가지의 Swift 사본은 그 앞이라 이 한 칸만 빼고 잰다
+        //   (Swift 사본이 새 판으로 오면 이 빼기는 헛돌 뿐이니 그때 걷는다).
+        assertEquals(kotlinStrings, strings - "locked", "글 상수")
     }
 
     /** 문자열 밖의 `//` 줄 주석 · 블록 주석을 걷는다(문자열 안 `//` 는 남긴다). */

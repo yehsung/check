@@ -3,7 +3,6 @@ package com.yehsung.aingcheck.core.stores.me
 
 import com.yehsung.aingcheck.core.rules.achievements.AchievementStatus
 import com.yehsung.aingcheck.core.rules.achievements.DailyMissionStatus
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 
 // 「일일 미션」 절(폰 1.0.13 — 서버 v0.3.64 `daily` · 맥 MissionPanel 의 일일 묶음 미러). 사용자 결정(2026-10-22): 미니게임·멀티 6개 각각
 // 하루 1회 플레이 = 루비 5, **자정(KST)까지 안 받으면 사라진다**. 자리: 「이번 주 근무」 카드 **위**.
@@ -70,8 +69,6 @@ data class MeDailyMissionRowContent(
     val fraction: Double,
     val isClaimed: Boolean,
     val accessibilityLabel: String,
-    /** 〔판 14 · CONTRACT-GGL §7〕 내 그룹이 막은 게임의 줄 — 아이콘 자리에 자물쇠, 보조 문장 = 까닭, [받기] 없음. */
-    val locked: Boolean = false,
 ) {
     /** 막대 아래 줄에 그릴 것이 있는가. 보조 문장이 비고 오른쪽 값도 없는 줄(받을 수 있는 큐브 줄)은 빈 줄을 세우지 않는다. */
     val showsCaptionLine: Boolean get() = caption.isNotEmpty() || progress != null || claimedMark != null
@@ -96,29 +93,9 @@ data class MeDailyMissionRowContent(
             tugPlayable: Boolean = false,
             /** 이 앱에서 아잉 윷놀이를 할 수 있다. */
             yutPlayable: Boolean = false,
-            /** 〔판 14〕 막힌 줄의 까닭(내 `blocked_games` 의 그룹 이름 — 모르면 [GameBlockText.blockedFallback]). 막히지 않은 줄에는 쓰지 않는다. */
-            blockReason: String? = null,
         ): MeDailyMissionRowContent {
             val row = mission.row
             val state = row.state
-            // 막힌 줄: 받은 줄(막히기 전에 받음)은 그대로 '받음'. 나머지는 잠긴 채로 — 진행은 그대로 보이고 [받기]는 없다(§7).
-            if (mission.blocked && state != AchievementStatus.RowState.claimed) {
-                val reason = blockReason ?: GameBlockText.blockedFallback
-                return MeDailyMissionRowContent(
-                    icon = MeText.lockedMissionIcon,
-                    title = row.title,
-                    rewardChip = MeText.missionReward(row.reward),
-                    claimAmount = null,
-                    progress = MeText.missionProgress(row),
-                    claimedMark = null,
-                    caption = reason,
-                    showsFailure = false,
-                    fraction = row.fraction,
-                    isClaimed = false,
-                    accessibilityLabel = "${row.title}, ${MeText.missionProgress(row)}, $reason",
-                    locked = true,
-                )
-            }
             val showsFailure = state == AchievementStatus.RowState.claimable && failed
             return MeDailyMissionRowContent(
                 icon = MeText.dailyMissionIcon(mission.game),

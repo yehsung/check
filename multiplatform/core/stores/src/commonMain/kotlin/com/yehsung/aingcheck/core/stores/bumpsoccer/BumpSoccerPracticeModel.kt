@@ -44,9 +44,6 @@ class BumpSoccerPracticeModel(
     var goalSerial: Long by mutableLongStateOf(0)
         private set
 
-    /** 그룹 게임 잠금 까닭(null = 열림). 조립이 판 14 GameBlocks 의 `bump_soccer` 키(GamesStore.groupLockReason)에 잇는다 — 새 판 시작만 막는다. */
-    var lockReason: () -> String? = { null }
-
     private var lastFrameNanos: Long? = null
     private var lastGoalTick: Long? = null
     private val held = mutableSetOf<BumpSoccerButton>()
@@ -71,9 +68,8 @@ class BumpSoccerPracticeModel(
         prefs?.putString(LEVEL_KEY, chosen.rawValue)
     }
 
-    /** 고른 세기로 바로 한 경기. 잠겼으면 아무것도 안 한다(반환 false). */
+    /** 고른 세기로 바로 한 경기(연습은 그룹이 막지 않는다 — GGL v2). 늘 true. */
     fun start(chosen: BumpSoccerPracticeLevel? = null): Boolean {
-        if (lockReason() != null) return false
         choose(chosen ?: level)
         run = BumpSoccerPracticeRun(level, makeSeed())
         lastFrameNanos = null

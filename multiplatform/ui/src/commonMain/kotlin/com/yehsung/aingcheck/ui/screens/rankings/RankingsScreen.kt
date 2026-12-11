@@ -11,7 +11,6 @@
 // 판정은 스토어(RankingsStore · RankingsText)와 RankingsScreenRules 에 있다. 이 파일은 그리기만 한다.
 package com.yehsung.aingcheck.ui.screens.rankings
 
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -109,8 +108,6 @@ import kotlinx.coroutines.launch
 
 object RankingsTags {
     const val SEGMENT_PREFIX = "rankings-segment:"
-    /** 〔판 14 · §6-2〕 고른 그룹이 모든 게임을 막았을 때 미니게임 순위 자리 한 줄. */
-    const val MINIGAME_ALL_BLOCKED = "rankings-minigame-all-blocked"
     const val SECTION_PREFIX = "rankings-section:"
 
     /** 〔판 10〕 범위 칸(`rankings-scope:all` · `rankings-scope:group`). */
@@ -648,16 +645,9 @@ private fun RankingsMiniGameSection(store: RankingsStore, me: RankingsMyFace, sc
     val state = store.miniGameState
     val entries = store.miniGameBoard
     val showsAllTime = isPhone && store.miniGameScope == MiniGameBoardScope.allTime
-    // 〔판 14 · CONTRACT-GGL §6-2〕 고른 그룹이 막은 게임은 메뉴에서 숨기고, 보던 게임이 빠지면 첫 게임으로 옮긴다.
-    val kinds = RankingsScreenRules.miniGameKinds(isPhone, store.miniGameHiddenKinds)
-    LaunchedEffect(kinds, store.miniGameKind) { RankingsScreenRules.miniGameKindFallback(store.miniGameKind, kinds)?.let { store.select(it) } }
     Column {
         SectionHeader(if (isPhone) store.miniGameScope.boardTitle else RankingsText.miniGameRankTitle) {
-            if (kinds.isNotEmpty()) GameMenu(store.miniGameKind, kinds) { store.select(it) }
-        }
-        if (kinds.isEmpty()) {
-            InlineNotice(GameBlockText.rankingAllBlocked, NoticeKind.Info, Modifier.testTag(RankingsTags.MINIGAME_ALL_BLOCKED))
-            return@Column
+            GameMenu(store.miniGameKind, RankingsScreenRules.miniGameKinds(isPhone)) { store.select(it) }
         }
         if (isPhone) GamesBoardScopePicker(store.miniGameScope, Modifier.padding(start = 4.dp, bottom = 12.dp)) { store.select(it) }
         if (store.showsOptInCard) {

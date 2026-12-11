@@ -613,8 +613,6 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
      */
     fun prefetchRoundToken(kind: MiniGameKind) {
         if (!isPublic || !isSignedIn) return
-        // 〔판 14〕 그룹이 막은 게임은 서버가 판 표를 주지 않는다 — 미리 받지 않는다.
-        if (groupBlockReason(kind) != null) return
         // INV-GamesMiniGameHub-22dafde9 이식: 그 게임의 **인편이 살아 있으면 받지 않고 인편부터 민다.** 서버는 (사용자, 게임)당
         //   미사용 토큰을 한 행만 두고 새 요청이 오면 갈아 끼운다 — 제출이 네트워크로 실패한 직후 여기서 새 토큰을 받으면 재시도는
         //   `no_token` 을 받는다. 막힌 채로 굳지 않는다: 인편이 비워지는 순간 `performSubmit` 의 꼬리가 여기를 다시 불러 새 토큰을 받는다.
@@ -630,9 +628,6 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         requestRoundToken(kind)
     }
 
-    /** 〔판 14〕 이 게임을 그룹이 막았으면 까닭 한 줄(스위치 꺼짐 · 막힘 없음 = null). */
-    private fun groupBlockReason(kind: MiniGameKind): String? = context.gameBlocks.reason(kind.rawValue)
-
     /** 판이 시작됐다(엔진 onStarted). 쓸 만한 토큰이 없을 때만 받는다 — 게임은 기다리지 않는다. */
     fun beginRound(kind: MiniGameKind) {
         resetPauseClock()
@@ -644,8 +639,6 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         if (!isPublic || !isSignedIn) return
         submitNotice = null
         if (hasUsableRoundToken(kind)) return
-        // 〔판 14 · CONTRACT-GGL §4-2〕 그룹이 막은 게임은 서버가 판 표를 주지 않는다 — 묻지 않고 까닭만 남긴다(이 판은 기록되지 않는다).
-        groupBlockReason(kind)?.let { submitNotice = it; return }
         // INV-GamesMiniGameHub-71a14b0b 이식: 이 게임의 인편이 살아 있으면 토큰을 받는 대신 **인편부터 밀어낸다**. 이번 판이 토큰 없이 시작될 수는 있다 —
         //   그러면 이 판의 점수는 토큰을 기다리는 인편이 되어 앞 인편이 비워진 뒤 토큰을 받는다. 앞 판을 확실히 버리는 것보다 싸다.
         if (hasPendingSubmit(kind)) {
@@ -718,13 +711,7 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
                 val token = response.token
                 if (response.status != "ok" || token == null) {
                     log("round token refused status=${response.status} game=${kind.rawValue}")
-                    // 〔판 14 · §4-2 · §5〕 그룹이 막았다 — 화면이 옛 값을 보고 있었다. 막힘을 곧바로 다시 읽고 까닭을 남긴다. 기다릴 판 표가 없으니 미루지 않는다.
-                    if (response.status == com.yehsung.aingcheck.core.wire.models.RPCStatus.gameBlocked) {
-                        context.refreshGameBlocks(force = true)
-                        submitNotice = groupBlockReason(kind) ?: com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
-                        exitNoticeIsSticky = false
-                        return
-                    }
+                    // 〔판 14 · GGL v2〕 혼자 판(판 표)은 그룹이 막지 않는다 — v1 의 game_blocked 갈래는 걷었다(v2 서버는 판 표를 거절하지 않는다).
                     deferPendingTokenWait(kind)
                     return
                 }
@@ -759,12 +746,6 @@ class GamesMiniGameHub(val context: GamesMiniGameContext, var logger: Logger? = 
         if (score < 0 || score > kind.maxScore) return
         raiseLocalBest(kind, score.toLong())
         if (!isPublic || !isSignedIn) return
-        // 〔판 14〕 막힌 게임에서 판 표 없이 끝난 판은 인편에 적지 않는다(서버가 판 표를 끝내 주지 않아 인편이 헛돈다). 막히기 전에 받은 판 표가 있으면 그대로 올린다(§4-3).
-        val blockedReason = groupBlockReason(kind)
-        if (blockedReason != null && !(roundToken != null && roundTokenKind == kind)) {
-            submitNotice = blockedReason
-            return
-        }
         loadPendingIfNeeded()
         val now = context.clock.now()
         var token: String? = null

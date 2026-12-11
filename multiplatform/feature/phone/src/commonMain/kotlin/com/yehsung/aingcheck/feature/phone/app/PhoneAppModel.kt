@@ -521,10 +521,11 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
             .forEach { it.globalRankOffKnown = duelRankOff }
         gamesContext = PhoneGamesContext(context, PhoneGomokuLink(gomoku), PhoneChessLink(chess))
         games = GamesStore(gamesContext)
-        // 〔판 14 · 그룹 게임 잠그기〕 게임 스토어 여덟 · 대기방이 한 문으로 막힘을 읽는다(서버 거절의 그룹 이름 · 거절 뒤 곧바로 다시 읽기 · 컴퓨터 상대 가드).
-        //   빠지면 컴퓨터 상대 · 연습판이 막힌 게임에서도 열리고, 거절 한 줄에 그룹 이름이 없다(이름 없는 한 줄은 남는다).
+        // 〔판 14 · GGL v2〕 게임 스토어 · 대기방이 한 문으로 서버 `game_blocked` 거절 글에 그룹 이름을 붙이고 그룹 목록을 다시 읽는다.
+        //   빠지면 거절 한 줄에 그룹 이름이 없다(이름 없는 한 줄 "같은 그룹 사람끼리는 할 수 없는 게임이에요"는 남는다). 입구를 미리 잠그지 않는다.
         val blockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
-            override fun reason(key: String): String? = groups.gameBlocks.reason(key)
+            override fun reason(key: String): String? =
+                groups.gameBlocks.blockingGroupNames(key).takeIf { it.isNotEmpty() }?.let { com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.pairReason(it) }
             override fun serverRefused() = gamesContext.refreshGameBlocks(force = true)
         }
         gomoku.gameBlockHook = blockHook
@@ -836,13 +837,8 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
                     GamesRouteStep.PopToRoot -> router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
                     is GamesRouteStep.Push -> router.open(target)
                 }
-                // 〔판 14〕 그룹이 체스를 막았으면(하던 판 없음) 체스 링크도 첫 화면 — 카드의 자물쇠 · 까닭이 보이는 자리(GamesStore.groupLock).
                 PhoneRouteTarget.ChessLobby, is PhoneRouteTarget.ChessInvite, is PhoneRouteTarget.ChessMatch ->
-                    if (games.chessEntryBlock != null || games.groupLock(com.yehsung.aingcheck.core.stores.games.GamesBusyGame.chess) != null) {
-                        router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games))
-                    } else {
-                        router.open(target)
-                    }
+                    if (games.chessEntryBlock != null) router.open(PhoneRouteTarget.Games(GamesRouteRequest.Games)) else router.open(target)
                 is PhoneRouteTarget.Me -> {
                     router.open(PhoneRouteTarget.Me(MeRoute.Me))
                     if (target.route != MeRoute.Me) me.open(target.route)

@@ -1,8 +1,8 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §3 · §4 · §6 · §7 · 인계 §4(기기 몫)
-// 〔판 14 · 그룹 게임 잠그기〕 스위치(features.team_game_blocks)를 켠 기기 스텁 서버(소켓 0 · 운영 호출 없음)에 조립 셸(앱과 같은 길)을 잇고
-// 그룹장이 체스 · 테트리스 · 플래피를 막은 그룹 '새벽반'의 그룹장으로 화면을 돈다. 찍은 PNG 는 앱 외부 파일 폴더 evidence/.
-//  ① 게임 탭(새 게임 고르기): 체스 · 1:1 테트리스 · 플래피 칸 = 잠김 딱지 · 누르면 까닭 토스트(들어가지 않음)   ② 오목 로비: 그 게임을 못 하는 사람 = 흐리게 '이 게임 못 함'
-//  ③ 미션: 막힌 일일 미션 = 자물쇠 + 까닭 · [받기] 없음   ④ 그룹 설정 '막은 게임'(그룹장)   ⑤ 들기 전 한 줄: 보낸 요청 · 공개 그룹 찾기 · 초대 코드 미리보기
+// 계약: .claude/group-game-limit-1207/CHANGE-1211-같은-그룹끼리만.md §5 · §6(v2) · 인계 §4(기기 몫)
+// 〔판 14 · GGL v2〕 스위치(features.team_game_blocks)를 켠 기기 스텁 서버(소켓 0 · 운영 호출 없음)에 조립 셸(앱과 같은 길)을 잇고
+// 체스 · 테트리스를 막은 그룹 '새벽반'의 그룹장으로 화면을 돈다(서버가 v1 칸 blocked_games · 미션 blocked 를 실어도 앱은 읽지 않는다). 찍은 PNG 는 evidence/.
+//  ① 게임 탭: 막은 게임 칸도 그대로(잠김 딱지 없음)   ② 오목 로비: 서버가 '이 게임 못 함'이라 한 사람 = 흐리게
+//  ③ 미션: 막은 게임 미션도 그대로(자물쇠 없음)   ④ 그룹 설정 '막은 게임'(그룹장 · 새 안내 글)   ⑤ 들기 전 한 줄: 보낸 요청 · 공개 그룹 찾기 · 초대 코드 미리보기
 package com.yehsung.aingcheck.android.shell
 
 import android.graphics.Bitmap
@@ -30,7 +30,6 @@ import com.yehsung.aingcheck.android.screens.now.NowTags
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.testkit.mock.ServerModeFixtures
-import com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubText
 import com.yehsung.aingcheck.ui.games.minigame.hub.PhoneGamesHubTags
 import com.yehsung.aingcheck.ui.screens.groups.GroupGameBlockTags
 import com.yehsung.aingcheck.ui.screens.groups.GroupManageTags
@@ -42,6 +41,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -79,21 +79,16 @@ class GroupGameBlocksDeviceTest {
     private fun walk(dark: Boolean, prefix: String) {
         val a = signIn(dark)
 
-        // ① 게임 탭(새 디자인 게임 고르기) — 막은 칸(체스 · 1:1 테트리스 · 플래피) = 잠김 딱지 · 흐림, 누르면 들어가지 않고 아래 토스트에 까닭 한 줄.
+        // ① 게임 탭(새 디자인 게임 고르기) — 그룹이 막은 게임 칸(체스 · 1:1 테트리스)도 잠기지 않는다(혼자 · 컴퓨터 상대 · 다른 그룹 사람과는 할 수 있다).
         open(AingRoute.Games)
         val chess = PhoneGamesHubTags.tile("chess")
         waitFor(chess)
         settle()
-        assertEquals("체스 칸: 잠김", GamesHubText.locked, state(chess))
-        assertEquals("1:1 테트리스 칸: 잠김", GamesHubText.locked, state(PhoneGamesHubTags.tile("tetris.duel")))
-        assertEquals("플래피 칸: 잠김", GamesHubText.locked, state(PhoneGamesHubTags.tile(MiniGameKind.flappy.rawValue)))
-        assertEquals("오목은 그대로", null, state(PhoneGamesHubTags.tile("gomoku")))
+        assertNull("체스 칸에 잠김 상태", state(chess))
+        assertNull("1:1 테트리스 칸에 잠김 상태", state(PhoneGamesHubTags.tile("tetris.duel")))
+        assertNull("플래피 칸에 잠김 상태", state(PhoneGamesHubTags.tile(MiniGameKind.flappy.rawValue)))
+        assertFalse("옛 거절 글이 보인다", hasText(V1_REASON))
         shot("$prefix-1-games-tab")
-        assertFalse("누르기 전부터 까닭 토스트", hasText(REASON))
-        compose.onNodeWithTag(chess).performClick()
-        compose.waitUntil(10_000) { hasText(REASON) }
-        assertTrue("막힌 체스 칸이 게임 고르기를 떠났다", exists(chess))
-        shot("$prefix-2-games-tab-refused")
 
         // ② 오목 로비 — 오목을 못 하는 사람은 흐리게 '이 게임 못 함'(목록에서 빼지 않는다 · 맨 뒤).
         open(AingRoute.GomokuLobby)
@@ -101,15 +96,17 @@ class GroupGameBlocksDeviceTest {
         settle()
         shot("$prefix-4-gomoku-lobby")
 
-        // ③ 미션 — 막힌 일일 미션(체스 · 테트리스) = 자물쇠 + 까닭, [받기] 없음.
+        // ③ 미션 — 서버가 v1 `blocked` 를 실은 미션(플래피 · 테트리스 · 체스)도 그대로: 자물쇠 · 까닭 줄 없음.
         open(AingRoute.Me)
         compose.waitUntil(20_000) { hasText("미션") }
         settle()
         compose.onAllNodesWithText("미션", useUnmergedTree = true)[0].performClick()
-        compose.waitUntil(20_000) { hasText(REASON) }
+        compose.waitUntil(20_000) { hasText("플래피 아잉 한 판 하기") }
         settle()
-        compose.onAllNodesWithText(REASON, useUnmergedTree = true)[0].performScrollTo()
+        compose.onAllNodesWithText("플래피 아잉 한 판 하기", useUnmergedTree = true)[0].performScrollTo()
         settle()
+        assertFalse("미션에 옛 막힘 글", hasText(V1_REASON))
+        assertFalse("미션에 막힘 글", hasText(GameBlockText.blockedFallback))
         shot("$prefix-5-missions")
 
         // ④ 그룹 설정 '막은 게임' — 그룹장이 고른 셋이 켜져 있다.
@@ -216,7 +213,8 @@ class GroupGameBlocksDeviceTest {
         const val TEAM = "team-1"
         const val PENDING_TEAM = "d9999999-9999-4999-8999-999999999999"
         const val PUBLIC_TEAM = "d8888888-8888-4888-8888-888888888888"
-        const val REASON = "새벽반 그룹이 막아 둔 게임이에요"
+        /** v1 거절 글(내 그룹이 막아 둔) — v2 앱에서는 어디에도 서지 않는다. */
+        const val V1_REASON = "막아 둔 게임이에요"
 
         val BOOT_ON = ServerModeFixtures.appBootstrapGroup.replace("\"features\":{", "\"features\":{\"team_game_blocks\":true,")
 

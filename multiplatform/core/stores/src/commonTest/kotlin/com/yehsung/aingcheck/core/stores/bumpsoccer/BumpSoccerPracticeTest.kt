@@ -196,7 +196,7 @@ class BumpSoccerPracticeTest {
     }
 
     @Test
-    fun modelRemembersLevelAndLocks() {
+    fun modelRemembersLevelAndPracticeIsNeverGroupLocked() {
         val prefs = MemoryPrefs()
         val model = BumpSoccerPracticeModel(prefs) { 3u }
         assertEquals(BumpSoccerPracticeLevel.normal, model.level)
@@ -204,10 +204,7 @@ class BumpSoccerPracticeTest {
         assertEquals("hard", prefs.getString(BumpSoccerPracticeModel.LEVEL_KEY))
         assertEquals(BumpSoccerPracticeLevel.hard, BumpSoccerPracticeModel(prefs).level)
 
-        model.lockReason = { blocks(true, "bump_soccer").reason(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer) }
-        assertFalse(model.start())
-        assertNull(model.run)
-        model.lockReason = { null }
+        // 〔GGL v2〕 연습(컴퓨터 상대)은 그룹이 막지 않는다 — 잠금 문이 없다.
         assertTrue(model.start())
         assertEquals(BumpSoccerPracticeLevel.hard, model.run?.level)
     }
@@ -239,18 +236,19 @@ class BumpSoccerPracticeTest {
     }
 
     private fun blocks(on: Boolean, key: String) = com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.of(
-        on, listOf(com.yehsung.aingcheck.core.wire.models.GroupBlockedGame(key, listOf("t1"), listOf("콩이네"))),
+        on, listOf(com.yehsung.aingcheck.core.rules.groupgames.GameBlocks.Group("콩이네", listOf(key))),
     )
 
-    // 〔판 14 합침〕 임시 자리(BumpSoccerLock)를 걷고 판 14 GameBlocks 한 벌로 — 같은 글 · 스위치 꺼짐 · 다른 키는 열림.
+    // 〔판 14 · GGL v2〕 1:1 · 대기방 거절 글(같은 그룹 사람끼리) — 같은 키 · 스위치 꺼짐 · 다른 키는 이름 없음.
     @Test
-    fun lockText() {
+    fun refusalText() {
         val key = com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.bumpSoccer
+        val fallback = com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.blockedFallback
         assertEquals("bump_soccer", key)
-        assertNull(blocks(false, "bump_soccer").reason(key))
-        assertNull(blocks(true, "hill").reason(key))
-        assertEquals("콩이네 그룹이 막아 둔 게임이에요", blocks(true, "bump_soccer").reason(key))
-        assertEquals("콩이네 그룹이 막아 둔 게임이에요", blocks(true, "bump_soccer").reason("bump_soccer_duel"), "1:1 · 대기방도 같은 키")
+        assertEquals(fallback, blocks(false, "bump_soccer").pairReason(key))
+        assertEquals(fallback, blocks(true, "hill").pairReason(key))
+        assertEquals("콩이네 그룹 사람끼리는 할 수 없는 게임이에요", blocks(true, "bump_soccer").pairReason(key))
+        assertEquals("콩이네 그룹 사람끼리는 할 수 없는 게임이에요", blocks(true, "bump_soccer").pairReason("bump_soccer_duel"), "1:1 · 대기방도 같은 키")
     }
 
     @Test

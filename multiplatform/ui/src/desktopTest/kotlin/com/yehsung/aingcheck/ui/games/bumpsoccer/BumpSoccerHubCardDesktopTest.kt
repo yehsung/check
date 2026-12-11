@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -31,7 +30,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.session.app.AppConfig
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPhoneText
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -62,7 +60,7 @@ class BumpSoccerHubCardDesktopTest {
         const val W = 390
         const val CARD_H = 140
         const val HUB_H = 1_700
-        val LOCK = GameBlockText.reason(listOf("콩이네"))
+        const val CHIP = "받은 신청 1건"
     }
 
     private val now = SwiftDate(1_789_621_500.0)
@@ -73,10 +71,10 @@ class BumpSoccerHubCardDesktopTest {
     private fun store(): GamesStore = GamesStore(UiGamesHarness(TestScope(), AppConfig()) { null }.context)
 
     @Composable
-    private fun Card(locked: Boolean, dark: Boolean, onOpen: (GamesDestination) -> Unit = {}) {
+    private fun Card(chip: Boolean, dark: Boolean, onOpen: (GamesDestination) -> Unit = {}) {
         AingTheme(dark = dark) {
             Box(Modifier.width(W.dp).padding(16.dp)) {
-                BumpSoccerHubCard(GamesHubBumpSoccer(lockReason = { if (locked) LOCK else null }), onOpen, Modifier)
+                BumpSoccerHubCard(GamesHubBumpSoccer(chip = { if (chip) CHIP else null }), onOpen, Modifier)
             }
         }
     }
@@ -127,49 +125,39 @@ class BumpSoccerHubCardDesktopTest {
         assertEquals(1, onAllNodesWithTag(GamesHubTags.BUMP_SOCCER).fetchSemanticsNodes().size, "폰 허브에 박치기 축구 카드가 없다")
     }
 
-    /** ② · ③ 열린 카드는 박치기 축구로 열고, 막힌 카드는 다른 카드의 잠금 꼴 — 칩 '잠김' + 까닭 · 안 눌림. */
+    /** ② · ③ 카드는 박치기 축구로 연다. 〔GGL v2〕 그룹이 막아도 잠기지 않는다 — '잠김' 칩 · 까닭 줄이 없다(연습 · 다른 그룹 사람과의 1:1 은 열려 있다). */
     @Test
-    fun openCardOpensSoccerAndLockedCardOnlySaysWhy() = runDesktopComposeUiTest(W, CARD_H) {
-        var locked by mutableStateOf(false)
+    fun cardOpensSoccerAndHasNoGroupLock() = runDesktopComposeUiTest(W, CARD_H) {
         val opened = mutableListOf<GamesDestination>()
-        setContent { Card(locked, dark = false) { opened += it } }
+        setContent { Card(chip = false, dark = false) { opened += it } }
         waitForIdle()
         val open = texts()
-        assertTrue(BumpSoccerPhoneText.title in open && BumpSoccerPhoneText.cardSubtitle in open, "열린 카드 글: $open")
-        assertFalse(GameBlockText.lockedBadge in open, "열린 카드에 '잠김'이 있다: $open")
+        assertTrue(BumpSoccerPhoneText.title in open && BumpSoccerPhoneText.cardSubtitle in open, "카드 글: $open")
+        assertFalse("잠김" in open, "카드에 옛 '잠김'이 있다: $open")
         onNodeWithTag(GamesHubTags.BUMP_SOCCER).assertIsEnabled().performClick()
         assertEquals(listOf<GamesDestination>(GamesDestination.BumpSoccer), opened)
-
-        locked = true
-        waitForIdle()
-        val shut = texts()
-        assertTrue(GameBlockText.lockedBadge in shut && LOCK in shut, "막힌 카드에 '잠김' · 까닭이 없다: $shut")
-        assertTrue(BumpSoccerPhoneText.title in shut && BumpSoccerPhoneText.cardSubtitle in shut, "막힌 카드도 제목 · 부제는 그대로: $shut")
-        onNodeWithTag(GamesHubTags.BUMP_SOCCER).assertIsNotEnabled().performClick()
-        assertEquals(1, opened.size, "막힌 카드가 열렸다")
     }
 
-    /** ④ 두 모드 구성 같음(열림 · 막힘) — 기준선: 열림과 막힘은 나무가 다르다 · 두 모드 픽셀은 다르다. */
+    /** ④ 두 모드 구성 같음(칩 없음 · 칩 있음) — 기준선: 칩 있음과 없음은 나무가 다르다. */
     @Test
     fun twoModesShareOneCardLayout() = runDesktopComposeUiTest(W, CARD_H) {
-        var locked by mutableStateOf(false)
+        var chip by mutableStateOf(false)
         var dark by mutableStateOf(false)
-        setContent { Card(locked, dark) }
+        setContent { Card(chip, dark) }
         val layouts = mutableMapOf<Pair<Boolean, Boolean>, List<String>>()
-        for (l in listOf(false, true)) for (d in listOf(false, true)) {
-            locked = l
+        for (c in listOf(false, true)) for (d in listOf(false, true)) {
+            chip = c
             dark = d
             waitForIdle()
-            layouts[l to d] = layout()
+            layouts[c to d] = layout()
         }
-        for (l in listOf(false, true)) {
-            val a = layouts.getValue(l to false)
-            val b = layouts.getValue(l to true)
-            assertEquals(a, b, "${if (l) "막힌" else "열린"} 카드: 두 모드 구성이 다르다 — " + a.zip(b).firstOrNull { it.first != it.second })
+        for (c in listOf(false, true)) {
+            val a = layouts.getValue(c to false)
+            val b = layouts.getValue(c to true)
+            assertEquals(a, b, "${if (c) "칩 있는" else "칩 없는"} 카드: 두 모드 구성이 다르다 — " + a.zip(b).firstOrNull { it.first != it.second })
         }
-        assertNotEquals(layouts[false to false], layouts[true to false], "기준선: 열림 · 막힘 나무가 같다 — 비교가 내용을 못 본다")
-        assertTrue(layouts.getValue(true to true).any { "off=true" in it && GamesHubTags.BUMP_SOCCER in it }, "막힌 카드가 눌린다")
-        assertNull(layouts.getValue(false to true).firstOrNull { "off=true" in it }, "열린 카드에 꺼진 칸이 있다")
+        assertNotEquals(layouts[false to false], layouts[true to false], "기준선: 칩 있음 · 없음 나무가 같다 — 비교가 내용을 못 본다")
+        assertNull(layouts.getValue(true to true).firstOrNull { "off=true" in it }, "카드에 꺼진 칸이 있다")
     }
 
     // MARK: 렌더(사람이 본다)
@@ -177,10 +165,10 @@ class BumpSoccerHubCardDesktopTest {
     @Test
     fun rendersCardAndHubInBothModes() {
         val out = DesktopSnapshots.outDir()
-        for (locked in listOf(false, true)) {
-            val name = if (locked) "locked" else "open"
-            val light = DesktopSnapshots.render(W, CARD_H) { Card(locked, dark = false) }
-            val dark = DesktopSnapshots.render(W, CARD_H) { Card(locked, dark = true) }
+        for (chip in listOf(false, true)) {
+            val name = if (chip) "chip" else "open"
+            val light = DesktopSnapshots.render(W, CARD_H) { Card(chip, dark = false) }
+            val dark = DesktopSnapshots.render(W, CARD_H) { Card(chip, dark = true) }
             DesktopSnapshots.writePng(light, File(out, "bump-soccer-card-$name-light.png"))
             DesktopSnapshots.writePng(dark, File(out, "bump-soccer-card-$name-dark.png"))
             assertTrue(light.distinctColors() >= 32, "카드 $name 밝음: 색이 ${light.distinctColors()}개 — 그려지지 않았다")

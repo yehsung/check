@@ -34,7 +34,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -105,13 +104,13 @@ class TankScreenDesktopTest {
     }
 
     /** 장면 한 벌(같은 씨앗 · 같은 입력 — 결정적). 시작 카드는 열린 자리 6 · 최고 12번째 판. */
-    private fun model(scene: String, lock: String? = null): TankPlayModel {
+    private fun model(scene: String): TankPlayModel {
         val prefs = Prefs()
         if (scene != "fresh") {
             prefs.putLong(TankPlayModel.checkpointKey("u1"), 6L)
             prefs.putLong(TankPlayModel.bestKey("u1"), 1_299_100L)
         }
-        val m = TankPlayModel(prefs, userID = { "u1" }, seed = { 20261207uL }, lockReason = { lock })
+        val m = TankPlayModel(prefs, userID = { "u1" }, seed = { 20261207uL })
         if (scene == "start" || scene == "fresh") return m
         m.start(TankStartChoice.Button.FROM_CHECKPOINT)
         repeat(100) { m.frame(STEP) }
@@ -209,16 +208,14 @@ class TankScreenDesktopTest {
         assertEquals(1, m.screen.engine.stage, "[처음부터]가 1번째 판이 아니다")
     }
 
-    /** ④ 게임 탭 카드. */
+    /** ④ 게임 탭 카드. 〔GGL v2〕 혼자 판이라 그룹이 막지 않는다 — '잠김' 이 없다. */
     @Test
-    fun hubCardOpensTankAndLockedCardOnlySaysWhy() = runDesktopComposeUiTest(W, CARD_H) {
-        var locked by mutableStateOf(false)
+    fun hubCardOpensTankAndIsNeverGroupLocked() = runDesktopComposeUiTest(W, CARD_H) {
         var dark by mutableStateOf(false)
         val opened = mutableListOf<GamesDestination>()
-        val reason = "콩이네 그룹이 막아 둔 게임이에요"
         setContent {
             AingTheme(dark = dark) {
-                Box(Modifier.width(W.dp).padding(16.dp)) { TankHubCard(GamesHubTank(lockReason = { if (locked) reason else null }), { opened += it }, Modifier) }
+                Box(Modifier.width(W.dp).padding(16.dp)) { TankHubCard(GamesHubTank(), { opened += it }, Modifier) }
             }
         }
         waitForIdle()
@@ -227,18 +224,9 @@ class TankScreenDesktopTest {
         assertFalse(openTree.any { "잠김" in it })
         onNodeWithTag(GamesHubTags.TANK).assertIsEnabled().performClick()
         assertEquals(listOf<GamesDestination>(GamesDestination.Tank), opened)
-        locked = true
-        waitForIdle()
-        val lockedLight = layout()
-        assertTrue(lockedLight.any { "잠김" in it } && lockedLight.any { reason in it }, "막힌 카드에 '잠김' · 까닭이 없다: $lockedLight")
-        onNodeWithTag(GamesHubTags.TANK).assertIsNotEnabled().performClick()
-        assertEquals(1, opened.size, "막힌 카드가 열렸다")
         dark = true
         waitForIdle()
-        assertEquals(lockedLight, layout(), "막힌 카드: 두 모드 구성이 다르다")
-        locked = false
-        waitForIdle()
-        assertEquals(openTree, layout(), "열린 카드: 두 모드 구성이 다르다")
+        assertEquals(openTree, layout(), "카드: 두 모드 구성이 다르다")
     }
 
     // MARK: 글 · 배치 = 아이폰(⑥)
@@ -295,18 +283,6 @@ class TankScreenDesktopTest {
         assertFalse(t.any { " ${TankTags.CARD_SCOPE} " in it }, "결과 카드에 시작 카드 겨눔 고리가 있다(결과는 깃발)")
     }
 
-    /** ⑥ 막힌 카드: 까닭 한 줄 + '지금은 할 수 없어요'(안 눌림). */
-    @Test
-    fun blockedCardSaysWhyAndCannotStart() = runDesktopComposeUiTest(W, H) {
-        val reason = "콩이네 그룹이 막아 둔 게임이에요"
-        val m = model("start", lock = reason)
-        setContent { Scene(m, TankArt(), dark = true) }
-        waitForIdle()
-        val t = texts()
-        assertTrue(t.any { "t=$reason" in it } && t.any { TankTags.FROM_START in it && "d=지금은 할 수 없어요" in it && "off=true" in it }, "막힌 카드: " + t.filter { "tank." in it })
-        assertFalse(t.any { TankTags.FROM_CHECKPOINT in it }, "막혔는데 [N번째 판부터]가 있다")
-    }
-
     /** ⑥ 아래 순위: 실패 글 · 행 점수(탱크 글) · 머리 줄 '오늘 N위' · 최고. */
     @Test
     fun rankingsUseIPhoneTextsAndTankScores() = runDesktopComposeUiTest(W, 1400) {
@@ -340,26 +316,6 @@ class TankScreenDesktopTest {
     }
 
     // MARK: 렌더(사람이 본다)
-
-    /** 〔판 14 · 탱크 합침〕 그룹이 탱크를 막았을 때 게임 탭 카드(자물쇠 · '잠김' · 까닭 · 흐림) — 두 모드는 색만 다르다. */
-    @Test
-    fun rendersLockedHubCardInBothModes() {
-        val out = DesktopSnapshots.outDir()
-        val reason = "구름 그룹이 막아 둔 게임이에요"
-        val imgs = listOf(false, true).map { dark ->
-            DesktopSnapshots.render(W, CARD_H) {
-                AingTheme(dark = dark) {
-                    Box(Modifier.width(W.dp).background(AingTheme.colors.background).padding(16.dp)) {
-                        TankHubCard(GamesHubTank(lockReason = { reason }), {}, Modifier)
-                    }
-                }
-            }
-        }
-        DesktopSnapshots.writePng(imgs[0], File(out, "tank-card-locked-light.png"))
-        DesktopSnapshots.writePng(imgs[1], File(out, "tank-card-locked-dark.png"))
-        assertFalse(SnapshotCompare.diff(imgs[0], imgs[1]).identical, "잠긴 카드: 두 모드가 같은 픽셀")
-    }
-
 
     @Test
     fun rendersFourScenesInBothModesWithAndWithoutArt() {

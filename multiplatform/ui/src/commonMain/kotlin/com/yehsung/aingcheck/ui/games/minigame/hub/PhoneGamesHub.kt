@@ -105,14 +105,12 @@ import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.theme.AingType
 import kotlinx.coroutines.delay
 
-/** 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(잠김 까닭 · 다른 판 두 줄). */
+/** 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(다른 판 두 줄). */
 @Immutable
 data class PhoneHubTile(
     val entry: GamesHubEntry,
     val destination: GamesDestination,
     val facts: GamesHubTileFacts,
-    /** 그룹이 막은 까닭 한 줄(GameBlockText — 그룹 이름 포함). */
-    val lockReason: String? = null,
     /** 다른 판 때문에 막혔을 때 토스트 두 줄(GamesBusyText.entryBlockNotice). */
     val busyNotice: String? = null,
     /** 〔B8〕 내 판이면 그 상대(띠 얼굴 · 이름 · 차례). 모르면 null — 띠는 그 게임 그림 + '대결 중'. */
@@ -121,7 +119,7 @@ data class PhoneHubTile(
     val state: GamesHubTileState get() = GamesHubTileState.resolve(entry, facts)
 
     /** 들어가지 못할 때 토스트 · 읽는 힌트. */
-    val refusal: String? get() = if (state.opens) null else lockReason ?: busyNotice
+    val refusal: String? get() = if (state.opens) null else busyNotice
 
     /**
      * 칸 딱지 글(아이폰 d38565182 `PhoneHubTile.badgeShort`). 혼자 판 오늘 기록은 게임 점수 글자(언덕 "1,985 m" · 탱크 "13번째 판 · 1:23.4")를 쓴다 —
@@ -224,22 +222,20 @@ fun hubLiveOpponent(store: GamesStore, id: String): GamesLiveOpponent? {
 private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesHubEntry, bumpSoccer: GamesHubBumpSoccer?, tank: GamesHubTank?): PhoneHubTile? {
     MiniGameKind.fromRawValue(e.id)?.let { kind ->
         if (kind !in store.miniGames.visibleKinds) return null
-        val lock = store.miniGameGroupLock(kind)
         val hub = store.miniGames
-        val facts = GamesHubTileFacts(blocked = lock != null, todayRank = hub.myRank(kind), todayScore = hub.myTodayBest(kind)?.toInt())
-        return PhoneHubTile(e, GamesDestination.MiniGame(kind), facts, lockReason = lock)
+        val facts = GamesHubTileFacts(todayRank = hub.myRank(kind), todayScore = hub.myTodayBest(kind)?.toInt())
+        return PhoneHubTile(e, GamesDestination.MiniGame(kind), facts)
     }
 
     fun duel(
         game: GamesBusyGame, destination: GamesDestination, block: GamesBusyGame?, mine: Boolean, incoming: Int,
         outgoing: Boolean = false, wins: Int = 0, losses: Int = 0, draws: Int = 0,
     ): PhoneHubTile {
-        val lock = store.groupLock(game)
         val facts = GamesHubTileFacts(
-            blocked = lock != null, busyElsewhere = block != null, mine = mine, incoming = incoming, outgoing = outgoing,
+            busyElsewhere = block != null, mine = mine, incoming = incoming, outgoing = outgoing,
             wins = wins, losses = losses, draws = draws,
         )
-        return PhoneHubTile(e, destination, facts, lockReason = lock, busyNotice = GamesBusyText.entryBlockNotice(block, game))
+        return PhoneHubTile(e, destination, facts, busyNotice = GamesBusyText.entryBlockNotice(block, game))
     }
 
     return when (e.id) {
@@ -289,20 +285,17 @@ private fun phoneHubTile(store: GamesStore, board: GamesHubBoardFacts, e: GamesH
             duel(GamesBusyGame.mahjong, GamesDestination.Mahjong, store.mahjongEntryBlock, store.hasLiveMahjongSeat, if (it.duelsEnabled) it.visibleInvites.size else 0)
         }
         // 박치기 축구(12-06): 연습 판은 서버 없이 늘 열린다 · 1:1 받은 신청 · 대국 중은 서버 문이 열렸을 때만(옛 카드 칩과 같은 규칙).
-        "bump_soccer" -> bumpSoccer?.let { s ->
-            val lock = s.lockReason()
+        "bump_soccer" -> bumpSoccer?.let {
             val door = store.bumpSoccerEntryVisible
             val facts = GamesHubTileFacts(
-                blocked = lock != null,
                 mine = door && store.hasLiveBumpSoccerMatch,
                 incoming = if (door) store.bumpSoccer?.visibleInvites?.size ?: 0 else 0,
             )
-            PhoneHubTile(e, GamesDestination.BumpSoccer, facts, lockReason = lock)
+            PhoneHubTile(e, GamesDestination.BumpSoccer, facts)
         }
         // 아잉 탱크(12-07): 혼자 판 · 오늘 순위표 내 줄이 있으면 기록 딱지('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 칸 글).
         "tank" -> tank?.let { t ->
-            val lock = t.lockReason()
-            PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(blocked = lock != null, todayRank = t.todayRank(), todayScore = t.todayBest()), lockReason = lock)
+            PhoneHubTile(e, GamesDestination.Tank, GamesHubTileFacts(todayRank = t.todayRank(), todayScore = t.todayBest()))
         }
         else -> null
     }
@@ -511,7 +504,6 @@ fun GamesHubTile(tile: PhoneHubTile, width: Dp, large: Boolean, onOpen: () -> Un
             .clearAndSetSemantics {
                 contentDescription = tile.spoken
                 role = Role.Button
-                if (tile.facts.blocked) stateDescription = GamesHubText.locked
                 onClick(label = hint) { act(); true }
             },
     ) {
@@ -617,7 +609,7 @@ private fun DuelBadge(modifier: Modifier) {
 }
 
 /**
- * 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더(accentOnGlass) 글 + 점 6 하나(점은 [AingChip] 이 그린다) · 잠김은 자물쇠 · 여럿이 인원은 사람 기호.
+ * 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더(accentOnGlass) 글 + 점 6 하나(점은 [AingChip] 이 그린다) · 여럿이 인원은 사람 기호.
  * 12-11: 여기서도 점을 하나 더 그려 '● ● 내 차례'로 겹쳐 보였다(아이폰은 점 하나 — 인계 ios-to-android-1211 대조 중 발견).
  */
 @Composable
@@ -627,11 +619,7 @@ internal fun TileBadge(badge: GamesHubBadge, text: String, modifier: Modifier = 
         modifier,
         style = ChipStyle.Overlay,
         tone = if (badge.isTodo) ChipTone.Accent else ChipTone.Neutral,
-        icon = when (badge) {
-            GamesHubBadge.Locked -> AppIcon.LockFill
-            is GamesHubBadge.Players -> AppIcon.PersonFill
-            else -> null
-        },
+        icon = if (badge is GamesHubBadge.Players) AppIcon.PersonFill else null,
     )
 }
 

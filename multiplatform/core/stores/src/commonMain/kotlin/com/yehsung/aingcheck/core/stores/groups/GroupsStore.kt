@@ -12,7 +12,6 @@ import com.yehsung.aingcheck.core.session.SessionProfile
 import com.yehsung.aingcheck.core.session.VanishedSelection
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlocks
 import com.yehsung.aingcheck.core.session.context.SessionContext
-import com.yehsung.aingcheck.core.wire.models.GroupBlockedGame
 import com.yehsung.aingcheck.core.wire.models.GroupInvite
 import com.yehsung.aingcheck.core.wire.models.GroupOutgoingRequest
 import com.yehsung.aingcheck.core.wire.models.GroupSummary
@@ -50,15 +49,12 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
     var requestsOut: List<GroupOutgoingRequest> by mutableStateOf(emptyList())
         private set
 
-    /** 〔판 14 · CONTRACT-GGL §3-3〕 내게 걸린 게임 막힘 합계(`team_mine.blocked_games` — 스위치 꺼짐이면 서버가 싣지 않아 빈 목록). */
-    var blockedGames: List<GroupBlockedGame> by mutableStateOf(emptyList())
-        private set
-
     /**
-     * 〔판 14 · 그룹 게임 잠그기〕 게임 입구 · 미션 · 로비가 같이 읽는 막힘(스위치 ∧ [blockedGames]). 그룹 실시간 신호 · 앞으로 옴 · 게임 탭 열기 때
-     * `team_mine` 을 다시 읽으면 이 값이 새로 선다(§5).
+     * 〔판 14 · GGL v2〕 내 그룹들이 막은 게임(스위치 ∧ 그룹마다 `team_mine.teams[].game_blocks`) — 서버 `game_blocked` 거절 글에 어느 그룹인지 붙이는 데만 쓴다.
+     * 입구를 미리 잠그지 않는다(막힘은 상대와의 쌍 판정이라 서버만 안다). 그룹 실시간 신호 · 앞으로 옴 · 거절 뒤 다시 읽기로 [groups] 가 새로 선다.
      */
-    val gameBlocks: GameBlocks get() = GameBlocks.of(context.serverGate.state.teamGameBlocksOn, blockedGames)
+    val gameBlocks: GameBlocks
+        get() = GameBlocks.of(context.serverGate.state.teamGameBlocksOn, groups.map { GameBlocks.Group(it.name, it.gameBlocks) })
 
     /** 이 세션에서 소속을 한 번이라도 읽었다. */
     var hasLoaded: Boolean by mutableStateOf(false)
@@ -281,7 +277,6 @@ class GroupsStore(val context: SessionContext, parentScope: CoroutineScope) {
         groups = profile?.groups ?: emptyList()
         selectedGroupID = profile?.selectedGroupID
         requestsOut = profile?.requestsOut ?: emptyList()
-        blockedGames = profile?.blockedGames ?: emptyList()
         hasLoaded = profile?.groupsLoaded == true
     }
 }

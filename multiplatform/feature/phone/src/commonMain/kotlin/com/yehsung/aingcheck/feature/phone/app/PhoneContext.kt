@@ -242,7 +242,6 @@ class PhoneMeLinks(private val context: PhoneContext) : MeLinks {
     /** 리버시 줄의 '맥에서 할 수 있어요'를 비운다 — 이 조립에 리버시 스토어가 있을 때만(떼어 내기 깃발이 꺼지면 서버 글자 그대로). */
     override val reversiPlayable: Boolean get() = context.reversi != null
 
-    override fun gameBlockReason(game: String): String? = context.links.groups?.gameBlocks?.reason(game)
     override val crossyDuelPlayable: Boolean get() = context.crossyDuel != null
     override val alkkagiPlayable: Boolean get() = context.alkkagi != null
     override val mahjongPlayable: Boolean get() = context.mahjong != null

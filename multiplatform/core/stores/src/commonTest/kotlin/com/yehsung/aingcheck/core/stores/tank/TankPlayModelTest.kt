@@ -35,8 +35,8 @@ class TankPlayModelTest {
     private val frame = 1.0 / 60.0
     private val r = 52.0
 
-    private fun model(prefs: KeyValueStore? = TankPrefs(), uid: () -> String? = { "u1" }, lock: String? = null) =
-        TankPlayModel(prefs, userID = uid, seed = { 20261207uL }, lockReason = { lock })
+    private fun model(prefs: KeyValueStore? = TankPrefs(), uid: () -> String? = { "u1" }) =
+        TankPlayModel(prefs, userID = uid, seed = { 20261207uL })
 
     /** 판 소개(1.5초)를 지나 놀이까지. */
     private fun TankPlayModel.toPlaying() {
@@ -203,17 +203,6 @@ class TankPlayModelTest {
         m.dispatch(listOf(TankScreenNote.Finished(899_000)))
         assertEquals(1_399_165, m.best, "낮은 점수가 최고를 덮었다")
         assertEquals(1_399_165L, prefs.getLong(TankPlayModel.bestKey("u1")))
-    }
-
-    @Test
-    fun lockedModelDoesNotStart() {
-        val m = model(lock = "내 그룹이 막아 둔 게임이에요")
-        m.tapBoard()
-        m.start(TankStartChoice.Button.FROM_START)
-        assertEquals(TankPlayModel.Phase.ready, m.phase, "막힌 게임이 시작했다")
-        val open = model()
-        open.tapBoard()
-        assertEquals(TankPlayModel.Phase.playing, open.phase, "기준선: 열린 게임이 시작하지 않았다")
     }
 
     @Test

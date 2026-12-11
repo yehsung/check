@@ -1,5 +1,5 @@
 // 아잉 탱크 서버 점수 올리기(TankRoundRecorder) — 아이폰 허브의 탱크 갈래(beginRound · recordScore · performSubmit · keepRoundTokenFresh)와 같은 길인지 잰다.
-//   판 시작 토큰 → 판 끝 제출 → 순위 새로 고침 · 서버에 'tank' 가 없는 창은 조용히 · 〔판 14〕 막힘(§4-2 묻지 않음 · game_blocked → 막힘 다시 읽기 · §4-3 받은 토큰은 그대로)
+//   판 시작 토큰 → 판 끝 제출 → 순위 새로 고침 · 서버에 'tank' 가 없는 창은 조용히 · 〔판 14 · GGL v2〕 혼자 판이라 그룹 막힘을 묻지 않는다
 //   · 공개 꺼짐 · too_fast 백오프 · 연결 끊김 재시도 · no_token 한 번 되살리기 · 로그아웃 · 판 도중 20분 갈아 끼우기 · 판 모델 고리 · 순위 다시 받기.
 //   · 〔12-08〕 못 올린 점수를 기기에 남긴다(허브 인편과 같은 저장소 · 계정별 키 · 30분 TTL) — 다음 실행이 같은 토큰으로 올린다 · 남의 계정 · 공개 꺼짐 · 만료 · 계정 삭제.
 package com.yehsung.aingcheck.core.stores.tank
@@ -29,12 +29,10 @@ class TankRoundRecorderTest {
     private class Rig(scope: TestScope, prefs: KeyValueStore? = null, user: String? = "u1") {
         var signedIn = true
         var public = true
-        var block: String? = null
         var gen = 1
         var tokenN = 0
         var starts = 0
         var publicChecks = 0
-        var blockRefreshes = 0
         var achievements = 0
         val submits = mutableListOf<Pair<Long, String>>()
 
@@ -51,8 +49,6 @@ class TankRoundRecorderTest {
             isSignedIn = { signedIn },
             isPublic = { public },
             refreshPublic = { publicChecks += 1 },
-            blockReason = { block },
-            refreshBlocks = { blockRefreshes += 1 },
             startRound = {
                 starts += 1
                 startAnswer()
@@ -170,7 +166,6 @@ class TankRoundRecorderTest {
         assertTrue(rig.submits.isEmpty(), "토큰이 없으면 올리지 않는다")
         assertEquals(0L, rig.recorder.recordedRevision)
         assertFalse(rig.recorder.hasPending, "남는 인편 · 재시도 없음(띠 없음)")
-        assertEquals(0, rig.blockRefreshes)
         // 운영 미반영 창 ② — 함수 자체가 없다.
         val rig2 = Rig(this)
         rig2.startAnswer = { throw SupabaseWorkServiceError.DatabaseSchemaMissing }
@@ -183,38 +178,17 @@ class TankRoundRecorderTest {
     }
 
     @Test
-    fun gameBlockedAnswerRereadsBlocksAndRecordsNothing() = runTest {
+    fun refusedStartRecordsNothingAndAsksNoGroupBlocks() = runTest {
+        // 〔GGL v2〕 v2 서버는 혼자 판 판 표를 game_blocked 로 거절하지 않는다 — 와도 다른 거절과 같이 조용히 끝난다(그룹 목록을 다시 읽지 않는다).
         val rig = Rig(this)
         rig.startAnswer = { MiniGameStartRoundResponse("game_blocked") }
         rig.recorder.roundStarted()
         advanceUntilIdle()
-        assertEquals(1, rig.blockRefreshes, "§5 — 거절을 받으면 막힘을 곧바로 다시 읽는다(자물쇠 까닭은 판이 끝난 카드에서)")
         rig.recorder.keepFresh()
         rig.recorder.roundFinished(200_000)
         advanceUntilIdle()
         assertEquals(1, rig.starts)
         assertTrue(rig.submits.isEmpty())
-    }
-
-    @Test
-    fun blockedGameIsNotAskedButATokenTakenBeforeTheBlockStillCounts() = runTest {
-        // §4-2 — 막힌 게임은 묻지 않는다.
-        val blocked = Rig(this)
-        blocked.block = "‘우리 팀’ 그룹이 막아 둔 게임이에요"
-        blocked.recorder.roundStarted()
-        advanceUntilIdle()
-        blocked.recorder.roundFinished(100_000)
-        advanceUntilIdle()
-        assertEquals(0, blocked.starts)
-        assertTrue(blocked.submits.isEmpty())
-        // §4-3 — 판 중에 막혀도 그 판은 끝까지, 막히기 전에 받은 토큰으로 올린다(허브 recordScore 와 같다).
-        val mid = Rig(this)
-        mid.recorder.roundStarted()
-        advanceUntilIdle()
-        mid.block = "막힘"
-        mid.recorder.roundFinished(100_000)
-        advanceUntilIdle()
-        assertEquals(listOf(100_000L to "t1"), mid.submits)
     }
 
     @Test
@@ -353,11 +327,6 @@ class TankRoundRecorderTest {
         assertEquals(1, finished.size, "그만두기 = 그때까지 깬 판으로 결과 한 번")
         model.quit()
         assertEquals(1, finished.size)
-        // 막힌 판은 켜지지 않는다 → 고리도 안 울린다.
-        val locked = TankPlayModel(seed = { 1uL }, lockReason = { "막힘" })
-        locked.onRoundStarted = { started += 1 }
-        locked.start()
-        assertEquals(1, started)
         // 결과 알림은 그대로 고리로 간다(시험이 직접 넣는 길).
         model.dispatch(listOf(TankScreenNote.Finished(1_234_567)))
         assertEquals(1_234_567, finished.last())

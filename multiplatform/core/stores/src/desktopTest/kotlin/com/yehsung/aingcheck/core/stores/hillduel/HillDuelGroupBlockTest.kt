@@ -1,7 +1,7 @@
 // 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-1 · §4-2 · §6-1 · 대표 #d_kYCWMB54nmSW(언덕을 게임 잠그기와 같은 판에)
 // 〔판 14 · 언덕 합침〕 1:1 언덕 드라이브도 그룹 게임 잠그기의 같은 문을 지난다:
-// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 막음) · 서버 거절 두 이름(내 그룹 이름으로 바꾸고 다시 읽기 · 상대 막힘은 이름 없이) ·
-// 받은 신청 수락 막힘(아는 막힘이면 보내지 않음 · 서버가 거절한 신청은 그 카드가 까닭 + [거절]만). 고리가 없거나 스위치가 꺼졌으면 판 13 그대로.
+// 로비 사람 줄 `game_blocked`(맨 뒤 · '이 게임 못 함' · 신청 막음) · 서버 거절(그룹 이름을 붙이고 다시 읽기 · 옛 이름 target_game_blocked 도 같은 글) ·
+// 〔GGL v2〕 받은 신청은 서버가 수락을 거절한 카드만 까닭 + [거절]만(내 그룹 막힘만으로는 잠그지 않는다). 고리가 없거나 스위치가 꺼졌으면 판 13 그대로.
 package com.yehsung.aingcheck.core.stores.hillduel
 
 import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
@@ -24,7 +24,7 @@ private const val A = "00000000-0000-4000-8000-00000000000a"
 private const val B = "00000000-0000-4000-8000-00000000000b"
 private const val C = "00000000-0000-4000-8000-00000000000c"
 private const val INVITE = "eeeeeeee-0000-4000-8000-000000000000"
-private const val REASON = "구름 그룹이 막아 둔 게임이에요"
+private const val REASON = "구름 그룹 사람끼리는 할 수 없는 게임이에요"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class HillDuelGroupBlockTest {
@@ -85,8 +85,7 @@ class HillDuelGroupBlockTest {
         r.server.respondWith("hill_duel_challenge") { _, _ -> StubReply.Json("""{"status":"target_game_blocked"}""") }
         r.store.challenge(HD_PEER)
         settle()
-        assertEquals(GameBlockText.targetBlocked, r.store.notice, "상대 막힘 = 그룹 이름 · 까닭 없이")
-        assertEquals(1, hook.refused, "상대 막힘은 내 막힘을 다시 읽지 않는다")
+        assertEquals(REASON, r.store.notice, "v2 — 옛 이름 target_game_blocked 도 같은 글(그룹 이름)")
     }
 
     // 고리가 없는 조립(Windows · 판 13 조립)도 거절 글은 나온다 — 이름 없는 한 줄. 선은 두 이름을 unknown 으로 접지 않는다.
@@ -131,18 +130,21 @@ class HillDuelGroupBlockTest {
 
     // 없으면: 막힘을 아는데도 수락을 보내 서버 거절만 받는다 — [거절]은 막힘과 상관없이 늘 간다.
     @Test
-    fun aKnownBlockKeepsAcceptOnTheDeviceButDeclineStillGoes() = runTest {
+    fun aKnownGroupBlockStillSendsTheAcceptAndOnlyTheRefusalLocksTheCard() = runTest {
+        // 〔GGL v2〕 없으면(v1 이 남으면): 내 그룹이 언덕을 막았다는 것만으로 수락을 보내지 않아 다른 그룹 사람의 신청도 못 받는다.
         val r = open()
         r.store.gameBlockHook = Hook(REASON)
-        assertEquals(REASON, r.store.inviteBlockReason(INVITE))
+        assertNull(r.store.inviteBlockReason(INVITE), "서버가 거절하기 전에는 [수락]")
+        r.server.respondWith("hill_duel_respond") { _, _ -> StubReply.Json("""{"status":"game_blocked"}""") }
         r.store.respond(INVITE, accept = true)
         settle()
-        assertEquals(0, r.server.count("hill_duel_respond"), "막힌 줄 알면 수락을 보내지 않는다")
+        assertEquals(1, r.server.count("hill_duel_respond"), "수락을 보내지 않았다")
         assertEquals(REASON, r.store.notice)
+        assertEquals(REASON, r.store.inviteBlockReason(INVITE), "서버 거절 뒤 그 카드는 까닭 + [거절]만")
         r.server.respondWith("hill_duel_respond") { _, _ -> StubReply.Json("""{"status":"ok"}""") }
         r.store.respond(INVITE, accept = false)
         settle()
-        assertEquals(1, r.server.count("hill_duel_respond"), "거절은 보낸다")
+        assertEquals(2, r.server.count("hill_duel_respond"), "거절은 보낸다")
     }
 
     // 스위치 꺼짐(= 막힘 값 없음 · 칸 없음)이면 판 13 과 똑같다: 수락은 서버로 가고, 카드는 그대로, 로비 차례는 서버 그대로.

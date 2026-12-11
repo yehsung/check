@@ -424,16 +424,12 @@ private fun NavGraphBuilder.gamesGraph(
     // 대국 화면은 두 겹 쌓지 않는다(W4-a §1 끝 — 알림 · 딥링크 · 허브 카드 모두).
     val openGame: (Any) -> Unit = { d -> if (d is Dest.Gomoku || d is Dest.Chess || d is Dest.Reversi) nav.navigate(d) { launchSingleTop = true } else open(d) }
     // 박치기 축구 · 탱크 칸 재료(폰만) — 게임 고르기 첫 화면 · 무리 격자가 같은 한 벌을 본다.
-    // 박치기 축구 〔판 14〕 그룹 잠금 = 1:1 키 bump_soccer(하던 1:1 판이 있거나 연습 판이 남아 있으면 열림 — §4-3).
     // 1:1 칩(받은 신청 N건 · 대국 중)은 서버 문이 열렸을 때만(GamesHubBumpSoccer.duelChip — 닫히면 배지와 같이 숨는다).
     val bumpSoccerTile = GamesHubBumpSoccer(
-        lockReason = { if (app.bumpSoccerPractice.isActive) null else p.games.groupLock(com.yehsung.aingcheck.core.stores.games.GamesBusyGame.bumpSoccer) },
         chip = { GamesHubBumpSoccer.duelChip(p.games) },
     )
-    // 아잉 탱크 〔판 14〕 그룹 잠금 = `tank` 키(도는 판이 있으면 열림 — TankPlayModel.entryLock).
     // 칸 딱지 = 오늘 순위표 내 줄('1위 · 13번째 판 · 1:23.4' — 아이폰과 같은 글) · 게임 고르기를 열 때 받는다(AppScreens.refreshTankHubBoard).
     val tankTile = com.yehsung.aingcheck.ui.games.minigame.hub.GamesHubTank(
-        lockReason = { app.tankPlay.entryLock },
         todayRank = { app.tankHubBoard.myRank(p.session.userID) },
         todayBest = { app.tankHubBoard.myTodayBest(p.session.userID) },
         refresh = { app.refreshTankHubBoard() },

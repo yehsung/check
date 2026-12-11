@@ -105,8 +105,8 @@ class DuelRoomStore(
     var gameBlockHook: com.yehsung.aingcheck.core.stores.games.GameBlockHook? = null
 
     /**
-     * 열기 · 들어가기 거절 한 줄. 〔판 14 · CONTRACT-GGL §4-2〕 내가 막힘(`game_blocked`) = 내 그룹 이름 + 막힘 다시 읽기 ·
-     * 방장이 막힘(`room_gone` + `host_game_blocked`) = 이름 · 까닭 없는 상대 글.
+     * 열기 · 들어가기 거절 한 줄. 〔판 14 · GGL v2〕 같은 그룹 사람끼리라 거절(`game_blocked`) = 그룹 이름 붙은 글 + 그룹 목록 다시 읽기 ·
+     * v1 의 방장 막힘(`room_gone` + `host_game_blocked` — v2 서버는 보내지 않는다) = 이름 · 까닭 없는 상대 글.
      */
     private fun refusal(game: DuelRoomGame, response: DuelRoomsResponse, stake: Long): String? = when {
         response.status == DuelRoomStatus.gameBlocked -> {
@@ -225,7 +225,7 @@ class DuelRoomStore(
         if (response.status == DuelRoomStatus.roomGone && game == DuelRoomGame.bumpSoccer &&
             !com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneClosesRoom(response.reason)
         ) {
-            // 〔판 14〕 축구 몫 `game_blocked` 도 같은 문 — 내 그룹 이름으로 바꾸고 막힘을 다시 읽는다(이름 없는 줄로 남지 않게).
+            // 〔판 14 · GGL v2〕 축구 몫 `game_blocked` 도 같은 문 — 그룹 이름을 붙이고 그룹 목록을 다시 읽는다(이름 없는 줄로 남지 않게).
             notice = gameBlockHook.resolveNotice(blockKey(game), com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerDuelText.roomGoneReason(response.reason))
                 ?: DuelRoomText.notice(DuelRoomStatus.invalid, room.stake)
             refresh(game)

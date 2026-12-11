@@ -1,30 +1,18 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §4-3 · 대표 #d_ln8ChyZNC6hy(탱크를 언덕처럼 세 판에)
-// 〔판 14 · 탱크 합침〕 탱크 혼자 판(서버가 모르는 판)은 게임 탭 값 하나(`tank` 키)로 막는다: 새 판 시작 안 함 · 카드 잠김 ·
-// 도는 판(판 · 정지 · 3-2-1)은 끝까지 — 카드를 열어 둔다. 스위치가 꺼졌으면(까닭 null) 판 13 그대로.
+// 계약: .claude/group-game-limit-1207/CHANGE-1211-같은-그룹끼리만.md §5 '지운다' · 대표 #d_HrSigZXx2cNw
+// 〔판 14 · GGL v2〕 탱크는 혼자 판이라 그룹이 막지 않는다 — 판 모델에 잠금 문이 없고, 서버 점수 올리기 배선도 그룹 막힘을 묻지 않는다.
 package com.yehsung.aingcheck.core.stores.tank
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 
 class TankGroupLockTest {
-    // 없으면: 그룹이 탱크를 막아도 카드 · 시작 카드로 새 판이 서거나, 막히기 전에 켠 판으로 돌아갈 카드가 잠겨 하던 판을 못 끝낸다.
+    // 없으면(v1 잠금이 남으면): 그룹장이 탱크를 고른 그룹 사람은 혼자 판도 못 연다 — v2 는 같은 그룹 사람끼리 함께 하는 판만 막는다.
     @Test
-    fun entryLockKeepsARunningBoardOpenAndBlocksANewStart() {
-        val reason = "구름 그룹이 막아 둔 게임이에요"
-        var lock: String? = null
-        val m = TankPlayModel(null, userID = { "u1" }, seed = { 20261207uL }, lockReason = { lock })
+    fun soloTankAlwaysStarts() {
+        val m = TankPlayModel(null, userID = { "u1" }, seed = { 20261207uL })
         assertEquals(TankPlayModel.Phase.ready, m.phase)
-        assertNull(m.entryLock, "기준선: 막힘 없음 = 카드 열림")
-        lock = reason
-        assertEquals(reason, m.entryLock, "판이 없으면 카드가 잠긴다")
         m.start()
-        assertEquals(TankPlayModel.Phase.ready, m.phase, "막혔는데 새 판이 섰다")
-        lock = null
-        m.start()
-        assertNotEquals(TankPlayModel.Phase.ready, m.phase, "열렸는데 판이 안 섰다")
-        lock = reason
-        assertNull(m.entryLock, "도는 판은 끝까지(§4-3) — 카드를 열어 둔다")
+        assertNotEquals(TankPlayModel.Phase.ready, m.phase, "혼자 판이 서지 않았다")
     }
 }

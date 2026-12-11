@@ -139,8 +139,6 @@ object GamesHubLayout {
 
 /** 칸 하나의 사실(기기 스토어가 채운다). 판단 함수(…EntryBlock · 받은 신청 수 · 전적 · 그룹 제한)는 그대로 부르고 값만 넘긴다. */
 data class GamesHubTileFacts(
-    /** 그룹장이 막은 게임(`blocked_games` 에 blockKey — 서버 스위치가 꺼져 있으면 늘 false). */
-    val blocked: Boolean = false,
     /** 다른 판 때문에 들어갈 수 없다(B8 — `{game}EntryBlock != null`). */
     val busyElsewhere: Boolean = false,
     /** 진행 중 내 판이 이 칸이다(1:1 = 대결 중 · 여럿이 = 방에 있음). */
@@ -164,7 +162,6 @@ data class GamesHubTileFacts(
 
 /** 칸 딱지(칸마다 하나만 — §3-1). */
 sealed interface GamesHubBadge {
-    data object Locked : GamesHubBadge
     data object MyTurn : GamesHubBadge
     data object InMatch : GamesHubBadge
     data object InRoom : GamesHubBadge
@@ -180,7 +177,6 @@ sealed interface GamesHubBadge {
     /** 칸 위 짧은 글. */
     val short: String
         get() = when (this) {
-            Locked -> GamesHubText.locked
             MyTurn -> GamesHubText.myTurn
             InMatch -> GamesHubText.inMatch
             InRoom -> GamesHubText.inRoom
@@ -193,10 +189,9 @@ sealed interface GamesHubBadge {
             is Players -> players
         }
 
-    /** 읽는 말(TalkBack). 잠김의 까닭(그룹 이름)은 그룹 제한 글(`GameBlockText`)이 붙인다. */
+    /** 읽는 말(TalkBack). */
     val spoken: String
         get() = when (this) {
-            Locked -> GamesHubText.locked
             MyTurn -> GamesHubText.myTurn
             InMatch -> GamesHubText.inMatch
             InRoom -> GamesHubText.inRoom
@@ -216,15 +211,14 @@ sealed interface GamesHubBadge {
 /** 칸 상태 = 딱지 하나 + 흐림 + 들어갈 수 있는가. */
 data class GamesHubTileState(
     val badge: GamesHubBadge?,
-    /** 그림 · 이름 불투명도 .45(잠김 · 다른 판으로 막힘). */
+    /** 그림 · 이름 불투명도 .45(다른 판으로 막힘). */
     val dimmed: Boolean,
-    /** 누르면 들어가는가(잠김 · 막힘이면 토스트만). */
+    /** 누르면 들어가는가(막힘이면 토스트만). */
     val opens: Boolean,
 ) {
     companion object {
-        /** §3-1 차례: 잠김 → 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음. */
+        /** §3-1 차례: 다른 판으로 막힘(딱지 없음) → 내 차례 → 내 판 → 받은 신청 · 초대 → 보낸 신청 → 새 게임 → 기록 → 없음. */
         fun resolve(entry: GamesHubEntry, f: GamesHubTileFacts): GamesHubTileState {
-            if (f.blocked) return GamesHubTileState(GamesHubBadge.Locked, dimmed = true, opens = false)
             if (f.busyElsewhere && !f.mine) return GamesHubTileState(null, dimmed = true, opens = false)
             val badge: GamesHubBadge? = when {
                 f.mine && f.myTurn -> GamesHubBadge.MyTurn
@@ -256,7 +250,6 @@ object GamesHubText {
     const val groupSolo: String = "혼자"
     const val groupDuel: String = "1:1 대결"
     const val groupMulti: String = "여럿이"
-    const val locked: String = "잠김"
     const val myTurn: String = "내 차례"
     const val inMatch: String = "대결 중"
     const val inRoom: String = "방에 있어요"

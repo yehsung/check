@@ -342,7 +342,7 @@ class PhoneAppModelTest {
         val at = SessionClock.demoInstant.timeIntervalSince1970 - 60
         val saved = mapOf<String, Any>(key to """{"score":700000,"token":"saved-t","tokenIssuedAt":$at,"recordedAt":$at}""")
         val h = PhoneHarness(this, initialPrefs = saved) { r -> miniGameRoute(r) }
-        val recorder = TankRoundRecorder.of(h.app.games.miniGames, blockReason = { null })
+        val recorder = TankRoundRecorder.of(h.app.games.miniGames)
         h.app.activeListeners += { recorder.flush() }
         h.signIn()
         assertEquals(0, h.server.requests.count { it.rpcName == "minigame_submit_score" }, "앞으로 오기 전에는 밀지 않는다(장면이 없다)")

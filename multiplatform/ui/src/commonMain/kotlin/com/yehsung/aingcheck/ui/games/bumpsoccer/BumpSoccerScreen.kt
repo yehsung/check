@@ -93,7 +93,6 @@ import kotlinx.coroutines.delay
 object BumpSoccerTags {
     const val LOBBY = "bumpSoccer.lobby"
     const val START = "bumpSoccer.practiceStart"
-    const val LOCK = "bumpSoccer.lock"
     const val CANVAS = "bumpSoccer.canvas"
     const val PAUSE = "bumpSoccer.pause"
     const val QUIT = "bumpSoccer.quit"
@@ -181,7 +180,6 @@ fun BumpSoccerScreen(
 @Composable
 private fun BumpSoccerLobby(model: BumpSoccerPracticeModel, duel: BumpSoccerDuelFacts?) {
     val colors = AingTheme.colors
-    val lock = model.lockReason()
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(bottom = 24.dp)
             .testTag(BumpSoccerTags.LOBBY),
@@ -220,14 +218,8 @@ private fun BumpSoccerLobby(model: BumpSoccerPracticeModel, duel: BumpSoccerDuel
                         }
                     }
                 }
-                if (lock != null) {
-                    Row(Modifier.testTag(BumpSoccerTags.LOCK), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AingIcon(AppIcon.LockFill, contentDescription = null, size = 14.dp, tint = colors.label2)
-                        Text(lock, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-                    }
-                }
                 PillButton(
-                    BumpSoccerPhoneText.practiceStart, kind = PillKind.Filled, size = PillSize.Lg, fillsWidth = true, enabled = lock == null,
+                    BumpSoccerPhoneText.practiceStart, kind = PillKind.Filled, size = PillSize.Lg, fillsWidth = true,
                     modifier = Modifier.testTag(BumpSoccerTags.START),
                 ) { model.start() }
             }
@@ -460,12 +452,3 @@ fun BumpSoccerTabThumbnail(me: ImageBitmap? = null) {
     }
 }
 
-/** 카드 잠금 한 줄 표지(잠김). */
-@Composable
-fun BumpSoccerLockBadge(reason: String) {
-    val colors = AingTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        AingIcon(AppIcon.LockFill, contentDescription = null, size = 12.dp, tint = colors.label2)
-        Text("${com.yehsung.aingcheck.core.rules.groupgames.GameBlockText.lockedBadge} · $reason", style = rowSubtitleStyle(), color = colors.label2, maxLines = 2)
-    }
-}

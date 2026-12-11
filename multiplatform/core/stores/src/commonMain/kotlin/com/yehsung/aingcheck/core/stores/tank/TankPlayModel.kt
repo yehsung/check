@@ -7,7 +7,7 @@
 //   · 정지(앱 내림 · 창 초점 잃음 · 머리 단추) — 누르고 있던 이동 · 겨눔을 놓는다. 이어하기는 3-2-1 뒤.
 //   · 그만두기 · 뒤로 = 그때까지 깬 판으로 결과(quittingKeepsTheScore = true).
 //   · 이어하기 자리(6 · 11 · 16) 저장 `aing.minigame.tank.checkpoint.<uid>` · 내 최고 `aing.minigame.tank.best.<uid>` — 로그아웃 때 지운다.
-//   · 그룹 잠금(`tank`) — 조립이 [lockReason] 을 판 14 GameBlocks 의 `tank` 키에 잇는다(스위치 꺼짐이면 늘 열림). 도는 판은 끝까지([entryLock]).
+//   · 〔판 14 · GGL v2〕 혼자 판이라 그룹이 막지 않는다(막는 것은 같은 그룹 사람끼리 함께 하는 판뿐).
 package com.yehsung.aingcheck.core.stores.tank
 
 import androidx.compose.runtime.getValue
@@ -40,10 +40,9 @@ object TankPhoneText {
     /** 정지 카드(아이폰 `GamesMiniGameText.pauseTitle` · `pauseSubtitle(.tank)`). */
     const val pauseTitle = "일시정지"
     const val pauseSubtitle = "그만두면 여기까지 깬 판이 기록돼요"
-    /** 시작 · 결과 카드 단추 하나(열린 자리가 없을 때) · 막혔을 때(아이폰 `GamesTankText`). */
+    /** 시작 · 결과 카드 단추 하나(열린 자리가 없을 때 — 아이폰 `GamesTankText`). */
     const val startAction = "톡 해서 시작"
     const val againAction = "톡 해서 다시"
-    const val blockedAction = "지금은 할 수 없어요"
     const val introStamp = "판 깸"
     const val allClearStamp = "다 깸"
     const val allClearLine = "20판을 다 깼어요!"
@@ -66,8 +65,6 @@ class TankPlayModel(
     private val prefs: KeyValueStore? = null,
     private val userID: () -> String? = { null },
     private val seed: () -> ULong = { Random.nextLong().toULong() or 1uL },
-    /** 그룹 잠금 까닭(null = 열림). 조립이 `tank` 키의 실제 막힘(GamesStore.groupLockReason)에 잇는다 — 새 판 시작만 막는다. */
-    val lockReason: () -> String? = { null },
 ) {
     enum class Phase { ready, playing, paused, countdown, result }
 
@@ -77,9 +74,6 @@ class TankPlayModel(
      */
     var onRoundStarted: () -> Unit = {}
     var onRoundFinished: (score: Int) -> Unit = {}
-
-    /** 〔판 14 · CONTRACT-GGL §4-3〕 게임 탭 카드 잠금 — 도는 판(판 · 정지 · 3-2-1)이 있으면 열어 둔다(하던 판은 끝까지), 아니면 [lockReason]. */
-    val entryLock: String? get() = if (phase == Phase.ready || phase == Phase.result) lockReason() else null
 
     /** 지금 읽고 쓰는 계정(이어하기 · 최고 저장 칸의 꼬리). 로그아웃 때 이 계정의 칸을 지운다. */
     private var boundUser: String? = userID()
@@ -171,9 +165,9 @@ class TankPlayModel(
 
     // MARK: 시작 · 정지 · 끝
 
-    /** 카드 단추(처음부터 · N번째 판부터) 또는 판 톡(null = 기본 이어하기). 돌고 있거나 막혔으면 아무것도 안 한다. */
+    /** 카드 단추(처음부터 · N번째 판부터) 또는 판 톡(null = 기본 이어하기). 돌고 있으면 아무것도 안 한다. */
     fun start(button: TankStartChoice.Button? = null) {
-        if (screen.isRunning || lockReason() != null) return
+        if (screen.isRunning) return
         releaseInputs()
         paused = false
         countdownLeft = 0.0

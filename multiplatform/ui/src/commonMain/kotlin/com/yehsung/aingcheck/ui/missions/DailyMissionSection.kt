@@ -69,7 +69,6 @@ fun MeDailyMissionsSection(store: MeStore, reduceMotion: Boolean = false, frozen
                 val content = MeDailyMissionRowContent.make(
                     mission, store.dailyMissionClaimDidFail(mission.key), links.rummyPlayable, links.reversiPlayable, links.crossyDuelPlayable,
                     links.alkkagiPlayable, links.mahjongPlayable, links.tugPlayable, links.yutPlayable,
-                    blockReason = if (mission.blocked) links.gameBlockReason(mission.game) else null,
                 )
                 MissionRow(
                     modifier = Modifier.testTag(MissionTags.row(mission.key)),

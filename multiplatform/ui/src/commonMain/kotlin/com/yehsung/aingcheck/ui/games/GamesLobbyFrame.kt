@@ -162,8 +162,7 @@ fun GamesLobbyInviteRow(
 }
 
 /**
- * 연습 상대 한 줄: 카드 하나 · 로봇 아잉 얼굴 40 · 제목 type15 600 · 설명 type13 label2 · ›. 못 하는 동안은 흐리고 › 없음 —
- * 그룹이 막은 까닭이 있으면 설명 자리에 자물쇠와 함께.
+ * 연습 상대 한 줄: 카드 하나 · 로봇 아잉 얼굴 40 · 제목 type15 600 · 설명 type13 label2 · ›. 못 하는 동안(판 · 신청)은 흐리고 › 없음.
  */
 @Composable
 fun GamesLobbyPracticeCard(
@@ -172,7 +171,6 @@ fun GamesLobbyPracticeCard(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    lockReason: String? = null,
     /** 누르면 무엇이 열리는지(화면 읽기 — 게임 문구 그대로). */
     hint: String? = null,
 ) {
@@ -188,14 +186,7 @@ fun GamesLobbyPracticeCard(
             BoardPortrait("robot", CharacterMood.Plain, 40.dp, stoneIsBlack = null, modifier = Modifier.alpha(if (enabled) 1f else 0.5f), subject = null)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = AingType.type15Strong, color = if (enabled) colors.label else colors.label2)
-                if (lockReason != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AingIcon(AppIcon.LockFill, contentDescription = null, size = 13.dp, tint = colors.label2)
-                        Text(lockReason, style = AingType.type13, color = colors.label2)
-                    }
-                } else {
-                    Text(subtitle, style = AingType.type13, color = colors.label2)
-                }
+                Text(subtitle, style = AingType.type13, color = colors.label2)
             }
             if (enabled) AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 18.dp, tint = colors.label3)
         }

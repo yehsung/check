@@ -88,7 +88,6 @@ import com.yehsung.aingcheck.ui.games.GamesLobbyInviteRow
 import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
 import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
 import com.yehsung.aingcheck.ui.games.GamesRulesListSheet
-import com.yehsung.aingcheck.core.stores.games.localBlock
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -167,7 +166,7 @@ fun GamesAlkkagiScreen(
             }
             else -> {
                 GamesHeaderBar(AlkkagiPhoneText.title, onBack = onBack, trailing = { GamesRulesBookButton(AlkkagiPhoneText.rulesTitle, onClick = { showsRules = true }) })
-                AlkkagiLobby(store, alkkagi, myUserID, onChallenge = { stakeTarget = it }, onPractice = { if (!alkkagi.refusePracticeIfBlocked()) practicing = true })
+                AlkkagiLobby(store, alkkagi, myUserID, onChallenge = { stakeTarget = it }, onPractice = { practicing = true })
             }
         }
     }
@@ -229,11 +228,10 @@ private fun AlkkagiLobby(store: GamesStore, alkkagi: AlkkagiOnlineStore, myUserI
         }
         // 1:1 대기방(판 9) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
         com.yehsung.aingcheck.ui.games.rooms.GamesDuelRoomsSection(store.context.duelRooms, com.yehsung.aingcheck.core.wire.rooms.DuelRoomGame.alkkagi, messages = store.context.messagesSafety)
-        // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL〕 연습판은 서버를 거치지 않는다 — 내 그룹이 알까기를 막았으면 앱이 막는다.
-        val practiceLock = alkkagi.gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.alkkagi)
+        // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL v2〕 연습(컴퓨터 상대)은 그룹이 막지 않는다.
         GamesLobbyPracticeCard(
-            AlkkagiPhoneText.practiceButton, AlkkagiPhoneText.practiceHelp, enabled = practiceLock == null, onClick = onPractice,
-            modifier = Modifier.testTag(AlkkagiLobbyTags.PRACTICE), lockReason = practiceLock, hint = practiceLock ?: AlkkagiPhoneText.practiceHelp,
+            AlkkagiPhoneText.practiceButton, AlkkagiPhoneText.practiceHelp, enabled = true, onClick = onPractice,
+            modifier = Modifier.testTag(AlkkagiLobbyTags.PRACTICE), hint = AlkkagiPhoneText.practiceHelp,
         )
         // 〔판 10 · WP-05〕 group 모드는 "내 그룹 사람".
         SectionHeader(com.yehsung.aingcheck.core.stores.games.DuelGroupText.lobbyTitle(AlkkagiPhoneText.usersTitle, store.context.serverGate.state.isGroupMode), padded = true)

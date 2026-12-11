@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.games.GamesMiniGameText
 import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsStore
@@ -205,15 +203,8 @@ private fun PhoneTokenSection(store: RankingsStore, me: RankingsMyFace, scope: C
 private fun PhoneMiniGameSection(store: RankingsStore, me: RankingsMyFace, scope: CoroutineScope) {
     val state = store.miniGameState
     val entries = store.miniGameBoard
-    // 〔판 14 · CONTRACT-GGL §6-2〕 고른 그룹이 막은 게임은 칩 줄에서 숨기고, 보던 게임이 빠지면 첫 게임으로 옮긴다.
-    val kinds = RankingsScreenRules.miniGameKinds(true, store.miniGameHiddenKinds)
-    LaunchedEffect(kinds, store.miniGameKind) { RankingsScreenRules.miniGameKindFallback(store.miniGameKind, kinds)?.let { store.select(it) } }
     Column {
-        if (kinds.isEmpty()) {
-            InlineNotice(GameBlockText.rankingAllBlocked, NoticeKind.Info, Modifier.padding(top = 14.dp).testTag(RankingsTags.MINIGAME_ALL_BLOCKED))
-            return@Column
-        }
-        PhoneGameChips(store.miniGameKind, kinds, Modifier.padding(top = 14.dp)) { store.select(it) }
+        PhoneGameChips(store.miniGameKind, RankingsScreenRules.miniGameKinds(true), Modifier.padding(top = 14.dp)) { store.select(it) }
         SegmentedPicker(
             options = MiniGameBoardScope.entries.map { it to it.label },
             selection = store.miniGameScope,

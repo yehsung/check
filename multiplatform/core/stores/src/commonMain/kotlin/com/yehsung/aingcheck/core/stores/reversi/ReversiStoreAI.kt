@@ -1,7 +1,6 @@
 // 원본: Sources/CheckCore/ReversiStoreAI.swift @ 12624739
 package com.yehsung.aingcheck.core.stores.reversi
 
-import com.yehsung.aingcheck.core.stores.games.localBlock
 import com.yehsung.aingcheck.core.rules.ai.ReversiAI
 import com.yehsung.aingcheck.core.rules.ai.ReversiAIGame
 import com.yehsung.aingcheck.core.rules.reversi.ReversiPlay
@@ -109,8 +108,6 @@ var ReversiStore.aiMoveChooser: ReversiAIMoveChooser
 
 /** AI 판을 연다. [humanColor] null = 무작위. AI 가 흑이면 곧바로 AI 가 생각한다. */
 fun ReversiStore.startAIMatch(humanColor: ReversiColor?) {
-    // 〔판 14 · 인계 §4 '컴퓨터 상대'〕 서버를 안 거치는 판 — 그룹이 뒤집기를 막았으면 까닭 한 줄만.
-    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.reversi)?.let { setNotice(it); return }
     if (!canStartAIMatch) {
         if (match != null || activeMatchID != null) setNotice(ReversiNoticeText.busy)
         return
@@ -124,7 +121,6 @@ fun ReversiStore.restartAIMatch() {
     if (!isAIMatch) return
     val game = aiGame ?: return
     if (!game.isFinished) return
-    gameBlockHook.localBlock(com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys.reversi)?.let { setNotice(it); return }
     beginAIGame(game.humanColor)
 }
 

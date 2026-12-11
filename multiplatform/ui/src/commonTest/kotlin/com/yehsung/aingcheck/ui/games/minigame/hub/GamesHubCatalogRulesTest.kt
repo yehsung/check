@@ -48,8 +48,11 @@ class GamesHubCatalogRulesTest {
 
     @Test
     fun blockKeysAreServerKeysAndFullNamesAreTheGamesOwnTitles() {
+        // 〔GGL v2〕 그룹이 막을 수 있는 키는 함께 하는 판이 있는 열둘 — 혼자뿐인 칸(타이밍 바 · 플래피 · 탱크)의 키는 서버 목록 밖(모르는 키로 무시).
         val keys = GameBlockKeys.ordered.map { it.first }.toSet()
-        for (e in GamesHubCatalog.entries) assertTrue(e.blockKey in keys, "${e.id} 막힘 키 ${e.blockKey}")
+        val soloOnly = setOf("timing_bar", "flappy", "tank")
+        for (e in GamesHubCatalog.entries) assertTrue(e.blockKey in keys || e.blockKey in soloOnly, "${e.id} 막힘 키 ${e.blockKey}")
+        for (e in GamesHubCatalog.entries.filter { it.group != GamesHubGroup.solo }) assertTrue(e.blockKey in keys, "함께 하는 칸 ${e.id} 의 키 ${e.blockKey} 가 그룹 막힘 목록 밖")
         val titles = mapOf(
             "timing_bar" to MiniGameKind.timingBar.title, "flappy" to MiniGameKind.flappy.title, "tetris" to MiniGameKind.tetris.title,
             "crossy" to MiniGameKind.crossy.title, "hill" to MiniGameKind.hill.title,
@@ -80,9 +83,9 @@ class GamesHubCatalogRulesTest {
         val gomoku = GamesHubCatalog.entry("gomoku")!!
         val rummy = GamesHubCatalog.entry("rummy")!!
         val timing = GamesHubCatalog.entry("timing_bar")!!
-        val full = GamesHubTileFacts(blocked = true, busyElsewhere = true, mine = true, myTurn = true, incoming = 2, outgoing = true, wins = 2, losses = 1)
-        assertEquals(GamesHubTileState(GamesHubBadge.Locked, dimmed = true, opens = false), GamesHubTileState.resolve(gomoku, full))
-        var f = full.copy(blocked = false, mine = false)
+        // 〔GGL v2〕 '잠김'(그룹 막힘) 딱지는 없다 — 맨 앞은 다른 판으로 막힘.
+        val full = GamesHubTileFacts(busyElsewhere = true, mine = true, myTurn = true, incoming = 2, outgoing = true, wins = 2, losses = 1)
+        var f = full.copy(mine = false)
         assertEquals(GamesHubTileState(null, dimmed = true, opens = false), GamesHubTileState.resolve(gomoku, f))
         f = f.copy(busyElsewhere = false, mine = true)
         assertEquals(GamesHubBadge.MyTurn, GamesHubTileState.resolve(gomoku, f).badge)
@@ -108,7 +111,7 @@ class GamesHubCatalogRulesTest {
     @Test
     fun requestTilesComeFirstOthersKeepTheirPlace() {
         val duel = GamesHubCatalog.entries(GamesHubGroup.duel)
-        val facts = mapOf("reversi" to GamesHubTileFacts(incoming = 1), "chess" to GamesHubTileFacts(blocked = true, incoming = 1), "alkkagi" to GamesHubTileFacts(incoming = 2))
+        val facts = mapOf("reversi" to GamesHubTileFacts(incoming = 1), "chess" to GamesHubTileFacts(busyElsewhere = true, incoming = 1), "alkkagi" to GamesHubTileFacts(incoming = 2))
         val ordered = GamesHubTileState.ordered(duel) { GamesHubTileState.resolve(it, facts[it.id] ?: GamesHubTileFacts()) }
         assertEquals(listOf("alkkagi", "reversi", "gomoku", "chess"), ordered.map { it.id }.take(4))
     }
@@ -140,7 +143,7 @@ class GamesHubCatalogRulesTest {
         assertEquals(GamesHubBadge.NewGame, GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!!, GamesHubTileFacts(wins = 2, isNew = true)).badge)
         assertEquals(GamesHubBadge.Incoming(1), GamesHubTileState.resolve(GamesHubCatalog.entry("yut")!!, GamesHubTileFacts(incoming = 1, isNew = true)).badge)
         assertEquals(GamesHubBadge.Outgoing, GamesHubTileState.resolve(GamesHubCatalog.entry("tug")!!, GamesHubTileFacts(outgoing = true, isNew = true)).badge)
-        assertEquals(GamesHubBadge.Locked, GamesHubTileState.resolve(hill, GamesHubTileFacts(blocked = true, isNew = true)).badge)
+        assertNull(GamesHubTileState.resolve(hill, GamesHubTileFacts(busyElsewhere = true, isNew = true)).badge, "다른 판으로 막힌 칸은 딱지 없음(새 게임보다 앞)")
         assertEquals("새 게임", GamesHubBadge.NewGame.short)
         assertEquals("새 게임", GamesHubBadge.NewGame.spoken)
         assertFalse(GamesHubBadge.NewGame.isTodo, "새 게임이 할 일 색")

@@ -79,10 +79,12 @@ class BumpSoccerDuelScreenDesktopTest {
     }
 
     /** 12-08: lobbyRooms = 1:1 대기방 절에 축구 방 · restartWait = 판 도중 다시 켜져 lost_state 기권 답을 기다리는 판(세 기기 글 ①). */
-    /** 〔판 14 · 축구 합침〕 lobbyBlocked = 그룹이 축구를 막은 사람이 로비에(흐림 · 맨 뒤 · '이 게임 못 함') · lobbyLocked = 내 그룹이 축구를 막음(1:1 문 · 연습 잠김 · 받은 신청은 까닭 + [거절]만). */
-    private val LOCK_REASON = "구름 그룹이 막아 둔 게임이에요"
+    /** 〔판 14 · 축구 합침〕 lobbyBlocked = 그룹이 축구를 막은 사람이 로비에(흐림 · 맨 뒤 · '이 게임 못 함') · lobbyRefused = 〔GGL v2〕 받은 신청을 수락했는데 서버가 같은 그룹 사람끼리라 거절(그 카드만 까닭 + [거절]) —
+     *  1:1 문 · 연습 · 대기방 · 사람 목록은 그대로(내 그룹 막힘만으로는 잠그지 않는다). */
+    private val REFUSAL = "구름 그룹 사람끼리는 할 수 없는 게임이에요"
+    private val REFUSED_INVITE = "eeeeeeee-0000-4000-8000-000000000071"
 
-    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow, lobbyRooms, restartWait, lobbyBlocked, lobbyLocked }
+    enum class Shot { lobby, lobbyClosed, stakeCover, waiting, slow, playing, result, noShow, lobbyRooms, restartWait, lobbyBlocked, lobbyRefused }
 
     /** 축구 방 둘(판돈 없음 · 3)이 열린 1:1 대기방 스토어(목록을 그리기 전에 받아 둔다 — 굳은 렌더). */
     private fun soccerRooms(): com.yehsung.aingcheck.core.stores.rooms.DuelRoomStore {
@@ -137,7 +139,7 @@ class BumpSoccerDuelScreenDesktopTest {
     private fun facts(shot: Shot): BumpSoccerDuelFacts {
         val s = store()
         val match = when (shot) {
-            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover, Shot.lobbyRooms, Shot.lobbyBlocked, Shot.lobbyLocked -> null
+            Shot.lobby, Shot.lobbyClosed, Shot.stakeCover, Shot.lobbyRooms, Shot.lobbyBlocked, Shot.lobbyRefused -> null
             // 시작 20초 뒤 · 세션 없음 · 끝 보고 없음 — 다시 켠 앱이 lost_state 기권을 냈다(답 기다림).
             Shot.restartWait -> baseMatch().copy(meReady = true, opponentReady = true, startAtServerMs = NOW_MS - 20_000)
             Shot.waiting -> baseMatch().copy(meReady = true)
@@ -148,14 +150,14 @@ class BumpSoccerDuelScreenDesktopTest {
             Shot.noShow -> baseMatch().copy(isFinished = true, outcome = BumpSoccerOutcome.win, endReason = BumpSoccerEndReason.noShow,
                 meReady = true, opponentReady = false)
         }
-        s.stagePreview(match = match, lobby = lobby(blockedPerson = shot == Shot.lobbyBlocked), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed, resignedLostState = shot == Shot.restartWait)
-        if (shot == Shot.lobbyLocked) s.gameBlockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
-            override fun reason(key: String): String? = LOCK_REASON
+        s.stagePreview(match = match, lobby = lobby(blockedPerson = shot == Shot.lobbyBlocked), ranking = ranking(), doorOpen = shot != Shot.lobbyClosed, resignedLostState = shot == Shot.restartWait,
+            acceptRefused = if (shot == Shot.lobbyRefused) setOf(REFUSED_INVITE) else emptySet())
+        if (shot == Shot.lobbyRefused) s.gameBlockHook = object : com.yehsung.aingcheck.core.stores.games.GameBlockHook {
+            override fun reason(key: String): String? = REFUSAL
             override fun serverRefused() {}
         }
         val f = BumpSoccerDuelFacts(
-            s, rubyBalance = { 10L }, duelRooms = if (shot == Shot.lobbyRooms || shot == Shot.lobbyLocked) soccerRooms() else null,
-            groupLock = { if (shot == Shot.lobbyLocked) LOCK_REASON else null },
+            s, rubyBalance = { 10L }, duelRooms = if (shot == Shot.lobbyRooms || shot == Shot.lobbyRefused) soccerRooms() else null,
         )
         if (shot == Shot.stakeCover) f.stakeTarget = lobby().users!!.first()
         return f
@@ -182,7 +184,7 @@ class BumpSoccerDuelScreenDesktopTest {
                 if (shot == Shot.playing) {
                     BumpSoccerDuelMatchBody(playingView(), f, BumpSoccerSprites.vector, BumpSoccerPlayers.vector, live = true, onBack = {})
                 } else {
-                    val model = remember { BumpSoccerPracticeModel(null) { 11u }.also { if (shot == Shot.lobbyLocked) it.lockReason = { LOCK_REASON } } }
+                    val model = remember { BumpSoccerPracticeModel(null) { 11u } }
                     BumpSoccerScreen(model, art, null, onBack = {}, frameLoop = false, duel = f)
                 }
             }

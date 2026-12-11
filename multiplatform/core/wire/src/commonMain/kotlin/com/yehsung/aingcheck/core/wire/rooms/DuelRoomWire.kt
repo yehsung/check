@@ -210,11 +210,12 @@ object DuelRoomText {
     const val stakeFree = "판돈 없이"
 
     /**
-     * 〔판 14〕 그룹이 막은 게임(이름을 모를 때) — `GameBlockText.blockedFallback` 과 **같은 글**이다(선 모듈은 규칙 모듈을 못 봐서 두 벌 · GameBlocksRulesTest 가 같음을 잰다).
+     * 〔판 14 · GGL v2〕 같은 그룹 사람끼리 막힌 게임(그룹 이름을 모를 때) — `GameBlockText.blockedFallback` 과 **같은 글**이다
+     * (선 모듈은 규칙 모듈을 못 봐서 두 벌 · GameBlocksRulesTest 가 같음을 잰다).
      */
-    const val gameBlocked = "내 그룹이 막아 둔 게임이에요"
+    const val gameBlocked = "같은 그룹 사람끼리는 할 수 없는 게임이에요"
 
-    /** 〔판 14〕 방장이 이 게임을 할 수 없어 방이 닫혔다(`room_gone` · reason `host_game_blocked`) — 상대 쪽 글은 그룹 이름 · 까닭을 넣지 않는다(§4-1). */
+    /** 〔판 14 · v1〕 방장이 이 게임을 할 수 없어 방이 닫혔다(`room_gone` · reason `host_game_blocked`). v2 서버는 보내지 않는다(방은 그대로 · 들어가는 사람만 거절) — 와도 읽게 남긴다. */
     const val hostGameBlocked = "상대가 이 게임을 할 수 없어 방이 닫혔어요"
 
     /** 〔판 10〕 정지된 계정(대결 8종 `DuelGroupText.suspended` 와 같은 글). */

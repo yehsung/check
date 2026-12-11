@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerBackdrop
 import com.yehsung.aingcheck.core.rules.minigame.bumpsoccer.BumpSoccerPracticeLevel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerButton
-import com.yehsung.aingcheck.core.rules.groupgames.GameBlockText
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPose
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeModel
 import com.yehsung.aingcheck.core.stores.bumpsoccer.BumpSoccerPracticeText
@@ -64,14 +63,13 @@ class BumpSoccerScreenDesktopTest {
         const val F60 = 16_666_667L
     }
 
-    enum class Shot { lobby, locked, playing, paused, countdown, result }
+    enum class Shot { lobby, playing, paused, countdown, result }
 
     /** 장면 하나의 모델(같은 장면은 늘 같은 판 — 씨앗 · 입력 고정). 프레임 시계는 돌리지 않는다(시험이 판을 민다). */
     private fun model(shot: Shot): BumpSoccerPracticeModel {
         val m = BumpSoccerPracticeModel(null) { SEED }
         when (shot) {
             Shot.lobby -> Unit
-            Shot.locked -> m.lockReason = { GameBlockText.reason(listOf("콩이네")) }
             Shot.result -> {
                 m.start(BumpSoccerPracticeLevel.hard)
                 var guard = 0
@@ -153,7 +151,7 @@ class BumpSoccerScreenDesktopTest {
         // 기준선: 판정기가 옛 꼴 둘을 잡는다.
         assertEquals(listOf("1:1" to "1:1 대결은 곧 열려요"), repeats(listOf("1:1", "1:1 대결은 곧 열려요", "컴퓨터와 연습")))
         assertEquals(1, repeats(listOf(BumpSoccerPracticeText.lobbyRules, "하는 법", BumpSoccerPracticeText.lobbyRules)).size)
-        val models = listOf(Shot.lobby, Shot.locked).associateWith { model(it) }
+        val models = listOf(Shot.lobby).associateWith { model(it) }
         var shot by mutableStateOf(Shot.lobby)
         setContent { Screen(models.getValue(shot), dark = false) }
         for (s in models.keys) {
@@ -216,10 +214,10 @@ class BumpSoccerScreenDesktopTest {
             "$s: 밝음 ${a.size}줄 · 어두움 ${b.size}줄 — " + a.zip(b).firstOrNull { it.first != it.second }?.let { "${it.first} ≠ ${it.second}" }
         }
         assertTrue(diffs.isEmpty(), "두 모드 구성이 다르다:\n" + diffs.joinToString("\n"))
-        // 기준선: 장면이 바뀌면 나무가 바뀐다(비교가 내용을 본다 — 잠금 줄 하나 · 정지 가림막 하나).
-        assertNotEquals(layouts[Shot.lobby to false], layouts[Shot.locked to false])
+        // 기준선: 장면이 바뀌면 나무가 바뀐다(비교가 내용을 본다 — 정지 가림막 하나).
         assertNotEquals(layouts[Shot.playing to false], layouts[Shot.paused to false])
-        assertTrue(layouts.getValue(Shot.locked to false).any { "bumpSoccer.lock" in it }, "잠긴 로비에 자물쇠 줄이 없다")
+        // 〔GGL v2〕 연습 로비에 그룹 잠금 줄이 없다(연습은 그룹이 막지 않는다).
+        assertTrue(layouts.getValue(Shot.lobby to false).none { "bumpSoccer.lock" in it }, "연습 로비에 옛 잠금 줄이 있다")
         assertTrue(layouts.getValue(Shot.paused to true).any { "bumpSoccer.resume" in it }, "정지에 [이어하기]가 없다")
 
         // ② 판 캔버스 안은 두 모드가 같은 픽셀.

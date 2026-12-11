@@ -1,5 +1,5 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §6-2 — 그 그룹 순위 화면에서 막은 게임 칩을 숨긴다(그룹 범위의 teams[].game_blocks).
-// '모든 그룹' 칩 · 전체 범위 · 막지 않은 그룹 칩은 그대로.
+// 계약: .claude/group-game-limit-1207/CHANGE-1211-같은-그룹끼리만.md §5 '지운다'(그룹 순위 숨김) · 대표 #d_HrSigZXx2cNw
+// 〔판 14 · GGL v2〕 그룹 순위는 막은 게임도 그대로 보인다 — 혼자 판 · 다른 사람과의 판 기록은 그 그룹 순위에도 남는다.
 package com.yehsung.aingcheck.core.stores.rankings
 
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
@@ -24,10 +24,10 @@ class RankingsGroupGameBlocksTest {
 
     private val rank = """{"token":{"group":true,"global":true},"minigame":{"group":true,"global":true},"duel":{"group":true,"global":false}}"""
 
-    // 없으면: 테트리스를 막은 그룹 칩에서 테트리스가 메뉴에 남아 늘 빈 표다 · 또는 막지 않은 칩 · 전체에서도 숨는다.
+    // 없으면(v1 이 남으면): 테트리스를 막은 그룹 칩에서 테트리스가 메뉴에서 빠져 그 그룹 사람의 혼자 판 순위를 볼 수 없다.
     @Test
-    fun chosenGroupChipHidesTheGamesThatGroupBlocks() = runTest {
-        var blocks2 = ""","game_blocks":["tetris","timing_bar"]"""
+    fun aBlockingGroupChipKeepsEveryGame() = runTest {
+        val blocks2 = ""","game_blocks":["tetris","gomoku"]"""
         val h = StoreHarness(this) { r ->
             when (r.rpcName) {
                 "team_mine" -> Reply.Json(teamMine(blocks2))
@@ -43,38 +43,11 @@ class RankingsGroupGameBlocksTest {
         advanceUntilIdle()
         store.select(RankingsBoard.minigame)
         advanceUntilIdle()
+        store.selectChip("team-2")
+        advanceUntilIdle()
+        store.select(MiniGameKind.tetris)
+        advanceUntilIdle()
+        assertEquals(MiniGameKind.tetris, store.miniGameKind, "막은 그룹 칩에서도 테트리스를 고를 수 있다")
         assertEquals(RankingsScope.group, store.currentScope)
-        assertEquals(emptySet(), store.miniGameHiddenKinds, "'모든 그룹' 칩 — 서버도 그대로다")
-
-        store.selectChip("team-2")
-        advanceUntilIdle()
-        assertEquals(setOf(MiniGameKind.timingBar, MiniGameKind.tetris), store.miniGameHiddenKinds)
-        // '모든 그룹' 칩으로 돌아오면 막은 그룹이 아직 골라져 있어도(지금 탭과 같은 고른 그룹) 숨기지 않는다.
-        store.selectChip(null)
-        advanceUntilIdle()
-        assertEquals("team-2", store.peopleTeamID)
-        assertEquals(emptySet(), store.miniGameHiddenKinds, "'모든 그룹' 칩 — 막은 그룹을 고른 채여도 그대로")
-        store.selectChip("team-1")
-        advanceUntilIdle()
-        assertEquals(emptySet(), store.miniGameHiddenKinds, "막지 않은 그룹")
-
-        store.selectChip("team-2")
-        store.selectScope(RankingsScope.all)
-        advanceUntilIdle()
-        assertEquals(emptySet(), store.miniGameHiddenKinds, "전체 범위는 그대로")
-        store.selectScope(RankingsScope.group)
-        advanceUntilIdle()
-
-        blocks2 = ""","game_blocks":["all"]"""
-        h.session.refreshProfile()
-        advanceUntilIdle()
-        store.selectChip("team-2")
-        advanceUntilIdle()
-        assertEquals(MiniGameKind.entries.toSet(), store.miniGameHiddenKinds, "all = 모든 게임")
-
-        blocks2 = "" // 꺼짐 — 칸 자체가 없다
-        h.session.refreshProfile()
-        advanceUntilIdle()
-        assertEquals(emptySet(), store.miniGameHiddenKinds)
     }
 }

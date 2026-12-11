@@ -1,5 +1,5 @@
-// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §1 · §3-1 · §3-2 · §3-3 · §4-1 — 합성 JSON.
-// 〔판 14 · 그룹 게임 잠그기〕 새 칸은 서버 스위치가 켜졌을 때만 온다 — 없으면 막힘 없음(지금과 같은 응답).
+// 계약: .claude/group-game-limit-1207/CONTRACT-GGL.md §1 · §3-1 · §3-2 · §4-1 · CHANGE-1211 §6(v2) — 합성 JSON.
+// 〔판 14 · GGL v2〕 새 칸은 서버 스위치가 켜졌을 때만 온다 — 없으면 막힘 없음(지금과 같은 응답). v1 의 `blocked_games` 는 읽지 않는다.
 package com.yehsung.aingcheck.core.wire.group
 
 import com.yehsung.aingcheck.core.wire.models.AppBootstrap
@@ -14,9 +14,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class GameBlocksWireTest {
-    // 없으면: 막힘 합계를 버려 자물쇠가 서지 않거나 · 이름을 가린 그룹(null)을 버려 '외 N' 수가 어긋나거나 · key 없는 줄 하나로 전체가 깨진다.
+    // 없으면: 그룹마다 막은 게임을 버려 거절 글에 그룹 이름이 안 붙거나 · v1 칸(blocked_games)이 남은 서버 응답 하나로 전체가 깨진다.
     @Test
-    fun teamMineCarriesBlockedGamesAndPerGroupKeys() {
+    fun teamMineCarriesPerGroupKeysAndIgnoresTheV1Total() {
         val list = decodeWire(
             GroupList.serializer(),
             """{"status":"ok","mode":"group",
@@ -31,14 +31,10 @@ class GameBlocksWireTest {
         assertEquals(listOf("all"), list.groups[1].gameBlocks)
         assertNull(list.groups[2].gameBlocks, "칸 없음 = 막힘 없음")
         assertEquals(listOf("chess"), list.outgoingRequests.single().gameBlocks)
-        val blocked = list.blockedGames!!
-        assertEquals(listOf("tetris", "chess", "gomoku"), blocked.map { it.key }, "key 없는 줄만 버린다")
-        assertEquals(listOf("둘째 그룹", null), blocked[1].teamNames, "가린 이름은 자리를 지킨 null")
-        assertEquals(listOf("t1", "t2"), blocked[1].teamIds)
-        assertEquals(listOf<String?>(null), blocked[2].teamNames, "글자가 아닌 이름 = null")
+        assertEquals(listOf("막기 시험 하나", null, null), list.groups.map { it.name }, "v1 칸이 있어도 그룹 줄은 그대로")
 
         val off = decodeWire(GroupList.serializer(), """{"status":"ok","mode":"group","teams":[{"team_id":"t1"}],"requests_out":[]}""")
-        assertNull(off.blockedGames, "스위치 꺼짐 — 칸 없음")
+        assertNull(off.groups.single().gameBlocks, "스위치 꺼짐 — 칸 없음")
     }
 
     // 없으면: 가입 전 한 줄(미리보기 · 공개 목록)이 서지 않는다.

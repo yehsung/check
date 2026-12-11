@@ -95,6 +95,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.yehsung.aingcheck.ui.games.GamesLiveFaces
 import com.yehsung.aingcheck.ui.games.GamesLiveFace
 import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 
 object AlkkagiLobbyTags {
     const val LOBBY = "alkkagi.lobby"
@@ -367,12 +368,11 @@ private fun Ranking(alkkagi: AlkkagiOnlineStore, myUserID: String?) {
             board != null && board.entries.isNotEmpty() -> {
                 val rows = board.entries.take(20)
                 rows.forEachIndexed { index, entry ->
-                    GroupRow(dividerInset = if (index == rows.size - 1) null else AingDimens.cardPadding, minHeight = 48.dp, isHighlighted = entry.id == myUserID?.lowercase()) {
-                        Text("${entry.rank}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM), color = colors.label, modifier = Modifier.width(28.dp), textAlign = TextAlign.Center)
-                        PersonAvatar(entry.displayName, entry.id, 28.dp, url = entry.avatarURL, characterHint = entry.characterID)
-                        PersonName(AlkkagiPhoneText.displayName(entry.displayName), Modifier.weight(1f))
-                        Text(AlkkagiPhoneText.points(entry.points), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2)
-                    }
+                    // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 배지 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 칠 + '나'.
+                    GamesSimpleRankRow(
+                        entry.rank, AlkkagiPhoneText.displayName(entry.displayName), entry.id, entry.avatarURL, entry.characterID,
+                        value = AlkkagiPhoneText.points(entry.points), isMe = entry.id == myUserID?.lowercase(), isLast = index == rows.size - 1,
+                    )
                 }
             }
             else -> GroupRow(dividerInset = null) {

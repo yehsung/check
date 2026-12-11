@@ -535,7 +535,7 @@ private fun NavGraphBuilder.gamesGraph(
         AlkkagiRoute(store = p.games, myUserID = p.session.userID, myName = p.me.displayName, onBack = { nav.popBackStack() }, myCharacterID = p.me.equippedServerID)
     }
     shellScreen<Dest.Mahjong> {
-        MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() })
+        MahjongRoute(store = p.games, myName = p.me.displayName, myCharacter = p.me.equippedServerID, onBack = { nav.popBackStack() }, myUserID = p.session.userID)
     }
     shellScreen<Dest.Tug> {
         com.yehsung.aingcheck.android.screens.games.tug.TugRoute(store = p.games, myUserID = p.session.userID, onBack = { nav.popBackStack() })

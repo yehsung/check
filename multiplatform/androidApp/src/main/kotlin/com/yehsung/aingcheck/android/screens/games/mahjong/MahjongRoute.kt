@@ -19,7 +19,7 @@ import com.yehsung.aingcheck.core.stores.rummy.GamesRummyInterfaceOrientation
 import com.yehsung.aingcheck.ui.games.mahjong.GamesMahjongScreen
 
 @Composable
-fun MahjongRoute(store: GamesStore, myName: String?, myCharacter: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun MahjongRoute(store: GamesStore, myName: String?, myCharacter: String?, onBack: () -> Unit, modifier: Modifier = Modifier, myUserID: String? = null) {
     val mahjong = store.mahjong
     if (mahjong == null) {
         LaunchedEffect(Unit) { onBack() }
@@ -31,5 +31,5 @@ fun MahjongRoute(store: GamesStore, myName: String?, myCharacter: String?, onBac
     } else {
         modifier
     }
-    GamesMahjongScreen(store, mahjong, myName, myCharacter, shaped, onBack)
+    GamesMahjongScreen(store, mahjong, myName, myCharacter, shaped, onBack, myUserID = myUserID)
 }

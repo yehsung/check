@@ -62,6 +62,10 @@ import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawBehind
 import com.yehsung.aingcheck.ui.games.gomoku.BoardAvatar
+import com.yehsung.aingcheck.ui.games.minigame.kit.RankBadge
+import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
+import com.yehsung.aingcheck.ui.games.minigame.kit.PersonName
+import com.yehsung.aingcheck.ui.games.minigame.kit.rowSubtitleStyle
 
 /** 게임 그림 띠 치수. */
 object GamesLobbyHeroMetrics {
@@ -74,6 +78,7 @@ object GamesLobbyTags {
     const val HERO_RECORD = "games-lobby-hero-record"
     const val HERO_RUBY = "games-lobby-hero-ruby"
     const val LIVE_FACES = "games-lobby-live-faces"
+    const val RANK_ROW = "games-rank-row"
     const val PRACTICE = "games-lobby-practice"
     const val INVITE_ROW = "games-lobby-invite-row"
     const val RULES_BOOK = "games-lobby-rules-book"
@@ -260,5 +265,44 @@ fun GamesLiveFaces(a: GamesLiveFace, b: GamesLiveFace, modifier: Modifier = Modi
                 drawCircle(ringColor, radius = this.size.minDimension / 2 + GamesLiveFacesMetrics.ring.toPx())
             },
         ) { BoardAvatar(b.name, b.id, side, url = b.url, characterHint = b.characterID) }
+    }
+}
+
+// MARK: 게임 안 순위 줄(§8)
+
+/** 순위 줄 한 문장(화면 읽기) — "3위, 이름, 나, +4, 6승 2패". 순위를 모르면 순위 칸을 뺀다. */
+object GamesSimpleRankText {
+    fun accessibility(rank: Int?, name: String, isMe: Boolean, value: String, detail: String?): String =
+        listOfNotNull(rank?.let { "${it}위" }, name, if (isMe) "나" else null, value, detail).joinToString(", ")
+}
+
+/**
+ * 〔새 디자인 4단계 · §8 게임 안 순위〕 순위 한 줄(아이폰 GamesSimpleRankRow 4ab499173) — 오목 · 체스 · 뒤집기 · 1:1 테트리스 · 큐브 순위와 같은 꼴
+ * (순위 배지 24 · 얼굴 30 · 이름 + 센터 · 오른쪽 값 굵게 + 작은 줄 · 최소 48 · 내 행 칠 + '나'). 순위를 모르는 줄(마작 서버 null)은 "—".
+ */
+@Composable
+fun GamesSimpleRankRow(
+    rank: Int?, name: String, id: String, url: String?, characterID: String?, value: String, isMe: Boolean, isLast: Boolean,
+    modifier: Modifier = Modifier, center: String? = null, detail: String? = null,
+) {
+    val colors = AingTheme.colors
+    com.yehsung.aingcheck.ui.games.minigame.kit.GroupRow(
+        dividerInset = if (isLast) null else AingDimens.cardPadding + 24.dp + AingDimens.space3 + 30.dp + AingDimens.space3,
+        minHeight = 48.dp,
+        padding = androidx.compose.foundation.layout.PaddingValues(horizontal = AingDimens.cardPadding, vertical = 7.dp),
+        isHighlighted = isMe,
+        modifier = modifier.testTag(GamesLobbyTags.RANK_ROW).clearAndSetSemantics { contentDescription = GamesSimpleRankText.accessibility(rank, name, isMe, value, detail) },
+    ) {
+        if (rank != null) {
+            RankBadge(rank)
+        } else {
+            Text("—", Modifier.width(24.dp), style = AingType.type15Strong, color = colors.label2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        PersonAvatar(name, id, 30.dp, url = url, characterHint = characterID)
+        PersonName(name, Modifier.weight(1f), center = center, isMe = isMe)
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(value, style = androidx.compose.material3.MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = colors.label, maxLines = 1)
+            if (detail != null) Text(detail, style = rowSubtitleStyle().copy(fontFeatureSettings = "tnum"), color = colors.label2, maxLines = 1)
+        }
     }
 }

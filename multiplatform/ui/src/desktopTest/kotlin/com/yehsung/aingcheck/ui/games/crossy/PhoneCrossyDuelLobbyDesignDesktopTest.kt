@@ -29,6 +29,7 @@ import com.yehsung.aingcheck.ui.games.gomoku.RpcStub
 import com.yehsung.aingcheck.ui.games.gomoku.fixtureText
 import com.yehsung.aingcheck.ui.games.minigame.UiGamesHarness
 import com.yehsung.aingcheck.ui.shop.W4cDesktopSnapshots
+import com.yehsung.aingcheck.core.stores.crossy.refreshRanking
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -57,7 +58,8 @@ class PhoneCrossyDuelLobbyDesignDesktopTest {
         s.gameLoopStepSeconds = 3_600.0
         s.pollStepSeconds = 3_600.0
         s.uptime = { 1_000.0 }
-        scope.launch { s.applyLobby(lobby) }
+        s.rankingEnabled = true
+        scope.launch { s.applyLobby(lobby); s.refreshRanking() } // 순위 절(§8 공용 순위 줄)이 서게
         scope.runCurrent()
         scope.advanceTimeBy(100)
         scope.runCurrent()
@@ -102,7 +104,7 @@ class PhoneCrossyDuelLobbyDesignDesktopTest {
 
     private companion object {
         const val W = 390
-        const val H = 1100
+        const val H = 1500
         const val POOL = 6
         const val FIX = "Tests/checkTests/Fixtures/crossy-duel-rpc"
         const val ME = "06294292-2330-4534-a668-2492b7976017"

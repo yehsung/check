@@ -106,6 +106,7 @@ import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.games.GamesLobbyHero
 import com.yehsung.aingcheck.ui.games.GamesLobbyPracticeCard
 import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
+import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 
 object MahjongLobbyTags {
     const val LOBBY = "mahjong.lobby"
@@ -131,8 +132,10 @@ fun GamesMahjongScreen(
     myCharacter: String?,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
+    /** 순위 '나' 행 고르기(폰 세션 — 아이폰 `context.session.session?.userID`). 없으면 내 행 칠이 없다. */
+    myUserID: String? = null,
 ) {
-    MahjongTextScope { ScreenBody(store, mahjong, myName, myCharacter, modifier, onBack) }
+    MahjongTextScope { ScreenBody(store, mahjong, myName, myCharacter, modifier, onBack, myUserID) }
 }
 
 @Composable
@@ -143,6 +146,7 @@ private fun ScreenBody(
     myCharacter: String?,
     modifier: Modifier,
     onBack: (() -> Unit)?,
+    myUserID: String?,
 ) {
     DisposableEffect(store) {
         store.mahjongScreenDidAppear()
@@ -163,7 +167,7 @@ private fun ScreenBody(
             GamesHeaderBar(GamesMahjongText.title, onBack = onBack) {
                 GamesRulesBookButton(GamesMahjongText.rules, onClick = { sheet = MahjongSheet.rules }, modifier = Modifier.testTag(MahjongLobbyTags.RULES))
             }
-            Lobby(store, mahjong, onCreate = { sheet = MahjongSheet.createRoom }, onPractice = { sheet = MahjongSheet.practice })
+            Lobby(store, mahjong, myUserID, onCreate = { sheet = MahjongSheet.createRoom }, onPractice = { sheet = MahjongSheet.practice })
         }
         GamesMahjongScreenRule.unavailable -> Column(modifier.fillMaxSize().background(colors.background)) {
             GamesHeaderBar(GamesMahjongText.title, onBack = onBack)
@@ -184,7 +188,7 @@ private fun ScreenBody(
 }
 
 @Composable
-private fun Lobby(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit, onPractice: () -> Unit) {
+private fun Lobby(store: GamesStore, mahjong: MahjongStore, myUserID: String?, onCreate: () -> Unit, onPractice: () -> Unit) {
     val colors = AingTheme.colors
     val blockedBy = store.mahjongEntryBlock
     Column(
@@ -219,7 +223,7 @@ private fun Lobby(store: GamesStore, mahjong: MahjongStore, onCreate: () -> Unit
         )
         SectionHeader(GamesMahjongText.usersTab, padded = true)
         InsetGroup { Users(store, mahjong, onCreate) }
-        Ranking(mahjong)
+        Ranking(mahjong, myUserID)
     }
 }
 
@@ -423,7 +427,7 @@ private fun UserRow(store: GamesStore, mahjong: MahjongStore, user: MahjongLobby
 }
 
 @Composable
-private fun Ranking(mahjong: MahjongStore) {
+private fun Ranking(mahjong: MahjongStore, myUserID: String?) {
     val colors = AingTheme.colors
     LaunchedEffect(mahjong) { mahjong.loadRanking() }
     SectionHeader(GamesMahjongPhoneText.rankingTitle, trailing = SectionTrailing.Label(GamesMahjongText.rankHeader), padded = true)
@@ -440,13 +444,14 @@ private fun Ranking(mahjong: MahjongStore) {
         val rows = mahjong.ranking?.rows ?: emptyList()
         if (rows.isNotEmpty()) {
             val shown = rows.take(20)
+            val mine = myUserID?.lowercase()
             shown.forEachIndexed { offset, row ->
-                GroupRow(dividerInset = if (offset == shown.size - 1) null else AingDimens.cardPadding, minHeight = 48.dp) {
-                    Text(GamesMahjongText.rank(row.rank), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM), color = colors.label, modifier = Modifier.width(36.dp))
-                    PersonAvatar(row.displayName ?: "?", row.userId ?: "$offset", 28.dp, url = row.avatarUrl, characterHint = row.character)
-                    PersonName(row.displayName ?: "?", Modifier.weight(1f), center = row.center)
-                    Text(GamesMahjongText.avgRank(row.avgRank), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2)
-                }
+                // 〔새 디자인 4단계 · §8〕 공용 순위 줄 — 순위를 모르는 줄은 "—"(옛 글과 같음) · 오른쪽 평균 순위 · 내 행은 칠 + '나'.
+                GamesSimpleRankRow(
+                    row.rank, row.displayName ?: "?", row.userId ?: "$offset", row.avatarUrl, row.character,
+                    value = GamesMahjongText.avgRank(row.avgRank), isMe = mine != null && row.userId?.lowercase() == mine,
+                    isLast = offset == shown.size - 1, center = row.center,
+                )
             }
         } else {
             GroupRow(dividerInset = null) {

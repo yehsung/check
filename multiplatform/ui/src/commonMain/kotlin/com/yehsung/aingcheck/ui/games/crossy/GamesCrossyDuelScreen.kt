@@ -144,6 +144,7 @@ import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
 import com.yehsung.aingcheck.ui.games.GamesRulesListSheet
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -429,18 +430,11 @@ private fun CrossyDuelRankingSection(duel: CrossyDuelStore, myUserID: String?) {
         if (board != null && board.entries.isNotEmpty()) {
             val rows = board.entries.take(20)
             rows.forEachIndexed { index, entry ->
-                GroupRow(dividerInset = if (index == rows.size - 1) null else AingDimens.cardPadding, minHeight = 48.dp, isHighlighted = entry.id == myUserID?.lowercase()) {
-                    Text(
-                        "${entry.rank}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
-                        color = colors.label, modifier = Modifier.width(28.dp), textAlign = TextAlign.Center,
-                    )
-                    PersonAvatar(entry.user.displayName, entry.user.id, 28.dp, url = entry.user.avatarURL, characterHint = entry.user.characterID)
-                    PersonName(entry.user.displayName, Modifier.weight(1f))
-                    Text(
-                        CrossyDuelPhoneText.points(entry.points),
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold, fontFeatureSettings = TNUM), color = colors.label2,
-                    )
-                }
+                // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 배지 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 칠 + '나'.
+                GamesSimpleRankRow(
+                    entry.rank, entry.user.displayName, entry.user.id, entry.user.avatarURL, entry.user.characterID,
+                    value = CrossyDuelPhoneText.points(entry.points), isMe = entry.id == myUserID?.lowercase(), isLast = index == rows.size - 1,
+                )
             }
         } else {
             GroupRow(dividerInset = null) {

@@ -300,6 +300,7 @@ struct CheckCakeGiftWindowView: View {
     @MainActor static func portrait(_ id: String) -> some View {
         IsulArtRevision.observe(characterID: id)
         PeperoArtRevision.observe(characterID: id)
+        SnowmanArtRevision.observe(characterID: id)
         let cg: CGImage? = portraitCache[id] ?? {
             let made = CheckMascotAssets.image(for: .neutral, characterID: id)?
                 .cgImage(forProposedRect: nil, context: nil, hints: nil)

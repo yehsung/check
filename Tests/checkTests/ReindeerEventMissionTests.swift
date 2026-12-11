@@ -385,7 +385,7 @@ private func remCalls(_ host: String, _ rpc: String) -> [GomokuStubProtocol.Call
     static let open = REMFixture.event(progress: 75_601, achieved: true)
     static let claimed = REMFixture.event(progress: 75_601, achieved: true, claimed: true)
 
-    @Test("성공: 받기 한 번(p_protocol = 앱 능력 번호 12) · 줄은 받음 · 이벤트 자리에 순록 연출 · 안내줄 · 상점 다시 읽기 · 배지 내려감")
+    @Test("성공: 받기 한 번(p_protocol = 앱 능력 번호(순록 12 이상)) · 줄은 받음 · 이벤트 자리에 순록 연출 · 안내줄 · 상점 다시 읽기 · 배지 내려감")
     func claimOK() async throws {
         let statusBody = REMFixture.status(events: [Self.open])
         let okBody = REMFixture.claimResponse("ok", events: [Self.claimed], claimedNow: REMFixture.claimedNowReindeer)
@@ -393,13 +393,13 @@ private func remCalls(_ host: String, _ rpc: String) -> [GomokuStubProtocol.Call
         await store.refreshAchievements(reason: .missionPanel)?.value
         #expect(store.eventMissionRows.map(\.rowState) == [.claimable])
         let badgeBefore = store.missionClaimableCount
-        #expect(store.shopProtocolVersion == ShopWire.reindeerProtocol, "이 빌드가 순록을 못 그린다(번호 \(store.shopProtocolVersion))")
+        #expect(store.shopProtocolVersion >= ShopWire.reindeerProtocol, "이 빌드가 순록을 못 그린다(번호 \(store.shopProtocolVersion))")
         let task = try #require(store.claimEventMission(key: REMFixture.key))
         #expect(store.claimEventMission(key: REMFixture.key) == nil, "떠 있는 동안 두 번째 받기가 나갔다")
         await task.value
         let sent = remCalls(host, "event_mission_claim")
         #expect(sent.count == 1)
-        #expect(sent.first?.json["p_key"] as? String == REMFixture.key && sent.first?.json["p_protocol"] as? Int == 12,
+        #expect(sent.first?.json["p_key"] as? String == REMFixture.key && sent.first?.json["p_protocol"] as? Int == store.shopProtocolVersion,
                 "본문: \(sent.first?.body ?? "")")
         #expect(store.eventMissionRows.map(\.rowState) == [.claimed] && store.eventMissionClaimFailures.isEmpty)
         #expect(store.eventMissionClaimsInFlight.isEmpty)

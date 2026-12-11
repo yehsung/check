@@ -144,6 +144,10 @@ enum CheckMascotAssets {
         fileManager: FileManager = .default
     ) -> [String] {
         catalog.allIDs.filter { id in
+            // 원격 그림 캐릭터(눈사람 아잉이 — A13)는 번들에 그림이 **없다** — '번들 실재' 목록이 아니다. 원격 선언은 부르는 쪽이 더한다
+            // (`WorkTimerStore.bundledDrawableCharacterIDs` = `RemoteArtCharacters.drawableIDs(bundled:)`). 초상 조회(`SnowmanArt`)도 묻지 않는다 —
+            // 물으면 앱을 켤 때마다 받기를 연다(지금은 아무도 그리지 않으니 요청 0 이어야 한다).
+            if RemoteArtCharacters.entry(id) != nil { return false }
             // 황금 아잉이(v0.3.54): 초상 두 장 + 3D 금 마감 두 장(피부 맵 · 후광). 마감이 없으면 입어도 오버레이에 보라 아잉이 선다 —
             // 정의는 `GoldAingArt.isDrawable(on: .mac)` 한 곳이다.
             if CharacterCatalog.isGoldAing(id) { return GoldAingFinish.isDrawable(fileManager: fileManager) }
@@ -204,6 +208,7 @@ enum CheckMascotAssets {
         // 이슬 초상은 그림 저장소가 새로 받을 수 있다 — 그리는 화면이 그 관찰 값에 묶이게 읽어 둔다(`IsulArtRevision`).
         IsulArtRevision.observe(characterID: characterID)
         PeperoArtRevision.observe(characterID: characterID)
+        SnowmanArtRevision.observe(characterID: characterID)
         if let image = cache.image(key: cacheKey(mood: mood, characterID: characterID),
                                    url: portraitURL(for: mood, characterID: characterID)) {
             return image
@@ -231,6 +236,7 @@ enum CheckMascotAssets {
     static func menuBarImage(for mood: Mood, characterID: String) -> NSImage? {
         IsulArtRevision.observe(characterID: characterID)
         PeperoArtRevision.observe(characterID: characterID)
+        SnowmanArtRevision.observe(characterID: characterID)
         if let image = cache.menuBarImage(key: cacheKey(mood: mood, characterID: characterID),
                                           url: portraitURL(for: mood, characterID: characterID),
                                           size: menuBarSize) {

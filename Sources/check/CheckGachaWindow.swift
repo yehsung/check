@@ -149,6 +149,7 @@ struct CheckGachaWindowView: View {
     @MainActor static func portrait(_ id: String) -> Image {
         IsulArtRevision.observe(characterID: id)
         PeperoArtRevision.observe(characterID: id)
+        SnowmanArtRevision.observe(characterID: id)
         if let hit = portraitCache[id] { return Image(decorative: hit, scale: 1) }
         guard let cg = CheckMascotAssets.image(for: .neutral, characterID: id)?
             .cgImage(forProposedRect: nil, context: nil, hints: nil) else { return Image(systemName: "questionmark") }

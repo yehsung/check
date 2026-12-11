@@ -595,9 +595,12 @@ extension WorkTimerStore {
     /// 절대 가질 수 없는 이름**이어야 한다(서버 CHECK 의 허용 목록은 전부 소문자 낱말이다).
     static let ultraPurchaseID = "#ultra"
 
-    /// 번들을 한 번 훑어 얻은 "그림이 실제로 실린 캐릭터" 목록. 프로세스당 한 번만 파일을 묻는다
-    /// (스토어는 테스트에서 수십 개 만들어진다).
-    nonisolated static let bundledDrawableCharacterIDs: [String] = CheckMascotAssets.drawableCharacterIDs()
+    /// 번들을 한 번 훑어 얻은 "그림이 실제로 실린 캐릭터" 목록 ∪ 이 빌드가 그리는 원격 그림 캐릭터(눈사람 아잉이 — 3D 몸 `SnowmanAingFinish` ·
+    /// 초상 받기 `SnowmanArt` 가 들어 있다). 프로세스당 한 번만 파일을 묻는다(스토어는 테스트에서 수십 개 만들어진다).
+    /// 원격 선언은 캐시 · 망과 **상관없이** 늘 더한다(넣었다 뺐다 하면 능력 번호가 12 ↔ 13 으로 흔들린다) — 단 번들 목록이 비면 더하지 않는다
+    /// (빈 번들 함정 — 공용 `RemoteArtCharacters.drawableIDs(bundled:)`). 순록까지 다 있고 눈사람도 들면 번호 13(`ShopWire.snowmanProtocol`).
+    nonisolated static let bundledDrawableCharacterIDs: [String] =
+        RemoteArtCharacters.drawableIDs(bundled: CheckMascotAssets.drawableCharacterIDs())
 
     /// 이 빌드가 상점 RPC 에 싣는 능력 번호(v0.3.43 로봇).
     ///

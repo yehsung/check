@@ -626,6 +626,8 @@ final class ReactionEngine {
         if SantaAingFinish.isSanta(character) { return CharacterCatalog.santaAingID }
         // 순록 아잉이도 같은 메시라 자기 표식(`ReindeerAingFinish.markerName`)으로 가른다.
         if ReindeerAingFinish.isReindeer(character) { return CharacterCatalog.reindeerAingID }
+        // 눈사람 아잉이(A13)도 같은 메시라 자기 표식(`SnowmanAingFinish.markerName`)으로 가른다 — 눈사람 ↔ 아잉 사이의 울트라도 갈아입는다.
+        if SnowmanAingFinish.isSnowman(character) { return SnowmanAingFinish.characterID }
         return CharacterCatalog.builtInAingID
     }
 

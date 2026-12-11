@@ -79,6 +79,11 @@ extension CharacterCatalog {
         if CharacterCatalog.isReindeerAing(id) {
             return entry(id: id) == nil ? nil : ReindeerAingFinish.portraitURL(for: mood)
         }
+        // 눈사람 아잉이(A13 — 원격 그림 캐릭터)는 번들에 초상이 없다: 그림 저장소 `SnowmanArt` 가 받아 둔 초상 → 없으면 **아잉 기본 초상**을 준다
+        // (nil 이면 남의 아바타가 이니셜이 된다 — 정본 §4 "빈 그림 · 물음표 · 이니셜 금지"). 이 조회가 받기를 연다(처음 그리려 할 때 한 번).
+        if SnowmanAingFinish.isSnowmanID(id) {
+            return entry(id: id) == nil ? nil : SnowmanArt.current.portraitURL(mood)
+        }
         guard let entry = entry(id: id), let directory = entry.directory,
               let portrait = entry.manifest.portrait else { return nil }
         let file = mood == .neutral ? portrait.neutral : portrait.negative
@@ -87,14 +92,24 @@ extension CharacterCatalog {
 }
 
 extension CharacterCatalog {
-    /// 번들에서 카탈로그를 만든다. 폴더가 없으면(아직 캐릭터를 안 실은 빌드) 아잉만 담긴 카탈로그.
+    /// 번들에서 카탈로그를 만든다. 폴더가 없으면(아직 캐릭터를 안 실은 빌드) 아잉만 담긴 카탈로그 — 거기에 맥이 그리는 원격 그림 캐릭터
+    /// (눈사람 아잉이 — `withMacRemoteArtCharacters`)를 더한다.
     static func load(
         bundle: Bundle = CheckResources.bundle,
         subdirectory: String = charactersSubdirectory,
         fileManager: FileManager = .default
     ) -> CharacterCatalog {
         load(charactersDirectory: directoryURL(in: bundle, named: subdirectory, fileManager: fileManager),
-             fileManager: fileManager)
+             fileManager: fileManager).withMacRemoteArtCharacters()
+    }
+
+    /// 맥이 3D 몸까지 그리는 원격 그림 캐릭터(눈사람 아잉이 — `SnowmanAingFinish.manifest`)를 더한 카탈로그. 코어 내장 열에는 넣지 않는다
+    /// (아이폰 · 안드로이드는 몸 없이 초상만 그린다). 카탈로그에 있어야 착용값이 아잉으로 접히지 않고(`resolvedCharacterID` · 고르기) 3D 씬이 선다.
+    /// ★ 카탈로그에 든다고 칸이 서지 않는다 — 고르기 · 상점 자리표시는 `WorkTimerStore.isCharacterListed` 가 서버 행 · 보유 · 착용일 때만 세운다.
+    func withMacRemoteArtCharacters() -> CharacterCatalog {
+        guard entry(id: SnowmanAingFinish.characterID) == nil else { return self }
+        let existing = allIDs.compactMap { entry(id: $0) }
+        return CharacterCatalog(entries: existing + [Entry(manifest: SnowmanAingFinish.manifest, directory: nil)])
     }
 }
 

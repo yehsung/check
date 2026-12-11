@@ -549,7 +549,10 @@ struct V0317ShopTests {
     /// 보이고(이 빌드는 케이크를 못 그려 3 이다) 파는 줄도 아니다. 넣으면 '30 루비짜리 케이크' 가 상점 격자 · 높이 예산에 섞인다.
     @MainActor
     static var sprites: [String] {
-        CheckCharacter3DScene.catalog.allIDs.filter { $0 != CharacterCatalog.builtInAingID && !CharacterCatalog.isGiftOnlyBuiltIn($0) }
+        // 원격 그림 캐릭터(눈사람 아잉이 — A13)는 맥 카탈로그엔 있지만 파는 줄이 아니다(서버가 아직 싣지 않는다 — 정본 §3).
+        CheckCharacter3DScene.catalog.allIDs.filter {
+            $0 != CharacterCatalog.builtInAingID && !CharacterCatalog.isGiftOnlyBuiltIn($0) && RemoteArtCharacters.entry($0) == nil
+        }
     }
 
     /// **실제 서버 가격**(2026-10-14 `20261014120000_ruby_economy_v2.sql` — 그 전 30·30·50·50·70·100).

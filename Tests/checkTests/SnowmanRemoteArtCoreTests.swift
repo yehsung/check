@@ -9,7 +9,7 @@ import Testing
 //  ② 능력 번호 13: 순록까지 + 눈사람 → 13 · 눈사람이 없으면 12 · 순록이 빠지면 눈사람이 있어도 11 · 눈사람만 → 0(누적).
 //  ③ 그릴 수 있는 목록 = 번들 ∪ 원격 — 빈 번들이면 빈 목록(함정) · 카탈로그 · 내장 목록에는 눈사람이 없다(앱 혼자 칸을 세우지 않는다).
 //  ④ 받기 판정: 200 · 1바이트~4MiB · 정사각 · 192px 이상만 바꾼다 — 304 · 404 · 5xx · 깨짐 · 정사각 아님 · 작음 · 빈 본문 · 너무 큼은 그대로.
-//  ⑤ 맥은 걷는 몸이 들어가기 전이라 원격 선언을 합치지 않는다 → 12 그대로.
+//  ⑤ 맥: 걷는 몸(`SnowmanAingFinish`)이 들어간 뒤라 원격 선언을 합친다 → 13(번들 실재 목록에는 여전히 없다 — 맥 몫 시험은 `SnowmanAingMacTests`).
 
 @Suite struct SnowmanRemoteArtCoreTests {
     static let id = "aing_snowman"
@@ -89,11 +89,11 @@ import Testing
     }
 
     @MainActor
-    @Test("맥은 걷는 몸 전이라 원격 선언을 합치지 않는다: 번들 그릴 수 있는 목록에 눈사람 없음 · 맥 상점 12 그대로")
-    func macStaysTwelve() {
+    @Test("맥은 걷는 몸이 들어가 원격 선언을 합친다: 번들 실재 목록엔 눈사람 없음 · 합친 목록엔 있음 · 맥 상점 13")
+    func macSaysThirteen() {
         #expect(!CheckMascotAssets.drawableCharacterIDs().contains(Self.id))
-        #expect(!WorkTimerStore.bundledDrawableCharacterIDs.contains(Self.id))
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.reindeerProtocol)
-        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.reindeerProtocol, "맥 상점이 13 을 싣는다 — 몸 없이 원격을 합쳤다")
+        #expect(WorkTimerStore.bundledDrawableCharacterIDs.contains(Self.id))
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanProtocol)
+        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.snowmanProtocol, "맥 상점이 12 에 머문다 — 걷는 몸이 있는데 원격을 안 합쳤다")
     }
 }

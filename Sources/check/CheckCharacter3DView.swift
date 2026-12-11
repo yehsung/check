@@ -125,12 +125,20 @@ enum CheckCharacter3DScene {
             }
             logger.error("sprite scene build failed id=\(character.id, privacy: .public) — 아잉으로 접는다")
         }
-        return makeAingScene(animated: animated, finish: character.finish)
+        return makeAingScene(animated: animated, finish: character.finish, characterID: character.id)
     }
 
     /// 아잉 메시 위의 마감(금 · 무지개 · 케이크 둘 · 이슬 · 빼빼로) — `makeAingScene` 과 `makeCharacterNode`(울트라 교체)가 **같은 자리**에서 부른다.
     /// 스프라이트는 언제나 `.standard` 라 여기 오지 않는다.
-    private static func applyFinish(_ finish: CharacterManifest.Finish, to character: SCNNode) {
+    /// `characterID` = 마감 열거에 없는 맥 전용 몸(원격 그림 캐릭터 — 눈사람 아잉이)을 가르는 값. 코어 `Finish` 는 세 기기가 같이 쓰는 열거라
+    /// 눈사람(아이폰 · 안드로이드는 초상만 그린다)을 거기 더하지 않고 id 로 가른다 — 눈사람의 `Finish` 는 `.standard` 다.
+    private static func applyFinish(_ finish: CharacterManifest.Finish, characterID: String?, to character: SCNNode) {
+        // 눈사람 아잉이(A13 — 원격 그림 캐릭터): 무지개와 같은 디퓨즈 합성 + 눈사람 몸 셰이더(흰 몸 · 빨간 니트 목도리 · 눈송이) + 표식.
+        // 장식 없음 · 내려 세우지 않는다(`SnowmanAingFinish` 머리말).
+        if SnowmanAingFinish.isSnowmanID(characterID) {
+            SnowmanAingFinish.apply(to: character)
+            return
+        }
         switch finish {
         case .standard: break
         case .gold: GoldAingFinish.apply(to: character)
@@ -170,7 +178,7 @@ enum CheckCharacter3DScene {
     /// 내장 아잉(3D) 씬. **v0.3.15 이전의 `makeScene` 본문 그대로다** — 여기에 스프라이트 조건을 섞지 마라.
     /// 황금 아잉이(v0.3.54)는 같은 메시에 금 마감(`GoldAingFinish.apply`)만 더한다 — 카메라를 세운 **뒤**에 입힌다
     /// (후광 판은 몸 크기 계산에 안 끼게 만들었지만, 프레이밍이 몸만 보고 끝나는 순서를 지키는 편이 확실하다).
-    private static func makeAingScene(animated: Bool, finish: CharacterManifest.Finish = .standard) -> SCNScene? {
+    private static func makeAingScene(animated: Bool, finish: CharacterManifest.Finish = .standard, characterID: String? = nil) -> SCNScene? {
         guard let scene = loadModelScene() else { return nil }
         // 씬 배경을 비워 패널 뒤(바탕화면/다른 앱)가 그대로 비치게 한다.
         scene.background.contents = nil
@@ -192,7 +200,7 @@ enum CheckCharacter3DScene {
         scene.rootNode.addChildNode(wrapper)
 
         addFramingCamera(to: scene)
-        applyFinish(finish, to: character)
+        applyFinish(finish, characterID: characterID, to: character)
         addClosedEyeNodes(to: character)
         if animated {
             addIdleAnimations(to: character)
@@ -329,7 +337,7 @@ enum CheckCharacter3DScene {
             applyUnlitMaterials(to: scene.rootNode)
             guard let character = scene.rootNode.childNodes.first else { return nil }
             character.removeFromParentNode()
-            applyFinish(manifest.finish, to: character)
+            applyFinish(manifest.finish, characterID: manifest.id, to: character)
             addClosedEyeNodes(to: character)
             return character
         }

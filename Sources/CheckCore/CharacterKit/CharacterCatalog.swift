@@ -379,6 +379,12 @@ package struct CharacterCatalog: Sendable {
     package struct Entry: Sendable, Equatable {
         package let manifest: CharacterManifest
         package let directory: URL?
+
+        /// 기기 쪽이 카탈로그에 칸을 더할 때(맥 — 3D 몸까지 그리는 원격 그림 캐릭터 · `CharacterCatalog.withMacRemoteArtCharacters`).
+        package init(manifest: CharacterManifest, directory: URL?) {
+            self.manifest = manifest
+            self.directory = directory
+        }
     }
 
     private let entries: [String: Entry]

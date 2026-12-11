@@ -302,6 +302,9 @@ enum AppUserAvatarArt {
     /// 이 빌드가 **초상을 그릴 수 있는** 캐릭터 id(아잉 포함). 캐릭터 한 표의 '아는 캐릭터'다 — 목록에 있어도 초상이 없는 id 를
     /// '안다'고 하면 빈 그림이 선다(코어 접기 규칙). 번들 카탈로그를 한 번 훑는다.
     static let knownIDs: [String] = CheckMascotAssets.catalog.allIDs.filter { id in
+        // 원격 그림 캐릭터(눈사람 아잉이)는 늘 안다 — 초상은 받아 둔 것 또는 아잉 기본 초상이라 빈 그림이 서지 않는다(남의 착용이 이니셜이 아니라
+        // 눈사람 · 없으면 아잉 — 계약 '앱 몫' 2번). 여기서 초상을 묻지 않는다: 묻는 순간 앱을 켤 때마다 받기가 열린다(`SnowmanArt` 머리말 3).
+        if RemoteArtCharacters.entry(id) != nil { return true }
         guard let url = CheckMascotAssets.portraitURL(for: .neutral, characterID: id) else { return false }
         return FileManager.default.fileExists(atPath: url.path)
     }
@@ -316,6 +319,7 @@ enum AppUserAvatarArt {
     static func portrait(characterID: String) -> CGImage? {
         IsulArtRevision.observe(characterID: characterID)
         PeperoArtRevision.observe(characterID: characterID)
+        SnowmanArtRevision.observe(characterID: characterID)
         if let hit = cache[characterID] { return hit }
         guard let url = CheckMascotAssets.portraitURL(for: .neutral, characterID: characterID),
               let source = CGImageSourceCreateWithURL(url as CFURL, nil),

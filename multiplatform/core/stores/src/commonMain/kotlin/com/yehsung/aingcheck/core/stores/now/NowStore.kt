@@ -250,6 +250,17 @@ class NowStore(
     /** 폰 RPC 가 알려 준 내 열린 세션. 근무 중이 아니면 null. */
     var phoneSession: NowPhoneSession? by mutableStateOf(null)
 
+    /**
+     * 〔판 14 · 아이폰 1.0.25 fc97437a 와 같은 규칙 · 대표 12-11 "근무시작 버튼을 눌러도 표시가 바로 안바뀌어"〕 누른 즉시 보이는 근무([NowPendingWork] —
+     * 화면만의 기록, 서버에 싣지 않는다). 카드 · 단추 · 표정이 서버 답을 기다리지 않는다. 실패 · 거절이면 걷고, 서버가 받은 **뒤에** 떠난 새로고침이
+     * 내 상태를 새로 받으면 걷는다(그 전에 떠난 새로고침이 누르기 전 값을 싣고 와도 뒤집히지 않는다).
+     */
+    var pendingWork: NowPendingWork? by mutableStateOf(null)
+        private set
+
+    /** 내 상태를 서버에 물은 새로고침 수(요청을 보내기 직전에 +1). 누른 근무를 서버가 받은 뒤의 새로고침만 [pendingWork] 를 걷는다. */
+    private var refreshStartSerial = 0
+
     // ---------------------------------------------------------------- 〔판 10 · WP-06〕 group 모드 값
 
     /** 내 근무(`my_work_state` — group 모드만 받는다). null = 아직 못 받음. */
@@ -454,6 +465,7 @@ class NowStore(
         isWorkBusy = false
         workNotice = null
         phoneSession = null
+        pendingWork = null
     }
 
     /** 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침). 〔판 10〕 받아 둔 현황이 고른 그룹 것이 아니면 갓 받았어도 다시 읽는다. */
@@ -645,8 +657,11 @@ class NowStore(
         val group = isGroupMode
         // 앞 값이 다른 모드 길로 읽은 것이면 섞지 않는다(켜는 날 · 되돌리는 날).
         if (loadedGroupMode != null && loadedGroupMode != group) clearForModeChange()
+        // 〔판 14 · 누른 근무〕 이 새로고침의 번호(요청을 보내기 전) — 누른 근무를 서버가 받은 뒤의 번호여야 걷는다.
+        refreshStartSerial += 1
+        val serial = refreshStartSerial
         if (group) {
-            performGroupRefresh(userID)
+            performGroupRefresh(userID, serial)
             return
         }
         val generation = context.generation
@@ -716,6 +731,8 @@ class NowStore(
                 teamMembers = statuses
                 teamFetchedAt = now
                 teamStatusFailedSinceFetch = false
+                // legacy 는 내 카드가 팀 상태의 내 줄이다 — 이제 서버 값을 따른다.
+                settlePendingWork(serial)
             } catch (error: Throwable) {
                 if (!stillCurrent()) return
                 failures += error
@@ -740,7 +757,7 @@ class NowStore(
      * ④ 내 근무 `my_work_state`(그룹과 무관 — 개인도 받는다).
      * 함수 없음 · `not_enabled` · 모르는 status 는 실패로 말한다(group 에서는 옛 길로 접지 않는다 — WBS §1-1).
      */
-    private suspend fun performGroupRefresh(userID: String) {
+    private suspend fun performGroupRefresh(userID: String, serial: Int) {
         val generation = context.generation
         val goalSerial = goalWriteSerial
         val service = context.service
@@ -859,6 +876,8 @@ class NowStore(
                 myWork = state
                 myWorkFetchedAt = context.clock.now()
                 myWorkFailedSinceFetch = false
+                // group 의 내 카드는 `my_work_state` — 이제 서버 값을 따른다.
+                settlePendingWork(serial)
             } else {
                 unanswered = true
                 myWorkFailedSinceFetch = true
@@ -1071,6 +1090,13 @@ class NowStore(
     /** 지금 근무 중인가(카드와 같은 값 — legacy: 팀 상태의 내 줄 · group: `my_work_state`). */
     val isMyWorkOpen: Boolean
         get() {
+            pendingWork?.let { return it.working }
+            return serverSaysWorking
+        }
+
+    /** 받은 값만 볼 때 근무 중인가([isMyWorkOpen] 에서 누른 근무를 뺀 것). */
+    private val serverSaysWorking: Boolean
+        get() {
             if (isGroupMode) return myWork?.let(NowBoardAdapter::isWorking) == true
             return myStatus?.status == WorkStatus.working
         }
@@ -1086,12 +1112,47 @@ class NowStore(
     /** 내 열린 근무의 출처(버튼 아래 안내 · 종료 확인). legacy: [workOrigin] · group: `open_session.source`. */
     val myWorkOrigin: NowWorkOrigin
         get() {
+            pendingWork?.let { pending ->
+                if (!pending.working) return NowWorkOrigin.unknown
+                if (!serverSaysWorking) return pending.origin
+            }
             if (isGroupMode) {
                 val state = myWork ?: return NowWorkOrigin.unknown
                 return if (NowBoardAdapter.isWorking(state)) NowWorkOrigin.fromServer(state.openSession?.source) else NowWorkOrigin.unknown
             }
             return myStatus?.let(::workOrigin) ?: NowWorkOrigin.unknown
         }
+
+    // ---------------------------------------------------------------- 〔판 14〕 누른 근무
+
+    /**
+     * 누르는 순간(폰 근무 왕복 — [com.yehsung.aingcheck.core.stores.now.NowPhoneWorkLink] 쪽이 부른다): 카드 · 단추 · 표정을 바로 바꾼다.
+     * 출처는 서버 값이 오면 카드가 말할 것과 같게(폰이 연 근무 = '폰에서 근무 중' — 글이 두 번 바뀌지 않게).
+     */
+    fun beginPendingWork(working: Boolean) {
+        val origin = if (working) phoneSession?.origin ?: NowWorkOrigin.phone else NowWorkOrigin.unknown
+        pendingWork = NowPendingWork(working, context.clock.now(), origin)
+    }
+
+    /** 서버가 누른 대로 받았다(출처는 서버가 알려 준 것). 이 뒤에 떠나는 새로고침이 내 상태를 새로 받으면 걷힌다. */
+    fun confirmPendingWork(origin: NowWorkOrigin? = null) {
+        val pending = pendingWork ?: return
+        pendingWork = pending.copy(
+            origin = if (pending.working && origin != null && origin != NowWorkOrigin.unknown) origin else pending.origin,
+            confirmedAfterRefresh = refreshStartSerial,
+        )
+    }
+
+    /** 서버가 실패 · 거절했다 — 누르기 전으로 되돌린다. */
+    fun dropPendingWork() {
+        pendingWork = null
+    }
+
+    /** 새로고침이 내 상태를 서버에서 새로 받았다: 누른 근무를 서버가 받은 뒤에 떠난 새로고침이면 걷는다(이제 카드는 서버 값). */
+    private fun settlePendingWork(refreshSerial: Int) {
+        val after = pendingWork?.confirmedAfterRefresh ?: return
+        if (refreshSerial > after) pendingWork = null
+    }
 
     /**
      * 신호 끊김(stale) 판정 시각. 받은 팀 상태는 **받은 시각에 판정하고 다음 응답까지 그 판정을 유지**한다(now-verify R1 · R2).
@@ -1123,6 +1184,14 @@ class NowStore(
      * 개인은 목표 없는 카드(PR-04). 이어서 기록한 세션도 서버가 옛 started_at 을 주므로 경과가 처음 시작부터 흐른다.
      */
     fun myCard(now: SwiftDate): NowMyCard? {
+        val card = serverMyCard(now) ?: return null
+        val pending = pendingWork ?: return card
+        if (pending.working == card.isWorking) return card
+        return pending.card(over = card, atPress = serverMyCard(pending.pressedAt), now = now)
+    }
+
+    /** 받은 값만으로 만든 내 상태 카드(누른 근무를 얹기 전). */
+    private fun serverMyCard(now: SwiftDate): NowMyCard? {
         if (isGroupMode) {
             if (loadedGroupMode != true) return null
             val state = myWork ?: return null

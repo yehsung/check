@@ -41,6 +41,8 @@ import kotlinx.coroutines.launch
  * - 함수가 없는 서버(404 PGRST202)는 이 세대 동안 [NowStore.phoneWorkAvailable] = false — 버튼을 숨긴다(앱이 db push 보다 먼저 나간 창, E§5.3).
  * - 세대 가드: 왕복 중 로그아웃·계정 전환이 있었으면 응답을 버린다.
  * - 시작·종료 뒤에는 팀 상태를 다시 읽고 위젯을 스로틀 없이 바로 새로고침한다([reloadWidgets]).
+ * - 〔판 14 · 아이폰 1.0.25 fc97437a · 대표 12-11 #82D48453〕 **누르는 즉시** 카드 · 단추 · 표정이 바뀐다([NowStore.pendingWork] — 화면만의 기록).
+ *   서버가 실패 · 거절(그룹 없음 · 모르는 답 · 종료 mismatch)하면 되돌리고 지금 안내 한 줄. 받으면 뒤에 떠나는 새로고침이 내 상태를 새로 받을 때 걷힌다.
  *
  * 〔판 10 · WP-06〕 group 모드(서버 문 — [NowStore.isGroupMode]): **그룹이 없는 개인도 근무를 연다**(GR-02 — 짝 게이트: 이 클래스의
  * [showsWorkControl] · [clockIn] 과 지금 탭 화면의 무소속 갈래 · 단추 enabled 가 같은 문을 연다). 내 근무 값은 `my_work_state`(그룹과 무관)에서 읽고,
@@ -115,6 +117,7 @@ class PhoneWorkController(
         }
         now.isWorkBusy = true
         now.workNotice = null
+        now.beginPendingWork(working = true)
         try {
             val generation = context.generation
             val service = context.service
@@ -123,6 +126,7 @@ class PhoneWorkController(
             } catch (error: Throwable) {
                 rethrowIfOwnCancellation(error)
                 if (generation != context.generation) return
+                now.dropPendingWork()
                 now.workNotice = failureNotice(error, NowText.startFailed)
                 return
             }
@@ -131,6 +135,7 @@ class PhoneWorkController(
             when (val outcome = PhoneWorkOutcome.from(response)) {
                 is PhoneWorkOutcome.Working -> {
                     phoneSession(outcome.session, response)?.let { now.phoneSession = it }
+                    now.confirmPendingWork(originOf(outcome.session.origin))
                     lastPhoneTouchAt = context.clock.now()
                     now.workNotice = when {
                         outcome.alreadyWorking ->
@@ -141,8 +146,14 @@ class PhoneWorkController(
                     }
                 }
                 // 〔WP-19〕 그룹 화면 문이 열렸으면 '그룹' 낱말(DV-09 — group 인데 서버가 person_work 를 아직 안 켠 창).
-                PhoneWorkOutcome.NoTeam -> now.workNotice = NowText.workNeeds(now.groupsOpen)
-                else -> now.workNotice = NowText.startFailed
+                PhoneWorkOutcome.NoTeam -> {
+                    now.dropPendingWork()
+                    now.workNotice = NowText.workNeeds(now.groupsOpen)
+                }
+                else -> {
+                    now.dropPendingWork()
+                    now.workNotice = NowText.startFailed
+                }
             }
             // Swift `defer { isWorkBusy = false }` 는 함수 끝에서 돈다 — 새로고침이 끝날 때까지 버튼이 잠겨 있다.
             refreshAfterWorkChange()
@@ -159,16 +170,19 @@ class PhoneWorkController(
         if (!context.sessionStore.isSignedIn || now.isWorkBusy || !now.phoneWorkAvailable) return
         now.isWorkBusy = true
         now.workNotice = null
+        // 보던 세션은 누른 기록을 얹기 전에 읽는다(얹은 뒤엔 '근무 안 함'이라 세션 id 가 없다).
+        val sessionID = (now.myOpenSessionID ?: now.phoneSession?.id)?.lowercase()
+        now.beginPendingWork(working = false)
         try {
             val generation = context.generation
             val service = context.service
             // 보던 세션: legacy = 팀 상태의 열린 행 · 〔판 10〕 group = `my_work_state.open_session.id`. 모르면 폰 RPC 가 알려 준 세션.
-            val sessionID = (now.myOpenSessionID ?: now.phoneSession?.id)?.lowercase()
             val response: PhoneWorkResponse = try {
                 context.withSessionRetry { session -> service.stopPhoneWork(session.accessToken, sessionID) }
             } catch (error: Throwable) {
                 rethrowIfOwnCancellation(error)
                 if (generation != context.generation) return
+                now.dropPendingWork()
                 now.workNotice = failureNotice(error, NowText.stopFailed)
                 return
             }
@@ -177,17 +191,26 @@ class PhoneWorkController(
             when (PhoneWorkOutcome.from(response)) {
                 is PhoneWorkOutcome.Stopped -> {
                     now.phoneSession = null
+                    now.confirmPendingWork()
                     now.workNotice = NowText.workStopped
                     // 근무가 막 닫혔다 — 이번 주 누적이 확정됐으니 주간 보상을 스로틀 없이 다시 읽는다(나 탭 카드 · 루비 미러).
                     weeklyWorkDidChange()
                 }
                 is PhoneWorkOutcome.NotWorking -> {
                     now.phoneSession = null
+                    now.confirmPendingWork()
                     now.workNotice = NowText.alreadyStopped
                     weeklyWorkDidChange()
                 }
-                PhoneWorkOutcome.Mismatch -> now.workNotice = NowText.workChanged
-                else -> now.workNotice = NowText.stopFailed
+                // 그 사이 다른 기기가 근무를 바꿨다 — 누른 것은 걷는다(아래 새로고침이 서버 값을 읽는다).
+                PhoneWorkOutcome.Mismatch -> {
+                    now.dropPendingWork()
+                    now.workNotice = NowText.workChanged
+                }
+                else -> {
+                    now.dropPendingWork()
+                    now.workNotice = NowText.stopFailed
+                }
             }
             refreshAfterWorkChange()
         } finally {

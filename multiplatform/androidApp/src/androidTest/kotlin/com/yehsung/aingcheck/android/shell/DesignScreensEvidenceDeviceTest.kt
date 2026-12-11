@@ -19,6 +19,9 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.yehsung.aingcheck.android.app.AssembledStubApp
+import com.yehsung.aingcheck.android.screens.messages.StubCall
+import com.yehsung.aingcheck.core.session.app.SessionClock
+import com.yehsung.aingcheck.core.wire.SwiftISO8601
 import com.yehsung.aingcheck.android.routing.AingRoute
 import com.yehsung.aingcheck.android.routing.AingTab
 import com.yehsung.aingcheck.android.routing.RouteRequest
@@ -52,7 +55,7 @@ class DesignScreensEvidenceDeviceTest {
     private fun screens(dark: Boolean) {
         val mode = if (dark) "dark" else "light"
         val label = System.getProperty("aingcheck.evidence.label") ?: InstrumentationRegistry.getArguments().getString("label") ?: "shot"
-        val a = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true)
+        val a = AssembledStubApp(instrumentation.targetContext.filesDir, duelsEnabled = true, extra = groupRoutes)
         app = a
         compose.setContent {
             AingTheme(dark = dark) {
@@ -86,6 +89,57 @@ class DesignScreensEvidenceDeviceTest {
             settle(1_500)
             shot("$label-$name-$mode")
         }
+        // 〔새 디자인 2단계 · 그룹 화면〕 무대 · 정보 판 · 3열 단추 · 순위(가짜 board 여섯 — 근무 중 셋). 앞 장면은 그룹 없이 그대로 찍힌다.
+        instrumentation.runOnMainSync {
+            withGroup = true
+            a.phone.groups.handleTeamSignal()
+        }
+        compose.waitUntil(10_000) { a.phone.groups.groups.any { it.teamId == GROUP } }
+        a.requests.trySend(RouteRequest(AingRoute.Group(GROUP)))
+        compose.waitUntil(10_000) { exists("group-rank-row:u-2") }
+        settle(1_500)
+        shot("$label-group-$mode")
+    }
+
+    @Volatile private var withGroup = false
+
+    private val groupRoutes: (StubCall) -> Pair<Int, String>? = { call ->
+        when {
+            !withGroup -> null
+            call.rpc == "team_mine" -> 200 to """{"status":"ok","mode":"group","teams":[$TEAM_ROW],"requests_out":[]}"""
+            call.rpc == "team_status_board" -> 200 to board()
+            else -> null
+        }
+    }
+
+    private fun board(): String {
+        val now = SessionClock.demoInstant
+        fun row(id: String, name: String, role: String, character: String, week: Long, working: Boolean, ago: Int = 4_800, visible: Boolean = true): String {
+            val since = if (working) "\"" + SwiftISO8601.format(now.addingTimeInterval(-ago.toDouble())) + "\"" else "null"
+            val work = if (visible) """{"visible":true,"is_working":$working,"working_since":$since,"today_seconds":3600,"week_seconds":$week,"stale":false}"""
+            else """{"visible":false,"is_working":null,"working_since":null,"today_seconds":null,"week_seconds":null,"stale":null}"""
+            return """{"user_id":"$id","display_name":"$name","avatar_url":null,"character":"$character","status_message":null,"role":"$role","center":null,""" +
+                """"focus_mode":null,"badge":null,"work":$work}"""
+        }
+        val me = app?.phone?.session?.userID ?: "me"
+        val rows = listOf(
+            row("u-2", "다나", "member", "squirrel", 26 * 3600L + 5 * 60, working = true),
+            row("u-3", "민준", "deputy", "shiba", 22 * 3600L + 40 * 60, working = true, ago = 1_500),
+            row(me, "지우", "owner", "aing", 15 * 3600L + 48 * 60, working = true, ago = 900),
+            row("u-4", "하린", "member", "jellyfish", 12 * 3600L + 10 * 60, working = false),
+            row("u-5", "서연", "member", "ghost", 8 * 3600L + 30 * 60, working = false),
+            row("u-6", "도윤", "member", "robot", 0, working = false, visible = false),
+        )
+        val total = (26 * 3600L + 5 * 60) + (22 * 3600L + 40 * 60) + (15 * 3600L + 48 * 60) + (12 * 3600L + 10 * 60) + (8 * 3600L + 30 * 60)
+        return """{"status":"ok","team":{"team_id":"$GROUP","name":"새벽반","member_count":6,"my_role":"owner","week_seconds_total":$total},"members":[${rows.joinToString(",")}]}"""
+    }
+
+    private companion object {
+        const val GROUP = "team-1"
+        const val TEAM_ROW = """{"team_id":"team-1","name":"새벽반","role":"owner","visibility":"public","join_policy":"open",""" +
+            """"admin_managed":false,"member_count":6,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-09-01T03:00:00+00:00",""" +
+            """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},"invite":null,"pending_requests":2,"chat_unread":4,""" +
+            """"invite_by_members":false}"""
     }
 
     private fun settle(ms: Long = 800) {

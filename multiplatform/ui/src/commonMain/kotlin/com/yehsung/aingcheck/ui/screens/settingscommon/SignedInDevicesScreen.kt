@@ -18,10 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,12 +42,13 @@ import com.yehsung.aingcheck.core.wire.models.DevicePlatform
 import com.yehsung.aingcheck.core.wire.models.SignedInDevice
 import com.yehsung.aingcheck.core.wire.models.SignedInDeviceRules
 import com.yehsung.aingcheck.core.wire.models.SignedInDeviceText
-import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
 
 object SignedInDevicesTags {
     /** 설정의 메뉴 줄. */
@@ -80,7 +79,8 @@ object SignedInDevicesScreenRules {
     }
 
     /** 아이콘 원 지름 · 줄 구분선 시작(안쪽 여백 16 + 원 36 + 사이 12). */
-    const val ICON_CIRCLE = 36
+    /** 〔새 디자인 4단계 · §6-7〕 기호 원 40(아이폰 MeSignedInDevicesLayout.icon) — 옛 36. */
+    const val ICON_CIRCLE = 40
     const val DIVIDER_LEADING = 16 + ICON_CIRCLE + 12
 }
 
@@ -138,18 +138,18 @@ fun SignedInDevicesScreen(store: MeStore, confirmSignOut: () -> Unit, modifier: 
 
     val pending = pendingID?.let { id -> store.signedInDevices?.firstOrNull { it.deviceID == id && !it.isCurrent } }
     if (pending != null) {
-        ModalPresenceMark()
-        AlertDialog(
-            onDismissRequest = { pendingID = null },
-            title = { Text(SignedInDeviceText.confirmTitle) },
-            text = { Text(SignedInDeviceRules.confirmMessage(pending)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingID = null
-                    store.removeSignedInDevice(pending.deviceID)
-                }, modifier = Modifier.testTag(SignedInDevicesTags.CONFIRM)) { Text(SignedInDeviceText.confirmAction, color = colors.danger) }
+        // 〔새 디자인 4단계 · §10 C20〕 다른 기기 빼기 확인 = 아래 확인 시트(아이폰과 같음 · 한 번에 하나). 문구 · 결과 · 꼬리표 그대로.
+        ConfirmSheet(
+            title = SignedInDeviceText.confirmTitle,
+            message = SignedInDeviceRules.confirmMessage(pending),
+            confirmText = SignedInDeviceText.confirmAction,
+            cancelText = SignedInDeviceText.cancel,
+            onConfirm = {
+                pendingID = null
+                store.removeSignedInDevice(pending.deviceID)
             },
-            dismissButton = { TextButton(onClick = { pendingID = null }) { Text(SignedInDeviceText.cancel) } },
+            onDismiss = { pendingID = null },
+            confirmTag = SignedInDevicesTags.CONFIRM,
         )
     }
 }
@@ -164,30 +164,31 @@ private fun DeviceRow(store: MeStore, device: SignedInDevice, isLast: Boolean, o
         minHeight = AingDimens.rowHeightTwoLine,
         modifier = Modifier.testTag(SignedInDevicesTags.row(device.deviceID)),
     ) {
+        // 〔새 디자인 4단계 · §6-7 — 아이폰 257ef8fa6〕 기호 원 40 accentTint · 기호 18 → 제목 16 → 칩 → 모델 · 앱 판 13 label2 → 마지막 접속 13 label3Text(사이 3).
         Box(
-            Modifier.size(SignedInDevicesScreenRules.ICON_CIRCLE.dp).background(colors.accent.copy(alpha = 0.14f), CircleShape),
+            Modifier.size(SignedInDevicesScreenRules.ICON_CIRCLE.dp).background(colors.accentTint, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            AingIcon(SignedInDevicesScreenRules.icon(device.platform), contentDescription = null, size = 20.dp, tint = colors.accent)
+            AingIcon(SignedInDevicesScreenRules.icon(device.platform), contentDescription = null, size = 18.dp, tint = colors.accent)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(SignedInDeviceRules.title(device), style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1)
-            val detail = SignedInDeviceRules.detail(device)
-            if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
-            SignedInDeviceRules.lastSeen(device, now)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(SignedInDeviceRules.title(device), style = AingType.type16, color = colors.label, maxLines = 1)
             val badges = SignedInDeviceRules.badges(device)
             if (badges.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(AingDimens.space1), modifier = Modifier.padding(top = 2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     badges.forEach { badge ->
-                        val tint = when (badge) {
-                            SignedInDeviceText.thisDevice -> colors.accent
-                            SignedInDeviceText.loggedOut -> colors.label2
-                            else -> colors.working
+                        // 이 기기 = 강조색 + 강조 바탕 · 로그아웃됨 = label2 + 채움 · 알림 받음 = 근무 초록(아이폰 chipView 와 같은 짝).
+                        when (badge) {
+                            SignedInDeviceText.thisDevice -> AingChipLabel(badge, colors.accent, colors.accentTint)
+                            SignedInDeviceText.loggedOut -> AingChipLabel(badge, colors.label2, colors.fill)
+                            else -> AingChipLabel(badge, colors.working)
                         }
-                        AingChipLabel(badge, tint)
                     }
                 }
             }
+            val detail = SignedInDeviceRules.detail(device)
+            if (detail.isNotEmpty()) Text(detail, style = AingType.type13, color = colors.label2)
+            SignedInDeviceRules.lastSeen(device, now)?.let { Text(it, style = AingType.type13, color = colors.label3Text) }
         }
         Spacer(Modifier.width(AingDimens.space2))
         if (device.isCurrent) {

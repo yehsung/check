@@ -25,10 +25,8 @@ class CenterDialogsLeftStructureTest {
             // 〔새 디자인 4단계 · §10 C20〕 폰은 아래 시트 · Windows(v1 동결) 길만 옛 가운데 창을 쥔다 — 확성기 가리기 · 1:1 테트리스 기권.
             "${ui}screens/messages/MessagesMegaphoneFeedPage.kt",
             "${ui}games/tetris/GamesTetrisDuelMatchView.kt",
-            // 4단계(설정 — 로그인한 기기 · 차단 목록은 설정 덩어리에서)
-            "${ui}screens/settingscommon/SignedInDevicesScreen.kt",
+            // 차단 해제 확인도 폰은 시트 · Windows 길만 옛 창.
             "${ui}screens/settingscommon/BlockedPeopleScreen.kt",
-            "${app}screens/settings/SignedInDevicesRouteScreen.kt",
             // 언덕은 이번 판 그대로(아이폰도 남김).
             "${ui}games/hillduel/GamesHillDuelScreen.kt",
             // 대표 12-09: 판 14 의 윷 · 줄다리기 코드는 손대지 않는다.

@@ -112,6 +112,8 @@ struct V03xxYutPanelRenderTests {
         lobbyStore.ranking = try yrrDecode(YutRankingResponse.self, "ranking")
         let lobby = try yrrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
+        // 창이 시스템 모드를 따른다(12-11) — 밝은 모드 로비도 남긴다(출시 전 확인 #r_GE21jA0jrsU4).
+        MiniGameSnapshots.save(try yrrBitmap(lobbyStore, scheme: .light), name: "1-lobby-light.png", sub: sub)
         #expect(lobby.pixelsWide == 2080 && lobby.pixelsHigh == 1360)
         #expect(yrrPaperPixels(lobby) < 200, "로비에 말판이 그려졌다")
 

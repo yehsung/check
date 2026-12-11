@@ -126,13 +126,19 @@ struct V03xxTugPanelRenderTests {
         MiniGameSnapshots.save(try trrBitmap(finished, shot: finished.snapshot(at: 0)), name: "5-result-server.png", sub: sub)
 
         // ⑥ 연습판 결과(이김).
+        let (practice, up) = trrPracticeWon()
+        #expect(practice.match?.outcome == .win && practice.match?.endReason == .rounds)
+        MiniGameSnapshots.save(try trrBitmap(practice, shot: practice.snapshot(at: up)), name: "6-result-practice.png", sub: sub)
+    }
+
+    /// 연습판을 세 판 두 판으로 이긴 스토어(판마다 그 판의 시작 시각에 맞춰 정각에 누른다 — 두 판을 먼저 이기면 끝).
+    private func trrPracticeWon() -> (TugStore, TimeInterval) {
         let practice = trrStore()
         var up: TimeInterval = 10
         practice.uptime = { up }
         practice.practiceSeed = { 3 }
         practice.practiceLevel = .easy
         practice.startPractice()
-        // 세 판 두 판(12-11) — 판마다 그 판의 시작 시각에 맞춰 정각에 누른다(두 판을 먼저 이기면 끝).
         for _ in 0..<TugRules.rounds where practice.match?.isFinished == false {
             let round = practice.match?.roundNo
             let start = practice.startUptime ?? 13
@@ -144,8 +150,9 @@ struct V03xxTugPanelRenderTests {
                 if practice.match?.isFinished == true || practice.match?.roundNo != round { break }
             }
         }
-        #expect(practice.match?.outcome == .win && practice.match?.endReason == .rounds)
-        MiniGameSnapshots.save(try trrBitmap(practice, shot: practice.snapshot(at: up)), name: "6-result-practice.png", sub: sub)
+        let end = up
+        practice.uptime = { end }
+        return (practice, end)
     }
 
     @Test("새 판(12-11 · #d_GyLV4nDDYMBE) 두 모드 — 판 중 · 판 사이 쉼 · 세 판 결과: 크기 같고 바탕만 다르다")
@@ -167,10 +174,12 @@ struct V03xxTugPanelRenderTests {
         rest.myRoundWins = 1
         rest.isRoundBreak = true
         rest.lastRoundOutcome = .win
+        let (won, wonAt) = trrPracticeWon()
         for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
             let a = try trrBitmap(store, shot: playing, scheme: scheme)
             MiniGameSnapshots.save(a, name: "7-new-playing-\(tag).png", sub: sub)
             MiniGameSnapshots.save(try trrBitmap(store, shot: rest, scheme: scheme), name: "8-new-break-\(tag).png", sub: sub)
+            MiniGameSnapshots.save(try trrBitmap(won, shot: won.snapshot(at: wonAt), scheme: scheme), name: "9-new-result-\(tag).png", sub: sub)
             #expect(a.pixelsWide == Int(TugWindowLayout.contentSize.width * 2))
             let corner = try #require(a.colorAt(x: 4, y: a.pixelsHigh - 4)?.usingColorSpace(.sRGB))
             #expect(scheme == .dark ? corner.brightnessComponent < 0.3 : corner.brightnessComponent > 0.85, "\(tag) 바탕 \(corner)")

@@ -126,7 +126,8 @@ enum SettingsLook {
 
     // ── 색 ──
     /// 강조색 하나. 모바일 디자인 방향 결재 #d_YPZvkdjdFjHE 답 "A 밤 유리로, 강조색은 라벤더"(12-07) — `BRIEF.md` 의 라벤더 #C9B8FF.
-    static let accent = Color(settingsHex: 0xC9B8FF)
+    /// 0.4.7 부터 앱 강조색(`CheckTheme.accent`)과 한 값이다(맥 전체 라벤더 — #d_OXH1glyynva3).
+    static let accent = CheckTheme.accent
     static let background = Color(settingsHex: 0x141517)
     static let primaryText = Color(settingsHex: 0xF1F1F3)
     static let secondaryText = Color(settingsHex: 0x9C9DA5)

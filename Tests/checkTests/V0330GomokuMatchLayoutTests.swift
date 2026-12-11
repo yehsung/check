@@ -138,6 +138,10 @@ extension GomokuWindowLifecycleTests {
     /// 재현(수정 전 코드에서 확인): 받은 신청 카드 [수락]은 창 위 기준 y 628~652, 대국 화면 [기권]은 y 646~680 이다.
     /// 두 버튼이 겹치는 (900, 650) 을 로비에서 한 번, 판이 열린 뒤 곧바로 한 번(더블클릭의 두 번째) 누르면
     /// 옛 코드는 기권 확인을 열었다. 이제 그 누름은 무시되고, 화면을 본 뒤(1초 뒤) 누른 [기권]만 확인을 연다.
+    ///
+    /// 0.4.6(대기창 한 모양, 12-12)부터 대기창은 820×600 이고 판이 서면 창이 1240×700 으로 커진다. 그래서 첫 누름은
+    /// 새 대기창의 [수락](왼쪽 칸 '받은 신청' 카드, 창 위 기준 약 (360, 264))을 누르고, 판이 열린 직후의 누름은 판의
+    /// [기권] 자리 (900, 650) 을 누른다 — 판이 막 열린 뒤 [기권]에 떨어진 누름을 무시하는 문지기를 그대로 잰다.
     @Test
     func theSecondClickOfAnAcceptDoubleClickDoesNotOpenTheResignConfirm() async throws {
         let opponent = GomokuUser(
@@ -162,9 +166,10 @@ extension GomokuWindowLifecycleTests {
         let window = try #require(controller.currentWindow)
         await lmSettle(turns: 15)
 
-        // 로비: [수락] 아래쪽 가장자리를 누른다(첫 번째 누름 — 서버 없는 가게라 수락은 조용히 끝난다).
+        // 대기창: [수락]을 누른다(첫 번째 누름 — 서버 없는 가게라 수락은 조용히 끝난다).
+        let accept = (x: CGFloat(360), y: CGFloat(264))
         let spot = (x: CGFloat(900), y: CGFloat(650))
-        lmClick(window, x: spot.x, yFromTop: spot.y, clickCount: 1)
+        lmClick(window, x: accept.x, yFromTop: accept.y, clickCount: 1)
         await lmSettle(turns: 3)
 
         // 그 사이 판이 열린다.
@@ -177,7 +182,7 @@ extension GomokuWindowLifecycleTests {
         store.phase = .playing
         await lmSettle(turns: 15)
 
-        // 더블클릭의 두 번째 누름 — 같은 자리, 이제는 [기권] 위다.
+        // 더블클릭의 두 번째 누름 — 판이 막 열린 직후, [기권] 위다.
         lmClick(window, x: spot.x, yFromTop: spot.y, clickCount: 2)
         await lmSettle(turns: 10)
         #expect(GomokuResignGuard.confirmOpensForTesting == 0,

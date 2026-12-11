@@ -49,6 +49,18 @@ struct GamesHubScreen: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .overlay(alignment: .bottom) { GamesHubToastHost(state: toast) }
+        #if DEBUG
+        .task {
+            // 데모 스크린샷 전용(`-AingCheckDemoHubBand chess`): 게임 고르기 위에서 체스 데모 판(내 차례)을 들어 띠(B8)를 그린다. 출시 빌드엔 없다.
+            guard store.context.isDemo, let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoHubBand"),
+                  ProcessInfo.processInfo.arguments.indices.contains(index + 1),
+                  ProcessInfo.processInfo.arguments[index + 1] == "chess" else { return }
+            store.chess.openWindow(focusMatchID: "demo-chess-my-turn")
+            // 판이 들어오면 앱이 체스 화면을 연다(진행 중인 판 이어 열기) — 사람이 [뒤로]를 누른 것처럼 게임 고르기로 돌아온다.
+            try? await Task.sleep(for: .seconds(2))
+            store.context.router.popToRoot(.games)
+        }
+        #endif
     }
 }
 
@@ -383,18 +395,26 @@ private struct GamesHubBadgeChip: View {
 
 // MARK: 띠 · 토스트
 
-/// 진행 중 내 대결 띠(§1-9 · C21): 그 게임 그림 32 + 칸 이름 + "대결 중"/"방에 있어요" · 꺾쇠. 상대 이름 · 얼굴 · 내 차례는 다음 변경(B8).
+/// 진행 중 내 대결 띠(§1-9 · C21). 〔B8〕 상대를 알면 상대 얼굴 32(사진 우선 — 얼굴 규칙 #d_ZyQZSTg31DEm) + 칸 이름 + "{상대}과/와 대결 중"
+/// · 내 차례면 끝에 점 + '내 차례'(accent). 상대를 모르면(판을 아직 안 들었음) · 여럿이는 그 게임 그림 32 + "대결 중"/"방에 있어요". 누르면 그 판.
 private struct GamesHubLiveBand: View {
     let tile: PhoneHubTile
     let action: () -> Void
 
     var body: some View {
-        let detail = tile.entry.group == .multi ? GamesHubText.inRoom : GamesHubText.inMatch
-        InfoBand(tile.entry.tileName, detail: detail, action: action) {
-            GamesHubTileArt(entry: tile.entry, side: 32, radius: MobileTheme.radiusThumb)
+        let myTurn = tile.bandMyTurn
+        InfoBand(tile.entry.tileName, detail: tile.bandDetail, trailingText: myTurn ? GamesHubText.myTurn : nil, trailingDot: myTurn, action: action) {
+            if let rival = tile.bandRival {
+                // 이름은 띠 읽는 말에 이미 있다 — 얼굴은 읽지 않는다.
+                PersonAvatar(name: rival.name, url: rival.avatarURL.flatMap { URL(string: $0) }, userID: rival.userID, size: 32,
+                             scalesWithText: false, characterHint: rival.characterID)
+                    .accessibilityHidden(true)
+            } else {
+                GamesHubTileArt(entry: tile.entry, side: 32, radius: MobileTheme.radiusThumb)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tile.entry.fullName + ", " + detail)
+        .accessibilityLabel(tile.bandSpoken)
         .accessibilityHint(GamesHubText.bandHint)
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(GamesHubTags.band)

@@ -368,15 +368,18 @@ package struct InfoBand<Leading: View>: View {
     private let title: String
     private let detail: String?
     private let trailingText: String?
+    /// 끝 글 앞 점 7(사이 6 · `accent`) — 할 일(예: 게임 띠 '● 내 차례'). 기본 꺼짐.
+    private let trailingDot: Bool
     private let floating: Bool
     private let action: (() -> Void)?
     private let leading: Leading
 
-    package init(_ title: String, detail: String? = nil, trailingText: String? = nil, floating: Bool = false,
+    package init(_ title: String, detail: String? = nil, trailingText: String? = nil, trailingDot: Bool = false, floating: Bool = false,
                  action: (() -> Void)? = nil, @ViewBuilder leading: () -> Leading) {
         self.title = title
         self.detail = detail
         self.trailingText = trailingText
+        self.trailingDot = trailingDot
         self.floating = floating
         self.action = action
         self.leading = leading()
@@ -403,7 +406,10 @@ package struct InfoBand<Leading: View>: View {
             }
             Spacer(minLength: 0)
             if let trailingText {
-                Text(trailingText).font(MobileTheme.type13Strong).foregroundStyle(MobileTheme.accent).lineLimit(1)
+                HStack(spacing: 6) {
+                    if trailingDot { Circle().fill(MobileTheme.accent).frame(width: 7, height: 7) }
+                    Text(trailingText).font(MobileTheme.type13Strong).foregroundStyle(MobileTheme.accent).lineLimit(1)
+                }
             }
             if chevron {
                 Image(systemName: "chevron.right")

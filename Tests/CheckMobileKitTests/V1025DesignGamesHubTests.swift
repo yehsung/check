@@ -114,6 +114,58 @@ struct V1025DesignGamesHubTests {
         #expect(h.model.games.hubLiveTile([solo, duel])?.id == "reversi")
     }
 
+    @Test("B8 · 동작 바뀜: 띠에 상대 얼굴 · '{상대}과 대결 중' · '● 내 차례' — 차례를 아는 게임은 칸 딱지도 '내 차례' · 상대를 모르면 · 여럿이는 옛 꼴")
+    func liveBandOpponent() async throws {
+        // 순수: 띠 글 · 읽는 말 · 딱지.
+        let chess = GamesHubCatalog.entry("chess")!
+        let rival = GamesLiveOpponent(name: "민준", userID: "u-minjun", avatarURL: nil, characterID: "shiba", myTurn: true)
+        let mineTurn = PhoneHubTile(entry: chess, destination: .chess, facts: GamesHubTileFacts(mine: true, myTurn: true), opponent: rival)
+        #expect(mineTurn.bandRival == rival && mineTurn.bandDetail == "민준과 대결 중" && mineTurn.bandMyTurn)
+        #expect(mineTurn.bandSpoken == chess.fullName + ", 민준과 대결 중, 내 차례")
+        #expect(mineTurn.state.badge == .myTurn, "내 차례인데 칸 딱지가 '대결 중'이다")
+        var theirTurn = rival
+        theirTurn.myTurn = false
+        let waiting = PhoneHubTile(entry: chess, destination: .chess, facts: GamesHubTileFacts(mine: true), opponent: theirTurn)
+        #expect(!waiting.bandMyTurn && waiting.bandSpoken == chess.fullName + ", 민준과 대결 중" && waiting.state.badge == .inMatch)
+        let unknown = PhoneHubTile(entry: chess, destination: .chess, facts: GamesHubTileFacts(mine: true))
+        #expect(unknown.bandRival == nil && unknown.bandDetail == GamesHubText.inMatch && !unknown.bandMyTurn, "상대를 모르면 옛 꼴이어야 한다")
+        let multi = PhoneHubTile(entry: GamesHubCatalog.entry("mahjong")!, destination: .mahjong, facts: GamesHubTileFacts(mine: true), opponent: rival)
+        #expect(multi.bandRival == nil && multi.bandDetail == GamesHubText.inRoom, "여럿이 띠에 상대 얼굴이 섰다")
+
+        // 스토어에서 상대 읽기(판정 없음): 뒤집기 — 내 차례 · 상대 차례 · AI 판.
+        let h = await Self.launched()
+        defer { h.tearDown() }
+        let games = h.model.games
+        let foe = ReversiUser(id: "A0000000-0000-4000-8000-0000000000B2", displayName: "민준", isWorking: true, inMatch: true)
+        func reversiMatch(turn: ReversiColor, isAI: Bool = false) -> ReversiMatchState {
+            ReversiMatchState(
+                id: isAI ? "ai-test" : "a0000000-0000-4000-8000-0000000000f1", isAI: isAI, status: .active, stake: isAI ? 0 : 5,
+                myColor: .black, opponent: isAI ? .reversiAI : foe, board: .start, moveCount: 0, turn: turn, deadline: nil, plies: [],
+                autoStones: [], counts: nil, score: nil, result: nil, endReason: nil, myAutoStreak: 0, opponentAutoStreak: 0, autoAbandonStreak: 3)
+        }
+        games.reversi.match = reversiMatch(turn: .black)
+        let mine = try #require(games.hubTiles.first { $0.id == "reversi" })
+        #expect(mine.opponent?.name == "민준" && mine.opponent?.userID == foe.id.lowercased() && mine.opponent?.myTurn == true)
+        #expect(mine.state.badge == .myTurn && games.hubLiveTile(games.hubTiles)?.bandSpoken.hasSuffix("민준과 대결 중, 내 차례") == true)
+        games.reversi.match = reversiMatch(turn: .white)
+        #expect(games.hubTiles.first { $0.id == "reversi" }?.state.badge == .inMatch, "상대 차례인데 '내 차례'")
+        games.reversi.match = reversiMatch(turn: .black, isAI: true)
+        #expect(games.hubLiveOpponent("reversi") == nil, "AI 판을 사람 상대로 띠에 세웠다")
+        games.reversi.match = nil
+        // 차례를 모르는 게임(언덕 1:1)은 상대만 — 내 차례는 늘 거짓.
+        games.hillDuel.match = HillDuelMatch(id: "h1", opponentID: "B0000000-0000-4000-8000-000000000001", opponentName: "다나", opponentCharacter: "squirrel")
+        let hill = try #require(games.hubLiveOpponent("hill.duel"))
+        #expect(hill.name == "다나" && hill.userID == "b0000000-0000-4000-8000-000000000001" && hill.characterID == "squirrel" && !hill.myTurn)
+        games.hillDuel.match = nil
+        #expect(games.hubLiveOpponent("hill.duel") == nil && games.hubLiveOpponent("mahjong") == nil)
+
+        // 화면: 띠가 상대 얼굴(사진 우선 PersonAvatar) · 점 · 읽는 말을 쓴다.
+        let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
+        let band = try GamesChessSpectateTests.block(of: "private struct GamesHubLiveBand: View", in: views)
+        #expect(band.contains("if let rival = tile.bandRival") && band.contains("PersonAvatar(name: rival.name"))
+        #expect(band.contains("trailingDot: myTurn") && band.contains(".accessibilityLabel(tile.bandSpoken)"))
+    }
+
     @Test("순위표 실패 — 하나라도 못 받으면 상금 자리가 실패 한 줄 · 받으면 상금 그대로(기준선)")
     func boardsFailed() async {
         let h = await Self.launched()

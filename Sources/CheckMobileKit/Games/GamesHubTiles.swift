@@ -5,6 +5,24 @@
 import CheckCore
 import Foundation
 
+/// 〔B8 · 새 디자인 동작 바뀜〕 진행 중 내 사람 판의 상대 — 게임 고르기 띠(얼굴 32 사진 우선 · '{상대}과 대결 중' · 내 차례면 '● 내 차례')와
+/// 그 칸 딱지('내 차례')가 읽는다. `myTurn` 은 차례를 아는 게임(오목 · 체스 · 뒤집기 · 알까기 · 윷)만 참일 수 있다(안드로이드 `GamesLiveOpponent`).
+package struct GamesLiveOpponent: Equatable, Sendable {
+    package var name: String
+    package var userID: String?
+    package var avatarURL: String?
+    package var characterID: String?
+    package var myTurn: Bool = false
+
+    package init(name: String, userID: String?, avatarURL: String?, characterID: String?, myTurn: Bool = false) {
+        self.name = name
+        self.userID = userID
+        self.avatarURL = avatarURL
+        self.characterID = characterID
+        self.myTurn = myTurn
+    }
+}
+
 /// 칸 하나 = 목록 칸 + 이 빌드의 입구 + 사실 + 막힘 글(잠김 까닭 · 다른 판 두 줄).
 package struct PhoneHubTile: Equatable, Sendable, Identifiable {
     package let entry: GamesHubEntry
@@ -14,6 +32,8 @@ package struct PhoneHubTile: Equatable, Sendable, Identifiable {
     package var lockReason: String? = nil
     /// 다른 판 때문에 막혔을 때 토스트 두 줄(`ChessPhoneText.entryBlockNotice`).
     package var busyNotice: String? = nil
+    /// 〔B8〕 내 판이면 그 상대(띠 얼굴 · 이름 · 차례). 모르면 nil — 띠는 그 게임 그림 + '대결 중'.
+    package var opponent: GamesLiveOpponent? = nil
 
     package var id: String { entry.id }
     package var state: GamesHubTileState { GamesHubTileState.resolve(entry, facts) }
@@ -35,6 +55,23 @@ package struct PhoneHubTile: Equatable, Sendable, Identifiable {
             return entry.fullName + ", " + (rank.map { "오늘 최고 \(text), \($0)위" } ?? "오늘 최고 \(text)")
         }
         return GamesHubText.tileSpoken(entry, badge: badge)
+    }
+
+    /// 〔B8〕 띠의 상대(여럿이는 늘 nil — 띠는 그 게임 그림 + '방에 있어요').
+    package var bandRival: GamesLiveOpponent? { entry.group == .multi ? nil : opponent }
+
+    /// 〔B8〕 띠 뒤 글: 여럿이 '방에 있어요' · 상대를 알면 '{상대}과/와 대결 중' · 모르면 '대결 중'.
+    package var bandDetail: String {
+        if entry.group == .multi { return GamesHubText.inRoom }
+        return bandRival.map { GamesHubText.bandVersus($0.name) } ?? GamesHubText.inMatch
+    }
+
+    /// 〔B8〕 띠 끝 '● 내 차례'.
+    package var bandMyTurn: Bool { bandRival?.myTurn == true }
+
+    /// 〔B8〕 띠 읽는 말 — "1:1 체스, 민준과 대결 중, 내 차례"(얼굴의 읽는 말은 지운다 — 이름이 여기 있다).
+    package var bandSpoken: String {
+        ([entry.fullName, bandDetail] + (bandMyTurn ? [GamesHubText.myTurn] : [])).joined(separator: ", ")
     }
 
     /// 점수 단위가 'N점' 이 아닌 미니게임의 오늘 기록(순위 · 점수 글자). 그 밖엔 nil.
@@ -147,13 +184,63 @@ extension GamesStore {
         outgoing: Bool = false, wins: Int? = nil, losses: Int? = nil, draws: Int? = nil
     ) -> PhoneHubTile {
         let lock = duelGroupLock(game)
+        // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례' — §3-1 3번). 여럿이는 부르지 않는다.
+        let rival = mine && e.group != .multi ? hubLiveOpponent(e.id) : nil
         let facts = GamesHubTileFacts(
-            blocked: lock != nil, busyElsewhere: block != nil, mine: mine, incoming: incoming, outgoing: outgoing,
+            blocked: lock != nil, busyElsewhere: block != nil, mine: mine, myTurn: rival?.myTurn ?? false, incoming: incoming, outgoing: outgoing,
             wins: wins ?? 0, losses: losses ?? 0, draws: draws ?? 0
         )
         return PhoneHubTile(
             entry: e, destination: destination, facts: facts, lockReason: lock,
-            busyNotice: ChessPhoneText.entryBlockNotice(playing: block?.text, blocked: game.text)
+            busyNotice: ChessPhoneText.entryBlockNotice(playing: block?.text, blocked: game.text), opponent: rival
         )
+    }
+
+    /// 〔B8〕 진행 중 내 사람 판의 상대 — 칸 id 로 그 게임 스토어에서 **읽기만** 한다(판정 없음 · 안드로이드 `hubLiveOpponent` 와 같은 갈래).
+    /// 판을 아직 안 들었거나(서버가 id 만 말함) 연습 · AI 판 · 끝난 판 · 이름 없음이면 nil. 윷은 두 자리 판만(셋 · 넷이면 nil — 띠는 그 게임 그림).
+    /// 윷 · 줄다리기 게임 코드는 건드리지 않는다(스토어 값을 읽기만).
+    package func hubLiveOpponent(_ id: String) -> GamesLiveOpponent? {
+        func of(_ name: String?, _ userID: String?, _ avatar: String?, _ character: String?, myTurn: Bool = false) -> GamesLiveOpponent? {
+            guard let name, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return GamesLiveOpponent(name: name, userID: userID?.lowercased(), avatarURL: avatar, characterID: character, myTurn: myTurn)
+        }
+        switch id {
+        case "gomoku":
+            let gomoku = context.gomoku
+            guard let m = gomoku.match, !m.isFinished, !gomoku.isAIMatch else { return nil }
+            return of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID, myTurn: m.turn == m.myColor)
+        case "chess":
+            guard let m = chess.match, !m.isFinished, !chess.isAIMatch else { return nil }
+            return of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID, myTurn: m.isMyTurn)
+        case "tetris.duel":
+            guard let m = tetris.match, !m.isFinished else { return nil }
+            return of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID)
+        case "reversi":
+            guard let m = reversi.match, !m.isFinished, !m.isAI else { return nil }
+            return of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID, myTurn: m.isMyTurn)
+        case "crossy.duel":
+            guard let m = crossyDuel.match, !m.isFinished else { return nil }
+            return of(m.opponent.displayName, m.opponent.id, m.opponent.avatarURL, m.opponent.characterID)
+        case "alkkagi":
+            guard let s = alkkagi.state, s.phase != .finished else { return nil }
+            let peer = s.myColor == .black ? s.white : s.black
+            return of(peer.displayName, peer.id, peer.avatarURL, peer.characterID, myTurn: alkkagi.isMyTurn)
+        case "yut":
+            guard let m = yut.match, m.isActive, let mine = m.mySeat else { return nil }
+            let others = (m.seats ?? []).filter { $0.seatNo != mine }
+            guard others.count == 1, let user = others[0].user else { return nil }
+            return of(user.displayName, user.userId, user.avatarUrl, user.character, myTurn: m.isMyTurn)
+        case "tug":
+            guard let m = tug.match, !m.isPractice, !m.isFinished else { return nil }
+            return of(m.opponentName, m.opponentID, nil, m.opponentCharacter)
+        case "hill.duel":
+            guard let m = hillDuel.match, !m.isFinished else { return nil }
+            return of(m.opponentName, m.opponentID, m.opponentAvatarURL, m.opponentCharacter)
+        case "bump_soccer":
+            guard let m = bumpSoccer.match, !m.isFinished else { return nil }
+            return of(m.opponentName, m.opponentID, m.opponentAvatarURL, m.opponentCharacter)
+        default:
+            return nil
+        }
     }
 }

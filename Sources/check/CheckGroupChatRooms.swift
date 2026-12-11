@@ -164,20 +164,5 @@ struct GroupChatRoomLine: View {
     }
 }
 
-/// 그룹 그림 — 이름 첫 글자를 얹은 둥근 네모(아이폰 `GroupBadgeIcon` 과 같은 모양).
-struct GroupRoomBadge: View {
-    let name: String
-    var size: CGFloat = 28
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(CheckTheme.accent.opacity(0.9))
-            .frame(width: size, height: size)
-            .overlay(
-                Text(String(name.prefix(1)))
-                    .font(.system(size: size * 0.42, weight: .bold))
-                    .foregroundStyle(.white)
-            )
-            .accessibilityHidden(true)
-    }
-}
+// 그룹 그림 첫 글자 네모(`GroupRoomBadge`)는 0.4.5 에 없앴다 — 그룹 표지는 `GroupPhotoBadge` 한 부품이 그리고,
+// 사진이 없으면 기본 아잉이 얼굴이다(결재 #d_rHCheXp7xG1x · 공통 §7).

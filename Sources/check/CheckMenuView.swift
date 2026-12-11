@@ -771,7 +771,9 @@ struct CheckMenuView: View {
         // 그룹 고르기 줄(칩 줄)은 12-01 에 없앴다 — 팀 카드 첫 줄 이름 ▾ 목록이 대신한다(`GroupNamePickerButton`). 그려지는 것은 없지만
         // 그룹 모드 홈의 팀원 목록 상한은 그때와 같게 둔다(`GroupScreenBudget.homeListReserve`) — 창이 그 줄만큼 짧아진다.
         let groupHomeReserve = (!isSubPanelOpen && store.showsGroupSwitcher) ? GroupScreenBudget.homeListReserve : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupHomeReserve
+        // 그룹 사진 띠(0.4.5) — 팀 카드에 그려질 때만(같은 술어). 띠 높이 + 카드 간격만큼 팀원 목록을 줄여 창 상한을 지킨다.
+        let photoBand = (!isSubPanelOpen && store.showsGroupSwitcher && store.groupPhotoBand != nil) ? GroupPhotoBandLayout.reserve : 0
+        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupHomeReserve + photoBand
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -2725,6 +2727,11 @@ private struct TeamPanel: View {
             // 참여코드 인라인 행은 헤더 아래에만 나타나 상단 앵커 원칙(아래로만 성장)을 지킨다.
             if canRevealCode, showsInviteCode, let inviteCode = store.myTeamInviteCode {
                 InviteCodeInlineRow(code: inviteCode, label: codeLabel)
+            }
+            // 그룹 사진 띠(0.4.5 — 사진 필수 · 공통 §3): 그룹장 · 부그룹장 · 사진 문 열림 · 사진 없을 때만. 높이는 목록 예산에서 뺀다
+            // (`listExtraChromeHeight` 의 `GroupPhotoBandLayout.reserve` — 같은 술어 `groupPhotoBand`).
+            if showsGroupPicker, let band = store.groupPhotoBand {
+                GroupPhotoBandView(store: store, band: band)
             }
             // 내 진행률은 헤더(내 박스)로 옮겼고, 팀원 각자의 진행률 바는 각 팀원 행 밑에 붙는다 — 단독 게이지 없음.
             PanelDivider()

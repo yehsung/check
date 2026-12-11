@@ -491,13 +491,13 @@ struct GroupPanel: View {
                 }
             }
         }
-        // 그룹 사진 자르기 덮개(0.4.4) — 패널을 통째로 덮는다. overlay 라 창 높이를 1pt 도 바꾸지 않는다.
-        .opacity(store.visibleGroupPhotoDraft == nil ? 1 : 0)
-        .accessibilityHidden(store.visibleGroupPhotoDraft != nil)
-        .allowsHitTesting(store.visibleGroupPhotoDraft == nil)
+        // 그룹 사진 자르기 덮개(0.4.4 · 0.4.5 만들기 사진 줄도) — 패널을 통째로 덮는다. overlay 라 창 높이를 1pt 도 바꾸지 않는다.
+        .opacity(store.visibleGroupPhotoCropDraft == nil ? 1 : 0)
+        .accessibilityHidden(store.visibleGroupPhotoCropDraft != nil)
+        .allowsHitTesting(store.visibleGroupPhotoCropDraft == nil)
         .padding(12)
         .overlay {
-            if let draft = store.visibleGroupPhotoDraft {
+            if let draft = store.visibleGroupPhotoCropDraft {
                 GroupPhotoCropOverlay(store: store, draft: draft)
                     .id(draft.id)
                     .padding(12)
@@ -555,7 +555,8 @@ private struct GroupHubContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let code = store.createdTeamCode {
+            // 만든 뒤 사진을 올리는 동안(0.4.5)은 만들기 칸에 남는다 — 만든 카드는 올리기가 끝난 뒤에 선다(공통 §2).
+            if let code = store.createdTeamCode, !store.groupPhoto.creating {
                 CreatedGroupCodeCard(code: code, link: store.selectedGroupInviteLink) { store.finishGroupResultCard() }
             } else if let joinedID = store.groupState.joinedGroupID {
                 JoinedGroupCard(store: store, teamID: joinedID)
@@ -1044,11 +1045,17 @@ private struct GroupCreateSection: View {
         self.state = store.groupState
     }
 
+    private var nameIsEmpty: Bool { state.createName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let reason = store.createGroupBlockedReason {
                 GroupInfoLine(text: reason)
             } else {
+                // 0.4.5 그룹 사진 필수 — 이름 칸 위 사진 줄(사진 문이 열렸을 때만 · 인계 HANDOFF-mac-045 ①).
+                if store.groupCreateNeedsPhoto {
+                    GroupCreatePhotoRow(store: store)
+                }
                 GroupTextField(title: "그룹 이름", icon: "person.3.fill", text: $state.createName)
                 WeeklyGoalStepper(hours: $state.createGoalHours)
                 Text("주간 목표는 그룹원 한 사람이 일주일에 채울 시간이에요")
@@ -1058,13 +1065,25 @@ private struct GroupCreateSection: View {
                                isOn: $state.createPublic)
                 GroupToggleRow(title: "승인 받고 들이기", detail: "들어오려는 사람을 그룹장과 부그룹장이 승인해요",
                                isOn: $state.createNeedsApproval)
-                AuthButton(title: "그룹 만들기", icon: "flag.fill", prominent: true) {
-                    FeedbackReplySend.commitThenSend(slot: .authForm) {
-                        Task { @MainActor in await store.submitGroupCreate() }
+                if store.groupPhoto.creating {
+                    // 만들기 → 사진 올리기가 도는 동안 단추 자리(같은 높이 34 — 칸이 흔들리지 않게).
+                    GroupCreateProgressRow()
+                } else {
+                    AuthButton(title: "그룹 만들기", icon: "flag.fill", prominent: true) {
+                        FeedbackReplySend.commitThenSend(slot: .authForm) {
+                            Task { @MainActor in await store.submitGroupCreate() }
+                        }
                     }
+                    // 사진이 없으면 꺼진 꼴이어도 눌린다 — 누르면 사진 줄이 흔들리고 빨갛게 '그룹 사진을 올려 주세요'(공통 §1).
+                    .disabled(state.actionInFlight || (nameIsEmpty && !store.groupCreateMissingPhoto))
+                    .opacity(store.groupCreateReady ? 1 : 0.55)
                 }
-                .disabled(state.createName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || state.actionInFlight)
-                .opacity(state.createName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
+                if store.groupCreateNeedsPhoto, !store.groupCreateReady, !store.groupPhoto.creating {
+                    Text(GroupPhotoCopy.createHint)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .frame(maxWidth: .infinity)
+                }
             }
         }
     }

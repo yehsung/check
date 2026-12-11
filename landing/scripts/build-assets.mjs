@@ -18,7 +18,8 @@
  * JSON 네 개는 어느 묶음을 돌렸든 끝에 디스크의 결과물에서 다시 쓴다(?v= 해시가 늘 파일과 맞게).
  *
  * 입력(읽기만): /Users/yesung/aing-check-promo/public/assets/ · /Users/yesung/check/packaging/appicon/icon-1024.png
- * 출력: landing/public/assets/** · landing/app/{icon,apple-icon}.png · landing/data/generated/*.json
+ *   (앱 아이콘은 env APP_ICON 으로 바꿀 수 있다 — 맥 판보다 홈페이지 아이콘을 먼저 바꿀 때. 12-11 새 아이콘 #d_hVxIhdvt1967)
+ * 출력: landing/public/assets/** · landing/app/{icon,apple-icon}.png · landing/app/favicon.ico · landing/data/generated/*.json
  *
  * 도구: Node 22 + sharp(devDependency). ffmpeg = env FFMPEG(기본 Remotion 동봉판
  *   /Users/yesung/aing-check-promo/node_modules/@remotion/compositor-darwin-arm64/ffmpeg, DYLD_LIBRARY_PATH = 같은 폴더).
@@ -45,7 +46,7 @@ sharp.cache(false);
 
 const SRC = "/Users/yesung/aing-check-promo/public/assets/";
 const MAC = SRC + "v4/mac/ui/";
-const ICON = "/Users/yesung/check/packaging/appicon/icon-1024.png";
+const ICON = process.env.APP_ICON ?? "/Users/yesung/check/packaging/appicon/icon-1024.png";
 const OUT = path.join(ROOT, "public/assets");
 const FONTS_OUT = path.join(ROOT, "public/fonts");
 const GEN = path.join(ROOT, "data/generated");
@@ -539,6 +540,27 @@ async function buildBrand() {
   expectDims("app/icon.png", [mi.width, mi.height], [128, 128]);
   expectDims("app/apple-icon.png", [ma.width, ma.height], [180, 180]);
   if (ma.hasAlpha) errors.push("app/apple-icon.png 에 알파가 남아 있다(평탄화 실패)");
+  // app/favicon.ico(16·32·48, PNG 항목) — /favicon.ico 를 바로 찾는 브라우저·검색 결과 아이콘용. 전에는 손으로 만들어
+  // 아이콘을 바꿀 때 빠지기 쉬웠다(12-11) → 같은 원본에서 함께 뽑는다.
+  const icoSizes = [16, 32, 48];
+  const icoPngs = [];
+  for (const s of icoSizes) icoPngs.push(await sharp(ICON).resize(s, s, { kernel: "lanczos3" }).png({ compressionLevel: 9 }).toBuffer());
+  const icoHead = Buffer.alloc(6 + 16 * icoPngs.length);
+  icoHead.writeUInt16LE(0, 0);
+  icoHead.writeUInt16LE(1, 2);
+  icoHead.writeUInt16LE(icoPngs.length, 4);
+  let icoOff = icoHead.length;
+  icoPngs.forEach((b, i) => {
+    const e = 6 + 16 * i;
+    icoHead.writeUInt8(icoSizes[i], e);
+    icoHead.writeUInt8(icoSizes[i], e + 1);
+    icoHead.writeUInt16LE(1, e + 4);
+    icoHead.writeUInt16LE(32, e + 6);
+    icoHead.writeUInt32LE(b.length, e + 8);
+    icoHead.writeUInt32LE(icoOff, e + 12);
+    icoOff += b.length;
+  });
+  writeFile(path.join(APP, "favicon.ico"), Buffer.concat([icoHead, ...icoPngs]));
   console.log("build-assets: brand 끝");
 }
 
@@ -682,7 +704,7 @@ function expectedOutputs() {
   for (const [, rel] of IOS) a(rel);
   for (const [rel] of V31) a(rel);
   for (const rel of ["brand/appstore-badge-ko-black.svg", "brand/googleplay-badge-ko.png", "brand/qr-appstore.svg", "brand/qr-android-beta.svg", "brand/icon-64.webp", "brand/icon-256.webp"]) a(rel);
-  list.push("app/icon.png", "app/apple-icon.png");
+  list.push("app/icon.png", "app/apple-icon.png", "app/favicon.ico");
   list.push("data/generated/assets.json", "data/generated/sequences.json", "data/generated/bubbles.json", "data/generated/grass.json");
   return list;
 }
@@ -739,7 +761,7 @@ function report() {
   const rows = [];
   for (const abs of listFiles(OUT)) rows.push(path.relative(ROOT, abs));
   for (const abs of listFiles(FONTS_OUT)) rows.push(path.relative(ROOT, abs));
-  for (const rel of ["app/icon.png", "app/apple-icon.png", "data/generated/assets.json", "data/generated/sequences.json", "data/generated/bubbles.json", "data/generated/grass.json"]) if (fs.existsSync(path.join(ROOT, rel))) rows.push(rel);
+  for (const rel of ["app/icon.png", "app/apple-icon.png", "app/favicon.ico", "data/generated/assets.json", "data/generated/sequences.json", "data/generated/bubbles.json", "data/generated/grass.json"]) if (fs.existsSync(path.join(ROOT, rel))) rows.push(rel);
   const groupOf = (rel) => {
     if (rel.startsWith("public/assets/char/")) return rel.endsWith(".webm") ? (rel.includes("-15.") ? "char webm 15fps" : "char webm") : rel.endsWith(".mov") ? (rel.includes("-15.") ? "char mov 15fps" : "char mov") : "char poster";
     if (rel.startsWith("public/assets/")) return rel.split("/")[2];

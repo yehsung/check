@@ -111,7 +111,12 @@ struct MeDesignContractTests {
         #expect(!views.contains("lock.fill"), "잠긴 캐릭터 가격을 자물쇠로 표기한다")
         #expect(views.contains(".hidesTabBar(for: .shop)"))
         #expect(views.components(separatedBy: "MeCharacterTile(id:").count - 1 == 2, "상점·고르기가 같은 타일을 쓰지 않는다")
-        #expect(views.components(separatedBy: ".filled").count - 1 == 1, "상점·고르기 화면에 채운 버튼이 둘 이상이다")
+        // 채운 단추는 **화면당 하나**: 상점 = 아래 [사기] · 고르기 = 머리 판 [착용](B12).
+        let shop = try GamesChessSpectateTests.block(of: "struct MeShopView: View", in: views)
+        let picker = try GamesChessSpectateTests.block(of: "struct MeCharacterPickerView: View", in: views)
+        #expect(shop.components(separatedBy: ".filled").count - 1 == 1, "상점 화면에 채운 버튼이 둘 이상이다")
+        #expect(picker.components(separatedBy: ".filled").count - 1 == 1, "고르기 화면에 채운 버튼이 둘 이상이다")
+        #expect(views.components(separatedBy: ".filled").count - 1 == 2, "상점 · 고르기 밖에 채운 버튼이 생겼다")
         #expect(!views.contains("AingPrimaryButtonStyle"), "옛 전폭 채운 버튼")
     }
 

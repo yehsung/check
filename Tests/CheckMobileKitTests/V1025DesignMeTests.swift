@@ -155,4 +155,32 @@ struct V1025DesignMeTests {
         let ruby = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/RubyComponents.swift")
         #expect(ruby.contains("RubyIcon(size: 20, scalesWithText: false)\n            Text(count.map { \"\\($0)\" } ?? \"–\")\n                .font(MobileTheme.type15Strong)"))
     }
+
+    @Test("B12 · 동작 바뀜: 고르기 칸 = 고르기(입지 않음) · [착용] = 입기(같은 호출 한 번) · 입은 것을 고르면 '착용 중' · 처음엔 입은 것이 골라져 있다")
+    func pickerSelectThenWear() throws {
+        // 칸 누름 판정 — 가진 것 = 고르기(옛 동작: 바로 입기) · 안 가진 것 = 안내 · 안 가진 뽑기 전용 = 기계.
+        #expect(MeCharacterPickerRules.tap(showsGacha: true, owned: true, gachaOnly: false, unlocked: true) == .select)
+        #expect(MeCharacterPickerRules.tap(showsGacha: true, owned: false, gachaOnly: false, unlocked: false) == .explain)
+        #expect(MeCharacterPickerRules.tap(showsGacha: true, owned: false, gachaOnly: true, unlocked: false) == .openGachaMachine)
+        #expect(MeCharacterPickerRules.tap(showsGacha: true, owned: true, gachaOnly: true, unlocked: true) == .select, "가진 황금 아잉이를 누르면 기계가 열린다")
+        // 고른 것: 누른 칸 → 없으면 입은 것(착용을 받은 뒤) → 못 받았으면 nil.
+        #expect(MeCharacterPickerRules.selected(picked: nil, equippedID: "fox", equippedLoaded: true) == "fox")
+        #expect(MeCharacterPickerRules.selected(picked: nil, equippedID: "fox", equippedLoaded: false) == nil)
+        #expect(MeCharacterPickerRules.selected(picked: "shiba", equippedID: "fox", equippedLoaded: true) == "shiba")
+        // 단추.
+        #expect(MeCharacterPickerRules.wearButton(selected: "shiba", equippedID: "fox", equippedLoaded: true, savingID: nil) == .wear)
+        #expect(MeCharacterPickerRules.wearButton(selected: "fox", equippedID: "fox", equippedLoaded: true, savingID: nil) == .wearing)
+        #expect(MeCharacterPickerRules.wearButton(selected: "shiba", equippedID: "fox", equippedLoaded: true, savingID: "shiba") == .saving)
+        #expect(MeCharacterPickerRules.wearButton(selected: nil, equippedID: "fox", equippedLoaded: false, savingID: nil) == .hidden)
+        #expect(MeText.wear == "착용" && MeText.pickedNotWorn("여우") == "보유 · 지금 입은 캐릭터는 여우")
+        // 배선: 칸은 picked 만 바꾸고 입기는 [착용] 한 곳(서버 저장 = 지금과 같은 chooseCharacter).
+        let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift")
+        let picker = try GamesChessSpectateTests.block(of: "struct MeCharacterPickerView: View", in: views)
+        #expect(picker.contains("case .select: picked = id"), "칸 누름이 고르기가 아니다")
+        #expect(picker.contains("case .explain: store.chooseCharacter(id)"), "안 가진 칸 안내가 빠졌다")
+        #expect(picker.components(separatedBy: "store.chooseCharacter(").count - 1 == 2, "입는 길이 [착용] · 안내 둘이 아니다")
+        #expect(picker.contains("AingButton(MeText.wear, kind: .filled") && picker.contains("if let selected { store.chooseCharacter(selected) }"))
+        #expect(picker.contains("mark: isOn ? .equipped : (isPicked ? .picked : .none)"), "고른 칸 표시가 없다")
+        #expect(picker.contains("AingButton(MeText.equipped, kind: .tinted") && picker.contains(".disabled(true)"), "'착용 중'이 눌린다")
+    }
 }

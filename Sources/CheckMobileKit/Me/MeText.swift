@@ -612,6 +612,10 @@ package enum MeText {
     package static let buyAction = "구매하기"
     package static let owned = "보유"
     package static let equipped = "착용 중"
+    /// 〔B12〕 캐릭터 고르기 머리 판 단추 — 고른 캐릭터를 입는다(안드로이드 `MeText.wear` 와 같은 글).
+    package static let wear = "착용"
+    /// 〔B12〕 입지 않은 캐릭터를 골랐을 때 머리 판 둘째 줄.
+    package static func pickedNotWorn(_ wornName: String) -> String { "\(owned) · 지금 입은 캐릭터는 \(wornName)" }
     /// 착용값 조회 실패(요약 줄 — 루트는 당겨서 새로고침이 다시 묻는다).
     package static let equippedLoadFailed = "착용 정보를 불러오지 못했어요"
     /// 머리 카드: 프로필 조회가 한 번도 성공하지 못했다(곁에 [다시 시도]).

@@ -5,6 +5,7 @@
 // 판정은 하지 않는다(그림만) — 화면이 섰는지만 표식으로 기다린다.
 package com.yehsung.aingcheck.android.shell
 
+import com.yehsung.aingcheck.core.wire.models.AppBootstrap
 import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -92,22 +93,41 @@ class DesignScreensEvidenceDeviceTest {
         // 〔새 디자인 2단계 · 그룹 화면〕 무대 · 정보 판 · 3열 단추 · 순위(가짜 board 여섯 — 근무 중 셋). 앞 장면은 그룹 없이 그대로 찍힌다.
         instrumentation.runOnMainSync {
             withGroup = true
+            // 가짜 서버의 app_bootstrap 은 legacy(그룹 문 닫힘)라 그룹 화면이 열리자마자 닫힌다 — 이 장면만 그룹 문을 연다.
+            val gate = a.phone.context.serverGate
+            val boot = gate.state.bootstrap ?: AppBootstrap()
+            gate.applyBootstrap(
+                a.phone.session?.userID ?: "me",
+                boot.copy(mode = "group", features = (boot.features ?: AppBootstrap.Features()).copy(groupsUi = true, teamChat = true)),
+            )
             a.phone.groups.handleTeamSignal()
         }
         compose.waitUntil(10_000) { a.phone.groups.groups.any { it.teamId == GROUP } }
+        // [대화방 n] 단추는 안 읽은 수를 받은 뒤에 선다(받기 전 = 방 없음).
+        instrumentation.runOnMainSync { a.phone.teamChat.refreshUnread() }
+        compose.waitUntil(10_000) { a.phone.teamChat.rooms.any { it.teamID == GROUP } }
         a.requests.trySend(RouteRequest(AingRoute.Group(GROUP)))
-        compose.waitUntil(10_000) { exists("group-rank-row:u-2") }
+        try {
+            compose.waitUntil(10_000) { exists("group-rank-row:u-2") }
+        } catch (e: Throwable) {
+            shot("$label-groupfail-$mode")
+            throw AssertionError("그룹 순위 줄이 안 섰다 — 받은 호출: ${synchronized(seenRpcs) { seenRpcs.toList() }}", e)
+        }
         settle(1_500)
         shot("$label-group-$mode")
     }
 
     @Volatile private var withGroup = false
 
+    private val seenRpcs = mutableListOf<String>()
+
     private val groupRoutes: (StubCall) -> Pair<Int, String>? = { call ->
+        if (withGroup) synchronized(seenRpcs) { seenRpcs += (call.rpc ?: "${call.method} ${call.path}") }
         when {
             !withGroup -> null
             call.rpc == "team_mine" -> 200 to """{"status":"ok","mode":"group","teams":[$TEAM_ROW],"requests_out":[]}"""
             call.rpc == "team_status_board" -> 200 to board()
+            call.rpc == "team_chat_unread" -> 200 to """{"status":"ok","items":[{"team_id":"$GROUP","unread":4}]}"""
             else -> null
         }
     }
@@ -138,7 +158,7 @@ class DesignScreensEvidenceDeviceTest {
         const val GROUP = "team-1"
         const val TEAM_ROW = """{"team_id":"team-1","name":"새벽반","role":"owner","visibility":"public","join_policy":"open",""" +
             """"admin_managed":false,"member_count":6,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-09-01T03:00:00+00:00",""" +
-            """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},"invite":null,"pending_requests":2,"chat_unread":4,""" +
+            """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},"invite":{"code":"DAWN2026","link":null},"pending_requests":2,"chat_unread":4,""" +
             """"invite_by_members":false}"""
     }
 

@@ -501,74 +501,90 @@ struct GroupSettingsView: View {
         .groupToast(groups)
     }
 
+    /// '막은 게임' 칸 자리표(데모 캡처가 화면 위로 내린다).
+    static let gameBlocksAnchor = "group.settings.gameBlocks"
+
+    /// 데모 캡처 전용(`-AingCheckDemoGameBlocks YES` — 〔GGL v2〕 출시 전 화면 확인용) — '막은 게임' 칸이 화면 위에 오게 내린다. Release 는 아무것도 안 한다.
+    private static func demoScrollToGameBlocks(_ proxy: ScrollViewProxy) {
+        #if DEBUG
+        guard MobileDemoGroups.gameBlocksDemo() else { return }
+        DispatchQueue.main.async { proxy.scrollTo(gameBlocksAnchor, anchor: .top) }
+        #endif
+    }
+
     private func content(_ card: GroupCardState, _ home: GroupHomeState) -> some View {
         // 〔1.0.24 · 계약 §8-7-3〕 그룹장은 자기 그룹 이름을 신고하지 못한다 — 고를 것이 없으면 [이 그룹 신고] 줄을 숨긴다.
         let showsReportRow = groups.canReport && !groups.reportChoices(groupID).isEmpty
         let editsPhoto = groups.canEditGroupPhoto(groupID)
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                // 〔1.0.24 · 그룹 사진 B1-1〕 맨 위 — 소마(운영자 관리) 갈래 밖이라 소마 그룹장 · 부그룹장도 본다(#d_juIw4xHqPWH9).
-                if editsPhoto {
-                    photoSection(card)
-                }
-                SectionHeaderBar(GroupsText.sectionMine, topPadding: editsPhoto ? 22 : 8) { EmptyView() }
-                InsetGroup {
-                    switchRow(GroupsText.showWorkSwitch, GroupsText.showWorkDetail, isOn: home.prefs.showWork, .showWork)
-                    switchRow(GroupsText.notifySwitch, GroupsText.notifyDetail, isOn: home.prefs.notifyMuted, .notifyMuted)
-                    switchRow(GroupsText.celebrateSwitch, GroupsText.celebrateDetail, isOn: home.prefs.celebrate, .celebrate)
-                    GroupRow(divider: .none) {
-                        Button(GroupsText.leaveGroup, role: .destructive) { showsLeave = true }
-                            .font(.body).foregroundStyle(MobileTheme.danger)
-                        Spacer(minLength: 0)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    // 〔1.0.24 · 그룹 사진 B1-1〕 맨 위 — 소마(운영자 관리) 갈래 밖이라 소마 그룹장 · 부그룹장도 본다(#d_juIw4xHqPWH9).
+                    if editsPhoto {
+                        photoSection(card)
                     }
-                }
-
-                SectionHeaderBar(GroupsText.sectionInfo) { EmptyView() }
-                InsetGroup {
-                    navRow(GroupsText.membersRow(card.memberCount, home.memberLimit)) {
-                        router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
-                    }
-                    GroupRow(divider: showsReportRow ? .inset(MobileTheme.cardPadding) : .none) {
-                        Text(card.isPublic ? GroupsText.publicGroup : GroupsText.privateGroup).font(.body).foregroundStyle(MobileTheme.label)
-                        Spacer(minLength: 0)
-                    }
-                    if showsReportRow {
+                    SectionHeaderBar(GroupsText.sectionMine, topPadding: editsPhoto ? 22 : 8) { EmptyView() }
+                    InsetGroup {
+                        switchRow(GroupsText.showWorkSwitch, GroupsText.showWorkDetail, isOn: home.prefs.showWork, .showWork)
+                        switchRow(GroupsText.notifySwitch, GroupsText.notifyDetail, isOn: home.prefs.notifyMuted, .notifyMuted)
+                        switchRow(GroupsText.celebrateSwitch, GroupsText.celebrateDetail, isOn: home.prefs.celebrate, .celebrate)
                         GroupRow(divider: .none) {
-                            Button(GroupsText.reportGroup) { showsReport = true }.font(.body).foregroundStyle(MobileTheme.danger)
+                            Button(GroupsText.leaveGroup, role: .destructive) { showsLeave = true }
+                                .font(.body).foregroundStyle(MobileTheme.danger)
                             Spacer(minLength: 0)
                         }
                     }
-                }
 
-                if card.nameHidden {
-                    GroupNameHiddenNote()
-                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-                        .padding(.top, 14)
-                }
-                if card.adminManaged {
-                    Text(GroupsText.adminManagedNote)
-                        .font(.footnote).foregroundStyle(MobileTheme.label2)
-                        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-                        .padding(.top, 14)
-                }
-                // 〔1.0.25 · GGL §3-1〕 '막은 게임' — 바꿀 수 없는 사람(그룹원 · 운영자 관리 그룹 · 정지)은 여기서 읽기만(안드로이드 판 14 와 같은 자리).
-                if groups.showsGameBlocks(groupID), !groups.canEditGameBlocks(groupID) {
-                    GroupGameBlocksSummaryCard(keys: home.gameBlocks ?? [])
-                        .padding(.top, 22)
-                }
-                if !card.adminManaged, GroupsRules.canManage(card) {
-                    SectionHeaderBar(GroupsText.sectionManage) { EmptyView() }
-                    // 〔GGL〕 그룹장 · 부그룹장 — 모두 막기 + 열다섯 + [막은 게임 저장]. 관리 목록 **앞**에 둔다 — 목록 끝은 [그룹 해산](위험한 단추)이
-                    // 마지막이어야 해서(안드로이드는 주간 목표 카드 바로 뒤 · 아이폰은 주간 목표가 목록 첫 줄이라 그 바로 앞이 가장 가까운 자리).
-                    if groups.canEditGameBlocks(groupID) {
-                        GroupGameBlocksEditor(groups: groups, groupID: groupID, saved: home.gameBlocks ?? [])
-                            .padding(.bottom, 12)
+                    SectionHeaderBar(GroupsText.sectionInfo) { EmptyView() }
+                    InsetGroup {
+                        navRow(GroupsText.membersRow(card.memberCount, home.memberLimit)) {
+                            router.push(GroupDestination.members(groupID: groupID), on: router.selectedTab)
+                        }
+                        GroupRow(divider: showsReportRow ? .inset(MobileTheme.cardPadding) : .none) {
+                            Text(card.isPublic ? GroupsText.publicGroup : GroupsText.privateGroup).font(.body).foregroundStyle(MobileTheme.label)
+                            Spacer(minLength: 0)
+                        }
+                        if showsReportRow {
+                            GroupRow(divider: .none) {
+                                Button(GroupsText.reportGroup) { showsReport = true }.font(.body).foregroundStyle(MobileTheme.danger)
+                                Spacer(minLength: 0)
+                            }
+                        }
                     }
-                    manageSection(card, home)
+
+                    if card.nameHidden {
+                        GroupNameHiddenNote()
+                            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                            .padding(.top, 14)
+                    }
+                    if card.adminManaged {
+                        Text(GroupsText.adminManagedNote)
+                            .font(.footnote).foregroundStyle(MobileTheme.label2)
+                            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                            .padding(.top, 14)
+                    }
+                    // 〔1.0.25 · GGL §3-1〕 '막은 게임' — 바꿀 수 없는 사람(그룹원 · 운영자 관리 그룹 · 정지)은 여기서 읽기만(안드로이드 판 14 와 같은 자리).
+                    if groups.showsGameBlocks(groupID), !groups.canEditGameBlocks(groupID) {
+                        GroupGameBlocksSummaryCard(keys: home.gameBlocks ?? [])
+                            .padding(.top, 22)
+                            .id(Self.gameBlocksAnchor)
+                    }
+                    if !card.adminManaged, GroupsRules.canManage(card) {
+                        SectionHeaderBar(GroupsText.sectionManage) { EmptyView() }
+                        // 〔GGL〕 그룹장 · 부그룹장 — 모두 막기 + 함께 하는 게임(v2 열둘 − 내린 윷 · 줄) + [막은 게임 저장]. 관리 목록 **앞**에 둔다 — 목록 끝은 [그룹 해산](위험한 단추)이
+                        // 마지막이어야 해서(안드로이드는 주간 목표 카드 바로 뒤 · 아이폰은 주간 목표가 목록 첫 줄이라 그 바로 앞이 가장 가까운 자리).
+                        if groups.canEditGameBlocks(groupID) {
+                            GroupGameBlocksEditor(groups: groups, groupID: groupID, saved: home.gameBlocks ?? [])
+                                .padding(.bottom, 12)
+                                .id(Self.gameBlocksAnchor)
+                        }
+                        manageSection(card, home)
+                    }
                 }
+                .padding(.horizontal, MobileTheme.sideMargin)
+                .padding(.bottom, 24)
             }
-            .padding(.horizontal, MobileTheme.sideMargin)
-            .padding(.bottom, 24)
+            .onAppear { Self.demoScrollToGameBlocks(proxy) }
         }
         // 〔B5 · C20〕 확인 넷 = 아래 확인 시트(안드로이드와 같은 한 벌). 고르는 것 · 결과 · 문구 그대로 — 창만 바뀐다.
         .sheet(isPresented: $showsLeave) {

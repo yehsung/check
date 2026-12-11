@@ -106,7 +106,6 @@ struct GamesSoccerScreen: View {
     /// 컴퓨터와 연습 — 세기 셋(하늘 셋) 고르기 + [연습 시작]. 서버 없음 · 로그아웃 · 오프라인에서도 된다(RULES §3).
     private var practiceSection: some View {
         let practice = store.soccerPractice
-        let lock = store.bumpSoccer.practiceLockReason
         return VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
             SectionHeader(GamesSoccerText.practiceHeading)
             InsetGroup {
@@ -137,15 +136,9 @@ struct GamesSoccerScreen: View {
                             .accessibilityAddTraits(chosen ? .isSelected : [])
                         }
                     }
-                    if let lock {
-                        Label(lock, systemImage: "lock.fill")
-                            .font(.footnote)
-                            .foregroundStyle(MobileTheme.label2)
-                    }
                     AingButton(GamesSoccerText.practiceStart, kind: .filled, size: .lg, fillsWidth: true) {
                         practice.start()
                     }
-                    .disabled(lock != nil)
                 }
                 .padding(MobileTheme.cardPadding)
             }
@@ -239,7 +232,7 @@ struct GamesSoccerInviteRow: View {
     let isWorking: Bool
     let onPrimary: () -> Void
     let onSecondary: () -> Void
-    /// 〔GGL §4-3〕 수락이 `game_blocked`(내 그룹이 박치기 축구를 막음)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
+    /// 〔GGL §4-3 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절된 신청 — 까닭 한 줄(자물쇠)을 보이고 [수락]을 빼 [거절]만 남긴다
     /// (`BumpSoccerDuelStore.inviteBlockReason`). nil 이면 지금과 같다.
     var blockReason: String? = nil
 

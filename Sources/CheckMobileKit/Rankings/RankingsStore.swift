@@ -471,31 +471,8 @@ package final class RankingsStore {
 
     // MARK: - 미니게임
 
-    /// 〔1.0.25 · GGL §6-2〕 그룹 칩이 고른 그룹이 막아 둔 게임 — 그 칩에서는 게임 메뉴에서 숨긴다(안드로이드 판 14 `miniGameHiddenKinds`).
-    /// '모든 그룹'(전체 범위)은 숨기지 않는다(서버도 그 범위는 그대로). 스위치가 꺼졌거나 그 그룹 칸이 없으면 빈 집합.
-    package var miniGameHiddenKinds: Set<MiniGameKind> {
-        let args = rankArgs
-        guard args.scope == .group, let id = args.teamID,
-              GroupGates(bootstrap: context.session.bootstrap).teamGameBlocks,
-              let keys = context.session.groupList?.teams?.first(where: { $0.teamId == id })?.gameBlocks?.keys else { return [] }
-        return Set(MiniGameKind.phoneCases.filter { GameBlockKey.covers(keys, game: $0.rawValue) })
-    }
-
-    /// 게임 메뉴에 세울 게임(폰 차례 그대로 · 막은 게임 뺌). 비면 '이 그룹은 모든 게임을 막아 두어 순위가 없어요' 한 줄.
-    package var miniGameMenuKinds: [MiniGameKind] {
-        let hidden = miniGameHiddenKinds
-        return MiniGameKind.phoneCases.filter { !hidden.contains($0) }
-    }
-
-    /// 보던 게임이 메뉴에서 빠졌으면 옮겨 갈 게임(메뉴 첫 게임). 그대로 둘 때 · 메뉴가 비었을 때 nil.
-    package nonisolated static func miniGameKindFallback(_ current: MiniGameKind, visible: [MiniGameKind]) -> MiniGameKind? {
-        visible.contains(current) ? nil : visible.first
-    }
-
-    /// 메뉴가 바뀐 뒤 한 번 — 보던 게임이 빠졌으면 첫 게임으로 옮긴다(화면이 메뉴가 바뀔 때 부른다).
-    package func followMiniGameMenu() {
-        if let next = Self.miniGameKindFallback(miniGameKind, visible: miniGameMenuKinds) { select(miniGame: next) }
-    }
+    // 〔GGL v2 · 12-11〕 그룹 순위는 막은 게임도 숨기지 않는다(대표 #d_HrSigZXx2cNw — 그룹 사람들이 밖에서 한 판도 그대로 센다).
+    //   v1 의 게임 메뉴 숨김(`miniGameHiddenKinds` · `miniGameMenuKinds` · `followMiniGameMenu`)은 없앴다.
 
     package func select(miniGame kind: MiniGameKind) {
         guard kind != miniGameKind else { return }

@@ -1084,8 +1084,7 @@ struct CheckMiniGameWindowView: View {
             onYut: { store.openYutFromMiniGame() },
             onTug: { store.openTugFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-            lockedKinds: store.miniGameLockedKinds
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
         )
     }
 
@@ -1401,7 +1400,7 @@ struct CheckMiniGameWindowView: View {
             host: host,
             input: input,
             checkpoint: store.tankCheckpoint,
-            blockReason: store.miniGameBlockReason(.tank),
+            blockReason: nil,
             side: tankSideInfo,
             onCheckpoint: { store.noteTankCheckpoint($0) },
             onShowRanks: { openTankRanks() },
@@ -2179,8 +2178,6 @@ struct MiniGameSidebar: View {
     var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 그룹이 막아 둔 혼자 하기 게임(자물쇠 칸 — 2026-12-07). 기본값은 빈 칸이라 옛 호출이 그대로 선다.
-    var lockedKinds: Set<MiniGameKind> = []
 
     /// 대결 문이 열려 있는가(위 잠금 규칙).
     private var doorsOpen: Bool { !isPlaying || isFrozen }
@@ -2236,8 +2233,7 @@ struct MiniGameSidebar: View {
 
     /// 혼자 하기 — **두 칸 격자**(`MiniGameWindowLayout` 의 격자 주석). 칸 순서 = `macCases` 순서(왼쪽 → 오른쪽, 위 → 아래).
     /// 비워 둔 칸 자리까지 묶음 높이를 잡아 같이 하기 칸이 늘 같은 y 에서 시작한다(`sidebarSoloGroupHeight`).
-    /// 그룹이 막아 둔 게임(`lockedKinds` — 지금은 탱크만 그 값을 읽는다)은 칸에 자물쇠가 붙는다. 칸은 **눌린다** —
-    /// 눌러야 판 자리에서 까닭 한 줄(어느 그룹이 막았나)을 본다(설계서 v0.2 §4 '입구에 자물쇠 + 한 줄 까닭').
+    /// 〔GGL v2 · 12-11〕 혼자 하기 칸은 그룹이 막지 않는다(자물쇠 없음).
     private var soloGroup: some View {
         let kinds = MiniGameKind.macCases
         let columns = MiniGameWindowLayout.sidebarSoloColumns
@@ -2251,8 +2247,7 @@ struct MiniGameSidebar: View {
                             MiniGameSidebarCell(
                                 kind: kind,
                                 isSelected: kind == selected,
-                                isEnabled: !isPlaying || isFrozen || kind == selected,
-                                isLocked: lockedKinds.contains(kind)
+                                isEnabled: !isPlaying || isFrozen || kind == selected
                             ) {
                                 onSelect(kind)
                             }
@@ -2266,17 +2261,15 @@ struct MiniGameSidebar: View {
 }
 
 /// 사이드바 혼자 하기 **한 칸** — 아이콘 타일 20 위 + 짧은 이름(`MiniGameKind.shortTitle`) 10.5pt 한 줄, 82×42.
-/// 언덕 드라이브 갈래의 같은 이름 부품과 **같은 숫자**다(합칠 때 한쪽만 남긴다 — 이쪽은 `isLocked` 하나가 더 있다).
+/// 언덕 드라이브 갈래의 같은 이름 부품과 **같은 숫자**다(합칠 때 한쪽만 남긴다).
 ///
 /// 색 규칙은 줄(`MiniGameSidebarRow`)과 **같은 숫자**다 — 고른 칸 18% 바탕 + 55% 테두리, 타일 14%(고르면 30%), 마우스 올림 흰 7%.
-/// 보이스오버 이름은 짧은 이름이 아니라 **전체 이름**(`title`)이다(막혔으면 '— 그룹이 막아 둔 게임' 이 붙는다).
+/// 보이스오버 이름은 짧은 이름이 아니라 **전체 이름**(`title`)이다.
 struct MiniGameSidebarCell: View {
     let kind: MiniGameKind
     var tint: Color = CheckTheme.accent
     var isSelected: Bool = false
     var isEnabled: Bool = true
-    /// 그룹이 막아 둔 게임(자물쇠 · 2026-12-07 아잉 탱크). 눌리기는 한다 — 판 자리에서 까닭을 보여 준다.
-    var isLocked: Bool = false
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
@@ -2287,8 +2280,6 @@ struct MiniGameSidebarCell: View {
 
     /// 칸 안 좌우 여백.
     static let horizontalPadding: CGFloat = 4
-    /// 자물쇠 표시(SF Symbol).
-    static let lockSymbol = "lock.fill"
 
     /// 짧은 이름 글자(글꼴 · 자간만 — 색은 부르는 쪽).
     static func titleText(_ kind: MiniGameKind) -> Text {
@@ -2307,21 +2298,9 @@ struct MiniGameSidebarCell: View {
                         Image(systemName: kind.icon)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint)
-                            .opacity(isLocked ? 0.45 : 1)
                     )
-                    // 자물쇠는 타일 오른쪽 아래 모서리에 겹친다 — 칸 크기(82×42)와 이름 줄을 그대로 둔다(시안 칸 틀 그대로).
-                    .overlay(alignment: .bottomTrailing) {
-                        if isLocked {
-                            Image(systemName: Self.lockSymbol)
-                                .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(CheckTheme.pending)
-                                .padding(2)
-                                .background(Circle().fill(CheckTheme.fieldFill))
-                                .offset(x: 6, y: 4)
-                        }
-                    }
                 Self.titleText(kind)
-                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(isLocked ? 0.55 : 0.82))
+                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.82))
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -2335,7 +2314,7 @@ struct MiniGameSidebarCell: View {
         .disabled(!isEnabled)
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
-        .accessibilityLabel(isLocked ? kind.title + " — " + GameBlockText.lockedBadge : kind.title)
+        .accessibilityLabel(kind.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

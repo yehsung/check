@@ -78,7 +78,6 @@ struct V04xxBumpSoccerDuelWiringTests {
             "BumpSoccerWindowDoor.present = { CheckBumpSoccerWindowController.shared.show() }",
             "controller.onClosed = { [weak self] byUser in self?.store.duelWindowDidClose(.bumpSoccer, byUser: byUser) }",
             "BumpSoccerDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }",
-            "controller.model.lockReason = { [weak duel] in duel?.practiceLockReason }",
             "duel.presentWindow = { CheckBumpSoccerWindowController.shared.show() }",
             "duel.dismissWindow = { CheckBumpSoccerWindowController.shared.close() }",
             "duel.onInviteArrived = { [weak self] invite in self?.overlayController?.enqueueBumpSoccerInvite(invite) }",

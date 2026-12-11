@@ -136,18 +136,7 @@ struct V1024SoccerPhoneTests {
         scpTearDown(storage)
     }
 
-    /// 없으면: 그룹이 막아 둔 게임을 연습 입구가 연다.
-    @Test("잠금 까닭이 있으면 연습이 안 선다 · 없으면 선다")
-    func lockedPracticeDoesNotStart() {
-        let (m, storage) = scpModel("lock")
-        m.lockReason = { "소마 그룹이 막아 둔 게임이에요" }
-        m.start(.normal)
-        #expect(m.run == nil)
-        m.lockReason = { nil }
-        m.start(.normal)
-        #expect(m.run != nil)
-        scpTearDown(storage)
-    }
+    // 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다 — v1 의 연습 잠금 시험(lockedPracticeDoesNotStart)은 걷었다.
 
     /// 없으면: 폰 그림이 큰 폰에서 흐리다(@3x 크기를 맥 pt 로 셈) · 잘못 올린 그림(비율이 다른 파일)이 판을 덮는다 · 지운 그림이 캐시에 남는다.
     @Test("그림: @3x 필요 px(가장 넓은 폰 398pt) · 비율 12% · 받음 200 → 갈아 끼움 · 404 / 400 not_found → 벡터 · 500 → 그대로")
@@ -228,10 +217,10 @@ struct V1024SoccerPhoneTests {
         #expect(screen.contains(".hidesTabBar(for: .miniGamePlay)"))
         #expect(screen.contains("GamesDuelRoomsSection(store: store.context.duelRooms, game: .bumpSoccer"))
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        // 1.0.25 합치기: 다른 판 바쁨으로는 막지 않고(blockedBy nil), 그룹 게임 잠그기만 카드에 자물쇠를 건다(스위치 꺼짐이면 nil — 지금과 같다).
-        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 바쁨으로 막지 않고(block nil) 그룹 잠그기만 칸에 건다(`duelTile` 이 `duelGroupLock(game)`).
+        // 1.0.25 합치기: 다른 판 바쁨으로는 막지 않는다(blockedBy nil).
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 바쁨으로 막지 않는다(block nil). 〔GGL v2 · 12-11〕 그룹 자물쇠도 없다.
         let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
-        #expect(hub.contains("duelTile(e, .bumpSoccer, .bumpSoccer, block: nil,") && hub.contains("let lock = duelGroupLock(game)"))
+        #expect(hub.contains("duelTile(e, .bumpSoccer, .bumpSoccer, block: nil,") && !hub.contains("duelGroupLock"))
         #expect(tab.contains("case .bumpSoccer:") && tab.contains("GamesSoccerScreen(store: store)"))
         // 12-07 검토: 기권 단추는 코어 `canResign` 하나로 선다(내 final 뒤에는 단추가 없다 — 계약 §6-9). 꺼진 채 보이는 단추 금지.
         #expect(screen.contains("if duel.canResign {"), "기권 단추가 canResign 으로 서지 않는다")

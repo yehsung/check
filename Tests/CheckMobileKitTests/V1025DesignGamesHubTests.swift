@@ -59,31 +59,26 @@ struct V1025DesignGamesHubTests {
         #expect(games.hubLiveTile(tiles) == nil)
     }
 
-    @Test("잠김 — 그룹이 막은 게임 칸만 자물쇠 · 흐림 · 안 열림 · 까닭 한 줄(옛 카드와 같은 `duelGroupLock` · `miniGameGroupLock`)")
-    func lockedTiles() async {
-        let h = await Self.launched(blocked: ["gomoku", "flappy"])
+    @Test("그룹 막기(GGL v2) — 내 그룹이 막은 게임 칸도 자물쇠 · 흐림 · 잠김 딱지 없이 열림(같은 그룹 사람끼리만 서버가 막는다)")
+    func groupBlockedTilesStayOpen() async {
+        let h = await Self.launched(blocked: ["gomoku", "chess"])
         defer { h.tearDown() }
         let tiles = Dictionary(uniqueKeysWithValues: h.model.games.hubTiles.map { ($0.id, $0) })
-        for id in ["gomoku", "flappy"] {
+        for id in ["gomoku", "chess"] {
             let tile = tiles[id]
-            #expect(tile?.state == GamesHubTileState(badge: .locked, dimmed: true, opens: false), "\(id) 칸이 잠기지 않았다")
-            #expect(tile?.refusal == V1025GameBlocksPhoneTests.reason, "\(id) 칸 토스트가 잠김 까닭이 아니다")
-            #expect(tile?.badgeShort == GamesHubText.locked)
+            #expect(tile?.state.opens == true && tile?.state.dimmed == false, "\(id) 칸을 잠갔다")
+            #expect(tile?.refusal == nil, "\(id) 칸에 까닭이 섰다")
         }
-        #expect(tiles["chess"]?.state.opens == true && tiles["tetris"]?.state.opens == true, "막지 않은 게임까지 잠겼다")
-        #expect(tiles["gomoku"]?.spoken == "1:1 오목, 잠김")
+        #expect(tiles["gomoku"]?.spoken.contains("잠김") == false)
     }
 
-    @Test("막힘 차례 — 잠김 까닭이 다른 판 안내보다 앞 · 다른 판으로만 막히면 두 줄 안내 · 열린 칸은 토스트 없음")
+    @Test("막힘 차례 — 다른 판으로만 막히면 두 줄 안내 · 내 판이면 막힘 아님 · 열린 칸은 토스트 없음")
     func refusalOrder() {
         let entry = GamesHubCatalog.entry("chess")!
         let notice = ChessPhoneText.entryBlockNotice(playing: .gomoku, blocked: .chess)
         #expect(notice?.contains("\n") == true, "다른 판 안내가 두 줄(왜 + 언제 풀리는지)이 아니다")
         let busy = PhoneHubTile(entry: entry, destination: .chess, facts: GamesHubTileFacts(busyElsewhere: true), busyNotice: notice)
         #expect(busy.refusal == notice && busy.state.dimmed && busy.badgeShort == nil)
-        let both = PhoneHubTile(entry: entry, destination: .chess, facts: GamesHubTileFacts(blocked: true, busyElsewhere: true),
-                                lockReason: "막음", busyNotice: notice)
-        #expect(both.refusal == "막음")
         // 내 판이 이 칸이면 다른 판 막힘이 아니다(띠와 같은 판).
         let mine = PhoneHubTile(entry: entry, destination: .chess, facts: GamesHubTileFacts(busyElsewhere: true, mine: true), busyNotice: notice)
         #expect(mine.refusal == nil && mine.badgeShort == GamesHubText.inMatch)

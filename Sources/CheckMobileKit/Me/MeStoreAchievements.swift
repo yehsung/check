@@ -469,13 +469,6 @@ extension MeStore {
         dailyMissionRows?.filter(\.isClaimable).reduce(0) { $0 + $1.row.reward } ?? 0
     }
 
-    /// 〔1.0.25 · GGL〕 막힌 일일 줄의 까닭 한 줄 — 내 막힘 한 값(`team_mine.blocked_games`)의 그룹 이름으로, 아직 모르면 이름 없는 글.
-    /// 막히지 않은 줄은 nil. 게임 이름은 서버 `game` 값(`tetris_duel` · `crossy_duel` 은 코어가 키로 접는다).
-    package func dailyMissionBlockReason(_ mission: DailyMissionStatus.Mission) -> String? {
-        guard mission.blocked else { return nil }
-        return context.session.gameBlocks.reason(mission.game) ?? GameBlockText.blockedFallback
-    }
-
     /// 일일 절을 어떻게 그리는가(누적 쪽 `achievementSection` 과 같은 꼴 — 갈림은 **한 곳**에서 고른다).
     /// 갈래가 둘뿐인 까닭은 `MeDailyMissionSection` 주석에 있다: 일일은 누적과 **같은 응답**으로 오므로 "불러오는 중 · 실패"
     /// 자리를 미리 잡으면 옛 서버에서 빈 카드가 섰다가 사라진다. 받을 수 · 루비는 **줄에서** 센다(서버가 센 수를 믿지 않는다 —

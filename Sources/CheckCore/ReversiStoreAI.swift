@@ -101,11 +101,6 @@ extension ReversiStore {
 
     /// AI 판을 연다. `humanColor` nil = 무작위. AI 가 흑이면 곧바로 AI 가 생각한다.
     package func startAIMatch(humanColor: ReversiColor?) {
-        // 〔GGL〕 컴퓨터 상대 · 연습판은 서버를 거치지 않는다 — 앱만 막을 수 있다(내 그룹이 막았으면 까닭 한 줄만 · 판을 열지 않는다).
-        if let reason = gameBlockHook?.localBlock(GameBlockKey.reversi) {
-            if notice != reason { notice = reason }
-            return
-        }
         guard canStartAIMatch else {
             if match != nil || activeMatchID != nil { setNotice(ReversiNoticeText.busy) }
             return
@@ -117,10 +112,6 @@ extension ReversiStore {
     /// 같은 색으로 새 AI 판(결과 카드 [다시 두기]).
     package func restartAIMatch() {
         guard isAIMatch, let game = aiGame, game.isFinished else { return }
-        if let reason = gameBlockHook?.localBlock(GameBlockKey.reversi) {
-            if notice != reason { notice = reason }
-            return
-        }
         beginAIGame(humanColor: game.humanColor)
     }
 

@@ -229,10 +229,9 @@ struct V1024SoccerDuelTests {
         await h.tearDown()
     }
 
-    /// 12-07 검토: 연습 입구 잠금은 코어 `practiceLockReason`(그룹 게임 막기 — 계정 `blocked_games` 에 'bump_soccer') 한 곳에서 읽는다.
-    /// 없으면: 앱 배선이 비어 연습 모델 잠금이 늘 nil — 코어가 막힘을 알아도 폰 연습이 선다(맥은 막힌다).
-    @Test("앱(진짜 배선) 연습 잠금: 코어가 '막힘'을 말하면 연습이 안 선다 · 다른 게임 막힘은 상관없다 (기준선: 막힘 없으면 선다)")
-    func practiceLockFollowsTheCore() async throws {
+    /// 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — 내 그룹이 박치기 축구 · 모든 게임을 막아도 연습이 선다.
+    @Test("앱(진짜 배선) 연습: 내 그룹이 박치기 축구를 막아도 연습이 선다 (기준선: 막힘 없이도 선다)")
+    func practiceNotLockedByGroup() async throws {
         let h = GamesHarness(label: "soccer-lock")
         await h.signIn()
         let duel = h.model.context.bumpSoccer
@@ -245,14 +244,13 @@ struct V1024SoccerDuelTests {
         practice.start(.normal)
         #expect(practice.run != nil, "★ 기준선: 막힘 없이도 연습이 안 선다")
         practice.quit()
-        blocks.value = GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.bumpSoccer, teamIds: ["t1"], teamNames: ["소마"])])
-        #expect(practice.lockReason() == "소마 그룹이 막아 둔 게임이에요", "\(practice.lockReason() ?? "nil")")
-        practice.start(.normal)
-        #expect(practice.run == nil, "그룹이 막은 게임의 연습이 섰다")
-        blocks.value = GameBlocks.of(switchOn: true, rows: [GroupBlockedGame(key: GameBlockKey.hill, teamIds: ["t1"], teamNames: ["소마"])])
-        practice.start(.normal)
-        #expect(practice.run != nil, "다른 게임 막힘에 박치기 연습이 막혔다")
-        practice.quit()
+        for keys in [[GameBlockKey.bumpSoccer], [GameBlockKey.all]] {
+            blocks.value = GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: keys)])
+            #expect(blocks.value.any, "전제: 막힘 값이 섰다")
+            practice.start(.normal)
+            #expect(practice.run != nil, "그룹이 막았다고 연습(컴퓨터 상대)이 안 섰다: \(keys)")
+            practice.quit()
+        }
         duel.gameBlockHook = appHook
         #expect(h.violations.isEmpty, "\(h.violations)")
         await h.tearDown()

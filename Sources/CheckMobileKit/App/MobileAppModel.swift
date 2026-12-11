@@ -452,9 +452,9 @@ public final class MobileAppModel {
         alkkagi.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "alkkagi") }
         // 아잉 마작 — 서버 `daily_mahjong` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "mahjong")` 과 같다). 연습판은 코어가 부르지 않는다.
         mahjong.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "mahjong") }
-        // 〔1.0.25 · 그룹 게임 잠그기(GGL) §5〕 서버가 `game_blocked` 로 거절하면 안내줄 글을 내 그룹 이름이 붙은 까닭으로 바꾸고
-        // `team_mine` 을 곧바로 다시 읽어 자물쇠를 맞춘다(안드로이드 `PhoneAppModel` 의 막힘 문과 같은 자리 — 고리 하나를 스토어 열하나가 같이 쓴다).
-        // 빠지면 이름 없는 글("내 그룹이 막아 둔 게임이에요")만 뜨고 카드 자물쇠는 다음 게임 탭 열기까지 늦는다.
+        // 〔1.0.25 · 그룹 게임 잠그기(GGL v2 · 12-11)〕 서버가 `game_blocked`(같은 그룹 사람끼리)로 거절하면 안내줄 글을 그룹 이름이 붙은 까닭
+        // ("○○ 그룹 사람끼리는 할 수 없는 게임이에요")으로 바꾸고 `team_mine` 을 곧바로 다시 읽어 이름을 맞춘다(고리 하나를 스토어 여럿이 같이 쓴다).
+        // 빠지면 이름 없는 글("같은 그룹 사람끼리는 할 수 없는 게임이에요")만 뜬다.
         let blockHook = GameBlockHook(blocks: { [weak session] in session?.gameBlocks ?? .none },
                                       onRefusal: { [weak session] in session?.startProfileRefresh(joinsRunning: true) })
         gomoku.gameBlockHook = blockHook
@@ -467,8 +467,8 @@ public final class MobileAppModel {
         mahjong.gameBlockHook = blockHook
         duelRooms.gameBlockHook = blockHook
         hillDuel.gameBlockHook = blockHook   // 언덕 1:1(1.0.25 에 같이 실림 — 대표 #d_kYCWMB54nmSW)
-        // 윷놀이 · 줄다리기(1.0.25 에 같이 실림 — 대표 #d_Zx2k7V2aHxps · 안드로이드 판 14 f8a9a723 과 같은 자리): 연습판 막기(`localBlock`) ·
-        // 서버 거절 `game_blocked` 글 바꾸기 + `team_mine` 다시 읽기.
+        // 윷놀이 · 줄다리기(1.0.25 에 같이 실림 — 대표 #d_Zx2k7V2aHxps · 안드로이드 판 14 f8a9a723 과 같은 자리): 서버 거절 `game_blocked` 글 바꾸기 +
+        // `team_mine` 다시 읽기(v2 는 연습판을 막지 않는다).
         yut.gameBlockHook = blockHook
         tug.gameBlockHook = blockHook
         // 아잉 언덕 드라이브 1:1 — 맥 `refreshAchievementsAfterGameResult(game: "hill_duel")` 과 같은 이름. 서버 일일 미션 줄은 아직 없다(계약 §12) —
@@ -477,7 +477,7 @@ public final class MobileAppModel {
         // 아잉 윷놀이 · 줄다리기 — 서버 `daily_yut` · `daily_tug` 의 game 값(맥 `refreshAchievementsAfterGameResult(game:)` 과 같다). 연습판은 코어가 부르지 않는다.
         yut.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "yut") }
         tug.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "tug") }
-        // 박치기 축구 1:1 · 연습(1.0.25 에 같이 실림 — 대표 #d_ln8ChyZNC6hy). 연습 입구 잠금(`practiceLockReason`)도 이 고리의 `localBlock` 을 읽는다.
+        // 박치기 축구 1:1 · 연습(1.0.25 에 같이 실림 — 대표 #d_ln8ChyZNC6hy). 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
         bumpSoccer.gameBlockHook = blockHook
         // 아잉 박치기 축구 1:1 — 서버 `daily_bump_soccer` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "bump_soccer")` 과 같다).
         // 코어는 무효 · 준비 안 함 판에는 부르지 않는다(미션이 세지 않는 판).

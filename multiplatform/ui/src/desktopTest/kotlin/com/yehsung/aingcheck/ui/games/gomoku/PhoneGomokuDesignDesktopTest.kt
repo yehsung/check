@@ -150,6 +150,17 @@ class PhoneGomokuDesignDesktopTest {
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertExistsCompat() { assertExists() }
 
+    /** 스위치를 켜는 곳: 폰 셸만 켜고 Windows 앱(v1 동결)은 어디서도 켜지 않는다(줄 주석은 걷고 잰다). */
+    @Test
+    fun onlyThePhoneShellTurnsTheNewGameLookOn() {
+        val mp = java.io.File(requireNotNull(System.getProperty("aingcheck.mpRoot")))
+        fun code(file: java.io.File) = file.readLines().joinToString("\n") { it.substringBefore("//") }
+        val shell = code(java.io.File(mp, "androidApp/src/main/kotlin/com/yehsung/aingcheck/android/shell/AingShell.kt"))
+        assertTrue("LocalGamesPhoneDesign provides true" in shell, "폰 셸이 새 게임 모양을 켜지 않는다")
+        val windows = java.io.File(mp, "desktopApp/src/main").walkTopDown().filter { it.isFile && it.extension == "kt" }.filter { "LocalGamesPhoneDesign" in code(it) }.map { it.name }.toList()
+        assertEquals(emptyList(), windows, "Windows 앱이 새 게임 모양 스위치를 건드린다(v1 동결)")
+    }
+
     private companion object {
         const val W = 390
         const val H = 900

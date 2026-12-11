@@ -55,13 +55,28 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 
 /** 표의 **뜻**을 토큰으로 옮기는 한 자리(뷰에 색 리터럴을 적지 않는다). */
 @Composable
 internal fun ChessMatchTint.color(): Color {
     val colors = AingTheme.colors
     return when (this) {
-        ChessMatchTint.good -> colors.working
+        // 〔새 디자인 4단계 · U-04〕 폰은 '좋음'(내 차례 · 넉넉한 시계 · 이김) = accent — 초록은 '근무 중' 뜻만. Windows 창은 옛 초록.
+        ChessMatchTint.good -> if (LocalGamesPhoneDesign.current) colors.accent else colors.working
         ChessMatchTint.bad -> colors.danger
         ChessMatchTint.warn -> colors.pending
         ChessMatchTint.quiet -> colors.label2
@@ -82,6 +97,9 @@ internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScre
     val match = chess.match ?: return
     val chrome = ChessMatchChrome.make(match, chess.promotion, chess.notice, chess.isBusy, isRobotMatch = false, initialMs = chess.initialMs)
     val colors = AingTheme.colors
+    val phone = LocalGamesPhoneDesign.current
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 펼친다.
+    var resultFolded by remember(match.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().testTag(ChessScreenTags.match)) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val side = ChessMatchChrome.side(maxWidth, maxHeight, AingDimens.sideMargin, isLargeText = maxHeight < maxWidth * 1.3f, isAccessibilitySize = false)
@@ -90,12 +108,26 @@ internal fun ChessMatchView(chess: ChessStore, me: BoardGameMe, state: ChessScre
                     .padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = AingDimens.space4),
                 verticalArrangement = Arrangement.spacedBy(AingDimens.space2),
             ) {
-                chrome.result?.let { ChessResultCard(it, me, match.myColor) }
+                // 〔B14 · 폰〕 결과는 판 위 덮개(판이 없는 드문 갈래만 옛 카드). Windows 창은 옛 판 위 카드 그대로.
+                chrome.result?.let { if (!phone || !chrome.drawsBoard) ChessResultCard(it, me, match.myColor) }
                 ChessPlayerCard(chess, match.opponent.displayName, match.opponent.center, match.opponent.characterID,
                     if (match.opponent.isWorking) CharacterMood.Working else CharacterMood.Off, isMe = false, isRobot = false,
                     color = match.myColor.opponent, isTurn = !match.isFinished && match.turn == match.myColor.opponent,
                     seatUserID = match.opponent.id, mine = false)
-                if (chrome.drawsBoard) ChessMatchBoard(chess, match, chrome, state, side)
+                if (chrome.drawsBoard) {
+                    val result = chrome.result
+                    if (phone && result != null) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(side)) {
+                                ChessMatchBoard(chess, match, chrome, state, side)
+                                // 판 접근성 요소 **바깥**(판 형제)에 얹는다 — 덮개 글 · 접기 단추가 읽힌다.
+                                ChessResultCover(result, me, match, resultFolded, { resultFolded = it }, Modifier.matchParentSize())
+                            }
+                        }
+                    } else {
+                        ChessMatchBoard(chess, match, chrome, state, side)
+                    }
+                }
                 ChessPlayerCard(chess, me.name ?: ChessPhoneText.me, null, me.characterID, me.mood, isMe = me.name != null, isRobot = false,
                     color = match.myColor, isTurn = !match.isFinished && match.turn == match.myColor)
                 ChessTurnLeaf(chess)
@@ -174,6 +206,16 @@ private fun FootLine(line: ChessMatchLine, bold: Boolean = false) {
 @Composable
 private fun ChessActionBar(chess: ChessStore, match: ChessMatchState, chrome: ChessMatchChrome, state: ChessScreenState) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대(화면 바탕 · 선 없음) — 대국 중 [기권][무승부 제안] · 끝나면 같은 자리 [로비로].
+        GamesBottomBar {
+            when (val row = chrome.actionRow) {
+                is ChessMatchChrome.ActionRow.finished -> GamesResultActions(againTitle = null, lobbyTitle = ChessPhoneText.backToLobby, onLobby = { chess.backToLobby() })
+                else -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { ChessActionButtons(chess, match, row, state) }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         Box(Modifier.fillMaxWidth().height(AingDimens.hairline).background(colors.separator))
         Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.sideMargin, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -195,6 +237,40 @@ private fun ChessActionBar(chess: ChessStore, match: ChessMatchState, chrome: Ch
     }
 }
 
+/** 폰 아래 막대의 대국 중 단추(옛 막대와 같은 단추 · 같은 흐름). */
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ChessActionButtons(chess: ChessStore, match: ChessMatchState, row: ChessMatchChrome.ActionRow, state: ChessScreenState) {
+    when (row) {
+        is ChessMatchChrome.ActionRow.finished -> Unit
+        ChessMatchChrome.ActionRow.answerDrawOffer -> {
+            BoardButton(ChessPhoneText.acceptDraw, Modifier.weight(1f), kind = BoardButtonKind.Filled, enabled = !chess.isBusy, fillsWidth = true) { chess.scope.launch { chess.respondDraw(true) } }
+            BoardButton(ChessPhoneText.declineDraw, Modifier.weight(1f), kind = BoardButtonKind.Gray, enabled = !chess.isBusy, fillsWidth = true) { chess.scope.launch { chess.respondDraw(false) } }
+        }
+        is ChessMatchChrome.ActionRow.playing -> {
+            BoardButton(ChessPhoneText.resign, Modifier.weight(1f), kind = BoardButtonKind.Destructive, enabled = row.canResign, fillsWidth = true, icon = AppIcon.Flag, testTag = ChessScreenTags.resign) {
+                if (ChessMatchChrome.acceptsResignTap(state.shownAt, chess.clock())) state.confirmsResign = true
+            }
+            BoardButton(if (match.drawOfferedByMe) ChessPhoneText.drawOfferedByMe else ChessPhoneText.offerDraw, Modifier.weight(1f), kind = BoardButtonKind.Gray,
+                enabled = row.canOfferDraw, fillsWidth = true, icon = AppIcon.Equal, testTag = ChessScreenTags.offerDraw) { chess.scope.launch { chess.offerDraw() } }
+        }
+    }
+}
+
+/** 결과 덮개(폰 · B14) — 제목 · 까닭 · 루비 · 환불/기록 없음 한 줄은 `ChessMatchChrome.Result` 그대로. */
+@Composable
+private fun ChessResultCover(result: ChessMatchChrome.Result, me: BoardGameMe, match: ChessMatchState, folded: Boolean, onFolded: (Boolean) -> Unit, modifier: Modifier) {
+    val tone = if (result.isDraw) GamesResultTone.Draw else if (match.outcome == com.yehsung.aingcheck.core.stores.chess.ChessMatchOutcome.won) GamesResultTone.Won else GamesResultTone.Lost
+    GamesResultOverlay(
+        title = result.title, tone = tone, reason = result.reason,
+        ruby = if (result.showsRubyDelta) result.rubyDelta to result.rubyDeltaText else null,
+        note = result.rubyNote, folded = folded, onFoldedChange = onFolded, modifier = modifier.testTag("chess-result"),
+        portrait = {
+            BoardPortrait(me.characterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = match.myColor == ChessColor.black,
+                expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+        },
+    )
+}
+
 /** 플레이어 한 장: 얼굴 · 이름(+센터 · 나) · 색 점 + 색 이름 · **자기 시계**. 차례인 카드만 초록 테두리. 시계가 **둘**인 것이 오목과 가장 다른 점이다. */
 @Composable
 internal fun ChessPlayerCard(
@@ -202,6 +278,25 @@ internal fun ChessPlayerCard(
     seatUserID: String? = null, mine: Boolean = true,
 ) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 선수 띠 — 체스는 시계가 **둘**이라 차례가 아니어도 오른쪽 시계가 선다. 얼굴 32 · 차례 accentLine 테.
+        GamesPlayerBand(
+            isTurn = isTurn, status = null,
+            face = {
+                BoardPortrait(characterID, mood, GamesPlayerBandMetrics.face, stoneIsBlack = color == ChessColor.black,
+                    userID = seatUserID, subject = if (mine) PortraitSubject.MINE else PortraitSubject.OPPONENT)
+            },
+            name = {
+                BoardPersonName(name, center = center, isMe = isMe, style = AingType.type15Strong)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ChessColorDot(color, 10.dp)
+                    Text(ChessPhoneText.stoneName(color), style = AingType.type12Regular, color = colors.label2)
+                    if (isRobot) AingIcon(AppIcon.Memory, contentDescription = null, size = 12.dp, tint = colors.accent)
+                }
+            },
+        ) { ChessClockLeaf(chess, color, isTurn, isMine = mine) }
+        return
+    }
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape).padding(horizontal = 14.dp, vertical = 8.dp),
@@ -237,11 +332,25 @@ internal fun ChessColorDot(color: ChessColor, size: androidx.compose.ui.unit.Dp)
  * INV-GamesChessMatch-0f022ebc 이식: `now` 는 **스토어 시계**다(펌프는 다시 그리게 깨우기만 한다 — `turnStartedAt` 이 그 시계 축으로 보정돼 있다).
  */
 @Composable
-private fun ChessClockLeaf(chess: ChessStore, color: ChessColor, isTurn: Boolean) {
+private fun ChessClockLeaf(chess: ChessStore, color: ChessColor, isTurn: Boolean, isMine: Boolean = false) {
     val colors = AingTheme.colors
     val tick = rememberTicker(running = chess.isWindowVisible && isTurn, periodMillis = 200)
     val remaining = tick.let { chess.remainingSeconds(color, chess.clock()) ?: 0.0 }
     val face = ChessMatchChrome.clockFace(remaining, isTurn)
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계 · SCREENS §8〕 시계 글자 type17 500 고정폭 · 칸 바탕 없음. 뜻(`clockFace`)은 그대로 —
+        // 차례 아님 label2 · 차례 10초 이하 danger · 그 밖 차례는 내 것 accent / 상대 label(앰버 단계 없음).
+        val tint = when (face.tint) {
+            ChessMatchTint.quiet -> colors.label2
+            ChessMatchTint.bad -> colors.danger
+            else -> if (isMine) colors.accent else colors.label
+        }
+        Text(
+            face.text, style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = tint, maxLines = 1,
+            modifier = Modifier.testTag("chess-clock-${color.rawValue}").clearAndSetSemantics { contentDescription = ChessPhoneText.clockAccessibility(remaining, color) },
+        )
+        return
+    }
     Text(
         face.text, style = BoardText.digits(BoardText.title3()), color = face.tint.color(), maxLines = 1,
         modifier = Modifier.background(if (isTurn) colors.fill else colors.fill2, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 6.dp)

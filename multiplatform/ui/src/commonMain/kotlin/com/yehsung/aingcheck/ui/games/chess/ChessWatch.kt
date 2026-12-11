@@ -64,6 +64,10 @@ import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
 
 @Composable
 internal fun ChessWatchSection(chess: ChessStore, state: ChessScreenState, viewportHeight: Dp, columnWidth: Dp) {
@@ -211,6 +215,18 @@ private fun WatchPlayerRow(chess: ChessStore, watch: ChessSpectateState, color: 
     val isTurn = known && !watch.isFinished && watch.turn == color
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     val name = user?.displayName.orEmpty().ifEmpty { ChessPhoneText.unknownName }
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 선수 띠(대국과 같은 [GamesPlayerBand]). 차례 테는 색을 알 때만 — 남은 시간이 0 이어도 차례는 그 사람 것이다.
+        GamesPlayerBand(
+            isTurn = isTurn, status = subtitle?.let { it to colors.label2 },
+            face = {
+                BoardPortrait(user?.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = if (known) color == ChessColor.black else null,
+                    userID = user?.id, subject = PortraitSubject.PLAYER)
+            },
+            name = { BoardPersonName(name, center = user?.center, style = AingType.type15Strong) },
+        ) { if (known) WatchClock(chess, color, isTurn) }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape).padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(AingDimens.space3), verticalAlignment = Alignment.CenterVertically,
@@ -240,6 +256,21 @@ private fun WatchClock(chess: ChessStore, color: ChessColor, isTurn: Boolean) {
     val running = chess.spectating?.clock?.running == color
     val tick = rememberTicker(running = running, periodMillis = 200)
     val remaining = tick.let { chess.spectating?.clock?.remainingSeconds(color, chess.clock()) ?: 0.0 }
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 차례 = label(남의 판 — accent 는 '내 것'), 앰버 단계 없음. 10초 이하 danger · 0 은 대기색 그대로 · 막대 없음.
+        val tint = when {
+            remaining <= 0 -> colors.pending
+            remaining <= 10 -> colors.danger
+            isTurn -> colors.label
+            else -> colors.label2
+        }
+        Text(
+            ChessPhoneText.clock(remaining), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = tint, maxLines = 1,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.width(64.dp).clearAndSetSemantics { contentDescription = ChessPhoneText.clockAccessibility(remaining) },
+        )
+        return
+    }
     val total = maxOf(1.0, chess.initialMs / 1000.0)
     val fraction = (remaining / total).coerceIn(0.0, 1.0).toFloat()
     // 0 은 **대기색**(빨강은 10초 아래 경고 자리 — 0 을 빨갛게 하면 색만으로 "졌다"로 읽힌다).
@@ -266,7 +297,8 @@ private fun WatchStatusBox(watch: ChessSpectateState) {
     val kind = GamesChessWatchStatus.kind(watch)
     val (tint, icon) = when (kind) {
         GamesChessWatchStatus.Kind.loading -> colors.label2 to AppIcon.HourglassEmpty
-        is GamesChessWatchStatus.Kind.turn -> colors.working to AppIcon.Visibility
+        // 〔새 디자인 4단계 · U-04〕 폰은 진행 중 = accent(초록은 '근무 중' 뜻만). Windows 창은 옛 초록.
+        is GamesChessWatchStatus.Kind.turn -> (if (LocalGamesPhoneDesign.current) colors.accent else colors.working) to AppIcon.Visibility
         GamesChessWatchStatus.Kind.ended -> colors.offWork to AppIcon.SportsScore
     }
     Column(

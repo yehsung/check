@@ -81,6 +81,21 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import kotlinx.coroutines.launch
 import com.yehsung.aingcheck.ui.components.PortraitSubject
+import com.yehsung.aingcheck.ui.games.GamesPlayerBand
+import com.yehsung.aingcheck.ui.games.GamesPlayerBandMetrics
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.games.GamesNavTitle
+import com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 
 /** 판 한 번을 그리는 값 묶음 — **판 인자가 여기서 한 번 만들어진다**. 판을 읽을 수 없으면(FEN 결함) null. */
 data class ChessRobotBoardInput(
@@ -229,8 +244,12 @@ internal fun BoxScope.ChessRobotScreen(chess: ChessStore, state: ChessScreenStat
     Column(Modifier.matchParentSize().background(colors.background).testTag(ChessScreenTags.robotScreen)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarIcon(AppIcon.Close, ChessPhoneText.close, "chess-robot-close", onClick = onClose)
-            Text(ChessPhoneText.robotButton, style = BoardText.headline(), color = colors.label, modifier = Modifier.weight(1f).semantics { heading() },
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            if (LocalGamesPhoneDesign.current) {
+                GamesNavTitle(ChessPhoneText.robotButton, Modifier.weight(1f))
+            } else {
+                Text(ChessPhoneText.robotButton, style = BoardText.headline(), color = colors.label, modifier = Modifier.weight(1f).semantics { heading() },
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
             androidx.compose.foundation.layout.Spacer(Modifier.size(AingDimens.minimumTarget))
         }
         when (chrome.stage) {
@@ -281,6 +300,10 @@ private fun RobotColorPick(chess: ChessStore, chrome: ChessRobotChrome, robotIsO
 @Composable
 private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: ChessScreenState, me: BoardGameMe) {
     val colors = AingTheme.colors
+    if (LocalGamesPhoneDesign.current) {
+        RobotMatchPhone(chess, chrome, state, me)
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = ChessMatchChrome.side(maxWidth, maxHeight, AingDimens.sideMargin, isLargeText = false, isAccessibilitySize = false)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = AingDimens.space4),
@@ -333,6 +356,79 @@ private fun RobotMatch(chess: ChessStore, chrome: ChessRobotChrome, state: Chess
     }
 }
 
+/**
+ * 로봇 판(폰 · 새 디자인 4단계): 상대 띠 · 판(끝나면 판 위 결과 덮개) · 내 띠 · 안내 줄 — 단추는 아래 고정 막대([기권] · 끝나면 [로비로][다시 두기]).
+ * 글 · 흐름은 옛 로봇 판 그대로(결과 카드 → 덮개, 단추 자리만 아래 막대로).
+ */
+@Composable
+private fun RobotMatchPhone(chess: ChessStore, chrome: ChessRobotChrome, state: ChessScreenState, me: BoardGameMe) {
+    val colors = AingTheme.colors
+    val match = chess.match
+    var folded by remember(match?.id) { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val side = ChessMatchChrome.side(maxWidth, maxHeight, AingDimens.sideMargin, isLargeText = false, isAccessibilitySize = false)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space1, bottom = AingDimens.space3),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                RobotPlayerCard(chess, chrome, isMe = false, me = me)
+                chrome.board?.let { board ->
+                    @Suppress("UNUSED_VARIABLE") val version = state.flightVersion
+                    val flight = if (match != null) state.matchFlight.observe(match.id, match.plyCount, match.position, match.lastMove, chess.isWindowVisible, chess.isWindowOccluded, chess.clock(), landed = state.isDroppedMove(match.id, match.plyCount, match.lastMove)) else null
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(side)) {
+                            ChessBoard(
+                                position = board.position, flight = flight, whiteAtBottom = board.whiteAtBottom, selection = board.selection, legalTargets = board.legalTargets,
+                                lastMove = board.lastMove?.let { it.from to it.to }, checkSquare = board.checkSquare,
+                                onTapSquare = { square -> chess.scope.launch { chess.tap(square) } }, side = side,
+                                onFlightFinished = { generation -> state.matchFlight.expire(generation); state.flightVersion += 1 },
+                                accessibility = ChessPhoneText.boardAccessibility(chrome.plyCount, chrome.turn, chrome.isInCheck),
+                                testTag = "chess-robot-board",
+                                drag = if (state.boardDragEnabled && match != null) chessBoardDragPort(chess, match, state) else null,
+                            )
+                            if (chrome.stage == ChessRobotChrome.Stage.result) {
+                                val tone = when (chrome.outcome) {
+                                    ChessMatchOutcome.won -> GamesResultTone.Won
+                                    ChessMatchOutcome.lost -> GamesResultTone.Lost
+                                    else -> GamesResultTone.Draw
+                                }
+                                GamesResultOverlay(
+                                    title = ChessPhoneText.outcomeTitle(chrome.outcome), tone = tone, reason = chrome.endReasonLine, ruby = null,
+                                    note = ChessPhoneText.robotOpponentLine, folded = folded, onFoldedChange = { folded = it }, modifier = Modifier.matchParentSize(),
+                                    portrait = {
+                                        BoardPortrait(me.characterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = (chrome.humanColor ?: ChessColor.white) == ChessColor.black,
+                                            expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                RobotPlayerCard(chess, chrome, isMe = true, me = me)
+                if (chrome.stage == ChessRobotChrome.Stage.playing) {
+                    Text(chrome.statusLine, style = AingType.type13.copy(fontWeight = if (chrome.isInCheck) FontWeight.SemiBold else FontWeight.Medium),
+                        color = if (chrome.isInCheck) colors.danger else colors.label2)
+                }
+                FootNote(ChessPhoneText.robotNoRecord, AppIcon.Memory)
+                // 1:1 의 "앱을 나가도 차례 시간은 흘러요"와 **정반대 사실**이다 — 로봇 판 시계는 떠나면 멈춘다.
+                FootNote(ChessPhoneText.robotClockPauses, AppIcon.PauseCircle)
+                chrome.notice?.let { BoardNotice(it) }
+            }
+        }
+        if (chrome.canResign || chrome.canRestart) {
+            GamesBottomBar {
+                if (chrome.canRestart) {
+                    GamesResultActions(
+                        againTitle = ChessPhoneText.robotRematch, lobbyTitle = ChessPhoneText.backToLobby,
+                        onLobby = { chess.backToLobby(); state.robotScreenOpen = false }, onAgain = { chess.restartAIMatch() },
+                    )
+                } else {
+                    BoardButton(ChessPhoneText.resign, kind = BoardButtonKind.Destructive, fillsWidth = true, icon = AppIcon.Flag) { state.confirmsResign = true }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: Boolean, me: BoardGameMe) {
     val colors = AingTheme.colors
@@ -340,6 +436,38 @@ private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: B
     val color = if (isMe) human else human.opponent
     // INV-GamesChessAIViews-94164c17 이식: 차례는 `turn` 으로 읽는다 — 시계의 `running` 은 화면이 안 보이면 null 이 되어 테두리가 사라진다.
     val isTurn = chrome.turn == color
+    if (LocalGamesPhoneDesign.current) {
+        // 〔새 디자인 4단계〕 선수 띠 — 얼굴 32 · 차례 accentLine 테 · 시계 글자 type17(내 차례 accent · 10초 이하 danger).
+        GamesPlayerBand(
+            isTurn = isTurn, status = ChessPhoneText.stoneName(color) to colors.label2,
+            face = {
+                if (isMe) BoardPortrait(me.characterID, me.mood, GamesPlayerBandMetrics.face, stoneIsBlack = color == ChessColor.black)
+                else BoardPortrait(chrome.opponent?.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = null, subject = PortraitSubject.OPPONENT)
+            },
+            name = { Text(if (isMe) ChessPhoneText.me else (chrome.opponent?.displayName ?: ChessPhoneText.robotName), style = AingType.type15Strong, color = colors.label, maxLines = 1) },
+        ) {
+            val clock = chrome.clock
+            if (!isMe && chrome.isRobotThinking) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.semantics { contentDescription = ChessPhoneText.robotThinking }) {
+                    AingIcon(AppIcon.MoreHoriz, contentDescription = null, size = 14.dp, tint = colors.accent)
+                    Text(ChessPhoneText.robotThinkingShort, style = AingType.type12, color = colors.accent)
+                }
+            } else if (clock != null) {
+                val tick = rememberTicker(running = clock.running != null)
+                val remaining = tick.let { clock.remainingSeconds(color, chess.clock()) }
+                // 체스 대국 시계와 같은 뜻: 차례 아님 label2 · 차례 10초 이하 danger · 그 밖 차례는 내 것 accent / 로봇 label.
+                val tint = when {
+                    !isTurn -> colors.label2
+                    remaining <= 10 -> colors.danger
+                    isMe -> colors.accent
+                    else -> colors.label
+                }
+                Text(ChessPhoneText.clock(remaining), style = AingType.type17Num.copy(fontFeatureSettings = "tnum"), color = tint, maxLines = 1,
+                    modifier = Modifier.semantics { contentDescription = ChessPhoneText.clockAccessibility(remaining) })
+            }
+        }
+        return
+    }
     val shape = RoundedCornerShape(AingDimens.groupRadius)
     Row(
         Modifier.fillMaxWidth().background(colors.surface, shape).border(2.dp, if (isTurn) colors.workingDot else Color.Transparent, shape).padding(horizontal = 14.dp, vertical = 8.dp),

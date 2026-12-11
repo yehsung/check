@@ -376,13 +376,27 @@ private fun ChessTopBar(chess: ChessStore, onBack: () -> Unit, safety: com.yehsu
     val inMatch = match != null && !chess.isAIMatch && chess.phase != ChessPhase.lobby
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BarIcon(AppIcon.ChevronLeft, "뒤로", ChessScreenTags.back, onClick = onBack)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(ChessPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
-            if (inMatch && match != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BoardStakeLine(match.stake, prefix = ChessPhoneText.stakeTitle, suffix = ChessPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp, style = BoardText.caption())
-                    // 내 판을 보는 사람 수(0.3.65) — 판돈 칩 줄에 같이. 0 이면 서지 않는다.
-                    if (chess.phase == ChessPhase.playing) WatcherBadge(chess.spectatorCount, style = BoardText.caption())
+        if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+            // 〔새 디자인 4단계 · 대국 머리〕 이름 type15 600 + 부제 type12 label2(판돈 · 관전 n). 로비는 부제 없음.
+            com.yehsung.aingcheck.ui.games.GamesNavTitle(
+                ChessPhoneText.title, Modifier.weight(1f),
+                subtitle = if (!inMatch || match == null) null else {
+                    {
+                        BoardStakeLine(match.stake, prefix = ChessPhoneText.stakeTitle, suffix = ChessPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp,
+                            style = com.yehsung.aingcheck.ui.theme.AingType.type12Regular)
+                        if (chess.phase == ChessPhase.playing) WatcherBadge(chess.spectatorCount, style = com.yehsung.aingcheck.ui.theme.AingType.type12Regular)
+                    }
+                },
+            )
+        } else {
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(ChessPhoneText.title, style = BoardText.headline(), color = colors.label, maxLines = 1, modifier = Modifier.semantics { heading() })
+                if (inMatch && match != null) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BoardStakeLine(match.stake, prefix = ChessPhoneText.stakeTitle, suffix = ChessPhoneText.stakeGainSuffix(match.stake), gemSize = 13.dp, style = BoardText.caption())
+                        // 내 판을 보는 사람 수(0.3.65) — 판돈 칩 줄에 같이. 0 이면 서지 않는다.
+                        if (chess.phase == ChessPhase.playing) WatcherBadge(chess.spectatorCount, style = BoardText.caption())
+                    }
                 }
             }
         }

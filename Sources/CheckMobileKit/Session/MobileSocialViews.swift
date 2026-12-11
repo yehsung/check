@@ -172,8 +172,8 @@ struct MobileSocialButtons: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                .background(Capsule().fill(MobileTheme.surface))
-                .overlay(Capsule().strokeBorder(MobileTheme.separator))
+                // 〔새 디자인 §9〕 구글 = 보조 단추(Btn.sec — AingButton 회색과 같은 바탕 · 가장자리).
+                .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
             }
             .buttonStyle(.plain)
             .disabled(social.isWorking)

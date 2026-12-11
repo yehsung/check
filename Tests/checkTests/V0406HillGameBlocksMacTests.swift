@@ -12,6 +12,7 @@ import Testing
 //  B 혼자 칸 · 언덕 1:1 문 — 그룹이 막아도 열린다(v1 잠금 없앰).
 //  C 언덕 1:1 고리 조립 · 로비 줄(맨 뒤 · '이 게임 못 함' · 흐림 0.55 · 신청 꺼짐 · 다른 사람은 켜짐) · 받은 신청(서버가 거절한 것만 까닭 + [거절]만).
 //  D 그림(어두운 · 밝은) — 언덕 창(잠김 없음) · 언덕 로비 못 하는 사람 + 거절된 받은 신청. PNG 는 `CHECK_HILL_GGL_RENDER_DIR`.
+//  (맥 0.4.7 대기창 한 모양 — 로비 줄은 공용 `DuelLobbyRow` · 받은 신청은 `HillDuelIncomingRow`(줄 아래 까닭 한 줄)로 옮겼다. 같은 뜻을 잰다.)
 
 private let ggMe = hdwMe
 
@@ -112,8 +113,9 @@ struct V0406HillGameBlocksMacTests {
         let duel = ggDuelStore("off", blocks: .none)
         duel.lobby = try ggLobby()
         let peer = try #require(duel.visibleUsers.first { $0.id == hdwPeer })
-        #expect(HillDuelLobbyView.canChallenge(peer, store: duel))
-        #expect(HillDuelLobbyView.rowOpacity(peer) == 1 && HillDuelLobbyView.tag(for: peer) == HillDuelNoticeText.working)
+        #expect(HillDuelOpponentList.canChallenge(peer, store: duel))
+        #expect(!HillDuelOpponentRow.isDimmed(peer) && HillDuelOpponentRow.statusText(peer) == HillDuelNoticeText.working)
+        #expect(HillDuelOpponentRow.rowLine(peer) == .working(HillDuelNoticeText.working), "근무 중은 초록 점 + 글(뜻 색)")
         #expect(duel.inviteBlockReason(ggInvite) == nil)
     }
 
@@ -165,13 +167,15 @@ struct V0406HillGameBlocksMacTests {
         let people = duel.visibleUsers
         #expect(people.map(\.id).last == "00000000-0000-4000-8000-0000000000b1", "못 하는 사람이 맨 뒤가 아니다")
         let blockedPerson = try #require(people.last)
-        #expect(HillDuelLobbyView.tag(for: blockedPerson) == GameBlockText.lobbyUserBlocked)
-        #expect(HillDuelLobbyView.rowOpacity(blockedPerson) == 0.55)
-        #expect(!HillDuelLobbyView.canChallenge(blockedPerson, store: duel))
+        #expect(HillDuelOpponentRow.statusText(blockedPerson) == GameBlockText.lobbyUserBlocked)
+        #expect(HillDuelOpponentRow.rowLine(blockedPerson) == .muted(GameBlockText.lobbyUserBlocked), "상태 글 자리에 흐린 '이 게임 못 함'")
+        // 흐림 0.55 — 공용 줄(`DuelLobbyRow` 의 `dimmed`)이 `MiniGameLockBadge.lockedOpacity` 로 흐린다.
+        #expect(HillDuelOpponentRow.isDimmed(blockedPerson) && MiniGameLockBadge.lockedOpacity == 0.55)
+        #expect(!HillDuelOpponentList.canChallenge(blockedPerson, store: duel))
         let mine = ggDuelStore("lobby-mine", blocks: blocks)
         mine.lobby = try ggLobby()
         let peer = try #require(mine.visibleUsers.first)
-        #expect(HillDuelLobbyView.canChallenge(peer, store: mine), "내 그룹이 막았다고 다른 사람 [신청]까지 껐다")
+        #expect(HillDuelOpponentList.canChallenge(peer, store: mine), "내 그룹이 막았다고 다른 사람 [신청]까지 껐다")
         #expect(mine.inviteBlockReason(ggInvite) == nil)
         mine.blockedInviteIDs.insert(ggInvite)
         #expect(mine.inviteBlockReason(ggInvite) == ggReason, "서버가 거절한 받은 신청에 그룹 이름 까닭이 없다")
@@ -192,18 +196,18 @@ struct V0406HillGameBlocksMacTests {
         ggSave(light, "07-lobby-blocked-light")
         ggSave(baseline, "08-lobby-others-blocked-only-dark")
         #expect(try ggDiff(dark, baseline).looksDifferent, "서버가 거절했는데 받은 신청 카드가 그대로다(까닭 · [수락] 숨김)")
-        // 받은 신청 카드만: 막힘 = [거절]만 + 까닭 · 기준선 = [거절] [수락].
+        // 받은 신청 줄만(대기창 왼쪽 칸 폭 383 · 카드 면): 막힘 = [거절]만 + 줄 아래 자물쇠 까닭 · 기준선 = [거절] [수락].
         let row = try #require(mine.visibleInvites.first)
-        let card = HillDuelIncomingCard(store: mine, row: row, serverNowMs: 1_800_000_010_000, blockReason: ggReason)
-            .padding(13).frame(width: 302).background(HillDuelPalette.window)
-        let cardOpen = HillDuelIncomingCard(store: open, row: row, serverNowMs: 1_800_000_010_000)
-            .padding(13).frame(width: 302).background(HillDuelPalette.window)
+        let card = HillDuelIncomingRow(store: mine, row: row, blockReason: ggReason, serverNowMs: 1_800_000_010_000)
+            .frame(width: DuelLobbyLayout.columnWidth).background(DuelLobbyTheme.surface)
+        let cardOpen = HillDuelIncomingRow(store: open, row: row, serverNowMs: 1_800_000_010_000)
+            .frame(width: DuelLobbyLayout.columnWidth).background(DuelLobbyTheme.surface)
         let c1 = try ggBitmap(card, scheme: .dark), c2 = try ggBitmap(cardOpen, scheme: .dark)
         ggSave(c1, "09-incoming-blocked-dark")
         ggSave(c2, "10-incoming-open-dark")
-        // v2 까닭('○○ 그룹 사람끼리는 할 수 없는 게임이에요')은 이 폭에서 두 줄 — 카드가 한 줄(≤ 8pt)만큼만 커진다(로비 오른쪽 열 여유 안).
-        #expect(c1.pixelsHigh >= c2.pixelsHigh && c1.pixelsHigh - c2.pixelsHigh <= 16,
-                "거절된 받은 신청 카드가 한 줄보다 더 커졌다 — 로비 오른쪽 열이 넘친다 \(c1.pixelsHigh) \(c2.pixelsHigh)")
+        // v2 까닭('○○ 그룹 사람끼리는 할 수 없는 게임이에요')은 줄 아래(왼쪽 68 들여) 한 줄 — 줄이 까닭 한 줄(≤ 26pt)만큼만 커진다.
+        let grew = c1.pixelsHigh - c2.pixelsHigh
+        #expect(grew > 0 && grew <= 52, "거절된 받은 신청 줄이 까닭 한 줄만큼 크지 않다(\(grew)px) — 까닭이 안 섰거나 두 줄 넘게 접혔다")
         #expect(try ggDiff(c1, c2).looksDifferent, "막힌 받은 신청에 까닭 · [거절]만이 안 그려졌다")
         // 팝오버 배너: 둘째 줄이 자물쇠 + 까닭 · [수락] 없음 — 높이 예산(92pt)은 그대로.
         func banner(_ reason: String?) throws -> NSBitmapImageRep {

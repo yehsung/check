@@ -22,14 +22,15 @@ import CheckCore
 //     삼켜졌다(2026-09-17 실사용 제보). 체스 창의 입력도 같은 전역 모니터를 지나므로 등록을 빼면 같은 사고가
 //     그대로 재현된다 — 등록 자체를 `MiniGamePanel.swift` 가, 그 사실을 `V0344ChessWindowTests` 가 지킨다.
 
-/// 체스 창의 **고정** 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
+/// 체스 창 **판 단계**의 고정 레이아웃. 순수 상수 — 창 크기를 두 곳에 적지 않는다.
 ///
-/// 화면은 전부 **두 열**이다(로비만 세 열):
+/// 0.4.7 부터 창은 두 단계다(`DuelWindowStage.swift`): **대기창** 820×600 은 공용 틀(`DuelLobbyFrame` — 크기 ·
+/// 칸 · 부품 값이 `DuelLobbyLayout` 에 있다)이고, 이 표는 **판**(대국 · 결과 · 관전) 크기와 자리만 든다.
+/// 판 화면은 전부 **두 열**이다:
 ///   · 대국 = [판 608 | 오른쪽 열 572]. 오른쪽 열은 위에서부터 상대 카드 · 내 카드 · 판돈과 상태줄 ·
 ///     **기보 카드** · [기권]·[무승부] 한 줄. 기보는 오목에 없던 칸이라 세로 예산을 다시 계산했다(아래 산식).
 ///   · 결과 = [판 | 결과 카드 · 기보 카드].
-///   · 관전 = 대국과 같은 두 열(`phase` 는 `.lobby` 그대로, `spectating` 이 있으면 로비 자리에 선다).
-///   · 로비 = [상대 420 | 순위 340 | 오른쪽 400] — 오른쪽 열은 위에서부터 내 전적 · 지금 대결 중 · 받은/보낸 신청.
+///   · 관전 = 대국과 같은 두 열(`phase` 는 `.lobby` 그대로, `spectating` 이 있으면 판 단계로 선다).
 ///
 /// ── 숫자의 근거(각 줄이 왜 그 값인가) ──
 ///  · `contentSize 1240×700` — **오목 창과 같은 크기다**. 두 창은 같은 사람이 같은 자리에서 번갈아 쓰는
@@ -48,7 +49,7 @@ import CheckCore
 ///  · `moveVisibleRows 11` = (262 + 2) / (22 + 2) — 262 = 322 − 카드 여백 32 − 제목 20 − 간격 8.
 ///    11 × 24 − 2 = 262 이라 **스크롤 없이 정확히 11줄**(= 22수)이 보이고 12번째부터 스크롤이다.
 enum ChessWindowLayout {
-    /// 창 콘텐츠 크기(고정). 컨트롤러의 min/max 도 이 값 하나를 쓴다.
+    /// 판 단계 창 콘텐츠 크기(고정). 대기창 단계는 `DuelLobbyLayout.contentSize`(820×600).
     static let contentSize = CGSize(width: 1240, height: 700)
     static let contentPadding: CGFloat = 20
     static let columnSpacing: CGFloat = 20
@@ -116,65 +117,8 @@ enum ChessWindowLayout {
     /// 기보 행 왼쪽 수 번호 칸 폭("99." 까지).
     static let moveNumberWidth: CGFloat = 36
 
-    // MARK: 로비 세 열
-
-    /// 로비 왼쪽 블록(상대 목록 + 순위). 오른쪽 열을 뺀 나머지다.
-    static var lobbyListWidth: CGFloat { innerSize.width - columnSpacing - lobbySideWidth }
-    /// 상대 목록 폭(오목과 같은 420 — 12자 별명이 [도전] 과 한 줄에 서는 실측값).
-    static let lobbyUsersWidth: CGFloat = 420
-    /// 순위 열 폭 = 왼쪽 블록에서 상대 목록과 간격을 뺀 나머지(= 340). 항등식 420 + 20 + 340 = 780 을 창 테스트가 되묻는다.
-    static var lobbyRankWidth: CGFloat { lobbyListWidth - columnSpacing - lobbyUsersWidth }
-    /// 로비 오른쪽 열 폭.
-    static let lobbySideWidth: CGFloat = 400
-    static let lobbySideSpacing: CGFloat = 12
-    /// 내 전적 카드 높이(전적 한 줄 + 승점·순위 한 줄 + 여백). 고정이라 순위 응답이 늦게 와도 아래 두 칸이 안 밀린다.
-    static let lobbyRecordHeight: CGFloat = 72
-    // MARK: 받은·보낸 신청 칸
-
-    /// 칸 안쪽 간격(제목 · 받은 카드 · 보낸 줄 · 안내 줄 사이).
-    static let lobbyInvitesSpacing: CGFloat = 8
-    /// "받은 신청" 제목 줄 높이(프레임으로 못 박아 글꼴이 바뀌어도 예산 산식이 안 흔들린다).
-    static let lobbyInvitesTitleHeight: CGFloat = 20
-    /// 받은 신청 카드의 자연 높이(여백 10×2 + 첫 줄 32 + 간격 8 + 버튼 줄 30).
-    static let lobbyInviteCardHeight: CGFloat = 90
-    /// 보낸 신청 줄의 자연 높이.
-    static let lobbyOutgoingLineHeight: CGFloat = 30
-    /// 안내 줄 높이 — **두 줄**이다(`ChessNoticeLine` 이 `lineLimit(2)` 다).
-    /// ★ 한 줄로 셈하면 두 줄 안내에서 둘째 줄의 절반 이상이 부모 열의 `.clipped()` 에 잘린다(2026-10-05 실측).
-    static let lobbyNoticeLineHeight: CGFloat = 36
-    /// 받은·보낸 신청 칸의 **높이 예산**. 체스는 받은 신청이 **한 건뿐**이라(서버가 하나만 말해 준다)
-    /// 오목의 320 보다 작다.
-    ///
-    /// ★ 옛 값 200 은 **처음부터 모자랐다**: 근거 주석이 `chessCard` 여백 16×2 와 "받은 신청" 제목 줄 20 을
-    ///   세지 않았다. 받은+보낸 신청이 함께 있는 평범한 상태(내가 A에게 신청 + B가 나에게 신청)에 안내 줄 한 줄만
-    ///   더해도 칸이 3pt, 두 줄이면 9pt 넘쳤고 — VStack 이 부족한 높이를 위아래로 균등히 흘리므로 — 아래로도
-    ///   같은 양이 새서 안내 줄의 마지막 글자가 잘렸다. 이제 **각 조각을 더해서** 낸다(렌더 테스트가 자연 높이와 견준다).
-    static var lobbyInvitesMaxHeight: CGFloat {
-        cardPadding * 2 + lobbyInvitesTitleHeight + lobbyInviteCardHeight
-            + lobbyOutgoingLineHeight + lobbyNoticeLineHeight + lobbyInvitesSpacing * 3
-    }
-    /// "지금 대결 중" 칸의 높이 = 나머지. 카드 다섯 장은 언제나 보인다.
-    static var lobbyLiveHeight: CGFloat {
-        bodyHeight - lobbyRecordHeight - lobbyInvitesMaxHeight - lobbySideSpacing * 2
-    }
-    /// 순위 목록에 남는 높이 = 608 − 여백 32 − 제목 20 − 간격 8 = 548.
-    static var rankListHeight: CGFloat { bodyHeight - cardPadding * 2 - rankHeaderHeight - rankHeaderSpacing }
-    static let rankHeaderHeight: CGFloat = 20
-    static let rankHeaderSpacing: CGFloat = 8
-    static let rankRowHeight: CGFloat = 34
-    static let rankRowSpacing: CGFloat = 5
-    /// 행 오른쪽 고정 칸(위 승점 · 아래 승·패·무).
-    static let rankTrailingWidth: CGFloat = 96
-    /// 스크롤 없이 보이는 행수(= 14: 14×34 + 13×5 = 541 ≤ 548).
-    static var rankVisibleRows: Int { Int((rankListHeight + rankRowSpacing) / (rankRowHeight + rankRowSpacing)) }
-    /// "지금 대결 중" 카드 첫째 줄의 [관전] 칩 높이. **18 이어야** 첫째 줄이 얼굴 높이를 넘겨 카드가 자라지 않는다
-    /// (오목에서 20 으로 두자 카드가 53 → 55 로 자라 렌더 시험 둘이 카드를 0장으로 셌다).
-    static let liveWatchChipHeight: CGFloat = 18
-
     // MARK: 가운데 작은 창
 
-    /// 판돈 고르기 창 폭(판돈 버튼 셋이 한 줄에 여유 있게 선다).
-    static let stakePromptWidth: CGFloat = 340
     /// 승격 고르기 창 폭 — 말 넷(Q R B N)을 76pt 칸 크기로 한 줄에 세운다: 76×4 + 간격 12×3 + 여백 20×2 = 380.
     static let promotionPromptWidth: CGFloat = 380
     /// 승격 창의 말 한 칸(판의 칸과 **같은 크기**라 고른 말이 판에 어떻게 설지 눈으로 바로 맞춰진다).
@@ -204,8 +148,15 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
     /// 이 문자열은 `MiniGameSpaceKey.standaloneWindowIDs` 가 읽는 **창 식별자**이기도 하다(머리 주석 ★).
     static let frameAutosaveName = "check.chess.window"
 
-    /// 콘텐츠 크기 — 고정. 숫자는 `ChessWindowLayout.contentSize` 한 곳에서 온다.
-    static let fixedContentSize = NSSize(
+    /// 대기창 단계 콘텐츠 크기(0.4.7 — 열두 1:1 창 같은 820×600). 창은 이 크기로 태어난다.
+    nonisolated static let lobbyContentSize = NSSize(
+        width: DuelLobbyLayout.contentSize.width,
+        height: DuelLobbyLayout.contentSize.height
+    )
+
+    /// 판 단계(대국 · 결과 · 관전) 콘텐츠 크기 — 지금 판 크기 그대로. 숫자는 `ChessWindowLayout.contentSize` 한 곳에서 온다.
+    /// 어느 단계인지는 화면이 정하고(`ChessPanel` 의 `.duelWindowStage`) 창 틀은 `DuelWindowChrome` 이 바꾼다.
+    nonisolated static let boardContentSize = NSSize(
         width: ChessWindowLayout.contentSize.width,
         height: ChessWindowLayout.contentSize.height
     )
@@ -263,7 +214,8 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
     ) {
         self.safety = safety
         configure(store: store, content: { chess in
-            // 뷰는 고정 크기를 채운다. 배경을 창 쪽에서 채우지 않으면 화면 배율이 바뀌는 순간 시스템 회색 판이 드러난다.
+            // 뷰는 단계 크기(대기창 820×600 · 판 1240×700)를 채운다. 배경을 창 쪽에서 채우지 않으면 화면 배율이 바뀌는 순간
+            // 시스템 회색 판이 드러난다.
             AnyView(
                 ChessPanel(store: chess, me: me, safety: safety)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -292,19 +244,19 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
         if !created.setFrameUsingName(Self.frameAutosaveName) {
             created.center()
         }
-        if created.frame.size != created.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size {
-            created.setContentSize(Self.fixedContentSize)
-        }
+        // 대기창 단계로 둔다(저장된 자리가 판 크기여도 그 **위 가운데 점**을 두고 820×600 으로) · 호스팅 뷰가 창 크기를 붙들지 않게.
+        // 판이 서 있으면 화면이 곧바로 판 단계를 알린다(`.duelWindowStage`).
+        DuelWindowChrome.prepare(created, hosting: hosting)
         // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
         frameAutosaveActive = created.setFrameAutosaveName(Self.frameAutosaveName)
         windowStorage = created
         return created
     }
 
-    /// 체스 창을 만든다.
+    /// 체스 창을 만든다(대기창 크기로 태어난다 — 단계 바꾸기는 `DuelWindowChrome`).
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedContentSize),
+            contentRect: NSRect(origin: .zero, size: lobbyContentSize),
             // `.resizable` 은 없다(고정 — 판 좌표계가 창 크기에 딸려 흔들리면 안 된다).
             // `.miniaturizable` 은 넣는다 — 상대 차례에 치워 뒀다 다시 꺼내는 표면이다.
             styleMask: [.titled, .closable, .miniaturizable],
@@ -314,8 +266,8 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
         window.title = windowTitle
         // ★ 이 식별자가 `MiniGameSpaceKey.yieldsToOtherWindow` 의 판정 재료다(머리 주석 ★).
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = fixedContentSize
-        window.contentMaxSize = fixedContentSize
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         // 우리가 창을 붙들고 재사용한다 — 닫힘에 해제가 끼면 다음 show() 가 해제된 창을 만진다.
         window.isReleasedWhenClosed = false
@@ -339,8 +291,8 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
             NSApp.activate()
         }
         if window.isMiniaturized { window.deminiaturize(nil) }
-        let fixedFrame = window.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
-        if window.frame.size != fixedFrame { window.setContentSize(Self.fixedContentSize) }
+        // 마지막 단계(대기창 820×600 · 판 1240×700)의 크기 · 머리를 다시 입힌다.
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         notifyVisibility(true)
@@ -413,10 +365,10 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
         isOpen = true
     }
 
-    /// 크기 고정의 마지막 문.
+    /// 크기 고정의 마지막 문 — 지금 단계의 크기(대기창 · 판)로 묶는다.
     func windowWillResize(_ sender: NSWindow, to frameSize: NSSize) -> NSSize {
         guard sender === windowStorage else { return frameSize }
-        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: Self.fixedContentSize)).size
+        return sender.frameRect(forContentRect: NSRect(origin: .zero, size: DuelWindowChrome.contentSize(of: sender))).size
     }
 
     /// 확대 거부(버튼은 비활성이지만 ⌥클릭·접근성 경로가 남아 있다).
@@ -465,6 +417,7 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
         show()
@@ -498,6 +451,7 @@ final class CheckChessWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

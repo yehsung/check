@@ -5,8 +5,18 @@ import SwiftUI
 
 // MARK: - 아잉 박치기 축구 창 화면 (RULES §3 연습 · §5.2 맥 888×470 · 시안 art3/final mac-practice.png)
 //
-// 지금 도는 것은 **연습뿐**이다: 로비에서 쉬움 · 보통 · 어려움을 누르면 바로 한 경기(컴퓨터 = 살구 아잉) · 순위 · 루비 · 서버 · 기록 없음.
-// 1:1 칸은 자리만 있다(`BumpSoccerDuelSlot.isOpen` — 서버 문이 열리기 전엔 아예 안 그린다 · 1:1 갈래 몫).
+// 창은 두 단계다(`.duelWindowStage` — 판이 서면 창이 판 크기로 바뀐다):
+//   · **대기창**(맥 0.4.7 한 모양 · 대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로") — 820×600 · 머리 52 ·
+//     두 칸. 틀 · 부품은 공용 `DuelLobbyKit.swift` · `DuelLobbySheets.swift` · `DuelLobbyRooms.swift` 의 것이고, 시안
+//     `.claude/mac-lobby-audit-1211/mock/shots/m-soccer.png` · 인계 `HANDOFF-0407-lobby.md` §3 · §10 의 칸을 세운다:
+//       왼쪽 칸(나) = 그림 띠('2승 1패 0무 · 5등' · 내 루비) → 받은 신청 → 보낸 신청(있을 때만) → 연습(살구 아잉 · 세기 세 칸 · [연습 시작]).
+//       오른쪽 칸(상대) = 기다리는 방(문이 열렸을 때만) → 상대 고르기 [신청]. 관전 · 순위는 이 게임에 없다(칸째 뺀다).
+//     1:1 칸은 서버 문이 열렸을 때만(`BumpSoccerDuelSlot.isOpen` · 지금 조건) — 닫혀 있으면 오른쪽 칸은 지금처럼 킥오프 장면 한 장.
+//     판돈은 서버가 둘 이상 줄 때만 [신청] 뒤 시트(아니면 지금처럼 바로 보냄), 규칙 한 줄 · 키 안내는 머리 책 단추 → 규칙 시트,
+//     1:1 칸 위 주황 안내 글은 창 아래 알림 하나(§4 · §5). 옛 머리 '연습 · 기록 없음' 딱지는 대기창에서 없앴다(§5-6).
+//     대기창 색은 공용 토큰(`DuelLobbyTheme`)뿐 — `BumpSoccerInk.me` 단추 · 칸 색은 걷었다.
+//   · **판**(1:1 · 연습 — 지금 화면 · 지금 크기 888×470 그대로): 연습은 쉬움 · 보통 · 어려움 중 고른 세기로 한 경기(컴퓨터 = 살구 아잉) ·
+//     순위 · 루비 · 서버 · 기록 없음.
 // 판 화면 세 열 [나 | 캔버스 | 컴퓨터] — 판 안의 좌우와 같은 방향(나 왼쪽 · 연보라). 결과 단추는 캔버스 밖(왼쪽 [다시 하기] · 오른쪽 [로비로])
 // 이고 뜬 뒤 1초는 누름을 버린다(판 끝에 누르던 손이 바로 다음 판을 열지 않게).
 //
@@ -280,36 +290,153 @@ struct BumpSoccerPanel: View {
     var players: BumpSoccerPlayers?
     /// 1:1 스토어(앱 배선 · 1:1 시험만 — nil 이면 연습만 도는 창).
     var duel: BumpSoccerDuelStore?
+    /// 스냅샷 전용: 판돈 시트를 이 상대에게 띄운 채로 그린다. 앱은 nil.
+    var previewStakeTarget: BumpSoccerDuelUserRow? = nil
+    /// 스냅샷 전용: 규칙 시트를 띄운 채로 그린다. 앱은 false.
+    var previewRules = false
+
+    /// 스냅샷 전용(`bumpSoccerClipsListInsteadOfScroll`): 대기창 칸 · 시트를 ScrollView 대신 잘라 그리고, 창이 없으니 창 단계를 알리지
+    /// 않는다(ImageRenderer 는 ScrollView 안쪽 · AppKit 뷰를 못 그린다) · 렌더 그림에 신호등 세 점을 그린다. 앱은 언제나 false.
+    @Environment(\.bumpSoccerClipsListInsteadOfScroll) private var clipsListInsteadOfScroll
+
+    /// [신청]을 누른 상대 — 서버가 판돈을 둘 이상 줄 때만 판돈 시트가 이 값으로 열린다. nil 이면 닫혀 있다.
+    @State private var stakeTarget: BumpSoccerDuelUserRow?
+    /// 머리 책 단추 → 규칙 시트.
+    @State private var rulesVisible = false
+    /// 기다리는 방 '+ 방 만들기' 시트.
+    @State private var creatingRoom = false
+    /// 연습 카드에서 고른 세기 칸(nil 이면 마지막 세기) — 1:1 문이 닫힌 창의 킥오프 장면도 이 세기의 하늘로(옛 로비: 고른 줄 = 장면 하늘).
+    @State private var practicePick: Int?
+
+    /// 대기창인가 — 1:1 판도 연습 판도 서 있지 않다. 1:1 판이 서 있으면 연습보다 앞선다(판이 서는 순간 연습은 앱 배선이 접는다).
+    private var showsLobby: Bool { duel?.match == nil && model.screen == .lobby }
 
     var body: some View {
+        Group {
+            if showsLobby { lobby } else { board }
+        }
+        // 창 단계 — 대기창 820×600 ↔ 판(1:1 · 연습) 888×470(인계 §2). 렌더 시험(클립 갈래)은 창이 없으니 알리지 않는다.
+        .duelWindowStage(showsLobby ? .lobby : .board(BumpSoccerWindowLayout.contentSize), isActive: !clipsListInsteadOfScroll)
+        // 툴팁 말풍선 레이어 — 창 루트 하나(공용 책 단추 · 그림 띠 딱지의 말풍선).
+        .checkTooltipLayer()
+        .environment(\.colorScheme, .dark)
+        .onChange(of: duel?.match?.id) { _, _ in
+            // 판이 시작되면 로비가 사라진다 — 열려 있던 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
+            stakeTarget = nil
+            creatingRoom = false
+            rulesVisible = false
+        }
+    }
+
+    // MARK: 대기창
+
+    /// 1:1 칸(받은 · 보낸 신청 · 기다리는 방 · 상대 고르기)이 서는가 — 서버 문이 열렸고 스토어가 있을 때만(지금 조건 그대로).
+    private var duelShown: BumpSoccerDuelStore? {
+        guard BumpSoccerDuelSlot.isOpen(), let duel else { return nil }
+        return duel
+    }
+
+    private var lobby: some View {
+        let clips = clipsListInsteadOfScroll
+        let open = duelShown
+        return DuelLobbyFrame(
+            title: BumpSoccerNoticeText.gameName,
+            onRules: { rulesVisible = true },
+            notice: lobbyNotice(open),
+            sheet: lobbySheet(open),
+            onDismissSheet: dismissLobbySheet,
+            scrolls: !clips,
+            drawsWindowDots: clips,
+            noticeStays: clips
+        ) {
+            BumpSoccerLobbyMine(model: model, duel: open, practicePick: $practicePick)
+        } right: {
+            if let open {
+                BumpSoccerLobbyOthers(store: open, loadsRooms: !clips,
+                                      onChallenge: { person in challenge(person, store: open) },
+                                      onCreateRoom: { creatingRoom = true })
+            } else {
+                // 1:1 문이 닫혀 있으면(서버 문 · 스토어 없음) 상대 칸 대신 지금처럼 고른 세기의 킥오프 장면 한 장.
+                BumpSoccerLobbyPreview(level: BumpSoccerPracticeCard.level(at: practicePick ?? BumpSoccerPracticeCard.index(of: model.level)),
+                                       art: art, players: resolvedPlayers)
+            }
+        }
+        // 순위는 그림 띠 '내 전적' 딱지의 ' · N등' 에만 쓴다(옛 로비 내 전적 줄과 같다 — 순위 칸은 없다).
+        .task(id: open == nil) {
+            guard let open else { return }
+            await open.loadRanking()
+        }
+    }
+
+    /// [신청] — 서버가 판돈을 둘 이상 줄 때만 판돈 시트, 아니면 지금처럼 바로 보낸다(인계 §5-1 축구).
+    private func challenge(_ person: BumpSoccerDuelUserRow, store: BumpSoccerDuelStore) {
+        if BumpSoccerStakeSheet.isNeeded(store) {
+            stakeTarget = person
+        } else {
+            Task { await store.challenge(userID: person.id) }
+        }
+    }
+
+    /// 창 아래 알림 하나 — 축구 안내 먼저(같은 그룹 막힘은 경고), 없으면 방 칸 안내(인계 §4 알림 · §6). 옛 1:1 칸 위 주황 글 자리.
+    private func lobbyNotice(_ store: BumpSoccerDuelStore?) -> DuelLobbyNotice? {
+        guard let store else { return nil }
+        if let text = store.notice {
+            return DuelLobbyNotice(text: text, kind: BumpSoccerPanelText.isGameBlockedNotice(text) ? .warning : .info)
+        }
+        return DuelRoomsSection.notice()
+    }
+
+    /// 떠 있는 시트 하나 — 규칙 · 판돈 · 방 만들기(한 번에 하나 · 규칙이 앞).
+    private func lobbySheet(_ store: BumpSoccerDuelStore?) -> AnyView? {
+        let scrolls = !clipsListInsteadOfScroll
+        if rulesVisible || previewRules {
+            return AnyView(BumpSoccerRulesSheet(scrolls: scrolls, onClose: { rulesVisible = false }))
+        }
+        if let store, let target = stakeTarget ?? previewStakeTarget {
+            return AnyView(BumpSoccerStakeSheet(store: store, target: target, scrolls: scrolls, onClose: { stakeTarget = nil }))
+        }
+        if store != nil, creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .bumpSoccer, scrolls: scrolls, onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    /// 시트 뒤 덮개를 누르면 위의 시트 하나를 닫는다.
+    private func dismissLobbySheet() {
+        if rulesVisible {
+            rulesVisible = false
+        } else if stakeTarget != nil {
+            stakeTarget = nil
+        } else {
+            creatingRoom = false
+        }
+    }
+
+    // MARK: 판
+
+    /// 판 화면(1:1 · 연습) — 0.4.7 대기창 범위 밖이라 지금 화면 · 지금 크기(888×470) 그대로다.
+    private var board: some View {
         let layout = BumpSoccerWindowLayout.self
-        VStack(alignment: .leading, spacing: layout.headerSpacing) {
+        return VStack(alignment: .leading, spacing: layout.headerSpacing) {
             if let duel, duel.match != nil {
-                // 1:1 판이 서 있으면 연습보다 앞선다(판이 서는 순간 연습은 앱 배선이 접는다).
                 // 소개 한 줄은 그 판 행 규칙 값에서(12-08) — 판 행 규칙을 못 읽으면 1:1 본판 값.
                 BumpSoccerHeader(art: art, subtitle: BumpSoccerNoticeText.rulesLine(duel.match?.rules?.engineRules ?? .duel),
                                  chip: BumpSoccerDuelText.oneOnOne + " · " + BumpSoccerDuelText.stake(duel.match?.stake ?? 0))
                 BumpSoccerDuelMatchView(store: duel, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
             } else {
                 BumpSoccerHeader(art: art)
-                switch model.screen {
-                case .lobby:
-                    BumpSoccerLobby(model: model, art: art, players: resolvedPlayers, duel: duel)
-                case .match:
-                    BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
-                }
+                BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
             }
         }
         .padding(layout.contentPadding)
         .frame(width: layout.contentSize.width, height: layout.contentSize.height, alignment: .topLeading)
         .background(CheckTheme.background)
-        .environment(\.colorScheme, .dark)
     }
 
     private var resolvedPlayers: BumpSoccerPlayers { players ?? BumpSoccerFaces.players() }
 }
 
-/// 머리글 — 공 동그라미 · 이름 · 둘째 줄 · 오른쪽 칩.
+/// 판 화면 머리글 — 공 동그라미 · 이름 · 둘째 줄 · 오른쪽 칩(지금 그대로). 대기창 머리는 공용 `DuelLobbyFrame` 머리(이름 + 책)다.
 struct BumpSoccerHeader: View {
     let art: BumpSoccerArt
     var subtitle: String = BumpSoccerPracticeText.subtitle
@@ -361,32 +488,99 @@ struct BumpSoccerBallIcon: View {
     }
 }
 
-// MARK: 로비
+// MARK: 대기창 — 왼쪽 칸(나)
 
-struct BumpSoccerLobby: View {
+/// ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청 → ③ 보낸 신청 → ④ 연습. 받은 · 보낸 칸은 1:1 문이 열렸고 있을 때만 선다(§3).
+/// 1:1 문이 닫혀 있으면(`duel` nil) 띠 딱지(1:1 전적 · 루비)도 없다 — 옛 연습만 도는 로비에도 없었다.
+struct BumpSoccerLobbyMine: View {
     let model: BumpSoccerPracticeModel
-    let art: BumpSoccerArt
-    let players: BumpSoccerPlayers
-    var duel: BumpSoccerDuelStore?
+    /// 1:1 문이 열린 스토어(닫혔으면 nil).
+    let duel: BumpSoccerDuelStore?
+    /// 연습 카드에서 고른 세기 칸(창 루트가 쥔다 — nil 이면 마지막 세기).
+    @Binding var practicePick: Int?
 
     var body: some View {
-        let layout = BumpSoccerWindowLayout.self
-        HStack(alignment: .top, spacing: layout.columnSpacing) {
-            if BumpSoccerDuelSlot.isOpen(), let duel {
-                // 1:1 칸(받은 신청 · 보낸 신청 · 대기방 · 사람 · 전적). 서버 문이 닫혀 있으면 이 칸은 아예 없다(미리보기 그대로).
-                BumpSoccerDuelLobbyColumn(store: duel)
-            } else {
-                preview
-            }
-            practiceCard
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .bumpSoccer,
+                              record: duel.flatMap { BumpSoccerPanelText.bandRecord(me: $0.lobby?.me, rank: $0.ranking?.me?.rank) },
+                              trailing: duel.map { DuelLobbyBandTrailing.ruby(BumpSoccerPanelText.rubyBalance($0)) })
+            if let duel { BumpSoccerDuelRequests(store: duel) }
+            DuelLobbySectionHeader(title: DuelLobbyText.practice)
+            BumpSoccerPracticeCard(model: model, picked: $practicePick)
         }
     }
+}
 
-    /// 고른 세기의 하늘로 킥오프 장면 한 장(멈춤).
-    private var preview: some View {
-        let run = BumpSoccerPracticeRun(level: model.level, seed: 1)
-        let sprites = art.sprites(for: .practice(model.level))
-        return VStack(spacing: 0) {
+/// ④ 연습 카드 — 살구 아잉 얼굴 · '컴퓨터와 연습' · '살구 아잉과 한 경기 · 루비 · 기록 없이' · 세기 세 칸(쉬움 '아침 하늘' │ 보통 '해질녘' │
+/// 어려움 '밤 경기') · [연습 시작](인계 §5-3 축구 = 지금 세기 세 칸). 처음 고른 칸은 지금처럼 마지막에 한 세기(없으면 보통) — 칸을 고르는
+/// 것만으로는 아무것도 남기지 않고, [연습 시작]이 지금 세기 단추와 같은 `model.start` 를 부른다(세기를 남기는 것도 그때).
+struct BumpSoccerPracticeCard: View {
+    let model: BumpSoccerPracticeModel
+    /// 고른 칸(nil 이면 마지막 세기).
+    @Binding var picked: Int?
+
+    static let levels = BumpSoccerPracticeLevel.allCases.map {
+        DuelLobbyChoice(title: BumpSoccerNoticeText.levelName($0), detail: BumpSoccerPracticeText.skyName($0))
+    }
+
+    /// 세기 → 칸 번호.
+    static func index(of level: BumpSoccerPracticeLevel) -> Int {
+        BumpSoccerPracticeLevel.allCases.firstIndex(of: level) ?? 0
+    }
+
+    /// 칸 번호 → 세기(범위 밖은 가장 가까운 칸).
+    static func level(at index: Int) -> BumpSoccerPracticeLevel {
+        let all = BumpSoccerPracticeLevel.allCases
+        return all[min(max(0, index), all.count - 1)]
+    }
+
+    private var selection: Binding<Int> {
+        Binding(get: { picked ?? Self.index(of: model.level) }, set: { picked = $0 })
+    }
+
+    var body: some View {
+        DuelLobbyPracticeCard(
+            title: BumpSoccerPracticeText.lobbyTitle,
+            line: BumpSoccerPracticeText.lobbyLine,
+            levels: Self.levels,
+            level: selection,
+            face: { BumpSoccerPracticeFace() },
+            onStart: { model.start(Self.level(at: selection.wrappedValue)) }
+        )
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// 연습 줄 얼굴 — 판의 컴퓨터 카드와 같은 살구 아잉(정면 아잉을 살구로 · `BumpSoccerFaces.cpuFace`). 그림이 없으면 컴퓨터 기호.
+struct BumpSoccerPracticeFace: View {
+    var body: some View {
+        if let face = BumpSoccerFaces.cpuFace() {
+            Image(nsImage: face)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .scaleEffect(1.18, anchor: .center)
+                .frame(width: DuelLobbyLayout.faceSize, height: DuelLobbyLayout.faceSize)
+                .background(Circle().fill(DuelLobbyTheme.surface2))
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(DuelLobbyTheme.stroke, lineWidth: 1))
+                .accessibilityLabel(BumpSoccerPracticeText.cpuName)
+        } else {
+            DuelLobbySymbolFace(systemImage: "desktopcomputer")
+        }
+    }
+}
+
+/// 1:1 문이 닫힌 대기창의 오른쪽 칸 — 지금처럼 고른 세기의 하늘로 킥오프 장면 한 장(멈춤) + 조작 줄.
+struct BumpSoccerLobbyPreview: View {
+    let level: BumpSoccerPracticeLevel
+    let art: BumpSoccerArt
+    let players: BumpSoccerPlayers
+
+    var body: some View {
+        let run = BumpSoccerPracticeRun(level: level, seed: 1)
+        let sprites = art.sprites(for: .practice(level))
+        VStack(spacing: 0) {
             Canvas(rendersAsynchronously: false) { context, size in
                 var scene = BumpSoccerScene(run: run)
                 scene.showsMeMarker = false   // 멈춘 미리보기 — '나 ▼' 는 판이 돌 때만
@@ -396,74 +590,25 @@ struct BumpSoccerLobby: View {
             .bumpSoccerCanvasFrame()
             BumpSoccerControlRow()
         }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
         .accessibilityHidden(true)
     }
+}
 
-    private var practiceCard: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(BumpSoccerPracticeText.lobbyTitle)
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(CheckTheme.primaryText)
-            Text(BumpSoccerPracticeText.lobbyLine)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .padding(.top, 4)
-            Text(BumpSoccerPracticeText.lobbyRules)   // 연습 엔진 규칙 값에서 만든 한 줄(12-08)
-                .font(.system(size: 11))
-                .foregroundStyle(CheckTheme.secondaryText.opacity(0.85))
-                .padding(.top, 2)
-            VStack(spacing: 10) {
-                ForEach(BumpSoccerPracticeLevel.allCases, id: \.self) { level in
-                    levelButton(level)
-                }
-            }
-            .padding(.top, 18)
-            Spacer(minLength: 0)
-            Text(BumpSoccerPracticeText.lobbyPick)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(CheckTheme.secondaryText)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, maxHeight: BumpSoccerWindowLayout.bodyHeight, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
-    }
+/// 규칙 시트(인계 §5-2) — 머리 책 단추에서. 대기창에서 뺀 규칙 한 줄('60초 · 먼저 5골 · 같으면 연장 30초' — 1:1 칸 머리 · 연습 카드)과
+/// 키 안내(옛 미리보기 아래 조작 줄 '← → 이동 · ↑ 점프 · 스페이스 차기 · esc 정지')를 모은다. 제목은 책 단추 이름 '규칙'.
+struct BumpSoccerRulesSheet: View {
+    var scrolls = true
+    let onClose: () -> Void
 
-    private func levelButton(_ level: BumpSoccerPracticeLevel) -> some View {
-        let chosen = level == model.level
-        let sky = BumpSoccerPainter.skyColors(.practice(level))
-        return Button {
-            model.start(level)
-        } label: {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(LinearGradient(colors: [sky.top, sky.band], startPoint: .top, endPoint: .bottom))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: 1))
-                    .frame(width: 30, height: 30)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(BumpSoccerNoticeText.levelName(level))
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                    Text(BumpSoccerPracticeText.skyName(level))
-                        .font(.system(size: 11))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "play.fill")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(chosen ? BumpSoccerInk.me : CheckTheme.secondaryText)
+    var body: some View {
+        DuelRulesSheet(title: DuelLobbyText.rulesButton, scrolls: scrolls, content: {
+            ForEach(BumpSoccerPanelText.rulesParagraphs, id: \.self) { DuelRulesParagraph(text: $0) }
+            ForEach(BumpSoccerPanelText.controlKeys, id: \.self) { key in
+                DuelRulesKeyLine(keys: key.keys, meaning: key.meaning)
             }
-            .padding(.horizontal, 14)
-            .frame(height: BumpSoccerWindowLayout.lobbyLevelRowHeight)
-            .frame(maxWidth: .infinity)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(chosen ? BumpSoccerInk.me.opacity(0.14) : Color.white.opacity(0.05)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(chosen ? BumpSoccerInk.me.opacity(0.55) : CheckTheme.border, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(BumpSoccerNoticeText.practiceChip(level))
+        }, onClose: onClose)
     }
 }
 

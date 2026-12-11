@@ -92,14 +92,16 @@ private func awSource(_ name: String) throws -> String {
 @Suite("1:1 알까기 — 맥 창(SPEC §5.1)", .serialized)
 struct V03xxAlkkagiWindowTests {
 
-    @Test("창 정체 — 제목 '1:1 알까기'(게임 이름 한 곳) · 1240×700 고정 · 최소화 가능 · 크기 고정 · 비활성에도 남음 · 다크")
+    @Test("창 정체 — 제목 '1:1 알까기'(게임 이름 한 곳) · 대기창 820×600 / 판 1240×700 고정 · 최소화 가능 · 크기 고정 · 비활성에도 남음 · 다크")
     func windowIdentity() {
         // 없으면: 창 제목이 '알까기' 로 갈리거나(DF#2 — 이름 셋), 크기가 바뀌어 판 배율이 흔들리거나, 다른 앱을 누르면 창이 사라진다.
         #expect(CheckAlkkagiWindowController.windowTitle == "1:1 알까기")
         #expect(CheckAlkkagiWindowController.windowTitle == AlkkagiNoticeText.gameName, "창 제목이 게임 이름 한 곳에서 안 온다")
         #expect(CheckAlkkagiWindowController.windowTitle != "알까기", "기준선: 0.3.80 제목")
         #expect(CheckAlkkagiWindowController.frameAutosaveName == "check.alkkagi.window")
-        #expect(CheckAlkkagiWindowController.fixedContentSize == CGSize(width: 1240, height: 700))
+        // 0.4.7: 창은 두 단계(대기창 820×600 · 판 1240×700 — `DuelWindowStage`). 창은 대기창 크기로 태어난다.
+        #expect(CheckAlkkagiWindowController.lobbyContentSize == CGSize(width: 820, height: 600))
+        #expect(CheckAlkkagiWindowController.boardContentSize == CGSize(width: 1240, height: 700))
         let window = CheckAlkkagiWindowController.makeWindow()
         defer { window.close() }
         #expect(window.title == "1:1 알까기")

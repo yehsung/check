@@ -141,14 +141,19 @@ struct V03xxDuelRoomsStoreTests {
                      "duelRooms.onRoomStarted = ", "duelRooms.onJoined = "] {
             #expect(store.contains(line), "배선 줄이 없다: \(line)")
         }
-        for (file, game) in [("ChessPanel", ".chess"), ("AlkkagiOnlinePanel", ".alkkagi")] {
-            let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
-            #expect(src.contains("DuelRoomsLobbyColumn(game: \(game))"), "\(file) 로비에 방 탭이 없다")
-        }
         // 맥 0.4.7 — 공용 대기창 틀로 옮긴 로비는 탭 대신 오른쪽 칸 맨 위 '기다리는 방' 칸(`DuelRoomsSection`)이다.
         for (file, game) in [("GomokuPanel", ".gomoku"), ("ReversiPanelLobby", ".reversi"), ("CrossyDuelPanelLobby", ".crossyDuel")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
             #expect(src.contains("DuelRoomsSection(game: \(game)"), "\(file) 대기창에 기다리는 방 칸이 없다")
+        }
+        // 0.4.7 대기창 한 모양 — 탭 대신 오른쪽 칸 맨 위 '기다리는 방' 칸(`DuelRoomsSection`)과 방 만들기 시트.
+        // 알까기는 칸이 대기창 파일(AlkkagiPanelLobby)에, 시트는 창 루트(AlkkagiOnlinePanel)에 선다.
+        for (sectionFile, sheetFile, game) in [("ChessPanel", "ChessPanel", ".chess"),
+                                               ("AlkkagiPanelLobby", "AlkkagiOnlinePanel", ".alkkagi")] {
+            let section = try String(contentsOf: root.appendingPathComponent("Sources/check/\(sectionFile).swift"), encoding: .utf8)
+            let sheet = try String(contentsOf: root.appendingPathComponent("Sources/check/\(sheetFile).swift"), encoding: .utf8)
+            #expect(section.contains("DuelRoomsSection(game: \(game)"), "\(sectionFile) 대기창에 기다리는 방 칸이 없다")
+            #expect(sheet.contains("DuelCreateRoomSheet(store: rooms, game: \(game)"), "\(sheetFile) 대기창에 방 만들기 시트가 없다")
         }
         for (file, game) in [("TetrisDuelPanel", ".tetris")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
@@ -204,6 +209,12 @@ private func drDiff(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, rect: CGRect) 
 @MainActor
 @Suite("1:1 대기방 — 여섯 로비 렌더", .serialized)
 struct V03xxDuelRoomsRenderTests {
+    /// 방이 서는 자리(pt). 옛 로비는 왼쪽 열 맨 위 탭, 0.4.7 대기창(체스 · 알까기)은 오른쪽 칸 맨 위 '기다리는 방' 칸이다.
+    private func roomsRect(_ name: String) -> CGRect {
+        // 맥 0.4.7 대기창(공용 틀)은 방 칸이 오른쪽 칸 맨 위다(인계 §3 — 오른쪽 = 상대): x = 18 + 383 + 18, y = 머리 52.
+        ["1-gomoku", "2-chess", "4-reversi", "5-crossy", "6-alkkagi"].contains(name) ? CGRect(x: 419, y: 52, width: 383, height: 300) : CGRect(x: 20, y: 72, width: 380, height: 300)
+    }
+
     private func lobbies() -> [(String, AnyView)] {
         [("1-gomoku", AnyView(GomokuPanel(store: GomokuStore(), clipsOverflowInsteadOfScroll: true))),
          ("2-chess", AnyView(ChessPanel(store: ChessStore(), clipsOverflowInsteadOfScroll: true))),
@@ -213,7 +224,7 @@ struct V03xxDuelRoomsRenderTests {
          ("6-alkkagi", AnyView(AlkkagiOnlinePanel(store: AlkkagiOnlineStore(), clipsOverflowInsteadOfScroll: true)))]
     }
 
-    @Test("문이 열리면 여섯 로비 왼쪽 열 맨 위에 방 탭(방 셋) · 기준선: 문 닫힘이면 그 자리가 원래 로비 그대로")
+    @Test("문이 열리면 여섯 로비 방 자리(옛 로비 왼쪽 열 탭 · 대기창 오른쪽 칸 맨 위)에 방 셋 · 기준선: 문 닫힘이면 그 자리가 원래 로비 그대로")
     func sixLobbiesShowRoomsTab() throws {
         let saved = DuelRoomsHub.store
         defer { DuelRoomsHub.store = saved }
@@ -223,13 +234,9 @@ struct V03xxDuelRoomsRenderTests {
             drSave(open, name)
             DuelRoomsHub.store = try drSeededStore(door: false)
             let closed = try drBitmap(view)
-            let left = CGRect(x: 20, y: 72, width: 380, height: 300)
-            // 맥 0.4.7 대기창(오목 · 뒤집기 · 길건너)은 방 칸이 오른쪽 칸 맨 위다(인계 §3 — 오른쪽 = 상대).
-            let lobbyRight = CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
-                                    y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: 300)
-            let diff = drDiff(open, closed, rect: ["1-gomoku", "4-reversi", "5-crossy"].contains(name) ? lobbyRight : left)
-            print("[대기방] \(name) 왼쪽 열 차 \(diff)")
-            #expect(diff > 60, "\(name): 문을 열어도 왼쪽 열이 그대로다(방 탭이 안 섰다)")
+            let diff = drDiff(open, closed, rect: roomsRect(name))
+            print("[대기방] \(name) 방 자리 차 \(diff)")
+            #expect(diff > 60, "\(name): 문을 열어도 방 자리가 그대로다(방 탭 · 방 칸이 안 섰다)")
         }
     }
 

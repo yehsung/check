@@ -484,7 +484,15 @@ private func avFetches(_ host: String) -> Int {
         // 69 + 1 — 아래 `lobbyKit` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
         // 아잉 뒤집기 대기창이 같은 얼굴로 옮기며 로비 다섯 자리(상대 줄 · 순위 행 · 대결 줄 두 사람 · 받은 신청 카드)를 덜었다(67 − 5 = 62).
         // 1:1 길건너 대기창이 같은 얼굴로 옮기며 로비 세 자리(상대 줄 · 순위 행 · 받은 신청 카드)를 덜었다(62 − 3 = 59).
-        #expect(avatars.count == 59, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.7 대기창 한 모양(#d_OXH1glyynva3): 체스(다섯 자리) · 알까기(다섯 자리) 대기창 얼굴이 공용 `DuelLobbyFace`
+        // (DuelLobbyKit.swift — CheckAvatarView 한 자리)로 옮겼다. 69 − 5 − 5 + 1 = 60. 아래 `duelLobbyKit` 필터가 공용 얼굴이 받은 id ·
+        // 사진 · 착용값을 그대로 넘기는지 되묻고, 게임마다 얼굴이 그 사람 id · 착용값을 넘기는지는 그 게임 시험이 되묻는다
+        // (알까기 `V03xxAlkkagiPanelRenderTests.copyAndSourceContracts`). 다음 게임 대기창이 옮겨 오면 이 숫자를 같이 내린다.
+        // 언덕 드라이브 1:1 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 60 − 3 = 57 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407HillLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        // 아잉 박치기 축구 대기창(세 자리 — 상대 줄 · 받은 신청 · 보낸 신청)도 공용 `DuelLobbyFace` 로 옮겼다. 57 − 3 = 54 — 자리마다
+        // 그 사람 id · 착용값을 넘기는지는 `V0407BumpSoccerLobbyRenderTests.facesPassIdAndCharacter` 가 되묻는다.
+        #expect(avatars.count == 43, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
         let lobbyKit = avatars.filter { $0.file == "DuelLobbyKit.swift" }
         #expect(lobbyKit.count == 1, "\(lobbyKit.map(\.text))")
         #expect(lobbyKit.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
@@ -497,25 +505,16 @@ private func avFetches(_ host: String) -> Int {
         #expect(settingsFaces.count == 2, "\(settingsFaces.map(\.text))")
         #expect(settingsFaces.allSatisfy { $0.text.contains("userID: store.session?.userID") && $0.text.contains("avatarURL: store.settingsMyAvatarURL") },
                 "설정 창의 내 얼굴이 내 id · 사진을 안 넘긴다")
-        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" }
-        #expect(bumpSoccerDuel.count == 3, "\(bumpSoccerDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: out.to?.id,", "characterHint: out.to?.character")] {
-            #expect(bumpSoccerDuel.contains { $0.text.contains(id) && $0.text.contains(character) },
-                    "박치기 축구 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        // 박치기 축구 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
+        let bumpSoccerDuel = avatars.filter { $0.file == "BumpSoccerDuelPanel.swift" || $0.file == "BumpSoccerPanel.swift" }
+        #expect(bumpSoccerDuel.isEmpty, "\(bumpSoccerDuel.map(\.text))")
         let profileCard = avatars.filter { $0.file == "CheckPersonProfileCard.swift" }
         #expect(profileCard.count == 1, "\(profileCard.map(\.text))")
         #expect(profileCard.first.map { $0.text.contains("userID: card.userID") && $0.text.contains("characterHint: card.characterHint") } == true,
                 "프로필 카드가 그 사람 id · 착용값을 안 넘긴다")
+        // 언덕 1:1 대기창 얼굴은 0.4.7 부터 공용 `DuelLobbyFace`(위 `duelLobbyKit`) — 이 파일이 직접 그리는 자리는 없다.
         let hillDuel = avatars.filter { $0.file == "HillDuelPanel.swift" }
-        #expect(hillDuel.count == 3, "\(hillDuel.map(\.text))")
-        for (id, character) in [("userID: person.id,", "characterHint: person.character"),
-                                ("userID: row.from?.id,", "characterHint: row.from?.character"),
-                                ("userID: row.to?.id,", "characterHint: row.to?.character")] {
-            #expect(hillDuel.contains { $0.text.contains(id) && $0.text.contains(character) }, "언덕 1:1 자리가 그 사람 id · 착용값을 안 넘긴다: \(id)")
-        }
+        #expect(hillDuel.isEmpty, "\(hillDuel.map(\.text))")
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
         // F16(12-08): 탈퇴한 보낸 사람은 `DeletedPersonFace` 가 열쇠 · 사진 · 착용값을 비운다('탈' 이니셜 원) — 그 밖에는 그 사람 id · 착용값 그대로.

@@ -4,271 +4,360 @@ import SwiftUI
 
 // MARK: - 아잉 박치기 축구 1:1 화면 (지도 duel-1v1 §5.3 · 계약 CONTRACT-bump-soccer §6 · 언덕 맥 0e7a0174 꼴)
 //
-// 같은 창(888×470) 안에서 연습과 자리를 나눈다:
-//  · 로비 — 왼쪽 344 칸이 1:1(서버 문 `BumpSoccerDuelSlot.isOpen` 이 열렸을 때만) · 오른쪽은 연습 카드 그대로.
-//    1:1 칸: 안내 줄 · 받은 신청(수락 · 거절) · 보낸 신청(취소) · [대기방 | 사람] 탭(`DuelRoomsLobbyColumn`) · 판돈(서버가 둘 이상 줄 때만) · 내 전적.
-//  · 판 — 연습 판과 같은 세 열 [나 | 캔버스 | 상대]. 캔버스는 해질녘 · 밤(`BumpSoccerBackdrop.duel(seed:)` — 판 씨앗이라 두 기기 같다).
+// 같은 창 안에서 연습과 자리를 나눈다(창 단계 — `BumpSoccerPanel` 의 `.duelWindowStage`):
+//  · 대기창(맥 0.4.7 한 모양 · 820×600 · 공용 `DuelLobbyKit` 부품) — 1:1 몫은 서버 문 `BumpSoccerDuelSlot.isOpen` 이 열렸을 때만:
+//    왼쪽 칸 받은 신청([거절][수락] · '판돈 없이 · 42초') · 보낸 신청([취소]) / 오른쪽 칸 기다리는 방(`DuelRoomsSection`) · 상대 고르기 [신청].
+//    판돈은 서버가 둘 이상 줄 때만 [신청] 뒤 시트(`BumpSoccerStakeSheet`) — 아니면 지금처럼 바로 보낸다. 전적은 그림 띠 딱지(' · N등').
+//  · 판(888×470 그대로) — 연습 판과 같은 세 열 [나 | 캔버스 | 상대]. 캔버스는 해질녘 · 밤(`BumpSoccerBackdrop.duel(seed:)` — 판 씨앗이라 두 기기 같다).
 //    준비(핑 · 상대 준비) · 느린 연결 카드 · 3-2-1 · 판 · 가림막(두 화면 같이 멈춤 — 되감기 세션 `waitLevel`) · 결과 확인 중 · 결과 카드.
 //    '골!' 은 확정된 골에서만(`BumpSoccerDuelPicture.goal`) · 점수판 · 옆 카드 골 숫자도 확정 값만.
-// 얼굴 규칙(12-06): 목록 · 대기방 · 신청 줄은 **사진**(CheckAvatarView), 판 무대(옆 카드 · 판 위 아잉)는 **캐릭터**.
+// 얼굴 규칙(12-06): 목록 · 대기방 · 신청 줄은 **사진**(공용 `DuelLobbyFace` — 안에서 CheckAvatarView), 판 무대(옆 카드 · 판 위 아잉)는 **캐릭터**.
 
 private struct BumpSoccerClipsListKey: EnvironmentKey {
     static let defaultValue = false
 }
 
 extension EnvironmentValues {
-    /// 스냅샷 전용: 1:1 로비 사람 목록을 ScrollView 없이 잘라 그린다(오프스크린 그림은 ScrollView 안을 비워 그린다 — 언덕
-    /// `clipsListInsteadOfScroll` 과 같은 사정). 앱은 언제나 false.
+    /// 스냅샷 전용: 대기창 칸 · 시트를 ScrollView 없이 잘라 그리고 창 단계를 알리지 않는다(오프스크린 그림은 ScrollView 안 · AppKit 뷰를
+    /// 못 그린다 — 언덕 `clipsListInsteadOfScroll` 과 같은 사정). 앱은 언제나 false.
     var bumpSoccerClipsListInsteadOfScroll: Bool {
         get { self[BumpSoccerClipsListKey.self] }
         set { self[BumpSoccerClipsListKey.self] = newValue }
     }
 }
 
-/// 1:1 로비 칸(왼쪽 344 × 판 높이).
-struct BumpSoccerDuelLobbyColumn: View {
-    @Bindable var store: BumpSoccerDuelStore
-    @Environment(\.bumpSoccerClipsListInsteadOfScroll) private var clipsListInsteadOfScroll
-    /// 렌더 시험 전용 — 대기방 탭 처음 값 · 방 조회 끄기.
-    var initialTab: DuelLobbyTab = .people
-    var loadsRooms = true
+/// 맥 대기창에만 있는 글 · 판정(코어 `BumpSoccerDuelText` 는 아이폰 · 안드로이드와 같은 글이라 그대로 둔다).
+enum BumpSoccerPanelText {
+    /// 보낸 신청 줄 가운데 글(인계 §4 ③ '💎10 · 답을 기다려요 · 31초' — 다른 1:1 대기창과 같은 글).
+    static let outgoingWaiting = "답을 기다려요"
+
+    /// 판돈 시트 확인 단추 — [신청] 게임의 같은 꼴('5 걸고 신청하기' · '판돈 없이 신청하기' — 언덕 · 테트리스 · 길건너와 같은 글, 인계 §5-1).
+    static func challengeWithStake(_ stake: Int) -> String {
+        stake <= 0 ? "\(BumpSoccerDuelText.noStake) 신청하기" : "\(stake) 걸고 신청하기"
+    }
+
+    /// 신청 만료까지 남은 초(서버 보정 시계 기준 · 올림 · 0 아래로 안 내려간다).
+    static func secondsLeft(expiresAtMs: Double, serverNowMs: Double) -> Int {
+        max(0, Int(((expiresAtMs - serverNowMs) / 1000).rounded(.up)))
+    }
+
+    /// 줄 둘째 글의 판돈 마디 — 루비 그림 옆 숫자('5'), 판돈 없으면 '판돈 없이'.
+    private static func stakeMark(_ stake: Int) -> String { stake > 0 ? "\(stake)" : BumpSoccerDuelText.noStake }
+
+    /// 받은 신청 줄 둘째 글(인계 §4 ② · §9) — '5 · 이기면 +5 · 48초', 판돈 없으면 '판돈 없이 · 42초'. 만료 시각을 모르면 판돈 마디만.
+    static func incomingLine(stake: Int, secondsLeft: Int?) -> String {
+        var parts = [stakeMark(stake)]
+        if stake > 0 { parts.append("이기면 +\(stake)") }
+        if let secondsLeft { parts.append(DuelLobbyText.remaining(seconds: secondsLeft)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 보낸 신청 줄 둘째 글(인계 §4 ③ · §9) — '5 · 답을 기다려요 · 38초', 판돈 없으면 '판돈 없이 · 답을 기다려요 · 38초'.
+    static func outgoingLine(stake: Int, secondsLeft: Int?) -> String {
+        var parts = [stakeMark(stake), outgoingWaiting]
+        if let secondsLeft { parts.append(DuelLobbyText.remaining(seconds: secondsLeft)) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 그림 띠 왼쪽 아래 '내 전적' 딱지 — 옛 1:1 칸 '내 전적' 줄 글 그대로('2승 1패 0무' + 순위를 알면 ' · 5등'). 전적이 아직 없으면 nil.
+    static func bandRecord(me: BumpSoccerDuelLobbyMe?, rank: Int?) -> String? {
+        guard let me, let wins = me.wins else { return nil }
+        return BumpSoccerDuelText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0) + (rank.map { " · \($0)등" } ?? "")
+    }
+
+    /// 내 루비 — 앱 한 값(호스트 `rubyBalance` — 다른 창 · 상점과 같은 값), 아직 모르면 로비 응답 값.
+    @MainActor
+    static func rubyBalance(_ store: BumpSoccerDuelStore) -> Int? { store.host?.rubyBalance ?? store.lobby?.me?.rubyBalance }
+
+    /// 규칙 시트 문단 — 대기창에서 뺀 규칙 한 줄(1:1 칸 머리 `tagline` · 연습 카드 `lobbyRules`). 두 값이 같으면(지금) 한 줄,
+    /// 서버 · 엔진 값이 갈리면 어느 쪽 규칙인지 앞에 붙여 두 줄.
+    static var rulesParagraphs: [String] {
+        let duel = BumpSoccerDuelText.tagline, practice = BumpSoccerPracticeText.lobbyRules
+        guard duel != practice else { return [duel] }
+        return [BumpSoccerDuelText.duelHeading + " · " + duel, BumpSoccerPracticeText.lobbyTitle + " · " + practice]
+    }
+
+    /// 규칙 시트 키 줄 — 옛 미리보기 아래 조작 줄(`BumpSoccerKeyGuide(showsPause: true)`)과 같은 키 · 같은 글.
+    static let controlKeys: [BumpSoccerControlKey] = [
+        BumpSoccerControlKey(keys: "← →", meaning: BumpSoccerPracticeText.keyMove),
+        BumpSoccerControlKey(keys: "↑", meaning: BumpSoccerPracticeText.keyJump),
+        BumpSoccerControlKey(keys: BumpSoccerPracticeText.spaceKey, meaning: BumpSoccerPracticeText.keyKick),
+        BumpSoccerControlKey(keys: "esc", meaning: BumpSoccerPracticeText.keyPause),
+    ]
+
+    /// 같은 그룹 막힘 거절 글인가(알림을 경고로 — 인계 §6). 그룹 이름 붙은 글 · 이름 없는 글 모두 같은 꼬리다.
+    static func isGameBlockedNotice(_ text: String) -> Bool {
+        text == GameBlockText.blockedFallback || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+    }
+}
+
+/// 규칙 시트 키 줄 하나('← →' · '이동').
+struct BumpSoccerControlKey: Hashable {
+    let keys: String
+    let meaning: String
+}
+
+// MARK: - 대기창: 왼쪽 칸 ② ③(1:1)
+
+/// ② 받은 신청 → ③ 보낸 신청 — 있을 때만 선다(§3). 받은 신청이 여러 건이면 한 카드에 줄로 · 머리 오른쪽 'N건'(인계 §4 ②).
+struct BumpSoccerDuelRequests: View {
+    let store: BumpSoccerDuelStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text(BumpSoccerDuelText.duelHeading)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                Text(BumpSoccerDuelText.tagline)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
+        let invites = store.visibleInvites
+        if !invites.isEmpty {
+            DuelLobbySectionHeader(title: BumpSoccerDuelText.incomingHeading,
+                                   trailing: invites.count > 1 ? .caption(DuelLobbyText.count(items: invites.count)) : .none)
+            DuelLobbyCard {
+                ForEach(Array(invites.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    BumpSoccerIncomingRow(store: store, row: row, blockReason: store.inviteBlockReason(row.matchId))
+                }
             }
-            if let notice = store.notice {
-                Text(notice)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CheckTheme.pending)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            ForEach(store.visibleInvites) { row in incomingRow(row) }
-            if let out = store.outgoing { outgoingRow(out) }
-            DuelRoomsLobbyColumn(game: .bumpSoccer, initialTab: initialTab, loadsRooms: loadsRooms) {
-                peopleList
-            }
-            .frame(maxHeight: .infinity, alignment: .top)
-            if store.stakes.count > 1 {
-                BumpSoccerDuelStakeRow(options: store.stakes, selection: $store.selectedStake)
-            }
-            recordLine
         }
-        .padding(14)
-        .frame(width: BumpSoccerWindowLayout.canvasSize.width, height: BumpSoccerWindowLayout.bodyHeight, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(CheckTheme.border, lineWidth: 1))
+        if let out = store.outgoing {
+            DuelLobbySectionHeader(title: BumpSoccerDuelText.outgoingHeading)
+            DuelLobbyCard { BumpSoccerOutgoingRow(store: store, row: out) }
+        }
+    }
+}
+
+/// ② 받은 신청 줄 — 얼굴 · 이름 · '판돈 없이 · 42초' · [거절] [수락]. 남은 초는 잎 뷰에서만 흐른다(창이 안 보이면 멈춘다).
+/// 〔GGL §6 · v2〕 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절된 신청(`store.inviteBlockReason`)은 [거절]만 남기고 줄 아래
+/// 자물쇠 + 까닭. 이 앱 엔진으로 받을 수 없는 신청(판 번호가 다름 — 옛 '업데이트 전' 글)도 [수락] 대신 같은 자리에 '앱 업데이트가 필요해요'.
+struct BumpSoccerIncomingRow: View {
+    let store: BumpSoccerDuelStore
+    let row: BumpSoccerDuelInviteRow
+    /// 서버가 거절한 받은 신청의 까닭(그룹 이름 — 지금 스토어 값). nil 이면 받을 수 있다.
+    var blockReason: String? = nil
+
+    var name: String { BumpSoccerDuelText.displayName(row.from?.displayName) }
+
+    /// 둘째 글 — 판돈 마디 · 이기면 · 남은 초(인계 §9 '42초').
+    func line(serverNowMs now: Double) -> String {
+        BumpSoccerPanelText.incomingLine(
+            stake: row.stake,
+            secondsLeft: row.expiresAtMs.map { BumpSoccerPanelText.secondsLeft(expiresAtMs: $0, serverNowMs: now) })
     }
 
-    private var peopleList: some View {
-        let people = store.visibleUsers
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(BumpSoccerDuelText.peopleHeading)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            if people.isEmpty {
-                Text(store.lobbyLoadFailed ? BumpSoccerDuelText.checkConnection : BumpSoccerDuelText.noPeople)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            if clipsListInsteadOfScroll {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(people) { person in personRow(person) }
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
-                .clipped()
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(people) { person in personRow(person) }
+    /// [수락] 자리를 막는 까닭 — 서버가 거절한 신청(그룹) > 이 앱이 못 받는 판 번호. nil 이면 [수락]이 선다.
+    var lockReason: String? {
+        if let blockReason { return blockReason }
+        return row.matchesThisApp ? nil : DuelLobbyText.updateRequired
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            VStack(alignment: .leading, spacing: 0) {
+                DuelLobbyRow(
+                    title: name,
+                    line: .ruby(stake: row.stake, text: line(serverNowMs: store.estimatedServerNowMs)),
+                    face: {
+                        DuelLobbyFace(name: name, userID: row.from?.id, avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)),
+                                      characterHint: row.from?.character)
+                    }
+                ) {
+                    HStack(spacing: 6) {
+                        DuelLobbyButton(title: BumpSoccerDuelText.decline, kind: .secondary, isEnabled: !store.isWorking) {
+                            Task { await store.respond(matchID: row.matchId, accept: false) }
+                        }
+                        // [수락] 없음 — 서버가 수락을 거절한다(신청은 만료로 사라진다) · 또는 이 앱 판 번호로는 못 받는다.
+                        if lockReason == nil {
+                            DuelLobbyButton(title: BumpSoccerDuelText.accept, kind: .primary,
+                                            isEnabled: !store.isWorking && !store.updateRequired) {
+                                Task { await store.respond(matchID: row.matchId, accept: true) }
+                            }
+                        }
                     }
                 }
+                if let lockReason {
+                    DuelLobbyBlockedReasonLine(text: lockReason)
+                }
             }
         }
     }
+}
 
-    private func personRow(_ person: BumpSoccerDuelUserRow) -> some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)), size: 24,
-                            characterHint: person.character)
-            Text(person.name)
-                .font(.system(size: 12.5, weight: .semibold))
-                .foregroundStyle(CheckTheme.primaryText)
-                .lineLimit(1)
-            if let tag = Self.tag(for: person) {
-                Text(tag)
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .padding(.horizontal, 5).frame(height: 16)
-                    .background(Capsule().fill(Color.white.opacity(0.08)))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-            smallButton(BumpSoccerDuelText.challenge, prominent: true,
-                        enabled: Self.canChallenge(person, store: store)) {
-                Task { await store.challenge(userID: person.id) }
+/// ③ 보낸 신청 줄 — 얼굴 · 이름 · '판돈 없이 · 답을 기다려요 · 38초' · [취소].
+struct BumpSoccerOutgoingRow: View {
+    let store: BumpSoccerDuelStore
+    let row: BumpSoccerDuelInviteRow
+
+    var name: String { BumpSoccerDuelText.displayName(row.to?.displayName) }
+
+    func line(serverNowMs now: Double) -> String {
+        BumpSoccerPanelText.outgoingLine(
+            stake: row.stake,
+            secondsLeft: row.expiresAtMs.map { BumpSoccerPanelText.secondsLeft(expiresAtMs: $0, serverNowMs: now) })
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            DuelLobbyRow(
+                title: name,
+                line: .ruby(stake: row.stake, text: line(serverNowMs: store.estimatedServerNowMs)),
+                face: {
+                    DuelLobbyFace(name: name, userID: row.to?.id, avatarURL: row.to?.avatarUrl.flatMap(URL.init(string:)),
+                                  characterHint: row.to?.character)
+                }
+            ) {
+                DuelLobbyButton(title: BumpSoccerDuelText.cancel, kind: .secondary, isEnabled: !store.isWorking) {
+                    Task { await store.cancelChallenge() }
+                }
             }
         }
-        .frame(height: 28)
-        // 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 흐리게(다른 게임 로비 · 아이폰과 같은 0.55). 스토어가 이미 맨 뒤로 보냈다.
-        .opacity(Self.rowOpacity(person))
+    }
+}
+
+// MARK: - 대기창: 오른쪽 칸(상대)
+
+/// ⑤ 기다리는 방(문이 열렸을 때만) → ⑥ 상대 고르기. 지금 대결 중 · 순위 칸은 이 게임에 없다(인계 §3 · §10).
+struct BumpSoccerLobbyOthers: View {
+    let store: BumpSoccerDuelStore
+    let loadsRooms: Bool
+    /// [신청]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
+    let onChallenge: (BumpSoccerDuelUserRow) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        let roomsShown = DuelRoomsSection.isAvailable()
+        VStack(alignment: .leading, spacing: 0) {
+            DuelRoomsSection(game: .bumpSoccer, onCreate: onCreateRoom, loadsRooms: loadsRooms, isFirst: true)
+            BumpSoccerOpponentList(store: store, isFirst: !roomsShown, onChallenge: onChallenge)
+        }
+    }
+}
+
+/// ⑥ 상대 고르기 — 줄 순서는 스토어 한 곳(`visibleUsers` — 차단한 사람 빼고 같이 못 하는 사람은 맨 뒤 · §6). 빈 글은 지금 글 두 갈래.
+struct BumpSoccerOpponentList: View {
+    let store: BumpSoccerDuelStore
+    var isFirst = false
+    let onChallenge: (BumpSoccerDuelUserRow) -> Void
+
+    /// 칸이 빌 때의 한 줄 — 로비를 못 받았으면 '연결을 확인해 주세요', 아니면 '지금 신청할 수 있는 사람이 없어요'(지금 글 그대로).
+    @MainActor
+    static func emptyText(_ store: BumpSoccerDuelStore) -> String {
+        store.lobbyLoadFailed ? BumpSoccerDuelText.checkConnection : BumpSoccerDuelText.noPeople
     }
 
     /// [신청]이 켜지는가 — 사람(`canBeChallenged` — 〔GGL v2〕 같은 그룹이라 '이 게임 못 함'이면 거짓) · 보낸 신청 없음 · 일 없음 · 판 맞음.
+    @MainActor
     static func canChallenge(_ person: BumpSoccerDuelUserRow, store: BumpSoccerDuelStore) -> Bool {
         person.canBeChallenged && store.outgoing == nil && !store.isWorking && !store.updateRequired
     }
 
-    /// 〔GGL §6-1〕 줄 불투명도 — 막힌 사람 0.55(`MiniGameLockBadge.lockedOpacity`), 그 밖 1.
-    static func rowOpacity(_ person: BumpSoccerDuelUserRow) -> Double { person.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1 }
-
-    /// 〔GGL §4-3〕 받은 신청 카드의 까닭 — 수락이 `game_blocked`(같은 그룹 사람끼리)로 거절됐으면(코어 `inviteBlockReason`) 한 줄.
-    /// 있으면 그 카드는 자물쇠 + 까닭을 보이고 [수락]을 빼 [거절]만 남긴다. nil 이면 지금과 같다.
-    static func inviteBlockReason(_ row: BumpSoccerDuelInviteRow, store: BumpSoccerDuelStore) -> String? {
-        store.inviteBlockReason(row.matchId)
+    var body: some View {
+        let people = store.visibleUsers
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: DuelLobbyText.opponents,
+                                   trailing: people.isEmpty ? .none : .caption(DuelLobbyText.count(people: people.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if people.isEmpty {
+                    DuelLobbyEmptyRow(text: Self.emptyText(store))
+                } else {
+                    ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        BumpSoccerOpponentRow(person: person, canChallenge: Self.canChallenge(person, store: store),
+                                              onChallenge: { onChallenge(person) })
+                    }
+                }
+            }
+            // 〔GGL v2〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(§6).
+            if people.contains(where: \.isGameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+            }
+        }
     }
+}
 
-    /// 사람 줄 꼬리표(못 하는 까닭 하나). 〔GGL §6-1〕 그룹 게임 막기로 못 하는 사람이 맨 앞 — 그룹 이름 · 까닭 없이 '이 게임 못 함'
-    /// (공용 글표 — 언덕 1:1 로비 · 아이폰 · 안드로이드와 같은 글).
-    static func tag(for person: BumpSoccerDuelUserRow) -> String? {
-        if person.isGameBlocked { return BumpSoccerDuelText.cannotPlay }
-        if !(person.capable ?? false) { return BumpSoccerDuelText.outdated }
+/// 상대 줄 60 — 얼굴(+ 근무 점) · 이름 · 상태 글 · [신청] 틴트(못 거는 줄은 같은 단추 꺼진 꼴 — 글은 '신청' 그대로).
+struct BumpSoccerOpponentRow: View {
+    let person: BumpSoccerDuelUserRow
+    let canChallenge: Bool
+    let onChallenge: () -> Void
+
+    /// 상태 글(옛 이름 옆 꼬리표 자리 — 첫 맞는 것 하나): 이 게임 못 함 > 앱 업데이트가 필요해요(`capable` 거짓 **또는 nil**) > 대결 중 >
+    /// 집중 모드 > 근무 중 > 없음. 옛 '업데이트 전' · '집중 중'은 인계 §9 같은 글로.
+    static func statusText(_ person: BumpSoccerDuelUserRow) -> String? {
+        if person.isGameBlocked { return DuelLobbyText.blockedStatus }
+        if !(person.capable ?? false) { return DuelLobbyText.updateRequired }
         if person.inMatch == true { return BumpSoccerDuelText.inMatch }
-        if person.focusMode == true { return BumpSoccerDuelText.focused }
+        if person.focusMode == true { return DuelLobbyText.focused }
         if person.isWorking == true { return BumpSoccerDuelText.working }
         return nil
     }
 
-    private func incomingRow(_ row: BumpSoccerDuelInviteRow) -> some View {
-        let blockReason = Self.inviteBlockReason(row, store: store)
-        return HStack(spacing: 8) {
-            CheckAvatarView(name: BumpSoccerDuelText.displayName(row.from?.displayName), userID: row.from?.id,
-                            avatarURL: row.from?.avatarUrl.flatMap(URL.init(string:)), size: 26, characterHint: row.from?.character)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(BumpSoccerDuelText.displayName(row.from?.displayName))
-                    .font(.system(size: 12.5, weight: .bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                if let blockReason {
-                    // 〔GGL §4-3〕 둘째 줄이 자물쇠 + 까닭(카드 높이 그대로 — 로비 칸 높이 예산) · 단추는 [거절]만.
-                    BumpSoccerDuelLockLine(reason: blockReason, fontSize: 10)
-                } else {
-                    Text(BumpSoccerDuelText.incomingHeading + " · " + BumpSoccerDuelText.stake(row.stake))
-                        .font(.system(size: 10))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                }
-            }
-            Spacer(minLength: 0)
-            if blockReason == nil {
-                if row.matchesThisApp {
-                    smallButton(BumpSoccerDuelText.accept, prominent: true, enabled: !store.isWorking && !store.updateRequired) {
-                        Task { await store.respond(matchID: row.matchId, accept: true) }
-                    }
-                } else {
-                    Text(BumpSoccerDuelText.outdated).font(.system(size: 10)).foregroundStyle(CheckTheme.pending)
-                }
-            }
-            smallButton(BumpSoccerDuelText.decline, prominent: false, enabled: !store.isWorking) {
-                Task { await store.respond(matchID: row.matchId, accept: false) }
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(BumpSoccerInk.me.opacity(0.14)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(BumpSoccerInk.me.opacity(0.45), lineWidth: 1))
+    /// 상태 글의 꼴 — 같이 못 하는 사람은 흐린 글, 근무 중은 초록 점 + 글(뜻 색), 나머지는 글 2. 글이 없으면 줄도 없다(옛 줄과 같다).
+    static func rowLine(_ person: BumpSoccerDuelUserRow) -> DuelLobbyRowLine? {
+        guard let text = statusText(person) else { return nil }
+        if person.isGameBlocked { return .muted(text) }
+        if text == BumpSoccerDuelText.working { return .working(text) }
+        return .plain(text)
     }
 
-    private func outgoingRow(_ out: BumpSoccerDuelInviteRow) -> some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: BumpSoccerDuelText.displayName(out.to?.displayName), userID: out.to?.id,
-                            avatarURL: out.to?.avatarUrl.flatMap(URL.init(string:)), size: 24, characterHint: out.to?.character)
-            Text(BumpSoccerDuelText.waitingFor(BumpSoccerDuelText.displayName(out.to?.displayName)))
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(CheckTheme.primaryText)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-            smallButton(BumpSoccerDuelText.cancel, prominent: false, enabled: !store.isWorking) {
-                Task { await store.cancelChallenge() }
-            }
-        }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.05)))
-    }
+    /// 〔GGL §6〕 이 게임을 못 하는 사람 줄은 흐리게(`DuelLobbyRow` 의 `dimmed` — 다른 게임 · 아이폰과 같은 0.55). 바쁜 줄은 흐리지 않는다.
+    static func isDimmed(_ person: BumpSoccerDuelUserRow) -> Bool { person.isGameBlocked }
 
-    private var recordLine: some View {
-        HStack {
-            Text(BumpSoccerDuelText.recordHeading)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            Spacer(minLength: 0)
-            if let me = store.lobby?.me, let wins = me.wins {
-                Text(BumpSoccerDuelText.record(wins: wins, losses: me.losses ?? 0, draws: me.draws ?? 0)
-                     + (store.ranking?.me?.rank.map { " · \($0)등" } ?? ""))
-                    .font(.system(size: 11.5, weight: .bold).monospacedDigit())
-                    .foregroundStyle(CheckTheme.primaryText)
-            }
+    var body: some View {
+        DuelLobbyRow(title: person.name, line: Self.rowLine(person), dimmed: Self.isDimmed(person),
+                     face: {
+                         DuelLobbyFace(name: person.name, userID: person.id, avatarURL: person.avatarUrl.flatMap(URL.init(string:)),
+                                       characterHint: person.character, isWorking: person.isWorking == true)
+                     }) {
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '신청' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            DuelLobbyButton(title: BumpSoccerDuelText.challenge, kind: .tint, isEnabled: canChallenge,
+                            accessibilityLabel: "\(person.name)님에게 \(BumpSoccerNoticeText.gameName) \(BumpSoccerDuelText.challenge)",
+                            action: onChallenge)
         }
-        .task { await store.loadRanking() }
-    }
-
-    private func smallButton(_ title: String, prominent: Bool, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundStyle(prominent ? Color.white : CheckTheme.primaryText)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(Capsule().fill(prominent ? BumpSoccerInk.me.opacity(enabled ? 0.9 : 0.35) : Color.white.opacity(0.10)))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-        .disabled(!enabled)
     }
 }
 
-/// 〔GGL〕 자물쇠 + 까닭 한 줄(로비 사람 칸 머리 아래 · 받은 신청 카드 둘째 줄). 색은 `CheckTheme` 만 — 어두운 · 밝은 모드가 색만 다르다.
-struct BumpSoccerDuelLockLine: View {
-    let reason: String
-    var fontSize: CGFloat = 11
+// MARK: - 대기창: 판돈 시트
 
-    var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "lock.fill").font(.system(size: fontSize - 1, weight: .bold))
-            Text(reason).font(.system(size: fontSize, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85)
-        }
-        .foregroundStyle(CheckTheme.secondaryText)
-        .accessibilityElement(children: .combine)
+/// 판돈 시트(인계 §5-1 축구) — **서버가 판돈을 둘 이상 줄 때만**(옛 로비 판돈 줄이 서던 조건 그대로 · 아니면 [신청]이 바로 보낸다).
+/// '<이름>님에게 신청' · '판돈을 고르세요' · 서버 판돈 그대로(0 이 오면 '판돈 없이') · 요약 '판돈 5 · 이기면 +5' · [취소] + ['5 걸고 신청하기'].
+/// 옛 판돈 줄에는 도움 글이 없었다 — 시트에도 없다. 고른 값은 지금처럼 `store.selectedStake` 에 남고(다음 시트가 그 값을 골라 둔 채 열린다)
+/// 신청은 확인 단추 한 곳에서만 나간다(`store.challenge` 가 그 값을 보낸다). 루비가 모자란지는 앞에서 막지 않는다(지금 그대로 — 서버가
+/// `insufficient` '루비가 모자라요'로 거절하면 알림으로 보인다).
+struct BumpSoccerStakeSheet: View {
+    let store: BumpSoccerDuelStore
+    let target: BumpSoccerDuelUserRow
+    var scrolls = true
+    let onClose: () -> Void
+
+    @State private var selection: Int?
+
+    /// [신청]이 시트를 여는가 — 서버 판돈이 둘 이상(옛 `BumpSoccerDuelStakeRow` 가 서던 조건 `store.stakes.count > 1`).
+    @MainActor
+    static func isNeeded(_ store: BumpSoccerDuelStore) -> Bool { store.stakes.count > 1 }
+
+    /// 시트가 열릴 때 골라 둘 판돈 — 지난번 고른 값(`store.selectedStake`)이 서버 목록에 있을 때만, 아니면 고르지 않은 채.
+    @MainActor
+    static func initialStake(_ store: BumpSoccerDuelStore) -> Int? {
+        store.stakes.contains(store.selectedStake) ? store.selectedStake : nil
     }
-}
 
-/// 판돈 고르기 줄(서버가 둘 이상 줄 때만 — 처음엔 [0] 하나라 안 보인다).
-struct BumpSoccerDuelStakeRow: View {
-    let options: [Int]
-    @Binding var selection: Int
+    private var chosen: Int? { selection ?? Self.initialStake(store) }
+
+    /// 시트가 떠 있는 사이 바뀐 그 사람 줄(대결 중이 됨 등) — 목록에서 사라졌으면 누른 때의 줄.
+    private var current: BumpSoccerDuelUserRow { store.visibleUsers.first { $0.id == target.id } ?? target }
 
     var body: some View {
-        HStack(spacing: 6) {
-            Text(BumpSoccerDuelText.stakeHeading).font(.system(size: 11, weight: .semibold)).foregroundStyle(CheckTheme.secondaryText)
-            ForEach(options, id: \.self) { option in
-                let picked = option == selection
-                Button { selection = option } label: {
-                    Text(BumpSoccerDuelText.stake(option))
-                        .font(.system(size: 11, weight: picked ? .bold : .medium))
-                        .foregroundStyle(picked ? Color.white : CheckTheme.secondaryText)
-                        .frame(maxWidth: .infinity).frame(height: 24)
-                        .background(Capsule().fill(picked ? BumpSoccerInk.me.opacity(0.85) : Color.white.opacity(0.07)))
-                }
-                .buttonStyle(.plain)
+        DuelStakeSheet(
+            title: DuelLobbyText.challengeTitle(target.name),
+            options: store.stakes.map { DuelStakeOption(stake: $0) },
+            selection: Binding(get: { chosen }, set: { selection = $0 }),
+            confirmTitle: { $0.map(BumpSoccerPanelText.challengeWithStake) ?? BumpSoccerDuelText.challenge },
+            isConfirmEnabled: BumpSoccerOpponentList.canChallenge(current, store: store),
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { stake in
+                store.selectedStake = stake
+                onClose()
+                Task { await store.challenge(userID: target.id) }
             }
-        }
+        )
     }
 }
 

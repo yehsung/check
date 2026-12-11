@@ -117,7 +117,7 @@ private func dwOpen(_ store: ChessStore) async throws -> NSWindow {
     let production = CheckChessWindowController.makeWindow()
     defer { production.close() }
     let window = DWProbeWindow(
-        contentRect: NSRect(origin: NSPoint(x: 120, y: 120), size: CheckChessWindowController.fixedContentSize),
+        contentRect: NSRect(origin: NSPoint(x: 120, y: 120), size: CheckChessWindowController.boardContentSize),
         styleMask: production.styleMask, backing: .buffered, defer: false)
     #expect(window.styleMask == [.titled, .closable, .miniaturizable], "체스 창의 스타일이 바뀌었다 — 프로브 창도 따라간다")
     window.isReleasedWhenClosed = false

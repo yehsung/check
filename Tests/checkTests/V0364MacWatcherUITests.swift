@@ -235,10 +235,10 @@ private var wuChessBodyTop: CGFloat {
     ChessWindowLayout.contentPadding + ChessWindowLayout.headerHeight + ChessWindowLayout.headerSpacing
 }
 
-/// 체스 로비 오른쪽 열(400) — "지금 대결 중" 이 여기 있다.
+/// 체스 대기창(0.4.7) 오른쪽 칸 = 상대(383) — "지금 대결 중" 이 여기 있다(상대 고르기 아래).
 private var wuChessLobbySide: CGRect {
-    CGRect(x: ChessWindowLayout.contentPadding + ChessWindowLayout.lobbyListWidth + ChessWindowLayout.columnSpacing,
-           y: wuChessBodyTop, width: ChessWindowLayout.lobbySideWidth, height: ChessWindowLayout.bodyHeight)
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 /// 체스 대국·관전 오른쪽 열(572).
@@ -275,7 +275,7 @@ func v0364ChessLobbyRowShowsWatchersWithoutGrowingTheRow() throws {
 
     // ★ 둘째 줄은 **한 픽셀도** 안 움직인다: 달라진 행의 세로 범위가 한 줄 높이 안쪽이다.
     let band = try #require(wuDiffBand(base, seven, rect: wuChessLobbySide), "아무 행도 안 달라졌다")
-    print("[체스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 36)")
+    print("[체스 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (관전 줄 높이 64 — 수는 둘째 줄 글에 든다)")
     #expect(band.bottom - band.top <= 40,
             "달라진 띠가 \(band.bottom - band.top)pt 다 — 첫 줄이 자라 아래 줄이 통째로 밀렸다")
 }

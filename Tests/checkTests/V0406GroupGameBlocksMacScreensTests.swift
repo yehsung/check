@@ -121,8 +121,10 @@ struct V0406GroupGameBlocksMacScreensTests {
             // 0.4.7 — 오목 줄은 공용 대기창 줄(`DuelLobbyRow(dimmed:)` — 흐림 0.55 는 그 줄이 쥔다) · 풀이 한 줄은 공용 글.
             ("GomokuPanel.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
                                    "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
+            // 0.4.7 대기창(인계 §6): '이 게임 못 함' 은 상태 글 자리 · 단추 글은 '도전' 그대로 꺼짐 · 줄 흐림 · 목록 아래 풀이 줄.
             ("ChessPanel.swift", ["if user.gameBlocked { return 4 }", "!isBusy && !user.gameBlocked",
-                                  "user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge"]),
+                                  "if user.gameBlocked { return .muted(DuelLobbyText.blockedStatus) }",
+                                  "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             // 0.4.7 — 뒤집기 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 풀이 한 줄은 공용 글(0.4.6 뒤집기 글 그대로).
             ("ReversiPanelLobby.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
                                          "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
@@ -130,7 +132,9 @@ struct V0406GroupGameBlocksMacScreensTests {
             // 0.4.7 — 길건너 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 상태 글은 `CrossyDuelText.status`(못 함이 맨 앞) · 풀이 한 줄은 공용 글.
             ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "CrossyDuelText.status(for: user)",
                                             "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
-            ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", ".opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 0.4.7 대기창(인계 §6): 알까기도 체스와 같은 자리 — 상태 글 자리 흐린 '이 게임 못 함' · 줄 흐림(`dimmed`) · 풀이 줄.
+            ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.isGameBlocked { return .muted(text) }",
+                                         "dimmed: user.isGameBlocked", "DuelLobbyText.blockedLegend"]),
             ("RummyPanelLobby.swift", ["$0.gameBlocked != true", "users.filter { $0.capable != false && $0.gameBlocked == true }",
                                        "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),
             ("MahjongPanelLobby.swift", ["private var blocked: Bool { user.gameBlocked == true }", "|| blocked }",

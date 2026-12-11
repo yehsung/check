@@ -95,15 +95,18 @@ enum ChessText {
     }
 
     static let lobbyTitle = "상대 고르기"
+    /// 대기창에서 빼 규칙 시트로 옮긴 안내 글(0.4.7 — 인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = ChessNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
     static let challenge = "도전"
-    static let needsUpdate = "앱 업데이트 필요"
+    /// 같은 상태는 같은 글(0.4.7 인계 §9 — 옛 '앱 업데이트 필요').
+    static let needsUpdate = DuelLobbyText.updateRequired
     static let inMatch = "대결 중"
     static let working = "근무 중"
+    static let notWorking = "—"
 
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
@@ -125,14 +128,13 @@ enum ChessText {
     static let viewInvite = "보기"
     static let viewInviteHelp = "체스 창에서 이 신청을 봐요"
     static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
+    /// 보낸 신청 줄 가운데 글(인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
     static let accept = "수락"
     static let decline = "거절"
     static let cancel = "취소"
 
-    static let recordTitle = "내 전적"
     static let liveTitle = "지금 대결 중"
-    static let noLive = "지금 진행 중인 대결이 없어요"
     static let watch = "관전"
     static let myMatch = "내 판"
     static let leaveWatch = "나가기"
@@ -172,15 +174,13 @@ enum ChessText {
     static let promotionTitle = "승격할 말을 고르세요"
 
     static let aiButton = "로봇과 두기"
-    static let aiButtonHelp = "기기와 한 판 둬요 (루비가 걸리지 않아요)"
-    static let aiPromptTitle = "어느 색으로 둘까요"
-    static let aiPlayWhite = "백(선공)"
-    static let aiPlayBlack = "흑(후공)"
     static let aiInfo = "로봇과 둔 판은 순위·루비에 들어가지 않아요"
     static let playAgain = "다시 두기"
     static let backToLobby = "로비로"
 
     static func stoneName(_ color: ChessColor) -> String { color == .white ? "백" : "흑" }
+    /// 연습 카드 고르기 칸 설명(옛 '백(선공)' · '흑(후공)'의 괄호 안 — 인계 §5-3 '백 선공 │ 흑 후공').
+    static func moveOrder(_ color: ChessColor) -> String { color == .white ? "선공" : "후공" }
 
     static func record(_ record: ChessRecord?) -> String {
         guard let record else { return "0승 0패 0무" }
@@ -196,6 +196,52 @@ enum ChessText {
     }
 
     static func points(_ value: Int) -> String { "승점 \(value >= 0 ? "+" : "")\(value)" }
+    /// 순위 줄 오른쪽 값('+5' · '-1') — 칸 머리 '승점 = 승 − 패' 가 뜻을 말한다.
+    static func pointsValue(_ value: Int) -> String { "\(value >= 0 ? "+" : "")\(value)" }
+
+    // MARK: 대기창(0.4.7)
+
+    /// 그림 띠 왼쪽 아래 '내 전적' 딱지('3승 4패 0무 · 9위'). 순위 응답의 `me` 가 로비 전적과 같을 때만 그 값으로 쓰고
+    /// 순위를 붙인다(머리 칩과 같은 한 출처 규칙 — 섞으면 자기모순 문장이 뜬다). 전적을 모르면 '0승 0패 0무'.
+    static func recordChip(record: ChessRecord?, mine: ChessMyRank?) -> String {
+        guard let mine else { return self.record(record) }
+        let line = self.record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
+        guard let rank = mine.rank else { return line }
+        return "\(line) · \(rank)위"
+    }
+
+    /// 순위 칸 머리 오른쪽 글 — '승점 = 승 − 패'(옛 전적 칩 도움말), 끊는 날이 있으면 앞에 'M월 d일부터'.
+    static func rankCaption(since: Date?) -> String {
+        guard let since else { return rankHelp }
+        return "\(rankSince(since)) · \(rankHelp)"
+    }
+
+    /// 신청 만료까지 남은 초(올림 — '48초' 에서 시작해 0초에서 끝난다).
+    static func secondsLeft(until expiresAt: Date, now: Date) -> Int {
+        Int(max(0, expiresAt.timeIntervalSince(now)).rounded(.up))
+    }
+
+    /// 받은 신청 줄 둘째 글 '5 · 이기면 +5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
+    static func incomingLine(stake: Int, secondsLeft: Int) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+    }
+
+    /// 보낸 신청 줄 둘째 글 '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …').
+    static func outgoingLine(stake: Int, secondsLeft: Int) -> String {
+        "\(DuelGroupText.stakeAmount(stake)) · \(outgoingWaiting) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+    }
+
+    /// 관전 줄 둘째 글 '5 · 12분째 · 관전 1'(관전자 0 이면 그 마디를 뺀다 — 모르는 수를 지어내지 않는다).
+    static func liveLine(stake: Int, elapsedSeconds: Int, watchers: Int) -> String {
+        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: elapsedSeconds)]
+        if watchers > 0 { parts.append("\(watch) \(watchers)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// 같은 그룹이라 막힌 거절 글인가(이름 붙은 '○○ 그룹 사람끼리는 …' · 이름 모를 때 글) — 창 아래 알림을 경고로 띄운다(인계 §6).
+    static func isGameBlockedNotice(_ text: String) -> Bool {
+        text == GameBlockText.blockedFallback || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+    }
 
     /// 시계 글자 — `mm:ss`, 10초 아래는 `s.d`(초가 소수 한 자리). 블리츠에서 마지막 10초는 1초 단위로는 안 읽힌다.
     static func clock(_ seconds: Double) -> String {
@@ -837,35 +883,130 @@ struct ChessPlayBoard: View {
 
 // MARK: - 창 루트
 
+/// 체스 창 화면 — **대기창**(0.4.7 한 모양: 820×600 · 머리 52 · 두 칸)과 **판**(대국 · 결과 · 관전 — 지금 화면 · 지금 크기
+/// 1240×700 그대로) 두 단계다. 단계는 화면이 정하고 창에 알린다(`.duelWindowStage` — 판이 서면 창이 판 크기로 바뀐다).
+///
+/// 대기창(인계 `HANDOFF-0407-lobby.md` §3 · §10): 왼쪽 칸 = 나(그림 띠 · 받은 신청 · 보낸 신청 · 연습 '로봇과 두기'),
+/// 오른쪽 칸 = 상대(기다리는 방 · 상대 고르기 · 지금 대결 중 · 체스 순위). 판돈 · 규칙 · 방 만들기는 머리 아래로 내려오는
+/// 시트 하나(§5-1 · §5-2), 안내 · 거절 글은 창 아래 알림 하나(§4 알림)다.
 struct ChessPanel: View {
     let store: ChessStore
     /// 내 얼굴을 읽는 문(앱 배선이 WorkTimerStore 에서 읽는다).
     var me: @MainActor () -> ChessPlayerFace = { ChessPlayerFace.fallback }
     /// 스냅샷 전용: 목록을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안을 못 그린다). 앱은 false.
+    /// 대기창에서는 칸 · 시트를 잘라 그리고, 창 단계를 창에 알리지 않으며(창이 없다), 렌더 그림에 신호등 세 점을 그린다.
     var clipsOverflowInsteadOfScroll: Bool = false
-    /// 스냅샷 전용: 판돈 창을 이 상대에게 띄운 채로 그린다. 앱은 언제나 nil.
+    /// 스냅샷 전용: 판돈 시트를 이 상대에게 띄운 채로 그린다. 앱은 언제나 nil.
     var previewStakeTarget: ChessUser? = nil
-    /// 스냅샷 전용: 판돈 창에서 이 판돈을 고른 상태로 그린다. 앱은 nil.
+    /// 스냅샷 전용: 판돈 시트에서 이 판돈을 고른 상태로 그린다. 앱은 nil.
     var previewStakeSelection: ChessStake? = nil
     /// 스냅샷 전용: [기권] 자리를 확인 상태로 그린다. 앱은 false.
     var previewConfirmResign: Bool = false
-    /// 스냅샷 전용: 로봇 색 고르기 창을 띄운 채로 그린다. 앱은 false.
-    var previewAIPrompt: Bool = false
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳(앱 배선이 `WorkTimerStore` 를 넘긴다). nil 이면 이니셜로 떨어진다.
     var safety: WorkTimerStore? = nil
 
     @State private var confirmResign = false
-    /// [도전]을 누른 상대 — 판돈 창이 이 값으로 열린다. nil 이면 닫혀 있다.
+    /// [도전]을 누른 상대 — 판돈 시트가 이 값으로 열린다. nil 이면 닫혀 있다.
     @State private var stakeTarget: ChessUser?
-    /// 머리글 [로봇과 두기] 를 눌렀다 — 색 고르기 창이 뜬다.
-    @State private var aiPromptVisible = false
+    /// 연습 카드에서 고른 색(`ChessColor.allCases` 차례 — 0 = 백 선공 · 1 = 흑 후공).
+    @State private var practiceColor = 0
+    /// 기다리는 방 '+ 방 만들기' 시트.
+    @State private var creatingRoom = false
 
     private var activeStakeTarget: ChessUser? { stakeTarget ?? previewStakeTarget }
 
+    /// 대기창 단계인가. 판(대국 · 결과 · 관전)이 아니면 대기창이다 — 판 상태가 비어 있으면 로비로 떨어진다(`content` 와 같은 규칙).
+    private var showsLobby: Bool {
+        switch store.phase {
+        case .playing, .result: store.match == nil
+        case .lobby: store.spectating == nil
+        }
+    }
+
     var body: some View {
+        Group {
+            if showsLobby { lobby } else { board }
+        }
+        // 창 단계 — 대기창 820×600 ↔ 판 1240×700(인계 §2). 렌더 시험(클립 갈래)은 창이 없으니 알리지 않는다.
+        .duelWindowStage(showsLobby ? .lobby : .board(ChessWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll)
+        // 툴팁 말풍선 레이어 — 창 루트 하나(두 단계 모두의 바깥 · 어느 칸 클립에도 안 잘린다).
+        .checkTooltipLayer()
+        // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
+        .appUserAvatarCharacters(from: safety)
+        .onChange(of: store.match?.id) { _, _ in
+            confirmResign = false
+            // 판이 시작되면 로비가 사라진다 — 열려 있던 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
+            stakeTarget = nil
+            creatingRoom = false
+        }
+        // 기권 확인은 **그 판 그 화면에서 연 것**만 산다. 화면이 바뀌거나 창이 내려갔다 다시 뜨면 접는다.
+        .onChange(of: store.phase) { _, _ in confirmResign = false }
+        .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
+    }
+
+    // MARK: 대기창
+
+    private var lobby: some View {
+        let clips = clipsOverflowInsteadOfScroll
+        return DuelLobbyFrame(
+            title: ChessText.title,
+            onRules: { store.isRulesVisible = true },
+            notice: lobbyNotice,
+            sheet: lobbySheet,
+            onDismissSheet: dismissLobbySheet,
+            scrolls: !clips,
+            drawsWindowDots: clips,
+            noticeStays: clips
+        ) {
+            ChessLobbyMine(store: store, practiceColor: $practiceColor)
+        } right: {
+            ChessLobbyOthers(store: store, loadsRooms: !clips,
+                             onChallenge: { stakeTarget = $0 }, onCreateRoom: { creatingRoom = true })
+        }
+    }
+
+    /// 창 아래 알림 하나 — 체스 안내 먼저(같은 그룹 막힘은 경고), 없으면 방 칸 안내(인계 §4 알림 · §6).
+    private var lobbyNotice: DuelLobbyNotice? {
+        if let text = store.notice {
+            return DuelLobbyNotice(text: text, kind: ChessText.isGameBlockedNotice(text) ? .warning : .info)
+        }
+        return DuelRoomsSection.notice()
+    }
+
+    /// 떠 있는 시트 하나 — 규칙 · 판돈 · 방 만들기(덮개는 한 번에 하나 · 규칙이 앞 — 옛 덮개 차례 그대로).
+    private var lobbySheet: AnyView? {
+        let scrolls = !clipsOverflowInsteadOfScroll
+        if store.isRulesVisible {
+            return AnyView(ChessRulesSheet(store: store, scrolls: scrolls, onClose: { store.isRulesVisible = false }))
+        }
+        if let target = activeStakeTarget {
+            return AnyView(ChessStakeSheet(store: store, target: target, initialSelection: previewStakeSelection,
+                                           scrolls: scrolls, onClose: { stakeTarget = nil }))
+        }
+        if creatingRoom, let rooms = DuelRoomsHub.store {
+            return AnyView(DuelCreateRoomSheet(store: rooms, game: .chess, scrolls: scrolls, onClose: { creatingRoom = false }))
+        }
+        return nil
+    }
+
+    /// 시트 뒤 덮개를 누르면 위의 시트 하나를 닫는다.
+    private func dismissLobbySheet() {
+        if store.isRulesVisible {
+            store.isRulesVisible = false
+        } else if stakeTarget != nil {
+            stakeTarget = nil
+        } else {
+            creatingRoom = false
+        }
+    }
+
+    // MARK: 판(대국 · 결과 · 관전)
+
+    /// 판 화면 — 0.4.7 대기창 범위 밖이라 지금 화면 · 지금 크기(1240×700) 그대로다.
+    private var board: some View {
         ZStack(alignment: .topLeading) {
             VStack(alignment: .leading, spacing: ChessWindowLayout.headerSpacing) {
-                ChessHeader(store: store, onAIMatch: { aiPromptVisible = true })
+                ChessHeader(store: store)
                     .frame(height: ChessWindowLayout.headerHeight)
                 content
                     .frame(width: ChessWindowLayout.innerSize.width, height: ChessWindowLayout.bodyHeight,
@@ -878,62 +1019,24 @@ struct ChessPanel: View {
                 ChessPromotionSheet(store: store, prompt: prompt, myColor: store.match?.myColor ?? .white)
             } else if store.isRulesVisible {
                 ChessRulesOverlay(store: store, onClose: { store.isRulesVisible = false })
-            } else if let target = activeStakeTarget {
-                ChessStakePrompt(store: store, target: target, initialSelection: previewStakeSelection,
-                                 onClose: { stakeTarget = nil })
-            } else if aiPromptVisible || previewAIPrompt {
-                ChessAIPrompt(store: store, onClose: { aiPromptVisible = false })
             }
         }
         .frame(width: ChessWindowLayout.contentSize.width, height: ChessWindowLayout.contentSize.height,
                alignment: .topLeading)
         .background(CheckTheme.background)
         .foregroundStyle(CheckTheme.primaryText)
-        // 툴팁 말풍선 레이어 — 창 루트 하나(새 창 루트에는 이 한 줄이 반드시 있어야 말풍선이 뜬다).
-        .checkTooltipLayer()
-        // 사람 아바타의 캐릭터 한 표. nil 이면 빈 표 = 모르는 사람은 착용값·그마저 없으면 이니셜.
-        .appUserAvatarCharacters(from: safety)
-        .onChange(of: store.match?.id) { _, _ in
-            confirmResign = false
-            // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 창을 들고 있으면 로비로 돌아올 때 되살아난다.
-            stakeTarget = nil
-            aiPromptVisible = false
-        }
-        // 기권 확인은 **그 판 그 화면에서 연 것**만 산다. 화면이 바뀌거나 창이 내려갔다 다시 뜨면 접는다.
-        .onChange(of: store.phase) { _, _ in confirmResign = false }
-        .onChange(of: store.isWindowVisible) { _, _ in confirmResign = false }
     }
 
     @ViewBuilder
     private var content: some View {
         switch store.phase {
         case .playing:
-            if let match = store.match { playing(match) } else { lobby }
+            if let match = store.match { playing(match) }
         case .result:
-            if let match = store.match { result(match) } else { lobby }
+            if let match = store.match { result(match) }
         case .lobby:
-            // 관전은 로비 자리에 선다 — `phase` 는 `.lobby` 그대로이고 `spectating` 하나가 화면을 가른다.
-            if let watch = store.spectating { spectate(watch) } else { lobby }
-        }
-    }
-
-    // MARK: 로비
-
-    /// 로비는 **세 열**이다: 상대 목록 420 · 순위 340 · 오른쪽 400.
-    private var lobby: some View {
-        HStack(alignment: .top, spacing: ChessWindowLayout.columnSpacing) {
-            DuelRoomsLobbyColumn(game: .chess) {
-                ChessOpponentList(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                                  onChallenge: { stakeTarget = $0 })
-            }
-                .frame(width: ChessWindowLayout.lobbyUsersWidth, height: ChessWindowLayout.bodyHeight, alignment: .top)
-                .clipped()
-            ChessRankColumn(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(width: ChessWindowLayout.lobbyRankWidth, height: ChessWindowLayout.bodyHeight, alignment: .top)
-                .clipped()
-            ChessLobbySide(store: store, me: me(), clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
-                .frame(width: ChessWindowLayout.lobbySideWidth, height: ChessWindowLayout.bodyHeight, alignment: .top)
-                .clipped()
+            // 관전은 판 단계다 — `phase` 는 `.lobby` 그대로이고 `spectating` 하나가 화면을 가른다.
+            if let watch = store.spectating { spectate(watch) }
         }
     }
 
@@ -1016,11 +1119,11 @@ struct ChessPanel: View {
     }
 }
 
-// MARK: - 머리글
+// MARK: - 판 머리글(대국 · 결과 · 관전)
 
+/// 판 화면 머리글 — 지금 그대로(아이콘 · 제목 · 부제 · 전적 칩 · 루비 · [규칙]). 대기창은 `DuelLobbyFrame` 머리(이름 + 책)를 쓴다.
 private struct ChessHeader: View {
     let store: ChessStore
-    var onAIMatch: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 12) {
@@ -1050,13 +1153,6 @@ private struct ChessHeader: View {
             .checkTooltip(ChessText.rankHelp)
             RubyBalanceChip(balance: store.rubyBalance, large: true)
                 .checkTooltip("내 루비")
-            // 로비에서만 선다 — 판 중에 새 판을 열 길을 두지 않는다. 관전 중에도 숨긴다(로봇 판이 서면
-            // 관전이 내려가는데, 보고 있던 판을 버튼 하나로 잃게 두지 않는다).
-            if store.phase == .lobby, store.spectating == nil {
-                ChessActionButton(title: ChessText.aiButton, icon: "cpu", style: .outline, height: 30,
-                                  isEnabled: store.canStartAIMatch, action: onAIMatch)
-                    .checkTooltip(ChessText.aiButtonHelp)
-            }
             ChessActionButton(title: ChessText.rulesButton, icon: "book.fill", style: .outline, height: 30) {
                 store.isRulesVisible = true
             }
@@ -1074,16 +1170,133 @@ private struct ChessHeader: View {
     }
 }
 
-// MARK: - 로비: 상대 목록
+// MARK: - 대기창: 왼쪽 칸(나)
 
-private struct ChessOpponentList: View {
+/// ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청 → ③ 보낸 신청 → ④ 연습(로봇과 두기). 받은 · 보낸 칸은 있을 때만 선다(§3).
+private struct ChessLobbyMine: View {
     let store: ChessStore
-    let clipsOverflowInsteadOfScroll: Bool
-    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 창은 **창 가운데**에 서야 해서 행이 직접 못 띄운다.
-    let onChallenge: (ChessUser) -> Void
+    @Binding var practiceColor: Int
 
-    static let rowHeight: CGFloat = 56
-    static let rowSpacing: CGFloat = 6
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .chess,
+                              record: ChessText.recordChip(record: store.record, mine: store.myRankConsistentWithRecord),
+                              trailing: .ruby(store.rubyBalance))
+            if let invite = store.visibleIncoming {
+                DuelLobbySectionHeader(title: ChessText.incomingTitle)
+                DuelLobbyCard { ChessIncomingRow(store: store, invite: invite) }
+            }
+            if let outgoing = store.outgoing {
+                DuelLobbySectionHeader(title: ChessText.outgoingTitle)
+                DuelLobbyCard { ChessOutgoingRow(store: store, invite: outgoing) }
+            }
+            DuelLobbySectionHeader(title: DuelLobbyText.practice)
+            // 따로 뜨던 색 고르기 창 대신 카드 안에서 고르고 [연습 시작](인계 §5-3). 시작 조건은 지금 그대로(`canStartAIMatch`).
+            DuelLobbyPracticeCard(
+                title: ChessText.aiButton,
+                line: ChessText.aiInfo,
+                levels: ChessColor.allCases.map { DuelLobbyChoice(title: ChessText.stoneName($0), detail: ChessText.moveOrder($0)) },
+                level: $practiceColor,
+                isStartEnabled: store.canStartAIMatch,
+                face: { DuelLobbySymbolFace(systemImage: "cpu") },
+                onStart: {
+                    let colors = ChessColor.allCases
+                    store.startAIMatch(humanColor: colors[min(max(0, practiceColor), colors.count - 1)])
+                }
+            )
+        }
+    }
+}
+
+/// ② 받은 신청 줄 — 얼굴 · 이름 · '💎5 · 이기면 +5 · 48초' · [거절] [수락]. 남은 초는 잎 뷰에서만 흐른다(창이 안 보이면 멈춘다).
+private struct ChessIncomingRow: View {
+    let store: ChessStore
+    let invite: ChessInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                line: .ruby(stake: invite.stake,
+                            text: ChessText.incomingLine(stake: invite.stake,
+                                                         secondsLeft: ChessText.secondsLeft(until: invite.expiresAt, now: context.date))),
+                face: { ChessLobbyFace(user: invite.peer) }
+            ) {
+                HStack(spacing: 6) {
+                    DuelLobbyButton(title: ChessText.decline, kind: .secondary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
+                    }
+                    DuelLobbyButton(title: ChessText.accept, kind: .primary, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// ③ 보낸 신청 줄 — 얼굴 · 이름 · '💎10 · 답을 기다려요 · 31초' · [취소].
+private struct ChessOutgoingRow: View {
+    let store: ChessStore
+    let invite: ChessInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { context in
+            DuelLobbyRow(
+                title: invite.peer.displayName,
+                line: .ruby(stake: invite.stake,
+                            text: ChessText.outgoingLine(stake: invite.stake,
+                                                         secondsLeft: ChessText.secondsLeft(until: invite.expiresAt, now: context.date))),
+                face: { ChessLobbyFace(user: invite.peer) }
+            ) {
+                DuelLobbyButton(title: ChessText.cancel, kind: .secondary, isEnabled: !store.isBusy) {
+                    Task { await store.cancelChallenge() }
+                }
+            }
+        }
+    }
+}
+
+/// 대기창 사람 얼굴 40(사진 → 캐릭터 → 머리글자).
+private struct ChessLobbyFace: View {
+    let user: ChessUser
+    var size: CGFloat = DuelLobbyLayout.faceSize
+    var showsWorking = false
+
+    var body: some View {
+        DuelLobbyFace(name: user.displayName, userID: user.id, avatarURL: user.avatarURL.flatMap(URL.init(string:)),
+                      characterHint: user.characterID, size: size, isWorking: showsWorking)
+    }
+}
+
+// MARK: - 대기창: 오른쪽 칸(상대)
+
+/// ⑤ 기다리는 방(문이 열렸을 때만) → ⑥ 상대 고르기 → ⑦ 지금 대결 중(판이 있을 때만) → ⑧ 체스 순위(늘).
+private struct ChessLobbyOthers: View {
+    let store: ChessStore
+    let loadsRooms: Bool
+    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
+    let onChallenge: (ChessUser) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        let roomsShown = DuelRoomsSection.isAvailable()
+        VStack(alignment: .leading, spacing: 0) {
+            DuelRoomsSection(game: .chess, onCreate: onCreateRoom, loadsRooms: loadsRooms, isFirst: true)
+            ChessOpponentSection(store: store, isFirst: !roomsShown, onChallenge: onChallenge)
+            if !store.liveMatches.isEmpty {
+                ChessLiveSection(store: store)
+            }
+            ChessRankSection(store: store)
+        }
+    }
+}
+
+/// ⑥ 상대 고르기 — 근무 중·가능한 사람 먼저, 같이 못 하는 사람은 맨 뒤 · 흐리게(§6). 빈 · 불러오는 중 · 실패 글은 지금 글.
+private struct ChessOpponentSection: View {
+    let store: ChessStore
+    let isFirst: Bool
+    let onChallenge: (ChessUser) -> Void
 
     /// 근무 중·가능한 사람 먼저(서버 순서는 그 안에서 유지). 차단해 걷어낸 사람은 곧바로 빠진다.
     private var sortedUsers: [ChessUser] {
@@ -1102,41 +1315,34 @@ private struct ChessOpponentList: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(ChessText.lobbyTitle).font(.headline)
-                Spacer()
-                Text(ChessText.lobbyCaption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            if store.visibleUsers.isEmpty {
-                Text(failedOrEmptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if store.lobbyLoadFailed {
-                    ChessActionButton(title: ChessText.reloadUsers, icon: "arrow.clockwise",
-                                      style: .outline, height: 30, fullWidth: true) {
-                        Task { await store.refreshLobby() }
-                    }
-                }
-            } else {
-                ChessScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: Self.rowSpacing) {
-                        ForEach(sortedUsers) { user in
-                            ChessOpponentRow(user: user, isBusy: store.isBusy,
-                                             onChallenge: { onChallenge(user) })
-                                .frame(height: Self.rowHeight)
+        let users = sortedUsers
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: ChessText.lobbyTitle,
+                                   trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if users.isEmpty {
+                    DuelLobbyEmptyRow(text: failedOrEmptyText)
+                    if store.lobbyLoadFailed {
+                        DuelLobbyButton(title: ChessText.reloadUsers, systemImage: "arrow.clockwise", kind: .secondary,
+                                        fillsWidth: true) {
+                            Task { await store.refreshLobby() }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
+                    }
+                } else {
+                    ForEach(Array(users.enumerated()), id: \.element.id) { index, user in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        ChessOpponentRow(user: user, isBusy: store.isBusy, onChallenge: { onChallenge(user) })
                     }
                 }
+            }
+            // 〔GGL v2〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(§6).
+            if users.contains(where: \.gameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
     }
 
     private var failedOrEmptyText: String {
@@ -1145,85 +1351,107 @@ private struct ChessOpponentList: View {
     }
 }
 
+/// 상대 줄 60 — 얼굴(+ 근무 점) · 이름 + 지역 꼬리표 · 상태 글 · [도전] 틴트(못 거는 줄은 같은 단추 꺼진 꼴).
 private struct ChessOpponentRow: View {
     let user: ChessUser
     let isBusy: Bool
     let onChallenge: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName, userID: user.id,
-                            avatarURL: user.avatarURL.flatMap(URL.init(string:)), size: 34,
-                            center: user.center, characterHint: user.characterID)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(statusLine)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            // 〔GGL〕 못 하는 사람은 버튼 글이 '이 게임 못 함'(안드로이드 판 14 체스 버튼 자리).
-            ChessActionButton(title: user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge, height: 28,
-                              isEnabled: canChallenge, action: onChallenge)
+        DuelLobbyRow(title: user.displayName, tag: user.center, line: statusLine, dimmed: user.gameBlocked,
+                     face: { ChessLobbyFace(user: user, showsWorking: user.isWorking) }) {
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '도전' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            DuelLobbyButton(title: ChessText.challenge, kind: .tint, isEnabled: canChallenge, action: onChallenge)
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 
     private var canChallenge: Bool { user.isCapable && !user.inMatch && !isBusy && !user.gameBlocked }
 
-    private var statusLine: String {
-        if !user.isCapable { return ChessText.needsUpdate }
-        if user.inMatch { return ChessText.inMatch }
-        return user.isWorking ? ChessText.working : "—"
+    private var statusLine: DuelLobbyRowLine {
+        if user.gameBlocked { return .muted(DuelLobbyText.blockedStatus) }
+        if !user.isCapable { return .plain(ChessText.needsUpdate) }
+        if user.inMatch { return .plain(ChessText.inMatch) }
+        return user.isWorking ? .working(ChessText.working) : .plain(ChessText.notWorking)
     }
 }
 
-// MARK: - 로비: 순위 열
-
-private struct ChessRankColumn: View {
+/// ⑦ 지금 대결 중 — 겹친 얼굴 · 'A vs B' · '💎5 · 12분째 · 관전 1' · [관전](내 판은 꺼진 [내 판]).
+private struct ChessLiveSection: View {
     let store: ChessStore
-    let clipsOverflowInsteadOfScroll: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ChessWindowLayout.rankHeaderSpacing) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(ChessText.rankTitle).font(.headline)
-                Spacer(minLength: 4)
-                if let since = store.ranking?.recordSince {
-                    Text(ChessText.rankSince(since))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: ChessText.liveTitle,
+                                   trailing: .caption(DuelLobbyText.count(matches: store.liveMatches.count)))
+            DuelLobbyCard {
+                ForEach(Array(store.liveMatches.enumerated()), id: \.element.id) { index, live in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    ChessLiveRow(
+                        live: live,
+                        isMine: store.isMine(live),
+                        // ★ 관전 입구의 잠금은 `watchUnavailable` **하나**로만 판정한다.
+                        //   `rankingUnavailable` 을 같이 보면 깃발 겸업 사고가 그대로 재현된다.
+                        canWatch: !store.watchUnavailable,
+                        isLive: store.isWindowVisible,
+                        onWatch: { store.startWatching(matchID: live.id) }
+                    )
                 }
-            }
-            .frame(height: ChessWindowLayout.rankHeaderHeight)
-            if let board = store.ranking, !board.entries.isEmpty {
-                ChessScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: ChessWindowLayout.rankRowSpacing) {
-                        ForEach(board.entries) { entry in
-                            ChessRankRow(entry: entry, isMe: entry.user.id == store.myUserID)
-                                .frame(height: ChessWindowLayout.rankRowHeight)
-                        }
-                    }
-                }
-                .frame(height: ChessWindowLayout.rankListHeight, alignment: .top)
-            } else {
-                Text(emptyText)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
+    }
+}
+
+/// 관전 줄 64. 흐른 시간은 잎 뷰에서만 흐른다. 줄 높이는 관전자 수와 무관하게 고정이다(수는 둘째 줄 글에 든다).
+private struct ChessLiveRow: View {
+    let live: ChessLiveMatch
+    let isMine: Bool
+    let canWatch: Bool
+    let isLive: Bool
+    let onWatch: () -> Void
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !isLive)) { context in
+            DuelLobbyWatchRow(
+                title: DuelLobbyText.versus(live.a.displayName, live.b.displayName),
+                line: .ruby(stake: live.stake.rawValue,
+                            text: ChessText.liveLine(stake: live.stake.rawValue,
+                                                     elapsedSeconds: Int(context.date.timeIntervalSince(live.startedAt)),
+                                                     watchers: live.watchers)),
+                isWatchEnabled: !isMine && canWatch,
+                watchTitle: isMine ? ChessText.myMatch : ChessText.watch,
+                faceA: { ChessLobbyFace(user: live.a, size: 32) },
+                faceB: { ChessLobbyFace(user: live.b, size: 32) },
+                onWatch: onWatch
+            )
+        }
+    }
+}
+
+/// ⑧ 체스 순위 — 순위 · 얼굴 · 이름(+ '나') · 'W승 L패 D무' · 승점 값. 빈 · 불러오는 중 · 실패 · 곧 열려요 글은 지금 글.
+private struct ChessRankSection: View {
+    let store: ChessStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: ChessText.rankTitle, trailing: .caption(ChessText.rankCaption(since: store.ranking?.recordSince)))
+            DuelLobbyCard {
+                if let board = store.ranking, !board.entries.isEmpty {
+                    ForEach(Array(board.entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        DuelLobbyRankRow(
+                            rank: entry.rank,
+                            name: entry.user.displayName,
+                            isMe: entry.user.id == store.myUserID,
+                            line: ChessText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws),
+                            value: ChessText.pointsValue(entry.points),
+                            face: { ChessLobbyFace(user: entry.user) }
+                        )
+                    }
+                } else {
+                    DuelLobbyEmptyRow(text: emptyText)
+                }
+            }
+        }
     }
 
     private var emptyText: String {
@@ -1234,269 +1462,64 @@ private struct ChessRankColumn: View {
     }
 }
 
-private struct ChessRankRow: View {
-    let entry: ChessRankEntry
-    let isMe: Bool
+// MARK: - 대기창: 시트
+
+/// 판돈 시트(인계 §5-1) — '<이름>님에게 신청' · '판돈을 고르세요' · [판돈 없이][💎3][💎5][💎10](서버 판돈 그대로) ·
+/// 요약 '판돈 5 · 이기면 +5' · [취소] + ['5 걸고 도전하기']. **고르기와 신청이 갈려 있다** — 칸은 고르기만 하고 신청은 확인 단추 한 곳에서만 나간다.
+private struct ChessStakeSheet: View {
+    let store: ChessStore
+    let target: ChessUser
+    let initialSelection: ChessStake?
+    var scrolls = true
+    let onClose: () -> Void
+
+    @State private var selection: Int?
+
+    private var chosen: Int? { selection ?? initialSelection?.rawValue }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("\(entry.rank)")
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 24, alignment: .trailing)
-                .foregroundStyle(entry.rank <= 3 ? CheckTheme.pending : CheckTheme.secondaryText)
-            CheckAvatarView(name: entry.user.displayName, userID: entry.user.id,
-                            avatarURL: entry.user.avatarURL.flatMap(URL.init(string:)), size: 22,
-                            center: entry.user.center, characterHint: entry.user.characterID)
-            Text(entry.user.displayName)
-                .font(.caption.weight(isMe ? .bold : .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(ChessText.points(entry.points))
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                Text(ChessText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
+        DuelStakeSheet(
+            title: ChessText.stakePromptTitle(name: target.displayName),
+            subtitle: ChessText.stakePromptCaption,
+            options: store.offeredStakes.map { DuelStakeOption(stake: $0.rawValue, isAffordable: affordable($0.rawValue)) },
+            selection: Binding(get: { chosen }, set: { selection = $0 }),
+            summary: ChessText.stakePromptChosen,
+            confirmTitle: { $0.map(ChessText.challengeWithStake) ?? ChessText.challenge },
+            isConfirmEnabled: !store.isBusy,
+            warning: chosen.flatMap { affordable($0) ? nil : ChessText.stakeShortfall },
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { stake in
+                guard let picked = ChessStake(rawValue: stake) else { return }
+                store.selectedStake = picked
+                onClose()
+                Task { await store.challenge(userID: target.id) }
             }
-            .frame(width: ChessWindowLayout.rankTrailingWidth, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isMe ? CheckTheme.accent.opacity(0.14) : Color.white.opacity(0.03))
         )
     }
+
+    /// 루비를 모르면 고를 수 있다(지금 규칙 그대로).
+    private func affordable(_ stake: Int) -> Bool {
+        guard let balance = store.rubyBalance else { return true }
+        return balance >= stake
+    }
 }
 
-// MARK: - 로비: 오른쪽 열
-
-private struct ChessLobbySide: View {
+/// 규칙 시트(인계 §5-2) — 머리 책 단추에서. 지금 규칙 덮개의 일곱 문단 + 대기창에서 뺀 부제('FIDE 규칙 · 백 선공 · …') · 안내 글.
+private struct ChessRulesSheet: View {
     let store: ChessStore
-    let me: ChessPlayerFace
-    let clipsOverflowInsteadOfScroll: Bool
+    var scrolls = true
+    let onClose: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ChessWindowLayout.lobbySideSpacing) {
-            ChessRecordCard(store: store, me: me)
-                .frame(height: ChessWindowLayout.lobbyRecordHeight)
-            liveBox
-                .frame(height: ChessWindowLayout.lobbyLiveHeight)
-            // ★ 예산을 **넘기면 잘린다**(부모 열이 `.clipped()` 다). VStack 은 부족한 높이를 위아래로 균등히
-            //   흘리므로 위로 넘친 만큼 아래로도 새고, 그 아래쪽이 안내 줄의 마지막 글자다.
-            ChessLobbyInvitesBox(store: store)
-                .frame(maxHeight: ChessWindowLayout.lobbyInvitesMaxHeight)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var liveBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(ChessText.liveTitle).font(.headline)
-            if store.liveMatches.isEmpty {
-                Text(ChessText.noLive)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ChessScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: 6) {
-                        ForEach(store.liveMatches) { live in
-                            ChessLiveRow(
-                                live: live,
-                                isMine: store.isMine(live),
-                                // ★ 관전 입구의 잠금은 `watchUnavailable` **하나**로만 판정한다.
-                                //   `rankingUnavailable` 을 같이 보면 깃발 겸업 사고가 그대로 재현된다.
-                                canWatch: !store.watchUnavailable,
-                                onWatch: { store.startWatching(matchID: live.id) }
-                            )
-                        }
-                    }
-                }
+        DuelRulesSheet(title: ChessText.rulesTitle, scrolls: scrolls, content: {
+            DuelRulesParagraph(text: ChessText.subtitle(initialMs: store.initialMs, incrementMs: store.incrementMs))
+            DuelRulesParagraph(text: ChessText.lobbyCaption)
+            ForEach(ChessRulesOverlayLines.all, id: \.title) { line in
+                DuelRulesHeading(text: line.title)
+                DuelRulesParagraph(text: line.detail)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-
-}
-
-/// 로비 오른쪽 열 맨 아래 — 받은 신청 1장 + 보낸 신청 줄 + 안내 줄.
-///
-/// **내부 타입이다**(private 아님). 세로 예산(`lobbyInvitesMaxHeight`)이 이 칸의 **실제** 자연 높이를 덮는지는
-/// 상수끼리의 산수로는 알 수 없다 — 테스트가 이 뷰를 예산 안에서 한 번, 자연 높이로 한 번 그려 잉크를 견준다.
-struct ChessLobbyInvitesBox: View {
-    let store: ChessStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ChessWindowLayout.lobbyInvitesSpacing) {
-            Text(ChessText.incomingTitle).font(.headline)
-                .frame(height: ChessWindowLayout.lobbyInvitesTitleHeight)
-            if let invite = store.visibleIncoming {
-                ChessInviteCard(store: store, invite: invite)
-            } else {
-                Text(ChessText.noIncoming)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            if let outgoing = store.outgoing {
-                ChessOutgoingLine(store: store, invite: outgoing)
-            }
-            if let notice = store.notice {
-                ChessNoticeLine(text: notice)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-}
-
-/// 내 전적 카드(로비 오른쪽 맨 위). 순위 응답과 **같은 출처**를 쓴다(머리글 캡슐과 같은 규칙).
-private struct ChessRecordCard: View {
-    let store: ChessStore
-    let me: ChessPlayerFace
-
-    var body: some View {
-        HStack(spacing: 10) {
-            CharacterPortrait(characterID: me.characterID)
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ChessText.recordTitle)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text(ChessText.record(store.record))
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-            }
-            Spacer(minLength: 4)
-            if let mine = store.myRankConsistentWithRecord {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(ChessText.points(mine.points))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                    if let rank = mine.rank {
-                        Text("\(rank)위")
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .monospacedDigit()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .chessCard(padding: 12)
-    }
-}
-
-private struct ChessLiveRow: View {
-    let live: ChessLiveMatch
-    let isMine: Bool
-    let canWatch: Bool
-    let onWatch: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: live.a.displayName, userID: live.a.id,
-                            avatarURL: live.a.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.a.characterID)
-            Text(live.a.displayName).font(.caption2).lineLimit(1)
-            Text("vs").font(.caption2).foregroundStyle(CheckTheme.secondaryText)
-            CheckAvatarView(name: live.b.displayName, userID: live.b.id,
-                            avatarURL: live.b.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.b.characterID)
-            Text(live.b.displayName).font(.caption2).lineLimit(1)
-            Spacer(minLength: 4)
-            // 관전자 수(v0.3.65) — [관전] 칩 **옆**, 내 판 캡션 옆에도 같이 선다(내 판을 몇 명이 보는지가 궁금한 자리다).
-            // ★ 높이는 칩과 **같은 18** 이어야 한다. 더 크면 첫째 줄이 얼굴 높이를 넘겨 카드가 자란다.
-            WatcherCountChip(count: live.watchers, height: ChessWindowLayout.liveWatchChipHeight)
-            if isMine {
-                Text(ChessText.myMatch)
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: ChessWindowLayout.liveWatchChipHeight)
-            } else {
-                Button(action: onWatch) {
-                    Text(ChessText.watch)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .padding(.horizontal, 8)
-                        .frame(height: ChessWindowLayout.liveWatchChipHeight)
-                        .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canWatch)
-                .opacity(canWatch ? 1 : 0.4)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-    }
-}
-
-private struct ChessInviteCard: View {
-    let store: ChessStore
-    let invite: ChessInvite
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                CheckAvatarView(name: invite.peer.displayName, userID: invite.peer.id,
-                                avatarURL: invite.peer.avatarURL.flatMap(URL.init(string:)), size: 28,
-                                center: invite.peer.center, characterHint: invite.peer.characterID)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("\(invite.peer.displayName)님의 신청")
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    Text(ChessText.stakeLine(invite.stake))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                }
-                Spacer(minLength: 4)
-                ChessCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible)
-            }
-            HStack(spacing: 8) {
-                ChessActionButton(title: ChessText.accept, height: 30, fullWidth: true,
-                                  isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: true) }
-                }
-                ChessActionButton(title: ChessText.decline, tint: CheckTheme.offWork, style: .outline,
-                                  height: 30, fullWidth: true, isEnabled: !store.isBusy) {
-                    Task { await store.respond(inviteID: invite.id, accept: false) }
-                }
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(CheckTheme.accent.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(CheckTheme.accent.opacity(0.4), lineWidth: 1))
-    }
-}
-
-private struct ChessOutgoingLine: View {
-    let store: ChessStore
-    let invite: ChessInvite
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(ChessText.outgoingTitle) · \(invite.peer.displayName)")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            ChessCountdownText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible)
-            Spacer(minLength: 4)
-            ChessActionButton(title: ChessText.cancel, tint: CheckTheme.offWork, style: .outline,
-                              height: 26, isEnabled: !store.isBusy) {
-                Task { await store.cancelChallenge() }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        }, onClose: onClose)
     }
 }
 
@@ -2225,156 +2248,6 @@ struct ChessPieceTile: View {
     }
 }
 
-/// 판돈 고르기 창. **고르기와 신청이 갈려 있다** — 판돈 버튼은 고르기만 하고 신청은 [도전하기] 한 곳에서만 나간다.
-private struct ChessStakePrompt: View {
-    let store: ChessStore
-    let target: ChessUser
-    let initialSelection: ChessStake?
-    let onClose: () -> Void
-
-    @State private var selection: ChessStake?
-
-    private var chosen: ChessStake? { selection ?? initialSelection }
-
-    var body: some View {
-        ChessOverlayScrim {
-            VStack(spacing: 12) {
-                Text(ChessText.stakePromptTitle(name: target.displayName)).font(.headline)
-                Text(chosen.map { ChessText.stakePromptChosen($0.rawValue) } ?? ChessText.stakePromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: 20)
-                HStack(spacing: 10) {
-                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
-                        ChessStakeButton(stake: stake, isSelected: chosen == stake,
-                                         isEnabled: affordable(stake)) {
-                            selection = (chosen == stake) ? nil : stake
-                        }
-                    }
-                }
-                if let chosen, !affordable(chosen) {
-                    Text(ChessText.stakeShortfall)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.danger)
-                }
-                if let chosen, affordable(chosen) {
-                    ChessActionButton(title: ChessText.challengeWithStake(chosen.rawValue), icon: "paperplane.fill",
-                                      height: 34, fullWidth: true, isEnabled: !store.isBusy) {
-                        store.selectedStake = chosen
-                        onClose()
-                        Task { await store.challenge(userID: target.id) }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                } else {
-                    ChessActionButton(title: ChessText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                      height: 34, fullWidth: true, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                }
-            }
-            .padding(20)
-            .frame(width: ChessWindowLayout.stakePromptWidth)
-            .chessCard(padding: 0)
-            // Esc 는 고른 뒤에도 언제나 닫는다(위 [취소]가 사라지는 갈래가 있으므로 창에 한 번 더 건다).
-            .overlay(
-                Button(action: onClose) { Color.clear.frame(width: 0, height: 0) }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut(.cancelAction)
-            )
-        }
-    }
-
-    private func affordable(_ stake: ChessStake) -> Bool {
-        guard let balance = store.rubyBalance else { return true }
-        return balance >= stake.rawValue
-    }
-}
-
-private struct ChessStakeButton: View {
-    let stake: ChessStake
-    let isSelected: Bool
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 2) {
-                if stake.isFree {
-                    // 판돈 없는 판(그룹 개편 DU-04) — 루비 그림 · '0' 대신 이름.
-                    Text(DuelGroupText.stakeFree)
-                        .font(.callout.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    RubyIcon(size: 18)
-                    Text("\(stake.rawValue)")
-                        .font(.callout.weight(.bold))
-                        .monospacedDigit()
-                }
-            }
-            .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 62)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? CheckTheme.accent : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : CheckTheme.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.35)
-    }
-}
-
-/// 로봇과 둘 색 고르기.
-private struct ChessAIPrompt: View {
-    let store: ChessStore
-    let onClose: () -> Void
-
-    var body: some View {
-        ChessOverlayScrim {
-            VStack(spacing: 12) {
-                Text(ChessText.aiPromptTitle).font(.headline)
-                Text(ChessText.aiInfo)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                HStack(spacing: 10) {
-                    ForEach(ChessColor.allCases, id: \.rawValue) { color in
-                        Button {
-                            onClose()
-                            store.startAIMatch(humanColor: color)
-                        } label: {
-                            VStack(spacing: 6) {
-                                ChessColorDot(color: color, size: 26)
-                                Text(color == .white ? ChessText.aiPlayWhite : ChessText.aiPlayBlack)
-                                    .font(.caption.weight(.bold))
-                            }
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 76)
-                            .background(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.white.opacity(0.05)))
-                            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(CheckTheme.border, lineWidth: 1))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                ChessActionButton(title: ChessText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                  height: 30, fullWidth: true, action: onClose)
-                    .keyboardShortcut(.cancelAction)
-            }
-            .padding(20)
-            .frame(width: ChessWindowLayout.stakePromptWidth)
-            .chessCard(padding: 0)
-        }
-    }
-}
-
 /// 규칙 보기의 줄들(v0.3.54 — 테스트가 판돈 줄의 수수료 문구를 값으로 되묻게 오버레이 밖으로 뺐다).
 enum ChessRulesOverlayLines {
     static let all: [(title: String, detail: String)] = [
@@ -2557,7 +2430,8 @@ struct ChessInviteBanner: View {
                 Button(action: onAccept) {
                     Text(ChessText.accept)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
+                        // 라벤더로 채운 단추 위 글은 짙은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                        .foregroundStyle(CheckTheme.onAccent)
                         .frame(maxWidth: .infinity)
                         .frame(height: 28)
                         .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
@@ -2611,23 +2485,12 @@ struct ChessInviteBanner: View {
     }
 }
 
-private struct ChessNoticeLine: View {
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "info.circle")
-            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.caption)
-        .foregroundStyle(CheckTheme.secondaryText)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// 캡슐 대신 둥근 사각 버튼(채움/외곽선). Menu·Picker 대신 쓰는 **유일한** 버튼 모양이다.
 struct ChessActionButton: View {
     enum Style { case filled, outline }
+
+    /// 채운 단추 위 글 색 — 강조색(라벤더)으로 채우면 짙은 잉크 `onAccent`, 그 밖의 뜻 색(위험 빨강 등)은 흰 글 그대로(0.4.7 인계 §7).
+    static func filledInk(on tint: Color) -> Color { tint == CheckTheme.accent ? CheckTheme.onAccent : Color.white }
 
     let title: String
     var icon: String? = nil
@@ -2649,7 +2512,7 @@ struct ChessActionButton: View {
                     .font(height >= 38 ? .callout.weight(.bold) : .caption.weight(.bold))
                     .lineLimit(1)
             }
-            .foregroundStyle(style == .filled ? Color.white : tint)
+            .foregroundStyle(style == .filled ? Self.filledInk(on: tint) : tint)
             .padding(.horizontal, 14)
             .frame(maxWidth: fullWidth ? .infinity : nil)
             .frame(height: height)

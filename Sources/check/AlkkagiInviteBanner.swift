@@ -28,8 +28,9 @@ enum AlkkagiText {
     static let rulesHelp = "\(gameName) 규칙을 봐요"
     static let close = "닫기"
     static let myRubyHelp = "내 루비"
-    /// 머리 [연습하기](로비에서만 — DF#14).
+    /// 대기창 연습 줄 제목(0.4.7 — 옛 머리 [연습하기] 단추 · DF#14).
     static let practiceButton = "연습하기"
+    /// 대기창 연습 줄 설명(옛 [연습하기] 도움말 그대로).
     static let practiceHelp = "루비·전적 없이 한 맥에서 둘이 번갈아 연습해요"
     static let practiceSubtitle = "연습 판 · 루비·전적에 남지 않아요"
     static let backToLobby = "로비로"
@@ -37,13 +38,15 @@ enum AlkkagiText {
     // MARK: 로비
 
     static let lobbyTitle = "상대 고르기"
+    /// 대기창에서 빼 규칙 시트로 옮긴 안내 글(0.4.7 — 인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = AlkkagiNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
     static let challenge = "도전"
-    static let needsUpdate = "앱 업데이트 필요"
+    /// 같은 상태는 같은 글(0.4.7 인계 §9 — 옛 '앱 업데이트 필요').
+    static let needsUpdate = DuelLobbyText.updateRequired
     static let inMatch = "대결 중"
     static let focusMode = "집중 모드"
     static let working = "근무 중"
@@ -62,23 +65,15 @@ enum AlkkagiText {
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     static let incomingTitle = "받은 신청"
-    static func incomingMore(_ count: Int) -> String { "외 \(count)건" }
-    static func incomingLine(name: String) -> String { "\(name)님의 신청" }
     static let outgoingTitle = "보낸 신청"
-    static let noIncoming = "받은 신청이 없어요"
+    /// 보낸 신청 줄 가운데 글(인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
+    static let outgoingWaiting = "답을 기다려요"
     static let accept = "수락"
     static let responding = "응답 중…"
     static let decline = "거절"
     static let cancel = "취소"
-    /// 보낸 신청 한 줄 "보낸 신청 · 이름 · N"(옛 신청 — 판돈 nil — 이면 이름까지).
-    static func outgoingLine(name: String, stake: Int?) -> String {
-        guard let stake else { return "\(outgoingTitle) · \(name)" }
-        return "\(outgoingTitle) · \(name) · \(stake <= 0 ? DuelGroupText.stakeFree : String(stake))"
-    }
 
-    static let recordTitle = "내 전적"
     static let liveTitle = "지금 대결 중"
-    static let noLive = "지금 진행 중인 대결이 없어요"
     static let watch = "관전"
     static let leaveWatch = "나가기"
 
@@ -96,6 +91,49 @@ enum AlkkagiText {
     static func record(wins: Int, losses: Int, draws: Int) -> String { "\(wins)승 \(losses)패 \(draws)무" }
     static func myRank(rank: Int, points: Int) -> String { "\(rank)위 · \(self.points(points))" }
     static func points(_ value: Int) -> String { "승점 \(value >= 0 ? "+" : "")\(value)" }
+    /// 순위 줄 오른쪽 값('+5' · '-1') — 칸 머리 '승점 = 승 − 패' 가 뜻을 말한다.
+    static func pointsValue(_ value: Int) -> String { "\(value >= 0 ? "+" : "")\(value)" }
+
+    // MARK: 대기창(0.4.7)
+
+    /// 그림 띠 왼쪽 아래 '내 전적' 딱지('4승 4패 0무 · 6위'). 순위 응답의 `me` 가 로비 전적과 같을 때만 그 값을 쓰고 순위를
+    /// 붙인다(머리 캡슐과 같은 한 출처 규칙 — 섞으면 자기모순 문장이 뜬다). 전적을 모르면 '0승 0패 0무'.
+    static func recordChip(record: AlkkagiRecord?, mine: AlkkagiMyRank?) -> String {
+        guard let mine else { return self.record(record) }
+        let line = self.record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
+        guard let rank = mine.rank else { return line }
+        return "\(line) · \(rank)위"
+    }
+
+    /// 신청 만료까지 남은 초(서버 보정 시계 기준 · 올림 — '48초' 에서 시작해 0초에서 끝난다).
+    static func secondsLeft(expiresAtMs: Double, serverNowMs: Double) -> Int {
+        Int(max(0, (expiresAtMs - serverNowMs) / 1_000).rounded(.up))
+    }
+
+    /// 받은 신청 줄 둘째 글 '3 · 이기면 +3 · 52초'(판돈 없으면 '판돈 없이 · 52초' · 옛 신청은 '— · 52초').
+    static func incomingRowLine(stake: Int?, secondsLeft: Int) -> String {
+        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+    }
+
+    /// 보낸 신청 줄 둘째 글 '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …' · 옛 신청은 판돈 마디를 뺀다).
+    static func outgoingRowLine(stake: Int?, secondsLeft: Int) -> String {
+        let parts = [stake.map(DuelGroupText.stakeAmount), outgoingWaiting, DuelLobbyText.remaining(seconds: secondsLeft)]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// 관전 줄 둘째 글 '5 · 3분째 · 관전 2' — 모르는 마디(옛 판 판돈 · 시작 시각 · 관전자 0)는 뺀다(지어내지 않는다).
+    static func liveLine(stake: Int?, elapsedSeconds: Int?, watchers: Int) -> String {
+        var parts: [String] = []
+        if let stake { parts.append(DuelGroupText.stakeAmount(stake)) }
+        if let elapsedSeconds { parts.append(DuelLobbyText.elapsed(seconds: elapsedSeconds)) }
+        if watchers > 0 { parts.append("\(watch) \(watchers)") }
+        return parts.isEmpty ? stakeUnknown : parts.joined(separator: " · ")
+    }
+
+    /// 같은 그룹이라 막힌 거절 글인가(알림을 경고로 — 인계 §6). 이름 붙인 글 · 이름 없는 글 둘 다.
+    static func isGameBlockedNotice(_ text: String) -> Bool {
+        text == GameBlockText.blockedFallback || text.hasSuffix("사람끼리는 할 수 없는 게임이에요")
+    }
 
     // MARK: 팝오버 배너 · 말풍선
 
@@ -321,7 +359,8 @@ private struct AlkkagiInviteBannerButton: View {
         Button(action: action) {
             Text(title)
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(primary ? Color.white : CheckTheme.accent)
+                // 라벤더로 채운 [수락] 위 글은 잉크(0.4.7 — 라벤더 위 흰 글은 안 읽힌다).
+                .foregroundStyle(primary ? CheckTheme.onAccent : CheckTheme.accent)
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
                 .background(

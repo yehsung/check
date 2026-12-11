@@ -4,7 +4,10 @@ import CheckCore
 
 // MARK: - 1:1 알까기 창 (SPEC v1.1 §5.1)
 //
-// 1240×700 고정 창 하나를 재사용한다(닫아도 파괴하지 않는다 · 닫으면 화면을 내리고 다시 열 때 새로 담는다 — 0.3.80 그대로).
+// 고정 창 하나를 재사용한다(닫아도 파괴하지 않는다 · 닫으면 화면을 내리고 다시 열 때 새로 담는다 — 0.3.80 그대로).
+// 0.4.7 부터 창은 두 단계다(`DuelWindowStage.swift` — 인계 §2): **대기창** 820×600(열두 1:1 창 같은 틀)과 **판**(대국 · 결과 ·
+// 관전 · 연습) 1240×700. 어느 단계인지는 화면(`AlkkagiOnlinePanel` 의 `.duelWindowStage`)이 정하고 창 틀은 `DuelWindowChrome` 이 바꾼다.
+// 온라인 스토어가 없는 창(시험 · 독립 연습)은 판 화면 하나라 늘 판 단계다.
 // 길건너 창(`CheckCrossyDuelWindow.swift`)에서 옮긴 것:
 //   · **첫 클릭을 받는다**(DF#83): contentView = `CrossyDuelHostingView`(`acceptsFirstMouse → true`). 메뉴바 앱이라 사람은 늘 다른
 //     앱에서 온다 — 비활성 창의 첫 클릭이 '창 앞으로'에 먹히면 판을 누른 손이 빈다.
@@ -22,7 +25,10 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
     /// 창 제목(SPEC §1 — "1:1 알까기"). CGWindowList 로 밖에서 창을 셀 때의 표식이다. 게임 이름 한 곳에서 온다.
     static let windowTitle = AlkkagiText.gameName
     static let frameAutosaveName = "check.alkkagi.window"
-    static let fixedContentSize = BoardGameLayout.contentSize
+    /// 대기창 단계 콘텐츠 크기(0.4.7 — 열두 1:1 창 같은 820×600). 창은 이 크기로 태어난다.
+    nonisolated static let lobbyContentSize = DuelLobbyLayout.contentSize
+    /// 판 단계(대국 · 결과 · 관전 · 연습) 콘텐츠 크기 — 지금 판 크기 그대로(`BoardGameLayout.contentSize` 1240×700).
+    nonisolated static let boardContentSize = BoardGameLayout.contentSize
 
     private var windowStorage: NSWindow?
     private var onlineStore: AlkkagiOnlineStore?
@@ -55,6 +61,7 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
     func show(me: AlkkagiPlayerProfile = AlkkagiPlayerProfile(name: "플레이어 1")) {
         lastMe = me
         let window: NSWindow
+        var created = false
         if let windowStorage {
             window = windowStorage
         } else {
@@ -64,11 +71,21 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
             // 반환값을 버리지 않는다 — 이름 충돌이면 false 이고 자리 저장이 조용히 죽는다.
             frameAutosaveActive = window.setFrameAutosaveName(Self.frameAutosaveName)
             windowStorage = window
+            created = true
         }
         if !isOpen || window.contentView == nil {
             window.contentView = makeContent(me: me)
         }
-        window.setContentSize(Self.fixedContentSize)
+        // 창 단계: 새 창은 대기창으로 두고(저장된 자리가 판 크기여도 그 **위 가운데 점**을 두고 820×600 으로) · 호스팅 뷰가 창
+        // 크기를 붙들지 않게(`makeContent`). 다시 열 때는 마지막 단계를 다시 입힌다 — 판이 서 있으면 화면이 곧바로 판 단계를 알린다.
+        // 온라인 스토어가 없는 창(시험 · 독립 연습)은 판 화면 하나라 판 단계로 둔다.
+        if onlineStore == nil {
+            DuelWindowChrome.apply(.board(Self.boardContentSize), to: window, animate: false, force: true)
+        } else if created {
+            DuelWindowChrome.prepare(window, hosting: window.contentView)
+        } else {
+            DuelWindowChrome.reapply(window)
+        }
         frameRateMonitor.update(for: window)
         if screenParametersObserver == nil {
             screenParametersObserver = NotificationCenter.default.addObserver(
@@ -91,7 +108,10 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
         if let onlineStore {
             var panel = AlkkagiOnlinePanel(store: onlineStore, safety: safety)
             panel.frameRateMonitor = frameRateMonitor
-            hosting = CrossyDuelHostingView(rootView: panel)
+            let host = CrossyDuelHostingView(rootView: panel)
+            // 창 크기는 단계가 정한다(`DuelWindowChrome`) — 호스팅 뷰가 화면 크기로 창을 붙들지 않게.
+            host.sizingOptions = []
+            hosting = host
         } else {
             var game = AlkkagiGameView(onReturn: { [weak self] in
                 self?.closeFromUser()
@@ -168,17 +188,18 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// 알까기 창을 만든다(대기창 크기로 태어난다 — 단계 바꾸기는 `DuelWindowChrome`).
     static func makeWindow() -> NSWindow {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: fixedContentSize),
+            contentRect: NSRect(origin: .zero, size: lobbyContentSize),
             styleMask: [.titled, .closable, .miniaturizable],
             backing: .buffered,
             defer: false
         )
         window.title = windowTitle
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
-        window.contentMinSize = fixedContentSize
-        window.contentMaxSize = fixedContentSize
+        window.contentMinSize = lobbyContentSize
+        window.contentMaxSize = lobbyContentSize
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
@@ -217,6 +238,7 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
         // ★ 자동저장 이름을 반드시 놓아준다(안 풀면 재생성된 창이 자리를 영영 저장하지 못한다).
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
         isOpen = false
@@ -240,6 +262,7 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
         old.contentView = nil
         old.setFrameAutosaveName("")
         frameAutosaveActive = false
+        DuelWindowChrome.forget(old)
         old.close()
         windowStorage = nil
     }

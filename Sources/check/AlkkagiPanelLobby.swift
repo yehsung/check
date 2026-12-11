@@ -1,24 +1,154 @@
 import SwiftUI
 import CheckCore
 
-// 1:1 알까기 — **로비**(상대 고르기 · 순위 · 내 전적 · 지금 대결 중 · 받은/보낸 신청)와 가운데 작은 창 둘(판돈 고르기 · 규칙).
-// 계약은 SPEC v1.1 §5.3 · §5.4. 틀과 치수는 뒤집기 로비(`ReversiPanelLobby.swift` 의 같은 자리 부품)를 옮기고 이름만 바꿨다
-// (세 열 420 | 340 | 400 — `ReversiWindowLayout` 로비 상수 그대로, 창은 같은 1240×700).
+// 1:1 알까기 — **대기창**(맥 0.4.7 한 모양 · 대표 결재 #d_OXH1glyynva3 "시안대로 맞추고, 게임 창은 어둡게, 맥 전체를 라벤더로")과
+// 대기창 시트 둘(판돈 · 규칙). 틀 · 부품은 공용 `DuelLobbyKit.swift` · `DuelLobbySheets.swift` · `DuelLobbyRooms.swift` 의 것이고,
+// 시안 `.claude/mac-lobby-audit-1211/mock/shots/m-alkkagi.png` · 인계 `HANDOFF-0407-lobby.md` §3 · §10 의 칸을 세운다:
+//   · 왼쪽 칸(나) = 그림 띠('4승 4패 0무 · 6위' · 내 루비) → 받은 신청(있을 때만 · 여러 건이면 한 카드에 줄로) → 보낸 신청(있을 때만)
+//     → 연습('연습하기' 줄 하나 › — 한 맥에서 둘이, 고를 것이 없다).
+//   · 오른쪽 칸(상대) = 기다리는 방(문이 열렸을 때만) → 상대 고르기 [도전] → 지금 대결 중(판이 있을 때만) → 알까기 순위(늘).
 // 신청에는 **근무 조건이 없다**(서버가 근무를 안 본다) — 근무 여부는 줄 글자로만 말하고 [도전] 을 잠그지 않는다.
-// Picker/Menu/TextField 를 쓰지 않는다(ImageRenderer 가 못 그린다) — 고르기는 Button + Shape. 정보는 글자로 말한다.
+// Picker/Menu/TextField 를 쓰지 않는다(ImageRenderer 가 못 그린다). 정보는 글자로 말한다.
 // 줄 순서는 스토어 한 곳(`visibleUsers` = 차단 거울 뺀 뒤 `sortedForLobby`)이 정한다 — 화면은 다시 줄 세우지 않는다.
+// 판 화면(대국 · 결과 · 관전)은 이 파일 밖이다(지금 그대로) — 관전 판 머리 [규칙] 덮개(`AlkkagiRulesPrompt`)만 여기 남는다.
 
-// MARK: - 로비: 상대 목록
+// MARK: - 대기창: 왼쪽 칸(나)
 
+/// ① 그림 띠(내 전적 · 내 루비) → ② 받은 신청 → ③ 보낸 신청 → ④ 연습하기. 받은 · 보낸 칸은 있을 때만 선다(§3).
+struct AlkkagiLobbyMine: View {
+    let store: AlkkagiOnlineStore
+    /// '연습하기' 줄 — 창 루트가 연습 판(한 맥 둘이)을 연다(지금 흐름 그대로).
+    let onPractice: () -> Void
+
+    var body: some View {
+        let invites = store.visibleIncomingInvites
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbyHeroBand(art: .alkkagi,
+                              record: AlkkagiRecordSource.bandLine(store),
+                              trailing: .ruby(store.rubyBalance))
+            if !invites.isEmpty {
+                // 여러 건이면 한 카드에 줄로 · 머리 오른쪽 'N건'(인계 §4 ②).
+                DuelLobbySectionHeader(title: AlkkagiText.incomingTitle,
+                                       trailing: invites.count > 1 ? .caption(DuelLobbyText.count(items: invites.count)) : .none)
+                DuelLobbyCard {
+                    ForEach(Array(invites.enumerated()), id: \.element.id) { index, invite in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        AlkkagiIncomingRow(store: store, invite: invite)
+                    }
+                }
+            }
+            if let outgoing = store.outgoing {
+                DuelLobbySectionHeader(title: AlkkagiText.outgoingTitle)
+                DuelLobbyCard { AlkkagiOutgoingRow(store: store, invite: outgoing) }
+            }
+            DuelLobbySectionHeader(title: DuelLobbyText.practice)
+            // 고를 것이 없는 연습(한 맥에서 둘이 번갈아) — 줄 하나 ›(인계 §5-3). 누르면 지금 연습 판이 열린다.
+            DuelLobbyCard {
+                DuelLobbyLinkRow(title: AlkkagiText.practiceButton, line: AlkkagiText.practiceHelp,
+                                 face: { AlkkagiPracticeFace() }, action: onPractice)
+            }
+        }
+    }
+}
+
+/// 연습 줄 얼굴 — 시안 m-alkkagi 의 아잉이(황금 아잉 얼굴 40). 사람이 아니라 사람 id 는 없다.
+private struct AlkkagiPracticeFace: View {
+    var body: some View {
+        DuelLobbyFace(name: AlkkagiText.practiceButton, userID: nil, characterHint: CharacterCatalog.goldAingID)
+            .accessibilityHidden(true)
+    }
+}
+
+/// ② 받은 신청 줄 — 얼굴 · 이름 · '3 · 이기면 +3 · 52초' · [거절] [수락]. 남은 초는 서버 보정 시계로 잎 뷰에서만 흐른다
+/// (창이 안 보이면 멈춘다). 받을 수 없는 동안(바쁨 · 문 닫힘 · 앱 업데이트)은 두 단추가 꺼진다(지금 조건 그대로).
+private struct AlkkagiIncomingRow: View {
+    let store: AlkkagiOnlineStore
+    let invite: AlkkagiInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            let left = AlkkagiText.secondsLeft(expiresAtMs: invite.expiresAtMs, serverNowMs: store.estimatedServerNowMs)
+            DuelLobbyRow(
+                title: invite.opponent.displayName,
+                line: .ruby(stake: invite.stake ?? 0, text: AlkkagiText.incomingRowLine(stake: invite.stake, secondsLeft: left)),
+                face: {
+                    DuelLobbyFace(name: invite.opponent.displayName, userID: invite.opponent.id,
+                                  avatarURL: invite.opponent.avatarURL.flatMap(URL.init(string:)),
+                                  characterHint: invite.opponent.characterID)
+                }
+            ) {
+                HStack(spacing: 6) {
+                    DuelLobbyButton(title: AlkkagiText.decline, kind: .secondary, isEnabled: canRespond) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
+                    }
+                    DuelLobbyButton(title: AlkkagiText.accept, kind: .primary, isEnabled: canRespond) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                }
+            }
+        }
+    }
+
+    private var canRespond: Bool { !store.isBusy && store.availability == .available }
+}
+
+/// ③ 보낸 신청 줄 — 얼굴 · 이름 · '10 · 답을 기다려요 · 31초' · [취소].
+private struct AlkkagiOutgoingRow: View {
+    let store: AlkkagiOnlineStore
+    let invite: AlkkagiInvite
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible)) { _ in
+            let left = AlkkagiText.secondsLeft(expiresAtMs: invite.expiresAtMs, serverNowMs: store.estimatedServerNowMs)
+            DuelLobbyRow(
+                title: invite.opponent.displayName,
+                line: .ruby(stake: invite.stake ?? 0, text: AlkkagiText.outgoingRowLine(stake: invite.stake, secondsLeft: left)),
+                face: {
+                    DuelLobbyFace(name: invite.opponent.displayName, userID: invite.opponent.id,
+                                  avatarURL: invite.opponent.avatarURL.flatMap(URL.init(string:)),
+                                  characterHint: invite.opponent.characterID)
+                }
+            ) {
+                DuelLobbyButton(title: AlkkagiText.cancel, kind: .secondary, isEnabled: !store.isBusy) {
+                    Task { await store.cancelChallenge() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 대기창: 오른쪽 칸(상대)
+
+/// ⑤ 기다리는 방(문이 열렸을 때만) → ⑥ 상대 고르기 → ⑦ 지금 대결 중(판이 있을 때만) → ⑧ 알까기 순위(늘).
+struct AlkkagiLobbyOthers: View {
+    let store: AlkkagiOnlineStore
+    let loadsRooms: Bool
+    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 시트는 창 머리 아래에 서야 해서 줄이 직접 못 띄운다.
+    let onChallenge: (AlkkagiLobbyUser) -> Void
+    let onCreateRoom: () -> Void
+
+    var body: some View {
+        let roomsShown = DuelRoomsSection.isAvailable()
+        VStack(alignment: .leading, spacing: 0) {
+            DuelRoomsSection(game: .alkkagi, onCreate: onCreateRoom, loadsRooms: loadsRooms, isFirst: true)
+            AlkkagiOpponentList(store: store, isFirst: !roomsShown, onChallenge: onChallenge)
+            if !store.liveMatches.isEmpty {
+                AlkkagiLiveSection(store: store)
+            }
+            AlkkagiRankSection(store: store)
+        }
+    }
+}
+
+/// ⑥ 상대 고르기 — 줄 순서는 스토어 한 곳(같이 못 하는 사람은 맨 뒤 · 흐리게 — §6). 빈 상태는 다섯 갈래(지금 글).
 struct AlkkagiOpponentList: View {
     let store: AlkkagiOnlineStore
-    let clipsOverflowInsteadOfScroll: Bool
-    /// [도전]을 누른 상대를 창 루트로 올린다 — 판돈 창은 **창 가운데**에 서야 해서 행이 직접 못 띄운다.
+    var isFirst = false
     let onChallenge: (AlkkagiLobbyUser) -> Void
 
     /// 빈 상태 다섯 갈래(DF#12) — 사람 줄 대신 서는 한 줄. nil 이면 줄을 그린다.
     /// `.serverMissing`(문 닫힘 포함)이면 사람 줄 대신 '곧 열려요'다 — 문이 닫힌 동안 모든 줄이 `capable` 거짓이라 줄마다
-    /// '앱 업데이트 필요'로 잘못 보이는 것을 막는다(VC-8).
+    /// '앱 업데이트가 필요해요'로 잘못 보이는 것을 막는다(VC-8).
     enum EmptyState: Equatable {
         case soon, update, failed, loading, none
 
@@ -47,43 +177,36 @@ struct AlkkagiOpponentList: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(AlkkagiText.lobbyTitle).font(.headline)
-                Spacer()
-                Text(AlkkagiText.lobbyCaption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            if let empty = Self.emptyState(store) {
-                VStack(spacing: 12) {
-                    Text(empty.text)
-                        .font(.callout)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .multilineTextAlignment(.center)
+        let empty = Self.emptyState(store)
+        let users = empty == nil ? store.visibleUsers : []
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: AlkkagiText.lobbyTitle,
+                                   trailing: users.isEmpty ? .none : .caption(DuelLobbyText.count(people: users.count)),
+                                   isFirst: isFirst)
+            DuelLobbyCard {
+                if let empty {
+                    DuelLobbyEmptyRow(text: empty.text, isLoading: empty == .loading)
                     if empty == .failed {
-                        ChessActionButton(title: AlkkagiText.reloadUsers, icon: "arrow.clockwise", style: .outline,
-                                          height: 30, isEnabled: !store.isBusy) {
+                        DuelLobbyButton(title: AlkkagiText.reloadUsers, systemImage: "arrow.clockwise", kind: .secondary,
+                                        fillsWidth: true, isEnabled: !store.isBusy) {
                             Task { await store.refreshLobby() }
                         }
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 14)
                     }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: ReversiWindowLayout.lobbyUserRowSpacing) {
-                        ForEach(store.visibleUsers) { user in
-                            AlkkagiOpponentRow(user: user, canChallenge: Self.canChallenge(user, store: store),
-                                               onChallenge: { onChallenge(user) })
-                                .frame(height: ReversiWindowLayout.lobbyUserRowHeight)
-                        }
+                } else {
+                    ForEach(Array(users.enumerated()), id: \.element.id) { index, user in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        AlkkagiOpponentRow(user: user, canChallenge: Self.canChallenge(user, store: store),
+                                           onChallenge: { onChallenge(user) })
                     }
                 }
             }
+            // 〔GGL v2〕 같이 못 하는 사람이 하나라도 있으면 목록 아래 풀이 한 줄(§6).
+            if users.contains(where: \.isGameBlocked) {
+                DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
     }
 
     /// [도전] 을 여는 규칙(순수 — §5.3): 상대가 받을 수 있고(`canBeChallenged`) · 내가 바쁘지 않고 · 이 기기가 대결할 수 있다.
@@ -95,83 +218,121 @@ struct AlkkagiOpponentList: View {
     }
 }
 
+/// 상대 줄 60 — 얼굴(+ 근무 점) · 이름 · 상태 글 · [도전] 틴트(못 거는 줄은 같은 단추 꺼진 꼴 — 글은 '도전' 그대로).
 struct AlkkagiOpponentRow: View {
     let user: AlkkagiLobbyUser
     let canChallenge: Bool
     let onChallenge: () -> Void
 
-    /// 상태 한 줄(순수 — §5.3): 앱 업데이트 필요(주황) > 대결 중 > 집중 모드 > 근무 중 > "—".
+    /// 상태 한 줄(순수 — §5.3): 이 게임 못 함 > 앱 업데이트가 필요해요 > 대결 중 > 집중 모드 > 근무 중 > "—".
     static func statusLine(_ user: AlkkagiLobbyUser) -> String {
-        if user.isGameBlocked { return GameBlockText.lobbyUserBlocked }   // 〔GGL〕 안드로이드 판 14 알까기 부제 자리
+        if user.isGameBlocked { return DuelLobbyText.blockedStatus }   // 〔GGL〕 안드로이드 판 14 알까기 부제 자리
         if !user.isCapable { return AlkkagiText.needsUpdate }
         if user.inMatch { return AlkkagiText.inMatch }
         if user.isFocused { return AlkkagiText.focusMode }
         return user.isWorking ? AlkkagiText.working : AlkkagiText.idle
     }
 
+    /// 상태 글의 꼴 — 같이 못 하는 사람은 흐린 글, 근무 중은 초록 점 + 글(뜻 색), 나머지는 글 2.
+    static func rowLine(_ user: AlkkagiLobbyUser) -> DuelLobbyRowLine {
+        let text = statusLine(user)
+        if user.isGameBlocked { return .muted(text) }
+        if user.isCapable && !user.inMatch && !user.isFocused && user.isWorking { return .working(text) }
+        return .plain(text)
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            CheckAvatarView(name: user.displayName, userID: user.id,
-                            avatarURL: user.avatarURL.flatMap(URL.init(string:)), size: 34,
-                            characterHint: user.characterID)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(user.displayName)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1)
-                Text(Self.statusLine(user))
-                    .font(.caption2)
-                    .foregroundStyle(user.isCapable ? CheckTheme.secondaryText : CheckTheme.pending)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            ChessActionButton(title: AlkkagiText.challenge, height: 28, isEnabled: canChallenge, action: onChallenge)
-                .accessibilityLabel("\(user.displayName)님에게 \(AlkkagiText.gameName) \(AlkkagiText.challenge)")
+        DuelLobbyRow(title: user.displayName, line: Self.rowLine(user), dimmed: user.isGameBlocked,
+                     face: {
+                         DuelLobbyFace(name: user.displayName, userID: user.id,
+                                       avatarURL: user.avatarURL.flatMap(URL.init(string:)),
+                                       characterHint: user.characterID, isWorking: user.isWorking)
+                     }) {
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '도전' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            DuelLobbyButton(title: AlkkagiText.challenge, kind: .tint, isEnabled: canChallenge,
+                            accessibilityLabel: "\(user.displayName)님에게 \(AlkkagiText.gameName) \(AlkkagiText.challenge)",
+                            action: onChallenge)
         }
-        .padding(.horizontal, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(0.04)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-        .opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)   // 〔GGL〕 흐리게 0.55
     }
 }
 
-// MARK: - 로비: 순위 열
-
-struct AlkkagiRankColumn: View {
+/// ⑦ 지금 대결 중 — 겹친 얼굴 · '흑 vs 백' · '5 · 3분째 · 관전 2' · [관전]. 내가 낀 판은 서버가 뺀다(§3.7).
+/// 관전 스위치가 꺼져 있으면 [관전] 이 꺼진다(지금은 숨김 — 같은 뜻: 누를 수 없다).
+private struct AlkkagiLiveSection: View {
     let store: AlkkagiOnlineStore
-    let clipsOverflowInsteadOfScroll: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.rankHeaderSpacing) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(AlkkagiText.rankTitle).font(.headline)
-                Spacer(minLength: 4)
-                Text(AlkkagiText.rankHelp)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            .frame(height: ReversiWindowLayout.rankHeaderHeight)
-            if Self.emptyText(store) == nil, let board = store.ranking {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: ReversiWindowLayout.rankRowSpacing) {
-                        ForEach(board.entries) { entry in
-                            AlkkagiRankRow(entry: entry, isMe: isMe(entry))
-                                .frame(height: ReversiWindowLayout.rankRowHeight)
-                        }
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: AlkkagiText.liveTitle,
+                                   trailing: .caption(DuelLobbyText.count(matches: store.liveMatches.count)))
+            DuelLobbyCard {
+                ForEach(Array(store.liveMatches.enumerated()), id: \.element.id) { index, live in
+                    if index > 0 { DuelLobbyRowDivider() }
+                    AlkkagiLiveRow(store: store, live: live)
                 }
-                .frame(height: ReversiWindowLayout.rankListHeight, alignment: .top)
-            } else {
-                Text(Self.emptyText(store) ?? AlkkagiText.rankEmpty)
-                    .font(.callout)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
+    }
+}
+
+/// 관전 줄 64. 흐른 시간(판이 열린 뒤 — 서버 보정 시계)은 잎 뷰에서만 흐른다. 시작 시각을 모르는 판은 그 마디를 뺀다.
+private struct AlkkagiLiveRow: View {
+    let store: AlkkagiOnlineStore
+    let live: AlkkagiLiveMatch
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !store.isWindowVisible || live.acceptedAt == nil)) { _ in
+            let elapsed = live.acceptedAt.map { Int(max(0, store.estimatedServerNowMs / 1_000 - $0.timeIntervalSince1970)) }
+            DuelLobbyWatchRow(
+                title: DuelLobbyText.versus(live.black.displayName, live.white.displayName),
+                line: .ruby(stake: live.stake ?? 0,
+                            text: AlkkagiText.liveLine(stake: live.stake, elapsedSeconds: elapsed, watchers: live.watchers)),
+                isWatchEnabled: store.spectatorFeaturesEnabled,
+                faceA: {
+                    DuelLobbyFace(name: live.black.displayName, userID: live.black.id,
+                                  avatarURL: live.black.avatarURL.flatMap(URL.init(string:)),
+                                  characterHint: live.black.characterID, size: 32)
+                },
+                faceB: {
+                    DuelLobbyFace(name: live.white.displayName, userID: live.white.id,
+                                  avatarURL: live.white.avatarURL.flatMap(URL.init(string:)),
+                                  characterHint: live.white.characterID, size: 32)
+                },
+                onWatch: { store.watch(matchID: live.id) }
+            )
+        }
+    }
+}
+
+/// ⑧ 알까기 순위 — 순위 · 얼굴 · 이름(+ '나') · 'W승 L패 D무' · 승점 값. 빈 · 불러오는 중 · 곧 열려요 글은 지금 글.
+struct AlkkagiRankSection: View {
+    let store: AlkkagiOnlineStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            DuelLobbySectionHeader(title: AlkkagiText.rankTitle, trailing: .caption(AlkkagiText.rankHelp))
+            DuelLobbyCard {
+                if Self.emptyText(store) == nil, let board = store.ranking {
+                    ForEach(Array(board.entries.enumerated()), id: \.element.id) { index, entry in
+                        if index > 0 { DuelLobbyRowDivider() }
+                        DuelLobbyRankRow(
+                            rank: entry.rank,
+                            name: entry.displayName,
+                            isMe: isMe(entry),
+                            line: AlkkagiText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws),
+                            value: AlkkagiText.pointsValue(entry.points),
+                            face: {
+                                DuelLobbyFace(name: entry.displayName, userID: entry.id,
+                                              avatarURL: entry.avatarURL.flatMap(URL.init(string:)),
+                                              characterHint: entry.characterID)
+                            }
+                        )
+                    }
+                } else {
+                    DuelLobbyEmptyRow(text: Self.emptyText(store) ?? AlkkagiText.rankEmpty)
+                }
+            }
+        }
     }
 
     private func isMe(_ entry: AlkkagiRankEntry) -> Bool {
@@ -188,45 +349,6 @@ struct AlkkagiRankColumn: View {
     }
 }
 
-struct AlkkagiRankRow: View {
-    let entry: AlkkagiRankEntry
-    let isMe: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("\(entry.rank)")
-                .font(.caption.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 24, alignment: .trailing)
-                .foregroundStyle(entry.rank <= 3 ? CheckTheme.pending : CheckTheme.secondaryText)
-            CheckAvatarView(name: entry.displayName, userID: entry.id,
-                            avatarURL: entry.avatarURL.flatMap(URL.init(string:)), size: 22,
-                            characterHint: entry.characterID)
-            Text(entry.displayName)
-                .font(.caption.weight(isMe ? .bold : .semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text(AlkkagiText.points(entry.points))
-                    .font(.caption.weight(.bold))
-                    .monospacedDigit()
-                Text(AlkkagiText.record(wins: entry.wins, losses: entry.losses, draws: entry.draws))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
-            }
-            .frame(width: ReversiWindowLayout.rankTrailingWidth, alignment: .trailing)
-        }
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isMe ? CheckTheme.accent.opacity(0.14) : Color.white.opacity(0.03))
-        )
-    }
-}
-
 // MARK: - 전적 글자 한 출처
 
 /// 전적 글자 — **한 출처**. 순위 응답의 `me` 가 로비 전적과 같을 때만 순위·승점을 함께 쓴다
@@ -239,7 +361,7 @@ enum AlkkagiRecordSource {
         return mine.matches(record) ? mine : nil
     }
 
-    /// 머리 캡슐 "N승 N패 N무 · N위 · 승점 +N".
+    /// 관전 판 머리 캡슐 "N승 N패 N무 · N위 · 승점 +N".
     @MainActor
     static func headerLine(_ store: AlkkagiOnlineStore) -> String {
         guard let mine = consistentRank(store) else { return AlkkagiText.record(store.record) }
@@ -247,308 +369,52 @@ enum AlkkagiRecordSource {
         guard let rank = mine.rank else { return "\(record) · \(AlkkagiText.points(mine.points))" }
         return "\(record) · \(AlkkagiText.myRank(rank: rank, points: mine.points))"
     }
-}
 
-// MARK: - 로비: 오른쪽 열
-
-struct AlkkagiLobbySide: View {
-    let store: AlkkagiOnlineStore
-    let clipsOverflowInsteadOfScroll: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.lobbySideSpacing) {
-            AlkkagiRecordCard(store: store)
-                .frame(height: ReversiWindowLayout.lobbyRecordHeight)
-            liveBox
-                .frame(height: ReversiWindowLayout.lobbyLiveHeight)
-            // ★ 예산을 **넘기면 잘린다**(부모 열이 `.clipped()` 다) — 예산은 조각의 합이다(뒤집기 상수).
-            AlkkagiInvitesBox(store: store)
-                .frame(maxHeight: ReversiWindowLayout.lobbyInvitesMaxHeight)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var liveBox: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(AlkkagiText.liveTitle).font(.headline)
-            if store.liveMatches.isEmpty {
-                Text(AlkkagiText.noLive)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ReversiScrollBox(clips: clipsOverflowInsteadOfScroll) {
-                    VStack(spacing: 6) {
-                        ForEach(store.liveMatches) { live in
-                            // 내가 낀 판은 서버가 뺀다(§3.7) — 줄마다 [관전] 이 선다. 관전 스위치가 꺼지면 [관전] 을 숨긴다.
-                            AlkkagiLiveRow(live: live, canWatch: store.spectatorFeaturesEnabled,
-                                           onWatch: { store.watch(matchID: live.id) })
-                        }
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .chessCard()
+    /// 대기창 그림 띠 '내 전적' 딱지 "N승 N패 N무 · N위"(같은 한 출처 — 승점은 순위 칸이 말한다).
+    @MainActor
+    static func bandLine(_ store: AlkkagiOnlineStore) -> String {
+        AlkkagiText.recordChip(record: store.record, mine: consistentRank(store))
     }
 }
 
-/// 내 전적 카드(로비 오른쪽 맨 위). 순위 응답과 **같은 출처**를 쓴다(머리글 캡슐과 같은 규칙).
-struct AlkkagiRecordCard: View {
-    let store: AlkkagiOnlineStore
+// MARK: - 대기창: 시트
 
-    var body: some View {
-        HStack(spacing: 10) {
-            CharacterPortrait(characterID: store.me?.characterID ?? ReversiPlayerFace.fallbackCharacterID)
-                .frame(width: 32, height: 32)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(AlkkagiText.recordTitle)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text(AlkkagiText.record(store.record))
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-            }
-            Spacer(minLength: 4)
-            if let mine = AlkkagiRecordSource.consistentRank(store) {
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(AlkkagiText.points(mine.points))
-                        .font(.caption.weight(.bold))
-                        .monospacedDigit()
-                    if let rank = mine.rank {
-                        Text("\(rank)위")
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .monospacedDigit()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .chessCard(padding: 12)
-    }
-}
-
-/// 지금 대결 중 한 줄 — 두 사람(흑 vs 백) · 판돈 · 관전자 수 칩 · [관전].
-struct AlkkagiLiveRow: View {
-    let live: AlkkagiLiveMatch
-    let canWatch: Bool
-    let onWatch: () -> Void
-
-    var body: some View {
-        HStack(spacing: 8) {
-            CheckAvatarView(name: live.black.displayName, userID: live.black.id,
-                            avatarURL: live.black.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.black.characterID)
-            Text(live.black.displayName).font(.caption2).lineLimit(1)
-            Text("vs").font(.caption2).foregroundStyle(CheckTheme.secondaryText)
-            CheckAvatarView(name: live.white.displayName, userID: live.white.id,
-                            avatarURL: live.white.avatarURL.flatMap(URL.init(string:)), size: 18,
-                            characterHint: live.white.characterID)
-            Text(live.white.displayName).font(.caption2).lineLimit(1)
-            Spacer(minLength: 4)
-            if let stake = live.stake {
-                HStack(spacing: 2) {
-                    if DuelGroupText.showsRuby(stake: stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                    Text(DuelGroupText.stakeAmount(stake)).font(.caption2.weight(.bold)).monospacedDigit()
-                }
-                .foregroundStyle(CheckTheme.secondaryText)
-            }
-            // 관전자 수 — 칩 높이는 [관전] 칩과 **같은 18**(더 크면 카드가 자란다). 0 이면 안 그린다.
-            WatcherCountChip(count: live.watchers, height: ReversiWindowLayout.liveWatchChipHeight)
-            if canWatch {
-                Button(action: onWatch) {
-                    Text(AlkkagiText.watch)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .padding(.horizontal, 8)
-                        .frame(height: ReversiWindowLayout.liveWatchChipHeight)
-                        .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 10)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
-    }
-}
-
-/// 로비 오른쪽 열 맨 아래 — 받은 신청 1장(+ 제목 옆 '외 N건') · 보낸 신청 줄 · 안내 줄.
-/// 받은 신청은 **`visibleIncoming`** 하나다(차단 거울을 거르고 지금 내 판과 같은 id 를 뺀 첫 신청 — 시계를 읽지 않는다).
-struct AlkkagiInvitesBox: View {
-    let store: AlkkagiOnlineStore
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: ReversiWindowLayout.lobbyInvitesSpacing) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(AlkkagiText.incomingTitle).font(.headline)
-                let more = store.visibleIncomingInvites.count - 1
-                if more > 0 {
-                    Text(AlkkagiText.incomingMore(more))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                }
-            }
-            .frame(height: ReversiWindowLayout.lobbyInvitesTitleHeight)
-            if let invite = store.visibleIncoming {
-                AlkkagiInviteCard(store: store, invite: invite)
-            } else {
-                Text(AlkkagiText.noIncoming)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            if let outgoing = store.outgoing {
-                AlkkagiOutgoingLine(store: store, outgoing: outgoing)
-            }
-            if let notice = store.notice {
-                ReversiNoticeLine(text: notice)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .chessCard()
-    }
-}
-
-/// 받은 신청 카드 — 아바타 28 · "{이름}님의 신청" · "N · 이기면 +N" · 남은 초 · [수락][거절].
-struct AlkkagiInviteCard: View {
-    let store: AlkkagiOnlineStore
-    let invite: AlkkagiInvite
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                CheckAvatarView(name: invite.opponent.displayName, userID: invite.opponent.id,
-                                avatarURL: invite.opponent.avatarURL.flatMap(URL.init(string:)), size: 28,
-                                characterHint: invite.opponent.characterID)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AlkkagiText.incomingLine(name: invite.opponent.displayName))
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: invite.stake) { RubyIcon(size: 11) }  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                        Text(AlkkagiText.stakeLine(invite.stake))
-                            .monospacedDigit()
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                }
-                Spacer(minLength: 4)
-                AlkkagiServerCountdown(store: store, expiresAtMs: invite.expiresAtMs)
-            }
-            HStack(spacing: 8) {
-                ChessActionButton(title: AlkkagiText.accept, height: 30, fullWidth: true, isEnabled: canRespond) {
-                    Task { await store.respond(inviteID: invite.id, accept: true) }
-                }
-                ChessActionButton(title: AlkkagiText.decline, tint: CheckTheme.offWork, style: .outline,
-                                  height: 30, fullWidth: true, isEnabled: canRespond) {
-                    Task { await store.respond(inviteID: invite.id, accept: false) }
-                }
-            }
-        }
-        .padding(10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(CheckTheme.accent.opacity(0.10)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-            .stroke(CheckTheme.accent.opacity(0.4), lineWidth: 1))
-    }
-
-    private var canRespond: Bool { !store.isBusy && store.availability == .available }
-}
-
-/// 보낸 신청 한 줄 — "보낸 신청 · 이름 · N" · 남은 초 · [취소].
-struct AlkkagiOutgoingLine: View {
-    let store: AlkkagiOnlineStore
-    let outgoing: AlkkagiInvite
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(AlkkagiText.outgoingLine(name: outgoing.opponent.displayName, stake: outgoing.stake))
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-            AlkkagiServerCountdown(store: store, expiresAtMs: outgoing.expiresAtMs)
-            Spacer(minLength: 4)
-            ChessActionButton(title: AlkkagiText.cancel, tint: CheckTheme.offWork, style: .outline,
-                              height: 26, isEnabled: !store.isBusy) {
-                Task { await store.cancelChallenge() }
-            }
-        }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-    }
-}
-
-/// 신청 남은 초 — **잎**(서버 보정 시계는 이 안에서만 읽는다 · 창이 안 보이면 멈춘다).
-struct AlkkagiServerCountdown: View {
-    let store: AlkkagiOnlineStore
-    let expiresAtMs: Double
-
-    var body: some View {
-        TetrisDuelCountdownText(
-            expiresAt: Date(timeIntervalSince1970: expiresAtMs / 1_000),
-            isLive: store.isWindowVisible,
-            now: { Date(timeIntervalSince1970: store.estimatedServerNowMs / 1_000) }
-        )
-    }
-}
-
-// MARK: - 판돈 고르기 창
-
-/// 판돈 고르기 창(= `ReversiStakePrompt` 340pt — §5.4). **고르기와 신청이 갈려 있다** — 판돈 버튼은 고르기만 하고 신청은
-/// [N 걸고 도전하기] 한 곳에서만 나간다. 고른 값은 `store.selectedStake` 에 기억한다(D16). 루비가 모자란 판돈은 흐리게(0.45)
-/// "루비가 모자라요" — 잔액을 모르면 막지 않는다(서버도 `insufficient` 로 막는다 — 앞단은 친절일 뿐이다).
-struct AlkkagiStakePrompt: View {
+/// 판돈 시트(인계 §5-1) — '<이름>님에게 신청' · '판돈을 고르세요' · [판돈 없이][💎3][💎5][💎10](서버 판돈 그대로) ·
+/// 요약 '판돈 5 · 이기면 +5' · [취소] + ['5 걸고 도전하기']. **고르기와 신청이 갈려 있다** — 칸은 고르기만 하고 신청은
+/// 확인 단추 한 곳에서만 나간다. **지난 값 미리 고름**: 고른 값은 `store.selectedStake` 에 기억하고 시트는 그 값을 골라 둔 채 열린다(D16).
+/// 루비가 모자란 판돈은 흐리고 '루비가 모자라요' — 잔액을 모르면 막지 않는다(서버도 `insufficient` 로 막는다 — 앞단은 친절일 뿐이다).
+struct AlkkagiStakeSheet: View {
     let store: AlkkagiOnlineStore
     let target: AlkkagiLobbyUser
+    var scrolls = true
     let onClose: () -> Void
 
-    @State private var selection: AlkkagiStake?
+    @State private var selection: Int?
 
-    private var chosen: AlkkagiStake { selection ?? store.selectedStake }
+    private var chosen: Int { selection ?? store.selectedStake.rawValue }
 
     var body: some View {
-        ZStack {
-            // 막 클릭 닫힘 — 바깥 바닥을 누르면 닫힌다.
-            CheckTheme.panelElevated.opacity(0.93)
-                .contentShape(Rectangle())
-                .onTapGesture { onClose() }
-            VStack(spacing: 12) {
-                Text(AlkkagiText.stakePromptTitle(name: target.displayName)).font(.headline)
-                Text(AlkkagiText.stakePromptCaption)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .frame(height: 20)
-                HStack(spacing: 10) {
-                    ForEach(store.offeredStakes, id: \.rawValue) { stake in  // 서버 stakes 그대로(0 = 판돈 없이, 그룹 개편 DU-04)
-                        stakeButton(stake)
-                    }
-                }
-                Text(Self.affordable(chosen, balance: store.rubyBalance)
-                     ? AlkkagiText.stakePromptChosen(chosen.rawValue) : AlkkagiText.stakeShortfall)
-                    .font(.caption2)
-                    .foregroundStyle(Self.affordable(chosen, balance: store.rubyBalance)
-                                     ? CheckTheme.secondaryText : CheckTheme.danger)
-                    .monospacedDigit()
-                HStack(spacing: 8) {
-                    ChessActionButton(title: AlkkagiText.cancel, tint: CheckTheme.offWork, style: .outline,
-                                      height: 34, fullWidth: true, action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                    ChessActionButton(title: AlkkagiText.challengeWithStake(chosen.rawValue), icon: "paperplane.fill",
-                                      height: 34, fullWidth: true,
-                                      isEnabled: !store.isBusy && Self.affordable(chosen, balance: store.rubyBalance)) {
-                        let stake = chosen
-                        store.selectedStake = stake
-                        onClose()
-                        Task { await store.challenge(opponentID: target.id, stake: stake) }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
+        DuelStakeSheet(
+            title: AlkkagiText.stakePromptTitle(name: target.displayName),
+            subtitle: AlkkagiText.stakePromptCaption,
+            options: store.offeredStakes.map {
+                DuelStakeOption(stake: $0.rawValue, isAffordable: Self.affordable($0, balance: store.rubyBalance))
+            },
+            selection: Binding(get: { chosen }, set: { selection = $0 }),
+            summary: AlkkagiText.stakePromptChosen,
+            confirmTitle: { $0.map(AlkkagiText.challengeWithStake) ?? AlkkagiText.challenge },
+            isConfirmEnabled: !store.isBusy,
+            warning: AlkkagiStake(rawValue: chosen).map { Self.affordable($0, balance: store.rubyBalance) } == false
+                ? AlkkagiText.stakeShortfall : nil,
+            scrolls: scrolls,
+            onCancel: onClose,
+            onConfirm: { raw in
+                guard let stake = AlkkagiStake(rawValue: raw) else { return }
+                store.selectedStake = stake
+                onClose()
+                Task { await store.challenge(opponentID: target.id, stake: stake) }
             }
-            .padding(20)
-            .frame(width: ReversiWindowLayout.stakePromptWidth)
-            .chessCard(padding: 0)
-        }
-        .frame(width: ReversiWindowLayout.contentSize.width, height: ReversiWindowLayout.contentSize.height)
+        )
     }
 
     /// 잔액 ≥ 판돈. 잔액을 모르면(nil) 막지 않는다.
@@ -556,53 +422,31 @@ struct AlkkagiStakePrompt: View {
         guard let balance else { return true }
         return balance >= stake.rawValue
     }
+}
 
-    private func stakeButton(_ stake: AlkkagiStake) -> some View {
-        let isSelected = chosen == stake
-        let enabled = Self.affordable(stake, balance: store.rubyBalance)
-        return Button {
-            selection = stake
-        } label: {
-            VStack(spacing: 2) {
-                if stake.isFree {
-                    // 판돈 없는 판(그룹 개편 DU-04) — '0 · 이기면 +0' 대신 이름.
-                    Text(DuelGroupText.stakeFree)
-                        .font(.callout.weight(.bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                } else {
-                    RubyIcon(size: 18)
-                    Text("\(stake.rawValue)")
-                        .font(.callout.weight(.bold))
-                        .monospacedDigit()
-                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                        .font(.caption2)
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : CheckTheme.secondaryText)
-                        .monospacedDigit()
-                }
+/// 규칙 시트(인계 §5-2) — 머리 책 단추에서. 대기창에서 뺀 부제('숨겨 놓기 30초 · …') · 안내 글 + 옛 규칙 덮개의 다섯 줄,
+/// 그리고 처음 한 번 따라 하기를 다시 여는 글 단추('처음 하는 알까기' — 알까기 코치는 이 단추에서 지금 그대로 연다).
+struct AlkkagiRulesSheet: View {
+    var scrolls = true
+    let onClose: () -> Void
+    let onCoach: () -> Void
+
+    var body: some View {
+        DuelRulesSheet(title: AlkkagiText.rulesTitle, scrolls: scrolls, content: {
+            DuelRulesParagraph(text: AlkkagiText.subtitle)
+            DuelRulesParagraph(text: AlkkagiText.lobbyCaption)
+            ForEach(Array(AlkkagiText.rulesLines.enumerated()), id: \.offset) { index, line in
+                DuelRulesParagraph(text: "\(index + 1). \(line)")
             }
-            .foregroundStyle(isSelected ? Color.white : CheckTheme.primaryText)
-            .frame(maxWidth: .infinity)
-            .frame(height: 72)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? CheckTheme.accent : Color.white.opacity(0.05))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(isSelected ? Color.clear : CheckTheme.border, lineWidth: 1)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(enabled ? 1 : 0.45)
-        .accessibilityLabel(stake.isFree ? DuelGroupText.stakeFree : "판돈 루비 \(stake.rawValue)")
+            DuelLobbyTextButton(title: AlkkagiFirstTimeCoach.title, action: onCoach)
+        }, onClose: onClose)
     }
 }
 
-// MARK: - 규칙 창
+// MARK: - 관전 판 규칙 덮개
 
-/// 규칙 보기(머리 [규칙] — §5.4). 다섯 줄은 `AlkkagiText.rulesLines`(시험이 번호로 집는다). 툴팁만으로 설명하지 않는다.
+/// 규칙 보기(관전 판 머리 [규칙] — §5.4 · 지금 그대로). 다섯 줄은 `AlkkagiText.rulesLines`(시험이 번호로 집는다).
+/// 대기창의 규칙은 머리 책 단추 → `AlkkagiRulesSheet` 다.
 struct AlkkagiRulesPrompt: View {
     let onClose: () -> Void
 

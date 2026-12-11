@@ -85,4 +85,18 @@ struct V1025DesignMeTests {
         #expect(!card.contains("tint: MeAILimitColumnColor.bar(window)"))
         #expect(card.contains("case .danger: return MobileTheme.danger\n        case .calm, .warn: return MobileTheme.accent"))
     }
+
+    @Test("B6 · 동작 바뀜: '내 그룹' 줄 없음 · 무대 그룹 이름(그룹 모드)을 누르면 내 그룹 시트 · 센터 딱지는 단추 밖 · 팀 모드는 글자")
+    func groupNameOpensMyGroups() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeTab.swift")
+        #expect(!tab.contains("MeMyGroupsRow"), "나 탭에 '내 그룹' 줄이 남았다(여는 길이 둘)")
+        #expect(tab.contains("MeStageCard(store: store) { showsMyGroups = true }"), "무대가 내 그룹 시트를 열 손잡이를 안 받는다")
+        #expect(tab.contains(".sheet(isPresented: $showsMyGroups)") && tab.contains("GroupMyGroupsSheet(groups: groups"))
+        let name = try GamesChessSpectateTests.block(of: "private func teamName(", in: tab)
+        #expect(name.contains("if groupMode {\n            Button(action: onOpenMyGroups)"), "그룹 이름이 단추가 아니다")
+        #expect(name.contains("} else {\n            text\n        }"), "팀 모드 줄이 눌린다")
+        #expect(!name.contains("CenterBadge"), "센터 딱지가 단추 안에 들었다")
+        let line = try GamesChessSpectateTests.block(of: "private var teamLine: some View", in: tab)
+        #expect(line.contains("let groupMode = groups.map { $0.isVisible } == true"), "단추가 서는 조건이 그룹 화면 문과 다르다")
+    }
 }

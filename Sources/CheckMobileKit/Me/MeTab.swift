@@ -63,7 +63,7 @@ struct MeTab: View {
 
 struct MeHomeView: View {
     let store: MeStore
-    /// 1.0.20 — '내 그룹' 줄이 여는 내 그룹 시트.
+    /// 1.0.20 — 내 그룹 시트. 〔B6〕 여는 곳은 무대 카드의 그룹 이름 줄 하나다('내 그룹' 줄은 없앴다).
     @State private var showsMyGroups = false
 
     var body: some View {
@@ -88,7 +88,7 @@ struct MeHomeView: View {
                         }
                     }
                     .padding(.horizontal, -MobileTheme.sideMargin)
-                    MeStageCard(store: store)
+                    MeStageCard(store: store) { showsMyGroups = true }
                         .id(MeAnchor.header)
                         .padding(.top, -MobileTheme.rowSpacing)
                     // v0.3.66 생일 선물 '다시 열기' 줄 — 축하 시트를 고르지 않고 닫았으면 **수령할 때까지** 무대 바로 아래에 선다
@@ -104,10 +104,7 @@ struct MeHomeView: View {
                     // v1.0.13 [미션] 줄 — 「이번 주 근무」 카드와 「도전 미션」 절(9줄 ≈ 672pt)이 여기서 루트를
                     // 두 화면 넘게 늘이고 있었다(사용자 지시 2026-10-23). 둘은 미션 화면으로 갔고 여기 남은 것은
                     // 줄 하나다. 자리는 그대로 루비 칩 바로 아래다 — "루비가 어디서 오는가"는 여전히 머리 옆에서 보인다.
-                    if let groups = store.context.links.groups, groups.isVisible {
-                        // 1.0.20 보완 4 — 미션 줄 바로 위 '내 그룹' 한 줄. 켜는 날까지 숨김.
-                        MeMyGroupsRow(groups: groups) { showsMyGroups = true }
-                    }
+                    // 〔B6 · 동작 바뀜〕 '내 그룹' 줄(1.0.20 보완 4)은 없앴다 — 무대 카드의 그룹 이름을 누르면 내 그룹 시트(안드로이드와 같다).
                     MeMissionsRow(store: store)
                         .id(MeAnchor.missions)
                     // 〔새 디자인 2단계 · 대표-07 ① #d_UZXsEuAZkARC〕 「지난주」 회고 · 근무 리듬 카드(`MeRecordsCard`)는 루트에서 잔디 상세(근무 축)
@@ -150,6 +147,8 @@ enum MeAnchor: String {
 /// → 상점 · 근무 글 C17 — 근무 중 · 끊김만) · [캐릭터 바꾸기][상점] 보조 44. 착용 캐릭터 이름 줄은 없앴다(못 읽었을 때만 대기색 한 줄 — 안드로이드 stage2b 와 같다).
 struct MeStageCard: View {
     let store: MeStore
+    /// 〔B6〕 그룹 모드에서 그룹 이름 줄을 누르면 — 내 그룹 시트를 연다(그룹 모드가 아니면 줄은 글자일 뿐이다).
+    let onOpenMyGroups: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -210,6 +209,8 @@ struct MeStageCard: View {
 
     /// 팀 이름 + 센터 배지(이름 뒤). 한 줄에 안 들어가면 배지를 아래 줄로(잘리지 않게).
     /// 1.0.20 그룹 모드: 고른 그룹 이름(+ "외 n") · 0개면 "그룹 없음"(명세 13).
+    /// 〔B6 · 동작 바뀜〕 그룹 모드면 이름(+ ›)이 단추다 — 누르면 내 그룹 시트(SCREENS §5 '그룹 이름 누르면 내 그룹 시트'). 팀 모드는 글자 그대로.
+    @ViewBuilder
     private var teamLine: some View {
         let groups = store.context.links.groups
         let groupMode = groups.map { $0.isVisible } == true
@@ -218,23 +219,48 @@ struct MeStageCard: View {
             : (store.teamName ?? MeText.noTeam)
         // 〔1.0.24 · 그룹 사진 B-17〕 그룹 모드면 고른 그룹(없으면 첫 그룹) 표지 18pt — 옆에 이름 글자가 보여 숨김(계약 §8-5-4).
         let badgeItem = groupMode ? (groups?.items.first { $0.id == groups?.selectedID } ?? groups?.items.first) : nil
-        let team = HStack(spacing: 6) {
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                teamName(label: label, badgeItem: badgeItem, groupMode: groupMode, wraps: false)
+                CenterBadge(store.centerServerValue)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                teamName(label: label, badgeItem: badgeItem, groupMode: groupMode, wraps: true)
+                CenterBadge(store.centerServerValue)
+            }
+        }
+    }
+
+    /// 그룹 표지 18 + 이름(`type15` 500 `label2`). 그룹 모드면 › 를 달고 단추가 된다 — 보이는 줄은 그대로, 누르는 칸만 위아래 12 씩 넓혀 44.
+    /// 센터 딱지는 단추 밖이다(누르면 내 그룹 — 센터와 무관하다).
+    @ViewBuilder
+    private func teamName(label: String, badgeItem: GroupChipItem?, groupMode: Bool, wraps: Bool) -> some View {
+        let text = HStack(spacing: 6) {
             if let badgeItem {
                 GroupBadgeIcon(name: badgeItem.name, url: badgeItem.photoURL, size: 18).accessibilityHidden(true)
             }
             Text(label)
-                .font(MobileTheme.type15)
+                .font(MobileTheme.type15.weight(.medium))
                 .foregroundStyle(MobileTheme.label2)
+                .lineLimit(wraps ? nil : 1)
+                .fixedSize(horizontal: false, vertical: wraps)
+            if groupMode {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(MobileTheme.label3)
+                    .accessibilityHidden(true)
+            }
         }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) {
-                team.lineLimit(1)
-                CenterBadge(store.centerServerValue)
+        if groupMode {
+            Button(action: onOpenMyGroups) {
+                text.padding(.vertical, 12).contentShape(Rectangle())
             }
-            VStack(alignment: .leading, spacing: 4) {
-                team.fixedSize(horizontal: false, vertical: true)
-                CenterBadge(store.centerServerValue)
-            }
+            .buttonStyle(PressedOpacityStyle())
+            .padding(.vertical, -12)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(Text(GroupsText.myGroupsTitle))
+        } else {
+            text
         }
     }
 
@@ -485,47 +511,5 @@ enum MeDemoHooks {
         return arguments[index + 1]
     }
     #endif
-}
-#endif
-
-#if os(iOS)
-/// 나 탭 '내 그룹' 한 줄(1.0.20 보완 4): 아이콘 · "내 그룹" · 오른쪽 "소마 15기 · 주말 스터디  2/5" ›.
-struct MeMyGroupsRow: View {
-    let groups: GroupsStore
-    let action: () -> Void
-
-    var body: some View {
-        InsetGroup {
-            Button(action: action) {
-                GroupRow(divider: .none, minHeight: 50) {
-                    // 라벤더 채움 + 잉크 기호(새 디자인 12-08 — 안드로이드 판 14 와 같은 짝. 타일은 C09 에서 없앤다).
-                    Image(systemName: "person.3.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(MobileTheme.onAccentFill)
-                        .frame(width: 30, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(MobileTheme.accentFill))
-                        .accessibilityHidden(true)
-                    Text(GroupsText.myGroupsTitle).font(.body).foregroundStyle(MobileTheme.label).lineLimit(1)
-                    Spacer(minLength: MobileTheme.space2)
-                    // 〔1.0.24 · 그룹 사진 B-18〕 그룹마다 18pt 표지를 겹쳐(−5pt) — 줄이 합쳐 읽혀 숨김.
-                    if !groups.items.isEmpty {
-                        HStack(spacing: -5) {
-                            ForEach(groups.items.prefix(groups.teamsMax)) { item in
-                                GroupBadgeIcon(name: item.name, url: item.photoURL, size: 18, outlined: true).accessibilityHidden(true)
-                            }
-                        }
-                        .accessibilityHidden(true)
-                    }
-                    Text(GroupsRules.meRowDetail(items: groups.items, max: groups.teamsMax))
-                        .font(.subheadline).foregroundStyle(MobileTheme.label2).lineLimit(1).truncationMode(.middle)
-                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(MeRowButtonStyle())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-        }
-    }
 }
 #endif

@@ -25,7 +25,7 @@ class GamesTakedownRulesTest {
         // 세 기기 정본 목록(키 · 이름)은 그대로 — 다시 열 때 그 줄이 그대로 돌아온다.
         assertEquals("아잉 윷놀이", GameBlockKeys.name(GameBlockKeys.yut))
         assertNull(GameBlockText.preJoinLine(listOf("yut", "tug")), "내린 게임만 막은 그룹은 줄이 없다")
-        assertEquals("체스 게임을 막아 둔 그룹이에요", GameBlockText.preJoinLine(listOf("yut", "chess", "tug")))
-        assertEquals("모든 게임을 막아 둔 그룹이에요", GameBlockText.preJoinLine(listOf("all")))
+        assertEquals("체스는 이 그룹 사람끼리 할 수 없어요", GameBlockText.preJoinLine(listOf("yut", "chess", "tug")), "〔GGL v2〕 내린 게임 이름은 빼고")
+        assertEquals("이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요", GameBlockText.preJoinLine(listOf("all")))
     }
 }

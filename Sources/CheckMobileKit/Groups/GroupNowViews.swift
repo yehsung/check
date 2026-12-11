@@ -56,8 +56,11 @@ struct GroupNowCard: View {
     var onInvite: () -> Void = {}
     var onRanking: () -> Void = {}
 
+    // 〔새 디자인 2단계 · SCREENS §2 그룹 카드〕 면 카드(안쪽 14 — 시안 a.css:136 `.grp`): 머리 44(표지 44 · 이름▾ `type16` 600 · 요약 `type13` `label2` · ›)
+    // → (10) 근무 줄(`type13` 500 — 근무 중만 민트) → (14) 3열 보조 단추 md 44(사이 8 · 안쪽 10). 안드로이드 stage2a 와 같은 값.
+    // 역할 칩 · › 는 동작(그룹 화면 입구)이라 이 커밋에서 남긴다(SCREENS §2 정리는 따로).
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             // 이름 줄만 팝업이다(단추 안에 메뉴를 넣지 않는다 — 누르는 자리가 겹친다). 나머지 머리는 그룹 화면으로.
             HStack(spacing: 12) {
                 Button(action: onOpen) { GroupBadgeIcon(name: card.name, url: card.photoURL).accessibilityHidden(true) }
@@ -72,7 +75,7 @@ struct GroupNowCard: View {
                         }
                     }
                     Button(action: onOpen) {
-                        Text(GroupsRules.cardSubtitle(card)).font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        Text(GroupsRules.cardSubtitle(card)).font(MobileTheme.type13).foregroundStyle(MobileTheme.label2).lineLimit(1)
                     }
                     .buttonStyle(.plain)
                 }
@@ -85,29 +88,41 @@ struct GroupNowCard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(GroupsText.groupScreen))
             }
+            .frame(minHeight: 44)
 
             HStack(spacing: 6) {
                 Circle().fill(card.workingNames.isEmpty ? MobileTheme.offWorkDot : MobileTheme.workingDot).frame(width: 8, height: 8)
-                Text(GroupsRules.workingLine(card)).font(.subheadline).foregroundStyle(MobileTheme.label).lineLimit(1)
+                Text(GroupsRules.workingLine(card)).font(MobileTheme.type13)
+                    .foregroundStyle(card.workingNames.isEmpty ? MobileTheme.label2 : MobileTheme.working).lineLimit(1)
             }
+            .padding(.top, 10)
 
-            HStack(spacing: 8) {
-                GroupCardButton(title: GroupsText.chatButton, systemImage: "bubble.left", count: card.chatUnread, action: onChat)
-                if card.canInvite && showsInvite {
-                    GroupCardButton(title: GroupsText.inviteButton, systemImage: "person.badge.plus", count: card.pendingRequests, action: onInvite)
-                }
-                GroupCardButton(title: GroupsText.rankingButton, systemImage: "trophy", count: 0, action: onRanking)
+            // 칸이 좁으면(작은 폰 — 칸 약 95) 기호를 빼고 글만 — '대화방' + 배지가 잘리지 않게(기호는 꾸밈 · 안드로이드 칸 110 기준과 같은 뜻).
+            ViewThatFits(in: .horizontal) {
+                buttons(showsIcons: true)
+                buttons(showsIcons: false)
             }
+            .padding(.top, 14)
         }
-        .cardSegmentRow(.single, padding: EdgeInsets(top: 14, leading: MobileTheme.cardPadding, bottom: 14, trailing: MobileTheme.cardPadding))
+        .cardSegmentRow(.single, padding: EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
+    }
+
+    private func buttons(showsIcons: Bool) -> some View {
+        HStack(spacing: 8) {
+            GroupCardButton(title: GroupsText.chatButton, systemImage: showsIcons ? "bubble.left" : nil, count: card.chatUnread, action: onChat)
+            if card.canInvite && showsInvite {
+                GroupCardButton(title: GroupsText.inviteButton, systemImage: showsIcons ? "person.badge.plus" : nil, count: card.pendingRequests, action: onInvite)
+            }
+            GroupCardButton(title: GroupsText.rankingButton, systemImage: showsIcons ? "trophy" : nil, count: 0, action: onRanking)
+        }
     }
 
     /// 그룹 이름 + ▾ — 누르면 내 그룹 팝업(메뉴처럼 아래로). 팝업이 비면(그룹 0개 · 시험 견본) 이름만.
     @ViewBuilder private var namePicker: some View {
         let label = HStack(spacing: 4) {
-            Text(card.name).font(.headline).foregroundStyle(MobileTheme.label).lineLimit(1)
+            Text(card.name).font(MobileTheme.type16Strong).foregroundStyle(MobileTheme.label).lineLimit(1)
             if !picker.isEmpty {
-                Image(systemName: "chevron.down").font(.caption.weight(.bold)).foregroundStyle(MobileTheme.label2)
+                Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold)).foregroundStyle(MobileTheme.label2)
             }
         }
         if picker.isEmpty {
@@ -134,28 +149,33 @@ struct GroupNowCard: View {
     }
 }
 
+/// 그룹 카드 보조 단추(새 디자인 C04 보조 md 44 — `surface` + 결 테 캡슐 · 글 `type15` `label` · 안쪽 10) + 개수 배지(C07 라벤더).
 private struct GroupCardButton: View {
     let title: String
-    let systemImage: String
+    /// nil = 기호 없이 글만(좁은 칸).
+    let systemImage: String?
     let count: Int
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
-                Image(systemName: systemImage).font(.footnote.weight(.semibold))
-                Text(title).font(.footnote.weight(.semibold))
+            HStack(spacing: 6) {
+                if let systemImage {
+                    Image(systemName: systemImage).font(.system(size: 15, weight: .medium))
+                }
+                Text(title).font(MobileTheme.type15).lineLimit(1)
                 if count > 0 {
-                    Text("\(count)").font(.caption2.weight(.bold).monospacedDigit()).foregroundStyle(MobileTheme.onBadge)
-                        .padding(.horizontal, 5).padding(.vertical, 1).background(Capsule().fill(MobileTheme.badge))
+                    Text("\(count)").font(MobileTheme.type11.monospacedDigit()).foregroundStyle(MobileTheme.onBadge)
+                        .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Capsule().fill(MobileTheme.badge))
                 }
             }
-            .foregroundStyle(MobileTheme.accent)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MobileTheme.accentTint))
+            .foregroundStyle(MobileTheme.label)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background { Capsule().fill(MobileTheme.surface).aingEdge(Capsule()) }
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressedOpacityStyle())
     }
 }
 
@@ -180,11 +200,14 @@ struct GroupBadgeIcon: View {
         }
     }
 
+    /// 〔새 디자인 C17 GroupCover〕 라벤더 틴트 + 안쪽 테 `accentLine` + 첫 글자 `accent` 굵게(변의 43%) · 44 이상은 모서리 14(채운 파랑 + 흰 글 버림).
     private var letterSquare: some View {
-        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
-            .fill(MobileTheme.accentFill)
+        let radius = size >= 44 ? MobileTheme.radiusSmall : size * 0.28
+        return RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(MobileTheme.accentTint)
+            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(MobileTheme.accentLine, lineWidth: MobileTheme.hairline))
             .frame(width: size, height: size)
-            .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(MobileTheme.onAccentFill))
+            .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.43, weight: .bold)).foregroundStyle(MobileTheme.accent))
             .overlay {
                 if outlined {
                     RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 1)

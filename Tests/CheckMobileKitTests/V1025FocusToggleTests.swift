@@ -234,10 +234,14 @@ private func ftExpectNoProfileWrites(_ h: MessagesHarness, sourceLocation: Sourc
             .joined(separator: "\n")
     }
 
-    @Test("지금 탭 오른쪽 위 [집중] · 실패 한 줄 · 설정 '안전' 절 맨 위 스위치 · 열고 떠날 때 훅 · 대화 · 목록 [끄기] 줄")
+    @Test("지금 탭 내 카드 첫 줄 [집중] · 실패 한 줄 · 설정 '안전' 절 맨 위 스위치 · 열고 떠날 때 훅 · 대화 · 목록 [끄기] 줄")
     func wiring() throws {
         let now = try Self.code("Sources/CheckMobileKit/Now/NowTab.swift")
-        #expect(now.contains("ToolbarItem(placement: .topBarTrailing)") && now.contains("NowFocusModeButton(messages: messages)"))
+        // 〔새 디자인 2단계〕 자리만 옮김: 머리 오른쪽(무대 캐릭터 머리 자리) → 무대 카드 첫 줄 근무 글 맞은편(안드로이드 stage2a 와 같은 자리).
+        let firstLine = try #require(now.range(of: "private var firstLine: some View {"))
+        let firstLineEnd = try #require(now.range(of: "private func content(now: Date)", range: firstLine.upperBound..<now.endIndex))
+        #expect(now[firstLine.upperBound..<firstLineEnd.lowerBound].contains("NowFocusModeButton(messages: messages)"))
+        #expect(!now.contains("ToolbarItem("), "옛 도구 막대 자리가 남았다(막대를 숨겨 보이지 않는다)")
         #expect(now.contains("messages.canToggleFocusMode, let failed = messages.focusModeNotice"))
 
         let views = try Self.code("Sources/CheckMobileKit/Messages/MessagesFocusToggleViews.swift")

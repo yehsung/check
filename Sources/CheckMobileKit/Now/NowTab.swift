@@ -3,14 +3,13 @@ import CheckCore
 import CheckMobileShared
 import SwiftUI
 
-/// 지금 탭 화면(SPEC-ios §3.2 · 재디자인 B 01·02): 큰 제목 + 부제(날짜 · 팀) · 내 상태 카드(착용 캐릭터 초상 · 큰 타이머 · 이번 주 막대) ·
-/// 오늘 할 일 · 지금 근무 중(우리 팀 경과 / 다른 팀 말 걸기). 스크롤하면 제목이 접히고 부제가 "5:10:00 · 이번 주 62%"로 바뀐다.
+/// 지금 탭 화면(SPEC-ios §3.2 · 새 디자인 2단계 SCREENS §2 · 시안 a-now): 맨 위 안내 → 머리 칸 62(날짜 한 줄 — 큰 제목 '지금' 없음, 대표 12-07) →
+/// 무대 카드(C18 — 착용 캐릭터가 카드 뒤에 서고 머리가 카드 위로 · 근무 글 · [집중] · 타이머 54 · 이번 주 줄 + 막대 · 근무 시작/종료) ·
+/// 그룹 카드 · 오늘 할 일 · 지금 근무 중(우리 팀 경과 / 다른 팀 말 걸기). 시스템 내비 막대는 숨긴다(C11 길 (가) — 제목은 뒤로 단추 글자로만).
 /// 경로는 `router.pathBinding(for: .now)`, 딥링크(`aingcheck://now` — 위젯 탭)는 `consumePendingRoute(for: .now)` 로 꺼낸다.
 struct NowTab: View {
     let store: NowStore
     @State private var isGoalSheetPresented = false
-    /// 큰 제목이 접혔는가(부제를 날짜 · 팀 → 시계 · 퍼센트로 바꾼다).
-    @State private var isTitleCollapsed = false
     /// 1.0.20 — 내 그룹 시트([+ 그룹] 칩 · '혼자서도 돼요' 코드 넣기 · `teams` 라우트).
     @State private var showsMyGroups = false
     /// 1.0.20 — 그룹 카드 [초대]로 연 초대 시트의 그룹.
@@ -31,19 +30,8 @@ struct NowTab: View {
         NavigationStack(path: router.pathBinding(for: .now)) {
             ScrollViewReader { proxy in
                 List {
-                    if #available(iOS 26, *) {
-                        // 부제는 내비 막대가 그린다(`NowNavigationSubtitle`).
-                    } else {
-                        // iOS 26 전에는 내비 부제가 없다 — 큰 제목 바로 아래 줄로 둔다(접힌 제목의 시계 부제는 없음).
-                        Section {
-                            Text(NowTab.expandedSubtitle(store: store))
-                                .font(.subheadline)
-                                .foregroundStyle(MobileTheme.label2)
-                                .listRowInsets(EdgeInsets(top: 0, leading: MobileTheme.titleMargin, bottom: 0, trailing: MobileTheme.titleMargin))
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                        }
-                    }
+                    // 〔새 디자인 2단계〕 맨 위 안내(운영 공지 · 새 버전 · 경고)는 날짜 머리 **위**에 선다 — 무대 캐릭터 머리가 카드 위 88 까지 올라와
+                    // (머리 칸 62 + 여백 30) 그 사이에 줄이 끼면 캐릭터가 줄을 가린다(안드로이드 stage2a 와 같은 차례).
                     // 〔1.0.22 · 대표 #d_IfKcSmb5GTMo〕 맨 위 그룹 칩 줄은 없다 — 그룹은 아래 그룹 카드의 이름(▾)을 눌러 고른다(맥과 같은 모양).
                     // 〔1.0.25 · F05〕 운영자 공지 한 장(제목 아래 · 업데이트 안내 위 — 안드로이드 판 10 과 같은 자리). 그룹 대상 공지는 내 그룹을 받은 뒤에만.
                     if let card = store.appNotice.visibleNotice(myGroupIDs: store.context.links.groups?.myGroupIDsForNotice) {
@@ -66,14 +54,7 @@ struct NowTab: View {
                                 .cardListPlainRow(top: 0, bottom: 0)
                         }
                     }
-                    // 〔1.0.25 · A03〕 오른쪽 위 [집중] 을 눌러 실패 · 거절했으면 그 이유 한 줄(다음 누름이 걷는다 — 안드로이드 제목 아래 InlineNotice).
-                    if let messages = store.context.links.messages, messages.canToggleFocusMode, let failed = messages.focusModeNotice {
-                        Section {
-                            InlineNotice(text: failed, kind: .error)
-                                .cardListPlainRow(top: 0, bottom: 0)
-                        }
-                    }
-                    NowStatusSection(store: store, onEditGoal: {
+                    NowStatusSection(store: store, header: NowTab.expandedSubtitle(store: store), onEditGoal: {
                         // group 모드: 목표는 고른 그룹의 것이다(PR-04 — 그룹 설정과 같은 시트). legacy 는 지금 팀 목표 시트.
                         if store.groupWording, let id = store.context.links.groups?.selectedID {
                             goalGroupID = id
@@ -145,21 +126,9 @@ struct NowTab: View {
                     store.context.links.groups?.needs(.groups)
                     await store.refreshNow()
                 }
-                .onScrollGeometryChange(for: Bool.self) { geometry in
-                    geometry.contentOffset.y + geometry.contentInsets.top > NowTab.collapseOffset
-                } action: { _, collapsed in
-                    isTitleCollapsed = collapsed
-                }
+                // 제목은 화면에 안 보이고(C11 길 (가) — 막대를 숨긴다) 하위 화면 뒤로 단추 글자 · 접근성 제목으로만 남는다.
                 .navigationTitle(NowText.title)
-                .modifier(NowNavigationSubtitle(store: store, isCollapsed: isTitleCollapsed))
-                // 〔1.0.25 · A03〕 오른쪽 위 [집중](안드로이드 판 10 WP-17 B안 — 제목 오른쪽 위). 끌 수 없는 서버면 단추가 없다.
-                .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        if let messages = store.context.links.messages {
-                            NowFocusModeButton(messages: messages)
-                        }
-                    }
-                }
+                .tabRootHeaderChrome()
                 .overlay(alignment: .bottom) { NowUndoToast(store: store) }
                 .animation(.snappy, value: store.undoTodoID)
                 .sheet(isPresented: $isGoalSheetPresented) {
@@ -229,12 +198,10 @@ struct NowTab: View {
     }
 
     static let workingSectionID = "now.working"
-    /// 이만큼 내려가면 큰 제목이 접힌 것으로 본다(큰 제목 줄 높이 약 52pt).
-    static let collapseOffset: CGFloat = 44
     /// 부제와 첫 카드 사이(시안 14pt) — grouped 목록의 첫 절 위 기본 틈을 줄인다.
     static let listTopMargin: CGFloat = 4
 
-    /// 펼친 큰 제목 부제 "9월 17일 목요일 · 아잉 데모팀".
+    /// 머리 칸 날짜 한 줄 "9월 17일 목요일 · 아잉 데모팀"(legacy 만 팀 이름).
     static func expandedSubtitle(store: NowStore) -> String {
         // 1.0.20 B안: 그룹 칩 줄이 그룹 이름을 말하므로 부제는 날짜만(숨김이면 지금처럼 날짜 · 팀).
         let showsGroups = store.context.links.groups?.isVisible ?? false
@@ -291,38 +258,6 @@ private enum NowGroupNext: Equatable {
     case myGroups
     case invite(String)
     case home(String)
-}
-
-/// 내비 부제(iOS 26+): 펼침 = 날짜 · 팀, 접힘 = 오늘 누적 시계 · 이번 주 퍼센트(접힌 동안만 1초마다 다시 센다).
-private struct NowNavigationSubtitle: ViewModifier {
-    let store: NowStore
-    let isCollapsed: Bool
-    @State private var tick = 0
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-                .navigationSubtitle(subtitle)
-                .task(id: isCollapsed) {
-                    guard isCollapsed else { return }
-                    while !Task.isCancelled {
-                        try? await Task.sleep(for: .seconds(1))
-                        tick &+= 1
-                    }
-                }
-        } else {
-            content
-        }
-    }
-
-    private var subtitle: String {
-        _ = tick
-        let now = store.context.clock.now()
-        if isCollapsed, let card = store.myCard(now: now) {
-            return NowText.collapsedSubtitle(clock: NowFormat.clock(card.todaySeconds), percent: card.percent)
-        }
-        return NowTab.expandedSubtitle(store: store)
-    }
 }
 
 // MARK: - 새 버전 안내
@@ -463,15 +398,40 @@ struct NowTeamRosterLink: View {
 
 // MARK: - 내 상태
 
+/// 머리 칸(새 디자인 C11 지금 탭 꼴): 칸 62 · 날짜 한 줄 `type15` 600 `label2`(왼쪽 20 · 위 12). 큰 제목 '지금'은 없다(대표 12-07 "쓸데없이 상단에
+/// 지금 이라는 단어는 왜 넣어 이상하니까 빼") — 탭 이름 '지금'은 아래 탭 막대가 말한다. 오른쪽은 무대 캐릭터 머리 자리라 글은 보이는 몸 왼쪽 8 앞에서
+/// 줄임표로 멈춘다(`NowHeaderLayout.textTrailing`). 화면 첫 머리로 읽는다. 놓이는 행이 좌우 `sideMargin` 을 이미 준다.
+struct NowDateHeader: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(MobileTheme.type15Strong)
+            .foregroundStyle(MobileTheme.label2)
+            .lineLimit(1)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.leading, MobileTheme.titleMargin - MobileTheme.sideMargin)
+            .padding(.trailing, NowHeaderLayout.textTrailing - MobileTheme.sideMargin)
+            .padding(.top, NowHeaderLayout.top)
+            .frame(maxWidth: .infinity, minHeight: NowHeaderLayout.height, alignment: .topLeading)
+    }
+}
+
 struct NowStatusSection: View {
     let store: NowStore
+    /// 머리 칸 날짜 한 줄(`NowTab.expandedSubtitle`).
+    let header: String
     let onEditGoal: () -> Void
     @State private var isConfirmingStop = false
 
     var body: some View {
         if store.hasNoTeam, !store.isPersonalInGroupMode {
-            // 무소속(legacy): 맨 위 버튼은 꺼진 채 이유를 말한다(0.3.51) — 아래 합류 카드가 그 이유를 푸는 자리다.
+            // 무소속(legacy): 무대 없이 머리 칸만 — 맨 위 버튼은 꺼진 채 이유를 말한다(0.3.51). 아래 합류 카드가 그 이유를 푸는 자리다.
             // group 모드 개인은 여기로 오지 않는다 — 혼자 근무하고, 그룹 들기는 위 '혼자서도 돼요' 카드가 맡는다.
+            Section {
+                NowDateHeader(text: header)
+                    .nowStageRow()
+            }
             if store.showsDisabledWorkControlForNoTeam {
                 Section {
                     NowWorkControlRow(store: store, onStop: {})
@@ -483,16 +443,33 @@ struct NowStatusSection: View {
         } else {
             let showsControl = store.showsWorkControl
             Section {
-                // 오늘 누적은 1초마다 폰이 센다(서버 세션 시작 시각 기준). 시각은 스토어 시계에서만 읽는다(데모는 멈춘 시계).
-                TimelineView(.periodic(from: .now, by: 1)) { _ in
-                    content(now: store.context.clock.now())
+                // 머리 칸과 무대 카드를 **한 행**에 — 캐릭터 머리가 카드 위 88 까지 올라와 머리 칸에 걸친다(행을 나누면 셀 경계에서 잘리거나 겹침 차례가 흔들린다).
+                VStack(alignment: .leading, spacing: 0) {
+                    NowDateHeader(text: header)
+                    CharacterStageCard(.now) {
+                        // 착용 캐릭터(표정 = 근무 · 끊김 · 쉼). 1초 TimelineView **밖** — 그림을 1초마다 다시 만들지 않는다.
+                        let characterID = store.displayedCharacterID
+                        let mood = store.displayedMood
+                        CharacterPortrait(id: characterID, mood: mood, size: StagePlacement.now.artSize, framed: false)
+                    } content: {
+                        firstLine
+                        // 〔1.0.25 · A03〕 [집중] 을 눌러 실패 · 거절했으면 그 이유 한 줄(다음 누름이 걷는다 — 안드로이드 카드 첫 줄 아래 InlineNotice).
+                        if let messages = store.context.links.messages, messages.canToggleFocusMode, let failed = messages.focusModeNotice {
+                            InlineNotice(text: failed, kind: .error)
+                                .padding(.top, 4)
+                        }
+                        // 오늘 누적은 1초마다 폰이 센다(서버 세션 시작 시각 기준). 시각은 스토어 시계에서만 읽는다(데모는 멈춘 시계).
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            content(now: store.context.clock.now())
+                        }
+                        // 근무 시작·종료(0.3.51). 1초 TimelineView **밖** — 버튼이 1초마다 다시 만들어지지 않게.
+                        if showsControl {
+                            NowWorkControlRow(store: store, onStop: { isConfirmingStop = true })
+                                .padding(.top, 18)
+                        }
+                    }
                 }
-                .cardSegmentRow(showsControl ? .first : .single, padding: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16))
-                // 근무 시작·종료(0.3.51). 1초 TimelineView **밖**의 별도 행이다 — 버튼이 1초마다 다시 만들어지지 않게.
-                if showsControl {
-                    NowWorkControlRow(store: store, onStop: { isConfirmingStop = true })
-                        .cardSegmentRow(.last, padding: EdgeInsets(top: 12, leading: 16, bottom: 14, trailing: 16))
-                }
+                .nowStageRow()
             }
             .confirmationDialog(NowText.workStopConfirmTitle, isPresented: $isConfirmingStop, titleVisibility: .visible) {
                 Button(NowText.workStop, role: .destructive) {
@@ -505,10 +482,26 @@ struct NowStatusSection: View {
         }
     }
 
+    /// 카드 첫 줄: 근무 글(C17 — 점 + `type13`) · 맞은편 [집중](〔1.0.25 · A03〕 안드로이드 판 10 WP-17 B안 — 머리 오른쪽은 무대 캐릭터 머리
+    /// 자리라 카드 첫 줄로 옮겼다. 끌 수 없는 서버면 단추가 없다). 근무 글만 1초마다 다시 본다(끊김은 시각이 지나며 바뀐다).
+    private var firstLine: some View {
+        HStack(alignment: .center, spacing: 8) {
+            TimelineView(.periodic(from: .now, by: 1)) { _ in
+                if let card = store.myCard(now: store.context.clock.now()) {
+                    WorkingLabel(card.stateText, color: NowStatusCard.stateColor(card), dot: card.isWorking)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let messages = store.context.links.messages {
+                NowFocusModeButton(messages: messages)
+            }
+        }
+    }
+
     @ViewBuilder
     private func content(now: Date) -> some View {
         if let card = store.myCard(now: now) {
-            NowStatusCard(card: card, characterID: store.displayedCharacterID, streakDays: store.myStreakDays,
+            NowStatusCard(card: card, streakDays: store.myStreakDays,
                           onEditGoal: store.canEditGoalHere ? onEditGoal : nil)
         } else if store.teamLoadState == .failed || (store.isPersonalInGroupMode && store.personalWorkFetchedAt != nil) {
             // 〔1.0.20〕 개인: 내 근무를 물었는데 서버가 모른다(함수 없음) — 도는 요청이 없는데 "불러오는 중"을 남기지 않는다.
@@ -520,9 +513,20 @@ struct NowStatusSection: View {
     }
 }
 
-/// 근무 시작·종료 줄(0.3.51 — 지금 탭 맨 위 카드의 아래 칸). 근무 중이 아니면 [근무 시작](채움), 근무 중이면 [근무 종료](회색 —
-/// 누르면 확인을 받는다). 아래 한 줄: 폰이 연 근무의 생존 규칙 · 맥이 연 근무 안내 · 결과 안내 · 알림이 꺼졌을 때 경고.
-/// 무소속이면 꺼진 [근무 시작]과 이유("팀에 들어가면…").
+private extension View {
+    /// 무대 행(머리 칸 + 무대 카드): 카드 조각이 아니라 행 전체가 투명 — 카드는 `CharacterStageCard` 가 그린다. 좌우 `sideMargin`.
+    func nowStageRow() -> some View {
+        self
+            .padding(.horizontal, MobileTheme.sideMargin)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+    }
+}
+
+/// 근무 시작·종료 줄(0.3.51 — 무대 카드 아래). 근무 중이 아니면 [근무 시작], 근무 중이면 [근무 종료](누르면 확인을 받는다) — 새 디자인 C03
+/// 주 단추 lg 50 하나(같은 자리 · 같은 모양 · 근무 종료도 라벤더). 아래 한 줄: 폰이 연 근무의 생존 규칙 · 맥이 연 근무 안내 · 결과 안내 ·
+/// 알림이 꺼졌을 때 경고. 무소속이면 꺼진 [근무 시작]과 이유("팀에 들어가면…").
 struct NowWorkControlRow: View {
     let store: NowStore
     let onStop: () -> Void
@@ -533,13 +537,13 @@ struct NowWorkControlRow: View {
         VStack(alignment: .leading, spacing: 8) {
             if working {
                 AingButton(
-                    NowText.workStop, systemImage: "stop.fill", kind: .gray, size: .md, fillsWidth: true,
+                    NowText.workStop, systemImage: "stop.fill", kind: .filled, size: .lg, fillsWidth: true,
                     isBusy: store.isWorkBusy, action: onStop
                 )
                 .disabled(store.isWorkBusy)
             } else {
                 AingButton(
-                    NowText.workStart, systemImage: "play.fill", kind: .filled, size: .md, fillsWidth: true,
+                    NowText.workStart, systemImage: "play.fill", kind: .filled, size: .lg, fillsWidth: true,
                     isBusy: store.isWorkBusy
                 ) {
                     Task { await store.clockIn() }
@@ -548,7 +552,7 @@ struct NowWorkControlRow: View {
             }
             ForEach(lines(working: working, origin: origin), id: \.self) { line in
                 Text(line)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -586,28 +590,36 @@ struct NowUnavailableRow: View {
     }
 }
 
-/// 상태 카드(시안 `.b-hero`): [초상 · 상태 글자 · 부제 · 목표 연필] / 큰 타이머 / 이번 주 줄 + 막대.
-/// 초상의 표정·링과 상태 글자 색이 근무 상태를 말한다(초록 근무 중 · 앰버 연결 끊김 · 청회색 근무 안 함).
+/// 내 카드 몸(시안 a-now `.mine` — 새 디자인 2단계): 큰 타이머 `timer54`(옆에 연속 근무 칩) → '10:20부터' `type13` → 이번 주 줄
+/// ('이번 주 **15시간 48분** / 40시간' · % `accent` 600) → 막대(달성도도 라벤더 — 민트는 근무 중 표시에만) + 목표 연필(원 28 · 누름 44).
+/// 첫 줄 근무 글 · 캐릭터는 무대 카드가 그린다. 근무 상태는 근무 글 색과 캐릭터 표정이 말한다(민트 근무 중 · 앰버 연결 끊김 · 회색 근무 안 함).
 struct NowStatusCard: View {
     let card: NowMyCard
-    let characterID: String?
     /// 연속 근무일. nil 이면 칩이 없다(서버가 안 알려 줌).
     let streakDays: Int?
     /// 목표 연필(nil = 세우지 않음 — group 모드 일반 그룹원 · 개인). 〔1.0.20〕
     let onEditGoal: (() -> Void)?
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            top
             timerLine
-                .padding(.top, 12)
+                .padding(.top, 4)
+            Text(subtitle)
+                .font(MobileTheme.type13)
+                .foregroundStyle(card.isStale ? MobileTheme.pending : MobileTheme.label2)
+                .fixedSize(horizontal: false, vertical: true)
             meter
-                .padding(.top, 10)
+                .padding(.top, 18)
         }
     }
 
-    /// 큰 타이머 줄. 칩은 그 오른쪽 빈자리에 선다 — 타이머(48pt)보다 낮아 카드 높이를 1pt 도 안 더한다. 큰 글자에서 한 줄에 안 들어가면
+    /// 근무 글 색(C17): 근무 중 `working` · 끊김 `pending` · 근무 안 함 `label2`(색 없음 — 민트는 근무 중에만).
+    static func stateColor(_ card: NowMyCard) -> Color {
+        guard card.isWorking else { return MobileTheme.label2 }
+        return card.isStale ? MobileTheme.pending : MobileTheme.working
+    }
+
+    /// 큰 타이머 줄. 칩은 그 오른쪽 빈자리에 선다 — 타이머보다 낮아 카드 높이를 1pt 도 안 더한다. 큰 글자에서 한 줄에 안 들어가면
     /// 그때만 아래로 내린다(타이머가 칩 때문에 줄어들지 않는다).
     @ViewBuilder
     private var timerLine: some View {
@@ -630,62 +642,12 @@ struct NowStatusCard: View {
 
     private var timer: some View {
         Text(NowFormat.clock(card.todaySeconds))
-            .scaledFont(size: 48, weight: .semibold)
+            .aingTimer54()
             .monospacedDigit()
-            .kerning(-1)
             .foregroundStyle(MobileTheme.label)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .accessibilityLabel(Text("\(NowText.todayLabel) \(NowFormat.spokenDuration(card.todaySeconds))"))
-    }
-
-    private var mood: CharacterMood {
-        card.isWorking ? (card.isStale ? .lost : .working) : .off
-    }
-
-    @ViewBuilder
-    private var top: some View {
-        if typeSize.isAccessibilitySize {
-            // 접근성 글자: 상태 글자가 초상 옆에서 한 글자씩 꺾이지 않게 아래 줄로 내린다.
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center) {
-                    portrait
-                    Spacer(minLength: 8)
-                    if onEditGoal != nil { editButton }
-                }
-                stateText
-            }
-        } else {
-            HStack(alignment: .center, spacing: 14) {
-                portrait
-                stateText
-                Spacer(minLength: 8)
-                if onEditGoal != nil { editButton }
-            }
-        }
-    }
-
-    private var portrait: some View {
-        CharacterPortrait(id: characterID, mood: mood, size: 54)
-    }
-
-    private var stateText: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(card.stateText)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(stateColor)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(subtitle)
-                .font(.footnote)
-                .foregroundStyle(card.isStale ? MobileTheme.pending : MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var stateColor: Color {
-        guard card.isWorking else { return MobileTheme.offWork }
-        return card.isStale ? MobileTheme.pending : MobileTheme.working
     }
 
     private var subtitle: String {
@@ -694,25 +656,26 @@ struct NowStatusCard: View {
         return NowText.offSubtitle
     }
 
+    /// 목표 연필 — 원 28(시안 `.b-ibtn` 작은 꼴) · 누르는 칸 44(막대 줄 높이를 늘리지 않게 위아래로 8 씩 넘친다).
     private var editButton: some View {
         Button(action: { onEditGoal?() }) {
-            // 원 34pt(시안 `.b-ibtn`) · 누르는 칸 44pt.
             Image(systemName: "pencil")
-                .font(.subheadline.weight(.semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(MobileTheme.label2)
-                .frame(width: 34, height: 34)
+                .frame(width: 28, height: 28)
                 .background(Circle().fill(MobileTheme.fill))
-                .frame(minWidth: 44, minHeight: 44)
+                .frame(width: 44, height: 44, alignment: .trailing)
                 .contentShape(Rectangle())
         }
-        .padding(-5)
+        .padding(.vertical, -8)
         .buttonStyle(.borderless)
         .accessibilityLabel(Text(NowText.goalEdit))
     }
 
+    @ViewBuilder
     private var meter: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if card.hasGoal {
+        if card.hasGoal {
+            VStack(alignment: .leading, spacing: 8) {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         weekText
@@ -724,14 +687,24 @@ struct NowStatusCard: View {
                         percentText
                     }
                 }
-                ProgressBar(card.progress, style: card.isGoalComplete ? .done : .accent)
-            } else {
-                // 〔1.0.20〕 group 모드 개인 — 목표가 없다(PR-04). 이번 주 누적만.
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(card.weekLine))
+                HStack(alignment: .center, spacing: 4) {
+                    ProgressBar(card.progress, style: .accent)
+                        .accessibilityHidden(true)
+                    if onEditGoal != nil { editButton }
+                }
+            }
+        } else {
+            // 〔1.0.20〕 group 모드 개인 — 목표가 없다(PR-04). 이번 주 누적만.
+            HStack(alignment: .center, spacing: 8) {
                 weekText
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(card.weekLine))
+                Spacer(minLength: 0)
+                if onEditGoal != nil { editButton }
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(card.weekLine))
     }
 
     private var weekText: some View {
@@ -739,7 +712,7 @@ struct NowStatusCard: View {
             .fontWeight(.semibold)
             .foregroundStyle(MobileTheme.label)
         return Text(card.hasGoal ? "\(NowText.weekPrefix) \(worked) \(NowText.goalSuffix(hours: card.goalHours))" : "\(NowText.weekPrefix) \(worked)")
-            .font(.subheadline)
+            .font(MobileTheme.type13)
             .monospacedDigit()
             .foregroundStyle(MobileTheme.label2)
             .fixedSize(horizontal: false, vertical: true)
@@ -747,9 +720,9 @@ struct NowStatusCard: View {
 
     private var percentText: some View {
         Text("\(card.percent)%")
-            .font(.subheadline.weight(.semibold))
+            .font(MobileTheme.type13Strong)
             .monospacedDigit()
-            .foregroundStyle(card.isGoalComplete ? MobileTheme.working : MobileTheme.label)
+            .foregroundStyle(MobileTheme.accent)
             .fixedSize()
     }
 }

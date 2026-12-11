@@ -207,7 +207,7 @@ struct V1025DesignTabBarTests {
         #expect(!icon.contains("pendingDot") && !icon.contains("offWorkDot"), "끊김 · 안 함 링이 남았다")
         #expect(icon.contains("|\\(selected ? \"s\" : \"-\")|"), "고름이 캐시 열쇠에 없다 — 골라도 링이 안 바뀐다")
         let appearance = try IntegrationContractTests.code("Sources/CheckMobileKit/Theme/MobileTabBarAppearance.swift")
-        #expect(appearance.contains("item.badgeColor = MobileTheme.uiColor(MobileThemePalette.badge)"))
+        #expect(appearance.contains("let fill = MobileTheme.uiColor(MobileThemePalette.badge)") && appearance.contains("state.badgeBackgroundColor = fill"))
         #expect(try IntegrationContractTests.code("Sources/CheckMobileKit/Theme/MobileAppModel+Appearance.swift").contains("MobileTabBarAppearance.install()"))
         #expect(root.components(separatedBy: "colorScheme ==").count - 1 == 1,
                 "탭 막대에 새 모드 분기가 들어왔다(그림 굳히기 `isDark` 하나만 있어야 한다)")

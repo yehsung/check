@@ -92,11 +92,9 @@ struct ChatListTimeCasesTests {
         #expect(ChatListTime.calendar.identifier == .gregorian)
 
         // 소스 계약(주석 걷고): `ChatListTime` 본문에 `.current` · `autoupdatingCurrent` 가 없다.
-        let source = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Sources/CheckCore/MessageRules.swift")
-        let raw = try String(contentsOf: source, encoding: .utf8)
-        let start = try #require(raw.range(of: "package enum ChatListTime {"), "ChatListTime 이 MessageRules.swift 에 없다")
+        // 메시지 규칙은 쪼갠 파일이다 — 조각 하나가 아니라 이은 전문에서 찾는다(CheckCoreSourceLayout 규칙).
+        let raw = try CheckCoreSourceLayout.joinedSplitSource("WorkTimerStoreMessages.swift")
+        let start = try #require(raw.range(of: "package enum ChatListTime {"), "ChatListTime 이 메시지 규칙 소스에 없다")
         let tail = raw[start.lowerBound...]
         let end = try #require(tail.range(of: "\n}\n"), "ChatListTime 의 끝 괄호를 못 찾았다")
         let body = tail[..<end.upperBound]

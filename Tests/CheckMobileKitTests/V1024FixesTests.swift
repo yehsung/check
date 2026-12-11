@@ -19,7 +19,7 @@ struct V1024FixesTests {
 
     @Test("F07 대화방: 받기 전 = 받는 중 · 첫 쪽 실패 = 실패(‘아직 글이 없어요’ 아님) · [다시 시도]로 받으면 빈 방/글 · 받아 둔 뒤의 실패는 글을 그대로")
     func roomFirstLoadFailure() async {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1024-f07-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("f07"))
         var answer: GroupReadResult = .failed
         var calls = 0
         store.readCall = { read in
@@ -62,7 +62,7 @@ struct V1024FixesTests {
 
     @Test("F07 대화방: 읽기 함수가 없으면(데모) 받는 중으로 남지 않고 빈 방")
     func roomFirstStateWithoutReader() {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1024-f07d-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("f07d"))
         #expect(store.roomFirstState("g-demo") == .empty)
     }
 
@@ -241,7 +241,7 @@ extension V1024FixesTests {
 
     @Test("F03 규칙: 그룹 화면이 없으면 범위 없음(지금 바이트) · [전체] = global · 그룹 칩 = group + 그 그룹 id")
     func rankArgumentsRule() {
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1024-f03-\(UUID().uuidString)")!)
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("f03"))
         store.apply(items: [GroupChipItem(id: "g-1", name: "주말", memberCount: 3), GroupChipItem(id: "g-2", name: "소마", memberCount: 80)],
                     cards: [])
         #expect(store.rankArguments == .none, "legacy 에 범위를 실었다")

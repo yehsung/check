@@ -53,7 +53,7 @@ struct GamesGomokuMatch: View {
                 board(side: boardSide(in: visible), forbidden: forbidden)
                 GamesGomokuPlayerCard(
                     store: store, characterID: me.characterID, mood: me.mood,
-                    name: me.name ?? GomokuPhoneText.me, center: nil, isMe: me.name != nil, color: match.myColor,
+                    name: me.name ?? GomokuPhoneText.me, center: nil, isMe: me.name != nil, isMySeat: true, color: match.myColor,
                     subtitle: myLine(previewPoint: previewPoint), isTurn: match.turn == match.myColor
                 )
                 footLines
@@ -217,6 +217,8 @@ struct GamesGomokuPlayerCard: View {
     /// 센터 **화면 글자**("서울") — 코어 `GomokuUser.center` 규약.
     let center: String?
     let isMe: Bool
+    /// 내 자리 카드(이름을 몰라 '나' 칩이 없어도 — `isMe` 는 칩 판정이다). 초상이 읽는 말을 가른다(내 · 상대 캐릭터).
+    var isMySeat: Bool = false
     let color: GomokuColor
     let subtitle: (text: String, tint: Color)
     let isTurn: Bool
@@ -231,7 +233,7 @@ struct GamesGomokuPlayerCard: View {
             if isAI {
                 GamesGomokuAIPortrait(size: 44, stone: color)
             } else {
-                CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black))
+                CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
             }
             VStack(alignment: .leading, spacing: 1) {
                 PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
@@ -485,7 +487,8 @@ struct GamesGomokuResult: View {
                 if chrome.isAI {
                     GamesGomokuAIPortrait(size: 20)
                 } else {
-                    PersonAvatar(name: match.opponent.displayName, colorSeed: match.opponent.id, url: match.opponent.avatarLink, userID: match.opponent.id, size: 20)
+                    PersonAvatar(name: match.opponent.displayName, colorSeed: match.opponent.id, url: match.opponent.avatarLink, userID: match.opponent.id, size: 20,
+                                 characterHint: match.opponent.characterID)
                 }
                 Text(chrome.opponentLine(name: match.opponent.displayName))
                     .font(.caption)

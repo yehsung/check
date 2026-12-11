@@ -516,7 +516,8 @@ extension WorkTimerStore {
         groupChat.closeRoom()
         // 패널을 닫았다 다시 열 때 옛 자르기 덮개가 서지 않게(그룹 사진 0.4.4).
         groupPhoto.discardDraft()
-        groupPhoto.confirmingRemove = false
+        // 만들기 칸에서 고른 사진도 버린다(0.4.5 — 만들지 않고 닫으면 버린다, 공통 §1).
+        groupPhoto.discardCreatePhoto()
         // 서버가 문을 닫아 칸 대신 남긴 실패 줄은 한 번만 보인다.
         if groupPhoto.serverClosed { groupPhoto.notice = nil }
         groupState.panelPage = .hub(.find)
@@ -565,20 +566,39 @@ extension WorkTimerStore {
     }
 
     /// [그룹 만들기] — 이름 · 주간 목표 · 공개 · 승인제(GR-07 · GR-08 · GR-05). 성공하면 만든 그룹을 고르고 코드 카드가 선다.
+    /// 0.4.5 — 사진 문(team_photo)이 열려 있으면 **사진이 있어야** 만든다(결재 #d_m5z8s2VhxRtW · 공통 §1 · §2):
+    /// 사진 없이 누르면 요청 없이 사진 줄을 흔들고, 있으면 만든 **뒤** 새 그룹 id 로 begin → 올리기 → set. 올리기 실패는 만들기를
+    /// 되돌리지 않는다(그룹은 남고 그룹 화면 띠가 [다시 올리기]를 건넨다).
     @discardableResult
     func submitGroupCreate() async -> GroupActionResult {
         let state = groupState
+        guard !groupPhoto.creating else { return .failed(message: "") }
+        if groupCreateMissingPhoto {
+            nudgeGroupCreatePhoto()
+            return .failed(message: "")
+        }
+        let photo = groupCreateNeedsPhoto ? groupPhoto.createPhoto : nil
+        let generation = sessionGeneration
+        if photo != nil { groupPhoto.creating = true }
+        defer { if generation == sessionGeneration { groupPhoto.creating = false } }
+        state.lastCreatedTeamID = nil
         let result = await createGroup(
             name: state.createName, weeklyGoalHours: state.createGoalHours,
             visibility: state.createPublic ? .public : .private,
             joinPolicy: state.createNeedsApproval ? .approval : .open
         )
+        guard generation == sessionGeneration else { return result }
+        if result == .done, let photo, let teamID = state.lastCreatedTeamID {
+            await uploadCreatedGroupPhoto(photo.jpeg, teamID: teamID)
+            guard generation == sessionGeneration else { return result }
+        }
         recordScreenResult(result)
         if result == .done {
             state.createName = ""
             state.createGoalHours = TeamWeeklyGoal.defaultGoalHours
             state.createPublic = true
             state.createNeedsApproval = false
+            groupPhoto.discardCreatePhoto()
         }
         return result
     }

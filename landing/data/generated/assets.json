@@ -12,16 +12,16 @@
     "bytes": 15010
   },
   "brand/icon-256": {
-    "src": "/assets/brand/icon-256.webp?v=6b86bede",
+    "src": "/assets/brand/icon-256.webp?v=b9c14ba2",
     "w": 256,
     "h": 256,
-    "bytes": 6538
+    "bytes": 8274
   },
   "brand/icon-64": {
-    "src": "/assets/brand/icon-64.webp?v=b3518b2f",
+    "src": "/assets/brand/icon-64.webp?v=ca501312",
     "w": 64,
     "h": 64,
-    "bytes": 1434
+    "bytes": 1904
   },
   "brand/qr-android-beta": {
     "src": "/assets/brand/qr-android-beta.svg?v=7c56ad3f",

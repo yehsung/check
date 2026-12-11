@@ -434,7 +434,10 @@ struct CheckMessageView: View {
     private var peerIdentity: some View {
         HStack(spacing: 8) {
             if hasPeer {
-                CheckAvatarView(name: peerName, userID: store.selectedMessagePeerID, avatarURL: store.selectedMessagePeerAvatarURL, size: 22)
+                // 탈퇴한 상대(F16)는 '탈' 이니셜 원 — 이 맥의 캐릭터 표에 옛 착용값이 남아 있어도 캐릭터 · 사진을 보지 않는다.
+                let deleted = store.selectedMessagePeerID.map { store.messagePeerReadOnlyBlock($0) == .peerDeleted } ?? false
+                CheckAvatarView(name: peerName, userID: DeletedPersonFace.lookupUserID(store.selectedMessagePeerID, deleted: deleted),
+                                avatarURL: DeletedPersonFace.photoURL(store.selectedMessagePeerAvatarURL, deleted: deleted), size: 22)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(hasPeer ? peerName : "메시지")
@@ -1317,7 +1320,10 @@ private struct MessageBubbleRow: View {
                 sentMeta
                 bubble
             } else {
-                CheckAvatarView(name: entry.peerName, userID: entry.peerUserID, avatarURL: entry.peerAvatarURL, size: 20)
+                // 탈퇴한 상대(F16 · 줄의 `peer_deleted`)는 '탈' 이니셜 원 — 표 · 사진을 보지 않는다(머리 얼굴과 같은 규칙).
+                CheckAvatarView(name: entry.peerName,
+                                userID: DeletedPersonFace.lookupUserID(entry.peerUserID, deleted: entry.peerDeleted == true),
+                                avatarURL: DeletedPersonFace.photoURL(entry.peerAvatarURL, deleted: entry.peerDeleted == true), size: 20)
                 bubble
                 timeLabel
                 Spacer(minLength: MessagePanelLayout.bubbleOppositeInset)

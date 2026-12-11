@@ -569,7 +569,8 @@ struct V1017ChatMarkdownViewContractTests {
         let markdown = try CM17.code(CM17.markdownPath)
         let attributed = try CM17.block(of: "package static func attributed(", in: markdown)
         #expect(attributed.contains("MessagesBubbleTextLayout.paragraphStyle()"), "어절 줄바꿈 문단 스타일이 빠졌다")
-        #expect(attributed.contains("ChatMarkdownPieces.pieces(shown)"), "코어 조각 목록(맥과 한 벌)을 안 지난다")
+        #expect(attributed.contains("ChatMarkdownPieces.pieces(shown, format: format)"), "코어 조각 목록(맥과 한 벌)을 안 지난다")
+        #expect(markdown.contains("colors: Colors, format: ChatMarkdownFormat = .full)"), "1:1 의 기본 꾸밈 폭이 .full 이 아니다")
         #expect(!markdown.contains("[.link]") && !markdown.contains(".link:"), "시스템 .link 속성을 싣는다 — TextKit 이 색을 덮는다")
     }
 

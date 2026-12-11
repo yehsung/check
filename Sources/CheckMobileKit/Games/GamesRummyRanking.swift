@@ -90,6 +90,7 @@ struct GamesRummyRankingSection: View {
     @ViewBuilder
     private var content: some View {
         SectionHeader(GamesRummyText.rankHeader, padded: true)
+        DuelRankScopeBar(duelGroup: store.duelGroup) { query in Task { await store.selectRankQuery(query) } }
         switch GamesRummyRankingPlan.content(ranking: store.ranking, failed: store.rankingLoadFailed) {
         case .rows:
             rows

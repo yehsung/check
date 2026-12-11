@@ -2,9 +2,10 @@
 import CheckMobileShared
 import SwiftUI
 
-/// 캐릭터 초상 — **나를 가리키는 자리에만** 쓴다(지금 상태 카드 · 나 머리 · 순위의 내 행 · 오목 플레이어 · 결과 · 위젯). 다른 사람은
-/// `PersonAvatar`(사진 → 그 사람의 착용 캐릭터 얼굴 `PersonCharacterFace` → 이니셜 — 링·표정 없는 작은 얼굴). 예외 둘: 오목 대국(맥처럼 양쪽 초상) ·
-/// 사람 프로필 무대(〔1.0.23〕 `GroupPersonSheet` — 시안대로 그 사람의 착용 캐릭터를 크게, 링 없이).
+/// 캐릭터 초상 — **무대 자리**에만 쓴다(12-06 대표 결정 #d_ZyQZSTg31DEm "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터").
+/// 한 사람을 크게: 지금 상태 카드 · 탭 막대 '나' · 나 탭 · 프로필 무대 · 결과 큰 초상. 판 · 탁자 위 선수: 오목 · 뒤집기 · 체스(로봇 판 포함) ·
+/// 테트리스 · 알까기 · 마작 · 큐브 · 관전. 여러 사람이 나란히 나오는 줄과 말 옆 작은 얼굴은 나도 `PersonAvatar`(사진 → 착용 캐릭터 얼굴
+/// `PersonCharacterFace` → 이니셜). 읽는 말은 `subject`(내 · 상대 · 선수 캐릭터).
 ///
 /// 표정 = 근무 상태(`CharacterMood`): 근무 중 웃음 + 초록 링·발광 · 연결 끊김 웃음 + 앰버 링 · 근무 안 함 시무룩 + 청회색 링 ·
 /// `.plain` 은 링 없이 받침(surface2)만(상점 미리보기 · 고르기).
@@ -21,24 +22,45 @@ package struct CharacterPortrait: View {
         case stone(isBlack: Bool)
     }
 
+    /// 보이스오버가 읽는 주인(〔1.0.24 얼굴 규칙〕 판 위 선수는 남도 캐릭터라 '내 캐릭터'만으로는 거짓 — 안드로이드 판 13 과 같은 세 말).
+    package enum Subject: Equatable, Sendable {
+        /// 내 자리 · 나 탭 · 지금 카드 — '내 캐릭터'.
+        case mine
+        /// 내 판의 상대 — '상대 캐릭터'.
+        case opponent
+        /// 관전 판의 두 선수 — '선수 캐릭터'.
+        case player
+
+        package var label: String {
+            switch self {
+            case .mine: return "내 캐릭터"
+            case .opponent: return "상대 캐릭터"
+            case .player: return "선수 캐릭터"
+            }
+        }
+    }
+
     private let id: String
     private let mood: CharacterMood
     private let size: CGFloat
     private let badge: Badge
     private let ringGap: Color
     private let framed: Bool
+    private let subject: Subject
     @Environment(\.displayScale) private var displayScale
 
     /// - Parameters:
     ///   - id: 착용 캐릭터 id(모르는 id·nil 은 아잉 — `AingCharacterArt.resolvedID`).
     ///   - framed: false 면 원·받침·링 없이 그림만(무대 카드의 큰 전신).
-    package init(id: String?, mood: CharacterMood, size: CGFloat, badge: Badge = .none, ringGap: Color = MobileTheme.surface, framed: Bool = true) {
+    package init(id: String?, mood: CharacterMood, size: CGFloat, badge: Badge = .none, ringGap: Color = MobileTheme.surface, framed: Bool = true,
+                 subject: Subject = .mine) {
         self.id = AingCharacterArt.resolvedID(id)
         self.mood = mood
         self.size = size
         self.badge = badge
         self.ringGap = ringGap
         self.framed = framed
+        self.subject = subject
     }
 
     package var body: some View {
@@ -156,7 +178,7 @@ package struct CharacterPortrait: View {
         case .off: state = "근무 안 함"
         case .plain: state = ""
         }
-        return state.isEmpty ? "내 캐릭터" : "내 캐릭터, \(state)"
+        return state.isEmpty ? subject.label : "\(subject.label), \(state)"
     }
 }
 #endif

@@ -87,6 +87,9 @@ package struct GroupSummary: Decodable, Equatable, Sendable, Identifiable {
     /// 〔GGL §3-2〕 이 그룹이 막은 게임(`team__mine_row.game_blocks` — 켜짐일 때만, 그룹원 모두). 그룹 설정 '막은 게임' 칸 ·
     /// 그룹 순위에서 막은 게임 칩 숨기기가 읽는다. 화면 값은 `GameBlockKey.normalized(gameBlocks?.keys)`.
     package var gameBlocks: GameBlockList?
+    /// 〔1.0.24 · F25〕 운영자가 이름을 가렸다(`team__mine_row` `name_hidden` — 그룹원에게는 이름을 그대로 주고 이 깃발만 켠다).
+    /// 그룹 밖(목록 · 리그 · 초대 미리보기)에서는 이름이 null 이다. 그룹장이 이름을 바꿔도 풀리지 않는다(운영자만 푼다).
+    package var nameHidden: Bool?
 
     package var id: String { teamId }
 

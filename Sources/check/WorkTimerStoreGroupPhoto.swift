@@ -39,9 +39,6 @@ final class GroupPhotoState {
     var preparing = false
     /// 만들기 · begin · 올리기 · set.
     var uploading = false
-    var removing = false
-    /// 지우기 확인 줄(6-7).
-    var confirmingRemove = false
     /// 덮개 안 한 줄(실패 — 덮개를 닫지 않고 [완료]로 다시).
     var cropError: String?
     /// 사진 칸 한 줄.
@@ -52,7 +49,26 @@ final class GroupPhotoState {
     /// 로그아웃(`reset`)만 푼다. 다음 부트가 문을 닫아 두면 그대로 닫혀 있다.
     var serverClosed = false
 
-    var busy: Bool { preparing || uploading || removing }
+    // MARK: 그룹 만들 때 사진 필수(맥 0.4.5 — `WorkTimerStoreGroupPhotoRequired`)
+
+    /// 만들기 칸에서 고른 사진(자르기 [완료]가 만든 384 JPEG). **만들기 전에는 올리지 않는다**(그룹 id 가 없어 begin 을 못 부른다).
+    /// 그룹 패널을 닫으면 버린다(공통 §1 '시트를 닫으면 고른 사진은 버린다').
+    var createPhoto: GroupCreatePhoto?
+    /// 사진 없이 [그룹 만들기]를 눌렀다 — 사진 줄이 빨갛다. 사진을 고르면 풀린다.
+    var createNudging = false
+    /// 누른 횟수 — 사진 줄이 이 값이 바뀔 때마다 한 번 흔들린다(동작 줄이기면 색만).
+    var createNudgeCount = 0
+    /// 만들기 사진 줄의 실패 한 줄(쓸 수 없는 사진 · 자르기 실패).
+    var createNotice: String?
+    /// [그룹 만들기] 뒤 team_create → begin → 올리기 → set 이 도는 중(단추 자리에 진행 표시 · 두 번 눌림 막기 · 만든 카드는 끝난 뒤에).
+    var creating = false
+    /// 만든 직후 올리기에 실패한 그룹의 JPEG(그룹 id 별) — **앱이 켜져 있는 동안만**. 띠 [다시 올리기]가 고르기 없이 이것을 올린다.
+    var failedCreatePhotos: [String: Data] = [:]
+    /// 띠의 결과 한 줄(다시 올리기 실패 — 한도 · 그 밖). 그 글을 낸 그룹(`bandNoticeTeamID`)의 띠에만 붙는다.
+    var bandNotice: GroupPhotoNotice?
+    var bandNoticeTeamID: String?
+
+    var busy: Bool { preparing || uploading || creating }
 
     init() {}
 
@@ -60,17 +76,27 @@ final class GroupPhotoState {
         draft = nil
         preparing = false
         uploading = false
-        removing = false
-        confirmingRemove = false
         cropError = nil
         notice = nil
         prepareToken += 1
         serverClosed = false
+        discardCreatePhoto()
+        creating = false
+        failedCreatePhotos = [:]
+        bandNotice = nil
+        bandNoticeTeamID = nil
     }
 
     func discardDraft() {
         draft = nil
         cropError = nil
+    }
+
+    /// 만들기 칸의 고른 사진 · 빨간 표시 · 실패 줄을 버린다(패널을 닫거나 만들기가 끝났을 때).
+    func discardCreatePhoto() {
+        createPhoto = nil
+        createNudging = false
+        createNotice = nil
     }
 }
 
@@ -79,12 +105,7 @@ extension GroupPhotoCopy {
     static let sectionTitle = "그룹 사진"
     static let changeButton = "사진 바꾸기"
     static let changed = "그룹 사진을 바꿨어요"
-    static let removed = "그룹 사진을 지웠어요"
-    static let removeConfirm = "그룹 사진을 지울까요? 첫 글자 표지로 돌아가요"
-    static let removeButton = "지우기"
     static let uploading = "사진을 올리는 중…"
-    /// §8-3 ② — 올리는 중과 같은 꼴, 줄이지 않는다.
-    static let removing = "사진을 지우는 중…"
     static let unreadable = "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요"
     static let forbiddenRole = "그룹장·부그룹장만 바꿀 수 있어요"
     /// forbidden{photo_locked} · 잠김 안내 줄.
@@ -93,8 +114,6 @@ extension GroupPhotoCopy {
     static let rateLimited = "오늘은 그룹 사진을 더 바꿀 수 없어요"
     /// 올리기 몫: 함수 없음 · not_enabled · unauthorized · invalid_photo · Storage 403/413 · 그 밖.
     static let failed = "올리지 못했어요. 다시 시도해 주세요"
-    /// §8-3 ① — 지우기 몫 그 밖(올리기 실패와 따로).
-    static let removeFailed = "지우지 못했어요. 다시 시도해 주세요"
     /// 자르기 안내(맥).
     static let cropGuide = "끌어서 옮기고, 핀치·휠·밀대로 크기를 맞춰요"
     /// 덮개 보이스오버 동작 둘(아이폰 1.0.24 자르기 화면과 같은 이름 — 12-07 맞춤).
@@ -139,14 +158,10 @@ extension WorkTimerStore {
     /// 정지 계정인가(부트 `me.suspended` — null = 정지 아님). 틀려도 서버가 begin 에서 `suspended` 로 막는다.
     var isGroupPhotoAccountSuspended: Bool { appBootstrap?.me?.suspended != nil }
 
-    /// [사진 바꾸기] · [지우기]를 누를 수 있는가.
+    /// [사진 바꾸기] · 띠 [올리기] · [다시 올리기]를 누를 수 있는가. ([지우기]는 0.4.5 에 뺐다 — 사진 필수, 공통 §4.)
     var canChangeSelectedGroupPhoto: Bool {
         showsSelectedGroupPhotoSection && selectedGroup?.photoLocked != true
             && !isGroupPhotoAccountSuspended && !groupPhoto.busy
-    }
-
-    var canRemoveSelectedGroupPhoto: Bool {
-        canChangeSelectedGroupPhoto && GroupPhoto.url(path: selectedGroup?.photoPath) != nil
     }
 
     /// 사진 칸 안내 줄 — 위에서부터 첫 하나만(정지 → 잠금 → 가림). 가림은 **경로와 상관없이** `photoHidden` 하나만 본다(§8-3 ⑫).
@@ -158,10 +173,9 @@ extension WorkTimerStore {
         return nil
     }
 
-    /// 사진 칸 상태 줄(준비 · 올림 · 지움). 결과 한 줄(`notice`)은 따로.
+    /// 사진 칸 상태 줄(준비 · 올림). 결과 한 줄(`notice`)은 따로.
     var groupPhotoProgressLine: String? {
         if groupPhoto.preparing { return MessagePhotoText.preparing }
-        if groupPhoto.removing { return GroupPhotoCopy.removing }
         if groupPhoto.uploading, visibleGroupPhotoDraft == nil { return GroupPhotoCopy.uploading }
         return nil
     }
@@ -174,13 +188,12 @@ extension WorkTimerStore {
     }
 }
 
-// MARK: - 고르기 · 올리기 · 지우기
+// MARK: - 고르기 · 올리기
 
 extension WorkTimerStore {
     /// [사진 바꾸기] — 열기 창(팝오버를 닫지 않는 `runModal` 길, 새 창 · NSApp.activate 없음) → 고른 파일 읽기.
     func pickGroupPhoto() {
         guard canChangeSelectedGroupPhoto, !CheckPanelVisibility.isRunningTests else { return }
-        groupPhoto.confirmingRemove = false
         guard let url = MessagePhotoPanels.pickFile(message: GroupPhotoCopy.pickerMessage) else { return }
         prepareGroupPhoto(fileURL: url)
     }
@@ -195,7 +208,6 @@ extension WorkTimerStore {
         groupPhoto.preparing = true
         groupPhoto.notice = nil
         groupPhoto.cropError = nil
-        groupPhoto.confirmingRemove = false
         return Task { @MainActor in
             // 고른 직후 바로 읽는다(샌드박스 사용자 선택 파일 허락이 살아 있는 동안).
             let box = await Task.detached(priority: .userInitiated) { () -> MessagePhotoImageBox? in
@@ -236,25 +248,40 @@ extension WorkTimerStore {
             return
         }
 
+        switch await sendGroupPhoto(jpeg, teamID: teamID) {
+        case .stale:
+            return
+        case .done(let team):
+            await applyGroupPhotoTeam(team, teamID: teamID)
+            guard generation == sessionGeneration else { return }
+            groupPhoto.draft = nil
+            groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.changed, isError: false)
+        case .refused(let status, let reason):
+            await refuseGroupPhoto(status, reason: reason, teamID: teamID)
+        case .failed(let error):
+            guard let error else {
+                groupPhoto.cropError = GroupPhotoCopy.failed
+                return
+            }
+            if case .cancelled = classifyAuthError(error) { return }
+            groupPhoto.cropError = Self.groupPhotoErrorText(error, fallback: GroupPhotoCopy.failed)
+        }
+    }
+
+    /// 사진 한 장을 그룹에 올리는 한 길 — begin → Storage 올리기 → set. 설정 [사진 바꾸기] · 만든 직후 · 띠 [다시 올리기]가 같이 쓴다.
+    /// invalid_photo{expired|used} 면 begin 부터 **한 번만** 다시(새 경로를 받아 다시 올린다). 같은 경로 409 는 이미 올라간 것.
+    /// 결과만 돌려주고 화면 상태는 건드리지 않는다(부르는 쪽이 자기 자리에 그린다).
+    func sendGroupPhoto(_ jpeg: Data, teamID: String) async -> GroupPhotoSendOutcome {
+        let generation = sessionGeneration
         do {
-            // invalid_photo{expired|used} 면 begin 부터 **한 번만** 다시(새 경로를 받아 다시 올린다).
             for attempt in 1...2 {
                 let begin = try await withSessionRetry { active in
                     try await service.beginTeamPhoto(accessToken: active.accessToken, teamID: teamID)
                 }
-                guard generation == sessionGeneration else { return }
-                guard let begin else {
-                    await refuseGroupPhoto(nil, reason: nil, teamID: teamID, removing: false)
-                    return
-                }
-                guard (begin.status ?? .ok) == .ok else {
-                    await refuseGroupPhoto(begin.status, reason: begin.reason, teamID: teamID, removing: false)
-                    return
-                }
-                guard let path = begin.path else {
-                    groupPhoto.cropError = GroupPhotoCopy.failed
-                    return
-                }
+                guard generation == sessionGeneration else { return .stale }
+                guard let begin else { return .refused(nil, reason: nil) }
+                guard (begin.status ?? .ok) == .ok else { return .refused(begin.status, reason: begin.reason) }
+                guard let path = begin.path else { return .failed(nil) }
                 do {
                     try await withSessionRetry { active in
                         try await service.uploadTeamPhoto(accessToken: active.accessToken, path: path, jpeg: jpeg)
@@ -262,59 +289,21 @@ extension WorkTimerStore {
                 } catch PrivateStorageError.alreadyExists {
                     // 같은 경로로 한 번 더 보낸 경우(세션 다시 고침) — 이미 올라가 있다. 대화방 사진과 같은 규칙.
                 }
-                guard generation == sessionGeneration else { return }
+                guard generation == sessionGeneration else { return .stale }
                 let set = try await withSessionRetry { active in
                     try await service.setTeamPhoto(accessToken: active.accessToken, teamID: teamID, path: path)
                 }
-                guard generation == sessionGeneration else { return }
-                guard let set else {
-                    await refuseGroupPhoto(nil, reason: nil, teamID: teamID, removing: false)
-                    return
-                }
+                guard generation == sessionGeneration else { return .stale }
+                guard let set else { return .refused(nil, reason: nil) }
                 let status = set.status ?? .ok
-                if status == .ok {
-                    await applyGroupPhotoTeam(set.team, teamID: teamID)
-                    guard generation == sessionGeneration else { return }
-                    groupPhoto.draft = nil
-                    groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.changed, isError: false)
-                    return
-                }
+                if status == .ok { return .done(set.team) }
                 if status == .invalidPhoto, Self.groupPhotoRetryReasons.contains(set.reason ?? ""), attempt == 1 { continue }
-                await refuseGroupPhoto(status, reason: set.reason, teamID: teamID, removing: false)
-                return
+                return .refused(status, reason: set.reason)
             }
+            return .failed(nil)
         } catch {
-            guard generation == sessionGeneration else { return }
-            if case .cancelled = classifyAuthError(error) { return }
-            groupPhoto.cropError = Self.groupPhotoErrorText(error, fallback: GroupPhotoCopy.failed)
-        }
-    }
-
-    /// 지우기 확인 줄의 [지우기] — `team_remove_photo`. 파일은 앱이 지우지 않는다(서버 청소가 지운다).
-    func removeSelectedGroupPhoto() async {
-        guard canRemoveSelectedGroupPhoto, session != nil, let teamID = selectedGroupID else { return }
-        let generation = sessionGeneration
-        groupPhoto.confirmingRemove = false
-        groupPhoto.removing = true
-        groupPhoto.notice = nil
-        defer { if generation == sessionGeneration { groupPhoto.removing = false } }
-        do {
-            let response = try await withSessionRetry { active in
-                try await service.removeTeamPhoto(accessToken: active.accessToken, teamID: teamID)
-            }
-            guard generation == sessionGeneration else { return }
-            guard let response, (response.status ?? .ok) == .ok else {
-                await refuseGroupPhoto(response?.status, reason: response?.reason, teamID: teamID, removing: true)
-                return
-            }
-            await applyGroupPhotoTeam(response.team, teamID: teamID)
-            guard generation == sessionGeneration else { return }
-            groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.removed, isError: false)
-        } catch {
-            guard generation == sessionGeneration else { return }
-            if case .cancelled = classifyAuthError(error) { return }
-            groupPhoto.notice = GroupPhotoNotice(text: Self.groupPhotoErrorText(error, fallback: GroupPhotoCopy.removeFailed),
-                                                 isError: true)
+            guard generation == sessionGeneration else { return .stale }
+            return .failed(error)
         }
     }
 
@@ -330,18 +319,16 @@ extension WorkTimerStore {
     }
 
     /// 거절 표(인계 6-6 · CONTRACT §8-2 ③). 덮개를 닫는 갈래는 사진 칸 `notice`(빨강), 열어 두는 갈래는 덮개 안 `cropError`.
-    /// 지우기는 덮개가 없으므로 모두 `notice` 이고, '올리지 못했어요' 자리는 '지우지 못했어요'다(§8-3 ①).
     /// 맥의 옛 그룹 문구(아직 열리지 않은 기능 · 권한이 없어요 · 잠시 후)는 이 흐름에서 쓰지 않는다.
-    private func refuseGroupPhoto(_ status: RPCStatus?, reason: String?, teamID: String, removing: Bool) async {
-        let failed = removing ? GroupPhotoCopy.removeFailed : GroupPhotoCopy.failed
-        let decision = Self.groupPhotoRefusal(status, reason: reason, failed: failed, removing: removing)
+    private func refuseGroupPhoto(_ status: RPCStatus?, reason: String?, teamID: String) async {
+        let decision = Self.groupPhotoRefusal(status, reason: reason, failed: GroupPhotoCopy.failed)
         if decision.closesDoor { groupPhoto.serverClosed = true }
         if decision.rereadMembership {
             let generation = sessionGeneration
             await confirmGroupMembership()
             guard generation == sessionGeneration else { return }
         }
-        if decision.closesCrop || removing {
+        if decision.closesCrop {
             groupPhoto.discardDraft()
             groupPhoto.notice = GroupPhotoNotice(text: decision.text, isError: true)
         } else {
@@ -351,13 +338,13 @@ extension WorkTimerStore {
 
     /// 거절 한 건의 판정(순수 — 시험이 표로 잰다). `status` nil = 함수 없음.
     /// 12-07 아이폰 1.0.24 와 맞춤: ① `rate_limited` 는 덮개를 **열어 둔다**(덮개 안 한 줄) ·
-    /// ② `not_enabled` · 함수 없음(올리기는 `unauthorized` 도)은 실패 한 줄 뒤 **이번 로그인 동안 입구를 닫는다**(`closesDoor`).
-    nonisolated static func groupPhotoRefusal(_ status: RPCStatus?, reason: String?, failed: String, removing: Bool = false)
+    /// ② `not_enabled` · 함수 없음 · `unauthorized` 는 실패 한 줄 뒤 **이번 로그인 동안 입구를 닫는다**(`closesDoor`).
+    nonisolated static func groupPhotoRefusal(_ status: RPCStatus?, reason: String?, failed: String)
         -> (text: String, closesCrop: Bool, rereadMembership: Bool, closesDoor: Bool) {
         guard let status else { return (failed, true, false, true) }
         switch status {
         case .notEnabled: return (failed, true, false, true)
-        case .unauthorized: return (failed, true, false, !removing)
+        case .unauthorized: return (failed, true, false, true)
         case .forbidden:
             // reason 은 role · photo_locked 둘뿐(소마는 서버가 보지 않는다). 모르면 권한 갈래 — 다시 읽은 값이 스스로 맞춘다.
             return reason == "photo_locked" ? (GroupPhotoCopy.locked, true, true, false)
@@ -368,9 +355,9 @@ extension WorkTimerStore {
         }
     }
 
-    /// set · remove 응답의 그룹 줄에서 **사진 네 칸만** 옮긴다. 줄을 통째로 바꾸지 않는다 — 응답의 `chat_unread` 는 늘 0 이라
+    /// set 응답의 그룹 줄에서 **사진 네 칸만** 옮긴다. 줄을 통째로 바꾸지 않는다 — 응답의 `chat_unread` 는 늘 0 이라
     /// 통째로 바꾸면 대화방 안 읽은 배지가 사라진다(서버 인계 §3). 응답에 줄이 없으면 목록을 다시 읽는다.
-    private func applyGroupPhotoTeam(_ team: GroupSummary?, teamID: String) async {
+    func applyGroupPhotoTeam(_ team: GroupSummary?, teamID: String) async {
         guard let team, team.teamId == teamID, var list = groupState.list, var teams = list.teams,
               let index = teams.firstIndex(where: { $0.teamId == teamID }) else {
             await confirmGroupMembership()
@@ -382,5 +369,10 @@ extension WorkTimerStore {
         teams[index].photoMine = team.photoMine
         list.teams = teams
         groupState.list = list
+        // 사진이 생기면 만든 직후 실패해 들고 있던 JPEG 은 쓸 데가 없다(설정 [사진 바꾸기]로 올렸을 때도).
+        if GroupPhoto.url(path: team.photoPath) != nil {
+            groupPhoto.failedCreatePhotos[teamID] = nil
+            if groupPhoto.bandNoticeTeamID == teamID { groupPhoto.bandNotice = nil }
+        }
     }
 }

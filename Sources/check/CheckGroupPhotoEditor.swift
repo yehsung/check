@@ -3,7 +3,8 @@ import CheckCore
 import SwiftUI
 
 // 그룹 사진 바꾸기 화면(맥 0.4.4 — 인계 `.claude/group-photo-1206/HANDOFF-mac.md` 6절).
-//  · 설정 맨 위 '그룹 사진' 칸(`GroupPhotoSection`) — 72 표지 · [사진 바꾸기] · [지우기] · 안내 줄 · 상태 줄 · 지우기 확인 줄.
+//  · 설정 맨 위 '그룹 사진' 칸(`GroupPhotoSection`) — 72 표지 · [사진 바꾸기] · 안내 줄 · 상태 줄.
+//    0.4.5 에 [지우기] · 지우기 확인 줄을 뺐다(그룹 사진 필수 — 결재 #d_m5z8s2VhxRtW · 공통 §4. 서버 team_remove_photo 는 옛 앱용으로 그대로).
 //  · 자르기 덮개(`GroupPhotoCropOverlay`) — 그룹 패널을 통째로 덮는다(overlay — 창 높이 그대로). 새 창을 띄우지 않는다.
 // 판정 · 흐름은 스토어(`WorkTimerStoreGroupPhoto`) 한 곳. 자르기 셈은 공용 `GroupPhotoCrop`, 맥만의 덧셈(밀대 눈금 · 휠 판정)은 이 파일.
 // ImageRenderer 가 못 그리는 메뉴 · 고르기 · 글자 칸을 쓰지 않는다(메모 imagerenderer-blindfolds-menu).
@@ -21,17 +22,8 @@ struct GroupPhotoSection: View {
             HStack(spacing: 12) {
                 // 이 자리만 표지가 홀로 선다(옆에 이름 글자가 없다) — 사진이면 "<이름> 그룹 사진"으로 읽힌다.
                 GroupPhotoBadge(name: group?.name ?? "그룹", url: url, size: 72)
-                VStack(alignment: .leading, spacing: 6) {
-                    GroupSmallButton(title: GroupPhotoCopy.changeButton, prominent: true, enabled: canChange) {
-                        store.pickGroupPhoto()
-                    }
-                    // 가린 사진은 경로가 null 로 와서 [지우기]가 없다(§8-3 ⑫).
-                    if url != nil {
-                        GroupSmallButton(title: GroupPhotoCopy.removeButton, danger: true, enabled: canChange) {
-                            store.groupPhoto.notice = nil
-                            store.groupPhoto.confirmingRemove = true
-                        }
-                    }
+                GroupSmallButton(title: GroupPhotoCopy.changeButton, prominent: true, enabled: canChange) {
+                    store.pickGroupPhoto()
                 }
                 Spacer(minLength: 0)
             }
@@ -51,33 +43,7 @@ struct GroupPhotoSection: View {
                     .foregroundStyle(notice.isError ? CheckTheme.danger : CheckTheme.working)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if store.groupPhoto.confirmingRemove, url != nil {
-                removeConfirm
-            }
         }
-    }
-
-    /// 지우기 확인 줄 — 맥 확인 줄(`GroupConfirmRow`)과 같은 모양 · 같은 자리 순서([취소] 왼쪽 · [지우기] 오른쪽).
-    private var removeConfirm: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(GroupPhotoCopy.removeConfirm)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Spacer(minLength: 0)
-                GroupSmallButton(title: "취소", enabled: true) { store.groupPhoto.confirmingRemove = false }
-                GroupSmallButton(title: GroupPhotoCopy.removeButton, danger: true, enabled: store.canRemoveSelectedGroupPhoto) {
-                    Task { @MainActor in await store.removeSelectedGroupPhoto() }
-                }
-            }
-        }
-        .padding(10)
-        .background(
-            RoundedRectangle(cornerRadius: 9)
-                .fill(CheckTheme.danger.opacity(0.08))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.danger.opacity(0.45), lineWidth: 1))
-        )
     }
 }
 
@@ -390,7 +356,8 @@ struct GroupPhotoCropOverlay: View {
             } else {
                 GroupSmallButton(title: "완료", prominent: true, enabled: true) {
                     let rect = (crop ?? current).cropRect
-                    Task { @MainActor in await store.commitGroupPhotoCrop(rect) }
+                    // 만들기 사진이면 들고만 있고(0.4.5), 설정 사진이면 바로 올린다 — 갈래는 스토어 한 곳.
+                    Task { @MainActor in await store.commitGroupPhotoCropOverlay(draft, rect: rect) }
                 }
             }
         }

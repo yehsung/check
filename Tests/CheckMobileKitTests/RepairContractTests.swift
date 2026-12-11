@@ -106,7 +106,8 @@ struct RepairContractTests {
         let chat = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuChat.swift")
         #expect(chat.contains("var isCompact: Bool { typeSize.isAccessibilitySize && !isExpanded }"))
         #expect(chat.contains("if !isCompact {"), "접근성 글자에서 접힌 서랍이 최근 말·빠른 문구까지 그린다")
-        #expect(chat.contains("if isCompact { keyboardButton }"), "접힌 서랍에서 쓰는 길이 사라졌다")
+        // 1.0.24 F06: group 모드는 빠른 문구만이라 키보드 단추도 없다(`freeTextAllowed`) — legacy 의 접힌 서랍엔 그대로 선다.
+        #expect(chat.contains("if isCompact, freeTextAllowed { keyboardButton }"), "접힌 서랍에서 쓰는 길이 사라졌다")
     }
 
     // MARK: medium 7 — 상점 '고름' vs '착용 중'

@@ -33,6 +33,7 @@ import Testing
         #expect(tail.contains("ToolbarItem(placement: .topBarTrailing)"))
         #expect(tail.contains("RubyBalanceChip(store.rubyBalance, style: .toolbar)"), "상점과 같은 칩 · 같은 값이 아니다")
         let shop = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift")
-        #expect(shop.contains("RubyBalanceChip(store.rubyBalance, style: .toolbar)"), "상점이 다른 모양으로 갔다 — 두 화면이 갈린다")
+        // 〔1.0.24 · A02〕 상점 알약은 누르면 루비 내역을 연다(hint · action 이 붙었다) — 모양 · 값은 미션 화면과 같아야 한다.
+        #expect(shop.contains("RubyBalanceChip(store.rubyBalance, style: .toolbar"), "상점이 다른 모양으로 갔다 — 두 화면이 갈린다")
     }
 }

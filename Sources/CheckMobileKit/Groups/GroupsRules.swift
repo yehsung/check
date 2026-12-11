@@ -8,6 +8,13 @@ package enum GroupsRules {
 
     package static func usesMenu(chipCount: Int) -> Bool { chipCount > chipMenuThreshold }
 
+    /// 〔1.0.24 · F07〕 그룹 화면 · 그룹 설정이 아직 그룹 현황(카드)을 못 받았을 때: 받는 중이면 도는 표시, 화면을 연 뒤 받기가 실패했고
+    /// 다시 받는 중이 아니면 실패 줄 + [다시 시도]. 연 시각보다 앞선 실패는 세지 않는다(열 때 다시 부르므로 — 사람 프로필과 같은 규칙).
+    package static func detailLoadFailed(fetching: Bool, failedAt: Date?, openedAt: Date) -> Bool {
+        guard !fetching, let failedAt else { return false }
+        return failedAt >= openedAt
+    }
+
     /// 고른 그룹 id 를 정한다: 저장한 값이 목록에 있으면 그것, 없으면 처음 든 그룹(목록 첫 줄 — 서버가 처음 든 순서로 준다).
     /// 그룹이 0개면 nil(= 개인).
     package static func resolvedSelection(saved: String?, items: [GroupChipItem]) -> String? {
@@ -178,15 +185,125 @@ package enum GroupsRules {
     /// 운영자가 가린 글이 아님. 신고는 `report_target('team_chat', p_ref: 글 id, p_team_id)`.
     package static func canReportMessage(_ message: GroupChatMessageState, canReport: Bool) -> Bool {
         guard canReport, !message.isMine, !message.isPending, message.id > 0 else { return false }
-        if case .hiddenByOperator = message.kind { return false }
-        return true
+        return !message.isHidden
     }
 
-    /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §3〕 리그 줄 길게 누르기 [이 그룹 신고]를 다는가 — 신고 문이 열렸고 · 남의 그룹이고 ·
-    /// 운영자가 이름을 가리지 않은 줄(가린 줄은 이름이 null 이라 이름 신고가 뜻이 없다 — 1.0.24 에서 사진이 보이면 [그룹 사진]만, B1-6).
-    /// 안드로이드 `RankingsStore.canReport` 와 같은 판정. 보내기는 지금 길 그대로 `report_target(team_name, p_team_id)`.
-    package static func canReportLeagueRow(_ row: GroupLeagueRowState, canReport: Bool) -> Bool {
-        canReport && !row.isMine && !row.nameHidden
+    /// 〔1.0.24 · '새 글 N개 ↓' · 안드로이드 판 13 85ba2c81 과 같은 규칙〕 그룹 대화방 끝이 바뀌었을 때 무엇이 새로 붙었나.
+    /// 그룹은 줄 자리가 아니라 **본 가장 큰 서버 글 id**(`seenMaxID`)로 판단한다 — 차단으로 맨 아래 글이 걸러지거나(작아짐) 되살아나도(같음) 새 글이 아니다.
+    ///  · `jumps`: 처음 연 방(본 것 없음) · 받은 줄이 통째로 바뀜(첫 서버 글 id > 본 가장 큰 id — 틈) → 맨 밑에서 다시 선다.
+    ///  · `arrival.count`: 본 것보다 큰 id 의 **남의** 글 수. `anyMine`: 그 가운데 내 글이 있거나, 끝 줄이 바뀌었고 그 줄이 내가 보내는 중인 글.
+    ///  · 새로 둘 넘게 한꺼번에 와도 판단은 같다(안드로이드 옛 판정 '줄 번호 ≤ 1' 이 맨 밑에서 못 따라가던 자리 — 시험이 잰다).
+    package static func chatArrival(_ messages: [GroupChatMessageState], seenMaxID: Int64?, lastChanged: Bool) -> GroupChatArrival {
+        let serverMax = messages.lazy.filter { $0.id > 0 }.map(\.id).max()
+        let nextSeen = [seenMaxID, serverMax].compactMap { $0 }.max()
+        guard let seen = seenMaxID else {
+            return GroupChatArrival(jumps: true, arrival: MessagesArrival(count: 0, anyMine: false), seenMaxID: nextSeen)
+        }
+        if let firstServer = messages.first(where: { $0.id > 0 }), firstServer.id > seen {
+            return GroupChatArrival(jumps: true, arrival: MessagesArrival(count: 0, anyMine: false), seenMaxID: nextSeen)
+        }
+        let fresh = messages.filter { $0.id > seen }
+        let sendingNow = lastChanged && messages.last.map { $0.isMine && $0.isPending } == true
+        let arrival = MessagesArrival(count: fresh.filter { !$0.isMine }.count, anyMine: sendingNow || fresh.contains { $0.isMine })
+        return GroupChatArrival(jumps: false, arrival: arrival, seenMaxID: nextSeen)
+    }
+
+    /// 〔1.0.24 · 안드로이드 판 13 ead00a34 와 같은 자리〕 말풍선 편집 메뉴에 [차단]을 다는가 — 남의 글 · 보낸 사람을 안다(탈퇴 아님) ·
+    /// 가린 글 아님(가린 글은 기울인 안내 그대로) · 차단할 문(메시지 스토어)이 있다 · 이미 차단해 숨긴 사람이 아니다. 보내는 중은 내 글뿐이라 따로 보지 않는다.
+    package static func canBlockSender(_ message: GroupChatMessageState, blockAvailable: Bool, alreadyBlocked: Set<String>) -> Bool {
+        guard blockAvailable, !message.isMine, let sender = message.senderID, !sender.isEmpty, !alreadyBlocked.contains(sender) else { return false }
+        return !message.isHidden
+    }
+
+    /// 〔1.0.24 · A46 · 결재 #d_9xzfoKYshnX2 · REACTIONS-HIDE-contract §2-6〕 말풍선 메뉴에 [가리기]를 다는가 — 서버 문(`features.team_chat_hide`)이 열렸고 ·
+    /// 이 그룹의 그룹장 · 부그룹장이고(운영자가 관리하는 그룹은 아님 — 확성기 내리기와 같은 판정) · 서버에 닿은 글(보내는 중 · 실패 아님) ·
+    /// 아직 가리지 않은 글(글 · 이모티콘 · 사진). 내 글도 가릴 수 있다. **부그룹장은 그룹장 글을 못 가린다**(아는 때만 거른다 — 모르면 서버가 `forbidden`).
+    package static func canHideMessage(_ message: GroupChatMessageState, hideOpen: Bool, card: GroupCardState?, senderRole: GroupRole?) -> Bool {
+        guard hideOpen, let card, canManage(card), message.id > 0, !message.isPending, !message.sendFailed, !message.isHidden else { return false }
+        return !deputyFacesOwner(message, card: card, senderRole: senderRole)
+    }
+
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 자리표에 [다시 보이기]를 다는가 — 운영자가 가린 자리표에는 메뉴가 없다(서버도 `admin_hidden` 으로 막는다).
+    package static func canUnhideMessage(_ message: GroupChatMessageState, hideOpen: Bool, card: GroupCardState?, senderRole: GroupRole?) -> Bool {
+        guard hideOpen, let card, canManage(card), message.id > 0, case .hiddenByLeader = message.kind else { return false }
+        return !deputyFacesOwner(message, card: card, senderRole: senderRole)
+    }
+
+    /// 부그룹장이 그룹장 글을 마주했나(서버 `forbidden` 과 같은 판정 — 내 글이면 아니다).
+    private static func deputyFacesOwner(_ message: GroupChatMessageState, card: GroupCardState, senderRole: GroupRole?) -> Bool {
+        card.role == .deputy && !message.isMine && senderRole == .owner
+    }
+
+    /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답 → 안내 한 줄. 됐으면 '글을 가렸어요' / '글을 다시 보이게 했어요'.
+    package static func hideText(_ outcome: GroupChatHideOutcome, hiding: Bool) -> String {
+        switch outcome {
+        case .done(let hidden, _): hidden ? GroupsText.messageHiddenToast : GroupsText.messageUnhiddenToast
+        case .forbidden: hiding ? GroupsText.hideForbidden : GroupsText.unhideForbidden
+        case .adminDecided: GroupsText.hideAdminDecided
+        case .adminHidden: GroupsText.unhideAdminHidden
+        case .notFound: GroupsText.hideNotFound
+        case .suspended: GroupsText.suspendedAction
+        case .unavailable: GroupsText.hideUnavailable
+        case .failed: hiding ? GroupsText.hideFailed : GroupsText.unhideFailed
+        }
+    }
+
+    /// 〔그룹 사진 1.0.24 · 계약 group-photo-1206 §8-3-4 · §8-7-1〕 리그 줄 길게 누르기 신고 입구. 신고 문이 닫혔거나 내 그룹 줄이면 없음.
+    /// 이름이 보이는 남의 줄 = `.group`(지금 [이 그룹 신고] — 사진이 있으면 시트 첫 걸음에서 고른다). 이름 가린 남의 줄은 이름 신고가 뜻이 없어
+    /// 사진 문이 열리고 사진이 보일 때만 `.photoOnly`([그룹 사진 신고]). 1.0.23 의 `canReportLeagueRow` 는 `== .group` 과 같았다.
+    package static func leagueReport(_ row: GroupLeagueRowState, canReport: Bool, photoOpen: Bool) -> GroupLeagueReport? {
+        guard canReport, !row.isMine else { return nil }
+        guard row.nameHidden else { return .group }
+        return photoOpen && row.photoURL != nil ? .photoOnly : nil
+    }
+
+    /// 〔1.0.24 · 계약 §8-5-3 · §8-7-1〕 공개 찾기 줄의 깃발. 내 그룹 줄은 신고 입구가 없다(자기 그룹 신고는 그룹 설정 [이 그룹 신고]로만 —
+    /// 맥 · 안드로이드도 남의 그룹 줄에만). 이름 가린 줄은 사진 문 ∧ 사진 보임일 때만 [그룹 사진 신고], 그 밖은 지금 깃발(`.group`).
+    package static func publicReport(_ row: GroupPublicRowState, canReport: Bool, photoOpen: Bool) -> GroupLeagueReport? {
+        guard canReport, !row.isMember else { return nil }
+        guard row.nameHidden else { return .group }
+        return photoOpen && row.photoURL != nil ? .photoOnly : nil
+    }
+
+    /// 〔1.0.24 · 계약 §8-1-10 · §8-3-17 · §8-7-3〕 그룹 신고(`.group`)에서 고를 수 있는 것.
+    ///  · [그룹 이름]: 그룹장은 못 한다(신고 대상 = 그룹장 = 자기라 서버가 늘 invalid). 남의 그룹(`card` 없음)은 된다.
+    ///  · [그룹 사진]: 사진 문 ∧ 사진 있음(가렸으면 서버가 경로를 null 로 줘 없음) ∧ 내가 올린 사진이 아님(`photo_mine` 하나로 — 역할로 빼지 않는다).
+    /// 둘이면 시트 첫 걸음 '무엇을 신고할까요?', 하나면 그것으로 바로, 없으면 설정 줄을 숨긴다.
+    package static func reportChoices(card: GroupCardState?, photoOpen: Bool, hasPhoto: Bool) -> [GroupReportChoice] {
+        var choices: [GroupReportChoice] = []
+        if card?.role != .owner { choices.append(.name) }
+        if photoReportable(photoMine: card?.photoMine == true, hasPhoto: hasPhoto, gateOpen: photoOpen) { choices.append(.photo) }
+        return choices
+    }
+
+    /// 〔1.0.24〕 [그룹 사진]을 신고할 수 있나(인계 B1-4).
+    package static func photoReportable(photoMine: Bool, hasPhoto: Bool, gateOpen: Bool) -> Bool {
+        gateOpen && hasPhoto && !photoMine
+    }
+
+    /// 〔1.0.24 · 그룹 사진 바꾸기〕 그룹 사진 칸 · 큰 표지 누르기를 여는 역할 — 그룹장 · 부그룹장. **`adminManaged` 를 보지 않는다**
+    /// (#d_juIw4xHqPWH9 — 그룹 사진에는 소마 예외가 없다). `canManage` · `isOwner` 는 소마에서 늘 거짓이라 쓰지 않는다.
+    package static func canEditGroupPhoto(_ card: GroupCardState) -> Bool {
+        card.role == .owner || card.role == .deputy
+    }
+
+    /// 〔1.0.24〕 사진 칸 안내 줄 — 잠금이 가림보다 앞선다. 가림은 경로와 상관없다(계약 §8-3-12 — 가리면 서버가 경로를 늘 null 로 준다).
+    package static func photoNote(locked: Bool, hidden: Bool) -> GroupPhotoNote? {
+        if locked { return .locked }
+        return hidden ? .hidden : nil
+    }
+
+    /// 〔1.0.24〕 바꾸기 · 지우기 결과 한 줄. 실패 글자는 둘이 따로다(계약 §8-3-1 — 지우기 실패에 올리기 실패 글자를 쓰지 않는다).
+    /// 거절(권한 · 잠금 · 정지)은 서버 세 함수가 같은 순서로 거절하므로 같은 글자.
+    package static func photoText(_ outcome: GroupPhotoOutcome, removing: Bool) -> String {
+        switch outcome {
+        case .changed: return removing ? GroupsText.photoRemoved : GroupsText.photoChanged
+        case .forbidden: return GroupsText.photoForbidden
+        case .locked: return GroupsText.photoLockedNote
+        case .suspended: return GroupsText.suspendedAction
+        case .rateLimited: return GroupsText.photoRateLimited
+        case .notEnabled, .failed: return removing ? GroupsText.photoRemoveFailed : GroupsText.photoFailed
+        }
     }
 
     package static func canManage(_ card: GroupCardState) -> Bool {

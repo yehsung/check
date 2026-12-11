@@ -510,7 +510,9 @@ private func avFetches(_ host: String) -> Int {
         }
         let groupChat = avatars.filter { $0.file == "CheckGroupChatView.swift" }
         #expect(groupChat.count == 1, "\(groupChat.map(\.text))")
-        #expect(groupChat.first.map { $0.text.contains("userID: message.from?.userId") && $0.text.contains("characterHint: message.from?.character") } == true,
+        // F16(12-08): 탈퇴한 보낸 사람은 `DeletedPersonFace` 가 열쇠 · 사진 · 착용값을 비운다('탈' 이니셜 원) — 그 밖에는 그 사람 id · 착용값 그대로.
+        #expect(groupChat.first.map { $0.text.contains("userID: DeletedPersonFace.lookupUserID(message.from?.userId,")
+                    && $0.text.contains("characterHint: deleted ? nil : message.from?.character") } == true,
                 "대화방 글 줄이 보낸 사람 id · 착용값을 안 넘긴다")
         let groupScreens = avatars.filter { $0.file == "CheckGroupScreens.swift" }
         #expect(groupScreens.count == 2, "\(groupScreens.map(\.text))")
@@ -526,8 +528,9 @@ private func avFetches(_ host: String) -> Int {
 
         // 자리마다 **그 사람의** id 다(엉뚱한 칸을 넘기면 남의 캐릭터가 선다).
         let expected: [(String, String)] = [
-            ("CheckMessageView.swift", "userID: store.selectedMessagePeerID"),
-            ("CheckMessageView.swift", "userID: entry.peerUserID"),
+            // F16(12-08): 1:1 머리 · 받은 말풍선 얼굴은 탈퇴한 상대면 `DeletedPersonFace` 가 열쇠를 비운다 — 그 밖에는 그 사람 id 그대로.
+            ("CheckMessageView.swift", "userID: DeletedPersonFace.lookupUserID(store.selectedMessagePeerID,"),
+            ("CheckMessageView.swift", "userID: DeletedPersonFace.lookupUserID(entry.peerUserID,"),
             ("CheckBlockReportViews.swift", "userID: person.userID"),
             ("MiniGamePanel.swift", "userID: winner.userID"),
             ("MiniGamePanel.swift", "userID: entry.userID"),

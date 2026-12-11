@@ -240,10 +240,18 @@ struct GamesMahjongSeatCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// 탁자 위 선수 = 착용 캐릭터(12-06 #d_ZyQZSTg31DEm — 판 위는 무대). 무표정 · 근무 링 없음(J4 — 내 자리는 시계 링이 따로 두른다).
+    /// 연습 판 봇은 서버 · 코어가 로봇 캐릭터를 싣는다. **탈퇴 자리만 지금 모양**(이름 '탈퇴' 이니셜 · 흐림 — J3: 탈퇴한 사람은 캐릭터가 없다).
+    @ViewBuilder
     private func avatar(_ size: CGFloat) -> some View {
-        let id = seat.user?.userId ?? "seat-\(seat.seatNo)"
-        return PersonAvatar(name: name, colorSeed: id, url: seat.user?.avatarUrl.flatMap(URL.init(string:)), userID: id, size: size,
-                            characterHint: mine ? (me?.characterID ?? seat.user?.character) : seat.user?.character)
+        if seat.deleted == true {
+            let id = seat.user?.userId ?? "seat-\(seat.seatNo)"
+            PersonAvatar(name: name, colorSeed: id, url: seat.user?.avatarUrl.flatMap(URL.init(string:)), userID: id, size: size,
+                         characterHint: seat.user?.character)
+        } else {
+            CharacterPortrait(id: mine ? (me?.characterID ?? seat.user?.character) : seat.user?.character, mood: .plain, size: size,
+                              subject: mine ? .mine : .opponent)
+        }
     }
 
     private func score(_ size: CGFloat) -> some View {

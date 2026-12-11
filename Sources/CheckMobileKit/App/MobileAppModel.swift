@@ -288,6 +288,8 @@ public final class MobileAppModel {
         self.appearance = appearance
         self.characters = characters
         self.groups = GroupsStore(defaults: env.storage.defaults)
+        // 〔1.0.24 · F06〕 대결 8종이 순위 스위치를 읽는 길(모드는 호스트가 세션에서 바로 읽는다).
+        host.groups = self.groups
         self.megaphoneBanner = megaphoneBanner
         self.context = context
         self.push = PushCoordinator(context: context)

@@ -68,6 +68,20 @@ private enum GP {
         return a.tiffRepresentation == b.tiffRepresentation
     }
 
+    /// 두 그림의 가장 큰 채널 차(크기가 다르면 1).
+    static func maxChannelDifference(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGFloat {
+        guard a.pixelsWide == b.pixelsWide, a.pixelsHigh == b.pixelsHigh else { return 1 }
+        var worst: CGFloat = 0
+        for y in 0..<a.pixelsHigh {
+            for x in 0..<a.pixelsWide {
+                guard let p = a.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), let q = b.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return 1 }
+                worst = max(worst, abs(p.redComponent - q.redComponent), abs(p.greenComponent - q.greenComponent),
+                            abs(p.blueComponent - q.blueComponent), abs(p.alphaComponent - q.alphaComponent))
+            }
+        }
+        return worst
+    }
+
     /// 렌더를 남길 폴더(없으면 남기지 않는다).
     static var renderDir: URL? {
         ProcessInfo.processInfo.environment["CHECK_GROUP_PHOTO_RENDER_DIR"].map { URL(fileURLWithPath: $0, isDirectory: true) }
@@ -164,12 +178,14 @@ struct GroupPhotoWiringTests {
 struct GroupPhotoSourceContractTests {
     private static func sources() throws -> [String: String] { try V0325TooltipTests.strippedSources() }
 
-    @Test("그룹 표지는 모두 GroupPhotoBadge 를 거친다 — 첫 글자 네모(GroupRoomBadge)는 표지 뷰 안 한 곳 · 부르는 자리 열다섯 곳(A7 두 갈래 · 0.4.4 넷) · 설정 칸 72 만 홀로 선다")
+    @Test("그룹 표지는 모두 GroupPhotoBadge 를 거친다 — 첫 글자 네모는 없다(0.4.5 아잉이 얼굴) · 아잉이 표지는 표지 뷰 안 한 곳 · 부르는 자리 열다섯 곳(A7 두 갈래 · 0.4.4 넷) · 설정 칸 72 만 홀로 선다")
     func everyGroupFaceGoesThroughBadge() throws {
         let sources = try Self.sources()
-        let roomBadge = sources.filter { $0.value.contains("GroupRoomBadge(") }.map(\.key).sorted()
-        #expect(roomBadge == ["CheckGroupPhotoBadge.swift"], "첫 글자 네모를 직접 그리는 자리: \(roomBadge)")
-        #expect(V0325TooltipTests.count("GroupRoomBadge(", in: sources["CheckGroupPhotoBadge.swift"] ?? "") == 1)
+        let roomBadge = sources.filter { $0.value.contains("GroupRoomBadge") }.map(\.key).sorted()
+        #expect(roomBadge.isEmpty, "첫 글자 네모가 남았다: \(roomBadge)")
+        let aingCover = sources.filter { $0.value.contains("GroupAingCover(") }.map(\.key).sorted()
+        #expect(aingCover == ["CheckGroupPhotoBadge.swift"], "아잉이 표지를 직접 그리는 자리: \(aingCover)")
+        #expect(V0325TooltipTests.count("GroupAingCover(", in: sources["CheckGroupPhotoBadge.swift"] ?? "") == 1)
         var calls: [(file: String, text: String)] = []
         for (file, text) in sources where file != "CheckGroupPhotoBadge.swift" {
             calls += GP.calls(of: "GroupPhotoBadge", in: text).map { (file, $0) }
@@ -217,14 +233,15 @@ struct GroupPhotoSourceContractTests {
         #expect(groups.contains("photoURL: GroupPhoto.url(path: team?.photoPath)"))
     }
 
-    @Test("표지 뷰 — 새 URLSession 없이 사람 사진 캐시를 같이 쓴다 · 첫 글자 네모는 늘 숨김 · 읽는 말은 세 기기 같은 글자")
+    @Test("표지 뷰 — 새 URLSession 없이 사람 사진 캐시를 같이 쓴다 · 옆에 이름이 있으면 숨김 · 받는 중 빈 네모는 늘 숨김 · 읽는 말은 세 기기 같은 글자")
     func badgeViewContracts() throws {
         let badge = try #require(try Self.sources()["CheckGroupPhotoBadge.swift"])
         #expect(!badge.contains("URLSession"))
         #expect(badge.contains("AvatarImageCache.shared.image(for: url)"))
-        #expect(badge.contains(".accessibilityHidden(decorative || image == nil)"))
+        #expect(badge.contains(".accessibilityHidden(decorative || face == .loading)"))
         #expect(GroupPhotoCopy.spokenLabel("소마") == "소마 그룹 사진")
         #expect(GroupPhotoCopy.spokenLabel("") == "그룹 사진")
+        #expect(GroupPhotoCopy.noPhotoSpoken == "그룹 사진 없음")
     }
 }
 
@@ -237,7 +254,7 @@ struct GroupPhotoRenderTests {
             scale: 2))
     }
 
-    @Test("표지 — 사진이면 가운데가 사진 · 네 모서리는 바탕(둥근 네모 28%) · 주소 없음 · 깨진 파일은 첫 글자 네모(같은 그림 · 같은 크기)")
+    @Test("표지 — 사진이면 가운데가 사진 · 네 모서리는 바탕(둥근 네모 28%) · 주소 없음 · 깨진 파일은 아잉이 얼굴(같은 그림 · 같은 크기)")
     func badgeShapes() throws {
         let dir = try GP.scratch("badge")
         let red = try GP.jpegFile(.red, in: dir, name: "red.jpg")
@@ -258,12 +275,14 @@ struct GroupPhotoRenderTests {
         // 가장자리 가운데는 사진(선 1px 은 검정 10% — 빨강 위라 여전히 붉다).
         #expect(GP.rgb(photo, x: 12, y: 38).r > 0.7)
         #expect(!GP.isRed(GP.rgb(none, x: 38, y: 38)))
-        #expect(GP.sameBitmap(none, failed), "깨진 사진이 첫 글자 네모로 떨어지지 않았다")
+        // 아잉이 그림은 고화질 줄이기라 같은 뷰를 두 번 구워도 몇 픽셀이 1/255 다르다(12-11 실측 14px · Δ 0.004) — 거의 같음으로 잰다.
+        // (첫 글자 네모 · 사진과는 수십 % 차이라 이 허용치가 결함을 덮지 않는다.)
+        #expect(GP.maxChannelDifference(none, failed) <= 2.0 / 255, "깨진 사진이 아잉이 얼굴로 떨어지지 않았다")
         #expect(!GP.sameBitmap(none, photo))
-        // 대조군 — 첫 글자 네모도 모서리는 둥글다(지금 GroupRoomBadge 그대로).
+        // 대조군 — 아잉이 표지도 모서리는 둥글다(0.4.5 — 첫 글자 네모 자리).
         #expect(GP.isBlue(GP.rgb(none, x: 9, y: 9)))
         try GP.save(photo, "badge-photo")
-        try GP.save(none, "badge-initial")
+        try GP.save(none, "badge-aing")
     }
 
     @Test("고르기 목록 · 대화방 묶음 줄 — 사진이 있어도 없어도 높이가 같다")
@@ -296,7 +315,7 @@ struct GroupPhotoRenderTests {
         try GP.save(roomPhoto, "chat-room-line")
     }
 
-    @Test("리그 줄 — 사진이 있으면 사진 네모 · 없으면 첫 글자 네모 · 센터 배지는 그대로 붙고 줄 높이는 같다")
+    @Test("리그 줄 — 사진이 있으면 사진 네모 · 없으면 아잉이 얼굴 · 센터 배지는 그대로 붙고 줄 높이는 같다")
     func leagueRow() throws {
         let dir = try GP.scratch("league")
         let red = try GP.jpegFile(.systemRed, in: dir, name: "league.jpg")

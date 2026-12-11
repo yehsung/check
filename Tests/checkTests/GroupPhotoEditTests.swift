@@ -240,7 +240,7 @@ struct GroupPhotoEditTests {
         #expect(!GroupGates.legacy.teamPhoto)
     }
 
-    @Test("★ 스위치가 꺼져 있으면 고르기 · 올리기 · 지우기 모두 요청 0건 · 오류 문구도 없다(그룹원 · legacy 도 같다)")
+    @Test("★ 스위치가 꺼져 있으면 고르기 · 올리기 모두 요청 0건 · 오류 문구도 없다(그룹원 · legacy 도 같다)")
     func switchOffMakesNoRequests() async throws {
         let dir = try GPE.scratch("off")
         let file = dir.appendingPathComponent("p.png")
@@ -255,8 +255,7 @@ struct GroupPhotoEditTests {
             store.groupPhoto.draft = GPE.draft()
             #expect(store.visibleGroupPhotoDraft == nil, "\(label) — 덮개가 섰다")
             await store.commitGroupPhotoCrop(CGRect(x: 0, y: 0, width: 800, height: 800))
-            await store.removeSelectedGroupPhoto()
-            #expect(!store.canChangeSelectedGroupPhoto && !store.canRemoveSelectedGroupPhoto)
+            #expect(!store.canChangeSelectedGroupPhoto)
             #expect(GPE.photoCalls(host).filter { $0 != "team_mine" }.isEmpty, "\(label): \(GPE.photoCalls(host))")
             #expect(store.groupPhoto.notice == nil && store.groupPhoto.cropError == nil, "\(label) — 오류 문구를 보였다")
         }
@@ -271,16 +270,16 @@ struct GroupPhotoEditTests {
         }
         let locked = store("locked", GPE.row(role: "owner", path: GPE.pathA, locked: true))
         defer { groupScreenStopLoops(locked) }
-        #expect(locked.groupPhotoGuideLine == GroupPhotoCopy.locked && !locked.canChangeSelectedGroupPhoto && !locked.canRemoveSelectedGroupPhoto)
+        #expect(locked.groupPhotoGuideLine == GroupPhotoCopy.locked && !locked.canChangeSelectedGroupPhoto)
         let hidden = store("hidden", GPE.row(role: "deputy", path: nil, hidden: true))
         defer { groupScreenStopLoops(hidden) }
-        #expect(hidden.groupPhotoGuideLine == GroupPhotoCopy.hidden && hidden.canChangeSelectedGroupPhoto && !hidden.canRemoveSelectedGroupPhoto)
+        #expect(hidden.groupPhotoGuideLine == GroupPhotoCopy.hidden && hidden.canChangeSelectedGroupPhoto)
         let hiddenWithPath = store("hidden-path", GPE.row(role: "owner", path: GPE.pathA, hidden: true))
         defer { groupScreenStopLoops(hiddenWithPath) }
         #expect(hiddenWithPath.groupPhotoGuideLine == GroupPhotoCopy.hidden, "가림 판정이 경로를 본다")
         let plain = store("plain", GPE.row(role: "owner", path: nil))
         defer { groupScreenStopLoops(plain) }
-        #expect(plain.groupPhotoGuideLine == nil && plain.canChangeSelectedGroupPhoto && !plain.canRemoveSelectedGroupPhoto)
+        #expect(plain.groupPhotoGuideLine == nil && plain.canChangeSelectedGroupPhoto)
         let suspended = store("suspended", me: GPE.suspendedMe, GPE.row(role: "owner", path: GPE.pathA, locked: true))
         defer { groupScreenStopLoops(suspended) }
         #expect(suspended.groupPhotoGuideLine == GroupPhotoCopy.suspended && !suspended.canChangeSelectedGroupPhoto)
@@ -452,12 +451,8 @@ struct GroupPhotoEditTests {
         // 옛 그룹 문구가 사진 흐름 어디에도 없다(값 · 소스).
         let old = [WorkTimerStore.groupUnavailableMessage, "이 그룹에서 할 수 있는 권한이 없어요", "잠시 후 다시 해 주세요"]
         for status in [RPCStatus.notEnabled, .unauthorized, .forbidden, .suspended, .rateLimited, .invalidPhoto, .invalid, RPCStatus(rawValue: "weird")] {
-            for removing in [false, true] {
-                let text = WorkTimerStore.groupPhotoRefusal(status, reason: nil,
-                                                            failed: removing ? GroupPhotoCopy.removeFailed : GroupPhotoCopy.failed,
-                                                            removing: removing).text
-                #expect(!old.contains(text), "\(status.rawValue)")
-            }
+            let text = WorkTimerStore.groupPhotoRefusal(status, reason: nil, failed: GroupPhotoCopy.failed).text
+            #expect(!old.contains(text), "\(status.rawValue)")
         }
     }
 
@@ -486,9 +481,9 @@ struct GroupPhotoEditTests {
         defer { groupScreenStopLoops(other) }
         openSettings(other, [GPE.row(role: "owner")])
         other.groupPhoto.draft = GPE.draft()
-        other.groupPhoto.confirmingRemove = true
+        other.groupPhoto.createNudging = true
         other.closeGroupPanel()
-        #expect(other.groupPhoto.draft == nil && !other.groupPhoto.confirmingRemove)
+        #expect(other.groupPhoto.draft == nil && !other.groupPhoto.createNudging)
         other.groupPhoto.notice = GroupPhotoNotice(text: "x", isError: true)
         other.resetGroupState()
         #expect(other.groupPhoto.notice == nil)
@@ -499,52 +494,29 @@ struct GroupPhotoEditTests {
         #expect(other.visibleGroupPhotoDraft == nil)
     }
 
-    // MARK: - 지우기(7-2 #17 · #17-1)
+    // MARK: - 지우기 뺌(0.4.5 — 그룹 사진 필수 · 공통 §4)
 
-    @Test("지우기 — 확인 줄 → '지우는 중' → team_remove_photo → 사진 없음 · '지웠어요' · 실패는 '지우지 못했어요'(올리기 문구 없음)")
-    func remove() async {
-        let host = "group-photo-edit-remove"
-        let store = photoStore(host) { call, _ in
-            call.rpc == "team_remove_photo" ? GPE.written(GPE.row(role: "owner", path: nil)) : nil
+    @Test("[지우기] 뺌 — 설정 사진 칸은 [사진 바꾸기]만 · 확인 줄 · '지웠어요' 글이 없다 · 맥은 team_remove_photo 를 부르지 않는다(서버 함수는 옛 앱용으로 그대로)")
+    func removeIsGone() throws {
+        let sources = try GPE.sources()
+        let editor = try #require(sources["CheckGroupPhotoEditor.swift"])
+        #expect(V0325TooltipTests.count("GroupSmallButton(", in: editor.components(separatedBy: "enum GroupPhotoCropLayout")[0]) == 1,
+                "설정 사진 칸에 단추가 [사진 바꾸기] 하나가 아니다")
+        for word in ["removeConfirm", "confirmingRemove", "removeSelectedGroupPhoto", "canRemoveSelectedGroupPhoto"] {
+            let hits = sources.filter { $0.value.contains(word) }.map(\.key).sorted()
+            #expect(hits.isEmpty, "'\(word)' 가 남았다: \(hits)")
         }
-        defer { groupScreenStopLoops(store) }
-        openSettings(store, [GPE.row(role: "owner", path: GPE.pathA, unread: 2)])
-        #expect(store.canRemoveSelectedGroupPhoto)
-        store.groupPhoto.confirmingRemove = true
-        store.groupPhoto.removing = true
-        #expect(store.groupPhotoProgressLine == GroupPhotoCopy.removing)
-        store.groupPhoto.removing = false
-        await store.removeSelectedGroupPhoto()
-        #expect(GPE.photoCalls(host) == ["team_remove_photo"])
-        #expect(GroupStoreStubProtocol.calls(host: host).first { $0.rpc == "team_remove_photo" }?.json["p_team_id"] as? String == F.teamA)
-        #expect(store.selectedGroup?.photoPath == nil && store.selectedGroup?.chatUnread == 2)
-        #expect(store.groupPhoto.notice == GroupPhotoNotice(text: GroupPhotoCopy.removed, isError: false) && !store.groupPhoto.confirmingRemove)
-
-        // 넷째 칸 = 서버가 문을 닫았나(아이폰 1.0.24 지우기: not_enabled · 함수 없음만 입구를 숨긴다).
-        let table: [(String, Reply?, String, Bool)] = [
-            ("missing", nil, GroupPhotoCopy.removeFailed, true),
-            ("not-enabled", GPE.status("not_enabled"), GroupPhotoCopy.removeFailed, true),
-            ("unauthorized", GPE.status("unauthorized"), GroupPhotoCopy.removeFailed, false),
-            ("invalid", GPE.status("invalid"), GroupPhotoCopy.removeFailed, false),
-            ("weird", GPE.status("weird"), GroupPhotoCopy.removeFailed, false),
-            ("network", Reply(status: 500, body: "oops"), GroupPhotoCopy.removeFailed, false),
-            ("locked", GPE.status("forbidden", reason: "photo_locked"), GroupPhotoCopy.locked, false),
-            ("role", GPE.status("forbidden", reason: "role"), GroupPhotoCopy.forbiddenRole, false),
-            ("suspended", GPE.status("suspended"), "이용이 잠시 멈춘 계정이에요", false),
-        ]
-        for (label, reply, text, closes) in table {
-            let failHost = "group-photo-edit-remove-\(label)"
-            let failing = photoStore(failHost) { call, _ in
-                call.rpc == "team_remove_photo" ? (reply ?? GroupStoreStubProtocol.missing("team_remove_photo")) : nil
-            }
-            defer { groupScreenStopLoops(failing) }
-            openSettings(failing, [GPE.row(role: "owner", path: GPE.pathA)])
-            await failing.removeSelectedGroupPhoto()
-            #expect(failing.groupPhoto.notice == GroupPhotoNotice(text: text, isError: true), "\(label): \(String(describing: failing.groupPhoto.notice))")
-            #expect(failing.groupPhoto.notice?.text != GroupPhotoCopy.failed, "\(label) — 지우기에 '올리지 못했어요'")
-            #expect(failing.groupPhoto.serverClosed == closes, "\(label)")
-            #expect(failing.groupPhotoClosedLine == (closes ? text : nil), "\(label)")
+        // 그룹 사진 파일들에 '지우기' 글자가 없다(다른 기능의 '지우기'는 이 시험의 몫이 아니다).
+        for file in ["CheckGroupPhotoEditor.swift", "WorkTimerStoreGroupPhoto.swift", "WorkTimerStoreGroupPhotoRequired.swift",
+                     "CheckGroupPhotoRequired.swift", "CheckGroupPhotoBadge.swift"] {
+            let text = try #require(sources[file], "\(file) 를 못 읽었다")
+            #expect(!text.contains("지우기") && !text.contains("지웠어요") && !text.contains("지울까요"), "\(file) 에 지우기 글자가 남았다")
         }
+        // 정의(공용 `GroupPhotoWire` 의 `func removeTeamPhoto(` — 폰 · 옛 길이 쓴다)는 빼고 부르는 자리만 센다.
+        let callers = sources.filter {
+            V0325TooltipTests.count("removeTeamPhoto(", in: $0.value) > V0325TooltipTests.count("func removeTeamPhoto(", in: $0.value)
+        }.map(\.key)
+        #expect(callers.isEmpty, "맥이 team_remove_photo 를 부른다: \(callers)")
     }
 
     // MARK: - 신고(7-2 #20 · #20-1)
@@ -642,18 +614,13 @@ struct GroupPhotoEditTests {
     @Test("문구 값 — CONTRACT §8-2 ③ · §8-3 ① ② ⑨ 와 한 글자도 다르지 않다(짧은 글자는 바이너리로 못 잰다)")
     func copyValues() {
         #expect(GroupPhotoCopy.changed == "그룹 사진을 바꿨어요")
-        #expect(GroupPhotoCopy.removed == "그룹 사진을 지웠어요")
-        #expect(GroupPhotoCopy.removeConfirm == "그룹 사진을 지울까요? 첫 글자 표지로 돌아가요")
-        #expect(GroupPhotoCopy.removeButton == "지우기")
         #expect(GroupPhotoCopy.uploading == "사진을 올리는 중…")
-        #expect(GroupPhotoCopy.removing == "사진을 지우는 중…")
         #expect(GroupPhotoCopy.unreadable == "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요")
         #expect(GroupPhotoCopy.forbiddenRole == "그룹장·부그룹장만 바꿀 수 있어요")
         #expect(GroupPhotoCopy.locked == "운영자가 그룹 사진 바꾸기를 잠갔어요")
         #expect(GroupPhotoCopy.hidden == "운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요")
         #expect(GroupPhotoCopy.rateLimited == "오늘은 그룹 사진을 더 바꿀 수 없어요")
         #expect(GroupPhotoCopy.failed == "올리지 못했어요. 다시 시도해 주세요")
-        #expect(GroupPhotoCopy.removeFailed == "지우지 못했어요. 다시 시도해 주세요")
         #expect(GroupPhotoCopy.cropGuide == "끌어서 옮기고, 핀치·휠·밀대로 크기를 맞춰요")
         #expect(GroupPhotoCopy.pickerMessage == "그룹 사진으로 쓸 사진을 고르세요")
         #expect(GroupPhotoCopy.reportPickTitle == "무엇을 신고할까요?")
@@ -738,7 +705,7 @@ struct GroupPhotoEditTests {
 
     // MARK: - 렌더(7-4)
 
-    @Test("설정 칸 그림 — 사진 있음(두 단추) · 사진 없음 · 잠금 · 가림 · 지우는 중 · 지우기 실패 · 소마 그룹장/부그룹장 · 스위치 꺼짐은 칸 없음")
+    @Test("설정 칸 그림 — 사진 있음([사진 바꾸기]만) · 사진 없음 · 잠금 · 가림 · 올리는 중 · 올리기 실패 · 소마 그룹장/부그룹장 · 스위치 꺼짐은 칸 없음")
     func settingsRenders() throws {
         let photoURL = try #require(GroupPhoto.url(path: GPE.pathA))
         AvatarImageCache.shared.insert(Self.solid(.systemTeal), for: photoURL)
@@ -770,11 +737,10 @@ struct GroupPhotoEditTests {
         for (label, row, tweak) in [
             ("locked", GPE.row(role: "owner", path: GPE.pathA, locked: true), { (_: WorkTimerStore) in }),
             ("hidden", GPE.row(role: "owner", path: nil, hidden: true), { _ in }),
-            ("removing", GPE.row(role: "owner", path: GPE.pathA), { $0.groupPhoto.removing = true }),
-            ("remove-failed", GPE.row(role: "owner", path: GPE.pathA), {
-                $0.groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.removeFailed, isError: true)
+            ("uploading", GPE.row(role: "owner", path: GPE.pathA), { $0.groupPhoto.uploading = true }),
+            ("upload-failed", GPE.row(role: "owner", path: GPE.pathA), {
+                $0.groupPhoto.notice = GroupPhotoNotice(text: GroupPhotoCopy.failed, isError: true)
             }),
-            ("remove-confirm", GPE.row(role: "owner", path: GPE.pathA), { $0.groupPhoto.confirmingRemove = true }),
             ("soma-owner", GPE.row(F.teamA, "소마", role: "owner", admin: true, path: GPE.pathA), { _ in }),
             ("soma-deputy", GPE.row(F.teamA, "소마", role: "deputy", admin: true, path: GPE.pathA), { _ in }),
             ("soma-flag-off-owner", GPE.row(F.teamA, "소마", role: "owner", admin: false, path: GPE.pathA), { _ in }),

@@ -9,12 +9,19 @@ struct GroupChip: View {
     var isAccent = false
     /// 순위 탭 [전체]의 지구 아이콘.
     var systemImage: String? = nil
+    /// 〔1.0.24 · 그룹 사진 B1-5〕 그룹 칩의 16pt 표지(사진 · 첫 글자 네모). 이름 글자가 옆에 보여 표지는 읽지 않는다(계약 §8-3-5 · §8-5-4).
+    var badgeName: String? = nil
+    var badgeURL: URL? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let systemImage { Image(systemName: systemImage).font(.footnote.weight(.semibold)) }
+                if let badgeName {
+                    GroupBadgeIcon(name: badgeName, url: badgeURL, size: 16, outlined: true).accessibilityHidden(true)
+                } else if let systemImage {
+                    Image(systemName: systemImage).font(.footnote.weight(.semibold))
+                }
                 Text(title).font(.subheadline.weight(isSelected ? .semibold : .regular)).lineLimit(1)
                 if let count {
                     Text("\(count)")
@@ -162,6 +169,8 @@ struct GroupBadgeIcon: View {
     let name: String
     var url: URL? = nil
     var size: CGFloat = 44
+    /// 〔1.0.24 · 계약 §8-3-7〕 첫 글자 네모에도 1px 안쪽 선 — 고른 칩 바탕(같은 accentFill)에 묻히지 않게. 사진 갈래는 늘 긋는다.
+    var outlined: Bool = false
 
     var body: some View {
         if let url {
@@ -176,6 +185,11 @@ struct GroupBadgeIcon: View {
             .fill(MobileTheme.accentFill)
             .frame(width: size, height: size)
             .overlay(Text(String(name.prefix(1))).font(.system(size: size * 0.42, weight: .bold)).foregroundStyle(MobileTheme.onAccentFill))
+            .overlay {
+                if outlined {
+                    RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).strokeBorder(Color.black.opacity(0.10), lineWidth: 1)
+                }
+            }
             .accessibilityHidden(true)
     }
 }

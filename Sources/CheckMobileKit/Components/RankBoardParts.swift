@@ -125,7 +125,8 @@ package struct RankRowBody<Face: View, Content: View>: View {
     }
 }
 
-/// 순위판 행의 얼굴: **내 행**은 착용 캐릭터 초상(표정 = 근무 상태), 남은 `PersonAvatar`(사진 → 착용 캐릭터 → 이니셜).
+/// 순위판 행의 얼굴: 내 행도 남과 같은 `PersonAvatar`(사진 → 착용 캐릭터 → 이니셜) — 12-06 대표 결정 #d_ZyQZSTg31DEm
+/// "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터". 내 행은 '나' 칩 · 파랑 칠로 가린다(얼굴로 가르지 않는다).
 /// 점은 그리지 않는다 — 순위판은 근무 상태판이 아니다.
 package struct RankRowFace: View {
     private let name: String
@@ -133,27 +134,22 @@ package struct RankRowFace: View {
     private let url: URL?
     private let userID: String?
     private let base: CGFloat
-    private let me: (id: String?, mood: CharacterMood)?
-    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    private let characterHint: String?
 
     /// - Parameters:
-    ///   - userID: 남의 행의 사용자 id(착용 캐릭터를 찾는 열쇠). 사람이 아닌 행(팀 리그)은 nil — 이니셜로 남는다.
-    ///   - me: 내 행이면 착용 캐릭터(id 가 nil 이면 아잉), 남의 행이면 nil.
-    package init(name: String, colorSeed: String, url: URL?, userID: String?, base: CGFloat, me: (id: String?, mood: CharacterMood)?) {
+    ///   - userID: 그 행 사람의 사용자 id(착용 캐릭터를 찾는 열쇠). 사람이 아닌 행(팀 리그)은 nil — 이니셜로 남는다.
+    ///   - characterHint: 줄이 이미 실어 온 착용값(표가 그 사람을 모를 때만 쓴다 — `PersonAvatar`).
+    package init(name: String, colorSeed: String, url: URL?, userID: String?, base: CGFloat, characterHint: String? = nil) {
         self.name = name
         self.colorSeed = colorSeed
         self.url = url
         self.userID = userID
         self.base = base
-        self.me = me
+        self.characterHint = characterHint
     }
 
     package var body: some View {
-        if let me {
-            CharacterPortrait(id: me.id, mood: me.mood, size: MobileAvatarScale.side(base: base, textScale: textScale))
-        } else {
-            PersonAvatar(name: name, colorSeed: colorSeed, url: url, userID: userID, size: base)
-        }
+        PersonAvatar(name: name, colorSeed: colorSeed, url: url, userID: userID, size: base, characterHint: characterHint)
     }
 }
 

@@ -58,7 +58,7 @@ struct ChatTextSizeTests {
     }
 
     @Test func 저장값은_검증해_읽고_이상하면_기본으로() throws {
-        let defaults = try #require(UserDefaults(suiteName: "chat-text-size-\(UUID().uuidString)"))
+        let defaults = CheckTestScratch.defaults("chat-text-size")
         let key = ChatTextSize.defaultsKey
         #expect(ChatTextSize.restored(from: defaults) == .standard, "저장한 적 없음")
         for (stored, expected) in [(12 as Any, 12), ("13", 13), (" 14 ", 14), (9, 9), (15, 15),

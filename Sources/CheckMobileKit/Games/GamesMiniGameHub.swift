@@ -176,6 +176,9 @@ package final class GamesMiniGameHub {
     @ObservationIgnored private var exitNoticeIsSticky = false
     @ObservationIgnored private var resetGeneration = 0
     @ObservationIgnored private var lastSummaryAt: Date = .distantPast
+    /// 〔1.0.24 · F03〕 마지막 요약(오늘 순위)을 받은 범위 · 역대 표가 '최신'인 범위 — 순위 탭 칩이 바뀌면 다시 받는다.
+    @ObservationIgnored private var lastSummaryArgs: GroupRankArguments?
+    @ObservationIgnored private var allTimeFreshArgs: GroupRankArguments?
 
     // MARK: 일시정지(관찰 대상 아님 — 화면은 `controller.pauseState` 를 본다)
 
@@ -331,6 +334,7 @@ package final class GamesMiniGameHub {
         // 역대 표도 남의 행이라 계정에 묶인다(`boards` 가 통째로 비었다). 신선도 표식만 따로 되돌린다.
         // **보기 선택(`boardScope`)은 그대로 둔다** — 계정이 아니라 이 앱 실행의 것이다(맥과 같은 선택).
         allTimeFreshKind = nil
+        allTimeFreshArgs = nil
         allTimeInvalidation &+= 1
         isPublic = true
         submitNotice = nil
@@ -352,7 +356,11 @@ package final class GamesMiniGameHub {
         // 떠 있는 앞 로그인의 조회는 세대 가드가 버린다 — 이 깃발이 남으면 다음 로그인의 인편이 묻지도 못하고 멈춘다.
         isCheckingPublicForPending = false
         lastSummaryAt = .distantPast
+        lastSummaryArgs = nil
     }
+
+    /// 〔1.0.24 · F03〕 미니게임 순위 요청에 실을 범위 — 순위 탭 칩을 따른다(맥 `rankArguments`). 그룹 화면이 없으면 범위 없음.
+    private var rankArgs: GroupRankArguments { context.links.groups?.rankArguments ?? .none }
 
     // MARK: 첫 화면 카드
 
@@ -361,8 +369,10 @@ package final class GamesMiniGameHub {
     package func refreshSummariesIfStale() {
         guard context.session.isSignedIn else { return }
         let now = context.clock.now()
-        guard now.timeIntervalSince(lastSummaryAt) >= Self.summaryThrottleSeconds else { return }
+        let args = rankArgs
+        guard now.timeIntervalSince(lastSummaryAt) >= Self.summaryThrottleSeconds || args != lastSummaryArgs else { return }
         lastSummaryAt = now
+        lastSummaryArgs = args
         for kind in MiniGameKind.phoneCases {
             loadLocalBest(kind)
             Task { [weak self] in await self?.loadBoard(kind, withWinner: false) }
@@ -1140,7 +1150,7 @@ package final class GamesMiniGameHub {
         guard scope != boardScope else { return }
         boardScope = scope
         guard scope == .allTime, let kind = activeKind else { return }
-        guard allTimeFreshKind != kind || boards[kind]?.allTimeFailed == true else { return }
+        guard allTimeFreshKind != kind || allTimeFreshArgs != rankArgs || boards[kind]?.allTimeFailed == true else { return }
         loadAllTimeBoard(kind)
     }
 
@@ -1178,6 +1188,7 @@ package final class GamesMiniGameHub {
         let service = context.service
         // 떠날 때의 낡음 표시 횟수와 일련번호(위 ③ ④).
         let invalidation = allTimeInvalidation
+        let args = rankArgs
         allTimeFetchSerial &+= 1
         let serial = allTimeFetchSerial
         var state = boards[kind] ?? GamesMiniGameBoard()
@@ -1195,10 +1206,12 @@ package final class GamesMiniGameHub {
         }
         do {
             let entries = try await context.withMobileSessionRetry { session in
-                try await service.fetchMiniGameAllTimeBoard(accessToken: session.accessToken, kind: kind)
+                try await service.fetchMiniGameAllTimeBoard(accessToken: session.accessToken, kind: kind, scope: args.scope, teamID: args.teamID)
             }
             guard sessionGeneration == context.generation, generation == resetGeneration else { return }
             guard serial > allTimeAppliedSerial else { return }
+            // 〔1.0.24 · F03〕 받는 사이 칩이 바뀌었으면 옛 범위 표를 새 칩 아래 그리지 않는다(새 범위 받기가 곧 온다).
+            guard args == rankArgs else { return }
             allTimeAppliedSerial = serial
             // 서버 정렬을 믿지 않고 다시 세운다(점수 ↓ → 먼저 닿은 사람 → user_id — 코어 한 벌).
             let sorted = entries.sortedForMiniGameAllTimeBoard()
@@ -1209,7 +1222,10 @@ package final class GamesMiniGameHub {
             next.allTimeFailed = false
             next.allTimeUnavailable = false
             if boards[kind] != next { boards[kind] = next }
-            if invalidation == allTimeInvalidation { allTimeFreshKind = kind }
+            if invalidation == allTimeInvalidation {
+                allTimeFreshKind = kind
+                allTimeFreshArgs = args
+            }
             // 내 역대 행은 이 계정의 **진짜** 전체 기간 최고다 — 로컬 캐시가 그보다 작으면(다른 기기 · 재설치) 올린다.
             if let me = myUserID, let mine = sorted.first(where: { $0.userID == me }) {
                 raiseLocalBest(kind, to: mine.bestScore)
@@ -1227,6 +1243,7 @@ package final class GamesMiniGameHub {
                 boards[kind] = next
                 // 같은 게임으로 오가며 누를 때마다 404 를 다시 두드리지 않는다(판 기록 · 화면 열기가 다시 묻는다).
                 allTimeFreshKind = kind
+                allTimeFreshArgs = args
             } else {
                 Self.logger.notice("alltime board fetch failed game=\(kind.rawValue, privacy: .public)")
                 next.allTimeFailed = true
@@ -1241,6 +1258,7 @@ package final class GamesMiniGameHub {
         let sessionGeneration = context.generation
         let generation = resetGeneration
         let service = context.service
+        let args = rankArgs
         var state = boards[kind] ?? GamesMiniGameBoard()
         if !state.loading {
             state.loading = true
@@ -1249,9 +1267,14 @@ package final class GamesMiniGameHub {
         }
         do {
             let entries = try await context.withMobileSessionRetry { session in
-                try await service.fetchMiniGameBoard(accessToken: session.accessToken, kind: kind, day: nil)
+                try await service.fetchMiniGameBoard(accessToken: session.accessToken, kind: kind, day: nil, scope: args.scope, teamID: args.teamID)
             }
             guard sessionGeneration == context.generation, generation == resetGeneration else { return }
+            // 〔1.0.24 · F03〕 받는 사이 칩이 바뀌었으면 옛 범위 줄을 쓰지 않는다 — 받는 중 깃발만 내린다(새 범위 요약이 곧 받는다).
+            guard args == rankArgs else {
+                boards[kind]?.loading = false
+                return
+            }
             var next = boards[kind] ?? GamesMiniGameBoard()
             next.entries = entries.sortedForMiniGameBoard()
             next.loaded = true
@@ -1277,9 +1300,9 @@ package final class GamesMiniGameHub {
         }
         guard withWinner else { return }
         let winner = try? await context.withMobileSessionRetry { session in
-            try await service.fetchMiniGameYesterdayWinner(accessToken: session.accessToken, kind: kind)
+            try await service.fetchMiniGameYesterdayWinner(accessToken: session.accessToken, kind: kind, scope: args.scope, teamID: args.teamID)
         }
-        guard sessionGeneration == context.generation, generation == resetGeneration else { return }
+        guard sessionGeneration == context.generation, generation == resetGeneration, args == rankArgs else { return }
         let resolved = winner
         if boards[kind]?.yesterdayWinner != resolved { boards[kind]?.yesterdayWinner = resolved }
     }

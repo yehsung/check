@@ -42,6 +42,21 @@ package struct TeamChange: ServerWord {
     package static let settings = Self(rawValue: "settings")
 }
 
+extension TeamChangeSignal {
+    /// 〔1.0.24 · B43〕 개인 채널 프레임 한 장에서 `team` 신호 본문을 꺼낸다 — 우리 채널의 `team` 브로드캐스트가 아니거나 본문이 깨졌으면 nil.
+    /// 서버가 덧붙이는 `id` 등 모르는 키는 버린다. 초인종 경로(`RealtimeFrame.decode` → `.broadcast(event:)`)는 그대로 이름만 넘기고,
+    /// 내보냄 · 해산을 가르려는 쪽만 이것을 쓴다(`LiveRealtimeTransport.onTeamChange`).
+    package static func decode(frame text: String, channel: String) -> TeamChangeSignal? {
+        guard let broadcast = RealtimeFrame.decodeBroadcastPayload(text: text, channel: channel),
+              broadcast.event == RealtimeLinkConstants.teamBroadcastEvent,
+              JSONSerialization.isValidJSONObject(broadcast.payload),
+              let data = try? JSONSerialization.data(withJSONObject: broadcast.payload) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try? decoder.decode(TeamChangeSignal.self, from: data)
+    }
+}
+
 /// `app_config` — 켜는 날 · 되돌리는 날 운영자 방송 `{v:1, mode, gate}`. 받으면 `app_bootstrap` 을 다시 읽어 문 · 막기를 다시 판정한다.
 package struct AppConfigSignal: Decodable, Equatable, Sendable {
     package var v: Int?

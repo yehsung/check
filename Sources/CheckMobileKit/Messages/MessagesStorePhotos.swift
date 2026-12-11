@@ -56,6 +56,8 @@ package struct MessagesPhotoBubbleContext {
     package let owner: String?
     package let request: @MainActor (String) -> Void
     package let retry: @MainActor (String) -> Void
+    /// 〔1.0.24 · B03〕 [저장] 이 받은 바이트 그대로를 다시 받는다(화면 그림은 1,200px 로 줄인 것). 없으면(데모) 화면 그림을 JPEG 로.
+    package var fetchData: (@MainActor (String) async throws -> Data)? = nil
 
     package func image(for path: String) -> CGImage? { images.image(for: path, owner: owner) }
     package func state(for path: String) -> MessagesPhotoLoadState? { images.state(for: path, owner: owner) }
@@ -101,8 +103,25 @@ extension MessagesStore {
             images: photoImages,
             owner: context.gomokuHost.session?.userID,
             request: { [weak self] path in self?.requestPhotoImage(path) },
-            retry: { [weak self] path in self?.retryPhotoImage(path) }
+            retry: { [weak self] path in self?.retryPhotoImage(path) },
+            fetchData: { [weak self] path in
+                guard let self else { throw CancellationError() }
+                return try await self.fetchPhotoOriginal(path)
+            }
         )
+    }
+
+    /// 〔1.0.24 · B03〕 [저장] 용 원본(받은 바이트 그대로). 캐시와 같은 길(시험 받기 · 세대 가드 · 세션 재시도).
+    package func fetchPhotoOriginal(_ path: String) async throws -> Data {
+        guard MessagePhotoPath.isServerShaped(path) else { throw CancellationError() }
+        if let loader = photoDataLoader { return try await loader(path) }
+        let generation = context.generation
+        let service = context.service
+        let data = try await context.withMobileSessionRetry { session in
+            try await service.fetchMessagePhotoData(accessToken: session.accessToken, path: path)
+        }
+        guard generation == context.generation else { throw CancellationError() }
+        return data
     }
 
     /// 사진 칸 조회가 쉬고 있는가(시험).

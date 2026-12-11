@@ -124,6 +124,8 @@ package final class MobileRealtimeRunner {
         let link = RealtimeLink(transportAvailable: transport != nil && service.anonKey != nil)
         self.link = link
         self.state = link.state
+        // 〔1.0.24 · B43〕 내보냄 · 해산 한 줄 — `team` 신호 본문을 그룹 동기화에 먼저 넘긴다(다시 읽기는 `.teamSignal` 이 그대로 시킨다).
+        (transport as? LiveRealtimeTransport)?.onTeamChange = { [weak self] signal in self?.groupsSync?.noteTeamChange(signal) }
     }
 
     package func attach(session: MobileSessionStore) {
@@ -209,9 +211,20 @@ package final class MobileRealtimeRunner {
     /// 링에 사건을 넣고 effect 를 실행한다. **러너가 링에 시각을 주는 유일한 문.**
     package func apply(_ event: RealtimeEvent, at now: Date? = nil) {
         let instant = now ?? clock.now()
-        let effects = link.apply(event, now: instant, jitter: jitter)
+        var effects = link.apply(event, now: instant, jitter: jitter)
         if state != link.state { state = link.state }
+        // 〔1.0.24 · A46〕 대화방 가림 · 반응 신호(`team_chat_update`)를 링은 아직 몰라 `.drain`(메시지 조회)으로 떨어뜨린다 — 링은 맥과 한 벌이라
+        // 그대로 두고 여기서 그 drain 만 대화방 다시 읽기로 바꾼다(살아 있다는 증거는 링이 이미 적었다). 구독 중이 아니면 링이 효과를 안 내므로 아무것도 안 한다.
+        let chatUpdate = Self.isTeamChatUpdate(event) && effects.contains(.drain)
+        if chatUpdate { effects.removeAll { $0 == .drain } }
         run(effects, now: instant)
+        if chatUpdate { groupsSync?.handle(.teamChatUpdate) }
+    }
+
+    /// 〔1.0.24 · A46〕 `team_chat_update` 브로드캐스트인가.
+    nonisolated static func isTeamChatUpdate(_ event: RealtimeEvent) -> Bool {
+        if case .transport(.broadcast(let name)) = event { return name == RealtimeLinkConstants.teamChatUpdateBroadcastEvent }
+        return false
     }
 
     /// 배너 스토어가 `megaphone_inbox` 를 다시 읽는다(겹친 호출은 코어가 하나로 모은다). 새 항목이 있으면 배너가 뜨고 메시지함 필터 id 가 는다.

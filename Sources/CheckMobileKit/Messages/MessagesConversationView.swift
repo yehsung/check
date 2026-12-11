@@ -44,6 +44,8 @@ struct MessagesConversationView: View {
     @State private var blockedFromProfile = false
 
     private static let bottomAnchorID = "messages-bottom-anchor"
+    /// 〔1.0.24〕 목록의 보이는 높이 — 글이 적어도 빈 자리 전체가 '누르면 키보드 내림' 칸이 되게.
+    @State private var visibleHeight: CGFloat = 0
     /// 크게 보는 사진(폰 1.0.19).
     @State private var photoViewer: MessagePhotoAttachment?
 
@@ -93,6 +95,8 @@ struct MessagesConversationView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
+                // 〔1.0.24〕 빈 곳 누르면 키보드 내림(짧은 대화는 지금처럼 아래에 붙는다 — 보이는 높이만큼 깔고 아래 정렬).
+                .chatEmptySpaceDismissesKeyboard(minHeight: visibleHeight, alignment: .bottom)
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             // 짧은 대화는 입력칸 쪽(아래)에 붙는다 — 위에 붙이면 마지막 말풍선과 입력칸 사이가 비었다(시안 B 04 는 위가 빈다).
@@ -118,9 +122,11 @@ struct MessagesConversationView: View {
                     distanceToBottom: geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY,
                     containerHeight: geometry.containerSize.height,
                     bottomInset: geometry.contentInsets.bottom,
-                    distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top
+                    distanceToTop: geometry.contentOffset.y + geometry.contentInsets.top,
+                    topInset: geometry.contentInsets.top
                 )
             } action: { old, new in
+                visibleHeight = max(0, new.containerHeight - new.topInset - new.bottomInset)
                 // 〔1.0.23 ②〕 부를지는 스크롤이 멈출 때 본다(`onScrollPhaseChange`) — 여기선 거리만 적는다.
                 lastTopDistance = new.distanceToTop
                 lastContainerHeight = new.containerHeight
@@ -154,36 +160,20 @@ struct MessagesConversationView: View {
                     withTransaction(transaction) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
                 }
             }
-            .onChange(of: items.last?.id) { _, _ in
+            .onChange(of: items.last?.id) { oldLast, _ in
                 // 찌르기 줄도 "마지막 줄"이다 — 내가 맥에서 찌른 줄이 들어오면 바닥을 따라간다(`MessagesConversationItem.isMine`).
-                let isMine = items.last?.isMine ?? false
-                if follow.lastItemChanged(isMine: isMine) {
+                // 〔1.0.24〕 직전 마지막 줄 뒤에 붙은 줄을 다 본다 — 하나라도 내 것이면 맨 밑 · 남의 글 수는 단추의 N.
+                let arrival = MessagesScrollFollow.arrival(items, after: oldLast)
+                if follow.lastItemChanged(isMine: arrival.anyMine, arrived: arrival.count) {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
                 }
             }
             .overlay(alignment: .bottom) {
                 if follow.showsNewMessageButton || demoForcesNewMessageButton {
-                    Button {
+                    ChatNewMessagesButton(count: follow.unseenCount) {
                         follow.jumpedToBottom()
                         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomAnchorID, anchor: .bottom) }
-                    } label: {
-                        Text(MessagesScrollFollow.newMessageButtonTitle)
-                            .font(.footnote.weight(.bold))
-                            .lineLimit(1)
-                            .fixedSize()
-                            // 떠 있는 작은 버튼이다 — 가장 큰 글자에서 캡슐이 화면 폭을 채우며 말풍선을 덮었다(AX3 실측).
-                            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                            .foregroundStyle(MobileTheme.accent)
-                            .padding(.horizontal, 16)
-                            // 누르는 자리 44pt 이상(예전 세로 여백 8 로는 31.7pt).
-                            .frame(minHeight: CGFloat(MessagesScrollFollow.newMessageButtonMinHeight))
-                            // 유리 알약 — 채운 파랑은 이 화면의 보내기 하나뿐이다. 파랑 말풍선 위에 떠도 테두리·그림자로 경계가 보인다.
-                            .background(GlassBackground(shape: Capsule()))
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text("새 메시지로 이동"))
-                    .padding(.bottom, 8)
                 }
             }
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -221,8 +211,17 @@ struct MessagesConversationView: View {
                 .profileTap(profileOpener(header))
                 .accessibilityHidden(true)
             }
+            // 〔1.0.24 · A05〕 이 대화 알림 끄기 — ⋯ 바로 앞(안드로이드 판 13 과 같은 자리).
+            ToolbarItem(placement: .topBarTrailing) {
+                muteBell
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 moreMenu
+            }
+        }
+        .overlay(alignment: .top) {
+            if let notice = store.mutes.notice {
+                MessageMuteNoticeLine(notice: notice)
             }
         }
         // 차단 확인 — **차단을 부르는 곳은 이 시트 하나다**(메뉴는 열기만 한다).
@@ -269,6 +268,25 @@ struct MessagesConversationView: View {
     }
 
     /// 오른쪽 위 ··· — [신고하기] · [차단하기](파괴적). 메뉴는 **시트만 연다**.
+    /// 〔1.0.24 · A05〕 켜짐 = 종(글자색) · 꺼짐 = 빗금 종(옅은 회색). 읽기 `ok` 전 · 함수 없음 · 탈퇴한 상대 · 나 자신이면 서지 않는다.
+    @ViewBuilder private var muteBell: some View {
+        let mutes = store.mutes
+        if mutes.showsBell(for: peerID, me: store.context.session.userID,
+                           peerDeleted: store.readOnlyBlock(for: peerID) == .peerDeleted) {
+            let muted = mutes.isMuted(peerID)
+            Button {
+                Task { await mutes.toggle(peerID) }
+            } label: {
+                Image(systemName: MessageMuteBell.symbol(muted: muted))
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(muted ? MobileTheme.label3 : MobileTheme.label)
+            }
+            .disabled(mutes.isBusy(peerID))
+            .accessibilityLabel(Text(MessageMuteBell.actionLabel(muted: muted)))
+            .accessibilityValue(Text(MessageMuteBell.stateValue(muted: muted)))
+        }
+    }
+
     private var moreMenu: some View {
         Menu {
             Button {
@@ -380,6 +398,8 @@ private struct ScrollMeasure: Equatable {
     var bottomInset: Double
     /// 〔1.0.23〕 보이는 칸 위 끝 ↔ 내용 맨 위(점). 지난 글 저절로 부르기의 재료.
     var distanceToTop: Double
+    /// 〔1.0.24〕 보이는 높이 재료(빈 곳 누름 칸).
+    var topInset: Double
 }
 
 /// 머리 아래 유리 이름표(시안 `.b-convo-name`): 이름 15 semibold + "● 근무 중 · 서울" 11pt. 뒤는 바탕색에서 투명으로 녹는 띠라
@@ -680,7 +700,8 @@ final class MessagesBubbleLinkTapGate: NSObject, UIGestureRecognizerDelegate {
 /// 말풍선 글자 + 바탕(시안 `.b-bub`: 16pt · 안쪽 8/13/9 · 반경 19). 보내는 중 자리 말풍선도 같은 모양을 흐리게 쓴다.
 /// 1.0.17: 안쪽 여백은 SwiftUI padding 이 아니라 **글 칸 안**이다(`MessagesBubbleTextLayout.bubbleInsets` — 값은 예전 그대로) —
 /// 여백 띠를 길게 눌러도 고르기 · 편집 메뉴가 뜬다. 바탕(둥근 판)만 SwiftUI 가 그린다.
-private struct MessagesBubbleText: View {
+/// 〔1.0.24〕 그룹 대화방 말풍선도 이 칸이다(안드로이드 판 13 과 같은 고르기 · 링크) — `format` · `onBlock` · `reportTitle` 은 그룹이 넘긴다.
+struct MessagesBubbleText: View {
     static let cornerRadius: CGFloat = 19
 
     let text: String
@@ -690,9 +711,18 @@ private struct MessagesBubbleText: View {
     var onReport: (() -> Void)?
     /// 글 전체를 골라 복사할 때 대신 담을 원문(보이는 글자가 원문과 다른 말풍선 — `MessagesBubbleSelection.wholeCopyRaw`). 평범한 글은 nil.
     var wholeCopyRaw: String?
+    /// 꾸밈 폭 — 1:1 은 늘 `.full`. 그룹은 서버 스위치(`GroupsStore.chatFormat`).
+    var format: ChatMarkdownFormat = .full
+    /// 편집 메뉴의 [차단](그룹 대화방 남의 글만 — 1:1 은 nil).
+    var onBlock: (() -> Void)?
+    /// [신고] 글자 — 1:1 '이 메시지 신고하기' · 그룹 '이 글 신고하기'.
+    var reportTitle: String = BlockReportText.reportMessageAction
+    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 · 그룹장 · 부그룹장만 — 1:1 은 nil). 확인 창은 부르는 화면이 띄운다.
+    var onHide: (() -> Void)?
 
     var body: some View {
-        MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw)
+        MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
+                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
@@ -737,6 +767,10 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     let isMine: Bool
     var onReport: (() -> Void)?
     var wholeCopyRaw: String?
+    var format: ChatMarkdownFormat = .full
+    var onBlock: (() -> Void)?
+    var reportTitle: String = BlockReportText.reportMessageAction
+    var onHide: (() -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -746,12 +780,17 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     /// 이 함수를 부르고, 그때마다 글을 박으면 고르던 구간이 날아간다(외관별 색 객체는 매번 새것이라 글 비교로는 못 거른다).
     func updateUIView(_ view: MessagesBubbleTextUIView, context: Context) {
         view.onReport = onReport
+        view.onBlock = onBlock
+        view.onHide = onHide
+        view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
-        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize)) {
+        // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
+        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format)) {
             MessagesBubbleMarkdown.attributed(
                 text,
                 fonts: MessagesBubbleMarkdown.fonts(for: context.environment.dynamicTypeSize),
-                colors: MessagesBubbleMarkdown.colors(isMine: isMine)
+                colors: MessagesBubbleMarkdown.colors(isMine: isMine),
+                format: format
             )
         }
     }
@@ -786,6 +825,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         let text: String
         let isMine: Bool
         let dynamicTypeSize: DynamicTypeSize
+        var format: ChatMarkdownFormat = .full
     }
 
     /// 그리는 배치 — 이 글 칸의 TextKit 1 틀(어절 끊기 대리자째). 링크 누름도 이 배치로 잰다.
@@ -794,6 +834,12 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     let measure = MessagesBubbleTextLayout.Engine()
     /// 편집 메뉴의 [이 메시지 신고하기]. nil 이면 메뉴에 신고가 없다(내 말풍선 · 보내는 중).
     var onReport: (() -> Void)?
+    /// 편집 메뉴의 [차단](그룹 대화방 남의 글). nil 이면 없다(1:1 · 내 글).
+    var onBlock: (() -> Void)?
+    /// [신고] 글자(1:1 · 그룹이 다르다).
+    var reportTitle = BlockReportText.reportMessageAction
+    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 그룹장 · 부그룹장). nil 이면 없다.
+    var onHide: (() -> Void)?
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
 
@@ -910,7 +956,8 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     /// 고른 뒤 뜨는 편집 메뉴. **언제나 메뉴를 돌려준다** — nil 은 "시스템 기본 메뉴"(공유 · 찾아보기 포함)라는 뜻이다.
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
-                                                      fallbackCopy: ownCopyMenuItem(range: range)))
+                                                      block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range),
+                                                      hide: hideMenuItem()))
     }
 
     /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
@@ -936,7 +983,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     private func reportMenuItem() -> UIMenuElement? {
         guard onReport != nil else { return nil }
         return UIAction(
-            title: BlockReportText.reportMessageAction,
+            title: reportTitle,
             image: UIImage(systemName: MessagesBubbleSelection.reportSymbol),
             attributes: .destructive
         ) { [weak self] _ in
@@ -948,6 +995,28 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         _ = resignFirstResponder()
         onReport?()
+    }
+
+    /// 〔1.0.24〕 [차단](그룹 대화방 남의 글 — `onBlock` 이 있을 때). 확인 시트(`MessagesBlockConfirmSheet`)는 부르는 화면이 띄운다.
+    private func blockMenuItem() -> UIMenuElement? {
+        guard onBlock != nil else { return nil }
+        return UIAction(title: GroupsText.block, image: UIImage(systemName: MessagesBubbleSelection.blockSymbol), attributes: .destructive) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onBlock?()
+        }
+    }
+
+    /// 〔1.0.24 · A46〕 [가리기](그룹 대화방 그룹장 · 부그룹장 — `onHide` 가 있을 때). 확인 창은 부르는 화면이 띄운다.
+    private func hideMenuItem() -> UIMenuElement? {
+        guard onHide != nil else { return nil }
+        return UIAction(title: GroupsText.hideAction, image: UIImage(systemName: MessagesBubbleSelection.hideSymbol), attributes: .destructive) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onHide?()
+        }
     }
 
     // MARK: 링크 항목 — 막음(이 칸에는 `.link` · 자료 감지가 없어 불리지 않는다. 생겨도 검사 없는 열기 · 웹 미리보기가 없게)
@@ -1079,40 +1148,152 @@ struct MessagesPhotoBubble: View {
     }
 }
 
-/// 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기]. 저장 버튼은 없다(사진 보관함 쓰기 권한을 묻지 않는다).
+/// 크게 보기 — 검은 바탕 · 화면에 맞춘 그림 · [닫기] · 〔1.0.24 · B03〕 두 손가락 확대(1~5배) · 키운 채 끌기 · 두 번 누르기(2.5배 ↔ 원래) · [저장].
+/// [저장]은 사진 앱에 **넣기만**(추가 전용 허락 — 처음 한 번 묻는다 · 보관함을 읽지 않는다) · 받은 바이트 그대로. 1:1 · 그룹 대화방이 같이 쓴다.
+/// 단추 바탕은 검정 55% — 키운 흰 사진이 단추 뒤를 덮어도 흰 글자가 묻히지 않게(안드로이드 판 13 에서 확인한 자리).
 struct MessagesPhotoViewer: View {
     let photo: MessagePhotoAttachment
     let context: MessagesPhotoBubbleContext
     let onClose: () -> Void
+    @State private var saver = MessagePhotoSaveFlow(authorize: PhotoLibraryAdder.authorize, add: PhotoLibraryAdder.add)
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        ZStack {
             Color.black.ignoresSafeArea()
             Group {
                 if let image = context.image(for: photo.path) {
-                    Image(decorative: image, scale: 1)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
+                    MessagesZoomablePhoto(image: image)
                 } else if context.state(for: photo.path) == .failed {
                     Text(MessagePhotoText.unavailable).foregroundStyle(.white)
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 } else {
                     ProgressView().tint(.white)
+                        .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.headline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(.white.opacity(0.18)))
+            .ignoresSafeArea()
+        }
+        .overlay(alignment: .top) {
+            HStack {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(.black.opacity(0.55)))
+                }
+                .accessibilityLabel(Text(MessagePhotoText.viewerClose))
+                Spacer()
+                if context.image(for: photo.path) != nil {
+                    Button { Task { await save() } } label: {
+                        Group {
+                            if saver.isSaving {
+                                ProgressView().tint(.white).accessibilityLabel(Text(MessagePhotoViewerText.savingLabel))
+                            } else {
+                                Text(MessagePhotoViewerText.save).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                            }
+                        }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .padding(.horizontal, 12)
+                        .background(Capsule().fill(.black.opacity(0.55)))
+                    }
+                    .disabled(saver.isSaving)
+                }
             }
-            .accessibilityLabel(Text(MessagePhotoText.viewerClose))
-            .padding(.leading, MobileTheme.sideMargin)
+            .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.top, 8)
         }
+        .overlay(alignment: .bottom) {
+            if let notice = saver.notice {
+                Text(notice.text)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .background(Capsule().fill(.black.opacity(0.78)))
+                    .padding(.horizontal, 24)
+                    .padding(.bottom, 24)
+                    .transition(.opacity)
+                    .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
+                    .onChange(of: notice.serial) { _, _ in AccessibilityNotification.Announcement(notice.text).post() }
+            }
+        }
         .onAppear { context.request(photo.path) }
+    }
+
+    /// 받은 바이트 그대로(다시 받기) — 못 받으면 화면 그림을 JPEG 로(보고 있는 그림은 저장된다).
+    private func save() async {
+        let path = photo.path
+        let context = context
+        await saver.save {
+            if let fetch = context.fetchData, let data = try? await fetch(path), !data.isEmpty { return data }
+            return context.image(for: path).flatMap(MessagePhotoJPEG.data)
+        }
+    }
+}
+
+/// 키울 수 있는 그림 — 두 손가락(손가락 사이를 키움) · 키운 채 끌기(밖으로 안 밀림) · 두 번 누르기 · 보이스오버 [확대] · [원래 크기로].
+struct MessagesZoomablePhoto: View {
+    let image: CGImage
+    @State private var zoom = MessagePhotoZoom.identity
+    @State private var pinchStart: MessagePhotoZoom?
+    @State private var dragStart: CGSize?
+
+    var body: some View {
+        GeometryReader { geometry in
+            let container = geometry.size
+            let fitted = MessagePhotoZoomRules.fittedSize(image: CGSize(width: image.width, height: image.height), in: container)
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: fitted.width, height: fitted.height)
+                .scaleEffect(zoom.scale)
+                .offset(zoom.offset)
+                .frame(width: container.width, height: container.height)
+                .contentShape(Rectangle())
+                .gesture(pinch(fitted: fitted, container: container).simultaneously(with: drag(fitted: fitted, container: container)))
+                .onTapGesture(count: 2, coordinateSpace: .local) { location in
+                    let point = CGPoint(x: location.x - container.width / 2, y: location.y - container.height / 2)
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        zoom = MessagePhotoZoomRules.doubleTap(zoom, at: point, fitted: fitted, container: container)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
+                .accessibilityValue(Text(MessagePhotoZoomRules.accessibilityValue(zoom)))
+                .accessibilityAddTraits(.isImage)
+                .accessibilityAction(named: Text(MessagePhotoViewerText.zoomIn)) {
+                    zoom = MessagePhotoZoomRules.stepIn(zoom, fitted: fitted, container: container)
+                }
+                .accessibilityAction(named: Text(MessagePhotoViewerText.zoomReset)) { zoom = .identity }
+        }
+    }
+
+    private func pinch(fitted: CGSize, container: CGSize) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                let start = pinchStart ?? zoom
+                if pinchStart == nil { pinchStart = start }
+                let anchor = CGPoint(x: value.startLocation.x - container.width / 2, y: value.startLocation.y - container.height / 2)
+                zoom = MessagePhotoZoomRules.zoom(start, to: start.scale * value.magnification, anchor: anchor, fitted: fitted, container: container)
+            }
+            .onEnded { _ in
+                pinchStart = nil
+                dragStart = nil
+            }
+    }
+
+    private func drag(fitted: CGSize, container: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .onChanged { value in
+                // 두 손가락으로 키우는 중엔 끌기가 자리를 정하지 않는다(둘이 다투지 않게).
+                guard pinchStart == nil, zoom.isZoomed else { return }
+                let start = dragStart ?? zoom.offset
+                if dragStart == nil { dragStart = start }
+                zoom.offset = MessagePhotoZoomRules.pan(from: start, by: value.translation, scale: zoom.scale, fitted: fitted, container: container)
+            }
+            .onEnded { _ in dragStart = nil }
     }
 }
 

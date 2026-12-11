@@ -66,6 +66,8 @@ struct RankingsTab: View {
                 .background(MobileTheme.background.ignoresSafeArea())
                 .navigationTitle(AingTab.rankings.title)
                 .onAppear { RankingsDemoHooks.scrollIfRequested(proxy) }
+                // 〔1.0.24 · F03〕 칩([전체] / 그룹)을 바꾸면 토큰 · 미니게임 판을 그 범위로 다시 받는다.
+                .onChange(of: groups?.rankArguments) { _, _ in store.refreshIfStale() }
             }
         }
         .onAppear {
@@ -127,28 +129,6 @@ enum RankingsDemoHooks {
             proxy.scrollTo(bottomAnchor, anchor: .bottom)
         }
         #endif
-    }
-}
-
-// MARK: - 내 초상
-
-extension RankingsStore {
-    /// 순위의 내 행에 세울 착용 캐릭터(시안 B "나 = 착용 캐릭터"). **새 서버 호출 없음** — 나 탭이 이미 알아 온 값, 모르면 위젯 스냅샷의 지난 값
-    /// (둘 다 없으면 nil = 아잉).
-    var myCharacterID: String? {
-        if let me = context.links.me, me.equippedLoaded { return me.equippedCharacterID }
-        return context.widgetSnapshots.current?.resolvedCharacterID
-    }
-
-    /// 내 초상의 표정 = 지금 근무 상태(지금 탭 카드 → 없으면 위젯 스냅샷 → 모르면 근무 안 함).
-    var myCharacterMood: CharacterMood {
-        if let card = context.links.now?.myCard(now: context.clock.now()) {
-            return card.isWorking ? (card.isStale ? .lost : .working) : .off
-        }
-        if let status = context.widgetSnapshots.current?.me?.resolvedStatus {
-            return CharacterMood(status)
-        }
-        return .off
     }
 }
 

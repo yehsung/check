@@ -394,7 +394,7 @@ struct MeStoreTests {
 
     // MARK: 제보
 
-    @Test("제보: 앱 버전 'iOS 0.1.0 (1)'·OS 버전을 싣고 진단 줄 없음 · 성공은 초안 비우고 목록 다시 읽기(내 것만) · 레이트리밋·스키마 부재는 초안 유지")
+    @Test("제보: 앱 버전 'iOS 0.1.0 (1)'·OS 버전을 싣고 진단 줄은 사람 글 뒤에(1.0.24 B49) · 성공은 초안 비우고 목록 다시 읽기(내 것만) · 레이트리밋·스키마 부재는 초안 유지")
     func feedbackSendAndList() async throws {
         let harness = await RankMeHarness(label: "me-feedback") { request in
             if request.rpcName == "feedback_list" {
@@ -406,7 +406,7 @@ struct MeStoreTests {
         defer { harness.tearDown() }
         let store = harness.me
 
-        #expect(store.feedbackAutoAttachNotice == "앱 0.1.0 (1) · iOS 18.0 정보가 함께 전송돼요")
+        #expect(store.feedbackAutoAttachNotice == "앱 0.1.0 (1) · iOS 18.0 · 연결 상태 정보가 함께 전송돼요")
         store.feedbackDraft = "   "
         #expect(!store.canSendFeedback)
 
@@ -427,7 +427,9 @@ struct MeStoreTests {
         #expect(store.feedbackDraft.isEmpty)
         let sent = try #require(harness.requests(rpc: "submit_feedback").last)
         #expect(sent.jsonBody["p_kind"] as? String == "request")
-        #expect(sent.jsonBody["p_body"] as? String == "위젯이 안 보여요", "본문에 진단 줄·공백이 섞였다: \(sent.bodyText)")
+        let sentBody = sent.jsonBody["p_body"] as? String ?? ""
+        #expect(MeFeedbackDiagnostics.userText(sentBody) == "위젯이 안 보여요", "사람 글에 공백이 섞였거나 진단이 앞에 왔다: \(sent.bodyText)")
+        #expect(sentBody.hasPrefix("위젯이 안 보여요\n\n\(MeFeedbackDiagnostics.marker)\n"), "진단 줄이 맥 꼴로 붙지 않았다(1.0.24 B49)")
         #expect(sent.jsonBody["p_app_version"] as? String == "iOS 0.1.0 (1)")
         #expect(sent.jsonBody["p_os_version"] as? String == "iOS 18.0")
         #expect(harness.model.session.isSignedIn, "400 제보 거절로 로그아웃되면 안 된다")

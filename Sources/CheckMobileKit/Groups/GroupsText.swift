@@ -50,6 +50,25 @@ package enum GroupsText {
     package static let roomEmpty = "아직 글이 없어요 · 첫 인사를 남겨 보세요"
     package static let deletedUser = "탈퇴한 사용자"
     package static let hiddenByOperator = "운영자가 가린 글이에요"
+    /// 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 글 자리표(계약 §2-1 예시 글 그대로 — 부그룹장이 가려도 이 글이다. 누가 가렸는지는 보이지 않는다).
+    package static let hiddenByLeader = "그룹장이 가린 글이에요"
+    /// 〔1.0.24 · A46〕 말풍선 메뉴 · 확인 창 · 안내(세 기기 같은 글자 — 인계 `.claude/phone-1024/HANDOFF-A46-ios-1206.md`).
+    package static let hideAction = "가리기"
+    package static let unhideAction = "다시 보이기"
+    package static let hideConfirmTitle = "이 글을 가릴까요?"
+    package static let hideConfirmBody = "그룹원 모두에게 ‘그룹장이 가린 글이에요’로 보여요. 그룹장 · 부그룹장은 다시 보이게 할 수 있어요."
+    package static let unhideConfirmTitle = "이 글을 다시 보이게 할까요?"
+    package static let unhideConfirmBody = "그룹원 모두에게 원래 글이 다시 보여요."
+    package static let messageHiddenToast = "글을 가렸어요"
+    package static let messageUnhiddenToast = "글을 다시 보이게 했어요"
+    package static let hideForbidden = "이 글은 가릴 수 없어요"
+    package static let unhideForbidden = "이 글은 다시 보이게 할 수 없어요"
+    package static let hideAdminDecided = "운영자가 확인한 글이라 가릴 수 없어요"
+    package static let unhideAdminHidden = "운영자가 가린 글이라 다시 보이게 할 수 없어요"
+    package static let hideNotFound = "찾을 수 없는 글이에요"
+    package static let hideUnavailable = "지금은 글을 가릴 수 없어요"
+    package static let hideFailed = "가리지 못했어요 · 잠시 뒤 다시 해 주세요"
+    package static let unhideFailed = "다시 보이게 하지 못했어요 · 잠시 뒤 다시 해 주세요"
     package static let photoLabel = "사진"
     package static let composerPlaceholder = "메시지 보내기"
     package static let resend = "다시 보내기"
@@ -91,8 +110,17 @@ package enum GroupsText {
         "근무를 보이게 한 사람만 순위에 나와요",
     ]
     package static let homeLoadFailed = "그룹을 불러오지 못했어요"
+    /// 〔1.0.24 · F07〕 대화방 첫 쪽을 못 받았다(예전엔 '아직 글이 없어요'가 떴다).
+    package static let roomLoadFailed = "대화를 불러오지 못했어요"
     package static func leftToast(_ name: String) -> String { "\(name)에서 나왔어요" }
     package static let disbandedToast = "해산한 그룹이에요"
+    /// 〔1.0.24 · B43〕 남이 나를 내보냈거나(또는 신호를 놓쳐 까닭을 모름) 그룹이 해산됐다 — 어느 화면에 있든 한 번(안드로이드 WP-08 과 같은 말).
+    package static func removedNotice(_ name: String) -> String {
+        name.isEmpty ? "그룹에서 나가게 됐어요" : "‘\(name)’ 그룹에서 나가게 됐어요"
+    }
+    package static func disbandedNotice(_ name: String) -> String {
+        name.isEmpty ? "그룹이 해산됐어요" : "‘\(name)’ 그룹이 해산됐어요"
+    }
     package static let saveFailed = "저장하지 못했어요 · 잠시 뒤 다시 시도해 주세요"
 
     // 그룹 설정(톱니 · 명세 4)
@@ -111,6 +139,9 @@ package enum GroupsText {
     package static let publicGroup = "공개 그룹"
     package static let privateGroup = "비공개 그룹"
     package static let adminManagedNote = "운영자가 관리하는 그룹이에요 · 설정은 운영자가 바꿔요"
+    /// 〔1.0.24 · F25〕 운영자가 이름을 가린 그룹 — 그룹 화면 · 설정 한 줄. 이름을 바꿔도 풀리지 않아서(서버 `team_update` 는
+    /// `name_hidden_at` 을 두고 바꾼다) '바꾸면 다시 보여요'라고 하지 않는다.
+    package static let nameHiddenNote = "운영자가 이 그룹 이름을 가렸어요 · 그룹 밖에서는 이름이 보이지 않아요"
     package static func goalRow(hours: Int?) -> String { hours.map { "주간 목표 1인당 주 \($0)시간" } ?? "주간 목표" }
     package static let inviteCodeRow = "초대 코드"
     package static func requestsRow(_ count: Int) -> String { count > 0 ? "가입 요청 \(count)" : "가입 요청" }
@@ -353,4 +384,38 @@ package enum GroupsText {
     package static func profileRankSpoken(group: String?, rank: Int, total: Int) -> String {
         "\(group.map { "\($0) " } ?? "")이번 주 순위 \(rank)위, \(total)명 중"
     }
+
+    // 〔1.0.24 · 그룹 사진 바꾸기 — 계약 group-photo-1206 §8-2-3 · §8-3-1 · §8-3-2 공통 문구(세 기기 같은 글자)〕
+    package static let photoSection = "그룹 사진"
+    package static let photoChange = "사진 바꾸기"
+    package static let photoRemove = "지우기"
+    package static let photoDone = "완료"
+    package static let photoChanged = "그룹 사진을 바꿨어요"
+    package static let photoRemoved = "그룹 사진을 지웠어요"
+    package static let photoUploading = "사진을 올리는 중…"
+    package static let photoRemoving = "사진을 지우는 중…"
+    package static let photoUnreadable = "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요"
+    package static let photoForbidden = "그룹장·부그룹장만 바꿀 수 있어요"
+    package static let photoLockedNote = "운영자가 그룹 사진 바꾸기를 잠갔어요"
+    package static let photoHiddenNote = "운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요"
+    package static let photoRateLimited = "오늘은 그룹 사진을 더 바꿀 수 없어요"
+    package static let photoFailed = "올리지 못했어요. 다시 시도해 주세요"
+    package static let photoRemoveFailed = "지우지 못했어요. 다시 시도해 주세요"
+    package static let photoRemoveTitle = "그룹 사진을 지울까요?"
+    package static let photoRemoveBody = "첫 글자 표지로 돌아가요"
+    package static let photoCropTitle = "사진 맞추기"
+    package static let photoCropHint = "끌어서 옮기고, 두 손가락으로 크기를 맞춰요"
+    /// 큰 표지(그룹 화면 정보 카드)를 사진 고르기로 감쌌을 때 읽는 이름.
+    package static let photoChangeSpoken = "그룹 사진 바꾸기"
+    /// 자르기 화면 보이스오버 동작(핀치 대신).
+    package static let photoFill = "꽉 채우기"
+    package static let photoFit = "전체 보이기"
+    package static let reportWhichTitle = "무엇을 신고할까요?"
+    package static let reportPickName = "그룹 이름"
+    package static let reportPickPhoto = "그룹 사진"
+    package static let reportPhotoTitle = "그룹 사진을 신고할까요?"
+    /// 신고 깃발 · 리그 줄 보이스오버 동작 — 사진 고르기가 서는 줄.
+    package static let reportGroupFlag = "그룹 신고"
+    /// 이름 가린 리그 · 공개 줄(사진만 신고) — 리그 메뉴 · 공개 깃발 · 공개 미리보기 단추.
+    package static let reportPhotoFlag = "그룹 사진 신고"
 }

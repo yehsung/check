@@ -56,6 +56,8 @@ final class GroupStoreState {
     var message = ""
     /// 만들기 재시도에 같은 값을 싣는 요청 id(`p_request_id` — 두 번 만들어지지 않게). 확답(성공 · 거절)을 받으면 비운다.
     @ObservationIgnored var pendingCreateRequestID: String?
+    /// 방금 `team_create` 가 준 새 그룹 id — 만든 뒤 그룹 사진을 그 그룹에 올린다(0.4.5 사진 필수). 고른 그룹과 따로 든다.
+    @ObservationIgnored var lastCreatedTeamID: String?
 
     // MARK: 화면 상태(M4 — WorkTimerStoreGroupScreens). 그리는 쪽은 CheckGroupScreens.
 
@@ -707,6 +709,7 @@ extension WorkTimerStore {
             let status = response.status ?? .ok
             guard status == .ok else { return refused(status, .create) }
             createdTeamCode = response.inviteCode
+            groupState.lastCreatedTeamID = response.teamId
             if let teamID = response.teamId { persistSelectedGroupID(teamID) }
             await reloadAfterGroupWrite()
             return .done

@@ -294,7 +294,7 @@ struct GamesReversiMatchView: View {
                     board(match: match, visible: screen.size)
                     GamesReversiPlayerCard(
                         store: reversi, characterID: me.characterID, mood: me.mood,
-                        name: me.name ?? ReversiPhoneText.me, center: nil, isMe: me.name != nil,
+                        name: me.name ?? ReversiPhoneText.me, center: nil, isMe: me.name != nil, isMySeat: true,
                         color: match.myColor,
                         subtitle: GamesReversiMatchChrome.cardSubtitle(
                             color: match.myColor, counts: match.counts,
@@ -467,6 +467,8 @@ struct GamesReversiPlayerCard: View {
     /// 센터 **화면 글자**(코어 `ReversiUser.center` 규약).
     let center: String?
     let isMe: Bool
+    /// 내 자리 카드(이름을 몰라 '나' 칩이 없어도 — `isMe` 는 칩 판정이다). 초상이 읽는 말을 가른다(내 · 상대 캐릭터).
+    var isMySeat: Bool = false
     let color: ReversiColor
     let subtitle: String
     let isTurn: Bool
@@ -476,7 +478,7 @@ struct GamesReversiPlayerCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
         HStack(spacing: MobileTheme.space3) {
-            CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black))
+            CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
             VStack(alignment: .leading, spacing: 1) {
                 PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
                 Text(subtitle)

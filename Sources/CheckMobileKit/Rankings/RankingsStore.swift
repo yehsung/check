@@ -85,6 +85,10 @@ package final class RankingsStore {
     @ObservationIgnored private var tokenSerial = 0
     @ObservationIgnored private var miniGameSerial = 0
     @ObservationIgnored private var miniGameAllTimeSerial = 0
+    /// 〔1.0.24 · F03〕 마지막으로 떠난 받기의 범위 — 칩이 바뀌어 범위가 달라지면 신선도와 무관하게 다시 받고, 옛 범위 줄은 지운다.
+    @ObservationIgnored private var tokenArgs: GroupRankArguments?
+    @ObservationIgnored private var miniGameArgs: GroupRankArguments?
+    @ObservationIgnored private var miniGameAllTimeArgs: GroupRankArguments?
     /// 사용자가 달을 옮기지 않았으면 true — 앱을 켜 둔 채 달이 바뀌면 새 달로 따라간다(맥 WorkTimerStore.swift:2003 의 결함).
     @ObservationIgnored private var tokenMonthFollowsCurrent = true
     /// 나 탭이 공개 설정 저장 성공을 알린 횟수 — 토큰 판 조회가 떠날 때 찍고, 도착했을 때 달라졌으면 그 응답의 공개 여부는 저장 전 값이다.
@@ -117,6 +121,9 @@ package final class RankingsStore {
         tokenSerial &+= 1
         miniGameSerial &+= 1
         miniGameAllTimeSerial &+= 1
+        tokenArgs = nil
+        miniGameArgs = nil
+        miniGameAllTimeArgs = nil
         league = []
         leagueState = RankingsLoadState()
         leagueWeekKey = TeamLeagueWeekNavigator.currentKey(context.clock.now())
@@ -174,6 +181,21 @@ package final class RankingsStore {
         refreshIfStale()
     }
 
+    /// 〔1.0.24 · F03〕 지금 순위 요청에 실을 범위(순위 탭 칩). 그룹 화면이 없으면 범위 없음.
+    private var rankArgs: GroupRankArguments { context.links.groups?.rankArguments ?? .none }
+
+    /// 〔1.0.24 · F03〕 보고 있는 판(토큰 · 미니게임)의 마지막 받기가 지금 칩과 다른 범위였다.
+    package var rankScopeMoved: Bool {
+        let last: GroupRankArguments?
+        switch board {
+        case .league: return false
+        case .tokens: last = tokenArgs
+        case .minigame: last = miniGameScope == .allTime ? miniGameAllTimeArgs : miniGameArgs
+        }
+        guard let last else { return false }
+        return last != rankArgs
+    }
+
     /// 당겨서 새로고침 · [다시 시도] — 지금 세그먼트를 신선도와 무관하게 다시 읽는다.
     package func refresh() async {
         switch board {
@@ -209,8 +231,10 @@ package final class RankingsStore {
         case .tokens: state = tokenState
         case .minigame: state = miniGameScope == .allTime ? miniGameAllTimeState : miniGameState
         }
-        guard !state.isLoading else { return }
-        if let loadedAt = state.loadedAt, context.clock.now().timeIntervalSince(loadedAt) < Self.staleSeconds, !state.hasFailed {
+        // 〔1.0.24 · F03〕 칩([전체] / 그룹)이 바뀌어 범위가 달라졌으면 받는 중이든 신선하든 다시 받는다(옛 받기는 순번으로 버려진다).
+        let scopeMoved = rankScopeMoved
+        guard !state.isLoading || scopeMoved else { return }
+        if !scopeMoved, let loadedAt = state.loadedAt, context.clock.now().timeIntervalSince(loadedAt) < Self.staleSeconds, !state.hasFailed {
             return
         }
         // 무엇을 받을지는 **여기서 정한다** — Task 안에서 `refresh()` 로 다시 읽으면 같은 틱의 전환을 따라가,
@@ -395,6 +419,13 @@ package final class RankingsStore {
         let month = tokenMonth
         let generation = context.generation
         let privacyStamp = privacyNoteSerial
+        let args = rankArgs
+        if let old = tokenArgs, old != args {
+            // 다른 범위의 줄을 새 칩 아래 남기지 않는다(받는 동안 '불러오는 중').
+            tokenBoard = []
+            tokenState.hasLoaded = false
+        }
+        tokenArgs = args
         tokenState.isLoading = true
         tokenState.hasFailed = false
         defer { if serial == tokenSerial { tokenState.isLoading = false } }
@@ -405,7 +436,7 @@ package final class RankingsStore {
         }
         do {
             let rows = try await context.withMobileSessionRetry { session in
-                try await service.fetchTokenBoard(accessToken: session.accessToken, month: month)
+                try await service.fetchTokenBoard(accessToken: session.accessToken, month: month, scope: args.scope, teamID: args.teamID)
             }
             let isPublic = await privacy
             guard generation == context.generation, serial == tokenSerial, month == tokenMonth else { return }
@@ -488,6 +519,13 @@ package final class RankingsStore {
         guard context.session.isSignedIn else { return }
         miniGameSerial &+= 1
         let serial = miniGameSerial
+        let args = rankArgs
+        if let old = miniGameArgs, old != args {
+            miniGameBoard = []
+            miniGameWinner = nil
+            miniGameState.hasLoaded = false
+        }
+        miniGameArgs = args
         let kind = miniGameKind
         let generation = context.generation
         miniGameState.isLoading = true
@@ -496,7 +534,7 @@ package final class RankingsStore {
         let service = context.service
         do {
             let entries = try await context.withMobileSessionRetry { session in
-                try await service.fetchMiniGameBoard(accessToken: session.accessToken, kind: kind, day: nil)
+                try await service.fetchMiniGameBoard(accessToken: session.accessToken, kind: kind, day: nil, scope: args.scope, teamID: args.teamID)
             }
             guard generation == context.generation, serial == miniGameSerial, kind == miniGameKind else { return }
             let sorted = entries.sortedForMiniGameBoard()
@@ -520,7 +558,7 @@ package final class RankingsStore {
             }
         }
         let winner = try? await context.withMobileSessionRetry { session in
-            try await service.fetchMiniGameYesterdayWinner(accessToken: session.accessToken, kind: kind)
+            try await service.fetchMiniGameYesterdayWinner(accessToken: session.accessToken, kind: kind, scope: args.scope, teamID: args.teamID)
         }
         guard generation == context.generation, serial == miniGameSerial, kind == miniGameKind else { return }
         if miniGameWinner != winner { miniGameWinner = winner }
@@ -554,6 +592,12 @@ package final class RankingsStore {
     package func loadMiniGameAllTime() async {
         guard context.session.isSignedIn else { return }
         miniGameAllTimeSerial &+= 1
+        let args = rankArgs
+        if let old = miniGameAllTimeArgs, old != args {
+            miniGameAllTime = []
+            miniGameAllTimeState.hasLoaded = false
+        }
+        miniGameAllTimeArgs = args
         let serial = miniGameAllTimeSerial
         let kind = miniGameKind
         let generation = context.generation
@@ -564,7 +608,7 @@ package final class RankingsStore {
         let service = context.service
         do {
             let entries = try await context.withMobileSessionRetry { session in
-                try await service.fetchMiniGameAllTimeBoard(accessToken: session.accessToken, kind: kind)
+                try await service.fetchMiniGameAllTimeBoard(accessToken: session.accessToken, kind: kind, scope: args.scope, teamID: args.teamID)
             }
             guard generation == context.generation, serial == miniGameAllTimeSerial, kind == miniGameKind else { return }
             let sorted = entries.sortedForMiniGameAllTimeBoard()

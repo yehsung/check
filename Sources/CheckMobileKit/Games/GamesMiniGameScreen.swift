@@ -517,7 +517,7 @@ struct GamesMiniGameScreen: View {
 }
 
 /// 순위 한 줄 — **순위 탭과 같은 공용 부품**(통합 때 승격: `RankRow`·`RankRowBody`·`RankRowFace`·`PersonName`).
-/// 인셋 그룹 안 48pt: 등수 원 · 얼굴(내 행은 착용 캐릭터 초상) · 이름(+ 센터 · '나') · 점수. 구분선 시작점·큰 글자 접힘·
+/// 인셋 그룹 안 48pt: 등수 원 · 얼굴(내 행도 사진 먼저 — PersonAvatar) · 이름(+ 센터 · '나') · 점수. 구분선 시작점·큰 글자 접힘·
 /// 내 행 강조가 두 탭에서 같아진다(비평 4 "같은 데이터 다른 부품").
 ///
 /// **[오늘] 과 [역대] 가 이 한 벌을 나눠 쓴다**(맥 `MiniGameRankRow` 와 같은 선택 — 행 뷰를 두 벌로 두면 열 규격이
@@ -539,8 +539,7 @@ private struct GamesRankRow: View {
         RankRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: 30),
                 minHeight: 48, verticalPadding: (7, 7)) {
             RankRowBody(rank: rank, alignment: .center) {
-                RankRowFace(name: entry.name, colorSeed: entry.userID, url: entry.avatarURL, userID: entry.userID, base: 30,
-                            me: isMe ? GamesMeIdentity.current(store.context).rankFace : nil)
+                RankRowFace(name: entry.name, colorSeed: entry.userID, url: entry.avatarURL, userID: entry.userID, base: 30)
             } content: {
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {

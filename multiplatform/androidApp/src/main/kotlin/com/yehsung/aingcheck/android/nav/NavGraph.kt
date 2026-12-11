@@ -548,6 +548,7 @@ private fun NavGraphBuilder.gamesGraph(
             store = p.games,
             myUserID = p.session.userID,
             onBack = { nav.popBackStack() },
+            meCharacterID = app.boardGameMe().characterID,
         )
     }
     shellScreen<Dest.HillDuel> {

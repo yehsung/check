@@ -126,6 +126,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.max
+import com.yehsung.aingcheck.ui.games.GamesResultOverlay
+import com.yehsung.aingcheck.ui.games.GamesResultTone
+import com.yehsung.aingcheck.ui.games.GamesResultMetrics
+import com.yehsung.aingcheck.ui.games.GamesBottomBar
+import com.yehsung.aingcheck.ui.games.GamesResultActions
+import com.yehsung.aingcheck.ui.theme.AingType
+import com.yehsung.aingcheck.ui.components.CharacterExpression
+import com.yehsung.aingcheck.ui.components.CharacterMood
+import com.yehsung.aingcheck.ui.games.gomoku.BoardPortrait
+import com.yehsung.aingcheck.ui.components.kit.AingButton
+import com.yehsung.aingcheck.ui.components.kit.ButtonKind
+import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -138,6 +150,7 @@ object CrossyDuelTags {
     fun stake(value: Int): String = "crossyDuel.stake.$value"
     const val RESIGN: String = "crossyDuel.resign"
     const val BACK_TO_LOBBY: String = "crossyDuel.backToLobby"
+    const val RESULT: String = "crossyDuel.result"
 }
 
 /**
@@ -153,6 +166,8 @@ fun GamesCrossyDuelScreen(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     reduceMotion: Boolean = false,
+    /** 결과 덮개의 내 캐릭터(폰 조립이 착용값을 넘긴다). 모르면 아잉. */
+    myCharacterID: String? = null,
 ) {
     DisposableEffect(store) {
         store.crossyDuelScreenDidAppear()
@@ -173,7 +188,7 @@ fun GamesCrossyDuelScreen(
         GamesHeaderBar(CrossyDuelPhoneText.title, onBack = onBack, trailing = safetyTarget?.let { t -> { com.yehsung.aingcheck.ui.games.duel.DuelSafetyMenu(t, duelSafety) } })
         when (duel.phase) {
             CrossyDuelPhase.lobby -> CrossyDuelLobby(store, duel, myUserID, onChallenge = { stakeTarget = it })
-            else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH))
+            else -> GamesCrossyDuelMatchView(duel, refreshHz, reduceMotion, Modifier.fillMaxSize().testTag(CrossyDuelTags.MATCH), myCharacterID = myCharacterID)
         }
     }
     stakeTarget?.let { target -> CrossyDuelStakeSheet(store, duel, target, onDismiss = { stakeTarget = null }) }
@@ -433,7 +448,11 @@ private fun CrossyDuelRankingSection(duel: CrossyDuelStore, myUserID: String?) {
  * 겹(결과 > 판정 기다림 > 부활 > 카운트다운)은 [CrossyDuelPhoneOverlay] 한 곳이 정한다.
  */
 @Composable
-fun GamesCrossyDuelMatchView(duel: CrossyDuelStore, refreshHz: Int, reduceMotion: Boolean, modifier: Modifier = Modifier) {
+fun GamesCrossyDuelMatchView(
+    duel: CrossyDuelStore, refreshHz: Int, reduceMotion: Boolean, modifier: Modifier = Modifier,
+    /** 결과 덮개의 내 캐릭터(폰 조립이 착용값을 넘긴다 — 새 서버 호출 없음). 모르면 아잉. */
+    myCharacterID: String? = null,
+) {
     val colors = AingTheme.colors
     val phase = duel.phase
     val live = phase == CrossyDuelPhase.countdown || phase == CrossyDuelPhase.playing
@@ -444,25 +463,37 @@ fun GamesCrossyDuelMatchView(duel: CrossyDuelStore, refreshHz: Int, reduceMotion
         frame += 1
     }
     var confirmingResign by remember { mutableStateOf(false) }
+    // 〔B14〕 결과 덮개 접힘 — 새 판이면 다시 펼친다.
+    var resultFolded by remember(duel.match?.id) { mutableStateOf(false) }
     @Suppress("UNUSED_VARIABLE") val redraw = frame
     val snapshot = duel.raceSnapshot()
-    Column(
-        modifier.verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin, vertical = AingDimens.space3),
-        verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
-    ) {
-        MatchHeader(duel, snapshot)
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(14.dp)).testTag(CrossyDuelTags.CANVAS)
-                .then(if (phase == CrossyDuelPhase.playing) Modifier.crossyDuelGesture(duel) else Modifier)
-                .clearAndSetSemantics {
-                    contentDescription = CrossyDuelPhoneText.touchLine
-                    customActions = listOf(CustomAccessibilityAction(CrossyDuelPhoneText.forwardAction) { duel.forward(); true })
-                },
+    Column(modifier) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = AingDimens.sideMargin).padding(top = AingDimens.space3),
+            verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
         ) {
-            MatchCanvas(duel, phase, reduceMotion)
-            MatchOverlay(duel, phase, snapshot)
+            MatchHeader(duel, snapshot)
+            Box(Modifier.fillMaxWidth().aspectRatio(0.8f)) {
+                Box(
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).testTag(CrossyDuelTags.CANVAS)
+                        .then(if (phase == CrossyDuelPhase.playing) Modifier.crossyDuelGesture(duel) else Modifier)
+                        .clearAndSetSemantics {
+                            contentDescription = CrossyDuelPhoneText.touchLine
+                            customActions = listOf(CustomAccessibilityAction(CrossyDuelPhoneText.forwardAction) { duel.forward(); true })
+                        },
+                ) {
+                    MatchCanvas(duel, phase, reduceMotion)
+                    MatchOverlay(duel, phase, snapshot)
+                }
+                // 〔B14〕 결과 덮개 — 판 접근성 요소(clearAndSetSemantics) **바깥**에 얹는다(옛 결과 카드는 판 안쪽이라 화면 읽기가 결과를 못 읽었다).
+                val match = duel.match
+                if (match != null && CrossyDuelPhoneOverlay.resolve(phase, match.isFinished, match.outcome, snapshot) is CrossyDuelPhoneOverlay.Result) {
+                    CrossyResultCover(duel, match, myCharacterID, resultFolded, { resultFolded = it }, Modifier.matchParentSize())
+                }
+            }
         }
-        MatchFooter(duel, phase, snapshot, onResign = { confirmingResign = true })
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 같은 자리 — 화면 아래(스크롤 밖).
+        GamesBottomBar { MatchFooter(duel, phase, snapshot, onResign = { confirmingResign = true }) }
     }
     if (confirmingResign) {
         AlertDialog(
@@ -590,47 +621,33 @@ private fun MatchOverlay(duel: CrossyDuelStore, phase: CrossyDuelPhase, snapshot
                 modifier = Modifier.background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(12.dp),
             )
         }
-        is CrossyDuelPhoneOverlay.Result -> if (match != null) {
-            Box(Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) { ResultCard(duel, match) }
-        }
+        // 〔B14〕 결과는 판 바깥 덮개(CrossyResultCover)가 말한다 — 여기(판 접근성 요소 안)에는 그리지 않는다.
+        is CrossyDuelPhoneOverlay.Result -> Unit
         null -> Unit
     }
 }
 
-/** 결과 카드(맥 `CrossyDuelResultCard` 와 같은 내용). */
+/** 결과 덮개(B14) — 제목 · 까닭 · 최종 점수(굵은 줄) · 루비 = 옛 결과 카드 글 그대로(판돈 0 판 루비 칸 없음 · 나타나지 않은 판은 점수 줄 없음). */
 @Composable
-private fun ResultCard(duel: CrossyDuelStore, match: CrossyDuelMatchState) {
-    val colors = AingTheme.colors
+private fun CrossyResultCover(duel: CrossyDuelStore, match: CrossyDuelMatchState, myCharacterID: String?, folded: Boolean, onFolded: (Boolean) -> Unit, modifier: Modifier) {
     val delta = CrossyDuelPhoneText.rubyDelta(match)
-    val tint = when (match.outcome) {
-        CrossyDuelOutcome.win -> colors.working
-        CrossyDuelOutcome.loss -> colors.danger
-        else -> colors.label2
+    val tone = when (match.outcome) {
+        CrossyDuelOutcome.win -> GamesResultTone.Won
+        CrossyDuelOutcome.loss -> GamesResultTone.Lost
+        else -> GamesResultTone.Draw
     }
     val reason = CrossyDuelNoticeText.endReason(match.endReason, match.outcome, match.meReady, match.opponentReady, stake = match.stake.toLong())
-    Column(
-        Modifier.fillMaxWidth().background(colors.surface, RoundedCornerShape(16.dp)).padding(16.dp).semantics(mergeDescendants = true) { },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(CrossyDuelPhoneText.outcomeTitle(match.outcome), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = tint)
-        if (reason.isNotEmpty()) Text(reason, style = MaterialTheme.typography.bodySmall, color = colors.label2, textAlign = TextAlign.Center)
-        if (match.endReason != CrossyDuelEndReason.noShow) {
-            Text(
-                CrossyDuelPhoneText.finalScoreLine(match.finalMyScore ?: duel.duel?.game?.score ?: match.myServerScore, match.finalOpponentScore ?: match.opponentScore),
-                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = TNUM), color = colors.label,
-            )
-        }
-        // 〔판 10〕 판돈 없는 판은 루비 줄 대신 "판돈 없는 판이에요"('±0' 을 내지 않는다).
-        if (match.stake <= 0) Text(com.yehsung.aingcheck.core.stores.games.DuelGroupText.stakeFreeMatch, style = MaterialTheme.typography.bodyMedium, color = colors.label2)
-        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            RubyIcon(rememberRubyArt(16f), size = 16.dp)
-            Text(
-                CrossyDuelPhoneText.rubyLine(delta),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
-                color = if (delta > 0) colors.working else if (delta < 0) colors.danger else colors.label2,
-            )
-        }
-    }
+    val score = if (match.endReason == CrossyDuelEndReason.noShow) null
+    else CrossyDuelPhoneText.finalScoreLine(match.finalMyScore ?: duel.duel?.game?.score ?: match.myServerScore, match.finalOpponentScore ?: match.opponentScore)
+    GamesResultOverlay(
+        title = CrossyDuelPhoneText.outcomeTitle(match.outcome), tone = tone, reason = reason.ifEmpty { null },
+        ruby = if (match.stake > 0) delta.toLong() to CrossyDuelPhoneText.rubyLine(delta) else null,
+        highlight = score, folded = folded, onFoldedChange = onFolded, modifier = modifier.testTag(CrossyDuelTags.RESULT),
+        portrait = {
+            BoardPortrait(myCharacterID, CharacterMood.Plain, GamesResultMetrics.portrait, stoneIsBlack = null,
+                expression = if (tone == GamesResultTone.Lost) CharacterExpression.Negative else CharacterExpression.Neutral)
+        },
+    )
 }
 
 /** 아래 — 결과면 [로비로], 판 중이면 조작 안내 + [기권]. */
@@ -638,16 +655,18 @@ private fun ResultCard(duel: CrossyDuelStore, match: CrossyDuelMatchState) {
 private fun MatchFooter(duel: CrossyDuelStore, phase: CrossyDuelPhase, snapshot: CrossyDuelRaceSnapshot?, onResign: () -> Unit) {
     val colors = AingTheme.colors
     when (phase) {
-        CrossyDuelPhase.finished -> PillButton(
-            CrossyDuelPhoneText.backToLobby, Modifier.testTag(CrossyDuelTags.BACK_TO_LOBBY), kind = PillKind.Filled, size = PillSize.Lg, fillsWidth = true,
-        ) { duel.backToLobby() }
+        // 1:1 길건너에는 다시 하기가 없다(그대로) — [로비로] 50.
+        CrossyDuelPhase.finished -> GamesResultActions(
+            againTitle = null, lobbyTitle = CrossyDuelPhoneText.backToLobby, lobbyTag = CrossyDuelTags.BACK_TO_LOBBY, onLobby = { duel.backToLobby() },
+        )
         CrossyDuelPhase.playing, CrossyDuelPhase.countdown -> Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(CrossyDuelPhoneText.touchLine, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.weight(1f))
+            Text(CrossyDuelPhoneText.touchLine, style = AingType.type13, color = colors.label2, modifier = Modifier.weight(1f))
             Spacer(Modifier.width(8.dp))
-            PillButton(
-                CrossyDuelPhoneText.resign, Modifier.testTag(CrossyDuelTags.RESIGN), kind = PillKind.Gray, size = PillSize.Sm,
-                enabled = !duel.isBusy && snapshot?.waitingForResult != true,
-            ) { onResign() }
+            // 〔새 디자인 4단계〕 [기권] = 위험 옅은 알약 44(옛 회색 30).
+            AingButton(
+                CrossyDuelPhoneText.resign, { onResign() }, Modifier.testTag(CrossyDuelTags.RESIGN), kind = ButtonKind.Destructive, size = ButtonSize.Md,
+                enabled = !duel.isBusy && snapshot?.waitingForResult != true, icon = AppIcon.Flag, maxLines = 1,
+            )
         }
         else -> Unit
     }

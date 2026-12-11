@@ -19,6 +19,7 @@ fun CrossyDuelRoute(
     myUserID: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    meCharacterID: String? = null,
 ) {
     val duel = store.crossyDuel
     if (duel == null) {
@@ -33,5 +34,6 @@ fun CrossyDuelRoute(
         modifier = modifier,
         onBack = onBack,
         reduceMotion = rememberReduceMotion(),
+        myCharacterID = meCharacterID,
     )
 }

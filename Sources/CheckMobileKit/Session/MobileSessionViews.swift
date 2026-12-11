@@ -31,6 +31,7 @@ struct MobileLoginView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: MobileAuthRoute.self) { route in
                     destination(route)
+                        .pushedBarFollowsAppScheme()
                 }
         }
         .onAppear {

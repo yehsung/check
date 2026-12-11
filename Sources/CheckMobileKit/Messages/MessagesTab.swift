@@ -31,6 +31,7 @@ struct MessagesTab: View {
                 case .conversation(let peerID):
                     MessagesConversationView(store: store, peerID: peerID)
                         .hidesTabBar(for: .conversation)
+                        .pushedBarFollowsAppScheme()
                 }
             }
             .navigationDestination(for: GroupDestination.self) { destination in

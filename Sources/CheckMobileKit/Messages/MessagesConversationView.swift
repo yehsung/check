@@ -176,10 +176,6 @@ struct MessagesConversationView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                MessagesConversationNameplate(header: header, presence: presence, statusMessage: statusMessage, isFocused: peerFocused)
-                    .profileTap(profileOpener(header))
-            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 MessagesComposerView(store: store, peerID: peerID)
             }
@@ -188,30 +184,35 @@ struct MessagesConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                // 머리 가운데는 상대 얼굴 하나 — 이름·근무 상태는 바로 아래 유리 이름표가 말한다(보이스오버도 이름표가 읽는다).
-                Group {
-                    if let avatarName = header.avatarName {
-                        // 〔1.0.25 · F16〕 탈퇴한 상대 = '탈' 이니셜 원(목록 줄과 같은 `DeletedPersonFace` 규칙).
-                        let peerDeleted = store.isPeerDeleted(peerID)
-                        PersonAvatar(
-                            name: peerDeleted ? DeletedPersonFace.name : avatarName,
-                            status: peerDeleted ? nil : presence?.status,
-                            url: DeletedPersonFace.photoURL(avatarURL, deleted: peerDeleted),
-                            userID: DeletedPersonFace.lookupUserID(peerID, deleted: peerDeleted),
-                            size: MessagesConversationNameplate.avatarSize,
-                            ringColor: MobileTheme.background,
-                            scalesWithText: false
-                        )
-                    } else {
-                        // 이름을 모른다 — "대" 이니셜 원을 세우면 "대화"라는 사람처럼 보였다.
-                        Image(systemName: MessagesConversationHeader.unknownAvatarSymbol)
-                            .font(.system(size: MessagesConversationNameplate.avatarSize - 4, weight: .regular))
-                            .foregroundStyle(MobileTheme.label2)
-                            .frame(width: MessagesConversationNameplate.avatarSize, height: MessagesConversationNameplate.avatarSize)
+                // 〔새 디자인 3단계 · SCREENS §3〕 머리 가운데 = 얼굴 32 + 이름표(이름 type15 600 · 상태 type12 — 근무 중은 `working`).
+                // 말풍선은 막대 뒤로 지나간다(옛 아래 유리 이름표 · 바탕 띠는 없앴다). 보이스오버는 이름표가 읽는다(얼굴은 숨김).
+                HStack(spacing: 8) {
+                    Group {
+                        if let avatarName = header.avatarName {
+                            // 〔1.0.25 · F16〕 탈퇴한 상대 = '탈' 이니셜 원(목록 줄과 같은 `DeletedPersonFace` 규칙).
+                            let peerDeleted = store.isPeerDeleted(peerID)
+                            PersonAvatar(
+                                name: peerDeleted ? DeletedPersonFace.name : avatarName,
+                                status: peerDeleted ? nil : presence?.status,
+                                url: DeletedPersonFace.photoURL(avatarURL, deleted: peerDeleted),
+                                userID: DeletedPersonFace.lookupUserID(peerID, deleted: peerDeleted),
+                                size: MessagesConversationNameplate.avatarSize,
+                                ringColor: MobileTheme.background,
+                                scalesWithText: false
+                            )
+                        } else {
+                            // 이름을 모른다 — "대" 이니셜 원을 세우면 "대화"라는 사람처럼 보였다.
+                            Image(systemName: MessagesConversationHeader.unknownAvatarSymbol)
+                                .font(.system(size: MessagesConversationNameplate.avatarSize - 4, weight: .regular))
+                                .foregroundStyle(MobileTheme.label2)
+                                .frame(width: MessagesConversationNameplate.avatarSize, height: MessagesConversationNameplate.avatarSize)
+                        }
                     }
+                    .profileTap(profileOpener(header))
+                    .accessibilityHidden(true)
+                    MessagesConversationNameplate(header: header, presence: presence, statusMessage: statusMessage, isFocused: peerFocused)
+                        .profileTap(profileOpener(header))
                 }
-                .profileTap(profileOpener(header))
-                .accessibilityHidden(true)
             }
             // 〔1.0.24 · A05〕 이 대화 알림 끄기 — ⋯ 바로 앞(안드로이드 판 13 과 같은 자리).
             ToolbarItem(placement: .topBarTrailing) {
@@ -404,13 +405,11 @@ private struct ScrollMeasure: Equatable {
     var topInset: Double
 }
 
-/// 머리 아래 유리 이름표(시안 `.b-convo-name`): 이름 15 semibold + "● 근무 중 · 서울" 11pt. 뒤는 바탕색에서 투명으로 녹는 띠라
-/// 위로 넘긴 말풍선이 이름표 뒤로 흐리게 사라진다(시안 `.b-edge`).
+/// 머리 가운데 이름표(〔새 디자인 3단계 · SCREENS §3〕 얼굴 32 오른쪽): 이름 `type15` 600(+ '집중 중' 칩) / 상태 한 줄 `type12` 500
+/// ("● 근무 중 · 서울" — 근무 중이면 `working`, 아니면 `label2` · 상태메시지가 있으면 같은 줄 뒤에 ' · ' 로 잇고 꼬리 줄임).
+/// 두 줄이라 막대 높이를 넘지 않는다. 그룹 대화방 머리와 같은 꼴.
 private struct MessagesConversationNameplate: View {
-    static let avatarSize: CGFloat = 40
-    static var topPadding: CGFloat {
-        if #available(iOS 26.0, *) { -9 } else { 2 }
-    }
+    static let avatarSize: CGFloat = 32
 
     let header: MessagesConversationHeader
     let presence: MessagesPeerPresence?
@@ -422,68 +421,48 @@ private struct MessagesConversationNameplate: View {
 
     var body: some View {
         let line = MessagesPresenceRules.headerLine(presence)
-        VStack(spacing: 1) {
+        let working = presence?.status == .working
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(header.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
                 if isFocused {
                     FocusChip(text: MessagesFocusText.conversationChip)
                 }
             }
-            if let line {
+            if line != nil || statusMessage != nil {
                 HStack(spacing: 4) {
                     if let status = presence?.status, status != .off {
                         StatusDot(status, size: 6)
                     }
-                    Text(line)
-                        .font(.caption2)
-                        .foregroundStyle(MobileTheme.label2)
-                        .lineLimit(1)
+                    if let line {
+                        Text(line)
+                            .foregroundStyle(working ? MobileTheme.working : MobileTheme.label2)
+                            .fixedSize()
+                    }
+                    if let statusMessage {
+                        if line != nil {
+                            Text("·").foregroundStyle(MobileTheme.label3Text)
+                        }
+                        Text(statusMessage)
+                            .foregroundStyle(MobileTheme.label2)
+                            .truncationMode(.tail)
+                    }
                 }
-            }
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(.caption2)
-                    .foregroundStyle(MobileTheme.label2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 260)
+                .font(MobileTheme.type12Regular)
+                .lineLimit(1)
+                .frame(maxWidth: 220, alignment: .leading)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .padding(.bottom, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.glass))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MobileTheme.glassLine, lineWidth: 0.5))
-        )
-        // 이름표는 작은 머리다 — 가장 큰 글자에서 화면 위를 통째로 먹지 않게 상한을 둔다(보이스오버는 글자 그대로 읽는다).
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // 이름표는 막대 안 작은 머리다 — 가장 큰 글자에서 막대를 넘지 않게 상한을 둔다(보이스오버는 글자 그대로 읽는다).
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text([header.accessibilityLabel, isFocused ? MessagesFocusText.accessibility : nil, line,
                                   statusMessage.map { "상태메시지 \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")))
         .accessibilityAddTraits(.isHeader)
-        .frame(maxWidth: .infinity)
-        // 얼굴 바로 아래에 붙인다(시안 B 04 틈 4pt). iOS 26 내비 막대는 유리 버튼 때문에 키가 커 얼굴 아래가 14pt 떴다(스크린샷 실측).
-        .padding(.top, Self.topPadding)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                stops: [
-                    .init(color: MobileTheme.background, location: 0),
-                    .init(color: MobileTheme.background, location: 0.6),
-                    .init(color: MobileTheme.background.opacity(0), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .top)
-        )
     }
 }
 
@@ -1164,28 +1143,46 @@ struct MessagesPhotoBubble: View {
             if state == .failed { context?.retry(photo.path) } else { onOpen() }
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(MobileTheme.fill)
+                RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(state == .failed ? MobileTheme.surface : MobileTheme.fill)
                 if let image = context?.image(for: photo.path) {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                 } else if state == .failed {
-                    VStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                        Text(MessagePhotoText.unavailable).font(.caption2)
-                    }
-                    .foregroundStyle(MobileTheme.label2)
+                    // 〔새 디자인 3단계 · SCREENS §3 사진〕 못 보임 = `surface` + 기호 22 `label3` + `type12` `label2` 한 줄(누르면 다시 받기 그대로).
+                    MessagesPhotoUnavailableLabel(systemImage: "arrow.clockwise")
                 } else {
                     ProgressView().accessibilityLabel(Text(MessagePhotoText.loadingLabel))
                 }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+            // 〔새 디자인 3단계〕 사진 테 1 `stroke`(radius.small 14).
+            .overlay(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).strokeBorder(MobileTheme.stroke, lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(MessagePhotoText.openLabel))
         .onAppear { context?.request(photo.path) }
+    }
+}
+
+/// 〔새 디자인 3단계 · SCREENS §3 사진〕 못 보임 자리 안 — 기호 22 `label3` + '사진을 볼 수 없어요' `type12` `label2` 한 줄. 1:1 · 그룹이 같이 쓴다.
+struct MessagesPhotoUnavailableLabel: View {
+    var systemImage = "photo"
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .regular))
+                .foregroundStyle(MobileTheme.label3)
+            Text(MessagePhotoText.unavailable)
+                .font(MobileTheme.type12Regular)
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 8)
     }
 }
 

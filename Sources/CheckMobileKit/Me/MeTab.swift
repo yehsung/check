@@ -15,6 +15,7 @@ struct MeTab: View {
         NavigationStack(path: router.pathBinding(for: .me)) {
             MeHomeView(store: store)
                 .navigationDestination(for: MeDestination.self) { destination in
+                    Group {
                     switch destination {
                     case .shop: MeShopView(store: store)
                     case .characters: MeCharacterPickerView(store: store)
@@ -32,6 +33,8 @@ struct MeTab: View {
                     // 〔1.0.24 · A02〕 루비 내역 — 상점에서 쌓는 읽기 화면(잔디 상세와 같은 까닭으로 push).
                     case .rubyLedger: MeRubyLedgerView(store: store)
                     }
+                    }
+                    .pushedBarFollowsAppScheme()
                 }
                 .navigationDestination(for: GroupDestination.self) { destination in
                     // 1.0.20 보완 4 — 나 탭 '내 그룹' 줄 → 내 그룹 시트 → 그룹 화면(나 탭 스택에 쌓는다).

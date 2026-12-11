@@ -112,7 +112,7 @@ struct NowTab: View {
                 .scrollDismissesKeyboard(.interactively)
                 .navigationDestination(for: NowDestination.self) { destination in
                     switch destination {
-                    case .teamRoster: NowTeamRosterScreen(store: store)
+                    case .teamRoster: NowTeamRosterScreen(store: store).pushedBarFollowsAppScheme()
                     }
                 }
                 .navigationDestination(for: GroupDestination.self) { destination in

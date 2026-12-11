@@ -29,7 +29,8 @@ struct MessagesComposerView: View {
         let counter = MessagesComposerRules.counterText(for: draft)
         let overflowing = MessagesComposerRules.isOverflowing(draft)
         let sendMetrics = MessagesComposerRules.sendButtonMetrics(scaledDiameter: Double(scaledSendDiameter))
-        let fieldShape = RoundedRectangle(cornerRadius: MessagesComposerRules.minimumTouchTarget / 2, style: .continuous)
+        // 〔새 디자인 3단계 · C22〕 칸 = `surface` + 1pt `stroke` · 모서리 `radiusBand` 18(옛 22 캡슐).
+        let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         VStack(alignment: .trailing, spacing: 6) {
             // 입력칸 위 한 줄(1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(대표 요청 5 "미리 알 수 있게" — [보내기]가 흐린 까닭을 누르기 전에 말한다).
             // 전송 결과보다 앞인 까닭: 결과는 지난 일이고 사유는 지금 일이다(맥 `noticeLine` 과 같은 순서). 한 줄만 그린다 — 높이가 그대로다.
@@ -104,7 +105,7 @@ struct MessagesComposerView: View {
                 }
                 .background(fieldShape.fill(MobileTheme.surface))
                 .overlay(
-                    fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.separator, lineWidth: overflowing ? 1 : 0.5)
+                    fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1)
                 )
             }
         }
@@ -124,9 +125,10 @@ struct MessagesComposerView: View {
                 if store.photoPreparing {
                     ProgressView()
                 } else {
+                    // 〔새 디자인 3단계 · C22〕 앞 부속 기호 22 · `label2` 한 색(꺼지면 `label3`).
                     Image(systemName: "photo")
-                        .font(.system(size: CGFloat(metrics.visibleDiameter) * 0.62, weight: .medium))
-                        .foregroundStyle(store.canSendPhoto(to: peerID) ? MobileTheme.accent : MobileTheme.label3)
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(store.canSendPhoto(to: peerID) ? MobileTheme.label2 : MobileTheme.label3)
                 }
             }
             .frame(width: CGFloat(metrics.visibleDiameter), height: CGFloat(metrics.visibleDiameter))

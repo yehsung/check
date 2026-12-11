@@ -13,6 +13,10 @@ struct GroupDestinationView: View {
     var messages: MessagesStore?
 
     var body: some View {
+        content.pushedBarFollowsAppScheme()
+    }
+
+    @ViewBuilder private var content: some View {
         switch destination {
         case .chat(let groupID):
             GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now, messageStore: messages)
@@ -206,11 +210,12 @@ struct GroupChatRoomView: View {
                             MessagesOlderRow(state: older) { Task { await groups.loadOlder(groupID) } }
                                 .padding(.top, 8)
                         }
+                        // 〔새 디자인 3단계 · SCREENS §3 방 맨 위 안내〕 가운데 한 줄 `type12` 500 `label2` — 알약 없음.
                         Text(GroupsText.noReadReceipts)
-                            .font(.caption).foregroundStyle(MobileTheme.label2)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(MobileTheme.fill))
-                            .padding(.top, 8)
+                            .font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label2)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, MobileTheme.sideMargin)
+                            .padding(.top, 8).padding(.bottom, 4)
                         // 〔1.0.24 · F07〕 첫 쪽을 못 받았으면 '아직 글이 없어요'가 아니라 실패 줄 + [다시 시도](받는 중이면 도는 표시).
                         switch groups.roomFirstState(groupID) {
                         case .loading:
@@ -403,14 +408,18 @@ struct GroupChatRoomView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // 〔새 디자인 3단계 · SCREENS §3 그룹 대화방 머리〕 1:1 머리와 같은 꼴: 표지 32 + 이름 `type15` 600 + 'n명' `type12` `label2` ·
+            // 오른쪽 종 · ⋯ 는 `label` 기호(시스템 파랑 · 강조색 금지).
             ToolbarItem(placement: .principal) {
                 HStack(spacing: 8) {
-                    GroupBadgeIcon(name: row?.name ?? "", url: row?.photoURL, size: 28).accessibilityHidden(true)
+                    GroupBadgeIcon(name: row?.name ?? "", url: row?.photoURL, size: 32).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(row?.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Text(GroupsText.roomSubtitle(memberCount: row?.memberCount ?? 0)).font(.caption2).foregroundStyle(MobileTheme.label2)
+                        Text(row?.name ?? "").font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.label).lineLimit(1)
+                        Text(GroupsText.roomSubtitle(memberCount: row?.memberCount ?? 0))
+                            .font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label2).lineLimit(1)
                     }
                 }
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -418,7 +427,10 @@ struct GroupChatRoomView: View {
                     show(muted ? GroupsText.roomMuted : GroupsText.roomUnmuted)
                 } label: {
                     Image(systemName: (row?.muted ?? false) ? "bell.slash" : "bell")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle((row?.muted ?? false) ? MobileTheme.label3 : MobileTheme.label)
                 }
+                .tint(MobileTheme.label)
                 .accessibilityLabel((row?.muted ?? false) ? "이 방 알림 켜기" : "이 방 알림 끄기")
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -428,25 +440,36 @@ struct GroupChatRoomView: View {
                         router.push(GroupDestination.home(groupID: groupID), on: router.selectedTab)
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(MobileTheme.label)
                 }
+                .tint(MobileTheme.label)
                 .accessibilityLabel("대화방 메뉴")
             }
         }
     }
 
+    /// 〔새 디자인 3단계 · C22〕 1:1 쓰기 줄과 한 꼴: 띠 바탕 = 화면 바탕 · 앞 부속 둘(사진 22 `label2` · 아잉이) · 칸(`surface` + 1pt `stroke` ·
+    /// 모서리 18 · 최소 44) 안 오른쪽 보내기 원 32(켜짐 `accentFill` + 잉크 화살표 · 꺼짐 `fill` + `label3`) · 넘치면 칸 테 `danger`.
+    /// 보내기 · 되돌리기 · 글자 수 제한(`GroupsText.messageLimit`) 판정은 그대로.
     private var composer: some View {
-        HStack(spacing: 10) {
+        let blank = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let overflowing = draft.count > GroupsText.messageLimit
+        let canSend = !blank && !overflowing
+        let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        return HStack(alignment: .bottom, spacing: 6) {
             // 사진(MS-02 '사진은 누구나'): 시스템 사진 고르기 → 줄인 뒤 미리 보기 시트(사진 권한을 묻지 않는다).
             PhotosPicker(selection: $pickedPhoto, matching: .images) {
                 Group {
                     if groups.photoPreparing {
                         ProgressView()
                     } else {
-                        Image(systemName: "photo").font(.title3).foregroundStyle(MobileTheme.accent)
+                        Image(systemName: "photo").font(.system(size: 22, weight: .regular))
+                            .foregroundStyle(groups.isSendingPhoto ? MobileTheme.label3 : MobileTheme.label2)
                     }
                 }
-                .frame(width: 32, height: 32)
+                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -471,45 +494,56 @@ struct GroupChatRoomView: View {
                     }
                 }
                 .frame(width: 28, height: 28)
-                .frame(width: 32, height: 32)
+                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(AingStickerText.buttonLabel))
-            TextField(GroupsText.composerPlaceholder, text: $draft, selection: $selection, axis: .vertical)
-                .lineLimit(1...4)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .background(Capsule().fill(MobileTheme.fill))
-                .onChange(of: draft) { _, text in
-                    if text.isEmpty { mentionDraft.clear() }
-                }
-                .onChange(of: mentionQuery != nil) { _, active in
-                    // 방에 들어와 처음 '@' 를 쳤다 — 명단(그룹 현황)을 이번 방문에 한 번 새로 읽고, 차단 목록이 없으면 받는다.
-                    guard active else { return }
-                    groups.mentionRosterWanted(groupID)
-                    messageStore?.loadBlocks()
-                }
-            Button {
-                let text = draft
-                let picked = mentionDraft.picked
-                draft = ""
-                mentionDraft.clear()
-                Task {
-                    // 보내지 못했으면(너무 긴 글 · 서버 '10명까지') 글과 고른 사람이 쓰기 칸으로 돌아온다 — 그사이 새로 쓴 글은 덮지 않는다.
-                    if !(await groups.send(groupID, text: text, mentions: picked, now: now())), draft.isEmpty {
-                        draft = text
-                        mentionDraft.restore(picked)
+            HStack(alignment: .bottom, spacing: 0) {
+                TextField(GroupsText.composerPlaceholder, text: $draft, selection: $selection, axis: .vertical)
+                    .lineLimit(1...4)
+                    .font(.body)
+                    .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 11)
+                    .onChange(of: draft) { _, text in
+                        if text.isEmpty { mentionDraft.clear() }
                     }
+                    .onChange(of: mentionQuery != nil) { _, active in
+                        // 방에 들어와 처음 '@' 를 쳤다 — 명단(그룹 현황)을 이번 방문에 한 번 새로 읽고, 차단 목록이 없으면 받는다.
+                        guard active else { return }
+                        groups.mentionRosterWanted(groupID)
+                        messageStore?.loadBlocks()
+                    }
+                Button {
+                    let text = draft
+                    let picked = mentionDraft.picked
+                    draft = ""
+                    mentionDraft.clear()
+                    Task {
+                        // 보내지 못했으면(너무 긴 글 · 서버 '10명까지') 글과 고른 사람이 쓰기 칸으로 돌아온다 — 그사이 새로 쓴 글은 덮지 않는다.
+                        if !(await groups.send(groupID, text: text, mentions: picked, now: now())), draft.isEmpty {
+                            draft = text
+                            mentionDraft.restore(picked)
+                        }
+                    }
+                } label: {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(canSend ? MobileTheme.onAccentFill : MobileTheme.label3)
+                        .frame(width: 32, height: 32)
+                        .background(Circle().fill(canSend ? MobileTheme.accentFill : MobileTheme.fill))
+                        .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+                        .contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "arrow.up.circle.fill").font(.title2)
-                    .foregroundStyle(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? MobileTheme.label3 : MobileTheme.accent)
+                .buttonStyle(.plain)
+                .disabled(blank || overflowing)
+                .accessibilityLabel("보내기")
             }
-            .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.count > GroupsText.messageLimit)
-            .accessibilityLabel("보내기")
+            .frame(minHeight: AingButtonMetrics.minimumTarget)
+            .background(fieldShape.fill(MobileTheme.surface))
+            .overlay(fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1))
         }
-        .padding(.horizontal, MobileTheme.sideMargin).padding(.vertical, 8)
-        .background(MobileTheme.surface)
+        .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 6).padding(.bottom, 8)
+        .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
     }
 
     // MARK: 〔1.0.25 · '@이름'〕 고르기 목록
@@ -666,6 +700,11 @@ private struct GroupChatBubble: View {
     /// 〔1.0.25 · '@이름'〕 칠한 이름을 눌렀다(사람 id · 프로필이 아직 이름을 모를 때 쓸 이름 — 본문 글자 그대로). nil = 이름 누름 없음.
     var onOpenMention: ((_ userID: String, _ fallbackName: String) -> Void)? = nil
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// 〔새 디자인 3단계 · SCREENS §3 말풍선〕 반대쪽 최소 여백 — 1:1 과 같은 64(큰 글자 24).
+    private var oppositeInset: CGFloat { dynamicTypeSize.isAccessibilitySize ? 24 : 64 }
+
     var body: some View {
         if message.isMine { mine } else { theirs }
     }
@@ -673,7 +712,7 @@ private struct GroupChatBubble: View {
     /// 내 말: 오른쪽 · 사진 없음(지금처럼). 시각은 같은 분 묶음의 마지막에만, 실패면 느낌표가 그 자리.
     private var mine: some View {
         HStack(alignment: .bottom, spacing: 4) {
-            Spacer(minLength: 48)
+            Spacer(minLength: oppositeInset)
             if message.sendFailed {
                 Button(action: onResend) {
                     Image(systemName: "exclamationmark.circle.fill").foregroundStyle(MobileTheme.danger)
@@ -706,7 +745,7 @@ private struct GroupChatBubble: View {
                     if line.showsTime { stamp }
                 }
             }
-            Spacer(minLength: 48)
+            Spacer(minLength: oppositeInset)
         }
     }
 
@@ -752,9 +791,12 @@ private struct GroupChatBubble: View {
                     // 1:1 사진과 같은 말풍선(받는 중 · 실패면 눌러 다시 · 누르면 크게).
                     MessagesPhotoBubble(photo: attachment, context: photos) { onOpenPhoto(attachment) }
                 } else {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.fill2)
+                    // 〔새 디자인 3단계 · SCREENS §3 사진〕 못 보임 자리 = `surface` + 테 1 `stroke` · radius.small 14 · 180×130 하나.
+                    RoundedRectangle(cornerRadius: MessagesPhotoBubble.corner, style: .continuous).fill(MobileTheme.surface)
+                        .overlay(RoundedRectangle(cornerRadius: MessagesPhotoBubble.corner, style: .continuous).strokeBorder(MobileTheme.stroke, lineWidth: 1))
                         .frame(width: 180, height: 130)
-                        .overlay(Image(systemName: "photo").font(.title2).foregroundStyle(MobileTheme.label3))
+                        .overlay(MessagesPhotoUnavailableLabel())
+                        .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Text(MessagePhotoText.photoAccessibility))
                 }
                 if let caption {

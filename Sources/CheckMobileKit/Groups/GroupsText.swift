@@ -70,7 +70,8 @@ package enum GroupsText {
     package static let hideFailed = "가리지 못했어요 · 잠시 뒤 다시 해 주세요"
     package static let unhideFailed = "다시 보이게 하지 못했어요 · 잠시 뒤 다시 해 주세요"
     package static let photoLabel = "사진"
-    package static let composerPlaceholder = "메시지 보내기"
+    /// 〔새 디자인 3단계 · C22〕 1:1 쓰기 칸과 같은 자리글 하나(`MessagesComposerRules.placeholder`).
+    package static let composerPlaceholder = MessagesComposerRules.placeholder
     package static let resend = "다시 보내기"
     package static let sendFailed = "보내지 못했어요"
     /// 대화방 사진(명세 쓰기 칸 · MS-02).

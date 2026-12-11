@@ -6,7 +6,9 @@ import Testing
 @testable import CheckCore
 
 // 아잉 뒤집기 **화면** 렌더 — 로비 · 내 차례(합법 수 점) · 상대 차례 · 패스 안내 · 뒤집기 직후 · 결과(승·패·무·abandoned) ·
-// 규칙 창 · 관전 · AI 색 고르기 · AI 판(설계서 FLIP/SPEC.md §5 · §6.3 U 줄).
+// 규칙 창 · 관전 · AI 연습 카드 · AI 판(설계서 FLIP/SPEC.md §5 · §6.3 U 줄).
+// 로비는 맥 0.4.7 부터 1:1 대기창 공용 틀(820×600 · 두 칸 — `DuelLobbyLayout`)이다: 판돈 창 → 판돈 시트, 규칙 창 → 대기창은 규칙 시트
+// (판 단계는 덮개 그대로), AI 색 고르기 창 → 왼쪽 칸 연습 카드. 판 화면(대국 · 결과 · 관전)은 1240×700 그대로다.
 //
 // 전부 ImageRenderer(scale 2)로 `CheckRenderSettle` 이 굳힌 뒤 재고, `CHECK_SNAPSHOT_DIR/reversi/` 에 PNG 를 남긴다
 // (사람이 직접 열어 본다 — 디자인 작업에서 초록 시험은 아무것도 증명하지 않는다).
@@ -29,9 +31,13 @@ import Testing
 struct V03xxReversiPanelRenderTests {
     // MARK: ① 로비
 
-    /// 없으면: 로비 세 열이 크롬(카드 테두리·제목)만 그리고 내용(사람·순위·대결 중·신청)이 비어도 초록이다.
+    /// 없으면: 대기창 두 칸이 크롬(카드 테두리·칸 머리)만 그리고 내용(받은 신청 · 사람 · 대결 중 · 순위)이 비어도 초록이다.
+    /// (0.4.6 세 열 [상대 | 순위 | 오른쪽] → 0.4.7 두 칸 [나 | 상대] — 같은 뜻을 두 칸으로 잰다.)
     @Test
-    func theLobbyDrawsInkInAllThreeColumns() throws {
+    func theLobbyDrawsInkInBothColumns() throws {
+        let saved = DuelRoomsHub.store
+        defer { DuelRoomsHub.store = saved }
+        DuelRoomsHub.store = nil                  // 방 문 닫힘 — 칸 자리가 가게 값만으로 정해진다
         let filled = try rvLobbyStore()
         // 원문 로비(받은 쪽 B)가 스토어를 지나 화면 값이 됐다 — 사람 · 받은 신청 · 순위.
         #expect(try rvViewer("reversi_lobby__incoming") == rvB)
@@ -43,12 +49,11 @@ struct V03xxReversiPanelRenderTests {
         rvSave(full, "lobby")
         rvSave(bare, "lobby-empty")
 
-        let size = ReversiWindowLayout.contentSize
+        let size = DuelLobbyLayout.contentSize
         #expect(full.pixelsWide == Int(size.width) * 2 && full.pixelsHigh == Int(size.height) * 2,
-                "로비가 \(full.pixelsWide)×\(full.pixelsHigh)px 다 — 고정 창을 넘치거나 모자란다")
-        for (label, rect, minimum) in [("상대 목록", rvLobbyUsersColumn, 4_000),
-                                       ("순위", rvLobbyRankColumn, 4_000),
-                                       ("오른쪽(전적·대결·신청)", rvLobbySideColumn, 2_000)] {
+                "로비가 \(full.pixelsWide)×\(full.pixelsHigh)px 다 — 820×600 대기창을 넘치거나 모자란다")
+        for (label, rect, minimum) in [("왼쪽 칸(받은 신청)", rvLobbyLeftColumn, 2_000),
+                                       ("오른쪽 칸(상대 · 대결 중 · 순위)", rvLobbyRightColumn, 8_000)] {
             let withContent = rvInk(full, rect: rect)
             let withoutContent = rvInk(bare, rect: rect)
             print("[로비] \(label): 잉크 \(withContent)px (빈 가게 \(withoutContent)px)")
@@ -56,10 +61,11 @@ struct V03xxReversiPanelRenderTests {
                     "\(label) 열이 내용을 안 그린다(잉크 \(withContent) vs 빈 가게 \(withoutContent))")
         }
 
-        // 판돈 창(가운데 작은 창)도 그린다 — 사람이 보는 PNG.
+        // 판돈 시트(옛 가운데 판돈 창)도 그린다 — 사람이 보는 PNG. 시트는 머리 아래로 내려오고 머리(이름 · 책)는 그대로다.
         let stake = try rvBitmap(rvPanel(try rvLobbyStore(), previewStakeTarget: rvMinsu, previewStakeSelection: .five))
-        rvSave(stake, "lobby-stake-prompt")
-        #expect(rvMaxChannelDifference(stake, full, rect: rvCenterRect) > 60, "판돈 창이 안 그려졌다")
+        rvSave(stake, "lobby-stake-sheet")
+        #expect(rvMaxChannelDifference(stake, full, rect: rvSheetRect) > 60, "판돈 시트가 안 그려졌다")
+        #expect(rvMaxChannelDifference(stake, full, rect: rvLobbyHeaderRect) <= 6, "판돈 시트가 머리를 가렸다")
     }
 
     /// 없으면(적대 검증 1차 V2-05): 로비 "지금 대결 중" 의 **내 판** 줄에 [관전] 단추가 서도 초록이다 — 화면의 내 판 판정이
@@ -67,12 +73,17 @@ struct V03xxReversiPanelRenderTests {
     /// 두 번 그려, 대결 중 상자만 갈리는지 본다(재현 시험 flip/v2 e04cfa54 를 옮겼다).
     @Test(.gomokuDefaultsCleanup)
     func myOwnLiveMatchRowSaysMyMatchInsteadOfOfferingWatch() throws {
+        let saved = DuelRoomsHub.store
+        defer { DuelRoomsHub.store = saved }
+        DuelRoomsHub.store = nil
         let meUser = ReversiUser(id: rvMe.userID ?? "", displayName: rvMe.name, characterID: rvMe.characterID)
         func scene(viewer: String, _ label: String) throws -> ReversiStore {
             let (store, _) = makeReversiStore(label, me: viewer, clock: RVClock(rvNow), handler: rvHandler([:]))
             let filled = try rvLobbyStore(into: store)
             filled.liveMatches[0] = ReversiLiveMatch(id: "live-1", a: meUser, b: rvJunho, stake: 5,
                                                      startedAt: rvNow.addingTimeInterval(-300), watchers: 2)
+            // 0.4.7 대기창은 칸마다 스크롤이다 — 상대를 한 명만 남겨 '지금 대결 중' 칸이 첫 화면(렌더는 칸 높이에서 자른다)에 들게 한다.
+            filled.users = Array(filled.users.prefix(1))
             return filled
         }
         let mine = try scene(viewer: meUser.id, "render-live-mine")
@@ -82,11 +93,16 @@ struct V03xxReversiPanelRenderTests {
         let mineBitmap = try rvBitmap(rvPanel(mine))
         let strangerBitmap = try rvBitmap(rvPanel(stranger))
         rvSave(mineBitmap, "lobby-live-mine")
-        let liveDiff = rvMaxChannelDifference(mineBitmap, strangerBitmap, rect: rvLobbyLiveRect)
-        let usersDiff = rvMaxChannelDifference(mineBitmap, strangerBitmap, rect: rvLobbyUsersColumn)
-        print("[로비 대결 중] 내 판 vs 남의 판: 대결 중 상자 \(liveDiff) · 상대 목록 \(usersDiff)")
+        // 0.4.7 — '지금 대결 중'은 오른쪽 칸(상대 고르기 아래)의 관전 줄 64 다. 갈린 줄 띠가 관전 줄 한 줄 높이 안에 든다.
+        let liveDiff = rvMaxChannelDifference(mineBitmap, strangerBitmap, rect: rvLobbyRightColumn)
+        let leftDiff = rvMaxChannelDifference(mineBitmap, strangerBitmap, rect: rvLobbyLeftColumn)
+        let band = rvDiffBand(mineBitmap, strangerBitmap, rect: rvLobbyRightColumn)
+        print("[로비 대결 중] 내 판 vs 남의 판: 오른쪽 칸 \(liveDiff) · 왼쪽 칸 \(leftDiff) · 갈린 띠 \(String(describing: band))")
         #expect(liveDiff > 60, "내 판 줄이 남이 보는 줄과 똑같이 그려진다 — 내 판에 [관전] 단추가 선다")
-        #expect(usersDiff < 30, "보는 사람만 바꿨는데 대결 중 상자 밖이 갈렸다 — 기준선이 아니다")
+        #expect(leftDiff < 30, "보는 사람만 바꿨는데 왼쪽 칸이 갈렸다 — 기준선이 아니다")
+        let rows = try #require(band, "아무 줄도 안 갈렸다")
+        #expect(rows.bottom - rows.top <= DuelLobbyLayout.watchRowHeight + 2,
+                "갈린 띠가 \(rows.bottom - rows.top)pt 다 — 관전 줄 한 줄 밖(상대 목록 · 순위)까지 갈렸다")
     }
 
     // MARK: ② 내 차례 — 합법 수 점은 서버 목록만
@@ -353,8 +369,12 @@ struct V03xxReversiPanelRenderTests {
     // MARK: ⑦ 규칙 창
 
     /// 없으면: 규칙 줄이 빠지거나(8번 "리버시와 같은 규칙이에요") 예시 판이 규칙과 어긋나게 손으로 그려져도 초록이다.
+    /// (0.4.7 — 대기창은 머리 책 → 규칙 시트, 판 단계는 머리글 [규칙] → 덮개 그대로. 두 자리가 같은 줄 · 같은 예시 판을 그린다.)
     @Test
     func theRulesOverlayCarriesEightLinesAndFourExamples() throws {
+        let saved = DuelRoomsHub.store
+        defer { DuelRoomsHub.store = saved }
+        DuelRoomsHub.store = nil
         let lines = ReversiRulesOverlayLines.all
         try #require(lines.count == 8, "규칙 줄이 \(lines.count)개다(SPEC §5.7 은 여덟 줄)")
         #expect(lines[0].hasPrefix("흑이 먼저 둬요"))
@@ -374,23 +394,31 @@ struct V03xxReversiPanelRenderTests {
 
         let store = try rvLobbyStore()
         store.isRulesVisible = true
-        let rules = try rvBitmap(rvPanel(store))
+        let sheet = try rvBitmap(rvPanel(store))
         let lobby = try rvBitmap(rvPanel(try rvLobbyStore()))
+        rvSave(sheet, "rules-sheet")
+        #expect(rvMaxChannelDifference(sheet, lobby, rect: rvSheetRect) > 60, "규칙 시트가 안 그려졌다")
+        #expect(rvMaxChannelDifference(sheet, lobby, rect: rvLobbyHeaderRect) <= 6, "규칙 시트가 머리를 가렸다")
+        let playing = rvPlayingStore()
+        playing.isRulesVisible = true
+        let rules = try rvBitmap(rvPanel(playing))
+        let board = try rvBitmap(rvPanel(rvPlayingStore()))
         rvSave(rules, "rules")
-        #expect(rvMaxChannelDifference(rules, lobby, rect: rvCenterRect) > 60, "규칙 창이 안 그려졌다")
-        // 예시 판 한 장 한 장: 돌 잉크 = 그 판의 돌 수 · 점 덩어리 = 그 장면의 둘 곳 수(규칙 창이 그리는 바로 그 판 뷰).
-        let side = ReversiWindowLayout.rulesExampleSide
-        for example in examples {
-            let tile = try rvBitmap(ReversiBoardView(
-                board: example.board, geometry: ReversiBoardGeometry(side: side), legalTargets: example.dots,
-                lastStoneIdx: example.lastStone, flippedMarks: example.flipped, showsCoordinates: false))
-            let stones = rvStoneCells(tile, origin: .zero, side: side)
-            #expect(stones.count == example.board.counts.black + example.board.counts.white,
-                    "[\(example.id)] 예시 판 돌 잉크 \(stones.count) — 판 \(example.board.counts)")
-            #expect(stones.black == Set((0..<64).filter { example.board[$0] == .black }), "[\(example.id)] 흑 칸이 다르다")
-            let dots = rvDotBlobs(tile, rect: CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: 1, dy: 1),
-                                  minimumSize: 20)
-            #expect(dots.count == example.dots.count, "[\(example.id)] 점 \(dots.count)개 · 둘 곳 \(example.dots.count)곳")
+        #expect(rvMaxChannelDifference(rules, board, rect: rvCenterRect) > 60, "판 단계 규칙 창이 안 그려졌다")
+        // 예시 판 한 장 한 장: 돌 잉크 = 그 판의 돌 수 · 점 덩어리 = 그 장면의 둘 곳 수(규칙 창 · 시트가 그리는 바로 그 판 뷰 — 두 크기).
+        for side in [ReversiWindowLayout.rulesExampleSide, ReversiRulesSheet.exampleSide] {
+            for example in examples {
+                let tile = try rvBitmap(ReversiBoardView(
+                    board: example.board, geometry: ReversiBoardGeometry(side: side), legalTargets: example.dots,
+                    lastStoneIdx: example.lastStone, flippedMarks: example.flipped, showsCoordinates: false))
+                let stones = rvStoneCells(tile, origin: .zero, side: side)
+                #expect(stones.count == example.board.counts.black + example.board.counts.white,
+                        "[\(example.id)] 예시 판 돌 잉크 \(stones.count) — 판 \(example.board.counts)")
+                #expect(stones.black == Set((0..<64).filter { example.board[$0] == .black }), "[\(example.id)] 흑 칸이 다르다")
+                let dots = rvDotBlobs(tile, rect: CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: 1, dy: 1),
+                                      minimumSize: 20)
+                #expect(dots.count == example.dots.count, "[\(example.id)] 점 \(dots.count)개 · 둘 곳 \(example.dots.count)곳")
+            }
         }
     }
 
@@ -459,13 +487,35 @@ struct V03xxReversiPanelRenderTests {
 
     // MARK: ⑨ AI
 
-    /// 없으면: AI 색 고르기 창이 안 그려지거나(Menu 로 바꾸면 픽셀 0), AI 판이 서버 목록(빈 배열)을 따라 점을 안 그려도 초록이다.
+    /// 없으면: 돌 색 고르기가 안 그려지거나(Menu 로 바꾸면 픽셀 0) 고른 칸이 그림에 안 닿아도, 시작 조건(`canStartAIMatch`)이
+    /// 카드에 안 닿아도, AI 판이 서버 목록(빈 배열)을 따라 점을 안 그려도 초록이다.
+    /// (0.4.6 따로 뜨던 AI 색 고르기 창 → 0.4.7 왼쪽 칸 연습 카드 '흑 │ 백 │ 무작위' + [연습 시작] — 같은 뜻을 카드로 잰다.)
     @Test
-    func theAIPromptAndTheAIMatchDraw() throws {
-        let prompt = try rvBitmap(rvPanel(try rvLobbyStore(populated: false), previewAIPrompt: true))
-        let lobby = try rvBitmap(rvPanel(try rvLobbyStore(populated: false)))
-        rvSave(prompt, "ai-color")
-        #expect(rvMaxChannelDifference(prompt, lobby, rect: rvCenterRect) > 60, "AI 색 고르기 창이 안 그려졌다")
+    func theAIPracticeCardAndTheAIMatchDraw() throws {
+        #expect(ReversiText.aiSides.map(\.name) == ["흑", "백", "무작위"])
+        #expect(ReversiText.aiSides.map(\.detail) == ["먼저 둬요", "나중에 둬요", nil])
+        #expect(ReversiText.aiColor(side: 0) == .black && ReversiText.aiColor(side: 1) == .white && ReversiText.aiColor(side: 2) == nil,
+                "세 칸이 흑 · 백 · 무작위(스토어가 고름)로 안 간다")
+        let store = try rvLobbyStore(populated: false)
+        #expect(store.canStartAIMatch)
+        func card(_ store: ReversiStore, side: Int) throws -> NSBitmapImageRep {
+            try rvBitmap(ReversiPracticeCard(store: store, side: .constant(side))
+                .frame(width: DuelLobbyLayout.columnWidth)
+                .background(DuelLobbyTheme.background)
+                .environment(\.colorScheme, .dark))
+        }
+        let black = try card(store, side: 0)
+        let random = try card(store, side: 2)
+        rvSave(black, "ai-practice-card")
+        let whole = CGRect(x: 0, y: 0, width: CGFloat(black.pixelsWide) / 2, height: CGFloat(black.pixelsHigh) / 2)
+        // 고른 칸 이름은 라벤더(201,184,255) · 안 고른 칸은 글 1(244,244,247) — 같은 글자 자리의 초록 채널이 60 갈린다.
+        #expect(rvMaxChannelDifference(black, random, rect: whole) > 40, "고른 돌 색 칸이 그림에 안 닿는다")
+        // 보낸 신청이 떠 있으면 시작할 수 없다(0.4.6 조건 그대로) — [연습 시작]이 흐려진다.
+        let waiting = try rvLobbyStore(populated: false)
+        waiting.outgoing = ReversiOutgoing(id: "out-ai", peer: rvJunho, stake: 5, expiresAt: rvNow.addingTimeInterval(40))
+        #expect(!waiting.canStartAIMatch)
+        let locked = try card(waiting, side: 0)
+        #expect(rvMaxChannelDifference(black, locked, rect: whole) > 20, "시작할 수 없는데 [연습 시작]이 켜진 꼴이다")
 
         // AI 판 — 사람(흑) 차례: 점은 **로컬 규칙**에서 온다(서버 목록이 비어 있어도 넷).
         let human = rvPlayingStore(legalMoves: [], isAI: true)
@@ -578,10 +628,10 @@ private func rvGreedyGame(plies count: Int) -> (board: ReversiBoard, plies: [Rev
 
 @MainActor
 private func rvPanel(_ store: ReversiStore, now: Date = rvNow, previewStakeTarget: ReversiUser? = nil,
-                     previewStakeSelection: ReversiStake? = nil, previewAIPrompt: Bool = false) -> some View {
+                     previewStakeSelection: ReversiStake? = nil) -> some View {
     ReversiPanel(store: store, me: { rvMe }, clipsOverflowInsteadOfScroll: true,
                  previewStakeTarget: previewStakeTarget, previewStakeSelection: previewStakeSelection,
-                 previewAIPrompt: previewAIPrompt, previewNow: now)
+                 previewNow: now)
 }
 
 // MARK: - 창 좌표(레이아웃 상수에서만 뽑는다)
@@ -622,29 +672,30 @@ private var rvResultCardRect: CGRect {
     return CGRect(x: column.minX, y: column.minY, width: column.width, height: 150)
 }
 
-private var rvLobbyUsersColumn: CGRect {
-    CGRect(x: rvBodyOrigin.x, y: rvBodyOrigin.y, width: ReversiWindowLayout.lobbyUsersWidth,
-           height: ReversiWindowLayout.bodyHeight)
+/// 대기창(0.4.7 — 820×600) 왼쪽 칸 = 나(그림 띠 · 받은/보낸 신청 · 연습).
+private var rvLobbyLeftColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth,
+           height: DuelLobbyLayout.columnHeight)
 }
 
-private var rvLobbyRankColumn: CGRect {
-    CGRect(x: rvLobbyUsersColumn.maxX + ReversiWindowLayout.columnSpacing, y: rvBodyOrigin.y,
-           width: ReversiWindowLayout.lobbyRankWidth, height: ReversiWindowLayout.bodyHeight)
+/// 대기창 오른쪽 칸 = 상대(기다리는 방 · 상대 고르기 · 지금 대결 중 · 순위).
+private var rvLobbyRightColumn: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-private var rvLobbySideColumn: CGRect {
-    CGRect(x: rvLobbyRankColumn.maxX + ReversiWindowLayout.columnSpacing, y: rvBodyOrigin.y,
-           width: ReversiWindowLayout.lobbySideWidth, height: ReversiWindowLayout.bodyHeight)
+/// 대기창 머리(게임 이름 · 책 단추) — 시트 그림자가 머리 아래 끝에 몇 pt 스며 8 을 뺀다.
+private var rvLobbyHeaderRect: CGRect {
+    CGRect(x: 0, y: 0, width: DuelLobbyLayout.contentSize.width, height: DuelLobbyLayout.headerHeight - 8)
 }
 
-/// 로비 오른쪽 열의 "지금 대결 중" 상자(전적 카드 아래).
-private var rvLobbyLiveRect: CGRect {
-    let side = rvLobbySideColumn
-    return CGRect(x: side.minX, y: side.minY + ReversiWindowLayout.lobbyRecordHeight + ReversiWindowLayout.lobbySideSpacing,
-                  width: side.width, height: ReversiWindowLayout.lobbyLiveHeight)
+/// 시트 자리(머리 바로 아래 가운데 · 폭 420).
+private var rvSheetRect: CGRect {
+    CGRect(x: (DuelLobbyLayout.contentSize.width - DuelLobbyLayout.sheetWidth) / 2, y: DuelLobbyLayout.headerHeight + 8,
+           width: DuelLobbyLayout.sheetWidth, height: 200)
 }
 
-/// 창 가운데(가운데 작은 창 자리).
+/// 판 단계 창 가운데(판 단계 덮개 자리).
 private var rvCenterRect: CGRect {
     let size = ReversiWindowLayout.contentSize
     return CGRect(x: size.width / 2 - 170, y: size.height / 2 - 120, width: 340, height: 240)
@@ -703,8 +754,9 @@ private func rvStoneWidth(_ bitmap: NSBitmapImageRep, idx: Int) -> Int {
     return width
 }
 
-/// 판 안 **합법 수 점** 덩어리(연결 성분)의 중심들(창 좌표 pt). 점 색은 accent 0.60 이 초록 위에 얹힌 (83,162,196) 근처 —
-/// 파랑이 초록보다 20 이상 높은 픽셀이다(칸 초록 · 돌 · 좌표 글자 · 빨간 점은 어느 것도 이 조건에 안 든다).
+/// 판 안 **합법 수 점** 덩어리(연결 성분)의 중심들(창 좌표 pt). 점 색은 accent 0.60 이 초록 위에 얹힌 색 — 맥 0.4.7 부터 강조색이
+/// 라벤더(#C9B8FF)라 (153,170,196) 근처다(0.4.6 파랑 때는 (83,162,196)). 파랑이 초록보다 20 이상 높은 픽셀이다(칸 초록 · 돌 ·
+/// 좌표 글자 · 빨간 점은 어느 것도 이 조건에 안 든다 — 빨강 상한 175 는 라벤더 점의 153 과 흰 돌 245 사이).
 private func rvDotBlobs(_ bitmap: NSBitmapImageRep, rect: CGRect = rvBoardRect.insetBy(dx: 4, dy: 4),
                         minimumSize: Int = 60) -> [CGPoint] {
     guard let data = bitmap.bitmapData, bitmap.samplesPerPixel >= 3 else { return [] }
@@ -717,7 +769,7 @@ private func rvDotBlobs(_ bitmap: NSBitmapImageRep, rect: CGRect = rvBoardRect.i
         for x in 0..<w {
             let o = (y + y0) * bpr + (x + x0) * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            mask[y * w + x] = b >= 170 && b >= g + 20 && r <= 140
+            mask[y * w + x] = b >= 170 && b >= g + 20 && r <= 175
         }
     }
     var seen = [Bool](repeating: false, count: w * h)
@@ -771,6 +823,32 @@ private func rvCount(_ bitmap: NSBitmapImageRep, rect: CGRect, where predicate: 
         }
     }
     return hits
+}
+
+/// 사각형(pt) 안에서 두 비트맵이 갈린 줄(채널 차 > 30)의 위 · 아래 끝(pt). 하나도 안 갈렸으면 nil.
+private func rvDiffBand(_ lhs: NSBitmapImageRep, _ rhs: NSBitmapImageRep, rect: CGRect) -> (top: CGFloat, bottom: CGFloat)? {
+    guard let a = lhs.bitmapData, let b = rhs.bitmapData,
+          lhs.pixelsWide == rhs.pixelsWide, lhs.pixelsHigh == rhs.pixelsHigh else { return nil }
+    let spp = lhs.samplesPerPixel, bpr = lhs.bytesPerRow
+    let x0 = max(0, Int(rect.minX * 2)), x1 = min(lhs.pixelsWide - 1, Int(rect.maxX * 2))
+    let y0 = max(0, Int(rect.minY * 2)), y1 = min(lhs.pixelsHigh - 1, Int(rect.maxY * 2))
+    guard x0 <= x1, y0 <= y1 else { return nil }
+    var top: Int?, bottom: Int?
+    for y in y0...y1 {
+        var differs = false
+        for x in x0...x1 where !differs {
+            let offset = y * bpr + x * spp
+            for channel in 0..<min(3, spp) where abs(Int(a[offset + channel]) - Int(b[offset + channel])) > 30 {
+                differs = true
+            }
+        }
+        if differs {
+            if top == nil { top = y }
+            bottom = y
+        }
+    }
+    guard let top, let bottom else { return nil }
+    return (CGFloat(top) / 2, CGFloat(bottom + 1) / 2)
 }
 
 /// 사각형(pt) 안에서 두 비트맵의 채널 최대 차(0 이면 한 바이트도 다르지 않다).

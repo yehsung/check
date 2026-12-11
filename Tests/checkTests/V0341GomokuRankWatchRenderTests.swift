@@ -157,38 +157,42 @@ private var rwBodyTop: CGFloat {
     GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing
 }
 
-/// 로비 상대 목록 열(420).
-private var rwUsersColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding, y: rwBodyTop,
-           width: GomokuWindowLayout.lobbyUsersWidth, height: GomokuWindowLayout.bodyHeight)
+/// 대기창(0.4.7) 왼쪽 칸 — 나(그림 띠 · 받은/보낸 신청 · 연습). 순위는 오른쪽 칸이라 이 칸은 순위 상태와 무관해야 한다.
+@MainActor
+private var rwLobbyLeft: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-/// 로비 순위 열(340).
-private var rwRankColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyUsersWidth + GomokuWindowLayout.columnSpacing,
-           y: rwBodyTop, width: GomokuWindowLayout.lobbyRankWidth, height: GomokuWindowLayout.bodyHeight)
+/// 대기창 오른쪽 칸 — 상대(방 · 상대 고르기 · 지금 대결 중 · 오목 순위).
+@MainActor
+private var rwLobbyRight: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
-/// 순위 열의 **목록 칸**(카드 안쪽 · 머리글 아래) — 행도 0행 문구도 여기 그려진다.
-private var rwRankListRect: CGRect {
-    CGRect(x: rwRankColumn.minX + GomokuWindowLayout.cardPadding,
-           y: rwRankColumn.minY + GomokuWindowLayout.cardPadding
-              + GomokuWindowLayout.rankHeaderHeight + GomokuWindowLayout.rankHeaderSpacing,
-           width: rwRankColumn.width - GomokuWindowLayout.cardPadding * 2,
-           height: GomokuWindowLayout.rankListHeight)
+/// 그림 띠(132) — 왼쪽 아래 '내 전적' 딱지(옛 머리글 전적 캡슐 자리) · 오른쪽 아래 루비.
+@MainActor
+private var rwHeroBand: CGRect {
+    CGRect(x: rwLobbyLeft.minX, y: rwLobbyLeft.minY + DuelLobbyLayout.columnTop, width: rwLobbyLeft.width,
+           height: DuelLobbyLayout.bandHeight)
 }
 
-/// 로비 오른쪽 열(400) — 순위 열이 생겨도 한 픽셀도 안 움직여야 한다.
-private var rwLobbySideColumn: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing,
-           y: rwBodyTop, width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight)
+/// 칸 하나(머리 46 = 위 18 · 글 20 · 아래 8)만 그린다 — 대기창 칸은 칸마다 스크롤하므로 줄 수 · 상태는 칸 단독 그림에서 잰다.
+@MainActor
+private func rwSection(_ view: some View) throws -> NSBitmapImageRep {
+    // 대기창 틀이 주는 글 색 · 어두운 판(`DuelLobbyFrame`)을 같이 준다 — 칸만 떼어 그려도 앱과 같은 색이다.
+    try rwBitmap(view.frame(width: DuelLobbyLayout.columnWidth).background(DuelLobbyTheme.background)
+        .foregroundStyle(DuelLobbyTheme.label).environment(\.colorScheme, .dark))
 }
 
-/// 머리글 오른쪽 절반(전적 캡슐 · 루비 · 버튼들).
-private var rwHeaderRight: CGRect {
-    CGRect(x: GomokuWindowLayout.contentSize.width / 2, y: GomokuWindowLayout.contentPadding,
-           width: GomokuWindowLayout.contentSize.width / 2 - GomokuWindowLayout.contentPadding,
-           height: GomokuWindowLayout.headerHeight)
+/// 칸 머리 높이(`DuelLobbySectionHeader` — 첫 칸이 아닐 때).
+private let rwSectionHeader = 46
+
+/// 칸 단독 그림에서 i번째 줄(0부터)의 자리 — 줄 사이 선 1pt.
+@MainActor
+private func rwSectionRow(_ index: Int, height: CGFloat) -> CGRect {
+    CGRect(x: 0, y: CGFloat(rwSectionHeader) + CGFloat(index) * (height + 1), width: DuelLobbyLayout.columnWidth, height: height)
 }
 
 /// 창 아래 여백 띠(마지막 20pt 중 안쪽 16pt) — 어느 칸도 여기까지 자라면 안 된다.
@@ -254,10 +258,13 @@ private var rwChatCardRect: CGRect {
     return CGRect(x: rwSideColumn.minX, y: top, width: rwSideColumn.width, height: bottom - top)
 }
 
-// MARK: - 로비: 순위 열
+// MARK: - 로비: 순위 칸(0.4.7 — 오른쪽 칸 맨 아래)
 
-/// 없으면: 순위 열이 카드 크롬만 그리고 행이 안 보여도, 14행이 아니라 3행만 서도, 열이 오른쪽 400 열을 밀어내도, 21행이 창 아래로
-/// 뚫고 나가도 컴파일과 스토어 테스트는 초록이다.
+/// 없으면: 순위 칸이 카드 크롬만 그리고 행이 안 보여도, 몇 행만 서도, 칸이 왼쪽 칸을 밀어내도, 21행이 창을 키워도 컴파일과
+/// 스토어 테스트는 초록이다.
+///
+/// 0.4.7 — 순위는 오른쪽 칸 맨 아래 칸(줄 56)이고 오른쪽 칸 전체가 스크롤한다. 옛 '14행 예산'(순위 열 높이 548 에 14행)은 칸이
+/// 스크롤하면서 없어졌다 — 대신 **모든 행이 선다**(21행이면 21행)를 칸 높이로 센다.
 @MainActor
 @Test
 func rankColumnDrawsItsStatesAndFourteenRowsWithoutMovingTheOtherColumns() throws {
@@ -271,7 +278,7 @@ func rankColumnDrawsItsStatesAndFourteenRowsWithoutMovingTheOtherColumns() throw
     empty.ranking = rwBoard(0)
     empty.hasLoadedRanking = true
     let full = rwLobbyStore()
-    full.ranking = rwBoard(21, since: rwSinceDate)                      // 14행 예산을 넘긴다(클립 갈래)
+    full.ranking = rwBoard(21, since: rwSinceDate)
     full.hasLoadedRanking = true
     let noSince = rwLobbyStore()
     noSince.ranking = rwBoard(21)
@@ -280,76 +287,63 @@ func rankColumnDrawsItsStatesAndFourteenRowsWithoutMovingTheOtherColumns() throw
     few.ranking = rwBoard(5)
     few.hasLoadedRanking = true
 
-    let loadingBitmap = try rwBitmap(rwPanel(loading))
-    let unavailableBitmap = try rwBitmap(rwPanel(unavailable))
-    let failedBitmap = try rwBitmap(rwPanel(failed))
-    let emptyBitmap = try rwBitmap(rwPanel(empty))
-    let fullBitmap = try rwBitmap(rwPanel(full))
-    let noSinceBitmap = try rwBitmap(rwPanel(noSince))
-    let fewBitmap = try rwBitmap(rwPanel(few))
-    rwSave(fullBitmap, name: "lobby-rank-full")
-    rwSave(fewBitmap, name: "lobby-rank-few")
-    rwSave(emptyBitmap, name: "lobby-rank-empty")
-    rwSave(failedBitmap, name: "lobby-rank-failed")
-    rwSave(unavailableBitmap, name: "lobby-rank-unavailable")
-    rwSave(loadingBitmap, name: "lobby-rank-loading")
-    let states: [(String, NSBitmapImageRep)] = [
-        ("loading", loadingBitmap), ("unavailable", unavailableBitmap), ("failed", failedBitmap),
-        ("empty", emptyBitmap), ("full", fullBitmap), ("few", fewBitmap)
-    ]
-    for (name, bitmap) in states {
-        #expect(bitmap.pixelsWide == Int(GomokuWindowLayout.contentSize.width) * 2
-                && bitmap.pixelsHigh == Int(GomokuWindowLayout.contentSize.height) * 2, "\(name) 이 고정 창 크기가 아니다")
-        #expect(rwYellowPixels(bitmap) == 0, "\(name) 에 노란 상자가 있다 — Picker/Menu/TextField 가 섞였다")
+    let states: [(String, GomokuStore)] = [("loading", loading), ("unavailable", unavailable), ("failed", failed),
+                                           ("empty", empty), ("full", full), ("few", few)]
+    var panels: [String: NSBitmapImageRep] = [:]
+    var sections: [String: NSBitmapImageRep] = [:]
+    for (name, store) in states {
+        let panel = try rwBitmap(rwPanel(store))
+        let section = try rwSection(GomokuRankSection(store: store))
+        panels[name] = panel
+        sections[name] = section
+        rwSave(section, name: "lobby-rank-\(name)")
+        #expect(panel.pixelsWide == Int(DuelLobbyLayout.contentSize.width) * 2
+                && panel.pixelsHigh == Int(DuelLobbyLayout.contentSize.height) * 2, "\(name) 이 대기창 크기가 아니다")
+        #expect(rwYellowPixels(panel) == 0 && rwYellowPixels(section) == 0, "\(name) 에 노란 상자가 있다 — Picker/Menu/TextField 가 섞였다")
     }
+    let noSinceSection = try rwSection(GomokuRankSection(store: noSince))
 
-    // ① 네 상태 + 목록이 순위 열 안에서 **서로** 다르게 그려진다(둘이 같으면 한 상태가 다른 상태로 위장한다).
-    let distinct: [(String, NSBitmapImageRep)] = [
-        ("loading", loadingBitmap), ("unavailable", unavailableBitmap), ("failed", failedBitmap), ("empty", emptyBitmap), ("full", fullBitmap)
-    ]
+    // ① 네 상태 + 목록이 순위 칸 안에서 **서로** 다르게 그려진다(둘이 같으면 한 상태가 다른 상태로 위장한다).
+    let distinct = ["loading", "unavailable", "failed", "empty", "full"]
     for i in distinct.indices {
         for j in distinct.indices where j > i {
-            #expect(rwMaxChannelDifference(distinct[i].1, distinct[j].1, rect: rwRankColumn) > 60,
-                    "순위 열에서 \(distinct[i].0) 과 \(distinct[j].0) 이 똑같이 보인다")
+            let a = try #require(sections[distinct[i]]), b = try #require(sections[distinct[j]])
+            let whole = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(min(a.pixelsHigh, b.pixelsHigh)) / 2)
+            #expect(a.pixelsHigh != b.pixelsHigh || rwMaxChannelDifference(a, b, rect: whole) > 60,
+                    "순위 칸에서 \(distinct[i]) 과 \(distinct[j]) 이 똑같이 보인다")
         }
     }
 
-    // ② 행을 **직접 센다** — 21행이면 예산(14)만큼 보이고, 5행이면 5행이다(넓은 중성 획 짝 = 행 상자).
-    let fullRows = rwBoxTops(fullBitmap, rect: rwRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500)
-    let fewRows = rwBoxTops(fewBitmap, rect: rwRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500)
-    #expect(fullRows.count == GomokuWindowLayout.rankVisibleRows,
-            "21행에서 보이는 행이 \(fullRows.count)장이다(예산 \(GomokuWindowLayout.rankVisibleRows)) — 윗변 \(fullRows) · 넓은 획 행 \(rwWideRows(fullBitmap, rect: rwRankColumn, minimum: 500))")
-    #expect(fewRows.count == 5, "5행인데 \(fewRows.count)장이 보인다(윗변 \(fewRows))")
-    // 행 간격이 상수 그대로다(34 + 5).
-    if fullRows.count >= 2 {
-        #expect(fullRows[1] - fullRows[0] == Int(GomokuWindowLayout.rankRowHeight + GomokuWindowLayout.rankRowSpacing),
-                "행 간격이 \(fullRows[1] - fullRows[0])pt 다")
+    // ② 행을 **센다** — 칸 높이 = 머리 46 + N×56 + 줄 사이 선 (N−1). 21행이면 21행 전부, 5행이면 5행(상한으로 자르지 않는다).
+    let fullSection = try #require(sections["full"]), fewSection = try #require(sections["few"])
+    func expected(_ rows: Int) -> Int { rwSectionHeader + rows * Int(DuelLobbyLayout.rankRowHeight) + (rows - 1) }
+    #expect(fullSection.pixelsHigh == expected(21) * 2, "21행 순위 칸이 \(fullSection.pixelsHigh / 2)pt 다(기대 \(expected(21))) — 행을 자르거나 접는다")
+    #expect(fewSection.pixelsHigh == expected(5) * 2, "5행 순위 칸이 \(fewSection.pixelsHigh / 2)pt 다(기대 \(expected(5)))")
+
+    // ③ 컷 캡션("10월 6일부터")이 칸 머리에 글자로 선다 — 툴팁에만 두지 않는다. 캡션 말고는 두 장이 같다(캡션이 행을 밀지 않는다).
+    let header = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(rwSectionHeader))
+    #expect(rwMaxChannelDifference(fullSection, noSinceSection, rect: header) > 60, "컷이 있는데 순위 칸 머리 캡션이 그대로다")
+    let below = CGRect(x: 0, y: header.maxY, width: DuelLobbyLayout.columnWidth, height: CGFloat(fullSection.pixelsHigh / 2) - header.maxY)
+    #expect(rwMaxChannelDifference(fullSection, noSinceSection, rect: below) <= 2, "컷 캡션이 순위 행을 밀었다")
+
+    // ④ 순위 칸은 제 칸 밖을 침범하지 않는다 — 왼쪽 칸(나)은 순위 유무와 무관하게 같고, 창 크기도 같다.
+    let loadingPanel = try #require(panels["loading"])
+    for (name, bitmap) in panels where name != "loading" {
+        #expect(rwMaxChannelDifference(loadingPanel, bitmap, rect: rwLobbyLeft) <= 2, "\(name): 순위 칸이 왼쪽 칸을 흔들었다")
     }
 
-    // ③ 컷 캡션("10월 6일부터")이 제목 줄에 글자로 선다 — 툴팁에만 두지 않는다.
-    let header = CGRect(x: rwRankColumn.minX, y: rwRankColumn.minY,
-                        width: rwRankColumn.width, height: GomokuWindowLayout.cardPadding + GomokuWindowLayout.rankHeaderHeight + 4)
-    #expect(rwMaxChannelDifference(fullBitmap, noSinceBitmap, rect: header) > 60, "컷이 있는데 순위 제목 줄 캡션이 그대로다")
-    // 캡션 말고는 두 장이 같다(캡션이 행을 밀지 않는다).
-    let below = CGRect(x: rwRankColumn.minX, y: header.maxY, width: rwRankColumn.width, height: rwRankColumn.maxY - header.maxY)
-    #expect(rwMaxChannelDifference(fullBitmap, noSinceBitmap, rect: below) <= 2, "컷 캡션이 순위 행을 밀었다")
-
-    // ④ 순위 열은 제 자리 밖을 침범하지 않는다 — 상대 열 · 오른쪽 열 · 창 아래 띠가 순위 유무와 무관하게 같다.
-    for (name, bitmap) in states where name != "loading" {
-        #expect(rwMaxChannelDifference(loadingBitmap, bitmap, rect: rwUsersColumn) <= 2, "\(name): 순위 열이 상대 목록을 흔들었다")
-        #expect(rwMaxChannelDifference(loadingBitmap, bitmap, rect: rwLobbySideColumn) <= 2, "\(name): 순위 열이 오른쪽 열을 흔들었다")
-        #expect(rwMaxChannelDifference(loadingBitmap, bitmap, rect: rwBottomBand) <= 2, "\(name): 순위 열이 창 아래 여백까지 자란다")
-    }
-
-    // ⑤ [도전] 은 상대 열(420) 오른쪽 끝에서 끝난다 — 780 을 그대로 쓰면 771 언저리다.
-    let challenge = rwAccentBounds(fullBitmap, rect: rwUsersColumn)
-    #expect(challenge.count > 1000, "상대 목록에 [도전] 이 안 보인다")
-    #expect(challenge.box.maxX > GomokuWindowLayout.lobbyUsersWidth - 60 && challenge.box.maxX < rwUsersColumn.maxX,
-            "[도전] 이 x \(challenge.box.maxX)pt 에서 끝난다 — 상대 열이 420 이 아니다")
+    // ⑤ [도전] 은 오른쪽 칸 오른쪽 끝(줄 여백 16)에서 끝난다 — 칸 폭(383)을 다 쓰고 칸 밖으로 안 넘친다.
+    // 단추 자리(줄 오른쪽 120pt)만 잰다 — 얼굴 원의 보라 · 파랑 배경이 라벤더 잣대에 섞이지 않게.
+    let buttons = CGRect(x: rwLobbyRight.maxX - 120, y: rwLobbyRight.minY, width: 120, height: rwLobbyRight.height)
+    let challenge = rwAccentBounds(try #require(panels["full"]), rect: buttons)
+    #expect(challenge.count > 100, "상대 칸에 [도전] 이 안 보인다")
+    #expect(challenge.box.maxX > rwLobbyRight.maxX - 40 && challenge.box.maxX < rwLobbyRight.maxX,
+            "[도전] 이 x \(challenge.box.maxX)pt 에서 끝난다 — 상대 칸이 383 이 아니다")
 }
 
-/// 없으면: 내 행이 남의 행과 똑같이 그려져도, 머리글 캡슐이 순위 응답이 로비 전적과 어긋나는데도 순위를 붙여 "8승 3패 · 승점 +4" 를
-/// 만들어도(C16), 내 판 카드에 [관전] 칩이 서서 내 판을 관전하려 들어도 초록이다. 세션이 있어야 '나' 를 알아서 WorkTimerStore 를 세운다.
+/// 없으면: 내 행이 남의 행과 똑같이 그려져도, 그림 띠 '내 전적' 딱지가 순위 응답이 로비 전적과 어긋나는데도 순위를 붙여 "8승 3패 · 승점 +4" 를
+/// 만들어도(C16), 내 판 줄에 [관전] 단추가 서서 내 판을 관전하려 들어도 초록이다. 세션이 있어야 '나' 를 알아서 WorkTimerStore 를 세운다.
+/// (0.4.7 — 머리글 전적 캡슐은 그림 띠 왼쪽 아래 딱지로 옮겼다. 글은 같은 한 출처 `GomokuText.recordLine` 이다.)
 @MainActor
 @Test(.gomokuDefaultsCleanup)
 func myRankRowAndHeaderCapsuleFollowTheSessionUserAndOneSource() throws {
@@ -367,59 +361,72 @@ func myRankRowAndHeaderCapsuleFollowTheSessionUserAndOneSource() throws {
     ), wins: 3, losses: 1, draws: 2, points: 2)
     entries[1] = meEntry
     let meRank = GomokuMyRank(rank: 2, wins: 3, losses: 1, draws: 2, points: 2)
-    func render(_ board: GomokuRankingBoard?) throws -> NSBitmapImageRep {
+    func set(_ board: GomokuRankingBoard?) {
         gomoku.ranking = board
         gomoku.hasLoadedRanking = board != nil
+    }
+    func render(_ board: GomokuRankingBoard?) throws -> NSBitmapImageRep {
+        set(board)
         return try rwBitmap(rwPanel(gomoku))
     }
-    let withMe = try render(GomokuRankingBoard(entries: entries, me: meRank, recordSince: nil))
-    let withoutMe = try render(GomokuRankingBoard(entries: rwBoard(5).entries, me: meRank, recordSince: nil))
+    func section(_ board: GomokuRankingBoard?) throws -> NSBitmapImageRep {
+        set(board)
+        return try rwSection(GomokuRankSection(store: gomoku))
+    }
+    // 이름 · 전적이 같은 두 판 — 둘째 줄의 '나'만 다르다(남의 행과 같은 이름 · 같은 전적으로 바꿔 끼운다).
+    var lookalike = rwBoard(5).entries
+    lookalike[1] = GomokuRankEntry(id: other.id, rank: other.rank, user: meEntry.user, wins: 3, losses: 1, draws: 2, points: 2)
+    let withMe = try section(GomokuRankingBoard(entries: entries, me: meRank, recordSince: nil))
+    let withoutMe = try section(GomokuRankingBoard(entries: lookalike, me: meRank, recordSince: nil))
     rwSave(withMe, name: "lobby-rank-me")
     #expect(rwYellowPixels(withMe) == 0)
 
     // ① 내 행(둘째 줄)만 다르다 — 첫째 줄은 같다.
-    let rowTops = rwBoxTops(withMe, rect: rwRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500)
-    #expect(rowTops.count == 5, "내 행이 있는 순위표의 행이 \(rowTops.count)장이다(윗변 \(rowTops)) — 내 행 테두리가 중성이 아니어서 안 세어진다")
-    let first = CGRect(x: rwRankColumn.minX, y: CGFloat(rowTops[0]) + 1, width: rwRankColumn.width, height: GomokuWindowLayout.rankRowHeight - 2)
-    let second = CGRect(x: rwRankColumn.minX, y: CGFloat(rowTops[1]) + 1, width: rwRankColumn.width, height: GomokuWindowLayout.rankRowHeight - 2)
+    #expect(withMe.pixelsHigh == withoutMe.pixelsHigh, "내 행이 순위 칸 높이를 바꿨다")
+    let first = rwSectionRow(0, height: DuelLobbyLayout.rankRowHeight)
+    let second = rwSectionRow(1, height: DuelLobbyLayout.rankRowHeight)
     #expect(rwMaxChannelDifference(withMe, withoutMe, rect: first) <= 2, "남의 행이 나에 따라 바뀌었다")
     #expect(rwMaxChannelDifference(withMe, withoutMe, rect: second) > 20, "내 행이 남의 행과 똑같이 그려진다 — 강조가 없다")
 
-    // ② 머리글 캡슐: 순위 응답의 전적이 로비 전적과 **같을 때만** "2위 · 승점 +2" 가 붙는다(C16 — 한 출처).
-    let mismatch = try render(GomokuRankingBoard(entries: entries, me: GomokuMyRank(rank: 2, wins: 4, losses: 1, draws: 2, points: 3), recordSince: nil))
+    // ② '내 전적' 딱지: 순위 응답의 전적이 로비 전적과 **같을 때만** "2위 · 승점 +2" 가 붙는다(C16 — 한 출처).
+    set(GomokuRankingBoard(entries: entries, me: meRank, recordSince: nil))
+    #expect(GomokuText.recordLine(gomoku) == "3승 1패 2무 · 2위 · 승점 +2")
+    let withMePanel = try render(GomokuRankingBoard(entries: entries, me: meRank, recordSince: nil))
+    let mismatchBoard = GomokuRankingBoard(entries: entries, me: GomokuMyRank(rank: 2, wins: 4, losses: 1, draws: 2, points: 3), recordSince: nil)
+    let mismatch = try render(mismatchBoard)
+    #expect(GomokuText.recordLine(gomoku) == "3승 1패 2무", "순위 응답의 전적(4승)이 로비 전적(3승)과 다른데 딱지가 순위를 붙였다")
     let noRanking = try render(nil)
-    #expect(rwMaxChannelDifference(withMe, noRanking, rect: rwHeaderRight) > 60, "순위를 받았는데 머리글 캡슐에 순위·승점이 안 붙는다")
-    #expect(rwMaxChannelDifference(mismatch, noRanking, rect: rwHeaderRight) <= 2,
-            "순위 응답의 전적(4승)이 로비 전적(3승)과 다른데 머리글이 순위를 붙였다 — 자기모순 문장이 뜬다")
+    #expect(rwMaxChannelDifference(withMePanel, noRanking, rect: rwHeroBand) > 60, "순위를 받았는데 그림 띠 딱지에 순위·승점이 안 붙는다")
+    #expect(rwMaxChannelDifference(mismatch, noRanking, rect: rwHeroBand) <= 2,
+            "순위 응답의 전적(4승)이 로비 전적(3승)과 다른데 딱지가 순위를 붙였다 — 자기모순 문장이 뜬다")
     // 순위 밖(0판 · rank nil)이면 전적만.
     let outside = try render(GomokuRankingBoard(entries: [], me: GomokuMyRank(rank: nil, wins: 3, losses: 1, draws: 2, points: 2), recordSince: nil))
-    #expect(rwMaxChannelDifference(outside, noRanking, rect: rwHeaderRight) <= 2, "순위 밖인데 머리글에 순위가 붙었다")
+    #expect(GomokuText.recordLine(gomoku) == "3승 1패 2무")
+    #expect(rwMaxChannelDifference(outside, noRanking, rect: rwHeroBand) <= 2, "순위 밖인데 딱지에 순위가 붙었다")
 
-    // ③ 내 판 카드는 [관전] 칩 대신 "내 판" 캡션이다.
-    gomoku.ranking = nil
-    gomoku.hasLoadedRanking = false
+    // ③ 내 판 줄은 [관전] 단추 대신 '내 판' 딱지다.
+    set(nil)
     let others = rwLiveMatches(2)
     gomoku.liveMatches = others
-    let chipped = try rwBitmap(rwPanel(gomoku))
+    let chipped = try rwSection(GomokuLiveSection(store: gomoku))
     gomoku.liveMatches = [
         GomokuLiveMatch(id: others[0].id, a: GomokuUser(id: mine, displayName: "나", avatarURL: nil, characterID: "shiba",
                                                        isWorking: true, isCapable: true, inMatch: true),
                         b: others[0].b, stake: others[0].stake, startedAt: others[0].startedAt),
         others[1]
     ]
-    let mineCard = try rwBitmap(rwPanel(gomoku))
+    let mineCard = try rwSection(GomokuLiveSection(store: gomoku))
     rwSave(mineCard, name: "lobby-live-my-match")
-    let cardTops = rwBoxTops(chipped, rect: rwLobbySideColumn, height: 53)
-    #expect(cardTops.count == 2, "대결 카드가 \(cardTops.count)장이다 — 칩이 카드 높이를 바꿨다")
-    if let top = cardTops.first {
-        let chipBand = CGRect(x: rwLobbySideColumn.minX + rwLobbySideColumn.width / 2, y: CGFloat(top) + 4,
-                              width: rwLobbySideColumn.width / 2, height: 24)
-        #expect(rwMaxChannelDifference(chipped, mineCard, rect: chipBand) > 60, "내 판 카드의 첫째 줄이 남의 판 카드와 같다 — '내 판' 캡션이 없다")
-        #expect(rwAccentInk(mineCard, rect: chipBand) < rwAccentInk(chipped, rect: chipBand), "내 판 카드에도 [관전] 칩이 선다")
-    }
+    #expect(chipped.pixelsHigh == mineCard.pixelsHigh, "내 판 딱지가 관전 줄 높이(64)를 바꿨다")
+    let row = rwSectionRow(0, height: DuelLobbyLayout.watchRowHeight)
+    let chipBand = CGRect(x: row.midX, y: row.minY, width: row.width / 2, height: row.height)
+    // [관전] 단추(공용 관전 줄 — 회색 면 · 눈 그림 · '관전')와 '내 판' 딱지는 다른 그림이다 — 오른쪽이 같으면 내 판 줄에도 단추가 섰다.
+    #expect(rwMaxChannelDifference(chipped, mineCard, rect: chipBand) > 60, "내 판 줄의 오른쪽이 남의 판 줄과 같다 — 내 판 줄에도 [관전] 단추가 선다")
+    let secondRow = rwSectionRow(1, height: DuelLobbyLayout.watchRowHeight)
+    #expect(rwMaxChannelDifference(chipped, mineCard, rect: secondRow) <= 2, "내 판이 아닌 둘째 줄까지 바뀌었다 — 감지기가 줄을 잘못 겨냥했다")
 }
 
-// MARK: - 순위 열: 0행 + 조회 실패
+// MARK: - 순위 칸: 0행 + 조회 실패
 
 /// 없으면: **빈 순위표를 받은 뒤 조회가 실패하면 화면에 실패 띠도 [다시 불러오기]도 없다.** "아직 전적이 없어요"만 남아
 /// 사용자는 서버가 멀쩡한 줄 안다(2026-10-01 모바일 세션 제보 — 실패 띠가 "비어 있지 않은" 갈래 안에만 있었다).
@@ -430,26 +437,30 @@ func emptyRankingStillShowsTheFailureStripWhenTheReloadFailed() throws {
     let store = rwLobbyStore()
     store.hasLoadedRanking = true
     store.ranking = GomokuRankingBoard(entries: [], me: nil, recordSince: nil)
-    let quiet = try rwBitmap(rwPanel(store))
+    let quiet = try rwSection(GomokuRankSection(store: store))
+    let quietPanel = try rwBitmap(rwPanel(store))
     store.rankingLoadFailed = true
-    let failed = try rwBitmap(rwPanel(store))
+    let failed = try rwSection(GomokuRankSection(store: store))
+    let failedPanel = try rwBitmap(rwPanel(store))
     rwSave(failed, name: "lobby-rank-empty-failed")
     #expect(rwYellowPixels(failed) == 0)
 
-    // 실패 띠는 pending(주황) 이다 — 빈 순위표의 "아직 전적이 없어요"·깃발 아이콘에는 주황이 없다.
-    #expect(rwOrangeInk(quiet, rect: rwRankColumn) == 0, "실패가 아닌데 순위 열에 주황이 있다 — 감지기가 다른 것을 센다")
-    #expect(rwOrangeInk(failed, rect: rwRankColumn) > 40,
+    // 실패 띠는 pending(주황) 이다 — 빈 순위표의 "아직 전적이 없어요"에는 주황이 없다.
+    let quietAll = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(quiet.pixelsHigh) / 2)
+    let failedAll = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(failed.pixelsHigh) / 2)
+    #expect(rwOrangeInk(quiet, rect: quietAll) == 0, "실패가 아닌데 순위 칸에 주황이 있다 — 감지기가 다른 것을 센다")
+    #expect(rwOrangeInk(failed, rect: failedAll) > 40,
             "0행 + 조회 실패인데 실패 띠가 없다 — 사용자는 서버가 멀쩡한 줄 안다")
-    #expect(rwMaxChannelDifference(quiet, failed, rect: rwRankColumn) > 60, "실패가 순위 열을 한 픽셀도 안 바꿨다")
-    // 오른쪽 400 열(상대 목록·받은 신청)은 순위 열의 실패와 무관하다.
-    #expect(rwMaxChannelDifference(quiet, failed, rect: rwLobbySideColumn) <= 2, "순위 조회 실패가 오른쪽 열을 바꿨다")
+    #expect(failed.pixelsHigh > quiet.pixelsHigh, "실패가 순위 칸에 한 줄도 안 더했다")
+    // 왼쪽 칸(나)은 순위 칸의 실패와 무관하다.
+    #expect(rwMaxChannelDifference(quietPanel, failedPanel, rect: rwLobbyLeft) <= 2, "순위 조회 실패가 왼쪽 칸을 바꿨다")
 }
 
-// MARK: - 순위 열: 0행은 자기 문구를 그린다
+// MARK: - 순위 칸: 0행은 자기 문구를 그린다
 
 /// 없으면: 선두 갈래의 `!ranking.entries.isEmpty` 를 떼어 **0행 순위표가 백지로 그려져도 초록이다.** 다른 단언들은
 /// "0행이 다른 상태와 **다르게** 보인다"만 재는데 백지도 '불러오는 중'·'곧 열려요'·21행과는 다르다 — 그 그물을 통째로
-/// 지나간다. 그래서 여기서는 0행 열 **자기 안에** 문구·깃발 아이콘의 잉크가 있는지 본다.
+/// 지나간다. 그래서 여기서는 0행 칸 **자기 안에** 문구의 잉크가 있는지 본다.
 /// 배경색은 그 장에서 직접 재므로(아래 `rwInkOverBackground`) 테마 색을 바꿔도 이 자는 안 흔들린다.
 @MainActor
 @Test
@@ -457,33 +468,31 @@ func emptyRankingColumnDrawsItsOwnMessageInkNotABlankCard() throws {
     let empty = rwLobbyStore()
     empty.ranking = rwBoard(0)
     empty.hasLoadedRanking = true
-    let bitmap = try rwBitmap(rwPanel(empty))
+    let bitmap = try rwSection(GomokuRankSection(store: empty))
     rwSave(bitmap, name: "lobby-rank-empty-ink")
     #expect(rwYellowPixels(bitmap) == 0)
 
-    // 문구·아이콘은 목록 칸 **가운데**에 서므로(centered) 아랫띠는 순수 배경이다 — 그 띠를 배경 표본으로 쓴다.
-    let list = rwRankListRect
-    let backgroundStrip = CGRect(x: list.minX, y: list.maxY - 16, width: list.width, height: 12)
+    // 카드 = 머리 아래. 문구는 줄 왼쪽 여백(16) 뒤에서 시작하므로, 카드 안 오른쪽 끝 띠는 순수 카드 면이다 — 그 띠를 배경 표본으로 쓴다.
+    let card = CGRect(x: 0, y: CGFloat(rwSectionHeader), width: DuelLobbyLayout.columnWidth,
+                      height: CGFloat(bitmap.pixelsHigh) / 2 - CGFloat(rwSectionHeader))
+    let backgroundStrip = CGRect(x: card.maxX - 40, y: card.minY + 8, width: 24, height: card.height - 16)
     #expect(rwInkOverBackground(bitmap, rect: backgroundStrip, background: backgroundStrip) == 0,
             "감지기 기준선: 배경 표본 안에서 이미 잉크가 잡힌다 — 이 자가 배경까지 잉크로 센다")
-    let ink = rwInkOverBackground(bitmap, rect: list, background: backgroundStrip)
-    #expect(ink > 300, "0행 순위 열이 백지다 — '아직 전적이 없어요' 문구도 깃발 아이콘도 없다(잉크 \(ink)px)")
+    let message = CGRect(x: card.minX + 8, y: card.minY + 4, width: card.width - 60, height: card.height - 8)
+    let ink = rwInkOverBackground(bitmap, rect: message, background: backgroundStrip)
+    #expect(ink > 300, "0행 순위 칸이 백지다 — '아직 전적이 없어요' 문구가 없다(잉크 \(ink)px)")
 
-    // 그 잉크가 목록 칸 **가운데 80pt** 에 모여 있다 — 머리글이나 카드 테두리를 세고 있는 게 아니라는 확인.
-    let middle = CGRect(x: list.minX, y: list.midY - 40, width: list.width, height: 80)
-    #expect(rwInkOverBackground(bitmap, rect: middle, background: backgroundStrip) > ink / 2,
-            "0행 문구가 목록 칸 가운데에 없다 — 감지기가 다른 것을 센다")
-
-    // 기준선이 달라야 이 테스트가 산다: 행이 있는 장에서는 같은 아랫띠가 **순수 배경이 아니다**(행이 거기까지 온다).
+    // 기준선이 달라야 이 테스트가 산다: 행이 있는 장에서는 같은 자리(카드 오른쪽 끝 띠)가 **순수 카드 면이 아니다**(승점 글이 거기까지 온다).
     let full = rwLobbyStore()
     full.ranking = rwBoard(21, since: rwSinceDate)
     full.hasLoadedRanking = true
-    let fullBitmap = try rwBitmap(rwPanel(full))
-    #expect(rwInkOverBackground(fullBitmap, rect: backgroundStrip, background: backgroundStrip) > 0,
-            "21행인데 목록 칸 아랫띠가 고른 배경이다 — 배경 표본이 목록 칸 밖을 겨냥했다")
+    let fullBitmap = try rwSection(GomokuRankSection(store: full))
+    let fullStrip = CGRect(x: backgroundStrip.minX, y: card.minY, width: backgroundStrip.width, height: DuelLobbyLayout.rankRowHeight * 3)
+    #expect(rwInkOverBackground(fullBitmap, rect: fullStrip, background: backgroundStrip) > 0,
+            "21행인데 카드 오른쪽 끝 띠가 고른 면이다 — 배경 표본이 행 밖을 겨냥했다")
 }
 
-// MARK: - 순위 열: 깃발보다 행이 먼저다
+// MARK: - 순위 칸: 깃발보다 행이 먼저다
 
 /// 없으면: **관전 조회 404 하나로 서는 `rankingUnavailable` 이 멀쩡한 5행을 통째로 덮어도 초록이다**(깃발 갈래가 맨 앞이던
 /// 0.3.41 그대로 — 스토어 가드가 뚫리는 날 화면에는 두 번째 그물이 없다). 반대 방향의 회귀도 함께 잡는다: 그 갈래를
@@ -506,24 +515,25 @@ func rankRowsWinOverTheUnavailableFlagWhileTheColdWindowStillSaysSoon() throws {
     empty.ranking = rwBoard(0)
     empty.hasLoadedRanking = true
 
-    let rowsBitmap = try rwBitmap(rwPanel(rows))
-    let flagBitmap = try rwBitmap(rwPanel(rowsWithFlag))
-    let coldBitmap = try rwBitmap(rwPanel(cold))
-    let emptyBitmap = try rwBitmap(rwPanel(empty))
+    let rowsBitmap = try rwSection(GomokuRankSection(store: rows))
+    let flagBitmap = try rwSection(GomokuRankSection(store: rowsWithFlag))
+    let coldBitmap = try rwSection(GomokuRankSection(store: cold))
+    let emptyBitmap = try rwSection(GomokuRankSection(store: empty))
     rwSave(flagBitmap, name: "lobby-rank-rows-with-unavailable")
     #expect(rwYellowPixels(flagBitmap) == 0)
 
-    // ① 행 5개 + 깃발 = 그대로 행 5개. 깃발은 순위 열의 한 픽셀도 바꾸지 않는다.
-    let height = Int(GomokuWindowLayout.rankRowHeight)
-    let flagRows = rwBoxTops(flagBitmap, rect: rwRankColumn, height: height, minimum: 500)
-    #expect(flagRows.count == 5, "행 5개를 들고 있는데 관전 404 깃발이 순위 열을 접었다(보이는 행 \(flagRows.count)장)")
-    #expect(rwMaxChannelDifference(rowsBitmap, flagBitmap, rect: rwRankColumn) <= 2, "깃발이 순위 열을 바꿨다")
+    // ① 행 5개 + 깃발 = 그대로 행 5개. 깃발은 순위 칸의 한 픽셀도 바꾸지 않는다.
+    let fiveRows = rwSectionHeader + 5 * Int(DuelLobbyLayout.rankRowHeight) + 4
+    #expect(flagBitmap.pixelsHigh == fiveRows * 2, "행 5개를 들고 있는데 관전 404 깃발이 순위 칸을 접었다(칸 \(flagBitmap.pixelsHigh / 2)pt)")
+    let all = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(fiveRows))
+    #expect(rwMaxChannelDifference(rowsBitmap, flagBitmap, rect: all) <= 2, "깃발이 순위 칸을 바꿨다")
 
     // ② 회귀 그물: 차가운 창은 행이 없고, 0행 순위표와 **다르게** 보인다("곧 열려요" ≠ "아직 전적이 없어요").
-    #expect(rwBoxTops(coldBitmap, rect: rwRankColumn, height: height, minimum: 500).isEmpty, "차가운 창에 순위 행이 있다")
-    #expect(rwMaxChannelDifference(coldBitmap, emptyBitmap, rect: rwRankColumn) > 60,
+    #expect(coldBitmap.pixelsHigh < fiveRows * 2, "차가운 창에 순위 행이 있다")
+    let message = CGRect(x: 0, y: 0, width: DuelLobbyLayout.columnWidth, height: CGFloat(min(coldBitmap.pixelsHigh, emptyBitmap.pixelsHigh)) / 2)
+    #expect(rwMaxChannelDifference(coldBitmap, emptyBitmap, rect: message) > 60,
             "차가운 창이 0행 순위표와 똑같이 보인다 — '곧 열려요' 대신 '아직 전적이 없어요'가 떴다")
-    #expect(rwMaxChannelDifference(coldBitmap, flagBitmap, rect: rwRankColumn) > 60, "차가운 창과 행 5개가 똑같이 보인다")
+    #expect(rwMaxChannelDifference(coldBitmap, flagBitmap, rect: message) > 60, "차가운 창과 행 5개가 똑같이 보인다")
 }
 
 // MARK: - 판돈 칩: 관전자에게는 보상을 말하지 않는다
@@ -561,15 +571,14 @@ func stakeChipDropsTheRewardSuffixOnlyForSpectators() throws {
 
 // MARK: - 순위 행: 승·패·무 줄
 
-/// 없으면: 행 꼬리에서 **전적 줄(N승 N패 N무)이 통째로 사라져도 초록이다.** 다른 행 단언은 userID·characterHint·금지어와
-/// 행 상자 개수·간격만 보고 꼬리(`rankTrailingWidth`)를 겨냥한 사각형이 없었다(2026-10-01 모바일 세션이 뮤테이션으로 제보).
+/// 없으면: 행에서 **전적 줄(N승 N패 N무)이 통째로 사라져도 초록이다.** 다른 행 단언은 userID·characterHint·금지어와
+/// 행 개수만 보고 전적 줄을 겨냥한 사각형이 없었다(2026-10-01 모바일 세션이 뮤테이션으로 제보).
 /// 사용자가 "승점으로 나누면서도 몇승 몇패인지 뜨게" 라고 명시한 그 줄이라 감지기가 없으면 요구가 조용히 사라진다.
 ///
-/// 어떻게 잡는가: **승점이 같고 무만 다른** 두 판을 그려 그 행의 꼬리를 맞대어 본다. 승점 줄은 둘이 글자까지 같으므로
-/// (둘 다 −1) 꼬리가 같아지는 경우는 전적 줄이 없을 때뿐이다. 기준선과 비교군의 입력이 **다르다** — 같은 입력을 두 번
+/// 어떻게 잡는가: **승점이 같고 무만 다른** 두 판을 그려 그 행을 맞대어 본다. 승점 글은 둘이 글자까지 같으므로
+/// (둘 다 −1) 행이 같아지는 경우는 전적 줄이 없을 때뿐이다. 기준선과 비교군의 입력이 **다르다** — 같은 입력을 두 번
 /// 그리는 비교는 영원히 초록이라 아무것도 증명하지 않는다.
-/// (승점 줄 자체는 이 방식으로 따로 못 가른다 — 승점은 승−패라 전적을 안 바꾸고 승점만 바꿀 수 없다. 머리글 캡슐의
-///  승점은 `myRankRowAndHeaderCapsuleFollowTheSessionUserAndOneSource` 가 본다.)
+/// (0.4.7 — 전적 줄은 대기창 순위 줄(56)의 이름 아래 둘째 줄이고 승점은 오른쪽 끝 값이다. 승점 줄을 따로 못 가르는 사정은 같다.)
 @MainActor
 @Test
 func rankRowShowsWinsLossesDrawsNotJustPoints() throws {
@@ -583,64 +592,59 @@ func rankRowShowsWinsLossesDrawsNotJustPoints() throws {
     func render(_ value: GomokuRankingBoard) throws -> NSBitmapImageRep {
         store.ranking = value
         store.hasLoadedRanking = true
-        return try rwBitmap(rwPanel(store))
+        return try rwSection(GomokuRankSection(store: store))
     }
     let withDraw = try render(board(secondRowDraws: 1))
     let withoutDraw = try render(board(secondRowDraws: 0))
     rwSave(withDraw, name: "lobby-rank-record-line")
     #expect(rwYellowPixels(withDraw) == 0)
+    #expect(withDraw.pixelsHigh == (rwSectionHeader + 2 * Int(DuelLobbyLayout.rankRowHeight) + 1) * 2, "두 행이 안 선다")
 
-    let tops = rwBoxTops(withDraw, rect: rwRankColumn, height: Int(GomokuWindowLayout.rankRowHeight), minimum: 500)
-    #expect(tops.count == 2, "두 행이 안 세어진다(윗변 \(tops))")
-    guard tops.count == 2 else { return }
-    // 꼬리 = 카드 안쪽 오른쪽 끝에서 rankTrailingWidth + 여백. 순위 배지·아바타·이름은 앞쪽이라 안 들어온다.
-    func trailing(row index: Int) -> CGRect {
-        let width = GomokuWindowLayout.rankTrailingWidth + 12
-        return CGRect(x: rwRankColumn.maxX - GomokuWindowLayout.cardPadding - width, y: CGFloat(tops[index]),
-                      width: width, height: GomokuWindowLayout.rankRowHeight)
+    // 승점 값(오른쪽 끝 80pt)은 뺀다 — 둘이 같은 −1 이지만, 전적 줄만 재야 이 시험이 그 줄의 유무를 묻는다.
+    func recordArea(row index: Int) -> CGRect {
+        let row = rwSectionRow(index, height: DuelLobbyLayout.rankRowHeight)
+        return CGRect(x: row.minX, y: row.minY, width: row.width - 80, height: row.height)
     }
-    #expect(rwMaxChannelDifference(withDraw, withoutDraw, rect: trailing(row: 1)) > 20,
-            "무가 1 → 0 인데 둘째 행 꼬리가 같다 — 승·패·무 줄이 없다(승점만 그린다)")
-    #expect(rwMaxChannelDifference(withDraw, withoutDraw, rect: trailing(row: 0)) <= 2,
-            "무를 안 바꾼 첫째 행 꼬리가 달라졌다 — 감지기가 행을 잘못 겨냥했거나 레이아웃이 흔들린다")
+    #expect(rwMaxChannelDifference(withDraw, withoutDraw, rect: recordArea(row: 1)) > 20,
+            "무가 1 → 0 인데 둘째 행이 같다 — 승·패·무 줄이 없다(승점만 그린다)")
+    #expect(rwMaxChannelDifference(withDraw, withoutDraw, rect: recordArea(row: 0)) <= 2,
+            "무를 안 바꾼 첫째 행이 달라졌다 — 감지기가 행을 잘못 겨냥했거나 레이아웃이 흔들린다")
 }
 
-// MARK: - 로비: 대결 카드의 [관전] 칩
+// MARK: - 로비: 대결 줄의 [관전] 단추
 
-/// 없으면: [관전] 칩이 카드를 55 로 키워 카드를 세는 두 렌더 시험이 0장으로 세어도(C18), 칩이 아예 없어도, 서버에 관전이 없는 창에서
-/// 칩이 또렷하게 눌려도 초록이다.
+/// 없으면: [관전] 단추가 줄을 키워 줄을 세는 렌더 시험이 어긋나도, 단추가 아예 없어도, 서버에 관전이 없는 창에서
+/// 단추가 또렷하게 눌려도 초록이다. (0.4.7 — 옛 카드 53 + 칩 18 은 공용 관전 줄 64 + [관전] 단추가 됐다.)
 @MainActor
 @Test
 func liveMatchCardsCarryAWatchChipAndStayFiftyThreeTall() throws {
     let store = rwLobbyStore()
     store.liveMatches = rwLiveMatches(3)
-    let bitmap = try rwBitmap(rwPanel(store))
+    let bitmap = try rwSection(GomokuLiveSection(store: store))
     rwSave(bitmap, name: "lobby-live-watch-chips")
     #expect(rwYellowPixels(bitmap) == 0)
-    let cardTops = rwBoxTops(bitmap, rect: rwLobbySideColumn, height: 53)
-    #expect(cardTops.count == 3,
-            "카드가 \(cardTops.count)장 보인다(기대 3) — [관전] 칩이 카드 높이 53 을 바꿨다. 넓은 획 행: \(rwWideRows(bitmap, rect: rwLobbySideColumn, minimum: 300))")
+    let rowHeight = DuelLobbyLayout.watchRowHeight
+    #expect(bitmap.pixelsHigh == (rwSectionHeader + 3 * Int(rowHeight) + 2) * 2,
+            "대결 줄 셋의 칸이 \(bitmap.pixelsHigh / 2)pt 다 — [관전] 단추가 줄 높이 64 를 바꿨다")
 
-    // 칩(테두리 accent + 글자 accent)이 각 카드 첫째 줄 오른쪽에 실제 픽셀을 만든다.
+    // 단추(공용 관전 줄의 [관전] — 회색 면 · 눈 그림 · 글)가 각 줄 오른쪽에 실제 픽셀을 만든다.
     let locked = rwLobbyStore()
     locked.liveMatches = rwLiveMatches(3)
-    // ★ 칩을 잠그는 깃발은 `watchUnavailable` 이다 — 순위 깃발(`rankingUnavailable`)로 세우면 이 장이 **안 잠겨** 아래
-    //   `< ink` 가 카드 3장 전부에서 빨개진다(2026-10-01 실측). 두 깃발은 서로 다른 사실을 보고, 이 시험의 뜻은
-    //   "관전 깃발만 세운 창에서 칩이 잠기는가"다 — 옛 깃발을 여기 두면 시험이 자기 뜻을 잃는다.
+    // ★ 단추를 잠그는 깃발은 `watchUnavailable` 이다 — 순위 깃발(`rankingUnavailable`)로 세우면 이 장이 **안 잠겨** 아래
+    //   `< ink` 가 줄 3개 전부에서 빨개진다(2026-10-01 실측). 두 깃발은 서로 다른 사실을 보고, 이 시험의 뜻은
+    //   "관전 깃발만 세운 창에서 단추가 잠기는가"다 — 옛 깃발을 여기 두면 시험이 자기 뜻을 잃는다.
     locked.watchUnavailable = true
-    let lockedBitmap = try rwBitmap(rwPanel(locked))
-    for top in cardTops {
-        let chipBand = CGRect(x: rwLobbySideColumn.minX + rwLobbySideColumn.width / 2, y: CGFloat(top) + 4,
-                              width: rwLobbySideColumn.width / 2, height: 24)
-        let ink = rwAccentInk(bitmap, rect: chipBand)
-        #expect(ink > 40, "카드(윗변 \(top)) 첫째 줄 오른쪽에 [관전] 칩이 없다(accent \(ink)px)")
-        // 서버에 관전이 아직 없으면(watchUnavailable) 칩이 흐려진다 — 눌러도 아무 일도 안 생기는 칩을 또렷하게 두지 않는다.
-        #expect(rwAccentInk(lockedBitmap, rect: chipBand) < ink, "관전이 닫힌 창인데 [관전] 칩이 또렷하다")
-    }
-    // 칩이 아랫줄(판돈·경과)을 밀지 않는다 — 칩 유무와 무관하게 카드 아랫줄이 같다(잠긴 칩은 흐려질 뿐 자리가 같다).
-    for top in cardTops {
-        let bottomRow = CGRect(x: rwLobbySideColumn.minX, y: CGFloat(top) + 32, width: rwLobbySideColumn.width, height: 20)
-        #expect(rwMaxChannelDifference(bitmap, lockedBitmap, rect: bottomRow) <= 2, "카드(윗변 \(top)) 아랫줄이 칩 상태에 따라 움직인다")
+    let lockedBitmap = try rwSection(GomokuLiveSection(store: locked))
+    for index in 0..<3 {
+        let row = rwSectionRow(index, height: rowHeight)
+        let chipBand = CGRect(x: row.maxX - 100, y: row.minY, width: 100, height: row.height)
+        let ink = rwBrightInk(bitmap, rect: chipBand)
+        #expect(ink > 40, "줄 \(index + 1) 오른쪽에 [관전] 단추가 없다(밝은 글 \(ink)px)")
+        // 서버에 관전이 아직 없으면(watchUnavailable) 단추가 흐려진다 — 눌러도 아무 일도 안 생기는 단추를 또렷하게 두지 않는다.
+        #expect(rwBrightInk(lockedBitmap, rect: chipBand) < ink, "관전이 닫힌 창인데 [관전] 단추가 또렷하다")
+        // 단추가 글 줄(이름 · 판돈 · 경과)을 밀지 않는다 — 단추 상태와 무관하게 줄 왼쪽이 같다(잠긴 단추는 흐려질 뿐 자리가 같다).
+        let text = CGRect(x: row.minX, y: row.minY, width: row.width - 110, height: row.height)
+        #expect(rwMaxChannelDifference(bitmap, lockedBitmap, rect: text) <= 2, "줄 \(index + 1) 글이 단추 상태에 따라 움직인다")
     }
 }
 
@@ -701,8 +705,11 @@ func spectateScreenDrawsTheBoardCardsAndStatusWithoutChatOrResign() throws {
     let statusRow = CGRect(x: rwWatchStatusBox.minX, y: rwWatchStatusBox.minY, width: rwWatchStatusBox.width, height: rwWatchStatusBox.height + 24)
     #expect(rwRedFill(warned, rect: statusRow) > rwRedFill(live, rect: statusRow) + 50, "한 번 더 놓치면 지는 사람의 경고가 안 보인다")
 
-    // ⑤ 창 아래 여백 띠는 로비·대국과 같다(열이 창 밖으로 안 자란다).
-    #expect(rwMaxChannelDifference(live, lobby, rect: rwBottomBand) <= 2, "관전 오른쪽 열이 창 아래 여백까지 자란다")
+    // ⑤ 창 아래 여백 띠는 대국과 같다(열이 창 밖으로 안 자란다). 0.4.7 — 로비는 대기창 단계(820×600)라 판 단계(관전 · 대국 1240×700)와
+    //    크기부터 다르다: 관전은 판 단계에 선다.
+    #expect(rwMaxChannelDifference(live, playing, rect: rwBottomBand) <= 2, "관전 오른쪽 열이 창 아래 여백까지 자란다")
+    #expect(live.pixelsWide == Int(GomokuWindowLayout.contentSize.width) * 2 && lobby.pixelsWide == Int(DuelLobbyLayout.contentSize.width) * 2,
+            "관전이 판 단계(1240) · 로비가 대기창 단계(820)에 안 선다")
 
     // ⑥ 마감이 지난 관전 링은 **pending 색 0초**다 — 문구는 "곧 자동으로 놓여요"인데 링만 대국의 ≤5초 빨강(danger)이면 색만으로 패배로 읽힌다.
     //    5초 남은 링은 대국과 같은 빨강(감지기의 기준선 — 같은 입력이면 이 시험은 영원히 초록이다).
@@ -832,14 +839,17 @@ func watchStatusRuleDecidesByTheLeafClockAndNeverDeclaresALoss() throws {
 func spectatorViewsKeepInputsChatAndClocksOut() throws {
     let panel = rwStripped(try rwSource("GomokuPanel.swift"))
 
-    // 새 뷰 블록(순위 열 → 관전) — 규칙 보기 앞까지.
-    let block = try #require(rwRegion(panel, from: "private struct GomokuRankColumn: View {",
-                                      to: "struct GomokuRuleExample: Identifiable, Equatable {"))
+    // 새 뷰 블록(0.4.7 — 순위 칸 + 관전 → 규칙 보기 앞까지). 순위는 대기창 오른쪽 칸의 한 칸으로 옮겨 관전 블록과 떨어졌다.
+    let rankSection = try #require(rwRegion(panel, from: "struct GomokuRankSection: View {", to: "private struct GomokuStakeSheet: View {"))
+    let spectateBlock = try #require(rwRegion(panel, from: "private struct GomokuSpectateSide: View {",
+                                              to: "struct GomokuRuleExample: Identifiable, Equatable {"))
+    let block = rankSection + "\n" + spectateBlock
     for forbidden in ["GomokuChatCard(", "CheckTextEditor(", "SpatialTapGesture", "onContinuousHover", "store.place(", "resignArea",
                       "isMe: true", "remainingSeconds(", "store.stopWatching(", "Date()", "forbidden:", "preview:", "GomokuStakeButton("] {
         #expect(!block.contains(forbidden), "순위·관전 뷰 블록에 '\(forbidden)' 이 있다")
     }
-    for required in ["ScrollView", "clipsOverflowInsteadOfScroll", "minHeight: 0", "store.leaveWatch()", "TimelineView",
+    // 칸 스크롤(ScrollView · 스냅샷 클립 갈래)은 0.4.7 부터 공용 틀이 쥔다 — 창 루트가 `scrolls:` 로 넘긴다(아래 root).
+    for required in ["minHeight: 0", "store.leaveWatch()", "TimelineView",
                      "GomokuInviteCard(store: store, invite: invite)", "GomokuOutgoingLine(store: store, invite: outgoing)",
                      "GomokuNoticeLine(text: notice)", "store.visibleIncoming", "Task { await store.loadRanking() }",
                      "GomokuWatchInfoCard(watch: watch, isLive: store.isWindowVisible) .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity) .clipped()",
@@ -847,13 +857,15 @@ func spectatorViewsKeepInputsChatAndClocksOut() throws {
                      ".accessibilityElement(children: .combine)"] {
         #expect(block.contains(required), "순위·관전 뷰 블록에 '\(required)' 가 없다")
     }
-    // 순위 열은 재정렬하지 않는다(서버 순서 그대로).
-    let rankColumn = try #require(rwRegion(block, from: "", to: "private struct GomokuRankRowView: View {"))
-    #expect(!rankColumn.contains(".sorted") && !rankColumn.contains(".sort("), "순위 열이 행을 다시 정렬한다")
-    // 순위 행은 사람 행의 착용 캐릭터를 넘기고, isCapable 로 흐리게 하지 않는다(경계에서 전부 false 다).
-    let rankRow = try #require(rwRegion(block, from: "private struct GomokuRankRowView: View {", to: "private struct GomokuSpectateSide: View {"))
-    #expect(rankRow.contains("userID: entry.user.id") && rankRow.contains("characterHint: entry.user.characterID"))
-    #expect(!rankRow.contains("isCapable") && !rankRow.contains("isWorking") && !rankRow.contains("inMatch"), "순위 행이 근무·가능·대국 중을 본다 — 전원이 흐려진다")
+    // 순위 칸은 재정렬하지 않는다(서버 순서 그대로).
+    #expect(!rankSection.contains(".sorted") && !rankSection.contains(".sort("), "순위 칸이 행을 다시 정렬한다")
+    // 순위 행은 사람 행의 착용 캐릭터를 넘기고(대기창 얼굴 `GomokuLobbyFace` 가 userID · characterHint 를 넘긴다),
+    // isCapable 로 흐리게 하지 않는다(경계에서 전부 false 다) · 근무 점도 안 단다.
+    #expect(rankSection.contains("GomokuLobbyFace(user: entry.user)"))
+    let lobbyFace = try #require(rwRegion(panel, from: "private struct GomokuLobbyFace: View {", to: "private struct GomokuIncomingRow: View {"))
+    #expect(lobbyFace.contains("userID: user.id") && lobbyFace.contains("characterHint: user.characterID"))
+    #expect(!rankSection.contains("isCapable") && !rankSection.contains("isWorking") && !rankSection.contains("inMatch")
+            && !rankSection.contains("showsWorking: true"), "순위 행이 근무·가능·대국 중을 본다 — 전원이 흐려진다")
     // 상태 상자의 시각 판정은 TimelineView **안**에서만(C19) — 규칙 호출이 TimelineView( 뒤에 온다.
     let statusBox = try #require(rwRegion(block, from: "private struct GomokuWatchStatusBox: View {", to: "private struct GomokuWatchInfoCard: View {"))
     let timeline = try #require(statusBox.range(of: "TimelineView("))
@@ -867,35 +879,43 @@ func spectatorViewsKeepInputsChatAndClocksOut() throws {
 
     // 창 루트: 관전 분기 · 관전 함수는 시계를 읽지 않는다(V0327 의 루트 영역 검사와 같은 잣대).
     let root = try #require(rwRegion(panel, from: "struct GomokuPanel: View {", to: "private struct GomokuHeader: View {"))
-    #expect(root.contains("if let watch = store.spectating { spectate(watch) } else { lobby }"), "로비 자리에 관전 분기가 없다")
+    // 0.4.7 — 관전은 판 단계(1240×700)에 선다: 로비 단계 판정이 관전을 빼고, 판 본문이 관전을 그린다.
+    #expect(root.contains("case .lobby: return store.spectating == nil"), "관전 중에도 대기창이 선다")
+    #expect(root.contains("if let watch = store.spectating { spectate(watch) }"), "판 본문에 관전 분기가 없다")
+    #expect(root.contains("scrolls: !clipsOverflowInsteadOfScroll"), "대기창 칸 스크롤 · 스냅샷 클립 갈래가 없다")
     let spectate = try #require(rwRegion(root, from: "private func spectate(_ watch: GomokuSpectateState) -> some View {", to: "private struct GomokuHeader"))
     for clock in ["TimelineView", "Date()", "remainingSeconds", "deadline"] {
         #expect(!spectate.contains(clock), "관전 함수(창 루트)가 '\(clock)' 를 읽는다")
     }
     #expect(spectate.contains("GomokuBoardView(") && spectate.contains("GomokuSpectateSide(store: store, watch: watch)"))
     #expect(spectate.contains(".accessibilityLabel(GomokuText.watchBoardAccessibility(watch))"), "관전 판에 보이스오버 라벨이 없다")
-    // 로비 세 열 — 상대 420 · 순위 340 · 오른쪽 400.
-    let lobby = try #require(rwRegion(root, from: "private var lobby: some View {", to: "private func spectate("))
-    #expect(lobby.contains("GomokuWindowLayout.lobbyUsersWidth") && lobby.contains("GomokuWindowLayout.lobbyRankWidth")
-            && lobby.contains("GomokuRankColumn(store: store, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)"))
-    #expect(!lobby.contains("GomokuWindowLayout.lobbyListWidth"), "로비가 아직 780 을 상대 목록 하나에 준다")
+    // 로비 두 칸(0.4.7) — 왼쪽 나 · 오른쪽 상대(방 · 상대 고르기 · 지금 대결 중 · 순위). 순위는 오른쪽 칸 맨 아래다.
+    let lobbyView = try #require(rwRegion(panel, from: "private struct GomokuLobby: View {", to: "enum GomokuLobbyNotice {"))
+    #expect(lobbyView.contains("DuelLobbyFrame(") && lobbyView.contains("GomokuOpponentSection(")
+            && lobbyView.contains("GomokuRankSection(store: store)"), "대기창 오른쪽 칸에 상대 · 순위 칸이 없다")
 
-    // 머리글 캡슐은 한 출처(C16) — `myRankConsistentWithRecord` 만 읽고 `ranking?.me` 를 직접 안 읽는다. [AI와 두기]는 관전 중 숨긴다.
-    let header = try #require(rwRegion(panel, from: "private struct GomokuHeader: View {", to: "private struct GomokuOpponentList: View {"))
-    #expect(header.contains("store.myRankConsistentWithRecord"), "머리글이 순위 일치 가드를 안 지난다")
-    #expect(!header.contains("ranking?.me") && !header.contains("ranking!.me"), "머리글이 순위 응답의 me 를 직접 읽는다 — 두 출처가 섞인다")
-    #expect(header.contains("if store.phase == .lobby, store.spectating == nil {"), "관전 중에도 [AI와 두기] 가 선다")
+    // 전적 딱지는 한 출처(C16) — `myRankConsistentWithRecord` 만 읽고 `ranking?.me` 를 직접 안 읽는다. 판 머리글과 그림 띠가 같은 글을 쓴다.
+    let recordLine = try #require(rwRegion(panel, from: "static func recordLine(_ store: GomokuStore) -> String {", to: "static let challengeHelp"))
+    #expect(recordLine.contains("store.myRankConsistentWithRecord"), "전적 딱지가 순위 일치 가드를 안 지난다")
+    #expect(!recordLine.contains("ranking?.me") && !recordLine.contains("ranking!.me"), "전적 딱지가 순위 응답의 me 를 직접 읽는다 — 두 출처가 섞인다")
+    let header = try #require(rwRegion(panel, from: "private struct GomokuHeader: View {", to: "private struct GomokuLobby: View {"))
+    #expect(header.contains("GomokuText.recordLine(store)") && lobbyView.contains("GomokuText.recordLine(store)"),
+            "판 머리글과 대기창 그림 띠가 다른 전적 글을 쓴다")
+    #expect(!header.contains("ranking?.me") && !header.contains("ranking!.me"))
+    // [AI와 두기]는 관전 중 숨긴다 — 0.4.7 부터 연습 카드는 대기창에만 있고 관전은 판 단계라 대기창이 안 선다(위 root).
+    #expect(!header.contains("GomokuText.aiButton") && !header.contains("startAIMatch"), "판 머리글에 아직 [AI와 두기] 가 있다")
 
-    // 대결 카드: [관전] 칩은 18 상수 · 내 판 캡션 · 스토어 문 두 개.
-    let liveColumn = try #require(rwRegion(panel, from: "private struct GomokuLiveMatchColumn: View {", to: "private struct GomokuLiveMatchCard: View {"))
+    // 대결 줄: [관전] 단추 · 내 판 딱지 · 스토어 문 두 개.
+    let liveColumn = try #require(rwRegion(panel, from: "struct GomokuLiveSection: View {", to: "private struct GomokuLiveRow: View {"))
     #expect(liveColumn.contains("onWatch: { store.startWatching(matchID: live.id) }"), "[관전] 이 스토어를 안 부른다")
     #expect(liveColumn.contains("isMine: store.isMine(live)"), "내 판 카드에도 [관전] 이 선다")
     // ★ 게이트는 **관전** 깃발이다. 순위 깃발로 되돌리면(예전의 겸업) 순위를 손에 든 사용자에게는 깃발이 안 서서
     //   죽은 [관전] 버튼이 활성으로 광고되고 누를 때마다 404 왕복이 반복된다 — 깃발 하나를 좁히는 순간 다른 소비자가 조용히 죽는다.
     #expect(liveColumn.contains("canWatch: !store.watchUnavailable"),
             "[관전] 칩 게이트가 관전 깃발을 안 본다 — 순위 깃발(rankingUnavailable)이면 행을 든 창에서 죽은 버튼이 활성으로 선다")
-    let liveCard = try #require(rwRegion(panel, from: "private struct GomokuLiveMatchCard: View {", to: "struct GomokuElapsedText: View {"))
-    #expect(liveCard.contains("height: GomokuWindowLayout.liveWatchChipHeight"), "[관전] 칩이 레이아웃 상수(18)를 안 쓴다 — 카드가 55 로 자란다")
+    let liveCard = try #require(rwRegion(panel, from: "private struct GomokuLiveRow: View {", to: "struct GomokuRankSection: View {"))
+    #expect(liveCard.contains("DuelLobbyWatchRow(") && liveCard.contains(".frame(height: DuelLobbyLayout.watchRowHeight)"),
+            "대결 줄이 공용 관전 줄(64)을 안 쓴다 — 내 판 줄과 남의 판 줄 높이가 갈린다")
     #expect(liveCard.contains("GomokuText.myMatch"))
 
     // 대국 링과 관전 링이 같은 그림을 쓴다 — 보이스오버 라벨은 그림 한 곳에.
@@ -915,7 +935,8 @@ func spectatorViewsKeepInputsChatAndClocksOut() throws {
     let common = rwStripped(try rwSource("BoardGameComponents.swift"))
     #expect(window.contains("static let contentSize = BoardGameLayout.contentSize"))
     #expect(common.contains("static let contentSize = CGSize(width: 1240, height: 700)"), "창을 넓혔다 — 13\" 맥에 안 들어간다")
-    #expect(window.contains("static let lobbyUsersWidth: CGFloat = 420") && window.contains("static let liveWatchChipHeight: CGFloat = 18"))
+    let kit = rwStripped(try rwSource("DuelLobbyKit.swift"))
+    #expect(kit.contains("static let contentSize = CGSize(width: 820, height: 600)"), "대기창이 열두 창 같은 820×600 이 아니다")
 }
 
 // MARK: - 헬퍼(V0327 렌더 하네스와 같은 규칙)
@@ -1005,7 +1026,8 @@ private func rwAccentBounds(_ bitmap: NSBitmapImageRep, rect: CGRect) -> (count:
         for x in x0...x1 {
             let o = y * bpr + x * spp
             let r = Int(data[o]), g = Int(data[o + 1]), b = Int(data[o + 2])
-            if b > 140 && b > r + 60 && b > g + 30 {
+            // 0.4.7 — 강조색이 라벤더(201,184,255)다(옛 파랑 잣대 b > r + 60 은 라벤더 b − r = 54 를 못 본다).
+            if b >= 190 && b >= r + 30 && b >= g + 45 {
                 count += 1
                 minX = min(minX, x); maxX = max(maxX, x)
                 minY = min(minY, y); maxY = max(maxY, y)

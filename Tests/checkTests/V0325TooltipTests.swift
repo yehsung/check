@@ -753,14 +753,15 @@ struct V0325TooltipTests {
         let chess = try #require(Self.between(sources["ChessPanel.swift"] ?? "",
                                               "struct ChessPanel: View {", "private var content: some View {"))
         #expect(chess.contains("height: ChessWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
-        // 아잉 뒤집기 창도 체스와 **같은 자리**다: 창 고정 프레임·배경·전경색 뒤. 덮개(규칙·판돈·AI 색 고르기)와 판·목록은
-        // 전부 그 안쪽 ZStack 이라 어느 클립도 레이어를 자르지 않고, 덮개가 레이어 바깥으로 빠져 말풍선을 덮지도 않는다.
+        // 아잉 뒤집기 창: 오목과 같은 자리 — 두 단계(0.4.7 — 대기창 820×600 · 판 1240×700)를 함께 감싼 루트의 창 단계 알림 뒤
+        // (판 · 목록 · 시트 클리핑 바깥). 판 단계는 창 고정 프레임·배경·전경색 그대로고, 규칙 덮개는 그 안쪽이다.
         let reversi = try #require(Self.between(sources["ReversiPanel.swift"] ?? "",
                                                 "struct ReversiPanel: View {", "private var content: some View {"))
-        #expect(reversi.contains("height: ReversiWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
+        #expect(reversi.contains(".duelWindowStage(isLobby ? .lobby : .board(ReversiWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll) .checkTooltipLayer()"))
+        #expect(reversi.contains("height: ReversiWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText)"))
         let reversiLayer = try #require(reversi.range(of: ".checkTooltipLayer()"))
-        let reversiOverlay = try #require(reversi.range(of: "ReversiRulesOverlay("))
-        #expect(reversiOverlay.upperBound <= reversiLayer.lowerBound, "규칙 덮개가 툴팁 레이어 바깥에 붙었다")
+        let reversiBoard = try #require(reversi.range(of: "ReversiRulesOverlay("))
+        #expect(reversiLayer.upperBound <= reversiBoard.lowerBound, "툴팁 레이어가 두 단계를 감싸지 않는다(판 단계 덮개 앞에서 끝나야 루트다)")
         // 1:1 알까기 창도 같은 자리다: 창 고정 프레임·배경·전경색 뒤. 판돈 · 규칙 덮개와 판 · 로비는 전부 그 안쪽 ZStack 이다.
         let alkkagi = try #require(Self.between(sources["AlkkagiOnlinePanel.swift"] ?? "",
                                                 "struct AlkkagiOnlinePanel: View {", ".onChange(of: store.state?.id)"))
@@ -768,10 +769,15 @@ struct V0325TooltipTests {
         let alkkagiLayer = try #require(alkkagi.range(of: ".checkTooltipLayer()"))
         let alkkagiStake = try #require(alkkagi.range(of: "AlkkagiStakePrompt("))
         #expect(alkkagiStake.upperBound <= alkkagiLayer.lowerBound, "판돈 덮개가 툴팁 레이어 바깥에 붙었다")
-        // 오목 창: 창 고정 프레임·배경·전경색 뒤(판·목록 클리핑 바깥).
+        // 오목 창: 두 단계(0.4.7 — 대기창 820×600 · 판 1240×700)를 함께 감싼 루트의 창 단계 알림 뒤(판·목록·시트 클리핑 바깥).
+        // 판 단계는 창 고정 프레임·배경·전경색 그대로고, 규칙 덮개는 그 안쪽이다.
         let gomoku = try #require(Self.between(sources["GomokuPanel.swift"] ?? "",
                                                "struct GomokuPanel: View {", "private var content: some View {"))
-        #expect(gomoku.contains("height: GomokuWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
+        #expect(gomoku.contains(".duelWindowStage(isLobby ? .lobby : .board(GomokuWindowLayout.contentSize), isActive: !clipsOverflowInsteadOfScroll) .checkTooltipLayer()"))
+        #expect(gomoku.contains("height: GomokuWindowLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText)"))
+        let gomokuLayer = try #require(gomoku.range(of: ".checkTooltipLayer()"))
+        let gomokuBoard = try #require(gomoku.range(of: "GomokuRulesOverlay("))
+        #expect(gomokuLayer.upperBound <= gomokuBoard.lowerBound, "툴팁 레이어가 두 단계를 감싸지 않는다(판 단계 덮개 앞에서 끝나야 루트다)")
 
         // 팝오버: 창 전체를 덮는 가장 바깥 시각 체인(배경·전경색) 바로 뒤.
         let menu = try #require(Self.between(sources["CheckMenuView.swift"] ?? "",

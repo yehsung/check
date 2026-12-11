@@ -350,9 +350,10 @@ private var wuGomokuBodyTop: CGFloat {
     GomokuWindowLayout.contentPadding + GomokuWindowLayout.headerHeight + GomokuWindowLayout.headerSpacing
 }
 
+/// 0.4.7 — 오목 대기창 오른쪽 칸(상대 고르기 · 지금 대결 중 · 순위).
 private var wuGomokuLobbySide: CGRect {
-    CGRect(x: GomokuWindowLayout.contentPadding + GomokuWindowLayout.lobbyListWidth + GomokuWindowLayout.columnSpacing,
-           y: wuGomokuBodyTop, width: GomokuWindowLayout.lobbySideWidth, height: GomokuWindowLayout.bodyHeight)
+    CGRect(x: DuelLobbyLayout.sidePadding + DuelLobbyLayout.columnWidth + DuelLobbyLayout.columnSpacing,
+           y: DuelLobbyLayout.headerHeight, width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
 
 private var wuGomokuSideColumn: CGRect {
@@ -372,6 +373,7 @@ private var wuGomokuStatusBox: CGRect {
 // MARK: - ④ 오목
 
 /// 없으면: 오목 로비 카드에서 관전자 수를 지워도, 칩 높이를 올려 카드가 53 → 55 로 자라도 초록이다.
+/// (0.4.7 — 카드는 대기창 관전 줄 64 다. 관전자 수는 줄 둘째 줄 '💎5 · 1분 35초째 · 관전 9' 의 끝이다.)
 @MainActor
 @Test
 func v0364GomokuLobbyCardShowsWatchersWithoutGrowingTheCard() throws {
@@ -384,8 +386,8 @@ func v0364GomokuLobbyCardShowsWatchersWithoutGrowingTheCard() throws {
     #expect(drawn > 150, "관전자 9명인데 로비 카드가 0명일 때와 \(drawn)px 밖에 안 다르다")
     #expect(counted > 0, "9 와 14 가 같은 그림이다 — 수가 그림까지 안 간다")
     let band = try #require(wuDiffBand(base, nine, rect: wuGomokuLobbySide), "아무 행도 안 달라졌다")
-    print("[오목 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (카드 높이 53)")
-    #expect(band.bottom - band.top <= 56,
+    print("[오목 로비] 달라진 띠 \(band.top)~\(band.bottom)pt (줄 높이 64)")
+    #expect(band.bottom - band.top <= DuelLobbyLayout.watchRowHeight + 2,
             "달라진 띠가 \(band.bottom - band.top)pt 다 — 카드가 자라 아래 카드가 밀렸다(C18)")
 }
 

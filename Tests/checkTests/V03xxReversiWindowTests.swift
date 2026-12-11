@@ -8,7 +8,7 @@ import Testing
 //
 // 창은 체스 창의 수명 규약을 그대로 쓴다. 여기서 못 박는 것은 **이 창에서만 틀릴 수 있는 것**들이다:
 //   · 자동저장 이름이 저장소 안 모든 창과 겹치지 않는다(겹치면 자리 저장이 **조용히** 죽는다).
-//   · 판 608 = 8 × 76 · 1240×700 · 오른쪽 열 세로 예산의 합 608 · 로비 세 열.
+//   · 판 608 = 8 × 76 · 1240×700 · 오른쪽 열 세로 예산의 합 608 · 창 단계(맥 0.4.7 — 대기창 820×600 ↔ 판 1240×700).
 //   · 판 좌표계에 **방향 뒤집기가 없다**(1행이 위) — 체스 좌표계를 베끼다 내 색을 아래로 돌리면 흑으로 두는 사람의 판이 거꾸로 선다.
 //   · 지연 생성 · 멱등 · 닫아도 파괴 안 함 · 닫기와 최소화가 **다른 문**.
 //   · 창이 키를 잃거나 닫혀도 판이 끝나지 않는다(키 상실 처리기가 **없다**).
@@ -64,7 +64,12 @@ struct V03xxReversiWindowTests {
         #expect(L.portraitSide + 8 + 12 + L.nameColumnWidth + 4 + L.clockSide <= cardInner)
         // 판돈 칩 + 상태 상자가 한 줄에 선다(상태 상자 폭 ≥ 200).
         #expect(L.sideColumnWidth - L.stakeChipWidth - L.matchSideSpacing >= 200)
-        // 로비: [상대 420 | 순위 340 | 오른쪽 400]
+        // 옛 로비 세 열(0.4.6) 상수 — 뒤집기 대기창은 0.4.7 부터 공용 틀(820×600 · 두 칸 383)이라 이 상수를 안 쓴다. 1:1 알까기 로비가
+        // 이 상수를 그대로 빌려 쓰는 동안만 남는 단언이다(알까기를 공용 틀로 옮길 때 상수와 함께 걷는다).
+        #expect(DuelLobbyLayout.contentSize == CGSize(width: 820, height: 600))
+        #expect(DuelLobbyLayout.sidePadding * 2 + DuelLobbyLayout.columnWidth * 2 + DuelLobbyLayout.columnSpacing
+                == DuelLobbyLayout.contentSize.width)
+        // [상대 420 | 순위 340 | 오른쪽 400]
         #expect(L.lobbyUsersWidth + L.columnSpacing + L.lobbyRankWidth == L.lobbyListWidth)
         #expect(L.lobbyListWidth + L.columnSpacing + L.lobbySideWidth == L.innerSize.width)
         #expect(L.lobbyUsersWidth == 420 && L.lobbyRankWidth == 340 && L.lobbySideWidth == 400)
@@ -176,6 +181,40 @@ struct V03xxReversiWindowTests {
         controller.show()
         #expect(controller.isOpen && controller.lastVisibilityNotice == true, "다시 열었는데 재조회의 문이 안 열렸다")
         #expect(controller.currentWindow === first, "다시 열었더니 다른 창이다 — 닫기가 창을 버렸다")
+    }
+
+    /// 0.4.7 — 크기는 **단계마다** 고정이다: 대기창 820×600(열두 1:1 창 같다) · 판 1240×700(`fixedContentSize`). 어느 단계에서도
+    /// 크기를 못 바꾸고(`windowWillResize` 가 그 단계 크기로 되돌린다) 다시 열면 마지막 단계 크기로 돌아온다(`DuelWindowChrome.reapply`).
+    /// 없으면: 컨트롤러가 0.4.6 처럼 `show()` 마다 1240×700 을 다시 입혀 대기창이 판 크기로 열려도 초록이다.
+    @Test
+    func theWindowSizeFollowsTheStage() throws {
+        let controller = rvController(ReversiStore())
+        defer { controller.discardWindowForTesting() }
+        controller.show()
+        let live = try #require(controller.currentWindow)
+        // 대기창 단계로 선다.
+        let lobby = DuelLobbyLayout.contentSize
+        #expect(DuelWindowChrome.stage(of: live) == .lobby, "창이 대기창 단계로 안 섰다")
+        #expect(DuelWindowChrome.contentSize(of: live) == lobby)
+        let lobbyFrame = live.frameRect(forContentRect: NSRect(origin: .zero, size: lobby)).size
+        #expect(live.frame.size == lobbyFrame, "대기창이 \(live.frame.size) 다(기대 \(lobbyFrame))")
+        #expect(controller.windowWillResize(live, to: NSSize(width: 1_400, height: 900)) == lobbyFrame)
+        #expect(controller.windowShouldZoom(live, toFrame: NSRect(x: 0, y: 0, width: 1_400, height: 900)) == false)
+        live.setFrame(NSRect(x: live.frame.origin.x, y: live.frame.origin.y, width: 900, height: 500), display: false)
+        controller.close()
+        controller.show()
+        #expect(live.frame.size == lobbyFrame, "다시 연 대기창이 \(live.frame.size) 다(기대 \(lobbyFrame))")
+
+        // 판 단계(1240×700)도 같은 문으로 고정이다 — 화면이 판을 세우면 `DuelWindowChrome` 이 바꾼다.
+        let fixed = CheckReversiWindowController.fixedContentSize
+        DuelWindowChrome.apply(.board(fixed), to: live, animate: false)
+        let board = live.frameRect(forContentRect: NSRect(origin: .zero, size: fixed)).size
+        #expect(live.frame.size == board, "판 단계 창이 \(live.frame.size) 다(기대 \(board))")
+        #expect(controller.windowWillResize(live, to: NSSize(width: 1_400, height: 900)) == board)
+        live.setFrame(NSRect(x: live.frame.origin.x, y: live.frame.origin.y, width: 900, height: 500), display: false)
+        controller.close()
+        controller.show()
+        #expect(live.frame.size == board, "다시 연 판 단계 창이 \(live.frame.size) 다(기대 \(board))")
     }
 
     @Test
@@ -341,8 +380,9 @@ struct V03xxReversiWindowTests {
     @Test
     func theRootCarriesTheTooltipLayerAndTheCharacterTable() throws {
         let panel = rvStripped(try rvSource("ReversiPanel.swift"))
-        #expect(panel.contains("height: ReversiWindowLayout.contentSize.height, alignment: .topLeading) "
-                               + ".background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) "
+        // 0.4.7 — 루트는 두 단계(대기창 820×600 · 판 1240×700)를 함께 감싼 창 단계 알림 바로 뒤다.
+        #expect(panel.contains(".duelWindowStage(isLobby ? .lobby : .board(ReversiWindowLayout.contentSize), "
+                               + "isActive: !clipsOverflowInsteadOfScroll) "
                                + ".checkTooltipLayer() .appUserAvatarCharacters(from: safety)"),
                 "창 루트의 툴팁 레이어·캐릭터 표 두 줄이 그 자리에 없다")
         #expect(rvCount(".checkTooltipLayer()", in: panel) == 1)

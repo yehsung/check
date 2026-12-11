@@ -95,8 +95,14 @@ struct V0406GroupGameBlocksMacScreensTests {
         let reversiOpen = ReversiUser(id: "r-o", displayName: "열림")
         #expect(!ReversiChallengeGate.isOpen(reversiBlocked))
         #expect(ReversiChallengeGate.isOpen(reversiOpen))
-        #expect(ReversiOpponentList.rank(reversiBlocked) > ReversiOpponentList.rank(ReversiUser(id: "x", displayName: "옛판", isCapable: false)),
+        #expect(ReversiOpponentSection.rank(reversiBlocked) > ReversiOpponentSection.rank(ReversiUser(id: "x", displayName: "옛판", isCapable: false)),
                 "못 하는 사람이 맨 뒤가 아니다")
+        // 0.4.7 대기창 — 같이 못 하는 사람 줄의 상태 글은 '이 게임 못 함'(인계 §6), 단추 글은 그 게임 글 그대로('도전').
+        #expect(ReversiText.status(for: reversiBlocked) == GameBlockText.lobbyUserBlocked)
+        // 1:1 길건너도 같다 — 못 함이 옛 앱 · 대결 중보다 앞선다(0.4.6 상태 글 순서 그대로), 단추 글은 '신청' 그대로.
+        let crossyBlocked = CrossyDuelUser(id: "c-b", displayName: "막힘", isWorking: true, isCapable: false, inMatch: true, gameBlocked: true)
+        #expect(CrossyDuelText.status(for: crossyBlocked) == GameBlockText.lobbyUserBlocked)
+        #expect(!crossyBlocked.canBeChallenged)
 
         let alkkagi = AlkkagiLobbyUser(id: "a-b", displayName: "막힘", isWorking: true, isGameBlocked: true)
         #expect(AlkkagiOpponentRow.statusLine(alkkagi) == GameBlockText.lobbyUserBlocked)
@@ -112,14 +118,18 @@ struct V0406GroupGameBlocksMacScreensTests {
     @Test func 열_로비_배선_소스계약() throws {
         // 줄 흐림 0.55 · '이 게임 못 함' · 신청 판정에 막힘(사람 · 나)을 넣는 배선이 로비마다 있다.
         let lobbies: [(file: String, must: [String])] = [
+            // 0.4.7 — 오목 줄은 공용 대기창 줄(`DuelLobbyRow(dimmed:)` — 흐림 0.55 는 그 줄이 쥔다) · 풀이 한 줄은 공용 글.
             ("GomokuPanel.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
-                                   ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+                                   "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("ChessPanel.swift", ["if user.gameBlocked { return 4 }", "!isBusy && !user.gameBlocked",
                                   "user.gameBlocked ? GameBlockText.lobbyUserBlocked : ChessText.challenge"]),
-            ("ReversiPanelLobby.swift", ["GameBlockText.reversiLobbyLegend", "&& !user.gameBlocked",
-                                         ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 0.4.7 — 뒤집기 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 풀이 한 줄은 공용 글(0.4.6 뒤집기 글 그대로).
+            ("ReversiPanelLobby.swift", ["if user.gameBlocked { return 4 }", "&& !user.gameBlocked",
+                                         "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),
-            ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.gameBlocked { return GameBlockText.lobbyUserBlocked }"]),
+            // 0.4.7 — 길건너 줄도 공용 대기창 줄(`DuelLobbyRow(dimmed:)`) · 상태 글은 `CrossyDuelText.status`(못 함이 맨 앞) · 풀이 한 줄은 공용 글.
+            ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "CrossyDuelText.status(for: user)",
+                                            "dimmed: user.gameBlocked", "DuelLobbyText.blockedLegend"]),
             ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", ".opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
             ("RummyPanelLobby.swift", ["$0.gameBlocked != true", "users.filter { $0.capable != false && $0.gameBlocked == true }",
                                        "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),
@@ -142,6 +152,8 @@ struct V0406GroupGameBlocksMacScreensTests {
             }
         }
         #expect(MiniGameLockBadge.lockedOpacity == 0.55)
+        #expect(try ggsSource("DuelLobbyKit.swift").contains(".opacity(dimmed ? MiniGameLockBadge.lockedOpacity : 1)"),
+                "공용 대기창 줄의 흐림이 0.55 잣대를 안 쓴다")
     }
 
     // MARK: B 일일 미션

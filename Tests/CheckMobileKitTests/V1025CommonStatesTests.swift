@@ -45,4 +45,14 @@ struct V1025CommonStatesTests {
                                                       in: try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileComponents.swift"))
         #expect(empty.contains("package init(systemImage: String, message: String"), "제목 없는 빈 화면 꼴이 없다")
     }
+
+    @Test("시트 머리: 그룹 시트 ✕ 도 왼쪽(cancellationAction) · 기호 17 · 제목 type17")
+    func sheetHeader() throws {
+        let chrome = try GamesChessSpectateTests.block(of: "struct GroupSheetChrome<Content: View>: View",
+                                                       in: try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupSheetViews.swift"))
+        #expect(chrome.contains("ToolbarItem(placement: .cancellationAction)") && !chrome.contains(".topBarTrailing"))
+        #expect(chrome.contains(".font(.system(size: 17, weight: .semibold))") && chrome.contains("Text(title).font(MobileTheme.type17)"))
+        let close = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/SheetChrome.swift")
+        #expect(close.contains(".font(.system(size: 17, weight: .semibold))") && !close.contains(".font(.system(size: 15, weight: .semibold))"))
+    }
 }

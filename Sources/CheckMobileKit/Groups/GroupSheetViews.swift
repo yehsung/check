@@ -23,16 +23,21 @@ struct GroupSheetChrome<Content: View>: View {
             .background(MobileTheme.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // 〔새 디자인 §10 · C12〕 시트 머리 = 왼쪽 ✕(모든 시트와 같은 자리 — 옛 그룹 시트만 오른쪽) · 가운데 제목 type17.
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
-                        Text(title).font(.headline)
-                        if let trailingTitle { Text(trailingTitle).font(.subheadline).foregroundStyle(MobileTheme.label2) }
+                        Text(title).font(MobileTheme.type17).foregroundStyle(MobileTheme.label)
+                        if let trailingTitle { Text(trailingTitle).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2) }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .disabled(closeDisabled)
-                        .accessibilityLabel(GroupsText.close)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(MobileTheme.label)
+                    }
+                    .disabled(closeDisabled)
+                    .accessibilityLabel(GroupsText.close)
                 }
             }
         }

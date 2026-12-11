@@ -19,7 +19,7 @@ struct V1025ResultOverlayTests {
     @Test("덮개: radius.card 유리 · 캐릭터 56 · 제목 type26(이김 accent) · 까닭 type13 label2 · 접기 ⌄ 30 원 · 접히면 알약(⌃)")
     func overlayShape() throws {
         let code = try IntegrationContractTests.code(Self.overlay)
-        let view = try GamesChessSpectateTests.block(of: "struct GamesResultOverlay<Portrait: View>: View", in: code)
+        let view = try GamesChessSpectateTests.block(of: "struct GamesResultOverlay<Portrait: View, Extra: View>: View", in: code)
         #expect(view.contains("RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)")
                 && view.contains(".background(FloatingGlassBackground(shape: shape))"))
         #expect(view.contains(".aingType26()") && view.contains("tone == .won ? MobileTheme.accent : MobileTheme.label"))
@@ -109,6 +109,18 @@ struct V1025ResultOverlayTests {
         #expect(ignore.upperBound < cover.lowerBound, "덮개가 판 접근성 요소 안쪽이다")
         #expect(code.contains("ruby: match.stake > 0 ? (delta, CrossyDuelPhoneText.rubyLine(delta)) : nil,") && code.contains("highlight: score, isFolded: $resultFolded)"))
         #expect(code.contains("GamesResultActions(againTitle: nil, lobbyTitle: CrossyDuelPhoneText.backToLobby, onLobby: { duel.backToLobby() })"))
+    }
+
+    @Test("큐브 결과: 판이 가로뿐이라 세로 등수 화면 맨 위에 같은 모양 카드(접기 없음) · [최종 판]은 카드 안 · 아래 고정 [나가기][한 판 더] · 등수 줄 내 줄 칠")
+    func rummyWiring() throws {
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesRummyResult.swift")
+        let overlay = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesResultOverlay.swift")
+        #expect(overlay.contains("var foldable: Bool = true") && overlay.contains("if foldable {"))
+        #expect(code.contains("isFolded: .constant(false), foldable: false)") && code.contains("ruby: net.map { ($0, GamesRummyText.net($0)) },"))
+        #expect(code.contains("GamesResultActions(againTitle: GamesRummyText.playAgain,") && code.contains("onLobby: { rummy.dismissResult() },"))
+        #expect(code.contains("return GamesBottomBar {") && !code.contains("InsetGroup"))
+        #expect(code.contains("isMe ? MobileTheme.mineHighlight : Color.clear") && !code.contains("MobileTheme.gold.opacity(0.12)"))
+        #expect(!code.contains("MobileTheme.working"), "U-04: 루비 + 는 accent")
     }
 }
 

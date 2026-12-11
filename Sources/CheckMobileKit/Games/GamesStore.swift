@@ -37,6 +37,8 @@ package enum GamesDestination: Hashable, Sendable {
     /// **입구 하나**로 연다(화면이 코어 `screen` · 연습 모델로 갈아 끼운다). 서버 문(`bump_soccer_ios_min_build`)이 닫혀 있어도 카드는 선다 —
     /// 연습은 서버 없이 돈다(RULES §3). 1:1 칸(받은 신청 · 사람 · 대기방)만 문이 열려야 선다.
     case bumpSoccer
+    /// 게임 고르기 무리 전체 화면(새 디자인 1단계 — GAMES-HUB §1-8). 무리 머리를 누르면 그 무리 칸을 3열(큰 글자 2열) 격자로 연다.
+    case group(GamesHubGroup)
 }
 
 /// 지금 **사람과의** 판을 들고 있는 게임 — 한 사람 한 판(B8)의 까닭을 화면이 말할 수 있게 하는 값.

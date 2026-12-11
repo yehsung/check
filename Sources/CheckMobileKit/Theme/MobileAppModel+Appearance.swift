@@ -10,6 +10,7 @@ public extension MobileAppModel {
     func installAppearance() {
         #if os(iOS)
         MobileAppearanceWindows.install(store: appearance)
+        MobileTabBarAppearance.install()
         #if DEBUG
         if context.isDemo { MobileAppearanceDemo.listen(store: appearance) }
         #endif

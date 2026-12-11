@@ -1010,10 +1010,12 @@ import Testing
                 "접는 식이 되살아났다 — 넷째 게임이 조용히 플래피로 오배달된다")
         #expect(store.contains("case .tetris: kind = .tetris"), "빠짐없는 switch 가 아니다")
 
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case .tetris: tetris(geo.size)"), "테트리스 타일 그림이 비어 있다")
-        #expect(tab.contains("LazyVGrid(columns: Self.tileColumns"), "타일이 아직 한 줄짜리 HStack 이다 — 셋이 넘친다")
-        #expect(tab.contains("MiniGameKind.phoneCases"), "타일이 폰 목록을 안 돈다")
+        // 〔새 디자인 1단계〕 타일 → 게임 고르기 칸(GAMES-HUB §7-3): 칸은 공용 목록을 돌고 폰 게임만 세우며, 그림은 앱 안 `hub-tetris.webp`.
+        let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(GamesHubCatalog.entry("tetris")?.artKey == "tetris" && MobileArtNames.url(MobileArtNames.hub("tetris"), ext: "webp") != nil,
+                "테트리스 칸 그림이 비어 있다")
+        #expect(hub.contains("GamesHubCatalog.entries.compactMap(hubTile)"), "칸이 공용 목록을 안 돈다")
+        #expect(hub.contains("guard kind.isPhoneSupported else { return nil }"), "칸이 폰 목록을 안 거른다")
     }
 }
 

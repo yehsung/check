@@ -135,7 +135,10 @@ struct V1018MahjongPhoneTests {
         #expect(games.contains("syncMahjongHiddenPeers()context.mahjong.refreshLobbyIfStale()"), "허브가 마작 초대를 안 당긴다")
         #expect(GamesBusyGame.mahjong.text == .mahjong && ChessPhoneText.busyTitle(.mahjong) == "아잉 마작을 하는 중이에요")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case.mahjong:GamesMahjongScreen(store:store)") && tab.contains("mahjongCard.padding(.top,12)"))
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3).
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.mahjong:GamesMahjongScreen(store:store)")
+                && hub.contains("case\"mahjong\":returnduelTile(e,.mahjong,.mahjong,block:mahjongEntryBlock,mine:hasLiveMahjongSeat,incoming:mahjong.visibleInvites.count)"))
         #expect(MeText.dailyMissionCaption(game: "mahjong", detail: "맥에서 할 수 있어요").isEmpty)
         let table = try code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")
         #expect(table.contains(".hidesTabBar(for:.mahjongMatch)"), "판 화면이 탭 막대를 안 숨긴다")

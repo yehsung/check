@@ -56,7 +56,10 @@ struct V1018CrossyDuelPhoneTests {
         #expect(GamesBusyGame.crossyDuel.text == .crossyDuel && ChessPhoneText.BusyGame.crossyDuel.gameName == "1:1 길건너")
         #expect(ChessPhoneText.busyTitle(.crossyDuel) == "1:1 길건너 대결 중이에요")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case.crossyDuel:GamesCrossyDuelScreen(store:store)") && tab.contains("crossyDuelCard"))
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3).
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.crossyDuel:GamesCrossyDuelScreen(store:store)")
+                && hub.contains("case\"crossy.duel\":returnduelTile(e,.crossyDuel,.crossyDuel,block:crossyDuelEntryBlock,mine:hasLiveCrossyDuelMatch,incoming:crossyDuel.visibleIncomingInvites.count)"))
         #expect(MeText.dailyMissionCaption(game: "crossy_duel", detail: "맥에서 할 수 있어요").isEmpty)
     }
 }

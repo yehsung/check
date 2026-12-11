@@ -40,7 +40,7 @@ import CheckMobileShared
 import SwiftUI
 
 // 게임 탭 안에서만 쓰는 조각(w15 G — 시안 B 07·08·09). 공용 부품(Components)은 고치지 않는다 — 두 탭 이상이 같은 것을 만들면
-// 통합 때 승격한다(후보: `GamesNavTitle` · `GamesToolbarRubyPill` · `GamesStakeLine`).
+// 통합 때 승격한다(후보: `GamesNavTitle` · `GamesStakeLine`).
 
 /// 관전자 수 한 칸(눈 + 수). **판정은 `GamesWatcherCount` 하나**이고 이 뷰는 배치만 한다.
 ///
@@ -164,54 +164,6 @@ struct GamesStakeLine: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(prefix ?? "") 루비 \(stake)\(suffix ?? "")"))
         }
-    }
-}
-
-/// 오른쪽 위 루비 잔량 유리 알약(시안 `.b-gpill`) — 누르면 상점.
-///
-/// 도구 막대 유리 이중 겹침(iOS 26 은 막대가 스스로 유리를 두른다)은 공용 `RubyBalanceChip(.toolbar)` 가 안다 —
-/// 게임 탭과 나 탭 상점이 각자 같은 분기를 쓰던 것을 통합 때 한 벌로 승격했다.
-struct GamesToolbarRubyPill: View {
-    let balance: Int?
-    let action: () -> Void
-
-    var body: some View {
-        RubyBalanceChip(balance, style: .toolbar, hint: GamesText.rubyPillHint, action: action)
-    }
-}
-
-// MARK: - 오목 조각
-
-/// 나무판 썸네일(시안 `.b-woodthumb` 60pt) — 판 그림과 같은 나무·돌.
-struct GamesWoodThumbnail: View {
-    var side: CGFloat = 60
-
-    var body: some View {
-        Canvas { context, size in
-            let rect = CGRect(origin: .zero, size: size)
-            context.fill(Path(roundedRect: rect, cornerRadius: side * 0.2, style: .continuous),
-                         with: .linearGradient(Gradient(colors: [GamesGomokuBoardCanvas.woodLight, GamesGomokuBoardCanvas.woodDark]),
-                                               startPoint: .zero, endPoint: CGPoint(x: size.width, y: size.height)))
-            let lines = 11
-            let inset = side * 0.12
-            let cell = (side - inset * 2) / CGFloat(lines - 1)
-            var grid = Path()
-            for i in 0..<lines {
-                let offset = inset + CGFloat(i) * cell
-                grid.move(to: CGPoint(x: offset, y: inset))
-                grid.addLine(to: CGPoint(x: offset, y: side - inset))
-                grid.move(to: CGPoint(x: inset, y: offset))
-                grid.addLine(to: CGPoint(x: side - inset, y: offset))
-            }
-            context.stroke(grid, with: .color(GamesGomokuBoardCanvas.lineColor.opacity(0.55)), lineWidth: 0.5)
-            let stones: [(Int, Int, GomokuColor)] = [(5, 5, .black), (6, 4, .white), (4, 6, .black), (6, 6, .white), (5, 3, .black)]
-            for (x, y, color) in stones {
-                let center = CGPoint(x: inset + CGFloat(x) * cell, y: inset + CGFloat(y) * cell)
-                GamesGomokuBoardCanvas.drawStone(&context, at: center, radius: cell * 0.48, color: color, opacity: 1)
-            }
-        }
-        .frame(width: side, height: side)
-        .accessibilityHidden(true)
     }
 }
 

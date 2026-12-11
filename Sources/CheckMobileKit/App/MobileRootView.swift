@@ -114,21 +114,21 @@ struct MobileTabsView: View {
         let _ = router.tabRefusalSerial
         TabView(selection: $router.tabBarSelection) {
             NowTab(store: model.now)
-                .tabItem { Label(AingTab.now.title, systemImage: AingTab.now.systemImage) }
+                .tabItem { tabLabel(.now, selected: router.tabBarSelection) }
                 .tag(AingTab.now)
             MessagesTab(store: model.messages)
-                .tabItem { Label(AingTab.messages.title, systemImage: AingTab.messages.systemImage) }
+                .tabItem { tabLabel(.messages, selected: router.tabBarSelection) }
                 .badge(badges.badge(for: .messages) ?? 0)
                 .tag(AingTab.messages)
             RankingsTab(store: model.rankings)
-                .tabItem { Label(AingTab.rankings.title, systemImage: AingTab.rankings.systemImage) }
+                .tabItem { tabLabel(.rankings, selected: router.tabBarSelection) }
                 .tag(AingTab.rankings)
             GamesTab(store: model.games)
-                .tabItem { Label(AingTab.games.title, systemImage: AingTab.games.systemImage) }
+                .tabItem { tabLabel(.games, selected: router.tabBarSelection) }
                 .badge(badges.badge(for: .games) ?? 0)
                 .tag(AingTab.games)
             MeTab(store: model.me)
-                .tabItem { meLabel }
+                .tabItem { meLabel(selected: router.tabBarSelection == .me) }
                 // 받을 보상 수(도전 미션 + 이번 주 근무 단계 — v0.3.58). 앱 아이콘 배지에는 더하지 않는다(`appBadgeTotal`).
                 .badge(badges.badge(for: .me) ?? 0)
                 .tag(AingTab.me)
@@ -224,19 +224,28 @@ struct MobileTabsView: View {
         )
     }
 
-    /// '나' 탭 이름 + 초상 기호. 착용 캐릭터·근무 상태·화면 모드가 바뀌면 이 본문이 다시 돌아 새 이미지를 받는다
+    /// 탭 기호(새 디자인 C13 기호 규칙): 고른 칸 = 채움꼴(`clock.fill`), 안 고른 칸 = 선꼴(`clock`). 시스템 탭 막대는 고름과 상관없이
+    /// 채움꼴을 입히므로 `symbolVariants` 를 끄고 이름을 직접 바꿔 끼운다.
+    private func tabLabel(_ tab: AingTab, selected: AingTab) -> some View {
+        Label(tab.title, systemImage: MobileTabSymbol.name(tab, selected: selected == tab))
+            .environment(\.symbolVariants, .none)
+    }
+
+    /// '나' 탭 이름 + 초상 기호. 착용 캐릭터·근무 상태·고름·화면 모드가 바뀌면 이 본문이 다시 돌아 새 이미지를 받는다
     /// (`displayedCharacterID`·`displayedMood` 는 관찰되는 값이라 스토어가 바뀌면 탭 막대도 따라 바뀐다).
     @ViewBuilder
-    private var meLabel: some View {
+    private func meLabel(selected: Bool) -> some View {
         if let icon = CharacterTabIcon.image(
             id: model.now.displayedCharacterID,
             mood: model.now.displayedMood,
+            selected: selected,
             isDark: colorScheme == .dark,
             scale: displayScale
         ) {
             Label { Text(AingTab.me.title) } icon: { Image(uiImage: icon) }
         } else {
-            Label(AingTab.me.title, systemImage: AingTab.me.systemImage)
+            Label(AingTab.me.title, systemImage: MobileTabSymbol.name(.me, selected: selected))
+                .environment(\.symbolVariants, .none)
         }
     }
 }

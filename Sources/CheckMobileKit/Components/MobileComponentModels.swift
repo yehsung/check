@@ -102,6 +102,15 @@ package enum CharacterArtChoice: Equatable, Sendable {
     }
 }
 
+/// 탭 기호 이름(새 디자인 C13 기호 규칙): 고른 칸 = 채움꼴(`AingTab.systemImage` — `clock.fill`), 안 고른 칸 = 선꼴(`.fill` 을 뗀 `clock`).
+package enum MobileTabSymbol {
+    package static func name(_ tab: AingTab, selected: Bool) -> String {
+        let fill = tab.systemImage
+        guard !selected, fill.hasSuffix(".fill") else { return fill }
+        return String(fill.dropLast(".fill".count))
+    }
+}
+
 /// 앱 번들 그림 이름(`Resources/Art`).
 package enum MobileArtNames {
     /// 무대용 고해상(420px) 근무 중 표정이 있는 캐릭터(스프라이트 6종 — 아잉 원본은 192px 뿐이다).
@@ -113,10 +122,15 @@ package enum MobileArtNames {
     package static let rummyArt: [String] = RummyArtKind.allCases.map(\.bundleName)
     package static let all: [String] = ["ruby", "ruby-48", "ruby-96", flappyAing] + stageIDs.sorted().map(stage(id:))
 
-    /// 번들 안 위치(`Resources/Art/<name>.png`). 없으면 nil.
-    package static func url(_ name: String) -> URL? {
-        Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Art")
+    /// 번들 안 위치(`Resources/Art/<name>.<ext>`). 없으면 nil.
+    package static func url(_ name: String, ext: String = "png") -> URL? {
+        Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Art")
     }
+
+    /// 게임 고르기 칸 그림(앱 안 예비 — GAMES-HUB §6-3, 이름 `hub-<artKey>.webp`). 서버 `game-art/hub/` 받기는 뒤 단계.
+    package static func hub(_ artKey: String) -> String { "hub-\(artKey)" }
+    /// 칸 그림 열다섯(목록 `GamesHubCatalog` 의 그림 이름 — 1:1 판은 혼자 판 그림을 뒤집어 쓴다).
+    package static var hubArt: [String] { Array(Set(GamesHubCatalog.entries.map(\.artKey))).sorted().map(hub) }
 }
 
 // MARK: - 잔디

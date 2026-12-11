@@ -155,7 +155,10 @@ struct V1018AlkkagiPhoneTests {
         #expect(GamesBusyGame.alkkagi.text == .alkkagi && ChessPhoneText.BusyGame.alkkagi.gameName == "1:1 알까기")
         #expect(ChessPhoneText.busyTitle(.alkkagi) == "1:1 알까기 대결 중이에요")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case.alkkagi:GamesAlkkagiScreen(store:store)") && tab.contains("alkkagiCard.padding(.top,12)"))
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 칸이 자기 입구 판정 · 받은 신청 수를 읽는다.
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.alkkagi:GamesAlkkagiScreen(store:store)")
+                && hub.contains("case\"alkkagi\":returnduelTile(e,.alkkagi,.alkkagi,block:alkkagiEntryBlock,mine:hasLiveAlkkagiMatch,incoming:alkkagi.visibleIncomingInvites.count)"))
         #expect(MeText.dailyMissionCaption(game: "alkkagi", detail: "맥에서 할 수 있어요").isEmpty)
         let match = try code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
         #expect(match.contains(".hidesTabBar(for:.alkkagiMatch)"), "판 화면이 탭 막대를 안 숨긴다")

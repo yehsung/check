@@ -82,8 +82,12 @@ struct PromotedComponentsTests {
         #expect(ruby.contains("glass, toolbar"), "도구 막대 style 이 없다")
         #expect(ruby.contains("if #available(iOS 26, *)") && ruby.contains("GlassBackground(shape: Capsule())"),
                 "iOS 26 유리 이중 겹침 분기가 공용 부품 안에 없다")
-        // 잔량 알약을 도구 막대에 두는 두 화면(게임 탭·상점)이 그 부품을 쓰고, 유리 캡슐을 자기 손으로 두르지 않는다.
-        for file in ["Sources/CheckMobileKit/Games/GamesComponents.swift", "Sources/CheckMobileKit/Me/MeCharacterViews.swift"] {
+        // 잔량 알약을 도구 막대에 두는 화면(상점)이 그 부품을 쓰고, 유리 캡슐을 자기 손으로 두르지 않는다.
+        // 〔새 디자인 1단계〕 게임 탭은 도구 막대가 아니라 직접 그린 머리(C11 `ScreenHeader` + `RubyHeaderPill`)다 — 그 알약도 유리 캡슐을 두르지 않는다.
+        let header = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/ScreenHeader.swift")
+        #expect(header.contains("Capsule().fill(MobileTheme.surface).aingEdge(Capsule())") && !header.contains("GlassBackground(shape: Capsule())"))
+        #expect(try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubViews.swift").contains("RubyHeaderPill(balance: store.rubyBalance"))
+        for file in ["Sources/CheckMobileKit/Me/MeCharacterViews.swift"] {
             let code = try IntegrationContractTests.code(file)
             #expect(code.contains("style: .toolbar"), "\(file) 가 공용 도구 막대 알약을 쓰지 않는다")
             #expect(!code.contains("GlassBackground(shape: Capsule())"),

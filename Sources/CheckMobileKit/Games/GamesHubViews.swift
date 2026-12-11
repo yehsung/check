@@ -1,0 +1,439 @@
+#if os(iOS)
+import CheckCore
+import CheckMobileShared
+import SwiftUI
+
+// 게임 고르기(새 디자인 1단계) — 정본: .claude/mobile-design-1207/spec/GAMES-HUB.md §1 · COMPONENTS C01 · C02 · C11 · C21.
+// 머리(제목 + 루비 알약) → 진행 중 내 대결 띠(있을 때만) → 무리 셋(혼자 · 1:1 대결 · 여럿이) 머리 + 옆으로 넘기는 한 줄. 무리 머리를 누르면 격자.
+// 칸 목록 · 판단은 `GamesStore.hubTiles`(GamesHubTiles.swift — 맥 스위트가 잰다). 안드로이드 `PhoneGamesHub.kt` 와 같은 구성.
+
+/// 게임 탭 첫 화면 본문(`GamesTab` 의 경로 뿌리).
+struct GamesHubScreen: View {
+    let store: GamesStore
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 줄이 놓인 바깥 폭(GAMES-HUB §1-2 W — ScrollView 를 한 번 재서 넘긴다).
+    @State private var width: CGFloat = 390
+    @State private var toast = GamesHubToastState()
+
+    var body: some View {
+        let router = store.context.router
+        let tiles = store.hubTiles
+        let large = typeSize.isAccessibilitySize
+        let tileWidth = CGFloat(GamesHubLayout.shelfTileWidth(screenWidth: Int(width), largeText: large))
+        let minutesLeft = GamesHubClock.prizeMinutesLeft(store.context.clock.now())
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                ScreenHeader(GamesText.tabTitle) {
+                    RubyHeaderPill(balance: store.rubyBalance, hint: GamesText.rubyPillHint) { router.open(.shop) }
+                }
+                if let live = store.hubLiveTile(tiles) {
+                    GamesHubLiveBand(tile: live) { router.push(live.destination, on: .games) }
+                        .padding(.horizontal, CGFloat(GamesHubLayout.sideMargin))
+                        .padding(.top, 2)
+                }
+                ForEach(GamesHubGroup.allCases, id: \.self) { group in
+                    let row = GamesHubTileState.ordered(tiles.filter { $0.entry.group == group }, state: \.state)
+                    if !row.isEmpty {
+                        GamesHubGroupHeader(group: group, count: row.count, minutesLeft: minutesLeft, boardsFailed: store.hubBoardsFailed) {
+                            router.push(GamesDestination.group(group), on: .games)
+                        }
+                        .padding(.top, 20)
+                        GamesHubShelf(group: group, tiles: row, tileWidth: tileWidth, outerWidth: width, large: large,
+                                      onOpen: { router.push($0.destination, on: .games) }, onRefused: toast.show)
+                            .padding(.top, 12)
+                    }
+                }
+            }
+            .padding(.bottom, 24)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .overlay(alignment: .bottom) { GamesHubToastHost(state: toast) }
+    }
+}
+
+/// 무리 전체 화면(무리 머리를 누름 — §1-8): 시스템 내비(뒤로 + 무리 이름) · '혼자'만 상금 한 줄 · 3열(큰 글자 2열) 격자.
+struct GamesHubGroupScreen: View {
+    let store: GamesStore
+    let group: GamesHubGroup
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var width: CGFloat = 390
+    @State private var toast = GamesHubToastState()
+
+    var body: some View {
+        let router = store.context.router
+        let tiles = GamesHubTileState.ordered(store.hubTiles.filter { $0.entry.group == group }, state: \.state)
+        let large = typeSize.isAccessibilitySize
+        let cell = CGFloat(GamesHubLayout.gridTileWidth(screenWidth: Int(width), largeText: large))
+        let columns = Array(repeating: GridItem(.fixed(cell), spacing: CGFloat(GamesHubLayout.tileSpacing), alignment: .top),
+                            count: GamesHubLayout.gridColumns(largeText: large))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if group == .solo {
+                    GamesHubPrizeLine(minutesLeft: GamesHubClock.prizeMinutesLeft(store.context.clock.now()), boardsFailed: store.hubBoardsFailed)
+                        .padding(.horizontal, CGFloat(GamesHubLayout.titleMargin))
+                        .padding(.bottom, 12)
+                }
+                LazyVGrid(columns: columns, alignment: .leading, spacing: CGFloat(GamesHubLayout.gridRowSpacing)) {
+                    ForEach(tiles) { tile in
+                        GamesHubTile(tile: tile, width: cell, large: large,
+                                     onOpen: { router.push(tile.destination, on: .games) }, onRefused: toast.show)
+                    }
+                }
+                .padding(.horizontal, CGFloat(GamesHubLayout.sideMargin))
+                .padding(.top, 4)
+                .accessibilityIdentifier(GamesHubTags.grid)
+            }
+            .padding(.bottom, 24)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .background(MobileTheme.background.ignoresSafeArea())
+        .navigationTitle(group.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .opaqueNavigationEdge()
+        .overlay(alignment: .bottom) { GamesHubToastHost(state: toast) }
+    }
+}
+
+// MARK: 무리 머리 · 상금 · 줄
+
+/// 무리 머리(§1-1 #3): 이름 `type17` 700 · 개수 `type15` `label3Text` · 꺾쇠 14. 보이는 높이 24, 누름 영역 44. '혼자'는 오른쪽에 상금.
+private struct GamesHubGroupHeader: View {
+    let group: GamesHubGroup
+    let count: Int
+    let minutesLeft: Int
+    let boardsFailed: Bool
+    let action: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                headerButton
+                Spacer(minLength: 0)
+                if group == .solo { GamesHubPrizeLine(minutesLeft: minutesLeft, boardsFailed: boardsFailed) }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                headerButton
+                if group == .solo { GamesHubPrizeLine(minutesLeft: minutesLeft, boardsFailed: boardsFailed) }
+            }
+        }
+        .padding(.horizontal, CGFloat(GamesHubLayout.titleMargin))
+    }
+
+    private var headerButton: some View {
+        Button(action: action) {
+            HStack(spacing: 0) {
+                Text(group.title)
+                    .font(MobileTheme.type17Bold)
+                    .foregroundStyle(MobileTheme.label)
+                Text("\(count)")
+                    .font(MobileTheme.type15)
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.label3Text)
+                    .padding(.leading, 6)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(MobileTheme.label3)
+                    .padding(.leading, 4)
+            }
+            .lineLimit(1)
+            .frame(minHeight: 24)
+            // 겉 자리는 24 그대로, 누름만 44(GAMES-HUB §1-1 #3).
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .padding(.vertical, -10)
+        }
+        .buttonStyle(PressedOpacityStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(GamesHubText.groupSpoken(group, count: count))
+        .accessibilityHint(GamesHubText.groupHint(group))
+        .accessibilityAddTraits([.isButton, .isHeader])
+        .accessibilityIdentifier(GamesHubTags.group(group))
+    }
+}
+
+/// 상금(§1-1 #3a): 트로피 14 `accent` · "상금" · 루비 15 · "20·10·5" · "·" · "N시간 남음". 따로 한 칸으로 읽는다.
+/// 오늘 순위표를 불러오지 못했으면 그 자리에 "기록을 불러오지 못했어요"(§3-2 — 당겨서 다시).
+private struct GamesHubPrizeLine: View {
+    let minutesLeft: Int
+    let boardsFailed: Bool
+
+    var body: some View {
+        if boardsFailed {
+            Text(GamesText.recordLoadFailed)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label3Text)
+                .lineLimit(1)
+                .accessibilityIdentifier(GamesHubTags.prize)
+        } else {
+            prize
+        }
+    }
+
+    private var prize: some View {
+        HStack(spacing: 0) {
+            Image(systemName: "trophy.fill")
+                .font(.system(size: 14))
+                .foregroundStyle(MobileTheme.accent)
+            Text(GamesHubClock.prizeLabel)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
+                .padding(.leading, 4)
+            RubyIcon(size: 15, scalesWithText: false)
+                .padding(.leading, 3)
+            Text(GamesHubClock.prizes)
+                .font(MobileTheme.type13Strong)
+                .monospacedDigit()
+                .foregroundStyle(MobileTheme.label)
+            Text(" · ")
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label3Text)
+            Text(GamesHubText.prizeRemaining(minutes: minutesLeft))
+                .font(MobileTheme.type13)
+                .monospacedDigit()
+                .foregroundStyle(MobileTheme.label2)
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(GamesHubClock.prizeSpoken(minutesLeft: minutesLeft))
+        .accessibilityIdentifier(GamesHubTags.prize)
+    }
+}
+
+/// 옆으로 넘기는 한 줄(§1-4): 화면 끝에서 끝 · 양끝 16 · 칸 사이 12 · 손 뗀 뒤 칸 왼쪽 끝이 16 에 선다. 다 들어가면 넘기지 않는다.
+private struct GamesHubShelf: View {
+    let group: GamesHubGroup
+    let tiles: [PhoneHubTile]
+    let tileWidth: CGFloat
+    let outerWidth: CGFloat
+    let large: Bool
+    let onOpen: (PhoneHubTile) -> Void
+    let onRefused: (String) -> Void
+
+    var body: some View {
+        let spacing = CGFloat(GamesHubLayout.tileSpacing)
+        let side = CGFloat(GamesHubLayout.sideMargin)
+        let count = CGFloat(tiles.count)
+        let fits = side * 2 + tileWidth * count + spacing * max(count - 1, 0) <= outerWidth
+        ScrollView(.horizontal) {
+            LazyHStack(alignment: .top, spacing: spacing) {
+                ForEach(tiles) { tile in
+                    GamesHubTile(tile: tile, width: tileWidth, large: large, onOpen: { onOpen(tile) }, onRefused: onRefused)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.horizontal, side, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+        .scrollIndicators(.hidden)
+        .scrollDisabled(fits)
+        .accessibilityIdentifier(GamesHubTags.shelf(group))
+    }
+}
+
+// MARK: 칸
+
+/// C01 게임 칸: 정사각 그림(반지름 22 · 테 + 위 빛) + 이름 한 줄(큰 글자 두 줄) + 딱지 하나 · '1:1' 딱지.
+/// 눌림 0.96배(공통 눌림의 유일한 예외 — '동작 줄이기'면 불투명도 .75). 막힌 칸은 흐림 .45 + 누르면 토스트.
+struct GamesHubTile: View {
+    let tile: PhoneHubTile
+    let width: CGFloat
+    let large: Bool
+    let onOpen: () -> Void
+    let onRefused: (String) -> Void
+
+    var body: some View {
+        let state = tile.state
+        let refusal = tile.refusal
+        let dim = state.dimmed ? 0.45 : 1
+        Button {
+            if let refusal { onRefused(refusal) } else { onOpen() }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                GamesHubTileArt(entry: tile.entry, side: width, radius: CGFloat(GamesHubLayout.tileRadius))
+                    .opacity(dim)
+                    .overlay(alignment: .topTrailing) {
+                        if tile.entry.variantBadge {
+                            GamesHubDuelBadge().padding(CGFloat(GamesHubLayout.badgeInset))
+                        }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if let badge = state.badge, let text = tile.badgeShort {
+                            GamesHubBadgeChip(badge: badge, text: text)
+                                .frame(maxWidth: max(width - CGFloat(GamesHubLayout.badgeInset) * 2, 0), alignment: .leading)
+                                .padding(CGFloat(GamesHubLayout.badgeInset))
+                        }
+                    }
+                Text(tile.entry.tileName)
+                    .font(MobileTheme.type15)
+                    .foregroundStyle(MobileTheme.label)
+                    .lineLimit(large ? 2 : 1, reservesSpace: large)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 4)
+                    .padding(.top, CGFloat(GamesHubLayout.nameGap))
+                    .opacity(dim)
+            }
+            .frame(width: width, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(GamesHubTilePressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tile.spoken)
+        .accessibilityHint(refusal ?? GamesHubText.tileHint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(GamesHubTags.tile(tile.entry.id))
+    }
+}
+
+/// 칸 눌림: 0.96배 · 120ms. 불투명도는 이징으로 깎지 않는다(동작 줄이기의 .75 는 바로).
+private struct GamesHubTilePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .opacity(reduceMotion && configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// 칸 그림: `hub-<artKey>.webp`(앱 안 예비). 없으면 `backdrop` 단색. 1:1 판은 좌우 뒤집기. 테 1 `stroke` + 위 빛(`aingEdge`).
+struct GamesHubTileArt: View {
+    let entry: GamesHubEntry
+    let side: CGFloat
+    let radius: CGFloat
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            Rectangle().fill(GamesHubTileArt.color(entry.backdrop))
+            if let image = MobileArt.hubTile(entry.artKey) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: side, height: side)
+                    .scaleEffect(x: entry.variantBadge ? -1 : 1, y: 1)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(shape)
+        .aingEdge(shape)
+        .accessibilityHidden(true)
+    }
+
+    static func color(_ rgb: UInt32) -> Color {
+        Color(red: Double((rgb >> 16) & 0xFF) / 255, green: Double((rgb >> 8) & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255)
+    }
+}
+
+/// '1:1' 딱지: 오른쪽 위 · 높이 22 · 안쪽 8 · 11/700 흰 · `glassChip` 캡슐 + 흰 14% 테.
+private struct GamesHubDuelBadge: View {
+    var body: some View {
+        Text(GamesHubText.duelBadge)
+            .font(MobileTheme.type11)
+            .tracking(0.22)
+            .foregroundStyle(Color.white)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(Capsule().fill(MobileTheme.glassChip))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: MobileTheme.hairline))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 상태 딱지(§1-3): 왼쪽 아래 · 최소 24 · 12/600 흰 · 할 일은 라벤더 글 + 점 6 · 잠김은 자물쇠 · 여럿이 인원은 사람 기호(13).
+private struct GamesHubBadgeChip: View {
+    let badge: GamesHubBadge
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if badge.isTodo {
+                Circle().fill(MobileTheme.accent).frame(width: 6, height: 6)
+            } else if let symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+            }
+            Text(text)
+                .font(MobileTheme.type12)
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .foregroundStyle(badge.isTodo ? MobileTheme.accent : Color.white)
+        .padding(.horizontal, 8)
+        .frame(minHeight: 24)
+        .background(Capsule().fill(MobileTheme.glassChip))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: MobileTheme.hairline))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityHidden(true)
+    }
+
+    private var symbol: String? {
+        switch badge {
+        case .locked: "lock.fill"
+        case .players: "person.fill"
+        default: nil
+        }
+    }
+}
+
+// MARK: 띠 · 토스트
+
+/// 진행 중 내 대결 띠(§1-9 · C21): 그 게임 그림 32 + 칸 이름 + "대결 중"/"방에 있어요" · 꺾쇠. 상대 이름 · 얼굴 · 내 차례는 다음 변경(B8).
+private struct GamesHubLiveBand: View {
+    let tile: PhoneHubTile
+    let action: () -> Void
+
+    var body: some View {
+        let detail = tile.entry.group == .multi ? GamesHubText.inRoom : GamesHubText.inMatch
+        InfoBand(tile.entry.tileName, detail: detail, action: action) {
+            GamesHubTileArt(entry: tile.entry, side: 32, radius: MobileTheme.radiusThumb)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tile.entry.fullName + ", " + detail)
+        .accessibilityHint(GamesHubText.bandHint)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(GamesHubTags.band)
+    }
+}
+
+/// 막힌 칸을 눌렀을 때 2.5초 토스트(잠김 까닭 · 다른 판 두 줄). 같은 글을 다시 눌러도 시계를 새로 잰다(`serial`).
+@MainActor
+@Observable
+final class GamesHubToastState {
+    private(set) var text: String?
+    private(set) var serial = 0
+
+    func show(_ text: String) {
+        self.text = text
+        serial += 1
+    }
+
+    func clear(_ serial: Int) {
+        guard serial == self.serial else { return }
+        text = nil
+    }
+}
+
+private struct GamesHubToastHost: View {
+    let state: GamesHubToastState
+
+    var body: some View {
+        if let text = state.text {
+            AingToast(text)
+                .padding(.horizontal, CGFloat(GamesHubLayout.sideMargin))
+                .padding(.bottom, 12)
+                .accessibilityIdentifier(GamesHubTags.toast)
+                .task(id: state.serial) {
+                    let serial = state.serial
+                    try? await Task.sleep(for: .milliseconds(2_500))
+                    state.clear(serial)
+                }
+        }
+    }
+}
+#endif

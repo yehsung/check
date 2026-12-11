@@ -160,8 +160,11 @@ struct V1025YutTugGameBlocksPhoneTests {
             }.joined(separator: "\n").filter { !$0.isWhitespace }
         }
         let tab = try source("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("blockedBy:store.yutEntryBlock,groupLock:store.duelGroupLock(.yut)"), "윷놀이 카드 자물쇠가 빠졌다")
-        #expect(tab.contains("blockedBy:store.tugEntryBlock,groupLock:store.duelGroupLock(.tug)"), "줄다리기 카드 자물쇠가 빠졌다")
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 두 칸이 각자 입구 판정 + 그룹 잠그기(`duelGroupLock(game)`)를 본다.
+        let hub = try source("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.yut:") && hub.contains("returnduelTile(e,.yut,.yut,block:yutEntryBlock,") && hub.contains("letlock=duelGroupLock(game)"),
+                "윷놀이 칸 자물쇠가 빠졌다")
+        #expect(tab.contains("case.tug:") && hub.contains("returnduelTile(e,.tug,.tug,block:tugEntryBlock,"), "줄다리기 칸 자물쇠가 빠졌다")
         let tug = try source("Sources/CheckMobileKit/Games/GamesTugScreen.swift")
         #expect(tug.contains(".opacity(GamesTugPhoneText.userOpacity(user))"), "줄다리기 로비 줄 흐림이 빠졌다")
         #expect(tug.contains("letenabled=user.canBeChallenged") && tug.contains("Text(GamesTugPhoneText.userStatus(user))"))

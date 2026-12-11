@@ -163,9 +163,13 @@ import Testing
 
     @Test("화면 계약: 게임 허브·오목 로비는 실패 깃발을 읽는다 · 순위 탭 정족수 줄은 '아는가'를 본다 · 제보 화면은 초점 순번을 본다")
     func viewsReadFailureAndFocus() throws {
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("board: hub.boards[kind]"), "허브 카드 줄이 순위표 상태를 보지 않는다")
-        #expect(tab.contains("inboxFailed: gomoku.inboxLoadFailed"), "허브 오목 카드가 받은함 실패를 보지 않는다")
+        // 〔새 디자인 1단계〕 허브 카드 줄 → 게임 고르기(GAMES-HUB §3-2): 순위표 실패는 상금 자리 한 줄(`hubBoardsFailed`),
+        //   받은함 실패(오목)는 칸이 아니라 오목 로비 안에서만 말한다(아래 두 줄).
+        let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        let hubViews = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
+        #expect(hub.contains("(miniGames.boards[$0] ?? GamesMiniGameBoard()).placeholder == .failed"), "게임 고르기가 순위표 상태를 보지 않는다")
+        #expect(hubViews.contains("boardsFailed: store.hubBoardsFailed") && hubViews.contains("Text(GamesText.recordLoadFailed)"),
+                "순위표 실패가 상금 자리에 안 선다")
         let lobby = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuScreen.swift")
         #expect(lobby.contains("hasLoaded: gomoku.hasLoadedInbox, lastFailed: gomoku.inboxLoadFailed"), "받은 신청 절이 받은함 실패를 보지 않는다")
         #expect(lobby.contains("hasLoaded: gomoku.hasLoadedLobby, lastFailed: gomoku.lobbyLoadFailed"), "대결 중 절이 로비 실패를 보지 않는다")

@@ -220,7 +220,10 @@ struct V1025SoccerTankGameBlocksPhoneTests {
             }.joined(separator: "\n").filter { !$0.isWhitespace }
         }
         let tab = try source("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("groupLock:store.duelGroupLock(.bumpSoccer),blocked:.bumpSoccer"), "축구 1:1 카드 자물쇠가 빠졌다")
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3).
+        let hub = try source("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.bumpSoccer:") && hub.contains("duelTile(e,.bumpSoccer,.bumpSoccer,block:nil,")
+                && hub.contains("letlock=duelGroupLock(game)"), "축구 1:1 칸 자물쇠가 빠졌다")
         let screen = try source("Sources/CheckMobileKit/Games/GamesSoccerScreen.swift")
         #expect(screen.contains("blockReason:duel.inviteBlockReason(row.matchId)"), "받은 신청 카드가 막힘 까닭을 안 읽는다")
         #expect(screen.contains("GamesSoccerUserLine(user:user"), "로비 줄이 공용 한 줄을 안 쓴다")

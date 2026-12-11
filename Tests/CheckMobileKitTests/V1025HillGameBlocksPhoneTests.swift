@@ -173,7 +173,10 @@ struct V1025HillGameBlocksPhoneTests {
             }.joined(separator: "\n").filter { !$0.isWhitespace }
         }
         let tab = try source("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("blockedBy:store.hillDuelEntryBlock,groupLock:store.duelGroupLock(.hillDuel)"), "언덕 1:1 카드 자물쇠가 빠졌다")
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 칸이 입구 판정과 그룹 잠그기(`duelGroupLock(game)`)를 함께 본다.
+        let hub = try source("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.hillDuel:") && hub.contains("returnduelTile(e,.hillDuel,.hillDuel,block:hillDuelEntryBlock,")
+                && hub.contains("letlock=duelGroupLock(game)"), "언덕 1:1 칸 자물쇠가 빠졌다")
         let screen = try source("Sources/CheckMobileKit/Games/GamesHillDuelScreen.swift")
         #expect(screen.components(separatedBy: "blockReason:duel.inviteBlockReason(row.matchId)").count == 3, "받은 신청 카드 두 곳")
         #expect(screen.contains("GamesHillDuelUserLine(user:user"), "로비 줄이 공용 한 줄을 안 쓴다")

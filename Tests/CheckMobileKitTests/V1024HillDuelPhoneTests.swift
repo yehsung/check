@@ -1115,9 +1115,10 @@ struct V1024HillDuelPhoneWiringTests {
         #expect(screen.contains("TimelineView(.animation(paused:finished))"))
         #expect(screen.contains("ifmodel.shot.screen==.finished{rematchInvites}"))
         #expect(screen.contains("GamesHillDuelMatchColumn("), "판 화면이 렌더 시험과 다른 배치를 쓴다")
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift").filter { !$0.isWhitespace }
-        #expect(tab.contains("ifstore.showsHillDuelCard{hillDuelCard") && !tab.contains("ifstore.hillDuel.doorOpen{hillDuelCard"),
-                "게임 탭 카드가 문만 본다 — 판 중에 문이 닫히면 판으로 돌아갈 입구가 없다")
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3) — 칸도 같은 문(`showsHillDuelCard`)을 본다.
+        let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift").filter { !$0.isWhitespace }
+        #expect(hub.contains("case\"hill.duel\":guardshowsHillDuelCardelse{returnnil}") && !hub.contains("hillDuel.doorOpen"),
+                "게임 고르기 칸이 문만 본다 — 판 중에 문이 닫히면 판으로 돌아갈 입구가 없다")
     }
 }
 

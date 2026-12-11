@@ -70,7 +70,10 @@ struct GamesYutTugPhoneTests {
         #expect(games.contains("ifcontext.tug.defersMegaphoneBanner{returntrue}"), "줄다리기 판 중 화면 꺼짐 방지 · 배너 미루기가 없다")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
         #expect(tab.contains("case.yut:GamesYutScreen(store:store)") && tab.contains("case.tug:GamesTugScreen(store:store)"))
-        #expect(tab.contains("yutCard.padding(.top,12)tugCard.padding(.top,12)"))
+        // 〔새 디자인 1단계〕 카드가 게임 고르기 칸으로 바뀌었다 — 두 칸이 자기 입구 판정 · 받은 초대 수를 읽는다(GAMES-HUB §7-3).
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(hub.contains("case\"yut\":returnduelTile(e,.yut,.yut,block:yutEntryBlock,mine:hasLiveYutMatch,incoming:yut.visibleInvites.count)")
+                && hub.contains("case\"tug\":returnduelTile(e,.tug,.tug,block:tugEntryBlock,mine:hasLiveTugMatch,incoming:tug.visibleInvites.count)"))
     }
 
     @Test("한 사람 한 판: 윷 방에 앉으면 다른 아홉 입구가 윷놀이로 막히고, 줄다리기 판이 서면 윷놀이 입구가 줄다리기로 막힌다 · 연습판은 막지 않는다")

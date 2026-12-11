@@ -272,15 +272,23 @@ struct GamesChessTextTests {
         // ★ 1.0.16 · 1.0.17 에 카드가 둘 더 섰다(아잉 큐브 · 아잉 뒤집기). 두 카드의 판정도 각자 화면 파일에 있다(`GamesRummyCard` · `GamesReversiCard`).
         let rummyCard = try Self.code("Sources/CheckMobileKit/Games/GamesRummyScreen.swift")
         let reversiCard = try Self.code("Sources/CheckMobileKit/Games/GamesReversiScreen.swift")
-        let blockChips = (tab + tetrisCard + rummyCard + reversiCard).components(separatedBy: "ChessPhoneText.entryBlock(playing:").count - 1
-        #expect(blockChips == 5, "게임 탭 카드 다섯의 막힌 칩이 다섯 자리가 아니다: \(blockChips)")
+        // 〔새 디자인 1단계〕 게임 탭 카드가 게임 고르기 칸으로 바뀌었다(GAMES-HUB §4 '다른 판으로 막힘' — 글자 그대로, 자리만 토스트로).
+        //   오목 · 체스 카드의 칩 두 자리는 없어지고, 막힌 칸 토스트가 **모든 1:1 · 여럿이 칸에서 한 자리**(`duelTile`)로 두 줄을 낸다.
+        //   테트리스 · 큐브 · 뒤집기 카드 판정(`…Card`)은 각자 화면 파일에 그대로 남아 있다.
+        let hub = try Self.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(!tab.contains("ChessPhoneText.entryBlock(playing:"), "게임 탭에 옛 카드 칩이 남았다")
+        let blockChips = (tetrisCard + rummyCard + reversiCard).components(separatedBy: "ChessPhoneText.entryBlock(playing:").count - 1
+        #expect(blockChips == 3, "카드 판정 셋의 막힌 칩이 세 자리가 아니다: \(blockChips)")
+        #expect(hub.contains("busyNotice: ChessPhoneText.entryBlockNotice(playing: block?.text, blocked: game.text)"),
+                "★ 막힌 칸이 **왜 · 언제 풀리는지** 두 줄을 안 낸다 — 자기 입구 판정(`block`)과 자기 게임(`game`)으로 물어야 한다")
         #expect(tetrisCard.contains("ChessPhoneText.entryBlockHint(playing: store.tetrisEntryBlock?.text, blocked: .tetris)"),
                 "★ 테트리스 카드가 **언제 풀리는지**를 안 말한다 — 칩 한 자리만 그리면 사용자가 기다릴 끝을 모른다")
         #expect(reversiCard.contains("ChessPhoneText.entryBlock(playing: store.reversiEntryBlock?.text)")
                 && reversiCard.contains("ChessPhoneText.entryBlockHint(playing: store.reversiEntryBlock?.text, blocked: .reversi)"),
                 "★ 아잉 뒤집기 카드가 자기 입구 판정(`reversiEntryBlock`)으로 왜·언제를 말하지 않는다")
-        #expect(tab.components(separatedBy: "ChessPhoneText.entryBlockHint(playing:").count - 1 >= 3,
-                "게임 탭 카드 셋이 모두 힌트를 그리지 않는다")
+        let views = try Self.code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
+        #expect(views.contains(".accessibilityHint(refusal ?? GamesHubText.tileHint)") && views.contains("if let refusal { onRefused(refusal) } else { onOpen() }"),
+                "막힌 칸이 힌트 · 토스트로 까닭을 말하지 않는다")
     }
 
     // MARK: - 4. ★ 로봇 판은 로그인을 안 본다

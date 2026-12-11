@@ -415,14 +415,12 @@ private struct GamesChessInviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
                              status: invite.peer.isWorking ? .working : nil,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
+                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
                              characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(ChessPhoneText.incomingTitle(name: invite.peer.displayName),
                                center: CenterLabel.serverValue(forDisplay: invite.peer.center))
@@ -435,25 +433,16 @@ private struct GamesChessInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
         }
     }
 
     private var acceptButton: some View {
-        AingButton(ChessPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(ChessPhoneText.accept, kind: .filled, size: .sm) {
             // ★ 로봇 판을 두는 중이면 **여기서 요청을 내지 않는다** — 확인을 거친다(`GamesChessScreen.robotConfirm`).
             guard !store.hasLiveChessRobotGame else { onNeedsRobotConfirm(invite); return }
             Task { await chess.respond(inviteID: invite.id, accept: true) }
@@ -462,7 +451,7 @@ private struct GamesChessInviteCard: View {
     }
 
     private var declineButton: some View {
-        AingButton(ChessPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(ChessPhoneText.decline, kind: .gray, size: .sm) {
             Task { await chess.respond(inviteID: invite.id, accept: false) }
         }
         .disabled(chess.isBusy)

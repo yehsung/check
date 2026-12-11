@@ -202,45 +202,11 @@ struct GamesGomokuLobby: View {
         }
     }
 
-    // MARK: 머리 두 칸
+    // MARK: 게임 그림 띠(옛 '전적 · 내 루비' 두 칸 — 같은 두 값을 그림 위 딱지로)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(GomokuPhoneText.recordTitle) {
-                    Text(gomoku.record.map { GomokuPhoneText.record($0) } ?? "–")
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel("내 오목 전적 \(GomokuPhoneText.record(gomoku.record))")
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(GomokuPhoneText.myRubyTitle) {
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text("–").font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "gomoku", record: gomoku.record.map { GomokuPhoneText.record($0) },
+                       recordAccessibility: "내 오목 전적 \(GomokuPhoneText.record(gomoku.record))", ruby: store.rubyBalance)
     }
 
     // MARK: 받은 신청
@@ -442,10 +408,10 @@ struct GamesGomokuInviteCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 큰 글자(접근성 크기): 얼굴 위 · 글 아래 — 옆에 두면 판돈 줄이 "5 · 이기면 / +5"로 꺾였다(AX3 스크린샷 실측).
-            let header = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id, status: invite.peer.presence,
-                             url: invite.peer.avatarLink, userID: invite.peer.id, size: 44, characterHint: invite.peer.characterID)
+                             url: invite.peer.avatarLink, userID: invite.peer.id, size: 40, characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(GomokuPhoneText.incomingTitle(name: invite.peer.displayName),
                                center: CenterLabel.serverValue(forDisplay: invite.peer.center))
@@ -459,21 +425,11 @@ struct GamesGomokuInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            // 큰 글자(접근성 크기): 위아래로 — 반 폭 둘에 두면 버튼 글자가 낱글자로 꺾일 수 있다.
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
             if !isLast {
                 Rectangle()
                     .fill(MobileTheme.separator)
@@ -484,14 +440,14 @@ struct GamesGomokuInviteCard: View {
     }
 
     private var acceptButton: some View {
-        AingButton(GomokuPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(GomokuPhoneText.accept, kind: .filled, size: .sm) {
             Task { await gomoku.respond(inviteID: invite.id, accept: true) }
         }
         .disabled(gomoku.isBusy)
     }
 
     private var declineButton: some View {
-        AingButton(GomokuPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(GomokuPhoneText.decline, kind: .gray, size: .sm) {
             Task { await gomoku.respond(inviteID: invite.id, accept: false) }
         }
         .disabled(gomoku.isBusy)

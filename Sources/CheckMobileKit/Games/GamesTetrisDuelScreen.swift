@@ -586,14 +586,12 @@ private struct GamesTetrisInviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
                              status: invite.peer.isWorking ? .working : nil,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
+                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
                              characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(TetrisPhoneText.incomingTitle(name: invite.peer.displayName))
                     HStack(spacing: 0) {
@@ -605,32 +603,23 @@ private struct GamesTetrisInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
         }
     }
 
     private var acceptButton: some View {
-        AingButton(TetrisPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(TetrisPhoneText.accept, kind: .filled, size: .sm) {
             Task { await tetris.respond(inviteID: invite.id, accept: true) }
         }
         .disabled(!canRespond)
     }
 
     private var declineButton: some View {
-        AingButton(TetrisPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(TetrisPhoneText.decline, kind: .gray, size: .sm) {
             Task { await tetris.respond(inviteID: invite.id, accept: false) }
         }
         .disabled(tetris.isBusy)

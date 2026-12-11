@@ -146,36 +146,33 @@ struct GamesCrossyDuelInviteCard: View {
         let duel = store.crossyDuel
         let canAccept = store.crossyDuelEntryBlock == nil && !duel.isBusy
             && (store.rubyBalance.map { $0 >= invite.stake } ?? true)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
-                             characterHint: invite.peer.characterID)
-                VStack(alignment: .leading, spacing: 1) {
-                    PersonName(CrossyDuelPhoneText.incomingFrom(invite.peer.displayName))
-                    HStack(spacing: 0) {
-                        GamesStakeLine(stake: invite.stake, prefix: CrossyDuelPhoneText.stakeTitle,
-                                       suffix: " · 이기면 +\(DuelFee.winnerNet(stake: invite.stake))")
-                        GamesCrossyDuelRemaining(store: duel, expiresAt: invite.expiresAt)
-                    }
-                    .font(MobileTheme.rowSubtitle)
-                    .foregroundStyle(MobileTheme.label2)
+        GamesLobbyInviteRow {
+            PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
+                         url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
+                         characterHint: invite.peer.characterID)
+        } texts: {
+            VStack(alignment: .leading, spacing: 1) {
+                PersonName(CrossyDuelPhoneText.incomingFrom(invite.peer.displayName))
+                HStack(spacing: 0) {
+                    GamesStakeLine(stake: invite.stake, prefix: CrossyDuelPhoneText.stakeTitle,
+                                   suffix: " · 이기면 +\(DuelFee.winnerNet(stake: invite.stake))")
+                    GamesCrossyDuelRemaining(store: duel, expiresAt: invite.expiresAt)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+                .font(MobileTheme.rowSubtitle)
+                .foregroundStyle(MobileTheme.label2)
             }
-            HStack(spacing: 10) {
-                AingButton(CrossyDuelPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
-                    Task { await duel.respond(inviteID: invite.id, accept: false) }
-                }
-                .disabled(duel.isBusy)
-                AingButton(CrossyDuelPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
-                    Task { await duel.respond(inviteID: invite.id, accept: true) }
-                }
-                .disabled(!canAccept)
+            .accessibilityElement(children: .combine)
+        } decline: {
+            AingButton(CrossyDuelPhoneText.decline, kind: .gray, size: .sm) {
+                Task { await duel.respond(inviteID: invite.id, accept: false) }
             }
+            .disabled(duel.isBusy)
+        } accept: {
+            AingButton(CrossyDuelPhoneText.accept, kind: .filled, size: .sm) {
+                Task { await duel.respond(inviteID: invite.id, accept: true) }
+            }
+            .disabled(!canAccept)
         }
-        .padding(MobileTheme.cardPadding)
     }
 }
 

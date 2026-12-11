@@ -367,7 +367,7 @@ struct V0400DuelGroupClientFixTests {
             ReversiText.challengeWithStake(0), AlkkagiText.challengeWithStake(0), CrossyDuelText.challengeWithStake(0),
             GomokuStakeChip.text(stake: 0, showsReward: true), GomokuStakeChip.text(stake: 0, showsReward: false),
             ChessStakeChip.text(stake: 0, showsReward: true), ChessStakeChip.text(stake: 0, showsReward: false),
-            AlkkagiText.outgoingLine(name: "민수", stake: 0),
+            AlkkagiText.outgoingRowLine(stake: 0, secondsLeft: 31),
             RummyLobbyText.pot(stake: 0, players: 3), RummyLobbyText.stakeCaption(0), RummyText.stake(0),
             RummyMatchText.pot(stake: 0, seats: 3), MahjongText.stake(0), MahjongText.split(stake: 0)
         ]

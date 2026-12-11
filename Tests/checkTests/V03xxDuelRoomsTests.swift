@@ -141,16 +141,18 @@ struct V03xxDuelRoomsStoreTests {
                      "duelRooms.onRoomStarted = ", "duelRooms.onJoined = "] {
             #expect(store.contains(line), "배선 줄이 없다: \(line)")
         }
-        for (file, game) in [("GomokuPanel", ".gomoku"), ("ReversiPanel", ".reversi"),
-                             ("AlkkagiOnlinePanel", ".alkkagi")] {
+        for (file, game) in [("GomokuPanel", ".gomoku"), ("ReversiPanel", ".reversi")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
             #expect(src.contains("DuelRoomsLobbyColumn(game: \(game))"), "\(file) 로비에 방 탭이 없다")
         }
         // 0.4.7 대기창 한 모양 — 탭 대신 오른쪽 칸 맨 위 '기다리는 방' 칸(`DuelRoomsSection`)과 방 만들기 시트.
-        for (file, game) in [("ChessPanel", ".chess")] {
-            let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
-            #expect(src.contains("DuelRoomsSection(game: \(game)"), "\(file) 대기창에 기다리는 방 칸이 없다")
-            #expect(src.contains("DuelCreateRoomSheet(store: rooms, game: \(game)"), "\(file) 대기창에 방 만들기 시트가 없다")
+        // 알까기는 칸이 대기창 파일(AlkkagiPanelLobby)에, 시트는 창 루트(AlkkagiOnlinePanel)에 선다.
+        for (sectionFile, sheetFile, game) in [("ChessPanel", "ChessPanel", ".chess"),
+                                               ("AlkkagiPanelLobby", "AlkkagiOnlinePanel", ".alkkagi")] {
+            let section = try String(contentsOf: root.appendingPathComponent("Sources/check/\(sectionFile).swift"), encoding: .utf8)
+            let sheet = try String(contentsOf: root.appendingPathComponent("Sources/check/\(sheetFile).swift"), encoding: .utf8)
+            #expect(section.contains("DuelRoomsSection(game: \(game)"), "\(sectionFile) 대기창에 기다리는 방 칸이 없다")
+            #expect(sheet.contains("DuelCreateRoomSheet(store: rooms, game: \(game)"), "\(sheetFile) 대기창에 방 만들기 시트가 없다")
         }
         for (file, game) in [("TetrisDuelPanel", ".tetris"), ("CrossyDuelPanelLobby", ".crossyDuel")] {
             let src = try String(contentsOf: root.appendingPathComponent("Sources/check/\(file).swift"), encoding: .utf8)
@@ -206,9 +208,9 @@ private func drDiff(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep, rect: CGRect) 
 @MainActor
 @Suite("1:1 대기방 — 여섯 로비 렌더", .serialized)
 struct V03xxDuelRoomsRenderTests {
-    /// 방이 서는 자리(pt). 옛 로비는 왼쪽 열 맨 위 탭, 0.4.7 대기창(체스)은 오른쪽 칸 맨 위 '기다리는 방' 칸이다.
+    /// 방이 서는 자리(pt). 옛 로비는 왼쪽 열 맨 위 탭, 0.4.7 대기창(체스 · 알까기)은 오른쪽 칸 맨 위 '기다리는 방' 칸이다.
     private func roomsRect(_ name: String) -> CGRect {
-        name == "2-chess" ? CGRect(x: 419, y: 52, width: 383, height: 300) : CGRect(x: 20, y: 72, width: 380, height: 300)
+        ["2-chess", "6-alkkagi"].contains(name) ? CGRect(x: 419, y: 52, width: 383, height: 300) : CGRect(x: 20, y: 72, width: 380, height: 300)
     }
 
     private func lobbies() -> [(String, AnyView)] {

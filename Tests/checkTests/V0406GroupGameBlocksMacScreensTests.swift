@@ -122,7 +122,9 @@ struct V0406GroupGameBlocksMacScreensTests {
                                          ".opacity(user.gameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
             ("TetrisDuelPanel.swift", ["user.canBeChallenged && !store.isBusy", "user.gameBlocked ? GameBlockText.lobbyUserBlocked : TetrisDuelText.challenge"]),
             ("CrossyDuelPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.gameBlocked { return GameBlockText.lobbyUserBlocked }"]),
-            ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", ".opacity(user.isGameBlocked ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 0.4.7 대기창(인계 §6): 알까기도 체스와 같은 자리 — 상태 글 자리 흐린 '이 게임 못 함' · 줄 흐림(`dimmed`) · 풀이 줄.
+            ("AlkkagiPanelLobby.swift", ["user.canBeChallenged && !store.isBusy", "if user.isGameBlocked { return .muted(text) }",
+                                         "dimmed: user.isGameBlocked", "DuelLobbyText.blockedLegend"]),
             ("RummyPanelLobby.swift", ["$0.gameBlocked != true", "users.filter { $0.capable != false && $0.gameBlocked == true }",
                                        "&& user.gameBlocked != true", "GameBlockText.lobbyUserBlocked"]),
             ("MahjongPanelLobby.swift", ["private var blocked: Bool { user.gameBlocked == true }", "|| blocked }",

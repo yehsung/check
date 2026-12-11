@@ -480,7 +480,15 @@ private func avFetches(_ host: String) -> Int {
         // 옆 카드는 얼굴 규칙(12-06)대로 캐릭터라 이 셈에 없다. 아래 `bumpSoccerDuel` 필터가 자리마다 그 사람 id · 착용값을 되묻는다.
         // 맥 0.4.6 그룹 대화방 반응 '누른 사람' 카드(CheckChatReactionViews.swift)가 한 자리를 더했다(줄마다 누른 사람 얼굴). 68 + 1 — 아래
         // `reactionPeople` 필터가 그 사람 id · 사진 · 착용값을 되묻는다.
-        #expect(avatars.count == 69, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        // 맥 0.4.7 대기창 한 모양(#d_OXH1glyynva3): 체스(다섯 자리) · 알까기(다섯 자리) 대기창 얼굴이 공용 `DuelLobbyFace`
+        // (DuelLobbyKit.swift — CheckAvatarView 한 자리)로 옮겼다. 69 − 5 − 5 + 1 = 60. 아래 `duelLobbyKit` 필터가 공용 얼굴이 받은 id ·
+        // 사진 · 착용값을 그대로 넘기는지 되묻고, 게임마다 얼굴이 그 사람 id · 착용값을 넘기는지는 그 게임 시험이 되묻는다
+        // (알까기 `V03xxAlkkagiPanelRenderTests.copyAndSourceContracts`). 다음 게임 대기창이 옮겨 오면 이 숫자를 같이 내린다.
+        #expect(avatars.count == 60, "CheckAvatarView( 호출 \(avatars.count)곳: \(avatars.map(\.file))")
+        let duelLobbyKit = avatars.filter { $0.file == "DuelLobbyKit.swift" }
+        #expect(duelLobbyKit.count == 1, "\(duelLobbyKit.map(\.text))")
+        #expect(duelLobbyKit.allSatisfy { $0.text.contains("userID: userID") && $0.text.contains("avatarURL: avatarURL")
+            && $0.text.contains("characterHint: characterHint") }, "\(duelLobbyKit.map(\.text))")
         let reactionPeople = avatars.filter { $0.file == "CheckChatReactionViews.swift" }
         #expect(reactionPeople.count == 1, "\(reactionPeople.map(\.text))")
         #expect(reactionPeople.first.map { $0.text.contains("userID: person.userId") && $0.text.contains("avatarURL: person.avatarUrl")

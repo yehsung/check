@@ -5,7 +5,7 @@ import Testing
 @testable import check
 @testable import CheckCore
 
-// 1:1 알까기 **화면** 렌더(SPEC v1.1 §5 · §7.2 U 줄) — 로비 3열 · '곧 열려요' · 판돈 덮개 · 규칙 덮개 · 판 중(판돈 칩 · 관전자 수 칩 ·
+// 1:1 알까기 **화면** 렌더(SPEC v1.1 §5 · §7.2 U 줄) — 대기창 두 칸(0.4.7) · '곧 열려요' · 판돈 시트 · 규칙 시트 · 판 중(판돈 칩 · 관전자 수 칩 ·
 // 놓친 차례 경고 · 기권 확인 · 돌 수 카드) · 결과 승/패/무/무효 · 관전(배치 중 · 진행) · 받은 신청 배너 · 판 그림이 0.3.80 과 같음.
 //
 // 전부 ImageRenderer(scale 2)로 `CheckRenderSettle` 이 굳힌 뒤 재고, `CHECK_SNAPSHOT_DIR/alkkagi-v2-render/` 에 PNG 를 남긴다
@@ -157,6 +157,15 @@ private func arWatch(placing: Bool) -> AlkkagiWatchState {
 @MainActor
 private let arCharacters = AppUserCharacterDirectory(knownIDs: AppUserAvatarArt.knownIDs)
 
+/// 대기창 렌더는 방 칸 없이(문 모름 — `DuelRoomsHub.store` 를 비운 채) 잰다. 방 칸은 `V03xxDuelRoomsRenderTests` · V0407 렌더가 잰다.
+@MainActor
+private func arWithoutRooms<T>(_ body: () throws -> T) rethrows -> T {
+    let saved = DuelRoomsHub.store
+    DuelRoomsHub.store = nil
+    defer { DuelRoomsHub.store = saved }
+    return try body()
+}
+
 @MainActor
 private func arPanel(_ store: AlkkagiOnlineStore, model: AlkkagiLocalModel? = nil, stakeTarget: AlkkagiLobbyUser? = nil,
                      rules: Bool = false, confirmResign: Bool = false, characters: Bool = true) -> some View {
@@ -192,20 +201,29 @@ private var arHeaderRect: CGRect {
     CGRect(x: BoardGameLayout.contentPadding, y: BoardGameLayout.contentPadding,
            width: BoardGameLayout.innerSize.width, height: BoardGameLayout.headerHeight)
 }
-private var arLobbyUsersRect: CGRect {
-    CGRect(origin: arBodyOrigin, size: CGSize(width: ReversiWindowLayout.lobbyUsersWidth, height: ReversiWindowLayout.bodyHeight))
+// 대기창(0.4.7 — 820×600 · 머리 52 · 두 칸, `DuelLobbyLayout` 에서만 뽑는다).
+private var arLobbyLeftRect: CGRect {
+    CGRect(x: DuelLobbyLayout.sidePadding, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
-private var arLobbyRankRect: CGRect {
-    CGRect(x: arBodyOrigin.x + ReversiWindowLayout.lobbyUsersWidth + ReversiWindowLayout.columnSpacing, y: arBodyOrigin.y,
-           width: ReversiWindowLayout.lobbyRankWidth, height: ReversiWindowLayout.bodyHeight)
+private var arLobbyRightRect: CGRect {
+    CGRect(x: arLobbyLeftRect.maxX + DuelLobbyLayout.columnSpacing, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.columnWidth, height: DuelLobbyLayout.columnHeight)
 }
-private var arLobbySideRect: CGRect {
-    CGRect(x: arLobbyRankRect.maxX + ReversiWindowLayout.columnSpacing, y: arBodyOrigin.y,
-           width: ReversiWindowLayout.lobbySideWidth, height: ReversiWindowLayout.bodyHeight)
+/// 그림 띠(왼쪽 칸 맨 위 132 — 내 전적 · 내 루비 딱지).
+private var arBandRect: CGRect {
+    CGRect(x: arLobbyLeftRect.minX, y: arLobbyLeftRect.minY + DuelLobbyLayout.columnTop,
+           width: arLobbyLeftRect.width, height: DuelLobbyLayout.bandHeight)
 }
-private var arCenterRect: CGRect {
-    CGRect(x: BoardGameLayout.contentSize.width / 2 - 150, y: BoardGameLayout.contentSize.height / 2 - 90,
-           width: 300, height: 180)
+/// 받은 신청 카드(띠 아래 칸 머리 46 뒤 · 줄 셋).
+private var arIncomingRect: CGRect {
+    let top = arBandRect.maxY + DuelLobbyLayout.sectionTop + 20 + DuelLobbyLayout.sectionBottom
+    return CGRect(x: arLobbyLeftRect.minX, y: top, width: arLobbyLeftRect.width, height: DuelLobbyLayout.rowHeight * 3 + 2)
+}
+/// 머리 아래로 내려오는 시트 자리(가운데 420).
+private var arSheetRect: CGRect {
+    CGRect(x: (DuelLobbyLayout.contentSize.width - DuelLobbyLayout.sheetWidth) / 2, y: DuelLobbyLayout.headerHeight,
+           width: DuelLobbyLayout.sheetWidth, height: 240)
 }
 
 // MARK: - 픽셀 도구
@@ -365,38 +383,47 @@ private func arForbidden(_ literal: String) -> [String] {
 @Suite("1:1 알까기 — 맥 화면 렌더(SPEC §5)", .serialized)
 struct V03xxAlkkagiPanelRenderTests {
 
-    @Test("로비 3열 — 사람 여섯(다섯 상태) · 순위 · 내 전적 · 지금 대결 중 · 받은 신청 1+외 2 · 보낸 신청(기준선: 빈 가게)")
-    func lobbyDrawsAllThreeColumns() throws {
-        // 없으면: 로비 세 열이 크롬(카드 테두리·제목)만 그리고 내용(사람·순위·대결 중·신청)이 비어도 초록이다(0.3.80 로비가 ImageRenderer 에서
+    @Test("대기창 두 칸(0.4.7) — 사람 여섯(다섯 상태) · 순위 · 그림 띠 내 전적 · 지금 대결 중 · 받은 신청 셋 · 보낸 신청(기준선: 빈 가게)")
+    func lobbyDrawsBothColumns() throws {
+        // 없으면: 두 칸이 크롬(카드 테두리·칸 머리)만 그리고 내용(사람·순위·대결 중·신청)이 비어도 초록이다(0.3.80 로비가 ImageRenderer 에서
         // 사람 목록을 빈 칸으로 그린 것과 같은 결함).
-        let full = try arBitmap(arPanel(arStore()))
-        let bare = try arBitmap(arPanel(arStore(populated: false)))
-        arSave(full, "1-lobby")
-        arSave(bare, "1-lobby-empty")
-        let size = BoardGameLayout.contentSize
-        #expect(full.pixelsWide == Int(size.width) * 2 && full.pixelsHigh == Int(size.height) * 2,
-                "로비가 \(full.pixelsWide)×\(full.pixelsHigh)px — 고정 창(1240×700)을 넘치거나 모자란다")
-        for (label, rect, minimum) in [("상대 목록", arLobbyUsersRect, 6_000), ("순위", arLobbyRankRect, 4_000),
-                                       ("오른쪽(전적·대결·신청)", arLobbySideRect, 3_000)] {
-            let withContent = arInk(full, rect: rect), without = arInk(bare, rect: rect)
-            print("[로비] \(label): 잉크 \(withContent)px (빈 가게 \(without)px)")
-            #expect(withContent > without + minimum, "\(label) 열이 내용을 안 그린다(\(withContent) vs \(without))")
+        try arWithoutRooms {
+            let full = try arBitmap(arPanel(arStore()))
+            let bare = try arBitmap(arPanel(arStore(populated: false)))
+            arSave(full, "1-lobby")
+            arSave(bare, "1-lobby-empty")
+            let size = DuelLobbyLayout.contentSize
+            #expect(full.pixelsWide == Int(size.width) * 2 && full.pixelsHigh == Int(size.height) * 2,
+                    "대기창이 \(full.pixelsWide)×\(full.pixelsHigh)px — 820×600 을 넘치거나 모자란다")
+            for (label, rect, minimum) in [("왼쪽(띠·받은·보낸·연습)", arLobbyLeftRect, 6_000),
+                                           ("오른쪽(상대·대결 중·순위)", arLobbyRightRect, 8_000)] {
+                let withContent = arInk(full, rect: rect), without = arInk(bare, rect: rect)
+                print("[대기창] \(label): 잉크 \(withContent)px (빈 가게 \(without)px)")
+                #expect(withContent > without + minimum, "\(label) 칸이 내용을 안 그린다(\(withContent) vs \(without))")
+            }
+            // 그림 띠: 같은 그림 · 같은 루비, '내 전적' 딱지 글자만 갈린다(옛 머리 전적 캡슐의 자리).
+            #expect(arMaxDifference(full, bare, rect: arBandRect) > 60, "띠 '내 전적' 딱지가 전적을 안 따른다")
+            // 아바타가 이니셜로 안 떨어진다 — 캐릭터 표가 있으면 첫 상대 줄 얼굴이 캐릭터(기준선: 표가 없으면 이니셜 원).
+            let initials = try arBitmap(arPanel(arStore(), characters: false))
+            let face = CGRect(x: arLobbyRightRect.minX + 12, y: arLobbyRightRect.minY + DuelLobbyLayout.columnTop + 28 + 6,
+                              width: 50, height: 52)
+            #expect(arMaxDifference(full, initials, rect: face) > 60, "줄 아바타가 캐릭터를 안 그린다(이니셜과 같다)")
         }
-        // 머리글: 전적 캡슐 · 루비 칩 · [연습하기] · [규칙] — 같은 머리(두 그림 모두 그린다), 전적 글자만 갈린다.
-        #expect(arMaxDifference(full, bare, rect: arHeaderRect) > 60, "머리 전적 캡슐이 전적을 안 따른다")
         // 순서 · 상태 글자(순수 — 화면과 같은 출처).
         let store = arStore()
         #expect(store.visibleUsers.map(\.displayName).prefix(2) == ["민수", "서연"], "도전할 수 있는 사람이 먼저 서지 않는다")
-        #expect(arUsers.map(AlkkagiOpponentRow.statusLine) == ["근무 중", "대결 중", "—", "대결 중", "집중 모드", "앱 업데이트 필요"])
+        #expect(arUsers.map(AlkkagiOpponentRow.statusLine) == ["근무 중", "대결 중", "—", "대결 중", "집중 모드", "앱 업데이트가 필요해요"],
+                "인계 §9 — 옛 '앱 업데이트 필요'")
+        #expect(arUsers.map(AlkkagiOpponentRow.rowLine) == [.working("근무 중"), .plain("대결 중"), .plain("—"), .plain("대결 중"),
+                                                            .plain("집중 모드"), .plain("앱 업데이트가 필요해요")])
         #expect(arUsers.map { AlkkagiOpponentList.canChallenge($0, store: store) } == [true, false, true, false, false, false])
         #expect(AlkkagiRecordSource.headerLine(store) == "7승 3패 1무 · 4위 · 승점 +4")
+        #expect(AlkkagiRecordSource.bandLine(store) == "7승 3패 1무 · 4위", "띠 딱지는 시안 꼴(승점은 순위 칸이 말한다)")
         store.record = AlkkagiRecord(wins: 8, losses: 3, draws: 1)   // 기준선: 두 출처가 어긋나면 순위를 섞지 않는다
         #expect(AlkkagiRecordSource.headerLine(store) == "8승 3패 1무")
-        #expect(store.visibleIncomingInvites.count == 3 && AlkkagiText.incomingMore(2) == "외 2건")
-        // 아바타가 이니셜로 안 떨어진다 — 캐릭터 표가 있으면 첫 줄 얼굴이 캐릭터(기준선: 표가 없으면 이니셜 원).
-        let initials = try arBitmap(arPanel(arStore(), characters: false))
-        let face = CGRect(x: arLobbyUsersRect.minX + 16, y: arLobbyUsersRect.minY + 56, width: 60, height: 50)
-        #expect(arMaxDifference(full, initials, rect: face) > 60, "줄 아바타가 캐릭터를 안 그린다(이니셜과 같다)")
+        #expect(AlkkagiRecordSource.bandLine(store) == "8승 3패 1무")
+        // 받은 신청은 여러 건이면 한 카드에 줄로 · 머리 오른쪽 'N건'(옛 '외 N건' — 인계 §4 ②).
+        #expect(store.visibleIncomingInvites.count == 3 && DuelLobbyText.count(items: 3) == "3건")
     }
 
     @Test("로비 '곧 열려요'(문 닫힘 · 서버 옛판) — 사람 줄 대신 한 줄(기준선: 같은 사람 · 문 열림이면 줄을 그린다)")
@@ -417,43 +444,39 @@ struct V03xxAlkkagiPanelRenderTests {
         let loading = AlkkagiOnlineStore(clock: { arWall0 })
         #expect(AlkkagiOpponentList.emptyState(loading) == .loading)
         #expect(AlkkagiOpponentList.emptyState(arStore(populated: false)) == AlkkagiOpponentList.EmptyState.none)
-        #expect(AlkkagiRankColumn.emptyText(soon) == "순위는 곧 열려요")
-        let soonBitmap = try arBitmap(arPanel(soon))
-        let openBitmap = try arBitmap(arPanel(open))
+        #expect(AlkkagiRankSection.emptyText(soon) == "순위는 곧 열려요")
+        let (soonBitmap, openBitmap) = try arWithoutRooms { (try arBitmap(arPanel(soon)), try arBitmap(arPanel(open))) }
         arSave(soonBitmap, "1b-lobby-soon")
-        #expect(arInk(soonBitmap, rect: arLobbyUsersRect) + 4_000 < arInk(openBitmap, rect: arLobbyUsersRect),
+        print("[곧 열려요] 오른쪽 칸 잉크 \(arInk(soonBitmap, rect: arLobbyRightRect)) · 문 열림 \(arInk(openBitmap, rect: arLobbyRightRect))")
+        #expect(arInk(soonBitmap, rect: arLobbyRightRect) + 4_000 < arInk(openBitmap, rect: arLobbyRightRect),
                 "곧 열려요인데 사람 줄이 그려졌다")
-        // 내 전적 카드는 문과 상관없이 같다(받은 신청 [수락] 은 문이 닫히면 흐려진다 — 일부러 다르다).
-        let recordRect = CGRect(x: arLobbySideRect.minX, y: arLobbySideRect.minY, width: arLobbySideRect.width,
-                                height: ReversiWindowLayout.lobbyRecordHeight)
-        #expect(arMaxDifference(soonBitmap, openBitmap, rect: recordRect) <= 8, "내 전적 카드가 문 상태에 흔들린다")
-        let inviteRect = CGRect(x: arLobbySideRect.minX, y: arLobbySideRect.maxY - ReversiWindowLayout.lobbyInvitesMaxHeight,
-                                width: arLobbySideRect.width, height: ReversiWindowLayout.lobbyInvitesMaxHeight)
-        #expect(arMaxDifference(soonBitmap, openBitmap, rect: inviteRect) > 30, "문이 닫혔는데 [수락] 이 그대로 눌릴 모양이다")
+        // 그림 띠(내 전적 딱지)는 문과 상관없이 같다(받은 신청 [수락] 은 문이 닫히면 꺼진다 — 일부러 다르다).
+        #expect(arMaxDifference(soonBitmap, openBitmap, rect: arBandRect) <= 8, "그림 띠 내 전적이 문 상태에 흔들린다")
+        #expect(arMaxDifference(soonBitmap, openBitmap, rect: arIncomingRect) > 30, "문이 닫혔는데 [수락] 이 그대로 눌릴 모양이다")
     }
 
-    @Test("판돈 덮개 — 5 고름(기억) · 잔액 7 이면 10 흐림 + 모자람 · 잔액 모르면 막지 않음 · 규칙 덮개 다섯 줄")
-    func stakeAndRulesPrompts() throws {
-        // 없으면: 판돈 창이 안 서거나(가운데가 로비 그대로), 모자란 판돈이 눌리거나, 고른 판돈을 잊어 매번 3으로 돌아간다(D16).
+    @Test("판돈 시트 — 5 고름(지난 값 미리 고름) · 잔액 7 이면 10 흐림 + 모자람 · 잔액 모르면 막지 않음 · 규칙 시트 다섯 줄")
+    func stakeAndRulesSheets() throws {
+        // 없으면: 판돈 시트가 안 서거나(머리 아래가 로비 그대로), 모자란 판돈이 눌리거나, 고른 판돈을 잊어 매번 3으로 돌아간다(D16).
         let store = arStore()
         store.rubyBalance = 7
         store.selectedStake = .five
-        let lobby = try arBitmap(arPanel(store))
-        let stake = try arBitmap(arPanel(store, stakeTarget: arUsers[0]))
+        let (lobby, stake) = try arWithoutRooms { (try arBitmap(arPanel(store)), try arBitmap(arPanel(store, stakeTarget: arUsers[0]))) }
         arSave(stake, "1c-lobby-stake")
-        #expect(arMaxDifference(stake, lobby, rect: arCenterRect) > 60, "판돈 창이 안 그려졌다")
-        #expect(AlkkagiStakePrompt.affordable(.five, balance: 7) && !AlkkagiStakePrompt.affordable(.ten, balance: 7))
-        #expect(AlkkagiStakePrompt.affordable(.ten, balance: nil), "잔액을 모르는데 막았다")
+        #expect(arMaxDifference(stake, lobby, rect: arSheetRect) > 60, "판돈 시트가 안 그려졌다")
+        #expect(AlkkagiStakeSheet.affordable(.five, balance: 7) && !AlkkagiStakeSheet.affordable(.ten, balance: 7))
+        #expect(AlkkagiStakeSheet.affordable(.ten, balance: nil), "잔액을 모르는데 막았다")
         #expect(AlkkagiText.challengeWithStake(5) == "5 걸고 도전하기")
         #expect(AlkkagiText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
-        // 기억 — 고른 값이 바뀌면 덮개 그림이 갈린다(기준선: 3 고름).
+        #expect(AlkkagiText.stakePromptTitle(name: "민수") == DuelLobbyText.challengeTitle("민수"))
+        // 기억 — 고른 값이 바뀌면 시트 그림이 갈린다(기준선: 3 고름).
         store.selectedStake = .three
-        let stakeThree = try arBitmap(arPanel(store, stakeTarget: arUsers[0]))
-        #expect(arMaxDifference(stake, stakeThree, rect: arCenterRect) > 60, "고른 판돈이 덮개에 안 선다")
+        let stakeThree = try arWithoutRooms { try arBitmap(arPanel(store, stakeTarget: arUsers[0])) }
+        #expect(arMaxDifference(stake, stakeThree, rect: arSheetRect) > 60, "고른 판돈이 시트에 안 선다")
 
-        let rules = try arBitmap(arPanel(store, rules: true))
+        let rules = try arWithoutRooms { try arBitmap(arPanel(store, rules: true)) }
         arSave(rules, "1d-lobby-rules")
-        #expect(arMaxDifference(rules, lobby, rect: arCenterRect) > 60, "규칙 창이 안 그려졌다")
+        #expect(arMaxDifference(rules, lobby, rect: arSheetRect) > 60, "규칙 시트가 안 그려졌다")
         #expect(AlkkagiText.rulesLines.count == 5)
         #expect(AlkkagiText.rulesLines[4].contains("세 번") && AlkkagiText.rulesLines[1].contains("수락할 때"))
     }
@@ -582,9 +605,13 @@ struct V03xxAlkkagiPanelRenderTests {
         #expect(AlkkagiSpectateView.headline(arWatch(placing: true)) == "두 사람이 돌을 숨겨 놓는 중이에요")
         #expect(AlkkagiSpectateView.headline(arWatch(placing: false)) == "백 차례")
         #expect(AlkkagiText.watchOutcome(.black) == "흑 승리" && AlkkagiText.watchEndReason(.resign, result: .white) == "흑이 기권했어요")
-        // 로비 자리에 선다 — 머리에 [연습하기] 가 없다(기준선: 로비 머리에는 있다).
-        let lobby = try arBitmap(arPanel(arStore()))
-        #expect(arMaxDifference(aiming, lobby, rect: arHeaderRect) > 60)
+        // 관전은 **판 단계**다(0.4.7) — 지금 크기 1240×700 · 판 머리글(전적 캡슐 · 루비 · [규칙])이 선다. 대기창은 820×600
+        // (기준선: 같은 가게 · 관전 없음).
+        let lobby = try arWithoutRooms { try arBitmap(arPanel(arStore())) }
+        #expect(aiming.pixelsWide == Int(BoardGameLayout.contentSize.width) * 2
+                && aiming.pixelsHigh == Int(BoardGameLayout.contentSize.height) * 2, "관전이 판 크기로 안 섰다")
+        #expect(lobby.pixelsWide == Int(DuelLobbyLayout.contentSize.width) * 2, "기준선: 대기창은 820×600")
+        #expect(arInk(aiming, rect: arHeaderRect) > 1_500, "관전 판 머리글이 비었다")
     }
 
     @Test("받은 신청 배너 — 아이콘 · 제목 · 판돈 RubyIcon + 'N · 1분 안에 응답하세요' · [수락][거절][보기] · 💎 글자 0")
@@ -625,14 +652,16 @@ struct V03xxAlkkagiPanelRenderTests {
         #expect(hits.isEmpty, "금지 낱말: \(hits)")
         let legacy = arLiterals(#"Text("참가비 없는 대전") ; Text("지금 초대할 수 있는 상대가 없어요") ; "판돈 💎 5""#)
         #expect(legacy.flatMap(arForbidden) == ["대전", "참가비", "초대", "💎"], "기준선: 검사기가 0.3.80 글자를 못 잡는다")
-        // 아바타 — 알까기 화면의 모든 CheckAvatarView 호출이 사람 id 와 캐릭터 힌트를 넘긴다.
+        // 아바타 — 알까기 대기창의 모든 얼굴(0.4.7 공용 `DuelLobbyFace` — 안에서 `CheckAvatarView`)이 사람 id 와 캐릭터 힌트를 넘긴다.
+        // 받은 신청 · 보낸 신청 · 상대 줄 · 지금 대결 중 둘 · 순위 행 = 여섯 + 연습 줄 아잉이 하나(사람이 아니라 id 는 nil).
         for file in ["Sources/check/AlkkagiPanelLobby.swift"] {
             let code = try arStripped(file)
-            let calls = code.components(separatedBy: "CheckAvatarView(").dropFirst()
-            #expect(calls.count == 5, "\(file): 아바타 \(calls.count)곳")
+            #expect(!code.contains("CheckAvatarView("), "\(file): 대기창이 공용 얼굴 대신 옛 아바타를 직접 그린다")
+            let calls = code.components(separatedBy: "DuelLobbyFace(").dropFirst()
+            #expect(calls.count == 7, "\(file): 얼굴 \(calls.count)곳")
             for call in calls {
                 let head = String(call.prefix(260))
-                #expect(head.contains("userID:") && head.contains("characterHint:"), "\(file): 힌트 없는 아바타 — \(head.prefix(80))")
+                #expect(head.contains("userID:") && head.contains("characterHint:"), "\(file): 힌트 없는 얼굴 — \(head.prefix(80))")
             }
         }
         // 대화 카드는 판 화면에서 빠졌다(정의만 남는다 — 되살리기용).

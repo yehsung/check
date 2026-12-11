@@ -766,13 +766,17 @@ struct V0325TooltipTests {
         let reversiLayer = try #require(reversi.range(of: ".checkTooltipLayer()"))
         let reversiOverlay = try #require(reversi.range(of: "ReversiRulesOverlay("))
         #expect(reversiOverlay.upperBound <= reversiLayer.lowerBound, "규칙 덮개가 툴팁 레이어 바깥에 붙었다")
-        // 1:1 알까기 창도 같은 자리다: 창 고정 프레임·배경·전경색 뒤. 판돈 · 규칙 덮개와 판 · 로비는 전부 그 안쪽 ZStack 이다.
+        // 1:1 알까기 창도 체스와 같은 자리다(0.4.7 — 대기창 · 판 두 단계): 창 단계 알림 바로 뒤. 대기창(판돈 · 규칙 시트 포함) ·
+        // 판(관전 규칙 덮개 포함) · 처음 한 번 따라 하기는 전부 그 안쪽 ZStack 이라 어느 칸 클립도 레이어를 자르지 않는다.
         let alkkagi = try #require(Self.between(sources["AlkkagiOnlinePanel.swift"] ?? "",
                                                 "struct AlkkagiOnlinePanel: View {", ".onChange(of: store.state?.id)"))
-        #expect(alkkagi.contains("height: BoardGameLayout.contentSize.height, alignment: .topLeading) .background(CheckTheme.background) .foregroundStyle(CheckTheme.primaryText) .checkTooltipLayer()"))
+        #expect(alkkagi.contains("isActive: !clipsOverflowInsteadOfScroll) .checkTooltipLayer()"))
         let alkkagiLayer = try #require(alkkagi.range(of: ".checkTooltipLayer()"))
-        let alkkagiStake = try #require(alkkagi.range(of: "AlkkagiStakePrompt("))
-        #expect(alkkagiStake.upperBound <= alkkagiLayer.lowerBound, "판돈 덮개가 툴팁 레이어 바깥에 붙었다")
+        #expect(alkkagi[..<alkkagiLayer.lowerBound].contains("Group { if showsLobby { lobby } else { board } }"),
+                "툴팁 레이어가 두 단계(대기창 · 판)를 함께 감싸지 않는다")
+        let alkkagiCoach = try #require(alkkagi.range(of: "AlkkagiFirstTimeCoachCard("))
+        #expect(alkkagiCoach.upperBound <= alkkagiLayer.lowerBound, "따라 하기 카드가 툴팁 레이어 바깥에 붙었다")
+        #expect(!alkkagi[..<alkkagiLayer.lowerBound].contains(".clipped()"), "창 루트 체인에 클립이 생겼다")
         // 오목 창: 창 고정 프레임·배경·전경색 뒤(판·목록 클리핑 바깥).
         let gomoku = try #require(Self.between(sources["GomokuPanel.swift"] ?? "",
                                                "struct GomokuPanel: View {", "private var content: some View {"))

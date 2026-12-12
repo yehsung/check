@@ -118,6 +118,8 @@ struct PresenceChip: View {
 
 struct CountChip: View {
     let count: Int
+    /// 끝 꺾쇠 '›'(셋째 판 4-4-6 ② — 홈 칩이 콕 목록으로 가는 문일 때). 기본값 false 면 지금과 같다.
+    var showsChevron: Bool = false
 
     var body: some View {
         HStack(spacing: 4) {
@@ -127,6 +129,11 @@ struct CountChip: View {
             Text("\(count)명 근무중")
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(CheckTheme.working)
+            if showsChevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 7, weight: .bold))
+                    .foregroundStyle(CheckTheme.working)
+            }
         }
         .padding(.horizontal, 9)
         .padding(.vertical, 4)

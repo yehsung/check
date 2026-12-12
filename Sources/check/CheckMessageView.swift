@@ -445,6 +445,8 @@ struct CheckMessageView: View {
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    // 사라지는 규칙은 이름 말풍선(셋째 판 4-4-6 ⑥ — 작성기 아래 늘 떠 있던 줄을 옮겼다).
+                    .checkTooltip(hasPeer ? store.messageExpiryNoticeNow : "")
                 if hasPeer, let status = store.selectedMessagePeerStatusMessage {
                     Text(status)
                         .font(.caption2)
@@ -1575,21 +1577,17 @@ struct MessageComposerView: View {
                 stickerButton
             }
             HStack(spacing: 8) {
-                // **사라지는 규칙을 모르면 사용자는 그것을 버그로 읽는다**(그 오해는 제보로 온다).
-                // 줄을 따로 세우지 않고 이 줄의 남는 폭에 9pt 로 얹는다 — 자리를 많이 먹지 않게.
-                // 2026-11-11: `message_page` 가 **한 번이라도 성공한 뒤에만** 30일 문장이다(`messageExpiryNoticeNow` — 모르면 예전 24시간 문장).
-                Text(store.messageExpiryNoticeNow)
-                    .font(.system(size: 9))
-                    .foregroundStyle(CheckTheme.secondaryText.opacity(0.7))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .minimumScaleFactor(0.8)
+                // 사라지는 규칙 한 줄은 셋째 판 4-4-6 ⑥ · decl-10 에서 이 자리를 떠나
+                // 머리의 상대 이름 말풍선으로 갔다(`peerIdentity` — 그룹 대화방은 방 이름 말풍선). 문장은 그대로 `messageExpiryNoticeNow`.
                 Spacer(minLength: 4)
                 // 글자 수는 **코드포인트**다(MessageBody.length) — 자소로 세면 이모지에서 서버와 눈금이 갈린다.
-                Text("\(length)/\(MessageBody.maxLength)")
-                    .font(.caption2.weight(.semibold).monospacedDigit())
-                    .foregroundStyle(isOverflowing ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .fixedSize()
+                // 180자를 넘을 때만 선다(셋째 판 4-4-6 ⑥ · 그룹 대화방과 같은 규칙 `ChatComposerCounter`). 상한은 그대로다.
+                if ChatComposerCounter.shows(length: length) {
+                    Text("\(length)/\(MessageBody.maxLength)")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(isOverflowing ? CheckTheme.danger : CheckTheme.secondaryText)
+                        .fixedSize()
+                }
                 Button(action: send) {
                     Text(store.isSendingMessage ? "보내는 중…" : "보내기")
                         .font(.caption2.weight(.bold))

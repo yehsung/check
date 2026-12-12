@@ -153,8 +153,8 @@ enum PersonProfileCopy {
     /// 받기 실패 줄 · 단추(두 폰과 같은 글 — 덧붙임 M-3).
     static let loadFailed = "프로필을 불러오지 못했어요"
     static let retry = "다시 시도"
-    /// 근무 시작 1분 안(두 폰과 같은 글 — 덧붙임 M-6). 타일의 '0분'은 그대로 둔다.
-    static let justStarted = "근무 중 · 방금 시작했어요"
+    /// 근무 줄(셋째 판 decl-08 — '● 근무 중'만. 'N분째' · '방금 시작했어요'는 콕 목록 · 그룹 카드의 그 사람 줄에 이미 있다).
+    static let working = "근무 중"
     static let pokeCooldown = "잠시 후 다시 찌를 수 있어요"
     static let report = "신고"
     static let reportAndBlock = "신고하고 차단"
@@ -163,11 +163,8 @@ enum PersonProfileCopy {
     static let cancel = "취소"
     static let more = BlockReportText.menuAccessibilityLabel
 
-    static func working(_ seconds: Int) -> String {
-        seconds < 60 ? justStarted : "근무 중 · \(PersonProfileRules.hoursMinutes(seconds))째"
-    }
-    static func rankValue(_ rank: Int) -> String { "\(rank)위" }
-    static func rankOf(_ count: Int) -> String { "\(count)명 중" }
+    /// 순위 타일 값 '1위 · 3명'(셋째 판 decl-08 — 둘째 줄 '3명 중'을 한 줄로).
+    static func rankValue(_ rank: Int, of count: Int) -> String { "\(rank)위 · \(count)명" }
     static func basis(_ groupName: String) -> String { "\(groupName) 기준" }
     static func openProfile(_ name: String) -> String { "\(name) 프로필" }
     /// 설정 [차단한 사람] 줄과 같은 글(12-06 검토 — '님 차단을' / '님의 차단을'이 갈렸다).

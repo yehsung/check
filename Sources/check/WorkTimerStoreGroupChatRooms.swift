@@ -38,6 +38,10 @@ enum GroupChatRoomText {
     static func memberCount(_ count: Int) -> String { "\(count)명" }
     static let mutedLabel = "알림 끔"
     static func openHelp(_ name: String) -> String { "\(name) 대화방 열기" }
+    /// 머리 꺾쇠(셋째 판 4-4-6 ①).
+    static let expandHelp = "대화방 펼치기"
+    static let collapseHelp = "대화방 접기"
+    static func collapsedValue(_ unread: Int) -> String { unread > 0 ? "접힘, 안 읽은 글 \(unread)개" : "접힘" }
 }
 
 enum GroupChatRoomRules {

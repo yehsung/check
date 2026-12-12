@@ -14,10 +14,16 @@ enum GroupChatRoomsLayout {
     static let maxVisibleRows = 3
     static let badgeSize: CGFloat = 28
 
-    /// 묶음 전체 높이(머리 + 보이는 줄). 줄이 없으면 0(묶음을 세우지 않는다).
-    static func height(rowCount: Int) -> CGFloat {
+    /// 묶음 전체 높이(머리 + 보이는 줄). 줄이 없으면 0(묶음을 세우지 않는다). 접어 두면 머리 한 줄(셋째 판 4-4-6 ①).
+    static func height(rowCount: Int, collapsed: Bool = false) -> CGFloat {
         guard rowCount > 0 else { return 0 }
+        if collapsed { return headerHeight }
         return headerHeight + headerGap + listHeight(rowCount: rowCount)
+    }
+
+    /// 접은 머리의 빨간 수 — 알림을 켠 방의 안 읽은 글만 센다(레일 [콕 / 메시지] 점 · `hasUnreadGroupChatRooms` 와 같은 범위).
+    static func collapsedUnread(_ rows: [GroupChatRoomRow]) -> Int {
+        rows.filter { !$0.muted }.reduce(0) { $0 + max(0, $1.unread) }
     }
 
     static func listHeight(rowCount: Int) -> CGFloat {
@@ -33,7 +39,7 @@ enum GroupChatRoomsLayout {
     }
 }
 
-/// 묶음 — 머리('그룹 대화방 · N개') + 줄들.
+/// 묶음 — 머리('› 그룹 대화방 · N개') + 줄들. 머리 꺾쇠로 접고 편다(셋째 판 4-4-6 ① — 자리 · 순서 그대로).
 struct GroupChatRoomsSection: View {
     let rows: [GroupChatRoomRow]
     /// 지금 시각 읽기(시각 글자) — 이 묶음의 잎만 부른다(패널 body 가 초당 돌지 않게).
@@ -41,23 +47,52 @@ struct GroupChatRoomsSection: View {
     let onOpen: (String) -> Void
     /// 스냅샷 전용: 넘치는 줄을 스크롤 대신 잘라 그린다.
     var clipsOverflow: Bool = false
+    /// 접어 두었는가(스토어가 기억한다 — `pokeGroupRoomsCollapsed`). 접으면 머리 한 줄 + 안 읽은 수 빨간 점만.
+    var collapsed: Bool = false
+    var onToggleCollapsed: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: GroupChatRoomsLayout.headerGap) {
-            // 머리 — 왼쪽 '그룹 대화방' · 오른쪽 'N개'(아이폰 메시지 탭 묶음 머리와 같은 배치).
+            // 머리 — 왼쪽 꺾쇠 · '그룹 대화방'(접으면 빨간 수) · 오른쪽 'N개'(펼친 때만 — 아이폰 메시지 탭 묶음 머리와 같은 배치).
             HStack(spacing: 6) {
-                Text(GroupChatRoomText.sectionTitle)
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                Button(action: onToggleCollapsed) {
+                    HStack(spacing: 4) {
+                        Image(systemName: collapsed ? "chevron.right" : "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .frame(width: 9)
+                        Text(GroupChatRoomText.sectionTitle)
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(CheckTheme.primaryText)
+                        let unread = GroupChatRoomsLayout.collapsedUnread(rows)
+                        if collapsed, unread > 0 {
+                            Text(unread > 99 ? "99+" : "\(unread)")
+                                .font(.system(size: 9, weight: .heavy))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4)
+                                .frame(minWidth: 15, minHeight: 14)
+                                .background(Capsule().fill(CheckTheme.danger))
+                                .fixedSize()
+                        }
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusEffectDisabled()
+                .checkTooltip(collapsed ? GroupChatRoomText.expandHelp : GroupChatRoomText.collapseHelp)
+                .accessibilityLabel(GroupChatRoomText.sectionTitle)
+                .accessibilityValue(collapsed ? GroupChatRoomText.collapsedValue(GroupChatRoomsLayout.collapsedUnread(rows)) : "")
                 Spacer(minLength: 0)
-                Text(GroupChatRoomText.sectionCount(rows.count))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
+                if !collapsed {
+                    Text(GroupChatRoomText.sectionCount(rows.count))
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                }
             }
             .frame(height: GroupChatRoomsLayout.headerHeight)
-            list
+            if !collapsed { list }
         }
-        .frame(height: GroupChatRoomsLayout.height(rowCount: rows.count), alignment: .top)
+        .frame(height: GroupChatRoomsLayout.height(rowCount: rows.count, collapsed: collapsed), alignment: .top)
     }
 
     @ViewBuilder

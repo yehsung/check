@@ -363,7 +363,9 @@ struct PersonProfileChip: View {
 
 // MARK: - 근무 줄 · 타일 셋(시계 잎)
 
-/// 근무 줄 · '기준' 줄 · 타일 셋. 초 단위 값이라 통째로 `MenuClockLeaf` 안에서 센다 — 카드 body 는 시계를 모른다.
+/// 근무 줄 · 타일 셋. 초 단위 값이라 통째로 `MenuClockLeaf` 안에서 센다 — 카드 body 는 시계를 모른다.
+/// 셋째 판 decl-08(12-05 결정 구성 안에서 글만): 근무 줄은 '● 근무 중'만(몇 분째는 콕 목록 · 그룹 카드에 이미 있다) ·
+/// '<그룹> 기준' 줄은 빼고 타일 말풍선으로 · 순위 타일은 '1위 · 3명'.
 private struct PersonProfileWorkSection: View {
     let store: WorkTimerStore
     let card: PersonProfileCardModel
@@ -375,16 +377,8 @@ private struct PersonProfileWorkSection: View {
             if let work {
                 VStack(alignment: .leading, spacing: Layout.spacing) {
                     workLine(work.line)
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let basis = card.basisCaption {
-                            Text(basis)
-                                .font(.caption2)
-                                .foregroundStyle(CheckTheme.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        }
-                        tiles(work)
-                    }
+                    tiles(work)
+                        .checkTooltip(card.basisCaption ?? "")
                 }
             }
         }
@@ -393,7 +387,7 @@ private struct PersonProfileWorkSection: View {
     private func workLine(_ line: PersonProfileWorkLine) -> some View {
         let (text, color): (String, Color) = {
             switch line {
-            case .working(let seconds): return (PersonProfileCopy.working(seconds), CheckTheme.working)
+            case .working: return (PersonProfileCopy.working, CheckTheme.working)
             case .resting: return (PersonProfileCopy.resting, CheckTheme.secondaryText)
             case .stale: return (PersonProfileCopy.stale, CheckTheme.pending)
             }
@@ -415,14 +409,8 @@ private struct PersonProfileWorkSection: View {
             tile(label: PersonProfileCopy.week, value: PersonProfileRules.hoursMinutes(work.weekSeconds)) {
                 if let fraction = work.goalFraction { GoalBar(fraction: fraction) }
             }
-            tile(label: PersonProfileCopy.rank, value: card.rank.map { PersonProfileCopy.rankValue($0.rank) } ?? PersonProfileCopy.rankUnknown) {
-                if let rank = card.rank {
-                    Text(PersonProfileCopy.rankOf(rank.of))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-            }
+            tile(label: PersonProfileCopy.rank,
+                 value: card.rank.map { PersonProfileCopy.rankValue($0.rank, of: $0.of) } ?? PersonProfileCopy.rankUnknown) { EmptyView() }
         }
         .fixedSize(horizontal: false, vertical: true)
     }

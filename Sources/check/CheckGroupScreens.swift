@@ -425,6 +425,11 @@ struct GroupPanel: View {
         return GroupScreenBudget.resultLineHeight
     }
 
+    private var titleHelp: String {
+        if case .chat = store.groupState.panelPage { return GroupChatCopy.footnote }
+        return ""
+    }
+
     private var title: String {
         switch store.groupState.panelPage {
         case .hub: return GroupScreenCopy.hubTitle
@@ -448,6 +453,8 @@ struct GroupPanel: View {
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    // 대화방 이름 말풍선 = 30일 안내(셋째 판 4-4-6 ⑥ — 대화 아래 늘 떠 있던 줄). 다른 쪽은 빈 글이라 말풍선이 없다.
+                    .checkTooltip(titleHelp)
                 Spacer(minLength: 6)
                 if case .settings = store.groupState.panelPage {
                     GroupRoleChip(role: store.selectedGroupRole)

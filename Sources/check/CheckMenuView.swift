@@ -1309,10 +1309,6 @@ struct CheckMenuView: View {
                                 store.markAllGroupChatRoomsRead()
                             },
                             messageNotice: store.messageNotice,
-                            // 큐의 맨 앞 = 아직 사용자에게 보여 주지 않은 가장 오래된 1건.
-                            // ⚠︎ 말풍선(오버레이 담당)이 consumeCurrentMessage 로 큐를 밀면 이 자리도 함께 비워진다.
-                            latestMessage: store.visibleLatestMessage,
-                            waitingMessageCount: store.waitingMessageCount,
                             onBack: { store.togglePokePanel() },
                             extraChromeHeight: listExtraChromeHeight,
                             clipsOverflowInsteadOfScroll: previewClipsOverflowList,
@@ -1324,6 +1320,11 @@ struct CheckMenuView: View {
                             // 이름 찾기 칸의 처음 글자. 앱은 늘 빈 칸으로 연다(패널을 닫으면 검색어도 사라진다).
                             groupRooms: store.groupChatRoomRows,
                             onOpenGroupRoom: { teamID in Task { @MainActor in await store.openGroupChatFromPoke(teamID: teamID) } },
+                            groupRoomsCollapsed: store.pokeGroupRoomsCollapsed,
+                            onToggleGroupRoomsCollapsed: { store.togglePokeGroupRoomsCollapsed() },
+                            groupScope: store.pokeGroupScope,
+                            groupScopeMembers: store.pokeGroupScopeMemberIDs,
+                            onClearGroupScope: { store.clearPokeGroupScope() },
                             searchDraft: previewPokeSearchQuery ?? ""
                         )
                     } else if store.isUltraPanelVisible {
@@ -1743,6 +1744,8 @@ private struct CheckMenuRailButton: View {
     /// (지금 둘을 함께 쓰는 칸은 없다). 모양은 콕찌르기 목록 행의 말풍선 점과 **같다** — 같은 사실이 두 자리에서 다른 얼굴이면
     /// 사용자는 다른 일로 읽는다. 색이 danger 가 아니라 accent 인 이유도 그 행과 같다(안 읽은 메시지는 사고가 아니다).
     var showsDot: Bool = false
+    /// 왼쪽 위 작은 표시(SF 심볼 · 파랑) — 셋째 판 4-4-6 ④ 집중 모드 달(1단 테두리 달 · 2단 찬 달). nil 이면 그리지 않는다.
+    var topLeadingSymbol: String? = nil
     let action: () -> Void
 
     @State private var hovering = false
@@ -1799,6 +1802,16 @@ private struct CheckMenuRailButton: View {
                         .frame(width: Self.dotDiameter, height: Self.dotDiameter)
                         .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 1.5))
                         .offset(x: 2, y: -2)
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                if let topLeadingSymbol {
+                    Image(systemName: topLeadingSymbol)
+                        .font(.system(size: 9, weight: .bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .padding(.leading, 7)
+                        .padding(.top, 6)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: CheckMenuSideRail.cornerRadius, style: .continuous))
@@ -3037,7 +3050,11 @@ private struct TeamWorkingCountChip: View {
         let now = store.displayNow
         // 라이브 근무(activeWorking)만 집계한다. 연결 끊김은 제외. 그룹 모드는 보이기를 끈 사람 · 오래된 신호를 덧씌운 판정이다
         // (`displayPresence` — 켜는 날 전에는 `presence(now:)` 그대로).
-        CountChip(count: store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count)
+        // 셋째 판 4-4-6 ② — 누르면 콕 목록이 [근무중] 칸 + 이 그룹 칩으로 열린다(근무 중인 사람을 보고 와서 다시 찾지 않게).
+        TeamWorkingCountChipButton(
+            count: store.teamMembers.filter { store.displayPresence(of: $0, now: now) == .activeWorking }.count,
+            action: { store.openPokePanelFromHome() }
+        )
     }
 }
 
@@ -4566,10 +4583,9 @@ private struct PokePanel: View {
     // 메시지 전송 결과 1줄 안내. 찌르기 notice 와 **다른 칸**이라 따로 받는다(스토어가 상태를 나눠 둔 이유와 같다).
     // 창에서 보낸 결과지만 이 줄도 함께 읽는다 — 같은 계정의 같은 사실이라 두 화면이 다른 말을 하면 안 된다.
     var messageNotice: String? = nil
-    // 최근 받은 메시지 1건. nil 이면 그 자리를 아예 만들지 않는다(빈 상자는 예산만 먹는다).
-    var latestMessage: ReceivedMessage? = nil
-    // 그 뒤로 대기 중인 수신 건수("+N" 표시용).
-    var waitingMessageCount: Int = 0
+    // ★ 목록 위 '받은 메시지' 띠(`PokeMessageReceiptStrip`)는 셋째 판 4-4-6 ③에서 뺐다 — 띠가 서면 사람이 3줄만 보였다.
+    //   받은 메시지는 보낸 사람 줄 메시지 단추의 파란 점(`unreadMessagePeerIDs`)이 말하고, 글은 눌러서 대화에서 본다.
+    //   사람 줄 둘째 줄 미리 보기(둘째 판)도 넣지 않는다. 되살리지 마라.
     let onBack: () -> Void
     // 목록 위쪽에서 배너/토큰 행이 먹은 높이(pt). 그만큼 무스크롤 표시 행수를 줄여 창 상한을 지킨다.
     var extraChromeHeight: CGFloat = 0
@@ -4584,6 +4600,13 @@ private struct PokePanel: View {
     // 맨 위 '그룹 대화방' 묶음(12-01 대표 "단체방도 콕/메세지 창으로 위치하게"). 비면 묶음을 세우지 않는다(켜는 날 전 · 개인 · legacy 그대로).
     var groupRooms: [GroupChatRoomRow] = []
     var onOpenGroupRoom: (String) -> Void = { _ in }
+    // 묶음 접기(셋째 판 4-4-6 ①) — 스토어가 기억한다(`pokeGroupRoomsCollapsed`).
+    var groupRoomsCollapsed: Bool = false
+    var onToggleGroupRoomsCollapsed: () -> Void = {}
+    // 그룹 칩(셋째 판 4-4-6 ② — 홈 '● N명 근무중 ›'으로 들어온 때만). nil 이면 칩 줄이 없다. `groupScopeMembers` 가 남길 사람.
+    var groupScope: PokeGroupScope? = nil
+    var groupScopeMembers: Set<String>? = nil
+    var onClearGroupScope: () -> Void = {}
 
     // 이름 찾기(2026-11-10 제보 "콕 찌르기에서 검색기능있으면 좋겠어요"). 패널이 내려가면 함께 사라진다 — 다시 열면 빈 칸.
     // ★ `private` 을 붙이지 마라: 이 둘이 private 이면 멤버와이즈 init 이 private 이 되어 CheckMenuView 가 이 패널을 못 만든다.
@@ -4619,13 +4642,18 @@ private struct PokePanel: View {
             maxVisibleRows: Self.maxVisibleRows,
             rowHeight: Self.rowHeight,
             rowSpacing: Self.rowSpacing,
-            extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight + groupRoomsHeight
+            extraChromeHeight: extraChromeHeight + searchRowHeight + groupRoomsHeight + groupScopeHeight
         )
     }
 
-    /// '그룹 대화방' 묶음이 먹는 높이(묶음 + 바깥 VStack 간격 12). 받은 메시지 줄과 같은 이유로 사람 줄 예산에서 뺀다.
+    /// '그룹 대화방' 묶음이 먹는 높이(묶음 + 바깥 VStack 간격 12). 사람 줄 예산에서 뺀다(접으면 머리 한 줄만).
     private var groupRoomsHeight: CGFloat {
-        groupRooms.isEmpty ? 0 : GroupChatRoomsLayout.height(rowCount: groupRooms.count) + 12
+        groupRooms.isEmpty ? 0 : GroupChatRoomsLayout.height(rowCount: groupRooms.count, collapsed: groupRoomsCollapsed) + 12
+    }
+
+    /// 그룹 칩 줄이 먹는 높이(칩 줄 + 간격 12). 칩이 없으면 0.
+    private var groupScopeHeight: CGFloat {
+        groupScope == nil ? 0 : PokeGroupScopeChip.height + 12
     }
 
     /// 이름 찾기 칸이 먹는 높이(칸 + 바깥 VStack 간격 12). 목록이 비면 칸을 세우지 않으므로 0 이다.
@@ -4637,10 +4665,6 @@ private struct PokePanel: View {
 
     /// 지금 거르는 글자. 그려진 글자(치는 중 음절 포함)가 있으면 그것, 아직 못 들었으면 확정 글자.
     private var searchQuery: String { searchRendered ?? searchDraft }
-
-    private var receiptStripHeight: CGFloat {
-        latestMessage == nil ? 0 : PokeMessageReceiptStrip.height + 12   // 바깥 VStack(spacing: 12) 포함
-    }
 
     var body: some View {
         #if DEBUG
@@ -4678,16 +4702,8 @@ private struct PokePanel: View {
                     PokeMarkAllReadButton(action: onMarkAllRead)
                 } else if UltraBalanceText.showsShopLink(balance: ultraBalance, unlimited: ultraUnlimited) {
                     // 0개면 같은 자리에 파랑 '상점에서 사기 ›'(셋째 판 4-2-2) — 흐린 글이라 눌리지 않던 길을 누르는 문으로.
-                    // 폭은 가장 긴 안내 글자 안이다(`PokeTitleRowWidthBudget.shopLinkWidth`).
-                    Button(action: onOpenShopForUltra) {
-                        Text(UltraBalanceText.empty)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(CheckTheme.accent)
-                            .fixedSize()
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .focusEffectDisabled()
+                    // 폭은 가장 긴 안내 글자 안이다(`PokeTitleRowWidthBudget.shopLinkWidth`). 단추는 `CheckPokeUX3Views.swift`.
+                    PokeUltraShopLink(action: onOpenShopForUltra)
                 } else {
                     // 발견성 문구는 그대로 산다. 무제한인 사람에겐 0개 갈아 끼움이 없다(채울 것이 없다).
                     Text(UltraBalanceText.hint(balance: ultraBalance, unlimited: ultraUnlimited))
@@ -4700,20 +4716,14 @@ private struct PokePanel: View {
             // 그룹 대화방(12-01) — 맨 위 고정 묶음. 1:1 대화를 여는 이 목록에서 단체방에도 들어간다(아이폰 메시지 탭 맨 위 묶음과 같은 줄).
             if !groupRooms.isEmpty {
                 GroupChatRoomsSection(rows: groupRooms, clock: clock, onOpen: onOpenGroupRoom,
-                                      clipsOverflow: clipsOverflowInsteadOfScroll)
+                                      clipsOverflow: clipsOverflowInsteadOfScroll,
+                                      collapsed: groupRoomsCollapsed, onToggleCollapsed: onToggleGroupRoomsCollapsed)
             }
-            // 최근 받은 메시지 1건. 목록 위·안내줄 위다 — 남이 나에게 한 말이 내가 하려던 일보다 먼저 눈에 든다.
-            // "방금/N분 전"은 시계를 읽는다 — 잎으로 가둬 매초 다시 그리는 것이 이 한 줄이 되게 한다.
-            if let latestMessage {
-                MenuClockLeaf(read: clock) { now in
-                    // 누르면 **그 사람과의 대화**가 열린다(v0.2.49). 전문을 볼 수 있는 곳이 창뿐이라,
-                    // 이 줄이 막다른 표시로 남으면 "뭔가 왔다"만 말하고 읽을 길은 안 알려 주는 자리가 된다.
-                    PokeMessageReceiptStrip(
-                        message: latestMessage,
-                        now: now,
-                        waitingCount: waitingMessageCount,
-                        onOpen: { onOpenMessages($0) }
-                    )
+            // 그룹 칩(홈 칩으로 들어온 때만) — 대화방 머리 아래 · 찾기 줄 위. ✕ 로 풀면 칩 줄째 빠진다.
+            if let groupScope {
+                HStack(spacing: 6) {
+                    PokeGroupScopeChip(scope: groupScope, onClear: onClearGroupScope)
+                    Spacer(minLength: 0)
                 }
             }
             // 안내줄: notice 우선(주황), 없고 내가 비근무면 안내(회색), 근무중+notice nil 이면 생략(상단 앵커 유지).
@@ -4733,7 +4743,7 @@ private struct PokePanel: View {
                 PokeSearchFilterRow(
                     presence: presenceFilter,
                     hidingUnread: PokePresenceFilter.segmentsHidingUnread(
-                        sorted, selected: presenceFilter,
+                        PokeDirectoryNarrowing.scoped(sorted, members: groupScopeMembers), selected: presenceFilter,
                         unreadMessagePeerIDs: unreadMessagePeerIDs, unreadPokePeerIDs: unreadPokePeerIDs
                     ),
                     onSelect: onSelectPresenceFilter
@@ -4742,7 +4752,8 @@ private struct PokePanel: View {
                 }
             }
             // 사람이 없으면 칸이 없으니 거르는 중도 아니다 — 빈 목록 문구('아직 다른 사용자가 없어요')를 그대로 둔다(`PokeDirectoryNarrowing`).
-            entryList(PokeDirectoryNarrowing.apply(sorted, query: searchQuery, presence: presenceFilter), all: sorted)
+            entryList(PokeDirectoryNarrowing.apply(sorted, query: searchQuery, presence: presenceFilter, members: groupScopeMembers),
+                      all: PokeDirectoryNarrowing.scoped(sorted, members: groupScopeMembers))
         }
         .padding(12)
         .pagePanelStyle()
@@ -6709,17 +6720,20 @@ private struct PokeEntryIconButton: View {
         // 메시지가 올 때마다 레일 여섯 칸이 통째로 다시 그려진다(값이 바뀌는 칸은 이 하나뿐이다).
         // 12-01: 알림을 켠 그룹 대화방의 안 읽은 글도 센다 — 대화방 입구가 이 칸(콕 찌르기 목록 맨 위 묶음)으로 왔다.
         let unread = store.hasUnreadMessages || store.hasUnreadGroupChatRooms
+        // 셋째 판 4-4-6 ④ — 집중 모드를 켜 둔 동안 왼쪽 위 작은 달 · 말풍선 '집중 모드 1단 · 15:40까지'(켜 두고 잊지 않게).
+        let focus = store.focusRailMark(now: store.displayNow)
         CheckMenuRailButton(
             icon: "hand.point.right.fill",
             // 2026-09-17 사용자: "콕찌르기 버튼 이름을 콕 / 메시지로 — 메시지 기능 있다는 게 하나도 안 드러난다".
             // 이 칸이 대화로 들어가는 유일한 문이라 이름에 메시지를 싣는다(9pt 실측 39.3pt, 레일 폭 64 안).
             label: "콕 / 메시지",
-            help: MessageUnreadRailHelp.text(warns: warns, hasUnreadMessages: unread),
+            help: MessageUnreadRailHelp.text(warns: warns, hasUnreadMessages: unread, focus: focus),
             isActive: store.isPokePanelVisible,
             // 착색만 바꾼다 — 아이콘을 바꾸면 사용자가 이 버튼을 찾던 모양이 사라진다.
             // 열려 있으면서 끊긴 상태에서는 카드가 accent(열림), 글리프가 pending(끊김)으로 갈라 말한다.
             glyphTint: warns ? CheckTheme.pending : nil,
-            showsDot: unread
+            showsDot: unread,
+            topLeadingSymbol: focus?.symbol
         ) {
             store.togglePokePanel()
         }
@@ -6732,8 +6746,10 @@ enum MessageUnreadRailHelp {
     static let plain = "콕 찌르기 · 메시지"
     static let unreadMessages = "콕 찌르기 · 메시지 — 안 읽은 메시지가 있어요"
 
-    static func text(warns: Bool, hasUnreadMessages: Bool) -> String {
+    /// 집중 모드를 켜 두었으면 말풍선은 '집중 모드 1단 · 15:40까지'만(셋째 판 4-4-6 ④). 연결 경고는 그래도 이긴다.
+    static func text(warns: Bool, hasUnreadMessages: Bool, focus: FocusRailMark? = nil) -> String {
         if warns { return PokeConnectionNotice.iconHelp }
+        if let focus { return FocusRailText.help(focus) }
         return hasUnreadMessages ? unreadMessages : plain
     }
 }

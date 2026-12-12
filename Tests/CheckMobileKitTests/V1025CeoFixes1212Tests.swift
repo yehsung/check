@@ -132,8 +132,22 @@ struct V1025CeoFixes1212Tests {
         let buttons = try Self.code("Components/AingButtons.swift")
         #expect(buttons.contains("case .filled: return chatAccent ? MobileTheme.onChatAccentFill : MobileTheme.onAccentFill"))
         #expect(buttons.contains("@Entry package var aingChatAccent: Bool = false"), "기본은 라벤더여야 한다(대화방 밖은 그대로)")
-        // 대화 목록 · 게임 안 대화는 아직 후보(대표 카드로 정한다) — 이번에는 라벤더 그대로.
-        #expect(!(try Self.code("Games/GamesGomokuChat.swift")).contains("chatAccent"))
+        // 대화 목록은 라벤더 그대로(대표 #d_tepjUMjI01IF — 대화 목록 · 확성기 · 알림 배너는 라벤더로 둔다).
         #expect(!(try Self.code("Messages/MessagesTab.swift")).contains("MobileTheme.chatAccent"))
+    }
+
+    @Test("게임 안 대화 서랍도 대화창 강조 — 내 말풍선 · 그 위 글 · 보내기 · 서랍 강조(대표 #d_tepjUMjI01IF), 옛 강조 토큰이 남지 않는다")
+    func gameChatDrawerUsesChatAccent() throws {
+        let drawer = try Self.code("Games/GamesGomokuChat.swift")
+        #expect(drawer.contains(".fill(message.isMine ? MobileTheme.chatAccentFill : MobileTheme.fill)"))
+        #expect(drawer.contains(".foregroundStyle(message.isMine ? MobileTheme.onChatAccentFill : MobileTheme.label)"))
+        #expect(drawer.contains(".background(Circle().fill(MobileTheme.chatAccentFill))") && drawer.contains(".foregroundStyle(MobileTheme.onChatAccentFill)"))
+        #expect(drawer.contains(".foregroundStyle(MobileTheme.chatAccent)"))
+        for old in ["MobileTheme.accent)", "MobileTheme.accentFill", "MobileTheme.onAccentFill", "MobileTheme.accent "] {
+            #expect(!drawer.contains(old), "서랍에 옛 강조(\(old))가 남았다")
+        }
+        // 확성기 · 위 알림 배너는 라벤더 그대로.
+        #expect(!(try Self.code("Messages/MessagesMegaphoneFeedView.swift")).contains("chatAccent"))
+        #expect(!(try Self.code("Messages/MessageBannerOverlay.swift")).contains("chatAccent"))
     }
 }

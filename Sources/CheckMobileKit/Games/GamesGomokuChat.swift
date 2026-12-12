@@ -175,7 +175,7 @@ struct GamesGomokuChatDrawer: View {
                 Label(store.isMuted ? GomokuPhoneText.chatUnmuteAction : GomokuPhoneText.chatMuteAction,
                       systemImage: store.isMuted ? "bell" : "bell.slash")
                     .font(.subheadline)
-                    .foregroundStyle(MobileTheme.accent)
+                    .foregroundStyle(MobileTheme.chatAccent)
                     .frame(minHeight: GamesTouchTarget.minimum)
                     .contentShape(Rectangle())
             }
@@ -380,9 +380,9 @@ struct GamesGomokuChatDrawer: View {
             } label: {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(MobileTheme.onAccentFill)
+                    .foregroundStyle(MobileTheme.onChatAccentFill)
                     .frame(width: 34, height: 34)
-                    .background(Circle().fill(MobileTheme.accentFill))
+                    .background(Circle().fill(MobileTheme.chatAccentFill))
                     .opacity(store.canSendChatNow ? 1 : 0.38)
                     .frame(width: GamesTouchTarget.minimum, height: GamesTouchTarget.minimum)
                     .contentShape(Rectangle())
@@ -395,6 +395,8 @@ struct GamesGomokuChatDrawer: View {
 }
 
 /// 말풍선 하나(내 것 오른쪽 파랑 · 받은 것 왼쪽 회색 — 시안 `.b-chat-msgs .b-bub`).
+/// 〔1.0.25 출시 전 · 대표 #d_tepjUMjI01IF "게임 안 대화 말풍선도 파랑으로 맞춘 뒤 출시 준비로 넘기기"〕 서랍의 내 말풍선 · 보내기 · 강조는
+/// 대화방과 같은 대화창 강조(`chatAccent*` — 어두운 = 1.0.24 파랑, 밝은 = 라벤더 그대로).
 private struct GamesGomokuChatBubble: View {
     let message: GomokuChatMessage
 
@@ -403,7 +405,7 @@ private struct GamesGomokuChatBubble: View {
             if message.isMine { Spacer(minLength: 48) }
             Text(message.body)
                 .font(.subheadline)
-                .foregroundStyle(message.isMine ? MobileTheme.onAccentFill : MobileTheme.label)
+                .foregroundStyle(message.isMine ? MobileTheme.onChatAccentFill : MobileTheme.label)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 11)
@@ -412,7 +414,7 @@ private struct GamesGomokuChatBubble: View {
                 // 밝은 모드에서 모양이 사라졌다. 메시지 화면의 bubbleIn 값은 그대로 둔다(서랍에서만).
                 .background(
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.fill)
+                        .fill(message.isMine ? MobileTheme.chatAccentFill : MobileTheme.fill)
                 )
             if !message.isMine { Spacer(minLength: 48) }
         }

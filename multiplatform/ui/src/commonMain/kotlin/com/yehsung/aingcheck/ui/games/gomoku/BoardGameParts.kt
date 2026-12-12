@@ -12,8 +12,6 @@
 //    사라져 폴링이 죽는다(E§4.4 · Swift GamesChessScreen 머리말). 덮개가 떠 있어도 화면은 그대로 컴포지션에 남는다.
 package com.yehsung.aingcheck.ui.games.gomoku
 
-import com.yehsung.aingcheck.ui.components.kit.AingSheetLayout
-import com.yehsung.aingcheck.ui.components.kit.ConfirmSheetBody
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -535,24 +533,6 @@ fun BoxScope.BoardConfirmOverlay(
     onCancel: () -> Unit,
     testTag: String = "board-confirm",
 ) {
-    if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
-        // 〔판 14 출시 전 R02 · B5 '확인 창은 모두 아래 확인 시트로'〕 기권 · 무승부 확인을 판 위 가운데 상자 대신 아래 확인 시트(C20 ConfirmSheet 와
-        // 한 몸 — 아이폰 AingConfirmSheet). 고르는 것 · 결과 · 문구는 그대로, 창만 바뀐다. 그릇은 판 시트 그릇이다(앱 = 따로 뜬 창 · 판 스냅숏 = 화면 안).
-        BoardSheetHost(onCancel, AingTheme.colors.surface, testTag, dragHandle = true) {
-            Column(
-                Modifier.fillMaxWidth().padding(
-                    start = AingSheetLayout.SIDE, end = AingSheetLayout.SIDE,
-                    top = AingSheetLayout.TOP, bottom = AingSheetLayout.BOTTOM,
-                ),
-            ) {
-                ConfirmSheetBody(
-                    title = title, confirmText = confirmTitle, onConfirm = onConfirm, onDismiss = onCancel, message = message,
-                    destructive = true, cancelText = cancelTitle, confirmTag = "$testTag-confirm", cancelTag = "$testTag-cancel",
-                )
-            }
-        }
-        return
-    }
     val card: @Composable (Modifier) -> Unit = { modifier ->
         BoardConfirmCard(title, message, confirmTitle, cancelTitle, onConfirm, onCancel, testTag, modifier)
     }
@@ -609,7 +589,7 @@ private fun BoardConfirmCard(
  */
 @Composable
 fun BoxScope.BoardSheetFrame(onDismiss: (() -> Unit)?, testTag: String, content: @Composable () -> Unit) {
-    BoardSheetHost(onDismiss, AingTheme.colors.surface, testTag, body = content)
+    BoardSheetHost(onDismiss, AingTheme.colors.surface, testTag, content)
 }
 
 /**

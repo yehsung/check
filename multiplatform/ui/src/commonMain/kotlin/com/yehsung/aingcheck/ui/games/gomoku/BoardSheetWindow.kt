@@ -11,11 +11,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -56,17 +54,11 @@ private val SheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
 /**
  * 판 시트 그릇(면 색 [container] · 위 모서리 28 · 최대 폭 640). [onDismiss] 가 null 이면 막 누름 · 끌어내림 · 뒤로가기로 닫지 않는다(닫기는 시트의 ✕ 하나).
- * [testTag] 는 시트 면에 붙는다(창이든 화면 안이든 같은 이름). [dragHandle] = 위 끌개(확인 시트만 — AingSheet 의 확인 시트와 같다 · 판 14 출시 전 R02 마무리).
+ * [testTag] 는 시트 면에 붙는다(창이든 화면 안이든 같은 이름).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun BoxScope.BoardSheetHost(
-    onDismiss: (() -> Unit)?,
-    container: Color,
-    testTag: String,
-    dragHandle: Boolean = false,
-    body: @Composable () -> Unit,
-) {
+internal fun BoxScope.BoardSheetHost(onDismiss: (() -> Unit)?, container: Color, testTag: String, body: @Composable () -> Unit) {
     val dismissible = onDismiss != null
     if (LocalBoardSheetsInWindow.current) {
         ModalPresenceMark()
@@ -77,7 +69,7 @@ internal fun BoxScope.BoardSheetHost(
             shape = SheetShape,
             containerColor = container,
             scrimColor = BoardSheetScrim,
-            dragHandle = if (dragHandle) ({ BottomSheetDefaults.DragHandle() }) else null,
+            dragHandle = null,
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = dismissible),
         ) {
             Box(Modifier.fillMaxWidth().testTag(testTag)) { body() }
@@ -93,12 +85,5 @@ internal fun BoxScope.BoardSheetHost(
             .background(container, SheetShape)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .testTag(testTag),
-    ) {
-        if (dragHandle) {
-            // 화면 안 덮개(데스크톱 · 판 스냅숏)도 창과 같은 끌개를 그린다(M3 기본 끌개 — AingSheet 와 같은 모양).
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { BottomSheetDefaults.DragHandle(); body() }
-        } else {
-            body()
-        }
-    }
+    ) { body() }
 }

@@ -166,7 +166,7 @@ struct MobileSocialButtons: View {
                     if social.working == .google {
                         ProgressView()
                     } else {
-                        Text("G").font(.system(size: 19, weight: .bold, design: .rounded)).foregroundStyle(MobileTheme.accent)
+                        MobileGoogleLogo().frame(width: 20, height: 20)  // 〔1.0.25 출시 전 R07〕 공식 G 로고(전엔 보라 글자 'G')
                     }
                     Text(MobileSocialText.google).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label)
                 }

@@ -195,6 +195,17 @@ enum TetrisDuelText {
     static let resignWarning = "기권하면 판돈을 잃어요"
     static let backToLobby = "로비로"
     static let keysTitle = "조작"
+    /// 셋째 판(duel-result #4) — 오른쪽 칸 '⌨ 조작' 한 줄을 펼친 채로 두었는가(다음 판에도 그대로). 기본은 접힘.
+    static let keysExpandedKey = "tetrisDuel.keysExpanded"
+    static let keysFoldHelp = "누르면 조작 키를 펼치거나 접어요"
+    // 셋째 판(duel-result #5 · #7~#10) — 판 위 결과 카드 하나의 단추 자리.
+    static let rematch = "다시 신청"
+    static let rematchHelp = "같은 상대 · 같은 판돈으로 다시 신청해요"
+    static let rematchSent = "다시 신청 보냄"
+    static func rematchIncoming(_ name: String) -> String { "\(name)님이 다시 하자고 해요" }
+    static let rematchNotTaken = "상대가 받지 않았어요"
+    /// 상대가 안 들어온 판(no_show) 결과 제목 — 비긴 판처럼 읽히는 '무승부예요' 대신(#7).
+    static let voidTitle = "무효예요"
     /// 조작 안내(솔로와 같은 키). **ESC 정지는 없다** — 대결은 멈출 수 없다.
     static let keys: [(key: String, action: String)] = [
         ("← →", "이동"), ("↑ · X", "회전"), ("Z", "반대로 회전"),
@@ -249,12 +260,18 @@ struct TetrisDuelPanel: View {
     var previewConfirmResign: Bool = false
     /// 스냅샷 전용: 규칙 창(대기창은 규칙 시트 · 판 화면은 규칙 덮개)을 띄운 채로. 앱은 false.
     var previewRules: Bool = false
+    /// 스냅샷 전용: 판 화면 '⌨ 조작'을 펼친 채로(nil 이면 기억한 값). 앱은 nil.
+    var previewKeysExpanded: Bool? = nil
+    /// 스냅샷 전용: 결과 화면에서 [다시 신청]을 누른 뒤로(받지 않았어요 자리를 그릴 때). 앱은 false.
+    var previewRematchAsked: Bool = false
     /// 사람 아바타의 캐릭터 한 표를 읽는 곳. nil 이면 이니셜로 떨어진다.
     var safety: WorkTimerStore? = nil
 
     @State private var confirmResign = false
     @State private var stakeTarget: TetrisDuelUser?
     @State private var rulesVisible = false
+    /// 결과 화면에서 [다시 신청]을 눌렀는가(셋째 판 duel-result #8 · #10). 판이 바뀌면 내린다.
+    @State private var rematchAsked = false
     /// 대기방 '+ 방 만들기' 시트(0.4.7 — 방 칸이 오른쪽 칸 맨 위로 올라오며 방 만들기도 판돈 시트 꼴이 됐다).
     @State private var creatingRoom = false
 
@@ -274,6 +291,7 @@ struct TetrisDuelPanel: View {
                              isActive: !clipsOverflowInsteadOfScroll)
             .onChange(of: store.match?.id) { _, _ in
                 confirmResign = false
+                rematchAsked = false
                 // 판이 시작되면 로비가 사라진다 — 열려 있던 판돈 시트를 들고 있으면 로비로 돌아올 때 되살아난다.
                 stakeTarget = nil
             }
@@ -387,13 +405,21 @@ struct TetrisDuelPanel: View {
                     TetrisDuelBoardView(store: store)
                         .frame(width: TetrisDuelWindowLayout.canvasSize.width,
                                height: TetrisDuelWindowLayout.canvasSize.height)
+                        .overlay {
+                            // 셋째 판(duel-result #5) — 결과는 판 위 카드 하나가 말한다(오른쪽 결과 카드 · 아래 [로비로]는 없앴다).
+                            if match.isFinished, store.phase == .finished {
+                                TetrisDuelResultCard(store: store, match: match,
+                                                     rematchAsked: Binding(get: { rematchAsked || previewRematchAsked },
+                                                                           set: { rematchAsked = $0 }))
+                            }
+                        }
                 }
                 .frame(width: TetrisDuelWindowLayout.canvasSize.width)
                 TetrisDuelOpponentColumn(store: store, match: match)
                     .frame(width: TetrisDuelWindowLayout.opponentColumnWidth,
                            height: TetrisDuelWindowLayout.matchColumnHeight, alignment: .top)
                 TetrisDuelMatchSide(store: store, match: match, confirmResign: $confirmResign,
-                                    showsConfirmPreview: previewConfirmResign)
+                                    showsConfirmPreview: previewConfirmResign, previewKeysExpanded: previewKeysExpanded)
                     .frame(width: TetrisDuelWindowLayout.sideColumnWidth,
                            height: TetrisDuelWindowLayout.matchColumnHeight, alignment: .top)
                     .clipped()
@@ -417,25 +443,10 @@ private struct TetrisDuelHeader: View {
                     .foregroundStyle(CheckTheme.accent)
             }
             .frame(width: 38, height: 38)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(TetrisDuelText.title).font(.title3.weight(.bold))
-                Text(TetrisDuelText.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
+            // 셋째 판(duel-result #1 · #2) — 머리는 게임 이름과 [규칙]만. 규칙 설명 줄은 [규칙] 안 첫 줄로,
+            // 전적 · 루비 잔액 칩은 대기창(그림 띠)에서만 본다.
+            Text(TetrisDuelText.title).font(.title3.weight(.bold))
             Spacer(minLength: 12)
-            HStack(spacing: 5) {
-                Image(systemName: "flag.checkered")
-                Text(TetrisDuelText.recordLine(store)).monospacedDigit()
-            }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .frame(height: 30)
-            .background(Capsule().fill(Color.white.opacity(0.06)))
-            .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
-            .checkTooltip(TetrisDuelText.rankHelp)
-            RubyBalanceChip(balance: store.rubyBalance, large: true)
-                .checkTooltip("내 루비")
             TetrisDuelActionButton(title: TetrisDuelText.rulesButton, icon: "book.fill", style: .outline,
                                    height: 30, action: onRules)
                 .checkTooltip(TetrisDuelText.rulesHelp)
@@ -762,7 +773,8 @@ private struct TetrisDuelTopBar: View {
                     Text(TetrisDuelText.stakeTitle).foregroundStyle(CheckTheme.secondaryText)
                     RubyIcon(size: 15)
                 }
-                Text(TetrisDuelText.stakeLine(match.stake)).monospacedDigit().lineLimit(1)
+                // 셋째 판(duel-result #3) — '판돈 💎 5'만. '이기면 +5'는 같은 숫자라 판돈을 고르는 시트 도움 줄 한 곳에서만 말한다.
+                Text(DuelGroupText.stakeAmount(match.stake)).monospacedDigit().lineLimit(1)
             }
             .font(.callout.weight(.semibold))
             .padding(.horizontal, 12)
@@ -830,7 +842,6 @@ private struct TetrisDuelMyCard: View {
     let face: ChessPlayerFace
 
     var body: some View {
-        let stats = store.myStats
         HStack(spacing: 10) {
             CharacterPortrait(characterID: face.characterID)
                 .frame(width: 34, height: 34)
@@ -846,35 +857,13 @@ private struct TetrisDuelMyCard: View {
                     .frame(height: 16)
                     .background(Capsule().fill(CheckTheme.accent.opacity(0.18)))
             }
+            // 셋째 판(duel-result #6) — 이름 칸에는 이름만. 지운 줄 · 보낸 공격은 판 왼쪽 아래 글자 겹이 같은 숫자를 말한다.
             Spacer(minLength: 4)
-            TetrisDuelStat(title: TetrisDuelText.linesTitle, value: stats?.lines ?? 0)
-            TetrisDuelStat(title: TetrisDuelText.attackTitle, value: stats?.attackSent ?? 0,
-                           tint: CheckTheme.working)
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(CheckTheme.panel.opacity(0.9)))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
-    }
-}
-
-/// 숫자 한 칸(작은 제목 + 큰 숫자).
-private struct TetrisDuelStat: View {
-    let title: String
-    let value: Int
-    var tint: Color = CheckTheme.primaryText
-
-    var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(title)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            Text(String(value))
-                .font(.system(size: 16, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(tint)
-        }
-        .frame(minWidth: 44, alignment: .trailing)
     }
 }
 
@@ -1039,15 +1028,8 @@ struct TetrisDuelBoardView: View {
                                     icon: "exclamationmark.triangle.fill", tint: CheckTheme.danger)
             }
         case .finished:
-            let outcome = store.match?.outcome
-            MiniGameOverlayCard(title: TetrisDuelText.outcomeTitle(outcome),
-                                subtitle: TetrisDuelNoticeText.endReason(store.match?.endReason, outcome: outcome,
-                                                                         stake: store.match?.stake),
-                                action: (store.match?.stake ?? 1) > 0
-                                    ? TetrisDuelText.rubyDelta(store.match?.rubyDelta ?? 0) + " 루비"
-                                    : DuelGroupText.stakeFreeMatch,
-                                icon: TetrisDuelResultCard.icon(outcome),
-                                tint: TetrisDuelResultCard.tint(outcome))
+            // 셋째 판 — 결과 카드는 창 루트가 판 위에 얹는다(단추가 있어 판의 접근성 묶음 밖에 선다 · `TetrisDuelResultCard`).
+            EmptyView()
         case .lobby:
             EmptyView()
         }
@@ -1079,7 +1061,11 @@ private struct TetrisDuelOpponentColumn: View {
                         .font(.callout.weight(.bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
-                    TetrisDuelOpponentPresence(store: store, board: board, isFinished: match.isFinished)
+                    // 셋째 판(duel-result #6) — 끝난 뒤엔 이름만('꼭대기에 닿았어요'는 상대 판 위 글이 말한다).
+                    // 판 중의 '준비 완료' · '상대 연결 확인 중'은 판 위에 없는 말이라 남긴다.
+                    if !match.isFinished {
+                        TetrisDuelOpponentPresence(store: store, board: board, isFinished: false)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -1166,26 +1152,32 @@ struct TetrisDuelOpponentPresence: View {
 
 // MARK: - 대결: 오른쪽 열
 
+/// 오른쪽 열 — 판 중: 상태 · '⌨ 조작' 한 줄 · [기권]. 끝난 뒤: '⌨ 조작' 한 줄만(셋째 판 duel-result #4 · #5 —
+/// 결과는 판 위 결과 카드 하나가 말하고 [로비로]도 그 카드 안에 있다).
 private struct TetrisDuelMatchSide: View {
     let store: TetrisDuelStore
     let match: TetrisDuelMatchState
     @Binding var confirmResign: Bool
     let showsConfirmPreview: Bool
+    /// 스냅샷 전용: 조작 표를 펼친 채로(nil 이면 기억한 값).
+    var previewKeysExpanded: Bool? = nil
+
+    /// 펼친 채로 두면 다음 판에도 펼쳐진다(#4). 기본은 접힘.
+    @AppStorage(TetrisDuelText.keysExpandedKey) private var keysExpanded = false
 
     private var showsConfirm: Bool { confirmResign || showsConfirmPreview }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if match.isFinished {
-                TetrisDuelResultCard(store: store, match: match)
-                    .fixedSize(horizontal: false, vertical: true)
-            } else {
+            if !match.isFinished {
                 statusBox
             }
             keysCard
             Spacer(minLength: 0)
-            actionRow
-                .frame(height: TetrisDuelWindowLayout.actionRowHeight)
+            if !match.isFinished {
+                actionRow
+                    .frame(height: TetrisDuelWindowLayout.actionRowHeight)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -1228,23 +1220,47 @@ private struct TetrisDuelMatchSide: View {
         }
     }
 
+    /// '⌨ 조작 ⌄' 한 줄 — 누르면 여섯 줄이 같은 카드 안에 펼쳐진다(#4).
     private var keysCard: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(TetrisDuelText.keysTitle)
-                .font(.caption.weight(.bold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            ForEach(TetrisDuelText.keys, id: \.key) { line in
-                HStack(spacing: 8) {
-                    Text(line.key)
-                        .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .padding(.horizontal, 6)
-                        .frame(minWidth: 58, minHeight: 18)
-                        .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.08)))
-                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(CheckTheme.border, lineWidth: 1))
-                    Text(line.action)
-                        .font(.caption2)
+        let expanded = previewKeysExpanded ?? keysExpanded
+        return VStack(alignment: .leading, spacing: 8) {
+            Button {
+                keysExpanded.toggle()
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(CheckTheme.secondaryText)
+                    Text(TetrisDuelText.keysTitle)
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                    Spacer(minLength: 4)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                }
+                .frame(height: TetrisDuelWindowLayout.keysFoldRowHeight - 2 * 12)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .checkTooltip(TetrisDuelText.keysFoldHelp)
+            .accessibilityLabel(TetrisDuelText.keysTitle)
+            if expanded {
+                VStack(alignment: .leading, spacing: 5) {
+                    ForEach(TetrisDuelText.keys, id: \.key) { line in
+                        HStack(spacing: 8) {
+                            Text(line.key)
+                                .font(.caption2.weight(.bold))
+                                .monospacedDigit()
+                                .padding(.horizontal, 6)
+                                .frame(minWidth: 58, minHeight: 18)
+                                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(CheckTheme.border, lineWidth: 1))
+                            Text(line.action)
+                                .font(.caption2)
+                                .foregroundStyle(CheckTheme.secondaryText)
+                        }
+                    }
                 }
             }
         }
@@ -1254,12 +1270,7 @@ private struct TetrisDuelMatchSide: View {
 
     @ViewBuilder
     private var actionRow: some View {
-        if match.isFinished {
-            TetrisDuelActionButton(title: TetrisDuelText.backToLobby, icon: "chevron.left", style: .outline,
-                                   height: TetrisDuelWindowLayout.actionRowHeight, fullWidth: true) {
-                store.backToLobby()
-            }
-        } else if showsConfirm {
+        if showsConfirm {
             HStack(spacing: 8) {
                 TetrisDuelActionButton(title: TetrisDuelText.confirmResign, tint: CheckTheme.danger,
                                        height: TetrisDuelWindowLayout.actionRowHeight, fullWidth: true,
@@ -1282,10 +1293,23 @@ private struct TetrisDuelMatchSide: View {
     }
 }
 
-/// 결과 카드 — 승/패/무 · 사유(꼭대기 · 기권 · 연결 끊김 · 시간 초과 · 상대가 안 들어옴) · 루비 증감 · [로비로] 는 아래 줄.
+/// 판 위 결과 카드 하나(셋째 판 duel-result #5 · #7~#10) — 제목 · 까닭 · +루비 알약과 그 아래 단추 자리.
+/// 단추 자리는 넷 중 하나다: [다시 신청][로비로] → 보낸 뒤 '다시 신청 보냄 · 31초 [취소]' → 상대가 보낸 다시 하기
+/// '민수님이 다시 하자고 해요 · 48초' + [수락][거절] → 받지 않았으면 '상대가 받지 않았어요 · [로비로]'.
+/// [다시 신청]은 결과에 머문다(대기창으로 넘어가며 창이 줄었다 커지던 일이 없다) — 같은 상대 · 같은 판돈으로 보통 신청을 보낸다.
 struct TetrisDuelResultCard: View {
     let store: TetrisDuelStore
     let match: TetrisDuelMatchState
+    /// 이 결과 화면에서 [다시 신청]을 눌렀는가(창 루트가 들고 있다 — 판이 바뀌면 내린다).
+    @Binding var rematchAsked: Bool
+
+    /// 단추 자리 넷.
+    enum Slot: Equatable {
+        case choose
+        case sent(TetrisDuelInvite)
+        case received(TetrisDuelInvite)
+        case notTaken(String)
+    }
 
     static func tint(_ outcome: TetrisDuelOutcome?) -> Color {
         switch outcome {
@@ -1303,8 +1327,19 @@ struct TetrisDuelResultCard: View {
         }
     }
 
+    /// 제목 — 상대가 안 들어온 판은 '무효예요'(비긴 판처럼 읽히지 않게, #7).
+    static func title(_ match: TetrisDuelMatchState) -> String {
+        match.endReason == .noShow ? TetrisDuelText.voidTitle : TetrisDuelText.outcomeTitle(match.outcome)
+    }
+
+    /// 까닭 한 줄 — 무효 판은 '판돈을 돌려받았어요'만('대결이 시작되지 않아'는 제목이 말한다).
+    static func reason(_ match: TetrisDuelMatchState) -> String {
+        if match.endReason == .noShow { return DuelGroupText.refundLine(stake: match.stake) }
+        return TetrisDuelNoticeText.endReason(match.endReason, outcome: match.outcome, stake: match.stake)
+    }
+
     /// 루비 증감 — 스토어가 낸 값(승 `DuelFee.winnerNet` · 패 −판돈 · 무 0). 없으면 같은 식으로 다시 낸다.
-    private var delta: Int {
+    static func delta(_ match: TetrisDuelMatchState) -> Int {
         if let rubyDelta = match.rubyDelta { return rubyDelta }
         switch match.outcome {
         case .won?: return DuelFee.winnerNet(stake: match.stake)
@@ -1313,36 +1348,177 @@ struct TetrisDuelResultCard: View {
         }
     }
 
+    /// '+4 루비' 알약. 루비가 오가지 않은 판(무효 · 무승부 · 판돈 없는 판)은 없다 — '0 루비'는 까닭 줄과 같은 말이다(#7).
+    static func rubyPill(_ match: TetrisDuelMatchState) -> String? {
+        let delta = delta(match)
+        guard match.stake > 0, delta != 0 else { return nil }
+        return TetrisDuelText.rubyDelta(delta) + " 루비"
+    }
+
+    /// 받지 않았을 때 한 마디. 거절 · 시간 초과는 '상대가 받지 않았어요', 신청이 막힌 까닭(루비 부족 · 다른 대결 중 …)은 그 글 그대로.
+    static func notTakenLine(_ notice: String?) -> String {
+        let plain: Set<String> = [TetrisDuelNoticeText.inviteDeclined, TetrisDuelNoticeText.inviteTimedOut,
+                                  TetrisDuelNoticeText.challenge(.ok)]
+        guard let notice, !notice.isEmpty, !plain.contains(notice) else { return TetrisDuelText.rematchNotTaken }
+        return notice
+    }
+
+    static func slot(store: TetrisDuelStore, match: TetrisDuelMatchState, rematchAsked: Bool) -> Slot {
+        let opponentID = match.opponent.id.lowercased()
+        if let invite = store.visibleIncomingInvites.first(where: { $0.peer.id.lowercased() == opponentID }) {
+            return .received(invite)
+        }
+        if let sent = store.outgoing, sent.peer.id.lowercased() == opponentID { return .sent(sent) }
+        if rematchAsked, store.outgoing == nil, !store.isBusy { return .notTaken(notTakenLine(store.notice)) }
+        return .choose
+    }
+
     var body: some View {
         let tint = Self.tint(match.outcome)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: Self.icon(match.outcome))
-                    .font(.system(size: 22, weight: .bold))
+        VStack(spacing: 6) {
+            Image(systemName: Self.icon(match.outcome))
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: MiniGameCardChrome.iconDiameter, height: MiniGameCardChrome.iconDiameter)
+                .background(Circle().fill(tint.opacity(0.16)))
+                .overlay(Circle().stroke(tint.opacity(0.40), lineWidth: 1))
+            Text(Self.title(match))
+                .font(.headline)
+                .foregroundStyle(CheckTheme.primaryText)
+            Text(Self.reason(match))
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .multilineTextAlignment(.center)
+            if let pill = Self.rubyPill(match) {
+                Text(pill)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(tint)
-                Text(TetrisDuelText.outcomeTitle(match.outcome))
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(tint)
-                Spacer(minLength: 4)
-                if match.stake > 0 {  // 판돈 없는 판(0)은 루비 칸을 안 그린다(그룹 개편 DU-04)
-                    HStack(spacing: 4) {
-                        RubyIcon(size: 18)
-                        Text(TetrisDuelText.rubyDelta(delta))
-                            .font(.title3.weight(.bold))
-                            .monospacedDigit()
-                            .foregroundStyle(delta > 0 ? CheckTheme.working
-                                             : (delta < 0 ? CheckTheme.danger : CheckTheme.secondaryText))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(tint.opacity(0.16)))
+                    .overlay(Capsule().stroke(tint.opacity(0.35), lineWidth: 1))
+                    .padding(.top, 2)
+            }
+            slotView
+                .padding(.top, 8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, MiniGameCardChrome.verticalPadding)
+        .frame(width: MiniGameCardChrome.width)
+        .modifier(MiniGameCardChrome(tint: tint))
+    }
+
+    private static let buttonHeight: CGFloat = 34
+
+    @ViewBuilder
+    private var slotView: some View {
+        switch Self.slot(store: store, match: match, rematchAsked: rematchAsked) {
+        case .choose:
+            HStack(spacing: 8) {
+                TetrisDuelActionButton(title: TetrisDuelText.rematch, icon: "arrow.clockwise",
+                                       height: Self.buttonHeight, fullWidth: true,
+                                       isEnabled: !store.isBusy && !store.playingElsewhere) {
+                    rematchAsked = true
+                    let stake = TetrisDuelStake(rawValue: match.stake) ?? .free
+                    Task { await store.challenge(userID: match.opponent.id, stake: stake) }
+                }
+                .checkTooltip(TetrisDuelText.rematchHelp)
+                lobbyButton
+            }
+        case .sent(let invite):
+            HStack(spacing: 8) {
+                TetrisDuelWaitBox {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 10, weight: .bold))
+                        .opacity(0.55)
+                    Text(TetrisDuelText.rematchSent + " · ")
+                    TetrisDuelSecondsLeftText(expiresAt: invite.expiresAt, isLive: store.isWindowVisible,
+                                              now: store.clock)
+                }
+                TetrisDuelActionButton(title: TetrisDuelText.cancel, style: .outline, height: Self.buttonHeight,
+                                       isEnabled: !store.isBusy) {
+                    rematchAsked = false
+                    Task { await store.cancelChallenge() }
+                }
+                .frame(width: 60)
+            }
+        case .received(let invite):
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(CheckTheme.accent)
+                    Text(TetrisDuelText.rematchIncoming(invite.peer.displayName.isEmpty
+                                                        ? match.opponent.displayName : invite.peer.displayName))
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    DuelInviteCountdownPill(expiresAt: invite.expiresAt, now: store.clock)
+                }
+                HStack(spacing: 8) {
+                    TetrisDuelActionButton(title: TetrisDuelText.accept, height: Self.buttonHeight, fullWidth: true,
+                                           isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: true) }
+                    }
+                    TetrisDuelActionButton(title: TetrisDuelText.decline, style: .outline, height: Self.buttonHeight,
+                                           fullWidth: true, isEnabled: !store.isBusy) {
+                        Task { await store.respond(inviteID: invite.id, accept: false) }
                     }
                 }
             }
-            Text(TetrisDuelNoticeText.endReason(match.endReason, outcome: match.outcome, stake: match.stake))
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+        case .notTaken(let line):
+            HStack(spacing: 8) {
+                TetrisDuelWaitBox {
+                    Text(line)
+                }
+                lobbyButton
+                    .frame(width: 76)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tetrisDuelCard(padding: 12)
+    }
+
+    private var lobbyButton: some View {
+        TetrisDuelActionButton(title: TetrisDuelText.backToLobby, icon: "chevron.left", style: .outline,
+                               height: Self.buttonHeight, fullWidth: true) {
+            store.backToLobby()
+        }
+    }
+}
+
+/// 결과 카드의 기다림 칸(누를 수 없는 회색 테 상자) — '다시 신청 보냄 · 31초' · '상대가 받지 않았어요'.
+private struct TetrisDuelWaitBox<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 5) { content }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(CheckTheme.secondaryText)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity)
+            .frame(height: 34)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.04)))
+            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+    }
+}
+
+/// 보낸 다시 신청의 남은 초 — **잎**(창이 안 보이면 멈춘다). '31초' 한 꼴(받은 신청 띠와 같은 글).
+private struct TetrisDuelSecondsLeftText: View {
+    let expiresAt: Date
+    let isLive: Bool
+    var now: () -> Date = { Date() }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1, paused: !isLive)) { _ in
+            Text(TopBannerText.countdown(expiresAt.timeIntervalSince(now())))
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(CheckTheme.pending)
+        }
     }
 }
 
@@ -1696,6 +1872,10 @@ private struct TetrisDuelRulesOverlay: View {
         TetrisDuelOverlayScrim {
             VStack(alignment: .leading, spacing: 10) {
                 Text(TetrisDuelText.rulesTitle).font(.headline)
+                // 셋째 판(duel-result #1) — 판 머리에서 뺀 설명 줄(대기창 규칙 시트 첫 줄과 같은 글).
+                Text(TetrisDuelText.subtitle)
+                    .font(.caption)
+                    .foregroundStyle(CheckTheme.secondaryText)
                 ForEach(TetrisDuelText.rules, id: \.title) { line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.title).font(.caption.weight(.bold)).foregroundStyle(CheckTheme.accent)

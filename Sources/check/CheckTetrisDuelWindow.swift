@@ -59,6 +59,8 @@ enum TetrisDuelWindowLayout {
     /// 오른쪽 열(상태 · 결과 · 조작 안내 · [기권]). 결과 카드의 "+8" 루비와 사유 두 줄이 접히지 않는 폭.
     static let sideColumnWidth: CGFloat = 256
     static let actionRowHeight: CGFloat = 34
+    /// 오른쪽 칸 '⌨ 조작' 접힌 한 줄의 높이(셋째 판 duel-result #4 — 카드 여백 12×2 포함).
+    static let keysFoldRowHeight: CGFloat = 40
 
     /// 카드 안 여백(`tetrisDuelCard` 기본값 — 큐브 창도 같은 카드를 쓴다).
     static let cardPadding: CGFloat = 14

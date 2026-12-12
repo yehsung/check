@@ -382,6 +382,8 @@ package nonisolated enum TetrisDuelNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다 — 한 줄 안내(스토어 고리가 스위치를 다시 읽게 한다).
+        case .gameOff: return GameSwitchText.off
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         default: return common(status)
@@ -410,6 +412,8 @@ package nonisolated enum TetrisDuelNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 수락만 꺼짐으로 거절된다(거절 · 취소는 서버가 그대로 받는다) — 한 줄 안내 + 스위치 다시 읽기(고리).
+        case .gameOff where accept: return GameSwitchText.off
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }
             return CheckCoreShared.shortfallNotice(need: need, have: have)
@@ -619,10 +623,18 @@ package final class TetrisDuelStore {
         hiddenPeerIDs.isEmpty ? users : users.filter { !hiddenPeerIDs.contains($0.id) }
     }
 
-    /// 받은 신청 전부(화면용 — 차단한 사람이 보낸 것은 뺀다).
+    /// 받은 신청 전부(화면용 — 차단한 사람이 보낸 것은 뺀다). 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleIncomingInvites: [TetrisDuelInvite] {
-        hiddenPeerIDs.isEmpty ? incoming : incoming.filter { !hiddenPeerIDs.contains($0.peer.id) }
+        if isHiddenBySwitch { return [] }
+        return hiddenPeerIDs.isEmpty ? incoming : incoming.filter { !hiddenPeerIDs.contains($0.peer.id) }
     }
+
+    /// 〔게임 스위치 12-12〕 서버가 1:1 테트리스(`tetris_duel` — 혼자 테트리스와 다른 키)를 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(준비 · 3-2-1 · 판 중). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(phase == .ready || phase == .countdown || phase == .playing) }
 
     /// 배너·메뉴바 점이 읽는 받은 신청 하나(가장 최근). **스토어가 만료를 걷은 값만** 읽는다 — 시각과 비교하지 마라.
     package var visibleIncoming: TetrisDuelInvite? { visibleIncomingInvites.first }
@@ -1334,6 +1346,10 @@ package final class TetrisDuelStore {
                 }
                 if match?.id != id, !isWindowVisible { presentWindow?() }
             case .notFound, .notPending, .expired, .invalid:
+                incoming.removeAll { $0.id == id }
+                scheduleInviteExpiry()
+            case .gameOff:
+                // 〔게임 스위치〕 꺼진 게임 — 카드가 남아 같은 거절을 되풀이하지 않게 지운다(스위치 다시 읽기는 안내줄 고리가 한다).
                 incoming.removeAll { $0.id == id }
                 scheduleInviteExpiry()
             case .unsupportedClient:

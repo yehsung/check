@@ -67,6 +67,8 @@ package nonisolated enum YutNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: GameBlockText.blockedFallback
         case .targetGameBlocked: GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다(만들기 · 초대 · 신청 · 수락 · 들어가기 · 시작) — 한 줄 안내 + 스위치 다시 읽기(스토어 고리).
+        case .gameOff: GameSwitchText.off
         case .targetOutdated: "그 사람 앱이 아직 윷놀이를 몰라요"
         case .targetFocused: "그 사람은 집중 중이에요"
         case .blackout: "지금은 조용한 시간이에요"

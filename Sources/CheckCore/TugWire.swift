@@ -52,6 +52,9 @@ package nonisolated enum TugRPCStatus: String, Equatable, Hashable, Sendable, De
     case gameBlocked = "game_blocked"
     /// 〔GGL v1 이름 — v2 서버는 보내지 않는다〕 옛 서버가 보내도 `game_blocked` 와 같은 글(`GameBlockText.targetBlocked`).
     case targetGameBlocked = "target_game_blocked"
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(계약 CONTRACT-game-switch §4 — 새 판 시작만 막는다 · 거절 · 취소 · 판 중은 그대로).
+    /// 그룹 막기(`game_blocked`)보다 먼저 온다. 글은 `GameSwitchText.off` — 받으면 `GameBlockHook` 이 스위치를 다시 읽게 한다.
+    case gameOff = "game_off"
     case unknown
 
     package init(from decoder: any Decoder) throws {

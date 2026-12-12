@@ -159,9 +159,15 @@ package final class BumpSoccerDuelStore {
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook` · 다른 1:1 스토어와 같은 자리). 없으면 `game_blocked` 글이
     /// 이름 없이 그대로 보인다. 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
     /// 〔GGL §4-3〕 수락했는데 서버가 `game_blocked`(같은 그룹 사람끼리 — 함께 든 그룹이 박치기 축구를 막음)로 거절한 받은 신청 id(소문자). 서버는 신청을 지우지 않는다
     /// (만료로 사라짐) — 그 카드는 까닭 한 줄(`inviteBlockReason`)을 보이고 [거절]만 남긴다. 상대 쪽 막힘(`target_game_blocked`)은 넣지 않는다.
     package internal(set) var blockedInviteIDs: Set<String> = []
+    /// 〔게임 스위치〕 수락했는데 서버가 `game_off` 로 거절한 받은 신청 id(소문자) — 서버는 신청을 지우지 않으므로(만료로 사라짐) 다음 로비가
+    /// 되살리지 않게 숨긴다(같은 거절을 되풀이하지 않게). 계정을 바꾸면(`reset`) 지운다.
+    package internal(set) var switchedOffInviteIDs: Set<String> = []
 
     // 시험이 바꾸는 박자 · 시계.
     @ObservationIgnored package var clock: () -> Date = { Date() }
@@ -265,14 +271,19 @@ package final class BumpSoccerDuelStore {
 
     /// 받은 신청(창 로비 · 메뉴바 점 · 팝오버 배너 · 말풍선 · 사이드바 점이 모두 이것 하나). 지금 내 판 · 차단한 사람은 뺀다.
     /// **문이 닫혀 있으면 비어 있다**(⑥ · 언덕 bb540cd4).
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`) · `game_off` 로 거절된 신청(`switchedOffInviteIDs`)은 뺀다.
     package var visibleInvites: [BumpSoccerDuelInviteRow] {
-        guard doorOpen else { return [] }
+        guard doorOpen, !isHiddenBySwitch else { return [] }
         let current = match?.id.lowercased()
         return (lobby?.me?.incoming ?? []).filter { row in
             if let current, row.matchId.lowercased() == current { return false }
+            if switchedOffInviteIDs.contains(row.matchId.lowercased()) { return false }
             return !hiddenPeerIDs.contains((row.from?.id ?? "").lowercased())
         }
     }
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(준비 · 3-2-1 · 판 중 · 결과 기다림 — 다른 기기 판 포함. 연습은 `BumpSoccerPracticeRun` 몫). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(match.map { !$0.isFinished } ?? false) }
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
     package var outgoing: BumpSoccerDuelInviteRow? { lobby?.me?.outgoing }
     /// 신청할 사람(차단한 사람은 뺀다). 〔GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 빼지 않고 **맨 뒤**로(서로의 차례는 서버
@@ -642,6 +653,8 @@ package final class BumpSoccerDuelStore {
         if accept, response?.status == .ok { openWindow() }
         // 〔GGL §4-3 · v2〕 같은 그룹 사람끼리라 수락이 거절됐다 — 그 카드는 까닭 + [거절]만(서버는 신청을 지우지 않는다).
         if accept, response?.status == .gameBlocked { blockedInviteIDs.insert(matchID.lowercased()) }
+        // 〔게임 스위치〕 꺼진 게임이라 수락이 거절됐다 — 그 카드를 숨긴다(서버는 신청을 지우지 않는다 · 다시 읽기는 안내줄 고리).
+        if accept, response?.status == .gameOff { switchedOffInviteIDs.insert(matchID.lowercased()) }
         await loadLobby(users: false)
     }
 
@@ -1074,6 +1087,7 @@ package final class BumpSoccerDuelStore {
         signalAgain = false
         seenInviteIDs = []
         blockedInviteIDs = []
+        switchedOffInviteIDs = []
         finishedSeen = []
         startedSeen = []
         dismissedMatchIDs = []

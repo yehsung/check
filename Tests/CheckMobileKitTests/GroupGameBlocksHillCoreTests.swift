@@ -91,7 +91,8 @@ struct GroupGameBlocksHillWireTests {
     @Test("거절 어휘 둘 — unknown 바로 앞 · 글표는 GameBlockText(모르는 값은 그대로 unknown)")
     func statusVocabulary() throws {
         let all = HillDuelRPCStatus.allCases
-        #expect(Array(all.suffix(3)) == [.gameBlocked, .targetGameBlocked, .unknown])
+        // 〔게임 스위치 12-12〕 `game_off` 가 GGL 둘 뒤 · unknown 앞에 들어왔다(계약 CONTRACT-game-switch §4 — 서버도 game_off 를 game_blocked 보다 먼저 본다).
+        #expect(Array(all.suffix(4)) == [.gameBlocked, .targetGameBlocked, .gameOff, .unknown])
         #expect(try hgbDecode(HillDuelActionResponse.self, #"{"status":"game_blocked"}"#).status == .gameBlocked)
         #expect(try hgbDecode(HillDuelActionResponse.self, #"{"status":"target_game_blocked"}"#).status == .targetGameBlocked)
         #expect(try hgbDecode(HillDuelActionResponse.self, #"{"status":"team_game_nope"}"#).status == .unknown)

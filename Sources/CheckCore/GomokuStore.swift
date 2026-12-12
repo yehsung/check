@@ -437,6 +437,8 @@ package nonisolated enum GomokuNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다 — 한 줄 안내(스토어 고리가 스위치를 다시 읽게 한다).
+        case .gameOff: return GameSwitchText.off
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         default: return common(status)
@@ -467,6 +469,8 @@ package nonisolated enum GomokuNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 수락만 꺼짐으로 거절된다(거절 · 취소는 서버가 그대로 받는다) — 한 줄 안내 + 스위치 다시 읽기(고리).
+        case .gameOff where accept: return GameSwitchText.off
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }
             return CheckCoreShared.shortfallNotice(need: need, have: have)
@@ -828,9 +832,18 @@ package final class GomokuStore {
     }
 
     /// 받은 신청(화면용) — 차단으로 걷어낸 사람이 보낸 것을 뺀다. 배너·메뉴바 점(`bannerInvite`·`pendingIncomingInvites`)도 이것을 읽는다.
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleIncoming: [GomokuInvite] {
-        hiddenPeerIDs.isEmpty ? incoming : incoming.filter { !hiddenPeerIDs.contains($0.peer.id) }
+        if isHiddenBySwitch { return [] }
+        return hiddenPeerIDs.isEmpty ? incoming : incoming.filter { !hiddenPeerIDs.contains($0.peer.id) }
     }
+
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(대국 중 — 컴퓨터 상대 포함). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && phase != .playing }
 
     // MARK: UI 트랙이 CheckApp 에서 물리는 문
 
@@ -1651,6 +1664,9 @@ package final class GomokuStore {
                 // 판을 못 받아 온 경우에만 여기서 창을 띄워 받은 신청이 어떻게 됐는지 보게 한다.
                 if match?.id != id, !isWindowVisible { presentWindow?() }
             case .notFound, .notPending, .expired:
+                removeIncoming(id)
+            case .gameOff:
+                // 〔게임 스위치〕 꺼진 게임 — 카드가 남아 같은 거절을 되풀이하지 않게 지운다(스위치 다시 읽기는 안내줄 고리가 한다).
                 removeIncoming(id)
             default:
                 break

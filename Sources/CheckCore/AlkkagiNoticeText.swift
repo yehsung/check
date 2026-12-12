@@ -57,6 +57,8 @@ package nonisolated enum AlkkagiNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다 — 한 줄 안내(스토어 고리가 스위치를 다시 읽게 한다).
+        case .gameOff: return GameSwitchText.off
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)
         case .unsupportedClient where doorOpen == false: return unavailable
@@ -89,6 +91,8 @@ package nonisolated enum AlkkagiNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 수락만 꺼짐으로 거절된다(거절 · 취소는 서버가 그대로 받는다) — 한 줄 안내 + 스위치 다시 읽기(고리).
+        case .gameOff where accept: return GameSwitchText.off
         case .targetOutdated: return targetOutdated
         case .insufficient:
             if side == "challenger" { return "상대의 루비가 모자라요" }

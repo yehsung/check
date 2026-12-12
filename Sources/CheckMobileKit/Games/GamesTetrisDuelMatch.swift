@@ -520,14 +520,19 @@ struct GamesTetrisDuelMatchView: View {
             ZStack {
                 GamesTetrisDuelMiniBoard(cells: match.opponentBoard.cells)
                 if chrome.opponentToppedOut {
-                    Text(TetrisPhoneText.toppedOutTitle)
+                    // 〔1.0.25 출시 전 R13〕 판 폭 안 짧은 딱지 · 면 색 바탕 + 빨강 글(두 모드 4.5:1 넘음 — 전엔 검정 70% 위 빨강이라
+                    // 밝은 모드에서 읽기 어려웠다). 긴 글 '꼭대기에 닿았어요'는 이름 아래 상태 줄이 말한다.
+                    Text(TetrisPhoneText.toppedOutBadge)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(MobileTheme.danger)
-                        .padding(.horizontal, 4)
+                        .lineLimit(1)
+                        .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.black.opacity(0.7)))
-                        .fixedSize()
+                        .background(Capsule().fill(MobileTheme.surface))
+                        .overlay(Capsule().strokeBorder(MobileTheme.danger, lineWidth: 1))
+                        .frame(maxWidth: GamesTetrisDuelMiniBoard.size.width)
                         .allowsHitTesting(false)
+                        .accessibilityLabel(Text(TetrisPhoneText.toppedOutTitle))
                 }
             }
             VStack(alignment: .leading, spacing: MobileTheme.space1) {

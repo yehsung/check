@@ -15,7 +15,7 @@ import com.yehsung.aingcheck.feature.phone.routing.PhoneRouteTarget
  * (message · gomoku_invite · feedback_reply)뿐이라 이 판에서 보내면 서버 칸을 지어내게 된다 — 시스템 채널로만 끈다(두 겹 스위치의 바깥쪽).
  *
  * 〔판 10 · WP-18〕 새 아홉(계약 §5-2): 그룹 대화방([teamChat] — 와이어 `PushPrefs.teamChat` 칸이 있어 나 탭 토글 '그룹 대화방'이 선다, 대화방 문이
- * 열렸을 때만) · 가입 요청 · 가입 결과 · 대결 신청 여섯(시스템 채널로만 끈다). 설명 시트가 말하는 종류는 [primerKinds](판 9 다섯) 그대로다.
+ * 열렸을 때만) · 가입 요청 · 가입 결과 · 대결 신청 여섯(시스템 채널로만 끈다). 설명 시트는 [primerKinds] 묶음 다섯 줄(판 14 출시 전 R27).
  */
 enum class PhonePushKind(val rawValue: String, val settingTitle: String, val settingDetail: String) {
     message("message", "메시지", "누가 나에게 메시지를 보내면"),
@@ -34,6 +34,22 @@ enum class PhonePushKind(val rawValue: String, val settingTitle: String, val set
     alkkagiInvite("alkkagi_invite", "알까기 신청", "누가 알까기 대결을 신청하면"),
     rummyInvite("rummy_invite", "아잉 큐브 초대", "누가 아잉 큐브 방에 나를 초대하면"),
     mahjongInvite("mahjong_invite", "아잉 마작 초대", "누가 아잉 마작 방에 나를 초대하면");
+
+    /** 설명 시트 줄 이름 — 묶음 줄('그룹' · '대결 신청')만 다르고 나머지는 설정 이름 그대로(아이폰 PushKind.primerTitle). legacy 줄은 [settingTitle]. */
+    val primerTitle: String
+        get() = when (this) {
+            teamChat -> "그룹"
+            gomokuInvite -> "대결 신청"
+            else -> settingTitle
+        }
+
+    /** 설명 시트 줄 설명(아이폰 PushKind.primerDetail). */
+    val primerDetail: String
+        get() = when (this) {
+            teamChat -> "그룹 대화방에 새 글이 오거나 가입 요청 · 결과가 오면"
+            gomokuInvite -> "누가 1:1 대결을 신청하거나 방에 초대하면"
+            else -> settingDetail
+        }
 
     /** 지금 설정에서 켜져 있는가(앱 안 칸이 없는 종류는 늘 켜짐 — 시스템 채널로만 끈다). */
     fun isEnabled(prefs: PushPrefs): Boolean = when (this) {
@@ -62,8 +78,17 @@ enum class PhonePushKind(val rawValue: String, val settingTitle: String, val set
         /** 〔WP-18〕 대화방 문(`features.team_chat`)이 열렸을 때 나 탭 토글 — 위 셋 + 그룹 대화방. */
         fun configurable(teamChatOpen: Boolean): List<PhonePushKind> = if (teamChatOpen) configurable + teamChat else configurable
 
-        /** 알림 권한 설명 시트가 말하는 종류(판 9 다섯 그대로 — 새 종류로 시트를 늘리지 않는다). */
-        val primerKinds: List<PhonePushKind> = listOf(message, gomokuInvite, chessInvite, feedbackReply, workCheck)
+        /**
+         * 알림 권한 설명 시트의 줄 — 종류마다 한 줄이면 열네 줄이라 묶어서 다섯 줄(〔판 14 출시 전 R27 · 아이폰 1.0.25 B02〕 '그룹' · '대결 신청'이
+         * 묶음 줄이다). 묶음 줄의 글은 [primerTitle] · [primerDetail]. 전엔 판 9 다섯(메시지 · 오목 신청 · 체스 신청 · 제보 답장 · 근무 확인)이었다.
+         */
+        val primerKinds: List<PhonePushKind> = listOf(message, teamChat, gomokuInvite, feedbackReply, workCheck)
+
+        /** 판 9 다섯 줄 — 그룹 화면 문이 닫힌 legacy 는 판 9 와 한 글자도 안 다르다(DV-09 #d_rqHKpxTJvoil). 줄 글은 설정 이름 · 설명 그대로. */
+        val legacyPrimerKinds: List<PhonePushKind> = listOf(message, gomokuInvite, chessInvite, feedbackReply, workCheck)
+
+        /** 설명 시트 줄 — 그룹 문이 열렸으면 묶음 다섯 줄([primerKinds]), 닫혔으면(legacy) 판 9 다섯 줄. */
+        fun primerKinds(groupWording: Boolean): List<PhonePushKind> = if (groupWording) primerKinds else legacyPrimerKinds
 
         fun of(raw: String): PhonePushKind? = entries.firstOrNull { it.rawValue == raw }
     }

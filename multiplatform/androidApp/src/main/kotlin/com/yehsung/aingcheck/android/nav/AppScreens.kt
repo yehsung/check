@@ -165,15 +165,21 @@ class AppScreens(
     /** 알림 종류 저장 줄 — 세션 자리에서 돈다(설정 화면을 떠나도 저장이 끝나 세션 값이 서버를 따른다 — iOS 비구조 Task 와 같다). */
     val pushPrefsSaves: PushPrefsSaves = PushPrefsSaves(pushSettings, phone.session.scope)
 
-    /** 알림 권한 설명 시트(글자는 W2-f 한 벌). */
-    val primerContent: NotificationPrimerContent = NotificationPrimerContent(
+    /**
+     * 알림 권한 설명 시트(글자는 W2-f 한 벌). 〔판 14 출시 전 R27〕 그룹 문이 열렸으면([groupWording]) 아이폰 1.0.25 와 같은 묶음 다섯 줄
+     * (메시지 · 그룹 · 대결 신청 · 제보 답장 · 근무 확인), 닫힌 legacy 는 판 9 다섯 줄 그대로(DV-09).
+     */
+    fun primerContent(groupWording: Boolean): NotificationPrimerContent = NotificationPrimerContent(
         title = PhonePushText.primerTitle,
         body = PhonePushText.primerBody,
         macNote = PhonePushText.primerMacNote,
         settingsNote = PhonePushText.primerSettingsNote,
         allow = PhonePushText.primerAllow,
         later = PhonePushText.primerLater,
-        kinds = PhonePushKind.primerKinds.map { NotificationPrimerContent.Kind(it.rawValue, it.settingTitle, it.settingDetail) },
+        kinds = PhonePushKind.primerKinds(groupWording).map {
+            if (groupWording) NotificationPrimerContent.Kind(it.rawValue, it.primerTitle, it.primerDetail)
+            else NotificationPrimerContent.Kind(it.rawValue, it.settingTitle, it.settingDetail)
+        },
     )
 
     val primerPort: NotificationPrimerPort = object : NotificationPrimerPort {

@@ -66,6 +66,8 @@ object NotificationPrimerIcons {
         "chess_invite" -> AppIcon.Chess
         "feedback_reply" -> AppIcon.DraftsFill
         "work_check" -> AppIcon.ScheduleFill
+        // 〔판 14 출시 전 R27〕 묶음 줄 '그룹'(아이폰 bubble.left.and.bubble.right.fill).
+        "team_chat" -> AppIcon.ForumFill
         else -> AppIcon.NotificationsFill
     }
 

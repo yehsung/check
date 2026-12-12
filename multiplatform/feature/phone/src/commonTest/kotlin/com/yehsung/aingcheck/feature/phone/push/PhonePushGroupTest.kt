@@ -215,10 +215,23 @@ class PhonePushGroupTest {
             assertEquals(h.app.push.prefs, kind.setting(false, h.app.push.prefs), "$kind")
             assertTrue(kind.isEnabled(h.app.push.prefs), "$kind")
         }
-        // 설명 시트는 판 9 다섯 그대로.
+        // 〔판 14 출시 전 R27〕 설명 시트는 아이폰 1.0.25 와 같은 묶음 다섯 줄 — '그룹' · '대결 신청'이 묶음 줄.
         assertEquals(
-            listOf("message", "gomoku_invite", "chess_invite", "feedback_reply", "work_check"),
+            listOf("message", "team_chat", "gomoku_invite", "feedback_reply", "work_check"),
             PhonePushKind.primerKinds.map { it.rawValue },
         )
+        assertEquals(
+            listOf("메시지", "그룹", "대결 신청", "제보 답장", "근무 확인"),
+            PhonePushKind.primerKinds.map { it.primerTitle },
+        )
+        assertEquals("그룹 대화방에 새 글이 오거나 가입 요청 · 결과가 오면", PhonePushKind.teamChat.primerDetail)
+        assertEquals("누가 1:1 대결을 신청하거나 방에 초대하면", PhonePushKind.gomokuInvite.primerDetail)
+        assertEquals(PhonePushKind.message.settingDetail, PhonePushKind.message.primerDetail)
+        // legacy(그룹 문 닫힘)는 판 9 다섯 그대로(DV-09).
+        assertEquals(
+            listOf("message", "gomoku_invite", "chess_invite", "feedback_reply", "work_check"),
+            PhonePushKind.primerKinds(groupWording = false).map { it.rawValue },
+        )
+        assertEquals(PhonePushKind.primerKinds, PhonePushKind.primerKinds(groupWording = true))
     }
 }

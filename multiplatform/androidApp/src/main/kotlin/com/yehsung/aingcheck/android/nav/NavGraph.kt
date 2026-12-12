@@ -208,7 +208,7 @@ fun TabsNavHost(
             gamesGraph(app, navController, navigator, open, onTabBarHidden)
             meGraph(app, navController, open)
             dialog<Dest.NotificationPrimerSheet> {
-                NotificationPrimerRouteScreen(app.primerContent, app.primerPort)
+                NotificationPrimerRouteScreen(app.primerContent(com.yehsung.aingcheck.ui.components.LocalGroupWording.current), app.primerPort)
                 DisposableEffect(Unit) { onDispose { app.phone.push.primerDidDisappear() } } // 끌어내림 · 뒤로가기 포함
             }
         }

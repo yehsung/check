@@ -61,6 +61,7 @@ class NotificationPrimerDesktopTest {
         assertEquals(AppIcon.Chess, NotificationPrimerIcons.of("chess_invite"))
         assertEquals(AppIcon.DraftsFill, NotificationPrimerIcons.of("feedback_reply"))
         assertEquals(AppIcon.ScheduleFill, NotificationPrimerIcons.of("work_check"))
+        assertEquals(AppIcon.ForumFill, NotificationPrimerIcons.of("team_chat"))
         assertEquals(AppIcon.NotificationsFill, NotificationPrimerIcons.of("future_kind"))
     }
 }

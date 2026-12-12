@@ -25,12 +25,17 @@ extension WorkTimerStore {
         shopTab = tab
     }
 
-    /// 상점을 여는 문 하나(둘째 판 s1 · s2 · 셋째 판 4-1-2). `select` 면 [캐릭터] 탭에서 그 칸을 고른 채 연다.
+    /// 상점을 여는 문 하나(둘째 판 s1 · s2 · 셋째 판 4-1-2). `select` 면 [캐릭터] 탭에서 그 칸을 고른 채 연다
+    /// ([뽑기] 탭이면 조각 교환 전용 캐릭터만 그 교환 칸을 고른다 — `showGachaTab(for:)`).
     /// `origin` 이 캐릭터 고르기면 상점 ‹ 가 고르기로 돌아간다(첫 판 pop-18 '들어온 화면으로').
     func openShop(tab: ShopTab = .characters, select id: String? = nil, origin: ShopOrigin = .home) {
         if !isShopPanelVisible { toggleShopPanel() }
         guard isShopPanelVisible else { return }
         shopOrigin = origin
+        if tab == .gacha {
+            showGachaTab(for: id)
+            return
+        }
         selectShopTab(tab)
         if let id, tab == .characters, shopPickedCharacterID != id {
             selectShopItem(.character(id))

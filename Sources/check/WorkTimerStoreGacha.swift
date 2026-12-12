@@ -14,14 +14,12 @@ import Foundation
 // 5xx · 응답 해석 실패)에서는 그 id 를 **쥔 채** 남긴다 — 다시 누르면 같은 id 로 묻고, 서버가 이미 처리했으면 `replayed` 로 처음
 // 결과가 온다. 버튼은 왕복 중 잠기고(`isGachaBusy`), 스토어도 한 번 더 막는다(뷰의 비활성화는 장식일 수 있다 — 클라 게이트는 짝으로).
 
-/// 뽑기 패널의 보기. 패널 높이가 고정이라(`GachaPanel.height`) 한 번에 하나만 보인다.
+/// [뽑기] 탭 윗판의 보기(셋째 판 4-1-3 — 안쪽 캡슐 탭은 걷었다. 조각 교환은 늘 그 아래에 보인다).
 enum GachaPanelMode: Equatable, Sendable, CaseIterable {
-    /// [뽑기] — 큰 버튼 + 결과 연출.
+    /// 확률 띠(그림 + %).
     case pull
-    /// [확률 보기] — 일곱 줄(이름 · 상점가 또는 뽑기 전용 · 확률).
+    /// '확률표 ›'를 누름 — 띠 자리에 확률표(이름 · 상점가 · 확률 · 맨 아래 규칙 한 줄).
     case odds
-    /// [조각 교환] — 내 조각 + 교환 목록.
-    case exchange
 }
 
 /// 뽑기 한 번의 표(동기 반쪽이 끊고 왕복 반쪽이 쓴다). 떠날 때의 세대 · 능력 번호를 쥔다 — 왕복 중 로그아웃하면 결과를 버린다.
@@ -87,6 +85,7 @@ extension WorkTimerStore {
         if !isGachaPanelOpen {
             gachaNotice = nil
             gachaNoticeIsError = false
+            gachaPickedExchangeID = nil
         }
         gachaPanelMode = mode
         isGachaPanelOpen = true
@@ -103,13 +102,37 @@ extension WorkTimerStore {
         if shopTab == .gacha { shopTab = .characters }
         gachaNotice = nil
         gachaNoticeIsError = false
+        gachaPickedExchangeID = nil
     }
 
-    /// 뽑기 패널 안의 보기 전환(뽑기 · 확률 · 교환).
+    /// 윗판의 보기 전환(확률 띠 · 확률표).
     func setGachaPanelMode(_ mode: GachaPanelMode) {
         gachaPanelMode = mode
         gachaNotice = nil
         gachaNoticeIsError = false
+    }
+
+    /// '확률표 ›' — 띠 자리에 확률표를 펴고 접는다(확률 공개는 한 벌 — 둘째 판 s3).
+    func toggleGachaOdds() {
+        setGachaPanelMode(gachaPanelMode == .odds ? .pull : .odds)
+    }
+
+    /// 조각 교환 칸을 누름 — **고르기만** 한다(셋째 판 4-1-3 4번). 같은 칸을 다시 누르면 푼다. 교환은 판의 [교환하기](`exchangeGacha`).
+    /// 앞 칸의 결과 한 줄이 새 칸의 판에 묻어나지 않게 한 줄을 비운다. 왕복 중에는 바꾸지 않는다(결과가 그 칸의 판에 도착한다).
+    func selectGachaExchange(_ characterID: String) {
+        guard !isGachaBusy, purchasingID == nil else { return }
+        gachaPickedExchangeID = gachaPickedExchangeID == characterID ? nil : characterID
+        gachaNotice = nil
+        gachaNoticeIsError = false
+    }
+
+    /// [뽑기] 탭으로 간다. 조각 교환 전용(흑우)이면 그 교환 칸을 고른 채 — 뽑기에는 안 나오므로 갈 곳이 그 칸뿐이다(둘째 판 s4).
+    /// 황금 · 무지개는 뽑기로도 나오므로 고르지 않는다. 교환표에 없는 id 는 고르지 않는다(서버가 정한 목록 밖).
+    func showGachaTab(for characterID: String? = nil) {
+        selectShopTab(.gacha)
+        guard shopTab == .gacha, let characterID, CharacterCatalog.isShardOnlyBuiltIn(characterID),
+              gachaShardCost(of: characterID) != nil, gachaPickedExchangeID != characterID else { return }
+        selectGachaExchange(characterID)
     }
 
     /// 캐릭터 고르기에서 **잠긴** 카드를 눌렀을 때: 상점을 연다(셋째 판 4-1-2 5번 — 문은 `openShop` 하나).
@@ -118,7 +141,7 @@ extension WorkTimerStore {
     /// [캐릭터] 탭에서 그 칸을 고른 채 연다.
     func openShopForLockedCharacter(_ id: String) {
         if Self.isGachaOnly(id, rows: shopCharacters), isGachaAvailable, gachaOffers(id) {
-            openShop(tab: .gacha, origin: .characterPicker)
+            openShop(tab: .gacha, select: id, origin: .characterPicker)
             return
         }
         openShop(tab: .characters, select: id, origin: .characterPicker)
@@ -426,7 +449,7 @@ extension WorkTimerStore {
 
     // MARK: 조각 교환
 
-    /// 교환 목록의 [교환]. 조각만 쓰고 루비는 움직이지 않는다(서버도 루비 장부를 안 쓴다).
+    /// 판의 [교환하기](셋째 판 — 칸을 고른 뒤 한 번 더 확인). 조각만 쓰고 루비는 움직이지 않는다(서버도 루비 장부를 안 쓴다).
     func exchangeGacha(_ characterID: String) {
         guard !isGachaBusy, purchasingID == nil else { return }
         let availability = GachaRules.exchangeAvailability(characterID: characterID,
@@ -526,6 +549,7 @@ extension WorkTimerStore {
         gachaInfo = nil
         isGachaPanelOpen = false
         gachaPanelMode = .pull
+        gachaPickedExchangeID = nil
         gachaPulling = false
         gachaExchangingID = nil
         gachaLastResult = nil

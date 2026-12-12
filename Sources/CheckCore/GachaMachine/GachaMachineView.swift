@@ -140,6 +140,17 @@ package final class GachaMachineLink {
         guard let director else { return false }
         return director.hasUnrevealedTurn(director.clock())
     }
+
+    /// 이번 판이 **새로 얻은** 캐릭터(새 캐릭터 · 처음 나온 황금 · 무지개)이면 그 결과와 공개가 자리 잡는(버튼이 뜨는) 시각. 아니면 nil.
+    /// 호스트(맥 뽑기 창 테두리)가 그 시각에 [지금 입기]를 붙인다(맥 셋째 판 4-1-4 2번 — 기계 화면은 폰과 한 벌이라 건드리지 않는다).
+    /// 읽기만 한다 — 감독은 `@Observable` 이라 호스트 몸통에서 읽으면 판이 바뀔 때(결과 · 캡슐 열기 · 다음 판) 다시 그려진다.
+    package var newCharacterReveal: (outcome: GachaRevealOutcome, settlesAt: Date)? {
+        guard let director, director.commitTime != nil, director.failTime == nil, let result = director.result,
+              let burst = director.burstTime else { return nil }
+        let isNew = result.kind == .new || (result.kind.isRare && !result.isRareDuplicate)
+        guard isNew else { return nil }
+        return (result, burst.addingTimeInterval(director.goldBuild + director.buttonsAt(result.kind)))
+    }
 }
 
 /// 설계 무대(380×460)를 받은 자리에 비율 그대로 맞춰 가운데 둔다. 바탕 · 무대 조명 · 황금 어둠 · 섬광은 무대 밖까지

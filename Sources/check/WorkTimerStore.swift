@@ -989,6 +989,8 @@ final class WorkTimerStore {
     var isGachaPanelOpen = false
     /// 뽑기 패널의 보기.
     var gachaPanelMode: GachaPanelMode = .pull
+    /// [뽑기] 탭에서 고른 조각 교환 칸(셋째 판 4-1-3 4번 — 칸은 고르기만, 판의 [교환하기]가 실제 교환). nil = 안 고름(판 없음).
+    var gachaPickedExchangeID: String?
     /// 뽑기 왕복 중(버튼 잠금 — 연타가 두 번 깎지 않게. 서버 멱등키가 마지막 방어선이다).
     var gachaPulling = false
     /// 교환 왕복 중인 캐릭터 id.

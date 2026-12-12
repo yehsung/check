@@ -88,6 +88,8 @@ final class GroupStoreState {
     var pendingConfirm: GroupConfirm?
     /// 그룹원 관리 줄 중 펼친 사람(역할 · 넘기기 · 내보내기 단추).
     var expandedMemberID: String?
+    /// 그룹 설정에서 펼친 칸(셋째 판 4-4-3 ③ — 처음엔 모두 접힘. 그룹 화면을 열고 닫으면 다시 접힘).
+    var openSettingsFolds: Set<GroupSettingsFold> = []
 
     init() {}
 
@@ -111,6 +113,7 @@ final class GroupStoreState {
         joinedGroupID = nil
         pendingConfirm = nil
         expandedMemberID = nil
+        openSettingsFolds = []
         message = ""
     }
 

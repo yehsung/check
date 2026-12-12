@@ -102,6 +102,8 @@ struct GamesTankLogicalBoard: View {
     let sprites: GamesTankSprites
     let palette: GamesTankPalette
     let reduceMotion: Bool
+    /// 〔게임 스위치 12-12〕 서버가 탱크를 껐다 — 카드의 시작 · 다시 단추를 숨긴다(판 위 톡도 `GamesPlayController.newRoundsAllowed` 가 막는다).
+    @Environment(\.gamesNewRoundsOff) private var newRoundsOff
 
     var body: some View {
         let hud = screen.hud
@@ -313,7 +315,7 @@ struct GamesTankLogicalBoard: View {
             .padding(.horizontal, GamesTankCardLayout.sidePadding)
             .frame(width: size.width, height: size.height - GamesTankCardLayout.bottomPadding - GamesTankCardLayout.buttonHeight - 4,
                    alignment: .top)
-            ForEach(Array(rects.enumerated()), id: \.offset) { _, item in
+            ForEach(Array((newRoundsOff ? [] : rects).enumerated()), id: \.offset) { _, item in
                 let primary = item.button == .fromCheckpoint || rects.count == 1
                 let label: String = {
                     if blocked { return GamesTankText.blockedAction }

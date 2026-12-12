@@ -76,6 +76,8 @@ package final class GamesPlayController {
     /// "커피 가득!" 팝(언덕 — 줍는 걸음의 사건 번호 · 걸음). 그림이 `GamesHillCoffeePop.ticksVisible` 동안 띄운다. 새 판이 켜지면 비운다.
     package private(set) var hillCoffeePop: GamesHillCoffeePop?
 
+    /// 〔게임 스위치 12-12〕 새 판(시작 · 다시)을 켜도 되는가 — 허브가 건다(서버가 이 게임을 껐으면 거짓). 돌고 있는 판의 입력은 보지 않는다.
+    @ObservationIgnored package var newRoundsAllowed: @MainActor () -> Bool = { true }
     /// 판이 **시작됐다**(탭으로 ready/결과 → 진행). 허브가 라운드 토큰을 챙긴다.
     @ObservationIgnored package var onStarted: (@MainActor () -> Void)?
     /// 유효하게 끝난 판의 점수. 판마다 한 번.
@@ -180,6 +182,8 @@ package final class GamesPlayController {
     /// 판을 끝낸다. 시작 전·결과 카드에서만 `action()`(= 새 판)이다.
     package func tap(tankHit: TankStartChoice.Button? = nil) {
         guard !isFrozen else { return }
+        // 〔게임 스위치〕 판 밖의 탭은 새 판(시작 · 다시 · 언덕 결과 → 시작 전)이다 — 꺼진 게임이면 듣지 않는다.
+        guard isPlaying || newRoundsAllowed() else { return }
         let wasPlaying = isPlaying
         switch kind {
         case .timingBar:
@@ -276,6 +280,8 @@ package final class GamesPlayController {
             return
         }
         let wasPlaying = isPlaying
+        // 〔게임 스위치〕 시작 카드에서 페달을 밟으면 출발이다 — 꺼진 게임이면 듣지 않는다(놓는 쪽은 그대로).
+        if !wasPlaying, gas || brake, !newRoundsAllowed() { return }
         if hill.phase == .ready { hill.setCourseSeed(HillCourse.seed(for: courseDate())) }
         hill.setControls(gas: gas, brake: brake)
         noteRoundStartIfNeeded(wasPlaying: wasPlaying)

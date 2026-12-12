@@ -119,8 +119,14 @@ extension GamesStore {
         // 〔B15〕 '새 게임' 딱지는 앱 시계의 서울 날로 센다(안드로이드 `phoneHubTiles(today =)` 와 같음).
         let today = GamesHubCatalog.seoulDay(epochSeconds: context.clock.now().timeIntervalSince1970)
         // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기)은 칸이 서지 않는다 — 입구 · '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠 모두 빠짐.
+        // 〔게임 스위치 12-12〕 서버가 끈 게임 칸도 통째로 숨는다(회색 · 자물쇠 없음) — 단 내 판이 흐르는 칸은 남긴다(`GamesSwitch.swift` 머리말 ②).
+        // 내림과 따로 판정한다(내림 = 없는 게임 · 스위치 = 잠깐 쉬는 게임). '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠는 이 목록을 따라간다.
         return GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }
+            .filter { !switchHidesTile($0) }
     }
+
+    /// 스위치 판정이 링크 쪽에서 칸 사실(내 판)을 읽는 문(`switchHidesRoute`) — 칸 목록과 같은 칸을 짓는다.
+    func hubTileForSwitch(_ e: GamesHubEntry) -> PhoneHubTile? { hubTile(e) }
 
     /// 오늘 순위표를 하나라도 불러오지 못했다(§3-2 — 상금 자리에 "기록을 불러오지 못했어요"). 당겨서 다시 받는다.
     package var hubBoardsFailed: Bool {

@@ -220,6 +220,8 @@ struct GamesMiniGameScreen: View {
             TimelineView(.animation(minimumInterval: MiniGameFrameRate.minimumInterval(forRefreshRate: refreshHz),
                                     paused: !controller.isPlaying || framesFrozen || controller.isFrozen)) { context in
                 canvasContent(controller)
+                    // 〔게임 스위치 12-12〕 꺼진 게임은 카드의 '톡 해서 시작 · 다시'를 숨긴다(새 판 탭은 구동기가 듣지 않는다 — 돌던 판은 끝까지).
+                    .environment(\.gamesNewRoundsOff, store.isSwitchedOff(kind.switchKey))
                     .onChange(of: context.date) { _, now in
                         guard !framesFrozen else { return }
                         controller.tick(at: now)

@@ -20,6 +20,8 @@ struct GamesTab: View {
                 .navigationTitle(GamesText.tabTitle)
                 .tabRootHeaderChrome()
                 .refreshable {
+                    // 〔게임 스위치 12-12〕 당긴 것에 답한다 — 스로틀 없이 먼저 읽는다(꺼진 칸이 숨고 · 켜진 칸이 다시 선다).
+                    await store.gameSwitches.refresh(force: true)
                     for kind in MiniGameKind.phoneCases { await store.miniGames.loadBoard(kind, withWinner: false) }
                     await store.context.gomoku.loadInbox()
                     // 체스는 받은함 RPC 가 없다 — 받은 신청·진행 판·전적이 전부 로비 응답에 실려 온다(`GamesStore.hubDidAppear`).

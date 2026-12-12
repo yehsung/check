@@ -21,6 +21,8 @@ struct GamesSoccerScreen: View {
                 lobby
             }
         }
+        // 〔게임 스위치 12-12〕 서버가 축구를 껐다 — 결과의 다시 단추(연습 '다시 하기' · 1:1 '다시 신청')를 숨긴다. 하던 판 · 연습은 끝까지 간다.
+        .environment(\.gamesNewRoundsOff, duel.isSwitchedOff)
         .background(MobileTheme.background.ignoresSafeArea())
         .navigationTitle(GamesSoccerText.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -66,7 +68,8 @@ struct GamesSoccerScreen: View {
                     SectionHeader(BumpSoccerDuelText.peopleHeading)
                     InsetGroup { users(blockedBy: blockedBy) }
                 }
-                practiceSection
+                // 〔게임 스위치 12-12〕 축구가 꺼지면 연습까지 숨긴다(계약 §2 — 앱 안 모드는 그 게임 키를 따른다 · '연습은 늘 보임'보다 스위치가 이긴다).
+                if !duel.isSwitchedOff { practiceSection }
                 SectionHeader(showsDuel ? BumpSoccerDuelText.recordHeading : GamesSoccerText.howToHeading)
                 InsetGroup {
                     VStack(alignment: .leading, spacing: 8) {

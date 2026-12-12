@@ -81,7 +81,11 @@ package enum MobileDemo {
         let missions = MobileDemoMissionsRoute(demoRoute: route)
         // 선물 장면의 수령 기록 — 받은 뒤 요청은 받은 뒤 바늘로 고른다(받은 것만 보유 · 선물 없음 — `MobileDemoCakeGiftRoute` 머리말).
         let giftLedger = cakeGift?.makeLedger() ?? MobileDemoCakeGiftRoute.Ledger()
+        // 〔게임 스위치 12-12〕 `-AingCheckDemoGameSwitchesOff hill,hill_duel,bump_soccer,tank` — 서버가 그 게임들을 끈 것처럼 `game_switches` 에 답한다
+        // (앱의 진짜 읽기 길 · 저장 · 칸 숨김을 그대로 지난다). 인자가 없으면 픽스처가 없어 404 = 옛 서버 → 모두 켜짐.
+        let switchesOff = gameSwitchesOff(arguments: arguments)
         MobileStubURLProtocol.register(host: host) { raw in
+            if let switchesOff, raw.rpcName == "game_switches" { return .json(switchesOff) }
             // 선물 장면이면 바늘(`demo-gift` · 받은 뒤 `demo-gift-got-…`)을 먼저 붙인다 — 그 뒤는 다른 장면과 같은 길이다.
             let request = teamRoster?.rewrite(raw) ?? cakeGift.map { $0.rewrite(raw, ledger: giftLedger) } ?? raw
             var response = index.response(for: missions?.rewrite(request) ?? request, scenario: missions?.scene ?? scenario)
@@ -132,6 +136,15 @@ package enum MobileDemo {
     }
 
     package static let appearanceSuiteName = "com.yehsung.aingcheck.scratch.demo-appearance"
+
+    /// 〔게임 스위치〕 `-AingCheckDemoGameSwitchesOff <키,키…>` → `game_switches` 응답 본문(쉼표로 가른 키 · 빈 값이면 모두 켜짐). 인자가 없으면 nil.
+    package static func gameSwitchesOff(arguments: [String]) -> String? {
+        guard let raw = value(of: "-AingCheckDemoGameSwitchesOff", in: arguments) else { return nil }
+        let keys = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let off = keys.map { "\"\($0)\"" }.joined(separator: ",")
+        let all = GameSwitchKey.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
+        return #"{"v":1,"off":[\#(off)],"keys":[\#(all)]}"#
+    }
 
     /// 데모 실행의 화면 모드 시작값: `-AingCheckDemoAppearance light|dark|system` 이면 그 값, 없으면 지난 실행에서 고른 값을 지워 시스템.
     package static func seedAppearance(arguments: [String], into defaults: UserDefaults) {

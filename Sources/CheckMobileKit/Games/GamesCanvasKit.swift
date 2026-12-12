@@ -12,6 +12,12 @@ import UIKit
 // `ImageRenderer` 로 그려 재려면(언덕 그림 증거) 카드가 맥에서도 보여야 한다. iOS 전용은 둘뿐이다: 플래피 아잉 그림
 // (`FlappyAingArt` — UIImage 캐시)과 화면 주사율(`GamesDisplay` — UIApplication). 그 둘만 `#if os(iOS)` 안에 둔다.
 
+extension EnvironmentValues {
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다 — 새 판을 여는 글 · 단추('톡 해서 시작' · '톡 해서 다시' · 축구 결과의 다시 단추 · 탱크 카드 단추)를 숨긴다.
+    /// 돌고 있는 판은 끝까지 간다(계약 §5). 게임 화면이 그 게임 키로 건다(`GamesMiniGameScreen` · 축구 화면).
+    @Entry var gamesNewRoundsOff: Bool = false
+}
+
 /// 시작 안내·결과 카드. w15: **불투명**(비평 14~19 — 반투명이라 플래피 기둥 선이 점수 뒤로 비치고 아잉이 카드 뒤에 흐리게 갇혔다) ·
 /// 조작 안내는 버튼처럼 생긴 캡슐 대신 손가락 기호 + 글자(캔버스 전체가 누름 영역이다) · 보조 글은 한 단계 밝게.
 struct GamesOverlayCard: View {
@@ -25,6 +31,7 @@ struct GamesOverlayCard: View {
     var showsAing = false
     var tint: Color = CheckTheme.accent
     var scale: CGFloat = 1
+    @Environment(\.gamesNewRoundsOff) private var newRoundsOff
 
     var body: some View {
         VStack(spacing: 6 * scale) {
@@ -53,14 +60,16 @@ struct GamesOverlayCard: View {
                 .foregroundStyle(subtitleIsHighlighted ? CheckTheme.working : CheckTheme.primaryText.opacity(0.78))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 4 * scale) {
-                Image(systemName: "hand.tap.fill")
-                    .accessibilityHidden(true)
-                Text(action)
+            if !newRoundsOff {
+                HStack(spacing: 4 * scale) {
+                    Image(systemName: "hand.tap.fill")
+                        .accessibilityHidden(true)
+                    Text(action)
+                }
+                .font(.system(size: 13 * scale, weight: .semibold))
+                .foregroundStyle(tint)
+                .padding(.top, 4 * scale)
             }
-            .font(.system(size: 13 * scale, weight: .semibold))
-            .foregroundStyle(tint)
-            .padding(.top, 4 * scale)
         }
         .padding(.horizontal, 18 * scale)
         .padding(.vertical, 14 * scale)

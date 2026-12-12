@@ -62,9 +62,27 @@ struct GamesHubScreen: View {
             try? await Task.sleep(for: .seconds(2))
             store.context.router.popToRoot(.games)
         }
+        .task {
+            // 데모 스크린샷 전용(`-AingCheckDemoHubGroup solo|duel|multi`): 무리 화면(격자)을 한 번 연다 — 줄 끝에 있어 첫 화면에 안 보이는 칸
+            // (게임 스위치로 숨은 언덕 · 탱크 · 축구)을 한눈에 본다. 실행에 한 번만(돌아와도 다시 열지 않는다). 출시 빌드엔 없다.
+            guard store.context.isDemo, !GamesHubDemoOnce.groupOpened,
+                  let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoHubGroup"),
+                  ProcessInfo.processInfo.arguments.indices.contains(index + 1),
+                  let group = GamesHubGroup(rawValue: ProcessInfo.processInfo.arguments[index + 1]) else { return }
+            GamesHubDemoOnce.groupOpened = true
+            router.push(GamesDestination.group(group), on: .games)
+        }
         #endif
     }
 }
+
+#if DEBUG
+/// 데모 무리 화면을 실행에 한 번만 연다(`-AingCheckDemoHubGroup`).
+@MainActor
+enum GamesHubDemoOnce {
+    static var groupOpened = false
+}
+#endif
 
 /// 무리 전체 화면(무리 머리를 누름 — §1-8): 시스템 내비(뒤로 + 무리 이름) · '혼자'만 상금 한 줄 · 3열(큰 글자 2열) 격자.
 struct GamesHubGroupScreen: View {

@@ -114,6 +114,8 @@ enum PokePresenceFilterText {
     /// 칸 묶음 전체의 보이스오버 이름.
     static let groupLabel = "목록 거르기"
 
+    /// 그룹 칩만 걸고(전체 칸) 그 그룹 사람이 목록에 없을 때.
+    static let noneInGroup = "이 그룹엔 보일 사람이 없어요"
     /// 근무중 칸에 아무도 없을 때.
     static let noneWorking = "지금 근무 중인 사람이 없어요"
     /// 자리비움 칸에 아무도 없을 때.
@@ -149,16 +151,30 @@ struct PokeDirectoryNarrowing: Equatable {
 
     /// `sorted` 는 이미 정렬된 목록이다(`PokePanelOrder`). 사람이 없으면 칸도 검색 칸도 안 서므로 거르는 중이 아니다 —
     /// 빈 목록 문구('아직 다른 사용자가 없어요' · 불러오는 중)를 그대로 둔다.
-    static func apply(_ sorted: [PokeDirectoryEntry], query: String, presence: PokePresenceFilter) -> PokeDirectoryNarrowing {
+    /// `members` 는 그룹 칩(셋째 판 4-4-6 ② — 홈 칩으로 들어온 때)이 남길 사람이다. nil 이면 그룹으로 거르지 않는다.
+    /// 그룹 칩이 걸려 있으면 그 그룹은 '거르기 전 목록'의 바탕이다 — 목록 자리를 붙드는 높이(`PokeSearchListHeight`)도 칩 안의 사람으로 잰다
+    /// (칩으로 들어오자마자 다른 그룹 사람 몫의 빈자리가 서지 않게). 칩을 ✕ 로 풀면 목록이 그때 한 번 자란다.
+    static func apply(_ sorted: [PokeDirectoryEntry], query: String, presence: PokePresenceFilter,
+                      members: Set<String>? = nil) -> PokeDirectoryNarrowing {
         guard !sorted.isEmpty else { return PokeDirectoryNarrowing(rows: [], isNarrowed: false, emptyText: nil) }
+        let inGroup = scoped(sorted, members: members)
+        guard !inGroup.isEmpty else {
+            return PokeDirectoryNarrowing(rows: [], isNarrowed: false, emptyText: PokePresenceFilterText.noneInGroup)
+        }
         let isSearching = !PokeDirectorySearch.SearchKey(query).isEmpty
-        let inPresence = presence == .all ? sorted : sorted.filter(presence.admits)
+        let inPresence = presence == .all ? inGroup : inGroup.filter(presence.admits)
         let rows = isSearching ? PokeDirectorySearch.filter(inPresence, query: query) : inPresence
         return PokeDirectoryNarrowing(
             rows: rows,
             isNarrowed: isSearching || presence != .all,
             emptyText: PokePresenceFilterText.empty(presence: presence, isSearching: isSearching)
         )
+    }
+
+    /// 그룹 칩(셋째 판 4-4-6 ②)이 남길 사람 — 순서 그대로 빼기만 한다. 칩이 없으면 그대로.
+    static func scoped(_ sorted: [PokeDirectoryEntry], members: Set<String>?) -> [PokeDirectoryEntry] {
+        guard let members else { return sorted }
+        return sorted.filter { members.contains($0.userID) }
     }
 }
 

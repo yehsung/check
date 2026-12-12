@@ -1585,6 +1585,10 @@ final class WorkTimerStore {
     // 목록 거르기 칸 '전체 · 근무중 · 자리비움'(2026-11-18 제보). 앱이 켜져 있는 동안 남는다(패널을 닫았다 열어도 고른 칸 그대로) ·
     // 로그아웃하면 전체로 돌아간다(clearPersistedSession). 화면만 거르는 값이라 조회 · 폴링과 무관하다(`PokePresenceFilter`).
     var pokePresenceFilter: PokePresenceFilter = .all
+    // 셋째 판 4-4-6 ①② — 콕 목록 맨 위 '그룹 대화방' 묶음을 접어 두었는가(접은 채 기억 — 처음 값은 init 이 defaults 에서) ·
+    // 홈 '● N명 근무중 ›'으로 들어왔을 때 그 그룹만 보이는 칩(✕ · 패널을 닫거나 레일로 다시 열면 풀린다). `WorkTimerStorePokeUX3.swift`.
+    var pokeGroupRoomsCollapsed = false
+    var pokeGroupScope: PokeGroupScope?
     // ── 울트라 재화 지갑 (v0.2.34) ──
     //
     // v0.2.33 의 세 미러(ultraPokeSpentDay / ultraRemainingToday / ultraRemainingDay)는 **통째로 지웠다.**
@@ -2420,6 +2424,7 @@ final class WorkTimerStore {
         miniGameKind = MacGamesTakedown.shownKind(MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar)
         // 앱스토어 판의 AI 기록 읽기 동의(v0.3.51). 키가 없으면 거절이다 — 첫 실행 안내나 설정 스위치만 켠다.
         aiToolDataConsent = defaults.bool(forKey: AIToolDataConsent.key)
+        pokeGroupRoomsCollapsed = defaults.bool(forKey: Self.pokeGroupRoomsCollapsedKey)
         // 수동 [근무 종료]의 자동 시작 억제를 복구한다. 단, 앱이 1시간 넘게 죽어 있었다면(밤새 꺼짐·재부팅)
         // 그 공백 자체가 '부재'이므로 여기서 푼다 — 살아 있는 동안의 공백 관측(onAbsenceGap)은 스케줄러가
         // 하지만, 앱이 꺼져 있던 시간은 마지막 생존 스탬프와의 차이로만 잴 수 있다.
@@ -3380,6 +3385,7 @@ final class WorkTimerStore {
     func closePokePanel() {
         isPokePanelVisible = false
         pokeNotice = nil
+        pokeGroupScope = nil
         // 메시지 결과 문구도 같은 이유로 여기서 죽인다(pokeNotice 주석의 그 회귀 — 나갔다 돌아오면 낡은 줄이 남는다).
         // 수신 큐(receivedMessages)는 **건드리지 않는다**: 그건 패널이 아니라 말풍선의 것이고,
         // 패널을 닫았다고 아직 한 번도 안 뜬 글자를 버리면 take_pokes 가 이미 소비한 그 글자는 영영 사라진다.
@@ -3408,6 +3414,8 @@ final class WorkTimerStore {
             closeMissionPanel()
             closeGroupPanel()
             isInsightsPanelVisible = false
+            // 레일로 열면 그룹 칩 없이(셋째 판 4-4-6 ② — 칩은 홈 '● N명 근무중 ›'으로 들어올 때만 선다).
+            pokeGroupScope = nil
             loadPokeDirectory()
             // 맨 위 '그룹 대화방' 묶음의 마지막 글 · 안 읽은 수(12-01) — 60초 하한이라 자주 열어도 한 번이다. 문이 닫혀 있으면 0건.
             Task { @MainActor in await refreshGroupChatUnreadIfDue() }
@@ -4611,6 +4619,7 @@ extension WorkTimerStore {
         pokeNotice = nil
         // 거르기 칸도 처음(전체)으로 — 다음 사람이 찌르기 화면을 열자마자 앞 사람이 고른 칸으로 반쯤 빈 목록을 보지 않게.
         pokePresenceFilter = .all
+        pokeGroupScope = nil
         // 메시지도 계정에 묶인 상태다. 큐를 남기면 새 계정 화면에 앞 사람에게 온 말이 뜨고,
         // 쿨타임을 남기면 새 계정이 자기 첫 메시지를 못 보낸다(찔림과 같은 규약).
         receivedMessages = []

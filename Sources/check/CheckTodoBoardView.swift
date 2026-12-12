@@ -405,7 +405,9 @@ struct CheckTodoBoardView: View {
     /// 사용자가 렌더 비교 후 `.card` 를 골랐다 — 하단 여백이 '카드 안쪽'으로 읽혀 덜 허전하다는 이유다.
     var listSurface: TodoBoardListSurface = .card
     /// 하단 캡션 배치(취향 축 2). 위와 같은 이유로 기본값 한 줄이 결정점이다 — 맥 셋째 판(decl-16)에서 `.hidden`.
-    var footerPlacement: TodoBoardFooterPlacement = .hidden
+    var footerPlacement: TodoBoardFooterPlacement = CheckTodoBoardView.defaultFooterPlacement
+    /// 출고 기본값(시험이 이 한 곳을 본다).
+    static let defaultFooterPlacement: TodoBoardFooterPlacement = .hidden
 
     // 저장 프로퍼티는 위 계약이 전부다(포커스 상태는 TodoBoardDraftField 가 들고 있다).
     // 예외는 아래 조절 행 펼침 하나 — 이건 밖으로 새면 안 되는 값이다(보드를 닫으면 사라져야 한다).

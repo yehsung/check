@@ -178,7 +178,7 @@ struct UX3TopBannerRenderTests {
             let text = try ux3Read(bitmap)
             #expect(text.contains("새 버전이 나왔어요"), "접힌 줄 글이 없다: \(text)")
             #expect(text.contains("지금 업데이트"))
-            #expect(!text.contains("v0.3.0"), "접힌 줄에 버전 번호가 남았다")
+            #expect(!text.replacingOccurrences(of: "O", with: "0").contains("v0.3.0"), "접힌 줄에 버전 번호가 남았다")
             #expect(!text.contains("한 줄로 줄였어요"), "접힌 줄에 노트가 남았다")
             #expect(!text.contains("명령 복사") && !text.contains("직접 받기"), "접힌 줄에 폴백 단추가 남았다")
         }
@@ -188,7 +188,10 @@ struct UX3TopBannerRenderTests {
         let grownExpanded = Double(expanded.pixelsHigh - plain.pixelsHigh) / 2
         #expect(abs(grownExpanded - Double(CheckMenuView.updateBannerHeight)) <= 1,
                 "펼친 새 버전 띠가 \(grownExpanded)pt 인데 예산은 \(CheckMenuView.updateBannerHeight)pt")
-        #expect(try ux3Read(expanded).contains("v0.3.0"), "펼친 모습(▾ 안)에 버전 번호가 없다")
+        ux3Save(expanded, "top-banners-update-expanded-dark.png")
+        // 글자 읽기는 'v0.3.0' 의 0 을 영문 O 로 읽기도 한다(그림은 같다) — 숫자 자리의 O 를 0 으로 맞춰 견준다.
+        let expandedText = try ux3Read(expanded).replacingOccurrences(of: "O", with: "0")
+        #expect(expandedText.contains("v0.3.0"), "펼친 모습(▾ 안)에 버전 번호가 없다: \(expandedText)")
     }
 
     @Test("1:1 신청이 둘: 남은 시간이 짧은 것이 먼저 서고 '외 1건' · 둘째 줄은 판돈만")

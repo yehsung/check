@@ -770,16 +770,16 @@ func emptyBoardCentresTheEmptyStateOnTheRealRenderPathNotOnlyInTheSnapshotPath()
     // 좌상단에 붙어 버린 경우를 배제한다(보드 안쪽 왼쪽 기준선은 12pt다).
     #expect(leftGap > 30)
 
-    // 하단 캡션이 **실제로 그려지는지**도 여기서 본다. 문구 상수만 지키던 시절에는 캡션을 통째로 지워도
-    // 스위트가 초록이었다(뮤테이션으로 확인). 이건 이 목록이 서버로 안 간다는 유일한 안내라,
-    // 조용히 사라지면 사용자가 사적인 메모를 적을 근거가 없어진다.
-    // 임계 90 은 위 밴드와 같다. 70 으로 두면 보드 테두리(흰 0.18)의 파랑 채널이 74 라 좌우 끝이 걸려,
-    // 캡션을 통째로 지워도 '뭔가 그려져 있다'가 되어 버린다(뮤테이션으로 확인).
+    // 맥 셋째 판(decl-16): 바닥 캡션('내 계정에 저장돼 다른 기기와 맞춰져요')은 늘 떠 있지 않고 머리 제목 말풍선으로 갔다.
+    // 그래서 이제는 반대로 본다 — 빈 보드 바닥 띠에 아무것도 그려지지 않는다(캡션 · 그 위 바닥선이 되살아나면 빨강).
+    // 임계 90 은 위 밴드와 같다(보드 테두리 흰 0.18 의 파랑 채널 74 는 걸리지 않는다).
     let footerBand = (355 * pixels.scale)..<(392 * pixels.scale)
-    let footer = try #require(pixels.paintedBounds(threshold: 90, rows: footerBand))
-    // 왼쪽 기준선(12pt)에 붙어 있고, 한 줄짜리 문구만큼의 폭이 있다.
-    #expect(CGFloat(footer.minX) / CGFloat(pixels.scale) < 20)
-    #expect(footer.maxX - footer.minX >= 100 * pixels.scale)
+    #expect(pixels.paintedBounds(threshold: 90, rows: footerBand) == nil, "바닥 캡션이 다시 그려졌다(decl-16 은 말풍선으로)")
+    // 그 글은 사라진 게 아니라 제목 말풍선에 있다 — 저장 자리 안내가 통째로 없어지면 사적인 메모를 적을 근거가 없다.
+    let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/CheckTodoBoardViewTests.swift",
+                                                                              with: "Sources/check/CheckTodoBoardView.swift"), encoding: .utf8)
+    #expect(source.contains(".checkTooltip(TodoBoardStrings.footer)"))
+    #expect(CheckTodoBoardView.defaultFooterPlacement == .hidden)
 }
 
 @MainActor

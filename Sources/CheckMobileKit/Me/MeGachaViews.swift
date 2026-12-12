@@ -321,10 +321,13 @@ struct MeGachaOddsSheet: View {
 
 /// 조각 교환: 서버 교환표 그대로(**코어가 준 순서** — 황금 아잉이 → 무지개 아잉이 → 서버 순서. 화면이 다시 정렬하지 않는다) · 줄마다 그림 · 이름 · 값 · [교환](모자라면 잠김 · 가졌으면 "보유").
 /// 교환은 확인 대화상자의 [교환하기] 로만 나간다(상점 구매와 같은 관례 — 카드를 눌러 바로 쓰이지 않는다).
+/// 〔1.0.26〕 높이 = 내용 높이(머리 + 내용을 재서 `.height` — `MeGachaExchangeSheetRules`). 화면을 넘으면 큰 시트에서 멈추고 안에서 스크롤.
 struct MeGachaExchangeSheet: View {
     let store: MeStore
     @Environment(\.dismiss) private var dismiss
     @State private var confirming: GachaExchangeRow?
+    @State private var headerHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         let rows = store.gachaExchangeRows
@@ -332,6 +335,7 @@ struct MeGachaExchangeSheet: View {
             SheetHeader(GachaText.exchangeTitle,
                         subtitle: store.gachaShards.map { GachaText.shards($0) },
                         onClose: { dismiss() })
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
                     if let notice = store.exchangeNotice {
@@ -351,12 +355,16 @@ struct MeGachaExchangeSheet: View {
                         .padding(.horizontal, MobileTheme.space1)
                 }
                 .padding(.horizontal, MobileTheme.sideMargin)
-                .padding(.top, MobileTheme.space2)
-                .padding(.bottom, MobileTheme.space6)
+                .padding(.top, MeGachaExchangeSheetRules.contentTop)
+                .padding(.bottom, MeGachaExchangeSheetRules.contentBottom)
+                // 줄 수 · 알림 줄 · 큰 글자에 따라 내용이 자라면 시트도 그만큼(넘치면 큰 시트에서 멈춘다).
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
+            // 내용이 다 들어가면 끌어도 출렁이지 않는다(큰 시트에서 넘칠 때만 스크롤).
+            .scrollBounceBehavior(.basedOnSize)
         }
         .background(MobileTheme.background.ignoresSafeArea())
-        .presentationDetents([.large])
+        .presentationDetents([exchangeDetent])
         .onDisappear { store.exchangeSheetDidDisappear() }
         // 〔B5 · C20〕 조각 교환 확인 = 아래 확인 시트(주 단추). 문구 · 결과 그대로.
         .sheet(isPresented: confirmingBinding) {
@@ -381,6 +389,11 @@ struct MeGachaExchangeSheet: View {
 
     private var confirmingBinding: Binding<Bool> {
         Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })
+    }
+
+    /// 잰 높이(머리 + 내용). 아직 못 쟀으면 큰 시트. 시스템은 `.height` 를 큰 시트 높이에서 멈춘다(넘치면 안에서 스크롤).
+    private var exchangeDetent: PresentationDetent {
+        MeGachaExchangeSheetRules.fittedHeight(header: headerHeight, content: contentHeight).map { .height($0) } ?? .large
     }
 
     private var confirmTitle: String {

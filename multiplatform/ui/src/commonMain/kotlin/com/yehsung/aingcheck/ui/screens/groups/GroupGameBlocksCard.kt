@@ -83,7 +83,9 @@ internal fun GroupGameBlocksCard(store: GroupSettingsStore, editable: Boolean) {
                 }
             }
             GameBlockCheckRow(GameBlockText.settingsAll, GameBlockText.settingsAllDetail, allOn, enabled = !saving, tag = GroupGameBlockTags.ALL) { on ->
-                draftRaw = if (on) GameBlockKeys.all else ""
+                // 〔12-12 내림 검토〕 '모두 막기'를 끄면 보이는 줄만 비운다 — 내린 게임(GamesTakedown)을 이미 막아 둔 키는 남긴다(줄이 없어 되살릴 길이 없다).
+                // 빈 값으로 두면 켰다 끄기만 해도 [저장]이 켜지고, 누르면 맥 · 아이폰에서 막아 둔 언덕 드라이브 · 박치기 축구가 조용히 풀린다.
+                draftRaw = if (on) GameBlockKeys.all else saved.filter { GamesTakedown.hides(it) }.joinToString(",")
             }
             // '모두 막기'면 낱개 체크를 모두 켠 채 흐리게(§2) — 풀려면 '모두 막기'를 먼저 끈다.
             // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다 — 이미 막아 둔 값은 서버에 그대로 남는다(저장해도 지우지 않는다).

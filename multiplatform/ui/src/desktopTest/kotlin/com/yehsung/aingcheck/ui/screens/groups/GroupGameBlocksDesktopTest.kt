@@ -184,6 +184,41 @@ class GroupGameBlocksDesktopTest {
         assertEquals(emptyList(), member.patches() + memberMixed.patches())
     }
 
+    /**
+     * 〔12-12 내림 검토〕 '모두 막기'를 켰다 끄는 길: 보이는 줄만 비고, 이미 막아 둔 내린 게임 키(언덕 드라이브 · 박치기 축구)는 그대로 남는다.
+     * 없으면(끌 때 빈 값): 내린 키만 막아 둔 그룹은 켰다 끄기만 해도 [저장]이 켜지고, 누르면 그 키가 서버에서 풀린다 —
+     * 섞인 그룹(체스 + 언덕 · 축구)은 저장 값이 `[]` 가 된다. 기준선: 보이는 줄(체스)은 끄는 순간 함께 풀린다.
+     */
+    @Test
+    fun allOffKeepsAlreadyBlockedTakenDownKeys() = runTest {
+        val onlyHidden = rig("owner", blocks = """["hill","bump_soccer"]""")
+        val mixed = rig("owner", blocks = """["chess","hill","bump_soccer"]""")
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(onlyHidden.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOff().performClick()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled() // 기준선: 켜면 저장할 값이 바뀐다
+            onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOn().performClick()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOff()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
+        }
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(mixed.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOn()
+            onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().performClick()
+            onNodeWithTag(GroupGameBlockTags.ALL).performScrollTo().assertIsOn().performClick()
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.chess)).performScrollTo().assertIsOff()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
+            waitForIdle()
+        }
+        advanceUntilIdle()
+        assertEquals(emptyList(), onlyHidden.patches())
+        assertEquals(1, mixed.patches().size)
+        assertEquals(true, mixed.patches()[0].contains(""""p_patch":{"game_blocks":["hill","bump_soccer"]}"""), mixed.patches()[0])
+        assertEquals(listOf("hill", "bump_soccer"), mixed.store.gameBlocks)
+    }
+
     // 없으면: 그룹원에게 체크 · 저장이 서거나(서버 forbidden) · 막은 게임을 볼 길이 없거나 · 스위치가 꺼졌는데 칸이 선다.
     @Test
     fun memberReadsOnlyAndSwitchOffHidesTheCard() = runTest {

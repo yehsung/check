@@ -295,6 +295,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if !CHECK_MAS
         updateCheck.serverFetcher = { try await releaseService.fetchLatestRelease() }
         updateCheck.onNewVersionAvailable = { [weak self] _ in _ = self?.overlayController?.showUpdateBubbleIfNeeded() }
+        // 업데이트 단추가 띄운 업데이트가 앱을 끄면, 끝나는 근무에 그 표식을 남긴다 — 새 판이 켜지며 저절로 이어 간다(0.4.7).
+        store.updateQuitProbe = { UpdateRunner.upgradeSpawnedRecently(now: Date()) }
         #endif
         // 서버 공지(v0.3.40). 릴리스 조회와 **같은 주기·같은 Task** 에 얹는다 — 새 타이머가 아니다(무료 플랜 · 사용자 46명).
         // 조회기는 ①과 같은 서비스, 결과는 스토어가 받아 닫음 표식(기기별)을 판정한다. 이 두 줄이 없으면 공지 경로는 no-op 이라

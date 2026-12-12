@@ -69,6 +69,9 @@ extension WorkTimerStore {
         guard generation == sessionGeneration else { return }
         await refreshTeamStatus()
         guard generation == sessionGeneration else { return }
+        // 업데이트 단추로 앱이 다시 켜졌고 그때 근무 중이었으면 그 근무를 저절로 이어 간다(0.4.7 — WorkTimerStoreUpdateResume).
+        // 서버의 내 상태를 한 번 받은 **뒤**다: 그새 다른 기기에서 근무를 열었으면 위 흡수가 이미 근무 중으로 세워 여기서 멈춘다.
+        resumeWorkAfterUpdateIfNeeded()
         startStatusRefreshLoop()
         // 지갑을 한 번 맞춘다. 기본 p_days_back=1 이라 **어제 3시간을 채우고 앱을 껐던 사용자의 몫이
         // 여기서 소급된다** — 이 호출이 없으면 그 코인은 영영 안 들어온다.

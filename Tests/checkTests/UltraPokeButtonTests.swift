@@ -368,9 +368,10 @@ struct UltraPokeButtonTests {
     /// 푸터: **점은 언제나 danger 로 바뀌고, 문구는 동기화가 정상일 때만 교체된다.**
     /// 로그인/동기화 실패가 더 급하고, 그때 찌르기가 안 오는 건 원인이 아니라 결과다.
     @Test func footerReplacesTextOnlyWhenSyncIsHealthy() throws {
-        let healthy = try renderPNG(SyncStatusView(message: "동기화됨"), width: 200)
-        let healthyTwin = try renderPNG(SyncStatusView(message: "동기화됨"), width: 200)
-        let cut = try renderPNG(SyncStatusView(message: "동기화됨", pokeDisconnected: true), width: 200)
+        // 맥 셋째 판(인계 §4-3-1 8): 잘 될 때는 아래 줄에 아무것도 없다 — 빈 그림을 굽지 않게 높이만 받쳐 둔다.
+        let healthy = try renderPNG(SyncStatusView(message: "동기화됨").frame(height: 12), width: 200)
+        let healthyTwin = try renderPNG(SyncStatusView(message: "동기화됨").frame(height: 12), width: 200)
+        let cut = try renderPNG(SyncStatusView(message: "동기화됨", pokeDisconnected: true).frame(height: 12), width: 200)
         #expect(healthy == healthyTwin)
         #expect(healthy != cut, "동기화가 정상인데 연결 끊김이 화면에 아무 자국도 안 남겼다.")
 

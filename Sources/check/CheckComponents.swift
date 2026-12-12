@@ -214,6 +214,9 @@ enum GoalPercentFormatter {
 /// 팀원 줄(`TeamMemberRow`)과 사람 프로필 카드의 '이번 주' 타일이 같이 쓴다(2026-12-05 — 줄의 private 함수에서 꺼냈다, 그림 그대로).
 struct GoalBar: View {
     let fraction: Double
+    /// 막대 끝 'N%'를 그리는가. 맥 셋째 판(인계 §4-3-1 5): 첫 화면 그룹원 줄은 끈다(막대가 같은 말을 한다 —
+    /// 숫자는 줄을 누르면 뜨는 프로필 카드에서 본다). 기본 true 는 예전 그대로(프로필 카드).
+    var showsPercent: Bool = true
 
     var body: some View {
         let clamped = min(1, max(0, fraction))
@@ -228,11 +231,13 @@ struct GoalBar: View {
                 }
             }
             .frame(height: 3)
-            Text("\(Int((clamped * 100).rounded()))%")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .monospacedDigit()
-                .fixedSize()
+            if showsPercent {
+                Text("\(Int((clamped * 100).rounded()))%")
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
         }
     }
 }
@@ -268,6 +273,9 @@ struct TeamMemberRow: View {
     /// (막대는 얼굴과 다른 줄이라 같은 동작의 단추 둘로 — 3차 검토 '내 줄 목표 막대는 눌리지 않음').
     /// 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
     var onOpenProfile: (() -> Void)? = nil
+    /// 상태 알약 말풍선(맥 셋째 판 인계 §4-3-1 6 · 7). 연결 끊김 '신호가 끊긴 지 좀 됐어요'(또는 '마지막 확인 N분 전') ·
+    /// 비공개 '근무 시간을 보이지 않아요' — 예전엔 알약과 겹치는 둘째 줄이었다. 맨 끝 인자다(위와 같은 이유).
+    var presenceHelp: String? = nil
 
     // 아바타 칼럼(26) + 상단 HStack 간격(10). 목표 바를 텍스트 칼럼 시작점부터 그리도록 들여쓸 폭.
     private static let textColumnInset: CGFloat = 26 + 10
@@ -325,7 +333,8 @@ struct TeamMemberRow: View {
     /// 목표 막대 줄(없으면 비움). 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지 — 위치가 "이 팀원의 진행률"임을 말한다.
     @ViewBuilder private var goalBarRow: some View {
         if let goalFraction {
-            GoalBar(fraction: goalFraction)
+            // 맥 셋째 판(인계 §4-3-1 5): 막대 끝 % 는 뺀다(프로필 카드에서 본다).
+            GoalBar(fraction: goalFraction, showsPercent: false)
                 .padding(.leading, Self.textColumnInset)
         }
     }
@@ -352,6 +361,8 @@ struct TeamMemberRow: View {
                                 )
                         }
                     }
+                    // 상세줄이 없으면(비공개 · 정지 — 셋째 판) 이름 한 줄만 선다.
+                    if !primaryDetail.isEmpty {
                     HStack(spacing: 4) {
                         Text(primaryDetail)
                             .font(.caption2)
@@ -365,6 +376,7 @@ struct TeamMemberRow: View {
                                 .accessibilityLabel("주간 목표 달성")
                         }
                     }
+                    }
                     if let secondaryDetail {
                         Text(secondaryDetail)
                             .font(.caption2)
@@ -373,8 +385,20 @@ struct TeamMemberRow: View {
                     }
                 }
                 Spacer(minLength: 6)
-                PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
+                // 맥 셋째 판(인계 §4-3-1 5): 알약은 근무 중 · 연결 끊김 · 비공개(덧씌운 글자)만 — 쉬는 사람 '근무종료' 알약은 없다
+                // (알약이 없으면 쉬는 중). 끊김 · 비공개 설명은 알약 말풍선(`presenceHelp`).
+                if Self.showsPresenceChip(presence: presence, labelOverride: presenceLabelOverride) {
+                    PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
+                        .checkTooltip(presenceHelp ?? "")
+                }
         }
+    }
+
+    /// 알약을 세우는가(셋째 판). 쉬는 사람(`.offWork` · 덧씌운 글자 없음)만 알약이 없다.
+    static func showsPresenceChip(presence: MemberPresence, labelOverride: String?) -> Bool {
+        if labelOverride != nil { return true }
+        if case .offWork = presence { return false }
+        return true
     }
 
     @ViewBuilder
@@ -1471,6 +1495,8 @@ struct TeamCodeField: View {
 /// 범위 1~168시간, "N시간" 표기.
 struct WeeklyGoalStepper: View {
     @Binding var hours: Int
+    /// 편집 칸 이름. 맥 셋째 판(인계 §4-3-4): 그룹 목표면 '그룹원 모두의 주간 목표'(줄을 더하지 않고 이름으로 말한다).
+    var title: String = "주간 목표"
     let range: ClosedRange<Int> = 1...168
 
     var body: some View {
@@ -1479,9 +1505,11 @@ struct WeeklyGoalStepper: View {
                 .font(.system(size: 12))
                 .foregroundStyle(CheckTheme.secondaryText)
                 .frame(width: 16)
-            Text("주간 목표")
+            Text(title)
                 .font(.subheadline)
                 .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Spacer(minLength: 6)
             Text("\(hours)시간")
                 .font(.subheadline.weight(.semibold))
@@ -1765,22 +1793,21 @@ struct SyncStatusView: View {
     /// 점은 화이트리스트와 무관하게 danger 로 바꾼다: 문구 자리를 다른 고장에 내준 상태에서도
     /// 신호 하나는 남아야 하고, 그 하나가 없으면 이 표면은 "가장 흔한 날에만 보이는 경고"가 된다.
     var pokeDisconnected: Bool = false
+    /// 근무 시작 · 종료가 아직 서버에 안 닿았는가(맥 셋째 판 — 시간 위 '동기화 대기'가 이 줄로 왔다).
+    var pendingSync: Bool = false
 
-    private var isSynced: Bool {
-        message == "동기화됨"
+    /// 맥 셋째 판(인계 §4-3-1 8): **잘 될 때는 아무것도 없다**(점도 글도). 문제가 있을 때만 점 + 글 — 판정은 `FooterStatusRule` 한 곳.
+    private var line: FooterStatusRule.Line? {
+        FooterStatusRule.line(message: message, pendingSync: pendingSync, pokeDisconnected: pokeDisconnected)
     }
-
-    /// 문구까지 바꾸는가. 점만 바꾸는 경우와 구별된다.
-    private var showsDisconnectText: Bool { pokeDisconnected && isSynced }
-
-    private var dotColor: Color {
-        if pokeDisconnected { return CheckTheme.danger }
-        return isSynced ? CheckTheme.working : CheckTheme.pending
-    }
-
-    private var text: String { showsDisconnectText ? PokeConnectionNotice.footerText : message }
 
     var body: some View {
+        if let line {
+            lineView(text: line.text, dotColor: line.tone == .danger ? CheckTheme.danger : CheckTheme.pending)
+        }
+    }
+
+    private func lineView(text: String, dotColor: Color) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(dotColor)

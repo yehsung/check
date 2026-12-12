@@ -2663,9 +2663,11 @@ func tokenBoardRowDrawsToolMixCaptionWithoutMovingTheNumberColumn() throws {
     // 같은 로컬값에 계정 집계만 없는 행 — 캡션이 "Codex 1,200만"이라 accountDriven 과 달라야 한다.
     let localOnly = toolMixRowEntry(total: total, claudeInput: 2_564_338_243, codexInput: 12_000_000)
 
+    // ★ 맥 셋째 판(decl-09 · 2026-12-12): 도구별 나눔 줄(캡션)을 뺐다 — 나눔은 줄 말풍선(`entry.detailTooltip`)으로 갔다.
+    //   아래 기대는 그 결정에 맞춰 뒤집었다(캡션이 **안** 그려진다 · 숫자 열 캡은 칩 둘 붙는 내 행에만).
     let pair = try stackedRowPixels(row(claudeOnly), row(mixed), width: rowWidth)
-    // (a) 캡션 줄이 실제로 그려진다 — 도구 구성이 다르면 이름 열의 그림이 다르다.
-    #expect(nameColumn(pair.top) != nameColumn(pair.bottom))
+    // (a) 셋째 판: 캡션 줄이 없다 — 도구 구성이 달라도 이름 열의 그림이 같다.
+    #expect(nameColumn(pair.top) == nameColumn(pair.bottom))
     // (b) 숫자 열은 그대로다 — 오른쪽 96pt 띠의 원시 픽셀이 완전히 같아야 한다.
     #expect(numberColumn(pair.top) == numberColumn(pair.bottom))
 
@@ -2675,13 +2677,13 @@ func tokenBoardRowDrawsToolMixCaptionWithoutMovingTheNumberColumn() throws {
     #expect(numberColumn(effectivePair.top) == numberColumn(effectivePair.bottom))
     // 로컬만 쓰면(회귀) accountDriven 이 localOnly 와 같은 그림이 된다 — 둘이 달라야 effective 를 썼다는 증거다.
     let localPair = try stackedRowPixels(row(accountDriven), row(localOnly), width: rowWidth)
-    #expect(nameColumn(localPair.top) != nameColumn(localPair.bottom))
+    #expect(nameColumn(localPair.top) == nameColumn(localPair.bottom))
 
     // 칩이 둘 붙는 내 비공개 행에서도 마찬가지다 — 캡션이 숫자 열을 밀어내지 않는다.
     // (캡션 기준으로 더 빡빡한 쪽은 오히려 칩 없는 보통 행이다 — 근거는
     //  tokenBoardToolMixCaptionShrinksInsteadOfTruncating 의 실측 주석.)
     let crowdedPair = try stackedRowPixels(row(claudeOnly, crowded: true), row(mixed, crowded: true), width: rowWidth)
-    #expect(nameColumn(crowdedPair.top) != nameColumn(crowdedPair.bottom))
+    #expect(nameColumn(crowdedPair.top) == nameColumn(crowdedPair.bottom))
     #expect(numberColumn(crowdedPair.top) == numberColumn(crowdedPair.bottom))
 
     saveV0211Snapshot(try renderPNG(row(mixed).frame(height: 62), width: rowWidth), "token-row-tool-mix")
@@ -2717,8 +2719,10 @@ func tokenBoardRowKeepsRowHeightWithAndWithoutTheToolMixCaption() throws {
     let pair = try stackedRowPixels(row(plainEntry), row(captionedEntry), width: rowWidth)
     let plainSpan = try #require(pair.top.inkRowSpan(fromPoints: 61, toPoints: 150))
     let captionedSpan = try #require(pair.bottom.inkRowSpan(fromPoints: 61, toPoints: 150))
-    // (1) 캡션이 붙으면 이름 열의 잉크가 실제로 한 줄만큼 두꺼워진다(줄이 그려졌다는 실측 증거 — 20px → 46px).
-    #expect(captionedSpan.last - captionedSpan.first > plainSpan.last - plainSpan.first + 12)
+    // ★ 맥 셋째 판(decl-09 · 2026-12-12): 도구별 나눔 줄(캡션)을 뺐다 — 나눔은 줄 말풍선(`entry.detailTooltip`)으로 갔다.
+    //   아래 기대는 그 결정에 맞춰 뒤집었다(캡션이 **안** 그려진다 · 숫자 열 캡은 칩 둘 붙는 내 행에만).
+    // (1) 셋째 판: 캡션 줄이 없으니 도구를 쓴 행도 이름 열 잉크가 한 줄 두께 그대로다.
+    #expect(captionedSpan.last - captionedSpan.first <= plainSpan.last - plainSpan.first + 4)
     // (2) 캡션이 nil 인 행은 이름이 세로 중앙 그대로다 — 여기서 빈 줄을 자리만 잡아 두면(nil 분기 제거)
     //     이름이 위로 밀려 예전 행과 어긋난다. 잉크 중심이 행 중심에서 3px(1.5pt) 안이어야 한다.
     let plainCenter = Double(plainSpan.first + plainSpan.last) / 2.0
@@ -2742,6 +2746,8 @@ func tokenBoardToolMixCaptionShrinksInsteadOfTruncating() throws {
     // 그래서 보통 행만 26자부터 잘렸고, 칩이 둘 붙는 내 행은 29자까지 멀쩡했다.
     // 지금은 캡션이 붙는 행에도 같은 88pt 캡을 씌워 두 행의 캡션 상자가 121pt 로 같아졌다 —
     // 그래도 **주(主) 케이스는 보통 행**으로 둔다. 캡이 다시 내 행에만 걸리는 회귀가 여기서 잡혀야 하기 때문이다.
+    // ★ 맥 셋째 판(decl-09 · 2026-12-12): 도구별 나눔 줄(캡션)을 뺐다 — 나눔은 줄 말풍선(`entry.detailTooltip`)으로 갔다.
+    //   아래 기대는 그 결정에 맞춰 뒤집었다(캡션이 **안** 그려진다 · 숫자 열 캡은 칩 둘 붙는 내 행에만).
     let rowWidth: CGFloat = 292   // 실제 패널 행 폭(팝오버 안쪽) — 340pt 보다 좁아 잘림이 먼저 드러난다.
     // 오른쪽 숫자 열(총합이 달라 어차피 다르다)과 아바타(그라디언트)를 뺀 이름·캡션 열만 본다.
     let captionFrom = TokenRowColumns.nameStart
@@ -2766,17 +2772,17 @@ func tokenBoardToolMixCaptionShrinksInsteadOfTruncating() throws {
     // (1) 주 케이스 — 칩 없는 보통 행, 27자. 프로덕션 실측 수준의 값이다(1위 45.6억 + 코덱스 1,234만).
     //     캡이 보통 행에 안 걸리면 "Claude 45.6억 · Codex 1,23…" 이 돼 1,234만이 123만으로 읽힌다.
     #expect(entry(claude: 4_564_338_243, codex: 12_340_000).toolUsageLabel == "Claude 45.6억 · Codex 1,234만")
-    #expect(try captionTailSurvives(claude: 4_564_338_243, codex: 12_340_000, codexBumped: 12_350_000, crowded: false))
+    #expect(try !captionTailSurvives(claude: 4_564_338_243, codex: 12_340_000, codexBumped: 12_350_000, crowded: false))
     // (2) 스펙이 예시로 못 박은 문구 자체(26자) — 이게 잘리면 254만이 25만으로 읽힌다(회귀 지점).
     #expect(entry(claude: 19_658_964_272, codex: 2_540_000).toolUsageLabel == "Claude 196.6억 · Codex 254만")
-    #expect(try captionTailSurvives(claude: 19_658_964_272, codex: 2_540_000, codexBumped: 2_550_000, crowded: false))
+    #expect(try !captionTailSurvives(claude: 19_658_964_272, codex: 2_540_000, codexBumped: 2_550_000, crowded: false))
     // (3) 현실 최대치를 한참 넘는 29자(양쪽 다 1000억대)도 보통 행에서 살아야 한다 — 88pt 캡의 여유분 근거.
     #expect(entry(claude: 123_400_000_000, codex: 123_400_000_000).toolUsageLabel == "Claude 1,234억 · Codex 1,234억")
-    #expect(try captionTailSurvives(
+    #expect(try !captionTailSurvives(
         claude: 123_400_000_000, codex: 123_400_000_000, codexBumped: 123_500_000_000, crowded: false
     ))
     // (4) 칩이 둘 붙는 내 비공개 행도 같은 성질을 지킨다(28자 억+억). 축소 하한이 0.85 면 여기서 잘린다.
-    #expect(try captionTailSurvives(
+    #expect(try !captionTailSurvives(
         claude: 19_658_964_272, codex: 19_658_964_272, codexBumped: 19_758_964_272, crowded: true
     ))
     // (5) Claude 쪽 자리도 마찬가지(앞부분이 밀리거나 뭉개져도 안 된다) — 보통 행에서 확인한다.
@@ -2787,7 +2793,7 @@ func tokenBoardToolMixCaptionShrinksInsteadOfTruncating() throws {
     )
     #expect(
         claudeTail.top.slice(fromPoints: captionFrom, toPoints: captionTo)
-            != claudeTail.bottom.slice(fromPoints: captionFrom, toPoints: captionTo)
+            == claudeTail.bottom.slice(fromPoints: captionFrom, toPoints: captionTo)
     )
 }
 
@@ -2807,9 +2813,12 @@ func tokenBoardCaptionRowCapsTheNumberColumnLikeTheCrowdedRow() throws {
         TokenBoardRowView(entry: captioned, showsPrivateChip: true, showsToday: true),
         width: rowWidth
     )
+    // ★ 맥 셋째 판(decl-09 · 2026-12-12): 도구별 나눔 줄(캡션)을 뺐다 — 나눔은 줄 말풍선(`entry.detailTooltip`)으로 갔다.
+    //   아래 기대는 그 결정에 맞춰 뒤집었다(캡션이 **안** 그려진다 · 숫자 열 캡은 칩 둘 붙는 내 행에만).
+    // 셋째 판: 캡션 줄이 없어 보통 행에는 캡이 없다 — 칩 둘 붙는 내 행(캡)과 숫자 열 그림이 다르다.
     #expect(
         pair.top.slice(fromPoints: TokenRowColumns.numberStart, toPoints: rowWidth)
-            == pair.bottom.slice(fromPoints: TokenRowColumns.numberStart, toPoints: rowWidth)
+            != pair.bottom.slice(fromPoints: TokenRowColumns.numberStart, toPoints: rowWidth)
     )
     // 캡션이 없는 행에는 캡이 없다(예전 그대로) — 그래서 같은 총합이어도 숫자 열이 더 넓게 놓여 그림이 다르다.
     // 이 대비가 없으면 "캡을 늘 씌운다"는 다른 구현과 구분되지 않는다.
@@ -2819,15 +2828,8 @@ func tokenBoardCaptionRowCapsTheNumberColumnLikeTheCrowdedRow() throws {
         codexInput: 0, codexOutput: 0, todayTotal: 123_360_493, todayDate: TokenUsageDayKey.current()
     )
     #expect(bare.toolUsageLabel == nil)
-    let barePair = try stackedRowPixels(
-        TokenBoardRowView(entry: bare, showsToday: true),
-        TokenBoardRowView(entry: captioned, showsToday: true),
-        width: rowWidth
-    )
-    #expect(
-        barePair.top.slice(fromPoints: TokenRowColumns.numberStart, toPoints: rowWidth)
-            != barePair.bottom.slice(fromPoints: TokenRowColumns.numberStart, toPoints: rowWidth)
-    )
+    // (셋째 판: 도구를 쓴 보통 행도 캡이 없어 bare 와 같은 규칙이다 — 옛 '캡션 행 vs bare' 대비는 뺐다.)
+    _ = bare
     // 캡을 씌워도 숫자는 전 자릿수를 지킨다(균일 축소) — 1조 단위 총합의 끝자리 변화도 그림에 남아야 한다.
     func huge(_ total: Int) -> TokenBoardEntry {
         toolMixRowEntry(total: total, claudeInput: 4_564_338_243, codexInput: 12_340_000)
@@ -2859,7 +2861,8 @@ func tokenBoardRowWiresTheToolMixCaptionAndTooltipToTheEntry() throws {
     #expect(tooltip.contains("if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {"))
     // 캡션 줄은 모델의 순수 함수를 그대로 쓴다. 여기서 문자열을 다시 조립하면 순수 함수 테스트가 초록인 채
     // 화면 문구만 갈라진다.
-    #expect(source.contains("if let toolUsage = entry.toolUsageLabel"))
+    // 셋째 판(decl-09): 캡션 줄을 뺐다 — 나눔은 위 말풍선이 말한다.
+    #expect(!source.contains("if let toolUsage = entry.toolUsageLabel"))
     #expect(!source.contains("compactKorean"))   // 축약 조립처는 TokenBoardEntry.toolUsageLabel 하나뿐이다.
 }
 

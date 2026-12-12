@@ -34,6 +34,9 @@ struct CheckTokenUsageRow: View {
     /// 직후 한 프레임이라도 앞 사람 숫자가 뜨지 않게.
     var userID: String? = nil
     var onOpenBoard: (() -> Void)? = nil
+    /// 맥 셋째 판(decl-02): 첫 화면 AI 카드(`HomeAICard`)의 **맨 위 줄**로 선다 — 자기 판 없이, 줄 전체가 순위로 가는 단추(끝에 ›).
+    /// 👥 단추는 없다(줄 전체가 같은 문). 숫자는 '45.6억'으로 줄이고 정확한 수는 말풍선. 기본 false 는 예전 줄 그대로.
+    var embedded: Bool = false
 
     var body: some View {
         content
@@ -53,7 +56,18 @@ struct CheckTokenUsageRow: View {
         ) {
             // 행은 표시만 한다 — 갱신 루프는 CheckMenuView 의 .task 가 일원화해 돌린다(행이 EmptyView 라 자체 .task 가
             // 애초에 안 돌던 순환 문제를 없앤다). ImageRenderer 가 .task 를 실행하지 않아 렌더 테스트도 결정적이다.
-            slimRow(shown)
+            if embedded {
+                embeddedRow(
+                    title: "\(shown.monthNumber)월 AI 토큰 소모량",
+                    value: TokenNumberFormatter.compactKorean(shown.total),
+                    tooltip: Self.embeddedTooltip(total: shown.total, detail: shown.tooltip)
+                )
+                .opacity(store.isScanning ? 0.55 : 1)
+            } else {
+                slimRow(shown)
+            }
+        } else if embedded, onOpenBoard != nil {
+            embeddedRow(title: "AI 토큰 순위", value: nil, tooltip: "앱 사용자 전체의 AI 토큰 순위를 봅니다")
         } else if let onOpenBoard {
             // 내 소모량이 없어도(AI CLI 를 안 쓰는 팀원·신규 설치) 순위판으로 가는 길은 남긴다.
             // 순위판은 앱 사용자 전체 공개 보드라 내 사용량이 0이어도 남의 순위를 볼 이유가 있고, 무엇보다
@@ -106,6 +120,50 @@ struct CheckTokenUsageRow: View {
         .opacity(store.isScanning ? 0.55 : 1)
         // 툴팁도 같은 규칙에서 온다 — 값은 서버인데 툴팁만 로컬이면 두 숫자가 한 화면에서 어긋난다.
         .checkTooltip(shown.tooltip)
+    }
+
+    /// 첫 화면 AI 카드 맨 위 줄(셋째 판 decl-02). 줄 높이는 예전 줄과 같다(27 + 위아래 8 = 43 — 👥 단추 자리 높이 그대로).
+    /// 줄 어디를 눌러도 순위가 열린다(`onTapGesture` 가 아니라 Button(.plain) — 키 창이 아닌 팝오버의 첫 클릭도 닿는다).
+    @ViewBuilder
+    private func embeddedRow(title: String, value: String?, tooltip: String) -> some View {
+        let label = HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(CheckTheme.secondaryText)
+            Text(title)
+                .font(.caption2)
+                .foregroundStyle(CheckTheme.secondaryText)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            if let value {
+                Text(value)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .monospacedDigit()
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(CheckTheme.secondaryText)
+        }
+        .frame(height: 27)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .contentShape(Rectangle())
+        if let onOpenBoard {
+            Button(action: onOpenBoard) { label }
+                .buttonStyle(.plain)
+                .accessibilityLabel("AI 토큰 순위")
+                .checkTooltip(tooltip)
+        } else {
+            label.checkTooltip(tooltip)
+        }
+    }
+
+    /// 맨 위 줄 말풍선: 정확한 수(열 자리 다)가 먼저, 그 아래 도구별 수(예전 툴팁 그대로).
+    static func embeddedTooltip(total: Int, detail: String) -> String {
+        let exact = "\(TokenNumberFormatter.grouped(total)) 토큰"
+        return detail.isEmpty ? exact : "\(exact)\n\(detail)"
     }
 
     /// 내 소모량이 없을 때의 대체 행 — 숫자 없이 순위판 진입만 준다.

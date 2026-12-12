@@ -87,9 +87,11 @@ extension WorkTimerStore {
                 await self?.retryPendingSync()
                 once.finish(self?.pendingItems.isEmpty ?? false, continuation)
             }
-            Task { @MainActor in
+            Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(timeout))
-                once.finish(false, continuation)
+                // 시간이 끝났을 때도 큐를 본다 — 보내기 Task 는 큐를 비운 뒤에도 그룹 현황 새로 받기(`refreshTeamStatus`)나 앞선 박자를
+                // 기다리느라 늦게 끝날 수 있다. 그때 '못 보냈다'고 하면 다 보냈는데도 '연결되면 다시 눌러 주세요'가 선다.
+                once.finish(self?.pendingItems.isEmpty ?? false, continuation)
             }
         }
     }

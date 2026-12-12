@@ -261,6 +261,79 @@ struct UX3MenuBarRenderTests {
         #expect(store.menuClosedAt == nil)
     }
 
+    // 반박 검증(C3): 말풍선을 눌러 연 대화를 '5분 뒤 홈으로'가 곧바로 닫았다 — `onOpenMessages` 는 패널을 먼저 세우고 팝오버를
+    // 연다(`CheckApp`). 근무 밖이면 팝오버는 거의 늘 5분 넘게 닫혀 있으니, 말풍선을 눌러도 대화 대신 홈이 떴다(근무 중 말풍선도 같다).
+    @Test func 닫힌_동안_말풍선이_연_대화는_5분_홈이_닫지_않는다() {
+        let store = c3Store()
+        store.isMenuPresented = true
+        store.isShopPanelVisible = true
+        store.setMenuPresented(false)
+        store.menuClosedAt = Date().addingTimeInterval(-600)
+        // `CheckApp.onOpenMessages` 와 같은 순서: 대화를 세운 뒤 팝오버가 열린다.
+        store.openMessagePanel(peer: "00000000-0000-0000-0000-0000000000a1", from: .overlay)
+        store.setMenuPresented(true)
+        #expect(store.isMessagePanelVisible, "말풍선으로 연 대화가 홈으로 닫혔다")
+        #expect(store.selectedMessagePeerID == "00000000-0000-0000-0000-0000000000a1")
+
+        // 보낸이를 모르는 말풍선 → 콕 목록도 같다.
+        store.closeMessagePanel()
+        store.setMenuPresented(false)
+        store.menuClosedAt = Date().addingTimeInterval(-600)
+        store.openPokeListToPickAPeer()
+        store.setMenuPresented(true)
+        #expect(store.isPokePanelVisible, "말풍선으로 연 콕 목록이 홈으로 닫혔다")
+
+        // 팝오버 안에서 연 화면은 그대로 5분 규칙을 따른다(닫힌 시각을 지우지 않는다).
+        store.setMenuPresented(false)
+        let closedAt = Date().addingTimeInterval(-600)
+        store.menuClosedAt = closedAt
+        store.isMenuPresented = true
+        store.keepPanelOpenedWhileMenuClosed()
+        #expect(store.menuClosedAt == closedAt)
+    }
+
+    // 반박 검증(C3): 홈으로 돌려보내며 콕 목록이 안 열려 있어도 `closePokePanel()` 을 불러 마지막 메시지를 소비했고,
+    // 콕 목록에서 들어간 울트라 화면은 [뒤로]용 닫기가 콕 목록을 되살려 홈이 아니었다.
+    @Test func 홈으로_가도_마지막_메시지는_남고_울트라는_콕_목록을_되살리지_않는다() {
+        let store = c3Store()
+        let message = ReceivedMessage(id: "m-c3", fromName: "영식", body: "밥?", createdAt: Date())
+        store.lastShownMessage = message
+        store.isShopPanelVisible = true
+        store.menuClosedAt = Date().addingTimeInterval(-600)
+        #expect(store.returnHomeIfClosedLong())
+        #expect(!store.isShopPanelVisible)
+        #expect(store.lastShownMessage == message, "본 적 없는 마지막 메시지를 홈으로 가며 지웠다")
+
+        store.openUltraPanel(from: .poke)
+        #expect(store.isUltraPanelVisible)
+        store.menuClosedAt = Date().addingTimeInterval(-600)
+        #expect(store.returnHomeIfClosedLong())
+        #expect(!store.isUltraPanelVisible)
+        #expect(!store.isPokePanelVisible, "홈으로 갔는데 콕 목록이 떴다")
+    }
+
+    // 반박 검증(C3): 기다림이 시간으로 끝날 때 큐를 보지 않고 '못 보냈다'고 했다 — 보내기 Task 는 큐를 비운 뒤에도
+    // 그룹 현황 새로 받기 · 앞선 박자를 기다리느라 늦게 끝난다. 그때 다 보냈는데 '연결되면 다시 눌러 주세요'가 섰다.
+    @Test func 보내기가_늦게_끝나도_큐가_비었으면_보낸_것이다() async {
+        let store = c3Store()
+        let item = PendingWorkItem(id: UUID(), operation: .stop(durationSeconds: 60), sessionID: UUID().uuidString.lowercased(),
+                                   sessionStartedAt: Date().addingTimeInterval(-60), endedAt: Date(),
+                                   ownerUserID: store.session?.userID)
+        store.pendingItems = [item]
+        // 깨움 게이트가 이 보내기를 붙잡는다(시간 안에 끝나지 않는다).
+        let gate = Task<Void, Never> { try? await Task.sleep(for: .seconds(5)) }
+        store.wakeGateTask = gate
+        // 그 사이 다른 길(주기 박자)이 큐를 다 보냈다.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(50))
+            store.pendingItems = []
+        }
+        let drained = await store.drainPendingWork(timeout: 1)
+        gate.cancel()
+        store.wakeGateTask = nil
+        #expect(drained, "다 보냈는데 못 보냈다고 했다")
+    }
+
     // MARK: 근무 밖 메시지 말풍선(§3 h6 acct-3)
 
     @Test func 근무_밖_메시지_말풍선을_누르면_그_대화가_열린다() {

@@ -85,7 +85,7 @@ struct GroupCreateSheet: View {
                         Text(GroupsText.approvalDetail).font(.footnote).foregroundStyle(MobileTheme.label2)
                     }
                     Spacer(minLength: MobileTheme.space2)
-                    Toggle(GroupsText.approvalSwitch, isOn: $draft.needsApproval).labelsHidden().tint(MobileTheme.accentFill)
+                    Toggle(GroupsText.approvalSwitch, isOn: $draft.needsApproval).labelsHidden().tint(MobileTheme.accent)
                 }
                 GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
                     VStack(alignment: .leading, spacing: 2) {

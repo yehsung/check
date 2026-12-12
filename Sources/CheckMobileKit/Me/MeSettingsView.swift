@@ -736,7 +736,7 @@ struct MeSettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(MobileTheme.accentFill)
+        .tint(MobileTheme.accent)
         .disabled(!enabled)
     }
 

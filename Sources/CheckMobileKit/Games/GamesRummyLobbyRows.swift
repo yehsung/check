@@ -163,7 +163,7 @@ struct GamesRummyTableOptions: View {
                         .foregroundStyle(MobileTheme.label2)
                 }
             }
-            .tint(MobileTheme.accentFill)
+            .tint(MobileTheme.accent)
         }
     }
 

@@ -132,7 +132,7 @@ struct GroupInviteSheet: View {
                 Toggle(GroupsText.approvalSwitch, isOn: Binding(get: { home.joinNeedsApproval },
                                                                 set: { value in Task { await groups.setSwitch(groupID, .joinNeedsApproval, value) } }))
                     .labelsHidden()
-                    .tint(MobileTheme.accentFill)
+                    .tint(MobileTheme.accent)
                     .disabled(!GroupsRules.isOwner(card))
             }
             GroupRow(divider: .none) {

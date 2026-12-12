@@ -706,7 +706,7 @@ struct GroupSettingsView: View {
             Spacer(minLength: MobileTheme.space2)
             Toggle(title, isOn: Binding(get: { isOn }, set: { value in Task { await groups.setSwitch(groupID, which, value) } }))
                 .labelsHidden()
-                .tint(MobileTheme.accentFill)
+                .tint(MobileTheme.accent)
         }
     }
 

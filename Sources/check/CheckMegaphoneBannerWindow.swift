@@ -14,8 +14,13 @@ import CheckCore
 //    나온다). 닫을 때는 0.2초 올라간다. **불투명도는 미끄러짐에 쓰지 않는다** — 이징으로 불투명도를 깎으면 밀려나기 전에 사라진다.
 //    동작 줄이기가 켜져 있으면 미끄러짐 없이 페이드만.
 // ③ 호버: `NSTrackingArea`(.activeAlways — 키가 아닌 패널에서도 온다, 캐릭터 패널 방식). 들어오면 멈추고, 떠나면 다시 센다.
-// ④ 단추는 [닫기] 하나다(2026-10-30 사용자 결정 — [답장] 은 뺐다: "닫기 버튼만 냅두고. 5초 지나면 자동으로 다시 올라가게". 시간은 2026-11-02 에 1분으로 바꿨다).
+// ④ 단추는 [닫기]와 ··· 다. 처음엔 [닫기] 하나였다(2026-10-30 사용자 결정 — [답장] 은 뺐다: "닫기 버튼만 냅두고. 5초 지나면 자동으로
+//    다시 올라가게". 시간은 2026-11-02 에 1분으로 바꿨다). 셋째 판(2026-12-12 · 결재 #d_UMZl7FceLmbN)이 지난 확성기 목록을 빼면서 그 줄에만
+//    있던 신고 · 차단 · 그룹에서 내리기 · 운영자 내리기를 [닫기] 옆 ··· 로 옮겼다(항목이 없는 사람 — 내가 보낸 배너 — 에겐 ··· 가 없다).
+//    ··· 는 AppKit 팝업 메뉴(`MegaphoneFeedRowPopup` — 키를 안 잡는 패널에서도 마우스로 고른다)이고, 떠 있는 동안 1분 타이머는 멈춘다.
+//    신고 시트 · 차단 확인은 팝오버의 1:1 대화 자리에 선다(`WorkTimerStoreMegaphoneBannerMenu` 머리 주석 — 패널은 글을 칠 수 없다).
 //    말풍선이 없으니 루트에 `.checkTooltipLayer()` 도 걸지 않는다(캐릭터 표는 보낸 사람 얼굴에 필요해 남는다).
+//    그룹 이름은 붙이지 않는다 — 받는 확성기에 그룹 칸(team_id)이 오지 않는다(같은 머리 주석).
 
 /// 배너 자리 계산(순수 함수 — 시험이 화면 없이 잰다).
 enum MegaphoneBannerLayout {
@@ -55,6 +60,8 @@ enum MegaphoneBannerLayout {
                                                    options: [.usesLineFragmentOrigin], attributes: [.font: font])
         return (rect.height / lineHeight).rounded() > CGFloat(bodyLineLimit)
     }
+    /// ··· 단추의 글자(셋째 판 — 시안 `banner-group_v3`).
+    static let moreTitle = "···"
     /// 미끄러져 내려오는 시간 · 올라가는 시간.
     static let enterDuration: TimeInterval = 0.25
     static let exitDuration: TimeInterval = 0.2
@@ -164,6 +171,8 @@ final class MegaphoneBannerPresentation {
     var canExpand = false
     /// [더 보기] 를 눌러 전체 글로 펼쳤다(배너가 바뀌면 다시 접힌다).
     var isExpanded = false
+    /// ··· 메뉴의 항목(셋째 판). 비면 ··· 가 서지 않는다 — 띄울 때 스토어 상태로 잰다(`megaphoneBannerActions`).
+    var moreActions: [MegaphoneFeedRowAction] = []
 }
 
 struct MegaphoneBannerView: View {
@@ -172,6 +181,8 @@ struct MegaphoneBannerView: View {
     let onClose: () -> Void
     /// [더 보기] — 컨트롤러가 펼치고 창 높이를 다시 잰다.
     var onExpand: () -> Void = {}
+    /// ··· — 컨트롤러가 메뉴를 띄운다(셋째 판).
+    var onMore: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -227,6 +238,10 @@ struct MegaphoneBannerView: View {
                     if presentation.canExpand && !presentation.isExpanded {
                         bannerButton("더 보기", action: onExpand)
                     }
+                    // 셋째 판: 신고 · 차단 · 그룹에서 내리기 · 운영자 내리기(지난 확성기 줄 ··· 에서 옮겨 옴). 항목이 없으면 서지 않는다.
+                    if !presentation.moreActions.isEmpty {
+                        moreButton(presentation.moreActions)
+                    }
                     bannerButton("닫기", action: onClose)
                 }
             }
@@ -240,6 +255,22 @@ struct MegaphoneBannerView: View {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(CheckTheme.border, lineWidth: 1)
         )
+    }
+
+    /// ··· — [닫기]와 같은 캡슐(글자 대신 점 셋 · 좌우가 조금 좁다). 누르면 컨트롤러가 메뉴를 띄운다.
+    private func moreButton(_ actions: [MegaphoneFeedRowAction]) -> some View {
+        Button(action: onMore) {
+            Text(MegaphoneBannerLayout.moreTitle)
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(1)
+                .foregroundStyle(CheckTheme.primaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(CheckTheme.trackFill))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(actions.map(\.title).joined(separator: " · "))
     }
 
     private func bannerButton(_ title: String, action: @escaping () -> Void) -> some View {
@@ -268,6 +299,12 @@ final class MegaphoneBannerWindowController {
         var reduceMotion: @MainActor () -> Bool
         /// 퇴장 애니메이션이 끝난 뒤 창을 내리는 타이머.
         var schedule: @MainActor (_ after: TimeInterval, _ fire: @escaping @MainActor () -> Void) -> Void
+        /// ··· 메뉴(셋째 판). 진짜는 AppKit 팝업 — 고를 때까지 돌아오지 않는다(고르면 `onSelect` 를 부르고 돌아온다).
+        /// 시험은 가짜로 갈아 끼운다(기본값은 아무것도 안 띄운다 — 진짜 메뉴는 스위트를 멈춘다).
+        var presentMenu: @MainActor (_ actions: [MegaphoneFeedRowAction],
+                                     _ onSelect: @escaping @MainActor (MegaphoneFeedRowAction) -> Void) -> Void = { _, _ in }
+        /// 팝오버를 연다(신고 시트 · 차단 확인이 그 안 1:1 대화 자리에 선다). 기본값은 아무것도 안 한다 — 진짜 상태바 단추를 누르지 않는다.
+        var presentPopover: @MainActor () -> Void = {}
 
         static var live: Hooks {
             Hooks(
@@ -276,7 +313,11 @@ final class MegaphoneBannerWindowController {
                 reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
                 schedule: { after, fire in
                     DispatchQueue.main.asyncAfter(deadline: .now() + after) { MainActor.assumeIsolated { fire() } }
-                }
+                },
+                presentMenu: { actions, onSelect in
+                    MegaphoneFeedRowPopup.present(actions) { choice in MainActor.assumeIsolated { onSelect(choice) } }
+                },
+                presentPopover: { WindowTopAnchor.presentMenuPopover() }
             )
         }
     }
@@ -295,6 +336,8 @@ final class MegaphoneBannerWindowController {
     private var shownBannerID: String?
     private var started = false
     private var generation = 0
+    /// ··· 메뉴가 떠 있다(그동안 오는 호버 떠남은 타이머를 다시 세지 않는다 — 메뉴로 마우스를 옮긴 것이다).
+    private(set) var isMenuOpen = false
 
     init(store: WorkTimerStore, hooks: Hooks = .live) {
         self.store = store
@@ -367,8 +410,35 @@ final class MegaphoneBannerWindowController {
         }
     }
 
+    /// ··· — 지금 상태로 항목을 다시 재고 메뉴를 띄운다. 메뉴가 떠 있는 동안 1분 타이머는 멈추고(호버 멈춤과 같은 길), 닫히면
+    /// 마우스가 배너 위면 멈춘 채로 · 아니면 다시 센다(남은 시간과 3초 중 긴 쪽).
+    func openMoreMenu() {
+        guard isOpen, !isMenuOpen, let banner = presentation.banner else { return }
+        let actions = store.megaphoneBannerActions(for: banner)
+        presentation.moreActions = actions
+        guard !actions.isEmpty else { return }
+        isMenuOpen = true
+        store.megaphoneBanner.pauseTimer()
+        hooks.presentMenu(actions) { [weak self] choice in self?.perform(choice, banner: banner) }
+        isMenuOpen = false
+        let inside = lastCardFrame.map { $0.contains(hooks.mouseLocation()) } ?? false
+        if !inside { store.megaphoneBanner.resumeTimer() }
+    }
+
+    /// 메뉴에서 고른 것. 신고 · 차단은 팝오버의 1:1 대화 자리에 시트를 세우고 팝오버를 연다 · 내리기 둘은 바로 보낸다.
+    func perform(_ action: MegaphoneFeedRowAction, banner: MegaphoneBanner) {
+        switch action {
+        case .report, .block:
+            if store.openMegaphoneBannerSafetySheet(action, banner: banner) { hooks.presentPopover() }
+        case .groupHide, .adminHide:
+            store.hideMegaphoneFromBanner(action, banner: banner)
+        }
+    }
+
     /// 마우스가 배너에 들어왔다/떠났다 — 멈춤 · 다시 세기(남은 시간과 3초 중 긴 쪽)는 스토어가 정한다.
     func hoverChanged(_ inside: Bool) {
+        // 메뉴가 떠 있는 동안의 떠남은 메뉴로 옮긴 것이다 — 닫힐 때 `openMoreMenu` 가 다시 정한다.
+        if isMenuOpen && !inside { return }
         if inside {
             store.megaphoneBanner.pauseTimer()
         } else {
@@ -382,6 +452,8 @@ final class MegaphoneBannerWindowController {
         // 같은 배너의 정보만 얹힌 경우(새로고침이 아바타를 맞췄다) — 다시 미끄러지지 않는다.
         if isOpen, shownBannerID == banner.megaphoneID {
             presentation.banner = banner
+            // 새로고침이 보낸 사람 · 메시지 id 를 맞췄으면 ··· 항목도 다시 잰다(같은 줄이라 높이는 그대로).
+            presentation.moreActions = store.megaphoneBannerActions(for: banner)
             return
         }
         guard let panel = ensurePanel() else { return }
@@ -396,6 +468,7 @@ final class MegaphoneBannerWindowController {
         presentation.banner = banner
         presentation.isExpanded = false
         presentation.canExpand = MegaphoneBannerLayout.needsMore(banner.body, cardWidth: presentation.width)
+        presentation.moreActions = store.megaphoneBannerActions(for: banner)
         lastVisibleFrame = visible
         let cardHeight = Self.measureCardHeight(banner: banner, width: presentation.width)
         presentation.cardHeight = cardHeight
@@ -474,7 +547,8 @@ final class MegaphoneBannerWindowController {
         let hosting = MegaphoneBannerHostingView(rootView: MegaphoneBannerView(
             presentation: presentation, store: store,
             onClose: { [weak self] in self?.close() },
-            onExpand: { [weak self] in self?.expand() }
+            onExpand: { [weak self] in self?.expand() },
+            onMore: { [weak self] in self?.openMoreMenu() }
         ))
         // 고유 크기만 알린다 — 최소·최대 크기 제약을 걸면 창 틀(자리 계산이 정한다)과 다툰다.
         hosting.sizingOptions = [.intrinsicContentSize]

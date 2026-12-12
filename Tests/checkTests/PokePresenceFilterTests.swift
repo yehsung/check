@@ -258,14 +258,14 @@ private func pfStore(people: [PokeDirectoryEntry], presence: PokePresenceFilter 
         #expect(rowCall.contains("presence: presenceFilter,") && rowCall.contains("onSelect: onSelectPresenceFilter"))
         // 가려진 안 읽음 점: 정렬된 목록과 안 읽음 두 집합(메시지 · 찌르기)을 그대로 넘긴다.
         #expect(rowCall.contains("hidingUnread: PokePresenceFilter.segmentsHidingUnread("), "가려진 안 읽은 사람을 칸이 모른다")
-        #expect(rowCall.contains("sorted, selected: presenceFilter,"))
+        #expect(rowCall.contains("PokeDirectoryNarrowing.scoped(sorted, members: groupScopeMembers), selected: presenceFilter,"))
         #expect(rowCall.contains("unreadMessagePeerIDs: unreadMessagePeerIDs, unreadPokePeerIDs: unreadPokePeerIDs"))
         #expect(panel.components(separatedBy: "PokeSearchBox(").count - 1 == 1, "검색 칸이 줄 밖에 하나 더 섰다")
-        #expect(panel.contains("entryList(PokeDirectoryNarrowing.apply(sorted, query: searchQuery, presence: presenceFilter), all: sorted)"),
+        #expect(panel.contains("entryList(PokeDirectoryNarrowing.apply(sorted, query: searchQuery, presence: presenceFilter, members: groupScopeMembers),"),
                 "거르기가 정렬된 목록(sorted)을 거치지 않는다 — 순서가 깨진다")
         // 목록 예산: 검색 줄 몫은 예전 그대로 '칸 높이 + 간격 12' 하나다(근무 칸 몫 0).
         #expect(panel.contains("entries.isEmpty ? 0 : PokeSearchBox.height + 12"), "검색 줄 높이 예산이 바뀌었다")
-        #expect(panel.contains("extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight"))
+        #expect(panel.contains("extraChromeHeight: extraChromeHeight + searchRowHeight"))
         #expect(!panel.contains("PokePresenceFilterBar("), "근무 칸이 줄 밖(새 줄)에 따로 섰다")
         // 높이 붙들기는 거르는 중(이름 · 칸) 전체에 건다.
         #expect(panel.contains("isSearching: narrowing.isNarrowed"), "칸을 바꿀 때 목록 자리가 줄었다 늘었다 한다")

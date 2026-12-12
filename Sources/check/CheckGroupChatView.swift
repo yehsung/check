@@ -324,11 +324,7 @@ struct GroupChatContent: View {
                     }
                 }
             }
-            Text(GroupChatCopy.footnote)
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
-                .frame(maxWidth: .infinity)
-                .padding(.top, 2)
+            // 대화 아래 '들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요'는 셋째 판 4-4-6 ⑥에서 뺐다 — 대화방 이름 말풍선으로(`GroupPanel` 머리).
         }
         .padding(.horizontal, 2)
     }
@@ -759,12 +755,25 @@ struct GroupChatComposer: View {
                         .font(.system(size: 9, weight: .semibold))
                     Text(GroupChatCopy.mutedNote)
                         .lineLimit(1)
+                    // 그 줄 끝 [켜기](셋째 판 4-4-6 ⑤) — 다시 켜려고 홈 톱니 → 내 설정까지 가지 않게.
+                    Button(action: { Task { @MainActor in await store.unmuteSelectedGroupChat() } }) {
+                        Text(GroupChatCopy.unmute)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(CheckTheme.accent)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .checkTooltip(GroupChatCopy.unmuteHelp)
                 }
                 Spacer(minLength: 4)
+                // 글자 수는 180자를 넘을 때만(셋째 판 4-4-6 ⑥ · decl-10). 상한(200)은 그대로다.
                 let length = GroupChatRules.length(GroupChatRules.trimmed(chat.draft))
-                Text("\(length)/\(GroupChatRules.maxLength)")
-                    .monospacedDigit()
-                    .foregroundStyle(length > GroupChatRules.maxLength ? CheckTheme.danger : CheckTheme.secondaryText)
+                if ChatComposerCounter.shows(length: length) {
+                    Text("\(length)/\(GroupChatRules.maxLength)")
+                        .monospacedDigit()
+                        .foregroundStyle(length > GroupChatRules.maxLength ? CheckTheme.danger : CheckTheme.secondaryText)
+                }
             }
             .font(.caption2)
             .foregroundStyle(chat.notice != nil ? CheckTheme.danger : CheckTheme.secondaryText)

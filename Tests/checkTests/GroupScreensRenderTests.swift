@@ -196,6 +196,8 @@ struct GroupScreensRenderTests {
         owner.isGroupPanelVisible = true
         owner.groupState.panelPage = .settings
         owner.groupState.renameDraft = "아잉 스터디"
+        // 셋째 판 4-4-3 ③ — 관리 · 그룹원 칸은 접은 칸이라 펼쳐 놓고 그린다(펼친 사람 줄 · 내보내기 묻기가 보이게).
+        owner.groupState.openSettingsFolds = Set(GroupSettingsFold.allCases)
         owner.groupState.expandedMemberID = F.seoyeon
         try renderGroupShot("settings-owner", standalonePanel(owner))
         let inPopover = try renderGroupShot("settings-owner-popover", CheckMenuView(store: owner, previewClipsOverflowList: true,

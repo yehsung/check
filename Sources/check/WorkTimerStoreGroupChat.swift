@@ -300,8 +300,12 @@ enum GroupChatCopy {
     static let photoClosed = "사진 보내기는 아직 열리지 않았어요"
     /// 올리기가 거절됐고 서버가 다른 사유를 말하지 않았다(대개 한 시간 올리기 한도) — 바로 다시 보내도 같다.
     static let photoUploadRefused = "사진을 올리지 못했어요 · 잠시 뒤에 보내 주세요"
+    /// 대화방 이름 말풍선(셋째 판 4-4-6 ⑥ — 대화 아래 늘 떠 있던 줄을 옮겼다).
     static let footnote = "들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요"
     static let mutedNote = "이 방 알림을 꺼 두었어요"
+    /// 그 줄 끝 [켜기](셋째 판 4-4-6 ⑤).
+    static let unmute = "켜기"
+    static let unmuteHelp = "이 방 알림 다시 받기"
 }
 
 // MARK: - 판정(화면이 묻는 것)
@@ -351,6 +355,16 @@ extension WorkTimerStore {
     var selectedGroupChatMuted: Bool {
         guard let teamID = currentTeamID, let prefs = groupPrefs(for: teamID) else { return false }
         return prefs.chatMuted == true || prefs.notifyMuted == true
+    }
+
+    /// '이 방 알림을 꺼 두었어요 [켜기]'(셋째 판 4-4-6 ⑤). 방을 끄고 있는 칸만 되돌린다 — 대화방 알림 끄기와, 그것까지 끄는 그룹 알림 끄기.
+    /// 쓰기는 내 설정의 그 스위치와 같은 문(`setMyGroupPrefs`)이다.
+    @discardableResult
+    func unmuteSelectedGroupChat() async -> GroupActionResult? {
+        guard let teamID = currentTeamID, let prefs = groupPrefs(for: teamID) else { return nil }
+        let patch = GroupPrefs(notifyMuted: prefs.notifyMuted == true ? false : nil, chatMuted: prefs.chatMuted == true ? false : nil)
+        guard patch.notifyMuted != nil || patch.chatMuted != nil else { return nil }
+        return await setMyGroupPrefs(teamID: teamID, patch: patch)
     }
 
     /// 글 한 줄의 보낸 사람 이름.

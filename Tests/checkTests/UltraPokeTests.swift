@@ -724,7 +724,8 @@ import Testing
 
     /// 잔량 문구가 **하루 몫의 어휘를 쓰지 않는다**(순수 — 값으로 검증한다).
     @Test func ultraBalanceTextNeverSaysDailyQuota() {
-        #expect(UltraBalanceText.hint(balance: 0) == "상점에서 사기")
+        // 셋째 판(4-2-2): 0개는 누르는 파랑 문이라 끝에 '›'.
+        #expect(UltraBalanceText.hint(balance: 0) == "상점에서 사기 ›")
         #expect(UltraBalanceText.hint(balance: 3) == UltraBalanceText.discover)
         // 모를 때는 아무 숫자도 만들지 않는다 — 틀린 숫자를 보여 주느니 발견성 문구를 그대로 둔다.
         #expect(UltraBalanceText.hint(balance: nil) == UltraBalanceText.discover)
@@ -1146,7 +1147,8 @@ final class UltraSequenceURLProtocol: URLProtocol {
         #expect(PokeTitleRowWidthBudget.unlimitedBadgeWidth <= PokeTitleRowWidthBudget.badgeWidth(digits: 2))
         // 그래서 가장 긴 힌트가 말줄임 없이 들어간다.
         #expect(PokeTitleRowWidthBudget.hintWidthWhenUnlimited >= PokeTitleRowWidthBudget.longestHintWidth)
-        #expect(PokeTitleRowWidthBudget.hintKoreanGlyphsWhenUnlimited >= UltraBalanceText.empty.count)
+        // 셋째 판: 0개 문('상점에서 사기 ›')은 무제한에겐 서지 않는다 — 그 문이 서는 한 자리 배지 자리에 실측 폭으로 잰다.
+        #expect(PokeTitleRowWidthBudget.hintWidth(digits: 1) >= PokeTitleRowWidthBudget.shopLinkWidth)
         // 대조군: 예산이 배지를 실제로 센다(안 세면 위 부등식은 아무것도 안 지킨다).
         #expect(PokeTitleRowWidthBudget.hintWidthWhenUnlimited < PokeTitleRowWidthBudget.hintWidth(digits: 1))
     }

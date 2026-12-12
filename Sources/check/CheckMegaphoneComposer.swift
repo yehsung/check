@@ -2,69 +2,89 @@ import AppKit
 import SwiftUI
 import CheckCore
 
-// MARK: - 확성기 작성기 (v0.3.51 — 상점 패널 안)
+// MARK: - 확성기 쓰기 화면 (셋째 판 2026-12-12 · 인계 4-2-1 — 그룹 · 글 · 보내기만)
 //
-// 문은 상점 '소모품' 구획의 **📢 확성기** 카드 하나다(`CheckShopPanel.megaphoneCard`). 누르면 이 작성기가 **캐릭터 구획과 하단 구매
-// 바 자리를 빌려** 선다 — 높이를 상수로 못 박아(`height`) 그 자리보다 커지지 않는다. 그래서 팝오버 700pt 예산
-// (`ShopPanelGridBudget`)에 새 항목이 생기지 않는다(`V0351MegaphoneMacTests` 가 렌더로 잰다).
+// 예전(v0.3.51~)에는 상점 '소모품' 구획 아래 캐릭터 구획과 구매 바 자리를 빌려 섰다. 셋째 판은 '‹ 확성기 · 💎30' 이라는 **따로 된 한 화면**
+// 이다 — 상점 [소모품]의 확성기 카드가 열고(`toggleMegaphoneComposer`), `CheckMenuView` 의 상점 갈래가 `isMegaphoneScreenShowing` 이면
+// 상점 대신 이 화면을 그린다(상점 안의 보기라 하위 패널 깃발이 아니다 — 토큰 행 게이트는 상점 깃발이 센다). ‹ 는 상점으로 돌아간다.
 //
-// 흐름(2단 확인 — 상점 구매와 같은 규약): 글 → [보내기] → "루비 50개로 N명에게 보낼까요?" → [보내기] → 결과 한 줄.
+// 화면에는 그룹 칩(둘 이상일 때) · 글 칸 · 보내기 판만 있다(대표 5번 · 상시 규칙 '정보를 늘어놓지 않는다'):
+//   · 지난 확성기 목록과 '지난 확성기 ›' 문은 맥 어디에도 없다(신고 · 차단 · 그룹에서 내리기는 받는 배너 ··· — `WorkTimerStoreMegaphoneBannerMenu`).
+//   · 그룹이 하나일 때 칩 자리에 서던 설명 줄은 뺐다(사람 수는 보내기 판이 말한다). 개인 모드에서 막힌 까닭(주황)만 그 자리에 남는다.
+//   · '지금 보내면 46명의 화면에 떠요 · 18/198' 줄을 없앴다 — 사람 수는 보내기 판 한 줄 '46명의 화면에 떠요', 글자 수는 글 칸 안 오른쪽 아래.
+//   · 보내기 판 첫 줄 '아잉 스터디에 보내기'는 뺐다(위 파란 칩과 [보내기]가 같은 말).
+//
+// 흐름(2단 확인 — 상점 구매와 같은 규약)은 그대로다: 글 → [보내기] → "루비 30개로 N명에게 보낼까요?" → [보내기] → 결과 한 줄.
 // 판정·문구·요청 id 는 전부 코어 `MegaphoneStore`(폰과 한 벌)에 있고, 이 파일은 그리기와 **조합 확정**만 한다:
-// 두 버튼 모두 `FeedbackReplySend.commitThenSend(slot: .megaphone)` 를 지난다 — 한글 마지막 음절이 조합 중인 채로 나가면
-// 루비 50개짜리 문장이 잘린 채 모두에게 간다(답장 칸 v0.3.14 · 별명 칸 v0.3.15 와 같은 결함 종).
+// 버튼 · ‹ 모두 `FeedbackReplySend.commitThenSend(slot: .megaphone)` 를 지난다 — 한글 마지막 음절이 조합 중인 채로 나가면
+// 루비짜리 문장이 잘린 채 모두에게 간다(답장 칸 v0.3.14 · 별명 칸 v0.3.15 와 같은 결함 종).
 //
 // ⚠️ 입력칸은 `TextField` 다 — `ImageRenderer` 는 그 자리에 노란 상자를 그린다(렌더 테스트는 그 상자를 **입력칸 자리**로 센다).
 
+/// 확성기 쓰기 화면 한 장(머리 '‹ 확성기 · 💎30' + 본문). 상점 자리에 선다.
+struct CheckMegaphonePanel: View {
+    @Bindable var store: WorkTimerStore
+    let onBack: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            header
+            PanelDivider()
+            MegaphoneComposer(store: store)
+        }
+        .padding(12)
+        .pagePanelStyle()
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            // ‹ 로 입력칸이 내려가기 전에 조합 중인 한글을 확정한다(두 버튼과 같은 문 — 돌아와서 쓰던 글의 마지막 글자가 빠지지 않게).
+            IconButton(icon: "chevron.left", help: "뒤로") {
+                FeedbackReplySend.commitThenSend(slot: .megaphone) { onBack() }
+            }
+            Text(MegaphoneText.title)
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            // 값은 서버가 말한다(`megaphone_info` — 지금 30). 모르면 칩을 세우지 않는다(지어내지 않는다).
+            if let price = store.megaphone.price {
+                RubyBalanceChip(balance: price)
+            }
+        }
+        .frame(height: 27)
+    }
+}
+
+/// 쓰기 화면 본문 — 그룹 칩 · 글 칸 · 보내기 판.
 struct MegaphoneComposer: View {
     @Bindable var store: WorkTimerStore
 
-    /// 작성기 전체 높이(pt). **캐릭터 구획 최소 자리**(소제목 + 간격 4 + 카드 한 줄 112) + 간격 7 + 구매 바 38 보다 작아야 한다 —
-    /// 그래야 어떤 예산 조합에서도 작성기를 연 패널이 격자를 연 패널보다 높아지지 않는다.
-    static let height: CGFloat = 166
-    /// 입력칸 높이(세 줄 자리 — 비어도 같은 자리).
-    static let fieldHeight: CGFloat = 58
+    /// 글 칸 높이(pt — 시안 `mfld3` 112). 글자 수는 칸 안 오른쪽 아래에 선다.
+    static let fieldHeight: CGFloat = 112
+    /// 글자 수가 서는 칸 아래 몫(글이 그 줄을 덮지 않게 비워 둔다).
+    static let counterInset: CGFloat = 20
 
     var body: some View {
         let mega = store.megaphone
-        VStack(alignment: .leading, spacing: 6) {
-            // 제목(📢 확성기)은 바로 위 카드가 이미 말한다 — 여기서는 무엇이 일어나는지만 한 줄로.
-            // 끝에는 지난 확성기 페이지의 문(2026-11-11 — 서버에 함수가 없다고 들었을 때만 숨는다 · 같은 글자 크기라 높이는 그대로).
-            // 문을 누르면 입력칸이 화면에서 내려간다 — 조합 중인 한글 마지막 음절을 **먼저 확정**한다(두 버튼과 같은 문).
-            // 안 그러면 [뒤로]로 돌아왔을 때 쓰던 글의 마지막 글자가 빠져 있다.
-            HStack(spacing: 6) {
-                if store.showsMegaphoneGroupPicker {
-                    // 그룹 개편(MG-01): 보낼 그룹 칩(둘 이상일 때) — 설명 줄 자리를 쓴다(작성기 높이는 그대로).
-                    MegaphoneGroupChips(store: store)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    Text(store.megaphoneExplainerText)
-                        .font(.caption2)
-                        .foregroundStyle(store.megaphoneBlockedForPersonal ? CheckTheme.pending : CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if store.showsMegaphoneFeedEntry {
-                    MegaphoneFeedEntryLink { FeedbackReplySend.commitThenSend(slot: .megaphone) { store.openMegaphoneFeed() } }
-                }
+        VStack(alignment: .leading, spacing: 8) {
+            if store.showsMegaphoneGroupPicker {
+                // 그룹 개편(MG-01): 보낼 그룹 칩(둘 이상일 때). 고른 칩이 파랗게 서서 '어디로 가는지'를 말한다.
+                MegaphoneGroupChips(store: store)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else if store.megaphoneBlockedForPersonal {
+                // 개인 모드에서 막힌 까닭(주황)만 남긴다 — 왜 [보내기]가 안 눌리는지의 답이다.
+                Text(store.megaphoneExplainerText)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.pending)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             field(mega)
-            HStack(spacing: 6) {
-                Text(mega.infoLine(now: mega.clock()))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                Spacer(minLength: 6)
-                // 서버와 같은 눈금(코드포인트) — 그래핌으로 세면 클라가 통과시킨 글을 서버가 too_long 으로 거절한다.
-                Text(mega.counterText)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(mega.isOverLength ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .fixedSize()
-            }
             bar(mega)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .frame(height: Self.height, alignment: .top)
     }
 
     @ViewBuilder
@@ -76,38 +96,51 @@ struct MegaphoneComposer: View {
             .font(.caption)
             .foregroundStyle(CheckTheme.primaryText)
             .tint(CheckTheme.accent)
-            .lineLimit(3, reservesSpace: true)
+            .lineLimit(6)
             .disabled(mega.isSending)
             .padding(.horizontal, 10)
-            .padding(.vertical, 7)
+            .padding(.top, 7)
+            .padding(.bottom, Self.counterInset)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: Self.fieldHeight, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(CheckTheme.fieldFill))
             .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .stroke(mega.isOverLength ? CheckTheme.danger : CheckTheme.border, lineWidth: 1))
+            .overlay(alignment: .bottomTrailing) {
+                // 서버와 같은 눈금(코드포인트) — 그래핌으로 세면 클라가 통과시킨 글을 서버가 too_long 으로 거절한다.
+                Text(mega.counterText)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(mega.isOverLength ? CheckTheme.danger : CheckTheme.secondaryText)
+                    .fixedSize()
+                    .padding(.trailing, 9)
+                    .padding(.bottom, 6)
+                    .allowsHitTesting(false)
+            }
             // 이 칸이 선 창을 조합 확정 문에 알려 준다(두 버튼의 첫 줄이 이 창의 조합을 확정한다).
             .background(FeedbackReplyWindowAnchor(slot: .megaphone).frame(width: 0, height: 0))
-            // Return = 첫 단계(확인으로 가기). 바로 보내지 않는다 — 루비 50개는 되돌릴 수 없다.
+            // Return = 첫 단계(확인으로 가기). 바로 보내지 않는다 — 루비는 되돌릴 수 없다.
             .onSubmit { FeedbackReplySend.commitThenSend(slot: .megaphone) { mega.requestSend() } }
             .accessibilityLabel("확성기 할 말")
     }
 
-    /// 하단 바 — 상점 구매 바와 **같은 높이·모양**(`CheckShopPanel.purchaseBarHeight`). 높이를 상태에 안 맡긴다.
+    /// 보내기 판 — 상점 구매 바와 **같은 높이·모양**(`CheckShopPanel.purchaseBarHeight`). 높이를 상태에 안 맡긴다.
     @ViewBuilder
     private func bar(_ mega: MegaphoneStore) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(Self.barTitle(mega, groupTitle: store.megaphoneGroupBarTitle))
+                Text(Self.barTitle(mega, now: mega.clock()))
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
-                // 둘째 줄은 언제나 그린다(빈 칸이어도) — 결과·거절 한 줄이 여기 선다.
-                Text(Self.barDetail(mega))
-                    .font(.caption2)
-                    .foregroundStyle(mega.noticeIsError ? CheckTheme.danger : CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+                // 둘째 줄은 결과 · 거절 · 확인 단계 경고가 있을 때만 선다(평소엔 한 줄 — 판 높이는 그대로).
+                if let detail = Self.barDetail(mega) {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(mega.noticeIsError ? CheckTheme.danger : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
             }
             Spacer(minLength: 6)
             if mega.isConfirming {
@@ -130,9 +163,6 @@ struct MegaphoneComposer: View {
                     FeedbackReplySend.commitThenSend(slot: .megaphone) { mega.confirmSend() }
                 }
             } else {
-                if let price = mega.price {
-                    RubyBalanceChip(balance: price)
-                }
                 BuyButton(title: mega.isSending ? "…" : MegaphoneText.sendButton,
                           enabled: mega.canRequestSend && !store.megaphoneBlockedForPersonal) {
                     FeedbackReplySend.commitThenSend(slot: .megaphone) { mega.requestSend() }
@@ -153,25 +183,31 @@ struct MegaphoneComposer: View {
         }
     }
 
-    /// 바 첫 줄(순수). 확인 단계면 질문, 아니면 무엇을 하는 버튼인지.
+    /// 판 첫 줄(순수). 확인 단계면 질문, 아니면 받을 사람 한 줄('46명의 화면에 떠요') — 값을 아직 모르거나 기다리는 중이면 그 말.
     @MainActor
-    static func barTitle(_ mega: MegaphoneStore) -> String {
-        barTitle(mega, groupTitle: nil)
-    }
-
-    /// 그룹 개편(MG-01): group 모드면 "<그룹>에 보내기"(`groupTitle`), legacy 는 nil — 지금 글자 그대로.
-    @MainActor
-    static func barTitle(_ mega: MegaphoneStore, groupTitle: String?) -> String {
+    static func barTitle(_ mega: MegaphoneStore, now: Date) -> String {
         if mega.isConfirming, let question = mega.confirmQuestion { return question }
-        return groupTitle ?? "모두에게 보내기"
+        return reachLine(mega, now: now)
     }
 
-    /// 바 둘째 줄(순수). 결과 한 줄 > 확인 단계 경고 > 침묵(" ").
+    /// 받을 사람 한 줄. 보낼 수 있는 때는 '46명의 화면에 떠요'(셋째 판 — '지금 보내면'을 뺀 한 줄), 아니면 코어의 정보 줄 그대로
+    /// (불러오는 중 · 기다림 · 받을 사람 없음 · 꺼짐).
     @MainActor
-    static func barDetail(_ mega: MegaphoneStore) -> String {
+    static func reachLine(_ mega: MegaphoneStore, now: Date) -> String {
+        if !mega.serverUnavailable, let info = mega.info, info.enabled, info.cooldownLine(now: now) == nil, info.recipients > 0 {
+            return reach(recipients: info.recipients)
+        }
+        return mega.infoLine(now: now)
+    }
+
+    static func reach(recipients: Int) -> String { "\(recipients)명의 화면에 떠요" }
+
+    /// 판 둘째 줄(순수). 결과 한 줄 > 확인 단계 경고 > 없음(nil — 줄이 서지 않는다).
+    @MainActor
+    static func barDetail(_ mega: MegaphoneStore) -> String? {
         if let notice = mega.notice { return notice }
         if mega.isConfirming { return "보내면 되돌릴 수 없어요" }
-        return " "
+        return nil
     }
 }
 

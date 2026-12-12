@@ -147,7 +147,11 @@ struct GroupScreens2RenderTests {
         let legacy = store2("group2-render-mega-legacy", bootstrap: nil)
         defer { stop(legacy) }
         let plain = try #require(CheckRenderSettle.bitmap(column(MegaphoneComposer(store: legacy)).fixedSize(), scale: 2))
-        #expect(heightPt(groups) == heightPt(plain) && heightPt(lone) == heightPt(plain), "작성기 높이가 바뀌었다(상점 예산)")
+        // 셋째 판(4-2-1): 작성기는 상점 자리의 따로 된 화면이라 상점 예산에 묶이지 않는다. 그룹이 하나 · legacy 면 칩 자리의 설명 줄을 뺐다
+        // (사람 수는 보내기 판이 말한다) — 칩 줄 · 개인 막힘 줄(주황)이 선 쪽만 그 줄만큼 높다.
+        // (칩 줄은 18pt · 막힘 줄은 caption2 한 줄이라 둘의 높이는 몇 pt 갈린다.)
+        #expect(heightPt(plain) < heightPt(lone) && heightPt(lone) <= heightPt(groups),
+                "칩 줄 · 막힘 줄 · 빈 자리 높이가 어긋났다: \(heightPt(groups)) · \(heightPt(lone)) · \(heightPt(plain))")
     }
 
     // MARK: - 가입 화면

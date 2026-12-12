@@ -42,6 +42,11 @@ enum GroupConfirm: Equatable {
     case transfer(userID: String)
 }
 
+/// 그룹 설정 아래쪽 세 칸(셋째 판 4-4-3 ③ — 순서 그대로 '제목 · 개수 · ⌄' 한 줄로 접어 두고, 누르면 그 자리에서 펼친다).
+enum GroupSettingsFold: Hashable, CaseIterable, Sendable {
+    case admin, gameBlocks, roster
+}
+
 /// 그룹원 한 줄에 펼칠 수 있는 관리 단추(계약 §3-2 역할표).
 enum GroupMemberAction: Equatable, CaseIterable {
     case makeDeputy, makeMember, transfer, kick
@@ -132,6 +137,7 @@ enum GroupScreenCopy {
     static let findLoading = "불러오는 중…"
     static let noRequests = "기다리는 가입 요청이 없어요"
     static let adminManaged = "운영자가 관리하는 그룹이에요. 이름 · 공개 · 승인은 운영자가 정해요"
+    /// 그룹장의 [그룹 나가기] 확인 창 안 안내(셋째 판 4-4-3 ④ — 나가기 칸에 늘 떠 있던 두 줄을 확인 창으로 옮김).
     static let ownerLeaveNote = "그룹장은 다른 사람에게 넘긴 뒤에 나갈 수 있어요. 혼자 남았으면 나가는 순간 그룹이 없어져요"
     static let personalMemberPlaceholder = "그룹원"
     static let hiddenWork = "근무 시간을 보이지 않아요"
@@ -142,7 +148,9 @@ enum GroupScreenCopy {
     static let joinedVisibleLine = "이 그룹에 내 근무가 보여요"
     static let joinedHiddenLine = "이 그룹에는 내 근무를 안 보여요"
     static let createdTitle = "그룹이 만들어졌어요"
-    static let createdCaption = "들어올 사람에게 이 코드를 알려 주세요"
+    static let createdCaption = "이 코드를 알려 주세요"
+    /// 만든 뒤 카드 제목 한 줄(셋째 판 decl-13 — 주소 글 줄 · 아래 안내 줄을 빼고 제목에 합침).
+    static var createdHeadline: String { "\(createdTitle) · \(createdCaption)" }
 
     static func roleLabel(_ role: GroupRole?) -> String {
         switch role {
@@ -196,6 +204,29 @@ enum GroupScreenCopy {
 
     static func groupCountLine(count: Int, max: Int?) -> String {
         max.map { "내 그룹 \(count)/\($0)" } ?? "내 그룹 \(count)"
+    }
+
+    /// 그룹 화면 머리 오른쪽 — 다 찼을 때만 '5/5 · 더 들어갈 수 없어요'(셋째 판 decl-13). 덜 찼으면 nil(아무것도 안 씀).
+    static func groupFullLine(count: Int, max: Int?) -> String? {
+        guard let max, count >= max else { return nil }
+        return "\(count)/\(max) · 더 들어갈 수 없어요"
+    }
+
+    /// 접은 칸 한 줄 — 제목 · 개수(셋째 판 4-4-3 ③). 개수가 없거나 0이면 제목만, '모두 막기'면 '막은 게임 모두'.
+    static func foldTitle(_ title: String, count: Int?) -> String {
+        guard let count, count > 0 else { return title }
+        return "\(title) \(count)"
+    }
+
+    static func gameBlocksFoldTitle(_ keys: [String]?) -> String {
+        let named = keys ?? []
+        if named.contains(GameBlockKey.all) { return "\(GameBlockText.settingsTitle) 모두" }
+        return foldTitle(GameBlockText.settingsTitle, count: named.count)
+    }
+
+    /// 확인 창 안 둘째 줄(없으면 nil) — 그룹장의 나가기만.
+    static func confirmNote(_ confirm: GroupConfirm, isOwner: Bool) -> String? {
+        confirm == .leave && isOwner ? ownerLeaveNote : nil
     }
 
     static func limitLine(max: Int?) -> String {
@@ -724,6 +755,17 @@ extension WorkTimerStore {
         let result = await decideJoinRequest(teamID: teamID, requestID: requestID, approve: approve)
         recordScreenResult(result)
         return result
+    }
+
+    /// 그룹 설정의 접은 칸 펼치기 · 접기(셋째 판 4-4-3 ③). 묻던 줄(나가기 · 내보내기 …)은 접는다 — 그룹원 줄 펼치기와 같은 규칙.
+    func toggleGroupSettingsFold(_ fold: GroupSettingsFold) {
+        groupState.pendingConfirm = nil
+        if groupState.openSettingsFolds.contains(fold) {
+            groupState.openSettingsFolds.remove(fold)
+            if fold == .roster { groupState.expandedMemberID = nil }
+        } else {
+            groupState.openSettingsFolds.insert(fold)
+        }
     }
 
     /// 그룹원 줄 펼치기 · 접기(한 번에 한 줄).

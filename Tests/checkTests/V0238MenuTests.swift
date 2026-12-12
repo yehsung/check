@@ -497,7 +497,9 @@ struct V0238MenuTests {
         #expect(!panel.contains("let now: Date"), "루트 `now` 저장 프로퍼티가 되살아났다 — 그게 팝오버 루트의 초 단위 의존이었다.")
         #expect(!panel.contains("Date()"))
         #expect(panel.contains("let clock: () -> Date"))
-        #expect(panel.contains("MenuClockLeaf(read: clock)"), "수신 시각은 잎이 읽어야 한다.")
+        // 수신 줄(`PokeMessageReceiptStrip` — 시계를 읽던 잎)은 셋째 판 4-4-6 ③에서 뺐다. 시계는 대화방 묶음 · 안내줄 잎에만 간다.
+        #expect(!panel.contains("PokeMessageReceiptStrip("), "목록 위 받은 메시지 띠가 되살아났다.")
+        #expect(panel.contains("GroupChatRoomsSection(rows: groupRooms, clock: clock"), "대화방 묶음 시각은 묶음 잎이 읽어야 한다.")
         #expect(!panel.contains("clock()"), "패널 body 가 시계를 직접 불렀다.")
         #expect(
             panel.contains("cooldownRemaining: { cooldownRemaining(entry.userID) }"),

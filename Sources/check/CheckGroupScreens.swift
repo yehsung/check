@@ -383,6 +383,8 @@ struct PersonalHomeCard: View {
 struct OutgoingRequestRow: View {
     let request: GroupOutgoingRequest
     var enabled: Bool = true
+    /// 줄 안 주황 '승인 기다리는 중'. 그룹 화면은 묶음 머리가 같은 말을 해서 끈다(셋째 판 decl-13).
+    var showsWaitingLine: Bool = true
     let onCancel: () -> Void
 
     var body: some View {
@@ -395,9 +397,11 @@ struct OutgoingRequestRow: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
-                Text(GroupScreenCopy.waitingApproval)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.pending)
+                if showsWaitingLine {
+                    Text(GroupScreenCopy.waitingApproval)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.pending)
+                }
                 // 〔GGL §3-2〕 들기 전 한 줄(그 그룹이 막은 게임) — 켜짐이고 막은 게임이 있을 때만.
                 if let line = MacGameBlocksTakedown.preJoinLine(request.gameBlocks?.keys) {
                     GroupGameBlocksPreJoinLine(text: line)
@@ -425,6 +429,11 @@ struct GroupPanel: View {
         return GroupScreenBudget.resultLineHeight
     }
 
+    private var titleHelp: String {
+        if case .chat = store.groupState.panelPage { return GroupChatCopy.footnote }
+        return ""
+    }
+
     private var title: String {
         switch store.groupState.panelPage {
         case .hub: return GroupScreenCopy.hubTitle
@@ -448,6 +457,8 @@ struct GroupPanel: View {
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    // 대화방 이름 말풍선 = 30일 안내(셋째 판 4-4-6 ⑥ — 대화 아래 늘 떠 있던 줄). 다른 쪽은 빈 글이라 말풍선이 없다.
+                    .checkTooltip(titleHelp)
                 Spacer(minLength: 6)
                 if case .settings = store.groupState.panelPage {
                     GroupRoleChip(role: store.selectedGroupRole)
@@ -458,11 +469,13 @@ struct GroupPanel: View {
                             .foregroundStyle(CheckTheme.secondaryText)
                             .monospacedDigit()
                     }
-                } else {
-                    Text(GroupScreenCopy.groupCountLine(count: store.myGroups.count, max: store.groupsMax))
+                } else if let full = GroupScreenCopy.groupFullLine(count: store.myGroups.count, max: store.groupsMax) {
+                    // 셋째 판 decl-13 — '내 그룹 2/5'는 다 찼을 때만 '5/5 · 더 들어갈 수 없어요'.
+                    Text(full)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(CheckTheme.secondaryText)
                         .monospacedDigit()
+                        .lineLimit(1)
                 }
             }
             .frame(minHeight: 27)
@@ -588,7 +601,7 @@ private struct GroupHubContent: View {
             GroupSectionLabel(title: GroupScreenCopy.waitingApproval)
             VStack(spacing: 8) {
                 ForEach(outgoing) { request in
-                    OutgoingRequestRow(request: request, enabled: !store.groupState.actionInFlight) {
+                    OutgoingRequestRow(request: request, enabled: !store.groupState.actionInFlight, showsWaitingLine: false) {
                         guard let teamID = request.teamId else { return }
                         Task { @MainActor in await store.submitCancelJoinRequest(teamID: teamID) }
                     }
@@ -1115,9 +1128,12 @@ private struct CreatedGroupCodeCard: View {
                 Image(systemName: "party.popper.fill")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(CheckTheme.working)
-                Text(GroupScreenCopy.createdTitle)
+                // 셋째 판 decl-13 — 제목 한 줄 '그룹이 만들어졌어요 · 이 코드를 알려 주세요'(주소 글 줄 · 아래 안내 줄을 뺌).
+                Text(GroupScreenCopy.createdHeadline)
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(code)
                 .font(.system(size: 28, weight: .heavy, design: .monospaced))
@@ -1132,16 +1148,6 @@ private struct CreatedGroupCodeCard: View {
                         .fill(CheckTheme.fieldFill)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(CheckTheme.border, lineWidth: 1))
                 )
-            if let link {
-                Text(link)
-                    .font(.system(.caption2, design: .monospaced))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Text(GroupScreenCopy.createdCaption)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
             HStack(spacing: 8) {
                 Button {
                     CheckPasteboard.copy(link ?? code)
@@ -1233,23 +1239,40 @@ private struct GroupSettingsContent: View {
             mySettings
             inviteSection
             if store.canManageSelectedGroupRequests { requestsSection }
+            // 셋째 판 4-4-3 ③ — 그룹 관리 · 막은 게임 · 그룹원은 순서 그대로 '제목 · 개수 · ⌄' 한 줄로 접어 두고, 누르면 그 자리에서 펼친다.
             if store.selectedGroup?.adminManaged == true, store.canEditSelectedGroupSettings {
-                GroupInfoLine(text: GroupScreenCopy.adminManaged)
+                fold(.admin, title: "그룹 관리") { GroupInfoLine(text: GroupScreenCopy.adminManaged) }
             } else if store.showsSelectedGroupAdminSection {
-                GroupAdminSection(store: store)
+                fold(.admin, title: "그룹 관리") { GroupAdminSection(store: store) }
             }
             // 〔GGL §3 · 맥 0.4.6〕 '막은 게임' — 스위치가 켜졌고 칸이 온 그룹만. 그룹장 · 부그룹장 = 고르기, 나머지 = 읽기만.
             if store.showsSelectedGroupGameBlocks {
-                GroupGameBlocksSection(store: store)
+                fold(.gameBlocks, title: GroupScreenCopy.gameBlocksFoldTitle(
+                    MacGameBlocksTakedown.namedBlockKeys(store.selectedGroupSavedGameBlocks))) {
+                    GroupGameBlocksSection(store: store)
+                }
             }
-            if store.canManageSelectedGroupRequests { rosterSection }
+            if store.canManageSelectedGroupRequests {
+                fold(.roster, title: GroupScreenCopy.foldTitle("그룹원", count: store.groupManagementRoster.count)) { rosterSection }
+            }
             leaveSection
             // 그룹원의 자기 그룹 신고(0.4.4 — CONTRACT §8-5 ② · §8-7-2 ③). 맨 아래 한 줄.
             if store.offersSelectedGroupReport { reportRow }
         }
     }
 
+    /// 접은 칸 하나 — 머리 줄(제목 · 개수 · ⌄) + 펼쳤을 때만 내용.
+    private func fold<Content: View>(_ fold: GroupSettingsFold, title: String,
+                                     @ViewBuilder content: () -> Content) -> some View {
+        let open = store.groupState.openSettingsFolds.contains(fold)
+        return VStack(alignment: .leading, spacing: 8) {
+            GroupFoldHeader(title: title, isOpen: open) { store.toggleGroupSettingsFold(fold) }
+            if open { content() }
+        }
+    }
+
     // 내 설정 넷(PR-02 · NT-01 · MS-06) — 대화방 칸은 대화방 문이 열렸을 때만.
+    // 셋째 판 4-4-3 ① — 스위치 이름만 두고 설명은 이름의 말풍선 안으로.
     private var mySettings: some View {
         VStack(alignment: .leading, spacing: 8) {
             GroupSectionLabel(title: "내 설정")
@@ -1261,7 +1284,8 @@ private struct GroupSettingsContent: View {
                     isOn: Binding(
                         get: { field.isOn(prefs) },
                         set: { on in Task { @MainActor in await store.setSelectedGroupPref(field, on: on) } }
-                    )
+                    ),
+                    detailInTooltip: true
                 )
                 .disabled(store.groupState.actionInFlight)
             }
@@ -1274,28 +1298,23 @@ private struct GroupSettingsContent: View {
             GroupSectionLabel(title: "초대")
             if let code = store.selectedGroupInviteCode {
                 InviteCodeInlineRow(code: code, label: GroupScreenCopy.inviteCodeLabel)
-                if let link = store.selectedGroupInviteLink {
-                    HStack(spacing: 6) {
-                        Image(systemName: "link")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(CheckTheme.secondaryText)
-                        Text(link)
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 4)
-                        GroupCopyButton(text: link, title: "링크 복사")
+                // 셋째 판 4-4-3 ② — 주소 글 줄은 뺐다([링크 복사]가 같은 주소를 복사). 단추 둘은 한 줄에.
+                let link = store.selectedGroupInviteLink
+                let rotates = store.canManageSelectedGroupRequests
+                let confirming = store.groupState.pendingConfirm == .rotateCode
+                if link != nil || (rotates && !confirming) {
+                    HStack(spacing: 8) {
+                        if let link { GroupCopyButton(text: link, title: "링크 복사") }
+                        if rotates && !confirming {
+                            GroupSmallButton(title: "새 코드로 바꾸기", enabled: !store.groupState.actionInFlight) {
+                                store.groupState.pendingConfirm = .rotateCode
+                            }
+                        }
+                        Spacer(minLength: 0)
                     }
                 }
-                if store.canManageSelectedGroupRequests {
-                    if store.groupState.pendingConfirm == .rotateCode {
-                        GroupConfirmRow(store: store, confirm: .rotateCode, name: nil)
-                    } else {
-                        GroupSmallButton(title: "새 코드로 바꾸기", enabled: !store.groupState.actionInFlight) {
-                            store.groupState.pendingConfirm = .rotateCode
-                        }
-                    }
+                if rotates && confirming {
+                    GroupConfirmRow(store: store, confirm: .rotateCode, name: nil)
                 }
             } else {
                 GroupInfoLine(text: GroupScreenCopy.codeOnlyForManagers)
@@ -1335,9 +1354,7 @@ private struct GroupSettingsContent: View {
 
     private var rosterSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            let roster = store.groupManagementRoster
-            GroupSectionLabel(title: "그룹원 \(roster.count)")
-            ForEach(roster) { member in
+            ForEach(store.groupManagementRoster) { member in
                 GroupRosterRow(store: store, member: member)
             }
         }
@@ -1346,14 +1363,10 @@ private struct GroupSettingsContent: View {
     private var leaveSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             GroupSectionLabel(title: "나가기")
-            if store.selectedGroupRole == .owner {
-                Text(GroupScreenCopy.ownerLeaveNote)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            // 셋째 판 4-4-3 ④ — 그룹장 안내 두 줄은 늘 띄우지 않고 [그룹 나가기] 확인 창 안으로.
             if store.groupState.pendingConfirm == .leave {
-                GroupConfirmRow(store: store, confirm: .leave, name: nil)
+                GroupConfirmRow(store: store, confirm: .leave, name: nil,
+                                note: GroupScreenCopy.confirmNote(.leave, isOwner: store.selectedGroupRole == .owner))
             } else {
                 GroupDangerButton(title: "그룹 나가기", icon: "rectangle.portrait.and.arrow.right",
                                   enabled: !store.groupState.actionInFlight) {
@@ -1400,8 +1413,8 @@ private struct GroupAdminSection: View {
 
     var body: some View {
         let group = store.selectedGroup
+        // 제목('그룹 관리')은 접은 칸 머리 줄이 맡는다(셋째 판 4-4-3 ③).
         VStack(alignment: .leading, spacing: 8) {
-            GroupSectionLabel(title: "그룹 관리")
             HStack(spacing: 8) {
                 GroupTextField(title: "그룹 이름", icon: "pencil", text: $state.renameDraft)
                 let unchanged = state.renameDraft.trimmingCharacters(in: .whitespacesAndNewlines) == (group?.name ?? "")
@@ -1444,8 +1457,8 @@ struct GroupGameBlocksSection: View {
     static let columns = 3
 
     var body: some View {
+        // 제목('막은 게임 N')은 접은 칸 머리 줄이 맡는다(셋째 판 4-4-3 ③).
         VStack(alignment: .leading, spacing: 8) {
-            GroupSectionLabel(title: GameBlockText.settingsTitle)
             if store.canEditSelectedGroupGameBlocks {
                 editor
             } else {
@@ -1632,6 +1645,8 @@ private struct GroupConfirmRow: View {
     let store: WorkTimerStore
     let confirm: GroupConfirm
     let name: String?
+    /// 확인 창 안 안내(그룹장의 나가기 — 셋째 판 4-4-3 ④). nil 이면 줄 없음.
+    var note: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -1639,6 +1654,12 @@ private struct GroupConfirmRow: View {
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
+            if let note {
+                Text(note)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 GroupSmallButton(title: "취소", enabled: true) { store.cancelPendingGroupAction() }
@@ -1691,22 +1712,62 @@ struct GroupToggleRow: View {
     let title: String
     let detail: String
     @Binding var isOn: Bool
+    /// 참이면 설명 줄을 그리지 않고 이름의 말풍선에 넣는다(셋째 판 4-4-3 ① — 그룹 설정 '내 설정' 넷).
+    var detailInTooltip: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
+            if detailInTooltip {
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .checkTooltip(detail)
+                    .accessibilityHint(detail)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .toggleStyle(CheckSettingsToggleStyle(reduceMotion: reduceMotion))
+    }
+}
+
+/// 접은 칸 머리 한 줄 — '제목 · 개수 · ⌄'(셋째 판 4-4-3 ③ · 시안 .fold). 줄 전체가 단추, 펼치면 ⌃.
+private struct GroupFoldHeader: View {
+    let title: String
+    let isOpen: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .padding(.trailing, 4)
+            }
+            .frame(height: 24)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // 시안처럼 머리 줄 사이가 여느 칸 사이(14)와 같게 — 누르는 자리는 24pt 그대로.
+        .padding(.vertical, -5.5)
+        .accessibilityLabel(title)
+        .accessibilityValue(isOpen ? "펼침" : "접힘")
     }
 }
 

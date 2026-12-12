@@ -102,9 +102,10 @@ struct UltraPokeButtonTests {
         // 실제로 쓰는 가장 긴 힌트가 말줄임 없이 들어간다.
         #expect(PokeTitleRowWidthBudget.hintWidth() >= PokeTitleRowWidthBudget.longestHintWidth)
         #expect(PokeTitleRowWidthBudget.hintWidth(digits: 2) >= PokeTitleRowWidthBudget.longestHintWidth)
-        // 0개일 때의 문구(전부 한글 6자)는 보수적인 한글 눈금으로도 들어간다.
-        #expect(PokeTitleRowWidthBudget.hintKoreanGlyphs() >= UltraBalanceText.empty.count)
-        #expect(PokeTitleRowWidthBudget.hintKoreanGlyphs(digits: 2) >= UltraBalanceText.empty.count)
+        // 0개일 때의 문(셋째 판 '상점에서 사기 ›' — 파랑 문)은 실측 폭(`shopLinkWidth`)으로 두 자리 배지 자리까지 들어간다.
+        // (한글 눈금 10pt × 글자 수로 재면 '›' · 빈칸까지 한글로 쳐서 9자가 된다 — 실측은 UX3MegaphoneRenderTests 가 같은 글꼴로 잰다.)
+        #expect(PokeTitleRowWidthBudget.hintWidth() >= PokeTitleRowWidthBudget.shopLinkWidth)
+        #expect(PokeTitleRowWidthBudget.hintWidth(digits: 2) >= PokeTitleRowWidthBudget.shopLinkWidth)
         // 배지가 자리를 먹는다는 사실 자체 — 폭 예산이 배지를 안 세면 이 계산은 아무것도 안 지킨다.
         #expect(PokeTitleRowWidthBudget.badgeWidth(digits: 1) > 0)
         #expect(PokeTitleRowWidthBudget.hintWidth(digits: 1) > PokeTitleRowWidthBudget.hintWidth(digits: 2))

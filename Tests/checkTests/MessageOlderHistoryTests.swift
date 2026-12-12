@@ -1060,7 +1060,7 @@ func 이전대화_맨_위_줄은_스크롤_안의_첫_줄이고_틀_높이에_�
     // 빈 대화에서도 준다(24시간 안에 말이 없는 상대).
     let empty = try #require(moRegion(view, from: "private var emptyState: some View {", to: "private var composer: some View {"))
     #expect(empty.contains("store.messageOlderRowState"))
-    #expect(view.contains("Text(store.messageExpiryNoticeNow)"))
+    #expect(view.contains(".checkTooltip(hasPeer ? store.messageExpiryNoticeNow : \"\")"))
 }
 
 @Test

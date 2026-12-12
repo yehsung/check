@@ -543,8 +543,15 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
             print("[v0351] 상점 패널 카드 \(cards) · 추가 크롬 \(extra): 격자 \(grid)pt vs 작성기 \(composer)pt")
             #expect(composer <= grid, "카드 \(cards) · 추가 \(extra): 작성기 \(composer)pt > 격자 \(grid)pt — 예산이 거짓이 된다")
         }
-        // 작성기 상수 자체가 격자 구획 최소(소제목 + 4 + 카드 112) + 7 + 바 38 보다 작다.
-        #expect(MegaphoneComposer.height <= 14 + 4 + ShopPanelGridBudget.minGridHeight + 7 + CheckShopPanel.purchaseBarHeight)
+        // 셋째 판(4-2-1): 작성기는 상점 자리에 서는 따로 된 쓰기 화면이다 — 그 화면(그룹 칩 · 글 칸 112 · 보내기 판)이 가장 낮은 상점
+        // 패널(카드 3장)보다 높지 않아야 상점을 연 팝오버 예산(700pt)이 그대로다.
+        let screenStore = V0317ShopTests.plainStore()
+        screenStore.megaphone.applyInfo(MegaphoneInfoResponse(price: 30, cooldownSeconds: 600, cooldownRemainingSeconds: 0,
+                                                             recipients: 46, maxLength: 198, rubyBalance: 100))
+        let screen = try #require(V0317ShopTests.height(CheckMegaphonePanel(store: screenStore, onBack: {}),
+                                                        width: CheckMenuView.contentColumnWidth))
+        let lowest = try #require(panelHeight(composer: false, cards: 3, extra: 0))
+        #expect(screen <= lowest, "쓰기 화면 \(screen)pt > 가장 낮은 상점 \(lowest)pt")
     }
 
     @Test("작성기 렌더: 입력칸 자리(노란 상자) · 확인 단계 문구 · 팝오버 최악 조합 700pt")
@@ -566,16 +573,17 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
         print("[v0351] 최악 조합(목표 편집 + 작성기) 팝오버 \(height)pt")
         #expect(height <= 700, "작성기를 연 팝오버가 \(height)pt — 700pt 상한을 넘는다")
 
-        let panel = CheckShopPanel(store: store, onBack: {})
+        // 셋째 판: 작성기는 상점 자리의 따로 된 쓰기 화면이다(디스패치가 상점 대신 그린다).
+        let panel = CheckMegaphonePanel(store: store, onBack: {})
         let bitmap = try #require(V0317ShopTests.bitmap(panel, width: CheckMenuView.contentColumnWidth))
         // TextField 자리는 ImageRenderer 가 노란 상자로 그린다 — 상자가 **있어야** 입력칸이 선 것이다.
         #expect(V0317ShopTests.longestYellowRun(bitmap) >= 200, "작성기 입력칸이 안 그려졌다")
         V0317ShopTests.save(bitmap, name: "v0351-megaphone-composer.png")
         store.megaphone.setDraft("오늘 3시 라운지에서 간식 나눠요")
         store.megaphone.requestSend()
-        #expect(MegaphoneComposer.barTitle(store.megaphone) == "루비 50개로 46명에게 보낼까요?")
+        #expect(MegaphoneComposer.barTitle(store.megaphone, now: Date()) == "루비 50개로 46명에게 보낼까요?")
         #expect(MegaphoneComposer.barDetail(store.megaphone) == "보내면 되돌릴 수 없어요")
-        let confirming = try #require(V0317ShopTests.bitmap(CheckShopPanel(store: store, onBack: {}),
+        let confirming = try #require(V0317ShopTests.bitmap(CheckMegaphonePanel(store: store, onBack: {}),
                                                             width: CheckMenuView.contentColumnWidth))
         V0317ShopTests.save(confirming, name: "v0351-megaphone-confirm.png")
     }
@@ -601,8 +609,8 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
         store.megaphone.applyInfo(MegaphoneInfoResponse(price: 50, cooldownSeconds: 600, cooldownRemainingSeconds: 0,
                                                        recipients: 5, maxLength: 198, rubyBalance: 100))
         let width = CheckMenuView.contentColumnWidth
-        let hosting = NSHostingView(rootView: MegaphoneComposer(store: store).frame(width: width, height: MegaphoneComposer.height))
-        hosting.frame = NSRect(x: 0, y: 0, width: width, height: MegaphoneComposer.height)
+        let hosting = NSHostingView(rootView: MegaphoneComposer(store: store).frame(width: width, height: 170))
+        hosting.frame = NSRect(x: 0, y: 0, width: width, height: 170)
         let window = MegaKeyWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = hosting

@@ -810,13 +810,14 @@ struct MegaphoneFeedSourceTests {
         #expect(holders == ["MegaphoneFeed.swift"], "전선 이름이 여러 곳에: \(holders)")
     }
 
-    @Test("문 짝: 화면은 닫힘(false)에서만 문을 숨기고, 작성기 열기는 요청 없이 다시 세운다 · 디스패치와 실시간은 같은 술어")
+    // 셋째 판(2026-12-12 · 대표 5번 · 결재 #d_UMZl7FceLmbN): 지난 확성기 목록과 그리로 가는 문을 맥에서 뺐다 — 이 소스 계약을 뒤집었다.
+    // 작성기에 문이 없고, 상점 자리 디스패치가 페이지를 그리지 않는다. 남은 배선(스토어 · 실시간 술어)은 닿는 문이 없어 잠든 채 남는다.
+    @Test("셋째 판: 작성기에 '지난 확성기 ›' 문이 없다 · 상점 자리는 페이지를 안 그린다 · 실시간은 같은 술어(닿는 문이 없어 잠듦)")
     func gatePairsAndSingleShowingPredicate() throws {
         let composer = try Self.code("CheckMegaphoneComposer.swift")
-        // 문은 문 술어를 읽고, 입력칸이 내려가기 전에 조합 중인 한글을 먼저 확정한다(두 버튼과 같은 문 — 검토 #4).
-        #expect(composer.contains(
-            "if store.showsMegaphoneFeedEntry { MegaphoneFeedEntryLink { FeedbackReplySend.commitThenSend(slot: .megaphone) { store.openMegaphoneFeed() } } }"),
-                "작성기의 문이 문 술어를 안 읽거나 조합 확정 문을 안 지난다")
+        #expect(!composer.contains("MegaphoneFeedEntryLink") && !composer.contains("openMegaphoneFeed")
+                    && !composer.contains("showsMegaphoneFeedEntry"),
+                "작성기에 지난 확성기 문이 남았다(셋째 판에서 뺐다)")
         let wiring = try Self.code("WorkTimerStoreMegaphoneFeed.swift")
         #expect(wiring.contains("megaphoneFeed.isAvailable != false"), "문 술어가 닫힘만 숨기지 않는다")
         let toggle = try Self.code("WorkTimerStoreMegaphone.swift")
@@ -827,8 +828,10 @@ struct MegaphoneFeedSourceTests {
         #expect(!body.contains("megaphoneFeed.refresh(") && !body.contains("megaphoneFeed.open(") && !body.contains("openMegaphoneFeed("),
                 "작성기 열기가 지난 확성기를 묻는다")
         let menu = try Self.code("CheckMenuView.swift")
-        #expect(menu.contains("} else if store.isShopPanelVisible { if store.isMegaphoneFeedShowing { CheckMegaphoneFeedPanel("),
-                "상점 자리가 지난 확성기 페이지를 안 그린다")
+        #expect(!menu.contains("CheckMegaphoneFeedPanel(") && !menu.contains("isMegaphoneFeedShowing"),
+                "상점 자리가 아직 지난 확성기 페이지를 그린다(셋째 판에서 뺐다)")
+        #expect(menu.contains("} else if store.isShopPanelVisible { if store.isMegaphoneScreenShowing { CheckMegaphonePanel("),
+                "기준선: 상점 자리가 확성기 쓰기 화면을 안 그린다")
         let realtime = try Self.code("WorkTimerStoreRealtime.swift")
         let signal = try #require(realtime.range(of: "case .megaphoneSignal:"))
         let next = try #require(realtime.range(of: "case .pushAccessToken", range: signal.upperBound..<realtime.endIndex))
@@ -1058,68 +1061,45 @@ struct MegaphoneFeedRenderTests {
         #expect(store.blockReportNotice(on: .megaphoneFeed) == nil, "페이지를 떠났는데 결과 줄이 남았다")
     }
 
-    // 없으면: 줄이 많고 배너·목표 편집 행이 얹힌 화면에서 팝오버가 700pt 를 넘어 푸터(로그아웃)가 잘리는 결함이 초록.
-    @Test("최악 조합(30줄 + 더 보기 + 목표 편집 행)에서도 팝오버가 700pt 안이다(PNG)")
-    func popoverStaysUnderTheCapInTheWorstCase() async throws {
-        let store = await MFShots.pageStore(rows: MFShots.rows(now: Date(), count: 30))
-        #expect(store.megaphoneFeed.items.count == 30 && store.megaphoneFeed.hasMore, "준비 실패 — 꽉 찬 쪽이 아니다")
-        let plain = CheckMenuView(store: store, previewClipsOverflowList: true, characterDefaults: V0317ShopTests.isolatedDefaults("mf-plain"))
-        let typical = try #require(V0317ShopTests.popoverHeight(plain))
-        #expect(typical <= 700, "팝오버가 \(typical)pt")
-        if let rep = V0317ShopTests.bitmap(plain, width: CheckMenuView.mainWindowWidth) { MFShots.save(rep, name: "megafeed-popover.png") }
-
-        store.isEditingWeeklyGoal = true
-        let worst = CheckMenuView(store: store, previewClipsOverflowList: true, previewGoalEditing: true,
-                                  characterDefaults: V0317ShopTests.isolatedDefaults("mf-worst"))
-        let height = try #require(V0317ShopTests.popoverHeight(worst))
-        #expect(height <= 700, "최악 조합 팝오버가 \(height)pt — 700pt 상한을 넘어 푸터가 잘린다")
-        if let rep = V0317ShopTests.bitmap(worst, width: CheckMenuView.mainWindowWidth) { MFShots.save(rep, name: "megafeed-popover-worst.png") }
-    }
-
-    @Test("신고 시트도 같은 자리 · 같은 상한이다(최악 조합 700pt · PNG)")
-    func reportSheetStaysUnderTheCap() async throws {
-        let store = await MFShots.pageStore(rows: MFShots.rows(now: Date()))
-        let item = try #require(store.megaphoneFeed.items.first { $0.megaphoneID == "mp-3" })
-        store.openReport(try #require(MegaphoneFeedSafetyRule.reportTarget(for: item, me: store.session?.userID)), surface: .megaphoneFeed)
-        store.isEditingWeeklyGoal = true
-        let view = CheckMenuView(store: store, previewClipsOverflowList: true, previewGoalEditing: true,
-                                 previewPlainTextEditors: true, characterDefaults: V0317ShopTests.isolatedDefaults("mf-report"))
-        let height = try #require(V0317ShopTests.popoverHeight(view))
-        #expect(height <= 700, "신고 시트를 연 팝오버가 \(height)pt")
-        if let rep = V0317ShopTests.bitmap(view, width: CheckMenuView.mainWindowWidth) { MFShots.save(rep, name: "megafeed-report-sheet.png") }
-    }
-
-    // 없으면: 문이 작성기를 키워 상점 높이 예산(166 · 크롬 230)이 거짓이 되거나, 닫힘인데 문이 그려지는 결함이 초록.
-    @Test("작성기 문: 섰을 때도 작성기는 166pt 그대로 · 닫힘이면 문이 사라진다 · 상점 팝오버 700pt 안(PNG)")
-    func composerLinkKeepsTheComposerHeight() async throws {
+    // 셋째 판(2026-12-12): 지난 확성기 페이지 · 그 자리 신고 시트 · 작성기 문을 맥에서 뺐다. 옛 시험 셋(페이지 700pt · 시트 700pt ·
+    // 작성기 문 166pt)을 '어디에도 안 그려진다'로 뒤집었다 — 스토어 상태가 열려 있어도(옛 배선을 직접 불러도) 팝오버는 쓰기 화면 그대로다.
+    // 없으면: 디스패치나 작성기에 페이지 · 문이 되살아나도 초록.
+    @Test("셋째 판: 페이지 · 그 자리 시트가 열린 상태여도 팝오버는 쓰기 화면 그대로 · 문이 있든 없든 작성기 그림이 같다 · 700pt 안")
+    func feedPageIsDrawnNowhere() async throws {
         let store = await MFShots.popoverStore(rows: MFShots.rows(now: Date()))
-        #expect(store.showsMegaphoneFeedEntry, "준비 실패 — 문이 안 섰다")
-        let with = try #require(V0317ShopTests.bitmap(MegaphoneComposer(store: store), width: MegaphoneFeedLayout.contentWidth))
-        #expect(CGFloat(with.pixelsHigh) / 2 == MegaphoneComposer.height, "문이 선 작성기가 \(CGFloat(with.pixelsHigh) / 2)pt")
-        // 눈으로 볼 PNG 는 패널 바탕 위에(작성기 글자는 어두운 바탕 기준 색이다).
-        let framed = MegaphoneComposer(store: store).padding(12).background(CheckTheme.panel).environment(\.colorScheme, .dark)
-        if let shot = V0317ShopTests.bitmap(framed, width: MegaphoneFeedLayout.contentWidth + 24) {
-            MFShots.save(shot, name: "megafeed-composer-link.png")
+        // 굳을 때까지 구운 그림으로 견준다(ImageRenderer 첫 두 장 잡음 — CheckRenderSettle 머리 주석).
+        let before = try #require(CheckRenderSettle.bitmap(CheckMenuView(store: store, previewClipsOverflowList: true,
+                                                                         characterDefaults: V0317ShopTests.isolatedDefaults("mf3-before")).fixedSize(),
+                                                           scale: 2))
+        // 옛 배선을 직접 부른다(화면에는 그 문이 없다) — 페이지 · 그 자리 신고 시트가 상태로는 선다. 기다리지 않고 곧바로 그린다
+        // (기다리면 스텁이 답하지 않는 다른 배경 요청이 팀 상태를 바꿔 두 그림이 엉뚱한 까닭으로 갈린다).
+        store.openMegaphoneFeed()
+        store.openReport(BlockReportTarget(peerID: "peer-x", peerName: "엑스"), surface: .megaphoneFeed)
+        #expect(store.isMegaphoneFeedShowing && store.blockReportSheet(on: .megaphoneFeed) != nil, "준비 실패 — 상태가 안 섰다")
+        let after = try #require(CheckRenderSettle.bitmap(CheckMenuView(store: store, previewClipsOverflowList: true,
+                                                                        characterDefaults: V0317ShopTests.isolatedDefaults("mf3-after")).fixedSize(),
+                                                          scale: 2))
+        #expect(try !mfLooksDifferent(before, after), "지난 확성기 페이지(또는 그 자리 시트)가 팝오버에 그려졌다")
+        if let rep = V0317ShopTests.bitmap(CheckMenuView(store: store, previewClipsOverflowList: true,
+                                                         characterDefaults: V0317ShopTests.isolatedDefaults("mf3-shot")),
+                                           width: CheckMenuView.mainWindowWidth) {
+            MFShots.save(rep, name: "megafeed-gone-popover.png")
         }
-        // 기준선: 문이 닫힌 작성기(페이지를 열어 404 를 받은 뒤 — 같은 높이 · 다른 픽셀).
+        // 문 술어가 서 있든(모름) 닫혔든 작성기 그림은 같다 — 문이 없다.
         let bare = await MFShots.popoverStore(rows: [], feedReply: mfMissing)
         bare.openMegaphoneFeed()
         _ = await mfWait { !bare.megaphoneFeed.isLoading }
         bare.closeMegaphoneFeed()
-        #expect(bare.showsMegaphoneFeedEntry == false, "준비 실패 — 404 뒤에도 문이 서 있다")
+        #expect(store.showsMegaphoneFeedEntry && bare.showsMegaphoneFeedEntry == false, "준비 실패 — 문 술어가 갈리지 않았다")
+        let with = try #require(V0317ShopTests.bitmap(MegaphoneComposer(store: store), width: MegaphoneFeedLayout.contentWidth))
         let without = try #require(V0317ShopTests.bitmap(MegaphoneComposer(store: bare), width: MegaphoneFeedLayout.contentWidth))
-        #expect(CGFloat(without.pixelsHigh) / 2 == MegaphoneComposer.height)
-        #expect(try mfLooksDifferent(with, without), "문이 섰는데 그림이 같다 — 문이 안 그려진다")
+        #expect(with.pixelsHigh == without.pixelsHigh, "문 술어에 따라 작성기 높이가 갈린다")
 
         store.isEditingWeeklyGoal = true
-        let view = CheckMenuView(store: store, previewClipsOverflowList: true, previewGoalEditing: true,
-                                 characterDefaults: V0317ShopTests.isolatedDefaults("mf-composer"))
-        let height = try #require(V0317ShopTests.popoverHeight(view))
-        #expect(height <= 700, "작성기를 연 상점 팝오버가 \(height)pt")
-        store.isEditingWeeklyGoal = false
-        let normal = CheckMenuView(store: store, previewClipsOverflowList: true,
-                                   characterDefaults: V0317ShopTests.isolatedDefaults("mf-composer-normal"))
-        if let rep = V0317ShopTests.bitmap(normal, width: CheckMenuView.mainWindowWidth) { MFShots.save(rep, name: "megafeed-shop-composer.png") }
+        let worst = CheckMenuView(store: store, previewClipsOverflowList: true, previewGoalEditing: true,
+                                  characterDefaults: V0317ShopTests.isolatedDefaults("mf3-worst"))
+        let height = try #require(V0317ShopTests.popoverHeight(worst))
+        #expect(height <= 700, "쓰기 화면을 연 팝오버(목표 편집 행)가 \(height)pt")
     }
 
     @Test("빈 · 실패 · 닫힘 상태를 그린다(PNG)")

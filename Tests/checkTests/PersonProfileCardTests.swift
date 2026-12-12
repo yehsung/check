@@ -189,9 +189,9 @@ struct PersonProfileRulesTests {
         #expect(state(.unknown, available: false, directory: .failed) == .failed)
         #expect(state(.unknown, group: false, available: false, directory: .failed) == .hidden, "legacy")
         #expect(state(.notPeer, available: false) == .hidden && state(.blocked) == .hidden)
-        // 1분 안 글 — 59초 '방금 시작했어요' · 60초 '1분째'. 타일의 0분은 그대로.
-        #expect(PersonProfileCopy.working(59) == "근무 중 · 방금 시작했어요")
-        #expect(PersonProfileCopy.working(60) == "근무 중 · 1분째")
+        // 셋째 판 decl-08: 근무 줄은 '근무 중'만('방금 시작했어요' · 'N분째'는 콕 목록 · 그룹 카드 줄에 있다). 타일의 0분은 그대로.
+        #expect(PersonProfileCopy.working == "근무 중")
+        #expect(PersonProfileCopy.rankValue(1, of: 3) == "1위 · 3명")
         #expect(PersonProfileRules.hoursMinutes(59) == "0분")
     }
 
@@ -1350,6 +1350,37 @@ struct PersonProfileRenderTests {
             return view.frame(width: 292, height: PokeDirectoryRowView.rowHeight(for: entry)).background(CheckTheme.panel)
         }
         #expect(diffSummary(try bitmap(pokeRow(nil)), try bitmap(pokeRow({})), tolerance: tolerance) == nil)
+    }
+
+    // 셋째 판 decl-08(12-05 결정 구성 안에서 글만) — 없으면: '근무 중 · N분째' · '<그룹> 기준' 줄 · 둘째 줄 '3명 중'이 되살아나도 초록.
+    @Test("셋째 판 decl-08 — 근무 줄 '근무 중'만 · '기준' 줄 없음(타일 말풍선) · 순위 '1위 · N명' · 어두운 · 밝은 같은 크기")
+    func ux3Decl08Text() async throws {
+        let store = profileStore("profile-ux3-decl08")
+        defer { stop(store) }
+        #expect(await open(store, F.minji, at: .screen(.home)))
+        store.displayNow = PP.now.addingTimeInterval(600)
+        let card = try #require(store.personProfileCard)
+        let source = V0317ShopTests.stripped(try String(contentsOf: CheckCoreSourceLayout.macDirectory
+            .appendingPathComponent("CheckPersonProfileCard.swift"), encoding: .utf8))
+        #expect(!source.contains("Text(basis)"), "'<그룹> 기준' 줄이 카드에 남았다")
+        #expect(source.contains(".checkTooltip(card.basisCaption ?? \"\")"), "기준 그룹 이름이 타일 말풍선으로 안 갔다")
+        #expect(!source.contains("rankOf("), "순위 타일 둘째 줄('N명 중')이 남았다")
+        var reps: [NSBitmapImageRep] = []
+        for (name, scheme, appearance) in [("dark", ColorScheme.dark, NSAppearance.Name.darkAqua), ("light", .light, .aqua)] {
+            var rep: NSBitmapImageRep?
+            NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {
+                rep = CheckRenderSettle.bitmap(PersonProfileCardView(store: store, card: card, cap: 10_000, clipsInsteadOfScrolling: true)
+                    .appUserAvatarCharacters(from: store).environment(\.colorScheme, scheme).fixedSize(), scale: 2)
+            }
+            let bitmap = try #require(rep)
+            reps.append(bitmap)
+            if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"], !dir.isEmpty {
+                try? bitmap.representation(using: .png, properties: [:])?
+                    .write(to: URL(fileURLWithPath: dir).appendingPathComponent("profile-card-decl08-\(name).png"))
+            }
+        }
+        #expect(reps[0].pixelsWide == reps[1].pixelsWide && reps[0].pixelsHigh == reps[1].pixelsHigh)
+        #expect(CGFloat(reps[0].pixelsHigh) / 2 <= PersonProfileLayout.maxCardHeight)
     }
 
     @Test("카드 — 팝업 높이를 안 바꾼다 · 카드는 380 안 · 막은 본문 열만(레일은 그대로)")

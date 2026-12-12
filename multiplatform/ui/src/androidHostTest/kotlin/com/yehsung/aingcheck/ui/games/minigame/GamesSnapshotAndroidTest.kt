@@ -186,7 +186,11 @@ class GamesSnapshotAndroidTest {
 
     @Test fun phoneHubLight() = check("games/hub", "phone-hub-light", phoneHubScene(dark = false), phoneHubScene(dark = false, chessIncoming = true))
 
-    /** 〔B15〕 이번 판 새 게임 since 뒤 4일째(서울) — 새 게임 칸에 '새 게임' 딱지 · 무리 앞(할 일 칸 뒤). 기준선 = 같은 날 체스 받은 신청 1(한 군데). */
+    /**
+     * 〔B15〕 이번 판 새 게임 since 뒤 4일째(서울) — 새 게임 칸에 '새 게임' 딱지 · 무리 앞(할 일 칸 뒤). 기준선 = 같은 날 체스 받은 신청 1(한 군데).
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 since 12-11 칸(언덕 · 탱크 · 1:1 언덕 · 축구 · 윷 · 줄다리기)이 모두 내려가 이 날에도 '새 게임' 칸이 없다 —
+     * 골든은 그 모습(혼자 4)이다. 다시 열면 언덕 칸이 무리 앞에 '새 게임'으로 돌아온다(다시 기록).
+     */
     @Test fun phoneHubNewGameLight() = newGameDay().let { day ->
         check("games/hub", "phone-hub-new-game-light", phoneHubScene(dark = false, at = day), phoneHubScene(dark = false, chessIncoming = true, at = day))
     }

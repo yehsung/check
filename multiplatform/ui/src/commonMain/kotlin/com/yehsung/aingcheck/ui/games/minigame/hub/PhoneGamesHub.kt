@@ -75,7 +75,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
+import com.yehsung.aingcheck.core.rules.groupgames.GameBlockKeys
 import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
+import com.yehsung.aingcheck.core.rules.minigame.tank.TankGroupBlock
 import com.yehsung.aingcheck.core.stores.games.GamesBusyGame
 import com.yehsung.aingcheck.core.stores.games.GamesBusyText
 import com.yehsung.aingcheck.core.rules.minigame.tank.TankScoreText
@@ -170,6 +172,8 @@ object PhoneGamesHubTags {
  * 박치기 축구 · 탱크(데스크톱 · Windows 창) — 은 서지 않고 머리 개수에서도 빠진다. 판돈 꺼짐이면 받은 신청 · 보낸 신청을 세지 않는다(§3-1 끝).
  * 박치기 축구 · 탱크는 옛 허브 카드와 같은 규칙: 다른 판이 흘러도 막지 않고, 그룹 잠금 까닭은 폰 조립이 준다([GamesHubBumpSoccer] · [GamesHubTank]).
  * [today] = 서울 날 수([GamesHubCatalog.seoulDay]) — 주면 `since` 부터 14일 안인 칸에 '새 게임'(B15). null 이면 따지지 않는다.
+ * [hidden] = 내린 게임 키(기본 [GamesTakedown.hidden] — 화면은 늘 기본값). 시험만 빈 목록을 넣어 내린 게임 칸의 규칙(딱지 · 입구 · 잠금)을 계속 잰다 —
+ * 다시 열 때 그 칸이 그대로 돌아와야 하므로.
  */
 fun phoneHubTiles(
     store: GamesStore,
@@ -177,8 +181,10 @@ fun phoneHubTiles(
     bumpSoccer: GamesHubBumpSoccer? = null,
     tank: GamesHubTank? = null,
     today: Int? = null,
-): List<PhoneHubTile> = GamesHubCatalog.entries.filterNot { GamesTakedown.hides(it.blockKey) }.mapNotNull { e ->
+    hidden: Set<String> = GamesTakedown.hidden,
+): List<PhoneHubTile> = GamesHubCatalog.entries.filterNot { GameBlockKeys.keyOf(it.blockKey) in hidden }.mapNotNull { e ->
     // 〔12-11 내림〕 내린 게임(GamesTakedown — 윷놀이 · 줄다리기)은 칸이 서지 않는다(스토어가 있어도 — 입구 · '새 게임' 딱지 · 머리 개수 모두 빠짐).
+    // 〔12-12〕 새 게임 셋(언덕 드라이브 혼자 · 1:1 · 박치기 축구 · 아잉 탱크 — 대표 #d_gyqkKyZxfxXW)도 같은 거르개로 빠진다(칸 blockKey hill · bump_soccer · tank).
     phoneHubTile(store, board, e, bumpSoccer, tank)?.let { t ->
         val dated = if (today != null && GamesHubCatalog.isNew(e, today)) t.copy(facts = t.facts.copy(isNew = true)) else t
         // 〔B8〕 내 판이면 상대 · 차례를 붙인다(차례를 아는 게임이 내 차례면 칸 딱지도 '내 차례').
@@ -328,7 +334,8 @@ fun PhoneGamesHub(
     tank: GamesHubTank? = null,
 ) {
     LaunchedEffect(store) { store.hubDidAppear() }
-    LaunchedEffect(tank) { tank?.refresh?.invoke() }
+    // 〔12-12 내림〕 내린 게임(탱크)이면 칸이 없으니 오늘 순위도 받지 않는다(셸도 재료를 주지 않지만 화면이 한 번 더 막는다).
+    LaunchedEffect(tank) { if (!GamesTakedown.hides(TankGroupBlock.key)) tank?.refresh?.invoke() }
     HubArtLoad()
     val colors = AingTheme.colors
     val tiles = phoneHubTiles(store, facts, bumpSoccer, tank, today = GamesHubCatalog.seoulDay(now().timeIntervalSince1970))

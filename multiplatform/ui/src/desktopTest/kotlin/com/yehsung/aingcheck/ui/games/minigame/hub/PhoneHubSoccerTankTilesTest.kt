@@ -6,6 +6,8 @@
 //  ④ 다른 판이 흘러도 막지 않는다(옛 카드와 같은 규칙 — 다른 판 막힘 글이 없다).
 //  ⑤ 1:1 서버 문이 닫혀 있으면(스토어 없음) 받은 신청 · 대국 중을 세지 않는다.
 //  ⑥ 무리 격자 화면에도 같은 칸이 선다(재료를 넘긴다).
+// 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 두 칸은 내린 동안(GamesTakedown) 화면에 서지 않는다 — ①~⑤ 는 칸 규칙을 계속 재려고
+// 거르개를 비운 목록(`hidden = open`)으로 돈다(다시 열 때 그대로 돌아와야 한다). 화면 · 기본 목록이 거르는지는 아래 내림 시험이 잰다.
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
 import androidx.compose.foundation.layout.size
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.session.app.AppConfig
 import com.yehsung.aingcheck.core.stores.games.GamesDestination
 import com.yehsung.aingcheck.core.stores.games.GamesStore
@@ -36,13 +39,16 @@ class PhoneHubSoccerTankTilesTest {
     private fun store(): GamesStore = GamesStore(UiGamesHarness(TestScope(), AppConfig()) { null }.context)
     private fun List<PhoneHubTile>.tile(id: String): PhoneHubTile? = firstOrNull { it.entry.id == id }
 
+    /** 내린 게임 거르개를 비운 목록 — 칸 규칙만 잰다(화면은 늘 GamesTakedown.hidden). */
+    private val open = emptySet<String>()
+
     @Test
     fun tilesStandOnlyWhenThePhoneWiresThem() {
         val store = store()
-        val bare = phoneHubTiles(store, facts)
+        val bare = phoneHubTiles(store, facts, hidden = open)
         assertNull(bare.tile("bump_soccer"), "재료 없는 조립에 박치기 축구 칸이 섰다")
         assertNull(bare.tile("tank"), "재료 없는 조립에 탱크 칸이 섰다")
-        val wired = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank())
+        val wired = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), hidden = open)
         val soccer = assertNotNull(wired.tile("bump_soccer"), "폰 조립에 박치기 축구 칸이 없다")
         val tank = assertNotNull(wired.tile("tank"), "폰 조립에 탱크 칸이 없다")
         assertEquals(bare.size + 2, wired.size, "두 칸 말고 다른 칸이 바뀌었다")
@@ -57,7 +63,7 @@ class PhoneHubSoccerTankTilesTest {
     fun soccerAndTankTilesAreNeverGroupLocked() {
         val store = store()
         for (id in listOf("bump_soccer", "tank")) {
-            val tile = assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank()).tile(id))
+            val tile = assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), hidden = open).tile(id))
             assertTrue(tile.state.opens, "$id: 칸이 안 열린다")
             assertFalse(tile.state.dimmed, "$id: 칸이 흐리다")
             assertNull(tile.refusal, "$id: 열린 칸에 거절 글")
@@ -69,21 +75,21 @@ class PhoneHubSoccerTankTilesTest {
     fun newGameBadgeFollowsTodayAndSince() {
         val store = store()
         val start = GamesHubCatalog.dayNumber(GamesHubCatalog.entry("tank")!!.since!!)!!
-        val inWindow = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 13)
+        val inWindow = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 13, hidden = open)
         assertEquals(GamesHubBadge.NewGame, assertNotNull(inWindow.tile("tank")).state.badge, "14일째 탱크에 '새 게임'이 없다")
         assertEquals(GamesHubBadge.NewGame, assertNotNull(inWindow.tile("bump_soccer")).state.badge, "14일째 박치기 축구에 '새 게임'이 없다")
         assertNull(assertNotNull(inWindow.tile("timing_bar")).state.badge, "옛 게임에 딱지")
         val solo = GamesHubTileState.ordered(inWindow.filter { it.entry.group == GamesHubGroup.solo }) { it.state }
         val head = solo.takeWhile { it.state.badge == GamesHubBadge.NewGame }.map { it.entry.id }
         assertTrue("tank" in head && solo.drop(head.size).none { it.state.badge == GamesHubBadge.NewGame }, "새 게임 칸이 무리 앞으로 오지 않았다: ${solo.map { it.entry.id }}")
-        val after = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 14)
+        val after = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = start + 14, hidden = open)
         assertNull(assertNotNull(after.tile("tank")).state.badge, "15일째에도 '새 게임'")
-        assertNull(assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank()).tile("tank")).state.badge, "오늘을 안 줬는데 '새 게임'")
+        assertNull(assertNotNull(phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), hidden = open).tile("tank")).state.badge, "오늘을 안 줬는데 '새 게임'")
     }
 
     @Test
     fun otherGamesDoNotBlockAndClosedDuelDoorCountsNothing() {
-        val wired = phoneHubTiles(store(), facts, GamesHubBumpSoccer(), GamesHubTank())
+        val wired = phoneHubTiles(store(), facts, GamesHubBumpSoccer(), GamesHubTank(), hidden = open)
         for (id in listOf("bump_soccer", "tank")) {
             val t = assertNotNull(wired.tile(id))
             assertFalse(t.facts.busyElsewhere, "$id: 다른 판 막힘을 본다(옛 카드는 막지 않았다)")
@@ -94,6 +100,7 @@ class PhoneHubSoccerTankTilesTest {
         assertFalse(soccer.facts.mine, "1:1 문이 닫혔는데 대국 중")
     }
 
+    /** 화면(무리 격자)은 늘 GamesTakedown 을 따른다 — 내린 동안은 재료를 넣어도 칸이 없고(아래 내림 시험), 다시 열면 선다. */
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun groupGridShowsTheWiredTiles() = runDesktopComposeUiTest(390, 1_400) {
@@ -109,10 +116,12 @@ class PhoneHubSoccerTankTilesTest {
         }
         waitForIdle()
         // 칸 꼬리표(games.hub.tile.<id>)가 의미 나무에 남아야 시험 · 기기 시험이 칸을 찾는다(꼬리표가 의미 지우기 뒤에 있으면 0).
-        assertEquals(1, onAllNodesWithTag(PhoneGamesHubTags.tile("tank"), useUnmergedTree = true).fetchSemanticsNodes().size, "무리 격자에 탱크 칸이 없다")
+        val tankCount = if (GamesTakedown.hides("tank")) 0 else 1
+        val soccerCount = if (GamesTakedown.hides("bump_soccer")) 0 else 1
+        assertEquals(tankCount, onAllNodesWithTag(PhoneGamesHubTags.tile("tank"), useUnmergedTree = true).fetchSemanticsNodes().size, "무리 격자 탱크 칸 수")
         group = GamesHubGroup.duel
         waitForIdle()
-        assertEquals(1, onAllNodesWithTag(PhoneGamesHubTags.tile("bump_soccer"), useUnmergedTree = true).fetchSemanticsNodes().size, "1:1 격자에 박치기 축구 칸이 없다")
+        assertEquals(soccerCount, onAllNodesWithTag(PhoneGamesHubTags.tile("bump_soccer"), useUnmergedTree = true).fetchSemanticsNodes().size, "1:1 격자 박치기 축구 칸 수")
     }
 
     /** 〔12-11 내림〕 윷놀이 · 줄다리기 칸은 스토어가 있어도 서지 않는다(GamesTakedown) — '새 게임' 딱지 날에도. 다른 칸은 그대로. */
@@ -132,7 +141,61 @@ class PhoneHubSoccerTankTilesTest {
         val tiles = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = GamesHubCatalog.seoulDay(1_797_000_000.0))
         assertNull(tiles.tile("yut"), "윷놀이 칸이 섰다")
         assertNull(tiles.tile("tug"), "줄다리기 칸이 섰다")
-        assertNotNull(tiles.tile("tank"))
-        assertNotNull(tiles.tile("bump_soccer"))
+        // 기준선: 거르개를 비우면 두 칸이 선다(위 단언이 늘 참인 게 아니다).
+        val unfiltered = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = GamesHubCatalog.seoulDay(1_797_000_000.0), hidden = open)
+        assertNotNull(unfiltered.tile("yut"))
+        assertNotNull(unfiltered.tile("tug"))
+    }
+
+    /**
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 언덕 드라이브(혼자 · 1:1) · 박치기 축구 · 아잉 탱크 칸은 재료 · 스토어 · 문이 다 있어도 서지 않는다 —
+     * '새 게임' 딱지 날(since 12-11)에도 · 무리 머리 개수 · 진행 중 띠에서도. 나머지 칸 차례는 그대로.
+     * 없으면(거르개가 셋을 모르면): 탱크 · 축구 재료를 넣은 이 조립에서 칸이 서고 '새 게임'이 무리 앞에 붙는다.
+     */
+    @Test
+    fun theNewThreeNeverStandEvenOnTheirNewGameDays() {
+        val day = GamesHubCatalog.dayNumber(GamesHubCatalog.entry("hill")!!.since!!)!! + 3
+        // 폰 조립에 가까운 스토어(뒤집기 · 길건너 · 알까기 · 큐브 · 마작까지) — 허브 목록만 넓혀 칸 거르개 하나를 잰다.
+        val store = phoneLikeHubStore { SwiftDate((day * 86_400.0)) }.also { it.miniGames.visibleKinds = com.yehsung.aingcheck.core.stores.minigame.MiniGameExposure.visible }
+        assertTrue(MiniGameKindHill in store.miniGames.visibleKinds, "시험 조립: 허브 목록에 언덕이 있어야(거르개 하나만 잰다)")
+        val tiles = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = day)
+        for (id in listOf("hill", "hill.duel", "bump_soccer", "tank", "yut", "tug")) assertNull(tiles.tile(id), "$id 칸이 섰다")
+        assertTrue(tiles.none { it.state.badge == GamesHubBadge.NewGame }, "내린 게임 말고 '새 게임' 딱지: ${tiles.filter { it.state.badge == GamesHubBadge.NewGame }.map { it.entry.id }}")
+        assertEquals(listOf("timing_bar", "flappy", "tetris", "crossy"), tiles.filter { it.entry.group == GamesHubGroup.solo }.map { it.entry.id }, "혼자 무리(머리 개수 4)")
+        assertEquals(listOf("rummy", "mahjong"), tiles.filter { it.entry.group == GamesHubGroup.multi }.map { it.entry.id })
+        assertEquals(listOf("gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi"), tiles.filter { it.entry.group == GamesHubGroup.duel }.map { it.entry.id }, "1:1 무리(머리 개수 6)")
+        // 기준선: 거르개를 비우면 같은 날 셋이 서고 '새 게임'이 붙는다.
+        val unfiltered = phoneHubTiles(store, facts, GamesHubBumpSoccer(), GamesHubTank(), today = day, hidden = open)
+        for (id in listOf("hill", "bump_soccer", "tank")) {
+            assertEquals(GamesHubBadge.NewGame, assertNotNull(unfiltered.tile(id), "기준선 $id").state.badge, "기준선 $id '새 게임'")
+        }
+    }
+
+    /** 〔12-12 내림〕 게임 고르기가 떠도 탱크 오늘 순위를 받지 않는다(내린 동안) — 칸이 없는데 순위표를 받으러 가지 않는다. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun hubSkipsTheTankBoardWhileTankIsDown() = runDesktopComposeUiTest(390, 900) {
+        var calls = 0
+        val store = store()
+        setContent {
+            AingTheme(dark = false) {
+                PhoneGamesHub(
+                    store, facts, { SwiftDate(1_789_621_500.0) }, {}, {}, {}, Modifier.size(390.dp, 900.dp),
+                    bumpSoccer = GamesHubBumpSoccer(), tank = GamesHubTank(refresh = { calls += 1 }),
+                )
+            }
+        }
+        waitForIdle()
+        assertEquals(if (GamesTakedown.hides("tank")) 0 else 1, calls, "탱크 오늘 순위 받기 횟수")
+        for (id in listOf("hill", "tank")) {
+            assertEquals(0, onAllNodesWithTag(PhoneGamesHubTags.tile(id), useUnmergedTree = true).fetchSemanticsNodes().size, "게임 고르기에 $id 칸")
+        }
+        onAllNodesWithTag(PhoneGamesHubTags.group(GamesHubGroup.solo), useUnmergedTree = true).fetchSemanticsNodes().single().let { head ->
+            assertEquals(listOf(GamesHubText.groupSpoken(GamesHubGroup.solo, 4)), head.config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription], "혼자 무리 머리 개수")
+        }
+    }
+
+    private companion object {
+        val MiniGameKindHill = com.yehsung.aingcheck.core.rules.minigame.MiniGameKind.hill
     }
 }

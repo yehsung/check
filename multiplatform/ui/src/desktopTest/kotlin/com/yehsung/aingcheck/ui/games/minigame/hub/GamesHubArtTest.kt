@@ -2,6 +2,8 @@
 // 받기 · 디스크를 가짜로 바꿔 값으로 잰다(망 0). 칸 그리기는 받은 그림이 앱 안 그림을 덮는지 픽셀로 잰다(옛 길이면 칸이 늘 앱 안 그림이라 빨강).
 package com.yehsung.aingcheck.ui.games.minigame.hub
 
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
+
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Canvas
@@ -94,8 +96,10 @@ class GamesHubArtTest {
         assertEquals(GamesHubArtOutcome.keep, GamesHubArtRules.outcome(500, 0, null))
         assertEquals("hub/chess.webp", GamesHubArtRules.objectPath("chess"))
         val keys = GamesHubArtRules.artKeys()
-        assertTrue("chess" in keys && "tank" in keys)
+        assertTrue("chess" in keys && "rummy" in keys)
         assertFalse("yut" in keys || "tug" in keys, "내린 게임 그림은 묻지 않는다: $keys")
+        // 〔12-12 새 게임 셋 내림〕 언덕(혼자 · 1:1 같은 그림) · 박치기 축구 · 탱크 그림도 묻지 않는다(GamesTakedown 한 곳).
+        for (down in listOf("hill", "bump_soccer", "tank")) assertEquals(GamesTakedown.hides(down), down !in keys, "$down 그림 받기: $keys")
         assertEquals(keys.distinct(), keys, "같은 그림을 두 번 묻지 않는다(테트리스 · 1:1 테트리스)")
     }
 

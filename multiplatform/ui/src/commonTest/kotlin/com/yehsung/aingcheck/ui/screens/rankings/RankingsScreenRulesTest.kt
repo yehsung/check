@@ -73,7 +73,13 @@ class RankingsScreenRulesTest {
     /** 메뉴: 폰은 phoneCases(길건너 포함) · Windows 플라이아웃(기본값)은 지금 그대로 셋(v1 동결). */
     @Test
     fun miniGameMenuFollowsThePhoneCasesOnThePhoneOnly() {
-        assertEquals(MiniGameKind.phoneCases, RankingsScreenRules.miniGameKinds(isPhone = true))
+        // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 폰도 내린 게임(언덕 드라이브) 칩은 없다 — 게임 탭에 칸이 없는 게임의 순위표를 세우지 않는다.
+        assertEquals(
+            MiniGameKind.phoneCases.filterNot { com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides(it.rawValue) },
+            RankingsScreenRules.miniGameKinds(isPhone = true),
+        )
+        assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris, MiniGameKind.crossy), RankingsScreenRules.miniGameKinds(isPhone = true))
+        assertFalse(MiniGameKind.hill in RankingsScreenRules.miniGameKinds(isPhone = true), "내린 언덕 드라이브 칩이 폰 순위에 섰다")
         assertEquals(listOf(MiniGameKind.timingBar, MiniGameKind.flappy, MiniGameKind.tetris), RankingsScreenRules.miniGameKinds())
         assertFalse(MiniGameKind.crossy in RankingsScreenRules.miniGameKinds())
     }

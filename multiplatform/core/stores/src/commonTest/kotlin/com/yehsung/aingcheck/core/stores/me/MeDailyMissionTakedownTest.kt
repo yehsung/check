@@ -25,12 +25,22 @@ class MeDailyMissionTakedownTest {
         """{"key":"$key","game":"$game","title":"$title","detail":"","reward":5,"target":1,"progress":1,"achieved":true,"claimed":false,"claimed_at_ms":null,"sort":$sort}""",
     )
 
-    private fun withYutTug(): String {
+    private fun withYutTug(): String = withExtra(
+        mission("daily_yut", "yut", "아잉 윷놀이 한 판 하기", 200), mission("daily_tug", "tug", "아잉 줄다리기 한 판 하기", 210),
+    )
+
+    /** 〔12-12〕 새 게임 셋의 서버 줄(daily_mission_defs — daily_hill · daily_bump_soccer · daily_tank, 1:1 언덕 줄이 따로 올 때 daily_hill_duel). */
+    private fun withNewThree(): String = withExtra(
+        mission("daily_hill", "hill", "언덕 드라이브 한 판 하기", 36),
+        mission("daily_hill_duel", "hill_duel", "1:1 언덕 드라이브 한 판 하기", 37),
+        mission("daily_tank", "tank", "아잉 탱크 한 판 하기", 38),
+        mission("daily_bump_soccer", "bump_soccer", "박치기 축구 한 판 하기", 39),
+    )
+
+    private fun withExtra(vararg extra: kotlinx.serialization.json.JsonElement): String {
         val top = Json.parseToJsonElement(status).jsonObject.toMutableMap()
         val daily = top.getValue("daily").jsonObject.toMutableMap()
-        daily["missions"] = JsonArray(
-            daily.getValue("missions").jsonArray + mission("daily_yut", "yut", "아잉 윷놀이 한 판 하기", 200) + mission("daily_tug", "tug", "아잉 줄다리기 한 판 하기", 210),
-        )
+        daily["missions"] = JsonArray(daily.getValue("missions").jsonArray + extra.toList())
         top["daily"] = JsonObject(daily)
         return JsonObject(top).toString()
     }
@@ -53,5 +63,24 @@ class MeDailyMissionTakedownTest {
         assertEquals(plain.store.dailyMissionClaimableCount, withThem.store.dailyMissionClaimableCount, "받을 수에 내린 게임 줄이 들어갔다")
         assertEquals(plain.store.dailyMissionClaimableRuby, withThem.store.dailyMissionClaimableRuby)
         assertEquals(assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key }, rows.map { it.key })
+    }
+
+    /**
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 언덕 드라이브(혼자 · 1:1) · 아잉 탱크 · 박치기 축구 미션 줄도 없다 — 받을 수 · 루비 · 배지(받을 수)에서도.
+     * 없으면(거르개가 셋을 모르면): 넷이 다 받을 수 있는 줄이라 받을 수가 4 · 루비가 20 늘어 빨강.
+     */
+    @Test
+    fun theNewThreeMissionRowsAreLeftOut() = runTest {
+        val plain = load(status)
+        val withThem = load(withNewThree())
+        val rows = assertIs<MeDailyMissionSection.Loaded>(withThem.store.dailyMissionSection).rows
+        val down = setOf("hill", "hill_duel", "tank", "bump_soccer")
+        assertFalse(rows.any { it.game in down }, "내린 게임 미션 줄: ${rows.map { it.key }}")
+        assertEquals(assertIs<MeDailyMissionSection.Loaded>(plain.store.dailyMissionSection).rows.map { it.key }, rows.map { it.key })
+        assertEquals(plain.store.dailyMissionClaimableCount, withThem.store.dailyMissionClaimableCount, "받을 수에 내린 게임 줄이 들어갔다")
+        assertEquals(plain.store.dailyMissionClaimableRuby, withThem.store.dailyMissionClaimableRuby, "루비 합에 내린 게임 줄이 들어갔다")
+        // 기준선: 응답에는 네 줄이 실제로 있다(거르개가 줄을 지운 것이지 응답이 비어 있던 게 아니다).
+        val raw = withThem.store.achievements?.daily?.missions.orEmpty().map { it.game }
+        assertTrue(down.all { it in raw }, "시험 응답에 네 줄이 없다: $raw")
     }
 }

@@ -481,8 +481,10 @@ class PhoneAppModelTest {
         app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))
         assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.crossy)))), app.router.drainRequests())
         // 언덕 드라이브 링크(2026-12-06)도 같다 — 폰 목록에 든 다섯째 게임.
+        // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 내린 동안은 폰 허브 목록에 없어 게임 탭 첫 화면으로 접힌다(PhoneNewThreeTakedownWiringTest).
         app.openRoute(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))
-        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(GamesRouteRequest.MiniGame(MiniGameKind.hill)))), app.router.drainRequests())
+        val hillLink = if (com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides("hill")) GamesRouteRequest.Games else GamesRouteRequest.MiniGame(MiniGameKind.hill)
+        assertEquals(listOf<PhoneNavRequest>(PhoneNavRequest.Open(PhoneRouteTarget.Games(hillLink))), app.router.drainRequests())
         // 제보 링크: 나 탭을 뿌리로 열고 제보 화면을 쌓으며 그 제보에 초점.
         app.openRoute(PhoneRouteTarget.Me(MeRoute.Feedback("r-1")))
         assertEquals(

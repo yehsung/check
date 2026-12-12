@@ -98,9 +98,11 @@ class GroupGameBlocksDesktopTest {
             setContent { frame { GroupSettingsScreen(r.store, actions) }() }
             waitForIdle()
             onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsNotEnabled()
-            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다.
+            // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다. 〔12-12〕 언덕 드라이브 · 박치기 축구도.
             onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.yut)).assertCountEquals(0)
             onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.tug)).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.hill)).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOff().performClick()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.tetris)).performScrollTo().performClick()
             onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().assertIsOn()
@@ -142,6 +144,44 @@ class GroupGameBlocksDesktopTest {
                 kotlin.test.assertTrue(img.distinctColors() >= 16, "$name 카드가 그려지지 않았다")
             }
         }
+    }
+
+    /**
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 언덕 드라이브 · 박치기 축구를 이미 막아 둔 그룹: 그룹장 목록엔 두 줄이 없고(나머지 여덟 줄),
+     * 다른 게임을 고쳐 저장해도 막아 둔 두 키는 서버 값에 남는다(다시 열 때 그대로) · 그룹원 요약은 두 이름을 말하지 않는다(그것만 막았으면 '막은 게임이 없어요').
+     * 없으면: 두 줄이 서거나 · 저장이 두 키를 지우거나 · 요약에 "언덕 드라이브 · 박치기 축구"가 나온다.
+     */
+    @Test
+    fun newThreeAlreadyBlockedStayOnTheServerButNeverShow() = runTest {
+        val owner = rig("owner", blocks = """["hill","bump_soccer"]""")
+        val member = rig("member", blocks = """["hill","bump_soccer"]""")
+        val memberMixed = rig("member", blocks = """["chess","hill"]""")
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(owner.store, actions) }() }
+            waitForIdle()
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.hill)).assertCountEquals(0)
+            onAllNodesWithTag(GroupGameBlockTags.row(GameBlockKeys.bumpSoccer)).assertCountEquals(0)
+            for (key in listOf("tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong")) {
+                onNodeWithTag(GroupGameBlockTags.row(key)).performScrollTo().assertIsOff()
+            }
+            onNodeWithTag(GroupGameBlockTags.row(GameBlockKeys.gomoku)).performScrollTo().performClick()
+            onNodeWithTag(GroupGameBlockTags.SAVE).performScrollTo().assertIsEnabled().performClick()
+            waitForIdle()
+        }
+        advanceUntilIdle()
+        assertEquals(1, owner.patches().size)
+        assertEquals(true, owner.patches()[0].contains(""""p_patch":{"game_blocks":["gomoku","hill","bump_soccer"]}"""), owner.patches()[0])
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(member.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals(GameBlockText.settingsNone)
+        }
+        runComposeUiTest {
+            setContent { frame { GroupSettingsScreen(memberMixed.store, actions) }() }
+            waitForIdle()
+            onNodeWithTag(GroupGameBlockTags.SUMMARY).performScrollTo().assertTextEquals("체스")
+        }
+        assertEquals(emptyList(), member.patches() + memberMixed.patches())
     }
 
     // 없으면: 그룹원에게 체크 · 저장이 서거나(서버 forbidden) · 막은 게임을 볼 길이 없거나 · 스위치가 꺼졌는데 칸이 선다.

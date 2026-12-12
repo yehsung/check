@@ -1967,11 +1967,13 @@ class GamesStore(val context: GamesContext) {
      *   게임마다의 입구 막기(테트리스는 [tetrisEntryBlock])를 지난다. `games/tetris` 는 여전히 솔로다.
      *
      * Android(G §2-3 W2-e ④): 이 빌드에 보이지 않는 미니게임([MiniGameExposure.visible] 밖) 링크는 화면을 쌓지 않고 첫 화면에 세운다.
+     * 〔12-12 내림〕 허브가 여는 목록([GamesMiniGameHub.visibleKinds] — 폰 조립은 내린 게임을 뺀 [MiniGameExposure.phoneVisible])도 본다:
+     * 칸이 없는 게임(언덕 드라이브)의 `games/hill` 링크가 화면을 쌓지 않는다.
      */
     fun routeStep(request: GamesRouteRequest): GamesRouteStep? = when (request) {
         GamesRouteRequest.Games -> GamesRouteStep.PopToRoot
         is GamesRouteRequest.MiniGame ->
-            if (MiniGameExposure.isVisible(request.kind)) {
+            if (MiniGameExposure.isVisible(request.kind) && request.kind in miniGames.visibleKinds) {
                 GamesRouteStep.Push(GamesDestination.MiniGame(request.kind))
             } else {
                 GamesRouteStep.PopToRoot

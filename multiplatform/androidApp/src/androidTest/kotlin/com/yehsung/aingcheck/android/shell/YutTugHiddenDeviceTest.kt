@@ -3,6 +3,8 @@
 // 에뮬레이터 증거: 조립 셸(앱과 같은 구성 — AndroidAppConfig)에 기기 스텁 서버(소켓 0 · 운영 호출 없음)를 잇고, 서버가 두 게임을 아직 말하는 상태
 // (일일 미션 두 줄 · 그룹이 두 게임을 막아 둠 · 초대 미리보기에 두 키)에서 화면을 돈다. 어디에도 '윷놀이' · '줄다리기' 가 없어야 한다.
 //  ① 게임 탭 · '1:1 대결' 전체 목록(끝까지 훑음)  ② 미션  ③ 그룹 설정 '게임 잠그기'(그룹장)  ④ 초대 코드 미리보기 한 줄. 밝은 · 어두운 두 벌(구성 같음).
+// 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 언덕 드라이브(혼자 · 1:1) · 박치기 축구 · 아잉 탱크도 같은 길에서 잰다 — 서버가 세 게임의 미션 줄 ·
+// 막아 둔 값 · 미리보기 키를 말해도 칸 · 줄 · 이름이 없고, '혼자' 전체 목록도 끝까지 훑는다. 숨김 자리: .claude/games-fb-1212/phone-hide/HANDOFF-android-1212.md
 package com.yehsung.aingcheck.android.shell
 
 import android.graphics.Bitmap
@@ -71,6 +73,8 @@ class YutTugHiddenDeviceTest {
         val a = signIn(dark)
         assertTrue("앱 구성에 윷놀이 스토어가 있다", a.phone.games.yut == null)
         assertTrue("앱 구성에 줄다리기 스토어가 있다", a.phone.games.tug == null)
+        assertTrue("앱 구성에 1:1 언덕 스토어가 있다", a.phone.games.hillDuel == null)
+        assertTrue("앱 구성에 박치기 축구 1:1 스토어가 있다", a.phone.games.bumpSoccer == null)
 
         // ① 게임 탭 — 칸이 없다. '1:1 대결' 전체 목록을 끝까지 훑어도 없다(기준선: 오목 · 마작 칸은 찾아진다).
         open(AingRoute.Games)
@@ -85,8 +89,22 @@ class YutTugHiddenDeviceTest {
         shot("$prefix-2-duel-list")
         val grid = compose.onNodeWithTag(PhoneGamesHubTags.GRID)
         grid.performScrollToNode(hasTestTag(PhoneGamesHubTags.tile("gomoku")))
-        for (id in listOf("yut", "tug")) {
+        for (id in listOf("yut", "tug", "hill.duel", "bump_soccer")) {
             assertTrue("1:1 목록에 $id 칸이 있다", runCatching { grid.performScrollToNode(hasTestTag(PhoneGamesHubTags.tile(id))) }.isFailure)
+        }
+        assertGone()
+        // '혼자' 전체 목록 — 언덕 드라이브 · 탱크 칸이 없다(기준선: 길건너 칸은 찾아진다).
+        open(AingRoute.Games)
+        waitFor(PhoneGamesHubTags.tile("chess"))
+        settle()
+        compose.onNodeWithTag(PhoneGamesHubTags.group(GamesHubGroup.solo), useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor(PhoneGamesHubTags.GRID)
+        settle()
+        shot("$prefix-2b-solo-list")
+        val solo = compose.onNodeWithTag(PhoneGamesHubTags.GRID)
+        solo.performScrollToNode(hasTestTag(PhoneGamesHubTags.tile("crossy")))
+        for (id in listOf("hill", "tank")) {
+            assertTrue("혼자 목록에 $id 칸이 있다", runCatching { solo.performScrollToNode(hasTestTag(PhoneGamesHubTags.tile(id))) }.isFailure)
         }
         assertGone()
 
@@ -109,24 +127,24 @@ class YutTugHiddenDeviceTest {
         waitFor(GroupGameBlockTags.CARD)
         compose.onNodeWithTag(GroupGameBlockTags.SAVE, useUnmergedTree = true).performScrollTo()
         settle()
-        for (key in listOf("yut", "tug")) assertFalse("잠그기 목록에 $key 줄", exists(GroupGameBlockTags.row(key)))
+        for (key in listOf("yut", "tug", "hill", "bump_soccer")) assertFalse("잠그기 목록에 $key 줄", exists(GroupGameBlockTags.row(key)))
         assertTrue("다른 게임 줄은 그대로(체스)", exists(GroupGameBlockTags.row("chess")))
         assertGone()
         shot("$prefix-4-settings")
 
-        // ④ 초대 코드 미리보기 — 두 게임과 체스를 막은 그룹 = "체스 게임을 막아 둔 그룹이에요".
+        // ④ 초대 코드 미리보기 — 내린 게임들과 체스를 막은 그룹 = 체스만 말한다(GGL v2 글 "체스는 이 그룹 사람끼리 할 수 없어요").
         open(AingRoute.GroupInvite("ABCD1234"))
         waitFor(GroupTags.JOIN_GAME_BLOCKS)
         settle()
-        assertTrue("미리보기 한 줄이 체스만 말한다", hasText("체스 게임을 막아 둔 그룹이에요"))
+        assertTrue("미리보기 한 줄이 체스만 말한다", hasText("체스는 이 그룹 사람끼리 할 수 없어요"))
         assertGone()
         shot("$prefix-5-invite-preview")
         assertEquals("앱이 막아 둔 값을 고쳐 쓰지 않았다", 0, a.server.rpcCalls("team_update").size)
     }
 
     private fun assertGone() {
-        for (word in listOf("윷놀이", "줄다리기")) assertFalse("화면에 '$word'", hasText(word))
-        for (id in listOf("yut", "tug")) assertFalse("$id 칸", exists(PhoneGamesHubTags.tile(id)))
+        for (word in listOf("윷놀이", "줄다리기", "언덕 드라이브", "박치기 축구", "아잉 탱크")) assertFalse("화면에 '$word'", hasText(word))
+        for (id in listOf("yut", "tug", "hill", "hill.duel", "bump_soccer", "tank")) assertFalse("$id 칸", exists(PhoneGamesHubTags.tile(id)))
     }
 
     // ---------------------------------------------------------------- 조립
@@ -200,8 +218,8 @@ class YutTugHiddenDeviceTest {
             """{"status":"ok","mode":"group","teams":[{"team_id":"$TEAM","name":"새벽반","role":"owner","visibility":"public","join_policy":"open",""" +
                 """"admin_managed":false,"member_count":4,"member_cap":50,"weekly_goal_hours":40,"joined_at":"2026-09-01T03:00:00+00:00",""" +
                 """"prefs":{"show_work":true,"notify_muted":false,"chat_muted":false,"celebrate":true},"invite":null,"pending_requests":0,"chat_unread":0,""" +
-                """"invite_by_members":false,"game_blocks":["yut","tug","chess"]}],"requests_out":[],""" +
-                """"blocked_games":[""" + listOf("yut", "tug", "chess").joinToString(",") { """{"key":"$it","team_ids":["$TEAM"],"team_names":["새벽반"]}""" } + "]}"
+                """"invite_by_members":false,"game_blocks":["yut","tug","chess","hill","bump_soccer"]}],"requests_out":[],""" +
+                """"blocked_games":[""" + listOf("yut", "tug", "chess", "hill", "bump_soccer").joinToString(",") { """{"key":"$it","team_ids":["$TEAM"],"team_names":["새벽반"]}""" } + "]}"
 
         private fun daily(key: String, game: String, title: String, sort: Int) =
             """{"key":"$key","game":"$game","title":"$title","detail":"","reward":5,"target":1,"progress":0,""" +
@@ -217,9 +235,12 @@ class YutTugHiddenDeviceTest {
                     daily("daily_gomoku", "gomoku", "1:1 오목 한 판 두기", 40),
                     daily("daily_yut", "yut", "아잉 윷놀이 한 판 하기", 200),
                     daily("daily_tug", "tug", "아잉 줄다리기 한 판 하기", 210),
+                    daily("daily_hill", "hill", "언덕 드라이브 한 판 하기", 36),
+                    daily("daily_tank", "tank", "아잉 탱크 한 판 하기", 38),
+                    daily("daily_bump_soccer", "bump_soccer", "박치기 축구 한 판 하기", 39),
                 ).joinToString(",") + "]}}"
 
         val PREVIEW =
-            """{"status":"ok","team":{"name":"점심 산책","member_count":5,"weekly_goal_hours":20,"join_policy":"approval","visibility":"public","game_blocks":["yut","tug","chess"]}}"""
+            """{"status":"ok","team":{"name":"점심 산책","member_count":5,"weekly_goal_hours":20,"join_policy":"approval","visibility":"public","game_blocks":["yut","tug","chess","hill","bump_soccer"]}}"""
     }
 }

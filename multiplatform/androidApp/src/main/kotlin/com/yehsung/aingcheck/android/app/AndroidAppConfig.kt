@@ -19,5 +19,9 @@ object AndroidAppConfig {
         duelsEnabled = BuildConfig.DUELS_ENABLED,
         yutEnabled = !GamesTakedown.hides(GameBlockKeys.yut),
         tugEnabled = !GamesTakedown.hides(GameBlockKeys.tug),
+        // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 1:1 언덕 · 박치기 축구 1:1 도 같은 목록을 따른다 — 스토어가 없으면 'hill_duel' · 'bump_soccer'
+        // 실시간 가지 · 판 소켓 · 받은 신청 · 방 · 진행 중 띠 · 탭 배지 · 문(min_build) 조회가 모두 없던 때 그대로다(HillDuelRoute 는 곧바로 물러난다).
+        hillDuelEnabled = !GamesTakedown.hides(GameBlockKeys.hill),
+        bumpSoccerDuelEnabled = !GamesTakedown.hides(GameBlockKeys.bumpSoccer),
     )
 }

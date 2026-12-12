@@ -39,7 +39,8 @@ class PhoneHubScoreTextTest {
 
     private fun tank(rank: Int?, best: Int?): PhoneHubTile =
         assertNotNull(
-            phoneHubTiles(store(), facts, tank = GamesHubTank(todayRank = { rank }, todayBest = { best }))
+            // 〔12-12 내림〕 탱크 칸은 내린 동안 화면에 없다 — 칸 글 규칙은 거르개를 비운 목록으로 계속 잰다(다시 열 때 그대로).
+            phoneHubTiles(store(), facts, tank = GamesHubTank(todayRank = { rank }, todayBest = { best }), hidden = emptySet())
                 .firstOrNull { it.entry.id == "tank" },
         )
 
@@ -90,6 +91,8 @@ class PhoneHubScoreTextTest {
             }
         }
         waitForIdle()
-        assertEquals(1, calls, "게임 고르기를 열었는데 탱크 오늘 순위를 받지 않았다")
+        // 〔12-12 내림〕 탱크를 내린 동안은 받지 않는다(PhoneHubSoccerTankTilesTest.hubSkipsTheTankBoardWhileTankIsDown) — 다시 열면 1.
+        val expected = if (com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown.hides("tank")) 0 else 1
+        assertEquals(expected, calls, "게임 고르기를 열 때 탱크 오늘 순위 받기 횟수")
     }
 }

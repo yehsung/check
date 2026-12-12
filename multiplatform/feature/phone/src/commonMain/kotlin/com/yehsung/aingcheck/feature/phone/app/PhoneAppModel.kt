@@ -547,6 +547,9 @@ class PhoneAppModel(val environment: PhoneEnvironment) {
         // 폰 미니게임 일시정지의 주 스위치(iOS 폰 1.0.16 de5c153b). 기본이 꺼짐(Windows 창)이라 이 줄이 없으면 앱을 내리는 순간 판이 끝나고 [이어하기] 가 올 판이 없다 —
         // "기본값이니 지워도 되겠지"로 지우지 마라(PhoneAppModelTest 가 잰다).
         games.miniGames.phonePauseRules = true
+        // 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 폰 허브가 여는 미니게임 = 증거 깃발 − 내린 게임(언덕 드라이브). 칸 · 오늘 순위 받기 ·
+        // openScreen · 링크(routeStep) · MiniGameRoute 가 이 목록 하나를 본다. 다시 열 때는 GamesTakedown 에서 빼면 된다(이 줄은 그대로).
+        games.miniGames.visibleKinds = com.yehsung.aingcheck.core.stores.minigame.MiniGameExposure.phoneVisible
         me = MeStore(context, scope, env.drawableCharacters)
         me.photoEncoder = env.photoEncoder
         // 〔판 14 · A48〕 설정 '내 주간 목표' 줄은 지금 탭 고리와 같은 한 벌을 쓴다(저장하면 고리 · 위젯이 함께 바뀐다).

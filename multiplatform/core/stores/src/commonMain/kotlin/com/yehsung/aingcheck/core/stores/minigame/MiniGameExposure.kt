@@ -1,6 +1,7 @@
 // 원본: 없음 — G §2-3 W2-e ④ "미니게임 표시 깃발: 해당 골든이 초록인 빌드에서만 켠다(B§10-5, 서버 게이트 없음)".
 package com.yehsung.aingcheck.core.stores.minigame
 
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 
 /**
@@ -40,6 +41,13 @@ object MiniGameExposure {
     val visible: List<MiniGameKind> = visibleKinds()
 
     fun isVisible(kind: MiniGameKind): Boolean = kind in visible
+
+    /**
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 **폰 조립**이 허브([GamesMiniGameHub.visibleKinds])에 건네는 목록 — [visible] 에서 내린 게임
+     * ([GamesTakedown] — 지금은 언덕 드라이브)을 뺀다. 칸 · 오늘 순위 받기 · openScreen · `games/hill` 링크(GamesStore.routeStep) · MiniGameRoute 가
+     * 모두 허브 목록 하나를 보므로 함께 빠진다. 증거 깃발([visible])과 엔진 · 골든 · 게임 시험은 그대로 돈다(다시 열 때 목록에서 빼면 그대로 돌아온다).
+     */
+    val phoneVisible: List<MiniGameKind> get() = visible.filterNot { GamesTakedown.hides(it.rawValue) }
 
     /**
      * 데스크톱(Windows)에 보이는 게임 — 폰에 길건너가 열린 뒤로 폰 노출과 같은 목록이다(W-9 #6 의 데스크톱 전용 넓힘은 이제 일이 없다).

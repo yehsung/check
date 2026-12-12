@@ -127,6 +127,13 @@ class GroupPreJoinGameBlocksDesktopTest {
             runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("yut", "tug", "chess")) }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("체스는 이 그룹 사람끼리 할 수 없어요")
+            // 〔12-12 새 게임 셋 내림〕 언덕 드라이브 · 박치기 축구도 이름을 말하지 않는다 — 그 둘만 막은 그룹이면 줄이 없다.
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("hill", "gomoku", "bump_soccer")) }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertTextEquals("오목은 이 그룹 사람끼리 할 수 없어요")
+            runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open", gameBlocks = listOf("hill", "bump_soccer")) }
+            waitForIdle()
+            onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()
             runOnIdle { form.groupPreview.value = GroupPreview(name = "새벽반", memberCount = 3, joinPolicy = "open") }
             waitForIdle()
             onNodeWithTag(GroupTags.JOIN_GAME_BLOCKS).assertDoesNotExist()

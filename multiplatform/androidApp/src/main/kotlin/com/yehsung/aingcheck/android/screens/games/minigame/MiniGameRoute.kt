@@ -31,7 +31,8 @@ import kotlinx.coroutines.flow.drop
  */
 @Composable
 fun MiniGameRoute(store: GamesStore, game: String, myUserID: String?, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    val kind = GamesRoutes.miniGameKind(game)?.takeIf { MiniGameExposure.isVisible(it) }
+    // 〔12-12 내림〕 허브가 여는 목록(폰 조립 = 내린 게임을 뺀 MiniGameExposure.phoneVisible)도 본다 — 칸이 없는 언덕 드라이브는 곧바로 물러난다.
+    val kind = GamesRoutes.miniGameKind(game)?.takeIf { MiniGameExposure.isVisible(it) && it in store.miniGames.visibleKinds }
     if (kind == null) {
         LaunchedEffect(game) { onBack() }
         return

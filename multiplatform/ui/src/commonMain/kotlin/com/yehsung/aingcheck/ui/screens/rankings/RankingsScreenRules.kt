@@ -5,6 +5,7 @@
 // 미니게임 메뉴: 폰은 폰 목록(MiniGameKind.phoneCases — 길건너 포함), Windows 플라이아웃은 지금 그대로 셋(v1 동결).
 package com.yehsung.aingcheck.ui.screens.rankings
 
+import com.yehsung.aingcheck.core.rules.groupgames.GamesTakedown
 import com.yehsung.aingcheck.core.rules.minigame.MiniGameKind
 import com.yehsung.aingcheck.core.stores.now.NowMyCard
 import com.yehsung.aingcheck.core.stores.rankings.RankingsBoard
@@ -33,9 +34,10 @@ object RankingsScreenRules {
     /**
      * 미니게임 메뉴에 보일 종류. 폰은 폰 목록 그대로, Windows 플라이아웃(기본값)은 길건너 · 언덕 드라이브를 더하지 않는다(Windows v1 동결 — 안드로이드 경로만 켠다.
      * 언덕은 2026-12-06 폰 페달 판만 만들었다 — `MiniGameExposure.desktopFrozenOut`).
+     * 〔12-12 새 게임 셋 내림 · 대표 #d_gyqkKyZxfxXW〕 폰도 내린 게임([GamesTakedown] — 언덕 드라이브) 칩을 세우지 않는다(게임 탭에 칸이 없는 게임의 순위표).
      */
     fun miniGameKinds(isPhone: Boolean = false): List<MiniGameKind> =
-        if (isPhone) MiniGameKind.phoneCases else MiniGameKind.phoneCases - MiniGameKind.crossy - MiniGameKind.hill
+        if (isPhone) MiniGameKind.phoneCases.filterNot { GamesTakedown.hides(it.rawValue) } else MiniGameKind.phoneCases - MiniGameKind.crossy - MiniGameKind.hill
 
     fun leagueEmpty(state: RankingsLoadState, unfilteredCount: Int, isPastWeek: Boolean, leagueIsEmpty: Boolean, group: Boolean = false): RankingsEmptyCardState =
         RankingsEmptyCardState(

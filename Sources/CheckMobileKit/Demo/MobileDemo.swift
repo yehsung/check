@@ -83,9 +83,10 @@ package enum MobileDemo {
         let giftLedger = cakeGift?.makeLedger() ?? MobileDemoCakeGiftRoute.Ledger()
         // 〔게임 스위치 12-12〕 `-AingCheckDemoGameSwitchesOff hill,hill_duel,bump_soccer,tank` — 서버가 그 게임들을 끈 것처럼 `game_switches` 에 답한다
         // (앱의 진짜 읽기 길 · 저장 · 칸 숨김을 그대로 지난다). 인자가 없으면 픽스처가 없어 404 = 옛 서버 → 모두 켜짐.
-        let switchesOff = gameSwitchesOff(arguments: arguments)
+        // `-AingCheckDemoGameSwitchesOffAfter <초>` 를 더하면 서버가 실행 그 초 뒤에 끈 것처럼 답한다(그 전엔 모두 켜짐) — 판 시작도 그때부터 `game_off`.
+        let switches = MobileDemoGameSwitches(arguments: arguments, launchedAt: Date())
         MobileStubURLProtocol.register(host: host) { raw in
-            if let switchesOff, raw.rpcName == "game_switches" { return .json(switchesOff) }
+            if let reply = switches?.reply(to: raw, now: Date()) { return reply }
             // 선물 장면이면 바늘(`demo-gift` · 받은 뒤 `demo-gift-got-…`)을 먼저 붙인다 — 그 뒤는 다른 장면과 같은 길이다.
             let request = teamRoster?.rewrite(raw) ?? cakeGift.map { $0.rewrite(raw, ledger: giftLedger) } ?? raw
             var response = index.response(for: missions?.rewrite(request) ?? request, scenario: missions?.scene ?? scenario)
@@ -137,13 +138,30 @@ package enum MobileDemo {
 
     package static let appearanceSuiteName = "com.yehsung.aingcheck.scratch.demo-appearance"
 
-    /// 〔게임 스위치〕 `-AingCheckDemoGameSwitchesOff <키,키…>` → `game_switches` 응답 본문(쉼표로 가른 키 · 빈 값이면 모두 켜짐). 인자가 없으면 nil.
-    package static func gameSwitchesOff(arguments: [String]) -> String? {
+    /// 〔게임 스위치〕 `-AingCheckDemoGameSwitchesOff <키,키…>` → 끈 키(쉼표로 가름 · 빈 값이면 모두 켜짐). 인자가 없으면 nil.
+    package static func gameSwitchesOffKeys(arguments: [String]) -> [String]? {
         guard let raw = value(of: "-AingCheckDemoGameSwitchesOff", in: arguments) else { return nil }
-        let keys = raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// `game_switches` 응답 본문(서버와 같은 모양).
+    package static func gameSwitchesBody(off keys: [String]) -> String {
         let off = keys.map { "\"\($0)\"" }.joined(separator: ",")
         let all = GameSwitchKey.allCases.map { "\"\($0.rawValue)\"" }.joined(separator: ",")
         return #"{"v":1,"off":[\#(off)],"keys":[\#(all)]}"#
+    }
+
+    /// `-AingCheckDemoGameSwitchesOffAfter <초>` — 서버가 실행 그 초 뒤에 끈 것처럼. 없거나 틀리면 nil(처음부터 꺼짐).
+    package static func gameSwitchesOffAfter(arguments: [String]) -> TimeInterval? {
+        value(of: "-AingCheckDemoGameSwitchesOffAfter", in: arguments).flatMap(TimeInterval.init).map { max(0, $0) }
+    }
+
+    /// 〔게임 스위치 · 캡처〕 `-AingCheckDemoOpenLink <url>`(+ `-AingCheckDemoOpenLinkAfter <초>` · 없으면 4초) — 실행 뒤 그 링크를 연다.
+    /// 앱 모델이 바깥 링크와 **같은 문**(`handleOpenURL` — `onOpenURL` 이 부르는 자리)으로 넘긴다. 링크 · 초가 틀리면 nil.
+    package static func openLink(arguments: [String]) -> (url: URL, after: TimeInterval)? {
+        guard let raw = value(of: "-AingCheckDemoOpenLink", in: arguments), let url = URL(string: raw), url.scheme != nil else { return nil }
+        let after = value(of: "-AingCheckDemoOpenLinkAfter", in: arguments).flatMap(TimeInterval.init) ?? 4
+        return (url, max(0, after))
     }
 
     /// 데모 실행의 화면 모드 시작값: `-AingCheckDemoAppearance light|dark|system` 이면 그 값, 없으면 지난 실행에서 고른 값을 지워 시스템.
@@ -172,6 +190,42 @@ package enum MobileDemo {
 
     private static func isTruthy(_ raw: String) -> Bool {
         ["yes", "1", "true"].contains(raw.lowercased())
+    }
+}
+
+/// 〔게임 스위치 · 데모 스텁〕 서버 스위치 흉내 — `game_switches` 답 + 꺼진 혼자 게임의 판 시작 거절(`minigame_start_round` → `game_off`, 계약 §4).
+/// `-AingCheckDemoGameSwitchesOffAfter <초>` 가 있으면 실행 그 초 뒤에 끈 것처럼 답한다(그 전엔 모두 켜짐) — 앱이 켜짐으로 읽어 둔 사이
+/// 서버가 끄는 장면(링크 · 혼자 게임 화면) 캡처용. 앱 쪽은 아무것도 흉내 내지 않는다(읽기 · 거절 · 다시 읽기 · 숨김 모두 진짜 길).
+package struct MobileDemoGameSwitches: Sendable {
+    /// 끈 키(서버 글자 그대로).
+    package let off: [String]
+    /// 서버가 끈 때. nil = 처음부터 꺼짐.
+    package let flipAt: Date?
+
+    package init?(arguments: [String], launchedAt: Date) {
+        guard let off = MobileDemo.gameSwitchesOffKeys(arguments: arguments) else { return nil }
+        self.off = off
+        flipAt = MobileDemo.gameSwitchesOffAfter(arguments: arguments).map { launchedAt.addingTimeInterval($0) }
+    }
+
+    /// 스위치가 답할 요청이면 그 답(아니면 nil — 픽스처 길로 간다).
+    package func reply(to request: MobileStubRequest, now: Date) -> MobileStubResponse? {
+        let flipped = flipAt.map { now >= $0 } ?? true
+        switch request.rpcName {
+        case "game_switches":
+            return .json(MobileDemo.gameSwitchesBody(off: flipped ? off : []))
+        case "minigame_start_round":
+            // 꺼진 혼자 게임은 서버가 판 시작을 `game_off` 로 거절한다(토큰 없음). 켜진 게임은 픽스처 길 그대로.
+            guard flipped, let game = Self.startRoundGame(request), off.contains(game) else { return nil }
+            return .json(#"{"status":"game_off"}"#)
+        default:
+            return nil
+        }
+    }
+
+    private static func startRoundGame(_ request: MobileStubRequest) -> String? {
+        let object = (try? JSONSerialization.jsonObject(with: Data(request.bodyText.utf8))) as? [String: Any]
+        return object?["p_game"] as? String
     }
 }
 

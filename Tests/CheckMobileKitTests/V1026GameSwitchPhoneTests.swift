@@ -334,4 +334,50 @@ struct V1026GameSwitchPhoneTests {
         let rules = try code("Games/GamesSwitch.swift") + (try code("Games/GamesHubTiles.swift"))
         #expect(!rules.contains("lock.fill") && !rules.contains("opacity("), "꺼진 칸을 잠금 · 회색으로 그린다")
     }
+
+    // MARK: - 데모 캡처 고리(DEBUG · 데모만 — 결재용 화면 찍기)
+
+    @Test("데모 — 서버가 N초 뒤 끈 흉내(그 전엔 모두 켜짐) · 꺼진 혼자 게임 판 시작은 game_off · 링크 인자는 바깥 링크와 같은 문으로")
+    func demoSwitchFlipAndLink() throws {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let args = ["-AingCheckDemo", "YES", "-AingCheckDemoGameSwitchesOff", "gomoku,tetris_duel,timing_bar", "-AingCheckDemoGameSwitchesOffAfter", "4"]
+        let switches = try #require(MobileDemoGameSwitches(arguments: args, launchedAt: start))
+        func request(_ rpc: String, _ body: String = "{}") -> MobileStubRequest {
+            MobileStubRequest(method: "POST", host: MobileDemo.host, path: "/rest/v1/rpc/\(rpc)", query: "", headers: [:], bodyText: body)
+        }
+        func text(_ response: MobileStubResponse?) -> String? { response.map { String(decoding: $0.body, as: UTF8.self) } }
+        let before = start.addingTimeInterval(3.9), after = start.addingTimeInterval(4)
+        // 끄기 전: 모두 켜짐 · 판 시작은 픽스처 길.
+        #expect(text(switches.reply(to: request("game_switches"), now: before))?.contains(#""off":[]"#) == true)
+        #expect(switches.reply(to: request("minigame_start_round", #"{"p_game":"timing_bar"}"#), now: before) == nil)
+        // 끈 뒤: 세 키 꺼짐 · 타이밍 바 판 시작은 game_off · 켜진 플래피 · 다른 요청은 픽스처 길.
+        #expect(text(switches.reply(to: request("game_switches"), now: after))?.contains(#""off":["gomoku","tetris_duel","timing_bar"]"#) == true)
+        #expect(text(switches.reply(to: request("minigame_start_round", #"{"p_game":"timing_bar"}"#), now: after)) == #"{"status":"game_off"}"#)
+        #expect(switches.reply(to: request("minigame_start_round", #"{"p_game":"flappy"}"#), now: after) == nil)
+        #expect(switches.reply(to: request("tetris_lobby"), now: after) == nil)
+        // 초가 없으면 처음부터 꺼짐(옛 인자 뜻 그대로) · 끈 키 인자가 없으면 흉내 없음(404 = 모두 켜짐).
+        let fromStart = try #require(MobileDemoGameSwitches(arguments: Array(args.dropLast(2)), launchedAt: start))
+        #expect(text(fromStart.reply(to: request("game_switches"), now: start))?.contains(#""off":["gomoku","#) == true)
+        #expect(MobileDemoGameSwitches(arguments: ["-AingCheckDemo", "YES", "-AingCheckDemoGameSwitchesOffAfter", "4"], launchedAt: start) == nil)
+        // 링크 인자(초가 없으면 4초 · 틀린 링크는 버림).
+        let link = try #require(MobileDemo.openLink(arguments: ["-AingCheckDemoOpenLink", "aingcheck://gomoku/lobby", "-AingCheckDemoOpenLinkAfter", "12.5"]))
+        #expect(link.url.absoluteString == "aingcheck://gomoku/lobby" && link.after == 12.5)
+        #expect(MobileDemo.openLink(arguments: ["-AingCheckDemoOpenLink", "aingcheck://games/timing"])?.after == 4)
+        #expect(MobileDemo.openLink(arguments: ["-AingCheckDemoOpenLink", "gomoku"]) == nil)
+        // 고리는 `#if DEBUG` 안 · 데모만 · `onOpenURL` 과 같은 문(`handleOpenURL`)으로 넘긴다(화면 글을 흉내 내지 않는다).
+        let model = try IntegrationContractTests.code("Sources/CheckMobileKit/App/MobileAppModel.swift").filter { !$0.isWhitespace }
+        let hook = try #require(model.range(of: "ifcontext.isDemo,letlink=MobileDemo.openLink(arguments:ProcessInfo.processInfo.arguments)"))
+        // 고리 앞까지 조건부 컴파일 줄을 쌓아(겹친 `#if DEBUG` 도 있다) 고리 자리에 `#if DEBUG` 가 열려 있는지 본다.
+        var open: [Bool] = []
+        var rest = model[..<hook.lowerBound]
+        while let mark = rest.range(of: "#") {
+            let tail = rest[mark.lowerBound...]
+            if tail.hasPrefix("#endif") { _ = open.popLast() }
+            else if tail.hasPrefix("#else") { if !open.isEmpty { open[open.count - 1] = false } }
+            else if tail.hasPrefix("#if") { open.append(tail.hasPrefix("#ifDEBUG")) }
+            rest = rest[mark.upperBound...]
+        }
+        #expect(open.contains(true), "링크 고리가 DEBUG 밖이다")
+        #expect(model[hook.upperBound...].hasPrefix("{Task{@MainActor[weakself]intry?awaitTask.sleep(for:.seconds(link.after))self?.handleOpenURL(link.url)}}"))
+    }
 }

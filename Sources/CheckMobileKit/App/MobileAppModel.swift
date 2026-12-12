@@ -409,6 +409,14 @@ public final class MobileAppModel {
            let provider = SocialProvider(rawValue: ProcessInfo.processInfo.arguments[flag + 1]) {
             session.debugAccountDeletionMethod = .social(provider, revokesApple: provider == .apple)
         }
+        // 〔게임 스위치 12-12 · 캡처〕 `-AingCheckDemoOpenLink <url>`(+ `-AingCheckDemoOpenLinkAfter <초>`) — 실행 뒤 그 링크를 바깥 링크와
+        // 같은 문(`handleOpenURL`)으로 연다. 스위치를 읽은 **뒤에** 온 링크(꺼진 게임 → 첫 화면 + 안내 한 줄)를 찍으려고 둔다.
+        if context.isDemo, let link = MobileDemo.openLink(arguments: ProcessInfo.processInfo.arguments) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(link.after))
+                self?.handleOpenURL(link.url)
+            }
+        }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed

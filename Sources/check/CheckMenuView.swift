@@ -1898,6 +1898,18 @@ struct MenuBarStatusLabel: View {
     /// 받은 **박치기 축구 1:1** 신청이 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다.
     var hasBumpSoccerInvite: Bool = false
 
+    // 맥 셋째 판(인계 §4-4-7 2 · 둘째 판 h5): 사람이 기다릴 때 · 로그아웃 · 꼭 해야 하는 업데이트. 같은 이유로 **맨 뒤에 선언**한다.
+    /// 로그인이 풀렸다(키는 있는데 세션이 없다). 글은 '로그인'(`WorkTimerStore.menuBarLabelTitle`)이고 점도 켠다.
+    var isSignedOut: Bool = false
+    /// 이 판으로는 못 쓴다(막기 화면 — 판 1 §7-2). 새 버전 점과 달리 팝오버를 봐도 꺼지지 않는다.
+    var updateRequired: Bool = false
+    /// 내 그룹들에 기다리는 가입 요청 수(그룹장 · 부그룹장만 — `WorkTimerStore.menuBarJoinRequestCount`).
+    var joinRequestCount: Int = 0
+    /// 내 가입 요청이 끝났다(승인 · 거절 — 한 번 말할 값 `groupJoinOutcomes`).
+    var hasJoinOutcome: Bool = false
+    /// 안 본 콕이 있다(`unreadPokePeerIDs`).
+    var hasUnreadPokes: Bool = false
+
     /// 점을 켜는 사유들(순수 값). 비어 있으면 점이 없다.
     var dotReasons: MenuBarDotReasons {
         MenuBarDotReasons(
@@ -1908,7 +1920,12 @@ struct MenuBarStatusLabel: View {
             yutInvite: hasYutInvite,
             tugInvite: hasTugInvite,
             hillDuelInvite: hasHillDuelInvite,
-            bumpSoccerInvite: hasBumpSoccerInvite
+            bumpSoccerInvite: hasBumpSoccerInvite,
+            signedOut: isSignedOut,
+            updateRequired: updateRequired,
+            joinRequests: joinRequestCount,
+            joinOutcome: hasJoinOutcome,
+            unreadPokes: hasUnreadPokes
         )
     }
 
@@ -1954,10 +1971,21 @@ struct MenuBarStatusLabel: View {
                     .symbolRenderingMode(.hierarchical)
                     .imageScale(.medium)
             }
-            Text(title)
-                .font(.system(.body, design: .rounded).weight(.medium))
-                .monospacedDigit()
+            // 맥 셋째 판(decl-12): 근무 밖엔 글이 없다(마스코트만) — 빈 글자 자리 · 사이 간격도 세우지 않는다.
+            if !title.isEmpty {
+                Text(title)
+                    .font(.system(.body, design: .rounded).weight(.medium))
+                    .monospacedDigit()
+            }
         }
+        // 아이콘에 마우스를 올리면 점의 까닭(없으면 '근무 전' · '근무 중') — 상태바 단추의 toolTip 으로 싣는다(`MenuBarToolTip`).
+        .onAppear { MenuBarToolTip.apply(toolTip) }
+        .onChange(of: toolTip) { _, text in MenuBarToolTip.apply(text) }
+    }
+
+    /// 상태바 아이콘 말풍선 글(맥 셋째 판 §4-4-7 3).
+    var toolTip: String {
+        dotReasons.toolTip(isWorking: snapshot.isWorking, pendingSync: snapshot.pendingSync)
     }
 
     // MARK: 업데이트 점
@@ -2059,6 +2087,12 @@ struct MenuBarDotReasons: Equatable, Sendable {
     var hillDuelInvite: Bool = false
     /// 받은 박치기 축구 1:1 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
     var bumpSoccerInvite: Bool = false
+    // 맥 셋째 판(인계 §4-4-7 2): 로그아웃 · 꼭 해야 하는 업데이트 · 가입 요청 · 가입 결과 · 콕. 같은 이유로 **맨 뒤에 선언**한다.
+    var signedOut: Bool = false
+    var updateRequired: Bool = false
+    var joinRequests: Int = 0
+    var joinOutcome: Bool = false
+    var unreadPokes: Bool = false
 
     static let unreadMessagesText = "새 메시지"
     static let gomokuInviteText = "오목 신청"
@@ -2083,12 +2117,19 @@ struct MenuBarDotReasons: Equatable, Sendable {
             && !tugInvite
             && !hillDuelInvite
             && !bumpSoccerInvite
+            && !signedOut && !updateRequired && joinRequests <= 0 && !joinOutcome && !unreadPokes
     }
 
     /// 켜진 사유들의 문구(순서 고정). 하나도 없으면 nil — 점이 없으니 설명할 것도 없다.
     var accessibilityDescription: String? {
         var parts: [String] = []
+        // 맥 셋째 판: 로그아웃 · 막기가 맨 앞(할 일이 앱 쪽) · 가입 요청 · 가입 결과는 메시지 앞(시안 '가입 요청 1건 · 새 메시지').
+        if signedOut { parts.append(Self.signedOutText) }
+        if updateRequired { parts.append(Self.updateRequiredText) }
+        if joinRequests > 0 { parts.append(Self.joinRequestsText(joinRequests)) }
+        if joinOutcome { parts.append(Self.joinOutcomeText) }
         if unreadMessages { parts.append(Self.unreadMessagesText) }
+        if unreadPokes { parts.append(Self.unreadPokesText) }
         if gomokuInvite { parts.append(Self.gomokuInviteText) }
         // 체스 신청은 오목 신청과 같은 급함(TTL 60초 · 판돈)이라 바로 뒤다.
         if chessInvite { parts.append(Self.chessInviteText) }
@@ -6740,9 +6781,52 @@ private struct FooterSyncStatus: View {
 
 private struct FooterBar: View {
     @Bindable var store: WorkTimerStore
+    /// 로그아웃 · 앱 끄기를 그 줄에서 한 번 묻는 상태(맥 셋째 판 §3 h4 — `CheckFooterConfirm.swift`).
+    @State private var confirm: FooterConfirmState = .idle
 
     var body: some View {
         HStack(spacing: 8) {
+            if confirm != .idle {
+                FooterConfirmRow(
+                    state: confirm,
+                    isWorking: store.hasOwnRunningWork,
+                    onCancel: { confirm = .idle },
+                    onConfirm: confirmTapped,
+                    // 다 못 보냈을 때만 서는 빨간 단추 — 예전 로그아웃(큐를 버림)을 그대로 탄다.
+                    onDiscard: { confirm = .idle; store.signOutLeavingRummy() }
+                )
+            } else {
+                footerIcons
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .panelStyle()
+        // 묻는 줄은 5초 뒤 아이콘으로 되돌아간다(보내는 중 · 못 보냄은 사람이 고를 때까지).
+        .task(id: confirm) {
+            guard case .ask = confirm else { return }
+            try? await Task.sleep(for: .seconds(5))
+            if case .ask = confirm { confirm = .idle }
+        }
+    }
+
+    private func confirmTapped() {
+        guard case .ask(let kind) = confirm else { return }
+        switch kind {
+        case .quit:
+            confirm = .idle
+            NSApplication.shared.terminate(nil)
+        case .signOut:
+            confirm = .sending
+            Task { @MainActor in
+                let done = await store.signOutGracefully()
+                confirm = done ? .idle : .failed
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var footerIcons: some View {
             FooterSyncStatus(store: store)
             Spacer(minLength: 6)
             // 버튼은 4개까지다(FooterWidthBudget). 하나 더 세우면 동기화 문구가 곧바로 말줄임된다 —
@@ -6764,8 +6848,9 @@ private struct FooterBar: View {
                 store.refreshFromFooterButton()
             }
             IconButton(icon: "rectangle.portrait.and.arrow.right", help: "로그아웃") {
-                // 아잉 큐브 판·방 중이면 나가기(기권)를 먼저 서버에 알린다(최대 2초 — `RummyExitFlow.swift`).
-                store.signOutLeavingRummy()
+                // 맥 셋째 판(§3 h4): 늘 그 줄에서 한 번 묻고, 근무를 마치고 못 보낸 기록을 보낸 뒤 나간다(`signOutGracefully` —
+                // 큐브 판 기권도 그 안에서 먼저).
+                confirm = .ask(.signOut)
             }
             // 전원 버튼: **그냥 버튼이다.** v0.2.17 이 '로그인 시 자동 실행' 토글을 숨길 자리를 찾다가 이 자리를
             // Menu 로 바꿨는데, 딸려온 대가가 셋이었다:
@@ -6776,12 +6861,13 @@ private struct FooterBar: View {
             // 자동 실행 토글은 설정 창(CheckSettingsView)으로 옮겼으므로 여기 남을 이유가 없다.
             // 시각 언어도 이 한 줄로 다시 IconButton(12pt semibold · 27pt 원형)에 수렴한다.
             IconButton(icon: "power", help: "앱 종료", tint: CheckTheme.danger) {
-                NSApplication.shared.terminate(nil)
+                // 맥 셋째 판(§3 h4): 근무 중이거나 판 중일 때만 그 줄에서 한 번 묻는다(전원 단추를 설정인 줄 알고 눌러 꺼진 신고).
+                if store.quitNeedsConfirm {
+                    confirm = .ask(.quit)
+                } else {
+                    NSApplication.shared.terminate(nil)
+                }
             }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .panelStyle()
     }
 }
 

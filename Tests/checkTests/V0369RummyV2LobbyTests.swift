@@ -393,8 +393,13 @@ struct V0369RummyV2LobbyTests {
                 "맥이 깨어나도 다음 주기까지 하트비트가 안 나간다")
 
         let menu = V0317ShopTests.stripped(try V0317ShopTests.source("CheckMenuView.swift"))
-        #expect(menu.contains("IconButton(icon: \"rectangle.portrait.and.arrow.right\", help: \"로그아웃\") { store.signOutLeavingRummy() }"),
-                "로그아웃 버튼이 아잉 큐브 판을 두고 세션부터 지운다")
+        // 맥 셋째 판(§3 h4): 로그아웃은 그 줄에서 한 번 묻고, `signOutGracefully` 가 큐브 판 기권 → 근무 종료 → 못 보낸 기록 보내기 →
+        // 로그아웃 순으로 간다. 다 못 보냈을 때만 서는 [기록 버리고 로그아웃]은 예전처럼 판을 먼저 두고 나간다.
+        #expect(menu.contains("IconButton(icon: \"rectangle.portrait.and.arrow.right\", help: \"로그아웃\") { confirm = .ask(.signOut) }"),
+                "로그아웃 버튼이 묻지 않고 바로 나간다")
+        #expect(menu.contains("store.signOutLeavingRummy()"), "기록 버리고 로그아웃이 아잉 큐브 판을 두고 세션부터 지운다")
+        let graceful = V0317ShopTests.stripped(try V0317ShopTests.source("WorkTimerStoreSignOutFlow.swift"))
+        #expect(graceful.contains("_ = await rummy.leaveForExit(reason: .signOut)"), "차분한 로그아웃이 큐브 판을 먼저 두지 않는다")
         let flow = V0317ShopTests.stripped(try V0317ShopTests.source("RummyExitFlow.swift"))
         #expect(flow.contains("_ = await self?.rummy.leaveForExit(reason: .signOut)"))
         #expect(flow.contains("guard let self, self.sessionGeneration == generation else { return } self.signOut()"))

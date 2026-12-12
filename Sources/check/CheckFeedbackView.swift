@@ -388,23 +388,32 @@ struct FeedbackSendView: View {
     /// **안내가 유연 폭을 갖고 카운터·버튼이 고정 폭인 이유**: 그 문장은 "몰래 보내지 않는다"는 약속이라
     /// 말줄임으로 잘리면 안 된다(9pt 로 낮추고 두 줄까지 접히게 둔다). 카운터와 버튼은 글자 수가
     /// 정해져 있어 `fixedSize` 로 자기 크기를 지킨다 — 셋의 우선순위가 곧 이 줄의 계약이다.
+    ///
+    /// 맥 셋째 판(인계 §6 decl-11): 진단 안내 두 줄과 '0/1000'이 늘 보였다. 안내는 '진단 정보가 함께 가요 ⓘ' 한 줄로 줄이고
+    /// (몰래 보내지 않는다는 약속이라 없애지는 않는다), 무엇이 가는지(앱 버전 · macOS · 연결 상태 · 화면 캡처)는 ⓘ에 마우스를
+    /// 올리면 본다. 글자 수는 900자를 넘을 때만(경고색과 함께) 보인다.
     private var actionRow: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Text(store.feedbackAutoAttachNotice)
-                .font(.system(size: 9))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(FeedbackComposer.counterText(store.feedbackDraft))
-                .font(.caption2.weight(.semibold).monospacedDigit())
-                // 900자를 넘으면 경고색. 색만으로 정보를 주지 않게 숫자가 언제나 함께 있다.
-                .foregroundStyle(
-                    FeedbackComposer.isCounterWarning(store.feedbackDraft)
-                        ? CheckTheme.pending
-                        : CheckTheme.secondaryText
-                )
-                .fixedSize()
+        HStack(alignment: .center, spacing: 8) {
+            HStack(spacing: 3) {
+                Text(FeedbackText.autoAttachShort)
+                    .font(.system(size: 9))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .lineLimit(1)
+                Image(systemName: "info.circle")
+                    .font(.system(size: 9))
+                    .foregroundStyle(CheckTheme.secondaryText)
+            }
+            .help(store.feedbackAutoAttachNotice)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(store.feedbackAutoAttachNotice)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if FeedbackComposer.isCounterWarning(store.feedbackDraft) {
+                Text(FeedbackComposer.counterText(store.feedbackDraft))
+                    .font(.caption2.weight(.semibold).monospacedDigit())
+                    // 900자를 넘었을 때만 선다 — 경고색. 색만으로 정보를 주지 않게 숫자가 함께 있다.
+                    .foregroundStyle(CheckTheme.pending)
+                    .fixedSize()
+            }
             FeedbackPrimaryButton(
                 label: store.isSendingFeedback ? FeedbackText.sending : FeedbackText.sendAction,
                 enabled: store.canSendFeedback,

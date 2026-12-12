@@ -20,7 +20,24 @@ import SwiftUI
 enum UpdateRequiredText {
     static let title = "새 버전으로 업데이트해야 써요"
     /// 막혀도 잃는 것이 없다는 한 줄(로그아웃 안 함 · 대기열 남김과 같은 약속). '팀'·'그룹' 어느 쪽도 쓰지 않는다 — 켜는 날 전후 둘 다 맞게.
-    static let keepsData = "기록과 루비는 계정에 그대로 있어요. 업데이트하면 로그인한 그대로 이어서 쓸 수 있어요."
+    /// 맥 셋째 판(인계 §6 decl-20): 안심 두 줄을 한 줄로.
+    static let keepsData = "기록과 루비는 그대로예요"
+
+    /// 본문 첫 줄을 그리는가(맥 셋째 판 decl-20). 기본 문구('메뉴에서 …')는 제목과 같은 말이라 뺀다 — 서버가 따로 준 말만 그린다.
+    /// 앱스토어 판은 [업데이트] 단추가 없어 그 문구가 할 일을 말하는 유일한 줄이라 늘 그린다.
+    static func showsMessage(for block: UpdateBlock) -> Bool {
+        #if CHECK_MAS
+        return true
+        #else
+        guard let server = block.serverMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !server.isEmpty else { return false }
+        return server != UpdateGate.defaultMessage(for: .macos)
+        #endif
+    }
+
+    /// [업데이트] 단추 말풍선 — 버전 번호는 이리로 왔다(decl-20). 판 이름이 없으면 nil.
+    static func updateHelp(_ latestVersion: String?) -> String? {
+        versionLine(latestVersion)
+    }
     static let update = "업데이트"
     static let updating = "업데이트 중…"
     static let quit = "앱 끄기"
@@ -39,6 +56,12 @@ enum UpdateRequiredText {
     }
 
     #if !CHECK_MAS
+    /// [직접 받기 · 명령 복사]를 세우는가 — 업데이트가 실패했을 때만(맥 셋째 판 decl-20).
+    @MainActor
+    static func showsFallback(_ runner: UpdateRunner) -> Bool {
+        runner.status == .unavailable || runner.status == .failed
+    }
+
     /// 실행 실패 · 못 찾음일 때만 띄우는 안내(정상 경로는 단추만). **새 버전 배너(`UpdateBanner.fallbackHint`)와 같은 갈래**다 —
     /// 사유마다 할 일이 다르다(그 주석 참고). 문장도 같되 영어 낱말 · 내부 용어 둘만 바꿨다('brew' → '업데이트 도구', '빌드' → '판').
     @MainActor
@@ -110,16 +133,13 @@ struct CheckUpdateRequiredView: View {
                     .foregroundStyle(CheckTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 4) {
+            // 맥 셋째 판(decl-20): 제목 + 안심 한 줄 + [업데이트]. '메뉴에서 …' 줄은 제목과 같은 말이라 서버가 따로 준 말일 때만,
+            // 버전 번호는 [업데이트] 말풍선으로.
+            if UpdateRequiredText.showsMessage(for: block) {
                 Text(UpdateRequiredText.message(for: block))
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
-                if let versionLine = UpdateRequiredText.versionLine(block.latestVersion) {
-                    Text(versionLine)
-                        .font(.caption)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                }
             }
             Text(UpdateRequiredText.keepsData)
                 .font(.caption)
@@ -127,6 +147,7 @@ struct CheckUpdateRequiredView: View {
                 .fixedSize(horizontal: false, vertical: true)
             #if !CHECK_MAS
             updateButtons
+            // [직접 받기]와 실패 안내는 업데이트가 실패했을 때만(decl-20) — 정상 경로는 단추 하나.
             if let hint = UpdateRequiredText.fallbackHint(runner) {
                 Text(hint)
                     .font(.caption2)
@@ -170,7 +191,9 @@ struct CheckUpdateRequiredView: View {
             .buttonStyle(.plain)
             .disabled(runner.status == .running)
             .keyboardShortcut(.defaultAction)
+            .help(UpdateRequiredText.updateHelp(block.latestVersion) ?? "")
 
+            if showsFallback {
             Button {
                 switch runner.installSource {
                 case .brew:
@@ -192,7 +215,13 @@ struct CheckUpdateRequiredView: View {
                     )
             }
             .buttonStyle(.plain)
+            }
         }
+    }
+
+    /// [직접 받기 · 명령 복사]는 업데이트가 실패했을 때만(맥 셋째 판 decl-20 — 실행 실패 · 못 찾음). 실패 안내 줄과 같은 판정이다.
+    private var showsFallback: Bool {
+        UpdateRequiredText.showsFallback(runner)
     }
 
     private var fallbackTitle: String {

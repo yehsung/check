@@ -57,7 +57,15 @@ struct CheckApp: App {
             // 팝오버 창의 위쪽 모서리를 고정 — 콘텐츠 높이 변화 시 위로 튀어 상단이 잘리는 것을 막는다
             // (동적 높이는 유지, 창은 아래로만 성장/수축). 그림은 그리지 않는 배경 뷰.
             // 창 키 획득/상실도 setMenuPresented 로 흘려 티커/폴링 게이팅의 이중 안전망을 만든다.
-            .background(WindowAnchorAccessor(onVisibilityChange: { appDelegate.store.setMenuPresented($0) }))
+            .background(WindowAnchorAccessor(onVisibilityChange: { presented in
+                appDelegate.store.setMenuPresented(presented)
+                // 맥 셋째 판(§4-4-7 2): 새 버전 띠를 팝오버에서 한 번 봤으면 메뉴바 점을 끈다.
+                if presented { appDelegate.updateCheck.markMenuBarDotSeen() }
+            }))
+            // 팝오버가 열린 채 새 버전이 잡혔다 — 띠가 지금 보이니 본 것으로 친다.
+            .onChange(of: appDelegate.updateCheck.latestVersion) { _, _ in
+                if appDelegate.store.isMenuPresented { appDelegate.updateCheck.markMenuBarDotSeen() }
+            }
     }
 
     /// 메뉴바 라벨(아이콘 + 글자). 두 판의 `MenuBarExtra` 가 같은 라벨을 쓴다.
@@ -71,9 +79,11 @@ struct CheckApp: App {
         // 읽는 것만으로 값이 바뀐 순간 라벨이 다시 그려진다(신청 만료는 오목 스토어의 타이머가 `incoming` 을 비워서 내린다).
         MenuBarStatusLabel(
             snapshot: appDelegate.store.snapshot,
-            title: appDelegate.store.menuBarTitle,
-            // 막힌 동안(판 1 §7-2)에도 같은 점 — 팝오버를 안 여는 사람에게 '업데이트해야 써요'를 알릴 곳이 이 아이콘뿐이다.
-            updateAvailable: appDelegate.updateCheck.isUpdateAvailable || appDelegate.store.updateGate.isBlocked,
+            // 맥 셋째 판(§4-4-7 1): 로그인이 풀렸으면 '로그인'.
+            title: appDelegate.store.menuBarLabelTitle,
+            // 새 버전은 팝오버에서 한 번 보면 끈다(맥 셋째 판 §4-4-7 2). 막힌 동안(판 1 §7-2)은 아래 `updateRequired` 가 늘 켠다 —
+            // 팝오버를 안 여는 사람에게 '업데이트해야 써요'를 알릴 곳이 이 아이콘뿐이다.
+            updateAvailable: appDelegate.updateCheck.isUpdateAvailable && !appDelegate.updateCheck.menuBarDotSeen,
             hasUnreadMessages: appDelegate.store.hasUnreadMessages,
             hasGomokuInvite: !appDelegate.store.gomoku.pendingIncomingInvites.isEmpty,
             // v0.3.34: 운영자에게 미해결 신고가 있으면 같은 점. 건수는 서버가 운영자에게만 준다(판정은 여기서 하지 않는다).
@@ -106,7 +116,13 @@ struct CheckApp: App {
             hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite && !MacGamesTakedown.hidesHillDuel,
             // 받은 **박치기 축구 1:1** 신청도 같은 점(알까기 · 언덕과 같은 사정). 만료 · 차단 · 내 판 · 닫힌 문은 스토어가 걷어 이 값을 내린다.
             // 0.4.6.1: 내린 두 게임(언덕 1:1 · 박치기 축구)은 점을 세우지 않는다(`MacGamesTakedown`).
-            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite && !MacGamesTakedown.hidesBumpSoccer
+            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite && !MacGamesTakedown.hidesBumpSoccer,
+            // 맥 셋째 판(§4-4-7 2): 로그아웃 · 꼭 해야 하는 업데이트 · 가입 요청 · 가입 결과 · 콕도 같은 점.
+            isSignedOut: appDelegate.store.menuBarSignedOut,
+            updateRequired: appDelegate.store.updateGate.isBlocked,
+            joinRequestCount: appDelegate.store.menuBarJoinRequestCount,
+            hasJoinOutcome: !appDelegate.store.groupJoinOutcomes.isEmpty,
+            hasUnreadPokes: !appDelegate.store.unreadPokePeerIDs.isEmpty
         )
     }
 }

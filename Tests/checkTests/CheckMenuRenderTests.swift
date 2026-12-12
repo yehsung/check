@@ -5325,7 +5325,8 @@ private func enclosingBlock(of source: String, containing index: String.Index) -
 @Test
 func menuBarLabelSpeaksOnlyStatusAndPendingSync() {
     let off = WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)
-    #expect(MenuBarStatusFormatter.title(for: off) == "오프")
+    // 맥 셋째 판(인계 §6 decl-12): 근무 밖엔 마스코트만 — 글이 없다.
+    #expect(MenuBarStatusFormatter.title(for: off) == "")
     #expect(MenuBarStatusFormatter.symbolName(for: off) == "pause.circle.fill")
 
     // 제목은 항상 시:분이다(v0.2.43 — 초를 보이면 티커를 1초로 묶는다).

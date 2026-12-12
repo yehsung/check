@@ -576,6 +576,9 @@ extension FeedbackText {
     /// 받은 제보(관리자)에서 진단 판 위에 붙는 작은 이름표. 사람이 쓴 문장이 아니라는 사실을 말한다.
     static let diagnosticsBlockTitle = "자동 첨부 · 연결 상태"
 
+    /// 제보 칸에 늘 보이는 진단 안내 한 줄(맥 셋째 판 decl-11). 무엇이 가는지 전문(`autoAttachNotice`)은 ⓘ 말풍선에 있다.
+    static let autoAttachShort = "진단 정보가 함께 가요"
+
     /// 자동 첨부 안내 한 줄. **`autoAttachNotice(appVersion:build:osVersion:)` 의 확장이다** —
     /// `includesDiagnostics: false` 면 그 함수와 **한 글자도 다르지 않은** 문장을 만든다
     /// (V0248FeedbackTests 가 둘을 나란히 세워 못 박는다. 원본은 SupabaseWorkModels.swift 에 있고

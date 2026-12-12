@@ -852,6 +852,7 @@ struct GomokuPanel: View {
                 geometry: GomokuBoardGeometry(side: GomokuWindowLayout.boardSide),
                 lastMove: watch.lastMove,
                 autoPoints: watch.autoPoints,
+                showsCoordinates: false,  // 셋째 판(decl-14) — 대국 판과 같게
                 stoneSkins: watch.stoneSkins
             )
             .frame(width: GomokuWindowLayout.boardSide, height: GomokuWindowLayout.boardSide)
@@ -895,6 +896,7 @@ struct GomokuPanel: View {
                 board: match.board,
                 geometry: GomokuBoardGeometry(side: GomokuWindowLayout.boardSide),
                 lastMove: match.lastMove,
+                showsCoordinates: false,  // 셋째 판(decl-14)
                 stoneSkins: match.stoneSkins
             )
             VStack(alignment: .leading, spacing: GomokuWindowLayout.matchSideSpacing) {
@@ -1695,8 +1697,10 @@ private struct GomokuPlayBoard: View {
 
     var body: some View {
         let g = geometry
+        // 셋째 판(decl-14) — 좌표 글자는 뺐다: 오목은 수 기록이 없고 대화도 빠른 문구뿐이라 칸 이름을 쓰는 곳이 없다(판 여백은 그대로).
         GomokuBoardView(board: match.board, geometry: g, lastMove: match.lastMove, forbidden: forbidden,
-                        autoPoints: match.autoPoints, preview: preview, stoneSkins: match.stoneSkins)
+                        autoPoints: match.autoPoints, preview: preview, showsCoordinates: false,
+                        stoneSkins: match.stoneSkins)
             // 내 차례 마지막 3초 — 판 안쪽 가장자리가 빨갛게 빛난다(0.3.51). 시계는 이 잎만 읽는다(판 그림·이 판 뷰는 5Hz 로 안 다시 그려진다).
             // 툴팁 자리들보다 **먼저**(아래 겹에) 깐다. 입력을 안 받고(allowsHitTesting false) 보이스오버에도 없다 — 호버·탭·툴팁은 그대로다.
             .overlay { GomokuBoardTimeWarning(store: store) }
@@ -2579,11 +2583,8 @@ private struct GomokuChatComposer: View {
             }
             // 그룹 개편 DU-06: group 모드는 빠른 문구만 — 입력 줄을 세우지 않고 안내 한 줄만 둔다(서버도 자유 본문을 거절한다).
             // 입력칸이 없으니 ↩ · ⌘↩ 전송 길도 함께 사라진다. 쓰다 만 초안은 건드리지 않는다.
-            if store.duelGroup.isGroupMode {
-                if store.chatNotice != DuelGroupText.quickPhrasesOnly {
-                    statusLine(DuelGroupText.quickPhrasesOnly, tint: CheckTheme.secondaryText)
-                }
-            } else {
+            // 셋째 판(decl-14) — group 모드의 '빠른 문구만' 풀이 줄은 뺐다(입력칸이 없는 화면이 이미 그 말을 한다 · 빠른 말 칩은 그대로).
+            if !store.duelGroup.isGroupMode {
                 inputRow
             }
         }

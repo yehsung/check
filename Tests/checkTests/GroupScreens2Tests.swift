@@ -390,7 +390,10 @@ struct GroupScreens2Tests {
         defer { stop(personal) }
         groupScreenSeed(personal, mine: F.mineJSON([]))
         #expect(personal.megaphoneBlockedForPersonal && personal.megaphoneExplainerText == GroupMegaphoneCopy.personal)
-        #expect(MegaphoneComposer.barTitle(personal.megaphone) == "모두에게 보내기", "legacy 글자가 바뀌었다")
+        // 셋째 판(4-2-1): 보내기 판 첫 줄 '…에 보내기' · '모두에게 보내기'는 뺐다 — 평소엔 받을 사람 한 줄(값을 모르면 코어 정보 줄).
+        #expect(MegaphoneComposer.barTitle(personal.megaphone, now: Date()) == personal.megaphone.infoLine(now: Date()),
+                "보내기 판 첫 줄이 받을 사람 한 줄이 아니다")
+        #expect(MegaphoneComposer.reach(recipients: 46) == "46명의 화면에 떠요")
     }
 
     @Test("확성기 개인 잠금은 짝이다 — Return(requestSend) · 확인 단계(confirmSend)도 같은 문 · 요청 0건 · 안내 글은 그룹 이름(검토 ui#6)")

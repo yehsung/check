@@ -1270,6 +1270,8 @@ struct CheckMenuView: View {
                             ultraUnlimited: store.ultraUnlimited,
                             // 배지 탭 → 울트라 화면. **콕찌르기를 '봤다'로 소비하지 않는다**(openUltraPanel 주석).
                             onOpenUltraPanel: { store.openUltraPanel(from: .poke) },
+                            // 울트라 0개 '상점에서 사기 ›'(셋째 판 4-2-2) — 상점 [소모품]으로.
+                            onOpenShopForUltra: { store.openShopForUltraFromPoke() },
                             // 수신 연결이 죽었다는 사실은 안내줄 최우선 가지다. 판정은 순수 함수 한 곳뿐이고
                             // 출시 기본값 .idle(.disabled) 에서는 언제나 false 다. 판정이 시계를 읽으므로(재연결 유예)
                             // 값이 아니라 클로저로 넘긴다 — 안내줄 잎이 부른다.
@@ -1410,16 +1412,11 @@ struct CheckMenuView: View {
                             onBack: { store.toggleInsightsPanel() }
                         )
                     } else if store.isShopPanelVisible {
-                        if store.isMegaphoneFeedShowing {
-                            // 지난 확성기(2026-11-11)는 상점 **안의 보기**다 — 문이 작성기 설명 줄 끝에 있고, [뒤로]는 작성기가 열린
-                            // 상점으로 간다. 하위 패널 깃발이 아니라서 토큰 행 게이트는 상점 깃발이 이미 센다.
-                            CheckMegaphoneFeedPanel(
-                                store: store,
-                                rendersPlainTextEditor: previewPlainTextEditors,
-                                clipsOverflowInsteadOfScroll: previewClipsOverflowList,
-                                extraChromeHeight: listExtraChromeHeight,
-                                onBack: { store.closeMegaphoneFeed() }
-                            )
+                        if store.isMegaphoneScreenShowing {
+                            // 확성기 쓰기(셋째 판 2026-12-12)는 상점 **안의 보기**다 — 문은 상점 [소모품]의 확성기 카드, ‹ 는 상점.
+                            // 하위 패널 깃발이 아니라서 토큰 행 게이트는 상점 깃발이 이미 센다. 지난 확성기 페이지는 맥에서 뺐다
+                            // (대표 5번 · 결재 #d_UMZl7FceLmbN — 신고 · 차단은 받는 배너 ···).
+                            CheckMegaphonePanel(store: store, onBack: { store.closeMegaphoneScreen() })
                         } else if store.isRubyLedgerShowing {
                             // 루비 내역(0.4.4)도 상점 **안의 보기**다 — 문은 상점 머리의 '내역 ›', [뒤로]는 상점 첫 화면.
                             CheckRubyLedgerPanel(
@@ -4012,7 +4009,14 @@ enum UltraBalanceText {
     /// 0개일 때. **획득 경로를 말한다** — 사실만 말하고 길을 안 알려 주면 그 화면은 막다른 길이다.
     /// ⚠️ 2026-09-13 부터 미션은 울트라가 아니라 루비를 준다. 경로는 이제 상점이다.
     /// (배지 폭 예산이 빠듯하므로 옛 문구보다 길게 쓰지 마라 — badgeWidth 주석 참고.)
-    static let empty = "상점에서 사기"
+    /// 셋째 판(2026-12-12 · 4-2-2): 흐린 글 → 누르는 파랑 문이라 끝에 '›'(상점 [소모품]으로 간다).
+    static let empty = "상점에서 사기 ›"
+
+    /// 안내 글자 자리에 '상점에서 사기 ›' 문을 세우는가 — 잔량을 알고 0 이하 · 무제한이 아닐 때(`hint` 의 0 갈래와 같은 판정).
+    static func showsShopLink(balance: Int?, unlimited: Bool = false) -> Bool {
+        guard !unlimited, let balance else { return false }
+        return balance <= 0
+    }
 
     /// 1개 이상일 때 — 발견성 문구를 그대로 살린다(3초 꾹을 아직 모르는 사람이 다수다).
     /// 홀드 시간은 리터럴로 적지 않는다: UltraChargeStyle.holdSeconds 가 발사 시각의 유일한 권위이고,
@@ -4081,6 +4085,9 @@ enum PokeTitleRowWidthBudget {
     /// 실제로 쓰는 가장 긴 힌트("3초 꾹 = 울트라")의 실측 폭. 한글 3자 + 라틴/기호/공백 7이라
     /// 글자수(10)로 재면 과대평가된다.
     static let longestHintWidth: CGFloat = 71
+    /// '상점에서 사기 ›'(caption2 semibold — 셋째 판 파랑 문)의 폭. 0개는 한 자리 배지라 자리가 80pt 남는다(`hintWidth(digits: 1)`).
+    /// 실측은 시험(UX3MegaphoneRenderTests)이 같은 글꼴로 다시 잰다.
+    static let shopLinkWidth: CGFloat = 72
     /// [모두 읽음](caption2 bold "모두 읽음" + 캡슐 좌우 7×2)의 폭 — 안내 글자 자리를 빌리므로 `longestHintWidth` 이하여야 한다.
     /// 실측은 시험(V0381MarkAllReadTests)이 같은 글꼴로 다시 잰다.
     static let markAllReadWidth: CGFloat = 60
@@ -4525,6 +4532,8 @@ private struct PokePanel: View {
     var ultraUnlimited: Bool = false
     // 잔량 배지 탭 → 울트라 화면(보유 수량 + 얻는 법 한 줄 — "상점에서 루비로 사요"). "0개인데 어떻게 채우죠?"의 답이 있는 자리다.
     var onOpenUltraPanel: () -> Void = {}
+    // 울트라 0개일 때 안내 글자 자리의 파랑 '상점에서 사기 ›'(셋째 판 4-2-2 · 대표 4번). 상점 [소모품]을 연다.
+    var onOpenShopForUltra: () -> Void = {}
     // 찌르기 **수신** 연결이 끊겼는가(PokeConnectionNotice.shouldWarn 결과) 읽기. 안내줄 최우선 가지가 된다.
     // 판정이 시계를 읽으므로(재연결 유예 경과) 값이 아니라 클로저다 — 안내줄 잎(PokePanelNoticeLine)이 부른다.
     var isPokeDisconnected: () -> Bool = { false }
@@ -4667,15 +4676,23 @@ private struct PokePanel: View {
                 // 대화방(12-01)에 안 읽은 글이 있어도 선다 — 1:1 · 찌르기 · 대화방을 한 번에(아이폰 메시지 탭 [모두 읽음]과 같은 범위).
                 if !unreadMessagePeerIDs.isEmpty || !unreadPokePeerIDs.isEmpty || groupRooms.contains(where: { $0.unread > 0 }) {
                     PokeMarkAllReadButton(action: onMarkAllRead)
+                } else if UltraBalanceText.showsShopLink(balance: ultraBalance, unlimited: ultraUnlimited) {
+                    // 0개면 같은 자리에 파랑 '상점에서 사기 ›'(셋째 판 4-2-2) — 흐린 글이라 눌리지 않던 길을 누르는 문으로.
+                    // 폭은 가장 긴 안내 글자 안이다(`PokeTitleRowWidthBudget.shopLinkWidth`).
+                    Button(action: onOpenShopForUltra) {
+                        Text(UltraBalanceText.empty)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CheckTheme.accent)
+                            .fixedSize()
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
                 } else {
-                    // 발견성 문구는 그대로 산다. 0일 때만 "상점에서 사기"로 갈아 끼워 **획득 경로**를 말한다.
-                    // 무제한인 사람에겐 그 갈아 끼움이 없다(채울 것이 없다).
+                    // 발견성 문구는 그대로 산다. 무제한인 사람에겐 0개 갈아 끼움이 없다(채울 것이 없다).
                     Text(UltraBalanceText.hint(balance: ultraBalance, unlimited: ultraUnlimited))
                         .font(.caption2)
-                        .foregroundStyle(
-                            CheckTheme.secondaryText
-                                .opacity(ultraUnlimited || (ultraBalance ?? 1) > 0 ? 1.0 : 0.65)
-                        )
+                        .foregroundStyle(CheckTheme.secondaryText)
                         .fixedSize()
                 }
             }

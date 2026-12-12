@@ -118,13 +118,15 @@ extension GamesStore {
     package var hubTiles: [PhoneHubTile] {
         // 〔B15〕 '새 게임' 딱지는 앱 시계의 서울 날로 센다(안드로이드 `phoneHubTiles(today =)` 와 같음).
         let today = GamesHubCatalog.seoulDay(epochSeconds: context.clock.now().timeIntervalSince1970)
-        // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기)은 칸이 서지 않는다 — 입구 · '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠 모두 빠짐.
+        // 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기 · 언덕 드라이브(혼자 · 1:1) · 박치기 축구 · 아잉 탱크)은 칸이 서지 않는다 —
+        // 입구 · '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠 모두 빠짐.
         return GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }
     }
 
     /// 오늘 순위표를 하나라도 불러오지 못했다(§3-2 — 상금 자리에 "기록을 불러오지 못했어요"). 당겨서 다시 받는다.
     package var hubBoardsFailed: Bool {
-        MiniGameKind.phoneCases.contains { (miniGames.boards[$0] ?? GamesMiniGameBoard()).placeholder == .failed }
+        // 〔12-12 내림〕 내린 혼자 게임(`GamesTakedown`)의 표는 받지 않으므로 세지 않는다.
+        GamesTakedown.shown(MiniGameKind.phoneCases).contains { (miniGames.boards[$0] ?? GamesMiniGameBoard()).placeholder == .failed }
     }
 
     /// 진행 중 내 판(띠 §1-9 — 한 사람 한 판이라 많아야 하나). 혼자 판은 띠에 안 넣는다.

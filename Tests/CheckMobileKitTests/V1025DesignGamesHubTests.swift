@@ -50,10 +50,12 @@ struct V1025DesignGamesHubTests {
             #expect(tile.destination == Self.destinations[tile.id], "\(tile.id) 칸이 엉뚱한 화면으로 간다: \(tile.destination)")
         }
         for kind in MiniGameKind.phoneCases {
-            #expect(tiles.contains { $0.destination == .miniGame(kind) }, "폰 미니게임 \(kind) 칸이 없다")
+            // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크)은 칸이 없고, 나머지는 있다.
+            #expect(tiles.contains { $0.destination == .miniGame(kind) } == !GamesTakedown.hides(kind.rawValue), "폰 미니게임 \(kind) 칸이 스위치와 갈렸다")
         }
         #expect(!games.showsHillDuelCard ? !tiles.contains { $0.id == "hill.duel" } : true, "문이 닫혔는데 1:1 언덕 칸이 섰다")
-        #expect(tiles.contains { $0.id == "bump_soccer" }, "박치기 축구 칸은 늘 선다(연습은 서버 없이 돈다)")
+        #expect(tiles.contains { $0.id == "bump_soccer" } == !GamesTakedown.hides(GameBlockKey.bumpSoccer),
+                "박치기 축구 칸은 늘 선다(연습은 서버 없이 돈다) — 〔12-12〕 내린 동안만 없다")
         // 아무 판도 없고 막힌 게임도 없으면 모든 칸이 열리고 띠가 없다.
         #expect(tiles.allSatisfy { $0.state.opens && $0.refusal == nil })
         #expect(games.hubLiveTile(tiles) == nil)
@@ -163,7 +165,10 @@ struct V1025DesignGamesHubTests {
         #expect(band.contains("trailingDot: myTurn") && band.contains(".accessibilityLabel(tile.bandSpoken)"))
     }
 
-    @Test("〔B15〕 '새 게임' 딱지 — 앱 시계의 서울 날로 since 부터 14일(1일째 … 14일째) · 15일째 없음 · 무리 안 앞줄 · 옛 게임은 없음")
+    // 〔12-12 내림〕 since 를 단 칸(언덕 · 탱크 · 언덕 1:1 · 축구 · 윷 · 줄다리기)이 모두 내려가 잴 칸이 없다 — 내린 동안 '새 게임'이 하나도 안 서는 것은
+    // `V1025NewThreeTakedownTests.hubBadgeAndRealtime` 이 12-14 날짜로 잰다. 언덕 · 탱크를 다시 열면 이 시험이 다시 돈다.
+    @Test("〔B15〕 '새 게임' 딱지 — 앱 시계의 서울 날로 since 부터 14일(1일째 … 14일째) · 15일째 없음 · 무리 안 앞줄 · 옛 게임은 없음",
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.hill) && !GamesTakedown.hides("tank")))
     func newGameBadgeFollowsSeoulDay() async throws {
         let h = await Self.launched()
         defer { h.tearDown() }

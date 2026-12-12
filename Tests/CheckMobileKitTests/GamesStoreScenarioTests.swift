@@ -234,13 +234,15 @@ import Testing
         // 조회 건수를 **숫자로 박지 않는다** — `MiniGameKind.phoneCases` 에서 끌어온다. 예전엔 2·4 를 박아 뒀는데,
         // 게임이 셋이 된 2026-09-23 노출 플립에서 그대로 빨개졌다. 박아 두면 새 게임마다 이 테스트가 '틀린 게
         // 아니라 낡아서' 빨개지고, 그때 사람이 숫자만 올리며 **무엇을 재던 테스트인지 잊는다.**
-        let games = MiniGameKind.phoneCases.count
+        // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)의 표는 받지 않는다 — 게임 탭에 서는 것만 센다.
+        let shown = GamesTakedown.shown(MiniGameKind.phoneCases)
+        let games = shown.count
         let harness = GamesHarness(label: "games-hub")
         configureMiniGame(harness)
         await harness.signIn()
         harness.games.hubDidAppear()
         #expect(await baseWaitUntil {
-            MiniGameKind.phoneCases.allSatisfy { harness.hub.boards[$0]?.loaded == true }
+            shown.allSatisfy { harness.hub.boards[$0]?.loaded == true }
         }, "폰에 보이는 게임 중 오늘 순위를 안 읽은 것이 있다")
         #expect(harness.hub.myRank(.timingBar) == 2 && harness.hub.myTodayBest(.flappy) == 40)
         harness.games.hubDidAppear()
@@ -442,7 +444,7 @@ import Testing
                 // 게임 목록에서 끌어온다 — 게임이 늘 때마다 여기에 이름을 하나씩 더하는 대신,
                 // 픽스처가 빠진 게임이 **그 자리에서** 드러나게 한다(아래 `missing` 검사와 짝이다).
                 #expect(await baseWaitUntil {
-                    MiniGameKind.phoneCases.allSatisfy { model.games.miniGames.myRank($0) != nil }
+                    GamesTakedown.shown(MiniGameKind.phoneCases).allSatisfy { model.games.miniGames.myRank($0) != nil }
                 }, "데모 첫 화면에서 순위가 안 뜬 게임이 있다 — 픽스처가 빠졌다")
                 #expect(await baseWaitUntil { model.games.badgeCount >= 1 }, "데모 첫 화면에 받은 신청이 없다")
             default:

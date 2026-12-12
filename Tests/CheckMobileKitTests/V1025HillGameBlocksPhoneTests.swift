@@ -40,7 +40,9 @@ struct V1025HillGameBlocksPhoneTests {
                 #expect(tile.state.opens && tile.refusal == nil, "\(id) 칸을 잠갔다")
             }
         }
-        #expect(games.routeStep(for: .miniGame(.hill)) == .push(.miniGame(.hill)), "언덕 링크를 막았다")
+        // 〔12-12 내림〕 내린 동안은 링크가 첫 화면에 선다(그룹 막힘과 무관 — `GamesTakedown`).
+        #expect(games.routeStep(for: .miniGame(.hill)) == (GamesTakedown.hides(GameBlockKey.hill) ? .popToRoot : .push(.miniGame(.hill))),
+                "언덕 링크를 막았다")
     }
 
     @Test("고리 조립 — 언덕 1:1 스토어도 같은 고리 · 신청 거절 game_blocked → 그룹 이름 붙은 까닭 + team_mine 다시 읽기")

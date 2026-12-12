@@ -585,7 +585,8 @@ struct RankingsGameChips: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(MiniGameKind.phoneCases) { kind in
+                    // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 칩이 없다.
+                    ForEach(GamesTakedown.shown(MiniGameKind.phoneCases)) { kind in
                         chip(kind).id(kind)
                     }
                 }
@@ -595,7 +596,7 @@ struct RankingsGameChips: View {
             .padding(.horizontal, -MobileTheme.sideMargin)
             // 딥링크로 뒤쪽 게임(언덕 · 탱크)을 열면 고른 칩이 화면 밖에 있다 — 처음 설 때만 보이게 옮긴다.
             .onAppear {
-                if selected != MiniGameKind.phoneCases.first { proxy.scrollTo(selected, anchor: .center) }
+                if selected != GamesTakedown.shown(MiniGameKind.phoneCases).first { proxy.scrollTo(selected, anchor: .center) }
             }
         }
     }

@@ -20,7 +20,8 @@ struct GamesTab: View {
                 .navigationTitle(GamesText.tabTitle)
                 .tabRootHeaderChrome()
                 .refreshable {
-                    for kind in MiniGameKind.phoneCases { await store.miniGames.loadBoard(kind, withWinner: false) }
+                    // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)의 오늘 순위는 묻지 않는다.
+                    for kind in GamesTakedown.shown(MiniGameKind.phoneCases) { await store.miniGames.loadBoard(kind, withWinner: false) }
                     await store.context.gomoku.loadInbox()
                     // 체스는 받은함 RPC 가 없다 — 받은 신청·진행 판·전적이 전부 로비 응답에 실려 온다(`GamesStore.hubDidAppear`).
                     await store.chess.refreshLobby()
@@ -32,14 +33,19 @@ struct GamesTab: View {
                     // 아잉 뒤집기도 같다 — 받은 신청·보낸 신청·진행 판 id·전적이 전부 로비 응답이다(허브 조회는 30초 스로틀이라 당긴 것에 답하지 않는다).
                     await store.reversi.refreshLobby()
                     // 언덕 드라이브 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
-                    await store.hillDuel.refreshDoor(force: true)
-                    if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
+                    // 〔12-12 내림〕 내린 게임(`GamesTakedown`)은 문 · 로비를 묻지 않는다.
+                    if !GamesTakedown.hides(GameBlockKey.hill) {
+                        await store.hillDuel.refreshDoor(force: true)
+                        if store.hillDuel.doorOpen { await store.hillDuel.loadLobby(users: false) }
+                    }
                     // 아잉 윷놀이 · 줄다리기도 받은 초대 · 신청이 로비 응답이다. 〔12-11 내림〕 내린 게임은 묻지 않는다(`GamesTakedown`).
                     if !GamesTakedown.hides(GameBlockKey.yut) { await store.yut.refreshAll() }
                     if !GamesTakedown.hides(GameBlockKey.tug) { await store.tug.refreshLobby() }
                     // 박치기 축구 1:1 — 문을 먼저 다시 읽고(당긴 것에 답한다), 열려 있으면 받은 신청 · 보낸 신청 · 진행 판 id 를 로비로.
-                    await store.bumpSoccer.refreshDoor(force: true)
-                    if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
+                    if !GamesTakedown.hides(GameBlockKey.bumpSoccer) {
+                        await store.bumpSoccer.refreshDoor(force: true)
+                        if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
+                    }
                 }
                 .navigationDestination(for: GamesDestination.self) { destination in
                     switch destination {

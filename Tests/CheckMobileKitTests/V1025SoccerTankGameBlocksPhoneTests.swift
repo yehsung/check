@@ -41,7 +41,9 @@ struct V1025SoccerTankGameBlocksPhoneTests {
                 #expect(tile.state.opens && tile.refusal == nil, "\(id) 칸을 잠갔다")
             }
         }
-        #expect(games.routeStep(for: .miniGame(.tank)) == .push(.miniGame(.tank)), "탱크 링크를 막았다")
+        // 〔12-12 내림〕 내린 동안은 링크가 첫 화면에 선다(그룹 막힘과 무관 — `GamesTakedown`).
+        #expect(games.routeStep(for: .miniGame(.tank)) == (GamesTakedown.hides("tank") ? .popToRoot : .push(.miniGame(.tank))),
+                "탱크 링크를 막았다")
         games.soccerPractice.start(.easy)
         #expect(games.soccerPractice.isActive, "축구 연습(컴퓨터 상대)을 막았다")
         #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil, "탱크(혼자뿐)가 설정 칸에 남았다")

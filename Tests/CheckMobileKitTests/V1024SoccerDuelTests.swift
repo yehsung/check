@@ -89,7 +89,8 @@ struct V1024SoccerDuelTests {
         await duel.loadLobby(users: true)
         await h.barrier()
         #expect(duel.doorOpen && duel.visibleInvites.count == 1, "열린 문인데 받은 신청이 없다 — \(duel.visibleInvites.count)")
-        #expect(h.games.badgeCount == 1 && h.games.showsBumpSoccerDuel)
+        // 〔12-12 내림〕 내린 동안은 문이 열려도 배지에 세지 않는다(`GamesTakedown`).
+        #expect(h.games.badgeCount == (GamesTakedown.hides(GameBlockKey.bumpSoccer) ? 0 : 1) && h.games.showsBumpSoccerDuel)
         let row = try #require(duel.visibleInvites.first)
         // 받은 신청의 상대(peer)는 **보낸 사람**(맥 B — 가짜 서버 이름 '도전자')이다. 기기 글자는 그 사람 것('맥').
         #expect(GamesSoccerText.nameWithDevice(BumpSoccerDuelText.displayName(row.peer?.displayName), platform: row.peer?.platform) == "도전자 · 맥")
@@ -173,7 +174,9 @@ struct V1024SoccerDuelTests {
 
     /// 없으면: 폰 앱을 내려도 '잠깐 나감'(away)이 안 나가 상대는 하트비트 틈 4초가 지나도록 멈춘 판을 보고, 서버는 내린 시간을 늦게 센다 ·
     /// 수락한 판이 섰는데 화면을 안 쌓아 3-2-1 을 놓친다.
-    @Test("앱(진짜 배선)이 수락 → 판 화면을 쌓고 · 판 중 앱 내림 → away 보고 한 번 · 단추 놓음 (기준선: 내리기 전엔 away 0)")
+    // 〔12-12 내림〕 내린 동안은 GamesStore 배선이 이 게임을 잇지 않는다(`GamesTakedown` · `V1025NewThreeTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("앱(진짜 배선)이 수락 → 판 화면을 쌓고 · 판 중 앱 내림 → away 보고 한 번 · 단추 놓음 (기준선: 내리기 전엔 away 0)",
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.bumpSoccer)))
     func backgroundReportsAway() async throws {
         let clock = SCClock()
         let server = SCServer(clock: clock)

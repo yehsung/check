@@ -399,7 +399,8 @@ package final class GamesStore {
         // 돌아올 때 쌓는다(`bumpSoccerDidBecomeActive`). 연습 중이면 연습은 끝난다(RULES §2.12 '연습 중 [수락]을 누르면 연습이 끝난다').
         context.bumpSoccer.presentWindow = { [weak self] in self?.presentBumpSoccerScreen() }
         context.bumpSoccer.onMatchStarted = { [weak self] match in
-            guard let self, !match.otherDevice else { return }
+            // 〔12-12 내림〕 내린 동안은 연습도 그대로 두고 화면 · 미뤄 둔 판 id 도 남기지 않는다(`GamesTakedown`).
+            guard let self, !match.otherDevice, !GamesTakedown.hides(GameBlockKey.bumpSoccer) else { return }
             self.soccerPractice.quit()
             if self.isAppActive {
                 self.presentBumpSoccerScreen()
@@ -583,6 +584,8 @@ package final class GamesStore {
     ///  · 화면이 없는데 **뒤에 있는 동안 시작된 이 기기 판**이면(`pendingHillDuelPresentID`): 화면을 쌓는다 — 화면이 서면 `windowDidShow` 가
     ///    문 · 로비 · 판 state 를 읽고 준비를 낸다(여기서 `handleSignal` 을 겹치지 않는다). 사용자가 스스로 떠난 판은 끌어 올리지 않는다.
     private func hillDuelDidBecomeActive() {
+        // 〔12-12 내림〕 내린 게임은 문 · 로비 · 판을 묻지 않는다(`GamesTakedown`).
+        guard !GamesTakedown.hides(GameBlockKey.hill) else { return }
         let hillDuel = context.hillDuel
         let pending = pendingHillDuelPresentID
         pendingHillDuelPresentID = nil
@@ -610,6 +613,7 @@ package final class GamesStore {
     ///  · 화면은 없는데 판이 흐르면: 뒤에 있는 동안 시작된 이 기기 판이면 화면을 쌓고, 아니면 판 state 를 곧바로(`handleSignal`).
     ///  · 그 밖: 가벼운 로비(코어가 문을 먼저 본다).
     private func bumpSoccerDidBecomeActive() {
+        guard !GamesTakedown.hides(GameBlockKey.bumpSoccer) else { return }
         let duel = context.bumpSoccer
         let pending = pendingBumpSoccerPresentID
         pendingBumpSoccerPresentID = nil
@@ -841,7 +845,9 @@ package final class GamesStore {
             + context.mahjong.visibleInvites.count
             + (GamesTakedown.hides(GameBlockKey.yut) ? 0 : context.yut.visibleInvites.count)
             + (GamesTakedown.hides(GameBlockKey.tug) ? 0 : context.tug.visibleInvites.count)
-            + context.hillDuel.visibleInvites.count + context.bumpSoccer.visibleInvites.count
+            // 〔12-12 내림〕 언덕 1:1 · 박치기 축구 신청도 내린 동안은 세지 않는다(`GamesTakedown` — 대표 #d_gyqkKyZxfxXW).
+            + (GamesTakedown.hides(GameBlockKey.hill) ? 0 : context.hillDuel.visibleInvites.count)
+            + (GamesTakedown.hides(GameBlockKey.bumpSoccer) ? 0 : context.bumpSoccer.visibleInvites.count)
     }
 
     /// 만료 안 된 받은 오목 신청 수(오목 카드의 재료).
@@ -1175,6 +1181,8 @@ package final class GamesStore {
     /// 언덕 드라이브 1:1 진행 판(사람끼리뿐 — 연습이 없다). 들고 있는 안 끝난 판, 아니면 서버가 말한 진행 판 id(같은 계정 맥의 판 포함).
     /// 들고 있는 판이 그 id 이고 끝났으면 막지 않는다(결과 카드는 판이 아니다 — 로비의 id 는 20초 낡을 수 있다).
     package var hasLiveHillDuelMatch: Bool {
+        // 〔12-12 내림〕 내린 게임은 판이 없는 것으로 본다(로비도 읽지 않는다 — `GamesTakedown`).
+        guard !GamesTakedown.hides(GameBlockKey.hill) else { return false }
         let duel = context.hillDuel
         if let match = duel.match, !match.isFinished { return true }
         guard let active = duel.lobby?.me?.activeMatchId?.lowercased() else { return false }
@@ -1201,6 +1209,7 @@ package final class GamesStore {
     /// 박치기 축구 1:1 진행 판(사람끼리뿐 — 연습은 서버 판이 아니다). 들고 있는 안 끝난 판, 아니면 서버가 말한 진행 판 id(같은 계정 맥의 판 포함).
     /// 들고 있는 판이 그 id 이고 끝났으면 막지 않는다(결과 카드는 판이 아니다 — 로비의 id 는 20초 낡을 수 있다).
     package var hasLiveBumpSoccerMatch: Bool {
+        guard !GamesTakedown.hides(GameBlockKey.bumpSoccer) else { return false }
         let duel = context.bumpSoccer
         if let match = duel.match, !match.isFinished { return true }
         guard let active = duel.lobby?.me?.activeMatchId?.lowercased() else { return false }
@@ -1303,8 +1312,11 @@ package final class GamesStore {
         context.mahjong.refreshLobbyIfStale()
         // 언덕 드라이브 1:1 도 받은 신청 · 보낸 신청 · 진행 판 id 가 `hill_duel_lobby` 로 온다. 코어가 **문을 먼저** 본다(닫혀 있으면 로비를 안 부른다 —
         // 카드 · 배지도 문이 열려야 선다). 20초 스로틀 · 문은 10분 스로틀.
-        syncHillDuelHiddenPeers()
-        context.hillDuel.refreshLobbyIfStale()
+        // 〔12-12 내림〕 내린 게임(`GamesTakedown`)은 문 · 로비를 묻지 않는다.
+        if !GamesTakedown.hides(GameBlockKey.hill) {
+            syncHillDuelHiddenPeers()
+            context.hillDuel.refreshLobbyIfStale()
+        }
         // 아잉 윷놀이 · 줄다리기도 받은 초대 · 내 방 · 진행 판 id 가 로비로 온다(코어 스로틀). 빠지면 카드 칩 · 탭 배지가 비고 다른 입구가 열려 있다.
         syncYutHiddenPeers()
         context.yut.refreshLobbyIfStale()
@@ -1312,8 +1324,10 @@ package final class GamesStore {
         context.tug.refreshLobbyIfStale()
         // 박치기 축구 1:1 도 받은 신청 · 보낸 신청 · 진행 판 id 가 `bump_soccer_lobby` 로 온다. 코어가 **문을 먼저** 본다(닫혀 있으면 로비를 안 부른다 —
         // 받은 신청 칩 · 배지도 문이 열려야 선다). 20초 스로틀 · 문은 10분 스로틀.
-        syncBumpSoccerHiddenPeers()
-        context.bumpSoccer.refreshLobbyIfStale()
+        if !GamesTakedown.hides(GameBlockKey.bumpSoccer) {
+            syncBumpSoccerHiddenPeers()
+            context.bumpSoccer.refreshLobbyIfStale()
+        }
     }
 
     /// 차단 거울: 메시지 탭의 차단 목록을 코어에 넘긴다(로비 사람 · 초대 · 공개 방이 코어에서 걸러진다 — 맥 `WorkTimerStore` 와 같은 길).
@@ -1705,7 +1719,7 @@ package final class GamesStore {
 
     /// 판 화면을 쌓는다(수락 · 판 시작). 이미 보이면 아무것도 안 한다 — 같은 화면이 판 유무로 로비 ↔ 판을 갈아 끼운다.
     private func presentBumpSoccerScreen() {
-        guard isAppActive, context.session.isSignedIn, !isBumpSoccerScreenVisible else { return }
+        guard !GamesTakedown.hides(GameBlockKey.bumpSoccer), isAppActive, context.session.isSignedIn, !isBumpSoccerScreenVisible else { return }
         let router = context.router
         router.selectedTab = .games
         router.popToRoot(.games)
@@ -1883,7 +1897,8 @@ package final class GamesStore {
     /// 판 화면을 쌓는다(수락 응답 · 판이 처음 진행 중으로 넘어감 · 돌아왔을 때 미뤄 둔 판). 앱이 뒤에 있으면 쌓지 않고 판 id 를 적어 둔다
     /// (`pendingHillDuelPresentID` — 돌아올 때 `hillDuelDidBecomeActive` 가 그 판이 아직 흐르면 쌓는다).
     private func presentHillDuelScreen() {
-        guard context.session.isSignedIn, !isHillDuelScreenVisible else { return }
+        // 〔12-12 내림〕 수락 · 판 시작 · 대기방이 불러도 내린 게임 화면은 쌓지 않는다(`GamesTakedown`).
+        guard !GamesTakedown.hides(GameBlockKey.hill), context.session.isSignedIn, !isHillDuelScreenVisible else { return }
         guard isAppActive else {
             pendingHillDuelPresentID = context.hillDuel.match?.id
             return
@@ -2345,6 +2360,9 @@ package final class GamesStore {
             case .hill: kind = .hill
             case .tank: kind = .tank
             }
+            // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 링크로도 열지 않고 게임 고르기 첫 화면에 선다
+            // (1.0.24 에 나간 `games/hill|tank` 링크 · 데모 라우트).
+            guard !GamesTakedown.hides(kind.rawValue) else { return .popToRoot }
             return .push(.miniGame(kind))
         case .gomokuLobby, .gomokuMatch(matchID: nil):
             guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }

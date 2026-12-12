@@ -382,7 +382,8 @@ package final class GamesMiniGameHub {
         guard now.timeIntervalSince(lastSummaryAt) >= Self.summaryThrottleSeconds || args != lastSummaryArgs else { return }
         lastSummaryAt = now
         lastSummaryArgs = args
-        for kind in MiniGameKind.phoneCases {
+        // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 칸이 없다 — 순위표를 받지 않는다.
+        for kind in GamesTakedown.shown(MiniGameKind.phoneCases) {
             loadLocalBest(kind)
             Task { [weak self] in await self?.loadBoard(kind, withWinner: false) }
         }

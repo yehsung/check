@@ -834,11 +834,14 @@ struct V1024HillDuelPhoneWiringTests {
         #expect(duel.doorOpen == open)
         #expect(duel.visibleInvites.count == (open ? 1 : 0))
         // 다른 게임 신청은 없다(스텁 로비가 비었다) — 탭 배지는 언덕 신청 한 장뿐이고, 문이 닫히면 0.
-        #expect(harness.games.badgeCount == (open ? 1 : 0), "탭 배지 \(harness.games.badgeCount) — 문을 따르지 않는다")
+        // 〔12-12 내림〕 내린 동안은 문이 열려도 배지에 세지 않는다(`GamesTakedown`).
+        #expect(harness.games.badgeCount == (open && !GamesTakedown.hides(GameBlockKey.hill) ? 1 : 0), "탭 배지 \(harness.games.badgeCount) — 문을 따르지 않는다")
     }
 
     /// 없으면: 앱을 내린 사이 손가락의 놓음이 안 와 가속이 판 끝까지 밟힌다 · 돌아와서 15초 침묵으로 이미 끝난 판을 그린다.
-    @Test("앱 내림 → 페달 놓기 · 돌아옴 → 판 상태를 곧바로 다시 묻는다(기준선: 판이 없으면 묻지 않는다)", arguments: [true, false])
+    // 〔12-12 내림〕 내린 동안은 GamesStore 배선이 이 게임을 잇지 않는다(`GamesTakedown` · `V1025NewThreeTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("앱 내림 → 페달 놓기 · 돌아옴 → 판 상태를 곧바로 다시 묻는다(기준선: 판이 없으면 묻지 않는다)", .enabled(if: !GamesTakedown.hides(GameBlockKey.hill)),
+          arguments: [true, false])
     func backgroundReleasesAndReturnRequeries(hasMatch: Bool) async throws {
         let harness = await hdpSignedIn("bg-\(hasMatch)")
         defer { Task { await harness.tearDown() } }
@@ -867,7 +870,9 @@ struct V1024HillDuelPhoneWiringTests {
         }
     }
 
-    @Test("한 사람 한 판: 언덕 1:1 판이 흐르면 다른 1:1 입구가 '1:1 언덕 드라이브 대결 중' 으로 막힌다(기준선: 판 없으면 안 막힘)")
+    // 〔12-12 내림〕 내린 동안은 GamesStore 배선이 이 게임을 잇지 않는다(`GamesTakedown` · `V1025NewThreeTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("한 사람 한 판: 언덕 1:1 판이 흐르면 다른 1:1 입구가 '1:1 언덕 드라이브 대결 중' 으로 막힌다(기준선: 판 없으면 안 막힘)",
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.hill)))
     func liveMatchBlocksOtherEntries() async throws {
         let harness = await hdpSignedIn("busy")
         defer { Task { await harness.tearDown() } }
@@ -913,8 +918,9 @@ struct V1024HillDuelPhoneWiringTests {
 
     /// 없으면: 수락된 판이 앱이 뒤에 있는 동안 서면(`onMatchStarted` 는 판마다 **한 번**) 돌아와도 판 화면이 끝내 안 서서
     /// 준비 보고가 안 나가고 준비 30초 뒤 no_show 로 닫힌다 — 사용자는 수락된 줄도 모른다.
+    // 〔12-12 내림〕 내린 동안은 GamesStore 배선이 이 게임을 잇지 않는다(`GamesTakedown` · `V1025NewThreeTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
     @Test("뒤에 있는 동안 선 판: 돌아오면 판 화면을 한 장 쌓는다(기준선: 다른 기기 판 · 그사이 끝난 판은 안 쌓는다)",
-          arguments: ["this", "other", "endedWhileAway"])
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.hill)), arguments: ["this", "other", "endedWhileAway"])
     func matchStartedInBackgroundPresentsOnReturn(kind: String) async throws {
         let harness = await hdpSignedIn("bg-start-\(kind)")
         defer { Task { await harness.tearDown() } }
@@ -1015,7 +1021,9 @@ struct V1024HillDuelPhoneWiringTests {
     }
 
     /// 없으면: 결과를 보는 동안 온 다시 하기 신청을 수락할 길이 판 화면에 없다(탭 막대가 숨었다) · 수락이 화면을 또 쌓는다.
-    @Test("결과 뒤 다시 하기: 끝난 판 화면에서 수락하면 같은 화면이 새 판으로 넘어가 준비 보고를 낸다(화면은 한 장 · 기준선: 수락 전엔 끝난 판)")
+    // 〔12-12 내림〕 내린 동안은 GamesStore 배선이 이 게임을 잇지 않는다(`GamesTakedown` · `V1025NewThreeTakedownTests`) — 목록에서 빼면 이 시험이 다시 돈다.
+    @Test("결과 뒤 다시 하기: 끝난 판 화면에서 수락하면 같은 화면이 새 판으로 넘어가 준비 보고를 낸다(화면은 한 장 · 기준선: 수락 전엔 끝난 판)",
+          .enabled(if: !GamesTakedown.hides(GameBlockKey.hill)))
     func rematchFromResultKeepsOneScreen() async throws {
         let harness = await hdpSignedIn("rematch")
         defer { Task { await harness.tearDown() } }

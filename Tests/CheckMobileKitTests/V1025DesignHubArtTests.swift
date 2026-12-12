@@ -30,8 +30,11 @@ struct V1025DesignHubArtTests {
         #expect(GamesHubArtRules.outcome(status: 503, byteCount: 0, decoded: nil) == .keep)
         // 받을 이름: 목록 차례 · 겹치면 한 번 · 내린 게임(윷 · 줄다리기) 뺌 · 자리 = 공개 버킷 game-art/hub/<이름>.webp.
         let keys = GamesHubArtRules.artKeys()
-        #expect(keys.count == Set(keys).count && keys.count == 13 && !keys.contains("yut") && !keys.contains("tug"))
-        #expect(keys.first == "timing" && keys.contains("hill") && keys.contains("bump_soccer"))
+        // 〔12-12〕 내린 게임 몫은 스위치를 따른다(언덕 · 축구 · 탱크 — `GamesTakedown`). 열면 다시 13장.
+        let shownArt = Set(GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.map(\.artKey))
+        #expect(keys.count == Set(keys).count && keys.count == shownArt.count && !keys.contains("yut") && !keys.contains("tug"))
+        #expect(keys.first == "timing" && keys.contains("hill") == !GamesTakedown.hides("hill")
+                && keys.contains("bump_soccer") == !GamesTakedown.hides("bump_soccer") && keys.contains("tank") == !GamesTakedown.hides("tank"))
         let project = URL(string: "https://example.supabase.co")!
         #expect(GamesHubArtRules.remoteURL("hill", projectURL: project).absoluteString
                 == "https://example.supabase.co/storage/v1/object/public/game-art/hub/hill.webp")

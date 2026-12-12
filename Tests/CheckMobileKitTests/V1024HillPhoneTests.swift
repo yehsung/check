@@ -65,7 +65,9 @@ struct V1024HillPhoneTests {
         #expect(route == .miniGame(.hill))
         #expect(AingRoute(url: route.url) == route, "URL 왕복이 안 맞는다")
         let harness = GamesHarness(label: "hill-route")
-        #expect(harness.games.routeStep(for: route) == .push(.miniGame(.hill)), "언덕 딥링크가 다른 화면으로 갔다")
+        // 〔12-12 내림〕 내린 동안은 링크가 게임 고르기 첫 화면에 선다(`GamesTakedown` — 목록에서 빼면 다시 언덕 화면).
+        #expect(harness.games.routeStep(for: route) == (GamesTakedown.hides(GameBlockKey.hill) ? .popToRoot : .push(.miniGame(.hill))),
+                "언덕 딥링크가 다른 화면으로 갔다")
         #expect(harness.games.routeStep(for: .miniGame(.crossy)) == .push(.miniGame(.crossy)))
         #expect(harness.games.routeStep(for: .miniGame(.timing)) == .push(.miniGame(.timingBar)))
         // 데모 순위 한 쌍(오늘 · 역대)이 데모 장면 'games' 에 닿는다 — 데모 모드에서 언덕 화면이 빈 순위로 열리지 않게.

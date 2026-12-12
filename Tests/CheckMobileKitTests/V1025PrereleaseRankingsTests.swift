@@ -122,7 +122,7 @@ struct V1025PrereleaseRankingsTests {
         #expect(!code.contains("RankingsGameMenu") && !code.contains("Menu {"), "옛 '타이밍 바 ▾' 메뉴가 남았다")
         #expect(!code.contains("RankingsSectionHeader("), "옛 '오늘 순위' 머리가 남았다")
         let chips = try GamesChessSpectateTests.block(of: "struct RankingsGameChips: View", in: code)
-        #expect(chips.contains("ScrollView(.horizontal, showsIndicators: false)") && chips.contains("ForEach(MiniGameKind.phoneCases)"))
+        #expect(chips.contains("ScrollView(.horizontal, showsIndicators: false)") && chips.contains("ForEach(GamesTakedown.shown(MiniGameKind.phoneCases))"))
         #expect(chips.contains(".padding(.horizontal, -MobileTheme.sideMargin)"), "칩 줄이 화면 끝까지 넘어가지 않는다")
         #expect(chips.contains(".frame(minHeight: 48)") && chips.contains("static let thumb: CGFloat = 40"))
         #expect(chips.contains("GamesHubTileArt(entry: entry, side: Self.thumb, radius: Self.thumb / 2)"), "게임 고르기 칸 그림을 다시 쓰지 않는다")

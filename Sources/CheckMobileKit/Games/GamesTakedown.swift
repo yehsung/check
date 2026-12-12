@@ -5,15 +5,27 @@ import CheckCore
 // 다음 판에서 새 모습으로 다시 열기"(아이폰 1.0.25 에도 안드로이드처럼 숨김 · 새 윷놀이 · 줄다리기는 1.0.26 에서 다시 연다).
 // 숨김 자리 목록(안드로이드와 맞춤): .claude/mobile-design-1207/handoff/android-yut-tug-hidden-1211.md
 //
+// 〔12-12 새 게임 셋 내림〕 대표 #d_gyqkKyZxfxXW "새 게임 셋을 모두 숨기고 내기" — 두 폰(아이폰 1.0.25 · 안드로이드 판 14)에는
+// 언덕 드라이브(혼자 `hill` · 1:1 `hill_duel` → 같은 키 `hill`) · 박치기 축구(`bump_soccer` — 1:1 + 컴퓨터와 연습) · 아잉 탱크(`tank` — 혼자)가
+// 보이지 않는다. 고친 뒤 다음 판에서 함께 연다(출시는 기다리지 않는다). 윷 · 줄다리기와 같은 자리에 더해 혼자 게임 자리
+// (순위 탭 게임 칩 · 허브 오늘 순위 · 게임 탭 당기기 · `games/hill|tank` 링크)와 1:1 자리(문 · 로비 · 깨어남 조회)도 이 한 곳을 따른다.
+// 인계: .claude/games-fb-1212/phone-hide/HANDOFF-ios-1212.md
+//
 // 여기 든 게임은 아이폰 앱 어디에도 보이지 않는다:
 //   게임 고르기 칸 · '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠 · 탭 배지 · 받은 신청 · 방(스토어에 로비를 읽히지 않는다 — 초인종도 잇지 않는다) ·
-//   알림 · 링크로 판 화면에 닿기 · 일일 미션 줄 · 그룹 '막은 게임' 체크 줄 · 읽기만 보는 요약 · 가입 전 '…는 이 그룹 사람끼리 할 수 없어요' 한 줄 · 칸 그림 받기.
+//   알림 · 링크로 판 화면에 닿기 · 일일 미션 줄 · 그룹 '막은 게임' 체크 줄 · 읽기만 보는 요약 · 가입 전 '…는 이 그룹 사람끼리 할 수 없어요' 한 줄 · 칸 그림 받기 ·
+//   (혼자 게임) 순위 탭 게임 칩 · 허브 오늘 순위 조회 · `games/<게임>` 링크.
 // 게임 코드 · 코어 스토어 · 서버 · 저장 값은 그대로 둔다(지우지 않는다). 다시 열 때는 이 목록에서 그 키를 빼면 된다(대표 결재 뒤).
-// `#if os(iOS)` 밖이다 — 맥 `swift test` 가 잰다(`V1025YutTugTakedownTests`).
+// `#if os(iOS)` 밖이다 — 맥 `swift test` 가 잰다(`V1025YutTugTakedownTests` · `V1025NewThreeTakedownTests`).
 
 package enum GamesTakedown {
-    /// 내린 게임 키(그룹 게임 잠그기 키 · 미션 game 값 · 칸 `blockKey` 와 같은 글자). 비우면 모두 다시 열린다.
-    package static let hidden: Set<String> = [GameBlockKey.yut, GameBlockKey.tug]
+    /// 내린 게임 키(그룹 게임 잠그기 키 · 미션 game 값 · 칸 `blockKey` · 미니게임 원시값과 같은 글자). 비우면 모두 다시 열린다.
+    /// 탱크는 그룹이 막는 게임이 아니라(혼자뿐) `GameBlockKey` 에 없다 — 칸 `blockKey` · 미니게임 원시값 `tank` 그대로 쓴다.
+    package static let hidden: Set<String> = [
+        GameBlockKey.yut, GameBlockKey.tug,
+        // 〔12-12〕 대표 #d_gyqkKyZxfxXW — 언덕 드라이브(혼자 + 1:1) · 박치기 축구 · 아잉 탱크.
+        GameBlockKey.hill, GameBlockKey.bumpSoccer, MiniGameKind.tank.rawValue,
+    ]
 
     /// 이 게임(키 · 판 이름 · 미션 이름 — `daily_` · `_duel` 을 떼고 본다)을 숨기는가.
     package static func hides(_ game: String) -> Bool { hidden.contains(GameBlockKey.keyOf(game)) }
@@ -26,6 +38,10 @@ package enum GamesTakedown {
     package static func namedBlockKeys(_ keys: [String]?) -> [String]? {
         keys.map { $0.filter { !hides($0) } }
     }
+
+    /// 폰에 서는 혼자 게임(`MiniGameKind.phoneCases`)에서 내린 게임을 뺀 목록 — 순위 탭 게임 칩 · 허브 오늘 순위 · 게임 탭 당기기 · 상금 줄 실패 판정.
+    /// 코어 목록은 맥 · 맥 시험이 같이 읽으므로 그대로 두고, 아이폰이 부르는 자리에서 거른다(목록 차례 그대로).
+    package static func shown(_ kinds: [MiniGameKind]) -> [MiniGameKind] { kinds.filter { !hides($0.rawValue) } }
 
     /// 가입 전 한 줄(미리보기 · 가입 요청 · 공개 목록 · 로그인 전 코드) — 내린 게임은 이름을 말하지 않는다. 그것만 막은 그룹이면 nil(줄 없음).
     /// 안드로이드 판 14 `GameBlockText.preJoinLine` 의 내림 거르기와 같은 결과다(코어 글자 함수는 맥과 같이 쓰므로 여기서 거른다).

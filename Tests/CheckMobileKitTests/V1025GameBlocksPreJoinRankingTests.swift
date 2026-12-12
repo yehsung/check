@@ -57,7 +57,8 @@ struct V1025GameBlocksPreJoinRankingTests {
         groups.selectRankingGroup("g-soma")   // 모두 막은 그룹
         #expect(rankings.miniGameKind == .tetris, "모두 막은 그룹을 골랐더니 보던 게임이 바뀌었다")
         let view = try GamesChessDragTests.source("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
-        #expect(view.contains("ForEach(MiniGameKind.phoneCases) { kind in"), "게임 메뉴가 폰 게임 전부를 세우지 않는다")
+        // 〔12-12 내림〕 칩은 폰 게임 중 내린 게임(언덕 · 탱크 — `GamesTakedown`)만 뺀다(그룹 막힘으로는 숨기지 않는다).
+        #expect(view.contains("ForEach(GamesTakedown.shown(MiniGameKind.phoneCases)) { kind in"), "게임 메뉴가 (내리지 않은) 폰 게임 전부를 세우지 않는다")
         #expect(!view.contains("miniGameMenuKinds") && !view.contains("rankingAllBlocked"), "v1 의 순위 숨김이 남았다")
     }
 }

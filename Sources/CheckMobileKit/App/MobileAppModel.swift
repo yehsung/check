@@ -236,7 +236,8 @@ public final class MobileAppModel {
         hillDuel.appBuild = { appBuild }
         let liveHillFrames = env.realtimeTransport is LiveRealtimeTransport
         hillDuel.makeFrameChannel = { liveHillFrames ? LiveHillDuelFrameChannel() : nil }
-        realtime.hillDuel = hillDuel
+        // 〔12-12 내림〕 내린 게임(`GamesTakedown` — 대표 #d_gyqkKyZxfxXW)은 초인종을 잇지 않는다 — 신호 · 다시 붙기가 문 · 로비를 읽지 않는다.
+        realtime.hillDuel = GamesTakedown.hides(GameBlockKey.hill) ? nil : hillDuel
         // 아잉 윷놀이(1:1 — 대표 #d_Z2rb2dQABrTX) · 아잉 줄다리기(1:1 — 대표 #d_xuZ8pQuBpRUh). 맥과 같은 서버 · 같은 코어 스토어다.
         // 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
         let yut = YutStore()
@@ -265,7 +266,7 @@ public final class MobileAppModel {
         bumpSoccer.appBuild = { soccerBuild }
         let liveSoccerFrames = env.realtimeTransport is LiveRealtimeTransport
         bumpSoccer.makeChannel = { liveSoccerFrames ? LiveLockstepChannel() : nil }
-        realtime.bumpSoccer = bumpSoccer
+        realtime.bumpSoccer = GamesTakedown.hides(GameBlockKey.bumpSoccer) ? nil : bumpSoccer
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })

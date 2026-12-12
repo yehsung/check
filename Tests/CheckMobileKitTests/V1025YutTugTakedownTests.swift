@@ -22,9 +22,10 @@ struct V1025YutTugTakedownTests {
 
     @Test("목록 — 윷놀이 · 줄다리기 둘만 · 판 이름 · 미션 이름도 같은 키로 본다 · 다른 게임은 그대로")
     func rules() {
-        #expect(GamesTakedown.hidden == ["yut", "tug"])
+        // 〔12-12〕 새 게임 셋(언덕 · 박치기 축구 · 탱크)이 같은 목록에 더해졌다(`V1025NewThreeTakedownTests`) — 여기서는 윷 · 줄다리기 몫만 잰다.
+        #expect(GamesTakedown.hidden.isSuperset(of: ["yut", "tug"]))
         for name in ["yut", "tug", "daily_yut", "daily_tug"] { #expect(GamesTakedown.hides(name), "\(name) 을 못 거른다") }
-        for name in ["gomoku", "daily_gomoku", "tetris_duel", "daily_tetris_duel", "hill", "bump_soccer", "tank", "all"] {
+        for name in ["gomoku", "daily_gomoku", "tetris_duel", "daily_tetris_duel", "all"] {
             #expect(!GamesTakedown.hides(name), "\(name) 까지 숨긴다")
         }
         // 칸 그림 받기도 같은 한 곳을 따른다(따로 적은 목록이 갈리지 않게).
@@ -34,8 +35,8 @@ struct V1025YutTugTakedownTests {
     @Test("막은 게임 글 — 체크 줄 · 읽기만 요약 · 가입 전 한 줄이 두 이름을 말하지 않는다 · 저장 값은 그대로 둔다")
     func blockTexts() {
         let shown = GamesTakedown.shownBlockKeys.map(\.key)
-        #expect(shown == GameBlockKey.ordered.map(\.key).filter { $0 != "yut" && $0 != "tug" }, "§2 차례가 흐트러졌다: \(shown)")
-        #expect(shown.count == GameBlockKey.ordered.count - 2)
+        #expect(shown == GameBlockKey.ordered.map(\.key).filter { !GamesTakedown.hides($0) }, "§2 차례가 흐트러졌다: \(shown)")
+        #expect(!shown.contains("yut") && !shown.contains("tug"))
         // 가입 전 한 줄
         #expect(GamesTakedown.preJoinLine(["yut"]) == nil, "윷놀이만 막은 그룹에 줄이 선다")
         #expect(GamesTakedown.preJoinLine(["yut", "tug"]) == nil)

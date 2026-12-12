@@ -523,8 +523,6 @@ struct RankingsLeagueWeekTests {
         #expect(RankingsText.noEarlierWeek == "6주 전까지만 볼 수 있어요")
         #expect(RankingsText.noLaterWeek == "이번 주가 가장 최근이에요")
         #expect(RankingsText.noLaterMonth == "이번 달이 가장 최근이에요")
-        // 근무 판 머리 부제는 없다(R03 — 시안 §1-3 '긴 설명 문장은 뺀다').
-        #expect(RankingsText.boardSubtitle(.league) == nil)
     }
 
     @Test("표시 목록: 0시간 타팀만 숨기고 내 팀은 남긴다 · myTeamMissing 은 필터 전 원본에서만 센다")

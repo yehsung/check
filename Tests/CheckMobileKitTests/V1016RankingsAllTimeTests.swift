@@ -503,32 +503,9 @@ import Testing
         #expect(allTime == "1위, 구름빵, 서울센터, \(RankingsText.score(40, kind: .flappy)), 9/13 기록, \(RankingsText.meChip)")
     }
 
-    @Test("부제는 보는 표를 따른다: [역대] 는 '오늘 · 자정에 마감해요'라 말하지 않는다 · [오늘] 과 다른 판 글자는 그대로다 · 화면이 이 값을 그린다")
-    func subtitleFollowsScope() async throws {
-        let harness = await makeHarness("v1016-subtitle")
-        defer { harness.tearDown() }
-        let store = harness.rankings
-        // 〔R03〕 근무 · AI 토큰 판은 부제가 없다(기간은 판 위 기간 줄).
-        #expect(store.boardSubtitle == nil)
-
-        store.select(miniGameScope: .allTime)
-        #expect(store.boardSubtitle == nil, "미니게임 보기가 다른 판 부제를 바꿨다")
-        store.select(board: .tokens)
-        #expect(store.boardSubtitle == nil)
-
-        store.select(board: .minigame)
-        #expect(store.boardSubtitle == "역대 · 마감 없이 이어져요")
-        #expect(store.boardSubtitle.map { !$0.contains("오늘") && !$0.contains("자정") } == true, "역대 표는 오늘 판이 아니고 자정에 마감하지도 않는다")
-
-        store.select(miniGameScope: .today)
-        #expect(store.boardSubtitle == "오늘 · 자정에 마감해요")
-        await harness.barrier()
-
-        // 뷰는 macOS 스위트가 컴파일하지 않는다 — 스토어 값이 맞아도 화면이 판만 넘기면 말짱 도루묵이다.
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
-        #expect(tab.contains("if let subtitle = store.boardSubtitle { RankingsBoardSubtitle(text: subtitle) }"), "부제가 스토어 값을 안 쓴다")
-        #expect(!tab.contains("RankingsText.boardSubtitle("), "화면이 판만 보고 부제를 고른다")
-    }
+    // 〔1.0.25 출시 전 R04〕 '부제는 보는 표를 따른다' 시험은 뺐다 — 큰 제목 아래 부제('오늘 · 자정에 마감해요' · '역대 · 마감 없이 이어져요')
+    // 자체가 없어졌다(RankingsRedesignTests.boardSubtitles 가 없음을 잰다). [역대] 가 오늘 판의 것을 말하지 않는다는 뜻은
+    // 아래 viewContract 의 '어제 1등 · 상금 줄은 [오늘] 에만'이 지킨다.
 
     @Test("빈 칸 문구는 [게임] 탭과 한 벌이다 — 불러오는 중 · 아직 없음")
     func emptyTextSharesTheGamesTable() async {
@@ -544,20 +521,18 @@ import Testing
 
     // MARK: - 소스 계약(폰 뷰는 macOS 에서 컴파일되지 않는다)
 
-    @Test("화면: 전환은 머리 줄 아래 · 제목은 scope.boardTitle · 행 뷰 한 벌 · 어제 1등·상금·정족수는 [오늘] 에만 · 글자는 [게임] 탭과 한 벌")
+    @Test("화면: 전환은 게임 그림 칩 줄 아래 · 행 뷰 한 벌 · 어제 1등·상금 줄은 [오늘] 에만 · 글자는 [게임] 탭과 한 벌")
     func viewContract() throws {
         let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
         let sectionStart = try #require(code.range(of: "struct RankingsMiniGameSection: View"))
         let sectionEnd = try #require(code.range(of: "struct RankingsPrizeLine: View"))
         let section = String(code[sectionStart.lowerBound..<sectionEnd.lowerBound])
 
-        // 전환은 머리 trailing 안이 아니라 그 다음 줄이다(제목 + 알약 둘은 좁은 폰에서 꺾인다).
-        let header = try #require(section.range(of: "RankingsSectionHeader(title: scope.boardTitle) {"))
-        let menu = try #require(section.range(of: "RankingsGameMenu(selected:"))
+        // 〔1.0.25 출시 전 R04 · 시안 §1-8〕 게임 그림 칩 줄 → 그 아래 작은 [오늘 | 역대] 전환. 옛 '오늘 순위' 머리 · 메뉴 알약은 없다.
+        let chips = try #require(section.range(of: "RankingsGameChips(selected: store.miniGameKind)"))
         let picker = try #require(section.range(of: "GamesBoardScopePicker(selected: scope)"))
-        #expect(header.upperBound < menu.lowerBound && menu.upperBound < picker.lowerBound)
-        let afterMenu = section[menu.upperBound..<picker.lowerBound]
-        #expect(afterMenu.contains("}\n            }\n            "), "전환이 머리 trailing 안으로 들어갔다")
+        #expect(chips.upperBound < picker.lowerBound, "전환이 칩 줄 위로 갔다")
+        #expect(!section.contains("RankingsSectionHeader(") && !section.contains("RankingsGameMenu("), "옛 머리 · 메뉴 알약이 남았다")
         #expect(section.contains("store.select(miniGameScope: $0)"))
 
         let todayStart = try #require(section.range(of: "private var today: some View"))

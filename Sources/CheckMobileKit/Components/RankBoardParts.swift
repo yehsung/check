@@ -162,7 +162,30 @@ package struct RankRowFace: View {
     }
 }
 
+/// 순위 값('968점') — 숫자 17/500 `label` + 꼬리 단위 13/500 `label2`(〔1.0.25 출시 전 R04 · 시안 §1-8〕). 단위가 없으면 숫자만.
+package struct RankScoreValue: View {
+    private let text: String
+
+    package init(_ text: String) {
+        self.text = text
+    }
+
+    package var body: some View {
+        let parts = RankScoreParts.split(text)
+        (Text(parts.number).font(MobileTheme.type17Num).foregroundStyle(MobileTheme.label)
+            + Text(parts.unit).font(MobileTheme.type13).foregroundStyle(MobileTheme.label2))
+            .monospacedDigit()
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel(Text(text))
+    }
+}
+
 /// 어제 1등 한 줄(시안 B 06 `.b-champ`): 왕관 원 32 · "어제 1등" / 이름 + 센터 배지 + 점수 · 오른쪽 초록 획득 칩 [보석]+20 받음(1등 몫 — `rubyPrizes[0]`).
+///
+/// 〔1.0.25 출시 전 R04 · 12-11 시안 §1-8 ChampionRow 68〕 `face` 를 넘기면(순위 탭) 새 꼴이다: 얼굴 40(사진 우선) + 얼굴 오른쪽 위에 걸친
+/// 왕관 원 22(`accentFill` · 기호 `onAccentFill`) · '어제 1등' 12/500 `label2` / 이름 15/600 + 지역 · 오른쪽 점수('972' + 작은 '점') ·
+/// '[루비] 20 받음' 칩 26(`accentTint` · `accent` 12/600). 노란 왕관 · 초록 칩 없음. `face` 가 없으면(게임 탭) 예전 꼴 그대로다.
 ///
 /// **'오늘 순위' 그룹과 다른 그룹**으로 떼어 첫 행처럼 읽히지 않게 한다(시안은 `b-group` 두 장) — 그래서 이 부품이 자기 인셋 그룹을
 /// 두른다. 게임 탭 미니게임 화면과 순위 탭 미니게임 판이 **같은 이 부품**을 쓴다(비평 4a).
@@ -173,23 +196,128 @@ package struct ChampionRow: View {
     private let score: String
     private let awarded: Int?
     private let awardedSuffix: String
+    private let face: Face?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// 새 꼴(순위 탭)의 얼굴 재료 — `PersonAvatar` 와 같은 열쇠(사진 → 착용 캐릭터 → 이니셜).
+    package struct Face: Equatable, Sendable {
+        package let userID: String?
+        package let url: URL?
+
+        package init(userID: String?, url: URL?) {
+            self.userID = userID
+            self.url = url
+        }
+    }
 
     /// - Parameters:
     ///   - caption: 위 줄("어제 1등").
     ///   - center: 센터 **서버 값**(`CenterLabel` 규약).
     ///   - score: 이미 꾸민 점수 글자("972점").
     ///   - awarded: 받은 루비(nil = 못 받았거나 모른다 → 칩 없음).
-    package init(caption: String, name: String, center: String?, score: String, awarded: Int?, awardedSuffix: String = "받음") {
+    ///   - face: 넘기면 시안 §1-8 새 꼴(얼굴 + 작은 왕관 원 · 보라 '20 받음' 칩). nil 이면 예전 꼴.
+    package init(caption: String, name: String, center: String?, score: String, awarded: Int?, awardedSuffix: String = "받음", face: Face? = nil) {
         self.caption = caption
         self.name = name
         self.center = center
         self.score = score
         self.awarded = awarded
         self.awardedSuffix = awardedSuffix
+        self.face = face
     }
 
     package var body: some View {
+        if let face {
+            faceStyle(face)
+        } else {
+            classic
+        }
+    }
+
+    // MARK: 새 꼴(시안 §1-8)
+
+    private func faceStyle(_ face: Face) -> some View {
+        InsetGroup {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 8) {
+                        crownedFace(face)
+                        faceTexts
+                        HStack(spacing: 8) {
+                            RankScoreValue(score)
+                            tintGain
+                        }
+                    }
+                } else {
+                    HStack(alignment: .center, spacing: 12) {
+                        crownedFace(face)
+                        faceTexts
+                        Spacer(minLength: 4)
+                        RankScoreValue(score)
+                        tintGain
+                    }
+                }
+            }
+            .padding(.horizontal, MobileTheme.cardPadding)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: Self.faceStyleMinHeight, alignment: .leading)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(accessibilityText))
+    }
+
+    /// 줄 높이(시안 `.champ` 68).
+    static let faceStyleMinHeight: CGFloat = 68
+
+    /// 얼굴 40 + 얼굴 오른쪽 위에 6 걸친 왕관 원 22(시안 `.champ .crown` left 40 · top 8 = 얼굴 왼쪽에서 24 · 얼굴 위로 6).
+    private func crownedFace(_ face: Face) -> some View {
+        PersonAvatar(name: name, url: face.url, userID: face.userID, size: RankRowMetrics.face)
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: "crown.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(MobileTheme.onAccentFill)
+                    .frame(width: 22, height: 22)
+                    .background(Circle().fill(MobileTheme.accentFill))
+                    .offset(x: 6, y: -6)
+                    .accessibilityHidden(true)
+            }
+            .padding(.trailing, 6)
+    }
+
+    private var faceTexts: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(caption)
+                .font(MobileTheme.type12Regular)
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+            PersonName(name, center: center, font: MobileTheme.type15Strong)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// '[루비] 20 받음' 칩 26 — `accentTint` 바탕 · `accent` 12/600(시안 `.champ .won`).
+    @ViewBuilder
+    private var tintGain: some View {
+        if let awarded {
+            HStack(spacing: 3) {
+                RubyIcon(size: 14)
+                Text("\(awarded) \(awardedSuffix)")
+                    .font(MobileTheme.type12)
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.accent)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 7)
+            .padding(.trailing, 9)
+            .frame(minHeight: 26)
+            .background(Capsule().fill(MobileTheme.accentTint))
+            .fixedSize()
+        }
+    }
+
+    // MARK: 예전 꼴(게임 탭)
+
+    private var classic: some View {
         InsetGroup {
             GroupRow(divider: .none,
                      padding: EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 12, trailing: MobileTheme.cardPadding)) {

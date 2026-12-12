@@ -20,11 +20,14 @@ struct RankingsRedesignTests {
         )
     }
 
-    @Test("제목 부제: 근무 · AI 토큰 판은 없다(R03 — 기간은 판 위 기간 줄이 말한다) · 미니게임만 남는다")
-    func boardSubtitles() {
-        #expect(RankingsText.boardSubtitle(.league) == nil)
-        #expect(RankingsText.boardSubtitle(.tokens) == nil)
-        #expect(RankingsText.boardSubtitle(.minigame) == "오늘 · 자정에 마감해요")
+    @Test("제목 부제 없음: 큰 제목 아래 긴 설명 줄은 세 판 모두 없다(R03 근무 · AI 토큰 · R04 미니게임 — 기간은 판 위 기간 줄 · 칩 줄이 말한다)")
+    func boardSubtitles() throws {
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
+        let text = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsText.swift")
+        #expect(!tab.contains("RankingsBoardSubtitle") && !tab.contains("boardSubtitle"), "탭 머리 아래 부제 줄이 남았다")
+        for gone in ["월요일 0시에 새로 시작해요", "1일에 새로 시작해요", "자정에 마감해요", "마감 없이 이어져요"] {
+            #expect(!text.contains(gone), "옛 부제 글이 남았다: \(gone)")
+        }
     }
 
     @Test("팀 리그 행: 큰 숫자(평균) · 퍼센트 · 부제 조각 — 기록 없는 팀은 '—'(0% 로 지어내지 않는다) · 구분점은 조각 사이에만")
@@ -73,7 +76,7 @@ struct RankingsRedesignTests {
         // 〔R03 · 시안 §1-7〕 토큰 줄 막대는 없앴다 — 막대 길이 함수도 함께 뺐다.
     }
 
-    @Test("모양 계약: 행마다 카드 없이 한 그룹 · 세그먼트는 판 고르기 하나(게임은 메뉴 알약) · 내 행 = 초상 + '나' · 보석은 실제 루비")
+    @Test("모양 계약: 행마다 카드 없이 한 그룹 · 세그먼트는 판 고르기 하나(게임은 그림 칩 줄) · 내 행 = 초상 + '나' · 보석은 실제 루비")
     func layoutContracts() throws {
         let sections = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
@@ -84,8 +87,10 @@ struct RankingsRedesignTests {
         let personParts = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/PersonComponents.swift")
         #expect(!folder.contains("AingCard {"), "순위 행이 다시 행마다 카드가 됐다(비평: 목록 밀도)")
         #expect(sections.components(separatedBy: "InsetGroup {").count - 1 >= 3, "리그·토큰·미니게임 목록이 인셋 그룹 안의 행이 아니다")
-        #expect(folder.components(separatedBy: ".pickerStyle(.segmented)").count - 1 == 1, "세그먼트가 두 줄로 쌓였다(게임 고르기는 메뉴 알약)")
-        #expect(sections.contains("Menu {"), "미니게임 게임 고르기가 메뉴 알약이 아니다")
+        #expect(folder.components(separatedBy: ".pickerStyle(.segmented)").count - 1 == 1, "세그먼트가 두 줄로 쌓였다(게임 고르기는 그림 칩 줄)")
+        // 〔1.0.25 출시 전 R04 · 시안 §1-8〕 게임 고르기 = 옆으로 넘기는 그림 칩 줄(옛 '타이밍 바 ▾' 메뉴 알약 없음).
+        #expect(sections.contains("RankingsGameChips(selected: store.miniGameKind)") && !sections.contains("Menu {"),
+                "미니게임 게임 고르기가 그림 칩 줄이 아니다")
         #expect(sections.contains("RankingsFace(") && tab.contains("typealias RankingsFace = RankRowFace"),
                 "순위 행 얼굴이 공용 부품이 아니다")
         #expect(!rankParts.contains("CharacterPortrait("), "내 행이 다시 착용 캐릭터 초상이다 — 12-06 #d_ZyQZSTg31DEm 목록은 누구든 사진")

@@ -602,7 +602,8 @@ struct V1024TankScreenWiringTests {
         let hubViews = try code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
         #expect(hubTiles.contains("let text = kind.scoreText(score)") && hubViews.contains("let text = tile.badgeShort"))
         let rankings = try code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
-        #expect(rankings.contains("Text(kind.scoreText(entry.bestScore))") && rankings.contains("score: kind.scoreText(winner.score)")
+        // 〔1.0.25 출시 전 R04〕 순위 줄 값은 `RankScoreValue`(숫자 + 작은 단위)로 그린다 — 글자는 같은 `kind.scoreText`(탱크 글은 꼬리 단위 없이 통째).
+        #expect(rankings.contains("RankScoreValue(kind.scoreText(entry.bestScore))") && rankings.contains("score: kind.scoreText(winner.score)")
                 && rankings.components(separatedBy: "kind: store.miniGameKind").count == 4)
     }
 

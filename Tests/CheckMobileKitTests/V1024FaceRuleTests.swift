@@ -44,7 +44,9 @@ struct V1024FaceRuleTests {
         let parts = try Self.code("Sources/CheckMobileKit/Components/RankBoardParts.swift")
         #expect(!parts.contains("CharacterPortrait("), "순위 줄 얼굴이 다시 내 줄만 캐릭터로 그린다")
         let face = Self.calls("PersonAvatar", in: parts)
-        #expect(face.count == 1 && face[0].contains("url: url") && face[0].contains("characterHint: characterHint"))
+        // 〔1.0.25 출시 전 R04 · 시안 §1-8〕 순위 탭 어제 1등 새 꼴도 같은 `PersonAvatar` 로 사진 먼저(둘째 부르기 — 승자 사진 · 사용자 id).
+        #expect(face.count == 2 && face[0].contains("url: url") && face[0].contains("characterHint: characterHint"))
+        #expect(face.count == 2 && face[1].contains("url: face.url") && face[1].contains("userID: face.userID"))
 
         let sections = try Self.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
         #expect(!sections.contains("myCharacterID") && !sections.contains("myCharacterMood") && !sections.contains("me: isMe"),

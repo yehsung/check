@@ -17,16 +17,6 @@ package enum RankingsText {
         }
     }
 
-    /// 큰 제목 아래 한 줄(시안 B 05·06). 〔1.0.25 출시 전 R03 · 12-11 시안 §1-3 '긴 설명 문장은 뺀다'〕 근무 · AI 토큰 판은 없다(nil) —
-    /// 기간은 판 위 기간 줄('이번 주 · 1인당 평균' · '9월 · 이번 달')이 말한다. 미니게임은 보는 표를 따른다 —
-    /// [역대] 표는 오늘 판이 아니고 자정에 마감하지도 않는다.
-    package static func boardSubtitle(_ board: AingRoute.RankingsBoard, miniGameScope: MiniGameBoardScope = .today) -> String? {
-        switch board {
-        case .league, .tokens: return nil
-        case .minigame: return miniGameScope == .allTime ? "역대 · 마감 없이 이어져요" : "오늘 · 자정에 마감해요"
-        }
-    }
-
     // MARK: 공통
 
     /// 맥 `TokenBoardEmptyMessage.loading` · `InsightsEmptyMessage.loading` 과 같은 문장.
@@ -252,6 +242,25 @@ package enum RankingsText {
         "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
     }
     package static var awardedChip: String { "루비 +\(rubyPrizes[0]) 받음" }
+
+    // 〔1.0.25 출시 전 R04 · 12-11 시안 §1-8 · 안드로이드 `prizeShortLead` · `prizeAmounts` · `prizePlayers`〕 맨 아래 상금 한 줄
+    // '[트로피] 자정에 1·2·3등 [루비] 20·10·5 · 6명 참여'. 정족수 문장('지급 조건 충족' · 'n명부터 지급')은 보이스오버가 읽는다.
+
+    /// 상금 한 줄의 앞('자정에 1·2·3등' — 루비 그림 · 금액은 화면이 잇는다).
+    package static let prizeShortLead = "자정에 1·2·3등"
+    /// 금액 '20·10·5'.
+    package static var prizeAmounts: String { rubyPrizes.map(String.init).joined(separator: "·") }
+    /// 참여 인원 꼬리 '6명 참여'(인원을 모르면 화면이 꼬리를 뺀다).
+    package static func prizePlayers(_ players: Int) -> String { "\(players)명 참여" }
+    /// 루비 그림 없이 글로만 쓴 한 줄(큰 글자에서 그림 줄이 안 들어갈 때): '자정에 1·2·3등 루비 20·10·5 · 6명 참여'.
+    package static func prizeShortLine(players: Int?) -> String {
+        let head = "\(prizeShortLead) 루비 \(prizeAmounts)"
+        return players.map { "\(head) · \(prizePlayers($0))" } ?? head
+    }
+    /// 상금 줄을 보이스오버가 읽는 말 — 줄여 쓰지 않는다: 상금 문장 + (인원을 알면) 정족수 문장.
+    package static func prizeSpoken(players: Int?) -> String {
+        ([prizeCaption] + [players.map(quorumCaption)].compactMap { $0 }).joined(separator: ", ")
+    }
 
     /// 맥 `quorumCaption` 과 같은 문장.
     package static func quorumCaption(players: Int) -> String {

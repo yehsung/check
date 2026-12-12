@@ -101,7 +101,10 @@ struct PromotedComponentsTests {
         #expect(group.contains("struct SectionHeaderBar<Trailing: View>"), "trailing 뷰 빌더 섹션 머리가 Components 에 없다")
         let owners = try IntegrationContractTests.files(containing: ["struct SectionHeaderBar"], under: "Sources/CheckMobileKit")
         #expect(owners == [Self.insetGroup], "섹션 머리가 두 곳에 있다: \(owners)")
+        // 〔1.0.25 출시 전 R03 · R04 · 시안 §1-3 · §1-8〕 순위 판 머리(19 제목 + 부속)는 없어졌다 — 판 위는 기간 줄(13/500)과 게임 칩 줄이다.
+        // 순위 탭이 섹션 머리를 따로 만들어 두지 않는다.
         let rankings = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
-        #expect(rankings.contains("SectionHeaderBar(title, topPadding: 18)"), "순위 판 머리가 공용 부품을 쓰지 않는다")
+        #expect(!rankings.contains("struct RankingsSectionHeader"), "옛 순위 판 머리가 남았다")
+        #expect(rankings.contains("struct RankingsPeriodLine<Trailing: View>: View"), "순위 판 기간 줄이 없다")
     }
 }

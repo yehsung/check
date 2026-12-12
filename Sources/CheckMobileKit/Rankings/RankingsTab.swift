@@ -3,7 +3,8 @@ import CheckCore
 import CheckMobileShared
 import SwiftUI
 
-/// 순위 탭 화면(SPEC-ios §3.4 · 재디자인 시안 B 05·06): 큰 제목 + 한 줄 부제(판의 기간) · 세그먼트 3개 — 팀 리그 · AI 토큰 · 미니게임.
+/// 순위 탭 화면(SPEC-ios §3.4 · 재디자인 시안 B 05·06): 큰 제목 · 세그먼트 3개 — 팀 리그 · AI 토큰 · 미니게임. 〔1.0.25 출시 전 R03 · R04〕
+/// 큰 제목 아래 부제(판의 기간 · 마감 설명)는 없다 — 기간은 판 위 기간 줄, 미니게임은 그림 칩 줄이 말한다(12-11 시안 §1-3 · §1-8).
 /// 경로는 `router.pathBinding(for: .rankings)`(하위 화면은 없다), 딥링크 `aingcheck://rankings/<board>` 는 세그먼트를 고른다.
 struct RankingsTab: View {
     let store: RankingsStore
@@ -16,14 +17,12 @@ struct RankingsTab: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        // 〔새 디자인 3단계 · SCREENS §4 · C11 길 (가)〕 탭 머리 '순위'(막대 숨김) · 아래 한 줄 판 기간.
+                        // 〔새 디자인 3단계 · SCREENS §4 · C11 길 (가)〕 탭 머리 '순위'(막대 숨김).
                         // 〔B11d〕 그룹 문이 열렸으면 머리 오른쪽 한 줄 '전체 ▾'(예전 칩 줄을 접었다).
                         ScreenHeader(AingTab.rankings.title) {
                             if let groups { GroupRankingScopeMenu(groups: groups) }
                         }
                         .padding(.horizontal, -MobileTheme.sideMargin)
-                        // 〔R03〕 근무 · AI 토큰 판은 이 줄이 없다(기간은 판 위 기간 줄이 말한다).
-                        if let subtitle = store.boardSubtitle { RankingsBoardSubtitle(text: subtitle) }
                         boardPicker(groupMode: groups != nil)
                             .padding(.top, 14)
                         switch store.board {
@@ -103,22 +102,6 @@ struct RankingsTab: View {
     }
 }
 
-// MARK: - 제목 부제
-
-/// 탭 머리 바로 아래 한 줄(판의 기간) — 메시지 탭 부제와 같은 꼴(`type13` `label2` · x = 20). 스크롤하면 머리와 함께 올라간다.
-private struct RankingsBoardSubtitle: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(MobileTheme.type13)
-            .foregroundStyle(MobileTheme.label2)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// 데모 스크린샷 전용(DEBUG): `-AingCheckDemoRankingsScroll bottom` 이면 판 맨 아래(상품 안내)까지 내린다. Release 에서는 아무것도 안 한다.
 @MainActor
 enum RankingsDemoHooks {
@@ -184,17 +167,6 @@ struct RankingsPeriodLine<Trailing: View>: View {
             .foregroundStyle(MobileTheme.label2)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// 판 머리(시안 `.b-sh`): 제목 19 bold + 오른쪽 부속(보조 글자 · 게임 메뉴 알약 · 달 넘기기). 위 18 · 아래 8 · 좌우 20.
-/// 공용 `SectionHeaderBar`(통합 때 승격 — 위 여백만 순위 판 값 18)의 얇은 겉면.
-struct RankingsSectionHeader<Trailing: View>: View {
-    let title: String
-    @ViewBuilder let trailing: Trailing
-
-    var body: some View {
-        SectionHeaderBar(title, topPadding: 18) { trailing }
     }
 }
 

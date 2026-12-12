@@ -419,10 +419,10 @@ struct RankingsTokenRow: View {
 
 // MARK: - 미니게임 (시안 B 06)
 
-/// 미니게임: 머리 = 판 제목 + 게임 메뉴 알약(세그먼트 두 줄을 한 줄로) · 그 아래 한 줄 [오늘 | 역대] 전환.
-/// 전환을 머리 줄에 함께 넣지 않는 이유: 제목 + 알약 둘은 좁은 폰에서 꺾인다.
+/// 미니게임(〔1.0.25 출시 전 R04 · 12-11 시안 §1-8〕): 게임 그림 칩 줄(옆으로 넘김 · 화면 끝까지) · 그 아래 작은 [오늘 | 역대] 전환.
+/// 옛 '오늘 순위' 머리 + '타이밍 바 ▾' 메뉴 알약과 머리 아래 '오늘 · 자정에 마감해요' 줄은 없앴다(안드로이드와 같은 구성).
 ///
-/// [오늘] = 어제 1등 한 줄 그룹(왕관 원 + 이름·점수 + 초록 획득 칩) · 오늘 순위 그룹(행 48) · 상품 문구(숫자마다 실제 보석) + 정족수 줄.
+/// [오늘] = 어제 1등 한 줄(얼굴 + 작은 왕관 원 · 점수 · 보라 '20 받음' 칩) · 오늘 순위 그룹(줄 56 · '968' + 작은 '점') · 상금 한 줄.
 /// [역대] = 역대 순위 그룹(같은 행 + 작은 날짜) · 규칙 + 날짜 두 줄. 어제 1등·상금·정족수는 오늘 판의 것이라 없다.
 struct RankingsMiniGameSection: View {
     let store: RankingsStore
@@ -431,11 +431,10 @@ struct RankingsMiniGameSection: View {
     var body: some View {
         let scope = store.miniGameScope
         VStack(alignment: .leading, spacing: 0) {
-            RankingsSectionHeader(title: scope.boardTitle) {
-                RankingsGameMenu(selected: store.miniGameKind) { store.select(miniGame: $0) }
-            }
+            RankingsGameChips(selected: store.miniGameKind) { store.select(miniGame: $0) }
+                .padding(.top, 14)
             GamesBoardScopePicker(selected: scope) { store.select(miniGameScope: $0) }
-                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                .padding(.top, 12)
                 .padding(.bottom, 12)
 
             switch scope {
@@ -451,7 +450,7 @@ struct RankingsMiniGameSection: View {
         let entries = store.miniGameBoard
         if let winner = store.miniGameWinner {
             RankingsChampionRow(winner: winner, kind: store.miniGameKind)
-                .padding(.bottom, 12)
+                .padding(.bottom, 10)
         }
 
         if entries.isEmpty {
@@ -527,84 +526,120 @@ struct RankingsMiniGameSection: View {
         .padding(.top, 8)
     }
 
-    /// 상품 안내. 정족수 줄은 사람 수를 알 때만(`players` nil = 모른다 — 불러오지 못한 순위를 "아무도 안 했어요"로 말하지 않는다).
+    /// 상금 한 줄(위 12). 참여 인원은 사람 수를 알 때만(`players` nil = 모른다 — 불러오지 못한 순위를 "아무도 안 했어요"로 말하지 않는다).
     private func prizeFooter(players: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            RankingsPrizeLine()
-            if let players {
-                Text(RankingsText.quorumCaption(players: players))
+        RankingsPrizeLine(players: players)
+            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+            .padding(.top, 12)
+    }
+}
+
+/// 상금 **한 줄**(〔1.0.25 출시 전 R04 · 시안 §1-8 · gen.py `prize`〕): 트로피 15 `accent` + '자정에 1·2·3등 [루비] **20·10·5** · 6명 참여'
+/// 13/500 `label2`(금액 600 `label`). 큰 글자에서 한 줄에 안 들어가면 루비 그림 없는 글로 줄바꿈한다. 보이스오버는 줄여 쓰지 않고
+/// 상금 문장 + 정족수 문장('오늘 6명 참여 · 지급 조건 충족')을 읽는다 — 화면에서 빠진 지급 조건을 귀로는 그대로 듣는다.
+struct RankingsPrizeLine: View {
+    /// 오늘 참여 인원(nil = 모른다 — 꼬리를 뺀다).
+    let players: Int?
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 5) {
+                trophy
+                Text(RankingsText.prizeShortLead)
+                RubyIcon(size: 14)
+                (Text(RankingsText.prizeAmounts).fontWeight(.semibold).foregroundStyle(MobileTheme.label)
+                    + Text(players.map { " · \(RankingsText.prizePlayers($0))" } ?? ""))
+                    .monospacedDigit()
+            }
+            .lineLimit(1)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                trophy
+                Text(RankingsText.prizeShortLine(players: players))
                     .monospacedDigit()
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .font(MobileTheme.rowSubtitle)
+        .font(MobileTheme.type13)
         .foregroundStyle(MobileTheme.label2)
-        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-        .padding(.top, 8)
-    }
-}
-
-/// "자정에 1·2·3등에게 루비 [보석]20 · [보석]10 · [보석]5" — 한 줄에 안 들어가면(큰 글자) 보석 없는 문장으로 줄바꿈.
-struct RankingsPrizeLine: View {
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                Text("자정에 1·2·3등에게 루비")
-                ForEach(Array(RankingsText.rubyPrizes.enumerated()), id: \.offset) { index, amount in
-                    if index > 0 { Text("·") }
-                    HStack(spacing: 2) {
-                        RubyIcon(size: 14)
-                        Text("\(amount)").monospacedDigit()
-                    }
-                }
-            }
-            .lineLimit(1)
-            Text(RankingsText.prizeCaption)
-                .fixedSize(horizontal: false, vertical: true)
-        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(RankingsText.prizeCaption))
+        .accessibilityLabel(Text(RankingsText.prizeSpoken(players: players)))
+    }
+
+    private var trophy: some View {
+        Image(systemName: "trophy.fill")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(MobileTheme.accent)
+            .frame(width: 15, height: 15)
+            .accessibilityHidden(true)
     }
 }
 
-/// 게임 고르기 메뉴 알약(시안 `.b-menu` — 회색 알약 30 · 누름 영역 44).
-struct RankingsGameMenu: View {
+/// 게임 고르기 = 게임 그림 칩 줄(〔1.0.25 출시 전 R04 · 시안 §1-8 · 안드로이드 `PhoneGameChips`〕): 옆으로 넘김 · 좌우 화면 끝까지(안쪽 16) ·
+/// 칩 48 알약 · 게임 그림 40 원(게임 고르기 칸 그림 `GamesHubTileArt` 한 벌) · 이름 14/500 `label2`. 고른 칩 = 테 2 `accent` +
+/// `accentTint` 바탕 + 이름 `label` 600. 옛 '타이밍 바 ▾' 메뉴 알약을 대신한다(고르기 길 `select(miniGame:)` 은 그대로).
+struct RankingsGameChips: View {
     let selected: MiniGameKind
     let select: (MiniGameKind) -> Void
 
     var body: some View {
-        Menu {
-            Picker("게임 종류", selection: Binding(get: { selected }, set: { select($0) })) {
-                ForEach(MiniGameKind.phoneCases) { kind in
-                    Text(kind.title).tag(kind)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(MiniGameKind.phoneCases) { kind in
+                        chip(kind).id(kind)
+                    }
                 }
+                .padding(.horizontal, MobileTheme.sideMargin)
             }
-        } label: {
-            HStack(spacing: 4) {
-                Text(selected.title)
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.bold))
-                    .accessibilityHidden(true)
+            // 부모의 좌우 16 을 넘어 화면 끝까지 — 줄 안쪽에 같은 16 을 둔다.
+            .padding(.horizontal, -MobileTheme.sideMargin)
+            // 딥링크로 뒤쪽 게임(언덕 · 탱크)을 열면 고른 칩이 화면 밖에 있다 — 처음 설 때만 보이게 옮긴다.
+            .onAppear {
+                if selected != MiniGameKind.phoneCases.first { proxy.scrollTo(selected, anchor: .center) }
             }
-            // 시안 `.b-sh span` 이 알약 글자에도 내려와 보조 글자색(회색 알약 + 회색 글자 — 주요 동작이 아니다).
-            .foregroundStyle(MobileTheme.label2)
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(minHeight: 30)
-            .background(Capsule().fill(MobileTheme.fill))
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-            .padding(.vertical, -7)
         }
-        .fixedSize()
-        .accessibilityLabel(Text("게임 종류"))
-        .accessibilityValue(Text(selected.title))
     }
+
+    private func chip(_ kind: MiniGameKind) -> some View {
+        let isSelected = kind == selected
+        return Button { select(kind) } label: {
+            HStack(spacing: 8) {
+                thumb(kind)
+                Text(kind.title)
+                    .scaledFont(size: 14, weight: isSelected ? .semibold : .medium, relativeTo: .subheadline)
+                    .foregroundStyle(isSelected ? MobileTheme.label : MobileTheme.label2)
+                    .lineLimit(1)
+            }
+            .padding(.leading, 4)
+            .padding(.trailing, 14)
+            .frame(minHeight: 48)
+            .background(Capsule().fill(isSelected ? MobileTheme.accentTint : MobileTheme.surface))
+            .overlay {
+                if isSelected { Capsule().strokeBorder(MobileTheme.accent, lineWidth: 2) }
+            }
+            .aingEdge(Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(kind.title))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+    }
+
+    /// 게임 그림 40 원 — 게임 고르기 칸과 같은 그림(받은 그림 → 앱 안 그림 → 바탕색). 칸 표에 없으면 바탕 원.
+    @ViewBuilder
+    private func thumb(_ kind: MiniGameKind) -> some View {
+        if let entry = GamesHubCatalog.entry(kind.rawValue) {
+            GamesHubTileArt(entry: entry, side: Self.thumb, radius: Self.thumb / 2)
+        } else {
+            Circle().fill(MobileTheme.fill).frame(width: Self.thumb, height: Self.thumb).accessibilityHidden(true)
+        }
+    }
+
+    static let thumb: CGFloat = 40
 }
 
 /// 어제 1등 한 줄 — **게임 탭과 같은 공용 부품** `ChampionRow`(통합 때 승격, 비평 4a). 순위 탭은 문구와 점수 꾸밈만 넘긴다.
+/// 〔R04 · 시안 §1-8〕 순위 탭은 얼굴 재료(`face:`)를 함께 넘겨 새 꼴(얼굴 + 작은 왕관 원 · 보라 '20 받음' 칩)로 그린다.
 struct RankingsChampionRow: View {
     let winner: MiniGameWinner
     /// 점수 단위(언덕만 "m" — `MiniGameKind.scoreText`). 그대로 두면 아잉 탱크가 '1399165점'.
@@ -616,7 +651,8 @@ struct RankingsChampionRow: View {
             name: winner.name,
             center: CenterLabel.serverValue(forDisplay: winner.center),
             score: kind.scoreText(winner.score),
-            awarded: winner.awarded ? RankingsText.rubyPrizes[0] : nil
+            awarded: winner.awarded ? RankingsText.rubyPrizes[0] : nil,
+            face: ChampionRow.Face(userID: winner.userID, url: winner.avatarURL)
         )
     }
 }
@@ -659,6 +695,7 @@ struct RankingsMiniGameRow: View {
 
     /// 점수(+ [역대] 날짜). 날짜는 점수 앞에 한 단 흐리게 — [게임] 탭 `GamesRankRow` 와 같은 자리·같은 무게다.
     /// 둘을 한 묶음으로 두면 큰 글자에서 이름 줄과 점수가 접혀도 날짜가 이름의 일부처럼 읽히지 않는다.
+    /// 〔R04 · 시안 §1-8〕 값은 '968' 17/500 + 작은 '점' 13/500 `label2`(`RankScoreValue`).
     private var score: some View {
         HStack(spacing: 6) {
             if let dateCaption {
@@ -667,10 +704,7 @@ struct RankingsMiniGameRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(kind.scoreText(entry.bestScore))
-                .font(MobileTheme.type17Num)
-                .monospacedDigit()
-                .foregroundStyle(MobileTheme.label)
+            RankScoreValue(kind.scoreText(entry.bestScore))
         }
         .fixedSize()
     }

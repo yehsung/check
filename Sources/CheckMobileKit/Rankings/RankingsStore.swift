@@ -145,9 +145,6 @@ package final class RankingsStore {
 
     package var badgeCount: Int { 0 }
 
-    /// 큰 제목 아래 한 줄(근무 · AI 토큰 판은 없다 — nil). 미니게임은 판만으로 못 정한다 — 보고 있는 표(`miniGameScope`)를 함께 본다.
-    package var boardSubtitle: String? { RankingsText.boardSubtitle(board, miniGameScope: miniGameScope) }
-
     // MARK: - 화면 사건
 
     package func tabDidAppear() {

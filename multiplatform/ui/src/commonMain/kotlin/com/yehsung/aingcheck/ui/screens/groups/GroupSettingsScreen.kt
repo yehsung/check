@@ -124,7 +124,9 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                 GroupPhotoCard(store, gate.isSuspended, store.photoButtonsEnabled(gate), onPick = { store.clearPhotoNotice(); pickPhoto() })
             }
             SectionTitle(GroupManageText.myPrefsTitle)
-            GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = { confirmingLeave = true })
+            // 〔판 14 출시 전 R24〕 폰 새 디자인: 나가기 · 해산은 맨 아래 위험 줄 둘(아래). Windows 옛 모양은 카드 밖 큰 단추 그대로.
+            val dangerRows = com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current
+            GroupMyPrefsSection(store, chatOpen = gate.chatOpen, onLeave = if (dangerRows) null else { { confirmingLeave = true } })
             if (summary.nameHidden == true) {
                 InlineNotice(GroupManageText.nameHiddenNote, NoticeKind.Info, Modifier.testTag(GroupManageTags.NAME_HIDDEN_NOTE))
             }
@@ -185,7 +187,7 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                     }
                     InsetGroup { rows.forEachIndexed { i, row -> row(i == rows.lastIndex) } }
                     InlineNotice(GroupManageText.capNote(summary.memberCount, summary.memberCap), NoticeKind.Info)
-                    if (permissions.canDisband) {
+                    if (permissions.canDisband && !dangerRows) {
                         AingButton(
                             GroupManageText.disbandAction, AingButtonKind.Danger, onClick = { confirmingDisband = true }, fillsWidth = true,
                             busy = store.isDisbanding, modifier = Modifier.testTag(GroupManageTags.DISBAND),
@@ -202,6 +204,18 @@ fun GroupSettingsScreen(store: GroupSettingsStore, actions: GroupSettingsActions
                     GroupNavRow(GroupManageText.reportGroupRow, null, GroupManageTags.ROW_REPORT, isLast = true, icon = AppIcon.Flag) {
                         store.clearNotice()
                         reporting = firstStep
+                    }
+                }
+            }
+            // 〔판 14 출시 전 R24 · SCREENS §6 '맨 아래 위험 줄 둘'〕 [그룹 나가기] · [그룹 해산](그룹장) — 빨간 글 줄(전엔 회색 큰 단추 · 꽉 찬 빨강 단추).
+            if (dangerRows) {
+                InsetGroup {
+                    GroupDangerRow(
+                        GroupManageText.leaveAction, GroupManageTags.LEAVE, isLast = !permissions.canDisband,
+                        busy = store.leaveState is com.yehsung.aingcheck.core.stores.groups.GroupLeaveState.Leaving,
+                    ) { confirmingLeave = true }
+                    if (permissions.canDisband) {
+                        GroupDangerRow(GroupManageText.disbandAction, GroupManageTags.DISBAND, isLast = true, busy = store.isDisbanding) { confirmingDisband = true }
                     }
                 }
             }

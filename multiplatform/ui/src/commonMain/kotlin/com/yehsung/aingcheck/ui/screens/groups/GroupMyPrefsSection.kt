@@ -21,11 +21,11 @@ import com.yehsung.aingcheck.ui.theme.AingDimens
 
 /**
  * 〔판 10 · WP-08〕 나에게만 적용(그룹마다 내 설정): 이 그룹에 내 근무 보이기(+'근태 관리용이 아니에요') · 이 그룹 알림 끄기 · 대화방 알림 끄기
- * ([chatOpen] — features.team_chat 일 때만) · [그룹 나가기]. 스위치는 **낙관 반영** — 실패하면 스토어가 되돌리고 한 줄을 세운다.
+ * ([chatOpen] — features.team_chat 일 때만) · [그룹 나가기]([onLeave] 가 있을 때 — 폰 새 디자인은 화면 맨 아래 위험 줄). 스위치는 **낙관 반영** — 실패하면 스토어가 되돌리고 한 줄을 세운다.
  * 운영자 관리 그룹(소마)도 이 칸은 그대로 쓴다.
  */
 @Composable
-fun GroupMyPrefsSection(store: GroupSettingsStore, chatOpen: Boolean, onLeave: () -> Unit, modifier: Modifier = Modifier) {
+fun GroupMyPrefsSection(store: GroupSettingsStore, chatOpen: Boolean, onLeave: (() -> Unit)?, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().testTag(GroupManageTags.MY_PREFS), verticalArrangement = Arrangement.spacedBy(AingDimens.rowSpacing)) {
         InsetGroup {
             GroupToggleRow(
@@ -46,10 +46,13 @@ fun GroupMyPrefsSection(store: GroupSettingsStore, chatOpen: Boolean, onLeave: (
             }
         }
         store.prefsNotice?.let { InlineNotice(it, NoticeKind.Error) }
-        AingButton(
-            GroupManageText.leaveAction, AingButtonKind.Gray, onClick = onLeave, fillsWidth = true, icon = AppIcon.Logout,
-            busy = store.leaveState is com.yehsung.aingcheck.core.stores.groups.GroupLeaveState.Leaving,
-            modifier = Modifier.testTag(GroupManageTags.LEAVE),
-        )
+        // 〔판 14 출시 전 R24〕 [onLeave] 가 null 이면 [그룹 나가기]는 화면 맨 아래 위험 줄(GroupDangerRow)이 든다.
+        if (onLeave != null) {
+            AingButton(
+                GroupManageText.leaveAction, AingButtonKind.Gray, onClick = onLeave, fillsWidth = true, icon = AppIcon.Logout,
+                busy = store.leaveState is com.yehsung.aingcheck.core.stores.groups.GroupLeaveState.Leaving,
+                modifier = Modifier.testTag(GroupManageTags.LEAVE),
+            )
+        }
     }
 }

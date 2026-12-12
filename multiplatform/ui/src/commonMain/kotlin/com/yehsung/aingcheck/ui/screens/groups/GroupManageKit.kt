@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -232,6 +233,21 @@ fun GroupNavRow(title: String, detail: String?, tag: String, isLast: Boolean = f
             }
         }
         AingIcon(AppIcon.ChevronRight, contentDescription = null, size = 16.dp, tint = colors.label3)
+    }
+}
+
+/**
+ * 〔판 14 출시 전 R24 · SCREENS §6 그룹 설정 '맨 아래 위험 줄 둘(나가기 · 해산 = danger 글 type16 500 가운데)'〕 위험 줄 — 누르면 확인 시트(흐름 그대로).
+ * [busy] 면 글 앞에 도는 원 · 못 누름(글은 그대로 남아 화면 읽기가 읽는다).
+ */
+@Composable
+fun GroupDangerRow(title: String, tag: String, isLast: Boolean, busy: Boolean = false, onClick: () -> Unit) {
+    val colors = AingTheme.colors
+    GroupRow(Modifier.testTag(tag), divider = if (isLast) RowDivider.None else RowDivider.Card, onClick = if (busy) null else onClick) {
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+            if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(16.dp), color = colors.danger, strokeWidth = 2.dp)
+            Text(title, style = com.yehsung.aingcheck.ui.theme.AingType.type16, color = colors.danger, maxLines = 1)
+        }
     }
 }
 

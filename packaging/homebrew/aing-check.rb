@@ -8,8 +8,8 @@ cask "aing-check" do
 
   url "https://github.com/__GH_OWNER__/check/releases/download/v#{version}/aing-check.zip"
   name "aing-check"
-  desc "Menu bar work-status and timer utility for small Mac teams"
-  homepage "https://github.com/__GH_OWNER__/check"
+  desc "Menu bar work timer with groups, chat and mini-games"
+  homepage "https://aing-check.vercel.app"
 
   depends_on macos: :sonoma
 

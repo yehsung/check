@@ -205,12 +205,12 @@ test("줄바꿈 조각: 이으면 원문 · '/' 뒤에만 기회('//' 사이 제
 const dmg = (bytes: number, mb: string) => ({ name: 'aing-check.dmg' as const, url: 'https://x/aing-check.dmg', bytes, mb });
 const zip = (bytes: number, mb: string) => ({ name: 'aing-check.zip' as const, url: 'https://x/aing-check.zip', bytes, mb });
 
-// RELEASE_FALLBACK 과 같은 값(아래 소스 대조 테스트가 같은지 본다)
+// RELEASE_FALLBACK 과 같은 값(아래 소스 대조 테스트가 같은지 본다) — v0.4.5 GitHub 릴리스 자산 크기(2026-12-12 확인)
 const FALLBACK: ReleaseInfo = {
-  version: '0.3.49',
+  version: '0.4.5',
   publishedAt: null,
-  dmg: dmg(30054068, '30.1'),
-  zip: zip(28343288, '28.3'),
+  dmg: dmg(62130406, '62.1'),
+  zip: zip(60056673, '60.1'),
   source: 'fallback',
 };
 
@@ -236,12 +236,12 @@ test('installChoice: DMG 없으면 zip 크기', () => {
   assert.equal(c.version, '0.3.40');
 });
 
-test('installChoice: 자산이 둘 다 없으면 폴백(0.3.49 · 30.1)', () => {
+test('installChoice: 자산이 둘 다 없으면 폴백(0.4.5 · 62.1)', () => {
   const r: ReleaseInfo = { version: '9.9.9', publishedAt: null, dmg: null, zip: null, source: 'github' };
   const c = installChoice(r, FALLBACK);
-  assert.equal(c.mb, '30.1');
-  assert.equal(c.version, '0.3.49');
-  assert.equal(c.ariaLabel, 'aing-check.dmg 다운로드, 30.1MB');
+  assert.equal(c.mb, '62.1');
+  assert.equal(c.version, '0.4.5');
+  assert.equal(c.ariaLabel, 'aing-check.dmg 다운로드, 62.1MB');
 });
 
 test('installChoice: mb 문자열이 이상하면 바이트에서 같은 식(소수 한 자리)으로', () => {
@@ -257,11 +257,14 @@ test('asMbFigure: 숫자.숫자 만 통과', () => {
   for (const bad of ['30', '30.', '.1', '30.1MB', '', null, undefined, '3O.1']) assert.equal(asMbFigure(bad), null);
 });
 
-test('RELEASE_FALLBACK(fixtures.ts 소스)이 0.3.49 · dmg 30.1 · zip 28.3 이고 위 FALLBACK 과 같다', () => {
+test('RELEASE_FALLBACK(fixtures.ts 소스)이 0.4.5 · dmg 62.1 · zip 60.1 이고 위 FALLBACK 과 같다', () => {
   const block = FIXTURES.slice(FIXTURES.indexOf('export const RELEASE_FALLBACK'));
-  assert.match(block, /version:\s*'0\.3\.49'/);
-  assert.match(block, /name:\s*'aing-check\.dmg',[^}]*bytes:\s*30054068,\s*mb:\s*'30\.1'/);
-  assert.match(block, /name:\s*'aing-check\.zip',[^}]*bytes:\s*28343288,\s*mb:\s*'28\.3'/);
+  assert.match(block, /version:\s*'0\.4\.5'/);
+  assert.match(block, /name:\s*'aing-check\.dmg',[^}]*bytes:\s*62130406,\s*mb:\s*'62\.1'/);
+  assert.match(block, /name:\s*'aing-check\.zip',[^}]*bytes:\s*60056673,\s*mb:\s*'60\.1'/);
+  // 크기 문자열 = 바이트의 10진 MB 한 자리(formatMB 와 같은 식) — 손으로 적은 두 값이 서로 어긋나지 않게
+  assert.equal((62130406 / 1e6).toFixed(1), '62.1');
+  assert.equal((60056673 / 1e6).toFixed(1), '60.1');
 });
 
 test('v2 문장(지금, 메뉴바에. · 세 걸음 · 메뉴바 점 안내) 0', () => {

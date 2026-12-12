@@ -36,7 +36,7 @@ function code(path: string): string {
 const FORBIDDEN = [
   "오픈소스", "판돈", "베팅", "내기", "걸고", "체험", "눌러 보세요", "Learn more", "더보기", "Mac 링크 보내기",
   "작은 팀", "작은 Mac", "AI 토큰 리밋", "서울", "부산", "소마", "마에스트로", "울찌", "열품타",
-  "확인 메일", "이메일 인증", "일곱", "별점", "격자", "센터",
+  "확인 메일", "이메일 인증", "일곱", "별점", "격자", "센터", "팀", "PC",
 ];
 
 test("FAQ 5문항이 §8 의 1–5번과 글자까지 같다(순서 포함)", () => {
@@ -49,20 +49,26 @@ test("FAQ 5문항이 §8 의 1–5번과 글자까지 같다(순서 포함)", ()
   });
 });
 
-test("2번 답 맨 끝 = 안드로이드 Play 스토어 한 문장(§12.8 · ANDROID_COPY.line — 카드 한 줄과 같다) — 앞 문장은 그대로 · JSON-LD 도 따라간다", () => {
+test("2번 답 = 세 기기 OS(맥·아이폰·안드로이드 최소 OS) · 휴대폰에서도 근무 시작·종료 · 두 스토어 짝 · 맨 끝 = 안드로이드 Play 스토어 한 문장(§12.8 · ANDROID_COPY.line — 카드 한 줄과 같다) · JSON-LD 도 따라간다", () => {
   const a = FAQ_ITEMS[1].a;
   assert.equal(FAQ_ITEMS[1].q, "어떤 기기와 OS에서 쓸 수 있나요?");
   assert.equal(ANDROID_COPY.line, "안드로이드 앱은 Play 스토어에서 받을 수 있어요.");
   assert.ok(a.endsWith(` ${ANDROID_COPY.line}`), "맨 끝에 공백 하나 + 문장");
   assert.equal(
     a,
-    "macOS 14 이상 맥이면 Apple Silicon·Intel 모두 돼요. 아이폰은 iOS 18 이상이에요. 근무 시작·종료는 맥에서 하고, 아이폰에선 현황·메시지·할 일·게임을 써요. 안드로이드 앱은 Play 스토어에서 받을 수 있어요.",
+    "macOS 14 이상 맥이면 Apple Silicon·Intel 모두 돼요. 아이폰은 iOS 18 이상, 안드로이드는 8.0 이상이에요. 맥과 휴대폰 앱에서 근무를 시작·종료할 수 있고, 휴대폰에선 그룹 현황·메시지·할 일·게임도 이용해요. 아이폰 앱은 App Store에서 받을 수 있어요. 안드로이드 앱은 Play 스토어에서 받을 수 있어요.",
   );
   assert.equal(a.split(ANDROID_COPY.line).length, 2, "한 번만");
-  // 내린 베타 안내가 어느 문항에도 남지 않는다 · 다른 문항에는 안드로이드 문장이 없다 · 최소 OS 버전을 지어내지 않는다
+  // 내린 베타 안내가 어느 문항에도 남지 않는다 · 다른 문항에는 안드로이드 문장이 없다 · 최소 OS 는 출시판 값만(지어낸 숫자 0)
   FAQ_ITEMS.forEach((it) => assert.ok(!/베타|테스터|구글 그룹/.test(it.a), it.q));
   FAQ_ITEMS.forEach((it, i) => i !== 1 && assert.ok(!it.a.includes("안드로이드"), `${i + 1}번`));
-  assert.ok(!/안드로이드 ?\d|Android ?\d/.test(a), "안드로이드 버전 숫자 0");
+  // 안드로이드 최소 OS = 출시 AAB(판 13) minSdk 26 = 8.0 — 그 숫자 하나만 · 아이폰 iOS 18 과 같은 문장에 짝으로
+  assert.ok(a.includes("아이폰은 iOS 18 이상, 안드로이드는 8.0 이상이에요."), "아이폰·안드로이드 최소 OS 짝");
+  assert.deepEqual([...a.matchAll(/(?:안드로이드는?|Android) ?(\d[\d.]*)/g)].map((m) => m[1]), ["8.0"], "안드로이드 버전 숫자는 8.0 하나");
+  // 근무 시작·종료는 폰에서도 된다(아이폰 1.0.7 · 안드로이드 판 13) — '맥에서 하고' 같은 옛 말 0 · 스토어는 두 기기 짝
+  assert.ok(a.includes("맥과 휴대폰 앱에서 근무를 시작·종료할 수 있고"));
+  assert.ok(!a.includes("맥에서 하고"));
+  assert.ok(a.includes("아이폰 앱은 App Store에서 받을 수 있어요."), "App Store 짝 — 안드로이드 문장과 같은 끝맺음");
   assert.equal(faqJsonLd().mainEntity[1].acceptedAnswer.text, a);
 });
 
@@ -98,6 +104,12 @@ test("jsonLdHtml 은 '</script>' 를 깨뜨리지 못하게 한다", () => {
   const html = jsonLdHtml({ x: "</script><b>" });
   assert.ok(!html.includes("</script>"));
   assert.deepEqual(JSON.parse(html), { x: "</script><b>" });
+});
+
+test("3번 답: 그룹 만들기는 구글·애플로 가입한 계정만(이메일 계정은 못 만든다 — 조건을 붙인다)", () => {
+  assert.equal(FAQ_ITEMS[2].q, "그룹에는 어떻게 들어가나요?");
+  assert.ok(FAQ_ITEMS[2].a.includes("구글·애플로 가입했다면 직접 그룹을 만들 수도 있어요."));
+  assert.ok(!/(?:있고|있어요)[,.]? 직접 그룹을 만들/.test(FAQ_ITEMS[2].a), "조건 없는 '직접 만들 수 있어요' 0");
 });
 
 test("FAQ 문장에 금지어 0 · 맥 동작은 '클릭'(누르다 0)", () => {

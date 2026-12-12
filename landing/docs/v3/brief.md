@@ -158,16 +158,16 @@ H3 26–30px · 본문 17–18px/1.6(ink-2) · 작은 글 14px. 숫자(타이머
 - 캡처·임시 파일은 저장소 밖 자기 전용 스크래치에. 끝나면 자기가 띄운 브라우저/프로세스만 정리(Cursor·Playwright MCP 프로세스는 남의 것 — 손대지 말 것).
 - 서브에이전트·스킬 호출 금지.
 
-## 8. 문구 정본 (2026-10-22 개정 — Gemini 4 Argon(안티그래비티 CLI) 두 차례 다듬기 + 사실 교정)
+## 8. 문구 정본 (2026-10-22 개정 — Gemini 4 Argon(안티그래비티 CLI) 두 차례 다듬기 + 사실 교정 · 2026-12-12 갱신 — 맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13 기준, Gemini 4 Neon 한 번 다듬기 + 사실 교정)
 사용자 피드백: "'메뉴바에 아잉 하나 두세요.' 등등 이런 멘트들 너무 부자연스러워. 제미나이로 다듬어봐." → 아래가 그 결과다.
-**글자 그대로 쓴다**(따옴표 '1' 포함). 맥 동작은 '누르다'가 아니라 **'클릭'**으로 쓴다. **'작은 팀'·'작은 Mac 팀' 표현은 어디에도 쓰지 않는다**(메타·푸터·alt 포함, 사용자 지시 2026-10-22). 근무 기록 칸은 '격자'가 아니라 **'잔디'**라고 쓴다(사용자 지시). 1:1 대결 게임은 오목·체스·테트리스 셋(CHANGELOG 0.3.27·0.3.43·0.3.60 — content-brief §5.7 은 테트리스 대결 이전이라 낡음). 사실을 더하지 않는다. 쉼표로 억지로 끊는 제목 패턴("~은, / ~에서.") 금지.
+**글자 그대로 쓴다**(따옴표 '1' 포함). 맥 동작은 '누르다'가 아니라 **'클릭'**으로 쓴다. **'작은 팀'·'작은 Mac 팀' 표현은 어디에도 쓰지 않는다**(메타·푸터·alt 포함, 사용자 지시 2026-10-22). 근무 기록 칸은 '격자'가 아니라 **'잔디'**라고 쓴다(사용자 지시). 게임은 세 기기(맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13)가 같다: 혼자 하는 미니게임 넷(타이밍 바·플래피 아잉·테트리스·길건너 아잉이) · 1:1 대결 여섯(오목·체스·테트리스·아잉 뒤집기·1:1 길건너·1:1 알까기) · 여럿이 하는 게임 둘(아잉 큐브·아잉 마작). 숨긴 게임(아잉 윷놀이·아잉 줄다리기)과 아직 안 나온 게임은 쓰지 않는다(2026-12-12). 근무 시작·종료는 맥은 물론 아이폰·안드로이드 앱에서도 된다. 아이폰·안드로이드는 늘 짝으로(같은 자리·같은 모양) 쓴다. 사실을 더하지 않는다. 쉼표로 억지로 끊는 제목 패턴("~은, / ~에서.") 금지.
 "AI 토큰 리밋"이라는 말은 쓰지 않는다(리밋 = 5시간·주간 사용률, 토큰 = 이번 달 사용량 순위 — 다른 기능). 집계 도구는 Claude Code·Codex·Gemini 셋을 쓴다(앱 UI 표기는 '안티그래비티' — Gemini 계열, CHANGELOG "안티그래비티 토큰 사용량도 집계해요" · AILimits.swift. 사용자 지시로 랜딩은 Gemini).
-쓰지 말 것: 판돈·베팅·내기 표현, 제공자 로고, 앱에 없는 상태(폰에서 근무 시작, 폰 체스, 가짜 시스템 알림·가짜 데스크톱 아이콘), 통계 주장.
+쓰지 말 것: 판돈·베팅·내기 표현(대결에 루비를 엮지 않는다 — 대결은 '겨룬다'로만), 제공자 로고, 앱에 없는 상태(가짜 시스템 알림·가짜 데스크톱 아이콘), 숨긴 게임·아직 안 나온 판의 기능, '팀' 낱말(말은 '그룹')·'PC' 낱말, 통계 주장.
 제목이 길어졌다(줄당 최대 12자 안팎) → 두 줄을 지키도록 크기를 맞춘다: 히어로 H1 clamp(40px, 4.4vw, 64px), 기능 제목 clamp(28px, 2.6vw, 40px), 설치·아웃트로 H2 clamp(32px, 3.6vw, 52px). 한 줄이 넘치면 글자를 줄이지 말고 크기를 줄인다.
 
 메타(2026-10-30 개정 — §10 SEO. 정본 상수는 lib/seo.ts)
 - title: `아잉체크(aing-check): Mac 메뉴바 근무 타이머`
-- description: `아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.`
+- description: `아잉체크는 클릭 한 번으로 켜는 맥 메뉴바 무료 근무 타이머예요. 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 봐요. 아이폰·안드로이드 앱도 있어요.`
 
 내비(유리 메뉴바): `아잉체크` · `기능` · `설치` · `자주 묻는 질문` · 버튼 `다운로드` · 상태 항목 `03:45`
 
@@ -184,11 +184,11 @@ H3 26–30px · 본문 17–18px/1.6(ink-2) · 작은 글 14px. 숫자(타이머
 |---|---|---|---|
 | f-timer | 타이머 | `한 번 클릭으로 시작하고` / `다시 클릭으로 마무리해요` | `메뉴바에 오늘 일한 시간이 숫자로 찍히고, 지금 근무 중인 그룹 사람들도 함께 보여요.` |
 | f-tokens | AI 사용량 | `AI 리밋과 토큰 순위를` / `메뉴바에서 바로 봐요` | `Claude Code·Codex·Gemini의 5시간·주간 리밋이 몇 % 찼는지 보고, 이번 달 토큰 사용량 순위도 확인해요.` |
-| f-message | 메시지 | `그룹 사람에게 할 말이 있을 땐` / `메뉴바에서 바로 보내요` | `메뉴바는 물론 아이폰에서도 1:1 메시지를 전하고, 상대가 읽으면 옆의 '1'이 사라져요.` |
+| f-message | 메시지 | `그룹 사람에게 할 말이 있을 땐` / `메뉴바에서 바로 보내요` | `맥 메뉴바는 물론 아이폰·안드로이드에서도 1:1 메시지를 주고받고, 상대가 읽으면 보낸 말 옆 '1'이 사라져요.` |
 | f-rhythm | 기록 | `일한 시간과 AI 사용량이` / `12주 치 잔디로 쌓여요` | `지난주 어느 요일 몇 시에 일했는지도 잔디로 한눈에 보여요.` |
-| f-games | 게임 | `머리 식히고 싶을 땐` / `미니게임 한 판 해요` | `타이밍 바·플래피 아잉으로 오늘 순위를 겨루고, 오목·체스·테트리스는 1:1 대결도 할 수 있어요.` |
-| f-iphone | 아이폰 | `근무는 맥에서 켜고` / `확인은 아이폰에서 해요` | `그룹 현황·메시지·할 일·게임은 물론 AI 리밋이 몇 % 찼는지도 앱과 홈 화면 위젯에서 봐요.` |
-(장면 키커·눈썹 라벨은 없다 — 세그먼트 칸 이름이 그 역할. 섹션 머리 제목도 따로 두지 않는다.)
+| f-games | 게임 | `머리 식히고 싶을 땐` / `미니게임 한 판 해요` | `타이밍 바·플래피 아잉 등 미니게임 넷으로 순위를 겨루고, 오목·체스·테트리스 같은 1:1 대결도 즐겨요.` |
+| f-iphone | 휴대폰 | `아이폰·안드로이드에서도` / `근무를 시작하고 확인해요` | `그룹 현황·메시지·할 일·게임부터 맥에서 쓰는 AI 리밋이 몇 % 찼는지까지 앱과 홈 화면 위젯에서 봐요.` |
+(장면 키커·눈썹 라벨은 없다 — 세그먼트 칸 이름이 그 역할. 섹션 머리 제목도 따로 두지 않는다. f-iphone 은 2026-12-12 부터 '휴대폰' 칸 — 아이폰·안드로이드 짝, id 는 링크 때문에 그대로. 휴대폰 장면 문장의 AI 리밋은 맥 앱이 읽어 올린 값이라 '맥에서 쓰는'을 붙인다. 위젯에는 근무 시작·종료가 없으니 '근무 시작'과 '위젯'을 한 술어로 묶지 않는다. 장면 문장은 그 장면 그림에 보이는 것만 말한다 — 2026-12-12 마무리에서 f-message 는 그림(맥·아이폰 1:1)에 맞춰 1:1 만, f-games 는 그림(미니게임 창·오목·체스·테트리스 판)에 없는 아잉 큐브·아잉 마작과 '여섯'을 뺐다. 그룹 대화방·여럿이 하는 게임을 다시 말하려면 그 그림을 먼저 장면에 넣는다.)
 
 설치(#install)
 - H2: `복잡한 과정 없이` / `명령어 한 줄로 설치해요`
@@ -203,8 +203,8 @@ H3 26–30px · 본문 17–18px/1.6(ink-2) · 작은 글 14px. 숫자(타이머
 
 자주 묻는 질문(#faq) — H2 `자주 묻는 질문`
 1. `정말 무료로 쓸 수 있나요?` — `네, 무료예요. 앱 안의 루비는 일하거나 게임하면서 모으는 재화라 돈으로 사거나 바꿀 수 없어요.`
-2. `어떤 기기와 OS에서 쓸 수 있나요?` — `macOS 14 이상 맥이면 Apple Silicon·Intel 모두 돼요. 아이폰은 iOS 18 이상이에요. 근무 시작·종료는 맥에서 하고, 아이폰에선 현황·메시지·할 일·게임을 써요. 안드로이드 앱은 Play 스토어에서 받을 수 있어요.`
-3. `그룹에는 어떻게 들어가나요?` — `그룹 사람에게 초대 링크나 코드를 받아 앱에서 넣으면 돼요. 공개 그룹은 앱에서 찾아 들어갈 수도 있어요. 그룹이 없어도 혼자 쓸 수 있고, 직접 그룹을 만들 수도 있어요.`
+2. `어떤 기기와 OS에서 쓸 수 있나요?` — `macOS 14 이상 맥이면 Apple Silicon·Intel 모두 돼요. 아이폰은 iOS 18 이상, 안드로이드는 8.0 이상이에요. 맥과 휴대폰 앱에서 근무를 시작·종료할 수 있고, 휴대폰에선 그룹 현황·메시지·할 일·게임도 이용해요. 아이폰 앱은 App Store에서 받을 수 있어요. 안드로이드 앱은 Play 스토어에서 받을 수 있어요.`
+3. `그룹에는 어떻게 들어가나요?` — `그룹 사람에게 초대 링크나 코드를 받아 앱에서 넣으면 돼요. 공개 그룹은 앱에서 찾아 들어갈 수도 있어요. 그룹이 없어도 혼자 쓸 수 있고, 구글·애플로 가입했다면 직접 그룹을 만들 수도 있어요.`
 4. `화면이나 키 입력도 기록하나요?` — `아니요. 스크린샷·키 입력·마우스 움직임·앱 사용 기록을 모으지 않고, 화면 기록·손쉬운 사용 권한도 요청하지 않아요. 근무 중에만 마지막 입력(키·클릭·스크롤) 시각 하나만 보내요.`
 5. `내가 일한 시간은 누가 볼 수 있나요?` — `근무 기록은 같은 그룹 사람에게만 보이고, 그룹마다 내 근무 보이기를 끌 수 있어요. 그룹 밖 사람에게는 별명과 캐릭터만 보이고, 전체 순위에는 내가 켰을 때만 들어가요.`
 
@@ -213,7 +213,7 @@ H3 26–30px · 본문 17–18px/1.6(ink-2) · 작은 글 14px. 숫자(타이머
 - 한 줄: `구글·애플 계정으로 바로 가입해 혼자서도 쓰고, 받은 초대 링크나 코드를 넣으면 그룹과 함께 써요.`
 - 버튼: `Mac용 다운로드` · brew 알약(복사) · App Store 배지
 
-푸터: `아잉체크(aing-check)는 Mac 메뉴바 근무 타이머예요.` + 기존 링크 그대로.
+푸터: `아잉체크(aing-check)는 Mac 메뉴바 근무 타이머예요. 아이폰·안드로이드 앱도 함께 쓸 수 있어요.` + 기존 링크 그대로.
 OG 이미지(app/opengraph-image.png)와 alt(app/opengraph-image.alt.txt)는 새 히어로로 다시 찍고 다시 쓴다(지금 것은 v2 돔 그림).
 
 문구를 바꾸면 그 문구를 글자째 고정한 단위 테스트(faq.test · outro.test · install-copy.test · 히어로 copy 테스트 등)를 §8 기준으로 함께 고친다.
@@ -276,8 +276,8 @@ OG 이미지(app/opengraph-image.png)와 alt(app/opengraph-image.alt.txt)는 새
 
 ### 10.1 문구(글자 그대로)
 - title · og:title · twitter:title: `아잉체크(aing-check): Mac 메뉴바 근무 타이머`
-- description · og/twitter description: `아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.`
-- llms.txt 요약(`> ` 줄): `아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 같은 그룹 사람이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.`
+- description · og/twitter description: `아잉체크는 클릭 한 번으로 켜는 맥 메뉴바 무료 근무 타이머예요. 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 봐요. 아이폰·안드로이드 앱도 있어요.`
+- llms.txt 요약(`> ` 줄): `아잉체크는 맥 메뉴바에서 쓰는 무료 근무 타이머로, 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 함께 봐요. 아이폰·안드로이드 앱도 있어요.`
 - applicationName `아잉체크`. /licenses · /delete-account 는 자기 제목을 그대로 쓴다.
 
 ### 10.2 원칙
@@ -287,15 +287,16 @@ OG 이미지(app/opengraph-image.png)와 alt(app/opengraph-image.alt.txt)는 새
 
 ### 10.3 첫 페이지 JSON-LD(@graph 하나 — FAQPage 는 FAQ 절이 따로 그대로)
 - WebSite `#website`: name `아잉체크` · alternateName `aing-check`(푸터 `아잉체크(aing-check)`) · inLanguage ko-KR.
-- Organization `#organization`: logo `/assets/brand/icon-256.webp`(256×256) · sameAs GitHub 저장소 · App Store(둘 다 화면 링크).
+- Organization `#organization`: logo `/assets/brand/icon-256.webp`(256×256) · sameAs GitHub 저장소 · App Store · Play 스토어(셋 다 화면 링크 — Play 는 2026-12-12 더함).
 - SoftwareApplication `#mac-app`: operatingSystem `macOS 14 이상` · BusinessApplication · 무료(Offer 0 KRW) · softwareVersion·fileSize = 설치 카드 값(installChoice) — **GitHub 에서 받았을 때만**(release.source `github`. 폴백 상수면 뺀다 — 낡은 버전을 ISR 이 1시간 굳히지 않게) · downloadUrl = GitHub 최신 DMG · featureList = 기능 제목 6개 · image = OG 그림 · screenshot = 첫 화면 근무 중 팝오버 그림(화면의 `<img src>` 그대로).
 - MobileApplication `#ios-app`: operatingSystem `iOS 18 이상` · 무료 · installUrl/downloadUrl = App Store.
+- MobileApplication `#android-app`(2026-12-12 — 아이폰과 짝, 같은 키): operatingSystem `Android 8.0 이상`(설치 절 안드로이드 카드 메타) · 무료 · installUrl/downloadUrl = Play 스토어(`LINKS.androidStore`).
 
 ### 10.4 robots · sitemap · llms.txt · IndexNow · 검증 코드
 - robots 메타: googlebot `max-image-preview:large, max-snippet:-1, max-video-preview:-1` 만. index·follow 는 기본값이라 적지 않는다(루트 레이아웃 메타가 404 에도 붙어 Next 의 `noindex` 옆에 `index, follow` 가 찍혔다 — 2026-10-30 검증 지적).
 - robots.txt: 그룹마다 `Disallow: /api/` 한 줄(DMG 302 · JSON — 긁을 내용 없음), `Allow` 줄은 쓰지 않는다(막지 않은 곳은 원래 허용 — Next 가 Allow 를 먼저 찍어 첫 줄 우선 파서가 /api/ 까지 허용하던 것을 없앴다). `*` 와 Yeti · Bingbot · Googlebot · GPTBot · OAI-SearchBot · ChatGPT-User · ClaudeBot · Claude-SearchBot · Claude-User · PerplexityBot · Perplexity-User · Google-Extended · Applebot-Extended 를 이름으로 적어 같은 규칙으로 정책을 분명히 한다.
-- sitemap.xml: `/` · `/licenses` · `/delete-account`(url = canonical). lastmod 은 정직하게 — 첫 페이지 2026-10-30 과 최신 릴리스 날 중 늦은 날, licenses 2026-10-12(git log), delete-account 2026-10-28. 1시간 ISR.
-- `/llms.txt`(llmstxt.org 꼴): `# 아잉체크 (aing-check)` · `> 요약` · 제목 없는 본문(폰 히어로 메타 한 줄 · **설치** · **기능** 6 · **자주 묻는 질문** 5 — 굵은 이름표는 내비 이름) · `## 링크`(파일 목록 8개, 절대 주소)뿐. 버전·크기·릴리스 날은 GitHub 에서 받았을 때만. 화면에 없는 문장·이름표는 쓰지 않는다('이 문서에 대해' 절 · '핵심 정보' · '최신 Mac 버전' · '홈' 은 검증 지적으로 뺐다). 1시간 ISR(text/plain; charset=utf-8).
+- sitemap.xml: `/` · `/licenses` · `/delete-account`(url = canonical). lastmod 은 정직하게 — 첫 페이지 2026-12-12(글 갱신)와 최신 릴리스 날 중 늦은 날, licenses 2026-10-12(git log), delete-account 2026-12-12(글 갱신). 1시간 ISR.
+- `/llms.txt`(llmstxt.org 꼴): `# 아잉체크 (aing-check)` · `> 요약` · 제목 없는 본문(기기 중립 메타 한 줄 `무료 · macOS 14 이상 · iOS 18 이상 · Android 8.0 이상` — 화면 메타 줄의 항목만 이음 · **설치** · **기능** 6 · **자주 묻는 질문** 5 — 굵은 이름표는 내비 이름) · `## 링크`(파일 목록 8개, 절대 주소)뿐. 버전·크기·릴리스 날은 GitHub 에서 받았을 때만. 화면에 없는 문장·이름표는 쓰지 않는다('이 문서에 대해' 절 · '핵심 정보' · '최신 Mac 버전' · '홈' 은 검증 지적으로 뺐다). 1시간 ISR(text/plain; charset=utf-8).
 - IndexNow: 키 파일 `public/<INDEXNOW_KEY>.txt`. `npm run indexnow` 는 배포 뒤 사람이 돌린다(빌드에 안 건다) — 라이브 sitemap 을 api.indexnow.org · searchadvisor.naver.com 에 보낸다. `--dry-run` 은 보낼 JSON 만.
 - 검색 콘솔 소유 확인: Vercel 환경 변수 `GOOGLE_SITE_VERIFICATION` · `NAVER_SITE_VERIFICATION` · `BING_SITE_VERIFICATION`(Production) → 다시 배포. 비어 있으면 메타를 내지 않는다. 값은 메타 태그 content 값(태그째·따옴표째 붙여도 꺼낸다 — DNS TXT 값은 다른 값이라 안 된다).
 - 실서버 스모크: `npm run seo:smoke -- --base <주소>` — title·description·LD 둘·소유 확인 메타·404 robots·robots.txt·sitemap·llms.txt 머리·키 파일을 실제 응답으로 잰다(빌드에 안 건다).
@@ -421,18 +422,18 @@ check 개발 확인: 판 8(1.0.0) 11-20 밤 대한민국 100% 공개 · 스토�
 - **기기마다 자기 스토어**(대표 결재 #d_88MQEAwesX78 답 "기기마다 자기 스토어", 11-21): 첫 안(#d_fx9aD79zVLJB)은 안드로이드 폰 첫 화면에 보라 [Play 스토어에서 받기] 버튼을 넣었는데,
   대표 메모 "안드로이드 노출할거먄 ios도 해야되고 아니라면 둘다 안해야지" — 아이폰은 같은 자리에 이미 App Store 배지가 있다는 걸 캡처로 보여 주고 다시 물었다.
   그래서 안드로이드는 **아이폰과 같은 자리 · 같은 모양**이다: App Store 배지 자리에 Google Play 공식 배지, 메뉴바 'App Store' 자리에 'Play 스토어'.
-- 정본 `ANDROID_COPY`(data/install-copy.ts): 카드 제목 `안드로이드` · 한 줄 `안드로이드 앱은 Play 스토어에서 받을 수 있어요.`(= FAQ 2번 답 맨 끝 = llms.txt 안드로이드 줄 끝) ·
-  배지 alt `Google Play에서 다운로드`(배지 글자 그대로) · 메뉴바 `Play 스토어` · 선택 창 `휴대폰 앱` · 칩 `아이폰` · 칩 `안드로이드` · 폰 히어로 메타(안드로이드 기기) `무료 · 안드로이드 · macOS 14 이상`.
-  안드로이드 최소 OS 버전은 적지 않는다(§12.4 그대로 — 모르는 숫자를 짓지 않는다).
+- 정본 `ANDROID_COPY`(data/install-copy.ts): 카드 제목 `안드로이드` · 한 줄 `안드로이드 앱은 Play 스토어에서 받을 수 있어요.`(= FAQ 2번 답 맨 끝) · 카드 메타 `Android 8.0 이상 · 무료`(= llms.txt 안드로이드 줄 끝) ·
+  배지 alt `Google Play에서 다운로드`(배지 글자 그대로) · 메뉴바 `Play 스토어` · 선택 창 `휴대폰 앱` · 칩 `아이폰` · 칩 `안드로이드` · 폰 히어로 메타(안드로이드 기기) `무료 · Android 8.0 이상 · macOS 14 이상`.
+  최소 OS(2026-12-12): 출시 AAB(판 13) minSdk 26 = Android 8.0 으로 확인했다 → 아이폰과 같은 자리·같은 꼴로 적는다(카드 메타 = 아이폰 카드 `iOS 18 이상 · 무료` 의 짝, 히어로 폰 메타 = `무료 · iOS 18 이상 · macOS 14 이상` 의 짝). 그 밖의 숫자는 짓지 않는다.
 - 링크는 모두 `LINKS.androidStore`(`https://play.google.com/store/apps/details?id=com.yehsung.aingcheck` — 지역 코드 없음) 새 탭(`target="_blank" rel="noopener noreferrer"`).
 - Google Play 배지: `public/assets/brand/googleplay-badge-ko.png`(play.google.com 배지 생성기의 ko_badge_web_generic.png 646×250 에서 위아래 투명 여백 29px 씩만 잘라 646×192 — 그림은 그대로) ·
   `components/ui/PlayStoreBadge.tsx`(AppStoreBadge 와 같은 꼴: 높이 48 · 사방 여백 높이/4 를 `<a>` padding 으로 · lazy). 배지 높이 48 에서 폭 161.5(App Store 155.6).
   - 히어로 · 아웃트로 폰 벌(안드로이드 기기 — 폰과 태블릿, 아이패드가 폰 벌을 쓰는 것과 같은 규칙): App Store 배지 자리에 Google Play 배지(`hero-phone-play` · `outro-phone-play`) + 옆 `Mac용 다운로드`(→ 설치 절). 넓은 벌(Mac 다운로드 + brew)은 안드로이드 기기에서 숨는다(iOS 와 같다).
   - 컴퓨터 아웃트로 줄(≥768 · iOS·안드로이드 아님): Mac용 다운로드 · brew · **App Store 배지 + Google Play 배지**(`outro-play`, 둘은 한 묶음으로 줄바꿈 — 사이 여백은 겹쳐 12). 컴퓨터 히어로는 전처럼 Mac용 다운로드 · brew 만(스토어 없음).
   - 메뉴바: 아이폰 `App Store` · 안드로이드 `Play 스토어`(`nav-android`) · 그 밖 `다운로드`.
-  - 설치 절 카드(#android): 제목 · 한 줄 · Google Play 배지(`install-play` — 아이폰 카드의 App Store 배지와 짝). ≥768 띠는 배지가 오른쪽 끝, 폰은 왼쪽. 안드로이드 기기면 맨 앞(그대로).
+  - 설치 절 카드(#android): 제목 · 한 줄 · Google Play 배지(`install-play` — 아이폰 카드의 App Store 배지와 짝) · 메타 줄(폰은 배지 아래 — 아이폰 카드와 같은 자리, ≥768 띠는 배지 왼쪽 같은 줄). ≥768 띠는 배지가 오른쪽 끝, 폰은 왼쪽. 안드로이드 기기면 맨 앞(그대로).
   - 설치 선택 창: 링크 아닌 글자 대신 칩 `안드로이드`(`chooser-android` — 열면 창을 닫고 방아쇠로, 아이폰 칩과 같다). `.ic-soon` 은 지웠다.
-- llms.txt: `- Android: [Play 스토어](LINKS.androidStore) — {한 줄}`(iPhone 줄과 같은 꼴). JSON-LD 의 안드로이드 MobileApplication 은 이번엔 넣지 않았다(문구·링크만 — 넣을지는 따로).
+- llms.txt: `- Android: [Play 스토어](LINKS.androidStore) — {카드 메타}`(iPhone 줄 `— iOS 18 이상 · 무료` 와 같은 꼴 — 2026-12-12 에 한 줄 → 메타로). JSON-LD 안드로이드 MobileApplication `#android-app` 은 2026-12-12 에 넣었다(§10.3 — 아이폰과 같은 꼴 · Organization sameAs 에 Play 주소).
 - `[ANDROID-LAUNCH]` 표식은 다 썼으니 지웠다. 내린 베타 안내(구글 그룹 · 테스터 주소 · '안드로이드 베타')는 여전히 화면 어디에도 없다(android.test · android-smoke 가 잰다).
 
 ## 13. 그룹 초대 링크 `/g/<코드>` (구조 개편 DV-14, 2026-11-25)

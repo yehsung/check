@@ -73,8 +73,9 @@ for (const raw of lds) {
   }
 }
 check(
-  "@graph = WebSite · Organization · SoftwareApplication · MobileApplication",
-  graph && graph["@graph"].map((n) => n["@type"]).join(",") === "WebSite,Organization,SoftwareApplication,MobileApplication",
+  "@graph = WebSite · Organization · SoftwareApplication · MobileApplication(아이폰) · MobileApplication(안드로이드)",
+  graph && graph["@graph"].map((n) => `${n["@type"]}${n["@id"]?.split("#")[1] ? `#${n["@id"].split("#")[1]}` : ""}`).join(",") ===
+    "WebSite#website,Organization#organization,SoftwareApplication#mac-app,MobileApplication#ios-app,MobileApplication#android-app",
 );
 check("FAQPage 질문 5", faq && Array.isArray(faq.mainEntity) && faq.mainEntity.length === 5);
 const ldText = lds.join("\n");

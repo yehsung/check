@@ -1,6 +1,6 @@
 # 아잉체크 랜딩
 
-아잉체크(aing-check) 공개 랜딩페이지. Next.js 16 App Router + TypeScript + Tailwind 4. 배포는 Vercel(루트 디렉터리 `landing/`) 예정.
+아잉체크(aing-check) 공개 랜딩페이지. Next.js 16 App Router + TypeScript + Tailwind 4. 배포는 Vercel(루트 디렉터리 `landing/`), 운영 주소 https://aing-check.vercel.app.
 
 ## 실행
 
@@ -13,15 +13,15 @@ npm run typecheck && npm run lint
 
 ## 문서(정본)
 
-- `docs/v2/SPEC.md` — 디자인·카피·토큰·에셋 목록. 카피는 이 문서가 고른 `docs/content-brief.md` 문장 그대로 쓴다.
-- `docs/v2/PLAN.md` — 파일 소유권, 공용 API, 수용 테스트.
-- `docs/v2/DECISIONS.md` — 결정 기록(셋이 어긋나면 DECISIONS > PLAN > SPEC).
+- `docs/v3/brief.md` — 지금 판(v3) 문구·구성 정본. 셋이 어긋나면 이 문서가 이긴다.
+- `docs/v3/glass-api.md` — 유리 컴포넌트 API · `docs/v3/seo.md` — 검색 설정 메모 · `docs/v3/verify.md` — v3 검증 기록.
+- `docs/v2/SPEC.md`, `docs/v2/PLAN.md`, `docs/v2/DECISIONS.md` — 지난 판(v2) 설계 기록. 문구 출처·렌더 이름·alt 같은 사실을 찾을 때만 본다.
 - `docs/content-brief.md`, `docs/asset-manifest.md` — 사실 출처와 소재 실측.
 - `docs/SPEC.md`, `docs/PLAN.md`, `docs/DECISIONS.md`, `docs/requests/` — 거부된 v1 기록(정본 아님).
 
 ## 에셋·글꼴
 
-소재 원본은 `/Users/yesung/aing-check-promo/public/assets/`(저장소 밖). `public/assets/`·`public/fonts/`·`data/generated/` 는 스크립트 출력이며 커밋 대상이다.
+소재 원본은 저장소 밖 홍보 소재 폴더(aing-check-promo)에 있다. `public/assets/`·`public/fonts/`·`data/generated/` 는 스크립트 출력이며 커밋 대상이다.
 
 ```bash
 npm run assets     # scripts/build-assets.mjs — 렌더 webp, 캐릭터 알파 영상(webm/mov), JSON 메타

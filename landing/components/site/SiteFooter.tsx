@@ -13,7 +13,7 @@ export interface SiteFooterProps {
 }
 
 /** §8 푸터 한 줄. */
-const FOOTER_LINE = "아잉체크(aing-check)는 Mac 메뉴바 근무 타이머예요.";
+const FOOTER_LINE = "아잉체크(aing-check)는 Mac 메뉴바 근무 타이머예요. 아이폰·안드로이드 앱도 함께 쓸 수 있어요.";
 
 // 누를 자리: tab 44×44 · phone 높이 44(가로 묶음이라 폭은 글자 + 사이 20px — 짧은 '지원' 뒤만 휑하지 않게). desk 는 한 줄 링크라 글자 높이 그대로
 const LINK =

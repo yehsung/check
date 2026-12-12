@@ -18,6 +18,8 @@ const CLAUSE_END = /[,.!?]$/;
  *  - 혼자 선 '·'(' · ' 구분자)는 앞 낱말에 붙는다 — 줄머리에 '·' 가 오지 않게.
  *  - '·' 낱말 바로 앞 낱말이 (a) 절의 첫 낱말이거나 (b) 라틴 대문자로 시작하는 보통 낱말이면 붙는다 — 'Claude Code·…' · '팀 현황·…' · 'Apple Silicon·Intel'.
  *  - '·' 낱말끼리 이어지고 앞 낱말이 조사로 끝나지 않으면 같은 목록 안의 공백이라 붙는다 — '현황·메시지·할 일·게임은' 의 '할 일'.
+ *  - 앞머리를 나눠 쓰는 이름 목록('아잉 큐브·아잉 마작까지' — 'X A·X B')은 통째로: '·' 낱말 뒤 조각이 바로 앞 낱말과 같으면 앞 낱말에 붙고,
+ *    그 '·' 낱말이 앞머리로 끝나면('큐브·아잉') 다음 낱말도 붙는다 — '아잉' / '큐브·아잉' / '마작까지' 로 이름이 갈리지 않게(2026-12-12 게임 장면).
  */
 export function keepDots(text: string): TextRun[] {
   const parts = text.split(/(\s+)/); // [낱말, 공백, 낱말, …] — 앞뒤가 공백이면 빈 낱말이 생긴다
@@ -29,7 +31,11 @@ export function keepDots(text: string): TextRun[] {
     if (i === 0 || words[i - 1] === '') return false;
     const prev = words[i - 1];
     if (w === '·') return true;
+    // 'X A·X B': 앞머리 X 로 끝난 '·' 낱말('큐브·아잉') 다음 낱말('마작까지')은 그 이름의 끝이다
+    if (dotted(prev) && i >= 2 && prev.split('·').at(-1) === words[i - 2]) return true;
     if (!dotted(w)) return false;
+    // 'X A·X B': '·' 뒤 조각이 바로 앞 낱말 X 와 같으면 앞머리를 나눠 쓰는 이름 목록이다('아잉' + '큐브·아잉')
+    if (!dotted(prev) && prev !== '·' && w.split('·').slice(1).includes(prev)) return true;
     if (dotted(prev)) return !LIST_END.test(prev);
     if (prev === '·') return false;
     const clauseFirst = i - 1 === 0 || CLAUSE_END.test(words[i - 2] ?? '');

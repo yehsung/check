@@ -30,14 +30,17 @@ export const INSTALL_COPY = {
 //   히어로 · 아웃트로(폰 · 태블릿) = 안드로이드 기기면 App Store 배지 자리에 Google Play 공식 배지(PlayStoreBadge) · 메뉴바 = 'App Store' 자리에 'Play 스토어' ·
 //   컴퓨터 아웃트로 줄 = App Store 배지 옆에 Google Play 배지(둘 다) · 설치 절 안드로이드 카드 = Google Play 배지 · 선택 창 = [아이폰] · [안드로이드] 칩.
 //   모두 LINKS.androidStore 새 탭.
-// FAQ 2번 답 맨 끝 · llms.txt 안드로이드 줄은 line 하나를 쓴다. 안드로이드 최소 OS 버전은 적지 않는다(모른다 — 지어내지 않는다).
+// FAQ 2번 답 맨 끝은 line 하나를 쓴다. 최소 OS 는 출시 AAB minSdk 26 = Android 8.0(2026-12-12 판 13 으로 확인) — 카드 메타 · 히어로 메타 · llms.txt 안드로이드 줄은
+//   아이폰('iOS 18 이상 · 무료' · '무료 · iOS 18 이상 · macOS 14 이상')과 같은 자리·같은 꼴로 meta · phoneMeta 를 쓴다.
 // 이 파일은 node --test 가 바로 읽어야 해서(JSON import 0) 주소를 가져오지 않는다.
 
 export const ANDROID_COPY = {
   /** 설치 절 카드 제목(h3) */
   title: "안드로이드",
-  /** 카드 한 줄 = FAQ 2번 답 맨 끝 문장 = llms.txt 안드로이드 줄(정본 하나) */
+  /** 카드 한 줄 = FAQ 2번 답 맨 끝 문장(정본 하나) */
   line: "안드로이드 앱은 Play 스토어에서 받을 수 있어요.",
+  /** 카드 메타 줄(배지 아래 — 아이폰 카드 'iOS 18 이상 · 무료' 와 짝) = llms.txt 안드로이드 줄 끝 */
+  meta: "Android 8.0 이상 · 무료",
   /** Google Play 배지 alt(배지 글자 그대로 — App Store 배지 alt 와 같은 원칙) */
   badgeAlt: "Google Play에서 다운로드",
   /** 메뉴바 버튼(안드로이드 기기) — 아이폰의 'App Store' 자리 */
@@ -47,7 +50,7 @@ export const ANDROID_COPY = {
   chooserIphone: "아이폰",
   chooserAndroid: "안드로이드",
   /** 폰 첫 화면(안드로이드 기기) 버튼 줄 아래 메타 — 히어로 */
-  phoneMeta: "무료 · 안드로이드 · macOS 14 이상",
+  phoneMeta: "무료 · Android 8.0 이상 · macOS 14 이상",
 } as const;
 
 /** 릴리스 MB('30.1' 꼴 — 숫자와 점뿐). FigureString 의 한 갈래라 .t-facts 에 그대로 넣을 수 있다. */

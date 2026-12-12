@@ -8,14 +8,17 @@ import { FEATURE_COPY } from '../components/features/copy.ts';
 import { jsonLdHtml } from '../components/faq/jsonld.ts';
 import { FAQ_ITEMS } from '../data/faq-items.ts';
 import { ANDROID_COPY, INSTALL_COPY, metaParts } from '../data/install-copy.ts';
+import { HERO_COPY } from '../components/hero/copy.ts';
 import {
   ALT_NAME,
+  ANDROID_REQUIREMENT,
   CONTENT_UPDATED,
   DELETE_ACCOUNT_PATH,
   DESCRIPTION,
   INDEXNOW_KEY,
   LLMS_SUMMARY,
   LOGO,
+  PLATFORM_META,
   ROBOTS_AGENTS,
   ROBOTS_META,
   TITLE,
@@ -80,7 +83,7 @@ const DMG: SeoChoice = { file: 'dmg', label: 'aing-check.dmg 다운로드', vers
 const POPOVER_SRC = (JSON.parse(read('../data/generated/assets.json')) as Record<string, { src: string }>)['ui/popover-working'].src;
 const PUBLISHED = '2026-10-29T15:30:00Z'; // KST 10-30 00:30
 
-const FORBIDDEN = ['격자', '작은 팀', '눌러', '누르', 'AI 토큰 리밋', '판돈', '베팅', '안티그래비티', 'brew upgrade'];
+const FORBIDDEN = ['격자', '작은 팀', '작은 그룹', '눌러', '누르', 'AI 토큰 리밋', '판돈', '베팅', '안티그래비티', 'brew upgrade', '팀', 'PC'];
 
 // ─── 문구 ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -88,16 +91,18 @@ test('TITLE · DESCRIPTION · LLMS_SUMMARY = 승인 문구 글자 그대로 = br
   assert.equal(TITLE, '아잉체크(aing-check): Mac 메뉴바 근무 타이머');
   assert.equal(
     DESCRIPTION,
-    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머예요. 근무 시작을 클릭하면 같은 그룹 사람이 근무 중인 걸 보고, Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
+    '아잉체크는 클릭 한 번으로 켜는 맥 메뉴바 무료 근무 타이머예요. 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 봐요. 아이폰·안드로이드 앱도 있어요.',
   );
   assert.equal(
     LLMS_SUMMARY,
-    '아잉체크는 맥 메뉴바에서 켜는 무료 근무 타이머로, 같은 그룹 사람이 근무 중인 걸 보고 Claude Code·Codex·Gemini 리밋과 AI 토큰 사용량 순위, 12주 치 잔디도 봐요.',
+    '아잉체크는 맥 메뉴바에서 쓰는 무료 근무 타이머로, 같은 그룹의 근무 현황과 Claude Code·Codex·Gemini 리밋, AI 토큰 사용량 순위, 12주 치 잔디를 함께 봐요. 아이폰·안드로이드 앱도 있어요.',
   );
   assert.ok(S8.includes(`- title: \`${TITLE}\``), '§8 메타 title');
   assert.ok(S8.includes(`- description: \`${DESCRIPTION}\``), '§8 메타 description');
   for (const s of [TITLE, DESCRIPTION, LLMS_SUMMARY]) assert.ok(S10.includes(`\`${s}\``), `§10 에 ${s.slice(0, 20)}…`);
   for (const s of [TITLE, DESCRIPTION, LLMS_SUMMARY]) for (const w of FORBIDDEN) assert.ok(!s.includes(w), `금지어 '${w}'`);
+  // 요약 두 곳은 맥 앱과 함께 폰 앱 둘을 짝으로 말한다(검색 미리보기·AI 요약이 '맥 전용'으로 읽히지 않게) · 제목은 검색 순위가 붙은 글이라 그대로
+  for (const s of [DESCRIPTION, LLMS_SUMMARY]) assert.ok(s.endsWith(' 아이폰·안드로이드 앱도 있어요.'), s);
 });
 
 test('layout 메타는 lib/seo 에서 읽는다 · 옛 문구 0 · applicationName · robots · 소유 확인은 값이 있을 때만', () => {
@@ -163,7 +168,7 @@ function graph(choice: SeoChoice = DMG, live = true, screenshot: string = POPOVE
   return { ld, byId };
 }
 
-test('JSON-LD: @graph 넷(WebSite · Organization · Mac 앱 · iPhone 앱)과 @id', () => {
+test('JSON-LD: @graph 다섯(WebSite · Organization · Mac 앱 · iPhone 앱 · Android 앱)과 @id', () => {
   const { ld, byId } = graph();
   assert.equal(ld['@context'], 'https://schema.org');
   assert.deepEqual(
@@ -173,6 +178,7 @@ test('JSON-LD: @graph 넷(WebSite · Organization · Mac 앱 · iPhone 앱)과 @
       ['Organization', `${SITE}/#organization`],
       ['SoftwareApplication', `${SITE}/#mac-app`],
       ['MobileApplication', `${SITE}/#ios-app`],
+      ['MobileApplication', `${SITE}/#android-app`],
     ],
   );
   const site = byId.get(`${SITE}/#website`)!;
@@ -191,12 +197,16 @@ test('JSON-LD: 영문 이름은 푸터에 보이는 그대로(아잉체크(aing-
   assert.ok(TITLE.startsWith(`아잉체크(${ALT_NAME})`));
 });
 
-test('JSON-LD: Organization 로고 = public/ 의 정사각 아이콘 · sameAs = 화면의 GitHub · App Store 링크', () => {
+test('JSON-LD: Organization 로고 = public/ 의 정사각 아이콘 · sameAs = 화면의 GitHub · App Store · Play 스토어 링크', () => {
   const org = graph().byId.get(`${SITE}/#organization`)!;
   assert.deepEqual(org.logo, { '@type': 'ImageObject', url: `${SITE}${LOGO.path}`, width: 256, height: 256 });
   assert.ok(existsSync(new URL(`../public${LOGO.path}`, import.meta.url)), `public${LOGO.path} 없음`);
-  assert.deepEqual(org.sameAs, ['https://github.com/yehsung/check', 'https://apps.apple.com/app/id6812768622']);
-  assert.deepEqual(org.sameAs, [LINKS.github, LINKS.appStore]);
+  assert.deepEqual(org.sameAs, [
+    'https://github.com/yehsung/check',
+    'https://apps.apple.com/app/id6812768622',
+    'https://play.google.com/store/apps/details?id=com.yehsung.aingcheck',
+  ]);
+  assert.deepEqual(org.sameAs, [LINKS.github, LINKS.appStore, LINKS.androidStore]);
 });
 
 test('JSON-LD: Mac 앱 = 화면 값(macOS 14 이상 · 무료 · 설치 카드 버전·크기 · 기능 제목 6 · OG 그림 · 화면의 팝오버 스크린샷)', () => {
@@ -249,6 +259,22 @@ test('JSON-LD: iPhone 앱 = iOS 18 이상 · 무료 · App Store', () => {
   assert.equal(ios.downloadUrl, LINKS.appStore);
 });
 
+test('JSON-LD: Android 앱 = 아이폰과 같은 꼴(Android 8.0 이상 · 무료 · Play 스토어) — 화면 설치 절 카드 메타 그대로', () => {
+  const android = graph().byId.get(`${SITE}/#android-app`)!;
+  assert.equal(android['@type'], 'MobileApplication');
+  assert.equal(android.name, '아잉체크');
+  assert.equal(android.operatingSystem, 'Android 8.0 이상');
+  assert.equal(android.operatingSystem, ANDROID_REQUIREMENT);
+  assert.ok(ANDROID_COPY.meta.startsWith(`${android.operatingSystem} · `), '안드로이드 카드 메타');
+  assert.equal(android.applicationCategory, 'BusinessApplication');
+  assert.deepEqual(android.offers, { '@type': 'Offer', price: '0', priceCurrency: 'KRW' });
+  assert.equal(android.installUrl, LINKS.androidStore);
+  assert.equal(android.downloadUrl, LINKS.androidStore);
+  // 아이폰 노드와 키가 같다(짝) — 값만 기기마다
+  const ios = graph().byId.get(`${SITE}/#ios-app`)!;
+  assert.deepEqual(Object.keys(android), Object.keys(ios));
+});
+
 test('JSON-LD: 별점·리뷰·평점 0 · 모든 글은 화면 문구에서 · <script> 본문으로 안전(왕복 같음)', () => {
   const { ld } = graph();
   const json = JSON.stringify(ld);
@@ -260,6 +286,7 @@ test('JSON-LD: 별점·리뷰·평점 0 · 모든 글은 화면 문구에서 · 
     ...FEATURE_COPY.map((c) => c.title.join(' ')),
     ...metaParts(DMG),
     INSTALL_COPY.iphoneMeta,
+    ANDROID_COPY.meta,
   ].join('\n');
   const enums = new Set(['https://schema.org', 'BusinessApplication', 'KRW', '0', 'ko-KR', 'Offer', 'ImageObject']);
   const walk = (v: unknown, key = ''): void => {
@@ -300,11 +327,12 @@ test('sitemap: 페이지 셋, url = 각 페이지 canonical · lastmod 정직(�
   assert.match(code('../app/delete-account/page.tsx'), new RegExp(`alternates: \\{ canonical: "${DELETE_ACCOUNT_PATH}" \\}`));
   assert.ok(existsSync(new URL('../app/licenses/page.tsx', import.meta.url)));
   assert.ok(existsSync(new URL(`../app${DELETE_ACCOUNT_PATH}/page.tsx`, import.meta.url)));
-  assert.deepEqual(CONTENT_UPDATED, { home: '2026-10-30', licenses: '2026-10-12', deleteAccount: '2026-10-28' });
-  assert.deepEqual(entries.map((e) => e.lastModified), ['2026-10-30', '2026-10-12', '2026-10-28']);
-  // 릴리스가 더 늦으면 그 날, 이르면 내용 갱신일
-  assert.equal(sitemapEntries('2026-11-02T03:00:00Z', SITE)[0].lastModified, '2026-11-02T03:00:00Z');
-  assert.equal(sitemapEntries('2026-10-29T15:30:00Z', SITE)[0].lastModified, '2026-10-30');
+  // 2026-12-12 글 갱신(맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13 기준) — 첫 페이지와 계정 삭제 페이지
+  assert.deepEqual(CONTENT_UPDATED, { home: '2026-12-12', licenses: '2026-10-12', deleteAccount: '2026-12-12' });
+  assert.deepEqual(entries.map((e) => e.lastModified), ['2026-12-12', '2026-10-12', '2026-12-12']);
+  // 릴리스가 더 늦으면 그 날, 이르면 내용 갱신일(v0.4.5 = 2026-12-11 은 갱신일보다 이르다)
+  assert.equal(sitemapEntries('2026-12-20T03:00:00Z', SITE)[0].lastModified, '2026-12-20T03:00:00Z');
+  assert.equal(sitemapEntries('2026-12-11T07:40:26Z', SITE)[0].lastModified, '2026-12-12');
   assert.equal(laterDate('2026-10-30', 'not a date'), '2026-10-30');
   for (const e of entries) assert.ok(!Number.isNaN(Date.parse(String(e.lastModified))), String(e.lastModified));
 });
@@ -357,13 +385,19 @@ test('llms.txt: llmstxt.org 꼴 — # 이름 · > 요약 · 제목 없는 본문
   assert.ok(t.endsWith('\n'));
 });
 
-test('llms.txt: 본문 이름표 = 화면 내비 이름(설치 · 기능 · 자주 묻는 질문) · 첫 줄 = 폰 히어로 메타', () => {
+test('llms.txt: 본문 이름표 = 화면 내비 이름(설치 · 기능 · 자주 묻는 질문) · 첫 줄 = 기기 중립 메타(화면 메타 줄의 항목만 — 아이폰·안드로이드 짝)', () => {
   const t = llms();
   const labels = [...t.matchAll(/^\*\*([^*]+)\*\*$/gm)].map((m) => m[1]);
   assert.deepEqual(labels, ['설치', '기능', '자주 묻는 질문']);
   for (const l of labels) assert.ok(NAV_LINKS.some((n) => n.label === l), `내비에 '${l}'`);
-  assert.ok(t.includes(`> ${LLMS_SUMMARY}\n\n무료 · iOS 18 이상 · macOS 14 이상\n\n**설치**`));
-  assert.ok(read('../components/hero/copy.ts').includes("metaPhone: '무료 · iOS 18 이상 · macOS 14 이상'"));
+  assert.ok(t.includes(`> ${LLMS_SUMMARY}\n\n무료 · macOS 14 이상 · iOS 18 이상 · Android 8.0 이상\n\n**설치**`));
+  assert.equal(PLATFORM_META, '무료 · macOS 14 이상 · iOS 18 이상 · Android 8.0 이상');
+  // 항목은 모두 화면 메타 줄에서(새 사실 0): 히어로 메타 '무료' · 설치 카드 'macOS 14 이상' · 아이폰 카드 · 안드로이드 카드
+  const [free, mac, ios, android] = PLATFORM_META.split(' · ');
+  assert.ok(HERO_COPY.meta.split(' · ').includes(free));
+  assert.ok(INSTALL_COPY.metaTail.includes(mac as never));
+  assert.ok(INSTALL_COPY.iphoneMeta.split(' · ').includes(ios));
+  assert.ok(ANDROID_COPY.meta.split(' · ').includes(android));
 });
 
 test('llms.txt: 설치 = brew 명령 · DMG(설치 카드 메타 줄 그대로) · App Store · GitHub 릴리스 버전·날(KST)', () => {
@@ -381,11 +415,13 @@ test('llms.txt: 설치 = brew 명령 · DMG(설치 카드 메타 줄 그대로) 
   assert.ok(!/\d{4}-\d{2}-\d{2}/.test(noDate));
 });
 
-test('llms.txt: 설치 묶음에 안드로이드 한 줄 = [Play 스토어](주소) — 카드 한 줄(iPhone 줄과 같은 꼴 · 베타 안내 0, §12.8)', () => {
+test('llms.txt: 설치 묶음에 안드로이드 한 줄 = [Play 스토어](주소) — 카드 메타(iPhone 줄 \'— iOS 18 이상 · 무료\' 와 같은 꼴 · 베타 안내 0, §12.8)', () => {
   const t = llms();
-  const want = '- Android: [Play 스토어](https://play.google.com/store/apps/details?id=com.yehsung.aingcheck) — 안드로이드 앱은 Play 스토어에서 받을 수 있어요.';
+  const want = '- Android: [Play 스토어](https://play.google.com/store/apps/details?id=com.yehsung.aingcheck) — Android 8.0 이상 · 무료';
   assert.equal(androidLine(LINKS.androidStore), want);
-  assert.equal(androidLine(LINKS.androidStore), `- Android: [Play 스토어](${LINKS.androidStore}) — ${ANDROID_COPY.line}`, 'ANDROID_COPY · LINKS 에서 조립(새 문장 0)');
+  assert.equal(androidLine(LINKS.androidStore), `- Android: [Play 스토어](${LINKS.androidStore}) — ${ANDROID_COPY.meta}`, 'ANDROID_COPY · LINKS 에서 조립(새 문장 0)');
+  // 카드 한 줄은 FAQ 2번 답 맨 끝으로 llms.txt 에 한 번 실린다
+  assert.equal(t.split(ANDROID_COPY.line).length, 2, '카드 한 줄 = FAQ 2번 끝 한 번');
   // 설치 묶음 안 — iPhone 줄 다음 · GitHub 릴리스 줄 앞
   assert.ok(t.includes(`\n- iPhone: [App Store](${LINKS.appStore}) — iOS 18 이상 · 무료\n${want}\n- [GitHub 릴리스](${LINKS.releases})`), '설치 묶음 자리');
   const install = t.slice(t.indexOf('**설치**'), t.indexOf('**기능**'));
@@ -395,11 +431,11 @@ test('llms.txt: 설치 묶음에 안드로이드 한 줄 = [Play 스토어](주�
   assert.equal(t.split('play.google.com').length, 2, 'Play 주소는 안드로이드 줄 한 번');
   // 폴백 릴리스여도 그대로(버전과 무관)
   assert.ok(llms(null, DMG, false).includes(`\n${want}\n`));
-  // 안드로이드 MobileApplication LD 는 이번엔 싣지 않는다(문구·링크만 — §12.8)
+  // 안드로이드 MobileApplication LD 는 2026-12-12 부터 싣는다(아이폰과 짝 — §10.3 · §12.8). Play 주소는 sameAs · #android-app 의 installUrl·downloadUrl 에만
   const graph = homeJsonLd({ links: LINKS, choice: DMG, live: true, siteUrl: SITE })['@graph'] as { '@type': string; '@id': string }[];
-  assert.deepEqual(graph.map((g) => g['@type']), ['WebSite', 'Organization', 'SoftwareApplication', 'MobileApplication']);
-  assert.ok(!JSON.stringify(graph).includes('play.google.com'), 'LD 에 Play 주소 0');
-  assert.ok(!JSON.stringify(graph).includes('Android'), 'LD 에 Android 0');
+  assert.deepEqual(graph.map((g) => g['@type']), ['WebSite', 'Organization', 'SoftwareApplication', 'MobileApplication', 'MobileApplication']);
+  assert.equal(JSON.stringify(graph).split(LINKS.androidStore).length, 4, 'LD 에 Play 주소 셋(sameAs · installUrl · downloadUrl)');
+  assert.equal(graph.filter((g) => JSON.stringify(g).includes('Android')).map((g) => g['@id']).join(), `${SITE}/#android-app`, 'Android 글자는 안드로이드 노드에만');
 });
 
 test('llms.txt: 폴백 릴리스(live=false)면 버전·크기·날을 싣지 않는다', () => {

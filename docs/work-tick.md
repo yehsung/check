@@ -1,5 +1,7 @@
 # work_tick — 근무 틱 통합 RPC 계약 (v0.2.38 / 계약 `v=1`)
 
+> 2026-12-01 그룹 개편 전 기준 기록입니다.
+
 이 문서는 **클라이언트가 `POST /rest/v1/rpc/work_tick` 와 주고받는 것의 정본**이다. 응답 필드 이름·타입·의미가
 여기 적힌 것과 다르면 서버가 아니라 이 문서가 틀린 것이니 고쳐라. 서버 정의는
 `supabase/migrations/20260831120000_work_tick_rpc.sql` 하나다(함수 + 사후 단언 + 행동 프로브).
@@ -265,10 +267,10 @@ workTickEnabled && workTickAvailable ? work_tick 1회
 
 ### 5.1 적용 전(읽기 전용)
 ```sh
-cd /Users/yesung/check
+cd <저장소 루트>
 set -a; source .env.local; set +a
-supabase projects list                      # ★ 계정 함정: xfnhfjvubetkdnfkfljg 가 보이는 계정인지(아니면 supabase login)
-supabase link --project-ref xfnhfjvubetkdnfkfljg
+supabase projects list                      # ★ 계정 함정: <프로젝트 ref> 가 보이는 계정인지(아니면 supabase login)
+supabase link --project-ref <프로젝트 ref>
 supabase migration list                     # 20260831120000 이 Local 에만 있고 Remote 에 없어야 한다
 python3 <scratchpad>/s3/verify_prod_work_tick.py   # 적용 전엔 "OpenAPI 존재" 와 "anon 404" 두 항목이 FAIL 로 나오는 것이 정상(=미적용)
 ```
@@ -290,7 +292,7 @@ NOTICE 가 출력에 안 보이면 Supabase 대시보드 SQL 에디터에서 파
 ```sh
 python3 <scratchpad>/s3/verify_prod_work_tick.py   # 전부 PASS 여야 한다: 존재 / anon 401|403 / service_role 200·v=1·빈 배열·away invalid / 21개 팀 조각 == 개별 GET
 # 수동 한 줄씩:
-URL=https://xfnhfjvubetkdnfkfljg.supabase.co; ANON=$CHECK_SUPABASE_ANON_KEY; SR=$CHECK_SUPABASE_SERVICE_ROLE_KEY
+URL=https://<프로젝트 ref>.supabase.co; ANON=$CHECK_SUPABASE_ANON_KEY; SR=$CHECK_SUPABASE_SERVICE_ROLE_KEY
 curl -s -o /dev/null -w '%{http_code}\n' -X POST $URL/rest/v1/rpc/work_tick -H "apikey: $ANON" -H "Authorization: Bearer $ANON" -H 'Content-Type: application/json' -d '{"p_team_id":null}'   # 401|403 (404=미적용, 200=유출)
 curl -s -X POST $URL/rest/v1/rpc/work_tick -H "apikey: $SR" -H "Authorization: Bearer $SR" -H 'Content-Type: application/json' -d '{"p_team_id":null}' | head -c 400; echo   # {"v":1,…,"away":{"status":"invalid",…}}
 curl -s "$URL/rest/v1/work_statuses?select=user_id,profiles(display_name)&limit=1" -H "apikey: $SR" -H "Authorization: Bearer $SR" -o /dev/null -w '%{http_code}\n'   # 200 — 기존 임베드 생존(release.md 1-2)

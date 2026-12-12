@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { ANDROID_COPY, CHOOSER_COPY } from '../../data/install-copy.ts';
+import { ANDROID_COPY, CHOOSER_COPY, INSTALL_COPY } from '../../data/install-copy.ts';
 import { HERO_COPY } from '../hero/copy.ts';
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -75,12 +75,13 @@ test('ANDROID_COPY = §12.8 글자 그대로(정식 출시 — 스토어 버튼 
   assert.deepEqual(ANDROID_COPY, {
     title: '안드로이드',
     line: '안드로이드 앱은 Play 스토어에서 받을 수 있어요.',
+    meta: 'Android 8.0 이상 · 무료',
     badgeAlt: 'Google Play에서 다운로드',
     nav: 'Play 스토어',
     chooserRow: '휴대폰 앱',
     chooserIphone: '아이폰',
     chooserAndroid: '안드로이드',
-    phoneMeta: '무료 · 안드로이드 · macOS 14 이상',
+    phoneMeta: '무료 · Android 8.0 이상 · macOS 14 이상',
   });
 });
 
@@ -91,12 +92,16 @@ test('§12.8 에 문구가 글자 그대로 있다 · 대표 결재 원문 · �
   assert.ok(S128.includes(STORE), '스토어 주소');
 });
 
-test('금지어 0 · 넣지 말 것 0(이메일 주소 · APK · 안드로이드 최소 OS 버전)', () => {
+test('금지어 0 · 넣지 말 것 0(이메일 주소 · APK) · 최소 OS 는 출시판 값 하나(Android 8.0 — 아이폰과 같은 꼴)', () => {
   const text = allText().join('\n');
   for (const w of FORBIDDEN) assert.ok(!text.includes(w), `금지어 '${w}'`);
   assert.ok(!/@[\w.-]+\.\w+/.test(text), '이메일 주소');
   assert.ok(!/apk/i.test(text), 'APK');
-  for (const s of allText()) assert.ok(!/안드로이드 \d+|Android \d+/.test(s), `안드로이드 버전 숫자: ${s}`);
+  // 최소 OS = 출시 AAB minSdk 26 = Android 8.0(판 13 · 2026-12-12 확인) — 그 숫자 하나만, 지어낸 다른 버전 0
+  for (const s of allText()) for (const m of s.matchAll(/(?:안드로이드|Android) ?(\d[\d.]*)/g)) assert.equal(m[1], '8.0', `안드로이드 버전 숫자: ${s}`);
+  // 카드 메타 = 아이폰 카드 메타와 같은 꼴('{OS} 이상 · 무료') · 히어로 폰 메타 = 아이폰 폰 메타의 OS 칸만 바꾼 짝
+  assert.equal(ANDROID_COPY.meta, INSTALL_COPY.iphoneMeta.replace('iOS 18 이상', 'Android 8.0 이상'));
+  assert.equal(ANDROID_COPY.phoneMeta, HERO_COPY.metaPhone.replace('iOS 18 이상', 'Android 8.0 이상'));
   // 메타의 'macOS 14 이상' 은 맥 앱 이야기(히어로 폰 메타와 같은 끝)
   assert.ok(ANDROID_COPY.phoneMeta.endsWith(HERO_COPY.metaPhone.split(' · ').at(-1) ?? ''));
   for (const src of [INSTALL, HERO, OUTRO, CHOOSER]) assert.ok(!/\.apk|mailto:/i.test(src), 'APK · mailto');
@@ -176,7 +181,7 @@ test('소스 계약 — PlayStoreBadge: AppStoreBadge 와 같은 꼴(LINKS.andro
 
 // ─── 설치 절 카드(소스 계약) ────────────────────────────────────────────────────────────────────
 
-test('소스 계약 — 설치 절: 안드로이드 카드 = <Glass regular id="android" data-install="android"> · CARD · 칸 자리(≥768 3번째 줄 두 칸) · 안드로이드 기기면 맨 앞 · 제목·한 줄·Google Play 배지 하나', () => {
+test('소스 계약 — 설치 절: 안드로이드 카드 = <Glass regular id="android" data-install="android"> · CARD · 칸 자리(≥768 3번째 줄 두 칸) · 안드로이드 기기면 맨 앞 · 제목·한 줄·Google Play 배지 하나·메타 줄', () => {
   const at = INSTALL.indexOf('function AndroidCard()');
   assert.ok(at > 0, 'AndroidCard');
   const card = INSTALL.slice(at, INSTALL.indexOf('export function Install'));
@@ -189,16 +194,26 @@ test('소스 계약 — 설치 절: 안드로이드 카드 = <Glass regular id="
   for (const c of ['[html[data-android]_&]:-order-1', 'min-[768px]:col-span-2', 'min-[768px]:col-start-1', 'min-[768px]:row-start-3']) {
     assert.ok(glass.includes(c), `카드 클래스 ${c}`);
   }
+  // ≥768 띠는 한 줄 — 줄을 넘기지 않는다(메타 줄이 더해져도 768 에서 배지가 아랫줄로 떨어지지 않게 · android:smoke '낮은 띠' 실측)
+  assert.ok(!glass.includes('flex-wrap'), '띠 wrap 0');
   // Google Play 배지 하나(아이폰 카드의 App Store 배지와 같은 높이 · 같은 음수 여백) · 링크·버튼·QR·접는 목록 0 · 한글 리터럴 0
   assert.equal(card.match(/<PlayStoreBadge\b/g)?.length, 1, '배지 하나');
   assert.match(card, /<PlayStoreBadge height=\{48\} placement="install-play" className="-m-3" \/>/);
   assert.ok(!/<a\b|<button\b|<QrCode\b|<details\b/.test(card), '링크 · 버튼 · QR · 접는 목록 0');
-  assert.match(card, /<div className="mt-5 flex min-\[768px\]:my-0 min-\[768px\]:ml-auto">/, '≥768 은 오른쪽 끝');
+  assert.match(
+    card,
+    /<div className="mt-5 flex flex-col items-start min-\[768px\]:my-0 min-\[768px\]:ml-auto min-\[768px\]:shrink-0 min-\[768px\]:flex-row-reverse min-\[768px\]:items-center min-\[768px\]:gap-x-6">/,
+    '≥768 은 오른쪽 끝(메타는 배지 왼쪽 같은 줄) · 폰은 쌓기(메타는 배지 아래)',
+  );
+  // 메타 줄 = 배지 바로 뒤(폰에선 배지 아래 — 아이폰 카드의 'iOS 18 이상 · 무료' 와 같은 자리·같은 글자 꼴 t-small mt-3.5 ink-2)
+  assert.match(card, /<PlayStoreBadge [^>]*\/>\s*<p data-android-meta="" className="t-small mt-3\.5 text-pretty text-ink-2 min-\[768px\]:mt-0">\s*\{A\.meta\}\s*<\/p>/);
+  assert.match(INSTALL, /<p className="t-small mt-3\.5 text-ink-2">\{C\.iphoneMeta\}<\/p>/, '아이폰 카드 메타 줄(짝)');
   assert.match(INSTALL, /<AppStoreBadge height=\{48\} placement="install" className="-m-3" \/>/, '아이폰 카드 배지와 같은 꼴');
   assert.equal(/[가-힣]/.test(card), false, 'AndroidCard 에 한글 리터럴');
-  assert.match(card, /<h3 className=\{CARD_H\}>\{A\.title\}<\/h3>/);
+  // 제목은 띠에서 줄지 않는다(768 에서 '안드로' / '이드' 로 접히던 것) — 좁으면 한 줄 글만 접힌다
+  assert.match(card, /<h3 className=\{`\$\{CARD_H\} shrink-0`\}>\{A\.title\}<\/h3>/);
   assert.match(card, /<p data-android-line="" className="t-small [^"]*\btext-pretty\b[^"]*">\s*\{A\.line\}\s*<\/p>/);
-  assert.equal(card.match(/<p\b/g)?.length, 1, '문단 하나');
+  assert.equal(card.match(/<p\b/g)?.length, 2, '문단 둘(한 줄 · 메타 줄)');
   // 그리드 안에 카드가 있다(iPhone 카드 다음) · 절 루트는 그대로
   const grid = INSTALL.slice(INSTALL.indexOf('data-install="iphone"'));
   assert.ok(grid.indexOf('<AndroidCard />') > 0, 'iPhone 카드 다음에 AndroidCard');

@@ -9,14 +9,14 @@
  *
  * 재는 것
  *   서버 HTML · llms.txt: 10-30 베타 안내(구글 그룹 · 웹 테스터 등록 주소, '안드로이드 베타' · '테스터 되기' 글자, 단계 측정 표식)와
- *     '출시 준비 중' 글자가 없다 · 새 한 줄과 Play 스토어 주소가 있다 · llms.txt '- Android: [Play 스토어](주소) — {한 줄}' 한 줄
+ *     '출시 준비 중' 글자가 없다 · 새 한 줄과 Play 스토어 주소가 있다 · llms.txt '- Android: [Play 스토어](주소) — {메타}' 한 줄(iPhone 줄과 같은 꼴)
  *   기기마다 자기 스토어(대표 결재 #d_88MQEAwesX78 — §12.8): 안드로이드는 아이폰과 같은 자리·같은 모양.
  *   폰 390 · 360 · 태블릿 820 안드로이드 UA: <html data-android> · 히어로/아웃트로 App Store 배지 display:none · Google Play 배지(새 탭 · 아이폰 배지와 같은 높이)
  *     + Mac용 다운로드가 화면 폭 안 · 메뉴바 = 'Play 스토어'(새 탭) · 히어로 메타 = 안드로이드 메타 · 설치 절 안드로이드 카드가 맨 앞(폰) ·
- *     카드 = 제목 · 한 줄 · Google Play 배지 하나 · text-wrap pretty · 페이지 오류 0
+ *     카드 = 제목 · 한 줄 · Google Play 배지 하나 · 메타 줄('Android 8.0 이상 · 무료' — 배지 아래) · text-wrap pretty · 페이지 오류 0
  *   폰 390 기본 UA · 아이폰 UA · 안드로이드 UA + JS 끔: App Store 배지 보임 · Google Play 배지 숨김(히어로 · 아웃트로 폰 줄) · 안드로이드 메타 숨김
  *   아이폰 UA: 메뉴바 = 'App Store'(그대로)
- *   1440×900 · 768×1024: 안드로이드 카드 = 3번째 줄 두 칸 전폭 · 낮은 띠(제목·한 줄 · 배지 오른쪽 끝) · 아웃트로 줄 = App Store + Google Play 배지 둘 다(같은 높이)
+ *   1440×900 · 768×1024: 안드로이드 카드 = 3번째 줄 두 칸 전폭 · 낮은 띠(제목·한 줄 · 메타 · 배지 오른쪽 끝이 한 줄) · 아웃트로 줄 = App Store + Google Play 배지 둘 다(같은 높이)
  *   선택 창: 1440×900 · 1024×768 히어로 — 창이 화면 안 · 휴대폰 줄(이름 + [아이폰] · [안드로이드] 칩) 세로 중심 하나(한 줄) · 창 안쪽 폭 안 ·
  *            [안드로이드] 칩 = Play 스토어 새 탭
  *            페이지 끝 아웃트로(1440×900 · 1440×700 · 1366×657 · 1280×680) — 열고 나면 창 전체(맨 아래 '설치 방법 자세히 보기'까지)가 화면 안
@@ -44,12 +44,13 @@ const UA = {
   android: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36",
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
 };
-/** 카드 한 줄 · 버튼 글자(data/install-copy.ts ANDROID_COPY) · 스토어 주소(LINKS.androidStore) · 폰 메타 조각 */
+/** 카드 한 줄 · 카드 메타 · 버튼 글자(data/install-copy.ts ANDROID_COPY) · 스토어 주소(LINKS.androidStore) · 폰 메타 조각 */
 const LINE = "안드로이드 앱은 Play 스토어에서 받을 수 있어요.";
+const META = "Android 8.0 이상 · 무료";
 const BADGE_ALT = "Google Play에서 다운로드";
 const NAV_LABEL = "Play 스토어";
 const STORE = "https://play.google.com/store/apps/details?id=com.yehsung.aingcheck";
-const PHONE_META_PART = "안드로이드";
+const PHONE_META_PART = "Android 8.0 이상";
 /** 내린 베타 안내의 흔적(HTML · llms.txt 어디에도 없어야 한다) */
 const RETIRED = [
   "groups.google.com",
@@ -85,7 +86,7 @@ function check(name, cond, detail = "") {
     check(`${tag}: 새 한 줄 있음`, text.includes(LINE));
   }
   check("HTML: 설치 절 안드로이드 카드(#android) 있음", /id="android"/.test(html));
-  check("llms.txt: '- Android: [Play 스토어](주소) — {한 줄}' 한 줄", llms.split("\n").filter((l) => l === `- Android: [Play 스토어](${STORE}) — ${LINE}`).length === 1);
+  check("llms.txt: '- Android: [Play 스토어](주소) — {메타}' 한 줄", llms.split("\n").filter((l) => l === `- Android: [Play 스토어](${STORE}) — ${META}`).length === 1);
 }
 
 const browser = await chromium.launch({ headless: true });
@@ -134,6 +135,7 @@ const phoneState = () => {
     cardText: card.innerText.replace(/\s+/g, " ").trim(),
     cardInteractive: card.querySelectorAll("a, button, details, [tabindex]").length,
     cardButton: box(card.querySelector('[data-placement="install-play"]')),
+    cardMeta: box(card.querySelector("[data-android-meta]")),
     androidLight: [...document.querySelectorAll("#install > .local-light")].some((l) => l.className.includes("data-android") && getComputedStyle(l).display !== "none"),
     prettyMissing: [...card.querySelectorAll("p")].filter((p) => shown(p) && !/pretty/.test(getComputedStyle(p).textWrapStyle || getComputedStyle(p).textWrap || "")).length,
   };
@@ -161,9 +163,12 @@ for (const [w, h] of [[390, 844], [360, 780], [820, 1180]]) {
   check(`${tag}: 히어로 메타 = 안드로이드 메타`, s.metas.some((m) => m.includes(PHONE_META_PART)) && !s.metas.some((m) => m.includes("iOS 18")), JSON.stringify(s.metas));
   const tops = Object.fromEntries(s.cards);
   if (w < 768) check(`${tag}: 설치 절 안드로이드 카드가 맨 앞`, tops.android !== null && Object.values(tops).every((t) => t === null || tops.android <= t), JSON.stringify(tops));
-  check(`${tag}: 카드 = 제목 · 한 줄 · Google Play 배지 하나`, s.cardInteractive === 1 && s.cardText === `안드로이드 ${LINE}`, JSON.stringify([s.cardText, s.cardInteractive]));
+  check(`${tag}: 카드 = 제목 · 한 줄 · Google Play 배지 하나 · 메타 줄`, s.cardInteractive === 1 && s.cardText === `안드로이드 ${LINE} ${META}`, JSON.stringify([s.cardText, s.cardInteractive]));
   const cb = s.cardButton, cc = s.cardBox;
   check(`${tag}: 카드 배지가 카드 안(높이 72)`, cb && cc && cb.left >= cc.left && cb.right <= cc.right && Math.abs(cb.height - 72) < 0.5, JSON.stringify([cb, cc]));
+  // 폰(< 768)은 쌓는다 — 메타 줄은 배지 아래 · 보이는 배지 왼쪽(배지 여백 12 안쪽)과 같은 선(아이폰 카드와 같은 자리). 768 이상 띠는 아래 1440 · 768 검사가 잰다
+  const mb = s.cardMeta;
+  if (w < 768) check(`${tag}: 메타 줄은 배지 아래(아이폰 카드와 같은 자리)`, !!mb && !!cb && mb.top >= cb.top + cb.height - 12 - 0.5 && Math.abs(mb.left - (cb.left + 12)) < 1, JSON.stringify([mb, cb]));
   check(`${tag}: 카드 문단 text-wrap pretty`, s.prettyMissing === 0, `${s.prettyMissing}개 빠짐`);
   check(`${tag}: 폰 안드로이드 전용 빛 없음`, !s.androidLight);
   check(`${tag}: 페이지 오류 · 하이드레이션 오류 0`, errors.length === 0, errors.join(" | "));
@@ -190,6 +195,7 @@ for (const [w, h] of [[1440, 900], [768, 1024]]) {
     const h3 = r("#android h3");
     const p = r("#android p");
     const btn = r('#android [data-placement="install-play"]');
+    const meta = r("#android [data-android-meta]");
     const os = (sel) => { const e = document.querySelector(sel); const b = e.getBoundingClientRect(); return e.getClientRects().length ? [b.left, b.right, b.top, b.height] : null; };
     const mid = (x) => (x.top + x.bottom) / 2;
     return {
@@ -197,7 +203,8 @@ for (const [w, h] of [[1440, 900], [768, 1024]]) {
       left: brew.left,
       right: iphone.right,
       below: card.top >= iphone.bottom,
-      sameLine: Math.abs(mid(h3) - mid(p)) < 6 && Math.abs(mid(btn) - mid(p)) < 6,
+      sameLine: Math.abs(mid(h3) - mid(p)) < 6 && Math.abs(mid(btn) - mid(p)) < 6 && Math.abs(mid(meta) - mid(p)) < 6,
+      metaLeftOfBadge: meta.right <= btn.left + 12 + 0.5,
       btnRightGap: card.right - btn.right,
       outroApple: os('[data-placement="outro"]'),
       outroPlay: os('[data-placement="outro-play"]'),
@@ -205,7 +212,8 @@ for (const [w, h] of [[1440, 900], [768, 1024]]) {
   });
   const tag = `${w}×${h} 안드로이드 카드`;
   check(`${tag}: 3번째 줄 두 칸 전폭(아이폰 카드 아래)`, s.below && Math.abs(s.card[0] - s.left) < 1 && Math.abs(s.card[1] - s.right) < 1, JSON.stringify(s));
-  check(`${tag}: 낮은 띠(제목 · 한 줄 · 버튼이 한 줄 · 높이 ${Math.round(s.card[3])})`, s.sameLine && s.card[3] < 130, JSON.stringify(s));
+  check(`${tag}: 낮은 띠(제목 · 한 줄 · 메타 · 버튼이 한 줄 · 높이 ${Math.round(s.card[3])})`, s.sameLine && s.card[3] < 130, JSON.stringify(s));
+  check(`${tag}: 메타는 배지 왼쪽`, s.metaLeftOfBadge, JSON.stringify(s));
   check(`${tag}: 배지는 오른쪽 끝(카드 오른쪽 안쪽 여백 ${Math.round(s.btnRightGap)}px — 배지 여백 12 를 뺀 글 열 끝)`, s.btnRightGap > 8 && s.btnRightGap < 30, JSON.stringify(s));
   const [a, g] = [s.outroApple, s.outroPlay];
   check(`${tag}: 아웃트로 줄 = App Store + Google Play 배지 둘 다 · 같은 높이 · 한 줄 · App Store 먼저`, !!a && !!g && Math.abs(a[3] - g[3]) < 0.5 && Math.abs(a[2] - g[2]) < 1 && a[0] < g[0], JSON.stringify([a, g]));

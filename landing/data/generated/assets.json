@@ -54,16 +54,16 @@
     "bytes": 34592
   },
   "ios/conv-gureum-read": {
-    "src": "/assets/ios/conv-gureum-read.webp?v=66fb4aa9",
+    "src": "/assets/ios/conv-gureum-read.webp?v=c2fc920d",
     "w": 600,
     "h": 1304,
-    "bytes": 25118
+    "bytes": 26840
   },
   "ios/conv-gureum-sent": {
-    "src": "/assets/ios/conv-gureum-sent.webp?v=ccf010b6",
+    "src": "/assets/ios/conv-gureum-sent.webp?v=017f63ac",
     "w": 600,
     "h": 1304,
-    "bytes": 25206
+    "bytes": 26930
   },
   "ios/games": {
     "src": "/assets/ios/games.webp?v=a484159c",
@@ -84,10 +84,10 @@
     "bytes": 36590
   },
   "ios/now": {
-    "src": "/assets/ios/now.webp?v=561b054f",
+    "src": "/assets/ios/now.webp?v=4025cd91",
     "w": 600,
     "h": 1304,
-    "bytes": 30102
+    "bytes": 34342
   },
   "ios/rankings-league": {
     "src": "/assets/ios/rankings-league.webp?v=56e91437",
@@ -210,10 +210,10 @@
     "bytes": 9332
   },
   "ui/grass-token-final": {
-    "src": "/assets/ui/grass-token-final.webp?v=4cb904de",
+    "src": "/assets/ui/grass-token-final.webp?v=20a2a33d",
     "w": 912,
-    "h": 519,
-    "bytes": 18580
+    "h": 502,
+    "bytes": 20058
   },
   "ui/grass-work-empty": {
     "src": "/assets/ui/grass-work-empty.webp?v=68f61a26",
@@ -240,10 +240,10 @@
     "bytes": 17878
   },
   "ui/insights-popover": {
-    "src": "/assets/ui/insights-popover.webp?v=4ccf51f2",
+    "src": "/assets/ui/insights-popover.webp?v=0eaaec87",
     "w": 828,
     "h": 1390,
-    "bytes": 50496
+    "bytes": 50522
   },
   "ui/league-slice": {
     "src": "/assets/ui/league-slice.webp?v=a7311e4c",
@@ -336,10 +336,10 @@
     "bytes": 28486
   },
   "ui/message-read": {
-    "src": "/assets/ui/message-read.webp?v=393206de",
+    "src": "/assets/ui/message-read.webp?v=328d19fc",
     "w": 828,
     "h": 1206,
-    "bytes": 41210
+    "bytes": 39650
   },
   "ui/message-unread-panel": {
     "src": "/assets/ui/message-unread-panel.webp?v=4aef0f92",
@@ -348,16 +348,16 @@
     "bytes": 28576
   },
   "ui/message-unread": {
-    "src": "/assets/ui/message-unread.webp?v=022baa18",
+    "src": "/assets/ui/message-unread.webp?v=b2ca6403",
     "w": 828,
     "h": 1206,
-    "bytes": 41298
+    "bytes": 39742
   },
   "ui/minigame": {
-    "src": "/assets/ui/minigame.webp?v=96957e25",
+    "src": "/assets/ui/minigame.webp?v=6e9a07e9",
     "w": 1400,
-    "h": 779,
-    "bytes": 35538
+    "h": 741,
+    "bytes": 44708
   },
   "ui/poke-cooldown": {
     "src": "/assets/ui/poke-cooldown.webp?v=c9da2e6f",
@@ -408,10 +408,10 @@
     "bytes": 39866
   },
   "ui/popover-on": {
-    "src": "/assets/ui/popover-on.webp?v=a9a3de6d",
+    "src": "/assets/ui/popover-on.webp?v=692100cb",
     "w": 828,
-    "h": 1242,
-    "bytes": 40884
+    "h": 1170,
+    "bytes": 39908
   },
   "ui/popover-tick-strip": {
     "src": "/assets/ui/popover-tick-strip.webp?v=ecde05cd",
@@ -420,10 +420,10 @@
     "bytes": 91398
   },
   "ui/popover-working": {
-    "src": "/assets/ui/popover-working.webp?v=632cf141",
+    "src": "/assets/ui/popover-working.webp?v=0c146585",
     "w": 828,
-    "h": 1242,
-    "bytes": 40774
+    "h": 1170,
+    "bytes": 39954
   },
   "ui/tetris-duel": {
     "src": "/assets/ui/tetris-duel.webp?v=491c065e",
@@ -450,10 +450,10 @@
     "bytes": 43688
   },
   "ui/token-month": {
-    "src": "/assets/ui/token-month.webp?v=9444ecf3",
+    "src": "/assets/ui/token-month.webp?v=f81f9a3a",
     "w": 828,
     "h": 1296,
-    "bytes": 48884
+    "bytes": 48178
   },
   "ui/token-slice": {
     "src": "/assets/ui/token-slice.webp?v=5c49e8bc",

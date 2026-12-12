@@ -79,7 +79,9 @@ struct GroupPickerTests {
         #expect(!menu.contains("GroupSwitcherBar"))
         #expect(!menu.contains("switcherChromeHeight"))
         #expect(!screens.contains("struct GroupSwitcherBar"))
-        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath))"))
+        // 맥 셋째 판 §4-3-3 1: ▾ 옆 빨간 수(다른 그룹 가입 요청)를 맨 끝 인자로 더했다.
+        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath),"))
+        #expect(menu.contains("badge: store.groupPickerBadge)"))
         #expect(menu.contains("GroupCardHeaderButtons(store: store)"))
     }
 }

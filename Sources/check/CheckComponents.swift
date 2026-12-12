@@ -468,10 +468,6 @@ struct LeaderboardRow: View {
         entry.goal
     }
 
-    private var percent: Int {
-        Int((goal.progress * 100).rounded())
-    }
-
     // "각자 목표 G시간 · 총 X시간 · N명 · M명 근무중" — 팀마다 목표가 다를 수 있어 각 행에 목표시간을 명시한다.
     private var caption: String {
         Self.caption(entry, now: now)
@@ -498,11 +494,15 @@ struct LeaderboardRow: View {
     /// participant_count 가 없는 응답(= p_week_offset 을 모르는 옛 서버)에서는 **workingCount 로 대신하지 않는다** —
     /// 옛 서버는 과거 주 자체를 줄 수 없으므로 그 조합은 화면에 닿기 전에 이번 주로 접히고, 그래도 닿았다면
     /// 0 을 적느니 모른다고 적는 편이 맞다.
+    ///
+    /// 맥 셋째 판 decl-04: 이 한 줄은 이제 **줄 말풍선**이다(회색 셋째 줄을 뺐다). '00분'은 적지 않고('총 5시간'),
+    /// 이번 주 '0명 근무중'처럼 0 도 적지 않는다.
     static func caption(_ entry: TeamLeaderboardEntry, now: Date = Date()) -> String {
-        let total = MenuBarStatusFormatter.hoursMinutes(entry.totalSeconds)
+        let total = HomeHoursText.hours(entry.totalSeconds)
         // 과거 판정은 **행이 스스로** 한다(스토어 오프셋을 인자로 들고 다니지 않는다 — TeamLeaderboardEntry.isPastWeek).
         guard entry.isPastWeek(now: now) else {
-            return "각자 목표 \(entry.weeklyGoalHours)시간 · 총 \(total) · \(entry.memberCount)명 · \(entry.workingCount)명 근무중"
+            let base = "각자 목표 \(entry.weeklyGoalHours)시간 · 총 \(total) · \(entry.memberCount)명"
+            return entry.workingCount > 0 ? "\(base) · \(entry.workingCount)명 근무중" : base
         }
         let joined = entry.participantCount.map { "\(entry.memberCount)명 중 \($0)명 참여" }
             ?? "\(entry.memberCount)명 중 참여 인원 모름"
@@ -533,31 +533,21 @@ struct LeaderboardRow: View {
                             .fixedSize()
                     }
                     Spacer(minLength: 6)
-                    // 메인 숫자 = 1인당 평균("평균 X시간 Y분") — 총합이 아니라 팀원 한 명 기준임을 문구로 드러낸다.
-                    Text("평균 \(MenuBarStatusFormatter.hoursMinutes(entry.averageSeconds))")
+                    // 메인 숫자 = 1인당 평균 — 총합이 아니라 팀원 한 명 기준임을 문구로 드러낸다. 0분이면 '평균 10시간'(decl-04 2).
+                    Text("평균 \(HomeHoursText.hours(entry.averageSeconds))")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                HStack(spacing: 6) {
-                    miniGauge
-                    Text("\(percent)%")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                        .fixedSize()
-                }
-                Text(caption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // 막대 끝 '%'는 뺐다(막대가 같은 말 — decl-04 1). 목표 · 총합 · 인원은 줄 말풍선(decl-04 3).
+                miniGauge
             }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .checkTooltip(caption)
         .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport, photoOnPick: onReportPhoto))
     }
 
@@ -1622,8 +1612,12 @@ struct InviteCodeInlineRow: View {
     let code: String
     /// 코드 앞 이름. 지금 화면은 "참여코드" 그대로이고, 그룹 화면(DV-09)은 "초대 코드"를 넘긴다.
     var label: String = "참여코드"
+    /// 그룹 초대 링크(서버가 지은 주소). 있으면 [링크 복사]가 오른쪽 큰 단추, 코드 복사는 코드 옆 작은 ⧉ 단추
+    /// (맥 셋째 판 §3 p4 — 홈 🔑 줄. 설명 글은 더하지 않는다). nil 이면 지금 그대로 코드 [복사] 하나.
+    var link: String? = nil
 
     @State private var copied = false
+    @State private var linkCopied = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1633,33 +1627,105 @@ struct InviteCodeInlineRow: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
+                .fixedSize()
             Text(code)
                 .font(.system(.subheadline, design: .monospaced).weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .tracking(2)
                 .lineLimit(1)
-            Spacer(minLength: 6)
-            Button {
-                CheckPasteboard.copy(code)
-                copied = true
-            } label: {
-                Label(copied ? "복사됨" : "복사", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.accent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
-                    .fixedSize()
+                .minimumScaleFactor(0.8)
+            if let link {
+                Button {
+                    CheckPasteboard.copy(code)
+                    copied = true
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .checkTooltip(copied ? "복사됨" : "\(label) 복사")
+                .accessibilityLabel("\(label) 복사")
+                Spacer(minLength: 6)
+                InviteLinkCopyButton(link: link, copied: $linkCopied)
+            } else {
+                Spacer(minLength: 6)
+                Button {
+                    CheckPasteboard.copy(code)
+                    copied = true
+                } label: {
+                    Label(copied ? "복사됨" : "복사", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
+                        .fixedSize()
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 9)
-                .fill(CheckTheme.accent.opacity(0.10))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
-        )
+        .background(InviteInlineBoxBackground())
+    }
+}
+
+/// 🔑 줄 · 혼자인 그룹 줄의 [🔗 링크 복사] 큰 단추(같은 모양 — 맥 셋째 판 §3 p4 · §4-3-3 4).
+struct InviteLinkCopyButton: View {
+    let link: String
+    @Binding var copied: Bool
+
+    var body: some View {
+        Button {
+            CheckPasteboard.copy(link)
+            copied = true
+        } label: {
+            Label(copied ? "복사됨" : "링크 복사", systemImage: copied ? "checkmark" : "link")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(CheckTheme.accent)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
+                .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .checkTooltip(link)
+    }
+}
+
+/// 초대 줄 상자 바탕(파랑 10% · 테 35% · 모서리 9) — 🔑 줄과 혼자인 그룹 줄이 같이 쓴다.
+struct InviteInlineBoxBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 9)
+            .fill(CheckTheme.accent.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
+    }
+}
+
+/// 그룹을 만든 직후 나 혼자인 그룹 — 내 줄 아래 한 줄 '아직 나 혼자예요 [링크 복사]'(맥 셋째 판 §4-3-3 4).
+/// 둘째 판의 '초대 링크를 보내 보세요'는 단추와 같은 말이라 뺐다.
+struct GroupSoloInviteRow: View {
+    let link: String
+
+    static let text = "아직 나 혼자예요"
+
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(Self.text)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            InviteLinkCopyButton(link: link, copied: $copied)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(InviteInlineBoxBackground())
     }
 }
 

@@ -20,6 +20,21 @@ struct GroupPickerEntry: Equatable, Identifiable, Sendable {
     var pendingRequests: Int
     /// 그룹 사진 주소(`team_mine.photo_path`, 꼴이 틀리면 nil — 0.4.3 그룹 사진 보기). nil 이면 첫 글자 네모.
     var photoURL: URL? = nil
+    /// 그 그룹 대화방 안 읽은 수(맥 셋째 판 §4-3-3 1 — 다른 그룹 줄만. 고른 그룹은 머리 [대화방] 단추가 말한다).
+    var chatUnread: Int = 0
+    /// 방금 가입 요청이 승인됐다 — 줄 끝에 한 번 '들어왔어요'(§4-3-3 2).
+    var joinedNow: Bool = false
+
+    var id: String { teamID }
+}
+
+/// ▾ 목록 아래 칸의 한 줄 — 기다리는 가입 요청('기다리는 중 [거두기]') 또는 끝난 요청('들어가지 못했어요' 한 번).
+struct GroupPickerWaitingEntry: Equatable, Identifiable, Sendable {
+    let teamID: String
+    var name: String
+    var photoURL: URL? = nil
+    /// 참 = 요청이 끝났다(들어가지 못했어요 · 단추 없음). 거짓 = 기다리는 중 · [거두기].
+    var closed: Bool = false
 
     var id: String { teamID }
 }
@@ -31,21 +46,66 @@ enum GroupPickerText {
     /// 이름 단추 툴팁 · 보이스오버 힌트(아이폰 `GroupsText.pickerHint` 와 같은 말).
     static let pickerHint = "그룹 바꾸기"
     static let settingsHelp = "그룹 설정"
+    /// 다른 그룹 줄 오른쪽 칸 — 그 그룹 설정(가입 요청)으로 간다.
+    static func requests(_ count: Int) -> String { "요청 \(count) ›" }
+    static func requestsHelp(_ count: Int) -> String { "가입 요청 \(count)개 보기" }
+    static func chatHelp(_ count: Int) -> String { "안 읽은 글 \(count)개" }
+    /// ▾ 옆 빨간 수의 말(다른 그룹에 기다리는 가입 요청).
+    static func badgeHelp(_ count: Int) -> String { "다른 그룹 가입 요청 \(count)개" }
 }
 
 extension WorkTimerStore {
     /// 목록 줄들 — 내 그룹 전부(서버 순서 그대로), 지금 고른 그룹에 ✓. 문이 닫혀 있으면 빈 목록.
     var groupPickerEntries: [GroupPickerEntry] {
         guard showsGroupSwitcher else { return [] }
+        let joined = Set(groupJoinOutcomes.filter(\.joined).map(\.teamID))
         return myGroups.map { group in
-            GroupPickerEntry(
+            let isSelected = group.teamId == selectedGroupID
+            return GroupPickerEntry(
                 teamID: group.teamId,
                 name: group.name ?? "그룹",
-                isSelected: group.teamId == selectedGroupID,
-                pendingRequests: group.teamId == selectedGroupID ? 0 : pendingRequestBadge(for: group),
-                photoURL: GroupPhoto.url(path: group.photoPath)
+                isSelected: isSelected,
+                pendingRequests: isSelected ? 0 : pendingRequestBadge(for: group),
+                photoURL: GroupPhoto.url(path: group.photoPath),
+                // 고른 그룹의 새 글은 머리 [대화방] 단추가 말한다 — 목록에는 다른 그룹 것만(할 일이 있는 것만).
+                chatUnread: isSelected || !showsGroupChat ? 0 : groupChatUnread(for: group.teamId),
+                joinedNow: joined.contains(group.teamId)
             )
         }
+    }
+
+    /// ▾ 목록 아래 칸 — 기다리는 가입 요청(서버 순서) 뒤에 끝난 요청('들어가지 못했어요' 한 번). 둘째 판의 '2일'은 넣지 않는다.
+    var groupPickerWaitingEntries: [GroupPickerWaitingEntry] {
+        guard showsGroupSwitcher else { return [] }
+        let waiting = outgoingJoinRequests.compactMap { request -> GroupPickerWaitingEntry? in
+            guard let teamID = request.teamId else { return nil }
+            return GroupPickerWaitingEntry(teamID: teamID, name: request.name ?? "그룹",
+                                           photoURL: GroupPhoto.url(path: request.photoPath))
+        }
+        let closed = groupJoinOutcomes.filter { !$0.joined }.map {
+            GroupPickerWaitingEntry(teamID: $0.teamID, name: $0.name, photoURL: GroupPhoto.url(path: $0.photoPath), closed: true)
+        }
+        return waiting + closed
+    }
+
+    /// ▾ 옆 빨간 수 — 다른 그룹에 기다리는 가입 요청의 합(할 일). 0 이면 없음.
+    var groupPickerBadge: Int {
+        groupPickerEntries.reduce(0) { $0 + $1.pendingRequests }
+    }
+
+    /// 목록이 보였다가 접혔다 — 그 안에서 한 번 말한 가입 결과를 지운다(들어왔어요 · 들어가지 못했어요 모두 목록에 있었다).
+    func acknowledgePickerJoinOutcomes() {
+        guard showsGroupSwitcher else { return }
+        acknowledgeGroupJoinOutcomes(groupJoinOutcomes.map(\.teamID))
+    }
+
+    /// 다른 그룹 줄의 '요청 N ›' — 그 그룹을 고르고 그 그룹 설정(가입 요청 칸이 있는 곳)을 연다.
+    func openGroupRequestsFromPicker(_ teamID: String) async {
+        guard showsGroupSwitcher else { return }
+        if teamID != selectedGroupID {
+            guard await selectGroup(teamID) else { return }
+        }
+        openGroupPanel(.settings)
     }
 
     /// 목록에서 골랐다 — 지난 칩과 같은 길(`selectGroup`). 이미 고른 그룹이면 아무 일도 없다.

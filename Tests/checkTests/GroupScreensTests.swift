@@ -509,7 +509,7 @@ struct GroupScreensTests {
         let group = F.decode(GroupSummary.self, F.row(F.teamA, "아잉", role: "deputy", visibility: "private", join: "approval"))
         let item = F.decode(PublicGroupItem.self, #"{"team_id":"x","name":"아잉","member_count":3,"join_policy":"approval","weekly_goal_hours":10}"#)
         var texts: [String] = [
-            GroupScreenCopy.hubTitle, GroupScreenCopy.settingsTitle, GroupScreenCopy.personalTitle, GroupScreenCopy.personalLead,
+            GroupScreenCopy.hubTitle, GroupScreenCopy.settingsTitle, GroupScreenCopy.personalTitle,
             GroupScreenCopy.waitingApproval, GroupScreenCopy.cancelRequest, GroupScreenCopy.inviteCodeLabel,
             GroupScreenCopy.codeOnlyForManagers, GroupScreenCopy.codeHint, GroupScreenCopy.findEmpty, GroupScreenCopy.findLoading,
             GroupScreenCopy.noRequests, GroupScreenCopy.adminManaged, GroupScreenCopy.ownerLeaveNote,

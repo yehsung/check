@@ -193,10 +193,11 @@ struct GroupPhotoSourceContractTests {
         // A1 대화방 묶음 · A2 패널 머리 · A3 고르기 목록 · A4 허브 내 그룹 · A5 보낸 요청 · A6 공개 줄 · A7 초대 미리보기 두 갈래 ·
         // A8 들어왔어요 · A9 리그 줄 · A10 홈 카드 머리. 0.4.4 에 설정 칸 · 칩 둘 · 지난 확성기 머리가 더해진다.
         // 0.4.4(인계 7-3 #26-2): 설정 칸 72 · 확성기 칩 · 지난 확성기 머리 · 프로필 '같이 있는 그룹' 칩이 더해져 열다섯.
-        #expect(calls.count == 15, "\(calls.map { "\($0.file): \($0.text)" })")
+        // 맥 셋째 판 §4-3-3 6: 그룹 없는 홈의 끝난 요청 줄('들어가지 못했어요' — ClosedJoinRequestRow)이 더해져 열여섯.
+        #expect(calls.count == 16, "\(calls.map { "\($0.file): \($0.text)" })")
         let byFile = Dictionary(grouping: calls, by: \.file).mapValues(\.count)
         // A2 · A3 · A4 · A5 · A6 · A7×2 · A8 · A10(이름 ▾ 단추 안) = 그룹 화면 파일 아홉.
-        #expect(byFile == ["CheckGroupChatRooms.swift": 1, "CheckGroupScreens.swift": 9, "CheckComponents.swift": 1,
+        #expect(byFile == ["CheckGroupChatRooms.swift": 1, "CheckGroupScreens.swift": 10, "CheckComponents.swift": 1,
                            "CheckGroupPhotoEditor.swift": 1, "CheckMegaphoneComposer.swift": 1, "CheckMegaphoneFeedPanel.swift": 1,
                            "CheckPersonProfileCard.swift": 1], "\(byFile)")
         // 표지가 홀로 서는(읽히는) 자리는 설정 칸 72 하나뿐 — 나머지는 옆에 이름 글자가 보여 숨김(§8-3 ⑤ · §8-5 ④ · §8-7-4).
@@ -223,7 +224,8 @@ struct GroupPhotoSourceContractTests {
     func headersReadSelectedGroup() throws {
         let sources = try Self.sources()
         let menu = try #require(sources["CheckMenuView.swift"])
-        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath))"))
+        // 맥 셋째 판 §4-3-3 1: ▾ 옆 빨간 수를 맨 끝 인자(badge:)로 더했다.
+        #expect(menu.contains("GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath),"))
         let screens = try #require(sources["CheckGroupScreens.swift"])
         #expect(screens.contains("GroupPhotoBadge(name: name, url: photoURL, size: TeamHeaderWidthBudget.groupBadgeWidth, decorative: true)"),
                 "홈 카드 머리 표지 크기가 폭 예산 상수가 아니다(14pt 로 줄일 때 두 곳을 고쳐야 한다)")

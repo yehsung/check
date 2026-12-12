@@ -595,7 +595,7 @@ func v0337_0시간_우리팀도_그_주_표에_남는다_그래서_없음을_단
     #expect(!idle.myTeamMissing, "0시간을 '그 주엔 팀이 없었다'로 읽었다 — 두 사실이 섞였다")
     #expect(LeagueWeekNote.text(isPastWeek: true, myTeamMissing: idle.myTeamMissing) == LeagueWeekNote.pastWeek)
     #expect(LeaderboardRow.caption(row(mine, "우리", seconds: 0, participants: 0), now: v0337Now)
-            == "각자 목표 40시간 · 총 0시간 00분 · 3명 중 0명 참여")
+            == "각자 목표 40시간 · 총 0시간 · 3명 중 0명 참여")
 
     // ② 행이 **아예 없을** 때만 단정한다(서버의 유령 팀 제외 — 그 주엔 팀이 만들어지지도 않았다).
     let absent = [row("a", "가팀", seconds: 3600, participants: 1)].leagueDisplay(myTeamID: mine)
@@ -660,13 +660,13 @@ func v0337_과거_주_캡션은_근무_중_조각을_아예_뺀다() {
     #expect(!thisWeek.isPastWeek(now: v0337Now))
     #expect(past.isPastWeek(now: v0337Now))
 
-    // 이번 주 문장은 **한 글자도 안 바뀌었다**(회귀 금지 — 이 리터럴이 기존 화면의 계약이다).
-    #expect(LeaderboardRow.caption(thisWeek, now: v0337Now) == "각자 목표 40시간 · 총 20시간 00분 · 3명 · 0명 근무중")
+    // 맥 셋째 판 decl-04: 이 문장은 줄 말풍선이 됐고 '00분' · '0명 근무중'(0)은 적지 않는다.
+    #expect(LeaderboardRow.caption(thisWeek, now: v0337Now) == "각자 목표 40시간 · 총 20시간 · 3명")
 
     // 과거 주(2026-09-22 확정): '근무 중' 조각이 **통째로** 사라지고 "N명 중 M명 참여"가 대신 선다.
     // 목표 라벨은 **바뀌지 않는다** — 목표가 현재값이라는 사실은 화면에서 빼고 주석에만 남긴다는 확정 때문이다.
     let pastCaption = LeaderboardRow.caption(past, now: v0337Now)
-    #expect(pastCaption == "각자 목표 40시간 · 총 20시간 00분 · 3명 중 2명 참여")
+    #expect(pastCaption == "각자 목표 40시간 · 총 20시간 · 3명 중 2명 참여")
     #expect(!pastCaption.contains("근무"), "과거 주 캡션에 '근무' 류가 남았다: \(pastCaption)")
     #expect(!pastCaption.contains("그때"), "머리글 한 줄이 이미 할 말을 행이 또 한다: \(pastCaption)")
     #expect(!pastCaption.contains("지금 목표"), "목표가 현재값이라는 고백이 화면에 남았다: \(pastCaption)")
@@ -677,13 +677,13 @@ func v0337_과거_주_캡션은_근무_중_조각을_아예_뺀다() {
         center: nil, weekStart: "2026-09-14", participantCount: nil
     )
     let unknown = LeaderboardRow.caption(noCount, now: v0337Now)
-    #expect(unknown == "각자 목표 40시간 · 총 20시간 00분 · 3명 중 참여 인원 모름", "캡션: \(unknown)")
+    #expect(unknown == "각자 목표 40시간 · 총 20시간 · 3명 중 참여 인원 모름", "캡션: \(unknown)")
     #expect(!unknown.contains("7명"), "과거 주에 '지금 근무 중' 숫자가 새어 나왔다: \(unknown)")
 
     // weekStart 를 모르는 행(주 칸 자체가 없는 구버전 RPC)은 **이번 주**다 — 가장 흔한 화면이 거짓말하지 않게.
     let legacy = TeamLeaderboardEntry(id: "t", name: "팀", weeklyGoalHours: 40, totalSeconds: 72_000, workingCount: 7, memberCount: 3)
     #expect(!legacy.isPastWeek(now: v0337Now))
-    #expect(LeaderboardRow.caption(legacy, now: v0337Now) == "각자 목표 40시간 · 총 20시간 00분 · 3명 · 7명 근무중")
+    #expect(LeaderboardRow.caption(legacy, now: v0337Now) == "각자 목표 40시간 · 총 20시간 · 3명 · 7명 근무중")
 }
 
 @Test

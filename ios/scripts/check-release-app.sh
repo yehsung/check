@@ -166,19 +166,19 @@ import sys
 
 # 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
-    # 1.0.25 — 기능마다 한 줄(모두 16B 를 넘는다 · 폰이 부르는 자리). 횟수는 아직 안 쟀다(None) — build 42 아카이브로 재서 박는다.
-    ("그룹 사진을 올려 주세요", None),                                     # 그룹 만들 때 사진 필수(`GroupsText`)
-    ("인터넷 연결이 끊겼어요", None),                                      # B44 끊김 한 줄(`MobileConnectivity`)
-    ("나를 불렀어요", None),                                               # '@이름' 부르기(`GroupChatMentions`)
-    ("반응을 너무 자주 눌렀어요 · 잠시 뒤 다시 해 주세요", None),                # 이모지 반응(`ChatReactions`)
-    ("이 기기를 뺄까요?", None),                                           # A45 로그인한 기기(`SignedInDeviceWire`)
-    ("1시간에서 168시간 사이로 정해 주세요.", None),                           # A48 내 주간 목표(`WeeklyGoalWire` — 스위치 꺼져도 글자는 있다)
-    ("이어 쓰면 제보가 다시 열려요", None),                                   # B15 제보 답장 이어 쓰기(`FeedbackThreadWire`)
-    ("눈사람 아잉이", None),                                               # A13 눈사람 아잉이(`RemoteArtCharacters`)
-    ("알림을 켜 두세요", None),                                            # A04 첫 안내 네 장(`MobileFirstRunGuide`)
-    ("지금은 집중 모드를 켤 수 없어요", None),                                 # A03 집중 모드(`MessagesRules`)
-    ("운영자 공지", None),                                                 # F05 운영자 공지(`AppNoticeStore`)
-    ("같은 그룹 사람끼리는 할 수 없는 게임이에요", None),                         # 그룹 게임 잠그기(`GroupGameBlocks`)
+    # 1.0.25 — 기능마다 한 줄(모두 16B 를 넘는다 · 폰이 부르는 자리). 횟수는 12-12 build 42 아카이브 실측(a0dcb54e3) — '나를 불렀어요' 2회 = 배지 글 + 알림 글.
+    ("그룹 사진을 올려 주세요", 1),                                     # 그룹 만들 때 사진 필수(`GroupsText`)
+    ("인터넷 연결이 끊겼어요", 1),                                      # B44 끊김 한 줄(`MobileConnectivity`)
+    ("나를 불렀어요", 2),                                               # '@이름' 부르기(`GroupChatMentions`)
+    ("반응을 너무 자주 눌렀어요 · 잠시 뒤 다시 해 주세요", 1),                # 이모지 반응(`ChatReactions`)
+    ("이 기기를 뺄까요?", 1),                                           # A45 로그인한 기기(`SignedInDeviceWire`)
+    ("1시간에서 168시간 사이로 정해 주세요.", 1),                           # A48 내 주간 목표(`WeeklyGoalWire` — 스위치 꺼져도 글자는 있다)
+    ("이어 쓰면 제보가 다시 열려요", 1),                                   # B15 제보 답장 이어 쓰기(`FeedbackThreadWire`)
+    ("눈사람 아잉이", 1),                                               # A13 눈사람 아잉이(`RemoteArtCharacters`)
+    ("알림을 켜 두세요", 1),                                            # A04 첫 안내 네 장(`MobileFirstRunGuide`)
+    ("지금은 집중 모드를 켤 수 없어요", 1),                                 # A03 집중 모드(`MessagesRules`)
+    ("운영자 공지", 1),                                                 # F05 운영자 공지(`AppNoticeStore`)
+    ("같은 그룹 사람끼리는 할 수 없는 게임이에요", 1),                         # 그룹 게임 잠그기(`GroupGameBlocks`)
     # 1.0.24 — 나머지 기능마다 한 줄(모두 16B 를 넘는다). 횟수는 12-07 build 41 아카이브 실측(908f6b6e) — '해산' 2회 = 이름 없는 꼴 + 이름 있는 꼴 꼬리.
     ("이 글을 가릴까요?", 1),                                            # A46 그룹장 가리기 확인 제목(`GroupsText.hideConfirmTitle`)
     ("이 대화 알림을 껐어요", 1),                                         # A05 1:1 알림 끄기 안내(`MessageMuteStore.mutedText`)

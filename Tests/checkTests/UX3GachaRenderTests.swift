@@ -100,8 +100,10 @@ struct UX3GachaRenderTests {
         #expect(store.gachaNotice == "교환할 수 없는 캐릭터예요" && store.gachaNoticeIsError)
         #expect(store.gachaInfo?.shards == 23 && !store.ownedCharacterIDs.contains("fox"))
         #expect(store.gachaPickedExchangeID == "fox", "거절 한 줄이 설 판이 사라졌다")
-        let rep = try #require(UX3ShopRenderTests.render(Self.shop(store), appearance: NSAppearance(named: .darkAqua)))
-        UX3ShopRenderTests.save(rep, name: "shop-gacha-not-exchangeable-dark.png")
+        for (look, appearance) in [("dark", NSAppearance(named: .darkAqua)), ("light", NSAppearance(named: .aqua))] {
+            let rep = try #require(UX3ShopRenderTests.render(Self.shop(store), appearance: appearance))
+            UX3ShopRenderTests.save(rep, name: "shop-gacha-not-exchangeable-\(look).png")
+        }
     }
 
     // MARK: - 렌더(시안 ⑥ · ⑦ · ⑦-나 · §5-1 아홉 · 확률표)

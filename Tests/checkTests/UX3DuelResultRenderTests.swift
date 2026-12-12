@@ -260,3 +260,50 @@ struct UX3DuelResultRenderTests {
         #expect(expanded.contains("반대로회전") && expanded.contains("바로내리기"), "펼친 조작 표가 안 보인다")
     }
 }
+
+// MARK: - 1:1 오목 판(decl-14) — 그룹 모드 대화 칸 풀이 줄 · 좌표 글자
+
+private let drGroupGates = GroupGates(bootstrap: AppBootstrap(status: .ok, mode: .group))
+
+@MainActor
+private func drGomokuStore() -> GomokuStore {
+    let opponent = GomokuUser(id: "00000000-0000-0000-0000-000000000011", displayName: "민수", avatarURL: nil,
+                              characterID: "fox", isWorking: true, isCapable: true, inMatch: false, center: nil)
+    var board = GomokuBoard()
+    for n in ["F8", "G8", "H6", "H7", "L4"] { if let p = GomokuPoint(notation: n) { board[p] = .black } }
+    for n in ["C3", "M12", "K13", "B14", "D12"] { if let p = GomokuPoint(notation: n) { board[p] = .white } }
+    let store = GomokuStore()
+    store.phase = .playing
+    store.rubyBalance = 32
+    store.record = GomokuRecord(wins: 7, losses: 3, draws: 1)
+    store.isWindowVisible = false
+    store.duelGroup.gates = { drGroupGates }
+    store.match = GomokuMatchState(
+        id: "match-1", stake: 10, myColor: .black, opponent: opponent, board: board,
+        lastMove: GomokuPoint(notation: "D12"), moveCount: 10, turn: .black,
+        deadline: Date().addingTimeInterval(18), isFinished: false, outcome: nil, endReason: nil,
+        rubyDelta: nil, blackPassed: false)
+    return store
+}
+
+@MainActor
+@Suite("맥 셋째 판 · 1:1 오목 판(decl-14)", .serialized)
+struct UX3GomokuBoardRenderTests {
+    @Test("그룹 모드 판 — '빠른 문구만' 풀이 줄 없음 · 좌표 글자 없음 · 빠른 말 칩은 그대로")
+    func groupModeBoard() throws {
+        var text = ""
+        for dark in [true, false] {
+            let panel = GomokuPanel(store: drGomokuStore(),
+                                    me: { GomokuPlayerFace(name: "영식", avatarURL: nil, characterID: "shiba") },
+                                    clipsOverflowInsteadOfScroll: true)
+            let bitmap = try drBitmap(panel, dark: dark)
+            drSave(bitmap, "decl-14-gomoku-group-\(dark ? "dark" : "light").png")
+            if dark { text = drSquash(try drRead(bitmap)) }
+        }
+        print("[오목] \(text)")
+        #expect(!text.contains("빠른문구만"), "그룹 모드 풀이 줄이 남았다(decl-14)")
+        #expect(text.contains("안녕하세요") || text.contains("잘뒀어요"), "빠른 말 칩이 사라졌다")
+        // 좌표 글자: 판 둘레의 'ABCDEFGHIJKLMNO' 줄 · 1~15 가 글자 읽기에 잡히지 않는다.
+        #expect(!text.contains("ABCDE") && !text.contains("KLMNO"), "좌표 글자가 남았다(decl-14)")
+    }
+}

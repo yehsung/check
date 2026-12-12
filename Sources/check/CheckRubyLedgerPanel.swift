@@ -9,7 +9,7 @@ import SwiftUI
 // 판정 · 문구는 전부 코어(`RubyLedgerStore` · `RubyLedgerText` · `RubyLedgerDay`)에 있고, 이 파일은 그리기만 한다.
 //
 // ── 높이 ── 지난 확성기 페이지와 같은 예산(`MegaphoneFeedLayout.listCap`)을 쓴다 — 같은 디스패치 자리 · 같은 고정 크롬이다.
-// ── 줄 ── 왼쪽: 서버 글자(label) · 덧붙임(판돈 · 등수 …) · 시각(24시간제 "14:05" — 세 기기 같음). 오른쪽: +받음(초록) / −씀 · 그 뒤 잔액. 날짜(서울)마다 머리.
+// ── 줄 ── 왼쪽: 서버 글자(label) · 덧붙임(판돈 · 등수 …) · 시각(24시간제 "14:05" — 세 기기 같음). 오른쪽: +받음(초록) / −씀(셋째 판 decl-21 — 그 줄 뒤 잔액은 말풍선으로). 날짜(서울)마다 머리.
 
 enum RubyLedgerLayout {
     static let spacing: CGFloat = MegaphoneFeedLayout.spacing
@@ -119,20 +119,17 @@ struct CheckRubyLedgerPanel: View {
                     .minimumScaleFactor(0.85)
             }
             Spacer(minLength: 6)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(RubyLedgerText.delta(item.delta))
-                    .font(.callout.weight(.bold))
-                    .monospacedDigit()
-                    .foregroundStyle(item.delta >= 0 ? CheckTheme.working : CheckTheme.primaryText)
-                Text(RubyLedgerText.balanceAfter(item.balanceAfter))
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            .fixedSize()
+            // 셋째 판(decl-21): 줄 = 이름 · 시각 · '+30'만. 줄마다 붙던 그때 잔액('잔액 129')은 뺐다 — 지금 잔액은 머리에 크게 있다.
+            // 그때 잔액은 그 줄에 마우스를 올리면(말풍선) · 읽는 말에 남는다.
+            Text(RubyLedgerText.delta(item.delta))
+                .font(.callout.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(item.delta >= 0 ? CheckTheme.working : CheckTheme.primaryText)
+                .fixedSize()
         }
         .padding(.vertical, Layout.rowVerticalPadding)
+        .contentShape(Rectangle())
+        .checkTooltip(RubyLedgerText.balanceAfter(item.balanceAfter))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(RubyLedgerText.spoken(item, timeZone: timeZone))
     }

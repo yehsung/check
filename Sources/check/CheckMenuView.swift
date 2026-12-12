@@ -1429,13 +1429,12 @@ struct CheckMenuView: View {
                                 onBack: { store.closeRubyLedger() }
                             )
                         } else {
-                            // 상점(v0.3.17). 들어오는 문은 헤더의 루비 잔량 칩 하나뿐이라 [뒤로]가 돌아갈
-                            // 곳은 언제나 홈이다(캐릭터 패널과 같은 규약 — origin 을 물을 이유가 없다).
+                            // 상점(v0.3.17). 셋째 판(4-1-2 5번): 캐릭터 고르기에서 열었으면 [뒤로]가 고르기로 돌아간다(`backFromShopPanel`).
                             CheckShopPanel(
                                 store: store,
                                 extraChromeHeight: listExtraChromeHeight,
                                 clipsOverflowInsteadOfScroll: previewClipsOverflowList,
-                                onBack: { store.closeShopPanel() }
+                                onBack: { store.backFromShopPanel() }
                             )
                         }
                     } else if store.isCharacterPanelVisible {
@@ -1463,7 +1462,9 @@ struct CheckMenuView: View {
                             onLocked: { store.openShopForLockedCharacter($0) },
                             priceOf: { store.shopPrice(of: $0) },
                             // 얻을 길이 안 보이는 황금 · 무지개 아잉이(그 캐릭터를 안 내는 뽑기 · 뽑기 없는 서버)는 카드째 뺀다 — 폰 고르기와 같은 규칙(v0.3.54 · v0.3.59).
-                            isListed: { store.isCharacterListed($0) }
+                            isListed: { store.isCharacterListed($0) },
+                            // 셋째 판(4-1-2 3번): 머리 오른쪽 '상점 ›' — 상점 ‹ 는 이 화면으로 돌아온다.
+                            onOpenShop: { store.openShop(origin: .characterPicker) }
                         )
                     } else if store.isGroupPanelVisible {
                         // 그룹 화면(그룹 개편 M4). 여는 문(`openGroupPanel`)이 그룹 화면 문(groups_ui)을 보므로 켜는 날 전엔 서지 않는다.

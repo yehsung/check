@@ -23,10 +23,40 @@ enum ShopSelection: Equatable, Hashable {
     case omokSkin(OmokStoneSkin)
 }
 
-/// 상점 아래 칸의 탭(v0.3.81). 서버에 스킨 상점이 없으면 탭 없이 캐릭터만(예전 모양).
+/// 상점 탭(셋째 판 4-1-1 1번 — 대표 1번 "글자로 있는게 각각 버튼이 너무 구분되지 않고 잘 안보여"): 아이콘 + 글 단추 넷
+/// [캐릭터 · 뽑기 · 오목알 · 소모품]. 예전 맨 위 소모품 카드(울트라 · 확성기)는 [소모품] 탭으로, 뽑기 카드는 [뽑기] 탭으로 옮겼다.
+/// 서버에 뽑기가 없으면 [뽑기], 스킨 상점이 없으면 [오목알]을 뺀다(`visible`).
 enum ShopTab: Equatable, Hashable, CaseIterable {
     case characters
+    case gacha
     case omokSkins
+    case consumables
+
+    var title: String {
+        switch self {
+        case .characters: return OmokSkinShopText.tabCharacters
+        case .gacha: return ShopText.tabGacha
+        case .omokSkins: return OmokSkinShopText.tabSkins
+        case .consumables: return ShopText.tabConsumables
+        }
+    }
+
+    /// 지금 세울 탭(순서 고정). [캐릭터] · [소모품]은 언제나 선다.
+    static func visible(gachaAvailable: Bool, omokSkinsAvailable: Bool) -> [ShopTab] {
+        allCases.filter {
+            switch $0 {
+            case .gacha: return gachaAvailable
+            case .omokSkins: return omokSkinsAvailable
+            case .characters, .consumables: return true
+            }
+        }
+    }
+}
+
+/// 상점을 연 문(셋째 판 4-1-2 5번). 캐릭터 고르기에서 왔으면 상점 ‹ 가 고르기로 돌아간다.
+enum ShopOrigin: Equatable, Sendable {
+    case home
+    case characterPicker
 }
 
 /// 루비 아이콘 비트맵. 번들에서 한 번만 읽어 캐시한다.
@@ -221,6 +251,112 @@ enum ShopText {
         guard selection != nil, let price, let balance, balance < price else { return " " }
         return WorkTimerStore.shortfallNotice(need: price, have: balance)
     }
+
+    // ── 셋째 판(4-1-1) 탭 · 칸 글 · 한 줄 판 ─────────────────────────────────────────────────
+
+    static let tabGacha = "뽑기"
+    static let tabConsumables = "소모품"
+    /// 칸 글 한 마디(4번 — '뽑기 또는 조각 20개'는 두 줄로 넘쳤다). 조각 수는 [뽑기] 탭 교환 칸에.
+    static let cellGachaOrShards = "뽑기 · 조각"
+    /// 흑우(조각 교환 전용) 칸 글.
+    static let cellShardTrade = "조각 교환"
+    /// 선물 잠긴 칸 글(자물쇠 옆). 어떤 선물인지는 칸을 고르면 판 오른쪽에.
+    static let cellGift = "선물"
+    /// 미션 보상 잠긴 칸 글(자물쇠 옆). 시안에 없던 칸 — 선물 칸과 같은 한 마디 꼴.
+    static let cellMission = "미션"
+    static let wornBadge = "착용 중"
+    static let wear = "입기"
+    static let wearNow = "지금 입기"
+    static let openGift = "선물 열기"
+    static let toGachaTab = "뽑기 탭으로 ›"
+    static let toMission = "미션 ›"
+    /// 루비 칩 말풍선(8번 — 루비 모으는 길은 칩에 마우스를 올리면). 폰 `MeText.shopLede` 결.
+    static let rubyEarnHint = "루비는 미니게임 순위 상금과 근무 미션으로 모여요"
+
+    /// 루비가 모자라면 단추 자리에 한 마디(테 없음). 값 · 잔량을 모르면 nil — 숫자를 지어내지 않는다.
+    static func shortfall(price: Int?, balance: Int?) -> String? {
+        guard let price, let balance, balance < price else { return nil }
+        return "루비 \(price - balance)개 부족"
+    }
+
+    /// 산 직후 판 글 — "여우를 샀어요" · "다람쥐를 샀어요"(받침으로 을/를).
+    static func bought(_ name: String) -> String {
+        "\(name)\(objectParticle(name)) 샀어요"
+    }
+
+    /// 을/를. 한글 음절이 아니면 '를'.
+    static func objectParticle(_ word: String) -> String {
+        guard let last = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(last.value) else { return "를" }
+        return (last.value - 0xAC00) % 28 == 0 ? "를" : "을"
+    }
+
+    /// 선물 칸을 고른 판의 한 마디 — 그 선물 종류의 칸 글에서 ' 전용'을 뗀다('빼빼로 데이 선물 전용' → '빼빼로 데이 선물').
+    static func giftWord(_ copy: CharacterGiftCopy) -> String {
+        let caption = copy.lockedCaption
+        return caption.hasSuffix(" 전용") ? String(caption.dropLast(3)) : caption
+    }
+}
+
+/// 상점 [캐릭터] 탭의 한 줄 판(셋째 판 4-1-1 6~9번 — 순수 판정 한 곳). 판은 이름 · (값) · 단추 또는 한 마디뿐이다.
+enum ShopCharacterBar: Equatable {
+    /// 살 것: 값 칩 + [구매하기], 루비가 모자라면 단추 자리에 '루비 N개 부족'(`shortfall`).
+    case buy(price: Int?, shortfall: String?)
+    /// 산 직후: '여우를 샀어요' + [지금 입기].
+    case bought
+    /// 가진 칸: [입기].
+    case wear
+    /// 입은 칸: 초록 '✓ 착용 중'(누를 것 없음).
+    case worn
+    /// 선물이 와 있는 잠긴 칸: [선물 열기].
+    case openGift
+    /// 단추 자리의 테 없는 한 마디(아직 안 온 선물 '빼빼로 데이 선물' 등).
+    case say(String)
+    /// 황금 · 무지개 · 흑우: [뽑기 탭으로 ›].
+    case toGacha
+    /// 미션 보상 잠긴 칸: [미션 ›].
+    case toMission
+
+    static func of(id: String, owned: Bool, worn: Bool, justBought: Bool, rows: [ShopCharacterRow],
+                   giftArrived: Bool, gachaAvailable: Bool, price: Int?, balance: Int?) -> ShopCharacterBar {
+        if owned {
+            if worn { return .worn }
+            return justBought ? .bought : .wear
+        }
+        switch ShopCardLine.of(id: id, owned: false, rows: rows) {
+        case .missionLocked: return .toMission
+        case .giftLocked: return giftArrived ? .openGift : .say(ShopText.giftWord(WorkTimerStore.giftCopy(for: id)))
+        case .gachaOnly:
+            if gachaAvailable { return .toGacha }
+            return .say(CharacterCatalog.isShardOnlyBuiltIn(id) ? ShopText.cellShardTrade : ShopText.cellGachaOrShards)
+        case .price: return .buy(price: price, shortfall: ShopText.shortfall(price: price, balance: balance))
+        }
+    }
+}
+
+/// [캐릭터] 탭 칸 순서(셋째 판 4-1-1 3번): 살 것(싼 순) → 뽑기 · 조각 → 선물 · 미션 → 가진 것. 같은 묶음 안은 서버 순서 그대로(안정 정렬).
+/// 묶음 제목 줄은 넣지 않는다(칸 모양만 봐도 갈린다). 선물 잠긴 칸을 모두에게 보이는 정책(#d_zCowzb68KWlC)은 그대로 — 자리만 뒤로.
+/// `keepsPlace` = 이번에 상점을 연 동안 산 것 — 가진 것 묶음으로 옮기지 않고 살 것 자리에 둔다(산 칸이 눈앞에서 사라지지 않게).
+enum ShopCharacterOrder {
+    static func sorted(_ rows: [ShopCharacterRow], owned: Set<String>, keepsPlace: Set<String> = []) -> [ShopCharacterRow] {
+        func rank(_ row: ShopCharacterRow) -> Int {
+            let has = (row.owned == true || owned.contains(row.id)) && !keepsPlace.contains(row.id)
+            if has { return 3 }
+            switch ShopCardLine.of(id: row.id, owned: false, rows: rows) {
+            case .price: return 0
+            case .gachaOnly: return 1
+            case .giftLocked, .missionLocked: return 2
+            }
+        }
+        return rows.enumerated().sorted { a, b in
+            let (ra, rb) = (rank(a.element), rank(b.element))
+            if ra != rb { return ra < rb }
+            if ra == 0, a.element.price != b.element.price {
+                // 값을 모르는 칸(nil)은 살 것 묶음의 끝으로.
+                return (a.element.price ?? .max) < (b.element.price ?? .max)
+            }
+            return a.offset < b.offset
+        }.map(\.element)
+    }
 }
 
 // MARK: - 상점 격자 높이 예산 (순수 계산 — 결정적 검증 지점)
@@ -253,7 +389,12 @@ enum ShopPanelGridBudget {
     ///   처음엔 226 이었다 — 가격 칩이 없을 때(정보를 모를 때)만 잰 값이었고, 칩(아이콘 13 + 위아래 2)이 서면 카드가 23 → 27pt 로
     ///   자라 230 이 됐다. 이제 칩 자리를 늘 비워 둬서 칩 유무와 무관하게 230 이다(`V0351MegaphoneMacTests.priceChipKeepsTheChromeConstant`).
     ///   격자 상한은 700 − 216 − 230 − 5 = 249pt 로, 캐릭터 6장(2행 232pt)은 평소 화면에서 여전히 스크롤 없이 다 보인다.
-    static let chromeOutsideGrid: CGFloat = 230
+    ///   → **셋째 판(4-1-1 1번): 맨 위 소모품 구획(소제목 · 울트라 카드 · 확성기 카드 · 뽑기 카드)과 '캐릭터' 소제목을 걷고 탭 단추 넷(34pt)을
+    ///   세웠다.** 같은 절차(3장 · 6장)로 다시 잰 값이다. 판(38pt + 간격 7)은 고르기 전에는 숨지만 그 자리는 칸 격자가 받으므로
+    ///   (`CheckShopPanel.characterTab` — 격자 + 판 합은 그대로) 이 값에 판을 넣어 센다. 뽑기 카드 몫(옛 `gachaCardChrome` 31pt ·
+    ///   확성기와 한 줄 나눠 쓰기)은 카드가 [뽑기] 탭이 되며 없어졌다. 230 → **155pt**(6장 · 9장 둘 다 155.0 실측) — 격자 상한이
+    ///   700 − 216 − 155 − 5 = 324pt 로 늘어, 판을 숨긴 첫 화면은 칸 세 줄(352pt)이 다 보인다(시안 ①).
+    static let chromeOutsideGrid: CGFloat = 155
     /// 팝오버에서 패널이 아닌 부분(헤더 카드 + 푸터 + 바깥 여백).
     ///
     /// ★ **캐릭터 패널의 194pt 를 그대로 쓰면 안 된다**(처음에 그렇게 했다가 최악 조합이 717pt 로
@@ -262,30 +403,6 @@ enum ShopPanelGridBudget {
     ///   그래서 **추정하지 않고 잰 값을 쓴다**(`V0317ShopTests.popoverStaysUnderTheCapInTheWorstCase`
     ///   가 최악 조합을 렌더로 확인한다).
     static let popoverChromeOutsidePanel: CGFloat = 216
-    /// [캐릭터 뽑기] 카드(v0.3.54 — 한 줄 27pt + 소모품 구획 간격 4pt)가 크롬에 더하는 높이(pt). **실측값이다**
-    /// (`V0354GachaMacTests.gachaCardChromeMatchesMeasurement` — 카드가 선 패널과 안 선 패널의 크롬 차).
-    ///
-    /// `chromeOutsideGrid`(230)에 섞지 않은 이유: 카드는 서버가 `gacha` 를 줄 때만 선다(옛 서버 · 능력 번호 2 미만이면 숨는다).
-    /// 상수에 섞으면 숨은 때 격자가 31pt 손해를 보고, 기존 실측 계약(230)이 카드 유무에 따라 거짓이 된다. 그래서 격자는
-    /// 카드가 섰을 때만 이만큼을 **추가 크롬**으로 받아 상한을 깎는다(`CheckShopPanel.grid`) — 팝오버 합은 어느 쪽이든 같다.
-    ///
-    /// ★ **단, 격자가 받을 수 있을 때만이다.** 상한은 바닥(`minGridHeight` — 카드 한 줄)에서 멈추므로, 큰 배너(새 버전 노트 4줄 149pt ·
-    ///   앱 공지 QR 144pt)가 얹힌 화면에선 31pt 가 그대로 팝오버에 더해져 700pt 를 넘었다(리뷰 실측 714 · 711pt — 0.3.23 사고와 같은 꼴).
-    ///   격자 바닥을 더 낮추면 같은 자리를 빌리는 뽑기 패널(173)·확성기 작성기(166)가 그 자리보다 커져 또 넘는다. 그래서 그 경우엔
-    ///   카드가 **확성기 카드와 한 줄을 나눠 쓴다**(`sharesConsumableRow`) — 줄이 늘지 않으니 크롬도 안 는다(`gachaChrome`).
-    static let gachaCardChrome: CGFloat = 31
-
-    /// 뽑기 카드가 확성기 카드와 **한 줄을 나눠 쓰는가** — 격자가 카드의 높이를 받지 못할 때(상한이 바닥에 닿을 때)다.
-    /// 경계에서는 따로 선다: `extra + 31 == max − min` 이면 상한이 정확히 바닥이라 카드 높이를 격자가 다 받는다.
-    static func sharesConsumableRow(extraChromeHeight: CGFloat) -> Bool {
-        extraChromeHeight + gachaCardChrome > maxGridHeight - minGridHeight
-    }
-
-    /// 뽑기 카드가 격자 상한에서 가져가는 높이: 따로 한 줄이면 `gachaCardChrome`, 확성기와 나눠 쓰거나 카드가 없으면 0.
-    static func gachaChrome(gachaShown: Bool, extraChromeHeight: CGFloat) -> CGFloat {
-        guard gachaShown, !sharesConsumableRow(extraChromeHeight: extraChromeHeight) else { return 0 }
-        return gachaCardChrome
-    }
     static let safetySlack = CharacterPanelGridBudget.safetySlack
 
     static let maxGridHeight: CGFloat = 700 - popoverChromeOutsidePanel - chromeOutsideGrid - safetySlack
@@ -305,6 +422,22 @@ enum ShopPanelGridBudget {
     static func capHeight(extraChromeHeight: CGFloat) -> CGFloat {
         max(minGridHeight, maxGridHeight - extraChromeHeight)
     }
+
+    /// 한 줄 판 높이(예전 구매 바와 같다)와 판 위 간격.
+    static let barHeight: CGFloat = 38
+    static let barGap: CGFloat = 7
+
+    /// 탭 본문 자리의 바닥(pt) = 확성기 카드 한 줄(27 — `chromeOutsideGrid` 이력의 실측) + 간격 7 + 작성기(`MegaphoneComposer.height` 166).
+    /// [뽑기] 탭 판(`CheckGachaPanel.height` 173)도 이 안에 든다. 셋째 판에서 뽑기 · 작성기가 격자 자리를 빌리지 않고 제 탭에 서게 되어,
+    /// 캐릭터 칸이 한 줄뿐이거나(번들 자리표시) 큰 배너 + 목표 편집으로 격자가 바닥(한 줄)에 닿아도 탭을 오갈 때 창이 출렁이지 않게
+    /// 본문 자리를 이만큼은 지킨다. 평소(칸 두 줄 이상 · 배너 하나)는 격자 자리가 이보다 커서 이 바닥이 안 걸린다.
+    static let tabBodyFloor: CGFloat = 200
+
+    /// 탭 아래 본문 자리 높이 = 캐릭터 격자(상한까지) + 판 + 간격(바닥 `tabBodyFloor`). **고르든 안 고르든 · 어느 탭이든 같다**
+    /// (셋째 판 4-1-1 2번 — 고르기 전에는 판을 숨기고 그 자리를 격자가 받는다).
+    static func tabBodyHeight(rowCount: Int, extraChromeHeight: CGFloat) -> CGFloat {
+        max(tabBodyFloor, min(naturalHeight(rowCount: rowCount), capHeight(extraChromeHeight: extraChromeHeight)) + barHeight + barGap)
+    }
 }
 
 // MARK: - 상점 패널
@@ -319,8 +452,10 @@ struct CheckShopPanel: View {
     let onBack: () -> Void
 
     var body: some View {
-        // 간격 7pt — 캐릭터 패널(12)보다 좁다. 이 패널은 줄이 둘 더 붙는데(소모품 카드 · 구획 소제목 둘),
-        // 12 로 두면 크롬만 210pt 가 되어 최악 조합(배너 + 목표 편집)에서 창이 700pt 를 넘는다(실측 728pt).
+        // 간격 7pt — 캐릭터 패널(12)보다 좁다(최악 조합에서 창이 700pt 를 넘지 않게 — `ShopPanelGridBudget`).
+        let tabs = ShopTab.visible(gachaAvailable: store.isGachaAvailable, omokSkinsAvailable: !store.omokSkinsUnavailable)
+        let tab = tabs.contains(store.shopTab) ? store.shopTab : .characters
+        let region = regionHeight
         VStack(spacing: 7) {
             HStack(spacing: 8) {
                 IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
@@ -343,140 +478,199 @@ struct CheckShopPanel: View {
                 // 진입점이 아니게 됐으므로(레일의 [상점] 칸이 문이다) 잔량은 **여기서** 확인한다.
                 // 그래서 크게 그린다 — 이 화면에서 제일 먼저 읽어야 할 숫자다.
                 // 칩을 눌러도 내역이 열린다(안드로이드 판 13 과 같은 두 문 — 칩 · '루비 내역 ›'). 그림은 그대로.
+                // 셋째 판(4-1-1 8번): 루비 모으는 길은 판에서 빼고 이 칩의 말풍선으로 옮겼다.
                 Button(action: { store.openRubyLedger() }) {
                     RubyBalanceChip(balance: store.rubyBalance, highlighted: true, large: true)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focusEffectDisabled()
-                .checkTooltip(RubyLedgerText.openHint)
+                .checkTooltip(Self.rubyChipHelp)
             }
             PanelDivider()
-            // ── 구획 ①: 소모품 ────────────────────────────────────────────────────────────
-            // 사용자 지적 2026-09-13: "상점에서 울트라 찌르기도 너무 구분이 안되어 있어서 알아보기가
-            // 힘들어." 예전에는 캐릭터 카드들과 **같은 평면에 한 줄**로 얹혀 있어 다른 종류의 상품이라는
-            // 것이 안 읽혔다. 소제목 + 자기 배경을 가진 카드로 감싸 갈라 놓는다.
-            VStack(alignment: .leading, spacing: 4) {
-                sectionHeader("소모품")
-                ultraCard
-                // 캐릭터 뽑기(v0.3.54). 서버가 `gacha` 를 안 주면(옛 서버 · 능력 번호 2 미만) 카드째 숨는다 —
-                // 섰을 때 더해지는 높이(`ShopPanelGridBudget.gachaCardChrome`)만큼 격자 상한이 깎인다(`grid`).
-                // 큰 배너가 얹혀 격자가 그 높이를 못 받으면 확성기 카드와 한 줄을 나눠 쓴다(`sharesConsumableRow` — 팝오버 700pt).
-                if store.isGachaAvailable && ShopPanelGridBudget.sharesConsumableRow(extraChromeHeight: extraChromeHeight) {
-                    HStack(spacing: 4) {
-                        megaphoneCard(compact: true)
-                        gachaCard(compact: true)
-                    }
-                } else {
-                    megaphoneCard(compact: false)
-                    if store.isGachaAvailable {
-                        gachaCard(compact: false)
-                    }
-                }
-            }
-            // 확성기 작성기(v0.3.51)는 캐릭터 구획과 구매 바 **자리를 빌려** 선다 — 높이가 그 자리의 최소보다 작아서
-            // 팝오버 예산(`ShopPanelGridBudget`)에 새 항목을 만들지 않는다(`MegaphoneComposer.height` 주석).
-            // 뽑기 패널(v0.3.54)도 같은 자리를 같은 규약으로 빌린다(`CheckGachaPanel.height`). 둘은 서로 배타다.
-            if store.megaphone.isComposerOpen {
-                MegaphoneComposer(store: store)
-            } else if store.isGachaPanelOpen && store.isGachaAvailable {
+            ShopTabBar(tabs: tabs, selection: tab, enabled: store.purchasingID == nil) { store.selectShopTab($0) }
+            switch tab {
+            case .characters:
+                characterTab(region: region)
+            case .gacha:
+                // 뽑기(v0.3.54)는 [뽑기] 탭 본문이다(셋째 판). 모양은 다음 단계(A2) — 지금은 예전 뽑기 판을 그대로 세운다.
                 CheckGachaPanel(store: store, catalog: catalog)
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    // v0.3.81: [캐릭터 | 오목알] 탭 — 같은 자리 · 같은 높이 예산(격자 상자)을 나눠 쓴다. 서버에 스킨 상점이 없으면 예전 소제목.
-                    if store.omokSkinsUnavailable {
-                        sectionHeader("캐릭터")
-                        grid
-                    } else {
-                        ShopTabHeader(selection: store.shopTab) { tab in
-                            if store.shopTab != tab { store.shopTab = tab; store.shopSelection = nil; store.shopNotice = nil }
-                        }
-                        if store.shopTab == .omokSkins { omokSkinGrid } else { grid }
-                    }
-                }
-                purchaseBar
+                    .frame(height: region, alignment: .top)
+            case .omokSkins:
+                omokTab(region: region)
+            case .consumables:
+                consumablesTab
+                    .frame(height: region, alignment: .top)
             }
         }
         .padding(12)
         .pagePanelStyle()
     }
 
-    // MARK: 하단 구매 바 — **실제 구매로 가는 유일한 문**
+    /// 루비 칩 말풍선 — 모으는 길 한 줄 + 누르면 내역(칩을 눌러도 내역이 열린다).
+    static let rubyChipHelp = "\(ShopText.rubyEarnHint)\n\(RubyLedgerText.openHint)"
 
-    /// ★ **높이가 상태와 무관하게 고정이다.** 고른 것이 있든 없든, 안내가 있든 없든 같은 자리를
-    ///   차지한다 — 상태마다 높이가 달라지면 `chromeOutsideGrid` 예산이 거짓이 되고, 그 순간 창이
-    ///   700pt 상한을 넘는 조합이 생긴다(안내 줄을 "비어도 자리 유지"로 둔 것과 같은 이유).
-    ///
-    /// 예전의 별도 안내 줄을 **여기로 합쳤다**. 둘 다 "지금 무슨 일이 일어나는가"를 말하는 자리라
-    /// 합치면 높이가 한 번만 든다.
+    /// 판과 판 위 격자 사이 간격.
+    static let barGap: CGFloat = ShopPanelGridBudget.barGap
+
+    /// 탭 아래 본문 자리(`ShopPanelGridBudget.tabBodyHeight`) — 고르든 안 고르든 · 어느 탭이든 같다.
+    private var regionHeight: CGFloat {
+        ShopPanelGridBudget.tabBodyHeight(rowCount: rows.count, extraChromeHeight: extraChromeHeight)
+    }
+
+    // MARK: [캐릭터] 탭
+
+    /// 고른 칸(셋째 판 — 살 것 · 잠긴 것 · 가진 것 모두 고른다). 격자에 없는 id 면 없음.
+    private var pickedEntry: ShopCharacterRow? {
+        guard let id = store.shopPickedCharacterID else { return nil }
+        return orderedSource.first { $0.id == id }
+    }
+
+    @ViewBuilder
+    private func characterTab(region: CGFloat) -> some View {
+        let picked = pickedEntry
+        VStack(spacing: Self.barGap) {
+            grid(cap: picked == nil ? region : region - Self.purchaseBarHeight - Self.barGap)
+            if let picked {
+                characterBar(picked)
+            }
+        }
+        .frame(height: region, alignment: .top)
+    }
+
+    /// 한 줄 판(4-1-1 6~9번): 이름 · (값) · 단추 또는 테 없는 한 마디. 높이는 예전 판 그대로(38pt).
+    @ViewBuilder
+    private func characterBar(_ entry: ShopCharacterRow) -> some View {
+        // 입은 캐릭터가 바뀌면 판이 따라 바뀌어야 한다 — 선택은 UserDefaults 라 관찰 신호가 없어 방송의 `revision` 을 읽어 의존을 건다.
+        let _ = store.characterSync.broadcast.revision
+        let owned = entry.owned == true || store.ownedCharacterIDs.contains(entry.id)
+        let name = catalog.manifest(id: entry.id)?.displayName ?? entry.id
+        let busy = store.purchasingID != nil
+        let state = ShopCharacterBar.of(id: entry.id, owned: owned, worn: owned && store.wornCharacterID == entry.id,
+                                        justBought: store.shopJustBoughtID == entry.id, rows: store.shopCharacters,
+                                        giftArrived: store.cakeGiftOffer?.options.contains(entry.id) == true,
+                                        gachaAvailable: store.isGachaAvailable && store.gachaOffers(entry.id),
+                                        price: entry.price, balance: store.rubyBalance)
+        barFrame {
+            switch state {
+            case .buy(let price, let shortfall):
+                // 실패 한 줄(구매 실패 · 업데이트 필요 · 서버가 말한 모자람)은 이름 자리에 — 둘째 줄을 만들지 않는다.
+                barTitle(store.shopNotice ?? name, dim: store.shopNotice != nil)
+                if let price { RubyBalanceChip(balance: price) }
+                if let shortfall, !busy {
+                    ShopBarSay(text: shortfall)
+                } else {
+                    BuyButton(title: busy ? "…" : "구매하기", enabled: store.canConfirmShopPurchase) {
+                        store.confirmShopPurchase()
+                    }
+                }
+            case .bought:
+                barTitle(ShopText.bought(name))
+                BuyButton(title: ShopText.wearNow, enabled: !busy) { store.wearCharacter(entry.id) }
+            case .wear:
+                barTitle(name)
+                BuyButton(title: ShopText.wear, enabled: !busy) { store.wearCharacter(entry.id) }
+            case .worn:
+                barTitle(name)
+                ShopWornLabel()
+            case .openGift:
+                barTitle(name)
+                BuyButton(title: ShopText.openGift, enabled: !busy) { store.openCakeGiftWindow() }
+            case .say(let word):
+                barTitle(name)
+                ShopBarSay(text: word)
+            case .toGacha:
+                barTitle(name)
+                ShopNavButton(title: ShopText.toGachaTab) { store.selectShopTab(.gacha) }
+            case .toMission:
+                barTitle(name)
+                ShopNavButton(title: ShopText.toMission) { store.toggleMissionPanel() }
+            }
+        }
+    }
+
+    /// 판 왼쪽 글(이름 또는 한 줄 안내). 남는 폭을 다 받고 넘치면 말줄임.
+    private func barTitle(_ text: String, dim: Bool = false) -> some View {
+        Text(text)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(dim ? CheckTheme.secondaryText : CheckTheme.primaryText)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 판 틀 — 예전 구매 바와 같은 바탕 · 파랑 2pt 테 · 높이 38.
+    private func barFrame<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) { content() }
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.purchaseBarHeight)
+            .padding(.horizontal, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(CheckTheme.trackFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CheckTheme.accent, lineWidth: 2)
+                    }
+            }
+    }
+
+    // MARK: [오목알] 탭
+
+    @ViewBuilder
+    private func omokTab(region: CGFloat) -> some View {
+        let picked: Bool = { if case .omokSkin = store.shopSelection { return true } else { return false } }()
+        VStack(spacing: Self.barGap) {
+            omokSkinGrid(cap: picked ? region - Self.purchaseBarHeight - Self.barGap : region)
+            if picked { purchaseBar }
+        }
+        .frame(height: region, alignment: .top)
+    }
+
+    // MARK: [소모품] 탭
+
+    /// 울트라 · 확성기 카드(예전 맨 위 소모품 구획을 옮겨 놓기만 했다 — 모양 · 여러 장 사기는 다음 단계 A3).
+    @ViewBuilder
+    private var consumablesTab: some View {
+        VStack(alignment: .leading, spacing: Self.barGap) {
+            // 확성기 작성기(v0.3.51)를 여는 동안은 울트라 카드를 접는다 — 확성기 카드(접기 단추) + 작성기만으로 탭 본문 자리(`regionHeight`)
+            // 안에 든다(큰 배너가 얹혀 격자가 한 줄로 줄어도 팝오버가 커지지 않게 — `V0354GachaMacRenderTests.worstCasePopoverWithGacha`).
+            if !store.megaphone.isComposerOpen {
+                ultraCard
+            }
+            megaphoneCard(compact: false)
+            if store.megaphone.isComposerOpen {
+                MegaphoneComposer(store: store)
+            } else if store.shopSelection == .ultra {
+                purchaseBar
+            }
+        }
+    }
+
+    // MARK: 하단 구매 바(울트라 · 오목알) — **실제 구매로 가는 유일한 문**
+
+    /// 셋째 판: 한 줄(이름 · 값 · [구매하기] 또는 '루비 N개 부족'). 고른 것이 있을 때만 선다. 안내(구매 결과 · 실패)는 이름 자리에.
     @ViewBuilder
     private var purchaseBar: some View {
         let selection = store.shopSelection
         let price = store.shopSelectionPrice
         let busy = store.purchasingID != nil
-        HStack(spacing: 8) {
-            if ShopText.barShowsBuyButton(selection: selection, notice: store.shopNotice) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(ShopText.barTitle(selection: selection, catalog: catalog))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(selection == nil ? CheckTheme.secondaryText : CheckTheme.primaryText)
-                        .lineLimit(1)
-                    // 둘째 줄은 **언제나 그려진다**(빈 문자열이어도) — 높이를 상태에 안 맡긴다.
-                    Text(ShopText.barDetail(notice: store.shopNotice, selection: selection,
-                                            price: price, balance: store.rubyBalance))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                if let price {
-                    RubyBalanceChip(balance: price)
-                }
-                BuyButton(title: busy ? "…" : "구매하기",
-                          enabled: store.canConfirmShopPurchase) {
+        let shortfall = ShopText.shortfall(price: price, balance: store.rubyBalance)
+        barFrame {
+            barTitle(store.shopNotice ?? ShopText.barTitle(selection: selection, catalog: catalog),
+                     dim: store.shopNotice != nil)
+            if let price { RubyBalanceChip(balance: price) }
+            if let shortfall, !busy {
+                ShopBarSay(text: shortfall)
+            } else {
+                BuyButton(title: busy ? "…" : "구매하기", enabled: store.canConfirmShopPurchase) {
                     store.confirmShopPurchase()
                 }
-            } else {
-                // 선물 전용 잠긴 칸을 눌렀다(v0.3.66 생일 · v0.3.74 술 한잔) — 살 수 없으므로 [구매하기] · 값을 세우지 않고, 얻는 길만 두 줄로 말한다
-                // (한 줄이면 "루비나 뽑기로…" 에서 잘린다). 두 줄 caption2 는 바의 고정 높이 안에 든다 — 높이는 그대로다.
-                // 글자는 스토어가 고른 그 종류의 안내다(`selectShopItem` → `WorkTimerStore.giftCopy(for:)`). 미션 보상 잠긴 칸(개발 · 순록)도 이 자리다
-                // (안내 = `CharacterCatalog.missionRewardLockedHint` — 순록은 날짜로 갈린다).
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text(store.shopNotice ?? CharacterGiftCopy.birthday.lockedHint)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.purchaseBarHeight)
-        .padding(.horizontal, 10)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(CheckTheme.trackFill)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(selection == nil ? CheckTheme.border : CheckTheme.accent,
-                                      lineWidth: selection == nil ? 1 : 2)
-                }
         }
     }
 
     /// 구매 바의 고정 높이(pt). 상수로 못 박는다 — 내용에 따라 흔들리면 예산 계산이 거짓이 된다.
-    static let purchaseBarHeight: CGFloat = 38
-
-    /// 구획 소제목. 높이가 상태와 무관하게 고정이어야 예산이 참이다(둘 다 언제나 그려진다).
-    @ViewBuilder
-    private func sectionHeader(_ title: String) -> some View {
-        Text(title)
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(CheckTheme.secondaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
+    static let purchaseBarHeight: CGFloat = ShopPanelGridBudget.barHeight
 
     // MARK: 소모품 — 울트라 구매 카드
 
@@ -615,74 +809,17 @@ struct CheckShopPanel: View {
         .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
     }
 
-    // MARK: 소모품 — 캐릭터 뽑기 카드 (v0.3.54)
-
-    /// 🎁 캐릭터 뽑기 · 루비 50. 확성기 카드와 **같은 한 줄 문법**이다(칩 자리를 늘 비워 둬서 값 도착 전후 높이가 같다).
-    /// 누르면 뽑기 패널을 열고 닫는다(뽑지 않는다 — 실제 뽑기는 패널의 [뽑기 · 50] 하나뿐이다).
-    /// `compact` 면 확성기 카드와 한 줄을 나눠 쓰는 반쪽이다 — 부제(확률 공개 · 조각 N개)를 빼고 높이는 그대로다(조각 수는 패널이 말한다).
-    @ViewBuilder
-    private func gachaCard(compact: Bool) -> some View {
-        let open = store.isGachaPanelOpen
-        let price = store.gachaInfo?.price
-        Button {
-            store.toggleGachaPanel()
-        } label: {
-            HStack(spacing: compact ? 4 : 6) {
-                // 반쪽 카드는 폭이 모자라 선물 아이콘을 뺀다(제목 · 값 칩 · 펼침 표시가 다 들어가게).
-                if !compact {
-                    Image(systemName: "gift.fill")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(CheckTheme.accent)
-                }
-                Text(GachaText.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(compact ? 0.85 : 1)
-                if !compact {
-                    Text(GachaPanelText.cardSubtitle(shards: store.gachaShards))
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: compact ? 2 : 6)
-                Group {
-                    if let price {
-                        RubyBalanceChip(balance: price)
-                    } else {
-                        RubyBalanceChip(balance: nil).hidden()
-                    }
-                }
-                .fixedSize()
-                Image(systemName: open ? "chevron.up" : "chevron.down")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(CheckTheme.accent.opacity(open ? 0.22 : 0.10))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(CheckTheme.accent.opacity(open ? 1.0 : 0.35), lineWidth: open ? 2 : 1)
-                    }
-            }
-        }
-        .buttonStyle(.plain)
-        .focusEffectDisabled()
-        .disabled(store.purchasingID != nil)
-        .accessibilityLabel(open ? "캐릭터 뽑기 닫기" : (price.map { "캐릭터 뽑기, 루비 \($0)개" } ?? "캐릭터 뽑기"))
-        .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
-    }
-
     // MARK: 격자
 
+    /// 격자에 서는 칸(셋째 판 4-1-1 3번 순서 — `ShopCharacterOrder`). 서버 목록이 유일한 출처다. 아직 못 읽었으면 **번들 목록으로 자리만**
+    /// 그린다(가격 없음) — 빈 화면보다 낫고, 가격을 지어내지도 않는다. 황금 아잉이는 고르기와 같은 규칙으로 거른다(`shopGridRows`).
+    private var orderedSource: [ShopCharacterRow] {
+        ShopCharacterOrder.sorted(store.shopGridRows(catalog: catalog), owned: store.ownedCharacterIDs,
+                                  keepsPlace: store.shopBoughtThisVisit)
+    }
+
     private var rows: [[ShopCharacterRow?]] {
-        // 서버 목록이 유일한 출처다. 아직 못 읽었으면 **번들 목록으로 자리만** 그린다(가격 없음) —
-        // 빈 화면보다 낫고, 가격을 지어내지도 않는다. 황금 아잉이는 고르기와 같은 규칙으로 거른다(`shopGridRows`).
-        let source = store.shopGridRows(catalog: catalog)
+        let source = orderedSource
         var out: [[ShopCharacterRow?]] = []
         var index = 0
         while index < source.count {
@@ -693,14 +830,13 @@ struct CheckShopPanel: View {
         return out
     }
 
+    /// 칸 격자. `cap` = 이 격자가 받는 높이(고르기 전엔 판 자리까지 — `characterTab`).
     @ViewBuilder
-    private var grid: some View {
+    private func grid(cap: CGFloat) -> some View {
         let natural = ShopPanelGridBudget.naturalHeight(rowCount: rows.count)
-        // 뽑기 카드가 따로 한 줄로 서 있으면 그 줄만큼 격자 상한을 깎는다(`gachaCardChrome` 주석) — 팝오버 700pt 합이 그대로다.
-        // 확성기와 한 줄을 나눠 쓰면 줄이 안 늘었으니 깎을 것도 없다(`gachaChrome`).
-        let cap = ShopPanelGridBudget.capHeight(
-            extraChromeHeight: extraChromeHeight + ShopPanelGridBudget.gachaChrome(gachaShown: store.isGachaAvailable,
-                                                                                  extraChromeHeight: extraChromeHeight))
+        // 입은 칸 표시('✓ 착용 중')가 고르기 · 입기에 따라 바뀌게 방송의 `revision` 에 의존을 건다(`characterBar` 와 같은 이유).
+        let _ = store.characterSync.broadcast.revision
+        let worn = store.wornCharacterID
         FeedbackListBox(contentHeight: natural, capHeight: cap,
                         clipsInsteadOfScrolling: clipsOverflowInsteadOfScroll) {
             VStack(spacing: ShopPanelGridBudget.cardSpacing) {
@@ -708,7 +844,7 @@ struct CheckShopPanel: View {
                     HStack(spacing: ShopPanelGridBudget.cardSpacing) {
                         ForEach(Array(row.enumerated()), id: \.offset) { _, entry in
                             if let entry {
-                                card(entry)
+                                card(entry, wornID: worn)
                             } else {
                                 Color.clear
                                     .frame(maxWidth: .infinity)
@@ -729,16 +865,12 @@ struct CheckShopPanel: View {
         return [OmokSkinCell(skin: nil, row: nil)] + rows.map { OmokSkinCell(skin: $0.skin, row: $0) }
     }
 
-    private var omokSkinGrid: some View {
+    /// `cap` = 이 격자가 받는 높이. 탭을 오가도 패널 높이가 안 흔들리게 자리(`regionHeight`)는 `omokTab` 이 지킨다
+    /// (스킨이 셋으로 줄어 한 줄이 된 뒤 — 대표 11-10 "네온 흑백 다이아 이렇게 3개 빼."). 넘치는 쪽은 예전처럼 상한에서 스크롤한다.
+    private func omokSkinGrid(cap: CGFloat) -> some View {
         let cells = omokSkinCells
         let rowCount = (cells.count + ShopPanelGridBudget.columns - 1) / ShopPanelGridBudget.columns
         let natural = ShopPanelGridBudget.naturalHeight(rowCount: rowCount)
-        let cap = ShopPanelGridBudget.capHeight(
-            extraChromeHeight: extraChromeHeight + ShopPanelGridBudget.gachaChrome(gachaShown: store.isGachaAvailable,
-                                                                                  extraChromeHeight: extraChromeHeight))
-        // 탭을 오가도 패널 높이가 안 흔들리게 캐릭터 격자가 차지할 높이만큼은 자리를 지킨다(스킨이 셋으로 줄어 한 줄이 된 뒤 — 대표 11-10
-        // "네온 흑백 다이아 이렇게 3개 빼."). 넘치는 쪽은 예전처럼 상한에서 스크롤한다.
-        let charactersHeight = min(ShopPanelGridBudget.naturalHeight(rowCount: rows.count), cap)
         return FeedbackListBox(contentHeight: natural, capHeight: cap, clipsInsteadOfScrolling: clipsOverflowInsteadOfScroll) {
             VStack(spacing: ShopPanelGridBudget.cardSpacing) {
                 ForEach(0..<rowCount, id: \.self) { r in
@@ -755,7 +887,6 @@ struct CheckShopPanel: View {
                 }
             }
         }
-        .frame(minHeight: charactersHeight, alignment: .top)
     }
 
     private func omokSkinCard(_ cell: OmokSkinCell) -> some View {
@@ -819,34 +950,30 @@ struct CheckShopPanel: View {
     }
 
     @ViewBuilder
-    private func card(_ entry: ShopCharacterRow) -> some View {
+    private func card(_ entry: ShopCharacterRow, wornID: String) -> some View {
         let owned = entry.owned == true || store.ownedCharacterIDs.contains(entry.id)
         let busy = store.purchasingID == entry.id
-        // 루비로 안 파는 캐릭터(황금 아잉이 — v0.3.54 · 무지개 아잉이 — v0.3.59): 가격 대신 "뽑기 또는 조각 20개", 흐리게 하지 않는다
-        // (살 수 없는 게 아니라 다른 길로 얻는다). 누르면 뽑기 패널이 열린다(`selectShopItem` 이 가른다). 문구는 금빛 · 무지개빛(희귀 강조) —
-        // 서버 표식으로만 뽑기 전용인 캐릭터(희귀 아님)는 금빛 그대로다(v0.3.54 와 같다).
-        // 생일 선물 전용(케이크 아잉이 — v0.3.66): 안 가진 사람에겐 **잠긴 칸**이다 — 가격 · 루비 아이콘 대신 자물쇠 + '생일 선물 전용', 흐리게.
-        // 누르면 고르지 않고 얻는 길을 말한다(`selectShopItem` → `CakeGiftText.lockedHint`). 가진 사람은 보통 보유 칸이다.
         // 아래 줄의 갈래는 순수 판정 한 곳(`ShopCardLine.of`)이 정한다 — 시험이 같은 함수를 부른다.
+        // 셋째 판(4-1-1 4번): 칸 글은 한 마디만 — 황금 · 무지개 '뽑기 · 조각', 흑우 '조각 교환', 선물 칸 '🔒 선물', 미션 칸 '🔒 미션'.
+        // 자세한 것(조각 수 · 어떤 선물 · 얻는 길)은 칸을 고르면 판 · 말풍선에.
         let line = ShopCardLine.of(id: entry.id, owned: owned, rows: store.shopCharacters)
         let gachaOnly = line == .gachaOnly
         let giftLocked = line == .giftLocked
-        // 미션 보상 잠긴 칸(v0.3.81 개발에 찌든 아잉이 — 안 가진 사람): 자물쇠 + '미션 보상', 흐리게. 누르면 얻는 길을 말한다.
         let missionLocked = line == .missionLocked
-        // 잠긴 칸의 글자는 그 캐릭터를 주는 선물 종류의 묶음(케이크 → 생일 · 이슬 → 술 한잔 — v0.3.74).
+        let worn = owned && entry.id == wornID
+        // 잠긴 칸의 말풍선 · 읽는 말은 그 캐릭터를 주는 선물 종류 · 미션의 글(v0.3.74 · v0.3.81).
         let giftCopy = WorkTimerStore.giftCopy(for: entry.id)
-        // 미션 보상 잠긴 칸의 글자도 캐릭터마다(개발 아잉이 '누적 근무 100시간' · 순록 아잉이 '크리스마스 근무 미션').
         let missionCaption = CharacterCatalog.missionRewardLockedCaption(entry.id)
         let missionHint = CharacterCatalog.missionRewardLockedHint(entry.id)
         let affordable = !giftLocked && !missionLocked && (gachaOnly || ((store.rubyBalance).flatMap { have in entry.price.map { have >= $0 } } ?? false))
         let name = catalog.manifest(id: entry.id)?.displayName ?? entry.id
-        let picked = store.shopSelection == .character(entry.id)
+        let picked = store.shopPickedCharacterID == entry.id
         Button {
             store.selectShopItem(.character(entry.id))
         } label: {
             VStack(spacing: 4) {
-                // 카드 그림은 캐릭터 선택 패널과 **같은 것**을 쓴다(아틀라스 frontIdle 셀을 알파로 조인 전신).
-                // 두 화면이 같은 캐릭터를 다르게 그리면 "이게 그거 맞나"를 묻게 된다.
+                // 카드 그림은 캐릭터 선택 패널과 **같은 것**을 쓴다(아틀라스 frontIdle 셀을 알파로 조인 전신) — 고른 칸도 그림 하나다
+                // (셋째 판 5번 · 대표 2번 — 근무 중 · 쉴 때 두 얼굴을 세우지 않는다).
                 CharacterPortrait(characterID: entry.id,
                                   isPixelArt: catalog.manifest(id: entry.id)?.pixelArt == true)
                     .frame(width: 80, height: 56)
@@ -856,24 +983,18 @@ struct CheckShopPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 if missionLocked {
-                    ShopMissionLockedCaption(caption: missionCaption)
+                    ShopMissionLockedCaption(caption: ShopText.cellMission)
                 } else if giftLocked {
-                    ShopGiftLockedCaption(copy: giftCopy)
-                } else if gachaOnly {
-                    // 두 줄까지 — "뽑기 또는 / 조각 20개". 카드 높이(112)는 그대로다(초상 56 + 이름 + 두 줄이 그 안에 든다).
-                    // 문구는 코어 한 벌(`GachaText.gachaOnlyPrice` — 확률표 금 줄 · 폰과 같은 글자): "뽑기 또는 조각 20개", 교환값을 모르면
-                    // "뽑기 전용". 숫자는 서버 `shard_costs` 다. 가진 것은 다른 카드처럼 "보유".
-                    // 조각 교환 전용(흑우 — v0.3.78)은 "조각 20개로 교환"(뽑기에는 안 나온다).
-                    Text(owned ? GachaText.owned
-                         : CharacterCatalog.isShardOnlyBuiltIn(entry.id) ? GachaText.shardOnlyPrice(shardCost: store.gachaShardCost(of: entry.id))
-                         : GachaText.gachaOnlyPrice(shardCost: store.gachaShardCost(of: entry.id)))
+                    ShopGiftLockedCaption(caption: ShopText.cellGift)
+                } else if worn {
+                    ShopWornLabel()
+                } else if gachaOnly && !owned {
+                    // 문구 색은 금빛 · 무지개빛(희귀 강조) — 서버 표식으로만 뽑기 전용인 캐릭터(희귀 아님)는 금빛 그대로다(v0.3.54 와 같다).
+                    Text(CharacterCatalog.isShardOnlyBuiltIn(entry.id) ? ShopText.cellShardTrade : ShopText.cellGachaOrShards)
                         .font(.caption2.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(owned ? AnyShapeStyle(CheckTheme.secondaryText)
-                                               : (GachaPalette.rare(CharacterManifest.Finish(characterID: entry.id))
-                                                  ?? AnyShapeStyle(GachaPalette.gold)))
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
+                        .foregroundStyle(GachaPalette.rare(CharacterManifest.Finish(characterID: entry.id))
+                                         ?? AnyShapeStyle(GachaPalette.gold))
+                        .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 } else {
                     HStack(spacing: 3) {
@@ -892,14 +1013,15 @@ struct CheckShopPanel: View {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(CheckTheme.trackFill)
                     .overlay {
+                        // 고른 칸 파랑 2pt · 입은 칸 초록(오목알 탭 끼운 돌과 같은 테) · 가진 칸 옅은 파랑 · 나머지 테.
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(picked ? CheckTheme.accent
+                                                 : worn ? CheckTheme.working.opacity(0.7)
                                                  : (owned ? CheckTheme.accent.opacity(0.5) : CheckTheme.border),
-                                          lineWidth: picked ? 2 : 1)
+                                          lineWidth: picked || worn ? 2 : 1)
                     }
             }
-            // 살 수 없는 카드는 흐리게. 그래도 **누를 수는 있다** — 골라 보면 하단 바가 얼마가
-            // 모자란지 말해 준다(서버로는 안 나간다).
+            // 살 수 없는 카드는 흐리게. 그래도 **누를 수는 있다** — 고르면 판이 얼마가 모자란지 · 얻는 길을 한 마디로 말한다.
             .opacity(owned || affordable ? 1 : 0.5)
             .overlay(alignment: .topTrailing) {
                 if picked { pickedBadge.padding(4) }
@@ -907,12 +1029,12 @@ struct CheckShopPanel: View {
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        // 구매 중에만 막는다. 보유한 것도 누를 수 있다 — 누르면 "이미 갖고 있어요"라고 말한다
-        // (침묵하면 눌러도 아무 일이 없어 고장으로 보인다).
+        // 구매 중에만 막는다. 가진 것 · 잠긴 것도 누를 수 있다 — 고르면 판이 [입기] · [선물 열기] 등 그 칸의 길을 말한다.
         .disabled(store.purchasingID != nil)
         .checkTooltip(line.tooltip(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id), missionHint: missionHint))
         .accessibilityLabel(line.accessibilityLabel(name: name, owned: owned, gift: giftCopy, acquireHint: GachaText.acquireHint(for: entry.id),
                                                     missionCaption: missionCaption, missionHint: missionHint))
+        .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -966,12 +1088,14 @@ enum ShopCardLine: Equatable, Sendable {
 /// ('생일 선물 전용' · '술 한잔 선물 전용'). 가격 · 사기 단추 자리를 대신한다. 카드 높이(112)는 그대로다(가격 줄 한 줄 자리에 든다).
 struct ShopGiftLockedCaption: View {
     var copy: CharacterGiftCopy = .birthday
+    /// 칸 글을 따로 줄 때(셋째 판 — 상점 칸은 '선물' 한 마디). nil 이면 그 선물 종류의 `lockedCaption`.
+    var caption: String? = nil
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: "lock.fill")
                 .font(.system(size: 8, weight: .bold))
-            Text(copy.lockedCaption)
+            Text(caption ?? copy.lockedCaption)
                 .font(.caption2.weight(.bold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -1006,41 +1130,128 @@ enum OmokSkinCardLine: Equatable {
     }
 }
 
-/// [캐릭터 | 오목알] 탭 머리. 예전 소제목("캐릭터")과 같은 글자 크기 · 같은 높이라 아래 격자가 움직이지 않는다.
-struct ShopTabHeader: View {
+/// 상점 탭 단추 넷(셋째 판 4-1-1 1번). 오른쪽 레일 단추(`CheckMenuRailButton`)와 같은 말 — 판 바탕 · 1pt 테 · 둥근 10pt 네모를 같은 너비로
+/// 나란히, 고른 것은 레일의 켜진 칸과 같은 파랑 옅은 바탕 + 파랑 테 + 파랑 글. 색은 레일이 쓰는 값 그대로다(새 색 없음).
+/// 시안 `mock/shop-tabs.css`: 높이 34 · 간격 6 · 아이콘 14 + 글 12 굵게(600) · 아이콘과 글 사이 5.
+struct ShopTabBar: View {
+    let tabs: [ShopTab]
     let selection: ShopTab
+    var enabled: Bool = true
     let onSelect: (ShopTab) -> Void
 
+    static let height: CGFloat = 34
+
     var body: some View {
-        HStack(spacing: 10) {
-            tab(.characters, OmokSkinShopText.tabCharacters)
-            tab(.omokSkins, OmokSkinShopText.tabSkins)
-            Spacer(minLength: 4)
-            if selection == .omokSkins {
-                Text(OmokSkinShopText.tabNote)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
+        HStack(spacing: 6) {
+            ForEach(tabs, id: \.self) { tab in
+                button(tab)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
-    private func tab(_ tab: ShopTab, _ title: String) -> some View {
+    private func button(_ tab: ShopTab) -> some View {
         let on = selection == tab
         return Button { onSelect(tab) } label: {
-            Text(title)
-                .font(.caption2.weight(on ? .bold : .semibold))
-                .foregroundStyle(on ? CheckTheme.primaryText : CheckTheme.secondaryText)
-                .overlay(alignment: .bottom) {
-                    Capsule().fill(on ? CheckTheme.accent : Color.clear).frame(height: 2).offset(y: 3)
-                }
-                .contentShape(Rectangle())
+            HStack(spacing: 5) {
+                ShopTabGlyph(tab: tab)
+                    .frame(width: 14, height: 14)
+                Text(tab.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(on ? CheckTheme.accent : CheckTheme.secondaryText)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.height)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(on ? CheckTheme.accent.opacity(0.18) : CheckTheme.panel)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(on ? CheckTheme.accent.opacity(0.45) : CheckTheme.border, lineWidth: 1)
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
+        .disabled(!enabled)
+        .accessibilityLabel(tab.title)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// 탭 아이콘 14pt. 캐릭터 = 사람 · 소모품 = 번개(레일과 같은 SF 기호), 오목알 = 돌 하나, 뽑기 = 캡슐(원 + 가로줄 + 가운데 점 — 시안 SVG 그대로).
+/// 색은 단추 글과 같은 전경색이다.
+struct ShopTabGlyph: View {
+    let tab: ShopTab
+
+    var body: some View {
+        switch tab {
+        case .characters:
+            Image(systemName: "person.fill").font(.system(size: 11, weight: .bold))
+        case .consumables:
+            Image(systemName: "bolt.fill").font(.system(size: 11, weight: .bold))
+        case .omokSkins:
+            Image(systemName: "circle.fill").font(.system(size: 11, weight: .bold))
+        case .gacha:
+            ZStack {
+                Circle().strokeBorder(lineWidth: 1.5).padding(1.4)
+                Rectangle().frame(height: 1.5).padding(.horizontal, 1.6)
+                Circle().frame(width: 3.2, height: 3.2)
+            }
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// 판 단추 자리의 테 없는 한 마디('루비 750개 부족' · '빼빼로 데이 선물'). 누르는 단추로 보이면 안 된다 — 캡슐 없이 흐린 글(secondaryText).
+struct ShopBarSay: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(CheckTheme.secondaryText)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 2)
+    }
+}
+
+/// 초록 '✓ 착용 중'(오목알 탭 끼운 돌 표시와 같은 그림 — 새 색 없음). 칸 아래 줄과 판 오른쪽에 같이 쓴다.
+struct ShopWornLabel: View {
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+            Text(ShopText.wornBadge).font(.caption2.weight(.bold))
+        }
+        .foregroundStyle(CheckTheme.working)
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// 다른 탭 · 화면으로 가는 파랑 단추([뽑기 탭으로 ›] · [미션 ›]). 시안 `.navbtn`: 높이 22 · 파랑 옅은 캡슐 · 파랑 글.
+struct ShopNavButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(CheckTheme.accent)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(height: 22)
+                .background(Capsule().fill(CheckTheme.accent.opacity(0.14)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
     }
 }
 

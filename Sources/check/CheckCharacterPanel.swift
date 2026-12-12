@@ -46,6 +46,8 @@ struct CheckCharacterPanel: View {
     /// 이 캐릭터의 카드를 **세우는가**(v0.3.54). 기본값은 전부 — 앱은 `WorkTimerStore.isCharacterListed` 를 넣어, 얻을 길이 안 보이는
     /// 황금·무지개 아잉이(뽑기가 그 캐릭터를 안 냄 · 안 가짐 · 서버 목록에 없음)를 뺀다(잠긴 카드가 그 캐릭터 없는 뽑기로 보내는 막다른 길이 된다).
     var isListed: (String) -> Bool = { _ in true }
+    /// 머리 오른쪽 '상점 ›'(셋째 판 4-1-2 3번 — 상점 머리 '루비 내역 ›'과 같은 꼴). nil 이면 문을 세우지 않는다(시험 · 미리 보기).
+    var onOpenShop: (() -> Void)? = nil
 
     /// 저장이 **이긴 뒤** 한 번 불린다. 서버(`profiles.character`)에 밀어 넣는 자리다 —
     /// 로컬 저장만으로는 내 화면만 바뀌고 남에게는 영원히 아잉으로 보인다(울트라 찌르기가 서버 컬럼을 읽는다).
@@ -67,7 +69,8 @@ struct CheckCharacterPanel: View {
         isUnlocked: @escaping (String) -> Bool = { _ in true },
         onLocked: @escaping (String) -> Void = { _ in },
         priceOf: @escaping (String) -> Int? = { _ in nil },
-        isListed: @escaping (String) -> Bool = { _ in true }
+        isListed: @escaping (String) -> Bool = { _ in true },
+        onOpenShop: (() -> Void)? = nil
     ) {
         self.catalog = catalog
         self.selection = selection
@@ -80,6 +83,7 @@ struct CheckCharacterPanel: View {
         self.onLocked = onLocked
         self.priceOf = priceOf
         self.isListed = isListed
+        self.onOpenShop = onOpenShop
         _selectedID = State(initialValue: selection.selectedID)
     }
 
@@ -87,24 +91,37 @@ struct CheckCharacterPanel: View {
         VStack(spacing: 12) {
             HStack(spacing: 8) {
                 IconButton(icon: "chevron.left", help: "뒤로", action: onBack)
+                // 셋째 판(4-1-2 2번 · decl-17): 머리 아래 풀이 줄('오버레이와 메뉴바에 나오는 내 캐릭터예요.')을 뺐다 — 칸이 그만큼 올라온다.
+                // 풀이는 제목 말풍선으로만.
                 Text("캐릭터")
                     .font(.subheadline.weight(.bold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
+                    .checkTooltip(Self.titleHelp)
                 Spacer(minLength: 6)
+                if let onOpenShop {
+                    Button(action: onOpenShop) {
+                        Text(Self.shopEntry)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(CheckTheme.accent)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .focusEffectDisabled()
+                    .accessibilityLabel("상점 열기")
+                }
             }
             PanelDivider()
-            Text("오버레이와 메뉴바에 나오는 내 캐릭터예요.")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                // 좁혀도 말줄임 대신 줄바꿈(이 앱의 설명 줄 규약).
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
             grid
         }
         .padding(12)
         .pagePanelStyle()
     }
+
+    /// 제목 말풍선(decl-17 — 뺀 풀이 줄이 가는 곳).
+    static let titleHelp = "메뉴바 · 바탕화면에 나와요"
+    /// 머리 오른쪽 상점 문 글.
+    static let shopEntry = "상점 ›"
 
     // MARK: - 격자
 
@@ -234,14 +251,20 @@ struct CheckCharacterPanel: View {
                     .padding(4)
                 }
             }
+            // 입은 칸 = 초록 '✓ 착용 중' 알약(셋째 판 4-1-2 4번 — 파란 체크는 상점에서 '고른 칸' 표시라 둘이 같아 보였다).
             .overlay(alignment: .topTrailing) {
                 if isOn && isUnlocked(id) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(Color.white)
-                        .frame(width: 18, height: 18)
-                        .background(Circle().fill(CheckTheme.accent))
-                        .padding(4)
+                    HStack(spacing: 2) {
+                        Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+                        Text(ShopText.wornBadge).font(.caption2.weight(.bold))
+                    }
+                    .foregroundStyle(Color.white)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 6)
+                    .frame(height: 18)
+                    .background(Capsule().fill(CheckTheme.working))
+                    .padding(4)
                 }
             }
         }
@@ -463,11 +486,13 @@ enum CharacterPanelGridBudget {
     /// 달라지고, 그러면 아래 예산 계산이 거짓이 되어 창이 상한을 넘는 조합이 생긴다.
     static let cardHeight: CGFloat = 96
 
-    /// 패널 안에서 격자가 **아닌** 부분의 높이(pt) = 패널 여백 12×2 + 제목 행 + 구분선 + 설명 줄 + 간격들.
+    /// 패널 안에서 격자가 **아닌** 부분의 높이(pt) = 패널 여백 12×2 + 제목 행 + 구분선 + 간격들(설명 줄은 셋째 판에서 뺐다).
     /// ImageRenderer 실측(콘텐츠 폭 292pt): 격자 자연 96/200/304pt 인 패널이 각각 197/301/405pt →
     /// 차가 어느 행 수에서도 **정확히 101pt** 다. 패널 머리에 줄을 하나 더하면 이 값이 커지고 아래 예산이
     /// 거짓이 되므로, `V0316CharacterPanelTests` 가 이 숫자를 실측과 맞대 못 박는다.
-    static let chromeOutsideGrid: CGFloat = 101
+    /// → 셋째 판(4-1-2 2번 · decl-17): 머리 아래 설명 줄(캡션 한 줄 + 간격 12)을 빼 **76pt**(실측 — 5행 패널 476 = 상한 400 + 76).
+    ///   격자 상한이 그만큼(25pt) 늘어 칸이 위로 올라온다.
+    static let chromeOutsideGrid: CGFloat = 76
     /// 캐릭터 패널이 떠 있을 때 팝오버에서 **패널이 아닌** 부분의 높이(pt) = 헤더 카드 + 푸터 + 바깥 여백
     /// (배너·목표 편집 행은 뺀 값 — 그것들은 `extraChromeHeight` 로 따로 들어온다).
     /// 실측: 한 행짜리 패널(197pt)이 든 팝오버가 391pt → 391 − 197 = 194pt.
@@ -477,7 +502,7 @@ enum CharacterPanelGridBudget {
     static let safetySlack: CGFloat = 5
 
     /// 크롬이 하나도 없을 때 격자에 줄 수 있는 최대 높이(pt).
-    /// = 700(창 상한) − 194(팝오버 크롬) − 101(패널 크롬) − 5(안전 여유) = 400.
+    /// = 700(창 상한) − 194(팝오버 크롬) − 76(패널 크롬 — 셋째 판) − 5(안전 여유) = 425.
     /// **손으로 고치지 마라** — 위 세 상수를 실측으로 고치면 이 값은 따라온다.
     static let maxGridHeight: CGFloat = 700 - popoverChromeOutsidePanel - chromeOutsideGrid - safetySlack
     /// 아무리 깎여도 격자에 남기는 최소 높이(카드 한 줄은 통째로 보이도록).

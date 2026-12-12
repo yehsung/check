@@ -515,7 +515,8 @@ struct TetrisDuelPanelRenderTests {
         _ = try trRender(trFinishedStore(outcome: .won, reason: .topout, delta: 4), scheme: .light, name: "result-won")
         let lost = try trRender(trFinishedStore(outcome: .lost, reason: .topout, delta: -5), name: "result-lost")
         _ = try trRender(trFinishedStore(outcome: .lost, reason: .topout, delta: -5), scheme: .light, name: "result-lost")
-        let card = CGRect(x: trSideRect.minX, y: trSideRect.minY, width: trSideRect.width, height: 90)
+        // 셋째 판(duel-result #5) — 결과는 판 위 카드 하나가 말한다(오른쪽 결과 카드는 없앴다). 같은 판 위에서 카드만 다르다.
+        let card = trCanvasRect
         let wonGreen = trCount(won, near: trWorking, tolerance: 18, in: card)
         let lostGreen = trCount(lost, near: trWorking, tolerance: 18, in: card)
         let wonRed = trCount(won, near: trDanger, tolerance: 18, in: card)

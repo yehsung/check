@@ -109,9 +109,9 @@ struct V04xxHillDuelWiringTests {
         #expect(app.contains("hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite"))
         let menu = try hwMac("CheckMenuView.swift")
         #expect(menu.contains("alkkagiInvite: hasAlkkagiInvite, yutInvite: hasYutInvite, tugInvite: hasTugInvite, hillDuelInvite: hasHillDuelInvite"))
-        #expect(menu.contains("case .hillDuelInvite: return Self.hillDuelInviteBannerHeight"))
+        #expect(menu.contains("case .hillDuelInvite: return inviteBannerHeight(stake: hillDuelBannerInvite?.stake,"))
         #expect(hwCount("tugInviteBanner hillDuelInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 알까기 · 윷 · 줄다리기 뒤")
-        #expect(menu.contains("if store.isSignedIn, hillDuelBannerInvite != nil { return .hillDuelInvite }"))
+        #expect(menu.contains("if let r = hillDuelBannerInvite { out.append((.hillDuelInvite,"))
 
         let store = hwStore("v04xx-hill-duel-dot")
         let off = WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)

@@ -162,7 +162,6 @@ struct DuelCreateRoomSheet: View {
             subtitle: DuelRoomText.createHint,
             options: options,
             selection: Binding(get: { selection ?? store.selectedStake }, set: { selection = $0; if let s = $0 { store.selectedStake = s } }),
-            summary: { DuelRoomText.stakeLine($0) },
             confirmTitle: { _ in DuelRoomText.createButton },
             isConfirmEnabled: !store.isBusy,
             scrolls: scrolls,

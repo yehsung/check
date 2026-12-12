@@ -340,7 +340,7 @@ struct V0407HillLobbyRenderTests {
 
     @Test("대기창 글 — 시안 · 인계 §9 와 같은 글(값으로)")
     func lobbyTexts() {
-        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: 50) == "3 · 이기면 +3 · 50초")
+        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: 50) == "3 · 50초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(HillDuelPanelText.incomingLine(stake: 0, secondsLeft: 42) == "판돈 없이 · 42초")
         #expect(HillDuelPanelText.outgoingLine(stake: 5, secondsLeft: 38) == "5 · 답을 기다려요 · 38초")
         #expect(HillDuelPanelText.secondsLeft(expiresAtMs: 100_000, serverNowMs: 58_300) == 42, "올림 — 옛 '42초 남음'과 같은 셈")

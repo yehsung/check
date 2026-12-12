@@ -1174,7 +1174,7 @@ enum GroupLockIcon {
 // MARK: - 상태 칸
 
 /// 오른쪽 상태 칸(182 × 400 — 시안 그대로의 순서): N번째 판 + 할 일 · 남은 동료 · 목숨 | 포탄 · 지뢰 · 이 판 시간 ·
-/// 오늘 순위 · 최고 · [순위 보기 ›] · 조작 안내. 값이 같으면 다시 그리지 않는다(`Equatable` — 판 시간은 0.1초마다만 바뀐다).
+/// [순위 보기 ›](오늘 순위 · 최고는 그 말풍선 — 셋째 판 decl-22) · 조작 안내. 값이 같으면 다시 그리지 않는다(`Equatable` — 판 시간은 0.1초마다만 바뀐다).
 struct TankStatusColumn: View, Equatable {
     let hud: TankHUD
     let side: TankSideInfo
@@ -1218,16 +1218,7 @@ struct TankStatusColumn: View, Equatable {
             }
             Spacer(minLength: 0)
             Rectangle().fill(palette.faint).frame(height: 1)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(side.rankLine)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(side.hasRank ? palette.accent : palette.subtext)
-                Text(side.bestLine)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.subtext)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
+            // 셋째 판 decl-22 — '오늘 2위 · 최고 …' 두 줄을 [순위 보기 ›] 한 줄로 합쳤다(그 글은 단추 말풍선 · 순위 덮개 안).
             Button(action: onShowRanks) {
                 Text(Self.showRanks)
                     .font(.system(size: 12, weight: .bold))
@@ -1238,6 +1229,7 @@ struct TankStatusColumn: View, Equatable {
                     .overlay(Capsule().stroke(palette.accent.opacity(0.55), lineWidth: 1))
             }
             .buttonStyle(.plain)
+            .checkTooltip(side.rankLine + " · " + side.bestLine)
             if let notice = side.notice {
                 Text(notice)
                     .font(.system(size: 11, weight: .semibold))

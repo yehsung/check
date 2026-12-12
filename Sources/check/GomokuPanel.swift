@@ -174,9 +174,9 @@ enum GomokuText {
     /// 게임하고 있는 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(옛 '대국 중' — 0.4.6 열 게임 같은 글 '대결 중').
     static let inMatch = DuelLobbyText.inMatch
 
-    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
@@ -186,7 +186,8 @@ enum GomokuText {
 
     /// 지금 대결 중 줄 둘째 줄 — '10 · 1분 35초째 · 관전 3'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
     static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
-        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        var parts = [DuelGroupText.stakeAmount(stake)]  // 셋째 판(decl-15) — 지난 시간은 뺐다
+        _ = seconds
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.joined(separator: " · ")
     }
@@ -852,6 +853,7 @@ struct GomokuPanel: View {
                 geometry: GomokuBoardGeometry(side: GomokuWindowLayout.boardSide),
                 lastMove: watch.lastMove,
                 autoPoints: watch.autoPoints,
+                showsCoordinates: false,  // 셋째 판(decl-14) — 대국 판과 같게
                 stoneSkins: watch.stoneSkins
             )
             .frame(width: GomokuWindowLayout.boardSide, height: GomokuWindowLayout.boardSide)
@@ -895,6 +897,7 @@ struct GomokuPanel: View {
                 board: match.board,
                 geometry: GomokuBoardGeometry(side: GomokuWindowLayout.boardSide),
                 lastMove: match.lastMove,
+                showsCoordinates: false,  // 셋째 판(decl-14)
                 stoneSkins: match.stoneSkins
             )
             VStack(alignment: .leading, spacing: GomokuWindowLayout.matchSideSpacing) {
@@ -1457,7 +1460,6 @@ private struct GomokuStakeSheet: View {
             ),
             // 판돈 없이를 골랐으면 '걸고 · 더 받아요'가 틀린 말이다(그룹 개편 DU-04).
             help: selected?.rawValue == 0 ? GomokuText.stakeFreeCaption : GomokuText.stakeCaption,
-            summary: { GomokuText.stakePromptChosen($0) },
             confirmTitle: { stake in stake.map(GomokuText.challengeWithStake) ?? GomokuText.challenge },
             isConfirmEnabled: !store.isBusy,
             // 왜 못 누르는지를 **글자로도** 말한다 — 흐린 칸만으로는 이유를 알 수 없다.
@@ -1651,7 +1653,7 @@ struct GomokuInviteBannerCountdown: View {
     @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
-        GomokuCountdownText(expiresAt: invite.expiresAt, isLive: controlActiveState != .inactive)
+        DuelInviteCountdownPill(expiresAt: invite.expiresAt)  // 셋째 판 decl-03 #2 — '48초' 한 꼴(열두 띠 공용 알약)
     }
 }
 
@@ -1696,8 +1698,10 @@ private struct GomokuPlayBoard: View {
 
     var body: some View {
         let g = geometry
+        // 셋째 판(decl-14) — 좌표 글자는 뺐다: 오목은 수 기록이 없고 대화도 빠른 문구뿐이라 칸 이름을 쓰는 곳이 없다(판 여백은 그대로).
         GomokuBoardView(board: match.board, geometry: g, lastMove: match.lastMove, forbidden: forbidden,
-                        autoPoints: match.autoPoints, preview: preview, stoneSkins: match.stoneSkins)
+                        autoPoints: match.autoPoints, preview: preview, showsCoordinates: false,
+                        stoneSkins: match.stoneSkins)
             // 내 차례 마지막 3초 — 판 안쪽 가장자리가 빨갛게 빛난다(0.3.51). 시계는 이 잎만 읽는다(판 그림·이 판 뷰는 5Hz 로 안 다시 그려진다).
             // 툴팁 자리들보다 **먼저**(아래 겹에) 깐다. 입력을 안 받고(allowsHitTesting false) 보이스오버에도 없다 — 호버·탭·툴팁은 그대로다.
             .overlay { GomokuBoardTimeWarning(store: store) }
@@ -2580,11 +2584,8 @@ private struct GomokuChatComposer: View {
             }
             // 그룹 개편 DU-06: group 모드는 빠른 문구만 — 입력 줄을 세우지 않고 안내 한 줄만 둔다(서버도 자유 본문을 거절한다).
             // 입력칸이 없으니 ↩ · ⌘↩ 전송 길도 함께 사라진다. 쓰다 만 초안은 건드리지 않는다.
-            if store.duelGroup.isGroupMode {
-                if store.chatNotice != DuelGroupText.quickPhrasesOnly {
-                    statusLine(DuelGroupText.quickPhrasesOnly, tint: CheckTheme.secondaryText)
-                }
-            } else {
+            // 셋째 판(decl-14) — group 모드의 '빠른 문구만' 풀이 줄은 뺐다(입력칸이 없는 화면이 이미 그 말을 한다 · 빠른 말 칩은 그대로).
+            if !store.duelGroup.isGroupMode {
                 inputRow
             }
         }
@@ -3277,85 +3278,26 @@ struct GomokuInviteBanner: View {
     /// [보기] — 대결 창을 열어 이 신청을 보여 준다. **맨 끝 · 기본값 nil** 이라 기존 호출부(렌더 테스트)는 그대로 컴파일된다.
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: "circle.grid.3x3.fill")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(GomokuText.inviteTitle(name: invite.peer.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text("판돈")
-                            RubyIcon(size: 11)
-                        }
-                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(GomokuText.inviteBannerSubtitle)")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                GomokuInviteBannerCountdown(invite: invite)
-            }
-            HStack(spacing: 8) {
-                Button(action: onAccept) {
-                    Text(GomokuText.accept)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
-                }
-                .buttonStyle(.plain)
-                .checkTooltip("수락하고 대결 창을 열어요")
-                Button(action: onDecline) {
-                    Text(GomokuText.decline)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(CheckTheme.accent.opacity(0.14))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-                        )
-                }
-                .buttonStyle(.plain)
-                if let onOpen {
-                    Button(action: onOpen) {
-                        Text(GomokuText.viewInvite)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(CheckTheme.accent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(CheckTheme.accent.opacity(0.14))
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .checkTooltip(GomokuText.viewInviteHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: "circle.grid.3x3.fill",
+            title: GomokuText.inviteTitle(name: invite.peer.displayName),
+            stake: invite.stake,
+            moreCount: moreCount,
+            acceptTitle: GomokuText.accept,
+            declineTitle: GomokuText.decline,
+            acceptHelp: "수락하고 대결 창을 열어요",
+            openHelp: GomokuText.viewInviteHelp,
+            onAccept: onAccept,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            GomokuInviteBannerCountdown(invite: invite)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(CheckTheme.accent.opacity(0.55), lineWidth: 1)
-                )
-        )
     }
 }
 

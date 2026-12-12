@@ -361,7 +361,7 @@ struct V0407BumpSoccerLobbyRenderTests {
     @Test("대기창 글 — 시안 · 인계 §9 와 같은 글(값으로) · 연습 칸 세 세기")
     func lobbyTexts() {
         #expect(BumpSoccerPanelText.incomingLine(stake: 0, secondsLeft: 42) == "판돈 없이 · 42초")
-        #expect(BumpSoccerPanelText.incomingLine(stake: 5, secondsLeft: 48) == "5 · 이기면 +5 · 48초")
+        #expect(BumpSoccerPanelText.incomingLine(stake: 5, secondsLeft: 48) == "5 · 48초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(BumpSoccerPanelText.incomingLine(stake: 0, secondsLeft: nil) == "판돈 없이")
         #expect(BumpSoccerPanelText.outgoingLine(stake: 0, secondsLeft: 38) == "판돈 없이 · 답을 기다려요 · 38초")
         #expect(BumpSoccerPanelText.secondsLeft(expiresAtMs: 100_000, serverNowMs: 58_300) == 42, "올림")

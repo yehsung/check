@@ -171,11 +171,11 @@ struct V0407ReversiLobbyRenderTests {
         // 핵심 글(시안 · 인계 §4 · §6 · §9).
         #expect(ReversiRecordSource.headerLine(store) == "5승 2패 1무 · 2위 · 승점 +3", "판 머리글 캡슐 글이 0.4.6 과 갈렸다")
         #expect(ReversiRecordSource.bandLine(store) == "5승 2패 1무 · 2위", "그림 띠 내 전적 딱지에 승점이 남았다(열 게임 같은 꼴 — #d_aDb0JFlIefFq)")
-        #expect(ReversiText.incomingLine(stake: 10, remaining: 30.5) == "10 · 이기면 +10 · 31초")
+        #expect(ReversiText.incomingLine(stake: 10, remaining: 30.5) == "10 · 31초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(ReversiText.incomingLine(stake: 0, remaining: 65) == "판돈 없이 · 1분 05초", "남은 시간이 같은 글(§9)이 아니다")
         #expect(ReversiText.outgoingLine(stake: 10, remaining: 30.5) == "10 · 답을 기다려요 · 31초")
-        #expect(ReversiText.liveLine(stake: 3, elapsed: 245, watchers: 2) == "3 · 4분 05초째 · 관전 2")
-        #expect(ReversiText.liveLine(stake: 0, elapsed: 30, watchers: 0) == "판돈 없이 · 30초째")
+        #expect(ReversiText.liveLine(stake: 3, elapsed: 245, watchers: 2) == "3 · 관전 2")  // 셋째 판 decl-15 — 지난 시간 뺌
+        #expect(ReversiText.liveLine(stake: 0, elapsed: 30, watchers: 0) == "판돈 없이")  // 셋째 판 decl-15 — 지난 시간 뺌
         #expect(ReversiText.status(for: RLR.yetphone) == "앱 업데이트가 필요해요", "같은 상태 같은 글(§9)이 아니다")
         #expect(ReversiText.status(for: RLR.haepari) == "대결 중")
         #expect(ReversiText.status(for: RLR.user("집중", 10, focus: true)) == "집중 모드")

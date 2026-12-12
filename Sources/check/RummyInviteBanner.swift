@@ -68,79 +68,25 @@ struct RummyInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: RummyEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(RummyInviteText.bannerTitle(name: room.host?.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: room.stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text(RummyInviteText.stakeTitle)
-                            RubyIcon(size: 11)
-                        }
-                        Text("\(DuelGroupText.stakeAmount(room.stake ?? 0)) · \(RummyInviteText.bannerSubtitle)")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-            }
-            HStack(spacing: 8) {
-                Button(action: onJoin) {
-                    Text(RummyInviteText.join)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
-                }
-                .buttonStyle(.plain)
-                .checkTooltip(RummyInviteText.joinHelp)
-                Button(action: onDecline) {
-                    Text(RummyInviteText.decline)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(Self.secondaryFill)
-                }
-                .buttonStyle(.plain)
-                if let onOpen {
-                    Button(action: onOpen) {
-                        Text(RummyInviteText.open)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(CheckTheme.accent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .background(Self.secondaryFill)
-                    }
-                    .buttonStyle(.plain)
-                    .checkTooltip(RummyInviteText.openHelp)
-                }
-            }
-        }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-        )
-    }
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
 
-    private static var secondaryFill: some View {
-        RoundedRectangle(cornerRadius: 8)
-            .fill(CheckTheme.accent.opacity(0.14))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
+    var body: some View {
+        DuelInviteBannerCard(
+            icon: RummyEntryIcon.resolved,
+            title: RummyInviteText.bannerTitle(name: room.host?.displayName),
+            stake: room.stake,
+            moreCount: moreCount,
+            acceptTitle: RummyInviteText.join,
+            declineTitle: RummyInviteText.decline,
+            acceptHelp: RummyInviteText.joinHelp,
+            openHelp: RummyInviteText.openHelp,
+            onAccept: onJoin,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            EmptyView()
+        }
     }
 }

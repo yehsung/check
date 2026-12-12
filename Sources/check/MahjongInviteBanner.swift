@@ -18,7 +18,9 @@ enum MahjongInviteText {
     static var dotReason: String { "\(gameName) 초대" }
     static var awayDotReason: String { "\(gameName) 자리 비움" }
     static let stakeTitle = "루비"
-    static let bannerSubtitle = "4인 · 1위 +2N · 2위 본전 · 3·4위 −N"
+    /// 판 나눔 한 줄 — 셋째 판(§3 h1): 예전엔 '1위 +2N' 처럼 글자 N 이 그대로 보였다. 이제 판돈 숫자를 넣는다. 맨 위 띠에서는
+    /// 빠졌다(decl-03 — 띠 둘째 줄은 판돈만) · 판 규칙을 말하는 자리에서만 쓴다.
+    static func bannerSubtitle(stake: Int) -> String { "4인 · 1위 +\(2 * stake) · 2위 본전 · 3·4위 −\(stake)" }
     static let join = "참가"
     static let decline = "거절"
     static let open = "열기"
@@ -79,42 +81,26 @@ struct MahjongInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: MahjongEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MahjongInviteText.bannerTitle(name: room.host?.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: room.stake ?? 0) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text(MahjongInviteText.stakeTitle)
-                            RubyIcon(size: 11)
-                        }
-                        Text("\(DuelGroupText.stakeAmount(room.stake ?? 0)) · \(MahjongInviteText.bannerSubtitle)")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-            }
-            HStack(spacing: 8) {
-                MahjongBannerButton(title: MahjongInviteText.join, primary: true, action: onJoin)
-                    .checkTooltip(MahjongInviteText.joinHelp)
-                MahjongBannerButton(title: MahjongInviteText.decline, primary: false, action: onDecline)
-                if let onOpen {
-                    MahjongBannerButton(title: MahjongInviteText.open, primary: false, action: onOpen)
-                        .checkTooltip(MahjongInviteText.openHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: MahjongEntryIcon.resolved,
+            title: MahjongInviteText.bannerTitle(name: room.host?.displayName),
+            stake: room.stake,
+            moreCount: moreCount,
+            acceptTitle: MahjongInviteText.join,
+            declineTitle: MahjongInviteText.decline,
+            acceptHelp: MahjongInviteText.joinHelp,
+            openHelp: MahjongInviteText.openHelp,
+            onAccept: onJoin,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            EmptyView()
         }
-        .modifier(MahjongBannerChrome(tint: CheckTheme.accent))
     }
 }
 
@@ -122,29 +108,13 @@ struct MahjongInviteBanner: View {
 struct MahjongAwayBanner: View {
     let onComeBack: () -> Void
 
+    /// 셋째 판 — 한 줄 띠(판 계속 띠와 같은 틀). 둘째 줄 설명은 띠에 마우스를 올리면 나온다.
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: MahjongEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.pending)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MahjongInviteText.awayBannerTitle)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(MahjongInviteText.awayBannerSubtitle)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer(minLength: 6)
-            }
-            MahjongBannerButton(title: MahjongInviteText.comeBack, primary: true, tint: CheckTheme.pending, action: onComeBack)
+        TopLineBanner(icon: MahjongEntryIcon.resolved, tint: CheckTheme.pending,
+                      actionTitle: MahjongInviteText.comeBack, action: onComeBack,
+                      help: MahjongInviteText.awayBannerSubtitle) {
+            Text(MahjongInviteText.awayBannerTitle)
         }
-        .modifier(MahjongBannerChrome(tint: CheckTheme.pending))
     }
 }
 
@@ -198,6 +168,6 @@ struct MiniGameMahjongEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: MahjongEntryIcon.resolved, tint: CheckTheme.pending, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .mahjong, action: action)
     }
 }

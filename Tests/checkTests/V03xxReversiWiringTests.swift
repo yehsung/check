@@ -379,11 +379,11 @@ struct V03xxReversiWiringTests {
     func thePopoverShowsTheReversiInviteBannerInBothSpots() throws {
         let menu = try rwtMac("CheckMenuView.swift")
         let priority: String = [
-            "if store.isSignedIn, rummyBannerInvite != nil { return .rummyInvite } ",
-            "if store.isSignedIn, reversiBannerInvite != nil { return .reversiInvite }",
+            "max(1, store.rummy.incomingInvites.count))) } ",
+            "if let i = reversiBannerInvite { out.append((.reversiInvite,",
         ].joined()
         #expect(menu.contains(priority))
-        #expect(menu.contains("case .reversiInvite: return Self.reversiInviteBannerHeight"))
+        #expect(menu.contains("case .reversiInvite: return inviteBannerHeight(stake: reversiBannerInvite?.stake)"))
         #expect(CheckMenuView.reversiInviteBannerHeight == CheckMenuView.chessInviteBannerHeight)
         #expect(menu.contains("previewReversiInvite ?? store.reversi.visibleIncoming"))
         #expect(rwtCount("rummyInviteBanner reversiInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 큐브 배너 뒤가 아니다")

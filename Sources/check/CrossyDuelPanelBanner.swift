@@ -61,10 +61,10 @@ enum CrossyDuelText {
     /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
     static let outgoingWaiting = "답을 기다려요"
 
-    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     /// 남은 시간은 같은 글(§9 — 0.4.6 '0:48')로 `DuelLobbyText.remaining`.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
@@ -228,7 +228,7 @@ struct CrossyDuelInviteBannerCountdown: View {
     @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
-        TetrisDuelCountdownText(expiresAt: invite.expiresAt, isLive: controlActiveState != .inactive)
+        DuelInviteCountdownPill(expiresAt: invite.expiresAt)  // 셋째 판 decl-03 #2 — '48초' 한 꼴(열두 띠 공용 알약)
     }
 }
 
@@ -239,51 +239,26 @@ struct CrossyDuelInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: CrossyDuelEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(CrossyDuelText.inviteBannerTitle(name: CrossyDuelText.displayName(invite.peer.displayName)))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text(CrossyDuelText.stakeTitle)
-                            RubyIcon(size: 11)
-                        }
-                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(CrossyDuelText.inviteBannerSubtitle)")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                CrossyDuelInviteBannerCountdown(invite: invite)
-            }
-            HStack(spacing: 8) {
-                CrossyDuelBannerButton(title: CrossyDuelText.accept, primary: true, action: onAccept)
-                    .checkTooltip(CrossyDuelText.acceptHelp)
-                CrossyDuelBannerButton(title: CrossyDuelText.decline, primary: false, action: onDecline)
-                if let onOpen {
-                    CrossyDuelBannerButton(title: CrossyDuelText.viewInvite, primary: false, action: onOpen)
-                        .checkTooltip(CrossyDuelText.viewInviteHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: CrossyDuelEntryIcon.resolved,
+            title: CrossyDuelText.inviteBannerTitle(name: CrossyDuelText.displayName(invite.peer.displayName)),
+            stake: invite.stake,
+            moreCount: moreCount,
+            acceptTitle: CrossyDuelText.accept,
+            declineTitle: CrossyDuelText.decline,
+            acceptHelp: CrossyDuelText.acceptHelp,
+            openHelp: CrossyDuelText.viewInviteHelp,
+            onAccept: onAccept,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            CrossyDuelInviteBannerCountdown(invite: invite)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(CheckTheme.accent.opacity(0.55), lineWidth: 1))
-        )
     }
 }
 
@@ -322,6 +297,6 @@ struct MiniGameCrossyDuelEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: CrossyDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .crossyDuel, action: action)
     }
 }

@@ -300,13 +300,13 @@ struct V03xxCrossyDuelWiringTests {
     @Test
     func thePopoverShowsTheCrossyDuelInviteBannerInBothSpots() throws {
         let menu = try cdwMac("CheckMenuView.swift")
-        #expect(menu.contains("if store.isSignedIn, showsMahjongAwayBanner { return .mahjongAway } "
-                                + "if store.isSignedIn, crossyDuelBannerInvite != nil { return .crossyDuelInvite }"))
-        #expect(menu.contains("case mahjongAway case crossyDuelInvite"))
-        #expect(menu.contains("case .crossyDuelInvite: return Self.crossyDuelInviteBannerHeight"))
+        #expect(menu.contains("max(1, store.mahjong.visibleInvites.count))) } "
+                                + "if let i = crossyDuelBannerInvite { out.append((.crossyDuelInvite,"))
+        #expect(menu.contains("case mahjongAway case duelOngoing case roomOpen case crossyDuelInvite"))
+        #expect(menu.contains("case .crossyDuelInvite: return inviteBannerHeight(stake: crossyDuelBannerInvite?.stake)"))
         #expect(CheckMenuView.crossyDuelInviteBannerHeight == 92)
         #expect(menu.contains("previewCrossyDuelInvite ?? store.crossyDuel.visibleIncoming"))
-        #expect(cdwCount("mahjongAwayBanner crossyDuelInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 마작 배너 뒤가 아니다")
+        #expect(cdwCount("mahjongAwayBanner duelOngoingBanner roomOpenBanner crossyDuelInviteBanner", in: menu) == 2, "두 자리(무소속 · 머리 카드 아래) 모두 마작 배너 뒤가 아니다")
         #expect(menu.contains("await crossyDuel.respond(inviteID: invite.id, accept: true) crossyDuel.openWindow(focusMatchID: invite.id) "
                                 + "WindowTopAnchor.dismissMenuPopover()"))
         #expect(menu.contains("await crossyDuel.respond(inviteID: invite.id, accept: false)"))

@@ -71,10 +71,10 @@ enum ReversiText {
     /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
     static let outgoingWaiting = "답을 기다려요"
 
-    /// 받은 신청 줄 둘째 줄 — '10 · 이기면 +10 · 31초' / '판돈 없이 · 31초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '10 · 31초' / '판돈 없이 · 31초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     /// 남은 시간은 같은 글(§9 — 0.4.6 '0:31')로 `DuelLobbyText.remaining`.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
@@ -84,7 +84,8 @@ enum ReversiText {
 
     /// 지금 대결 중 줄 둘째 줄 — '3 · 4분째 · 관전 2'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
     static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
-        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        var parts = [DuelGroupText.stakeAmount(stake)]  // 셋째 판(decl-15) — 지난 시간은 뺐다
+        _ = seconds
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.joined(separator: " · ")
     }
@@ -320,7 +321,7 @@ struct ReversiInviteBannerCountdown: View {
     @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
-        ChessCountdownText(expiresAt: invite.expiresAt, isLive: controlActiveState != .inactive)
+        DuelInviteCountdownPill(expiresAt: invite.expiresAt)  // 셋째 판 decl-03 #2 — '48초' 한 꼴(열두 띠 공용 알약)
     }
 }
 
@@ -333,86 +334,25 @@ struct ReversiInviteBanner: View {
     /// [보기] — 창을 열어 이 신청을 보여 준다.
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: ReversiEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ReversiText.inviteBannerTitle(name: invite.peer.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if DuelGroupText.showsRuby(stake: invite.stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                            Text(ReversiText.stakeTitle)
-                            RubyIcon(size: 11)
-                        }
-                        Text("\(DuelGroupText.stakeAmount(invite.stake)) · \(ReversiText.inviteBannerSubtitle)")
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                ReversiInviteBannerCountdown(invite: invite)
-            }
-            HStack(spacing: 8) {
-                Button(action: onAccept) {
-                    Text(ReversiText.accept)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
-                }
-                .buttonStyle(.plain)
-                .checkTooltip(ReversiText.acceptHelp)
-                Button(action: onDecline) {
-                    Text(ReversiText.decline)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(CheckTheme.accent.opacity(0.14))
-                                .overlay(RoundedRectangle(cornerRadius: 8)
-                                    .stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-                        )
-                }
-                .buttonStyle(.plain)
-                if let onOpen {
-                    Button(action: onOpen) {
-                        Text(ReversiText.viewInvite)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(CheckTheme.accent)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 28)
-                            .background(
-                                RoundedRectangle(cornerRadius: 8)
-                                    .fill(CheckTheme.accent.opacity(0.14))
-                                    .overlay(RoundedRectangle(cornerRadius: 8)
-                                        .stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .checkTooltip(ReversiText.viewInviteHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: ReversiEntryIcon.resolved,
+            title: ReversiText.inviteBannerTitle(name: invite.peer.displayName),
+            stake: invite.stake,
+            moreCount: moreCount,
+            acceptTitle: ReversiText.accept,
+            declineTitle: ReversiText.decline,
+            acceptHelp: ReversiText.acceptHelp,
+            openHelp: ReversiText.viewInviteHelp,
+            onAccept: onAccept,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            ReversiInviteBannerCountdown(invite: invite)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .stroke(CheckTheme.accent.opacity(0.55), lineWidth: 1)
-                )
-        )
     }
 }

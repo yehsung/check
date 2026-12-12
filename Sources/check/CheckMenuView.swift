@@ -69,6 +69,12 @@ struct CheckMenuView: View {
     var previewBumpSoccerInvite: BumpSoccerDuelInviteRow? = nil
     // 스냅샷 전용: 팀 카드의 그룹 고르기 목록(이름 ▾)이 펼쳐진 상태로 그린다(클릭을 대신). 앱은 false.
     var previewGroupPickerOpen: Bool = false
+    /// 스냅샷 전용(셋째 판): 판 계속 띠를 강제로 그린다. 앱은 nil(각 게임 스토어의 진행 중 판 · 창 보임만 읽는다).
+    var previewOngoingDuel: OngoingDuelBannerItem? = nil
+    /// 스냅샷 전용(셋째 판): 방 열어 둠 띠를 강제로 그린다. 앱은 nil(`store.duelRooms.myRoom` 만 읽는다).
+    var previewOpenDuelRoom: OpenDuelRoomBannerItem? = nil
+    /// 스냅샷 전용(셋째 판): 새 버전 띠를 펼쳐(true) · 접어(false) 그린다. 앱은 nil(`UpdateBannerMemory` — 버전마다 처음 한 번만 펼침).
+    var previewUpdateBannerExpanded: Bool? = nil
 
     // 실제 감지(updateCheck)든 미리보기 플래그든 하나라도 켜지면 최상단 배너 후보가 된다.
     private var showsUpdateBanner: Bool {
@@ -113,6 +119,11 @@ struct CheckMenuView: View {
         /// 아잉 마작 **자리 비움**(이 기기가 연 판 — 창을 닫았거나 [나가기]). 판은 자동으로 흐르고 [돌아가기]가 창을 연다.
         /// 초대 뒤다(같은 사람에게 둘이 함께 뜰 일은 드물다 — 판 중에는 초대를 못 받는다).
         case mahjongAway
+        /// 셋째 판(top-banners #3) — 1:1 창을 닫았는데 판이 계속되는 때. 한 줄 '민수님과 오목 대결 중 [돌아가기]'.
+        /// 받은 신청 뒤 · 마작 자리 비움과 같은 급함(차례 표 '진행 중 판 · 열어 둔 방').
+        case duelOngoing
+        /// 셋째 판(top-banners #4) — 내 1:1 방을 열어 둔 동안. 한 줄 '오목 방 열어 둠 · 💎 5 [방 보기][닫기]'.
+        case roomOpen
         /// 받은 **1:1 길건너** 신청. 60초짜리 1:1 신청이지만 마작 뒤에 둔다(CD/SPEC.md §9.5 #15 — 마작 앵커를 그대로 두는 자리).
         /// 둘이 동시에 오면 마작이 이기고 길건너는 다음 팝오버로 밀린다(신청은 서버에 남아 창 로비에서 다시 보인다).
         case crossyDuelInvite
@@ -167,8 +178,14 @@ struct CheckMenuView: View {
     static let reversiInviteBannerHeight: CGFloat = 92
     /// 받은 아잉 마작 초대 배너. `MahjongInviteBanner` 는 큐브 배너를 베낀 **같은 모양**이라 높이도 같다.
     static let mahjongInviteBannerHeight: CGFloat = 92
-    /// 아잉 마작 자리 비움 배너(`MahjongAwayBanner`) — 초대 배너와 같은 틀이라 높이도 같다.
-    static let mahjongAwayBannerHeight: CGFloat = 92
+    /// 아잉 마작 자리 비움 배너(`MahjongAwayBanner`) — 셋째 판부터 한 줄 띠(`TopLineBanner`)라 회고 띠와 높이가 같다.
+    static let mahjongAwayBannerHeight: CGFloat = inlineBannerHeight
+    /// 셋째 판 — 판 계속 · 방 열어 둠 띠도 같은 한 줄 띠다.
+    static let topLineBannerHeight: CGFloat = inlineBannerHeight
+    /// 셋째 판(decl-03 #3) — 둘째 줄이 없는 받은 신청 띠(판돈 없는 판 · 외 N건 없음). 두 줄 띠(92)보다 한 줄 낮다(ImageRenderer 실측).
+    static let inviteBannerOneLineHeight: CGFloat = 86
+    /// 새 버전 띠의 **접힌 한 줄**(셋째 판 top-banners #1) — 회고 띠와 같은 틀 높이.
+    static let updateBannerCollapsedHeight: CGFloat = inlineBannerHeight
     /// 받은 1:1 길건너 신청 배너. `CrossyDuelInviteBanner` 는 테트리스 배너와 **같은 모양**이라 높이도 같다.
     static let crossyDuelInviteBannerHeight: CGFloat = 92
     /// 받은 알까기 신청 배너. 기존 대결 배너와 같은 두 줄과 28pt 버튼 행을 쓴다.
@@ -279,7 +296,8 @@ struct CheckMenuView: View {
                 invite: invite,
                 onAccept: { acceptChessInvite(invite) },
                 onDecline: { declineChessInvite(invite) },
-                onOpen: { openChessInvite(invite) }
+                onOpen: { openChessInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -319,7 +337,8 @@ struct CheckMenuView: View {
                 invite: invite,
                 onAccept: { acceptTetrisInvite(invite) },
                 onDecline: { declineTetrisInvite(invite) },
-                onOpen: { openTetrisInvite(invite) }
+                onOpen: { openTetrisInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -355,7 +374,8 @@ struct CheckMenuView: View {
                 room: room,
                 onJoin: { joinRummyInvite(room) },
                 onDecline: { declineRummyInvite(room) },
-                onOpen: { openRummyInvite(room) }
+                onOpen: { openRummyInvite(room) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -396,7 +416,8 @@ struct CheckMenuView: View {
                 invite: invite,
                 onAccept: { acceptReversiInvite(invite) },
                 onDecline: { declineReversiInvite(invite) },
-                onOpen: { openReversiInvite(invite) }
+                onOpen: { openReversiInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -437,7 +458,8 @@ struct CheckMenuView: View {
                 room: room,
                 onJoin: { joinMahjongInvite(room) },
                 onDecline: { declineMahjongInvite(room) },
-                onOpen: { openMahjongInvite(room) }
+                onOpen: { openMahjongInvite(room) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -499,7 +521,8 @@ struct CheckMenuView: View {
                 invite: invite,
                 onAccept: { acceptCrossyDuelInvite(invite) },
                 onDecline: { declineCrossyDuelInvite(invite) },
-                onOpen: { openCrossyDuelInvite(invite) }
+                onOpen: { openCrossyDuelInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -572,8 +595,9 @@ struct CheckMenuView: View {
                 onJoin: { joinHillDuelInvite(room) },
                 onDecline: { declineHillDuelInvite(room) },
                 onOpen: { openHillDuelInvite(room) },
-                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [열기]만.
-                blockReason: store.hillDuel.inviteBlockReason(room.matchId)
+                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [보기]만.
+                blockReason: store.hillDuel.inviteBlockReason(room.matchId),
+                moreCount: moreInviteCount
             )
         }
     }
@@ -587,7 +611,8 @@ struct CheckMenuView: View {
                 serverNowMs: { store.alkkagi.estimatedServerNowMs },
                 onAccept: { acceptAlkkagiInvite(invite) },
                 onDecline: { declineAlkkagiInvite(invite) },
-                onOpen: { openAlkkagiInvite(invite) }
+                onOpen: { openAlkkagiInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -656,7 +681,8 @@ struct CheckMenuView: View {
                 isBusy: store.yut.isWorking,
                 onJoin: { joinYutInvite(room) },
                 onDecline: { declineYutInvite(room) },
-                onOpen: { openYutInvite(room) }
+                onOpen: { openYutInvite(room) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -669,7 +695,8 @@ struct CheckMenuView: View {
                 isBusy: store.tug.isWorking,
                 onJoin: { joinTugInvite(room) },
                 onDecline: { declineTugInvite(room) },
-                onOpen: { openTugInvite(room) }
+                onOpen: { openTugInvite(room) },
+                moreCount: moreInviteCount
             )
         }
     }
@@ -713,8 +740,118 @@ struct CheckMenuView: View {
                 onJoin: { joinBumpSoccerInvite(room) },
                 onDecline: { declineBumpSoccerInvite(room) },
                 onOpen: { openBumpSoccerInvite(room) },
-                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [열기]만.
-                blockReason: store.bumpSoccerInviteBlockReason(room.matchId)
+                // 〔GGL v2〕 수락이 서버에서 막혔으면(같은 그룹 사람끼리) 까닭 + [거절] · [보기]만.
+                blockReason: store.bumpSoccerInviteBlockReason(room.matchId),
+                moreCount: moreInviteCount
+            )
+        }
+    }
+
+    // MARK: 판 계속 · 방 열어 둠(셋째 판 top-banners #3 · #4)
+
+    /// 1:1 창을 닫았는데(창이 안 보임) 끝나지 않은 내 판 — 게임 차례 그대로 첫 판 하나. 각 스토어가 이미 쥔 판 상태만 읽는다(새 조회 없음).
+    /// 판이 끝나면(`isFinished`) 스토어 신호가 판을 걷고 띠도 사라진다. 시계를 읽지 않는다.
+    /// 수를 두고 기다리는 네 게임(오목 · 체스 · 아잉 뒤집기 · 알까기)만 본다 — 실시간 판(테트리스 · 길건너)의 판 상태는 초마다 여러 번
+    /// 바뀌어, 여기서 읽으면 창이 안 보이는 동안 팝오버 전체가 그 빠르기로 다시 그려진다(잎 뷰 격리). 창이 보이면 판을 읽지 않는다.
+    private var ongoingDuel: OngoingDuelBannerItem? {
+        if let previewOngoingDuel { return previewOngoingDuel }
+        guard store.isSignedIn else { return nil }
+        func name(_ raw: String) -> String {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? TopBannerText.someone : trimmed
+        }
+        let gomoku = store.gomoku
+        if !gomoku.isWindowVisible, let m = gomoku.match, !m.isFinished {
+            return OngoingDuelBannerItem(icon: "circle.grid.3x3.fill", game: DuelRoomGame.gomoku.title,
+                                         peerName: name(m.opponent.displayName),
+                                         open: { gomoku.openWindow(focusMatchID: m.id) })
+        }
+        let chess = store.chess
+        if !chess.isWindowVisible, let m = chess.match, !m.isFinished {
+            return OngoingDuelBannerItem(icon: ChessEntryIcon.resolved, game: DuelRoomGame.chess.title,
+                                         peerName: name(m.opponent.displayName),
+                                         open: { chess.openWindow(focusMatchID: m.id) })
+        }
+        let reversi = store.reversi
+        if !reversi.isWindowVisible, let m = reversi.match, !m.isFinished {
+            return OngoingDuelBannerItem(icon: ReversiEntryIcon.resolved, game: DuelRoomGame.reversi.title,
+                                         peerName: name(m.opponent.displayName),
+                                         open: { reversi.openWindow(focusMatchID: m.id) })
+        }
+        let alkkagi = store.alkkagi
+        if !alkkagi.isWindowVisible, let m = alkkagi.match, m.phase != .finished {
+            let peer = m.myColor == .black ? m.white : m.black
+            return OngoingDuelBannerItem(icon: AlkkagiEntryIcon.resolved,
+                                         game: TopBannerText.shortGameName(DuelRoomGame.alkkagi.title),
+                                         peerName: name(peer.displayName),
+                                         open: { alkkagi.openWindow(focusMatchID: m.id) })
+        }
+        return nil
+    }
+
+    /// 내가 열어 둔 1:1 방(`DuelRoomStore.myRoom` — 앱 하나에 방 하나 · 창과 상관없이 숨 쉼). 내린 게임 방은 띄우지 않는다.
+    private var openDuelRoom: OpenDuelRoomBannerItem? {
+        if let previewOpenDuelRoom { return previewOpenDuelRoom }
+        guard store.isSignedIn, let room = store.duelRooms.myRoom, room.isOpen, let game = room.game else { return nil }
+        if game == .hillDuel, MacGamesTakedown.hidesHillDuel { return nil }
+        if game == .bumpSoccer, MacGamesTakedown.hidesBumpSoccer { return nil }
+        return OpenDuelRoomBannerItem(icon: Self.duelRoomIcon(game), game: TopBannerText.shortGameName(game.title),
+                                      stake: room.stake, room: room)
+    }
+
+    @MainActor
+    private static func duelRoomIcon(_ game: DuelRoomGame) -> String {
+        switch game {
+        case .gomoku: "circle.grid.3x3.fill"
+        case .chess: ChessEntryIcon.resolved
+        case .tetris: TetrisDuelEntryIcon.resolved
+        case .reversi: ReversiEntryIcon.resolved
+        case .crossyDuel: CrossyDuelEntryIcon.resolved
+        case .alkkagi: AlkkagiEntryIcon.resolved
+        case .hillDuel: HillDuelEntryIcon.resolved
+        case .bumpSoccer: MiniGameBumpSoccerEntryButton.icon
+        }
+    }
+
+    /// [방 보기] — 그 게임 창(대기창)을 연다 · 창 먼저, 팝오버 나중(다른 띠와 같은 순서).
+    private func openDuelRoomGame(_ game: DuelRoomGame) {
+        switch game {
+        case .gomoku: store.gomoku.openWindow(focusMatchID: nil)
+        case .chess: store.chess.openWindow(focusMatchID: nil)
+        case .tetris: store.tetris.openWindow(focusMatchID: nil)
+        case .reversi: store.reversi.openWindow(focusMatchID: nil)
+        case .crossyDuel: store.crossyDuel.openWindow(focusMatchID: nil)
+        case .alkkagi: store.alkkagi.openWindow(focusMatchID: nil)
+        case .hillDuel: store.hillDuel.openWindow()
+        case .bumpSoccer: store.bumpSoccerDuel.openWindow()
+        }
+        WindowTopAnchor.dismissMenuPopover()
+    }
+
+    /// 판 계속 띠 — '민수님과 오목 대결 중 [돌아가기]'(주황 · 마작 자리 비움 띠와 같은 틀). [돌아가기] = 그 대결 창.
+    @ViewBuilder
+    private var duelOngoingBanner: some View {
+        if topBanner == .duelOngoing, let item = ongoingDuel {
+            TopLineBanner(icon: item.icon, tint: CheckTheme.pending, actionTitle: TopBannerText.comeBack,
+                          action: {
+                              item.open()
+                              WindowTopAnchor.dismissMenuPopover()
+                          }) {
+                Text(TopBannerText.ongoingTitle(name: item.peerName, game: item.game))
+            }
+        }
+    }
+
+    /// 방 열어 둠 띠 — [방 보기] = 그 게임 대기창 · [닫기] = `duel_room_close`(스토어 `closeMyRoom`).
+    @ViewBuilder
+    private var roomOpenBanner: some View {
+        if topBanner == .roomOpen, let item = openDuelRoom {
+            let rooms = store.duelRooms
+            OpenDuelRoomBanner(
+                item: item,
+                waitedSeconds: { rooms.waitedSeconds(item.room) },
+                onView: { if let game = item.room.game { openDuelRoomGame(game) } },
+                onClose: { Task { @MainActor in await rooms.closeMyRoom() } }
             )
         }
     }
@@ -729,26 +866,65 @@ struct CheckMenuView: View {
                 invite: invite,
                 onAccept: { acceptGomokuInvite(invite) },
                 onDecline: { declineGomokuInvite(invite) },
-                onOpen: { openGomokuInvite(invite) }
+                onOpen: { openGomokuInvite(invite) },
+                moreCount: moreInviteCount
             )
         }
     }
 
+    /// 받은 신청 후보(게임 차례 그대로) — 끝나는 시각(epoch 초 · 모르면 nil)과 그 게임의 신청 수. 각 게임의 `*BannerInvite` 계산값만
+    /// 읽는다(꺼진 게임 · 내린 게임 거름은 그 계산값 한 곳에 있다 — 여기서 목록을 따로 읽지 않는다. 수는 그 게임이 후보일 때만 센다).
+    /// 끝나는 시각은 저장된 값이라 시계를 읽지 않는다(위 ⚠️ · 꺼내기는 `TopBannerOrder.expiry` 한 곳).
+    private var inviteCandidates: [(kind: TopBanner, expiry: Double?, count: Int)] {
+        guard store.isSignedIn else { return [] }
+        var out: [(kind: TopBanner, expiry: Double?, count: Int)] = []
+        if let i = gomokuBannerInvite { out.append((.gomokuInvite, TopBannerOrder.expiry(i), 1)) }
+        if let i = chessBannerInvite { out.append((.chessInvite, TopBannerOrder.expiry(i), 1)) }
+        if let i = tetrisBannerInvite { out.append((.tetrisInvite, TopBannerOrder.expiry(i), 1)) }
+        if let r = rummyBannerInvite {
+            out.append((.rummyInvite, TopBannerOrder.expiry(r), previewRummyInvite != nil ? 1 : max(1, store.rummy.incomingInvites.count)))
+        }
+        if let i = reversiBannerInvite { out.append((.reversiInvite, TopBannerOrder.expiry(i), 1)) }
+        if let r = mahjongBannerInvite {
+            out.append((.mahjongInvite, TopBannerOrder.expiry(r), previewMahjongInvite != nil ? 1 : max(1, store.mahjong.visibleInvites.count)))
+        }
+        if let i = crossyDuelBannerInvite { out.append((.crossyDuelInvite, TopBannerOrder.expiry(i), 1)) }
+        if let i = alkkagiBannerInvite { out.append((.alkkagiInvite, TopBannerOrder.expiry(i), 1)) }
+        if let r = yutBannerInvite {
+            out.append((.yutInvite, TopBannerOrder.expiry(r), previewYutInvite != nil ? 1 : max(1, store.yut.visibleInvites.count)))
+        }
+        if let r = tugBannerInvite {
+            out.append((.tugInvite, TopBannerOrder.expiry(r), previewTugInvite != nil ? 1 : max(1, store.tug.visibleInvites.count)))
+        }
+        if let r = hillDuelBannerInvite {
+            out.append((.hillDuelInvite, TopBannerOrder.expiry(r), previewHillDuelInvite != nil ? 1 : max(1, store.hillDuel.visibleInvites.count)))
+        }
+        if let r = bumpSoccerBannerInvite {
+            out.append((.bumpSoccerInvite, TopBannerOrder.expiry(r),
+                        previewBumpSoccerInvite != nil ? 1 : max(1, store.bumpSoccerDuel.visibleInvites.count)))
+        }
+        return out
+    }
+
+    /// 먼저 설 받은 신청(셋째 판 — 남은 시간이 짧은 것 먼저 · `TopBannerOrder`).
+    private var firstInvite: TopBanner? {
+        let candidates = inviteCandidates
+        return TopBannerOrder.firstIndex(expiries: candidates.map(\.expiry)).map { candidates[$0].kind }
+    }
+
+    /// 먼저 선 신청 띠 끝의 '외 N건' — 다른 받은 신청 수(셋째 판 top-banners #2 · 띠는 한 번에 하나).
+    private var moreInviteCount: Int {
+        max(0, inviteCandidates.reduce(0) { $0 + $1.count } - 1)
+    }
+
+    /// 차례 표 하나(셋째 판 top-banners): 12시간 확인 > 받은 신청(남은 시간 짧은 것 먼저) > 진행 중 판 · 열어 둔 방 > 회고 · 답장 · 선물 >
+    /// 새 버전 > 공지. 띠는 한 번에 하나다(위 `TopBanner` 주석 — 창 높이 예산). 업데이트 뒤 안내 · 어제 상금 띠는 만들지 않는다.
     private var topBanner: TopBanner? {
         if isMainScreen, showsLongSessionBanner { return .longSession }
-        if store.isSignedIn, gomokuBannerInvite != nil { return .gomokuInvite }
-        if store.isSignedIn, chessBannerInvite != nil { return .chessInvite }
-        if store.isSignedIn, tetrisBannerInvite != nil { return .tetrisInvite }
-        if store.isSignedIn, rummyBannerInvite != nil { return .rummyInvite }
-        if store.isSignedIn, reversiBannerInvite != nil { return .reversiInvite }
-        if store.isSignedIn, mahjongBannerInvite != nil { return .mahjongInvite }
+        if let firstInvite { return firstInvite }
         if store.isSignedIn, showsMahjongAwayBanner { return .mahjongAway }
-        if store.isSignedIn, crossyDuelBannerInvite != nil { return .crossyDuelInvite }
-        if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite }
-        if store.isSignedIn, yutBannerInvite != nil { return .yutInvite }
-        if store.isSignedIn, tugBannerInvite != nil { return .tugInvite }
-        if store.isSignedIn, hillDuelBannerInvite != nil { return .hillDuelInvite }
-        if store.isSignedIn, bumpSoccerBannerInvite != nil { return .bumpSoccerInvite }
+        if store.isSignedIn, ongoingDuel != nil { return .duelOngoing }
+        if store.isSignedIn, openDuelRoom != nil { return .roomOpen }
         if store.isSignedIn, store.showsRetroBanner { return .retro }
         // 답장은 새 버전 안내보다 급하다(내가 쓴 글에 온 답이라 사람이 기다리고 있다).
         // 판정은 스토어가 끝내 둔 것을 읽기만 한다 — 위 경고 그대로, 여기서 시각을 비교하지 않는다.
@@ -762,28 +938,43 @@ struct CheckMenuView: View {
         return nil
     }
 
+    /// 받은 신청 띠 높이(셋째 판 decl-03) — 둘째 줄(판돈 · 막힌 까닭 · 외 N건)이 없으면 한 줄 낮다. 띠와 같은 술어(`hasSecondLine`)를 본다.
+    private func inviteBannerHeight(stake: Int?, blockReason: String? = nil) -> CGFloat {
+        DuelInviteBannerCard<EmptyView>.hasSecondLine(stake: stake, moreCount: moreInviteCount, blockReason: blockReason)
+            ? Self.gomokuInviteBannerHeight : Self.inviteBannerOneLineHeight
+    }
+
     private var topBannerHeight: CGFloat {
         switch topBanner {
         case .longSession: return Self.longSessionBannerHeight
-        case .gomokuInvite: return Self.gomokuInviteBannerHeight
-        case .chessInvite: return Self.chessInviteBannerHeight
-        case .tetrisInvite: return Self.tetrisInviteBannerHeight
-        case .rummyInvite: return Self.rummyInviteBannerHeight
-        case .reversiInvite: return Self.reversiInviteBannerHeight
-        case .mahjongInvite: return Self.mahjongInviteBannerHeight
+        // 받은 신청 띠(셋째 판 decl-03) — 둘째 줄이 서면 두 줄(92), 아니면 한 줄 낮다.
+        case .gomokuInvite: return inviteBannerHeight(stake: gomokuBannerInvite?.stake)
+        case .chessInvite: return inviteBannerHeight(stake: chessBannerInvite?.stake)
+        case .tetrisInvite: return inviteBannerHeight(stake: tetrisBannerInvite?.stake)
+        case .rummyInvite: return inviteBannerHeight(stake: rummyBannerInvite?.stake)
+        case .reversiInvite: return inviteBannerHeight(stake: reversiBannerInvite?.stake)
+        case .mahjongInvite: return inviteBannerHeight(stake: mahjongBannerInvite?.stake)
         case .mahjongAway: return Self.mahjongAwayBannerHeight
-        case .crossyDuelInvite: return Self.crossyDuelInviteBannerHeight
-        case .alkkagiInvite: return Self.alkkagiInviteBannerHeight
-        case .yutInvite: return Self.yutInviteBannerHeight
-        case .tugInvite: return Self.tugInviteBannerHeight
-        case .hillDuelInvite: return Self.hillDuelInviteBannerHeight
-        case .bumpSoccerInvite: return Self.bumpSoccerInviteBannerHeight
+        case .duelOngoing, .roomOpen: return Self.topLineBannerHeight
+        case .crossyDuelInvite: return inviteBannerHeight(stake: crossyDuelBannerInvite?.stake)
+        case .alkkagiInvite: return inviteBannerHeight(stake: alkkagiBannerInvite?.stake)
+        // 윷 초대는 루비를 걸지 않는다(판돈 마디 없음).
+        case .yutInvite: return inviteBannerHeight(stake: nil)
+        case .tugInvite: return inviteBannerHeight(stake: tugBannerInvite?.stake)
+        case .hillDuelInvite:
+            return inviteBannerHeight(stake: hillDuelBannerInvite?.stake,
+                                      blockReason: hillDuelBannerInvite.flatMap { store.hillDuel.inviteBlockReason($0.matchId) })
+        case .bumpSoccerInvite:
+            return inviteBannerHeight(stake: bumpSoccerBannerInvite?.stake,
+                                      blockReason: bumpSoccerBannerInvite.flatMap { store.bumpSoccerInviteBlockReason($0.matchId) })
         case .retro: return Self.inlineBannerHeight
         // 회고와 같은 InlineActionBanner 한 줄이라 높이도 같다(배너는 동시에 하나뿐이므로 더하지 않는다).
         case .feedbackReply: return Self.inlineBannerHeight
         // 다시 열기 카드도 같은 InlineActionBanner 한 줄이다.
         case .cakeGift: return Self.inlineBannerHeight
         case .update:
+            // 셋째 판 — 접힌 한 줄이 기본이다(버전마다 처음 한 번 · ▾ 로 펼친 때만 아래 산식). 띠와 같은 술어(`updateBannerExpanded`).
+            guard updateBannerExpanded else { return Self.updateBannerCollapsedHeight }
             // 노트가 있으면 줄 수만큼 배너가 자란다(없으면 예전과 같은 높이 — 목록 행수 예산도 그대로).
             let notes = updateBannerNotes
             guard !notes.isEmpty else { return Self.updateBannerHeight }
@@ -882,6 +1073,15 @@ struct CheckMenuView: View {
         // 그룹 사진 띠(0.4.5) — 팀 카드에 그려질 때만(같은 술어). 띠 높이 + 카드 간격만큼 팀원 목록을 줄여 창 상한을 지킨다.
         let photoBand = (!isSubPanelOpen && store.showsGroupSwitcher && store.groupPhotoBand != nil) ? GroupPhotoBandLayout.reserve : 0
         return topBannerHeight + tokenRow + goalEditor + groupHomeReserve + photoBand
+    }
+
+    /// 새 버전 띠를 펼쳐 그리는가(셋째 판 top-banners #1) — 띠와 높이 예산(`topBannerHeight`)이 이것 하나를 본다(짝 게이트).
+    /// 감지 스토어가 없는 미리보기(`previewUpdateBanner` 만 켠 스냅샷)는 기억을 읽지도 적지도 않고 예전처럼 펼친다 — 시험 프로세스의
+    /// 기본 저장소에 '봤다'가 남아 다음 시험의 띠 모양이 바뀌는 일이 없게(시험 잔재 금지).
+    private var updateBannerExpanded: Bool {
+        if let previewUpdateBannerExpanded { return previewUpdateBannerExpanded }
+        guard updateCheck != nil else { return true }
+        return UpdateBannerMemory.shared.isExpanded(version: updateBannerVersionText)
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -989,7 +1189,14 @@ struct CheckMenuView: View {
             #if !CHECK_MAS
             if topBanner == .update {
                 UpdateBanner(versionText: updateBannerVersionText, notes: updateBannerNotes, rummy: store.rummy,
-                             rummyGate: RummyUpdateGate(previewPending: previewRummyUpdatePrompt))
+                             rummyGate: RummyUpdateGate(previewPending: previewRummyUpdatePrompt),
+                             expanded: updateBannerExpanded,
+                             onToggle: { UpdateBannerMemory.shared.disclosure = !updateBannerExpanded })
+                // 펼친 띠를 그렸다 — 팝오버가 닫힐 때 이 버전을 '봤다'로 적는다(버전이 바뀌면 다시 — `.task(id:)`). 스냅샷은 적지 않는다.
+                .task(id: updateBannerVersionText) {
+                    guard previewUpdateBannerExpanded == nil, updateCheck != nil else { return }
+                    UpdateBannerMemory.shared.notePresented(version: updateBannerVersionText)
+                }
             }
             #endif
             // 같은 슬롯의 서버 공지 카드(v0.3.40). 업데이트 배너와 **같은 자리, 같은 "한 번에 하나" 예산**이라 둘이 함께 서는 일은
@@ -1064,6 +1271,9 @@ struct CheckMenuView: View {
                     reversiInviteBanner
                     mahjongInviteBanner
                     mahjongAwayBanner
+                    // 셋째 판 — 판 계속 · 방 열어 둠 한 줄 띠(무소속이어도 1:1 은 된다 · 같은 "한 번에 하나" 예산).
+                    duelOngoingBanner
+                    roomOpenBanner
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
                     yutInviteBanner
@@ -1105,6 +1315,9 @@ struct CheckMenuView: View {
                     // 받은 아잉 마작 초대 · 자리 비움도 **같은 자리**(큐브와 같은 사정 — 창을 여는 길이 사이드바·이 배너뿐이다).
                     mahjongInviteBanner
                     mahjongAwayBanner
+                    // 셋째 판 — 판 계속 · 방 열어 둠 한 줄 띠도 **같은 자리**(마작 자리 비움 띠 자리 · 인계 top-banners #3 · #4).
+                    duelOngoingBanner
+                    roomOpenBanner
                     // 받은 1:1 길건너 신청도 **같은 자리**(테트리스와 같은 사정 — 창을 여는 길이 미니게임 창 사이드바 하나뿐이다).
                     crossyDuelInviteBanner
                     alkkagiInviteBanner
@@ -2198,11 +2411,19 @@ private struct UpdateBanner: View {
     /// 판 중 업데이트 확인(`RummyUpdateGate` — 판단·이탈·다시 묻기는 거기 있다).
     @State private var rummyGate: RummyUpdateGate
 
+    /// 셋째 판(top-banners #1) — 펼친 모습(버전 · 노트 · 단추 줄)인가. 거짓이면 접힌 한 줄 '새 버전이 나왔어요 [지금 업데이트] ▾'.
+    /// 기본 참은 예전 호출부(렌더 시험)를 그대로 두려는 것이다 — 팝오버는 늘 `CheckMenuView.updateBannerExpanded` 를 넘긴다.
+    let expanded: Bool
+    /// ▾ · ▴ 누름(nil 이면 펼침 단추가 없다).
+    let onToggle: (() -> Void)?
+
     init(versionText: String, notes: [String] = [], runner: UpdateRunner = UpdateRunner(), rummy: RummyStore? = nil,
-         rummyGate: RummyUpdateGate = RummyUpdateGate()) {
+         rummyGate: RummyUpdateGate = RummyUpdateGate(), expanded: Bool = true, onToggle: (() -> Void)? = nil) {
         self.versionText = versionText
         self.notes = notes
         self.rummy = rummy
+        self.expanded = expanded
+        self.onToggle = onToggle
         _runner = State(initialValue: runner)
         _rummyGate = State(initialValue: rummyGate)
     }
@@ -2257,92 +2478,92 @@ private struct UpdateBanner: View {
         }
     }
 
+    /// 지금 [지금 업데이트]를 누를 수 없는가(진행 중 · 큐브 판 이탈 중).
+    private var isUpdateBusy: Bool { runner.status == .running || rummyGate.isLeaving }
+
+    private var updateNowTitle: String {
+        runner.status == .running ? "업데이트 중…" : rummyGate.isLeaving ? RummyUpdateText.leaving : TopBannerText.updateNow
+    }
+
+    /// [지금 업데이트] — 원클릭. 판 중이면 먼저 묻는다(`RummyUpdateGate.request` — 쥔 판·방이 없거나 놀던 맥이면 곧바로 업데이트).
+    private func startUpdate() {
+        copied = false
+        rummyGate.request(store: rummy) { runner.runUpgrade() }
+    }
+
+    /// ▾ · ▴ — 펼침을 바꾼다(접힌 한 줄 ↔ 버전 · 노트).
+    @ViewBuilder
+    private func toggleButton(expandedNow: Bool) -> some View {
+        if let onToggle {
+            Button(action: onToggle) {
+                // 펼친 모습의 제목 줄에서는 글 줄 높이(14)를 넘지 않게 — 펼친 띠 높이 예산(`updateBannerHeight`)이 그대로다.
+                Image(systemName: expandedNow ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .frame(width: 20, height: expandedNow ? 14 : 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .checkTooltip(expandedNow ? TopBannerText.updateFold : TopBannerText.updateDisclose)
+        }
+    }
+
+    /// 폴백 — brew 는 명령 복사(복사 후 "복사됨"으로 토글), 직접 설치는 DMG 주소를 브라우저로 연다.
+    /// 직접 설치한 사람에게 brew 명령을 복사해 주면 붙여넣어도 똑같이 실패한다(그게 예전 모습이다).
+    private var fallbackButton: some View {
+        Button {
+            switch runner.installSource {
+            case .brew:
+                CheckPasteboard.copy(UpdateRunner.copyCommand)
+                copied = true
+            case .standalone:
+                if let url = URL(string: UpdateRunner.dmgURL) { NSWorkspace.shared.open(url) }
+            }
+        } label: {
+            Label(fallbackButtonTitle, systemImage: fallbackButtonIcon)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(CheckTheme.accent)
+                .frame(maxWidth: .infinity)
+                .frame(height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(CheckTheme.accent.opacity(0.14))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                // running 중엔 **어느 단계인지** 보여 준다. 30MB 를 받는 동안은 몇 분이 걸릴 수 있고,
-                // 한 문구로 굳어 있으면 사용자가 멈춘 것으로 보고 앱을 강제 종료한다(그러면 스크립트만 살아
-                // 나중에 혼자 교체해 더 혼란스럽다). 표식이 아직 없으면 예전 문구 그대로다.
-                Text(runner.status == .running
-                     ? (runner.progress.stage?.userText ?? "업데이트 중…")
-                     : "새 버전 \(versionText)\(KoreanParticle.subject(versionText)) 나왔어요")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
-            }
-            // 이번 버전에서 뭐가 바뀌었는지 — 제목과 버튼 사이 작은 목록. 왜 업데이트하는지 알 수 있게 한다.
-            // 한 줄씩 말줄임(lineLimit 1)이라 문구가 길어도 배너 높이는 줄 수에 비례해 예측 가능하다.
-            if !notes.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    // 같은 문구가 두 줄일 수 있으므로 값이 아니라 순번으로 식별한다.
-                    ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text("·")
-                                .font(.caption2.weight(.bold))
-                                .foregroundStyle(CheckTheme.secondaryText)
-                            Text(note)
-                                .font(.caption2)
-                                .foregroundStyle(CheckTheme.secondaryText)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            if expanded {
+                expandedHead
+            } else {
+                collapsedRow
             }
             if let pending = rummyGate.pending {
                 // 이 맥이 쥔 아잉 큐브 판·방 중 — 버튼 줄 대신 확인(승인 = 이탈 후 기존 업데이트, 취소 = 아무것도 안 함).
                 RummyUpdateConfirmRow(decision: pending, onConfirm: { rummyGate.confirm() },
                                       onCancel: { rummyGate.cancel() })
-            } else {
-            HStack(spacing: 8) {
-                // [지금 업데이트] — 원클릭(accent fill). running 중엔 "업데이트 중…"으로 바뀌고 비활성.
-                // 판 중이면 먼저 묻는다(`RummyUpdateGate.request` — 쥔 판·방이 없거나 놀던 맥이면 곧바로 업데이트).
-                Button {
-                    copied = false
-                    rummyGate.request(store: rummy) { runner.runUpgrade() }
-                } label: {
-                    Text(runner.status == .running ? "업데이트 중…"
-                         : rummyGate.isLeaving ? RummyUpdateText.leaving : "지금 업데이트")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
-                        .opacity(runner.status == .running || rummyGate.isLeaving ? 0.7 : 1)
-                }
-                .buttonStyle(.plain)
-                .disabled(runner.status == .running || rummyGate.isLeaving)
-
-                // 폴백 — brew 는 명령 복사(복사 후 "복사됨"으로 토글), 직접 설치는 DMG 주소를 브라우저로 연다.
-                // 직접 설치한 사람에게 brew 명령을 복사해 주면 붙여넣어도 똑같이 실패한다(그게 예전 모습이다).
-                Button {
-                    switch runner.installSource {
-                    case .brew:
-                        CheckPasteboard.copy(UpdateRunner.copyCommand)
-                        copied = true
-                    case .standalone:
-                        if let url = URL(string: UpdateRunner.dmgURL) { NSWorkspace.shared.open(url) }
+            } else if expanded {
+                HStack(spacing: 8) {
+                    // [지금 업데이트] — 원클릭(accent fill). running 중엔 "업데이트 중…"으로 바뀌고 비활성.
+                    Button(action: startUpdate) {
+                        Text(updateNowTitle)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(CheckTheme.accent))
+                            .opacity(isUpdateBusy ? 0.7 : 1)
                     }
-                } label: {
-                    Label(fallbackButtonTitle, systemImage: fallbackButtonIcon)
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(CheckTheme.accent)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 28)
-                        .background(
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(CheckTheme.accent.opacity(0.14))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
-                        )
+                    .buttonStyle(.plain)
+                    .disabled(isUpdateBusy)
+                    fallbackButton
                 }
-                .buttonStyle(.plain)
-            }
+            } else if fallbackHint != nil {
+                // 접힌 한 줄에서 원클릭이 실패했다 — 다른 길(명령 복사 · 직접 받기)은 실패한 때에만 보인다.
+                fallbackButton
             }
             if let fallbackHint {
                 Text(fallbackHint)
@@ -2363,6 +2584,76 @@ private struct UpdateBanner: View {
                         .stroke(CheckTheme.accent.opacity(0.40), lineWidth: 1)
                 )
         )
+    }
+
+    /// 접힌 한 줄 — '새 버전이 나왔어요 [지금 업데이트] ▾'(셋째 판). 버전 번호와 노트는 ▾ 안(펼친 모습)에만.
+    private var collapsedRow: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(CheckTheme.accent)
+            Text(runner.status == .running ? (runner.progress.stage?.userText ?? "업데이트 중…") : TopBannerText.updateCollapsed)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            Button(action: startUpdate) {
+                Text(updateNowTitle)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(Capsule().fill(CheckTheme.accent))
+                    .opacity(isUpdateBusy ? 0.7 : 1)
+                    .fixedSize()
+            }
+            .buttonStyle(.plain)
+            .disabled(isUpdateBusy || rummyGate.pending != nil)
+            toggleButton(expandedNow: false)
+        }
+    }
+
+    /// 펼친 모습의 머리 — 버전 제목 + 노트(예전 모습 그대로 · 처음 한 번만 이 모습으로 선다).
+    @ViewBuilder
+    private var expandedHead: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(CheckTheme.accent)
+            // running 중엔 **어느 단계인지** 보여 준다. 30MB 를 받는 동안은 몇 분이 걸릴 수 있고,
+            // 한 문구로 굳어 있으면 사용자가 멈춘 것으로 보고 앱을 강제 종료한다(그러면 스크립트만 살아
+            // 나중에 혼자 교체해 더 혼란스럽다). 표식이 아직 없으면 예전 문구 그대로다.
+            Text(runner.status == .running
+                 ? (runner.progress.stage?.userText ?? "업데이트 중…")
+                 : "새 버전 \(versionText)\(KoreanParticle.subject(versionText)) 나왔어요")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 4)
+            toggleButton(expandedNow: true)
+        }
+        // 이번 버전에서 뭐가 바뀌었는지 — 제목과 버튼 사이 작은 목록. 왜 업데이트하는지 알 수 있게 한다.
+        // 한 줄씩 말줄임(lineLimit 1)이라 문구가 길어도 배너 높이는 줄 수에 비례해 예측 가능하다.
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                // 같은 문구가 두 줄일 수 있으므로 값이 아니라 순번으로 식별한다.
+                ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("·")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(CheckTheme.secondaryText)
+                        Text(note)
+                            .font(.caption2)
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 #endif

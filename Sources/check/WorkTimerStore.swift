@@ -310,6 +310,8 @@ final class WorkTimerStore {
         guard isMenuPresented != presented else { return }
         isMenuPresented = presented
         if !presented { noteMenuClosedForHomeReturn() }
+        // 셋째 판 — 새 버전 띠를 펼쳐 보여 준 팝오버가 닫히면 그 버전을 '봤다'로 적는다(다음부터 접힌 한 줄 · `UpdateBannerMemory`).
+        if !presented { UpdateBannerMemory.shared.popoverDidClose() }
         if presented {
             // 닫고 5분이 지나 다시 열면 하위 화면을 닫고 홈으로(맥 셋째 판 §3 h2 pop-3). 아래 '열린 패널 새로 받기'보다 먼저다.
             returnHomeIfClosedLong()

@@ -111,9 +111,10 @@ enum AlkkagiText {
         Int(max(0, (expiresAtMs - serverNowMs) / 1_000).rounded(.up))
     }
 
-    /// 받은 신청 줄 둘째 글 '3 · 이기면 +3 · 52초'(판돈 없으면 '판돈 없이 · 52초' · 옛 신청은 '— · 52초').
+    /// 받은 신청 줄 둘째 글 '3 · 52초'(판돈 없으면 '판돈 없이 · 52초' · 옛 신청은 '— · 52초').
+    /// 셋째 판(decl-15) — '이기면 +3'은 판돈과 같은 숫자라 뺐다(판돈 시트 도움 줄 한 곳).
     static func incomingRowLine(stake: Int?, secondsLeft: Int) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+        "\(stake.map(DuelGroupText.stakeAmount) ?? stakeUnknown) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
     }
 
     /// 보낸 신청 줄 둘째 글 '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …' · 옛 신청은 판돈 마디를 뺀다).
@@ -126,7 +127,7 @@ enum AlkkagiText {
     static func liveLine(stake: Int?, elapsedSeconds: Int?, watchers: Int) -> String {
         var parts: [String] = []
         if let stake { parts.append(DuelGroupText.stakeAmount(stake)) }
-        if let elapsedSeconds { parts.append(DuelLobbyText.elapsed(seconds: elapsedSeconds)) }
+        _ = elapsedSeconds  // 셋째 판(decl-15) — 지난 시간은 뺐다('5 · 관전 2')
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.isEmpty ? stakeUnknown : parts.joined(separator: " · ")
     }
@@ -277,61 +278,27 @@ struct AlkkagiInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: AlkkagiEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(AlkkagiText.inviteBannerTitle(name: invite.opponent.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    HStack(spacing: 3) {
-                        if let stake = invite.stake {
-                            if DuelGroupText.showsRuby(stake: stake) {  // 판돈 없는 판(0)은 루비 그림 · 머리말 없이 이름만(그룹 개편 DU-04)
-                                Text(AlkkagiText.stakeTitle)
-                                RubyIcon(size: 11)
-                            }
-                            Text("\(DuelGroupText.stakeAmount(stake)) · \(AlkkagiText.inviteBannerSubtitle)")
-                        } else {
-                            Text(AlkkagiText.inviteBannerSubtitle)
-                        }
-                    }
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                AlkkagiInviteBannerCountdown(expiresAtMs: invite.expiresAtMs, serverNowMs: serverNowMs)
-            }
-            HStack(spacing: 8) {
-                AlkkagiInviteBannerButton(
-                    title: isBusy ? AlkkagiText.responding : AlkkagiText.accept,
-                    primary: true,
-                    action: onAccept
-                )
-                .checkTooltip(AlkkagiText.acceptHelp)
-                .disabled(isBusy)
-                AlkkagiInviteBannerButton(title: AlkkagiText.decline, primary: false, action: onDecline)
-                    .disabled(isBusy)
-                if let onOpen {
-                    AlkkagiInviteBannerButton(title: AlkkagiText.viewInvite, primary: false, action: onOpen)
-                        .checkTooltip(AlkkagiText.viewInviteHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: AlkkagiEntryIcon.resolved,
+            title: AlkkagiText.inviteBannerTitle(name: invite.opponent.displayName),
+            stake: invite.stake,
+            moreCount: moreCount,
+            acceptTitle: isBusy ? AlkkagiText.responding : AlkkagiText.accept,
+            declineTitle: AlkkagiText.decline,
+            acceptHelp: AlkkagiText.acceptHelp,
+            openHelp: AlkkagiText.viewInviteHelp,
+            isBusy: isBusy,
+            onAccept: onAccept,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            AlkkagiInviteBannerCountdown(expiresAtMs: invite.expiresAtMs, serverNowMs: serverNowMs)
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(CheckTheme.accent.opacity(0.55), lineWidth: 1))
-        )
     }
 }
 
@@ -342,11 +309,9 @@ private struct AlkkagiInviteBannerCountdown: View {
     @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
-        TetrisDuelCountdownText(
-            expiresAt: Date(timeIntervalSince1970: expiresAtMs / 1_000),
-            isLive: controlActiveState != .inactive,
-            now: { Date(timeIntervalSince1970: serverNowMs() / 1_000) }
-        )
+        // 셋째 판 decl-03 #2 — '48초' 한 꼴(예전 '0:48'). 서버 보정 시계로 센다.
+        DuelInviteCountdownPill(expiresAt: Date(timeIntervalSince1970: expiresAtMs / 1_000),
+                                now: { Date(timeIntervalSince1970: serverNowMs() / 1_000) })
     }
 }
 

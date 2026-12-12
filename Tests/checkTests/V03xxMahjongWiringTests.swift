@@ -245,13 +245,15 @@ struct V03xxMahjongWiringTests {
         #expect(mwtCount("reversiInviteBanner mahjongInviteBanner", in: menu) == 2, "초대 배너가 두 자리 모두 리버시 뒤가 아니다")
         #expect(mwtCount("mahjongInviteBanner mahjongAwayBanner", in: menu) == 2, "자리 비움 배너가 두 자리 모두 초대 뒤가 아니다")
         #expect(menu.contains("case reversiInvite case mahjongInvite case mahjongAway"))
-        #expect(menu.contains("case .mahjongInvite: return Self.mahjongInviteBannerHeight case .mahjongAway: return Self.mahjongAwayBannerHeight"))
+        #expect(menu.contains("case .mahjongInvite: return inviteBannerHeight(stake: mahjongBannerInvite?.stake) case .mahjongAway: return Self.mahjongAwayBannerHeight"))
         #expect(menu.contains(
-            "if store.isSignedIn, reversiBannerInvite != nil { return .reversiInvite } "
-                + "if store.isSignedIn, mahjongBannerInvite != nil { return .mahjongInvite } "
+            "out.append((.reversiInvite, TopBannerOrder.expiry(i), 1)) } "
+                + "if let r = mahjongBannerInvite { out.append((.mahjongInvite,"))
+        // 셋째 판 — 자리 비움은 받은 신청 전부 뒤 · 판 계속 · 방 띠 앞(차례 표 하나).
+        #expect(menu.contains("if let firstInvite { return firstInvite } "
                 + "if store.isSignedIn, showsMahjongAwayBanner { return .mahjongAway }"))
         #expect(menu.contains("previewMahjongAway || store.mahjong.hasAwaySeatHere"), "자리 비움 후보가 장부 판정을 안 읽는다")
-        #expect(CheckMenuView.mahjongInviteBannerHeight == 92 && CheckMenuView.mahjongAwayBannerHeight == 92)
+        #expect(CheckMenuView.mahjongInviteBannerHeight == 92 && CheckMenuView.mahjongAwayBannerHeight == CheckMenuView.inlineBannerHeight)
     }
 
     // MARK: #16 말풍선

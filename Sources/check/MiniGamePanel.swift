@@ -870,6 +870,8 @@ struct CheckMiniGameWindowView: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 스냅샷 전용: 사이드바 대결 문의 '받은 신청' 점을 강제로 그린다(v0.3.69). 앱에서는 언제나 nil — 스토어의 네 사실로만 정한다.
     var previewInvites: MiniGameDuelInvites? = nil
+    /// 스냅샷 전용(셋째 판): 같이 하기 줄 둘째 줄을 이것으로 그린다. 앱에서는 언제나 nil — 스토어의 받은 신청 · 판으로 만든다.
+    var previewDoorLines: MiniGameDoorLines? = nil
     /// 스냅샷 전용: 아잉 탱크 판을 이 상태로 연다(2026-12-07 — 렌더가 판 소개 · 놀이 중 · 지뢰 터짐 · 판 깸 · 결과를 찍는다). 앱은 언제나 nil.
     var previewTankScreen: TankScreen? = nil
 
@@ -905,10 +907,12 @@ struct CheckMiniGameWindowView: View {
     /// - Parameter initialPause: **스냅샷·프리뷰 전용** 초기 정지 상태. 앱은 언제나 `.none` 으로 연다.
     ///   `.none` 이 아니면 `isPlaying` 도 참으로 시작한다 — 정지는 진행 중일 때만 가능한 상태이기 때문이다.
     init(store: WorkTimerStore, clipsOverflowInsteadOfScroll: Bool = false, initialPause: PauseState = .none,
-         previewInvites: MiniGameDuelInvites? = nil, previewTankScreen: TankScreen? = nil, previewTankRanks: Bool = false) {
+         previewInvites: MiniGameDuelInvites? = nil, previewTankScreen: TankScreen? = nil, previewTankRanks: Bool = false,
+         previewDoorLines: MiniGameDoorLines? = nil) {
         self.store = store
         self.clipsOverflowInsteadOfScroll = clipsOverflowInsteadOfScroll
         self.previewInvites = previewInvites
+        self.previewDoorLines = previewDoorLines
         self.previewTankScreen = previewTankScreen
         _pauseState = State(initialValue: initialPause)
         _isPlaying = State(initialValue: initialPause.isFrozen || (previewTankScreen?.isRunning ?? false))
@@ -919,23 +923,43 @@ struct CheckMiniGameWindowView: View {
     static let rankTitle = MiniGameBoardScope.today.boardTitle
     /// [역대] 판의 머리 제목(v0.3.67). 글자의 정본은 코어 `MiniGameBoardScope` 다(폰이 같은 글자를 쓴다).
     static let allTimeRankTitle = MiniGameBoardScope.allTime.boardTitle
-    /// [역대] 판의 바닥 안내 두 줄 — 상금·정족수 안내 자리를 **같은 크기로** 대신한다(상금은 오늘 판의 것이다).
-    static let allTimeRuleCaption = "사람마다 가장 높은 점수 하나만 올라가요"
-    static let allTimeDayCaption = "날짜는 그 점수를 처음 낸 날이에요"
     static let allTimeFailedCaption = "역대 순위를 불러오지 못했어요"
     /// 서버에 함수가 아직 없을 때(앱이 db push 보다 먼저 나간 창). 실패가 아니라서 [다시 시도] 를 달지 않는다.
     static let allTimeUnavailableCaption = "역대 순위는 준비 중이에요 — 곧 열려요"
-    static let prizeCaption =
-        "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
+    /// 바닥 상금 한 줄(셋째 판 decl-01 #4 — 액수 · 인원은 트로피 줄 말풍선 `prizeHelp`).
+    static let prizeCaption = "자정에 1·2·3등 루비"
+    /// 그룹 모드 바닥 한 줄(§4-4-1 #3) — 상금은 그룹 1등이 아니라 전체 순위 1·2·3등이다.
+    static let globalPrizeCaption = "자정에 전체 순위 1·2·3등 루비"
+    /// 5명이 안 되면 상금 줄 대신(decl-01 #4).
+    static func quorumCaption(players: Int) -> String {
+        players == 0 ? "\(prizeQuorum)명부터 상금" : "\(prizeQuorum)명부터 상금 · 지금 \(players)명"
+    }
+    /// 트로피 줄 말풍선 — 액수 · 오늘 참여 인원(인원을 모르는 판이면 nil).
+    static func prizeHelp(players: Int?) -> String {
+        let head = "1·2·3등 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
+        guard let players, players > 0 else { return head }
+        return head + " · 오늘 \(players)명 참여"
+    }
+    /// 공개를 안 켠 사람에게만 서는 둘째 줄(§4-4-1 #3).
+    static let optInCaption = "전체 순위 공개를 켜야 받아요"
+    /// 그룹 순위 제목 — '아잉 스터디 · 오늘'(§4-4-1 #3). 범위는 [그룹|전체] 가 말하니 '그룹'은 다시 적지 않는다.
+    static func groupBoardTitle(_ name: String, scope: MiniGameBoardScope) -> String {
+        "\(name) · \(scope == .allTime ? "역대" : "오늘")"
+    }
+    /// 역대 줄 말풍선 — '10월 11일에 처음 낸 점수예요'(decl-01 #6 · 날짜 칸을 뺀 자리). 'YYYY-MM-DD' 가 아니면 nil. 시계를 읽지 않는다.
+    static func firstDayHelp(_ day: String?) -> String? {
+        guard let day else { return nil }
+        let parts = day.split(separator: "-")
+        guard parts.count == 3, let month = Int(parts[1]), let date = Int(parts[2]), (1...12).contains(month), (1...31).contains(date)
+        else { return nil }
+        return "\(month)월 \(date)일에 처음 낸 점수예요"
+    }
     static let emptyBoard = "아직 기록이 없어요 — 첫 기록의 주인공이 되세요"
     /// 아잉 탱크 순위 바닥(상금 없음 — 설계서 §1).
     static let tankNoPrizeCaption = "아잉 탱크는 상금 없이 순위만 겨뤄요"
     static let tankRankRuleCaption = "깬 판이 같으면 마지막 묶음 시간이 짧은 쪽이 위예요"
     static let loadingCaption = "불러오는 중…"
     static let failedCaption = "순위를 불러오지 못했어요"
-    /// 어제 챔피언 카드에 붙는 칩. 이 카드는 **1등만** 띄우므로(서버 `minigame_yesterday_winner`
-    /// 가 rank=1 로 거른다) 1등 몫을 그대로 쓴다.
-    static let awardedChip = "루비 +\(rubyPrizes[0]) 받음"
     static let pauseTitle = "일시정지"
     static let resumeAction = "이어하기"
     static let quitAction = "그만두기"
@@ -1095,11 +1119,13 @@ struct CheckMiniGameWindowView: View {
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+            // 셋째 판 §4-4-1 #1 · #2 — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'(받은 신청 점과 같은 술어에서 만든다).
+            doorLines: previewDoorLines ?? MiniGameDoorLines(store: store, invites: previewInvites ?? MiniGameDuelInvites(store: store))
         )
     }
 
-    /// 하단 스트립(32pt): 최고 기록 | 오늘 내 순위 | 조작 안내.
+    /// 하단 스트립(32pt): 최고 기록(셋째 판 decl-01 #5 — '오늘 N위' · 조작 안내는 뺐다) | 점수를 못 올렸다는 안내(있을 때만).
     private var gameFooter: some View {
         HStack(spacing: 8) {
             Label {
@@ -1119,22 +1145,19 @@ struct CheckMiniGameWindowView: View {
             // 조작법이 먼저 사라진다(그건 첫 판에 가장 필요한 글자다).
             .minimumScaleFactor(0.85)
             Spacer(minLength: 4)
-            Text(myRank.map { "오늘 \($0)위" } ?? Self.noRankToday)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(myRank == nil ? CheckTheme.secondaryText : CheckTheme.accent)
-                .monospacedDigit()
-                .lineLimit(1)
-            Spacer(minLength: 4)
-            // ★ 점수를 못 올렸다는 안내는 **새 줄을 만들지 않고** 조작 안내 자리를 빌린다(v0.3.17).
+            // 셋째 판 decl-01 #5 — '오늘 2위'(오른쪽 파란 '나' 줄) · 조작 안내(시작 카드 단추)는 뺐다. 점수를 못 올렸다는 안내만 이 자리에 선다.
+            // ★ 점수를 못 올렸다는 안내는 **새 줄을 만들지 않고** 이 띠 오른쪽에 선다(v0.3.17 — 그때는 조작 안내 자리를 빌렸다).
             //   이 스트립은 32pt 고정이고 창 레이아웃이 순수 상수로 못 박혀 있다 — 줄을 더하면
             //   `MiniGameLayout` 전부를 다시 재야 한다. 셋 중 조작 안내가 제일 덜 급하고,
             //   안내가 뜨는 순간은 이미 판이 끝난 뒤라 조작법을 볼 이유도 없다.
             //   조용히 삼키지 않는 이유: 삼키면 "잘 놀았는데 순위표에 없다"가 되고 재현도 신고도 안 된다.
-            Text(store.miniGameSubmitNotice ?? store.miniGameKind.controlHint)
-                .font(.caption2)
-                .foregroundStyle(store.miniGameSubmitNotice == nil ? CheckTheme.secondaryText : CheckTheme.danger)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
+            if let notice = store.miniGameSubmitNotice {
+                Text(notice)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.danger)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1678,15 +1701,30 @@ struct CheckMiniGameWindowView: View {
     /// 오늘 참여 인원(= 순위 행 수). 정족수 안내의 분자다.
     private var players: Int { store.miniGameBoard.count }
 
-    /// 머리 칩의 인원 — 지금 보는 판의 행 수다([역대] 면 역대에 이름이 오른 사람 수).
-    private var headerCount: Int { showsAllTime ? store.miniGameAllTimeBoard.count : players }
+    /// 지금 보는 판이 상금을 겨루는 판인가 — 옛 판(범위 단추 없음) · [전체] 판. [그룹] 판의 인원은 상금 정족수와 다른 수라 말하지 않는다.
+    private var boardIsPrizeBoard: Bool { !store.showsRankScopePicker || store.rankScope == .global }
 
-    /// 정족수 안내. 5는 서버 `minigame_prize_quorum()` 과 짝인 상수다(위 `prizeQuorum`).
-    /// 0명일 때만 문장을 바꾼다 — "오늘 0명 참여"는 사람이 쓰는 말이 아니다.
-    private var quorumCaption: String {
-        if players >= Self.prizeQuorum { return "오늘 \(players)명 참여 · 지급 조건 충족" }
-        if players == 0 { return "오늘은 아직 아무도 안 했어요 · \(Self.prizeQuorum)명부터 지급" }
-        return "오늘 \(players)명 참여 · \(Self.prizeQuorum)명부터 지급"
+    /// 바닥 한 줄(셋째 판 decl-01 #4 · §4-4-1 #3). 5는 서버 `minigame_prize_quorum()` 과 짝인 상수다(위 `prizeQuorum`).
+    /// 스위치를 안 켜 [전체] 판이 빈 사람에게는 정족수를 말하지 않는다(빈 판은 서버가 비운 것이라 인원이 아니다).
+    private var prizeLine: String {
+        let base = store.showsRankScopePicker ? Self.globalPrizeCaption : Self.prizeCaption
+        guard boardIsPrizeBoard, !store.rankScopeNeedsOptIn(.minigame), store.miniGameBoardLoaded, players < Self.prizeQuorum else { return base }
+        return Self.quorumCaption(players: players)
+    }
+
+    /// '전체 순위 공개를 켜야 받아요 [켜기]' — 그룹 모드이고 내 전체 스위치가 꺼졌다고 서버가 말했을 때만. [전체] 판이 이미 빈 줄에서
+    /// [켜기]를 세운 때는 두 번 세우지 않는다.
+    private var showsOptInLine: Bool {
+        store.showsRankScopePicker && store.rankGlobalSwitch(.minigame) == false && !store.rankScopeNeedsOptIn(.minigame)
+    }
+
+    /// 순위 머리 제목 — 그룹 판이면 '아잉 스터디 · 오늘', 아니면 '오늘 순위' · '역대 순위'.
+    private var rankTitle: String {
+        if store.showsRankScopePicker, store.rankScope == .group, store.currentTeamID != nil, let name = store.selectedGroup?.name,
+           !name.isEmpty {
+            return Self.groupBoardTitle(name, scope: store.miniGameBoardScope)
+        }
+        return store.miniGameBoardScope.boardTitle
     }
 
     @ViewBuilder
@@ -1697,7 +1735,7 @@ struct CheckMiniGameWindowView: View {
                 .frame(height: MiniGameWindowLayout.headerHeight)
             Color.clear.frame(height: MiniGameWindowLayout.headerSpacing)
             if showsChampionCard, let winner = store.miniGameYesterdayWinner {
-                MiniGameChampionCard(winner: winner, awardedChip: Self.awardedChip, kind: store.miniGameKind)
+                MiniGameChampionCard(winner: winner, kind: store.miniGameKind)
                     .frame(height: MiniGameWindowLayout.championHeight)
                 Color.clear.frame(height: MiniGameWindowLayout.championSpacing)
             }
@@ -1720,26 +1758,20 @@ struct CheckMiniGameWindowView: View {
         }
     }
 
-    /// 머리글(32pt): 제목("오늘 순위" / "역대 순위") + 인원 칩 + [오늘 | 역대] 전환.
+    /// 머리글(32pt): 제목("오늘 순위" / 그룹이면 "아잉 스터디 · 오늘") + [그룹 | 전체](그룹 모드) + [오늘 | 역대] 전환.
+    /// 셋째 판 decl-01 #1 — 인원 칩은 뺐다(인원은 바닥 트로피 줄 말풍선).
     private var rankHeader: some View {
         HStack(spacing: 6) {
-            Text(store.miniGameBoardScope.boardTitle)
+            Text(rankTitle)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .truncationMode(.middle)
             Spacer(minLength: 4)
             if store.showsRankScopePicker {
-                // 그룹 개편(RK-01): [그룹 | 전체] 범위 — 인원 칩 자리를 쓴다(머리글 폭을 늘리지 않는다). legacy 엔 없다.
+                // 그룹 개편(RK-01): [그룹 | 전체] 범위(머리글 폭을 늘리지 않는다). legacy 엔 없다.
                 RankScopePicker(selected: store.rankScope) { store.selectRankScope($0) }
-            } else if headerCount > 0 {
-                Label("\(headerCount)명", systemImage: "person.2.fill")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .monospacedDigit()
-                    .padding(.horizontal, 8)
-                    .frame(height: 20)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
-                    .overlay(Capsule().stroke(CheckTheme.border, lineWidth: 1))
-                    .fixedSize()
             }
             MiniGameBoardScopePicker(selected: store.miniGameBoardScope) { scope in
                 store.selectMiniGameBoardScope(scope)
@@ -1747,21 +1779,35 @@ struct CheckMiniGameWindowView: View {
         }
     }
 
-    /// 바닥 안내(2줄): 상품 규칙 + 정족수. 색만으로 정보를 주지 않게 아이콘과 글자를 함께 쓴다.
+    /// 바닥 안내 한 줄(셋째 판 decl-01 #4 · §4-4-1 #3): '자정에 1·2·3등 루비'(그룹 모드는 '자정에 전체 순위 1·2·3등 루비').
+    /// 액수 · 인원은 트로피 줄에 마우스를 올리면. 공개를 안 켠 사람에게만 둘째 줄 '전체 순위 공개를 켜야 받아요 [켜기]'.
     /// 게임 열의 하단 스트립과 **같은 카드 처리**다(테두리 있는 fieldFill) — 한쪽만 맨 텍스트면
     /// 두 단의 바닥이 하나의 띠로 읽히지 않는다(2026-09-10 지적).
     private var prizeFooter: some View {
         footerCard {
-            Label {
-                Text(Self.prizeCaption)
-            } icon: {
-                Image(systemName: "trophy.fill").foregroundStyle(CheckTheme.pending)
-            }
-            Label {
-                Text(quorumCaption).monospacedDigit()
-            } icon: {
-                Image(systemName: players >= Self.prizeQuorum ? "checkmark.seal.fill" : "person.2.fill")
-                    .foregroundStyle(players >= Self.prizeQuorum ? CheckTheme.working : CheckTheme.secondaryText)
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Label {
+                        Text(prizeLine).monospacedDigit()
+                    } icon: {
+                        Image(systemName: "trophy.fill").foregroundStyle(CheckTheme.pending)
+                    }
+                    .modifier(MiniGameSidebarHelp(text: Self.prizeHelp(players: boardIsPrizeBoard ? players : nil)))
+                    if showsOptInLine {
+                        Label {
+                            Text(Self.optInCaption)
+                        } icon: {
+                            Image(systemName: "person.2.fill").foregroundStyle(CheckTheme.secondaryText)
+                        }
+                    }
+                }
+                Spacer(minLength: 4)
+                if showsOptInLine {
+                    let turningOn = store.groupRank.switchInFlight.contains(RankBoardKind.minigame.rawValue)
+                    GroupSmallButton(title: turningOn ? "…" : GroupRankCopy.turnOn, prominent: true, enabled: !turningOn) {
+                        Task { @MainActor in await store.setGlobalRankVisibility(.minigame, on: true) }
+                    }
+                }
             }
         }
     }
@@ -1782,20 +1828,10 @@ struct CheckMiniGameWindowView: View {
         }
     }
 
-    /// [역대] 판의 바닥 안내(2줄): 무엇이 올라가는가 + 날짜가 무엇인가. **상금 이야기는 없다** — 상금은 오늘 판의 것이다.
+    /// [역대] 판의 바닥 — 셋째 판 decl-01 #7 에서 풀이 두 줄('사람마다 가장 높은 점수 하나만 …' · '날짜는 …')을 뺐다(날짜 칸이 없어져
+    /// 풀이도 필요 없다). 자리는 비워 둔다 — 목록 높이 · 게임 열 바닥 줄이 판을 바꿔도 안 움직이게.
     private var allTimeFooter: some View {
-        footerCard {
-            Label {
-                Text(Self.allTimeRuleCaption)
-            } icon: {
-                Image(systemName: "rosette").foregroundStyle(CheckTheme.accent)
-            }
-            Label {
-                Text(Self.allTimeDayCaption)
-            } icon: {
-                Image(systemName: "calendar").foregroundStyle(CheckTheme.secondaryText)
-            }
-        }
+        Color.clear
     }
 
     /// 바닥 카드 껍데기 — 두 판의 안내가 **같은 글꼴·여백·테두리**를 쓰게 한 벌로 둔다.
@@ -1824,9 +1860,8 @@ struct CheckMiniGameWindowView: View {
     private func rankList(visibleRows: Int) -> some View {
         let capHeight = MiniGameWindowLayout.listHeight(rows: visibleRows)
         if rowCount <= visibleRows {
-            // 남는 자리는 **흐린 자리표시 행**으로 채운다. 비워 두면 오른쪽 단 아래가 최대 272pt 통째로
-            // 비어 "목록이 여기서 끝났다"로 읽히고, 두 단의 바닥이 서로 다른 물건이 된다(2026-09-10 실측).
-            rows(placeholders: visibleRows).frame(maxWidth: .infinity, alignment: .top)
+            // 셋째 판 decl-01 #3 — 번호만 있는 빈 자리 줄을 그리지 않고 아래를 비워 둔다(오늘 · 역대 같음).
+            rows(placeholders: 0).frame(maxWidth: .infinity, alignment: .top)
         } else if clipsOverflowInsteadOfScroll {
             // 스냅샷 전용: ImageRenderer 는 ScrollView 안쪽을 못 그린다(다른 패널과 같은 우회).
             rows(placeholders: 0).frame(maxWidth: .infinity, alignment: .top)
@@ -1894,7 +1929,8 @@ struct CheckMiniGameWindowView: View {
                         entry: entry.rankRowEntry,
                         center: entry.center,
                         isMe: myUserID != nil && entry.userID == myUserID,
-                        dateCaption: entry.dayCaption,
+                        // 셋째 판 decl-01 #6 — 날짜 칸을 뺐다. 그 줄에 마우스를 올리면 '10월 11일에 처음 낸 점수예요'.
+                        help: Self.firstDayHelp(entry.day),
                         kind: store.miniGameKind
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
@@ -1911,14 +1947,6 @@ struct CheckMiniGameWindowView: View {
                     )
                         .frame(height: MiniGameWindowLayout.rowHeight)
                 }
-            }
-            // 빈 안내 카드는 1.5행을 먹는다 — 자리 계산에서는 그만큼 빼되(안 그러면 단 밖으로 넘친다),
-            // **등수는 1부터** 센다. 안내 문구는 순위가 아니라 메시지이므로 "1·2위는 어디 갔나"가 되면 안 된다.
-            let usedRows = boardCount == 0 ? 2 : boardCount
-            let firstPlaceholderRank = boardCount + 1
-            ForEach(0..<max(0, visibleRows - usedRows), id: \.self) { index in
-                MiniGameRankPlaceholderRow(rank: firstPlaceholderRank + index)
-                    .frame(height: MiniGameWindowLayout.rowHeight)
             }
         }
     }
@@ -2210,6 +2238,8 @@ struct MiniGameSidebar: View {
     var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 셋째 판 — 같이 하기 줄 둘째 줄('민수 · 48초' · '대결 중'). 시험의 옛 호출이 그대로 서게 기본값(빈 것)을 둔다 — 앱은 늘 넘긴다.
+    var doorLines: MiniGameDoorLines = MiniGameDoorLines()
     // 〔GGL v2 · 12-11〕 사이드바 칸 · 문에는 자물쇠를 달지 않는다 — 그룹이 막는 것은 같은 그룹 사람끼리의 신청 · 수락뿐이라 서버가 거절하고
     //   로비가 '이 게임 못 함'으로 보인다(대표 #d_HrSigZXx2cNw).
 
@@ -2241,7 +2271,9 @@ struct MiniGameSidebar: View {
                     }
                 }
             }
-            .disabled(!doorsOpen)
+            // 셋째 판 §4-4-1 #4 — 판 중에도 통째로 막지 않는다. 신청이 온 줄만 밝게 남고(줄이 환경을 읽는다) 까닭은 제목 옆 자물쇠 말풍선.
+            .environment(\.miniGameDoorsLocked, !doorsOpen)
+            .environment(\.miniGameDoorLines, doorLines)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, MiniGameWindowLayout.sidebarPadding)
@@ -2255,7 +2287,10 @@ struct MiniGameSidebar: View {
 
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
-            groupTitle(title)
+            HStack(spacing: 1) {
+                groupTitle(title)
+                if !doorsOpen { MiniGameDoorsLockMark() }
+            }
             VStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
                 rows()
             }
@@ -2385,23 +2420,36 @@ struct MiniGameSidebarRow: View {
     var help: String? = nil
     /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
     var titleMinimumScale: CGFloat = 1
+    /// 셋째 판 — 이 줄의 같이 하기 문(둘째 줄 · 판 중 잠금을 사이드바 환경에서 꺼낸다). nil = 둘째 줄 없음(혼자 게임 줄 · 다른 자리).
+    var door: MiniGameDuelDoor? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
+    @Environment(\.miniGameDoorLines) private var doorLines
+    @Environment(\.miniGameDoorsLocked) private var doorsLocked
     @State private var hovering = false
 
-    private var enabled: Bool { isEnabled && environmentEnabled }
+    /// 둘째 줄(셋째 판 §4-4-1 #1 · #2) — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'.
+    private var line: MiniGameDoorLine? { door.flatMap { doorLines[$0] } }
+    /// 판 중 잠금(§4-4-1 #4) — 신청이 온 줄만 밝게 남아 누를 수 있다.
+    private var lockedOut: Bool { doorsLocked && !(line?.isInvite ?? false) }
+    private var enabled: Bool { isEnabled && environmentEnabled && !lockedOut }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 iconTile
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
-                    .lineLimit(1)
-                    .minimumScaleFactor(titleMinimumScale)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
+                        .lineLimit(1)
+                        .minimumScaleFactor(titleMinimumScale)
+                    if let line {
+                        MiniGameDoorLineText(line: line, fixedNow: doorLines.fixedNow)
+                    }
+                }
                 Spacer(minLength: 0)
                 if opensWindow {
                     Image(systemName: "arrow.up.forward.app")
@@ -2418,7 +2466,7 @@ struct MiniGameSidebarRow: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .disabled(!isEnabled)
+        .disabled(!isEnabled || lockedOut)
         .opacity(enabled ? 1 : 0.45)
         .onHover { hovering = $0 }
         .accessibilityLabel(hasInvite ? "\(title) — \(Self.inviteAccessibility)" : title)
@@ -2500,7 +2548,7 @@ struct MiniGameGomokuEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .gomoku, action: action)
     }
 }
 
@@ -2517,7 +2565,7 @@ struct MiniGameChessEntryButton: View {
     var body: some View {
         // 아이콘 이름은 이 맥에서 실제로 풀리는 것만 쓴다(없으면 아무것도 안 그려 자리만 빈다 — ChessEntryIcon).
         MiniGameSidebarRow(title: Self.title, icon: ChessEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .chess, action: action)
     }
 }
 
@@ -2532,7 +2580,7 @@ struct MiniGameTetrisDuelEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: TetrisDuelEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .tetris, action: action)
     }
 }
 
@@ -2547,7 +2595,7 @@ struct MiniGameRummyEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: RummyEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .rummy, action: action)
     }
 }
 
@@ -2562,7 +2610,7 @@ struct MiniGameReversiEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: ReversiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .reversi, action: action)
     }
 }
 
@@ -2577,7 +2625,7 @@ struct MiniGameAlkkagiEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .alkkagi, action: action)
     }
 }
 
@@ -2595,7 +2643,7 @@ struct MiniGameBumpSoccerEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale, door: .bumpSoccer,
                            action: action)
     }
 }
@@ -2663,10 +2711,10 @@ private struct MiniGamePauseAction: View {
     }
 }
 
-/// 어제 챔피언 카드(48pt). 왕관 · 아바타 · 이름 · 점수 · "루비 +20 받음"(1등 몫 `rubyPrizes[0]`). 금색 채움 + 금색 테두리로 순위 행과 층을 가른다.
+/// 어제 챔피언 카드(48pt). 왕관 · 아바타 · '어제 1등' · 이름 · 점수. 금색 채움 + 금색 테두리로 순위 행과 층을 가른다.
+/// 셋째 판 decl-01 #2 — '루비 +20 받음' 칩은 뺐다(상금 규칙과 늘 같은 값).
 private struct MiniGameChampionCard: View {
     let winner: MiniGameWinner
-    let awardedChip: String
     /// 점수 단위를 정하는 게임(2026-12-06 — 언덕은 "3,402 m"). nil 이면 옛 글자("N점")다.
     var kind: MiniGameKind? = nil
 
@@ -2700,16 +2748,6 @@ private struct MiniGameChampionCard: View {
                     .minimumScaleFactor(0.75)
             }
             Spacer(minLength: 4)
-            // 받음 칩은 점수 **앞**이다 — 뒤에 두면 칩 폭만큼 점수가 밀려 오른쪽 끝이 목록과 갈린다.
-            if winner.awarded {
-                Text(awardedChip)
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(CheckTheme.working)
-                    .padding(.horizontal, 6)
-                    .frame(height: 18)
-                    .background(Capsule().fill(CheckTheme.working.opacity(0.18)))
-                    .fixedSize()
-            }
             // 자리수 구분을 붙이지 않는다(gameFooter 주석 참고) — 어제 1등이 만점이면 "1,000점"이 된다.
             // 단 언덕은 거리라 "3,402 m"(쉼표 · m)다 — 글자는 `MiniGameKind.scoreText` 한 벌이다.
             Text(MiniGameRankRow.scoreLabel(winner.score, kind: kind))
@@ -2755,8 +2793,10 @@ struct MiniGameRankRow: View {
     /// 소속 센터. 아바타 모서리에 겹쳐 그린다.
     var center: String? = nil
     var isMe: Bool = false
-    /// [역대] 행의 작은 날짜("9/13" — 그 점수를 처음 낸 KST 날). nil 이면 칸 자체가 없다(오늘 행).
+    /// [역대] 행의 작은 날짜("9/13" — 그 점수를 처음 낸 KST 날). nil 이면 칸 자체가 없다(오늘 행 · 셋째 판부터 미니게임 창 역대 행도).
     var dateCaption: String? = nil
+    /// 줄 말풍선(셋째 판 decl-01 #6 — 역대 줄 '10월 11일에 처음 낸 점수예요'). nil 이면 없음.
+    var help: String? = nil
     /// 점수 단위를 정하는 게임(2026-12-06 — 언덕은 "2,871 m"). nil 이면 옛 글자("N점")다.
     var kind: MiniGameKind? = nil
 
@@ -2820,6 +2860,7 @@ struct MiniGameRankRow: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(stroke, lineWidth: 1))
+        .modifier(MiniGameSidebarHelp(text: help))
     }
 
     /// 순위 배지(원형 22). 메달 색 안의 글자는 **검정**이다 — 금·은색 위 흰 글자는 대비가 무너진다.
@@ -2843,37 +2884,6 @@ struct MiniGameRankRow: View {
         // 1위만 살짝 더 강조 — 목록 맨 위가 "오늘의 1등"으로 읽혀야 한다.
         if rank == 1 { return MiniGameMedal.gold.opacity(0.35) }
         return CheckTheme.border
-    }
-}
-
-/// 아직 아무도 없는 자리. 순위 행과 **같은 높이·같은 열 규격**의 흐린 껍데기라 목록의 길이가 예고된다.
-/// 숫자를 빼면 그냥 빈 상자가 되어 "여기가 몇 위 자리인지"가 사라진다 — 그래서 등수는 남긴다.
-private struct MiniGameRankPlaceholderRow: View {
-    let rank: Int
-
-    var body: some View {
-        HStack(spacing: MiniGameRankRow.columnSpacing) {
-            Text("\(rank)")
-                .font(.system(size: 11, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(CheckTheme.secondaryText.opacity(0.35))
-                .frame(width: MiniGameRankRow.badgeSize, height: MiniGameRankRow.badgeSize)
-                .background(Circle().fill(Color.white.opacity(0.03)))
-            Circle()
-                .fill(Color.white.opacity(0.03))
-                .frame(width: MiniGameRankRow.avatarSize, height: MiniGameRankRow.avatarSize)
-            Capsule()
-                .fill(Color.white.opacity(0.04))
-                .frame(width: 62, height: 8)
-            Spacer(minLength: 4)
-        }
-        .padding(.leading, MiniGameRankRow.leadingPadding)
-        .padding(.trailing, MiniGameRankRow.trailingPadding)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.white.opacity(0.02)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .stroke(CheckTheme.border.opacity(0.45), lineWidth: 1))
-        .accessibilityHidden(true)
     }
 }
 

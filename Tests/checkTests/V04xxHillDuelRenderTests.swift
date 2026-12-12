@@ -689,10 +689,10 @@ struct V04xxHillDuelRenderTests {
         let paid = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
         let free = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
         let renamed = HillDuelIncomingRow(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
-        #expect(paid.name == "구름빵" && paid.line(serverNowMs: nowMs) == "5 · 이기면 +5 · 42초")
+        #expect(paid.name == "구름빵" && paid.line(serverNowMs: nowMs) == "5 · 42초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(free.line(serverNowMs: nowMs) == "판돈 없이 · 42초", "판돈 없는 신청의 둘째 줄(H5) — \(free.line(serverNowMs: nowMs))")
-        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: nil) == "3 · 이기면 +3", "만료 시각을 모르면 판돈 마디만")
-        #expect(HillDuelPanelText.incomingLine(stake: 5, secondsLeft: 65) == "5 · 이기면 +5 · 1분 05초", "남은 시간은 공용 글(§9)")
+        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: nil) == "3", "만료 시각을 모르면 판돈 마디만")  // 셋째 판 decl-15 — '이기면 +N' 뺌
+        #expect(HillDuelPanelText.incomingLine(stake: 5, secondsLeft: 65) == "5 · 1분 05초", "남은 시간은 공용 글(§9)")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(paid.lockReason == nil, "★ 기준선: 받을 수 있는 신청에 까닭 줄이 섰다")
         func card(_ view: HillDuelIncomingRow) throws -> NSBitmapImageRep {
             try hrBitmap(view.frame(width: DuelLobbyLayout.columnWidth).padding(13).background(DuelLobbyTheme.surface), "incoming-card")
@@ -817,16 +817,10 @@ struct V04xxHillDuelRenderTests {
         hrSave(freeImage, "18-invite-banner-free")
         let height = Double(freeImage.pixelsHigh) / 2 - 16
         #expect(height <= Double(CheckMenuView.hillDuelInviteBannerHeight) + 1, "판돈 없는 배너가 \(height)pt — 높이 예산을 넘는다")
-        let a = try HRImage(paidImage), b = try HRImage(freeImage)
-        let diff = hrDiff(a, b)
-        let top = diff.map(\.y).min() ?? 0, bottom = diff.map(\.y).max() ?? 0
-        #expect(diff.count > 40 && bottom - top < 16, "★ 기준선: 판돈만 바꾼 배너가 둘째 줄 한 줄에서만 갈려야 한다(\(diff.count) · y \(top)~\(bottom))")
-        // 그 줄의 글자 잉크(밝은 회색 글자 — 파란 아이콘은 빠진다): '판돈 없이'는 '판돈 5루비 · 이기면 +5'의 절반 아래다
-        // (배너가 옛 '5루비'류 짧은 판돈 글을 그리면 판돈 줄이 '판돈 없이'보다 짧거나 비슷해 이 단언이 빨갛다).
-        let band = CGRect(x: 0, y: top - 2, width: a.all.width, height: bottom - top + 4)
-        let light = { (c: (r: Int, g: Int, b: Int)) in min(c.r, c.g, c.b) > 110 }
-        let inkPaid = a.count(in: band, light), inkFree = b.count(in: band, light)
-        #expect(inkFree > 20 && Double(inkFree) < Double(inkPaid) * 0.6, "배너 둘째 줄이 판돈 한 줄이 아니다 — 잉크 \(inkFree) / \(inkPaid)")
+        // 셋째 판(decl-03 #3): 판돈 없는 신청은 둘째 줄('판돈 없이')이 통째로 빠져 한 줄 낮다 — 두 띠의 높이 차가 예산 차(92 − 86)와 같다.
+        #expect(abs(Double(paidImage.pixelsHigh - freeImage.pixelsHigh) / 2
+                    - Double(CheckMenuView.gomokuInviteBannerHeight - CheckMenuView.inviteBannerOneLineHeight)) <= 1,
+                "판돈 없는 띠가 한 줄 낮아지지 않았다")
     }
 
     /// 보낸 신청 줄(12-07 결정 H7 → 맥 0.4.7 대기창 한 모양 · 인계 §4 ③ · §9): 이름 줄 아래에 '5 · 답을 기다려요 · 51초'

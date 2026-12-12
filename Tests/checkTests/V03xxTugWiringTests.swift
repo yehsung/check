@@ -309,10 +309,10 @@ struct V03xxTugWiringTests {
     @Test
     func thePopoverShowsTheTugInviteBannerInBothSpots() throws {
         let menu = try twMac("CheckMenuView.swift")
-        #expect(menu.contains("if store.isSignedIn, yutBannerInvite != nil { return .yutInvite } "
-                                + "if store.isSignedIn, tugBannerInvite != nil { return .tugInvite }"))
+        #expect(menu.contains("max(1, store.yut.visibleInvites.count))) } "
+                                + "if let r = tugBannerInvite { out.append((.tugInvite,"))
         #expect(menu.contains("case yutInvite case tugInvite"))
-        #expect(menu.contains("case .tugInvite: return Self.tugInviteBannerHeight"))
+        #expect(menu.contains("case .tugInvite: return inviteBannerHeight(stake: tugBannerInvite?.stake)"))
         #expect(CheckMenuView.tugInviteBannerHeight == 92)
         #expect(menu.contains("previewTugInvite ?? store.tug.visibleInvites.first"))
         #expect(twCount("yutInviteBanner tugInviteBanner", in: menu) == 2, "두 자리 모두 윷놀이 배너 뒤가 아니다")

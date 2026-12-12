@@ -66,10 +66,9 @@ enum HillDuelPanelText {
     /// 줄 둘째 글의 판돈 마디 — 루비 그림 옆 숫자('5'), 판돈 없으면 '판돈 없이'.
     private static func stakeMark(_ stake: Int) -> String { stake > 0 ? "\(stake)" : HillDuelNoticeText.noStake }
 
-    /// 받은 신청 줄 둘째 글(인계 §4 ② · §9) — '3 · 이기면 +3 · 50초', 판돈 없으면 '판돈 없이 · 50초'. 만료 시각을 모르면 판돈 마디만.
+    /// 받은 신청 줄 둘째 글(인계 §4 ② · §9) — '3 · 50초', 판돈 없으면 '판돈 없이 · 50초'. 만료 시각을 모르면 판돈 마디만.
     static func incomingLine(stake: Int, secondsLeft: Int?) -> String {
-        var parts = [stakeMark(stake)]
-        if stake > 0 { parts.append("이기면 +\(stake)") }
+        var parts = [stakeMark(stake)]  // 셋째 판(decl-15) — '이기면 +N'은 판돈과 같은 숫자라 뺐다
         if let secondsLeft { parts.append(DuelLobbyText.remaining(seconds: secondsLeft)) }
         return parts.joined(separator: " · ")
     }
@@ -536,7 +535,6 @@ struct HillDuelStakeSheet: View {
             options: store.stakes.map { DuelStakeOption(stake: $0) },
             selection: Binding(get: { chosen }, set: { selection = $0 }),
             help: HillDuelPanelText.stakeHelp,
-            summary: { HillDuelNoticeText.stakeChip($0) },
             confirmTitle: { $0.map(HillDuelPanelText.challengeWithStake) ?? HillDuelNoticeText.challenge },
             isConfirmEnabled: HillDuelOpponentList.canChallenge(current, store: store),
             scrolls: scrolls,

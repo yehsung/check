@@ -165,14 +165,14 @@ struct V0407TetrisLobbyRenderTests {
 
         // 글(시안과 같은 꼴 · 지금 글 그대로).
         #expect(TetrisDuelText.recordLine(tlStore()) == "7승 3패 1무 · 2위")
-        #expect(TetrisDuelText.incomingLine(stake: 5, seconds: 48) == "5 · 이기면 +5 · 48초")
-        #expect(TetrisDuelText.incomingLine(stake: 3, seconds: 65) == "3 · 이기면 +3 · 1분 05초")
+        #expect(TetrisDuelText.incomingLine(stake: 5, seconds: 48) == "5 · 48초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
+        #expect(TetrisDuelText.incomingLine(stake: 3, seconds: 65) == "3 · 1분 05초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(TetrisDuelText.incomingLine(stake: 0, seconds: 9) == "판돈 없이 · 9초")
         #expect(TetrisDuelText.outgoingLine(stake: 10, seconds: 31) == "10 · 답을 기다려요 · 31초")
         #expect(TetrisDuelText.outgoingLine(stake: 0, seconds: 31) == "판돈 없이 · 답을 기다려요 · 31초",
                 "판돈 없는 보낸 신청이 '· 0' 으로 읽힌다")
-        #expect(TetrisDuelText.liveLine(stake: 5, elapsedSeconds: 70, watchers: 1) == "5 · 1분 10초째 · 관전 1")
-        #expect(TetrisDuelText.liveLine(stake: 3, elapsedSeconds: 200, watchers: 0) == "3 · 3분 20초째", "보는 사람이 없는데 관전 수를 쓴다")
+        #expect(TetrisDuelText.liveLine(stake: 5, elapsedSeconds: 70, watchers: 1) == "5 · 관전 1")  // 셋째 판 decl-15 — 지난 시간 뺌
+        #expect(TetrisDuelText.liveLine(stake: 3, elapsedSeconds: 200, watchers: 0) == "3", "보는 사람이 없는데 관전 수를 쓴다")  // 셋째 판 decl-15 — 지난 시간 뺌
         #expect(TetrisDuelLobbyClock.secondsLeft(until: tlNow.addingTimeInterval(47.9), now: tlNow) == 47)
         #expect(TetrisDuelLobbyClock.secondsLeft(until: tlNow.addingTimeInterval(-3), now: tlNow) == 0)
         // 상태 글(같은 상태는 같은 글 — 인계 §9).

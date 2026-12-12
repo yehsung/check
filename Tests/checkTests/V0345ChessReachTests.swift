@@ -362,8 +362,8 @@ func theAppWiresTheChessInviteAndAttentionDoors() throws {
     let menu = crCollapsed(try V0317ShopTests.stripped(V0317ShopTests.source("CheckMenuView.swift")))
     #expect(crCount("chessInviteBanner", in: menu) >= 3,
             "체스 배너를 그리는 자리가 모자란다(\(crCount("chessInviteBanner", in: menu))곳) — 무소속 화면이나 메인 화면 하나가 빠졌다")
-    #expect(menu.contains("if store.isSignedIn, chessBannerInvite != nil { return .chessInvite }"))
-    #expect(menu.contains("case .chessInvite: return Self.chessInviteBannerHeight"))
+    #expect(menu.contains("if let i = chessBannerInvite { out.append((.chessInvite, TopBannerOrder.expiry(i), 1)) }"))
+    #expect(menu.contains("case .chessInvite: return inviteBannerHeight(stake: chessBannerInvite?.stake)"))
 }
 
 // MARK: - 헬퍼

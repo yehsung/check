@@ -430,13 +430,14 @@ struct TetrisDuelEntryTests {
         #expect(panel.contains("onTetrisDuel: { store.openTetrisDuelFromMiniGame() }"),
                 "테트리스 입구가 스토어의 문을 안 지난다 — 미니게임 창이 안 닫힌다")
         // 대결 문이 **한 묶음**(사이드바 '같이 하기') 안에 있다 — v0.3.69 전에는 머리글의 초록 캡슐 묶음이었다.
-        // 묶음 안에 있어야 잠금 규칙(판이 도는 중엔 문을 잠근다 — `.disabled(!doorsOpen)`)이 문 전부에 한 번에 걸린다.
+        // 묶음 안에 있어야 잠금 규칙(판이 도는 중엔 문을 잠근다)이 문 전부에 한 번에 걸린다. 셋째 판 §4-4-1 #4 부터는 통째로 막지 않고
+        // 환경(`miniGameDoorsLocked`)으로 내린다 — 신청이 온 줄만 밝게 남는다(줄이 그 환경을 읽는다).
         let group = try #require(twBlock(panel, after: "group(Self.duelTitle) {"))
         #expect(group.contains("MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }")
                 && group.contains("MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }")
                 && group.contains("MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel("),
                 "1:1 입구 셋이 한 묶음 안에 없다: \(group)")
-        #expect(panel.contains("group(Self.duelTitle) {") && panel.contains(".disabled(!doorsOpen)"), "대결 문 묶음에 잠금이 없다")
+        #expect(panel.contains("group(Self.duelTitle) {") && panel.contains(".environment(\\.miniGameDoorsLocked, !doorsOpen)"), "대결 문 묶음에 잠금이 없다")
         #expect(panel.contains("CheckTetrisDuelWindowController.frameAutosaveName"),
                 "전역 스페이스 모니터의 독립 창 목록에 테트리스 창이 없다")
         let miniGameStore = twStripped(try twSource("WorkTimerStoreMiniGame.swift"))
@@ -643,8 +644,8 @@ func theAppWiresTheTetrisDuelWindowAndAllItsDoors() throws {
 
     let menu = twStripped(try twSource("CheckMenuView.swift"))
     #expect(twCount("tetrisInviteBanner", in: menu) >= 3, "테트리스 배너를 그리는 자리가 모자란다(무소속·메인 화면)")
-    #expect(menu.contains("if store.isSignedIn, tetrisBannerInvite != nil { return .tetrisInvite }"))
-    #expect(menu.contains("case .tetrisInvite: return Self.tetrisInviteBannerHeight"), "배너 높이가 행수 예산에 안 들어간다")
+    #expect(menu.contains("if let i = tetrisBannerInvite { out.append((.tetrisInvite, TopBannerOrder.expiry(i), 1)) }"))
+    #expect(menu.contains("case .tetrisInvite: return inviteBannerHeight(stake: tetrisBannerInvite?.stake)"), "배너 높이가 행수 예산에 안 들어간다")
 }
 
 @Test

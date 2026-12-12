@@ -320,10 +320,10 @@ struct V03xxYutWiringTests {
     @Test
     func thePopoverShowsTheYutInviteBannerInBothSpots() throws {
         let menu = try ywMac("CheckMenuView.swift")
-        #expect(menu.contains("if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite } "
-                                + "if store.isSignedIn, yutBannerInvite != nil { return .yutInvite }"))
+        #expect(menu.contains("out.append((.alkkagiInvite, TopBannerOrder.expiry(i), 1)) } "
+                                + "if let r = yutBannerInvite { out.append((.yutInvite,"))
         #expect(menu.contains("case alkkagiInvite case yutInvite"))
-        #expect(menu.contains("case .yutInvite: return Self.yutInviteBannerHeight"))
+        #expect(menu.contains("case .yutInvite: return inviteBannerHeight(stake: nil)"))
         #expect(CheckMenuView.yutInviteBannerHeight == 92)
         #expect(menu.contains("previewYutInvite ?? store.yut.visibleInvites.first"))
         #expect(!menu.contains("store.yut.lobby?.invites"), "배너가 스토어가 걷기 전 목록을 읽는다")

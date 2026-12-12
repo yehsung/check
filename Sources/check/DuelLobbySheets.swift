@@ -168,17 +168,17 @@ struct DuelStakePicker: View {
     }
 }
 
-/// 판돈 시트 — '<이름>님에게 신청' · '판돈을 고르세요' · 고르기 칸 · 요약 '판돈 5 · 이기면 +5' · 그 게임의 도움 줄 · [취소] + [확인].
+/// 판돈 시트 — '<이름>님에게 신청' · '판돈을 고르세요' · 고르기 칸 · 도움 줄 · [취소] + [확인].
+/// 셋째 판(decl-07): 요약 줄 '판돈 5 · 이기면 +5' 는 뺐다 — 판돈 수수료가 0 이라 '이기면 +N' 은 늘 판돈과 같은 숫자다. 이기면 받는 것은
+/// 도움 줄 한 곳('이기면 판돈만큼 더 받아요' · 게임이 도움 줄을 주면 그 글)에만 둔다.
 /// 확인 단추 글은 게임이 준다(지금 글 — '5 걸고 도전하기' · '5 걸고 신청하기' · '판돈 없이 …').
 struct DuelStakeSheet<Extra: View>: View {
     let title: String
     var subtitle: String? = DuelLobbyText.pickStake
     let options: [DuelStakeOption]
     @Binding var selection: Int?
-    /// 그 게임의 도움 줄(지금 글). nil 이면 없음.
+    /// 그 게임의 도움 줄(지금 글). nil 이면 판돈을 건 판을 골랐을 때만 기본 '이기면 판돈만큼 더 받아요'(decl-07).
     var help: String? = nil
-    /// 고른 판돈의 요약(nil 이면 기본 '판돈 5 · 이기면 +5' / '판돈 없이').
-    var summary: ((Int) -> String)? = nil
     /// 확인 단추 글(고른 판돈 → 글). 아직 안 골랐으면 nil 판돈으로 부른다.
     let confirmTitle: (Int?) -> String
     var isConfirmEnabled = true
@@ -193,13 +193,7 @@ struct DuelStakeSheet<Extra: View>: View {
         DuelLobbySheet(title: title, subtitle: subtitle, scrolls: scrolls) {
             VStack(alignment: .leading, spacing: 10) {
                 DuelStakePicker(options: options, selection: $selection)
-                if let stake = selection {
-                    Text(summary?(stake) ?? DuelStakeSheetText.summary(stake))
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(DuelLobbyTheme.label)
-                        .monospacedDigit()
-                }
-                if let help {
+                if let help = help ?? DuelStakeSheetText.defaultHelp(selection) {
                     Text(help)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(DuelLobbyTheme.label2)
@@ -223,10 +217,10 @@ struct DuelStakeSheet<Extra: View>: View {
 
 extension DuelStakeSheet where Extra == EmptyView {
     init(title: String, subtitle: String? = DuelLobbyText.pickStake, options: [DuelStakeOption], selection: Binding<Int?>,
-         help: String? = nil, summary: ((Int) -> String)? = nil, confirmTitle: @escaping (Int?) -> String,
+         help: String? = nil, confirmTitle: @escaping (Int?) -> String,
          isConfirmEnabled: Bool = true, warning: String? = nil, scrolls: Bool = true,
          onCancel: @escaping () -> Void, onConfirm: @escaping (Int) -> Void) {
-        self.init(title: title, subtitle: subtitle, options: options, selection: selection, help: help, summary: summary,
+        self.init(title: title, subtitle: subtitle, options: options, selection: selection, help: help,
                   confirmTitle: confirmTitle, isConfirmEnabled: isConfirmEnabled, warning: warning, scrolls: scrolls,
                   extra: { EmptyView() }, onCancel: onCancel, onConfirm: onConfirm)
     }
@@ -234,9 +228,11 @@ extension DuelStakeSheet where Extra == EmptyView {
 
 /// 판돈 시트 공용 글.
 enum DuelStakeSheetText {
-    /// '판돈 5 · 이기면 +5' / '판돈 없이'.
-    static func summary(_ stake: Int) -> String {
-        stake > 0 ? "\(DuelGroupText.stakeLabel(stake)) · 이기면 +\(stake)" : DuelGroupText.stakeFree
+    /// 판돈 시트 도움 줄 기본 글(decl-07) — '이기면 +N' 을 말하는 **한 곳**. 판돈을 건 판을 골랐을 때만(판돈 없는 판 · 고르기 전은 없음).
+    static let winHelp = "이기면 판돈만큼 더 받아요"
+    static func defaultHelp(_ selection: Int?) -> String? {
+        guard let selection, selection > 0 else { return nil }
+        return winHelp
     }
 
     /// 화면 단추 판돈 — 그 게임의 판돈 꼴(`GomokuStake` 등)로 서버 `stakes` 를 거른다. 0 이 있을 때만 맨 앞에 '판돈 없이'

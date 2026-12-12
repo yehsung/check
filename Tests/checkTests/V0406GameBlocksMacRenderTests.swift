@@ -147,6 +147,8 @@ struct V0406GameBlocksMacRenderTests {
             groupScreenSeed(store, mine: GGR.mine([GGR.row(role: role, blocks: [GameBlockKey.gomoku, GameBlockKey.chess])]))
             store.isGroupPanelVisible = true
             store.groupState.panelPage = .settings
+            // 셋째 판 4-4-3 ③ — '막은 게임'은 접은 칸이라 펼쳐 놓고 잰다.
+            store.groupState.openSettingsFolds = [.gameBlocks]
             #expect(store.showsSelectedGroupGameBlocks, "\(role): '막은 게임' 칸이 서지 않는다")
             let rep = try GGR.bitmap(GGR.panel(store).fixedSize())
             try GGR.save(rep, "0\(role == "owner" ? 7 : 8)-group-settings-\(role)-dark")

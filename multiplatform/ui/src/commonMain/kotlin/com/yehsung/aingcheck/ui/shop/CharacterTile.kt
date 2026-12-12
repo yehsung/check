@@ -141,11 +141,8 @@ fun MeCharacterTile(id: String, name: String, status: MeCharacterTileStatus, mar
         }
         // iOS minimumScaleFactor(0.8) — 긴 이름("딸기 케이크 아잉이")은 글자를 0.8 배까지 줄여 한 줄에 담는다(그래도 넘치면 말줄임).
         val nameStyle = AingType.type15.copy(fontWeight = FontWeight.Medium, color = if (mark == MeTileMark.Picked) c.accent else c.label)
-        BasicText(
-            name, style = nameStyle, modifier = Modifier.padding(start = 2.dp, top = 4.dp),
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(minFontSize = nameStyle.fontSize * 0.8f, maxFontSize = nameStyle.fontSize, stepSize = 0.5.sp),
-        )
+        // 〔판 14 출시 전 R34〕 글 폭을 직접 재서 0.8 배까지 줄인다(autoSize + 말줄임은 넘침을 못 알아채 고르기 화면에서 '딸기 케이크 아...'로 잘렸다).
+        com.yehsung.aingcheck.ui.components.kit.FitOneLineText(name, nameStyle, Modifier.padding(start = 2.dp, top = 4.dp))
         Box(Modifier.heightIn(min = 20.dp).padding(start = 2.dp), contentAlignment = Alignment.CenterStart) {
             if (status != MeCharacterTileStatus.Equipped) StatusLine(id, status)
         }

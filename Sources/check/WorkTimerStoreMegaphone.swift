@@ -26,6 +26,8 @@ extension WorkTimerStore {
         shopNotice = nil
         // 뽑기 패널(v0.3.54)과 같은 자리를 빌린다 — 둘은 서로 배타다.
         if isGachaPanelOpen { closeGachaPanel() }
+        // 셋째 판: 작성기는 상점 [소모품] 탭 본문에 선다(확성기 카드가 거기 산다).
+        shopTab = .consumables
         // 그룹 개편(MG-01): 보낼 그룹을 먼저 맞춘다 — 여는 순간의 `megaphone_info` 가 그 그룹의 대기를 읽게(legacy 는 nil).
         syncMegaphoneTeamForMode()
         megaphone.open()

@@ -90,11 +90,17 @@ extension WorkTimerStore {
         }
         gachaPanelMode = mode
         isGachaPanelOpen = true
+        // 셋째 판: 뽑기 판은 상점 [뽑기] 탭 본문이다 — 여는 것은 그 탭으로 가는 것.
+        shopTab = .gacha
+        shopPickedCharacterID = nil
+        shopJustBoughtID = nil
     }
 
     /// 뽑기 패널을 닫는다(멱등). 결과(`gachaLastResult`)는 남긴다 — 다시 열면 방금 무엇이 나왔는지 보인다.
     func closeGachaPanel() {
         isGachaPanelOpen = false
+        // 셋째 판: 뽑기 판을 닫는 것은 [뽑기] 탭을 떠나는 것 — 첫 탭으로 돌아간다(다른 탭은 그대로).
+        if shopTab == .gacha { shopTab = .characters }
         gachaNotice = nil
         gachaNoticeIsError = false
     }
@@ -106,29 +112,16 @@ extension WorkTimerStore {
         gachaNoticeIsError = false
     }
 
-    /// 캐릭터 고르기에서 **잠긴** 카드를 눌렀을 때: 상점을 연다. 루비로 살 수 없는 캐릭터(황금 · 무지개 아잉이)는 뽑기가 그 캐릭터를
-    /// 내고 있으면 **뽑기 창**을 바로 연다(0.3.54 — 예전엔 상점 안 뽑기 패널) — 상점 격자에서 그 카드를 찾아 다시 누르게 하지 않는다.
-    /// 뽑기가 없거나 그 캐릭터를 안 내면(옛 서버 · 무지개 db push 전) 상점을 열고 얻는 길만 말한다.
+    /// 캐릭터 고르기에서 **잠긴** 카드를 눌렀을 때: 상점을 연다(셋째 판 4-1-2 5번 — 문은 `openShop` 하나).
+    /// 상점은 그 칸을 **고른 채** 열리고(판 한 줄이 그 칸의 길을 말한다) ‹ 는 고르기로 돌아간다. 루비로 살 수 없는 캐릭터(황금 · 무지개 ·
+    /// 흑우)는 뽑기가 그 캐릭터를 내고 있으면 상점 [뽑기] 탭으로 연다(예전엔 뽑기 창을 바로 열었다). 뽑기가 없거나 그 캐릭터를 안 내면
+    /// [캐릭터] 탭에서 그 칸을 고른 채 연다.
     func openShopForLockedCharacter(_ id: String) {
-        if CharacterCatalog.isGachaOnlyBuiltIn(id), gachaOffers(id) {
-            openGachaWindow()
+        if Self.isGachaOnly(id, rows: shopCharacters), isGachaAvailable, gachaOffers(id) {
+            openShop(tab: .gacha, origin: .characterPicker)
             return
         }
-        if !isShopPanelVisible { toggleShopPanel() }
-        guard isShopPanelVisible else { return }
-        // 선물 전용(케이크 아잉이 — v0.3.66 생일 · 이슬 아잉이 — v0.3.74 술 한잔): 상점을 열고 얻는 길(그 종류의 선물)을 말한다 —
-        // 뽑기 창도 [구매하기]도 그 캐릭터에는 거짓이다. 안내 글자는 종류마다 다르다(`CharacterGiftKind.copy`).
-        if let gift = CharacterCatalog.giftKind(ofBuiltIn: id) {
-            shopNotice = gift.copy.lockedHint
-            return
-        }
-        // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션): 상점을 열고 얻는 길을 말한다(글자는 캐릭터마다).
-        if CharacterCatalog.isMissionRewardBuiltIn(id) {
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
-            return
-        }
-        guard CharacterCatalog.isGachaOnlyBuiltIn(id) else { return }
-        shopNotice = GachaText.acquireHint(for: id)
+        openShop(tab: .characters, select: id, origin: .characterPicker)
     }
 
     /// 뽑기가 지금 이 캐릭터를 **내는가** — 뽑기가 열려 있고(값 · 완전한 확률표) 그 id 가 확률표나 교환표에 있다.

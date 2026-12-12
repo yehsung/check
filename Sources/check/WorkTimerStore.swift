@@ -929,8 +929,19 @@ final class WorkTimerStore {
     ///   상품 종류마다 구매 방법이 다르면 그게 곧 실수의 자리라, 울트라도 같은 길을 지난다.
     var shopSelection: ShopSelection?
 
-    /// 상점 아래 칸의 탭(v0.3.81 — 캐릭터 | 오목알). 상점을 닫아도 남는다(다시 열면 보던 탭).
+    /// 상점 탭(v0.3.81 — 캐릭터 | 오목알 · 셋째 판 넷 — 캐릭터 · 뽑기 · 오목알 · 소모품). 상점을 닫아도 남는다(다시 열면 보던 탭) —
+    /// [뽑기]만 닫으면 [캐릭터]로 돌아간다(`closeGachaPanel`). 바꾸는 문은 `selectShopTab`.
     var shopTab: ShopTab = .characters
+    /// 셋째 판(4-1-1): [캐릭터] 탭에서 고른 칸 — 살 것 · 잠긴 것 · 가진 것 모두 고른다(파랑 테 · 체크). 한 줄 판이 이 칸의 길을 말한다.
+    /// `shopSelection` 은 그대로 '살 것'만 담는다(실제 구매는 `confirmShopPurchase()` 하나뿐).
+    var shopPickedCharacterID: String?
+    /// 방금 산 캐릭터 — 판이 '여우를 샀어요 [지금 입기]'. 다른 칸 · 탭으로 가거나 입으면 내려간다.
+    var shopJustBoughtID: String?
+    /// 이번에 상점을 연 동안 산 캐릭터 — 칸 순서에서 '가진 것' 묶음(맨 끝)으로 옮기지 않고 제자리에 둔다(산 칸이 눈앞에서 사라지거나
+    /// 다른 칸을 누르는 순간 칸들이 밀리지 않게). 상점을 닫으면 비운다(다음에 열면 가진 것 자리로).
+    var shopBoughtThisVisit: Set<String> = []
+    /// 상점을 연 문(셋째 판 4-1-2 5번) — 캐릭터 고르기에서 왔으면 ‹ 가 고르기로 돌아간다(`backFromShopPanel`).
+    var shopOrigin: ShopOrigin = .home
     /// 오목알 스킨 상점 상태(v0.3.81 — `omok_skins_state`). nil = 아직 못 읽음. 상점을 열 때 · 사기 · 끼기 뒤에 맞춘다.
     var omokSkins: OmokSkinsState?
     /// 이 서버엔 스킨 상점이 없다(함수 없음 — db push 전). '오목알' 탭을 감춘다.
@@ -3558,6 +3569,12 @@ final class WorkTimerStore {
         guard isShopPanelVisible else { return }
         isShopPanelVisible = false
         shopNotice = nil
+        // 셋째 판: 고른 칸 · 방금 산 것 · 연 문은 이 한 번의 상점 몫이다 — 다시 열면 고르기 전 화면(판 없음)부터.
+        shopSelection = nil
+        shopPickedCharacterID = nil
+        shopJustBoughtID = nil
+        shopBoughtThisVisit = []
+        shopOrigin = .home
         // 확성기 작성기는 상점 패널 안에 산다 — 패널을 닫으면 같이 접는다(쓰던 글은 남는다).
         megaphone.close()
         // 지난 확성기 페이지(2026-11-11)도 상점 자리에 선다 — 같이 닫는다(받아 둔 줄은 남는다).

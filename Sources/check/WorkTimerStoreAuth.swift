@@ -711,6 +711,14 @@ extension WorkTimerStore {
         if megaphone.isComposerOpen { megaphone.close() }
         // 뽑기 패널(v0.3.54)도 같은 자리를 빌린다 — 상품을 고르는 순간 하단 바에 자리를 돌려준다.
         if isGachaPanelOpen { closeGachaPanel() }
+        // 셋째 판(4-1-1): 캐릭터 칸은 **무엇이든 고른다**(파랑 테 · 체크) — 판 한 줄이 그 칸의 길([구매하기] · [입기] · [선물 열기] ·
+        // [뽑기 탭으로 ›] · [미션 ›] · 한 마디)을 말한다. 같은 칸을 다시 누르면 푼다. `shopSelection` 은 아래 그대로 '살 것'만 담는다.
+        shopJustBoughtID = nil
+        if case .character(let id) = selection {
+            shopPickedCharacterID = shopPickedCharacterID == id ? nil : id
+        } else {
+            shopPickedCharacterID = nil
+        }
         if case .character(let id) = selection, ownedCharacterIDs.contains(id) {
             shopSelection = nil
             shopNotice = Self.alreadyOwnedNotice
@@ -729,14 +737,11 @@ extension WorkTimerStore {
             shopNotice = Self.giftCopy(for: id).lockedHint
             return
         }
-        // 루비로 살 수 없는 캐릭터(황금 · 무지개 아잉이)는 **고르지 않는다** — 하단 바에 [구매하기]를 세우면 거짓이다. 뽑기 패널을 연다.
+        // 루비로 살 수 없는 캐릭터(황금 · 무지개 · 흑우)는 살 것으로 담지 않는다 — [구매하기]를 세우면 거짓이다. 셋째 판(9번): 뽑기 판을
+        // 말없이 펼치지 않고, 판 오른쪽 [뽑기 탭으로 ›]가 [뽑기] 탭으로 보낸다(뽑기가 없는 서버면 칸 글 한 마디).
         if case .character(let id) = selection, Self.isGachaOnly(id, rows: shopCharacters) {
             shopSelection = nil
-            if isGachaAvailable {
-                openGachaPanel()
-            } else {
-                shopNotice = GachaText.acquireHint(for: id)
-            }
+            shopNotice = (isGachaAvailable && gachaOffers(id)) ? nil : GachaText.acquireHint(for: id)
             return
         }
         // 같은 것을 다시 누르면 선택을 푼다(실수로 고른 것을 되돌리는 길).
@@ -852,6 +857,12 @@ extension WorkTimerStore {
                     // 선택을 푼다 — 안 풀면 방금 산 것이 계속 골라진 채 남아 하단 바가 거짓말을 한다.
                     self.shopSelection = nil
                     self.shopNotice = response.status == "ok" ? "샀어요!" : Self.alreadyOwnedNotice
+                    // 셋째 판(4-1-1 7번): 산 칸은 고른 채 두고 판이 '여우를 샀어요 [지금 입기]'를 말한다(입으러 다른 화면에 가지 않게).
+                    if response.status == "ok" {
+                        self.shopPickedCharacterID = id
+                        self.shopJustBoughtID = id
+                        self.shopBoughtThisVisit.insert(id)
+                    }
                     self.loadShopState()
                 case "insufficient":
                     self.shopNotice = Self.shortfallNotice(need: response.need, have: response.have)

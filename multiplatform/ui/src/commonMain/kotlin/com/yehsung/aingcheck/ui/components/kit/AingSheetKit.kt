@@ -143,7 +143,6 @@ fun ConfirmSheet(
     cancelTag: String = ConfirmSheetTags.CANCEL,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val colors = AingTheme.colors
     val canConfirm = confirmEnabled && !busy
     AingSheet(
         onDismiss = onDismiss,
@@ -151,39 +150,63 @@ fun ConfirmSheet(
         onEnter = if (canConfirm) onConfirm else null,
         tag = ConfirmSheetTags.SHEET,
     ) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingSheetLayout.GAP), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                title,
-                style = AingType.type17.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.label,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().testTag(ConfirmSheetTags.TITLE).semantics { heading() },
-            )
-            if (message != null) {
-                Text(
-                    message,
-                    style = AingType.type13.copy(fontWeight = FontWeight.Medium),
-                    color = colors.label2,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().testTag(ConfirmSheetTags.MESSAGE),
-                )
-            }
-            extra?.invoke(this)
-        }
-        Spacer(Modifier.height(AingSheetLayout.BUTTONS_TOP))
-        AingButton(
-            confirmText, onConfirm,
-            Modifier.testTag(confirmTag),
-            kind = if (destructive) ButtonKind.Destructive else ButtonKind.Primary,
-            size = ButtonSize.Lg, fillsWidth = true, enabled = canConfirm, isBusy = busy,
-        )
-        Spacer(Modifier.height(AingSheetLayout.GAP))
-        AingButton(
-            cancelText, onDismiss,
-            Modifier.testTag(cancelTag),
-            kind = ButtonKind.Secondary, size = ButtonSize.Lg, fillsWidth = true, enabled = !busy,
-        )
+        ConfirmSheetBody(title, confirmText, onConfirm, onDismiss, message, destructive, cancelText, busy, confirmEnabled, confirmTag, cancelTag, extra)
     }
+}
+
+/**
+ * [ConfirmSheet] 의 몸(시트 그릇 밖 — 제목 · 설명 · 확인 · 취소). 그릇을 따로 쥔 곳(판 화면 시트 BoardSheetHost — 판 스냅숏은 화면 안 덮개)이
+ * 같은 모양을 그릴 때 쓴다. 그릇 안쪽 여백(위 12 · 좌우 20 · 아래 20)은 부르는 쪽 몫이다.
+ */
+@Composable
+fun ColumnScope.ConfirmSheetBody(
+    title: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    message: String? = null,
+    destructive: Boolean = true,
+    cancelText: String = AingSheetText.cancel,
+    busy: Boolean = false,
+    confirmEnabled: Boolean = true,
+    confirmTag: String = ConfirmSheetTags.CONFIRM,
+    cancelTag: String = ConfirmSheetTags.CANCEL,
+    extra: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    val colors = AingTheme.colors
+    val canConfirm = confirmEnabled && !busy
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingSheetLayout.GAP), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            title,
+            style = AingType.type17.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.label,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().testTag(ConfirmSheetTags.TITLE).semantics { heading() },
+        )
+        if (message != null) {
+            Text(
+                message,
+                style = AingType.type13.copy(fontWeight = FontWeight.Medium),
+                color = colors.label2,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag(ConfirmSheetTags.MESSAGE),
+            )
+        }
+        extra?.invoke(this)
+    }
+    Spacer(Modifier.height(AingSheetLayout.BUTTONS_TOP))
+    AingButton(
+        confirmText, onConfirm,
+        Modifier.testTag(confirmTag),
+        kind = if (destructive) ButtonKind.Destructive else ButtonKind.Primary,
+        size = ButtonSize.Lg, fillsWidth = true, enabled = canConfirm, isBusy = busy,
+    )
+    Spacer(Modifier.height(AingSheetLayout.GAP))
+    AingButton(
+        cancelText, onDismiss,
+        Modifier.testTag(cancelTag),
+        kind = ButtonKind.Secondary, size = ButtonSize.Lg, fillsWidth = true, enabled = !busy,
+    )
 }
 
 /** 시트 머리 글(확인 시트와 같은 꼴): 제목 17/600 가운데(머리) + 부제 13/500 label2 가운데(있을 때). 고르기 · 메뉴 시트가 쓴다. */

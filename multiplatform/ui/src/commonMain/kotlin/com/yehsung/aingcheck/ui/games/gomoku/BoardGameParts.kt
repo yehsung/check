@@ -538,7 +538,7 @@ fun BoxScope.BoardConfirmOverlay(
     if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
         // 〔판 14 출시 전 R02 · B5 '확인 창은 모두 아래 확인 시트로'〕 기권 · 무승부 확인을 판 위 가운데 상자 대신 아래 확인 시트(C20 ConfirmSheet 와
         // 한 몸 — 아이폰 AingConfirmSheet). 고르는 것 · 결과 · 문구는 그대로, 창만 바뀐다. 그릇은 판 시트 그릇이다(앱 = 따로 뜬 창 · 판 스냅숏 = 화면 안).
-        BoardSheetHost(onCancel, AingTheme.colors.surface, testTag) {
+        BoardSheetHost(onCancel, AingTheme.colors.surface, testTag, dragHandle = true) {
             Column(
                 Modifier.fillMaxWidth().padding(
                     start = AingSheetLayout.SIDE, end = AingSheetLayout.SIDE,
@@ -609,7 +609,7 @@ private fun BoardConfirmCard(
  */
 @Composable
 fun BoxScope.BoardSheetFrame(onDismiss: (() -> Unit)?, testTag: String, content: @Composable () -> Unit) {
-    BoardSheetHost(onDismiss, AingTheme.colors.surface, testTag, content)
+    BoardSheetHost(onDismiss, AingTheme.colors.surface, testTag, body = content)
 }
 
 /**

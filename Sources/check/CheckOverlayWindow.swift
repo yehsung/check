@@ -939,6 +939,8 @@ final class CheckOverlayController {
         // 숨김/리셋 시 정면 복귀(드래그 중 숨겨져 mouseUp 이 유실돼도 방향이 남지 않게).
         engine.setDragFacing(0)
         facingHysteresis.reset()
+        // 숨김 중엔 커서를 볼 수 없다 — 다시 뜰 때 캡슐이 켜진 채 남지 않게(decl-18).
+        engine.setPointerOverCharacter(false)
         setIgnoresMouseEvents(true)
     }
 
@@ -954,7 +956,10 @@ final class CheckOverlayController {
         //   캐릭터가 클릭도 드래그도 안 먹는다. 태스크가 전부 죽은 세계에서도 이 경로는 살아 있다.
         recoverStuckInputGates()
         guard !isDragCandidate else { return }
-        setIgnoresMouseEvents(!isBodyAtScreenPointFresh(screenPoint))
+        let over = isBodyAtScreenPointFresh(screenPoint)
+        // 근무 시간 캡슐은 몸 위에 커서가 있을 때만 보인다(맥 셋째 판 decl-18) — 클릭 통과와 같은 판정 하나를 쓴다.
+        engine.setPointerOverCharacter(over)
+        setIgnoresMouseEvents(!over)
     }
 
     /// 마우스가 우리 문을 두드릴 때마다 도는 자가 복구. **여기서 고치는 것은 전부 '값이 굳은 상태'다.**
@@ -1010,6 +1015,7 @@ final class CheckOverlayController {
     /// 커서가 호스팅 뷰(패널) 밖으로 나갔을 때: 통과로 되돌린다(이후엔 전역 모니터가 다시 감지). 드래그 중엔 유지.
     func restorePassThroughAfterExit() {
         guard !isDragCandidate else { return }
+        engine.setPointerOverCharacter(false)
         setIgnoresMouseEvents(true)
     }
 

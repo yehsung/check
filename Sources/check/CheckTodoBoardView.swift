@@ -14,14 +14,17 @@ import CheckCore
 enum TodoBoardStrings {
     static let title = "오늘 할 일"
     static let close = "닫기"
-    static let placeholder = "할 일 추가"
-    /// 빈 상태를 2줄로 쪼갠 이유: 첫 줄은 사실(비었다), 둘째 줄은 다음 행동(적고 Enter).
-    /// 한 줄로 합치면 처음 여는 사용자가 위쪽 입력 행을 못 찾는다 — 이 보드에는 다른 안내가 없다.
+    /// 입력칸 자리표시 글. 맥 셋째 판(decl-16): 빈 상태 둘째 줄('위에 적고 Enter를 누르세요')이 하던 '다음 행동' 안내를
+    /// 이 글이 맡는다 — 빈 보드에서도 입력칸이 늘 같은 자리에서 '적고 ⏎'를 말하므로 목록 쪽에 두 번째 줄이 필요 없다.
+    static let placeholder = "할 일 적고 ⏎"
+    /// 입력칸의 접근성 이름. 자리표시 글의 ⏎ 기호는 VoiceOver 가 '리턴'으로 읽어 이름으로는 어색해 따로 둔다.
+    static let inputLabel = "할 일 추가"
+    /// 빈 상태는 한 줄(사실)만 — 맥 셋째 판(decl-16). 다음 행동은 입력칸 자리표시 글(`placeholder`)이 말한다.
     static let emptyTitle = "오늘 할 일이 비어 있어요"
-    static let emptyHint = "위에 적고 Enter를 누르세요"
     static let deleted = "삭제됨"
     static let undo = "되돌리기"
-    /// 하단 캡션은 항상 떠 있는다. 이 목록이 **어디에 저장되는지**를 매번 보여 주는 자리다.
+    /// 이 목록이 **어디에 저장되는지**의 안내. 맥 셋째 판(decl-16)부터 보드 바닥에 늘 떠 있지 않고, 머리 제목
+    /// '오늘 할 일'에 마우스를 올리면 말풍선으로 뜬다 — 한 번 알면 되는 안내가 300×400 판 바닥을 늘 차지했다.
     ///
     /// v0.3.30 부터 할 일은 내 계정에 저장돼 다른 기기(다른 맥·폰)와 맞춰진다. 예전 문구("이 목록은 내 맥에만 저장돼요")를
     /// 그대로 두면 사실과 반대인 약속을 매번 하게 된다 — 사적인 메모를 이 맥에만 둔다고 믿고 적은 사람이 폰에서 그걸 보게 된다.
@@ -251,7 +254,8 @@ enum TodoBoardListSurface: Equatable, Sendable {
 
 /// 하단 캡션을 어디에 두는가. 항목이 몇 개 없을 때 목록 아래로 남는 큰 여백을 어떻게 읽히게 할지의 축이다.
 ///
-/// 출고 기본은 `.pinnedWithRule` 이다. 여백 자체는 못 없앤다(보드 높이는 패널이 정하고, 항목 수는 사용자
+/// 출고 기본은 `.hidden` 이다(맥 셋째 판 decl-16 — 바닥 줄을 빼고 그 글은 머리 제목 말풍선으로). 아래는 그 전 판단의 기록이다:
+/// 출고 기본은 `.pinnedWithRule` 이었다. 여백 자체는 못 없앤다(보드 높이는 패널이 정하고, 항목 수는 사용자
 /// 몫이다). 남은 선택은 **그 여백이 무엇으로 읽히는가**뿐인데, 캡션만 맨 아래에 떠 있으면 여백은 '아직 안 그린
 /// 자리'가 되고, 캡션 위에 선을 하나 그어 바닥을 만들면 같은 여백이 '목록이 숨 쉬는 자리'가 된다.
 /// `.underList` 는 캡션을 목록 바로 밑으로 끌어올리는데, 그러면 여백이 사라지는 게 아니라 **캡션 아래로**
@@ -267,6 +271,8 @@ enum TodoBoardFooterPlacement: Equatable, Sendable {
     /// 이 안은 스냅샷 경로(clipsOverflowInsteadOfScroll)에서만 그림이 다르다. 고르게 되면
     /// 스크롤 영역에 최대 높이를 따로 물려야 한다.
     case underList
+    /// 캡션도 그 위 바닥선도 그리지 않는다(출고 — 맥 셋째 판 decl-16). 목록이 판 바닥까지 내려간다.
+    case hidden
 }
 
 // MARK: - 행 사이 구분선
@@ -398,8 +404,8 @@ struct CheckTodoBoardView: View {
     /// **여기 한 줄**만 바꾼다(호출부는 이 인자를 모른다). 근거는 TodoBoardListSurface 주석에 있다.
     /// 사용자가 렌더 비교 후 `.card` 를 골랐다 — 하단 여백이 '카드 안쪽'으로 읽혀 덜 허전하다는 이유다.
     var listSurface: TodoBoardListSurface = .card
-    /// 하단 캡션 배치(취향 축 2). 위와 같은 이유로 기본값 한 줄이 결정점이다.
-    var footerPlacement: TodoBoardFooterPlacement = .pinnedWithRule
+    /// 하단 캡션 배치(취향 축 2). 위와 같은 이유로 기본값 한 줄이 결정점이다 — 맥 셋째 판(decl-16)에서 `.hidden`.
+    var footerPlacement: TodoBoardFooterPlacement = .hidden
 
     // 저장 프로퍼티는 위 계약이 전부다(포커스 상태는 TodoBoardDraftField 가 들고 있다).
     // 예외는 아래 조절 행 펼침 하나 — 이건 밖으로 새면 안 되는 값이다(보드를 닫으면 사라져야 한다).
@@ -426,7 +432,9 @@ struct CheckTodoBoardView: View {
             if footerPlacement == .pinnedWithRule {
                 PanelDivider().todoBoardInkHalo().padding(.top, 8)
             }
-            footer
+            if footerPlacement != .hidden {
+                footer
+            }
         }
         .padding(12)
         // 헤일로는 여기서 통째로 걸지 않는다. 예전에는 이 자리에 `.todoBoardTextHalo` 한 줄이 있었고,
@@ -479,6 +487,8 @@ struct CheckTodoBoardView: View {
                 .foregroundStyle(CheckTheme.primaryText)
                 .lineLimit(1)
                 .todoBoardInkHalo()
+                // 저장 자리 안내는 바닥 줄 대신 제목 말풍선으로(맥 셋째 판 decl-16 — 새 ⓘ 단추를 더하지 않는다).
+                .checkTooltip(TodoBoardStrings.footer)
             Spacer(minLength: 6)
             // 닫기 **왼쪽**에 둔다. 오른쪽 끝은 어느 창에서나 닫기 자리라, 그 자리를 다른 버튼에 내주면
             // 보드를 닫으려던 손이 조절 행을 펼친다.
@@ -699,20 +709,15 @@ struct TodoBoardRowStack: View {
         .modifier(TodoBoardRowTint(isEnabled: listSurface == .rowTint))
     }
 
-    /// 빈 상태 두 줄. 가로는 언제나 가운데다 — 목록이 없을 때 좌상단에 두 줄만 붙어 있으면 '로딩 실패'처럼 읽힌다.
-    /// 안쪽 VStack(alignment:.center) 는 두 줄끼리만 맞추므로, 판 폭 한가운데로 보내는 건 바깥
-    /// frame(maxWidth:.infinity, alignment:.center) 쪽이다(둘 중 하나만 있으면 왼쪽에 붙는다).
+    /// 빈 상태 한 줄(맥 셋째 판 decl-16 — 둘째 줄 '위에 적고 Enter'는 입력칸 자리표시 글로 갔다).
+    /// 가로는 언제나 가운데다 — 목록이 없을 때 좌상단에 한 줄만 붙어 있으면 '로딩 실패'처럼 읽힌다.
+    /// 판 폭 한가운데로 보내는 건 바깥 frame(maxWidth:.infinity, alignment:.center) 쪽이다.
     /// 세로 위치는 부르는 쪽이 정한다 — 목록이 통째로 비었을 때와 아래에 접힘 영역이 있을 때가 다르다.
     private var emptyState: some View {
-        VStack(alignment: .center, spacing: 4) {
-            Text(TodoBoardStrings.emptyTitle)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-            Text(TodoBoardStrings.emptyHint)
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText.opacity(0.8))
-        }
-        // 두 줄 다 잉크다(면이 없다) — 한 번에 걸어도 '검은 판' 문제가 생기지 않는다.
+        Text(TodoBoardStrings.emptyTitle)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(CheckTheme.secondaryText)
+        // 잉크다(면이 없다) — 걸어도 '검은 판' 문제가 생기지 않는다.
         .todoBoardInkHalo()
         .frame(maxWidth: .infinity, alignment: .center)
     }
@@ -780,7 +785,7 @@ struct TodoBoardDraftField: View {
                     .tint(CheckTheme.accent)
                     .lineLimit(1)
                     .focused($focused)
-                    .accessibilityLabel(TodoBoardStrings.placeholder)
+                    .accessibilityLabel(TodoBoardStrings.inputLabel)
                     .onSubmit(onSubmit)
             }
             // 카운터는 90자부터만 나타난다. 늘 떠 있으면 글자 수를 세는 도구처럼 보여 짧게 쓰라는 압박이 된다.

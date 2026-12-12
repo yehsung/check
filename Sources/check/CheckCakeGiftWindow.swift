@@ -142,25 +142,21 @@ struct CheckCakeGiftWindowView: View {
         let copy = store.cakeGiftWindowCopy
         let id = store.cakeGiftPresented.flatMap { $0.options.first ?? $0.kind.builtInIDs.first } ?? CharacterCatalog.isulAingID
         let name = catalog.manifest(id: id)?.displayName ?? id
-        let note = store.cakeGiftPresented?.note
+        let heading = Self.inviteHeading(note: store.cakeGiftPresented?.note, title: copy.title)
+        // 맥 셋째 판(decl-19): 창 안 큰 제목 · 점선 카드 제목 · 제목 막대가 같은 말을 세 번 했다 — 제목은 카드 안 한 줄(`inviteHeading`)로,
+        // 그 아래 본문 한 줄. 카드 위 따로 선 큰 제목은 없앴다(제목 막대 글은 `makeWindow` 가 숨긴다).
         return VStack(spacing: 10) {
-            Text(copy.title)
-                .font(.system(size: 22, weight: .heavy, design: .rounded))
-                .foregroundStyle(CheckTheme.primaryText)
-                .padding(.top, 20)
             VStack(spacing: 6) {
-                if let note {
-                    Text(note)
-                        .font(.system(size: 19, weight: .heavy, design: .rounded))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(heading)
+                    .font(.system(size: 19, weight: .heavy, design: .rounded))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(copy.body)
-                    .font(.system(size: note == nil ? 15 : 12, weight: note == nil ? .bold : .medium, design: .rounded))
-                    .foregroundStyle(note == nil ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(CheckTheme.secondaryText)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -177,6 +173,7 @@ struct CheckCakeGiftWindowView: View {
                     }
             }
             .accessibilityElement(children: .combine)
+            .padding(.top, 20)
             VStack(spacing: 4) {
                 Self.portrait(id)
                     .frame(width: CakeGiftWindowLayout.inviteArtSide, height: CakeGiftWindowLayout.inviteArtSide)
@@ -193,6 +190,25 @@ struct CheckCakeGiftWindowView: View {
                 .padding(.bottom, 22)
         }
         .padding(.horizontal, 24)
+    }
+
+    /// 초대장 카드의 제목 한 줄(맥 셋째 판 decl-19 — 순수). 운영자 한 줄(`note`)이 있으면 그 글에 선물 제목 끝 그림 글자(🥂 · 🎁 · 🍫)를
+    /// 붙인다('오늘 한잔 어때? 🥂'). 없으면 선물 제목 그대로('짠! 🥂'). 제목 끝이 그림 글자가 아니면(지역 선물 '부산센터 선물 도착!') 붙이지 않고,
+    /// note 가 이미 그 그림 글자로 끝나면 두 번 붙이지 않는다.
+    static func inviteHeading(note: String?, title: String) -> String {
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty else { return title }
+        guard let emoji = trailingEmoji(title), !note.hasSuffix(emoji) else { return note }
+        return "\(note) \(emoji)"
+    }
+
+    /// 제목 끝 낱말이 그림 글자뿐이면 그 낱말(아니면 nil). 글자 · 숫자 · 문장부호가 섞이면 그림 글자 낱말이 아니다.
+    static func trailingEmoji(_ title: String) -> String? {
+        guard let last = title.split(whereSeparator: { $0.isWhitespace }).last.map(String.init), !last.isEmpty else { return nil }
+        let scalars = last.unicodeScalars
+        guard scalars.contains(where: { $0.properties.isEmojiPresentation || ($0.properties.isEmoji && $0.value > 0x2000) }),
+              !scalars.contains(where: { CharacterSet.alphanumerics.contains($0) || CharacterSet.punctuationCharacters.contains($0) })
+        else { return nil }
+        return last
     }
 
     /// 선택지 한 장 — 큰 초상 + 이름. 고른 것은 강조색 테두리 + 체크 배지(캐릭터 고르기 카드와 같은 문법).
@@ -426,6 +442,9 @@ final class CheckCakeGiftWindowController: NSObject, NSWindowDelegate {
             defer: false
         )
         window.title = windowTitle
+        // 맥 셋째 판(decl-19): 제목 막대 글은 비운다 — 창 안 카드가 같은 말을 한다. `title` 은 남긴다(밖에서 창을 셀 때의 표식 ·
+        // 창 메뉴 · 손쉬운 사용 이름) — 보이지만 않게.
+        window.titleVisibility = .hidden
         window.identifier = NSUserInterfaceItemIdentifier(frameAutosaveName)
         window.contentMinSize = fixedContentSize
         window.contentMaxSize = fixedContentSize

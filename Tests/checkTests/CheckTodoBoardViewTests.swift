@@ -10,12 +10,14 @@ import Testing
 func todoBoardStringsAreTheConfirmedProductCopy() {
     // 문구는 사용자가 확정한 제품 결정이라 리팩터링 중에 슬쩍 바뀌면 안 된다. 값으로 못 박아 둔다.
     #expect(TodoBoardStrings.title == "오늘 할 일")
-    #expect(TodoBoardStrings.placeholder == "할 일 추가")
+    // 맥 셋째 판(decl-16): 빈 상태 둘째 줄 '위에 적고 Enter를 누르세요'는 입력칸 자리표시 글 '할 일 적고 ⏎'로 갔다.
+    #expect(TodoBoardStrings.placeholder == "할 일 적고 ⏎")
+    #expect(TodoBoardStrings.inputLabel == "할 일 추가")
     #expect(TodoBoardStrings.emptyTitle == "오늘 할 일이 비어 있어요")
-    #expect(TodoBoardStrings.emptyHint == "위에 적고 Enter를 누르세요")
     #expect(TodoBoardStrings.deleted == "삭제됨")
     #expect(TodoBoardStrings.undo == "되돌리기")
     // v0.3.30: 할 일이 계정에 저장·동기화되면서 "내 맥에만" 약속이 사실과 반대가 됐다(V0330TodoSyncEngineTests 가 문구 전수 확인).
+    // 맥 셋째 판(decl-16)부터 이 글은 바닥 줄이 아니라 머리 제목 말풍선이다(글은 그대로).
     #expect(TodoBoardStrings.footer == "내 계정에 저장돼 다른 기기와 맞춰져요")
     // 조절 컨트롤은 헤더 버튼(조작 안내 있음)과 슬라이더(값 컨트롤, 안내 없음)로 이름이 갈린다.
     // '투명도'가 아니라 '진하기'다 — 옆 숫자(opacity × 100)는 1에 가까울수록 커지므로, '투명도'로 부르면
@@ -30,9 +32,10 @@ func todoBoardStringsAreTheConfirmedProductCopy() {
 
 @Test
 func emptyStateKeepsFactAndNextActionOnSeparateLines() {
-    // 두 줄이 한 줄로 합쳐지면(또는 한쪽이 사라지면) 처음 여는 사용자가 입력 행을 못 찾는다.
-    #expect(TodoBoardStrings.emptyTitle != TodoBoardStrings.emptyHint)
-    #expect(TodoBoardStrings.emptyHint.contains("Enter"))
+    // 맥 셋째 판(decl-16): 빈 상태는 한 줄(사실)이고, 다음 행동은 입력칸 자리표시 글이 말한다 — 둘이 같은 말이면 안 되고,
+    // 자리표시 글이 '적고 ⏎'를 잃으면 처음 여는 사용자가 무엇을 해야 할지 모른다.
+    #expect(TodoBoardStrings.emptyTitle != TodoBoardStrings.placeholder)
+    #expect(TodoBoardStrings.placeholder.contains("⏎"))
 }
 
 @Test

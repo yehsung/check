@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
 import com.yehsung.aingcheck.ui.screens.session.LocalDesktopWording
@@ -70,6 +71,14 @@ object AingSheetLayout {
     val GAP = 8.dp
     /** 설명과 첫 단추 사이(단추 묶음을 글과 띄운다). */
     val BUTTONS_TOP = 12.dp
+    /**
+     * 〔판 14 · 대표 고칠 점 ② — 확인 시트 간격〕 확인 시트만: 끌개 아래 → 제목 위 = 끌개 자체 아래 여백 22 + [CONFIRM_TOP] 8 = 30,
+     * 설명 → 첫 단추 [CONFIRM_BUTTONS_TOP] 24, 단추 사이 [CONFIRM_BUTTONS_GAP] 10, 마지막 단추 → 아래 [BOTTOM] 20(+ 내비 막대).
+     * 전엔 위 34 · 단추 앞 12 · 단추 사이 8 이라 글이 위로 떠 보이고 단추에 붙었다.
+     */
+    val CONFIRM_TOP = 8.dp
+    val CONFIRM_BUTTONS_TOP = 24.dp
+    val CONFIRM_BUTTONS_GAP = 10.dp
 }
 
 /**
@@ -85,6 +94,7 @@ fun AingSheet(
     dismissible: Boolean = true,
     onEnter: (() -> Unit)? = null,
     tag: String = AingSheetTags.SHEET,
+    top: Dp = AingSheetLayout.TOP,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val canDismiss by rememberUpdatedState(dismissible)
@@ -115,7 +125,7 @@ fun AingSheet(
             .focusable()
         Column(
             modifier.fillMaxWidth().testTag(tag).then(keys)
-                .padding(start = AingSheetLayout.SIDE, end = AingSheetLayout.SIDE, top = AingSheetLayout.TOP, bottom = AingSheetLayout.BOTTOM),
+                .padding(start = AingSheetLayout.SIDE, end = AingSheetLayout.SIDE, top = top, bottom = AingSheetLayout.BOTTOM),
             content = content,
         )
     }
@@ -124,7 +134,8 @@ fun AingSheet(
 
 /**
  * 확인 시트(C20 `ConfirmSheet`, 아이폰 `AingConfirmSheet` 와 같은 모양): 제목 17/600 가운데 → 설명 13/500 label2 가운데(있을 때) →
- * 확인 단추(위험하면 [ButtonKind.Destructive], 아니면 [ButtonKind.Primary] · lg · 꽉 참) → 사이 8 → '취소'([ButtonKind.Secondary]).
+ * 확인 단추(위험하면 [ButtonKind.Destructive], 아니면 [ButtonKind.Primary] · lg · 꽉 참) → 사이 10 → '취소'([ButtonKind.Secondary]).
+ * 간격은 [AingSheetLayout.CONFIRM_TOP] · [AingSheetLayout.CONFIRM_BUTTONS_TOP] · [AingSheetLayout.CONFIRM_BUTTONS_GAP].
  * 읽는 차례도 이 차례(제목은 머리). [busy] = 확인 단추 도는 원 + 두 단추 · 닫기 다 막음.
  * 고르는 것 · 결과 · 문구는 옛 가운데 창 그대로 — 창만 바뀐다(〔B5〕).
  */
@@ -150,6 +161,7 @@ fun ConfirmSheet(
         dismissible = !busy,
         onEnter = if (canConfirm) onConfirm else null,
         tag = ConfirmSheetTags.SHEET,
+        top = AingSheetLayout.CONFIRM_TOP,
     ) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingSheetLayout.GAP), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -170,14 +182,14 @@ fun ConfirmSheet(
             }
             extra?.invoke(this)
         }
-        Spacer(Modifier.height(AingSheetLayout.BUTTONS_TOP))
+        Spacer(Modifier.height(AingSheetLayout.CONFIRM_BUTTONS_TOP))
         AingButton(
             confirmText, onConfirm,
             Modifier.testTag(confirmTag),
             kind = if (destructive) ButtonKind.Destructive else ButtonKind.Primary,
             size = ButtonSize.Lg, fillsWidth = true, enabled = canConfirm, isBusy = busy,
         )
-        Spacer(Modifier.height(AingSheetLayout.GAP))
+        Spacer(Modifier.height(AingSheetLayout.CONFIRM_BUTTONS_GAP))
         AingButton(
             cancelText, onDismiss,
             Modifier.testTag(cancelTag),

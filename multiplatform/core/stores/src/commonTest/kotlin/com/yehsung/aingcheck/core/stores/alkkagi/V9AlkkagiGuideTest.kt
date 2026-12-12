@@ -33,12 +33,12 @@ class V9AlkkagiGuideTest {
     fun copyMatchesMacAndIPhone() {
         val b = AlkkagiGame.Player.black
         val w = AlkkagiGame.Player.white
-        assertEquals("내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 2/5", AlkkagiPhoneGuideText.band(b, 2))
-        assertEquals("내 진영(위 파란 칸)에 돌 5개를 놓으세요 · 0/5", AlkkagiPhoneGuideText.band(w, 0))
-        assertEquals("아래 파란 칸에 내 돌 5개를 놓으세요 (3/5)", AlkkagiPhoneGuideText.placing(b, 3, null))
-        assertEquals("백돌 차례 — 위 파란 칸에 돌 5개를 놓으세요 (1/5)", AlkkagiPhoneGuideText.placing(w, 1, w))
+        assertEquals("내 진영(아래 칸)에 돌 5개를 놓으세요 · 2/5", AlkkagiPhoneGuideText.band(b, 2))
+        assertEquals("내 진영(위 칸)에 돌 5개를 놓으세요 · 0/5", AlkkagiPhoneGuideText.band(w, 0))
+        assertEquals("아래 진영 칸에 내 돌 5개를 놓으세요 (3/5)", AlkkagiPhoneGuideText.placing(b, 3, null))
+        assertEquals("백돌 차례 — 위 진영 칸에 돌 5개를 놓으세요 (1/5)", AlkkagiPhoneGuideText.placing(w, 1, w))
         assertEquals("준비 완료 — 상대가 놓기를 기다려요", AlkkagiPhoneGuideText.placedWaiting)
-        assertEquals("파란 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요", AlkkagiPhoneGuideText.placeRejected)
+        assertEquals("내 진영 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요", AlkkagiPhoneGuideText.placeRejected)
         assertEquals("영희님이 쏠 차례예요 — 기다려 주세요", AlkkagiPhoneGuideText.opponentTurn("영희"))
         assertEquals("내 차례 — 내 돌을 뒤로 당겼다 놓으세요", AlkkagiPhoneGuideText.aiming(null, holding = false, firstShotLimited = false))
         assertEquals("내 차례 — 내 돌을 뒤로 당겼다 놓으세요 (첫 수는 힘 60%까지)", AlkkagiPhoneGuideText.aiming(null, holding = false, firstShotLimited = true))
@@ -46,7 +46,7 @@ class V9AlkkagiGuideTest {
         assertFalse(AlkkagiPhoneGuideText.aiming(null, holding = true, firstShotLimited = true).contains("Esc"), "폰에 Esc 가 없다")
         assertEquals("뒤로 당겼다 놓기", AlkkagiPhoneGuideText.handHint)
         assertEquals(
-            listOf("파란 칸(내 진영)에 내 돌 5개를 숨겨 놓아요", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "상대 돌을 판 밖으로 모두 밀어내면 이겨요"),
+            listOf("내 진영 칸에 내 돌 5개를 숨겨 놓아요", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "상대 돌을 판 밖으로 모두 밀어내면 이겨요"),
             AlkkagiPhoneFirstTimeCoach.steps.map { it.title },
         )
         assertTrue(AlkkagiPhoneFirstTimeCoach.shows(false) && !AlkkagiPhoneFirstTimeCoach.shows(true))
@@ -62,11 +62,11 @@ class V9AlkkagiGuideTest {
             model.release()
         }
         assertNull(model.pullHintStone)
-        assertEquals("내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 0/5", model.guideBandText)
+        assertEquals("내 진영(아래 칸)에 돌 5개를 놓으세요 · 0/5", model.guideBandText)
         for (x in listOf(80.0, 190.0, 300.0, 410.0, 520.0)) place(x, 470.0)
-        assertEquals("내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 5/5", model.guideBandText)
+        assertEquals("내 진영(아래 칸)에 돌 5개를 놓으세요 · 5/5", model.guideBandText)
         model.confirmPlacement()
-        assertEquals("내 진영(위 파란 칸)에 돌 5개를 놓으세요 · 0/5", model.guideBandText, "연습 판은 지금 놓는 쪽")
+        assertEquals("내 진영(위 칸)에 돌 5개를 놓으세요 · 0/5", model.guideBandText, "연습 판은 지금 놓는 쪽")
         for (x in listOf(80.0, 190.0, 300.0, 410.0, 520.0)) place(x, 130.0)
         model.confirmPlacement()
         assertEquals(AlkkagiGame.Phase.aiming, model.game.phase)

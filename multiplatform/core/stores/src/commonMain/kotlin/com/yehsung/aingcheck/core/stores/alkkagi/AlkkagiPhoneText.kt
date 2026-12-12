@@ -94,7 +94,7 @@ object AlkkagiPhoneText {
     const val waitBusy = "잠시만 기다려 주세요"
     const val rolling = "돌이 멈추면 차례가 바뀌어요"
     const val placingHelpOnline = "30초 동안 동시에 숨겨 놓아요. 둘 다 준비하거나 시간이 끝날 때까지 상대 돌은 보이지 않아요."
-    const val placingHelpPractice = "파란 칸에 돌 5개를 놓거나 옮겨 주세요. 시간이 끝나면 남은 돌은 자동으로 놓여요."
+    const val placingHelpPractice = "자기 진영 칸에 돌 5개를 놓거나 옮겨 주세요. 시간이 끝나면 남은 돌은 자동으로 놓여요."
     fun placementDone(placed: Int): String = "배치 완료 ($placed/5)"
     const val readyDone = "준비 완료"
     fun power(value: Double): String = "힘 ${floor(min(1.0, max(0.0, value)) * 100).toInt()}%"
@@ -188,16 +188,16 @@ object AlkkagiPhoneGuideText {
     fun sideWord(side: AlkkagiGame.Player): String = if (side == AlkkagiGame.Player.black) "아래" else "위"
 
     /** 숨겨 놓기 · 판 가운데 띠. */
-    fun band(side: AlkkagiGame.Player, placed: Int): String = "내 진영(${sideWord(side)} 파란 칸)에 돌 5개를 놓으세요 · $placed/5"
+    fun band(side: AlkkagiGame.Player, placed: Int): String = "내 진영(${sideWord(side)} 칸)에 돌 5개를 놓으세요 · $placed/5"
 
     /** 숨겨 놓기 · 상태 줄. [player] 는 연습 판(한 폰 둘이)에서만 — 흑 · 백 차례를 글에 넣는다. */
     fun placing(side: AlkkagiGame.Player, placed: Int, player: AlkkagiGame.Player?): String {
-        val body = "${sideWord(side)} 파란 칸에 ${if (player == null) "내 " else ""}돌 5개를 놓으세요 ($placed/5)"
+        val body = "${sideWord(side)} 진영 칸에 ${if (player == null) "내 " else ""}돌 5개를 놓으세요 ($placed/5)"
         return player?.let { "${AlkkagiPhoneText.stoneTitle(it)} 차례 — $body" } ?: body
     }
 
     const val placedWaiting = "준비 완료 — 상대가 놓기를 기다려요"
-    const val placeRejected = "파란 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요"
+    const val placeRejected = "내 진영 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요"
 
     fun opponentTurn(name: String?): String = "${AlkkagiPhoneText.displayName(name)}님이 쏠 차례예요 — 기다려 주세요"
 
@@ -228,7 +228,7 @@ object AlkkagiPhoneFirstTimeCoach {
     const val done = "알겠어요"
     data class Step(val icon: String, val title: String, val detail: String)
     val steps: List<Step> = listOf(
-        Step("hand.tap.fill", "파란 칸(내 진영)에 내 돌 5개를 숨겨 놓아요", "상대는 둘 다 놓을 때까지 못 봐요 · 30초"),
+        Step("hand.tap.fill", "내 진영 칸에 내 돌 5개를 숨겨 놓아요", "상대는 둘 다 놓을 때까지 못 봐요 · 30초"),
         Step("hand.draw.fill", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "당긴 반대쪽으로 날아가요 · 한 수 30초"),
         Step("arrow.up.right.circle.fill", "상대 돌을 판 밖으로 모두 밀어내면 이겨요", "내 돌도 밖으로 나가면 빠져요"),
     )

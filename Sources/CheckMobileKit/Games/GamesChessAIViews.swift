@@ -371,10 +371,9 @@ struct GamesChessAIScreen: View {
             .padding(.bottom, MobileTheme.space4)
         }
         .scrollBounceBehavior(.basedOnSize)
-        // 확인은 **불투명 시트**로(`AingConfirmSheet`) — 알림창·확인 대화상자는 재질이 뒤 색을 빨아들여 글자 대비가
-        // 1.9:1 까지 떨어졌다(w15 검증 medium 1 · 오목이 같은 자리에서 데였다).
-        .sheet(isPresented: $showsResignConfirm) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $showsResignConfirm) {
+            AingCenterConfirm(
                 title: ChessPhoneText.robotResignConfirmTitle,
                 message: ChessPhoneText.robotNoRecord,
                 confirmTitle: ChessPhoneText.resignNow,

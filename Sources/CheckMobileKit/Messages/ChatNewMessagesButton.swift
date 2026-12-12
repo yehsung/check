@@ -18,7 +18,7 @@ struct ChatNewMessagesButton: View {
                 .fixedSize()
                 // 떠 있는 작은 버튼이다 — 가장 큰 글자에서 캡슐이 화면 폭을 채우며 말풍선을 덮었다(AX3 실측).
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .foregroundStyle(MobileTheme.accent)
+                .foregroundStyle(MobileTheme.chatAccent)
                 .padding(.horizontal, 14)
                 // 〔새 디자인 3단계 · SCREENS §3 새 글 단추〕 보이는 알약 36 · 떠 있는 작은 유리(TOKENS §5 — 말풍선이 뒤로 지나간다).
                 .frame(minHeight: Self.visibleHeight)

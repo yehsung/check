@@ -21,6 +21,7 @@ struct GroupDestinationView: View {
         case .chat(let groupID):
             GroupChatRoomView(groups: groups, router: router, groupID: groupID, now: now, messageStore: messages)
                 .hidesTabBar(for: .conversation)
+                .aingChatAccent()
         case .home(let groupID, let opensInvite):
             GroupHomeView(groups: groups, router: router, groupID: groupID, opensInvite: opensInvite, now: now, messages: messages)
         case .settings(let groupID):
@@ -565,9 +566,9 @@ struct GroupChatRoomView: View {
                 } label: {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(canSend ? MobileTheme.onAccentFill : MobileTheme.label3)
+                        .foregroundStyle(canSend ? MobileTheme.onChatAccentFill : MobileTheme.label3)
                         .frame(width: 32, height: 32)
-                        .background(Circle().fill(canSend ? MobileTheme.accentFill : MobileTheme.fill))
+                        .background(Circle().fill(canSend ? MobileTheme.chatAccentFill : MobileTheme.fill))
                         .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
                         .contentShape(Rectangle())
                 }

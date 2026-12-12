@@ -15,7 +15,7 @@ struct V1025DesignConversationTests {
         let group = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift")
         #expect(group.contains("let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)"), "그룹 칸 모서리가 18 이 아니다")
         #expect(group.contains(".overlay(fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1))"))
-        #expect(group.contains(".background(Circle().fill(canSend ? MobileTheme.accentFill : MobileTheme.fill))"), "그룹 보내기가 칸 안 원이 아니다")
+        #expect(group.contains(".background(Circle().fill(canSend ? MobileTheme.chatAccentFill : MobileTheme.fill))"), "그룹 보내기가 칸 안 원이 아니다")
         #expect(!group.contains("arrow.up.circle.fill"), "그룹 옛 칸 밖 보내기가 남았다")
         // 보내기 · 되돌리기 · 글자 수 판정은 그대로(디자인 커밋은 판정을 바꾸지 않는다).
         #expect(group.contains(".disabled(blank || overflowing)") && group.contains("draft.count > GroupsText.messageLimit"))

@@ -120,10 +120,9 @@ struct GamesGomokuMatch: View {
             guard let point else { return }
             _ = preview.tap(point, match: match, isBusy: gomoku.isBusy, forbidden: forbidden)
         }
-        // 확인은 **불투명 시트**로(`AingConfirmSheet`) — 확인 대화상자는 iOS 26 에서 화면 위쪽 말풍선으로 떠 [계속 두기]가 안 보였고,
-        // 알림창은 재질이 나무판 색을 빨아들여 '기권하기' 글자가 1.9:1 이었다(w15 검증 medium 1). 시트는 카드 색을 깔아 대비가 고정된다.
-        .sheet(isPresented: $showsResignConfirm) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $showsResignConfirm) {
+            AingCenterConfirm(
                 title: chrome.resignConfirmTitle,
                 message: chrome.resignConfirmMessage,
                 confirmTitle: GomokuPhoneText.resignNow,

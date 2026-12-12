@@ -32,6 +32,7 @@ struct MessagesTab: View {
                     MessagesConversationView(store: store, peerID: peerID)
                         .hidesTabBar(for: .conversation)
                         .pushedBarFollowsAppScheme()
+                        .aingChatAccent()
                 }
             }
             .navigationDestination(for: GroupDestination.self) { destination in

@@ -86,9 +86,9 @@ package enum MessagesBubbleMarkdown {
 
         package static func of(isMine: Bool) -> Palette {
             isMine
-                ? Palette(text: MobileThemePalette.onAccentFill, link: MobileThemePalette.onAccentFill,
-                          disclosure: MobileThemePalette.onAccentFill, bubble: MobileThemePalette.accentFill)
-                : Palette(text: MobileThemePalette.label, link: MobileThemePalette.accent,
+                ? Palette(text: MobileThemePalette.onChatAccentFill, link: MobileThemePalette.onChatAccentFill,
+                          disclosure: MobileThemePalette.onChatAccentFill, bubble: MobileThemePalette.chatAccentFill)
+                : Palette(text: MobileThemePalette.label, link: MobileThemePalette.chatAccent,
                           disclosure: MobileThemePalette.label2, bubble: MobileThemePalette.bubbleIn)
         }
     }

@@ -1,6 +1,19 @@
 #if os(iOS)
 import SwiftUI
 
+extension EnvironmentValues {
+    /// 〔1.0.25 출시 전 · 대표 12-12〕 대화방(1:1 · 그룹) 안과 방에서 뜬 시트 — 강조색을 대화창 강조(`MobileTheme.chatAccent*` — 밝은 = 라벤더 그대로,
+    /// 어두운 = 1.0.24 파랑)로 칠한다. 안드로이드도 방 안 강조 자리 전부(방에서 뜬 시트의 주 단추 포함)에 같은 값을 쓴다.
+    @Entry package var aingChatAccent: Bool = false
+}
+
+extension View {
+    /// 이 화면(과 여기서 뜨는 시트)의 단추 강조색을 대화창 강조로 — 대화방 화면 뿌리에만 건다.
+    package func aingChatAccent() -> some View {
+        environment(\.aingChatAccent, true)
+    }
+}
+
 // 단추(새 디자인 12-08 — COMPONENTS C03 · C04, 안드로이드 키트 `AingButton` 과 같은 값): 보이는 높이 50 / 44 / 30, 캡슐. 누름 영역은 늘 44pt 이상.
 // 종류 이름 대응(안드로이드): filled = Primary · gray = Secondary · tinted = Tinted · plain = Plain · destructive = Destructive.
 // 화면에 채운 단추는 하나만 둔다 — 보조 동작은 회색(보조)·틴트·글자. '도전' 같은 행 안 동작은 `.tinted` + `.sm`(번개 금지 — 울트라 전용).
@@ -24,6 +37,7 @@ package struct AingButtonStyle: ButtonStyle {
     private let size: AingButtonMetrics.Size
     private let fillsWidth: Bool
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.aingChatAccent) private var chatAccent
 
     package init(_ kind: Kind = .filled, size: AingButtonMetrics.Size = .lg, fillsWidth: Bool = false) {
         self.kind = kind
@@ -53,10 +67,10 @@ package struct AingButtonStyle: ButtonStyle {
     private func capsule(disabled: Bool) -> some View {
         switch kind {
         case .filled:
-            Capsule().fill(disabled ? MobileTheme.fill2 : MobileTheme.accentFill)
+            Capsule().fill(disabled ? MobileTheme.fill2 : (chatAccent ? MobileTheme.chatAccentFill : MobileTheme.accentFill))
         case .tinted:
-            Capsule().fill(MobileTheme.accentTint)
-                .overlay(Capsule().strokeBorder(MobileTheme.accentLine, lineWidth: MobileTheme.hairline))
+            Capsule().fill(chatAccent ? MobileTheme.chatAccentTint : MobileTheme.accentTint)
+                .overlay(Capsule().strokeBorder(chatAccent ? MobileTheme.chatAccentLine : MobileTheme.accentLine, lineWidth: MobileTheme.hairline))
         case .gray:
             Capsule().fill(MobileTheme.surface).aingEdge(Capsule())
         case .plain:
@@ -77,8 +91,8 @@ package struct AingButtonStyle: ButtonStyle {
 
     private var foreground: Color {
         switch kind {
-        case .filled: return MobileTheme.onAccentFill
-        case .tinted, .plain: return MobileTheme.accent
+        case .filled: return chatAccent ? MobileTheme.onChatAccentFill : MobileTheme.onAccentFill
+        case .tinted, .plain: return chatAccent ? MobileTheme.chatAccent : MobileTheme.accent
         case .gray: return MobileTheme.label
         case .destructive: return MobileTheme.danger
         }
@@ -96,6 +110,7 @@ package struct AingButton: View {
     private let isBusy: Bool
     private let role: ButtonRole?
     private let action: () -> Void
+    @Environment(\.aingChatAccent) private var chatAccent
 
     /// - Parameters:
     ///   - isBusy: 도는 중이면 스피너를 앞에 두고 눌리지 않는다.
@@ -127,7 +142,8 @@ package struct AingButton: View {
                 if isBusy {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(kind == .filled ? MobileTheme.onAccentFill : MobileTheme.accent)
+                        .tint(kind == .filled ? (chatAccent ? MobileTheme.onChatAccentFill : MobileTheme.onAccentFill)
+                                              : (chatAccent ? MobileTheme.chatAccent : MobileTheme.accent))
                 } else if let systemImage {
                     Image(systemName: systemImage)
                         .imageScale(.medium)

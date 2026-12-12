@@ -268,8 +268,9 @@ struct V1017ChatMarkdownPaletteTests {
             }
         }
         #expect(MessagesBubbleMarkdown.Palette.of(isMine: true).link != MessagesBubbleMarkdown.Palette.of(isMine: false).link)
-        #expect(MessagesBubbleMarkdown.Palette.of(isMine: false).link == MobileThemePalette.accent)
-        #expect(MessagesBubbleMarkdown.Palette.of(isMine: true).bubble == MobileThemePalette.accentFill)
+        // 〔1.0.25 출시 전 · 대표 12-12〕 대화창 강조(밝은 = 라벤더 · 어두운 = 1.0.24 파랑).
+        #expect(MessagesBubbleMarkdown.Palette.of(isMine: false).link == MobileThemePalette.chatAccent)
+        #expect(MessagesBubbleMarkdown.Palette.of(isMine: true).bubble == MobileThemePalette.chatAccentFill)
         // 기준선: 흐린 흰 꼬리표(맥 75%)는 폰 다크 accentFill 위에서 4.5 를 못 넘는다 — 위 단언이 색을 실제로 잰다.
         // (12-08 새 디자인: onAccentFill 이 흰색 → 잉크라 '흐린 흰'을 글자 그대로 적는다 — 맥 꼬리표 값.)
         let dimmed = MobileThemePalette.RGB(hex: 0xFFFFFF).opacity(0.75)

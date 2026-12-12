@@ -434,10 +434,9 @@ struct GamesTetrisDuelMatchView: View {
             resultFolded = false
             touch.reset()
         }
-        // 확인은 **불투명 시트**로(오목·체스가 데인 자리 — 확인 대화상자는 iOS 26 에서 위쪽 말풍선으로 떠
-        // [계속하기]가 안 보였고, 알림창은 재질이 색을 빨아들여 대비가 1.9:1 이었다).
-        .sheet(isPresented: $confirmsResign) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmsResign) {
+            AingCenterConfirm(
                 title: TetrisPhoneText.resignConfirmTitle,
                 message: TetrisPhoneText.resignWarning(stake: match.stake),
                 confirmTitle: TetrisPhoneText.confirmResign,

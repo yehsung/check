@@ -227,7 +227,7 @@ struct V1017BubbleSelectionRulesTests {
     /// 고르기 색: 내 말풍선은 본문 글자색(label), 받은 말풍선은 강조색. 기준선: 시스템 기본(강조색)은 라이트에서 내 말풍선 바탕과 **같은 파랑**이라 안 보인다.
     @Test func 고르기_색은_내_말풍선에서_바탕과_다르다() {
         #expect(MessagesBubbleSelection.selectionTint(isMine: true) == MobileThemePalette.label)
-        #expect(MessagesBubbleSelection.selectionTint(isMine: false) == MobileThemePalette.accent)
+        #expect(MessagesBubbleSelection.selectionTint(isMine: false) == MobileThemePalette.chatAccent)
         // 12-08 새 디자인 0단계: 강조(#6346C4)와 내 말풍선 바탕(라벤더 #C9B8FF)이 더는 같은 색이 아니다 — 그래도 시스템 기본(강조색)은
         // 라벤더 위 3.68:1 로 고르기 표시로 모자라다(기준선은 '같다' → '모자라다'). 내 말풍선 고르기 색 자체는 3단계(메시지)에서 다시 본다.
         #expect(MobileThemePalette.accent.light.contrast(against: MobileThemePalette.accentFill.light) < 4.5,

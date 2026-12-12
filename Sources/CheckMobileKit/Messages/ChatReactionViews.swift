@@ -47,12 +47,12 @@ struct ChatReactionChipView: View {
             Text("\(chip.count)")
                 .font(MobileTheme.type12)
                 .monospacedDigit()
-                .foregroundStyle(chip.mine ? MobileTheme.accent : MobileTheme.label2)
+                .foregroundStyle(chip.mine ? MobileTheme.chatAccent : MobileTheme.label2)
         }
         .padding(.horizontal, 8)
         .frame(height: Self.height)
-        .background(shape.fill(chip.mine ? MobileTheme.accentTint : MobileTheme.fill))
-        .overlay(shape.strokeBorder(chip.mine ? MobileTheme.accentLine : MobileTheme.stroke, lineWidth: 1))
+        .background(shape.fill(chip.mine ? MobileTheme.chatAccentTint : MobileTheme.fill))
+        .overlay(shape.strokeBorder(chip.mine ? MobileTheme.chatAccentLine : MobileTheme.stroke, lineWidth: 1))
         .frame(height: Self.touchHeight)
         .contentShape(Rectangle())
         .onTapGesture { onTap?() }
@@ -83,7 +83,7 @@ struct ChatReactionPicker: View {
                         .frame(width: Self.cell, height: Self.cell)
                         .background {
                             if kind == mine {
-                                Circle().fill(MobileTheme.accentTint).overlay(Circle().strokeBorder(MobileTheme.accentLine, lineWidth: 1))
+                                Circle().fill(MobileTheme.chatAccentTint).overlay(Circle().strokeBorder(MobileTheme.chatAccentLine, lineWidth: 1))
                             }
                         }
                         .contentShape(Circle())

@@ -203,10 +203,18 @@ struct GamesHillDuelMatchScreen: View {
                 }
             }
         }
-        .confirmationDialog(GamesHillDuelText.resignWarning(stake: duel.match?.stake), isPresented: $confirmingResign,
-                            titleVisibility: .visible) {
-            Button(GamesHillDuelText.confirmResign, role: .destructive) { Task { await duel.resign() } }
-            Button(GamesHillDuelText.keepPlaying, role: .cancel) {}
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm`). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmingResign) {
+            AingCenterConfirm(
+                title: GamesHillDuelText.resignWarning(stake: duel.match?.stake),
+                confirmTitle: GamesHillDuelText.confirmResign,
+                cancelTitle: GamesHillDuelText.keepPlaying,
+                onConfirm: {
+                    confirmingResign = false
+                    Task { await duel.resign() }
+                },
+                onCancel: { confirmingResign = false }
+            )
         }
         // 페달 굳음 막기: 앱이 비활성으로 가면(전화 · 제어 센터 · 앱 전환기) 손가락의 놓음이 안 올 수 있다 — 여기서도 놓는다
         // (앱 모델 `sceneWillResignActive` 와 짝 — 둘 중 하나만 와도 풀린다).

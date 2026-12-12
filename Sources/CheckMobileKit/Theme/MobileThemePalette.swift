@@ -135,6 +135,23 @@ package enum MobileThemePalette {
     package static let accentLine = Pair(light: RGB(hex: 0x6346C4, alpha: 0.3), dark: RGB(hex: 0xC9B8FF, alpha: 0.22))
     /// accentFill 위 글자 · 기호(잉크).
     package static let onAccentFill = Pair(light: RGB(hex: 0x33257A), dark: RGB(hex: 0x17122B))
+    // MARK: 대화창 강조 — 〔1.0.25 출시 전 · 대표 12-12〕 어두운 모드만 1.0.24 파랑
+
+    // 대표 원문: "채팅창 같은곳은 화이트모드면 몰라도 블랙 모드일땐 지금 배포버전 앱 처럼 파란게 디자인적으로 더 나아보이네.."
+    // 대화방(1:1 · 그룹) 안 강조 다섯 벌이다 — 밝은 모드는 위 라벤더 값 그대로, 어두운 모드는 1.0.24(031f7eb6)의 파랑 값 그대로.
+    // 구성은 두 모드 같고 색만 다르다(상시 규칙 #r_HxsSbcUerv2o). 안드로이드도 같은 값을 쓴다.
+
+    /// 대화창 강조 글자 · 기호(새 글 단추 · 받은 말풍선 링크 · 안 읽음 '1' · 지난 글 더 보기 · 내 반응 · 쓰기 칸 커서).
+    package static let chatAccent = Pair(light: accent.light, dark: RGB(0.33, 0.67, 1.0))
+    /// 대화창 강조 채움: 보낸 말풍선 · 보내기 단추.
+    package static let chatAccentFill = Pair(light: accentFill.light, dark: RGB(hex: 0x2A74DE))
+    /// `chatAccentFill` 위 글자 · 기호(어두운 = 흰색 — 1.0.24 와 같다).
+    package static let onChatAccentFill = Pair(light: onAccentFill.light, dark: RGB(hex: 0xFFFFFF))
+    /// 대화창 틴트(내 반응 칩 · 지난 글 더 보기 알약).
+    package static let chatAccentTint = Pair(light: accentTint.light, dark: RGB(0.33, 0.67, 1.0, alpha: 0.11))
+    /// 대화창 틴트 테(내 반응 칩).
+    package static let chatAccentLine = Pair(light: accentLine.light, dark: RGB(0.33, 0.67, 1.0, alpha: 0.38))
+
     /// 선택 탭 글자 · 기호 — 이름만 남긴 `accent` 별칭.
     package static let tabSelected = Pair(light: RGB(hex: 0x6346C4), dark: RGB(hex: 0xC9B8FF))
     /// 내 줄 바탕(순위 · 명단의 '나').
@@ -265,12 +282,13 @@ package enum MobileThemePalette {
     package static let textTokens: [(name: String, pair: Pair)] = [
         ("label", label), ("label2", label2), ("label3Text", label3Text),
         ("accent", accent), ("working", working), ("offWork", offWork), ("pending", pending),
-        ("danger", danger), ("aiToken", aiToken),
+        ("danger", danger), ("aiToken", aiToken), ("chatAccent", chatAccent),
     ]
 
     /// 틴트 바탕 위 같은 가족 글자(칩 · 틴트 버튼) — 카드 위에 겹친 틴트에서 4.5:1.
     package static let tintedTextPairs: [(name: String, text: Pair, tint: Pair)] = [
         ("accent/accentTint", accent, accentTint),
+        ("chatAccent/chatAccentTint", chatAccent, chatAccentTint),
         ("working/workingTint", working, workingTint),
         ("pending/pendingTint", pending, pendingTint),
         ("danger/dangerTint", danger, dangerTint),

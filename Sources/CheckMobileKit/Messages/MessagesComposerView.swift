@@ -84,7 +84,7 @@ struct MessagesComposerView: View {
                     Button(action: send) {
                         Group {
                             if store.isSending {
-                                ProgressView().tint(MobileTheme.onAccentFill)
+                                ProgressView().tint(MobileTheme.onChatAccentFill)
                             } else {
                                 // 글리프는 원 지름에서 정한 고정 크기다 — `.body` 를 따르면 AX3 에서 화살촉이 원 밖으로 빠져 모양이 사라졌다.
                                 Image(systemName: "arrow.up")
@@ -92,9 +92,9 @@ struct MessagesComposerView: View {
                             }
                         }
                         // 켜짐 = 파랑 채움 · 흰 화살표(이 화면의 채운 버튼 하나) / 꺼짐 = 회색 칠 · 3단 기호(시안 `.b-send`).
-                        .foregroundStyle(sendLooksEnabled ? MobileTheme.onAccentFill : MobileTheme.label3)
+                        .foregroundStyle(sendLooksEnabled ? MobileTheme.onChatAccentFill : MobileTheme.label3)
                         .frame(width: CGFloat(sendMetrics.visibleDiameter), height: CGFloat(sendMetrics.visibleDiameter))
-                        .background(Circle().fill(sendLooksEnabled ? MobileTheme.accentFill : MobileTheme.fill))
+                        .background(Circle().fill(sendLooksEnabled ? MobileTheme.chatAccentFill : MobileTheme.fill))
                         // 누르는 자리 = 44pt 이상(보이는 원은 입력칸 안의 작은 원).
                         .frame(width: CGFloat(sendMetrics.diameter), height: CGFloat(sendMetrics.diameter))
                         .contentShape(Rectangle())
@@ -357,7 +357,7 @@ struct MessagesComposerTextView: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = UIColor(MobileTheme.label)
-        view.tintColor = UIColor(MobileTheme.accent)
+        view.tintColor = UIColor(MobileTheme.chatAccent)
         view.typingAttributes = Self.textAttributes()
         view.textContainerInset = UIEdgeInsets(top: Self.verticalInset, left: Self.horizontalInset, bottom: Self.verticalInset, right: Self.horizontalInset)
         view.isScrollEnabled = false

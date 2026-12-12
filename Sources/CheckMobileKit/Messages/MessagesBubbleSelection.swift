@@ -103,7 +103,7 @@ package enum MessagesBubbleSelection {
     /// 내 말풍선은 본문 글자색(label — 라이트 검정 · 다크 흰색)이라 파란 바탕 위 강조와 말풍선 밖으로 나온 손잡이가 둘 다 보이고,
     /// 받은 말풍선(회색 바탕)은 강조색이다. 맥(`ChatMarkdownText.nsSelectionColor`)이 내 말풍선 강조를 따로 둔 것과 같은 까닭이다.
     package static func selectionTint(isMine: Bool) -> MobileThemePalette.Pair {
-        isMine ? MobileThemePalette.label : MobileThemePalette.accent
+        isMine ? MobileThemePalette.label : MobileThemePalette.chatAccent
     }
 
     /// [신고] 그림(이모티콘 말풍선 메뉴 · 글 말풍선 편집 메뉴가 같이 쓴다).

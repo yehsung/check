@@ -50,6 +50,12 @@ package enum MobileTheme {
     package static let accentTint = color(MobileThemePalette.accentTint)
     package static let accentLine = color(MobileThemePalette.accentLine)
     package static let onAccentFill = color(MobileThemePalette.onAccentFill)
+    /// 〔1.0.25 출시 전 · 대표 12-12〕 대화창 강조 — 밝은 모드는 라벤더(위 값과 같다), 어두운 모드만 1.0.24 파랑(`MobileThemePalette.chatAccent` 머리말).
+    package static let chatAccent = color(MobileThemePalette.chatAccent)
+    package static let chatAccentFill = color(MobileThemePalette.chatAccentFill)
+    package static let onChatAccentFill = color(MobileThemePalette.onChatAccentFill)
+    package static let chatAccentTint = color(MobileThemePalette.chatAccentTint)
+    package static let chatAccentLine = color(MobileThemePalette.chatAccentLine)
     package static let tabSelected = color(MobileThemePalette.tabSelected)
     /// 내 줄 바탕(순위 · 명단의 '나').
     package static let mineHighlight = color(MobileThemePalette.mineHighlight)

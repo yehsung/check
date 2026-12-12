@@ -312,9 +312,10 @@ struct GamesSoccerDuelMatchScreen: View {
                 }
             }
         }
-        // 확인은 **불투명 시트**(`.confirmationDialog` 는 iOS 26 에서 말풍선으로 떠 단추를 가린 선례 — RULES §2.6).
-        .sheet(isPresented: $confirmingResign) {
-            GamesSoccerResignSheet(stake: duel.match?.stake ?? 0) {
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — `.confirmationDialog` 는 iOS 26 에서 말풍선으로 떠
+        // 단추를 가린 선례 · RULES §2.6). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmingResign) {
+            GamesSoccerResignConfirm(stake: duel.match?.stake ?? 0) {
                 confirmingResign = false
                 Task { await duel.resign() }
             } onCancel: {
@@ -337,28 +338,21 @@ struct GamesSoccerDuelMatchScreen: View {
     private var myName: String { BumpSoccerDuelText.me }
 }
 
-/// 기권 확인(불투명 시트).
-struct GamesSoccerResignSheet: View {
+/// 기권 확인(판 위 가운데 상자 — 글은 예전 시트와 같다).
+struct GamesSoccerResignConfirm: View {
     let stake: Int
     let onResign: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MobileTheme.space4) {
-            Text(GamesSoccerText.resignTitle)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(MobileTheme.label)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(stake > 0 ? GamesSoccerText.resignNote : BumpSoccerDuelText.recordFootnote)
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label2)
-            Spacer(minLength: 0)
-            AingButton(BumpSoccerDuelText.resign, kind: .destructive, size: .lg, fillsWidth: true, action: onResign)
-            AingButton(BumpSoccerDuelText.cancel, kind: .gray, size: .lg, fillsWidth: true, action: onCancel)
-        }
-        .padding(MobileTheme.sideMargin)
-        .presentationDetents([.height(280)])
-        .presentationBackground(MobileTheme.background)
+        AingCenterConfirm(
+            title: GamesSoccerText.resignTitle,
+            message: stake > 0 ? GamesSoccerText.resignNote : BumpSoccerDuelText.recordFootnote,
+            confirmTitle: BumpSoccerDuelText.resign,
+            cancelTitle: BumpSoccerDuelText.cancel,
+            onConfirm: onResign,
+            onCancel: onCancel
+        )
     }
 }
 

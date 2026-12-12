@@ -341,8 +341,9 @@ struct GamesReversiMatchView: View {
         .onChange(of: match.isFinished) { _, finished in
             if finished { confirmsResign = false }
         }
-        .sheet(isPresented: $confirmsResign) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmsResign) {
+            AingCenterConfirm(
                 title: chrome.resignConfirmTitle,
                 message: chrome.resignConfirmMessage,
                 confirmTitle: ReversiPhoneText.resignNow,

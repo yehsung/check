@@ -676,7 +676,7 @@ struct MessagesBubbleRow: View {
                     Text(MessagesConversationRules.unreadOneText)
                         .font(.caption2.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(MobileTheme.accent)
+                        .foregroundStyle(MobileTheme.chatAccent)
                 }
                 if line.showsTime {
                     Text(line.clockText)
@@ -786,7 +786,7 @@ struct MessagesBubbleText: View {
                             mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention, onReact: onReact)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
+                    .fill(isMine ? MobileTheme.chatAccentFill : MobileTheme.bubbleIn)
                     .opacity(isPending ? 0.6 : 1)
             )
             .overlay {
@@ -1196,11 +1196,11 @@ struct MessagesOlderRow: View {
                 if state == .loading { ProgressView().controlSize(.small) }
                 Text(state.title)
                     .font(.footnote.weight(state.isTappable ? .semibold : .regular))
-                    .foregroundStyle(state == .failed ? MobileTheme.pending : (state.isTappable ? MobileTheme.accent : MobileTheme.label3Text))
+                    .foregroundStyle(state == .failed ? MobileTheme.pending : (state.isTappable ? MobileTheme.chatAccent : MobileTheme.label3Text))
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 32)
-            .background(Capsule().fill(state.isTappable ? MobileTheme.accentTint : Color.clear))
+            .background(Capsule().fill(state.isTappable ? MobileTheme.chatAccentTint : Color.clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

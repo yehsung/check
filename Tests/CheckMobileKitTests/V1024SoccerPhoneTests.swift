@@ -212,7 +212,8 @@ struct V1024SoccerPhoneTests {
         }
         let screen = try code("Sources/CheckMobileKit/Games/GamesSoccerScreen.swift")
         #expect(!screen.contains(".confirmationDialog"))
-        #expect(screen.contains(".presentationBackground(MobileTheme.background)"))
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(불투명 surface).
+        #expect(screen.contains(".aingCenterConfirm(isPresented: $confirmingResign)") && screen.contains("AingCenterConfirm("))
         #expect(screen.contains(".navigationBarBackButtonHidden(live)"))
         #expect(screen.contains(".hidesTabBar(for: .miniGamePlay)"))
         #expect(screen.contains("GamesDuelRoomsSection(store: store.context.duelRooms, game: .bumpSoccer"))

@@ -60,7 +60,7 @@ extension SheetHeader where Trailing == EmptyView {
 
 // MARK: - 위험한 동작 확인
 
-/// 위험한 동작 확인(기권 · 삭제)을 **불투명 시트**로 묻는다.
+/// 위험한 동작 확인(삭제 · 나가기 · 근무 종료 …)을 **불투명 시트**로 묻는다. 기권 확인만은 〔1.0.25 출시 전 · 대표 12-12〕 판 위 가운데 상자다(`AingCenterConfirm`).
 ///
 /// 시스템 알림창(`.alert`)을 쓰지 않는 이유(w15 검증 medium 1 · 실측): 알림창 재질이 뒤 화면 색을 빨아들여 오목 나무판 위에서
 /// 크림색(#D0BEA4)이 되고, 그 위 시스템 빨강 글자가 **1.9:1**(라이트) · 2.8:1(다크)까지 떨어졌다. 버튼 글자도 앱 토큰(`danger`)이
@@ -98,8 +98,13 @@ package struct AingConfirmSheet: View {
         self.onCancel = onCancel
     }
 
+    /// 안쪽 간격(〔1.0.25 출시 전 · 대표 12-12〕 "화면 밑에 팝업창 창과 글자 간격이 왜 저따구야?" — 손잡이 바로 밑에 제목이 붙었다(위 12).
+    /// 제목을 손잡이에서 떼고, 제목 · 설명은 한 덩이로 붙이고, 글과 단추 묶음은 떼어 놓는다).
+    /// 값은 안드로이드 확인 시트와 같다(두 폰 한 모양 — `handoff/android-ceo-fixes-1212.md` ②). 맥 시험이 읽게 값은 `AingConfirmMetrics.swift` 에 둔다.
+    package typealias Metrics = AingConfirmSheetMetrics
+
     package var body: some View {
-        VStack(spacing: MobileTheme.space3) {
+        VStack(spacing: 0) {
             Text(title)
                 .font(MobileTheme.type17)
                 .foregroundStyle(MobileTheme.label)
@@ -112,14 +117,17 @@ package struct AingConfirmSheet: View {
                     .foregroundStyle(MobileTheme.label2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Metrics.titleToMessage)
             }
-            AingButton(confirmTitle, kind: destructive ? .destructive : .filled, fillsWidth: true, action: onConfirm)
-                .padding(.top, MobileTheme.space1)
-            AingButton(cancelTitle, kind: .gray, fillsWidth: true, action: onCancel)
+            VStack(spacing: Metrics.buttonGap) {
+                AingButton(confirmTitle, kind: destructive ? .destructive : .filled, fillsWidth: true, action: onConfirm)
+                AingButton(cancelTitle, kind: .gray, fillsWidth: true, action: onCancel)
+            }
+            .padding(.top, Metrics.textToButtons)
         }
-        .padding(.horizontal, MobileTheme.space5)
-        .padding(.top, MobileTheme.space3)
-        .padding(.bottom, MobileTheme.space5)
+        .padding(.horizontal, Metrics.side)
+        .padding(.top, Metrics.top)
+        .padding(.bottom, Metrics.bottom)
         .frame(maxWidth: .infinity)
         .background {
             GeometryReader { geo in

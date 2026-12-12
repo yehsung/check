@@ -16,7 +16,8 @@ struct RepairContractTests {
         // 꺼짐은 화면 모드로 갈리지 않고 투명도로 흐리지 않는다: 주 단추 = 회색 판, 모든 단추 = 글 3.
         #expect(buttons.contains("let disabled = !isEnabled"), "비활성 판정이 사라졌다")
         #expect(buttons.contains(".foregroundStyle(disabled ? MobileTheme.label3Text : foreground)"), "비활성 글이 글 3 이 아니다")
-        #expect(buttons.contains("Capsule().fill(disabled ? MobileTheme.fill2 : MobileTheme.accentFill)"), "비활성 주 단추가 회색 판이 아니다")
+        #expect(buttons.contains("Capsule().fill(disabled ? MobileTheme.fill2 : (chatAccent ? MobileTheme.chatAccentFill : MobileTheme.accentFill))"),
+                "비활성 주 단추가 회색 판이 아니다")
         #expect(!buttons.contains("AingButtonMetrics.disabledOpacity"), "투명도로 흐리던 꺼짐이 되살아났다(라이트 1.1~1.3:1)")
         #expect(!buttons.contains("colorScheme == .dark && kind != .plain"), "라이트만 흐리게 하던 갈래가 되살아났다")
         // 카드 위 4.5:1 · 화면 바탕 위 4.4:1(라이트 4.47 — 꺼진 단추는 WCAG 1.4.3 대비 예외. 이 시험이 지키는 것은 '안 보임'으로 돌아가지 않는 것).
@@ -74,10 +75,14 @@ struct RepairContractTests {
 
     // MARK: medium 1 — 기권 확인
 
-    @Test("기권 확인은 불투명 시트(알림창 금지 — 나무판 색을 빨아들여 1.9:1 이었다)")
+    @Test("기권 확인은 불투명 상자(알림창 금지 — 나무판 색을 빨아들여 1.9:1 이었다) · 1.0.25 출시 전부터 판 위 가운데 상자")
     func resignConfirmIsOpaqueSheet() throws {
         let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuMatch.swift")
-        #expect(match.contains("AingConfirmSheet("), "기권 확인이 공용 확인 시트를 쓰지 않는다")
+        #expect(match.contains(".aingCenterConfirm(isPresented: $showsResignConfirm)") && match.contains("AingCenterConfirm("),
+                "기권 확인이 공용 가운데 상자를 쓰지 않는다")
+        let center = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/AingCenterConfirm.swift")
+        #expect(center.contains(".fill(MobileTheme.surface)") && center.contains("kind: destructive ? .destructive : .filled")
+                && center.contains("destructive: Bool = true") && center.contains("kind: .gray"), "가운데 상자 바탕이 불투명하지 않거나 단추가 앱 토큰이 아니다")
         #expect(!match.contains(".alert("), "기권 확인이 다시 시스템 알림창이다")
         let chrome = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/SheetChrome.swift")
         #expect(chrome.contains("presentationBackground(MobileTheme.surface)"), "확인 시트 바탕이 불투명하지 않다")

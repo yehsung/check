@@ -51,9 +51,9 @@ struct GamesCrossyDuelMatchView: View {
             .onChange(of: context.date) { _, _ in duel.tick() }
         }
         .onChange(of: store.crossyDuel.match?.id) { _, _ in resultFolded = false }
-        // 〔새 디자인 §10 · C20〕 기권 확인 = 아래 확인 시트. 문구 · 결과 그대로.
-        .sheet(isPresented: $confirmingResign) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmingResign) {
+            AingCenterConfirm(
                 title: CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake),
                 confirmTitle: CrossyDuelPhoneText.confirmResign,
                 cancelTitle: CrossyDuelPhoneText.keepPlaying,

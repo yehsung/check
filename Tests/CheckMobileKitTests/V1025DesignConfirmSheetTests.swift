@@ -9,11 +9,10 @@ import Testing
 @MainActor
 @Suite("새 디자인 B5 — 확인 창은 아래 확인 시트")
 struct V1025DesignConfirmSheetTests {
-    @Test("남은 가운데 창은 그대로 두는 언덕 · 손대지 않는 윷 · 줄다리기뿐 — 나머지는 아래 시트(§10 공통 상태까지)")
+    @Test("남은 시스템 가운데 창은 손대지 않는 윷 · 줄다리기뿐 — 나머지는 아래 시트, 기권은 판 위 가운데 상자(AingCenterConfirm)")
     func onlyLaterStagesKeepCenterDialogs() throws {
         let left = [
-            // 언덕 · 탱크 · 박치기 축구 안쪽은 이번 판 새 디자인에서 그대로 둔다(보고 #msg_D7VuWOsSEcoN).
-            "Sources/CheckMobileKit/Games/GamesHillDuelScreen.swift",
+            // 〔1.0.25 출시 전 · 대표 12-12〕 언덕 1:1 기권도 판 위 가운데 상자(`AingCenterConfirm`)로 옮겨 목록에서 뺐다.
             // 대표 12-09: 1.0.25 의 윷 · 줄다리기 코드는 손대지 않는다.
             "Sources/CheckMobileKit/Games/GamesTugMatch.swift",
             "Sources/CheckMobileKit/Games/GamesYutScreen.swift",
@@ -82,10 +81,13 @@ struct V1025DesignConfirmSheetTests {
         let signOut = try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift"))
         #expect(signOut.contains("AingConfirmSheet(") && signOut.contains("confirmTitle: MeText.signOut") && signOut.contains("await store.signOut()")
                 && !signOut.contains("destructive: false"))
-        let alkkagi = try sheet(".sheet(isPresented: $confirmingResign)", in: try code("Games/GamesAlkkagiMatch.swift"))
-        #expect(alkkagi.contains("confirmTitle: AlkkagiPhoneText.confirmResign") && alkkagi.contains("await alkkagi.resign()"))
-        let crossy = try sheet(".sheet(isPresented: $confirmingResign)", in: try code("Games/GamesCrossyDuelMatch.swift"))
-        #expect(crossy.contains("confirmTitle: CrossyDuelPhoneText.confirmResign") && crossy.contains("await duel.resign()"))
+        // 〔1.0.25 출시 전 · 대표 12-12〕 알까기 · 1:1 길건너 기권은 판 위 가운데 상자(문구 · 결과 그대로).
+        let alkkagi = try sheet(".aingCenterConfirm(isPresented: $confirmingResign)", in: try code("Games/GamesAlkkagiMatch.swift"))
+        #expect(alkkagi.contains("AingCenterConfirm(") && alkkagi.contains("confirmTitle: AlkkagiPhoneText.confirmResign")
+                && alkkagi.contains("await alkkagi.resign()") && !alkkagi.contains("destructive: false"))
+        let crossy = try sheet(".aingCenterConfirm(isPresented: $confirmingResign)", in: try code("Games/GamesCrossyDuelMatch.swift"))
+        #expect(crossy.contains("AingCenterConfirm(") && crossy.contains("confirmTitle: CrossyDuelPhoneText.confirmResign")
+                && crossy.contains("await duel.resign()") && !crossy.contains("destructive: false"))
         let mahjong = try sheet(".sheet(isPresented: $confirmingLeave)", in: try code("Games/GamesMahjongTable.swift"))
         #expect(mahjong.contains("message: GamesMahjongPhoneText.leaveDetail") && mahjong.contains("leave()"))
         let megaphone = try sheet(".sheet(item: $hideTarget)", in: try code("Messages/MessagesMegaphoneFeedView.swift"))

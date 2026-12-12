@@ -68,6 +68,7 @@ struct BumpSoccerInviteBanner: View {
             acceptHelp: BumpSoccerInviteText.acceptHelp,
             openHelp: BumpSoccerInviteText.openHelp,
             isBusy: isBusy,
+            acceptDisabled: !room.matchesThisApp,
             onAccept: onJoin,
             onDecline: onDecline,
             onOpen: onOpen

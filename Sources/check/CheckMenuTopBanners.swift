@@ -105,6 +105,8 @@ struct DuelInviteBannerCard<Countdown: View>: View {
     var acceptHelp: String? = nil
     var openHelp: String? = nil
     var isBusy: Bool = false
+    /// [수락]만 막는다(박치기 축구 — 이 앱과 엔진 판이 다른 신청 · `matchesThisApp`).
+    var acceptDisabled: Bool = false
     let onAccept: () -> Void
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
@@ -160,7 +162,7 @@ struct DuelInviteBannerCard<Countdown: View>: View {
                 if blockReason == nil {
                     DuelInviteBannerButton(title: acceptTitle, primary: true, action: onAccept)
                         .modifier(OptionalTooltip(text: acceptHelp))
-                        .disabled(isBusy)
+                        .disabled(isBusy || acceptDisabled)
                 }
                 DuelInviteBannerButton(title: declineTitle, primary: false, action: onDecline)
                     .disabled(isBusy)

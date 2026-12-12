@@ -183,7 +183,7 @@ struct CheckMenuView: View {
     /// 셋째 판 — 판 계속 · 방 열어 둠 띠도 같은 한 줄 띠다.
     static let topLineBannerHeight: CGFloat = inlineBannerHeight
     /// 셋째 판(decl-03 #3) — 둘째 줄이 없는 받은 신청 띠(판돈 없는 판 · 외 N건 없음). 두 줄 띠(92)보다 한 줄 낮다(ImageRenderer 실측).
-    static let inviteBannerOneLineHeight: CGFloat = 80
+    static let inviteBannerOneLineHeight: CGFloat = 86
     /// 새 버전 띠의 **접힌 한 줄**(셋째 판 top-banners #1) — 회고 띠와 같은 틀 높이.
     static let updateBannerCollapsedHeight: CGFloat = inlineBannerHeight
     /// 받은 1:1 길건너 신청 배너. `CrossyDuelInviteBanner` 는 테트리스 배너와 **같은 모양**이라 높이도 같다.
@@ -1074,8 +1074,12 @@ struct CheckMenuView: View {
     }
 
     /// 새 버전 띠를 펼쳐 그리는가(셋째 판 top-banners #1) — 띠와 높이 예산(`topBannerHeight`)이 이것 하나를 본다(짝 게이트).
+    /// 감지 스토어가 없는 미리보기(`previewUpdateBanner` 만 켠 스냅샷)는 기억을 읽지도 적지도 않고 예전처럼 펼친다 — 시험 프로세스의
+    /// 기본 저장소에 '봤다'가 남아 다음 시험의 띠 모양이 바뀌는 일이 없게(시험 잔재 금지).
     private var updateBannerExpanded: Bool {
-        previewUpdateBannerExpanded ?? UpdateBannerMemory.shared.isExpanded(version: updateBannerVersionText)
+        if let previewUpdateBannerExpanded { return previewUpdateBannerExpanded }
+        guard updateCheck != nil else { return true }
+        return UpdateBannerMemory.shared.isExpanded(version: updateBannerVersionText)
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -1188,7 +1192,7 @@ struct CheckMenuView: View {
                              onToggle: { UpdateBannerMemory.shared.disclosure = !updateBannerExpanded })
                 // 펼친 띠를 그렸다 — 팝오버가 닫힐 때 이 버전을 '봤다'로 적는다(버전이 바뀌면 다시 — `.task(id:)`). 스냅샷은 적지 않는다.
                 .task(id: updateBannerVersionText) {
-                    guard previewUpdateBannerExpanded == nil else { return }
+                    guard previewUpdateBannerExpanded == nil, updateCheck != nil else { return }
                     UpdateBannerMemory.shared.notePresented(version: updateBannerVersionText)
                 }
             }

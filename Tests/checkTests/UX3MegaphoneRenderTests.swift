@@ -305,6 +305,66 @@ struct UX3MegaphoneBannerMenuTests {
         let window = (try? UX3B.source("CheckMegaphoneBannerWindow.swift")) ?? ""
         #expect(window.contains("MegaphoneFeedRowPopup.present(actions)") && window.contains("WindowTopAnchor.presentMenuPopover()"))
     }
+
+    // 지난 확성기 목록을 뺀 뒤 신고 · 차단이 닿는 길은 배너 ··· 하나다 — 시트가 서는 데서 멈추면 '시트는 뜨는데 서버에 안 닿는' 결함이 초록.
+    // 없으면: 배너에서 연 시트의 [신고 보내기]가 그 확성기 한 건(p_message_id)을 안 싣거나, 차단 확인이 block_user 를 안 부르는 결함이 초록.
+    @Test("··· 끝까지: [신고하기] → [신고 보내기] = report_content(보낸 사람 · 그 확성기 한 건) · [차단하기] → [차단하기] = block_user")
+    func reportAndBlockReachService() async throws {
+        let host = "ux3b-chain"
+        let store = groupScreenStore(host) { call, _ in
+            switch call.rpc {
+            case "report_content":
+                return GroupStoreStubProtocol.Reply(body: #"{"status":"ok","report_id":"r-1","blocked":false,"message_attached":true}"#)
+            case "block_user":
+                return GroupStoreStubProtocol.Reply(status: 204, body: "")
+            default:
+                return nil
+            }
+        }
+        defer { groupScreenStopLoops(store) }
+        // 배너 사이 쉼(0.4초)만 바로 지나게 한다 — 1분 타이머는 걸기만 한다.
+        store.megaphoneBanner.schedule = { after, fire in if after < 5 { Task { @MainActor in fire() } } }
+        let world = UX3BannerWorld()
+        world.store = store
+        world.choose = .report
+        let controller = MegaphoneBannerWindowController(store: store, hooks: world.hooks)
+        controller.start()
+        defer { controller.stop() }
+
+        // ① 신고 — 그 확성기 한 건(메시지 id)과 보낸 사람이 서버까지 간다.
+        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-c1", senderName: "소라", body: "📢 광고 글",
+                                              senderID: "peer-sora", messageID: "msg-c1")
+        #expect(await ux3Wait { controller.isOpen && controller.presentation.banner?.megaphoneID == "mp-c1" })
+        controller.openMoreMenu()
+        #expect(store.blockReportSheet(on: .message)?.kind == .report, "신고 시트가 안 섰다")
+        store.selectReportReason(.spam)
+        store.reportAlsoBlock = false
+        let sent = try #require(store.sendReportFromSheet(), "[신고 보내기]가 요청을 안 띄웠다")
+        #expect(await sent.value, "신고가 접수되지 않았다")
+        let report = try #require(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "report_content" })
+        #expect(report.json["p_target"] as? String == "peer-sora", "신고 대상이 보낸 사람이 아니다")
+        #expect(report.json["p_message_id"] as? String == "msg-c1", "그 확성기 한 건(메시지 id)이 안 실렸다")
+        #expect(report.json["p_reason"] as? String == ContentReportReason.spam.rawValue && report.json["p_block"] as? Bool == false)
+        #expect(store.blockReportSheet(on: .message) == nil
+                && store.blockReportNotice(on: .message)?.text == BlockReportText.reportSentNotice, "접수 결과 줄이 안 섰다")
+
+        // ② 차단 — 확인 시트의 [차단하기]가 block_user 를 부르고 화면에서 걷어낸다.
+        world.choose = .block
+        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-c2", senderName: "민지", body: "📢 또 광고",
+                                              senderID: "peer-minji", messageID: "msg-c2")
+        #expect(await ux3Wait { controller.isOpen && controller.presentation.banner?.megaphoneID == "mp-c2" }, "둘째 배너가 안 떴다")
+        controller.openMoreMenu()
+        #expect(store.blockReportSheet(on: .message)?.kind == .blockConfirm, "차단 확인이 안 섰다")
+        #expect(!GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "block_user" }, "확인 전에 차단했다")
+        store.confirmBlockFromSheet()
+        #expect(store.blockHiddenPeerIDs.contains("peer-minji"), "차단한 사람을 화면에서 안 걷었다")
+        #expect(await ux3Wait { store.blockingPeerID == nil
+                                && GroupStoreStubProtocol.calls(host: host).contains { $0.rpc == "block_user" } }, "block_user 가 안 나갔다")
+        let block = try #require(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "block_user" })
+        #expect(block.json["p_user"] as? String == "peer-minji")
+        #expect(store.blockHiddenPeerIDs.contains("peer-minji"), "차단이 성공했는데 되돌렸다")
+        #expect(world.popoverCalls == 2, "신고 · 차단마다 팝오버를 한 번씩 열어야 한다")
+    }
 }
 
 // MARK: - ② 지난 확성기 문 · 목록이 맥 어디에도 없다

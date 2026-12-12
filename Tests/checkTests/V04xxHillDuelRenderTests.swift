@@ -689,10 +689,10 @@ struct V04xxHillDuelRenderTests {
         let paid = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
         let free = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
         let renamed = HillDuelIncomingRow(store: store, row: row(name: "솜사탕", stake: 5), serverNowMs: nowMs)
-        #expect(paid.name == "구름빵" && paid.line(serverNowMs: nowMs) == "5 · 이기면 +5 · 42초")
+        #expect(paid.name == "구름빵" && paid.line(serverNowMs: nowMs) == "5 · 42초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(free.line(serverNowMs: nowMs) == "판돈 없이 · 42초", "판돈 없는 신청의 둘째 줄(H5) — \(free.line(serverNowMs: nowMs))")
-        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: nil) == "3 · 이기면 +3", "만료 시각을 모르면 판돈 마디만")
-        #expect(HillDuelPanelText.incomingLine(stake: 5, secondsLeft: 65) == "5 · 이기면 +5 · 1분 05초", "남은 시간은 공용 글(§9)")
+        #expect(HillDuelPanelText.incomingLine(stake: 3, secondsLeft: nil) == "3", "만료 시각을 모르면 판돈 마디만")  // 셋째 판 decl-15 — '이기면 +N' 뺌
+        #expect(HillDuelPanelText.incomingLine(stake: 5, secondsLeft: 65) == "5 · 1분 05초", "남은 시간은 공용 글(§9)")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(paid.lockReason == nil, "★ 기준선: 받을 수 있는 신청에 까닭 줄이 섰다")
         func card(_ view: HillDuelIncomingRow) throws -> NSBitmapImageRep {
             try hrBitmap(view.frame(width: DuelLobbyLayout.columnWidth).padding(13).background(DuelLobbyTheme.surface), "incoming-card")

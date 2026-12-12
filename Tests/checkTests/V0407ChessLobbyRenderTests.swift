@@ -254,11 +254,11 @@ struct V0407ChessLobbyRenderTests {
         #expect(ChessText.recordChip(record: nil, mine: nil) == "0승 0패 0무")
         #expect(ChessText.recordChip(record: ChessRecord(wins: 1, losses: 0, draws: 0),
                                      mine: ChessMyRank(rank: nil, wins: 1, losses: 0, draws: 0, points: 1)) == "1승 0패 0무")
-        #expect(ChessText.incomingLine(stake: 5, secondsLeft: 48) == "5 · 이기면 +5 · 48초")
+        #expect(ChessText.incomingLine(stake: 5, secondsLeft: 48) == "5 · 48초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(ChessText.incomingLine(stake: 0, secondsLeft: 65) == "판돈 없이 · 1분 05초")
         #expect(ChessText.outgoingLine(stake: 10, secondsLeft: 31) == "10 · 답을 기다려요 · 31초")
-        #expect(ChessText.liveLine(stake: 5, elapsedSeconds: 12 * 60 + 20, watchers: 1) == "5 · 12분째 · 관전 1")
-        #expect(ChessText.liveLine(stake: 3, elapsedSeconds: 95, watchers: 0) == "3 · 1분 35초째", "관전자 0 은 마디째 뺀다")
+        #expect(ChessText.liveLine(stake: 5, elapsedSeconds: 12 * 60 + 20, watchers: 1) == "5 · 관전 1")  // 셋째 판 decl-15 — 지난 시간 뺌
+        #expect(ChessText.liveLine(stake: 3, elapsedSeconds: 95, watchers: 0) == "3", "관전자 0 은 마디째 뺀다")  // 셋째 판 decl-15 — 지난 시간 뺌
         #expect(ChessText.pointsValue(5) == "+5" && ChessText.pointsValue(-1) == "-1")
         #expect(ChessText.rankCaption(since: nil) == "승점 = 승 − 패")
         #expect(ChessText.needsUpdate == "앱 업데이트가 필요해요", "인계 §9 — 옛 '앱 업데이트 필요'")

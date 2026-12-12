@@ -111,9 +111,10 @@ enum AlkkagiText {
         Int(max(0, (expiresAtMs - serverNowMs) / 1_000).rounded(.up))
     }
 
-    /// 받은 신청 줄 둘째 글 '3 · 이기면 +3 · 52초'(판돈 없으면 '판돈 없이 · 52초' · 옛 신청은 '— · 52초').
+    /// 받은 신청 줄 둘째 글 '3 · 52초'(판돈 없으면 '판돈 없이 · 52초' · 옛 신청은 '— · 52초').
+    /// 셋째 판(decl-15) — '이기면 +3'은 판돈과 같은 숫자라 뺐다(판돈 시트 도움 줄 한 곳).
     static func incomingRowLine(stake: Int?, secondsLeft: Int) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+        "\(stake.map(DuelGroupText.stakeAmount) ?? stakeUnknown) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
     }
 
     /// 보낸 신청 줄 둘째 글 '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …' · 옛 신청은 판돈 마디를 뺀다).
@@ -126,7 +127,7 @@ enum AlkkagiText {
     static func liveLine(stake: Int?, elapsedSeconds: Int?, watchers: Int) -> String {
         var parts: [String] = []
         if let stake { parts.append(DuelGroupText.stakeAmount(stake)) }
-        if let elapsedSeconds { parts.append(DuelLobbyText.elapsed(seconds: elapsedSeconds)) }
+        _ = elapsedSeconds  // 셋째 판(decl-15) — 지난 시간은 뺐다('5 · 관전 2')
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.isEmpty ? stakeUnknown : parts.joined(separator: " · ")
     }

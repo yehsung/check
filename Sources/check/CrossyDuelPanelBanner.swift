@@ -61,10 +61,10 @@ enum CrossyDuelText {
     /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
     static let outgoingWaiting = "답을 기다려요"
 
-    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     /// 남은 시간은 같은 글(§9 — 0.4.6 '0:48')로 `DuelLobbyText.remaining`.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).

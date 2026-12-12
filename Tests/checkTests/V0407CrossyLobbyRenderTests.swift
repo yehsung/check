@@ -173,7 +173,7 @@ struct V0407CrossyLobbyRenderTests {
         let unranked = CLR.lobbyStore()
         unranked.ranking = nil
         #expect(CrossyDuelRecordSource.headerLine(unranked) == "7승 3패 1무", "순위를 모르는데 등수를 지어냈다")
-        #expect(CrossyDuelText.incomingLine(stake: 5, remaining: 47.5) == "5 · 이기면 +5 · 48초")
+        #expect(CrossyDuelText.incomingLine(stake: 5, remaining: 47.5) == "5 · 48초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(CrossyDuelText.incomingLine(stake: 0, remaining: 65) == "판돈 없이 · 1분 05초", "남은 시간이 같은 글(§9)이 아니다")
         #expect(CrossyDuelText.outgoingLine(stake: 10, remaining: 30.5) == "10 · 답을 기다려요 · 31초")
         #expect(CrossyDuelText.status(for: CLR.yetphone) == "앱 업데이트가 필요해요", "같은 상태 같은 글(§9)이 아니다")

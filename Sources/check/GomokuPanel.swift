@@ -174,9 +174,9 @@ enum GomokuText {
     /// 게임하고 있는 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(옛 '대국 중' — 0.4.6 열 게임 같은 글 '대결 중').
     static let inMatch = DuelLobbyText.inMatch
 
-    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
@@ -186,7 +186,8 @@ enum GomokuText {
 
     /// 지금 대결 중 줄 둘째 줄 — '10 · 1분 35초째 · 관전 3'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
     static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
-        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        var parts = [DuelGroupText.stakeAmount(stake)]  // 셋째 판(decl-15) — 지난 시간은 뺐다
+        _ = seconds
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.joined(separator: " · ")
     }

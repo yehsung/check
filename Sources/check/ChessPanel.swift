@@ -221,9 +221,9 @@ enum ChessText {
         Int(max(0, expiresAt.timeIntervalSince(now)).rounded(.up))
     }
 
-    /// 받은 신청 줄 둘째 글 '5 · 이기면 +5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
+    /// 받은 신청 줄 둘째 글 '5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
     static func incomingLine(stake: Int, secondsLeft: Int) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: secondsLeft))"
     }
 
     /// 보낸 신청 줄 둘째 글 '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …').
@@ -233,7 +233,8 @@ enum ChessText {
 
     /// 관전 줄 둘째 글 '5 · 12분째 · 관전 1'(관전자 0 이면 그 마디를 뺀다 — 모르는 수를 지어내지 않는다).
     static func liveLine(stake: Int, elapsedSeconds: Int, watchers: Int) -> String {
-        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: elapsedSeconds)]
+        var parts = [DuelGroupText.stakeAmount(stake)]  // 셋째 판(decl-15) — 지난 시간은 뺐다
+        _ = elapsedSeconds
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.joined(separator: " · ")
     }

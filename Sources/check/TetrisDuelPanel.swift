@@ -87,9 +87,9 @@ enum TetrisDuelText {
     /// 대기창 순위 칸 머리(시안 m-tetris '테트리스 순위').
     static let rankingTitle = "테트리스 순위"
 
-    /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
+    /// 받은 신청 줄 둘째 줄 — '5 · 48초'(판돈 없으면 '판돈 없이 · 48초').
     static func incomingLine(stake: Int, seconds: Int) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: seconds))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: seconds))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초'(판돈 없으면 '판돈 없이 · …').
@@ -99,7 +99,8 @@ enum TetrisDuelText {
 
     /// 관전 줄 둘째 줄 — '5 · 1분 10초째 · 관전 1'(보는 사람이 없으면 관전 수를 빼고 · 판돈 없으면 '판돈 없이 · …').
     static func liveLine(stake: Int, elapsedSeconds: Int, watchers: Int) -> String {
-        let head = "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.elapsed(seconds: elapsedSeconds))"
+        _ = elapsedSeconds  // 셋째 판(decl-15) — 지난 시간은 뺐다('5 · 관전 1')
+        let head = DuelGroupText.stakeAmount(stake)
         return watchers > 0 ? "\(head) · \(watch) \(watchers)" : head
     }
 

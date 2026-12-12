@@ -71,10 +71,10 @@ enum ReversiText {
     /// 보낸 신청 줄 둘째 줄 가운데(0.4.7 인계 §4 ③ '💎10 · 답을 기다려요 · 31초').
     static let outgoingWaiting = "답을 기다려요"
 
-    /// 받은 신청 줄 둘째 줄 — '10 · 이기면 +10 · 31초' / '판돈 없이 · 31초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
+    /// 받은 신청 줄 둘째 줄 — '10 · 31초' / '판돈 없이 · 31초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     /// 남은 시간은 같은 글(§9 — 0.4.6 '0:31')로 `DuelLobbyText.remaining`.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
-        "\(stakeLine(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
+        "\(DuelGroupText.stakeAmount(stake)) · \(DuelLobbyText.remaining(seconds: Int(max(0, seconds).rounded(.up))))"
     }
 
     /// 보낸 신청 줄 둘째 줄 — '10 · 답을 기다려요 · 31초' / '판돈 없이 · 답을 기다려요 · 31초'(인계 §4 ③).
@@ -84,7 +84,8 @@ enum ReversiText {
 
     /// 지금 대결 중 줄 둘째 줄 — '3 · 4분째 · 관전 2'(관전자가 없으면 끝 조각 없음 · 인계 §4 ⑦).
     static func liveLine(stake: Int, elapsed seconds: Double, watchers: Int) -> String {
-        var parts = [DuelGroupText.stakeAmount(stake), DuelLobbyText.elapsed(seconds: Int(max(0, seconds)))]
+        var parts = [DuelGroupText.stakeAmount(stake)]  // 셋째 판(decl-15) — 지난 시간은 뺐다
+        _ = seconds
         if watchers > 0 { parts.append("\(watch) \(watchers)") }
         return parts.joined(separator: " · ")
     }

@@ -250,13 +250,13 @@ struct V0407AlkkagiLobbyRenderTests {
         #expect(AlkkagiText.recordChip(record: nil, mine: nil) == "0승 0패 0무")
         #expect(AlkkagiText.recordChip(record: AlkkagiRecord(wins: 1, losses: 0, draws: 0),
                                        mine: AlkkagiMyRank(rank: nil, wins: 1, losses: 0, draws: 0)) == "1승 0패 0무")
-        #expect(AlkkagiText.incomingRowLine(stake: 3, secondsLeft: 52) == "3 · 이기면 +3 · 52초")
+        #expect(AlkkagiText.incomingRowLine(stake: 3, secondsLeft: 52) == "3 · 52초")  // 셋째 판 decl-15 — '이기면 +N' 뺌
         #expect(AlkkagiText.incomingRowLine(stake: 0, secondsLeft: 65) == "판돈 없이 · 1분 05초")
         #expect(AlkkagiText.incomingRowLine(stake: nil, secondsLeft: 9) == "— · 9초", "옛 신청(판돈 모름)은 '—'")
         #expect(AlkkagiText.outgoingRowLine(stake: 10, secondsLeft: 31) == "10 · 답을 기다려요 · 31초")
         #expect(AlkkagiText.outgoingRowLine(stake: nil, secondsLeft: 31) == "답을 기다려요 · 31초")
-        #expect(AlkkagiText.liveLine(stake: 5, elapsedSeconds: 180, watchers: 2) == "5 · 3분 00초째 · 관전 2", "흐른 시간은 공용 글(DuelLobbyText.elapsed)")
-        #expect(AlkkagiText.liveLine(stake: 5, elapsedSeconds: 12 * 60 + 20, watchers: 0) == "5 · 12분째")
+        #expect(AlkkagiText.liveLine(stake: 5, elapsedSeconds: 180, watchers: 2) == "5 · 관전 2", "지난 시간은 뺐다")  // 셋째 판 decl-15 — 지난 시간 뺌
+        #expect(AlkkagiText.liveLine(stake: 5, elapsedSeconds: 12 * 60 + 20, watchers: 0) == "5")  // 셋째 판 decl-15 — 지난 시간 뺌
         #expect(AlkkagiText.liveLine(stake: 3, elapsedSeconds: nil, watchers: 0) == "3", "모르는 마디는 뺀다")
         #expect(AlkkagiText.pointsValue(5) == "+5" && AlkkagiText.pointsValue(-1) == "-1")
         #expect(AlkkagiText.needsUpdate == "앱 업데이트가 필요해요", "인계 §9 — 옛 '앱 업데이트 필요'")

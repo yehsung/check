@@ -131,7 +131,8 @@ package struct RankRowBody<Face: View, Content: View>: View {
 
 /// 순위판 행의 얼굴: 내 행도 남과 같은 `PersonAvatar`(사진 → 착용 캐릭터 → 이니셜) — 12-06 대표 결정 #d_ZyQZSTg31DEm
 /// "목록·대화는 누구든 사진, 크게 보이는 무대는 캐릭터". 내 행은 '나' 칩 · 파랑 칠로 가린다(얼굴로 가르지 않는다).
-/// 점은 그리지 않는다 — 순위판은 근무 상태판이 아니다.
+/// 점은 기본으로 그리지 않는다 — 순위판은 근무 상태판이 아니다. 예외는 그룹을 고른 근무 판의 사람 줄(〔1.0.25 출시 전 R03 · 시안 §1-6〕
+/// '얼굴 40(사진 우선 · 근무 점)')뿐이고, 그 줄만 `status` 를 넘긴다.
 package struct RankRowFace: View {
     private let name: String
     private let colorSeed: String
@@ -139,21 +140,25 @@ package struct RankRowFace: View {
     private let userID: String?
     private let base: CGFloat
     private let characterHint: String?
+    private let status: PresenceStatus?
 
     /// - Parameters:
     ///   - userID: 그 행 사람의 사용자 id(착용 캐릭터를 찾는 열쇠). 사람이 아닌 행(팀 리그)은 nil — 이니셜로 남는다.
     ///   - characterHint: 줄이 이미 실어 온 착용값(표가 그 사람을 모를 때만 쓴다 — `PersonAvatar`).
-    package init(name: String, colorSeed: String, url: URL?, userID: String?, base: CGFloat, characterHint: String? = nil) {
+    ///   - status: 얼굴 오른쪽 아래 근무 점(nil = 점 없음 — 기본).
+    package init(name: String, colorSeed: String, url: URL?, userID: String?, base: CGFloat, characterHint: String? = nil,
+                 status: PresenceStatus? = nil) {
         self.name = name
         self.colorSeed = colorSeed
         self.url = url
         self.userID = userID
         self.base = base
         self.characterHint = characterHint
+        self.status = status
     }
 
     package var body: some View {
-        PersonAvatar(name: name, colorSeed: colorSeed, url: url, userID: userID, size: base, characterHint: characterHint)
+        PersonAvatar(name: name, colorSeed: colorSeed, status: status, url: url, userID: userID, size: base, characterHint: characterHint)
     }
 }
 

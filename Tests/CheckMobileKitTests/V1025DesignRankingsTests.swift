@@ -32,7 +32,8 @@ struct V1025DesignRankingsTests {
         #expect(group.contains("style: row.isMine ? .accent : .muted"))
         let person = try GamesChessSpectateTests.block(of: "struct GroupPersonRankRow: View", in: group)
         #expect(!person.contains("ProgressBar("), "그룹 안 사람별 줄에 막대가 남았다(시안 a-group)")
-        #expect(person.contains("case .working: return MobileTheme.working"))
+        // 〔1.0.25 출시 전 R03〕 근무 중 = `working` 글 + 점('● 근무 중 · 1시간 20분째').
+        #expect(person.contains("case .working: AingRankStatus(status.text, color: MobileTheme.working, dot: true)"))
     }
 
     @Test("탭 머리 길 (가) · 판 기간 한 줄 type13 · 전체 순위 켜기 = 주 단추 50 하나")

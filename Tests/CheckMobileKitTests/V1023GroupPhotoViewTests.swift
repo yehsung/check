@@ -267,7 +267,7 @@ struct V1023GroupPhotoViewTests {
         let files: [(String, calls: Int, hidden: Int)] = [
             ("Sources/CheckMobileKit/Groups/GroupNowViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupHomeViews.swift", 3, 2),
             ("Sources/CheckMobileKit/Groups/GroupSheetViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupDiscoverViews.swift", 2, 2),
-            ("Sources/CheckMobileKit/Groups/GroupChatViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupRankingViews.swift", 3, 3),
+            ("Sources/CheckMobileKit/Groups/GroupChatViews.swift", 2, 2), ("Sources/CheckMobileKit/Groups/GroupRankingViews.swift", 2, 2),
             ("Sources/CheckMobileKit/Session/MobileSessionViews.swift", 1, 1),
         ]
         let pattern = try Regex(#"GroupBadgeIcon\(name:[^()]*url:[^()]*\)(\.opacity\([^()]*\))?\.accessibilityHidden\(true\)"#)
@@ -281,7 +281,8 @@ struct V1023GroupPhotoViewTests {
                     "\(file): 부르기 \(calls) · url+숨김 \(good) (기대 \(count) · \(hidden))")
             total += good
         }
-        #expect(total == 14)
+        // 〔1.0.25 출시 전 R03 ⑧ · 시안 §1-1〕 순위 범위 칩은 글 + ▾ 만 — 칩 앞 16pt 표지 한 자리가 빠졌다(14 → 13).
+        #expect(total == 13)
 
         let now = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift").filter { !$0.isWhitespace }
         for needle in [".groupPhotos", "size*0.28", "Color.black.opacity(0.1", "photoBadgeLabel"] {

@@ -363,20 +363,24 @@ package enum GroupsText {
     package static let rankingScopeLabel = "순위 범위"
     /// 그룹 모드 세그먼트 첫 칸(켜는 날 전은 지금처럼 '팀 리그').
     package static let workSegment = "근무"
-    package static let leagueTitle = "그룹 리그"
-    package static let leagueNote = "여러 그룹에 든 사람의 근무는 그룹마다 잡혀요 · 공개 그룹(3명 이상)만 나와요"
+    /// 〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕 판 위 기간 줄: '이번 주 · 1인당 평균'(지난 주 '지난주 · 1인당 평균'). 예전 제목 '그룹 리그'와
+    /// 그 아래 긴 안내 줄은 뺐다(§1-3 '긴 설명 문장은 뺀다' — 안드로이드도 없다).
+    package static func leaguePeriod(_ weekName: String) -> String { "\(weekName) · \(RankingsText.leagueAverageHint)" }
     package static let myGroupChip = "내 그룹"
     package static let nobodyWorkingShort = "근무 중 없음"
     package static let lockedPrivate = "비공개라 리그엔 안 나가요 · 우리만 봐요"
     package static let lockedTooFew = "근무를 보이는 사람이 3명이 되면 리그에 나가요 · 우리만 봐요"
     package static let leagueEmptyThisWeek = "아직 이번 주 근무한 그룹이 없어요"
     package static let leagueEmptyPastWeek = "그 주엔 근무한 그룹이 없었어요"
-    package static func personTitle(_ weekName: String) -> String { "\(weekName) 순위" }
-    package static let personFooter = "이 그룹에 근무를 보이게 한 사람만 나와요"
+    /// 〔R03 · 시안 §1-3〕 그룹을 고른 근무 판의 기간 줄: '이번 주 · 6명'(그룹 인원 — 모르면 주 이름만). 안드로이드 `peoplePeriod` 와 같은 꼴.
+    /// 예전 제목 '이번 주 순위'와 아래 꼬리 글('이 그룹에 근무를 보이게 한 사람만 나와요')은 뺐다.
+    package static func personPeriod(_ weekName: String, members: Int?) -> String {
+        guard let members, members > 0 else { return weekName }
+        return "\(weekName) · \(memberCount(members))"
+    }
     package static let personEmptyThisWeek = "이번 주 근무를 보인 사람이 아직 없어요"
     package static let personEmptyPastWeek = "그 주엔 근무를 보인 사람이 없었어요"
     package static let meChip = "나"
-    package static func workingFor(_ text: String) -> String { "지금 \(text)째" }
     package static let statusResting = "쉬는 중"
     package static let statusDisconnected = "연결 끊김"
     package static let statusFocus = "집중"

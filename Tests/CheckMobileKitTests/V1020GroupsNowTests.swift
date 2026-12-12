@@ -235,7 +235,8 @@ import Testing
         #expect(!store.needsGlobalOptIn(.tokens))
         #expect(GroupsRules.weekName(weeksAgo: 0) == "이번 주" && GroupsRules.weekName(weeksAgo: 1) == "지난주" && GroupsRules.weekName(weeksAgo: 3) == "3주 전")
         #expect(GroupsRules.hoursMinutesPadded(25 * 3600 + 7 * 60) == "25시간 07분" && GroupsRules.hoursMinutesPadded(40 * 60) == "40분")
-        #expect(GroupsRules.personStatusText(.working(seconds: 80 * 60)) == "지금 1시간 20분째")
+        // 〔1.0.25 출시 전 R03〕 순위 탭 사람 줄도 그룹 화면과 같은 상태 글('지금 1시간 20분째' → '근무 중 · 1시간 20분째').
+        #expect(GroupsRules.homeStatus(.working(seconds: 80 * 60))?.text == "근무 중 · 1시간 20분째")
         store.reset()
         #expect(store.leagueEntries.isEmpty && store.personRanking.isEmpty && store.rankSwitches == nil && !store.globalRankOpen)
     }

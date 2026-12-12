@@ -149,17 +149,6 @@ package enum GroupsRules {
         row.workingCount > 0 ? GroupsText.workingCount(row.workingCount) : GroupsText.nobodyWorkingShort
     }
 
-    /// 사람 줄 둘째 줄(그림 ③): 초록 "지금 1시간 20분째" · "쉬는 중" · "연결 끊김" · "집중". 없으면 nil(줄 없음).
-    package static func personStatusText(_ status: GroupPersonRankRowState.Status?) -> String? {
-        switch status {
-        case .working(let seconds): return GroupsText.workingFor(hoursMinutes(seconds))
-        case .resting: return GroupsText.statusResting
-        case .disconnected: return GroupsText.statusDisconnected
-        case .focus: return GroupsText.statusFocus
-        case nil: return nil
-        }
-    }
-
     /// 주 넘기기 이름: "이번 주" · "지난주" · "3주 전".
     package static func weekName(weeksAgo: Int) -> String {
         switch weeksAgo {
@@ -389,6 +378,7 @@ package enum GroupsRules {
     }
 
     /// 순위 줄 아래 상태 글과 뜻. 근무 중 = "근무 중 · 1시간 20분째"(1분 안 = "근무 중 · 방금 시작했어요") · 끊김 · 쉬는 중 · 집중.
+    /// 그룹 화면 '이번 주 순위'와 순위 탭 그룹 사람별 판(〔1.0.25 출시 전 R03〕)이 같은 이 규칙을 쓴다(안드로이드 `GroupHomeRules.status` 와 같은 갈림).
     package static func homeStatus(_ status: GroupPersonRankRowState.Status?) -> (text: String, kind: GroupHomeStatusKind)? {
         switch status {
         case .working(let seconds):
@@ -397,6 +387,15 @@ package enum GroupsRules {
         case .resting: return (GroupsText.statusResting, .resting)
         case .focus: return (GroupsText.statusFocus, .resting)
         case nil: return nil
+        }
+    }
+
+    /// 얼굴 점(상태 글과 한 짝): 근무 중 = 초록 · 끊김 = 대기색 · 쉬는 중 · 집중 · 없음 = 점 없음(안드로이드 `PhonePersonRow` 와 같은 갈림).
+    package static func homePresence(_ kind: GroupHomeStatusKind?) -> PresenceStatus? {
+        switch kind {
+        case .working: return .working
+        case .stale: return .pending
+        case .resting, nil: return nil
         }
     }
 

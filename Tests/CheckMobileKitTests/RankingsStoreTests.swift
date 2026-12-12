@@ -87,7 +87,7 @@ struct RankingsStoreTests {
         #expect(store.tokenBoard.map(\.userID) == [RankMeFixture.userID, "u-old", "u-small"])
         #expect(store.myTokenUsagePublic == false, "내 행 비공개 칩")
         #expect(store.isCurrentTokenMonth)
-        #expect(store.tokenTitle == "9월 AI 토큰 소모량")
+        #expect(store.tokenPeriod == "9월 · 이번 달")
         try #require(store.tokenBoard.count == 3, "토큰 판이 안 섰다 — 인덱스 읽기 전에 멈춘다")
         #expect(RankingsText.tokenToday(store.tokenBoard[0], todayKey: store.todayKey) == "오늘 +70 토큰")
         #expect(RankingsText.tokenToday(store.tokenBoard[1], todayKey: store.todayKey) == "오늘 +0 토큰", "어제 이후 스테일 행은 0")
@@ -330,7 +330,7 @@ struct RankingsStoreTests {
         #expect(RankingsText.prizeCaption == "자정에 1·2·3등에게 루비 20·10·5")
         #expect(RankingsText.awardedChip == "루비 +20 받음")
         #expect(GamesMiniGameText.prizeCaption == RankingsText.prizeCaption && GamesMiniGameText.awardedChip == RankingsText.awardedChip)
-        #expect(RankingsText.tokenTitle(month: "2025-12", now: RankMeFixture.now) == "2025년 12월 AI 토큰 소모량")
+        #expect(RankingsText.tokenPeriod(month: "2025-12", now: RankMeFixture.now, isCurrent: false) == "2025년 12월")
 
         let harness = await RankMeHarness(label: "rank-note") { _ in nil }
         defer { harness.tearDown() }

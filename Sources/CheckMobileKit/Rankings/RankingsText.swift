@@ -17,12 +17,12 @@ package enum RankingsText {
         }
     }
 
-    /// 큰 제목 아래 한 줄(시안 B 05·06): 판마다 기간과 마감을 말한다. 미니게임은 보는 표를 따른다 —
+    /// 큰 제목 아래 한 줄(시안 B 05·06). 〔1.0.25 출시 전 R03 · 12-11 시안 §1-3 '긴 설명 문장은 뺀다'〕 근무 · AI 토큰 판은 없다(nil) —
+    /// 기간은 판 위 기간 줄('이번 주 · 1인당 평균' · '9월 · 이번 달')이 말한다. 미니게임은 보는 표를 따른다 —
     /// [역대] 표는 오늘 판이 아니고 자정에 마감하지도 않는다.
-    package static func boardSubtitle(_ board: AingRoute.RankingsBoard, miniGameScope: MiniGameBoardScope = .today) -> String {
+    package static func boardSubtitle(_ board: AingRoute.RankingsBoard, miniGameScope: MiniGameBoardScope = .today) -> String? {
         switch board {
-        case .league: return "이번 주 · 월요일 0시에 새로 시작해요"
-        case .tokens: return "이번 달 · 1일에 새로 시작해요"
+        case .league, .tokens: return nil
         case .minigame: return miniGameScope == .allTime ? "역대 · 마감 없이 이어져요" : "오늘 · 자정에 마감해요"
         }
     }
@@ -36,10 +36,11 @@ package enum RankingsText {
 
     // MARK: 팀 리그 (맥 LeaderboardPanel · LeaderboardRow)
 
-    /// 섹션 머리 제목. 이번 주는 **"팀별 이번 주"** 로 예전과 한 글자도 다르지 않다(`displayTitle` 이 "이번 주"를 낸다).
-    /// 과거 주는 "팀별 9월 14일 주", 해가 다르면 "팀별 2025년 12월 29일 주" — 맥 `LeaderboardPanel` 과 같은 조립이다.
-    package static func leagueTitle(week weekKey: String, now: Date) -> String {
-        "팀별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))"
+    /// 판 위 기간 줄(〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕 13/500 `label2`): 이번 주 **"이번 주 · 1인당 평균"**.
+    /// 과거 주는 "9월 14일 주 · 1인당 평균", 해가 다르면 "2025년 12월 29일 주 · 1인당 평균"(주 이름은 맥 `LeaderboardPanel` 과 같은 조립).
+    /// 안드로이드 `RankingsText.leaguePeriod` 와 같은 글이다. 예전 섹션 제목('팀별 이번 주')과 그 아래 '1인당 평균' 보조 글을 한 줄로 합쳤다.
+    package static func leaguePeriod(week weekKey: String, now: Date) -> String {
+        "\(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now)) · \(leagueAverageHint)"
     }
 
     /// 주 이동 알약이 보이스오버에 읽어 주는 칸 이름("이번 주" · "9월 14일 주").
@@ -188,10 +189,14 @@ package enum RankingsText {
 
     // MARK: AI 토큰 (맥 TokenBoardPanel · TokenBoardRowView · TokenBoardEmptyMessage)
 
-    /// "9월 AI 토큰 소모량" — 맥 머리글과 같은 문장(연도가 다르면 "2025년 12월").
-    package static func tokenTitle(month: String, now: Date) -> String {
-        "\(TokenBoardMonthNavigator.displayTitle(month, now: now)) AI 토큰 소모량"
+    /// 판 위 기간 줄(〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕): 이번 달 **"9월 · 이번 달"** · 지난 달은 달 이름만("8월" · 해가 다르면 "2025년 12월").
+    /// 안드로이드 `RankingsText.tokenPeriod` 와 같은 글이다(예전 머리 'n월 AI 토큰 소모량'의 짧은 꼴 — 판 이름은 위 세그먼트가 말한다).
+    package static func tokenPeriod(month: String, now: Date, isCurrent: Bool) -> String {
+        let name = TokenBoardMonthNavigator.displayTitle(month, now: now)
+        if name.isEmpty { return thisMonth }
+        return isCurrent ? "\(name) · \(thisMonth)" : name
     }
+    package static let thisMonth = "이번 달"
 
     package static let tokenNoUploads = "아직 이번 달 소모량을 올린 사용자가 없어요"
     package static let tokenNoPastRecords = "이 달에는 기록이 없어요"
@@ -224,12 +229,6 @@ package enum RankingsText {
     /// "오늘 +1.8억" — 이번 달 보드에서만(같은 억/만 체계).
     package static func tokenTodayCompact(_ entry: TokenBoardEntry, todayKey: String) -> String {
         "오늘 +\(TokenNumberFormatter.compactKorean(entry.todayDelta(currentDate: todayKey)))"
-    }
-
-    /// 비교 막대 길이(1등 = 1). 1등이 0 이면 전부 0. 막대가 없던 행에서 1위와 5위의 785배 차이가 숫자 길이로만 보였다.
-    package static func tokenBarFraction(total: Int, top: Int) -> Double {
-        guard top > 0 else { return 0 }
-        return min(1, max(0, Double(total) / Double(top)))
     }
 
     /// "오늘 +12,345 토큰" — 이번 달 보드에서만(과거 달에는 '오늘'이 없다).

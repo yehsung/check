@@ -20,10 +20,10 @@ struct RankingsRedesignTests {
         )
     }
 
-    @Test("제목 부제: 판마다 기간과 마감")
+    @Test("제목 부제: 근무 · AI 토큰 판은 없다(R03 — 기간은 판 위 기간 줄이 말한다) · 미니게임만 남는다")
     func boardSubtitles() {
-        #expect(RankingsText.boardSubtitle(.league) == "이번 주 · 월요일 0시에 새로 시작해요")
-        #expect(RankingsText.boardSubtitle(.tokens) == "이번 달 · 1일에 새로 시작해요")
+        #expect(RankingsText.boardSubtitle(.league) == nil)
+        #expect(RankingsText.boardSubtitle(.tokens) == nil)
         #expect(RankingsText.boardSubtitle(.minigame) == "오늘 · 자정에 마감해요")
     }
 
@@ -58,7 +58,7 @@ struct RankingsRedesignTests {
         #expect(RankingsText.leagueBarKind(done, isMyTeam: true) == .done)
     }
 
-    @Test("AI 토큰 행: 큰 숫자와 오늘 증가가 도구 줄과 같은 억/만 한 체계 · 비교 막대는 1등 대비 0~1")
+    @Test("AI 토큰 행: 큰 숫자와 오늘 증가가 도구 줄과 같은 억/만 한 체계(막대는 R03 에서 뺐다)")
     func tokenRowTexts() {
         let top = Self.tokens(total: 5_014_407_391, today: 184_523_456)
         #expect(RankingsText.tokenTotalCompact(top) == "50.1억")
@@ -70,11 +70,7 @@ struct RankingsRedesignTests {
                 "지난 날짜의 증가량은 오늘이 아니다")
         // 정확한 값은 보이스오버가 읽는다(단위 축약은 화면만).
         #expect(RankingsText.tokenRowAccessibility(rank: 1, entry: top, isMe: false, isPrivate: false, todayKey: nil).contains("5,014,407,391"))
-
-        #expect(RankingsText.tokenBarFraction(total: 5_014_407_391, top: 5_014_407_391) == 1)
-        #expect(abs(RankingsText.tokenBarFraction(total: 6_382_702, top: 5_014_407_391) - 0.00127) < 0.0001)
-        #expect(RankingsText.tokenBarFraction(total: 10, top: 0) == 0)
-        #expect(RankingsText.tokenBarFraction(total: 20, top: 10) == 1)
+        // 〔R03 · 시안 §1-7〕 토큰 줄 막대는 없앴다 — 막대 길이 함수도 함께 뺐다.
     }
 
     @Test("모양 계약: 행마다 카드 없이 한 그룹 · 세그먼트는 판 고르기 하나(게임은 메뉴 알약) · 내 행 = 초상 + '나' · 보석은 실제 루비")

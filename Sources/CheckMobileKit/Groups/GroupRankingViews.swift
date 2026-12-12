@@ -7,6 +7,7 @@ import SwiftUI
 /// 〔B11d · 동작 바뀜 — 대표 #d_9hEwOpsxynWy · behavior-1208 B11d〕 순위 범위 = 탭 머리 오른쪽 한 줄 '전체 ▾' 메뉴(SCREENS §4 머리 + 범위).
 /// 예전 칩 줄([🌐 전체] [소마 15기] [주말 스터디] — 넷 이상이면 펼침 메뉴)을 한 자리로 접었다. 메뉴 = 전체 · 내 그룹들(그룹 목록 차례 그대로).
 /// 고른 값 저장(`rankingScope`)과 고르기 길(`selectRankingAll` · `selectRankingGroup`)은 그대로다. 알약은 머리 알약(C11 `HeaderPill` 44)과 같은 면.
+/// 〔1.0.25 출시 전 R03 ⑧ · 시안 §1-1 · gen.py `th()`〕 칩은 **글 + ▾ 만**(그룹 표지 · 지구 기호 없음 — 안드로이드와 같다).
 struct GroupRankingScopeMenu: View {
     let groups: GroupsStore
 
@@ -26,13 +27,6 @@ struct GroupRankingScopeMenu: View {
             }
         } label: {
             HStack(spacing: 6) {
-                // 〔1.0.24 · 그룹 사진 B1-5 · 계약 §8-5-5〕 고른 그룹 이름 앞 16pt 표지(읽는 말은 이름 글자가 맡는다). 전체면 지구 기호.
-                if let picked {
-                    GroupBadgeIcon(name: picked.name, url: picked.photoURL, size: 16, outlined: true).accessibilityHidden(true)
-                } else {
-                    Image(systemName: "globe").font(.system(size: 15, weight: .medium)).foregroundStyle(MobileTheme.label2)
-                        .accessibilityHidden(true)
-                }
                 Text(title)
                     .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
@@ -43,7 +37,7 @@ struct GroupRankingScopeMenu: View {
                     .foregroundStyle(MobileTheme.label2)
                     .accessibilityHidden(true)
             }
-            .padding(.leading, 12)
+            .padding(.leading, 16)
             .padding(.trailing, 14)
             .frame(minHeight: AingButtonMetrics.minimumTarget)
             .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
@@ -81,10 +75,10 @@ struct GroupLeagueSection: View {
         let weeksAgo = groups.leagueWeeksAgo
         let top = entries.first?.averageSeconds ?? 0
         VStack(alignment: .leading, spacing: 0) {
-            RankingsSectionHeader(title: GroupsText.leagueTitle) {
+            // 〔R03 · 시안 §1-3〕 판 위 기간 줄 '이번 주 · 1인당 평균'(옛 제목 '그룹 리그' · 아래 긴 안내 줄은 뺐다).
+            RankingsPeriodLine(text: GroupsText.leaguePeriod(GroupsRules.weekName(weeksAgo: weeksAgo))) {
                 GroupWeekStepper(weeksAgo: weeksAgo, step: groups.stepLeagueWeek(by:))
             }
-            GroupInfoNote(text: GroupsText.leagueNote)
             if entries.isEmpty {
                 RankingsEmptyCard(text: GroupsRules.leagueEmptyText(weeksAgo: weeksAgo), showsRetry: false, isLoading: false, retry: {})
             } else {
@@ -245,9 +239,10 @@ struct GroupPersonRankingSection: View {
     private var content: some View {
         let rows = groups.personRows(groupID)
         let weeksAgo = groups.personWeeksAgo
-        let top = rows.first?.seconds ?? 0
+        let members = groups.items.first { $0.id == groupID }?.memberCount
         VStack(alignment: .leading, spacing: 0) {
-            RankingsSectionHeader(title: GroupsText.personTitle(GroupsRules.weekName(weeksAgo: weeksAgo))) {
+            // 〔R03 · 시안 §1-3〕 판 위 기간 줄 '이번 주 · 6명'(그룹 인원 — 안드로이드와 같은 값). 옛 제목 '이번 주 순위'.
+            RankingsPeriodLine(text: GroupsText.personPeriod(GroupsRules.weekName(weeksAgo: weeksAgo), members: members)) {
                 GroupWeekStepper(weeksAgo: weeksAgo, step: groups.stepPersonWeek(by:))
             }
             if rows.isEmpty {
@@ -256,18 +251,14 @@ struct GroupPersonRankingSection: View {
                 InsetGroup {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         // 지난 주를 보고 있어도 프로필 타일은 이번 주다(지난 주 줄의 나간 사람이면 프로필이 연 그룹을 다시 고른다).
-                        GroupPersonRankRow(rank: row.displayRank(index: index), row: row, top: top, isLast: index == rows.count - 1, metrics: metrics)
+                        GroupPersonRankRow(rank: row.displayRank(index: index), row: row, isLast: index == rows.count - 1, metrics: metrics)
                             .profileTap(router == nil || now == nil ? nil : {
                                 profile = PersonProfileKey(userID: row.id, fallbackName: row.name, groupID: groupID, origin: .rankings, isMe: row.isMe)
                             })
                     }
                 }
             }
-            Text(GroupsText.personFooter)
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label2)
-                .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-                .padding(.top, 8)
+            // 〔R03 ⑤〕 아래 꼬리 글('이 그룹에 근무를 보이게 한 사람만 나와요')은 뺐다(시안 · 안드로이드에 없다).
         }
     }
 }
@@ -275,46 +266,41 @@ struct GroupPersonRankingSection: View {
 struct GroupPersonRankRow: View {
     let rank: Int
     let row: GroupPersonRankRowState
-    let top: Int
     let isLast: Bool
     let metrics: RankingsScaledMetrics
 
     var body: some View {
-        // 〔새 디자인 SCREENS §4 그룹 안 사람별 — 시안 a-group 순위 줄〕 줄 56 · 얼굴 40(사진 우선) · 상태 type13(근무 중 `working`) · 막대 없음.
+        // 〔새 디자인 SCREENS §4 그룹 안 사람별 · 1.0.25 출시 전 R03 · 시안 §1-6〕 줄 56 · 얼굴 40(사진 우선 · 근무 점) · 이름 + '나'만
+        // (그룹장 · 부그룹장 꼬리표 없음) · 상태 13(근무 중 `working` '● 근무 중 · 1시간 20분째' / 끊김 `pending` '● 연결 끊김' /
+        // 쉬는 중 · 집중 `label2`) · 막대 없음. 상태 글 · 점은 그룹 화면 순위(`GroupsRules.homeStatus`)와 같은 규칙이다.
+        let status = GroupsRules.homeStatus(row.status)
         RankingsGroupRow(isMine: row.isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face)) {
             RankingsAdaptiveRow(rank: rank, alignment: .center) {
-                RankingsFace(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, base: RankRowMetrics.face, characterHint: row.character)
+                RankingsFace(name: row.name, colorSeed: row.id, url: row.avatarURL, userID: row.id, base: RankRowMetrics.face, characterHint: row.character,
+                             status: GroupsRules.homePresence(status?.kind))
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
                     RankingsTitleLine {
-                        PersonName(row.name, isMe: row.isMe, chips: roleChips, onTint: true)
+                        PersonName(row.name, isMe: row.isMe, onTint: true)
                     } value: {
                         GroupHoursValue(seconds: row.seconds)
                     }
-                    if let status = GroupsRules.personStatusText(row.status) {
-                        Text(status)
-                            .font(MobileTheme.rowSubtitle)
-                            .monospacedDigit()
-                            .foregroundStyle(statusColor)
-                            .lineLimit(1)
-                            .padding(.top, 2)
+                    if let status {
+                        Group {
+                            switch status.kind {
+                            case .working: AingRankStatus(status.text, color: MobileTheme.working, dot: true)
+                            case .stale: AingRankStatus(status.text, color: MobileTheme.pending, dot: true)
+                            case .resting: AingRankStatus(status.text, color: MobileTheme.label2)
+                            }
+                        }
+                        .monospacedDigit()
+                        .padding(.top, 2)
                     }
                 }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(rank)위 \(row.name)\(row.isMe ? " 나" : "") · \(GroupsRules.hoursMinutes(row.seconds))\(GroupsRules.personStatusText(row.status).map { " · \($0)" } ?? "")"))
-    }
-
-    private var roleChips: [PersonName.Chip] {
-        GroupsRules.roleBadge(row.role).map { [.muted($0)] } ?? []
-    }
-
-    private var statusColor: Color {
-        switch row.status {
-        case .working: return MobileTheme.working
-        default: return MobileTheme.label2
-        }
+        .accessibilityLabel(Text("\(rank)위 \(row.name)\(row.isMe ? " 나" : "") · \(GroupsRules.hoursMinutes(row.seconds))\(status.map { " · \($0.text)" } ?? "")"))
     }
 }
 
@@ -366,22 +352,6 @@ private struct GroupWeekStepper: View {
             previous: { step(-1) },
             next: { step(1) }
         )
-    }
-}
-
-/// 머리 아래 (i) 안내 한 줄.
-private struct GroupInfoNote: View {
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: "info.circle").font(.footnote)
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(MobileTheme.rowSubtitle)
-        .foregroundStyle(MobileTheme.label2)
-        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-        .padding(.bottom, 8)
     }
 }
 

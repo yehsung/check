@@ -62,7 +62,7 @@ struct RankingsLeagueWeekTests {
         store.tabDidAppear()
         #expect(await baseWaitUntil { store.leagueState.hasLoaded })
         #expect(store.leagueWeekKey == Self.weekKey(0, now: now))
-        #expect(store.leagueTitle == "팀별 이번 주", "이번 주 제목은 한 글자도 안 바뀐다")
+        #expect(store.leaguePeriod == "이번 주 · 1인당 평균")
         #expect(!store.isLeaguePastWeek && !store.canStepLeagueWeekForward && store.canStepLeagueWeekBack)
         #expect(Self.offsets(harness) == [0], "오프셋 0 도 본문에 실려 나간다(의도된 설계)")
 
@@ -74,7 +74,7 @@ struct RankingsLeagueWeekTests {
         store.stepLeagueWeek(by: -1)
         #expect(store.league.isEmpty, "옮기는 순간 직전 주 행을 비운다")
         #expect(await baseWaitUntil { store.leagueState.hasLoaded && store.leagueWeekKey == Self.weekKey(1, now: now) })
-        #expect(store.leagueTitle == "팀별 9월 14일 주")
+        #expect(store.leaguePeriod == "9월 14일 주 · 1인당 평균")
         #expect(store.leagueWeekName == "9월 14일 주")
         #expect(store.isLeaguePastWeek && store.canStepLeagueWeekForward)
         #expect(store.leagueDisplay.allSatisfy { $0.isPastWeek(now: now) }, "행이 스스로 과거를 말한다")
@@ -253,7 +253,7 @@ struct RankingsLeagueWeekTests {
         // 그 그물이 없으면 오프셋이 '지금' 기준으로 다시 계산되어 화면이 조용히 지난주로 옮겨 간다.
         await store.refresh()
         #expect(store.leagueWeekKey == newCurrent, "당겨서 새로고침이 화면을 지난주로 데려갔다")
-        #expect(store.leagueTitle == "팀별 이번 주")
+        #expect(store.leaguePeriod == "이번 주 · 1인당 평균")
         #expect(Self.offsets(harness) == [0, 0])
         #expect(!store.league.isEmpty && !store.leagueState.isLoading)
         harness.expectNoForbiddenCalls()
@@ -445,7 +445,7 @@ struct RankingsLeagueWeekTests {
         #expect(await baseWaitUntil { store.leagueState.hasLoaded })
         await harness.barrier()
         #expect(store.leagueWeekKey == served, "서버가 답한 주를 안 따랐다 — 제목이 거짓말을 한다")
-        #expect(store.leagueTitle == "팀별 \(TeamLeagueWeekNavigator.displayTitle(served, now: now))")
+        #expect(store.leaguePeriod == "\(TeamLeagueWeekNavigator.displayTitle(served, now: now)) · 1인당 평균")
         #expect(store.isLeaguePastWeek)
         #expect(!store.leagueState.isLoading, "'불러오는 중'이 남았다(defer 에 주 키를 넣으면 이 단언이 깨진다)")
         harness.expectNoForbiddenCalls()
@@ -514,17 +514,17 @@ struct RankingsLeagueWeekTests {
         #expect(RankingsText.leagueCaption(Self.team(weekStart: nil), now: now) == "각자 목표 40시간 · 총 51시간 12분 · 5명 · 3명 근무중",
                 "구버전 RPC(week_start 없음)는 이번 주로 읽는다")
 
-        // 제목.
-        #expect(RankingsText.leagueTitle(week: Self.weekKey(0, now: now), now: now) == "팀별 이번 주")
-        #expect(RankingsText.leagueTitle(week: past, now: now) == "팀별 9월 14일 주")
+        // 판 위 기간 줄(R03 · 시안 §1-3 — 옛 제목 '팀별 이번 주' + 보조 글 '1인당 평균'을 한 줄로).
+        #expect(RankingsText.leaguePeriod(week: Self.weekKey(0, now: now), now: now) == "이번 주 · 1인당 평균")
+        #expect(RankingsText.leaguePeriod(week: past, now: now) == "9월 14일 주 · 1인당 평균")
         #expect(RankingsText.leagueWeekName(week: past, now: now) == "9월 14일 주")
         #expect(RankingsText.leagueAverageHint == "1인당 평균")
         #expect(RankingsText.previousWeek == "이전 주" && RankingsText.nextWeek == "다음 주")
         #expect(RankingsText.noEarlierWeek == "6주 전까지만 볼 수 있어요")
         #expect(RankingsText.noLaterWeek == "이번 주가 가장 최근이에요")
         #expect(RankingsText.noLaterMonth == "이번 달이 가장 최근이에요")
-        // 보드 머리 부제는 과거 주에도 그대로다(토큰 판이 지난 달을 보면서도 "이번 달 · 1일에…"를 유지하는 관례).
-        #expect(RankingsText.boardSubtitle(.league) == "이번 주 · 월요일 0시에 새로 시작해요")
+        // 근무 판 머리 부제는 없다(R03 — 시안 §1-3 '긴 설명 문장은 뺀다').
+        #expect(RankingsText.boardSubtitle(.league) == nil)
     }
 
     @Test("표시 목록: 0시간 타팀만 숨기고 내 팀은 남긴다 · myTeamMissing 은 필터 전 원본에서만 센다")
@@ -546,18 +546,19 @@ struct RankingsLeagueWeekTests {
 
     // MARK: 9. 모양 계약 (폰 뷰는 macOS 에서 컴파일되지 않아 소스 글자로 잰다)
 
-    @Test("모양 계약: 머리 오른쪽은 주 이동 알약 · 힌트는 메타 줄 · 달 호출부 무변경 · 막힌 사유와 값 변화 알림")
+    @Test("모양 계약: 기간 줄 오른쪽은 주 이동 알약 · '1인당 평균'은 기간 글 안 · 지난 주 안내는 목록 아래 · 달 호출부 무변경 · 막힌 사유와 값 변화 알림")
     func viewContracts() throws {
         let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
 
-        // ① 리그 머리 trailing = 주 이동 알약, "1인당 평균" 힌트는 머리 밖(메타 줄).
-        #expect(code.contains("RankingsSectionHeader(title: store.leagueTitle)"))
+        // ① 〔R03 · 시안 §1-3〕 리그 기간 줄 = '이번 주 · 1인당 평균' + 주 이동 알약. 따로 서던 '1인당 평균' 메타 줄은 없다.
+        #expect(code.contains("RankingsPeriodLine(text: store.leaguePeriod)"))
         #expect(code.contains("RankingsPeriodStepper(\n                        unit: .week,"))
-        let headerStart = try #require(code.range(of: "RankingsSectionHeader(title: store.leagueTitle)"))
-        let metaStart = try #require(code.range(of: "metaLine(note:"))
-        let hint = try #require(code.range(of: "RankingsText.leagueAverageHint"))
-        #expect(hint.lowerBound > metaStart.lowerBound && metaStart.lowerBound > headerStart.lowerBound,
-                "힌트가 머리 안에 남아 알약을 밀어낸다")
+        #expect(!code.contains("metaLine(note:") && !code.contains("Text(RankingsText.leagueAverageHint)"), "옛 메타 줄이 남았다")
+        // 지난 주 안내는 목록 **아래**(‹ 를 누를 때 목록이 튀지 않게).
+        let periodStart = try #require(code.range(of: "RankingsPeriodLine(text: store.leaguePeriod)"))
+        let list = try #require(code.range(of: "RankingsLeagueRow(\n"))
+        let note = try #require(code.range(of: "RankingsText.leagueWeekNote(isPastWeek: isPast, myTeamMissing: page.myTeamMissing)"))
+        #expect(periodStart.lowerBound < list.lowerBound && list.lowerBound < note.lowerBound, "지난 주 안내가 목록 위로 갔다")
 
         // ② 달 넘기기 호출부는 예전 글자 그대로(토큰 판 손맛을 건드리지 않는다).
         let monthCall = [

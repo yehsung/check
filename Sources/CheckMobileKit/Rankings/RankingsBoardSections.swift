@@ -11,8 +11,6 @@ struct RankingsLeagueSection: View {
     let store: RankingsStore
     private let metrics = RankingsScaledMetrics()
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     var body: some View {
         // 머리글·보조 줄·행이 **같은 '지금'** 을 본다(맥이 겪은 "머리글과 행이 다른 말" 결함을 재현하지 않는다).
         let now = store.leagueNow
@@ -21,9 +19,9 @@ struct RankingsLeagueSection: View {
         let state = store.leagueState
         let isPast = store.isLeaguePastWeek
         VStack(alignment: .leading, spacing: 0) {
-            RankingsSectionHeader(title: store.leagueTitle) {
-                // 머리 오른쪽에 들어갈 자격은 **조작기**에 있다(토큰 판과 같은 자리·같은 부품). "1인당 평균" 힌트는
-                // 아래 메타 줄로 내렸다 — 라벨이 조작기를 화면 밖으로 미는 배치는 틀렸다.
+            // 〔R03 · 시안 §1-3〕 판 위 기간 줄 '이번 주 · 1인당 평균'(예전 제목 '팀별 이번 주' + 보조 글 '1인당 평균'을 한 줄로).
+            // 오른쪽 자리는 **조작기**(토큰 판과 같은 자리·같은 부품).
+            RankingsPeriodLine(text: store.leaguePeriod) {
                 if store.showsLeagueWeekNavigation {
                     RankingsPeriodStepper(
                         unit: .week,
@@ -35,7 +33,6 @@ struct RankingsLeagueSection: View {
                     )
                 }
             }
-            metaLine(note: RankingsText.leagueWeekNote(isPastWeek: isPast, myTeamMissing: page.myTeamMissing))
             if entries.isEmpty {
                 RankingsEmptyCard(
                     text: RankingsText.leagueEmpty(
@@ -67,34 +64,17 @@ struct RankingsLeagueSection: View {
                     }
                 }
             }
-        }
-    }
-
-    /// 머리와 목록 사이 한 줄: 왼쪽 = 과거 주 안내(0~1줄) · 오른쪽 = "1인당 평균"(행의 큰 숫자가 무엇인지).
-    ///
-    /// **이번 주에도 늘 그린다** — 과거 주에만 생기면 ‹ 를 누를 때마다 머리 아래가 늘었다 줄었다 하며 목록이 튄다.
-    /// 이번 주 비용은 캡션 한 줄(≈18pt)뿐이고, 맥이 그 줄을 아껴야 했던 이유(창 700pt 상한 · 행 예산에서 뺀다)가 폰엔 없다(ScrollView).
-    /// `.isHeader` 는 주지 않는다 — 제목 탐색이 각주에 멈추면 안 된다.
-    private func metaLine(note: String?) -> some View {
-        let hint = Text(RankingsText.leagueAverageHint)
-        return Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 4) {
-                    if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
-                    hint
-                }
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    if let note { Text(note).fixedSize(horizontal: false, vertical: true) }
-                    Spacer(minLength: 8)
-                    hint.fixedSize()
-                }
+            // 지난 주를 볼 때만 목록 **아래** 한 줄(인원 기준 · 우리 팀이 없던 주 — 안드로이드 `PhoneLeagueSection` 과 같은 자리).
+            // 목록 위에 두면 ‹ 를 누를 때마다 목록이 위아래로 튄다. 이번 주의 긴 설명은 없다(§1-3). `.isHeader` 는 주지 않는다.
+            if let note = RankingsText.leagueWeekNote(isPastWeek: isPast, myTeamMissing: page.myTeamMissing) {
+                Text(note)
+                    .font(MobileTheme.rowSubtitle)
+                    .foregroundStyle(MobileTheme.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    .padding(.top, 10)
             }
         }
-        .font(MobileTheme.rowSubtitle)
-        .foregroundStyle(MobileTheme.label2)
-        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
-        .padding(.bottom, 8)
     }
 }
 
@@ -212,8 +192,8 @@ struct RankingsTitleLine<Name: View, Value: View>: View {
 
 // MARK: - AI 토큰
 
-/// AI 토큰: 머리 = "9월 AI 토큰 소모량" + 달 넘기기 알약(목록 첫 행과 섞이지 않게 카드가 아닌 머리 줄로). 행 = 이름 줄 … 총합(억/만) ·
-/// 도구 줄(Claude·Codex) … 오늘 +N · 1등 대비 보라 막대. 메달 규칙은 다른 판과 같다(1–3 금은동).
+/// AI 토큰: 판 위 기간 줄 = "9월 · 이번 달" + 달 넘기기 알약(목록 첫 행과 섞이지 않게 카드가 아닌 기간 줄로). 행 = 이름 줄 … 총합(억/만) ·
+/// 도구 줄(Claude·Codex) … 오늘 +N. 〔R03 · 시안 §1-7〕 막대 없음.
 struct RankingsTokenSection: View {
     let store: RankingsStore
     private let metrics = RankingsScaledMetrics()
@@ -223,7 +203,7 @@ struct RankingsTokenSection: View {
         let entries = store.tokenBoard
         let isCurrent = store.isCurrentTokenMonth
         VStack(alignment: .leading, spacing: 0) {
-            RankingsSectionHeader(title: store.tokenTitle) {
+            RankingsPeriodLine(text: store.tokenPeriod) {
                 RankingsMonthStepper(
                     canStepForward: !isCurrent,
                     previous: { store.stepTokenMonth(by: -1) },
@@ -243,7 +223,6 @@ struct RankingsTokenSection: View {
                         .padding(.bottom, 8)
                 }
                 let todayKey = store.todayKey
-                let top = entries.map(\.total).max() ?? 0
                 InsetGroup {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
                         let isMe = store.myUserID != nil && entry.userID == store.myUserID
@@ -253,7 +232,6 @@ struct RankingsTokenSection: View {
                             isMe: isMe,
                             showsPrivateChip: isMe && store.myTokenUsagePublic == false,
                             todayKey: isCurrent ? todayKey : nil,
-                            barFraction: RankingsText.tokenBarFraction(total: entry.total, top: top),
                             isLast: index == entries.count - 1,
                             metrics: metrics
                         )
@@ -340,14 +318,14 @@ struct RankingsTokenRow: View {
     let showsPrivateChip: Bool
     /// nil 이면 "오늘 +N" 을 그리지 않는다(지난 달).
     let todayKey: String?
-    let barFraction: Double
     let isLast: Bool
     let metrics: RankingsScaledMetrics
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face), verticalPadding: (12, 13)) {
-            RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: RankRowMetrics.face)) {
+        // 〔R03 · 시안 §1-7〕 줄 64 · 막대 없음 — 두 줄(이름 줄 … 값 / 도구 줄 … 오늘 +N)을 얼굴 가운데 높이에 맞춘다.
+        RankingsGroupRow(isMine: isMe, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: RankRowMetrics.face), minHeight: Self.minHeight) {
+            RankingsAdaptiveRow(rank: rank, alignment: .center) {
                 RankingsFace(name: entry.name, colorSeed: entry.name, url: entry.avatarURL, userID: entry.userID, base: RankRowMetrics.face)
             } content: {
                 VStack(alignment: .leading, spacing: 0) {
@@ -364,9 +342,6 @@ struct RankingsTokenRow: View {
                         detailLine
                             .padding(.top, 2)
                     }
-                    // 〔새 디자인 SCREENS §4 AI 토큰〕 보라 → 강조(라벤더).
-                    ProgressBar(barFraction, style: .accent, thin: true)
-                        .padding(.top, 8)
                 }
             }
         }
@@ -421,20 +396,25 @@ struct RankingsTokenRow: View {
             .foregroundStyle(MobileTheme.label2)
     }
 
+    /// '오늘 +1.8억' 12 — 늘었으면 `accent` 600, '오늘 +0' 이면 `label3`(글자용 `label3Text`) 500(〔R03 · 시안 §1-7〕).
     private func todayText(_ todayKey: String) -> some View {
         let grew = entry.todayDelta(currentDate: todayKey) > 0
         return Text(RankingsText.tokenTodayCompact(entry, todayKey: todayKey))
-            .font(.system(.footnote, weight: .semibold))
+            .font(grew ? MobileTheme.type12 : MobileTheme.type12Regular)
             .monospacedDigit()
-            .foregroundStyle(grew ? MobileTheme.accent : MobileTheme.label2)
+            .foregroundStyle(grew ? MobileTheme.accent : MobileTheme.label3Text)
     }
 
+    /// 꼬리표 차례 = 지역(이름 줄이 늘 먼저 그린다) · '비공개' · '나'(〔R03 ⑦〕 안드로이드 `PhoneTokenRow` 와 같은 차례).
     private var chips: [RankingsNameLine.Chip] {
         var result: [RankingsNameLine.Chip] = []
-        if isMe { result.append(.me) }
         if showsPrivateChip { result.append(.privateUsage) }
+        if isMe { result.append(.me) }
         return result
     }
+
+    /// 줄 높이(시안 §1-7 `RankRow 64`).
+    static let minHeight: CGFloat = 64
 }
 
 // MARK: - 미니게임 (시안 B 06)

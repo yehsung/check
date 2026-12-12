@@ -508,16 +508,17 @@ import Testing
         let harness = await makeHarness("v1016-subtitle")
         defer { harness.tearDown() }
         let store = harness.rankings
-        #expect(store.boardSubtitle == "이번 주 · 월요일 0시에 새로 시작해요")
+        // 〔R03〕 근무 · AI 토큰 판은 부제가 없다(기간은 판 위 기간 줄).
+        #expect(store.boardSubtitle == nil)
 
         store.select(miniGameScope: .allTime)
-        #expect(store.boardSubtitle == "이번 주 · 월요일 0시에 새로 시작해요", "미니게임 보기가 다른 판 부제를 바꿨다")
+        #expect(store.boardSubtitle == nil, "미니게임 보기가 다른 판 부제를 바꿨다")
         store.select(board: .tokens)
-        #expect(store.boardSubtitle == "이번 달 · 1일에 새로 시작해요")
+        #expect(store.boardSubtitle == nil)
 
         store.select(board: .minigame)
         #expect(store.boardSubtitle == "역대 · 마감 없이 이어져요")
-        #expect(!store.boardSubtitle.contains("오늘") && !store.boardSubtitle.contains("자정"), "역대 표는 오늘 판이 아니고 자정에 마감하지도 않는다")
+        #expect(store.boardSubtitle.map { !$0.contains("오늘") && !$0.contains("자정") } == true, "역대 표는 오늘 판이 아니고 자정에 마감하지도 않는다")
 
         store.select(miniGameScope: .today)
         #expect(store.boardSubtitle == "오늘 · 자정에 마감해요")
@@ -525,7 +526,7 @@ import Testing
 
         // 뷰는 macOS 스위트가 컴파일하지 않는다 — 스토어 값이 맞아도 화면이 판만 넘기면 말짱 도루묵이다.
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsTab.swift")
-        #expect(tab.contains("RankingsBoardSubtitle(text: store.boardSubtitle)"), "부제가 스토어 값을 안 쓴다")
+        #expect(tab.contains("if let subtitle = store.boardSubtitle { RankingsBoardSubtitle(text: subtitle) }"), "부제가 스토어 값을 안 쓴다")
         #expect(!tab.contains("RankingsText.boardSubtitle("), "화면이 판만 보고 부제를 고른다")
     }
 

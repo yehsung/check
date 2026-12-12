@@ -22,7 +22,8 @@ struct RankingsTab: View {
                             if let groups { GroupRankingScopeMenu(groups: groups) }
                         }
                         .padding(.horizontal, -MobileTheme.sideMargin)
-                        RankingsBoardSubtitle(text: store.boardSubtitle)
+                        // 〔R03〕 근무 · AI 토큰 판은 이 줄이 없다(기간은 판 위 기간 줄이 말한다).
+                        if let subtitle = store.boardSubtitle { RankingsBoardSubtitle(text: subtitle) }
                         boardPicker(groupMode: groups != nil)
                             .padding(.top, 14)
                         switch store.board {
@@ -147,6 +148,44 @@ typealias RankingsAdaptiveRow = RankRowBody
 typealias RankingsRowMetrics = RankRowMetrics
 typealias RankingsScaledMetrics = RankRowScaledMetrics
 typealias RankingsFace = RankRowFace
+
+/// 판 위 기간 줄(〔1.0.25 출시 전 R03 · 12-11 시안 §1-3 · 안드로이드 `PhonePeriodLine`〕): 왼쪽 글 13/500 `label2`('이번 주 · 6명' ·
+/// '이번 주 · 1인당 평균' · '9월 · 이번 달') · 오른쪽 기간 넘기기. 위 18 · 아래 8 · 최소 30 · 좌우 4 들임(글자 x = 20).
+/// 큰 글자(접근성 크기)에서는 넘기기를 아래 줄로 내린다(공용 `SectionHeaderBar` 와 같은 갈림).
+struct RankingsPeriodLine<Trailing: View>: View {
+    let text: String
+    @ViewBuilder let trailing: Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    label
+                    trailing
+                }
+            } else {
+                HStack(alignment: .center, spacing: 8) {
+                    label
+                    Spacer(minLength: 8)
+                    trailing
+                }
+            }
+        }
+        .frame(minHeight: 30)
+        .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+        .padding(.top, 18)
+        .padding(.bottom, 8)
+    }
+
+    private var label: some View {
+        Text(text)
+            .font(MobileTheme.type13)
+            .foregroundStyle(MobileTheme.label2)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
 
 /// 판 머리(시안 `.b-sh`): 제목 19 bold + 오른쪽 부속(보조 글자 · 게임 메뉴 알약 · 달 넘기기). 위 18 · 아래 8 · 좌우 20.
 /// 공용 `SectionHeaderBar`(통합 때 승격 — 위 여백만 순위 판 값 18)의 얇은 겉면.

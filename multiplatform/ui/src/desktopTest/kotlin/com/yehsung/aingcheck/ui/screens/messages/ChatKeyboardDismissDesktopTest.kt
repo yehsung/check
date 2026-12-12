@@ -112,7 +112,7 @@ class ChatKeyboardDismissDesktopTest {
     private fun ComposeUiTest.list() = onNode(hasScrollToIndexAction())
 
     /** 목록 맨 위 근처 — 짧은 대화라 글은 입력칸 쪽(아래)에 붙고 위는 비어 있다. */
-    private fun ComposeUiTest.tapEmptyTop() = list().performTouchInput { click(Offset(centerX, top + 40f)) }
+    private fun ComposeUiTest.tapEmptyTop(y: Float = 40f) = list().performTouchInput { click(Offset(centerX, top + y)) }
 
     // 없으면(손짓을 안 달면): 아래로 끌어도 · 빈 곳을 눌러도 입력칸 초점이 남아 키보드가 그대로 떠 있다.
     @Test
@@ -202,7 +202,8 @@ class ChatKeyboardDismissDesktopTest {
             waitForIdle()
             onNodeWithTag(field).assertIsFocused()
 
-            tapEmptyTop()
+            // 〔판 14 출시 전 R06〕 방 맨 위 안내가 한 줄(위 8 + 한 줄 + 아래 4)이 되어 40 아래는 첫 말풍선이다 — 빈 곳은 안내 한 줄 자리.
+            tapEmptyTop(y = 14f)
             waitForIdle()
             onNodeWithTag(field).assertIsNotFocused()
 

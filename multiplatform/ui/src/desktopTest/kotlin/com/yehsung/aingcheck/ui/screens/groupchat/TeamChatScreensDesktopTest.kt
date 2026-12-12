@@ -130,8 +130,7 @@ class TeamChatScreensDesktopTest {
             onNodeWithText("나쁜 말").assertDoesNotExist()
             onNodeWithText(TeamChatText.photoRefused).assertExists()
             onNodeWithText("내 글이에요").assertExists()
-            onNodeWithText(TeamChatText.joinedOnlyNote).assertExists()
-            onNodeWithText(TeamChatText.quietNote).assertExists()
+            onNodeWithText(TeamChatText.noReadReceiptsNote).assertExists()
             onNodeWithTag(TeamChatTags.MUTED_ICON).assertDoesNotExist()
             onNodeWithTag(TeamChatTags.NOTICE).assertDoesNotExist()
             // 오류 띠가 아니라 자리다 — 사진 서명 요청도 없다(모양 틀림).

@@ -147,9 +147,11 @@ fun MessageComposer(
             )
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            StickerButton(onStickerSheet, enabled = block == null)
+            // 〔판 14 출시 전 R06 · SCREENS §3 C22 '앞 부속 둘(사진 · 아잉이)'〕 폰은 [사진] 다음 [아잉이](아이폰과 같은 차례). Windows 는 옛 차례 그대로.
+            if (!isPhone) StickerButton(onStickerSheet, enabled = block == null)
             // [사진](판 9 · 아이폰 1.0.19) — 시스템 사진 고르기(권한 창 없음). 문이 닫힌 세션엔 서지 않는다(다음 대화 열기에 다시).
             if (onPickPhoto != null && store.showsPhotoButton(peerID)) PhotoButton(store, peerID, onPickPhoto, isPhone)
+            if (isPhone) StickerButton(onStickerSheet, enabled = block == null)
             val radius = if (isPhone) AingDimens.radiusBand else (MessagesComposerRules.minimumTouchTarget / 2).dp
             val shape = RoundedCornerShape(radius)
             Row(

@@ -345,7 +345,7 @@ class PhoneMessagesDesignDesktopTest {
         onNodeWithText(TeamChatText.photoRefused, useUnmergedTree = true).assertExists()
         val box = onNodeWithTag(TeamChatTags.photo(4), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertEquals(180f to 130f, (box.width / density.density) to (box.height / density.density))
-        onNodeWithText(TeamChatText.joinedOnlyNote, useUnmergedTree = true).assertExists()
+        onNodeWithText(TeamChatText.noReadReceiptsNote, useUnmergedTree = true).assertExists()
     }
 
     private fun mode(dark: Boolean) = if (dark) "dark" else "light"

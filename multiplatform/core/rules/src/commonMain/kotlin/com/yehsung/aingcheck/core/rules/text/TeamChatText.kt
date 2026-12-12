@@ -68,6 +68,12 @@ object TeamChatText {
     /** 방 맨 위 안내(MS-06 — 들어온 뒤 글만 · 30일 · 읽음 표시 없음). */
     const val joinedOnlyNote = "들어온 뒤 글부터 보여요 · 30일이 지난 글은 사라져요"
 
+    /** 〔판 14 출시 전 R06 · SCREENS §3 '방 맨 위 안내 = 가운데 한 줄'〕 폰 방 맨 위 한 줄(아이폰 GroupsText.noReadReceipts 와 같은 글). */
+    const val noReadReceiptsNote = "읽음 표시가 없는 방이에요"
+
+    /** 〔판 14 출시 전 R06〕 방 머리 ⋯ 메뉴의 '그룹 화면'(아이폰 GroupsText.groupScreen — 명세 3 들어오는 길 넷째). */
+    const val groupScreen = "그룹 화면"
+
     /** 집중 · 조용한 시간에는 푸시 없이 안 읽은 수만 쌓인다(§5-2 거르기 3). */
     const val quietNote = "집중 모드나 조용한 시간에는 알림 없이 안 읽은 수만 쌓여요"
 

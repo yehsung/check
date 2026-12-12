@@ -214,6 +214,7 @@ fun TeamChatRoomScreen(
     modifier: Modifier = Modifier,
     onPickPhoto: (() -> Unit)? = null,
     profile: PersonProfileDeps? = null,
+    onOpenGroup: (() -> Unit)? = null,
 ) {
     val colors = AingTheme.colors
     DisposableEffect(store, teamID) {
@@ -276,7 +277,7 @@ fun TeamChatRoomScreen(
     // 〔판 13 · #d_CJxxRfAyalfw〕 굵게 · 제목은 서버 스위치가 켜졌을 때만(이번 실행에 받은 app_bootstrap). 값이 바뀌면 다음 그리기부터 따른다.
     val formatOn by remember(store) { store.formatOnFlow }.collectAsState(initial = store.formatOn)
     Column(modifier.fillMaxSize().background(colors.background).imePadding().testTag(TeamChatTags.ROOM_SCREEN)) {
-        RoomTopBar(store, teamID, onBack)
+        RoomTopBar(store, teamID, onBack, onOpenGroup)
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             CompositionLocalProvider(LocalGroupChatFormat provides formatOn) {
             RoomList(
@@ -447,7 +448,7 @@ private fun TeamChatStickerSheet(store: TeamChatStore, teamID: String, onClose: 
 }
 
 @Composable
-private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit) {
+private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit, onOpenGroup: (() -> Unit)? = null) {
     val colors = AingTheme.colors
     val roomMuted = store.isRoomMuted(teamID)
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
@@ -496,6 +497,33 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit)
                     tint = if (roomMuted) colors.label3 else colors.label,
                 )
             }
+            // 〔판 14 출시 전 R06 · SCREENS §3 그룹 대화방 머리 '종 · ⋯'〕 ⋯ 메뉴 = '그룹 화면'(아이폰과 같은 한 항목). 알림 끄기를 종으로 옮길 때(B11c)
+            // 메뉴를 통째로 빼서 머리에서 그룹 화면으로 가는 길이 사라졌던 것을 되살린다. 길이 없는 조립(시험 · 자리표시)은 ⋯ 를 세우지 않는다.
+            if (onOpenGroup != null) RoomMenuButton(onOpenGroup)
+        }
+    }
+}
+
+@Composable
+private fun RoomMenuButton(onOpenGroup: () -> Unit) {
+    val colors = AingTheme.colors
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier.size(AingDimens.minimumTarget)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { expanded = true }
+                .semantics { contentDescription = TeamChatText.menuAccessibility }
+                .testTag(TeamChatTags.MENU),
+            contentAlignment = Alignment.Center,
+        ) { AingIcon(AppIcon.MoreHoriz, null, size = 22.dp, tint = colors.label) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(TeamChatText.groupScreen) },
+                leadingIcon = { AingIcon(AppIcon.Groups, null, size = 20.dp) },
+                onClick = { expanded = false; onOpenGroup() },
+                modifier = Modifier.testTag(TeamChatTags.MENU_GROUP_SCREEN),
+            )
         }
     }
 }
@@ -630,10 +658,8 @@ private fun RoomInfo(store: TeamChatStore, teamID: String) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val note = AingType.type12Regular
-        Text(TeamChatText.joinedOnlyNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
-        if (store.isGroupMuted(teamID)) Text(TeamChatText.groupMutedNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
-        Text(TeamChatText.quietNote, style = note, color = colors.label2, textAlign = TextAlign.Center)
+        // 〔판 14 출시 전 R06 · SCREENS §3〕 가운데 한 줄 — 아이폰과 같은 '읽음 표시가 없는 방이에요'(전엔 두세 줄: 들어온 뒤 글만 · 30일 · 집중 · 조용한 시간).
+        Text(TeamChatText.noReadReceiptsNote, style = AingType.type12Regular, color = colors.label2, textAlign = TextAlign.Center)
     }
 }
 
@@ -1112,8 +1138,6 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
                 modifier = Modifier.padding(end = 8.dp).testTag(TeamChatTags.COUNTER))
         }
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            // 〔다음 판〕 아잉이 이모티콘 단추(1:1 입력줄과 같은 단추 · 같은 자리 — 사진 단추 앞). 막혔으면 흐리게 꺼진다.
-            if (onSticker != null) StickerButton(onSticker, enabled = !blocked, tag = TeamChatTags.STICKER_BUTTON)
             if (onPickPhoto != null && store.showsPhotoButton) {
                 val enabled = store.canPickPhoto(teamID)
                 Box(
@@ -1131,6 +1155,8 @@ private fun RoomComposer(store: TeamChatStore, teamID: String, onPickPhoto: (() 
                     }
                 }
             }
+            // 아잉이 이모티콘 단추 — 〔판 14 출시 전 R06 · SCREENS §3 C22 '앞 부속 둘(사진 · 아잉이)'〕 사진 단추 **뒤**(아이폰과 같은 차례). 막혔으면 흐리게 꺼진다.
+            if (onSticker != null) StickerButton(onSticker, enabled = !blocked, tag = TeamChatTags.STICKER_BUTTON)
             // 〔새 디자인 3단계 · C22 — 아이폰 96a50e02〕 1:1 과 한 꼴: 칸 surface + 1 stroke · 모서리 18 · 넘치면 테 danger.
             val radius = AingDimens.radiusBand
             Row(

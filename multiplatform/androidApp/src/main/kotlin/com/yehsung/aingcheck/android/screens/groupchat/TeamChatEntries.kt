@@ -29,7 +29,7 @@ internal fun NavGraphBuilder.teamChatEntries(deps: GroupNavDeps) {
     shellScreen<Dest.TeamChat> { entry ->
         val teamId = entry.toRoute<Dest.TeamChat>().teamId
         val store = deps.app?.phone?.teamChat
-        if (store == null) PlaceholderScreen("그룹 대화방", OWNER, detail = teamId) else TeamChatRoomEntry(store, teamId, deps.back, deps.profile)
+        if (store == null) PlaceholderScreen("그룹 대화방", OWNER, detail = teamId) else TeamChatRoomEntry(store, teamId, deps.back, deps.profile, openGroup = { deps.open(Dest.GroupDetail(teamId)) })
     }
 }
 
@@ -38,7 +38,7 @@ internal fun NavGraphBuilder.teamChatEntries(deps: GroupNavDeps) {
  * 5MB 상한은 스토어). 못 읽었으면 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다.
  */
 @Composable
-fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit, profile: PersonProfileDeps? = null) {
+fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit, profile: PersonProfileDeps? = null, openGroup: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -50,7 +50,8 @@ fun TeamChatRoomEntry(store: TeamChatStore, teamId: String, back: () -> Unit, pr
             store.preparePhoto(data ?: ByteArray(0), teamId)
         }
     }
-    TeamChatRoomScreen(store, teamId, onBack = back, profile = profile, onPickPhoto = {
+    // 〔판 14 출시 전 R06〕 머리 ⋯ → '그룹 화면'(지금 탭 그래프의 그룹 화면을 이 탭 위에 연다 — 아이폰 router.push(on: selectedTab) 와 같다).
+    TeamChatRoomScreen(store, teamId, onBack = back, profile = profile, onOpenGroup = openGroup, onPickPhoto = {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     })
 }

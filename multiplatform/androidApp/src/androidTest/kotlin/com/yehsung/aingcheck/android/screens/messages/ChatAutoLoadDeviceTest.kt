@@ -201,7 +201,7 @@ class ChatAutoLoadDeviceTest {
         shot("autoload-group-2-second-page")
 
         // 〔아이폰 1.0.23 과 맞춤〕 30일 끝이면 1:1 과 같은 '더 이전 대화가 없어요' 줄 — 그 위에 방 안내.
-        val reached = swipeUntil(scope, 60) { textShown(TeamChatText.joinedOnlyNote) }
+        val reached = swipeUntil(scope, 60) { textShown(TeamChatText.noReadReceiptsNote) }
         assertTrue("방 맨 위 안내에 닿지 못했다", reached)
         assertTrue("방 끝 줄('${MessageNoticeText.olderEnd}')이 안 보인다 — ${trail()}", textShown(MessageNoticeText.olderEnd))
         assertTrue("방 맨 위 줄에 1:1 과 다른 글이 남았다", compose.onAllNodesWithText("이전 글을", substring = true).fetchSemanticsNodes().isEmpty())

@@ -6,6 +6,8 @@
 // 조각이 계속 떨어진다** — 판돈이 걸린 판이다).
 package com.yehsung.aingcheck.ui.games.tetris
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -366,7 +368,7 @@ private fun OpponentRow(tetris: TetrisDuelStore, match: TetrisDuelMatchState, ch
     Row(Modifier.fillMaxWidth().heightIn(min = miniHeight.dp), horizontalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
         Box(contentAlignment = Alignment.Center) {
             GamesTetrisDuelMiniBoard(match.opponentBoard.cells)
-            if (chrome.opponentToppedOut) ToppedOutBadge()
+            if (chrome.opponentToppedOut) { if (phone) ToppedOutMiniBadge() else ToppedOutBadge() }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AingDimens.space1)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -393,6 +395,28 @@ internal fun ToppedOutBadge() {
         color = AingTheme.colors.danger,
         modifier = Modifier.background(Color.Black.copy(alpha = 0.7f), CircleShape).padding(horizontal = 4.dp, vertical = 2.dp),
         maxLines = 1,
+    )
+}
+
+/**
+ * 〔판 14 출시 전 R13 · 아이폰 7eebd7efb〕 상대 미니 판 위 짧은 딱지 '끝' — 면 색 바탕 + danger 글 · 테 1(두 모드 다 읽힌다) · 판 폭 안.
+ * 전엔 검정 70% 위 빨강 '꼭대기에 닿았어요'가 판(50)보다 넓어 양옆으로 삐져나오고 밝은 모드에서 읽기 어려웠다. 긴 글은 이름 아래 상태 줄이 말하고,
+ * 화면 읽기는 긴 글을 읽는다. 관전 화면의 큰 판 딱지([ToppedOutBadge])는 그대로.
+ */
+@Composable
+internal fun ToppedOutMiniBadge() {
+    val colors = AingTheme.colors
+    val (boardWidth, _) = TetrisMiniBoardLayout.boardSize(GamesTetrisDuelChrome.miniBoardCell)
+    Text(
+        TetrisPhoneText.toppedOutBadge,
+        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+        color = colors.danger,
+        maxLines = 1,
+        modifier = Modifier.widthIn(max = boardWidth.dp)
+            .background(colors.surface, CircleShape)
+            .border(1.dp, colors.danger, CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clearAndSetSemantics { contentDescription = TetrisPhoneText.toppedOutTitle },
     )
 }
 

@@ -299,6 +299,8 @@ object TetrisPhoneText {
     const val startingSoon: String = "곧 시작해요"
     const val playingNow: String = "대결 중"
     const val toppedOutTitle: String = "꼭대기에 닿았어요"
+    /** 〔판 14 출시 전 R13 · 아이폰 7eebd7efb〕 상대 미니 판(50) 위 짧은 딱지 — 긴 글은 판 폭을 넘었다. 긴 글은 이름 아래 상태 줄에 그대로 남는다. */
+    const val toppedOutBadge: String = "끝"
     const val toppedOutSubtitle: String = "결과를 기다리는 중"
 
     /**

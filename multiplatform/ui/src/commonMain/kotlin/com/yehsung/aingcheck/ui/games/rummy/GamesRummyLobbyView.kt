@@ -200,6 +200,11 @@ fun GamesRummyLobbyView(
 /** 머리 줄 오른쪽 규칙 단추(로비·방 공용). */
 @Composable
 internal fun GamesRummyRulesButton(onRules: () -> Unit, modifier: Modifier = Modifier) {
+    if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+        // 〔판 14 출시 전 R46 마무리〕 폰은 다른 게임 머리처럼 동그란 유리 단추(C05 원 44 · 기호 label — 아이폰 rm-lobby 와 같다). 로비 · 방 · 결과 공용.
+        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(AppIcon.MenuBook, RummyPhoneText.rulesTitle, onRules, modifier)
+        return
+    }
     Box(
         modifier.size(AingDimens.minimumTarget).clickable(role = Role.Button, onClick = onRules)
             .semantics { contentDescription = RummyPhoneText.rulesTitle },

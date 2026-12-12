@@ -163,11 +163,16 @@ fun GamesTetrisDuelScreen(
             }
             tetris.phase == TetrisDuelPhase.lobby -> {
                 GamesHeaderBar(TetrisPhoneText.title, onBack = onBack) {
-                    Box(
-                        Modifier.heightIn(min = AingDimens.minimumTarget).clickable(role = Role.Button) { rulesVisible = true }
-                            .semantics { contentDescription = TetrisPhoneText.rulesTitle },
-                        contentAlignment = Alignment.Center,
-                    ) { AingIcon(AppIcon.MenuBook, contentDescription = null, size = 22.dp, tint = colors.accent) }
+                    if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+                        // 〔판 14 출시 전 R46 마무리〕 폰은 다른 게임 머리처럼 동그란 유리 단추(C05 원 44 · 기호 label — 아이폰 tt-lobby 와 같다).
+                        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(AppIcon.MenuBook, TetrisPhoneText.rulesTitle, { rulesVisible = true })
+                    } else {
+                        Box(
+                            Modifier.heightIn(min = AingDimens.minimumTarget).clickable(role = Role.Button) { rulesVisible = true }
+                                .semantics { contentDescription = TetrisPhoneText.rulesTitle },
+                            contentAlignment = Alignment.Center,
+                        ) { AingIcon(AppIcon.MenuBook, contentDescription = null, size = 22.dp, tint = colors.accent) }
+                    }
                 }
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                 val viewport = maxHeight

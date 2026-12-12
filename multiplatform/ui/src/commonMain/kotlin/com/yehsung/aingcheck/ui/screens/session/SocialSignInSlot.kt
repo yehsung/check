@@ -46,6 +46,16 @@ object SocialSignInRules {
 /** 구글·애플 단추 둘(+ 이어지지 않았으면 안내 한 줄). 가입 화면 · 로그인 화면이 켜는 날부터(서버 문 social_login) 그린다. */
 @Composable
 fun SocialSignInSlot(actions: SocialSignInActions, modifier: Modifier = Modifier) {
+    if (com.yehsung.aingcheck.ui.components.kit.LocalPhoneDesign.current) {
+        // 〔판 14 출시 전 R07 · SCREENS §9〕 폰: 각 회사 공식 단추(구글 'G' 로고 단추 · 애플 로고 단추 — SocialBrandButtons). 차례는 안드로이드 관례대로
+        // 구글 먼저. 켜짐 규칙 · 시험 꼬리표 · 하는 일은 그대로.
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
+            GoogleBrandButton(SocialSignInRules.googleEnabled(actions), { actions.google?.invoke() }, Modifier.testTag(SocialTags.GOOGLE))
+            AppleBrandButton(SocialSignInRules.appleEnabled(actions), { actions.apple?.invoke() }, Modifier.testTag(SocialTags.APPLE))
+            if (actions.isUnwired) InlineNotice(SignUpText.socialPreparing, NoticeKind.Info, Modifier.testTag(SocialTags.PREPARING))
+        }
+        return
+    }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AingDimens.space3)) {
         AingButton(
             SignUpText.continueWithGoogle, { actions.google?.invoke() },

@@ -79,6 +79,7 @@ import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.games.minigame.canvasFont
 import com.yehsung.aingcheck.ui.screens.session.kit.LocalAppUserCharacters
 import com.yehsung.aingcheck.ui.screens.session.kit.AvatarFace
@@ -183,9 +184,16 @@ fun LoadFailureRow(text: String, modifier: Modifier = Modifier, isRetrying: Bool
 @Composable
 fun LoadingRow(text: String, modifier: Modifier = Modifier) = KitLoadingRow(text, modifier)
 
-/** 순위 원 24 — 1~3 금·은·동(짙은 숫자), 나머지는 원 없이 흐린 숫자. 메달 규칙은 모든 순위판에서 같다. */
+/**
+ * 순위 원 24 — 1~3 금·은·동(짙은 숫자), 나머지는 원 없이 흐린 숫자. 메달 규칙은 모든 순위판에서 같다.
+ * 〔판 14 출시 전 R01 · C16 · 대표-06 #d_UZXsEuAZkARC '메달 없이 라벤더 숫자'〕 폰 새 디자인은 [GamesRankNumber](원 없음) — 아이폰 RankBadge 와 같다.
+ */
 @Composable
 fun RankBadge(rank: Int, modifier: Modifier = Modifier, usesMedals: Boolean = true) {
+    if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+        GamesRankNumber(rank, modifier, accentTop = usesMedals)
+        return
+    }
     val colors = AingTheme.colors
     val medal: Pair<Color, Color>? = if (!usesMedals) null else when (rank) {
         1 -> colors.gold to colors.goldInk
@@ -202,6 +210,24 @@ fun RankBadge(rank: Int, modifier: Modifier = Modifier, usesMedals: Boolean = tr
             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = TNUM),
             color = medal?.second ?: colors.label2,
             maxLines = 1,
+        )
+    }
+}
+
+/**
+ * 〔판 14 출시 전 R01〕 폰 순위 숫자(아이폰 `RankBadge` · 순위 탭 PhoneRankNumber 와 같은 값): 메달 원 없이 15/600 고정폭 숫자 ·
+ * 1~3위 `accent` · 그 밖 `label3Text`. [accentTop] 이 거짓이면 모두 `label3Text`(아이폰 usesMedals: false). 자리는 옛 원과 같은 24 칸(줄 구분선 들임 그대로).
+ */
+@Composable
+fun GamesRankNumber(rank: Int, modifier: Modifier = Modifier, accentTop: Boolean = true) {
+    val colors = AingTheme.colors
+    Box(modifier.size(24.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+        Text(
+            rank.toString(),
+            style = AingType.type15Strong.copy(fontFeatureSettings = TNUM),
+            color = if (accentTop && rank in 1..3) colors.accent else colors.label3Text,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }

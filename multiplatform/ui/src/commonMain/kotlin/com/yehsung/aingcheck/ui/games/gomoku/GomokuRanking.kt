@@ -187,6 +187,11 @@ private fun GomokuRankRow(entry: GomokuRankEntry, isMe: Boolean, isLast: Boolean
 /** 순위 원(1~3위 메달색 — 동률이면 둘 다 받는다). */
 @Composable
 internal fun RankBadge(rank: Long) {
+    // 〔판 14 출시 전 R01〕 폰 새 디자인은 메달 원 없이 라벤더 숫자(오목 · 체스 · 뒤집기 순위 — 게임 탭 공용 순위와 한 부품).
+    if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) {
+        com.yehsung.aingcheck.ui.games.minigame.kit.GamesRankNumber(rank.toInt())
+        return
+    }
     val colors = AingTheme.colors
     val (fill, ink) = when (rank) {
         1L -> colors.gold to colors.goldInk

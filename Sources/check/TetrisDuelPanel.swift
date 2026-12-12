@@ -1437,7 +1437,7 @@ struct TetrisDuelResultCard: View {
                                               now: store.clock)
                 }
                 TetrisDuelActionButton(title: TetrisDuelText.cancel, style: .outline, height: Self.buttonHeight,
-                                       isEnabled: !store.isBusy) {
+                                       fullWidth: true, isEnabled: !store.isBusy) {
                     rematchAsked = false
                     Task { await store.cancelChallenge() }
                 }

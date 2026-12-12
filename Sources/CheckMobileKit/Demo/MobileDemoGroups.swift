@@ -70,6 +70,8 @@ enum MobileDemoGroups {
         store.photoOwner = MobileDemo.userID
         // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
         store.canReport = true
+        // 〔1.0.26〕 그룹 확성기(group 모드) — 깃발이 있을 때만(작성 시트 그룹 칩 · 그룹 설정 '지난 확성기 내리기 ›').
+        if groupMegaphoneDemo(arguments: arguments) { store.megaphoneByGroup = true }
         store.readCall = { read in
             switch read {
             case .publicList(let query, _):
@@ -375,7 +377,7 @@ enum MobileDemoGroups {
         return arguments[index + 1].uppercased() == "YES"
     }
 
-    /// `-AingCheckDemoGroupPush settings|members|transferleave` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    /// `-AingCheckDemoGroupPush settings|members|transferleave|find|megaphones` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
     static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
         switch arguments[index + 1].lowercased() {
@@ -384,6 +386,8 @@ enum MobileDemoGroups {
         // 〔1.0.25〕 나가기 확인의 [그룹장 넘기기]로 온 고르기 화면(넘기고 나가기).
         case "transferleave": return [.settings(groupID: groupID), .members(groupID: groupID, picksNewOwner: true, leavesAfter: true)]
         case "find": return [.find]
+        // 〔1.0.26〕 그룹 설정 '지난 확성기 내리기 ›'로 연 페이지(작성 시트의 문을 빼며 지난 확성기 페이지에 닿는 길은 이것 하나 — 그룹장 · 부그룹장).
+        case "megaphones": return [.settings(groupID: groupID), .megaphoneFeed(groupID: groupID)]
         default: return []
         }
     }
@@ -392,6 +396,13 @@ enum MobileDemoGroups {
     static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoGroupMegaphone YES` — 〔1.0.26 캡처용〕 확성기를 group 모드로 켠다(작성 시트 그룹 칩 · 그룹 설정 '지난 확성기 내리기 ›' 줄 ·
+    /// `-AingCheckDemoGroupPush megaphones` 로 연 지난 확성기 페이지의 [그룹에서 내리기]). 깃발이 없으면 지금 데모 그대로(옛 캡처 · UI 시험 보호).
+    static func groupMegaphoneDemo(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupMegaphone"), arguments.indices.contains(index + 1) else { return false }
+        return arguments[index + 1].uppercased() == "YES"
     }
 
     /// `-AingCheckDemoGameBlocks YES` — 〔1.0.25 · GGL v2 캡처용〕 그룹 '막은 게임' 칸과 공개 그룹 들기 전 한 줄을 켠다(스위치 켜짐 모습).

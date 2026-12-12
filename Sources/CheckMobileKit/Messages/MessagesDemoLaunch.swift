@@ -8,7 +8,9 @@ import Foundation
 ///     -AingCheckDemoMessages composer   그 대화 입력칸에 185자를 넣고 한 번 보낸다 — 장면 픽스처가 target_focused 로 답해
 ///                                       카운터 · 되돌아온 글 · 실패 문구가 한 화면에 선다(라우트 messages/<peer> 와 함께).
 ///     -AingCheckDemoMessages megaphone  메시지 목록 위에 확성기(📢) 작성 시트를 띄운다(라우트 messages 와 함께 — 1.0.7).
-///     -AingCheckDemoMessages megaphonefeed  같은 시트에서 '지난 확성기' 쪽까지 들어간다.
+///                                       〔1.0.26〕 시트의 '지난 확성기 ›' 문을 빼며 `megaphonefeed` 장면도 뺐다 — 지난 확성기 페이지는
+///                                       그룹 설정 길(`-AingCheckDemoGroups two -AingCheckDemoGroupMegaphone YES -AingCheckDemoGroupPush megaphones`,
+///                                       라우트 team/g-weekend)로 찍는다.
 ///     -AingCheckDemoMessages banner     앱이 서면 확성기 배너 하나를 띄운다(푸시로 받은 것처럼 — 새 디자인 캡처용 · 아무 라우트와 함께).
 ///     -AingCheckDemoMessages bannerlong 같은데 본문이 4줄을 넘는다([더 보기]가 선다).
 ///     -AingCheckDemoMessages newbutton  대화 화면에 "새 메시지 ↓" 버튼을 늘 세운다 — 위로 올려 읽는 중에 새 말이 온 순간은 손으로만
@@ -28,12 +30,7 @@ package enum MessagesDemoLaunch {
     }
 
     static func opensMegaphone(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
-        isDemo && ["megaphone", "megaphonefeed"].contains(value(arguments: arguments))
-    }
-
-    /// `-AingCheckDemoMessages megaphonefeed` — 확성기 작성 시트를 띄우고 '지난 확성기' 쪽까지 들어간다.
-    static func opensMegaphoneFeed(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
-        isDemo && value(arguments: arguments) == "megaphonefeed"
+        isDemo && value(arguments: arguments) == "megaphone"
     }
 
     /// 데모 확성기 배너 본문(nil = 띄우지 않음).

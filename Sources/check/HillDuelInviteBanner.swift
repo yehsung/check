@@ -135,6 +135,6 @@ struct MiniGameHillDuelEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: HillDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .hillDuel, action: action)
     }
 }

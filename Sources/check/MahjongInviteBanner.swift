@@ -168,6 +168,6 @@ struct MiniGameMahjongEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: MahjongEntryIcon.resolved, tint: CheckTheme.pending, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .mahjong, action: action)
     }
 }

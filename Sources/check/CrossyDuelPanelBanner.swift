@@ -297,6 +297,6 @@ struct MiniGameCrossyDuelEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: CrossyDuelEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .crossyDuel, action: action)
     }
 }

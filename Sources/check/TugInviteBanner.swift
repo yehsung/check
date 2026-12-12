@@ -113,6 +113,6 @@ struct MiniGameTugEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: TugEntryIcon.resolved, tint: CheckTheme.accent, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .tug, action: action)
     }
 }

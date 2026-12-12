@@ -870,6 +870,8 @@ struct CheckMiniGameWindowView: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 스냅샷 전용: 사이드바 대결 문의 '받은 신청' 점을 강제로 그린다(v0.3.69). 앱에서는 언제나 nil — 스토어의 네 사실로만 정한다.
     var previewInvites: MiniGameDuelInvites? = nil
+    /// 스냅샷 전용(셋째 판): 같이 하기 줄 둘째 줄을 이것으로 그린다. 앱에서는 언제나 nil — 스토어의 받은 신청 · 판으로 만든다.
+    var previewDoorLines: MiniGameDoorLines? = nil
     /// 스냅샷 전용: 아잉 탱크 판을 이 상태로 연다(2026-12-07 — 렌더가 판 소개 · 놀이 중 · 지뢰 터짐 · 판 깸 · 결과를 찍는다). 앱은 언제나 nil.
     var previewTankScreen: TankScreen? = nil
 
@@ -905,10 +907,12 @@ struct CheckMiniGameWindowView: View {
     /// - Parameter initialPause: **스냅샷·프리뷰 전용** 초기 정지 상태. 앱은 언제나 `.none` 으로 연다.
     ///   `.none` 이 아니면 `isPlaying` 도 참으로 시작한다 — 정지는 진행 중일 때만 가능한 상태이기 때문이다.
     init(store: WorkTimerStore, clipsOverflowInsteadOfScroll: Bool = false, initialPause: PauseState = .none,
-         previewInvites: MiniGameDuelInvites? = nil, previewTankScreen: TankScreen? = nil, previewTankRanks: Bool = false) {
+         previewInvites: MiniGameDuelInvites? = nil, previewTankScreen: TankScreen? = nil, previewTankRanks: Bool = false,
+         previewDoorLines: MiniGameDoorLines? = nil) {
         self.store = store
         self.clipsOverflowInsteadOfScroll = clipsOverflowInsteadOfScroll
         self.previewInvites = previewInvites
+        self.previewDoorLines = previewDoorLines
         self.previewTankScreen = previewTankScreen
         _pauseState = State(initialValue: initialPause)
         _isPlaying = State(initialValue: initialPause.isFrozen || (previewTankScreen?.isRunning ?? false))
@@ -1115,11 +1119,13 @@ struct CheckMiniGameWindowView: View {
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
-            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll
+            clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+            // 셋째 판 §4-4-1 #1 · #2 — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'(받은 신청 점과 같은 술어에서 만든다).
+            doorLines: previewDoorLines ?? MiniGameDoorLines(store: store, invites: previewInvites ?? MiniGameDuelInvites(store: store))
         )
     }
 
-    /// 하단 스트립(32pt): 최고 기록 | 오늘 내 순위 | 조작 안내.
+    /// 하단 스트립(32pt): 최고 기록(셋째 판 decl-01 #5 — '오늘 N위' · 조작 안내는 뺐다) | 점수를 못 올렸다는 안내(있을 때만).
     private var gameFooter: some View {
         HStack(spacing: 8) {
             Label {
@@ -2232,6 +2238,8 @@ struct MiniGameSidebar: View {
     var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 셋째 판 — 같이 하기 줄 둘째 줄('민수 · 48초' · '대결 중'). 시험의 옛 호출이 그대로 서게 기본값(빈 것)을 둔다 — 앱은 늘 넘긴다.
+    var doorLines: MiniGameDoorLines = MiniGameDoorLines()
     // 〔GGL v2 · 12-11〕 사이드바 칸 · 문에는 자물쇠를 달지 않는다 — 그룹이 막는 것은 같은 그룹 사람끼리의 신청 · 수락뿐이라 서버가 거절하고
     //   로비가 '이 게임 못 함'으로 보인다(대표 #d_HrSigZXx2cNw).
 
@@ -2263,7 +2271,9 @@ struct MiniGameSidebar: View {
                     }
                 }
             }
-            .disabled(!doorsOpen)
+            // 셋째 판 §4-4-1 #4 — 판 중에도 통째로 막지 않는다. 신청이 온 줄만 밝게 남고(줄이 환경을 읽는다) 까닭은 제목 옆 자물쇠 말풍선.
+            .environment(\.miniGameDoorsLocked, !doorsOpen)
+            .environment(\.miniGameDoorLines, doorLines)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, MiniGameWindowLayout.sidebarPadding)
@@ -2277,7 +2287,10 @@ struct MiniGameSidebar: View {
 
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
         VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
-            groupTitle(title)
+            HStack(spacing: 1) {
+                groupTitle(title)
+                if !doorsOpen { MiniGameDoorsLockMark() }
+            }
             VStack(spacing: MiniGameWindowLayout.sidebarRowSpacing) {
                 rows()
             }
@@ -2407,23 +2420,36 @@ struct MiniGameSidebarRow: View {
     var help: String? = nil
     /// 이름이 글자 칸(약 80pt)보다 길 때 줄여도 되는 하한(1 = 줄이지 않음 · 말줄임). 기본은 1 — 박치기 축구 문('아잉 박치기 축구' 85.5pt)만 낮춘다.
     var titleMinimumScale: CGFloat = 1
+    /// 셋째 판 — 이 줄의 같이 하기 문(둘째 줄 · 판 중 잠금을 사이드바 환경에서 꺼낸다). nil = 둘째 줄 없음(혼자 게임 줄 · 다른 자리).
+    var door: MiniGameDuelDoor? = nil
     let action: () -> Void
 
     @Environment(\.isEnabled) private var environmentEnabled
+    @Environment(\.miniGameDoorLines) private var doorLines
+    @Environment(\.miniGameDoorsLocked) private var doorsLocked
     @State private var hovering = false
 
-    private var enabled: Bool { isEnabled && environmentEnabled }
+    /// 둘째 줄(셋째 판 §4-4-1 #1 · #2) — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'.
+    private var line: MiniGameDoorLine? { door.flatMap { doorLines[$0] } }
+    /// 판 중 잠금(§4-4-1 #4) — 신청이 온 줄만 밝게 남아 누를 수 있다.
+    private var lockedOut: Bool { doorsLocked && !(line?.isInvite ?? false) }
+    private var enabled: Bool { isEnabled && environmentEnabled && !lockedOut }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 iconTile
-                Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
-                    .lineLimit(1)
-                    .minimumScaleFactor(titleMinimumScale)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(isSelected ? CheckTheme.primaryText : CheckTheme.primaryText.opacity(0.86))
+                        .lineLimit(1)
+                        .minimumScaleFactor(titleMinimumScale)
+                    if let line {
+                        MiniGameDoorLineText(line: line, fixedNow: doorLines.fixedNow)
+                    }
+                }
                 Spacer(minLength: 0)
                 if opensWindow {
                     Image(systemName: "arrow.up.forward.app")
@@ -2522,7 +2548,7 @@ struct MiniGameGomokuEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .gomoku, action: action)
     }
 }
 
@@ -2539,7 +2565,7 @@ struct MiniGameChessEntryButton: View {
     var body: some View {
         // 아이콘 이름은 이 맥에서 실제로 풀리는 것만 쓴다(없으면 아무것도 안 그려 자리만 빈다 — ChessEntryIcon).
         MiniGameSidebarRow(title: Self.title, icon: ChessEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .chess, action: action)
     }
 }
 
@@ -2554,7 +2580,7 @@ struct MiniGameTetrisDuelEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: TetrisDuelEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .tetris, action: action)
     }
 }
 
@@ -2569,7 +2595,7 @@ struct MiniGameRummyEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: RummyEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .rummy, action: action)
     }
 }
 
@@ -2584,7 +2610,7 @@ struct MiniGameReversiEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: ReversiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .reversi, action: action)
     }
 }
 
@@ -2599,7 +2625,7 @@ struct MiniGameAlkkagiEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: AlkkagiEntryIcon.resolved, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, action: action)
+                           hasInvite: hasInvite, help: Self.help, door: .alkkagi, action: action)
     }
 }
 
@@ -2617,7 +2643,7 @@ struct MiniGameBumpSoccerEntryButton: View {
 
     var body: some View {
         MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
-                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale, door: .bumpSoccer,
                            action: action)
     }
 }

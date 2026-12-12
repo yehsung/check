@@ -91,6 +91,14 @@ struct V1026MegaphoneBannerReportTests {
         #expect(MegaphoneBannerAction.allCases.map(MegaphoneBannerPhoneText.menuSymbol) == ["exclamationmark.bubble", "nosign"])
     }
 
+    // 12-12 모바일 디자인: 결과 한 줄 성공 기호는 두 폰 모두 checkmark.circle.fill(accent) — 앱의 다른 체크(시트 고르기 · 게임)와 같게.
+    @Test("결과 한 줄 기호: 성공은 checkmark.circle.fill · 속 빈 checkmark.circle 아님")
+    func resultToastSuccessSymbolIsFilled() throws {
+        let menu = Self.squashed(try IntegrationContractTests.code(Self.menuPath))
+        #expect(menu.contains("\"checkmark.circle.fill\""), "성공 기호가 채운 체크가 아니다")
+        #expect(!menu.contains("\"checkmark.circle\""), "속 빈 체크가 남았다")
+    }
+
     // MARK: 흐름 — 앱 모델
 
     // 없으면: 고른 뒤에도 배너가 남아 시트를 닫는 순간 같은 배너가 또 뜨거나, 신고에 메시지 id · 본문이 안 실리는 결함이 초록.

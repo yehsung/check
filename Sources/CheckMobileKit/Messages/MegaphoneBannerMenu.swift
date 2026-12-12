@@ -111,7 +111,7 @@ struct MegaphoneBannerResultOverlay: View {
         ZStack(alignment: .bottom) {
             if let text = messages.bannerActionNotice {
                 let isError = messages.bannerActionNoticeIsError
-                AingToast(text, systemImage: isError ? "exclamationmark.circle" : "checkmark.circle",
+                AingToast(text, systemImage: isError ? "exclamationmark.circle" : "checkmark.circle.fill",
                           symbolTint: isError ? MobileTheme.danger : MobileTheme.accent)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
                     .padding(.horizontal, MobileTheme.sideMargin)

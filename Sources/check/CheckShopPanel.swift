@@ -493,9 +493,9 @@ struct CheckShopPanel: View {
             case .characters:
                 characterTab(region: region)
             case .gacha:
-                // 뽑기(v0.3.54)는 [뽑기] 탭 본문이다(셋째 판). 모양은 다음 단계(A2) — 지금은 예전 뽑기 판을 그대로 세운다.
-                CheckGachaPanel(store: store, catalog: catalog)
-                    .frame(height: region, alignment: .top)
+                // 뽑기(v0.3.54)는 [뽑기] 탭 본문이다(셋째 판 4-1-3) — 자리 높이를 받아 넘치면 그 안에서 스크롤한다.
+                CheckGachaPanel(store: store, catalog: catalog, region: region,
+                                clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll)
             case .omokSkins:
                 omokTab(region: region)
             case .consumables:
@@ -581,7 +581,7 @@ struct CheckShopPanel: View {
                 ShopBarSay(text: word)
             case .toGacha:
                 barTitle(name)
-                ShopNavButton(title: ShopText.toGachaTab) { store.selectShopTab(.gacha) }
+                ShopNavButton(title: ShopText.toGachaTab) { store.showGachaTab(for: entry.id) }
             case .toMission:
                 barTitle(name)
                 ShopNavButton(title: ShopText.toMission) { store.toggleMissionPanel() }
@@ -600,18 +600,7 @@ struct CheckShopPanel: View {
 
     /// 판 틀 — 예전 구매 바와 같은 바탕 · 파랑 2pt 테 · 높이 38.
     private func barFrame<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 8) { content() }
-            .frame(maxWidth: .infinity)
-            .frame(height: Self.purchaseBarHeight)
-            .padding(.horizontal, 10)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(CheckTheme.trackFill)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(CheckTheme.accent, lineWidth: 2)
-                    }
-            }
+        ShopBarFrame(content: content)
     }
 
     // MARK: [오목알] 탭
@@ -708,13 +697,7 @@ struct CheckShopPanel: View {
     }
 
     /// 고른 것에 얹는 배지. 캐릭터 선택 패널의 체크 배지와 **같은 문법**이다(오버레이라 크기에 영향 0).
-    private var pickedBadge: some View {
-        Image(systemName: "checkmark")
-            .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(Color.white)
-            .frame(width: 18, height: 18)
-            .background(Circle().fill(CheckTheme.accent))
-    }
+    private var pickedBadge: some View { ShopPickedBadge() }
 
     @ViewBuilder
     private var ultraRow: some View {
@@ -1217,6 +1200,42 @@ struct ShopBarSay: View {
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, 2)
+    }
+}
+
+/// 한 줄 판 틀 — 예전 구매 바와 같은 바탕 · 파랑 2pt 테 · 높이 38. [캐릭터] · [오목알] · [소모품] 판과 [뽑기] 탭 교환 판이 같이 쓴다.
+struct ShopBarFrame<Content: View>: View {
+    /// 만들 때 한 번 지어 쥔다(닫힘으로 쥐지 않는다) — 뷰 트리를 거울로 걷는 시험(`ReindeerShopBarTests`)이 판 안 단추를 본다.
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) { content }
+            .frame(maxWidth: .infinity)
+            .frame(height: CheckShopPanel.purchaseBarHeight)
+            .padding(.horizontal, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(CheckTheme.trackFill)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(CheckTheme.accent, lineWidth: 2)
+                    }
+            }
+    }
+}
+
+/// 고른 칸에 얹는 체크 배지. 캐릭터 선택 패널의 체크 배지와 **같은 문법**이다(오버레이라 크기에 영향 0).
+struct ShopPickedBadge: View {
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(Color.white)
+            .frame(width: 18, height: 18)
+            .background(Circle().fill(CheckTheme.accent))
     }
 }
 

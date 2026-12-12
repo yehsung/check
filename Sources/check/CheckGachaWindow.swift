@@ -44,6 +44,9 @@ enum GachaWindowLayout {
     static var bandHeight: CGFloat { (contentSize.height - stageDesignSize.height * stageScale) / 2 }
     /// 확률 보기 판 폭.
     static let oddsSheetWidth: CGFloat = 320
+    /// [지금 입기] 높이 · 창 아래에서 띄우는 거리(기계 [한 번 더] · [닫기] 바로 아래 — 시안 ⑧-나 · 확률 보기 띠보다 위).
+    static let wearNowHeight: CGFloat = 28
+    static var wearNowBottom: CGFloat { bandHeight }
 }
 
 /// 뽑기 창을 띄우고 내리는 문. 스토어가 쥔다(`WorkTimerStore.gachaWindowHooks`) — 테스트가 갈아 끼워 "문이 열렸는가"를 센다.
@@ -87,16 +90,67 @@ struct CheckGachaWindowView: View {
 
     @Environment(\.colorScheme) private var colorScheme
 
+    /// [지금 입기]를 세울 캐릭터 — 새로 얻은 캐릭터의 공개가 자리 잡은(기계 단추가 뜬) 뒤에만 선다. 미리보기가 직접 넣을 수 있다.
+    @State private var wearReadyID: String?
+    /// 스냅샷 전용: 기계 대신 그릴 무대(공개가 자리 잡은 모습 — 기계의 감독은 뷰 안 `@State` 라 밖에서 못 넣는다) · 세울 [지금 입기]. 앱은 nil.
+    var previewMachine: AnyView?
+    var previewWearID: String?
+
     var body: some View {
+        // 감독(@Observable)의 판 상태를 몸통에서 읽어 둔다 — 결과 · 캡슐 열기 · 다음 판이 이 뷰를 다시 그린다.
+        let reveal = state.machineLink.newCharacterReveal
+        let token = reveal.map { "\($0.outcome.characterID)@\($0.settlesAt.timeIntervalSinceReferenceDate)" }
         ZStack(alignment: .bottomTrailing) {
-            machine
-                .id(state.contentID)
+            if let previewMachine {
+                previewMachine
+            } else {
+                machine
+                    .id(state.contentID)
+            }
             oddsLink
+            if let id = previewWearID ?? (reveal?.outcome.characterID == wearReadyID ? wearReadyID : nil) {
+                wearNowButton(id)
+            }
             if state.showsOdds {
                 oddsSheet
             }
         }
         .frame(width: GachaWindowLayout.contentSize.width, height: GachaWindowLayout.contentSize.height)
+        .task(id: token) {
+            wearReadyID = nil
+            guard let reveal else { return }
+            let wait = reveal.settlesAt.timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+            guard !Task.isCancelled else { return }
+            wearReadyID = reveal.outcome.characterID
+        }
+    }
+
+    // MARK: [지금 입기] (맥 셋째 판 4-1-4 2번 · 둘째 판 s3)
+
+    /// 새 캐릭터가 나오면 기계의 [한 번 더] · [닫기] 아래 가운데에 [지금 입기]. 기계 화면(코어 · 폰과 한 벌)은 건드리지 않고 창 테두리에만 얹는다.
+    /// 상점 판의 [지금 입기]와 같은 길(`wearCharacter`). 입고 나면 '✓ 착용 중'으로 바뀐다(다음 판이 시작되면 사라진다).
+    private func wearNowButton(_ id: String) -> some View {
+        let _ = store.characterSync.broadcast.revision
+        let worn = store.wornCharacterID == id
+        return Button {
+            store.wearCharacter(id)
+        } label: {
+            Text(worn ? "✓ \(ShopText.wornBadge)" : ShopText.wearNow)
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(palette.title)
+                .padding(.horizontal, 26)
+                .frame(height: GachaWindowLayout.wearNowHeight)
+                .background(Capsule().fill(palette.card))
+                .overlay(Capsule().stroke(palette.ink.opacity(0.6), lineWidth: 1))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(worn || store.purchasingID != nil)
+        .frame(maxWidth: .infinity)
+        .padding(.bottom, GachaWindowLayout.wearNowBottom)
+        .accessibilityLabel(worn ? ShopText.wornBadge : ShopText.wearNow)
     }
 
     /// 기계. 값은 전부 스토어(= 서버가 말한 값)에서 온다 — 기계는 잔액·조각을 스스로 바꾸지 않는다.
@@ -226,10 +280,6 @@ struct CheckGachaWindowView: View {
                     .foregroundStyle(palette.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
-                Text("조각 교환은 상점의 캐릭터 뽑기에서 할 수 있어요")
-                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(palette.ink.opacity(0.8))
-                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(16)
             .frame(width: GachaWindowLayout.oddsSheetWidth)

@@ -218,8 +218,9 @@ package nonisolated enum GachaMachineText {
     static func title(_ outcome: GachaRevealOutcome) -> String {
         rareHeadline(outcome.kind) ?? outcome.name
     }
-    /// 중복의 둘째 이름("다람쥐 조각 +1").
-    static func shardLine(_ outcome: GachaRevealOutcome) -> String { "\(outcome.name) 조각" }
+    /// 중복의 큰 글 앞말("조각 +1"의 "조각" — 맥 셋째 판 4-1-4 1번). 캐릭터 이름은 붙이지 않는다 — '다람쥐 조각'은 다람쥐 조각을 따로
+    /// 모으는 것처럼 읽히는데, 조각은 사람마다 한 곳에 모인다(그림과 '이미 있는 친구예요'가 누구인지 말한다).
+    static func shardLine(_ outcome: GachaRevealOutcome) -> String { "조각" }
     static func shardGain(_ outcome: GachaRevealOutcome) -> String { "+\(max(1, outcome.shardsGained))" }
     /// 희귀(황금 · 무지개) 결과의 부제 — 둘이 같은 말이다.
     static func goldSubtitle(_ outcome: GachaRevealOutcome) -> String {
@@ -231,7 +232,8 @@ package nonisolated enum GachaMachineText {
     package static func announcement(_ outcome: GachaRevealOutcome) -> String {
         switch outcome.kind {
         case .new: return "새 캐릭터! \(outcome.name)"
-        case .duplicate: return "이미 있는 친구예요. \(outcome.name) 조각 \(shardGain(outcome))"
+        // 화면 큰 글과 같은 '조각 +1'. 이름은 앞에 따로 둔다 — 그림을 못 보는 사람에게 누가 나왔는지는 이름뿐이다('다람쥐 조각'으로 붙이지 않는다).
+        case .duplicate: return "\(outcome.name), 이미 있는 친구예요. 조각 \(shardGain(outcome))"
         case .gold, .rainbow: return "\(title(outcome)) \(goldSubtitle(outcome))"
         }
     }

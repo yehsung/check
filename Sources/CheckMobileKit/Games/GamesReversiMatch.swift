@@ -614,7 +614,7 @@ struct GamesReversiMoveList: View {
                     .font(MobileTheme.chip)
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            GamesReversiStoneDot(color: chip.color, size: 11)
+            GamesReversiStoneDot(color: chip.color, size: 11, outlinesBlack: true)
             Text(chip.text)
                 .font(MobileTheme.number(.footnote, weight: isLast ? .bold : .regular))
                 .foregroundStyle(isLast ? MobileTheme.label : MobileTheme.label2)

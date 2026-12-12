@@ -35,8 +35,11 @@ enum UpdateRelaunchResume {
     static let legacyClockSlackSeconds: TimeInterval = 2
     /// 로그의 끝에서 읽는 크기(바이트). 덧붙이기 로그라 길어질 수 있다 — 마지막 업데이트 한 번이면 충분하다.
     static let logTailBytes = 64 * 1024
-    /// 두 업데이트 경로가 함께 쓰는 로그(`UpdateRunner.logPath` 와 같은 자리 — 그쪽은 앱스토어 판에서 빠져 여기 따로 둔다).
+    #if !CHECK_MAS
+    /// 두 업데이트 경로가 함께 쓰는 로그(`UpdateRunner.logPath` 와 같은 자리). 앱스토어 판에는 업데이트 단추가 없어 빠진다
+    /// (샌드박스에서 `~` 는 컨테이너라 읽을 것도 없다 — `V0351MacAppStoreEditionTests` 컨테이너 홈 불변식).
     static let defaultLogPath = NSString(string: "~/Library/Logs/aing-check-update.log").expandingTildeInPath
+    #endif
 
     /// 업데이트가 끈 근무인가 — (3)의 판정자. 순수 함수다.
     static func endedByUpdate(

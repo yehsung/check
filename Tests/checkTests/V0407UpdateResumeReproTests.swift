@@ -23,6 +23,16 @@ private struct ReproRow: Codable {
     var durationSeconds: Int?
 }
 
+/// 두 프로세스가 넘겨받는 defaults(1단계 끝에 적고 2단계 처음에 읽는다). 스위트 자체는 프로세스마다 `CheckTestScratch` 에 둔다
+/// (~/Library/Preferences 금지 — `PreferencesLeakGateTests`). 앱이 디스크에 남긴 값을 새 프로세스가 읽는 것과 같다.
+private func reproExportURL(_ dir: URL) -> URL { dir.appendingPathComponent("defaults-export.plist") }
+
+private func reproSuitePath(_ dir: URL) -> String {
+    let reproName = "v0407-repro-" + dir.lastPathComponent
+    let suitePath = CheckTestScratch.suitePath(named: reproName)
+    return suitePath
+}
+
 @MainActor
 private func reproStore(dir: URL, build: Int) -> WorkTimerStore {
     let service = SupabaseWorkService(
@@ -30,8 +40,12 @@ private func reproStore(dir: URL, build: Int) -> WorkTimerStore {
         anonKey: "anon-test-key",
         session: URLSession(configuration: .stubbed)
     )
-    // 절대 경로 스위트 = 그 폴더의 plist 파일(디스크). 두 프로세스가 같은 파일을 본다.
-    let defaults = UserDefaults(suiteName: dir.appendingPathComponent("defaults").path)!
+    // 절대 경로 스위트(스크래치 — `CheckTestScratch`). 앞 프로세스가 넘긴 값이 있으면 그것으로 시작한다(2단계).
+    let suitePath = reproSuitePath(dir)
+    let defaults = UserDefaults(suiteName: suitePath)!
+    if let saved = NSDictionary(contentsOf: reproExportURL(dir)) as? [String: Any] {
+        defaults.setPersistentDomain(saved, forName: suitePath)
+    }
     let store = WorkTimerStore(
         service: service,
         environment: ["CHECK_SUPABASE_ANON_KEY": "anon-test-key"],
@@ -111,6 +125,9 @@ struct V0407UpdateResumeReproTests {
                 ReproRow(id: $0.id, startedAt: $0.startedAt, endedAt: $0.endedAt, durationSeconds: $0.durationSeconds)
             }
             try JSONEncoder().encode(rows).write(to: rowsURL)
+            // 앱이 디스크에 남긴 defaults 를 다음 프로세스에 넘긴다.
+            let exported = (store.defaults.persistentDomain(forName: reproSuitePath(dir)) ?? [:]) as NSDictionary
+            #expect(exported.write(to: reproExportURL(dir), atomically: true), "defaults 를 넘기지 못했다")
             line("1단계: 서버 표 \(rows.map { "\($0.id) 열림=\($0.endedAt == nil)" }) — 프로세스 끝")
             store.tickerTask?.cancel(); store.refreshTask?.cancel(); store.pokePollTask?.cancel()
             return

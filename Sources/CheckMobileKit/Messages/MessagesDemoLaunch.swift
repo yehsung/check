@@ -1,4 +1,5 @@
 #if DEBUG
+import CheckCore
 import Foundation
 
 /// 메시지 탭 데모 장면 고리(**DEBUG 전용** — Release 에서 컴파일되지 않는다). 데모 라우트(`-AingCheckDemoRoute`)로는 닿지 않는
@@ -13,6 +14,11 @@ import Foundation
 ///                                       라우트 team/g-weekend)로 찍는다.
 ///     -AingCheckDemoMessages banner     앱이 서면 확성기 배너 하나를 띄운다(푸시로 받은 것처럼 — 새 디자인 캡처용 · 아무 라우트와 함께).
 ///     -AingCheckDemoMessages bannerlong 같은데 본문이 4줄을 넘는다([더 보기]가 선다).
+///     〔1.0.26 · 받은 배너 ···(신고 · 차단)〕 캡처는 `QUIET=0`(배너 미룸 깃발 없이) —
+///     -AingCheckDemoMessages bannermenu   배너가 선 뒤 ··· 메뉴를 스스로 연다(신고하기 · 차단하기).
+///     -AingCheckDemoMessages bannerreport 배너가 선 뒤 [신고하기]를 고른 것으로 — 배너가 닫히고 신고 시트(메시지 인용)가 선다.
+///     -AingCheckDemoMessages bannerblock  같은데 [차단하기] — 차단 확인이 선다.
+///     -AingCheckDemoMessages bannerresult 결과 한 줄('신고를 접수했어요 · 24시간 안에 확인할게요')을 찍을 때까지 둔다.
 ///     -AingCheckDemoMessages newbutton  대화 화면에 "새 메시지 ↓" 버튼을 늘 세운다 — 위로 올려 읽는 중에 새 말이 온 순간은 손으로만
 ///                                       만들 수 있어서(라우트 messages/<peer> 와 함께). 터치 영역·말풍선과의 구분을 스크린샷으로 잰다.
 ///
@@ -37,12 +43,49 @@ package enum MessagesDemoLaunch {
     static func megaphoneBannerBody(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard isDemo else { return nil }
         switch value(arguments: arguments) {
-        case "banner": return "오늘 저녁 8시에 그룹 대항 오목 한 판 해요! 지는 팀이 다음 주 커피 삽니다 ☕"
+        case "banner", "bannermenu", "bannerreport", "bannerblock": return "오늘 저녁 8시에 그룹 대항 오목 한 판 해요! 지는 팀이 다음 주 커피 삽니다 ☕"
         case "bannerlong":
             return "이번 주 금요일은 회사 창립 기념일이라 모두 쉬어요. 다음 주 월요일 아침 회의는 10시로 미뤘고, 회의 자료는 공유 폴더에 올려 두었어요. "
                 + "읽어 보시고 궁금한 건 그룹 대화방에 남겨 주세요. 다음 달 워크숍 장소 투표도 같이 열어 두었으니 꼭 한 표씩 부탁드려요. 주말 잘 보내세요!"
         default: return nil
         }
+    }
+
+    /// 〔1.0.26〕 데모 배너의 받은 줄 id — 신고 시트가 '이 메시지를 신고해요' + 본문 인용으로 선다(푸시로 막 뜬 배너는 없을 수 있다).
+    static let bannerMessageID = "d0000000-0000-4000-8000-00000000ee09"
+
+    /// 〔1.0.26〕 `bannermenu` — 배너 ··· 메뉴를 스스로 연다.
+    static func opensBannerMenu(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        isDemo && value(arguments: arguments) == "bannermenu"
+    }
+
+    /// 〔1.0.26〕 `bannerreport` · `bannerblock` — 배너가 선 뒤 그 항목을 고른 것으로 친다.
+    static func bannerDemoAction(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> MegaphoneBannerAction? {
+        guard isDemo else { return nil }
+        switch value(arguments: arguments) {
+        case "bannerreport": return .report
+        case "bannerblock": return .block
+        default: return nil
+        }
+    }
+
+    /// 〔1.0.26〕 `bannerresult` — 신고를 보낸 뒤의 결과 한 줄.
+    static func bannerResultDemo(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        isDemo && value(arguments: arguments) == "bannerresult" ? BlockReportText.reportSentNotice : nil
+    }
+
+    /// 데모 장면이 배너가 선 뒤(1.5초) 할 일 — 합성 탭이 없어 메뉴 열기 · 항목 고르기를 대신한다. 데모 전용이라 배너 카드의 시간과 무관하다.
+    @MainActor
+    static func afterBannerSettles(_ run: @escaping @MainActor () -> Void) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.5))
+            run()
+        }
+    }
+
+    /// 결과 한 줄을 찍을 때까지 둔다(저절로 걷지 않는다).
+    static func holdsBannerResult(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        isDemo && value(arguments: arguments) == "bannerresult"
     }
 
     static func forcesNewMessageButton(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {

@@ -141,6 +141,10 @@ package final class MessagesStore {
     package internal(set) var blockNotice: String?
     /// 위 한 줄이 실패인가(빨강) 아니면 알림인가(파랑).
     package internal(set) var blockNoticeIsError = false
+    /// 〔1.0.26 · 배너 ···〕 받은 확성기 배너에서 한 신고 · 차단의 결과 한 줄 — 어느 탭에서든 화면 뿌리 아래에 한 번(`MegaphoneBannerResultOverlay`).
+    /// 메시지 탭 · 대화의 `blockNotice` 와 따로 둔다(같은 일이 두 자리에 두 번 안 보이게 — 출처가 배너면 이 칸만).
+    package internal(set) var bannerActionNotice: String?
+    package internal(set) var bannerActionNoticeIsError = false
     /// 차단 목록 화면 안 한 줄(차단 해제 실패).
     package internal(set) var blockedListNotice: String?
     package internal(set) var isSendingReport = false
@@ -308,6 +312,8 @@ package final class MessagesStore {
         unblockingUserIDs = []
         blockNotice = nil
         blockNoticeIsError = false
+        bannerActionNotice = nil
+        bannerActionNoticeIsError = false
         blockedListNotice = nil
         isSendingReport = false
         reportNotice = nil

@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.yehsung.aingcheck.core.rules.text.BlockReportText
 import com.yehsung.aingcheck.core.stores.games.GamesWatcherCount
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
@@ -534,7 +536,7 @@ fun BoxScope.BoardConfirmOverlay(
     testTag: String = "board-confirm",
 ) {
     val card: @Composable (Modifier) -> Unit = { modifier ->
-        BoardConfirmCard(title, message, confirmTitle, cancelTitle, onConfirm, onCancel, testTag, modifier)
+        BoardConfirmCard(title, message, confirmTitle, cancelTitle, onConfirm, onCancel, testTag, "$testTag-confirm", "$testTag-cancel", modifier)
     }
     if (LocalBoardSheetsInWindow.current) {
         ModalPresenceMark()
@@ -554,15 +556,57 @@ fun BoxScope.BoardConfirmOverlay(
     card(Modifier.align(Alignment.Center))
 }
 
+/**
+ * 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 판 화면 Box 밖에서 부르는 게임(1:1 테트리스 · 알까기 · 길 건너기 · 박치기 축구 · 언덕 드라이브)의
+ * 기권 확인. 모양은 [BoardConfirmOverlay] 와 같은 가운데 카드다(대표 원문 "가운데 팝업 창으로 하는게 자연스러워").
+ * Android 앱 = 따로 뜬 대화상자 창(막이 상태 바 · 탭 막대까지) · 데스크톱(Windows · 시험) = 화면 위 팝업 막. 뒤로 · 카드 바깥 누름 = [onCancel].
+ * [message] 가 없으면 제목 한 줄만(제목이 이미 잃는 것을 말하는 게임).
+ */
 @Composable
-private fun BoardConfirmCard(
+fun GameConfirmBox(
     title: String,
-    message: String,
+    message: String?,
     confirmTitle: String,
     cancelTitle: String,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     testTag: String,
+    confirmTag: String = "$testTag-confirm",
+    cancelTag: String = "$testTag-cancel",
+) {
+    val card: @Composable (Modifier) -> Unit = { modifier ->
+        BoardConfirmCard(title, message, confirmTitle, cancelTitle, onConfirm, onCancel, testTag, confirmTag, cancelTag, modifier)
+    }
+    if (LocalBoardSheetsInWindow.current) {
+        ModalPresenceMark()
+        BoardConfirmWindow(onCancel) {
+            Box(
+                Modifier.fillMaxWidth().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onCancel() },
+                contentAlignment = Alignment.Center,
+            ) { card(Modifier) }
+        }
+        return
+    }
+    Popup(alignment = Alignment.Center, onDismissRequest = onCancel, properties = PopupProperties(focusable = true)) {
+        Box(
+            Modifier.fillMaxSize().background(BoardSheetScrim)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onCancel() },
+            contentAlignment = Alignment.Center,
+        ) { card(Modifier) }
+    }
+}
+
+@Composable
+private fun BoardConfirmCard(
+    title: String,
+    message: String?,
+    confirmTitle: String,
+    cancelTitle: String,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    testTag: String,
+    confirmTag: String,
+    cancelTag: String,
     modifier: Modifier,
 ) {
     val colors = AingTheme.colors
@@ -575,10 +619,10 @@ private fun BoardConfirmCard(
         verticalArrangement = Arrangement.spacedBy(AingDimens.space3),
     ) {
         Text(title, style = BoardText.headline(), color = colors.label, modifier = Modifier.semantics { heading() })
-        Text(message, style = BoardText.subheadline(), color = colors.label2)
+        if (message != null) Text(message, style = BoardText.subheadline(), color = colors.label2)
         Spacer(Modifier.height(4.dp))
-        BoardButton(confirmTitle, kind = BoardButtonKind.Destructive, fillsWidth = true, testTag = "$testTag-confirm", onClick = onConfirm)
-        BoardButton(cancelTitle, kind = BoardButtonKind.Gray, fillsWidth = true, testTag = "$testTag-cancel", onClick = onCancel)
+        BoardButton(confirmTitle, kind = BoardButtonKind.Destructive, fillsWidth = true, testTag = confirmTag, onClick = onConfirm)
+        BoardButton(cancelTitle, kind = BoardButtonKind.Gray, fillsWidth = true, testTag = cancelTag, onClick = onCancel)
     }
 }
 

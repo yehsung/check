@@ -96,6 +96,7 @@ import com.yehsung.aingcheck.ui.games.minigame.kit.InsetGroup
 import com.yehsung.aingcheck.ui.games.minigame.kit.LoadFailureRow
 import com.yehsung.aingcheck.ui.games.minigame.kit.NoticeKind
 import com.yehsung.aingcheck.ui.games.minigame.kit.PersonAvatar
+import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillButton
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillKind
 import com.yehsung.aingcheck.ui.games.minigame.kit.PillSize
@@ -791,23 +792,18 @@ private fun Spinner() {
     }
 }
 
-/** 기권 확인(불투명 시트 — RULES §2.6). */
+/** 기권 확인(불투명 — RULES §2.6). 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 아래 시트 대신 판 게임과 같은 가운데 상자(GameConfirmBox). 문구 · 꼬리표 그대로. */
 @Composable
 private fun ResignSheet(stake: Long, onResign: () -> Unit, onCancel: () -> Unit) {
-    val colors = AingTheme.colors
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)).clickable(interactionSource = null, indication = null, onClick = onCancel)) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)).background(colors.background)
-                .clickable(interactionSource = null, indication = null) { }.padding(AingDimens.sideMargin).testTag(BumpSoccerDuelTags.RESIGN_SHEET),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(BumpSoccerDuelPhoneText.resignTitle, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = colors.label)
-            Text(if (stake > 0) BumpSoccerDuelPhoneText.resignNote else BumpSoccerDuelText.recordFootnote, style = rowSubtitleStyle(), color = colors.label2)
-            Spacer(Modifier.height(8.dp))
-            PillButton(BumpSoccerDuelText.resign, kind = PillKind.Destructive, size = PillSize.Lg, fillsWidth = true,
-                modifier = Modifier.testTag(BumpSoccerDuelTags.RESIGN_CONFIRM), onClick = onResign)
-            PillButton(BumpSoccerDuelText.cancel, kind = PillKind.Gray, size = PillSize.Lg, fillsWidth = true,
-                modifier = Modifier.testTag(BumpSoccerDuelTags.RESIGN_CANCEL), onClick = onCancel)
-        }
-    }
+    GameConfirmBox(
+        title = BumpSoccerDuelPhoneText.resignTitle,
+        message = if (stake > 0) BumpSoccerDuelPhoneText.resignNote else BumpSoccerDuelText.recordFootnote,
+        confirmTitle = BumpSoccerDuelText.resign,
+        cancelTitle = BumpSoccerDuelText.cancel,
+        onConfirm = onResign,
+        onCancel = onCancel,
+        testTag = BumpSoccerDuelTags.RESIGN_SHEET,
+        confirmTag = BumpSoccerDuelTags.RESIGN_CONFIRM,
+        cancelTag = BumpSoccerDuelTags.RESIGN_CANCEL,
+    )
 }

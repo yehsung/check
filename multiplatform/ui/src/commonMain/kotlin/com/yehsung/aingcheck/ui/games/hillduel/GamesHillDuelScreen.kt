@@ -33,10 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -508,17 +507,20 @@ fun GamesHillDuelMatchView(
         }
     }
     if (confirmingResign) {
-        AlertDialog(
-            onDismissRequest = { confirmingResign = false },
-            // 기권 확인(아이폰 `resignWarning` · [기권하기] [계속하기] — 글 맞춤 ⑩): 판돈이 있으면 잃는 루비까지 말한다.
-            title = { Text(HillDuelPhoneText.resignWarning(match?.stake)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmingResign = false
-                    duel.scope.launch { duel.resign() }
-                }, Modifier.testTag(HillDuelTags.RESIGN_CONFIRM)) { Text(HillDuelPhoneText.confirmResign, color = AingTheme.colors.danger) }
+        // 기권 확인(아이폰 `resignWarning` · [기권하기] [계속하기] — 글 맞춤 ⑩): 판돈이 있으면 잃는 루비까지 말한다.
+        // 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 M3 알림창 대신 판 게임과 같은 가운데 상자(GameConfirmBox).
+        GameConfirmBox(
+            title = HillDuelPhoneText.resignWarning(match?.stake),
+            message = null,
+            confirmTitle = HillDuelPhoneText.confirmResign,
+            cancelTitle = HillDuelPhoneText.keepPlaying,
+            onConfirm = {
+                confirmingResign = false
+                duel.scope.launch { duel.resign() }
             },
-            dismissButton = { TextButton(onClick = { confirmingResign = false }) { Text(HillDuelPhoneText.keepPlaying) } },
+            onCancel = { confirmingResign = false },
+            testTag = "hillDuel.resignConfirmBox",
+            confirmTag = HillDuelTags.RESIGN_CONFIRM,
         )
     }
 }

@@ -120,7 +120,7 @@ import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.CharacterExpression
 import com.yehsung.aingcheck.ui.games.GamesMatchHeaderBar
 import com.yehsung.aingcheck.ui.games.GamesRulesBookButton
-import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
+import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 
 /** 판 구동기가 아직 없을 때(시드를 받기 전) 그릴 빈 판 — 맥 창과 같은 자리표시다. */
 private val placeholderGame: TetrisGame by lazy { TetrisGame(0uL) }
@@ -259,17 +259,18 @@ fun GamesTetrisDuelMatchView(
     }
     // 확인은 **불투명 대화상자**로 — 기권만 확인을 받는다(판돈을 잃는다). 조작 버튼에는 확인을 넣지 않는다(계약 ⑥).
     if (confirmsResign && phone) {
-        // 〔새 디자인 4단계 · §10 C20〕 폰: 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로. Windows 는 옛 창.
-        ConfirmSheet(
+        // 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 폰: 기권 확인 = 판 게임과 같은 가운데 상자(GameConfirmBox). 문구 · 결과 그대로. Windows 는 옛 창.
+        GameConfirmBox(
             title = TetrisPhoneText.resignConfirmTitle,
             message = if (chrome.stake <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else TetrisPhoneText.resignWarning,
-            confirmText = TetrisPhoneText.confirmResign,
-            cancelText = TetrisPhoneText.keepPlaying,
+            confirmTitle = TetrisPhoneText.confirmResign,
+            cancelTitle = TetrisPhoneText.keepPlaying,
             onConfirm = {
                 confirmsResign = false
                 scope.launch { tetris.resign() }
             },
-            onDismiss = { confirmsResign = false },
+            onCancel = { confirmsResign = false },
+            testTag = "tetris.duel.resignConfirm",
         )
     } else if (confirmsResign) {
         ModalPresenceMark()

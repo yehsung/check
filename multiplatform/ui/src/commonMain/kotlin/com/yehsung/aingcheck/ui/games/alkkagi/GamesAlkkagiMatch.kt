@@ -88,7 +88,7 @@ import com.yehsung.aingcheck.ui.components.kit.AingButton
 import com.yehsung.aingcheck.ui.components.kit.ButtonKind
 import com.yehsung.aingcheck.ui.components.kit.ButtonSize
 import com.yehsung.aingcheck.ui.icons.AppIcon
-import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
+import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 
 object AlkkagiTags {
     const val MATCH = "alkkagi.match"
@@ -184,16 +184,18 @@ fun GamesAlkkagiMatchView(
         }
     }
     if (confirmingResign) {
-        // 〔새 디자인 4단계 · §10 C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
-        ConfirmSheet(
+        // 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 기권 확인 = 판 게임과 같은 가운데 상자(GameConfirmBox). 문구 · 결과 그대로.
+        GameConfirmBox(
             title = AlkkagiPhoneText.resignWarning(state.stake?.toInt()),
-            confirmText = AlkkagiPhoneText.confirmResign,
-            cancelText = AlkkagiPhoneText.keepPlaying,
+            message = null,
+            confirmTitle = AlkkagiPhoneText.confirmResign,
+            cancelTitle = AlkkagiPhoneText.keepPlaying,
             onConfirm = {
                 confirmingResign = false
                 alkkagi.scope.launch { alkkagi.resign() }
             },
-            onDismiss = { confirmingResign = false },
+            onCancel = { confirmingResign = false },
+            testTag = "alkkagi.resignConfirm",
         )
     }
 }

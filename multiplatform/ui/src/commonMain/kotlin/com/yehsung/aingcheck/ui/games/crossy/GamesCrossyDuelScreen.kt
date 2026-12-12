@@ -146,7 +146,7 @@ import com.yehsung.aingcheck.ui.games.GamesSimpleRankRow
 import com.yehsung.aingcheck.ui.games.GamesStakeCell
 import com.yehsung.aingcheck.ui.games.GamesMatchHeaderBar
 import com.yehsung.aingcheck.ui.games.gomoku.BoardStakeLine
-import com.yehsung.aingcheck.ui.components.kit.ConfirmSheet
+import com.yehsung.aingcheck.ui.games.gomoku.GameConfirmBox
 
 object CrossyDuelTags {
     const val LOBBY: String = "crossyDuel.lobby"
@@ -500,17 +500,19 @@ fun GamesCrossyDuelMatchView(
         GamesBottomBar { MatchFooter(duel, phase, snapshot, onResign = { confirmingResign = true }) }
     }
     if (confirmingResign) {
-        // 〔새 디자인 4단계 · §10 C20〕 기권 확인 = 아래 확인 시트(오목과 같은 한 벌). 문구 · 결과 그대로.
-        ConfirmSheet(
+        // 〔판 14 · 대표 고칠 점 ① — 기권 창은 가운데 상자〕 기권 확인 = 판 게임과 같은 가운데 상자(GameConfirmBox). 문구 · 결과 그대로.
+        GameConfirmBox(
             // 〔판 10〕 판돈 없는 판은 잃을 루비가 없다.
             title = if ((duel.match?.stake ?: 1) <= 0) com.yehsung.aingcheck.core.stores.games.DuelGroupText.resignFree else CrossyDuelPhoneText.resignWarning,
-            confirmText = CrossyDuelPhoneText.confirmResign,
-            cancelText = CrossyDuelPhoneText.keepPlaying,
+            message = null,
+            confirmTitle = CrossyDuelPhoneText.confirmResign,
+            cancelTitle = CrossyDuelPhoneText.keepPlaying,
             onConfirm = {
                 confirmingResign = false
                 duel.scope.launch { duel.resign() }
             },
-            onDismiss = { confirmingResign = false },
+            onCancel = { confirmingResign = false },
+            testTag = "crossy.duel.resignConfirm",
         )
     }
 }

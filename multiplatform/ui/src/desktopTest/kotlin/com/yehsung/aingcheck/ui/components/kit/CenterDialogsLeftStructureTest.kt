@@ -27,8 +27,7 @@ class CenterDialogsLeftStructureTest {
             "${ui}games/tetris/GamesTetrisDuelMatchView.kt",
             // 차단 해제 확인도 폰은 시트 · Windows 길만 옛 창.
             "${ui}screens/settingscommon/BlockedPeopleScreen.kt",
-            // 언덕은 이번 판 그대로(아이폰도 남김).
-            "${ui}games/hillduel/GamesHillDuelScreen.kt",
+            // 언덕 1:1 기권 확인은 판 14 대표 고칠 점 ①(기권 창은 가운데 상자)로 M3 알림창에서 판 게임 가운데 상자(GameConfirmBox)로 옮겼다 — 목록에서 뺀다.
             // 대표 12-09: 판 14 의 윷 · 줄다리기 코드는 손대지 않는다.
             "${ui}games/yut/GamesYutScreen.kt",
             "${ui}games/tug/GamesTugScreen.kt",

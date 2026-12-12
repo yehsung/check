@@ -2661,6 +2661,8 @@ extension WorkTimerStore {
                 // working 으로 세우므로, 누가 닫았든(클라 stopWork/서버 스캐빈저) 닫힌 행의 모양이 같아
                 // 동일하게 동작한다. 문구는 refreshTeamStatus 의 정규화 가드가 이 주기 동안 지켜 준다.
                 syncMessage = Self.remoteAbandonedCloseNotice
+                // 셋째 판: 아래 줄 알림 대신 시간 말풍선이 다음 근무 시작까지 까닭을 말한다(마지막 신호 시각).
+                lastWorkEndNote = WorkEndNote(cause: .abandoned, endedAt: seen)
             } else if let seen = ownMember.lastSeenAt ?? ownMember.updatedAt,
                       clock().timeIntervalSince(seen) <= Self.abandonedSessionThresholdSeconds {
                 // [0.3.51 — 폰도 근무를 끝낸다] 신호가 신선한 강하 = **다른 기기에서 사람이 끝냈다**(폰 [근무 종료]는 서버가
@@ -2671,6 +2673,7 @@ extension WorkTimerStore {
                 //     열어 버리면 방금 폰에서 누른 종료가 무의미해진다. 억제는 1시간 부재로 풀린다(스케줄러 onAbsenceGap) —
                 //     폰 근무가 자리비움으로 끝난 경우(맥 입력도 2시간 30분 넘게 없었다)는 돌아오는 순간 공백이 이미 1시간을 넘는다.
                 syncMessage = Self.remoteEndedElsewhereNotice
+                lastWorkEndNote = WorkEndNote(cause: .elsewhere, endedAt: seen)
                 suppressAutoStart(now: clock())
             }
             startedAt = nil

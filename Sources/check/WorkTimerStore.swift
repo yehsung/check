@@ -2257,6 +2257,9 @@ final class WorkTimerStore {
     /// 무력화하기 때문이다. **nil(모름)도 재개하지 않는다** — 이 스토어의 다른 자동 판정과 같은 방향의
     /// 안전한 실패다(모를 때는 사용자의 시간을 늘리는 쪽으로 움직이지 않는다).
     @ObservationIgnored var lastAutoClosedReason: AutoCloseReason?
+    /// 근무가 저절로 끝난 까닭(맥 셋째 판 — 큰 시간 말풍선 '잠자기로 14:02에 자동 종료됐어요'). 위 재개 대상과 **따로** 둔다:
+    /// 재개 대상은 5분 이어 가기 · 30분 창 판정이 지우지만, 이 글은 다음 근무 시작(`start` · `stop`)까지 남는다(`UX3HomeRules.swift`).
+    var lastWorkEndNote: WorkEndNote?
     /// 자동 마감이 accumulatedSeconds 에 더한 그 세션의 '오늘 몫'(초). 되돌리기가 이 값을 도로 빼서
     /// 재개된 세션 구간이 누적과 진행분에 이중 계상되는 것을 막는다.
     var lastAutoClosedSeconds: Int = 0
@@ -2611,6 +2614,8 @@ final class WorkTimerStore {
         // 막힌 동안(판 1 §7-2 — 서버가 이 판을 거절 중)은 새 근무를 열지 않는다. 열면 대기열에만 쌓이고 서버엔 못 간다
         // (단축키 · 넛지 · 5분 이어 가기 모두 이 문을 지난다). 이미 보낸 것은 그대로다 — WorkTimerStoreBootstrap 머리말.
         guard !isBlockedForUpdate else { return }
+        // 근무가 다시 시작되면 지난 종료의 까닭(시간 말풍선)은 끝이다(셋째 판 — 5분 이어 가기로 이어 가도 같다).
+        lastWorkEndNote = nil
         // 종료 5분 안 다시 시작이면 새 세션을 만들지 않고 방금 닫은 그 세션을 이어 간다(0.3.89 — WorkTimerStoreQuickResume).
         // **새 세션을 만들기 전**이어야 한다(순서가 뒤바뀌면 세션이 둘이 된다).
         if let anchor = quickResumeCandidate(now: now) {
@@ -2677,6 +2682,8 @@ final class WorkTimerStore {
 
     func stop(now: Date = Date()) {
         guard let startedAt else { return }
+        // 사람이 끝낸 근무에는 '저절로 끝난 까닭'이 없다(셋째 판 시간 말풍선 — 흡수한 근무를 끝낸 경우의 옛 까닭을 남기지 않게).
+        lastWorkEndNote = nil
         // stop() 의 호출자는 전부 사용자의 명시적 의사다(팝오버 토글·12시간 배너 [지금 종료]·앱 종료 시퀀스).
         // 자동 마감은 autoStop/서버 경유라 이 함수를 타지 않는다. 그러므로 여기서 자동 시작을 억제한다 —
         // "원치 않으면 근무 종료를 누르면 된다"(v0.2.12 계약)가 실제로 성립하려면 종료가 붙어 있어야 한다.
@@ -3089,6 +3096,8 @@ final class WorkTimerStore {
         )
         accumulatedSeconds += closedTodaySeconds
         accumulatedDayStart = TeamWeeklyGoal.koreanDayStart(for: endedAt)
+        // 시간 말풍선의 까닭(셋째 판) — 아래 재개 대상과 달리 다음 근무 시작까지 남는다.
+        lastWorkEndNote = WorkEndNote(reason: reason, endedAt: endedAt)
         // ── 자동 재개 대상 등록 ────────────────────────────────────────────────────────
         // **releaseSessionOwnership() 보다 앞이다** — 그 함수가 소유 강도의 증거를 지우기 전에 물려받아야
         // 재개가 '강한 소유자 최대 한 명' 규칙을 깨지 않는다(autoCloseAbandonedOwnSessionIfNeeded 와 같은 규약).

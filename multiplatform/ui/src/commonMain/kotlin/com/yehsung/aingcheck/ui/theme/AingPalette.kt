@@ -153,6 +153,15 @@ object AingPalette {
     /** 내 줄 바탕. */
     val mineHighlight = AingPair(AingRgb.hex(0x6346C4, 0.06), AingRgb.hex(0xC9B8FF, 0.07))
 
+    // MARK: 〔판 14 · 대표 고칠 점 ③〕 대화방 강조색 — 어두운 모드만 판 13 파랑(대표 원문 "채팅창 같은곳은 화이트모드면 몰라도 블랙 모드일땐 지금 배포버전
+    // 앱 처럼 파란게 디자인적으로 더 나아보이네"). 밝은 값 = 위 라벤더 accent 가족 그대로. 어두운 값 = 판 13(eb6cd7fb — 그때 Swift
+    // MobileThemePalette @ 1b8260d 와 대조된 값) accent 가족 숫자 그대로. 대화방(1:1 · 그룹) 안에서만 AingChatColors 가 accent 가족 자리에 넣는다.
+    val chatAccent = AingPair(accent.light, AingRgb(0.33, 0.67, 1.0))
+    val chatAccentFill = AingPair(accentFill.light, AingRgb.hex(0x2A74DE))
+    val chatAccentTint = AingPair(accentTint.light, AingRgb(0.33, 0.67, 1.0, 0.11))
+    val chatAccentLine = AingPair(accentLine.light, AingRgb(0.33, 0.67, 1.0, 0.38))
+    val onChatAccentFill = AingPair(onAccentFill.light, AingRgb.hex(0xFFFFFF))
+
     val working = AingPair(AingRgb.hex(0x107449), AingRgb.hex(0x7BE0B5))
     val workingDot = AingPair(AingRgb.hex(0x2FC47E), AingRgb.hex(0x7BE0B5))
     val workingTint = AingPair(AingRgb.hex(0x2FC47E, 0.14), AingRgb.hex(0x7BE0B5, 0.14))

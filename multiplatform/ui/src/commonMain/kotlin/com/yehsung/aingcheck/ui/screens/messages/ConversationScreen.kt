@@ -149,6 +149,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.rememberNow
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberStickerArt
 import com.yehsung.aingcheck.ui.screens.session.kit.sf
 import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingChatColors
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.theme.AingType
 import com.yehsung.aingcheck.ui.components.ModalPresenceMark
@@ -168,9 +169,27 @@ object ConversationText {
  * 대화 화면. [onBack] 은 목록으로 돌아간다. [onLeave] 는 차단·"신고하면서 차단" 뒤에 부른다 — 그 대화는 이미 숨었으니 목록으로 빠져나온다.
  * [composerState] 는 계측 시험(IME 재생)이 입력칸 상태를 쥐려고 넘긴다.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
 @Composable
 fun ConversationScreen(
+    store: MessagesStore,
+    peerID: String,
+    onBack: () -> Unit,
+    onLeave: () -> Unit = onBack,
+    modifier: Modifier = Modifier,
+    composerState: TextFieldState? = null,
+    onPickPhoto: (() -> Unit)? = null,
+    profile: PersonProfileDeps? = null,
+    isPhone: Boolean = false,
+) {
+    // 〔판 14 · 대표 고칠 점 ③〕 폰 대화방은 어두운 모드에서 강조색 가족이 판 13 파랑(밝은 모드 · Windows 그대로).
+    AingChatColors(enabled = isPhone) {
+        ConversationScreenContent(store, peerID, onBack, onLeave, modifier, composerState, onPickPhoto, profile, isPhone)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalUuidApi::class)
+@Composable
+private fun ConversationScreenContent(
     store: MessagesStore,
     peerID: String,
     onBack: () -> Unit,

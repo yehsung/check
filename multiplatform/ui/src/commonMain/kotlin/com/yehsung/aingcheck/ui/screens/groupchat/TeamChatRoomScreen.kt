@@ -155,6 +155,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.rememberStickerArt
 import com.yehsung.aingcheck.ui.screens.session.kit.hairlineBorder
 import com.yehsung.aingcheck.ui.screens.session.kit.isComposing
 import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingChatColors
 import com.yehsung.aingcheck.ui.theme.AingTheme
 import com.yehsung.aingcheck.ui.screens.messages.MessagesPhotoUnavailableLabel
 import androidx.compose.ui.text.style.TextAlign
@@ -206,9 +207,23 @@ object TeamChatRowMetrics {
  * 그룹 대화방(Dest.TeamChat(teamId)). 서 있는 동안 스토어는 그 방이 열렸다고 안다(open/close). 방이 닫히면(`not_member`) [onBack] 으로 빠진다.
  * [onPickPhoto] 는 시스템 사진 고르기(Android 껍데기가 넣는다 — 없으면 [사진] 단추 없음).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TeamChatRoomScreen(
+    store: TeamChatStore,
+    teamID: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPickPhoto: (() -> Unit)? = null,
+    profile: PersonProfileDeps? = null,
+    onOpenGroup: (() -> Unit)? = null,
+) {
+    // 〔판 14 · 대표 고칠 점 ③〕 그룹 대화방(폰만 씀)은 어두운 모드에서 강조색 가족이 판 13 파랑(밝은 모드 그대로).
+    AingChatColors { TeamChatRoomContent(store, teamID, onBack, modifier, onPickPhoto, profile, onOpenGroup) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TeamChatRoomContent(
     store: TeamChatStore,
     teamID: String,
     onBack: () -> Unit,

@@ -56,6 +56,19 @@ fun AingDarkColors(content: @Composable () -> Unit) {
     }
 }
 
+/**
+ * 〔판 14 · 대표 고칠 점 ③〕 대화방(1:1 · 그룹) 안: 어두운 모드에서만 강조색 가족(내 말풍선 · 보내기 단추 · 안 읽음 '1' · 새 글 단추 · 내 반응 ·
+ * 방에서 뜬 시트의 주 단추 …)을 판 13 파랑으로([AingColors.forChat]). 밝은 모드 · [enabled] 거짓(Windows 옛 화면)이면 그대로.
+ * 두 모드의 구성은 같다 — 색만 다르다(대표 상시 규칙 #r_HxsSbcUerv2o).
+ */
+@Composable
+fun AingChatColors(enabled: Boolean = true, content: @Composable () -> Unit) {
+    val base = AingTheme.colors
+    // 늘 같은 자리에서 감싼다 — 모드가 바뀔 때 감쌈을 넣었다 뺐다 하면 방 화면이 통째로 새로 그려져 기억(스크롤 · 불러온 글 · 열린 방)이
+    // 날아간다(12-12 에뮬레이터에서 어두운 → 밝은 전환 뒤 방이 다시 불러오기로 돌아간 것).
+    CompositionLocalProvider(LocalAingColors provides (if (enabled) base.forChat() else base), content = content)
+}
+
 /** 다크 여부로 직접 고르는 입구(스냅숏·미리보기). [typography] 는 시험이 글꼴을 갈아 끼울 때만 준다. */
 @Composable
 fun AingTheme(dark: Boolean, typography: Typography? = null, content: @Composable () -> Unit) {

@@ -7,7 +7,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 
 @Immutable
-class AingColors private constructor(val isDark: Boolean) {
+class AingColors private constructor(val isDark: Boolean, private val chatBlue: Boolean = false) {
     private fun c(pair: AingPair): Color = pair.pick(isDark).toColor()
 
     // 바탕·표면
@@ -43,11 +43,17 @@ class AingColors private constructor(val isDark: Boolean) {
     val label3Text = c(AingPalette.label3Text)
 
     // 뜻 색
-    val accent = c(AingPalette.accent)
-    val accentFill = c(AingPalette.accentFill)
-    val accentTint = c(AingPalette.accentTint)
-    val accentLine = c(AingPalette.accentLine)
-    val onAccentFill = c(AingPalette.onAccentFill)
+    // 〔판 14 · 대표 고칠 점 ③〕 대화방 판([forChat] — 어두운 모드만)은 이 다섯 자리를 판 13 파랑(AingPalette.chat*)으로 채운다.
+    val accent = c(if (chatBlue) AingPalette.chatAccent else AingPalette.accent)
+    val accentFill = c(if (chatBlue) AingPalette.chatAccentFill else AingPalette.accentFill)
+    val accentTint = c(if (chatBlue) AingPalette.chatAccentTint else AingPalette.accentTint)
+    val accentLine = c(if (chatBlue) AingPalette.chatAccentLine else AingPalette.accentLine)
+    val onAccentFill = c(if (chatBlue) AingPalette.onChatAccentFill else AingPalette.onAccentFill)
+    /** 대화방 판(어두운 모드 파랑)인가. */
+    val isChatBlue: Boolean get() = chatBlue
+
+    /** 〔판 14 · 대표 고칠 점 ③〕 대화방 안에서 쓸 판: 어두운 모드면 강조색 가족이 판 13 파랑인 판, 밝은 모드면 그대로. */
+    fun forChat(): AingColors = if (isDark) ChatDark else this
     val tabSelected = c(AingPalette.tabSelected)
     /** 내 줄 바탕. */
     val mineHighlight = c(AingPalette.mineHighlight)
@@ -155,6 +161,7 @@ class AingColors private constructor(val isDark: Boolean) {
 
         val Light = AingColors(isDark = false)
         val Dark = AingColors(isDark = true)
+        private val ChatDark = AingColors(isDark = true, chatBlue = true)
 
         fun of(dark: Boolean): AingColors = if (dark) Dark else Light
     }

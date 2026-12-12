@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -286,12 +287,14 @@ fun rememberReversiWarningIntensity(store: ReversiStore): Double {
 
 /** 돌 하나(판 그림과 같은 칠). [color] 가 null 이면 반은 흑 · 반은 백(무작위 고르기 · 게임 기호와 같은 뜻). 그림뿐이라 화면 읽기 노드가 없다(뜻은 옆 글자가 말한다). */
 @Composable
-fun ReversiStoneDot(color: ReversiColor?, size: Dp, modifier: Modifier = Modifier) {
+fun ReversiStoneDot(color: ReversiColor?, size: Dp, modifier: Modifier = Modifier, outlineBlack: Color? = null) {
     Canvas(modifier.size(size)) {
         val r = this.size.minDimension / 2 * 0.84f
         val c = Offset(this.size.width / 2, this.size.height / 2)
         if (color != null) {
             drawReversiStone(c, r, color, 1f)
+            // 〔판 14 출시 전 R12 · 아이폰 eab688285〕 수 기록 칩에서만 흑돌에 옅은 테 1 — 어두운 칩 바탕(fill) 위에서 흑돌이 바탕과 같은 색이라 안 보였다.
+            if (outlineBlack != null && color == ReversiColor.black) drawCircle(outlineBlack, radius = r, center = c, style = Stroke(width = 1.dp.toPx()))
         } else {
             drawReversiStone(c, r, ReversiColor.white, 1f)
             val half = Path().apply {

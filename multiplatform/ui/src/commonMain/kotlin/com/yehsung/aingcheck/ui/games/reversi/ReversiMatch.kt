@@ -463,7 +463,7 @@ internal fun ReversiMoveList(plies: List<ReversiPly>, counts: ReversiCounts) {
                         horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically,
                     ) {
                         chip.number?.let { Text("$it.", style = MaterialTheme.typography.labelSmall, color = colors.label3Text) }
-                        ReversiStoneDot(chip.color, 11.dp)
+                        ReversiStoneDot(chip.color, 11.dp, outlineBlack = if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) colors.label3 else null)
                         Text(chip.text, style = BoardText.digits(BoardText.rowSubtitle()).copy(fontWeight = if (isLast) FontWeight.Bold else FontWeight.Normal),
                             color = if (isLast) colors.label else colors.label2)
                     }

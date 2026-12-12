@@ -408,9 +408,11 @@ private struct GamesGomokuChatBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 11)
                 .padding(.vertical, 6)
+                // 〔1.0.25 출시 전 R11〕 받은 말풍선은 서랍(유리) 위에서 `fill` — bubbleIn(밝은 #F8F6FC)은 서랍 바탕과 같아
+                // 밝은 모드에서 모양이 사라졌다. 메시지 화면의 bubbleIn 값은 그대로 둔다(서랍에서만).
                 .background(
                     RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
+                        .fill(message.isMine ? MobileTheme.accentFill : MobileTheme.fill)
                 )
             if !message.isMine { Spacer(minLength: 48) }
         }

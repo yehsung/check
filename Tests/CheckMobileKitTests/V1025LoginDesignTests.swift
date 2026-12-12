@@ -30,9 +30,15 @@ struct V1025LoginDesignTests {
         #expect(cells.contains("prompt: Text(verbatim: \"\")"), "라벨이 자리표시로 칸 뒤에 비친다")
     }
 
-    @Test("구글 = 보조 단추 바탕(회색 단추와 같은 바탕 · 가장자리)")
+    /// 〔1.0.25 출시 전 R07 · 안드로이드와 맞춤〕 전엔 앱 보조 단추 바탕(surface + 가장자리)이었다 — 구글 브랜딩 지침 색으로 바꿨다.
+    @Test("구글 = 지침 색 단추(밝은 #FFFFFF · 테 #747775 · 글 #1F1F1F / 어두운 #131314 · #8E918F · #E3E3E3) · 글 'Google로 계속하기'")
     func google() throws {
         let social = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSocialViews.swift")
-        #expect(social.contains(".background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))"))
+        #expect(social.contains(".background(Capsule().fill(googleColors.fill))"))
+        #expect(social.contains(".overlay(Capsule().strokeBorder(googleColors.stroke, lineWidth: 1))"))
+        #expect(social.contains("(Self.rgb(0x131314), Self.rgb(0x8E918F), Self.rgb(0xE3E3E3))"))
+        #expect(social.contains("(Self.rgb(0xFFFFFF), Self.rgb(0x747775), Self.rgb(0x1F1F1F))"))
+        #expect(!social.contains("Capsule().fill(MobileTheme.surface).aingEdge(Capsule())"), "앱 남색 바탕이 남았다(지침 Don't)")
+        #expect(MobileSocialText.google == "Google로 계속하기")
     }
 }

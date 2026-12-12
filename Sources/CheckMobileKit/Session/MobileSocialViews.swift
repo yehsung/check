@@ -127,10 +127,21 @@ final class MobileAppleAuthorizer: NSObject, MobileAppleAuthorizing, ASAuthoriza
     }
 }
 
-/// [애플로 계속하기](시스템 단추) · [구글로 계속하기] · 실패 한 줄.
+/// [Apple로 계속하기](시스템 단추) · [Google로 계속하기] · 실패 한 줄.
 struct MobileSocialButtons: View {
     let social: MobileSocialSignInStore
     @Environment(\.colorScheme) private var colorScheme
+
+    /// 〔R07〕 구글 단추 색 — developers.google.com/identity/branding-guidelines 의 밝은 · 어두운 테마 값(안드로이드 SocialSignInSlot 과 같음).
+    private var googleColors: (fill: Color, stroke: Color, text: Color) {
+        colorScheme == .dark
+            ? (Self.rgb(0x131314), Self.rgb(0x8E918F), Self.rgb(0xE3E3E3))
+            : (Self.rgb(0xFFFFFF), Self.rgb(0x747775), Self.rgb(0x1F1F1F))
+    }
+
+    private static func rgb(_ hex: Int) -> Color {
+        Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
 
     var body: some View {
         VStack(spacing: MobileTheme.space2) {
@@ -168,12 +179,14 @@ struct MobileSocialButtons: View {
                     } else {
                         MobileGoogleLogo().frame(width: 20, height: 20)  // 〔1.0.25 출시 전 R07〕 공식 G 로고(전엔 보라 글자 'G')
                     }
-                    Text(MobileSocialText.google).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label)
+                    Text(MobileSocialText.google).font(.body.weight(.semibold)).foregroundStyle(googleColors.text)
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 50)
-                // 〔새 디자인 §9〕 구글 = 보조 단추(Btn.sec — AingButton 회색과 같은 바탕 · 가장자리).
-                .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
+                // 〔1.0.25 출시 전 R07〕 구글 브랜딩 지침의 단추 색(밝은 테마 흰 바탕 · 어두운 테마 #131314) — 안드로이드와 같은 값.
+                // 지침: 색 'G'를 밝은 · 어두운 · 중립 말고 다른 색 바탕에 두지 않는다(앱 남색 surface 가 걸릴 수 있어 바꿨다). 구성은 두 모드 같음.
+                .background(Capsule().fill(googleColors.fill))
+                .overlay(Capsule().strokeBorder(googleColors.stroke, lineWidth: 1))
             }
             .buttonStyle(.plain)
             .disabled(social.isWorking)

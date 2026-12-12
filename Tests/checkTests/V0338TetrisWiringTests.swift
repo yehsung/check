@@ -346,7 +346,8 @@ func tetrisEngineNeverReadsTheWallClock() throws {
 @Test("맥 패널: 세 칩을 그리고 테트리스 캔버스는 아직 비어 있다(화면 단계가 채운다)")
 func macPanelWiresTheThirdChipAndLeavesTheCanvasEmpty() throws {
     let panel = v0338Stripped(try #require(try v0338SweptSources()["MiniGamePanel.swift"]))
-    #expect(panel.contains("MiniGameKind.macCases"), "맥 헤더가 맥 목록을 안 쓴다")
+    // 0.4.6.1: 맥 목록에서 내린 게임(언덕 드라이브 · 아잉 탱크)을 뺀 `macShownCases` 를 쓴다(`MacGamesTakedown`).
+    #expect(panel.contains("MiniGameKind.macShownCases"), "맥 헤더가 맥 목록을 안 쓴다")
     #expect(!panel.contains("MiniGameKind.allCases"), "맥 헤더가 아직 allCases 를 돈다 — 플랫폼 목록으로 갈라라")
     // 기존 두 게임의 잎 뷰 배선은 그대로다.
     #expect(panel.contains("TimingBarGameView(host: host, input: input)"))

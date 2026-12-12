@@ -13,13 +13,13 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\.(v0406VersionAndChangelog|v0405VersionAndChangelog|v04041VersionAndChangelog|v04041YutTugLeaveTheSidebar|v0404VersionAndChangelog|v0387SantaShipsHidden)\('
-@Test("버전 0.4.6 / 149 · CHANGELOG 0.4.6 이 맨 위(두 줄 · 배너 폭 안 · 내부 어휘 없음 · 꺼진 기능 · 내린 게임 안 적음)")
+@Test("CHANGELOG 0.4.6(두 줄 · 배너 폭 안 · 내부 어휘 없음 · 꺼진 기능 · 내린 게임 안 적음) — 버전 고정은 0.4.6.1 게이트로")
 func v0406VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
     let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
     let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.4.6</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>149</string>"))
+    // 0.4.6.1 부터 버전 고정 · 맨 위 단언은 V04061ReleaseTests 가 든다(관행 — 0.4.6 섹션 글 단언만 남긴다).
+    _ = squashed
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.6\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
@@ -35,7 +35,4 @@ func v0406VersionAndChangelog() throws {
                    "윷놀이", "줄다리기", "반응", "잠그", "막기", "주간 목표", "눈사람"] {
         #expect(!section.contains(banned), "사용자 문구에 내부 어휘 · 꺼진 기능 · 내린 게임('\(banned)')이 있다")
     }
-    // 맨 위 섹션이어야 한다(릴리스 스크립트가 맨 위 버전을 쓴다).
-    let top = try #require(changelog.range(of: "\n## ")).upperBound
-    #expect(changelog[top...].hasPrefix("0.4.6\n"), "0.4.6 이 맨 위 섹션이 아니다")
 }

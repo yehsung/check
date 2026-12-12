@@ -535,7 +535,9 @@ struct CheckMenuView: View {
 
     /// 팝오버에 띄울 받은 **언덕 드라이브 1:1** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판을 걷은 목록만 읽는다.
     private var hillDuelBannerInvite: HillDuelInviteRow? {
-        previewHillDuelInvite ?? store.hillDuel.visibleInvites.first
+        // 0.4.6.1: 내린 게임의 신청 배너는 띄우지 않는다(`MacGamesTakedown`).
+        guard !MacGamesTakedown.hidesHillDuel else { return nil }
+        return previewHillDuelInvite ?? store.hillDuel.visibleInvites.first
     }
 
     /// 배너 [수락]: 서버 수락 → 1:1 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
@@ -674,7 +676,9 @@ struct CheckMenuView: View {
 
     /// 팝오버에 띄울 받은 **박치기 축구 1:1** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판 · 닫힌 문을 걷은 목록만 읽는다.
     private var bumpSoccerBannerInvite: BumpSoccerDuelInviteRow? {
-        previewBumpSoccerInvite ?? store.bumpSoccerDuel.visibleInvites.first
+        // 0.4.6.1: 내린 게임의 신청 배너는 띄우지 않는다(`MacGamesTakedown`).
+        guard !MacGamesTakedown.hidesBumpSoccer else { return nil }
+        return previewBumpSoccerInvite ?? store.bumpSoccerDuel.visibleInvites.first
     }
 
     /// 배너 [수락]: 서버 수락 → 박치기 축구 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다

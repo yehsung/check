@@ -99,7 +99,7 @@ enum MiniGameWindowLayout {
     static let sidebarSoloReservedRows = 4
     /// 혼자 하기 격자 줄 수 — 비워 두는 넷과 실제로 필요한 줄 수 중 큰 쪽.
     static var sidebarSoloGridRows: Int {
-        let needed = (MiniGameKind.macCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
+        let needed = (MiniGameKind.macShownCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
         return max(sidebarSoloReservedRows, needed)
     }
     /// 혼자 하기 묶음 세로(머리 + 격자). 지금 202.
@@ -2232,10 +2232,13 @@ struct MiniGameSidebar: View {
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
                     // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(`MiniGameDuelDoor.hiddenFromSidebar` — 다시 열 때 두 줄을 되살린다).
-                    if showsHillDuel {
+                    // 언덕 드라이브 1:1 · 박치기 축구 문은 0.4.6.1 에서 내렸다(`MacGamesTakedown.hiddenDuelDoors` — 다시 열 때 그 집합을 비운다).
+                    if showsHillDuel && !MacGamesTakedown.hidesHillDuel {
                         MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
                     }
-                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
+                    if !MacGamesTakedown.hidesBumpSoccer {
+                        MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
+                    }
                 }
             }
             .disabled(!doorsOpen)
@@ -2272,7 +2275,7 @@ struct MiniGameSidebar: View {
     /// 위 → 아래). 비워 둔 칸 자리까지 묶음 높이를 잡아 같이 하기 칸이 늘 같은 y 에서 시작한다(`sidebarSoloGroupHeight`).
     /// `LazyVGrid` 를 안 쓰는 이유: 칸이 여덟이 상한이라 게으를 것이 없고, 렌더 시험(ImageRenderer)이 그대로 찍는 쪽이 낫다.
     private var soloGroup: some View {
-        let kinds = MiniGameKind.macCases
+        let kinds = MiniGameKind.macShownCases
         let columns = MiniGameWindowLayout.sidebarSoloColumns
         let rows = stride(from: 0, to: kinds.count, by: columns).map { Array(kinds[$0..<min($0 + columns, kinds.count)]) }
         return VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {

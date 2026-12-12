@@ -103,9 +103,10 @@ struct CheckApp: App {
             // 받은 **아잉 줄다리기** 신청도 같은 점(길건너 · 알까기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
             hasTugInvite: appDelegate.store.tug.hasIncomingInvite,
             // 받은 **언덕 드라이브 1:1** 신청도 같은 점(알까기 · 줄다리기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
-            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite,
+            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite && !MacGamesTakedown.hidesHillDuel,
             // 받은 **박치기 축구 1:1** 신청도 같은 점(알까기 · 언덕과 같은 사정). 만료 · 차단 · 내 판 · 닫힌 문은 스토어가 걷어 이 값을 내린다.
-            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite
+            // 0.4.6.1: 내린 두 게임(언덕 1:1 · 박치기 축구)은 점을 세우지 않는다(`MacGamesTakedown`).
+            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite && !MacGamesTakedown.hidesBumpSoccer
         )
     }
 }

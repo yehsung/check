@@ -312,9 +312,10 @@ struct V0406GroupGameBlocksMacScreensTests {
 
     @Test func 설정_칸은_내린_윷놀이_줄다리기_줄을_세우지_않고_저장된_값은_그대로() throws {
         // 12-12: 0.4.6 은 윷놀이 · 줄다리기를 숨긴 채 낸다(#d_C5un7dW45ppb) — 안드로이드 판 14처럼 고르기 줄도 열 개.
-        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug])
+        // 0.4.6.1: 언덕 드라이브 · 박치기 축구도 내려(`MacGamesTakedown`) 고르기 줄은 여덟.
+        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug, GameBlockKey.hill, GameBlockKey.bumpSoccer])
         #expect(GroupGameBlocksSection.pickableGames.map(\.key)
-                == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "hill", "bump_soccer"])
+                == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong"])
         #expect(Set(MiniGameDuelDoor.allCases.map(\.gameBlockKey)) == Set(GameBlockKey.ordered.map(\.key)), "문과 잠그기 키가 하나씩 맞아야 한다")
         // 이미 저장된 숨긴 키는 다른 줄을 눌러도 남는다(고르기는 저장 값에서 시작한다).
         let (store, _) = ggsStore("hidden-kept", blocks: [GameBlockKey.yut, GameBlockKey.gomoku])

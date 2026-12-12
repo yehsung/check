@@ -123,10 +123,11 @@ struct V03xxAlkkagiSidebarTests {
         // 줄이 선다 — 레이아웃 줄 수는 세지 않는다. 열두째 문(아잉 박치기 축구)은 늘 선다.
         #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
         #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 12)
-        // 0.4.4.1: 윷놀이 · 줄다리기 줄을 내렸다(`MiniGameDuelDoor.hiddenFromSidebar`) — 레이아웃 줄은 여덟 + 박치기 축구 = 아홉(9×42 + 8×4 = 410).
-        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer])
-        #expect(MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.last == .bumpSoccer)
-        #expect(ASB.layout.sidebarDuelRows == 9 && ASB.layout.sidebarDuelRowsHeight == 410 && ASB.maxScroll == 224)
+        // 0.4.4.1: 윷놀이 · 줄다리기 줄을 내렸고, 0.4.6.1: 언덕 1:1 · 박치기 축구 줄도 내렸다(`MiniGameDuelDoor.hiddenFromSidebar`) —
+        // 레이아웃 줄은 여덟(8×42 + 7×4 = 364), 알까기가 다시 맨 아래다.
+        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+        #expect(MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.last == .alkkagi)
+        #expect(ASB.layout.sidebarDuelRows == 8 && ASB.layout.sidebarDuelRowsHeight == 364 && ASB.maxScroll == 178)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)
         // 아이콘: 한 출처 · 이 맥에서 실제로 풀린다 · 뒤집기 기호와 겹치지 않는다(DF#3).
@@ -164,7 +165,7 @@ struct V03xxAlkkagiSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(asbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (364 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 여덟 + 꼬리가 아니다")
         #expect(asbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         #expect(ASB.duelTile(7).minY >= ASB.viewportBottom, "여덟째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")
         func deliver(_ invites: MiniGameDuelInvites) {
@@ -179,14 +180,13 @@ struct V03xxAlkkagiSidebarTests {
         #expect(abs(asbScrolled(scrollView) - ASB.revealScroll(6)) < 0.5,
                 "길건너 신청이 일곱째 줄까지(\(ASB.revealScroll(6)))가 아니라 \(asbScrolled(scrollView)) 굴렀다")
         deliver(MiniGameDuelInvites(gomoku: true, crossyDuel: true, alkkagi: true))
-        // 0.4.6: 윷놀이 · 줄다리기 줄은 내렸어도 박치기 축구가 늘 서는 마지막 문이다 — 알까기는 그 줄 바닥이 칸 바닥에 닿을 만큼만 굴린다.
-        // (0.4.4.1 합침 8ab110694 가 박치기 축구 없는 0.4.4.1 쪽 기대 '알까기 = 마지막 문 · 끝까지'를 가져왔던 것을 되돌림 — 12-12)
-        #expect(abs(asbScrolled(scrollView) - ASB.revealScroll(7)) < 0.5,
-                "1:1 알까기 신청이 여덟째 줄까지(\(ASB.revealScroll(7))) 굴러가지 않았다(\(asbScrolled(scrollView)))")
+        // 0.4.6.1: 언덕 1:1 · 박치기 축구 줄을 내려 알까기가 다시 마지막 문이다 — 꼬리까지(끝) 내려 흐림 위에 온전히 세운다.
+        #expect(abs(asbScrolled(scrollView) - ASB.maxScroll) < 0.5,
+                "1:1 알까기 신청이 끝(\(ASB.maxScroll))까지 굴러가지 않았다(\(asbScrolled(scrollView)))")
         #expect(ASB.maxScroll != ASB.revealScroll(7), "기준선: 끝까지와 '줄 바닥만 닿게'가 같은 거리면 마지막 문 처리를 못 가른다")
         let lit = try asbHostBitmap(host)
-        let eighth = ASB.duelTile(7, scrolled: ASB.revealScroll(7)).insetBy(dx: -6, dy: -6)
-        let seventh = ASB.duelTile(6, scrolled: ASB.revealScroll(7)).insetBy(dx: -6, dy: -6)
+        let eighth = ASB.duelTile(7, scrolled: ASB.maxScroll).insetBy(dx: -6, dy: -6)
+        let seventh = ASB.duelTile(6, scrolled: ASB.maxScroll).insetBy(dx: -6, dy: -6)
         #expect(eighth.maxY <= ASB.viewportBottom, "여덟째 문 자리가 칸 밖이다")
         let litEighth = asbInk(lit, in: eighth, asbRed)
         print("[사이드바] 여덟째 문 점 \(litEighth)px")

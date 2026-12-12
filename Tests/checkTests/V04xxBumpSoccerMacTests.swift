@@ -563,12 +563,13 @@ struct V04xxBumpSoccerMacTests {
     func theNinthDoorIsTheBumpSoccerDoor() {
         // 맥 0.4.6 에서 윷놀이 · 줄다리기 · 언덕 1:1(서버 문) 뒤에 붙어 열두째 문. 0.4.4.1 에서 윷 · 줄다리기 줄을 내려(`hiddenFromSidebar`)
         // 레이아웃 줄은 아홉이다(언덕 1:1 은 줄 수에 없다 — 9×42 + 8×4 = 410).
+        // 0.4.6.1: 박치기 축구 문을 내렸다(`MacGamesTakedown`) — 문 목록에는 남고 사이드바 줄에서만 빠진다(여덟 = 364).
         #expect(MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.allCases.count == 12)
-        #expect(MiniGameDuelDoor.sidebarDoors.last == .bumpSoccer)
+        #expect(!MiniGameDuelDoor.sidebarDoors.contains(.bumpSoccer) && MiniGameDuelDoor.sidebarDoors.last == .alkkagi)
         let layout = MiniGameWindowLayout.self
-        #expect(layout.sidebarDuelRows == 9 && layout.sidebarDuelRowsHeight == 410)
+        #expect(layout.sidebarDuelRows == 8 && layout.sidebarDuelRowsHeight == 364)
         #expect(layout.sidebarDuelViewportHeight == 202, "혼자 하기 넷째 줄이 있는 가지라 같이 하기 칸은 202 그대로")
-        #expect(layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight == 224)
+        #expect(layout.sidebarDuelRowsHeight + layout.sidebarDuelFadeHeight - layout.sidebarDuelViewportHeight == 178)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckBumpSoccerWindowController.frameAutosaveName))
         #expect(CheckBumpSoccerWindowController.frameAutosaveName == "check.bump-soccer.window")
         // S1: 사이드바는 짧은 이름(언덕 '언덕 드라이브' 와 같은 kind.shortTitle 꼴) · 창 머리글은 긴 이름.
@@ -576,7 +577,7 @@ struct V04xxBumpSoccerMacTests {
         #expect(CheckBumpSoccerWindowController.windowTitle == "아잉 박치기 축구")
         #expect(NSImage(systemSymbolName: MiniGameBumpSoccerEntryButton.icon, accessibilityDescription: nil) != nil)
         #expect(MiniGameBumpSoccerEntryButton.icon != AlkkagiEntryIcon.resolved && MiniGameBumpSoccerEntryButton.icon != CrossyDuelEntryIcon.symbol)
-        #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(bumpSoccer: true)) == .bumpSoccer)
+        #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(bumpSoccer: true)) == nil, "내린 문으로 칸이 굴렀다")
         #expect(!MiniGameDuelInvites(alkkagi: true)[.bumpSoccer])
 
         // 이름 폭: 줄 글자 칸 = 줄 폭 − 여백(6+9) − 아이콘 − 사이 셋(10×3) − 새 창 표시(13).
@@ -607,16 +608,10 @@ struct V04xxBumpSoccerMacTests {
         let saved = BumpSoccerWindowDoor.present
         BumpSoccerWindowDoor.present = { presented += 1 }
         defer { BumpSoccerWindowDoor.present = saved }
+        // 0.4.6.1: 박치기 축구 문(연습 포함)을 내렸다(`MacGamesTakedown`) — 문 열기는 창 고리를 부르지 않고 미니게임 창도 그대로 둔다.
         store.isMiniGamePanelVisible = true
         store.openBumpSoccerFromMiniGame()
-        #expect(presented == 1 && !store.isMiniGamePanelVisible && store.miniGameDuelReturn == .bumpSoccer)
-        store.duelWindowDidClose(.bumpSoccer, byUser: false)
-        #expect(store.miniGameDuelReturn == nil && !store.isMiniGamePanelVisible, "프로그램 닫기가 미니게임 창을 띄웠다")
-        // ★ 기준선: 고리가 비어 있으면(시험 기본) 창은 안 뜨고 미니게임 창만 내려간다.
-        BumpSoccerWindowDoor.present = nil
-        store.isMiniGamePanelVisible = true
-        store.openBumpSoccerFromMiniGame()
-        #expect(presented == 1)
+        #expect(presented == 0 && store.isMiniGamePanelVisible && store.miniGameDuelReturn == nil, "내린 박치기 축구 창이 열렸다")
         store.closeMiniGamePanel()
     }
 
@@ -761,9 +756,10 @@ struct V04xxBumpSoccerMacTests {
         try await Task.sleep(for: .milliseconds(200))   // 스토어가 만들어지며 여는 일이 있으면 먼저 끝나게
         let before = GomokuStubProtocol.calls(host: host).count
 
+        // 0.4.6.1: 문은 내렸다(`MacGamesTakedown`) — 다시 열 때를 위해 연습 판 자체가 서버를 안 부르는지는 창 고리로 직접 연다.
         store.isMiniGamePanelVisible = true
-        store.openBumpSoccerFromMiniGame()
-        #expect(model.screen == .match && model.run?.level == .hard, "문이 연습 판을 안 열었다")
+        BumpSoccerWindowDoor.present?()
+        #expect(model.screen == .match && model.run?.level == .hard, "창 고리가 연습 판을 안 열었다")
         var frames = 0
         while model.phase != .finished && frames < 30_000 {
             if frames % 7 == 0 { model.apply(.press(.kick, keyCode: 49)) }

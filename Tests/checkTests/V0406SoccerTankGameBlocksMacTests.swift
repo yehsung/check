@@ -146,7 +146,8 @@ struct V0406SoccerTankGameBlocksMacTests {
         var opened = 0
         BumpSoccerWindowDoor.present = { opened += 1 }
         store.openBumpSoccerFromMiniGame()
-        #expect(opened == 1, "그룹이 축구를 막았다고 축구 창(연습 · 다른 사람과 1:1)을 안 열었다")
+        // 0.4.6.1: 맥에서 박치기 축구를 내려 둔 동안은 그룹 막힘과 상관없이 문이 열리지 않는다(내림을 풀면 다시 1).
+        #expect(opened == (MacGamesTakedown.hidesBumpSoccer ? 0 : 1), "그룹이 축구를 막았다고 축구 창(연습 · 다른 사람과 1:1)을 안 열었다")
         // 연습 모델에 잠금 고리가 없다(소스) — 혼자 · 컴퓨터 상대는 막지 않는다.
         let app = V0317ShopTests.stripped((try? V0317ShopTests.source("CheckApp.swift")) ?? "")
         #expect(!app.contains("practiceLockReason") && !app.contains("controller.model.lockReason"), "축구 연습에 v1 잠금이 남았다")

@@ -428,7 +428,8 @@ struct V04xxHillDriveMacTests {
     @Test("사이드바 그림: 여섯 칸(맥 0.4.6 탱크 포함)이 두 칸 격자로 선다 · 고른 언덕 칸에 강조 · 빈 일곱째 자리는 비어 있다 · 같이 하기 머리가 옛 자리 그대로")
     func sidebarGridDraws() throws {
         let layout = MiniGameWindowLayout.self
-        let sidebar = MiniGameSidebar(selected: .hill, isPlaying: false, isFrozen: false, invites: MiniGameDuelInvites(),
+        // 0.4.6.1: 언덕 드라이브 · 아잉 탱크를 내려(`MacGamesTakedown`) 칸은 넷 — 고른 칸은 넷째(길건너)로 잰다.
+        let sidebar = MiniGameSidebar(selected: .crossy, isPlaying: false, isFrozen: false, invites: MiniGameDuelInvites(),
                                       onSelect: { _ in }, onGomoku: {}, onChess: {}, onTetrisDuel: {}, onRummy: {}, onReversi: {},
                                       onMahjong: {}, onCrossyDuel: {}, onAlkkagi: {}, clipsOverflowInsteadOfScroll: true)
             .frame(width: layout.sidebarWidth, height: layout.contentSize.height, alignment: .top)
@@ -445,17 +446,19 @@ struct V04xxHillDriveMacTests {
                               + CGFloat(row) * (layout.sidebarRowHeight + layout.sidebarRowSpacing),
                           width: layout.sidebarSoloCellWidth, height: layout.sidebarRowHeight)
         }
-        // 여섯 칸 모두 잉크(아이콘 타일 · 이름)가 있다.
-        for (index, kind) in MiniGameKind.macCases.enumerated() {
+        // 보이는 칸(넷) 모두 잉크(아이콘 타일 · 이름)가 있다.
+        #expect(MiniGameKind.macShownCases == [.timingBar, .flappy, .tetris, .crossy])
+        for (index, kind) in MiniGameKind.macShownCases.enumerated() {
             let ink = hdInkCount(bitmap, in: cell(index), against: background)
             #expect(ink > 150, "\(kind) 칸(\(cell(index)))이 비어 있다: 잉크 \(ink)")
         }
-        // 고른 칸(언덕 = 다섯째 → 셋째 줄 왼쪽)의 모서리 근처 바탕은 강조색이다 — 빈 자리(넷째 줄 왼쪽 · 일곱째)는 바탕 그대로.
-        let hillCell = cell(4)
-        let corner = hdColor(bitmap, CGPoint(x: hillCell.minX + 8, y: hillCell.maxY - 4))
-        #expect(hdDistance(corner, background) > 12, "고른 언덕 칸에 강조 바탕이 없다: \(corner) vs \(background)")
-        let emptySlot = cell(6).insetBy(dx: 2, dy: 2)
-        #expect(hdInkCount(bitmap, in: emptySlot, against: background) == 0, "빈 일곱째 자리에 무언가 그려졌다")
+        // 고른 칸(길건너 = 넷째 → 둘째 줄 오른쪽)의 모서리 근처 바탕은 강조색이다 — 내린 언덕 · 탱크 자리(다섯째 · 여섯째)는 바탕 그대로.
+        let crossyCell = cell(3)
+        let corner = hdColor(bitmap, CGPoint(x: crossyCell.minX + 8, y: crossyCell.maxY - 4))
+        #expect(hdDistance(corner, background) > 12, "고른 길건너 칸에 강조 바탕이 없다: \(corner) vs \(background)")
+        for empty in [4, 5, 6] {
+            #expect(hdInkCount(bitmap, in: cell(empty).insetBy(dx: 2, dy: 2), against: background) == 0, "비어야 할 \(empty + 1)째 자리에 무언가 그려졌다")
+        }
         // 같이 하기 머리가 옛 자리(혼자 하기 넷 줄 시절과 같은 y)에 선다.
         let duelTitle = CGRect(x: layout.sidebarPadding, y: layout.sidebarDuelGroupRect.minY,
                                width: 80, height: layout.sidebarGroupTitleHeight)

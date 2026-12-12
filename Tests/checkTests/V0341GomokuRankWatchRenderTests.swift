@@ -899,8 +899,11 @@ func spectatorViewsKeepInputsChatAndClocksOut() throws {
     #expect(recordLine.contains("store.myRankConsistentWithRecord"), "전적 딱지가 순위 일치 가드를 안 지난다")
     #expect(!recordLine.contains("ranking?.me") && !recordLine.contains("ranking!.me"), "전적 딱지가 순위 응답의 me 를 직접 읽는다 — 두 출처가 섞인다")
     let header = try #require(rwRegion(panel, from: "private struct GomokuHeader: View {", to: "private struct GomokuLobby: View {"))
-    #expect(header.contains("GomokuText.recordLine(store)") && lobbyView.contains("GomokuText.recordLine(store)"),
-            "판 머리글과 대기창 그림 띠가 다른 전적 글을 쓴다")
+    // 0.4.6 #d_aDb0JFlIefFq — 그림 띠는 승점을 뺀 `bandLine`(같은 순위 일치 가드), 판 머리글은 `recordLine` 그대로.
+    #expect(header.contains("GomokuText.recordLine(store)") && lobbyView.contains("GomokuText.bandLine(store)"),
+            "판 머리글이 recordLine, 대기창 그림 띠가 bandLine 을 안 쓴다")
+    let bandLine = try #require(rwRegion(panel, from: "static func bandLine(_ store: GomokuStore) -> String {", to: "static let challengeHelp"))
+    #expect(bandLine.contains("store.myRankConsistentWithRecord") && !bandLine.contains("ranking?.me"), "그림 띠 딱지가 순위 일치 가드를 안 지난다")
     #expect(!header.contains("ranking?.me") && !header.contains("ranking!.me"))
     // [AI와 두기]는 관전 중 숨긴다 — 0.4.7 부터 연습 카드는 대기창에만 있고 관전은 판 단계라 대기창이 안 선다(위 root).
     #expect(!header.contains("GomokuText.aiButton") && !header.contains("startAIMatch"), "판 머리글에 아직 [AI와 두기] 가 있다")

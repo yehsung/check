@@ -180,7 +180,7 @@ struct V0407CrossyLobbyRenderTests {
         #expect(CrossyDuelText.status(for: CLR.haepari) == "대결 중")
         #expect(CrossyDuelText.status(for: CLR.haneul) == "집중 모드")
         #expect(CrossyDuelText.status(for: CLR.somsatang) == "근무 중")
-        #expect(CrossyDuelText.status(for: CLR.minsu) == "—")
+        #expect(CrossyDuelText.status(for: CLR.minsu) == "근무 안 함")   // #d_aDb0JFlIefFq 열 게임 같은 글
         #expect(CrossyDuelText.status(for: CLR.user("하늘", 4, blocked: true)) == DuelLobbyText.blockedStatus)
         #expect(CrossyDuelText.signedPoints(4) == "+4" && CrossyDuelText.signedPoints(0) == "+0" && CrossyDuelText.signedPoints(-1) == "-1",
                 "순위 값이 0.4.6 승점 숫자('승점 +4')와 갈렸다")

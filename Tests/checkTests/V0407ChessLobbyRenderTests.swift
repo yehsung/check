@@ -199,10 +199,10 @@ struct V0407ChessLobbyRenderTests {
         let plain = try LobbyKitRender.bitmap(clPanel(clStore()))
         let sheetBox = CGRect(x: 200, y: 52, width: 420, height: 240)
         #expect(clDiff(sheet, plain, rect: sheetBox) > 60, "판돈 시트가 안 그려졌다")
-        #expect(clLavender(sheet, rect: sheetBox) > 300, "확인 단추 '5 걸고 도전하기'(라벤더 채움)가 안 보인다")
+        #expect(clLavender(sheet, rect: sheetBox) > 300, "확인 단추 '5 걸고 신청하기'(라벤더 채움)가 안 보인다")
         // 고르기 칸 = 서버 판돈 그대로(0 이 있으면 맨 앞에 '판돈 없이') · 글은 지금 글.
         #expect(clStore().offeredStakes == [.free, .three, .five, .ten])
-        #expect(ChessText.challengeWithStake(5) == "5 걸고 도전하기" && ChessText.challengeWithStake(0) == "판돈 없이 도전하기")
+        #expect(ChessText.challengeWithStake(5) == "5 걸고 신청하기" && ChessText.challengeWithStake(0) == "판돈 없이 신청하기")
         #expect(ChessText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
         #expect(ChessText.stakePromptTitle(name: "솜사탕") == DuelLobbyText.challengeTitle("솜사탕"))
     }

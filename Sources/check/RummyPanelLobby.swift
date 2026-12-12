@@ -29,9 +29,9 @@ enum RummyLobbyText {
     static let seatInvitedLine = "부르는 중 · 답을 기다려요"
     static let seatEmptyLine = "부르거나 누가 앉길 기다려요"
     /// 부를 사람 줄 상태(지금 글 — 같은 상태는 같은 글: '집중' → '집중 모드' · '업데이트 필요' → '앱 업데이트가 필요해요', 인계 §9).
-    static let inMatchStatus = "게임 중"
+    static let inMatchStatus = DuelLobbyText.inMatch
     static let workingStatus = "근무 중"
-    static let restingStatus = "쉬는 중"
+    static let restingStatus = DuelLobbyText.notWorking
 
     static func outdatedFold(_ count: Int, expanded: Bool) -> String {
         expanded ? "업데이트가 필요한 사람 \(count)명 접기" : "업데이트가 필요한 사람 \(count)명"

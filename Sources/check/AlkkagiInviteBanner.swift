@@ -29,7 +29,8 @@ enum AlkkagiText {
     static let close = "닫기"
     static let myRubyHelp = "내 루비"
     /// 대기창 연습 줄 제목(0.4.7 — 옛 머리 [연습하기] 단추 · DF#14).
-    static let practiceButton = "연습하기"
+    /// 0.4.6 #d_aDb0JFlIefFq — 다른 게임은 'AI와 연습'이지만 알까기 연습은 AI 없이 한 맥에서 둘이 번갈아 한다(옛 '연습하기').
+    static let practiceButton = "둘이 연습"
     /// 대기창 연습 줄 설명(옛 [연습하기] 도움말 그대로).
     static let practiceHelp = "루비·전적 없이 한 맥에서 둘이 번갈아 연습해요"
     static let practiceSubtitle = "연습 판 · 루비·전적에 남지 않아요"
@@ -44,13 +45,13 @@ enum AlkkagiText {
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = AlkkagiNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
-    static let challenge = "도전"
+    static let challenge = DuelLobbyText.challenge
     /// 같은 상태는 같은 글(0.4.7 인계 §9 — 옛 '앱 업데이트 필요').
     static let needsUpdate = DuelLobbyText.updateRequired
     static let inMatch = "대결 중"
     static let focusMode = "집중 모드"
     static let working = "근무 중"
-    static let idle = "—"
+    static let idle = DuelLobbyText.notWorking
 
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
@@ -60,7 +61,7 @@ enum AlkkagiText {
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "\(stakeTitle) \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { DuelLobbyText.challengeWithStake(stake) }
     /// 잔액 < 판돈(잔액을 모르면 막지 않는다).
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 

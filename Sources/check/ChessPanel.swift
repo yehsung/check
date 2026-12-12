@@ -101,12 +101,12 @@ enum ChessText {
     static let loadingUsers = "상대 목록을 불러오고 있어요"
     static let usersLoadFailed = ChessNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
-    static let challenge = "도전"
+    static let challenge = DuelLobbyText.challenge
     /// 같은 상태는 같은 글(0.4.7 인계 §9 — 옛 '앱 업데이트 필요').
     static let needsUpdate = DuelLobbyText.updateRequired
     static let inMatch = "대결 중"
     static let working = "근무 중"
-    static let notWorking = "—"
+    static let notWorking = DuelLobbyText.notWorking
 
     static let stakeTitle = "판돈"
     static let stakeUnknown = "—"
@@ -116,7 +116,7 @@ enum ChessText {
     static func stakePromptTitle(name: String) -> String { "\(name)님에게 신청" }
     static let stakePromptCaption = "판돈을 고르세요"
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { DuelLobbyText.challengeWithStake(stake) }
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 앱의 다른 화면과 **같은 말**이다.
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
@@ -173,7 +173,7 @@ enum ChessText {
     static let noMoves = "아직 둔 수가 없어요"
     static let promotionTitle = "승격할 말을 고르세요"
 
-    static let aiButton = "로봇과 두기"
+    static let aiButton = DuelLobbyText.practiceAI
     static let aiInfo = "로봇과 둔 판은 순위·루비에 들어가지 않아요"
     static let playAgain = "다시 두기"
     static let backToLobby = "로비로"
@@ -1198,7 +1198,7 @@ private struct ChessLobbyMine: View {
                 levels: ChessColor.allCases.map { DuelLobbyChoice(title: ChessText.stoneName($0), detail: ChessText.moveOrder($0)) },
                 level: $practiceColor,
                 isStartEnabled: store.canStartAIMatch,
-                face: { DuelLobbySymbolFace(systemImage: "cpu") },
+                face: { DuelLobbyPracticeFace() },
                 onStart: {
                     let colors = ChessColor.allCases
                     store.startAIMatch(humanColor: colors[min(max(0, practiceColor), colors.count - 1)])
@@ -1360,7 +1360,7 @@ private struct ChessOpponentRow: View {
     var body: some View {
         DuelLobbyRow(title: user.displayName, tag: user.center, line: statusLine, dimmed: user.gameBlocked,
                      face: { ChessLobbyFace(user: user, showsWorking: user.isWorking) }) {
-            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '도전' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '신청' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
             DuelLobbyButton(title: ChessText.challenge, kind: .tint, isEnabled: canChallenge, action: onChallenge)
         }
     }

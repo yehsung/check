@@ -167,6 +167,18 @@ enum DuelLobbyText {
     static let me = "나"
     static let focused = "집중 모드"
     static let updateRequired = "앱 업데이트가 필요해요"
+    // 0.4.6 대표 결정(#d_aDb0JFlIefFq '모양은 이대로, 다른 곳은 권장대로 맞추기') — 게임마다 갈리던 글을 열 게임 같은 글로.
+    /// 상대 줄 단추 · 판돈 시트 확인 단추(옛 오목 · 체스 · 뒤집기 · 알까기 '도전' — '받은 신청 · 보낸 신청'과 같은 말).
+    static let challenge = "신청"
+    static func challengeWithStake(_ stake: Int) -> String {
+        stake <= 0 ? "\(DuelGroupText.stakeFree) 신청하기" : "\(stake) 걸고 신청하기"
+    }
+    /// 게임하고 있는 사람(옛 오목 · 마작 '대국 중' · 큐브 '게임 중').
+    static let inMatch = "대결 중"
+    /// 근무하지 않는 사람(옛 '—' · 큐브 '쉬는 중' · 언덕 · 축구 글 없음 — 시안 글).
+    static let notWorking = "근무 안 함"
+    /// AI 상대 연습 카드 이름(옛 'AI와 두기' · '로봇과 두기' · '컴퓨터와 연습' · '혼자 연습').
+    static let practiceAI = "AI와 연습"
     /// 같은 그룹이라 못 하는 사람이 목록에 하나라도 있을 때 목록 아래 풀이 한 줄(§6 — 뒤집기에만 있던 글을 모든 게임에).
     static var blockedLegend: String { GameBlockText.reversiLobbyLegend }
     /// 같이 못 하는 사람 줄의 상태 글.
@@ -1051,6 +1063,23 @@ struct DuelLobbySymbolFace: View {
             .frame(width: size, height: size)
             .background(Circle().fill(DuelLobbyTheme.accentTint))
             .overlay(Circle().stroke(DuelLobbyTheme.accentLine, lineWidth: 1))
+    }
+}
+
+/// 연습 카드 얼굴 — 시안 m-alkkagi 의 황금 아잉(0.4.6 #d_aDb0JFlIefFq: 칩 기호 · 황금 아잉으로 갈리던 것을 하나로). 기본 아잉은 사진 없는
+/// 사람 얼굴로도 쓰여 사람과 헷갈리니 황금 아잉이다. 사람 얼굴과 같은 부품이라 크기 · 테가 같다. 사람이 아니라 사람 id 는 없다.
+/// 축구만 판의 연습 상대(살구 아잉 — `BumpSoccerPracticeFace`)를 그대로 쓴다 — 설명 줄이 '살구 아잉과 한 경기'다.
+struct DuelLobbyPracticeFace: View {
+    var size: CGFloat = DuelLobbyLayout.faceSize
+
+    /// 사람이 아니라 사람 표가 필요 없다 — 이 빌드가 초상을 아는 id 만 든 빈 표. 창 루트의 표를 그대로 쓰면 표가 아직 비었을 때
+    /// (로그인 직후 · 창 루트 없이 그리는 시험) 줄 얼굴이 이름 첫 글자 'A' 로 떨어진다.
+    private static let directory = AppUserCharacterDirectory(knownIDs: AppUserAvatarArt.knownIDs)
+
+    var body: some View {
+        DuelLobbyFace(name: DuelLobbyText.practiceAI, userID: nil, characterHint: CharacterCatalog.goldAingID, size: size)
+            .environment(\.appUserCharacters, Self.directory)
+            .accessibilityHidden(true)
     }
 }
 

@@ -38,7 +38,7 @@ enum ReversiText {
     /// 상대 칸 안내 — 0.4.6 상대 목록 머리의 작은 글. 0.4.7 부터 규칙 시트 맨 위(머리 부제 아래)로 옮겼다(인계 §5-2).
     static let lobbyCaption = "근무 중이 아니어도 신청하고 받을 수 있어요"
     static let emptyUsers = "지금 대결할 수 있는 사람이 없어요"
-    static let challenge = "도전"
+    static let challenge = DuelLobbyText.challenge
     /// 대결 중인 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(0.4.6 자물쇠 칩 글 그대로).
     static let inMatch = "대결 중"
     static let focusMode = DuelLobbyText.focused
@@ -53,7 +53,7 @@ enum ReversiText {
         if !user.isCapable { return DuelLobbyText.updateRequired }
         if user.inMatch { return inMatch }
         if user.focusMode { return focusMode }
-        return user.isWorking ? working : "—"
+        return user.isWorking ? working : DuelLobbyText.notWorking
     }
 
     static let stakeTitle = "판돈"
@@ -62,7 +62,7 @@ enum ReversiText {
     static func stakePromptTitle(name: String) -> String { DuelLobbyText.challengeTitle(name) }
     static let stakePromptCaption = DuelLobbyText.pickStake
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
-    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { DuelLobbyText.challengeWithStake(stake) }
     static let stakeShortfall = CheckCoreShared.shortfallNotice(need: nil, have: nil)
 
     static let accept = "수락"
@@ -211,7 +211,7 @@ enum ReversiText {
 
     // MARK: AI
 
-    static let aiButton = "AI와 두기"
+    static let aiButton = DuelLobbyText.practiceAI
     static let aiInfo = "AI와 둔 판은 루비·전적·순위에 남지 않아요"
     /// 연습 카드 돌 색 세 칸(0.4.6 색 고르기 창 단추 글 '흑 · 먼저 둬요' · '백 · 나중에 둬요' · '무작위' 그대로 — 이름과 설명을 나눠 둔다).
     static let aiSides: [(name: String, detail: String?)] = [("흑", "먼저 둬요"), ("백", "나중에 둬요"), ("무작위", nil)]

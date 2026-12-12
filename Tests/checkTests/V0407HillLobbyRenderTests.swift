@@ -353,7 +353,7 @@ struct V0407HillLobbyRenderTests {
         #expect(HillDuelOpponentRow.statusText(hlJelly) == "대결 중")
         #expect(HillDuelOpponentRow.statusText(hlUser("집중", 11, focused: true)) == "집중 모드")
         #expect(HillDuelOpponentRow.rowLine(hlJunho) == .working("근무 중"))
-        #expect(HillDuelOpponentRow.rowLine(hlSky) == nil, "근무 안 하는 사람 줄에 지어낸 상태 글이 붙었다")
+        #expect(HillDuelOpponentRow.rowLine(hlSky) == .plain("근무 안 함"), "근무 안 하는 사람 줄이 열 게임 같은 글('근무 안 함' — #d_aDb0JFlIefFq)이 아니다")
         #expect(HillDuelNoticeText.challenge == "신청" && HillDuelNoticeText.title == "1:1 언덕 드라이브")
     }
 

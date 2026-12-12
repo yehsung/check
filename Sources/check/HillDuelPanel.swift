@@ -470,14 +470,14 @@ struct HillDuelOpponentRow: View {
     let onChallenge: () -> Void
 
     /// 상태 글(옛 이름 옆 꼬리표 자리 — 첫 맞는 것 하나): 이 게임 못 함 > 앱 업데이트가 필요해요(`capable` 거짓 **또는 nil**) > 대결 중 >
-    /// 집중 모드 > 근무 중 > 없음. '앱 업데이트 필요'는 인계 §9 같은 글로.
+    /// 집중 모드 > 근무 중 > 근무 안 함(0.4.6 #d_aDb0JFlIefFq — 옛 '없음'). '앱 업데이트 필요'는 인계 §9 같은 글로.
     static func statusText(_ person: HillDuelUserRow) -> String? {
         if person.isGameBlocked { return DuelLobbyText.blockedStatus }
         if !(person.capable ?? false) { return DuelLobbyText.updateRequired }
         if person.inMatch == true { return HillDuelNoticeText.inMatch }
         if person.focusMode == true { return HillDuelNoticeText.focused }
         if person.isWorking == true { return HillDuelNoticeText.working }
-        return nil
+        return DuelLobbyText.notWorking
     }
 
     /// 상태 글의 꼴 — 같이 못 하는 사람은 흐린 글, 근무 중은 초록 점 + 글(뜻 색), 나머지는 글 2. 글이 없으면 줄도 없다(옛 줄과 같다).

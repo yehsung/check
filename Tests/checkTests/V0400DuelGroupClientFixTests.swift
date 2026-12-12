@@ -384,7 +384,7 @@ struct V0400DuelGroupClientFixTests {
         #expect(CheckOverlayController.gomokuInviteBubbleText(name: "민수", stake: 5).hasSuffix("루비 5"))
         #expect(ReversiText.bubbleText(name: "민수", stake: 5).hasSuffix("루비 5"))
         #expect(ChessText.stakeLine(5) == "5 · 이기면 +5" && GomokuText.stakePromptChosen(3) == "판돈 3 · 이기면 +3")
-        #expect(GomokuText.challengeWithStake(10) == "10 걸고 도전하기")
+        #expect(GomokuText.challengeWithStake(10) == "10 걸고 신청하기")
         #expect(CrossyDuelText.stakeChip(5) == "판돈 5 · 이기면 +5")
         #expect(RummyLobbyText.pot(stake: 5, players: 3) == "5 × 3명 = 15" && RummyText.stake(5) == "판돈 5")
         #expect(MahjongText.split(stake: 5) == "1위 +10 · 2위 본전 · 3·4위 −5")

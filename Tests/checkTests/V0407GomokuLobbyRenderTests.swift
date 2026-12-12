@@ -170,14 +170,15 @@ struct V0407GomokuLobbyRenderTests {
         #expect(GLR.diff(gglBitmap, gglQuiet, toast) > 60, "막힘 알림 알약이 창 아래에 안 떴다")
 
         // 핵심 글(시안 · 인계 §4 · §9).
-        #expect(GomokuText.recordLine(store) == "7승 3패 1무 · 4위 · 승점 +4", "그림 띠 내 전적 딱지가 0.4.6 머리글 캡슐 글이 아니다")
+        #expect(GomokuText.recordLine(store) == "7승 3패 1무 · 4위 · 승점 +4", "판 머리글 캡슐 글이 0.4.6 과 갈렸다")
+        #expect(GomokuText.bandLine(store) == "7승 3패 1무 · 4위", "그림 띠 내 전적 딱지에 승점이 남았다(열 게임 같은 꼴 — #d_aDb0JFlIefFq)")
         #expect(GomokuText.incomingLine(stake: 5, remaining: 47.5) == "5 · 이기면 +5 · 48초")
         #expect(GomokuText.incomingLine(stake: 0, remaining: 65) == "판돈 없이 · 1분 05초")
         #expect(GomokuText.outgoingLine(stake: 10, remaining: 30.5) == "10 · 답을 기다려요 · 31초")
         #expect(GomokuText.liveLine(stake: 10, elapsed: 95, watchers: 3) == "10 · 1분 35초째 · 관전 3")
         #expect(GomokuText.liveLine(stake: 0, elapsed: 30, watchers: 0) == "판돈 없이 · 30초째")
         #expect(GomokuText.status(for: GLR.yetphone) == "앱 업데이트가 필요해요", "같은 상태 같은 글(§9)이 아니다")
-        #expect(GomokuText.status(for: GLR.haepari) == "대국 중")
+        #expect(GomokuText.status(for: GLR.haepari) == "대결 중")
         #expect(GomokuText.status(for: GLR.user("하늘", 7, blocked: true)) == DuelLobbyText.blockedStatus)
         #expect(GomokuLobbyNotice.from("소마 그룹 사람끼리는 할 수 없는 게임이에요")?.kind == .warning)
         #expect(GomokuLobbyNotice.from(GameBlockText.blockedFallback)?.kind == .warning)

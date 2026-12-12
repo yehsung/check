@@ -24,13 +24,13 @@ enum MahjongText {
     static let yaku = "역"
     static let scoreTable = "점수표"
     static let close = "닫기"
-    static let practice = "혼자 연습"
+    static let practice = DuelLobbyText.practiceAI
     static let invite = "초대"
     static let invited = "초대함"
     static let join = "참가"
     static let decline = "거절"
     static let emptyUsers = "함께할 사람이 아직 없어요"
-    static let inMatchChip = "대국 중"
+    static let inMatchChip = DuelLobbyText.inMatch
     static let workingChip = "근무 중"
     /// 부를 사람 줄 — 근무하지 않는 사람(시안 st-room · 오목 상대 줄과 같은 말).
     static let notWorkingChip = "근무 안 함"
@@ -63,7 +63,7 @@ enum MahjongText {
     static let roomViewButton = "방 보기"
     static let practiceViewButton = "연습판 보기"
     /// 내 방 아래 글 단추(인계 §12 M2 — 연습판이 있으면 '연습판 보기').
-    static let practiceWhileWaiting = "기다리며 혼자 연습"
+    static let practiceWhileWaiting = "기다리며 AI와 연습"
     /// 대기창 연습 줄 설명(시안 m-mahjong).
     static let practiceLine = "로봇 셋과 · 연습판은 루비·기록이 없어요"
     static let practiceTitle = "혼자 연습"

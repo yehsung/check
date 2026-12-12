@@ -51,12 +51,9 @@ struct AlkkagiLobbyMine: View {
     }
 }
 
-/// 연습 줄 얼굴 — 시안 m-alkkagi 의 아잉이(황금 아잉 얼굴 40). 사람이 아니라 사람 id 는 없다.
+/// 연습 줄 얼굴 — 열 게임 같은 연습 얼굴(`DuelLobbyPracticeFace` — 시안 m-alkkagi 의 황금 아잉 얼굴 40).
 private struct AlkkagiPracticeFace: View {
-    var body: some View {
-        DuelLobbyFace(name: AlkkagiText.practiceButton, userID: nil, characterHint: CharacterCatalog.goldAingID)
-            .accessibilityHidden(true)
-    }
+    var body: some View { DuelLobbyPracticeFace() }
 }
 
 /// ② 받은 신청 줄 — 얼굴 · 이름 · '3 · 이기면 +3 · 52초' · [거절] [수락]. 남은 초는 서버 보정 시계로 잎 뷰에서만 흐른다
@@ -248,7 +245,7 @@ struct AlkkagiOpponentRow: View {
                                        avatarURL: user.avatarURL.flatMap(URL.init(string:)),
                                        characterHint: user.characterID, isWorking: user.isWorking)
                      }) {
-            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '도전' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
+            // 〔GGL v2〕 같이 못 하는 사람도 단추 글은 '신청' 그대로 꺼짐 — 까닭은 상태 글 자리에(인계 §6).
             DuelLobbyButton(title: AlkkagiText.challenge, kind: .tint, isEnabled: canChallenge,
                             accessibilityLabel: "\(user.displayName)님에게 \(AlkkagiText.gameName) \(AlkkagiText.challenge)",
                             action: onChallenge)

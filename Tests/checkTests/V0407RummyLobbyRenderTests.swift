@@ -377,11 +377,11 @@ struct V0407RummyLobbyRenderTests {
         #expect(RummyLobbyText.noticeKind(notice) == .warning && RummyLobbyText.noticeKind(GameBlockText.blockedFallback) == .warning)
         #expect(RummyLobbyText.noticeKind("초대를 보냈어요") == .info, "기준선: 보통 안내는 경고가 아니다")
         // 상태 글(같은 상태는 같은 글 — 인계 §9).
-        #expect(RummyUserRow.statusLine(try user(rlUser(rlBada, inMatch: true))) == .plain("게임 중"))
+        #expect(RummyUserRow.statusLine(try user(rlUser(rlBada, inMatch: true))) == .plain("대결 중"))
         #expect(RummyUserRow.statusLine(try user(rlUser(rlBada, capable: false))) == .plain("앱 업데이트가 필요해요"))
         #expect(RummyUserRow.statusLine(try user(rlUser(rlBada, focus: true))) == .plain("집중 모드"))
         #expect(RummyUserRow.statusLine(try user(rlUser(rlBada, working: true))) == .working("근무 중"))
-        #expect(RummyUserRow.statusLine(try user(rlUser(rlBada))) == .plain("쉬는 중"))
+        #expect(RummyUserRow.statusLine(try user(rlUser(rlBada))) == .plain("근무 안 함"))
         // 알림은 창 아래 가운데 하나 — 칸 위가 아니다(안내를 빼면 아래 띠만 달라진다).
         let quiet = try LobbyKitRender.bitmap(try rlPanel(lobby: lobby, match: match))
         #expect(rlDiff(rep, quiet, in: CGRect(x: 0, y: 600 - 80, width: 820, height: 80)) > 2_000, "경고 알림이 창 아래에 안 뜬다")

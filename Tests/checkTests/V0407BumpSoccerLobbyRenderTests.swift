@@ -374,14 +374,14 @@ struct V0407BumpSoccerLobbyRenderTests {
         // 그 밖의 상태 글은 지금 글 그대로(대결 중 · 근무 중 · 없으면 줄 없음).
         #expect(BumpSoccerOpponentRow.statusText(bslJelly) == "대결 중")
         #expect(BumpSoccerOpponentRow.rowLine(bslJunho) == .working("근무 중"))
-        #expect(BumpSoccerOpponentRow.rowLine(bslUser("쉬는사람", 12)) == nil, "근무 안 하는 사람 줄에 지어낸 상태 글이 붙었다")
+        #expect(BumpSoccerOpponentRow.rowLine(bslUser("쉬는사람", 12)) == .plain("근무 안 함"), "근무 안 하는 사람 줄이 열 게임 같은 글('근무 안 함' — #d_aDb0JFlIefFq)이 아니다")
         #expect(BumpSoccerDuelText.challenge == "신청" && BumpSoccerNoticeText.gameName == "아잉 박치기 축구")
         // 연습 칸 — 지금 세기 세 칸 그대로(쉬움 '아침 하늘' │ 보통 '해질녘' │ 어려움 '밤 경기') · 처음 고른 칸은 마지막 세기.
         #expect(BumpSoccerPracticeCard.levels.map(\.title) == ["쉬움", "보통", "어려움"])
         #expect(BumpSoccerPracticeCard.levels.map(\.detail) == ["아침 하늘", "해질녘", "밤 경기"])
         #expect(BumpSoccerPracticeCard.index(of: .normal) == 1 && BumpSoccerPracticeCard.level(at: 2) == .hard
                 && BumpSoccerPracticeCard.level(at: 9) == .hard && BumpSoccerPracticeCard.level(at: -1) == .easy)
-        #expect(BumpSoccerPracticeText.lobbyTitle == "컴퓨터와 연습" && BumpSoccerPracticeText.lobbyLine == "살구 아잉과 한 경기 · 루비 · 기록 없이")
+        #expect(DuelLobbyText.practiceAI == "AI와 연습" && BumpSoccerPracticeText.lobbyLine == "살구 아잉과 한 경기 · 루비 · 기록 없이")
     }
 
     @Test("연습 카드 — 처음 고른 칸은 마지막 세기(없으면 보통) · [연습 시작] = 지금 세기 단추와 같은 시작(바로 한 경기 · 세기 남김)",

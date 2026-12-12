@@ -62,7 +62,7 @@ struct MahjongLobbyMine: View {
             DuelLobbySectionHeader(title: DuelLobbyText.practice)
             DuelLobbyCard {
                 DuelLobbyLinkRow(title: MahjongText.practice, line: MahjongText.practiceLine,
-                                 face: { DuelLobbySymbolFace(systemImage: "cpu") }, action: onPractice)
+                                 face: { DuelLobbyPracticeFace() }, action: onPractice)
             }
         }
     }

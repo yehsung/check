@@ -412,9 +412,9 @@ struct V03xxAlkkagiPanelRenderTests {
         // 순서 · 상태 글자(순수 — 화면과 같은 출처).
         let store = arStore()
         #expect(store.visibleUsers.map(\.displayName).prefix(2) == ["민수", "서연"], "도전할 수 있는 사람이 먼저 서지 않는다")
-        #expect(arUsers.map(AlkkagiOpponentRow.statusLine) == ["근무 중", "대결 중", "—", "대결 중", "집중 모드", "앱 업데이트가 필요해요"],
+        #expect(arUsers.map(AlkkagiOpponentRow.statusLine) == ["근무 중", "대결 중", "근무 안 함", "대결 중", "집중 모드", "앱 업데이트가 필요해요"],
                 "인계 §9 — 옛 '앱 업데이트 필요'")
-        #expect(arUsers.map(AlkkagiOpponentRow.rowLine) == [.working("근무 중"), .plain("대결 중"), .plain("—"), .plain("대결 중"),
+        #expect(arUsers.map(AlkkagiOpponentRow.rowLine) == [.working("근무 중"), .plain("대결 중"), .plain("근무 안 함"), .plain("대결 중"),
                                                             .plain("집중 모드"), .plain("앱 업데이트가 필요해요")])
         #expect(arUsers.map { AlkkagiOpponentList.canChallenge($0, store: store) } == [true, false, true, false, false, false])
         #expect(AlkkagiRecordSource.headerLine(store) == "7승 3패 1무 · 4위 · 승점 +4")
@@ -466,7 +466,7 @@ struct V03xxAlkkagiPanelRenderTests {
         #expect(arMaxDifference(stake, lobby, rect: arSheetRect) > 60, "판돈 시트가 안 그려졌다")
         #expect(AlkkagiStakeSheet.affordable(.five, balance: 7) && !AlkkagiStakeSheet.affordable(.ten, balance: 7))
         #expect(AlkkagiStakeSheet.affordable(.ten, balance: nil), "잔액을 모르는데 막았다")
-        #expect(AlkkagiText.challengeWithStake(5) == "5 걸고 도전하기")
+        #expect(AlkkagiText.challengeWithStake(5) == "5 걸고 신청하기")
         #expect(AlkkagiText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
         #expect(AlkkagiText.stakePromptTitle(name: "민수") == DuelLobbyText.challengeTitle("민수"))
         // 기억 — 고른 값이 바뀌면 시트 그림이 갈린다(기준선: 3 고름).
@@ -653,12 +653,14 @@ struct V03xxAlkkagiPanelRenderTests {
         let legacy = arLiterals(#"Text("참가비 없는 대전") ; Text("지금 초대할 수 있는 상대가 없어요") ; "판돈 💎 5""#)
         #expect(legacy.flatMap(arForbidden) == ["대전", "참가비", "초대", "💎"], "기준선: 검사기가 0.3.80 글자를 못 잡는다")
         // 아바타 — 알까기 대기창의 모든 얼굴(0.4.7 공용 `DuelLobbyFace` — 안에서 `CheckAvatarView`)이 사람 id 와 캐릭터 힌트를 넘긴다.
-        // 받은 신청 · 보낸 신청 · 상대 줄 · 지금 대결 중 둘 · 순위 행 = 여섯 + 연습 줄 아잉이 하나(사람이 아니라 id 는 nil).
+        // 받은 신청 · 보낸 신청 · 상대 줄 · 지금 대결 중 둘 · 순위 행 = 여섯. 연습 줄 아잉이는 열 게임 같은 `DuelLobbyPracticeFace`
+        // (0.4.6 #d_aDb0JFlIefFq — 공용 틀 안에서 같은 `DuelLobbyFace` · 사람이 아니라 id 는 nil).
         for file in ["Sources/check/AlkkagiPanelLobby.swift"] {
             let code = try arStripped(file)
             #expect(!code.contains("CheckAvatarView("), "\(file): 대기창이 공용 얼굴 대신 옛 아바타를 직접 그린다")
             let calls = code.components(separatedBy: "DuelLobbyFace(").dropFirst()
-            #expect(calls.count == 7, "\(file): 얼굴 \(calls.count)곳")
+            #expect(calls.count == 6, "\(file): 얼굴 \(calls.count)곳")
+            #expect(code.contains("DuelLobbyPracticeFace()"), "\(file): 연습 줄이 열 게임 같은 연습 얼굴을 안 쓴다")
             for call in calls {
                 let head = String(call.prefix(260))
                 #expect(head.contains("userID:") && head.contains("characterHint:"), "\(file): 힌트 없는 얼굴 — \(head.prefix(80))")

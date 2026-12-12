@@ -259,7 +259,7 @@ struct MahjongPracticeStartSheet: View {
     @State private var format: MahjongFormat = .tonpuu
 
     var body: some View {
-        DuelLobbySheet(title: MahjongText.practiceTitle) {
+        DuelLobbySheet(title: MahjongText.practice) {
             VStack(alignment: .leading, spacing: 8) {
                 MahjongSheetLabel(text: MahjongText.formatLabel)
                 DuelLobbyLevelPicker(choices: MahjongSheetChoices.formats,

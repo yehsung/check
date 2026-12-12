@@ -74,7 +74,7 @@ enum BumpSoccerPanelText {
     static var rulesParagraphs: [String] {
         let duel = BumpSoccerDuelText.tagline, practice = BumpSoccerPracticeText.lobbyRules
         guard duel != practice else { return [duel] }
-        return [BumpSoccerDuelText.duelHeading + " · " + duel, BumpSoccerPracticeText.lobbyTitle + " · " + practice]
+        return [BumpSoccerDuelText.duelHeading + " · " + duel, DuelLobbyText.practiceAI + " · " + practice]
     }
 
     /// 규칙 시트 키 줄 — 옛 미리보기 아래 조작 줄(`BumpSoccerKeyGuide(showsPause: true)`)과 같은 키 · 같은 글.
@@ -278,14 +278,14 @@ struct BumpSoccerOpponentRow: View {
     let onChallenge: () -> Void
 
     /// 상태 글(옛 이름 옆 꼬리표 자리 — 첫 맞는 것 하나): 이 게임 못 함 > 앱 업데이트가 필요해요(`capable` 거짓 **또는 nil**) > 대결 중 >
-    /// 집중 모드 > 근무 중 > 없음. 옛 '업데이트 전' · '집중 중'은 인계 §9 같은 글로.
+    /// 집중 모드 > 근무 중 > 근무 안 함(0.4.6 #d_aDb0JFlIefFq — 옛 '없음'). 옛 '업데이트 전' · '집중 중'은 인계 §9 같은 글로.
     static func statusText(_ person: BumpSoccerDuelUserRow) -> String? {
         if person.isGameBlocked { return DuelLobbyText.blockedStatus }
         if !(person.capable ?? false) { return DuelLobbyText.updateRequired }
         if person.inMatch == true { return BumpSoccerDuelText.inMatch }
         if person.focusMode == true { return DuelLobbyText.focused }
         if person.isWorking == true { return BumpSoccerDuelText.working }
-        return nil
+        return DuelLobbyText.notWorking
     }
 
     /// 상태 글의 꼴 — 같이 못 하는 사람은 흐린 글, 근무 중은 초록 점 + 글(뜻 색), 나머지는 글 2. 글이 없으면 줄도 없다(옛 줄과 같다).

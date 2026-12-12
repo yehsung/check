@@ -41,7 +41,7 @@ enum CrossyDuelText {
         if !user.isCapable { return DuelLobbyText.updateRequired }
         if user.inMatch { return inMatch }
         if user.isFocused { return focused }
-        return user.isWorking ? working : "—"
+        return user.isWorking ? working : DuelLobbyText.notWorking
     }
 
     static let stakeTitle = "판돈"

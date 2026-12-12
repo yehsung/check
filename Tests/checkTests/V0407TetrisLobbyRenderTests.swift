@@ -180,7 +180,7 @@ struct V0407TetrisLobbyRenderTests {
         #expect(TetrisDuelOpponentRow.statusLine(tlUser("하늘", 10, focused: true)) == .plain("집중 모드"))
         #expect(TetrisDuelOpponentRow.statusLine(tlJelly) == .plain("대결 중"))
         #expect(TetrisDuelOpponentRow.statusLine(tlSom) == .working("근무 중"))
-        #expect(TetrisDuelOpponentRow.statusLine(tlGureum) == .plain("—"))
+        #expect(TetrisDuelOpponentRow.statusLine(tlGureum) == .plain("근무 안 함"))   // #d_aDb0JFlIefFq 열 게임 같은 글
     }
 
     @Test("대기창 아래쪽 — 지금 대결 중 · 테트리스 순위(1~3위 라벤더 · 내 줄 틴트) · 순위 값은 승점")

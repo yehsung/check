@@ -95,7 +95,7 @@ enum GomokuText {
     /// 상대 목록 조회가 실패했다 — 빈 목록을 "상대가 없다"로 보이지 않는다.
     static let usersLoadFailed = GomokuNoticeText.checkConnection
     static let reloadUsers = "다시 불러오기"
-    static let challenge = "도전"
+    static let challenge = DuelLobbyText.challenge
     /// 판 단계 판돈 칩 머리말(대국 · 관전).
     static let stakeTitle = "판돈"
     /// 판돈 문구는 **순수익** 기준이다(수락 때 건 판돈을 빼고 이기면 판돈만큼 더 받는다) — 결과 카드의 +N 과 같은 눈금.
@@ -107,7 +107,7 @@ enum GomokuText {
     /// 판돈을 고른 뒤 요약 줄(v0.3.30) — 무엇을 걸었는지와 이기면 얼마인지를 대국 화면 판돈 줄과 **같은 말**로.
     static func stakePromptChosen(_ stake: Int) -> String { stake <= 0 ? DuelGroupText.stakeFree : "판돈 \(stakeLine(stake))" }
     /// 판돈을 고르면 확인 단추가 되는 글(v0.3.30). 누르기 전에 무엇을 거는지 한 번 더 읽히게 숫자를 싣는다.
-    static func challengeWithStake(_ stake: Int) -> String { stake <= 0 ? "\(DuelGroupText.stakeFree) 도전하기" : "\(stake) 걸고 도전하기" }
+    static func challengeWithStake(_ stake: Int) -> String { DuelLobbyText.challengeWithStake(stake) }
     /// 루비가 모자라 못 고르는 판돈의 이유 한 줄. 정본은 `WorkTimerStore.shortfallNotice(need:have:)` 의
     /// 모르는 경우 문구와 **같은 말**이다(같은 사실이 화면마다 다른 말을 하면 그게 곧 다음 조사거리다).
     static let stakeShortfall = "루비가 모자라요"
@@ -148,6 +148,16 @@ enum GomokuText {
         return "\(line) · \(myRank(rank: rank, points: mine.points))"
     }
 
+    /// 대기창 그림 띠 '내 전적' 딱지 — 전적 · 순위만('3승 4패 0무 · 9위'). 0.4.6 #d_aDb0JFlIefFq: 승점은 순위 칸이 말한다(열 게임 같은 꼴).
+    /// 출처 규칙은 `recordLine` 과 같다(순위 응답이 로비 전적과 같을 때만 순위). 머리글 캡슐은 `recordLine` 그대로다.
+    @MainActor
+    static func bandLine(_ store: GomokuStore) -> String {
+        guard let mine = store.myRankConsistentWithRecord else { return record(store.record) }
+        let line = record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
+        guard let rank = mine.rank else { return line }
+        return "\(line) · \(rank)위"
+    }
+
     /// [도전] 툴팁. 판돈은 **이 버튼을 누른 뒤에** 고르므로 여기서 숫자를 말하지 않는다(v0.3.29).
     static let challengeHelp = "판돈을 고르고 신청해요"
 
@@ -158,11 +168,11 @@ enum GomokuText {
         if user.gameBlocked { return GameBlockText.lobbyUserBlocked }
         if user.inMatch { return inMatch }
         if !user.isCapable { return DuelLobbyText.updateRequired }
-        return user.isWorking ? "근무 중" : "근무 안 함"
+        return user.isWorking ? "근무 중" : DuelLobbyText.notWorking
     }
 
-    /// 대국 중인 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(시안 m-gomoku '대국 중').
-    static let inMatch = "대국 중"
+    /// 게임하고 있는 사람 — 둘째 줄 글이자 그 줄의 꺼진 단추 글(옛 '대국 중' — 0.4.6 열 게임 같은 글 '대결 중').
+    static let inMatch = DuelLobbyText.inMatch
 
     /// 받은 신청 줄 둘째 줄 — '5 · 이기면 +5 · 48초' / '판돈 없이 · 48초'(인계 §4 ②). 남은 초는 잎(TimelineView)만 읽는다.
     static func incomingLine(stake: Int, remaining seconds: Double) -> String {
@@ -314,7 +324,7 @@ enum GomokuText {
     // MARK: AI 대국 (docs/plan/gomoku-ai.md §5)
 
     /// 연습 카드 제목(0.4.7 — 머리글 [AI와 두기] 단추와 가운데 고르기 창이 왼쪽 칸 연습 카드 하나가 됐다).
-    static let aiButton = "AI와 두기"
+    static let aiButton = DuelLobbyText.practiceAI
     /// 사용자 결정 둘(루비 안 걸기 · 기록 안 남기기)을 **시작 전에** 한 번, 대국 중 안내 카드에서 한 번 더 말한다.
     static let aiNoRecord = "루비·전적·순위에 남지 않아요"
     /// 돌 색 작은 고르기 '흑 · 먼저 둬요 │ 백 · 나중에 둬요'(옛 고르기 창의 두 단추 글 그대로 — 이름과 설명을 나눠 둔다).
@@ -991,7 +1001,7 @@ private struct GomokuLobby: View {
 
     @ViewBuilder
     private var left: some View {
-        DuelLobbyHeroBand(art: .gomoku, record: GomokuText.recordLine(store), trailing: .ruby(store.rubyBalance),
+        DuelLobbyHeroBand(art: .gomoku, record: GomokuText.bandLine(store), trailing: .ruby(store.rubyBalance),
                           recordHelp: GomokuText.rankHelp)
         // 차단해 걷어낸 사람의 신청은 **곧바로** 빠진다(`visibleIncoming` — v0.3.34). 배너·메뉴바 점도 같은 값을 읽는다.
         let incoming = store.visibleIncoming
@@ -1122,7 +1132,7 @@ private struct GomokuPracticeCard: View {
             sides: GomokuText.aiSides.map { DuelLobbyChoice(title: $0.name, detail: $0.detail) },
             side: $side,
             isStartEnabled: store.canStartAIMatch,
-            face: { DuelLobbySymbolFace(systemImage: "cpu") },
+            face: { DuelLobbyPracticeFace() },
             onStart: { store.startAIMatch(humanColor: side == 0 ? .black : .white) }
         )
     }

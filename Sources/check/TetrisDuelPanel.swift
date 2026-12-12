@@ -62,7 +62,7 @@ enum TetrisDuelText {
     static let inMatch = "대결 중"
     static let working = "근무 중"
     /// 근무 중이 아닌 사람의 상태 자리(지금 글 그대로).
-    static let notWorking = "—"
+    static let notWorking = DuelLobbyText.notWorking
 
     static let stakeTitle = "판돈"
     /// 판돈 줄. 이기면 **순이익**(판돈 − 수수료, `DuelFee.winnerNet`) — 결과 카드의 루비 변화와 같은 숫자다.

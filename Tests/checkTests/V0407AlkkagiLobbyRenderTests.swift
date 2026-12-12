@@ -189,14 +189,14 @@ struct V0407AlkkagiLobbyRenderTests {
         #expect(sheet.pixelsWide == 1640 && sheet.pixelsHigh == 1200)
         let plain = try LobbyKitRender.bitmap(alPanel(store))
         #expect(alDiff(sheet, plain, rect: alSheetBox) > 60, "판돈 시트가 안 그려졌다")
-        #expect(alLavender(sheet, rect: alSheetBox) > 300, "확인 단추 '5 걸고 도전하기'(라벤더 채움)가 안 보인다")
+        #expect(alLavender(sheet, rect: alSheetBox) > 300, "확인 단추 '5 걸고 신청하기'(라벤더 채움)가 안 보인다")
         // 지난 값 미리 고름 — 기억한 판돈이 바뀌면 시트가 갈린다(기준선: 3).
         store.selectedStake = .three
         let three = try LobbyKitRender.bitmap(alPanel(store, stakeTarget: alCotton))
         #expect(alDiff(sheet, three, rect: alSheetBox) > 60, "기억한 판돈이 시트에 미리 골라져 있지 않다")
         // 고르기 칸 = 서버 판돈 그대로(0 이 있으면 맨 앞에 '판돈 없이') · 글은 지금 글.
         #expect(store.offeredStakes.map(\.rawValue) == [0, 3, 5, 10])
-        #expect(AlkkagiText.challengeWithStake(5) == "5 걸고 도전하기" && AlkkagiText.challengeWithStake(0) == "판돈 없이 도전하기")
+        #expect(AlkkagiText.challengeWithStake(5) == "5 걸고 신청하기" && AlkkagiText.challengeWithStake(0) == "판돈 없이 신청하기")
         #expect(AlkkagiText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
         #expect(AlkkagiText.stakePromptTitle(name: "솜사탕") == DuelLobbyText.challengeTitle("솜사탕"))
     }
@@ -262,7 +262,7 @@ struct V0407AlkkagiLobbyRenderTests {
         #expect(AlkkagiText.needsUpdate == "앱 업데이트가 필요해요", "인계 §9 — 옛 '앱 업데이트 필요'")
         #expect(AlkkagiText.secondsLeft(expiresAtMs: 100_000, serverNowMs: 52_300) == 48)
         #expect(AlkkagiText.secondsLeft(expiresAtMs: 100_000, serverNowMs: 130_000) == 0)
-        #expect(AlkkagiText.practiceButton == "연습하기")
+        #expect(AlkkagiText.practiceButton == "둘이 연습")   // AI 없이 한 맥에서 둘이 번갈아 — 'AI와 연습'이 아니다(#d_aDb0JFlIefFq)
         #expect(AlkkagiText.practiceHelp == "루비·전적 없이 한 맥에서 둘이 번갈아 연습해요", "연습 줄 설명은 지금 글 그대로")
     }
 

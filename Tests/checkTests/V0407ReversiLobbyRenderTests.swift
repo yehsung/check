@@ -169,7 +169,8 @@ struct V0407ReversiLobbyRenderTests {
         #expect(RLR.diff(lobby, closed, RLR.leftColumn) <= 2, "방 칸이 왼쪽 칸(나)을 흔들었다")
 
         // 핵심 글(시안 · 인계 §4 · §6 · §9).
-        #expect(ReversiRecordSource.headerLine(store) == "5승 2패 1무 · 2위 · 승점 +3", "그림 띠 내 전적 딱지가 0.4.6 머리글 캡슐 글이 아니다")
+        #expect(ReversiRecordSource.headerLine(store) == "5승 2패 1무 · 2위 · 승점 +3", "판 머리글 캡슐 글이 0.4.6 과 갈렸다")
+        #expect(ReversiRecordSource.bandLine(store) == "5승 2패 1무 · 2위", "그림 띠 내 전적 딱지에 승점이 남았다(열 게임 같은 꼴 — #d_aDb0JFlIefFq)")
         #expect(ReversiText.incomingLine(stake: 10, remaining: 30.5) == "10 · 이기면 +10 · 31초")
         #expect(ReversiText.incomingLine(stake: 0, remaining: 65) == "판돈 없이 · 1분 05초", "남은 시간이 같은 글(§9)이 아니다")
         #expect(ReversiText.outgoingLine(stake: 10, remaining: 30.5) == "10 · 답을 기다려요 · 31초")
@@ -180,7 +181,7 @@ struct V0407ReversiLobbyRenderTests {
         #expect(ReversiText.status(for: RLR.user("집중", 10, focus: true)) == "집중 모드")
         #expect(ReversiText.status(for: RLR.haneul) == DuelLobbyText.blockedStatus)
         #expect(ReversiText.signedPoints(3) == "+3" && ReversiText.points(3) == "승점 +3", "순위 값이 0.4.6 승점 숫자와 갈렸다")
-        #expect(ReversiText.challengeWithStake(5) == "5 걸고 도전하기" && ReversiText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
+        #expect(ReversiText.challengeWithStake(5) == "5 걸고 신청하기" && ReversiText.stakePromptChosen(5) == "판돈 5 · 이기면 +5")
         // 같이 못 하는 사람 · 대결 중인 사람은 맨 뒤 쪽으로(0.4.6 정렬 그대로) — 같이 못 하는 사람이 맨 뒤다.
         let order = [RLR.haneul, RLR.yetphone, RLR.haepari, RLR.gureum, RLR.somsatang]
             .sorted { ReversiOpponentSection.rank($0) < ReversiOpponentSection.rank($1) }.map(\.displayName)

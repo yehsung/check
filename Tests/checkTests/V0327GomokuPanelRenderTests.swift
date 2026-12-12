@@ -1189,7 +1189,7 @@ func gomokuTextIsPlainUserLanguage() throws {
     #expect(GomokuText.clockAccessibility(18.2) == "남은 시간 19초")
     #expect(GomokuText.record(nil) == "전적 —")
     #expect(GomokuText.record(GomokuRecord(wins: 3, losses: 2, draws: 1)) == "3승 2패 1무")
-    #expect(GomokuText.status(for: gpUser("a", 1, inMatch: true)) == "대국 중")
+    #expect(GomokuText.status(for: gpUser("a", 1, inMatch: true)) == "대결 중")   // 0.4.6 #d_aDb0JFlIefFq 열 게임 같은 글
     // 0.4.7 — 같은 상태는 열두 대기창이 같은 글로(인계 §9): '업데이트 필요' → '앱 업데이트가 필요해요'.
     #expect(GomokuText.status(for: gpUser("a", 1, working: false, capable: false)) == "앱 업데이트가 필요해요")
     #expect(GomokuText.status(for: gpUser("a", 1)) == "근무 중")

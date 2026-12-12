@@ -48,8 +48,8 @@ struct ReversiLobby: View {
 
     @ViewBuilder
     private var left: some View {
-        // 내 전적 딱지 = 0.4.6 머리글 캡슐과 **한 출처**(`ReversiRecordSource.headerLine` — 순위 응답이 로비 전적과 같을 때만 순위 · 승점).
-        DuelLobbyHeroBand(art: .reversi, record: ReversiRecordSource.headerLine(store), trailing: .ruby(store.rubyBalance),
+        // 내 전적 딱지 = 머리글 캡슐과 **한 출처**(`ReversiRecordSource.bandLine` — 순위 응답이 로비 전적과 같을 때만 순위 · 승점은 뺀다).
+        DuelLobbyHeroBand(art: .reversi, record: ReversiRecordSource.bandLine(store), trailing: .ruby(store.rubyBalance),
                           recordHelp: ReversiText.rankHelp)
         // 받은 신청은 `visibleIncomingInvites` — 차단 거울을 거르고 지금 내 판과 같은 id 를 뺀 목록(시계를 읽지 않는다).
         let incoming = store.visibleIncomingInvites
@@ -176,7 +176,7 @@ struct ReversiPracticeCard: View {
             levels: ReversiText.aiSides.map { DuelLobbyChoice(title: $0.name, detail: $0.detail) },
             level: $side,
             isStartEnabled: store.canStartAIMatch,
-            face: { DuelLobbySymbolFace(systemImage: "cpu") },
+            face: { DuelLobbyPracticeFace() },
             onStart: { store.startAIMatch(humanColor: ReversiText.aiColor(side: side)) }
         )
     }

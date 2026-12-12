@@ -540,7 +540,7 @@ struct BumpSoccerPracticeCard: View {
 
     var body: some View {
         DuelLobbyPracticeCard(
-            title: BumpSoccerPracticeText.lobbyTitle,
+            title: DuelLobbyText.practiceAI,
             line: BumpSoccerPracticeText.lobbyLine,
             levels: Self.levels,
             level: selection,

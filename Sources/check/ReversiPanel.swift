@@ -311,6 +311,16 @@ enum ReversiRecordSource {
         guard let rank = mine.rank else { return record }
         return "\(record) · \(ReversiText.myRank(rank: rank, points: mine.points))"
     }
+
+    /// 대기창 그림 띠 '내 전적' 딱지 — 전적 · 순위만('3승 4패 0무 · 9위'). 0.4.6 #d_aDb0JFlIefFq: 승점은 순위 칸이 말한다(열 게임 같은 꼴).
+    /// 출처 규칙은 `headerLine` 과 같다. 판 머리글 캡슐은 `headerLine` 그대로다.
+    @MainActor
+    static func bandLine(_ store: ReversiStore) -> String {
+        guard let mine = consistentRank(store) else { return ReversiText.record(store.record) }
+        let record = ReversiText.record(wins: mine.wins, losses: mine.losses, draws: mine.draws)
+        guard let rank = mine.rank else { return record }
+        return "\(record) · \(rank)위"
+    }
 }
 
 // MARK: - 공용 조각

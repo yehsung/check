@@ -354,7 +354,7 @@ struct V0407MahjongLobbyRenderTests {
         func user(_ fields: [String: Any]) throws -> MahjongLobbyUser {
             try mlDecoder().decode(MahjongLobbyUser.self, from: JSONSerialization.data(withJSONObject: fields))
         }
-        #expect(MahjongUserRow.statusLine(try user(mlUser(mlBada, inMatch: true))) == .plain("대국 중"))
+        #expect(MahjongUserRow.statusLine(try user(mlUser(mlBada, inMatch: true))) == .plain("대결 중"))
         #expect(MahjongUserRow.statusLine(try user(mlUser(mlBada, capable: false))) == .plain("앱 업데이트가 필요해요"))
         #expect(MahjongUserRow.statusLine(try user(mlUser(mlBada, focus: true))) == .plain("집중 모드"))
         #expect(MahjongUserRow.statusLine(try user(mlUser(mlBada, working: true))) == .working("근무 중"))

@@ -61,6 +61,10 @@ BUDGET_KEYS = ("aabMaxBytes", "apkMaxBytes", "fontMaxBytes")
 AAB_CODE_MAP = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map"
 # 출시 판 그림 자리 — 맥 · 아이폰 PNG 가 무손실 WebP 로 실린다(대표 #d_5JD3HtxWKRDU "그림도 화질 그대로 작은 형식으로", build-logic AingcheckWebpArt).
 WEBP_ART_DIRS = ("assets/composeResources/", "assets/aing-bake/halo/")
+# 〔판 14 출시 12-12〕 게임 고르기 칸 그림 15장(files/art/hub-<artKey>.webp)은 디자인이 손실 WebP 로 낸 **원본**이다(아이폰 · Storage 와 같은 바이트 —
+# Sources/CheckMobileKit/Resources/Art/hub-*.webp, bc87fd2cf 12-08). 빌드가 다시 굽지 않으니 화질이 바뀌지 않는다(#d_5JD3HtxWKRDU '화질 그대로'와 맞음) —
+# 손실로 세지 않고 따로 센다. 그 밖 그림 자리의 손실 WebP(PNG 를 손실로 구운 것)는 그대로 빨강.
+DESIGN_LOSSY_ART = re.compile(r"/files/art/hub-[a-z_]+\.webp$")
 
 
 def art_formats(z, base):
@@ -80,6 +84,8 @@ def art_formats(z, base):
             head = z.read(n)[:16]
             if head[:4] == b"RIFF" and head[8:12] == b"WEBP" and head[12:16] == b"VP8L":
                 lossless += 1
+            elif DESIGN_LOSSY_ART.search(low):
+                lossless += 0  # 디자인 원본 손실 WebP(위 DESIGN_LOSSY_ART) — 빨강에 넣지 않는다
             else:
                 lossy += 1
     return png, lossy, lossless

@@ -718,6 +718,11 @@ def verify_cases(ctx, keyA, keyB):
            aab_extra={"base/assets/aing-bake/halo/aing_gold-halo.png": b"\x89PNG"}, want_fail=["art.aab.webpLossless"])
     verify("R64 그림 자리에 손실 WebP(보편 APK)", plan_prod, vals_prod, dex_prod,
            apk_extra={art + "stickers/sticker-heart.webp": webp_lossy}, want_fail=["art.apk.webpLossless"])
+    # 〔판 14 출시 12-12〕 게임 고르기 칸 그림(files/art/hub-*.webp)은 디자인 원본 손실 WebP — 초록. 같은 자리의 다른 이름은 그대로 빨강.
+    verify("R65 게임 칸 그림 원본 손실 WebP 는 초록", plan_prod, vals_prod, dex_prod,
+           aab_extra={"base/" + art + "art/hub-gomoku.webp": webp_lossy}, apk_extra={art + "art/hub-bump_soccer.webp": webp_lossy})
+    verify("R66 칸 그림이 아닌 art/ 손실 WebP 는 빨강", plan_prod, vals_prod, dex_prod,
+           apk_extra={art + "art/hubby.webp": webp_lossy}, want_fail=["art.apk.webpLossless"])
     # 11-28 QA 시험 판: Play 판(build)의 dex 는 QA 깃발이 꺼져 있어야 초록이다 — 켜진 판은 트랙에 오를 수 없다.
     dex_prod_qa = make_dex(ctx, "prodqa", True, pp["stamp"], prod, qa=True)
     verify("R48 운영 판 dex 에 QA 깃발(QA_FORCE_SOCIAL=true)", plan_prod, vals_prod, dex_prod_qa, want_fail=qa2)

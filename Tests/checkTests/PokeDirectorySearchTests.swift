@@ -129,7 +129,7 @@ private final class PSDelegateDraft: NSObject, NSTextViewDelegate {
         let menu = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/CheckMenuView.swift"),
                               encoding: .utf8)
         #expect(menu.contains("PokeSearchBox(draft: $searchDraft, rendered: $searchRendered, rendersPlainText: plainTextEditors)"))
-        #expect(menu.contains("extraChromeHeight: extraChromeHeight + receiptStripHeight + searchRowHeight"),
+        #expect(menu.contains("extraChromeHeight: extraChromeHeight + searchRowHeight"),
                 "검색 칸 높이가 목록 예산에 안 들어갔다 — 창이 700pt 를 넘는다")
         #expect(menu.contains("private var searchQuery: String { searchRendered ?? searchDraft }"))
         let box = try String(contentsOf: CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/check/PokeDirectorySearch.swift"),

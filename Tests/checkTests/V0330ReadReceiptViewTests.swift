@@ -328,7 +328,7 @@ struct V0330ReadReceiptViewTests {
         #expect(WorkTimerStore.messageHistoryHours == 24)
         #expect(WorkTimerStore.messageExpiryNotice == "24시간이 지난 메시지는 사라져요")
         let view = try m2rSource("CheckMessageView.swift")
-        #expect(view.contains("Text(store.messageExpiryNoticeNow)"))
+        #expect(view.contains(".checkTooltip(hasPeer ? store.messageExpiryNoticeNow : \"\")"))
         #expect(!view.contains("12시간") && !view.contains("24시간"), "보관 시간을 뷰에 리터럴로 적었다")
         #expect(!view.contains("30일"), "보관 날수를 뷰에 리터럴로 적었다")
     }

@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.stores.groups.GroupLoadState
 import com.yehsung.aingcheck.core.stores.groups.GroupManageText
@@ -92,7 +93,7 @@ internal fun GroupRequestRow(
         GroupRow(divider = if (isLast || rowNotice != null) RowDivider.None else RowDivider.Inset(68.dp), minHeight = AingDimens.rowHeightTwoLine) {
             PersonAvatar(name, row.user?.userId, row.user?.avatarUrl, 40.dp, characterHint = row.user?.character)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1)
+                Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ServerInstant.parse(row.createdAt)?.let { at ->
                     Text(MobileRelativeTime.text(at, now), style = MaterialTheme.typography.bodySmall, color = colors.label2)
                 }

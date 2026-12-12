@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.alkkagi.AlkkagiGame
 import com.yehsung.aingcheck.core.stores.alkkagi.AlkkagiEndReason
@@ -276,7 +277,7 @@ internal fun PlayerRow(
             if (mine) BoardPortrait(myCharacterID ?: peer.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = black)
             else BoardPortrait(peer.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = black, userID = peer.id, subject = subject)
         },
-        name = { Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = AingType.type15Strong, color = colors.label, maxLines = 1) },
+        name = { Text(AlkkagiPhoneText.displayName(name ?: peer.displayName), style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
     ) {
         if (active && store != null) {
             ClockLeaf(isMine = mine) { if (deadlineMs != null) max(0.0, (deadlineMs - store.estimatedServerNowMs) / 1000) else store.remainingSeconds }

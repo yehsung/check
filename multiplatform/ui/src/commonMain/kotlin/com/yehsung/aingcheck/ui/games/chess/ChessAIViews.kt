@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yehsung.aingcheck.core.rules.chess.ChessColor
 import com.yehsung.aingcheck.core.rules.chess.ChessMove
@@ -453,7 +454,7 @@ private fun RobotPlayerCard(chess: ChessStore, chrome: ChessRobotChrome, isMe: B
                 if (isMe) BoardPortrait(me.characterID, me.mood, GamesPlayerBandMetrics.face, stoneIsBlack = color == ChessColor.black)
                 else BoardPortrait(chrome.opponent?.characterID, CharacterMood.Plain, GamesPlayerBandMetrics.face, stoneIsBlack = null, subject = PortraitSubject.OPPONENT)
             },
-            name = { Text(if (isMe) ChessPhoneText.me else (chrome.opponent?.displayName ?: ChessPhoneText.robotName), style = AingType.type15Strong, color = colors.label, maxLines = 1) },
+            name = { Text(if (isMe) ChessPhoneText.me else (chrome.opponent?.displayName ?: ChessPhoneText.robotName), style = AingType.type15Strong, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         ) {
             val clock = chrome.clock
             if (!isMe && chrome.isRobotThinking) {

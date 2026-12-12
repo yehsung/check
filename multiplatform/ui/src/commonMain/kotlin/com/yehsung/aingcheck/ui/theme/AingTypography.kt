@@ -63,6 +63,9 @@ object AingTypeScale {
                 fontSize = s.size.sp,
                 lineHeight = s.lineHeight.sp,
                 letterSpacing = s.trackingEm.em,
+                // 〔판 14 출시 전 R17〕 한글 어절 단위 줄바꿈(Android) — 글 단에서 나온 모든 글(AingType · M3 역할 · 그 copy)이 물려받는다.
+                lineBreak = AingLineBreak,
+                localeList = AingTextLocale, // 〔R17〕 어구 줄바꿈은 글 언어가 한국어여야 일한다(영어 기기에서도)
             )
         }
         return Typography(

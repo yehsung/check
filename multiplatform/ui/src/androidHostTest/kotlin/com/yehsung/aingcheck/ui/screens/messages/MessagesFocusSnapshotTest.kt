@@ -458,6 +458,7 @@ class MessagesFocusSnapshotTest {
         }
         // 기준선(새 디자인 0단계 — 안내가 바탕 없는 한 줄이 되어 폭이 넓어졌다): 같은 문장 · 같은 글꼴을 줄바꿈 설정 없이 그리면 안내 폭에서
         // 조금 좁힌 폰 폭 어딘가에서 어절 가운데서 꺾인다(이 재기가 꺾인 자리를 본다) — 그 **같은 폭**에서 설정만 켜면 안 꺾인다(설정이 일을 한다).
+        // 〔판 14 출시 전 R17〕 글 단 기본값이 어구 줄바꿈을 물려주므로 기준선은 옛 기본(LineBreak.Simple)을 손으로 적는다.
         runComposeUiTest {
             var w by mutableStateOf(width)
             var protect by mutableStateOf(false)
@@ -465,7 +466,7 @@ class MessagesFocusSnapshotTest {
                 ScreenSnapshots.Frame(false, art, characters.directory) {
                     val dp = with(LocalDensity.current) { w.toDp() }
                     val base = androidx.compose.material3.MaterialTheme.typography.bodySmall
-                    androidx.compose.material3.Text(MessageNoticeText.senderFocused, style = if (protect) base.noticeLineBreak() else base, modifier = Modifier.width(dp))
+                    androidx.compose.material3.Text(MessageNoticeText.senderFocused, style = if (protect) base.noticeLineBreak() else base.copy(lineBreak = androidx.compose.ui.text.style.LineBreak.Simple), modifier = Modifier.width(dp))
                 }
             }
             fun breaks(): List<Int> {

@@ -5,6 +5,7 @@
 package com.yehsung.aingcheck.ui.screens.groups
 
 import androidx.compose.foundation.layout.height
+import androidx.compose.ui.text.style.TextOverflow
 import com.yehsung.aingcheck.ui.theme.AingType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -223,7 +224,7 @@ private fun MemberRow(
         // 〔WP-22〕 정지된 다른 그룹원은 사진 없이 캐릭터만(서버도 null 로 보낸다 — 남은 값이 와도 그리지 않는다).
         PersonAvatar(name, m.userId, if (store.isSuspendedOther(m)) null else m.avatarUrl, 40.dp, characterHint = m.character)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            Text(name, style = MaterialTheme.typography.bodyLarge, color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
             if (store.isMe(m)) Text("(${GroupManageText.me})", style = MaterialTheme.typography.bodySmall, color = colors.label2)
             GroupRoleBadge(m.role, Modifier.testTag(GroupManageTags.memberBadge(m.userId)))
             if (store.isSuspendedOther(m)) GroupSuspendedTag(Modifier.testTag(GroupManageTags.memberSuspended(m.userId)))

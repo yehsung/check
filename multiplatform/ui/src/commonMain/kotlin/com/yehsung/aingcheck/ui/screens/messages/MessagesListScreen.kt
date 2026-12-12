@@ -651,6 +651,6 @@ private fun NewConversationTile(onClick: () -> Unit) {
 private fun Tile(title: String, titleColor: androidx.compose.ui.graphics.Color, modifier: Modifier, avatar: @Composable () -> Unit) {
     Column(modifier.widthIn(min = 56.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         avatar()
-        Text(title, style = MaterialTheme.typography.bodySmall, color = titleColor, maxLines = 1)
+        Text(title, style = MaterialTheme.typography.bodySmall, color = titleColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

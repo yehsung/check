@@ -216,6 +216,8 @@ struct MessagesReportSheet: View {
     /// 이모티콘은 이름으로 읽힌다("아잉이 기쁨") — 날것 토큰(`[아잉:기쁨]`)은 신고하려는 사람에게 "깨진 메시지"로
     /// 보인다. **서버로 가는 본문은 원문 그대로다**(`MessagesConversationView` 의 `messageBody:` — 운영자는 날것을 본다).
     /// 1.0.17: 서식 기호(`## ` · `**` · `[글](주소)`)도 벗긴다 — `ChatMarkdown.plainPreview`(이모티콘 규칙을 먼저 거친다 · 맥 신고 인용과 같은 함수).
+    /// 〔1.0.26〕 바탕 = `fill`(아래 '자세히' 칸과 같은 바탕) — 받은 말풍선 색(`bubbleIn`)은 밝은 판에서 시트 면(`surface`)과 같은 #F8F6FC 라
+    /// 인용 상자가 시트에 묻혔다(모바일 디자인 · 대표 출시 전 확인 카드). 배너 · 1:1 말풍선 신고 둘 다 이 상자다.
     private func quotedMessage(_ body: String) -> some View {
         Text(ChatMarkdown.plainPreview(body))
             .font(.subheadline)
@@ -225,7 +227,7 @@ struct MessagesReportSheet: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(MobileTheme.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous).fill(MobileTheme.bubbleIn))
+            .background(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous).fill(MobileTheme.fill))
     }
 
     private func reasonRow(_ value: ContentReportReason, isLast: Bool) -> some View {

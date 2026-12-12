@@ -223,12 +223,15 @@ private fun StatusLine(text: String, color: androidx.compose.ui.graphics.Color) 
 @Composable
 private fun ChatBubble(message: GomokuChatMessage) {
     val colors = AingTheme.colors
+    // 〔판 14 출시 전 R11 · 아이폰 de54fb741〕 받은 말풍선은 서랍(유리) 위에서 `fill` — bubbleIn(밝은 #F8F6FC)은 서랍 바탕과 같아 밝은 모드에서
+    // 모양이 사라지고 글만 떠 보였다. 메시지 화면의 bubbleIn 값은 그대로(서랍에서만 · 폰 새 디자인만 — Windows 옛 모양 그대로).
+    val incoming = if (com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) colors.fill else colors.bubbleIn
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.isMine) Arrangement.End else Arrangement.Start) {
         Text(
             message.body,
             style = BoardText.subheadline(),
             color = if (message.isMine) colors.onAccentFill else colors.label,
-            modifier = Modifier.background(if (message.isMine) colors.accentFill else colors.bubbleIn, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.background(if (message.isMine) colors.accentFill else incoming, RoundedCornerShape(14.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 }

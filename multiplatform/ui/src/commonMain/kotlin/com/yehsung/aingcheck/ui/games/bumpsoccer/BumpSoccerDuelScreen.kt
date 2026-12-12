@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import com.yehsung.aingcheck.ui.games.gameBlockedDim
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -380,7 +381,7 @@ internal fun BumpSoccerDuelLobbyTop(facts: BumpSoccerDuelFacts) {
                     GroupRow(Modifier.gameBlockedDim(user.gameBlocked == true), dividerInset = if (index == users.size - 1) null else AingDimens.cardPadding + 36.dp + 12.dp, minHeight = 56.dp) {
                         PersonAvatar(name, user.id, 36.dp, working = user.isWorking == true, url = user.avatarUrl, characterHint = user.character)
                         Column(Modifier.weight(1f).padding(start = 12.dp).semantics(mergeDescendants = true) { }) {
-                            Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1)
+                            Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(BumpSoccerDuelPhoneText.userStatus(user), style = rowSubtitleStyle(), color = colors.label2, maxLines = 1)
                         }
                         PillButton(
@@ -424,7 +425,7 @@ internal fun BumpSoccerDuelLobbyBottom(facts: BumpSoccerDuelFacts) {
                 GroupRow(dividerInset = if (index == rows.size - 1) null else AingDimens.cardPadding + 28.dp + 12.dp, minHeight = 48.dp) {
                     Text("${entry.rank}", style = rowTitleStyle().copy(fontWeight = FontWeight.Bold), color = colors.label2, modifier = Modifier.width(22.dp))
                     PersonAvatar(name, entry.id, 28.dp, url = entry.avatarUrl, characterHint = entry.character)
-                    Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    Text(name, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
                     Text(BumpSoccerDuelPhoneText.rankingLine(entry.wins, entry.losses, entry.draws, entry.points), style = rowSubtitleStyle(), color = colors.label2)
                 }
             }
@@ -446,7 +447,7 @@ private fun InviteRow(
         Row(Modifier.fillMaxWidth().padding(horizontal = AingDimens.cardPadding, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             PersonAvatar(name, peer?.id ?: row.matchId, 40.dp, url = peer?.avatarUrl, characterHint = peer?.character)
             Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp).semantics(mergeDescendants = true) { }) {
-                Text(BumpSoccerDuelPhoneText.nameWithDevice(name, peer?.platform), style = rowTitleStyle(), color = colors.label, maxLines = 1)
+                Text(BumpSoccerDuelPhoneText.nameWithDevice(name, peer?.platform), style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(BumpSoccerDuelPhoneText.inviteLine(row.stake, left), style = rowSubtitleStyle(), color = colors.label2)
                 if (incoming && blockReason != null) {
                     Row(
@@ -671,11 +672,11 @@ private fun DuelPeopleRow(left: BumpSoccerDuelView.Person, right: BumpSoccerDuel
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(10.dp).clip(CircleShape).background(BumpSoccerInk.me))
         Column(Modifier.weight(1f)) {
-            Text(left.name, style = rowTitleStyle(), color = colors.label, maxLines = 1)
+            Text(left.name, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             trouble(left.trouble, alignEnd = false)
         }
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-            Text(right.name, style = rowTitleStyle(), color = colors.label, maxLines = 1)
+            Text(right.name, style = rowTitleStyle(), color = colors.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             trouble(right.trouble, alignEnd = true)
         }
         Box(Modifier.size(10.dp).clip(CircleShape).background(BumpSoccerInk.opponent))

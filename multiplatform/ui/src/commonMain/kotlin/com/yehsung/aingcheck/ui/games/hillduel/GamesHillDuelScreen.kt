@@ -124,6 +124,7 @@ import com.yehsung.aingcheck.ui.screens.session.kit.noticeLineBreak
 import com.yehsung.aingcheck.ui.screens.session.kit.rememberCharacterFace
 import com.yehsung.aingcheck.ui.theme.AingDimens
 import com.yehsung.aingcheck.ui.theme.AingTheme
+import com.yehsung.aingcheck.ui.theme.withAingLineBreak
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
@@ -493,7 +494,7 @@ fun GamesHillDuelMatchView(
                         // 결과 겹 · 다른 기기 판을 지켜보는 화면엔 없다(지켜보는 기기는 나가도 판과 무관).
                         if (match?.otherDevice != true && shot.screen != HillDuelScreen.finished) {
                             Text(
-                                HillDuelPhoneText.leaveWarning, style = TextStyle(fontSize = 12.sp), color = HillDuelPalette.secondary,
+                                HillDuelPhoneText.leaveWarning, style = TextStyle(fontSize = 12.sp).withAingLineBreak(), color = HillDuelPalette.secondary,
                                 modifier = Modifier.fillMaxWidth().testTag(HillDuelTags.LEAVE_WARNING),
                             )
                         }
@@ -532,7 +533,7 @@ private fun HillDuelMatchHeader(duel: HillDuelStore, stake: Long?) {
         )
         val notice = duel.notice
         if (notice != null) {
-            Text(notice, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium), color = HillDuelPalette.ghost.color, maxLines = 2, textAlign = TextAlign.End)
+            Text(notice, style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium).withAingLineBreak(), color = HillDuelPalette.ghost.color, maxLines = 2, textAlign = TextAlign.End)
         } else if (stake != null) {
             Row(
                 Modifier.height(28.dp).background(HillDuelPalette.chip, RoundedCornerShape(14.dp)).border(1.dp, HillDuelPalette.cardLine, RoundedCornerShape(14.dp))
@@ -710,8 +711,8 @@ private fun CenterCard(title: String, sub: String?) {
         Modifier.background(Color.Black.copy(alpha = 0.58f), RoundedCornerShape(14.dp)).padding(horizontal = 20.dp, vertical = 13.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(title, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold), color = Color.White, textAlign = TextAlign.Center)
-        if (sub != null) Text(sub, style = TextStyle(fontSize = 14.sp), color = HillDuelPalette.secondary, textAlign = TextAlign.Center)
+        Text(title, style = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.Bold).withAingLineBreak(), color = Color.White, textAlign = TextAlign.Center)
+        if (sub != null) Text(sub, style = TextStyle(fontSize = 14.sp).withAingLineBreak(), color = HillDuelPalette.secondary, textAlign = TextAlign.Center)
     }
 }
 
@@ -721,8 +722,8 @@ private fun Pill(title: String, sub: String?, tint: Color) {
         Modifier.background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(title, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Black), color = tint, textAlign = TextAlign.Center)
-        if (sub != null) Text(sub, style = TextStyle(fontSize = 10.5.sp), color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
+        Text(title, style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Black).withAingLineBreak(), color = tint, textAlign = TextAlign.Center)
+        if (sub != null) Text(sub, style = TextStyle(fontSize = 10.5.sp).withAingLineBreak(), color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
     }
 }
 

@@ -83,7 +83,7 @@ class LegacyPan9GoldenTest {
         "ui/snapshots/screens/me/android/me-grass-detail-light.png" to "97904fc6fc7025a714d6146426199001b56cc728",
         "ui/snapshots/screens/me/android/me-profile-avatar-removal-light.png" to "6485a3bc756944199fa7d117f37f4d3849f8fc00",
         "ui/snapshots/screens/me/android/me-profile-light.png" to "7dbbc1a93be5031b2289279e4b1eac5eb1676008",
-        "ui/snapshots/screens/me/desktop/me-character-picker-light.png" to "b741d48860bc262e475f31aae740eb9fff0860fd",
+        "ui/snapshots/screens/me/desktop/me-character-picker-light.png" to "8d4b7c72b0701be00805de618559b5d6e3bc8291",
         "ui/snapshots/screens/me/desktop/me-feedback-light.png" to "3c6a4a73634a42ef231a6f114723bf5107e5602d",
         "ui/snapshots/screens/me/desktop/me-grass-detail-light.png" to "b5c8cac41467cd1e4d1a206af953b9f2e6835ae0",
         "ui/snapshots/screens/me/desktop/me-home-dark.png" to "1a6654043a28cc74bc50487fd9eeab57e7cccea4",

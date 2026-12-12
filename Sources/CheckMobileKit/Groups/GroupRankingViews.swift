@@ -73,7 +73,6 @@ struct GroupLeagueSection: View {
         let entries = groups.leagueEntries
         let locked = groups.leagueLockedMine
         let weeksAgo = groups.leagueWeeksAgo
-        let top = entries.first?.averageSeconds ?? 0
         VStack(alignment: .leading, spacing: 0) {
             // 〔R03 · 시안 §1-3〕 판 위 기간 줄 '이번 주 · 1인당 평균'(옛 제목 '그룹 리그' · 아래 긴 안내 줄은 뺐다).
             RankingsPeriodLine(text: GroupsText.leaguePeriod(GroupsRules.weekName(weeksAgo: weeksAgo))) {
@@ -84,7 +83,7 @@ struct GroupLeagueSection: View {
             } else {
                 InsetGroup {
                     ForEach(Array(entries.enumerated()), id: \.element.id) { index, row in
-                        let line = GroupLeagueRow(rank: index + 1, row: row, top: top, isLast: index == entries.count - 1, metrics: metrics)
+                        let line = GroupLeagueRow(rank: index + 1, row: row, isPastWeek: weeksAgo > 0, isLast: index == entries.count - 1, metrics: metrics)
                         if row.isMine {
                             Button { onOpenMine(row.id) } label: { line }.buttonStyle(.plain)
                         } else {
@@ -132,12 +131,15 @@ private struct GroupLeagueRow: View {
 
     let rank: Int
     let row: GroupLeagueRowState
-    let top: Int
+    /// 지난 주 판 — 둘째 줄에서 '근무 중' 조각을 뺀다(R49).
+    let isPastWeek: Bool
     let isLast: Bool
     let metrics: RankingsScaledMetrics
 
     var body: some View {
         // 〔새 디자인 SCREENS §4 근무 리그〕 표지 44 · 막대 = 내 것 `accent` · 남 `label3`(그라데이션 없음).
+        // 〔1.0.25 출시 전 R49 · 시안 §1-4〕 둘째 줄 끝 '목표 40시간' · 셋째 줄 막대 5 + 사이 8 + '63%'(12/600 · 최소 28 · 오른쪽 맞춤).
+        // 막대 길이 = 주간 목표 달성률(전엔 1등과 견준 길이) — % 와 같은 값. 목표를 다 채운 남의 그룹도 회색 그대로.
         RankingsGroupRow(isMine: row.isMine, isLast: isLast, dividerInset: metrics.dividerInset(faceBase: Self.cover), verticalPadding: (12, 13)) {
             RankingsAdaptiveRow(rank: rank, alignment: .top, badgeTopOffset: metrics.badgeTopOffset(faceBase: Self.cover)) {
                 GroupBadgeIcon(name: row.name, url: row.photoURL, size: Self.cover).accessibilityHidden(true)
@@ -148,15 +150,25 @@ private struct GroupLeagueRow: View {
                     } value: {
                         GroupHoursValue(seconds: row.averageSeconds)
                     }
-                    GroupLeagueSubtitle(row: row)
+                    GroupLeagueSubtitle(row: row, isPastWeek: isPastWeek)
                         .padding(.top, 2)
-                    ProgressBar(GroupsRules.barFraction(row.averageSeconds, top: top), style: row.isMine ? .accent : .muted, thin: true)
-                        .padding(.top, 8)
+                    HStack(spacing: 8) {
+                        ProgressBar(GroupsRules.leagueGoalProgress(row) ?? 0, style: row.isMine ? .accent : .muted, height: 5)
+                        Text(GroupsRules.leaguePercentText(row))
+                            .font(MobileTheme.type12)
+                            .monospacedDigit()
+                            .foregroundStyle(row.isMine ? MobileTheme.accent : MobileTheme.label3)
+                            .lineLimit(1)
+                            .frame(minWidth: 28, alignment: .trailing)
+                    }
+                    .padding(.top, 8)
                 }
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(rank)위 \(row.name)\(row.isMine ? " 내 그룹" : "") · 1인당 \(GroupsRules.hoursMinutes(row.averageSeconds)) · \(GroupsText.memberCount(row.visibleMembers)) · \(GroupsRules.leagueWorkingText(row))"))
+        .accessibilityLabel(Text("\(rank)위 \(row.name)\(row.isMine ? " 내 그룹" : "") · 1인당 \(GroupsRules.hoursMinutes(row.averageSeconds)) · "
+                                 + GroupsRules.leagueSubtitlePieces(row, isPastWeek: isPastWeek).joined(separator: " · ")
+                                 + (GroupsRules.leagueGoalProgress(row) != nil && row.averageSeconds > 0 ? " · 달성 \(GroupsRules.leaguePercentText(row))" : "")))
     }
 }
 
@@ -193,19 +205,23 @@ private struct GroupLeagueLockedRow: View {
     }
 }
 
-/// "12명 · ● 4명 근무 중" / "8명 · 근무 중 없음" — 점은 근무 중인 사람이 있을 때만(초록).
+/// "12명 · ● 4명 근무 중 · 목표 40시간" / "8명 · 근무 중 없음 · 목표 20시간" / 지난 주 "8명 · 목표 20시간" — 점은 근무 중인 사람이 있을 때만(초록).
 private struct GroupLeagueSubtitle: View {
     let row: GroupLeagueRowState
+    var isPastWeek = false
 
     var body: some View {
         let members = GroupsText.memberCount(row.visibleMembers)
         let working = GroupsRules.leagueWorkingText(row)
+        let goal = row.weeklyGoalHours.flatMap { $0 > 0 ? " · " + GroupsText.leagueGoal($0) : nil } ?? ""
         Group {
-            if row.workingCount > 0 {
+            if isPastWeek {
+                Text("\(members)\(goal)")
+            } else if row.workingCount > 0 {
                 Text("\(members) · ") + Text("\(Text(Image(systemName: "circle.fill")).font(.system(size: 6)).baselineOffset(1.5)) \(working)")
-                    .foregroundStyle(MobileTheme.workingDot)
+                    .foregroundStyle(MobileTheme.workingDot) + Text(goal)
             } else {
-                Text("\(members) · \(working)")
+                Text("\(members) · \(working)\(goal)")
             }
         }
         .font(MobileTheme.rowSubtitle)

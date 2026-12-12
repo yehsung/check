@@ -146,7 +146,30 @@ package enum GroupsRules {
 
     /// 리그 줄 둘째 줄 앞부분: "12명" + (근무 중 있으면) "4명 근무 중" / (없으면) "근무 중 없음".
     package static func leagueWorkingText(_ row: GroupLeagueRowState) -> String {
-        row.workingCount > 0 ? GroupsText.workingCount(row.workingCount) : GroupsText.nobodyWorkingShort
+        if row.workingCount > 0 { return GroupsText.workingCount(row.workingCount) }
+        // 〔1.0.25 출시 전 R49〕 이번 주 기록이 아예 없으면 '이번 주 기록 없음'(안드로이드 leagueWorking 과 같은 갈림).
+        return row.averageSeconds > 0 ? GroupsText.nobodyWorkingShort : GroupsText.leagueNoRecord
+    }
+
+    /// 〔1.0.25 출시 전 R49 · 시안 §1-4〕 막대 길이 = 그 그룹의 **주간 목표 달성률**(1인당 평균 ÷ 목표, 0~1 에서 멈춤).
+    /// 전엔 1등과 견준 길이(`barFraction`)였다 — % 글과 막대가 같은 값을 말하게 바꾼다. 목표를 모르면 nil.
+    package static func leagueGoalProgress(_ row: GroupLeagueRowState) -> Double? {
+        guard let hours = row.weeklyGoalHours, hours > 0 else { return nil }
+        return min(1, max(0, Double(row.averageSeconds) / Double(hours * 3600)))
+    }
+
+    /// 〔R49〕 막대 오른쪽 '63%'(반올림은 0에서 먼 쪽 — 안드로이드 leaguePercent 와 같음). 평균 0 · 목표 모름은 '—'.
+    package static func leaguePercentText(_ row: GroupLeagueRowState) -> String {
+        guard row.averageSeconds > 0, let progress = leagueGoalProgress(row) else { return GroupsText.leagueNoPercent }
+        return "\(Int((progress * 100).rounded(.toNearestOrAwayFromZero)))%"
+    }
+
+    /// 〔R49〕 리그 줄 둘째 줄 조각. 이번 주 = [인원, 근무 중(또는 없음 · 기록 없음), 목표] · 지난 주 = [인원, 목표](근무 중 조각은 주 판정으로 뺀다).
+    package static func leagueSubtitlePieces(_ row: GroupLeagueRowState, isPastWeek: Bool) -> [String] {
+        var pieces = [GroupsText.memberCount(row.visibleMembers)]
+        if !isPastWeek { pieces.append(leagueWorkingText(row)) }
+        if let hours = row.weeklyGoalHours, hours > 0 { pieces.append(GroupsText.leagueGoal(hours)) }
+        return pieces
     }
 
     /// 주 넘기기 이름: "이번 주" · "지난주" · "3주 전".

@@ -368,6 +368,12 @@ package enum GroupsText {
     package static func leaguePeriod(_ weekName: String) -> String { "\(weekName) · \(RankingsText.leagueAverageHint)" }
     package static let myGroupChip = "내 그룹"
     package static let nobodyWorkingShort = "근무 중 없음"
+    /// 〔1.0.25 출시 전 R49〕 리그 줄 둘째 줄 — 이번 주 기록이 아예 없는 그룹(안드로이드 `RankingsText.leagueWorking` 과 같은 글).
+    package static let leagueNoRecord = "이번 주 기록 없음"
+    /// 〔R49〕 리그 줄 둘째 줄 끝 '목표 40시간'.
+    package static func leagueGoal(_ hours: Int) -> String { "목표 \(hours)시간" }
+    /// 〔R49〕 달성 % 를 모를 때(평균 0 · 목표 모름).
+    package static let leagueNoPercent = "—"
     package static let lockedPrivate = "비공개라 리그엔 안 나가요 · 우리만 봐요"
     package static let lockedTooFew = "근무를 보이는 사람이 3명이 되면 리그에 나가요 · 우리만 봐요"
     package static let leagueEmptyThisWeek = "아직 이번 주 근무한 그룹이 없어요"

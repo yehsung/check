@@ -239,7 +239,8 @@ package enum GroupsServerMapping {
                                        visibleMembers: row.visibleMembers ?? 0, workingCount: row.workingCount ?? 0,
                                        averageSeconds: row.avgSeconds ?? 0, isMine: isMine, lock: lock,
                                        photoURL: photoURL(row.photoPath ?? mine[row.teamId]?.photoPath, projectURL),
-                                       nameHidden: row.nameHidden == true && !isMine)
+                                       nameHidden: row.nameHidden == true && !isMine,
+                                       weeklyGoalHours: row.weeklyGoalHours ?? mine[row.teamId]?.weeklyGoalHours)
         }
     }
 

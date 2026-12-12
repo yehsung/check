@@ -244,9 +244,11 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
     package var photoURL: URL?
     /// 운영자가 이름을 가린 남의 그룹(서버 `name_hidden`) — 이름 신고 입구는 없고, 사진이 보이면 [그룹 사진 신고]만(`GroupsRules.leagueReport` — 1.0.24).
     package var nameHidden: Bool
+    /// 〔1.0.25 출시 전 R49〕 그룹 주간 목표(시간 · 서버 `weekly_goal_hours`). 모르면 nil — '목표 n시간' 조각 · 달성 % 를 쓰지 않는다.
+    package var weeklyGoalHours: Int?
 
     package init(id: String, name: String, visibleMembers: Int, workingCount: Int = 0, averageSeconds: Int,
-                 isMine: Bool = false, lock: Lock? = nil, photoURL: URL? = nil, nameHidden: Bool = false) {
+                 isMine: Bool = false, lock: Lock? = nil, photoURL: URL? = nil, nameHidden: Bool = false, weeklyGoalHours: Int? = nil) {
         self.id = id
         self.name = name
         self.visibleMembers = visibleMembers
@@ -256,6 +258,7 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
         self.lock = lock
         self.photoURL = photoURL
         self.nameHidden = nameHidden
+        self.weeklyGoalHours = weeklyGoalHours
     }
 }
 

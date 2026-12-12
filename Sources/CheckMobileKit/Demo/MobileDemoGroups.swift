@@ -227,14 +227,14 @@ enum MobileDemoGroups {
             store.applyRankings(
                 league: [0: [
                     GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7),
-                                        photoURL: photos["g-dawn"]),
+                                        photoURL: photos["g-dawn"], weeklyGoalHours: 25),
                     GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25),
-                                        photoURL: photos["g-algo"]),
+                                        photoURL: photos["g-algo"], weeklyGoalHours: 30),
                     GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true,
-                                        photoURL: photos["g-weekend"]),
-                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30)),
+                                        photoURL: photos["g-weekend"], weeklyGoalHours: 20),
+                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30), weeklyGoalHours: 20),
                     GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
-                                        isMine: true, lock: .privateGroup, photoURL: photos["g-soma"]),
+                                        isMine: true, lock: .privateGroup, photoURL: photos["g-soma"], weeklyGoalHours: 30),
                 ]],
                 people: [
                     (groupID: "g-weekend", weeksAgo: 0, rows: [

@@ -195,16 +195,19 @@ package struct ProgressBar: View {
     private let style: Style
     private let thin: Bool
     private let floorOnly: Bool
+    /// 높이를 따로 정할 때(〔R49〕 순위 리그 줄 5 — 시안 §1-4). nil 이면 thin 4 · 보통 6.
+    private let height: CGFloat?
 
-    package init(_ fraction: Double, style: Style = .accent, thin: Bool = false, floorOnly: Bool = false) {
+    package init(_ fraction: Double, style: Style = .accent, thin: Bool = false, floorOnly: Bool = false, height: CGFloat? = nil) {
         self.fraction = ProgressBarRule.clamped(fraction)
         self.style = style
         self.thin = thin
         self.floorOnly = floorOnly
+        self.height = height
     }
 
     package var body: some View {
-        let height: CGFloat = thin ? 4 : 6
+        let height: CGFloat = self.height ?? (thin ? 4 : 6)
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
                 Capsule().fill(MobileTheme.fill)

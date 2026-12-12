@@ -291,16 +291,14 @@ private fun DiscoverRowView(
     GroupRow(dividerInset = if (isLast) null else AingDimens.cardPadding + 40.dp + AingDimens.space3, minHeight = AingDimens.rowHeightTwoLine) {
         GroupPhotoIcon(row.photoPath, row.name, 40.dp)
         Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 〔판 14 출시 전 R19〕 '승인제' 꼬리표는 이름 옆(아이폰 ggl-find 와 같은 자리) — 이름이 남은 폭만 쓰고 길면 말줄임, 꼬리표는 제 폭.
+            // 인원 · 시간 줄은 잘리지 않게 다 보인다(전엔 꼬리표가 그 줄 끝에 있어 '승' 한 글자로 눌리거나 인원 글이 잘렸다).
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                // 〔판 14 출시 전 R19〕 '승인제' 꼬리표는 줄지 않는다 — 설명 글이 남은 폭만 쓰고 넘치면 말줄임(전엔 설명이 폭을 먼저 다 써서 '승' 한 글자로 잘렸다).
-                if (row.detail.isNotEmpty()) {
-                    Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false))
-                }
+                Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (row.approval) GroupBadge(GroupListText.approvalBadge, colors.label2)
             }
+            if (row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
             row.gameBlocksLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupTags.gameBlocks(row.teamID))) }
             row.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (it == GroupListText.requested) colors.accent else colors.danger) }
         }

@@ -67,7 +67,7 @@ func v04061ThreeGamesLeaveEveryDoor() throws {
     let menu = V0317ShopTests.stripped(try V0317ShopTests.source("CheckMenuView.swift"))
     #expect(menu.contains("guard !MacGamesTakedown.hidesHillDuel else { return nil }"), "팝오버 언덕 1:1 신청 배너가 뜬다")
     #expect(menu.contains("guard !MacGamesTakedown.hidesBumpSoccer else { return nil }"), "팝오버 박치기 축구 신청 배너가 뜬다")
-    let overlay = V0317ShopTests.stripped(try V0317ShopTests.source("CheckOverlayWindow.swift"))
+    let overlay = V0317ShopTests.stripped(try CheckCoreSourceLayout.joinedSplitSource("CheckOverlayWindow.swift"))
     #expect(overlay.components(separatedBy: "guard !MacGamesTakedown.hidesHillDuel else { return }").count - 1 == 2, "캐릭터 말풍선(언덕 1:1)이 뜬다")
     #expect(overlay.components(separatedBy: "guard !MacGamesTakedown.hidesBumpSoccer else { return }").count - 1 == 2, "캐릭터 말풍선(박치기 축구)이 뜬다")
     let app = V0317ShopTests.stripped(try V0317ShopTests.source("CheckApp.swift"))

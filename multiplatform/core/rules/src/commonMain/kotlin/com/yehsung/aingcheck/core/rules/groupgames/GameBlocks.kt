@@ -127,11 +127,18 @@ object GameBlockText {
         return if (names.size <= 3) "$head${topicParticle(head)} 이 그룹 사람끼리 할 수 없어요" else "$head 외 ${names.size - 3}개는 이 그룹 사람끼리 할 수 없어요"
     }
 
-    /** 주제 조사 '은/는' — 끝 글자가 받침 있는 한글 음절이면 '은', 그 밖(받침 없음 · 한글 아님 · 빈 글)은 '는'. */
+    /**
+     * 주제 조사 '은/는' — 공용 코어 Swift `KoreanParticle.topic`(4b7a1e182)과 같은 규칙: 끝 글자가 한글 음절이면 받침으로, 아라비아 숫자면 한국어로 읽은
+     * 소리로(0 영 · 1 일 · 3 삼 · 6 육 · 7 칠 · 8 팔 = 받침 → '은'), 그 밖(로마자 · 기호 · 빈 글)은 '는'. 앞뒤 빈칸은 떼고 본다.
+     */
     internal fun topicParticle(word: String): String {
-        val last = word.trimEnd().lastOrNull()?.code ?: return "는"
-        if (last !in 0xAC00..0xD7A3) return "는"
-        return if ((last - 0xAC00) % 28 == 0) "는" else "은"
+        val last = word.trim().lastOrNull() ?: return "는"
+        val hasFinal = when (last.code) {
+            in 0xAC00..0xD7A3 -> (last.code - 0xAC00) % 28 != 0
+            in 0x30..0x39 -> last in "013678"
+            else -> false
+        }
+        return if (hasFinal) "은" else "는"
     }
 }
 

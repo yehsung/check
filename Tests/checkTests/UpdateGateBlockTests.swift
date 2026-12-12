@@ -551,9 +551,10 @@ struct UpdateGateBlockTests {
                 try png.write(to: outDir.appendingPathComponent("\(name).png"))
             }
         }
-        // 판 이름 줄 · 실패 안내 줄이 실제로 그려졌다(빈 그림이 아님) — 같은 화면에 줄이 하나씩 더 붙는다.
+        // 맥 셋째 판(decl-20): 판 이름 줄은 [업데이트] 말풍선으로 가고, 서버 기본 문구('메뉴에서 …')는 제목과 같은 말이라 그리지 않는다 —
+        // 두 막기는 같은 높이다. 실패했을 때만 [직접 받기] · 실패 안내 줄이 붙는다(빈 그림이 아님).
         let refusedHeight = try #require(heights["block-server-refused"])
-        #expect(try #require(heights["block-min-build"]) < refusedHeight)
+        #expect(try #require(heights["block-min-build"]) == refusedHeight)
         #expect(try #require(heights["block-update-failed"]) > refusedHeight)
         #expect(refusedHeight < 400, "막기 화면이 팝오버 높이 예산을 넘는다: \(refusedHeight)")
     }

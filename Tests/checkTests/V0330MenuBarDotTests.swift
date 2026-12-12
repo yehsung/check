@@ -216,7 +216,9 @@ struct V0330MenuBarDotTests {
     @Test func 사유_조합_표_셋_다_꺼지면_옛_그림_하나라도_켜지면_업데이트_점과_같은_그림() throws {
         try m2dWithAing {
             for fixture in m2dSnapshots {
-                let title = MenuBarStatusFormatter.title(for: fixture.snapshot)
+                // 맥 셋째 판(decl-12): 근무 밖 글은 빈 글이 됐다 — 글이 있는 근무 밖 상태(로그인이 풀림 '로그인')로 잰다.
+                let formatted = MenuBarStatusFormatter.title(for: fixture.snapshot)
+                let title = formatted.isEmpty ? MenuBarStatusFormatter.signedOutTitle : formatted
                 for messages in [false, true] {
                     for gomoku in [false, true] {
                         for update in [false, true] {

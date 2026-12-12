@@ -855,7 +855,8 @@ struct CheckMenuView: View {
     /// 짝 게이트의 나머지 반쪽이다. 이 값은 10분에 한 번(리밋 갱신) 바뀌므로 매초 무효화 경로가 아니다
     /// (`showsAILimitRow` 가 같은 스토어의 `isAvailable` 을 읽는 것과 같은 자리·같은 주기).
     private var aiLimitProviderCount: Int {
-        store.aiLimits.listedProviders.count
+        // 맥 셋째 판(decl-02): 첫 화면 카드는 한 번도 못 읽은 도구 줄을 뺀다 — 예산도 같은 목록을 센다(짝 게이트).
+        store.aiLimits.homeListedProviders.count
     }
 
     /// 목록 위쪽에서 선택적으로 자리를 먹는 높이(배너 1개 + 토큰 소모량 행). 목록 패널은 이만큼 무스크롤
@@ -864,12 +865,13 @@ struct CheckMenuView: View {
         // 소모량이 0이어도 같은 높이의 순위판 진입 행(CheckTokenUsageRow.boardEntryRow)이 그려지므로
         // 사용량 유무로 갈라 세지 않는다 — 예전 조건을 그대로 뒀다면 그 행이 예산에 안 잡혀 팀원이 많은
         // 계정에서 목록이 한 행 더 남고 창이 상한을 넘었다.
-        let tokenRow = showsTokenUsageRow ? Self.tokenUsageRowHeight : 0
-        // AI 리밋 카드는 **자격증명이 있는 사람에게만** 그려진다. 그래서 예산도 그릴 때만 센다 —
+        // 맥 셋째 판(decl-02): 토큰 줄과 AI 리밋이 **한 장**(`HomeAICard`)이다 — 토큰 줄 자리(53) + 리밋 칸(위 여백 없이).
+        // AI 리밋 칸은 **자격증명이 있는 사람에게만** 그려진다. 그래서 예산도 그릴 때만 센다 —
         // 항상 세면 리밋을 쓰지 않는 사람의 목록이 한 행 덜 보이고(없는 자리를 비워 두는 셈),
         // 안 세면 쓰는 사람의 창이 상한을 넘는다(토큰 행이 겪은 바로 그 회귀).
         // v0.3.46: 카드가 제공자 수만큼 자라므로 **그 수를 세서** 예산에 넣는다(한 줄 고정이 아니다).
-        let aiLimitRow = showsAILimitRow ? Self.aiLimitCardHeight(providers: aiLimitProviderCount) : 0
+        let tokenRow = showsTokenUsageRow
+            ? HomeAICard.budgetHeight(limitProviders: showsAILimitRow ? aiLimitProviderCount : 0) : 0
         // 편집 줄은 연필이 있을 때만 그려진다(HeaderGoalSection) — 예산도 같은 술어로(그룹원이 되면 줄 없이 높이만 남지 않게).
         // legacy 는 연필이 늘 있어(canEditSelectedGroupGoal 참) 지금 식 그대로다.
         let goalEditor = ((store.isEditingWeeklyGoal && store.canEditSelectedGroupGoal) || previewGoalEditing)
@@ -879,7 +881,7 @@ struct CheckMenuView: View {
         let groupHomeReserve = (!isSubPanelOpen && store.showsGroupSwitcher) ? GroupScreenBudget.homeListReserve : 0
         // 그룹 사진 띠(0.4.5) — 팀 카드에 그려질 때만(같은 술어). 띠 높이 + 카드 간격만큼 팀원 목록을 줄여 창 상한을 지킨다.
         let photoBand = (!isSubPanelOpen && store.showsGroupSwitcher && store.groupPhotoBand != nil) ? GroupPhotoBandLayout.reserve : 0
-        return topBannerHeight + tokenRow + aiLimitRow + goalEditor + groupHomeReserve + photoBand
+        return topBannerHeight + tokenRow + goalEditor + groupHomeReserve + photoBand
     }
 
     // 배너 표시용 버전 문자열("v" 접두 정규화). 실 감지가 없으면(미리보기) 폴백 버전으로 렌더한다.
@@ -1120,28 +1122,22 @@ struct CheckMenuView: View {
                     // 토큰 소모량 행은 내 근무 박스와 팀원 현황 사이(사용자 지정 위치). 탭하면 순위 페이지.
                     // 하위 패널이 열려 있으면 감춘다 — 그 자리는 패널이 쓰고, 창 높이 상한도 그만큼 여유가 생긴다.
                     if showsTokenUsageRow {
+                        // 맥 셋째 판(decl-02): 토큰 줄이 AI 카드 맨 위 줄로 들어가 **한 장**이 된다(아래 리밋 칸과 같은 판).
                         // serverRow·userID 를 **여기서 넘기는 것이 짝 게이트의 나머지 반쪽**이다. 이 두 인자가 빠지면
                         // 스토어·규칙·테스트가 전부 초록인 채 화면만 옛 숫자를 그린다(이 저장소의 회귀 지점).
-                        CheckTokenUsageRow(store: store.tokenUsage, account: store.codexAccount,
-                                           serverRow: store.myTokenRow, userID: store.session?.userID,
-                                           onOpenBoard: { store.toggleTokenBoard() })
+                        // 리밋 시계는 **값이 아니라 클로저**(`leagueClockNow`) — 아래 옛 자리 주석 그대로다.
+                        HomeAICard(
+                            tokenRow: CheckTokenUsageRow(store: store.tokenUsage, account: store.codexAccount,
+                                                         serverRow: store.myTokenRow, userID: store.session?.userID,
+                                                         onOpenBoard: { store.toggleTokenBoard() }, embedded: true),
+                            limits: showsAILimitRow ? store.aiLimits : nil,
+                            clock: { store.leagueClockNow }
+                        )
                     }
-                    // AI 구독 리밋 카드(v0.3.45 → v0.3.46 카드로 자람). 토큰 행 **바로 아래**다 — 둘 다
-                    // "AI 를 얼마나 썼나"의 줄이고 떨어뜨려 두면 사용자가 같은 숫자의 두 표현으로 읽는다.
-                    // v0.3.46: **별도 창이 없다.** 제공자마다 한 줄씩 여기서 다 그린다(사용자 지시:
-                    //   "메인 화면 자체에 다 뜨게끔. 세로로 길어지더라도. 다만 너무 길어지진 않게").
-                    // 자격증명이 없으면 카드가 `EmptyView` 라 이 자리에 아무것도 안 생긴다(간격도 없다).
-                    if showsAILimitRow {
-                        // ★ 시계를 **값이 아니라 클로저**로 넘긴다. 이 body 에서 시각을 읽으면 팝오버 전체
-                        //   서브트리가 매초 무효화된다(잎 뷰 격리 불변식 — 실제 회귀 지점이고 V0238MenuTests 가
-                        //   루트/패널/행의 재평가 횟수를 센다). 클로저면 읽는 자리가 행의 body 안이다.
-                        // ★ `menuClockNow` 가 **아니라** `leagueClockNow` 다(리그와 같은 이유). 닫힌 동안
-                        //   `menuClockNow` 는 `distantPast` 인데, 나이 캡션에 그 값을 주면 몇 시간 묵은 숫자가
-                        //   "방금"으로 읽힌다 — 리밋에서 그건 가장 비싼 방향의 거짓이다(사용자가 그 숫자를 믿고
-                        //   큰 작업을 걸어 벽을 맞는다. AILimitFreshnessRule 머리말 ⓑ). `leagueClockNow` 는
-                        //   닫혀도 **마지막 실제 시각**이라 캡션이 언제나 맞다.
-                        CheckAILimitsCard(store: store.aiLimits, clock: { store.leagueClockNow })
-                    }
+                    // AI 구독 리밋 카드(v0.3.45 → v0.3.46 카드로 자람)는 맥 셋째 판(decl-02)에서 위 `HomeAICard` 안으로 들어갔다 —
+                    // 토큰 줄 **바로 아래** 같은 판이다. 별도 창은 없다(사용자 지시 2026-10-07: "메인 화면 자체에 다 뜨게끔.
+                    // 세로로 길어지더라도. 다만 너무 길어지진 않게"). 시계는 **값이 아니라 클로저**이고 `menuClockNow` 가 아니라
+                    // `leagueClockNow` 다(닫혀도 마지막 실제 시각 — 나이 캡션이 '방금'으로 거짓말하지 않게).
                     if store.isMessagePanelVisible {
                         // 1:1 대화 패널(v0.2.50). **디스패치 맨 앞이다** — 가장 좁은 화면이라(한 사람짜리)
                         // 다른 패널과 겹칠 조합이 생기면 언제나 이쪽이 이겨야 사용자가 방금 연 대화가 안 사라진다.
@@ -1913,6 +1909,18 @@ struct MenuBarStatusLabel: View {
     /// 받은 **박치기 축구 1:1** 신청이 있다. 같은 사정이고 같은 이유로 **맨 뒤에 선언**한다.
     var hasBumpSoccerInvite: Bool = false
 
+    // 맥 셋째 판(인계 §4-4-7 2 · 둘째 판 h5): 사람이 기다릴 때 · 로그아웃 · 꼭 해야 하는 업데이트. 같은 이유로 **맨 뒤에 선언**한다.
+    /// 로그인이 풀렸다(키는 있는데 세션이 없다). 글은 '로그인'(`WorkTimerStore.menuBarLabelTitle`)이고 점도 켠다.
+    var isSignedOut: Bool = false
+    /// 이 판으로는 못 쓴다(막기 화면 — 판 1 §7-2). 새 버전 점과 달리 팝오버를 봐도 꺼지지 않는다.
+    var updateRequired: Bool = false
+    /// 내 그룹들에 기다리는 가입 요청 수(그룹장 · 부그룹장만 — `WorkTimerStore.menuBarJoinRequestCount`).
+    var joinRequestCount: Int = 0
+    /// 내 가입 요청이 끝났다(승인 · 거절 — 한 번 말할 값 `groupJoinOutcomes`).
+    var hasJoinOutcome: Bool = false
+    /// 안 본 콕이 있다(`unreadPokePeerIDs`).
+    var hasUnreadPokes: Bool = false
+
     /// 점을 켜는 사유들(순수 값). 비어 있으면 점이 없다.
     var dotReasons: MenuBarDotReasons {
         MenuBarDotReasons(
@@ -1923,7 +1931,12 @@ struct MenuBarStatusLabel: View {
             yutInvite: hasYutInvite,
             tugInvite: hasTugInvite,
             hillDuelInvite: hasHillDuelInvite,
-            bumpSoccerInvite: hasBumpSoccerInvite
+            bumpSoccerInvite: hasBumpSoccerInvite,
+            signedOut: isSignedOut,
+            updateRequired: updateRequired,
+            joinRequests: joinRequestCount,
+            joinOutcome: hasJoinOutcome,
+            unreadPokes: hasUnreadPokes
         )
     }
 
@@ -1969,10 +1982,21 @@ struct MenuBarStatusLabel: View {
                     .symbolRenderingMode(.hierarchical)
                     .imageScale(.medium)
             }
-            Text(title)
-                .font(.system(.body, design: .rounded).weight(.medium))
-                .monospacedDigit()
+            // 맥 셋째 판(decl-12): 근무 밖엔 글이 없다(마스코트만) — 빈 글자 자리 · 사이 간격도 세우지 않는다.
+            if !title.isEmpty {
+                Text(title)
+                    .font(.system(.body, design: .rounded).weight(.medium))
+                    .monospacedDigit()
+            }
         }
+        // 아이콘에 마우스를 올리면 점의 까닭(없으면 '근무 전' · '근무 중') — 상태바 단추의 toolTip 으로 싣는다(`MenuBarToolTip`).
+        .onAppear { MenuBarToolTip.apply(toolTip) }
+        .onChange(of: toolTip) { _, text in MenuBarToolTip.apply(text) }
+    }
+
+    /// 상태바 아이콘 말풍선 글(맥 셋째 판 §4-4-7 3).
+    var toolTip: String {
+        dotReasons.toolTip(isWorking: snapshot.isWorking, pendingSync: snapshot.pendingSync)
     }
 
     // MARK: 업데이트 점
@@ -2074,6 +2098,12 @@ struct MenuBarDotReasons: Equatable, Sendable {
     var hillDuelInvite: Bool = false
     /// 받은 박치기 축구 1:1 신청이 있다. 같은 이유로 **맨 뒤에 선언**한다(기존 멤버와이즈 호출 보호).
     var bumpSoccerInvite: Bool = false
+    // 맥 셋째 판(인계 §4-4-7 2): 로그아웃 · 꼭 해야 하는 업데이트 · 가입 요청 · 가입 결과 · 콕. 같은 이유로 **맨 뒤에 선언**한다.
+    var signedOut: Bool = false
+    var updateRequired: Bool = false
+    var joinRequests: Int = 0
+    var joinOutcome: Bool = false
+    var unreadPokes: Bool = false
 
     static let unreadMessagesText = "새 메시지"
     static let gomokuInviteText = "오목 신청"
@@ -2098,12 +2128,19 @@ struct MenuBarDotReasons: Equatable, Sendable {
             && !tugInvite
             && !hillDuelInvite
             && !bumpSoccerInvite
+            && !signedOut && !updateRequired && joinRequests <= 0 && !joinOutcome && !unreadPokes
     }
 
     /// 켜진 사유들의 문구(순서 고정). 하나도 없으면 nil — 점이 없으니 설명할 것도 없다.
     var accessibilityDescription: String? {
         var parts: [String] = []
+        // 맥 셋째 판: 로그아웃 · 막기가 맨 앞(할 일이 앱 쪽) · 가입 요청 · 가입 결과는 메시지 앞(시안 '가입 요청 1건 · 새 메시지').
+        if signedOut { parts.append(Self.signedOutText) }
+        if updateRequired { parts.append(Self.updateRequiredText) }
+        if joinRequests > 0 { parts.append(Self.joinRequestsText(joinRequests)) }
+        if joinOutcome { parts.append(Self.joinOutcomeText) }
         if unreadMessages { parts.append(Self.unreadMessagesText) }
+        if unreadPokes { parts.append(Self.unreadPokesText) }
         if gomokuInvite { parts.append(Self.gomokuInviteText) }
         // 체스 신청은 오목 신청과 같은 급함(TTL 60초 · 판돈)이라 바로 뒤다.
         if chessInvite { parts.append(Self.chessInviteText) }
@@ -2341,10 +2378,10 @@ private struct HeaderCard: View {
         VStack(spacing: 10) {
             HStack(spacing: 12) {
                 CharacterEntryButton(store: store)
+                // 맥 셋째 판(대표 12-12 6번 · 인계 §4-3-1 1): 시간 위 상태 글('근무중' · '근무종료' · '동기화 대기')을 뺐다 —
+                // 근무 중인지는 단추(초록 [근무 시작] · 주황 [근무 종료])와 흐르는 시간이 말한다. '동기화 대기'는 아래 줄로 갔다.
+                // 글자 열(타이머 하나)이 마스코트(46)보다 낮아 머리 카드 높이는 그대로다(높이 예산 불변).
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(store.snapshot.localizedStatus)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(statusTint)
                     // 큰 타이머는 매초 displayNow 에 의존하므로 잎 뷰로 격리한다 — 헤더 카드 본체가
                     // 매초 무효화되지 않게(무효화 반경을 이 텍스트로 한정).
                     TodayTimerText(store: store)
@@ -2376,12 +2413,6 @@ private struct HeaderCard: View {
         .panelStyle()
     }
 
-    private var statusTint: Color {
-        if store.snapshot.pendingSync {
-            return CheckTheme.pending
-        }
-        return store.snapshot.isWorking ? CheckTheme.working : CheckTheme.offWork
-    }
 }
 
 // MARK: - Header live leaves (초단위 격리)
@@ -2396,6 +2427,9 @@ private struct TodayTimerText: View {
             .font(.system(.title2, design: .monospaced).weight(.semibold))
             .foregroundStyle(CheckTheme.primaryText)
             .monospacedDigit()
+            // 맥 셋째 판(인계 §4-3-1 2): 근무가 저절로 끝난 까닭은 늘 보이지 않고 시간에 마우스를 올리면 뜬다
+            // ('잠자기로 14:02에 자동 종료됐어요' — 다음 근무 시작까지). 근무 중이거나 까닭이 없으면 말풍선도 없다(빈 글).
+            .checkTooltip(WorkEndNote.timerTooltip(store))
     }
 }
 
@@ -2443,7 +2477,8 @@ private struct HeaderGoalSection: View {
     private var personalCaption: some View {
         let worked = store.myLiveWeeklySeconds
         return HStack(spacing: 4) {
-            Text("이번 주 \(MenuBarStatusFormatter.hoursMinutes(worked))")
+            // 맥 셋째 판(인계 §4-3-1 3 · 시안 group-none '이번 주 0시간'): 목표 없는 줄도 0분이면 ' 00분'을 뗀다.
+            Text("이번 주 \(HomeHoursText.hours(worked))")
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
                 .lineLimit(1)
@@ -2478,7 +2513,8 @@ private struct HeaderGoalSection: View {
                 .frame(height: 5)
                 HStack(spacing: 4) {
                     // 좌측: 이번 주 누적 / 목표(시간 단위 정수). 우측: 실제 진행 퍼센트(100% 초과 가능, 상한 999%).
-                    Text("이번 주 \(MenuBarStatusFormatter.hoursMinutes(worked)) / \(goalSeconds / 3600)시간")
+                    // 맥 셋째 판(인계 §4-3-1 3): 0분이면 ' 00분'을 뗀다('이번 주 17시간 / 40시간').
+                    Text("이번 주 \(HomeHoursText.hours(worked)) / \(goalSeconds / 3600)시간")
                         .font(.caption2)
                         .foregroundStyle(CheckTheme.secondaryText)
                         .lineLimit(1)
@@ -2489,12 +2525,7 @@ private struct HeaderGoalSection: View {
                     // 잎 뷰라 이 섹션이 매초 다시 돌아도 칩은 자기 값(지갑 응답 여부 · 연속 일수)이 바뀔 때만 다시 그린다.
                     HeaderStreakChip(store: store)
                     Spacer(minLength: 4)
-                    Text("\(GoalPercentFormatter.percent(workedSeconds: worked, goalSeconds: goalSeconds))%")
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                        // 주간 글자와 같은 이유(v0.3.56) — 칩이 이 숫자를 밀지 않는다.
-                        .layoutPriority(1)
+                    // 맥 셋째 판(인계 §4-3-1 3): 끝의 'N%'를 뺐다 — 막대가 같은 말을 한다.
                     // 2026-09-10 — 이 줄에 있던 [설정]·[미니게임]·[내 기록] 세 버튼은 오른쪽 세로 레일
                     // (CheckMenuSideRail)로 옮겼다. 셋 다 **화면 이동**이고, 이 줄은 원래 그 셋이 갈 곳이
                     // 없어서 쓰던 넘침 자리였다("남는 곳이 이 캡션 행이고" — 옛 주석). 사용자 지적이 정확히
@@ -2545,7 +2576,9 @@ private struct HeaderGoalSection: View {
     @ViewBuilder
     private var goalEditor: some View {
         VStack(spacing: 8) {
-            WeeklyGoalStepper(hours: $editingHours)
+            // 맥 셋째 판(인계 §4-3-4): 줄을 더하지 않고 편집 칸 이름으로 '그룹원 모두에게 적용'을 말한다(그룹 목표일 때).
+            WeeklyGoalStepper(hours: $editingHours,
+                              title: store.showsGroupScreens ? "그룹원 모두의 주간 목표" : "주간 목표")
             AuthButton(title: "목표 저장", icon: "checkmark.circle.fill", prominent: true) {
                 saveGoal()
             }
@@ -2866,7 +2899,8 @@ private struct TeamPanel: View {
                 if showsGroupPicker {
                     // 그룹 이름 = 그룹 고르기(12-01 대표 "밑에 소마 라고 나와있는 부분이 그냥 그룹 선택창이 되게끔"). 누르면 아래로 목록.
                     // 이름 앞에 고른 그룹의 표지(0.4.3 그룹 사진 보기 — 폭은 TeamHeaderWidthBudget.groupBadgeWidth 만큼 이름에서 뺀다).
-                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath))
+                    GroupNamePickerButton(name: store.teamName, isOpen: $groupPickerOpen, photoURL: GroupPhoto.url(path: store.selectedGroup?.photoPath),
+                                          badge: store.groupPickerBadge)
                 } else {
                     Text(store.teamName)
                         .font(.subheadline.weight(.bold))
@@ -2902,7 +2936,8 @@ private struct TeamPanel: View {
             .frame(minHeight: 27)
             // 참여코드 인라인 행은 헤더 아래에만 나타나 상단 앵커 원칙(아래로만 성장)을 지킨다.
             if canRevealCode, showsInviteCode, let inviteCode = store.myTeamInviteCode {
-                InviteCodeInlineRow(code: inviteCode, label: codeLabel)
+                // 그룹 모드면 [링크 복사]가 큰 단추, 코드는 옆 작은 ⧉(맥 셋째 판 §3 p4 — 설명 글은 더하지 않는다).
+                InviteCodeInlineRow(code: inviteCode, label: codeLabel, link: store.selectedGroupInviteLink)
             }
             // 그룹 사진 띠(0.4.5 — 사진 필수 · 공통 §3): 그룹장 · 부그룹장 · 사진 문 열림 · 사진 없을 때만. 높이는 목록 예산에서 뺀다
             // (`listExtraChromeHeight` 의 `GroupPhotoBandLayout.reserve` — 같은 술어 `groupPhotoBand`).
@@ -2924,6 +2959,7 @@ private struct TeamPanel: View {
                         .onTapGesture { groupPickerOpen = false }
                     GroupPickerList(
                         entries: store.groupPickerEntries,
+                        waiting: store.groupPickerWaitingEntries,
                         onPick: { teamID in
                             groupPickerOpen = false
                             Task { @MainActor in await store.pickGroupFromPicker(teamID) }
@@ -2931,8 +2967,19 @@ private struct TeamPanel: View {
                         onAdd: {
                             groupPickerOpen = false
                             store.openGroupHubFromPicker()
-                        }
+                        },
+                        // 다른 그룹 '요청 N ›' → 그 그룹 설정(맥 셋째 판 §4-3-3 1) · 기다림 [거두기](§4-3-3 3).
+                        onOpenRequests: { teamID in
+                            groupPickerOpen = false
+                            Task { @MainActor in await store.openGroupRequestsFromPicker(teamID) }
+                        },
+                        onCancelRequest: { teamID in
+                            Task { @MainActor in await store.submitCancelJoinRequest(teamID: teamID) }
+                        },
+                        cancelEnabled: !store.groupState.actionInFlight
                     )
+                    // 가입 결과('들어왔어요' · '들어가지 못했어요')는 한 번 — 목록을 접으면 지운다.
+                    .onDisappear { store.acknowledgePickerJoinOutcomes() }
                     .padding(.top, GroupPickerLayout.topOffset)
                     .padding(.leading, 8)
                 }
@@ -3019,8 +3066,19 @@ private struct TeamPanel: View {
                     // 행 높이는 계속 상수로 고정한다 — 목록 총 높이가 내용에 따라 흔들리면 창이 700pt 상한을 넘는다.
                     .frame(height: CheckTheme.memberRowHeight)
                 }
+                // 그룹을 만든 직후 나 혼자 — 내 줄 아래 한 줄 '아직 나 혼자예요 [링크 복사]'(맥 셋째 판 §4-3-3 4).
+                // 줄이 하나뿐일 때만이라 높이 상한(행 수 예산)에 닿지 않는다. 링크를 볼 수 있는 사람에게만(설정 초대 칸과 같은 값).
+                if let soloLink = soloInviteLink(myUserID: myUserID) {
+                    GroupSoloInviteRow(link: soloLink)
+                }
             }
         }
+    }
+
+    /// 나 혼자인 그룹의 초대 링크(그룹 모드 · 그룹원이 나 하나 · 링크를 꺼낼 수 있음). 아니면 nil.
+    private func soloInviteLink(myUserID: String?) -> String? {
+        guard showsGroupPicker, sortedMembers.count == 1, let myUserID, sortedMembers.first?.id == myUserID else { return nil }
+        return store.selectedGroupInviteLink
     }
 
     // 고정 행 높이·간격으로 계산한 리스트 총 높이(팀원 수 비례). 스크롤 상한(maxVisibleRows) 높이 산정에도 쓴다.
@@ -3109,11 +3167,13 @@ private struct TeamMemberLiveRow: View {
                 userID: member.id,
                 avatarURL: member.avatarURL,
                 presence: .offWork,
-                primaryDetail: GroupScreenCopy.hiddenWork,
+                // 맥 셋째 판(인계 §4-3-1 7): '근무 시간을 보이지 않아요' 줄은 '비공개' 알약 말풍선으로 — 줄에는 이름만.
+                primaryDetail: "",
                 isMe: isMe,
                 onPickAvatar: isMe ? onPickAvatar : nil,
                 presenceLabelOverride: GroupScreenCopy.hiddenChip,
-                onOpenProfile: onOpenProfile
+                onOpenProfile: onOpenProfile,
+                presenceHelp: GroupScreenCopy.hiddenWork
             )
         } else {
             liveRow(now: now)
@@ -3137,15 +3197,16 @@ private struct TeamMemberLiveRow: View {
             avatarURL: member.avatarURL,
             presence: presence,
             primaryDetail: Self.primaryDetail(member, presence: presence, now: now, weeklySeconds: weekly),
-            // 그룹 보드의 오래된 신호는 시각을 안 준다(SF-03) — '마지막 확인 N분 전' 대신 시각 없는 한 줄.
-            secondaryDetail: groupStale ? GroupScreenCopy.staleSignal : Self.secondaryDetail(member, presence: presence, now: now),
             meetsWeeklyGoal: groupStale
                 ? (teamGoalSeconds > 0 && weekly >= teamGoalSeconds)
                 : member.hasMetWeeklyGoal(goalSeconds: teamGoalSeconds, now: now),
             goalFraction: goalFraction,
             isMe: isMe,
             onPickAvatar: isMe ? onPickAvatar : nil,
-            onOpenProfile: onOpenProfile
+            onOpenProfile: onOpenProfile,
+            // 맥 셋째 판(인계 §4-3-1 6): 끊김 설명은 '연결 끊김' 알약 말풍선으로(예전엔 겹치는 주황 둘째 줄).
+            // 그룹 보드의 오래된 신호는 시각을 안 준다(SF-03) — '마지막 확인 N분 전' 대신 시각 없는 한 줄.
+            presenceHelp: groupStale ? GroupScreenCopy.staleSignal : Self.secondaryDetail(member, presence: presence, now: now)
         )
     }
 
@@ -3172,12 +3233,14 @@ private struct TeamMemberLiveRow: View {
     /// 켜는 날 전에는 `displayWeeklySeconds` 와 같은 값이다.
     private static func primaryDetail(_ member: TeamMemberStatus, presence: MemberPresence, now: Date,
                                       weeklySeconds: Int? = nil) -> String {
-        let weekly = "주 \(MenuBarStatusFormatter.hoursMinutes(weeklySeconds ?? displayWeeklySeconds(member, presence: presence, now: now)))"
+        // 맥 셋째 판(인계 §4-3-1 5 · 6): 숫자는 하나만 — 근무 중이면 '현재 02:01', 아니면(쉬는 중 · 연결 끊김) '주 17시간'.
+        // 끊긴 사람의 멈춘 '현재'는 쓰지 않는다. 오늘 · 이번 주 합은 줄을 누르면 뜨는 프로필 카드에서 본다.
+        let weekly = "주 \(HomeHoursText.hours(weeklySeconds ?? displayWeeklySeconds(member, presence: presence, now: now)))"
         switch presence {
-        case .offWork:
+        case .offWork, .staleWorking:
             return weekly
-        case .activeWorking, .staleWorking:
-            return "현재 \(MenuBarStatusFormatter.duration(displayCurrentSeconds(member, presence: presence, now: now))) · \(weekly)"
+        case .activeWorking:
+            return "현재 \(MenuBarStatusFormatter.duration(displayCurrentSeconds(member, presence: presence, now: now)))"
         }
     }
 
@@ -3320,8 +3383,9 @@ private struct LeaderboardPanel: View {
         groupWording ? text.replacingOccurrences(of: "팀", with: "그룹") : text
     }
 
-    // 팀 행 고정 높이·간격. 팀원 행보다 높다(아바타 + 이름/시간 + 게이지 + 캡션 3단).
-    private static let rowHeight: CGFloat = 58
+    // 팀 행 고정 높이·간격. 두 단(이름 · 평균 / 막대) — 맥 셋째 판 decl-04 에서 회색 셋째 줄과 막대 끝 % 를 빼 58 → 42
+    // (지금 셋이던 자리에 넷이 거의 들어간다). 목표 · 총합 · 인원은 줄 말풍선.
+    private static let rowHeight: CGFloat = 42
     private static let rowSpacing: CGFloat = 10
     // 스크롤 없이 그대로 보여 주는 최대 팀 수. 행이 팀원 행보다 높아 창 높이 상한(≤700pt)을 지키도록 6으로 둔다.
     static let maxVisibleRows = 6
@@ -3804,7 +3868,8 @@ struct TokenBoardRowView: View {
     // v0.3.12: 이 88 과 아래 캡션의 0.7 이 `TokenToolMixWidthBudget` 의 두 상수와 **같은 값이어야 한다**(테스트가 되묻는다).
     // 그 예산이 "세 번째 도구는 이 줄에 못 들어간다"의 근거이고, 그 결론이 TokenBoardEntry.toolUsageLabel 주석이다.
     private var crowdedNumberColumnWidth: CGFloat? {
-        (showsPrivateChip || entry.toolUsageLabel != nil) ? TokenToolMixWidthBudget.numberColumnCap : nil
+        // 셋째 판(decl-09): 도구별 캡션 줄이 빠져 캡이 필요한 행은 칩이 둘 붙는 내 비공개 행뿐이다.
+        showsPrivateChip ? TokenToolMixWidthBudget.numberColumnCap : nil
     }
 
     var body: some View {
@@ -3868,14 +3933,7 @@ struct TokenBoardRowView: View {
                 // 121pt 까지 넓힌 **뒤에도** 0.85 에서는 스펙 예시 26자("Claude 196.6억 · Codex 254만")부터
                 // 말줄임됐다(292pt 렌더로 확인 — 캡과 하한 둘 다 있어야 27자·29자가 산다).
                 // 우측 숫자 열이 이미 0.7 을 쓰고 있으므로 같은 하한을 쓴다.
-                if let toolUsage = entry.toolUsageLabel {
-                    Text(toolUsage)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(TokenToolMixWidthBudget.captionMinScale)
-                }
+                // 맥 셋째 판(decl-09): 도구별 나눔 줄은 뺐다 — 줄에 마우스를 올리면 말풍선(`entry.detailTooltip`)이 같은 수를 말한다.
             }
             // 남는 폭은 전부 이름 덩어리가 가진다(예전엔 Spacer 가 유연 폭을 반씩 나눠 가져, 칩이 붙은 행에서
             // 이름이 실제로 쓸 수 있는 폭이 절반으로 줄어 멀쩡히 들어갈 이름까지 말줄임됐다).
@@ -3900,8 +3958,9 @@ struct TokenBoardRowView: View {
                 .minimumScaleFactor(0.7)
                 // 오늘(KST 자정 이후) 증가량 — 누가 오늘 열심히 작업 중인지 한눈에. 작게(caption2·secondary·monospacedDigit).
                 // 과거 달 보드에서는 통째로 생략한다('6월을 보는데 오늘'이라는 모순 제거).
-                if showsToday {
-                    Text("오늘 +\(TokenNumberFormatter.grouped(todayValue)) 토큰")
+                // 맥 셋째 판(decl-09): 오늘 늘어난 게 있을 때만 작은 '+3' — 0 이면 안 보인다(모든 줄에 붙던 '오늘 +0 토큰').
+                if showsToday, todayValue > 0 {
+                    Text("+\(TokenNumberFormatter.grouped(todayValue))")
                         .font(.caption2)
                         .foregroundStyle(CheckTheme.secondaryText)
                         .monospacedDigit()
@@ -5398,7 +5457,9 @@ enum InsightsPanelChromeBudget {
     /// (2026-09-22 재정렬) 순서를 바꿔도 높이는 그대로였다 — 같은 방법으로 잰 옛 순서와 새 순서가 **744.5pt 로 동일**했다
     /// (섹션 집합·구분선 수가 같으니 VStack 합도 같다). 늘어난 12pt 는 묶음 경계 여백(InsightsSectionGroupGap,
     /// 위아래 6pt)뿐이라 네 조합에 똑같이 더해진다: 668.5 → 680.5.
-    static let contentNaturalHeight: CGFloat = 680.5
+    /// 맥 셋째 판 decl-05(12-12)에서 다시 쟀다: 회고 카드 두 줄(목표 문장 · 세션/가장 많이 일한 날)을 빼고 12주 잔디를 한 자리 하나로
+    /// 합쳐 471pt(같은 재는 법 — 안 깎은 패널 − 패널 테두리 · 머리 76pt). 토큰 고르기 [근무|AI 토큰] 머리가 11pt 높다.
+    static let contentNaturalHeight: CGFloat = 471
     /// 크롬이 하나도 없을 때 창 상한(700pt)까지 남는 여유(pt) = 700 − 기본 상태 실측 창 높이 − 5pt 안전 여유.
     /// 잔디 둘이 붙으면서 본문 자연 높이만으로 상한을 크게 넘겨 더 깊은 **음수**가 됐고(700 − 938.5 − 5 = −243.5),
     /// 2026-09-22 묶음 경계 여백 12pt 가 붙으며 그만큼 더 깊어졌다(−255.5): 크롬이
@@ -5407,19 +5468,22 @@ enum InsightsPanelChromeBudget {
     /// 「지난주」 묶음(회고 카드 + 히트맵 = 307pt)은 깎인 뒤에도 **온전히** 보이고, 그 아래 근무 잔디는 첫 행들만
     /// 접힘선 위에 남는다 — 그래서 깎인 바닥엔 InsightsOverflowFade 로 "아래에 더 있다"를 알린다
     /// (스크롤 인디케이터는 기본 설정에서 숨는다). 토큰 잔디는 접힘선 아래로 내려갔다(구조체 머리 주석의 순서 근거).
-    static let chromeSlack: CGFloat = -255.5
+    /// 셋째 판 뒤: 700 − (471 + 270) − 5 = −46 — 기본 본문은 여전히 425pt 로 깎여 창이 695pt 에 선다.
+    static let chromeSlack: CGFloat = -46
     /// 지난주가 비었을 때(회고 카드는 빈 줄 한 줄, 히트맵은 빈 격자에 피크 문구 없음)의 본문 자연 높이(pt).
     /// 340pt 폭 실측 창 841.5pt − 본문 밖 270pt. 이 상태는 잔디에만 기록이 있는 사용자(지난주 휴가)가 매주 만나는
     /// 화면이라 따로 잰다 — 큰 본문 기준 예산을 그대로 쓰면 스크롤 높이가 본문보다 커서 패널 바닥에 빈 띠가 남는다.
     /// 큰 본문과의 차(97pt)는 토큰 잔디 유무와 무관하게 같다(재정렬 뒤 실측: 680.5−583.5 = 499−402 = 97 — 여백 12pt 는
     /// 네 조합에 똑같이 더해지므로 이 델타는 안 변한다).
-    static let contentNaturalHeightWithoutLastWeek: CGFloat = 583.5
+    /// 셋째 판 뒤 413pt(회고 카드 두 줄이 빠져 지난주 유무의 차가 97 → 58). 이제 크롬이 없으면 깎지 않는다(창 683pt).
+    static let contentNaturalHeightWithoutLastWeek: CGFloat = 413
     /// 아무리 깎여도 본문에 남기는 최소 높이(회고 카드 한 장은 보이도록).
     static let minContentHeight: CGFloat = 190
     /// 토큰 잔디 섹션 한 덩이(구분선 + 간격 + 캡션 + 격자)의 높이(pt). 340pt 폭 ImageRenderer 실측 차이값이다.
     /// 수집 거부자는 이 섹션이 통째로 빠지므로(showsTokenGrid == false) 본문이 그만큼 짧고, 그 상태의 예산을
     /// 큰 본문 기준으로 잡으면 패널 바닥에 이 높이만큼 빈 띠가 늘 남는다(잔디 때 겪은 결함과 같은 자리).
-    static let tokenSectionHeight: CGFloat = 181.5
+    /// 셋째 판 뒤: 토큰 잔디는 따로 서지 않고 같은 자리에서 고른다 — 남은 차이는 [근무|AI 토큰] 고르기 머리 11pt 뿐이다.
+    static let tokenSectionHeight: CGFloat = 11
 
     /// 네 조합(지난주 유무 × 토큰 섹션 유무)의 본문 자연 높이. 상수 둘 + 델타 하나로 잰다 —
     /// 조합마다 상수를 두면 레이아웃이 바뀔 때 네 개를 다 다시 재야 하고, 그중 하나만 낡아도 조용히 어긋난다.
@@ -5554,6 +5618,10 @@ struct InsightsPanel: View {
     var extraChromeHeight: CGFloat = 0
     // 스냅샷 전용: 넘치는 본문을 ScrollView 대신 클립으로 그린다(ImageRenderer 육안 확인용). 앱은 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    // 최근 12주 잔디를 처음 무엇으로 보일지(맥 셋째 판 decl-05 3 — 한 자리에 하나, 머리 오른쪽 [근무|AI 토큰]). 앱은 늘 근무.
+    var initialGrass: InsightsGrassKind = .work
+    // 사용자가 고른 잔디(nil = initialGrass). 패널을 다시 열면 근무부터.
+    @State var pickedGrass: InsightsGrassKind? = nil
     let onBack: () -> Void
 
     // 0=월 … 6=일. buckets 행 순서/회고 busiestDayIndex 와 같은 규약.
@@ -5612,17 +5680,14 @@ struct InsightsPanel: View {
         // 292pt 폭에서 카드 테두리를 한 겹 더 두르면 회고 카드(자체 테두리)와 이중 테두리가 되고 좌우 패딩을
         // 두 번 먹는다. 묶음 제목도 두지 않는다: 네 섹션이 이미 "지난주 …"·"최근 12주 …" 캡션을 달고 있어
         // 묶음 제목을 붙이면 한 화면에 "지난주"가 세 번 나온다.
+        // 맥 셋째 판 decl-05 3: 12주 잔디는 한 자리에 하나 — 근무 · AI 토큰은 머리 오른쪽 [근무|AI 토큰]으로 바꿔 본다.
         let content = VStack(spacing: 12) {
             retroCard
             PanelDivider()
             heatmapSection
             PanelDivider()
                 .padding(.vertical, InsightsSectionGroupGap.extraSpacing)
-            dailyGridSection
-            if showsTokenGrid {
-                PanelDivider()
-                tokenGridSection
-            }
+            grassSection
         }
         // 지난주가 비면(회고 nil ⇔ 히트맵 0 — 같은 세션에서 나오므로 늘 함께 간다) 본문이 짧고, 토큰 섹션이 빠져도 짧다.
         let naturalHeight = InsightsPanelChromeBudget.naturalHeight(hasRetro: retro != nil, showsTokenGrid: showsTokenGrid)
@@ -5673,7 +5738,8 @@ struct InsightsPanel: View {
                 }
             }
             if let retro {
-                Text("지난주 \(MenuBarStatusFormatter.hoursMinutes(retro.totalSeconds))")
+                // 큰 글자는 시간만(카드 제목 '지난주 회고'가 '지난주'를 말한다 — decl-05 1).
+                Text(MenuBarStatusFormatter.hoursMinutes(retro.totalSeconds))
                     .font(.system(.title3, design: .rounded).weight(.heavy))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
@@ -5691,11 +5757,7 @@ struct InsightsPanel: View {
                         }
                     }
                     .frame(height: 5)
-                    Text(Self.goalLine(retro))
-                        .font(.caption2)
-                        .foregroundStyle(retro.metGoal ? CheckTheme.working : CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    // 목표 대비 문장 줄은 뺐다(오른쪽 위 목표 달성 표시가 말한다). 목표 시간은 카드 말풍선(decl-05 1 · 4).
                 }
                 if let deltaLine = Self.deltaLine(retro) {
                     Text(deltaLine)
@@ -5703,11 +5765,7 @@ struct InsightsPanel: View {
                         .foregroundStyle(CheckTheme.secondaryText)
                         .lineLimit(1)
                 }
-                Text(Self.detailLine(retro))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                // '세션 N회 · 가장 많이 일한 날' 줄도 카드 말풍선으로(decl-05 4).
             } else {
                 Text(InsightsEmptyMessage.noRetro)
                     .font(.caption)
@@ -5723,6 +5781,8 @@ struct InsightsPanel: View {
                 .fill(CheckTheme.fieldFill)
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
         )
+        .contentShape(Rectangle())
+        .checkTooltip(retro.map(Self.retroHelp) ?? "")
     }
 
     // (d) 근무 리듬 히트맵 — 주별(2026-11-06): 기본 이번 주(진행 중 근무까지 1분마다 참) + ◀▶ 로 첫 주까지 넘겨보기.
@@ -5763,7 +5823,8 @@ struct InsightsPanel: View {
                 }
             }
             WorkRhythmHeatmapGrid(heatmap: map, futureFrom: WorkRhythmWeekText.futureFrom(offset: offset, now: now))
-            Text(WorkRhythmWeekText.caption(map, offset: offset))
+            // 가장 활발한 시간만(그 주 총 시간은 회고 카드 · 머리 '이번 주'가 말한다 — decl-05 2).
+            Text(InsightsRhythmCaption.text(map, offset: offset))
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
                 .lineLimit(1)
@@ -5796,65 +5857,56 @@ struct InsightsPanel: View {
         }
     }
 
-    // (b) 최근 12주 근무 잔디 — 주(열) × 요일(행), 이번 주까지. 캡션 오른쪽에 옅음→진함 범례.
+    // (c) 최근 12주 잔디 — 한 자리에 하나(맥 셋째 판 decl-05 3). 머리 오른쪽 [근무|AI 토큰]으로 바꿔 보고,
+    // '적게 ■■■■ 많이' 범례는 말풍선으로 옮겼다(잔디 칸마다 날짜 · 값 말풍선이 있어 제목 줄에 단다).
+    // [AI 토큰]은 수집을 허용한 사람에게만(거부자는 서버에 일별 행이 없어 빈 잔디가 거짓말이 된다 — 고르기도 없다).
     @ViewBuilder
-    private var dailyGridSection: some View {
+    private var grassSection: some View {
+        let kind: InsightsGrassKind = showsTokenGrid ? (pickedGrass ?? initialGrass) : .work
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "leaf.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text("최근 12주 근무")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
+                HStack(spacing: 6) {
+                    Image(systemName: "leaf.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(CheckTheme.secondaryText)
+                    Text("최근 12주")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                }
+                .contentShape(Rectangle())
+                .checkTooltip(InsightsGrassKind.legendHelp(kind))
                 Spacer(minLength: 4)
-                ContributionLegendView(levels: Self.dailyGridLevels, color: Self.workGrassColor)
+                if showsTokenGrid {
+                    InsightsGrassPicker(selection: kind) { pickedGrass = $0 }
+                }
             }
-            ContributionGridView(
-                weeks: dailyGrid.weeks,
-                values: dailyGrid.seconds,
-                weekStart: dailyGrid.weekStart,
-                isFuture: dailyGrid.isFuture(week:weekday:),
-                // 분모는 하루 8시간 고정 — 히트맵의 3600초 고정과 같은 철학(자기 최대값 기준이면 기준이 흔들린다).
-                denominator: WorkDailyGrid.fullDaySeconds,
-                levels: Self.dailyGridLevels,
-                color: Self.workGrassColor,
-                // 툴팁 값 문구는 모델 쪽 순수 함수(테스트 대상) — 여기 리터럴을 두면 픽셀 테스트가 못 보는 사각지대다.
-                valueText: WorkDailyGrid.tooltipValueText
-            )
-        }
-    }
-
-    // (c) 최근 12주 AI 토큰 잔디 — 근무 잔디와 같은 뷰·같은 창·같은 칸 크기, 값만 토큰이다(이슈 #3).
-    // 근무 잔디 바로 아래에 두어 "일한 날"과 "AI 를 쓴 날"이 같은 격자 모양으로 위아래에서 맞물려 읽히게 한다.
-    @ViewBuilder
-    private var tokenGridSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(CheckTheme.secondaryText)
-                Text("최근 12주 AI 토큰")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    // 한 칸이 두 축을 담는다(Claude 는 KST 자정 하루, Codex 는 계정 버킷과 같은 UTC 하루 = KST 오전 9시 경계) —
-                    // 이 안내는 **잔디 헤더에만** 짧게 둔다(v0.2.45 — 내 박스·순위판 툴팁에서는 뺐다, 사용자 지적 "너무 과하다").
-                    .checkTooltip(TokenUsageMonthly.tokenDayAxisNote)
-                Spacer(minLength: 4)
-                ContributionLegendView(levels: Self.dailyGridLevels, color: Self.tokenGrassColor)
+            switch kind {
+            case .work:
+                ContributionGridView(
+                    weeks: dailyGrid.weeks,
+                    values: dailyGrid.seconds,
+                    weekStart: dailyGrid.weekStart,
+                    isFuture: dailyGrid.isFuture(week:weekday:),
+                    // 분모는 하루 8시간 고정 — 히트맵의 3600초 고정과 같은 철학(자기 최대값 기준이면 기준이 흔들린다).
+                    denominator: WorkDailyGrid.fullDaySeconds,
+                    levels: Self.dailyGridLevels,
+                    color: Self.workGrassColor,
+                    // 툴팁 값 문구는 모델 쪽 순수 함수(테스트 대상) — 여기 리터럴을 두면 픽셀 테스트가 못 보는 사각지대다.
+                    valueText: WorkDailyGrid.tooltipValueText
+                )
+            case .token:
+                ContributionGridView(
+                    weeks: tokenDailyGrid.weeks,
+                    values: tokenDailyGrid.tokens,
+                    weekStart: tokenDailyGrid.weekStart,
+                    isFuture: tokenDailyGrid.isFuture(week:weekday:),
+                    // 분모는 하루 5천만 토큰 고정 — 근무 잔디의 8시간과 같은 철학(근거는 TokenDailyGrid.fullDayTokens 주석).
+                    denominator: TokenDailyGrid.fullDayTokens,
+                    levels: Self.dailyGridLevels,
+                    color: Self.tokenGrassColor,
+                    valueText: TokenDailyGrid.tooltipValueText
+                )
             }
-            ContributionGridView(
-                weeks: tokenDailyGrid.weeks,
-                values: tokenDailyGrid.tokens,
-                weekStart: tokenDailyGrid.weekStart,
-                isFuture: tokenDailyGrid.isFuture(week:weekday:),
-                // 분모는 하루 5천만 토큰 고정 — 근무 잔디의 8시간과 같은 철학(근거는 TokenDailyGrid.fullDayTokens 주석).
-                denominator: TokenDailyGrid.fullDayTokens,
-                levels: Self.dailyGridLevels,
-                color: Self.tokenGrassColor,
-                // 툴팁 값 문구도 모델 쪽 순수 함수 — 여기 리터럴을 두면 픽셀 테스트가 못 보는 사각지대가 된다.
-                valueText: TokenDailyGrid.tooltipValueText
-            )
         }
     }
 
@@ -5887,17 +5939,17 @@ struct InsightsPanel: View {
         return min(1, max(0, Double(retro.totalSeconds) / Double(goal)))
     }
 
-    // 목표 대비 한 줄. 달성이면 축하 톤, 미달이면 퍼센트와 부족분을 함께 알려 준다.
-    private static func goalLine(_ retro: WeeklyRetro) -> String {
-        let goalText = MenuBarStatusFormatter.hoursMinutes(retro.goalSeconds)
-        if retro.metGoal {
-            return "목표 \(goalText) 달성 — 잘하셨어요"
+    /// 회고 카드 말풍선(decl-05 4) — 카드에서 뺀 목표 시간 · 세션 수 · 가장 많이 일한 날.
+    /// "목표 40시간 · 세션 13회\n가장 많이 일한 날 목요일 9시간 37분". 목표가 없으면(개인) 목표 조각을 뺀다.
+    static func retroHelp(_ retro: WeeklyRetro) -> String {
+        var first: [String] = []
+        if retro.goalSeconds > 0 { first.append("목표 \(HomeHoursText.hours(retro.goalSeconds))") }
+        first.append("세션 \(retro.sessionCount)회")
+        var lines = [first.joined(separator: " · ")]
+        if let day = retro.busiestDayIndex, day >= 0, day < dayNames.count, retro.busiestDaySeconds > 0 {
+            lines.append("가장 많이 일한 날 \(dayNames[day])요일 \(MenuBarStatusFormatter.hoursMinutes(retro.busiestDaySeconds))")
         }
-        // 미달 문맥 전용 퍼센트(99 상한). 반올림 퍼센트를 그대로 쓰면 같은 줄의 부족분과 어긋나
-        // "100% · 0시간 18분 부족"이라는 자기모순 문장이 된다.
-        let percent = GoalPercentFormatter.shortfallPercent(workedSeconds: retro.totalSeconds, goalSeconds: retro.goalSeconds)
-        let remain = max(0, retro.goalSeconds - retro.totalSeconds)
-        return "목표 \(goalText) 중 \(percent)% · \(MenuBarStatusFormatter.hoursMinutes(remain)) 부족"
+        return lines.joined(separator: "\n")
     }
 
     // 전주 대비 증감. 전주 기록이 아예 없으면(0) 비교가 의미 없어 줄을 생략한다.
@@ -5911,14 +5963,6 @@ struct InsightsPanel: View {
         return "전주 대비 \(sign)\(MenuBarStatusFormatter.hoursMinutes(abs(delta)))"
     }
 
-    // "세션 11회 · 가장 많이 일한 날 화요일 8시간 12분".
-    private static func detailLine(_ retro: WeeklyRetro) -> String {
-        var parts = ["세션 \(retro.sessionCount)회"]
-        if let day = retro.busiestDayIndex, day >= 0, day < dayNames.count, retro.busiestDaySeconds > 0 {
-            parts.append("가장 많이 일한 날 \(dayNames[day])요일 \(MenuBarStatusFormatter.hoursMinutes(retro.busiestDaySeconds))")
-        }
-        return parts.joined(separator: " · ")
-    }
 }
 
 // MARK: - Footer utility bar
@@ -6762,16 +6806,61 @@ private struct FooterSyncStatus: View {
     var body: some View {
         SyncStatusView(
             message: store.syncMessage,
-            pokeDisconnected: PokeConnectionNotice.shouldWarn(state: store.realtimeState, now: store.displayNow)
+            pokeDisconnected: PokeConnectionNotice.shouldWarn(state: store.realtimeState, now: store.displayNow),
+            // 맥 셋째 판(인계 §4-3-1 9): 시간 위에 있던 '동기화 대기'가 이 줄로 왔다.
+            pendingSync: store.snapshot.pendingSync
         )
     }
 }
 
 private struct FooterBar: View {
     @Bindable var store: WorkTimerStore
+    /// 로그아웃 · 앱 끄기를 그 줄에서 한 번 묻는 상태(맥 셋째 판 §3 h4 — `CheckFooterConfirm.swift`).
+    @State private var confirm: FooterConfirmState = .idle
 
     var body: some View {
         HStack(spacing: 8) {
+            if confirm != .idle {
+                FooterConfirmRow(
+                    state: confirm,
+                    isWorking: store.hasOwnRunningWork,
+                    onCancel: { confirm = .idle },
+                    onConfirm: confirmTapped,
+                    // 다 못 보냈을 때만 서는 빨간 단추 — 예전 로그아웃(큐를 버림)을 그대로 탄다.
+                    onDiscard: { confirm = .idle; store.signOutLeavingRummy() }
+                )
+            } else {
+                footerIcons
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .panelStyle()
+        // 묻는 줄은 5초 뒤 아이콘으로 되돌아간다(보내는 중 · 못 보냄은 사람이 고를 때까지).
+        .task(id: confirm) {
+            guard case .ask = confirm else { return }
+            try? await Task.sleep(for: .seconds(5))
+            if case .ask = confirm { confirm = .idle }
+        }
+    }
+
+    private func confirmTapped() {
+        guard case .ask(let kind) = confirm else { return }
+        switch kind {
+        case .quit:
+            confirm = .idle
+            NSApplication.shared.terminate(nil)
+        case .signOut:
+            confirm = .sending
+            Task { @MainActor in
+                let done = await store.signOutGracefully()
+                confirm = done ? .idle : .failed
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var footerIcons: some View {
             FooterSyncStatus(store: store)
             Spacer(minLength: 6)
             // 버튼은 4개까지다(FooterWidthBudget). 하나 더 세우면 동기화 문구가 곧바로 말줄임된다 —
@@ -6793,8 +6882,9 @@ private struct FooterBar: View {
                 store.refreshFromFooterButton()
             }
             IconButton(icon: "rectangle.portrait.and.arrow.right", help: "로그아웃") {
-                // 아잉 큐브 판·방 중이면 나가기(기권)를 먼저 서버에 알린다(최대 2초 — `RummyExitFlow.swift`).
-                store.signOutLeavingRummy()
+                // 맥 셋째 판(§3 h4): 늘 그 줄에서 한 번 묻고, 근무를 마치고 못 보낸 기록을 보낸 뒤 나간다(`signOutGracefully` —
+                // 큐브 판 기권도 그 안에서 먼저).
+                confirm = .ask(.signOut)
             }
             // 전원 버튼: **그냥 버튼이다.** v0.2.17 이 '로그인 시 자동 실행' 토글을 숨길 자리를 찾다가 이 자리를
             // Menu 로 바꿨는데, 딸려온 대가가 셋이었다:
@@ -6805,12 +6895,13 @@ private struct FooterBar: View {
             // 자동 실행 토글은 설정 창(CheckSettingsView)으로 옮겼으므로 여기 남을 이유가 없다.
             // 시각 언어도 이 한 줄로 다시 IconButton(12pt semibold · 27pt 원형)에 수렴한다.
             IconButton(icon: "power", help: "앱 종료", tint: CheckTheme.danger) {
-                NSApplication.shared.terminate(nil)
+                // 맥 셋째 판(§3 h4): 근무 중이거나 판 중일 때만 그 줄에서 한 번 묻는다(전원 단추를 설정인 줄 알고 눌러 꺼진 신고).
+                if store.quitNeedsConfirm {
+                    confirm = .ask(.quit)
+                } else {
+                    NSApplication.shared.terminate(nil)
+                }
             }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .panelStyle()
     }
 }
 

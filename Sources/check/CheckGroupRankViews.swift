@@ -22,9 +22,12 @@ struct RankScopeHeader {
     let turningOn: Bool
     let onSelect: (RankScope) -> Void
     let onTurnOn: () -> Void
+    /// [그룹] 칩 자리에 쓸 그룹 이름(맥 셋째 판 decl-09 — '[아잉 스터디|전체]'). nil 이면 '그룹'.
+    let groupLabel: String?
 
     init(scope: RankScope, caption: String, emptyNote: String?, offersTurnOn: Bool, turningOn: Bool = false,
-         onSelect: @escaping (RankScope) -> Void, onTurnOn: @escaping () -> Void) {
+         onSelect: @escaping (RankScope) -> Void, onTurnOn: @escaping () -> Void, groupLabel: String? = nil) {
+        self.groupLabel = groupLabel
         self.scope = scope
         self.caption = caption
         self.emptyNote = emptyNote
@@ -45,24 +48,22 @@ struct RankScopeHeader {
             offersTurnOn: needsOptIn,
             turningOn: store.groupRank.switchInFlight.contains(board.rawValue),
             onSelect: { store.selectRankScope($0) },
-            onTurnOn: { Task { @MainActor in await store.setGlobalRankVisibility(board, on: true) } }
+            onTurnOn: { Task { @MainActor in await store.setGlobalRankVisibility(board, on: true) } },
+            // 토큰 순위판만 칩 이름을 그룹 이름으로(셋째 판 decl-09). 미니게임 쪽은 지금 글자 그대로.
+            groupLabel: board == .token ? store.selectedGroup?.name : nil
         )
     }
 }
 
-/// 토큰 순위판 머리 아래 한 줄: [그룹 | 전체] + 오른쪽에 무엇끼리인지.
+/// 토큰 순위판 머리 아래 한 줄: [아잉 스터디 | 전체].
+/// 맥 셋째 판(decl-09): 오른쪽 범위 글('아잉 스터디 사람끼리' · '공개를 켠 사람끼리')은 뺐다 — 고르기 칩 이름이 같은 말을 한다.
 struct RankScopeRow: View {
     let header: RankScopeHeader
 
     var body: some View {
         HStack(spacing: 8) {
-            RankScopePicker(selected: header.scope, onSelect: header.onSelect)
+            RankScopePicker(selected: header.scope, onSelect: header.onSelect, groupLabel: header.groupLabel)
             Spacer(minLength: 4)
-            Text(header.caption)
-                .font(.caption2.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.8)
         }
         .frame(height: RankScopeLayout.rowHeight)
     }
@@ -72,17 +73,22 @@ struct RankScopeRow: View {
 struct RankScopePicker: View {
     let selected: RankScope
     let onSelect: (RankScope) -> Void
+    /// [그룹] 칩 글자(셋째 판 decl-09 — 토큰 순위판은 그룹 이름). nil 이면 '그룹'.
+    var groupLabel: String? = nil
 
     private static let scopes: [(RankScope, String)] = [(.group, GroupRankCopy.groupTab), (.global, GroupRankCopy.globalTab)]
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(Self.scopes, id: \.0) { scope, label in
+            ForEach(Self.scopes, id: \.0) { scope, tabLabel in
+                let label = scope == .group ? (groupLabel ?? tabLabel) : tabLabel
                 let isSelected = scope == selected
                 Button { onSelect(scope) } label: {
                     Text(label)
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(isSelected ? CheckTheme.accent : CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .frame(maxWidth: 150)
                         .padding(.horizontal, 9)
                         .frame(height: 20)
                         .background(Capsule().fill(isSelected ? CheckTheme.accent.opacity(0.20) : Color.clear))

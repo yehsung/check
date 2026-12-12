@@ -127,7 +127,6 @@ enum GroupScreenCopy {
     static let settingsTitle = "그룹 설정"
     static let personalTitle = "혼자 쓰는 중"
     /// PR-03 개인 칸: '카드 대신 내 근무와 그룹에 들면 함께 보여요 안내'.
-    static let personalLead = "그룹에 들면 함께 근무하는 사람이 여기 보여요. 근무 · 미션 · 상점은 지금도 다 쓸 수 있어요."
     static let waitingApproval = "승인 기다리는 중"
     static let cancelRequest = "요청 거두기"
     static let inviteCodeLabel = "초대 코드"

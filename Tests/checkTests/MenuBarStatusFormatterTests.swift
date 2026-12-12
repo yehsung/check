@@ -18,7 +18,8 @@ func workingShowsDotAndElapsedTime() {
 func offWorkShowsEndedLabel() {
     let snapshot = WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)
 
-    #expect(MenuBarStatusFormatter.title(for: snapshot) == "오프")
+    // 맥 셋째 판(인계 §6 decl-12): 근무 밖엔 마스코트만 — '오프' 글을 세우지 않는다(아이콘 말풍선이 '근무 전').
+    #expect(MenuBarStatusFormatter.title(for: snapshot) == "")
     #expect(MenuBarStatusFormatter.symbolName(for: snapshot) == "pause.circle.fill")
 }
 

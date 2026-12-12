@@ -221,6 +221,9 @@ enum GoalPercentFormatter {
 /// 팀원 줄(`TeamMemberRow`)과 사람 프로필 카드의 '이번 주' 타일이 같이 쓴다(2026-12-05 — 줄의 private 함수에서 꺼냈다, 그림 그대로).
 struct GoalBar: View {
     let fraction: Double
+    /// 막대 끝 'N%'를 그리는가. 맥 셋째 판(인계 §4-3-1 5): 첫 화면 그룹원 줄은 끈다(막대가 같은 말을 한다 —
+    /// 숫자는 줄을 누르면 뜨는 프로필 카드에서 본다). 기본 true 는 예전 그대로(프로필 카드).
+    var showsPercent: Bool = true
 
     var body: some View {
         let clamped = min(1, max(0, fraction))
@@ -235,11 +238,13 @@ struct GoalBar: View {
                 }
             }
             .frame(height: 3)
-            Text("\(Int((clamped * 100).rounded()))%")
-                .font(.caption2)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .monospacedDigit()
-                .fixedSize()
+            if showsPercent {
+                Text("\(Int((clamped * 100).rounded()))%")
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
         }
     }
 }
@@ -275,6 +280,9 @@ struct TeamMemberRow: View {
     /// (막대는 얼굴과 다른 줄이라 같은 동작의 단추 둘로 — 3차 검토 '내 줄 목표 막대는 눌리지 않음').
     /// 그림은 1px 도 바뀌지 않는다(`PersonProfileCardTests` 가 잰다). 맨 끝 인자다(위와 같은 이유).
     var onOpenProfile: (() -> Void)? = nil
+    /// 상태 알약 말풍선(맥 셋째 판 인계 §4-3-1 6 · 7). 연결 끊김 '신호가 끊긴 지 좀 됐어요'(또는 '마지막 확인 N분 전') ·
+    /// 비공개 '근무 시간을 보이지 않아요' — 예전엔 알약과 겹치는 둘째 줄이었다. 맨 끝 인자다(위와 같은 이유).
+    var presenceHelp: String? = nil
 
     // 아바타 칼럼(26) + 상단 HStack 간격(10). 목표 바를 텍스트 칼럼 시작점부터 그리도록 들여쓸 폭.
     private static let textColumnInset: CGFloat = 26 + 10
@@ -332,7 +340,8 @@ struct TeamMemberRow: View {
     /// 목표 막대 줄(없으면 비움). 바는 아바타가 아니라 텍스트 칼럼 시작점부터 행 우측 끝까지 — 위치가 "이 팀원의 진행률"임을 말한다.
     @ViewBuilder private var goalBarRow: some View {
         if let goalFraction {
-            GoalBar(fraction: goalFraction)
+            // 맥 셋째 판(인계 §4-3-1 5): 막대 끝 % 는 뺀다(프로필 카드에서 본다).
+            GoalBar(fraction: goalFraction, showsPercent: false)
                 .padding(.leading, Self.textColumnInset)
         }
     }
@@ -359,6 +368,8 @@ struct TeamMemberRow: View {
                                 )
                         }
                     }
+                    // 상세줄이 없으면(비공개 · 정지 — 셋째 판) 이름 한 줄만 선다.
+                    if !primaryDetail.isEmpty {
                     HStack(spacing: 4) {
                         Text(primaryDetail)
                             .font(.caption2)
@@ -372,6 +383,7 @@ struct TeamMemberRow: View {
                                 .accessibilityLabel("주간 목표 달성")
                         }
                     }
+                    }
                     if let secondaryDetail {
                         Text(secondaryDetail)
                             .font(.caption2)
@@ -380,8 +392,20 @@ struct TeamMemberRow: View {
                     }
                 }
                 Spacer(minLength: 6)
-                PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
+                // 맥 셋째 판(인계 §4-3-1 5): 알약은 근무 중 · 연결 끊김 · 비공개(덧씌운 글자)만 — 쉬는 사람 '근무종료' 알약은 없다
+                // (알약이 없으면 쉬는 중). 끊김 · 비공개 설명은 알약 말풍선(`presenceHelp`).
+                if Self.showsPresenceChip(presence: presence, labelOverride: presenceLabelOverride) {
+                    PresenceChip(presence: presence, labelOverride: presenceLabelOverride)
+                        .checkTooltip(presenceHelp ?? "")
+                }
         }
+    }
+
+    /// 알약을 세우는가(셋째 판). 쉬는 사람(`.offWork` · 덧씌운 글자 없음)만 알약이 없다.
+    static func showsPresenceChip(presence: MemberPresence, labelOverride: String?) -> Bool {
+        if labelOverride != nil { return true }
+        if case .offWork = presence { return false }
+        return true
     }
 
     @ViewBuilder
@@ -451,10 +475,6 @@ struct LeaderboardRow: View {
         entry.goal
     }
 
-    private var percent: Int {
-        Int((goal.progress * 100).rounded())
-    }
-
     // "각자 목표 G시간 · 총 X시간 · N명 · M명 근무중" — 팀마다 목표가 다를 수 있어 각 행에 목표시간을 명시한다.
     private var caption: String {
         Self.caption(entry, now: now)
@@ -481,11 +501,15 @@ struct LeaderboardRow: View {
     /// participant_count 가 없는 응답(= p_week_offset 을 모르는 옛 서버)에서는 **workingCount 로 대신하지 않는다** —
     /// 옛 서버는 과거 주 자체를 줄 수 없으므로 그 조합은 화면에 닿기 전에 이번 주로 접히고, 그래도 닿았다면
     /// 0 을 적느니 모른다고 적는 편이 맞다.
+    ///
+    /// 맥 셋째 판 decl-04: 이 한 줄은 이제 **줄 말풍선**이다(회색 셋째 줄을 뺐다). '00분'은 적지 않고('총 5시간'),
+    /// 이번 주 '0명 근무중'처럼 0 도 적지 않는다.
     static func caption(_ entry: TeamLeaderboardEntry, now: Date = Date()) -> String {
-        let total = MenuBarStatusFormatter.hoursMinutes(entry.totalSeconds)
+        let total = HomeHoursText.hours(entry.totalSeconds)
         // 과거 판정은 **행이 스스로** 한다(스토어 오프셋을 인자로 들고 다니지 않는다 — TeamLeaderboardEntry.isPastWeek).
         guard entry.isPastWeek(now: now) else {
-            return "각자 목표 \(entry.weeklyGoalHours)시간 · 총 \(total) · \(entry.memberCount)명 · \(entry.workingCount)명 근무중"
+            let base = "각자 목표 \(entry.weeklyGoalHours)시간 · 총 \(total) · \(entry.memberCount)명"
+            return entry.workingCount > 0 ? "\(base) · \(entry.workingCount)명 근무중" : base
         }
         let joined = entry.participantCount.map { "\(entry.memberCount)명 중 \($0)명 참여" }
             ?? "\(entry.memberCount)명 중 참여 인원 모름"
@@ -516,31 +540,21 @@ struct LeaderboardRow: View {
                             .fixedSize()
                     }
                     Spacer(minLength: 6)
-                    // 메인 숫자 = 1인당 평균("평균 X시간 Y분") — 총합이 아니라 팀원 한 명 기준임을 문구로 드러낸다.
-                    Text("평균 \(MenuBarStatusFormatter.hoursMinutes(entry.averageSeconds))")
+                    // 메인 숫자 = 1인당 평균 — 총합이 아니라 팀원 한 명 기준임을 문구로 드러낸다. 0분이면 '평균 10시간'(decl-04 2).
+                    Text("평균 \(HomeHoursText.hours(entry.averageSeconds))")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(CheckTheme.primaryText)
                         .monospacedDigit()
                         .lineLimit(1)
                 }
-                HStack(spacing: 6) {
-                    miniGauge
-                    Text("\(percent)%")
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .monospacedDigit()
-                        .fixedSize()
-                }
-                Text(caption)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                // 막대 끝 '%'는 뺐다(막대가 같은 말 — decl-04 1). 목표 · 총합 · 인원은 줄 말풍선(decl-04 3).
+                miniGauge
             }
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
+        .checkTooltip(caption)
         .modifier(GroupReportContextMenu(title: GroupReportCopy.groupNameAction, onPick: onReport, photoOnPick: onReportPhoto))
     }
 
@@ -1478,6 +1492,8 @@ struct TeamCodeField: View {
 /// 범위 1~168시간, "N시간" 표기.
 struct WeeklyGoalStepper: View {
     @Binding var hours: Int
+    /// 편집 칸 이름. 맥 셋째 판(인계 §4-3-4): 그룹 목표면 '그룹원 모두의 주간 목표'(줄을 더하지 않고 이름으로 말한다).
+    var title: String = "주간 목표"
     let range: ClosedRange<Int> = 1...168
 
     var body: some View {
@@ -1486,9 +1502,11 @@ struct WeeklyGoalStepper: View {
                 .font(.system(size: 12))
                 .foregroundStyle(CheckTheme.secondaryText)
                 .frame(width: 16)
-            Text("주간 목표")
+            Text(title)
                 .font(.subheadline)
                 .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
             Spacer(minLength: 6)
             Text("\(hours)시간")
                 .font(.subheadline.weight(.semibold))
@@ -1601,8 +1619,12 @@ struct InviteCodeInlineRow: View {
     let code: String
     /// 코드 앞 이름. 지금 화면은 "참여코드" 그대로이고, 그룹 화면(DV-09)은 "초대 코드"를 넘긴다.
     var label: String = "참여코드"
+    /// 그룹 초대 링크(서버가 지은 주소). 있으면 [링크 복사]가 오른쪽 큰 단추, 코드 복사는 코드 옆 작은 ⧉ 단추
+    /// (맥 셋째 판 §3 p4 — 홈 🔑 줄. 설명 글은 더하지 않는다). nil 이면 지금 그대로 코드 [복사] 하나.
+    var link: String? = nil
 
     @State private var copied = false
+    @State private var linkCopied = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -1612,33 +1634,105 @@ struct InviteCodeInlineRow: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(CheckTheme.secondaryText)
+                .fixedSize()
             Text(code)
                 .font(.system(.subheadline, design: .monospaced).weight(.bold))
                 .foregroundStyle(CheckTheme.primaryText)
                 .tracking(2)
                 .lineLimit(1)
-            Spacer(minLength: 6)
-            Button {
-                CheckPasteboard.copy(code)
-                copied = true
-            } label: {
-                Label(copied ? "복사됨" : "복사", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(CheckTheme.accent)
-                    .padding(.horizontal, 10)
-                    .frame(height: 26)
-                    .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
-                    .fixedSize()
+                .minimumScaleFactor(0.8)
+            if let link {
+                Button {
+                    CheckPasteboard.copy(code)
+                    copied = true
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .frame(width: 20, height: 20)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .checkTooltip(copied ? "복사됨" : "\(label) 복사")
+                .accessibilityLabel("\(label) 복사")
+                Spacer(minLength: 6)
+                InviteLinkCopyButton(link: link, copied: $linkCopied)
+            } else {
+                Spacer(minLength: 6)
+                Button {
+                    CheckPasteboard.copy(code)
+                    copied = true
+                } label: {
+                    Label(copied ? "복사됨" : "복사", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
+                        .fixedSize()
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 9)
-                .fill(CheckTheme.accent.opacity(0.10))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
-        )
+        .background(InviteInlineBoxBackground())
+    }
+}
+
+/// 🔑 줄 · 혼자인 그룹 줄의 [🔗 링크 복사] 큰 단추(같은 모양 — 맥 셋째 판 §3 p4 · §4-3-3 4).
+struct InviteLinkCopyButton: View {
+    let link: String
+    @Binding var copied: Bool
+
+    var body: some View {
+        Button {
+            CheckPasteboard.copy(link)
+            copied = true
+        } label: {
+            Label(copied ? "복사됨" : "링크 복사", systemImage: copied ? "checkmark" : "link")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(CheckTheme.accent)
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+                .background(Capsule().fill(CheckTheme.accent.opacity(0.16)))
+                .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .checkTooltip(link)
+    }
+}
+
+/// 초대 줄 상자 바탕(파랑 10% · 테 35% · 모서리 9) — 🔑 줄과 혼자인 그룹 줄이 같이 쓴다.
+struct InviteInlineBoxBackground: View {
+    var body: some View {
+        RoundedRectangle(cornerRadius: 9)
+            .fill(CheckTheme.accent.opacity(0.10))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(CheckTheme.accent.opacity(0.35), lineWidth: 1))
+    }
+}
+
+/// 그룹을 만든 직후 나 혼자인 그룹 — 내 줄 아래 한 줄 '아직 나 혼자예요 [링크 복사]'(맥 셋째 판 §4-3-3 4).
+/// 둘째 판의 '초대 링크를 보내 보세요'는 단추와 같은 말이라 뺐다.
+struct GroupSoloInviteRow: View {
+    let link: String
+
+    static let text = "아직 나 혼자예요"
+
+    @State private var copied = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(Self.text)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            InviteLinkCopyButton(link: link, copied: $copied)
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 8)
+        .background(InviteInlineBoxBackground())
     }
 }
 
@@ -1772,22 +1866,21 @@ struct SyncStatusView: View {
     /// 점은 화이트리스트와 무관하게 danger 로 바꾼다: 문구 자리를 다른 고장에 내준 상태에서도
     /// 신호 하나는 남아야 하고, 그 하나가 없으면 이 표면은 "가장 흔한 날에만 보이는 경고"가 된다.
     var pokeDisconnected: Bool = false
+    /// 근무 시작 · 종료가 아직 서버에 안 닿았는가(맥 셋째 판 — 시간 위 '동기화 대기'가 이 줄로 왔다).
+    var pendingSync: Bool = false
 
-    private var isSynced: Bool {
-        message == "동기화됨"
+    /// 맥 셋째 판(인계 §4-3-1 8): **잘 될 때는 아무것도 없다**(점도 글도). 문제가 있을 때만 점 + 글 — 판정은 `FooterStatusRule` 한 곳.
+    private var line: FooterStatusRule.Line? {
+        FooterStatusRule.line(message: message, pendingSync: pendingSync, pokeDisconnected: pokeDisconnected)
     }
-
-    /// 문구까지 바꾸는가. 점만 바꾸는 경우와 구별된다.
-    private var showsDisconnectText: Bool { pokeDisconnected && isSynced }
-
-    private var dotColor: Color {
-        if pokeDisconnected { return CheckTheme.danger }
-        return isSynced ? CheckTheme.working : CheckTheme.pending
-    }
-
-    private var text: String { showsDisconnectText ? PokeConnectionNotice.footerText : message }
 
     var body: some View {
+        if let line {
+            lineView(text: line.text, dotColor: line.tone == .danger ? CheckTheme.danger : CheckTheme.pending)
+        }
+    }
+
+    private func lineView(text: String, dotColor: Color) -> some View {
         HStack(spacing: 6) {
             Circle()
                 .fill(dotColor)

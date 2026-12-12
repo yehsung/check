@@ -181,6 +181,28 @@ final class UpdateCheckStore {
             // 빌드도 같은 묶음으로 복원한다. 키가 없는 옛 기록(빌드 ≤71 이 남긴 것)은 nil — 판정은 예전 semver 그대로 남는다.
             latestBuild = (defaults.object(forKey: Self.latestBuildKey) as? Int).flatMap { $0 > 0 ? $0 : nil }
         }
+        menuBarDotSeenVersion = defaults.string(forKey: Self.menuBarDotSeenKey)
+    }
+
+    // MARK: 메뉴바 점 — 새 버전은 팝오버에서 한 번 보면 끈다(맥 셋째 판 §4-4-7 2 · 둘째 판 h5)
+
+    /// 팝오버에서 새 버전 띠를 본 버전 영속 키. 다음 새 버전이 나오면(값이 달라지면) 점이 다시 켜진다.
+    nonisolated static let menuBarDotSeenKey = "check.update.menuBarDotSeenFor"
+
+    /// 팝오버에서 본 새 버전(관찰 대상 — 바뀌면 메뉴바 라벨이 다시 그려진다).
+    private(set) var menuBarDotSeenVersion: String?
+
+    /// 지금 새 버전을 팝오버에서 이미 봤는가. 업데이트가 없으면 의미가 없다(거짓).
+    var menuBarDotSeen: Bool {
+        guard let latestVersion else { return false }
+        return menuBarDotSeenVersion == latestVersion
+    }
+
+    /// 팝오버가 열렸다 — 새 버전이 있으면 그 띠를 봤다고 적는다(꼭 해야 하는 업데이트는 이 값과 무관하게 점이 남는다).
+    func markMenuBarDotSeen() {
+        guard isUpdateAvailable, let latestVersion, menuBarDotSeenVersion != latestVersion else { return }
+        menuBarDotSeenVersion = latestVersion
+        defaults.set(latestVersion, forKey: Self.menuBarDotSeenKey)
     }
 
     /// 번들 CFBundleShortVersionString(없으면 "0.0.0" — 개발 빌드 등에선 항상 업데이트 가용으로 보이지 않게 최저값).

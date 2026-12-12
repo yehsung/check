@@ -46,7 +46,8 @@ enum GroupRankCopy {
     static func needsOptIn(_ board: RankBoardKind) -> String {
         board == .minigame
             ? "전체 순위는 '전체 순위 공개'를 켠 사람끼리 보여요"
-            : "전체 순위는 '전체 순위 공개'를 켠 사람끼리 보여요. 켜면 내 사용량도 보여요"
+            // 맥 셋째 판(decl-09): 토큰 순위판 꺼짐 본문은 한 줄 '켠 사람끼리 보여요 [켜기]'(머리와 본문이 같은 말을 두 번 하던 것).
+            : "켠 사람끼리 보여요"
     }
     static let turnOn = "켜기"
     static func groupCaption(_ name: String?) -> String { "\(name ?? "그룹") 사람끼리" }

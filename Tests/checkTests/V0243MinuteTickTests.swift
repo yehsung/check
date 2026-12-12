@@ -134,8 +134,8 @@ private final class FireFlag: @unchecked Sendable {
         #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .working, elapsedSeconds: 84)) == "00:01")
         #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .working, elapsedSeconds: 3_661)) == "01:01")
         #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .working, elapsedSeconds: 86_340)) == "23:59")
-        // 비근무·대기 제목은 한 글자도 안 바뀐다.
-        #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)) == "오프")
+        // 대기 제목은 한 글자도 안 바뀐다. 비근무 제목은 맥 셋째 판(decl-12)에서 빈 글(마스코트만)이 됐다.
+        #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .offWork, elapsedSeconds: 0)) == "")
         #expect(MenuBarStatusFormatter.title(for: WorkStatusSnapshot(status: .working, elapsedSeconds: 84, pendingSync: true)) == "대기")
         // 팝오버 오늘 시계가 쓰는 duration(_:) 은 그대로 MM:SS 다(팝오버 안 표시는 변경 대상이 아니다).
         #expect(MenuBarStatusFormatter.duration(84) == "01:24")

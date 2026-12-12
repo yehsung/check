@@ -275,6 +275,8 @@ extension WorkTimerStore {
         // 빈 id 는 **아무 상태도 세우기 전에** 돌려보낸다. 이 가드를 아래로 내리지 마라 — origin 이나 패널 깃발을
         // 먼저 세우고 나가면 그 상태가 곧 "상대 없는 대화 화면"이다.
         guard !peer.isEmpty else { return }
+        // 팝오버가 닫힌 동안 연 대화(캐릭터 말풍선)는 곧 열릴 팝오버의 '5분 뒤 홈으로'가 닫지 않는다(맥 셋째 판 §3 h2 · h6).
+        keepPanelOpenedWhileMenuClosed()
         messagePanelOrigin = origin
         isMessagePanelVisible = true
         isLeaderboardVisible = false
@@ -334,6 +336,8 @@ extension WorkTimerStore {
     /// 그 길의 `closePokePanel()` 이 방금 뜬 `lastShownMessage` 를 소비한다(take_pokes 는 서버 원자 소비라
     /// 그 글자는 복구할 길이 없다). 이 가드를 지우면 말풍선 두 번 탭이 목록을 닫고 메시지를 버린다.
     func openPokeListToPickAPeer() {
+        // 닫힌 동안 연 목록도 같다(이미 떠 있던 목록이 홈으로 닫히지 않게 — 가드보다 앞).
+        keepPanelOpenedWhileMenuClosed()
         guard !isPokePanelVisible else { return }
         togglePokePanel()
     }

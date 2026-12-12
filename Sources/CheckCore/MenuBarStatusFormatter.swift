@@ -65,9 +65,14 @@ package enum MenuBarStatusFormatter {
             // 티커를 1초로 묶는다(v0.2.43 배터리 3번, 사용자 결정).
             return titleDuration(snapshot.elapsedSeconds)
         case .offWork:
-            return "오프"
+            // 맥 셋째 판(인계 §6 decl-12): 근무 밖엔 마스코트만 — '오프' 두 글자를 늘 세우지 않는다. 근무 밖이라는 건 마스코트
+            // 얼굴과 시계가 없는 것으로 이미 보이고, 아이콘에 마우스를 올리면 '근무 전'이 뜬다(`MenuBarDotReasons.toolTip`).
+            return ""
         }
     }
+
+    /// 로그인이 풀렸을 때 메뉴바 글(맥 셋째 판 §4-4-7 1 · 둘째 판 h5). 글은 할 일이 있을 때만 — 이것이 그 할 일이다.
+    package static let signedOutTitle = "로그인"
 
     package static func symbolName(for snapshot: WorkStatusSnapshot) -> String {
         if snapshot.pendingSync {

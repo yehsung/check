@@ -105,8 +105,10 @@ enum GroupScreenBudget {
 struct GroupNamePickerButton: View {
     let name: String
     @Binding var isOpen: Bool
-    /// 고른 그룹의 사진 주소(0.4.3 그룹 사진 보기 — 이름 앞 표지). nil 이면 첫 글자 네모. 맨 끝 인자다.
+    /// 고른 그룹의 사진 주소(0.4.3 그룹 사진 보기 — 이름 앞 표지). nil 이면 첫 글자 네모.
     var photoURL: URL? = nil
+    /// ▾ 옆 빨간 수(맥 셋째 판 §4-3-3 1 — 다른 그룹에 기다리는 가입 요청). 0 이면 없음. 맨 끝 인자다.
+    var badge: Int = 0
 
     @State private var hovering = false
 
@@ -127,6 +129,15 @@ struct GroupNamePickerButton: View {
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(isOpen ? CheckTheme.accent : CheckTheme.secondaryText)
                     .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    // ▾ 옆 빨간 수는 ▾ 오른쪽 위에 겹쳐 둔다 — 줄 안에 세우면 머리 줄 폭 예산(TeamHeaderWidthBudget)에서
+                    // 그룹 이름이 먼저 잘린다('아잉 스…'). 겹치면 폭을 먹지 않는다.
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            GroupCountBadge(count: badge)
+                                .offset(x: 13, y: -6)
+                                .allowsHitTesting(false)
+                        }
+                    }
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 3)
@@ -140,7 +151,7 @@ struct GroupNamePickerButton: View {
         // 이름 글자가 카드 왼쪽 여백에 붙어 있던 자리 그대로 서게(배경 여백만큼 당긴다).
         .padding(.leading, -5)
         .onHover { hovering = $0 }
-        .checkTooltip(GroupPickerText.pickerHint)
+        .checkTooltip(badge > 0 ? "\(GroupPickerText.pickerHint) · \(GroupPickerText.badgeHelp(badge))" : GroupPickerText.pickerHint)
         .accessibilityLabel(name)
         .accessibilityHint(GroupPickerText.pickerHint)
     }
@@ -148,45 +159,101 @@ struct GroupNamePickerButton: View {
 
 enum GroupPickerLayout {
     static let rowHeight: CGFloat = 28
-    static let width: CGFloat = 220
+    /// 220 → 250(맥 셋째 판 §9 — '점심 독서회 · 기다리는 중 [거두기]'가 한 줄에 들어가게).
+    static let width: CGFloat = 250
     /// 카드 안쪽 여백(12) + 첫 줄 높이(27) + 틈(4) — 목록이 이름 바로 아래서 펼쳐진다.
     static let topOffset: CGFloat = 12 + 27 + 4
 }
 
 struct GroupPickerList: View {
     let entries: [GroupPickerEntry]
+    /// 아래 칸 — 기다리는 가입 요청 · 끝난 요청(맥 셋째 판 §4-3-3 3 · 6). 없으면 칸도 구분선도 없다.
+    var waiting: [GroupPickerWaitingEntry] = []
     let onPick: (String) -> Void
     let onAdd: () -> Void
+    /// 다른 그룹 줄의 '요청 N ›'(그 그룹 설정으로). nil 이면 칸을 그리지 않는다.
+    var onOpenRequests: ((String) -> Void)? = nil
+    /// 기다림 줄의 [거두기].
+    var onCancelRequest: ((String) -> Void)? = nil
+    var cancelEnabled: Bool = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(entries) { entry in
                 GroupPickerRow(
                     isSelected: entry.isSelected,
-                    badge: entry.pendingRequests,
                     action: { onPick(entry.teamID) }
                 ) {
                     // 그룹 표지(사진 → 첫 글자 네모) + 이름. 줄이 단추이고 옆에 이름 글자가 보여 표지는 숨김.
-                    HStack(spacing: 6) {
-                        GroupPhotoBadge(name: entry.name, url: entry.photoURL, size: 18, decorative: true)
-                        Text(entry.name)
-                            .font(.caption.weight(entry.isSelected ? .bold : .semibold))
-                            .foregroundStyle(CheckTheme.primaryText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
+                    GroupPickerRowName(name: entry.name, photoURL: entry.photoURL, bold: entry.isSelected)
+                    Spacer(minLength: 4)
+                    // 다른 그룹 소식(§4-3-3 1 · 2) — 할 일이 있는 것만. 근무 중 수('● 3')는 넣지 않는다.
+                    if entry.chatUnread > 0 {
+                        HStack(spacing: 3) {
+                            Image(systemName: "bubble.left.fill")
+                                .font(.system(size: 9, weight: .bold))
+                            Text("\(min(entry.chatUnread, 99))")
+                                .font(.caption2.weight(.semibold))
+                                .monospacedDigit()
+                        }
+                        .foregroundStyle(CheckTheme.accent)
+                        .fixedSize()
+                        .checkTooltip(GroupPickerText.chatHelp(entry.chatUnread))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(GroupPickerText.chatHelp(entry.chatUnread))
+                    }
+                    if entry.joinedNow {
+                        Text(GroupJoinOutcomeText.joined)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(CheckTheme.working)
+                            .fixedSize()
+                    }
+                } trailing: {
+                    // '요청 N ›' — 줄 안 단추가 아니라 줄을 둘로 나눈 오른쪽 칸(단추 안 단추를 두지 않는다).
+                    if entry.pendingRequests > 0, let onOpenRequests {
+                        GroupPickerPillButton(title: GroupPickerText.requests(entry.pendingRequests), tint: CheckTheme.danger,
+                                              help: GroupPickerText.requestsHelp(entry.pendingRequests)) {
+                            onOpenRequests(entry.teamID)
+                        }
                     }
                 }
                 .accessibilityAddTraits(entry.isSelected ? [.isSelected] : [])
             }
-            Rectangle()
-                .fill(CheckTheme.border)
-                .frame(height: 1)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 6)
-            GroupPickerRow(isSelected: false, badge: 0, action: onAdd) {
+            if !waiting.isEmpty {
+                GroupPickerDivider()
+                ForEach(waiting) { item in
+                    HStack(spacing: 7) {
+                        Color.clear.frame(width: 12, height: 1)
+                        GroupPickerRowName(name: item.name, photoURL: item.photoURL, bold: false, dimmed: !item.closed)
+                        Spacer(minLength: 4)
+                        if item.closed {
+                            Text(GroupJoinOutcomeText.notJoined)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CheckTheme.secondaryText)
+                                .fixedSize()
+                        } else {
+                            Text(GroupJoinOutcomeText.waiting)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(CheckTheme.pending)
+                                .fixedSize()
+                            if let onCancelRequest {
+                                GroupPickerPillButton(title: GroupJoinOutcomeText.cancel, tint: CheckTheme.accent,
+                                                      help: GroupScreenCopy.cancelRequest, enabled: cancelEnabled) {
+                                    onCancelRequest(item.teamID)
+                                }
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(height: GroupPickerLayout.rowHeight)
+                }
+            }
+            GroupPickerDivider()
+            GroupPickerRow(isSelected: false, action: onAdd) {
                 Text(GroupPickerText.addGroup)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.accent)
+                Spacer(minLength: 4)
             }
             .checkTooltip(GroupPickerText.addGroupHelp)
             .accessibilityHint(GroupPickerText.addGroupHelp)
@@ -203,37 +270,112 @@ struct GroupPickerList: View {
     }
 }
 
-/// 목록 한 줄 — 왼쪽 ✓ 자리(고른 그룹만) · 글자 · (기다리는 요청 배지).
-private struct GroupPickerRow<Label: View>: View {
-    let isSelected: Bool
-    let badge: Int
+private struct GroupPickerDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(CheckTheme.border)
+            .frame(height: 1)
+            .padding(.vertical, 4)
+            .padding(.horizontal, 6)
+    }
+}
+
+/// 목록 줄의 표지 + 이름(그룹 줄 · 기다림 줄이 같은 모양 — 기다림은 표지를 흐리게).
+private struct GroupPickerRowName: View {
+    let name: String
+    let photoURL: URL?
+    let bold: Bool
+    var dimmed: Bool = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            GroupPhotoBadge(name: name, url: photoURL, size: 18, decorative: true)
+                .opacity(dimmed ? 0.55 : 1)
+            Text(name)
+                .font(.caption.weight(bold ? .bold : .semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+    }
+}
+
+/// 목록 줄 오른쪽 작은 알약 단추('요청 2 ›' · '거두기').
+private struct GroupPickerPillButton: View {
+    let title: String
+    let tint: Color
+    let help: String
+    var enabled: Bool = true
     let action: () -> Void
-    @ViewBuilder let label: () -> Label
 
     @State private var hovering = false
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                    .opacity(isSelected ? 1 : 0)
-                    .frame(width: 12)
-                label()
-                Spacer(minLength: 4)
-                if badge > 0 { GroupCountBadge(count: badge) }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: GroupPickerLayout.rowHeight)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.white.opacity(hovering ? 0.10 : 0))
-            )
-            .contentShape(Rectangle())
+            Text(title)
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(tint)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(Capsule().fill(tint.opacity(hovering ? 0.26 : 0.16)))
+                .fixedSize()
         }
         .buttonStyle(.plain)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
         .onHover { hovering = $0 }
+        .checkTooltip(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// 목록 한 줄 — 왼쪽 ✓ 자리(고른 그룹만) · 글자(줄 단추) · 오른쪽 칸(따로 누르는 단추 — 단추 안 단추를 두지 않는다).
+private struct GroupPickerRow<Label: View, Trailing: View>: View {
+    let isSelected: Bool
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @ViewBuilder let trailing: () -> Trailing
+
+    @State private var hovering = false
+
+    init(isSelected: Bool, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label,
+         @ViewBuilder trailing: @escaping () -> Trailing) {
+        self.isSelected = isSelected
+        self.action = action
+        self.label = label
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: action) {
+                HStack(spacing: 7) {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(CheckTheme.accent)
+                        .opacity(isSelected ? 1 : 0)
+                        .frame(width: 12)
+                    label()
+                }
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            trailing()
+        }
+        .padding(.horizontal, 8)
+        .frame(height: GroupPickerLayout.rowHeight)
+        .background(
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color.white.opacity(hovering ? 0.10 : 0))
+        )
+        .onHover { hovering = $0 }
+    }
+}
+
+extension GroupPickerRow where Trailing == EmptyView {
+    init(isSelected: Bool, action: @escaping () -> Void, @ViewBuilder label: @escaping () -> Label) {
+        self.init(isSelected: isSelected, action: action, label: label, trailing: { EmptyView() })
     }
 }
 
@@ -341,12 +483,11 @@ struct PersonalHomeCard: View {
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 27)
-            Text(GroupScreenCopy.personalLead)
-                .font(.caption)
-                .foregroundStyle(CheckTheme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            // 설명 두 줄('그룹에 들면 …')은 뺐다(맥 셋째 판 §4-3-3 5) — 제목과 아래 세 단추가 같은 말이다(처음 켜기 카드와 같은 모양).
             let outgoing = store.outgoingJoinRequests
-            if !outgoing.isEmpty {
+            // 끝난 요청은 그 줄이 있던 자리에 한 번 '들어가지 못했어요'(§4-3-3 6). 들어온 것은 그룹 카드가 대신 선다.
+            let closed = store.groupJoinOutcomes.filter { !$0.joined }
+            if !outgoing.isEmpty || !closed.isEmpty {
                 PanelDivider()
                 VStack(spacing: 8) {
                     ForEach(outgoing) { request in
@@ -355,7 +496,12 @@ struct PersonalHomeCard: View {
                             Task { @MainActor in await store.submitCancelJoinRequest(teamID: teamID) }
                         }
                     }
+                    ForEach(closed) { outcome in
+                        ClosedJoinRequestRow(outcome: outcome)
+                    }
                 }
+                // 한 번 말했으니 이 줄이 사라지면(팝오버를 닫음 · 다른 화면) 지운다.
+                .onDisappear { store.acknowledgeGroupJoinOutcomes(closed.map(\.teamID)) }
             }
             PanelDivider()
             HStack(spacing: 8) {
@@ -377,6 +523,27 @@ struct PersonalHomeCard: View {
         }
         .padding(12)
         .pagePanelStyle()
+    }
+}
+
+/// 끝난 가입 요청 한 줄 — 표지 · 이름 · '들어가지 못했어요'(단추 없음, 한 번). 둘째 판의 '가입 요청이 끝났어요 ·'는 같은 말이라 뺐다.
+struct ClosedJoinRequestRow: View {
+    let outcome: GroupJoinOutcome
+
+    var body: some View {
+        HStack(spacing: 9) {
+            GroupPhotoBadge(name: outcome.name, url: GroupPhoto.url(path: outcome.photoPath), size: 28, decorative: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(outcome.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                    .lineLimit(1)
+                Text(GroupJoinOutcomeText.notJoined)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+            }
+            Spacer(minLength: 6)
+        }
     }
 }
 

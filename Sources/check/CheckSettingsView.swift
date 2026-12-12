@@ -382,6 +382,8 @@ private struct AILimitVisibilitySettingsRows: View {
             HStack(spacing: 6) {
                 ForEach(store.aiLimits.configurableProviders, id: \.self) { provider in
                     AILimitProviderChip(title: provider.displayName, isOn: providerBinding(provider))
+                        // 맥 셋째 판(decl-02 3): 한 번도 못 읽은 도구의 할 일 문장('…를 한 번 실행해 주세요')은 첫 화면에서 빠지고 여기 남는다.
+                        .checkTooltip(store.aiLimits.noticeText(provider: provider) ?? "")
                 }
             }
             .disabled(!store.aiLimits.visibility.masterEnabled)

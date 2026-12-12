@@ -326,7 +326,11 @@ func dayAxisNoteLivesOnlyOnTheGrassHeader() throws {
     #expect(usageSource.components(separatedBy: "\"Codex 는 오전 9시 기준").count - 1 == 1)
     #expect(!models.contains("\"Codex 는 오전 9시 기준") && !menu.contains("\"Codex 는 오전 9시 기준"))
     #expect(!models.contains("tokenDayAxisNote"))
-    #expect(menu.contains(".checkTooltip(TokenUsageMonthly.tokenDayAxisNote)"))
+    // 맥 셋째 판 decl-05 3: 12주 잔디가 한 자리 하나([근무|AI 토큰])가 되며, 하루 경계 안내는 [AI 토큰]일 때 잔디 제목 말풍선(범례와 함께).
+    let records = uaStrippingComments(try String(contentsOf: uaRepoURL("Sources/check/UX3RecordsRules.swift"), encoding: .utf8))
+    #expect(menu.contains(".checkTooltip(InsightsGrassKind.legendHelp(kind))"))
+    #expect(records.components(separatedBy: "TokenUsageMonthly.tokenDayAxisNote").count - 1 == 1)
+    #expect(!records.contains("\"Codex 는 오전 9시 기준"))
     #expect(!usageSource.contains("accountDrivenTotalNote") && !models.contains("accountDrivenTotalNote"))
     #expect(!rule.contains("localExceedsAccountNote") && !models.contains("localExceedsAccountNote"))
 }

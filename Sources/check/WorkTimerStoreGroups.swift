@@ -47,6 +47,11 @@ final class GroupStoreState {
     /// 그룹별 받은 가입 요청(그룹장 · 부그룹장, `team_requests`).
     var joinRequests: [String: [GroupJoinRequest]] = [:]
 
+    /// 내 가입 요청의 결과(한 번 — 맥 셋째 판 §4-3-3 2 · 6, `WorkTimerStoreGroupJoinOutcome`). 계정마다 이 맥에 적어 둔다.
+    var joinOutcomes: [GroupJoinOutcome] = []
+    /// 위 값을 어느 계정의 기록에서 읽었나(계정이 바뀌면 다시 읽는다).
+    @ObservationIgnored var joinOutcomesUserID: String?
+
     /// 리그 줄 중 내 그룹(서버 `is_mine`) — 여러 그룹이라 '내 팀 한 줄'로 다시 가르지 않는다.
     var leagueMineIDs: Set<String> = []
 
@@ -131,6 +136,8 @@ final class GroupStoreState {
         invitePreviewMessage = ""
         invitePreviewGeneration += 1
         joinRequests = [:]
+        joinOutcomes = []
+        joinOutcomesUserID = nil
         leagueMineIDs = []
         actionInFlight = false
         message = ""
@@ -401,6 +408,8 @@ extension WorkTimerStore {
 
     /// 목록 반영 + 고른 그룹 정하기(영속한 것 → 지금 것 → 처음 든 그룹 → 없으면 개인) + 팀 칸 거울.
     func applyGroupList(_ list: GroupList, goalWriteGeneration: Int) {
+        // 가입 요청 결과(한 번 — 맥 셋째 판 §4-3-3 2 · 6): 지난번 적어 둔 기다림과 이 목록을 견준다.
+        noteGroupJoinOutcomes(list)
         if groupState.list != list { groupState.list = list }
         membershipConfirmed = true
         let groups = list.groups
@@ -843,6 +852,8 @@ extension WorkTimerStore {
     @discardableResult
     func cancelJoinRequest(teamID: String) async -> GroupActionResult {
         guard isGroupMode else { return unavailableResult }
+        // 거둔 요청을 '들어가지 못했어요'로 말하지 않게(맥 셋째 판 §4-3-3 6).
+        forgetOutgoingJoinRequest(teamID: teamID)
         return await runGroupAction(fallback: "요청을 거두지 못했어요") {
             let response = try await withSessionRetry { activeSession in
                 try await service.cancelJoinRequest(accessToken: activeSession.accessToken, teamID: teamID)

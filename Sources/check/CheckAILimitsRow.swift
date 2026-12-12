@@ -342,6 +342,13 @@ enum AILimitRowWidthBudget {
             + CGFloat(providers - 1) * separatorHeight
     }
 
+    /// 첫 화면 AI 카드 안(맥 셋째 판 decl-02 — 토큰 줄 아래)에 붙는 리밋 칸 높이. 위 여백은 토큰 줄의 아래 여백이 맡아 뺀다.
+    /// 제공자가 없으면 **0**(리밋 칸을 아예 안 그린다 — 카드에는 토큰 줄만 선다).
+    static func embeddedHeight(providers: Int) -> CGFloat {
+        guard providers > 0 else { return 0 }
+        return cardHeight(providers: providers) - rowInsetY
+    }
+
     /// 팝오버 높이 예산이 쓰는 값(카드 + VStack 간격). 제공자가 없으면 **0**(간격도 안 먹는다).
     static func budgetHeight(providers: Int) -> CGFloat {
         guard providers > 0 else { return 0 }
@@ -378,8 +385,15 @@ struct AILimitCardModel: Equatable, Identifiable {
     ///    (2026-10-07 실측: 지금이 2:05). 그 판정에는 `now` 가 필요하다.
     ///  · 리셋을 **이미 주장한** 창(0% · 초기화됨)에서는 규칙의 문구가 그 사실을 말하므로 덧붙이지 않는다.
     let resetTexts: [AILimitWindow: String]
+    /// 읽다가 끊긴 도구(값은 들고 있는데 지금 만료 · 거절로 못 읽음 — 맥 셋째 판 decl-02 4). 첫 화면 카드만 세운다:
+    /// 두 칸은 '알 수 없음' `—`, 할 일 문장('코덱스를 한 번 실행해 주세요')은 마크 말풍선. 기본 false(예전 카드 그대로).
+    var readBroken: Bool = false
 
     var id: AILimitProvider { provider }
+
+    /// 두 칸을 `—` 로 비우는가(첫 화면의 읽다가 끊긴 도구). 그때 줄 말풍선은 할 일 문장 하나다(`tooltipText`).
+    /// 한 번도 못 읽은 도구(`saysNothingButNotice`)는 첫 화면에 서지 않는다 — 혼자 선 옛 카드만 안내 한 줄 그대로.
+    var showsUnknownCells: Bool { readBroken && notice != nil }
 
     /// 그 창의 표시(없으면 nil = 그 칸은 `없음`).
     func display(_ window: AILimitWindow) -> AILimitDisplay? {
@@ -431,6 +445,8 @@ struct AILimitCardModel: Equatable, Identifiable {
     /// 진단 어휘는 쓰지 않는다 — 로컬/서버/포크/축 같은 말은 사용자 툴팁의 것이 아니다
     /// (2026-09-22 결정 · `AILimitSource` 주석과 같은 규약).
     var tooltipText: String {
+        // 맥 셋째 판(decl-02 4): 첫 화면의 읽다가 끊긴 줄은 두 칸이 `—` 이고 말풍선은 할 일 문장 하나다('코덱스를 한 번 실행해 주세요').
+        if showsUnknownCells, let notice { return notice }
         var lines = [[provider.displayName, planLabel].compactMap { $0 }.joined(separator: " ")]
         for window in AILimitWindow.allCases.sorted(by: { $0.sortOrder < $1.sortOrder }) {
             if let display = display(window) {
@@ -456,6 +472,19 @@ struct AILimitCardModel: Equatable, Identifiable {
     @MainActor
     static func all(store: AILimitStore, now: Date) -> [AILimitCardModel] {
         store.listedProviders.map { make(store: store, provider: $0, now: now) }
+    }
+
+    /// 첫 화면 AI 카드의 줄(맥 셋째 판 decl-02 3) — 한 번도 못 읽은 도구는 빠진다(설정 창 AI 칸에만).
+    @MainActor
+    static func home(store: AILimitStore, now: Date) -> [AILimitCardModel] {
+        store.homeListedProviders.map { provider in
+            var model = make(store: store, provider: provider, now: now)
+            switch store.failures[provider] {
+            case .expired?, .unauthorized?: model.readBroken = true
+            default: break
+            }
+            return model
+        }
     }
 
     /// 줄 하나. 창은 **규칙에 물어** 만들고 `isVisible` 이 거짓인 창은 담지 않는다.
@@ -539,13 +568,28 @@ struct CheckAILimitsCard: View {
     ///   화면은 `88% · 방금` — `AILimitFreshnessRule` 머리말 ⓐ 의 가장 비싼 거짓). 팝오버는 열 때마다
     ///   body 가 다시 돌고 `leagueClockNow` 가 마지막 실제 시각을 들고 있어 같은 함정이 없다.
     let clock: () -> Date
+    /// 맥 셋째 판(decl-02): 첫 화면 AI 카드 **안에** 토큰 줄 아래로 붙는다 — 자기 판(panelStyle) · 위 여백 없이,
+    /// 한 번도 못 읽은 도구 줄은 빼고(`AILimitStore.homeListedProviders`). 기본 false 는 예전 카드 그대로.
+    var embedded: Bool = false
 
     var body: some View {
         if store.isAvailable {
             let now = clock()
-            card(models: AILimitCardModel.all(store: store, now: now),
-                 summaryCaption: store.summary(now: now).captionText,
-                 combined: Self.combinedWindows(store: store, now: now))
+            if embedded {
+                let models = AILimitCardModel.home(store: store, now: now)
+                if !models.isEmpty {
+                    content(models: models,
+                            summaryCaption: store.summary(now: now).captionText,
+                            combined: Self.combinedWindows(store: store, now: now))
+                        .padding(.bottom, AILimitRowWidthBudget.rowInsetY)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: AILimitRowWidthBudget.embeddedHeight(providers: models.count))
+                }
+            } else {
+                card(models: AILimitCardModel.all(store: store, now: now),
+                     summaryCaption: store.summary(now: now).captionText,
+                     combined: Self.combinedWindows(store: store, now: now))
+            }
         } else {
             EmptyView()
         }
@@ -553,6 +597,17 @@ struct CheckAILimitsCard: View {
 
     @ViewBuilder
     private func card(models: [AILimitCardModel], summaryCaption: String, combined: [AILimitDisplay]) -> some View {
+        content(models: models, summaryCaption: summaryCaption, combined: combined)
+        .padding(.vertical, AILimitRowWidthBudget.rowInsetY)
+        .frame(maxWidth: .infinity)
+        // ★ 높이를 **뷰가 못 박는다**. 팝오버 높이 예산(`CheckMenuView.aiLimitCardHeight`)이 같은 산식을
+        //   쓰는데, 뷰가 자연 높이로 자라면 그 예산이 조용히 거짓이 되고 창이 700pt 상한을 넘는다.
+        .frame(height: AILimitRowWidthBudget.cardHeight(providers: models.count))
+        .panelStyle()
+    }
+
+    /// 머리 줄 + 제공자 줄들(카드 판 · 여백 없이 — 혼자 선 카드와 첫 화면 AI 카드 안이 같이 쓴다).
+    private func content(models: [AILimitCardModel], summaryCaption: String, combined: [AILimitDisplay]) -> some View {
         VStack(spacing: 0) {
             titleRow(summaryCaption: summaryCaption, combined: combined)
                 .padding(.horizontal, AILimitRowWidthBudget.rowInsetX)
@@ -569,12 +624,6 @@ struct CheckAILimitsCard: View {
                     .padding(.horizontal, AILimitRowWidthBudget.rowInsetX)
             }
         }
-        .padding(.vertical, AILimitRowWidthBudget.rowInsetY)
-        .frame(maxWidth: .infinity)
-        // ★ 높이를 **뷰가 못 박는다**. 팝오버 높이 예산(`CheckMenuView.aiLimitCardHeight`)이 같은 산식을
-        //   쓰는데, 뷰가 자연 높이로 자라면 그 예산이 조용히 거짓이 되고 창이 700pt 상한을 넘는다.
-        .frame(height: AILimitRowWidthBudget.cardHeight(providers: models.count))
-        .panelStyle()
     }
 
     /// 머리 줄: 왼쪽에 제목, 오른쪽에 **열 머리 둘**. 열 머리는 자기 열 숫자 칸의 오른쪽 끝에 맞춰 선다 —
@@ -654,9 +703,16 @@ struct AILimitProviderRow: View {
         HStack(spacing: 0) {
             AIProviderTile(provider: model.provider, size: AILimitRowWidthBudget.markSide)
             Spacer(minLength: 0).frame(width: AILimitRowWidthBudget.markGap)
-            if model.saysNothingButNotice, let notice = model.notice {
+            if model.showsUnknownCells {
+                // 맥 셋째 판(decl-02 4): 읽다가 끊긴 도구는 줄 전체를 주황 문장으로 바꾸지 않고 두 칸을 '알 수 없음' `—` 로 둔다.
+                // 할 일 문장('코덱스를 한 번 실행해 주세요')은 마우스를 올리면(이 줄 말풍선) 보인다.
+                unknownCell(.fiveHour)
+                Spacer(minLength: 0).frame(width: AILimitRowWidthBudget.columnGap)
+                unknownCell(.weekly)
+            } else if model.saysNothingButNotice, let notice = model.notice {
                 // 읽은 창이 하나도 없는 제공자(만료·429·구독 리밋 없음)는 두 칸을 `없음` 으로 비우지 않는다 —
                 // 그건 "그 창이 없다"는 뜻이고, 여기서 사실은 "지금 못 읽었다"다. 할 일을 한 줄로 말한다.
+                // (셋째 판: 첫 화면 카드는 이런 도구를 세우지 않는다 — `AILimitStore.homeListedProviders`.)
                 Text(notice)
                     .font(.caption2)
                     .foregroundStyle(CheckTheme.pending)
@@ -670,6 +726,27 @@ struct AILimitProviderRow: View {
         }
         .frame(height: AILimitRowWidthBudget.providerRowHeight)
         .checkTooltip(model.tooltipText)
+    }
+
+    /// 못 읽은 칸: 보통 트랙만 + `—`(규칙의 '판정 불가' 글자). 창이 **없는** 칸(해치 + `없음`)과 다르다.
+    private func unknownCell(_ window: AILimitWindow) -> some View {
+        HStack(spacing: AILimitRowWidthBudget.barValueGap) {
+            AILimitBar(
+                percent: nil,
+                floorOnly: false,
+                height: AILimitRowWidthBudget.barHeight,
+                tint: AILimitMacPalette.barColor(window),
+                track: AILimitMacPalette.emptyTrack,
+                hatched: false
+            )
+            .frame(width: AILimitRowWidthBudget.barWidth)
+            Text(AILimitFreshnessRule.unknownValueText)
+                .font(.caption.weight(.bold))
+                .monospacedDigit()
+                .foregroundStyle(AILimitMacPalette.absentText)
+                .lineLimit(1)
+                .frame(width: AILimitRowWidthBudget.valueWidth, alignment: .trailing)
+        }
     }
 
     /// 한 칸 = 바 + 숫자. 세 모양이 있다:

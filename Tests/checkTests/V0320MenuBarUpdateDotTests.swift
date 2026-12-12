@@ -42,7 +42,9 @@ struct V0320MenuBarUpdateDotTests {
     @Test func 점이_꺼지면_점이_생기기_전_그림과_바이트가_같다() throws {
         try v0320WithAing {
             for fixture in Self.fixtures {
-                let title = MenuBarStatusFormatter.title(for: fixture.snapshot)
+                // 맥 셋째 판(decl-12): 근무 밖 글은 빈 글이 됐다 — 글이 있는 근무 밖 상태(로그인이 풀림 '로그인')로 잰다.
+                let formatted = MenuBarStatusFormatter.title(for: fixture.snapshot)
+                let title = formatted.isEmpty ? MenuBarStatusFormatter.signedOutTitle : formatted
                 for scale in Self.scales {
                     for bar in V0320Bar.allCases {
                         let tag = "\(fixture.name) \(Int(scale))x \(bar)"

@@ -2679,8 +2679,8 @@ func refreshMenuBarTitleGuardsRedundantAssignment() {
     )
     defer { store.tickerTask?.cancel() }
 
-    // 비근무 초기값은 "오프".
-    #expect(store.menuBarTitle == "오프")
+    // 비근무 초기값은 빈 글(맥 셋째 판 decl-12 — 근무 밖엔 마스코트만, 예전 "오프").
+    #expect(store.menuBarTitle == "")
 
     // 상태가 그대로면 재계산해도 동일 문자열이라 대입을 스킵해 관찰자를 발화시키지 않는다.
     let firedOnSame = ObservationFlag()

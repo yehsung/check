@@ -202,7 +202,11 @@ fun GamesTetrisDuelMatchView(
                     Modifier.semantics(mergeDescendants = true) { contentDescription = if (chrome.stake > 0) "${TetrisPhoneText.stakeTitle} ${chrome.stakeLine}" else chrome.stakeLine },
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    if (chrome.stake > 0) RubyIcon(rememberRubyArt(13f), size = 13.dp)
+                    // 〔판 14 출시 전 R22 · stage3-4 §2-1 부제 '판돈 💎5 · 이기면 +5 · 관전 3'〕 '판돈' 낱말을 보이는 글에도(오목 부제와 같은 꼴 — 전엔 화면 읽기 말에만).
+                    if (chrome.stake > 0) {
+                        Text(TetrisPhoneText.stakeTitle, style = AingType.type12Regular, color = colors.label2, maxLines = 1)
+                        RubyIcon(rememberRubyArt(13f), size = 13.dp)
+                    }
                     Text(chrome.stakeLine, style = AingType.type12Regular.copy(fontFeatureSettings = TNUM), color = colors.label2, maxLines = 1)
                 }
                 WatcherBadge(tetris.spectatorCount, style = AingType.type12Regular)

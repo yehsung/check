@@ -413,7 +413,8 @@ struct V0366CakeMacScreensTests {
         }
         let idleRun = longestRun(idle), foxRun = longestRun(fox), lockedRun = longestRun(locked)
         print("[v0366-shop-bar] 단추 자리 가장 긴 가로 줄(px): 안 고름 \(idleRun) · 여우 \(foxRun) · 잠긴 케이크 \(lockedRun)")
-        #expect(idleRun >= 60 && foxRun >= 60, "기준선: [구매하기] 캡슐 테두리가 안 잡힌다 — 시험이 헛돈다(\(idleRun) · \(foxRun))")
+        // 셋째 판(4-1-1 2번): 고르기 전에는 판이 없다(그 자리는 칸 격자) — 기준선은 여우를 고른 판의 [구매하기] 하나다.
+        #expect(foxRun >= 60, "기준선: [구매하기] 캡슐 테두리가 안 잡힌다 — 시험이 헛돈다(\(idleRun) · \(foxRun))")
         #expect(lockedRun < 30, "잠긴 케이크를 골랐는데 하단 바에 [구매하기] 단추가 남았다(가로 줄 \(lockedRun)px)")
         #expect(scFingerprint(locked) != scFingerprint(idle), "잠긴 칸 안내가 하단 바에 안 섰다")
         #expect(V0317ShopTests.longestYellowRun(locked) < 24, "'못 그림' 상자")

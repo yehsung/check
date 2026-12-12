@@ -439,13 +439,15 @@ struct V0317ShopTests {
     @Test("상점 패널 크롬 높이가 실측과 맞다")
     func shopChromeHeightMatchesMeasurement() throws {
         // 행 수를 바꿔 두 번 재면 **크롬 = 패널 높이 − 격자 자연 높이** 가 행 수와 무관하게 같아야 한다.
+        // 셋째 판: 탭 본문 자리에 바닥(`tabBodyFloor` 200)이 생겨 한 줄(3장)은 바닥에 걸린다 — 두 줄 · 세 줄(6 · 9장)로 재고,
+        // 세 줄이 상한에 안 걸리게 상한만 200pt 풀어 준다(음수 추가 크롬 — 크롬 자체는 그대로다).
         var measured: [CGFloat] = []
-        for count in [3, 6] {
+        for count in [6, 9] {
             let store = Self.plainStore()
             store.applyShopState(ShopStateResponse(rubyBalance: 10, ultraBalance: 1, ultraPrice: 3,
                                                    characters: Self.rows(ownedIDs: [], limit: count)))
             store.shopLoaded = true
-            let panel = CheckShopPanel(store: store, onBack: {})
+            let panel = CheckShopPanel(store: store, extraChromeHeight: -200, onBack: {})
             let height = try #require(Self.height(panel, width: CheckMenuView.contentColumnWidth))
             let rows = ShopPanelGridBudget.rowCount(cardCount: count)
             measured.append(height - ShopPanelGridBudget.naturalHeight(rowCount: rows))

@@ -530,13 +530,13 @@ struct V0359RainbowMacTests {
         #expect(!empty.shopGridRows(catalog: CheckCharacter3DScene.catalog).map(\.id).contains(Self.rainbow))
     }
 
-    @Test("잠긴 무지개 카드: 뽑기가 무지개를 내면 뽑기 창 · 안 내면(번호 2 표) 상점 + 얻는 길 한 줄 · 여우는 상점만(기준선)")
+    @Test("잠긴 무지개 카드: 뽑기가 무지개를 내면 상점 [뽑기] 탭(셋째 판) · 안 내면(번호 2 표) 상점 + 얻는 길 한 줄 · 여우는 상점만(기준선)")
     func lockedRainbowOpensTheGachaWindow() {
         let three = V0359UI.store(protocolVersion: 3)
         var shows = 0
         three.gachaWindowHooks = GachaWindowHooks(show: { shows += 1 }, close: {})
         three.openShopForLockedCharacter(Self.rainbow)
-        #expect(shows == 1 && !three.isShopPanelVisible, "번호 3: 무지개 카드가 뽑기 창을 안 열었다")
+        #expect(shows == 0 && three.isShopPanelVisible && three.shopTab == .gacha, "번호 3: 무지개 카드가 상점 [뽑기] 탭을 안 열었다")
 
         let two = V0359UI.store(protocolVersion: 2)
         var twoShows = 0
@@ -549,14 +549,14 @@ struct V0359RainbowMacTests {
         #expect(twoShows == 0 && two.isShopPanelVisible && two.shopNotice != GachaText.gachaOnlyHint)
     }
 
-    @Test("상점: 무지개 카드를 고르면 [구매하기] 대신 뽑기 패널 · 억지로 골라도 안 산다 · 값은 어디에도 nil · 되돌림 안내는 뽑기 문구")
+    @Test("상점: 무지개 카드를 고르면 [구매하기] 대신 판 [뽑기 탭으로 ›](셋째 판) · 억지로 골라도 안 산다 · 값은 어디에도 nil · 되돌림 안내는 뽑기 문구")
     func shopNeverSellsRainbow() {
         let store = V0359UI.store(protocolVersion: 3)
         store.isShopPanelVisible = true
         #expect(store.shopPrice(of: Self.rainbow) == nil, "자물쇠 배지 · 하단 바가 명목가 1000 을 말한다")
         #expect(WorkTimerStore.isGachaOnly(Self.rainbow, rows: []), "목록에 아직 없어도 무지개는 뽑기 전용")
         store.selectShopItem(.character(Self.rainbow))
-        #expect(store.shopSelection == nil && store.isGachaPanelOpen)
+        #expect(store.shopSelection == nil && !store.isGachaPanelOpen && store.shopPickedCharacterID == Self.rainbow)
         store.shopSelection = .character(Self.rainbow)
         store.confirmShopPurchase()
         #expect(store.shopNotice == GachaText.gachaOnlyHint && store.purchasingID == nil)

@@ -498,14 +498,16 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
                                                                recipients: 46, maxLength: 198))
             }
             #expect((store.megaphone.price != nil) == withPrice, "준비 실패 — 칩 유무 기준선이 안 갈렸다")
-            let panel = CheckShopPanel(store: store, onBack: {})
+            let panel = CheckShopPanel(store: store, extraChromeHeight: -200, onBack: {})
             // ImageRenderer 는 첫 두 장을 다르게 굽는다 — 높이만 쓰지만 세 번째 장으로 잰다.
             _ = V0317ShopTests.height(panel, width: CheckMenuView.contentColumnWidth)
             _ = V0317ShopTests.height(panel, width: CheckMenuView.contentColumnWidth)
             let height = try #require(V0317ShopTests.height(panel, width: CheckMenuView.contentColumnWidth))
             return height - ShopPanelGridBudget.naturalHeight(rowCount: ShopPanelGridBudget.rowCount(cardCount: cards))
         }
-        for cards in [3, 6] {
+        // 셋째 판: 확성기 카드는 [소모품] 탭으로 옮겨 크롬 밖이다(그래도 칩 유무로 크롬이 안 갈리는지는 그대로 잰다).
+        // 탭 본문 바닥(`tabBodyFloor`)에 안 걸리게 두 줄 · 세 줄로 재고 상한은 200pt 풀어 준다(V0317 크롬 실측과 같은 절차).
+        for cards in [6, 9] {
             let bare = try chrome(cards: cards, withPrice: false)
             let priced = try chrome(cards: cards, withPrice: true)
             print("[v0351] 상점 크롬 카드 \(cards): 칩 없음 \(bare)pt · 칩 있음 \(priced)pt · 상수 \(ShopPanelGridBudget.chromeOutsideGrid)pt")
@@ -529,6 +531,7 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
                 store.megaphone.applyInfo(MegaphoneInfoResponse(price: 50, cooldownSeconds: 600, cooldownRemainingSeconds: 0,
                                                                recipients: 46, maxLength: 198, rubyBalance: 100))
                 store.megaphone.setDraft("오늘 3시 라운지에서 간식 나눠요")
+                store.shopTab = .consumables   // 셋째 판: 작성기는 [소모품] 탭 본문에 선다
             }
             let panel = CheckShopPanel(store: store, extraChromeHeight: extra, onBack: {})
             return V0317ShopTests.height(panel, width: CheckMenuView.contentColumnWidth)
@@ -558,6 +561,7 @@ private let missingFunction = #"{"code":"PGRST202","message":"Could not find the
         let view = CheckMenuView(store: store, previewClipsOverflowList: true, previewGoalEditing: true,
                                  characterDefaults: V0317ShopTests.isolatedDefaults())
         storeOpenComposerWithoutNetwork(store)
+        store.shopTab = .consumables   // 셋째 판: 작성기는 [소모품] 탭 본문에 선다
         let height = try #require(V0317ShopTests.popoverHeight(view))
         print("[v0351] 최악 조합(목표 편집 + 작성기) 팝오버 \(height)pt")
         #expect(height <= 700, "작성기를 연 팝오버가 \(height)pt — 700pt 상한을 넘는다")

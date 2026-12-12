@@ -231,7 +231,9 @@ enum V0354GachaStub {
         #expect(store.shopPrice(of: gold) == nil, "캐릭터 고르기 자물쇠·하단 바가 1000 을 말한다")
         #expect(store.shopPrice(of: "fox") == 60)
         store.selectShopItem(.character(gold))
-        #expect(store.shopSelection == nil && store.isGachaPanelOpen, "금 카드를 눌렀는데 뽑기 패널이 안 열렸다")
+        // 셋째 판(4-1-1 9번): 금 칸은 고르기만 하고(판 [뽑기 탭으로 ›]) 뽑기 판을 말없이 펼치지 않는다.
+        #expect(store.shopSelection == nil && !store.isGachaPanelOpen && store.shopPickedCharacterID == gold,
+                "금 카드를 누르면 고른 칸이 되고 판이 [뽑기 탭으로 ›]를 말해야 한다")
         // 두 번째 문: 선택을 억지로 세워도 구매 RPC 가 안 나간다.
         store.shopSelection = .character(gold)
         store.confirmShopPurchase()
@@ -260,7 +262,7 @@ enum V0354GachaStub {
 
     /// 0.3.54 캡슐 기계: 잠긴 금 카드는 상점 안 뽑기 패널이 아니라 **뽑기 창**을 연다(`V0354GachaWindowDoorTests.lockedGoldOpensTheWindow`
     /// 가 자세히 잰다). 여기선 창 문이 열리고 상점 패널은 안 열리는 것만 — 다른 잠긴 카드(기준선)는 그대로 상점이다.
-    @Test("캐릭터 고르기의 잠긴 금 카드 → 뽑기 창(상점 패널 아님) · 다른 잠긴 카드 → 상점만")
+    @Test("캐릭터 고르기의 잠긴 금 카드 → 상점 [뽑기] 탭(셋째 판 — 창을 바로 열지 않는다) · 다른 잠긴 카드 → 상점에서 그 칸을 고른 채")
     func lockedGoldInThePickerOpensTheGacha() async throws {
         let host = Self.host("locked")
         V0354GachaStub.register(host: host)
@@ -268,10 +270,10 @@ enum V0354GachaStub {
         var shows = 0
         store.gachaWindowHooks = GachaWindowHooks(show: { shows += 1 }, close: {})
         store.openShopForLockedCharacter("fox")
-        #expect(store.isShopPanelVisible && !store.isGachaPanelOpen && shows == 0)
+        #expect(store.isShopPanelVisible && !store.isGachaPanelOpen && shows == 0 && store.shopPickedCharacterID == "fox")
         store.closeShopPanel()
         store.openShopForLockedCharacter(CharacterCatalog.goldAingID)
-        #expect(shows == 1 && !store.isShopPanelVisible && !store.isGachaPanelOpen)
+        #expect(shows == 0 && store.isShopPanelVisible && store.isGachaPanelOpen && store.shopTab == .gacha)
     }
 
     @Test("확성기 작성기와 뽑기 패널은 같은 자리 — 하나를 열면 다른 하나가 접힌다 · 상점을 닫으면 둘 다 접힌다")
@@ -482,36 +484,25 @@ enum V0354GachaStub {
         #expect(CheckGachaPanel.costText(.short(cost: 20, missing: 17)) == "조각 3/20")
     }
 
-    @Test("[캐릭터 뽑기] 카드가 더하는 크롬이 실측(gachaCardChrome)과 맞다 · 카드 없을 때는 종전 230 그대로 · 확성기와 한 줄을 나눠 쓰면 0")
-    func gachaCardChromeMatchesMeasurement() throws {
-        // 한 행(카드 1장·3장)으로 잰다 — 두 행(232pt)은 카드가 서면 격자 상한(249 − 31 = 218)에 걸려 '자연 높이'가 아니다.
-        for cards in [1, 3] {
-            func chrome(withGacha: Bool, extra: CGFloat = 0) throws -> CGFloat {
+    @Test("셋째 판: 뽑기가 카드가 아니라 [뽑기] 탭이 되어 크롬이 뽑기 유무와 무관하다(종전 gachaCardChrome 31pt 없음)")
+    func gachaTabAddsNoChrome() throws {
+        // 두 줄 · 세 줄(탭 본문 바닥 `tabBodyFloor` 에 안 걸리게) · 상한은 200pt 풀어 세 줄도 자연 높이로 잰다(V0317 크롬 실측과 같은 절차).
+        for cards in [6, 9] {
+            func chrome(withGacha: Bool) throws -> CGFloat {
                 let store = V0317ShopTests.plainStore()
                 store.applyShopState(ShopStateResponse(rubyBalance: 10, ultraBalance: 1, ultraPrice: 3,
                                                        characters: V0317ShopTests.rows(ownedIDs: [], limit: cards)))
                 store.shopLoaded = true
-                store.megaphone.applyInfo(MegaphoneInfoResponse(price: 50, cooldownSeconds: 600, cooldownRemainingSeconds: 0,
-                                                               recipients: 46, maxLength: 198))
                 if withGacha { store.gachaInfo = Self.info() }
-                #expect(store.isGachaAvailable == withGacha, "준비 실패 — 카드 유무 기준선이 안 갈렸다")
-                let panel = CheckShopPanel(store: store, extraChromeHeight: extra, onBack: {})
+                #expect(store.isGachaAvailable == withGacha, "준비 실패 — 뽑기 유무 기준선이 안 갈렸다")
+                let panel = CheckShopPanel(store: store, extraChromeHeight: -200, onBack: {})
                 let height = try #require(Self.settledBitmap(panel, width: Self.width)).pixelsHigh
                 return CGFloat(height) / 2 - ShopPanelGridBudget.naturalHeight(rowCount: ShopPanelGridBudget.rowCount(cardCount: cards))
             }
-            let bare = try chrome(withGacha: false), carded = try chrome(withGacha: true)
-            print("[v0354-gacha] 상점 크롬 카드 \(cards): 뽑기 없음 \(bare)pt · 뽑기 있음 \(carded)pt")
+            let bare = try chrome(withGacha: false), tabbed = try chrome(withGacha: true)
+            print("[v0354-gacha] 상점 크롬 카드 \(cards): 뽑기 없음 \(bare)pt · 뽑기 탭 \(tabbed)pt")
             #expect(abs(bare - ShopPanelGridBudget.chromeOutsideGrid) < 1.0)
-            #expect(abs((carded - bare) - ShopPanelGridBudget.gachaCardChrome) < 1.0,
-                    "뽑기 카드 크롬 \(carded - bare)pt ≠ 상수 \(ShopPanelGridBudget.gachaCardChrome)pt")
-            // 큰 배너(새 버전 노트 4줄 149pt)가 얹혀 격자가 카드 높이를 못 받으면 확성기와 한 줄을 나눠 쓴다 — 크롬이 안 는다.
-            // 한 행 격자는 이 크롬에서 상한(바닥 112)과 자연 높이가 같아 위와 같은 뺄셈으로 잰다.
-            let banner: CGFloat = 149
-            #expect(ShopPanelGridBudget.sharesConsumableRow(extraChromeHeight: banner))
-            #expect(!ShopPanelGridBudget.sharesConsumableRow(extraChromeHeight: 0) && !ShopPanelGridBudget.sharesConsumableRow(extraChromeHeight: 92))
-            let bareBanner = try chrome(withGacha: false, extra: banner), sharedBanner = try chrome(withGacha: true, extra: banner)
-            print("[v0354-gacha] 상점 크롬 카드 \(cards) · 배너 \(banner): 뽑기 없음 \(bareBanner)pt · 한 줄 나눔 \(sharedBanner)pt")
-            #expect(abs(sharedBanner - bareBanner) < 0.5, "확성기와 나눠 쓴 뽑기 카드가 크롬을 \(sharedBanner - bareBanner)pt 키웠다")
+            #expect(abs(tabbed - bare) < 0.5, "뽑기 탭이 크롬을 \(tabbed - bare)pt 키웠다")
         }
     }
 
@@ -582,6 +573,8 @@ enum V0354GachaStub {
             store.openGachaPanel(mode: .exchange)
             #expect(store.isGachaPanelOpen, "\(label): 뽑기 패널이 안 열렸다")
         case .megaphone:
+            // 셋째 판: 확성기 카드는 [소모품] 탭에 산다.
+            store.selectShopTab(.consumables)
             store.toggleMegaphoneComposer()
             #expect(store.megaphone.isComposerOpen, "\(label): 확성기 작성기가 안 열렸다")
         }

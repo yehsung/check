@@ -104,7 +104,7 @@ private func rrfBitmap(_ view: some View, width: CGFloat) -> NSBitmapImageRep? {
         }
     }
 
-    @Test("상점 패널 뷰: 잠긴 순록 · 개발 칸을 누른 패널에는 [구매하기](BuyButton)가 하나 적다 — 아무것도 안 고른 패널 · 사는 칸을 고른 패널은 바에 [구매하기] 가 선다(기준선) · 바 높이는 그대로")
+    @Test("상점 패널 뷰: 잠긴 순록 · 개발 칸을 누른 판에는 [구매하기](BuyButton)가 없다 — 고르기 전엔 판이 없고 사는 칸을 고르면 판에 [구매하기](기준선) · 패널 높이는 그대로")
     func shopPanelBarHasNoBuyButton() throws {
         func shop(_ pick: ShopSelection?) -> WorkTimerStore {
             let store = V0317ShopTests.plainStore()
@@ -123,11 +123,13 @@ private func rrfBitmap(_ view: some View, width: CGFloat) -> NSBitmapImageRep? {
         }
         let plain = buyButtons(shop(nil))
         let fox = buyButtons(shop(.character("fox")))
-        #expect(plain >= 1 && fox == plain, "기준선: 바의 [구매하기] 를 뷰 트리에서 못 찾는다(빈 \(plain) · 여우 \(fox)) — 재기가 눈이 멀었다")
+        // 셋째 판(4-1-1 2번): 고르기 전에는 판이 없다(구매하기 0) — 여우를 고르면 판에 [구매하기] 하나(기준선).
+        #expect(plain == 0 && fox == 1, "기준선: 판의 [구매하기] 를 뷰 트리에서 못 찾는다(빈 \(plain) · 여우 \(fox)) — 재기가 눈이 멀었다")
         let lockedReindeer = shop(.character(Self.reindeer)), lockedDev = shop(.character(Self.dev))
         #expect(lockedReindeer.shopNotice == ReindeerAingEvent.lockedHintDuring && lockedDev.shopNotice == DevAingMission.lockedHint)
-        #expect(buyButtons(lockedReindeer) == plain - 1, "잠긴 순록 칸을 누른 바에 [구매하기] 가 섰다")
-        #expect(buyButtons(lockedDev) == plain - 1, "잠긴 개발 칸을 누른 바에 [구매하기] 가 섰다")
+        // 잠긴 미션 칸을 고른 판은 [미션 ›](파랑 길 단추)이지 [구매하기] 가 아니다.
+        #expect(buyButtons(lockedReindeer) == 0, "잠긴 순록 칸을 누른 판에 [구매하기] 가 섰다")
+        #expect(buyButtons(lockedDev) == 0, "잠긴 개발 칸을 누른 판에 [구매하기] 가 섰다")
         // 높이는 그대로 — 안내 두 줄은 바의 고정 높이 안에 든다.
         let width = CheckMenuView.contentColumnWidth
         let locked = try #require(rrfBitmap(CheckShopPanel(store: lockedReindeer, onBack: {}), width: width))

@@ -512,7 +512,7 @@ private func gwBareWindow(identifier: String?) -> NSWindow {
         #expect(bare.gachaNotice == GachaText.unavailable)
     }
 
-    @Test("캐릭터 고르기의 잠긴 황금 아잉이 → 뽑기 창(상점은 안 연다) · 다른 잠긴 카드 → 상점 · 뽑기 없는 서버의 금 → 상점 + 얻는 길")
+    @Test("캐릭터 고르기의 잠긴 황금 아잉이 → 상점 [뽑기] 탭(셋째 판 — 창은 안 연다) · 다른 잠긴 카드 → 상점 · 뽑기 없는 서버의 금 → 상점 + 얻는 길")
     func lockedGoldOpensTheWindow() async throws {
         let host = gwHost("locked")
         V0354GachaStub.register(host: host)
@@ -520,16 +520,17 @@ private func gwBareWindow(identifier: String?) -> NSWindow {
         let counter = GWHookCounter()
         store.gachaWindowHooks = counter.hooks
         store.openShopForLockedCharacter(CharacterCatalog.goldAingID)
-        #expect(counter.shows == 1 && !store.isShopPanelVisible, "잠긴 금 카드가 창 대신 상점을 열었다")
+        #expect(counter.shows == 0 && store.isShopPanelVisible && store.shopTab == .gacha && store.isGachaPanelOpen,
+                "잠긴 금 카드가 상점 [뽑기] 탭을 안 열었다")
 
         store.openShopForLockedCharacter("fox")
-        #expect(counter.shows == 1 && store.isShopPanelVisible && !store.isGachaPanelOpen)
+        #expect(counter.shows == 0 && store.isShopPanelVisible && !store.isGachaPanelOpen && store.shopPickedCharacterID == "fox")
         store.closeShopPanel()
 
         store.applyShopState(ShopStateResponse(rubyBalance: 120, characters: []))   // 옛 서버: gacha 없음
         #expect(!store.isGachaAvailable)
         store.openShopForLockedCharacter(CharacterCatalog.goldAingID)
-        #expect(counter.shows == 1, "뽑기가 없는데 창을 열었다")
+        #expect(counter.shows == 0, "뽑기가 없는데 창을 열었다")
         #expect(store.isShopPanelVisible && store.shopNotice == GachaText.gachaOnlyHint)
     }
 

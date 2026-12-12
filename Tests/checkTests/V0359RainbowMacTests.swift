@@ -596,8 +596,12 @@ struct V0359RainbowMacTests {
 struct V0359RainbowScreenTests {
     static let width = V0354GachaMacRenderTests.width - 24
 
+    /// 셋째 판: [뽑기] 탭 본문은 상점이 준 자리(`V0354GachaMacRenderTests.region`)를 채우고 넘치면 그 안에서 스크롤한다. natural = 자연 높이.
+    /// 확률표 보기(odds)는 교환 칸을 빼고 그린다 — 칸 그림(무지개 · 금 초상)의 색이 확률표 줄의 색 차이를 덮지 않게(셋째 판에서 칸이 늘 보인다).
     static func panel(_ store: WorkTimerStore, natural: Bool = false) -> some View {
-        CheckGachaPanel(store: store, measuresNaturalHeight: natural).background(CheckTheme.panel)
+        CheckGachaPanel(store: store, previewExchangeLines: store.gachaPanelMode == .odds ? [] : nil,
+                        region: natural ? nil : V0354GachaMacRenderTests.region, clipsOverflowInsteadOfScroll: true)
+            .background(CheckTheme.panel)
     }
 
     static func panelImage(_ store: WorkTimerStore) throws -> CGImage {
@@ -605,26 +609,30 @@ struct V0359RainbowScreenTests {
         return try #require(rep.cgImage)
     }
 
-    @Test("뽑기 패널: 번호 3(여덟 줄) · 번호 2(소수 일곱 줄) · 결과 · 교환 여덟 칸이 전부 고정 높이 안 — 무지개 줄은 무지개빛, 금 줄은 금빛")
+    @Test("[뽑기] 탭: 번호 3(여덟 줄) · 번호 2(소수 일곱 줄) · 결과 · 교환 칸 고름이 전부 탭 자리 높이 · 자연 높이는 산식 — 무지개 줄은 무지개빛")
     func panelFitsAndColoursTheRainbow() throws {
         var spreads: [String: [Int]] = [:]
         let cases: [(String, Int, GachaPanelMode, String?)] = [
             ("odds-p3", 3, .odds, nil), ("odds-p2-decimal", 2, .odds, nil), ("pull-p3", 3, .pull, nil),
             ("pull-result-rainbow", 3, .pull, V0359UI.rainbow), ("pull-result-fox", 3, .pull, "fox"),
-            ("exchange-p3", 3, .exchange, nil),
+            ("exchange-p3", 3, .pull, nil),
         ]
         for (name, version, mode, resultID) in cases {
             let store = V0359UI.store(protocolVersion: version, shards: name == "exchange-p3" ? 21 : 3, function: #function + name)
             store.isShopPanelVisible = true
             store.openGachaPanel(mode: mode)
+            if name == "exchange-p3" { store.selectGachaExchange(V0359UI.rainbow) }
             if let resultID {
                 store.gachaLastResult = V0359UI.result(resultID, duplicate: false)
                 store.ownedCharacterIDs.insert(resultID)
             }
             let natural = try #require(V0317ShopTests.height(Self.panel(store, natural: true), width: Self.width))
-            #expect(natural <= CheckGachaPanel.height + 0.5, "\(name): 내용 \(natural)pt 가 패널 \(CheckGachaPanel.height)pt 를 넘는다")
+            let bar: CGFloat = store.gachaPickedExchangeID == nil ? 0 : ShopPanelGridBudget.barHeight + ShopPanelGridBudget.barGap
+            let formula = CheckGachaPanel.contentHeight(oddsOpen: mode == .odds, oddsRows: CheckGachaPanel(store: store).oddsLines.count,
+                                                        exchangeCount: mode == .odds ? 0 : CheckGachaPanel(store: store).exchangeLines.count) + bar
+            #expect(abs(natural - formula) < 0.5, "\(name): 자연 높이 \(natural)pt ≠ 산식 \(formula)pt")
             let image = try Self.panelImage(store)
-            #expect(abs(CGFloat(image.height) / 2 - CheckGachaPanel.height) < 1, "\(name): 높이 \(image.height / 2)")
+            #expect(abs(CGFloat(image.height) / 2 - V0354GachaMacRenderTests.region) < 1, "\(name): 높이 \(image.height / 2)")
             spreads[name] = V0359UI.hueCounts(image)
             V0359UI.save(image, "gacha-panel-\(name).png")
             if name == "odds-p3" || name == "pull-result-rainbow" || name == "exchange-p3" {
@@ -639,9 +647,9 @@ struct V0359RainbowScreenTests {
         for bucket in [0, 3, 4] {
             #expect(p3[bucket] > p2[bucket] + 12, "확률표 칸 \(bucket): 번호 3 \(p3[bucket]) · 번호 2 \(p2[bucket]) — 무지개 줄이 무지개빛이 아니다")
         }
-        // 결과 한 줄: 무지개면 그 줄이 무지개빛(여우 결과 = 흰 글자가 기준선).
-        let rb = try #require(spreads["pull-result-rainbow"]), fx = try #require(spreads["pull-result-fox"])
-        #expect(rb[3] + rb[4] + rb[0] > fx[3] + fx[4] + fx[0] + 30, "결과 한 줄이 무지개빛이 아니다: 무지개 \(rb) · 여우 \(fx)")
+        // 결과 한 줄: 셋째 판(4-1-3 2번)에서 탭에 서지 않는다(결과는 뽑기 창이 말한다) — 무지개 결과 · 여우 결과 모두 렌더가 갈리지 않는다는
+        // 것은 `V0354GachaMacRenderTests.panelStatesRender` 가 금으로 본다. 여기서는 두 장이 그려지는지만 남긴다.
+        #expect(spreads["pull-result-rainbow"] != nil && spreads["pull-result-fox"] != nil)
         // 확률표 줄 내용(무지개 줄 · 소수 표기).
         let three = V0359UI.store(protocolVersion: 3)
         let lines = CheckGachaPanel(store: three).oddsLines

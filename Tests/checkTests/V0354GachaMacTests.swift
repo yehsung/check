@@ -390,44 +390,51 @@ enum V0354GachaStub {
             store.gachaLastResult = result(CharacterCatalog.goldAingID, duplicate: false)
             store.ownedCharacterIDs.insert(CharacterCatalog.goldAingID)
         case .odds: store.setGachaPanelMode(.odds)
-        case .exchange: store.setGachaPanelMode(.exchange)
-        case .exchangeShort: store.setGachaPanelMode(.exchange)
+        // 셋째 판: 조각 교환은 늘 보인다 — '교환' 상태는 칸을 고른 것(조각 3 · 여우 2 = 넉넉 · 조각 1 = 모자람).
+        case .exchange: store.selectGachaExchange("fox")
+        case .exchangeShort: store.selectGachaExchange("fox")
         }
         return store
     }
 
-    @Test("뽑기 패널 상태별 렌더: 높이는 늘 고정 · 금 결과는 금빛 글자 · 모자람은 경고색 이유 · 상점 전체 미리보기")
+    /// [뽑기] 탭 본문 자리(상점이 주는 `region` — 캐릭터 세 줄 이상 · 배너 없음의 흔한 값 324 + 판 45).
+    static let region: CGFloat = ShopPanelGridBudget.maxGridHeight + ShopPanelGridBudget.barHeight + ShopPanelGridBudget.barGap
+
+    @Test("[뽑기] 탭 상태별 렌더(셋째 판): 높이는 탭 자리 그대로 · 결과 한 줄은 탭에 없다(금빛 같음) · 모자람은 경고색 없이 한 마디")
     func panelStatesRender() throws {
         var gold: [State: Int] = [:], danger: [State: Int] = [:]
         for state in State.allCases {
             let store = Self.configure(state)
             // 패널 바탕색 위에 그린다(앱에선 상점 패널 바탕 위다 — 투명이면 흰 글자가 미리보기에서 안 보인다).
-            let panel = CheckGachaPanel(store: store).padding(.horizontal, 0).background(CheckTheme.panel)
+            let panel = CheckGachaPanel(store: store, region: Self.region, clipsOverflowInsteadOfScroll: true)
+                .background(CheckTheme.panel)
             let rep = try #require(Self.settledBitmap(panel.frame(width: Self.width - 24), width: Self.width - 24))
-            #expect(abs(CGFloat(rep.pixelsHigh) / 2 - CheckGachaPanel.height) < 1, "\(state): 패널 높이 \(rep.pixelsHigh / 2)")
-            // 내용이 고정 높이를 넘지 않는다(넘으면 아래 줄이 잘린 채 초록이다 — 자연 높이로 따로 잰다).
-            let natural = try #require(V0317ShopTests.height(CheckGachaPanel(store: store, measuresNaturalHeight: true),
-                                                             width: Self.width - 24))
-            #expect(natural <= CheckGachaPanel.height + 0.5, "\(state): 내용 \(natural)pt 가 패널 \(CheckGachaPanel.height)pt 를 넘는다")
+            #expect(abs(CGFloat(rep.pixelsHigh) / 2 - Self.region) < 1, "\(state): 탭 높이 \(rep.pixelsHigh / 2)")
+            // 내용의 자연 높이는 상수 산식과 같다(넘치면 자리 안에서 스크롤 — 산식이 거짓이면 스크롤 상자가 잘못 갈린다).
+            let natural = try #require(V0317ShopTests.height(CheckGachaPanel(store: store), width: Self.width - 24))
+            let lines = CheckGachaPanel(store: store).exchangeLines
+            let bar: CGFloat = store.gachaPickedExchangeID == nil ? 0 : ShopPanelGridBudget.barHeight + ShopPanelGridBudget.barGap
+            let formula = CheckGachaPanel.contentHeight(oddsOpen: store.gachaPanelMode == .odds,
+                                                        oddsRows: CheckGachaPanel(store: store).oddsLines.count,
+                                                        exchangeCount: lines.count) + bar
+            #expect(abs(natural - formula) < 0.5, "\(state): 자연 높이 \(natural)pt ≠ 산식 \(formula)pt")
             gold[state] = Self.goldInk(rep)
             danger[state] = Self.dangerInk(rep)
             Self.save(rep, "gacha-panel-\(state.rawValue).png")
-            let shop = try #require(Self.settledBitmap(CheckShopPanel(store: store, onBack: {}), width: Self.width))
+            let shop = try #require(Self.settledBitmap(CheckShopPanel(store: store, clipsOverflowInsteadOfScroll: true, onBack: {}),
+                                                       width: Self.width))
             Self.save(shop, "gacha-shop-\(state.rawValue).png")
         }
         print("[v0354-gacha] 금빛 픽셀 \(gold.sorted { $0.key.rawValue < $1.key.rawValue }) · 경고색 \(danger.sorted { $0.key.rawValue < $1.key.rawValue })")
-        // 결과(0.3.54 캡슐 기계 뒤): 패널은 연출하지 않고 마지막 결과를 **한 줄**로만 말한다 — 황금이면 그 줄이 금빛이다.
-        // 확률 띠의 금 초상은 모든 보기에 있으므로 기준선(새 캐릭터 한 줄 = 흰 글자)과의 차가 곧 금빛 한 줄이다(실측 +184).
-        #expect((gold[.resultGold] ?? 0) > (gold[.resultNew] ?? 0) + 100, "금 결과 한 줄이 금빛이 아니다")
-        #expect(gold[.resultNew] == gold[.idle], "새 캐릭터 한 줄이 금빛으로 칠해졌다(기준선이 갈리지 않는다)")
-        // 결과: 잔량이 모자라면 이유가 경고색으로 선다 — 뽑을 수 있을 때(기준선)는 없다.
-        #expect((danger[.insufficient] ?? 0) > (danger[.idle] ?? 0) + 30, "모자람 이유가 안 보인다")
+        // 셋째 판(4-1-3 2번): 윗판 첫 줄은 늘 '루비 50개로 하나를 뽑아요' — 마지막 결과 한 줄(금빛)은 탭에 서지 않는다(결과는 뽑기 창이 말한다).
+        #expect(gold[.resultGold] == gold[.resultNew] && gold[.resultNew] == gold[.idle], "결과 한 줄이 탭에 섰다")
+        // 루비 모자람은 단추 자리 테 없는 '루비 N개 부족'(흐린 글) — 경고색 줄을 세우지 않는다.
+        #expect(danger[.insufficient] == danger[.idle], "모자람이 경고색으로 섰다")
     }
 
-    /// AMENDMENT 1(황금 아잉이도 조각 20개로 교환)은 코어 담당이 `GachaRules` 에 넣는다 — 이 브랜치의 코어는 아직 금을 교환 목록에서
-    /// 뺀다. 그 뒤의 모습(교환 일곱 줄 · 금 맨 위 · 확률표 금 상점가 "뽑기 또는 조각 20개")이 **이 패널 높이 안에 드는지**를 줄을 직접 넣어
-    /// 잰다(코어 판정을 흉내 내는 것이 아니라 배치만 본다). 미리보기 `gacha-panel-*-amended.png`.
-    @Test("AMENDMENT 1 모습(교환 일곱 줄 · 금 맨 위 · 금 상점가 긴 문구)도 고정 높이 안에 든다")
+    /// AMENDMENT 1(황금 아잉이도 조각 20개로 교환) 모습 — 교환 일곱 칸 · 금 맨 위 · 확률표 금 상점가 긴 문구. 셋째 판은 높이를 고정하지
+    /// 않고 탭 자리 안에서 스크롤하므로, 칸 수가 늘어도 탭 높이가 그대로이고 자연 높이가 산식과 같은지를 본다.
+    @Test("교환 일곱 칸 · 확률표 긴 문구도 탭 자리 높이 그대로(넘치면 스크롤) · 자연 높이는 산식과 같다")
     func amendedListsFitThePanel() throws {
         let store = Self.store(shards: 3)
         store.isShopPanelVisible = true
@@ -439,16 +446,19 @@ enum V0354GachaStub {
             line.isGold ? GachaOddsLine(id: line.id, name: line.name, priceText: "뽑기 또는 조각 20개",
                                         percentText: line.percentText, isGold: true) : line
         }
-        for (mode, name) in [(GachaPanelMode.exchange, "exchange"), (.odds, "odds")] {
+        for (mode, name) in [(GachaPanelMode.pull, "pull"), (.odds, "odds")] {
             store.openGachaPanel(mode: mode)
-            let panel = CheckGachaPanel(store: store, previewOddsLines: odds, previewExchangeLines: seven)
+            let panel = CheckGachaPanel(store: store, previewOddsLines: odds, previewExchangeLines: seven,
+                                        region: Self.region, clipsOverflowInsteadOfScroll: true)
                 .background(CheckTheme.panel)
             let rep = try #require(Self.settledBitmap(panel.frame(width: Self.width - 24), width: Self.width - 24))
             Self.save(rep, "gacha-panel-\(name)-amended.png")
+            #expect(abs(CGFloat(rep.pixelsHigh) / 2 - Self.region) < 1, "\(name): 탭 높이 \(rep.pixelsHigh / 2)")
             let natural = try #require(V0317ShopTests.height(
-                CheckGachaPanel(store: store, previewOddsLines: odds, previewExchangeLines: seven, measuresNaturalHeight: true),
-                width: Self.width - 24))
-            #expect(natural <= CheckGachaPanel.height + 0.5, "\(name): 일곱 줄 내용 \(natural)pt 가 패널 \(CheckGachaPanel.height)pt 를 넘는다")
+                CheckGachaPanel(store: store, previewOddsLines: odds, previewExchangeLines: seven), width: Self.width - 24))
+            let formula = CheckGachaPanel.contentHeight(oddsOpen: mode == .odds, oddsRows: odds.count, exchangeCount: 7)
+            #expect(abs(natural - formula) < 0.5, "\(name): 자연 높이 \(natural)pt ≠ 산식 \(formula)pt")
+            #expect(natural > Self.region, "\(name): 일곱 칸이면 자리를 넘어 스크롤해야 한다(기준선)")
         }
     }
 
@@ -464,7 +474,7 @@ enum V0354GachaStub {
         #expect(lines.first?.isGold == true)
     }
 
-    @Test("교환 목록은 코어(GachaRules)가 준 줄 그대로 · 보유는 '보유' · 모자라면 가진/필요 · 금이 교환표에 있으면 맨 위")
+    @Test("교환 목록은 코어(GachaRules)가 준 줄 그대로 · 금이 교환표에 있으면 맨 위 · 판은 [교환하기] 또는 '조각 N개 부족'")
     func exchangeLinesFollowTheRules() throws {
         let store = Self.store(shards: 3)
         store.ownedCharacterIDs.insert("fox")
@@ -478,10 +488,14 @@ enum V0354GachaStub {
         if lines.contains(where: { CharacterCatalog.isGoldAing($0.id) }) {
             #expect(CharacterCatalog.isGoldAing(lines.first?.id), "금이 교환 목록 맨 위가 아니다")
         }
-        #expect(CheckGachaPanel.costText(.owned) == "보유")
-        #expect(CheckGachaPanel.costText(.available(cost: 2)) == "조각 2개")
-        #expect(CheckGachaPanel.costText(.short(cost: 5, missing: 2)) == "조각 3/5")
-        #expect(CheckGachaPanel.costText(.short(cost: 20, missing: 17)) == "조각 3/20")
+        // 셋째 판(4-1-3 4 · 5번): 칸은 고르기만, 판이 [교환하기] 또는 테 없는 '조각 N개 부족'(빨간 '조각 3/20' 없음).
+        #expect(CheckGachaPanel.barAction(.available(cost: 2), busy: false, worn: false, justExchanged: false)
+                == .exchange(cost: 2, enabled: true))
+        #expect(CheckGachaPanel.barAction(.short(cost: 20, missing: 17), busy: false, worn: false, justExchanged: false)
+                == .short(cost: 20, missing: 17))
+        #expect(CheckGachaPanel.barAction(.owned, busy: false, worn: false, justExchanged: true) == .wear(now: true))
+        #expect(CheckGachaPanel.barAction(.owned, busy: false, worn: true, justExchanged: false) == .worn)
+        #expect(GachaPanelText.shardShort(missing: 17) == "조각 17개 부족")
     }
 
     @Test("셋째 판: 뽑기가 카드가 아니라 [뽑기] 탭이 되어 크롬이 뽑기 유무와 무관하다(종전 gachaCardChrome 31pt 없음)")
@@ -506,7 +520,7 @@ enum V0354GachaStub {
         }
     }
 
-    @Test("뽑기 패널을 연 상점은 격자를 연 상점보다 높지 않다 · 패널 상수는 격자 구획 최소보다 작다")
+    @Test("[뽑기] 탭(칸 고름 · 판 섬)을 연 상점은 격자를 연 상점보다 높지 않다")
     func gachaPanelFitsTheBudget() throws {
         func panelHeight(open: Bool, cards: Int, extra: CGFloat) throws -> CGFloat {
             let store = V0317ShopTests.plainStore()
@@ -515,7 +529,8 @@ enum V0354GachaStub {
             store.shopLoaded = true
             store.gachaInfo = Self.info()
             if open {
-                store.openGachaPanel(mode: .exchange)
+                store.openGachaPanel()
+                store.selectGachaExchange("fox")
             }
             let rep = try #require(V0317ShopTests.bitmap(CheckShopPanel(store: store, extraChromeHeight: extra, onBack: {}),
                                                          width: Self.width))
@@ -527,7 +542,6 @@ enum V0354GachaStub {
             print("[v0354-gacha] 상점 패널 카드 \(cards) · 추가 크롬 \(extra): 격자 \(grid)pt vs 뽑기 패널 \(open)pt")
             #expect(open <= grid, "카드 \(cards) · 추가 \(extra): 뽑기 패널 \(open)pt > 격자 \(grid)pt")
         }
-        #expect(CheckGachaPanel.height <= 14 + 4 + ShopPanelGridBudget.minGridHeight + 7 + CheckShopPanel.purchaseBarHeight)
     }
 
     /// 상점 위에 얹힐 수 있는 큰 배너들(배너는 한 번에 하나 — `CheckMenuView.TopBanner`).
@@ -570,7 +584,8 @@ enum V0354GachaStub {
         switch mode {
         case .grid: break
         case .gachaPanel:
-            store.openGachaPanel(mode: .exchange)
+            store.openGachaPanel()
+            store.selectGachaExchange("fox")
             #expect(store.isGachaPanelOpen, "\(label): 뽑기 패널이 안 열렸다")
         case .megaphone:
             // 셋째 판: 확성기 카드는 [소모품] 탭에 산다.

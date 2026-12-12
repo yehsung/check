@@ -366,7 +366,9 @@ struct V0354GachaMachineDirectorTests {
         r.clock.now = ds.addingTimeInterval(GDropTimes.reduced.total + 0.01)
         guard case .reveal = r.d.phase(r.now) else { Issue.record("공개가 아니다"); return }
         #expect(r.d.result == gmDup)
-        #expect(GachaMachineText.announcement(gmDup) == "이미 있는 친구예요. 다람쥐 조각 +1")
+        // 맥 셋째 판 4-1-4 1번: 큰 글은 '조각 +1'(이름을 붙이지 않음) — 읽는 말도 '다람쥐 조각'으로 붙이지 않고 이름을 앞에 따로 둔다.
+        #expect(GachaMachineText.announcement(gmDup) == "다람쥐, 이미 있는 친구예요. 조각 +1")
+        #expect(GachaMachineText.shardLine(gmDup) == "조각")
         // 버튼 · [한 번 더] 시간표는 줄인 쪽
         r.clock.advance(GTiming.Reduced.buttonsAt(.duplicate))
         #expect(r.d.revealSettled(r.now))
@@ -951,7 +953,10 @@ struct V0354GachaMachineRenderTests {
         let band = relLums(image, CGRect(x: 0, y: (300 - 9) * 2, width: GLayout.size.width * 2, height: 18 * 2))
         let columns = (0..<band[0].count).map { x in band.map { $0[x] }.min() ?? 1 }
         let background = columns.sorted()[columns.count / 2]
-        let right = try #require(columns.lastIndex { $0 < background - 0.12 }, "글줄을 못 찾았다")
+        // 글줄은 가운데에 선다 — 맥 셋째 판(4-1-4 1번)에서 '다람쥐 조각 +1' 이 '조각 +1' 로 짧아져 바탕 중앙값이 밝아지자 무대 오른쪽 끝의
+        // 옅은 그늘이 '글자'로 잡혔다(끝 열 759). 가운데 ±150pt 안에서만 찾는다.
+        let lo = Int((GLayout.midX - 150) * 2), hi = Int((GLayout.midX + 150) * 2)
+        let right = try #require(columns[lo...hi].lastIndex { $0 < background - 0.12 }, "글줄을 못 찾았다")
         let glyph = columns[max(0, right - 9)...right].min() ?? 1
         let besideRange = min(columns.count - 1, right + 6)...min(columns.count - 1, right + 30)
         let beside = columns[besideRange].sorted()[besideRange.count / 2]

@@ -560,6 +560,11 @@ package final class NowStore {
     /// 〔1.0.25 · A48〕 group 모드 고리 목표(표는 공용 `WeeklyGoalRules.ringGoal`). 못 받음 · 함수 없음 · 스위치 꺼짐(출시 빌드) · legacy 는
     /// `.current` = 지금 규칙(고른 그룹 1인당 목표, 개인이면 없음).
     package var ringGoal: WeeklyGoalRing {
+        #if DEBUG
+        // 데모(`-AingCheckDemoWeeklyGoal mine|none`)는 서버 모드를 받지 않아 늘 옛 규칙(.current)으로 그렸다 — 12-12 캡처에서
+        // 내 목표(30시간) 대신 그룹 목표(20시간)가 보였다. 데모 값이 놓였으면 그룹 서버 모드처럼 고리를 고른다(DEBUG 데모만).
+        if weeklyGoal.isDemoPinned { return weeklyGoal.ring(groupGoalHours: selectedGroupGoalHours ?? membership?.goalHours) }
+        #endif
         guard context.session.serverMode.isGroup else { return .current }
         return weeklyGoal.ring(groupGoalHours: selectedGroupGoalHours ?? membership?.goalHours)
     }

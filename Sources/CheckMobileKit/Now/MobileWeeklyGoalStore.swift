@@ -171,6 +171,8 @@ package final class MobileWeeklyGoalStore {
     /// 데모 캡처 전용(`-AingCheckDemoWeeklyGoal mine|none`) — 받은 값처럼 놓고 고정한다(이후 읽기가 데모 404 로 지우지 않게 ·
     /// 데모 로그인의 reset 뒤에도 다시 놓는다).
     @ObservationIgnored private var demoPinned = false
+    /// 데모 값이 놓였나 — 지금 탭 고리가 데모에서도 새 규칙(그룹 서버 모드)으로 그리게 한다(`NowStore.ringGoal`).
+    package var isDemoPinned: Bool { demoPinned }
     @ObservationIgnored private var demoGoal: PersonalWeeklyGoal?
     package func demoApply(_ goal: PersonalWeeklyGoal) {
         demoGoal = goal

@@ -472,7 +472,6 @@ struct ReversiStakeSheet: View {
                     selected = selected == stake ? nil : stake
                 }
             ),
-            summary: { ReversiText.stakePromptChosen($0) },
             confirmTitle: { stake in stake.map(ReversiText.challengeWithStake) ?? ReversiText.challenge },
             isConfirmEnabled: !store.isBusy,
             warning: selected.flatMap { affordable($0) ? nil : ReversiText.stakeShortfall },

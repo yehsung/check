@@ -52,57 +52,28 @@ struct BumpSoccerInviteBanner: View {
     /// ([거절] · [열기]만). 높이(92)는 그대로다. nil 이면 지금과 같다(언덕 1:1 띠와 같은 꼴).
     var blockReason: String? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: MiniGameBumpSoccerEntryButton.icon)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(BumpSoccerInviteText.bannerTitle(name: room.from?.displayName))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    if let blockReason {
-                        Label(blockReason, systemImage: "lock.fill")
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    } else {
-                        Text(BumpSoccerDuelText.bannerSubtitle(stake: room.stake))
-                            .font(.caption2)
-                            .foregroundStyle(CheckTheme.secondaryText)
-                            .lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 6)
-            }
-            HStack(spacing: 8) {
-                if blockReason == nil {
-                    BumpSoccerBannerButton(title: isBusy ? BumpSoccerInviteText.accepting : BumpSoccerInviteText.accept, primary: true,
-                                           action: onJoin)
-                        .checkTooltip(BumpSoccerInviteText.acceptHelp)
-                        .disabled(isBusy || !room.matchesThisApp)
-                }
-                BumpSoccerBannerButton(title: BumpSoccerInviteText.decline, primary: false, action: onDecline)
-                    .disabled(isBusy)
-                if let onOpen {
-                    BumpSoccerBannerButton(title: BumpSoccerInviteText.open, primary: false, action: onOpen)
-                        .checkTooltip(BumpSoccerInviteText.openHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: MiniGameBumpSoccerEntryButton.icon,
+            title: BumpSoccerInviteText.bannerTitle(name: room.from?.displayName),
+            stake: room.stake,
+            moreCount: moreCount,
+            blockReason: blockReason,
+            acceptTitle: isBusy ? BumpSoccerInviteText.accepting : BumpSoccerInviteText.accept,
+            declineTitle: BumpSoccerInviteText.decline,
+            acceptHelp: BumpSoccerInviteText.acceptHelp,
+            openHelp: BumpSoccerInviteText.openHelp,
+            isBusy: isBusy,
+            onAccept: onJoin,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            EmptyView()
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-        )
     }
 }
 

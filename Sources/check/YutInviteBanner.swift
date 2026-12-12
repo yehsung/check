@@ -69,46 +69,27 @@ struct YutInviteBanner: View {
     let onDecline: () -> Void
     var onOpen: (() -> Void)? = nil
 
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 남은 시간 '48초', 셋째 단추 [보기].
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 10) {
-                Image(systemName: YutEntryIcon.resolved)
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(CheckTheme.accent)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(YutInviteText.bannerTitle(name: room.host?.name))
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                    Text(YutInviteText.bannerSubtitle)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-            }
-            HStack(spacing: 8) {
-                YutBannerButton(title: isBusy ? YutInviteText.joining : YutInviteText.join, primary: true, action: onJoin)
-                    .checkTooltip(YutInviteText.joinHelp)
-                    .disabled(isBusy)
-                YutBannerButton(title: YutInviteText.decline, primary: false, action: onDecline)
-                    .disabled(isBusy)
-                if let onOpen {
-                    YutBannerButton(title: YutInviteText.open, primary: false, action: onOpen)
-                        .checkTooltip(YutInviteText.openHelp)
-                }
-            }
+        DuelInviteBannerCard(
+            icon: YutEntryIcon.resolved,
+            title: YutInviteText.bannerTitle(name: room.host?.name),
+            stake: nil,
+            moreCount: moreCount,
+            acceptTitle: isBusy ? YutInviteText.joining : YutInviteText.join,
+            declineTitle: YutInviteText.decline,
+            acceptHelp: YutInviteText.joinHelp,
+            openHelp: YutInviteText.openHelp,
+            isBusy: isBusy,
+            onAccept: onJoin,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            EmptyView()
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(CheckTheme.accent.opacity(0.16))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .stroke(CheckTheme.accent.opacity(0.45), lineWidth: 1))
-        )
     }
 }
 

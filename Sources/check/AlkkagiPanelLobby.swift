@@ -398,7 +398,6 @@ struct AlkkagiStakeSheet: View {
                 DuelStakeOption(stake: $0.rawValue, isAffordable: Self.affordable($0, balance: store.rubyBalance))
             },
             selection: Binding(get: { chosen }, set: { selection = $0 }),
-            summary: AlkkagiText.stakePromptChosen,
             confirmTitle: { $0.map(AlkkagiText.challengeWithStake) ?? AlkkagiText.challenge },
             isConfirmEnabled: !store.isBusy,
             warning: AlkkagiStake(rawValue: chosen).map { Self.affordable($0, balance: store.rubyBalance) } == false

@@ -364,7 +364,6 @@ struct CrossyDuelStakeSheet: View {
                     selected = selected == stake ? nil : stake
                 }
             ),
-            summary: { CrossyDuelText.stakePromptChosen($0) },
             confirmTitle: { stake in stake.map(CrossyDuelText.challengeWithStake) ?? CrossyDuelText.challenge },
             isConfirmEnabled: !store.isBusy,
             warning: selected.flatMap { affordable($0) ? nil : CrossyDuelText.stakeShortfall },

@@ -536,7 +536,6 @@ struct HillDuelStakeSheet: View {
             options: store.stakes.map { DuelStakeOption(stake: $0) },
             selection: Binding(get: { chosen }, set: { selection = $0 }),
             help: HillDuelPanelText.stakeHelp,
-            summary: { HillDuelNoticeText.stakeChip($0) },
             confirmTitle: { $0.map(HillDuelPanelText.challengeWithStake) ?? HillDuelNoticeText.challenge },
             isConfirmEnabled: HillDuelOpponentList.canChallenge(current, store: store),
             scrolls: scrolls,

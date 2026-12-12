@@ -2416,7 +2416,8 @@ final class WorkTimerStore {
         autoWorkStartEnabled = defaults.object(forKey: Self.autoWorkStartEnabledKey) as? Bool ?? true
         workShortcutEnabled = defaults.object(forKey: Self.workShortcutEnabledKey) as? Bool ?? true
         workShortcut = Self.restoredWorkShortcut(from: defaults)
-        miniGameKind = MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar
+        // 0.4.6.1: 지난번 고른 게임이 내린 게임이면 첫 게임으로 연다(저장값은 그대로 — 다시 열면 돌아온다 · `MacGamesTakedown`).
+        miniGameKind = MacGamesTakedown.shownKind(MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar)
         // 앱스토어 판의 AI 기록 읽기 동의(v0.3.51). 키가 없으면 거절이다 — 첫 실행 안내나 설정 스위치만 켠다.
         aiToolDataConsent = defaults.bool(forKey: AIToolDataConsent.key)
         // 수동 [근무 종료]의 자동 시작 억제를 복구한다. 단, 앱이 1시간 넘게 죽어 있었다면(밤새 꺼짐·재부팅)

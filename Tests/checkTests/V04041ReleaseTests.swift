@@ -38,10 +38,10 @@ func v04041VersionAndChangelog() throws {
 /// 없으면(결과): 서버 문은 닫혔는데 미니게임 창 같이 하기 칸에 윷놀이 · 줄다리기 문이 그대로 서서 연습 · "업데이트하면 할 수 있어요"가 보인다.
 @Test("0.4.4.1: 같이 하기 칸에서 아잉 윷놀이 · 아잉 줄다리기 문이 빠지고 나머지 여덟 문 순서는 그대로")
 func v04041YutTugLeaveTheSidebar() throws {
-    #expect(MiniGameDuelDoor.hiddenFromSidebar == [.yut, .tug])
-    // 0.4.6 가지: 0.4.4.1 의 여덟 문 순서 뒤에 언덕 1:1(서버 문) · 박치기 축구가 붙는다 — 레이아웃 줄은 여덟 + 박치기 축구 = 아홉.
-    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer])
-    #expect(MiniGameWindowLayout.sidebarDuelRows == 9)
+    #expect(MiniGameDuelDoor.hiddenFromSidebar.isSuperset(of: [.yut, .tug]))
+    // 0.4.6.1: 뒤에 붙었던 언덕 1:1 · 박치기 축구도 내려 다시 0.4.4.1 의 여덟 문이다(V04061ReleaseTests).
+    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi])
+    #expect(MiniGameWindowLayout.sidebarDuelRows == 8)
     // 내린 문에 신청 점이 서도 칸이 굴러가지 않는다(겨눌 줄이 없다) — 기준선: 알까기 점은 굴린다.
     #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(yut: true, tug: true)) == nil)
     #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(alkkagi: true)) == .alkkagi)

@@ -172,17 +172,18 @@ struct V04xxHillDuelWiringTests {
         let panel = try hwMac("MiniGamePanel.swift")
         #expect(panel.contains("showsHillDuel: store.hillDuel.doorOpen, onHillDuel: { store.openHillDuelFromMiniGame() },"))
         // 0.4.4.1 에서 윷놀이 · 줄다리기 문을 내려 언덕 1:1 줄은 알까기 바로 뒤에 선다.
+        // 0.4.6.1: 언덕 1:1 문을 내렸다(`MacGamesTakedown`) — 서버 문이 열려도 서지 않는다.
         #expect(panel.contains("MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } "
-                               + "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } }"))
+                               + "if showsHillDuel && !MacGamesTakedown.hidesHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } }"))
         #expect(panel.contains("hiddenDoors: showsHillDuel ? [] : [.hillDuel]"))
         let miniGame = try hwMac("WorkTimerStoreMiniGame.swift")
         // 〔맥 0.4.6 GGL〕 내 그룹이 언덕을 막았고 하던 판이 없으면 문을 열지 않는다(V0406HillGameBlocksMacTests).
-        #expect(miniGame.contains("func openHillDuelFromMiniGame() { "
+        #expect(miniGame.contains("func openHillDuelFromMiniGame() { guard !MacGamesTakedown.hidesHillDuel else { return } "
                                   + "noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
         // 맥 0.4.6 에 아잉 박치기 축구 문(열두째)이 언덕 1:1 뒤에 붙었다 — 언덕 1:1 은 열한째 그대로다.
         #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)
         #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel], "다른 문은 서버 문을 기다리지 않는다")
-        #expect(MiniGameWindowLayout.sidebarDuelRows == 9, "닫힌 동안 레이아웃은 아홉 문(여덟 + 0.4.6 박치기 축구 — 0.4.4.1 에서 윷 · 줄다리기를 내림)")
+        #expect(MiniGameWindowLayout.sidebarDuelRows == 8, "레이아웃은 여덟 문(0.4.4.1 윷 · 줄다리기 · 0.4.6.1 박치기 축구를 내림)")
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckHillDuelWindowController.frameAutosaveName))
         #expect(CheckHillDuelWindowController.frameAutosaveName == "check.hill-duel.window")
         #expect(Set(MiniGameSpaceKey.standaloneWindowIDs).count == MiniGameSpaceKey.standaloneWindowIDs.count, "창 이름이 겹친다")
@@ -194,19 +195,18 @@ struct V04xxHillDuelWiringTests {
         store.hillDuel.doorOpen = true
         #expect(MiniGameDuelInvites(store: store).hillDuel, "★ 기준선: 문이 열리면 같은 신청에 점이 선다")
         #expect(MiniGameDuelInvites(store: store)[.hillDuel] && !MiniGameDuelInvites(store: store)[.alkkagi])
-        // 굴리기: 숨긴 문은 대상이 아니다.
+        // 굴리기: 숨긴 문은 대상이 아니다(0.4.6.1 — 내린 문이라 서버 문이 열려도 대상이 아니다).
         let only = MiniGameDuelInvites(hillDuel: true)
-        #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: only) == .hillDuel)
+        #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: only) == nil)
         #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: only, hidden: [.hillDuel]) == nil)
+        #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(alkkagi: true)) == .alkkagi, "기준선: 알까기 점은 굴린다")
         store.hillDuel.reset()
 
-        // 미니게임 창에서 들어갔다가 사람이 닫으면 미니게임 창으로 돌아온다(다른 문과 같은 규약).
+        // 0.4.6.1: 내린 문이라 문 열기가 아무것도 하지 않는다(미니게임 창도 그대로, 되돌아오기 표식도 없음).
         let round = hwStore("v04xx-hill-duel-return")
         round.isMiniGamePanelVisible = true
         round.openHillDuelFromMiniGame()
-        #expect(!round.isMiniGamePanelVisible && round.miniGameDuelReturn == .hillDuel)
-        round.duelWindowDidClose(.hillDuel, byUser: true)
-        #expect(round.isMiniGamePanelVisible && round.miniGameDuelReturn == nil)
+        #expect(round.isMiniGamePanelVisible && round.miniGameDuelReturn == nil, "내린 언덕 1:1 문이 창을 열었다")
         round.closeMiniGamePanel()
         round.hillDuel.reset()
     }

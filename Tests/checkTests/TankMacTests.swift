@@ -654,8 +654,10 @@ struct TankMacStoreTests {
         V0367AllTimeURLProtocol.script(host, path: "/rest/v1/rpc/minigame_submit_score", game: "tank",
                                        [.init(status: 200, body: #"{"status":"ok","best_score":1299123,"plays":1,"improved":true}"#)])
         let store = tkStore(host: host)
+        // 0.4.6.1: 탱크는 혼자 하기 칸에서 내려 고르기가 막힌다(`MacGamesTakedown`) — 게임 코드는 다시 열 때를 위해 그대로 재므로 직접 세운다.
         store.selectMiniGame(.tank)
-        #expect(store.miniGameKind == .tank)
+        #expect(store.miniGameKind != .tank, "내린 탱크를 골랐다")
+        store.miniGameKind = .tank
         store.beginMiniGameRound(kind: .tank)
         await tkWait { store.hasUsableMiniGameToken(for: .tank) }
         #expect(store.hasUsableMiniGameToken(for: .tank), "tank 토큰을 못 받았다")

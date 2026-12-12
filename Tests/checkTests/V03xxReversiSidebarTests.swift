@@ -230,14 +230,14 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(RSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 알까기는 맨 아래 여덟째다. 기존 문 순서는 그대로다.
-        #expect(RSB.layout.sidebarDuelRows == 9)  // 0.4.4.1 에서 윷놀이 · 줄다리기 줄을 내림 — 여덟 + 박치기 축구
+        #expect(RSB.layout.sidebarDuelRows == 8)  // 0.4.4.1 윷놀이 · 줄다리기, 0.4.6.1 언덕 1:1 · 박치기 축구 줄을 내림
         #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
 
         let inner = RSB.windowHeight - RSB.layout.contentPadding * 2
         #expect(inner == 442 && RSB.layout.sidebarInnerHeight == inner)
-        // 같이 하기 칸 = 남은 자리(202), 줄 아홉(410)은 그보다 길어 칸 안에서 스크롤된다.
+        // 같이 하기 칸 = 남은 자리(202), 줄 여덟(364)은 그보다 길어 칸 안에서 스크롤된다.
         #expect(RSB.layout.sidebarDuelViewportHeight == 202)
-        #expect(RSB.layout.sidebarDuelRowsHeight == 410)
+        #expect(RSB.layout.sidebarDuelRowsHeight == 364)
         #expect(RSB.layout.sidebarDuelScrolls)
         #expect(RSB.layout.sidebarContentHeight == inner, "사이드바 합 \(RSB.layout.sidebarContentHeight) 이 안쪽 높이와 다르다")
         #expect(RSB.viewportBottom == RSB.innerBottom)
@@ -245,9 +245,9 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.duelTile(3).maxY <= RSB.viewportBottom - RSB.layout.sidebarDuelFadeHeight)
         let fifthRowTop = RSB.duelRowsTop + 4 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
         #expect(fifthRowTop < RSB.viewportBottom && fifthRowTop + RSB.layout.sidebarRowHeight > RSB.viewportBottom)
-        // 끝까지 내리면 마지막(아홉째 줄 — 박치기 축구) 문 전체가 흐림 위에 선다. 다섯째 문을 보는 거리는 여덟 문일 때의 끝(178)이다.
-        #expect(RSB.maxScroll == 224 && RSB.fifthDoorScroll == 178)
-        let lastRowTop = fifthRowTop + 4 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
+        // 끝까지 내리면 마지막(여덟째 — 알까기) 문 전체가 흐림 위에 선다(0.4.6.1 — 언덕 1:1 · 박치기 축구 줄을 내림). 다섯째도 같은 끝(178)이다.
+        #expect(RSB.maxScroll == 178 && RSB.fifthDoorScroll == 178)
+        let lastRowTop = fifthRowTop + 3 * (RSB.layout.sidebarRowHeight + RSB.layout.sidebarRowSpacing)
         #expect(lastRowTop - RSB.maxScroll + RSB.layout.sidebarRowHeight == RSB.viewportBottom - RSB.layout.sidebarDuelFadeHeight)
         // 아잉 뒤집기 신청이면 그 줄만 칸 바닥까지 최소로 굴린다(마지막 문이 아니라 꼬리까지 내리지 않는다).
         #expect(RSB.reversiRevealScroll == 24)
@@ -389,14 +389,17 @@ struct V03xxReversiSidebarTests {
             case .reversi: invites.reversi = true
             case .mahjong: invites.mahjong = true
             case .crossyDuel: invites.crossyDuel = true
-            case .yut, .tug:
-                // 0.4.4.1: 사이드바에서 내린 문은 신청 점이 서도 굴리지 않는다(겨눌 줄이 없다).
-                if door == .yut { invites.yut = true } else { invites.tug = true }
+            case .yut, .tug, .hillDuel, .bumpSoccer:
+                // 0.4.4.1(윷놀이 · 줄다리기) · 0.4.6.1(언덕 1:1 · 박치기 축구): 사이드바에서 내린 문은 신청 점이 서도 굴리지 않는다(겨눌 줄이 없다).
+                switch door {
+                case .yut: invites.yut = true
+                case .tug: invites.tug = true
+                case .hillDuel: invites.hillDuel = true
+                default: invites.bumpSoccer = true
+                }
                 #expect(MiniGameDuelDoor.hiddenFromSidebar.contains(door))
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
                 continue
-            case .hillDuel: invites.hillDuel = true
-            case .bumpSoccer: invites.bumpSoccer = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
@@ -423,9 +426,9 @@ struct V03xxReversiSidebarTests {
             "MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() } ",
             "MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() } ",
             // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(주석은 소스 계약이 걷어 내므로 알까기 바로 뒤가 언덕 1:1 이다).
-            // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 보이는 마지막 문은 박치기 축구).
-            "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } ",
-            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } }",
+            // 언덕 드라이브 1:1 · 박치기 축구 문은 0.4.6.1 에서 내렸다(`MacGamesTakedown` — 다시 열 때 그 집합을 비운다).
+            "if showsHillDuel && !MacGamesTakedown.hidesHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } ",
+            "if !MacGamesTakedown.hidesBumpSoccer { MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 0.4.4.1: 윷놀이 · 줄다리기 문은 사이드바에 없다(다시 열 때 이 두 줄을 걷는다).

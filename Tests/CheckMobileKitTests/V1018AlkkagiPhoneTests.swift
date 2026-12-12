@@ -114,7 +114,7 @@ struct V1018AlkkagiPhoneTests {
         model.attachOnline(store)
         #expect(model.isOnline && model.myColor == .white)
         #expect(model.game.phase == .placing && model.game.currentPlayer == .white, "숨긴 배치는 내 색으로 선다")
-        #expect(model.status == "위 파란 칸에 내 돌 5개를 놓으세요 (0/5)")
+        #expect(model.status == "위 진영 칸에 내 돌 5개를 놓으세요 (0/5)")
         #expect(!model.canInteract, "서비스가 없는 스토어(시험)에서는 손댈 수 없다 — 판 진행 문은 코어가 쥔다")
 
         // 서버 판이 조준으로 넘어오면(새 revision) 그 판으로 갈아 끼운다.

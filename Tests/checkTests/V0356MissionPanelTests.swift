@@ -918,12 +918,12 @@ enum MissionPanelUnit { static let value: CGFloat = 64 }
     }
 
     // ── P2 ⑥ 콕찌르기 제목의 잔량 배지 툴팁 ────────────────────────────────────────────────
-    // 울트라 화면이 잔량만 그리게 되면서 "눌러서 충전 방법 보기"는 거짓이 됐다(잔량 > 0 이면 캡션은 "3초 꾹 누르면 한 개 써요").
+    // 울트라 화면이 잔량만 그리게 되면서 "눌러서 충전 방법 보기"는 거짓이 됐다(잔량 > 0 이면 캡션은 "3초 꾹 누르면 한 장 써요").
 
     @Test("잔량 배지 툴팁 — 숫자를 말하고 '충전 방법'을 약속하지 않는다(무제한 · 모름과 같은 '눌러서 보기')")
     func badgeTooltipNoLongerPromisesChargeSteps() {
-        #expect(UltraBalanceText.badgeHelp(balance: 3) == "울트라 3개 — 눌러서 보기")
-        #expect(UltraBalanceText.badgeHelp(balance: 0) == "울트라 0개 — 눌러서 보기")
+        #expect(UltraBalanceText.badgeHelp(balance: 3) == "울트라 3장 — 눌러서 보기")
+        #expect(UltraBalanceText.badgeHelp(balance: 0) == "울트라 0장 — 눌러서 보기")
         for balance in [nil, 0, 1, 3] as [Int?] {
             for unlimited in [false, true] {
                 let text = UltraBalanceText.badgeHelp(balance: balance, unlimited: unlimited)

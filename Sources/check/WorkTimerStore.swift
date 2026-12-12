@@ -904,7 +904,8 @@ final class WorkTimerStore {
     }
     /// `rubyBalance` 에 대입된 횟수. 화면이 읽지 않는다.
     @ObservationIgnored var rubyBalanceWriteSerial = 0
-    /// 한 번에 살 수 있는 울트라 최대 개수(서버 상수). 지금 화면은 1개 고정이라 판정에 안 쓴다.
+    /// 한 번에 살 수 있는 울트라 찌르기권 최대 수(서버 `ultra_buy_max`). [소모품] 판 수량의 상한이다(`ultraQuantityMax` —
+    /// 없으면 1장 고정. 앱에 숫자를 박지 않는다).
     var ultraBuyMax: Int?
     /// 울트라 1개의 루비 값. 서버가 말해 주기 전에는 nil — 화면은 **모르는 값을 숫자로 단정하지 않는다**
     /// (0 으로 두면 "공짜"라고 말하는 화면이 된다).
@@ -940,6 +941,14 @@ final class WorkTimerStore {
     /// 이번에 상점을 연 동안 산 캐릭터 — 칸 순서에서 '가진 것' 묶음(맨 끝)으로 옮기지 않고 제자리에 둔다(산 칸이 눈앞에서 사라지거나
     /// 다른 칸을 누르는 순간 칸들이 밀리지 않게). 상점을 닫으면 비운다(다음에 열면 가진 것 자리로).
     var shopBoughtThisVisit: Set<String> = []
+    /// 셋째 판(4-1-5 · §5-2): [소모품] 판에서 고른 울트라 찌르기권 수. 화면 · 사기는 상한으로 접은 `ultraQuantity` 를 읽는다.
+    /// 울트라를 새로 고를 때 · 상점을 닫을 때 1 로.
+    var shopUltraQuantity = 1
+    /// 방금 산 울트라 찌르기권 수 — 판이 '울트라 찌르기권 N장을 샀어요 [콕 찌르기로 ›]'(울트라를 고른 채). 다시 고르면 내려간다.
+    var shopUltraBoughtCount: Int?
+    /// 울트라 '구매 실패' 뒤 상점 상태를 다시 읽는 동안 [구매하기]를 잠근다(§5-2 — `buy_ultra` 엔 요청 번호가 없어, 끊긴 응답 뒤
+    /// 다시 누르면 두 번 살 수 있다). 그 다시 읽기가 끝나면(`loadShopState`) 풀린다.
+    var shopUltraRereadPending = false
     /// 상점을 연 문(셋째 판 4-1-2 5번) — 캐릭터 고르기에서 왔으면 ‹ 가 고르기로 돌아간다(`backFromShopPanel`).
     var shopOrigin: ShopOrigin = .home
     /// 오목알 스킨 상점 상태(v0.3.81 — `omok_skins_state`). nil = 아직 못 읽음. 상점을 열 때 · 사기 · 끼기 뒤에 맞춘다.
@@ -3576,6 +3585,8 @@ final class WorkTimerStore {
         shopPickedCharacterID = nil
         shopJustBoughtID = nil
         shopBoughtThisVisit = []
+        shopUltraQuantity = 1
+        shopUltraBoughtCount = nil
         shopOrigin = .home
         // 확성기 작성기는 상점 패널 안에 산다 — 패널을 닫으면 같이 접는다(쓰던 글은 남는다).
         megaphone.close()

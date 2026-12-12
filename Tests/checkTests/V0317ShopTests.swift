@@ -123,12 +123,14 @@ struct V0317ShopTests {
         #expect(ShopText.cardPrice(owned: false, price: nil) == "—")
     }
 
-    @Test("울트라 줄은 가격을 모르면 수량을 단정하지 않는다")
+    // 셋째 판(4-1-5 2번): 이름은 수 없이 '울트라 찌르기권'(몇 장인지는 판 수량에서) · 보유 수는 '장'.
+    @MainActor
+    @Test("울트라 카드는 수량을 단정하지 않고 보유 수를 모르면 숫자를 만들지 않는다")
     func ultraRowTitleStaysHonest() {
-        #expect(ShopText.ultraRowTitle(price: nil) == "울트라 찌르기")
-        #expect(ShopText.ultraRowTitle(price: 3) == "울트라 찌르기 1개")
+        #expect(ShopText.ultraName == "울트라 찌르기권")
+        #expect(ShopText.barTitle(selection: .ultra, catalog: CheckCharacter3DScene.catalog) == "울트라 찌르기권")
         #expect(ShopText.ultraHeld(nil) == "보유 —")
-        #expect(ShopText.ultraHeld(7) == "보유 7개")
+        #expect(ShopText.ultraHeld(7) == "보유 7장")
     }
 
     // MARK: - ③ 울트라 잔량 자릿수 (보유 상한 폐지, 2026-09-13)
@@ -298,7 +300,7 @@ struct V0317ShopTests {
         let auth = Self.stripped(try Self.source("WorkTimerStoreAuth.swift"))
         // 스토어 안에서도 buyCharacter/buyUltra 를 부르는 곳은 confirmShopPurchase 뿐이어야 한다.
         #expect(auth.contains("case .character(let id): buyCharacter(id)")
-                && auth.contains("case .ultra: buyUltra(count: 1)"),
+                && auth.contains("case .ultra: buyUltra(count: ultraQuantity)"),
                 "confirmShopPurchase 가 실제 구매로 안 이어진다")
     }
 

@@ -98,9 +98,9 @@ import Testing
     /// 그때 "0개예요"라고 말하면 그건 거짓말이다.
     @Test func ultraSentNoticeAppendsBalanceOnlyWhenKnown() {
         #expect(WorkTimerStore.ultraSentNotice(balance: nil) == "울트라 찌르기 발사!")
-        #expect(WorkTimerStore.ultraSentNotice(balance: 2) == "울트라 발사! 남은 울트라 2개")
-        #expect(WorkTimerStore.ultraSentNotice(balance: 1) == "울트라 발사! 남은 울트라 1개")
-        #expect(WorkTimerStore.ultraSentNotice(balance: 0) == "울트라 발사! 이제 0개예요")
+        #expect(WorkTimerStore.ultraSentNotice(balance: 2) == "울트라 발사! 남은 울트라 2장")
+        #expect(WorkTimerStore.ultraSentNotice(balance: 1) == "울트라 발사! 남은 울트라 1장")
+        #expect(WorkTimerStore.ultraSentNotice(balance: 0) == "울트라 발사! 이제 0장이에요")
     }
 
     // MARK: - 잔량은 이월된다(하루 스탬프가 없다)
@@ -155,7 +155,7 @@ import Testing
         #expect(ultraBodies(host: host).first?.contains("teammate") == true)
         // ② 문구는 미러가 아니라 서버 응답이 정한다.
         await waitUntil { store.pokeCooldownUntil["teammate"] != nil }
-        #expect(store.pokeNotice == "울트라 발사! 이제 0개예요")
+        #expect(store.pokeNotice == "울트라 발사! 이제 0장이에요")
         #expect(store.pokeNotice != WorkTimerStore.ultraEmptyNotice)
         _ = try #require(store.pokeCooldownUntil["teammate"])
     }
@@ -217,7 +217,7 @@ import Testing
         await waitUntil { store.pokeCooldownUntil["teammate"] != nil }
         let until = try #require(store.pokeCooldownUntil["teammate"])
         #expect(until.timeIntervalSince(Date()) > 0)
-        #expect(store.pokeNotice == "울트라 발사! 이제 0개예요")
+        #expect(store.pokeNotice == "울트라 발사! 이제 0장이에요")
         // ③ 그동안 잔량 표시는 서버 값 그대로다.
         #expect(store.ultraBalance == 0)
         #expect(store.pokeCooldownUntil["outsider"] == nil)   // 거절당한 쪽은 쿨타임도 안 탔다
@@ -317,7 +317,7 @@ import Testing
         await waitUntil { store.ultraBalance != nil }
 
         #expect(store.ultraBalance == 1)
-        #expect(store.pokeNotice == "울트라 발사! 남은 울트라 1개")
+        #expect(store.pokeNotice == "울트라 발사! 남은 울트라 1장")
         let until = try #require(store.pokeCooldownUntil["target"])
         // 발사 시각 기준 하한만 엄격히 본다(상한은 병렬 실행 지연을 흡수) — 검증 대상은 '60초를 미러링했는가'.
         #expect(until.timeIntervalSince(sentAt) >= 60)
@@ -329,7 +329,7 @@ import Testing
         await waitUntil { store.ultraBalance == 0 }
 
         #expect(store.ultraBalance == 0)
-        #expect(store.pokeNotice == "울트라 발사! 이제 0개예요")
+        #expect(store.pokeNotice == "울트라 발사! 이제 0장이에요")
     }
 
     /// 한도 소진(다른 맥에서 이미 다 씀): 미러를 채워 다음 시도부터 요청을 막고, **쿨타임은 건드리지 않는다**

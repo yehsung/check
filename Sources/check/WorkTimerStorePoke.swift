@@ -66,7 +66,8 @@ extension WorkTimerStore {
     /// 그때 "0개예요"라고 말하면 그건 거짓말이다. 순수 함수라 UI 는 자기 문장을 만들지 않는다.
     nonisolated static func ultraSentNotice(balance: Int?) -> String {
         guard let balance else { return "울트라 찌르기 발사!" }
-        return balance > 0 ? "울트라 발사! 남은 울트라 \(balance)개" : "울트라 발사! 이제 0개예요"
+        // 세는 말은 '장'(셋째 판 — 맥 안 울트라 찌르기권 수는 모두 '장').
+        return balance > 0 ? "울트라 발사! 남은 울트라 \(balance)장" : "울트라 발사! 이제 0장이에요"
     }
 
     /// 콕찌르기 패널 열림/refresh 루프에서 부르는 디렉토리 로드 래퍼(Task 발사).

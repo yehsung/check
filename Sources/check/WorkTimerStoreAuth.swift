@@ -638,7 +638,8 @@ extension WorkTimerStore {
             var rereads = false
             defer {
                 self.shopLoading = false
-                if rereads { self.loadShopState() }
+                // 울트라 '구매 실패' 뒤의 잠금(§5-2)은 마지막 다시 읽기가 끝날 때 푼다(낡은 조회를 버리고 또 읽으면 그 끝까지).
+                if rereads { self.loadShopState() } else { self.shopUltraRereadPending = false }
             }
             do {
                 let state = try await withSessionRetry { activeSession in
@@ -711,6 +712,9 @@ extension WorkTimerStore {
         if megaphone.isComposerOpen { megaphone.close() }
         // 뽑기 패널(v0.3.54)도 같은 자리를 빌린다 — 상품을 고르는 순간 하단 바에 자리를 돌려준다.
         if isGachaPanelOpen { closeGachaPanel() }
+        // 울트라 산 직후 판(§5-2)은 무엇을 고르든 내려간다. 울트라를 새로 고르면 수량은 1부터.
+        shopUltraBoughtCount = nil
+        if selection == .ultra, shopSelection != .ultra { shopUltraQuantity = 1 }
         // 셋째 판(4-1-1): 캐릭터 칸은 **무엇이든 고른다**(파랑 테 · 체크) — 판 한 줄이 그 칸의 길([구매하기] · [입기] · [선물 열기] ·
         // [뽑기 탭으로 ›] · [미션 ›] · 한 마디)을 말한다. 같은 칸을 다시 누르면 푼다. `shopSelection` 은 아래 그대로 '살 것'만 담는다.
         shopJustBoughtID = nil
@@ -775,7 +779,8 @@ extension WorkTimerStore {
     var shopSelectionPrice: Int? {
         switch shopSelection {
         case .character(let id): return shopPrice(of: id)
-        case .ultra: return ultraPrice
+        // 울트라는 **합계**(한 장 값 × 고른 수 — §5-2). 모자람 · [구매하기] 판정이 같은 값을 읽는다.
+        case .ultra: return ultraPrice.map { $0 * ultraQuantity }
         case .omokSkin(let skin): return omokSkinPrice(skin)
         case nil: return nil
         }
@@ -783,7 +788,7 @@ extension WorkTimerStore {
 
     /// 지금 고른 것을 살 수 있는가. 잔량이나 값을 **모르면 false** 다(모르면서 사지 않는다).
     var canConfirmShopPurchase: Bool {
-        guard purchasingID == nil, shopSelection != nil else { return false }
+        guard purchasingID == nil, shopSelection != nil, !shopUltraRereadPending else { return false }
         guard let have = rubyBalance, let price = shopSelectionPrice else { return false }
         return have >= price
     }
@@ -791,7 +796,7 @@ extension WorkTimerStore {
     /// ★ **실제 구매는 여기 하나뿐이다.** 하단 [구매하기] 버튼만 이 함수를 부른다 —
     ///   카드 탭에서 이 경로로 새는 길이 생기면 사용자가 또 실수로 산다.
     func confirmShopPurchase() {
-        guard let selection = shopSelection, purchasingID == nil else { return }
+        guard let selection = shopSelection, purchasingID == nil, !shopUltraRereadPending else { return }
         // 두 번째 문(v0.3.54): 루비로 안 파는 캐릭터는 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).
         // 값 확인보다 **먼저** 본다 — 그 캐릭터는 값이 없어(`shopPrice` nil) 아래 갈래가 상점을 다시 읽고 조용히 끝난다.
         if case .character(let id) = selection, Self.isGachaOnly(id, rows: shopCharacters) {
@@ -826,7 +831,8 @@ extension WorkTimerStore {
         }
         switch selection {
         case .character(let id): buyCharacter(id)
-        case .ultra: buyUltra(count: 1)
+        // §5-2: 고른 수를 **한 번에** 산다(N 번 부르지 않는다 — 끊기면 일부만 사지고 장부가 N 줄로 갈린다).
+        case .ultra: buyUltra(count: ultraQuantity)
         case .omokSkin(let skin): buyOmokSkin(skin)
         }
     }
@@ -904,8 +910,10 @@ extension WorkTimerStore {
                 if let ultra = response.ultraBalance { self.ultraBalance = ultra }
                 switch response.status {
                 case "ok":
-                    self.shopSelection = nil
-                    self.shopNotice = "울트라 \(count)개를 샀어요!"
+                    // 셋째 판(7번): 고른 채 두고 판이 '울트라 찌르기권 N장을 샀어요 [콕 찌르기로 ›]'. 보유 수는 위에서 서버가 준 값으로
+                    // 카드 한 곳에서 바뀐다(클라가 스스로 더하지 않는다).
+                    self.shopUltraBoughtCount = count
+                    self.shopNotice = nil
                 case "insufficient":
                     // ★ 서버가 need/have 를 실어 준다 — **캐릭터 구매와 같은 필드다.** 클라가 다시
                     //   계산하면 값을 바꾸는 날 두 곳이 갈린다. 서버가 안 줬을 때만 가격×개수로 접는다.
@@ -914,13 +922,25 @@ extension WorkTimerStore {
                         have: response.have ?? self.rubyBalance)
                 default:
                     self.shopNotice = "구매 실패"
+                    self.rereadShopAfterUltraFailure()
                 }
             } catch {
                 guard generation == self.sessionGeneration else { return }
+                // 끊긴 요청도 서버는 처리했을 수 있다 — 취소여도 실제 보유 수를 다시 읽는다(문구는 취소면 남기지 않는다).
+                self.rereadShopAfterUltraFailure()
                 if case .cancelled = self.classifyAuthError(error) { return }
                 self.shopNotice = "구매 실패"
             }
         }
+    }
+
+    /// 울트라 '구매 실패' 뒤(§5-2): `buy_ultra` 엔 같은 요청 번호가 없어, 연결이 끊겨 실패로 보여도 서버는 샀을 수 있다. 상점 상태를 다시
+    /// 읽어 실제 보유 수 · 잔량을 보이고, 그 읽기가 끝날 때까지 [구매하기]를 잠근다(다시 눌러 두 번 사지 않게 — 20장이면 100루비).
+    /// 이미 떠난 조회(구매 전 값)는 버리고 다시 읽게 변이 순번을 올린다(`loadShopState` 의 ★).
+    func rereadShopAfterUltraFailure() {
+        shopUltraRereadPending = true
+        noteShopMutation()
+        loadShopState()
     }
 
     /// 모자란 만큼을 말하는 문구(순수 — 값으로 검증한다). 서버가 숫자를 안 줬으면 **수를 지어내지 않는다.**

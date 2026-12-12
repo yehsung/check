@@ -4057,7 +4057,7 @@ enum UltraBalanceText {
     /// "눌러서 충전 방법 보기"는 그 화면이 미션 줄(매일 첫 근무 · 3시간마다)을 함께 그리던 때의 약속이었다.
     static func badgeHelp(balance: Int?, unlimited: Bool = false) -> String {
         if unlimited { return "울트라 무제한 — 눌러서 보기" }
-        return balance.map { "울트라 \($0)개 — 눌러서 보기" } ?? "잔량을 아직 못 읽었어요 — 눌러서 보기"
+        return balance.map { "울트라 \($0)장 — 눌러서 보기" } ?? "잔량을 아직 못 읽었어요 — 눌러서 보기"
     }
 }
 
@@ -6105,7 +6105,7 @@ enum UltraPanelCopy {
         //    울트라가 아니라 **루비**를 주므로 "근무 3시간마다 하나씩 생겨요"는 거짓이 됐다.
         //    지금 얻는 길은 둘이다 — 자정 밑바닥 1개, 그리고 상점에서 루비로 구매.
         return balance > 0
-            ? "\(UltraChargeStyle.holdSecondsText)초 꾹 누르면 한 개 써요"
+            ? "\(UltraChargeStyle.holdSecondsText)초 꾹 누르면 한 장 써요"
             : "상점에서 루비로 사요"
     }
 

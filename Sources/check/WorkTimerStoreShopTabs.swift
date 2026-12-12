@@ -49,6 +49,9 @@ extension WorkTimerStore {
         if origin == .characterPicker, !isCharacterPanelVisible {
             toggleCharacterPanel()
         }
+        if origin == .poke, !isPokePanelVisible {
+            togglePokePanel()
+        }
     }
 
     /// 지금 입은 캐릭터(로컬 선택 — 고르기 화면 · 메뉴바와 같은 값). 화면은 `characterSync.broadcast.revision` 으로 바뀜을 듣는다.

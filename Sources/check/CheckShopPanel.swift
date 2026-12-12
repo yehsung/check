@@ -57,6 +57,8 @@ enum ShopTab: Equatable, Hashable, CaseIterable {
 enum ShopOrigin: Equatable, Sendable {
     case home
     case characterPicker
+    /// 콕 화면 위 '상점에서 사기 ›'(셋째 판 4-2-2) — ‹ 는 콕으로.
+    case poke
 }
 
 /// 루비 아이콘 비트맵. 번들에서 한 번만 읽어 캐시한다.
@@ -194,16 +196,26 @@ enum ShopText {
         return "\(max(0, price))"
     }
 
-    /// 울트라 줄 제목. 가격을 모르면 "1개"를 말하지 않는다 — 몇 개를 얼마에 파는지 모르는 채로
-    /// 수량만 단정하면 그 줄이 거짓말을 한다.
-    static func ultraRowTitle(price: Int?) -> String {
-        price == nil ? "울트라 찌르기" : "울트라 찌르기 1개"
-    }
+    // ── [소모품] 카드 · 판 문구(셋째 판 4-1-5 · §5-2) ─────────────────────────────────────────
 
-    /// 울트라 줄 오른쪽 보조 문구. 잔량을 **모르면 숫자를 만들지 않는다**.
-    static func ultraHeld(_ balance: Int?) -> String {
-        balance.map { "보유 \(max(0, $0))개" } ?? "보유 —"
+    /// 울트라 상품 이름(2번 — 옛 '울트라 찌르기 1개'). 몇 장 살지는 판 [−] N [+] 에서 고른다.
+    static let ultraName = "울트라 찌르기권"
+    /// 카드 쓰임 한 줄(4번 — 둘째 판 판 안내 두 줄을 카드마다 한 줄로). 홀드 시간은 리터럴로 적지 않는다(`UltraChargeStyle`).
+    static var ultraUse: String { "콕에서 이름을 \(UltraChargeStyle.holdSecondsText)초 꾹" }
+    /// 확성기 카드 쓰임 한 줄(옛 부제 '모두의 화면에 크게 떠요'는 뺐다 — 두 말이 함께 보이지 않게).
+    static let megaphoneUse = "그룹 사람들 화면에 크게"
+    /// 확성기 카드 아래 파랑 글(3번 — 누르면 쓰기 화면).
+    static let megaphoneWrite = "쓰기 ›"
+    static let heldPrefix = "보유 "
+    /// 카드 보유 수. 잔량을 **모르면 숫자를 만들지 않는다**. 세는 말은 '장'(셋째 판 — 맥 안 울트라 찌르기권 수는 모두 '장').
+    static func ultraHeldCount(_ balance: Int?) -> String {
+        balance.map { "\(max(0, $0))장" } ?? "—"
     }
+    static func ultraHeld(_ balance: Int?) -> String { heldPrefix + ultraHeldCount(balance) }
+    /// 산 직후 판 글(7번 — 옛 '울트라 N개를 샀어요!').
+    static func ultraBought(_ count: Int) -> String { "\(ultraName) \(count)장을 샀어요" }
+    /// 산 직후 판 단추 — 어디서 쓰는지 바로 간다(콕 화면).
+    static let toPoke = "콕 찌르기로 ›"
 
     // ── 하단 구매 바 문구(순수 — 값으로 검증한다) ────────────────────────────────────────────
 
@@ -212,7 +224,7 @@ enum ShopText {
     static func barTitle(selection: ShopSelection?, catalog: CharacterCatalog) -> String {
         switch selection {
         case .character(let id): return catalog.manifest(id: id)?.displayName ?? id
-        case .ultra: return "울트라 찌르기 1개"
+        case .ultra: return ultraName
         case .omokSkin(let skin): return "오목알 스킨 · \(skin.displayName)"
         case nil: return WorkTimerStore.pickSomethingNotice
         }
@@ -499,8 +511,7 @@ struct CheckShopPanel: View {
             case .omokSkins:
                 omokTab(region: region)
             case .consumables:
-                consumablesTab
-                    .frame(height: region, alignment: .top)
+                consumablesTab(region: region)
             }
         }
         .padding(12)
@@ -617,25 +628,78 @@ struct CheckShopPanel: View {
 
     // MARK: [소모품] 탭
 
-    /// 울트라 · 확성기 카드(예전 맨 위 소모품 구획을 옮겨 놓기만 했다 — 모양 · 여러 장 사기는 다음 단계 A3).
+    /// 셋째 판(4-1-5 · 안 C — 대표 #d_RrrpDakBaazj): 판 너비 가로 카드 두 장(울트라 찌르기권 · 확성기). 고르기 전엔 판이 없고
+    /// ([캐릭터] 탭과 같다) 카드 아래는 늘이지 않고 비워 둔다. 울트라를 고르면 바닥에 한 줄 판([−] N [+] · 합계 · [구매하기]).
+    /// 확성기 작성기(v0.3.51)를 연 동안은 확성기 머리 한 줄 + 작성기만 선다 — 탭 본문 바닥(`tabBodyFloor` 200 = 27 + 7 + 166) 안에 들어
+    /// 큰 배너가 얹혀도 팝오버가 커지지 않는다(`V0354GachaMacRenderTests.worstCasePopoverWithGacha`). 셋째 판 쓰기 화면(갈래 b)이 들어오면
+    /// 상점 대신 그 화면이 서서 이 갈래는 닿지 않는다.
     @ViewBuilder
-    private var consumablesTab: some View {
-        VStack(alignment: .leading, spacing: Self.barGap) {
-            // 확성기 작성기(v0.3.51)를 여는 동안은 울트라 카드를 접는다 — 확성기 카드(접기 단추) + 작성기만으로 탭 본문 자리(`regionHeight`)
-            // 안에 든다(큰 배너가 얹혀 격자가 한 줄로 줄어도 팝오버가 커지지 않게 — `V0354GachaMacRenderTests.worstCasePopoverWithGacha`).
-            if !store.megaphone.isComposerOpen {
-                ultraCard
-            }
-            megaphoneCard(compact: false)
-            if store.megaphone.isComposerOpen {
+    private func consumablesTab(region: CGFloat) -> some View {
+        if store.megaphone.isComposerOpen {
+            VStack(alignment: .leading, spacing: Self.barGap) {
+                megaphoneComposerHeader
                 MegaphoneComposer(store: store)
-            } else if store.shopSelection == .ultra {
-                purchaseBar
+            }
+            .frame(height: region, alignment: .top)
+        } else {
+            let picked = store.shopSelection == .ultra
+            VStack(spacing: Self.barGap) {
+                // 카드 두 장(168pt)이 자리보다 크면(큰 배너 + 목표 편집으로 자리가 바닥 200 까지 내려가고 판이 선 때) 그 안에서 스크롤한다.
+                FeedbackListBox(contentHeight: Self.consumableListHeight,
+                                capHeight: picked ? region - Self.purchaseBarHeight - Self.barGap : region,
+                                clipsInsteadOfScrolling: clipsOverflowInsteadOfScroll) {
+                    VStack(spacing: Self.consumableCardSpacing) {
+                        ultraCard
+                        megaphoneCard
+                    }
+                }
+                Spacer(minLength: 0)
+                if picked { ultraBar }
+            }
+            .frame(height: region, alignment: .top)
+        }
+    }
+
+    /// 소모품 카드 높이 · 사이(안 C — 둘째 판 줄 44pt 의 약 1.8배).
+    static let consumableCardHeight: CGFloat = 80
+    static let consumableCardSpacing: CGFloat = 8
+    static var consumableListHeight: CGFloat { consumableCardHeight * 2 + consumableCardSpacing }
+
+    // MARK: [소모품] 판 — 울트라 찌르기권 여러 장(§5-2)
+
+    /// 한 줄 판: 이름(또는 방금 일어난 일) · [−] N [+] · 합계 · [구매하기] 또는 테 없는 '루비 N개 부족'. 산 직후엔
+    /// '울트라 찌르기권 N장을 샀어요' · [콕 찌르기로 ›]. 보유 수는 카드 한 곳에만 있다(판에 다시 적지 않는다).
+    @ViewBuilder
+    private var ultraBar: some View {
+        let busy = store.purchasingID != nil
+        barFrame {
+            if let bought = store.shopUltraBoughtCount {
+                barTitle(ShopText.ultraBought(bought))
+                ShopNavButton(title: ShopText.toPoke) { store.openPokeFromShop() }
+            } else {
+                // 합계(한 장 값 × N — `shopSelectionPrice`)로 모자람을 판다. 상한은 서버 값이라 1장 고정(값 없음)이면 수량 단추를 세우지 않는다.
+                let total = store.shopSelectionPrice
+                barTitle(store.shopNotice ?? ShopText.ultraName, dim: store.shopNotice != nil)
+                if store.ultraQuantityMax > 1 {
+                    ShopQuantityStepper(value: store.ultraQuantity,
+                                        canDecrease: store.canDecreaseUltraQuantity,
+                                        canIncrease: store.canIncreaseUltraQuantity,
+                                        onDecrease: { store.decreaseUltraQuantity() },
+                                        onIncrease: { store.increaseUltraQuantity() })
+                }
+                if let total { RubyBalanceChip(balance: total) }
+                if let shortfall = ShopText.shortfall(price: total, balance: store.rubyBalance), !busy {
+                    ShopBarSay(text: shortfall)
+                } else {
+                    BuyButton(title: busy ? "…" : "구매하기", enabled: store.canConfirmShopPurchase) {
+                        store.confirmShopPurchase()
+                    }
+                }
             }
         }
     }
 
-    // MARK: 하단 구매 바(울트라 · 오목알) — **실제 구매로 가는 유일한 문**
+    // MARK: 하단 구매 바(오목알) — **실제 구매로 가는 유일한 문**
 
     /// 셋째 판: 한 줄(이름 · 값 · [구매하기] 또는 '루비 N개 부족'). 고른 것이 있을 때만 선다. 안내(구매 결과 · 실패)는 이름 자리에.
     @ViewBuilder
@@ -661,106 +725,77 @@ struct CheckShopPanel: View {
     /// 구매 바의 고정 높이(pt). 상수로 못 박는다 — 내용에 따라 흔들리면 예산 계산이 거짓이 된다.
     static let purchaseBarHeight: CGFloat = ShopPanelGridBudget.barHeight
 
-    // MARK: 소모품 — 울트라 구매 카드
+    // MARK: 소모품 카드 (안 C)
 
-    /// 캐릭터 격자와 **다른 물건**임을 배경으로 말한다. 격자 카드는 `trackFill` 평면인데 이쪽은
-    /// accent 틴트 + accent 테두리라, 색을 못 보는 화면에서도 소제목("소모품")이 한 번 더 말한다.
-    @ViewBuilder
+    /// 고른 칸에 얹는 배지. 캐릭터 선택 패널의 체크 배지와 **같은 문법**이다(오버레이라 크기에 영향 0).
+    private var pickedBadge: some View { ShopPickedBadge() }
+
+    /// 울트라 찌르기권 카드. ★ 누르면 **고르기만 한다**(캐릭터 칸과 같은 길 — 실제 구매는 판 [구매하기] `confirmShopPurchase()` 하나뿐).
     private var ultraCard: some View {
-        // ★ [사기] 버튼이 여기 있었는데 **없앴다.** 상품 종류마다 구매 방법이 다르면 그게 곧 실수의
-        //   자리다 — 울트라도 캐릭터와 똑같이 "누르면 고르기 → 하단 바에서 구매하기"를 지난다.
         let picked = store.shopSelection == .ultra
-        Button {
+        let price = store.ultraPrice
+        return Button {
             store.selectShopItem(.ultra)
         } label: {
-            ultraRow
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
-                .background {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .fill(CheckTheme.accent.opacity(picked ? 0.22 : 0.10))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .strokeBorder(CheckTheme.accent.opacity(picked ? 1.0 : 0.35),
-                                              lineWidth: picked ? 2 : 1)
-                        }
-                }
-                .overlay(alignment: .topTrailing) {
-                    if picked { pickedBadge.padding(4) }
-                }
+            ShopConsumableCard(picked: picked, name: ShopText.ultraName, use: ShopText.ultraUse, price: price) {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: 24, weight: .bold))
+                    .foregroundStyle(CheckTheme.accent)
+            } bottom: {
+                (Text(ShopText.heldPrefix).foregroundColor(CheckTheme.secondaryText)
+                    + Text(ShopText.ultraHeldCount(store.ultraBalance)).fontWeight(.bold).foregroundColor(CheckTheme.primaryText))
+                    .font(.caption2)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
         .disabled(store.purchasingID != nil)
-        .accessibilityLabel("울트라 찌르기 고르기")
+        .accessibilityLabel([ShopText.ultraName, price.map { "루비 \($0)개" }, ShopText.ultraHeld(store.ultraBalance)]
+            .compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(picked ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// 고른 것에 얹는 배지. 캐릭터 선택 패널의 체크 배지와 **같은 문법**이다(오버레이라 크기에 영향 0).
-    private var pickedBadge: some View { ShopPickedBadge() }
-
-    @ViewBuilder
-    private var ultraRow: some View {
-        let price = store.ultraPrice
-        let busy = store.purchasingID == WorkTimerStore.ultraPurchaseID
-        // 가격을 모르면 **살 수 없다**(값을 지어내지 않는다). 잔량 부족도 같은 이유로 서버가 최종 판정이고,
-        // 여기 비활성화는 헛왕복을 줄이는 장치다.
-        let affordable = (store.rubyBalance).flatMap { have in price.map { have >= $0 } } ?? false
-        HStack(spacing: 8) {
-            Image(systemName: "bolt.fill")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(CheckTheme.accent)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(ShopText.ultraRowTitle(price: price))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(CheckTheme.primaryText)
-                    .lineLimit(1)
-                Text(ShopText.ultraHeld(store.ultraBalance))
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 6)
-            if let price {
-                RubyBalanceChip(balance: price)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    // MARK: 소모품 — 확성기 카드 (v0.3.51)
-
-    /// 카드 부제(2026-10-30 — 받는 쪽은 화면 위 배너로 본다). 한 줄 카드라 짧게 둔다.
-    static let megaphoneCardSubtitle = "모두의 화면에 크게 떠요"
-
-    /// 📢 확성기 · 루비 N. **한 줄짜리**다(울트라 카드보다 낮다) — 이 줄만큼 크롬이 늘고(`chromeOutsideGrid` 실측) 격자 상한이
-    /// 그만큼 줄어드는데, 두 줄 카드면 캐릭터 6장(2행)이 평소 화면에서도 스크롤로 밀린다.
-    /// 누르면 작성기를 열고 닫는다(사지 않는다 — 실제 전송은 작성기의 2단 확인 하나뿐이다).
-    /// `compact` 면 뽑기 카드와 한 줄을 나눠 쓰는 반쪽이다 — 부제(`megaphoneCardSubtitle`)를 빼고 높이는 그대로다.
-    @ViewBuilder
-    private func megaphoneCard(compact: Bool) -> some View {
-        let open = store.megaphone.isComposerOpen
+    /// 확성기 카드(v0.3.51 · 셋째 판 3번). 카드 어디를 눌러도 쓰기 화면이 열린다(§9 — '쓰기 ›'는 그 표시). 사지 않는다 —
+    /// 실제 전송은 작성기의 2단 확인 하나뿐이다. 값은 서버가 말한다(`megaphone_info` — 상점을 여는 순간 미리 읽는다).
+    private var megaphoneCard: some View {
         let price = store.megaphone.price
-        Button {
+        return Button {
             store.toggleMegaphoneComposer()
         } label: {
-            HStack(spacing: compact ? 4 : 6) {
+            ShopConsumableCard(picked: false, name: MegaphoneText.title, use: ShopText.megaphoneUse, price: price) {
+                Text(MegaphoneText.icon)
+                    .font(.system(size: 27))
+            } bottom: {
+                Text(ShopText.megaphoneWrite)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(CheckTheme.accent)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(store.purchasingID != nil)
+        .accessibilityLabel(price.map { "확성기 쓰기, 루비 \($0)개" } ?? "확성기 쓰기")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// 작성기를 연 동안의 확성기 머리 한 줄 — 누르면 접는다. 쓰임 글은 카드에만 둔다(두 말이 함께 보이지 않게).
+    /// 값을 모를 때도 칩 자리는 비워 둔다(.hidden) — 값이 도착하는 순간 줄이 자라면 작성기 자리가 바닥(200)을 넘는다.
+    private var megaphoneComposerHeader: some View {
+        let price = store.megaphone.price
+        return Button {
+            store.toggleMegaphoneComposer()
+        } label: {
+            HStack(spacing: 6) {
                 Text(MegaphoneText.badgeTitle)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(CheckTheme.primaryText)
                     .lineLimit(1)
-                if !compact {
-                    // 2026-10-30: 받는 쪽은 메시지 대신 화면 위 배너로 본다(계약 C4 — "앱 사용자 모두의 화면 위에 크게 떠요" 결, 한 줄에 맞춰 줄였다).
-                    Text(Self.megaphoneCardSubtitle)
-                        .font(.caption2)
-                        .foregroundStyle(CheckTheme.secondaryText)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: compact ? 2 : 6)
-                // 값은 서버가 말한다(`megaphone_info` — 상점을 여는 순간 미리 읽는다: `prefetchMegaphoneInfo`).
-                // 모르면 숫자를 지어내지 않되 **칩 자리는 비워 둔다**(.hidden) — 칩(아이콘 13 + 위아래 2)이 글자 줄보다 4pt 높아서,
-                // 값이 도착하는 순간 카드가 자라면 크롬이 갈리고(226 → 230 실측) 격자 상한(`chromeOutsideGrid`)이 거짓이 된다.
-                // 반쪽 카드에선 칩이 접혀 두 줄이 되면 줄이 자란다(실측 +13pt) — 칩은 제 크기를 지킨다.
+                Spacer(minLength: 6)
                 Group {
                     if let price {
                         RubyBalanceChip(balance: price)
@@ -769,7 +804,7 @@ struct CheckShopPanel: View {
                     }
                 }
                 .fixedSize()
-                Image(systemName: open ? "chevron.up" : "chevron.down")
+                Image(systemName: "chevron.up")
                     .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(CheckTheme.secondaryText)
             }
@@ -778,18 +813,17 @@ struct CheckShopPanel: View {
             .padding(.vertical, 5)
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(CheckTheme.accent.opacity(open ? 0.22 : 0.10))
+                    .fill(CheckTheme.trackFill)
                     .overlay {
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .strokeBorder(CheckTheme.accent.opacity(open ? 1.0 : 0.35), lineWidth: open ? 2 : 1)
+                            .strokeBorder(CheckTheme.accent, lineWidth: 2)
                     }
             }
         }
         .buttonStyle(.plain)
         .focusEffectDisabled()
-        .disabled(store.purchasingID != nil)
-        .accessibilityLabel(open ? "확성기 작성 닫기" : (price.map { "확성기 보내기, 루비 \($0)개" } ?? "확성기 보내기"))
-        .accessibilityAddTraits(open ? [.isButton, .isSelected] : .isButton)
+        .accessibilityLabel("확성기 작성 닫기")
+        .accessibilityAddTraits([.isButton, .isSelected])
     }
 
     // MARK: 격자
@@ -1186,6 +1220,111 @@ struct ShopTabGlyph: View {
             }
             .accessibilityHidden(true)
         }
+    }
+}
+
+/// [소모품] 가로 카드(안 C): 판 너비 × 80 · 모서리 10 · 바탕 track · 1px 테(고르면 2px 파랑 + 오른쪽 위 체크 — 캐릭터 칸과 같은 표시).
+/// 왼쪽 원판 그림 56 → 12 → 이름(10/600) + 쓰임 한 줄(10 · 흐림) → 오른쪽 위 값(보석 10 + 10/700, 캡슐 없음) · 아래 `bottom`.
+/// 오른쪽 여백 30 — 고른 칸의 체크와 값이 붙지 않게(두 칸 같게). 색은 지금 팔레트(파랑 옅은 원판)뿐이다.
+struct ShopConsumableCard<Art: View, Bottom: View>: View {
+    let picked: Bool
+    let name: String
+    let use: String
+    let price: Int?
+    @ViewBuilder let art: () -> Art
+    @ViewBuilder let bottom: () -> Bottom
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                Circle().fill(CheckTheme.accent.opacity(0.16))
+                Circle().strokeBorder(CheckTheme.accent.opacity(0.35), lineWidth: 1)
+                art()
+            }
+            .frame(width: 56, height: 56)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(CheckTheme.primaryText)
+                Text(use)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: 5) {
+                HStack(spacing: 3) {
+                    if let price {
+                        RubyIcon(size: 10)
+                        Text("\(max(0, price))")
+                            .font(.caption2.weight(.bold))
+                            .monospacedDigit()
+                            .foregroundStyle(CheckTheme.primaryText)
+                    }
+                }
+                .frame(height: 13)
+                bottom()
+            }
+            .fixedSize()
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 30)
+        .frame(maxWidth: .infinity)
+        .frame(height: CheckShopPanel.consumableCardHeight)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(CheckTheme.trackFill)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(picked ? CheckTheme.accent : CheckTheme.border, lineWidth: picked ? 2 : 1)
+                }
+        }
+        .overlay(alignment: .topTrailing) {
+            if picked { ShopPickedBadge().padding(4) }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// 판 수량 [−] N [+](§5-2). 높이 22 캡슐 · 테만(새 색 없음). [−]는 1에서, [+]는 **상한에서만** 흐려진다 — 살 수 있는 수에서 막으면
+/// 왜 막혔는지 말이 없다(모자라면 단추 자리가 '루비 N개 부족'을 말한다).
+struct ShopQuantityStepper: View {
+    let value: Int
+    let canDecrease: Bool
+    let canIncrease: Bool
+    let onDecrease: () -> Void
+    let onIncrease: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step("minus", enabled: canDecrease, label: "한 장 덜기", action: onDecrease)
+            Text("\(value)")
+                .font(.system(size: 11, weight: .bold))
+                .monospacedDigit()
+                .foregroundStyle(CheckTheme.primaryText)
+                .frame(minWidth: 16)
+                .accessibilityLabel("\(value)장")
+            step("plus", enabled: canIncrease, label: "한 장 더하기", action: onIncrease)
+        }
+        .frame(height: 22)
+        .overlay(Capsule().strokeBorder(CheckTheme.border, lineWidth: 1))
+        .fixedSize()
+    }
+
+    private func step(_ symbol: String, enabled: Bool, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(enabled ? CheckTheme.primaryText : CheckTheme.secondaryText)
+                .opacity(enabled ? 1 : 0.4)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusEffectDisabled()
+        .disabled(!enabled)
+        .accessibilityLabel(label)
     }
 }
 

@@ -19,7 +19,9 @@ extension WorkTimerStore {
     /// 앱 조립 — 게임 스토어의 거절 고리(`game_blocked` → 그룹 이름 붙은 까닭 + 그룹 목록 다시 읽기).
     func makeGameBlockHook() -> GameBlockHook {
         GameBlockHook(blocks: { [weak self] in self?.gameBlocks ?? .none },
-                      onRefusal: { [weak self] in self?.reloadGroupsAfterGameBlockRefusal() })
+                      onRefusal: { [weak self] in self?.reloadGroupsAfterGameBlockRefusal() },
+                      // 〔게임 스위치〕 서버가 `game_off` 로 거절했다 — 스위치를 바로 다시 읽어 그 게임 문 · 신청을 숨긴다.
+                      onSwitchOff: { [weak self] in self?.refreshGameSwitches(force: true) })
     }
 
     /// 서버가 `game_blocked` 로 거절했다 — 그사이 그룹장이 막았을 수 있으니 그룹 목록(`team_mine`)을 다시 읽어 이름을 맞춘다.

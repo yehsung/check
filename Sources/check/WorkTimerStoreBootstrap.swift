@@ -347,12 +347,24 @@ extension WorkTimerStore {
         let observer = notificationCenter.addObserver(
             forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.requestClientGateRefresh(.foreground) }
+            MainActor.assumeIsolated {
+                self?.requestClientGateRefresh(.foreground)
+                // 〔게임 스위치 12-12〕 앞으로 올 때도 읽는다(60초 스로틀).
+                self?.refreshGameSwitches()
+            }
         }
         updateGate.observers.append(observer)
         updateGate.cycleTask = Task { @MainActor [weak self] in
+            // 〔게임 스위치 12-12〕 같은 박자에 얹되 5분마다(실행 때 한 번 포함) — 메뉴바 앱은 앞으로 오는 일이 드물어 이 박자가 사실상
+            //   주기다. 로그인 전에도 읽는다(anon). 게이트와 따로 나간다(게이트는 이 읽기를 기다리지 않는다).
+            var lastSwitchRead: Date?
             while !Task.isCancelled {
                 self?.requestClientGateRefresh(.beat)
+                let now = Date()
+                if lastSwitchRead.map({ now.timeIntervalSince($0) >= WorkTimerStore.gameSwitchReadInterval }) ?? true {
+                    lastSwitchRead = now
+                    self?.refreshGameSwitches()
+                }
                 try? await Task.sleep(for: .seconds(beat), tolerance: .seconds(beat / 6))
             }
         }

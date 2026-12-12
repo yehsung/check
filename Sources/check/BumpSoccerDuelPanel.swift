@@ -410,10 +410,13 @@ struct BumpSoccerDuelMatchView: View {
     @ViewBuilder
     private var leftAction: some View {
         if store.match?.isFinished == true {
-            BumpSoccerActionButton(title: BumpSoccerDuelText.rematch, systemImage: "arrow.counterclockwise",
-                                   tint: CheckTheme.accent, prominent: true,
-                                   enabled: store.resultUnlocked && !(store.match?.opponentID.isEmpty ?? true)) {
-                Task { await store.rematch() }
+            // 〔게임 스위치〕 서버가 끈 게임이면 '다시'를 숨긴다(계약 §5 — 하던 판은 끝까지, 새 판은 없음).
+            if !store.isSwitchedOff {
+                BumpSoccerActionButton(title: BumpSoccerDuelText.rematch, systemImage: "arrow.counterclockwise",
+                                       tint: CheckTheme.accent, prominent: true,
+                                       enabled: store.resultUnlocked && !(store.match?.opponentID.isEmpty ?? true)) {
+                    Task { await store.rematch() }
+                }
             }
         } else {
             // 결승 보고 뒤(결과 기다림) · 다른 기기 판에서는 기권을 끈다.

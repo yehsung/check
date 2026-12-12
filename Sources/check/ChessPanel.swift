@@ -2026,7 +2026,8 @@ private struct ChessResultCard: View {
                     .foregroundStyle(CheckTheme.secondaryText)
             }
             HStack(spacing: 8) {
-                if isAI {
+                // 〔게임 스위치〕 서버가 끈 게임이면 '다시'를 숨긴다(계약 §5 — 하던 판은 끝까지, 새 판은 없음).
+                if isAI && !store.isSwitchedOff {
                     ChessActionButton(title: ChessText.playAgain, icon: "arrow.clockwise", height: 32,
                                       fullWidth: true) { store.restartAIMatch() }
                 }

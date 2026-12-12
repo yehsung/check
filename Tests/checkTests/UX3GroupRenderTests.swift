@@ -219,6 +219,47 @@ struct UX3GroupRenderTests {
         #expect(!source.contains("그룹에 들면 함께 근무하는 사람이 여기 보여요"))
     }
 
+    @Test("first-run 4 · 3 · 1 · 2: 새로 가입한 사람만 '루비 N개를 받았어요 [상점 ›]' · 체크 까닭 한 줄 · 메뉴 막대 한 줄 · 설정 · 앱 끄기")
+    func firstRunPieces() throws {
+        let store = groupScreenStore("ux3-e2-first", bootstrap: F.bootstrap())
+        defer { groupScreenStopLoops(store) }
+        groupScreenSeed(store, mine: F.mineJSON([]))
+        store.rubyBalance = 60
+        // 가입한 적 없는 사람(평소) — 한 줄이 없다.
+        #expect(!store.showsWelcomeRuby)
+        let plain = try c2Shoot("first-run-home-plain", PersonalHomeCard(store: store).frame(width: 316))
+        store.showsWelcomeRuby = true
+        let welcome = try c2Shoot("first-run-welcome-ruby", PersonalHomeCard(store: store).frame(width: 316))
+        #expect(welcome > plain, "가입 보상 한 줄이 안 그려졌다")
+        #expect(WelcomeRubyLine.text(60) == "루비 60개를 받았어요")
+        // 상점을 열면 내린다(한 번만).
+        store.openShop(tab: .characters)
+        #expect(!store.showsWelcomeRuby)
+        // 체크 까닭: 둘째(약관)가 빠지면 그 말, 다 하면 없음.
+        #expect(GroupAccountCopy.signupCheckReason(age14: true, terms: false) == "이용약관 · 개인정보 처리방침에 동의해 주세요")
+        #expect(GroupAccountCopy.signupCheckReason(age14: false, terms: true) == "만 14세 이상인지 확인해 주세요")
+        #expect(GroupAccountCopy.signupCheckReason(age14: true, terms: true) == nil)
+        store.groupAccount.signupAge14 = true
+        store.groupAccount.signupTermsAgreed = false
+        try c2Shoot("first-run-signup-reason", GroupSignUpChecks(state: store.groupAccount).frame(width: 292))
+        try c2Shoot("first-run-menubar-hint", VStack(spacing: 8) {
+            FirstRunMenuBarHint()
+            LoginSettingsQuitRow(onSettings: {}, onQuit: {})
+        }.frame(width: 316))
+        // 처음 한 번만 · 로그인 전만 · 앱스토어 판 첫 실행 창이 뜨는 실행은 건너뜀.
+        let defaults = CheckTestScratch.defaults("ux3-first-run-popover")
+        #expect(FirstRunPopover.shouldOpen(defaults: defaults, hasSession: false, masFirstRunWindow: false))
+        #expect(!FirstRunPopover.shouldOpen(defaults: defaults, hasSession: true, masFirstRunWindow: false))
+        #expect(!FirstRunPopover.shouldOpen(defaults: defaults, hasSession: false, masFirstRunWindow: true))
+        FirstRunPopover.markShown(defaults: defaults)
+        #expect(!FirstRunPopover.shouldOpen(defaults: defaults, hasSession: false, masFirstRunWindow: false))
+        // 팝오버가 닫히면 메뉴 막대 한 줄을 내린다.
+        store.isMenuPresented = true
+        store.showsFirstRunMenuBarHint = true
+        store.setMenuPresented(false)
+        #expect(!store.showsFirstRunMenuBarHint)
+    }
+
     // MARK: decl-04 그룹 현황
 
     @Test("decl-04: 줄은 두 단(이름 · 평균 / 막대) · 막대 끝 % 없음 · '평균 10시간' · 말풍선 '각자 목표 · 총 · 인원'(0명 근무중 없음)")

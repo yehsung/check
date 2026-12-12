@@ -711,7 +711,15 @@ private func mcaCalls(_ host: String, _ rpc: String) -> [GomokuStubProtocol.Call
             mcaSave(try visible(MCAFixture.status(MCAFixture.cumulativeSingle, daily: MCAFixture.dailySingle)),
                     name: "claim-all-panel-single-visible.png")
         }
-        #expect(several.pixelsHigh == single.pixelsHigh, "같은 줄 수인데 스틸 높이가 다르다")
+        // 맥 셋째 판 4-4-5: 같은 줄 수여도 줄 높이는 상태를 따른다(하는 중인 여러 번 줄만 56, [받기] · 받음 · 한 번짜리는 40).
+        // 그래서 두 스틸의 높이 차는 누적 절 높이 규약의 차와 같아야 한다(그림 = 스크롤 판정의 셈).
+        func sectionHeight(_ status: AchievementStatus) -> CGFloat {
+            AchievementSectionLayout.height(AchievementSectionState.make(status: status, unavailable: false, failed: false))
+        }
+        let expectedGap = sectionHeight(MCAFixture.status(MCAFixture.cumulativeSingle, daily: MCAFixture.dailySingle))
+            - sectionHeight(MCAFixture.status(daily: MCAFixture.dailySeveral))
+        #expect(CGFloat(single.pixelsHigh - several.pixelsHigh) / 2 == expectedGap,
+                "두 스틸 높이 차(\(CGFloat(single.pixelsHigh - several.pixelsHigh) / 2)pt)가 누적 절 규약의 차(\(expectedGap)pt)와 다르다")
         // 일일 머리 자리 — 같은 표에서 일일 버튼만 다른 그림(떠 있음)과 견주면 위쪽 첫 갈림이 일일 머리다.
         let dailyHead = try #require(mcaDiffBox(several, busy, maxX: 330), "떠 있는데 일일 버튼 · 줄이 안 흐려졌다")
         let headBand = (x: CGFloat(200)...CGFloat(330), y: dailyHead.minY...(dailyHead.minY + 18))

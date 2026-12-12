@@ -1276,8 +1276,10 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         let claimable = try Self.row(try Self.mission("phone_login"))
         let claimed = try Self.row(try Self.mission("todo3"))
         let progress = try Self.row(try Self.mission("poke50"))
-        #expect(claimable.pixelsHigh == 112 && claimed.pixelsHigh == 112 && progress.pixelsHigh == 112, "줄 높이가 56pt 가 아니다")
-        let right = (x: CGFloat(196)...CGFloat(284), y: CGFloat(14)...CGFloat(42))
+        // 맥 셋째 판 4-4-5: [받기] · 받음 줄은 낮은 한 줄(40pt), 하는 중인 여러 번 줄('23/50')만 56pt.
+        #expect(claimable.pixelsHigh == 80 && claimed.pixelsHigh == 80 && progress.pixelsHigh == 112,
+                "줄 높이가 [받기] · 받음 40pt / 하는 중 56pt 가 아니다(\(claimable.pixelsHigh) · \(claimed.pixelsHigh) · \(progress.pixelsHigh))")
+        let right = (x: CGFloat(196)...CGFloat(284), y: CGFloat(6)...CGFloat(34))
         let gradient = v0358GradientPixels(claimable, x: right.x, y: right.y)
         let white = v0358WhitePixels(claimable, x: right.x, y: right.y)
         print("[v0358] 받기 버튼 — 그라데이션 \(gradient) · 흰 글자 \(white) · 받음 줄 그라데이션 \(v0358GradientPixels(claimed, x: right.x, y: right.y))")
@@ -1285,9 +1287,9 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         #expect(gradient > 1_000 && white > 60, "채운 줄에 [받기] 버튼이 안 그려졌다(\(gradient) · \(white))")
         #expect(v0358GradientPixels(claimed, x: right.x, y: right.y) < 100 && v0358GradientPixels(progress, x: right.x, y: right.y) < 100,
                 "받았거나 진행 중인 줄에 버튼이 있다")
-        // 받음 — 셋째 줄 오른쪽 ✓ 받음(근무색) · 진행 중은 회색 숫자.
+        // 받음 — 낮은 한 줄 오른쪽 ✓ 받음(근무색) · 진행 중은 셋째 줄 회색 숫자.
         let caption = (x: CGFloat(236)...CGFloat(286), y: CGFloat(36)...CGFloat(54))
-        #expect(v0358GreenPixels(claimed, x: caption.x, y: caption.y) >= 40, "받은 줄에 ✓ 받음이 없다")
+        #expect(v0358GreenPixels(claimed, x: caption.x, y: CGFloat(8)...CGFloat(32)) >= 40, "받은 줄에 ✓ 받음이 없다")
         #expect(v0358GreenPixels(progress, x: caption.x, y: caption.y) == 0)
         // 진행 숫자가 그려진다 — 진행만 0 으로 바꾸면 그 자리가 갈린다.
         let zero = try Self.row(try Self.mission("poke50", V0358Fixture.with("poke50", progress: 0)))
@@ -1342,7 +1344,9 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         print("[v0358] 절 높이 — 9줄 \(loaded)pt")
         #expect(loaded == AchievementSectionLayout.height(state) - AchievementSectionLayout.rowSpacing,
                 "절 그림 높이(\(loaded))가 스크롤 판정의 셈과 다르다 — 창이 자라거나 빈 띠가 생긴다")
-        let nineRows: CGFloat = 20 + 8 + 9 * 56 + 8 * 8
+        // 맥 셋째 판 4-4-5: 낮은 한 줄 다섯(폰 로그인 [받기] · 할 일 받음 · 오목 · 체스 한 판 · 팀 3명 [받기]) +
+        // 하는 중인 여러 번 줄 넷(미니게임 2/3 · 콕 23/50 · 울트라 1/5 · 14일 9/14).
+        let nineRows: CGFloat = 20 + 8 + 5 * 40 + 4 * 56 + 8 * 8
         let oneRow: CGFloat = 20 + 8 + 56
         #expect(loaded == nineRows)
         let loading = try height(.loading)
@@ -1472,15 +1476,16 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         let phone = try Self.mission("phone_login")
         let idle = try row(phone, failed: [])
         let failed = try row(phone, failed: ["phone_login"])
-        let caption = (x: CGFloat(40)...CGFloat(200), y: CGFloat(36)...CGFloat(54))
-        let button = (x: CGFloat(196)...CGFloat(284), y: CGFloat(14)...CGFloat(42))
+        // 맥 셋째 판 4-4-5: [받기] 줄은 낮은 한 줄 — 실패 문장은 제목 오른쪽 같은 줄에 선다.
+        let caption = (x: CGFloat(40)...CGFloat(200), y: CGFloat(8)...CGFloat(32))
+        let button = (x: CGFloat(196)...CGFloat(284), y: CGFloat(6)...CGFloat(34))
         print("[v0358] 실패 줄 — 주황 \(v0358AmberPixels(idle, x: caption.x, y: caption.y)) → \(v0358AmberPixels(failed, x: caption.x, y: caption.y)) · 버튼 \(v0358GradientPixels(failed, x: button.x, y: button.y))")
         #expect(v0358AmberPixels(idle, x: caption.x, y: caption.y) == 0)
         #expect(v0358AmberPixels(failed, x: caption.x, y: caption.y) > 60, "받기가 실패한 줄에 실패 문장이 없다")
         #expect(v0358GradientPixels(failed, x: button.x, y: button.y) > 1_000, "실패한 줄에서 [받기]가 사라졌다(다시 누를 수 없다)")
-        // 바뀌는 것은 셋째 줄(보조 문장)뿐이다 — 줄 높이 · 제목 · 바 · 버튼은 그대로.
+        // 바뀌는 것은 버튼 왼쪽 글 자리뿐이다 — 줄 높이 · 버튼은 그대로.
         let box = try #require(v0358DiffBox(idle, failed), "실패 표시가 안 그려졌다")
-        #expect(failed.pixelsHigh == idle.pixelsHigh && box.minY >= 34 && box.maxX < 200, "실패 표시가 보조 문장 자리 밖을 바꿨다: \(box)")
+        #expect(failed.pixelsHigh == idle.pixelsHigh && box.maxX < 200, "실패 표시가 버튼 자리까지 바꿨다: \(box)")
         // 받은 줄(또는 진행 중)에 남은 실패 표시는 그리지 않는다(그 사이 다른 기기에서 받았을 수 있다).
         let todo = try Self.mission("todo3")
         #expect(try v0358Diff(try row(todo, failed: []), try row(todo, failed: ["todo3"])).looksSame)
@@ -1540,7 +1545,8 @@ private func v0358Calls(_ host: String, _ rpc: String = "achievements_status") -
         let claimedWeekly = V0358Fixture.weekly(V0358Fixture.weeklyClaimedJSON())
         func render(_ row: some View, target: String?, reduce: Bool, at t: Double) throws -> NSBitmapImageRep {
             let bursts = target.map { [$0: MissionClaimBurst(serial: 1, target: $0, amount: 50)] } ?? [:]
-            return try v0358Bitmap(row.frame(width: 292).background(Color.black)
+            // 위 여백 24pt — 받음 줄이 낮은 한 줄(40pt)이 된 뒤로(맥 셋째 판 4-4-5) 떠오르는 글이 줄 위로 나간다. 그 자리까지 그려 잰다.
+            return try v0358Bitmap(row.frame(width: 292).padding(.top, 24).background(Color.black)
                 .environment(\.missionClaim, MissionClaimContext(bursts: bursts, reduceMotion: reduce, frozenBurstProgress: t))
                 .environment(\.colorScheme, .dark))
         }

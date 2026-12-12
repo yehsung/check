@@ -632,6 +632,7 @@ extension WorkTimerStore {
         if account.displayNamePending == true || account.ageConfirmed == false {
             groupAccount.profileNeeded = true
             groupAccount.profileNamePending = account.displayNamePending == true
+            welcomeRubyPendingProfile = account.displayNamePending == true
             if account.displayNamePending != true, let name = account.displayName { groupAccount.profileName = name }
             if carryChecks {
                 groupAccount.profileAge14 = groupAccount.signupAge14
@@ -679,6 +680,8 @@ extension WorkTimerStore {
                 return false
             }
             finishProfileQuestion(name: response.displayName ?? name)
+            // 소셜로 새로 만든 계정이 별명까지 정했다 — 개인 홈에 가입 보상 한 줄(셋째 판 4-4-4 4번).
+            if welcomeRubyPendingProfile { showsWelcomeRuby = true; welcomeRubyPendingProfile = false }
             return true
         } catch {
             guard generation == sessionGeneration else { return false }

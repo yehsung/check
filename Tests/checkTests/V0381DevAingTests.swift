@@ -321,12 +321,13 @@ enum V0381MissionFixture {
             .environment(\.colorScheme, .dark))
     }
 
-    @Test("줄: 받을 수 있음 → [받기 + 개발 아잉이 초상](그라데이션) · 진행 중 → 칩(초상 + 이름) · 받음 → ✓ 받음 — 높이 56pt")
+    @Test("줄: 받을 수 있음 → [받기 + 개발 아잉이 초상](그라데이션) · 진행 중 → 칩(초상 + 이름) · 받음 → ✓ 받음 — 하는 중 56pt · 받기 · 받음 40pt")
     func rowStates() throws {
         let claimable = try Self.row(try Self.mission(progress: 100, achieved: true, claimed: false))
         let progress = try Self.row(try Self.mission(progress: 37, achieved: false, claimed: false))
         let claimed = try Self.row(try Self.mission(progress: 100, achieved: true, claimed: true))
-        #expect(claimable.pixelsHigh == 112 && progress.pixelsHigh == 112 && claimed.pixelsHigh == 112)
+        // 맥 셋째 판 4-4-5: 하는 중인 여러 번 줄(37/100)만 막대가 선 높은 줄 · [받기] · 받음은 낮은 한 줄.
+        #expect(progress.pixelsHigh == 112 && claimable.pixelsHigh == 80 && claimed.pixelsHigh == 80)
         // 세 상태는 서로 다른 그림이다(버튼 · 칩 · 받음 표시).
         let a = try #require(claimable.representation(using: .png, properties: [:]))
         let b = try #require(progress.representation(using: .png, properties: [:]))

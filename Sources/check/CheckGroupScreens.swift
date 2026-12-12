@@ -468,6 +468,29 @@ struct GroupBarIconButton: View {
 
 // MARK: - 개인 홈 카드(GR-02 · DV-04 · PR-03 개인)
 
+/// '루비 N개를 받았어요 [상점 ›]'(맥 셋째 판 4-4-4 4번 — 둘째 판의 '첫 캐릭터를 골라 보세요' 줄은 뺐다, [상점 ›]이 그 일이다).
+struct WelcomeRubyLine: View {
+    static func text(_ amount: Int) -> String { "루비 \(amount)개를 받았어요" }
+    static let shopButton = "상점 ›"
+    let amount: Int
+    let onShop: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            RubyIcon(size: 12)
+            Text(Self.text(amount))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+            Spacer(minLength: 6)
+            Button(Self.shopButton, action: onShop)
+                .buttonStyle(.plain)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CheckTheme.accent)
+        }
+    }
+}
+
 struct PersonalHomeCard: View {
     let store: WorkTimerStore
 
@@ -484,6 +507,10 @@ struct PersonalHomeCard: View {
             }
             .frame(minHeight: 27)
             // 설명 두 줄('그룹에 들면 …')은 뺐다(맥 셋째 판 §4-3-3 5) — 제목과 아래 세 단추가 같은 말이다(처음 켜기 카드와 같은 모양).
+            // 새로 가입한 사람에게만 가입 보상 한 줄(§4-4-4 4번). 수는 서버가 준 지금 잔량이다(가입 직후 잔량 = 가입 보상 — 앱에 박지 않는다).
+            if store.showsWelcomeRuby, let ruby = store.rubyBalance, ruby > 0 {
+                WelcomeRubyLine(amount: ruby) { store.openShop(tab: .characters) }
+            }
             let outgoing = store.outgoingJoinRequests
             // 끝난 요청은 그 줄이 있던 자리에 한 번 '들어가지 못했어요'(§4-3-3 6). 들어온 것은 그룹 카드가 대신 선다.
             let closed = store.groupJoinOutcomes.filter { !$0.joined }

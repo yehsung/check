@@ -40,6 +40,23 @@ enum OtherEditionText {
     static let ok = "알겠어요"
 }
 
+/// 처음 켤 때 한 번 저절로 여는 팝오버(맥 셋째 판 4-4-4 1번 · 둘째 판 acct-1). 판정은 순수(시험이 값으로 되묻는다).
+enum FirstRunPopover {
+    static let shownKey = "check.firstRun.popoverShown"
+    static let delay: TimeInterval = 0.8
+    /// 팝오버 맨 위 한 줄 — 메뉴 막대에 있다는 것만(아이콘 설명은 뺐다).
+    static let menuBarHint = "아잉체크는 화면 맨 위 메뉴 막대에 있어요"
+
+    /// 열 때인가: 아직 한 번도 안 열었고 · 로그인 전이고 · 앱스토어 판 첫 실행 안내 창이 이번에 뜨지 않는다.
+    static func shouldOpen(defaults: UserDefaults, hasSession: Bool, masFirstRunWindow: Bool) -> Bool {
+        !defaults.bool(forKey: shownKey) && !hasSession && !masFirstRunWindow
+    }
+
+    static func markShown(defaults: UserDefaults) {
+        defaults.set(true, forKey: shownKey)
+    }
+}
+
 /// 첫 실행 안내·다른 판 경고의 **순수 판정**(테스트가 두 판을 다 넣어 되묻는다).
 enum MacAppStoreOnboarding {
     /// 첫 실행 안내를 마쳤다(어느 버튼이든 · 창을 닫았든).

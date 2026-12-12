@@ -161,6 +161,8 @@ extension WorkTimerStore {
     /// 들어온 사람은 그 값을 모를 수 있어 Optional 이고, 모르면 미러를 세우지 않는다 — 서버 정본은 가입 때 이미 섰다.
     func completeSignUp(_ createdSession: SupabaseSession, email: String, displayName: String?, center: String?) async {
         let generation = sessionGeneration
+        // 이메일로 새 계정을 만들었다 — 개인 홈에 가입 보상 한 줄(맥 셋째 판 4-4-4 4번).
+        showsWelcomeRuby = true
         session = createdSession
         persistSession(createdSession, email: email, displayName: displayName)
         // 방금 가입 메타데이터로 실어 보낸 값이다(서버 트리거가 그대로 profiles 에 넣는다).

@@ -58,6 +58,15 @@ struct GroupCheckRow: View {
     }
 }
 
+extension GroupAccountCopy {
+    /// 가입 단추가 흐린 까닭(셋째 판 4-4-4 3번). 둘 다 했으면 nil(줄 없음).
+    static func signupCheckReason(age14: Bool, terms: Bool) -> String? {
+        if !terms { return "이용약관 · 개인정보 처리방침에 동의해 주세요" }
+        if !age14 { return "만 14세 이상인지 확인해 주세요" }
+        return nil
+    }
+}
+
 /// 가입 화면의 두 확인 칸(만 14세 · 약관).
 struct GroupSignUpChecks: View {
     @Bindable var state: GroupAccountState
@@ -66,6 +75,13 @@ struct GroupSignUpChecks: View {
         VStack(alignment: .leading, spacing: 6) {
             GroupCheckRow(title: GroupAccountCopy.age14, isOn: $state.signupAge14)
             GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.signupTermsAgreed, linksTerms: true)
+            // 체크가 빠져 가입 단추가 흐릴 때만 그 까닭 한 줄(맥 셋째 판 4-4-4 3번 — 전엔 단추가 까닭 없이 흐렸다).
+            if let reason = GroupAccountCopy.signupCheckReason(age14: state.signupAge14, terms: state.signupTermsAgreed) {
+                Text(reason)
+                    .font(.caption2)
+                    .foregroundStyle(CheckTheme.secondaryText)
+                    .padding(.top, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

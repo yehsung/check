@@ -351,6 +351,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 판 1 부트 주기 · 옛 판 막기(계약 §7-2 — WorkTimerStoreBootstrap). 로그인 전에도 돈다(그땐 client_release('macos')).
         // 실행 킥 **뒤**다 — 첫 조회가 킥의 토큰 돌리기를 기다린다. 물러남 · 양보 실행은 위에서 이미 돌아갔으니 여기 안 온다.
         store.startClientGateCycle()
+        // 맥 셋째 판 4-4-4 1번: 처음 켠 사람(세션 없음)에게 **한 번만** 팝오버를 저절로 연다 — 메뉴 막대 앱이라 아무 창도 안 떠
+        // '안 켜진 줄' 알았다. 앱스토어 판의 첫 실행 안내 창이 뜨는 실행은 그 창이 같은 말을 하니 건너뛴다(다음 실행도 묻지 않는다).
+        let masFirstRunWindow = MacAppStoreOnboarding.shouldShowFirstRun(edition: store.macEdition, defaults: .standard)
+        if masFirstRunWindow { FirstRunPopover.markShown(defaults: .standard) }
+        if FirstRunPopover.shouldOpen(defaults: .standard, hasSession: store.session != nil,
+                                      masFirstRunWindow: masFirstRunWindow) {
+            FirstRunPopover.markShown(defaults: .standard)
+            DispatchQueue.main.asyncAfter(deadline: .now() + FirstRunPopover.delay) { [weak self] in
+                guard let self, self.store.session == nil else { return }
+                self.store.showsFirstRunMenuBarHint = true
+                WindowTopAnchor.presentMenuPopover()
+            }
+        }
         // 케이크 아잉이 장식 원본(v0.3.66)을 시작 뒤 한가할 때 **메인 밖에서** 미리 굽는다. 처음 굽기는 무겁다(딸기 release ~78ms) —
         // 미리 안 구우면 케이크를 입은 사람의 첫 오버레이나, 케이크를 안 입은 사람이 울트라로 남의 케이크를 맞는 순간 메인이 그만큼 멎는다.
         // 조건 없이 누구에게나 한 번이다(`CakeAingFinish.prewarmDecorTemplates` 주석).
@@ -383,6 +396,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///
     /// 조립은 `TodoBoardWiring.assemble` 이 한다(여기서 `new` 를 흩뿌리면 투명도 스토어가 둘이 되는
     /// 사고를 아무도 못 막는다 — 그 함수 주석 참고). 이 메서드는 실행당 1회, 수명 소유만 갖는다.
+    /// 미션 줄 › 로 할 일 보드를 연다(셋째 판 4-4-5 2번). 캐릭터가 화면에 있으면 클릭으로 열 때와 같은 자리, 없으면(근무 밖)
+    /// 메뉴바 아래 화면 오른쪽 위 — 앵커를 오른쪽 위 구석 한 점으로 주면 보드가 그 왼쪽 · 위 정렬로 선다(`TodoBoardAnchor`).
+    private func openTodoBoardFromMission() {
+        guard let board = todoBoard?.board, let overlay = overlayController else { return }
+        if overlay.panel.isVisible {
+            board.open(anchor: overlay.panel.frame, screenVisibleFrame: TodoBoardWiring.screenVisibleFrame(for: overlay.panel))
+        } else if let visible = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
+            let corner = NSRect(x: visible.maxX - 12, y: visible.maxY - 12, width: 1, height: 1)
+            board.open(anchor: corner, screenVisibleFrame: visible)
+        }
+    }
+
     private func wireTodoBoard() {
         guard let overlay = overlayController else { return }
         let board = TodoBoardWiring.assemble(
@@ -392,6 +417,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isTodoEnabled: { [weak self] in self?.store.isTodoEnabled ?? false }
         )
         todoBoard = board
+        // 미션 줄 › '할 일'(맥 셋째 판 4-4-5 2번): 근무 밖에서도 보드를 연다 — 캐릭터가 떠 있으면 그 옆, 없으면 화면 오른쪽 위.
+        store.onOpenTodoBoard = { [weak self] in self?.openTodoBoardFromMission() }
         // 파일 결정자는 위 목록 파일과 **같은 함수**여야 한다(다르면 조정자가 실행 직후 "계정이 바뀌었다"로 읽고 파일을 갈아 끼운다).
         // 깨어남 통지는 NSWorkspace 의 센터에서만 온다 — 기본 센터(NotificationCenter.default)로는 didWake 가 안 온다.
         todoSync = TodoSyncWiring.live(

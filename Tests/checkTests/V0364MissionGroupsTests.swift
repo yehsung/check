@@ -660,14 +660,15 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
         let claimable = try Self.row(try Self.daily("daily_timing_bar"))
         let claimed = try Self.row(try Self.daily("daily_flappy"))
         let progress = try Self.row(try Self.daily("daily_chess"))
-        #expect([claimable, claimed, progress].allSatisfy { $0.pixelsHigh == 112 }, "줄 높이가 56pt 가 아니다")
-        let button = (x: CGFloat(196)...CGFloat(284), y: CGFloat(14)...CGFloat(42))
+        // 맥 셋째 판 4-4-5: 일일 줄은 모두 한 번이면 끝나는 줄 — 낮은 한 줄(40pt).
+        #expect([claimable, claimed, progress].allSatisfy { $0.pixelsHigh == 80 }, "일일 줄 높이가 40pt 가 아니다")
+        let button = (x: CGFloat(196)...CGFloat(284), y: CGFloat(6)...CGFloat(34))
         #expect(v0364GradientPixels(claimable, x: button.x, y: button.y) > 1_000, "채운 일일 줄에 [받기]가 없다")
         #expect(v0364GradientPixels(claimed, x: button.x, y: button.y) < 100 && v0364GradientPixels(progress, x: button.x, y: button.y) < 100)
-        let caption = (x: CGFloat(236)...CGFloat(286), y: CGFloat(36)...CGFloat(54))
+        let caption = (x: CGFloat(236)...CGFloat(286), y: CGFloat(8)...CGFloat(32))
         #expect(v0364GreenPixels(claimed, x: caption.x, y: caption.y) >= 40, "받은 일일 줄에 ✓ 받음이 없다")
-        // 보상 칩(오른쪽 위)과 [받기] 버튼의 루비는 **분홍 그림**이다(파란 💎 글자가 아니다).
-        let chip = (x: CGFloat(230)...CGFloat(290), y: CGFloat(2)...CGFloat(22))
+        // 보상 칩(오른쪽 · › 왼쪽)과 [받기] 버튼의 루비는 **분홍 그림**이다(파란 💎 글자가 아니다).
+        let chip = (x: CGFloat(200)...CGFloat(290), y: CGFloat(6)...CGFloat(34))
         let pinkChip = v0364PinkPixels(progress, x: chip.x, y: chip.y)
         let pinkButton = v0364PinkPixels(claimable, x: button.x, y: button.y)
         print("[v0364] 분홍 루비 — 진행 중 칩 \(pinkChip) · 받기 버튼 \(pinkButton)")
@@ -710,7 +711,8 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
         let timing = try Self.daily("daily_timing_bar")
         let idle = try Self.row(timing)
         let failed = try Self.row(timing, context: MissionClaimContext(dailyFailedKeys: ["daily_timing_bar"]))
-        let caption = (x: CGFloat(40)...CGFloat(200), y: CGFloat(36)...CGFloat(54))
+        // 낮은 한 줄 — 실패 문장은 제목 오른쪽 같은 줄(맥 셋째 판 4-4-5).
+        let caption = (x: CGFloat(40)...CGFloat(200), y: CGFloat(8)...CGFloat(32))
         #expect(v0364AmberPixels(idle, x: caption.x, y: caption.y) == 0)
         #expect(v0364AmberPixels(failed, x: caption.x, y: caption.y) > 60, "일일 받기가 실패한 줄에 실패 문장이 없다")
         // 누적 쪽 실패 키는 일일 줄에 안 선다(같은 이름이어도 묶음이 다르다).
@@ -736,12 +738,17 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
         #expect(total <= 292, "일일 머리가 한 줄에 안 들어간다(\(total)pt) — 안내를 줄여라")
         #expect(DailyMissionCopy.resetNote.contains("자정") && DailyMissionCopy.resetNote.contains("사라"))
         // 미션 화면이 그 안내를 실제로 일일 머리에 단다(문구만 있고 화면이 안 쓰면 위 단언은 공허하다 — 주석 제외).
+        // 맥 셋째 판 4-4-5 3번: 미션 화면은 그 안내를 머리 옆에 늘 붙이지 않고 제목 말풍선(help)으로 단다(주석 제외).
         let menu = V0317ShopTests.stripped(try V0317ShopTests.source("CheckMenuView.swift"))
-        #expect(menu.contains("MissionGroupHeader(title: DailyMissionCopy.sectionTitle, note: DailyMissionCopy.resetNote,"),
-                "미션 화면의 일일 머리에 '자정에 초기화' 안내가 없다")
-        // 그림으로도: 안내가 있는 머리와 없는 머리는 다르다(안내가 실제로 그려진다).
+        #expect(menu.contains("help: DailyMissionCopy.resetNote)"),
+                "미션 화면의 일일 머리 말풍선에 '자정에 초기화' 안내가 없다")
+        #expect(!menu.contains("MissionGroupHeader(title: DailyMissionCopy.sectionTitle, note:"), "일일 머리 옆에 안내 글이 다시 붙었다")
+        // 그림으로도: 부품의 note 는 여전히 그려지고(다른 묶음이 쓸 수 있다), help 는 그림에 아무것도 더하지 않는다.
         let bare = try v0364Bitmap(MissionGroupHeader(title: DailyMissionCopy.sectionTitle, pendingCount: 6).frame(width: 292))
         #expect(try CheckRenderDiff(bitmap.cgImage!, bare.cgImage!)?.looksDifferent == true, "머리 안내가 그림에 안 나타난다")
+        let helped = try v0364Bitmap(MissionGroupHeader(title: DailyMissionCopy.sectionTitle, pendingCount: 6,
+                                                        help: DailyMissionCopy.resetNote).frame(width: 292))
+        #expect(try CheckRenderDiff(helped.cgImage!, bare.cgImage!)?.looksSame == true, "말풍선 안내가 머리 옆 글로 그려졌다")
     }
 
     @Test("미션 화면 — 일일 줄은 3시간 줄 아래 · 일일 머리는 3시간 줄 위 · 일일이 없으면(옛 서버 · 빈 목록) 6줄만 숨고 3시간 줄은 남는다")
@@ -786,16 +793,19 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
                                                                               cappedToday: false, detail: "다음 하나까지 18분")), maxX: 330))
         let flappy = try #require(v0364DiffBox(all, try full(V0364Fixture.with("daily_flappy", achieved: false, claimed: false)), maxX: 330))
         let weekly = try #require(v0364DiffBox(all, try full(weekly: V0358Fixture.weekly(V0358Fixture.weeklyClaimedJSON())), maxX: 330))
-        let cumulative = try #require(v0364DiffBox(all, try full(achievements: V0358Fixture.fresh), maxX: 330))
+        // 누적 줄 하나의 숫자만 바꾼다(콕 23/50 → 30/50 — 줄 높이가 그대로인 변화). 받음 → 하는 중처럼 줄 높이가 바뀌면
+        // 창 높이가 달라져 비교가 통째로 갈린다(맥 셋째 판 4-4-5 부터 줄 높이는 상태를 따른다).
+        let cumulative = try #require(v0364DiffBox(all, try full(achievements: V0358Fixture.with("poke50", progress: 30)), maxX: 330))
         let noDaily = try full(nil)
         print("[v0364] 통째 — 창 \(CGFloat(all.pixelsHigh) / 2)pt · 3시간 y \(lap.minY) · 플래피(일일 둘째) y \(flappy.minY) · 이번 주 y \(weekly.minY) · 누적 y \(cumulative.minY)")
         #expect(lap.minY > 20, "3시간 줄 위에 일일 머리 자리가 없다")
-        #expect(flappy.minY > lap.maxY + 64 - 4 && flappy.maxY < lap.maxY + 2 * 64 + 4, "일일 둘째 줄이 3시간 줄 아래 둘째 자리가 아니다")
-        // 일일 둘째(플래피) 아래로 일일 넷(셋째~여섯째) + 주간 머리가 더 선 뒤에야 이번 주 줄이다. 실측(2026-10-22): 플래피 356.5 · 이번 주 696.5.
-        #expect(weekly.minY > flappy.minY + 4 * 64 + 20, "이번 주 줄이 일일 6줄 · 주간 머리 아래가 아니다")
+        // 맥 셋째 판 4-4-5: 일일 줄은 낮은 한 줄(40 + 간격 8 = 48pt 한 칸).
+        #expect(flappy.minY > lap.maxY + 48 - 4 && flappy.maxY < lap.maxY + 2 * 48 + 4, "일일 둘째 줄이 3시간 줄 아래 둘째 자리가 아니다")
+        // 일일 둘째(플래피) 아래로 일일 넷(셋째~여섯째) + 주간 머리가 더 선 뒤에야 이번 주 줄이다.
+        #expect(weekly.minY > flappy.minY + 4 * 48 + 20, "이번 주 줄이 일일 6줄 · 주간 머리 아래가 아니다")
         #expect(cumulative.minY > weekly.maxY, "누적 절이 주간 묶음 아래가 아니다(누적 \(cumulative.minY) · 주간 \(weekly.maxY))")
-        #expect(noDaily.pixelsHigh < all.pixelsHigh && CGFloat(all.pixelsHigh - noDaily.pixelsHigh) / 2 == 6 * 64,
-                "일일 6줄의 높이가 6 × 64pt 가 아니다")
+        #expect(noDaily.pixelsHigh < all.pixelsHigh && CGFloat(all.pixelsHigh - noDaily.pixelsHigh) / 2 == 6 * 48,
+                "일일 6줄의 높이가 6 × 48pt 가 아니다(\(CGFloat(all.pixelsHigh - noDaily.pixelsHigh) / 2))")
     }
 
     @Test("팝오버 높이 — 일일 · 주간 · 누적이 다 붙어도 스크롤 창은 v0.3.56 의 줄 상한 그대로(창이 안 자란다) · 일일 없는 서버와 같다 · 최악 ≤ 700pt · 첫 열기와 같다")
@@ -1291,6 +1301,52 @@ private func v0364AccentPixels(_ bitmap: NSBitmapImageRep, x: ClosedRange<CGFloa
         for (name, pink, blue) in counts.prefix(3) {
             #expect(pink > 300, "\(name): 분홍이 \(pink)px 뿐이다")
             #expect(blue == 0, "\(name): 파란 픽셀 \(blue)px — 바깥 강조색이 루비를 덮었다")
+        }
+    }
+}
+
+
+// MARK: - 맥 셋째 판 4-4-5 미션 화면(UX3_SHOTS_DIR 이 있으면 PNG)
+
+@MainActor
+@Suite(.serialized) struct UX3MissionsRenderTests {
+    @Test("missions: 일일 머리 옆 글 없음(말풍선) · 3시간 안내 줄 안 그림 · 한 번짜리 줄은 낮은 한 줄 · › 가는 곳 표")
+    func missionsScreen() throws {
+        let status = V0364Fixture.status()
+        let weekly = V0358Fixture.weekly()
+        // 3시간 랩 안내는 스토어엔 남지만(시험 · 다른 화면 그대로) 미션 화면엔 그려지지 않는다.
+        let withLap = v0364RenderStore(achievements: status, weekly: weekly, notice: nil)
+        withLap.missionNotice = V0358Fixture.lapNotice
+        withLap.missionLapNotice = V0358Fixture.lapNotice
+        #expect(withLap.missionPanelNotice == nil)
+        withLap.missionNotice = "다른 안내"
+        #expect(withLap.missionPanelNotice == "다른 안내", "랩 안내 뒤에 온 다른 안내까지 숨겼다")
+        // 한 번짜리 줄 높이 · 여러 번 하는 줄 높이.
+        let rows = try #require(status.daily?.missions)
+        #expect(rows.allSatisfy { AchievementSectionLayout.rowHeight($0.row) == AchievementSectionLayout.compactRowHeight })
+        // 누적 줄: 하는 중인 여러 번 줄('23/50')만 높은 줄 · [받기] · 받음 줄은 목표가 커도 낮은 한 줄('팀 3명 채우기 [받기]').
+        for row in V0358Fixture.status().missions {
+            let compact = row.target <= 1 || row.state != .inProgress
+            #expect(AchievementSectionLayout.rowHeight(row) == (compact ? AchievementSectionLayout.compactRowHeight : AchievementSectionLayout.rowHeight),
+                    "\(row.key) 줄 높이")
+        }
+        // › 가는 곳 — 일일 게임 키 · 누적 키 앞부분. 모르는 키 · 숨긴 게임은 없음.
+        #expect(MissionDestination.resolve(key: "daily_tetris", group: .daily(game: "tetris")) == .miniGame(.tetris))
+        #expect(MissionDestination.resolve(key: "daily_chess", group: .daily(game: "chess")) == .duel("chess"))
+        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill")) == nil)
+        #expect(MissionDestination.resolve(key: "daily_bump_soccer", group: .daily(game: "bump_soccer")) == nil)
+        #expect(MissionDestination.resolve(key: "todo_3", group: .achievement) == .todoBoard)
+        #expect(MissionDestination.resolve(key: "ultra_5", group: .achievement) == .poke(ultra: true))
+        #expect(MissionDestination.resolve(key: "poke_50", group: .achievement) == .poke(ultra: false))
+        #expect(MissionDestination.resolve(key: "team_3", group: .achievement) == nil)
+        #expect(MissionDestination.resolve(key: "streak_14", group: .achievement) == nil)
+        guard let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"] else { return }
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        for scheme in [ColorScheme.dark, .light] {
+            let panel = v0364RenderStore(achievements: status, weekly: weekly, notice: nil, line: scheme == .dark ? 1_900 : 1_901)
+            let bitmap = try v0364Bitmap(CheckMenuView(store: panel, previewFullMissionList: true).environment(\.colorScheme, scheme))
+            let png = try #require(bitmap.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("missions-full-\(scheme == .dark ? "dark" : "light").png"))
         }
     }
 }

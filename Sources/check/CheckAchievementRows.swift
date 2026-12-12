@@ -45,6 +45,10 @@ enum AchievementCopy {
     static let loadingCaption = MissionPanelCopy.loadingCaption
     /// 받기가 실패한 줄의 보조 문장(그 줄 안 — [받기]는 그대로 서 있다). 주간 줄도 같은 문장이다.
     static let claimFailedCaption = AchievementNoticeText.claimFailedRow
+    /// 낮은 한 줄(맥 셋째 판 4-4-5)에 쓰는 앞 마디.
+    static var claimFailedShort: String {
+        claimFailedCaption.components(separatedBy: " · ").first ?? claimFailedCaption
+    }
 
     /// 보상 칩의 글자 — "+20". 앞의 루비는 **그림**(`RubyIcon`)이다(v0.3.64 — 파란 💎 글자를 버렸다). 0 이면 칩이 없다(nil).
     static func reward(_ mission: AchievementStatus.Mission) -> String? {
@@ -273,6 +277,8 @@ struct MissionClaimContext {
     var claimEvent: (String) -> Void = { _ in }
     var eventInFlightKeys: Set<String> = []
     var eventFailures: [String: String] = [:]
+    /// 아직 안 한 줄의 › — 그 미션을 하는 곳으로 간다(맥 셋째 판 4-4-5 · 둘째 판 h7). 기본값은 아무것도 안 함.
+    var openDestination: (MissionDestination) -> Void = { _ in }
 
     func isInFlight(_ key: String) -> Bool {
         inFlightKeys.contains(key) || inFlightKeys.contains(WorkTimerStore.achievementClaimAllSlot)
@@ -539,6 +545,45 @@ struct MissionRubyBalance: View {
 ///  · 채웠고 안 받음 → 칩 · 숫자 대신 오른쪽에 [받기 💎+N](세로 가운데) · 바 가득(강조색) · 테두리 강조색.
 ///  · 받음 → 아이콘 · 바 · 칩이 근무색이고 진행 숫자 자리에 "✓ 받음".
 /// private 가 아닌 이유: 렌더 테스트가 이 줄 하나만 그려 ✓ · [받기]를 픽셀로 잰다(주간 줄과 같은 이유).
+/// 미션 줄 › 가 가는 곳(맥 셋째 판 4-4-5 · 둘째 판 syn h7). **키 앞부분 · 일일 게임 키로만** 고른다(아이콘 표와 같은 규약) —
+/// 모르는 키는 nil(› 없음)이라 서버가 미션을 더해도 안전하다. 근무 · 연속 · 폰 · 팀 · 주간 · 이벤트 줄은 › 가 없다.
+enum MissionDestination: Equatable {
+    /// 미니게임 창(그 게임을 고른 채 — nil 이면 창만).
+    case miniGame(MiniGameKind?)
+    /// 그 게임의 1:1 대기창(일일 · 누적 미션의 게임 키).
+    case duel(String)
+    /// 콕 화면(울트라 줄이면 울트라를 쓰는 곳).
+    case poke(ultra: Bool)
+    /// 할 일 보드(근무 밖에서도 — 캐릭터가 없으면 화면 오른쪽 위).
+    case todoBoard
+
+    /// › 로 여는 1:1 게임(스토어에 대기창 여는 길이 있는 것만). 0.4.6.1 에서 숨긴 게임(언덕 1:1 · 축구)은 넣지 않는다.
+    static let duelGames: Set<String> = ["gomoku", "chess", "tetris_duel", "rummy", "reversi", "mahjong",
+                                         "crossy_duel", "alkkagi", "yut", "tug"]
+
+    @MainActor
+    static func resolve(key: String, group: MissionRowGroup) -> MissionDestination? {
+        switch group {
+        case .daily(let game):
+            if let kind = MiniGameKind(rawValue: game) {
+                return MacGamesTakedown.hiddenSoloKinds.contains(kind) ? nil : .miniGame(kind)
+            }
+            return duelGames.contains(game) ? .duel(game) : nil
+        case .achievement:
+            let table: [(prefix: String, to: MissionDestination)] = [
+                ("todo", .todoBoard),
+                ("ultra", .poke(ultra: true)),
+                ("poke", .poke(ultra: false)),
+                ("minigame", .miniGame(nil)),
+                ("gomoku", .duel("gomoku")),
+                ("chess", .duel("chess")),
+                ("alkkagi", .duel("alkkagi")),
+            ]
+            return table.first { key.hasPrefix($0.prefix) }?.to
+        }
+    }
+}
+
 struct AchievementRowView: View {
     let mission: AchievementStatus.Mission
     /// 어느 묶음의 줄인가(v0.3.64). 기본값은 누적 미션 — 예전 호출부(`AchievementRowView(mission:)`)는 그대로다.
@@ -572,77 +617,90 @@ struct AchievementRowView: View {
         // 받기가 실패했으면 보조 문장 자리에 실패 문장(검토 지적 2026-10-19) — 줄 높이 · 위치는 그대로라 아무것도 밀리지 않고,
         // 누른 그 줄에서 보인다. [받기]가 서 있을 때만이다(그 사이 다른 기기에서 받았으면 실패는 더 뜻이 없다).
         let failed = state == .claimable && claim.hasFailed(mission.key, group: group)
-        HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(tint)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(mission.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(CheckTheme.primaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(squeeze)
-                    Spacer(minLength: 4)
-                    if state != .claimable, let characterID = mission.characterID {
-                        // 캐릭터 보상(v0.3.81) — 루비 칩 자리에 그 캐릭터의 작은 초상 + 이름.
-                        CharacterRewardLabel(characterID: characterID)
-                            .foregroundStyle(tint)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                            .background(Capsule().fill(tint.opacity(0.16)))
-                    } else if state != .claimable, let reward = AchievementCopy.reward(mission) {
-                        RubyRewardLabel(text: reward)
-                            .foregroundStyle(tint)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(tint.opacity(0.16)))
-                    }
-                }
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(CheckTheme.trackFill)
-                        Capsule()
-                            .fill(tint)
-                            .frame(width: max(0, proxy.size.width * mission.fraction))
-                    }
-                }
-                .frame(height: 4)      // MissionRowView 와 같은 관용구
-                HStack(spacing: 6) {
-                    Text(failed ? AchievementCopy.claimFailedCaption : mission.detail)
-                        .font(failed ? .caption2.weight(.semibold) : .caption2)
-                        .foregroundStyle(failed ? CheckTheme.pending : CheckTheme.secondaryText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(squeeze)
-                    Spacer(minLength: 4)
-                    switch state {
-                    case .claimed:
-                        HStack(spacing: 2) {
-                            Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
-                            Text(AchievementCopy.claimedMark).font(.caption2.weight(.bold))
+        // 셋째 판 4-4-5: 한 번이면 끝나는 줄은 낮은 한 줄 · 아직 안 한 줄엔 가는 곳 › (모르는 키는 없음).
+        let oneShot = AchievementSectionLayout.isCompact(mission)
+        let destination = state == .inProgress ? MissionDestination.resolve(key: mission.key, group: group) : nil
+        Group {
+            if oneShot {
+                compactRow(state: state, tint: tint, failed: failed, destination: destination)
+            } else {
+                HStack(spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 22)
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(mission.title)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(CheckTheme.primaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(squeeze)
+                            Spacer(minLength: 4)
+                            if state != .claimable, let characterID = mission.characterID {
+                                // 캐릭터 보상(v0.3.81) — 루비 칩 자리에 그 캐릭터의 작은 초상 + 이름.
+                                CharacterRewardLabel(characterID: characterID)
+                                    .foregroundStyle(tint)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 1)
+                                    .background(Capsule().fill(tint.opacity(0.16)))
+                            } else if state != .claimable, let reward = AchievementCopy.reward(mission) {
+                                RubyRewardLabel(text: reward)
+                                    .foregroundStyle(tint)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(tint.opacity(0.16)))
+                            }
+                            if let destination { MissionGoChevron { claim.openDestination(destination) } }
                         }
-                        .foregroundStyle(CheckTheme.working)
-                    case .inProgress:
-                        Text(AchievementCopy.count(mission))
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(CheckTheme.secondaryText)
-                    case .claimable:
-                        EmptyView()
+                        GeometryReader { proxy in
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(CheckTheme.trackFill)
+                                Capsule()
+                                    .fill(tint)
+                                    .frame(width: max(0, proxy.size.width * mission.fraction))
+                            }
+                        }
+                        .frame(height: 4)      // MissionRowView 와 같은 관용구
+                        HStack(spacing: 6) {
+                            Text(failed ? AchievementCopy.claimFailedCaption : mission.detail)
+                                .font(failed ? .caption2.weight(.semibold) : .caption2)
+                                .foregroundStyle(failed ? CheckTheme.pending : CheckTheme.secondaryText)
+                                .lineLimit(1)
+                                .minimumScaleFactor(squeeze)
+                            Spacer(minLength: 4)
+                            switch state {
+                            case .claimed:
+                                HStack(spacing: 2) {
+                                    Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+                                    Text(AchievementCopy.claimedMark).font(.caption2.weight(.bold))
+                                }
+                                .foregroundStyle(CheckTheme.working)
+                            case .inProgress:
+                                Text(AchievementCopy.count(mission))
+                                    .font(.caption2.weight(.semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(CheckTheme.secondaryText)
+                            case .claimable:
+                                EmptyView()
+                            }
+                        }
                     }
-                }
-            }
-            if state == .claimable {
-                MissionClaimButton(amount: mission.reward, inFlight: claim.isInFlight(mission.key, group: group),
-                                   characterID: mission.characterID) {
-                    // 캐릭터 보상 줄은 받기 함수가 다르다(`achievement_character_claim` — v0.3.81).
-                    if mission.characterID != nil { claim.claimCharacter(mission.key) } else { claim.claim(mission.key, group: group) }
+                    if state == .claimable {
+                        MissionClaimButton(amount: mission.reward, inFlight: claim.isInFlight(mission.key, group: group),
+                                           characterID: mission.characterID) {
+                            // 캐릭터 보상 줄은 받기 함수가 다르다(`achievement_character_claim` — v0.3.81).
+                            if mission.characterID != nil { claim.claimCharacter(mission.key) } else { claim.claim(mission.key, group: group) }
+                        }
+                    }
                 }
             }
         }
         .padding(.horizontal, 10)
-        .frame(height: AchievementSectionLayout.rowHeight)
+        .frame(height: AchievementSectionLayout.rowHeight(mission))
+        .contentShape(Rectangle())
+        // 아직 안 한 줄은 줄 어디를 눌러도 › 와 같은 곳으로(받기 버튼이 선 줄엔 갈 곳이 없다 — 버튼만 눌린다).
+        .onTapGesture { if let destination { claim.openDestination(destination) } }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.fieldFill))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -658,6 +716,81 @@ struct AchievementRowView: View {
         .animation(MissionClaimMotion.rowSettle(reduceMotion: reduces), value: AchievementRowAnimationKey(mission))
         // 버튼이 있으면 그 버튼이 따로 눌려야 한다(합치면 줄 전체가 한 요소가 돼 버튼 동작이 묻힌다).
         .accessibilityElement(children: state == .claimable ? .contain : .combine)
+    }
+}
+
+extension AchievementRowView {
+    /// 한 번이면 끝나는 줄(셋째 판 4-4-5 5번): 아이콘 · 이름 · (보상 · ›) 또는 [받기] 또는 ✓ 받음 — 막대 · '0/1' · 설명 없음.
+    @ViewBuilder
+    func compactRow(state: AchievementStatus.RowState, tint: Color, failed: Bool, destination: MissionDestination?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 22)
+            Text(mission.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(state == .claimable ? 0.8 : 1)
+            if failed {
+                // 낮은 한 줄엔 앞 마디('받지 못했어요')만 — 버튼이 바로 옆이라 '다시 눌러 주세요'는 말풍선으로.
+                Text(AchievementCopy.claimFailedShort)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(CheckTheme.pending)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help(AchievementCopy.claimFailedCaption)
+            }
+            Spacer(minLength: 4)
+            switch state {
+            case .claimed:
+                HStack(spacing: 2) {
+                    Image(systemName: "checkmark").font(.system(size: 8, weight: .bold))
+                    Text(AchievementCopy.claimedMark).font(.caption2.weight(.bold))
+                }
+                .foregroundStyle(CheckTheme.working)
+            case .inProgress:
+                if let characterID = mission.characterID {
+                    CharacterRewardLabel(characterID: characterID)
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(tint.opacity(0.16)))
+                } else if let reward = AchievementCopy.reward(mission) {
+                    RubyRewardLabel(text: reward)
+                        .foregroundStyle(tint)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(tint.opacity(0.16)))
+                }
+                if let destination { MissionGoChevron { claim.openDestination(destination) } }
+            case .claimable:
+                MissionClaimButton(amount: mission.reward, inFlight: claim.isInFlight(mission.key, group: group),
+                                   characterID: mission.characterID) {
+                    if mission.characterID != nil { claim.claimCharacter(mission.key) } else { claim.claim(mission.key, group: group) }
+                }
+            }
+        }
+    }
+}
+
+/// 미션 줄 끝 › (셋째 판 4-4-5 1번 — 누르면 그 미션을 하는 곳). 글자 색 · 크기는 다른 줄 끝 › 와 같다.
+struct MissionGoChevron: View {
+    static let help = "하러 가기"
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.right")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(CheckTheme.secondaryText)
+                .frame(width: 14, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(Self.help)
+        .accessibilityLabel(Self.help)
     }
 }
 
@@ -733,6 +866,8 @@ struct MissionGroupHeader: View {
     var pendingCount: Int = 0
     /// [N개 모두 받기](제보 11-17). 있으면 "받을 보상 N개" 자리에 선다 — 수는 그 버튼이 실제로 받는 수다(`MissionClaimAllOffer`).
     var claimAll: MissionClaimAllOffer? = nil
+    /// 제목에 마우스를 올리면 보이는 글(맥 셋째 판 4-4-5 3번 — 일일 머리 옆에 늘 붙던 "자정에 초기화 …"를 여기로).
+    var help: String? = nil
 
     @Environment(\.missionClaim) private var claim
 
@@ -743,6 +878,7 @@ struct MissionGroupHeader: View {
                 .foregroundStyle(CheckTheme.secondaryText)
                 .lineLimit(1)
                 .fixedSize()
+                .help(help ?? "")
             if let note {
                 Text(note)
                     .font(.caption2)
@@ -793,7 +929,17 @@ enum MissionGroupLayout {
 enum AchievementSectionLayout {
     /// 줄 높이 · 간격은 미션 화면 줄과 같다(56 · 8 — `MissionPanel.rowHeight/rowSpacing` 와 짝).
     static let rowHeight: CGFloat = 56
+    /// 낮은 한 줄(맥 셋째 판 4-4-5 5번 — 이름 · 보상 · › 만)의 높이.
+    static let compactRowHeight: CGFloat = 40
     static let rowSpacing: CGFloat = 8
+    /// 낮은 한 줄로 그리는가 — 한 번이면 끝나는 줄(목표 1: 한 판 하기 · 두기)과 [받기] · 받음 줄. 막대 · '0/1' · 설명이 없다.
+    /// 아직 하는 중인 여러 번 하는 줄('23/50')만 막대와 숫자를 남긴다(셋째 판 시안 missions3-go — '팀 3명 채우기 [받기]'도 한 줄).
+    static func isCompact(_ mission: AchievementStatus.Mission) -> Bool {
+        mission.target <= 1 || mission.state != .inProgress
+    }
+    static func rowHeight(_ mission: AchievementStatus.Mission) -> CGFloat {
+        isCompact(mission) ? compactRowHeight : rowHeight
+    }
     /// 소제목 줄 높이(글자 14 + 위 여백 6 — 위 줄들과 절을 가르는 틈). 세 묶음 머리가 같은 값이다(`MissionGroupLayout`).
     static let headerHeight: CGFloat = MissionGroupLayout.headerHeight
 
@@ -801,7 +947,14 @@ enum AchievementSectionLayout {
     static func height(_ state: AchievementSectionState) -> CGFloat {
         let rows = state.rowCount
         guard rows > 0 else { return 0 }
-        return rowSpacing + headerHeight + rowSpacing + CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing
+        // 줄마다 높이가 다르다(한 번짜리는 낮은 한 줄) — 그리는 줄과 같은 판정으로 더한다.
+        let rowSum: CGFloat
+        if case .loaded(let missions, _) = state {
+            rowSum = missions.reduce(0) { $0 + rowHeight($1) }
+        } else {
+            rowSum = CGFloat(rows) * rowHeight
+        }
+        return rowSpacing + headerHeight + rowSpacing + rowSum + CGFloat(rows - 1) * rowSpacing
     }
 }
 

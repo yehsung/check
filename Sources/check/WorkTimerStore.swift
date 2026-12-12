@@ -310,6 +310,7 @@ final class WorkTimerStore {
         guard isMenuPresented != presented else { return }
         isMenuPresented = presented
         if !presented { noteMenuClosedForHomeReturn() }
+        if !presented, showsFirstRunMenuBarHint { showsFirstRunMenuBarHint = false }
         // 셋째 판 — 새 버전 띠를 펼쳐 보여 준 팝오버가 닫히면 그 버전을 '봤다'로 적는다(다음부터 접힌 한 줄 · `UpdateBannerMemory`).
         if !presented { UpdateBannerMemory.shared.popoverDidClose() }
         if presented {
@@ -1671,6 +1672,16 @@ final class WorkTimerStore {
     /// v0.3.56 부터 이 줄은 **미션 화면**의 것이다 — 그 화면이 그리고 `closeMissionPanel()` 이 지운다
     /// (예전엔 울트라 화면이 그리고 `closeUltraPanel()` 이 지웠다).
     var missionNotice: String?
+    /// 마지막 3시간 랩 안내(맥 셋째 판 4-4-5 4번 — 미션 화면은 이 글을 그리지 않는다, `missionPanelNotice`). 스토어 값 · 시험은 그대로다.
+    @ObservationIgnored var missionLapNotice: String?
+    /// 미션 줄 › '할 일' 이 보드를 여는 길(AppDelegate 가 잇는다 — 보드는 거기 산다). nil 이면 아무것도 안 함.
+    @ObservationIgnored var onOpenTodoBoard: (() -> Void)?
+    /// 방금 새로 가입한 사람(맥 셋째 판 4-4-4 4번) — 개인 홈 카드에 '루비 N개를 받았어요 [상점 ›]' 한 줄. 상점을 열거나 로그아웃하면 내린다.
+    var showsWelcomeRuby = false
+    /// 처음 켜서 저절로 연 팝오버의 맨 위 한 줄(셋째 판 4-4-4 1번). 팝오버가 닫히면 내린다(그 한 번만).
+    var showsFirstRunMenuBarHint = false
+    /// 소셜 첫 로그인에서 서버 임시 별명이 붙은 새 계정이었다 — 별명을 정하고 나면 위 한 줄을 세운다(옛 계정의 나이 확인만이면 세우지 않는다).
+    @ObservationIgnored var welcomeRubyPendingProfile = false
     /// 서버가 말해 준 미션 1호 목표 초(nil = 아직 모름). **판정용이 아니라 발화 시점 계산용이다** —
     /// 클라가 3시간을 넘겼다고 판단해도 받는지 여부는 서버가 정한다.
     @ObservationIgnored var ultraMissionTargetSeconds: Int?
@@ -4605,6 +4616,8 @@ extension WorkTimerStore {
         workStateOwnerUserID = session?.userID ?? defaults.string(forKey: Self.userIDKey) ?? workStateOwnerUserID
         // 세대를 올려 이 시점 이후 완료되는 낡은 Task 의 부수효과를 차단한다(토큰 만료 로그아웃 공통 경로).
         sessionGeneration += 1
+        showsWelcomeRuby = false
+        welcomeRubyPendingProfile = false
         currentSessionID = nil
         hasActivatedStoredSession = false
         membershipConfirmed = false

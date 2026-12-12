@@ -1559,7 +1559,8 @@ struct CheckMenuView: View {
                             weeklyWork: store.weeklyWork,
                             hasLoaded: store.missionsLoaded,
                             hasFailed: store.ultraBalanceFailed,
-                            notice: store.missionNotice,
+                            // 셋째 판 4-4-5 4번: 저절로 받는 '3시간 채웠어요 — 루비 +3' 줄은 그리지 않는다(위 루비 숫자만 오른다).
+                            notice: store.missionPanelNotice,
                             // 도전 미션 절(v0.3.58). 고르는 자리는 `AchievementSectionState.make` 하나다 — 서버에 기능이 없으면 `.hidden`.
                             achievementSection: AchievementSectionState.make(status: store.achievements,
                                                                              unavailable: store.achievementsUnavailable,
@@ -1588,7 +1589,9 @@ struct CheckMenuView: View {
                                 // 이벤트 미션 받기(크리스마스 근무 미션 → 순록 아잉이 · `event_mission_claim`). 떠 있음 · 실패 안내는 따로 센다.
                                 claimEvent: { store.claimEventMission(key: $0) },
                                 eventInFlightKeys: store.eventMissionClaimsInFlight,
-                                eventFailures: store.eventMissionClaimFailures
+                                eventFailures: store.eventMissionClaimFailures,
+                                // 셋째 판 4-4-5 1 · 2번: 아직 안 한 줄의 › — 그 미션을 하는 곳으로.
+                                openDestination: { store.openMissionDestination($0) }
                             ),
                             // 미션 화면이 떠 있으니 이 sync 가 도전 미션도 다시 묻는다(`achievementsReason(forWallet:)`).
                             onRetry: { store.syncUltraWallet(reason: .panelOpen) },
@@ -6688,12 +6691,16 @@ private struct MissionPanel: View {
     /// 안내줄 + 주간 묶음(머리 + 줄) + 누적 절. 창 높이를 정하는 것은 이 값이 아니라 `capHeight`(예전 줄 상한)다 — 넘치면 스크롤이다.
     /// 크리스마스 이벤트 묶음(맨 위)도 센다 — 묶음 + 뒤 간격(`EventMissionSectionLayout`). 줄이 없으면 0.
     static func contentHeight(missionRowCount: Int, dailyRowCount: Int, hasNotice: Bool, hasWeekly: Bool,
-                              achievementSection: AchievementSectionState, eventRowCount: Int = 0) -> CGFloat {
+                              achievementSection: AchievementSectionState, eventRowCount: Int = 0,
+                              dailyCompactRowCount: Int = 0) -> CGFloat {
         let groupHeader = MissionGroupLayout.headerHeight + rowSpacing
         let dailyRows = max(1, missionRowCount) + dailyRowCount
         let weekly = hasWeekly ? rowSpacing + groupHeader + rowHeight : 0
+        // 셋째 판 4-4-5 5번: 한 번이면 끝나는 일일 줄은 낮은 한 줄(`AchievementSectionLayout.compactRowHeight`).
+        let compactSaving = CGFloat(min(dailyCompactRowCount, dailyRowCount))
+            * (rowHeight - AchievementSectionLayout.compactRowHeight)
         return EventMissionSectionLayout.height(rowCount: eventRowCount)
-            + groupHeader + listContentHeight(rowCount: dailyRows) + (hasNotice ? noticeStripHeight : 0)
+            + groupHeader + listContentHeight(rowCount: dailyRows) - compactSaving + (hasNotice ? noticeStripHeight : 0)
             + weekly + AchievementSectionLayout.height(achievementSection)
     }
 
@@ -6706,16 +6713,19 @@ private struct MissionPanel: View {
         // 묶음 머리 · 일일 줄 · 주간 줄 · 누적 절도 같은 셈에 든다 — 빼고 세면 스크롤로 넘어가야 할 높이를 펼쳐 창이 자란다.
         let contentHeight = Self.contentHeight(missionRowCount: missions.count, dailyRowCount: daily.count,
                                                hasNotice: noticeHeight > 0, hasWeekly: weeklyRow != nil,
-                                               achievementSection: achievementSection, eventRowCount: eventMissions.count)
+                                               achievementSection: achievementSection, eventRowCount: eventMissions.count,
+                                               dailyCompactRowCount: daily.filter { AchievementSectionLayout.isCompact($0.row) }.count)
         let rows = VStack(spacing: Self.rowSpacing) {
             // ── 크리스마스 이벤트(맨 위) — 서버가 항목을 줄 때만(기간 밖 · 옛 서버면 묶음째 없다 · 간격도 없다) ──
             if !eventMissions.isEmpty {
                 EventMissionSectionView(rows: eventMissions)
             }
             // ── 일일 미션(v0.3.64) — 머리 · 3시간 줄 · 안내줄 · 서버 일일 줄 ──
-            MissionGroupHeader(title: DailyMissionCopy.sectionTitle, note: DailyMissionCopy.resetNote,
+            // 셋째 판 4-4-5 3번: "자정에 초기화 …"는 제목 옆에 늘 붙이지 않고 제목 말풍선으로.
+            MissionGroupHeader(title: DailyMissionCopy.sectionTitle,
                                pendingCount: dailyClaimableCount,
-                               claimAll: MissionClaimAllOffer.daily(dailyMissions))
+                               claimAll: MissionClaimAllOffer.daily(dailyMissions),
+                               help: DailyMissionCopy.resetNote)
             if missions.isEmpty {
                 Text(hasLoaded ? MissionPanelCopy.emptyCaption
                                : (hasFailed ? MissionPanelCopy.failedCaption : MissionPanelCopy.loadingCaption))
@@ -7343,8 +7353,17 @@ private struct LoginPanel: View {
         }
     }
 
+    /// 로그인 카드 + (처음 켜서 저절로 연 팝오버면) 맨 위 한 줄(맥 셋째 판 4-4-4 1번).
     @ViewBuilder
     private var loginCard: some View {
+        VStack(spacing: 8) {
+            if store.showsFirstRunMenuBarHint { FirstRunMenuBarHint() }
+            loginCardBody
+        }
+    }
+
+    @ViewBuilder
+    private var loginCardBody: some View {
         VStack(spacing: 12) {
             if showsCreatedCode, let code = store.createdTeamCode {
                 BrandHeader(subtitle: "팀 생성 완료")
@@ -7375,6 +7394,7 @@ private struct LoginPanel: View {
                     .opacity(store.syncMessage == "로그인 필요" ? 0 : 1)
                     .accessibilityHidden(store.syncMessage == "로그인 필요")
                 switchLink
+                LoginSettingsQuitRow()
             } else {
                 BrandHeader(subtitle: subtitle)
                 PanelDivider()
@@ -7402,6 +7422,7 @@ private struct LoginPanel: View {
                     }
                 }
                 links
+                // 옛 서버(소셜 로그인 없음) 화면은 d190aabe 그림 그대로 둔다(LegacyBaselineTests) — 설정 · 앱 끄기 줄은 새 화면에만.
             }
         }
         .padding(14)
@@ -7911,6 +7932,48 @@ struct PasswordResetFormModel: Equatable {
     static func looksLikeEmail(_ text: String) -> Bool {
         let parts = text.split(separator: "@", omittingEmptySubsequences: false)
         return parts.count == 2 && !parts[0].isEmpty && parts[1].contains(".")
+    }
+}
+
+/// 처음 켜서 저절로 연 팝오버 맨 위 한 줄(맥 셋째 판 4-4-4 1번) — 메뉴 막대를 가리키는 ↑ 와 글 한 줄.
+struct FirstRunMenuBarHint: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(CheckTheme.accent)
+            Text(FirstRunPopover.menuBarHint)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(CheckTheme.primaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 30)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.fieldFill))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.border, lineWidth: 1))
+    }
+}
+
+/// 로그인 카드 바닥 오른쪽 작은 글자 단추 '설정 · 앱 끄기'(맥 셋째 판 4-4-4 2번) — 로그인 전엔 팝오버 바닥 줄이 없어 끌 곳 · 설정을 열 곳이
+/// 없었다. 모양은 확인 덮개 · 막기 화면의 [앱 끄기]와 같다(오른쪽 아래 caption2 · 회색).
+struct LoginSettingsQuitRow: View {
+    static let settings = "설정"
+    var onSettings: () -> Void = { CheckSettingsWindowController.shared.show() }
+    var onQuit: () -> Void = { AppTerminationRequest.terminate() }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Spacer(minLength: 0)
+            Button(Self.settings, action: onSettings)
+                .buttonStyle(.plain)
+            Text("·")
+            Button(UpdateRequiredText.quit, action: onQuit)
+                .buttonStyle(.plain)
+        }
+        .font(.caption2)
+        .foregroundStyle(CheckTheme.secondaryText)
     }
 }
 

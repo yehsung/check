@@ -444,6 +444,7 @@ extension WorkTimerStore {
         missionNotice = lapsToday >= 2
             ? "3시간 채웠어요 — 루비 +\(perLap * lapsToday) (오늘 \(lapsToday)번)"
             : "3시간 채웠어요 — 루비 +\(perLap)"
+        missionLapNotice = missionNotice
         onRewardTrigger?(.ultraCharged)
     }
 

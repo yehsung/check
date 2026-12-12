@@ -29,6 +29,8 @@ extension WorkTimerStore {
     /// ([뽑기] 탭이면 조각 교환 전용 캐릭터만 그 교환 칸을 고른다 — `showGachaTab(for:)`).
     /// `origin` 이 캐릭터 고르기면 상점 ‹ 가 고르기로 돌아간다(첫 판 pop-18 '들어온 화면으로').
     func openShop(tab: ShopTab = .characters, select id: String? = nil, origin: ShopOrigin = .home) {
+        // 가입 보상 한 줄은 상점을 한 번 열면 할 일을 다 했다(셋째 판 4-4-4 4번).
+        showsWelcomeRuby = false
         if !isShopPanelVisible { toggleShopPanel() }
         guard isShopPanelVisible else { return }
         shopOrigin = origin

@@ -388,6 +388,12 @@ enum MegaphoneFeedRowPopup {
     static func present(_ items: [MegaphoneFeedRowAction], onSelect: @escaping (MegaphoneFeedRowAction) -> Void) {
         // 테스트 실행에서는 띄우지 않는다 — 팝업은 사용자가 고를 때까지 돌아오지 않는다(스위트가 멈춘다).
         guard !CheckPanelVisibility.isRunningTests, !items.isEmpty else { return }
+        let popup = makeMenu(items, onSelect: onSelect)
+        popup.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    /// 메뉴 한 벌을 짓는다(띄우지는 않는다 — 시험이 항목 · 고르기를 띄우지 않고 잰다). 과녁은 다음 팝업까지 붙잡아 둔다.
+    static func makeMenu(_ items: [MegaphoneFeedRowAction], onSelect: @escaping (MegaphoneFeedRowAction) -> Void) -> NSMenu {
         let target = Target(items: items, onSelect: onSelect)
         let popup = NSMenu()
         popup.autoenablesItems = false
@@ -401,7 +407,7 @@ enum MegaphoneFeedRowPopup {
             popup.addItem(entry)
         }
         retained = target
-        popup.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        return popup
     }
 }
 

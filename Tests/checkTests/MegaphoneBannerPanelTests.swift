@@ -370,7 +370,10 @@ struct MegaphoneBannerPanelTests {
 
         let window = try mbpSource("Sources/check/CheckMegaphoneBannerWindow.swift")
         let live = try #require(mbpBody(window, after: "static var live: Hooks"))
-        #expect(!live.contains("presentMenuPopover"), "[답장] 이 빠졌는데 배너가 팝오버를 띄우는 문을 들고 있다")
+        // 셋째 판(2026-12-12 · #d_UMZl7FceLmbN): ··· 의 신고 · 차단이 팝오버 1:1 자리에 시트를 세운다 — 팝오버를 여는 문은 그 한 갈래뿐이다
+        // ([답장] 은 여전히 없다 — 아래 '답장 흔적' 단언).
+        #expect(live.contains("presentPopover: { WindowTopAnchor.presentMenuPopover() }")
+                && live.components(separatedBy: "presentMenuPopover").count - 1 == 1, "팝오버를 여는 문이 ··· 시트 갈래 말고도 있다")
         #expect(live.contains("accessibilityDisplayShouldReduceMotion"), "동작 줄이기를 안 읽는다")
         #expect(live.contains("NSEvent.mouseLocation") && live.contains("visibleFrame"), "마우스 화면 · 보이는 틀을 안 읽는다")
         let view = try #require(mbpBody(window, after: "struct MegaphoneBannerView: View"))

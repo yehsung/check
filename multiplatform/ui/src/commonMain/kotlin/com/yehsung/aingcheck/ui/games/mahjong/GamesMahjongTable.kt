@@ -178,7 +178,9 @@ fun GamesMahjongTableView(
     onLeaveTable: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    MahjongTextScope { TableViewBody(store, mahjong, myName, myCharacter, onRules, onLeaveTable, modifier) }
+    // 〔판 14 출시 전 R09 · 아이폰 GamesMahjongTable .environment(\.colorScheme, .dark)〕 판 화면은 두 모드 다 늘 어둡게 — 밝은 모드에서
+    // 어두운 판 위에 흰 결과 카드 · 흰 [로비로] · 뒤로 · 책 단추가 떠 한 화면에 두 모드가 섞였다(Windows 판 화면도 늘 어두운 테마로 그려 왔다).
+    com.yehsung.aingcheck.ui.theme.AingDarkColors { MahjongTextScope { TableViewBody(store, mahjong, myName, myCharacter, onRules, onLeaveTable, modifier) } }
 }
 
 @Composable

@@ -44,6 +44,18 @@ fun AingTheme(mode: AingAppearanceMode, content: @Composable () -> Unit) {
     AingTheme(dark = mode.isDark(isSystemInDarkTheme()), content = content)
 }
 
+/**
+ * 이 자리만 어두운 색으로(글꼴 · 모양은 바깥 테마 그대로 물려받는다). 판 그림이 어두워 늘 어둡게 두는 화면(마작 판 — 아이폰
+ * `.environment(\.colorScheme, .dark)`)이 밝은 모드에서 카드 · 단추만 하얗게 섞이지 않게 쓴다.
+ */
+@Composable
+fun AingDarkColors(content: @Composable () -> Unit) {
+    val colors = AingColors.of(true)
+    MaterialTheme(colorScheme = AingColorScheme.of(true), typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        CompositionLocalProvider(LocalAingColors provides colors, LocalContentColor provides colors.label, content = content)
+    }
+}
+
 /** 다크 여부로 직접 고르는 입구(스냅숏·미리보기). [typography] 는 시험이 글꼴을 갈아 끼울 때만 준다. */
 @Composable
 fun AingTheme(dark: Boolean, typography: Typography? = null, content: @Composable () -> Unit) {

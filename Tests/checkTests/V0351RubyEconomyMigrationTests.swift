@@ -331,8 +331,9 @@ struct V0351RubyEconomyMigrationTests {
         #expect(server == [20, 10, 5])
         #expect(CheckMiniGameWindowView.rubyPrizes == server, "맥 상수 \(CheckMiniGameWindowView.rubyPrizes) ≠ 서버 \(server)")
         // 문구는 상수에서 **유도**된다 — 숫자를 다시 적은 문장이 생기면 여기서 갈린다.
-        #expect(CheckMiniGameWindowView.prizeCaption == "자정에 1·2·3등에게 루비 20·10·5")
-        #expect(CheckMiniGameWindowView.awardedChip == "루비 +20 받음")
+        // 셋째 판 decl-01 #2 · #4 — 바닥은 '자정에 1·2·3등 루비' 한 줄 · 액수는 트로피 줄 말풍선 · '루비 +20 받음' 칩은 뺐다.
+        #expect(CheckMiniGameWindowView.prizeCaption == "자정에 1·2·3등 루비")
+        #expect(CheckMiniGameWindowView.prizeHelp(players: nil) == "1·2·3등 루비 20·10·5")
         #expect(CheckMiniGameWindowView.prizeQuorum == 5)
     }
 

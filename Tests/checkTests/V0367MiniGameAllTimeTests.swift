@@ -806,12 +806,12 @@ struct V0367AllTimePanelTests {
         #expect(v67Count(today, footer, where: v67IsPrizeOrange) > 20, "대조군이 죽었다: [오늘] 바닥에 트로피가 없다")
         #expect(v67Count(allTime, footer, where: v67IsPrizeOrange) == 0, "[역대] 바닥에 상금 트로피가 남았다")
         #expect(v67DiffCount(today, allTime, footer) > 200, "[역대] 바닥 안내가 오늘 것과 같다")
-        // 카드 껍데기는 남는다 — 바닥 띠 왼쪽 위 모서리 안쪽(테두리 · fieldFill)이 두 판에서 같다.
-        let corner = CGRect(x: V67Geometry.rankLeft + 2, y: V67Geometry.footerTop + 2, width: 6, height: 6)
-        #expect(v67DiffCount(today, allTime, corner, tolerance: 4) == 0, "[역대] 바닥 카드의 크기·껍데기가 달라졌다")
+        // 셋째 판 decl-01 #7 — [역대] 바닥 풀이 두 줄('사람마다 …' · '날짜는 …')을 뺐다. 카드 껍데기도 그리지 않고 자리만 비워 둔다
+        // (옛 기대: 두 판의 바닥 카드 모서리가 같다 → 새 기대: [역대] 바닥 띠 자리에 아무것도 없다 — 바탕과 같다).
+        #expect(v67Count(allTime, footer, where: { r, g, b in max(r, g, b) > 90 }) == 0, "[역대] 바닥에 글 · 아이콘이 남았다")
     }
 
-    @Test("[역대] 행은 점수 앞 고정 칸에 날짜('9/13')를 그리고, 점수 칸은 움직이지 않는다")
+    @Test("[역대] 행에는 날짜 칸이 없다 — 날짜가 있으나 없으나 줄이 같다(셋째 판 decl-01 #6 · 날은 줄 말풍선)")
     func allTimeRowsDrawTheDateInItsOwnColumn() throws {
         defer { MiniGameSpaceKey.remove() }
         func render(days: Bool) throws -> NSBitmapImageRep {
@@ -823,12 +823,8 @@ struct V0367AllTimePanelTests {
         }
         let with = try render(days: true)
         let without = try render(days: false)
-        let diff = try #require(v67DiffBounds(with, without), "날짜가 있으나 없으나 행이 같다 — 날짜를 안 그린다")
-        let minX = Double(diff.minX) / 2, maxX = Double(diff.maxX) / 2
-        #expect(minX >= Double(V67Geometry.dateLeft) - 2 && maxX <= Double(V67Geometry.dateRight) + 2,
-                "날짜 차이가 날짜 칸(\(V67Geometry.dateLeft)…\(V67Geometry.dateRight)pt) 밖이다: \(minX)…\(maxX)pt — 점수나 이름이 밀렸다")
-        let top = Double(diff.minY) / 2
-        #expect(top >= Double(V67Geometry.bodyTop) - 1, "날짜가 머리글에 그려졌다")
+        // 옛 기대(날짜 칸에 '9/13'이 그려진다)는 셋째 판 decl-01 #6 으로 뒤집혔다 — 날짜는 줄 말풍선('10월 11일에 처음 낸 점수예요')이다.
+        #expect(v67DiffBounds(with, without) == nil, "역대 줄에 날짜 칸이 돌아왔다")
         v67Save(with, "v0367-alltime-dates")
     }
 
@@ -934,7 +930,9 @@ struct V0367AllTimePanelTests {
         #expect(panel.contains("private var showsChampionCard: Bool { !showsAllTime && store.miniGameYesterdayWinner != nil }"))
         // 2026-12-07 아잉 탱크: 상금이 없는 게임이라 오늘 판 바닥이 루비 안내 대신 '상금 없음' 띠다(설계서 §1) — 역대 판이 먼저인 것은 그대로.
         #expect(panel.contains("if showsAllTime { allTimeFooter } else if store.miniGameKind == .tank { tankNoPrizeFooter } else { prizeFooter }"))
-        #expect(panel.contains("dateCaption: entry.dayCaption"), "역대 행에 날짜를 안 넘긴다")
+        // 셋째 판 decl-01 #6 — 역대 줄의 날짜 칸을 뺐다. 그 날은 줄 말풍선('10월 11일에 처음 낸 점수예요')이다.
+        #expect(!panel.contains("dateCaption: entry.dayCaption"), "역대 행에 날짜 칸이 돌아왔다")
+        #expect(panel.contains("help: Self.firstDayHelp(entry.day)"), "역대 줄에 처음 낸 날 말풍선이 없다")
         #expect(!panel.contains("Date()"), "창 콘텐츠가 시계를 읽는다")
     }
 }

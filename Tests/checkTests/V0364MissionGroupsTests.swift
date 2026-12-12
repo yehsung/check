@@ -861,8 +861,9 @@ private func v0364Calls(_ host: String, _ rpc: String = "achievements_status") -
     @MainActor
     func prizes() {
         #expect(CheckMiniGameWindowView.rubyPrizes == [20, 10, 5])
-        #expect(CheckMiniGameWindowView.prizeCaption == "자정에 1·2·3등에게 루비 20·10·5")
-        #expect(CheckMiniGameWindowView.awardedChip == "루비 +20 받음")
+        // 셋째 판 decl-01 #2 · #4 — 액수는 트로피 줄 말풍선 한 곳 · 어제 1등 칩은 뺐다.
+        #expect(CheckMiniGameWindowView.prizeCaption == "자정에 1·2·3등 루비")
+        #expect(CheckMiniGameWindowView.prizeHelp(players: 6) == "1·2·3등 루비 20·10·5 · 오늘 6명 참여")
     }
 
     @Test("💎 0 — Sources/** 전부(맥 · CheckCore · CheckMobileKit · CheckMobileShared · 위젯, 주석 걷음)에 💎 가 한 글자도 없다 · 보상 문구도 루비 그림 + 숫자 · 신청 말풍선은 '루비 N'")

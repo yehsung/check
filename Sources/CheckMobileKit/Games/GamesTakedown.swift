@@ -43,6 +43,13 @@ package enum GamesTakedown {
     /// 코어 목록은 맥 · 맥 시험이 같이 읽으므로 그대로 두고, 아이폰이 부르는 자리에서 거른다(목록 차례 그대로).
     package static func shown(_ kinds: [MiniGameKind]) -> [MiniGameKind] { kinds.filter { !hides($0.rawValue) } }
 
+    /// 그룹 설정 '모두 막기'를 **끌 때** 남길 값(12-12 숨김 검토) — 보이는 줄은 비우고, 저장된 값 가운데 내린 게임 키만 남긴다.
+    /// 내린 게임(윷놀이 · 줄다리기 · 언덕 드라이브 · 박치기 축구)은 줄이 없어 되살릴 길이 없다 — 빈 값으로 두면 켰다 끄기만 해도
+    /// [저장]이 켜지고, 누르면 맥에서 막아 둔 그 키가 서버에서 조용히 풀린다. 안드로이드 판 14 `GroupGameBlocksCard`(9cbade947)와 같은 규칙.
+    package static func keptWhenAllOff(_ saved: [String]) -> [String] {
+        GameBlockKey.normalized(saved.filter { hides($0) })
+    }
+
     /// 가입 전 한 줄(미리보기 · 가입 요청 · 공개 목록 · 로그인 전 코드) — 내린 게임은 이름을 말하지 않는다. 그것만 막은 그룹이면 nil(줄 없음).
     /// 안드로이드 판 14 `GameBlockText.preJoinLine` 의 내림 거르기와 같은 결과다(코어 글자 함수는 맥과 같이 쓰므로 여기서 거른다).
     package static func preJoinLine(_ keys: [String]?) -> String? {

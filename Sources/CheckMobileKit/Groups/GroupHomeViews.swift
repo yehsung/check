@@ -969,7 +969,8 @@ struct GroupGameBlocksEditor: View {
                     Spacer(minLength: 0)
                 }
                 checkRow(GameBlockText.settingsAll, detail: GameBlockText.settingsAllDetail, checked: allOn, enabled: !saving, isLast: false) { on in
-                    draft = on ? [GameBlockKey.all] : []
+                    // 〔12-12 숨김 검토〕 끌 때 보이는 줄만 비운다 — 내린 게임을 이미 막아 둔 키는 남긴다(`GamesTakedown.keptWhenAllOff`).
+                    draft = on ? [GameBlockKey.all] : GamesTakedown.keptWhenAllOff(saved)
                 }
                 // 〔12-11 내림〕 내린 게임(윷놀이 · 줄다리기)은 줄이 없다 — 이미 막아 둔 값은 `current` 에 남아 저장해도 지우지 않는다.
                 let rows = GamesTakedown.shownBlockKeys

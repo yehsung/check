@@ -184,9 +184,9 @@ func theMenuBarDotLightsForARummyInvite() throws {
 @Test
 func thePopoverShowsTheRummyInviteBanner() throws {
     let menu = try rwMac("CheckMenuView.swift")
-    #expect(menu.contains("if store.isSignedIn, tetrisBannerInvite != nil { return .tetrisInvite } "
-                          + "if store.isSignedIn, rummyBannerInvite != nil { return .rummyInvite }"))
-    #expect(menu.contains("case .rummyInvite: return Self.rummyInviteBannerHeight"))
+    #expect(menu.contains("out.append((.tetrisInvite, TopBannerOrder.expiry(i), 1)) } "
+                          + "if let r = rummyBannerInvite { out.append((.rummyInvite,"))
+    #expect(menu.contains("case .rummyInvite: return inviteBannerHeight(stake: rummyBannerInvite?.stake)"))
     #expect(CheckMenuView.rummyInviteBannerHeight == CheckMenuView.tetrisInviteBannerHeight)
     #expect(menu.contains("previewRummyInvite ?? store.rummy.incomingInvites.first"))
     // 두 자리(무소속 화면 맨 위 · 헤더 카드 아래) 모두 테트리스 배너 바로 뒤에 선다.

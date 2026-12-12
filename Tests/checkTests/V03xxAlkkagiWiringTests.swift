@@ -262,10 +262,10 @@ struct V03xxAlkkagiWiringTests {
     @Test
     func thePopoverShowsTheAlkkagiInviteBannerInBothSpots() throws {
         let menu = try akwMac("CheckMenuView.swift")
-        #expect(menu.contains("if store.isSignedIn, crossyDuelBannerInvite != nil { return .crossyDuelInvite } "
-                                + "if store.isSignedIn, alkkagiBannerInvite != nil { return .alkkagiInvite }"))
+        #expect(menu.contains("out.append((.crossyDuelInvite, TopBannerOrder.expiry(i), 1)) } "
+                                + "if let i = alkkagiBannerInvite { out.append((.alkkagiInvite,"))
         #expect(menu.contains("case crossyDuelInvite case alkkagiInvite"))
-        #expect(menu.contains("case .alkkagiInvite: return Self.alkkagiInviteBannerHeight"))
+        #expect(menu.contains("case .alkkagiInvite: return inviteBannerHeight(stake: alkkagiBannerInvite?.stake)"))
         #expect(CheckMenuView.alkkagiInviteBannerHeight == 92)
         #expect(menu.contains("previewAlkkagiInvite ?? store.alkkagi.visibleIncoming"))
         #expect(!menu.contains("store.alkkagi.incoming.first"), "배너가 스토어가 걷기 전 목록을 읽는다")

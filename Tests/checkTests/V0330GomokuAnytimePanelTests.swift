@@ -340,7 +340,7 @@ struct V0330GomokuAnytimePanelTests {
         for gate in ["isWorking", "startedAt"] {
             #expect(!property.contains(gate), "배너가 '\(gate)' 를 본다 — 근무 밖 신청이 안 보인다")
         }
-        #expect(menu.contains("if store.isSignedIn, gomokuBannerInvite != nil { return .gomokuInvite }"), "배너 순위 판정에 조건이 붙었다")
+        #expect(menu.contains("if let i = gomokuBannerInvite { out.append((.gomokuInvite, TopBannerOrder.expiry(i), 1)) }"), "배너 순위 판정에 조건이 붙었다")
 
         let panel = try m2gSource("GomokuPanel.swift")
         let banner = try #require(m2gRegion(panel, from: "struct GomokuInviteBanner: View {", to: "private struct GomokuActionButton: View {"))
@@ -349,7 +349,8 @@ struct V0330GomokuAnytimePanelTests {
             #expect(!banner.contains(clock), "배너 본체가 '\(clock)' 를 읽는다 — 팝오버가 매초 다시 그려진다")
         }
         let leaf = try #require(m2gRegion(panel, from: "struct GomokuInviteBannerCountdown: View {", to: "private struct GomokuNoticeLine: View {"))
-        #expect(leaf.contains("GomokuCountdownText(expiresAt: invite.expiresAt, isLive: controlActiveState != .inactive)"),
+        // 셋째 판(decl-03 #2): 열두 띠 공용 알약(`DuelInviteCountdownPill` — 잎 · controlActiveState 가 비활성이면 멈춘다).
+        #expect(leaf.contains("DuelInviteCountdownPill(expiresAt: invite.expiresAt)"),
                 "초 잎이 닫힌 팝오버에서도 돈다(또는 스토어 시계를 읽어 비근무에서 멈춘다)")
     }
 }

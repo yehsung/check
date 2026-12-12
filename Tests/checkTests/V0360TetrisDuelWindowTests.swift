@@ -643,8 +643,8 @@ func theAppWiresTheTetrisDuelWindowAndAllItsDoors() throws {
 
     let menu = twStripped(try twSource("CheckMenuView.swift"))
     #expect(twCount("tetrisInviteBanner", in: menu) >= 3, "테트리스 배너를 그리는 자리가 모자란다(무소속·메인 화면)")
-    #expect(menu.contains("if store.isSignedIn, tetrisBannerInvite != nil { return .tetrisInvite }"))
-    #expect(menu.contains("case .tetrisInvite: return Self.tetrisInviteBannerHeight"), "배너 높이가 행수 예산에 안 들어간다")
+    #expect(menu.contains("if let i = tetrisBannerInvite { out.append((.tetrisInvite, TopBannerOrder.expiry(i), 1)) }"))
+    #expect(menu.contains("case .tetrisInvite: return inviteBannerHeight(stake: tetrisBannerInvite?.stake)"), "배너 높이가 행수 예산에 안 들어간다")
 }
 
 @Test

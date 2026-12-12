@@ -569,9 +569,9 @@ func stakePromptDimsTheLobbyAndDrawsThreeStakeButtons() throws {
     let challengeInk = gpAccentInk(chosen[1], rect: buttons)
     #expect(cancelInk < 2_000, "고르기 전인데 확인 단추가 채워져 있다(라벤더 \(cancelInk)px) — 누를 수 있어 보인다")
     #expect(challengeInk > 20_000, "판돈을 골랐는데 확인 단추가 [도전하기](채운 라벤더)로 안 바뀌었다(\(challengeInk)px)")
-    // 요약 줄도 고른 판돈을 말한다("판돈 5 · 이기면 +5").
-    #expect(gpMaxChannelDifference(open, chosen[1], rect: CGRect(x: sheet.minX, y: gpStakeRowY + 30, width: sheet.width, height: 24)) > 60,
-            "판돈을 골랐는데 요약 줄이 안 섰다")
+    // 판돈을 고르면 도움 줄 '이기면 판돈만큼 더 받아요'가 선다(셋째 판 decl-07 — 요약 줄 '판돈 5 · 이기면 +5' 는 뺐다 · 도움 줄은 흐린 글색).
+    #expect(gpMaxChannelDifference(open, chosen[1], rect: CGRect(x: sheet.minX, y: gpStakeRowY + 30, width: sheet.width, height: 24)) > 15,
+            "판돈을 골랐는데 도움 줄이 안 섰다")
 
     // ⑤ 루비가 모자란 판돈은 비활성 — **골라 둔 값이어도** 안 찬다(+ 까닭 한 줄이 뜬다) · 확인 단추도 꺼진다.
     let rich = try promptBitmap(selection: .ten, balance: 42)
@@ -1341,11 +1341,11 @@ func gomokuPanelKeepsClocksInLeavesAndUsesNoYellowBoxControls() throws {
     let menu = gpStripped(try gpSource("CheckMenuView.swift"))
     #expect(!menu.contains("expiresAt"), "팝오버가 신청 만료 시각을 직접 비교한다 — 판정은 스토어 결과만 읽는다")
     let longSession = try #require(menu.range(of: "if isMainScreen, showsLongSessionBanner { return .longSession }"))
-    let gomoku = try #require(menu.range(of: "if store.isSignedIn, gomokuBannerInvite != nil { return .gomokuInvite }"))
+    let gomoku = try #require(menu.range(of: "if let firstInvite { return firstInvite }"))
     let retro = try #require(menu.range(of: "if store.isSignedIn, store.showsRetroBanner { return .retro }"))
     #expect(longSession.lowerBound < gomoku.lowerBound && gomoku.lowerBound < retro.lowerBound,
             "배너 우선순위가 longSession > gomokuInvite > retro 가 아니다")
-    #expect(menu.contains("case .gomokuInvite: return Self.gomokuInviteBannerHeight"), "배너 높이가 목록 행수 예산에 안 들어간다")
+    #expect(menu.contains("case .gomokuInvite: return inviteBannerHeight(stake: gomokuBannerInvite?.stake)"), "배너 높이가 목록 행수 예산에 안 들어간다")
 
     let miniGame = gpStripped(try gpSource("MiniGamePanel.swift"))
     // v0.3.38: 머리글이 `MiniGameGameHeader`(internal 뷰)로 떨어져 나가면서 이 배선이 **두 조각**이 됐다

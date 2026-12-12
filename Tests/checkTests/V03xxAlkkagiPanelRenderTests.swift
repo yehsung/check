@@ -629,7 +629,10 @@ struct V03xxAlkkagiPanelRenderTests {
         var legacy = invite
         legacy.stake = nil
         let plain = try banner(legacy)
-        #expect(staked.pixelsHigh == plain.pixelsHigh, "판돈 줄이 배너 높이를 바꿨다")
+        // 셋째 판(decl-03 #3): 판돈을 모르는 옛 신청은 둘째 줄이 통째로 빠져 한 줄 낮다(예산 차 92 − 86).
+        #expect(Double(staked.pixelsHigh - plain.pixelsHigh) / 2
+                    == Double(CheckMenuView.gomokuInviteBannerHeight - CheckMenuView.inviteBannerOneLineHeight),
+                "판돈 줄 있는 띠와 없는 띠의 높이 차가 예산과 다르다")
         let line = CGRect(x: 12, y: 12, width: 316, height: 40)
         #expect(arMaxDifference(staked, plain, rect: line) > 60, "판돈 줄이 안 선다(기준선: 옛 신청)")
         #expect(AlkkagiText.inviteBannerTitle(name: "민수") == "민수님이 1:1 알까기 대결을 신청했어요")

@@ -249,6 +249,8 @@ final class CheckOverlayController {
     private var blinkTask: Task<Void, Never>?
     // 숨김 상태에서 찔림을 peek 로 보여주는 동안만 유효한 자동 퇴장 태스크. updateWorking 양쪽에서 취소한다.
     private var pokePeekTask: Task<Void, Never>?
+    /// 근무 밖 peek 동안 메시지 말풍선 자리만 클릭을 받게 하는 mouseMoved 모니터(맥 셋째 판 §3 h6 acct-3 — 8초).
+    private var peekBubbleMonitors: [Any] = []
     // 수신 메시지 큐를 한 건씩 흘리는 펌프. **큐가 비면 스스로 멈춘다**(nil 로 돌아온다) — 평시에는 없다.
     private var messageDrainTask: Task<Void, Never>?
     // 그룹 대화방 새 글 말풍선 펌프(MS-06). 메시지 펌프와 같은 규약 — 큐(`store.groupChat.bubbles`)가 비면 스스로 멈춘다.
@@ -755,6 +757,7 @@ final class CheckOverlayController {
         // (false) 정상 숨김 경로가 퇴장을 처리하므로 peek 의 지연 orderOut 이 뒤늦게 끼어들지 않게 취소한다.
         pokePeekTask?.cancel()
         pokePeekTask = nil
+        disarmPeekBubbleClicks()
         // 격발 중 근무 상태가 바뀌면(직접 종료·자동 마감·표시 토글) 전체화면을 즉시 접는다. 이 줄이 없으면
         // 화면을 덮은 채로 근무종료 인사가 재생되고, farewell 워치독이 orderOut 해도 **프레임이 전체화면인
         // 채로 남아** 다음 근무 시작 때 캐릭터가 화면 전체로 뜬다(게다가 클릭을 먹는 채로 남는다).
@@ -1105,6 +1108,7 @@ final class CheckOverlayController {
         // 굳은 문은 여기서도 먼저 연다 — 이 이벤트가 그 문을 통과해 들어왔더라도(패널이 클릭을 받는 상태),
         // 상한을 넘긴 격발이 남아 있으면 아래 `!isUltraActive` 가드가 이 클릭을 통째로 버린다.
         recoverStuckInputGates()
+        if handlePeekBubbleClick(at: location) { return }
         guard shouldBeVisible, !isUltraActive, withinBody(location) else { return }
         isDragCandidate = true
         didDrag = false
@@ -1185,6 +1189,50 @@ final class CheckOverlayController {
         if !(isBoardOpen?() ?? false) {
             engine.setDragFacing(0)
         }
+    }
+
+    // MARK: 근무 밖 메시지 말풍선 누르기(맥 셋째 판 §3 · 둘째 판 h6 acct-3)
+    //
+    // 근무 밖 peek 는 '마우스를 받지 않는 알림'이라 말풍선에 '›'가 있어도 눌리지 않았다. peek 8초 동안만 말풍선 자리에서 클릭 통과를
+    // 풀어(몸체 · 다른 자리는 그대로 통과) 그 클릭을 근무 중과 같은 길(`onOpenMessages`)로 보낸다. 콕 · 업데이트 · 근무 시작 말풍선은 그대로다.
+
+    /// peek 가 섰다 — 말풍선 자리 위 마우스를 지켜본다(정상 표시 중이면 정상 경로의 모니터가 맡는다).
+    private func armPeekBubbleClicks() {
+        guard !shouldBeVisible, peekBubbleMonitors.isEmpty, engine.onOpenMessages != nil else { return }
+        panel.acceptsMouseMovedEvents = true
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePeekBubbleHitThrough(at: NSEvent.mouseLocation) }
+        }) {
+            peekBubbleMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: .mouseMoved, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.updatePeekBubbleHitThrough(at: NSEvent.mouseLocation) }
+            return event
+        }) {
+            peekBubbleMonitors.append(local)
+        }
+    }
+
+    /// peek 가 끝났다(8초 · 근무 상태 바뀜) — 모니터를 걷고, 숨김 중이면 다시 클릭 통과로.
+    private func disarmPeekBubbleClicks() {
+        for monitor in peekBubbleMonitors { NSEvent.removeMonitor(monitor) }
+        peekBubbleMonitors.removeAll()
+        if !shouldBeVisible { setIgnoresMouseEvents(true) }
+    }
+
+    /// 근무 밖 peek 중 커서가 메시지 말풍선 위면 클릭을 받고, 아니면 통과(시험 진입점이라 internal).
+    func updatePeekBubbleHitThrough(at screenPoint: NSPoint) {
+        guard !shouldBeVisible, isPeekArmed else { return }
+        setIgnoresMouseEvents(!(messageArrivalBubbleScreenRect()?.contains(screenPoint) ?? false))
+    }
+
+    /// 근무 밖 peek 중 메시지 말풍선 위 클릭이면 그 대화를 연다. 열었으면 참(다른 클릭 판정은 하지 않는다).
+    @discardableResult
+    func handlePeekBubbleClick(at location: NSPoint) -> Bool {
+        guard !shouldBeVisible, isPeekArmed, !isUltraActive,
+              let rect = messageArrivalBubbleScreenRect(), rect.contains(location) else { return false }
+        engine.onOpenMessages?()
+        return true
     }
 
     /// 클릭 좌표가 몸체 위면 리액션을 요청한다(좌표 주입 가능 — 테스트용).
@@ -3492,10 +3540,13 @@ final class CheckOverlayController {
         if wasHidden {
             notePanelShown(.peek)
         }
+        // 근무 밖 메시지 말풍선은 누르면 그 대화가 열린다(맥 셋째 판 §3 h6 acct-3) — 이 8초 동안 말풍선 자리만 클릭을 받는다.
+        armPeekBubbleClicks()
         pokePeekTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(Self.pokePeekSeconds))
             guard let self, !Task.isCancelled else { return }
             self.pokePeekTask = nil
+            self.disarmPeekBubbleClicks()
             // 그 사이 근무 시작 등으로 정상 표시가 됐으면 정상 경로가 창을 소유하므로 아무것도 하지 않는다.
             guard !self.shouldBeVisible else { return }
             self.engine.greetingText = nil

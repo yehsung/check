@@ -287,6 +287,8 @@ final class WorkTimerStore {
     /// 팝오버(MenuBarExtra 창) 표시 여부. 표시 감지(onAppear/창 노티)가 setMenuPresented 로 알린다.
     /// 관찰 대상이 아니다 — 티커/폴링 게이팅 판정에만 쓴다.
     @ObservationIgnored var isMenuPresented = false
+    /// 팝오버를 마지막으로 닫은 시각(맥 셋째 판 §3 h2 pop-3 — 5분 지나 다시 열면 홈으로). `WorkTimerStorePopoverReturn.swift`.
+    @ObservationIgnored var menuClosedAt: Date?
     /// 실행당 1회 전체 활성화(토큰 회전+멤버십 확정) 플래그. signOut/clearPersistedSession 에서 리셋.
     @ObservationIgnored var hasActivatedStoredSession = false
     /// 실행 킥(activateStoredSessionOnLaunch)의 Task 핸들. 팝오버 `.task` 가 이 Task 를 먼저 기다리는 이유는
@@ -300,14 +302,17 @@ final class WorkTimerStore {
     /// 실패하면 false 로 남아, 재오픈 시 activateStoredSession 이 멤버십을 재확정하게 한다. signOut/clearPersistedSession 에서 리셋.
     @ObservationIgnored var membershipConfirmed = false
     /// 메뉴바 라벨 텍스트. 문자열이 실제로 바뀔 때만 대입해 라벨 무효화를 최소화한다.
-    var menuBarTitle = "오프"
+    var menuBarTitle = ""
 
     /// 팝오버 표시 상태를 반영한다(idempotent — 중복 신호 무해).
     /// 열림: 낡은 초를 즉시 갱신하고 티커/리그를 재개. 닫힘: 티커 게이팅만 재평가.
     func setMenuPresented(_ presented: Bool) {
         guard isMenuPresented != presented else { return }
         isMenuPresented = presented
+        if !presented { noteMenuClosedForHomeReturn() }
         if presented {
+            // 닫고 5분이 지나 다시 열면 하위 화면을 닫고 홈으로(맥 셋째 판 §3 h2 pop-3). 아래 '열린 패널 새로 받기'보다 먼저다.
+            returnHomeIfClosedLong()
             // 닫힌 동안 얼어 있던 팝오버 시계를 여는 순간 되맞춘다(티커는 닫힌 팝오버에 이 값을 쓰지 않는다 — M1).
             displayNow = clock()
             // 닫힌 동안 끝난 [신고하고 차단]의 '신고만 됐다' 알림을 이제 띄운다(4초 타이머가 닫힌 동안 흘러가지 않게 — 덧붙임 M-8).

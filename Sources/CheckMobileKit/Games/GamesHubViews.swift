@@ -15,6 +15,10 @@ struct GamesHubScreen: View {
     /// 줄이 놓인 바깥 폭(GAMES-HUB §1-2 W — ScrollView 를 한 번 재서 넘긴다).
     @State private var width: CGFloat = 390
     @State private var toast = GamesHubToastState()
+    #if DEBUG
+    /// 데모 무리 격자를 한 번만 연다(`-AingCheckDemoHubGroup` — 돌아와도 다시 쌓지 않는다).
+    @State private var demoGroupOpened = false
+    #endif
 
     var body: some View {
         let router = store.context.router
@@ -61,6 +65,16 @@ struct GamesHubScreen: View {
             // 판이 들어오면 앱이 체스 화면을 연다(진행 중인 판 이어 열기) — 사람이 [뒤로]를 누른 것처럼 게임 고르기로 돌아온다.
             try? await Task.sleep(for: .seconds(2))
             store.context.router.popToRoot(.games)
+        }
+        .task {
+            // 데모 스크린샷 전용(`-AingCheckDemoHubGroup solo|duel|multi`): 무리 머리를 누른 것처럼 무리 격자를 한 번 연다 —
+            // 〔12-12 내림〕 내린 게임을 뺀 격자(혼자 넷 · 1:1 여섯)에 빈 자리가 없는지 두 모드로 찍는 자리. 출시 빌드엔 없다.
+            guard store.context.isDemo, !demoGroupOpened,
+                  let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoHubGroup"),
+                  ProcessInfo.processInfo.arguments.indices.contains(index + 1),
+                  let group = GamesHubGroup(rawValue: ProcessInfo.processInfo.arguments[index + 1]) else { return }
+            demoGroupOpened = true
+            store.context.router.push(GamesDestination.group(group), on: .games)
         }
         #endif
     }

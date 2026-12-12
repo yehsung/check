@@ -595,7 +595,10 @@ struct GamesChessTextTests {
         #expect(ChessPhoneRuleLine.all(inviteTtlSeconds: 30).first { $0.title == "판돈" }?.detail.contains("30초") == true)
 
         let oneMatch = try #require(lines.first { $0.title == "한 사람 한 판" }, "한 사람 한 판 줄이 없다")
-        for game in ChessPhoneText.BusyGame.allCases {
+        // 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown`)은 이름을 말하지 않는다(`V1025NewThreeTakedownTests` 가 따로 잰다) — 남은 게임은 다 말한다.
+        #expect(Set(ChessPhoneText.oneMatchOrder) == Set(ChessPhoneText.BusyGame.allCases) && ChessPhoneText.oneMatchOrder.count == ChessPhoneText.BusyGame.allCases.count,
+                "규칙 줄 차례 목록에 게임이 빠졌거나 겹쳤다")
+        for game in ChessPhoneText.BusyGame.allCases where !GamesTakedown.hides(game.takedownKey) {
             #expect(oneMatch.detail.contains(game.gameName), "★ 양방향 중 한쪽이 빠졌다: \(oneMatch.detail)")
         }
         let promotion = try #require(lines.first { $0.title == "승격" })

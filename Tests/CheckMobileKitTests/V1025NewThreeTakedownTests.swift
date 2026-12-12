@@ -157,6 +157,60 @@ struct V1025NewThreeTakedownTests {
         await harness.tearDown()
     }
 
+    @Test("방 · 규칙 글 — 같은 계정 맥이 연 내린 게임 방이 '시작됨' · 참가로 와도 판을 받지 않는다 · 다른 로비 '내 방' 한 줄 · 체스 규칙 '한 사람 한 판'이 내린 게임 이름을 말하지 않는다")
+    func duelRoomsAndRuleText() async throws {
+        let harness = GamesHarness(label: "new3-rooms")
+        let model = harness.model
+        await harness.signIn()
+        let rooms = model.context.duelRooms
+        // 기준선: 남은 게임(아잉 뒤집기) 방 판은 받는다 — 판 state 를 묻는다.
+        rooms.onRoomStarted?(.reversi, "aaaaaaaa-0000-4000-8000-0000000000aa")
+        #expect(await baseWaitUntil { !harness.server.requests("reversi_state").isEmpty }, "기준선: 방 판 받기 고리가 안 돈다 — 이 시험이 아무것도 못 잰다")
+        // 방은 계정에 하나 — 같은 계정 맥이 연 언덕 1:1 · 축구 방이 폰 방 숨에 '시작됨'으로 온다(참가 갈래도 같은 고리).
+        rooms.onRoomStarted?(.hillDuel, Self.hillInvite)
+        rooms.onJoined?(.hillDuel, Self.hillInvite)
+        rooms.onRoomStarted?(.bumpSoccer, Self.soccerMatch)
+        rooms.onJoined?(.bumpSoccer, Self.soccerMatch)
+        await harness.barrier()
+        await harness.barrier()
+        for rpc in ["hill_duel_state", "hill_duel_lobby", "bump_soccer_state", "bump_soccer_lobby", HillDuelWire.iosDoorRPC, BumpSoccerDuelWire.iosDoorRPC] {
+            #expect(harness.server.requests(rpc).isEmpty, "내린 게임 방 판을 받는다: \(rpc) \(harness.server.requests(rpc).count)번")
+        }
+        #expect(model.hillDuel.match == nil && model.bumpSoccer.match == nil, "내린 게임 판을 들었다")
+        await harness.tearDown()
+
+        // 다른 게임 로비 '기다리는 방' 절의 '내 방' 한 줄 — 내린 게임은 이름 없이(줄 · [방 닫기]는 그대로).
+        #expect(GamesDuelRoomsRules.otherGameRoomLine(.hillDuel) == GamesDuelRoomsRules.otherHiddenGameRoom)
+        #expect(GamesDuelRoomsRules.otherGameRoomLine(.bumpSoccer) == GamesDuelRoomsRules.otherHiddenGameRoom)
+        #expect(GamesDuelRoomsRules.otherGameRoomLine(.chess) == DuelRoomText.otherGameRoom(.chess), "기준선: 남은 게임은 이름을 말한다")
+        #expect(GamesDuelRoomsRules.otherGameRoomLine(.crossyDuel) == DuelRoomText.otherGameRoom(.crossyDuel), "1:1 길건너(crossy_duel)까지 숨긴다")
+        #expect(DuelRoomText.otherGameRoom(.hillDuel).contains("언덕") && DuelRoomText.otherGameRoom(.bumpSoccer).contains("축구"),
+                "기준선: 코어 글자(맥이 같이 쓴다)는 이름을 말한다")
+        for game in DuelRoomGame.allCases {
+            let line = GamesDuelRoomsRules.otherGameRoomLine(game)
+            #expect(!line.contains("언덕") && !line.contains("축구"), "내 방 한 줄이 내린 게임 이름을 말한다: \(line)")
+        }
+
+        // 체스 규칙 시트 '한 사람 한 판' — 남은 여덟만 말하고 조사는 마지막 이름(아잉 마작 → '은')을 따른다.
+        let oneMatch = try #require(ChessPhoneRuleLine.all().first { $0.title == "한 사람 한 판" }?.detail)
+        #expect(oneMatch.hasPrefix("체스·오목·1:1 테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작은 한 번에 한 판만 할 수 있어요."),
+                "규칙 줄: \(oneMatch)")
+        for name in ["언덕", "축구", "윷놀이", "줄다리기"] { #expect(!oneMatch.contains(name), "규칙 줄이 내린 게임(\(name))을 말한다: \(oneMatch)") }
+        #expect(ChessPhoneText.topicParticle("아잉 마작") == "은" && ChessPhoneText.topicParticle("아잉 박치기 축구") == "는",
+                "기준선: 조사가 받침을 따르지 않는다")
+
+        // 소스: 절이 거른 한 줄을 그린다 · 앱 조립이 방 판 받기 앞에서 거른다(iOS 층은 맥 스위트가 못 그린다).
+        func code(_ path: String) throws -> String {
+            try IntegrationContractTests.code("Sources/CheckMobileKit/" + path).filter { !$0.isWhitespace }
+        }
+        let section = try code("Games/GamesDuelRooms.swift")
+        #expect(section.contains("Text(GamesDuelRoomsRules.otherGameRoomLine(otherGame))") && !section.contains("Text(DuelRoomText.otherGameRoom("),
+                "'내 방' 한 줄이 거르지 않은 코어 글자를 그린다")
+        let app = try code("App/MobileAppModel.swift")
+        #expect(app.contains("game,matchIDinguard!GamesTakedown.hides(game.rawValue)else{return}Task{@MainActorin"),
+                "방 판 받기 고리가 내린 게임을 거르지 않는다")
+    }
+
     @Test("일일 미션 — 축구 · 언덕(혼자 · 1:1) · 탱크 줄은 그리지 않고 받을 수 · 루비에서도 뺀다 · 그것뿐이면 절째 없다")
     func dailyMissions() async throws {
         typealias M = MeDailyMissionStoreTests

@@ -205,6 +205,38 @@ package enum ChessPhoneText {
             case .bumpSoccer: return "\(BumpSoccerNoticeText.gameName) 대결"
             }
         }
+
+        /// 내림 스위치(`GamesTakedown`) · 그룹 게임 잠그기와 같은 키(언덕 1:1 → `hill`). 빠짐없는 switch — 게임을 더하면 컴파일이 먼저 막는다.
+        package var takedownKey: String {
+            switch self {
+            case .gomoku: return GameBlockKey.gomoku
+            case .chess: return GameBlockKey.chess
+            case .tetris: return GameBlockKey.tetris
+            case .rummy: return GameBlockKey.rummy
+            case .reversi: return GameBlockKey.reversi
+            case .crossyDuel: return GameBlockKey.crossy
+            case .alkkagi: return GameBlockKey.alkkagi
+            case .mahjong: return GameBlockKey.mahjong
+            case .hillDuel: return GameBlockKey.hill
+            case .yut: return GameBlockKey.yut
+            case .tug: return GameBlockKey.tug
+            case .bumpSoccer: return GameBlockKey.bumpSoccer
+            }
+        }
+    }
+
+    /// 규칙 시트 '한 사람 한 판' 줄이 이름을 대는 차례(체스 시트라 체스가 맨 앞 — 1.0.25 까지의 글자 차례 그대로).
+    package static let oneMatchOrder: [BusyGame] = [.chess, .gomoku, .tetris, .rummy, .reversi, .crossyDuel, .alkkagi, .mahjong,
+                                                    .yut, .tug, .hillDuel, .bumpSoccer]
+
+    /// '한 사람 한 판' 줄의 이름들. 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기 · 1:1 언덕 드라이브 · 박치기 축구)은
+    /// 말하지 않는다 — 폰에 입구가 없는 게임이라 '그건 되겠지' 하고 누를 자리도 없다. 목록에서 빼면 이름이 저절로 돌아온다.
+    package static var oneMatchGameNames: [String] { oneMatchOrder.filter { !GamesTakedown.hides($0.takedownKey) }.map(\.gameName) }
+
+    /// "체스·오목·…·아잉 마작은 " — 이름을 가운뎃점으로 잇고 마지막 이름의 받침으로 '은' · '는'.
+    package static var oneMatchSubject: String {
+        let names = oneMatchGameNames.joined(separator: "·")
+        return names + topicParticle(names) + " "
     }
 
     /// 다른 판을 두는 중이라 입구가 막혔다 — "오목을 두는 중이에요" · "체스를 두는 중이에요" ·
@@ -810,6 +842,12 @@ package enum ChessPhoneText {
         return (scalar.value - 0xAC00) % 28 == 0 ? "를" : "을"
     }
 
+    /// 받침이 있으면 "은", 없으면(한글이 아니어도) "는" — "아잉 마작은" · "박치기 축구는".
+    package static func topicParticle(_ word: String) -> String {
+        guard let scalar = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return "는" }
+        return (scalar.value - 0xAC00) % 28 == 0 ? "는" : "은"
+    }
+
     /// 받침이 있으면 "과", 없으면 "와" — "달토끼와" · "민트별과".
     package static func withParticle(_ name: String) -> String {
         guard let scalar = name.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return "와" }
@@ -874,9 +912,8 @@ package struct ChessPhoneRuleLine: Identifiable, Equatable, Sendable {
                 //   사용자가 "그건 되겠지" 하고 눌렀다가 서버 거절을 받는 동안 **두던 판의 시계를 쓴다**.
                 // 1.0.18: 1:1 길건너가 여섯째, 1:1 알까기가 일곱째, 아잉 마작이 여덟째다. 1.0.25: 아잉 윷놀이 아홉째 · 아잉 줄다리기 열째 ·
                 // 1:1 언덕 드라이브 열한째 · 아잉 박치기 축구 1:1 열두째(조사는 '축구'의 받침 없음을 따라 '는').
-                detail: "체스·오목·1:1 테트리스·아잉 큐브·\(ReversiNoticeText.gameName)·\(CrossyDuelNoticeText.gameName)·\(AlkkagiNoticeText.gameName)·"
-                      + "\(MahjongNoticeText.gameName)·\(YutNoticeText.title)·\(TugNoticeText.title)·\(HillDuelNoticeText.title)·"
-                      + "\(BumpSoccerNoticeText.gameName)는 "
+                // 〔12-11 · 12-12 내림〕 이름 목록은 `ChessPhoneText.oneMatchSubject` 한 곳(내린 게임은 말하지 않는다 · 조사는 마지막 이름을 따른다).
+                detail: ChessPhoneText.oneMatchSubject
                       + "한 번에 한 판만 할 수 있어요. "
                       + "한 판을 하는 중에는 다른 쪽을 신청하거나 수락할 수 없어요.")
         ]

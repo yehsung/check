@@ -280,6 +280,9 @@ public final class MobileAppModel {
         duelRooms.attach(host: host)
         duelRooms.rubyBalanceSource = { [weak host] in host?.rubyBalance }
         let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel, weak bumpSoccer] game, matchID in
+            // 〔12-12 내림〕 내린 게임(`GamesTakedown` — 1:1 언덕 드라이브 · 박치기 축구)의 방 판은 받지 않는다. 방은 계정에 하나라 같은 계정 맥이 연 방이
+            // 다른 게임 로비의 방 숨으로 '시작됨'이 되어 와도, 폰은 그 판 state · 로비를 묻지 않고 판을 들지 않는다(그 판은 방을 연 맥이 받는다).
+            guard !GamesTakedown.hides(game.rawValue) else { return }
             Task { @MainActor in
                 switch game {
                 case .gomoku: await gomoku?.adoptRoomMatch(matchID)

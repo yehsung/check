@@ -377,13 +377,20 @@ private fun ConversationTopBar(
 ) {
     val colors = AingTheme.colors
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
-        Box(
-            Modifier.align(Alignment.CenterStart).size(AingDimens.minimumTarget + 4.dp)
-                .clickable(role = Role.Button, onClick = onBack)
-                .semantics { contentDescription = ConversationText.back }
-                .testTag(MessagesTags.BACK),
-            contentAlignment = Alignment.Center,
-        ) { AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label) }
+        if (isPhone) {
+            // 〔판 14 출시 전 R46 · C05〕 폰 머리 단추(뒤로 · 종 · ⋯)는 동그란 유리 단추 — 아이폰과 같다(전엔 맨 기호). Windows 옛 모양 그대로.
+            com.yehsung.aingcheck.ui.components.kit.GlassIconButton(
+                sf("chevron.left", AppIcon.ChevronLeft), ConversationText.back, onBack, Modifier.align(Alignment.CenterStart).testTag(MessagesTags.BACK),
+            )
+        } else {
+            Box(
+                Modifier.align(Alignment.CenterStart).size(AingDimens.minimumTarget + 4.dp)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = ConversationText.back }
+                    .testTag(MessagesTags.BACK),
+                contentAlignment = Alignment.Center,
+            ) { AingIcon(sf("chevron.left", AppIcon.ChevronLeft), null, size = 26.dp, tint = colors.label) }
+        }
         // 〔프로필 12-05〕 얼굴을 누르면 프로필(누름은 의미 블록 안에 — 블록 밖 clickable 은 TalkBack 이 누르지 못한다).
         val faceOpen = if (peerDeleted) null else onOpenProfile
         if (isPhone) {
@@ -400,8 +407,8 @@ private fun ConversationTopBar(
             HeaderFace(header, peerID, avatarURL, presence, peerDeleted, faceOpen, 40.dp, Modifier.align(Alignment.Center))
         }
         Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
-            muteBell?.let { MuteBellButton(it) }
-            ReportBlockMenuButton(onReport, onBlock)
+            muteBell?.let { MuteBellButton(it, glass = isPhone) }
+            ReportBlockMenuButton(onReport, onBlock, glass = isPhone)
         }
     }
 }
@@ -511,8 +518,20 @@ internal class MuteBell(val muted: Boolean, val saving: Boolean, val onToggle: (
 
 /** 종 단추 — 켜짐은 종, 꺼짐은 빗금 종. 왕복이 날아가는 동안 잠긴다. TalkBack: '이 대화 알림 끄기/켜기' · 상태 '알림 켜짐/꺼짐'. */
 @Composable
-private fun MuteBellButton(bell: MuteBell) {
+private fun MuteBellButton(bell: MuteBell, glass: Boolean = false) {
     val colors = AingTheme.colors
+    if (glass) {
+        // 〔판 14 출시 전 R46〕 폰: 동그란 유리 단추(같은 말 · 같은 상태 · 꺼짐 = 기호 label3).
+        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(
+            if (bell.muted) AppIcon.NotificationsOff else AppIcon.Notifications,
+            if (bell.muted) MessageMuteText.unmuteAction else MessageMuteText.muteAction,
+            bell.onToggle,
+            Modifier.semantics { stateDescription = if (bell.muted) MessageMuteText.mutedState else MessageMuteText.unmutedState }.testTag(MessagesTags.MUTE_BELL),
+            enabled = !bell.saving,
+            dimmed = bell.muted,
+        )
+        return
+    }
     Box(
         Modifier.size(AingDimens.minimumTarget)
             .clip(CircleShape)

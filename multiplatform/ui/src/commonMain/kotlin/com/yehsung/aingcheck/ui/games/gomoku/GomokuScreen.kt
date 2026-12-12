@@ -427,6 +427,12 @@ private fun GomokuTopBar(gomoku: GomokuStore, state: GomokuScreenState, onBack: 
 
 @Composable
 internal fun BarIcon(icon: AppIcon, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    if (LocalGamesPhoneDesign.current) {
+        // 〔판 14 출시 전 R46 · C05 · 4단계 머리 §2-1 'GlassCircle 44'〕 폰 판 머리 단추(뒤로 · 책 · ⋯ · 닫기)는 동그란 유리 단추 + 기호 label
+        // (아이폰과 같다 — 전엔 보라 맨 기호). 알까기 · 길건너 · 큐브 · 테트리스 머리의 뒤로와 한 모양. Windows 옛 모양 그대로.
+        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(icon, label, onClick, Modifier.testTag(tag), enabled = enabled)
+        return
+    }
     val colors = AingTheme.colors
     Box(
         Modifier.size(AingDimens.minimumTarget).testTag(tag)

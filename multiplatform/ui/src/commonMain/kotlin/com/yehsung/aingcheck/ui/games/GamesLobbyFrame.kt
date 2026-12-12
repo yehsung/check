@@ -196,6 +196,11 @@ fun GamesLobbyPracticeCard(
 /** 머리 오른쪽 책 단추(규칙 시트 열기). 화면 읽기 이름 = 게임의 '규칙' 글. */
 @Composable
 fun GamesRulesBookButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (LocalGamesPhoneDesign.current) {
+        // 〔판 14 출시 전 R46 · C05 '게임 규칙(책) · 원 44'〕 폰은 동그란 유리 단추 + 기호 label(아이폰과 같다 — 전엔 보라 맨 기호).
+        com.yehsung.aingcheck.ui.components.kit.GlassIconButton(AppIcon.MenuBook, label, onClick, modifier.testTag(GamesLobbyTags.RULES_BOOK))
+        return
+    }
     Box(
         modifier.testTag(GamesLobbyTags.RULES_BOOK).size(AingDimens.minimumTarget).clip(CircleShape)
             .clickable(onClickLabel = label, role = Role.Button, onClick = onClick).semantics { contentDescription = label },

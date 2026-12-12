@@ -12,6 +12,7 @@
 // '아잉이 기쁨' 글자 말풍선. 이모티콘 말풍선도 묶음 · 시각 규칙을 그대로 탄다.
 package com.yehsung.aingcheck.ui.screens.groupchat
 
+import com.yehsung.aingcheck.ui.components.kit.GlassIconButton
 import com.yehsung.aingcheck.ui.screens.messages.rememberChatKeyboardDismiss
 import com.yehsung.aingcheck.ui.screens.messages.rememberChatBottomFollow
 import com.yehsung.aingcheck.ui.screens.messages.ChatNewMessagesButton
@@ -452,13 +453,8 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit,
     val colors = AingTheme.colors
     val roomMuted = store.isRoomMuted(teamID)
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 4.dp)) {
-        Box(
-            Modifier.align(Alignment.CenterStart).size(AingDimens.minimumTarget + 4.dp)
-                .clickable(role = Role.Button, onClick = onBack)
-                .semantics { contentDescription = TeamChatRoomText.back }
-                .testTag(TeamChatTags.BACK),
-            contentAlignment = Alignment.Center,
-        ) { AingIcon(AppIcon.ChevronLeft, null, size = 26.dp, tint = colors.label) }
+        // 〔판 14 출시 전 R46 · C05 '뒤로 · 대화방 ⋯ = 원 44 바탕 + 기호 label'〕 머리 단추 셋(뒤로 · 종 · ⋯)은 동그란 유리 단추(아이폰과 같다 — 전엔 맨 기호).
+        GlassIconButton(AppIcon.ChevronLeft, TeamChatRoomText.back, onBack, Modifier.align(Alignment.CenterStart).testTag(TeamChatTags.BACK))
         // 〔새 디자인 3단계 · 아이폰 96a50e02〕 1:1 머리와 같은 꼴 — 가운데 표지 32 + 이름 type15 600 / 'n명 · 대화방' type12 label2(사이 8).
         // 〔판 13 · 그룹 사진〕 바로 옆 이름 글자가 읽으므로 표지 말은 숨긴다(CONTRACT §8-5-4).
         Row(
@@ -481,22 +477,14 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit,
                 AingIcon(AppIcon.NotificationsOff, TeamChatText.mutedMarker, size = 18.dp, tint = colors.label3, modifier = Modifier.testTag(TeamChatTags.MUTED_ICON))
             }
             // 1:1 대화 종(ConversationScreen MuteBellButton)과 같은 꼴 · 같은 상태 글('알림 켜짐/꺼짐'). 저장이 날아가는 동안 잠긴다.
-            Box(
-                Modifier.size(AingDimens.minimumTarget)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, enabled = !store.isMuting) { store.setRoomMuted(teamID, !roomMuted) }
-                    .semantics {
-                        contentDescription = if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction
-                        stateDescription = if (roomMuted) MessageMuteText.mutedState else MessageMuteText.unmutedState
-                    }
-                    .testTag(TeamChatTags.MUTE_BELL),
-                contentAlignment = Alignment.Center,
-            ) {
-                AingIcon(
-                    if (roomMuted) AppIcon.NotificationsOff else AppIcon.Notifications, null, size = 22.dp,
-                    tint = if (roomMuted) colors.label3 else colors.label,
-                )
-            }
+            GlassIconButton(
+                if (roomMuted) AppIcon.NotificationsOff else AppIcon.Notifications,
+                if (roomMuted) TeamChatText.unmuteAction else TeamChatText.muteAction,
+                { store.setRoomMuted(teamID, !roomMuted) },
+                Modifier.semantics { stateDescription = if (roomMuted) MessageMuteText.mutedState else MessageMuteText.unmutedState }.testTag(TeamChatTags.MUTE_BELL),
+                enabled = !store.isMuting,
+                dimmed = roomMuted,
+            )
             // 〔판 14 출시 전 R06 · SCREENS §3 그룹 대화방 머리 '종 · ⋯'〕 ⋯ 메뉴 = '그룹 화면'(아이폰과 같은 한 항목). 알림 끄기를 종으로 옮길 때(B11c)
             // 메뉴를 통째로 빼서 머리에서 그룹 화면으로 가는 길이 사라졌던 것을 되살린다. 길이 없는 조립(시험 · 자리표시)은 ⋯ 를 세우지 않는다.
             if (onOpenGroup != null) RoomMenuButton(onOpenGroup)
@@ -506,17 +494,9 @@ private fun RoomTopBar(store: TeamChatStore, teamID: String, onBack: () -> Unit,
 
 @Composable
 private fun RoomMenuButton(onOpenGroup: () -> Unit) {
-    val colors = AingTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Box(
-            Modifier.size(AingDimens.minimumTarget)
-                .clip(CircleShape)
-                .clickable(role = Role.Button) { expanded = true }
-                .semantics { contentDescription = TeamChatText.menuAccessibility }
-                .testTag(TeamChatTags.MENU),
-            contentAlignment = Alignment.Center,
-        ) { AingIcon(AppIcon.MoreHoriz, null, size = 22.dp, tint = colors.label) }
+        GlassIconButton(AppIcon.MoreHoriz, TeamChatText.menuAccessibility, { expanded = true }, Modifier.testTag(TeamChatTags.MENU))
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(TeamChatText.groupScreen) },

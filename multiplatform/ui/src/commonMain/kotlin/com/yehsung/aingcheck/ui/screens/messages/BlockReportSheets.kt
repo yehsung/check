@@ -124,14 +124,19 @@ fun SuspendedReportPanel(onClose: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
- * ⋮ 단추 + 메뉴([신고하기] · [차단하기]). 메뉴는 **시트만 연다** — 대화 머리 · 오목 채팅 서랍(W4-a)이 같은 것을 단다.
+ * ⋮ 단추 + 메뉴([신고하기] · [차단하기]). 메뉴는 **시트만 연다** — 대화 머리 · 오목 채팅 서랍(W4-a)이 같은 것을 단다. [glass] = 폰 대화 머리의 동그란 유리 단추(R46).
  */
 @Composable
-fun ReportBlockMenuButton(onReport: () -> Unit, onBlock: (() -> Unit)?, modifier: Modifier = Modifier) {
+fun ReportBlockMenuButton(onReport: () -> Unit, onBlock: (() -> Unit)?, modifier: Modifier = Modifier, glass: Boolean = false) {
     val colors = AingTheme.colors
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        Box(
+        if (glass) {
+            // 〔판 14 출시 전 R46 · C05〕 폰 대화 머리 ⋯ = 동그란 유리 단추(아이폰과 같다).
+            com.yehsung.aingcheck.ui.components.kit.GlassIconButton(
+                sf("ellipsis", AppIcon.MoreHoriz), BlockReportText.menuAccessibilityLabel, { expanded = true }, Modifier.testTag(MessagesTags.MORE_MENU),
+            )
+        } else Box(
             Modifier
                 .size(AingDimens.minimumTarget)
                 .clickable(role = Role.Button) { expanded = true }

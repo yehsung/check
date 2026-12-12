@@ -93,6 +93,11 @@ struct MegaphoneBannerOverlay: View {
                     if let banner = store.current { pick(action, opened: banner) }
                 }
             }
+            // 〔1.0.26〕 내 배너(보낸 직후 모양 — 이름 · 얼굴은 나 탭이 아는 것, 모르면 코어 기본 이름). 줄 맨 앞에 선다.
+            if let body = MessagesDemoLaunch.ownBannerBody(isDemo: model.context.isDemo) {
+                let me = model.context.links.me
+                store.presentOwn(body: body, senderName: me?.displayName ?? "", senderAvatarURL: me?.avatarURL)
+            }
             if let result = MessagesDemoLaunch.bannerResultDemo(isDemo: model.context.isDemo) {
                 model.messages.noteBannerAction(result, isError: false)
             }

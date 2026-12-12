@@ -19,6 +19,7 @@ import Foundation
 ///     -AingCheckDemoMessages bannerreport 배너가 선 뒤 [신고하기]를 고른 것으로 — 배너가 닫히고 신고 시트(메시지 인용)가 선다.
 ///     -AingCheckDemoMessages bannerblock  같은데 [차단하기] — 차단 확인이 선다.
 ///     -AingCheckDemoMessages bannerresult 결과 한 줄('신고를 접수했어요 · 24시간 안에 확인할게요')을 찍을 때까지 둔다.
+///     -AingCheckDemoMessages bannerown    내가 보낸 확성기 배너(보낸 직후 모양 — ··· 가 안 선다).
 ///     -AingCheckDemoMessages newbutton  대화 화면에 "새 메시지 ↓" 버튼을 늘 세운다 — 위로 올려 읽는 중에 새 말이 온 순간은 손으로만
 ///                                       만들 수 있어서(라우트 messages/<peer> 와 함께). 터치 영역·말풍선과의 구분을 스크린샷으로 잰다.
 ///
@@ -67,6 +68,11 @@ package enum MessagesDemoLaunch {
         case "bannerblock": return .block
         default: return nil
         }
+    }
+
+    /// 〔1.0.26〕 `bannerown` — 내가 보낸 확성기 배너의 본문(nil = 띄우지 않음).
+    static func ownBannerBody(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        isDemo && value(arguments: arguments) == "bannerown" ? "오늘 저녁 8시에 그룹 대항 오목 한 판 해요! 지는 팀이 다음 주 커피 삽니다 ☕" : nil
     }
 
     /// 〔1.0.26〕 `bannerresult` — 신고를 보낸 뒤의 결과 한 줄.

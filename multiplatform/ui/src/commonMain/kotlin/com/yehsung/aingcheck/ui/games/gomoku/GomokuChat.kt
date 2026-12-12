@@ -61,10 +61,18 @@ import com.yehsung.aingcheck.core.stores.gomoku.GomokuUser
 import com.yehsung.aingcheck.ui.icons.AingIcon
 import com.yehsung.aingcheck.ui.icons.AppIcon
 import com.yehsung.aingcheck.ui.theme.AingDimens
+import com.yehsung.aingcheck.ui.theme.AingChatColors
 import com.yehsung.aingcheck.ui.theme.AingTheme
 
 @Composable
 internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety: BoardGameSafety?, state: GomokuScreenState) {
+    // 〔판 14 · 대표 결재 #d_tepjUMjI01IF "게임 안 대화 말풍선도 파랑으로 맞춘 뒤 출시 준비로 넘기기"〕 폰 대국 대화 서랍은 대화방과 같이 어두운 모드에서만
+    // 강조색 가족이 판 13 파랑(내 말풍선 #2A74DE · 흰 글 · [보내기] · 대화 끄기 #54ABFF). 밝은 모드 · Windows 옛 판은 그대로.
+    AingChatColors(enabled = com.yehsung.aingcheck.ui.games.LocalGamesPhoneDesign.current) { GomokuChatDrawerContent(gomoku, opponent, safety, state) }
+}
+
+@Composable
+private fun GomokuChatDrawerContent(gomoku: GomokuStore, opponent: GomokuUser, safety: BoardGameSafety?, state: GomokuScreenState) {
     val colors = AingTheme.colors
     val expanded = state.chatExpanded
     val opponentName = opponent.displayName.ifEmpty { GomokuPhoneText.opponentFallbackName }
@@ -184,6 +192,8 @@ internal fun GomokuChatDrawer(gomoku: GomokuStore, opponent: GomokuUser, safety:
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { gomoku.sendChatDraft() }),
                     supportingText = if (showsCounter) ({ Text("$length/${gomoku.chatMaxLength}", color = if (length > gomoku.chatMaxLength) colors.danger else colors.label2) }) else null,
+                    // 커서 · 입력 중 테는 서랍의 강조색(밝은 모드 = 지금 M3 주요색과 같은 라벤더 · 어두운 대화 서랍 = 판 13 파랑).
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(cursorColor = colors.accent, focusedBorderColor = colors.accent),
                 )
                 BoardButton(GomokuPhoneText.chatSend, kind = BoardButtonKind.Filled, small = true, enabled = gomoku.canSendChatNow) { gomoku.sendChatDraft() }
             }

@@ -87,6 +87,8 @@ struct V03xxMahjongWireContractTests {
             "suspended",
             // 〔GGL · 12-07〕 그룹 게임 잠그기(CONTRACT-GGL §4-2 — mahjong_create · join · invite · start): 내가 막힘 · 상대가 막힘.
             "game_blocked", "target_game_blocked",
+            // 〔게임 스위치 · 12-12〕 서버가 마작을 껐다(CONTRACT-game-switch §4 — mahjong_create · invite · join · start).
+            "game_off",
         ]
         let known = MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue)
         #expect(Set(known) == Set(spec))

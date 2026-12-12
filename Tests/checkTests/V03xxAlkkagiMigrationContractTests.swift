@@ -325,6 +325,10 @@ struct V03xxAlkkagiMigrationContractTests {
         // supabase/migrations 밖(.claude/group-game-limit-1207/server)에 있어 초안 · SPEC 표에는 없다. 앱 열거에서만 빼고 잰다.
         #expect(app.isSuperset(of: ["game_blocked", "target_game_blocked"]))
         app.subtract(["game_blocked", "target_game_blocked"])
+        // 〔게임 스위치 · 12-12〕 `game_off`(alk_reply 봉투)도 정본이 CONTRACT-game-switch §4 다 — 서버 파일이 supabase/migrations 밖
+        // (.claude/game-switch-1212/server)에 있다. GGL 과 같은 까닭으로 앱 열거에서만 빼고 잰다.
+        #expect(app.contains("game_off"))
+        app.remove("game_off")
         #expect(app == Self.specStatuses, "앱 열거 ↔ SPEC 어휘: \(app.symmetricDifference(Self.specStatuses).sorted())")
         for word in Self.specStatuses {
             let status = AlkkagiRPCStatus(rawValue: word)

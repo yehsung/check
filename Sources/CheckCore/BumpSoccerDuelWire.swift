@@ -73,6 +73,9 @@ package nonisolated enum BumpSoccerDuelStatus: String, Equatable, Hashable, Send
     /// 앱은 함께 온 state(`me.final_sent`)로 결과 기다림에 들어간다. 문구 없음.
     case finalSent = "final_sent"
     case notFound = "not_found"
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(계약 CONTRACT-game-switch §4 — 새 판 시작만 막는다 · 거절 · 취소 · 판 중은 그대로).
+    /// 그룹 막기(`game_blocked`)보다 먼저 온다. 글은 `GameSwitchText.off` — 받으면 `GameBlockHook` 이 스위치를 다시 읽게 한다.
+    case gameOff = "game_off"
     case unknown
 
     package init(from decoder: any Decoder) throws {

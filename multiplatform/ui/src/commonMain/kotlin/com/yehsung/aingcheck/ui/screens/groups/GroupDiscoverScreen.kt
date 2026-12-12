@@ -294,7 +294,11 @@ private fun DiscoverRowView(
             Text(row.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = colors.label,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (row.detail.isNotEmpty()) Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.label2)
+                // 〔판 14 출시 전 R19〕 '승인제' 꼬리표는 줄지 않는다 — 설명 글이 남은 폭만 쓰고 넘치면 말줄임(전엔 설명이 폭을 먼저 다 써서 '승' 한 글자로 잘렸다).
+                if (row.detail.isNotEmpty()) {
+                    Text(row.detail, style = MaterialTheme.typography.bodySmall, color = colors.label2, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false))
+                }
                 if (row.approval) GroupBadge(GroupListText.approvalBadge, colors.label2)
             }
             row.gameBlocksLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.label2, modifier = Modifier.testTag(GroupTags.gameBlocks(row.teamID))) }

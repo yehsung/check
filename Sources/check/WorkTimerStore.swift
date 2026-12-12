@@ -307,6 +307,8 @@ final class WorkTimerStore {
     func setMenuPresented(_ presented: Bool) {
         guard isMenuPresented != presented else { return }
         isMenuPresented = presented
+        // 셋째 판 — 새 버전 띠를 펼쳐 보여 준 팝오버가 닫히면 그 버전을 '봤다'로 적는다(다음부터 접힌 한 줄 · `UpdateBannerMemory`).
+        if !presented { UpdateBannerMemory.shared.popoverDidClose() }
         if presented {
             // 닫힌 동안 얼어 있던 팝오버 시계를 여는 순간 되맞춘다(티커는 닫힌 팝오버에 이 값을 쓰지 않는다 — M1).
             displayNow = clock()

@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -221,7 +222,8 @@ fun RankBadge(rank: Int, modifier: Modifier = Modifier, usesMedals: Boolean = tr
 @Composable
 fun GamesRankNumber(rank: Int, modifier: Modifier = Modifier, accentTop: Boolean = true) {
     val colors = AingTheme.colors
-    Box(modifier.size(24.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+    // 〔판 14 출시 전 R01 마무리〕 칸은 최소 24 — 세 자리 순위 · 큰 글자에서 끝 숫자가 잘리지 않게 글자만큼 늘어난다(아이폰과 같다).
+    Box(modifier.widthIn(min = 24.dp).height(24.dp).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
         Text(
             rank.toString(),
             style = AingType.type15Strong.copy(fontFeatureSettings = TNUM),

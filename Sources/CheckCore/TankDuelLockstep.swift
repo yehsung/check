@@ -185,7 +185,7 @@ package struct TankDuelReport: Equatable, Sendable {
     /// 소문자 16진 16자.
     package let fingerprint: String
     package let chain: String
-    /// "target" · "time" · "golden" · "draw".
+    /// "target" · "time" · "golden" — 연장 끝 비김도 "golden"(winner "draw")이다. 축구 보고와 같은 규칙이라 서버 판정이 같다.
     package let reason: String
     package let lateP50: Int64?
     package let lateP95: Int64?
@@ -213,7 +213,7 @@ package struct TankDuelReport: Equatable, Sendable {
         case .target: "target"
         case .time: "time"
         case .golden: "golden"
-        case .draw: "draw"
+        case .draw: "golden"
         case .resign: "resign"
         }
     }

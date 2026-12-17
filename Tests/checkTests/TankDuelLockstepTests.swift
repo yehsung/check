@@ -211,6 +211,19 @@ struct TankDuelLockstepSimTests {
         #expect(caught == 3, "되감기를 꺼도 같게 끝난 판이 있다(\(caught)/3) — 입력 예측이 늘 맞는 시험이다")
     }
 
+    @Test("연장도 0점이면 비김 — 보고는 winner draw · reason golden(축구와 같은 규칙) · 점수 0:0 · 끝 걸음 = 세기 + 본 시간 + 연장 알림 + 연장")
+    func overtimeDrawReport() throws {
+        let rules = TankDuelRules(targetScore: 5, regulationTicks: 600, overtimeTicks: 300, startIntroTicks: 30)
+        var p = TankLockstepPair(seed: 4, rules: rules, script: { _, _ in .none })
+        p.delayAB = 0.03
+        p.delayBA = 0.03
+        p.runUntilDone()
+        let r = try #require(p.a.final.flatMap(TankDuelReport.init))
+        #expect(r.winnerSide == "draw" && r.reason == "golden" && r.scoreL == 0 && r.scoreR == 0)
+        #expect(r.endTick == 30 + 600 + 90 + 300)
+        #expect(r.payload["scores"] as? [Int64] == [0, 0])
+    }
+
     @Test("대본 입력 짝(고정 지연 0 · 50/70 · 110/130ms): 두 기기 최종 보고가 같다 · 점수가 실제로 난다")
     func scriptedPairs() {
         for (ab, ba) in [(0.0, 0.0), (0.05, 0.07), (0.11, 0.13)] {

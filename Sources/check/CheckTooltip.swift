@@ -437,8 +437,10 @@ struct CheckTooltipPreferenceKey: PreferenceKey {
 
 extension View {
     /// 자체 말풍선 툴팁. 문구가 공백뿐이면 아무것도 붙이지 않는다.
-    func checkTooltip(_ text: String) -> some View {
-        modifier(CheckTooltipModifier(text: text))
+    /// - Parameter announcesHint: 도움말을 화면 읽기 '도움말'(AXHelp)로도 싣는가. 같은 글을 이름(`accessibilityLabel`)으로 이미 단
+    ///   단추(아이콘 단추 — 0.4.9 B11)는 false 로 둔다 — 같은 말을 두 번 읽지 않게.
+    func checkTooltip(_ text: String, announcesHint: Bool = true) -> some View {
+        modifier(CheckTooltipModifier(text: text, announcesHint: announcesHint))
     }
 
     /// 말풍선을 그리는 루트 레이어. 창 루트에 **한 번만**, 모든 클리핑(ScrollView·clipShape·clipped) 밖에 단다.
@@ -450,6 +452,7 @@ extension View {
 /// 호출부 모디파이어. **센터의 visibleID 를 읽지 않는다** — 읽으면 호버 한 번에 이 모디파이어를 단 뷰 전부가 다시 평가된다.
 struct CheckTooltipModifier: ViewModifier {
     let text: String
+    var announcesHint: Bool = true
 
     @Environment(\.checkTooltipCenter) private var center
     @State private var hovering = false
@@ -486,7 +489,7 @@ struct CheckTooltipModifier: ViewModifier {
                         entries.append(CheckTooltipEntry(id: entryID, text: text, anchor: anchor))
                     }
                 }
-                .accessibilityHint(Text(text))
+                .accessibilityHint(Text(announcesHint ? text : ""))
         } else {
             // 레이어가 없는 창에 붙었다 — 툴팁이 사라지는 것보다 늦게라도 뜨는 편이 낫다. 저장소에서 시스템 툴팁은 이 한 곳뿐이다.
             content.help(text)

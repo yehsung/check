@@ -840,7 +840,8 @@ struct V0325TooltipTests {
         #expect(modifier.contains("let showing = hovering"))
         #expect(modifier.contains(".transformAnchorPreference(key: CheckTooltipPreferenceKey.self, value: .bounds) { entries, anchor in if showing { entries.append("))
         #expect(!modifier.contains(".anchorPreference("), "바깥 anchorPreference 는 안쪽 툴팁이 실은 값을 덮는다")
-        #expect(modifier.contains(".accessibilityHint(Text(text))"))
+        // 0.4.9 B11: 같은 글을 이름으로 단 아이콘 단추는 도움말로 또 싣지 않는다(`announcesHint` false) — 기본은 그대로 싣는다.
+        #expect(modifier.contains(".accessibilityHint(Text(announcesHint ? text : \"\"))") && modifier.contains("var announcesHint: Bool = true"))
         // 호버 한 번에 이 모디파이어를 단 뷰 전부가 다시 평가되지 않게 — 센터의 보이는 항목을 읽지 않는다.
         #expect(!modifier.contains("visibleID"))
 

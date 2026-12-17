@@ -1923,7 +1923,18 @@ struct IconButton: View {
         .onHover { hovering = enabled && $0 }
         .opacity(enabled ? 1 : 0.32)
         .disabled(!enabled)
-        .checkTooltip(help)
+        // 0.4.9 B11: 그림뿐인 단추라 화면 읽기가 이름을 몰랐다(그림 이름을 읽거나 '단추'만) — 말풍선 글을 이름으로 싣는다.
+        // 같은 글을 도움말로 또 싣지 않는다(두 번 읽힘). 비활성이어도 이름은 읽힌다(흐림은 시스템이 덧붙인다).
+        .accessibilityLabel(Text(Self.accessibilityName(for: help)))
+        .checkTooltip(help, announcesHint: false)
+    }
+
+    /// 화면 읽기 이름 — 말풍선 글에서 단축키 표기(⌘R · (⌥⌘W) 등)를 뺀 말.
+    nonisolated static func accessibilityName(for help: String) -> String {
+        let shortcut = #"\s*[(\[]?[⌘⌥⌃⇧]+[^\s)\]]*[)\]]?"#
+        let stripped = help.replacingOccurrences(of: shortcut, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return stripped.isEmpty ? help : stripped
     }
 }
 

@@ -163,6 +163,8 @@ package enum NowText {
     package static let pcWorkCaption = "PC에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     /// 알림이 꺼진 사람이 폰으로 근무 중일 때 — 확인 알림 없이 같은 시각표로 끝난다(서버 결정).
     package static let pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
+    /// 〔1.0.27 · 2번〕 근무 확인 알림을 눌렀는데 신호를 끝내 못 보냈다(안드로이드와 같은 글) — 연결이 돌아오면 다시 보낸다.
+    package static let workCheckUndelivered = "근무 확인을 보내지 못했어요. 연결되면 다시 보낼게요"
     /// 〔B4〕 설정 '근무' 묶음 머리(안드로이드 `NowText.settingsWorkSection` 과 같은 글).
     package static let settingsWorkSection = "근무"
     /// 〔B4〕 설정 '근무' 묶음 설명 줄 — 지금 탭 근무 단추 아래에서 옮겼다(두 폰 같은 자리 · 같은 글).
@@ -183,13 +185,15 @@ package enum NowText {
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
 /// 〔B4 · 대표 #d_4ipI2nzxoLHP〕 근무 단추 아래 안내 — **최대 한 줄**(안드로이드 `NowWorkLines.notice` 와 같은 차례).
-/// ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`)
-/// ③ 〔1.0.27 · 13번〕 근무 안 함일 때 저절로 끝난 언제 · 왜(`NowStore.autoEndLine` — 근무 중이면 오지 않는다) ④ 무소속(단추가 꺼진 까닭).
+/// ① 폰 근무 중 알림 꺼짐 경고 ② 〔1.0.27 · 2번〕 근무 확인 신호를 끝내 못 보냄(경고 · 근무 중일 때만)
+/// ③ 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`)
+/// ④ 〔1.0.27 · 13번〕 근무 안 함일 때 저절로 끝난 언제 · 왜(`NowStore.autoEndLine` — 근무 중이면 오지 않는다) ⑤ 무소속(단추가 꺼진 까닭).
 /// 폰 · 맥 · PC 근무 설명 줄은 없다 — 설정 '근무' 묶음 설명(`NowText.settingsWorkFooter`).
 package enum NowWorkLines {
     package static func notice(hasNoTeam: Bool, working: Bool, origin: NowWorkOrigin, pushDenied: Bool,
-                               result: String?, autoEnd: String? = nil) -> (text: String, warning: Bool)? {
+                               result: String?, autoEnd: String? = nil, checkUndelivered: Bool = false) -> (text: String, warning: Bool)? {
         if working, origin == .phone, pushDenied { return (NowText.pushOffWarning, true) }
+        if working, checkUndelivered { return (NowText.workCheckUndelivered, true) }
         if let result { return (result, false) }
         if !working, let autoEnd { return (autoEnd, false) }
         if hasNoTeam { return (NowText.workNeedsTeam, false) }

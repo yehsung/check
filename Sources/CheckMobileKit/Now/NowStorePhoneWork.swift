@@ -213,7 +213,10 @@ extension NowStore {
         }
         lastPhoneTouchAt = now
         let generation = context.generation
+        // 〔1.0.27 · 2번〕 근무 확인 신호는 알림을 누르고 곧바로 앱을 내려도 끝까지 가게 시스템에 짧은 시간을 청한다(iOS).
+        let endBackgroundTime = workCheckOwed ? NowBackgroundTask.begin("aing.work-check") : nil
         phoneTouchTask = Task { [weak self] in
+            defer { endBackgroundTime?() }
             guard let self else { return }
             await self.performPhoneTouch(generation: generation)
             self.phoneTouchTask = nil
@@ -231,8 +234,50 @@ extension NowStore {
         lastPhoneTouchAt = nil
         // 〔1.0.27 · 13번〕 '근무를 끝냈어요'(data state=ended — 같은 work_check)일 수도 있다 — 자동 종료 한 줄을 새로 읽는다.
         autoEndNeedsFetch = true
+        // 〔1.0.27 · 2번〕 이 신호는 꼭 닿아야 한다 — 실패하면 5 · 15 · 30초 뒤, 연결이 돌아올 때, 앱이 다시 앞에 올 때 또 보낸다.
+        workCheckOwed = true
+        workCheckRetryCount = 0
+        workCheckRetryTimer?.cancel()
+        workCheckRetryTimer = nil
         touchPhoneWorkIfNeeded(minimumInterval: 0, force: true)
         refresh()
+    }
+
+    /// 〔1.0.27 · 기능 조사 12-18 2번 · 대표 #d_xFMCxcpAnMct〕 못 닿은 근무 확인 신호를 지금 다시 보낸다(연결이 돌아옴 · 60초 틱 · 다시 걸어 둔 때).
+    /// 빚이 없으면 아무것도 안 한다. 알림 단추 · 시간 민감 알림은 만들지 않는다 — 앱 안 신호만.
+    package func resendWorkCheckIfOwed() {
+        guard workCheckOwed, context.session.isSignedIn else { return }
+        lastPhoneTouchAt = nil
+        touchPhoneWorkIfNeeded(minimumInterval: 0, force: true)
+    }
+
+    /// 다시 보내기 간격(초) — 안드로이드와 같다. 다 써도 못 닿으면 경고 한 줄을 세우고, 그 뒤로는 연결 · 앞으로 옴 · 60초 틱에서만 보낸다.
+    package nonisolated static let workCheckRetrySeconds: [Double] = [5, 15, 30]
+
+    private func scheduleWorkCheckRetry() {
+        guard workCheckOwed else { return }
+        workCheckRetryTimer?.cancel()
+        workCheckRetryTimer = nil
+        guard workCheckRetryCount < Self.workCheckRetrySeconds.count else {
+            workCheckUndelivered = true
+            return
+        }
+        let delay = Self.workCheckRetrySeconds[workCheckRetryCount]
+        workCheckRetryCount += 1
+        workCheckRetryTimer = timers.schedule(after: delay) { [weak self] in
+            guard let self else { return }
+            self.workCheckRetryTimer = nil
+            self.resendWorkCheckIfOwed()
+        }
+    }
+
+    /// 신호가 닿았다(서버가 답했다 — 근무 중이든 이미 끝났든) · 함수가 없다 · 로그아웃 — 빚을 지운다.
+    func settleWorkCheck() {
+        workCheckOwed = false
+        workCheckRetryCount = 0
+        workCheckRetryTimer?.cancel()
+        workCheckRetryTimer = nil
+        if workCheckUndelivered { workCheckUndelivered = false }
     }
 
     private func performPhoneTouch(generation: Int) async {
@@ -248,13 +293,17 @@ extension NowStore {
             if MobileDeviceRPC.isMissingFunction(error) {
                 phoneWorkAvailable = false
                 phoneSession = nil
+                settleWorkCheck()
             } else {
                 // 닿지 못했다 — 다음 활성화가 바로 다시 보내게 스로틀을 푼다(서버 판정은 마지막으로 닿은 신호 기준).
                 lastPhoneTouchAt = nil
+                // 〔1.0.27 · 2번〕 근무 확인 신호였다면 다시 걸어 둔다(다 썼으면 경고 한 줄).
+                scheduleWorkCheckRetry()
             }
             return
         }
         guard generation == context.generation else { return }
+        settleWorkCheck()
         applyPhoneWallet(response.wallet)
         switch PhoneWorkOutcome.from(response) {
         case .working(let info, _):
@@ -298,6 +347,7 @@ extension NowStore {
         phoneSession = nil
         pendingWork = nil
         groupBoardNeedsFetch = false
+        settleWorkCheck()
     }
 
     // MARK: - 누른 근무(1.0.25)

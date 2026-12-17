@@ -85,6 +85,12 @@ package final class NowStore {
     @ObservationIgnored package internal(set) var phoneTouchTask: Task<Void, Never>?
     /// 신호가 도는 중에 '반드시 한 번 더'(근무 확인 알림)가 왔다 — 끝나면 바로 다시 보낸다.
     @ObservationIgnored var phoneTouchRerun = false
+    /// 〔1.0.27 · 2번〕 근무 확인 알림을 받고 보낼 신호가 아직 서버에 안 닿았다 — 닿을 때까지 다시 보낸다(5 · 15 · 30초 · 연결이 돌아옴 · 앞으로 옴).
+    @ObservationIgnored var workCheckOwed = false
+    @ObservationIgnored var workCheckRetryCount = 0
+    @ObservationIgnored var workCheckRetryTimer: (any TodoSyncCancellable)?
+    /// 〔1.0.27 · 2번〕 다시 보내도 끝내 못 보냈다 — 근무 단추 아래 경고 한 줄(근무 중일 때만). 닿거나 근무가 끝나면 내린다.
+    package internal(set) var workCheckUndelivered = false
     /// 생존 신호 횟수(테스트).
     @ObservationIgnored package internal(set) var phoneTouchCount = 0
     /// 〔1.0.25 · 대표 12-11 "근무시작 버튼을 눌러도 표시가 바로 안바뀌어"〕 누른 즉시 보이는 근무 상태(`NowPendingWork` — NowStorePhoneWork.swift).
@@ -127,7 +133,7 @@ package final class NowStore {
 
     // MARK: 내부
 
-    @ObservationIgnored private let timers: any TodoSyncScheduler
+    @ObservationIgnored let timers: any TodoSyncScheduler
     @ObservationIgnored private let runsPeriodicRefresh: Bool
     @ObservationIgnored private var refreshTimer: (any TodoSyncCancellable)?
     @ObservationIgnored private var undoTimer: (any TodoSyncCancellable)?
@@ -367,6 +373,8 @@ package final class NowStore {
             if self.phoneSession?.origin == .phone {
                 self.touchPhoneWorkIfNeeded(minimumInterval: Self.phoneTouchWhileActiveSeconds)
             }
+            // 〔1.0.27 · 2번〕 못 닿은 근무 확인 신호가 있으면 틱마다 다시 보낸다.
+            self.resendWorkCheckIfOwed()
             self.armRefreshTimer()
         }
     }
@@ -531,6 +539,8 @@ package final class NowStore {
 
         // 〔1.0.27 · 7번〕 근무 상태가 바뀌었거나 날이 바뀌었으면 단추 아래 지난 안내를 걷는다(맥에서 끝낸 근무 뒤 '근무를 시작했어요' 등).
         expireWorkNoticeIfStale()
+        // 〔1.0.27 · 2번〕 근무가 끝났으면 '근무 확인을 보내지 못했어요' 경고도 끝난 이야기다.
+        if workCheckUndelivered, !isMyWorkOpen { workCheckUndelivered = false }
         notice = Self.notice(for: failures)
         hasFinishedRefreshAttempt = true
         let finishedAt = context.clock.now()

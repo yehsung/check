@@ -123,7 +123,9 @@ struct V1027WorkNoticeExpiryTests {
     @Test("소스 계약: 스토어가 새로고침 끝에 지난 안내를 걷는다 · 화면은 보이는 글만 넘긴다")
     func wiring() throws {
         let store = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowStore.swift").filter { !$0.isWhitespace }
-        #expect(store.contains("expireWorkNoticeIfStale()notice=Self.notice(for:failures)"))
+        let expire = try #require(store.range(of: "expireWorkNoticeIfStale()"), "새로고침이 지난 안내를 걷지 않는다")
+        let finish = try #require(store.range(of: "notice=Self.notice(for:failures)"))
+        #expect(expire.lowerBound < finish.lowerBound, "새로고침 끝이 아닌 자리에서 걷는다")
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift").filter { !$0.isWhitespace }
         #expect(tab.contains("result:store.visibleWorkNotice"))
     }

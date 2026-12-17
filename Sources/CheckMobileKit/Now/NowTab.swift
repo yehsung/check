@@ -552,7 +552,8 @@ struct NowWorkControlRow: View {
             }
             if let notice = NowWorkLines.notice(hasNoTeam: store.hasNoTeam && !store.isPersonalInGroupMode, working: working, origin: origin,
                                                 pushDenied: store.context.links.push?.authorization == .denied,
-                                                result: store.visibleWorkNotice, autoEnd: store.autoEndLine) {
+                                                result: store.visibleWorkNotice, autoEnd: store.autoEndLine,
+                                                checkUndelivered: store.workCheckUndelivered) {
                 InlineNotice(text: notice.text, kind: notice.warning ? .warning : .info)
             }
         }

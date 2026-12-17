@@ -698,6 +698,7 @@ extension WorkTimerStore {
             if isGachaPanelOpen { isGachaPanelOpen = false }
             // 뽑기 창(0.3.54)도 같이 내린다 — 남기면 기계가 값·조각을 모르는 채(0 으로) 서 있다. 창의 문(`openGachaWindow`)도 같은 판정으로 닫혀 있다.
             gachaWindowHooks.close()
+            isGachaScreenInPopover = false   // 0.4.9 팝오버 안 기계도 같다
         }
         guard let rows = state.characters else { return }
         shopCharacters = rows

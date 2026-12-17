@@ -443,10 +443,7 @@ final class CheckGachaWindowController: NSObject, NSWindowDelegate {
 
     /// 사용자가 창을 닫은 뒤 메뉴 팝오버로 돌아가는 문(v0.3.69). 팝오버는 상점 · 뽑기 패널(또는 캐릭터 고르기) 상태를 그대로 쥐고 있어
     /// 다시 열면 온 자리다 — 폰의 X 도 상점으로 돌아간다. 시험이 갈아 끼운다(실제 문은 앱을 활성화하고 상태바 버튼을 누른다).
-    var returnToPopover: @MainActor () -> Void = {
-        // 〔시험판 12-18 · A안〕 숨겨 둔 팝오버가 있으면 되살린다(새로 열지 않는다) — 없으면 예전 문.
-        if GachaPresentation.current == .hiddenPopover { _ = WindowTopAnchor.revealHiddenMenuPopover() } else { _ = WindowTopAnchor.returnToMenuPopover() }
-    }
+    var returnToPopover: @MainActor () -> Void = { _ = WindowTopAnchor.returnToMenuPopover() }
 
     init(stuckWindowCheckSeconds: Double = CheckGachaWindowController.stuckWindowCheckSeconds) {
         self.stuckWindowCheckSeconds = stuckWindowCheckSeconds

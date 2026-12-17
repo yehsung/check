@@ -175,17 +175,9 @@ extension WorkTimerStore {
             return
         }
         loadShopState()
-        // 〔시험판 12-18〕 X 뒤 팝오버로 돌아오기 — 세 갈래(`GachaPresentation`).
-        switch GachaPresentation.current {
-        case .window:
-            gachaWindowHooks.show()
-            WindowTopAnchor.dismissMenuPopover()
-        case .hiddenPopover:
-            WindowTopAnchor.hideMenuPopoverForWindow()
-            gachaWindowHooks.show()
-        case .popoverScreen:
-            isGachaScreenInPopover = true
-        }
+        // 0.4.9(#d_VC9qFiwXjafs B안): 창을 띄우지 않고 팝오버도 닫지 않는다 — 상점 자리에 기계가 선다(`CheckGachaPopoverScreen`).
+        // ‹ · [닫기] 가 상점 [뽑기] 탭으로 간다 — 전체 화면에서도(팝오버를 다시 열 일이 없다).
+        isGachaScreenInPopover = true
     }
 
     /// 뽑기 창 기계가 손잡이를 막는 이유(nil = 막지 않는다). 루비 모자람은 기계가 스스로 말한다(잔액·값으로) — 여기선 그 밖의 것만.
@@ -555,6 +547,7 @@ extension WorkTimerStore {
     /// 앞 사람의 잔량·조각이 박힌 기계를 본다(체스 창의 `ChessAccountWatcher` 와 같은 이유 — 여긴 스토어가 직접 닫는다).
     func resetGachaState() {
         gachaWindowHooks.close()
+        isGachaScreenInPopover = false   // 0.4.9 팝오버 안 기계도 내린다
         gachaInfo = nil
         isGachaPanelOpen = false
         gachaPanelMode = .pull

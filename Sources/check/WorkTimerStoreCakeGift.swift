@@ -178,7 +178,8 @@ extension WorkTimerStore {
         //  · 다른 선물을 그린다(앞 선물의 받은 뒤 화면) — 적지 않고 돌아간다. 사용자가 닫으면 닫기 · 다음 선물 되묻기
         //    (`cakeGiftDidClose` → `followUpCakeGiftIfNeeded`)가 같은 선물을 다시 받아 그때 띄운다. 여기서 적으면 그 되묻기가 위
         //    문에서 돌아가 이번 실행 내내 안 뜬다(상점 진입 · 10분 주기 · 다른 기기 수령이 받은 뒤 화면 사이에 끼면 난다).
-        if cakeGiftWindowHooks.isOpen() {
+        // 팝오버 안 받는 화면(0.4.9)이 서 있어도 같다 — 그 화면 위로 창을 겹치지 않는다.
+        if cakeGiftWindowHooks.isOpen() || isCakeGiftScreenShowing {
             if cakeGiftPresented?.id == offer.id { cakeGiftAutoShownIDs.insert(offer.id) }
             return
         }
@@ -194,23 +195,30 @@ extension WorkTimerStore {
     /// '다시 열기' 카드의 [고르기]. 열린 선물이 없으면 아무것도 안 한다. 팝오버 안의 버튼이 부르므로 **창 먼저, 팝오버 나중**에 닫는다
     /// (뽑기 창과 같은 순서 — `openGachaWindow` 주석).
     /// 닫으면 팝오버로 돌아간다(`cakeGiftReturnsToPopover` — v0.3.69, 뽑기 창과 같은 이유).
+    /// 0.4.9(#d_VC9qFiwXjafs B안): 팝오버에서 여는 받는 화면은 **팝오버 안**(지금 화면 자리)에 선다 — 창을 띄우지 않고 팝오버도 닫지 않는다.
+    /// 닫으면 그 화면이 그대로 보인다(전체 화면에서도 — 팝오버를 다시 열 일이 없다). 저절로 뜨는 축하 창은 창 그대로다.
     func openCakeGiftWindow() {
         guard let offer = cakeGiftOffer else { return }
-        presentCakeGiftWindow(offer, activating: true)
-        cakeGiftReturnsToPopover = true
-        WindowTopAnchor.dismissMenuPopover()
+        prepareCakeGiftPresentation(offer)
+        cakeGiftReturnsToPopover = false
+        cakeGiftScreenSignature = popoverPanelSignature
     }
 
     /// 창 상태를 이 선물의 고르기 화면으로 세우고 창을 띄운다. 선택지가 하나뿐이면(하나는 이미 가졌다) 미리 골라 둔다.
     /// 같은 선물이라도 선택지가 바뀌었으면(보유로 걸렀다 — `reconcileCakeGiftWithOwnership`) 고르기를 새로 세운다.
     private func presentCakeGiftWindow(_ offer: CharacterGiftOffer, activating: Bool) {
+        prepareCakeGiftPresentation(offer)
+        cakeGiftWindowHooks.show(activating)
+    }
+
+    /// 받는 화면(창 · 팝오버 안) 상태를 이 선물의 고르기 화면으로 세운다.
+    private func prepareCakeGiftPresentation(_ offer: CharacterGiftOffer) {
         if cakeGiftPresented != offer || cakeGiftReceivedID != nil {
             cakeGiftChoice = offer.options.count == 1 ? offer.options.first : nil
             cakeGiftReceivedID = nil
         }
         cakeGiftPresented = offer
         cakeGiftNotice = nil
-        cakeGiftWindowHooks.show(activating)
     }
 
     /// 축하 창에서 하나를 고른다(받지 않는다 — 확인 단추가 받는다). 선택지 밖 id · 받는 중 · 받은 뒤는 무시한다.
@@ -296,7 +304,7 @@ extension WorkTimerStore {
             loadShopState()
             // 다음 선물(v0.3.74): 창이 떠 있으면 사용자가 닫을 때 묻는다(`cakeGiftDidClose` — 받은 뒤 화면 위로 다음 창을 겹치지 않게).
             // 받는 사이에 창을 닫았으면 닫기가 이미 지나갔다 — 지금 묻는다.
-            if !cakeGiftWindowHooks.isOpen() { followUpCakeGiftIfNeeded() }
+            if !cakeGiftWindowHooks.isOpen() && !isCakeGiftScreenShowing { followUpCakeGiftIfNeeded() }
         }
     }
 
@@ -351,6 +359,7 @@ extension WorkTimerStore {
     /// 창의 [닫기] · [지금 입기]. 고르지 않고 닫아도 선물은 남는다(`cakeGiftOffer` — '다시 열기' 카드).
     func closeCakeGiftWindow() {
         cakeGiftWindowHooks.close()
+        cakeGiftScreenSignature = nil
         cakeGiftDidClose()
     }
 
@@ -376,6 +385,7 @@ extension WorkTimerStore {
     /// 로그아웃 · 계정 전환 — 앞 계정의 선물을 다음 사람이 보지도 받지도 않게. 창도 내린다. 실행당 한 번 기록은 남긴다(실행 단위).
     func resetCakeGiftState() {
         cakeGiftWindowHooks.close()
+        cakeGiftScreenSignature = nil
         cakeGiftReturnsToPopover = false
         cakeGiftOffer = nil
         cakeGiftPresented = nil

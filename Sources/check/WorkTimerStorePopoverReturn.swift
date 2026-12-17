@@ -43,10 +43,13 @@ extension WorkTimerStore {
     /// 하위 화면을 저마다의 닫는 길로 닫는다(닫는 길이 지우는 안내 · 상태를 함께 지우게). 닫은 게 있으면 참.
     @discardableResult
     func closeSubPanelsForHomeReturn() -> Bool {
+        // 팝오버 안 선물 받는 화면(0.4.9)도 하위 화면이다 — 홈에서 열었어도 내린다(선물은 '다시 열기' 카드로 남는다).
+        let hadGiftScreen = cakeGiftScreenSignature != nil
+        if hadGiftScreen { closeCakeGiftWindow() }
         let wasOpen = isLeaderboardVisible || isTokenBoardVisible || isPokePanelVisible || isInsightsPanelVisible
             || isUltraPanelVisible || isMessagePanelVisible || isFeedbackPanelVisible || isCharacterPanelVisible
             || isShopPanelVisible || isMissionPanelVisible || isGroupPanelVisible
-        guard wasOpen else { return false }
+        guard wasOpen else { return hadGiftScreen }
         // 홈으로 돌려보내는 것은 사람이 '봤다'는 증거가 아니다 — 콕 목록의 마지막 메시지(`lastShownMessage`)는 소비하지 않는다.
         // `closePokePanel()` 은 그 글을 지우는데(take_pokes 는 서버 원자 소비라 되찾을 길이 없다), 여기선 콕 목록이 안 열려 있어도
         // 부르고(상점만 열어 둔 사이 온 메시지) · 닫힌 동안 새로 온 글도 지운다. 닫는 길은 그대로 타되 그 한 값만 되돌린다.

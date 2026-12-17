@@ -382,8 +382,9 @@ struct V0369GachaReturnToPopoverTests {
         controller.close()
         #expect(!controller.isOpen && probe.returns == 0, "close() 가 팝오버를 띄웠다")
 
-        store.openGachaWindow()
-        #expect(controller.isOpen, "전제: 스토어의 문이 이 컨트롤러를 연다")
+        // 0.4.9: 스토어의 [뽑기] 문은 창을 안 연다(팝오버 안 화면 — #d_VC9qFiwXjafs) — 창 컨트롤러가 떠 있는 채 내리는 길만 잰다.
+        controller.show()
+        #expect(controller.isOpen, "전제: 창이 떴다")
         store.session = SupabaseSession(accessToken: "access-token", refreshToken: nil, userID: "me")
         store.signOut(notifyServer: false)
         #expect(!controller.isOpen, "전제: 로그아웃이 창을 내렸다")
@@ -488,7 +489,7 @@ private func gwBareWindow(identifier: String?) -> NSWindow {
 
 @MainActor
 @Suite struct V0354GachaWindowDoorTests {
-    @Test("[뽑기 · 50] 은 창을 연다(상점을 다시 읽고) — 여기서는 뽑지 않는다 · 뽑기가 없는 서버면 창도 없다")
+    @Test("[뽑기 · 50] 은 팝오버 상점 자리에 기계를 세운다(상점을 다시 읽고 · 0.4.9) — 여기서는 뽑지 않는다 · 뽑기가 없는 서버면 기계도 없다")
     func openingTheWindowDoesNotPull() async throws {
         let host = gwHost("open")
         V0354GachaStub.register(host: host)
@@ -497,7 +498,7 @@ private func gwBareWindow(identifier: String?) -> NSWindow {
         store.gachaWindowHooks = counter.hooks
         let reads = GomokuStubProtocol.count(host: host, rpc: "shop_state")
         store.openGachaWindow()
-        #expect(counter.shows == 1, "창을 안 열었다")
+        #expect(counter.shows == 0 && store.isGachaScreenInPopover, "0.4.9: 창 대신 팝오버 상점 자리에 기계가 서야 한다")
         #expect(await V0354CoreStub.waitUntil { GomokuStubProtocol.count(host: host, rpc: "shop_state") == reads + 1 },
                 "창을 열며 상점을 다시 안 읽었다 — 다른 기기에서 바뀐 잔량·조각이 낡은 채 선다")
         #expect(GomokuStubProtocol.count(host: host, rpc: "gacha_pull") == 0, "창을 여는 것만으로 뽑았다")
@@ -508,7 +509,7 @@ private func gwBareWindow(identifier: String?) -> NSWindow {
         bare.gachaWindowHooks = bareCounter.hooks
         bare.gachaInfo = nil
         bare.openGachaWindow()
-        #expect(bareCounter.shows == 0, "뽑기가 없는 서버인데 창을 열었다 — 공개하지 못한 확률로 루비를 받는다")
+        #expect(bareCounter.shows == 0 && !bare.isGachaScreenInPopover, "뽑기가 없는 서버인데 기계를 세웠다 — 공개하지 못한 확률로 루비를 받는다")
         #expect(bare.gachaNotice == GachaText.unavailable)
     }
 

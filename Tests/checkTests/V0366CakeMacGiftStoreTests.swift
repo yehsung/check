@@ -225,9 +225,9 @@ struct V0366CakeMacGiftStoreTests {
         #expect(GomokuStubProtocol.count(host: host, rpc: "character_gift_pending") == 2)
         #expect(spy.shows == [false], "같은 실행에서 두 번 띄웠다 — \(spy.shows)")
 
-        // 카드의 [고르기] — 사용자가 누른 것이라 키를 잡는다.
+        // 카드의 [고르기] — 0.4.9: 팝오버 안 받는 화면으로 연다(창은 다시 안 뜬다 · #d_VC9qFiwXjafs).
         store.openCakeGiftWindow()
-        #expect(spy.shows == [false, true], "다시 열기가 \(spy.shows)")
+        #expect(spy.shows == [false] && store.isCakeGiftScreenShowing, "다시 열기가 \(spy.shows)")
 
         // 새 실행(새 스토어)은 다시 한 번 띄운다.
         let spy2 = GiftWindowSpy()
@@ -720,36 +720,35 @@ struct V0366CakeMacGiftStoreTests {
 
     // MARK: ⑤ 닫으면 팝오버로 (v0.3.69)
 
-    @Test("[고르기] 로 연 창은 사용자가 닫으면 팝오버로 한 번 돌아간다([닫기] · [지금 입기]) — 스스로 띄운 창(기준선) · 겹친 닫기 · 로그아웃은 안 돌아간다",
+    @Test("[고르기] 는 팝오버 안 받는 화면(0.4.9) — 닫기 · [지금 입기] 모두 팝오버 문을 누르지 않는다 · 스스로 띄운 창(기준선) · 로그아웃은 받는 화면을 내린다",
           arguments: gcProtocols)
-    func userCloseReturnsToThePopoverOnlyWhenOpenedFromIt(protocolVersion: Int) async throws {
+    func cardOpensTheScreenInsideThePopover(protocolVersion: Int) async throws {
         let host = gcHost("return-p\(protocolVersion)")
         let server = GiftServer()
         let spy = GiftWindowSpy()
         let store = gcStore(host: host, server: server, spy: spy, protocolVersion: protocolVersion)
         await store.refreshCakeGift(reason: .launch)?.value
         #expect(spy.shows == [false], "전제: 스스로 띄웠다")
-        // 기준선(달라야 한다): 스스로 띄운 창은 팝오버에서 온 것이 아니다 — 닫아도 팝오버가 튀어나오지 않는다.
+        // 기준선: 스스로 띄운 창은 팝오버에서 온 것이 아니다 — 닫아도 팝오버가 튀어나오지 않는다.
         store.closeCakeGiftWindow()
         #expect(spy.closes == 1 && spy.returns == 0, "스스로 띄운 창을 닫았는데 팝오버가 튀어나왔다")
 
-        // '다시 열기' 카드의 [고르기] → [닫기]: 한 번 돌아간다. 겹친 두 번째 닫기는 안 돌아간다.
+        // '다시 열기' 카드의 [고르기] → 팝오버 안 화면 → [닫기]: 창도 팝오버 문도 없다. 겹친 두 번째 닫기도 같다.
         store.openCakeGiftWindow()
+        #expect(spy.shows == [false] && store.isCakeGiftScreenShowing, "[고르기] 가 창을 띄웠다")
         store.closeCakeGiftWindow()
-        #expect(spy.returns == 1, "[고르기] 로 연 창을 닫았는데 팝오버로 안 돌아갔다 — 화면에 아무것도 안 남는다")
+        #expect(spy.returns == 0 && !store.isCakeGiftScreenShowing)
         store.closeCakeGiftWindow()
-        #expect(spy.returns == 1, "닫힌 창을 또 닫았더니 또 돌아갔다 — 디바운스 없는 문이라 방금 연 팝오버가 도로 닫힌다")
+        #expect(spy.returns == 0)
 
-        // [고르기] → 받기 → [지금 입기](창을 닫는 사용자 동작)도 한 번.
+        // [고르기] → 받기 → [지금 입기]: 받는 화면이 내려가고 팝오버 문은 안 누른다.
         store.openCakeGiftWindow()
         store.chooseCakeGift(gcStrawberry)
         await store.claimCakeGift()?.value
-        #expect(store.cakeGiftReceivedID == gcStrawberry, "전제: 받은 뒤 화면")
-        #expect(spy.returns == 1, "받기만 했는데 팝오버로 돌아갔다")
+        #expect(store.cakeGiftReceivedID == gcStrawberry && store.isCakeGiftScreenShowing, "전제: 받은 뒤 화면")
         store.wearCakeGift()
-        #expect(!spy.open && spy.returns == 2, "[지금 입기] 로 창을 닫았는데 팝오버로 안 돌아갔다(\(spy.returns))")
+        #expect(!store.isCakeGiftScreenShowing && spy.returns == 0, "[지금 입기] 뒤 \(spy.returns)")
         #expect(await V0354CoreStub.waitUntil { GomokuStubProtocol.count(host: host, rpc: "set_character") == 1 })
-        // 받고 닫았다 — 번호 5 는 '다음 선물'을 한 번 묻는다(서버는 같은 선물을 말하지만 결론 난 id 라 버린다 → 아무것도 안 뜬다) · 4 는 안 묻는다.
         if protocolVersion >= ShopWire.isulProtocol {
             #expect(await V0354CoreStub.waitUntil { gcPendingCount(host) == 2 }, "번호 5: 받고 닫았는데 다음 선물을 안 물었다")
             _ = await V0354CoreStub.waitUntil { !store.cakeGiftChecking }
@@ -757,25 +756,23 @@ struct V0366CakeMacGiftStoreTests {
             await gcQuiet()
             #expect(gcPendingCount(host) == 1, "번호 4: 받고 닫았더니 다시 물었다")
         }
-        #expect(spy.shows == [false, true, true] && spy.returns == 2 && !store.showsCakeGiftCard,
+        #expect(spy.shows == [false] && spy.returns == 0 && !store.showsCakeGiftCard,
                 "번호 \(protocolVersion): 받고 닫은 뒤 창 \(spy.shows) · 돌아가기 \(spy.returns)")
 
-        // [고르기] 로 연 창이 떠 있는 채 로그아웃: 창은 내려가되 팝오버는 안 띄운다(다음 사람 앞에 저절로 튀어나오지 않게).
+        // 받는 화면이 선 채 로그아웃: 받는 화면이 내려가고 팝오버 문은 안 누른다.
         let outHost = gcHost("return-signout-p\(protocolVersion)")
         let outSpy = GiftWindowSpy()
         let outStore = gcStore(host: outHost, server: GiftServer(), spy: outSpy, protocolVersion: protocolVersion)
         await outStore.refreshCakeGift(reason: .launch)?.value
-        outStore.openCakeGiftWindow()
-        #expect(outSpy.open, "전제: [고르기] 가 창을 열었다")
-        outStore.signOut(notifyServer: false)
-        #expect(!outSpy.open && outSpy.returns == 0, "로그아웃이 팝오버를 띄웠다")
-        // 그 뒤의 닫기도(로그아웃이 '팝오버에서 왔다'를 거뒀다) 안 돌아간다.
         outStore.closeCakeGiftWindow()
-        #expect(outSpy.returns == 0, "로그아웃 뒤 닫기가 앞 사람의 [고르기] 를 따라 돌아갔다")
+        outStore.openCakeGiftWindow()
+        #expect(outStore.isCakeGiftScreenShowing, "전제: [고르기] 가 받는 화면을 세웠다")
+        outStore.signOut(notifyServer: false)
+        #expect(!outStore.isCakeGiftScreenShowing && outStore.cakeGiftScreenSignature == nil && outSpy.returns == 0, "로그아웃 뒤 받는 화면이 남았다")
     }
 
-    @Test("실제 창(화면 밖): [고르기] 로 연 창의 빨간 점(performClose) · 창의 [닫기] 가 각각 한 번 돌아간다 — 스스로 띄운 창의 빨간 점은 안 돌아간다(기준선)")
-    func realWindowRedButtonAndCloseReturnToThePopover() async throws {
+    @Test("실제 창(화면 밖): 스스로 띄운 창의 빨간 점은 팝오버를 안 띄운다 · 카드 [고르기] 는 창을 다시 세우지 않는다(팝오버 안 화면 · 0.4.9)")
+    func realWindowRedButtonAndCardStayInThePopover() async throws {
         let host = gcHost("return-window")
         let spy = GiftWindowSpy()
         let store = gcStore(host: host, server: GiftServer(), spy: spy)
@@ -798,13 +795,8 @@ struct V0366CakeMacGiftStoreTests {
         #expect(store.cakeGiftOffer != nil, "전제: 고르지 않고 닫아도 선물은 남는다")
 
         store.openCakeGiftWindow()
-        #expect(controller.isOpen && controller.currentWindow === window)
-        window.performClose(nil)
-        #expect(!controller.isOpen && spy.returns == 1, "[고르기] 로 연 창을 빨간 점으로 닫았는데 팝오버로 안 돌아갔다")
-
-        store.openCakeGiftWindow()
-        let close = try #require(spy.windowClose, "창 콘텐츠가 [닫기] 를 못 받았다")
-        close()
-        #expect(!controller.isOpen && !window.isVisible && spy.returns == 2, "창의 [닫기] 가 팝오버로 안 돌아갔다(\(spy.returns))")
+        #expect(!controller.isOpen && !window.isVisible && store.isCakeGiftScreenShowing, "[고르기] 가 창을 다시 세웠다")
+        store.closeCakeGiftWindow()
+        #expect(!store.isCakeGiftScreenShowing && spy.returns == 0)
     }
 }

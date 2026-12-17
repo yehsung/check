@@ -926,7 +926,7 @@ struct CheckMenuView: View {
         // 판정은 스토어가 끝내 둔 것을 읽기만 한다 — 위 경고 그대로, 여기서 시각을 비교하지 않는다.
         if store.isSignedIn, store.showsFeedbackReplyBanner { return .feedbackReply }
         // 받을 선물(v0.3.66 생일 · v0.3.74 술 한잔). 판정은 스토어가 끝내 둔 값(열린 선물)을 읽기만 한다.
-        if store.isSignedIn, store.showsCakeGiftCard { return .cakeGift }
+        if store.isSignedIn, store.showsCakeGiftCard, !store.isCakeGiftScreenShowing { return .cakeGift }
         if showsUpdateBanner { return .update }
         // 공지는 **업데이트 다음**이다(TopBanner.appNotice 주석). 로그인한 사람에게만 — 공지는 이미 쓰는 사람에게 하는
         // 말이고(아이폰 앱도 있어요), 닫기의 기기별 기록도 그 사람 몫이다. 판정은 스토어가 끝내 둔 값(닫았으면 nil)을 읽기만 한다.
@@ -1152,8 +1152,8 @@ struct CheckMenuView: View {
             // 툴팁 레이어 · 캐릭터 한 표 뒤에 단다 — 둘은 가장 바깥 시각 체인 바로 뒤에 붙어 있어야 한다(V0325 · V0335 계약).
             .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 팝오버 표시/숨김을 스토어에 알려 티커/폴링 게이팅을 켠다(창 노티 콜백과 수렴 — 멱등이라 중복 무해).
-            .onAppear { store.setMenuPresented(true); WindowTopAnchor.restoreHiddenMenuPopoverIfNeeded() }
-            .onDisappear { store.setMenuPresented(false); WindowTopAnchor.restoreHiddenMenuPopoverIfNeeded() }
+            .onAppear { store.setMenuPresented(true) }
+            .onDisappear { store.setMenuPresented(false) }
             // 사람 프로필 카드는 연 화면(+ 고른 그룹)이 바뀌면 닫힌다 — 그리기는 `visiblePersonProfile` 이 같은 순간 멈추고,
             // 남은 상태(카드 자리 시트 · 이 카드의 결과 줄)는 여기 **한 곳**이 걷는다(여는 함수마다 닫기 줄을 흩뿌리지 않는다 — 인계 1-1).
             .onChange(of: store.personProfileScreenKey) { _, _ in store.reconcilePersonProfileWithScreen() }
@@ -1347,7 +1347,10 @@ struct CheckMenuView: View {
                     // 토큰 줄 **바로 아래** 같은 판이다. 별도 창은 없다(사용자 지시 2026-10-07: "메인 화면 자체에 다 뜨게끔.
                     // 세로로 길어지더라도. 다만 너무 길어지진 않게"). 시계는 **값이 아니라 클로저**이고 `menuClockNow` 가 아니라
                     // `leagueClockNow` 다(닫혀도 마지막 실제 시각 — 나이 캡션이 '방금'으로 거짓말하지 않게).
-                    if store.isMessagePanelVisible {
+                    if store.isCakeGiftScreenShowing {
+                        // 0.4.9(#d_VC9qFiwXjafs): 선물 받는 화면은 연 화면 자리에 선다 — ‹ · [닫기] · [지금 입기] 는 그 화면으로.
+                        CheckCakeGiftPopoverScreen(store: store)
+                    } else if store.isMessagePanelVisible {
                         // 1:1 대화 패널(v0.2.50). **디스패치 맨 앞이다** — 가장 좁은 화면이라(한 사람짜리)
                         // 다른 패널과 겹칠 조합이 생기면 언제나 이쪽이 이겨야 사용자가 방금 연 대화가 안 사라진다.
                         // store 를 통째로 내려보내는 이유는 TeamPanel 과 같다: 초안 바인딩이 필요하고,
@@ -1622,8 +1625,8 @@ struct CheckMenuView: View {
                             onBack: { store.toggleInsightsPanel() }
                         )
                     } else if store.isShopPanelVisible {
-                        if store.isGachaScreenInPopover {
-                            // 〔시험판 12-18 · B안〕 뽑기 기계를 상점 안의 보기로 — ‹ · [닫기] 는 상점 [뽑기] 탭.
+                        if store.isGachaScreenShowing {
+                            // 0.4.9(#d_VC9qFiwXjafs): 뽑기 기계는 상점 안의 보기 — ‹ · [닫기] 는 상점 [뽑기] 탭(`CheckPopoverGiftScreens.swift`).
                             CheckGachaPopoverScreen(store: store, onBack: { store.closeGachaScreenInPopover() },
                                                     previewMachine: CheckGachaPopoverScreen.previewMachineForTests,
                                                     previewWearID: CheckGachaPopoverScreen.previewWearIDForTests)

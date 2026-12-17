@@ -240,11 +240,11 @@ struct V0374IsulMacGiftStoreTests {
         #expect(store.cakeGiftOffer == offer && store.showsCakeGiftCard, "닫았더니 카드가 사라졌다")
         #expect(isPendingCount(host) == 1, "받지 않고 닫았는데 다시 물었다")
 
-        // 같은 실행에서 다시 물어도 또 안 띄운다 · [받기] 카드는 키를 잡고 띄운다.
+        // 같은 실행에서 다시 물어도 또 안 띄운다 · [받기] 카드는 팝오버 안 받는 화면으로 연다(0.4.9 — 창은 안 뜬다).
         await store.refreshCakeGift(reason: .shop)?.value
         #expect(spy.shows == [false], "같은 실행에서 두 번 띄웠다 — \(spy.shows)")
         store.openCakeGiftWindow()
-        #expect(spy.shows == [false, true] && store.cakeGiftChoice == isIsul)
+        #expect(spy.shows == [false] && store.isCakeGiftScreenShowing && store.cakeGiftChoice == isIsul)
     }
 
     @Test("술 선물 받기 ok: 본문 키 셋(p_protocol 5 · aing_isul) · 받은 뒤 화면 · 보유 · 카드 거둠 · 상점 다시 읽기 · [지금 입기]는 set_character")
@@ -357,15 +357,15 @@ struct V0374IsulMacGiftStoreTests {
         await isQuiet()
         #expect(isPendingCount(host) == 1, "받은 뒤 화면이 떠 있는데 다음 선물을 물었다")
 
-        // 닫는다 → 팝오버로 한 번 돌아가고 · 다음 선물(술)을 묻고 · 이 실행에서 처음 본 선물이라 한 번 스스로 띄운다(키 안 잡음).
+        // 닫는다 → (팝오버 안 화면이라 팝오버 문은 안 누른다) · 다음 선물(술)을 묻고 · 이 실행에서 처음 본 선물이라 한 번 스스로 띄운다(키 안 잡음).
         store.closeCakeGiftWindow()
-        #expect(spy.returns == 1, "카드로 연 창이 팝오버로 안 돌아갔다")
+        #expect(spy.returns == 0 && !store.isCakeGiftScreenShowing, "팝오버 안 받는 화면을 닫았는데 팝오버 문을 눌렀다")
         #expect(await V0354CoreStub.waitUntil { store.cakeGiftOffer?.kind == .drink }, "생일을 받고 닫았는데 술 선물이 안 왔다")
         let drink = try #require(store.cakeGiftOffer)
         #expect(drink.id == isDrinkID && drink.note == "오늘 한잔 어때?")
         let pendingCall = try #require(GomokuStubProtocol.calls(host: host, rpc: "character_gift_pending").last)
         #expect(pendingCall.json["p_protocol"] as? Int == ShopWire.isulProtocol)
-        #expect(spy.shows == [false, true, false], "다음 선물 띄우기가 \(spy.shows)")
+        #expect(spy.shows == [false, false], "다음 선물 띄우기가 \(spy.shows)")
         #expect(store.cakeGiftPresented == drink && store.cakeGiftChoice == isIsul && store.cakeGiftReceivedID == nil)
         #expect(store.cakeGiftCardCopy == .drink && store.cakeGiftWindowCopy == .drink)
 
@@ -373,10 +373,10 @@ struct V0374IsulMacGiftStoreTests {
         await store.claimCakeGift()?.value
         #expect(store.cakeGiftReceivedID == isIsul)
         store.closeCakeGiftWindow()
-        #expect(spy.returns == 1, "스스로 띄운 창이 팝오버로 돌아갔다")
+        #expect(spy.returns == 0, "스스로 띄운 창이 팝오버로 돌아갔다")
         #expect(await V0354CoreStub.waitUntil { isPendingCount(host) == 3 }, "술까지 받았는데 마지막 확인을 안 물었다")
         _ = await V0354CoreStub.waitUntil { !store.cakeGiftChecking }
-        #expect(store.cakeGiftOffer == nil && !store.showsCakeGiftCard && spy.shows == [false, true, false])
+        #expect(store.cakeGiftOffer == nil && !store.showsCakeGiftCard && spy.shows == [false, false])
         #expect(store.ownedCharacterIDs.isSuperset(of: [isStrawberry, isIsul]))
     }
 
@@ -452,12 +452,12 @@ struct V0374IsulMacGiftStoreTests {
         await store2.refreshCakeGift(reason: .shop)?.value
         #expect(store2.cakeGiftReceivedID == isChoco && store2.cakeGiftOffer?.id == isDrinkID && spy2.shows == [false], "전제")
         store2.openCakeGiftWindow()
-        #expect(spy2.shows == [false, true] && store2.cakeGiftPresented?.id == isDrinkID && store2.cakeGiftReceivedID == nil)
+        #expect(spy2.shows == [false] && store2.isCakeGiftScreenShowing && store2.cakeGiftPresented?.id == isDrinkID && store2.cakeGiftReceivedID == nil)
         await store2.refreshCakeGift(reason: .shop)?.value
         #expect(store2.cakeGiftAutoShownIDs.contains(isDrinkID), "같은 선물을 그리는 창인데 '띄웠음'으로 안 적었다")
         store2.closeCakeGiftWindow()
         await store2.refreshCakeGift(reason: .periodic)?.value
-        #expect(spy2.shows == [false, true], "이미 본 선물을 닫은 뒤 다시 물었더니 스스로 또 띄웠다 — \(spy2.shows)")
+        #expect(spy2.shows == [false], "이미 본 선물을 닫은 뒤 다시 물었더니 스스로 또 띄웠다 — \(spy2.shows)")
     }
 
     @Test("로그아웃 · 다른 계정: 앞 계정이 가진 이슬로 새 계정의 술 선물을 거르지 않는다 — 이 계정의 상점을 읽기 전엔 보유로 안 거른다(검토 수리)")

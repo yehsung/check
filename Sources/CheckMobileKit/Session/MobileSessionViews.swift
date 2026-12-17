@@ -31,6 +31,7 @@ struct MobileLoginView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .navigationDestination(for: MobileAuthRoute.self) { route in
                     destination(route)
+                        .pushedBarFollowsAppScheme()
                 }
         }
         .onAppear {
@@ -65,7 +66,8 @@ struct MobileLoginView: View {
             VStack(spacing: 0) {
                 // 〔1.0.20 · 명세 10〕 로그아웃 상태에서 초대 링크를 열었다 — 로그인 · 가입하면 그 초대로 이어진다.
                 if let invite = session.signedOutInvite {
-                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL)
+                    MobileInviteBanner(text: invite.bannerText, badgeName: invite.badgeName, photoURL: invite.photoURL,
+                                       gameBlocksLine: invite.gameBlocksLine)
                         .padding(.bottom, MobileTheme.space4)
                 }
                 MobileBrandHeader(
@@ -123,17 +125,11 @@ struct MobileLoginView: View {
                     }
                 }
 
-                Button(action: signIn) {
-                    HStack(spacing: 8) {
-                        if session.isSigningIn {
-                            ProgressView().tint(MobileLoginMetrics.startInk)
-                        }
-                        Text(session.isSigningIn ? "로그인 중" : "로그인")
-                    }
-                }
-                .buttonStyle(MobileStartButtonStyle())
-                .disabled(session.isSigningIn)
-                .padding(.top, MobileTheme.space4)
+                // 〔새 디자인 §9〕 [로그인] = 주 단추(Btn.pri) — 옛 초록→청록 그라데이션 캡슐 + 남색 글 없앰. 글 · 막힘 · 도는 표시 그대로.
+                AingButton(session.isSigningIn ? "로그인 중" : "로그인", kind: .filled, size: .lg, fillsWidth: true,
+                           isBusy: session.isSigningIn, action: signIn)
+                    .disabled(session.isSigningIn)
+                    .padding(.top, MobileTheme.space4)
             }
         } footer: {
             // 두 길은 글자 버튼(채운 버튼은 로그인 하나). 큰 글자에서는 "계정이 없나요?" 와 "가입하기" 가 줄을 바꿔 선다.
@@ -243,35 +239,14 @@ struct MobileUpdateRequiredView: View {
 enum MobileLoginMetrics {
     /// 입력 줄 높이(시안 그룹 행 44 보다 조금 높게 — 손가락 입력칸).
     static let rowHeight: CGFloat = 52
-    /// 입력 줄 기호 칸 폭.
-    static let iconWidth: CGFloat = 24
+    /// 입력 줄 기호 칸 폭(〔새 디자인 §9〕 22 · label2).
+    static let iconWidth: CGFloat = 22
     /// 아잉 그림 크기(아잉 원본 192px — 3배 화면에서 크게 키우면 흐려진다).
     static let brandArt: CGFloat = 104
-    /// 시작 그라디언트(#52D994→#2EAD9E) 위 글자: 흰 글자는 2:1 안팎이라 브랜드 남색(#1A1A2E, 6:1 이상)으로 쓴다.
-    static let startInk = Color(
-        red: MobileThemePalette.brandNavy.r,
-        green: MobileThemePalette.brandNavy.g,
-        blue: MobileThemePalette.brandNavy.b
-    )
-}
-
-/// 로그인 버튼(채움 50 · 캡슐 · 맥 startGradient — 토큰 규칙상 로그인 버튼 전용).
-private struct MobileStartButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(.body, weight: .semibold))
-            .foregroundStyle(MobileLoginMetrics.startInk)
-            .lineLimit(2)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 4)
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .background(Capsule().fill(MobileTheme.startGradient))
-            .opacity(configuration.isPressed ? 0.8 : (isEnabled ? 1 : 0.6))
-            .contentShape(Capsule())
-    }
+    /// 코드 칸 하나(〔새 디자인 §9〕 sf · 모서리 14 · 48 × 56 · 여섯).
+    static let codeCellWidth: CGFloat = 48
+    static let codeCellHeight: CGFloat = 56
+    static let codeCellRadius: CGFloat = 14
 }
 
 /// 가운데 머리: 아잉(표정 = 상태) · 큰 제목 · 설명.
@@ -284,14 +259,15 @@ struct MobileBrandHeader: View {
         VStack(spacing: MobileTheme.space3) {
             CharacterPortrait(id: nil, mood: mood, size: MobileLoginMetrics.brandArt, framed: false)
                 .accessibilityHidden(true)
+            // 〔새 디자인 §9 BrandHeader〕 제목 28 / 700 가운데 · 한 줄 13 label2.
             Text(title)
-                .font(MobileTheme.title(.largeTitle))
+                .scaledFont(size: 28, weight: .bold, relativeTo: .title)
                 .foregroundStyle(MobileTheme.label)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
-                .font(.subheadline)
+                .font(MobileTheme.type13)
                 .foregroundStyle(MobileTheme.label2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -330,25 +306,61 @@ struct MobileCodeEntryGroup<Field: Hashable>: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            GroupRow(divider: .none, minHeight: MobileLoginMetrics.rowHeight) {
-                Image(systemName: "number")
-                    .font(.body)
-                    .foregroundStyle(MobileTheme.label2)
-                    .frame(width: iconWidth)
-                    .accessibilityHidden(true)
-                TextField(text: $code, prompt: Text(MobilePasswordResetText.codeLabel).foregroundStyle(MobileTheme.label3Text)) {
-                    Text(MobilePasswordResetText.codeLabel)
-                }
+        }
+        // 〔새 디자인 §9〕 코드 = 칸 여섯(sf · 모서리 14 · 48 × 56) · 지금 칸 라벤더 테 2. 옛 한 줄 입력칸.
+        MobileCodeCells(code: $code, field: field, focused: $focused, onSubmit: onSubmit)
+            .padding(.top, MobileTheme.space3)
+    }
+}
+
+/// 코드 칸 여섯. 입력은 **보이지 않는 TextField 하나**가 받는다 — 문자 자동 채우기(oneTimeCode) · 붙여넣기 ·
+/// 숫자 자판 · [이동] 제출이 옛 입력칸과 같게 산다. 칸 여섯은 그 글을 그리기만 한다(누르면 아래 입력칸이 받는다).
+/// 숫자만 · 여섯 자까지 담는다(칸 밖 일곱째 글이 보이지 않게 숨는 일을 막는다 — 검사 · 보내는 값은 옛과 같이 스토어가 정규화).
+struct MobileCodeCells<Field: Hashable>: View {
+    @Binding var code: String
+    let field: Field
+    @FocusState.Binding var focused: Field?
+    let onSubmit: () -> Void
+
+    var body: some View {
+        let digits = Array(MobilePasswordResetStore.normalizedCode(code))
+        let length = MobilePasswordResetStore.codeLength
+        ZStack {
+            // 자리표시는 빈 글 — 라벨이 자리표시로 칸 뒤에 비친다(캡처 실측). 이름은 아래 보이스오버 라벨이 말한다.
+            TextField(text: $code, prompt: Text(verbatim: "")) { Text(MobilePasswordResetText.codeLabel) }
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
                 .submitLabel(.go)
                 .focused($focused, equals: field)
                 .onSubmit(onSubmit)
-                .font(MobileTheme.number(.body))
-                .monospacedDigit()
-                .foregroundStyle(MobileTheme.label)
+                .foregroundStyle(Color.clear)
+                .tint(Color.clear)
+                .frame(maxWidth: .infinity, minHeight: MobileLoginMetrics.codeCellHeight)
+                .accessibilityLabel(Text(MobilePasswordResetText.codeLabel))
+            HStack(spacing: 8) {
+                ForEach(0..<length, id: \.self) { index in
+                    cell(index < digits.count ? String(digits[index]) : "",
+                         isCurrent: focused == field && index == min(digits.count, length - 1))
+                }
             }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
+        .onChange(of: code) { _, new in
+            let cleaned = String(MobilePasswordResetStore.normalizedCode(new).prefix(length))
+            if cleaned != new { code = cleaned }
+        }
+    }
+
+    private func cell(_ digit: String, isCurrent: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MobileLoginMetrics.codeCellRadius, style: .continuous)
+        return Text(digit)
+            .font(MobileTheme.number(.title2, weight: .semibold))
+            .foregroundStyle(MobileTheme.label)
+            .frame(maxWidth: MobileLoginMetrics.codeCellWidth, minHeight: MobileLoginMetrics.codeCellHeight)
+            .background(shape.fill(MobileTheme.surface))
+            .overlay(shape.strokeBorder(isCurrent ? MobileTheme.accent : MobileTheme.stroke,
+                                        lineWidth: isCurrent ? 2 : MobileTheme.hairline))
     }
 }
 
@@ -425,6 +437,8 @@ struct MobileInviteBanner: View {
     /// 〔그룹 사진 1.0.23 · 계약 §8-3-6〕 사진이 있는 띠만 값이 있다(`MobileSignedOutInvite.badgeName`) — 그때 봉투 자리에 그룹 표지.
     var badgeName: String? = nil
     var photoURL: URL? = nil
+    /// 〔1.0.25 · GGL §3-2〕 막힌 게임 한 줄(띠 글 아래 · 회색).
+    var gameBlocksLine: String? = nil
 
     var body: some View {
         // 표지 갈래는 가운데 정렬 — 기준선 정렬이면 글자 없는 28pt 네모의 바닥이 첫 줄 기준선에 붙어 위로 솟는다.
@@ -438,10 +452,18 @@ struct MobileInviteBanner: View {
                     .foregroundStyle(MobileTheme.accent)
                     .accessibilityHidden(true)
             }
-            Text(text)
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text)
+                    .font(.subheadline)
+                    .foregroundStyle(MobileTheme.label)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let gameBlocksLine {
+                    Text(gameBlocksLine)
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, MobileTheme.cardPadding)

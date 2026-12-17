@@ -572,10 +572,12 @@ import Testing
     @Test("게임 탭의 두 카드가 **양방향** 차단을 각각 본다 — 한 줄만 있으면 한 방향이 열린 채다")
     func bothCardsConsultTheCrossGameBlock() throws {
         let code = try Self.strippedSource("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(code.contains("store.gomokuEntryBlock"),
-                "오목 카드가 '체스 중' 차단을 안 본다 — 체스 중에 오목을 수락하는 길이 열려 있다")
-        #expect(code.contains("store.chessEntryBlock"),
-                "체스 카드가 '오목 중' 차단을 안 본다")
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3) — 두 칸이 각자 입구 판정을 본다.
+        let hub = try Self.strippedSource("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(hub.contains("return duelTile(e, .gomoku, .gomoku, block: gomokuEntryBlock,"),
+                "오목 칸이 '체스 중' 차단을 안 본다 — 체스 중에 오목을 수락하는 길이 열려 있다")
+        #expect(hub.contains("return duelTile(e, .chess, .chess, block: chessEntryBlock,"),
+                "체스 칸이 '오목 중' 차단을 안 본다")
         #expect(code.contains("GamesDestination.chess"), "체스 입구가 게임 탭에 없다 — 화면에 닿을 길이 없다")
         #expect(code.contains("GamesChessScreen(store: store)"), "체스 목적지가 화면으로 이어지지 않는다")
         // 데모 장면 라우트는 **두 계기**에서 꺼내야 한다 — 탭이 먼저 마운트되면 onAppear 는 깃발 전에 끝난다.

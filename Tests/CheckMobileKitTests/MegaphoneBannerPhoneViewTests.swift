@@ -61,7 +61,9 @@ final class MegaphoneTimerLog {
         // 폰 1.0.18: 접힌 배너는 4줄 · [더 보기]로 펼치면 줄 제한을 푼다(`V1018MegaphoneMoreTests`).
         #expect(overlayCode.contains(".lineLimit(isExpanded?nil:MegaphoneBannerPhoneRules.bodyLineLimit)"))
         #expect(MegaphoneBannerPhoneRules.bodyLineLimit == 4)
-        #expect(overlayCode.contains("Text(MegaphoneText.icon)") && overlayCode.contains("PersonAvatar(name:banner.senderName"))
+        // 새 디자인(SCREENS §3 확성기 띠): 📢 그림 글자 → 확성기 선 기호 16 accent · 얼굴 32.
+        #expect(overlayCode.contains("Image(systemName:\"megaphone\")") && overlayCode.contains("PersonAvatar(name:banner.senderName"))
+        #expect(MegaphoneBannerPhoneRules.cornerRadius == 24)
     }
 
     // MARK: 손
@@ -74,8 +76,13 @@ final class MegaphoneTimerLog {
             #expect(!code.contains(blocker), "카드 밖까지 손을 받거나 버튼 탭을 막는다: \(blocker)")
         }
         // 기준선: `.frame(` 은 본문 줄 폭 둘뿐이다(보이는 본문 + 넘침을 재는 숨긴 본문 — 폰 1.0.18 [더 보기]) · 둘 다 가로만, 세로 무한 없음.
-        // 셋째가 생기면 그것이 틀을 키운다.
-        #expect(code.components(separatedBy: ".frame(").count - 1 == 2)
+        // 셋째가 생기면 그것이 틀을 키운다. ✕ 원(새 디자인 — 고정 30 · 누름 44 두 틀)은 따로 재고 빼고 센다.
+        let close = Self.squashed(try GamesChessSpectateTests.block(of: "private struct MegaphoneBannerCloseButton: View",
+                                                                     in: try IntegrationContractTests.code(Self.overlayPath)))
+        #expect(close.components(separatedBy: ".frame(").count - 1 == 2
+                && close.contains(".frame(width:30,height:30)") && close.contains(".frame(width:AingButtonMetrics.minimumTarget,height:AingButtonMetrics.minimumTarget)"),
+                "✕ 원 틀이 고정 크기가 아니다")
+        #expect(code.components(separatedBy: ".frame(").count - 1 - 2 == 2)
         #expect(code.components(separatedBy: ".frame(maxWidth:.infinity,alignment:.leading)").count - 1 == 2)
         #expect(code.contains(".frame(maxWidth:.infinity,alignment:.leading)"))
         // 손짓은 카드 모양 위에, 끌림 오프셋 **안쪽**에 붙는다 — 카드가 움직이면 손 받는 자리도 같이 움직인다.
@@ -182,11 +189,15 @@ final class MegaphoneTimerLog {
     func cardHasOnlyCloseButton() throws {
         let overlay = Self.squashed(try IntegrationContractTests.code(Self.overlayPath))
         // 기준선: 같은 소스에서 [닫기] 단추와 그 배선은 찾힌다 — 아래 '없다'가 빈 파일·잘못 읽은 경로로 초록이 되지 않게.
-        #expect(overlay.contains("AingButton(MegaphoneBannerPhoneText.close,kind:.gray,size:.md){onClose()}"), "카드에 [닫기]가 없다")
+        // 새 디자인: [닫기] 글자 단추 → 윗줄 오른쪽 ✕ 원(보이는 30 · 누름 44) — 읽는 이름은 그대로 '닫기'.
+        #expect(overlay.contains("MegaphoneBannerCloseButton(action:onClose)") && overlay.contains(".accessibilityLabel(Text(MegaphoneBannerPhoneText.close))"),
+                "카드에 닫기가 없다")
         #expect(overlay.contains("onClose:{store.dismissCurrent()}"), "[닫기]가 배너를 안 닫는다")
-        // 폰 1.0.18: [더 보기](넘칠 때만 · 대표 결정 11-10)가 더해져 단추 자리는 둘이다 — 셋째(답장 등)가 생기면 빨강.
-        #expect(overlay.components(separatedBy: "AingButton(").count - 1 == 2, "카드 단추가 [더 보기] · [닫기] 둘이 아니다")
-        #expect(overlay.contains("AingButton(MegaphoneBannerPhoneText.more,kind:.tinted,size:.md)"))
+        // 폰 1.0.18: [더 보기](넘칠 때만 · 대표 결정 11-10) + 닫기 ✕ — 셋째(답장 등)가 생기면 빨강.
+        #expect(overlay.components(separatedBy: "AingButton(").count - 1 == 1, "카드 글자 단추가 [더 보기] 하나가 아니다")
+        #expect(overlay.components(separatedBy: "Button(action:action)").count - 1 == 1 && overlay.components(separatedBy: "Button(action:").count - 1 == 2,
+                "카드 원 단추가 ✕ 하나가 아니다(셈 = ✕ 부품 본문 + 카드가 부르는 자리)")
+        #expect(overlay.contains("AingButton(MegaphoneBannerPhoneText.more,kind:.gray,size:.sm)"))
         for word in ["reply", "답장", "canReply"] {
             #expect(overlay.range(of: word, options: .caseInsensitive) == nil, "배너 카드에 [답장]이 남았다: \(word)")
         }

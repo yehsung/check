@@ -185,7 +185,7 @@ struct GamesRummyCountBadge: View {
         Text(verbatim: "\(count)")
             .font(.system(size: 11, weight: .heavy, design: .rounded))
             .monospacedDigit()
-            .foregroundStyle(.white)
+            .foregroundStyle(MobileTheme.onAccentFill) // 라벤더 칠 위 잉크(새 디자인 12-08)
             .frame(minWidth: 20, minHeight: 20)
             .background(Circle().fill(MobileTheme.accentFill))
             .overlay(Circle().stroke(Color.white.opacity(0.9), lineWidth: 1.5))

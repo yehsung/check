@@ -134,6 +134,8 @@ package final class GamesMiniGameHub {
     package private(set) var activeKind: MiniGameKind?
     /// 열린 화면의 엔진 구동기. 화면마다 새로 만든다.
     package private(set) var controller: GamesPlayController?
+    /// 아잉 탱크 이어하기 자리가 바뀐 횟수(관찰 값 — 시작 카드가 다시 그린다 · `GamesTankHub.swift`).
+    var tankCheckpointRevision = 0
     package private(set) var boards: [MiniGameKind: GamesMiniGameBoard] = [:]
     /// 순위 머리가 보여 주는 판 [오늘 | 역대](맥 0.3.67 → 폰 1.0.15). **허브 하나의 상태다** — 게임마다 기억하지 않는다
     /// (맥 `WorkTimerStore.miniGameBoardScope` 와 같다). 앱이 떠 있는 동안만 기억하고 영속하지 않으며,
@@ -242,13 +244,18 @@ package final class GamesMiniGameHub {
         exitNoticeIsSticky = false
         seedCounter &+= 1
         let seed = UInt64(truncatingIfNeeded: Int64(context.clock.now().timeIntervalSince1970 * 1000)) &+ seedCounter &* 0x9E37_79B9_7F4A_7C15
-        let controller = GamesPlayController(kind: kind, seed: seed)
+        let controller = GamesPlayController(kind: kind, seed: seed, today: context.clock.now())
+        // 언덕 코스의 날짜(서울)도 주입 시계로 — 데모 · 시험이 날짜를 고정하면 코스도 고정된다(설계서 §2.6).
+        let clock = context.clock
+        controller.courseDate = { clock.now() }
         controller.onStarted = { [weak self] in self?.beginRound(kind: kind) }
         controller.onFinished = { [weak self] score in self?.recordScore(kind: kind, score: score) }
         // 끝이 정해지지 않은 판(길건너)만 판 도중에 토큰을 갈아 끼운다. 나머지는 프레임마다 시간을 재지도 않는다.
         if kind.roundTokenMidRunRefreshSeconds != nil {
             controller.onRoundKeepAlive = { [weak self] in self?.keepRoundTokenFresh(kind: kind) }
         }
+        // 아잉 탱크 — 시작 카드 값(이어하기 자리 · 최고 · 그룹 막기)과 이어하기 자리 저장(`GamesTankHub.swift`).
+        if kind == .tank { wireTank(controller) }
         self.controller = controller
         loadLocalBest(kind)
         guard context.session.isSignedIn else { return }
@@ -330,6 +337,8 @@ package final class GamesMiniGameHub {
         controller?.abandon()
         controller = nil
         activeKind = nil
+        // 아잉 탱크 이어하기 자리는 계정 · 기기 것이다 — 로그아웃 때 지운다(설계서 §5 · 맥 `clearTankCheckpoint` 와 같은 자리).
+        clearTankCheckpoints()
         boards = [:]
         // 역대 표도 남의 행이라 계정에 묶인다(`boards` 가 통째로 비었다). 신선도 표식만 따로 되돌린다.
         // **보기 선택(`boardScope`)은 그대로 둔다** — 계정이 아니라 이 앱 실행의 것이다(맥과 같은 선택).
@@ -373,7 +382,8 @@ package final class GamesMiniGameHub {
         guard now.timeIntervalSince(lastSummaryAt) >= Self.summaryThrottleSeconds || args != lastSummaryArgs else { return }
         lastSummaryAt = now
         lastSummaryArgs = args
-        for kind in MiniGameKind.phoneCases {
+        // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 칸이 없다 — 순위표를 받지 않는다.
+        for kind in GamesTakedown.shown(MiniGameKind.phoneCases) {
             loadLocalBest(kind)
             Task { [weak self] in await self?.loadBoard(kind, withWinner: false) }
         }
@@ -1335,6 +1345,7 @@ package final class GamesMiniGameHub {
         defaults.removeObject(forKey: pendingKey(userID: owner))
         defaults.removeObject(forKey: pauseDraftKey(userID: owner))
         defaults.removeObject(forKey: lostNoticeKey(userID: owner))
+        defaults.removeObject(forKey: tankCheckpointKey(userID: owner))
     }
 
     private var myUserID: String? { context.session.session?.userID.lowercased() }

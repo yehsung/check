@@ -142,7 +142,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// 위젯이 이 사람 얼굴에 세울 캐릭터. nil 이면 이니셜 원.
         public var knownCharacterID: String? {
             guard let trimmed = characterID?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  AingCharacterArt.knownIDs.contains(trimmed) else { return nil }
+                  AingCharacterArt.drawableIDs.contains(trimmed) else { return nil }
             return trimmed
         }
 

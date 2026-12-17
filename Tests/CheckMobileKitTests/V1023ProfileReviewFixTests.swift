@@ -202,7 +202,8 @@ struct V1023ProfileReviewFixTests {
         #expect(report.contains(".presentationDetents([.medium,.large],selection:$detent).interactiveDismissDisabled(isSending)"), "보내는 중에 끌어 닫힌다(R-2)")
         #expect(report.contains("GroupSheetChrome(title:title,closeDisabled:isSending){"), "보내는 중에 머리 ✕ 로 닫힌다(재검토 2차)")
         let chrome = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupSheetViews.swift").filter { !$0.isWhitespace }
-        #expect(chrome.contains("Button{dismiss()}label:{Image(systemName:\"xmark\")}.disabled(closeDisabled)"))
+        // 1.0.25 새 디자인 §10: ✕ 모양(기호 17 · label)이 붙었다 — 막는 자리(.disabled(closeDisabled))는 그대로.
+        #expect(chrome.contains("Button{dismiss()}label:{Image(systemName:\"xmark\").font(.system(size:17,weight:.semibold)).foregroundStyle(MobileTheme.label)}.disabled(closeDisabled)"))
         // 〔1.0.24 · 그룹 사진〕 그룹 신고는 [그룹 이름] · [그룹 사진] 고르기 뒤의 대상(`resolved`)을 보낸다 — 받은 뒤에만 onSent 인 차례는 그대로.
         #expect(report.contains("letsent=awaitgroups.report(resolved,reason:reason,detail:reason==.other?detail:nil)isSending=falseifsent{dismiss()onSent()}"),
                 "신고가 받아지기 전에 onSent(= 차단)를 부른다")

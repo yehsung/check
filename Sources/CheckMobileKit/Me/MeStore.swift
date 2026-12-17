@@ -21,6 +21,10 @@ package enum MeDestination: Hashable, Sendable {
     case missions
     /// 〔1.0.24 · A02〕 루비 내역 — 상점 '루비 내역 ›' 줄 · 상점 오른쪽 위 잔량 알약이 쌓는다(안드로이드 판 13 · 맥 0.4.4 와 같은 문).
     case rubyLedger
+    /// 〔1.0.25 · A45〕 설정 › '로그인한 기기 · N대' — 목록 · 다른 기기 빼기(push 만 하는 화면 · 딥링크 없음).
+    case signedInDevices
+    /// 〔1.0.25 · A48〕 설정 '근무' › '내 주간 목표' — 1~168시간 · [저장] · [내 목표 없애기](push 만 하는 화면).
+    case weeklyGoal
 }
 
 /// 한 덩어리(머리·기록·상점…)의 불러오기 상태 — 순위 탭과 같은 뜻의 세 깃발 + 마지막 성공 시각.
@@ -130,7 +134,10 @@ package final class MeStore {
     /// **왜 `var` 인가**(테스트 이음새): 번들은 지금 한 값만 가진다(robot 없음). 그 상태로는 1 쪽 분기가 한 줄도
     /// 돌지 않아 호출부가 무엇을 넘기든 스위트가 모른다 — 가짜 명단을 꽂아 `loadShop`·`confirmPurchase` 의
     /// 진짜 경로를 양쪽 분기로 돌린다. 프로덕션에서 이 값을 쓰는 곳은 없다.
-    @ObservationIgnored package var drawableCharacterIDs: [String] = AingCharacterArt.knownIDs
+    ///
+    /// 〔1.0.25 A13〕 번들 초상 + **원격 그림 선언**(`RemoteArtCharacters.drawableIDs` — 눈사람 아잉이, 그리는 코드가 이 빌드에 있다)이라 번호가 13 이다.
+    ///   캐시 · 망 상태와 상관없이 늘 더한다(넣었다 뺐다 하면 12 ↔ 13 으로 흔들린다). 12-08 운영 서버에서는 13 이 12 와 똑같이 동작한다.
+    @ObservationIgnored package var drawableCharacterIDs: [String] = RemoteArtCharacters.drawableIDs(bundled: AingCharacterArt.knownIDs)
     /// 서버 착용값(`profiles.character`, 원문). nil = 기본(아잉) 또는 아직 모름(`equippedLoaded` 로 가른다).
     package internal(set) var equippedServerID: String?
     package internal(set) var equippedLoaded = false
@@ -303,6 +310,12 @@ package final class MeStore {
     package internal(set) var feedbackShotDoorClosed = false
     /// 내 제보마다 붙은 캡처(목록 뒤 `feedback_shots` 한 번).
     package internal(set) var feedbackShotsByReport: [String: [FeedbackShot]] = [:]
+    /// 〔1.0.25 · B15〕 제보 답장을 주고받은 이력(`feedback_threads`). nil = 못 받음 · 되돌린 서버 → 지금처럼 답장 한 줄.
+    package internal(set) var feedbackThreads: FeedbackThreadBook?
+    /// 제보별 이어 쓰기 초안 · 안내(열쇠 = 걷은 소문자 id). 보내는 중인 제보 id.
+    package internal(set) var feedbackFollowUpDrafts: [String: String] = [:]
+    package internal(set) var feedbackFollowUpNotices: [String: String] = [:]
+    package internal(set) var feedbackFollowUpSending: String?
     @ObservationIgnored var feedbackShotPrepareSerial = 0
 
     // MARK: 설정
@@ -332,6 +345,15 @@ package final class MeStore {
     @ObservationIgnored package var socialReauthCancel: (() -> Void)?
     /// 〔1.0.20 · 권고안 ③〕 다시 확인 창이 떠 있는 동안(서버에 아직 아무것도 안 보냄). 이때는 시트 ✕ 가 잠기지 않고 누르면 창을 닫는다(취소 — 지우지 않음).
     package internal(set) var isReauthenticatingForDeletion = false
+
+    // MARK: 〔A45〕 로그인한 기기(설정 → 화면)
+    /// 받은 목록(이 기기 맨 앞 — `SignedInDeviceRules.ordered`). nil = 한 번도 못 받음 · 함수 없는 서버 → 설정 메뉴 줄을 세우지 않는다.
+    package internal(set) var signedInDevices: [SignedInDevice]?
+    /// 빼는 중인 줄 id(한 번에 하나 — 그동안 다른 [빼기]는 잠긴다).
+    package internal(set) var removingDeviceID: String?
+    /// 기기 화면 맨 위 안내 한 줄(빼기 결과) · 빨강 여부.
+    package internal(set) var signedInDevicesNotice: String?
+    package internal(set) var signedInDevicesNoticeIsError = false
 
     /// 루트 화면이 낡았다고 보는 초.
     package nonisolated static let staleSeconds: TimeInterval = 60
@@ -388,6 +410,10 @@ package final class MeStore {
         for key in serials.keys { serials[key, default: 0] &+= 1 }
         aiLimits.reset()
         rubyLedger.reset()
+        signedInDevices = nil
+        removingDeviceID = nil
+        signedInDevicesNotice = nil
+        signedInDevicesNoticeIsError = false
         displayName = nil
         avatarURL = nil
         centerServerValue = nil
@@ -515,6 +541,10 @@ package final class MeStore {
         feedbackShotDoorClosed = false
         feedbackShotsByReport = [:]
         feedbackShotPrepareSerial += 1
+        feedbackThreads = nil
+        feedbackFollowUpDrafts = [:]
+        feedbackFollowUpNotices = [:]
+        feedbackFollowUpSending = nil
         tokenUsagePublic = true
         tokenUsagePublicLoaded = false
         miniGamePublic = true

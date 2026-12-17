@@ -116,12 +116,14 @@ import Testing
 
     // MARK: - 캔버스·햅틱·접근성
 
-    @Test("햅틱은 네 채널뿐 — 이동 걸음·소프트드롭 걸음에는 serial 이 **없다**")
+    @Test("햅틱은 여섯 채널뿐(테트리스 넷 + 언덕 커피 하나 + 탱크 적 맞힘 하나) — 이동 걸음·소프트드롭 걸음 · 페달 누름에는 serial 이 **없다**")
     func thereAreExactlyFourHapticChannels() throws {
         let screen = try IntegrationContractTests.code(Self.screenPath)
-        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 5, "햅틱 채널이 넷이 아니다")
+        // 1.0.24 후보: 언덕 드라이브의 커피 줍기(`coffeeSerial` — `.light` 한 번)가 다섯째다. 페달 누름은 채널이 없다(연속 입력).
+        // 폰 1.0.24: 아잉 탱크가 적 맞힘(`enemyHitSerial` — 적 쓰러뜨림 · 보스 맞힘 때만 오른다) 채널 하나를 더했다.
+        #expect(screen.components(separatedBy: ".sensoryFeedback(").count == 7, "햅틱 채널이 여섯이 아니다")
         for trigger in ["controller.tapSerial", "controller.hardDropSerial",
-                        "controller.lineClearSerial", "controller.gameOverSerial"] {
+                        "controller.lineClearSerial", "controller.gameOverSerial", "controller.coffeeSerial", "controller.enemyHitSerial"] {
             #expect(screen.contains("trigger: " + trigger), "채널이 빠졌다: \(trigger)")
         }
         // 걸음을 내는 자리(`feed`)는 serial 을 **아예 안 만진다** — L1 소프트드롭이 초당 56회, L5 는 213회다.
@@ -147,8 +149,9 @@ import Testing
     @Test("접근성: 테트리스만 직접 조작 트레잇을 빼고, 액션은 **버튼이 없는 조작 셋**뿐이다")
     func voiceOverGetsMoveActionsButNoDuplicateButtons() throws {
         let screen = try IntegrationContractTests.code(Self.screenPath)
-        // 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라 실질 조작이 불가능하다. 두 게임에는 그대로 둔다.
-        #expect(screen.contains("kind == .tetris ? [] : [.allowsDirectInteraction]"))
+        // 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라 실질 조작이 불가능하다. 언덕(1.0.24 후보)도 빼는데, 조작이 캔버스가
+        // 아니라 아래 페달 둘이라서다. 나머지 셋에는 그대로 둔다.
+        #expect(screen.contains("kind == .tetris || kind == .hill ? [] : [.allowsDirectInteraction]"))
         for action in ["GamesMiniGameText.tetrisMoveLeft", "GamesMiniGameText.tetrisMoveRight",
                        "GamesMiniGameText.tetrisSoftDrop"] {
             #expect(screen.contains("Button(" + action + ")"), "이동 액션이 빠졌다: \(action)")
@@ -262,7 +265,8 @@ import Testing
                                    "캔버스 제스처의 onChanged 를 못 찾았다 — 이 검사가 빈 문자열을 보고 있다")
         let head = try #require(changed.components(separatedBy: ".onEnded").first)
         let consume = try #require(head.range(of: "trackedPlayContact == value.startLocation"))
-        let latch = try #require(head.range(of: "controller.tap()"))
+        // 폰 1.0.24: 시작 래치는 탱크 카드 단추 칸을 함께 넘긴다(`controller.tap(tankHit:)` — 다른 게임은 nil).
+        let latch = try #require(head.range(of: "controller.tap(tankHit: tankHit)"))
         #expect(consume.lowerBound < latch.lowerBound, "소진 표시가 시작 래치 뒤에 있다 — 이미 새 판이 켜진 뒤다")
 
         // B5(같은 뿌리): 시작 래치가 켠 접촉은 `onEnded`(회전)뿐 아니라 **`onChanged`(이동·소프트드롭)도** 삼킨다.

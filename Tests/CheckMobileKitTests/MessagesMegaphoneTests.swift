@@ -137,7 +137,10 @@ import Testing
     func sourceContracts() throws {
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesTab.swift")
         let sheet = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneSheet.swift")
-        #expect(tab.contains("MessagesMegaphoneToolbarButton { showsMegaphone = true }"), "메시지 탭에 📢 버튼이 없다")
+        // 〔새 디자인 3단계 · C11〕 📢 는 탭 머리 유리 원(내비 막대 도구 단추가 아님).
+        #expect(tab.contains("onMegaphone: { showsMegaphone = true }")
+                && tab.contains("GlassCircleButton(systemImage: \"megaphone\", accessibilityLabel: MessagesListText.megaphone, action: onMegaphone)"),
+                "메시지 탭에 📢 버튼이 없다")
         #expect(tab.contains(".sheet(isPresented: $showsMegaphone)") && tab.contains("MessagesMegaphoneSheet(store: store)"))
         #expect(tab.contains("showsMegaphone = false"), "딥링크가 확성기 시트를 안 닫는다")
         #expect(sheet.components(separatedBy: "mega.confirmSend()").count - 1 == 1, "confirmSend 를 부르는 자리가 하나가 아니다")

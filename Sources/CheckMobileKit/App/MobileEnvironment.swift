@@ -22,6 +22,9 @@ package struct MobileEnvironment {
     /// 화면 모드(`MobileAppearanceStore`)를 두는 곳 — 계정과 무관한 기기 설정이라 로그아웃이 치우는 키 밖에 둔다.
     /// 프로덕션은 앱 자신의 `.standard`(위젯은 읽지 않는다), 데모는 실행마다 비우는 전용 suite. nil(테스트 기본)이면 `storage.defaults`.
     package var appearanceDefaults: UserDefaults?
+    /// 〔1.0.25 · A48〕 '내 주간 목표' 켠 뒤 미리 보기 — **디버그 빌드만** 참(`live()`). 출시 빌드 · 시험 · 데모는 거짓
+    /// (서버 스위치가 꺼져 있으면 설정 줄이 없고 고리는 지금 규칙 — 켜기 전에 사용자에게 보이면 안 된다).
+    package var weeklyGoalPreview = false
 
     package init(
         service: SupabaseWorkService,
@@ -59,7 +62,7 @@ package struct MobileEnvironment {
         #if DEBUG
         MobileKeychainProbe.warnIfEntitlementsMissing(storage: storage)
         #endif
-        return MobileEnvironment(
+        var env = MobileEnvironment(
             service: SupabaseWorkService(anonKey: SupabaseConfig.anonKey(bundle: bundle)),
             vault: vault,
             storage: storage,
@@ -71,6 +74,10 @@ package struct MobileEnvironment {
             reloadWidgetTimelines: MobileWidgetTimelines.reloadAll,
             appearanceDefaults: .standard
         )
+        #if DEBUG
+        env.weeklyGoalPreview = true
+        #endif
+        return env
     }
 }
 

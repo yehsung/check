@@ -55,6 +55,15 @@ public enum AingCharacterArt {
         "fox", "ghost", "jellyfish", "robot", "shiba", "squirrel",
     ]
 
+    /// 〔1.0.25 A13〕 **원격 그림 캐릭터** — 번들 초상이 없고, 앱이 운영 Storage(`game-art/<폴더>/{neutral,negative}.png`)에서 받아 캐시에 둔다
+    /// (대표 #d_W6BrVkHMZmPr "앱에 그림만 넣어 두고, 얻는 길은 행사를 정할 때 열기"). CheckCore `RemoteArtCharacters.ids` 와 같다(시험이 대조 —
+    /// 이 모듈은 위젯도 링크해 코어를 모른다). 받기 전 · 404 · 실패 · 위젯(받는 길이 없다)이면 **아잉 기본 초상**(같은 표정)이다 — 빈 그림 · 이니셜 금지.
+    /// `knownIDs`(번들 초상 · 상점 번호의 번들 재료)에는 넣지 않는다 — 그릴 수 있는 목록은 `RemoteArtCharacters.drawableIDs(bundled:)` 가 합친다.
+    public static let remoteIDs: [String] = ["aing_snowman"]
+
+    /// 이 빌드가 얼굴로 세울 수 있는 id = 번들 초상 + 원격 그림(남의 착용 · 위젯 얼굴 · 착용값 접기).
+    public static var drawableIDs: [String] { knownIDs + remoteIDs }
+
     // MARK: 아바타 틀(원 안 얼굴 크기)
 
     /// 원형 아바타(작은 원 · 순위 · 게임 · 탭 막대 · 위젯 얼굴) 안에서 초상을 **얼마나 키우고 어디로 옮길지**.
@@ -121,7 +130,7 @@ public enum AingCharacterArt {
 
     /// 착용값 → 세울 id. 공백·nil·모르는 id 는 아잉(앱 `MeCharacterCards.equippedID(fromServer:)` 와 같은 접기 — 테스트가 대조).
     public static func resolvedID(_ raw: String?) -> String {
-        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), knownIDs.contains(trimmed) else {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines), knownIDs.contains(trimmed) || remoteIDs.contains(trimmed) else {
             return defaultID
         }
         return trimmed
@@ -144,7 +153,13 @@ public enum AingCharacterArt {
     private static let cache = PortraitCache()
 
     /// 초상 CGImage(디코드 1회 캐시 · 스레드 안전). 위젯은 이걸 `Image(decorative:scale:)` 로 그린다.
+    /// 원격 그림 캐릭터(`remoteIDs`)는 받아 둔 그림(`RemotePortraitSource`) → 없으면 아잉 초상(같은 표정).
     public static func portraitImage(id: String, expression: Expression) -> CGImage? {
+        let resolved = resolvedID(id)
+        if remoteIDs.contains(resolved) {
+            return RemotePortraitSource.shared.image(id: resolved, expression: expression)
+                ?? portraitImage(id: defaultID, expression: expression)
+        }
         let key = portraitName(id: id, expression: expression)
         if let hit = cache.get(key) { return hit }
         guard let url = portraitURL(id: id, expression: expression),
@@ -158,6 +173,73 @@ public enum AingCharacterArt {
 }
 
 #if canImport(ImageIO)
+/// 〔1.0.25 A13〕 원격 그림 캐릭터 초상의 창구 — 앱이 시작할 때 캐시 파일 자리와 '처음 그리려 함' 알림을 건다(`install`).
+/// 걸지 않은 프로세스(위젯 · 시험 · 데모)는 늘 nil → 아잉 초상. 받은 그림이 바뀌면 앱이 `bump` 해 판 번호(`revision`)를 올리고 디코드 캐시를 비운다.
+public final class RemotePortraitSource: @unchecked Sendable {
+    public static let shared = RemotePortraitSource()
+
+    private let lock = NSLock()
+    private var fileURL: (@Sendable (String, AingCharacterArt.Expression) -> URL?)?
+    private var demand: (@Sendable (String) -> Void)?
+    private var revisions: [String: Int] = [:]
+    private var images: [String: CGImage] = [:]
+    private var demanded: Set<String> = []
+
+    public init() {}
+
+    /// `fileURL` = 그 캐릭터 · 표정의 캐시 파일 자리, `demand` = 그 캐릭터를 처음 그리려 할 때(받기를 띄우는 쪽이 실행에 한 번으로 거른다).
+    public func install(fileURL: @escaping @Sendable (String, AingCharacterArt.Expression) -> URL?, demand: @escaping @Sendable (String) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        self.fileURL = fileURL
+        self.demand = demand
+        images = [:]
+        demanded = []
+    }
+
+    /// 시험 정리용 — 걸지 않은 처음으로.
+    public func uninstall() {
+        lock.lock(); defer { lock.unlock() }
+        fileURL = nil
+        demand = nil
+        revisions = [:]
+        images = [:]
+        demanded = []
+    }
+
+    /// 받은 그림의 판 번호(0 = 받은 적 없음). 그림 캐시의 열쇠에 붙인다.
+    public func revision(_ id: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return revisions[id] ?? 0
+    }
+
+    /// 새 그림을 캐시에 썼다 — 판 번호를 올리고 그 캐릭터의 디코드 캐시를 비운다.
+    public func bump(_ id: String) {
+        lock.lock(); defer { lock.unlock() }
+        revisions[id, default: 0] += 1
+        images = images.filter { !$0.key.hasPrefix(id + "-") }
+    }
+
+    /// 받아 둔 초상(정사각 · 192px 이상만). 없거나 못 쓰면 nil. 그 캐릭터를 처음 그리려 할 때 한 번 '그리려 함'을 알린다.
+    public func image(id: String, expression: AingCharacterArt.Expression) -> CGImage? {
+        lock.lock()
+        let fileURL = self.fileURL
+        let demand = demanded.contains(id) ? nil : self.demand
+        if demand != nil { demanded.insert(id) }
+        let key = "\(id)-\(expression.rawValue)"
+        let hit = images[key]
+        lock.unlock()
+        demand?(id)
+        if let hit { return hit }
+        guard let url = fileURL?(id, expression),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              image.width >= AingCharacterArt.portraitPixelSize, image.width == image.height else { return nil }
+        lock.lock(); defer { lock.unlock() }
+        images[key] = image
+        return image
+    }
+}
+
 private final class PortraitCache: @unchecked Sendable {
     private let lock = NSLock()
     private var images: [String: CGImage] = [:]

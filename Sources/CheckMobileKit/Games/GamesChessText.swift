@@ -116,6 +116,8 @@ package enum ChessPhoneText {
     ///   말할 수 있는 까닭도 하나다 — 그때 축 하나가 사라지지 않게 하는 자리가 여기다.
     package static func opponentRow(for user: ChessUser) -> OpponentRow {
         let work = user.isWorking ? working : notWorking
+        // 〔GGL §6-1〕 그룹이 막은 사람이 먼저다(그 그룹에 있는 동안 늘 간다 — 이름 · 까닭은 말하지 않는다).
+        if user.gameBlocked { return OpponentRow(subtitle: work, buttonTitle: GameBlockText.lobbyUserBlocked) }
         // 옛 버전이 먼저다: 상대가 앱을 올릴 때까지 신청이 서버에서 거절되는, 가장 오래 가는 막힘이다
         // (`capable` 이 nil 로 와도 false 다 — 모르는 상대는 불가로 그린다).
         if !user.isCapable {
@@ -159,6 +161,14 @@ package enum ChessPhoneText {
         /// 아잉 마작(폰 1.0.18). 이름 글자는 코어 `MahjongNoticeText.gameName` 한 곳(맥 `MahjongInviteText.gameName` 과 같은 출처).
         /// 방에 앉아 시작을 기다리는 동안도 이 판이다(서버 `game__busy_users` 가 joined 도 본다 — 큐브와 같다).
         case mahjong
+        /// 아잉 언덕 드라이브 1:1(유령 경주). 이름 글자는 코어 `HillDuelNoticeText.title` 한 곳(맥 1:1 창 제목과 같은 출처 — "1:1 언덕 드라이브").
+        case hillDuel
+        /// 아잉 윷놀이(1:1). 이름 글자는 코어 `YutNoticeText.title` 한 곳(맥 윷놀이 창과 같은 출처). 방에 앉은 동안도 이 판이다(마작과 같다).
+        case yut
+        /// 아잉 줄다리기(1:1). 이름 글자는 코어 `TugNoticeText.title` 한 곳.
+        case tug
+        /// 아잉 박치기 축구 1:1(폰 1.0.24 후보). 이름 글자는 코어 `BumpSoccerNoticeText.gameName` 한 곳(맥과 같은 출처).
+        case bumpSoccer
 
         /// 게임 이름("오목" · "체스" · "1:1 테트리스" · "아잉 큐브" · "아잉 뒤집기").
         package var gameName: String {
@@ -171,6 +181,10 @@ package enum ChessPhoneText {
             case .crossyDuel: return CrossyDuelNoticeText.gameName
             case .alkkagi: return AlkkagiNoticeText.gameName
             case .mahjong: return MahjongNoticeText.gameName
+            case .hillDuel: return HillDuelNoticeText.title
+            case .yut: return YutNoticeText.title
+            case .tug: return TugNoticeText.title
+            case .bumpSoccer: return BumpSoccerNoticeText.gameName
             }
         }
 
@@ -185,8 +199,44 @@ package enum ChessPhoneText {
             case .crossyDuel: return "\(CrossyDuelNoticeText.gameName) 대결"
             case .alkkagi: return "\(AlkkagiNoticeText.gameName) 판"
             case .mahjong: return "\(MahjongNoticeText.gameName) 판"
+            case .hillDuel: return "\(HillDuelNoticeText.title) 대결"
+            case .yut: return "\(YutNoticeText.title) 판"
+            case .tug: return "\(TugNoticeText.title) 대결"
+            case .bumpSoccer: return "\(BumpSoccerNoticeText.gameName) 대결"
             }
         }
+
+        /// 내림 스위치(`GamesTakedown`) · 그룹 게임 잠그기와 같은 키(언덕 1:1 → `hill`). 빠짐없는 switch — 게임을 더하면 컴파일이 먼저 막는다.
+        package var takedownKey: String {
+            switch self {
+            case .gomoku: return GameBlockKey.gomoku
+            case .chess: return GameBlockKey.chess
+            case .tetris: return GameBlockKey.tetris
+            case .rummy: return GameBlockKey.rummy
+            case .reversi: return GameBlockKey.reversi
+            case .crossyDuel: return GameBlockKey.crossy
+            case .alkkagi: return GameBlockKey.alkkagi
+            case .mahjong: return GameBlockKey.mahjong
+            case .hillDuel: return GameBlockKey.hill
+            case .yut: return GameBlockKey.yut
+            case .tug: return GameBlockKey.tug
+            case .bumpSoccer: return GameBlockKey.bumpSoccer
+            }
+        }
+    }
+
+    /// 규칙 시트 '한 사람 한 판' 줄이 이름을 대는 차례(체스 시트라 체스가 맨 앞 — 1.0.25 까지의 글자 차례 그대로).
+    package static let oneMatchOrder: [BusyGame] = [.chess, .gomoku, .tetris, .rummy, .reversi, .crossyDuel, .alkkagi, .mahjong,
+                                                    .yut, .tug, .hillDuel, .bumpSoccer]
+
+    /// '한 사람 한 판' 줄의 이름들. 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기 · 1:1 언덕 드라이브 · 박치기 축구)은
+    /// 말하지 않는다 — 폰에 입구가 없는 게임이라 '그건 되겠지' 하고 누를 자리도 없다. 목록에서 빼면 이름이 저절로 돌아온다.
+    package static var oneMatchGameNames: [String] { oneMatchOrder.filter { !GamesTakedown.hides($0.takedownKey) }.map(\.gameName) }
+
+    /// "체스·오목·…·아잉 마작은 " — 이름을 가운뎃점으로 잇고 마지막 이름의 받침으로 '은' · '는'.
+    package static var oneMatchSubject: String {
+        let names = oneMatchGameNames.joined(separator: "·")
+        return names + topicParticle(names) + " "
     }
 
     /// 다른 판을 두는 중이라 입구가 막혔다 — "오목을 두는 중이에요" · "체스를 두는 중이에요" ·
@@ -196,10 +246,11 @@ package enum ChessPhoneText {
         case .gomoku, .chess, .reversi:
             // 아잉 뒤집기도 돌을 **둔다**(맥 `ReversiText` 의 "두기" 낱말과 같다).
             return "\(playing.gameName)\(objectParticle(playing.gameName)) 두는 중이에요"
-        case .tetris, .crossyDuel, .alkkagi:
-            // 1:1 길건너 · 1:1 알까기도 '둔다'가 아니라 겨룬다(테트리스와 같은 말 — 맥 `AlkkagiText` 의 낱말도 '대결').
+        case .tetris, .crossyDuel, .alkkagi, .hillDuel, .tug, .bumpSoccer:
+            // 1:1 길건너 · 1:1 알까기 · 1:1 언덕 드라이브 · 아잉 줄다리기 · 아잉 박치기 축구 1:1 도 '둔다'가 아니라 겨룬다
+            // (테트리스와 같은 말 — 맥 `AlkkagiText` 의 낱말도 '대결').
             return "\(playing.gameName) 대결 중이에요"
-        case .rummy, .mahjong:
+        case .rummy, .mahjong, .yut:
             // 타일 게임이라 '둔다'가 아니다(아잉 마작도 같은 말 — 맥 마작 창의 낱말도 '대국 · 하기'). 방에 앉아 시작을 기다리는 동안도 이 말이다(서버 `chess__busy` 가 joined 도 본다).
             return "\(playing.gameName)\(objectParticle(playing.gameName)) 하는 중이에요"
         }
@@ -211,7 +262,9 @@ package enum ChessPhoneText {
     ///   오목을 두는 중에 막히는 입구가 체스·테트리스 **둘**이고, 각 카드는 자기 이름을 말해야 한다.
     package static func busyHint(playing: BusyGame, blocked: BusyGame) -> String {
         let name = blocked.gameName
-        return "\(playing.matchNoun)이 끝나면 \(name)\(objectParticle(name)) 신청할 수 있어요"
+        // 아잉 윷놀이는 신청이 아니라 방에 앉는다(안드로이드 `GamesBusyText.busyHint` 와 같은 낱말).
+        let verb = blocked == .yut ? "할" : "신청할"
+        return "\(playing.matchNoun)이 끝나면 \(name)\(objectParticle(name)) \(verb) 수 있어요"
     }
 
     /// 1:1 입구(도전·수락)를 막는 사유 한 줄. 두는 판이 없으면 nil 이다.
@@ -789,6 +842,12 @@ package enum ChessPhoneText {
         return (scalar.value - 0xAC00) % 28 == 0 ? "를" : "을"
     }
 
+    /// 받침이 있으면 "은", 없으면(한글이 아니어도) "는" — "아잉 마작은" · "박치기 축구는".
+    package static func topicParticle(_ word: String) -> String {
+        guard let scalar = word.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return "는" }
+        return (scalar.value - 0xAC00) % 28 == 0 ? "는" : "은"
+    }
+
     /// 받침이 있으면 "과", 없으면 "와" — "달토끼와" · "민트별과".
     package static func withParticle(_ name: String) -> String {
         guard let scalar = name.unicodeScalars.last, (0xAC00...0xD7A3).contains(scalar.value) else { return "와" }
@@ -851,9 +910,10 @@ package struct ChessPhoneRuleLine: Identifiable, Equatable, Sendable {
                 title: "한 사람 한 판",
                 // ★ 게임이 다섯이다(1.0.11 1:1 테트리스 · 1.0.16 아잉 큐브 · 1.0.17 아잉 뒤집기). 다섯을 다 말해야 한다: 이름이 빠진 게임은
                 //   사용자가 "그건 되겠지" 하고 눌렀다가 서버 거절을 받는 동안 **두던 판의 시계를 쓴다**.
-                // 1.0.18: 1:1 길건너가 여섯째, 1:1 알까기가 일곱째, 아잉 마작이 여덟째다(조사는 '마작'의 받침을 따라 '은').
-                detail: "체스·오목·1:1 테트리스·아잉 큐브·\(ReversiNoticeText.gameName)·\(CrossyDuelNoticeText.gameName)·\(AlkkagiNoticeText.gameName)·"
-                      + "\(MahjongNoticeText.gameName)은 "
+                // 1.0.18: 1:1 길건너가 여섯째, 1:1 알까기가 일곱째, 아잉 마작이 여덟째다. 1.0.25: 아잉 윷놀이 아홉째 · 아잉 줄다리기 열째 ·
+                // 1:1 언덕 드라이브 열한째 · 아잉 박치기 축구 1:1 열두째(조사는 '축구'의 받침 없음을 따라 '는').
+                // 〔12-11 · 12-12 내림〕 이름 목록은 `ChessPhoneText.oneMatchSubject` 한 곳(내린 게임은 말하지 않는다 · 조사는 마지막 이름을 따른다).
+                detail: ChessPhoneText.oneMatchSubject
                       + "한 번에 한 판만 할 수 있어요. "
                       + "한 판을 하는 중에는 다른 쪽을 신청하거나 수락할 수 없어요.")
         ]

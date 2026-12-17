@@ -29,6 +29,8 @@ public struct MobileRootView: View {
                 if model.social.web == nil { model.social.web = MobileWebAuthenticator() }
                 if model.social.apple == nil { model.social.apple = MobileAppleAuthorizer() }
                 model.start()
+                // 〔1.0.25 · B44〕 망 어댑터(한 번) — 끊기면 탭 화면 위 한 줄 · 돌아오면 실시간 · 지금 탭 바로.
+                model.installNetworkMonitor()
                 applyScenePhase(scenePhase)
             }
             .onChange(of: scenePhase) { _, phase in
@@ -71,6 +73,9 @@ public struct MobileRootView: View {
             if model.profileCompletion.needsProfile {
                 // 소셜 첫 로그인 — 별명 · 나이 · 약관을 정하기 전엔 탭을 열지 않는다(명세 14-3).
                 MobileProfileCompletionView(store: model.profileCompletion)
+            } else if model.showsFirstRunGuide {
+                // 〔1.0.25 · A04〕 이 기기에서 새로 가입한 계정에게 한 번 — 넘기는 네 장, 끝나면 탭.
+                MobileFirstRunGuideView(model: model)
             } else {
                 MobileTabsView(model: model)
             }
@@ -109,29 +114,40 @@ struct MobileTabsView: View {
         let _ = router.tabRefusalSerial
         TabView(selection: $router.tabBarSelection) {
             NowTab(store: model.now)
-                .tabItem { Label(AingTab.now.title, systemImage: AingTab.now.systemImage) }
+                .tabItem { tabLabel(.now, selected: router.tabBarSelection) }
                 .tag(AingTab.now)
             MessagesTab(store: model.messages)
-                .tabItem { Label(AingTab.messages.title, systemImage: AingTab.messages.systemImage) }
+                .tabItem { tabLabel(.messages, selected: router.tabBarSelection) }
                 .badge(badges.badge(for: .messages) ?? 0)
                 .tag(AingTab.messages)
             RankingsTab(store: model.rankings)
-                .tabItem { Label(AingTab.rankings.title, systemImage: AingTab.rankings.systemImage) }
+                .tabItem { tabLabel(.rankings, selected: router.tabBarSelection) }
                 .tag(AingTab.rankings)
             GamesTab(store: model.games)
-                .tabItem { Label(AingTab.games.title, systemImage: AingTab.games.systemImage) }
+                .tabItem { tabLabel(.games, selected: router.tabBarSelection) }
                 .badge(badges.badge(for: .games) ?? 0)
                 .tag(AingTab.games)
             MeTab(store: model.me)
-                .tabItem { meLabel }
+                .tabItem { meLabel(selected: router.tabBarSelection == .me) }
                 // 받을 보상 수(도전 미션 + 이번 주 근무 단계 — v0.3.58). 앱 아이콘 배지에는 더하지 않는다(`appBadgeTotal`).
                 .badge(badges.badge(for: .me) ?? 0)
                 .tag(AingTab.me)
+        }
+        // 〔1.0.25 · B44〕 끊긴 지 2초가 지나면 탭 화면 맨 위(상태 막대 바로 아래) 한 줄 — 내용을 가리지 않고 그 높이만큼 내린다.
+        // 탭 뿌리 · 쌓인 화면 · 게임 판 모두 이 안이다. 위에 따로 뜨는 시트 · 전체 화면 덮개(뽑기 기계 포함)는 그 위에 선다.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if model.connectivity.showsOfflineLine {
+                ConnectionLostLine()
+            }
         }
         // 확성기 배너(계약 docs/plan/megaphone-banner-contract.md — 폰 배너): 어느 탭이든 위쪽, 세이프에어리어 아래. 카드만 손을 받는다.
         // 아래 `.environment` 보다 **먼저** 건다 — 그래야 배너 아바타도 캐릭터 한 표를 이어받는다.
         .overlay(alignment: .top) {
             MegaphoneBannerOverlay(model: model)
+        }
+        // 〔1.0.25 · B10〕 새 글 배너도 같은 자리 · 같은 환경(캐릭터 표) 안쪽 — 확성기 배너와 차례로 뜬다(둘이 함께 서지 않는다).
+        .overlay(alignment: .top) {
+            MessageBannerOverlay(model: model)
         }
         // 〔1.0.24 · B43〕 내보내짐 · 해산 한 줄 — 그룹 화면은 그 순간 닫히므로 탭 막대 위에서 어느 화면이든 한 번.
         .overlay(alignment: .bottom) {
@@ -208,19 +224,28 @@ struct MobileTabsView: View {
         )
     }
 
-    /// '나' 탭 이름 + 초상 기호. 착용 캐릭터·근무 상태·화면 모드가 바뀌면 이 본문이 다시 돌아 새 이미지를 받는다
+    /// 탭 기호(새 디자인 C13 기호 규칙): 고른 칸 = 채움꼴(`clock.fill`), 안 고른 칸 = 선꼴(`clock`). 시스템 탭 막대는 고름과 상관없이
+    /// 채움꼴을 입히므로 `symbolVariants` 를 끄고 이름을 직접 바꿔 끼운다.
+    private func tabLabel(_ tab: AingTab, selected: AingTab) -> some View {
+        Label(tab.title, systemImage: MobileTabSymbol.name(tab, selected: selected == tab))
+            .environment(\.symbolVariants, .none)
+    }
+
+    /// '나' 탭 이름 + 초상 기호. 착용 캐릭터·근무 상태·고름·화면 모드가 바뀌면 이 본문이 다시 돌아 새 이미지를 받는다
     /// (`displayedCharacterID`·`displayedMood` 는 관찰되는 값이라 스토어가 바뀌면 탭 막대도 따라 바뀐다).
     @ViewBuilder
-    private var meLabel: some View {
+    private func meLabel(selected: Bool) -> some View {
         if let icon = CharacterTabIcon.image(
             id: model.now.displayedCharacterID,
             mood: model.now.displayedMood,
+            selected: selected,
             isDark: colorScheme == .dark,
             scale: displayScale
         ) {
             Label { Text(AingTab.me.title) } icon: { Image(uiImage: icon) }
         } else {
-            Label(AingTab.me.title, systemImage: AingTab.me.systemImage)
+            Label(AingTab.me.title, systemImage: MobileTabSymbol.name(.me, selected: selected))
+                .environment(\.symbolVariants, .none)
         }
     }
 }

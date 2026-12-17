@@ -114,7 +114,7 @@ struct V1018AlkkagiPhoneTests {
         model.attachOnline(store)
         #expect(model.isOnline && model.myColor == .white)
         #expect(model.game.phase == .placing && model.game.currentPlayer == .white, "숨긴 배치는 내 색으로 선다")
-        #expect(model.status == "위 파란 칸에 내 돌 5개를 놓으세요 (0/5)")
+        #expect(model.status == "위 진영 칸에 내 돌 5개를 놓으세요 (0/5)")
         #expect(!model.canInteract, "서비스가 없는 스토어(시험)에서는 손댈 수 없다 — 판 진행 문은 코어가 쥔다")
 
         // 서버 판이 조준으로 넘어오면(새 revision) 그 판으로 갈아 끼운다.
@@ -146,7 +146,8 @@ struct V1018AlkkagiPhoneTests {
         // 다른 일곱 입구(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 길건너 · 마작)가 모두 알까기 판을 본다(마작 입구는 마지막 줄 꼴).
         let ifForm = games.components(separatedBy: "ifhasLiveAlkkagiMatch{return.alkkagi}").count - 1
         let returnForm = games.components(separatedBy: "returnhasLiveAlkkagiMatch?.alkkagi:nil").count - 1
-        #expect(ifForm + returnForm == 7, "일곱 입구 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
+        // 1:1 언덕 드라이브 입구(`hillDuelEntryBlock`) · 아잉 윷놀이 · 줄다리기 입구 둘 · 박치기 축구 1:1 입구(`bumpSoccerEntryBlock`)가 더해져 열하나다(1.0.25).
+        #expect(ifForm + returnForm == 11, "열한 입구 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
         #expect(games.contains("+context.alkkagi.visibleIncomingInvites.count"), "탭 배지가 알까기 받은 신청을 안 센다")
         #expect(games.contains("ifisAlkkagiScreenVisible,hasLiveAlkkagiMatch{returntrue}"), "판 중 화면 꺼짐 방지가 알까기를 모른다")
         #expect(games.contains("context.alkkagi.presentWindow={[weakself]inself?.presentAlkkagiScreen()}"))
@@ -154,7 +155,10 @@ struct V1018AlkkagiPhoneTests {
         #expect(GamesBusyGame.alkkagi.text == .alkkagi && ChessPhoneText.BusyGame.alkkagi.gameName == "1:1 알까기")
         #expect(ChessPhoneText.busyTitle(.alkkagi) == "1:1 알까기 대결 중이에요")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case.alkkagi:GamesAlkkagiScreen(store:store)") && tab.contains("alkkagiCard.padding(.top,12)"))
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3): 칸이 자기 입구 판정 · 받은 신청 수를 읽는다.
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.alkkagi:GamesAlkkagiScreen(store:store)")
+                && hub.contains("case\"alkkagi\":returnduelTile(e,.alkkagi,.alkkagi,block:alkkagiEntryBlock,mine:hasLiveAlkkagiMatch,incoming:alkkagi.visibleIncomingInvites.count)"))
         #expect(MeText.dailyMissionCaption(game: "alkkagi", detail: "맥에서 할 수 있어요").isEmpty)
         let match = try code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
         #expect(match.contains(".hidesTabBar(for:.alkkagiMatch)"), "판 화면이 탭 막대를 안 숨긴다")

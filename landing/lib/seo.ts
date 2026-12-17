@@ -28,8 +28,8 @@ export const ALT_NAME = "aing-check";
 /** IndexNow 키(public/<키>.txt 의 유일한 내용 — scripts/indexnow.mjs 가 이 줄을 읽는다). */
 export const INDEXNOW_KEY = "2222ffef55f40d5ebd1b1e70838d8dec";
 
-/** 페이지 내용이 마지막으로 바뀐 날(sitemap lastmod). home · delete-account = 2026-12-12 글 갱신(맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13 기준) · licenses = git log landing/app/licenses(a422c6a6). */
-export const CONTENT_UPDATED = { home: "2026-12-12", licenses: "2026-10-12", deleteAccount: "2026-12-12" } as const;
+/** 페이지 내용이 마지막으로 바뀐 날(sitemap lastmod). home = 2026-12-17 폰 화면 새 디자인(맥 0.4.6.1 · 아이폰 1.0.25 · 안드로이드 판 14 기준) · delete-account = 2026-12-12 글 갱신 · licenses = git log landing/app/licenses(a422c6a6). */
+export const CONTENT_UPDATED = { home: "2026-12-17", licenses: "2026-10-12", deleteAccount: "2026-12-12" } as const;
 
 /** 계정 삭제 경로(app/delete-account — canonical 과 같다). LINKS 에 없는 유일한 공개 경로라 여기 둔다. */
 export const DELETE_ACCOUNT_PATH = "/delete-account";

@@ -3,6 +3,9 @@ import Foundation
 /// 위젯 색 숫자(플랫폼 무관). 위젯 모듈은 앱 모듈(CheckMobileKit)을 링크하지 않으므로 앱 토큰(`MobileThemePalette`)의 **같은 값**을
 /// 여기 적는다 — `NowWidgetTests` · `WidgetDesignTests` 가 두 표가 글자까지 같은지 잰다(한쪽만 바뀌면 빨강).
 ///
+/// 12-08 새 디자인 0단계(밤 유리 · 라벤더): 앱 토큰을 따라 값을 다시 적었다(위젯 바탕은 그대로). 체크된 원 기호는 흰색이 아니라
+/// `onAccentFill`(라벤더 위 잉크)이다 — 라벤더 위 흰 체크는 1.78:1.
+///
 /// w15 기반: 방향 B 토큰으로 옮겼다. 위젯 바탕은 `widgetBackground`(흰색 / 남색 #232633), 반투명 토큰(글자 2·3단 · 채움 · 구분선)은
 /// 그 바탕 위에 겹친 불투명 값이다. **원색(풀 컬러) 렌더링 전용이다** — 틴트·투명(`widgetRenderingMode == .accented`)에서는 시스템이
 /// 색을 버리고 불투명도만 남기므로(불투명한 회색 트랙 = 꽉 찬 흰색, 실측 w11 today-small-tint) 화면이 `AingWidgetPalette.Accented`
@@ -16,34 +19,36 @@ package enum AingWidgetPalette {
     /// = `MobileThemePalette.widgetBackground`.
     package static let background = Pair(light: 0xFFFFFF, dark: 0x232633)
     /// = `fill` 을 위젯 바탕에 겹친 값(칩 바탕).
-    package static let cardElevated = Pair(light: 0xEFEFF0, dark: 0x373A45)
+    package static let cardElevated = Pair(light: 0xEDEDEE, dark: 0x353743)
     /// = `label` 을 위젯 바탕에 겹친 값.
-    package static let primaryText = Pair(light: 0x0B0B10, dark: 0xF4F4F5)
+    package static let primaryText = Pair(light: 0x241F30, dark: 0xF4F4F7)
     /// = `label2` 를 위젯 바탕에 겹친 값.
-    package static let secondaryText = Pair(light: 0x6F6F74, dark: 0xA3A5AF)
+    package static let secondaryText = Pair(light: 0x6A6772, dark: 0xA3A4A9)
     /// = `label3Text`(끝난 할 일 글자) 를 위젯 바탕에 겹친 값.
-    package static let tertiaryText = Pair(light: 0x717176, dark: 0x9395A0)
+    package static let tertiaryText = Pair(light: 0x716D78, dark: 0x9A9BA1)
     /// = `label3`(빈 체크 원 테두리 — 기호·선 전용) 을 위젯 바탕에 겹친 값.
-    package static let tertiarySymbol = Pair(light: 0xBDBDBF, dark: 0x5F616D)
+    package static let tertiarySymbol = Pair(light: 0xA7A5AC, dark: 0x888A91)
     /// = `separator` 를 위젯 바탕에 겹친 값.
-    package static let separator = Pair(light: 0xDEDEDF, dark: 0x393C47)
+    package static let separator = Pair(light: 0xEDEDEE, dark: 0x353743)
     /// = `surface2`(빈 상태 초상 받침).
-    package static let surface2 = Pair(light: 0xF4F4F8, dark: 0x353848)
-    package static let working = Pair(light: 0x127A51, dark: 0x59E0A1)
+    package static let surface2 = Pair(light: 0xF3F0F9, dark: 0x31333C)
+    package static let working = Pair(light: 0x107449, dark: 0x7BE0B5)
     /// = `workingDot`(점 · 링 · 달성 막대).
-    package static let workingDot = Pair(light: 0x2FC47E, dark: 0x59E0A1)
-    package static let offWork = Pair(light: 0x666E7D, dark: 0x94ADCC)
-    package static let offWorkDot = Pair(light: 0xA7B1C0, dark: 0x94ADCC)
-    package static let pending = Pair(light: 0x9A5B00, dark: 0xFFB854)
+    package static let workingDot = Pair(light: 0x2FC47E, dark: 0x7BE0B5)
+    package static let offWork = Pair(light: 0x6A6772, dark: 0xA3A4A9)
+    package static let offWorkDot = Pair(light: 0xA7A5AC, dark: 0x888A91)
+    package static let pending = Pair(light: 0x935700, dark: 0xFFB854)
     package static let pendingDot = Pair(light: 0xFFA826, dark: 0xFFB854)
     /// = `danger` 를 위젯 바탕에 겹친 값. AI 리밋 숫자가 90% 를 넘었을 때의 글자색(v0.3.46) —
     /// 바는 **열 색**(5시간 파랑 · 주간 보라)을 쥐므로 사용량 단계는 숫자 글자가 말한다(`AILimitUsageStage`).
-    package static let danger = Pair(light: 0xC83238, dark: 0xFF7375)
-    package static let accent = Pair(light: 0x1864CF, dark: 0x54ABFF)
-    /// = `accentFill`(체크된 원 바탕 — 흰 체크).
-    package static let accentFill = Pair(light: 0x1864CF, dark: 0x2A74DE)
+    package static let danger = Pair(light: 0xBC2D33, dark: 0xFF7375)
+    package static let accent = Pair(light: 0x6346C4, dark: 0xC9B8FF)
+    /// = `accentFill`(체크된 원 바탕 — 잉크 체크 `onAccentFill`).
+    package static let accentFill = Pair(light: 0xC9B8FF, dark: 0xC9B8FF)
+    /// = `onAccentFill`(체크된 원 안 체크 기호).
+    package static let onAccentFill = Pair(light: 0x33257A, dark: 0x17122B)
     /// = `fill` 을 위젯 바탕에 겹친 값(막대 트랙).
-    package static let track = Pair(light: 0xEFEFF0, dark: 0x373A45)
+    package static let track = Pair(light: 0xEDEDEE, dark: 0x353743)
 
     /// 초상 받침 틴트 불투명도(= `workingTint` · `pendingTint` 의 알파). 근무 안 함 받침은 `cardElevated`.
     package static let workingTintOpacity = 0.14

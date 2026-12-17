@@ -403,45 +403,29 @@ private struct GamesGomokuWatchPlayerRow: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
+        // 〔새 디자인 4단계〕 선수 띠(대국과 같은 `GamesPlayerBand`). 차례 테는 색을 알 때만 — 마감이 지나도 차례는 그 사람 것이다.
+        GamesPlayerBand(isTurn: isTurn, status: subtitle.map { ($0, MobileTheme.label2) }) {
             // 표정은 **늘 `.plain`**(상태 없음 — 링도 발광도 없다). 0.3.41 은 `user?.mood` 를 읽었는데 그 값은
             // `isWorking ? .working : .off`(`GamesComponents.swift`)라, 관전 응답에 `is_working` 키가 없는 탓에
             // 전원 근무 표정(웃음 + 초록 링 + 발광)이 됐다. 근무 상태를 모르는 자리에서 링은 상태 점과 같은 단정이다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
-            VStack(alignment: .leading, spacing: 1) {
-                // `??` 로는 이름을 못 접는다: 코어 경계 `peerUser` 가 이름을 모를 때 nil 이 아니라 **빈 문자열**을
-                // 넣으므로(`displayName ?? ""`), 서버가 이름을 안 실은 판은 "—" 대신 이름 줄이 통째로 비었다.
-                // 끝난 판 한 줄에서 고친 것과 **같은 함정**이다(`GomokuPhoneWatchStatus.displayName`).
-                PersonName(displayName, center: CenterLabel.serverValue(forDisplay: user?.center))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(MobileTheme.rowSubtitle)
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: badge, subject: .player)
+        } name: {
+            // `??` 로는 이름을 못 접는다: 코어 경계 `peerUser` 가 이름을 모를 때 nil 이 아니라 **빈 문자열**을
+            // 넣으므로(`displayName ?? ""`), 서버가 이름을 안 실은 판은 "—" 대신 이름 줄이 통째로 비었다.
+            // 끝난 판 한 줄에서 고친 것과 **같은 함정**이다(`GomokuPhoneWatchStatus.displayName`).
+            PersonName(displayName, center: CenterLabel.serverValue(forDisplay: user?.center), font: MobileTheme.type15Strong)
+        } trailing: {
             if isTurn, let deadline {
                 GamesGomokuWatchClock(store: store, deadline: deadline)
-                    .frame(width: 44, height: 44)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        // 차례인 카드만 초록 테두리(대국 화면과 같다). 마감이 지나도 초록이다 — 차례는 여전히 그 사람 것이고,
-        // "곧 자동으로 놓여요"는 링과 상태 상자가 대기색으로 말한다.
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
 // MARK: - 잎 뷰(시계를 읽는 자리)
 
-/// 관전 차례 링 — **잎 뷰**. 마감 시각을 직접 받아 스토어 시계로 센다(데모 고정 시계와 같은 눈금).
-/// 그림은 대국 링(`GamesGomokuTurnRing`)과 같고 **0초 색만 다르다**: 마감이 지난 남의 판은 자동 착수 **대기**지 패배가 아닌데,
+/// 관전 차례 시계 — **잎 뷰**. 마감 시각을 직접 받아 스토어 시계로 센다(데모 고정 시계와 같은 눈금).
+/// 〔새 디자인 4단계〕 옛 링 → 시계 글자(`GamesTurnClockText`). **0초 색만 다르다**: 마감이 지난 남의 판은 자동 착수 **대기**지 패배가 아닌데,
 /// 빨간 0초는 색만으로 "졌다"로 읽혔다(맥 2026-09-30 반증). 그래서 0초는 대기색(pending)이다.
 private struct GamesGomokuWatchClock: View {
     let store: GamesStore
@@ -451,28 +435,8 @@ private struct GamesGomokuWatchClock: View {
         // 1초 눈금 — 관전은 남의 시계라 0.2초로 돌릴 이유가 없다(로비 "지금 대결 중" 줄과 같은 관용구).
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             let remaining = max(0, deadline.timeIntervalSince(store.context.clock.now()))
-            let total = Double(max(1, store.context.gomoku.turnSeconds))
-            let fraction = min(1, max(0, remaining / total))
-            let ring = remaining <= 0 ? MobileTheme.pendingDot
-                : (remaining <= 5 ? MobileTheme.danger : (remaining <= 10 ? MobileTheme.pendingDot : MobileTheme.workingDot))
-            let ink = remaining <= 0 ? MobileTheme.pending
-                : (remaining <= 5 ? MobileTheme.danger : (remaining <= 10 ? MobileTheme.pending : MobileTheme.working))
-            ZStack {
-                Circle().stroke(MobileTheme.fill, lineWidth: 4)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(ring, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(GomokuPhoneText.remaining(remaining))
-                    .font(.system(size: 13, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(ink)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .padding(2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(GomokuPhoneText.clockAccessibility(remaining))
+            GamesTurnClockText(seconds: remaining, text: GomokuPhoneText.remaining(remaining),
+                               accessibility: GomokuPhoneText.clockAccessibility(remaining), isMine: false, expired: MobileTheme.pending)
         }
     }
 }
@@ -527,7 +491,7 @@ private struct GamesGomokuWatchStatusBox: View {
     private static func tint(_ kind: GomokuPhoneWatchStatus.Kind) -> Color {
         switch kind {
         case .loading: return MobileTheme.label2
-        case .turn: return MobileTheme.working
+        case .turn: return MobileTheme.accent  // 〔새 디자인 4단계 · U-04〕 진행 중 = accent(초록은 '근무 중' 뜻만)
         case .overdue: return MobileTheme.pending
         case .ended: return MobileTheme.offWork
         }

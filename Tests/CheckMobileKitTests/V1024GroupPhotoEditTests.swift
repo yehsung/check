@@ -117,22 +117,18 @@ struct V1024GroupPhotoEditTests {
         #expect(GroupsServerMapping.photoOutcome(status: RPCStatus(rawValue: "weird"), reason: nil, team: nil, projectURL: nil) == .failed)
     }
 
-    @Test("글자: 바꿈 · 지움 성공 · 거절 셋은 같은 글자 · 실패는 올리기 · 지우기가 다른 글자(계약 §8-3-1) · 한도 · 정지")
+    @Test("글자: 바꿈 성공 · 거절 셋 · 실패(계약 §8-3-1) · 한도 · 정지 — 〔1.0.25 §4〕 지우기 글자는 없어졌다")
     func photoTexts() {
         let changed = GroupPhotoOutcome.changed(photoURL: nil, hidden: false, locked: false, mine: false)
-        #expect(GroupsRules.photoText(changed, removing: false) == "그룹 사진을 바꿨어요")
-        #expect(GroupsRules.photoText(changed, removing: true) == "그룹 사진을 지웠어요")
-        for removing in [false, true] {
-            #expect(GroupsRules.photoText(.forbidden, removing: removing) == "그룹장·부그룹장만 바꿀 수 있어요")
-            #expect(GroupsRules.photoText(.locked, removing: removing) == "운영자가 그룹 사진 바꾸기를 잠갔어요")
-            #expect(GroupsRules.photoText(.suspended, removing: removing) == "이용이 정지된 계정이라 할 수 없어요")
-        }
-        #expect(GroupsRules.photoText(.rateLimited, removing: false) == "오늘은 그룹 사진을 더 바꿀 수 없어요")
+        #expect(GroupsRules.photoText(changed) == "그룹 사진을 바꿨어요")
+        #expect(GroupsRules.photoText(.forbidden) == "그룹장·부그룹장만 바꿀 수 있어요")
+        #expect(GroupsRules.photoText(.locked) == "운영자가 그룹 사진 바꾸기를 잠갔어요")
+        #expect(GroupsRules.photoText(.suspended) == "이용이 정지된 계정이라 할 수 없어요")
+        #expect(GroupsRules.photoText(.rateLimited) == "오늘은 그룹 사진을 더 바꿀 수 없어요")
         for outcome in [GroupPhotoOutcome.failed, .notEnabled] {
-            #expect(GroupsRules.photoText(outcome, removing: false) == "올리지 못했어요. 다시 시도해 주세요")
-            #expect(GroupsRules.photoText(outcome, removing: true) == "지우지 못했어요. 다시 시도해 주세요")
+            #expect(GroupsRules.photoText(outcome) == "올리지 못했어요. 다시 시도해 주세요")
         }
-        #expect(GroupsText.photoUploading == "사진을 올리는 중…" && GroupsText.photoRemoving == "사진을 지우는 중…")
+        #expect(GroupsText.photoUploading == "사진을 올리는 중…")
         #expect(GroupsText.photoCropHint == "끌어서 옮기고, 두 손가락으로 크기를 맞춰요" && GroupsText.photoCropTitle == "사진 맞추기")
         #expect(GroupsText.photoHiddenNote == "운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요")
         #expect(GroupsText.photoUnreadable == "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요")
@@ -436,21 +432,6 @@ struct V1024GroupPhotoEditTests {
         #expect(Self.uploads(harness).isEmpty, "로그아웃한 뒤에 올렸다")
     }
 
-    @Test("지우기: team_remove_photo(p_team_id) → 첫 글자(경로 null) · 함수 없음 → 입구 닫기 갈래 · 망 → 실패")
-    func removeChain() async throws {
-        let harness = await Self.launched("gpedit-remove")
-        defer { harness.tearDown() }
-        let sync = try #require(harness.model.groupsSync)
-        harness.rpc.mutate { $0["team_remove_photo"] = .json(#"{"status":"ok","team":\#(Self.teamRow(path: nil))}"#) }
-        #expect(await sync.write(.removeGroupPhoto(groupID: "g-w")) == .groupPhoto(.changed(photoURL: nil, hidden: false, locked: false, mine: false)))
-        #expect(Self.requests(harness, "team_remove_photo").first?.bodyText.contains(#""p_team_id":"g-w""#) == true)
-        #expect(Self.uploads(harness).isEmpty, "지우기에서 Storage 를 건드렸다(파일은 청소가 지운다)")
-        harness.rpc.mutate { $0.removeValue(forKey: "team_remove_photo") }
-        #expect(await sync.write(.removeGroupPhoto(groupID: "g-w")) == .groupPhoto(.notEnabled))
-        harness.rpc.mutate { $0["team_remove_photo"] = .networkFailure() }
-        #expect(await sync.write(.removeGroupPhoto(groupID: "g-w")) == .groupPhoto(.failed))
-    }
-
     @Test("신고: 그룹 사진 → report_target(p_kind team_photo · p_team_id) · 그룹 이름은 그대로 team_name")
     func reportKind() async throws {
         let harness = await Self.launched("gpedit-report")
@@ -485,30 +466,12 @@ struct V1024GroupPhotoEditTests {
         #expect(recorder.writes == [.setGroupPhoto(groupID: "g-w", jpeg: Self.jpeg)])
     }
 
-    @Test("스토어 지우기: 확인 뒤 지움 · '그룹 사진을 지웠어요' · photo_mine 거짓 · 지우는 동안 지우는 중 상태 · 사진이 없으면 보내지 않는다")
-    func storeRemove() async {
-        var during: Set<String> = []
-        var storeRef: GroupsStore?
-        let (store, recorder) = Self.store { _ in
-            during = storeRef?.photoRemovingIDs ?? []
-            return .groupPhoto(.changed(photoURL: nil, hidden: false, locked: false, mine: false))
-        }
-        storeRef = store
-        #expect(await store.removeGroupPhoto("g-w"))
-        #expect(during == ["g-w"] && store.photoRemovingIDs.isEmpty)
-        #expect(store.cards["g-w"]?.photoURL == nil && store.items.first?.photoURL == nil && store.toast == "그룹 사진을 지웠어요")
-        #expect(!(await store.removeGroupPhoto("g-w")), "사진이 없는데 지우기를 보냈다")
-        #expect(recorder.writes.count == 1)
-    }
-
-    @Test("스토어 실패: 올리기 실패와 지우기 실패 글자가 다르다 · 표지 그대로 · 함수 없음이면 입구를 닫는다 · 잠김은 잠금 칸 · 권한은 목록 다시 읽기")
+    @Test("스토어 실패: 올리기 실패 글자 · 표지 그대로 · 함수 없음이면 입구를 닫는다 · 잠김은 잠금 칸 · 권한은 목록 다시 읽기")
     func storeFailures() async {
         var answer = GroupWriteResult.groupPhoto(.failed)
         let (store, recorder) = Self.store { _ in answer }
         #expect(!(await store.setGroupPhoto("g-w", jpeg: Self.jpeg)))
         #expect(store.toast == "올리지 못했어요. 다시 시도해 주세요")
-        #expect(!(await store.removeGroupPhoto("g-w")))
-        #expect(store.toast == "지우지 못했어요. 다시 시도해 주세요", "지우기 실패에 올리기 실패 글자를 썼다(§8-3-1)")
         #expect(store.cards["g-w"]?.photoURL == Self.url(Self.path) && store.teamPhotoOpen)
 
         answer = .groupPhoto(.locked)
@@ -531,18 +494,12 @@ struct V1024GroupPhotoEditTests {
         #expect(GroupsStore.photoOutcome(.ok) == .failed)
     }
 
-    @Test("스토어 지우기 함수 없음: '지우지 못했어요' + 입구 닫기 · 정지 계정은 보내지 않는다")
-    func storeRemoveNotEnabledAndSuspended() async {
-        let (store, recorder) = Self.store { _ in .groupPhoto(.notEnabled) }
-        #expect(!(await store.removeGroupPhoto("g-w")))
-        #expect(store.toast == "지우지 못했어요. 다시 시도해 주세요" && !store.teamPhotoOpen)
-
-        let (suspended, record2) = Self.store { _ in .groupPhoto(.failed) }
+    @Test("정지 계정은 사진을 보내지 않는다")
+    func storeSuspendedDoesNotSend() async {
+        let (suspended, recorder) = Self.store { _ in .groupPhoto(.failed) }
         suspended.applyLimits(createAbility: .suspended)
         let setSent = await suspended.setGroupPhoto("g-w", jpeg: Self.jpeg)
-        let removeSent = await suspended.removeGroupPhoto("g-w")
-        #expect(!setSent && !removeSent)
-        #expect(record2.writes.isEmpty && recorder.writes.count == 1)
+        #expect(!setSent && recorder.writes.isEmpty)
     }
 
     @Test("신고 재료: 내 카드 · 공개 목록 · 리그 줄 사진 · 스토어 고르기는 사진 문을 따른다(스위치 꺼짐 = 이름만)")
@@ -576,7 +533,7 @@ struct V1024GroupPhotoEditTests {
         let edit = try #require(rules.range(of: "packagestaticfunccanEditGroupPhoto(_card:GroupCardState)->Bool{")?.upperBound)
         let body = String(rules[edit...].prefix(60))
         #expect(body.hasPrefix("card.role==.owner||card.role==.deputy}"), "\(body)")
-        #expect(home.contains("GroupBadgeIcon(name:card.name,url:card.photoURL,size:72)Spacer"), "설정 72 표지를 숨겼다(홀로 읽히는 유일한 자리)")
+        #expect(home.contains("GroupBadgeIcon(name:card.name,url:card.photoURL,size:72,speaksMissing:true)Spacer"), "설정 72 표지를 숨겼다(홀로 읽히는 유일한 자리)")
         #expect(home.contains("showsReportRow=groups.canReport&&!groups.reportChoices(groupID).isEmpty"))
         #expect(home.contains(".groupPhotoFlow(groups:groups,groupID:groupID,picked:$pickedPhoto)"))
 
@@ -595,7 +552,8 @@ struct V1024GroupPhotoEditTests {
         #expect(now.contains("GroupBadgeIcon(name:badgeName,url:badgeURL,size:16,outlined:true).accessibilityHidden(true)"))
         #expect(now.contains("ifoutlined{RoundedRectangle(cornerRadius:size*0.28,style:.continuous).strokeBorder(Color.black.opacity(0.10),lineWidth:1)"))
         let ranking = try code("Sources/CheckMobileKit/Groups/GroupRankingViews.swift")
-        #expect(ranking.contains("badgeName:item.name,badgeURL:item.photoURL"))
+        // 〔B11d〕 칩 줄이 머리 '전체 ▾' 메뉴로 접혔다. 〔1.0.25 출시 전 R03 ⑧ · 시안 §1-1〕 그 알약은 글 + ▾ 만 — 16pt 표지를 뺐다.
+        #expect(!ranking.contains("GroupBadgeIcon(name:picked.name,url:picked.photoURL,size:16,outlined:true)"))
         #expect(!ranking.contains("GroupChip(title:GroupsText.rankingsAllChip,count:nil,isSelected:isSelected,systemImage:\"globe\",badgeName"))
         for needle in ["GroupsRules.leagueReport(", "GroupsText.reportPhotoFlag", ".groupPhoto(groupID:row.id)"] {
             #expect(ranking.contains(needle), "\(needle)")
@@ -626,7 +584,8 @@ struct V1024GroupPhotoEditTests {
         #expect(!rest[..<end].contains("GroupBadgeIcon("), "시트 머리(GroupSheetChrome)에 표지를 넣었다")
 
         let text = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupsText.swift")
-        #expect(text.components(separatedBy: "\"지우지 못했어요. 다시 시도해 주세요\"").count - 1 == 1)
-        #expect(text.components(separatedBy: "\"사진을 지우는 중…\"").count - 1 == 1)
+        #expect(text.components(separatedBy: "\"올리지 못했어요. 다시 시도해 주세요\"").count - 1 == 1)
+        // 〔1.0.25 · 만들 때 사진 필수 §4〕 지우기 글자는 없어졌다.
+        #expect(!text.contains("\"지우지 못했어요. 다시 시도해 주세요\"") && !text.contains("\"사진을 지우는 중…\""))
     }
 }

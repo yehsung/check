@@ -103,6 +103,14 @@ package final class MobileSessionStore {
     /// 〔1.0.20 · 계약 §3-2 · §13-6 B〕 내 그룹 목록(`team_mine` — legacy 에서도 같은 모양. 함수 없는 옛 서버면 memberships 한 줄을
     /// 같은 모양으로). 마지막 성공값. 프로필의 팀 칸(`profile.team…`)은 이 목록의 첫 그룹(처음 든 그룹)에서 끌어낸다.
     package private(set) var groupList: GroupList?
+    /// 〔1.0.25 · 그룹 게임 잠그기(GGL v2 · 12-11 — 대표 #d_7cormrLxxfAD · #d_HrSigZXx2cNw)〕 내 그룹들이 막은 게임 **한 값**:
+    /// 스위치(group 모드 ∧ `features.team_game_blocks`) ∧ `team_mine.teams[].game_blocks`. v2 에서 막힘은 상대와의 쌍 판정이라 서버만 안다 —
+    /// 이 값은 서버 거절(`game_blocked`) 글에 **어느 그룹**인지 붙이는 데만 쓴다(입구를 미리 잠그지 않는다 · 맥 `WorkTimerStore.gameBlocks` 와 같은 식).
+    /// 로그아웃이면 없음(`forgetAccountReads`).
+    package var gameBlocks: GameBlocks {
+        guard isSignedIn else { return .none }
+        return .of(switchOn: GroupGates(bootstrap: bootstrap).teamGameBlocks, groups: groupList?.gameBlockGroups ?? [])
+    }
 
     @ObservationIgnored package let service: SupabaseWorkService
     @ObservationIgnored package let appInfo: MobileAppInfo
@@ -112,6 +120,8 @@ package final class MobileSessionStore {
     /// 세션 시계. 로그인 아래 화면(재설정 쿨다운)이 같은 시계를 쓴다 — 데모는 멈춘 시계, 테스트는 조작 시계.
     @ObservationIgnored package let clock: MobileClock
     @ObservationIgnored package let refreshCoordinator = SessionRefreshCoordinator()
+    /// 〔1.0.25 · A04〕 처음 쓰는 사람 첫 안내 표(기기 값 — 로그아웃해도 남는다). 가입 · 소셜 첫 로그인 별명 단계가 적고, 안내가 지운다.
+    @ObservationIgnored package let firstRunGuide: MobileFirstRunGuideStore
 
     /// 위젯 타임라인 새로고침(iOS 조립이 `WidgetCenter.reloadAllTimelines` 를 넣는다). 로그아웃 뒤 부른다.
     @ObservationIgnored package var reloadWidgetTimelines: @MainActor () -> Void = {}
@@ -175,6 +185,7 @@ package final class MobileSessionStore {
         self.appInfo = appInfo
         self.installationID = installationID
         self.clock = clock
+        self.firstRunGuide = MobileFirstRunGuideStore(defaults: storage.defaults)
     }
 
     package var isSignedIn: Bool { phase == .signedIn && session != nil }
@@ -735,14 +746,69 @@ package final class MobileSessionStore {
                 )
             }
             guard startGeneration == generation else { return }
+            // 〔A45 · 계약 앱 몫 4〕 `unauthorized` + `reason`(다른 기기에서 뺌 · 로그인 줄 없음) → 보통 로그아웃 길. reason 이 없거나 모르면 지금처럼 조용히.
+            if let end = SignedInDeviceWire.sessionEnd(response) {
+                endSessionByServer(end, generation: startGeneration)
+                return
+            }
             if response.status == "ok" {
                 defaults.set(now, forKey: AingSharedKeys.deviceRegisteredAt)
                 defaults.set(signature, forKey: AingSharedKeys.deviceRegisteredSignature)
                 if let prefs = response.pushPrefs { pushPrefs = prefs }
+                await describeDeviceIfChanged(generation: startGeneration)
             }
         } catch {
             // 함수가 없는 서버·일시 실패는 조용히 — 다음 포그라운드가 다시 시도한다(스탬프를 안 찍었으므로).
         }
+    }
+
+    // MARK: - 〔A45〕 로그인한 기기 — 이름 적기 · 서버가 끝낸 로그인
+
+    /// 운영체제가 준 이름 · 모델 · 판(앱 시작이 넣는다 — `MobileAppModel.installDeviceDescriber`). 시험 · 데모 · 위젯은 넣지 않는다 → 부르지 않음.
+    @ObservationIgnored package var deviceDescriber: (@MainActor () -> SignedInDeviceDescription)?
+    /// 마지막으로 서버가 받은(또는 거절한) 이름 적기 서명 — 사람 · 설치 · 세 값이 같으면 다시 보내지 않는다.
+    package nonisolated static let deviceDescribedSignatureKey = "a45.deviceDescribedSignature"
+
+    /// 등록 `ok` 뒤 — 세 값이 바뀌었을 때만 `device_describe`(못 얻은 칸은 키째 뺀다 · 셋 다 없으면 안 보냄).
+    /// `ok` · `invalid` 면 서명을 남기고, `not_found` · 모름 · 망 실패면 안 남겨 다음 등록 뒤 다시. `session_ended` 면 보통 로그아웃 길.
+    private func describeDeviceIfChanged(generation expected: Int) async {
+        guard let describer = deviceDescriber, let current = session, expected == generation else { return }
+        let description = describer()
+        guard !description.isEmpty else { return }
+        let signature = SignedInDeviceRules.describeSignature(userID: current.userID, installationID: installationID, description: description)
+        let defaults = storage.defaults
+        guard defaults.string(forKey: Self.deviceDescribedSignatureKey) != signature else { return }
+        do {
+            let outcome = try await withMobileSessionRetry { [service, installationID] session in
+                try await service.describeDevice(accessToken: session.accessToken, installationID: installationID, description: description)
+            }
+            guard expected == generation else { return }
+            switch outcome {
+            case .saved, .invalid: defaults.set(signature, forKey: Self.deviceDescribedSignatureKey)
+            case .sessionEnded: endSessionByServer(.sessionEnded, generation: expected)
+            case .notFound, .unusable: break
+            }
+        } catch {
+            // 함수가 없는 서버 · 망 실패는 조용히 — 서명을 안 남겼으니 다음 등록 뒤 다시.
+        }
+    }
+
+    /// 〔A45 · 계약 앱 몫 4〕 서버가 '이 기기 로그인이 끝났다'를 말했다(`my_devices` · `device_remove` · `device_describe` 의 `session_ended`,
+    /// 등록 `unauthorized` + `reason`). **보통 로그아웃 길**(정리 장부: `unregister_device` → `logout?scope=local`)로 끝내고 로그인 화면에 까닭 한 줄.
+    /// 치명 만료(`expireSession`)는 기기 줄을 안 지우므로 쓰지 않는다. 응답을 기다리는 사이 세대가 바뀌었으면(로그아웃 → 다시 로그인) 새 로그인을 끝내지 않는다.
+    /// 스스로 로그아웃과 같이 이메일 칸은 비운다(`endSession`). 돌려주는 작업 = 서버 정리(시험이 기다린다).
+    @discardableResult
+    package func endSessionByServer(_ end: DeviceSessionEnd, generation expected: Int) -> Task<Void, Never>? {
+        guard expected == generation, let current = session else { return nil }
+        let cleanup = MobileSignOutCleanup(
+            userID: current.userID,
+            accessToken: current.accessToken,
+            refreshToken: current.refreshToken,
+            createdAt: clock.now()
+        )
+        endSession(cleanup: cleanup)
+        notice = SignedInDeviceRules.sessionEndNotice(end)
+        return settleSignOutCleanup()
     }
 
     /// 알림 설정 저장(나 탭 → PushCoordinator 공개 API 가 부른다). 성공하면 새 설정.
@@ -1045,6 +1111,10 @@ package final class MobileSessionStore {
             var unblocks = mayUnblock
             var boot = firstBoot
             repeat {
+                // 이 일이 돌기 시작하기 전에 줄 선 요청(로그인 바퀴를 띄운 같은 메인 차례에 앞으로 옴 · [다시 확인] 등)은 이 바퀴에 합친다.
+                // 그냥 지우면 그 요청의 판 정보 묻기가 사라진다(12-07 — 바쁜 전체 시험에서 앞으로 옴의 client_release 가 0번).
+                includeRelease = includeRelease || self.gateQueuedRelease
+                unblocks = unblocks || self.gateQueuedMayUnblock
                 self.gateQueued = false
                 self.gateQueuedRelease = false
                 self.gateQueuedMayUnblock = false

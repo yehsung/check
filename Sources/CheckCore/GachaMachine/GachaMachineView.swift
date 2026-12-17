@@ -25,6 +25,8 @@ package struct GachaMachineView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     private var frameProbe: ((Date) -> Void)?
+    /// 판 바탕 단색(nil = 테마의 위→아래 그라데이션). 폰 새 디자인(2단계)이 앱 바탕색을 넘긴다 — 맥 뽑기 창은 넘기지 않아 그대로다.
+    private var solidBackdrop: Color?
 
     struct Input {
         var balance: Int
@@ -67,6 +69,23 @@ package struct GachaMachineView: View {
         _director = State(initialValue: GachaMachineDirector())
     }
 
+    /// 판 바탕을 단색으로(빛 · 기계 · 연출은 그대로). 폰 새 디자인 2단계 — 앱 바탕과 이어진다(안드로이드 판 14 와 같은 값).
+    package func solidBackdrop(_ color: Color) -> GachaMachineView {
+        var copy = self
+        copy.solidBackdrop = color
+        return copy
+    }
+
+    /// 단색 바탕(폰 새 디자인): 판 위 · 아래 끝을 같은 색으로 — 빛(`bgGlow`) · 기계 · 연출은 테마 그대로. nil 이면 테마 그대로(맥).
+    static func theme(_ base: GachaMachineTheme, solidBackdrop: Color?) -> GachaMachineTheme {
+        var theme = base
+        if let solidBackdrop {
+            theme.bgTop = solidBackdrop
+            theme.bgBottom = solidBackdrop
+        }
+        return theme
+    }
+
     /// 데모 · 측정 · 시험: 바깥에서 만든 감독을 쓴다(같은 모듈 안에서만).
     func driven(by director: GachaMachineDirector) -> GachaMachineView {
         var copy = self
@@ -94,7 +113,7 @@ package struct GachaMachineView: View {
         let d = director
         let _ = d.update(env: env)
         let _ = input.link?.attach(d)
-        let theme = GachaMachineTheme.of(colorScheme)
+        let theme = Self.theme(GachaMachineTheme.of(colorScheme), solidBackdrop: solidBackdrop)
         // 캡슐 그림은 처음 한 번 굽는다(같은 그림 묶음이면 창을 다시 열어도 다시 굽지 않는다).
         let sprites = GachaCapsuleSprites.shared(for: input.art)
         let running = env.isActive && d.framesWanted

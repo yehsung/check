@@ -29,11 +29,16 @@ struct MessagesComposerView: View {
         let counter = MessagesComposerRules.counterText(for: draft)
         let overflowing = MessagesComposerRules.isOverflowing(draft)
         let sendMetrics = MessagesComposerRules.sendButtonMetrics(scaledDiameter: Double(scaledSendDiameter))
-        let fieldShape = RoundedRectangle(cornerRadius: MessagesComposerRules.minimumTouchTarget / 2, style: .continuous)
+        // 〔새 디자인 3단계 · C22〕 칸 = `surface` + 1pt `stroke` · 모서리 `radiusBand` 18(옛 22 캡슐).
+        let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         VStack(alignment: .trailing, spacing: 6) {
             // 입력칸 위 한 줄(1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(대표 요청 5 "미리 알 수 있게" — [보내기]가 흐린 까닭을 누르기 전에 말한다).
             // 전송 결과보다 앞인 까닭: 결과는 지난 일이고 사유는 지금 일이다(맥 `noticeLine` 과 같은 순서). 한 줄만 그린다 — 높이가 그대로다.
-            if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
+            // 〔1.0.25 · A03〕 내 집중이고 이 폰에서 끌 수 있으면 같은 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(안드로이드 판 10 WP-17).
+            if MessagesFocusRules.showsOffAction(myFocus: store.myFocusMode, canToggle: store.canToggleFocusMode),
+               store.focusBlock(for: peerID) == .myself {
+                MessagesFocusOffRow(messages: store)
+            } else if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
                 InlineNotice(text: line, kind: .warning)
             }
             if let counter {
@@ -79,7 +84,7 @@ struct MessagesComposerView: View {
                     Button(action: send) {
                         Group {
                             if store.isSending {
-                                ProgressView().tint(MobileTheme.onAccentFill)
+                                ProgressView().tint(MobileTheme.onChatAccentFill)
                             } else {
                                 // 글리프는 원 지름에서 정한 고정 크기다 — `.body` 를 따르면 AX3 에서 화살촉이 원 밖으로 빠져 모양이 사라졌다.
                                 Image(systemName: "arrow.up")
@@ -87,9 +92,9 @@ struct MessagesComposerView: View {
                             }
                         }
                         // 켜짐 = 파랑 채움 · 흰 화살표(이 화면의 채운 버튼 하나) / 꺼짐 = 회색 칠 · 3단 기호(시안 `.b-send`).
-                        .foregroundStyle(sendLooksEnabled ? MobileTheme.onAccentFill : MobileTheme.label3)
+                        .foregroundStyle(sendLooksEnabled ? MobileTheme.onChatAccentFill : MobileTheme.label3)
                         .frame(width: CGFloat(sendMetrics.visibleDiameter), height: CGFloat(sendMetrics.visibleDiameter))
-                        .background(Circle().fill(sendLooksEnabled ? MobileTheme.accentFill : MobileTheme.fill))
+                        .background(Circle().fill(sendLooksEnabled ? MobileTheme.chatAccentFill : MobileTheme.fill))
                         // 누르는 자리 = 44pt 이상(보이는 원은 입력칸 안의 작은 원).
                         .frame(width: CGFloat(sendMetrics.diameter), height: CGFloat(sendMetrics.diameter))
                         .contentShape(Rectangle())
@@ -100,7 +105,7 @@ struct MessagesComposerView: View {
                 }
                 .background(fieldShape.fill(MobileTheme.surface))
                 .overlay(
-                    fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.separator, lineWidth: overflowing ? 1 : 0.5)
+                    fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1)
                 )
             }
         }
@@ -120,9 +125,10 @@ struct MessagesComposerView: View {
                 if store.photoPreparing {
                     ProgressView()
                 } else {
+                    // 〔새 디자인 3단계 · C22〕 앞 부속 기호 22 · `label2` 한 색(꺼지면 `label3`).
                     Image(systemName: "photo")
-                        .font(.system(size: CGFloat(metrics.visibleDiameter) * 0.62, weight: .medium))
-                        .foregroundStyle(store.canSendPhoto(to: peerID) ? MobileTheme.accent : MobileTheme.label3)
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(store.canSendPhoto(to: peerID) ? MobileTheme.label2 : MobileTheme.label3)
                 }
             }
             .frame(width: CGFloat(metrics.visibleDiameter), height: CGFloat(metrics.visibleDiameter))
@@ -239,7 +245,8 @@ private struct MessagesStickerSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
                     // 집중이 막고 있으면(1.0.17) 고르기 **전에** 그 사유가 선다(입력줄 사유 줄은 이 시트 뒤에 가린다). 고른 뒤의 한 줄보다 앞이다.
-                    if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice) {
+                    if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice,
+                                                                   canToggleFocus: store.canToggleFocusMode) {
                         InlineNotice(text: line, kind: .warning)
                     }
                     LazyVGrid(
@@ -350,7 +357,7 @@ struct MessagesComposerTextView: UIViewRepresentable {
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
         view.textColor = UIColor(MobileTheme.label)
-        view.tintColor = UIColor(MobileTheme.accent)
+        view.tintColor = UIColor(MobileTheme.chatAccent)
         view.typingAttributes = Self.textAttributes()
         view.textContainerInset = UIEdgeInsets(top: Self.verticalInset, left: Self.horizontalInset, bottom: Self.verticalInset, right: Self.horizontalInset)
         view.isScrollEnabled = false

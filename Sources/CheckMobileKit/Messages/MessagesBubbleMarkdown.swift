@@ -35,6 +35,9 @@ package enum MessagesBubbleMarkdown {
 
     /// 링크 글자의 주소(값: URL). 말풍선 뷰의 누름 판정과 보이스오버 동작이 이 값을 연다(`follow` 를 지나서).
     package static let linkKey = NSAttributedString.Key("check.bubble.link")
+    /// 〔1.0.25〕 굵은 조각(`**` · 제목)의 표식(값: true). 부른 이름 칠하기가 이미 굵은 글자를 가늘게 바꾸지 않으려고 본다 —
+    /// 글꼴의 굵기 표식(symbolic traits)은 맥 글꼴에서 반굵게에도 서서 기기마다 답이 갈리므로, 조각이 정한 값을 그대로 싣는다.
+    package static let strongKey = NSAttributedString.Key("check.bubble.strong")
 
     // MARK: 글꼴 · 색
 
@@ -83,9 +86,9 @@ package enum MessagesBubbleMarkdown {
 
         package static func of(isMine: Bool) -> Palette {
             isMine
-                ? Palette(text: MobileThemePalette.onAccentFill, link: MobileThemePalette.onAccentFill,
-                          disclosure: MobileThemePalette.onAccentFill, bubble: MobileThemePalette.accentFill)
-                : Palette(text: MobileThemePalette.label, link: MobileThemePalette.accent,
+                ? Palette(text: MobileThemePalette.onChatAccentFill, link: MobileThemePalette.onChatAccentFill,
+                          disclosure: MobileThemePalette.onChatAccentFill, bubble: MobileThemePalette.chatAccentFill)
+                : Palette(text: MobileThemePalette.label, link: MobileThemePalette.chatAccent,
                           disclosure: MobileThemePalette.label2, bubble: MobileThemePalette.bubbleIn)
         }
     }
@@ -127,6 +130,7 @@ package enum MessagesBubbleMarkdown {
             if let url = copyLinks[index] { attributes[ChatMarkdownCopy.linkKey] = url }
             switch piece.kind {
             case .span:
+                if piece.isBold { attributes[strongKey] = true }
                 if let link = piece.link {
                     attributes[linkKey] = link
                     attributes[.foregroundColor] = colors.link

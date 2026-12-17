@@ -10,6 +10,8 @@ struct GamesAlkkagiScreen: View {
     let store: GamesStore
     @State private var stakeTarget: AlkkagiLobbyUser?
     @State private var practicing = false
+    /// 머리 책 → 규칙 시트(B11f — 옛 로비는 규칙을 '내 전적' 카드 안에 줄글로 두었다).
+    @State private var showsRules = false
     /// 처음 한 번 따라 하기를 봤는가(폰 1.0.19 — 맥 `AlkkagiFirstTimeCoach` 의 짝 · 이 기기 표준 스위트).
     @AppStorage(AlkkagiPhoneFirstTimeCoach.seenKey) private var coachSeen = false
 
@@ -58,6 +60,10 @@ struct GamesAlkkagiScreen: View {
         let blockedBy = store.alkkagiEntryBlock
         return ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+                // 〔새 디자인 4단계 · 로비 틀〕 게임 그림 띠 — 옛 아래쪽 '내 전적' 카드의 전적 + 내 루비.
+                GamesLobbyHero(entryID: "alkkagi", record: alkkagi.record.map { AlkkagiPhoneText.record($0) },
+                               recordAccessibility: "\(AlkkagiPhoneText.recordTitle) \(AlkkagiPhoneText.record(alkkagi.record))",
+                               ruby: store.rubyBalance)
                 Text(AlkkagiPhoneText.lobbyCaption)
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label2)
@@ -80,9 +86,17 @@ struct GamesAlkkagiScreen: View {
                 case .serverMissing: InlineNotice(text: AlkkagiPhoneText.unavailable, kind: .info)
                 }
                 if !alkkagi.visibleIncomingInvites.isEmpty {
+                    let invites = alkkagi.visibleIncomingInvites
                     SectionHeader(AlkkagiPhoneText.incomingTitle)
-                    ForEach(alkkagi.visibleIncomingInvites) { invite in
-                        InsetGroup { GamesAlkkagiInviteCard(store: store, invite: invite) }
+                    // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+                    InsetGroup {
+                        ForEach(Array(invites.enumerated()), id: \.element.id) { index, invite in
+                            GamesAlkkagiInviteCard(store: store, invite: invite)
+                            if index < invites.count - 1 {
+                                Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                                    .padding(.leading, MobileTheme.cardPadding)
+                            }
+                        }
                     }
                 }
                 if let outgoing = alkkagi.outgoing {
@@ -91,38 +105,16 @@ struct GamesAlkkagiScreen: View {
                 }
                 // 1:1 대기방(폰 1.0.19) — 시간이 흐르는 신청 바로 아래 · 사람 목록 위.
                 GamesDuelRoomsSection(store: store.context.duelRooms, game: .alkkagi, parentSpaced: true)
+                // 연습 상대(로봇 아잉) — 사람 목록 바로 위(로비 틀 순서). 〔GGL v2〕 연습판은 그룹이 막지 않는다.
+                GamesLobbyPracticeCard(title: AlkkagiPhoneText.practiceButton, subtitle: AlkkagiPhoneText.practiceHelp,
+                                       enabled: true, hint: AlkkagiPhoneText.practiceHelp) {
+                    practicing = true
+                }
                 SectionHeader(AlkkagiPhoneText.usersTitle)
                 InsetGroup { users(blockedBy: blockedBy) }
                 if alkkagi.spectatorFeaturesEnabled {
                     SectionHeader(AlkkagiPhoneText.liveTitle)
                     InsetGroup { liveMatches }
-                }
-                SectionHeader(AlkkagiPhoneText.recordTitle)
-                InsetGroup {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(AlkkagiPhoneText.record(alkkagi.record))
-                            .font(.headline)
-                            .monospacedDigit()
-                        Text(AlkkagiPhoneText.rulesTitle)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label2)
-                        ForEach(AlkkagiPhoneText.rulesLines, id: \.self) { line in
-                            Text("· " + line)
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        AingButton(AlkkagiPhoneText.practiceButton, systemImage: "figure.2", kind: .tinted, size: .md, fillsWidth: true) {
-                            practicing = true
-                        }
-                        .padding(.top, 4)
-                        .accessibilityHint(Text(AlkkagiPhoneText.practiceHelp))
-                        Text(AlkkagiPhoneText.practiceHelp)
-                            .font(.caption)
-                            .foregroundStyle(MobileTheme.label3)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(MobileTheme.cardPadding)
                 }
                 GamesAlkkagiRankingSection(store: store)
             }
@@ -130,6 +122,14 @@ struct GamesAlkkagiScreen: View {
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { await alkkagi.refreshLobby() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: AlkkagiPhoneText.rulesTitle) { showsRules = true }
+            }
+        }
+        .sheet(isPresented: $showsRules) {
+            GamesRulesListSheet(title: AlkkagiPhoneText.rulesTitle, lines: AlkkagiPhoneText.rulesLines)
+        }
     }
 
     @ViewBuilder
@@ -174,6 +174,7 @@ struct GamesAlkkagiScreen: View {
                     .fixedSize()
                     .accessibilityLabel(Text("\(user.displayName)님에게 \(AlkkagiPhoneText.title) \(AlkkagiPhoneText.challenge)"))
                 }
+                .opacity(user.isGameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
             }
         }
     }
@@ -192,9 +193,14 @@ struct GamesAlkkagiScreen: View {
         } else {
             ForEach(Array(matches.enumerated()), id: \.element.id) { offset, match in
                 GroupRow(divider: offset == matches.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 52) {
+                    // 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 줄엔 얼굴이 없었다).
+                    GamesLiveFaces(a: GamesLiveFace(name: match.black.displayName, id: match.black.id,
+                                                    url: match.black.avatarURL.flatMap(URL.init(string:)), characterID: match.black.characterID),
+                                   b: GamesLiveFace(name: match.white.displayName, id: match.white.id,
+                                                    url: match.white.avatarURL.flatMap(URL.init(string:)), characterID: match.white.characterID))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(AlkkagiPhoneText.liveLine(match))
-                            .font(MobileTheme.rowTitle)
+                            .font(MobileTheme.type15Strong)
                             .foregroundStyle(MobileTheme.label)
                             .lineLimit(1)
                         Text(AlkkagiPhoneText.liveDetail(match))
@@ -204,7 +210,7 @@ struct GamesAlkkagiScreen: View {
                     }
                     .accessibilityElement(children: .combine)
                     Spacer(minLength: 8)
-                    AingButton(AlkkagiPhoneText.watch, systemImage: "eye", kind: .tinted, size: .sm) {
+                    AingButton(AlkkagiPhoneText.watch, systemImage: "eye", kind: .gray, size: .sm) {
                         alkkagi.watch(matchID: match.id)
                     }
                     .disabled(store.hasLiveAlkkagiMatch)
@@ -225,38 +231,35 @@ struct GamesAlkkagiInviteCard: View {
         let stake = invite.stake
         let canAccept = store.alkkagiEntryBlock == nil && !alkkagi.isBusy && alkkagi.availability == .available
             && (stake.map { need in store.rubyBalance.map { $0 >= need } ?? true } ?? true)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: invite.opponent.displayName, colorSeed: invite.opponent.id,
-                             url: invite.opponent.avatarURL.flatMap(URL.init(string:)), userID: invite.opponent.id, size: 44,
-                             characterHint: invite.opponent.characterID)
-                VStack(alignment: .leading, spacing: 1) {
-                    PersonName(AlkkagiPhoneText.incomingFrom(invite.opponent.displayName))
-                    HStack(spacing: 0) {
-                        if let stake {
-                            GamesStakeLine(stake: stake, prefix: AlkkagiPhoneText.stakeTitle,
-                                           suffix: " · 이기면 +\(DuelFee.winnerNet(stake: stake))")
-                        }
-                        GamesAlkkagiRemaining(store: alkkagi, expiresAtMs: invite.expiresAtMs)
+        GamesLobbyInviteRow {
+            PersonAvatar(name: invite.opponent.displayName, colorSeed: invite.opponent.id,
+                         url: invite.opponent.avatarURL.flatMap(URL.init(string:)), userID: invite.opponent.id, size: 40,
+                         characterHint: invite.opponent.characterID)
+        } texts: {
+            VStack(alignment: .leading, spacing: 1) {
+                PersonName(AlkkagiPhoneText.incomingFrom(invite.opponent.displayName))
+                HStack(spacing: 0) {
+                    if let stake {
+                        GamesStakeLine(stake: stake, prefix: AlkkagiPhoneText.stakeTitle,
+                                       suffix: " · 이기면 +\(DuelFee.winnerNet(stake: stake))")
                     }
-                    .font(MobileTheme.rowSubtitle)
-                    .foregroundStyle(MobileTheme.label2)
+                    GamesAlkkagiRemaining(store: alkkagi, expiresAtMs: invite.expiresAtMs)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+                .font(MobileTheme.rowSubtitle)
+                .foregroundStyle(MobileTheme.label2)
             }
-            HStack(spacing: 10) {
-                AingButton(AlkkagiPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
-                    Task { await alkkagi.respond(inviteID: invite.id, accept: false) }
-                }
-                .disabled(alkkagi.isBusy)
-                AingButton(AlkkagiPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
-                    Task { await alkkagi.respond(inviteID: invite.id, accept: true) }
-                }
-                .disabled(!canAccept)
+            .accessibilityElement(children: .combine)
+        } decline: {
+            AingButton(AlkkagiPhoneText.decline, kind: .gray, size: .sm) {
+                Task { await alkkagi.respond(inviteID: invite.id, accept: false) }
             }
+            .disabled(alkkagi.isBusy)
+        } accept: {
+            AingButton(AlkkagiPhoneText.accept, kind: .filled, size: .sm) {
+                Task { await alkkagi.respond(inviteID: invite.id, accept: true) }
+            }
+            .disabled(!canAccept)
         }
-        .padding(MobileTheme.cardPadding)
     }
 }
 
@@ -324,32 +327,12 @@ struct GamesAlkkagiStakeSheet: View {
             VStack(alignment: .leading, spacing: MobileTheme.space4) {
                 HStack(spacing: 10) {
                     ForEach(store.alkkagi.offeredStakes, id: \.rawValue) { stake in
-                        let affordable = balance.map { $0 >= stake.rawValue } ?? true
-                        Button { selected = stake } label: {
-                            VStack(spacing: 4) {
-                                if stake.isFree {
-                                    // 판돈 없는 판(그룹 개편 DU-04): "판돈 없이" 한 줄 — 루비 그림 · "이기면 +0" 줄 없음.
-                                    Text(DuelGroupText.stakeFree).font(.title3.weight(.bold))
-                                } else {
-                                    HStack(spacing: 3) {
-                                        RubyIcon(size: 16)
-                                        Text("\(stake.rawValue)").font(.title3.weight(.bold)).monospacedDigit()
-                                    }
-                                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                                        .font(.caption)
-                                        .foregroundStyle(MobileTheme.label2)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 72)
-                            .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .fill(selected == stake ? MobileTheme.accentTint : MobileTheme.surface))
-                            .overlay(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .strokeBorder(selected == stake ? MobileTheme.accent : .clear, lineWidth: 1.5))
+                        // 〔새 디자인 4단계 · §8〕 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크) — 고르기 동작 그대로(누르면 고름).
+                        GamesStakeCell(stake: stake.rawValue, isSelected: selected == stake,
+                                       affordable: balance.map { $0 >= stake.rawValue } ?? true,
+                                       gainLine: GomokuPhoneText.stakeGain(stake.rawValue), shortfall: AlkkagiPhoneText.stakeShortfall) {
+                            selected = stake
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!affordable)
-                        .opacity(affordable ? 1 : 0.45)
-                        .accessibilityLabel(Text(stake.isFree ? DuelGroupText.stakeFree : "판돈 \(stake.rawValue)"))
                     }
                 }
                 if let balance, store.alkkagi.offeredStakes.contains(where: { balance < $0.rawValue }) {
@@ -391,22 +374,13 @@ struct GamesAlkkagiRankingSection: View {
             InsetGroup {
                 if let board = alkkagi.ranking, !board.entries.isEmpty {
                     let entries = Array(board.entries.prefix(20))
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(entries.enumerated()), id: \.element.id) { offset, entry in
-                        GroupRow(divider: offset == entries.count - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text("\(entry.rank)")
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 28)
-                            PersonAvatar(name: entry.displayName, colorSeed: entry.id,
-                                         url: entry.avatarURL.flatMap(URL.init(string:)), userID: entry.id, size: 28,
-                                         characterHint: entry.characterID)
-                            PersonName(entry.displayName)
-                            Spacer(minLength: 8)
-                            Text(AlkkagiPhoneText.points(entry.points))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 숫자 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 '나' 칠.
+                        GamesSimpleRankRow(rank: entry.rank, name: entry.displayName, id: entry.id,
+                                           url: entry.avatarURL.flatMap(URL.init(string:)), characterID: entry.characterID,
+                                           value: AlkkagiPhoneText.points(entry.points),
+                                           isMe: entry.id.lowercased() == mine, isLast: offset == entries.count - 1)
                     }
                 } else {
                     Text(alkkagi.rankingUnavailable ? AlkkagiPhoneText.rankSoon

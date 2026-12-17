@@ -17,6 +17,10 @@ struct MessagesMegaphoneSheet: View {
     @State private var editor = MessagesComposerEditorHandle()
     @State private var isComposing = false
     @State private var editorHeight: CGFloat = 44
+    #if DEBUG
+    /// 데모 장면(`-AingCheckDemoMessages megaphonefeed`) — 지난 확성기 쪽 캡처용.
+    @State private var demoFeed = false
+    #endif
 
     var body: some View {
         let mega = store.megaphone
@@ -38,7 +42,7 @@ struct MessagesMegaphoneSheet: View {
                         .scrollClipDisabled()
                     }
                     Text(store.megaphoneExplainerText)
-                        .font(.subheadline)
+                        .font(MobileTheme.type15)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                     // 지난 확성기(폰 1.0.19 — 맥 작성기 설명 줄 끝의 문과 같은 자리 · 같은 글자). 서버가 모른다고 했을 때만 숨는다.
@@ -47,7 +51,7 @@ struct MessagesMegaphoneSheet: View {
                             MessagesMegaphoneFeedView(store: store)
                         } label: {
                             Text(MegaphoneFeedText.entryLink)
-                                .font(.subheadline.weight(.semibold))
+                                .font(MobileTheme.type15Strong)
                                 .foregroundStyle(MobileTheme.accent)
                         }
                         .buttonStyle(.plain)
@@ -55,12 +59,12 @@ struct MessagesMegaphoneSheet: View {
                     field(mega)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(mega.infoLine(now: now))
-                            .font(.footnote)
+                            .font(MobileTheme.type13)
                             .foregroundStyle(MobileTheme.label2)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 4)
                         Text(mega.counterText)
-                            .font(.caption2.weight(.semibold))
+                            .font(MobileTheme.type12)
                             .monospacedDigit()
                             .foregroundStyle(mega.isOverLength ? MobileTheme.danger : MobileTheme.label2)
                             .fixedSize()
@@ -85,6 +89,10 @@ struct MessagesMegaphoneSheet: View {
                 }
             }
             .sheetCloseButton { dismiss() }
+            #if DEBUG
+            .navigationDestination(isPresented: $demoFeed) { MessagesMegaphoneFeedView(store: store) }
+            .onAppear { if MessagesDemoLaunch.opensMegaphoneFeed(isDemo: store.context.isDemo) { demoFeed = true } }
+            #endif
         }
         .onAppear {
             // 〔1.0.20〕 보낼 그룹을 모드에 맞춘 뒤 연다 — open 이 읽는 정보(`megaphone_info`)가 그 그룹 값이어야 한다.
@@ -98,7 +106,8 @@ struct MessagesMegaphoneSheet: View {
 
     @ViewBuilder
     private func field(_ mega: MegaphoneStore) -> some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous)
+        // 〔새 디자인 C22 입력칸〕 띠 모서리 18 · 1pt 테(넘치면 danger) — 대화 입력줄과 같은 꼴.
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         ZStack(alignment: .topLeading) {
             MessagesComposerTextView(
                 text: Binding(get: { mega.draft }, set: { mega.setDraft($0) }),
@@ -119,8 +128,7 @@ struct MessagesMegaphoneSheet: View {
             }
         }
         .background(shape.fill(MobileTheme.surface))
-        .overlay(shape.strokeBorder(mega.isOverLength ? MobileTheme.danger : MobileTheme.separator,
-                                    lineWidth: mega.isOverLength ? 1 : 0.5))
+        .overlay(shape.strokeBorder(mega.isOverLength ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -128,11 +136,11 @@ struct MessagesMegaphoneSheet: View {
         if mega.isConfirming, let question = mega.confirmQuestion {
             VStack(alignment: .leading, spacing: MobileTheme.space2) {
                 Text(question)
-                    .font(.headline)
+                    .font(MobileTheme.type16Strong)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("보내면 되돌릴 수 없어요")
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                 // ★ 실제 요청은 이 버튼 하나뿐이다(confirmSend). 위의 [보내기] 는 이 단계로 오기만 한다.
                 AingButton(MegaphoneText.sendButton, kind: .filled, fillsWidth: true, isBusy: mega.isSending) {
@@ -145,7 +153,8 @@ struct MessagesMegaphoneSheet: View {
                 .disabled(mega.isSending)
             }
             .padding(MobileTheme.cardPadding)
-            .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous).fill(MobileTheme.surface))
+            .background(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous).fill(MobileTheme.surface)
+                .aingEdge(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)))
         } else {
             AingButton(sendTitle(mega), kind: .filled, fillsWidth: true, isBusy: mega.isSending) {
                 commitThen { mega.requestSend() }

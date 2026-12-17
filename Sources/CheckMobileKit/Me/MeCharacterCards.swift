@@ -27,8 +27,9 @@ package enum MeCharacterCards {
         bundled.first { $0.id == id }
     }
 
+    /// 카드 이름 → 원격 그림 캐릭터 이름(1.0.25 A13 '눈사람 아잉이' — 카드가 없다) → id 날것.
     package static func displayName(for id: String) -> String {
-        card(id: id)?.displayName ?? id
+        card(id: id)?.displayName ?? RemoteArtCharacters.entry(id)?.displayName ?? id
     }
 
     /// 이 빌드가 아는 캐릭터 id — 코어 `CharacterCatalog.allIDs` 와 같은 순서: 내장(아잉 · 황금 · 무지개 · 딸기 케이크 · 초코 케이크)이
@@ -46,8 +47,10 @@ package enum MeCharacterCards {
 
     /// 서버 착용값(`profiles.character`) → 화면에 세울 id. 비었거나(기본) 이 빌드가 모르는 id 면 아잉.
     /// (맥 `CharacterSyncDecision.normalized` 와 같은 접기 — 모르는 캐릭터는 아잉으로 서되, 서버 값은 건드리지 않는다.)
+    /// 〔1.0.25 A13〕 원격 그림 캐릭터(눈사람)도 접지 않는다 — 서버가 '입고 있다'고 할 때만 오는 값이고, 그림은 받은 것 · 없으면 아잉 초상이다.
+    ///   카드 목록(`knownIDs` — 자리표시 · 고르기 재료)에는 없다(앱 혼자 칸을 세우지 않는다).
     package static func equippedID(fromServer serverID: String?) -> String {
-        guard let id = CharacterSyncDecision.normalized(serverID), isKnown(id) else { return aingID }
+        guard let id = CharacterSyncDecision.normalized(serverID), isKnown(id) || RemoteArtCharacters.entry(id) != nil else { return aingID }
         return id
     }
 

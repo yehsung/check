@@ -3,7 +3,7 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// 미니게임 한 판을 **돌리는** 것(엔진 구동). 규칙은 코어 `TimingBarGame`·`FlappyGame`·`TetrisGame`·`CrossyGame` 이고,
+/// 미니게임 한 판을 **돌리는** 것(엔진 구동). 규칙은 코어 `TimingBarGame`·`FlappyGame`·`TetrisGame`·`CrossyGame`·`HillGame` 이고,
 /// 이 타입은 맥 게임 잎 뷰(`TimingBarGameView`·`FlappyGameView`·`TetrisGameView`·`CrossyGameView`)가 `@State` 로 하던
 /// 일 — 탭 → 전이, 프레임 시각 → `step(dt:)`, 시작·끝 알림 — 을 뷰 밖으로 꺼냈다. 그래서 macOS `swift test` 가
 /// "탭 입력 → 상태 전이"를 화면 없이 구동한다.
@@ -47,6 +47,17 @@ package final class GamesPlayController {
     package private(set) var flappy: FlappyGame
     package private(set) var tetris: TetrisGame
     package private(set) var crossy: CrossyGame
+    /// 아잉 언덕 드라이브(2026-12-06 · 폰 1.0.24 후보). 코스는 **서울 날짜**다(`HillCourse.seed(for:)` — 설계서 §2.6) — 구동기의
+    /// 씨앗(`seed`)은 쓰지 않는다. 출발하는 순간 `courseDate()` 의 날짜로 한 번 더 맞춘다(화면을 자정 전에 열어 둔 경우).
+    package private(set) var hill: HillGame
+    /// 아잉 탱크(폰 1.0.24) — 코어 화면 모형 한 벌(맥 잎 뷰와 같은 `TankScreen` · 조작은 `GamesTankStage` 의 조작 띠가 부른다).
+    package private(set) var tank: TankScreen
+    /// 탱크 시작 카드가 읽는 값(이어하기 자리 · 시작 때 최고 · 그룹이 막았나). 허브가 건다(`GamesMiniGameHub.wireTank`).
+    @ObservationIgnored package var tankStart: (@MainActor () -> GamesTankStart)?
+    /// 탱크가 6 · 11 · 16번째 판에 들어섰다(이어하기 자리 저장 — 허브가 건다).
+    @ObservationIgnored package var onTankCheckpoint: (@MainActor (Int) -> Void)?
+    /// 적을 맞혀 쓰러뜨렸을 때마다 +1(탱크 — 중간 햅틱).
+    package private(set) var enemyHitSerial = 0
     /// 일시정지 상태(폰 1.0.16 · 전이 규칙은 코어 `MiniGamePauseState`, 언제 바꾸는지는 허브). 얼어 있으면 입력도 프레임도 판에 닿지 않는다.
     package private(set) var pauseState: MiniGamePauseState = .none
     /// 탭이 판에 먹혔을 때마다 +1(가벼운 햅틱의 방아쇠). **판이 실제로 바뀌었을 때만** 올린다 —
@@ -59,6 +70,11 @@ package final class GamesPlayController {
     package private(set) var hardDropSerial = 0
     /// 줄을 **실제로 지운** 배치마다 +1(테트리스 — 묵직한 햅틱). 소거 없는 배치는 올리지 않는다.
     package private(set) var lineClearSerial = 0
+    /// 커피를 **주운** 걸음마다 +1(언덕 — `.light` 햅틱 한 번, 설계서 §5.3). 페달을 누르고 있는 동안에는 햅틱이 없다 —
+    /// 연속 입력이라 시끄럽다. 그래서 페달 누름은 `tapSerial` 도 안 올린다(`setHillPedal`).
+    package private(set) var coffeeSerial = 0
+    /// "커피 가득!" 팝(언덕 — 줍는 걸음의 사건 번호 · 걸음). 그림이 `GamesHillCoffeePop.ticksVisible` 동안 띄운다. 새 판이 켜지면 비운다.
+    package private(set) var hillCoffeePop: GamesHillCoffeePop?
 
     /// 판이 **시작됐다**(탭으로 ready/결과 → 진행). 허브가 라운드 토큰을 챙긴다.
     @ObservationIgnored package var onStarted: (@MainActor () -> Void)?
@@ -90,6 +106,11 @@ package final class GamesPlayController {
     @ObservationIgnored private var lastTick: Date?
     @ObservationIgnored private var reportedFinish = false
     @ObservationIgnored private var seedSource: UInt64
+    /// 언덕: 마지막으로 꺼낸 엔진 사건 번호. 엔진의 번호는 [다시] · 코스 바꾸기에도 이어 가므로(`HillGame.restart`) 되돌리지 않고,
+    /// 엔진을 **갈아 끼울 때만**(`abandon` · 시험 주입) 새 엔진의 값으로 맞춘다.
+    @ObservationIgnored private var hillEventSeq = 0
+    /// 언덕 코스의 날짜(서울 날짜 씨앗의 재료). 허브가 주입 시계(`context.clock`)를 건넨다 — 시험 · 데모가 날짜를 고정할 수 있게.
+    @ObservationIgnored package var courseDate: @MainActor () -> Date = { Date() }
 
     // MARK: 캔버스 제스처(폰 전용 · 화면 없이 구동된다)
 
@@ -103,13 +124,18 @@ package final class GamesPlayController {
     @ObservationIgnored private var gestureStartLocation: CGPoint?
     @ObservationIgnored private var gestureStartedAt: Date?
 
-    package init(kind: MiniGameKind, seed: UInt64) {
+    /// - Parameter today: 언덕 시작 전 화면에 깔 코스의 날짜(서울). 허브는 주입 시계의 지금을 준다.
+    package init(kind: MiniGameKind, seed: UInt64, today: Date = Date()) {
         self.kind = kind
         seedSource = seed
         timing = TimingBarGame(seed: seed)
         flappy = FlappyGame(seed: seed)
         tetris = TetrisGame(seed: seed)
         crossy = CrossyGame(seed: seed)
+        hill = HillGame(seed: HillCourse.seed(for: today))
+        tank = TankScreen(readyAt: 1)
+        // 저장 속성을 다 채운 뒤에 읽는다(`hill` 을 읽는 것은 self 접근이다 — 탱크 칸이 더해져 순서가 바뀌었다).
+        hillEventSeq = hill.eventCount
     }
 
     // MARK: 읽기
@@ -123,12 +149,10 @@ package final class GamesPlayController {
         // 길건너는 죽음 연출(`.over`)까지 '돌고 있다'다 — 차·통나무가 계속 흘러야 화면이 안 얼어 보인다
         // (`CrossyGame.isPlaying` 이 그렇게 쓰여 있다). 그래서 프레임 루프도 그때까지 돈다.
         case .crossy: return crossy.isPlaying
-        // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다 — `MiniGameKind.phoneCases` 가 거르므로 이 구동기가 hill 로
-        // 만들어지는 일이 없다. 망라 switch 를 지키려고 '판 없음'으로 답한다(폰 판이 페달과 같이 채운다 — 길건너 946fe00e 꼴).
-        case .hill: return false
-        // 아잉 탱크(2026-12-07)는 폰에 아직 없다 — `MiniGameKind.phoneCases` 가 거르므로 이 구동기가 tank 로
-        // 만들어지는 일이 없다. 망라 switch 를 지키려고 '판 없음'으로 답한다(폰 판이 두 막대 조작과 같이 채운다).
-        case .tank: return false
+        // 언덕도 끝 연출(`.over` — 넘어져 구르는 1.5초)까지 '돌고 있다'다(`HillGame.isPlaying`). 물리가 입력 없이 계속 돈다.
+        case .hill: return hill.isPlaying
+        // 아잉 탱크 — 판 소개 · 놀이 · 판 깸 · 맞음 · 끝 연출 모두 '돈다'(코어 `TankScreen.isRunning`).
+        case .tank: return tank.isRunning
         }
     }
 
@@ -142,8 +166,8 @@ package final class GamesPlayController {
         case .flappy: return flappy.score
         case .tetris: return tetris.score
         case .crossy: return crossy.score
-        case .hill: return 0            // 폰에 없음(위 isPlaying 주석)
-        case .tank: return 0            // 폰에 없음(위 isPlaying 주석)
+        case .hill: return hill.score
+        case .tank: return tank.engine.score
         }
     }
 
@@ -154,7 +178,7 @@ package final class GamesPlayController {
     /// ⚠️ 테트리스만 뜻이 갈린다: 진행 중이면 **시계 회전**이다(반시계는 버튼, 하드드롭도 버튼 — 설계 G).
     /// 맥처럼 `game.action()` 을 그대로 부르면 판 위 탭 한 번이 **하드드롭**이 되어, 조각을 돌리려던 손가락이
     /// 판을 끝낸다. 시작 전·결과 카드에서만 `action()`(= 새 판)이다.
-    package func tap() {
+    package func tap(tankHit: TankStartChoice.Button? = nil) {
         guard !isFrozen else { return }
         let wasPlaying = isPlaying
         switch kind {
@@ -186,10 +210,30 @@ package final class GamesPlayController {
             }
             if crossy != before { tapSerial &+= 1 }
         case .hill:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            // 언덕의 캔버스 탭은 **카드에서만** 뜻이 있다(설계서 §2.1): 시작 카드 = 출발, 결과 카드 = 같은 코스로 시작 전 화면.
+            // 달리는 중 · 끝 연출 중의 탭은 아무것도 안 한다 — 조작은 페달 둘이다(엔진 `action()` 이 그 둘을 무시한다).
+            let before = hill.phase
+            if hill.phase == .ready { hill.setCourseSeed(HillCourse.seed(for: courseDate())) }
+            hill.action()
+            if hill.phase != before { tapSerial &+= 1 }
         case .tank:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            // 탱크는 판 위 톡이 **시작 · 다시**뿐이다(설계서 §7.2 — 놀이 중에는 아무것도 안 한다). 막대 · 단추는 판을 켜지 않는다.
+            guard !tank.isRunning else { break }
+            let start = tankStart?() ?? GamesTankStart()
+            seedSource &+= 0x9E37_79B9
+            _ = tank.start(stage: TankStartChoice.startStage(hit: tankHit, checkpoint: start.checkpoint),
+                           seed: seedSource == 0 ? 1 : seedSource, best: start.best)
+            if tank.isRunning { tapSerial &+= 1 }
         }
+        noteRoundStartIfNeeded(wasPlaying: wasPlaying)
+    }
+
+    /// 판이 **새로 켜진 순간**의 뒷정리 한 벌(라운드 토큰 요청 · 틱 기준점 · 상한 기준점 · 트래커 비우기).
+    ///
+    /// 판을 켜는 길이 둘이다: 캔버스 탭(`tap()` — 네 게임 전부)과 **언덕 페달**(`setHillPedal` — 시작 카드에서 페달을 밟으면 출발,
+    /// 설계서 §2.1). ⚠️ 둘 다 **이 함수를 지나야 한다** — 길건너 쓸기가 판을 켜던 때처럼 이 뒷정리를 건너뛴 길이 하나라도 있으면
+    /// 그 판은 토큰 없이 돌고 **점수가 조용히 사라진다**(`hopCrossy` 주석).
+    private func noteRoundStartIfNeeded(wasPlaying: Bool) {
         if isPlaying, !wasPlaying {
             reportedFinish = false
             lastTick = nil
@@ -202,8 +246,59 @@ package final class GamesPlayController {
             //    (`GamesMiniGameScreen` 의 접촉 소진 표시)와 **짝**이다: 저쪽은 같은 손가락을 막고, 여기는
             //    어느 경로로 새 판이 켜지든 트래커를 비운다.
             resetGesture()
+            // 언덕: 지난 판의 "커피 가득!" 팝을 버린다 — 걸음 수는 판마다 0 부터라 남겨 두면 새 판의 같은 걸음에서 다시 뜬다(맥과 같은 처리).
+            hillCoffeePop = nil
             onStarted?()
         }
+    }
+
+    // MARK: 언덕 페달(폰 · 누르고 있기)
+
+    /// 페달 하나가 눌리거나 떼어졌다(화면 페달의 `@GestureState` 가 바뀔 때 · 보이스오버 길게 누름 통과).
+    ///
+    /// - 시작 전이면 어느 쪽이든 **누르는 순간 출발**한다(엔진 `setControls` · 설계서 §2.1). 그 직전에 오늘 코스로 맞춘다.
+    /// - 얼어 있으면 **놓는 쪽만** 듣는다. 정지 · 3-2-1 동안 스크림 뒤에서 차가 움직이면 정지가 아니고, 얼 때 이미 둘 다 놓았다
+    ///   (`setPauseState`). 그래서 손가락을 댄 채 재개하면 **다시 밟아야** 간다 — 맥 키 래치 ③(정지가 눌림을 비운다)과 같은 뜻이다.
+    /// - 끝 연출 · 결과에서는 엔진이 저장하지 않는다(죽는 순간 누르고 있던 손가락이 다음 판에 남지 않게).
+    /// - 페달 누름은 **햅틱을 내지 않는다**(`tapSerial` 을 안 올린다 — 연속 입력이라 시끄럽다, 설계서 §5.3).
+    package func setHillPedal(_ pedal: GamesHillPedal, pressed: Bool) {
+        guard kind == .hill else { return }
+        var gas = hill.gasHeld
+        var brake = hill.brakeHeld
+        switch pedal {
+        case .gas: gas = pressed
+        case .brake: brake = pressed
+        }
+        guard gas != hill.gasHeld || brake != hill.brakeHeld else { return }
+        if isFrozen {
+            guard !pressed else { return }
+            hill.setControls(gas: gas, brake: brake)
+            return
+        }
+        let wasPlaying = isPlaying
+        if hill.phase == .ready { hill.setCourseSeed(HillCourse.seed(for: courseDate())) }
+        hill.setControls(gas: gas, brake: brake)
+        noteRoundStartIfNeeded(wasPlaying: wasPlaying)
+    }
+
+    /// 누르고 있던 페달 둘을 놓는다(화면이 사라질 때 · 페달 줄이 죽을 때 — 출구가 어디든 같은 한 줄).
+    package func releaseHillPedals() {
+        guard kind == .hill, hill.gasHeld || hill.brakeHeld else { return }
+        hill.releaseControls()
+    }
+
+    /// 엔진 사건을 꺼내 화면 효과로 옮긴다(커피 → 팝 + `.light` 햅틱 한 번). "앗!" · 끝 말풍선은 사건이 아니라 상태
+    /// (`phase` · `endReason`)에서 그림이 바로 그린다 — 사건은 놓쳐도(정지 중 · 다른 판) 상태는 안 놓친다.
+    private func drainHillEvents() {
+        let fresh = hill.events(after: hillEventSeq)
+        guard let newest = fresh.last else { return }
+        for event in fresh {
+            if case .coffee = event.kind {
+                coffeeSerial &+= 1
+                hillCoffeePop = GamesHillCoffeePop(serial: event.seq, tick: event.tick)
+            }
+        }
+        hillEventSeq = newest.seq
     }
 
     /// 회전. 캔버스 탭이 시계, 버튼이 반시계다(설계 G — 버튼도 시계면 자리 하나를 버리고 반시계가 폰에서 사라진다).
@@ -438,9 +533,31 @@ package final class GamesPlayController {
                 onFinished?(crossy.score)
             }
         case .hill:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            // 시간은 **정수 단위로만** 엔진에 들어간다(설계서 §3.1): 프레임 사이 나노초 → 1/120,000초 단위 → 1,000 단위마다
+            // 1/120초 한 걸음(한 프레임 상한 4걸음). 세 기기가 같은 걸음을 밟는 자리라 `step(dt:)` 같은 실수 시간이 없다.
+            let wasRunning = hill.phase == .running
+            hill.advance(units: HillGame.units(nanoseconds: Int64((dt * 1_000_000_000).rounded())))
+            drainHillEvents()
+            // 게임오버 햅틱은 running → over 전이에서(머리 닿음 · 커피 떨어짐 · 코스 끝), 확정은 `.result` 로 들어간 순간이다.
+            // 페달은 엔진이 끝나는 걸음에 이미 놓았다(`HillGame.end` → `releaseControls`).
+            if wasRunning, case .over = hill.phase { gameOverSerial &+= 1 }
+            if hill.phase == .result, !reportedFinish {
+                reportedFinish = true
+                onFinished?(hill.score)
+            }
         case .tank:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            let notes = tank.frame(dt: dt, frozen: false)
+            noteTankHaptics(tank.game.frameEvents)
+            for note in notes {
+                switch note {
+                case .checkpoint(let stage): onTankCheckpoint?(stage)
+                case .finished(let score):
+                    guard !reportedFinish else { break }
+                    reportedFinish = true
+                    onFinished?(score)
+                case .playing, .score: break
+                }
+            }
         }
     }
 
@@ -481,9 +598,14 @@ package final class GamesPlayController {
             seedSource &+= 0x9E37_79B9
             crossy = CrossyGame(seed: seedSource)
         case .hill:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            // 언덕도 같다 — `HillGame.interrupt()` 는 **그때까지 거리로 확정**이다. 버리려면 오늘 코스의 시작 전 판으로 갈아 끼운다
+            // (페달 눌림도 같이 사라진다). 새 엔진은 사건 번호가 0 부터라 들고 있던 번호를 그 값에 맞춘다.
+            hill = HillGame(seed: HillCourse.seed(for: courseDate()))
+            hillEventSeq = hill.eventCount
+            hillCoffeePop = nil
         case .tank:
-            break                        // 폰에 없음(위 isPlaying 주석)
+            // `TankScreen.interrupt()` 는 **그 점수로 결과를 확정**한다 — 버릴 때는 새 시작 카드로 갈아 끼운다.
+            tank = TankScreen(readyAt: tankStart?().checkpoint ?? 1)
         }
         return true
     }
@@ -504,8 +626,20 @@ package final class GamesPlayController {
         guard isPlaying else { return .none }
         pauseState = .none
         switch kind {
-        case .timingBar, .flappy, .hill, .tank:     // hill · tank: 폰에 없음(위 isPlaying 주석) — isPlaying 이 false 라 위 guard 에서 이미 돌아간다
+        case .timingBar, .flappy:
             return abandon() ? .abandoned : .none
+        case .tank:
+            // 맥과 같다 — [그만두기] · 뒤로 · 5분 상한 = 그때까지 깬 판으로 확정(설계서 §8.2 `quittingKeepsTheScore`).
+            reportedFinish = true
+            lastTick = nil
+            lastKeepAliveAt = nil
+            roundLimitSeconds = nil
+            roundDeadline = nil
+            resetGesture()
+            _ = tank.interrupt()
+            let score = tank.engine.score
+            onFinished?(score)
+            return .confirmed(score)
         case .tetris:
             reportedFinish = true
             lastTick = nil
@@ -529,6 +663,19 @@ package final class GamesPlayController {
             let score = crossy.score
             onFinished?(score)
             return .confirmed(score)
+        case .hill:
+            // 언덕은 테트리스 · 길건너 줄이다(설계서 §2.8 — 그때까지 간 거리로 확정). `interrupt()` 가 끝 연출 없이 결과로 넘기며
+            // 페달 둘을 놓는다. 그 뒤엔 tick 이 안 오므로(결과 = 판 없음) 여기서 직접 알린다.
+            reportedFinish = true
+            lastTick = nil
+            lastKeepAliveAt = nil
+            roundLimitSeconds = nil
+            roundDeadline = nil
+            resetGesture()
+            hill.interrupt()
+            let score = hill.score
+            onFinished?(score)
+            return .confirmed(score)
         }
     }
 
@@ -543,16 +690,60 @@ package final class GamesPlayController {
         guard next.isFrozen else { return }
         resetGesture()
         tetris.releaseAllKeys()
+        // 언덕 페달도 같다(설계서 §2.8 "모든 출구에서 가속 · 브레이크를 놓는다"). 페달 뷰의 `onEnded` 는 정지 · 전화 수신에서 안 올 수
+        // 있다 — 여기서 놓지 않으면 "가속을 밟은 채 정지 → 손을 뗌 → 재개"에서 손 뗀 차가 혼자 달린다.
+        releaseHillPedals()
+        // 탱크: 정지 순간 이동 · 겨눔을 놓는다(설계서 §7.2 — 손가락이 화면에서 떨어진 걸 못 들어도 굳지 않게).
+        tank.releaseAll()
+    }
+
+    // MARK: 아잉 탱크 조작 띠(폰 — 설계서 §7.2 · 화면 없이 구동된다)
+
+    /// 이동 막대 → 이동 비트(1 위 · 2 아래 · 4 왼 · 8 오른, 0 = 멈춤). 도는 판이고 얼지 않았을 때만 판에 닿는다.
+    package func tankMove(bits: Int) {
+        guard kind == .tank else { return }
+        _ = tank.keys(moveBits: isFrozen ? 0 : bits, mineDelta: 0, checkpoint: 1, frozen: isFrozen, seed: 0, best: 0, blocked: true)
+    }
+
+    /// 겨눔 막대가 든 방향(nil = 가운데 25% 안 — 포탑은 그대로).
+    package func tankAim(_ index: Int?) {
+        guard kind == .tank, !isFrozen else { return }
+        tank.aimStick(index, frozen: isFrozen)
+    }
+
+    /// 겨눔 막대 뗌 · 톡 = 발사 한 번(가벼운 햅틱).
+    package func tankFire() {
+        guard kind == .tank, !isFrozen, tank.isRunning else { return }
+        tank.fireStick(frozen: false)
+        tapSerial &+= 1
+    }
+
+    /// 지뢰 단추(누르는 순간). **판을 켜지 않는다** — 판을 켜는 길은 `tap()` 하나다(토큰 뒷정리 불변식).
+    package func tankMine() {
+        guard kind == .tank, !isFrozen, tank.isRunning else { return }
+        _ = tank.keys(moveBits: tank.game.moveBits, mineDelta: 1, checkpoint: 1, frozen: false, seed: 0, best: 0, blocked: true)
+    }
+
+    /// 탱크 사건 → 햅틱(기존 네 채널 재사용 — 적 맞힘 = 중간 · 판 깸 = 줄소거 채널 · 내가 맞음/끝 = 게임오버 채널).
+    private func noteTankHaptics(_ events: TankEvents) {
+        if events.contains(.enemyDown) || events.contains(.bossHit) { enemyHitSerial &+= 1 }
+        if events.contains(.stageClear) { lineClearSerial &+= 1 }
+        if events.contains(.meHit) || events.contains(.gameOver) || events.contains(.timeUp) { gameOverSerial &+= 1 }
     }
 
     #if DEBUG
     /// 테스트·데모 전용: 임의 상태에서 시작한다.
     package func replaceForTesting(timing: TimingBarGame? = nil, flappy: FlappyGame? = nil, tetris: TetrisGame? = nil,
-                                   crossy: CrossyGame? = nil) {
+                                   crossy: CrossyGame? = nil, hill: HillGame? = nil, tank: TankScreen? = nil) {
         if let timing { self.timing = timing }
         if let flappy { self.flappy = flappy }
         if let tetris { self.tetris = tetris }
         if let crossy { self.crossy = crossy }
+        if let hill {
+            self.hill = hill
+            hillEventSeq = hill.eventCount
+        }
+        if let tank { self.tank = tank }
         lastTick = nil
         reportedFinish = !isPlaying
     }

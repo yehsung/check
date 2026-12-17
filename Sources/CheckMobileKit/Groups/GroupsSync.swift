@@ -45,6 +45,7 @@ package final class GroupsSync {
         groups.writeCall = { [weak self] write in await self?.write(write) ?? .failed }
         groups.readCall = { [weak self] read in await self?.read(read) ?? .failed }
         groups.refreshCall = { [weak self] refresh in self?.handle(refresh) }
+        groups.currentUserID = { [weak self] in self?.context.session.userID }
         groups.consentConfirmCall = { [weak self] terms in await self?.confirmAge(terms) ?? false }
         groups.photoFetch = { [weak self] path in
             guard let self else { throw CancellationError() }
@@ -146,8 +147,15 @@ package final class GroupsSync {
 
     package func handle(_ signal: Signal) {
         switch signal {
-        case .appConfig: Task { await refreshBootstrap(joinsRunning: false) }
-        case .team: coalesce("groups") { await $0.refreshGroups() }
+        case .appConfig:
+            Task { [weak self] in
+                await self?.refreshBootstrap(joinsRunning: false)
+                // 〔1.0.25 · F05〕 켜는 날 · 되돌리는 날 운영자 공지도 다시 읽는다(스로틀 없음 — 안드로이드 `PhoneAppModel` 과 같은 자리).
+                self?.context.links.now?.appNotice.serverConfigDidChange()
+            }
+        case .team:
+            groups.mentionRostersMayHaveChanged()
+            coalesce("groups") { await $0.refreshGroups() }
         case .teamChat: coalesce("chat") { await $0.refreshChat() }
         case .teamChatUpdate:
             // 창이 열려 있으면 그 창이 이 신호까지 갚는다. 창 끝의 읽기가 도는 중에 온 신호는 `coalesce` 가 끝난 뒤 한 번 더로 합친다.
@@ -168,6 +176,7 @@ package final class GroupsSync {
         case .groups: coalesce("groups") { await $0.refreshGroups() }
         case .chat: handle(.teamChat)
         case .detail(let id): coalesce("detail:\(id)") { await $0.refreshDetail(id) }
+        case .mentionRoster(let id): coalesce("roster:\(id)") { await $0.refreshMentionRoster(id) }
         case .rankings: coalesce("rankings") { await $0.refreshRankings() }
         case .rankSwitches:
             if let at = rankSwitchesReadAt, !groups.rankSwitchesLoadFailed,
@@ -213,10 +222,16 @@ package final class GroupsSync {
         groups.teamChatOpen = gates.isGroupMode && gates.groupsUI && gates.teamChat
         groups.chatFormat = gates.groupChatFormat
         groups.megaphoneByGroup = gates.isGroupMode && gates.groupsUI
+        groups.joinPushOpen = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
+        // 〔1.0.25 · 반응〕 그룹 대화방 · 1:1 둘 다 `features.chat_reactions` 하나(이번 실행 부트 · group 모드 ∧ true — 공용 `GroupGates.chatReactions`).
+        groups.chatReactionsOpen = groups.teamChatOpen && gates.chatReactions
+        context.links.messages?.reactions.gateOpen = gates.chatReactions
         // 〔1.0.24 · 그룹 사진 바꾸기〕 바꾸기 입구 · 신고의 [그룹 사진] 문(보기에는 문이 없다 — 계약 §2-5).
         groups.teamPhotoOpen = gates.groupsUI && gates.teamPhoto
+        // 〔1.0.25 · GGL §1〕 그룹 설정 '막은 게임' 칸 — group 모드 ∧ `features.team_game_blocks`(꺼짐이면 칸이 없어 서버를 부르지 않는다).
+        groups.gameBlocksOpen = gates.groupsUI && gates.teamGameBlocks
         groups.globalRankOpen = gates.isGroupMode && gates.globalRank
         groups.photoOwner = context.session.userID
         // 문이 막 열렸으면 순위 공개 스위치 값도 한 번(순위 탭 '켜면 보여요' 카드 · 설정 줄의 재료).
@@ -324,6 +339,16 @@ package final class GroupsSync {
             pending = list.map { ($0.items ?? []).compactMap(GroupsServerMapping.request) }
         }
         applyDetail(groupID, board: board, ranking: ranking, requests: pending)
+        let received = board.map { $0.status == nil || $0.status == .ok } ?? false
+        groups.boardFetchFinished(groupID, failedAt: received ? nil : context.clock.now())
+    }
+
+    /// 〔1.0.25 · '@이름'〕 고르기 목록 명단 — 현황(`team_status_board`) 하나만 읽는다(순위 · 가입 요청은 읽지 않는다). 받은 것은 그룹 화면과 같은 자리에 둔다.
+    package func refreshMentionRoster(_ groupID: String) async {
+        guard groups.isVisible, summaries.contains(where: { $0.teamId == groupID }) else { return }
+        groups.boardFetchStarted(groupID)
+        let board = await call { service, session in try await service.fetchGroupBoard(accessToken: session.accessToken, teamID: groupID) } ?? nil
+        applyDetail(groupID, board: board, ranking: nil, requests: nil)
         let received = board.map { $0.status == nil || $0.status == .ok } ?? false
         groups.boardFetchFinished(groupID, failedAt: received ? nil : context.clock.now())
     }
@@ -450,13 +475,13 @@ package final class GroupsSync {
         case (.rotateCode, _):
             // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
             break
-        case (.setGroupPhoto, .groupPhoto(let outcome)), (.removeGroupPhoto, .groupPhoto(let outcome)):
+        case (.setGroupPhoto, .groupPhoto(let outcome)):
             // 바뀜 · 잠금 · 권한 거절은 `team_mine` 을 다시 읽어 역할 · 잠금 · 입구를 서버 값으로(맥 · 안드로이드와 같은 반응).
             switch outcome {
             case .changed, .locked, .forbidden: coalesce("groups") { await $0.refreshGroups() }
             default: break
             }
-        case (.setGroupPhoto, _), (.removeGroupPhoto, _):
+        case (.setGroupPhoto, _):
             break
         case (_, .ok), (_, .invite), (_, .join), (_, .create):
             // 그룹 사실이 바뀌는 쓰기 — 목록 · 현황을 서버 값으로 다시 맞춘다.
@@ -522,6 +547,10 @@ package final class GroupsSync {
             let mode = gates.mode
             let set = await call { s, a in try await s.setWeeklyGoal(accessToken: a.accessToken, teamID: groupID, hours: hours, mode: mode) } ?? nil
             return set == nil ? .failed : .ok
+        case .setGameBlocks(let groupID, let keys):
+            return GroupsServerMapping.plain(await callStatus { s, a in
+                try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(gameBlocks: keys))?.status
+            })
         case .setVisibility(let groupID, let isPublic):
             return GroupsServerMapping.plain(await callStatus { s, a in
                 try await s.updateGroup(accessToken: a.accessToken, teamID: groupID, patch: GroupPatch(visibility: isPublic ? .public : .private))?.status
@@ -562,12 +591,21 @@ package final class GroupsSync {
                                                     teamID: groupID, detail: detail)
                 case .profile(let userID):
                     return try await s.reportTarget(accessToken: a.accessToken, kind: .profile, reason: reason.rawValue, targetUserID: userID, detail: detail)
+                case .duelMatch(let userID, let matchID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelMatch, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: matchID, detail: detail)
+                case .duelRoom(let userID, let roomID):
+                    return try await s.reportTarget(accessToken: a.accessToken, kind: .duelRoom, reason: reason.rawValue, targetUserID: userID,
+                                                    ref: roomID, detail: detail)
                 }
             } ?? nil
             return GroupsServerMapping.plain(response?.status)
 
-        case .chatSend(let groupID, let body, let clientID):
-            let response = await call { s, a in try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID) } ?? nil
+        case .chatSend(let groupID, let body, let clientID, let mentions):
+            let response = await call { s, a in
+                try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID, mentions: mentions)
+            } ?? nil
+            if response?.status == .tooManyMentions { return .mentionsRefused }
             guard let response, response.status == .ok, let id = response.messageId else { return .failed }
             let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
             return .chatSent(messageID: id, at: at)
@@ -580,13 +618,15 @@ package final class GroupsSync {
                 try await s.hideGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, hidden: hidden)
             }
             return .chatHide(GroupsServerMapping.hideOutcome(answer, hiding: hidden))
+        case .chatReact(let groupID, let messageID, let kind, let on):
+            // 〔1.0.25 · 반응〕 바깥 nil = 망 · 세대 바뀜(실패) · 안쪽 nil = 함수 없음(닫힘 — 공용 `outcome`).
+            let answer: ChatReactResponse?? = await call { s, a in
+                try await s.reactGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, key: kind, on: on)
+            }
+            guard let reached = answer else { return .chatReact(.failed) }
+            return .chatReact(ChatReactionRules.outcome(reached))
         case .setGroupPhoto(let groupID, let jpeg):
             return .groupPhoto(await sendGroupPhoto(groupID: groupID, jpeg: jpeg))
-        case .removeGroupPhoto(let groupID):
-            let answer: TeamPhotoWriteResponse?? = await call { s, a in try await s.removeTeamPhoto(accessToken: a.accessToken, teamID: groupID) }
-            guard let reached = answer else { return .groupPhoto(.failed) }
-            guard let response = reached else { return .groupPhoto(.notEnabled) }
-            return .groupPhoto(GroupsServerMapping.photoOutcome(status: response.status, reason: response.reason, team: response.team, projectURL: projectURL))
         }
     }
 
@@ -720,6 +760,12 @@ package final class GroupsSync {
             let me = context.session.userID
             let items = (response.items ?? []).map { GroupsServerMapping.message($0, myUserID: me, groupID: groupID) }
             return .chatItems(items, requested: asked)
+        case .reactionPeople(let groupID, let messageID):
+            let answer: GroupChatReactionPeopleResponse?? = await call { s, a in
+                try await s.fetchGroupChatReactionPeople(accessToken: a.accessToken, teamID: groupID, messageID: messageID)
+            }
+            guard let response = answer ?? nil, response.status == nil || response.status == .ok else { return .failed }
+            return .reactionPeople(response.items?.items ?? [])
         }
     }
 

@@ -138,10 +138,13 @@ import Testing
             case .tetris: #expect(controller.tetris.phase == .ready)
             // 길건너도 같다(폰 1.0.15) — `CrossyGame.interrupt()` 가 확정이라 버리려면 새 판으로 갈아 끼운다.
             case .crossy: #expect(controller.crossy.phase == .ready)
-            // 언덕 드라이브는 폰에 아직 없다(`phoneCases` 밖) — 이 고리에 들어오면 폰판을 만든 것이니 갈래를 채워라.
-            case .hill: Issue.record("폰 목록에 언덕 드라이브가 들어왔다 — 폰 구동기 갈래를 채워라")
-            // 아잉 탱크는 폰에 아직 없다(`phoneCases` 밖) — 이 고리에 들어오면 폰판을 만든 것이니 갈래를 채워라.
-            case .tank: Issue.record("폰 목록에 아잉 탱크가 들어왔다 — 폰 구동기 갈래를 채워라")
+            // 언덕 드라이브도 같다(폰 1.0.24 후보) — `HillGame.interrupt()` 가 **그때까지 거리로 확정**이라 버리려면 오늘 코스의
+            // 시작 전 판으로 갈아 끼운다. 페달 눌림도 같이 사라져야 한다(다음 판에 남은 가속이 차를 혼자 몰지 않게).
+            case .hill:
+                #expect(controller.hill.phase == .ready)
+                #expect(!controller.hill.gasHeld && !controller.hill.brakeHeld)
+            // 아잉 탱크(폰 1.0.24)도 같다 — `TankScreen.interrupt()` 가 확정이라 버리려면 새 시작 카드로 갈아 끼운다.
+            case .tank: #expect(controller.tank.phase == .ready && controller.tank.engine.score == 0)
             }
             gamesDrive(controller, from: start.addingTimeInterval(1), frames: 120)
             #expect(finished.isEmpty, "\(kind): 버린 판을 끝났다고 알렸다 → 제출된다")

@@ -8,6 +8,8 @@ import SwiftUI
 struct GamesCrossyDuelScreen: View {
     let store: GamesStore
     @State private var stakeTarget: CrossyDuelUser?
+    /// 머리 책 → 하는 법 시트(B11f — 옛 로비는 '내 전적' 카드 안에 줄글로 두었다).
+    @State private var showsRules = false
 
     var body: some View {
         let duel = store.crossyDuel
@@ -34,6 +36,10 @@ struct GamesCrossyDuelScreen: View {
         let blockedBy = store.crossyDuelEntryBlock
         return ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+                // 〔새 디자인 4단계 · 로비 틀〕 게임 그림 띠 — 옛 아래쪽 '내 전적' 카드의 전적 + 내 루비.
+                GamesLobbyHero(entryID: "crossy.duel", record: duel.record.map { CrossyDuelPhoneText.record($0) },
+                               recordAccessibility: "\(CrossyDuelPhoneText.recordTitle) \(CrossyDuelPhoneText.record(duel.record))",
+                               ruby: store.rubyBalance)
                 Text(CrossyDuelPhoneText.lobbyCaption)
                     .font(.footnote)
                     .foregroundStyle(MobileTheme.label2)
@@ -49,9 +55,17 @@ struct GamesCrossyDuelScreen: View {
                                  kind: .error)
                 }
                 if !duel.visibleIncomingInvites.isEmpty {
+                    let invites = duel.visibleIncomingInvites
                     SectionHeader(CrossyDuelPhoneText.incomingTitle)
-                    ForEach(duel.visibleIncomingInvites) { invite in
-                        InsetGroup { GamesCrossyDuelInviteCard(store: store, invite: invite) }
+                    // 한 카드 안 줄(로비 틀) — 옛 신청마다 카드 한 장.
+                    InsetGroup {
+                        ForEach(Array(invites.enumerated()), id: \.element.id) { index, invite in
+                            GamesCrossyDuelInviteCard(store: store, invite: invite)
+                            if index < invites.count - 1 {
+                                Rectangle().fill(MobileTheme.separator).frame(height: MobileTheme.hairline)
+                                    .padding(.leading, MobileTheme.cardPadding)
+                            }
+                        }
                     }
                 }
                 if let outgoing = duel.outgoing {
@@ -62,31 +76,20 @@ struct GamesCrossyDuelScreen: View {
                 GamesDuelRoomsSection(store: store.context.duelRooms, game: .crossyDuel, parentSpaced: true)
                 SectionHeader(CrossyDuelPhoneText.usersTitle)
                 InsetGroup { users(blockedBy: blockedBy) }
-                SectionHeader(CrossyDuelPhoneText.recordTitle)
-                InsetGroup {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(CrossyDuelPhoneText.record(duel.record))
-                            .font(.headline)
-                            .monospacedDigit()
-                        Text(CrossyDuelPhoneText.howTitle)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label2)
-                        ForEach(CrossyDuelPhoneText.howLines, id: \.self) { line in
-                            Text("· " + line)
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(MobileTheme.cardPadding)
-                }
                 GamesCrossyDuelRankingSection(store: store)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .refreshable { await duel.refreshLobby() }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: CrossyDuelPhoneText.howTitle) { showsRules = true }
+            }
+        }
+        .sheet(isPresented: $showsRules) {
+            GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)
+        }
     }
 
     @ViewBuilder
@@ -131,6 +134,7 @@ struct GamesCrossyDuelScreen: View {
                     .disabled(!enabled)
                     .fixedSize()
                 }
+                .opacity(user.gameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
             }
         }
     }
@@ -145,36 +149,33 @@ struct GamesCrossyDuelInviteCard: View {
         let duel = store.crossyDuel
         let canAccept = store.crossyDuelEntryBlock == nil && !duel.isBusy
             && (store.rubyBalance.map { $0 >= invite.stake } ?? true)
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: MobileTheme.space3) {
-                PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
-                             characterHint: invite.peer.characterID)
-                VStack(alignment: .leading, spacing: 1) {
-                    PersonName(CrossyDuelPhoneText.incomingFrom(invite.peer.displayName))
-                    HStack(spacing: 0) {
-                        GamesStakeLine(stake: invite.stake, prefix: CrossyDuelPhoneText.stakeTitle,
-                                       suffix: " · 이기면 +\(DuelFee.winnerNet(stake: invite.stake))")
-                        GamesCrossyDuelRemaining(store: duel, expiresAt: invite.expiresAt)
-                    }
-                    .font(MobileTheme.rowSubtitle)
-                    .foregroundStyle(MobileTheme.label2)
+        GamesLobbyInviteRow {
+            PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
+                         url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
+                         characterHint: invite.peer.characterID)
+        } texts: {
+            VStack(alignment: .leading, spacing: 1) {
+                PersonName(CrossyDuelPhoneText.incomingFrom(invite.peer.displayName))
+                HStack(spacing: 0) {
+                    GamesStakeLine(stake: invite.stake, prefix: CrossyDuelPhoneText.stakeTitle,
+                                   suffix: " · 이기면 +\(DuelFee.winnerNet(stake: invite.stake))")
+                    GamesCrossyDuelRemaining(store: duel, expiresAt: invite.expiresAt)
                 }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+                .font(MobileTheme.rowSubtitle)
+                .foregroundStyle(MobileTheme.label2)
             }
-            HStack(spacing: 10) {
-                AingButton(CrossyDuelPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
-                    Task { await duel.respond(inviteID: invite.id, accept: false) }
-                }
-                .disabled(duel.isBusy)
-                AingButton(CrossyDuelPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
-                    Task { await duel.respond(inviteID: invite.id, accept: true) }
-                }
-                .disabled(!canAccept)
+            .accessibilityElement(children: .combine)
+        } decline: {
+            AingButton(CrossyDuelPhoneText.decline, kind: .gray, size: .sm) {
+                Task { await duel.respond(inviteID: invite.id, accept: false) }
             }
+            .disabled(duel.isBusy)
+        } accept: {
+            AingButton(CrossyDuelPhoneText.accept, kind: .filled, size: .sm) {
+                Task { await duel.respond(inviteID: invite.id, accept: true) }
+            }
+            .disabled(!canAccept)
         }
-        .padding(MobileTheme.cardPadding)
     }
 }
 
@@ -240,32 +241,12 @@ struct GamesCrossyDuelStakeSheet: View {
             VStack(alignment: .leading, spacing: MobileTheme.space4) {
                 HStack(spacing: 10) {
                     ForEach(store.crossyDuel.offeredStakes, id: \.rawValue) { stake in
-                        let affordable = balance.map { $0 >= stake.rawValue } ?? true
-                        Button { selected = stake } label: {
-                            VStack(spacing: 4) {
-                                if stake.isFree {
-                                    // 판돈 없는 판(그룹 개편 DU-04): "판돈 없이" 한 줄 — 루비 그림 · "이기면 +0" 줄 없음.
-                                    Text(DuelGroupText.stakeFree).font(.title3.weight(.bold))
-                                } else {
-                                    HStack(spacing: 3) {
-                                        RubyIcon(size: 16)
-                                        Text("\(stake.rawValue)").font(.title3.weight(.bold)).monospacedDigit()
-                                    }
-                                    Text("이기면 +\(DuelFee.winnerNet(stake: stake.rawValue))")
-                                        .font(.caption)
-                                        .foregroundStyle(MobileTheme.label2)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 72)
-                            .background(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .fill(selected == stake ? MobileTheme.accentTint : MobileTheme.surface))
-                            .overlay(RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-                                .strokeBorder(selected == stake ? MobileTheme.accent : .clear, lineWidth: 1.5))
+                        // 〔새 디자인 4단계 · §8〕 공용 판돈 칸(고른 칸 라벤더 테 2 + 체크) — 고르기 동작 그대로(누르면 고름).
+                        GamesStakeCell(stake: stake.rawValue, isSelected: selected == stake,
+                                       affordable: balance.map { $0 >= stake.rawValue } ?? true,
+                                       gainLine: GomokuPhoneText.stakeGain(stake.rawValue), shortfall: CrossyDuelPhoneText.stakeShortfall) {
+                            selected = stake
                         }
-                        .buttonStyle(.plain)
-                        .disabled(!affordable)
-                        .opacity(affordable ? 1 : 0.45)
-                        .accessibilityLabel(Text(stake.isFree ? DuelGroupText.stakeFree : "판돈 \(stake.rawValue)"))
                     }
                 }
                 if let balance, store.crossyDuel.offeredStakes.contains(where: { balance < $0.rawValue }) {
@@ -301,22 +282,14 @@ struct GamesCrossyDuelRankingSection: View {
             DuelRankScopeBar(duelGroup: duel.duelGroup) { query in Task { await duel.selectRankQuery(query) } }
             InsetGroup {
                 if let board = duel.ranking, !board.entries.isEmpty {
+                    let mine = store.context.session.session?.userID.lowercased()
                     ForEach(Array(board.entries.prefix(20).enumerated()), id: \.element.id) { offset, entry in
-                        GroupRow(divider: offset == min(board.entries.count, 20) - 1 ? .none : .inset(MobileTheme.cardPadding), minHeight: 48) {
-                            Text("\(entry.rank)")
-                                .font(.subheadline.weight(.bold))
-                                .monospacedDigit()
-                                .frame(width: 28)
-                            PersonAvatar(name: entry.user.displayName, colorSeed: entry.user.id,
-                                         url: entry.user.avatarURL.flatMap(URL.init(string:)), userID: entry.user.id, size: 28,
-                                         characterHint: entry.user.characterID)
-                            PersonName(entry.user.displayName)
-                            Spacer(minLength: 8)
-                            Text(CrossyDuelPhoneText.points(entry.points))
-                                .font(.footnote.weight(.semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(MobileTheme.label2)
-                        }
+                        // 〔새 디자인 4단계 · §8〕 공용 순위 줄(순위 숫자 · 얼굴 30 · 이름 · 오른쪽 승점) — 내 행은 '나' 칠.
+                        GamesSimpleRankRow(rank: entry.rank, name: entry.user.displayName, id: entry.user.id,
+                                           url: entry.user.avatarURL.flatMap(URL.init(string:)), characterID: entry.user.characterID,
+                                           value: CrossyDuelPhoneText.points(entry.points),
+                                           isMe: entry.user.id.lowercased() == mine,
+                                           isLast: offset == min(board.entries.count, 20) - 1)
                     }
                 } else {
                     Text(duel.ranking == nil ? CrossyDuelPhoneText.rankLoading : CrossyDuelPhoneText.rankEmpty)

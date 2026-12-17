@@ -35,6 +35,26 @@ enum GamesDemoSeed: String {
         return game
     }
 
+    /// 아잉 탱크 — 3번째 판을 2.5초 굴린 판(캡처용 · 폰 1.0.24).
+    static func tankRunning() -> TankScreen {
+        var engine = TankEngine(seed: 917, startStage: 3)
+        engine.start()
+        for i in 0..<150 { engine.tick(i % 40 < 20 ? TankInput.make(move: 8) : 0) }
+        return TankScreen(engine: engine)
+    }
+
+    /// 아잉 탱크 결과 — 6번째 판에서 시작해 7번째 판 도중에 그만둔 판(깬 판 6).
+    static func tankResult() -> TankScreen {
+        var engine = TankEngine(seed: 917, startStage: 6)
+        engine.start()
+        for _ in 0..<120 where engine.phase != .playing { engine.tick(0) }
+        for i in engine.tanks.indices.dropFirst() { engine.tanks[i].alive = false }
+        for _ in 0..<400 where engine.phase != .playing || engine.stage == 6 { engine.tick(0) }
+        for _ in 0..<300 { engine.tick(0) }
+        engine.interrupt()
+        return TankScreen(engine: engine, bestAtStart: 0)
+    }
+
     static func crossyRunning() -> CrossyGame {
         var game = CrossyGame(seed: 917)
         game.action()

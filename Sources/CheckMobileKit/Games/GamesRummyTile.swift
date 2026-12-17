@@ -142,22 +142,4 @@ struct GamesRummyTileBack: View {
             .shadow(color: .black.opacity(0.35), radius: 0.8, y: 0.6)
     }
 }
-
-/// 게임 탭 카드 썸네일 60pt — 남보라 펠트 위 `cube.fill`(맥 입구·미션 줄과 같은 기호).
-struct GamesRummyTabThumbnail: View {
-    var side: CGFloat = 60
-
-    var body: some View {
-        ZStack {
-            GamesRummyFeltFallback()
-            Image(systemName: MeText.dailyMissionIcon(game: "rummy"))
-                .font(.system(size: side * 0.42, weight: .semibold))
-                .foregroundStyle(LinearGradient(colors: [Color(red: 1.0, green: 0.62, blue: 0.85), Color(red: 0.72, green: 0.58, blue: 1.0)],
-                                                startPoint: .top, endPoint: .bottom))
-        }
-        .frame(width: side, height: side)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .accessibilityHidden(true)
-    }
-}
 #endif

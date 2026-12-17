@@ -571,6 +571,9 @@ package final class MobileSignUpStore {
     /// 로그인 성공과 같은 길(세션 스토어 `adoptSignedInSession`). 이미 다른 세션이 들어와 있으면(있을 수 없지만) 덮지 않는다.
     private func adopt(_ created: SupabaseSession, email: String) {
         guard !session.isSignedIn else { return }
+        // 〔1.0.25 · A04〕 이 기기에서 새로 만든 계정 — 세션을 넘기기 **전에** 적는다(탭이 서기 전에 문이 첫 안내를 본다).
+        // 바로 세션이 온 가입 · 코드 확인 가입이 모두 이 한 곳을 지난다.
+        session.firstRunGuide.markNewAccount(created.userID)
         session.adoptSignedInSession(created, email: email)
         createdSession = nil
         notice = nil

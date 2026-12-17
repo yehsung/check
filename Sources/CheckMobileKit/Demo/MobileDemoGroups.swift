@@ -29,12 +29,39 @@ enum MobileDemoGroups {
         return art.compactMapValues { MobileArtNames.url($0) }
     }
 
+    /// 〔새 디자인 2단계 · 그룹 화면〕 `-AingCheckDemoGroupCharacters YES` 일 때만 주말 스터디 이번 주 줄에 착용 캐릭터(무대 셋 · 얼굴 그림 캡처용).
+    /// 깃발이 없으면 빈 표 = 지금 데모 그대로(얼굴 = 이니셜 · 무대 = 나 하나).
+    static func groupCharacters(arguments: [String] = ProcessInfo.processInfo.arguments) -> [String: String] {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGroupCharacters"), arguments.indices.contains(index + 1),
+              arguments[index + 1].uppercased() == "YES" else { return [:] }
+        return ["d-dana": "squirrel", "d-minjun": "shiba", "d-harin": "jellyfish", "d-seoyeon": "ghost", "d-doyun": "robot"]
+    }
+
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수〕 `-AingCheckDemoPhotoBand prompt|failed|hidden|locked` — 사진 문을 열고(만들기 사진 칸 · 띠가 보인다)
+    /// 주말 스터디(내가 그룹장)를 사진 없는 그룹으로 둔 채 띠 갈래를 고른다. 깃발이 없으면 문이 닫힌 지금 데모 그대로(옛 캡처 · UI 시험 보호).
+    static func photoBand(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoPhotoBand"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// `-AingCheckDemoCreatePhoto picked|nudge` — 만들기 시트 사진 칸을 고른 뒤 / 사진 없이 [만들기] 누른 꼴로 연다(캡처용 · 이름 '새벽 커피단').
+    static func createPhoto(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoCreatePhoto"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
     static func apply(to store: GroupsStore, arguments: [String] = ProcessInfo.processInfo.arguments) {
         guard let scene = scene(arguments: arguments) else { return }
         let photos = groupPhotos(arguments: arguments)
+        let characters = groupCharacters(arguments: arguments)
+        let blocksDemo = gameBlocksDemo(arguments: arguments)
         let publicGroups = Self.publicGroups.map { row in
             var row = row
             row.photoURL = photos[row.id]
+            // 〔GGL v2 · 캡처용〕 들기 전 한 줄(새벽 커피단 = 오목 · 체스 · 알고리즘 모각코 = 모두).
+            if blocksDemo {
+                row.gameBlocksLine = GamesTakedown.preJoinLine(["g-dawn": ["gomoku", "chess"], "g-algo": ["all"]][row.id])
+            }
             return row
         }
         store.setVisible(true)
@@ -60,7 +87,22 @@ enum MobileDemoGroups {
                                                                isPublic: false, photoURL: photos["g-soma"])))
                 default: return .preview(.notFound)
                 }
-            case .chatPage, .chatItems:
+            case .reactionPeople where reactionsScene(arguments: arguments) != nil:
+                // 〔1.0.25 · 이모지 반응〕 캡처 전용 — 누른 사람 두 묶음.
+                return .reactionPeople([
+                    GroupChatReactionPeopleGroup(key: "heart", count: 3, people: [
+                        PersonCard(userId: "d-me", displayName: "나", character: "fox"),
+                        PersonCard(userId: "d-dana", displayName: "다나", character: "aing_rainbow"),
+                        PersonCard(userId: "d-minjun", displayName: "민준", character: "shiba"),
+                    ]),
+                    GroupChatReactionPeopleGroup(key: "thumbs_up", count: 2, people: [
+                        PersonCard(userId: "d-harin", displayName: "하린", character: "aing_cake_strawberry"),
+                    ]),
+                    GroupChatReactionPeopleGroup(key: "laugh", count: 1, people: [
+                        PersonCard(userId: "d-seoyeon", displayName: "서연"),
+                    ]),
+                ])
+            case .chatPage, .chatItems, .reactionPeople:
                 return .failed  // 데모 대화방 글은 위 픽스처 그대로 둔다
             }
         }
@@ -82,11 +124,30 @@ enum MobileDemoGroups {
                 GroupCardState(groupID: "g-soma", name: "소마 15기", isPublic: false, adminManaged: true, memberCount: 79,
                                workingNames: ["다나", "하린", "민준"], averageSeconds: 22 * 3600 + 10 * 60, chatUnread: 12,
                                photoURL: photos["g-soma"]),
-                GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
-                               workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2,
-                               photoURL: photos["g-weekend"]),
+                {
+                    var card = GroupCardState(groupID: "g-weekend", name: "주말 스터디", role: .owner, isPublic: true, memberCount: 6,
+                                              workingNames: ["다나", "민준", "나"], averageSeconds: 15 * 3600 + 40 * 60, chatUnread: 3, pendingRequests: 2,
+                                              photoURL: photos["g-weekend"])
+                    // 〔B3〕 머리 얼굴(위 이름과 같은 사람 — 나는 끝).
+                    card.workingFaces = [GroupFaceState(id: "d-dana", name: "다나", character: characters["d-dana"]),
+                                         GroupFaceState(id: "d-minjun", name: "민준", character: characters["d-minjun"]),
+                                         GroupFaceState(id: MobileDemo.userID, name: "나")]
+                    return card
+                }(),
             ]
-            store.apply(items: items, cards: cards)
+            let band = photoBand(arguments: arguments)
+            store.apply(items: items, cards: cards.map { card in
+                guard band != nil, card.groupID == "g-weekend" else { return card }
+                var card = card
+                card.photoURL = nil
+                card.photoHidden = band == "hidden" || band == "locked"
+                card.photoLocked = band == "locked"
+                return card
+            })
+            if let band {
+                store.teamPhotoOpen = true
+                if band == "failed" { store.demoHoldCreatePhoto("g-weekend", jpeg: Data([0xFF, 0xD8, 0xFF, 0xD9])) }
+            }
             store.select("g-weekend")
             // 대화방(B안 ④⑤) — 데모 시계(2026-09-17 14:05 KST) 기준 시각.
             let base = MobileClock.demoInstant
@@ -117,6 +178,21 @@ enum MobileDemoGroups {
                                           senderID: "d-seoyeon"),
                 ],
             ])
+            // 〔1.0.25 · 이모지 반응〕 캡처 전용(`-AingCheckDemoReactions chips|picker|people`) — 문을 열고 칩을 싣는다.
+            if reactionsScene(arguments: arguments) != nil {
+                store.chatReactionsOpen = true
+                let chips: [Int64: [ChatReactionChip]] = [
+                    1: [ChatReactionChip(kind: .thumbsUp, count: 2, mine: false), ChatReactionChip(kind: .heart, count: 3, mine: true),
+                        ChatReactionChip(kind: .laugh, count: 1, mine: false)],
+                    4: [ChatReactionChip(kind: .laugh, count: 4, mine: false)],
+                    7: [ChatReactionChip(kind: .thumbsUp, count: 1, mine: false), ChatReactionChip(kind: .check, count: 2, mine: false)],
+                ]
+                for (id, value) in chips {
+                    if let index = store.roomMessages["g-soma"]?.firstIndex(where: { $0.id == id }) {
+                        store.roomMessages["g-soma"]?[index].reactions = value
+                    }
+                }
+            }
             // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).
             store.applyHomes([
                 GroupHomeState(groupID: "g-weekend", weeklyGoalHours: 20, joinNeedsApproval: true,
@@ -151,24 +227,24 @@ enum MobileDemoGroups {
             store.applyRankings(
                 league: [0: [
                     GroupLeagueRowState(id: "g-dawn", name: "새벽 커피단", visibleMembers: 12, workingCount: 4, averageSeconds: hm(25, 7),
-                                        photoURL: photos["g-dawn"]),
+                                        photoURL: photos["g-dawn"], weeklyGoalHours: 25),
                     GroupLeagueRowState(id: "g-algo", name: "알고리즘 모각코", visibleMembers: 31, workingCount: 9, averageSeconds: hm(18, 25),
-                                        photoURL: photos["g-algo"]),
+                                        photoURL: photos["g-algo"], weeklyGoalHours: 30),
                     GroupLeagueRowState(id: "g-weekend", name: "주말 스터디", visibleMembers: 6, workingCount: 3, averageSeconds: hm(15, 40), isMine: true,
-                                        photoURL: photos["g-weekend"]),
-                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30)),
+                                        photoURL: photos["g-weekend"], weeklyGoalHours: 20),
+                    GroupLeagueRowState(id: "g-library", name: "독서실 메이트", visibleMembers: 8, averageSeconds: hm(11, 30), weeklyGoalHours: 20),
                     GroupLeagueRowState(id: "g-soma", name: "소마 15기", visibleMembers: 64, workingCount: 3, averageSeconds: hm(21, 10),
-                                        isMine: true, lock: .privateGroup, photoURL: photos["g-soma"]),
+                                        isMine: true, lock: .privateGroup, photoURL: photos["g-soma"], weeklyGoalHours: 30),
                 ]],
                 people: [
                     (groupID: "g-weekend", weeksAgo: 0, rows: [
-                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20))),
-                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35))),
+                        GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(26, 5), status: .working(seconds: hm(1, 20)), character: characters["d-dana"]),
+                        GroupPersonRankRowState(id: "d-minjun", name: "민준", seconds: hm(22, 40), role: .deputy, status: .working(seconds: hm(0, 35)), character: characters["d-minjun"]),
                         GroupPersonRankRowState(id: MobileDemo.userID, name: "지우", seconds: hm(15, 40), role: .owner, isMe: true,
                                                 status: .working(seconds: hm(0, 45))),
-                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting),
-                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus),
-                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected),
+                        GroupPersonRankRowState(id: "d-harin", name: "하린", seconds: hm(12, 10), status: .resting, character: characters["d-harin"]),
+                        GroupPersonRankRowState(id: "d-seoyeon", name: "서연", seconds: hm(8, 30), status: .focus, character: characters["d-seoyeon"]),
+                        GroupPersonRankRowState(id: "d-doyun", name: "도윤", seconds: hm(4, 20), status: .disconnected, character: characters["d-doyun"]),
                     ]),
                     (groupID: "g-soma", weeksAgo: 0, rows: [
                         GroupPersonRankRowState(id: "d-dana", name: "다나", seconds: hm(31, 2), status: .working(seconds: hm(2, 5))),
@@ -181,6 +257,12 @@ enum MobileDemoGroups {
             // 프로필만 읽는다(그룹 화면 멤버 목록 · 순위는 위 상태 그대로). 다나 · 하린은 두 보드에 다 들어 '같이 있는 그룹' 칩이 둘이다.
             for (groupID, json) in [("g-weekend", Self.weekendBoard), ("g-soma", Self.somaBoard)] {
                 if let board = Self.decodeBoard(json) { store.applyBoard(groupID, board, at: MobileClock.demoInstant) }
+            }
+            // 〔GGL v2 · 캡처용〕 '막은 게임' 칸 — 주말 스터디(내가 그룹장 = 고르기 카드 · 오목 · 체스) · 소마(운영자 관리 = 읽기만 · 모두 막기).
+            if blocksDemo {
+                store.gameBlocksOpen = true
+                store.demoSetGameBlocks("g-weekend", keys: ["gomoku", "chess"])
+                store.demoSetGameBlocks("g-soma", keys: [GameBlockKey.all])
             }
             // 순위 공개 스위치: 미니게임만 '전체 순위 공개'를 켜 둔 사람(순위 탭 [전체] × 토큰은 '켜면 보여요' 카드).
             store.globalRankOpen = true
@@ -293,12 +375,14 @@ enum MobileDemoGroups {
         return arguments[index + 1].uppercased() == "YES"
     }
 
-    /// `-AingCheckDemoGroupPush settings|members` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
+    /// `-AingCheckDemoGroupPush settings|members|transferleave` — 그룹 라우트(`team/<그룹>`)로 연 그룹 화면 위에 설정 · 멤버 화면을 더 쌓는다(캡처용).
     static func extraDestinations(isDemo: Bool, groupID: String, arguments: [String] = ProcessInfo.processInfo.arguments) -> [GroupDestination] {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupPush"), arguments.indices.contains(index + 1) else { return [] }
         switch arguments[index + 1].lowercased() {
         case "settings": return [.settings(groupID: groupID)]
         case "members": return [.settings(groupID: groupID), .members(groupID: groupID)]
+        // 〔1.0.25〕 나가기 확인의 [그룹장 넘기기]로 온 고르기 화면(넘기고 나가기).
+        case "transferleave": return [.settings(groupID: groupID), .members(groupID: groupID, picksNewOwner: true, leavesAfter: true)]
         case "find": return [.find]
         default: return []
         }
@@ -307,6 +391,26 @@ enum MobileDemoGroups {
     /// `-AingCheckDemoGroupChat <그룹 id>` — 메시지 탭이 뜨자마자 그 대화방을 연다(캡처용).
     static func openRoom(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChat"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
+    /// `-AingCheckDemoGameBlocks YES` — 〔1.0.25 · GGL v2 캡처용〕 그룹 '막은 게임' 칸과 공개 그룹 들기 전 한 줄을 켠다(스위치 켜짐 모습).
+    /// 깃발이 없으면 지금 데모 그대로(스위치 꺼짐 = 칸 · 줄 없음 — 옛 캡처 · UI 시험 보호).
+    static func gameBlocksDemo(arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoGameBlocks"), arguments.indices.contains(index + 1) else { return false }
+        return arguments[index + 1].uppercased() == "YES"
+    }
+
+    /// `-AingCheckDemoReactions chips|picker|people` — 〔1.0.25 · 이모지 반응〕 대화방(그룹 g-soma · 1:1 한결)에 칩을 싣고 문을 연다.
+    /// picker = 내 마지막 말에 고르개를 띄운다 · people = 그룹 첫 글 하트 칩의 누른 사람 시트(캡처용).
+    static func reactionsScene(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemoReactions"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// `-AingCheckDemoGroupChatDraft <글>` — 연 대화방 입력칸에 그 글을 넣고 커서를 끝에 둔다('@' 면 고르기 상자가 선다 — 캡처용).
+    static func roomDraft(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard isDemo, let index = arguments.firstIndex(of: "-AingCheckDemoGroupChatDraft"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1]
     }
 }

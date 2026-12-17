@@ -35,6 +35,16 @@ struct MeFeedbackView: View {
             .onAppear {
                 store.feedbackDidAppear()
                 revealFocusedReport(proxy)
+                #if DEBUG
+                // 데모 캡처(`-AingCheckDemoFeedbackExpand fb02`): id 끝이 같은 제보를 펼쳐 둔다.
+                if store.context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoFeedbackExpand"),
+                   ProcessInfo.processInfo.arguments.indices.contains(flag + 1) {
+                    let suffix = ProcessInfo.processInfo.arguments[flag + 1].lowercased()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        for report in store.feedbackList where report.id.lowercased().hasSuffix(suffix) { expanded.insert(report.id) }
+                    }
+                }
+                #endif
                 if let target = MeDemoHooks.scrollTarget() {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { proxy.scrollTo(target, anchor: .top) }
                 }
@@ -206,6 +216,9 @@ struct MeFeedbackView: View {
                     isFocused: store.focusedReportID == report.id,
                     isUnseenReply: store.isUnseenReply(report),
                     shotCount: store.feedbackShotCount(forReport: report.id),
+                    thread: store.shownFeedbackThread(report.id),
+                    footer: expanded.contains(report.id) && store.hasFollowUpFooter(report.id)
+                        ? AnyView(MeFeedbackFollowUpFooter(store: store, reportID: report.id)) : nil,
                     toggle: {
                         if expanded.contains(report.id) { expanded.remove(report.id) } else { expanded.insert(report.id) }
                     }
@@ -224,99 +237,140 @@ struct MeFeedbackRow: View {
     let isUnseenReply: Bool
     /// 이 제보에 붙은 화면 캡처 수(폰 1.0.19 — 0 이면 칩이 없다).
     var shotCount: Int = 0
+    /// 〔1.0.25 · B15〕 줄 목록으로 그릴 이력(nil 이면 지금처럼 답장 한 줄 — 스위치 꺼짐 · 되돌린 서버).
+    var thread: FeedbackThread? = nil
+    /// 〔1.0.25 · B15〕 펼친 줄 아래 이어 쓰기 자리(칸 또는 까닭 한 줄) — 눌러 접기 영역 밖. nil 이면 자리 없음.
+    var footer: AnyView? = nil
     let toggle: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 8) {
-                // 칩은 상태 하나(뜻 색 — 초록 금지). 종류는 칩이 아니라 시각 앞 글자로(한 카드에 칩 셋이던 것, w14 비평 29).
-                HStack(alignment: .center, spacing: 6) {
-                    statusChip
-                    Text("\(report.kind.label) · \(FeedbackText.ageText(report.createdAt, now: now))")
-                        .font(.caption)
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                    if shotCount > 0 {
-                        Label(FeedbackShotText.chip(shotCount), systemImage: "photo")
-                            .labelStyle(.titleAndIcon)
-                            .font(.caption2.weight(.semibold))
+        // 〔1.0.25 · B15〕 카드 바탕 · 테두리는 바깥 상자가, 눌러 접기 · 여백은 안 단추가 갖는다 — 펼친 줄 아래 이어 쓰기 자리는
+        // 눌러 접기 영역 **밖**이다(칸을 누르다 줄이 접히지 않게). 자리가 없으면(스위치 꺼짐) 지금 카드와 같다.
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: toggle) {
+                VStack(alignment: .leading, spacing: 8) {
+                    // 칩은 상태 하나(뜻 색 — 초록 금지). 종류는 칩이 아니라 시각 앞 글자로(한 카드에 칩 셋이던 것, w14 비평 29).
+                    HStack(alignment: .center, spacing: 6) {
+                        statusChip
+                        Text("\(report.kind.label) · \(FeedbackText.ageText(report.createdAt, now: now))")
+                            .font(.caption)
                             .foregroundStyle(MobileTheme.label2)
-                            .fixedSize()
-                    }
-                    Spacer(minLength: 0)
-                }
-                Text(MeFeedbackDiagnostics.userText(report.body))
-                    .font(.subheadline)
-                    .foregroundStyle(MobileTheme.label)
-                    .lineLimit(isExpanded ? nil : 3)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                if isExpanded, let version = report.appVersion, !version.isEmpty {
-                    Text(MeText.feedbackVersionLine(appVersion: version, osVersion: report.osVersion))
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
-                }
-                if let reply = report.reply {
-                    VStack(alignment: .leading, spacing: 4) {
-                        replyHeader
-                        Text(reply)
-                            .font(.subheadline)
-                            .foregroundStyle(MobileTheme.label)
-                            .lineLimit(isExpanded ? nil : 3)
-                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                        if shotCount > 0 {
+                            Label(FeedbackShotText.chip(shotCount), systemImage: "photo")
+                                .labelStyle(.titleAndIcon)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(MobileTheme.label2)
+                                .fixedSize()
+                        }
+                        Spacer(minLength: 0)
                     }
-                    .padding(.leading, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // 카드 안 카드(파랑 틴트 상자) 대신 왼쪽 선 하나로 답장을 가른다.
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(MobileTheme.accentLine)
-                            .frame(width: 3)
+                    Text(MeFeedbackDiagnostics.userText(report.body))
+                        .font(.subheadline)
+                        .foregroundStyle(MobileTheme.label)
+                        .lineLimit(isExpanded ? nil : 3)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if isExpanded, let version = report.appVersion, !version.isEmpty {
+                        Text(MeText.feedbackVersionLine(appVersion: version, osVersion: report.osVersion))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(MobileTheme.label2)
                     }
-                    .padding(.top, 2)
+                    if let thread {
+                        // 〔1.0.25 · B15〕 주고받은 줄(오래된 것부터 · 접으면 마지막 줄 하나 + "주고받은 글 N개"). '새 답장'은 마지막 운영자 줄에.
+                        let collapsed = FeedbackThreadRules.collapsed(thread)
+                        let lastAdmin = FeedbackThreadRules.newReplyLineID(thread)
+                        if !isExpanded, let count = collapsed.count {
+                            Text(count)
+                                .font(.caption)
+                                .foregroundStyle(MobileTheme.label2)
+                        }
+                        ForEach(isExpanded ? thread.lines : collapsed.lines) { line in
+                            let mine = line.from == .reporter
+                            replyLine(
+                                title: mine ? FeedbackThreadText.reporterHeader : FeedbackThreadText.adminHeader,
+                                icon: mine ? "person.fill" : "arrowshape.turn.up.left.fill",
+                                rule: mine ? MobileTheme.label3 : MobileTheme.accentLine,
+                                isUnseen: !mine && isUnseenReply && line.id == lastAdmin,
+                                at: line.createdAt,
+                                text: line.body
+                            )
+                        }
+                    } else if let reply = report.reply {
+                        replyLine(
+                            title: FeedbackText.replyBlockTitle, icon: "arrowshape.turn.up.left.fill", rule: MobileTheme.accentLine,
+                            isUnseen: isUnseenReply, at: report.adminNoteAt, text: reply
+                        )
+                    }
                 }
+                .padding(MobileTheme.cardPadding)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(MobileTheme.cardPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
-            .overlay {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-                        .strokeBorder(MobileTheme.accent, lineWidth: 2)
-                }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(Text(isExpanded ? "눌러서 접기" : "눌러서 펼치기"))
+            if let footer {
+                VStack(alignment: .leading, spacing: 8) { footer }
+                    .padding(.horizontal, MobileTheme.cardPadding)
+                    .padding(.bottom, MobileTheme.cardPadding)
             }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(isExpanded ? "눌러서 접기" : "눌러서 펼치기"))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+        .overlay {
+            if isFocused {
+                RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
+                    .strokeBorder(MobileTheme.accent, lineWidth: 2)
+            }
+        }
+    }
+
+    /// 답장 한 줄(운영자 답 · 내가 이어 쓴 글) — 카드 안 카드(파랑 틴트 상자) 대신 왼쪽 선 하나로 가른다.
+    private func replyLine(title: String, icon: String, rule: Color, isUnseen: Bool, at: Date?, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            replyHeader(title: title, icon: icon, isUnseen: isUnseen, at: at)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(MobileTheme.label)
+                .lineLimit(isExpanded ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .leading) {
+            Capsule()
+                .fill(rule)
+                .frame(width: 3)
+        }
+        .padding(.top, 2)
     }
 
     /// 답장 머리: '답장' · '새 답장' 캡슐 · 시각. 접근성 글자 크기에서는 줄로 나눈다 — 가로 그대로면 '답/장'·'21시간/전'이 꺾이고
     /// 캡슐이 원으로 눌려 글자가 밖으로 넘쳤다(AX5 실측). 캡슐은 늘 제 크기(`fixedSize`)를 지킨다.
     @ViewBuilder
-    private var replyHeader: some View {
+    private func replyHeader(title: String, icon: String, isUnseen: Bool, at: Date?) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
-                replyTitle
-                if isUnseenReply { replyBadge }
-                replyTime
+                replyTitle(title, icon: icon)
+                if isUnseen { replyBadge }
+                replyTime(at)
             }
         } else {
             HStack(spacing: 6) {
-                replyTitle
-                if isUnseenReply { replyBadge }
+                replyTitle(title, icon: icon)
+                if isUnseen { replyBadge }
                 Spacer(minLength: 4)
-                replyTime
+                replyTime(at)
             }
         }
     }
 
-    private var replyTitle: some View {
-        Label(FeedbackText.replyBlockTitle, systemImage: "arrowshape.turn.up.left.fill")
+    private func replyTitle(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
             .font(.caption.weight(.bold))
             .foregroundStyle(MobileTheme.label2)
             .fixedSize()
@@ -327,8 +381,8 @@ struct MeFeedbackRow: View {
     }
 
     @ViewBuilder
-    private var replyTime: some View {
-        if let at = report.adminNoteAt {
+    private func replyTime(_ at: Date?) -> some View {
+        if let at {
             Text(FeedbackText.ageText(at, now: now))
                 .font(.caption)
                 .foregroundStyle(MobileTheme.label2)
@@ -343,6 +397,77 @@ struct MeFeedbackRow: View {
         case .pending: AingChip(text: report.status.label, tint: MobileTheme.pending)
         case .accent: AingChip(text: report.status.label, tint: MobileTheme.accent)
         case .neutral: AingChip(text: report.status.label, tint: MobileTheme.label2, background: MobileTheme.fill)
+        }
+    }
+}
+
+/// 〔1.0.25 · B15〕 펼친 줄 아래: 못 쓰는 까닭 한 줄 또는 이어 쓰기 칸(글자 수 · 다시 열림 안내 · [이어 쓰기]). 보내기 실패면 글이 남는다.
+struct MeFeedbackFollowUpFooter: View {
+    let store: MeStore
+    let reportID: String
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if let block = store.followUpBlockLine(reportID) {
+            Text(block)
+                .font(.caption)
+                .foregroundStyle(MobileTheme.label2)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if store.isFollowUpComposerShown(reportID) {
+            composer
+        }
+    }
+
+    private var composer: some View {
+        let draft = store.followUpDraft(reportID)
+        let max = store.followUpBodyMax
+        let count = FeedbackThreadRules.characterCount(draft)
+        let sending = store.feedbackFollowUpSending == FeedbackThreadWire.reportKey(reportID)
+        return VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: Binding(get: { store.followUpDraft(reportID) }, set: { store.setFollowUpDraft(reportID, $0) }))
+                    .focused($focused)
+                    .font(.subheadline)
+                    .frame(minHeight: 72)
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .background(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous).fill(MobileTheme.fill))
+                    .accessibilityLabel(Text("이어 쓸 내용"))
+                if draft.isEmpty {
+                    Text(FeedbackThreadText.placeholder)
+                        .font(.subheadline)
+                        .foregroundStyle(MobileTheme.label3Text)
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 16)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(store.feedbackThreads?.thread(for: reportID)?.reopens == true ? FeedbackThreadText.reopenNote : "")
+                    .font(.caption)
+                    .foregroundStyle(MobileTheme.label2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Text(FeedbackThreadText.counter(count, max: max))
+                    .font(MobileTheme.number(.caption))
+                    .monospacedDigit()
+                    .foregroundStyle(count > max ? MobileTheme.pending : MobileTheme.label2)
+                    .fixedSize()
+            }
+            if let notice = store.followUpNotice(reportID) {
+                InlineNotice(text: notice, kind: .warning)
+            }
+            AingButton(
+                sending ? FeedbackThreadText.sending : FeedbackThreadText.send,
+                systemImage: sending ? nil : "paperplane.fill",
+                kind: .tinted, size: .lg, fillsWidth: true
+            ) {
+                focused = false
+                Task { await store.sendFeedbackFollowUp(reportID) }
+            }
+            .disabled(!store.canSendFollowUp(reportID))
         }
     }
 }

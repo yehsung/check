@@ -710,8 +710,10 @@ private func cmStore(match: ChessMatchState) -> ChessStore {
         // 열 여백은 한 값에서 온다 — 뷰가 16 을 베껴 적으면 여백이 바뀐 날 판만 옛 값으로 남는다.
         // 자리는 **셋**이다: 열 패딩 · 판 예산 · 스크롤 밖 동작 막대의 좌우 여백(아래 ⑨ — 막대가 열과 같은
         // 선에 서야 버튼이 판·카드와 어긋나 보이지 않는다).
-        #expect(code.components(separatedBy: "MobileTheme.sideMargin").count == 4,
-                "열 여백을 말하는 자리가 셋(열 패딩 · 판 예산 · 동작 막대)이 아니다")
+        // 1.0.25(새 디자인 4단계): 동작 막대는 공용 `GamesBottomBar` 가 같은 토큰(`MobileTheme.sideMargin`)으로 여백을 준다 —
+        // 이 파일에 남은 자리는 **둘**(열 패딩 · 판 예산).
+        #expect(code.components(separatedBy: "MobileTheme.sideMargin").count == 3,
+                "열 여백을 말하는 자리가 둘(열 패딩 · 판 예산)이 아니다")
         #expect(!code.contains("padding(.horizontal, 16)"), "뷰가 열 여백 16 을 베껴 적었다")
     }
 
@@ -738,9 +740,14 @@ private func cmStore(match: ChessMatchState) -> ChessStore {
         #expect(column.contains("GamesChessMoveList(moves: match.moves)"), "전제: 대국 열을 못 읽었다")
         // ③ 막대는 **불투명**하고 위에 선이 있다(오목 관전 [나가기] 막대와 같은 꼴 — 스크롤 내용이 비치면
         //    버튼 글자와 겹쳐 읽힌다).
+        //    1.0.25(새 디자인 4단계 · SCREENS §8 아래 단추 줄): 막대는 공용 `GamesBottomBar` — 화면 바탕(불투명)을 깐다.
+        //    경계선은 새 디자인에서 뺐다(단추가 바탕 위에 뜬다). 불투명이라는 뜻은 그대로다.
         let bar = try #require(Self.between(code, from: "private func actionBar(", to: "@ViewBuilder"))
-        #expect(bar.contains("MobileTheme.surface"), "동작 막대가 투명해 스크롤 내용이 버튼 뒤로 비친다")
-        #expect(bar.contains("MobileTheme.hairline"), "동작 막대에 경계선이 없다")
+        #expect(bar.contains("GamesBottomBar {"), "동작 막대가 공용 아래 막대가 아니다")
+        let shared = stripComments(try String(contentsOf: Self.root.appendingPathComponent("Sources/CheckMobileKit/Games/GamesResultOverlay.swift"),
+                                              encoding: .utf8))
+        let bottom = try #require(Self.between(shared, from: "struct GamesBottomBar<Content: View>: View {", to: "struct GamesResultActions"))
+        #expect(bottom.contains(".background(MobileTheme.background)"), "동작 막대가 투명해 스크롤 내용이 버튼 뒤로 비친다")
         // ④ 막대를 `GeometryReader` **바깥**에 달았다(스크롤 꼬리 `.scrollBounceBehavior` 다음의 닫는 괄호
         //    **뒤**에 온다) — 안쪽에 달면 `screen.size.height` 가 막대를 모르고 큰 글자 판 예산
         //    (`boardSide` 의 세로 비율)이 막대 높이만큼 낙관적이 된다.

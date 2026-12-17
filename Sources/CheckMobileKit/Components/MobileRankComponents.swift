@@ -5,11 +5,12 @@ import SwiftUI
 // 시안 B: 1–3 금·은·동 원 24(짙은 숫자) · 나머지는 원 없이 흐린 숫자 · 내 행 = 파랑 6% + '나' 칩. 메달 규칙은 모든 순위판에서 같다
 // (AI 토큰 탭도 1–3 메달 — 비평 "순위 배지").
 
-/// 순위 숫자 원(24 · 둥근 숫자). 1·2·3위는 메달 원 + 짙은 글자(색만으로 말하지 않는다 — 숫자는 늘 있다), 나머지는 원 없이 `label2`.
+/// 순위 숫자(〔새 디자인 C16 · 대표-06 #d_UZXsEuAZkARC '라벤더 숫자'〕 메달 원 없음): 폭 16 가운데 `type15` 600 ·
+/// 1·2·3위 `accent` · 나머지 `label3Text`. `usesMedals: false` 면 모두 `label3Text`.
 package struct RankBadge: View {
     private let rank: Int
     private let usesMedals: Bool
-    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 24
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 16
 
     package init(rank: Int, usesMedals: Bool = true) {
         self.rank = rank
@@ -17,17 +18,15 @@ package struct RankBadge: View {
     }
 
     package var body: some View {
-        let medal = usesMedals ? RankMedal.medal(rank: rank) : nil
+        let top = usesMedals && (1...3).contains(rank)
         Text("\(rank)")
-            .font(MobileTheme.roundedNumber(.footnote, weight: .bold))
+            .font(MobileTheme.type15Strong)
             .monospacedDigit()
             .minimumScaleFactor(0.6)
             .lineLimit(1)
-            .foregroundStyle(medal?.ink ?? MobileTheme.label2)
-            .frame(width: size, height: size)
-            .background {
-                if let medal { Circle().fill(medal.fill) }
-            }
+            .foregroundStyle(top ? MobileTheme.accent : MobileTheme.label3Text)
+            .fixedSize()
+            .frame(minWidth: size)
             .accessibilityHidden(true)
     }
 }
@@ -79,25 +78,28 @@ package struct CrownBadge: View {
 
 /// 작은 캡슐 칩("우리 팀" · "비공개" · "목표 달성"). 뜻 색 틴트 + 같은 색 글자. `outlined` 는 틴트 행 안에서 테두리형.
 ///
-/// 높이 두 벌만 있다(그 사이 값을 만들지 않는다 — 순위 탭과 게임 탭이 각자 18pt 칩을 따로 만들어 같은 이름 줄이
-/// 화면마다 다른 높이로 보였다):
-/// - `.regular` 22pt · 13pt semibold · 좌우 8(시안 `.b-chip`) — 카드 안 상태 칩.
-/// - `.small` 18pt · 11pt bold · 좌우 6(시안 `.b-me-chip`) — **이름 줄**. `CenterBadge` 와 같은 키라 이름 뒤에서 높이가 맞는다.
+/// 높이는 정해진 벌만 있다(그 사이 값을 만들지 않는다 — 순위 탭과 게임 탭이 각자 18pt 칩을 따로 만들어 같은 이름 줄이
+/// 화면마다 다른 높이로 보였다). 새 디자인 C06(안드로이드 `AingChip` 과 같은 값):
+/// - `.regular` 22pt · 12 / 500 · 좌우 8 — 면 위 딱지(`.flat`).
+/// - `.small` 18pt · 11 / 600 · 좌우 6 — **이름 줄**('나' · 역할). `CenterBadge` 와 같은 키라 이름 뒤에서 높이가 맞는다.
+/// - `.overlay` 24pt · 12 / 600 · 좌우 8 — 그림 위 딱지(`glassChip` 단색 + 흰 14% 테, 흐림 없음). 글 색은 흰 또는 `accent`.
 package struct AingChip: View {
     package enum Size: Sendable {
         case regular
         case small
+        case overlay
 
         var font: Font {
             switch self {
-            case .regular: return .system(.caption, weight: .semibold)
-            case .small: return .system(.caption2, weight: .bold)
+            case .regular: return MobileTheme.type12Regular
+            case .small: return MobileTheme.type11Semi
+            case .overlay: return MobileTheme.type12
             }
         }
 
         var horizontalPadding: CGFloat {
             switch self {
-            case .regular: return 8
+            case .regular, .overlay: return 8
             case .small: return 6
             }
         }
@@ -106,6 +108,7 @@ package struct AingChip: View {
             switch self {
             case .regular: return 22
             case .small: return 18
+            case .overlay: return 24
             }
         }
     }
@@ -145,21 +148,23 @@ package struct AingChip: View {
             .padding(.horizontal, size.horizontalPadding)
             .frame(minHeight: size.minHeight)
             .background {
-                if outlined {
+                if size == .overlay {
+                    Capsule().fill(background ?? MobileTheme.glassChip)
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: MobileTheme.hairline))
+                } else if outlined {
                     Capsule().strokeBorder(border ?? tint.opacity(0.38), lineWidth: 1)
                 } else {
                     Capsule().fill(background ?? tint.opacity(0.14))
                 }
             }
             .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
 /// 순위 한 행의 면. **내 행(내 팀)** 은 파랑 6% 칠(시안 `.b-mine` — 테두리 없음). 남의 행은 면이 없다(인셋 그룹 안의 행).
 /// - `standsAlone`: 행마다 카드인 옛 목록(순위 탭)이면 남의 행도 카드 면을 그린다 — 탭 담당이 인셋 그룹으로 옮기면 false.
 package struct RankRowSurface: ViewModifier {
-    package static let highlightFill = 0.06
-
     private let isMine: Bool
     private let standsAlone: Bool
     private let padding: CGFloat
@@ -180,7 +185,8 @@ package struct RankRowSurface: ViewModifier {
             .background {
                 ZStack {
                     if standsAlone { shape.fill(MobileTheme.surface) }
-                    if isMine { shape.fill(MobileTheme.accent.opacity(Self.highlightFill)) }
+                    // 〔새 디자인 C16〕 내 줄 = `mineHighlight`(밝은 6% · 어두운 7% — 토큰 한 곳).
+                    if isMine { shape.fill(MobileTheme.mineHighlight) }
                 }
             }
     }

@@ -43,6 +43,9 @@ struct MeSettingsView: View {
                 pushSection
                 appearanceSection
                     .id("appearance")
+                // 〔B4〕 '근무' 묶음 — 지금 탭 근무 단추 아래에 있던 폰 · 맥 · PC 근무 설명(안드로이드와 같은 자리: 화면 모드 뒤 · 팀 앞).
+                workSection
+                    .id("work")
                 if store.context.links.groups?.isVisible != true {
                     // 1.0.20 명세 13: 그룹 모드에서는 '팀' 절을 뺀다(초대는 그룹 초대 시트에서 — DV-14).
                     teamSection
@@ -51,7 +54,7 @@ struct MeSettingsView: View {
                 accountSection
                 policyRow
                 Text(store.versionLine)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label2)
                     .frame(maxWidth: .infinity)
@@ -68,20 +71,30 @@ struct MeSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             store.settingsDidAppear()
+            store.context.links.messages?.focusSettingsDidAppear()
             refreshAuthorization()
         }
-        .onDisappear { store.settingsDidDisappear() }
+        .onDisappear {
+            store.settingsDidDisappear()
+            store.context.links.messages?.focusSettingsDidDisappear()
+        }
         .onChange(of: scenePhase) { _, phase in
             // 설정 앱에서 알림을 켜고 돌아오면 바로 반영한다.
             if phase == .active { refreshAuthorization() }
         }
-        .confirmationDialog(MeText.signOutConfirmTitle, isPresented: $confirmingSignOut, titleVisibility: .visible) {
-            Button(MeText.signOut, role: .destructive) {
-                Task { await store.signOut() }
-            }
-            Button("취소", role: .cancel) {}
-        } message: {
-            Text(MeText.signOutConfirmMessage)
+        // 〔새 디자인 §10 · C20〕 로그아웃 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        .sheet(isPresented: $confirmingSignOut) {
+            AingConfirmSheet(
+                title: MeText.signOutConfirmTitle,
+                message: MeText.signOutConfirmMessage,
+                confirmTitle: MeText.signOut,
+                cancelTitle: "취소",
+                onConfirm: {
+                    confirmingSignOut = false
+                    Task { await store.signOut() }
+                },
+                onCancel: { confirmingSignOut = false }
+            )
         }
         // 계정 삭제는 확인 대화상자가 아니라 **시트**다 — 지워지는 것의 목록과 비밀번호 입력이 들어가야 하고, 기권 확인과 같은 이유로
         // 알림창의 재질·시스템 빨강을 피한다(`AingConfirmSheet` 주석). 도는 중에는 시트가 닫히지 않는다.
@@ -94,6 +107,26 @@ struct MeSettingsView: View {
             guard store.context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoAccountDeletion") else { return }
             try? await Task.sleep(for: .milliseconds(600))
             showsAccountDeletion = true
+        }
+        .task {
+            // 데모 캡처(`-AingCheckDemoSettingsPush devices`): 기기 목록을 받은 뒤 '로그인한 기기' 화면을 쌓는다.
+            let args = ProcessInfo.processInfo.arguments
+            guard store.context.isDemo else { return }
+            guard let index = args.firstIndex(of: "-AingCheckDemoSettingsPush"), args.indices.contains(index + 1) else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            switch args[index + 1] {
+            case "devices": store.context.router.push(MeDestination.signedInDevices, on: .me)
+            case "weeklygoal": store.context.router.push(MeDestination.weeklyGoal, on: .me)
+            default: break
+            }
+        }
+        .task {
+            // 데모 캡처(`-AingCheckDemoConfirm signout`): 로그아웃 확인 시트(§10 · C20)를 연다. 출시 빌드엔 없다.
+            let args = ProcessInfo.processInfo.arguments
+            guard store.context.isDemo, let index = args.firstIndex(of: "-AingCheckDemoConfirm"),
+                  args.indices.contains(index + 1), args[index + 1] == "signout" else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            confirmingSignOut = true
         }
         #endif
     }
@@ -177,7 +210,7 @@ struct MeSettingsView: View {
                            showsGroup: Bool, showsGlobal: Bool) -> some View {
         if showsGroup || showsGlobal {
             Text(header)
-                .font(.footnote.weight(.semibold))
+                .font(MobileTheme.type13Strong)
                 .foregroundStyle(MobileTheme.label2)
                 .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
             InsetGroup {
@@ -230,6 +263,7 @@ struct MeSettingsView: View {
     /// 푸는 곳은 여기 하나다. 목록과 해제는 메시지 스토어가 쥔다(이 화면은 밀어 넣기만 한다).
     private var safetySection: some View {
         section(MeText.safetySection) {
+            focusModeRows
             InsetGroup {
                 GroupRow(divider: .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
                     Button {
@@ -237,12 +271,12 @@ struct MeSettingsView: View {
                     } label: {
                         HStack(spacing: MobileTheme.space3) {
                             Text(BlockReportText.blockedListTitle)
-                                .font(.body)
+                                .font(MobileTheme.type16)
                                 .foregroundStyle(MobileTheme.label)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: MobileTheme.space2)
                             Text(BlockReportText.blockedListMenuDetail)
-                                .font(.subheadline)
+                                .font(MobileTheme.type15)
                                 .foregroundStyle(MobileTheme.label2)
                                 .lineLimit(1)
                             Image(systemName: "chevron.right")
@@ -256,6 +290,32 @@ struct MeSettingsView: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
+                }
+            }
+        }
+    }
+
+    /// 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 '안전' 절 맨 위 '집중 모드' 스위치(안드로이드 판 10 `SafetySection` 과 같은 자리 · 글).
+    /// 이 폰에서 끌 수 있을 때만 선다(`MessagesStore.canToggleFocusMode`). 값을 모르면 끈 채 잠근다(지어내지 않는다) · 저장 중에도 잠근다.
+    /// 실패 · 거절이면 아래 한 줄. 켜고 끄는 길은 `set_focus_mode` 하나(profiles PATCH 아님).
+    @ViewBuilder
+    private var focusModeRows: some View {
+        if let messages = store.context.links.messages, messages.canToggleFocusMode {
+            let value = messages.myFocusMode
+            let notice = messages.focusModeNotice
+            InsetGroup {
+                GroupRow(divider: notice == nil ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
+                    toggleRow(
+                        title: MessagesFocusText.settingsTitle,
+                        detail: MessagesFocusText.settingsDetail,
+                        isOn: Binding(get: { value == true }, set: { on in Task { await messages.setMyFocusMode(on) } }),
+                        enabled: value != nil && !messages.isSavingFocusMode
+                    )
+                }
+                if let notice {
+                    GroupRow(divider: .none) {
+                        InlineNotice(text: notice, kind: .error)
+                    }
                 }
             }
         }
@@ -282,12 +342,12 @@ struct MeSettingsView: View {
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(authorization.meTitle)
-                                        .font(.body.weight(.semibold))
+                                        .font(MobileTheme.type16Strong)
                                         .foregroundStyle(MobileTheme.label)
                                         .fixedSize(horizontal: false, vertical: true)
                                     if let detail = authorization.meDetail {
                                         Text(detail)
-                                            .font(.footnote)
+                                            .font(MobileTheme.type13)
                                             .foregroundStyle(MobileTheme.label2)
                                             .fixedSize(horizontal: false, vertical: true)
                                     }
@@ -314,8 +374,10 @@ struct MeSettingsView: View {
                             }
                         }
                     }
-                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이 더 선다.
-                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true)
+                    // 끌 수 있는 종류만(근무 확인은 끌 수 없다 — 서버가 키를 받지 않는다). 그룹 대화방 문이 열렸으면 '그룹 대화방' 줄이,
+                    // 〔1.0.25 · B02〕 그룹 문이 열렸으면 '가입 요청' · '가입 결과' 줄이 더 선다. 대결 신청 여덟은 늘 선다.
+                    let kinds = PushKind.settingsRows(teamChatOpen: store.context.links.groups?.teamChatOpen == true,
+                                                      groupsOpen: store.context.links.groups?.joinPushOpen == true)
                     ForEach(Array(kinds.enumerated()), id: \.element) { index, kind in
                         let isLast = index == kinds.count - 1 && !(!push.knowsPrefs && authorization.allowsDelivery) && push.prefsNotice == nil
                         GroupRow(divider: isLast ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
@@ -371,7 +433,7 @@ struct MeSettingsView: View {
                     .frame(width: 24)
                     .accessibilityHidden(true)
                 Text(MeText.appearanceTitle(mode))
-                    .font(.body)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
@@ -388,6 +450,54 @@ struct MeSettingsView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+    // MARK: 근무(B4)
+
+    /// 머리 '근무' → 설명 줄 둘(13 `label2`). '내 주간 목표' 줄(A48 화면)이 서면 이 묶음 안 설명 위에 선다.
+    private var workSection: some View {
+        section(NowText.settingsWorkSection) {
+            // 〔1.0.25 · A48〕 '내 주간 목표 · 주 N시간 ›' — 서버 스위치가 켜졌을 때만(디버그 빌드는 꺼져도 미리 보기). 출시 · 꺼짐이면 지금 화면 그대로.
+            if let goal = store.context.links.now?.weeklyGoal, goal.showsSettingsRow {
+                InsetGroup {
+                    GroupRow(divider: .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                        Button {
+                            store.context.router.push(MeDestination.weeklyGoal, on: .me)
+                        } label: {
+                            HStack(spacing: MobileTheme.space3) {
+                                Text(WeeklyGoalText.row)
+                                    .font(MobileTheme.type16)
+                                    .foregroundStyle(MobileTheme.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: MobileTheme.space2)
+                                Text(goal.rowValue)
+                                    .font(MobileTheme.type15)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(MobileTheme.label3)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(NowText.settingsWorkFooter, id: \.self) { line in
+                    Text(line)
+                        .font(MobileTheme.type13)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+        }
+    }
+
     // MARK: 팀
 
     private var teamSection: some View {
@@ -395,7 +505,7 @@ struct MeSettingsView: View {
             InsetGroup {
                 GroupRow {
                     Text(store.teamName ?? MeText.noTeam)
-                        .font(.body.weight(.semibold))
+                        .font(MobileTheme.type16Strong)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: MobileTheme.space2)
@@ -403,7 +513,7 @@ struct MeSettingsView: View {
                 centerRow
                 GroupRow(divider: store.inviteCodeFailed || store.inviteCode != nil ? .inset(MobileTheme.cardPadding) : .none) {
                     Text(MeText.inviteCodeTitle)
-                        .font(.subheadline)
+                        .font(MobileTheme.type15)
                         .foregroundStyle(MobileTheme.label2)
                     Spacer(minLength: MobileTheme.space2)
                     if let code = store.inviteCode {
@@ -415,7 +525,7 @@ struct MeSettingsView: View {
                             .accessibilityLabel(Text("팀 코드 \(code.map(String.init).joined(separator: " "))"))
                     } else {
                         Text(store.inviteCodeLoaded || (store.inviteCodeFailed && !store.isLoadingSettings) ? "—" : MeText.loading)
-                            .font(.subheadline)
+                            .font(MobileTheme.type15)
                             .foregroundStyle(MobileTheme.label2)
                     }
                 }
@@ -448,17 +558,17 @@ struct MeSettingsView: View {
             GroupRow(minHeight: MobileTheme.rowHeightTwoLine) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(MeText.centerRowTitle)
-                        .font(.body)
+                        .font(MobileTheme.type16)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Text(MeText.centerRowCaption(state))
-                        .font(.footnote)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: MobileTheme.space2)
                 Text(state.value)
-                    .font(.subheadline.weight(.semibold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize()
             }
@@ -474,18 +584,60 @@ struct MeSettingsView: View {
                 if let email = store.context.session.profile?.email ?? store.context.session.storedEmail {
                     GroupRow {
                         Text(email)
-                            .font(.subheadline)
+                            .font(MobileTheme.type15)
                             .foregroundStyle(MobileTheme.label2)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
                 }
-                GroupRow(divider: .inset(MobileTheme.cardPadding)) {
-                    AingButton(store.isSigningOut ? MeText.signingOut : MeText.signOut, kind: .destructive, size: .md, fillsWidth: true,
-                               isBusy: store.isSigningOut) {
-                        confirmingSignOut = true
+                // 〔1.0.25 · A45〕 '로그인한 기기 · N대 ›' — 목록을 한 번이라도 받은 뒤에만(이메일 아래 · 로그아웃 위 — 안드로이드와 같은 자리).
+                if let count = store.signedInDevicesCountText {
+                    GroupRow(divider: .inset(MobileTheme.cardPadding), padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                        Button {
+                            store.context.router.push(MeDestination.signedInDevices, on: .me)
+                        } label: {
+                            HStack(spacing: MobileTheme.space3) {
+                                Text(SignedInDeviceText.menuTitle)
+                                    .font(MobileTheme.type16)
+                                    .foregroundStyle(MobileTheme.label)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: MobileTheme.space2)
+                                Text(count)
+                                    .font(MobileTheme.type15)
+                                    .foregroundStyle(MobileTheme.label2)
+                                    .monospacedDigit()
+                                Image(systemName: "chevron.right")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(MobileTheme.label3)
+                                    .accessibilityHidden(true)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
                     }
+                }
+                // 〔새 디자인 §7〕 로그아웃 = 빨간 글 줄(옛 빨강 캡슐). 누르면 같은 확인 시트 · 도는 동안 '로그아웃 중' + 도는 표시.
+                GroupRow(divider: .inset(MobileTheme.cardPadding), padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+                    Button {
+                        confirmingSignOut = true
+                    } label: {
+                        HStack(spacing: MobileTheme.space3) {
+                            Text(store.isSigningOut ? MeText.signingOut : MeText.signOut)
+                                .font(MobileTheme.type16)
+                                .foregroundStyle(MobileTheme.danger)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: MobileTheme.space2)
+                            if store.isSigningOut { ProgressView().accessibilityHidden(true) }
+                        }
+                        .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(store.isSigningOut || store.isDeletingAccount)
                 }
                 // 계정 삭제 행: 글자만 빨강(`danger`)인 목록 행 — 로그아웃(틴트 캡슐)보다 한 단 낮은 무게. 두 개를 다 캡슐로 두면
                 // 되돌릴 수 없는 쪽이 되돌릴 수 있는 쪽과 같은 무게로 읽힌다. 누르는 곳은 행 전체(44pt — 행의 위아래 여백을 버튼이 갖는다).
@@ -495,7 +647,7 @@ struct MeSettingsView: View {
                     } label: {
                         HStack(spacing: MobileTheme.space3) {
                             Text(MeText.deleteAccount)
-                                .font(.body)
+                                .font(MobileTheme.type16)
                                 .foregroundStyle(MobileTheme.danger)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: MobileTheme.space2)
@@ -531,7 +683,7 @@ struct MeSettingsView: View {
             } label: {
                 HStack(spacing: MobileTheme.space3) {
                     Text(title)
-                        .font(.body)
+                        .font(MobileTheme.type16)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: MobileTheme.space2)
@@ -558,7 +710,7 @@ struct MeSettingsView: View {
             content()
             if let footer {
                 Text(footer)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -575,16 +727,16 @@ struct MeSettingsView: View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.body)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(detail)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .tint(MobileTheme.accentFill)
+        .tint(MobileTheme.accent)
         .disabled(!enabled)
     }
 

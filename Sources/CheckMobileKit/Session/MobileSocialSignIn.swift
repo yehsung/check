@@ -17,7 +17,8 @@ import OSLog
 package enum MobileSocialText {
     /// 시스템 애플 단추가 그리는 글(.continue)과 같은 뜻 — 접근성 · 시험용.
     package static let apple = "애플로 계속하기"
-    package static let google = "구글로 계속하기"
+    /// 〔1.0.25 출시 전 R07〕 애플 'Apple로 계속하기'와 같은 꼴 · 안드로이드와 같은 글(전엔 '구글로 계속하기').
+    package static let google = "Google로 계속하기"
     package static let emailDivider = "또는 이메일로"
     package static let failed = "로그인하지 못했어요 · 잠시 뒤 다시 시도해 주세요"
     /// 소셜 가입 화면(켜는 날부터 — 새 가입은 구글 · 애플로만, §13-5).

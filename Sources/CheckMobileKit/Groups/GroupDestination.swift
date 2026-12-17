@@ -9,7 +9,8 @@ package enum GroupDestination: Hashable, Sendable {
     /// 톱니 — 그룹 설정(보완 1 — 모든 그룹원).
     case settings(groupID: String)
     /// 멤버 화면. `picksNewOwner` = '그룹장 넘기기'로 왔다(줄을 누르면 넘기기 확인).
-    case members(groupID: String, picksNewOwner: Bool = false)
+    /// `leavesAfter` = 나가기 확인의 [그룹장 넘기기]로 왔다 — 넘기고 바로 나간다(〔1.0.25〕 안드로이드 판 14 와 같은 길 · 두 번 누르지 않게).
+    case members(groupID: String, picksNewOwner: Bool = false, leavesAfter: Bool = false)
     /// 공개 그룹 찾기(명세 7-1).
     case find
     /// 이 그룹의 지난 확성기(명세 11-6 · SF-06) — 그룹장 · 부그룹장은 줄마다 [그룹에서 내리기]. 설정 '지난 확성기 내리기 ›'에서 온다.

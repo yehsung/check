@@ -420,6 +420,7 @@ import Testing
         // 1:1 대화 화면 · 오목 채팅 서랍 · 지난 확성기(폰 1.0.19). 확인 없는 차단은 여전히 없다(셋 다 `MessagesBlockConfirmSheet` 가 유일한 입구다).
         let callers = try IntegrationContractTests.files(containing: ["blockPeer("], under: "Sources/CheckMobileKit")
         #expect(callers == [
+            "Sources/CheckMobileKit/Games/GamesDuelSafety.swift",
             "Sources/CheckMobileKit/Games/GamesGomokuChat.swift",
             "Sources/CheckMobileKit/Groups/GroupChatViews.swift",
             "Sources/CheckMobileKit/Groups/GroupPersonSheet.swift",
@@ -435,6 +436,10 @@ import Testing
         #expect(feed.contains("MessagesBlockConfirmSheet(") && feed.components(separatedBy: "store.blockPeer(").count - 1 == 1,
                 "지난 확성기의 차단이 확인 시트 한 곳을 지나지 않는다")
         #expect(conversation.components(separatedBy: "store.blockPeer(").count - 1 == 1, "차단을 부르는 자리가 한 곳이 아니다")
+        // 1.0.25 대결 판 · 대기방 ⋯(F11) — [차단]은 확인 시트 안에서만, [신고하고 차단]은 신고가 받아진 뒤에만(사람 시트와 같은 두 길).
+        let duel = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesDuelSafety.swift")
+        #expect(duel.contains("MessagesBlockConfirmSheet(") && duel.components(separatedBy: "blockPeer(").count - 1 == 2,
+                "대결 메뉴의 차단이 확인 시트 · 신고 뒤 두 길 밖에서 나간다")
         // 1.0.20 그룹 화면 사람 시트 — 같은 확인 시트 한 곳을 지난다.
         let person = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupPersonSheet.swift")
         #expect(person.contains("MessagesBlockConfirmSheet(") && person.components(separatedBy: "blockPeer(").count - 1 == 1,

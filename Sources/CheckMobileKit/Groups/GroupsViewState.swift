@@ -56,6 +56,8 @@ package struct GroupCardState: Equatable, Sendable {
     package var memberCount: Int
     /// 지금 근무 중(보이기를 켠 사람만 — 서버 판정 그대로).
     package var workingNames: [String]
+    /// 〔B3〕 지금 탭 카드 머리 얼굴 — 위 이름과 같은 사람(다른 사람 먼저 · 나는 끝), 최대 3.
+    package var workingFaces: [GroupFaceState] = []
     /// 이번 주 그룹 평균(초). nil = 아직 모름.
     package var averageSeconds: Int?
     package var chatUnread: Int
@@ -94,6 +96,21 @@ package struct GroupCardState: Equatable, Sendable {
     package var canInvite: Bool { !adminManaged }
 }
 
+/// 〔B3〕 지금 탭 그룹 카드 머리의 근무 중 얼굴 하나(사진 우선 — 없으면 착용 캐릭터 · 이니셜).
+package struct GroupFaceState: Equatable, Identifiable, Sendable {
+    package let id: String
+    package var name: String
+    package var avatarURL: URL?
+    package var character: String?
+
+    package init(id: String, name: String, avatarURL: URL? = nil, character: String? = nil) {
+        self.id = id
+        self.name = name
+        self.avatarURL = avatarURL
+        self.character = character
+    }
+}
+
 /// 메시지 탭 맨 위 '그룹 대화방' 묶음의 한 줄(B안 ④ · MS-05). 넘김 뒤 `team_chat_unread` 줄(+ `last`)에서 만든다.
 package struct GroupChatRowState: Equatable, Identifiable, Sendable {
     package let id: String
@@ -109,9 +126,11 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
     package var lastMessageID: Int64?
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.25 · '@이름'〕 안 읽은 글 가운데 나를 부른 글이 있다(`team_chat_unread.mentions_unread > 0`) — 배지 앞 '@'. 방 알림을 끈 방에도 선다.
+    package var mentionsUnread: Bool
 
     package init(id: String, name: String, memberCount: Int, lastLine: String? = nil, lastAt: Date? = nil, unread: Int = 0, muted: Bool = false,
-                 lastMessageID: Int64? = nil, photoURL: URL? = nil) {
+                 lastMessageID: Int64? = nil, photoURL: URL? = nil, mentionsUnread: Bool = false) {
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -121,6 +140,7 @@ package struct GroupChatRowState: Equatable, Identifiable, Sendable {
         self.muted = muted
         self.lastMessageID = lastMessageID
         self.photoURL = photoURL
+        self.mentionsUnread = mentionsUnread
     }
 }
 
@@ -147,9 +167,16 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var senderAvatarURL: URL?
     /// 보낸 사람 착용 캐릭터(`from.character` — 캐릭터 표가 이 사람을 모를 때만 쓰는 힌트).
     package var senderCharacter: String?
+    /// 〔1.0.25 · '@이름'〕 서버가 준 부른 자리(본문 UTF-16 — 가린 글은 없음). 말풍선이 그린 글에 옮겨 칠한다.
+    package var mentions: [GroupChatMention]
+    /// 〔1.0.25 · '@이름'〕 남이 나를 부른 글(금색 테두리) — 내 글 · 가린 글은 아니다.
+    package var callsMe: Bool
+    /// 〔1.0.25 · 반응〕 말풍선 밑 칩(표 차례 · 가린 글은 없음 — 공용 `reactionChips`). 반응 문이 꺼져 있어도 실려 온 칩은 그린다(누르기만 없음).
+    package var reactions: [ChatReactionChip]
 
     package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false,
-                 senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil) {
+                 senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil,
+                 mentions: [GroupChatMention] = [], callsMe: Bool = false, reactions: [ChatReactionChip] = []) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
@@ -160,6 +187,9 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.senderID = senderID
         self.senderAvatarURL = senderAvatarURL
         self.senderCharacter = senderCharacter
+        self.mentions = mentions
+        self.callsMe = callsMe
+        self.reactions = reactions
     }
 
     /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).
@@ -214,9 +244,11 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
     package var photoURL: URL?
     /// 운영자가 이름을 가린 남의 그룹(서버 `name_hidden`) — 이름 신고 입구는 없고, 사진이 보이면 [그룹 사진 신고]만(`GroupsRules.leagueReport` — 1.0.24).
     package var nameHidden: Bool
+    /// 〔1.0.25 출시 전 R49〕 그룹 주간 목표(시간 · 서버 `weekly_goal_hours`). 모르면 nil — '목표 n시간' 조각 · 달성 % 를 쓰지 않는다.
+    package var weeklyGoalHours: Int?
 
     package init(id: String, name: String, visibleMembers: Int, workingCount: Int = 0, averageSeconds: Int,
-                 isMine: Bool = false, lock: Lock? = nil, photoURL: URL? = nil, nameHidden: Bool = false) {
+                 isMine: Bool = false, lock: Lock? = nil, photoURL: URL? = nil, nameHidden: Bool = false, weeklyGoalHours: Int? = nil) {
         self.id = id
         self.name = name
         self.visibleMembers = visibleMembers
@@ -226,6 +258,7 @@ package struct GroupLeagueRowState: Equatable, Identifiable, Sendable {
         self.lock = lock
         self.photoURL = photoURL
         self.nameHidden = nameHidden
+        self.weeklyGoalHours = weeklyGoalHours
     }
 }
 
@@ -350,8 +383,11 @@ package struct GroupOutgoingRequestState: Equatable, Identifiable, Sendable {
     package var createdAt: Date
     /// 그룹 사진 공개 주소(계약 group-photo-1206 — 꼴이 틀리거나 없으면 nil = 첫 글자 네모).
     package var photoURL: URL?
+    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스는 이 그룹 사람끼리 할 수 없어요' — GGL v2) — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
+    package var gameBlocksLine: String?
 
-    package init(id: String, groupID: String, name: String, createdAt: Date, photoURL: URL? = nil) {
+    package init(id: String, groupID: String, name: String, createdAt: Date, photoURL: URL? = nil, gameBlocksLine: String? = nil) {
+        self.gameBlocksLine = gameBlocksLine
         self.id = id
         self.groupID = groupID
         self.name = name
@@ -402,10 +438,13 @@ package struct GroupHomeState: Equatable, Sendable {
     package var invite: GroupInviteState?
     package var requests: [GroupJoinRequestState]
     package var members: [GroupMemberState]
+    /// 〔1.0.25 · GGL §3-2〕 이 그룹이 막은 게임(`team_mine.teams[].game_blocks` — §2 차례 · 아는 키만 · `["all"]` 이면 모두). nil = 칸 없음(스위치 꺼짐 · 옛 서버).
+    package var gameBlocks: [String]?
 
     package init(groupID: String, memberLimit: Int? = 50, weeklyGoalHours: Int? = nil, prefs: GroupMyPrefs = GroupMyPrefs(),
                  joinNeedsApproval: Bool = false, inviteByMembers: Bool = false, invite: GroupInviteState? = nil,
-                 requests: [GroupJoinRequestState] = [], members: [GroupMemberState] = []) {
+                 requests: [GroupJoinRequestState] = [], members: [GroupMemberState] = [], gameBlocks: [String]? = nil) {
+        self.gameBlocks = gameBlocks
         self.groupID = groupID
         self.memberLimit = memberLimit
         self.weeklyGoalHours = weeklyGoalHours
@@ -421,6 +460,47 @@ package struct GroupHomeState: Equatable, Sendable {
 }
 
 /// 새 그룹을 만들 수 있나(`my_account` — GR-04 · SF-10). 내 그룹 시트 '새 그룹 만들기' 부제를 가른다.
+/// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 띠(그룹장 · 부그룹장 · 문 열림 · 보이는 사진 없음). 판정 `GroupsRules.photoBand`.
+package enum GroupPhotoBand: Equatable, Sendable {
+    /// ① 사진 없음(지금 사진 없는 그룹 · 옛 앱으로 만든 그룹) — [올리기].
+    case prompt
+    /// ② 만든 직후 올리기 실패 — [다시 올리기](든 JPEG 을 고르기 없이 올린다).
+    case failed
+    /// ③ 운영자가 가림 — [올리기].
+    case hidden
+    /// ④ 운영자가 잠금 — 단추 없음.
+    case locked
+
+    package var title: String {
+        switch self {
+        case .prompt: return GroupsText.bandPromptTitle
+        case .failed: return GroupsText.bandFailedTitle
+        case .hidden: return GroupsText.bandHiddenTitle
+        case .locked: return GroupsText.bandLockedTitle
+        }
+    }
+
+    package var detail: String? {
+        switch self {
+        case .prompt: return GroupsText.bandPromptDetail
+        case .failed: return GroupsText.bandFailedDetail
+        case .hidden: return GroupsText.bandHiddenDetail
+        case .locked: return nil
+        }
+    }
+
+    package var button: String? {
+        switch self {
+        case .prompt, .hidden: return GroupsText.bandUpload
+        case .failed: return GroupsText.bandRetry
+        case .locked: return nil
+        }
+    }
+
+    /// 실패 띠는 빨간 결(공통 §3 'danger 옅은 바탕').
+    package var isError: Bool { self == .failed }
+}
+
 package enum GroupCreateAbility: Equatable, Sendable {
     case allowed
     /// 이메일로 가입한 계정 — 구글 · 애플 계정만 만든다.
@@ -520,10 +600,13 @@ package struct GroupPublicRowState: Equatable, Identifiable, Sendable {
     package var photoURL: URL?
     /// 〔1.0.24〕 운영자가 이름을 가린 공개 그룹(서버가 `name` 을 null 로 준다 — 계약 §8-5-3). 이 줄의 신고는 [그룹 사진]만.
     package var nameHidden: Bool
+    /// 〔1.0.25 · GGL §3-2〕 들기 전 한 줄('오목·체스는 이 그룹 사람끼리 할 수 없어요' — GGL v2) — 막힘 없음 · 꺼짐(칸 없음) · 모르는 키뿐이면 nil.
+    package var gameBlocksLine: String?
 
     package init(id: String, name: String, memberCount: Int, weeklyGoalHours: Int? = nil, isPublic: Bool = true,
                  needsApproval: Bool = false, isMember: Bool = false, pendingRequestID: String? = nil, photoURL: URL? = nil,
-                 nameHidden: Bool = false) {
+                 nameHidden: Bool = false, gameBlocksLine: String? = nil) {
+        self.gameBlocksLine = gameBlocksLine
         self.id = id
         self.name = name
         self.memberCount = memberCount
@@ -567,6 +650,10 @@ package enum GroupReportTarget: Equatable, Sendable {
     case chatMessage(groupID: String, messageID: Int64)
     /// 사람 신고 — 서버는 닿을 수 있는 사람만 받는다(아니면 invalid, §13-7 11-26). 차단보다 먼저 보낸다.
     case profile(userID: String)
+    /// 〔1.0.25 · F11〕 대결 판의 상대(`report_target('duel_match', p_target_user, p_ref = 판 id)`). 판 id 를 모르면 nil(사람만 싣는다).
+    case duelMatch(userID: String, matchID: String?)
+    /// 〔1.0.25 · F11〕 대기방 줄의 방장(`report_target('duel_room', p_target_user, p_ref = 방 id)`).
+    case duelRoom(userID: String, roomID: String?)
 }
 
 /// 신고 이유는 CheckCore `ContentReportReason`(spam · harassment · inappropriate · other) 그대로 쓴다 — 서버 `report_target` 과

@@ -585,9 +585,10 @@ struct MeWeeklyWorkTests {
         let home = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeTab.swift")
         let stage = try #require(home.range(of: "MeStageCard(store: store)"))
         let row = try #require(home.range(of: "MeMissionsRow(store: store)"), "나 탭 루트에 [미션] 줄이 없다")
-        let lastWeek = try #require(home.range(of: "MeRecordsCard(store: store)"))
+        // 〔새 디자인 2단계 · 대표-07 ①〕 「지난주」(회고 + 리듬)는 잔디 상세로 갔다 — 루트에서 [미션] 카드 다음은 '이번 주 근무 + 잔디' 카드다.
+        let lastWeek = try #require(home.range(of: "MeGrassCard(store: store)"))
         #expect(stage.upperBound < row.lowerBound && row.upperBound < lastWeek.lowerBound,
-                "루트 자리: 무대(루비 칩) → [미션] 줄 → 「지난주」")
+                "루트 자리: 무대(루비 칩) → [미션] 카드 → 이번 주 근무 + 잔디")
         #expect(!home.contains("MeWeeklyWorkCard(store: store)"),
                 "주간 카드가 루트로 되돌아왔다 — 배지가 가리키는 곳이 루트와 미션 화면 둘로 갈린다")
 

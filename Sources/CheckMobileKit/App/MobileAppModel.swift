@@ -448,7 +448,9 @@ public final class MobileAppModel {
             MobileAppModel.isViewing(banner, conversation: router?.visibleConversationPeerID, groupChat: router?.visibleGroupChatID)
         }
         messageBanner.onCleared = { [weak self] in self?.syncMegaphoneBannerDeferral() }
-        messageBanner.onOpen = { [weak router] payload in router?.open(payload.route) }
+        messageBanner.onOpen = { [weak router] payload in
+            if let route = payload.route { router?.open(route) }
+        }
         // 〔1.0.25 · B44〕 끊겼다 돌아오면 실시간 · 지금 탭을 바로.
         connectivity.onReturn = { [weak self] in self?.networkDidReturn() }
         // 〔1.0.25 · A04〕 첫 안내가 탭 앞에 서 있는 동안 알림 설명 시트를 띄우지 않는다(안내 마지막 장이 같은 것을 묻는다).

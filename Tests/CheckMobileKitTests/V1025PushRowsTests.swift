@@ -32,7 +32,8 @@ import Testing
         #expect(all == [.message, .teamChat, .teamJoinRequest, .teamJoinResult] + Self.duels + [.feedbackReply])
         #expect(Set(all) == Set(PushKind.configurable), "설정 줄 전체가 끌 수 있는 목록과 다르다")
         #expect(PushKind.configurable.count == 13)
-        #expect(Set(PushKind.configurable) == Set(PushKind.allCases).subtracting([.workCheck]), "서버 허용 키와 다르다(근무 확인만 빠진다)")
+        // 〔1.0.27 · A12〕 운영자 제보 알림도 앱 줄이 없다(운영자 전용 — 서버 push_prefs 로만).
+        #expect(Set(PushKind.configurable) == Set(PushKind.allCases).subtracting([.workCheck, .feedbackAdmin]), "서버 허용 키와 다르다(근무 확인 · 운영자 제보만 빠진다)")
         #expect(PushKind.duelRows == Self.duels)
     }
 

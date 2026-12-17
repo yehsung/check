@@ -128,7 +128,7 @@ struct TankDuelWindowPanel: View {
         let layout = TankDuelWindowLayout.self
         return VStack(alignment: .leading, spacing: layout.headerSpacing) {
             if let duel {
-                TankDuelHeader(chip: TankDuelText.oneOnOne + " · " + TankDuelText.stake(duel.match?.stake ?? 0))
+                TankDuelHeader(chip: TankDuelText.oneOnOne + " · " + TankDuelText.stake(duel.match?.stake ?? 0), store: duel)
                 TankDuelMatchView(store: duel, me: me(), frameRateMonitor: frameRateMonitor)
             }
         }
@@ -141,6 +141,8 @@ struct TankDuelWindowPanel: View {
 /// 판 화면 머리글 — 탱크 동그라미 · 이름 · 오른쪽 칩('1:1 · 판돈 없이').
 struct TankDuelHeader: View {
     let chip: String
+    /// 판 시계(머리 가운데) — 판 위를 가리지 않게 판 밖에 둔다. nil 이면 시계 없음.
+    var store: TankDuelStore? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -165,6 +167,22 @@ struct TankDuelHeader: View {
                 .overlay(Capsule().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
         }
         .frame(height: TankDuelWindowLayout.headerHeight)
+        .overlay {
+            if let store {
+                TimelineView(.periodic(from: .now, by: 0.25)) { _ in
+                    let scene = TankDuelStage.scene(store: store, now: store.uptime())
+                    if scene.result == nil, let clock = scene.clockText {
+                        Text(clock)
+                            .font(.system(size: 17, weight: .heavy, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(CheckTheme.primaryText)
+                            .padding(.horizontal, 16).frame(height: 32)
+                            .background(Capsule().fill(Color.white.opacity(0.06)))
+                            .overlay(Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -487,7 +505,7 @@ struct TankDuelStage: View {
             // 판이 서기 전 — 그 판 씨앗의 맵을 깔아 보여 준다(두 기기 같은 맵).
             scene.picture = Self.previewPicture(store: store)
             scene.clockText = store.scoreUnknown || match.isFinished ? TankDuelText.unknownScore
-                : TankDuelNoticeText.clockLength(match.rules?.engineRules ?? .standard)
+                : Self.clock(seconds: (match.rules?.engineRules ?? .standard).regulationTicks / TankConst.ticksPerSecond)
         }
         if match.isFinished {
             scene.pointText = nil
@@ -506,6 +524,12 @@ struct TankDuelStage: View {
         return scene
     }
 
+    /// 판 중 시계와 같은 꼴('1:30').
+    static func clock(seconds: Int) -> String {
+        let s = max(0, seconds)
+        return "\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)"
+    }
+
     /// 판이 서기 전 · 세션 없이 끝난 판의 배경 — 그 판 맵에 두 탱크를 처음 자리에 둔 그림.
     @MainActor
     static func previewPicture(store: TankDuelStore) -> TankDuelPicture? {
@@ -515,28 +539,19 @@ struct TankDuelStage: View {
     }
 }
 
-/// 판 위 글(누름을 받지 않는다) — 위 가운데 시계 · 맞힘 띠 · 가운데 3-2-1 · 결과 카드.
+/// 판 위 글(누름을 받지 않는다) — 위 맞힘 띠 · 가운데 3-2-1 · 결과 카드(시계는 머리 가운데).
 struct TankDuelBoardText: View {
     let scene: TankDuelScene
 
     var body: some View {
         ZStack(alignment: .top) {
-            if scene.result == nil, let clock = scene.clockText {
-                Text(clock)
-                    .font(.system(size: 12, weight: .heavy, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, 12).frame(height: 24)
-                    .background(Capsule().fill(Color.black.opacity(0.55)))
-                    .padding(.top, 20)
-            }
             if let point = scene.pointText, scene.result == nil {
                 Text(point)
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, 14).frame(height: 30)
                     .background(Capsule().fill(TankDuelInk.me.opacity(0.85)))
-                    .padding(.top, 54)
+                    .padding(.top, 24)
             }
             if let digit = scene.countdownDigit, scene.result == nil {
                 Text("\(digit)")
@@ -550,7 +565,7 @@ struct TankDuelBoardText: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .frame(width: TankDuelWindowLayout.boardBox.width, height: TankDuelWindowLayout.boardBox.height)
+        .frame(width: TankDuelWindowLayout.boardBox.width, height: TankDuelWindowLayout.boardBox.height, alignment: .top)
     }
 }
 

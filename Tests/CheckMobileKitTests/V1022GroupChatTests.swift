@@ -241,7 +241,8 @@ struct V1022GroupChatTests {
         #expect(!tab.contains("GroupChipBar"), "지금 탭에 칩 줄이 남았다")
         #expect(tab.contains("picker:GroupsRules.pickerEntries(items:groups.items,selectedID:groups.selectedID)"))
         #expect(tab.contains("onSelect:{groups.select($0)}") && tab.contains("onAddGroup:{showsMyGroups=true}"))
-        #expect(tab.contains("GroupSoloCard(onEnterCode:"), "그룹 0개 카드가 빠졌다")
+        // 〔1.0.27 · 20번〕 맨 위 승인 대기 한 줄(pendingLine)이 앞에 붙었다 — 카드 · 코드 넣기 길은 그대로.
+        #expect(tab.contains("GroupSoloCard(pendingLine:") && tab.contains("onEnterCode:{showsMyGroups=true}"), "그룹 0개 카드가 빠졌다")
         let card = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupNowViews.swift").filter { !$0.isWhitespace }
         #expect(!card.contains("structGroupChipBar"), "옛 칩 줄이 남았다")
         #expect(card.contains("Menu{") && card.contains("Button(GroupsText.addGroupChip,systemImage:\"plus\",action:onAddGroup)"))

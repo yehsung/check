@@ -127,11 +127,14 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
         /// 〔A06 · 1.0.27〕 보낸 글 10분 안 지우기(키 `chat_unsend` — A06 계약 §1 · 서버 값이 이미 group 모드 ∧ `app_config.chat_unsend_on`).
         /// 없거나 false 면 [지우기]를 숨긴다(지운 글 자리표는 이 값과 상관없이 그린다). 너그럽게 읽는다(아래 init).
         package var chatUnsend: Bool?
+        /// 〔답장 · CONTRACT-reply-server §0〕 메시지에 답장하기(키 `chat_reply` — 서버 값이 이미 group 모드 ∧ `app_config.chat_reply_on`).
+        /// 없거나 false 면 [답장] 메뉴 · 띠를 숨긴다(받은 답장 말풍선은 이 값과 상관없이 그린다). 너그럽게 읽는다(아래 init).
+        package var chatReply: Bool?
 
         package init(groupsUi: Bool? = nil, teamChat: Bool? = nil, globalRank: Bool? = nil, socialLogin: Bool? = nil,
                      stakeFree: Bool? = nil, personWork: Bool? = nil, avatarFolder: Bool? = nil, chatGroupFormat: Bool? = nil,
                      teamPhoto: Bool? = nil, teamChatHide: Bool? = nil, teamGameBlocks: Bool? = nil, chatReactions: Bool? = nil,
-                     chatUnsend: Bool? = nil) {
+                     chatUnsend: Bool? = nil, chatReply: Bool? = nil) {
             self.groupsUi = groupsUi
             self.teamChat = teamChat
             self.globalRank = globalRank
@@ -145,6 +148,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             self.teamGameBlocks = teamGameBlocks
             self.chatReactions = chatReactions
             self.chatUnsend = chatUnsend
+            self.chatReply = chatReply
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -152,6 +156,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             case teamGameBlocks
             case chatReactions
             case chatUnsend
+            case chatReply
         }
 
         /// 옛 칸은 지금처럼(합성 디코드와 같은 규칙) 읽고, `chatGroupFormat` · `teamPhoto` 만 너그럽게 — boolean 이 아니면 꺼짐(계약 §2-1).
@@ -171,6 +176,7 @@ package struct AppBootstrap: Decodable, Equatable, Sendable {
             teamGameBlocks = (try? c.decodeIfPresent(Bool.self, forKey: .teamGameBlocks)) ?? nil
             chatReactions = (try? c.decodeIfPresent(Bool.self, forKey: .chatReactions)) ?? nil
             chatUnsend = (try? c.decodeIfPresent(Bool.self, forKey: .chatUnsend)) ?? nil
+            chatReply = (try? c.decodeIfPresent(Bool.self, forKey: .chatReply)) ?? nil
         }
     }
 
@@ -254,6 +260,9 @@ package struct GroupGates: Equatable, Sendable {
     /// 〔A06 · 1.0.27〕 보낸 글 10분 안 지우기(`features.chat_unsend`) — group 모드 ∧ 참일 때만(그룹 · 1:1 하나의 문).
     /// chatReactions 와 같이 **이번 실행에서 성공한 부트로만** 판단한다.
     package let chatUnsend: Bool
+    /// 〔답장 · CONTRACT-reply-server §0〕 메시지에 답장하기(`features.chat_reply`) — group 모드 ∧ 참일 때만(그룹 · 1:1 하나의 문).
+    /// chatReactions 와 같이 **이번 실행에서 성공한 부트로만** 판단한다.
+    package let chatReply: Bool
     /// G 전용 동작(빠른 문구만·확성기 그룹 고르기·순위 범위 인자·팀 없는 개인 근무) — 질문 Q13 답 전까지는 모드로 가른다.
     package var isGroupMode: Bool { mode.isGroup }
 
@@ -274,6 +283,7 @@ package struct GroupGates: Equatable, Sendable {
         teamGameBlocks = resolved.resolvedMode.isGroup && features?.teamGameBlocks == true
         chatReactions = resolved.resolvedMode.isGroup && features?.chatReactions == true
         chatUnsend = resolved.resolvedMode.isGroup && features?.chatUnsend == true
+        chatReply = resolved.resolvedMode.isGroup && features?.chatReply == true
     }
 
     package static let legacy = GroupGates(bootstrap: nil)

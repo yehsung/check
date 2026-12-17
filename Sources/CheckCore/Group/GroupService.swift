@@ -206,22 +206,33 @@ extension SupabaseWorkService {
     // MARK: - 대화방 — 공용(legacy = not_enabled)
 
     /// `mentions` — 부른 그룹원 id(`GroupChatMentionRules.mentionsToSend`). 비면 `p_mentions` 키를 싣지 않는다(옛 바이트 그대로).
+    /// 〔답장 · 계약 §1〕 `replyTo` = 원글 id — 값이 있을 때만 `p_reply_to` 를 싣는다. 그 서명이 없는 서버(되돌림 — nil)면 답장 없이 한 번 되묻는다
+    /// (스위치가 꺼진 서버가 `p_reply_to` 를 무시하고 보통 글로 보내는 것과 같은 결과 · 같은 멱등 키).
     package func sendGroupChat(accessToken: String, teamID: String, body: String, clientMessageID: String,
-                               mentions: [String] = []) async throws -> GroupChatSendResponse? {
-        try await optionalRPC("team_chat_send", body: TeamChatSendRequest(pTeamId: teamID, pBody: body, pClientMessageId: clientMessageID,
-                                                                          pMentions: mentions.isEmpty ? nil : mentions),
-                              accessToken: accessToken)
+                               mentions: [String] = [], replyTo: Int64? = nil) async throws -> GroupChatSendResponse? {
+        func post(_ reply: Int64?) async throws -> GroupChatSendResponse? {
+            try await optionalRPC("team_chat_send", body: TeamChatSendRequest(pTeamId: teamID, pBody: body, pClientMessageId: clientMessageID,
+                                                                              pMentions: mentions.isEmpty ? nil : mentions, pReplyTo: reply),
+                                  accessToken: accessToken)
+        }
+        if let replyTo, let answer = try await post(replyTo) { return answer }
+        return try await post(nil)
     }
 
     /// 사진 글(계약 §13-7 서명). 사진은 먼저 버킷 `team-chat-photos` 의 `GroupChatPhotoPath.objectPath` 에 올리고 그 경로를 싣는다.
+    /// 〔답장〕 `replyTo` 는 `sendGroupChat` 과 같은 규칙.
     package func sendGroupChatPhoto(accessToken: String, teamID: String, photoPath: String, width: Int, height: Int,
-                                    body: String?, clientMessageID: String) async throws -> GroupChatSendResponse? {
-        try await optionalRPC(
-            "team_chat_send_photo",
-            body: TeamChatSendPhotoRequest(pTeamId: teamID, pPhotoPath: photoPath, pWidth: width, pHeight: height,
-                                           pClientMessageId: clientMessageID, pBody: body),
-            accessToken: accessToken
-        )
+                                    body: String?, clientMessageID: String, replyTo: Int64? = nil) async throws -> GroupChatSendResponse? {
+        func post(_ reply: Int64?) async throws -> GroupChatSendResponse? {
+            try await optionalRPC(
+                "team_chat_send_photo",
+                body: TeamChatSendPhotoRequest(pTeamId: teamID, pPhotoPath: photoPath, pWidth: width, pHeight: height,
+                                               pClientMessageId: clientMessageID, pBody: body, pReplyTo: reply),
+                accessToken: accessToken
+            )
+        }
+        if let replyTo, let answer = try await post(replyTo) { return answer }
+        return try await post(nil)
     }
 
     package func fetchGroupChatPage(accessToken: String, teamID: String, before: Int64?, limit: Int?) async throws -> GroupChatPage? {

@@ -1178,11 +1178,16 @@ package actor SupabaseWorkService {
     /// 두 번째에 그 행을 `duplicate: true` 로 돌려준다 — 응답을 잃은 전송을 **같은 키로** 다시 보내도 말이 두 번
     /// 가지 않는다. 키를 만들고 언제 재사용할지는 스토어가 정한다(같은 키 = 같은 한 번의 전송 의도).
     /// nil 이면 옛 두 키 모양 그대로 나간다(`SendMessageRequest` 주석).
+    ///
+    /// 〔답장 · 계약 CONTRACT-reply-server §1〕 `replyTo` 는 원글 id(uuid) — 값이 있을 때만 `p_reply_to` 를 싣는다(없으면 지금 바이트 그대로).
+    /// 그 서명이 없는 서버(되돌림 — 404)면 **같은 키로 한 번** 답장 없이 되묻는다(스위치가 꺼진 서버가 `p_reply_to` 를 무시하고 보통 글로
+    /// 보내는 것과 같은 결과). 404 는 아무것도 실행되지 않았다는 뜻이라 두 통이 되지 않는다.
     package func sendMessage(
         accessToken: String,
         to userID: String,
         body: String,
-        clientMessageID: String? = nil
+        clientMessageID: String? = nil,
+        replyTo: String? = nil
     ) async throws -> PokeSendResponse {
         switch MessageBody.validate(body) {
         case .empty:
@@ -1192,17 +1197,28 @@ package actor SupabaseWorkService {
             // 로컬이냐 서버냐에 따라 다른 숫자를 말한다(문구를 만드는 자리는 한 곳이어야 한다).
             return PokeSendResponse(status: "too_long", maxLength: maxLength)
         case .ok(let normalized):
-            func post(_ key: String?) async throws -> Data {
+            func post(_ key: String?, reply: String? = nil) async throws -> Data {
                 try await send(
                     path: "/rest/v1/rpc/send_message",
                     method: "POST",
-                    body: SendMessageRequest(pTo: userID, pBody: normalized, pClientMessageId: key),
+                    body: SendMessageRequest(pTo: userID, pBody: normalized, pClientMessageId: key, pReplyTo: reply),
                     accessToken: accessToken,
                     prefer: nil
                 )
             }
             let data: Data
-            if let clientMessageID {
+            if let replyTo, !replyTo.isEmpty {
+                do {
+                    data = try await post(clientMessageID, reply: replyTo)
+                } catch let error as SupabaseWorkServiceError where BlockReportRules.isMissingFunction(error) {
+                    // 〔답장〕 `p_reply_to` 를 모르는 서버 — 답장 없이 한 번(멱등 키는 그대로 · 그것도 모르면 아래 옛 모양).
+                    do {
+                        data = try await post(clientMessageID)
+                    } catch let error as SupabaseWorkServiceError where clientMessageID != nil && BlockReportRules.isMissingFunction(error) {
+                        data = try await post(nil)
+                    }
+                }
+            } else if let clientMessageID {
                 do {
                     data = try await post(clientMessageID)
                 } catch let error as SupabaseWorkServiceError where BlockReportRules.isMissingFunction(error) {

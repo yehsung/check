@@ -13,6 +13,11 @@ package struct GroupChatSendResponse: Decodable, Equatable, Sendable {
     package var reason: String?
     /// `rate_limited` 일 때 한도가 풀리는 데 남은 초(≥ 1).
     package var retryAfterSeconds: Int?
+    /// 〔답장 · 계약 §1〕 ok · duplicate 에 실리는 원글 요약(답장이 아니면 null · 옛 서버는 칸 없음). 너그럽게 읽음 — `reply`.
+    package var replyTo: ChatReplyField?
+
+    /// 보낸 글의 원글 요약(없으면 nil).
+    package var reply: ChatReplyTo? { replyTo?.value }
 
     /// 사진 거절 사유(칸이 없으면 nil — 옛 서버).
     package var photoRefusal: GroupChatPhotoRefusal? {
@@ -84,7 +89,12 @@ package struct GroupChatMessage: Decodable, Equatable, Sendable, Identifiable {
     package var mentionsMe: GroupChatLenientFlag?
     /// 이모지 반응(REACTIONS-HIDE-contract §2-1 — 늘 배열 · 내 시점 · 차단 사이 빠짐 · 가린 글은 `[]`). 너그럽게 읽음. 옛 서버 · 칸 없음 = nil.
     package var reactions: ChatLenientList<ChatReactionRow>?
+    /// 〔답장 · 계약 §2〕 답장이면 원글 요약(내 시점 — 볼 수 없는 원글은 `gone`). 너그럽게 읽음. 옛 서버 · 칸 없음 = nil.
+    package var replyTo: ChatReplyField?
     package var id: Int64 { messageId }
+
+    /// 그릴 원글 요약(가린 글은 없음 — 서버도 null 을 준다).
+    package var reply: ChatReplyTo? { hidden == true ? nil : replyTo?.value }
 
     /// 그릴 칩(아는 키 · 표 차례). 가린 글은 없음.
     package var reactionChips: [ChatReactionChip] {
@@ -201,6 +211,8 @@ package struct TeamChatSendRequest: Encodable, Sendable {
     package let pClientMessageId: String
     /// 부른 그룹원 id(멘션 계약 §1 — 서로 다른 10개까지). **고른 사람이 없으면 nil → 키째 빠진다**(옛 바이트 그대로).
     package var pMentions: [String]? = nil
+    /// 〔답장 · 계약 §1〕 원글 id(그룹 글 숫자). **답장이 아니면 nil → 키째 빠진다**(옛 바이트 그대로).
+    package var pReplyTo: Int64? = nil
 }
 
 /// `team_chat_send_photo(p_team_id, p_photo_path, p_width, p_height, p_client_message_id, p_body default null)`(계약 §13-7 서명 고침).
@@ -212,6 +224,8 @@ package struct TeamChatSendPhotoRequest: Encodable, Sendable {
     package let pHeight: Int
     package let pClientMessageId: String
     package var pBody: String?
+    /// 〔답장 · 계약 §1〕 원글 id(그룹 글 숫자). 답장이 아니면 nil → 키째 빠진다.
+    package var pReplyTo: Int64? = nil
 }
 
 package struct TeamChatPageRequest: Encodable, Sendable {

@@ -1382,6 +1382,23 @@ struct SyncRaceTests {
         return false
     }
 
+    /// 넛지 재개의 **되열기** PATCH(id=eq.<그 세션> · 본문 `"ended_at":null`)가 나간 순간까지 기다린다. id 만 보면 7분 정리 자신의 닫기
+    /// PATCH(같은 id · 이미 기록됨)에 곧바로 맞아, 기다림이 0이 되고 레이스를 하나도 재지 못한다(리뷰 12-18 — 그 시험이 공허했던 까닭).
+    private func waitForReopenPatch(host: String, sessionID: String, timeout: Duration = .seconds(3)) async -> Bool {
+        let deadline = ContinuousClock().now + timeout
+        while ContinuousClock().now < deadline {
+            // 요청과 본문은 같은 잠금 아래 같은 순서로 쌓인다 — 요청을 먼저 읽으면 zip 이 어긋나지 않는다.
+            let sent = zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host))
+            if sent.contains(where: { request, body in
+                request.url?.path == "/rest/v1/work_sessions" && request.httpMethod == "PATCH"
+                    && request.url?.query?.contains("id=eq.\(sessionID)") == true
+                    && body.contains("\"ended_at\":null")
+            }) { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return false
+    }
+
     @Test
     func autoCloseDoesNotOverwriteWorkStartedDuringItsRoundTrip() async {
         // 회귀 지점: 자리 비움 자동 마감은 stopWork RPC **이전**에만 근무 상태 write 세대를 봤다. 왕복(수백 ms)
@@ -1447,15 +1464,15 @@ struct SyncRaceTests {
         await store.refreshTeamStatus()
         #expect(store.canResumeRecentlyClosedSession())
         let oldStart = store.lastAutoClosedStartedAt
+        // 전제(0.4.9): 넛지 재개는 되열기 전에 그 행을 읽는다 — 7분 정리가 남긴 사유(abandoned)라야 되열기 PATCH 까지 간다.
+        #expect(URLProtocolStub.closeFactsRow(forHost: testHost, id: "50000000-0000-0000-0000-000000000001")?.autoClosedReason == "abandoned")
 
         let undo = Task { await store.performResumeRecentlyClosedSession() }
-        // 재개 PATCH(id=eq.<옛 세션>)가 날아간 순간을 잡는다 — 응답은 아직 오지 않았다.
-        let sawReopenPatch = await waitForRequest(host: testHost) {
-            $0.url?.path == "/rest/v1/work_sessions"
-                && $0.httpMethod == "PATCH"
-                && $0.url?.query?.contains("id=eq.50000000-0000-0000-0000-000000000001") == true
-        }
-        #expect(sawReopenPatch)
+        // 재개 **되열기** PATCH 가 날아간 순간을 잡는다(사이 세션 GET · 그 행 GET 다음) — 응답은 아직 오지 않았다(지연 호스트).
+        let sawReopenPatch = await waitForReopenPatch(host: testHost, sessionID: "50000000-0000-0000-0000-000000000001")
+        #expect(sawReopenPatch, "되열기 PATCH 가 나가지 않았다 — 레이스 창이 없어 아래 단언이 공허해진다")
+        // 레이스 창이 실재한다: 재개 Task 는 startedAt 가드를 이미 지나 왕복 중이고, 로컬은 아직 비근무다.
+        #expect(store.startedAt == nil)
 
         let manualStart = Date()
         store.start(now: manualStart)

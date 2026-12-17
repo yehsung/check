@@ -276,4 +276,74 @@ import Testing
         #expect(!AingKeychain.staleTolerantKeys.contains(AingKeychain.accessTokenKey))
         #expect(!AingKeychain.staleTolerantKeys.contains(AingKeychain.refreshTokenKey))
     }
+
+    // MARK: 3차(12-18 리뷰 important) — 실행 갱신이 일시 실패해 자리표시가 서버에 닿아도 401 이 갱신으로 이어진다
+
+    @Test("실행 갱신이 오프라인으로 실패해 자리표시를 쥔 채 들어가도 서버의 401 PGRST301(서명 거절)이 갱신 · 재시도로 이어진다(기준선: 그 갱신이 치명이면 1차처럼 로그아웃)")
+    func placeholderRecoversThroughTheServer401AfterAnOfflineLaunch() async throws {
+        // 리뷰 C03 2차 important: 코어 `serviceError` 가 PostgREST `code` 를 못 봐 자리표시가 받는 401 PGRST301 'JWSError JWSInvalidSignature' 를
+        // `.authMessage` 로 접었다 — `withMobileSessionRetry` 가 갱신하지 않아 다음 실행까지 모든 요청이 실패했다(실행 갱신이 일시 실패한 길).
+        let fresh = BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(7200), salt: "fresh")
+        let placeholder = "Bearer \(SupabaseSession.expiredAccessTokenPlaceholder)"
+        let signatureRejected = MobileStubResponse.json(
+            #"{"code":"PGRST301","details":null,"hint":null,"message":"JWSError JWSInvalidSignature"}"#, status: 401)
+        func launch(afterOffline grant: MobileStubResponse, label: String) async -> (MobileSessionStore, InMemoryTokenVault, [MobileStubRequest]) {
+            let host = BaseStub.makeHost(label)
+            let grants = BaseLockedBox(0)
+            MobileStubURLProtocol.register(host: host, responder: BaseSessionHardeningTests.server { request in
+                if request.path == "/auth/v1/token" {
+                    var attempt = 0
+                    grants.mutate { $0 += 1; attempt = $0 }
+                    // 첫 grant(실행 갱신)는 오프라인 — 일시 실패라 자리표시를 쥔 채 로그인 상태로 들어간다.
+                    return attempt == 1 ? .networkFailure() : grant
+                }
+                return BaseStub.bearer(request) == placeholder ? signatureRejected : nil
+            })
+            let storage = BaseStub.makeStorage(label)
+            defer { BaseStub.tearDown(host: host, storage: storage) }
+            let vault = InMemoryTokenVault()
+            vault.write(BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(3600), salt: "a1"), key: AingKeychain.accessTokenKey)
+            vault.write("r1", key: AingKeychain.refreshTokenKey)
+            storage.defaults.set("user-1", forKey: AingSharedKeys.userID)
+            // 회전 persist(): access 의 갱신 · 정리 삭제가 함께 거절되고(오염) refresh write 는 성공했다.
+            vault.failsWrites = true
+            vault.failsDeletes = true
+            vault.write(BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(7200), salt: "a2"), key: AingKeychain.accessTokenKey)
+            vault.failsWrites = false
+            vault.failsDeletes = false
+            vault.write("r2", key: AingKeychain.refreshTokenKey)
+
+            let session = MobileSessionStore(
+                service: BaseStub.makeService(host: host), vault: vault, storage: storage, appInfo: BaseStub.appInfo,
+                installationID: BaseSessionHardeningTests.installation, clock: BaseTestClock().clock)
+            session.clientReleaseTimeoutSeconds = 0
+            await session.launch()
+            await session.pendingDeviceRegistration?.value
+            await session.pendingProfileRefresh?.value
+            await session.pendingBootstrap?.value
+            return (session, vault, baseRequests(host: host))
+        }
+
+        let (session, vault, requests) = await launch(
+            afterOffline: BaseStub.authResponse(access: fresh, refresh: "r3", userID: "user-1"), label: "v1027-placeholder-401")
+        #expect(requests.contains { $0.path != "/auth/v1/token" && BaseStub.bearer($0) == placeholder },
+                "전제: 실행 갱신이 실패해 자리표시가 서버에 닿았다")
+        #expect(session.phase == .signedIn, "맞는 refresh 가 있는데 로그인 화면으로 떨어졌다(\(session.phase))")
+        #expect(session.session?.accessToken == fresh, "자리표시를 쥔 채 남았다 — 401 이 갱신으로 이어지지 않았다")
+        #expect(session.session?.refreshToken == "r3")
+        #expect(vault.read(AingKeychain.accessTokenKey) == fresh)
+        #expect(vault.isPoisoned(AingKeychain.accessTokenKey) == false, "갱신한 새 토큰의 write 가 표식을 지우지 않았다")
+        let grants = requests.filter { $0.path == "/auth/v1/token" }
+        #expect(grants.count >= 2, "401 뒤 갱신하지 않았다(grant \(grants.count)번)")
+        #expect(grants.dropFirst().first?.bodyText.contains(#""refresh_token":"r2""#) == true, "금고의 맞는 refresh(r2)로 갱신해야 한다")
+        #expect(requests.contains { $0.path != "/auth/v1/token" && BaseStub.bearer($0) == "Bearer \(fresh)" }, "새 토큰으로 다시 묻지 않았다")
+
+        // ★ 기준선 갈림: 401 뒤 갱신이 치명(회전 전 토큰 · 세션 가족 폐기)이면 1차처럼 로그아웃 — 금고의 토큰도 비운다.
+        let (revoked, revokedVault, revokedRequests) = await launch(afterOffline: BaseStub.invalidGrant, label: "v1027-placeholder-401-revoked")
+        #expect(revokedRequests.filter { $0.path == "/auth/v1/token" }.count >= 2, "401 뒤 갱신을 시도하지 않았다")
+        #expect(revoked.phase == .signedOut, "거절된 refresh 를 쥔 채 남았다(\(revoked.phase))")
+        #expect(revoked.session == nil)
+        #expect(revokedVault.read(AingKeychain.accessTokenKey) == nil)
+        #expect(revokedVault.read(AingKeychain.refreshTokenKey) == nil)
+    }
 }

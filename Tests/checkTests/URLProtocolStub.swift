@@ -197,6 +197,17 @@ final class URLProtocolStub: URLProtocol {
            request.value(forHTTPHeaderField: "Authorization") == "Bearer old-access-token" {
             return 401
         }
+        // 〔C03 3차〕 같은 호스트군이 실행 복원의 만료 자리표시(`SupabaseSession.expiredAccessTokenPlaceholder` — 서명 가짜)도 거절한다.
+        // 본문은 아래 responseData 의 짝: 서명 검사에서 먼저 떨어지는 PostgREST 의 실제 모양(PGRST301 · JWSInvalidSignature).
+        if request.url?.host?.hasSuffix("expired-token") == true,
+           request.url?.path.hasPrefix("/rest/v1/") == true,
+           request.value(forHTTPHeaderField: "Authorization") == "Bearer \(SupabaseSession.expiredAccessTokenPlaceholder)" {
+            return 401
+        }
+        // 〔C03 3차〕 `revoked-` 호스트는 refresh grant 를 GoTrue 처럼 거절한다(회전 전 토큰 재사용 · 세션 가족 폐기) — 치명 갈래 재현.
+        if request.url?.host?.hasPrefix("revoked-") == true, request.url?.path == "/auth/v1/token" {
+            return 400
+        }
         if request.url?.host == "stop-fails",
            request.url?.path == "/rest/v1/work_sessions",
            request.httpMethod == "PATCH" {
@@ -297,6 +308,14 @@ final class URLProtocolStub: URLProtocol {
            request.url?.path.hasPrefix("/rest/v1/") == true,
            request.value(forHTTPHeaderField: "Authorization") == "Bearer old-access-token" {
             return Data(#"{"code":"PGRST301","message":"JWT expired"}"#.utf8)
+        }
+        if request.url?.host?.hasSuffix("expired-token") == true,
+           request.url?.path.hasPrefix("/rest/v1/") == true,
+           request.value(forHTTPHeaderField: "Authorization") == "Bearer \(SupabaseSession.expiredAccessTokenPlaceholder)" {
+            return Data(#"{"code":"PGRST301","details":null,"hint":null,"message":"JWSError JWSInvalidSignature"}"#.utf8)
+        }
+        if request.url?.host?.hasPrefix("revoked-") == true, request.url?.path == "/auth/v1/token" {
+            return Data(#"{"code":400,"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}"#.utf8)
         }
         if request.url?.host == "device-table-missing",
            request.url?.path == "/rest/v1/token_usage_device_monthly" {
@@ -1522,6 +1541,8 @@ final class URLProtocolStub: URLProtocol {
         return host == "team-hours-test"
             || host == ownSessionFixedClockHost
             || host == "expired-token"
+            // 〔C03 3차〕 만료 자리표시로 복원한 세션의 401 → 갱신 → 재시도(V0409TokenVaultPoisonTests).
+            || host == "placeholder-expired-token"
             || host == "stop-fails"
             || host == "signout-refresh-race"
             // 기기별 소유 주장 결합/스키마 부재 검증 호스트도 팀 픽스처가 필요하다(상태 행이 있어야

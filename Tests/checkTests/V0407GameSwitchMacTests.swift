@@ -62,11 +62,11 @@ private func gwWait(_ condition: @MainActor () -> Bool) async -> Bool {
 @Suite("게임 스위치 · 맥(12-12) — 서버가 끈 게임은 칸 · 문 · 신청째 숨고, 켜면 다시 보인다", .serialized)
 @MainActor
 struct V0407GameSwitchMacTests {
-    @Test("키 18 = 혼자 6 + 같이 하기 문 12 · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
+    @Test("키 19 = 혼자 6 + 같이 하기 문 13 · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
     func keysMatchTheContract() {
         let solo = MiniGameKind.macCases.map(\.switchKey)
         let doors = MiniGameDuelDoor.allCases.map(\.switchKey)
-        #expect(solo.count == 6 && doors.count == 12)
+        #expect(solo.count == 6 && doors.count == 13)
         #expect(Set(solo).isDisjoint(with: Set(doors)), "혼자 칸과 문이 같은 키를 쓴다 — 1:1 만 꺼도 혼자 칸이 숨는다")
         #expect(Set(solo).union(doors) == Set(GameSwitchKey.allCases), "맥 칸 · 문 키가 서버 game_switch_keys() 18 과 다르다")
         #expect(MiniGameDuelDoor.tetris.switchKey == .tetrisDuel)

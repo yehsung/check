@@ -137,6 +137,8 @@ struct CheckMenuView: View {
         case hillDuelInvite
         /// 받은 **박치기 축구 1:1** 신청(1분). 알까기 뒤다(밀려도 신청은 서버에 남아 창 로비에서 다시 보인다).
         case bumpSoccerInvite
+        /// 받은 **탱크 1:1** 신청(1분). 축구 뒤다.
+        case tankDuelInvite
         /// 지난주 회고 안내(주 1회).
         case retro
         /// 내 제보에 답장이 왔다는 안내(v0.3.14). 회고보다 덜 급한 이유는 회고가 '이번 주에 딱 하루'
@@ -198,6 +200,7 @@ struct CheckMenuView: View {
     static let hillDuelInviteBannerHeight: CGFloat = 92
     /// 받은 박치기 축구 1:1 신청 배너. `BumpSoccerInviteBanner` 는 다른 대결 배너와 **같은 모양**이라 높이도 같다.
     static let bumpSoccerInviteBannerHeight: CGFloat = 92
+    static let tankDuelInviteBannerHeight: CGFloat = 92
     /// 토큰 소모량 행 높이(pt, spacing 포함).
     static let tokenUsageRowHeight: CGFloat = 53
     /// AI 리밋 카드 높이(pt, spacing 포함 — v0.3.46). **제공자 수에 따라 자란다**: 별도 창을 접고 카드를
@@ -727,6 +730,32 @@ struct CheckMenuView: View {
         WindowTopAnchor.dismissMenuPopover()
     }
 
+    private var tankDuelBannerInvite: TankDuelInviteRow? { store.tankDuel.visibleInvites.first }
+
+    private func joinTankDuelInvite(_ room: TankDuelInviteRow) {
+        let duel = store.tankDuel
+        Task { @MainActor in
+            await duel.respond(matchID: room.matchId, accept: true)
+            duel.openWindow()
+            WindowTopAnchor.dismissMenuPopover()
+        }
+    }
+
+    @ViewBuilder
+    private var tankDuelInviteBanner: some View {
+        if topBanner == .tankDuelInvite, let room = tankDuelBannerInvite {
+            TankDuelInviteBanner(
+                room: room,
+                isBusy: store.tankDuel.isWorking,
+                onJoin: { joinTankDuelInvite(room) },
+                onDecline: { let duel = store.tankDuel; Task { @MainActor in await duel.respond(matchID: room.matchId, accept: false) } },
+                onOpen: { store.tankDuel.openWindow(); WindowTopAnchor.dismissMenuPopover() },
+                blockReason: store.tankDuelInviteBlockReason(room.matchId),
+                moreCount: moreInviteCount
+            )
+        }
+    }
+
     @ViewBuilder
     private var bumpSoccerInviteBanner: some View {
         if topBanner == .bumpSoccerInvite, let room = bumpSoccerBannerInvite {
@@ -899,6 +928,9 @@ struct CheckMenuView: View {
             out.append((.bumpSoccerInvite, TopBannerOrder.expiry(r),
                         previewBumpSoccerInvite != nil ? 1 : max(1, store.bumpSoccerDuel.visibleInvites.count)))
         }
+        if let r = tankDuelBannerInvite {
+            out.append((.tankDuelInvite, TopBannerOrder.expiry(r), max(1, store.tankDuel.visibleInvites.count)))
+        }
         return out
     }
 
@@ -963,6 +995,9 @@ struct CheckMenuView: View {
         case .bumpSoccerInvite:
             return inviteBannerHeight(stake: bumpSoccerBannerInvite?.stake,
                                       blockReason: bumpSoccerBannerInvite.flatMap { store.bumpSoccerInviteBlockReason($0.matchId) })
+        case .tankDuelInvite:
+            return inviteBannerHeight(stake: tankDuelBannerInvite?.stake,
+                                      blockReason: tankDuelBannerInvite.flatMap { store.tankDuelInviteBlockReason($0.matchId) })
         case .retro: return Self.inlineBannerHeight
         // 회고와 같은 InlineActionBanner 한 줄이라 높이도 같다(배너는 동시에 하나뿐이므로 더하지 않는다).
         case .feedbackReply: return Self.inlineBannerHeight
@@ -1276,6 +1311,7 @@ struct CheckMenuView: View {
                     tugInviteBanner
                     hillDuelInviteBanner
                     bumpSoccerInviteBanner
+                    tankDuelInviteBanner
                     TeamlessPanel(store: store)
                     FooterBar(store: store)
                 }
@@ -1325,6 +1361,7 @@ struct CheckMenuView: View {
                     hillDuelInviteBanner
                     // 받은 박치기 축구 1:1 신청도 **같은 자리**(창을 여는 길이 사이드바 · 이 배너 · 말풍선뿐이다).
                     bumpSoccerInviteBanner
+                    tankDuelInviteBanner
                     // v0.2.47 — 자리 비움 [되돌리기] 배너는 없앴다. 최근 30분 안에 자동 마감된 내 세션은
                     // 사용자가 버튼을 누를 필요 없이 복귀가 감지되는 순간 스스로 재개된다
                     // (WorkTimerStore.canResumeRecentlyClosedSession → CheckOverlayController.nudgeAutoStart).
@@ -2141,6 +2178,8 @@ struct MenuBarStatusLabel: View {
     var hasJoinOutcome: Bool = false
     /// 안 본 콕이 있다(`unreadPokePeerIDs`).
     var hasUnreadPokes: Bool = false
+    /// 받은 **탱크 1:1** 신청이 있다(맨 뒤에 선언).
+    var hasTankDuelInvite: Bool = false
 
     /// 점을 켜는 사유들(순수 값). 비어 있으면 점이 없다.
     var dotReasons: MenuBarDotReasons {
@@ -2157,7 +2196,8 @@ struct MenuBarStatusLabel: View {
             updateRequired: updateRequired,
             joinRequests: joinRequestCount,
             joinOutcome: hasJoinOutcome,
-            unreadPokes: hasUnreadPokes
+            unreadPokes: hasUnreadPokes,
+            tankDuelInvite: hasTankDuelInvite
         )
     }
 
@@ -2325,6 +2365,7 @@ struct MenuBarDotReasons: Equatable, Sendable {
     var joinRequests: Int = 0
     var joinOutcome: Bool = false
     var unreadPokes: Bool = false
+    var tankDuelInvite: Bool = false
 
     static let unreadMessagesText = "새 메시지"
     static let gomokuInviteText = "오목 신청"
@@ -2340,6 +2381,7 @@ struct MenuBarDotReasons: Equatable, Sendable {
     static let tugInviteText = TugInviteText.dotReason
     static let hillDuelInviteText = HillDuelInviteText.dotReason
     static let bumpSoccerInviteText = BumpSoccerInviteText.dotReason
+    static let tankDuelInviteText = TankDuelInviteText.dotReason
     static let openReportsText = "처리할 신고"
 
     var isEmpty: Bool {
@@ -2350,6 +2392,7 @@ struct MenuBarDotReasons: Equatable, Sendable {
             && !hillDuelInvite
             && !bumpSoccerInvite
             && !signedOut && !updateRequired && joinRequests <= 0 && !joinOutcome && !unreadPokes
+            && !tankDuelInvite
     }
 
     /// 켜진 사유들의 문구(순서 고정). 하나도 없으면 nil — 점이 없으니 설명할 것도 없다.
@@ -2386,6 +2429,7 @@ struct MenuBarDotReasons: Equatable, Sendable {
         if hillDuelInvite { parts.append(Self.hillDuelInviteText) }
         // 박치기 축구 1:1 신청(1분)은 알까기 뒤다(팝오버 배너 · 사이드바와 같은 순서).
         if bumpSoccerInvite { parts.append(Self.bumpSoccerInviteText) }
+        if tankDuelInvite { parts.append(Self.tankDuelInviteText) }
         // 신고는 업데이트보다 급하다(24시간 약속) — 사람이 기다리는 두 사유 다음, 앱 업데이트 앞.
         if openReports { parts.append(Self.openReportsText) }
         if updateAvailable { parts.append(MenuBarStatusLabel.updateDotAccessibilityDescription) }

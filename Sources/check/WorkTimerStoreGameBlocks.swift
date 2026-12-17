@@ -35,6 +35,11 @@ extension WorkTimerStore {
         bumpSoccerDuel.inviteBlockReason(matchID)
     }
 
+    /// 받은 탱크 1:1 신청의 그룹 막기 까닭(축구와 같은 꼴).
+    func tankDuelInviteBlockReason(_ matchID: String) -> String? {
+        tankDuel.inviteBlockReason(matchID)
+    }
+
     /// 앱 조립 — 고리가 없던 열 스토어에 같은 고리를 단다(대기방 · 언덕 · 박치기 축구는 attach 자리에서 따로 단다).
     /// 고리가 있어야 `game_blocked` 가 그룹 이름 붙은 까닭으로 바뀌고 그룹 목록을 다시 읽는다.
     func installGameBlockHooks() {

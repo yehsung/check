@@ -231,7 +231,7 @@ struct V03xxReversiSidebarTests {
         #expect(RSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         // 알까기는 맨 아래 여덟째다. 기존 문 순서는 그대로다.
         #expect(RSB.layout.sidebarDuelRows == 9)  // 0.4.4.1 에서 윷놀이 · 줄다리기 줄을 내림 — 여덟 + 박치기 축구
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
 
         let inner = RSB.windowHeight - RSB.layout.contentPadding * 2
         #expect(inner == 442 && RSB.layout.sidebarInnerHeight == inner)
@@ -397,6 +397,7 @@ struct V03xxReversiSidebarTests {
                 continue
             case .hillDuel: invites.hillDuel = true
             case .bumpSoccer: invites.bumpSoccer = true
+            case .tankDuel: invites.tankDuel = true
             case .alkkagi:
                 #expect(!invites[door])
                 #expect(MiniGameDuelInvites.scrollTarget(from: none, to: invites) == nil)
@@ -425,13 +426,15 @@ struct V03xxReversiSidebarTests {
             // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(주석은 소스 계약이 걷어 내므로 알까기 바로 뒤가 언덕 1:1 이다).
             // 언덕 드라이브 1:1 문은 서버 문이 열려야 선다(닫힌 동안 보이는 마지막 문은 박치기 축구).
             "if showsHillDuel { MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() } } ",
-            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } }",
+            "MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() } ",
+            // 탱크 1:1 문도 서버 문이 열려야 선다(12-18).
+            "if showsTankDuel { MiniGameTankDuelEntryButton(hasInvite: invites.tankDuel) { onTankDuel() } } }",
         ].joined()
         #expect(panel.contains(order), "기존 같이 하기 문 뒤에 알까기가 마지막으로 서지 않았다")
         // 0.4.4.1: 윷놀이 · 줄다리기 문은 사이드바에 없다(다시 열 때 이 두 줄을 걷는다).
         #expect(!panel.contains("MiniGameYutEntryButton(") && !panel.contains("MiniGameTugEntryButton("), "내린 윷놀이 · 줄다리기 문이 사이드바에 남았다")
         // 줄 순서와 저절로 굴리기의 자리표 순서가 같은 목록이다(선언은 합칠 때 다른 파일로 옮겨 가므로 글자가 아니라 값으로 잰다).
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer],
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel],
                 "문 목록 순서가 줄 순서와 다르다")
 
         let alone = CGRect(x: 6, y: (RSB.layout.sidebarRowHeight - RSB.layout.sidebarIconSize) / 2,

@@ -33,6 +33,7 @@ extension MiniGameDuelDoor {
         case .tug: .tug
         case .hillDuel: .hillDuel
         case .bumpSoccer: .bumpSoccer
+        case .tankDuel: .tankDuel
         }
     }
 }
@@ -69,6 +70,7 @@ extension WorkTimerStore {
         set(tug.isSwitchedOff, .tug) { tug.isSwitchedOff = $0 }
         set(hillDuel.isSwitchedOff, .hillDuel) { hillDuel.isSwitchedOff = $0 }
         set(bumpSoccerDuel.isSwitchedOff, .bumpSoccer) { bumpSoccerDuel.isSwitchedOff = $0 }
+        set(tankDuel.isSwitchedOff, .tankDuel) { tankDuel.isSwitchedOff = $0 }
         let rooms = Set(DuelRoomGame.allCases.filter { off.contains($0.switchKey) })
         if duelRooms.switchedOffGames != rooms { duelRooms.switchedOffGames = rooms }
     }
@@ -107,6 +109,7 @@ extension WorkTimerStore {
         case .tug: tug.isHiddenBySwitch
         case .hillDuel: hillDuel.isHiddenBySwitch
         case .bumpSoccer: bumpSoccerDuel.isHiddenBySwitch
+        case .tankDuel: tankDuel.isHiddenBySwitch
         }
     }
 

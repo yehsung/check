@@ -53,6 +53,17 @@ package nonisolated struct TankDuelPicture: Equatable, Sendable {
         self.countdownDigit = countdownDigit
     }
 
+    /// 판이 서기 전 · 세션 없이 끝난 판의 배경 — 엔진(보통 막 깐 판) 그대로, 어긋남 · 띠 · 연출 없이.
+    package init(preview e: TankDuelEngine, seat: TankDuelSeat) {
+        engine = e
+        self.seat = seat
+        peerOffset = LockstepPoint(x: 0, y: 0)
+        hud = TankDuelHUD(engine: e, mySlot: seat.side)
+        point = nil
+        effects = []
+        countdownDigit = nil
+    }
+
     /// 연출 하나가 사는 걸음(0.5초).
     package static let effectTicks = 30
 }
@@ -62,5 +73,34 @@ extension TankDuelStore {
     package func picture(at now: TimeInterval) -> TankDuelPicture? {
         guard let session, let match, let seat = match.seat else { return nil }
         return TankDuelPicture(session: session, seat: seat, pointFlash: pointFlash, effects: effects, countdownDigit: countdownDigit(at: now))
+    }
+}
+
+extension TankDuelEngine {
+    /// 화면 방향 사본 — 자리 1 이면 판을 180° 돌린 모습(칸 · 탱크 · 포탄 · 지뢰 · 연출 자리 · 포탑 · 이동 방향).
+    /// **그리기 전용**이다: 걸음을 돌리거나 지문 · 판정에 쓰지 않는다(자리 0 은 그대로 돌려준다).
+    package func screenView(seat: TankDuelSeat) -> TankDuelEngine {
+        guard seat.rotated else { return self }
+        var v = self
+        v.cells = Array(cells.reversed())
+        for i in v.tanks.indices {
+            v.tanks[i].x = seat.screenX(engine: tanks[i].x)
+            v.tanks[i].y = seat.screenY(engine: tanks[i].y)
+            v.tanks[i].aim = seat.screenAim(engine: tanks[i].aim)
+            v.tanks[i].aimTarget = seat.screenAim(engine: tanks[i].aimTarget)
+            v.tanks[i].facing = seat.engineMove(screen: tanks[i].facing)
+        }
+        for i in v.shells.indices {
+            v.shells[i].x = seat.screenX(engine: shells[i].x)
+            v.shells[i].y = seat.screenY(engine: shells[i].y)
+            v.shells[i].vx = -shells[i].vx
+            v.shells[i].vy = -shells[i].vy
+        }
+        for i in v.mines.indices {
+            v.mines[i].x = seat.screenX(engine: mines[i].x)
+            v.mines[i].y = seat.screenY(engine: mines[i].y)
+        }
+        v.fx = fx.map { TankFx(kind: $0.kind, x: seat.screenX(engine: $0.x), y: seat.screenY(engine: $0.y)) }
+        return v
     }
 }

@@ -1,0 +1,79 @@
+import AppKit
+import CheckCore
+import SwiftUI
+
+// 아잉 탱크 1:1 — **창 밖에서 아는 표면**(메뉴바 점 · 팝오버 배너 · 캐릭터 말풍선)의 문구와 배너 부품.
+//
+// 언덕 1:1 `HillDuelInviteBanner`(← 줄다리기 `TugInviteBanner`)를 베끼고 문구만 바꿨다. 신청이 1분이라 남은 초는 세지 않는다(만료는
+// 스토어 `pruneExpiredInvites` 가 걷는다 — 이 파일은 시계를 읽지 않는다). 스토어의 공개 표면(`visibleInvites` · `hasIncomingInvite` ·
+// `respond` · `openWindow` · `isWorking`)만 읽는다 — `visibleInvites` 는 서버 문이 닫히면 비어 있다(언덕 bb540cd4).
+
+/// 창 밖 문구 — 배너 · 말풍선 · 메뉴바 점이 **한 곳**에서 읽는다. 게임 이름은 코어 `TankDuelText` 하나다.
+enum TankDuelInviteText {
+    static let gameName = TankDuelText.title
+    /// 메뉴바 점 보이스오버 사유.
+    static var dotReason: String { TankDuelText.dotReason }
+    static let accept = "수락"
+    static let accepting = "수락 중…"
+    static let decline = "거절"
+    static let open = "열기"
+    static var acceptHelp: String { "신청을 받고 \(gameName) 창을 열어요" }
+    static var openHelp: String { "대답하지 않고 \(gameName) 창에서 먼저 봐요" }
+
+    static func bannerTitle(name: String?) -> String { TankDuelText.bannerTitle(name: name) }
+
+    /// 신청 말풍선(3단 줄임 — 언덕 · 줄다리기 말풍선과 같은 접기 규칙): 이름 있는 꼴 → 짧은 꼴 → 이름 없는 꼴.
+    static func bubbleText(name: String?) -> String {
+        let shortName = OverlayMessageBubble.clippedName(TankDuelText.displayName(name))
+        let full = "\(shortName)님이 탱크 1:1을 신청했어요"
+        if OverlayMessageBubble.fitsCapsule(full) { return full }
+        let short = "\(shortName)님의 탱크 신청"
+        if OverlayMessageBubble.fitsCapsule(short) { return short }
+        return "탱크 1:1 신청"
+    }
+
+    /// 판 시작 말풍선(창이 안 보이거나 가려졌을 때만 — 스토어 규칙 1).
+    static func startBubbleText(name: String?) -> String {
+        let shortName = OverlayMessageBubble.clippedName(TankDuelText.displayName(name))
+        let full = TankDuelText.matchStarted(shortName)
+        if OverlayMessageBubble.fitsCapsule(full) { return full }
+        return "탱크 1:1 시작!"
+    }
+}
+
+/// 팝오버의 **받은 탱크 1:1 신청 배너** — 다른 대결 배너와 모양 · 높이(92)가 같다.
+struct TankDuelInviteBanner: View {
+    let room: TankDuelInviteRow
+    var isBusy: Bool = false
+    let onJoin: () -> Void
+    let onDecline: () -> Void
+    var onOpen: (() -> Void)? = nil
+    /// 〔GGL §4-3〕 수락이 `game_blocked` 로 거절됐거나 내 그룹이 탱크를 막았으면 까닭 — 둘째 줄이 자물쇠 + 까닭이 되고 [수락]을 뺀다
+    /// ([거절] · [열기]만). 높이(92)는 그대로다. nil 이면 지금과 같다(언덕 1:1 띠와 같은 꼴).
+    var blockReason: String? = nil
+
+    /// 셋째 판(top-banners #2) — 다른 받은 신청 수. 0 보다 크면 둘째 줄 끝에 '외 N건'.
+    var moreCount: Int = 0
+
+    /// 셋째 판 — 열두 게임 한 부품(`DuelInviteBannerCard` · decl-03): 둘째 줄은 판돈만, 셋째 단추 [보기]. 박치기 축구 띠와 같은 꼴.
+    var body: some View {
+        DuelInviteBannerCard(
+            icon: MiniGameTankDuelEntryButton.icon,
+            title: TankDuelInviteText.bannerTitle(name: room.from?.displayName),
+            stake: room.stake,
+            moreCount: moreCount,
+            blockReason: blockReason,
+            acceptTitle: isBusy ? TankDuelInviteText.accepting : TankDuelInviteText.accept,
+            declineTitle: TankDuelInviteText.decline,
+            acceptHelp: TankDuelInviteText.acceptHelp,
+            openHelp: TankDuelInviteText.openHelp,
+            isBusy: isBusy,
+            acceptDisabled: !room.matchesThisApp,
+            onAccept: onJoin,
+            onDecline: onDecline,
+            onOpen: onOpen
+        ) {
+            EmptyView()
+        }
+    }
+}

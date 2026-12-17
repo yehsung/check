@@ -436,6 +436,7 @@ final class WorkTimerStore {
             // 박치기 축구 1:1 받은 신청도 같은 자리다 — 서버 문(`bump_soccer_min_build`)이 닫혀 있으면 문 조회 한 번(10분 스로틀)만
             // 하고 로비는 부르지 않는다(언덕 꼴).
             bumpSoccerDuel.refreshLobbyIfStale()
+            tankDuel.refreshLobbyIfStale()
             // 메시지 요약 + 이력을 60초 스로틀로 한 번 받는다(v0.3.30) — 대화 패널이 안 보여도 받는다: 안 읽음 점과
             // 메뉴바 점이 이력·요약 중 최신 쪽을 기준으로 계산되기 때문이다(unreadMessagePeerIDs).
             refreshMessageActivityOnMenuOpen()
@@ -1557,6 +1558,8 @@ final class WorkTimerStore {
     /// 아잉 박치기 축구 1:1(서버 이름 bump_soccer) 스토어. 같은 호스트 프로토콜(`BumpSoccerDuelStoreHost = GomokuStoreHost`).
     /// 승패 · 루비는 서버(두 최종 보고 대조)만 정하고, 판은 되감기 입력 채널(`BumpSoccerDuelSession`)로 두 기기가 같이 굴린다.
     let bumpSoccerDuel: BumpSoccerDuelStore
+    /// 아잉 탱크 1:1(서버 이름 tank_duel) 스토어 — 축구 1:1 과 같은 틀(같은 호스트 프로토콜).
+    let tankDuel: TankDuelStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
     /// 〔게임 스위치 12-12〕 서버가 끈 게임(`game_switches()`) — 앱에 하나. 처음엔 지난번 읽은 값(계정 무관), 없으면 모두 켜짐.
@@ -2114,6 +2117,7 @@ final class WorkTimerStore {
             // 박치기 축구 1:1 도 같은 관계다(소문자 id 로 견준다 — 언덕 꼴).
             let bumpHidden = Set(blockHiddenPeerIDs.map { $0.lowercased() })
             if bumpSoccerDuel.hiddenPeerIDs != bumpHidden { bumpSoccerDuel.hiddenPeerIDs = bumpHidden }
+            if tankDuel.hiddenPeerIDs != bumpHidden { tankDuel.hiddenPeerIDs = bumpHidden }
         }
     }
     /// 차단 왕복이 떠 있는 상대(한 번에 하나 — 확인 시트를 지난 동작이다).
@@ -2479,6 +2483,7 @@ final class WorkTimerStore {
         // 언덕 드라이브 1:1 도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.hillDuel = HillDuelStore()
         self.bumpSoccerDuel = BumpSoccerDuelStore()
+        self.tankDuel = TankDuelStore()
         // 확성기도 같다 — host 없이 만들고 초기화 끝에서 자신을 넘긴다(attach).
         self.megaphone = MegaphoneStore()
         // 확성기 배너도 같다(2026-10-30). 본 것 기록은 이 앱의 defaults 에 둔다(시험은 격리 스위트).
@@ -2560,6 +2565,7 @@ final class WorkTimerStore {
         tug.attach(host: self)
         hillDuel.attach(host: self)
         bumpSoccerDuel.attach(host: self)
+        tankDuel.attach(host: self)
         // 〔GGL v2〕 대기방의 `game_blocked`(같은 그룹 사람끼리 막힘)는 공용 고리가 그 게임 키로 그룹 이름 붙은 까닭으로 바꾸고
         // 그룹 목록을 다시 읽는다(WorkTimerStoreGameBlocks · 아이폰 1.0.25 와 같은 문).
         duelRooms.gameBlockHook = makeGameBlockHook()
@@ -2601,11 +2607,13 @@ final class WorkTimerStore {
         // 받은 신청 카드 까닭도 이 한 값을 읽는다.
         hillDuel.gameBlockHook = makeGameBlockHook()
         bumpSoccerDuel.gameBlockHook = makeGameBlockHook()
+        tankDuel.gameBlockHook = makeGameBlockHook()
         // 〔맥 0.4.6 GGL〕 나머지 열 스토어(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 마작 · 길건너 · 알까기 · 윷 · 줄다리기)에도 같은 고리.
         installGameBlockHooks()
         // 〔게임 스위치 12-12〕 지난번 값을 열두 스토어 · 대기방 깃발에 넣고, 바뀔 때마다 맞춘다(읽기는 클라 게이트 박자 · 게임 창 열기).
         installGameSwitches()
         bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
+        tankDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "tank_duel") }
         megaphone.attach(host: self)
         // 차단한(또는 차단을 막 건) 사람의 배너는 줄에 넣지 않는다(공용 코어 — 대소문자 무시).
         megaphoneBanner.isSenderBlocked = { [weak self] senderID in
@@ -4912,6 +4920,7 @@ extension WorkTimerStore {
         tug.reset()
         hillDuel.reset()
         bumpSoccerDuel.reset()
+        tankDuel.reset()
         // 확성기 작성 글·요청 id·정보도 계정에 묶인다(v0.3.51). 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         // 확성기 배너의 큐·필터 id·스로틀도 계정에 묶인다(2026-10-30). 남기면 앞 사람이 받은 확성기 id 로 다음 사람의 줄을 거른다.
@@ -5083,6 +5092,7 @@ extension WorkTimerStore {
         tug.reset()
         hillDuel.reset()
         bumpSoccerDuel.reset()
+        tankDuel.reset()
         megaphone.reset()
         resetMegaphoneBanner()
         megaphoneFeed.reset()
@@ -5349,6 +5359,7 @@ extension WorkTimerStore {
             case .alkkagi: await self.alkkagi.adoptRoomMatch(matchID)
             case .hillDuel: await self.hillDuel.adoptRoomMatch(matchID)
             case .bumpSoccer: await self.bumpSoccerDuel.adoptRoomMatch(matchID)
+            case .tankDuel: await self.tankDuel.adoptRoomMatch(matchID)
             }
         }
     }

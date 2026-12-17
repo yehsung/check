@@ -807,6 +807,7 @@ struct DuelLobbyBadge: View {
 enum DuelLobbyArt: String, CaseIterable {
     case gomoku, chess, reversi, tetris, crossy, alkkagi, rummy, mahjong, yut, tug, hill
     case bumpSoccer = "bump_soccer"
+    case tank
 
     var resourceName: String { "hub-\(rawValue)" }
 

@@ -379,6 +379,13 @@ final class CheckOverlayController {
     private var bumpSoccerAttentionTask: Task<Void, Never>?
     /// 박치기 축구 1:1 말풍선을 눌렀을 때 열 곳(인자 = 판 id). nil 이면 클릭 자리를 만들지 않는다(배선은 CheckApp).
     var onOpenBumpSoccer: ((String) -> Void)?
+    /// 탱크 1:1 신청 · 시작 주의 말풍선(축구의 형제 — 12-18).
+    private(set) var tankDuelInviteQueue: [TankDuelInviteRow] = []
+    private var tankDuelDrainTask: Task<Void, Never>?
+    private(set) var shownTankDuelBubble: (text: String, matchID: String)?
+    private(set) var pendingTankDuelAttention: TankDuelAttention?
+    private var tankDuelAttentionTask: Task<Void, Never>?
+    var onOpenTankDuel: ((String) -> Void)?
 
     // MARK: - 할 일 보드 훅
     //
@@ -1296,6 +1303,10 @@ final class CheckOverlayController {
         }
         if let rect = bumpSoccerBubbleScreenRect(), rect.contains(location), let matchID = bumpSoccerBubbleMatchID() {
             onOpenBumpSoccer?(matchID)
+            return
+        }
+        if let rect = tankDuelBubbleScreenRect(), rect.contains(location), let matchID = tankDuelBubbleMatchID() {
+            onOpenTankDuel?(matchID)
             return
         }
         if let rect = messageArrivalBubbleScreenRect(), rect.contains(location) {
@@ -2752,6 +2763,124 @@ final class CheckOverlayController {
     func bumpSoccerBubbleMatchID() -> String? {
         guard onOpenBumpSoccer != nil, !isUltraActive, let text = engine.greetingText else { return nil }
         if let shown = shownBumpSoccerBubble, shown.text == text { return shown.matchID }
+        return nil
+    }
+
+    // MARK: - 탱크 1:1 말풍선 (언덕 1:1 말풍선의 형제)
+    //
+    // ★ 탱크 1:1 폴링도 창이 보일 때만 돌고 창을 여는 길은 미니게임 창 사이드바 · 팝오버 배너 · 이 말풍선뿐이다. 받은 신청은
+    //   1분 안에서만 살고 푸시가 없다. 시작 주의는 창이 안 보이거나 가려졌을 때만 온다(스토어 규칙 1). 준비 보고는 창이 보일 때만
+    //   나가므로 창을 안 열면 30초 뒤 무효(no_show)다. 문구 글자는 `TankDuelInviteText` · 코어 `TankDuelText` 한 곳이다.
+
+    /// 새 받은 신청을 큐에 넣고 펌프를 돌린다(같은 판 id 는 한 번만). `TankDuelStore.onInviteArrived` 가 부른다.
+    func enqueueTankDuelInvite(_ room: TankDuelInviteRow) {
+        guard !tankDuelInviteQueue.contains(where: { $0.matchId == room.matchId }) else { return }
+        tankDuelInviteQueue.append(room)
+        drainTankDuelInvitesIfNeeded()
+    }
+
+    /// 큐 · 주의 · 떠 있는 기록을 비운다(로그아웃 · 계정 전환).
+    func clearTankDuelBubbles() {
+        tankDuelInviteQueue.removeAll()
+        shownTankDuelBubble = nil
+        pendingTankDuelAttention = nil
+    }
+
+    /// 큐 맨 앞 신청 1건을 말풍선으로 띄우고 큐에서 뺀다(띄웠으면 true). **못 띄우면 큐를 건드리지 않는다.**
+    @discardableResult
+    func showNextTankDuelInviteBubble() -> Bool {
+        let duel = store.tankDuel
+        let alive = Set(duel.visibleInvites.map(\.matchId))
+        let nowMs = duel.estimatedServerNowMs
+        tankDuelInviteQueue.removeAll { ($0.expiresAtMs.map { $0 <= nowMs } ?? false) || !alive.contains($0.matchId) }
+        guard let room = tankDuelInviteQueue.first else { return false }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        let text = TankDuelInviteText.bubbleText(name: room.from?.displayName)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownTankDuelBubble = (text, room.matchId)
+        tankDuelInviteQueue.removeFirst()
+        return true
+    }
+
+    func drainTankDuelInvitesIfNeeded() {
+        guard tankDuelDrainTask == nil, !tankDuelInviteQueue.isEmpty else { return }
+        let tick = messageBubbleSleep
+        tankDuelDrainTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, !self.tankDuelInviteQueue.isEmpty else { break }
+                self.showNextTankDuelInviteBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.tankDuelDrainTask = nil
+        }
+    }
+
+    /// 헤드리스 검증 지점: 탱크 1:1 신청 펌프가 돌고 있는가.
+    var isDrainingTankDuelInvites: Bool { tankDuelDrainTask != nil }
+
+    /// 시작 주의를 넣고 펌프를 돌린다. `TankDuelStore.onAttention` 이 부른다.
+    func enqueueTankDuelAttention(_ attention: TankDuelAttention) {
+        pendingTankDuelAttention = attention
+        drainTankDuelAttentionIfNeeded()
+    }
+
+    /// 주의가 아직 사실인가(순수 판정 — 스토어 상태만 읽는다). 창이 보이고 안 가려졌으면 거짓 · 같은 판이 진행 중이어야 한다.
+    static func tankDuelAttentionIsCurrent(_ attention: TankDuelAttention, in duel: TankDuelStore) -> Bool {
+        guard !duel.isWindowVisible || duel.isWindowOccluded, let match = duel.match, !match.isFinished else { return false }
+        switch attention {
+        case .matchStarted(let matchID, _): return match.id == matchID
+        }
+    }
+
+    @discardableResult
+    func showPendingTankDuelAttentionBubble() -> Bool {
+        guard let attention = pendingTankDuelAttention else { return false }
+        guard Self.tankDuelAttentionIsCurrent(attention, in: store.tankDuel) else {
+            pendingTankDuelAttention = nil
+            return false
+        }
+        guard !isUltraActive, engine.greetingText == nil else { return false }
+        if case .playing = engine.state { return false }
+        guard case .matchStarted(let matchID, let name) = attention else { return false }
+        let text = TankDuelInviteText.startBubbleText(name: name)
+        if shouldBeVisible && panel.isVisible {
+            guard engine.request(.poked(bubbleText: text)) else { return false }
+        } else {
+            guard beginPeek(.poked(bubbleText: text)) else { return false }
+        }
+        shownTankDuelBubble = (text, matchID)
+        pendingTankDuelAttention = nil
+        return true
+    }
+
+    func drainTankDuelAttentionIfNeeded() {
+        guard tankDuelAttentionTask == nil, pendingTankDuelAttention != nil else { return }
+        let tick = messageBubbleSleep
+        tankDuelAttentionTask = Task { @MainActor [weak self] in
+            while true {
+                guard let self, !Task.isCancelled, self.pendingTankDuelAttention != nil else { break }
+                self.showPendingTankDuelAttentionBubble()
+                await tick(Self.messageBubbleTickSeconds)
+            }
+            self?.tankDuelAttentionTask = nil
+        }
+    }
+
+    /// 지금 **누를 수 있는** 탱크 1:1 말풍선의 화면 사각형(아니면 nil).
+    func tankDuelBubbleScreenRect() -> NSRect? {
+        guard tankDuelBubbleMatchID() != nil else { return nil }
+        return OverlayMessageBubble.screenRect(inPanelFrame: panel.frame)
+    }
+
+    /// 지금 떠 있는 탱크 1:1 말풍선이 열 판 id. 문구와 id 를 **함께** 본다(같은 글자의 다른 말풍선을 이 문으로 열지 않게).
+    func tankDuelBubbleMatchID() -> String? {
+        guard onOpenTankDuel != nil, !isUltraActive, let text = engine.greetingText else { return nil }
+        if let shown = shownTankDuelBubble, shown.text == text { return shown.matchID }
         return nil
     }
 

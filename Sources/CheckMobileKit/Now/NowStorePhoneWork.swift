@@ -430,7 +430,8 @@ extension NowStore {
             id: id,
             origin: origin,
             checkAt: response.checkAt.flatMap(parseServerDate),
-            checkAfterSeconds: response.checkAfterSeconds
+            checkAfterSeconds: response.checkAfterSeconds,
+            graceSeconds: response.graceSeconds
         )
     }
 

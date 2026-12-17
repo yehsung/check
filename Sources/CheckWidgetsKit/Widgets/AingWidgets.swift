@@ -43,7 +43,9 @@ struct AingWidgetProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<AingWidgetEntry>) -> Void) {
         let now = Date()
         let snapshot = WidgetSharedData.live().snapshot()
-        let entries = AingWidgetTimelinePlan.entryDates(now: now).map { AingWidgetEntry(date: $0, snapshot: snapshot) }
+        // 〔1.0.27 · 5번〕 멈춤 때(내 근무 · 명단)에 칸을 꼭 두고 그 앞까지만 1분 칸을 깐다 — 재적재가 없어도 그때 '앱을 열면 새로 받아요'로.
+        let stops = AingWidgetTimelinePlan.stopDates(snapshot: snapshot)
+        let entries = AingWidgetTimelinePlan.entryDates(now: now, stops: stops).map { AingWidgetEntry(date: $0, snapshot: snapshot) }
         completion(Timeline(entries: entries, policy: .after(AingWidgetTimelinePlan.nextReload(now: now))))
     }
 }
@@ -221,7 +223,12 @@ struct AingWorkingNowContent: View {
 
     var body: some View {
         if let snapshot = entry.snapshot {
-            if family == .systemSmall {
+            if AingWidgetWorking.isStale(generatedAt: snapshot.generatedAt, at: entry.date) {
+                // 〔1.0.27 · 5번〕 2시간 30분 넘게 낡은 명단은 그리지 않는다(반나절 전 '근무 중'을 지금처럼 보이지 않게).
+                AingWidgetEmptyState(characterID: snapshot.resolvedCharacterID, mood: .plain, expression: nil,
+                                     title: AingWidgetText.reopenToRefresh, hint: nil,
+                                     layout: family == .systemSmall ? .stacked : .row, portraitSize: 52)
+            } else if family == .systemSmall {
                 small(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingSmallFaces, groupWording: snapshot.groupWording == true), snapshot: snapshot)
             } else {
                 medium(AingWidgetWorking(snapshot.working, limit: AingWidgetLayout.workingMediumCells, groupWording: snapshot.groupWording == true), snapshot: snapshot)
@@ -425,16 +432,26 @@ struct AingMyTodayContent: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 AingWidgetPortrait(id: snapshot.resolvedCharacterID, mood: me.mood, size: 30)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(me.stateTitle)
-                        .aingFont(13, .bold, relativeTo: .footnote)
-                        .foregroundStyle(ink.state(me.status))
-                        .widgetAccentable()
-                        .lineLimit(1)
-                    Text(me.stateSubtitle(generatedAt: snapshot.generatedAt, now: entry.date))
-                        .aingFont(11, relativeTo: .caption2)
+                if me.isExpired {
+                    // 〔1.0.27 · 5번〕 근무가 끝났을 수 있는 때를 지났다 — 근무 줄 대신 한 마디(멈춘 값은 아래 그대로).
+                    Text(AingWidgetText.reopenToRefresh)
+                        .aingFont(12, .semibold, relativeTo: .caption)
                         .foregroundStyle(ink.secondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.85)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(me.stateTitle)
+                            .aingFont(13, .bold, relativeTo: .footnote)
+                            .foregroundStyle(ink.state(me.status))
+                            .widgetAccentable()
+                            .lineLimit(1)
+                        Text(me.stateSubtitle(generatedAt: snapshot.generatedAt, now: entry.date))
+                            .aingFont(11, relativeTo: .caption2)
+                            .foregroundStyle(ink.secondary)
+                            .lineLimit(1)
+                    }
                 }
             }
             todayValue(me)
@@ -500,7 +517,8 @@ struct AingMyTodayContent: View {
     private func todayValue(_ me: AingWidgetMe) -> some View {
         let ink = AingWidgetInk(renderingMode)
         if let start = me.timerStart(at: entry.date) {
-            Text(timerInterval: start...start.addingTimeInterval(7 * 86_400), countsDown: false)
+            // 〔1.0.27 · 5번〕 끝은 멈춤 때 — 시계가 그때 스스로 선다.
+            Text(timerInterval: start...(me.timerEnd(at: entry.date) ?? start.addingTimeInterval(7 * 86_400)), countsDown: false)
                 .kerning(-1)
                 .monospacedDigit()
                 .aingFont(31, .bold, relativeTo: .title)

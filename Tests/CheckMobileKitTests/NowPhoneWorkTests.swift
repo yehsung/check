@@ -43,7 +43,8 @@ import Testing
         #expect(touches(h).first?.method == "POST")
         #expect(touches(h).first?.bodyText == "{}", "생존 신호에 클라 시각·세션이 실렸다")
         #expect(h.store.phoneSession == NowPhoneSession(id: "s1", origin: .phone,
-                                                        checkAt: ISO8601DateFormatter().date(from: "2026-09-17T07:35:00Z")))
+                                                        checkAt: ISO8601DateFormatter().date(from: "2026-09-17T07:35:00Z"),
+                                                        graceSeconds: 600))
         let card = try #require(h.store.myCard(now: h.clock.now))
         #expect(card.origin == .phone && card.stateText == NowText.workingOnPhone)
         #expect(h.store.showsWorkControl && h.store.isMyWorkOpen)

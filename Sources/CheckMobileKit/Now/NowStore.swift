@@ -1120,6 +1120,8 @@ package final class NowStore {
         // 앱의 '사진 실패' 폴백과 같은 캐릭터다(`characterID(for:)` = `avatar(...).afterPhotoFailure` 의 캐릭터).
         let characters = context.characters.directory
         let groupWording = self.groupWording
+        // 〔1.0.27 · 5번〕 폰이 연 근무면 위젯이 다음 확인 시각 + 10분에서 멈춘다(맥 · PC 는 위젯이 스냅샷 + 2시간 30분).
+        let tickUntil = card?.isWorking == true ? phoneSession?.latestEnd : nil
         context.widgetSnapshots.update { snapshot in
             snapshot.groupWording = groupWording ? true : nil
             if let characterID {
@@ -1133,7 +1135,8 @@ package final class NowStore {
                     todaySeconds: card.todaySeconds,
                     weekSeconds: card.weekSeconds,
                     goalHours: max(1, card.goalHours),
-                    status: Self.widgetWorkState(card)
+                    status: Self.widgetWorkState(card),
+                    tickUntil: tickUntil
                 )
             } else if let card {
                 // 〔1.0.24 · F10 · 대표 #d_5uL4k8Zd5vCr〕 group 모드 개인(든 그룹 없음): 목표 없이 오늘 · 이번 주를 싣는다.
@@ -1145,7 +1148,8 @@ package final class NowStore {
                     weekSeconds: card.weekSeconds,
                     goalHours: 0,
                     status: Self.widgetWorkState(card),
-                    noGoal: true
+                    noGoal: true,
+                    tickUntil: tickUntil
                 )
             } else if personal {
                 // 개인인데 내 근무를 아직 못 받았다 — '그룹에 들면'을 남기지 않는다(모름 = '앱을 열면 채워져요'). 받아 둔 개인 값은 그대로.

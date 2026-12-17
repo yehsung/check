@@ -85,9 +85,12 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         /// 〔1.0.24 · F10〕 true = 그룹 없이 혼자 근무하는 사람(목표 없음) — 목표 0 이어도 '소속 없음'이 아니다. 오늘 · 이번 주만 그린다.
         /// nil = 옛 스냅샷 · 목표 있음.
         public var noGoal: Bool?
+        /// 〔1.0.27 · 5번〕 근무 중이면 위젯이 늦어도 이 시각까지만 센다 — 폰이 연 근무의 다음 확인 시각 + 10분(그 뒤 서버가 끝낸다).
+        /// nil = 맥 · PC 근무 · 모름 · 옛 스냅샷 → 위젯이 스냅샷 뒤 2시간 30분에서 멈춘다(`AingWidgetMe`).
+        public var tickUntil: Date?
 
         public init(working: Bool, sessionStartedAt: Date?, todaySeconds: Int, weekSeconds: Int, goalHours: Int, status: WorkState? = nil,
-                    noGoal: Bool? = nil) {
+                    noGoal: Bool? = nil, tickUntil: Date? = nil) {
             self.working = working
             self.sessionStartedAt = sessionStartedAt
             self.todaySeconds = todaySeconds
@@ -95,6 +98,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             self.goalHours = goalHours
             self.status = status
             self.noGoal = noGoal
+            self.tickUntil = tickUntil
         }
 
         /// 상태 칸이 있으면 그 값, 없으면 `working` 깃발로(근무 중 / 안 함). 상태가 `working` 깃발과 어긋나면 깃발을 믿는다
@@ -114,6 +118,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
             // 모르는 문자열(다음 판이 더한 상태)은 nil — 깃발로 읽는다.
             status = (try? c.decodeIfPresent(String.self, forKey: .status)).flatMap(WorkState.init(rawValue:))
             noGoal = (try? c.decodeIfPresent(Bool.self, forKey: .noGoal)) ?? nil
+            tickUntil = (try? c.decodeIfPresent(Date.self, forKey: .tickUntil)) ?? nil
         }
     }
 

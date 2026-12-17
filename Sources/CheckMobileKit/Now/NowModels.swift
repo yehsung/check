@@ -255,12 +255,22 @@ package struct NowPhoneSession: Equatable, Sendable {
     package var checkAt: Date?
     /// 확인 임계(초 — 시작 응답 `check_after_seconds`).
     package var checkAfterSeconds: Int?
+    /// 〔1.0.27 · 5번〕 확인 알림 뒤 유예(초 — 응답 `grace_seconds`, 없으면 서버 기본 10분).
+    package var graceSeconds: Int?
 
-    package init(id: String, origin: NowWorkOrigin, checkAt: Date? = nil, checkAfterSeconds: Int? = nil) {
+    package init(id: String, origin: NowWorkOrigin, checkAt: Date? = nil, checkAfterSeconds: Int? = nil, graceSeconds: Int? = nil) {
         self.id = id
         self.origin = origin
         self.checkAt = checkAt
         self.checkAfterSeconds = checkAfterSeconds
+        self.graceSeconds = graceSeconds
+    }
+
+    /// 〔1.0.27 · 기능 조사 12-18 5번〕 폰이 연 근무가 늦어도 끝나는 때 — 다음 확인 시각 + 유예(서버 `phone_work__process` 가 그때 소급 마감한다).
+    /// 위젯이 이 시각에서 센 시간을 멈춘다. 폰이 연 근무가 아니거나 확인 시각을 모르면 nil.
+    package var latestEnd: Date? {
+        guard origin == .phone, let checkAt else { return nil }
+        return checkAt.addingTimeInterval(TimeInterval(graceSeconds ?? 600))
     }
 }
 

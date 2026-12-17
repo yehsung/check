@@ -33,7 +33,7 @@ import Testing
         #expect(frozen.isWorking && !frozen.isTicking && frozen.todaySeconds == 100)
     }
 
-    @Test("내 오늘: 스냅샷 뒤 자정이 지나면 오늘은 자정부터(근무 중) 또는 0 · 월요일이면 주도 새로 · 12시간 넘게 낡으면 멈춘다")
+    @Test("내 오늘: 스냅샷 뒤 자정이 지나면 오늘은 자정부터(근무 중) 또는 0 · 월요일이면 주도 새로 · 2시간 30분 넘게 낡으면 멈춘다(1.0.27)")
     func meProjectionBoundaries() {
         let midnight = TeamWeeklyGoal.koreanDayStart(for: Self.now).addingTimeInterval(86_400) // 9/18 00:00 KST
         let generatedAt = midnight.addingTimeInterval(-600)
@@ -57,8 +57,10 @@ import Testing
             generatedAt: TeamWeeklyGoal.koreanDayStart(for: Self.now).addingTimeInterval(60),
             at: TeamWeeklyGoal.koreanDayStart(for: Self.now).addingTimeInterval(60 + 13 * 3_600)
         )
-        #expect(!old.isTicking, "12시간 넘은 스냅샷을 계속 셌다")
-        #expect(old.todaySeconds == 1_000 + 12 * 3_600, "12시간 지점에서 멈춘다")
+        // 〔1.0.27 · 5번〕 맥 · PC(또는 모름) 근무는 스냅샷 뒤 2시간 30분에서 멈춘다(예전 12시간 — 끝난 근무를 반나절 셌다).
+        #expect(!old.isTicking, "2시간 30분 넘은 스냅샷을 계속 셌다")
+        #expect(old.todaySeconds == 1_000 + 9_000, "2시간 30분 지점에서 멈춘다")
+        #expect(old.isExpired)
     }
 
     @Test("내 오늘 상태: me 없음 → 앱을 열면 채워져요 · 목표 0(소속 없음 표시) → 팀 참여 안내 · 목표 1 이상 → 내 값")

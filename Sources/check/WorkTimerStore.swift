@@ -259,6 +259,22 @@ final class WorkTimerStore {
     /// 종료 시점은 말풍선을 볼 사람이 없어 이득도 0이다. 되돌리지 않는다(프로세스가 끝나는 일방향 표식).
     @ObservationIgnored var isTerminating = false
 
+    /// 이 종료가 **이 앱의 [업데이트] 단추가 띄운 업데이트**에서 온 것인가(맥 업데이트 뒤 근무 이어 가기 — WorkTimerStoreUpdateResume).
+    /// finishWorkBeforeQuit 이 `updateQuitProbe` 로 한 번 묻고 세운다. 종료 경로의 stop() 이 남기는 5분 이어 가기 대상에
+    /// 이 표식이 실려, 새 판이 켜질 때 저절로 이어 갈지 가른다. 되돌리지 않는다(프로세스가 끝나는 일방향 표식).
+    @ObservationIgnored var terminatingForUpdate = false
+    /// 지금 끝나는 것이 업데이트 때문인지 묻는 문(앱이 실행 때 `UpdateRunner.upgradeSpawnedRecently` 로 바꿔 끼운다).
+    /// 기본은 false — 시험 · 앱스토어 판은 업데이트 단추가 없다.
+    @ObservationIgnored var updateQuitProbe: () -> Bool = { false }
+    /// 이 실행의 build(번들 CFBundleVersion). 업데이트로 끝난 근무를 새 판이 이어 갈 때 '정말 올라갔는가'를 이것으로 잰다.
+    /// 시험이 바꿔 끼운다. 모르면 nil(개발 빌드 · 시험 호스트) — 그때는 저절로 이어 가지 않는다.
+    @ObservationIgnored var appBuildProvider: () -> Int? = { UpdateCheckStore.bundleBuild() }
+    /// 0.4.6 이하가 남긴 대상(업데이트 표식 없음)을 가를 때만 읽는다: 그 판의 업데이트 스크립트가 로그에 적은 마지막 '시작' 시각.
+    /// 시험이 바꿔 끼운다(WorkTimerStoreUpdateResume `UpdateRelaunchResume.lastUpdateStartInLog`).
+    @ObservationIgnored var updateLogLastStart: () -> Date? = { UpdateRelaunchResume.lastUpdateStartInDefaultLog() }
+    /// 업데이트 뒤 근무 이어 가기 판정은 실행당 한 번이다(첫 저장 세션 활성화 끝에서).
+    @ObservationIgnored var didEvaluateUpdateResume = false
+
     /// 3D 캐릭터 오버레이 표시 여부 (사용자 토글, UserDefaults 유지).
     var isOverlayEnabled: Bool = true
     /// 할 일 기능이 켜져 있는가(기본 켬). 캐릭터 클릭의 뜻을 가르는 유일한 값이다 —
@@ -2576,6 +2592,8 @@ final class WorkTimerStore {
         // 아래 stop() 이 종료 경로에서 온 것임을 알린다(가드보다 앞이다 — 이 함수에 들어온 시점이
         // 곧 종료 시퀀스 진입이고, 가드 순서가 바뀌어도 표식이 빠지지 않게).
         isTerminating = true
+        // 업데이트 단추가 띄운 업데이트가 앱을 끄는 중인가 — 아래 stop() 이 남기는 이어 가기 대상에 실린다.
+        terminatingForUpdate = updateQuitProbe()
         guard session != nil, startedAt != nil, !adoptedRemoteSession else { return }
         stop()
         guard let syncTask else { return }

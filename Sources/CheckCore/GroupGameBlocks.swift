@@ -27,8 +27,10 @@ package enum GameBlockKey {
     package static let tug = "tug"
     package static let hill = "hill"
     package static let bumpSoccer = "bump_soccer"
+    /// 아잉 탱크(1:1 판 이름 `tank_duel` → 키 `tank` — 서버 `team_game_block_key_of`). 서버 쌍 키 목록 끝(탱크 1:1 서버 초안 §7).
+    package static let tank = "tank"
 
-    /// 키 · 이름(세 기기 같은 글자). 함께 하는 판이 있는 열둘.
+    /// 키 · 이름(세 기기 같은 글자). 함께 하는 판이 있는 열셋.
     package static let ordered: [(key: String, name: String)] = [
         (tetris, "테트리스"),
         (crossy, "길건너 아잉이"),
@@ -42,6 +44,7 @@ package enum GameBlockKey {
         (tug, "아잉 줄다리기"),
         (hill, "언덕 드라이브"),
         (bumpSoccer, "박치기 축구"),
+        (tank, "아잉 탱크"),
     ]
 
     private static let names: [String: String] = Dictionary(ordered.map { ($0.key, $0.name) }, uniquingKeysWith: { a, _ in a })

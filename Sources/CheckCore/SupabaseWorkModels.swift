@@ -2891,6 +2891,10 @@ package struct MiniGameStartRoundResponse: Decodable, Equatable {
 
     /// 〔GGL v1 — v2 서버는 혼자 판을 막지 않아 보내지 않는다〕 판 표를 주지 않는다(점수 · 순위 · 상금 · 미션이 남지 않는다). 디코드만 남긴다.
     package var isGameBlocked: Bool { status == "game_blocked" }
+
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다 — 토큰이 없다. 다시 청해도 같은 답이라 **백오프하지 않는다**
+    /// (`MiniGameSubmitRules.startRefusalDropsTokenWaits` — 그 게임의 토큰 기다리는 인편을 지우고 안내 한 줄 + 스위치 다시 읽기).
+    package var isGameOff: Bool { status == MiniGameSubmitRules.gameOffStatus }
 }
 
 /// `minigame_submit_score(p_game, p_score, p_token)` 본문.
@@ -3634,6 +3638,9 @@ package nonisolated enum GomokuRPCStatus: String, Equatable, Hashable, Sendable,
     case gameBlocked = "game_blocked"
     /// 〔GGL v1 이름 — v2 서버는 보내지 않는다〕 옛 서버가 보내도 `game_blocked` 와 같은 글(`GameBlockText.targetBlocked`).
     case targetGameBlocked = "target_game_blocked"
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(계약 CONTRACT-game-switch §4 — 새 판 시작만 막는다 · 거절 · 취소 · 판 중은 그대로).
+    /// 그룹 막기(`game_blocked`)보다 먼저 온다. 글은 `GameSwitchText.off` — 받으면 `GameBlockHook` 이 스위치를 다시 읽게 한다.
+    case gameOff = "game_off"
     case unknown
 
     package init(from decoder: any Decoder) throws {

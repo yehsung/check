@@ -151,6 +151,9 @@ package final class AlkkagiOnlineStore {
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
     package internal(set) var isBusy = false
     package private(set) var isLoading = false
     package private(set) var isSendingChat = false
@@ -294,7 +297,9 @@ package final class AlkkagiOnlineStore {
 
     /// 차단 거울을 거르고 **지금 내 판과 같은 id 를 뺀** 받은 신청(수락 뒤 늦게 온 옛 로비 응답이 되살리지 못하게).
     /// **시계를 읽지 않는다** — 만료는 스토어 타이머가 `incoming` 에서 걷는다.
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleIncomingInvites: [AlkkagiInvite] {
+        if isHiddenBySwitch { return [] }
         let matchID = state?.id
         return incoming.filter { invite in
             !isPeerHidden(invite.opponent.id)
@@ -304,6 +309,10 @@ package final class AlkkagiOnlineStore {
 
     /// 배너 · 메뉴바 점 · 사이드바 점이 읽는 받은 신청 하나(가장 최근).
     package var visibleIncoming: AlkkagiInvite? { visibleIncomingInvites.first }
+
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(배치 · 조준 · 굴림). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !hasLiveMatch }
 
     /// 확성기 배너를 미룬다(진행 판 — 배치 · 조준 · 굴림).
     package var defersMegaphoneBanner: Bool {
@@ -481,7 +490,8 @@ package final class AlkkagiOnlineStore {
         let response = await act(.respond(matchID: id, accept: accept, actionID: UUID()))
         guard generation == resetGeneration, let status = response?.status else { return }
         switch status {
-        case .ok, .notFound, .notPending, .expired, .invalid, .forbidden:
+        // 〔게임 스위치〕 `game_off`(꺼진 게임 — 수락만 거절된다)도 받을 수 없는 카드다. 남겨 두면 같은 거절을 되풀이한다.
+        case .ok, .notFound, .notPending, .expired, .invalid, .forbidden, .gameOff:
             // 받을 수 없게 된 카드는 걷는다(수락 성공은 판이 열리며 나머지 카드도 걷힌다).
             if incoming.contains(where: { UUID(uuidString: $0.id) == id }) {
                 incoming.removeAll { UUID(uuidString: $0.id) == id }
@@ -780,6 +790,13 @@ package final class AlkkagiOnlineStore {
             if response.status == .notSignedIn {
                 reset()
                 return nil
+            }
+            // 〔게임 스위치 12-12〕 `game_off`(꺼진 게임 — 신청 · 수락)는 **아래 '업데이트 필요' 갈래보다 먼저** 걸러 글만 띄운다.
+            // availability · isAvailable 을 건드리지 않는다 — 옛 판은 이 글자를 모르는 값으로 접어 '앱을 업데이트해야 대결할 수 있어요'로
+            // 알까기 화면을 잠갔다(OLD-APPS §3). 봉투의 판 · 사람 값은 옮기지 않는다(새 판이 서지 않았다). 다시 읽기는 고리가 한다.
+            if response.status == .gameOff {
+                notice = gameBlockHook.map { $0.resolve(GameSwitchText.off, game: GameBlockKey.alkkagi) } ?? GameSwitchText.off
+                return response
             }
             guard response.status != .unsupportedClient, response.status != .unknown else {
                 // 문이 닫혔으면(door_open false) 내 앱 탓이 아니다 — '곧 열려요'(VC-8 ④). 그 밖은 업데이트(⑤).

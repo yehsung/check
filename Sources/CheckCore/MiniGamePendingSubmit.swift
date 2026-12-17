@@ -117,6 +117,18 @@ package enum MiniGameSubmitRules {
 
     /// 토큰이 죽어 **그 판은 영영 못 올리는** 거절. terminal 의 부분집합이어야 한다.
     package static let deadTokenStatuses: Set<String> = ["no_token", "token_expired"]
+
+    /// 〔게임 스위치 12-12〕 판 시작(`minigame_start_round`)이 토큰 없이 돌려주는 '이 게임은 꺼졌다'(계약 CONTRACT-game-switch §4).
+    /// 제출(`minigame_submit_score`)은 막지 않는다 — 끄기 전에 받은 토큰은 TTL 안에 그대로 올라간다.
+    package static let gameOffStatus = "game_off"
+
+    /// 판 시작이 토큰 없이 돌아왔을 때 **그 게임의 토큰 기다리는 인편을 지울** 거절인가(참이면 백오프를 세우지 않는다).
+    ///
+    /// 왜: 옛 판은 거절을 가리지 않고 `[2, 8, 30]` 초 뒤 30초마다 다시 청했다 — 꺼진 게임은 같은 답만 오니 인편 수명(30분) 동안
+    /// 한 사람 · 한 게임에 약 60번 서버를 두드리고, 화면엔 '기록을 올리는 중이에요'가 30분 떠 있다가 '연결을 확인해 주세요'라는
+    /// 거짓 안내로 끝났다(`.claude/game-switch-1212/devices/OLD-APPS.md` §2). 꺼진 게임엔 올릴 길이 없으므로 그 인편을 지우고
+    /// 앱이 안내 한 줄(`GameSwitchText.off`) + 스위치 다시 읽기(force)를 한다. 망 실패 · 모르는 거절은 지금처럼 백오프(거짓).
+    package static func startRefusalDropsTokenWaits(_ status: String) -> Bool { status == gameOffStatus }
 }
 
 /// 한 게임의 인편을 두고 **지금 할 일**.
@@ -143,6 +155,16 @@ extension Array where Element == MiniGamePendingSubmit {
         if head.heldUntilTrigger { return .wait }
         if let at = head.nextRetryAt, at > now { return .wait }
         return .requestToken
+    }
+
+    /// 〔게임 스위치〕 이 게임의 **토큰 기다리는 인편**(`token == nil`)을 지운다 — 판 시작이 `game_off` 였을 때
+    /// (`MiniGameSubmitRules.startRefusalDropsTokenWaits`). 토큰을 이미 든 인편은 남긴다(제출은 꺼져도 받는다 — 계약 §4).
+    /// 지운 수를 돌려준다(0 이면 영속할 것 없음).
+    @discardableResult
+    package mutating func removeTokenWaits(for kind: MiniGameKind) -> Int {
+        let before = count
+        removeAll { $0.kind == kind && $0.token == nil }
+        return before - count
     }
 
     /// 백오프 타이머가 돌아올 시각 — 가장 먼저 돌아오는 인편. TTL 을 넘겨서 돌아오는 재시도는 잡지 않는다(그때는 어차피 읽으면서 버린다).

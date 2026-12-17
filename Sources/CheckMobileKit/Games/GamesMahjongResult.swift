@@ -219,11 +219,12 @@ struct GamesMahjongResultActions: View {
         let mahjong = store.mahjong
         Group {
             if mahjong.isPractice {
-                GamesResultActions(againTitle: GamesMahjongText.practiceAgain, againSymbol: "arrow.clockwise",
+                // 〔게임 스위치 12-12〕 꺼진 마작이면 [다시 연습] · [다시](방 만들기)를 숨긴다 — 앱 안 연습도 그 게임 키를 따른다.
+                GamesResultActions(againTitle: mahjong.isSwitchedOff ? nil : GamesMahjongText.practiceAgain, againSymbol: "arrow.clockwise",
                                    lobbyTitle: GamesMahjongText.practiceEnd,
                                    onLobby: { mahjong.endPractice() }, onAgain: { mahjong.restartPractice() })
             } else {
-                GamesResultActions(againTitle: GamesMahjongText.rematch,
+                GamesResultActions(againTitle: mahjong.isSwitchedOff ? nil : GamesMahjongText.rematch,
                                    againDisabled: mahjong.isWorking || store.mahjongEntryBlock != nil,
                                    lobbyTitle: GamesMahjongText.toLobby,
                                    onLobby: { store.mahjongDismissedMatchID = payload.match?.id },

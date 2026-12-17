@@ -165,6 +165,8 @@ package nonisolated enum BumpSoccerDuelText {
         case .pairHold: return "이 상대와는 7일 동안 판돈 대결을 할 수 없어요"
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return targetGameBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다(만들기 · 초대 · 신청 · 수락 · 들어가기 · 시작) — 한 줄 안내 + 스위치 다시 읽기(스토어 고리).
+        case .gameOff: return GameSwitchText.off
         case .serverBusy: return serverBusy
         case .busy, .targetBusy: return "지금 다른 판 중이에요"
         case .alreadyPending: return "보낸 신청이 있어요"

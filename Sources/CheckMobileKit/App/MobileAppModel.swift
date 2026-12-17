@@ -301,6 +301,9 @@ public final class MobileAppModel {
         duelRooms.onRoomStarted = adoptRoomMatch
         duelRooms.onJoined = adoptRoomMatch
         realtime.duelRooms = duelRooms
+        // 〔게임 스위치 12-12 · 계약 CONTRACT-game-switch §3〕 서버가 지금 끈 게임. 처음 값은 마지막으로 읽은 저장값(없으면 모두 켜짐) —
+        // 화면은 읽기를 기다리지 않는다. 저장소는 이 앱의 기본값 저장소(데모 · 시험은 실행마다 새 저장소라 서로 새지 않는다).
+        let gameSwitches = GameSwitchStore(service: env.service, defaults: env.storage.defaults, clock: { clock.now() })
         let context = MobileContext(
             service: env.service,
             session: session,
@@ -327,7 +330,8 @@ public final class MobileAppModel {
             links: links,
             appearance: appearance,
             characters: characters,
-            duelRooms: duelRooms
+            duelRooms: duelRooms,
+            gameSwitches: gameSwitches
         )
 
         self.session = session
@@ -409,6 +413,22 @@ public final class MobileAppModel {
            let provider = SocialProvider(rawValue: ProcessInfo.processInfo.arguments[flag + 1]) {
             session.debugAccountDeletionMethod = .social(provider, revokesApple: provider == .apple)
         }
+        // 〔게임 스위치 12-12 · 캡처〕 `-AingCheckDemoOpenLink <url>`(+ `-AingCheckDemoOpenLinkAfter <초>`) — 실행 뒤 그 링크를 바깥 링크와
+        // 같은 문(`handleOpenURL`)으로 연다. 스위치를 읽은 **뒤에** 온 링크(꺼진 게임 → 첫 화면 + 안내 한 줄)를 찍으려고 둔다.
+        if context.isDemo, let link = MobileDemo.openLink(arguments: ProcessInfo.processInfo.arguments) {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(link.after))
+                self?.handleOpenURL(link.url)
+            }
+        }
+        // `-AingCheckDemoGameSwitchesReadAfter <초>` — 그 초 뒤 스위치를 다시 읽는다(당겨서 새로고침과 같은 문 — 판 시작 거절이 아닌 길).
+        if context.isDemo, let after = MobileDemo.gameSwitchesReadAfter(arguments: ProcessInfo.processInfo.arguments) {
+            let switches = context.gameSwitches
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(after))
+                await switches.refresh(force: true)
+            }
+        }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
@@ -459,8 +479,13 @@ public final class MobileAppModel {
         // 〔1.0.25 · 그룹 게임 잠그기(GGL v2 · 12-11)〕 서버가 `game_blocked`(같은 그룹 사람끼리)로 거절하면 안내줄 글을 그룹 이름이 붙은 까닭
         // ("○○ 그룹 사람끼리는 할 수 없는 게임이에요")으로 바꾸고 `team_mine` 을 곧바로 다시 읽어 이름을 맞춘다(고리 하나를 스토어 여럿이 같이 쓴다).
         // 빠지면 이름 없는 글("같은 그룹 사람끼리는 할 수 없는 게임이에요")만 뜬다.
+        // 〔게임 스위치 12-12〕 같은 고리가 서버 `game_off`(글 "지금은 쉬는 중인 게임이에요")도 본다 — 글은 그대로 두고 스위치를 곧바로 다시 읽는다
+        // (1:1 · 대기방 · 여럿 스토어가 모두 이 문을 지난다). 다시 읽은 값이 바뀌면 아래 `onChange` 가 칸 · 받은 신청을 숨긴다.
         let blockHook = GameBlockHook(blocks: { [weak session] in session?.gameBlocks ?? .none },
-                                      onRefusal: { [weak session] in session?.startProfileRefresh(joinsRunning: true) })
+                                      onRefusal: { [weak session] in session?.startProfileRefresh(joinsRunning: true) },
+                                      onSwitchOff: { [weak gameSwitches = context.gameSwitches] in
+                                          Task { @MainActor in await gameSwitches?.refresh(force: true) }
+                                      })
         gomoku.gameBlockHook = blockHook
         chess.gameBlockHook = blockHook
         tetris.gameBlockHook = blockHook
@@ -486,6 +511,14 @@ public final class MobileAppModel {
         // 아잉 박치기 축구 1:1 — 서버 `daily_bump_soccer` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "bump_soccer")` 과 같다).
         // 코어는 무효 · 준비 안 함 판에는 부르지 않는다(미션이 세지 않는 판).
         bumpSoccer.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
+
+        // 〔게임 스위치 12-12〕 열두 게임 스토어 · 대기방의 '꺼짐' 깃발. 처음 값(저장값)은 여기서 한 번 직접 넣고, 그 뒤는 값이 바뀔 때마다 맞춘다.
+        // 빠지면 칸은 숨어도 받은 신청 카드 · 탭 배지 · 대기방 줄에 꺼진 게임이 남는다(`GamesSwitchRules.apply` 머리말).
+        GamesSwitchRules.apply(context.gameSwitches.off, to: context)
+        context.gameSwitches.onChange = { [weak self] off in
+            guard let self else { return }
+            GamesSwitchRules.apply(off, to: self.context)
+        }
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }

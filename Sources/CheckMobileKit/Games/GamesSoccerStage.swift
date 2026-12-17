@@ -539,10 +539,14 @@ struct GamesSoccerResultRow: View {
     let onPrimary: () -> Void
     let onSecondary: () -> Void
     @Environment(\.colorScheme) private var scheme
+    /// 〔게임 스위치 12-12〕 서버가 축구를 껐다 — 다시 단추(연습 '다시 하기' · 1:1 '다시 신청')를 숨기고 로비로 단추만 남긴다.
+    @Environment(\.gamesNewRoundsOff) private var newRoundsOff
 
     var body: some View {
         HStack(spacing: 10) {
-            button(primary, filled: true, enabled: unlocked && primaryEnabled, action: onPrimary)
+            if !newRoundsOff {
+                button(primary, filled: true, enabled: unlocked && primaryEnabled, action: onPrimary)
+            }
             button(secondary, filled: false, enabled: unlocked, action: onSecondary)
         }
     }

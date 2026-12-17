@@ -407,7 +407,8 @@ struct GamesGomokuResult: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 GamesBottomBar {
-                    GamesResultActions(againTitle: chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,
+                    // 〔게임 스위치 12-12〕 꺼진 오목이면 다시 단추(사람 · 컴퓨터 상대 모두)를 숨긴다 — 로비로만.
+                    GamesResultActions(againTitle: gomoku.isSwitchedOff ? nil : chrome.rematchTitle, againDisabled: gomoku.isBusy || gomoku.outgoing != nil,
                                        lobbyTitle: GomokuPhoneText.backToLobby,
                                        onLobby: { gomoku.backToLobby() }, onAgain: rematch)
                 }

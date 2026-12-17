@@ -624,6 +624,11 @@ package final class PushCoordinator {
         guard context.session.isSignedIn else { return .banner }
         refreshStores(for: payload)
         settleBadgeInForeground()
+        // 〔게임 스위치 12-12 · 계약 §5〕 서버가 끈 게임의 대결 신청 · 방 초대(끄기 직전에 온 것)는 앞에서 띄우지 않는다 — 수락해도 서버가 막는다.
+        // 받은 신청 카드 · 배지는 그 게임 스토어 깃발이 이미 비운다(`GamesSwitchRules.apply`).
+        if let key = GamesSwitchRules.key(payload.content), context.gameSwitches.isOff(key) {
+            return .hidden
+        }
         // 확성기(계약 — 폰 푸시): 앱을 보고 있으면 시스템 배너를 **숨기고** 앱 배너로 — 알림의 제목·본문으로 바로 띄운다.
         // 메시지함은 위 `refreshStores` 가 요약을 맞추고, 배너 스토어의 refresh 가 그 줄을 거를 id 를 받는다.
         if let megaphoneID = payload.megaphoneID, isAppActive, let banner = context.links.megaphoneBanner {
@@ -724,6 +729,12 @@ package final class PushCoordinator {
         }
 
         if action == .acceptInvite, case .gomokuInvite(let match) = payload.content {
+            // 〔게임 스위치 12-12〕 꺼진 오목이면 `respond` 를 부르지 않는다 — 게임 탭 첫 화면 + 안내 한 줄(서버가 수락을 `game_off` 로 막는다).
+            if context.gameSwitches.isOff(.gomoku) {
+                context.links.games?.showSwitchedOffNotice()
+                context.router.open(.games)
+                return
+            }
             // 수락은 앱을 연다(액션 옵션 foreground) — 배지는 활성화가 맡는다.
             await acceptInvite(matchID: match)
             return

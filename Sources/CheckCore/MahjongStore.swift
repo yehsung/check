@@ -249,6 +249,9 @@ package final class MahjongStore {
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
     /// 방·차례 동작 비행 중(단추 잠금). 더 새 결정 키의 state 가 오면 즉시 풀린다(CC-06).
     package internal(set) var isWorking = false
     /// 울기 답 비행 중 — `isWorking` 과 따로(패스가 막히지 않게, MCL:126). 같은 규칙으로 풀린다.
@@ -402,8 +405,9 @@ package final class MahjongStore {
         return shown.filter { $0.gameBlocked != true } + shown.filter { $0.gameBlocked == true }
     }
 
-    /// 차단 거울 + 내가 앉은 방을 뺀 받은 초대.
+    /// 차단 거울 + 내가 앉은 방을 뺀 받은 초대. 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleInvites: [MahjongRoom] {
+        if isHiddenBySwitch { return [] }
         let seated = seatedRoomID
         return invites.filter { room in
             if let seated, room.id == seated { return false }
@@ -414,6 +418,10 @@ package final class MahjongStore {
 
     /// 받은 초대가 있다 — 메뉴바 점·배너·말풍선·사이드바 점이 모두 이것 하나(§4.6 짝). 장부와 무관(모든 기기).
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
+
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(앉은 방 · 판 · 연습판). 받은 초대(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)가 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(phase == .room || phase == .playing) }
 
     /// 내 자리가 비움이고 이 기기가 연 판이다 — 메뉴바 점·배너·말풍선 셋이 모두 이것 하나(CC-10).
     package var hasAwaySeatHere: Bool {

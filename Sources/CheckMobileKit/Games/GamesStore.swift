@@ -434,6 +434,8 @@ package final class GamesStore {
     package func appDidBecomeActive() {
         isAppActive = true
         syncAIThinker()
+        // 〔게임 스위치 12-12 · 계약 §3 ①〕 앱이 켜질 때(로그인 직후 여기로 온다) · 앞으로 나올 때 — 저장값으로 이미 그렸고, 뒤에서 읽는다(60초 스로틀).
+        refreshGameSwitches()
         // 서버가 받았다고 확인해 주지 않은 끝난 판이 있으면 민다(모든 게임 · 앱을 껐다 켠 경우도 로그인 직후 여기로 온다).
         miniGames.retryPendingSubmitIfAny()
         let gomoku = context.gomoku
@@ -1277,6 +1279,8 @@ package final class GamesStore {
     /// 게임 탭 첫 화면이 보였다: 카드의 오늘 최고·순위 · 받은 신청.
     package func hubDidAppear() {
         guard context.session.isSignedIn else { return }
+        // 〔게임 스위치 12-12 · 계약 §3 ②〕 게임 탭을 열 때(60초 스로틀 — 당겨서 새로고침은 `force`).
+        refreshGameSwitches()
         miniGames.refreshSummariesIfStale()
         context.gomoku.refreshInboxIfStale()
         // 체스는 **받은함 RPC 가 없다**(ChessStore 머리말 ⑪) — 받은 신청·진행 중 판·내 전적이 전부 `chess_lobby`
@@ -2361,18 +2365,24 @@ package final class GamesStore {
             case .tank: kind = .tank
             }
             // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 링크로도 열지 않고 게임 고르기 첫 화면에 선다
-            // (1.0.24 에 나간 `games/hill|tank` 링크 · 데모 라우트).
+            // (1.0.24 에 나간 `games/hill|tank` 링크 · 데모 라우트). 이 빌드엔 없는 게임이라 스위치와 상관없이 안내 없이 첫 화면.
             guard !GamesTakedown.hides(kind.rawValue) else { return .popToRoot }
+            // 〔게임 스위치 12-12〕 꺼진 게임(칸이 숨은 게임)이면 열지 않고 첫 화면 + 안내 한 줄(계약 §5) — 아래 오목 · 대결 가지도 같다.
+            guard !switchHidesRoute(tileID: kind.rawValue) else { return switchedOffRouteStep() }
             return .push(.miniGame(kind))
         case .gomokuLobby, .gomokuMatch(matchID: nil):
+            guard !switchHidesRoute(tileID: "gomoku") else { return switchedOffRouteStep() }
             guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: nil)
             return .push(.gomoku)
         case .gomokuInvite(let id), .gomokuMatch(matchID: .some(let id)):
+            guard !switchHidesRoute(tileID: "gomoku") else { return switchedOffRouteStep() }
             guard gomokuEntryBlock == nil else { return blockedGomokuRoute() }
             openGomoku(focusID: id)
             return .push(.gomoku)
         case .duelInvite(let game, let matchID):
+            // 꺼진 게임이면 그 신청이 살아 있는지 묻지도 않는다(아래 확인은 `.push` 일 때만 돈다).
+            guard !switchHidesRoute(tileID: Self.hubTileID(game)) else { return switchedOffRouteStep() }
             let step = Self.duelInviteStep(game, blockedBy: duelEntryBlock(game))
             // 〔1.0.25 · B06〕 그 게임 화면을 쌓을 때만 그 신청이 살아 있는지 묻는다(막혀서 첫 화면에 서면 카드가 까닭을 말한다).
             if case .push = step { startDuelInviteProbe(game, matchID: matchID) }
@@ -2396,6 +2406,19 @@ package final class GamesStore {
         case .alkkagi: return .push(.alkkagi)
         case .rummy: return .push(.rummy)
         case .mahjong: return .push(.mahjong)
+        }
+    }
+
+    /// 링크 대결 이름 → 게임 탭 칸 id(빠짐없는 switch — 스위치 판정이 칸과 같은 판정을 쓰게).
+    package static func hubTileID(_ game: AingRoute.DuelGame) -> String {
+        switch game {
+        case .chess: return "chess"
+        case .tetris: return "tetris.duel"
+        case .reversi: return "reversi"
+        case .crossy: return "crossy.duel"
+        case .alkkagi: return "alkkagi"
+        case .rummy: return "rummy"
+        case .mahjong: return "mahjong"
         }
     }
 

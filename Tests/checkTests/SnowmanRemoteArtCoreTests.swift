@@ -38,7 +38,7 @@ import Testing
         #expect(ShopWire.snowmanProtocol == 13 && ShopWire.snowmanProtocol == ShopWire.reindeerProtocol + 1)
         #expect(ShopWire.snowmanCharacterIDs == [Self.id])
         #expect(ShopWire.remoteArtCharacterIDs == [Self.id])
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: Self.upToReindeer + [Self.id]) == 13)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: Self.upToReindeer + [Self.id]) == 14)  // 12-18 눈사람 잠긴 칸 글자(13 → 14 · 누적)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: Self.upToReindeer) == 12)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: Self.upToReindeer.filter { $0 != "aing_reindeer" } + [Self.id]) == 11,
                 "순록 초상이 빠지면 눈사람이 있어도 13 은 커녕 12 도 못 보낸다")
@@ -53,7 +53,7 @@ import Testing
     func drawableUnion() {
         let bundled = ["aing"] + Self.upToReindeer
         #expect(RemoteArtCharacters.drawableIDs(bundled: bundled) == bundled + [Self.id])
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: RemoteArtCharacters.drawableIDs(bundled: bundled)) == 13)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: RemoteArtCharacters.drawableIDs(bundled: bundled)) == 14)
         #expect(RemoteArtCharacters.drawableIDs(bundled: bundled + [Self.id]) == bundled + [Self.id], "겹치면 한 번")
         #expect(RemoteArtCharacters.drawableIDs(bundled: []).isEmpty, "빈 번들에 원격을 더하면 [aing_snowman] 하나짜리가 되어 번호 0 에 묶인다")
         #expect(RemoteArtCharacters.drawableIDs(bundled: [], remote: [Self.id]).isEmpty)
@@ -61,10 +61,12 @@ import Testing
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: RemoteArtCharacters.drawableIDs(bundled: bundled, remote: [])) == 12)
     }
 
-    @Test("앱 혼자 칸을 세우지 않는다: 내장 목록 · 카탈로그 · 미션 보상 · 이벤트 보상 · 선물 목록 어디에도 눈사람이 없다")
+    @Test("앱 혼자 칸을 세우지 않는다: 내장 목록 · 카탈로그 · 이벤트 보상 · 선물 목록 어디에도 눈사람이 없다 · 서버 칸이 오면 '판매 아님' 갈래(12-18 · 14)")
     func notInCatalog() {
         #expect(!CharacterCatalog.builtIns.map(\.id).contains(Self.id))
-        #expect(!CharacterCatalog.isMissionRewardBuiltIn(Self.id) && !CharacterCatalog.isEventRewardBuiltIn(Self.id))
+        // 12-18 대표 #d_r0BGZibHjzXD '1월 공개 예정' — 서버가 싣는 눈사람 칸(`gacha_only true`)이 '뽑기 전용'으로 읽히지 않게 판매 아님 갈래에 든다.
+        // 칸은 여전히 서버가 실을 때만 선다(내장 목록 · 카탈로그에 없다).
+        #expect(CharacterCatalog.isMissionRewardBuiltIn(Self.id) && !CharacterCatalog.isEventRewardBuiltIn(Self.id))
         #expect(!CharacterCatalog.eventRewardBuiltInIDs.contains(Self.id))
         #expect(!CharacterCatalog.santaGiftBuiltInIDs.contains(Self.id) && !CharacterCatalog.regionGiftBuiltInIDs.contains(Self.id))
         #expect(!CharacterCatalog.shopBuiltInIDs.contains(Self.id))

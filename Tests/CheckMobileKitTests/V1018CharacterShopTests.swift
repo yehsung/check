@@ -81,6 +81,6 @@ struct V1018CharacterShopTests {
         let sent = harness.requests(rpc: "achievement_character_claim")
         #expect(sent.count == 1, "떠 있는 동안 두 번째 누름이 또 보냈다: \(sent.count)")
         let body = try #require(sent.first?.jsonBody)
-        #expect(body["p_key"] as? String == DevAingMission.key && body["p_protocol"] as? Int == ShopWire.snowmanProtocol, "\(body)")
+        #expect(body["p_key"] as? String == DevAingMission.key && body["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol, "\(body)")
     }
 }

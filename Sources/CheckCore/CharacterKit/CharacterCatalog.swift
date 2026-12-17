@@ -250,8 +250,14 @@ package struct CharacterCatalog: Sendable {
     /// 100시간 이상달성")과 이벤트 미션(순록 아잉이 — 대표 #d_NIXcpCrxw7xF "근무 미션 · 12-14~25", `isEventRewardBuiltIn`). 상점에서 못 사고
     /// 뽑기 · 조각 · 선물에도 없다. 서버 가격표 행은 판매를 막으려고 `gacha_only = true` 를 싣지만 **뽑기 전용이 아니다**(`ShopCharacterRow.isGachaOnly`
     /// 가 이 판정으로 거른다 — 케이크의 `gacha_only` 와 같은 사정). 잠긴 칸의 글자는 캐릭터마다다(`missionRewardLockedCaption` · `…Hint`).
+    /// 〔12-18 · 능력 번호 14〕 눈사람 아잉이(대표 #d_r0BGZibHjzXD '1월 공개 예정')도 이 '판매 아님' 갈래에 든다 — 얻는 길이 아직 하나도 없다.
     package static func isMissionRewardBuiltIn(_ id: String?) -> Bool {
-        isDevAing(id) || isEventRewardBuiltIn(id)
+        isDevAing(id) || isEventRewardBuiltIn(id) || isSnowmanAing(id)
+    }
+
+    /// 이 id 가 눈사람 아잉이인가(원격 그림 캐릭터 — 정확히 `aing_snowman` 만). 잠긴 칸 글자는 `SnowmanAingShowcase`.
+    package static func isSnowmanAing(_ id: String?) -> Bool {
+        id == RemoteArtCharacters.snowman.id
     }
 
     /// 이 id 가 순록 아잉이인가. 금과 같은 규칙(정확히 `aing_reindeer` 만 — 공백 · 대소문자를 봐주지 않는다).
@@ -267,21 +273,26 @@ package struct CharacterCatalog: Sendable {
         isReindeerAing(id)
     }
 
-    /// 미션 보상 잠긴 칸의 아래 줄(자물쇠 옆) — 캐릭터마다(개발 = `DevAingMission` · 순록 = `ReindeerAingEvent`).
-    package static func missionRewardLockedCaption(_ id: String?) -> String {
-        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedCaption : DevAingMission.lockedCaption
+    /// 미션 보상 잠긴 칸의 아래 줄(자물쇠 옆) — 캐릭터마다(개발 = `DevAingMission` · 순록 = `ReindeerAingEvent` · 눈사람 = `SnowmanAingShowcase`).
+    /// `events` = 지금 받은 이벤트 미션 줄(눈사람 줄이 오면 '겨울 이벤트' — 없으면 '1월 공개 예정'). 다른 캐릭터는 보지 않는다.
+    package static func missionRewardLockedCaption(_ id: String?, events: [EventMission] = []) -> String {
+        if isSnowmanAing(id) { return SnowmanAingShowcase.caption(events: events) }
+        return isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedCaption : DevAingMission.lockedCaption
     }
 
     /// 미션 보상 잠긴 칸의 얻는 길(누를 때 · 말풍선 · 읽기 이름) — 캐릭터마다. 개발 아잉이 글자('누적 근무 100시간')를 순록 칸에 쓰면 거짓이다.
     /// 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' · 끝난 뒤 '2026 크리스마스 이벤트 보상이에요' — `ReindeerAingEvent`).
-    package static func missionRewardLockedHint(_ id: String?, now: Date = Date()) -> String {
-        isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint(now: now) : DevAingMission.lockedHint
+    /// 눈사람은 날짜를 박지 않는다 — 행사 줄의 부제(서버 글), 없으면 '얻는 방법은 1월에 공개돼요'(`SnowmanAingShowcase.hint`).
+    package static func missionRewardLockedHint(_ id: String?, now: Date = Date(), events: [EventMission] = []) -> String {
+        if isSnowmanAing(id) { return SnowmanAingShowcase.hint(events: events) }
+        return isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint(now: now) : DevAingMission.lockedHint
     }
 
     /// `missionRewardLockedHint` 가 돌려줄 수 있는 글자 전부 — 맥 상점 바가 이 안내 옆에 [구매하기] 를 세우지 않는 판정(`ShopText.isMissionLockedHint`)이
     /// 쓴다. 미션 보상 캐릭터나 날짜 갈래를 더하면 여기에도 더한다(`ReindeerShopBarTests.missionHintListCoversEveryHint` 가 모든 미션 보상 id · 날짜 경계로 맞댄다).
+    /// 눈사람 행사 줄의 부제는 서버 글이라 이 목록에 없다 — 글로 가르는 자리는 id(`isMissionRewardBuiltIn`)도 함께 봐야 한다.
     package static let missionRewardLockedHints: [String] = [
-        DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter,
+        DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter, SnowmanAingShowcase.lockedHint,
     ]
 
     /// 루비로 사는 내장 캐릭터 — 루비 아잉이 하나(v0.3.78). '루비' 뜻 자리(능력 번호 8)는 이 목록이다.

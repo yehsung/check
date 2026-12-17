@@ -593,7 +593,7 @@ extension WorkTimerStore {
             // started_at 이 이 판보다 앞이다). 없으면 미는 쪽이 하나 띄운다.
             Self.miniGameLogger.notice(
                 "submit waiting for token game=\(kind.rawValue, privacy: .public) score=\(score, privacy: .public)")
-            miniGameSubmitNotice = MiniGameSubmitCopy.pending
+            noteMiniGameSubmitPending()
         }
         miniGamePendingSubmits.append(MiniGamePendingSubmit(
             id: UUID(), kind: kind, score: score, token: token, tokenIssuedAt: issuedAt, recordedAt: clock(), attempts: 0))
@@ -695,7 +695,10 @@ extension WorkTimerStore {
         let generation = sessionGeneration
         do {
             let response = try await withSessionRetry { activeSession in
-                try await service.submitMiniGameScore(
+                // ★ 보내기 **바로 직전** 자정 확인(검토 important-2 · 12-18) — 밀기의 `ageOut` 뒤로 깨어남 게이트(최대 10초)와
+                //   401 갱신 왕복이 끼어 자정을 넘길 수 있다. 닫힘 **안**이라 갱신 뒤의 재시도도 다시 잰다(코어 한 벌 · 아이폰 `performSubmit` 과 같다).
+                try entry.ensureSendable(at: clock())
+                return try await service.submitMiniGameScore(
                     accessToken: activeSession.accessToken, kind: kind, score: entry.score, token: token)
             }
             // 세대가 밀렸으면(계정 전환·재로그인) 이 응답으로 상태를 건드리지 않는다 — **이 가드는 지우지 않는다**(계정 전환 방어).
@@ -743,7 +746,7 @@ extension WorkTimerStore {
                 //   닿은 인편의 토큰이 서버 30분을 넘겼다(기기 시계가 늦으면 `ageOut` 보다 서버가 먼저 안다). 두 번째는 아래로 간다.
                 if Self.miniGameDeadTokenStatuses.contains(response.status), !entry.recoveredFromDeadTokenOnce {
                     demoteMiniGamePendingToTokenWait(id: entry.id)
-                    miniGameSubmitNotice = MiniGameSubmitCopy.pending
+                    noteMiniGameSubmitPending()
                     retryMiniGamePendingSubmitIfAny()
                     prefetchMiniGameRoundToken(kind: kind)
                     if reloadsBoard { await performLoadMiniGameBoard() }
@@ -763,7 +766,7 @@ extension WorkTimerStore {
                 Self.miniGameLogger.notice(
                     "submit deferred status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
                 deferMiniGamePendingRetry(id: entry.id)
-                miniGameSubmitNotice = MiniGameSubmitCopy.pending
+                noteMiniGameSubmitPending()
             } else {
                 // 모르는 status(신버전 서버). 이해 못 한 거절을 두드리지는 않되 점수를 버리지도 않는다 — 타이머 없이 남기고,
                 // 방아쇠(깨어남·재활성화·창 열기·판 시작)에서만 다시 보낸다. 그 KST 날의 끝이 끝을 낸다.
@@ -772,7 +775,7 @@ extension WorkTimerStore {
                 if let index = miniGamePendingSubmits.firstIndex(where: { $0.id == entry.id }) {
                     miniGamePendingSubmits[index].heldUntilTrigger = true
                 }
-                miniGameSubmitNotice = MiniGameSubmitCopy.pending
+                noteMiniGameSubmitPending()
             }
             // 다음 인편(토큰을 기다리는 것)에 토큰을 받아 주고, 이 게임의 인편이 다 비었으면 다음 판 토큰을 미리 받아 둔다
             // (방금 쓴 토큰은 죽었다). 인편이 남아 있으면 선발급하지 않는다 — 그게 불변식이다. 이 꼬리는 방아쇠가 아니다(주석 위).
@@ -785,6 +788,16 @@ extension WorkTimerStore {
             // 역대(v0.3.67) — [역대] 를 보는 중일 때만, 오늘 순위 **뒤에** 받는다(선발급·오늘 순위가 먼저다).
             if reloadsBoard, miniGameBoardScope == .allTime { await performLoadMiniGameAllTimeBoard() }
         } catch {
+            if error is MiniGameSubmitRules.DayPassed {
+                // 보내기 직전에 그 KST 날이 끝났다 — 서버에는 한 글자도 안 나갔다. 망 실패가 아니라 자정 넘김이다: 밀기와 같은 길
+                // (`ageOut` — 지우고 한 줄 · 창이 닫혀 있으면 표식)로 버리고, 다음 인편 · 다음 판 토큰을 민다.
+                miniGameSubmittingKinds.remove(kind)
+                Self.miniGameLogger.notice("submit skipped (day ended before send) game=\(kind.rawValue, privacy: .public)")
+                dropExpiredMiniGamePendingSubmits()
+                retryMiniGamePendingSubmitIfAny(fromTrigger: false)
+                if !hasMiniGamePendingSubmit(for: kind) { prefetchMiniGameRoundToken(kind: kind) }
+                return
+            }
             if case .cancelled = classifyAuthError(error) { return }
             guard generation == sessionGeneration else {
                 miniGameSubmittingKinds.remove(kind)
@@ -796,7 +809,7 @@ extension WorkTimerStore {
             // 네트워크 실패는 인편을 **남긴다**(2번 갈래) — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다.
             // 백오프는 끊김이 길수록 는다(5분에서 멈춘다 — `noteNetworkFailure`). 깨어남 · 재연결이 그 기다림을 푼다.
             deferMiniGamePendingRetry(id: entry.id, network: true)
-            miniGameSubmitNotice = MiniGameSubmitCopy.pending
+            noteMiniGameSubmitPending()
             // 인편이 살아 있으면 새 토큰은 안 받는다. 인편이 방금 수명(그 KST 날의 끝)을 넘겨 버려졌을 때만 다음 판의 토큰을 미리 받는다.
             if !hasMiniGamePendingSubmit(for: kind) { prefetchMiniGameRoundToken(kind: kind) }
         }
@@ -862,12 +875,9 @@ extension WorkTimerStore {
             guard !Task.isCancelled, let self else { return }
             self.miniGamePendingRetryTask = nil
             // 이 타이머가 돌아온 것이 곧 '그 시각이 됐다'다(아이폰 `schedulePendingRetry` 와 같다) — 시계를 주입한 시험은 시계가
-            // 안 흘러서 시각을 다시 재면 영영 못 나간다. 실사용에서는 이미 그 시각이 지났으니 같은 일이다.
-            for index in self.miniGamePendingSubmits.indices {
-                if let at = self.miniGamePendingSubmits[index].nextRetryAt, at <= next {
-                    self.miniGamePendingSubmits[index].nextRetryAt = nil
-                }
-            }
+            // 안 흘러서 시각을 다시 재면 영영 못 나간다. 실사용에서는 이미 그 시각이 지났으니 같은 일이다. 자정 30초 전으로 당겨 잡은
+            // 마지막 기회도 여기서 푼다(코어 `releaseRetries` — 아이폰과 같은 함수).
+            self.miniGamePendingSubmits.releaseRetries(dueBy: next)
             self.retryMiniGamePendingSubmitIfAny()
         }
     }
@@ -902,8 +912,16 @@ extension WorkTimerStore {
                 defaults.set(true, forKey: Self.miniGameLostNoticeKey(userID: owner))
             }
         } else if isMiniGamePanelVisible {
-            miniGameSubmitNotice = MiniGameSubmitCopy.pending
+            noteMiniGameSubmitPending()
         }
+    }
+
+    /// '올리는 중' 한 줄을 세운다 — 단 **자정을 넘겨 버린 판의 한 줄은 덮지 않는다**(검토 nit-5 · 12-18). 00:10 에 어제 판을 버리며 세운
+    /// 그 줄을 같은 밀기에서 오늘 판의 망 실패가 곧바로 덮으면 사용자는 그 한 줄을 영영 못 본다. 그 줄은 다음 성공(인편이 비면 nil) ·
+    /// 판 시작(`beginMiniGameRound` 가 지운다) · 다른 거절 문장이 바꾼다. 아이폰 `showRetrying()` 과 같은 규칙이다.
+    func noteMiniGameSubmitPending() {
+        guard miniGameSubmitNotice != MiniGameSubmitCopy.expired else { return }
+        miniGameSubmitNotice = MiniGameSubmitCopy.pending
     }
 
     /// 메모리의 인편이 지금 계정 것이 아니면(처음 · 계정 전환 · 재로그인) 그 계정의 키에서 읽는다. 시간이 한 일(그 KST 날의 끝 ·

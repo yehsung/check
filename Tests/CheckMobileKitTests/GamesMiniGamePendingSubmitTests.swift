@@ -448,8 +448,10 @@ struct GamesMiniGamePendingSubmitTests {
         old.adopt(token: "b", at: now.addingTimeInterval(100))
         #expect(old.deadline == MiniGameSubmitRules.pendingDeadline(recordedAt: now))
         #expect(old.deadline == waiting.deadline, "토큰을 받았다고 수명이 바뀌었다")
-        #expect(!old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.pendingTTL - 1)))
-        #expect(old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.pendingTTL)))
+        // 늙었다고 보는 나이는 서버 TTL − 1분이다(앱은 응답을 받은 때부터, 서버는 요청이 닿은 때부터 잰다 — 검토 nit-3).
+        #expect(MiniGameSubmitRules.tokenStaleAge == MiniGameSubmitRules.pendingTTL - 60)
+        #expect(!old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.tokenStaleAge - 1)))
+        #expect(old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.tokenStaleAge)))
         #expect(!waiting.tokenIsStale(at: now.addingTimeInterval(24 * 60 * 60)), "토큰이 없는 인편의 토큰이 늙었다고 한다")
         old.demoteToTokenWait()
         #expect(old.token == nil && old.recoveredFromDeadTokenOnce && old.attempts == 0)

@@ -76,11 +76,14 @@ final class GamesHarness {
     let storage: AingSharedStorage
     let clock: BaseTestClock
     let model: MobileAppModel
+    /// 실시간 소켓 가짜(주면 러너가 붙는다 — 조인 따라잡기 `.catchUp` 을 시험이 `emit(.joined)` 로 낸다). 기본은 없음(예전 그대로).
+    let transport: BaseFakeTransport?
 
-    init(label: String = "games") {
+    init(label: String = "games", transport: BaseFakeTransport? = nil) {
         server = GamesStubServer(label: label)
         storage = BaseStub.makeStorage()
         clock = BaseTestClock()
+        self.transport = transport
         let fresh = BaseStub.jwt(exp: MobileClock.demoInstant.addingTimeInterval(24 * 3600), subject: Self.userID)
         server.setDefault("/auth/v1/token") { _ in BaseStub.authResponse(access: fresh, refresh: "r-games", userID: GamesHarness.userID) }
         let environment = MobileEnvironment(
@@ -90,7 +93,7 @@ final class GamesHarness {
             appInfo: BaseStub.appInfo,
             clock: clock.clock,
             installationID: "11111111-2222-4333-8444-66666666aaaa",
-            realtimeTransport: nil,
+            realtimeTransport: transport,
             runsTimers: false,
             reloadWidgetTimelines: {}
         )

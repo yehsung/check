@@ -17,6 +17,8 @@ import Foundation
 //   · **토큰의 수명 = 30분**(서버 `minigame_round_ttl()`) — 늙은 토큰은 인편을 죽이지 않고 **토큰만 버린다**(`dropStaleToken`).
 //     토큰을 기다리는 인편이 되어 다시 이어지면 새 토큰을 받아 올린다(서버 시간 하한은 새 토큰부터 다시 잰다 — 방어는 그대로).
 //   · 둘을 한 번에 적용하는 문은 `ageOut(at:)` 하나다(맥 · 아이폰이 같은 함수를 부른다).
+//   · 그 뒤 검토(같은 날)로 넷을 더했다 — 보내기 바로 직전 자정 확인(`ensureSendable` · 갱신 뒤 재시도 포함) · 자정 30초 전 마지막
+//     재시도(`retryDueAt`) · 토큰을 1분 일찍 늙었다고 봄(`tokenStaleAge`) · 새 토큰을 받으면 백오프 단계 0(`adopt`).
 
 /// 아직 서버가 받았다고 확인해 주지 않은 끝난 판 한 건 — **제출 인편**. 영속하므로 타입이다.
 package struct MiniGamePendingSubmit: Codable, Equatable, Identifiable {
@@ -70,10 +72,26 @@ package struct MiniGamePendingSubmit: Codable, Equatable, Identifiable {
 
     package func isExpired(at now: Date) -> Bool { now >= deadline }
 
-    /// 든 토큰이 서버 TTL(30분)을 넘겼다 — 그대로 보내면 `token_expired` 다. 토큰이 없으면 false.
+    /// 든 토큰이 서버 TTL(30분)에 **닿을 참이다**(`MiniGameSubmitRules.tokenStaleAge` = 29분) — 그대로 보내면 `token_expired` 일 수 있다.
+    /// 토큰이 없으면 false. 1분 일찍 보는 까닭은 `tokenStaleAge` 주석(검토 nit-3 · 12-18).
     package func tokenIsStale(at now: Date) -> Bool {
         guard token != nil else { return false }
-        return now.timeIntervalSince(tokenIssuedAt ?? recordedAt) >= MiniGameSubmitRules.pendingTTL
+        return now.timeIntervalSince(tokenIssuedAt ?? recordedAt) >= MiniGameSubmitRules.tokenStaleAge
+    }
+
+    /// 백오프 타이머가 이 인편을 위해 돌아올 시각(없으면 nil). 백오프가 **그 KST 날의 끝 30초 전**(`lastChanceLead`)을 넘기면
+    /// 그 '마지막 기회'로 당긴다 — 23:57 에 5분 백오프를 받은 인편이 23:58 에 돌아온 서버를 영영 안 보는 일이 없게(검토 nit-2 · 12-18).
+    /// 맥 · 아이폰 타이머가 이 값 하나로 잡고(`nextRetryDate`) 이 값 하나로 푼다(`releaseRetries`).
+    package var retryDueAt: Date? {
+        guard let at = nextRetryAt else { return nil }
+        return min(at, deadline.addingTimeInterval(-MiniGameSubmitRules.lastChanceLead))
+    }
+
+    /// **서버에 보내기 바로 직전**에 부른다 — 판이 끝난 KST 날이 그 사이 지났으면 `MiniGameSubmitRules.DayPassed` 를 던진다.
+    /// 밀기(`ageOut`)가 통과시킨 뒤에도 깨어남 게이트(맥 최대 10초) · 세션 갱신 왕복이 자정을 넘길 수 있다(검토 important-2 · 12-18).
+    /// 맥 · 아이폰 모두 **세션 재시도 닫힘 안**에서 부른다 — 401 갱신 뒤의 재시도도 이 문을 다시 지난다.
+    package func ensureSendable(at now: Date) throws {
+        if isExpired(at: now) { throw MiniGameSubmitRules.DayPassed() }
     }
 
     /// 30분을 넘긴 토큰만 버린다 — **인편은 버리지 않는다**(토큰을 기다리는 인편이 되어 다시 이어지면 새 토큰을 받는다).
@@ -97,10 +115,12 @@ package struct MiniGamePendingSubmit: Codable, Equatable, Identifiable {
         recoveredFromDeadTokenOnce = true
     }
 
-    /// 토큰을 기다리던 인편이 토큰을 받았다.
+    /// 토큰을 기다리던 인편이 토큰을 받았다. **서버에 닿았으므로 백오프 단계를 0 으로 되돌린다**(검토 nit-1 · 12-18) — 4시간 끊김 뒤
+    /// 실패 수가 50 언저리로 남으면 다시 이어진 뒤 첫 `too_fast` 가 2초가 아니라 30초를, 망 한 번 끊김이 5분을 기다린다(자정 앞에서 아깝다).
     package mutating func adopt(token: String, at now: Date) {
         self.token = token
         tokenIssuedAt = now
+        attempts = 0
         nextRetryAt = nil
     }
 
@@ -143,6 +163,22 @@ package enum MiniGameSubmitRules {
     /// 12-18 전에는 이 값이 인편 자체의 수명이었다 — 지금 인편의 수명은 `pendingDeadline`(그 KST 날의 끝)이다.
     package static let pendingTTL: TimeInterval = 30 * 60
 
+    /// 인편이 든 토큰을 **늙었다고 보는** 나이 = 서버 TTL − 1분(검토 nit-3 · 12-18). 앱은 토큰 나이를 **응답을 받은 때**부터 재고
+    /// 서버는 `started_at`(요청이 닿은 때)부터 잰다. 게다가 보내기는 깨어남 게이트(맥 최대 10초) · 세션 갱신 왕복만큼 늦을 수 있다 —
+    /// 앱이 29분 55초로 본 토큰이 서버에 닿을 땐 30분을 넘는다. 그러면 `token_expired` 가 한 번뿐인 되살리기를 쓰고, 이미 `no_token`
+    /// 으로 썼다면 점수가 버려진다. 1분 일찍 버리고 새 토큰을 받는 값은 서버 하한을 새 토큰부터 다시 기다리는 것뿐이다.
+    package static let tokenStaleAge: TimeInterval = pendingTTL - 60
+
+    /// 백오프가 그 KST 날의 끝을 넘겨 돌아오면 **끝나기 이만큼 전에** 한 번 더 본다(`MiniGamePendingSubmit.retryDueAt` · 검토 nit-2).
+    /// 30초면 깨어남 게이트(10초)와 갱신 왕복을 지나도 자정 전에 닿는다. 닿지 못하면 보내기 직전 확인(`ensureSendable`)이 막는다.
+    package static let lastChanceLead: TimeInterval = 30
+
+    /// 보내기 직전 확인(`MiniGamePendingSubmit.ensureSendable`)이 던진다 — 판이 끝난 KST 날이 그 사이 지났다. 망 실패가 아니다:
+    /// 받은 쪽은 그 인편을 자정 넘김으로 버리고(`ageOut` 길 — 한 줄 알림) 다음 인편을 민다.
+    package struct DayPassed: Error, Equatable {
+        package init() {}
+    }
+
     /// 인편이 죽는 시각 = 판이 끝난(`recordedAt`) KST 날의 **다음 자정**. 맥 · 아이폰이 이 함수 하나로 잰다(`MiniGamePendingSubmit.deadline`).
     /// 서버는 받은 날(오늘 KST)에 적는다 — 자정을 넘겨 올리면 다른 날 순위표에 들어간다. 그 밖의 까닭으로는 버리지 않는다.
     package static func pendingDeadline(recordedAt: Date) -> Date {
@@ -161,13 +197,15 @@ package enum MiniGameSubmitRules {
 
     /// n번째(1부터) 네트워크 실패 뒤 기다릴 초: 앞은 `delays` 그대로(2 · 8 · 30), 그 뒤로는 실패마다 두 배씩 늘어 `cap` 에서 멈춘다
     /// (60 · 120 · 240 · 300 · 300 …). `delays` 의 끝 값이 이미 `cap` 이상이면 그 값을 반복한다(시험이 줄여 잡은 표도 같은 모양으로 는다).
+    /// 늘어나는 구간은 **1초 아래에서 출발하지 않는다**(검토 nit-7 · 12-18) — 시험이 끝이 0 인 표를 주입하면 0 × 2 가 영영 0 이라
+    /// 쉼 없이 두드렸다. 표 안의 값(n ≤ 표 길이)은 그대로 준다: 시험들이 0.05초 표로 타이머를 빨리 돌린다(그 몇 번은 유한하다).
     package static func networkRetryDelay(afterFailures failures: Int, delays: [TimeInterval] = retryDelays,
                                           cap: TimeInterval = networkRetryCap) -> TimeInterval {
         guard let last = delays.last else { return min(30, cap) }
         let n = max(failures, 1)
-        if n <= delays.count { return delays[n - 1] }
-        let ceiling = max(cap, last)
-        var value = last
+        if n <= delays.count { return max(delays[n - 1], 0) }
+        let ceiling = max(cap, last, 1)
+        var value = last > 0 ? last : 1
         for _ in 0..<(n - delays.count) {
             value *= 2
             if value >= ceiling { return ceiling }
@@ -246,13 +284,22 @@ extension Array where Element == MiniGamePendingSubmit {
         return before - count
     }
 
-    /// 백오프 타이머가 돌아올 시각 — 가장 먼저 돌아오는 인편. 인편의 수명(그 KST 날의 끝)을 넘겨서 돌아오는 재시도는 잡지 않는다
-    /// (그때는 어차피 읽으면서 버린다).
+    /// 백오프 타이머가 돌아올 시각 — 가장 먼저 돌아오는 인편(`retryDueAt`). 그 KST 날의 끝을 넘기는 백오프는 끝 30초 전으로 당겨
+    /// 마지막 한 번을 본다(검토 nit-2). 그 마지막 기회도 지났으면 잡지 않는다(그때는 자정에 읽으면서 버린다).
     package func nextRetryDate(after now: Date) -> Date? {
         compactMap { entry -> Date? in
-            guard let at = entry.nextRetryAt, at > now, at < entry.deadline else { return nil }
-            return at
+            guard let due = entry.retryDueAt, due > now else { return nil }
+            return due
         }.min()
+    }
+
+    /// 백오프 타이머가 `fired`(잡을 때 고른 시각)에 돌아왔다 — 그때까지 돌아오기로 한 인편의 기다림을 푼다(당겨 잡은 마지막 기회 포함).
+    /// 타이머가 돌아온 것이 곧 '그 시각이 됐다'다 — 시계를 주입한 시험은 시계가 안 흘러서 시각을 다시 재면 영영 못 나간다.
+    /// 맥 `scheduleMiniGamePendingRetry` · 아이폰 `schedulePendingRetry` 가 같은 함수를 부른다.
+    package mutating func releaseRetries(dueBy fired: Date) {
+        for index in indices {
+            if let due = self[index].retryDueAt, due <= fired { self[index].nextRetryAt = nil }
+        }
     }
 
     /// 시간이 한 일을 반영한다 — **맥 · 아이폰이 인편을 읽고 밀 때마다 부르는 한 문**이다(규칙이 두 벌이 되지 않게).

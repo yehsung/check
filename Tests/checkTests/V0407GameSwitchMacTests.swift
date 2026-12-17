@@ -177,6 +177,26 @@ struct V0407GameSwitchMacTests {
         #expect(await gwWait { GomokuStubProtocol.count(host: host, rpc: "game_switches") == 2 }, "force 읽기는 스로틀을 안 본다")
     }
 
+    @Test("윷놀이 · 줄다리기는 스위치가 모두 켜도 닫힌 채 — 0.4.4.1 내림(사이드바 · 그룹 잠그기 고르기 줄)이 스위치와 따로 남는다(새 화면을 0.4.7 에 합쳐도 문은 따로 결재)")
+    func yutAndTugStayClosedWhateverTheSwitchSays() async throws {
+        let off = GWOff()
+        let (store, _, _) = gwStore("yuttug", off: off)
+        // ① 서버가 아무것도 안 끔(모두 켜짐) — 스위치는 윷 · 줄을 '켜짐'으로 보지만 문은 여전히 없다.
+        await store.gameSwitches.refresh(force: true)
+        #expect(!store.yut.isSwitchedOff && !store.tug.isSwitchedOff)
+        #expect(MiniGameDuelDoor.hiddenFromSidebar == [.yut, .tug], "윷 · 줄 내림이 풀렸다(여는 것은 세 판이 나온 뒤 따로 결재)")
+        #expect(!MiniGameDuelDoor.sidebarDoors.contains(.yut) && !MiniGameDuelDoor.sidebarDoors.contains(.tug))
+        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug])
+        // ② 서버가 윷 · 줄을 꺼도 같은 모습(숨김이 겹칠 뿐) — 스위치가 내림을 대신하지 않는다.
+        off.value = ["yut", "tug"]
+        await store.gameSwitches.refresh(force: true)
+        #expect(store.yut.isSwitchedOff && store.tug.isSwitchedOff && store.switchHiddenDuelDoors == [.yut, .tug])
+        #expect(!MiniGameDuelDoor.sidebarDoors.contains(.yut) && !MiniGameDuelDoor.sidebarDoors.contains(.tug))
+        // ③ 사이드바는 두 문의 입구 단추를 아예 세우지 않는다(줄 이름만 스위치 표에 있다).
+        let panel = V0317ShopTests.stripped(try CheckCoreSourceLayout.joinedSplitSource("MiniGamePanel.swift"))
+        #expect(!panel.contains("MiniGameYutEntryButton(") && !panel.contains("MiniGameTugEntryButton("), "사이드바에 윷 · 줄 입구가 섰다")
+    }
+
     @Test("읽는 때(소스 계약) — 클라 게이트 박자 · 게임 창 열기 · 사이드바가 보이는 칸 · 숨길 문을 넘긴다 · 결과 '다시'는 꺼진 게임이면 숨는다")
     func wiringSourceContract() throws {
         func code(_ name: String) throws -> String {

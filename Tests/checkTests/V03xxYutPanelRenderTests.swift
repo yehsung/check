@@ -58,18 +58,21 @@ private func yrrStore(userID: String = "267a3495-643c-40cc-b1a7-14967166eae1") -
 }
 
 @MainActor
-private func yrrBitmap(_ store: YutStore, now: Date = yrrNow) throws -> NSBitmapImageRep {
-    guard let bitmap = CheckRenderSettle.bitmap(YutPanel(store: store, fixedNow: now).fixedSize(), scale: 2) else { throw YRRError() }
+private func yrrBitmap(_ store: YutStore, now: Date = yrrNow, frozen: GamesYutDemoFreeze? = nil,
+                       scheme: ColorScheme = .dark) throws -> NSBitmapImageRep {
+    guard let bitmap = CheckRenderSettle.bitmap(YutPanel(store: store, fixedNow: now, frozen: frozen, clipsForRender: true).fixedSize()
+                                                    .environment(\.colorScheme, scheme), scale: 2) else { throw YRRError() }
     return bitmap
 }
 
-/// 한지 빛(말판 바탕) 픽셀 수 — 말판이 그려졌는가.
-private func yrrPaperPixels(_ bitmap: NSBitmapImageRep) -> Int {
+/// 원목 빛(말판 바탕 — 1.0.26 새 디자인) 픽셀 수 — 말판이 그려졌는가.
+private func yrrPaperPixels(_ bitmap: NSBitmapImageRep, fromY: Int = 0) -> Int {
     var n = 0
-    for y in stride(from: 0, to: bitmap.pixelsHigh, by: 4) {
+    for y in stride(from: fromY, to: bitmap.pixelsHigh, by: 4) {
         for x in stride(from: 0, to: bitmap.pixelsWide, by: 4) {
             guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
-            if c.redComponent > 0.9 && c.greenComponent > 0.85 && c.blueComponent > 0.75 && c.blueComponent < 0.9 { n += 1 }
+            let r = c.redComponent, g = c.greenComponent, b = c.blueComponent
+            if r > 0.5 && r < 0.95 && g > 0.32 && g < 0.72 && b > 0.12 && b < 0.5 && r - b > 0.3 && r - g > 0.1 { n += 1 }
         }
     }
     return n
@@ -109,8 +112,11 @@ struct V03xxYutPanelRenderTests {
         lobbyStore.ranking = try yrrDecode(YutRankingResponse.self, "ranking")
         let lobby = try yrrBitmap(lobbyStore)
         MiniGameSnapshots.save(lobby, name: "1-lobby.png", sub: sub)
-        #expect(lobby.pixelsWide == 2080 && lobby.pixelsHigh == 1360)
-        #expect(yrrPaperPixels(lobby) < 200, "로비에 말판이 그려졌다")
+        // 0.4.7 대기창(#d_OXH1glyynva3): 로비는 공용 820×600 — 판 화면만 판 크기(1040×680). 그림 띠(윷가락 · 멍석 그림) 아래부터 말판 빛을 센다.
+        #expect(lobby.pixelsWide == Int(DuelLobbyLayout.contentSize.width * 2) && lobby.pixelsHigh == Int(DuelLobbyLayout.contentSize.height * 2))
+        let belowBand = Int((DuelLobbyLayout.headerHeight + DuelLobbyLayout.sectionTop + DuelLobbyLayout.bandHeight + 10) * 2)
+        // 말판이 서면 5,000 을 넘는다(③ 연습판 단언) — 띠 아래 얼굴 머리글자 원(주황)이 수백 점을 낸다.
+        #expect(yrrPaperPixels(lobby, fromY: belowBand) < 1_000, "로비에 말판이 그려졌다")
 
         // ② 방(방장 — 부를 사람 목록).
         let roomStore = yrrStore()
@@ -144,9 +150,68 @@ struct V03xxYutPanelRenderTests {
         MiniGameSnapshots.save(try yrrBitmap(done), name: "6-result.png", sub: sub)
     }
 
+    @Test("새 판(12-11 · #d_GyLV4nDDYMBE) 두 모드 — 말 고름 · 결과 크게 · 잡기 · 업기 · 이김: 크기 같고 바탕만 다르다")
+    func newDesignBothModes() throws {
+        let sub = "yut"
+        func at(_ pos: Int) -> YutPiece { YutPiece(pos: pos) }
+        let home = YutPiece()
+        var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+        g.pieces = [[at(3), home, home, home], [at(5), at(13), at(13), home]]
+        g.turnIndex = 6
+        g.lastThrow = .gae
+        g.phase = .moving
+        g.pending = [.gae]
+        g.throwsLeft = 0
+        var stack = g
+        stack.pieces = [[at(18), at(18), home, home], [at(5), at(13), at(13), home]]
+        stack.phase = .throwing
+        stack.pending = []
+        stack.throwsLeft = 1
+        stack.turnSeat = 1
+        var capture = g
+        capture.pieces = [[at(5), home, home, home], [home, at(13), at(13), home]]
+        capture.phase = .throwing
+        capture.pending = []
+        capture.throwsLeft = 1
+        var won = capture
+        won.pieces = [[at(YutBoard.out), at(YutBoard.out), at(YutBoard.out), at(YutBoard.out)], [at(9), at(13), at(13), home]]
+        won.winnerSide = 0
+        let scenes: [(String, YutGameState, GamesYutDemoFreeze?)] = [
+            ("pick", g, GamesYutDemoFreeze(event: nil, elapsed: 0, picksFirst: true)),
+            ("landed", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 1.75, picksFirst: false)),
+            ("throw", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 0.62, picksFirst: false)),
+            ("capture", capture, GamesYutDemoFreeze(event: .moved(GamesYutMove(side: 0, pieces: [0], from: 3, path: [4, 5],
+                                                                               captured: [(side: 1, piece: 0, at: 5)], stackedCount: nil)),
+                                                    elapsed: 0.96, picksFirst: false)),
+            ("stack", stack, GamesYutDemoFreeze(event: .moved(GamesYutMove(side: 0, pieces: [1], from: 16, path: [17, 18], captured: [],
+                                                                           stackedCount: 2)), elapsed: 0.95, picksFirst: false)),
+            ("won", won, nil),
+        ]
+        for (name, state, frozen) in scenes {
+            let store = yrrStore()
+            store.demoOpenPractice(state)
+            for (scheme, tag) in [(ColorScheme.dark, "dark"), (.light, "light")] {
+                let bitmap = try yrrBitmap(store, frozen: frozen, scheme: scheme)
+                MiniGameSnapshots.save(bitmap, name: "7-new-\(name)-\(tag).png", sub: sub)
+                #expect(bitmap.pixelsWide == 2080 && bitmap.pixelsHigh == 1360)
+                #expect(yrrPaperPixels(bitmap) > 5_000, "\(name) \(tag): 말판이 안 그려졌다")
+                let corner = try #require(bitmap.colorAt(x: 2070, y: 1350)?.usingColorSpace(.sRGB))
+                #expect(scheme == .dark ? corner.brightnessComponent < 0.3 : corner.brightnessComponent > 0.85, "\(name) \(tag) 바탕")
+            }
+        }
+    }
+
     @Test("일일 미션 daily_yut 줄 아이콘 = 미니게임 창의 윷놀이 문 기호")
     func missionIcon() {
         #expect(DailyMissionCopy.icon(game: "yut") == YutEntryIcon.resolved)
         #expect(DailyMissionCopy.icon(game: "yut") != AchievementCopy.fallbackIcon)
+    }
+
+    @Test("말 누르기는 폰과 같은 한 곳(GamesYutTapRule)을 따른다 — 맥 판 말 · 기다리는 말 둘 다")
+    func tapRuleIsShared() throws {
+        let src = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/V03xxYutPanelRenderTests.swift",
+                                                                              with: "Sources/check/YutPanel.swift"), encoding: .utf8)
+        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 2)
+        #expect(!src.contains("if picked == move"))
     }
 }

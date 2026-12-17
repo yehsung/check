@@ -149,6 +149,10 @@ struct V0407GameSwitchScreenTests {
         for shown in ["언덕", "탱크", "축구"] {
             #expect(onAll.contains(shown), "켰는데 '\(shown)'이 안 읽혔다")
         }
+        // 윷놀이 · 줄다리기는 스위치가 모두 켜도 닫힌 채(0.4.4.1 내림 · 서버 문 — 여는 날은 따로 결재).
+        for closed in ["윷", "줄다리기"] {
+            #expect(!onAll.contains(closed) && !offAll.contains(closed), "닫아 둔 '\(closed)'이 화면에서 읽혔다")
+        }
         try ssSave(onShots, top: onTop, bottom: onBottom, name: "switch-all-on")
     }
 }

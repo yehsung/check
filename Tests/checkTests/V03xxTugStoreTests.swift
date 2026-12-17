@@ -142,7 +142,7 @@ struct V03xxTugWireTests {
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let body = TugReportRequest(pMatchId: "m", pSeq: 2, pHits: [0, nil, 30], pExtras: [0, 0, 1])
         let object = try #require(try JSONSerialization.jsonObject(with: encoder.encode(body)) as? [String: Any])
-        #expect(Set(object.keys) == ["p_protocol", "p_match_id", "p_seq", "p_hits", "p_extras"])
+        #expect(Set(object.keys) == ["p_protocol", "p_match_id", "p_seq", "p_hits", "p_extras", "p_round"])
         let hits = try #require(object["p_hits"] as? [Any])
         #expect(hits.count == 3 && hits[1] is NSNull)
         let ranking = try #require(try JSONSerialization.jsonObject(with: encoder.encode(TugRankingRequest())) as? [String: Any])
@@ -294,14 +294,16 @@ struct V03xxTugStoreTests {
             _ = store.press()
             up += 0.3
             store.tick()
-            if store.match?.isFinished == true { break }
+            if store.match?.isFinished == true || store.match?.roundNo != 1 { break }
         }
-        #expect(store.match?.outcome == .win && store.match?.endReason == .pull && finished == 0, "연습판은 미션 · 전적이 없다")
+        // 세 판 두 판(12-11) — 첫 판을 끌어오면 다음 판으로 넘어간다(끝까지는 V1026TugRoundsTests 가 잰다).
+        #expect(store.match?.roundResults == [.win] && store.match?.roundPos.first ?? 0 >= TugRules.line && finished == 0,
+                "연습판은 미션 · 전적이 없다")
         store.practiceLevel = .hard
         store.startPractice()
         up += 3 + 21
         store.tick()
-        #expect(store.match?.outcome == .loss, "안 누르면 진다")
+        #expect(store.match?.roundResults == [.loss], "안 누르면 진다")
         store.startPractice()
         Task { await store.resign() }
     }

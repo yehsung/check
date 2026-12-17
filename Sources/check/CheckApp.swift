@@ -815,7 +815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
     private func wireYut() {
         let yut = store.yut
-        CheckYutWindowController.shared.configure(store: yut)
+        CheckYutWindowController.shared.configure(store: yut, safety: store)
         yut.presentWindow = { CheckYutWindowController.shared.show() }
         yut.dismissWindow = { CheckYutWindowController.shared.close() }
         CheckYutWindowController.shared.onClosed = { [weak self] byUser in
@@ -844,7 +844,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
     private func wireTug() {
         let tug = store.tug
-        CheckTugWindowController.shared.configure(store: tug)
+        CheckTugWindowController.shared.configure(store: tug, safety: store)
         tug.presentWindow = { CheckTugWindowController.shared.show() }
         tug.dismissWindow = { CheckTugWindowController.shared.close() }
         CheckTugWindowController.shared.onClosed = { [weak self] byUser in

@@ -82,7 +82,8 @@ struct NowTab: View {
                                     router.selectTab(.rankings)
                                 })
                             } else if !groups.hasGroups {
-                                GroupSoloCard(onEnterCode: { showsMyGroups = true },
+                                GroupSoloCard(pendingLine: GroupsRules.soloPendingLine(hasGroups: groups.hasGroups, requests: groups.outgoingRequests),
+                                              onEnterCode: { showsMyGroups = true },
                                               onFind: groups.canBrowsePublic ? { router.push(GroupDestination.find, on: .now) } : nil,
                                               onCreate: { showsCreate = true })
                             }

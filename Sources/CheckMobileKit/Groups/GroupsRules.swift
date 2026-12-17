@@ -598,6 +598,15 @@ package enum GroupsRules {
         query.isEmpty ? GroupsText.findEmptyAll : GroupsText.findEmptySearch
     }
 
+    // MARK: 지금 탭 '혼자서도 돼요'(1.0.27 · 20번)
+
+    /// 든 그룹이 없고 살아 있는(아직 답 없는) 가입 요청이 있으면 카드 맨 위 한 줄 — 첫 요청(내 그룹 시트와 같은 차례 · 최근 먼저) 하나만.
+    /// 그룹이 있거나 요청이 없으면 nil(줄 없음). 값은 '내 그룹' 시트가 그리는 `outgoingRequests` 그대로다.
+    package static func soloPendingLine(hasGroups: Bool, requests: [GroupOutgoingRequestState]) -> String? {
+        guard !hasGroups, let first = requests.first else { return nil }
+        return GroupsText.soloPendingLine(first.name)
+    }
+
     // MARK: 나 탭(보완 4 · 명세 13)
 
     /// 프로필 카드 소속 줄: 고른 그룹 이름(+ "외 n") · 그룹이 0개면 "그룹 없음".

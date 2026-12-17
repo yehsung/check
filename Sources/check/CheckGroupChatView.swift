@@ -83,6 +83,25 @@ struct GroupChatContent: View {
     @State private var seenTeamID: String?
     /// 글 목록의 AppKit 스크롤 뷰(맨 밑 보내기 · 지난 글 붙인 뒤 자리 맞추기 — `GroupChatScrollHandle` 머리 주석).
     @State private var scroller = GroupChatScrollHandle()
+    /// 답장하기(12-18) — 원글로 올라갈 글 · 약 1초 밝힌 글.
+    @State private var replyJumpID: Int64?
+    @State private var replyHighlightID: Int64?
+
+    /// 쓰기 칸 위 띠가 선 만큼 목록을 깎는다(창 높이 예산 그대로).
+    private var replyStripExtra: CGFloat {
+        store.shownGroupChatReply == nil ? 0 : ChatReplyLayout.stripHeight + ChatReplyLayout.stripGap
+    }
+
+    /// 원글이 **불러온 목록 안**에 있으면 그리로 올라가 약 1초 밝힌다. 없으면 움직이지 않는다(더 불러오지 않음 · 계약 §2).
+    private func requestReplyJump(_ raw: String, in chat: GroupChatState) {
+        guard let id = Int64(raw), chat.messages.contains(where: { $0.messageId == id }) else { return }
+        replyJumpID = id
+        replyHighlightID = id
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(ChatReplyRules.highlightSeconds))
+            if replyHighlightID == id { replyHighlightID = nil }
+        }
+    }
     /// 렌더 시험 · 미리 보기 환경 — 글 말풍선을 SwiftUI `Text` 로 그린다(`GroupChatMessageRow.rendersPlainText`).
     @Environment(\.groupPlainFieldPreview) private var plainPreview
     /// 따라가기 상태가 바뀔 때마다 알린다(시험 전용 관찰 문 — 앱은 nil · 1:1 `MessageConversationView.onFollowChange` 와 같다).
@@ -95,13 +114,18 @@ struct GroupChatContent: View {
                 // 대화 글자 크기(0.4.5 ⌘+ · ⌘−) — 글 말풍선 · 사진 설명이 이 값으로 그린다. 목록 높이는 고정 예산이라 보이는 글 수만 바뀐다.
                 .environment(\.chatTextSize, store.chatTextSize.pointSize)
                 .overlay(alignment: .top) { ChatTextSizeNoticeView(notice: store.chatTextSizeNotice) }
+            // 답장하기(12-18) — 쓰기 칸 **바로 위** 띠(이 방일 때만).
+            if let reply = store.shownGroupChatReply {
+                ChatReplyStrip(quote: reply.quote, onCancel: { store.cancelGroupChatReply() })
+                    .padding(.bottom, ChatReplyLayout.stripGap - GroupChatLayout.spacing)
+            }
             GroupChatComposer(store: store)
         }
     }
 
     @ViewBuilder
     private func list(_ chat: GroupChatState) -> some View {
-        let height = GroupChatLayout.listHeight(extraChromeHeight: extraChromeHeight)
+        let height = GroupChatLayout.listHeight(extraChromeHeight: extraChromeHeight + replyStripExtra)
         let photoOverlayShown = store.groupChatPhotoOverlayShown
         let stickerGridShown = store.groupChatStickerGridShown
         let overlayShown = photoOverlayShown || stickerGridShown
@@ -317,10 +341,28 @@ struct GroupChatContent: View {
                             onOpenReactionPicker: store.canReactGroupChatMessage(message)
                                 ? { store.openGroupChatReactionPicker(message) } : nil,
                             onReactionPeople: store.groupChatReactOpen && message.messageId > 0 && message.hidden != true
-                                ? { kind in store.openGroupChatReactionPeople(message, focus: kind) } : nil
+                                ? { kind in store.openGroupChatReactionPeople(message, focus: kind) } : nil,
+                            // 답장하기(12-18) — [답장] 판정 · 띠 세우기는 스토어 한 곳.
+                            onReply: store.canReplyToGroupChat(message) ? { store.startGroupChatReply(to: message) } : nil,
+                            onJumpToReply: { id in requestReplyJump(id, in: chat) },
+                            isHighlighted: replyHighlightID == message.messageId
                         )
                         .padding(.top, row.isFirst ? 0 : (mark.startsRun ? GroupChatRowLayout.runGap : GroupChatRowLayout.inRunGap))
                         .id(message.messageId)   // 지난 글을 붙인 뒤 위에 맞추는 표(`olderAnchor`)
+                        // 답장하기(12-18) — 원글로 올라가기: 그 말풍선이 제 위치를 한 번 알려 주고 틀이 그리로 간다(불러온 목록 안에서만).
+                        .background {
+                            if replyJumpID == message.messageId {
+                                GeometryReader { geometry in
+                                    Color.clear.onAppear {
+                                        let y = geometry.frame(in: .named(Self.scrollSpace)).minY
+                                        DispatchQueue.main.async {
+                                            scroller.reveal(rowMinY: y, viewportHeight: viewportHeight)
+                                            replyJumpID = nil
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -489,8 +531,20 @@ struct GroupChatMessageRow: View {
     var onOpenReactionPicker: (() -> Void)? = nil
     /// 칩 우클릭 [누른 사람 보기]. nil 이면 메뉴에 없다.
     var onReactionPeople: ((ChatReactionKind) -> Void)? = nil
+    /// 답장하기(12-18) — 메뉴 맨 위 [답장] · 원글 부분 누르면 원래 글로 · 올라가 밝힌 말풍선.
+    var onReply: (() -> Void)? = nil
+    var onJumpToReply: ((String) -> Void)? = nil
+    var isHighlighted: Bool = false
     /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
     @Environment(\.chatTextSize) private var chatTextSize
+
+    /// 받은 답장의 원글 요약(가린 글이면 없다 — 코어 `reply`).
+    private var quote: ChatReplyTo? { message.reply }
+
+    private var jumpToQuote: (() -> Void)? {
+        guard let onJumpToReply, let id = quote?.messageID else { return nil }
+        return { onJumpToReply(id) }
+    }
 
     private var clockText: String {
         guard let date = message.createdAt?.date else { return "" }
@@ -508,7 +562,7 @@ struct GroupChatMessageRow: View {
                     HStack(alignment: .bottom, spacing: 5) {
                         Spacer(minLength: 46)
                         if !isPhotoRow { time }
-                        bubble
+                        bubble.modifier(ChatReplyHighlight(on: isHighlighted))
                     }
                     reactions
                 }
@@ -530,7 +584,7 @@ struct GroupChatMessageRow: View {
                         }
                         VStack(alignment: .leading, spacing: ChatReactionLayout.gapAboveChips) {
                             HStack(alignment: .bottom, spacing: 5) {
-                                bubble
+                                bubble.modifier(ChatReplyHighlight(on: isHighlighted))
                                 if !isPhotoRow { time }
                             }
                             reactions
@@ -541,7 +595,7 @@ struct GroupChatMessageRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
-        .modifier(GroupChatRowContextMenu(onReact: onOpenReactionPicker, onReport: onReport, onHide: onHide, onUnhide: onUnhide))
+        .modifier(GroupChatRowContextMenu(onReply: onReply, onReact: onOpenReactionPicker, onReport: onReport, onHide: onHide, onUnhide: onUnhide))
     }
 
     /// 말풍선 밑 칩 줄(칩이 없으면 그리지 않는다 — 지금 그림 그대로).
@@ -554,9 +608,14 @@ struct GroupChatMessageRow: View {
 
     /// 글 말풍선 메뉴 맨 앞 [반응 달기](줄 메뉴와 같은 차례).
     private var bubbleLeadingActions: [ChatBubbleMenuAction] {
-        guard let onOpenReactionPicker else { return [] }
-        return [ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
-                                     perform: { onOpenReactionPicker() })]
+        var actions: [ChatBubbleMenuAction] = []
+        // 답장하기(12-18) — 메뉴 **맨 위** [답장].
+        if let onReply { actions.append(ChatBubbleMenuAction(title: ChatReplyText.action, symbol: ChatReplyText.symbol, perform: { onReply() })) }
+        if let onOpenReactionPicker {
+            actions.append(ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
+                                                perform: { onOpenReactionPicker() }))
+        }
+        return actions
     }
 
     /// 글 말풍선(AppKit 글자 뷰)의 우클릭 메뉴에 신고 뒤로 덧붙일 줄 — [가리기](줄 메뉴 `GroupChatRowContextMenu` 와 같은 차례).
@@ -608,6 +667,8 @@ struct GroupChatMessageRow: View {
         } else if message.photo != nil {
             // 사진 먼저, 설명이 있으면 그 아래 글 말풍선(1:1 사진 줄과 같은 꼴 · 같은 크기 규칙). 시각은 마지막 조각 옆(`isPhotoRow`).
             VStack(alignment: isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
+                // 답장하기(12-18) — 사진 답장은 그림 위에 작은 원글 판.
+                if let quote { ChatReplyQuoteCard(quote: quote, isMine: isMine, onJump: jumpToQuote) }
                 if let body = message.body, !body.isEmpty {
                     photoPiece
                     timed(bodyBubble(body))
@@ -617,11 +678,15 @@ struct GroupChatMessageRow: View {
             }
         } else if let drawn = AingStickerArt.drawable(for: message.body ?? "") {
             // 아잉이 이모티콘(12-01) — 1:1 처럼 말풍선 없이 그림만 크게. 그림을 못 읽는 배포본이면 아래 글 갈래('아잉이 기쁨')로 간다.
-            drawn.art
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: GroupChatRowLayout.stickerSide, height: GroupChatRowLayout.stickerSide)
+            VStack(alignment: isMine ? .trailing : .leading, spacing: 4) {
+                // 답장하기(12-18) — 이모티콘 답장은 그림 위에 작은 원글 판.
+                if let quote { ChatReplyQuoteCard(quote: quote, isMine: isMine, onJump: jumpToQuote) }
+                drawn.art
+                    .resizable()
+                    .interpolation(.high)
+                    .scaledToFit()
+                    .frame(width: GroupChatRowLayout.stickerSide, height: GroupChatRowLayout.stickerSide)
+            }
         } else {
             // 이모티콘 토큰인데 그림을 못 읽으면 날것(`[아잉:기쁨]`) 대신 이름으로 — 평범한 글은 한 글자도 안 바뀐다(`bodyBubble`).
             bodyBubble(message.body ?? "")
@@ -636,16 +701,27 @@ struct GroupChatMessageRow: View {
     private func bodyBubble(_ body: String) -> some View {
         let shown = AingStickerText.preview(for: body)
         let mentions = message.mentionRanges
+        // 답장하기(12-18) — 글 말풍선 **안 위쪽** 원글 부분(사진 설명 말풍선에는 없다 — 원글 판은 사진 위에 섰다).
+        let inBubbleQuote = message.photo == nil ? quote : nil
         if rendersPlainText {
             textBubble {
-                Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format, raw: body, mentions: mentions,
-                                                 textSize: chatTextSize))
-                    .foregroundStyle(ChatMarkdownText.bodyColor(isMine: isMine))
-                    .tint(ChatMarkdownText.linkColor(isMine: isMine))
-                    .environment(\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))
-                    .multilineTextAlignment(.leading)
+                VStack(alignment: .leading, spacing: 5) {
+                    if let inBubbleQuote { ChatReplyQuote(quote: inBubbleQuote, isMine: isMine, onJump: jumpToQuote) }
+                    Text(ChatMarkdownText.attributed(shown, isMine: isMine, format: format, raw: body, mentions: mentions,
+                                                     textSize: chatTextSize))
+                        .foregroundStyle(ChatMarkdownText.bodyColor(isMine: isMine))
+                        .tint(ChatMarkdownText.linkColor(isMine: isMine))
+                        .environment(\.openURL, OpenURLAction(handler: ChatMarkdownText.openAction))
+                        .multilineTextAlignment(.leading)
+                }
             }
         } else {
+            VStack(alignment: .leading, spacing: 0) {
+                if let inBubbleQuote {
+                    ChatReplyQuote(quote: inBubbleQuote, isMine: isMine, onJump: jumpToQuote)
+                        .padding(.horizontal, ChatBubbleTextLayout.inset.width)
+                        .padding(.top, ChatBubbleTextLayout.inset.height + 1)
+                }
             ChatBubbleText(
                 shown: shown,
                 raw: body,
@@ -659,6 +735,7 @@ struct GroupChatMessageRow: View {
                 onOpenMention: onOpenMention
             )
             .fixedSize(horizontal: false, vertical: true)
+            }
             .padding(GroupChatRowLayout.bubbleOuterInset)
             .background(bubbleFill)
             .modifier(GroupChatMentionActions(shown: shown, raw: body, mentions: mentions, isMine: isMine, format: format,
@@ -1149,6 +1226,14 @@ final class GroupChatScrollHandle {
                 if self?.pinned == true { self?.scrollToBottom() }
             }
         }
+    }
+
+    /// 답장하기(12-18) — 원글 말풍선을 틀 위쪽 1/3 자리로 올린다. `y` = 그 말풍선의 위 끝(보이는 틀 기준 · 목록 좌표 공간).
+    func reveal(rowMinY y: CGFloat, viewportHeight: CGFloat) {
+        guard let (clip, document) = geometry else { return }
+        let maxOffset = max(0, document.frame.height - clip.bounds.height)
+        let current = document.isFlipped ? clip.bounds.minY : maxOffset - clip.bounds.minY
+        setOffsetFromTop(current + y - viewportHeight / 3, animated: true)
     }
 
     func scrollToBottom(animated: Bool = false) {

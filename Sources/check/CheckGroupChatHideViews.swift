@@ -10,16 +10,21 @@ struct GroupChatRowContextMenu: ViewModifier {
     static let unhideSymbol = "eye"
     static let reactSymbol = "face.smiling"
 
+    /// 답장하기(12-18) — 메뉴 **맨 위** [답장].
+    var onReply: (() -> Void)? = nil
     var onReact: (() -> Void)? = nil
     let onReport: ((ContentReportReason) -> Void)?
     let onHide: (() -> Void)?
     let onUnhide: (() -> Void)?
 
     func body(content: Content) -> some View {
-        if onReact == nil, onReport == nil, onHide == nil, onUnhide == nil {
+        if onReply == nil, onReact == nil, onReport == nil, onHide == nil, onUnhide == nil {
             content
         } else {
             content.contextMenu {
+                if let onReply {
+                    Button(ChatReplyText.action, systemImage: ChatReplyText.symbol, action: onReply)
+                }
                 if let onReact {
                     Button(ChatReactionText.react, systemImage: Self.reactSymbol, action: onReact)
                 }

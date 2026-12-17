@@ -719,10 +719,10 @@ func evictsEntriesBeforeTheTwelveWeekWindow() {
     let home = makeTempHome() // 로그 디렉터리 없음 — 워크는 아무 파일도 안 잡고 퇴거/합계만 수행.
     let result = TokenUsageIncrementalScanner.update(cache, homeDirectory: home, now: fixedNow)
 
-    #expect(result.cache.claudeEntries["old\u{0}old"] == nil)   // 창 앞 → 퇴거
-    #expect(result.cache.claudeEntries["may\u{0}may"] != nil)   // 창 안(지지난달) → 보관, 일별 맵에만 산다
-    #expect(result.cache.claudeEntries["mid\u{0}mid"] != nil)   // 창 안 → 보관
-    #expect(result.cache.claudeEntries["fresh\u{0}fresh"] != nil)
+    #expect(!result.cache.claudeKnows("old\u{0}old"))         // 창 앞 → 퇴거
+    #expect(result.cache.claudeKnows("may\u{0}may"))          // 창 안(지지난달) → 보관(7일 넘어 접힘 — 12-18), 일별 맵에만 산다
+    #expect(result.cache.claudeKnows("mid\u{0}mid"))          // 창 안 → 보관(접힘)
+    #expect(result.cache.claudeEntries["fresh\u{0}fresh"] != nil)   // 최근 7일은 살아 있는 맵에
     #expect(result.usage.claudeInput == 111)                    // 합계는 현재 월(7월)의 fresh 만(mid/may/old 제외)
     #expect(result.usage.claudeDaily["2026-05-15"] == 333)      // 창 안의 지난 날은 일별 맵(잔디)에 남는다
     #expect(result.stats.cacheChanged == true)                  // 퇴거가 있었으니 저장 유도

@@ -304,7 +304,7 @@ func codexFileProgressRoundTripsForkDeadlineAndToleratesElevenElementTuples() th
 /// (b) Claude 엔트리가 현재 월치뿐인 옛 캐시가 살아남아 12주 잔디의 지난 기록이 되살아나지 않는다.
 @Test
 func cacheGenerationsAreBumpedSoStaleForkCountsAreReparsed() throws {
-    #expect(TokenUsageCacheStore.currentSchemaVersion == 2)
+    #expect(TokenUsageCacheStore.currentSchemaVersion == 3)   // 12-18: 이진 콜드 + 접힌 날(세대 2 는 버리지 않고 옮긴다 — TokenColdFoldTests)
     #expect(TokenUsageCache.currentCodexSchemaVersion == 5)
 
     // v0.2.41/42 가 쓴 v4 모놀리식: 11원소 튜플이 그대로 디코드는 되지만 세대가 달라 codex 상태만 폐기(Claude 상태 보존).
@@ -431,7 +431,7 @@ func claudeDailyCoversTwelveWeeksWhileMonthTotalsStayMonthly() {
     #expect(r.usage.claudeCompleteFrom == "2026-06-05")
     #expect(r.usage.claudeInput == 1000)                                  // 월 합계는 현재 월만(6월분 제외)
     #expect(r.usage.claudeDaily == ["2026-07-09": 1000, "2026-06-04": 207])   // 일별은 창 안 전부(6/4 = 200 + old.jsonl 의 7)
-    #expect(r.cache.claudeEntries.count == 3)                             // m · w · old-file. o(창 앞)는 저장조차 안 된다
+    #expect(r.cache.claudeKnownKeyCount == 3)                             // m · w · old-file(뒤 둘은 7일 넘어 접힘). o(창 앞)는 저장조차 안 된다
     #expect(r.stats.claudeFilesRead == 2)                                 // s.jsonl · old.jsonl (stale.jsonl 은 프리필터 스킵)
     #expect(r.usage.todayTotal == 0)
 

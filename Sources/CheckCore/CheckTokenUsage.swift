@@ -338,6 +338,9 @@ package enum TokenNumberFormatter {
 package struct TokenUsageCache: Equatable, Sendable {
     package var claudeFileStates: [String: FileProgress] = [:]
     package var claudeEntries: [ClaudeEntryKey: ClaudeEntry] = [:]
+    /// 접힌 날(KST 'YYYY-MM-DD' → 그 날 합 + 키) — 12-18. `claudeFoldAfterDays` 보다 오래된 엔트리가 스캔 끝에 여기로 옮겨진다
+    /// (`ClaudeFrozenDay` 주석). 엔트리와 함께 **콜드 파일**에만 산다 — 아래 모놀리식 Codable(핫 파일의 본문)에는 넣지 않는다.
+    package var claudeFrozenDays: [String: ClaudeFrozenDay] = [:]
     package var codexFileStates: [String: CodexFileProgress] = [:]
     /// codex 상태 스키마 버전. 로드 시 currentCodexSchemaVersion 과 다르면 codexFileStates 를 폐기해 재파싱을 유발한다.
     package var codexSchemaVersion: Int = TokenUsageCache.currentCodexSchemaVersion
@@ -367,6 +370,21 @@ package struct TokenUsageCache: Equatable, Sendable {
     package static let currentCodexSchemaVersion = 5
 }
 
+extension TokenUsageCache {
+    /// 이 키를 안다 — 살아 있는 엔트리이거나 접힌 날의 키(12-18). 보관·퇴거를 접기와 무관하게 볼 때 쓴다(시험·진단).
+    package func claudeKnows(_ key: ClaudeEntryKey) -> Bool {
+        claudeEntries[key] != nil || claudeFrozenDays.containsFrozenKey(key.hi)
+    }
+
+    /// 옛 dedupe 문자열("id\0requestId")로.
+    package func claudeKnows(_ dedupeString: String) -> Bool {
+        claudeKnows(ClaudeEntryKey(dedupeString: dedupeString))
+    }
+
+    /// 아는 키 수(살아 있는 엔트리 + 접힌 키).
+    package var claudeKnownKeyCount: Int { claudeEntries.count + claudeFrozenDays.frozenKeyCount }
+}
+
 /// Claude 엔트리의 dedupe 키. 옛 문자열 키 "message.id\0requestId" 의 **SHA-256 앞 16바이트**를 빅엔디언 UInt64 두 개로
 /// 든다 — 정의가 "그 문자열의 해시"라 (id, requestId) 로 만들든 옛 문자열로 만들든 같은 키다.
 ///
@@ -379,6 +397,12 @@ package struct TokenUsageCache: Equatable, Sendable {
 package struct ClaudeEntryKey: Hashable, Sendable {
     package let hi: UInt64
     package let lo: UInt64
+
+    /// 두 반쪽에서 그대로(이진 콜드 파일 읽기 — `ClaudeColdFile`).
+    package init(hi: UInt64, lo: UInt64) {
+        self.hi = hi
+        self.lo = lo
+    }
 
     /// 옛 dedupe 문자열("id\0requestId")에서. 캐시의 옛 세대 키를 그대로 해시하면 새 키가 된다(정의 그 자체).
     package init(dedupeString: String) {
@@ -539,6 +563,205 @@ package struct ClaudeEntry: Equatable, Sendable {
     package var output: Int
     package var cacheRead: Int
     package var cacheCreation: Int
+}
+
+/// 접힌 Claude 하루(KST)치 — 12-18 메모리 줄이기(대표 #d_FKk5lwh5K8Oj "저장 방식과 오래된 기록 접기까지 한 번에").
+/// `TokenUsageIncrementalScanner.claudeFoldAfterDays`(7일)보다 오래된 엔트리는 하나하나 들고 있지 않고 그 날의 4필드 합과
+/// 키(앞 64비트)만 남긴다. 대표 맥(12-18): 엔트리 603,100개 = 상주 59MB · 콜드 JSON 42MB 였다.
+///
+/// **왜 접어도 숫자가 같은가.** 엔트리 값이 나중에 바뀌는 길은 같은 키의 레코드가 다시 들어올 때뿐이다(max-output 교체 ·
+/// 관측 최대 ts 끌어올림 — `ingest`). 대표 맥 실측(12-18, 최근 90일 446,783키): 같은 키 레코드들의 시각 차는 **전부 하루 안**
+/// (1분 안이 99% 넘음)이고, 둘 이상의 파일에 나온 키는 123개뿐이었다. 7일 지난 키가 다시 바뀐 일은 없다.
+/// 접힌 키가 다시 들어오면 **무시한다** — 그 레코드는 이미 그 날 합에 들어 있다(키까지 버렸다면 두 번 셌을 자리다).
+/// 접힌 기간의 **처음 보는** 키는(앱이 오래 꺼져 있던 동안 쌓인 줄 등) 평소처럼 살아 있는 맵에 들어갔다가 그 스캔 끝에 접힌다
+/// — 같은 스캔 안의 스트리밍 스냅샷들(max-output)이 먼저 다 모인 뒤에 접히므로 값이 같다.
+///
+/// 키는 `ClaudeEntryKey.hi` 64비트만 든다(키당 8바이트). 60만 키에서 우연히 겹칠 확률 ≈ n²/2^65 ≈ 10^-8.
+package struct ClaudeFrozenDay: Equatable, Sendable {
+    package var input: Int
+    package var output: Int
+    package var cacheRead: Int
+    package var cacheCreation: Int
+    /// 그 날 접힌 키의 hi — 오름차순, 중복 없음.
+    package var keys: [UInt64]
+
+    package init(input: Int = 0, output: Int = 0, cacheRead: Int = 0, cacheCreation: Int = 0, keys: [UInt64] = []) {
+        self.input = input
+        self.output = output
+        self.cacheRead = cacheRead
+        self.cacheCreation = cacheCreation
+        self.keys = keys
+    }
+
+    /// 그 날 4필드 합(일별 맵 `claudeDaily` 의 단위와 같다).
+    package var total: Int { input + output + cacheRead + cacheCreation }
+
+    /// 이 날에 접힌 키인가(이진 탐색).
+    package func contains(_ hi: UInt64) -> Bool {
+        var lo = 0
+        var hi2 = keys.count
+        while lo < hi2 {
+            let mid = (lo + hi2) / 2
+            if keys[mid] < hi { lo = mid + 1 } else { hi2 = mid }
+        }
+        return lo < keys.count && keys[lo] == hi
+    }
+
+    /// 오름차순·중복 없는 두 배열을 합친다(접기가 같은 날에 다시 접을 때).
+    package static func mergeSortedUnique(_ a: [UInt64], _ b: [UInt64]) -> [UInt64] {
+        var out: [UInt64] = []
+        out.reserveCapacity(a.count + b.count)
+        var i = 0, j = 0
+        while i < a.count || j < b.count {
+            let next: UInt64
+            if j >= b.count || (i < a.count && a[i] <= b[j]) { next = a[i]; i += 1 } else { next = b[j]; j += 1 }
+            if out.last != next { out.append(next) }
+        }
+        return out
+    }
+}
+
+extension Dictionary where Key == String, Value == ClaudeFrozenDay {
+    /// 어느 접힌 날에든 이 키(hi)가 있는가.
+    package func containsFrozenKey(_ hi: UInt64) -> Bool {
+        for day in values where day.contains(hi) { return true }
+        return false
+    }
+
+    /// 접힌 키 수(계측·시험용).
+    package var frozenKeyCount: Int { values.reduce(0) { $0 + $1.keys.count } }
+}
+
+/// 콜드 파일(엔트리 맵 + 접힌 날) 이진 형식 — 12-18 메모리 줄이기. 옛 콜드(`entries.json`, 16진 키 JSON 오브젝트)는
+/// 저장마다 엔트리 수만큼의 문자열 키 사전 + JSON 트리를 한꺼번에 만들어, 대표 맥(60만 엔트리)에서 **저장 한 번에 약 450MB**
+/// 가 튀고 앱 시작 때 읽기에 380MB·3~4초가 들었다. 이 형식은 고정 폭 레코드를 한 버퍼에 이어 쓰고(같은 60만 건 실측
+/// +7.5MB·0.3초), 읽기는 파일을 매핑해 바로 맵을 채운다(58MB·0.1초 — 대부분이 맵 자체).
+///
+/// 레이아웃(모든 정수 little-endian):
+/// - 머리 32바이트: 매직 "AINGTK3\0"(8) · 형식 버전 UInt32(=1) · 예약 UInt32(0) · 엔트리 수 Int64 · 접힌 날 수 Int64
+/// - 엔트리 × N (56바이트): key.hi UInt64 · key.lo UInt64 · ts14 · input · output · cacheRead · cacheCreation (Int64 각각)
+/// - 접힌 날 × M: 날짜 'YYYY-MM-DD' ASCII 10바이트 + 0 채움 6바이트 · input · output · cacheRead · cacheCreation (Int64) ·
+///   키 수 Int64 · 키 hi × 키 수 (UInt64, 오름차순)
+/// - 꼬리 매직 "AINGTKEN"(8)
+///
+/// 엔트리는 키 순, 날은 날짜 순으로 쓴다 — 같은 내용이면 같은 바이트다. 읽을 때 길이·매직·날짜 모양·키 오름차순 중 하나라도
+/// 어긋나면 nil(= 캐시 없음 → 전체 재스캔). 캐시는 언제나 다시 만들 수 있는 파생물이라 예외를 던지지 않는다.
+/// 리눅스 스캐너(aing-scan)도 같은 파일을 컴파일하므로 Foundation 의 Data·loadUnaligned 만 쓴다.
+package enum ClaudeColdFile {
+    static let magic: [UInt8] = Array("AINGTK3".utf8) + [0]
+    static let endMagic: [UInt8] = Array("AINGTKEN".utf8)
+    static let formatVersion: UInt32 = 1
+    static let headerSize = 32
+    static let entrySize = 56
+    static let dayHeaderSize = 16 + 32 + 8
+
+    package static func encode(entries: [ClaudeEntryKey: ClaudeEntry], frozen: [String: ClaudeFrozenDay]) -> Data {
+        let keyCount = frozen.frozenKeyCount
+        var out = Data()
+        out.reserveCapacity(headerSize + entries.count * entrySize + frozen.count * dayHeaderSize + keyCount * 8 + endMagic.count)
+        out.append(contentsOf: magic)
+        append(&out, formatVersion)
+        append(&out, UInt32(0))
+        append(&out, Int64(entries.count))
+        append(&out, Int64(frozen.count))
+        let sortedEntries = entries.sorted { ($0.key.hi, $0.key.lo) < ($1.key.hi, $1.key.lo) }
+        for (k, e) in sortedEntries {
+            append(&out, k.hi)
+            append(&out, k.lo)
+            append(&out, Int64(e.ts14))
+            append(&out, Int64(e.input))
+            append(&out, Int64(e.output))
+            append(&out, Int64(e.cacheRead))
+            append(&out, Int64(e.cacheCreation))
+        }
+        for (day, f) in frozen.sorted(by: { $0.key < $1.key }) {
+            var label = Array(day.utf8.prefix(10))
+            label += [UInt8](repeating: 0, count: 16 - label.count)
+            out.append(contentsOf: label)
+            append(&out, Int64(f.input))
+            append(&out, Int64(f.output))
+            append(&out, Int64(f.cacheRead))
+            append(&out, Int64(f.cacheCreation))
+            append(&out, Int64(f.keys.count))
+            for hi in f.keys { append(&out, hi) }
+        }
+        out.append(contentsOf: endMagic)
+        return out
+    }
+
+    package static func decode(_ data: Data) -> (entries: [ClaudeEntryKey: ClaudeEntry], frozen: [String: ClaudeFrozenDay])? {
+        data.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> (entries: [ClaudeEntryKey: ClaudeEntry], frozen: [String: ClaudeFrozenDay])? in
+            let size = raw.count
+            guard size >= headerSize + endMagic.count else { return nil }
+            guard Array(raw[0..<8]) == magic, Array(raw[(size - 8)..<size]) == endMagic else { return nil }
+            guard u32(raw, 8) == formatVersion else { return nil }
+            let entryCount = Int(i64(raw, 16))
+            let dayCount = Int(i64(raw, 24))
+            let body = size - headerSize - endMagic.count
+            guard entryCount >= 0, dayCount >= 0, entryCount <= body / entrySize else { return nil }
+            var offset = headerSize
+            var entries: [ClaudeEntryKey: ClaudeEntry] = [:]
+            entries.reserveCapacity(entryCount)
+            for _ in 0..<entryCount {
+                let key = ClaudeEntryKey(hi: u64(raw, offset), lo: u64(raw, offset + 8))
+                entries[key] = ClaudeEntry(
+                    ts14: Int(i64(raw, offset + 16)), input: Int(i64(raw, offset + 24)), output: Int(i64(raw, offset + 32)),
+                    cacheRead: Int(i64(raw, offset + 40)), cacheCreation: Int(i64(raw, offset + 48))
+                )
+                offset += entrySize
+            }
+            guard entries.count == entryCount else { return nil }
+            let end = size - endMagic.count
+            var frozen: [String: ClaudeFrozenDay] = [:]
+            for _ in 0..<dayCount {
+                guard offset + dayHeaderSize <= end else { return nil }
+                let label = Array(raw[offset..<(offset + 16)])
+                guard isDayLabel(label) else { return nil }
+                let day = String(decoding: label.prefix(10), as: UTF8.self)
+                let keyCount = Int(i64(raw, offset + 48))
+                guard keyCount >= 0, keyCount <= (end - offset - dayHeaderSize) / 8 else { return nil }
+                var keys: [UInt64] = []
+                keys.reserveCapacity(keyCount)
+                var k = offset + dayHeaderSize
+                for _ in 0..<keyCount {
+                    let hi = u64(raw, k)
+                    if let last = keys.last, last >= hi { return nil }
+                    keys.append(hi)
+                    k += 8
+                }
+                guard frozen[day] == nil else { return nil }
+                frozen[day] = ClaudeFrozenDay(
+                    input: Int(i64(raw, offset + 16)), output: Int(i64(raw, offset + 24)),
+                    cacheRead: Int(i64(raw, offset + 32)), cacheCreation: Int(i64(raw, offset + 40)), keys: keys
+                )
+                offset = k
+            }
+            guard offset == end else { return nil }
+            return (entries, frozen)
+        }
+    }
+
+    /// 'YYYY-MM-DD' + 0 채움 6바이트.
+    private static func isDayLabel(_ b: [UInt8]) -> Bool {
+        guard b.count == 16, b[10...].allSatisfy({ $0 == 0 }), b[4] == 45, b[7] == 45 else { return false }
+        return [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy { b[$0] >= 48 && b[$0] <= 57 }
+    }
+
+    private static func append<T: FixedWidthInteger>(_ out: inout Data, _ value: T) {
+        withUnsafeBytes(of: value.littleEndian) { out.append(contentsOf: $0) }
+    }
+
+    private static func u32(_ raw: UnsafeRawBufferPointer, _ at: Int) -> UInt32 {
+        UInt32(littleEndian: raw.loadUnaligned(fromByteOffset: at, as: UInt32.self))
+    }
+
+    private static func u64(_ raw: UnsafeRawBufferPointer, _ at: Int) -> UInt64 {
+        UInt64(littleEndian: raw.loadUnaligned(fromByteOffset: at, as: UInt64.self))
+    }
+
+    private static func i64(_ raw: UnsafeRawBufferPointer, _ at: Int) -> Int64 {
+        Int64(littleEndian: raw.loadUnaligned(fromByteOffset: at, as: Int64.self))
+    }
 }
 
 /// Codex 파일(세션)의 증분 진행 상태 + 이벤트-타임스탬프 귀속 누적. 파일 mtime 월에 세션 누적치를 통째 귀속하던 옛 근사
@@ -807,25 +1030,32 @@ package struct CodexForkTracker {
 /// 두 파일을 파생한다:
 /// - `<베이스>.state.json`(핫): `{"schemaVersion": N, "state": <TokenUsageCache 모놀리식, 엔트리 비움>}` — 파일 진행 상태.
 ///   파일이 자랄 때마다 바뀌지만 수백 KB 다.
-/// - `<베이스>.entries.json`(콜드): `{"<16진 키>": [ts14, in, out, cr, cc], ...}` — 엔트리 맵. 수 MB 지만 새 usage 라인이
-///   들어올 때만 바뀐다.
+/// - `<베이스>.entries.bin`(콜드, 세대 3 — 12-18): 엔트리 맵 + 접힌 날(`ClaudeColdFile` 이진 형식). 새 usage 라인이 들어오거나
+///   접기·퇴거가 있을 때만 바뀐다. 세대 2 까지는 `<베이스>.entries.json`(`{"<16진 키>": [ts14, in, out, cr, cc], ...}`)이었고,
+///   헤비 유저(대표 맥 60만 엔트리)에서 42MB · 저장마다 약 450MB 튐이 됐다 — 그 파일은 한 번 옮겨 온 뒤 지운다.
 /// 저장은 더러워진 쪽만 다시 쓰되(둘 다 없으면 만들고), **콜드를 먼저** 쓴다 — 핫이 콜드보다 앞서 디스크에 남으면
 /// "이미 소비한 오프셋"인데 엔트리가 없는 상태가 되어 과소집계다(반대는 재읽기+dedupe 로 무해).
 ///
-/// 로드는 두 파일이 다 있고 핫의 schemaVersion 이 현재와 같을 때만 성립한다. 그 외(없음·손상·옛 세대)는 전부 빈 캐시
+/// 로드는 두 파일이 다 있고 핫의 schemaVersion 이 현재와 같을 때(또는 세대 2 와 그 JSON 콜드 — 옮겨 오기) 성립한다. 그 외(없음·손상·옛 세대)는 전부 빈 캐시
 /// → 다음 스캔이 전체 스캔이다(캐시는 항상 재구성 가능한 파생물이라 예외를 던지지 않는다).
 ///
 /// v0.2.37 이하의 단일 파일(베이스 자리, 문자열 키 7.6MB)은 읽지 않고 **지운다**: 새 세대는 다른 파일명을 쓰므로 어차피
 /// 로드되지 않고, 남겨 두면 디스크만 차지한다. 다운그레이드도 안전하다 — 옛 버전은 베이스 파일이 없으면 전체 스캔하고,
 /// 새 파일들은 건드리지 않는다(같은 파일을 두 세대가 다르게 해석해 과소집계하는 사고가 이 이름 분리로 막힌다).
 package enum TokenUsageCacheStore {
-    /// 레이아웃 세대. 핫 파일의 값이 이와 다르면 두 파일 모두 폐기(→ 1회 전체 재스캔). 옛 단일 파일엔 이 키가 없다(= 0).
+    /// 레이아웃 세대. 핫 파일의 값이 이와 다르면 두 파일 모두 폐기(→ 1회 전체 재스캔, 세대 2 만 옮겨 온다). 옛 단일 파일엔 이 키가 없다(= 0).
     /// 1: v0.2.38 — 해시 키 + 핫/콜드 분리 + 48h 보관 경계.
     /// 2: v0.2.43 — Codex 포크 복사 구간 규칙 + Claude 12주 창. 옛 캐시는 (a) 복사 구간을 새 소비로 센 codex 상태가 오프셋과 함께
     ///    굳어 있고 (b) Claude 엔트리가 현재 월치뿐이라, 통째로 버리고 한 번 전체 재파싱한다 — 그것이 이미 올라간 달의 값을 소급
     ///    정정하고 지난 12주 Claude 일별을 되살리는 수단이다. `.zst` 만 남은 파일의 동결 기여는 사라지는데, 그 몫은 계정 집계
     ///    (서버 산식이 계정 우선으로 바뀐다, v0.2.43)가 맡는다.
-    package static let currentSchemaVersion = 2
+    /// 3: 12-18 메모리 줄이기 — 콜드가 이진 파일(`<베이스>.entries.bin`, `ClaudeColdFile`)이 되고 접힌 날(`ClaudeFrozenDay`)을
+    ///    함께 든다. 핫 파일은 이름·모양 그대로이고 이 번호만 3 이다. **2 는 버리지 않고 한 번 옮긴다**(아래 load) — 핫의 파일
+    ///    진행 상태와 옛 JSON 콜드가 서로 맞는 한 쌍이라 그대로 이어 쓰면 되고, 버리면 1.2GB 전체 재스캔이 한 번 돈다.
+    ///    옛 판(2)으로 내려가면 핫의 3 이 맞지 않아 두 파일을 버리고 전체 재스캔한다 — 숫자는 그 재스캔으로 맞게 돌아온다.
+    package static let currentSchemaVersion = 3
+    /// 옮겨 오는 옛 세대(옛 JSON 콜드를 한 번 읽는다).
+    package static let migratableSchemaVersion = 2
 
     /// 어느 파일이 더러워졌는가(저장 대상). 스캐너 Stats 가 채우고 스토어가 누적한다.
     package struct Parts: OptionSet, Sendable, Equatable {
@@ -848,7 +1078,12 @@ package enum TokenUsageCacheStore {
         base.deletingPathExtension().appendingPathExtension("state.json")
     }
 
+    /// 콜드(이진, 세대 3) — `ClaudeColdFile`.
     package static func entriesURL(for base: URL) -> URL {
+        base.deletingPathExtension().appendingPathExtension("entries.bin")
+    }
+    /// 옛 콜드(JSON, 세대 2). 옮겨 올 때 한 번 읽고, 새 콜드를 처음 성공적으로 쓴 뒤 지운다.
+    package static func legacyEntriesJSONURL(for base: URL) -> URL {
         base.deletingPathExtension().appendingPathExtension("entries.json")
     }
 
@@ -858,18 +1093,36 @@ package enum TokenUsageCacheStore {
         var state: TokenUsageCache
     }
 
-    /// 두 파일이 다 있고 세대가 맞을 때만 캐시. 그 외엔 빈 캐시(첫 실행 = 전체 스캔). 옛 단일 파일이 있으면 지운다.
+    /// 핫이 있고 세대가 맞으면(3: 이진 콜드 · 2: 옛 JSON 콜드를 한 번 옮겨 옴) 캐시. 그 외엔 빈 캐시(첫 실행 = 전체 스캔).
+    /// 옛 단일 파일이 있으면 지운다.
     package static func load(from base: URL) -> TokenUsageCache {
         removeLegacyFile(at: base)
         guard let stateData = try? Data(contentsOf: stateURL(for: base)),
-              let envelope = try? JSONDecoder().decode(StateFile.self, from: stateData),
-              envelope.schemaVersion == currentSchemaVersion,
-              let entriesData = try? Data(contentsOf: entriesURL(for: base)),
-              let rawEntries = try? JSONDecoder().decode([String: ClaudeEntry].self, from: entriesData),
-              let entries = Dictionary.fromHexKeyed(rawEntries, strict: true)
+              let envelope = try? JSONDecoder().decode(StateFile.self, from: stateData)
         else { return TokenUsageCache() }
         var cache = envelope.state
-        cache.claudeEntries = entries
+        switch envelope.schemaVersion {
+        case currentSchemaVersion:
+            guard let coldData = try? Data(contentsOf: entriesURL(for: base), options: .mappedIfSafe),
+                  let cold = ClaudeColdFile.decode(coldData)
+            else { return TokenUsageCache() }
+            cache.claudeEntries = cold.entries
+            cache.claudeFrozenDays = cold.frozen
+        case migratableSchemaVersion:
+            // 세대 2 → 3 옮기기: 옛 JSON 콜드를 이번 한 번만 읽는다(마지막 큰 읽기). 다음 스캔이 7일 넘은 엔트리를 접고
+            // 엔트리를 더럽히며, 저장은 새 콜드가 없으니 두 파일을 다 새로 쓰고 옛 JSON 을 지운다(save).
+            guard let entriesData = try? Data(contentsOf: legacyEntriesJSONURL(for: base)),
+                  let rawEntries = try? JSONDecoder().decode([String: ClaudeEntry].self, from: entriesData),
+                  let entries = Dictionary.fromHexKeyed(rawEntries, strict: true)
+            else { return TokenUsageCache() }
+            cache.claudeEntries = entries
+            // 옛 판으로 내렸다가 다시 올라온 맥이면 그때의 이진 콜드가 남아 있다(옛 판은 그것을 모른다 — 낡은 값). 지워 두어야
+            // 다음 저장이 '새 콜드 없음'으로 핫까지 세대 3 으로 다시 쓴다. 남겨 두면 콜드만 새로 쓰이고 핫은 세대 2 로 남아,
+            // 그다음 로드가 (이미 지운) 옛 JSON 을 찾다 빈 캐시 → 전체 재스캔이 된다(지워진 기록의 날은 되살릴 수 없다).
+            try? FileManager.default.removeItem(at: entriesURL(for: base))
+        default:
+            return TokenUsageCache()
+        }
         return cache
     }
 
@@ -880,12 +1133,14 @@ package enum TokenUsageCacheStore {
         let fm = FileManager.default
         try? fm.createDirectory(at: base.deletingLastPathComponent(), withIntermediateDirectories: true)
         var parts = requested
-        if !fm.fileExists(atPath: entriesURL(for: base).path) { parts.insert(.entries) }
+        // 새 콜드가 아직 없으면(첫 실행 · 세대 2 에서 옮겨 오는 중) 핫도 같이 쓴다 — 핫의 세대 번호가 2 로 남으면 다음 로드가
+        // 옛 JSON 을 다시 찾는다.
+        if !fm.fileExists(atPath: entriesURL(for: base).path) { parts.formUnion(.all) }
         if !fm.fileExists(atPath: stateURL(for: base).path) { parts.insert(.state) }
 
         if parts.contains(.entries) {
-            guard let data = try? JSONEncoder().encode(cache.claudeEntries.hexKeyed),
-                  (try? data.write(to: entriesURL(for: base), options: .atomic)) != nil
+            let data = ClaudeColdFile.encode(entries: cache.claudeEntries, frozen: cache.claudeFrozenDays)
+            guard (try? data.write(to: entriesURL(for: base), options: .atomic)) != nil
             else { return false }
         }
         if parts.contains(.state) {
@@ -895,7 +1150,19 @@ package enum TokenUsageCacheStore {
                   (try? data.write(to: stateURL(for: base), options: .atomic)) != nil
             else { return false }
         }
+        // 두 파일이 다 새 세대로 섰으면 옛 JSON 콜드(세대 2)는 쓸 데가 없다 — 42MB 까지 갔던 파일이다.
+        removeLegacyEntriesJSON(at: base)
         return true
+    }
+
+    /// 세대 2 의 JSON 콜드 제거(있을 때만). 새 콜드와 핫이 모두 있을 때만 부른다. 실패는 무시한다 — 다음 저장에서 다시 시도된다.
+    private static func removeLegacyEntriesJSON(at base: URL) {
+        let fm = FileManager.default
+        let legacy = legacyEntriesJSONURL(for: base)
+        guard fm.fileExists(atPath: legacy.path),
+              fm.fileExists(atPath: entriesURL(for: base).path),
+              fm.fileExists(atPath: stateURL(for: base).path) else { return }
+        try? fm.removeItem(at: legacy)
     }
 
     /// v0.2.37 이하의 단일 파일 제거(있을 때만). 실패는 무시한다 — 다음 로드에서 다시 시도된다.
@@ -951,6 +1218,11 @@ package enum TokenUsageIncrementalScanner {
     /// 엔트리/파일상태 보관 하한이 창 시작(Claude: 12주 창, Codex: 월)에서 얼마나 앞서는가. 경계 straddle 을 덮되 그 앞 본체는 들지 않는 폭(48h).
     /// KST 는 DST 가 없어 48h 는 정확히 이틀이다.
     package static let retentionSlack: TimeInterval = 48 * 3_600
+
+    /// 이 일수보다 오래된 Claude 엔트리는 스캔 끝에 날짜별 합으로 접힌다(`ClaudeFrozenDay` — 12-18 메모리 줄이기).
+    /// 경계는 오늘 0시(KST)에서 이만큼 앞의 KST 0시라 하루가 통째로 접히거나 통째로 남는다. 같은 키 레코드의 시각 차가
+    /// 실측으로 하루를 넘지 않으므로(그쪽 주석) 7일은 넉넉한 폭이다.
+    package static let claudeFoldAfterDays = 7
 
     /// 주어진 시각이 속한 KST 달력 월의 경계(절대 시각)와 'YYYY-MM' 문자열, 보관 하한.
     /// start = 이번달 1일 0시 KST, end = 다음달 1일 0시 KST, retentionStart = start − 48h(그 이전 ts14/mtime 은 퇴거).
@@ -1075,8 +1347,8 @@ package enum TokenUsageIncrementalScanner {
 
         // 1) 퇴거(로드 시점): 보관 하한 밖 엔트리/파일상태 제거(Claude 는 창 기준, Codex 는 월 기준). 무언가 지워지면 캐시 변경으로 표시.
         evict(
-            &cache, claudeEvictTs14: claudeRetentionTs14, claudeEvictMicros: claudeRetentionMicros,
-            codexEvictMicros: codexRetentionMicros, stats: &stats
+            &cache, claudeEvictTs14: claudeRetentionTs14, claudeEvictDayKey: dayBounds(now: window.retentionStart).date,
+            claudeEvictMicros: claudeRetentionMicros, codexEvictMicros: codexRetentionMicros, stats: &stats
         )
 
         // 2) 소스별 증분 스캔. Claude 프리필터 컷오프 = 창 시작, Codex = 현재 월 시작(이벤트 월/일 귀속을 위해 현재 월키를 받는다).
@@ -1111,6 +1383,17 @@ package enum TokenUsageIncrementalScanner {
         stats.antigravityBlind = antigravity.stats.readFailures > 0 && antigravity.totals.isEmpty
         // 상태가 바뀌었으면 **핫 파일**이 더러워진 것이다(엔트리 맵과 무관) — 저장 대상 표시를 Claude/Codex 와 공유한다.
         if antigravity.stats.statesChanged { stats.statesChanged = true }
+
+        // 2-c) 접기(12-18): 오늘 0시(KST) − claudeFoldAfterDays 보다 오래된 Claude 엔트리를 그 날의 합 + 키로 옮긴다.
+        //   이번 스캔이 넣은 엔트리까지 다 모인 **뒤에** 접는다(같은 스캔의 스트리밍 스냅샷이 max-output 으로 먼저 정리되게).
+        //   합계는 아래 totals 가 살아 있는 엔트리 + 접힌 날을 함께 더하므로 접기 전과 같다.
+        if let foldBefore = kstCalendar.date(byAdding: .day, value: -claudeFoldAfterDays, to: dayBounds(now: now).start),
+           foldBefore > window.retentionStart {
+            foldClaude(
+                &cache, beforeTs14: ts14(from: foldBefore),
+                buckets: kstDayBuckets(start: window.retentionStart, end: foldBefore), stats: &stats
+            )
+        }
 
         // 3) 합계 재계산(엔트리 맵 현재-월 필터 + codex 파일상태 monthKey==현재월 필터). 일별 맵은 같은 순회에서 만들고
         //    (Claude 는 창 안 전부, Codex 는 현재 월) 오늘분은 두 맵의 오늘 키 합으로 파생한다.
@@ -1462,6 +1745,11 @@ package enum TokenUsageIncrementalScanner {
             let key = ClaudeEntryKey(
                 messageID: message["id"] as? String ?? "", requestID: object["requestId"] as? String ?? ""
             )
+            // 접힌 키(12-18)가 다시 적힌 레코드는 이미 그 날 합에 들어 있다 — 살아 있는 맵에 새로 넣으면 두 번 센다.
+            if !cache.claudeFrozenDays.isEmpty, cache.claudeEntries[key] == nil,
+               cache.claudeFrozenDays.containsFrozenKey(key.hi) {
+                return
+            }
             ingest(
                 key: key, ts: ts, usageObject: usageObject, into: &cache.claudeEntries, changed: &changed
             )
@@ -1831,6 +2119,23 @@ package enum TokenUsageIncrementalScanner {
                 usage.claudeDaily[key, default: 0] += e.input + e.output + e.cacheRead + e.cacheCreation
             }
         }
+        // 접힌 날(12-18): 하루가 통째로 접히므로 날짜 하나로 가른다 — 그 날이 이번 달이면 4필드를 월 합에, 창 안이면 그 날 합을
+        // 일별 맵에. 위 엔트리 순회의 두 조건([monthStart, monthEnd) · 창 버킷)과 같은 경계다(둘 다 KST 0시로 끊긴다).
+        if !cache.claudeFrozenDays.isEmpty {
+            let monthPrefix = month + "-"
+            let windowDays = Set(dayBuckets.map(\.key))
+            for (day, f) in cache.claudeFrozenDays {
+                if day.hasPrefix(monthPrefix) {
+                    usage.claudeInput += f.input
+                    usage.claudeOutput += f.output
+                    usage.claudeCacheRead += f.cacheRead
+                    usage.claudeCacheCreation += f.cacheCreation
+                }
+                if windowDays.contains(day) {
+                    usage.claudeDaily[day, default: 0] += f.total
+                }
+            }
+        }
         for (_, s) in cache.codexFileStates where s.monthKey == month {
             // 월 집계: 이 파일 상태의 monthKey 가 현재 월일 때만 그 월 delta 합을 더한다(월 롤오버로 키가 어긋난 파일은 자연 탈락).
             usage.codexInput += s.monthInput
@@ -1863,6 +2168,37 @@ package enum TokenUsageIncrementalScanner {
         return lo > 0 ? buckets[lo - 1].key : nil
     }
 
+    /// beforeTs14 보다 오래된 엔트리를 그 날(KST) 합 + 키로 접는다(`ClaudeFrozenDay`). 접을 것이 없으면 맵을 건드리지 않는다.
+    /// buckets 는 [보관 하한, beforeTs14) 의 KST 일 버킷 — 보관 하한 앞 엔트리는 퇴거와 수집 단계가 이미 거른다. 버킷을 못 찾은
+    /// 엔트리(이론상 없음)는 접지 않고 살아 있는 맵에 둔다(잃지 않는다).
+    private static func foldClaude(
+        _ cache: inout TokenUsageCache, beforeTs14: Int, buckets: [(startTs14: Int, key: String)], stats: inout Stats
+    ) {
+        guard !buckets.isEmpty, cache.claudeEntries.contains(where: { $0.value.ts14 < beforeTs14 }) else { return }
+        var foldedKeys: [String: [UInt64]] = [:]
+        var foldedAny = false
+        for (key, e) in cache.claudeEntries where e.ts14 < beforeTs14 {
+            guard let day = dayKey(for: e.ts14, in: buckets) else { continue }
+            var frozen = cache.claudeFrozenDays[day] ?? ClaudeFrozenDay()
+            frozen.input += e.input
+            frozen.output += e.output
+            frozen.cacheRead += e.cacheRead
+            frozen.cacheCreation += e.cacheCreation
+            cache.claudeFrozenDays[day] = frozen
+            foldedKeys[day, default: []].append(key.hi)
+            foldedAny = true
+        }
+        guard foldedAny else { return }
+        for (day, keys) in foldedKeys {
+            guard var frozen = cache.claudeFrozenDays[day] else { continue }
+            frozen.keys = ClaudeFrozenDay.mergeSortedUnique(frozen.keys, keys.sorted())   // 겹침은 합치며 걸러진다
+            cache.claudeFrozenDays[day] = frozen
+        }
+        let firstBucket = buckets[0].startTs14
+        cache.claudeEntries = cache.claudeEntries.filter { $0.value.ts14 >= beforeTs14 || $0.value.ts14 < firstBucket }
+        stats.entriesChanged = true
+    }
+
     /// 보관 하한 밖 엔트리/파일상태를 제거(로드 시점): Claude 엔트리·파일상태는 12주 창 시작 − 48h, Codex 파일상태는 월 시작 − 48h
     /// (v0.2.43 — Codex 는 월 창을 유지한다). 무언가 지워지면 해당 부분의 변경 플래그를 세워 저장을 유도한다(엔트리는 콜드, 파일상태는 핫).
     ///
@@ -1870,11 +2206,16 @@ package enum TokenUsageIncrementalScanner {
     /// 상태는 쓸 데가 없다. 지난달 codex 세션이 이번 달 재개되면(mtime 갱신) 오프셋 0 부터 다시 읽지만, 첫 이벤트가
     /// 기준선이 되고 지난달 이벤트 델타는 지난달로 귀속되므로 이번 달 값은 이어읽기와 **같다**(비용은 그 파일 1회 재읽기뿐).
     private static func evict(
-        _ cache: inout TokenUsageCache, claudeEvictTs14: Int, claudeEvictMicros: Int, codexEvictMicros: Int, stats: inout Stats
+        _ cache: inout TokenUsageCache, claudeEvictTs14: Int, claudeEvictDayKey: String,
+        claudeEvictMicros: Int, codexEvictMicros: Int, stats: inout Stats
     ) {
         let beforeEntries = cache.claudeEntries.count
         cache.claudeEntries = cache.claudeEntries.filter { $0.value.ts14 >= claudeEvictTs14 }
         if cache.claudeEntries.count != beforeEntries { stats.entriesChanged = true }
+        // 접힌 날도 같은 경계(보관 하한은 KST 0시라 날 단위로 정확히 끊긴다 — 그 날 엔트리가 전부 하한 앞이면 날째 지운다).
+        let beforeDays = cache.claudeFrozenDays.count
+        cache.claudeFrozenDays = cache.claudeFrozenDays.filter { $0.key >= claudeEvictDayKey }
+        if cache.claudeFrozenDays.count != beforeDays { stats.entriesChanged = true }
         let beforeClaudeFiles = cache.claudeFileStates.count
         cache.claudeFileStates = cache.claudeFileStates.filter { $0.value.mtimeMicros >= claudeEvictMicros }
         let beforeCodexFiles = cache.codexFileStates.count
@@ -2432,7 +2773,7 @@ package final class TokenUsageStore {
     }
 
     /// (c) 앱 종료: 더러운 부분을 **동기로** 쓴다. 저장 큐에 sync 로 들어가므로 진행 중이던 비동기 저장이 끝난 뒤 최신
-    /// 스냅샷이 마지막에 남는다. 2~3MB JSON 인코딩+원자적 쓰기라 종료를 수십 ms 늦출 뿐이다.
+    /// 스냅샷이 마지막에 남는다. 콜드는 이진(수 MB, 0.3초 안 — 12-18 실측), 핫은 수 MB JSON 이라 종료를 잠깐 늦출 뿐이다.
     private func persistForTermination() {
         guard !dirty.isEmpty, let cache else { return }
         let parts = dirty

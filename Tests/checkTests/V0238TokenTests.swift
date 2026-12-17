@@ -868,7 +868,7 @@ func entryKeyRoundTripsThroughHexAndCodable() throws {
 
 /// 문자열 조회(옛 dedupe 문자열)는 프로덕션 ingest 가 (id, requestId) 로 넣은 엔트리에 닿고, 저장→로드 뒤에도 같다.
 @Test
-func entryKeyLookupByLegacyStringMatchesIngestAndSurvivesDiskRoundTrip() {
+func entryKeyLookupByLegacyStringMatchesIngestAndSurvivesDiskRoundTrip() throws {
     let home = v0238TempDir("keylookup")
     let dir = v0238TempDir("keylookup-cache")
     defer { try? FileManager.default.removeItem(at: home); try? FileManager.default.removeItem(at: dir) }
@@ -878,18 +878,22 @@ func entryKeyLookupByLegacyStringMatchesIngestAndSurvivesDiskRoundTrip() {
     #expect(r.cache.claudeEntries["msg_k1\u{0}req_k1"]?.input == 100)
     #expect(r.cache.claudeEntries["msg_k2\u{0}req_k2"]?.output == 688)
     #expect(r.cache.claudeEntries[ClaudeEntryKey(messageID: "msg_k5", requestID: "req_k5")]?.input == 7)
-    #expect(r.cache.claudeEntries["msg_k4\u{0}req_k4"]?.input == 5000)   // 6/21 은 12주 창 안(v0.2.43) — 보관되나 합계 밖
-    #expect(r.cache.claudeEntries.count == 5)                            // k1 k2 k3 k4 k5
+    // 6/21(k4)·6/30(k3)은 12주 창 안(v0.2.43) — 보관되나 합계 밖. 7일이 넘어 그 날 합으로 접혔다(12-18 ClaudeFrozenDay).
+    #expect(r.cache.claudeKnows("msg_k4\u{0}req_k4"))
+    #expect(r.cache.claudeFrozenDays["2026-06-21"]?.input == 5000)
+    #expect(r.cache.claudeEntries.count == 3)                            // k1 k2 k5 (최근 7일)
+    #expect(r.cache.claudeKnownKeyCount == 5)                            // k1 k2 k3 k4 k5
 
     let base = v0238CacheURL(in: dir)
     #expect(TokenUsageCacheStore.save(r.cache, parts: .all, to: base))
     let loaded = TokenUsageCacheStore.load(from: base)
     #expect(loaded == r.cache)
-    #expect(loaded.claudeEntries["msg_k3\u{0}req_k3"]?.input == 1000)
-    // 콜드 파일은 16진 키 오브젝트다(옛 NUL 문자열 키 없음).
-    let cold = try! JSONSerialization.jsonObject(with: Data(contentsOf: TokenUsageCacheStore.entriesURL(for: base))) as! [String: Any]
-    #expect(cold.count == 5)
-    #expect(cold.keys.allSatisfy { ClaudeEntryKey(hex: $0) != nil })
+    #expect(loaded.claudeFrozenDays["2026-06-30"]?.input == 1000)       // k3
+    #expect(loaded.claudeEntries["msg_k1\u{0}req_k1"]?.input == 100)
+    // 콜드 파일은 이진(ClaudeColdFile, 12-18)이고 다섯 키를 다 든다(살아 있는 셋 + 접힌 둘).
+    let cold = try #require(ClaudeColdFile.decode(Data(contentsOf: TokenUsageCacheStore.entriesURL(for: base))))
+    #expect(cold.entries.count == 3)
+    #expect(cold.frozen.frozenKeyCount == 2)
 }
 
 // MARK: - Q6 보관 경계 (월 시작 − 48h)
@@ -917,11 +921,12 @@ func retentionKeepsTheTwelveWeekWindowAndEvictsOlder() {
     let home = v0238TempDir("retention")   // 로그 없음 — 퇴거/합계만
     let r = TokenUsageIncrementalScanner.update(cache, homeDirectory: home, now: v0238Now)
 
-    #expect(r.cache.claudeEntries["in\u{0}m"] != nil)
-    #expect(r.cache.claudeEntries["edge-in\u{0}m"] != nil)
-    #expect(r.cache.claudeEntries["edge-out\u{0}m"] == nil)
-    #expect(r.cache.claudeEntries["prev\u{0}m"] != nil)
-    #expect(r.cache.claudeEntries.count == 3)
+    // 보관 = 살아 있거나 접혔다(12-18 — 7일 넘은 edge-in·prev 는 그 날 합으로 접힌다). 퇴거 = 어디에도 없다.
+    #expect(r.cache.claudeKnows("in\u{0}m"))
+    #expect(r.cache.claudeKnows("edge-in\u{0}m"))
+    #expect(!r.cache.claudeKnows("edge-out\u{0}m"))
+    #expect(r.cache.claudeKnows("prev\u{0}m"))
+    #expect(r.cache.claudeKnownKeyCount == 3)
     #expect(r.cache.claudeFileStates.keys.sorted() == ["/keep.jsonl"])
     #expect(r.cache.codexFileStates.keys.sorted() == ["/keep-rollout.jsonl"])
     #expect(r.usage.claudeInput == 111)                 // 합계는 여전히 현재 월만(보관된 4/18·6/11 엔트리는 합계 밖)
@@ -945,9 +950,9 @@ func ingestGuardUsesSameRetentionBoundaryAsEviction() {
 
     let r = TokenUsageIncrementalScanner.update(TokenUsageCache(), homeDirectory: home, now: v0238Now)
 
-    #expect(r.cache.claudeEntries["i\u{0}i"] != nil)
-    #expect(r.cache.claudeEntries["o\u{0}o"] == nil)
-    #expect(r.cache.claudeEntries.count == 2)
+    #expect(r.cache.claudeKnows("i\u{0}i"))          // 저장됐다(7일 넘어 접힘 — 12-18)
+    #expect(!r.cache.claudeKnows("o\u{0}o"))
+    #expect(r.cache.claudeKnownKeyCount == 2)
     #expect(r.usage.claudeInput == 30)
 }
 
@@ -994,10 +999,13 @@ func monthBoundaryStraddleTotalsAreInvariantBetweenIncrementalAndFullScan() {
     let inc3 = TokenUsageIncrementalScanner.update(inc2.cache, homeDirectory: home, now: now3)
     let full3 = TokenUsageIncrementalScanner.update(TokenUsageCache(), homeDirectory: home, now: now3)
     #expect(inc3.stats.claudeBytesRead == 0)
-    #expect(inc3.stats.cacheChanged == false)
+    // 7일이 지나 6/30·7/1 엔트리가 그 날 합으로 접혔다(12-18) — 콜드만 바뀌고 핫(파일 진행 상태)은 그대로다.
+    #expect(inc3.stats.changedParts == [.entries])
+    #expect(TokenUsageIncrementalScanner.update(inc3.cache, homeDirectory: home, now: now3).stats.cacheChanged == false)
     #expect(inc3.usage == full3.usage)
     #expect(inc3.usage.claudeOutput == 1_000)
-    #expect(inc3.cache.claudeEntries.count == 4)
+    #expect(inc3.cache.claudeKnownKeyCount == 4)
+    #expect(inc3.cache.claudeEntries.isEmpty)
 
     // 8월(v0.2.43): 12주 창(05-11~)이라 6/30·7/1 엔트리는 아직 보관되고 파일(mtime 7/1)도 창 안이라 열린다 — 8월 합계는 0 이고
     // 증분·전량이 같으며, 일별 맵에는 지난 두 달의 날이 남는다(잔디가 보는 값). 재읽기·퇴거는 없다.
@@ -1006,7 +1014,7 @@ func monthBoundaryStraddleTotalsAreInvariantBetweenIncrementalAndFullScan() {
     #expect(inc4.usage.month == "2026-08")
     #expect(inc4.usage.total == 0)
     #expect(inc4.usage == full4.usage)
-    #expect(inc4.cache.claudeEntries.count == 4)
+    #expect(inc4.cache.claudeKnownKeyCount == 4)
     #expect(inc4.cache.claudeFileStates.count == 1)
     #expect(inc4.usage.claudeDaily["2026-07-01"] == 1_111)   // KST 7/1: b(2+700) + c(100) + d(max-output 레코드 9+300)
     #expect(inc4.usage.claudeDaily["2026-06-30"] == 11)      // a(10+1)
@@ -1020,6 +1028,7 @@ func monthBoundaryStraddleTotalsAreInvariantBetweenIncrementalAndFullScan() {
     #expect(inc5.usage.total == 0)
     #expect(inc5.usage == full5.usage)
     #expect(inc5.cache.claudeEntries.isEmpty)
+    #expect(inc5.cache.claudeFrozenDays.isEmpty)    // 접힌 날도 같은 하한에서 날째 지워진다
     #expect(inc5.cache.claudeFileStates.isEmpty)
     #expect(inc5.stats.entriesChanged == true && inc5.stats.statesChanged == true)
 }
@@ -1037,7 +1046,7 @@ func partialSaveRewritesOnlyDirtyFileAndLoadMergesBoth() {
     let stateURL = TokenUsageCacheStore.stateURL(for: base)
     let entriesURL = TokenUsageCacheStore.entriesURL(for: base)
     #expect(stateURL.lastPathComponent == "cache.state.json")
-    #expect(entriesURL.lastPathComponent == "cache.entries.json")
+    #expect(entriesURL.lastPathComponent == "cache.entries.bin")   // 12-18: 콜드는 이진(ClaudeColdFile)
 
     var cache = TokenUsageCache()
     cache.claudeEntries["m1\u{0}r1"] = ClaudeEntry(ts14: 20_260_710_000_000, input: 1, output: 2, cacheRead: 3, cacheCreation: 4)
@@ -1131,9 +1140,13 @@ func cacheLoadDiscardsLegacyAndMismatchedGenerations() throws {
     #expect(TokenUsageCacheStore.save(cache, parts: .all, to: base))
     #expect(TokenUsageCacheStore.load(from: base) == cache)
 
-    // 3) 핫의 세대가 다르면(옛 세대) 전부 폐기.
+    // 3) 핫의 세대가 다르면(옛 세대) 전부 폐기. 세대 2 만은 옛 JSON 콜드를 한 번 옮겨 오는데(12-18 — TokenColdFoldTests),
+    //    그 JSON 이 없으면(여기처럼 이진 콜드뿐이면) 역시 폐기다.
     var hot = try JSONSerialization.jsonObject(with: Data(contentsOf: stateURL)) as! [String: Any]
-    hot["schemaVersion"] = TokenUsageCacheStore.currentSchemaVersion - 1
+    hot["schemaVersion"] = TokenUsageCacheStore.currentSchemaVersion - 2
+    try JSONSerialization.data(withJSONObject: hot).write(to: stateURL)
+    #expect(TokenUsageCacheStore.load(from: base) == TokenUsageCache())
+    hot["schemaVersion"] = TokenUsageCacheStore.migratableSchemaVersion
     try JSONSerialization.data(withJSONObject: hot).write(to: stateURL)
     #expect(TokenUsageCacheStore.load(from: base) == TokenUsageCache())
     hot["schemaVersion"] = TokenUsageCacheStore.currentSchemaVersion
@@ -1147,7 +1160,7 @@ func cacheLoadDiscardsLegacyAndMismatchedGenerations() throws {
     try coldBytes.write(to: entriesURL)
     #expect(TokenUsageCacheStore.load(from: base) == cache)
 
-    // 5) 콜드 손상(16진 아닌 키): 폐기.
+    // 5) 콜드 손상(이진 형식이 아님 — 옛 JSON 이 그 자리에 놓인 경우 등): 폐기.
     try Data("{\"msg\\u0000req\":[20260722103000,1,2,3,4]}".utf8).write(to: entriesURL)
     #expect(TokenUsageCacheStore.load(from: base) == TokenUsageCache())
 
@@ -1190,7 +1203,7 @@ func storeRescansWhenOnDiskCacheIsFromOlderGeneration() async throws {
     // 종료 훅으로 저장을 강제하면 새 쌍이 생기고, 새 스토어는 그 쌍으로 재읽기 0 에 같은 값을 낸다.
     center.post(name: NSApplication.willTerminateNotification, object: nil)
     let reloaded = TokenUsageCacheStore.load(from: base)
-    #expect(reloaded.claudeEntries.count == 5)   // k1 k2 k3 k4 k5 — 12주 창(v0.2.43)이라 6/21 의 k4 도 남는다
+    #expect(reloaded.claudeKnownKeyCount == 5)   // k1 k2 k3 k4 k5 — 12주 창(v0.2.43)이라 6/21 의 k4 도 남는다(접혀서 — 12-18)
     let again = TokenUsageIncrementalScanner.update(reloaded, homeDirectory: home, now: v0238Now)
     #expect(again.stats.claudeBytesRead == 0)
     #expect(again.usage.total == 1_574)
@@ -1237,10 +1250,11 @@ private struct V0238ThrottleRig {
         await store.refreshIfStale()
     }
 
+    /// 콜드 파일이 아는 키 수(살아 있는 엔트리 + 접힌 키 — 12-18 이진 콜드).
     func entriesOnDisk() -> Int? {
         guard let data = try? Data(contentsOf: TokenUsageCacheStore.entriesURL(for: base)),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        return obj.count
+              let cold = ClaudeColdFile.decode(data) else { return nil }
+        return cold.entries.count + cold.frozen.frozenKeyCount
     }
 
     func tearDown() {

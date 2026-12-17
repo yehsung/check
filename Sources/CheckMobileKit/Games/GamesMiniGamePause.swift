@@ -26,8 +26,8 @@ package enum GamesMiniGamePausePolicy {
     }
 
     /// 5분 상한을 거는가. 맥과 같은 원칙이다 — 상한이 하는 일은 판을 접는 것이므로, **접어도 기록이 남는 게임에만** 건다.
-    /// 안 남는 게임에 걸면 점수를 건지는 장치가 아니라 판을 없애는 장치가 된다. 상한이 없는 판은 토큰이 30분에 늙으면
-    /// 끝낼 때 `GamesMiniGameText.submitTokenDead` 로 끝난다(`GamesMiniGameHub.recordScore`).
+    /// 안 남는 게임에 걸면 점수를 건지는 장치가 아니라 판을 없애는 장치가 된다. 상한이 없는 판은 토큰이 30분에 늙어도
+    /// 끝낼 때 버리지 않는다 — 인편이 토큰만 버리고 새 토큰으로 올린다(12-18 · 코어 `ageOut`).
     package static func capApplies(_ kind: MiniGameKind) -> Bool {
         quittingKeepsTheScore(kind)
     }

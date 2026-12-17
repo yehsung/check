@@ -685,7 +685,7 @@ import Testing
         await harness.tearDown()
     }
 
-    @Test("토큰이 죽은 거절은 '다시 해 주세요'로 말하지 않는다 — 그 판은 어떤 재시도로도 안 올라간다")
+    @Test("토큰이 두 번 죽은 거절은 '다시 해 주세요'로 말하지 않는다 — 첫 `token_expired` 는 새 토큰으로 한 번 되살리고(12-18), 두 번째에 끝난다")
     func aDeadTokenDoesNotPromiseRecovery() async throws {
         let harness = GamesHarness(label: "tetris-dead")
         configure(harness, submit: #"{"status":"token_expired"}"#)
@@ -698,11 +698,15 @@ import Testing
         controller.softDropOneCell()
         harness.hub.closeScreen(.tetris)
 
-        #expect(await waits.wait { harness.server.requests("minigame_submit_score").count == 1 })
+        #expect(await waits.wait {
+            harness.server.requests("minigame_submit_score").count == 2 && harness.hub.pendingSubmit == nil
+        }, "첫 token_expired 를 되살리지 않았거나 두 번째에 놓아 주지 않았다")
         await harness.barrier()
+        let sent = harness.server.requests("minigame_submit_score").map(\.bodyText)
+        #expect(sent.count == 2, "무한 왕복이다: \(sent.count)")
+        #expect(sent.first?.contains("tok-dead-1") == true && sent.last?.contains("tok-dead-2") == true, "\(sent)")
         #expect(harness.hub.submitNotice == GamesMiniGameText.submitTokenDead)
-        #expect(harness.hub.submitNotice != GamesMiniGameText.submitFailedConnection, "없는 복구를 기다리게 한다")
-        #expect(harness.hub.pendingSubmit == nil, "죽은 토큰을 영영 재시도한다")
+        #expect(harness.hub.submitNotice != GamesMiniGameText.submitDayPassed, "없는 복구를 기다리게 한다")
         #expect(harness.violations.isEmpty)
         await harness.tearDown()
     }
@@ -761,10 +765,10 @@ import Testing
             .intersection(GamesMiniGameHub.deadTokenStatuses).isEmpty)
     }
 
-    @Test("`too_fast` 는 눈먼 2 → 8 → 30초로 되보내고 **TTL 이 끝을 낸다** — 그 사이 새 토큰은 안 받는다")
+    @Test("`too_fast` 는 눈먼 2 → 8 → 30초로 되보내고 **그 KST 날의 끝이 끝을 낸다**(30분은 토큰만 간다) — 그 사이 판의 새 토큰은 안 받는다")
     func tooFastBacksOffUntilTheTTLEndsIt() async throws {
         // 길건너는 판 도중 토큰을 갈아 끼운 직후 끝나면 새 토큰 기준으로 다시 재서 길면 450초를 기다려야 한다. 예전 [1.5, 4] 로는 그런 판을 못 넘겼다.
-        // 끝을 내는 것은 횟수가 아니라 TTL 이다 — 인편을 영영 들고 있으면 그 게임의 새 토큰을 못 받는다.
+        // 끝을 내는 것은 횟수가 아니라 시간이다(토큰 30분 · 인편은 그 KST 날의 끝) — 인편을 영영 들고 있으면 그 게임의 새 토큰을 못 받는다.
         let harness = GamesHarness(label: "tetris-too-fast-ttl")
         configure(harness, submit: #"{"status":"too_fast","need_seconds":3.6219,"elapsed_seconds":0.1}"#)
         let tokens = gamesServeRoundTokens(harness, prefix: "tok-bound")
@@ -790,12 +794,24 @@ import Testing
         #expect(tokens.get() == ["tok-bound-1"], "인편이 살아 있는데 새 토큰이 나갔다")
         #expect(harness.hub.submitNotice == GamesMiniGameText.submitRetrying)
 
-        // 30분이 지나면 놓아 주고 사실대로 말한다 — 다음 방아쇠에서 버려지고, 그 게임은 새 토큰을 받을 수 있다.
+        // 30분이 지나면 **토큰만** 놓아 준다(12-18) — 인편은 남아 새 토큰을 받아 다시 보낸다(서버 하한은 새 토큰부터 다시 잰다).
         harness.clock.advance(MiniGameSubmitRules.pendingTTL + 1)
         harness.hub.openScreen(.tetris)
-        #expect(harness.hub.pendingSubmit == nil, "TTL 을 넘겼는데 인편이 남았다 — 프리페치가 계속 막힌다")
-        #expect(harness.hub.submitNotice == GamesMiniGameText.submitFailedConnection, "화면을 열었는데 잃은 판을 말하지 않았다")
-        #expect(await waits.wait { tokens.get() == ["tok-bound-1", "tok-bound-2"] }, "인편이 비었는데 새 토큰을 안 받았다")
+        #expect(await waits.wait { tokens.get() == ["tok-bound-1", "tok-bound-2"] }, "30분 넘은 토큰을 버리고 새 토큰을 안 받았다: \(tokens.get())")
+        #expect(await waits.wait {
+            harness.server.requests("minigame_submit_score").last?.bodyText.contains("tok-bound-2") == true
+        }, "새 토큰으로 다시 안 보냈다")
+        #expect(harness.hub.pendingSubmit != nil, "토큰이 늙었다고 점수를 버렸다")
+        #expect(harness.hub.roundToken == nil, "인편이 받을 토큰이 살아 있는 판 칸으로 갔다")
+
+        // 끝을 내는 것은 **그 KST 날의 끝**이다 — 날을 넘기면 버리고 사실대로 말한다. 그 게임은 새 토큰을 받을 수 있다.
+        let deadline = try #require(harness.hub.pendingSubmit).deadline
+        harness.clock.advance(deadline.timeIntervalSince(harness.clock.now) + 1)
+        harness.hub.closeScreen(.tetris)
+        harness.hub.openScreen(.tetris)
+        #expect(harness.hub.pendingSubmit == nil, "날을 넘겼는데 인편이 남았다 — 프리페치가 계속 막힌다")
+        #expect(harness.hub.submitNotice == GamesMiniGameText.submitDayPassed, "화면을 열었는데 잃은 판을 말하지 않았다")
+        #expect(await waits.wait { tokens.get() == ["tok-bound-1", "tok-bound-2", "tok-bound-3"] }, "인편이 비었는데 새 토큰을 안 받았다")
         gate.open()
         #expect(harness.violations.isEmpty)
         await harness.tearDown()

@@ -137,8 +137,9 @@ package enum GamesMiniGameText {
         return emptyBoard
     }
 
-    /// 인편이 30분 안에 서버에 닿지 못해 버려졌다(연결이 안 돌아왔다). 살아 있는 동안은 `submitRetrying` 이다.
-    package static let submitFailedConnection = "점수를 못 올렸어요 — 연결을 확인하고 다시 해 주세요"
+    /// 판이 끝난 KST 날이 지나도록 서버에 닿지 못해 버려졌다(12-18 — 그 전에는 30분이었고 글자가 "연결을 확인하고 다시 해 주세요"였다).
+    /// 살아 있는 동안은 `submitRetrying` 이다. 글자는 맥과 한 벌(`MiniGameSubmitText.dayPassed`).
+    package static let submitDayPassed = MiniGameSubmitText.dayPassed
     /// 서버 거절 — 맥 `performSubmitMiniGameScore` 와 같은 문장. status 이름·need_seconds 는 화면에 싣지 않는다.
     package static let submitRefused = "점수를 못 올렸어요"
     /// 인편이 살아 있다(네트워크 실패 · `too_fast` · 토큰 대기) — **아직 지지 않았고 곧 다시 보낸다.**
@@ -150,8 +151,8 @@ package enum GamesMiniGameText {
     package static let submitRetrying = "점수를 올리는 중이에요 — 잠깐만요"
     /// 토큰이 죽어 **그 판은 영영 못 올리는** 거절(`no_token`·`token_expired`).
     ///
-    /// `submitFailedConnection` 과 **일부러 문장을 가른다**: "다시 해 주세요"는 복구된다는 뜻인데 토큰이 죽었으면
-    /// 이번 판은 어떤 재시도로도 안 올라간다. 그걸 "다시 해 주세요"로 그리면 사용자는 없는 복구를 기다린다.
+    /// "다시 해 주세요"(복구된다는 뜻)를 쓰지 않는다: 토큰이 두 번 죽었으면 이번 판은 어떤 재시도로도 안 올라간다.
+    /// 그걸 "다시 해 주세요"로 그리면 사용자는 없는 복구를 기다린다. 첫 번은 새 토큰으로 되살린다(`submitRetrying`).
     package static let submitTokenDead = "이번 판은 순위에 못 올렸어요 — 다음 판부터 다시 올라가요"
 
     // MARK: 일시정지(맥과 같은 문장 — `CheckMiniGameWindowView.pauseTitle` · `resumeAction` · `quitAction`)

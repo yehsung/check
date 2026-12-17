@@ -309,7 +309,7 @@ struct TankDuelRuleTests {
         #expect(s.vx == TankDuelConst.shellSpeed * d.x / TankConst.cell && s.owner == 0)
     }
 
-    @Test("발사 기억이 끝나는 틱엔 닿지 않았어도 쏜다(포탑 상한 1 로 잼) · 쉼 12틱 · 동시 4발")
+    @Test("발사 기억이 끝나는 틱엔 닿지 않았어도 쏜다(포탑 상한 1 로 잼) · 쉼 60틱(1초에 1발) · 동시 상한")
     func fireBufferFallbackCoolAndCap() {
         var e = DuelKit.playing(rules: TankDuelRules(turretStep: 1))
         DuelKit.open(&e, a: (6656, 5632), b: (1536, 1536))
@@ -321,15 +321,22 @@ struct TankDuelRuleTests {
         #expect(e.shells.count == 1 && e.events.contains(.fire0))
         #expect(abs(TankMath.diff(e.tanks[0].aim, from)) == TankDuelConst.fireBuffer)
 
-        e = DuelKit.playing()
+        // 튕김 0 으로 잰다 — 튕김 3 이면 벽에 튕겨 돌아온 내 탄에 내가 맞아 판이 다시 놓인다(쉼만 따로 잼).
+        var noBounce = TankDuelRules.standard
+        noBounce.shellBounces = 0
+        e = DuelKit.playing(rules: noBounce)
         DuelKit.open(&e, a: (6656, 5632), b: (1536, 1536))
         var fired: [Int] = []
-        for t in 0..<80 {
+        let cool = TankDuelRules.standard.fireCool
+        for t in 0..<(4 * cool + 20) {
             e.step(TankDuelInput(aim: 64, fire: true), .none)
             if e.events.contains(.fire0) { fired.append(t) }
         }
-        #expect(fired.count >= 4 && fired.dropFirst().enumerated().allSatisfy { $0.element - fired[$0.offset] >= TankDuelConst.cool })
-        #expect(e.ownShells(0) <= TankDuelConst.maxShells)
+        // 12-18 대표 메모 "1초에 1발씩": 누르고 있어도 60틱(1초)마다 한 발.
+        #expect(cool == 60)
+        #expect(fired.count >= 4 && fired.dropFirst().enumerated().allSatisfy { $0.element - fired[$0.offset] >= cool })
+        #expect(fired.count >= 2 && fired[1] - fired[0] == cool)
+        #expect(e.ownShells(0) <= TankDuelRules.standard.maxShells)
     }
 
     @Test("지뢰는 하나씩 · 4초 뒤 터짐 · 깨지는 블록 3×3 을 깸 · 놓은 자리에 탱크가 있어도 움직임은 그대로")
@@ -450,15 +457,15 @@ struct TankDuelFingerprintTests {
         #expect(Self.script(42).prints[0] != Self.script(48).prints[0], "같은 지도(42 % 6 = 48 % 6)라도 씨앗이 지문에 든다")
     }
 
-    @Test("지문 칸 수 = 머리 15 + 규칙 8 + 칸 143 + 탱크 2×8 + 포탄 · 지뢰 · 이름표와 같다 · 칸 하나만 달라도 갈린다")
+    @Test("지문 칸 수 = 머리 15 + 규칙 11 + 칸 143 + 탱크 2×8 + 포탄 · 지뢰 · 이름표와 같다 · 칸 하나만 달라도 갈린다")
     func fieldLayout() {
         var e = DuelKit.playing()
         DuelKit.shellInto(&e, owner: 1, target: 0)
         e.mines = [TankMine(id: 1, owner: 0, x: 3000, y: 3000, fuse: 100)]
         let v = e.fingerprintValues()
-        #expect(TankDuelEngine.headerFieldNames.count == 15 && TankDuelEngine.ruleFieldNames.count == 8)
+        #expect(TankDuelEngine.headerFieldNames.count == 15 && TankDuelEngine.ruleFieldNames.count == 11)
         #expect(TankDuelEngine.tankFieldNames.count == TankDuelTank(x: 0, y: 0, aim: 0).values.count)
-        #expect(v.count == 15 + 8 + 143 + 2 * 8 + 1 + 11 + 1 + 6)
+        #expect(v.count == 15 + 11 + 143 + 2 * 8 + 1 + 11 + 1 + 6)
         let base = e.fingerprint
         var x = e; x.tanks[1].facing = 4; #expect(x.fingerprint != base)
         x = e; x.cells[0] = 4; #expect(x.fingerprint != base)
@@ -481,9 +488,9 @@ struct TankDuelHUDTests {
         e.step(TankDuelInput(aim: e.tanks[0].aim, fire: true, mine: true), .none)
         var h = TankDuelHUD(engine: e, mySlot: 0)
         #expect(h.scoreText == "나 2 : 3 상대" && h.clockText == "0:01" && h.secondsLeft == 1)
-        #expect(h.shellsLeft == TankDuelConst.maxShells - 1 && !h.mineReady && h.banner == nil)
+        #expect(h.shellsLeft == TankDuelRules.standard.maxShells - 1 && h.reloading && !h.mineReady && h.banner == nil)
         h = TankDuelHUD(engine: e, mySlot: 1)
-        #expect(h.scoreText == "나 3 : 2 상대" && h.shellsLeft == TankDuelConst.maxShells && h.mineReady)
+        #expect(h.scoreText == "나 3 : 2 상대" && h.shellsLeft == TankDuelRules.standard.maxShells && !h.reloading && h.mineReady)
         e.playTicks = 0
         #expect(TankDuelHUD(engine: e, mySlot: 0).clockText == "1:30")
     }

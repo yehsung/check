@@ -181,11 +181,11 @@ package struct TankDuelEngine: Equatable, Sendable {
         if tanks[s].cool > 0 { tanks[s].cool -= 1 }
         guard tanks[s].fireBuffer > 0 else { return }
         let aligned = abs(TankMath.diff(tanks[s].aimTarget, tanks[s].aim)) <= TankConst.aimTolerance
-        if tanks[s].cool == 0 && ownShells(s) < TankDuelConst.maxShells && (aligned || tanks[s].fireBuffer == 1) {
+        if tanks[s].cool == 0 && ownShells(s) < rules.maxShells && (aligned || tanks[s].fireBuffer == 1) {
             switch spawnShell(s) {
             case 0: events.insert(.fizzle)
             default:
-                tanks[s].cool = TankDuelConst.cool
+                tanks[s].cool = rules.fireCool
                 events.insert(.fire(s))
             }
             tanks[s].fireBuffer = 0
@@ -207,7 +207,7 @@ package struct TankDuelEngine: Equatable, Sendable {
         if TankDrive.boxHitsWall(cells, sx, sy, TankConst.shellHalf) { return 0 }
         shells.append(TankShell(id: nextShellId, owner: s, x: sx, y: sy,
                                 vx: TankDuelConst.shellSpeed * d.x / TankConst.cell, vy: TankDuelConst.shellSpeed * d.y / TankConst.cell,
-                                maxBounces: TankDuelConst.bounces, immuneTank: s, immuneLeft: TankConst.shooterImmune))
+                                maxBounces: rules.shellBounces, immuneTank: s, immuneLeft: TankConst.shooterImmune))
         nextShellId += 1
         return 2
     }
@@ -459,6 +459,6 @@ package struct TankDuelEngine: Equatable, Sendable {
     package static let headerFieldNames = ["seed", "mapIndex", "tick", "phase", "intro", "phaseLeft", "playTicks", "overtime",
                                            "score0", "score1", "round", "nextShellId", "nextMineId", "winner", "end"]
     package static let ruleFieldNames = ["targetScore", "regulationTicks", "overtimeTicks", "startIntroTicks", "pointTicks",
-                                         "respawnTicks", "overtimeIntroTicks", "turretStep"]
+                                         "respawnTicks", "overtimeIntroTicks", "turretStep", "shellBounces", "fireCool", "maxShells"]
     package static let tankFieldNames = ["x", "y", "aim", "aimTarget", "cool", "fireBuffer", "facing", "hit"]
 }

@@ -558,9 +558,7 @@ struct CheckMenuView: View {
 
     /// 팝오버에 띄울 받은 **언덕 드라이브 1:1** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판을 걷은 목록만 읽는다.
     private var hillDuelBannerInvite: HillDuelInviteRow? {
-        // 0.4.6.1: 내린 게임의 신청 배너는 띄우지 않는다(`MacGamesTakedown`).
-        guard !MacGamesTakedown.hidesHillDuel else { return nil }
-        return previewHillDuelInvite ?? store.hillDuel.visibleInvites.first
+        previewHillDuelInvite ?? store.hillDuel.visibleInvites.first
     }
 
     /// 배너 [수락]: 서버 수락 → 1:1 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
@@ -703,9 +701,7 @@ struct CheckMenuView: View {
 
     /// 팝오버에 띄울 받은 **박치기 축구 1:1** 신청(없으면 nil). 스토어가 만료 · 차단 · 내 판 · 닫힌 문을 걷은 목록만 읽는다.
     private var bumpSoccerBannerInvite: BumpSoccerDuelInviteRow? {
-        // 0.4.6.1: 내린 게임의 신청 배너는 띄우지 않는다(`MacGamesTakedown`).
-        guard !MacGamesTakedown.hidesBumpSoccer else { return nil }
-        return previewBumpSoccerInvite ?? store.bumpSoccerDuel.visibleInvites.first
+        previewBumpSoccerInvite ?? store.bumpSoccerDuel.visibleInvites.first
     }
 
     /// 배너 [수락]: 서버 수락 → 박치기 축구 창 → 팝오버 닫기(창 먼저, 팝오버 나중 — 다른 게임과 같은 순서). 결과와 상관없이 창을 연다
@@ -793,8 +789,8 @@ struct CheckMenuView: View {
     private var openDuelRoom: OpenDuelRoomBannerItem? {
         if let previewOpenDuelRoom { return previewOpenDuelRoom }
         guard store.isSignedIn, let room = store.duelRooms.myRoom, room.isOpen, let game = room.game else { return nil }
-        if game == .hillDuel, MacGamesTakedown.hidesHillDuel { return nil }
-        if game == .bumpSoccer, MacGamesTakedown.hidesBumpSoccer { return nil }
+        // 서버가 끈 게임의 방은 띄우지 않는다(게임 스위치 — 꺼진 칸은 통째로 숨긴다).
+        if store.gameSwitches.isOff(game.switchKey) { return nil }
         return OpenDuelRoomBannerItem(icon: Self.duelRoomIcon(game), game: TopBannerText.shortGameName(game.title),
                                       stake: room.stake, room: room)
     }
@@ -1591,7 +1587,8 @@ struct CheckMenuView: View {
                                 eventInFlightKeys: store.eventMissionClaimsInFlight,
                                 eventFailures: store.eventMissionClaimFailures,
                                 // 셋째 판 4-4-5 1 · 2번: 아직 안 한 줄의 › — 그 미션을 하는 곳으로.
-                                openDestination: { store.openMissionDestination($0) }
+                                openDestination: { store.openMissionDestination($0) },
+                                switchedOffGames: store.gameSwitches.off
                             ),
                             // 미션 화면이 떠 있으니 이 sync 가 도전 미션도 다시 묻는다(`achievementsReason(forWallet:)`).
                             onRetry: { store.syncUltraWallet(reason: .panelOpen) },

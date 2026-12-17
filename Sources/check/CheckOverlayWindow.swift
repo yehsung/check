@@ -2645,7 +2645,6 @@ final class CheckOverlayController {
 
     /// 새 받은 신청을 큐에 넣고 펌프를 돌린다(같은 판 id 는 한 번만). `BumpSoccerDuelStore.onInviteArrived` 가 부른다.
     func enqueueBumpSoccerInvite(_ room: BumpSoccerDuelInviteRow) {
-        guard !MacGamesTakedown.hidesBumpSoccer else { return }  // 0.4.6.1 내린 게임
         guard !bumpSoccerInviteQueue.contains(where: { $0.matchId == room.matchId }) else { return }
         bumpSoccerInviteQueue.append(room)
         drainBumpSoccerInvitesIfNeeded()
@@ -2697,7 +2696,6 @@ final class CheckOverlayController {
 
     /// 시작 주의를 넣고 펌프를 돌린다. `BumpSoccerDuelStore.onAttention` 이 부른다.
     func enqueueBumpSoccerAttention(_ attention: BumpSoccerDuelAttention) {
-        guard !MacGamesTakedown.hidesBumpSoccer else { return }  // 0.4.6.1 내린 게임
         pendingBumpSoccerAttention = attention
         drainBumpSoccerAttentionIfNeeded()
     }
@@ -3092,7 +3090,6 @@ final class CheckOverlayController {
 
     /// 새 받은 신청을 큐에 넣고 펌프를 돌린다(같은 판 id 는 한 번만). `HillDuelStore.onInviteArrived` 가 부른다.
     func enqueueHillDuelInvite(_ room: HillDuelInviteRow) {
-        guard !MacGamesTakedown.hidesHillDuel else { return }  // 0.4.6.1 내린 게임
         guard !hillDuelInviteQueue.contains(where: { $0.matchId == room.matchId }) else { return }
         hillDuelInviteQueue.append(room)
         drainHillDuelInvitesIfNeeded()
@@ -3144,7 +3141,6 @@ final class CheckOverlayController {
 
     /// 시작 주의를 넣고 펌프를 돌린다. `HillDuelStore.onAttention` 이 부른다.
     func enqueueHillDuelAttention(_ attention: HillDuelAttention) {
-        guard !MacGamesTakedown.hidesHillDuel else { return }  // 0.4.6.1 내린 게임
         pendingHillDuelAttention = attention
         drainHillDuelAttentionIfNeeded()
     }

@@ -105,6 +105,8 @@ package nonisolated enum MahjongNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다(만들기 · 초대 · 신청 · 수락 · 들어가기 · 시작) — 한 줄 안내 + 스위치 다시 읽기(스토어 고리).
+        case .gameOff: return GameSwitchText.off
         case .targetOutdated: return "상대 앱이 \(gameName)을 아직 몰라요"
         case .targetFocused: return "상대가 집중 모드예요"
         case .insufficient: return CheckCoreShared.shortfallNotice(need: need, have: have)

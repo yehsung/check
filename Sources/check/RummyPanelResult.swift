@@ -58,8 +58,11 @@ struct RummyResultView: View {
                                        height: 38, action: { showsBoard = !boardShown })
                 TetrisDuelActionButton(title: RummyText.toLobby, icon: "arrow.left", style: .outline, height: 38,
                                        action: { store.dismissResult() })
-                TetrisDuelActionButton(title: RummyResultText.playAgain, icon: "arrow.clockwise", height: 38,
-                                       isEnabled: !scene.isWorking, action: playAgain)
+                // 〔게임 스위치〕 서버가 끈 게임이면 '다시'를 숨긴다(계약 §5 — 하던 판은 끝까지, 새 판은 없음).
+                if !store.isSwitchedOff {
+                    TetrisDuelActionButton(title: RummyResultText.playAgain, icon: "arrow.clockwise", height: 38,
+                                           isEnabled: !scene.isWorking, action: playAgain)
+                }
             }
             .frame(height: 48)
             if boardShown {

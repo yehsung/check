@@ -425,7 +425,8 @@ struct BumpSoccerPanel: View {
                 BumpSoccerDuelMatchView(store: duel, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
             } else {
                 BumpSoccerHeader(art: art)
-                BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor)
+                BumpSoccerMatchView(model: model, me: me(), art: art, players: resolvedPlayers, frameRateMonitor: frameRateMonitor,
+                                    newRoundsAllowed: !(duel?.isSwitchedOff ?? false))
             }
         }
         .padding(layout.contentPadding)
@@ -620,6 +621,8 @@ struct BumpSoccerMatchView: View {
     let art: BumpSoccerArt
     let players: BumpSoccerPlayers
     var frameRateMonitor: MiniGameFrameRateMonitor?
+    /// 〔게임 스위치〕 `bump_soccer` 가 꺼지면 연습도 새 판이 없다 — 끝난 판의 [다시]를 숨긴다(하던 판은 끝까지).
+    var newRoundsAllowed: Bool = true
 
     var body: some View {
         let layout = BumpSoccerWindowLayout.self
@@ -649,9 +652,11 @@ struct BumpSoccerMatchView: View {
     @ViewBuilder
     private var leftAction: some View {
         if model.phase == .finished {
-            BumpSoccerActionButton(title: BumpSoccerPracticeText.again, systemImage: "arrow.counterclockwise",
-                                   tint: CheckTheme.accent, prominent: true, enabled: model.resultUnlocked) {
-                model.again()
+            if newRoundsAllowed {
+                BumpSoccerActionButton(title: BumpSoccerPracticeText.again, systemImage: "arrow.counterclockwise",
+                                       tint: CheckTheme.accent, prominent: true, enabled: model.resultUnlocked) {
+                    model.again()
+                }
             }
         } else {
             BumpSoccerActionButton(title: BumpSoccerPracticeText.quit, systemImage: "stop.fill",

@@ -171,7 +171,9 @@ struct V03xxMahjongMigrationContractTests {
         let sql = tableWords.union(gateWords)
         // 〔GGL · 12-07〕 그룹 게임 잠그기 거절 둘(`game_blocked` · `target_game_blocked`)은 정본이 CONTRACT-GGL §4 다 — 서버 파일이
         // supabase/migrations 밖(.claude/group-game-limit-1207/server)에 있어 초안 · SPEC 표에는 없다. 앱 열거에서만 빼고 잰다.
-        let ggl: Set<String> = ["game_blocked", "target_game_blocked"]
+        // 〔게임 스위치 · 12-12〕 `game_off`(mahjong_create · invite · join · start)도 같은 까닭 — 정본 CONTRACT-game-switch §4 ·
+        // 서버 파일 .claude/game-switch-1212/server(supabase/migrations 밖).
+        let ggl: Set<String> = ["game_blocked", "target_game_blocked", "game_off"]
         let swiftAll = Set(MahjongRPCStatus.allCases.filter { $0 != .unknown }.map(\.rawValue))
         #expect(swiftAll.isSuperset(of: ggl))
         let swift = swiftAll.subtracting(ggl)

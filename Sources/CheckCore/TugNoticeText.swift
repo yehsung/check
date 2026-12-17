@@ -70,7 +70,38 @@ package nonisolated enum TugNoticeText {
         case .abandoned: return "상대가 떠났어요"
         case .noShow: return "둘 다 준비하지 않아 무효가 됐어요(루비는 돌려받아요)"
         case .void: return "판이 무효가 됐어요(루비는 돌려받아요)"
+        case .rounds:
+            if won == nil { return "이긴 판 수가 같아 비겼어요(루비는 돌려받아요)" }
+            return won == true ? "세 판 가운데 더 많이 이겼어요" : "상대가 세 판 가운데 더 많이 이겼어요"
         case .unknown: return ""
+        }
+    }
+    /// 박자 하나의 힘 글(아잉이 머리 위 — 디자인 확정 #d_GyLV4nDDYMBE ⑦ "+3 딱!" "+2" "+1 늦음" "놓침").
+    package static func powerLabel(hit: Int?, extra: Int) -> String {
+        let power = TugRules.power(hit: hit, extra: extra)
+        switch TugRules.grade(hit: hit, extra: extra) {
+        case .miss: return "놓침"
+        case .slip: return power > 0 ? "+\(power) 미끄러짐" : "미끄러짐"
+        case .great: return "+\(power) 딱!"
+        case .good: return "+\(power)"
+        case .ok: return "+\(power) " + ((hit ?? 0) > 0 ? "늦음" : "빠름")
+        }
+    }
+    /// 위 막대 아래 한 줄 · 박자 점 줄 글 · '세 판 중 n판'.
+    package static let ribbonHint = "리본을 내 선까지 끌어오면 이 판 이겨요"
+    package static func beatsHit(_ hit: Int, of total: Int) -> String { "박자 맞춤 \(hit)/\(total)" }
+    package static func roundOf(_ n: Int, rounds: Int) -> String { rounds > 1 ? "세 판 중 \(n)판" : "" }
+    package static let center = "가운데"
+
+    /// 세 판 두 판 — '2판째' · 점수 '1 : 0'(내 쪽 먼저) · 판 사이 한 줄.
+    package static func roundLabel(_ n: Int) -> String { "\(n)판째" }
+    package static func roundScore(my: Int, opponent: Int) -> String { "\(my) : \(opponent)" }
+    package static func roundBreakLine(_ outcome: TugOutcome?) -> String {
+        switch outcome {
+        case .win: return "이번 판은 이겼어요"
+        case .loss: return "이번 판은 졌어요"
+        case .draw: return "이번 판은 비겼어요"
+        case nil: return ""
         }
     }
     package static func rubyDelta(_ delta: Int) -> String { delta > 0 ? "+\(delta)루비" : (delta < 0 ? "\(delta)루비" : "") }
@@ -106,6 +137,8 @@ package nonisolated enum TugNoticeText {
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 함(그룹 이름 붙은 글은 스토어가 GameBlockHook 으로 바꾼다) · 옛 이름 target_game_blocked 도 같은 글.
         case .gameBlocked: return GameBlockText.blockedFallback
         case .targetGameBlocked: return GameBlockText.targetBlocked
+        // 〔게임 스위치〕 서버가 이 게임을 껐다(만들기 · 초대 · 신청 · 수락 · 들어가기 · 시작) — 한 줄 안내 + 스위치 다시 읽기(스토어 고리).
+        case .gameOff: return GameSwitchText.off
         case .alreadyPending: return "이미 보낸 신청이 있어요"
         case .insufficient: return "루비가 모자라요"
         case .notFound: return "없는 신청이에요"

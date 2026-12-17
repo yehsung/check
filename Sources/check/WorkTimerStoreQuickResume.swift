@@ -45,6 +45,11 @@ struct QuickResumeAnchor: Codable, Equatable {
     let ownerUserID: String
     /// 그 세션의 팀. 팀이 바뀌었으면 이어 가지 않는다 — **legacy 모드에서만**(그룹 모드에선 근무가 사람 것이라 보지 않는다).
     let teamID: String?
+    /// 이 종료가 이 앱의 [업데이트] 단추가 띄운 업데이트의 종료였는가(0.4.7 — WorkTimerStoreUpdateResume).
+    /// **nil = 이 칸을 모르는 판(0.4.6 이하)이 남긴 대상**이다. 그때만 업데이트 로그로 가른다. 새 판은 언제나 true/false 를 적는다.
+    var endedForUpdate: Bool? = nil
+    /// 그 종료 때 돌던 앱의 build. 새 판의 build 가 이보다 커야 '업데이트가 실제로 됐다'로 본다. 모르면 nil.
+    var fromBuild: Int? = nil
 }
 
 extension WorkTimerStore {
@@ -91,7 +96,10 @@ extension WorkTimerStore {
             closedTodaySeconds: max(0, closedTodaySeconds),
             closedDayStart: TeamWeeklyGoal.koreanDayStart(for: endedAt),
             ownerUserID: ownerUserID,
-            teamID: currentTeamID
+            teamID: currentTeamID,
+            // 종료 시퀀스의 종료이면서 업데이트가 끈 것일 때만 true — 사용자가 누른 [근무 종료]는 언제나 false 다.
+            endedForUpdate: isTerminating && terminatingForUpdate,
+            fromBuild: appBuildProvider()
         )
         guard let data = try? JSONEncoder().encode(anchor) else { return }
         defaults.set(data, forKey: Self.quickResumeAnchorKey)
@@ -102,7 +110,8 @@ extension WorkTimerStore {
     ///  (2) 지금 − ended_at 이 0 이상 5분 이하다(음수 = 시계 어긋남 → 모른다 → 이어 가지 않는다),
     ///  (3) **같은 한국 날짜다** — 자정을 넘긴 다시 시작은 새 근무로 연다. 날마다 '그날 근무를 시작했는가'로 세는
     ///      것들(연속 근무 일수 · 첫 출근)이 이어 간 세션을 어제 시작한 것으로 읽어 새 날을 놓치지 않게.
-    func quickResumeCandidate(now: Date) -> QuickResumeAnchor? {
+    ///  `requireSameDay` false 는 업데이트 뒤 판정(WorkTimerStoreUpdateResume)만 쓴다 — 자정을 넘겼으면 그쪽이 이어 가지 않고 새 근무를 연다.
+    func quickResumeCandidate(now: Date, requireSameDay: Bool = true) -> QuickResumeAnchor? {
         guard let anchor = quickResumeAnchor() else { return nil }
         guard let session, session.userID == anchor.ownerUserID else { return nil }
         // 팀 비교는 켜는 날 전(legacy)에만 — 그룹 모드의 세션은 사람 것이라 고른 그룹이 바뀌어도 그 세션이다(계약 §8 1번).
@@ -110,7 +119,7 @@ extension WorkTimerStore {
         if !groupGates.isGroupMode, let teamID = anchor.teamID, let current = currentTeamID, teamID != current { return nil }
         let gap = now.timeIntervalSince(anchor.endedAt)
         guard gap >= 0, gap <= Self.quickResumeWindowSeconds else { return nil }
-        guard TeamWeeklyGoal.koreanDayStart(for: now) == TeamWeeklyGoal.koreanDayStart(for: anchor.endedAt) else {
+        guard !requireSameDay || TeamWeeklyGoal.koreanDayStart(for: now) == TeamWeeklyGoal.koreanDayStart(for: anchor.endedAt) else {
             return nil
         }
         return anchor

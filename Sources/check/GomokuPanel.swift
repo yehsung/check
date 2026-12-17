@@ -2293,7 +2293,10 @@ private struct GomokuResultCard: View {
                 GomokuNoticeLine(text: notice)
             }
             HStack(spacing: 10) {
-                if isAI {
+                // 〔게임 스위치〕 서버가 끈 게임이면 '다시'(사람 · 컴퓨터 상대 모두)를 숨긴다(계약 §5 — 하던 판은 끝까지, 새 판은 없음).
+                if store.isSwitchedOff {
+                    EmptyView()
+                } else if isAI {
                     GomokuActionButton(title: GomokuText.aiRematch, icon: "arrow.clockwise", height: 40, fullWidth: true) {
                         store.restartAIMatch()
                     }

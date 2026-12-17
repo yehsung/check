@@ -119,6 +119,9 @@ package enum DuelRoomStatus: String, Sendable {
     /// 〔GGL v2 §6〕 `duel_room_join` — 방장과 내가 함께 든 그룹이 이 게임을 막았다(글 `GameBlockText`). 들어가는 사람만 거절되고
     /// **방은 그대로** 열려 있다(v1 의 `room_gone` + `host_game_blocked` 는 v2 서버가 보내지 않는다 — 와도 방이 닫힌 것으로 읽는다).
     case gameBlocked = "game_blocked"
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(계약 CONTRACT-game-switch §4 — 새 판 시작만 막는다 · 거절 · 취소 · 판 중은 그대로).
+    /// 그룹 막기(`game_blocked`)보다 먼저 온다. 글은 `GameSwitchText.off` — 받으면 `GameBlockHook` 이 스위치를 다시 읽게 한다.
+    case gameOff = "game_off"
     case unknown
 }
 
@@ -304,6 +307,8 @@ package enum DuelRoomText {
         case .suspended: DuelGroupText.suspended
         // 〔GGL v2〕 같은 그룹 사람끼리라 못 한다 — 이름 붙은 까닭은 스토어가 `GameBlockHook` 으로 바꿔 쓴다(여기는 이름 모를 때 글).
         case .gameBlocked: GameBlockText.blockedFallback
+        // 〔게임 스위치〕 꺼진 게임 방은 열기 · 들어가기를 받지 않는다 — 한 줄 안내 + 스위치 다시 읽기(스토어 고리).
+        case .gameOff: GameSwitchText.off
         case .notFound, .stale: "방이 바뀌었어요 · 다시 불러올게요"
         case .invalid, .unauthorized, .unknown: "잠시 뒤에 다시 해 주세요"
         }
@@ -328,6 +333,9 @@ package final class DuelRoomStore {
     package var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 끈 게임(앱이 `GameSwitchStore` 값으로 `DuelRoomGame.switchKey` 를 거쳐 넣는다 — 계약 §5).
+    /// 그 게임의 기다리는 방 줄은 보이지 않는다(`rooms(for:)`). 서버 v1 은 꺼진 게임 방을 목록에서 빼지 않는다(계약 §9 v1.1 할 일).
+    package var switchedOffGames: Set<DuelRoomGame> = []
     package var selectedStake = 5
 
     /// 루비 잔액(앱 미러 — WorkTimerStore 가 넣는다). [참가] · 판돈 버튼을 미리 막는 데만 쓴다(서버가 다시 잰다).
@@ -358,7 +366,9 @@ package final class DuelRoomStore {
     package var isAvailable: Bool { service != nil && doorOpen == true }
     package var serverNowMs: Double { clock().timeIntervalSince1970 * 1000 + serverOffsetMs }
 
-    package func rooms(for game: DuelRoomGame) -> [DuelRoom] { rooms[game] ?? [] }
+    package func rooms(for game: DuelRoomGame) -> [DuelRoom] {
+        switchedOffGames.contains(game) ? [] : rooms[game] ?? []
+    }
     package func myOpenRoom(for game: DuelRoomGame) -> DuelRoom? {
         guard let myRoom, myRoom.isOpen, myRoom.game == game else { return nil }
         return myRoom
@@ -433,6 +443,11 @@ package final class DuelRoomStore {
             return
         }
         notice = resolveBlock(DuelRoomText.notice(response.status, need: response.need ?? room.stake), game: game)
+        // 〔게임 스위치〕 꺼진 게임 방 — 그 줄을 지우고 끝(다시 읽으면 서버 v1 목록이 그 방을 되살린다 · 스위치 다시 읽기는 안내줄 고리).
+        if response.status == .gameOff {
+            rooms[game]?.removeAll { $0.id == room.id }
+            return
+        }
         if response.status == .roomGone || response.status == .hostBusy { rooms[game]?.removeAll { $0.id == room.id } }
         await refresh(game)
     }

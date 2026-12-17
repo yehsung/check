@@ -5,7 +5,7 @@ import Foundation
 // 옵셔널 칸이 많다: 서버가 칸을 더해도 옛 앱이 깨지지 않게(계약 §0-4).
 
 package nonisolated enum TugWire {
-    package static let protocolVersion = 1
+    package static let protocolVersion = 2
 
     package enum RPC: String, CaseIterable, Sendable {
         case lobby = "tug_lobby"
@@ -52,6 +52,9 @@ package nonisolated enum TugRPCStatus: String, Equatable, Hashable, Sendable, De
     case gameBlocked = "game_blocked"
     /// 〔GGL v1 이름 — v2 서버는 보내지 않는다〕 옛 서버가 보내도 `game_blocked` 와 같은 글(`GameBlockText.targetBlocked`).
     case targetGameBlocked = "target_game_blocked"
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(계약 CONTRACT-game-switch §4 — 새 판 시작만 막는다 · 거절 · 취소 · 판 중은 그대로).
+    /// 그룹 막기(`game_blocked`)보다 먼저 온다. 글은 `GameSwitchText.off` — 받으면 `GameBlockHook` 이 스위치를 다시 읽게 한다.
+    case gameOff = "game_off"
     case unknown
 
     package init(from decoder: any Decoder) throws {
@@ -62,7 +65,8 @@ package nonisolated enum TugRPCStatus: String, Equatable, Hashable, Sendable, De
 
 /// 판이 끝난 사유(서버 `end_reason`). 모르는 글자는 `.unknown`.
 package nonisolated enum TugEndReason: String, Equatable, Sendable, Decodable {
-    case pull, time, resign, noShow = "no_show", abandoned, void, unknown
+    /// rounds = 세 판 두 판 승부로 끝남(승 · 패 · 비김 셋 다 — 프로토콜 2).
+    case pull, time, resign, noShow = "no_show", abandoned, void, rounds, unknown
 
     package init(from decoder: any Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
@@ -266,13 +270,24 @@ package nonisolated struct TugStatePayload: Decodable, Equatable, Sendable {
     package var myDevice: String?
     package var frames: TugFramesRow?
     package var rubyBalance: Int?
+    /// 세 판 두 판(프로토콜 2) — 판 수(옛 판 1) · 지금 판 번호(1 부터) · 판 사이 쉼 · 끝난 판들(보는 사람 쪽: me · op · draw) ·
+    /// 사유(pull · time) · 결판 박자 · 줄 자리(내 쪽 +).
+    package var rounds: Int?
+    package var roundNo: Int?
+    package var roundBreakMs: Int?
+    package var roundResults: [String]?
+    package var roundReasons: [String]?
+    package var roundBeats: [Int]?
+    package var roundPos: [Int]?
 
     package init(matchId: String, status: String, stake: Int? = nil, serverNowMs: Double? = nil, acceptedAtMs: Double? = nil,
                  readyDeadlineMs: Double? = nil, startAtMs: Double? = nil, endAtMs: Double? = nil, graceEndMs: Double? = nil,
                  finishedAtMs: Double? = nil, beats: Int? = nil, line: Int? = nil, durationMs: Int? = nil, reportMs: Int? = nil,
                  countdownMs: Int? = nil, me: TugPlayerPayload? = nil, opponent: TugPlayerPayload? = nil, result: String? = nil,
                  winner: String? = nil, endReason: TugEndReason? = nil, final: TugFinalPayload? = nil, myDevice: String? = nil,
-                 frames: TugFramesRow? = nil, rubyBalance: Int? = nil) {
+                 frames: TugFramesRow? = nil, rubyBalance: Int? = nil, rounds: Int? = nil, roundNo: Int? = nil,
+                 roundBreakMs: Int? = nil, roundResults: [String]? = nil, roundReasons: [String]? = nil, roundBeats: [Int]? = nil,
+                 roundPos: [Int]? = nil) {
         self.matchId = matchId
         self.status = status
         self.stake = stake
@@ -297,9 +312,22 @@ package nonisolated struct TugStatePayload: Decodable, Equatable, Sendable {
         self.myDevice = myDevice
         self.frames = frames
         self.rubyBalance = rubyBalance
+        self.rounds = rounds
+        self.roundNo = roundNo
+        self.roundBreakMs = roundBreakMs
+        self.roundResults = roundResults
+        self.roundReasons = roundReasons
+        self.roundBeats = roundBeats
+        self.roundPos = roundPos
     }
 
     package var isPending: Bool { status == "pending" }
+    /// 지금 판 번호(옛 판 · 모르면 1).
+    package var currentRound: Int { max(1, roundNo ?? 1) }
+    /// 끝난 판들(내 쪽) — 모르는 글자는 건너뛴다.
+    package var roundOutcomes: [TugOutcome] {
+        (roundResults ?? []).compactMap { $0 == "me" ? .win : ($0 == "op" ? .loss : ($0 == "draw" ? .draw : nil)) }
+    }
     package var isActive: Bool { status == "active" }
     package var isFinished: Bool { status == "finished" }
     package var isClosedInvite: Bool { ["declined", "cancelled", "expired"].contains(status) }
@@ -431,16 +459,19 @@ package nonisolated struct TugReportRequest: Encodable, Equatable, Sendable {
     package var pSeq: Int
     package var pHits: [Int?]
     package var pExtras: [Int]
+    /// 지금 판 번호(프로토콜 2 — 서버는 다른 판의 보고를 쓰지 않는다).
+    package var pRound: Int
 
-    package init(pMatchId: String, pSeq: Int, pHits: [Int?], pExtras: [Int]) {
+    package init(pMatchId: String, pSeq: Int, pHits: [Int?], pExtras: [Int], pRound: Int = 1) {
         self.pMatchId = pMatchId
         self.pSeq = pSeq
         self.pHits = pHits
         self.pExtras = pExtras
+        self.pRound = pRound
     }
 
     // 배열 안 null 을 지우지 않고 실어야 한다(합성 인코더는 [Int?] 의 nil 을 null 로 적는다 — 명시적으로 둔다).
-    private enum CodingKeys: String, CodingKey { case pProtocol, pMatchId, pSeq, pHits, pExtras }
+    private enum CodingKeys: String, CodingKey { case pProtocol, pMatchId, pSeq, pHits, pExtras, pRound }
     package func encode(to encoder: any Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(pProtocol, forKey: .pProtocol)
@@ -451,6 +482,7 @@ package nonisolated struct TugReportRequest: Encodable, Equatable, Sendable {
             if let hit { try hits.encode(hit) } else { try hits.encodeNil() }
         }
         try c.encode(pExtras, forKey: .pExtras)
+        try c.encode(pRound, forKey: .pRound)
     }
 }
 
@@ -492,8 +524,9 @@ extension SupabaseWorkService {
         try await tugCall(.respond, body: TugRespondRequest(pMatchId: matchID, pAccept: accept), accessToken: accessToken)
     }
 
-    package func tugReport(accessToken: String, matchID: String, seq: Int, hits: [Int?], extras: [Int]) async throws -> TugActionResponse {
-        try await tugCall(.report, body: TugReportRequest(pMatchId: matchID, pSeq: seq, pHits: hits, pExtras: extras),
+    package func tugReport(accessToken: String, matchID: String, seq: Int, hits: [Int?], extras: [Int],
+                           round: Int = 1) async throws -> TugActionResponse {
+        try await tugCall(.report, body: TugReportRequest(pMatchId: matchID, pSeq: seq, pHits: hits, pExtras: extras, pRound: round),
                           accessToken: accessToken)
     }
 

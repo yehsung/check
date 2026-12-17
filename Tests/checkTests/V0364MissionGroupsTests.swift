@@ -1330,10 +1330,16 @@ private func v0364AccentPixels(_ bitmap: NSBitmapImageRep, x: ClosedRange<CGFloa
             #expect(AchievementSectionLayout.rowHeight(row) == (compact ? AchievementSectionLayout.compactRowHeight : AchievementSectionLayout.rowHeight),
                     "\(row.key) 줄 높이")
         }
-        // › 가는 곳 — 일일 게임 키 · 누적 키 앞부분. 모르는 키 · 숨긴 게임은 없음.
+        // › 가는 곳 — 일일 게임 키 · 누적 키 앞부분. 모르는 키 · 서버가 끈 게임(게임 스위치)은 없음.
         #expect(MissionDestination.resolve(key: "daily_tetris", group: .daily(game: "tetris")) == .miniGame(.tetris))
         #expect(MissionDestination.resolve(key: "daily_chess", group: .daily(game: "chess")) == .duel("chess"))
-        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill")) == nil)
+        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill")) == .miniGame(.hill))
+        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill"), switchedOff: [.hill]) == nil)
+        #expect(MissionDestination.resolve(key: "daily_tetris", group: .daily(game: "tetris"), switchedOff: [.tetrisDuel]) == .miniGame(.tetris),
+                "1:1 테트리스만 껐으면 혼자 테트리스 › 는 그대로")
+        #expect(MissionDestination.resolve(key: "daily_chess", group: .daily(game: "chess"), switchedOff: [.chess]) == nil)
+        #expect(MissionDestination.resolve(key: "gomoku_10", group: .achievement) == .duel("gomoku"))
+        #expect(MissionDestination.resolve(key: "gomoku_10", group: .achievement, switchedOff: [.gomoku]) == nil)
         #expect(MissionDestination.resolve(key: "daily_bump_soccer", group: .daily(game: "bump_soccer")) == nil)
         #expect(MissionDestination.resolve(key: "todo_3", group: .achievement) == .todoBoard)
         #expect(MissionDestination.resolve(key: "ultra_5", group: .achievement) == .poke(ultra: true))

@@ -252,13 +252,18 @@ struct MahjongMatchResultCard: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 10) {
+                // 〔게임 스위치〕 서버가 끈 게임이면 '다시'를 숨긴다(계약 §5 — 하던 판은 끝까지, 새 판은 없음).
                 if store.isPractice {
-                    MahjongCapsuleButton(title: MahjongText.practiceAgain, tint: CheckTheme.working) { store.restartPractice() }
+                    if !store.isSwitchedOff {
+                        MahjongCapsuleButton(title: MahjongText.practiceAgain, tint: CheckTheme.working) { store.restartPractice() }
+                    }
                     MahjongCapsuleButton(title: MahjongText.practiceEnd, tint: CheckTheme.secondaryText, filled: false) {
                         store.endPractice()
                     }
                 } else {
-                    MahjongCapsuleButton(title: MahjongText.rematch, tint: CheckTheme.accent, action: onRematch)
+                    if !store.isSwitchedOff {
+                        MahjongCapsuleButton(title: MahjongText.rematch, tint: CheckTheme.accent, action: onRematch)
+                    }
                     MahjongCapsuleButton(title: MahjongText.toLobby, tint: CheckTheme.secondaryText, filled: false, action: onToLobby)
                 }
             }

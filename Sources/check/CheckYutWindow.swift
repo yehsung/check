@@ -34,9 +34,10 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
     var hasWindow: Bool { windowStorage != nil }
     var currentWindow: NSWindow? { windowStorage }
 
-    func configure(store: YutStore, content: (@MainActor (YutStore) -> AnyView)? = nil) {
+    /// `safety` = 사람 얼굴 캐릭터 한 표의 주인(새 로비 12-11 — 줄마다 상대 캐릭터 얼굴. 체스 창 꼴 · 약참조). nil 이면 빈 표(이니셜).
+    func configure(store: YutStore, safety: WorkTimerStore? = nil, content: (@MainActor (YutStore) -> AnyView)? = nil) {
         self.store = store
-        self.content = content ?? { AnyView(YutPanel(store: $0)) }
+        self.content = content ?? { [weak safety] in AnyView(YutPanel(store: $0).appUserAvatarCharacters(from: safety)) }
     }
 
     private var window: NSWindow? {
@@ -49,6 +50,8 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
         created.delegate = self
         if !created.setFrameUsingName(Self.frameAutosaveName) { created.center() }
         created.setFrameAutosaveName(Self.frameAutosaveName)
+        // 0.4.7 대기창(#d_OXH1glyynva3): 로비 820×600 ↔ 판 크기 — 단계는 패널이 `.duelWindowStage` 로 알린다. 처음은 대기창.
+        DuelWindowChrome.prepare(created, hosting: hosting)
         windowStorage = created
         return created
     }
@@ -67,6 +70,7 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.isReleasedWhenClosed = false
         window.hidesOnDeactivate = false
+        // 게임 창은 늘 어둡게(대표 결재 #d_OXH1glyynva3 "게임 창은 어둡게" — 맥 열두 게임 창 같음). 폰 두 모드는 그대로.
         window.appearance = NSAppearance(named: .darkAqua)
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.alphaValue = CheckPanelVisibility.panelAlpha
@@ -77,6 +81,7 @@ final class CheckYutWindowController: NSObject, NSWindowDelegate {
         guard let window else { return }
         if !CheckPanelVisibility.isRunningTests { NSApp.activate() }
         if window.isMiniaturized { window.deminiaturize(nil) }
+        DuelWindowChrome.reapply(window)
         window.makeKeyAndOrderFront(nil)
         isOpen = true
         store?.windowDidShow()

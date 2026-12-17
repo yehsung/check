@@ -122,6 +122,8 @@ extension WorkTimerStore {
     /// 건드리지 않는다 — 그 사실은 소스 계약 테스트가 이미 못 박고 있다.
     func openMiniGameWindow() {
         if !isMiniGamePanelVisible { isMiniGamePanelVisible = true }
+        // 〔게임 스위치〕 창을 열 때 다시 읽는다(60초 스로틀 · 기다리지 않는다 — 지난 값으로 먼저 그린다).
+        refreshGameSwitches()
         // 첫 프레임부터 빈 목록 자리에 "불러오는 중…"이 뜨게 한다(토큰 보드와 같은 규약 — 본문 자리에 동기화 문구 금지).
         if !miniGameBoardLoaded { miniGameBoardLoading = true }
         loadMiniGameBoard()
@@ -245,8 +247,6 @@ extension WorkTimerStore {
     /// 미니게임 창 사이드바의 **언덕 드라이브 1:1** 문(서버 문이 열렸을 때만 선다). 위와 같은 규약이다 — 1:1 창을 **먼저** 띄우고
     /// 이 창은 나중에 내린다.
     func openHillDuelFromMiniGame() {
-        // 0.4.6.1: 내린 문이다(`MacGamesTakedown`) — 창을 열지 않는다.
-        guard !MacGamesTakedown.hidesHillDuel else { return }
         noteMiniGameDuelReturn(.hillDuel)
         hillDuel.openWindow()
         closeMiniGamePanel()
@@ -255,8 +255,8 @@ extension WorkTimerStore {
     /// 미니게임 창 사이드바의 **아잉 박치기 축구** 문(12-06). 위와 같은 규약이다 — 박치기 축구 창을 **먼저** 띄우고 이 창은 나중에 내린다.
     /// 창을 여는 고리는 앱 배선(`BumpSoccerWindowDoor.present`)이다 — 시험에서는 비어 있어 창이 안 뜬다. 지금 창 안에서 도는 것은 연습뿐이다.
     func openBumpSoccerFromMiniGame() {
-        // 0.4.6.1: 내린 문이다(`MacGamesTakedown`) — 창(연습 포함)을 열지 않는다.
-        guard !MacGamesTakedown.hidesBumpSoccer else { return }
+        // 〔게임 스위치〕 `bump_soccer` 가 꺼지면 연습까지 숨긴다(계약 §2) — 다른 길로 불려도 창을 열지 않는다.
+        guard !duelDoorHiddenBySwitch(.bumpSoccer) else { return }
         noteMiniGameDuelReturn(.bumpSoccer)
         BumpSoccerWindowDoor.present?()
         closeMiniGamePanel()
@@ -386,8 +386,8 @@ extension WorkTimerStore {
     /// 게임 종류 전환. 진행 중인 판을 끝내고(토큰) 그 게임의 오늘 순위를 다시 받는다. 선택은 영속한다.
     func selectMiniGame(_ kind: MiniGameKind) {
         guard kind != miniGameKind else { return }
-        // 0.4.6.1: 내린 게임(언덕 드라이브 · 아잉 탱크)은 고르지 않는다(`MacGamesTakedown`).
-        guard !MacGamesTakedown.hiddenSoloKinds.contains(kind) else { return }
+        // 〔게임 스위치〕 서버가 끈 게임은 고르지 않는다(칸이 숨어 있어 보통은 닿지 않는다).
+        guard !isMiniGameSwitchedOff(kind) else { return }
         // 돌던(또는 멈춰 둔) 판을 **먼저** 접어 올린다 — 잎 뷰는 이 갱신에서 통째로 사라져 자기 `interruptToken` 을 못 본다.
         settleMiniGameLiveRound()
         miniGameKind = kind
@@ -533,6 +533,11 @@ extension WorkTimerStore {
             guard let token = response.token, response.status == "ok" else {
                 Self.miniGameLogger.notice(
                     "round token refused status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
+                // 〔게임 스위치〕 서버가 이 게임을 껐다 — 백오프로 되풀이하지 않고 그 게임의 토큰 기다림을 접는다.
+                if MiniGameSubmitRules.startRefusalDropsTokenWaits(response.status) {
+                    handleMiniGameStartSwitchedOff(kind: kind)
+                    return
+                }
                 deferMiniGamePendingTokenWait(kind: kind)
                 return
             }
@@ -1094,8 +1099,7 @@ extension MiniGameDuelDoor {
     /// 사이드바 같이 하기 칸에 **세우지 않는** 문(0.4.4.1). 12-09 대표 "이거 게임 빨리 내려 일단. 다시 개선해서 내야하니까" →
     /// #d_X1BNi0rx0HAe "버튼만 숨긴 맥 앱을 급히 따로 내기". 서버 문(yut · tug_min_build)도 같은 날 닫았다(takedown-1209).
     /// 개선판으로 다시 열 때 이 집합을 비운다. 문 목록(allCases) · 창 배선 · 되돌아오기는 그대로 둔다.
-    /// 0.4.6.1: 언덕 드라이브 1:1 · 박치기 축구도 내렸다(`MacGamesTakedown.hiddenDuelDoors` — 다시 열 때 그 집합을 비운다).
-    static let hiddenFromSidebar: Set<MiniGameDuelDoor> = Set<MiniGameDuelDoor>([.yut, .tug]).union(MacGamesTakedown.hiddenDuelDoors)
+    static let hiddenFromSidebar: Set<MiniGameDuelDoor> = [.yut, .tug]
 
     /// 사이드바 같이 하기 칸의 줄 순서 = 저절로 굴리기 자리표 순서(숨긴 문을 뺀 allCases).
     static var sidebarDoors: [MiniGameDuelDoor] { allCases.filter { !hiddenFromSidebar.contains($0) } }

@@ -860,6 +860,21 @@ final class UpdateRunner {
     private let watchdogSleep: @Sendable (Double) async -> Void
     @ObservationIgnored private var watchdogTask: Task<Void, Never>?
 
+    /// 이 실행에서 업데이트(brew · DMG)를 마지막으로 띄운 시각. 단추가 여럿이어도(메뉴 배너 · 막힘 화면) 실행에 하나다.
+    /// 앱이 끝날 때 '업데이트가 끄는 것인가'를 이것으로 가른다(`upgradeSpawnedRecently` — 근무 이어 가기 0.4.7).
+    static var lastUpgradeSpawnedAt: Date?
+    /// 업데이트를 띄운 뒤 이 시간 안에 온 종료는 업데이트의 종료로 본다(초). brew 경로는 `brew update` · 미리 받기 · 받기가
+    /// 앞에 있어 감시 시한(600초 · DMG 720초)을 넘길 수도 있다 — 넉넉히 30분. 업데이트가 실패한 채 이 안에 사용자가 끈 경우는
+    /// 새 판의 build 비교가 거른다(같은 판이 다시 켜지면 이어 가지 않는다).
+    nonisolated static let updateQuitLookbackSeconds: TimeInterval = 30 * 60
+
+    /// 지금 오는 종료가 이 실행이 띄운 업데이트의 종료인가.
+    static func upgradeSpawnedRecently(now: Date) -> Bool {
+        guard let at = lastUpgradeSpawnedAt else { return false }
+        let elapsed = now.timeIntervalSince(at)
+        return elapsed >= 0 && elapsed <= updateQuitLookbackSeconds
+    }
+
     init(
         fileExists: @escaping (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) },
         directoryContents: @escaping (String) -> [String] = { UpdateRunner.contentsOfDirectory($0) },
@@ -1008,6 +1023,8 @@ final class UpdateRunner {
                 return nil
             }
         }
+        // 띄웠다 — 이제 오는 종료는 이 업데이트의 것이다(근무 중이면 새 판이 그 근무를 이어 간다).
+        Self.lastUpgradeSpawnedAt = Date()
         progress = .unknown
         status = .running
         watchdogTask?.cancel()

@@ -113,10 +113,9 @@ struct CheckApp: App {
             // 받은 **아잉 줄다리기** 신청도 같은 점(길건너 · 알까기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
             hasTugInvite: appDelegate.store.tug.hasIncomingInvite,
             // 받은 **언덕 드라이브 1:1** 신청도 같은 점(알까기 · 줄다리기와 같은 사정). 만료 · 차단 · 내 판은 스토어가 걷어 이 값을 내린다.
-            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite && !MacGamesTakedown.hidesHillDuel,
+            hasHillDuelInvite: appDelegate.store.hillDuel.hasIncomingInvite,
             // 받은 **박치기 축구 1:1** 신청도 같은 점(알까기 · 언덕과 같은 사정). 만료 · 차단 · 내 판 · 닫힌 문은 스토어가 걷어 이 값을 내린다.
-            // 0.4.6.1: 내린 두 게임(언덕 1:1 · 박치기 축구)은 점을 세우지 않는다(`MacGamesTakedown`).
-            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite && !MacGamesTakedown.hidesBumpSoccer,
+            hasBumpSoccerInvite: appDelegate.store.bumpSoccerDuel.hasIncomingInvite,
             // 맥 셋째 판(§4-4-7 2): 로그아웃 · 꼭 해야 하는 업데이트 · 가입 요청 · 가입 결과 · 콕도 같은 점.
             isSignedOut: appDelegate.store.menuBarSignedOut,
             updateRequired: appDelegate.store.updateGate.isBlocked,
@@ -312,6 +311,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if !CHECK_MAS
         updateCheck.serverFetcher = { try await releaseService.fetchLatestRelease() }
         updateCheck.onNewVersionAvailable = { [weak self] _ in _ = self?.overlayController?.showUpdateBubbleIfNeeded() }
+        // 업데이트 단추가 띄운 업데이트가 앱을 끄면, 끝나는 근무에 그 표식을 남긴다 — 새 판이 켜지며 저절로 이어 간다(0.4.7).
+        store.updateQuitProbe = { UpdateRunner.upgradeSpawnedRecently(now: Date()) }
         #endif
         // 서버 공지(v0.3.40). 릴리스 조회와 **같은 주기·같은 Task** 에 얹는다 — 새 타이머가 아니다(무료 플랜 · 사용자 46명).
         // 조회기는 ①과 같은 서비스, 결과는 스토어가 받아 닫음 표식(기기별)을 판정한다. 이 두 줄이 없으면 공지 경로는 no-op 이라
@@ -857,7 +858,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
     private func wireYut() {
         let yut = store.yut
-        CheckYutWindowController.shared.configure(store: yut)
+        CheckYutWindowController.shared.configure(store: yut, safety: store)
         yut.presentWindow = { CheckYutWindowController.shared.show() }
         yut.dismissWindow = { CheckYutWindowController.shared.close() }
         CheckYutWindowController.shared.onClosed = { [weak self] byUser in
@@ -886,7 +887,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `onMatchFinished`(일일 미션 진행)는 소유자(WorkTimerStore)가 잇는다.
     private func wireTug() {
         let tug = store.tug
-        CheckTugWindowController.shared.configure(store: tug)
+        CheckTugWindowController.shared.configure(store: tug, safety: store)
         tug.presentWindow = { CheckTugWindowController.shared.show() }
         tug.dismissWindow = { CheckTugWindowController.shared.close() }
         CheckTugWindowController.shared.onClosed = { [weak self] byUser in

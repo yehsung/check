@@ -99,7 +99,7 @@ enum MiniGameWindowLayout {
     static let sidebarSoloReservedRows = 4
     /// 혼자 하기 격자 줄 수 — 비워 두는 넷과 실제로 필요한 줄 수 중 큰 쪽.
     static var sidebarSoloGridRows: Int {
-        let needed = (MiniGameKind.macShownCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
+        let needed = (MiniGameKind.macCases.count + sidebarSoloColumns - 1) / sidebarSoloColumns
         return max(sidebarSoloReservedRows, needed)
     }
     /// 혼자 하기 묶음 세로(머리 + 격자). 지금 202.
@@ -1120,6 +1120,8 @@ struct CheckMiniGameWindowView: View {
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
+            soloKinds: store.visibleMiniGameKinds(isPlaying: isPlaying),
+            switchHiddenDoors: store.switchHiddenDuelDoors,
             // 셋째 판 §4-4-1 #1 · #2 — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'(받은 신청 점과 같은 술어에서 만든다).
             doorLines: previewDoorLines ?? MiniGameDoorLines(store: store, invites: previewInvites ?? MiniGameDuelInvites(store: store))
         )
@@ -2125,9 +2127,12 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 줄을 세우지 않은 문(서버 문이 닫힌 언덕 드라이브 1:1). 자리표 · 굴리기 대상에서 뺀다 — '마지막 문'은 **보이는** 마지막 문이다.
     var hiddenDoors: Set<MiniGameDuelDoor> = []
+    /// 〔게임 스위치 12-12〕 서버가 꺼서 줄이 빠진 문 — 자리표 · 굴리기 대상에서도 뺀다(`hiddenDoors` 와 같은 뜻).
+    var switchHiddenDoors: Set<MiniGameDuelDoor> = []
     @ViewBuilder let rows: () -> Rows
 
-    private var shownDoors: [MiniGameDuelDoor] { MiniGameDuelDoor.sidebarDoors.filter { !hiddenDoors.contains($0) } }
+    private var allHiddenDoors: Set<MiniGameDuelDoor> { hiddenDoors.union(switchHiddenDoors) }
+    private var shownDoors: [MiniGameDuelDoor] { MiniGameDuelDoor.sidebarDoors.filter { !allHiddenDoors.contains($0) } }
 
     private typealias L = MiniGameWindowLayout
 
@@ -2150,9 +2155,9 @@ struct MiniGameSidebarDuelViewport<Rows: View>: View {
                 }
                 .frame(height: L.sidebarDuelViewportHeight)
                 .mask(fade)
-                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites, hidden: hiddenDoors), proxy) }
+                .onAppear { reveal(MiniGameDuelInvites.scrollTarget(from: nil, to: invites, hidden: allHiddenDoors), proxy) }
                 .onChange(of: invites) { old, new in
-                    reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new, hidden: hiddenDoors), proxy)
+                    reveal(MiniGameDuelInvites.scrollTarget(from: old, to: new, hidden: allHiddenDoors), proxy)
                 }
             }
         }
@@ -2238,6 +2243,12 @@ struct MiniGameSidebar: View {
     var onBumpSoccer: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
+    /// 〔게임 스위치 12-12〕 보이는 혼자 하기 칸(서버가 끈 게임은 빠진다 — 판이 도는 그 게임은 남는다). 시험의 옛 호출이 그대로 서게
+    /// 기본값은 전부다 — 앱은 `store.visibleMiniGameKinds(isPlaying:)` 를 넘긴다.
+    var soloKinds: [MiniGameKind] = MiniGameKind.macCases
+    /// 〔게임 스위치 12-12〕 서버가 꺼서 숨길 같이 하기 문(꺼짐 ∧ 내 판이 흐르지 않음 — `store.switchHiddenDuelDoors`).
+    /// 회색 · 자물쇠 없이 줄째 빠진다(상시 규칙 #r_eoxzJhKTCAvx).
+    var switchHiddenDoors: Set<MiniGameDuelDoor> = []
     /// 셋째 판 — 같이 하기 줄 둘째 줄('민수 · 48초' · '대결 중'). 시험의 옛 호출이 그대로 서게 기본값(빈 것)을 둔다 — 앱은 늘 넘긴다.
     var doorLines: MiniGameDoorLines = MiniGameDoorLines()
     // 〔GGL v2 · 12-11〕 사이드바 칸 · 문에는 자물쇠를 달지 않는다 — 그룹이 막는 것은 같은 그룹 사람끼리의 신청 · 수락뿐이라 서버가 거절하고
@@ -2251,8 +2262,10 @@ struct MiniGameSidebar: View {
             soloGroup
             group(Self.duelTitle) {
                 // 줄 순서 = `MiniGameDuelDoor.sidebarDoors` 순서(칸이 저절로 굴러갈 때 겨누는 자리가 이 순서로 선다 — 둘이 갈리면 엉뚱한 문으로 간다).
+                // 〔게임 스위치 12-12〕 서버가 끈 문(`switchHiddenDoors`)은 줄 안에서 빠진다(`MiniGameSidebarRow` 가 환경값을 보고
+                //   아무것도 그리지 않는다 — 회색 · 자물쇠 없음). 줄 순서 · 글자는 옛 판 그대로다(소스 계약 시험들이 잰다).
                 MiniGameSidebarDuelViewport(invites: invites, clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                                            hiddenDoors: showsHillDuel ? [] : [.hillDuel]) {
+                                            hiddenDoors: showsHillDuel ? [] : [.hillDuel], switchHiddenDoors: switchHiddenDoors) {
                     MiniGameGomokuEntryButton(hasInvite: invites.gomoku) { onGomoku() }
                     MiniGameChessEntryButton(hasInvite: invites.chess) { onChess() }
                     MiniGameTetrisDuelEntryButton(hasInvite: invites.tetris) { onTetrisDuel() }
@@ -2262,14 +2275,14 @@ struct MiniGameSidebar: View {
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
                     // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(`MiniGameDuelDoor.hiddenFromSidebar` — 다시 열 때 두 줄을 되살린다).
-                    // 언덕 드라이브 1:1 · 박치기 축구 문은 0.4.6.1 에서 내렸다(`MacGamesTakedown.hiddenDuelDoors` — 다시 열 때 그 집합을 비운다).
-                    if showsHillDuel && !MacGamesTakedown.hidesHillDuel {
+                    // 언덕 1:1 은 서버 문(`hill_duel_min_build`)과 스위치가 **둘 다** 열려야 선다(계약 §6 — 스위치는 줄 안에서 본다).
+                    if showsHillDuel {
                         MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }
                     }
-                    if !MacGamesTakedown.hidesBumpSoccer {
-                        MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
-                    }
+                    // 박치기 축구는 '연습은 늘 보임'이지만 스위치가 이긴다 — `bump_soccer` 가 꺼지면 연습까지 숨긴다(계약 §2).
+                    MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
                 }
+                .environment(\.miniGameSwitchHiddenRows, Set(switchHiddenDoors.map(\.sidebarRowTitle)))
             }
             // 셋째 판 §4-4-1 #4 — 판 중에도 통째로 막지 않는다. 신청이 온 줄만 밝게 남고(줄이 환경을 읽는다) 까닭은 제목 옆 자물쇠 말풍선.
             .environment(\.miniGameDoorsLocked, !doorsOpen)
@@ -2310,7 +2323,8 @@ struct MiniGameSidebar: View {
     /// 위 → 아래). 비워 둔 칸 자리까지 묶음 높이를 잡아 같이 하기 칸이 늘 같은 y 에서 시작한다(`sidebarSoloGroupHeight`).
     /// `LazyVGrid` 를 안 쓰는 이유: 칸이 여덟이 상한이라 게으를 것이 없고, 렌더 시험(ImageRenderer)이 그대로 찍는 쪽이 낫다.
     private var soloGroup: some View {
-        let kinds = MiniGameKind.macShownCases
+        // 〔게임 스위치 12-12〕 서버가 끈 게임은 칸째 빠진다(빈자리는 뒤로 밀려 격자 끝에 남는다 — 묶음 높이는 늘 네 줄이다).
+        let kinds = soloKinds
         let columns = MiniGameWindowLayout.sidebarSoloColumns
         let rows = stride(from: 0, to: kinds.count, by: columns).map { Array(kinds[$0..<min($0 + columns, kinds.count)]) }
         return VStack(alignment: .leading, spacing: MiniGameWindowLayout.sidebarGroupTitleSpacing) {
@@ -2427,6 +2441,8 @@ struct MiniGameSidebarRow: View {
     @Environment(\.isEnabled) private var environmentEnabled
     @Environment(\.miniGameDoorLines) private var doorLines
     @Environment(\.miniGameDoorsLocked) private var doorsLocked
+    /// 〔게임 스위치 12-12〕 서버가 꺼서 숨길 줄 이름 — 들어 있으면 이 줄은 아무것도 그리지 않는다(빈자리 · 간격 없음).
+    @Environment(\.miniGameSwitchHiddenRows) private var switchHiddenRows
     @State private var hovering = false
 
     /// 둘째 줄(셋째 판 §4-4-1 #1 · #2) — 받은 신청 '민수 · 48초' · 창을 닫은 판 '대결 중'.
@@ -2436,7 +2452,14 @@ struct MiniGameSidebarRow: View {
     private var enabled: Bool { isEnabled && environmentEnabled && !lockedOut }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 10, style: .continuous) }
 
+    @ViewBuilder
     var body: some View {
+        if !switchHiddenRows.contains(title) {
+            row
+        }
+    }
+
+    private var row: some View {
         Button(action: action) {
             HStack(spacing: 10) {
                 iconTile
@@ -2940,5 +2963,39 @@ private struct MiniGameRetryButton: View {
                 .fixedSize()
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - 〔게임 스위치 12-12〕 사이드바 줄 숨기기
+
+/// 사이드바에서 서버가 꺼서 숨길 같이 하기 줄의 이름(`MiniGameSidebarRow.title`). 사이드바가 같이 하기 칸에 넣는다.
+private struct MiniGameSwitchHiddenRowsKey: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
+extension EnvironmentValues {
+    var miniGameSwitchHiddenRows: Set<String> {
+        get { self[MiniGameSwitchHiddenRowsKey.self] }
+        set { self[MiniGameSwitchHiddenRowsKey.self] = newValue }
+    }
+}
+
+extension MiniGameDuelDoor {
+    /// 이 문의 사이드바 줄 이름(문 단추마다의 `title` — 줄 숨기기가 이 글자로 가린다).
+    var sidebarRowTitle: String {
+        switch self {
+        case .gomoku: MiniGameGomokuEntryButton.title
+        case .chess: MiniGameChessEntryButton.title
+        case .tetris: MiniGameTetrisDuelEntryButton.title
+        case .rummy: MiniGameRummyEntryButton.title
+        case .reversi: MiniGameReversiEntryButton.title
+        case .mahjong: MiniGameMahjongEntryButton.title
+        case .crossyDuel: MiniGameCrossyDuelEntryButton.title
+        case .alkkagi: MiniGameAlkkagiEntryButton.title
+        case .yut: MiniGameYutEntryButton.title
+        case .tug: MiniGameTugEntryButton.title
+        case .hillDuel: MiniGameHillDuelEntryButton.title
+        case .bumpSoccer: MiniGameBumpSoccerEntryButton.title
+        }
     }
 }

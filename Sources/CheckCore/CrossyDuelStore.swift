@@ -317,6 +317,9 @@ package final class CrossyDuelStore {
     package let duelGroup = DuelGroupState()
     /// 차단으로 걷어낸 상대(소유자가 채운다).
     package var hiddenPeerIDs: Set<String> = []
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
 
     /// 로비 상대 목록(화면용).
     package var visibleUsers: [CrossyDuelUser] {
@@ -324,7 +327,9 @@ package final class CrossyDuelStore {
     }
 
     /// 받은 신청 전부(화면용) — 차단 거울 + 지금 내 판과 같은 id 는 뺀다(MC:77).
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleIncomingInvites: [CrossyDuelInvite] {
+        if isHiddenBySwitch { return [] }
         let matchID = match?.id
         return incoming.filter { !hiddenPeerIDs.contains($0.peer.id) && $0.id != matchID }
     }
@@ -337,6 +342,10 @@ package final class CrossyDuelStore {
 
     /// App Nap 붙들기(카운트다운 · 판 중이고 이 기기가 연 판).
     package var holdsActivity: Bool { (phase == .countdown || phase == .playing) && !playingElsewhere }
+
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(준비 · 3-2-1 · 판 중). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(phase == .ready || phase == .countdown || phase == .playing) }
 
     // MARK: 판 (관찰 대상 아님)
 
@@ -1024,6 +1033,10 @@ package final class CrossyDuelStore {
                 }
                 if match?.id != id, !isWindowVisible { presentWindow?() }
             case .notFound, .notPending, .expired, .invalid:
+                incoming.removeAll { $0.id == id }
+                scheduleInviteExpiry()
+            case .gameOff:
+                // 〔게임 스위치〕 꺼진 게임 — 카드가 남아 같은 거절을 되풀이하지 않게 지운다(스위치 다시 읽기는 안내줄 고리가 한다).
                 incoming.removeAll { $0.id == id }
                 scheduleInviteExpiry()
             case .unsupportedClient:

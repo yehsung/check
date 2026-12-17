@@ -176,8 +176,14 @@ extension RummyStore {
     /// 메뉴바 점·배너.
     package var hasIncomingInvite: Bool { !incomingInvites.isEmpty }
 
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(앉은 방 · 판). 받은 초대(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)가 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(phase == .room || phase == .playing) }
+
     /// 받은 초대(최근 순, 서버 순서 그대로). 차단한 방장의 초대·지금 앉은 방은 뺀다.
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var incomingInvites: [RummyRoom] {
+        if isHiddenBySwitch { return [] }
         let rooms = lobby?.invites ?? []
         guard let current = match?.id else { return rooms }
         return rooms.filter { $0.id != current }

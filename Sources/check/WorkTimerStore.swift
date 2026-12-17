@@ -259,6 +259,22 @@ final class WorkTimerStore {
     /// 종료 시점은 말풍선을 볼 사람이 없어 이득도 0이다. 되돌리지 않는다(프로세스가 끝나는 일방향 표식).
     @ObservationIgnored var isTerminating = false
 
+    /// 이 종료가 **이 앱의 [업데이트] 단추가 띄운 업데이트**에서 온 것인가(맥 업데이트 뒤 근무 이어 가기 — WorkTimerStoreUpdateResume).
+    /// finishWorkBeforeQuit 이 `updateQuitProbe` 로 한 번 묻고 세운다. 종료 경로의 stop() 이 남기는 5분 이어 가기 대상에
+    /// 이 표식이 실려, 새 판이 켜질 때 저절로 이어 갈지 가른다. 되돌리지 않는다(프로세스가 끝나는 일방향 표식).
+    @ObservationIgnored var terminatingForUpdate = false
+    /// 지금 끝나는 것이 업데이트 때문인지 묻는 문(앱이 실행 때 `UpdateRunner.upgradeSpawnedRecently` 로 바꿔 끼운다).
+    /// 기본은 false — 시험 · 앱스토어 판은 업데이트 단추가 없다.
+    @ObservationIgnored var updateQuitProbe: () -> Bool = { false }
+    /// 이 실행의 build(번들 CFBundleVersion). 업데이트로 끝난 근무를 새 판이 이어 갈 때 '정말 올라갔는가'를 이것으로 잰다.
+    /// 시험이 바꿔 끼운다. 모르면 nil(개발 빌드 · 시험 호스트) — 그때는 저절로 이어 가지 않는다.
+    @ObservationIgnored var appBuildProvider: () -> Int? = { UpdateCheckStore.bundleBuild() }
+    /// 0.4.6 이하가 남긴 대상(업데이트 표식 없음)을 가를 때만 읽는다: 그 판의 업데이트 스크립트가 로그에 적은 마지막 '시작' 시각.
+    /// 시험이 바꿔 끼운다(WorkTimerStoreUpdateResume `UpdateRelaunchResume.lastUpdateStartInLog`).
+    @ObservationIgnored var updateLogLastStart: () -> Date? = { UpdateRelaunchResume.lastUpdateStartInDefaultLog() }
+    /// 업데이트 뒤 근무 이어 가기 판정은 실행당 한 번이다(첫 저장 세션 활성화 끝에서).
+    @ObservationIgnored var didEvaluateUpdateResume = false
+
     /// 3D 캐릭터 오버레이 표시 여부 (사용자 토글, UserDefaults 유지).
     var isOverlayEnabled: Bool = true
     /// 할 일 기능이 켜져 있는가(기본 켬). 캐릭터 클릭의 뜻을 가르는 유일한 값이다 —
@@ -764,6 +780,12 @@ final class WorkTimerStore {
             let wasLive = oldValue.map { !$0.settled } ?? false
             let isLive = miniGameLiveRound.map { !$0.settled } ?? false
             if wasLive != isLive { megaphoneBannerDeferralMayHaveChanged() }
+            // 〔게임 스위치〕 판이 끝났다 — 판 도중 꺼진 게임이면 이제 켜진 게임으로 옮긴다(하던 판은 끝까지).
+            // 다음 차례로 미룬다: 판을 끝낸 문(`finishMiniGameLiveRound`)이 이 뒤에 그 판의 토큰으로 점수를 올린다 — 여기서 바로
+            // 게임을 바꾸면 고르기가 토큰을 버려, 끄기 전에 받은 토큰의 점수(계약 §4 '제출은 막지 않음')를 잃는다.
+            if wasLive && !isLive, gameSwitches.isOff(oldValue?.kind.switchKey ?? miniGameKind.switchKey) {
+                Task { @MainActor [weak self] in self?.reconcileMiniGameSwitchSelection() }
+            }
         }
     }
     /// 내 미니게임 순위 공개 여부(profiles.minigame_public 미러). 끄면 순위표에서 빠지고 업로드도 건너뛴다.
@@ -1522,6 +1544,9 @@ final class WorkTimerStore {
     let bumpSoccerDuel: BumpSoccerDuelStore
     /// 1:1 대기방(맥 1:1 여섯 게임 공용 — 방 = 상대 없는 신청). 창 여섯이 `DuelRoomsHub.store` 로 같은 스토어를 본다.
     let duelRooms = DuelRoomStore()
+    /// 〔게임 스위치 12-12〕 서버가 끈 게임(`game_switches()`) — 앱에 하나. 처음엔 지난번 읽은 값(계정 무관), 없으면 모두 켜짐.
+    /// 꺼진 게임의 칸 · 문 · 받은 신청을 숨긴다(`WorkTimerStoreGameSwitch.swift`).
+    let gameSwitches: GameSwitchStore
 
     /// 확성기(📢 v0.3.51) 작성 스토어 — **폰과 같은 코어 스토어**다(`MegaphoneStore`). 이 스토어는 호스트(세션·루비 미러)만
     /// 빌려 주고, 화면은 상점 패널(`CheckShopPanel`)이 그린다. 오목·체스와 같은 소유 규약(약참조 호스트 · 로그아웃에 reset).
@@ -2448,6 +2473,7 @@ final class WorkTimerStore {
         self.rubyLedger = RubyLedgerStore()
         self.service = service
         self.defaults = defaults
+        self.gameSwitches = GameSwitchStore(service: service, defaults: defaults)
         self.chatTextSize = ChatTextSize.restored(from: defaults)
         let resolvedVault = tokenVault ?? Self.defaultTokenVault(defaults: defaults)
         self.tokenVault = resolvedVault
@@ -2463,8 +2489,10 @@ final class WorkTimerStore {
         autoWorkStartEnabled = defaults.object(forKey: Self.autoWorkStartEnabledKey) as? Bool ?? true
         workShortcutEnabled = defaults.object(forKey: Self.workShortcutEnabledKey) as? Bool ?? true
         workShortcut = Self.restoredWorkShortcut(from: defaults)
-        // 0.4.6.1: 지난번 고른 게임이 내린 게임이면 첫 게임으로 연다(저장값은 그대로 — 다시 열면 돌아온다 · `MacGamesTakedown`).
-        miniGameKind = MacGamesTakedown.shownKind(MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar)
+        // 〔게임 스위치〕 지난번 고른 게임이 꺼져 있으면 켜진 첫 게임으로 연다(저장값은 그대로 — 다시 켜지면 돌아온다).
+        miniGameKind = Self.initialMiniGameKind(
+            stored: MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar,
+            off: gameSwitches.off)
         // 앱스토어 판의 AI 기록 읽기 동의(v0.3.51). 키가 없으면 거절이다 — 첫 실행 안내나 설정 스위치만 켠다.
         aiToolDataConsent = defaults.bool(forKey: AIToolDataConsent.key)
         pokeGroupRoomsCollapsed = defaults.bool(forKey: Self.pokeGroupRoomsCollapsedKey)
@@ -2559,6 +2587,8 @@ final class WorkTimerStore {
         bumpSoccerDuel.gameBlockHook = makeGameBlockHook()
         // 〔맥 0.4.6 GGL〕 나머지 열 스토어(오목 · 체스 · 테트리스 · 큐브 · 뒤집기 · 마작 · 길건너 · 알까기 · 윷 · 줄다리기)에도 같은 고리.
         installGameBlockHooks()
+        // 〔게임 스위치 12-12〕 지난번 값을 열두 스토어 · 대기방 깃발에 넣고, 바뀔 때마다 맞춘다(읽기는 클라 게이트 박자 · 게임 창 열기).
+        installGameSwitches()
         bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
         // 차단한(또는 차단을 막 건) 사람의 배너는 줄에 넣지 않는다(공용 코어 — 대소문자 무시).
@@ -2619,6 +2649,8 @@ final class WorkTimerStore {
         // 아래 stop() 이 종료 경로에서 온 것임을 알린다(가드보다 앞이다 — 이 함수에 들어온 시점이
         // 곧 종료 시퀀스 진입이고, 가드 순서가 바뀌어도 표식이 빠지지 않게).
         isTerminating = true
+        // 업데이트 단추가 띄운 업데이트가 앱을 끄는 중인가 — 아래 stop() 이 남기는 이어 가기 대상에 실린다.
+        terminatingForUpdate = updateQuitProbe()
         guard session != nil, startedAt != nil, !adoptedRemoteSession else { return }
         stop()
         guard let syncTask else { return }

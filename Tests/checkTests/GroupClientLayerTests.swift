@@ -98,7 +98,11 @@ struct GroupClientLayerTests {
         // `URLRequest(` 를 직접 만드는 자리는 셋만 허용한다: authorizedRequest 자신 · 남의 서버(AI 리밋) · 일부러 토큰을 안 싣는 서명 주소 받기.
         // 게임 팀이 새 RPC 몸통을 손으로 만들면 여기서 빨개진다(그 요청은 켜는 날 426 으로 죽는다).
         let root = CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources/CheckCore")
-        let allowed: Set<String> = ["SupabaseWorkHTTP.swift", "AILimitReaders.swift", "SupabaseWorkServicePrivateStorage.swift"]
+        // 넷째(12-17 · 맥 0.4.7 윷 · 줄 새 화면): 윷 · 줄 그림 받기 — 공개 버킷(`/storage/v1/object/public/game-art/…`) 조건부 GET.
+        //   storage 는 문지기를 지나지 않는다(그룹 개편 계약 · 서명 · 공개 URL 은 머리글 없이 통과). 앱 타깃의 다른 그림 받기(RummyArt ·
+        //   TankArt …)와 같은 꼴이고, 아래 대조가 그 파일이 우리 RPC(`/rest/v1`)를 부르지 않음을 잰다.
+        let allowed: Set<String> = ["SupabaseWorkHTTP.swift", "AILimitReaders.swift", "SupabaseWorkServicePrivateStorage.swift",
+                                    "GamesYutTugArt.swift"]
         var offenders: [String] = []
         let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
         for file in files where file.pathExtension == "swift" {
@@ -118,6 +122,9 @@ struct GroupClientLayerTests {
         // 대조: 허용한 파일에는 실제로 그 글자가 있다(검사가 비어서 초록인 것이 아님).
         let http = try String(contentsOf: root.appendingPathComponent("SupabaseWorkHTTP.swift"), encoding: .utf8)
         #expect(http.contains("URLRequest(url: url)"))
+        let art = try String(contentsOf: root.appendingPathComponent("GamesYutTugArt.swift"), encoding: .utf8)
+        #expect(art.contains("storage/v1/object/public/game-art/") && !art.contains("rest/v1") && !art.contains("Authorization"),
+                "윷 · 줄 그림 받기가 공개 그림 말고 다른 것을 부른다 — authorizedRequest 로 옮길 것")
     }
 
     // MARK: - 3. 426

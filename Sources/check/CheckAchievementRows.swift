@@ -279,6 +279,8 @@ struct MissionClaimContext {
     var eventFailures: [String: String] = [:]
     /// 아직 안 한 줄의 › — 그 미션을 하는 곳으로 간다(맥 셋째 판 4-4-5 · 둘째 판 h7). 기본값은 아무것도 안 함.
     var openDestination: (MissionDestination) -> Void = { _ in }
+    /// 서버가 끈 게임(게임 스위치 · `GameSwitchStore.off`). 그 게임으로 가는 › 는 세우지 않는다(꺼진 칸은 통째로 숨긴다 — #r_eoxzJhKTCAvx).
+    var switchedOffGames: Set<GameSwitchKey> = []
 
     func isInFlight(_ key: String) -> Bool {
         inFlightKeys.contains(key) || inFlightKeys.contains(WorkTimerStore.achievementClaimAllSlot)
@@ -557,18 +559,19 @@ enum MissionDestination: Equatable {
     /// 할 일 보드(근무 밖에서도 — 캐릭터가 없으면 화면 오른쪽 위).
     case todoBoard
 
-    /// › 로 여는 1:1 게임(스토어에 대기창 여는 길이 있는 것만). 0.4.6.1 에서 숨긴 게임(언덕 1:1 · 축구)은 넣지 않는다.
+    /// › 로 여는 1:1 게임(스토어에 대기창 여는 길이 있는 것만 — 글자가 게임 스위치 키와 같다). 서버가 끈 게임은 › 가 없다.
     static let duelGames: Set<String> = ["gomoku", "chess", "tetris_duel", "rummy", "reversi", "mahjong",
                                          "crossy_duel", "alkkagi", "yut", "tug"]
 
     @MainActor
-    static func resolve(key: String, group: MissionRowGroup) -> MissionDestination? {
+    static func resolve(key: String, group: MissionRowGroup, switchedOff: Set<GameSwitchKey> = []) -> MissionDestination? {
+        func duelIsOff(_ game: String) -> Bool { GameSwitchKey(rawValue: game).map(switchedOff.contains) ?? false }
         switch group {
         case .daily(let game):
             if let kind = MiniGameKind(rawValue: game) {
-                return MacGamesTakedown.hiddenSoloKinds.contains(kind) ? nil : .miniGame(kind)
+                return switchedOff.contains(kind.switchKey) ? nil : .miniGame(kind)
             }
-            return duelGames.contains(game) ? .duel(game) : nil
+            return duelGames.contains(game) && !duelIsOff(game) ? .duel(game) : nil
         case .achievement:
             let table: [(prefix: String, to: MissionDestination)] = [
                 ("todo", .todoBoard),
@@ -579,7 +582,9 @@ enum MissionDestination: Equatable {
                 ("chess", .duel("chess")),
                 ("alkkagi", .duel("alkkagi")),
             ]
-            return table.first { key.hasPrefix($0.prefix) }?.to
+            guard let to = table.first(where: { key.hasPrefix($0.prefix) })?.to else { return nil }
+            if case .duel(let game) = to, duelIsOff(game) { return nil }
+            return to
         }
     }
 }
@@ -619,7 +624,7 @@ struct AchievementRowView: View {
         let failed = state == .claimable && claim.hasFailed(mission.key, group: group)
         // 셋째 판 4-4-5: 한 번이면 끝나는 줄은 낮은 한 줄 · 아직 안 한 줄엔 가는 곳 › (모르는 키는 없음).
         let oneShot = AchievementSectionLayout.isCompact(mission)
-        let destination = state == .inProgress ? MissionDestination.resolve(key: mission.key, group: group) : nil
+        let destination = state == .inProgress ? MissionDestination.resolve(key: mission.key, group: group, switchedOff: claim.switchedOffGames) : nil
         Group {
             if oneShot {
                 compactRow(state: state, tint: tint, failed: failed, destination: destination)

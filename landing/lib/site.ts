@@ -7,6 +7,13 @@ const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 export const SITE_URL: string =
   process.env.NEXT_PUBLIC_SITE_URL || (vercel ? `https://${vercel}` : "http://localhost:3000");
 
+/**
+ * 지금 나간 폰 앱(아이폰 1.0.25·안드로이드 판 14)이 '초대 링크'로 받아 주는 주소. 홈페이지 주소(SITE_URL)는 2026-12-17 부터
+ * aing-check.com 이지만, 앱은 아직 옛 주소만 알아 /g 페이지가 앱에 넘기는 주소(스마트 배너 app-argument · 안드로이드 intent)는
+ * 이 주소로 둔다. 두 폰 앱이 새 주소를 받는 판으로 바뀌고 서버 invite_link_base 를 옮긴 뒤에 바꾼다(.scratch/domain-1217/HANDOFF).
+ */
+export const APP_LINK_HOST = "aing-check.vercel.app";
+
 export const SITE_NAME = "아잉체크";
 
 /** 공유 카드 그림(app/opengraph-image.png 1200×630 과 같은 파일) — 하위 페이지가 openGraph 를 덮어써도 그림을 잃지 않게 함께 쓴다. */

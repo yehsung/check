@@ -146,10 +146,9 @@ struct V0406GroupGameBlocksMacScreensTests {
                                         "if user.gameBlocked == true { return .muted(DuelLobbyText.blockedStatus) }",
                                         "dimmed: membership == nil && (blocked || short)",
                                         "DuelLobbyNoteLine(text: DuelLobbyText.blockedLegend)"]),
-            ("TugPanel.swift", ["!person.canBeChallenged", "if person.gameBlocked == true { return GameBlockText.lobbyUserBlocked }",
-                                ".opacity(person.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)"]),
-            ("YutPanel.swift", ["if user.gameBlocked == true {", ".disabled(!user.canBeInvited)",
-                                ".opacity(user.gameBlocked == true ? MiniGameLockBadge.lockedOpacity : 1)"]),
+            // 〔새 로비 12-11 #d_SsvLtxgNl7Wz · 0.4.7 대기창 부품〕 줄 부제는 코어 한 표(`YutTugLobbyText` — 막힘이 맨 앞) · 흐림은 줄 부품(dimmed → 0.55).
+            ("TugPanel.swift", ["person.canBeChallenged", "YutTugLobbyText.tugUserStatus(person)", "dimmed: person.gameBlocked == true"]),
+            ("YutPanel.swift", ["user.canBeInvited", "YutTugLobbyText.yutUserStatus(user)", "dimmed: user.gameBlocked == true"]),
         ]
         for lobby in lobbies {
             let text = try ggsSource(lobby.file)
@@ -165,6 +164,13 @@ struct V0406GroupGameBlocksMacScreensTests {
         #expect(MiniGameLockBadge.lockedOpacity == 0.55)
         #expect(try ggsSource("DuelLobbyKit.swift").contains(".opacity(dimmed ? MiniGameLockBadge.lockedOpacity : 1)"),
                 "공용 대기창 줄의 흐림이 0.55 잣대를 안 쓴다")
+        // 줄다리기 · 윷놀이 줄 부제 — 못 하는 사람은 다른 상태(대결 중 · 근무 중)보다 '이 게임 못 함'이 먼저.
+        var tugPerson = TugUserRow(id: "a", isWorking: true, inMatch: true, capable: true)
+        tugPerson.gameBlocked = true
+        var yutPerson = YutPerson(userId: "a", displayName: "가", isWorking: true, inMatch: true, capable: true)
+        yutPerson.gameBlocked = true
+        #expect(YutTugLobbyText.tugUserStatus(tugPerson) == GameBlockText.lobbyUserBlocked)
+        #expect(YutTugLobbyText.yutUserStatus(yutPerson) == GameBlockText.lobbyUserBlocked)
     }
 
     // MARK: B 일일 미션
@@ -312,10 +318,9 @@ struct V0406GroupGameBlocksMacScreensTests {
 
     @Test func 설정_칸은_내린_윷놀이_줄다리기_줄을_세우지_않고_저장된_값은_그대로() throws {
         // 12-12: 0.4.6 은 윷놀이 · 줄다리기를 숨긴 채 낸다(#d_C5un7dW45ppb) — 안드로이드 판 14처럼 고르기 줄도 열 개.
-        // 0.4.6.1: 언덕 드라이브 · 박치기 축구도 내려(`MacGamesTakedown`) 고르기 줄은 여덟.
-        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug, GameBlockKey.hill, GameBlockKey.bumpSoccer])
+        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug])
         #expect(GroupGameBlocksSection.pickableGames.map(\.key)
-                == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong"])
+                == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "hill", "bump_soccer"])
         #expect(Set(MiniGameDuelDoor.allCases.map(\.gameBlockKey)) == Set(GameBlockKey.ordered.map(\.key)), "문과 잠그기 키가 하나씩 맞아야 한다")
         // 이미 저장된 숨긴 키는 다른 줄을 눌러도 남는다(고르기는 저장 값에서 시작한다).
         let (store, _) = ggsStore("hidden-kept", blocks: [GameBlockKey.yut, GameBlockKey.gomoku])

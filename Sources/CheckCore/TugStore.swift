@@ -51,6 +51,15 @@ package nonisolated struct TugMatch: Equatable, Sendable {
     package var otherDevice: Bool
     /// 방송 토픽(서버가 켰을 때만).
     package var frameTopic: String?
+    /// 세 판 두 판 — 판 수(옛 판 1) · 지금 판(1 부터) · 끝난 판들(내 쪽) · 그 판들의 줄 자리(내 쪽 +).
+    package var rounds: Int = 1
+    package var roundNo: Int = 1
+    package var roundResults: [TugOutcome] = []
+    package var roundPos: [Int] = []
+
+    /// 이긴 판 · 진 판 수(점수 '1 : 0').
+    package var myRoundWins: Int { roundResults.filter { $0 == .win }.count }
+    package var opponentRoundWins: Int { roundResults.filter { $0 == .loss }.count }
 
     package init(id: String, isPractice: Bool = false, practiceLevel: TugBotLevel? = nil, stake: Int = 0, opponentID: String,
                  opponentName: String, opponentCharacter: String? = nil, startAtServerMs: Double? = nil,
@@ -107,6 +116,18 @@ package nonisolated struct TugSnapshot: Equatable, Sendable {
     package var opponentPower: Int
     /// 시간이 끝났거나 결판이 보여 서버 결과를 기다린다.
     package var waitingForResult: Bool
+    /// 세 판 두 판 — 판 수 · 지금 판 · 점수(내 쪽 · 상대 쪽) · 판 사이 쉼인가 · 방금 끝난 판(쉼 동안 '1 : 0' 과 함께 보인다).
+    package var rounds: Int = 1
+    package var roundNo: Int = 1
+    package var myRoundWins: Int = 0
+    package var opponentRoundWins: Int = 0
+    package var isRoundBreak: Bool = false
+    package var lastRoundOutcome: TugOutcome?
+    /// 새 화면(디자인 확정 #d_GyLV4nDDYMBE ⑦) — 끝난 박자들의 내 이름표(박자 점 줄) · 마지막 박자의 힘 글(아잉이 머리 위).
+    package var beatGrades: [TugRules.Grade] = []
+    package var myLastLabel: String?
+    package var opponentLastLabel: String?
+    package var opponentLastGrade: TugRules.Grade?
 }
 
 @MainActor
@@ -122,6 +143,12 @@ package final class TugStore {
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
+    /// 〔게임 스위치〕 수락했는데 서버가 `game_off` 로 거절한 받은 신청 id(소문자) — 서버는 신청을 지우지 않으므로(만료로 사라짐) 다음 로비가
+    /// 되살리지 않게 숨긴다(같은 거절을 되풀이하지 않게). 계정을 바꾸면(`reset`) 지운다.
+    package internal(set) var switchedOffInviteIDs: Set<String> = []
     package internal(set) var isWorking = false
     package internal(set) var updateRequired = false
     package internal(set) var serverMissing = false
@@ -168,6 +195,9 @@ package final class TugStore {
     @ObservationIgnored var reportFailures = 0
     @ObservationIgnored var lastFinalPollUptime: TimeInterval = -.infinity
     @ObservationIgnored var lastFrameBeats = -1
+    /// 연습판 판 결과(신청자 = 나 쪽 · 서버 판정 꼴) — 세 판 승부를 앱이 혼자 센다.
+    @ObservationIgnored var practiceRoundResults: [TugRules.Result] = []
+    @ObservationIgnored var practiceBaseSeed: UInt64 = 0
     @ObservationIgnored var frameChannel: (any TugFrameChannel)?
     @ObservationIgnored var frameTopicOpen: String?
     @ObservationIgnored var frameRetries = 0
@@ -196,13 +226,19 @@ package final class TugStore {
     package var myUserID: String? { host?.session?.userID.lowercased() }
 
     /// 받은 신청(창 로비 · 메뉴바 점 · 팝오버 배너 · 말풍선 · 사이드바 점이 모두 이것 하나). 지금 내 판은 뺀다.
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`) · `game_off` 로 거절된 신청(`switchedOffInviteIDs`)은 뺀다.
     package var visibleInvites: [TugInviteRow] {
+        if isHiddenBySwitch { return [] }
         let current = match?.id.lowercased()
         return (lobby?.me?.incoming ?? []).filter { row in
             if let current, row.matchId.lowercased() == current { return false }
+            if switchedOffInviteIDs.contains(row.matchId.lowercased()) { return false }
             return !hiddenPeerIDs.contains((row.from?.id ?? "").lowercased())
         }
     }
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(서버 판 · 연습판). 받은 신청(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)이 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(match.map { !$0.isFinished } ?? false) }
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
     package var outgoing: TugInviteRow? { lobby?.me?.outgoing }
     /// 신청할 사람(차단한 사람은 뺀다). 〔GGL §6-1〕 이 게임을 못 하는 사람(`gameBlocked`)은 빼지 않고 **맨 뒤로** — 나머지 차례는 서버 그대로
@@ -435,6 +471,8 @@ package final class TugStore {
         }
         let response = await act { service, token in try await service.tugRespond(accessToken: token, matchID: matchID, accept: accept) }
         if accept, response?.status == .ok { openWindow() }
+        // 〔게임 스위치〕 꺼진 게임이라 수락이 거절됐다 — 그 카드를 숨긴다(서버는 신청을 지우지 않는다 · 다시 읽기는 안내줄 고리).
+        if accept, response?.status == .gameOff { switchedOffInviteIDs.insert(matchID.lowercased()) }
         await refreshLobby(users: false)
     }
 
@@ -469,6 +507,8 @@ package final class TugStore {
         if let current = match, current.id == id {
             if current.isFinished, !state.isFinished { return .ignored }
             if (state.me?.seq ?? 0) < current.mySeq, !state.isFinished { return .ignored }
+            // 세 판 두 판: 앞 판의 늦은 응답은 버린다(판 번호는 줄지 않는다).
+            if state.currentRound < current.roundNo, !state.isFinished { return .ignored }
         } else if let current = match, !current.isFinished, !current.isPractice, !state.isFinished {
             // 다른 진행 중 판이 이미 있다 — 늦게 온 옛 판 응답은 받지 않는다.
             if current.id != id, state.isActive == false { return .ignored }
@@ -484,7 +524,16 @@ package final class TugStore {
             reportFailures = 0
             connectionTrouble = false
             closeFrames()
+        } else if let previous, state.currentRound > previous.roundNo, !state.isFinished {
+            // 다음 판 — 누름 장부 · 시작 시각 · 보고 셈을 새로(방송 소켓은 같은 토픽이라 그대로 둔다). 준비는 첫 판만.
+            pressLog = TugPressLog()
+            startUptime = nil
+            lastReportedBeats = -1
+            lastReportUptime = -.infinity
+            lastFrameBeats = -1
+            lastFinalPollUptime = -.infinity
         }
+        let sameRound = previous.map { $0.roundNo == state.currentRound } ?? false
         var next = TugMatch(
             id: id, stake: state.stake ?? 0, opponentID: (state.opponent?.id ?? "").lowercased(),
             opponentName: state.opponent?.name ?? TugNoticeText.someone, opponentCharacter: state.opponent?.character,
@@ -492,10 +541,14 @@ package final class TugStore {
             meReady: state.me?.ready ?? false, opponentReady: state.opponent?.ready ?? false, mySeq: state.me?.seq ?? 0,
             myServerHits: state.me?.hits ?? [], myServerExtras: state.me?.extras ?? [], isFinished: state.isFinished, otherDevice: state.isOtherDevice,
             frameTopic: state.frames?.activeTopic)
-        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽.
+        next.rounds = max(1, state.rounds ?? 1)
+        next.roundNo = state.currentRound
+        next.roundResults = state.roundOutcomes
+        next.roundPos = state.roundPos ?? []
+        // 상대 박자: 응답 값과 이미 가진 값(방송) 가운데 앞부분이 맞는 긴 쪽 — 같은 판일 때만(다음 판은 응답 값부터).
         let serverHits = state.opponent?.hits ?? []
         let serverExtras = state.opponent?.extras ?? []
-        let held = (previous?.opponentHits ?? [], previous?.opponentExtras ?? [])
+        let held = sameRound ? (previous?.opponentHits ?? [], previous?.opponentExtras ?? []) : ([], [])
         if held.0.count > serverHits.count, Array(held.0.prefix(serverHits.count)) == serverHits {
             next.opponentHits = held.0
             next.opponentExtras = held.1
@@ -565,6 +618,7 @@ package final class TugStore {
         pressLog = TugPressLog()
         startUptime = nil
         practicePresses = []
+        practiceRoundResults = []
         readySent = false
         connectionTrouble = false
     }
@@ -642,6 +696,7 @@ package final class TugStore {
         updateRequired = false
         serverMissing = false
         seenInviteIDs = []
+        switchedOffInviteIDs = []
         finishedSeen = []
         startedSeen = []
         dismissedMatchIDs = []

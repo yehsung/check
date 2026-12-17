@@ -705,7 +705,9 @@ private func avFetches(_ host: String) -> Int {
         // 아잉 마작 창(MahjongPanel)이 열째 루트다(MJ/SPEC.md §4.6 #23 — 툴팁 레이어 짝은 V0325).
         // 1:1 길건너 창(CrossyDuelPanel)이 열한째 루트다(CD/SPEC.md §9.5 #23).
         // 1:1 알까기 창(AlkkagiOnlinePanel)이 열두째 루트다(alkkagi/v2 SPEC §5.1 — 툴팁 레이어 짝은 V0325).
-        #expect(roots == ["AlkkagiOnlinePanel.swift:1", "CheckMegaphoneBannerWindow.swift:1", "CheckMenuView.swift:1", "CheckSettingsView.swift:1", "ChessPanel.swift:1",
+        // 줄다리기 · 윷놀이 창(새 로비 12-11)이 열셋 · 열넷째 루트다 — 창 콘트롤러가 패널을 `configure(store:safety:)` 로 감싼다(로비 줄 남의 얼굴).
+        #expect(roots == ["AlkkagiOnlinePanel.swift:1", "CheckMegaphoneBannerWindow.swift:1", "CheckMenuView.swift:1", "CheckSettingsView.swift:1",
+                          "CheckTugWindow.swift:1", "CheckYutWindow.swift:1", "ChessPanel.swift:1",
                           "CrossyDuelPanel.swift:1", "GomokuPanel.swift:1", "MahjongPanel.swift:1", "MiniGamePanel.swift:1",
                           "ReversiPanel.swift:1", "RummyPanel.swift:1", "TetrisDuelPanel.swift:1"],
                 "\(roots)")

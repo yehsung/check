@@ -203,14 +203,21 @@ package struct GameBlocks: Equatable, Sendable {
 /// (그사이 그룹장이 막았으면 그룹 이름을 알게 된다). 스토어는 안내줄 한 문(`setNotice` 등)에서 `resolve` 만 부른다.
 /// 앱 조립(맥 · 아이폰)이 지금 값(`blocks`)과 다시 읽기(`onRefusal`)를 넣는다. 고리가 없으면 이름 없는 글 그대로다.
 /// v2 는 혼자 · 컴퓨터 상대 · 연습판을 막지 않는다 — 앱이 미리 잠그는 문(v1 `localBlock`)은 없다.
+///
+/// 〔게임 스위치 12-12〕 같은 문이 서버 `game_off`(스토어 글표 = `GameSwitchText.off`)도 본다 — 글은 그대로 두고 `onSwitchOff`
+/// (앱 조립이 `GameSwitchStore.refresh(force: true)` 를 넣는다)를 부른다. 1:1 · 대기방 · 여럿 스토어가 모두 이 문을 지나므로
+/// 스토어마다 다시 읽기를 따로 꽂지 않는다(계약 CONTRACT-game-switch §5). GGL 글 · 다시 읽기와는 섞이지 않는다.
 @MainActor
 package final class GameBlockHook {
     private let blocks: @MainActor () -> GameBlocks
     private let onRefusal: @MainActor () -> Void
+    private let onSwitchOff: @MainActor () -> Void
 
-    package init(blocks: @escaping @MainActor () -> GameBlocks, onRefusal: @escaping @MainActor () -> Void = {}) {
+    package init(blocks: @escaping @MainActor () -> GameBlocks, onRefusal: @escaping @MainActor () -> Void = {},
+                 onSwitchOff: @escaping @MainActor () -> Void = {}) {
         self.blocks = blocks
         self.onRefusal = onRefusal
+        self.onSwitchOff = onSwitchOff
     }
 
     /// 이 게임이 같은 그룹 사람끼리 막혔을 때의 까닭 한 줄(이름 붙은 글 — 다시 읽기는 부르지 않는다). 받은 신청 카드가 쓴다.
@@ -219,8 +226,13 @@ package final class GameBlockHook {
     }
 
     /// 안내줄 글 하나를 지난다. `GameBlockText.blockedFallback`(= 스토어 글표가 `game_blocked` 에 주는 글)일 때만 이 게임의
-    /// 까닭으로 바꾸고 다시 읽기를 부른다. 그 밖의 글은 그대로 돌려준다.
+    /// 까닭으로 바꾸고 다시 읽기를 부른다. 〔게임 스위치〕 `GameSwitchText.off`(= 글표가 `game_off` 에 주는 글)면 글은 그대로 ·
+    /// 스위치 다시 읽기(`onSwitchOff`)를 부른다. 그 밖의 글은 그대로 돌려준다.
     package func resolve(_ text: String?, game: String) -> String? {
+        if text == GameSwitchText.off {
+            onSwitchOff()
+            return text
+        }
         guard text == GameBlockText.blockedFallback else { return text }
         onRefusal()
         return blocks().pairReason(game)

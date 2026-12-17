@@ -110,6 +110,9 @@ package final class YutStore {
     package internal(set) var notice: String?
     /// 〔GGL〕 그룹 게임 잠그기 거절 고리(앱 조립이 넣는다 — `GameBlockHook`). 없으면 `game_blocked` 글이 이름 없이 그대로 보인다.
     package var gameBlockHook: GameBlockHook?
+    /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다(앱이 `GameSwitchStore` 값으로 넣는다 — 계약 CONTRACT-game-switch §5).
+    /// 켜지면 밖에 보이는 받은 신청이 빈다(`isHiddenBySwitch`). 판 · 관전 · 순위는 막지 않는다.
+    package var isSwitchedOff = false
     package private(set) var isWorking = false
     package private(set) var updateRequired = false
     package private(set) var serverMissing = false
@@ -175,7 +178,9 @@ package final class YutStore {
 
     /// 받은 초대(창 로비 · 메뉴바 점 · 팝오버 배너 · 말풍선 · 사이드바 점이 모두 이것 하나). 지금 앉은 방은 뺀다 — 방금 수락한
     /// 방이 다음 로비 조회 전까지 배너에 남지 않게. 만료는 `pruneExpiredInvites` 가 목록에서 걷는다(여기서 시계를 읽지 않는다).
+    /// 〔게임 스위치〕 스위치가 이 게임을 숨기면 비어 있다(`isHiddenBySwitch`).
     package var visibleInvites: [YutRoom] {
+        if isHiddenBySwitch { return [] }
         let seated = match?.id.lowercased()
         return (lobby?.invites ?? []).filter { room in
             if let seated, room.id.lowercased() == seated { return false }
@@ -195,6 +200,9 @@ package final class YutStore {
         return hiddenPeerIDs.contains(host)
     }
     package var hasIncomingInvite: Bool { !visibleInvites.isEmpty }
+    /// 〔게임 스위치〕 스위치가 지금 이 게임을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(앉은 방(모으는 중) · 판 · 연습판). 받은 초대(배너 · 메뉴바 점 · 말풍선 ·
+    /// 사이드바 점 · 창 로비)가 이 값 하나로 빈다. 허브 칸 · 사이드바 문도 이 값으로 거르면 된다(하던 판은 끝까지 — 계약 §5).
+    package var isHiddenBySwitch: Bool { isSwitchedOff && !(practice != nil || (match.map { $0.isForming || $0.isActive } ?? false)) }
     /// 서버 시계 추정(ms) — 배너 · 말풍선의 만료 판정이 같은 시계를 쓴다.
     package var estimatedServerNowMs: Double { clock().timeIntervalSince1970 * 1000 + serverClockOffsetMs }
     /// 확성기 배너를 미룰 판인가 — 내 자리가 있는 서버 판이 진행 중(결정마다 15초). 연습판은 미루지 않는다(마작 꼴).

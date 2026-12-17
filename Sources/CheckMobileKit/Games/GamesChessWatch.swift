@@ -291,25 +291,18 @@ private struct GamesChessLiveRow: View {
             || GamesWatcherCount.shows(live.watchers)
     }
 
+    /// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32(옛 30 + "vs" 글자).
     private var faces: some View {
-        HStack(spacing: 8) {
-            PersonAvatar(name: live.a.displayName, colorSeed: live.a.id,
-                         url: live.a.avatarURL.flatMap(URL.init(string:)), userID: live.a.id, size: 30,
-                         characterHint: live.a.characterID)
-            Text("vs")
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label2)
-            PersonAvatar(name: live.b.displayName, colorSeed: live.b.id,
-                         url: live.b.avatarURL.flatMap(URL.init(string:)), userID: live.b.id, size: 30,
-                         characterHint: live.b.characterID)
-        }
-        .accessibilityHidden(true)
+        GamesLiveFaces(a: GamesLiveFace(name: live.a.displayName, id: live.a.id, url: live.a.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.a.characterID),
+                       b: GamesLiveFace(name: live.b.displayName, id: live.b.id, url: live.b.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.b.characterID))
     }
 
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(GamesChessText.livePair(live))
-                .font(MobileTheme.rowTitle)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .fixedSize(horizontal: false, vertical: true)
             // 경과는 **잎 뷰 자리**에서만 센다(절 루트가 시계를 읽으면 1초마다 목록이 다시 그려진다).
@@ -355,7 +348,7 @@ private struct GamesChessLiveRow: View {
             // 눈으로 보는 사용자는 이유를 알 길이 없다(폰엔 호버 툴팁이 없다) — 그래서 칩을 빼고 이유를 글자로.
             caption(GamesChessText.watchSoonCaption, voiceOver: ChessNoticeText.unavailable)
         case .chip:
-            AingButton(GamesChessText.watch, kind: .tinted, size: .sm) {
+            AingButton(GamesChessText.watch, systemImage: "eye", kind: .gray, size: .sm) {
                 store.startWatching(matchID: live.id)
             }
             .fixedSize()
@@ -551,11 +544,11 @@ private struct GamesChessWatchPanel: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// 진행 중은 초록 · 끝은 청회색 · 모름은 회색. **빨강은 쓰지 않는다** — 관전자에게 결과를 지어내는 색이다.
+    /// 진행 중은 accent · 끝은 청회색 · 모름은 회색. **빨강은 쓰지 않는다** — 관전자에게 결과를 지어내는 색이다.
     private static func tint(_ kind: GamesChessWatchStatus.Kind) -> Color {
         switch kind {
         case .loading: return MobileTheme.label2
-        case .turn: return MobileTheme.working
+        case .turn: return MobileTheme.accent  // 〔새 디자인 4단계 · U-04〕 진행 중 = accent(초록은 '근무 중' 뜻만)
         case .ended: return MobileTheme.offWork
         }
     }
@@ -671,34 +664,19 @@ private struct GamesChessWatchPlayerRow: View {
     }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
+        // 〔새 디자인 4단계〕 선수 띠(대국과 같은 `GamesPlayerBand`). 차례 테는 색을 알 때만 — 남은 시간이 0 이어도 차례는 그 사람 것이다.
+        GamesPlayerBand(isTurn: isTurn, status: subtitle.map { ($0, MobileTheme.label2) }) {
             // 표정은 **늘 `.plain`**(상태 없음). 관전 응답에 `is_working` 키가 없어 근무 표정을 쓰면 전원이
             // 근무 중으로 보인다 — 근무 상태를 모르는 자리에서 링은 상태 점과 같은 단정이다.
-            CharacterPortrait(id: user?.characterID, mood: .plain, size: 44, badge: badge, subject: .player)
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(displayName, center: CenterLabel.serverValue(forDisplay: user?.center))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(MobileTheme.rowSubtitle)
-                        .foregroundStyle(MobileTheme.label2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+            CharacterPortrait(id: user?.characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: badge, subject: .player)
+        } name: {
+            PersonName(displayName, center: CenterLabel.serverValue(forDisplay: user?.center), font: MobileTheme.type15Strong)
+        } trailing: {
             if let color {
                 GamesChessWatchClock(store: store, color: color, isTurn: isTurn)
-                    .frame(width: 64, height: 44)
+                    .frame(width: 64)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        // 차례인 카드만 초록 테두리. 남은 시간이 0 이어도 초록이다 — 차례는 여전히 그 사람 것이고,
-        // 관전자가 볼 수 있는 "0 인데 진행 중"은 결과가 아니다.
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
@@ -733,12 +711,12 @@ private struct GamesChessWatchClock: View {
         let total = max(1, Double(store.initialMs) / 1000)
         let fraction = min(1, max(0, remaining / total))
         // 0 은 **대기색**이다(빨강은 10초 아래 경고 자리다 — 0 을 빨갛게 하면 색만으로 "졌다"로 읽힌다).
+        // 〔새 디자인 4단계〕 차례 = label(남의 판 — accent 는 '내 것'), 앰버 단계 없음. 10초 이하 danger · 0 은 대기색 그대로.
         let tint: Color = remaining <= 0 ? MobileTheme.pending
-            : (remaining <= 10 ? MobileTheme.danger
-               : (remaining <= 30 ? MobileTheme.pending : (isTurn ? MobileTheme.working : MobileTheme.label2)))
+            : (remaining <= 10 ? MobileTheme.danger : (isTurn ? MobileTheme.label : MobileTheme.label2))
         return VStack(spacing: 3) {
             Text(GamesChessText.clock(remaining))
-                .font(MobileTheme.number(.subheadline, weight: .bold))
+                .font(MobileTheme.type17Num)
                 .monospacedDigit()
                 .foregroundStyle(tint)
                 .lineLimit(1)

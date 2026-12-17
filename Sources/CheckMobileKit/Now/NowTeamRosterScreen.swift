@@ -99,7 +99,7 @@ struct NowTeamRosterScreen: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { offset, row in
                     NowTeamRosterRowView(row: row, now: now)
                         .profileTap(profileAction(row))
-                        .cardSegmentRow(.of(index: offset, count: rows.count), dividerLeading: NowWorkingGroup.dividerLeading)
+                        .cardSegmentRow(.of(index: offset, count: rows.count), dividerLeading: NowTeamRosterRowView.dividerLeading)
                 }
             } header: {
                 NowSectionHeader(title: title, trailing: NowText.peopleCount(rows.count))
@@ -119,6 +119,9 @@ struct NowTeamRosterScreen: View {
 /// 이 화면에는 말 거는 입구가 없다 — 〔1.0.23〕 줄을 누르면 사람 프로필이 뜨고, 대화는 프로필의 [메시지 보내기]로만 간다.
 /// 차단한 사람은 프로필이 '차단한 사람' 모양(메시지 단추 없음)으로 거른다.
 struct NowTeamRosterRowView: View {
+    /// 구분선은 글자 시작점(64pt)부터(얼굴 36 + 사이 12 + 안쪽 16).
+    static let dividerLeading: CGFloat = 64
+
     let row: NowTeamRosterRow
     let now: Date
     @Environment(\.dynamicTypeSize) private var typeSize

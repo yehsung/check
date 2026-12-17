@@ -13,6 +13,10 @@ import Foundation
 // - 함수가 없는 서버(404 PGRST202)는 이 세대 동안 `phoneWorkAvailable = false` — 버튼을 숨긴다(앱이 db push 보다 먼저 나간 창).
 // - 세대 가드: 왕복 중 로그아웃·계정 전환이 있었으면 응답을 버린다(다른 스토어와 같은 규칙).
 // - 시작·종료 뒤에는 팀 상태를 다시 읽고(카드 · 위젯 스냅샷) 위젯 타임라인을 바로 새로고침한다.
+// - 〔1.0.25 · 대표 12-11 #82D48453〕 누르는 즉시 카드 · 단추가 바뀐다(`NowPendingWork`) — 서버가 실패 · 거절하면 되돌리고 안내 한 줄.
+//   서버가 받았으면 고른 그룹 현황을 **새로** 읽는다(`groupBoardNeedsFetch`). 1.0.20 ~ 1.0.24 는 그룹 연결이 누르기 전에 꽂아 둔 현황을
+//   다시 써서, 안내만 '근무를 시작했어요'이고 카드는 '근무 안 함' · 단추는 [근무 시작]에 머물렀다(앱을 다시 열어야 바뀜).
+//   이 기록은 화면만의 것이다 — 서버에 시각을 싣지 않는 규칙(위)은 그대로다.
 extension NowStore {
     /// 앱이 active 가 될 때 생존 신호 최소 간격. 앱 전환이 잦아도 1분에 한 번이면 2시간 30분 판정에 충분하다.
     package nonisolated static let phoneTouchOnActiveSeconds: Double = 60
@@ -33,8 +37,9 @@ extension NowStore {
         phoneWorkAvailable && hasNoTeam && !isPersonalInGroupMode
     }
 
-    /// 지금 근무 중인가(내 팀 상태 행 기준 — 카드와 같은 값).
+    /// 지금 근무 중인가(내 팀 상태 행 기준 — 카드와 같은 값). 〔1.0.25〕 방금 누른 근무가 있으면 그쪽(카드 `myCard` 와 같은 규칙).
     package var isMyWorkOpen: Bool {
+        if let pendingWork { return pendingWork.working }
         if isPersonalInGroupMode { return personalWork?.isWorking == true }
         return myStatus?.status == .working
     }
@@ -53,6 +58,10 @@ extension NowStore {
 
     /// 지금 근무의 출처(버튼 아래 안내 · 종료 확인 문구).
     package var myWorkOrigin: NowWorkOrigin {
+        if let pendingWork {
+            guard pendingWork.working else { return .unknown }
+            if !serverSaysWorking { return pendingWork.origin }
+        }
         if isPersonalInGroupMode {
             guard let state = personalWork, state.isWorking else { return .unknown }
             return NowWorkOrigin(source: state.openSession?.source)
@@ -77,6 +86,7 @@ extension NowStore {
         }
         isWorkBusy = true
         workNotice = nil
+        beginPendingWork(working: true)
         defer { isWorkBusy = false }
         let generation = context.generation
         let service = context.service
@@ -87,6 +97,7 @@ extension NowStore {
             }
         } catch {
             guard generation == context.generation else { return }
+            pendingWork = nil
             workNotice = failureNotice(for: error, fallback: NowText.startFailed)
             return
         }
@@ -110,9 +121,12 @@ extension NowStore {
             } else {
                 workNotice = NowText.workStarted
             }
+            confirmPendingWork()
         case .noTeam:
+            pendingWork = nil
             workNotice = NowText.workNeedsTeam
         default:
+            pendingWork = nil
             workNotice = NowText.startFailed
         }
         await refreshAfterWorkChange()
@@ -128,6 +142,7 @@ extension NowStore {
         let generation = context.generation
         let service = context.service
         let sessionID = (myStatus?.openSession?.id ?? myStatus?.activeSessionID ?? personalWork?.openSession?.id ?? phoneSession?.id)?.lowercased()
+        beginPendingWork(working: false)
         let response: PhoneWorkResponse
         do {
             response = try await context.withMobileSessionRetry { session in
@@ -135,6 +150,7 @@ extension NowStore {
             }
         } catch {
             guard generation == context.generation else { return }
+            pendingWork = nil
             workNotice = failureNotice(for: error, fallback: NowText.stopFailed)
             return
         }
@@ -144,15 +160,21 @@ extension NowStore {
         case .stopped:
             phoneSession = nil
             workNotice = NowText.workStopped
+            confirmPendingWork()
             // 근무가 막 닫혔다 — 이번 주 누적이 확정됐으니 주간 보상을 스로틀 없이 다시 읽는다(나 탭 카드 · 루비 미러).
             context.links.me?.weeklyWorkDidChange()
         case .notWorking:
             phoneSession = nil
             workNotice = NowText.alreadyStopped
+            confirmPendingWork()
             context.links.me?.weeklyWorkDidChange()
         case .mismatch:
+            // 그 사이 다른 기기가 근무를 바꿨다 — 누른 것은 걷고, 받아 둔 현황도 낡았으니 새로 읽는다.
+            pendingWork = nil
+            groupBoardNeedsFetch = true
             workNotice = NowText.workChanged
         default:
+            pendingWork = nil
             workNotice = NowText.stopFailed
         }
         await refreshAfterWorkChange()
@@ -220,8 +242,12 @@ extension NowStore {
             guard let next = Self.phoneSession(from: info, response: response) else { return }
             let known = (myStatus?.openSession?.id ?? myStatus?.activeSessionID)?.lowercased()
             phoneSession = next
-            // 카드가 모르는 근무다(다른 기기가 방금 열었다) — 다시 읽는다.
-            if known != next.id { refresh() }
+            // 카드가 모르는 근무다(다른 기기가 방금 열었다) — 다시 읽는다. 〔1.0.25〕 카드가 '근무 안 함'이면 받아 둔 그룹 현황도 낡았다 —
+            // 새로 읽는다(그룹 현황 줄에는 세션 id 가 없어 `known` 이 늘 nil 이다 — 카드가 이미 근무 중이면 받아 둔 것을 그대로 쓴다).
+            if known != next.id {
+                if !isMyWorkOpen { groupBoardNeedsFetch = true }
+                refresh()
+            }
         case .notWorking(let last):
             let cardSaysWorking = isMyWorkOpen
             phoneSession = nil
@@ -230,7 +256,10 @@ extension NowStore {
                 let ended = last.endedAt.flatMap(Self.parseServerDate).map(NowFormat.clockTime)
                 workNotice = NowText.idleClosed(at: ended)
             }
-            if cardSaysWorking { refresh() }
+            if cardSaysWorking {
+                groupBoardNeedsFetch = true   // 〔1.0.25〕 받아 둔 그룹 현황은 아직 근무 중이라고 한다 — 새로 읽는다.
+                refresh()
+            }
         default:
             break
         }
@@ -247,6 +276,53 @@ extension NowStore {
         isWorkBusy = false
         workNotice = nil
         phoneSession = nil
+        pendingWork = nil
+        groupBoardNeedsFetch = false
+    }
+
+    // MARK: - 누른 근무(1.0.25)
+
+    /// 받은 값만 볼 때 근무 중인가(`isMyWorkOpen` 에서 누른 근무를 뺀 것).
+    private var serverSaysWorking: Bool {
+        if isPersonalInGroupMode { return personalWork?.isWorking == true }
+        return myStatus?.status == .working
+    }
+
+    /// 누르는 순간: 카드 · 단추 · 표정을 바로 바꾼다. 출처는 서버 값이 오면 카드가 말할 것과 같게 고른다 —
+    /// 그룹 현황 줄에는 열린 세션 id 가 없어 `workOrigin(of:)` 가 '근무 중'(출처 모름)이라 하므로 그룹원은 같은 글로 둔다(글이 두 번 바뀌지 않게).
+    private func beginPendingWork(working: Bool) {
+        let origin: NowWorkOrigin
+        if !working {
+            origin = .unknown
+        } else if isPersonalInGroupMode || !context.session.serverMode.isGroup {
+            origin = phoneSession?.origin ?? .phone
+        } else {
+            origin = .unknown
+        }
+        pendingWork = NowPendingWork(working: working, pressedAt: context.clock.now(), origin: origin)
+    }
+
+    /// 서버가 누른 대로 받았다. 이 뒤에 떠나는 새로고침이 내 상태를 새로 받으면 걷힌다. 받아 둔 그룹 현황은 누르기 전 것이니 새로 읽고,
+    /// 그룹 카드(근무 중 몇 명 · 이번 주 순위)도 그룹 연결에 한 번 새로 읽힌다.
+    private func confirmPendingWork() {
+        if var pending = pendingWork {
+            pending.confirmedAfterRefresh = refreshStartSerial
+            if pending.working, isPersonalInGroupMode || !context.session.serverMode.isGroup, let origin = phoneSession?.origin {
+                pending.origin = origin
+            }
+            pendingWork = pending
+        }
+        groupBoardNeedsFetch = true
+        if context.session.serverMode.isGroup, !hasNoTeam, let groupID = membership?.teamID {
+            context.links.groups?.needs(.detail(groupID: groupID))
+        }
+    }
+
+    /// 새로고침 끝(`performRefresh`): 서버가 받은 뒤에 떠난 새로고침이 내 상태를 새로 받았으면 누른 근무를 걷는다(이제 카드는 서버 값).
+    /// 그 전에 떠난 새로고침 · 받아 둔 현황을 다시 쓴 새로고침은 걷지 않는다 — 누르기 전 값을 싣고 올 수 있다.
+    func settlePendingWork(refreshSerial: Int, receivedMyWork: Bool) {
+        guard receivedMyWork, let pending = pendingWork, let after = pending.confirmedAfterRefresh, refreshSerial > after else { return }
+        pendingWork = nil
     }
 
     /// 시작·종료 뒤: 카드·위젯 스냅샷을 서버 값으로 다시 쓰고, 위젯은 스로틀 없이 바로 새로고침한다(위젯 버튼은 없다 —
@@ -308,5 +384,48 @@ extension NowStore {
     private func acknowledgeIdleClose(_ id: String) {
         guard let key = idleCloseAckKey else { return }
         context.storage.defaults.set(id, forKey: key)
+    }
+}
+
+/// 〔1.0.25 · 대표 12-11 #82D48453〕 방금 누른 근무(화면만의 기록 — 서버에 싣지 않는다). 카드 · 단추 · 초상 표정이 서버 답을 기다리지 않게 한다.
+package struct NowPendingWork: Equatable, Sendable {
+    /// 누른 쪽: 시작이면 true, 종료면 false.
+    package let working: Bool
+    /// 누른 시각(앱 시계). 시작이면 오늘 누적을 여기부터 이어 세고, 종료면 여기서 멈춘다.
+    package let pressedAt: Date
+    /// 카드 글의 출처(시작일 때만 뜻이 있다).
+    package var origin: NowWorkOrigin
+    /// 서버가 받았을 때까지 떠난 새로고침 수. nil = 아직 답을 기다린다.
+    package var confirmedAfterRefresh: Int?
+
+    package init(working: Bool, pressedAt: Date, origin: NowWorkOrigin, confirmedAfterRefresh: Int? = nil) {
+        self.working = working
+        self.pressedAt = pressedAt
+        self.origin = origin
+        self.confirmedAfterRefresh = confirmedAfterRefresh
+    }
+
+    /// 받은 값으로 만든 카드(`card` — 지금 시각 · `atPress` — 누른 시각)에 누른 쪽을 얹는다. 둘이 같으면 부르지 않는다.
+    package func card(over card: NowMyCard, atPress: NowMyCard?, now: Date) -> NowMyCard {
+        var next = card
+        next.isStale = false
+        if working {
+            // 근무 안 함 카드의 누적은 닫힌 몫이라 시각에 따라 늘지 않는다 — 누른 때부터 흐른 시간을 더한다(서버 세션 시작 = 서버 now ≈ 누른 때).
+            let elapsed = max(0, Int(now.timeIntervalSince(pressedAt)))
+            next.isWorking = true
+            next.sessionStartedAt = pressedAt
+            next.todaySeconds = card.todaySeconds + elapsed
+            next.weekSeconds = card.weekSeconds + elapsed
+            next.origin = origin
+        } else {
+            // 누른 때의 누적에서 멈춘다(서버가 닫는 시각 = 서버 now ≈ 누른 때).
+            let frozen = atPress ?? card
+            next.isWorking = false
+            next.sessionStartedAt = nil
+            next.todaySeconds = frozen.todaySeconds
+            next.weekSeconds = frozen.weekSeconds
+            next.origin = .unknown
+        }
+        return next
     }
 }

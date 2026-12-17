@@ -11,6 +11,8 @@ struct GamesCrossyDuelMatchView: View {
     @State private var confirmingResign = false
     @State private var tracker = CrossyGestureTracker()
     @State private var gestureStart: (location: CGPoint, at: Date)?
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -32,15 +34,52 @@ struct GamesCrossyDuelMatchView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(CrossyDuelPhoneText.touchLine))
                 .accessibilityAction(named: Text("앞으로")) { duel.forward() }
+                // 〔B14〕 결과 덮개 — 판 접근성 요소(.ignore) **바깥**에 얹는다(옛 결과 카드는 판 안쪽이라 보이스오버가 못 읽었다).
+                .overlay {
+                    if case .result? = CrossyDuelPhoneOverlay.resolve(phase: phase, isFinished: duel.match?.isFinished ?? false,
+                                                                      outcome: duel.match?.outcome, snapshot: snapshot),
+                       let match = duel.match {
+                        resultOverlay(duel: duel, match: match)
+                    }
+                }
+                Spacer(minLength: 0)
                 footer(duel: duel, phase: phase)
             }
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.vertical, MobileTheme.space3)
+            .frame(maxHeight: .infinity, alignment: .top)
             .onChange(of: context.date) { _, _ in duel.tick() }
         }
-        .confirmationDialog(CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake), isPresented: $confirmingResign, titleVisibility: .visible) {
-            Button(CrossyDuelPhoneText.confirmResign, role: .destructive) { Task { await duel.resign() } }
-            Button(CrossyDuelPhoneText.keepPlaying, role: .cancel) {}
+        .onChange(of: store.crossyDuel.match?.id) { _, _ in resultFolded = false }
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmingResign) {
+            AingCenterConfirm(
+                title: CrossyDuelPhoneText.resignWarning(stake: store.crossyDuel.match?.stake),
+                confirmTitle: CrossyDuelPhoneText.confirmResign,
+                cancelTitle: CrossyDuelPhoneText.keepPlaying,
+                onConfirm: {
+                    confirmingResign = false
+                    Task { await duel.resign() }
+                },
+                onCancel: { confirmingResign = false }
+            )
+        }
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단.
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: store.crossyDuel.match?.opponent.id, myID: nil, isRobot: false,
+                                                            matchID: store.crossyDuel.match?.id),
+                           peerName: store.crossyDuel.match?.opponent.displayName ?? "")
+        // 〔새 디자인 4단계 · §8 대국 머리〕 가운데 이름 + 부제(판돈) · 책 → 로비와 같은 '이렇게 겨뤄요' 시트.
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                GamesNavTitle(title: CrossyDuelPhoneText.title) {
+                    if let stake = store.crossyDuel.match?.stake {
+                        GamesStakeLine(stake: stake, suffix: GomokuPhoneText.stakeGainSuffix(stake), gemSize: 13)
+                    }
+                }
+            }
+        }
+        .gamesRulesBook(CrossyDuelPhoneText.howTitle) {
+            GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)
         }
     }
 
@@ -131,27 +170,49 @@ struct GamesCrossyDuelMatchView: View {
                 .padding(12)
                 .background(Capsule().fill(.black.opacity(0.45)))
         case .result?:
-            if let match { GamesCrossyDuelResultCard(store: duel, match: match).padding(16) }
+            // 〔B14〕 결과는 판 바깥 덮개(`resultOverlay`)가 말한다 — 여기(판 접근성 요소 안)에는 그리지 않는다.
+            EmptyView()
         case nil:
             EmptyView()
         }
     }
 
-    // MARK: 아래(조작 안내 · 기권 · 로비로)
+    // MARK: 결과 덮개
+
+    /// 제목 · 까닭 · 최종 점수 · 루비 = 옛 결과 카드 글 그대로(판돈 0 판 루비 칸 없음 — DU-04 · 나타나지 않은 판은 점수 줄 없음).
+    private func resultOverlay(duel: CrossyDuelStore, match: CrossyDuelMatchState) -> some View {
+        let delta = CrossyDuelPhoneText.rubyDelta(match)
+        let tone: GamesResultTone = match.outcome == .win ? .won : (match.outcome == .loss ? .lost : .draw)
+        let reason = CrossyDuelNoticeText.endReason(match.endReason, outcome: match.outcome,
+                                                    meReady: match.meReady, opponentReady: match.opponentReady, stake: match.stake)
+        let score: String? = match.endReason == .noShow ? nil
+            : CrossyDuelPhoneText.finalScoreLine(me: match.finalMyScore ?? duel.duel?.game.score ?? match.myServerScore,
+                                                 opponent: match.finalOpponentScore ?? match.opponentScore)
+        let me = GamesMeIdentity.current(store.context)
+        return GamesResultOverlay(title: CrossyDuelPhoneText.outcomeTitle(match.outcome), tone: tone, reason: reason.isEmpty ? nil : reason,
+                                  ruby: match.stake > 0 ? (delta, CrossyDuelPhoneText.rubyLine(delta)) : nil,
+                                  highlight: score, isFolded: $resultFolded) {
+            CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                              expression: tone == .lost ? .negative : .neutral)
+        }
+    }
+
+    // MARK: 아래(조작 안내 · 기권 · 로비로) — 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 같은 자리
 
     @ViewBuilder
     private func footer(duel: CrossyDuelStore, phase: CrossyDuelPhase) -> some View {
         switch phase {
         case .finished:
-            AingButton(CrossyDuelPhoneText.backToLobby, kind: .filled, size: .lg, fillsWidth: true) { duel.backToLobby() }
+            // 1:1 길건너에는 다시 하기가 없다(그대로) — [로비로] 50.
+            GamesResultActions(againTitle: nil, lobbyTitle: CrossyDuelPhoneText.backToLobby, onLobby: { duel.backToLobby() })
         case .playing, .countdown:
             HStack {
                 Text(CrossyDuelPhoneText.touchLine)
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
-                AingButton(CrossyDuelPhoneText.resign, kind: .gray, size: .sm) { confirmingResign = true }
+                AingButton(CrossyDuelPhoneText.resign, systemImage: "flag", kind: .destructive, size: .md) { confirmingResign = true }
                     .disabled(duel.isBusy || (duel.raceSnapshot()?.waitingForResult ?? false))
                     .fixedSize()
             }
@@ -205,46 +266,6 @@ struct GamesCrossyDuelRaceBar: View {
 }
 
 /// 결과 카드(맥 `CrossyDuelResultCard` 와 같은 내용 · 폰 색).
-struct GamesCrossyDuelResultCard: View {
-    let store: CrossyDuelStore
-    let match: CrossyDuelMatchState
-
-    var body: some View {
-        let delta = CrossyDuelPhoneText.rubyDelta(match)
-        let tint: Color = match.outcome == .win ? MobileTheme.working : (match.outcome == .loss ? MobileTheme.danger : MobileTheme.label2)
-        let reason = CrossyDuelNoticeText.endReason(match.endReason, outcome: match.outcome,
-                                                    meReady: match.meReady, opponentReady: match.opponentReady, stake: match.stake)
-        VStack(spacing: 8) {
-            Text(CrossyDuelPhoneText.outcomeTitle(match.outcome))
-                .font(.title2.weight(.bold))
-                .foregroundStyle(tint)
-            if !reason.isEmpty {
-                Text(reason).font(.footnote).foregroundStyle(MobileTheme.label2).multilineTextAlignment(.center)
-            }
-            if match.endReason != .noShow {
-                Text(CrossyDuelPhoneText.finalScoreLine(me: match.finalMyScore ?? store.duel?.game.score ?? match.myServerScore,
-                                                        opponent: match.finalOpponentScore ?? match.opponentScore))
-                    .font(.headline)
-                    .monospacedDigit()
-            }
-            if match.stake > 0 {  // 판돈 없는 판(0)은 루비 줄을 안 그린다 — 사유 줄이 "판돈 없는 판이에요"를 말한다(그룹 개편 DU-04)
-                HStack(spacing: 4) {
-                    RubyIcon(size: 16)
-                    Text(CrossyDuelPhoneText.rubyLine(delta))
-                        .font(.title3.weight(.bold))
-                        .monospacedDigit()
-                        .foregroundStyle(delta > 0 ? MobileTheme.working : (delta < 0 ? MobileTheme.danger : MobileTheme.label2))
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.surface))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// 3D 판(혼자 하는 길건너의 `CrossyScene` 과 같은 씬) + 상대 반투명 그림자(`ghostTarget`).
 struct GamesCrossyDuelSceneView: View {
     let game: CrossyGame
     let ghost: CrossyDuelGhost?

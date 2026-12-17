@@ -41,7 +41,10 @@ struct MeRecordsCard: View {
         }
         .padding(MobileTheme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
+            shape.fill(MobileTheme.surface).aingEdge(shape)
+        }
     }
 
     @ViewBuilder
@@ -100,17 +103,48 @@ struct MeRecordsCard: View {
 ///
 /// 이 파일 안에 두는 이유: `MeDesignContractTests` 가 `MeRecordsViews.swift` 안에서 `ContributionGridPair` ·
 /// `axis: .work` · `axis: .token` · `.blank()` · `store.showsTokenGrid` 가 살아 있길 요구한다.
+///
+/// 〔새 디자인 2단계 · 시안 a-me `.work`〕 '이번 주 근무' 카드: 머리('이번 주 근무' `type13` `label2` + 시간 26/500 · 오른쪽 작은 알약 '연속 N일' —
+/// 서버가 알려 줄 때만, B2) → 2열 잔디(누르면 그 축의 잔디 상세). '잔디 자세히 보기' 줄은 없앴다(잔디를 누르는 길 하나 — 안드로이드 stage2b 와 같다).
 struct MeGrassCard: View {
     let store: MeStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
+        VStack(alignment: .leading, spacing: MobileTheme.space4) {
+            weekHead
             grids(phase: MeRecordsPhase.phase(store.recordsState))
-            openRow
         }
         .padding(MobileTheme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
+            shape.fill(MobileTheme.surface).aingEdge(shape)
+        }
+    }
+
+    /// '이번 주 근무 **23시간 12분**'(서버 이번 주 근무 — 보상 계산과 같은 값, 모르면 '–') + '연속 N일' 작은 알약(B2 — 누름 없음).
+    private var weekHead: some View {
+        let value = MeHomeRules.weekWorkValue(store.weeklyWork, shows: store.showsWeeklyWork)
+        return HStack(alignment: .top, spacing: MobileTheme.space2) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(MeText.weeklyTitle)
+                    .font(MobileTheme.type13)
+                    .foregroundStyle(MobileTheme.label2)
+                Text(value)
+                    .scaledFont(size: 26, weight: .medium, relativeTo: .title)
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(MeText.weeklyTitle) \(value)"))
+            Spacer(minLength: 0)
+            // 〔B2 · 동작 바뀜〕 연속 근무는 지금 탭 칩이 아니라 여기 한 곳(서버 `streak_days` 가 있을 때만 — 0일도 그린다).
+            if let days = store.streakDays {
+                MeStreakPill(days: days)
+            }
+        }
     }
 
     /// 누른 잔디의 축으로 상세를 연다.
@@ -157,27 +191,6 @@ struct MeGrassCard: View {
     // 잔디 스크롤 앵커(`MeAnchor.tokenGrass`)는 이 카드 **루트에만** 붙는다(MeTab). 예전엔 카드가 없어서 격자 짝에 붙였는데,
     // 카드가 생긴 뒤에도 안쪽에 남겨 두면 ScrollViewReader 가 같은 id 를 둘 보게 되어 `scrollTo` 대상이 불확정이 된다
     // (데모 스크린샷이 `-AingCheckDemoMeAnchor tokenGrass` 로 이 자리를 찍는다).
-
-    /// 카드 맨 아래 44pt 진입 행. 격자를 눌러 여는 길을 몰라도 여기 하나는 눈에 띈다(근무 축으로 연다).
-    private var openRow: some View {
-        Button {
-            open(.work)
-        } label: {
-            HStack(spacing: MobileTheme.space2) {
-                Text(MeText.grassOpenRow)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MobileTheme.accent)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MobileTheme.label3)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: AingButtonMetrics.minimumTarget)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
 }
 
 /// 홈 잔디 격자를 "상세로 가는 문"으로 만드는 수정자.
@@ -378,4 +391,31 @@ private struct MeRhythmSizing: Layout {
         }
     }
 }
+
+/// 연속 근무 작은 알약(B2 · 시안 a-me '연속 5일'): 불꽃 `accent` 12 + `type13` 600 · 높이 30 · 바탕 `surface` + 테두리. 누름 없음.
+/// 읽는 말은 맥과 같은 문장(`HeaderStreakCopy.accessibilityLabel` — "연속 N일 근무"). 시계를 읽지 않는다(값은 서버가 준 날 수 그대로).
+private struct MeStreakPill: View {
+    let days: Int
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: HeaderStreakCopy.icon)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(MobileTheme.accent)
+            Text(MeHomeRules.streakPill(days: days))
+                .font(MobileTheme.type13Strong)
+                .monospacedDigit()
+                .foregroundStyle(MobileTheme.label)
+                .lineLimit(1)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 12)
+        .frame(minHeight: 30)
+        .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(HeaderStreakCopy.accessibilityLabel(days)))
+    }
+}
+
 #endif

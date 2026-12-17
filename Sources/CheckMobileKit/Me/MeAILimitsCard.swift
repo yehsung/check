@@ -111,7 +111,7 @@ struct MeAILimitsCard: View {
         }
         .padding(MobileTheme.cardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+        .background { RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous).fill(MobileTheme.surface).aingEdge(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)) }
     }
 
     /// 제목 한 줄. 보이스오버는 여기서 **5시간 요약**을 한 번 말한다 — 화면에는 칩이 없다(줄마다의 숫자가
@@ -316,7 +316,7 @@ struct MeAILimitsTable: View {
                 .font(.caption2.weight(.semibold))
                 // ★ 열 머리 글자를 **그 열의 색으로 물들인다**. 색만으로 가르지 않는 것과 모순이 아니다 —
                 //   글자 · 색 · 자리 셋이 같은 짝을 말하게 하는 것이 요점이다.
-                .foregroundStyle(MeAILimitColumnColor.header(window))
+                .foregroundStyle(MeAILimitColumnColor.phoneHeader)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
         }
@@ -415,7 +415,7 @@ private struct MeAILimitRow: View {
             MeAILimitBar(
                 percent: display?.percent,
                 floorOnly: display?.floorOnly ?? false,
-                tint: MeAILimitColumnColor.bar(window),
+                tint: MeAILimitColumnColor.phoneBar(display?.percent),
                 track: display == nil ? MeAILimitColumnColor.absentTrack : MeAILimitColumnColor.emptyTrack,
                 isAbsent: display == nil
             )
@@ -457,14 +457,14 @@ private struct MeAILimitRow: View {
                     HStack(spacing: MobileTheme.space1) {
                         Text(window.displayName)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(MeAILimitColumnColor.header(window))
+                            .foregroundStyle(MeAILimitColumnColor.phoneHeader)
                         Spacer(minLength: MobileTheme.space1)
                         valueText(display)
                     }
                     MeAILimitBar(
                         percent: display?.percent,
                         floorOnly: display?.floorOnly ?? false,
-                        tint: MeAILimitColumnColor.bar(window),
+                        tint: MeAILimitColumnColor.phoneBar(display?.percent),
                         track: display == nil ? MeAILimitColumnColor.absentTrack : MeAILimitColumnColor.emptyTrack,
                         isAbsent: display == nil
                     )
@@ -553,6 +553,16 @@ struct MeAILimitBar: View {
 enum MeAILimitColumnColor {
     static func bar(_ window: AILimitWindow) -> Color { color(AILimitColumnPalette.bar(column(window))) }
     static func header(_ window: AILimitWindow) -> Color { color(AILimitColumnPalette.header(column(window))) }
+    /// 〔새 디자인 2단계 · SCREENS §5 AI 리밋〕 폰 카드 막대: 두 창 모두 `accent` 단색, 위험 단계(글자가 빨개지는 90% — 반올림 정수, `usage` 와
+    /// 같은 경계)만 `danger`. 위젯 · 맥은 공유 팔레트의 열 색(`bar`) 그대로다(위젯 공용 `AILimitColumnStyle` 은 건드리지 않는다).
+    static func phoneBar(_ percent: Double?) -> Color {
+        switch AILimitUsageStage.stage(wholePercent: percent.map(AILimitFreshnessRule.wholePercent)) {
+        case .danger: return MobileTheme.danger
+        case .calm, .warn: return MobileTheme.accent
+        }
+    }
+    /// 폰 카드 창 머리 글('5시간' · '주간') — `label2`(열 색 없앰).
+    static let phoneHeader = MobileTheme.label2
     static let emptyTrack = color(AILimitColumnPalette.emptyTrack)
     static let absentTrack = color(AILimitColumnPalette.absentTrack)
     static let absentText = color(AILimitColumnPalette.absentText)
@@ -724,7 +734,7 @@ public enum MeAILimitsPreviewCatalog {
             }
             .padding(MobileTheme.cardPadding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous).fill(MobileTheme.surface))
+            .background { RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous).fill(MobileTheme.surface).aingEdge(RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)) }
         )
     }
 }

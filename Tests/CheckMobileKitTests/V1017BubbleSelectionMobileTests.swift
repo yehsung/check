@@ -227,8 +227,11 @@ struct V1017BubbleSelectionRulesTests {
     /// 고르기 색: 내 말풍선은 본문 글자색(label), 받은 말풍선은 강조색. 기준선: 시스템 기본(강조색)은 라이트에서 내 말풍선 바탕과 **같은 파랑**이라 안 보인다.
     @Test func 고르기_색은_내_말풍선에서_바탕과_다르다() {
         #expect(MessagesBubbleSelection.selectionTint(isMine: true) == MobileThemePalette.label)
-        #expect(MessagesBubbleSelection.selectionTint(isMine: false) == MobileThemePalette.accent)
-        #expect(MobileThemePalette.accent.light == MobileThemePalette.accentFill.light, "기준선: 강조색과 내 말풍선 바탕이 라이트에서 같다")
+        #expect(MessagesBubbleSelection.selectionTint(isMine: false) == MobileThemePalette.chatAccent)
+        // 12-08 새 디자인 0단계: 강조(#6346C4)와 내 말풍선 바탕(라벤더 #C9B8FF)이 더는 같은 색이 아니다 — 그래도 시스템 기본(강조색)은
+        // 라벤더 위 3.68:1 로 고르기 표시로 모자라다(기준선은 '같다' → '모자라다'). 내 말풍선 고르기 색 자체는 3단계(메시지)에서 다시 본다.
+        #expect(MobileThemePalette.accent.light.contrast(against: MobileThemePalette.accentFill.light) < 4.5,
+                "기준선: 강조색이 라이트 내 말풍선 바탕 위에서 \(MobileThemePalette.accent.light.contrast(against: MobileThemePalette.accentFill.light)):1")
         #expect(MessagesBubbleSelection.selectionTint(isMine: true) != MobileThemePalette.accentFill)
     }
 }
@@ -447,11 +450,13 @@ struct V1017BubbleSelectionContractTests {
     @Test func 링크는_고르는_중엔_안_열리고_여는_문은_하나다() throws {
         let code = try BS17.code(BS17.conversationPath)
         let gate = try BS17.block(of: "final class MessagesBubbleLinkTapGate", in: code)
-        #expect(gate.contains("MessagesBubbleSelection.linkToOpen(") && gate.contains("selectedLength: bubble.selectedRange.length"),
-                "고르는 중에도 링크 누름이 시작한다")
+        // 〔1.0.25 · '@이름'〕 시작 · 끝 두 자리가 같은 판정 `tapTarget` 하나를 지난다(링크 먼저, 그다음 칠한 이름) — 고르는 중이면 nil.
+        #expect(gate.contains("bubble.tapTarget(at: gestureRecognizer.location(in: bubble)) != nil"), "고르는 중에도 링크 누름이 시작한다")
         let view = try BS17.textView()
+        let target = try BS17.block(of: "func tapTarget(at point: CGPoint)", in: view)
+        #expect(target.contains("MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length,"), "누름이 고르는 중인지 안 본다")
         let tapped = try BS17.block(of: "@objc private func tappedLink(", in: view)
-        #expect(tapped.contains("MessagesBubbleSelection.linkToOpen(selectedLength: selectedRange.length"), "끝난 누름이 고르는 중인지 안 본다")
+        #expect(tapped.contains("let target = tapTarget(at: recognizer.location(in: self))"), "끝난 누름이 고르는 중인지 안 본다")
         #expect(tapped.contains("MessagesBubbleLinkDoor.open(url)"))
         #expect(BS17.count("UIApplication.shared.open", in: code) == 1, "여는 길이 문 밖에 또 있다")
         for system in ["NSAttributedString.Key.link", "[.link", ".link:", "linkTextAttributes"] {

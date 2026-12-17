@@ -48,7 +48,7 @@ struct MeGachaMachineTests {
         #expect(!store.isPulling && harness.requests(rpc: "shop_state").count == 2)
         let firstBody = try #require(harness.requests(rpc: "gacha_pull").last?.jsonBody)
         // 1.0.18 번들은 9 를 싣는다(빼빼로 · 흑우 · 루비 · 개발 초상까지 그릴 수 있다 — 번호는 누적이다).
-        #expect(Set(firstBody.keys) == ["p_protocol", "p_request_id"] && firstBody["p_protocol"] as? Int == ShopWire.reindeerProtocol)
+        #expect(Set(firstBody.keys) == ["p_protocol", "p_request_id"] && firstBody["p_protocol"] as? Int == ShopWire.snowmanProtocol)
 
         // ② 중복(여우) — 칩이 0 → 1 로 오른다.
         harness.enqueue("gacha_pull", Fixture.pullOK("fox", duplicate: true, shards: 1, ruby: 100))
@@ -282,8 +282,11 @@ struct MeGachaMachineTests {
         #expect(screens.contains("onPull: { showsGachaMachine = true }"), "카드 [뽑기] 가 덮개를 안 연다")
         #expect(screens.components(separatedBy: "store.isGachaOnly(id) else { return }\n                                showsGachaMachine = true").count - 1 == 1,
                 "상점의 금 타일이 덮개를 안 연다")
-        #expect(screens.contains("if store.showsGacha, !store.isOwned(id), store.isGachaOnly(id) {\n                showsGachaMachine = true"),
-                "고르기의 금 타일이 덮개를 안 연다")
+        // 〔B12〕 고르기 칸 누름은 판정 하나(`MeCharacterPickerRules.tap`)를 지난다 — 안 가진 뽑기 전용은 기계.
+        #expect(screens.contains("case .openGachaMachine: showsGachaMachine = true"), "고르기의 금 타일이 덮개를 안 연다")
+        #expect(MeCharacterPickerRules.tap(showsGacha: true, owned: false, gachaOnly: true, unlocked: false) == .openGachaMachine)
+        #expect(MeCharacterPickerRules.tap(showsGacha: false, owned: false, gachaOnly: true, unlocked: false) == .explain,
+                "뽑기가 닫힌 서버에서 기계를 연다")
         #expect(screens.contains("case \"machine\": showsGachaMachine = true"), "데모 장면(-AingCheckDemoMeGacha machine)이 없다")
 
         let haptics = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeGachaHaptics.swift")

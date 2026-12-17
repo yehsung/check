@@ -943,8 +943,9 @@ import Testing
         #expect(!screen.contains("moveSerial") && !screen.contains("softDropSerial"),
                 "걸음마다 햅틱을 울린다 — L5 초당 213회는 탭틱이 낼 수 없는 속도다")
 
-        // 접근성: 테트리스만 직접 조작 트레잇을 뺀다(셀 15~18pt 를 눈 없이 겨냥할 수 없다).
-        #expect(screen.contains("kind == .tetris ? [] : [.allowsDirectInteraction]"))
+        // 접근성: 테트리스는 직접 조작 트레잇을 뺀다(셀 15~18pt 를 눈 없이 겨냥할 수 없다). 언덕도 뺀다(1.0.24 후보 —
+        // 조작이 캔버스가 아니라 아래 페달 둘이다). 나머지 셋은 그대로 건다.
+        #expect(screen.contains("kind == .tetris || kind == .hill ? [] : [.allowsDirectInteraction]"))
         #expect(screen.contains("AccessibilityNotification.Announcement("), "이동 액션 뒤에 아무 말도 안 한다")
         // 값에는 느린 것만 — 조각·열·행은 보이스오버가 자기 말을 끊는다.
         #expect(screen.contains("GamesMiniGameText.tetrisValue(score:"))
@@ -984,8 +985,10 @@ import Testing
         // 2026-09-23. 서버 마이그레이션이 실서버에 올라가고 실호출로 확인된 뒤에 열었다
         // (`minigame_start_round('tetris')` → ok). 그 전에 열었으면 전원이 판을 돌리는데 기록이 하나도 안 남는다.
         // 폰 1.0.15 에서 길건너가 더해졌다 — 그 짝(목록 ↔ 딥링크)은 `V1015CrossyPhoneTests` 가 따로 잰다.
-        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy])
-        #expect(AingRoute.MiniGame.allCases.map(\.rawValue) == ["timing", "flappy", "tetris", "crossy"])
+        // 폰 1.0.24 후보에서 언덕 드라이브 — 그 짝은 `V1024HillPhoneTests` 가 따로 잰다.
+        // 폰 1.0.25 에서 아잉 탱크가 그 뒤에(대표 #d_ln8ChyZNC6hy) — 그 짝은 `V1024Tank…` 시험이 따로 잰다.
+        #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill, .tank])
+        #expect(AingRoute.MiniGame.allCases.map(\.rawValue) == ["timing", "flappy", "tetris", "crossy", "hill", "tank"])
 
         // ★ 여기가 이 테스트의 핵심이다. 위 둘은 '값이 있다'만 말하고, 오배달은 **값이 있는데 잘못 접힐 때** 난다.
         //   그래서 딥링크 문자열부터 화면 목적지까지 **실제로 통과시켜** 본다 — 한쪽만 넓혔거나 접는 식이
@@ -1007,10 +1010,16 @@ import Testing
                 "접는 식이 되살아났다 — 넷째 게임이 조용히 플래피로 오배달된다")
         #expect(store.contains("case .tetris: kind = .tetris"), "빠짐없는 switch 가 아니다")
 
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case .tetris: tetris(geo.size)"), "테트리스 타일 그림이 비어 있다")
-        #expect(tab.contains("LazyVGrid(columns: Self.tileColumns"), "타일이 아직 한 줄짜리 HStack 이다 — 셋이 넘친다")
-        #expect(tab.contains("MiniGameKind.phoneCases"), "타일이 폰 목록을 안 돈다")
+        // 〔새 디자인 1단계〕 타일 → 게임 고르기 칸(GAMES-HUB §7-3): 칸은 공용 목록을 돌고 폰 게임만 세우며, 그림은 앱 안 `hub-tetris.webp`.
+        let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(GamesHubCatalog.entry("tetris")?.artKey == "tetris" && MobileArtNames.url(MobileArtNames.hub("tetris"), ext: "webp") != nil,
+                "테트리스 칸 그림이 비어 있다")
+        // 〔B15〕 칸마다 오늘(서울 날)을 넘겨 '새 게임'을 붙인다 — 도는 목록은 그대로 공용 목록.
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown`)만 걸러 낸 공용 목록 — 테트리스는 내린 목록에 없다.
+        #expect(hub.contains("GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }"),
+                "칸이 공용 목록을 안 돈다")
+        #expect(!GamesTakedown.hides("tetris"), "테트리스가 내린 목록에 들었다")
+        #expect(hub.contains("guard kind.isPhoneSupported else { return nil }"), "칸이 폰 목록을 안 거른다")
     }
 }
 

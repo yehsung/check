@@ -316,7 +316,9 @@ package enum MessagesComposerRules {
     /// 입력칸 위(또는 이모티콘 시트 안) 한 줄(1.0.17): **집중 사유가 먼저이고 늘 뜬다**, 없으면 지난 결과 문구(전송 실패 · 왕복 중).
     /// 집중은 상태라 지금 일이고 결과는 지난 일이다 — "보냈어요"류가 떠 있는 채 상대가 집중을 켜면 다음 말이 왜 안 가는지가 먼저다
     /// (맥 `CheckMessageView` 입력줄의 `noticeLine` 과 같은 순서). 한 줄만 돌려준다 — 두 줄이 서면 입력줄이 자라 마지막 말풍선을 덮는다.
-    package static func noticeLine(focus: MessagesFocusBlock?, sendNotice: String?) -> String? {
+    /// 〔1.0.25 · A03〕 `canToggleFocus`(이 폰에서 끌 수 있음)이면 내 집중 사유는 "집중을 끄면 보낼 수 있어요"(옆에 [끄기] 가 서는 자리의 글).
+    package static func noticeLine(focus: MessagesFocusBlock?, sendNotice: String?, canToggleFocus: Bool = false) -> String? {
+        if focus == .myself, canToggleFocus { return MessagesFocusText.offPrompt }
         if let focus { return focus.notice }
         guard let sendNotice, !sendNotice.isEmpty else { return nil }
         return sendNotice
@@ -694,13 +696,13 @@ package enum MessagesListRules {
             .joined(separator: " ")
     }
 
-    /// 목록 줄 오른쪽 위 시각(시안 B 03): 오늘이면 "13:58"(24시간제 — 대화 말풍선 곁 시각과 같은 글자), 아니면 "어제"·"9월 8일".
-    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다. 30일 목록 줄(1.0.23)은 "9월 8일"까지 나온다.
-    package static func timeText(_ date: Date, now: Date, calendar: Calendar = MobileRelativeTime.kst) -> String {
-        if calendar.isDate(date, inSameDayAs: now) {
-            return MessageThreadBuilder.clockText(date, calendar: calendar)
-        }
-        return MessageThreadBuilder.dayLabel(date, now: now, calendar: calendar)
+    /// 목록 줄 오른쪽 위 시각(시안 B 03): 오늘이면 "13:58"(24시간제 — 대화 말풍선 곁 시각과 같은 글자), 아니면 "어제"·"9월 8일"·지난해 "2025. 12. 4.".
+    /// 상대 시각("6분 전")을 쓰지 않는 이유: 대화 화면의 시각과 같은 눈금이어야 줄과 말풍선을 맞춰 읽는다.
+    /// 〔1.0.25 · F16 — 대표 #d_xmRAvukTIJBd "오늘 시각은 13:58"〕 세 기기 공용 `ChatListTime` 하나만 부른다(안드로이드 판 14 · 맥과 같은 정답표
+    /// `Tests/checkTests/Fixtures/chat-list-time/cases.tsv`). 1:1 목록 줄과 그룹 대화방 목록 줄이 이 함수를 같이 쓴다.
+    /// 전에는 앞선 날짜(기기 시계가 느릴 때) 글에 날짜가 섰고, 지난해 글에 해가 안 붙었다.
+    package static func timeText(_ date: Date, now: Date, calendar: Calendar = ChatListTime.calendar) -> String {
+        ChatListTime.text(date: date, now: now, calendar: calendar)
     }
 
     /// 큰 제목 아래 한 줄("안 읽은 메시지 3"). 0 이면 nil(한 줄을 비운다 — "0" 을 세우지 않는다).
@@ -1162,6 +1164,23 @@ package enum MessagesFocusText {
     package static let conversationChip = "집중 중"
     /// 보이스오버가 사람 줄 · 이름표 · 얼굴 띠에 덧붙이는 말(칩 하나를 따로 읽는 자리에서는 칩 자신의 이름이기도 하다 — `FocusChip`).
     package static let accessibility = "집중 중"
+
+    // 〔1.0.25 · A03〕 폰에서 집중 켜고 끄기(결재 #d_vkfEbEcxfnMp "지금 하기" — 11-03 #d_ldP912RctnTt "안내만 (단추 없음)"을 뒤집는다).
+    // 글자는 안드로이드 판 10 WP-17(`MessagesFocusText` — core/stores MessagesRules.kt)과 한 글자도 다르지 않게.
+    /// 입력줄 위 · 대화 목록 위 한 줄(내가 집중 중이고 이 폰에서 끌 수 있을 때). 옆에 [`offAction`].
+    package static let offPrompt = "집중을 끄면 보낼 수 있어요"
+    package static let offAction = "끄기"
+    /// 지금 탭 오른쪽 위 단추 — 꺼짐(옅은 단추) · 켜짐(채운 단추).
+    package static let buttonOff = "집중"
+    package static let buttonOn = "집중 중"
+    /// 나 → 설정 '안전' 절 맨 위 스위치.
+    package static let settingsTitle = "집중 모드"
+    package static let settingsDetail = "켜 두면 찌르기 · 메시지 · 게임 신청을 받지 않아요 · 나도 찌르기와 메시지를 보낼 수 없어요"
+    /// `set_focus_mode` 가 `denied` 로 답했다(켜려다 · 끄려다).
+    package static let deniedOn = "지금은 집중 모드를 켤 수 없어요"
+    package static let deniedOff = "지금은 집중 모드를 끌 수 없어요"
+    /// 연결 · 서버 오류 · 모르는 낱말.
+    package static let changeFailed = "집중 모드를 바꾸지 못했어요. 잠시 후 다시 시도해 주세요"
 }
 
 package enum MessagesFocusRules {
@@ -1214,6 +1233,12 @@ package enum MessagesFocusRules {
     /// (대표 답 #d_ldP912RctnTt "안내만 (단추 없음)") — 그래서 문장이 "맥에서 끄라"다.
     package static func listNotice(myFocus: Bool?) -> String? {
         myFocus == true ? MessagesFocusBlock.myself.notice : nil
+    }
+
+    /// 〔1.0.25 · A03〕 내 집중을 이 폰에서 끌 수 있을 때 입력줄 위 · 목록 위 사유 줄이 [끄기] 줄로 바뀌는가(안드로이드 `showsFocusOffAction`).
+    /// 끌 수 없으면(옛 서버 · 함수 없음) 지금까지의 "…맥에서 집중을 끄면…" 한 줄 그대로.
+    package static func showsOffAction(myFocus: Bool?, canToggle: Bool) -> Bool {
+        myFocus == true && canToggle
     }
 }
 

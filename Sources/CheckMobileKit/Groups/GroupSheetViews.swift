@@ -23,16 +23,21 @@ struct GroupSheetChrome<Content: View>: View {
             .background(MobileTheme.background.ignoresSafeArea())
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // 〔새 디자인 §10 · C12〕 시트 머리 = 왼쪽 ✕(모든 시트와 같은 자리 — 옛 그룹 시트만 오른쪽) · 가운데 제목 type17.
                 ToolbarItem(placement: .principal) {
                     HStack(spacing: 8) {
-                        Text(title).font(.headline)
-                        if let trailingTitle { Text(trailingTitle).font(.subheadline).foregroundStyle(MobileTheme.label2) }
+                        Text(title).font(MobileTheme.type17).foregroundStyle(MobileTheme.label)
+                        if let trailingTitle { Text(trailingTitle).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2) }
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .disabled(closeDisabled)
-                        .accessibilityLabel(GroupsText.close)
+                ToolbarItem(placement: .cancellationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(MobileTheme.label)
+                    }
+                    .disabled(closeDisabled)
+                    .accessibilityLabel(GroupsText.close)
                 }
             }
         }
@@ -127,7 +132,7 @@ struct GroupInviteSheet: View {
                 Toggle(GroupsText.approvalSwitch, isOn: Binding(get: { home.joinNeedsApproval },
                                                                 set: { value in Task { await groups.setSwitch(groupID, .joinNeedsApproval, value) } }))
                     .labelsHidden()
-                    .tint(MobileTheme.accentFill)
+                    .tint(MobileTheme.accent)
                     .disabled(!GroupsRules.isOwner(card))
             }
             GroupRow(divider: .none) {
@@ -257,7 +262,7 @@ struct GroupGoalSheet: View {
             VStack(alignment: .leading, spacing: 14) {
                 InsetGroup {
                     GroupRow(divider: .none) {
-                        Stepper(GroupsText.goalHoursOption(hours), value: $hours, in: 1...80)
+                        Stepper(GroupsText.goalHoursOption(hours), value: $hours, in: GroupsRules.goalHoursRange)
                     }
                 }
                 Button(GroupsText.save) {
@@ -267,7 +272,10 @@ struct GroupGoalSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .onAppear { hours = groups.home(groupID)?.weeklyGoalHours ?? 20 }
+        .onAppear {
+            let saved = groups.home(groupID)?.weeklyGoalHours ?? 20
+            hours = min(GroupsRules.goalHoursRange.upperBound, max(GroupsRules.goalHoursRange.lowerBound, saved))
+        }
         .groupToast(groups)
     }
 }
@@ -303,6 +311,10 @@ struct GroupMyGroupsSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(request.name).font(.body.weight(.semibold)).foregroundStyle(MobileTheme.label).lineLimit(1)
                                     Text(GroupsText.waitingApproval).font(.footnote).foregroundStyle(MobileTheme.label2)
+                                    // 〔1.0.25 · GGL §3-2〕 보낸 요청 줄에도 막힌 게임 한 줄.
+                                    if let line = request.gameBlocksLine {
+                                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                                    }
                                 }
                                 Spacer(minLength: 0)
                                 Button(GroupsText.cancelRequest) { Task { await groups.cancelOutgoing(request.id) } }
@@ -324,6 +336,8 @@ struct GroupMyGroupsSheet: View {
 
     private func groupRow(_ item: GroupChipItem, isLast: Bool) -> some View {
         let card = groups.cards[item.id]
+        let isSelected = groups.selectedID == item.id
+        let badge = GroupsRules.myGroupBadge(item, card: card)
         return Button {
             groups.select(item.id)
             dismiss()
@@ -341,11 +355,19 @@ struct GroupMyGroupsSheet: View {
                     }
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                // 〔B11e ②③ · 두 폰 합의 12-11〕 배지 하나(안 읽은 대화 · 없으면 받은 가입 요청) · 지금 고른 그룹 = 오른쪽 체크 accent, 나머지 = ›.
+                if let badge { CountBadge(badge.count, muted: badge.muted) }
+                if isSelected {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(MobileTheme.accent)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(MobileTheme.label3)
+                }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var addBlock: some View {

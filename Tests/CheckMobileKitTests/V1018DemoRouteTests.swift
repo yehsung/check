@@ -13,6 +13,7 @@ import Testing
         let rows: [(String, S, GamesDestination, Bool, Bool)] = [
             ("games/mahjong", .mahjongLobby, .mahjong, false, false),
             ("games/mahjong/practice", .mahjongPractice, .mahjong, true, false),
+            ("games/mahjong/result", .mahjongResult, .mahjong, false, false),
             ("games/alkkagi", .alkkagiLobby, .alkkagi, false, false),
             ("games/alkkagi/practice", .alkkagiPractice, .alkkagi, false, true),
         ]

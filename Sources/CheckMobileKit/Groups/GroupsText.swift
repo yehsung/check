@@ -70,7 +70,8 @@ package enum GroupsText {
     package static let hideFailed = "가리지 못했어요 · 잠시 뒤 다시 해 주세요"
     package static let unhideFailed = "다시 보이게 하지 못했어요 · 잠시 뒤 다시 해 주세요"
     package static let photoLabel = "사진"
-    package static let composerPlaceholder = "메시지 보내기"
+    /// 〔새 디자인 3단계 · C22〕 1:1 쓰기 칸과 같은 자리글 하나(`MessagesComposerRules.placeholder`).
+    package static let composerPlaceholder = MessagesComposerRules.placeholder
     package static let resend = "다시 보내기"
     package static let sendFailed = "보내지 못했어요"
     /// 대화방 사진(명세 쓰기 칸 · MS-02).
@@ -98,17 +99,36 @@ package enum GroupsText {
     package static let noGoal = "그룹 목표가 아직 없어요"
     package static func percent(_ value: Int) -> String { "\(value)%" }
     package static let tileChat = "대화방"
-    package static let tileInvite = "초대 · 요청"
+    /// 〔새 디자인 2단계 · 그룹 화면〕 3열 단추 [초대 n](요청 수 배지 — 시안 한 낱말, 안드로이드 `GroupHomeText.invite`).
+    package static let tileInvite = "초대"
+    /// 〔B7〕 [초대] 읽는 말 — 요청 수 배지(그룹장 · 부그룹장)가 있으면 "초대, 가입 요청 2개"(안드로이드와 같은 말).
+    package static func inviteSpoken(pending: Int) -> String { pending > 0 ? "\(tileInvite), 가입 요청 \(pending)개" : tileInvite }
+    /// 〔B7〕 [알림 켬]/[알림 꺼짐] 읽는 말 — 누르면 무엇이 되는지.
+    package static func notifySpoken(muted: Bool) -> String {
+        muted ? "\(tileNotifyOff), 누르면 이 그룹 알림을 켜요" : "\(tileNotifyOn), 누르면 이 그룹 알림을 꺼요"
+    }
+    /// 〔B7〕 '이번 주 순위' 오른쪽 "6명 ›"(그룹 인원) — 누르면 멤버 화면. 읽는 말 "멤버 6명".
+    package static func membersCount(_ count: Int) -> String { "\(count)명" }
+    package static func membersEntrySpoken(_ count: Int) -> String { "멤버 \(count)명" }
     package static let tileNotifyOn = "알림 켬"
     package static let tileNotifyOff = "알림 꺼짐"
     package static let notifyMutedToast = "이 그룹 알림을 껐어요 · 소식은 그대로 오고 소리·알림만 꺼져요"
     package static let notifyUnmutedToast = "이 그룹 알림을 다시 켰어요"
     package static let weekRankingTitle = "이번 주 순위"
     package static let myRowHidden = "이 그룹엔 근무를 안 보여요"
-    package static let homeFooter = [
-        "그룹은 근태 관리용이 아니에요 · 근무를 보이기 싫으면 위에서 끌 수 있어요",
-        "근무를 보이게 한 사람만 순위에 나와요",
-    ]
+    /// 〔새 디자인 2단계 · 그룹 화면〕 정보 판 아래 칸 제목(안드로이드 `GroupHomeText` 와 같은 글).
+    package static let groupAverageTitle = "이번 주 그룹 평균"
+    /// 평균을 모를 때(보인 사람 없음 · 받기 전).
+    package static let unknownAverage = "–"
+    /// "/ 목표 40시간" — 목표가 없으면 nil(줄 · % · 막대 없음).
+    package static func goalSuffix(hours: Int?) -> String? {
+        guard let hours, hours > 0 else { return nil }
+        return "/ 목표 \(hours)시간"
+    }
+    /// 정보 판 이름 아래 "6명 · 공개"(운영자 관리면 "79명 · 운영자 관리"). 역할은 화면이 왕관 + 강조색으로 덧붙인다.
+    package static func homeInfoLine(memberCount: Int, isPublic: Bool, adminManaged: Bool) -> String {
+        "\(memberCount)명 · \(adminManaged ? Self.adminManaged : (isPublic ? visibilityPublic : visibilityPrivate))"
+    }
     package static let homeLoadFailed = "그룹을 불러오지 못했어요"
     /// 〔1.0.24 · F07〕 대화방 첫 쪽을 못 받았다(예전엔 '아직 글이 없어요'가 떴다).
     package static let roomLoadFailed = "대화를 불러오지 못했어요"
@@ -193,6 +213,11 @@ package enum GroupsText {
     package static func transferTitle(_ name: String) -> String { "\(name)님에게 그룹장을 넘길까요?" }
     package static let transferBody = "넘기면 나는 부그룹장이 돼요."
     package static let transferButton = "넘기기"
+    // 〔1.0.25〕 넘기고 나가기(나가기 확인 → [그룹장 넘기기] → 고르기) — 안드로이드 판 14 GroupManageText 와 같은 글.
+    package static let pickSuccessorThenLeave = "그룹장을 넘길 사람을 골라 주세요 · 넘긴 뒤 바로 나가요"
+    package static func transferAndLeaveTitle(_ name: String) -> String { "‘\(name)’님에게 그룹장을 넘기고 나갈까요?" }
+    package static let transferAndLeaveBody = "넘기면 나는 부그룹장이 돼요 · 되돌리려면 새 그룹장이 다시 넘겨 줘야 해요"
+    package static let transferAndLeaveButton = "넘기고 나가기"
     package static let suspendedMember = "이용 정지"
     package static let sendMessage = "메시지 보내기"
     package static let block = "차단"
@@ -247,6 +272,8 @@ package enum GroupsText {
     package static let addGroupTitle = "그룹 더하기"
     package static let codePlaceholder = "초대 코드"
     package static let enter = "들어가기"
+    /// 〔B11e ④〕 승인제 공개 그룹 줄 단추(안드로이드와 같은 글).
+    package static let requestShort = "요청"
     package static let createAllowed = "하루 3개까지 만들 수 있어요"
     package static let createNeedsSocial = "구글·애플로 가입한 계정만 그룹을 만들 수 있어요"
     package static let createSuspended = "이용이 정지된 계정이에요"
@@ -332,22 +359,34 @@ package enum GroupsText {
 
     // 순위 탭(B안 ⑦ · 명세 12)
     package static let rankingsAllChip = "전체"
+    /// 〔B11d〕 순위 탭 머리 범위 메뉴의 보이스오버 이름(값 = 고른 범위 이름).
+    package static let rankingScopeLabel = "순위 범위"
     /// 그룹 모드 세그먼트 첫 칸(켜는 날 전은 지금처럼 '팀 리그').
     package static let workSegment = "근무"
-    package static let leagueTitle = "그룹 리그"
-    package static let leagueNote = "여러 그룹에 든 사람의 근무는 그룹마다 잡혀요 · 공개 그룹(3명 이상)만 나와요"
+    /// 〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕 판 위 기간 줄: '이번 주 · 1인당 평균'(지난 주 '지난주 · 1인당 평균'). 예전 제목 '그룹 리그'와
+    /// 그 아래 긴 안내 줄은 뺐다(§1-3 '긴 설명 문장은 뺀다' — 안드로이드도 없다).
+    package static func leaguePeriod(_ weekName: String) -> String { "\(weekName) · \(RankingsText.leagueAverageHint)" }
     package static let myGroupChip = "내 그룹"
     package static let nobodyWorkingShort = "근무 중 없음"
+    /// 〔1.0.25 출시 전 R49〕 리그 줄 둘째 줄 — 이번 주 기록이 아예 없는 그룹(안드로이드 `RankingsText.leagueWorking` 과 같은 글).
+    package static let leagueNoRecord = "이번 주 기록 없음"
+    /// 〔R49〕 리그 줄 둘째 줄 끝 '목표 40시간'.
+    package static func leagueGoal(_ hours: Int) -> String { "목표 \(hours)시간" }
+    /// 〔R49〕 달성 % 를 모를 때(평균 0 · 목표 모름).
+    package static let leagueNoPercent = "—"
     package static let lockedPrivate = "비공개라 리그엔 안 나가요 · 우리만 봐요"
     package static let lockedTooFew = "근무를 보이는 사람이 3명이 되면 리그에 나가요 · 우리만 봐요"
     package static let leagueEmptyThisWeek = "아직 이번 주 근무한 그룹이 없어요"
     package static let leagueEmptyPastWeek = "그 주엔 근무한 그룹이 없었어요"
-    package static func personTitle(_ weekName: String) -> String { "\(weekName) 순위" }
-    package static let personFooter = "이 그룹에 근무를 보이게 한 사람만 나와요"
+    /// 〔R03 · 시안 §1-3〕 그룹을 고른 근무 판의 기간 줄: '이번 주 · 6명'(그룹 인원 — 모르면 주 이름만). 안드로이드 `peoplePeriod` 와 같은 꼴.
+    /// 예전 제목 '이번 주 순위'와 아래 꼬리 글('이 그룹에 근무를 보이게 한 사람만 나와요')은 뺐다.
+    package static func personPeriod(_ weekName: String, members: Int?) -> String {
+        guard let members, members > 0 else { return weekName }
+        return "\(weekName) · \(memberCount(members))"
+    }
     package static let personEmptyThisWeek = "이번 주 근무를 보인 사람이 아직 없어요"
     package static let personEmptyPastWeek = "그 주엔 근무를 보인 사람이 없었어요"
     package static let meChip = "나"
-    package static func workingFor(_ text: String) -> String { "지금 \(text)째" }
     package static let statusResting = "쉬는 중"
     package static let statusDisconnected = "연결 끊김"
     package static let statusFocus = "집중"
@@ -388,21 +427,32 @@ package enum GroupsText {
     // 〔1.0.24 · 그룹 사진 바꾸기 — 계약 group-photo-1206 §8-2-3 · §8-3-1 · §8-3-2 공통 문구(세 기기 같은 글자)〕
     package static let photoSection = "그룹 사진"
     package static let photoChange = "사진 바꾸기"
-    package static let photoRemove = "지우기"
     package static let photoDone = "완료"
     package static let photoChanged = "그룹 사진을 바꿨어요"
-    package static let photoRemoved = "그룹 사진을 지웠어요"
+    // 〔1.0.25 · 그룹 만들 때 사진 필수 — 대표 #d_m5z8s2VhxRtW · 인계 group-photo-required-1211 §1 · §3 · §7〕 세 기기 같은 글(안드로이드 GroupPhotoText).
+    package static let createPick = "그룹 사진 고르기"
+    package static let createPicked = "그룹 사진 · 눌러서 바꾸기"
+    package static let createPickedSpoken = "그룹 사진, 눌러서 바꾸기"
+    package static let createNeedPhoto = "그룹 사진을 올려 주세요"
+    package static let createHint = "사진과 이름을 넣으면 만들 수 있어요"
+    package static let bandPromptTitle = "그룹 사진을 올려 주세요"
+    package static let bandPromptDetail = "그룹장·부그룹장에게만 보여요"
+    package static let bandFailedTitle = "그룹 사진을 올리지 못했어요"
+    package static let bandFailedDetail = "고른 사진을 다시 올릴 수 있어요"
+    package static let bandHiddenTitle = "운영자가 그룹 사진을 가렸어요"
+    package static let bandHiddenDetail = "새 사진을 올릴 수 있어요"
+    package static let bandLockedTitle = "운영자가 그룹 사진 바꾸기를 잠갔어요"
+    package static let bandUpload = "올리기"
+    package static let bandRetry = "다시 올리기"
+    /// 홀로 읽히는 자리(설정 '그룹 사진' 칸)의 사진 없는 표지(아잉이 그림).
+    package static let noPhotoSpoken = "그룹 사진 없음"
     package static let photoUploading = "사진을 올리는 중…"
-    package static let photoRemoving = "사진을 지우는 중…"
     package static let photoUnreadable = "이 사진은 쓸 수 없어요. 다른 사진을 골라 주세요"
     package static let photoForbidden = "그룹장·부그룹장만 바꿀 수 있어요"
     package static let photoLockedNote = "운영자가 그룹 사진 바꾸기를 잠갔어요"
     package static let photoHiddenNote = "운영자가 그룹 사진을 가렸어요. 새 사진을 올릴 수 있어요"
     package static let photoRateLimited = "오늘은 그룹 사진을 더 바꿀 수 없어요"
     package static let photoFailed = "올리지 못했어요. 다시 시도해 주세요"
-    package static let photoRemoveFailed = "지우지 못했어요. 다시 시도해 주세요"
-    package static let photoRemoveTitle = "그룹 사진을 지울까요?"
-    package static let photoRemoveBody = "첫 글자 표지로 돌아가요"
     package static let photoCropTitle = "사진 맞추기"
     package static let photoCropHint = "끌어서 옮기고, 두 손가락으로 크기를 맞춰요"
     /// 큰 표지(그룹 화면 정보 카드)를 사진 고르기로 감쌌을 때 읽는 이름.

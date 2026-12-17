@@ -311,6 +311,8 @@ struct GamesChessMatchView: View {
     /// 이 화면(이 판)이 나타난 시각 — [기권] 누름 가드의 기준.
     @State private var shownAt: Date?
     @State private var confirmsResign = false
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -330,10 +332,8 @@ struct GamesChessMatchView: View {
     private func matchBody(match: ChessMatchState, chrome: GamesChessMatchChrome) -> some View {
         GeometryReader { screen in
             ScrollView {
+                // 〔B14〕 결과는 판 위 덮개(`board` 의 overlay) — 판 위 카드(옛 `GamesChessResultCard`)는 없앴다.
                 VStack(alignment: .leading, spacing: MobileTheme.space2) {
-                    if let result = chrome.result {
-                        GamesChessResultCard(result: result, me: me, myColor: match.myColor)
-                    }
                     GamesChessPlayerCard(
                         store: store, name: match.opponent.displayName, center: match.opponent.center,
                         characterID: match.opponent.characterID,
@@ -353,7 +353,7 @@ struct GamesChessMatchView: View {
                     GamesChessMoveList(moves: match.moves)
                     footLine(GamesChessMatchLine(text: chrome.plyLine, tint: .quiet))
                     Label(chrome.clockLine, systemImage: "clock")
-                        .font(.footnote)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -375,6 +375,9 @@ struct GamesChessMatchView: View {
         //   대국·결과가 **한 뷰**라 여기 한 줄이 둘을 다 덮는다(결과 카드는 같은 열에 선다).
         //   `toolbar(.hidden, for: .tabBar)` 를 직접 쓰는 것은 게임 폴더 계약으로 금지다 — 공용 수단만 쓴다.
         .hidesTabBar(for: .chessMatch)
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단(로봇 판엔 없다).
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: chrome.isRobotMatch, matchID: match.id),
+                           peerName: match.opponent.displayName)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 GamesNavTitle(title: GamesChessText.title) {
@@ -389,11 +392,16 @@ struct GamesChessMatchView: View {
                     GamesWatcherBadge(count: store.spectatorCount, font: .caption)
                 }
             }
+            // 〔새 디자인 4단계 · §8 대국 머리〕 책 → 로비와 같은 규칙 시트(화면 루트가 코어 깃발로 띄운다).
+            ToolbarItem(placement: .topBarTrailing) {
+                GamesRulesBookButton(label: ChessPhoneText.rulesTitle) { store.isRulesVisible = true }
+            }
         }
         .onAppear { shownAt = store.clock() }
         .onChange(of: match.id) { _, _ in
             shownAt = store.clock()
             confirmsResign = false
+            resultFolded = false
         }
         // 승격 시트: 떠 있는 조건은 **코어의 승격 단계**(`store.promotion`)다 — 화면이 2단을 다시 세지 않는다.
         //
@@ -406,10 +414,9 @@ struct GamesChessMatchView: View {
                 GamesChessPromotionSheet(store: store, prompt: prompt, myColor: match.myColor)
             }
         }
-        // 확인은 **불투명 시트**로(오목이 데인 자리 — 확인 대화상자는 iOS 26 에서 위쪽 말풍선으로 떠
-        // [계속 두기]가 안 보였고, 알림창은 재질이 색을 빨아들여 대비가 1.9:1 이었다).
-        .sheet(isPresented: $confirmsResign) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmsResign) {
+            AingCenterConfirm(
                 title: chrome.isRobotMatch ? GamesChessText.robotResignConfirmTitle
                                            : GamesChessText.resignConfirmTitle,
                 message: chrome.isRobotMatch ? GamesChessText.robotNoRecord
@@ -463,10 +470,27 @@ struct GamesChessMatchView: View {
                 .shadow(color: colorScheme == .dark ? .black.opacity(0.35)
                                                     : Color(red: 80 / 255, green: 50 / 255, blue: 10 / 255).opacity(0.18),
                         radius: 9, y: 6)
-                .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(GamesChessText.boardAccessibility(
                     ply: match.plyCount, turn: match.turn, inCheck: match.isInCheck))
+                // 〔B14〕 결과 덮개 — 판 접근성 요소(.ignore) **바깥**에 얹는다(안쪽이면 덮개 글 · 접기 단추가 읽히지 않는다).
+                .overlay {
+                    if let result = chrome.result {
+                        resultOverlay(result, match: match)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    /// 결과 덮개 — 제목 · 까닭 · 루비 · 환불/기록 없음 한 줄은 `GamesChessMatchChrome.Result` 그대로.
+    private func resultOverlay(_ result: GamesChessMatchChrome.Result, match: ChessMatchState) -> some View {
+        let tone: GamesResultTone = result.isDraw ? .draw : (match.outcome == .won ? .won : .lost)
+        return GamesResultOverlay(title: result.title, tone: tone, reason: result.reason,
+                                  ruby: result.showsRubyDelta ? (result.rubyDelta, result.rubyDeltaText) : nil,
+                                  note: result.rubyNote, isFolded: $resultFolded) {
+            CharacterPortrait(id: me?.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                              badge: .stone(isBlack: match.myColor == .black), expression: tone == .lost ? .negative : .neutral)
         }
     }
 
@@ -484,25 +508,20 @@ struct GamesChessMatchView: View {
     /// 큰 글자에서 버튼이 두 줄로 접히면(`ViewThatFits` · 접근성 크기) 막대가 그만큼 높아지고 `safeAreaInset` 이
     /// 본문을 밀어 준다 — 상한을 두지 않는 까닭은 **이 줄이 잘리면 안 되는 것**이 결함의 정체였기 때문이다.
     private func actionBar(match: ChessMatchState, chrome: GamesChessMatchChrome) -> some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(MobileTheme.separator)
-                .frame(height: MobileTheme.hairline)
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대(화면 바탕 · 불투명) — 대국 중 [기권][무승부 제안] ·
+        // 끝나면 같은 자리 [로비로](+ 로봇 판 [다시 두기]).
+        GamesBottomBar {
             actionRow(match: match, chrome: chrome)
-                .padding(.horizontal, MobileTheme.sideMargin)
-                .padding(.vertical, 10)
         }
-        .background(MobileTheme.surface)
     }
 
     @ViewBuilder
     private func actionRow(match: ChessMatchState, chrome: GamesChessMatchChrome) -> some View {
         switch chrome.actionRow {
         case .finished(let showsPlayAgain):
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { lobbyButton; if showsPlayAgain { playAgainButton(fillsWidth: false).fixedSize() } }
-                VStack(spacing: 10) { if showsPlayAgain { playAgainButton(fillsWidth: true) }; lobbyButton }
-            }
+            GamesResultActions(againTitle: showsPlayAgain ? GamesChessText.playAgain : nil,
+                               lobbyTitle: GamesChessText.backToLobby,
+                               onLobby: { store.backToLobby() }, onAgain: { store.restartAIMatch() })
         case .answerDrawOffer:
             HStack(spacing: 10) {
                 AingButton(GamesChessText.acceptDraw, kind: .filled, size: .md, fillsWidth: true) {
@@ -534,22 +553,9 @@ struct GamesChessMatchView: View {
         }
     }
 
-    private var lobbyButton: some View {
-        AingButton(GamesChessText.backToLobby, kind: .gray, size: .md, fillsWidth: true) {
-            store.backToLobby()
-        }
-    }
-
-    private func playAgainButton(fillsWidth: Bool) -> some View {
-        AingButton(GamesChessText.playAgain, systemImage: "arrow.clockwise", kind: .filled, size: .md,
-                   fillsWidth: fillsWidth) {
-            store.restartAIMatch()
-        }
-    }
-
     private func footLine(_ line: GamesChessMatchLine, weight: Font.Weight = .regular) -> some View {
         Text(line.text)
-            .font(.footnote.weight(weight))
+            .font(weight == .regular ? MobileTheme.type13 : MobileTheme.type13Strong)
             .foregroundStyle(GamesChessInk.color(line.tint))
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -561,8 +567,9 @@ struct GamesChessMatchView: View {
 /// 표의 **뜻**을 폰 토큰으로 옮기는 한 자리(뷰에 색 리터럴을 적지 않는다 — 토큰 규칙).
 enum GamesChessInk {
     static func color(_ tint: GamesChessMatchTint) -> Color {
+        // 〔새 디자인 4단계 · U-04〕 '좋음'(내 차례 · 넉넉한 시계 · 이김) = accent — 초록은 '근무 중' 뜻만.
         switch tint {
-        case .good: return MobileTheme.working
+        case .good: return MobileTheme.accent
         case .bad: return MobileTheme.danger
         case .warn: return MobileTheme.pending
         case .quiet: return MobileTheme.label2
@@ -571,7 +578,7 @@ enum GamesChessInk {
 
     static func dot(_ tint: GamesChessMatchTint) -> Color {
         switch tint {
-        case .good: return MobileTheme.workingDot
+        case .good: return MobileTheme.accent
         case .bad: return MobileTheme.danger
         case .warn: return MobileTheme.pendingDot
         case .quiet: return MobileTheme.offWorkDot
@@ -581,7 +588,7 @@ enum GamesChessInk {
 
 // MARK: - 두 사람 카드
 
-/// 플레이어 한 장: 얼굴 · 이름(+ 센터 · '나') · 색 점 + 색 이름 · **자기 시계**. 차례인 카드만 초록 테두리.
+/// 플레이어 한 장: 얼굴 32 · 이름(+ 센터 · '나') · 색 점 + 색 이름 · **자기 시계**. 차례인 띠만 accentLine 테(새 디자인 4단계).
 /// 시계가 **둘** 있는 것이 오목과 가장 다른 점이다 — 둘이 같은 값을 보이면 한쪽이 안 그려진 것이다.
 struct GamesChessPlayerCard: View {
     let store: ChessStore
@@ -597,38 +604,31 @@ struct GamesChessPlayerCard: View {
     let isTurn: Bool
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
-            CharacterPortrait(id: characterID, mood: mood, size: 44,
+        // 〔새 디자인 4단계〕 선수 띠(`GamesPlayerBand`) — 체스는 시계가 **둘**이라 차례가 아니어도 오른쪽 시계가 선다.
+        GamesPlayerBand(isTurn: isTurn, status: nil) {
+            CharacterPortrait(id: characterID, mood: mood, size: GamesPlayerBandMetrics.face,
                               badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(color == .white ? Color.white : Color.black)
-                        .overlay(Circle().strokeBorder(MobileTheme.label3, lineWidth: 1))
-                        .frame(width: 10, height: 10)
+        } name: {
+            PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe, font: MobileTheme.type15Strong)
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(color == .white ? Color.white : Color.black)
+                    .overlay(Circle().strokeBorder(MobileTheme.label3, lineWidth: 1))
+                    .frame(width: 10, height: 10)
+                    .accessibilityHidden(true)
+                Text(GamesChessText.stoneName(color))
+                    .font(MobileTheme.type12Regular)
+                    .foregroundStyle(MobileTheme.label2)
+                if isRobot {
+                    Image(systemName: "cpu")
+                        .font(.caption2)
+                        .foregroundStyle(MobileTheme.accent)
                         .accessibilityHidden(true)
-                    Text(GamesChessText.stoneName(color))
-                        .font(MobileTheme.rowSubtitle)
-                        .foregroundStyle(MobileTheme.label2)
-                    if isRobot {
-                        Image(systemName: "cpu")
-                            .font(.caption2)
-                            .foregroundStyle(MobileTheme.accent)
-                            .accessibilityHidden(true)
-                    }
                 }
             }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
-            GamesChessClockLeaf(store: store, color: color, isTurn: isTurn)
+        } trailing: {
+            GamesChessClockLeaf(store: store, color: color, isTurn: isTurn, isMine: isMySeat)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
@@ -640,6 +640,8 @@ struct GamesChessClockLeaf: View {
     let store: ChessStore
     let color: ChessColor
     let isTurn: Bool
+    /// 내 자리 시계(차례일 때 accent — 상대 차례 시계는 label).
+    var isMine: Bool = false
 
     var body: some View {
         // ★ `now` 는 **스토어 시계**다(`TimelineView` 는 다시 그리게 깨우는 펌프일 뿐 — `context.date` 를 쓰지 않는다).
@@ -647,16 +649,16 @@ struct GamesChessClockLeaf: View {
         TimelineView(.animation(minimumInterval: 0.2, paused: !store.isWindowVisible || !isTurn)) { _ in
             let remaining = store.remainingSeconds(color, now: store.clock()) ?? 0
             let face = GamesChessMatchChrome.clockFace(seconds: remaining, isTurn: isTurn)
+            // 〔새 디자인 4단계 · SCREENS §8〕 시계 글자 type17 500 고정폭 · 칸 바탕 없음. 뜻(`clockFace`)은 그대로 —
+            // 차례 아님 label2 · 차례 10초 이하 danger · 그 밖 차례는 내 것 accent / 상대 label(앰버 단계 없음).
+            let tint: Color = face.tint == .quiet ? MobileTheme.label2
+                : (face.tint == .bad ? MobileTheme.danger : (isMine ? MobileTheme.accent : MobileTheme.label))
             Text(face.text)
-                .font(MobileTheme.number(.title3, weight: .bold))
+                .font(MobileTheme.type17Num)
                 .monospacedDigit()
-                .foregroundStyle(GamesChessInk.color(face.tint))
+                .foregroundStyle(tint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(isTurn ? MobileTheme.fill : MobileTheme.fill2))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(GamesChessMatchChrome.clockAccessibility(seconds: remaining, color: color))
         }
@@ -672,7 +674,7 @@ struct GamesChessClockLeaf: View {
 ///   한 글자도 달라지지 않지만, 시계를 꽂은 배선에서는 갈린다: 고정 시계 데모(`MobileClock.demoInstant`)에서
 ///   진행 중 대국 화면이 **전부** "시간이 다 됐어요 · 결과를 확인하고 있어요" + 차례 쪽 시계 "0.0" 으로 떴다
 ///   (실측 — 26일치 어긋남이 흐른 시간으로 계산됐다). 그래서 "내 차례"·"체크!"·살아 있는 시계를 한 번도 못 찍었다.
-///   폰 게임 폴더의 다른 잎 뷰 전부가 이미 스토어 시계를 쓴다(`GamesGomokuTurnRing` · `GamesChessLiveRow`) —
+///   폰 게임 폴더의 다른 잎 뷰 전부가 이미 스토어 시계를 쓴다(`GamesGomokuTurnClock` · `GamesChessLiveRow`) —
 ///   체스 잎 둘만 갈려 있었다. `TimelineView` 는 **다시 그리게 깨우는 펌프**로만 쓴다.
 ///
 /// ★ 시각을 **주입하는 것이 아니다**: 운영 경로도 같은 한 줄을 지나고 그 시계가 벽시계다(분기가 없다 —
@@ -754,73 +756,6 @@ struct GamesChessMoveList: View {
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(isLast ? MobileTheme.accentTint : MobileTheme.fill))
-    }
-}
-
-// MARK: - 결과 카드
-
-/// 승/패/무 · 끝난 이유 · 루비 변화. 판은 **그대로 아래 남는다**(마지막 수가 보인다).
-struct GamesChessResultCard: View {
-    let result: GamesChessMatchChrome.Result
-    let me: GamesMeIdentity?
-    let myColor: ChessColor
-
-    var body: some View {
-        InsetGroup {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 14) {
-                    portrait
-                    texts
-                    Spacer(minLength: 6)
-                    if result.showsRubyDelta { rubyDelta }
-                }
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) { portrait; Spacer(minLength: 6); if result.showsRubyDelta { rubyDelta } }
-                    texts
-                }
-            }
-            .padding(MobileTheme.cardPadding)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var portrait: some View {
-        CharacterPortrait(id: me?.characterID, mood: me?.mood ?? .plain, size: 60,
-                          badge: .stone(isBlack: myColor == .black))
-    }
-
-    private var texts: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(result.title)
-                .font(MobileTheme.title(.title2))
-                .foregroundStyle(GamesChessInk.color(result.tint))
-                .fixedSize()
-            Text(result.reason)
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
-            if let note = result.rubyNote {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var rubyDelta: some View {
-        HStack(spacing: 4) {
-            RubyIcon(size: 24)
-                .opacity(result.rubyDelta < 0 ? 0.5 : 1)
-            Text(result.rubyDeltaText)
-                .font(MobileTheme.number(.title2, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(result.rubyDelta > 0 ? MobileTheme.working
-                                 : (result.rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label))
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(GamesChessText.rubyDeltaAccessibility(result.rubyDeltaText))
     }
 }
 

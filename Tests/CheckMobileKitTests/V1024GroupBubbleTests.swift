@@ -106,18 +106,19 @@ struct V1024GroupBubbleTests {
     @Test("배선: 그룹 글 · 사진 설명이 1:1 글 칸(꾸밈 폭 · [차단] · '이 글 신고하기')을 쓰고 바깥 .contextMenu 복사가 없다 · 말풍선 보이스오버 · 차단 시트 · 열쇠에 폭")
     func wiring() throws {
         let chat = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
-        #expect(chat.contains("case.text(letraw):bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending)"))
-        #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false)}".filter { !$0.isWhitespace }))
-        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,onReport:onReport,wholeCopyRaw:MessagesBubbleSelection.wholeCopyRaw(body:raw),format:format,onBlock:onBlock,reportTitle:GroupsText.reportMessageAction,onHide:onHide)"))
+        // 〔1.0.25 · '@이름'〕 끝에 부른 자리의 기준 본문(`mentionBody`)과 자리 · 이름 누름 · 테두리가 붙었다(V1025GroupChatMentionTests).
+        #expect(chat.contains("case.text(letraw):bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending,mentionBody:raw)"))
+        #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false,mentionBody:caption)}".filter { !$0.isWhitespace }))
+        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,onReport:onReport,wholeCopyRaw:MessagesBubbleSelection.wholeCopyRaw(body:raw),format:format,onBlock:onBlock,reportTitle:GroupsText.reportMessageAction,onHide:onHide,"))
         #expect(!chat.contains("UIPasteboard.general.string=raw}"), "글 말풍선에 옛 길게 누르기 [복사] 메뉴가 남았다")
         #expect(chat.contains(".accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))"))
         // 〔1.0.24 · A46〕 [가리기] · [다시 보이기]가 뒤에 붙었다(V1024ChatHideTests).
-        #expect(chat.contains("onReport:reportAction(message),onOpenSender:openSenderAction(message),format:groups.chatFormat,onBlock:blockAction(message),onHide:hideAction(message),onUnhide:unhideAction(message))"))
+        #expect(chat.contains("onReport:reportAction(message),onOpenSender:openSenderAction(message),format:groups.chatFormat,onBlock:blockAction(message),onHide:hideAction(message),onUnhide:unhideAction(message),"))
         #expect(chat.contains("guardGroupsRules.canBlockSender(message,blockAvailable:messageStore!=nil,alreadyBlocked:blocked)elsereturnnil}"
                     .replacingOccurrences(of: "elsereturnnil", with: "else{returnnil")))
         #expect(chat.contains("MessagesBlockConfirmSheet(peerName:target.name,onConfirm:{blockTarget=nilmessageStore?.blockPeer(target.userID)}"))
         let bubble = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }
-        #expect(bubble.contains("Shown(text:text,isMine:isMine,dynamicTypeSize:context.environment.dynamicTypeSize,format:format)"),
+        #expect(bubble.contains("Shown(text:text,isMine:isMine,dynamicTypeSize:context.environment.dynamicTypeSize,format:format,"),
                 "꾸밈 폭이 열쇠에 없다 — 서버가 스위치를 꺼도 열린 방이 그대로 서식")
         #expect(bubble.contains("block:blockMenuItem(),fallbackCopy:"))
         let sync = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupsSync.swift").filter { !$0.isWhitespace }

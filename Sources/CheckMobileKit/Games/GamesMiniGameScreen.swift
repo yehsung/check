@@ -64,6 +64,23 @@ struct GamesMiniGameScreen: View {
                         .allowsHitTesting(!controller.isFrozen)
                         .accessibilityHidden(controller.isFrozen)
                 }
+                // 언덕 페달 줄(설계서 §5.3 — 테트리스 버튼 줄 자리). 얼면 흐리게 · 못 누르게 — 누르고 있던 손가락은 제스처가
+                // 취소되며 놓음을 건네고, 그 전에 구동기가 이미 둘 다 놓았다(`setPauseState`).
+                if kind == .hill, let controller = hub.controller, controller.kind == kind {
+                    GamesHillPedalRow(gasHeld: controller.hill.gasHeld, brakeHeld: controller.hill.brakeHeld,
+                                      onPedal: { pedal, pressed in controller.setHillPedal(pedal, pressed: pressed) },
+                                      onRelease: { controller.releaseHillPedals() })
+                        .opacity(controller.isFrozen ? 0.35 : 1)
+                        .allowsHitTesting(!controller.isFrozen && !framesFrozen)
+                        .accessibilityHidden(controller.isFrozen)
+                }
+                // 아잉 탱크 — 조작 띠는 **캔버스 밖 아래**(설계서 §7.2 — 화면비 상수를 안 건드린다). 정지 중에는 죽어 있다.
+                if kind == .tank, let controller = hub.controller, controller.kind == kind {
+                    GamesTankControls(controller: controller)
+                        .frame(width: width)
+                        .opacity(controller.isFrozen ? 0.35 : 1)
+                        .allowsHitTesting(!controller.isFrozen)
+                }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !hub.isPublic {
@@ -92,6 +109,10 @@ struct GamesMiniGameScreen: View {
         .onAppear {
             refreshHz = GamesDisplay.maximumFramesPerSecond
             hub.openScreen(kind)
+            // 탱크 그림(Storage `game-art/tank/<이름>@3x.png`)은 화면이 처음 뜰 때 프로세스당 한 번 받는다(데모 · 시험 · 주입은 안 받음).
+            if kind == .tank {
+                GamesTankArt.shared.refreshIfNeeded(projectURL: store.context.service.projectURL, isDemo: store.context.isDemo)
+            }
             applyDemoSeed()
         }
         .onDisappear { hub.closeScreen(kind) }
@@ -121,11 +142,15 @@ struct GamesMiniGameScreen: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) {
                     bestLabel(best)
+                    courseChip
                     Spacer(minLength: 6)
                     rankLabel(rank)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    bestLabel(best)
+                    HStack(spacing: 10) {
+                        bestLabel(best)
+                        courseChip
+                    }
                     rankLabel(rank)
                 }
             }
@@ -140,9 +165,24 @@ struct GamesMiniGameScreen: View {
         }
     }
 
+    /// 언덕만: "12월 6일 코스"(설계서 §5.3 머리 줄 — 하루 한 코스라 오늘이 어느 길인지 말한다). 글자는 판의 씨앗에서 읽는다.
+    @ViewBuilder
+    private var courseChip: some View {
+        if kind == .hill, let controller = hub.controller, controller.kind == kind {
+            Text(GamesMiniGameText.hillCourseChip(seed: controller.hill.seed))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(MobileTheme.fill))
+                .fixedSize()
+        }
+    }
+
     private func bestLabel(_ best: Int) -> some View {
         Label {
-            Text(GamesMiniGameText.bestLine(best)).monospacedDigit()
+            Text(GamesMiniGameText.bestLine(best, kind: kind)).monospacedDigit()
         } icon: {
             // 트로피는 금(순위 메달 색) — 앰버는 연결 끊김·대기 전용이다.
             Image(systemName: "trophy.fill").foregroundStyle(MobileTheme.gold)
@@ -191,11 +231,14 @@ struct GamesMiniGameScreen: View {
             .contentShape(Rectangle())
             // ⚠️ `.gesture` 는 **이 자리 하나**다. `if kind == .tetris` 로 모디파이어 자체를 갈라 붙이면 뷰 정체성이
             // 갈려 SwiftUI 가 제스처를 다시 만든다 — 갈래는 클로저 **안**에 둔다.
-            .gesture(canvasDrag(controller))
+            .gesture(canvasDrag(controller, width: width))
             .sensoryFeedback(.impact(weight: .light), trigger: controller.tapSerial)
             .sensoryFeedback(.impact(flexibility: .rigid), trigger: controller.hardDropSerial)
             .sensoryFeedback(.impact(weight: .heavy), trigger: controller.lineClearSerial)
+            .sensoryFeedback(.impact(weight: .medium), trigger: controller.enemyHitSerial)
             .sensoryFeedback(.error, trigger: controller.gameOverSerial)
+            // 언덕: 커피를 **주울 때만** 가벼운 햅틱 한 번(설계서 §5.3). 페달 누름에는 없다(연속 입력이라 시끄럽다).
+            .sensoryFeedback(.impact(weight: .light), trigger: controller.coffeeSerial)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(GamesMiniGameText.canvasAccessibility(kind))
             .accessibilityValue(accessibilityValue(controller))
@@ -203,7 +246,8 @@ struct GamesMiniGameScreen: View {
             .accessibilityHidden(controller.isFrozen)
             // 테트리스에는 **직접 조작 트레잇을 걸지 않는다**: 셀이 15~18pt 인 판에서 눈 없이 겨냥하라는 뜻이라
             // 실질 조작이 불가능하다. 두 게임(판 어디든 탭)에는 그대로 둔다.
-            .accessibilityAddTraits(kind == .tetris ? [] : [.allowsDirectInteraction])
+            // 언덕도 걸지 않는다 — 조작은 캔버스가 아니라 아래 페달 둘이다(캔버스 탭은 시작 · 다시 카드뿐).
+            .accessibilityAddTraits(kind == .tetris || kind == .hill ? [] : [.allowsDirectInteraction])
             // 기본 액션: 진행 중이면 시계 회전, 시작 전·결과면 새 판(구동기가 가른다).
             .accessibilityAction { controller.tap() }
             .accessibilityActions { tetrisAccessibilityActions(controller) }
@@ -235,7 +279,7 @@ struct GamesMiniGameScreen: View {
     }
 
     /// 캔버스 위 한 번의 접촉. 갈래는 **'진행 중인가'** 이지 `kind` 가 아니다 — 시작 화면에서는 테트리스도 래치가 판을 켠다.
-    private func canvasDrag(_ controller: GamesPlayController) -> some Gesture {
+    private func canvasDrag(_ controller: GamesPlayController, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 guard !framesFrozen, !controller.isFrozen else { return }
@@ -258,7 +302,11 @@ struct GamesMiniGameScreen: View {
                 guard !pressLatched else { return }
                 pressLatched = true
                 let wasPlaying = controller.isPlaying
-                controller.tap()
+                // 탱크 시작 · 결과 카드: 톡이 든 단추(처음부터 · N번째 판부터 — 단추 밖 = 이어하기). 다른 게임은 nil.
+                let tankHit = kind == .tank
+                    ? GamesTankCardLayout.hit(GamesTankCardLayout.logical(value.startLocation, canvasWidth: width), checkpoint: hub.tankCheckpoint)
+                    : nil
+                controller.tap(tankHit: tankHit)
                 if usesDragTracker, !wasPlaying, controller.isPlaying { swallowsCanvasDragEnd = value.startLocation }
             }
             .onEnded { value in
@@ -292,11 +340,13 @@ struct GamesMiniGameScreen: View {
             GamesCrossyCanvas(game: controller.crossy, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
                               framesPerSecond: MiniGameFrameRate.targetFPS(forRefreshRate: refreshHz))
         case .hill:
-            // 아잉 언덕 드라이브(2026-12-06)는 폰에 아직 없다 — `phoneCases` 가 거르므로 이 화면이 hill 로 열리지 않는다.
-            EmptyView()
+            // 2D `Canvas` 한 장(맥 잎 뷰 `MiniGameHill` 의 그림을 옮긴 `GamesHillDrawing`). 시간은 위 `TimelineView` 가 구동기에 준다.
+            GamesHillCanvas(game: controller.hill, bestScore: hub.best(for: kind), reduceMotion: reduceMotion,
+                            coffeePop: controller.hillCoffeePop)
         case .tank:
-            // 아잉 탱크(2026-12-07)는 폰에 아직 없다 — `phoneCases` 가 거르므로 이 화면이 tank 로 열리지 않는다.
-            EmptyView()
+            // 〔GGL v2 · 12-11〕 탱크(혼자뿐)는 그룹이 막지 않는다 — 시작 카드 막힘 까닭은 늘 nil(맥 `MiniGameTank` 과 같다).
+            GamesTankCanvas(screen: controller.tank, checkpoint: hub.tankCheckpoint, blockReason: nil,
+                            sprites: GamesTankArt.shared.sprites(), reduceMotion: reduceMotion)
         }
     }
 
@@ -319,9 +369,17 @@ struct GamesMiniGameScreen: View {
             if controller.crossy.phase == .result { return "\(controller.crossy.score)점" }
             return controller.isPlaying ? "\(controller.crossy.score)점" : GamesMiniGameText.startAction
         case .hill:
-            return GamesMiniGameText.startAction   // 폰에 없음(위 canvasContent 주석)
+            // "533 미터, 커피 64%, 언덕"(설계서 §5.3) — 느린 값만. 결과면 거리 글자 하나.
+            let game = controller.hill
+            if game.phase == .result { return MiniGameKind.hill.scoreText(game.score) }
+            guard controller.isPlaying else { return GamesMiniGameText.startAction }
+            return GamesMiniGameText.hillValue(meters: game.score, fuelPercent: game.fuelPermille / 10,
+                                               stage: GamesHillDrawing.stageName(game.stage))
         case .tank:
-            return GamesMiniGameText.startAction   // 폰에 없음(위 canvasContent 주석)
+            // 판 시작 · 깸 · 맞음만 읽는다(설계서 §7.2) — 값은 'N번째 판 · 목숨 N'.
+            let hud = controller.tank.hud
+            if controller.tank.phase == .result { return TankResultText.title(score: controller.tank.engine.score) }
+            return controller.isPlaying ? "\(TankScoreText.stageName(hud.stage)) · 목숨 \(hud.lives)" : GamesMiniGameText.startAction
         }
     }
 
@@ -402,7 +460,7 @@ struct GamesMiniGameScreen: View {
                 caption: GamesMiniGameText.yesterdayChampion,
                 name: winner.name,
                 center: CenterLabel.serverValue(forDisplay: winner.center),
-                score: GamesMiniGameText.score(winner.score),
+                score: GamesMiniGameText.score(winner.score, kind: kind),
                 awarded: winner.awarded ? GamesMiniGameText.rubyPrizes[0] : nil
             )
             .padding(.bottom, 12)
@@ -437,7 +495,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.entries.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry, isMe: entry.userID == myID,
+                GamesRankRow(store: store, kind: kind, rank: index + 1, entry: entry, isMe: entry.userID == myID,
                              isLast: index == state.entries.count - 1)
             }
         }
@@ -466,7 +524,7 @@ struct GamesMiniGameScreen: View {
             }
         } else {
             ForEach(Array(state.allTime.enumerated()), id: \.element.userID) { index, entry in
-                GamesRankRow(store: store, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
+                GamesRankRow(store: store, kind: kind, rank: index + 1, entry: entry.rankRowEntry, isMe: entry.userID == myID,
                              isLast: index == state.allTime.count - 1, dateCaption: entry.dayCaption)
             }
         }
@@ -480,8 +538,9 @@ struct GamesMiniGameScreen: View {
                 Text(GamesMiniGameText.allTimeRuleCaption)
                 Text(GamesMiniGameText.allTimeDayCaption)
             } else {
-                Text(GamesMiniGameText.prizeCaption)
-                if state.knowsPlayerCount {
+                // 상금 없는 게임(탱크)은 상금 줄 · 정족수 줄을 숨긴다(설계서 §8.4).
+                if GamesMiniGameText.showsPrize(kind) { Text(GamesMiniGameText.prizeCaption) }
+                if GamesMiniGameText.showsPrize(kind), state.knowsPlayerCount {
                     Text(GamesMiniGameText.quorumCaption(players: state.entries.count)).monospacedDigit()
                 }
             }
@@ -501,13 +560,16 @@ struct GamesMiniGameScreen: View {
         guard let seed = GamesDemoSeed.current(isDemo: store.context.isDemo), let controller = hub.controller else { return }
         switch seed {
         case .playing:
-            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false))
+            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false),
+                                         tank: GamesDemoSeed.tankRunning())
             framesFrozen = true
         case .result, .bottom:
-            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: true), flappy: GamesDemoSeed.flappy(finished: true))
+            controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: true), flappy: GamesDemoSeed.flappy(finished: true),
+                                         tank: GamesDemoSeed.tankResult())
         case .paused, .countdown:
             controller.replaceForTesting(timing: GamesDemoSeed.timingBar(finished: false), flappy: GamesDemoSeed.flappy(finished: false),
-                                         tetris: GamesDemoSeed.tetrisRunning(), crossy: GamesDemoSeed.crossyRunning())
+                                         tetris: GamesDemoSeed.tetrisRunning(), crossy: GamesDemoSeed.crossyRunning(),
+                                         tank: GamesDemoSeed.tankRunning())
             hub.demoFreeze(seed == .paused ? .paused : .resuming(MiniGamePauseState.countdownStart))
         default:
             break
@@ -524,6 +586,8 @@ struct GamesMiniGameScreen: View {
 /// 언젠가 갈린다). 역대 줄은 `MiniGameAllTimeEntry.rankRowEntry` 로 같은 모양이 되고, 다른 것은 날짜 하나뿐이다.
 private struct GamesRankRow: View {
     let store: GamesStore
+    /// 점수 단위(언덕 "m" · 아잉 탱크 '13번째 판 · 1:23.4' — `MiniGameKind.scoreText`).
+    let kind: MiniGameKind
     let rank: Int
     let entry: MiniGameBoardEntry
     let isMe: Bool
@@ -573,7 +637,7 @@ private struct GamesRankRow: View {
                     .monospacedDigit()
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            Text(GamesMiniGameText.score(entry.bestScore))
+            Text(GamesMiniGameText.score(entry.bestScore, kind: kind))
                 .font(MobileTheme.number(.callout, weight: .semibold))
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)

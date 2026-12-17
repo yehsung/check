@@ -91,8 +91,9 @@ import Testing
         #expect(directory.avatar(for: Self.future, photoURL: photoURL).afterPhotoFailure == .initials)
         // 대문자로 넘긴 id 도 같은 사람이다(`UUID().uuidString` 은 대문자).
         #expect(directory.characterID(for: Self.fox.uppercased()) == "fox")
-        // 폰이 '안다'고 하는 캐릭터 = 초상 번들(모든 id 의 neutral 초상이 실제로 있다 — 빈 원이 서지 않는다).
-        #expect(directory.knownIDs == Set(AingCharacterArt.knownIDs))
+        // 폰이 '안다'고 하는 캐릭터 = 초상 번들(모든 id 의 neutral 초상이 실제로 있다 — 빈 원이 서지 않는다) + 원격 그림(1.0.25 눈사람 —
+        // 받은 그림 · 없으면 아잉 초상이라 역시 빈 원이 아니다 · V1025SnowmanTests).
+        #expect(directory.knownIDs == Set(AingCharacterArt.drawableIDs))
         for id in AingCharacterArt.knownIDs {
             #expect(AingCharacterArt.portraitURL(id: id, expression: .neutral) != nil, "\(id) neutral 초상이 번들에 없다")
         }
@@ -456,7 +457,7 @@ import Testing
         let outsideGallery = nils.filter { $0 != "MobileComponentsGallery.swift" }
         #expect(outsideGallery == ["RankingsBoardSections.swift"], "사람 자리에 userID: nil 이 있다: \(outsideGallery)")
         let league = try IntegrationContractTests.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
-        #expect(league.contains("url: nil, userID: nil, base: 36)"), "nil 은 팀 리그 줄(사진도 없는 팀)만")
+        #expect(league.contains("url: nil, userID: nil, base: RankRowMetrics.face)"), "nil 은 팀 리그 줄(사진도 없는 팀)만")
     }
 
     @Test("부품: PersonAvatar · AvatarView 는 환경값 표에서 찾아 같은 얼굴 한 벌로 그리고, 사진 실패는 afterPhotoFailure · 이니셜 원은 그 한 곳에서만")

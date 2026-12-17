@@ -46,9 +46,10 @@ struct V1019DuelRoomsTests {
         #expect(!GamesDuelRoomsRules.canJoin(room, store: store, game: .reversi), "루비가 모자란데 [참가]가 켜졌다")
     }
 
-    @Test("실시간: 여섯 게임 초인종만 방 숨을 부른다(마작 · 큐브 · 확성기 · 메시지는 아니다)")
+    @Test("실시간: 일곱 게임 초인종만 방 숨을 부른다(박치기 축구 포함 · 마작 · 큐브 · 확성기 · 메시지는 아니다)")
     func gameSignals() {
-        for effect: RealtimeEffect in [.gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal] {
+        for effect: RealtimeEffect in [.gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal,
+                                       .bumpSoccerSignal] {
             #expect(MobileRealtimeRunner.isDuelRoomGameSignal(effect), "\(effect)")
         }
         for effect: RealtimeEffect in [.mahjongSignal, .rummySignal, .megaphoneSignal, .drain] {
@@ -62,7 +63,8 @@ struct V1019DuelRoomsTests {
         #expect(app.contains("letduelRooms=DuelRoomStore(clock:{clock.now()})") && app.contains("duelRooms.attach(host:host)"))
         #expect(app.contains("duelRooms.onRoomStarted=adoptRoomMatch") && app.contains("duelRooms.onJoined=adoptRoomMatch"))
         for call in ["gomoku?.adoptRoomMatch(matchID)", "chess?.adoptRoomMatch(matchID)", "tetris?.adoptRoomMatch(matchID)",
-                     "reversi?.adoptRoomMatch(matchID)", "crossyDuel?.adoptRoomMatch(matchID)", "alkkagi?.adoptRoomMatch(matchID)"] {
+                     "reversi?.adoptRoomMatch(matchID)", "crossyDuel?.adoptRoomMatch(matchID)", "alkkagi?.adoptRoomMatch(matchID)",
+                     "bumpSoccer?.adoptRoomMatch(matchID)"] {
             #expect(app.contains(call), "\(call) 가 없다 — 방에서 선 판을 그 게임이 받지 않는다")
         }
         #expect(app.contains("duelRooms.rubyBalanceSource={[weakhost]inhost?.rubyBalance}"))
@@ -76,6 +78,7 @@ struct V1019DuelRoomsTests {
         let lobbies: [(String, String)] = [
             ("GamesGomokuScreen", ".gomoku"), ("GamesChessScreen", ".chess"), ("GamesTetrisDuelScreen", ".tetris"),
             ("GamesReversiScreen", ".reversi"), ("GamesCrossyDuelScreen", ".crossyDuel"), ("GamesAlkkagiScreen", ".alkkagi"),
+            ("GamesSoccerScreen", ".bumpSoccer"),
         ]
         for (file, game) in lobbies {
             let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/\(file).swift").filter { !$0.isWhitespace }

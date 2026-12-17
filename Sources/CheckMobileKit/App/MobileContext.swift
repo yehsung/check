@@ -45,6 +45,16 @@ package struct MobileContext {
     package let alkkagi: AlkkagiOnlineStore
     /// 코어 아잉 마작 스토어(host = 같은 `MobileGomokuHost` — `MahjongStoreHost` 도 `GomokuStoreHost` 의 별명이다). 폰 1.0.18 부터.
     package let mahjong: MahjongStore
+    /// 코어 아잉 언덕 드라이브 1:1 스토어(host = 같은 `MobileGomokuHost` — `HillDuelStoreHost` 도 `GomokuStoreHost` 의 별명이다).
+    /// 맥 0e7a0174 와 같은 스토어 · 폰은 문 RPC 만 아이폰 문(`hill_duel_ios_min_build`)으로 바꿔 끼운다.
+    package let hillDuel: HillDuelStore
+    /// 코어 아잉 윷놀이 스토어(host = 같은 `MobileGomokuHost` — `YutStoreHost` 도 `GomokuStoreHost` 의 별명이다).
+    package let yut: YutStore
+    /// 코어 아잉 줄다리기 스토어(host = 같은 `MobileGomokuHost` — `TugStoreHost` 도 `GomokuStoreHost` 의 별명이다).
+    package let tug: TugStore
+    /// 코어 아잉 박치기 축구 1:1 스토어(host = 같은 `MobileGomokuHost` — `BumpSoccerDuelStoreHost` 도 `GomokuStoreHost` 의 별명이다).
+    /// 맥 68919eac 와 같은 스토어 · 폰은 문 RPC(`bump_soccer_ios_min_build`) · 기기 이름(`ios`)만 바꿔 끼운다.
+    package let bumpSoccer: BumpSoccerDuelStore
     /// 오목·체스·테트리스 스토어의 호스트(루비 미러 `rubyBalance` 를 나 탭·게임 탭이 함께 읽는다).
     package let gomokuHost: MobileGomokuHost
     /// App Group 저장소(할 일 파일 `storage.todoFileURL(userID:)` · 공용 suite).
@@ -76,6 +86,10 @@ package struct MobileContext {
         crossyDuel: CrossyDuelStore,
         alkkagi: AlkkagiOnlineStore,
         mahjong: MahjongStore,
+        hillDuel: HillDuelStore,
+        yut: YutStore,
+        tug: TugStore,
+        bumpSoccer: BumpSoccerDuelStore,
         gomokuHost: MobileGomokuHost,
         storage: AingSharedStorage,
         appInfo: MobileAppInfo,
@@ -99,6 +113,10 @@ package struct MobileContext {
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
         self.mahjong = mahjong
+        self.hillDuel = hillDuel
+        self.yut = yut
+        self.tug = tug
+        self.bumpSoccer = bumpSoccer
         self.gomokuHost = gomokuHost
         self.storage = storage
         self.appInfo = appInfo
@@ -128,6 +146,12 @@ package struct MobileContext {
     package func onMessageRead(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
         realtime.onMessageRead(handler)
     }
+
+    /// 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`) 핸들러.
+    @discardableResult
+    package func onMessageReaction(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        realtime.onMessageReaction(handler)
+    }
 }
 
 /// 스토어끼리의 약참조 묶음. 앱 모델이 스토어를 모두 만든 **뒤** 채운다 — 스토어 init 안에서 읽으면 nil 이다.
@@ -142,6 +166,8 @@ package final class MobileStoreLinks {
     package weak var push: PushCoordinator?
     /// 확성기 배너(계약 docs/plan/megaphone-banner-contract.md — 폰). 메시지함 필터(`MessagesStore.visibleHistory`)·푸시·실시간이 이 하나를 본다.
     package weak var megaphoneBanner: MegaphoneBannerStore?
+    /// 〔1.0.25 · B10〕 앞에서 받은 다른 대화 · 그룹 방 새 글의 앱 안 배너. 푸시 조정자가 시스템 알림 대신 여기로 넘긴다.
+    package weak var messageBanner: MessageBannerStore?
     /// 내 그룹·고른 그룹(1.0.20). 메시지 배지에 대화방 안 읽음(알림 끈 방 제외)을 더한다 — 숨김이면 0.
     package weak var groups: GroupsStore?
 

@@ -144,6 +144,8 @@ package enum TetrisPhoneText {
     ///   갈리면 눌리는 버튼이 서버 거절을 받거나, 신청할 수 있는 사람에게 회색 알약이 선다.
     package static func opponentRow(for user: TetrisDuelUser) -> OpponentRow {
         let work = user.isWorking ? working : notWorking
+        // 〔GGL §6-1〕 그룹이 막은 사람이 먼저다(코어 `canBeChallenged` 도 뺀다 — 같은 집합).
+        if user.gameBlocked { return OpponentRow(subtitle: work, buttonTitle: GameBlockText.lobbyUserBlocked) }
         var tail: [String] = []
         let button: String
         if !user.isCapable {
@@ -280,6 +282,8 @@ package enum TetrisPhoneText {
     package static let startingSoon = "곧 시작해요"
     package static let playingNow = "대결 중"
     package static let toppedOutTitle = "꼭대기에 닿았어요"
+    /// 〔1.0.25 출시 전 R13〕 상대 미니 판(54pt) 위 짧은 딱지 — 긴 글은 판 폭을 넘었다. 긴 글은 바로 옆 이름 아래에 그대로 남는다.
+    package static let toppedOutBadge = "끝"
     package static let toppedOutSubtitle = "결과를 기다리는 중"
 
     /// ★ 판 위에 **늘 보이는 한 줄**(머리말 ②). 규칙 시트에만 두면 안 된다 — 판 중에 전화가 와서 나가는 사람은

@@ -45,7 +45,7 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
     func listNoticeOnlyWhenOn() {
         #expect(MessagesFocusRules.listNotice(myFocus: true) == MessageNoticeText.senderFocused)
         #expect(MessagesFocusRules.listNotice(myFocus: true) == MessagesFocusBlock.myself.notice)
-        #expect(MessageNoticeText.senderFocused.contains("맥에서 집중을 끄면"), "폰엔 [집중 끄기] 단추가 없다(#d_ldP912RctnTt) — 문장이 맥을 가리켜야 한다")
+        #expect(MessageNoticeText.senderFocused.contains("맥에서 집중을 끄면"), "이 폰에서 끌 수 없는 서버(옛 서버 · 함수 없음)의 문장은 맥을 가리킨다 — 끌 수 있으면 [끄기] 줄(1.0.25 A03 · V1025FocusToggleTests)")
         #expect(MessagesFocusRules.listNotice(myFocus: false) == nil)
         #expect(MessagesFocusRules.listNotice(myFocus: nil) == nil, "모름은 막지 않으므로 말하지도 않는다")
     }
@@ -240,14 +240,15 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         let code = try Self.code("Sources/CheckMobileKit/Messages/MessagesTab.swift")
         let list = try Self.block(of: "struct MessagesListView: View", in: code)
         #expect(list.contains("let focused = store.focusedPeerIDs"), "목록이 잠금과 같은 출처(focusedPeerIDs)를 안 받는다")
-        #expect(list.contains("MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID))"),
+        // 〔1.0.25 · F16〕 줄에 탈퇴(`peerDeleted:`)도 넘기게 되어 인자가 이어진다 — 집중 인자까지만 잰다.
+        #expect(list.contains("MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID),"),
                 "대화 목록 줄에 집중을 안 넘긴다 — 기본값 false 로 조용히 빈다")
         #expect(!list.contains("isPeerFocused("), "줄마다 겹치기를 다시 한다(사람 수의 제곱)")
         #expect(list.contains("MessagesWorkingStrip(people: presence.working, focused: focused,"), "얼굴 띠에 집중을 안 넘긴다")
         #expect(list.contains("if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode)"), "목록 위 한 줄이 규칙을 안 지난다")
         #expect(list.contains("InlineNotice(text: focusNotice"), "목록 위 한 줄을 안 그린다")
-        // 집중 끄기 단추는 없다(대표 답 #d_ldP912RctnTt "안내만 (단추 없음)").
-        #expect(!code.contains("집중 끄기") && !code.contains("updateFocusMode("), "목록에 집중 끄기 단추가 생겼다")
+        // 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 [끄기]는 set_focus_mode 하나(V1025FocusToggleTests) — profiles PATCH(updateFocusMode) 길은 여전히 없다.
+        #expect(!code.contains("updateFocusMode("), "목록에 profiles PATCH 로 집중을 끄는 길이 생겼다")
 
         let row = try Self.block(of: "struct MessagesThreadRow: View", in: code)
         let rowBody = try Self.block(of: "var body: some View", in: row)
@@ -261,20 +262,18 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         #expect(!strip.contains("FocusChip") && !strip.contains("focusChips("), "얼굴 띠에 칩을 달았다(대표 답: 보이스오버 말만)")
     }
 
-    @Test("지금 탭 근무 중 줄: 스토어 집합을 한 번 받아 그룹 → 줄로 넘기고 · 우리 팀 · 다른 팀 두 모양(보통 · 큰 글자) 모두 칩을 단다")
+    @Test("지금 탭 근무 중 얼굴 줄(B1): 스토어 집합을 한 번 받아 얼굴 줄로 넘기고 · 얼굴 띠라 칩 없이 보이스오버가 집중을 읽는다")
     func nowWorkingRowsWiring() throws {
         let code = try Self.code("Sources/CheckMobileKit/Now/NowTab.swift")
         let section = try Self.block(of: "struct NowWorkingSection: View", in: code)
         #expect(section.contains("let focused = store.focusedPeerIDs"), "지금 탭이 메시지 스토어와 다른 출처로 집중을 읽는다")
-        #expect(section.components(separatedBy: "NowWorkingGroup(").count - 1 == 3)
-        #expect(section.components(separatedBy: "focused: focused").count - 1 == 3, "근무 중 그룹 셋 중 집중을 안 넘기는 자리가 있다")
-        let group = try Self.block(of: "struct NowWorkingGroup: View", in: code)
-        #expect(group.contains("NowWorkingRow(person: person, isFocused: focused.contains(person.id),"), "그룹이 줄에 집중을 안 넘긴다")
-        let row = try Self.block(of: "struct NowWorkingRow: View", in: code)
-        let body = try Self.block(of: "var body: some View", in: row)
-        #expect(body.components(separatedBy: "PersonName(person.name, center: person.center, chips: PersonName.focusChips(isFocused: isFocused))").count - 1 == 2,
-                "보통 · 큰 글자 두 모양 중 한쪽 이름 줄에 칩이 없다")
-        #expect(!body.contains("PersonName(person.name, center: person.center)\n"), "칩 없는 옛 이름 줄이 남았다")
+        #expect(section.contains("NowWorkingFacesRow(people: people, focused: focused)"), "얼굴 줄에 집중을 안 넘긴다")
+        let row = try Self.block(of: "struct NowWorkingFacesRow: View", in: code)
+        #expect(row.contains("NowWorkingFaces.spoken(name: person.name, isStale: person.isStale, isFocused: focused.contains(person.id))"),
+                "얼굴 보이스오버가 집중을 안 읽는다")
+        #expect(!row.contains("FocusChip") && !row.contains("focusChips("), "얼굴 띠에 칩을 달았다(대표 답: 얼굴 띠는 보이스오버 말만)")
+        #expect(NowWorkingFaces.spoken(name: "다나", isStale: false, isFocused: true) == "다나, 근무 중, \(MessagesFocusText.accessibility)")
+        #expect(NowWorkingFaces.spoken(name: "다나", isStale: true, isFocused: false) == "다나, 연결 끊김")
 
         let store = try Self.code("Sources/CheckMobileKit/Now/NowStore.swift")
         let source = try Self.block(of: "package var focusedPeerIDs: Set<String>", in: store)
@@ -282,16 +281,15 @@ private func frFocusGETs(_ h: MessagesHarness) -> Int {
         #expect(!store.contains("MessagesFocusRules.focusedPeerIDs("), "지금 탭이 겹치기 규칙을 직접 부른다")
     }
 
-    @Test("칩 보이스오버: 조각을 하나씩 읽는 줄(지금 탭)에서 칩이 '집중 중'으로 읽힌다 · 사람 줄 셋이 한 칩 조각을 부른다")
+    @Test("칩 보이스오버: 칩이 '집중 중'으로 읽힌다 · 사람 줄 둘이 한 칩 조각을 부른다(지금 탭은 B1 뒤 얼굴 줄 — 보이스오버 말만)")
     func chipSpeaksAndIsShared() throws {
         let components = try Self.code("Sources/CheckMobileKit/Components/PersonComponents.swift")
         let chip = try Self.block(of: "package struct FocusChip: View", in: components)
-        #expect(chip.contains(".accessibilityLabel(Text(MessagesFocusText.accessibility))"), "지금 탭 줄에서 칩이 '집중'(상태 이름)으로만 읽힌다")
+        #expect(chip.contains(".accessibilityLabel(Text(MessagesFocusText.accessibility))"), "칩이 '집중'(상태 이름)으로만 읽힌다")
         let callers = try IntegrationContractTests.files(containing: ["PersonName.focusChips(isFocused:"], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Messages/MessagesNewConversationSheet.swift",
             "Sources/CheckMobileKit/Messages/MessagesTab.swift",
-            "Sources/CheckMobileKit/Now/NowTab.swift",
         ], "사람 줄 칩 조각을 부르는 자리: \(callers)")
     }
 

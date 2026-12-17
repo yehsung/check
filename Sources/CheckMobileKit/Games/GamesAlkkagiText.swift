@@ -101,7 +101,7 @@ package enum AlkkagiPhoneText {
     package static let waitBusy = "잠시만 기다려 주세요"
     package static let rolling = "돌이 멈추면 차례가 바뀌어요"
     package static let placingHelpOnline = "30초 동안 동시에 숨겨 놓아요. 둘 다 준비하거나 시간이 끝날 때까지 상대 돌은 보이지 않아요."
-    package static let placingHelpPractice = "파란 칸에 돌 5개를 놓거나 옮겨 주세요. 시간이 끝나면 남은 돌은 자동으로 놓여요."
+    package static let placingHelpPractice = "자기 진영 칸에 돌 5개를 놓거나 옮겨 주세요. 시간이 끝나면 남은 돌은 자동으로 놓여요."
     package static func placementDone(_ placed: Int) -> String { "배치 완료 (\(placed)/5)" }
     package static let readyDone = "준비 완료"
     package static func power(_ value: Double) -> String { "힘 \(Int((min(1, max(0, value)) * 100).rounded(.down)))%" }
@@ -198,6 +198,7 @@ package enum AlkkagiPhoneText {
 
     /// 로비 상대 줄의 아래 줄 · 단추가 설 수 있는가(맥 `AlkkagiOpponentRow.statusLine` 과 같은 서열).
     package static func userStatus(_ user: AlkkagiLobbyUser) -> (subtitle: String, canChallenge: Bool) {
+        if user.isGameBlocked { return (GameBlockText.lobbyUserBlocked, false) }   // 〔GGL §6-1〕 맨 앞
         if !user.isCapable { return (needsUpdate, false) }
         if user.inMatch { return (inMatch, false) }
         if user.isFocused { return (focused, false) }
@@ -216,17 +217,17 @@ package enum AlkkagiPhoneGuideText {
 
     /// 숨겨 놓기 · 판 가운데 띠.
     package static func band(side: AlkkagiGame.Player, placed: Int) -> String {
-        "내 진영(\(sideWord(side)) 파란 칸)에 돌 5개를 놓으세요 · \(placed)/5"
+        "내 진영(\(sideWord(side)) 칸)에 돌 5개를 놓으세요 · \(placed)/5"
     }
 
     /// 숨겨 놓기 · 상태 줄. `player` 는 연습 판(한 폰 둘이)에서만 — 흑 · 백 차례를 글에 넣는다.
     package static func placing(side: AlkkagiGame.Player, placed: Int, player: AlkkagiGame.Player?) -> String {
-        let body = "\(sideWord(side)) 파란 칸에 \(player == nil ? "내 " : "")돌 5개를 놓으세요 (\(placed)/5)"
+        let body = "\(sideWord(side)) 진영 칸에 \(player == nil ? "내 " : "")돌 5개를 놓으세요 (\(placed)/5)"
         return player.map { "\(AlkkagiPhoneText.stoneTitle($0)) 차례 — \(body)" } ?? body
     }
 
     package static let placedWaiting = "준비 완료 — 상대가 놓기를 기다려요"
-    package static let placeRejected = "파란 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요"
+    package static let placeRejected = "내 진영 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요"
 
     package static func opponentTurn(_ name: String) -> String { "\(AlkkagiPhoneText.displayName(name))님이 쏠 차례예요 — 기다려 주세요" }
 
@@ -258,7 +259,7 @@ package enum AlkkagiPhoneFirstTimeCoach {
     package static let title = "처음 하는 알까기"
     package static let done = "알겠어요"
     package static let steps: [(icon: String, title: String, detail: String)] = [
-        ("hand.tap.fill", "파란 칸(내 진영)에 내 돌 5개를 숨겨 놓아요", "상대는 둘 다 놓을 때까지 못 봐요 · 30초"),
+        ("hand.tap.fill", "내 진영 칸에 내 돌 5개를 숨겨 놓아요", "상대는 둘 다 놓을 때까지 못 봐요 · 30초"),
         ("hand.draw.fill", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "당긴 반대쪽으로 날아가요 · 한 수 30초"),
         ("arrow.up.right.circle.fill", "상대 돌을 판 밖으로 모두 밀어내면 이겨요", "내 돌도 밖으로 나가면 빠져요"),
     ]

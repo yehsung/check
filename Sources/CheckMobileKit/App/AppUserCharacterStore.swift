@@ -42,8 +42,9 @@ package final class AppUserCharacterStore {
     /// 기존 갱신 시점마다 다시 묻는 최소 간격(초).
     package nonisolated static let refreshIntervalSeconds: TimeInterval = 60
 
-    /// - knownIDs: 이 빌드가 초상을 그릴 수 있는 캐릭터(기본 = 초상 번들). 모르는 id 를 입은 사람은 이니셜이다(코어 접기 규칙).
-    package init(session: MobileSessionStore, clock: MobileClock, knownIDs: [String] = AingCharacterArt.knownIDs) {
+    /// - knownIDs: 이 빌드가 초상을 그릴 수 있는 캐릭터(기본 = 초상 번들 + 원격 그림 — 1.0.25 A13 눈사람은 받은 그림, 없으면 아잉 초상).
+    ///   모르는 id 를 입은 사람은 이니셜이다(코어 접기 규칙).
+    package init(session: MobileSessionStore, clock: MobileClock, knownIDs: [String] = AingCharacterArt.drawableIDs) {
         self.session = session
         self.clock = clock
         self.directory = AppUserCharacterDirectory(knownIDs: knownIDs)

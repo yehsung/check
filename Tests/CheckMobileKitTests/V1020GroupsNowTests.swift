@@ -170,7 +170,9 @@ import Testing
     func messagesTabWiring() throws {
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesTab.swift").filter { !$0.isWhitespace }
         let subtitle = "MessagesListRules.subtitle(unreadCount:store.badgeCount+(store.context.links.groups?.chatUnreadAll??0))"
-        #expect(tab.components(separatedBy: subtitle).count - 1 == 2, "부제 두 곳(iOS 26 머리 · 그 전 목록 첫 줄) 중 대화방을 안 세는 곳이 있다")
+        // 〔새 디자인 3단계〕 부제는 머리 아래 한 줄 한 곳(두 OS 같은 자리 — 예전 iOS 26 내비 부제 · iOS 18 목록 첫 줄을 하나로).
+        #expect(tab.components(separatedBy: subtitle).count - 1 == 1, "부제가 대화방을 안 센다")
+        #expect(!tab.contains("navigationSubtitle"), "부제가 다시 내비 막대로 갔다(막대를 숨긴다 — C11 길 (가))")
         #expect(tab.contains("groups.markAllChatsRead()"), "[모두 읽음]이 대화방을 안 비운다(1.0.22 부터 서버까지)")
         #expect(tab.contains("GroupListHeader(title:GroupsText.directSectionTitle)"), "1:1 묶음 머리가 없다")
         #expect(tab.contains("$0.showsChatSection?$0:nil"), "묶음·머리·위 [모두 읽음]이 같은 조건을 안 본다")
@@ -231,7 +233,8 @@ import Testing
         #expect(!store.needsGlobalOptIn(.tokens))
         #expect(GroupsRules.weekName(weeksAgo: 0) == "이번 주" && GroupsRules.weekName(weeksAgo: 1) == "지난주" && GroupsRules.weekName(weeksAgo: 3) == "3주 전")
         #expect(GroupsRules.hoursMinutesPadded(25 * 3600 + 7 * 60) == "25시간 07분" && GroupsRules.hoursMinutesPadded(40 * 60) == "40분")
-        #expect(GroupsRules.personStatusText(.working(seconds: 80 * 60)) == "지금 1시간 20분째")
+        // 〔1.0.25 출시 전 R03〕 순위 탭 사람 줄도 그룹 화면과 같은 상태 글('지금 1시간 20분째' → '근무 중 · 1시간 20분째').
+        #expect(GroupsRules.homeStatus(.working(seconds: 80 * 60))?.text == "근무 중 · 1시간 20분째")
         store.reset()
         #expect(store.leagueEntries.isEmpty && store.personRanking.isEmpty && store.rankSwitches == nil && !store.globalRankOpen)
     }

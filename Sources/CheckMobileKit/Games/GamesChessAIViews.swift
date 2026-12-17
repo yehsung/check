@@ -218,36 +218,10 @@ struct GamesChessAISection: View {
 
     var body: some View {
         let chrome = GamesChessAIChrome(store: store)
-        InsetGroup {
-            Button {
-                isScreenPresented = true
-            } label: {
-                GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
-                    CharacterPortrait(id: ChessUser.chessAI.characterID, mood: .plain, size: 36)
-                        .opacity(chrome.canStart ? 1 : 0.5)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(ChessPhoneText.robotButton)
-                            .font(MobileTheme.rowTitle)
-                            .foregroundStyle(chrome.canStart ? MobileTheme.label : MobileTheme.label2)
-                        Text(chrome.blockReason ?? ChessPhoneText.robotButtonHelp)
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    if chrome.canStart {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label3)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            .disabled(!chrome.canStart)
-            .accessibilityHint(ChessPhoneText.robotNoRecord)
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(title: ChessPhoneText.robotButton, subtitle: chrome.blockReason ?? ChessPhoneText.robotButtonHelp,
+                               enabled: chrome.canStart, hint: ChessPhoneText.robotNoRecord) {
+            isScreenPresented = true
         }
         // 판을 통째로 덮어 띄운다 — 탭 막대·로비 위에 서므로 라우팅 표를 건드리지 않는다(다른 레인의 파일이다).
         .fullScreenCover(isPresented: $isScreenPresented) {
@@ -397,10 +371,9 @@ struct GamesChessAIScreen: View {
             .padding(.bottom, MobileTheme.space4)
         }
         .scrollBounceBehavior(.basedOnSize)
-        // 확인은 **불투명 시트**로(`AingConfirmSheet`) — 알림창·확인 대화상자는 재질이 뒤 색을 빨아들여 글자 대비가
-        // 1.9:1 까지 떨어졌다(w15 검증 medium 1 · 오목이 같은 자리에서 데였다).
-        .sheet(isPresented: $showsResignConfirm) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $showsResignConfirm) {
+            AingCenterConfirm(
                 title: ChessPhoneText.robotResignConfirmTitle,
                 message: ChessPhoneText.robotNoRecord,
                 confirmTitle: ChessPhoneText.resignNow,

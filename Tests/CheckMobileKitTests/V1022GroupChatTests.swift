@@ -132,7 +132,7 @@ struct V1022GroupChatTests {
         store.applyChat(rows: [GroupChatRowState(id: "g-a", name: "가", memberCount: 3)])
         let sent = BaseLockedBox<[String]>([])
         store.writeCall = { write in
-            if case .chatSend(_, let body, _) = write { sent.mutate { $0.append(body) } }
+            if case .chatSend(_, let body, _, _) = write { sent.mutate { $0.append(body) } }
             return .chatSent(messageID: 501, at: Self.at(5))
         }
         #expect(store.sendSticker("g-a", .joy, now: Self.at(1)))

@@ -171,6 +171,8 @@ struct MeGachaMachineScreen: View {
             pull: { try await pull() },
             onClose: onClose
         )
+        // 〔새 디자인 2단계〕 판 바탕 = 앱 바탕 단색(옛 라벤더 그라데이션 — 기계 · 빛 · 연출은 그대로, 맥 뽑기 창은 그대로).
+        .solidBackdrop(MobileTheme.background)
         .ignoresSafeArea()
         .overlay(alignment: .top) { chrome }
         .onAppear {
@@ -184,7 +186,7 @@ struct MeGachaMachineScreen: View {
     /// 왼쪽 위 ✕(시트 머리 관례) · 오른쪽 위 [확률 보기](사기 전에 확률을 볼 수 있는 자리 — 카드와 같은 시트).
     private var chrome: some View {
         HStack {
-            GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, action: onClose)
+            GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, symbolSize: 17, action: onClose)
             Spacer(minLength: MobileTheme.space2)
             Button { showsOdds = true } label: {
                 GlassPill {
@@ -356,12 +358,23 @@ struct MeGachaExchangeSheet: View {
         .background(MobileTheme.background.ignoresSafeArea())
         .presentationDetents([.large])
         .onDisappear { store.exchangeSheetDidDisappear() }
-        .confirmationDialog(confirmTitle, isPresented: confirmingBinding, titleVisibility: .visible, presenting: confirming) { row in
-            Button(MeText.exchangeAction) { store.exchangeShards(for: row.characterID) }
-            Button("취소", role: .cancel) {}
-        } message: { row in
-            if let cost = row.availability.cost, let shards = store.gachaShards {
-                Text(MeText.exchangeConfirmMessage(cost: cost, shards: shards))
+        // 〔B5 · C20〕 조각 교환 확인 = 아래 확인 시트(주 단추). 문구 · 결과 그대로.
+        .sheet(isPresented: confirmingBinding) {
+            if let row = confirming {
+                AingConfirmSheet(
+                    title: confirmTitle,
+                    message: row.availability.cost.flatMap { cost in
+                        store.gachaShards.map { MeText.exchangeConfirmMessage(cost: cost, shards: $0) }
+                    },
+                    confirmTitle: MeText.exchangeAction,
+                    cancelTitle: "취소",
+                    destructive: false,
+                    onConfirm: {
+                        confirming = nil
+                        store.exchangeShards(for: row.characterID)
+                    },
+                    onCancel: { confirming = nil }
+                )
             }
         }
     }

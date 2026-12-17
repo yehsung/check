@@ -131,7 +131,7 @@ extension MeStore {
             + eventMissionClaimableCount
     }
 
-    /// 지금 연속 근무일(지금 탭 칩). nil 이면 칩을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다.
+    /// 지금 연속 근무일(나 탭 '이번 주 근무' 카드의 작은 알약 — B2, 예전엔 지금 탭 칩). nil 이면 알약을 숨긴다 — 이 서버가 안 알려 주거나(키 없음 · 출시 순서 자유) 아직 모른다. 값은 지어내지 않는다.
     package var streakDays: Int? {
         guard achievementsAvailable, context.session.isSignedIn else { return nil }
         return achievements?.streakDays
@@ -454,17 +454,19 @@ extension MeStore {
     package var dailyMissionRows: [DailyMissionStatus.Mission]? {
         guard context.session.isSignedIn, achievementsAvailable, dailyMissionsAvailable,
               let daily = achievements?.daily, !daily.missions.isEmpty else { return nil }
-        return daily.rows(serverNowMs: dailyServerNowMs(daily))
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기) 줄은 없다(받을 수 · 루비 · 배지에서도 빠진다). 서버가 정의를 내렸어도 낡은 응답에 남을 수 있다.
+        let rows = daily.rows(serverNowMs: dailyServerNowMs(daily)).filter { !GamesTakedown.hides($0.game) }
+        return rows.isEmpty ? nil : rows
     }
 
     /// 받을 수 있는 일일 줄의 수(절 머리 "받을 보상 N개" · 배지의 일일 몫). 날을 넘긴 줄은 안 센다.
     package var dailyMissionClaimableCount: Int {
-        dailyMissionRows?.filter(\.row.isClaimable).count ?? 0
+        dailyMissionRows?.filter(\.isClaimable).count ?? 0
     }
 
     /// 받을 수 있는 일일 줄의 루비 합.
     package var dailyMissionClaimableRuby: Int {
-        dailyMissionRows?.filter(\.row.isClaimable).reduce(0) { $0 + $1.row.reward } ?? 0
+        dailyMissionRows?.filter(\.isClaimable).reduce(0) { $0 + $1.row.reward } ?? 0
     }
 
     /// 일일 절을 어떻게 그리는가(누적 쪽 `achievementSection` 과 같은 꼴 — 갈림은 **한 곳**에서 고른다).
@@ -565,8 +567,8 @@ extension MeStore {
         let claimable = daily.claimable(serverNowMs: dailyServerNowMs(daily))
         let wanted = key.map { key in claimable.contains { $0.key == key } } ?? !claimable.isEmpty
         guard wanted else {
-            let wasClaimable = key.map { key in daily.mission(key)?.row.isClaimable == true }
-                ?? daily.missions.contains(where: \.row.isClaimable)
+            let wasClaimable = key.map { key in daily.mission(key)?.isClaimable == true }
+                ?? daily.missions.contains(where: \.isClaimable)
             if wasClaimable, daily.hasRolledOver(serverNowMs: dailyServerNowMs(daily)) {
                 noteDailyMissionRollover()
                 retryAchievements()

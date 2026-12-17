@@ -44,7 +44,9 @@ struct V1024FaceRuleTests {
         let parts = try Self.code("Sources/CheckMobileKit/Components/RankBoardParts.swift")
         #expect(!parts.contains("CharacterPortrait("), "순위 줄 얼굴이 다시 내 줄만 캐릭터로 그린다")
         let face = Self.calls("PersonAvatar", in: parts)
-        #expect(face.count == 1 && face[0].contains("url: url") && face[0].contains("characterHint: characterHint"))
+        // 〔1.0.25 출시 전 R04 · 시안 §1-8〕 순위 탭 어제 1등 새 꼴도 같은 `PersonAvatar` 로 사진 먼저(둘째 부르기 — 승자 사진 · 사용자 id).
+        #expect(face.count == 2 && face[0].contains("url: url") && face[0].contains("characterHint: characterHint"))
+        #expect(face.count == 2 && face[1].contains("url: face.url") && face[1].contains("userID: face.userID"))
 
         let sections = try Self.code("Sources/CheckMobileKit/Rankings/RankingsBoardSections.swift")
         #expect(!sections.contains("myCharacterID") && !sections.contains("myCharacterMood") && !sections.contains("me: isMe"),
@@ -126,7 +128,8 @@ struct V1024FaceRuleTests {
     func boardSeatsAreCharacters() throws {
         let alkkagi = try Self.code("Sources/CheckMobileKit/Games/GamesAlkkagiMatch.swift")
         #expect(!alkkagi.contains("PersonAvatar("), "알까기 판 선수가 사진이다")
-        #expect(alkkagi.contains("CharacterPortrait(id: characterID, mood: .plain, size: 32, badge: .stone(isBlack: color == .black), subject: subject)"))
+        // 1.0.25(새 디자인 4단계): 크기는 선수 띠 공용 값(32 그대로 — `GamesPlayerBandMetrics.face`).
+        #expect(alkkagi.contains("CharacterPortrait(id: characterID, mood: .plain, size: GamesPlayerBandMetrics.face, badge: .stone(isBlack: color == .black), subject: subject)"))
         #expect(alkkagi.contains("subject: .opponent") && alkkagi.contains("subject: .mine") && alkkagi.contains("subject: .player"))
 
         let mahjong = try Self.code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")
@@ -189,7 +192,13 @@ struct V1024FaceRuleTests {
                 #expect(call.contains("characterHint:"), "\(file): \(call)")
             }
         }
-        #expect(checked >= 7, "오목 얼굴 호출을 \(checked)곳만 찾았다")
+        // 1.0.25 B14: 결과 카드의 '상대 · 이름' 줄 얼굴(20)이 빠졌다 — 결과는 대국과 같은 상대 띠(캐릭터 초상)를 쓴다. 7 → 6.
+        // 1.0.25 4단계 관전 줄: '지금 대결' 줄 얼굴 둘은 공용 겹침 얼굴(GamesLiveFaces)로 — 6 → 4, 힌트는 아래에서 따로 본다.
+        #expect(checked >= 4, "오목 얼굴 호출을 \(checked)곳만 찾았다")
+        let row = try Self.code("Sources/CheckMobileKit/Games/GamesComponents.swift")
+        #expect(row.contains("characterID: live.a.characterID") && row.contains("characterID: live.b.characterID"), "관전 줄 얼굴 힌트")
+        let faces = try Self.code("Sources/CheckMobileKit/Games/GamesLobbyFrame.swift")
+        #expect(faces.contains("characterHint: face.characterID"), "공용 겹침 얼굴이 착용값 힌트를 안 넘긴다")
     }
 
     // MARK: 문구

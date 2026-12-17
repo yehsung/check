@@ -121,6 +121,8 @@ extension MessagesStore {
                 let next = MessageOlderHistoryRules.prepending(page.entries, to: older, head: history.filter { $0.peerUserID == peer })
                 let added = next.count - older.count
                 if added > 0 { olderPages[peer] = next }
+                // 〔1.0.25 · 반응〕 받은 지난 쪽 말의 반응(100개씩 — 계약 §3-2 '지난 쪽').
+                refreshReactions(peerID: peer, page: page.entries)
                 // 커서는 뒤로만 간다 — 서버가 커서를 무시해 같은 쪽을 다시 줘도 끝없이 묻지 않는다.
                 var advanced = false
                 if let oldest = page.oldestCursor, cursor.map({ oldest.isOlder(than: $0) }) ?? true {

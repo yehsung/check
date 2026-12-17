@@ -169,8 +169,8 @@ struct MeDailyMissionViewTests {
         // (1.0.18 부터 맥 먼저 게임이 모두 폰에 있다 — 기준선은 표에 없는 이름으로 잰다.)
         #expect(MeText.dailyMissionCaption(game: "future_game", detail: "맥에서 할 수 있어요") == "맥에서 할 수 있어요",
                 "폰에 없는 게임의 '맥에서' 글자까지 지웠다")
-        #expect(MeText.phonePlayableMacFirstGames == ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong"],
-                "표가 바뀌었다 — 폰에 없는 게임을 넣으면 어디서 하는지 안 말한다(1.0.18 에 1:1 길건너 · 1:1 알까기 · 아잉 마작)")
+        #expect(MeText.phonePlayableMacFirstGames == ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong", "hill", "yut", "tug", "tank", "bump_soccer"],
+                "표가 바뀌었다 — 폰에 없는 게임을 넣으면 어디서 하는지 안 말한다(1.0.18 에 1:1 길건너 · 1:1 알까기 · 아잉 마작, 1.0.25 에 언덕 드라이브 · 윷놀이 · 줄다리기 · 아잉 탱크 · 아잉 박치기 축구)")
     }
 
     @Test("줄 셋의 그림: 진행 중(칩 +5 · '0/1') · [받기] 캡슐(칩 없음) · '✓ 받음'(진행 숫자 없음)")

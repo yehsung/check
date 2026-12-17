@@ -40,13 +40,16 @@ import Testing
     func hubCardSaysFailureNotEmpty() {
         var board = GamesMiniGameBoard()
         board.failed = true
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: board) == GamesText.recordLoadFailed)
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: GamesMiniGameBoard()) == GamesMiniGameText.loadingCaption)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: board, kind: .flappy) == GamesText.recordLoadFailed)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: GamesMiniGameBoard(), kind: .flappy) == GamesMiniGameText.loadingCaption)
         board = GamesMiniGameBoard()
         board.loaded = true
-        #expect(GamesText.todayLine(best: nil, rank: nil, board: board) == GamesMiniGameText.noRankToday)
+        #expect(GamesText.todayLine(best: nil, rank: nil, board: board, kind: .flappy) == GamesMiniGameText.noRankToday)
         board.failed = true
-        #expect(GamesText.todayLine(best: 12, rank: 2, board: board) == "오늘 최고 12점 · 2위", "내 줄을 알면 실패여도 그대로")
+        #expect(GamesText.todayLine(best: 12, rank: 2, board: board, kind: .flappy) == "오늘 최고 12점 · 2위", "내 줄을 알면 실패여도 그대로")
+        // 언덕만 거리 글자다 — 같은 점수 · 같은 판이라도 종류가 단위를 바꾼다(비교 기준이 다른 짝).
+        #expect(GamesText.todayLine(best: 1_985, rank: 2, board: board, kind: .hill) == "오늘 최고 1,985 m · 2위")
+        #expect(GamesText.todayLine(best: 1_985, rank: nil, board: board, kind: .tetris) == "오늘 최고 1985점")
         // 미니게임 화면 머리 줄: 순위표를 모르면 "오늘 기록 없음"을 그리지 않는다(아래 카드가 실패를 말한다).
         #expect(GamesMiniGameText.rankLine(nil, knowsBoard: false) == nil)
         #expect(GamesMiniGameText.rankLine(nil, knowsBoard: true) == GamesMiniGameText.noRankToday)
@@ -101,11 +104,12 @@ import Testing
         harness.games.hubDidAppear()
         // 허브 요약 조회는 **폰에 보이는 게임**만 돈다(`MiniGameKind.phoneCases`) — 안 보이는 게임의 보드는 아예 안 불러오므로
         // `allCases` 로 돌면 테트리스에서 영영 기다린다.
-        for kind in MiniGameKind.phoneCases {
+        // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)은 표를 받지 않으므로 게임 탭에 서는 것만 기다린다.
+        for kind in GamesTakedown.shown(MiniGameKind.phoneCases) {
             #expect(await baseWaitUntil { harness.hub.boards[kind]?.failed == true && harness.hub.boards[kind]?.loading == false })
             let board = harness.hub.boards[kind] ?? GamesMiniGameBoard()
             #expect(!board.knowsPlayerCount)
-            #expect(GamesText.todayLine(best: harness.hub.myTodayBest(kind), rank: harness.hub.myRank(kind), board: board) == GamesText.recordLoadFailed)
+            #expect(GamesText.todayLine(best: harness.hub.myTodayBest(kind), rank: harness.hub.myRank(kind), board: board, kind: kind) == GamesText.recordLoadFailed)
         }
         #expect(harness.violations.isEmpty)
         await harness.tearDown()
@@ -160,9 +164,13 @@ import Testing
 
     @Test("화면 계약: 게임 허브·오목 로비는 실패 깃발을 읽는다 · 순위 탭 정족수 줄은 '아는가'를 본다 · 제보 화면은 초점 순번을 본다")
     func viewsReadFailureAndFocus() throws {
-        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("board: hub.boards[kind]"), "허브 카드 줄이 순위표 상태를 보지 않는다")
-        #expect(tab.contains("inboxFailed: gomoku.inboxLoadFailed"), "허브 오목 카드가 받은함 실패를 보지 않는다")
+        // 〔새 디자인 1단계〕 허브 카드 줄 → 게임 고르기(GAMES-HUB §3-2): 순위표 실패는 상금 자리 한 줄(`hubBoardsFailed`),
+        //   받은함 실패(오목)는 칸이 아니라 오목 로비 안에서만 말한다(아래 두 줄).
+        let hub = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        let hubViews = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
+        #expect(hub.contains("(miniGames.boards[$0] ?? GamesMiniGameBoard()).placeholder == .failed"), "게임 고르기가 순위표 상태를 보지 않는다")
+        #expect(hubViews.contains("boardsFailed: store.hubBoardsFailed") && hubViews.contains("Text(GamesText.recordLoadFailed)"),
+                "순위표 실패가 상금 자리에 안 선다")
         let lobby = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuScreen.swift")
         #expect(lobby.contains("hasLoaded: gomoku.hasLoadedInbox, lastFailed: gomoku.inboxLoadFailed"), "받은 신청 절이 받은함 실패를 보지 않는다")
         #expect(lobby.contains("hasLoaded: gomoku.hasLoadedLobby, lastFailed: gomoku.lobbyLoadFailed"), "대결 중 절이 로비 실패를 보지 않는다")
@@ -195,7 +203,14 @@ import Testing
         let medalDefinitions = try IntegrationContractTests.files(containing: ["static let gold = Pair("], under: "Sources/CheckMobileKit")
         #expect(medalDefinitions == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 색 정의가 두 벌이다: \(medalDefinitions)")
         let legacyMedals = try IntegrationContractTests.files(containing: ["Color(red: 1.00, green: 0.824", "0xF5B700", "0xFFD24A"], under: "Sources/CheckMobileKit")
-        #expect(legacyMedals == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 숫자가 토큰 표 밖에 있다: \(legacyMedals)")
+        // 예외 하나: 아잉 탱크 판 그림의 경고 노랑(폭발 심 · 경고 고리 — 메달이 아니다). 맥 판 그림(`MiniGameTank.swift` 의
+        // `alert = tankHex(0xFFD24A)`)과 같은 값이어야 두 판이 같아 보여서 토큰을 빌리지 않는다. 그 파일에선 그 한 줄뿐이다.
+        let tankPainter = "Sources/CheckMobileKit/Games/GamesTankPainter.swift"
+        #expect(legacyMedals.filter { $0 != tankPainter } == ["Sources/CheckMobileKit/Theme/MobileThemePalette.swift"], "메달 숫자가 토큰 표 밖에 있다: \(legacyMedals)")
+        let painter = try IntegrationContractTests.code(tankPainter)
+        #expect(painter.components(separatedBy: "0xFFD24A").count == 2 && painter.contains("static let alert = gamesTankHex(0xFFD24A)")
+                && !painter.contains("0xF5B700") && !painter.contains("Color(red: 1.00, green: 0.824"),
+                "탱크 판 그림의 노랑이 경고 한 줄 밖으로 샜다 — 메달 색은 토큰 표에서 빌린다")
         // 순위 원·내 행 강조는 통합 때 승격한 공용 행(`RankRow` — 그 안에서 `rankRowSurface` 를 건다)을 거친다.
         // 강조 칠이 두 벌로 갈리지 않게 `rankRowSurface(isMine:` 를 거는 곳은 Components 한 곳뿐이다.
         let surfaceCallers = try IntegrationContractTests.files(containing: [".rankRowSurface(isMine:"], under: "Sources/CheckMobileKit")
@@ -239,12 +254,15 @@ import Testing
         }
         #expect(!(try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTodoSection.swift")).contains("DisclosureGroup("),
                 "시스템 DisclosureGroup 은 펼친 줄의 자리를 몰라 카드 조각이 끊긴다")
-        // 시안 B: 인셋 그룹·카드는 반경 22 · surface · 테두리 없음. 카드 조각과 AingCard 가 같은 토큰을 쓴다.
+        // 새 디자인 C08 · C09: 묶음·카드는 반지름 24 · surface · 1pt 결 테(stroke + 위 highlight). 카드 조각과 AingCard 가 같은 토큰을 쓴다.
         let segment = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileCardSegment.swift")
         let card = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileComponents.swift")
         for (name, code) in [("카드 조각", segment), ("AingCard", card)] {
-            #expect(code.contains("MobileTheme.groupRadius") && code.contains("fill(MobileTheme.surface)"), "\(name) 가 그룹 토큰(반경 · surface)을 쓰지 않는다")
+            #expect(code.contains("MobileTheme.radiusCard") && code.contains("fill(MobileTheme.surface)"), "\(name) 가 카드 토큰(반지름 · surface)을 쓰지 않는다")
         }
-        #expect(!segment.contains(".stroke(MobileTheme.separator"), "카드 조각에 테두리가 남았다(시안 B 그룹은 테두리가 없다)")
+        #expect(card.contains(".aingEdge(shape)"), "AingCard 에 결 테가 없다")
+        #expect(segment.contains("strokeBorder(edgeStyle") && segment.contains("MobileTheme.stroke") && segment.contains("MobileTheme.highlight"),
+                "카드 조각에 AingCard 와 같은 결 테가 없다 — 한 화면에서 카드와 조각 모양이 갈린다")
+        #expect(!segment.contains(".stroke(MobileTheme.separator"), "카드 조각 테를 구분선 색으로 긋는다(테는 stroke 토큰)")
     }
 }

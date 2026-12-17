@@ -124,7 +124,10 @@ struct V1018MahjongPhoneTests {
         let runner = try code("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift")
         #expect(runner.contains("case.mahjongSignal:mahjong?.handleSignal()") && runner.contains("mahjong?.realtimeDidJoin()"))
         let games = try code("Sources/CheckMobileKit/Games/GamesStore.swift")
-        #expect(games.components(separatedBy: "returnhasLiveMahjongSeat?.mahjong:nil").count - 1 == 7, "일곱 입구 중 마작을 안 막는 곳이 있다")
+        // 1:1 언덕 드라이브 · 아잉 윷놀이 · 줄다리기 · 박치기 축구 1:1 입구 넷이 더해져 열하나다(마작 줄이 마지막이 아니게 되어 if 꼴로 섰다).
+        let mahjongIf = games.components(separatedBy: "ifhasLiveMahjongSeat{return.mahjong}").count - 1
+        let mahjongReturn = games.components(separatedBy: "returnhasLiveMahjongSeat?.mahjong:nil").count - 1
+        #expect(mahjongIf + mahjongReturn == 11, "열한 입구 중 마작을 안 막는 곳이 있다(\(mahjongIf) + \(mahjongReturn))")
         #expect(games.contains("+context.mahjong.visibleInvites.count"), "탭 배지가 마작 초대를 안 센다")
         #expect(games.contains("context.mahjong.presentWindow={[weakself]inself?.presentMahjongScreen()}"))
         #expect(games.contains("ifmahjongWantsLandscape{return.landscape}"), "마작 판이 가로로 안 돈다")
@@ -132,7 +135,10 @@ struct V1018MahjongPhoneTests {
         #expect(games.contains("syncMahjongHiddenPeers()context.mahjong.refreshLobbyIfStale()"), "허브가 마작 초대를 안 당긴다")
         #expect(GamesBusyGame.mahjong.text == .mahjong && ChessPhoneText.busyTitle(.mahjong) == "아잉 마작을 하는 중이에요")
         let tab = try code("Sources/CheckMobileKit/Games/GamesTab.swift")
-        #expect(tab.contains("case.mahjong:GamesMahjongScreen(store:store)") && tab.contains("mahjongCard.padding(.top,12)"))
+        // 〔새 디자인 1단계〕 카드 → 게임 고르기 칸(GAMES-HUB §7-3).
+        let hub = try code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(tab.contains("case.mahjong:GamesMahjongScreen(store:store)")
+                && hub.contains("case\"mahjong\":returnduelTile(e,.mahjong,.mahjong,block:mahjongEntryBlock,mine:hasLiveMahjongSeat,incoming:mahjong.visibleInvites.count)"))
         #expect(MeText.dailyMissionCaption(game: "mahjong", detail: "맥에서 할 수 있어요").isEmpty)
         let table = try code("Sources/CheckMobileKit/Games/GamesMahjongTable.swift")
         #expect(table.contains(".hidesTabBar(for:.mahjongMatch)"), "판 화면이 탭 막대를 안 숨긴다")

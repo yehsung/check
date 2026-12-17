@@ -42,7 +42,7 @@ package enum MeDailyMissionSection: Equatable, Sendable {
         guard let daily else { return .hidden }
         let rows = daily.rows(serverNowMs: serverNowMs)
         guard !rows.isEmpty else { return .hidden }
-        let claimable = rows.filter(\.row.isClaimable)
+        let claimable = rows.filter(\.isClaimable)
         return .loaded(rows: rows, claimableCount: claimable.count,
                        claimableRuby: claimable.reduce(0) { $0 + $1.row.reward })
     }
@@ -104,6 +104,7 @@ package struct MeDailyMissionRowContent: Equatable, Sendable {
 
     /// `failed` = 이 줄의 마지막 받기가 실패했는가(스토어가 센다). **[받기] 가 선 줄에서만** 실패를 말한다 —
     /// 그 사이 다른 기기에서 받았으면 실패는 더 뜻이 없고, 버튼이 없으면 다시 누를 수도 없다.
+    /// 〔GGL v2 · 12-11〕 그룹 게임 막기는 미션을 잠그지 않는다(대표 #d_HrSigZXx2cNw — v1 의 잠긴 줄 · #d_LzkrZT0yEu8U 는 쓸 데가 없어졌다).
     package static func make(mission: DailyMissionStatus.Mission, failed: Bool = false) -> MeDailyMissionRowContent {
         let row = mission.row
         let state = row.state
@@ -214,7 +215,7 @@ struct MeDailyMissionRow: View {
                                                     failed: store.dailyMissionClaimDidFail(mission.key))
         let tint = content.isClaimed ? MobileTheme.working : MobileTheme.accent
         HStack(alignment: .center, spacing: MobileTheme.space3) {
-            icon(content.icon, tint: tint)
+            icon(content.icon, tint: content.isClaimed ? MobileTheme.working : MobileTheme.label3)
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 titleLine(content, tint: tint)
                 ProgressBar(content.fraction, style: content.isClaimed ? .done : .accent, thin: true)
@@ -239,12 +240,12 @@ struct MeDailyMissionRow: View {
         .accessibilityLabel(Text(content.accessibilityLabel))
     }
 
+    /// 〔새 디자인 2단계〕 맨 기호 22(타일 없앰) — `label3`, 받은 줄만 근무 초록(다 했다는 뜻 그대로). 칸 폭 30 은 그대로(제목 줄이 맞는다).
     private func icon(_ symbol: String, tint: Color) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 15, weight: .semibold))
+            .font(.system(size: 18, weight: .regular))
             .foregroundStyle(tint)
             .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
             .accessibilityHidden(true)
     }
 

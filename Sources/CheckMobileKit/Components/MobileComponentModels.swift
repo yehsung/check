@@ -102,6 +102,15 @@ package enum CharacterArtChoice: Equatable, Sendable {
     }
 }
 
+/// 탭 기호 이름(새 디자인 C13 기호 규칙): 고른 칸 = 채움꼴(`AingTab.systemImage` — `clock.fill`), 안 고른 칸 = 선꼴(`.fill` 을 뗀 `clock`).
+package enum MobileTabSymbol {
+    package static func name(_ tab: AingTab, selected: Bool) -> String {
+        let fill = tab.systemImage
+        guard !selected, fill.hasSuffix(".fill") else { return fill }
+        return String(fill.dropLast(".fill".count))
+    }
+}
+
 /// 앱 번들 그림 이름(`Resources/Art`).
 package enum MobileArtNames {
     /// 무대용 고해상(420px) 근무 중 표정이 있는 캐릭터(스프라이트 6종 — 아잉 원본은 192px 뿐이다).
@@ -113,10 +122,15 @@ package enum MobileArtNames {
     package static let rummyArt: [String] = RummyArtKind.allCases.map(\.bundleName)
     package static let all: [String] = ["ruby", "ruby-48", "ruby-96", flappyAing] + stageIDs.sorted().map(stage(id:))
 
-    /// 번들 안 위치(`Resources/Art/<name>.png`). 없으면 nil.
-    package static func url(_ name: String) -> URL? {
-        Bundle.module.url(forResource: name, withExtension: "png", subdirectory: "Art")
+    /// 번들 안 위치(`Resources/Art/<name>.<ext>`). 없으면 nil.
+    package static func url(_ name: String, ext: String = "png") -> URL? {
+        Bundle.module.url(forResource: name, withExtension: ext, subdirectory: "Art")
     }
+
+    /// 게임 고르기 칸 그림(앱 안 예비 — GAMES-HUB §6-3, 이름 `hub-<artKey>.webp`). 서버 `game-art/hub/` 받기는 뒤 단계.
+    package static func hub(_ artKey: String) -> String { "hub-\(artKey)" }
+    /// 칸 그림 열다섯(목록 `GamesHubCatalog` 의 그림 이름 — 1:1 판은 혼자 판 그림을 뒤집어 쓴다).
+    package static var hubArt: [String] { Array(Set(GamesHubCatalog.entries.map(\.artKey))).sorted().map(hub) }
 }
 
 // MARK: - 잔디
@@ -401,7 +415,7 @@ package enum ContributionGridLayout {
 
 // MARK: - 버튼
 
-/// 버튼 3단(채움 50 · 틴트 40 · 글자 30) — 보이는 높이. 누름 영역은 늘 44 이상(작은 버튼은 투명 여백으로 채운다).
+/// 단추 3단(lg 50 · md 44 · sm 30 — 새 디자인 C03) — 보이는 높이. 누름 영역은 늘 44 이상(작은 단추는 투명 여백으로 채운다).
 package enum AingButtonMetrics {
     package enum Size: String, CaseIterable, Sendable {
         case lg, md, sm
@@ -410,7 +424,7 @@ package enum AingButtonMetrics {
         package var height: CGFloat {
             switch self {
             case .lg: return 50
-            case .md: return 40
+            case .md: return 44
             case .sm: return 30
             }
         }
@@ -431,6 +445,16 @@ package enum AingButtonMetrics {
     /// 누름 영역 높이.
     package static func targetHeight(for size: Size) -> CGFloat {
         max(size.height, minimumTarget)
+    }
+}
+
+// MARK: - 숫자 배지
+
+/// 숫자 배지 글(새 디자인 C07): 0 이하 = 빈 글(그리지 않음) · 100 이상 '99+' — 안드로이드 `countBadgeText` 와 같다.
+package enum CountBadgeRule {
+    package static func text(_ count: Int) -> String {
+        if count <= 0 { return "" }
+        return count > 99 ? "99+" : String(count)
     }
 }
 

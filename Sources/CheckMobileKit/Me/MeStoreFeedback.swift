@@ -90,6 +90,8 @@ extension MeStore {
             if feedbackList != mine { feedbackList = mine }
             // 목록 옆 캡처 칩(폰 1.0.19): 목록이 비어 있지 않으면 **한 번에** 캡처 행을 받는다(새 자동 호출은 이 하나뿐 — 맥과 같다).
             launch { [weak self] in await self?.loadFeedbackShots(for: mine, generation: generation) }
+            // 〔1.0.25 · B15〕 주고받은 이력도 같은 자리에서 한 번(목록 한 번에 한 번).
+            launch { [weak self] in await self?.loadFeedbackThreads(for: mine, generation: generation) }
             feedbackState.hasLoaded = true
             feedbackState.loadedAt = context.clock.now()
             if let latest = mine.compactMap(\.adminNoteAt).max(), latest > (feedbackReplyLatestAt ?? .distantPast) {

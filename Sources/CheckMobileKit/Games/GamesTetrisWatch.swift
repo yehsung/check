@@ -503,7 +503,7 @@ struct GamesTetrisWatchEntry: View {
             // 눈으로 보는 사용자는 이유를 알 길이 없다(폰엔 호버 툴팁이 없다) — 그래서 칩을 빼고 이유를 글자로.
             caption(TetrisPhoneText.watchSoonCaption, voiceOver: TetrisDuelNoticeText.unavailable)
         case .chip:
-            AingButton(TetrisPhoneText.watchChip, kind: .tinted, size: .sm) {
+            AingButton(TetrisPhoneText.watchChip, systemImage: "eye", kind: .gray, size: .sm) {
                 store.startWatching(matchID: live.id)
             }
             .fixedSize()

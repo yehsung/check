@@ -163,7 +163,7 @@ struct GamesRummyTableOptions: View {
                         .foregroundStyle(MobileTheme.label2)
                 }
             }
-            .tint(MobileTheme.accentFill)
+            .tint(MobileTheme.accent)
         }
     }
 
@@ -185,6 +185,16 @@ struct GamesRummyTableOptions: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .background(shape.fill(isSelected ? MobileTheme.accentTint : tileFill))
                 .overlay(shape.strokeBorder(isSelected ? MobileTheme.accent : Color.clear, lineWidth: 2))
+                // 〔새 디자인 4단계 · §8 판돈 시트〕 고른 칸 = 라벤더 테 2 + 체크(1:1 판돈 칸과 같은 표시).
+                .overlay(alignment: .topTrailing) {
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(MobileTheme.accent)
+                            .padding(5)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .contentShape(shape)
         }
         .buttonStyle(.plain)

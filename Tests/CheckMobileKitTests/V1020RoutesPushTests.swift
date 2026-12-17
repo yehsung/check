@@ -205,19 +205,14 @@ import Testing
         #expect(payload(#"{"type":"report_admin","report_id":"1"}"#) == nil, "운영자 알림은 폰이 다루지 않는다")
     }
 
-    @Test("설명 시트 · 설정 토글은 지금 그대로(새 종류 줄은 그룹 문과 함께) · 새 종류는 기기 스위치가 없어 늘 켜짐 · 카테고리 이름은 서버 초안 글자")
+    @Test("1.0.20 새 종류: 키가 없으면 켜짐 · 카테고리 이름은 서버 초안 글자(〔1.0.25 · B02〕 기기 스위치 · 설명 시트는 V1025PushRowsTests)")
     func primerAndSettingsUnchanged() {
-        #expect(PushKind.primerKinds == [.message, .gomokuInvite, .feedbackReply, .workCheck])
-        #expect(PushKind.configurable == [.message, .gomokuInvite, .feedbackReply])
         let prefs = PushPrefs()
-        let newKinds = PushKind.allCases.filter { !PushKind.primerKinds.contains($0) }
+        let newKinds: [PushKind] = [.teamChat, .teamJoinRequest, .teamJoinResult, .chessInvite, .tetrisInvite, .reversiInvite,
+                                    .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite]
         #expect(newKinds.count == 10)
         for kind in newKinds {
             #expect(kind.isEnabled(in: prefs))
-            // '그룹 대화방'만 기기 스위치가 있다(대화방 문이 열렸을 때 설정 줄 — V1020SettingsPushTests). 나머지는 아직 없다.
-            if kind != .teamChat {
-                #expect(kind.setting(false, in: prefs) == prefs, "\(kind) 는 아직 바꿀 스위치가 없다")
-            }
             #expect(kind.categoryIdentifier == kind.rawValue.uppercased(), "\(kind)")
             #expect(!kind.settingTitle.isEmpty && !kind.settingDetail.isEmpty && !MeText.pushDetail(kind).isEmpty)
         }

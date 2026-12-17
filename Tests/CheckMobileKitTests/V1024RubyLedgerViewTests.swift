@@ -153,7 +153,8 @@ struct V1024RubyLedgerViewTests {
         #expect(shop.contains("store.context.router.push(MeDestination.rubyLedger,on:.me)"))
         let tab = try code("Sources/CheckMobileKit/Me/MeTab.swift")
         #expect(tab.contains("case.rubyLedger:MeRubyLedgerView(store:store)"))
-        #expect(tab.contains("RubyBalanceChip(store.rubyBalance,style:.large){store.context.router.push(MeDestination.shop,on:.me)}"),
+        // 〔새 디자인 2단계〕 나 탭 무대의 루비는 작은 머리 알약(C11 `RubyHeaderPill` 30)이다 — 여는 곳은 그대로 상점.
+        #expect(tab.contains("RubyHeaderPill(balance:store.rubyBalance,hint:\"상점열기\",size:.small){store.context.router.push(MeDestination.shop,on:.me)}"),
                 "나 탭 머리 칩이 상점이 아닌 곳을 연다")
         let view = try code("Sources/CheckMobileKit/Me/MeRubyLedgerView.swift")
         for needle in [".onAppear{ledger.open()}", ".onDisappear{ledger.close()}", ".task(id:MeRubyLedgerRules.autoLoadKey(ledger)){ifMeRubyLedgerRules.autoLoads(ledger){ledger.loadMore()}}",

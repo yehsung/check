@@ -536,15 +536,10 @@ struct MeAILimitsTests {
             #expect(ratio < numberRatio,
                     "`없음`(\(name) \(ratio):1)이 숫자(\(numberRatio):1)만큼 눈에 띈다 — 그 칸은 값이 아니라 '값이 없다는 사실'이다")
         }
-        // ⓔ 새 회색을 **발명하지 않았다**: 승인된 3단 **글자** 토큰(`label3Text` — 주석이 "카드·바탕 위 4.5:1")을
-        //    그 바탕에 합성한 값 **그대로**다. 위계의 '읽히는 가장 조용한 글자'가 정확히 이 자리이고, 한쪽을
-        //    손으로 흔들면 여기서 빨개진다(토큰 표와 갈린 회색이 다시 생기지 않게).
-        #expect(MobileThemePalette.label3Text.light.composited(over: backdrops.light).hex
-                == AILimitColumnPalette.absentText.light,
-                "없는 칸 라이트 글자가 `label3Text` 합성값이 아니다 — 승인 표 밖의 회색이다")
-        #expect(MobileThemePalette.label3Text.dark.composited(over: backdrops.dark).hex
-                == AILimitColumnPalette.absentText.dark,
-                "없는 칸 다크 글자가 `label3Text` 합성값이 아니다 — 승인 표 밖의 회색이다")
+        // ⓔ (10-30 승인 때는 이 회색이 폰 `label3Text` 를 카드에 합성한 값 그대로였다.) 12-08 새 디자인 0단계에서 폰 면 · 글 3 이
+        //    바뀌어 합성값은 라이트 #6E6A77 · 다크 #9C9DA1 로 움직였지만, 이 회색은 맥 팝오버 · 위젯 · 두 폰이 나눠 쓰는 승인값이라
+        //    폰 토큰 커밋에서 옮기지 않았다 — 같음 단언은 뺐고, 읽힘 · 조용함(위 ⓓ)은 새 면에서도 잰다(라이트 4.53 · 다크 5.00).
+        //    맞출지는 AI 리밋 칸을 새 디자인으로 입히는 단계(나 화면)에서 정한다.
         // ⓕ 위젯 바탕(`#232633`)에서도 읽힌다 — 같은 한 표를 두 바탕이 쓴다(폰 카드가 한 단 밝다).
         let widgetRatio = rgb(AILimitColumnPalette.absentText.dark).contrast(against: widgetBackdrops.dark)
         #expect(widgetRatio >= 4.5, "위젯 바탕에서 `없음` 글자가 \(widgetRatio):1 다")

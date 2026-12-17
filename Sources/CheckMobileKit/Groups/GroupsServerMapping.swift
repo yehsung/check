@@ -55,9 +55,14 @@ package enum GroupsServerMapping {
         let working = members.filter { $0.work?.isVisible == true && $0.work?.isWorking == true && $0.work?.stale != true }
         let others = working.filter { $0.userId != myUserID }.map { $0.displayName ?? "" }
         let mine = working.contains { $0.userId == myUserID } ? [GroupsText.meChip] : []
+        // 〔B3〕 머리 얼굴: 같은 사람을 다른 사람 먼저 · 나는 끝, 최대 3(안드로이드 `NowGroupRules.headFaces` 와 같은 차례).
+        let faces = GroupsRules.headFaces(working, isMe: { $0.userId == myUserID }).map { member in
+            GroupFaceState(id: member.userId, name: member.userId == myUserID ? GroupsText.meChip : (member.displayName ?? ""),
+                           avatarURL: personPhotoURL(member.avatarUrl), character: nonEmpty(member.character))
+        }
         let visibleCount = members.filter { $0.work?.isVisible == true }.count
         let average = board?.team?.weekSecondsTotal.flatMap { total in visibleCount > 0 ? total / visibleCount : nil }
-        return GroupCardState(groupID: summary.teamId, name: summary.name ?? board?.team?.name ?? "",
+        var card = GroupCardState(groupID: summary.teamId, name: summary.name ?? board?.team?.name ?? "",
                               role: role(summary.role ?? board?.team?.myRole),
                               isPublic: summary.visibility != .private,
                               adminManaged: summary.adminManaged == true,
@@ -71,6 +76,8 @@ package enum GroupsServerMapping {
                               photoHidden: summary.photoHidden == true,
                               photoLocked: summary.photoLocked == true,
                               photoMine: summary.photoMine == true)
+        card.workingFaces = faces
+        return card
     }
 
     /// 초대 코드 — 코드와 링크(서버 글자 그대로, ◇38)가 다 있어야 입구가 선다.
@@ -117,7 +124,8 @@ package enum GroupsServerMapping {
                               inviteByMembers: summary.inviteByMembers == true,
                               invite: invite(summary.invite),
                               requests: requests ?? previous?.requests ?? [],
-                              members: members)
+                              members: members,
+                              gameBlocks: summary.gameBlocks.map { GameBlockKey.normalized($0.keys) })
     }
 
     package static func outgoing(_ requests: [GroupOutgoingRequest], projectURL: URL? = nil) -> [GroupOutgoingRequestState] {
@@ -125,7 +133,8 @@ package enum GroupsServerMapping {
             guard let teamID = request.teamId else { return nil }
             return GroupOutgoingRequestState(id: request.requestId, groupID: teamID, name: request.name ?? "",
                                              createdAt: request.createdAt?.date ?? .distantPast,
-                                             photoURL: photoURL(request.photoPath, projectURL))
+                                             photoURL: photoURL(request.photoPath, projectURL),
+                                             gameBlocksLine: GamesTakedown.preJoinLine(request.gameBlocks?.keys))
         }
     }
 
@@ -163,7 +172,8 @@ package enum GroupsServerMapping {
                                      unread: max(0, item?.unread ?? summary.chatUnread ?? 0),
                                      muted: item?.muted ?? (summary.prefs?.chatMuted == true),
                                      lastMessageID: last?.messageId,
-                                     photoURL: photoURL(summary.photoPath, projectURL))
+                                     photoURL: photoURL(summary.photoPath, projectURL),
+                                     mentionsUnread: (item?.mentionsUnread ?? 0) > 0)
         }
     }
 
@@ -192,7 +202,12 @@ package enum GroupsServerMapping {
                                      kind: kind, sentAt: sentAt,
                                      senderID: sender?.userId,
                                      senderAvatarURL: avatarURL(sender?.avatarUrl),
-                                     senderCharacter: sender?.character)
+                                     senderCharacter: sender?.character,
+                                     // 〔1.0.25 · '@이름'〕 가린 글은 칠하지 않는다(서버도 [] — 공용 `mentionRanges`). 테두리는 남이 나를 부른 글만.
+                                     mentions: message.mentionRanges,
+                                     callsMe: message.callsMe && !isMine,
+                                     // 〔1.0.25 · 반응〕 아는 키 · 수 1 이상 · 표 차례(가린 글은 없음 — 공용 `reactionChips`).
+                                     reactions: message.reactionChips)
     }
 
     /// 프로필 사진 주소 — http(s) 만(빈 글 · 다른 꼴은 사진 없음 = 기본 그림).
@@ -224,7 +239,8 @@ package enum GroupsServerMapping {
                                        visibleMembers: row.visibleMembers ?? 0, workingCount: row.workingCount ?? 0,
                                        averageSeconds: row.avgSeconds ?? 0, isMine: isMine, lock: lock,
                                        photoURL: photoURL(row.photoPath ?? mine[row.teamId]?.photoPath, projectURL),
-                                       nameHidden: row.nameHidden == true && !isMine)
+                                       nameHidden: row.nameHidden == true && !isMine,
+                                       weeklyGoalHours: row.weeklyGoalHours ?? mine[row.teamId]?.weeklyGoalHours)
         }
     }
 
@@ -235,7 +251,8 @@ package enum GroupsServerMapping {
                             weeklyGoalHours: item.weeklyGoalHours, isPublic: true, needsApproval: item.joinPolicy == .approval,
                             photoURL: photoURL(item.photoPath, projectURL),
                             // 〔1.0.24〕 서버는 이름을 가렸을 때만 null 을 준다(계약 §8-5-3 — CheckCore 칸 없이 맥 6-8 과 같은 판정).
-                            nameHidden: item.name == nil)
+                            nameHidden: item.name == nil,
+                            gameBlocksLine: GamesTakedown.preJoinLine(item.gameBlocks?.keys))
     }
 
     /// 커서는 화면 쪽에서 글자 하나로 든다(숫자 커서는 숫자 글자로).
@@ -268,7 +285,8 @@ package enum GroupsServerMapping {
             return .found(GroupPublicRowState(id: "code:\(code)", name: team.name ?? "", memberCount: team.memberCount ?? 0,
                                               weeklyGoalHours: team.weeklyGoalHours, isPublic: team.visibility != .private,
                                               needsApproval: team.joinPolicy == .approval,
-                                              photoURL: photoURL(team.photoPath, projectURL)))
+                                              photoURL: photoURL(team.photoPath, projectURL),
+                                              gameBlocksLine: GamesTakedown.preJoinLine(team.gameBlocks?.keys)))
         case "not_found"?: return .notFound
         case "expired"?: return .expired
         case "used_up"?: return .usedUp

@@ -118,23 +118,29 @@ package enum GamesRummyLobbyPlan {
     }
 
     /// 서버 정렬(근무 중 → 가능 → 이름)을 지키며 셋으로 나눈다. `capable` 이 nil 이면 **불가**로 읽는다(`RummyLobbyUser` 약속).
+    /// 〔GGL §6-1〕 이 게임을 못 하는 사람(`game_blocked`)은 이미 흐린 '바쁜 사람' 무리의 **맨 뒤**로(안드로이드 판 14 와 같은 무리).
     package static func people(_ users: [RummyLobbyUser]) -> People {
         var result = People()
+        var blocked: [RummyLobbyUser] = []
         for user in users {
             if user.capable != true {
                 result.outdated.append(user)
+            } else if user.gameBlocked == true {
+                blocked.append(user)
             } else if user.inMatch == true || user.focusMode == true {
                 result.busy.append(user)
             } else {
                 result.ready.append(user)
             }
         }
+        result.busy += blocked
         return result
     }
 
     /// 사람 행 부제: 구버전 > 게임 중 > 집중 > 근무 중 > 쉬는 중.
     package static func statusText(_ user: RummyLobbyUser) -> String {
         if user.capable != true { return GamesRummyText.statusOutdated }
+        if user.gameBlocked == true { return GameBlockText.lobbyUserBlocked }   // 〔GGL §6-1〕 이름 · 까닭 없이
         if user.inMatch == true { return GamesRummyText.statusInMatch }
         if user.focusMode == true { return GamesRummyText.statusFocus }
         return user.isWorking == true ? GamesRummyText.statusWorking : GamesRummyText.statusIdle
@@ -151,7 +157,7 @@ package enum GamesRummyLobbyPlan {
     package static func personAction(user: RummyLobbyUser, room: RummyRoom?, amHost: Bool, isWorking: Bool,
                                      calling: [UUID], blockedBy other: GamesBusyGame?) -> PersonAction {
         if calling.contains(user.id) { return .tag(GamesRummyText.calling) }
-        let canInvite = user.capable == true && user.inMatch != true && user.focusMode != true
+        let canInvite = user.capable == true && user.inMatch != true && user.focusMode != true && user.gameBlocked != true
             && !isWorking && other == nil
         guard let room else {
             return user.capable == true ? .invite(enabled: canInvite) : .hidden
@@ -280,45 +286,13 @@ struct GamesRummyLobbyView: View {
         }
     }
 
-    // MARK: 머리 두 칸
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(GamesRummyText.recordLabel) {
-                    Text(GamesRummyLobbyPlan.recordText(rummy.lobby?.me))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(GamesRummyText.myRuby) {
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(GamesRummyText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, MobileTheme.rowSpacing)
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "rummy", record: rummy.lobby?.me.map { _ in GamesRummyLobbyPlan.recordText(rummy.lobby?.me) },
+                       recordAccessibility: "\(GamesRummyText.recordLabel) \(GamesRummyLobbyPlan.recordText(rummy.lobby?.me))",
+                       ruby: store.rubyBalance)
+            .padding(.top, MobileTheme.rowSpacing)
     }
 
     @ViewBuilder

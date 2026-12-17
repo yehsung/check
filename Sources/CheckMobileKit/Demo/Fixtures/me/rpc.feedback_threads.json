@@ -1,0 +1,12 @@
+{
+  "status": "ok",
+  "followup_on": false,
+  "body_max": 1000,
+  "threads": [
+    {"report_id": "d0000000-0000-4000-8000-00000000fb03", "report_status": "open", "can_follow_up": false, "block": "off", "reopens": false, "lines": []},
+    {"report_id": "d0000000-0000-4000-8000-00000000fb02", "report_status": "doing", "can_follow_up": false, "block": "off", "reopens": false,
+     "lines": [{"line_id": 9201, "from": "admin", "body": "알려 주셔서 고마워요! 원인을 찾았고 다음 버전에서 고칠게요.", "created_at": "2026-09-16T08:00:00+00:00"}]},
+    {"report_id": "d0000000-0000-4000-8000-00000000fb01", "report_status": "done", "can_follow_up": false, "block": "off", "reopens": true,
+     "lines": [{"line_id": 9101, "from": "admin", "body": "반영했어요.", "created_at": "2026-09-02T01:00:00+00:00"}]}
+  ]
+}

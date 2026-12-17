@@ -20,10 +20,15 @@ package enum GamesTankDuelLayout {
     static let footerHeight: CGFloat = 20
     static let faceSize: CGFloat = 40
 
-    /// 판 캔버스 — 화면 폭 − 32, 혼자 판 탱크와 같은 논리 비(292 × 302).
+    /// 판 캔버스 — 화면 폭 − 32, 판(13 × 11 칸)에 가장자리 3pt 만 두른 논리 비(292 × 248). 혼자 판의 위아래 머리 띠(점수 · 시계)는
+    /// 1:1 에선 사람 줄이 맡아 캔버스에서 뺀다(빈 띠가 남지 않게).
+    static let logicalInset = GamesTankGeometry.boardOrigin.x
+    static let logicalSize = CGSize(width: GamesTankGeometry.boardSize.width + logicalInset * 2,
+                                    height: GamesTankGeometry.boardSize.height + logicalInset * 2)
+
     package static func canvasSize(screenWidth: CGFloat) -> CGSize {
         let w = max(200, screenWidth - 32)
-        return CGSize(width: w, height: (w * MiniGameCanvas.logicalHeight / MiniGameCanvas.logicalWidth).rounded())
+        return CGSize(width: w, height: (w * logicalSize.height / logicalSize.width).rounded())
     }
 }
 
@@ -155,9 +160,13 @@ package struct GamesTankDuelMatchColumn: View {
                         .opacity(enabled ? 1 : 0.45)
                         .allowsHitTesting(enabled)
                 case .result(let primary, let secondary, let unlocked, let primaryEnabled):
-                    GamesSoccerResultRow(primary: primary, secondary: secondary, unlocked: unlocked, primaryEnabled: primaryEnabled,
-                                         onPrimary: onPrimary, onSecondary: onSecondary)
-                        .frame(height: GamesTankControlLayout.height, alignment: .top)
+                    // 결과 두 단추는 제 높이(축구와 같은 줄) — 조작 띠 자리 위에 붙이고 아래는 비운다(화면이 출렁이지 않게 자리는 같다).
+                    VStack(spacing: 0) {
+                        GamesSoccerResultRow(primary: primary, secondary: secondary, unlocked: unlocked, primaryEnabled: primaryEnabled,
+                                             onPrimary: onPrimary, onSecondary: onSecondary)
+                            .frame(height: GamesSoccerLayout.buttonRowHeight)
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .frame(height: GamesTankControlLayout.height)
@@ -243,7 +252,7 @@ struct GamesTankDuelPeopleRow: View {
     }
 }
 
-/// 판 캔버스 — 논리 판(292 × 302)을 폭에 맞춰 키운다(혼자 판 `GamesTankCanvas` 와 같은 길). 판 위 글은 누름을 받지 않는다.
+/// 판 캔버스 — 논리 판(292 × 248 — 판 + 가장자리 3)을 폭에 맞춰 키운다(혼자 판 `GamesTankCanvas` 와 같은 길). 판 위 글은 누름을 받지 않는다.
 package struct GamesTankDuelCanvas: View {
     package let scene: TankDuelScene
     package let sprites: GamesTankSprites
@@ -256,12 +265,15 @@ package struct GamesTankDuelCanvas: View {
 
     package var body: some View {
         let palette = GamesTankPalette(scheme)
+        let logical = GamesTankDuelLayout.logicalSize
         GeometryReader { geo in
-            let k = min(geo.size.width / MiniGameCanvas.logicalWidth, geo.size.height / MiniGameCanvas.logicalHeight)
+            let k = min(geo.size.width / logical.width, geo.size.height / logical.height)
             ZStack(alignment: .top) {
                 palette.floor
                 Canvas { ctx, _ in
                     guard let picture = scene.picture else { return }
+                    // 판 자리(혼자 판 기하 — 위 머리 띠 30pt)를 가장자리 3pt 로 끌어올린다.
+                    ctx.translateBy(x: 0, y: GamesTankDuelLayout.logicalInset - GamesTankGeometry.boardOrigin.y)
                     GamesTankDuelPainter(picture: picture, palette: palette, sprites: sprites, meRider: nil, enemyRider: nil).draw(&ctx)
                 }
                 if scene.result == nil, let point = scene.pointText {
@@ -284,7 +296,7 @@ package struct GamesTankDuelCanvas: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
-            .frame(width: MiniGameCanvas.logicalWidth, height: MiniGameCanvas.logicalHeight, alignment: .top)
+            .frame(width: logical.width, height: logical.height, alignment: .top)
             .scaleEffect(k, anchor: .topLeading)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }

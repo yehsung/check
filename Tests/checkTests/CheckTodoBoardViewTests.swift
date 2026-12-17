@@ -2028,6 +2028,7 @@ private enum TodoBoardRenderError: Error {
 // MARK: - 맥 셋째 판 decl-16 · 18(UX3_SHOTS_DIR 이 있으면 PNG — 바탕화면 판은 늘 같은 반투명 판이라 한 벌)
 
 @MainActor
+@Suite(.serialized) struct UX3DesktopBoardTests {
 @Test("decl-16: 빈 보드 = 가운데 한 줄 · 입력칸 '할 일 적고 ⏎' · 바닥 줄 없음 / 항목 있는 보드도 바닥 줄 없음")
 func ux3TodoBoardShots() throws {
     #expect(CheckTodoBoardView.defaultFooterPlacement == .hidden)
@@ -2037,11 +2038,16 @@ func ux3TodoBoardShots() throws {
         .frame(width: TodoBoardAnchor.boardSize.width, height: TodoBoardAnchor.boardSize.height)
     for (name, view) in [("empty", AnyView(empty)), ("items", AnyView(filled))] {
         let backed = ZStack { Color(red: 0.16, green: 0.18, blue: 0.24); view }.frame(width: 340, height: 440)
-        let renderer = ImageRenderer(content: backed)
-        renderer.scale = 2
-        _ = renderer.nsImage
-        let image = try #require(renderer.nsImage)
-        let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        // ImageRenderer 는 입력칸(AppKit 글 칸)을 노란 자리로 굽는다 — 자리표시 글 '할 일 적고 ⏎'가 보이게 창 없는 호스팅 뷰로 그린다.
+        let host = NSHostingView(rootView: backed)
+        host.appearance = NSAppearance(named: .darkAqua)
+        host.frame = CGRect(x: 0, y: 0, width: 340, height: 440)
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 680, pixelsHigh: 880, bitsPerSample: 8,
+                                                   samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                                   bytesPerRow: 0, bitsPerPixel: 0))
+        bitmap.size = host.bounds.size
+        host.appearance?.performAsCurrentDrawingAppearance { host.cacheDisplay(in: host.bounds, to: bitmap) }
         #expect(bitmap.pixelsWide == 680)
         if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"],
            let png = bitmap.representation(using: .png, properties: [:]) {
@@ -2051,7 +2057,6 @@ func ux3TodoBoardShots() throws {
     }
 }
 
-@MainActor
 @Test("decl-18: 바탕화면 캐릭터 근무 시간 캡슐은 몸 위에 마우스가 있을 때만(시계 관찰은 늘) · 클릭 통과와 같은 판정")
 func ux3TimerCapsuleOnlyOnHover() throws {
     #expect(CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: true))
@@ -2071,4 +2076,5 @@ func ux3TimerCapsuleOnlyOnHover() throws {
             try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("decl-18-timer-capsule-hover-dark.png"))
         }
     }
+}
 }

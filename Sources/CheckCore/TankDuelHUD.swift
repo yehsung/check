@@ -70,7 +70,7 @@ package struct TankDuelHUD: Equatable, Sendable {
         return overtime ? "연장 \(t)" : t
     }
 
-    static func pointText(_ p: TankDuelPoint?, me: Int) -> String? {
+    package static func pointText(_ p: TankDuelPoint?, me: Int) -> String? {
         guard let p else { return nil }
         guard let scorer = p.scorer else { return "같이 맞았어요 · 점수 없음" }
         let them = 1 - me

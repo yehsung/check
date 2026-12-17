@@ -2,6 +2,8 @@
 // 원본: Sources/CheckCore/SupabaseWorkService.swift @ 1b8260d (signIn 92–104 · deleteAvatarFile 429–457 · signOut 459–470 · deleteMyAccount 472–498 · 재설정 OTP 1320–1370)
 // 원본: Sources/CheckCore/SupabaseWorkHTTP.swift @ 1b8260d (요청 머리 apikey·Authorization — 55–80)
 // 원본: Sources/CheckMobileKit/Session/MobilePasswordResetStore.swift @ 1b8260d (코드 받기 왕복 전후 requestCode — 139–178)
+// 원본: Sources/CheckCore/AvatarFolder.swift @ a1f720d7b (AvatarPath.ownedFolderObject 52–58 · deleteFolderAvatarIfAny 179–187) ·
+//       Sources/check/WorkTimerStoreMacEdition.swift @ a1f720d7b (finishAccountDeletion 순서 — 옛 사진 → 폴더 사진 → RPC, 339–344)
 //
 // 웹 계정 삭제의 **왕복** — 브라우저가 Supabase 를 직접 부른다(E§9.6). Vercel 서버를 거치지 않는 이유: 모든 요청이 Vercel IP 하나로
 // 보이면 GoTrue 의 IP 기준 제한이 전원을 한꺼번에 막는다. fetch 는 주입받는다(시험은 가짜 fetch 로 순서·머리·본문을 잰다).
@@ -9,8 +11,13 @@
 // 순서가 계약이다(앱 MobileSessionStore.deleteAccount 그대로):
 //   1. 본인 확인 — 비밀번호(`/auth/v1/token?grant_type=password`) 또는 메일 코드(`/auth/v1/verify`, type recovery).
 //      실패하면 **삭제 RPC 를 부르지 않는다**.
-//   2. 프로필 사진 지우기(`DELETE /storage/v1/object/avatars/<uid>.jpg`) — 결과를 보지 않는다. 서버 함수는 Storage 표에 직접
-//      못 써서 사진만 남긴다(2026-09-18 실측). 사진 한 장 때문에 계정 삭제가 막히면 안 된다.
+//   2. 프로필 사진 지우기 — 결과를 보지 않는다(최선 노력). 서버 함수는 Storage 표에 직접 못 써서 사진만 남긴다(2026-09-18 실측).
+//      사진 한 장 때문에 계정 삭제가 막히면 안 된다.
+//      2a. 옛 경로 `DELETE /storage/v1/object/avatars/<uid>.jpg`(옛 판 그대로 — 12-01 뒤 정책이 없어 지워지지 않지만 요청은 남긴다).
+//      2b. 새 경로(12-01 뒤 모든 사진) — `GET /rest/v1/profiles?select=avatar_url&id=eq.<uid>` 로 지금 사진 주소를 읽고, 그것이
+//          내 폴더 `avatars/<uid 소문자>/<이름>.jpg` 이면 그 파일만 `DELETE`(D01 — 맥·아이폰·안드로이드와 같은 순서). 남는 파일은
+//          서버 매일 청소(storage-purge, 04:17 KST)가 치운다 — **계정 삭제의 보장은 서버 청소**이고, 여기서 먼저 지우는 것은
+//          지운 사람의 얼굴이 공개 주소로 하루 더 보이지 않게 하는 것뿐이다.
 //   3. `POST /rest/v1/rpc/delete_my_account` 본문 `{}` — 1 에서 받은 **새 토큰**으로.
 //   4. 3 이 실패했을 때만 그 세션을 `logout?scope=local` 로 닫는다(성공했으면 cascade 로 세션이 이미 없다).
 // 토큰은 이 함수들의 지역 변수로만 산다 — 화면 상태·저장소·로그 어디에도 남기지 않는다.
@@ -114,6 +121,59 @@ export async function deleteAvatarIfAny(fetchFn: FetchLike, config: DeleteAccoun
   await send(fetchFn, config, `/storage/v1/object/avatars/${encodeURIComponent(session.userId)}.jpg`, 'DELETE', session.accessToken, undefined);
 }
 
+/** 공개 주소에서 버킷 안 경로가 시작하는 표지(CheckCore AvatarPath.publicMarker 와 같다). */
+const AVATAR_PUBLIC_MARKER = '/storage/v1/object/public/avatars/';
+/** 서버 올리기 정책의 파일 이름 모양(AvatarPath.isServerFileName — `[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.jpg`). */
+const AVATAR_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.jpg$/;
+/** 폴더 이름으로 쓸 수 있는 uid(소문자 · 숫자 · `-` 만, 비지 않음 — AvatarPath.isSafeOwner). */
+const SAFE_OWNER = /^[a-z0-9-]+$/;
+
+/** ASCII 대문자만 소문자로(로캘 규칙을 타지 않게 — AvatarPath.asciiLowercase). 정책이 `auth.uid()::text`(소문자)와 글자 그대로 견준다. */
+const asciiLowercase = (text: string): string => text.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+
+/**
+ * avatar_url 이 **내 폴더**(`<uid 소문자>/`) 안 서버 모양 파일을 가리키면 버킷 안 경로(`<uid>/<이름>.jpg`), 아니면 null
+ * (CheckCore AvatarPath.ownedFolderObject 이식 — 지워도 되는 것은 이것뿐). 내 폴더 밖 · 옛 `<uid>.jpg` · 경로 거슬러 오르기(`..`) ·
+ * 퍼센트 글자 · 하위 폴더 · 표지 없는 주소는 모두 null. 순수 함수.
+ */
+export function ownedFolderAvatarPath(avatarUrl: unknown, userId: string): string | null {
+  const owner = asciiLowercase(userId);
+  if (typeof avatarUrl !== 'string' || !SAFE_OWNER.test(owner)) return null;
+  const at = avatarUrl.indexOf(AVATAR_PUBLIC_MARKER);
+  if (at < 0) return null;
+  const path = avatarUrl.slice(at + AVATAR_PUBLIC_MARKER.length).split(/[?#]/, 1)[0];
+  const parts = path.split('/');
+  if (parts.length !== 2 || parts[0] !== owner || !AVATAR_FILE_NAME.test(parts[1])) return null;
+  return path;
+}
+
+/**
+ * 새 경로 프로필 사진(`avatars/<uid 소문자>/<이름>.jpg`) — 최선 노력(CheckCore deleteFolderAvatarIfAny 이식, D01).
+ * 지금 profiles.avatar_url 을 이 세션 토큰으로 읽어(RLS 'group: read own profile') 내 폴더 안 파일이면 그 파일만 DELETE
+ * (Storage 정책 'avatar folder owner can delete'). 읽기 실패 · 행 없음 · 모양이 다름 · 지우기 실패는 모두 조용히 넘어가고 **던지지 않는다**
+ * (계정 삭제를 막지 않는다). 남은 파일은 서버 매일 청소가 치운다. uid 가 폴더 이름이 될 수 없는 모양이면 읽기 요청도 보내지 않는다.
+ */
+export async function deleteFolderAvatarIfAny(fetchFn: FetchLike, config: DeleteAccountConfig, session: AuthSession): Promise<void> {
+  try {
+    if (!SAFE_OWNER.test(asciiLowercase(session.userId))) return;
+    const raw = await send(fetchFn, config, `/rest/v1/profiles?select=avatar_url&id=eq.${encodeURIComponent(session.userId)}`, 'GET', session.accessToken, undefined);
+    if (!ok2xx(raw)) return;
+    let avatarUrl: unknown = null;
+    try {
+      const rows = JSON.parse(raw.text) as unknown;
+      const first: unknown = Array.isArray(rows) ? rows[0] : null;
+      if (first && typeof first === 'object') avatarUrl = (first as { avatar_url?: unknown }).avatar_url;
+    } catch {
+      return;
+    }
+    const path = ownedFolderAvatarPath(avatarUrl, session.userId);
+    if (!path) return;
+    await send(fetchFn, config, `/storage/v1/object/avatars/${path}`, 'DELETE', session.accessToken, undefined);
+  } catch {
+    // 최선 노력 — 어떤 실패도 삭제를 막지 않는다
+  }
+}
+
 // INV-SupabaseWorkService-d348f33f 이식: delete_my_account 는 본인 계정에만 작용한다(누구를 지울지는 **토큰이** 정한다 — 인자 없음).
 //   그래서 맥·폰과 같은 서버 함수를 웹도 그대로 부른다. 인자 없는 RPC 라 본문은 `{}`(PostgREST 는 본문 키 집합으로 함수를 고른다).
 export async function deleteMyAccount(fetchFn: FetchLike, config: DeleteAccountConfig, session: AuthSession): Promise<Result<null>> {
@@ -128,9 +188,10 @@ export async function signOutLocal(fetchFn: FetchLike, config: DeleteAccountConf
 
 export type DeletionOutcome = { readonly ok: true } | { readonly ok: false; readonly failure: Failure; readonly stage: Stage };
 
-/** 본인 확인을 마친 세션으로 2~4 단계. */
+/** 본인 확인을 마친 세션으로 2~4 단계. 사진 둘(2a 옛 경로 → 2b 새 폴더 경로)은 결과와 상관없이 RPC 로 넘어간다. */
 export async function deleteWithSession(fetchFn: FetchLike, config: DeleteAccountConfig, session: AuthSession): Promise<DeletionOutcome> {
   await deleteAvatarIfAny(fetchFn, config, session);
+  await deleteFolderAvatarIfAny(fetchFn, config, session);
   const deleted = await deleteMyAccount(fetchFn, config, session);
   if (deleted.ok) return { ok: true };
   await signOutLocal(fetchFn, config, session);

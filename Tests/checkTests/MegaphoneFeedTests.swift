@@ -830,7 +830,10 @@ struct MegaphoneFeedSourceTests {
         let menu = try Self.code("CheckMenuView.swift")
         #expect(!menu.contains("CheckMegaphoneFeedPanel(") && !menu.contains("isMegaphoneFeedShowing"),
                 "상점 자리가 아직 지난 확성기 페이지를 그린다(셋째 판에서 뺐다)")
-        #expect(menu.contains("} else if store.isShopPanelVisible { if store.isMegaphoneScreenShowing { CheckMegaphonePanel("),
+        // 0.4.9(#d_VC9qFiwXjafs): 상점 자리 맨 앞에 뽑기 기계 보기가 섰다 — 확성기 쓰기는 그 다음 갈래.
+        #expect(menu.contains("} else if store.isShopPanelVisible { if store.isGachaScreenShowing { CheckGachaPopoverScreen("),
+                "기준선: 상점 자리가 뽑기 기계 보기를 안 그린다")
+        #expect(menu.contains("} else if store.isMegaphoneScreenShowing { CheckMegaphonePanel("),
                 "기준선: 상점 자리가 확성기 쓰기 화면을 안 그린다")
         let realtime = try Self.code("WorkTimerStoreRealtime.swift")
         let signal = try #require(realtime.range(of: "case .megaphoneSignal:"))

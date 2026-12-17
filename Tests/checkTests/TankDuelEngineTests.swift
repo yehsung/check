@@ -172,12 +172,15 @@ struct TankDuelFlowTests {
         e.step(.none, .none)
         #expect(e.scores == [0, 1] && e.lastPoint?.selfInflicted == [true, false])
         #expect(TankDuelHUD(engine: e, mySlot: 0).banner == "내 탄에 맞았어요")
-        #expect(TankDuelHUD(engine: e, mySlot: 1).banner == "상대가 제 탄에 맞았어요 · 1점")
+        #expect(TankDuelHUD(engine: e, mySlot: 1).banner == "상대가 자기 탄에 맞았어요 · 1점")
 
         e = DuelKit.playing()
         e.mines = [TankMine(id: 1, owner: 1, x: e.tanks[1].x, y: e.tanks[1].y, fuse: 1)]
         e.step(.none, .none)
         #expect(e.events.contains(.mineBoom) && e.scores == [1, 0] && e.lastPoint?.selfInflicted == [false, true])
+        #expect(e.lastPoint?.selfMine == [false, true])
+        #expect(TankDuelHUD(engine: e, mySlot: 1).banner == "내 지뢰에 맞았어요")
+        #expect(TankDuelHUD(engine: e, mySlot: 0).banner == "상대가 자기 지뢰에 맞았어요 · 1점")
 
         e = DuelKit.playing()
         DuelKit.shellInto(&e, owner: 1, target: 0, id: 90)
@@ -371,6 +374,50 @@ struct TankDuelRuleTests {
         }
         #expect(e.tanks[1].x - e.tanks[0].x == 720)
         #expect(abs((e.tanks[0].x + e.tanks[1].x) - TankConst.width) <= TankDuelConst.speed)
+    }
+}
+
+@Suite("아잉 탱크 1:1 — 자리 공평(12-18 검토: 모양이 아니라 결과로 잰다)")
+struct TankDuelSeatFairnessTests {
+    /// 41u 틈을 두고 마주 본 두 탱크가 서로 쪽으로 누름 — 그 틱에 먼저 움직이는 자리만 틈을 메운다.
+    static func gapRace(evenTick: Bool) -> (x0: Int, x1: Int, tick: Int) {
+        var e = DuelKit.playing()
+        if (e.tickNo + 1) % 2 == 0 ? !evenTick : evenTick { e.step(.none, .none) }
+        let y = 5 * 1024 + 512
+        DuelKit.open(&e, a: (5000, y), b: (5000 + 720 + TankDuelConst.speed, y))
+        e.step(TankDuelInput(move: TankInput.right), TankDuelInput(move: TankInput.left))
+        return (e.tanks[0].x, e.tanks[1].x, e.tickNo)
+    }
+
+    @Test("이동 순서는 틱마다 번갈아 — 짝수 틱은 자리 0, 홀수 틱은 자리 1 이 41u 틈을 차지한다")
+    func moveOrderAlternates() {
+        let even = Self.gapRace(evenTick: true)
+        #expect(even.tick % 2 == 0)
+        #expect(even.x0 == 5000 + TankDuelConst.speed && even.x1 == 5000 + 720 + TankDuelConst.speed, "짝수 틱: \(even)")
+        let odd = Self.gapRace(evenTick: false)
+        #expect(odd.tick % 2 == 1)
+        #expect(odd.x0 == 5000 && odd.x1 == 5000 + 720, "홀수 틱: \(odd)")
+    }
+
+    /// 맞댄 두 탱크(자리 0 왼쪽 · 자리 1 오른쪽) 사이로 위에서 내려오는 포탄 한 발. 돌려준 값 = 맞은 자리들.
+    static func shellBetween(offsetFromLeft: Int, owner: Int) -> [Bool] {
+        var e = DuelKit.playing()
+        let y = 5 * 1024 + 512
+        DuelKit.open(&e, a: (5000, y), b: (5720, y))
+        e.shells = [TankShell(id: 90, owner: owner, x: 5000 + offsetFromLeft, y: y - 80 - TankDuelConst.shellSpeed, vx: 0,
+                              vy: TankDuelConst.shellSpeed, maxBounces: 1, immuneTank: owner, immuneLeft: 0)]
+        e.step(.none, .none)
+        return e.lastPoint?.hit ?? [false, false]
+    }
+
+    @Test("포탄 하나가 두 탱크에 함께 닿으면 가까운 탱크가 맞는다 · 같은 거리면 쏜 사람이 아닌 쪽 — 자리 번호와 무관")
+    func shellBetweenTwoTanks() {
+        for owner in 0..<2 {
+            #expect(Self.shellBetween(offsetFromLeft: 300, owner: owner) == [true, false], "왼쪽(자리 0)에 가까움 · 주인 \(owner)")
+            #expect(Self.shellBetween(offsetFromLeft: 420, owner: owner) == [false, true], "오른쪽(자리 1)에 가까움 · 주인 \(owner)")
+        }
+        #expect(Self.shellBetween(offsetFromLeft: 360, owner: 0) == [false, true], "같은 거리 — 쏜 사람(0) 아닌 1")
+        #expect(Self.shellBetween(offsetFromLeft: 360, owner: 1) == [true, false], "같은 거리 — 쏜 사람(1) 아닌 0")
     }
 }
 

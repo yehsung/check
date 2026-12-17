@@ -136,6 +136,8 @@ package struct TankDuelPoint: Equatable, Hashable, Sendable {
     /// 맞은 자리마다 '제 탄 · 제 지뢰'였나.
     package var hit: [Bool]
     package var selfInflicted: [Bool]
+    /// 맞은 자리마다 '제 지뢰'였나(글자 '내 지뢰에 맞았어요' — 탄과 가른다). 지문 밖.
+    package var selfMine: [Bool] = [false, false]
 }
 
 /// 한 틱 사건(소리 · 손떨림 · 글자). 지문 밖.

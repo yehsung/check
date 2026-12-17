@@ -212,6 +212,15 @@ struct TankDriveControlTests {
         print(DriveLab.line("③ 상대 탱크가 막음", .fixed, fixed))
         #expect(fixed.failed == 0, "\(fixed.kinds)")
         #expect((legacy.kinds["앞으로 못 가며 옆으로만 감"] ?? 0) > 0, "기준선")
+        // 규칙 (다) '탱크에 막히면 옆으로 안 민다'를 그대로 잰다 — 판정(judge)은 '끝내 못 가며 옆으로만'만 잡아서,
+        // 옆으로 비켜 끝내 앞으로 가는 미끄러짐은 못 잡는다(12-18 검토: 탱크 막힘 가드를 지운 변이가 초록이었다).
+        let slid = scenes.filter { s in
+            let path = DriveLab.trajectory(s, .fixed)
+            let vertical = s.move & (TankInput.up | TankInput.down) != 0
+            return zip(path, path.dropFirst()).contains { pair in vertical ? pair.0.x != pair.1.x : pair.0.y != pair.1.y }
+        }.count
+        print("TANKDRIVE-BASELINE ③ 상대 탱크가 막음 | 새 몰기 옆으로 민 장면 \(slid)/\(scenes.count)")
+        #expect(slid == 0, "탱크에 막혔는데 옆으로 민 장면 \(slid)")
     }
 
     @Test("새 몰기: 열린 길은 41u 그대로 · 벽엔 틈 없이 붙음 · 이동 비트 0 이면 0 · 반대끼리는 그 축 0 · 대각 29")

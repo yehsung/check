@@ -9,6 +9,7 @@
 //   - 이동은 `TankDrive`(12-18 조작 고침). 두 탱크가 같은 틱에 움직일 때 먼저 움직이는 자리를 틱마다 번갈아 준다(짝수 틱 0 먼저).
 //   - 포탑은 겨눈 쪽으로 틱당 최대 `turretStep`(6). 쏘기는 발사 기억 30틱 동안 포탑이 닿기를 기다린다(끝 틱엔 그대로 쏜다).
 //   - 맞음: 상대 탄 · 내 탄 · 어느 지뢰든 맞은 쪽의 상대가 1점. 같은 틱에 둘 다 맞으면 점수 없이 다시.
+//     포탄 하나가 두 탱크에 함께 닿으면 가까운 탱크(같으면 쏜 사람 아닌 쪽)가 맞는다 — 자리 번호로 안 고른다.
 //   - 점수 뒤: 맞음 멈춤 45틱 → 판 전체(블록 포함)를 처음 모습으로 → 보여 주기 45틱 → 놀이. 멈춤은 시간에 안 센다.
 //   - 본 시간 90초가 끝나면 많은 쪽이 이긴다. 같으면 판을 다시 놓고 연장 30초(먼저 맞히면 이김). 연장도 0점이면 비김.
 
@@ -117,6 +118,7 @@ package struct TankDuelEngine: Equatable, Sendable {
         let inputs = [a, b]
         var hit = [false, false]
         var selfHit = [false, false]
+        var selfMine = [false, false]
         // 1. 입력
         for s in 0..<2 {
             if let k = inputs[s].aim { tanks[s].aimTarget = k }
@@ -153,13 +155,13 @@ package struct TankDuelEngine: Equatable, Sendable {
         // 7. 부딪힘
         collide(&hit, &selfHit)
         // 8. 지뢰
-        tickMines(&hit, &selfHit)
+        tickMines(&hit, &selfHit, &selfMine)
         // 9. 지움
         shells.removeAll { $0.dead }
         mines.removeAll { $0.dead }
         // 10. 판정
         if hit[0] || hit[1] {
-            scoreHit(hit, selfHit)
+            scoreHit(hit, selfHit, selfMine)
         } else if playTicks >= periodTicks {
             endOfPeriod()
         }
@@ -283,23 +285,31 @@ package struct TankDuelEngine: Equatable, Sendable {
                 }
             }
         }
-        // ③ 포탄–탱크(자리 0 먼저 — 포탄 하나는 첫 맞음 하나만)
+        // ③ 포탄–탱크(포탄 하나는 한 탱크만). 두 탱크에 함께 닿으면 **가까운 탱크**가 맞는다 — 거리가 같으면 쏜 사람이 아닌 쪽.
+        //    자리 번호로 고르지 않는다(12-18 검토: 맞댄 두 탱크 사이로 온 포탄이 늘 자리 0 을 맞히던 자리 치우침).
         let r2 = TankDuelConst.hitReach * TankDuelConst.hitReach
         for s in shells.indices where !shells[s].dead {
+            var target = -1
+            var best = 0
             for slot in 0..<2 {
                 if shells[s].immuneTank == slot && shells[s].immuneLeft > 0 { continue }
                 let dx = shells[s].x - tanks[slot].x, dy = shells[s].y - tanks[slot].y
-                if dx * dx + dy * dy > r2 { continue }
-                shells[s].dead = true
-                hit[slot] = true
-                if shells[s].owner == slot { selfHit[slot] = true }
-                break
+                let d2 = dx * dx + dy * dy
+                if d2 > r2 { continue }
+                if target < 0 || d2 < best || (d2 == best && slot != shells[s].owner) {
+                    target = slot
+                    best = d2
+                }
             }
+            guard target >= 0 else { continue }
+            shells[s].dead = true
+            hit[target] = true
+            if shells[s].owner == target { selfHit[target] = true }
         }
         for s in shells.indices where !shells[s].dead && shells[s].immuneLeft > 0 { shells[s].immuneLeft -= 1 }
     }
 
-    mutating func tickMines(_ hit: inout [Bool], _ selfHit: inout [Bool]) {
+    mutating func tickMines(_ hit: inout [Bool], _ selfHit: inout [Bool], _ selfMine: inout [Bool]) {
         for m in mines.indices where !mines[m].dead { mines[m].fuse -= 1 }
         let boom = mines.indices.filter { !mines[$0].dead && (mines[$0].fuse <= 0 || mines[$0].flagged) }
         let r2 = TankConst.mineReach * TankConst.mineReach
@@ -312,7 +322,10 @@ package struct TankDuelEngine: Equatable, Sendable {
                 let dx = tanks[slot].x - mx, dy = tanks[slot].y - my
                 if dx * dx + dy * dy <= r2 {
                     hit[slot] = true
-                    if mines[m].owner == slot { selfHit[slot] = true }
+                    if mines[m].owner == slot {
+                        selfHit[slot] = true
+                        selfMine[slot] = true
+                    }
                 }
             }
             for s in shells.indices where !shells[s].dead {
@@ -339,21 +352,21 @@ package struct TankDuelEngine: Equatable, Sendable {
 
     // MARK: 점수 · 시간
 
-    mutating func scoreHit(_ hit: [Bool], _ selfHit: [Bool]) {
+    mutating func scoreHit(_ hit: [Bool], _ selfHit: [Bool], _ selfMine: [Bool]) {
         for s in 0..<2 where hit[s] {
             tanks[s].hit = true
             events.insert(.hit(s))
             fx.append(TankFx(kind: .meHit, x: tanks[s].x, y: tanks[s].y))
         }
         if hit[0] && hit[1] {
-            lastPoint = TankDuelPoint(scorer: nil, hit: hit, selfInflicted: selfHit)
+            lastPoint = TankDuelPoint(scorer: nil, hit: hit, selfInflicted: selfHit, selfMine: selfMine)
             events.insert(.trade)
             enterPoint()
             return
         }
         let scorer = hit[0] ? 1 : 0
         scores[scorer] += 1
-        lastPoint = TankDuelPoint(scorer: scorer, hit: hit, selfInflicted: selfHit)
+        lastPoint = TankDuelPoint(scorer: scorer, hit: hit, selfInflicted: selfHit, selfMine: selfMine)
         events.insert(.point)
         if overtime {
             finish(winner: scorer, end: .golden)

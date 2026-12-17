@@ -70,8 +70,13 @@ package struct TankDuelHUD: Equatable, Sendable {
     static func pointText(_ p: TankDuelPoint?, me: Int) -> String? {
         guard let p else { return nil }
         guard let scorer = p.scorer else { return "같이 맞았어요 · 점수 없음" }
-        if scorer == me { return p.selfInflicted[1 - me] ? "상대가 제 탄에 맞았어요 · 1점" : "맞혔어요 · 1점" }
-        return p.selfInflicted[me] ? "내 탄에 맞았어요" : "맞았어요"
+        let them = 1 - me
+        if scorer == me {
+            guard p.selfInflicted[them] else { return "맞혔어요 · 1점" }
+            return p.selfMine[them] ? "상대가 자기 지뢰에 맞았어요 · 1점" : "상대가 자기 탄에 맞았어요 · 1점"
+        }
+        guard p.selfInflicted[me] else { return "맞았어요" }
+        return p.selfMine[me] ? "내 지뢰에 맞았어요" : "내 탄에 맞았어요"
     }
 
     static func endText(_ r: TankDuelResult, me: Int, rules: TankDuelRules) -> String {

@@ -645,5 +645,5 @@ export default function Page() {
 - `next.config.ts`: `images: { unoptimized: true }`, `poweredByHeader: false`.
 - `.gitignore`: `node_modules` `.next` `.scratch` `test-results` `playwright-report` `scripts/.glyphs.txt`.
 - 환경 변수(선택): `NEXT_PUBLIC_SITE_URL`(배포 도메인 — 오늘은 비움), `GITHUB_TOKEN`(API 한도용, 없어도 됨).
-- 배포 체크리스트(수리 단계 추가): ① `NEXT_PUBLIC_SITE_URL` 을 배포 도메인으로 넣는다(없으면 `lib/site.ts` 가 `VERCEL_PROJECT_PRODUCTION_URL` → localhost 순으로 폴백 — og:image·canonical·sitemap 이 이 값을 쓴다). ② Vercel 에 `GITHUB_TOKEN`(공유 출구 IP 의 비인증 60회/시 한도 회피). ③ 앱 릴리스마다 `data/fixtures.ts` `RELEASE_FALLBACK`(버전·바이트·MB)을 갱신한다.
+- 배포 체크리스트(수리 단계 추가): ① `NEXT_PUBLIC_SITE_URL` 을 배포 도메인으로 넣는다(없으면 `lib/site.ts` 가 `VERCEL_PROJECT_PRODUCTION_URL` → localhost 순으로 폴백 — og:image·canonical·sitemap 이 이 값을 쓴다). ② Vercel 에 `GITHUB_TOKEN`(공유 출구 IP 의 비인증 60회/시 한도 회피). ③ (2026-12-18 U01 로 해제) `data/fixtures.ts` `RELEASE_FALLBACK` 은 화면에 판 번호·크기를 싣지 않으므로(installChoice live false) 앱 릴리스마다 갱신하지 않는다.
 - 배포: 오늘은 로컬까지. Vercel 프로젝트 루트 = `landing/`, 빌드는 `next build`(에셋·서브셋은 커밋된 결과를 쓴다).

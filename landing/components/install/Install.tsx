@@ -12,6 +12,8 @@
 //                      (768 이상은 칸 자리를 못박아 순서가 그대로)
 // 빛: 절 뒤 LocalLight 넷(터미널 뒤 보라 넓게 · 카드 뒤 인디고 · 위 오키드 · 아래 안드로이드 카드 뒤 보라) — 어느 스크롤 위치에서도 유리 뒤에 색이 있다.
 // 버전·크기는 릴리스 API 값(getRelease → installChoice) — 하드코딩 금지. 명령 문자열은 BREW(data/fixtures) 정본.
+// GitHub 조회가 실패해 폴백(c.live false)이면 판 번호·크기를 보이지 않는다(U01): 메타 줄은 metaTail 만 · 접근 이름은 크기 없이 ·
+// 터미널 Downloading 줄은 판 번호 없는 최신 주소 · data-release 는 'fallback'(밖에서 폴백 렌더를 알아보게).
 import { Fragment } from 'react';
 import type { ReleaseInfo } from '@/lib/release';
 import { RELEASE_FALLBACK } from '@/lib/release';
@@ -88,12 +90,12 @@ function AndroidCard() {
 
 export function Install({ release }: { release: ReleaseInfo }) {
   const c = installChoice(release, RELEASE_FALLBACK);
-  const transcript = brewTranscript(BREW.install, c.version);
+  const transcript = brewTranscript(BREW.install, c.live ? c.version : null);
   return (
     <section
       id="install"
       aria-labelledby="install-h"
-      data-release={c.version}
+      data-release={c.live ? c.version : 'fallback'}
       className="relative isolate overflow-clip pb-14 pt-16 tab:pb-20 tab:pt-24 desk:py-32"
     >
       {/* 타원이 절 위아래 변을 넘지 않게(넘으면 overflow-clip 경계에서 빛이 가로로 끊긴다 — 3단계 실측 α .03–.07):

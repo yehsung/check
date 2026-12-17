@@ -199,6 +199,7 @@ H3 26–30px · 본문 17–18px/1.6(ink-2) · 작은 글 14px. 숫자(타이머
   `==> Moving App 'aing-check.app' to '/Applications/aing-check.app'` · `🍺  aing-check was successfully installed!`
 - (v3.1 삭제) 업데이트 줄 — 사용자: "업데이트 명령어까지 넣을 필요없어. 그건 빼". 페이지 어디에도 upgrade 명령을 보이지 않는다(`BREW.upgrade` 상수는 README 정합용으로 남겨도 된다).
 - DMG 카드: 제목 `Homebrew를 안 쓴다면` · 버튼 `aing-check.dmg 다운로드` · 메타 `v{ver} · {mb}MB · macOS 14 이상 · Apple Silicon·Intel · Apple 공증` · 한 줄 `DMG 파일을 내려받아 Applications 폴더로 끌어다 놓으면 경고 없이 열려요.`
+- (2026-12-18 U01) GitHub 릴리스 조회가 실패하면(release.source `fallback` — 손으로 적은 RELEASE_FALLBACK) 판 번호·크기를 싣지 않는다: 메타 `macOS 14 이상 · Apple Silicon·Intel · Apple 공증` · 버튼 접근 이름 `aing-check.dmg 다운로드`(크기 없이) · 터미널 Downloading 줄 `==> Downloading https://github.com/yehsung/check/releases/latest/download/aing-check.zip`. 새 문구 없음(있던 항목만 뺀다).
 - iPhone 카드: 제목 `아이폰에서도` · App Store 배지 · `iOS 18 이상 · 무료` · (데스크톱 QR 옆) `카메라로 찍으면 App Store가 열려요.`
 
 자주 묻는 질문(#faq) — H2 `자주 묻는 질문`
@@ -318,7 +319,7 @@ OG 이미지(app/opengraph-image.png)와 alt(app/opengraph-image.alt.txt)는 새
 
 ### 11.2 문구(글자 그대로)
 - 선택 1 제목 `Homebrew로 설치하기` · 한 줄 `터미널에 복사해 붙여 넣으면 내려받기부터 설치까지 끝나요.`(설치 절 부제와 같은 상수 INSTALL_COPY.sub) · [복사] `복사` → `복사했어요`(CopyButton 그대로 · 라이브 영역 알림 · 접근 이름 `brew 설치 명령 복사`)
-- 선택 2 제목 `DMG 파일 직접 내려받기` · 메타 `v{ver} · {mb}MB · Apple 공증` — DMG 카드 메타(§8)에서 버전·크기·공증만, 같은 installChoice 값. 폴백(release.source `fallback`)은 DMG 카드와 똑같이 RELEASE_FALLBACK 값을 보이고, 모르는 항목(빈 버전 · 크기 0)만 뺀다. 릴리스를 받지 않은 페이지(/licenses · /delete-account 메뉴바)는 처음 열 때 `/api/release` 에서 만든다.
+- 선택 2 제목 `DMG 파일 직접 내려받기` · 메타 `v{ver} · {mb}MB · Apple 공증` — DMG 카드 메타(§8)에서 버전·크기·공증만, 같은 installChoice 값. 폴백(release.source `fallback`)은 DMG 카드와 똑같이 판 번호·크기를 빼고 `Apple 공증` 만 보인다(2026-12-18 U01 — 전에는 RELEASE_FALLBACK 숫자를 보였다). 모르는 항목(빈 버전 · 크기 0)도 뺀다. 릴리스를 받지 않은 페이지(/licenses · /delete-account 메뉴바)는 처음 열 때 `/api/release` 에서 만든다.
 - 휴대폰 줄(§12): 이름 `휴대폰 앱` · 칩 `아이폰`(App Store 새 탭 — 닫고 방아쇠로) · 칩 `안드로이드`(Play 스토어 새 탭 — §12.8, 11-20 정식 출시부터. 11-03~11-20 은 링크 아닌 글자 `안드로이드 출시 준비 중` · 그전엔 칩 `안드로이드 베타` → `/#android`). 정본은 ANDROID_COPY, CHOOSER_COPY 가 가리킨다.
 - 맨 아래 링크 `설치 방법 자세히 보기`
 - 창 접근 이름(aria-label, 보이지 않음) `아잉체크 설치 방법 선택`

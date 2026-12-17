@@ -8,8 +8,10 @@ import {
   asMbFigure,
   brewTranscript,
   caskZipUrl,
+  chooserMetaParts,
   installChoice,
   INSTALL_COPY,
+  latestZipUrl,
   metaParts,
   OHAI_ARROW,
   parseBrewInstall,
@@ -79,6 +81,14 @@ test("DMG 메타 줄 = §8 'v{ver} · {mb}MB · macOS 14 이상 · Apple Silicon
   ]);
 });
 
+test("DMG 메타 줄(폴백 — live false) = §8 U01 'macOS 14 이상 · Apple Silicon·Intel · Apple 공증' — 판 번호·크기 없음", () => {
+  const parts = metaParts({ version: '0.3.70', mb: '31.4', live: false });
+  assert.deepEqual(parts, [...INSTALL_COPY.metaTail]);
+  assert.ok(SEC.includes(`메타 \`${parts.join(' · ')}\``), '§8 U01 폴백 메타 꼴');
+  // live 를 싣지 않은 값(lib/seo.ts SeoChoice — 부르는 쪽이 live 로 거른다)은 릴리스 값 그대로
+  assert.deepEqual(metaParts({ version: '0.3.70', mb: '31.4' }), metaParts({ version: '0.3.70', mb: '31.4', live: true }));
+});
+
 test('업데이트 줄 삭제(§9.3): 페이지 어디에도 upgrade 명령을 보이지 않는다 · BREW.upgrade 는 README 정합용으로만 남는다', () => {
   // §8 '설치' 는 업데이트 줄을 지웠다고 적는다
   assert.ok(SEC.includes('(v3.1 삭제) 업데이트 줄'), '§8 업데이트 줄 삭제 기록');
@@ -140,11 +150,27 @@ test('버전은 릴리스 값으로 바뀐다(하드코딩 없음) · 다운로�
   }
 });
 
-test('설치 절은 터미널에 릴리스 버전(installChoice)을 넘기고, 소스에 버전 숫자를 박지 않는다', () => {
+test('설치 절은 터미널에 릴리스 버전(installChoice)을 넘기고 — 폴백이면 null(판 번호 없는 주소) — 소스에 버전 숫자를 박지 않는다', () => {
   const code = stripComments(INSTALL_SRC);
-  assert.match(code, /brewTranscript\(BREW\.install,\s*c\.version\)/);
+  assert.match(code, /brewTranscript\(BREW\.install,\s*c\.live\s*\?\s*c\.version\s*:\s*null\)/);
   assert.match(code, /installChoice\(release,\s*RELEASE_FALLBACK\)/);
+  // data-release 도 폴백이면 판 번호 대신 'fallback'(밖에서 폴백 렌더를 알아보게)
+  assert.match(code, /data-release=\{c\.live\s*\?\s*c\.version\s*:\s*'fallback'\}/);
+  assert.match(code, /<MetaLine parts=\{metaParts\(c\)\}/, '카드 메타는 installChoice 값 그대로(live 포함)를 metaParts 에');
   assert.equal(/\d+\.\d+\.\d+/.test(code), false, 'Install.tsx 에 버전 숫자');
+});
+
+test('폴백 터미널(version null): Downloading 줄은 판 번호 없는 최신 주소 = §8 U01 · 다른 네 줄은 그대로', () => {
+  const live = brewTranscript(BREW.install, '0.3.70');
+  const fb = brewTranscript(BREW.install, null);
+  assert.equal(fb.length, 5);
+  assert.equal(fb[1].text, `Downloading ${latestZipUrl()}`);
+  assert.equal(latestZipUrl(), 'https://github.com/yehsung/check/releases/latest/download/aing-check.zip');
+  assert.ok(!fb.some((l) => /\/download\/v|\bv?\d+\.\d+\.\d+/.test(l.text)), '폴백 터미널에 판 번호');
+  assert.deepEqual([fb[0], ...fb.slice(2)], [live[0], ...live.slice(2)]);
+  assert.ok(SEC.includes(`\`${shown(fb[1])}\``), '§8 U01 폴백 Downloading 줄');
+  // fixtures LINKS.zipLatest 와 같은 주소(install-copy.ts 는 JSON import 0 이라 따로 적는다 — 어긋나지 않게)
+  assert.ok(FIXTURES.includes(`zipLatest: '${latestZipUrl()}'`));
 });
 
 test('탭·토큰은 BREW.install 에서 읽는다(yehsung/check · aing-check)', () => {
@@ -205,12 +231,12 @@ test("줄바꿈 조각: 이으면 원문 · '/' 뒤에만 기회('//' 사이 제
 const dmg = (bytes: number, mb: string) => ({ name: 'aing-check.dmg' as const, url: 'https://x/aing-check.dmg', bytes, mb });
 const zip = (bytes: number, mb: string) => ({ name: 'aing-check.zip' as const, url: 'https://x/aing-check.zip', bytes, mb });
 
-// RELEASE_FALLBACK 과 같은 값(아래 소스 대조 테스트가 같은지 본다) — v0.4.6.1 GitHub 릴리스 자산 크기(2026-12-17 확인)
+// 폴백 모양(source 'fallback'). 값은 무엇이든 화면에 나가지 않는다(U01) — 아래 시험은 RELEASE_FALLBACK 숫자를 고정하지 않는다.
 const FALLBACK: ReleaseInfo = {
-  version: '0.4.6.1',
+  version: '0.3.49',
   publishedAt: null,
-  dmg: dmg(66885754, '66.9'),
-  zip: zip(64806931, '64.8'),
+  dmg: dmg(30054068, '30.1'),
+  zip: zip(28343288, '28.3'),
   source: 'fallback',
 };
 
@@ -223,6 +249,7 @@ test("installChoice: DMG 가 있으면 dmg · 라벨 = §8 'aing-check.dmg 다�
     ariaLabel: 'aing-check.dmg 다운로드, 31.3MB',
     mb: '31.3',
     version: '0.3.50',
+    live: true,
   });
   assert.ok(SEC.includes(`\`${c.label}\``), '§8 DMG 버튼');
 });
@@ -236,12 +263,28 @@ test('installChoice: DMG 없으면 zip 크기', () => {
   assert.equal(c.version, '0.3.40');
 });
 
-test('installChoice: 자산이 둘 다 없으면 폴백(0.4.6.1 · 66.9)', () => {
+test('installChoice: 자산이 둘 다 없으면 폴백 — live false · 접근 이름·메타·터미널에 판 번호·크기 없음', () => {
   const r: ReleaseInfo = { version: '9.9.9', publishedAt: null, dmg: null, zip: null, source: 'github' };
   const c = installChoice(r, FALLBACK);
-  assert.equal(c.mb, '66.9');
-  assert.equal(c.version, '0.4.6.1');
-  assert.equal(c.ariaLabel, 'aing-check.dmg 다운로드, 66.9MB');
+  assert.equal(c.live, false);
+  assert.equal(c.file, 'dmg');
+  assert.equal(c.label, 'aing-check.dmg 다운로드');
+  assert.equal(c.ariaLabel, 'aing-check.dmg 다운로드');
+  assert.deepEqual(metaParts(c), [...INSTALL_COPY.metaTail]);
+  // 기준선: 같은 자산이 GitHub 에서 왔으면 판 번호·크기를 싣는다
+  const g = installChoice({ ...FALLBACK, source: 'github' }, FALLBACK);
+  assert.equal(g.live, true);
+  assert.equal(g.ariaLabel, 'aing-check.dmg 다운로드, 30.1MB');
+  assert.deepEqual(metaParts(g).slice(0, 2), ['v0.3.49', '30.1MB']);
+});
+
+test('installChoice: 폴백 상수 자체(source fallback)를 받아도 live false · 자산이 하나도 없으면 크기 없이 dmg', () => {
+  assert.equal(installChoice(FALLBACK, FALLBACK).live, false);
+  const none: ReleaseInfo = { ...FALLBACK, dmg: null, zip: null };
+  const c = installChoice(none, none);
+  assert.equal(c.live, false);
+  assert.equal(c.ariaLabel, 'aing-check.dmg 다운로드');
+  assert.deepEqual(chooserMetaParts(c), ['Apple 공증']);
 });
 
 test('installChoice: mb 문자열이 이상하면 바이트에서 같은 식(소수 한 자리)으로', () => {
@@ -257,14 +300,51 @@ test('asMbFigure: 숫자.숫자 만 통과', () => {
   for (const bad of ['30', '30.', '.1', '30.1MB', '', null, undefined, '3O.1']) assert.equal(asMbFigure(bad), null);
 });
 
-test('RELEASE_FALLBACK(fixtures.ts 소스)이 0.4.6.1 · dmg 66.9 · zip 64.8 이고 위 FALLBACK 과 같다', () => {
+/** fixtures.ts 의 RELEASE_FALLBACK 블록(소스 글자 — fixtures.ts 는 JSON 을 import 해 node --test 가 바로 못 읽는다)을 ReleaseInfo 로. */
+function releaseFallbackFromSource(): ReleaseInfo {
   const block = FIXTURES.slice(FIXTURES.indexOf('export const RELEASE_FALLBACK'));
-  assert.match(block, /version:\s*'0\.4\.6\.1'/);
-  assert.match(block, /name:\s*'aing-check\.dmg',[^}]*bytes:\s*66885754,\s*mb:\s*'66\.9'/);
-  assert.match(block, /name:\s*'aing-check\.zip',[^}]*bytes:\s*64806931,\s*mb:\s*'64\.8'/);
-  // 크기 문자열 = 바이트의 10진 MB 한 자리(formatMB 와 같은 식) — 손으로 적은 두 값이 서로 어긋나지 않게
-  assert.equal((66885754 / 1e6).toFixed(1), '66.9');
-  assert.equal((64806931 / 1e6).toFixed(1), '64.8');
+  const body = block.slice(0, block.indexOf('};') + 2);
+  const version = /version:\s*'([^']+)'/.exec(body)?.[1];
+  const asset = (name: 'aing-check.dmg' | 'aing-check.zip') => {
+    const m = new RegExp(`name:\\s*'${name.replace('.', '\\.')}',\\s*url:\\s*LINKS\\.(dmgLatest|zipLatest),\\s*bytes:\\s*(\\d+),\\s*mb:\\s*'([^']+)'`).exec(body);
+    assert.ok(m, `RELEASE_FALLBACK ${name} 모양`);
+    return { name, url: m[1], bytes: Number(m[2]), mb: m[3] };
+  };
+  assert.ok(version, 'RELEASE_FALLBACK version');
+  assert.match(body, /source:\s*'fallback'/);
+  return { version, publishedAt: null, dmg: asset('aing-check.dmg'), zip: asset('aing-check.zip'), source: 'fallback' };
+}
+
+test('RELEASE_FALLBACK(fixtures.ts 소스)은 source fallback · 주소는 releases/latest/download(늘 최신 파일) — 숫자는 고정하지 않는다', () => {
+  const fb = releaseFallbackFromSource();
+  assert.equal(fb.source, 'fallback');
+  assert.equal(fb.dmg?.url, 'dmgLatest');
+  assert.equal(fb.zip?.url, 'zipLatest');
+  assert.ok(FIXTURES.includes(`dmgLatest: 'https://github.com/yehsung/check/releases/latest/download/aing-check.dmg'`));
+});
+
+test('폴백이면 화면 어디에도 RELEASE_FALLBACK 판 번호·크기가 없다 — 카드 메타 · 접근 이름 · 선택 창 메타 · brew 터미널(U01)', () => {
+  const fb = releaseFallbackFromSource();
+  // getRelease 가 GitHub 조회 실패로 RELEASE_FALLBACK 을 돌려준 그대로 · 자산 없는 github 응답 · /api/release 가 fallback 을 준 경우 — 셋 다 같은 답
+  for (const release of [fb, { ...fb, source: 'github' as const, version: '9.9.9', dmg: null, zip: null }]) {
+    const c = installChoice(release, fb);
+    assert.equal(c.live, false);
+    const shownText = [
+      c.label,
+      c.ariaLabel,
+      ...metaParts(c),
+      ...chooserMetaParts(c),
+      ...brewTranscript(BREW.install, c.live ? c.version : null).map((l) => l.text),
+    ];
+    for (const t of shownText) {
+      assert.equal(/^v\d/.test(t), false, `판 번호 항목: ${t}`);
+      assert.equal(/MB$/.test(t) || /\d+(\.\d+)?MB\b/.test(t), false, `MB 항목: ${t}`);
+      assert.equal(t.includes(fb.version), false, `폴백 버전 ${fb.version}: ${t}`);
+      for (const mb of [fb.dmg!.mb, fb.zip!.mb]) assert.equal(t.includes(`${mb}MB`), false, `폴백 크기 ${mb}MB: ${t}`);
+    }
+    assert.deepEqual(metaParts(c), [...INSTALL_COPY.metaTail]);
+    assert.deepEqual(chooserMetaParts(c), ['Apple 공증']);
+  }
 });
 
 test('v2 문장(지금, 메뉴바에. · 세 걸음 · 메뉴바 점 안내) 0', () => {

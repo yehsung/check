@@ -81,7 +81,8 @@ struct NowTab: View {
                                     groups.selectRankingGroup(card.groupID)
                                     router.selectTab(.rankings)
                                 })
-                            } else if !groups.hasGroups {
+                            } else if GroupsRules.showsSoloCard(itemsLoaded: groups.itemsLoaded, hasGroups: groups.hasGroups) {
+                                // 〔1.0.27 · 6번〕 내 그룹을 받은 뒤에만(받기 전 · 실패는 '그룹 없음'이 아니다 — 안드로이드와 같은 문).
                                 GroupSoloCard(pendingLine: GroupsRules.soloPendingLine(hasGroups: groups.hasGroups, requests: groups.outgoingRequests),
                                               onEnterCode: { showsMyGroups = true },
                                               onFind: groups.canBrowsePublic ? { router.push(GroupDestination.find, on: .now) } : nil,

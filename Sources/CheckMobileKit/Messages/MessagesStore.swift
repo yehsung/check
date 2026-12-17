@@ -906,6 +906,17 @@ package final class MessagesStore {
         return performSend(body: sticker.token, to: peerID, restoresDraftOnFailure: false)
     }
 
+    /// 〔1.0.27 · 기능 조사 12-18 16번 · 대표 #d_T8pL8z38PPG8〕 정해 둔 글 한 통(미니게임 결과의 [자랑하기]). **같은 몸통**(`performSend`)으로 —
+    /// 자리 말풍선 · 멱등 키 · 실패 문구가 1:1 대화와 같다. 입력칸을 읽지도 쓰지도 않는다(이모티콘과 같은 규칙 — `canSendSticker` 판정).
+    /// 끝나면 `completion` 이 결과를 받는다: 보냄 · 서버 거절 `invalid`(나를 차단한 사람 — 앱은 미리 모른다) · 그 밖 실패(기존 메시지 실패 문구).
+    /// 띄우지 못했으면(로그인 · 보내는 중 · 집중 · 읽기만) false 이고 `completion` 은 부르지 않는다.
+    @discardableResult
+    package func sendPresetText(_ body: String, to peerID: String,
+                                completion: @escaping @MainActor (MessagesPresetSendResult) -> Void) -> Bool {
+        guard canSendSticker(to: peerID), !body.isEmpty else { return false }
+        return performSend(body: body, to: peerID, restoresDraftOnFailure: false, completion: completion)
+    }
+
     /// 본문 하나를 보낸다 — 자리 말풍선 · 재시도 · 세대 가드 · 아홉 가지 실패 문구 · 성공 뒤 이력 재조회의 **공통 몸통**.
     /// 입구는 둘뿐이다(`sendDraft` · `sendSticker`). **새 전송 길을 뚫지 마라** — 두 벌이 갈리면 갈린 쪽은 실패한 날에만 드러난다.
     ///
@@ -927,7 +938,8 @@ package final class MessagesStore {
     ///    않는다 — `reconcile` 이 이미 "나중에 띄운 이력이 반영되면 거둔다"로 duplicate 응답까지 덮으므로, id 대조를 한 벌 더
     ///    두면 두 규칙이 갈리는 날 말풍선이 남거나 겹친다.
     @discardableResult
-    private func performSend(body: String, to peerID: String, restoresDraftOnFailure: Bool) -> Bool {
+    private func performSend(body: String, to peerID: String, restoresDraftOnFailure: Bool,
+                             completion: (@MainActor (MessagesPresetSendResult) -> Void)? = nil) -> Bool {
         let generation = context.generation
         let now = context.clock.now()
         let localID = reusableSendKey(peerID: peerID, body: body, now: now) ?? UUID().uuidString.lowercased()
@@ -943,6 +955,7 @@ package final class MessagesStore {
             var succeeded = false
             var cancelled = false
             var refreshesDirectory = false
+            var refused = false
             func roundTrip() async -> Result<PokeSendResponse, any Error> {
                 do {
                     return .success(try await self.context.withMobileSessionRetry { session in
@@ -968,6 +981,7 @@ package final class MessagesStore {
             case .success(let response):
                 let outcome = MessageSendOutcome(response: response)
                 notice = MessagesSendRules.notice(for: outcome, maxLength: response.maxLength)
+                refused = outcome == .invalid
                 succeeded = outcome == .ok
                 // 상대가 자리비움·집중이라 거절했다 — 명부가 낡았다(알았으면 집중은 `focusBlock` 이 막았다). 명부 둘을 다시 받는다(아래).
                 // 상대를 여기서 집중으로 찍지는 않는다(`isPeerFocused` 주석).
@@ -999,6 +1013,9 @@ package final class MessagesStore {
                 self.rememberUnconfirmedSend(peerID: peerID, body: body, key: localID)
             }
             self.isSending = false
+            if let completion {
+                completion(succeeded ? .sent : refused ? .refused : .failed(notice ?? MessagesSendRules.connectionNotice))
+            }
             if succeeded {
                 if let index = self.pendingOutgoing.firstIndex(where: { $0.id == localID }) {
                     self.pendingOutgoing[index].state = .sent(settledSerial: self.runtime.nextSerial())

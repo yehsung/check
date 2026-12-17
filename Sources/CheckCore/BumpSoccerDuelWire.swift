@@ -30,12 +30,17 @@ package nonisolated enum BumpSoccerDuelWire {
 
     /// 맥 문(서버 `bump_soccer_min_build()` — PUBLIC 실행 상수). 이 앱 build 가 이 값 이상이어야 1:1 칸이 선다(능력 협상).
     package static let doorRPC = "bump_soccer_min_build"
+    /// 아이폰 문(서버 `bump_soccer_ios_min_build()` — 계약 §11 문 넷). 폰 앱 모델이 `BumpSoccerDuelStore.doorRPCName` 에 끼운다
+    /// (언덕 `HillDuelWire.iosDoorRPC` 와 같은 꼴 — 코어 기본은 맥 문이라 끼우지 않으면 폰이 맥 build 숫자로 문을 연다).
+    package static let iosDoorRPC = "bump_soccer_ios_min_build"
     /// 실시간 초인종 이벤트 이름(서버 `realtime.send({v,m,s}, 'bump_soccer', poke_topic(…), true)` 와 같은 글자).
     package static let broadcastEvent = "bump_soccer"
     /// 대기방 게임 id(`duel_room_open('bump_soccer', …)`).
     package static let roomGame = "bump_soccer"
     /// 보고 · 신청의 기기 이름(`p_platform`).
     package static let platform = "mac"
+    /// 아이폰 앱의 기기 이름(`p_platform` — 계약 §4). 폰 앱 모델이 `BumpSoccerDuelStore.platformName` 에 끼운다.
+    package static let iosPlatform = "ios"
 
     /// 이 앱 엔진 · 통신 판 번호(신청 · 수락 인자). 서버 · 상대와 다르면 `update_required` / `target_outdated`.
     package static var engineVersion: Int { Int(BumpSoccerConst.engineVersion) }
@@ -591,9 +596,10 @@ package nonisolated struct BumpSoccerDuelChallengeRequest: Encodable, Equatable,
     package var pEngineVersion = BumpSoccerDuelWire.engineVersion
     package var pNetProtocol = BumpSoccerDuelWire.netProtocol
     package var pPlatform = BumpSoccerDuelWire.platform
-    package init(pOpponent: String, pStake: Int) {
+    package init(pOpponent: String, pStake: Int, pPlatform: String = BumpSoccerDuelWire.platform) {
         self.pOpponent = pOpponent
         self.pStake = pStake
+        self.pPlatform = pPlatform
     }
 }
 
@@ -610,9 +616,10 @@ package nonisolated struct BumpSoccerDuelRespondRequest: Encodable, Equatable, S
     package var pEngineVersion = BumpSoccerDuelWire.engineVersion
     package var pNetProtocol = BumpSoccerDuelWire.netProtocol
     package var pPlatform = BumpSoccerDuelWire.platform
-    package init(pMatchId: String, pAccept: Bool) {
+    package init(pMatchId: String, pAccept: Bool, pPlatform: String = BumpSoccerDuelWire.platform) {
         self.pMatchId = pMatchId
         self.pAccept = pAccept
+        self.pPlatform = pPlatform
     }
 }
 
@@ -795,8 +802,9 @@ extension SupabaseWorkService {
         try await bumpSoccerCall(.lobby, body: BumpSoccerDuelLobbyRequest(pUsers: users), accessToken: accessToken)
     }
 
-    package func bumpSoccerChallenge(accessToken: String, opponentID: String, stake: Int) async throws -> BumpSoccerDuelActionResponse {
-        try await bumpSoccerCall(.challenge, body: BumpSoccerDuelChallengeRequest(pOpponent: opponentID, pStake: stake),
+    package func bumpSoccerChallenge(accessToken: String, opponentID: String, stake: Int,
+                                     platform: String = BumpSoccerDuelWire.platform) async throws -> BumpSoccerDuelActionResponse {
+        try await bumpSoccerCall(.challenge, body: BumpSoccerDuelChallengeRequest(pOpponent: opponentID, pStake: stake, pPlatform: platform),
                                  accessToken: accessToken)
     }
 
@@ -804,8 +812,10 @@ extension SupabaseWorkService {
         try await bumpSoccerCall(.cancel, body: BumpSoccerDuelMatchRequest(pMatchId: matchID), accessToken: accessToken)
     }
 
-    package func bumpSoccerRespond(accessToken: String, matchID: String, accept: Bool) async throws -> BumpSoccerDuelActionResponse {
-        try await bumpSoccerCall(.respond, body: BumpSoccerDuelRespondRequest(pMatchId: matchID, pAccept: accept), accessToken: accessToken)
+    package func bumpSoccerRespond(accessToken: String, matchID: String, accept: Bool,
+                                   platform: String = BumpSoccerDuelWire.platform) async throws -> BumpSoccerDuelActionResponse {
+        try await bumpSoccerCall(.respond, body: BumpSoccerDuelRespondRequest(pMatchId: matchID, pAccept: accept, pPlatform: platform),
+                                 accessToken: accessToken)
     }
 
     package func bumpSoccerReport(accessToken: String, request: BumpSoccerDuelReportRequest) async throws -> BumpSoccerDuelActionResponse {
@@ -826,9 +836,9 @@ extension SupabaseWorkService {
         try await bumpSoccerCall(.ranking, body: BumpSoccerDuelRankingRequest(pScope: scope, pTeamId: teamID), accessToken: accessToken)
     }
 
-    /// 서버 맥 문(정수 하나). 닫혀 있으면 2147483647.
-    package func bumpSoccerMinBuild(accessToken: String) async throws -> Int {
-        try await duelRPC(BumpSoccerDuelWire.doorRPC, body: BumpSoccerDuelDoorRequest(), accessToken: accessToken)
+    /// 서버 문(정수 하나 — 기본은 맥 문, 폰은 `iosDoorRPC`). 닫혀 있으면 2147483647.
+    package func bumpSoccerMinBuild(accessToken: String, rpc: String = BumpSoccerDuelWire.doorRPC) async throws -> Int {
+        try await duelRPC(rpc, body: BumpSoccerDuelDoorRequest(), accessToken: accessToken)
     }
 
     private func bumpSoccerCall<Body: Encodable, Response: Decodable>(

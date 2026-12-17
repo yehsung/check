@@ -99,7 +99,7 @@ enum NowDemoStage {
     /// 데모 연속 근무일(칩의 폭을 재기에 두 자리가 맞다).
     static let demoStreakDays = 12
 
-    /// 연속 근무 칩. 실제 화면이 읽는 값을 세운다 — 나 탭 미션 값을 진짜 길(`applyAchievementStatus`)로 옮겨 `myStreakDays` 가 그대로 읽는다.
+    /// 연속 근무 알약(나 탭 '이번 주 근무' 카드 — B2). 실제 화면이 읽는 값을 세운다 — 나 탭 미션 값을 진짜 길(`applyAchievementStatus`)로 넣어 `MeStore.streakDays` 가 그대로 읽는다.
     static func applyStreak(store: NowStore, stages: Set<String>) async {
         if stages.contains("streak"), let me = store.context.links.me {
             // 떠 있는 조회가 픽스처 없음(404)으로 끝나면 값을 지운다 — 끝난 뒤에 넣는다.

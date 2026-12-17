@@ -27,6 +27,10 @@ public final class MobileAppModel {
     package let crossyDuel: CrossyDuelStore
     package let alkkagi: AlkkagiOnlineStore
     package let mahjong: MahjongStore
+    package let hillDuel: HillDuelStore
+    package let yut: YutStore
+    package let tug: TugStore
+    package let bumpSoccer: BumpSoccerDuelStore
     @ObservationIgnored package let links: MobileStoreLinks
     @ObservationIgnored package let context: MobileContext
     package let push: PushCoordinator
@@ -38,6 +42,8 @@ public final class MobileAppModel {
     /// 확성기 배너(코어 `MegaphoneBannerStore` — 맥과 한 벌). 메시지함 필터·푸시·실시간·전송 뒤 내 배너가 이 하나를 쓴다.
     /// 호스트는 오목·체스·확성기 작성과 같은 하나(`gomokuHost`). 로그아웃 사슬(`sessionDidSignOut`)에서 비운다.
     package let megaphoneBanner: MegaphoneBannerStore
+    /// 〔1.0.25 · B10〕 앞에서 받은 다른 대화 · 그룹 방 새 글의 앱 안 배너(`MessageBannerStore`). 확성기 배너와 차례로 뜬다. 로그아웃 사슬에서 비운다.
+    package let messageBanner: MessageBannerStore
     /// 시트·풀스크린 커버가 떠 있는가(배너 미룸의 한 갈래 — `isMegaphoneBannerDeferred`). 시험이 바꿔 끼운다.
     @ObservationIgnored package var megaphoneModalProbe: @MainActor () -> Bool = { MegaphoneBannerModalProbe.isModalPresented() }
     /// 화면 모드(기기 설정). `sessionDidSignOut` 의 reset 사슬에 넣지 않는다 — 로그아웃해도 남는다.
@@ -52,6 +58,11 @@ public final class MobileAppModel {
     package let social: MobileSocialSignInStore
     /// 소셜 첫 로그인 별명 정하기(명세 14-3) — 루트 화면이 탭 앞에 세운다.
     package let profileCompletion: MobileProfileCompletionStore
+
+    /// 〔1.0.25 · B44〕 망 상태 한 칸(iOS 어댑터가 알리고 탭 화면이 '연결 끊김' 한 줄을 그린다). 돌아오면 `networkDidReturn`.
+    package let connectivity = MobileConnectivity()
+    /// iOS 망 어댑터(NWPathMonitor — 앱이 살아 있는 동안 하나). 시험 · 데모에는 없다.
+    @ObservationIgnored package var networkMonitor: AnyObject?
 
     package private(set) var isSceneActive = false
     @ObservationIgnored private var started = false
@@ -213,6 +224,49 @@ public final class MobileAppModel {
         GamesMahjongPhoneAids.seedIfNeeded(mahjong, defaults: env.storage.defaults)
         mahjong.rankingEnabled = true
         realtime.mahjong = mahjong
+        // 아잉 언덕 드라이브 1:1(유령 경주 — 대표 #d_BUsrA9tavC4Q · 맥 0e7a0174 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        // ★ 문은 **아이폰 문**이다(`hill_duel_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
+        // ★ build 는 이 앱의 CFBundleVersion(`env.appInfo.build`) — 코어 기본(`Bundle.main`)은 시험 · 데모에서 엉뚱한 값을 읽는다.
+        // 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 1초 DB 보고만 — 줄다리기 폰과 같은 스위치).
+        let hillDuel = HillDuelStore()
+        hillDuel.attach(host: host)
+        hillDuel.clock = { clock.now() }
+        hillDuel.doorRPCName = HillDuelWire.iosDoorRPC
+        let appBuild = env.appInfo.build
+        hillDuel.appBuild = { appBuild }
+        let liveHillFrames = env.realtimeTransport is LiveRealtimeTransport
+        hillDuel.makeFrameChannel = { liveHillFrames ? LiveHillDuelFrameChannel() : nil }
+        // 〔12-12 내림〕 내린 게임(`GamesTakedown` — 대표 #d_gyqkKyZxfxXW)은 초인종을 잇지 않는다 — 신호 · 다시 붙기가 문 · 로비를 읽지 않는다.
+        realtime.hillDuel = GamesTakedown.hides(GameBlockKey.hill) ? nil : hillDuel
+        // 아잉 윷놀이(1:1 — 대표 #d_Z2rb2dQABrTX) · 아잉 줄다리기(1:1 — 대표 #d_xuZ8pQuBpRUh). 맥과 같은 서버 · 같은 코어 스토어다.
+        // 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        let yut = YutStore()
+        yut.attach(host: host)
+        yut.clock = { clock.now() }
+        // 〔12-11 내림〕 내린 게임(`GamesTakedown`)은 초인종을 잇지 않는다 — 신호 · 다시 붙기가 로비를 읽지 않는다(안드로이드 판 14 는 스토어째 안 만든다).
+        realtime.yut = GamesTakedown.hides(GameBlockKey.yut) ? nil : yut
+        let tug = TugStore()
+        tug.attach(host: host)
+        tug.clock = { clock.now() }
+        // 줄다리기 판 방송 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 폴링만 — 맥 기본값과 같은 스위치).
+        let liveFrames = env.realtimeTransport is LiveRealtimeTransport
+        tug.makeFrameChannel = { liveFrames ? LiveTugFrameChannel() : nil }
+        realtime.tug = GamesTakedown.hides(GameBlockKey.tug) ? nil : tug
+        // 아잉 박치기 축구 1:1(되감기 실시간 — 맥 68919eac 와 같은 코어 스토어). 호스트 · 시계 · 초인종 자리는 위 1:1 들과 같은 꼴이다.
+        // ★ 문은 **아이폰 문**이다(`bump_soccer_ios_min_build` — 계약 §11 문 넷). 코어 기본은 맥 문이라 이 줄이 빠지면 폰이 맥 build 숫자로 문을 연다.
+        // ★ 기기 이름(`p_platform`)도 `ios` — 상대 카드의 기기 글자 · 서버의 기기 섞기 승률 표가 이 값을 쓴다(RULES §2.9).
+        // ★ build 는 이 앱의 CFBundleVersion(`env.appInfo.build`) — 코어 기본(`Bundle.main`)은 시험 · 데모에서 엉뚱한 값을 읽는다.
+        // 입력 채널 소켓은 앱의 실시간 연결이 진짜일 때만 연다(시험 · 데모 · 실시간 끔은 채널 없음 — 판이 서지 않고 준비 보고가 핑 없이 멈춘다).
+        let bumpSoccer = BumpSoccerDuelStore()
+        bumpSoccer.attach(host: host)
+        bumpSoccer.clock = { clock.now() }
+        bumpSoccer.doorRPCName = BumpSoccerDuelWire.iosDoorRPC
+        bumpSoccer.platformName = BumpSoccerDuelWire.iosPlatform
+        let soccerBuild = env.appInfo.build
+        bumpSoccer.appBuild = { soccerBuild }
+        let liveSoccerFrames = env.realtimeTransport is LiveRealtimeTransport
+        bumpSoccer.makeChannel = { liveSoccerFrames ? LiveLockstepChannel() : nil }
+        realtime.bumpSoccer = GamesTakedown.hides(GameBlockKey.bumpSoccer) ? nil : bumpSoccer
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })
@@ -225,7 +279,10 @@ public final class MobileAppModel {
         let duelRooms = DuelRoomStore(clock: { clock.now() })
         duelRooms.attach(host: host)
         duelRooms.rubyBalanceSource = { [weak host] in host?.rubyBalance }
-        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi] game, matchID in
+        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel, weak bumpSoccer] game, matchID in
+            // 〔12-12 내림〕 내린 게임(`GamesTakedown` — 1:1 언덕 드라이브 · 박치기 축구)의 방 판은 받지 않는다. 방은 계정에 하나라 같은 계정 맥이 연 방이
+            // 다른 게임 로비의 방 숨으로 '시작됨'이 되어 와도, 폰은 그 판 state · 로비를 묻지 않고 판을 들지 않는다(그 판은 방을 연 맥이 받는다).
+            guard !GamesTakedown.hides(game.rawValue) else { return }
             Task { @MainActor in
                 switch game {
                 case .gomoku: await gomoku?.adoptRoomMatch(matchID)
@@ -234,12 +291,10 @@ public final class MobileAppModel {
                 case .reversi: await reversi?.adoptRoomMatch(matchID)
                 case .crossyDuel: await crossyDuel?.adoptRoomMatch(matchID)
                 case .alkkagi: await alkkagi?.adoptRoomMatch(matchID)
-                case .hillDuel:
-                    // 언덕 드라이브 1:1 은 맥 먼저다(폰은 판을 잇기 전) — 폰 화면엔 이 게임 방 칸이 없어 여기 올 일이 없다.
-                    break
-                case .bumpSoccer:
-                    // 박치기 축구 1:1 은 맥 먼저다(폰은 판을 잇기 전) — 폰 화면엔 이 게임 방 칸이 없어 여기 올 일이 없다.
-                    break
+                // 언덕 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
+                case .hillDuel: await hillDuel?.adoptRoomMatch(matchID)
+                // 박치기 축구 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
+                case .bumpSoccer: await bumpSoccer?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -261,6 +316,10 @@ public final class MobileAppModel {
             crossyDuel: crossyDuel,
             alkkagi: alkkagi,
             mahjong: mahjong,
+            hillDuel: hillDuel,
+            yut: yut,
+            tug: tug,
+            bumpSoccer: bumpSoccer,
             gomokuHost: host,
             storage: env.storage,
             appInfo: env.appInfo,
@@ -284,6 +343,10 @@ public final class MobileAppModel {
         self.crossyDuel = crossyDuel
         self.alkkagi = alkkagi
         self.mahjong = mahjong
+        self.hillDuel = hillDuel
+        self.yut = yut
+        self.tug = tug
+        self.bumpSoccer = bumpSoccer
         self.links = links
         self.appearance = appearance
         self.characters = characters
@@ -291,9 +354,11 @@ public final class MobileAppModel {
         // 〔1.0.24 · F06〕 대결 8종이 순위 스위치를 읽는 길(모드는 호스트가 세션에서 바로 읽는다).
         host.groups = self.groups
         self.megaphoneBanner = megaphoneBanner
+        self.messageBanner = MessageBannerStore(clock: { clock.now() })
         self.context = context
         self.push = PushCoordinator(context: context)
         self.now = NowStore(context: context)
+        now.weeklyGoal.preview = env.weeklyGoalPreview
         self.messages = MessagesStore(context: context)
         self.rankings = RankingsStore(context: context)
         self.games = GamesStore(context: context)
@@ -315,12 +380,22 @@ public final class MobileAppModel {
         links.games = games
         links.me = me
         links.megaphoneBanner = megaphoneBanner
+        links.messageBanner = messageBanner
         links.groups = groups
         router.routeResolver = { [weak groups] route in
             MobileRouteRules.resolve(route, groupsVisible: groups?.isVisible ?? false)
         }
         #if DEBUG
         if context.isDemo { MobileDemoGroups.apply(to: groups) }
+        #if DEBUG
+        // 〔1.0.25 · A48〕 `-AingCheckDemoWeeklyGoal mine|none`: 내 주간 목표를 받은 값처럼 놓는다(스위치 켜짐 — 설정 줄 · 화면 · 지금 탭 머리글 캡처용).
+        if context.isDemo, let flag = ProcessInfo.processInfo.arguments.firstIndex(of: "-AingCheckDemoWeeklyGoal"),
+           ProcessInfo.processInfo.arguments.indices.contains(flag + 1) {
+            let mine = ProcessInfo.processInfo.arguments[flag + 1] == "mine"
+            let choice = mine ? WeeklyGoalChoice(source: .personal, hours: 30) : WeeklyGoalChoice(source: .group, hours: 20, teamName: "주말 스터디")
+            now.weeklyGoal.demoApply(PersonalWeeklyGoal(enabled: true, goalHours: mine ? 30 : nil, effective: choice, effectiveWhenOn: choice))
+        }
+        #endif
         // `-AingCheckDemoSocial YES` — 로그인 · 가입 화면에 구글 · 애플 단추를 세운다(캡처용).
         if context.isDemo, ProcessInfo.processInfo.arguments.contains("-AingCheckDemoSocial") { session.debugSocialLogin = true }
         // `-AingCheckDemoProfile YES` — 소셜 첫 로그인 별명 화면(캡처용).
@@ -343,6 +418,22 @@ public final class MobileAppModel {
         megaphoneBanner.suppressesBanner = { $0.quiet }
         // 배너 미룸(계약 — 폰 배너): 시트·대결 화면·미니게임 판. 바뀌는 순간은 배너 오버레이가 `syncMegaphoneBannerDeferral()` 로 알린다.
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
+        // 〔1.0.25 · B10〕 새 글 배너: 화면 바쁨은 확성기와 같은 판정 · 확성기가 떠 있으면 기다림 · 닫히면 기다리던 확성기를 깨움 ·
+        // 누르면 알림을 눌렀을 때와 같은 곳(안드로이드 판 14 `PhoneAppModel` 배선과 같은 다섯 줄).
+        messageBanner.isScreenBusy = { [weak self] in self?.isInAppBannerScreenBusy ?? false }
+        messageBanner.isBlocked = { [weak megaphoneBanner] in megaphoneBanner?.current != nil }
+        messageBanner.isViewing = { [weak router] banner in
+            MobileAppModel.isViewing(banner, conversation: router?.visibleConversationPeerID, groupChat: router?.visibleGroupChatID)
+        }
+        messageBanner.onCleared = { [weak self] in self?.syncMegaphoneBannerDeferral() }
+        messageBanner.onOpen = { [weak router] payload in router?.open(payload.route) }
+        // 〔1.0.25 · B44〕 끊겼다 돌아오면 실시간 · 지금 탭을 바로.
+        connectivity.onReturn = { [weak self] in self?.networkDidReturn() }
+        // 〔1.0.25 · A04〕 첫 안내가 탭 앞에 서 있는 동안 알림 설명 시트를 띄우지 않는다(안내 마지막 장이 같은 것을 묻는다).
+        push.holdsPrimerForGuide = { [weak session] in
+            guard let session else { return false }
+            return session.firstRunGuide.isPending(session.userID)
+        }
         // 필터가 켜지거나 꺼지면 메시지함이 요약 함수 짝을 다시 맞춘다 — refresh 가 실시간·푸시 어느 길로 왔든.
         megaphoneBanner.onCapabilityChange = { [weak messages] in messages?.megaphoneFilterDidSettle() }
         // 표가 바뀌면 위젯 근무 중 얼굴도 다시 쓴다(지금 탭이 위젯의 유일한 작성자 — 같은 값이면 쓰기 창구가 건너뛴다).
@@ -365,6 +456,36 @@ public final class MobileAppModel {
         alkkagi.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "alkkagi") }
         // 아잉 마작 — 서버 `daily_mahjong` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "mahjong")` 과 같다). 연습판은 코어가 부르지 않는다.
         mahjong.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "mahjong") }
+        // 〔1.0.25 · 그룹 게임 잠그기(GGL v2 · 12-11)〕 서버가 `game_blocked`(같은 그룹 사람끼리)로 거절하면 안내줄 글을 그룹 이름이 붙은 까닭
+        // ("○○ 그룹 사람끼리는 할 수 없는 게임이에요")으로 바꾸고 `team_mine` 을 곧바로 다시 읽어 이름을 맞춘다(고리 하나를 스토어 여럿이 같이 쓴다).
+        // 빠지면 이름 없는 글("같은 그룹 사람끼리는 할 수 없는 게임이에요")만 뜬다.
+        let blockHook = GameBlockHook(blocks: { [weak session] in session?.gameBlocks ?? .none },
+                                      onRefusal: { [weak session] in session?.startProfileRefresh(joinsRunning: true) })
+        gomoku.gameBlockHook = blockHook
+        chess.gameBlockHook = blockHook
+        tetris.gameBlockHook = blockHook
+        rummy.gameBlockHook = blockHook
+        reversi.gameBlockHook = blockHook
+        crossyDuel.gameBlockHook = blockHook
+        alkkagi.gameBlockHook = blockHook
+        mahjong.gameBlockHook = blockHook
+        duelRooms.gameBlockHook = blockHook
+        hillDuel.gameBlockHook = blockHook   // 언덕 1:1(1.0.25 에 같이 실림 — 대표 #d_kYCWMB54nmSW)
+        // 윷놀이 · 줄다리기(1.0.25 에 같이 실림 — 대표 #d_Zx2k7V2aHxps · 안드로이드 판 14 f8a9a723 과 같은 자리): 서버 거절 `game_blocked` 글 바꾸기 +
+        // `team_mine` 다시 읽기(v2 는 연습판을 막지 않는다).
+        yut.gameBlockHook = blockHook
+        tug.gameBlockHook = blockHook
+        // 아잉 언덕 드라이브 1:1 — 맥 `refreshAchievementsAfterGameResult(game: "hill_duel")` 과 같은 이름. 서버 일일 미션 줄은 아직 없다(계약 §12) —
+        // 그래도 판 끝마다 한 번 묻는 것은 맥과 같다(판 한 번에 조회 한 번 · 줄이 생기는 날 앱을 다시 내지 않아도 된다).
+        hillDuel.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "hill_duel") }
+        // 아잉 윷놀이 · 줄다리기 — 서버 `daily_yut` · `daily_tug` 의 game 값(맥 `refreshAchievementsAfterGameResult(game:)` 과 같다). 연습판은 코어가 부르지 않는다.
+        yut.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "yut") }
+        tug.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "tug") }
+        // 박치기 축구 1:1 · 연습(1.0.25 에 같이 실림 — 대표 #d_ln8ChyZNC6hy). 연습(컴퓨터 상대)은 그룹이 막지 않는다(GGL v2).
+        bumpSoccer.gameBlockHook = blockHook
+        // 아잉 박치기 축구 1:1 — 서버 `daily_bump_soccer` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "bump_soccer")` 과 같다).
+        // 코어는 무효 · 준비 안 함 판에는 부르지 않는다(미션이 세지 않는 판).
+        bumpSoccer.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
 
         session.onSignedIn = { [weak self] in self?.sessionDidSignIn() }
         session.onSignedOut = { [weak self] in self?.sessionDidSignOut() }
@@ -517,6 +638,13 @@ public final class MobileAppModel {
         alkkagi.reset()
         // 아잉 마작도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게). 장부 · 보조 설정은 사용자별 · 기기 값이라 둔다.
         mahjong.reset()
+        // 언덕 드라이브 1:1 도 같은 사슬이다(앞 사람의 판 · 신청 · 유령 · 방송 채널이 다음 사람 화면에 남지 않게). 배선 값(문 이름 · build · 시계)은 그대로다.
+        hillDuel.reset()
+        // 아잉 윷놀이 · 줄다리기도 같은 사슬이다(앞 사람의 방 · 판 · 초대 · 연습판이 다음 사람 화면에 남지 않게).
+        yut.reset()
+        tug.reset()
+        // 박치기 축구 1:1 도 같은 사슬이다(앞 사람의 판 · 신청 · 입력 채널이 다음 사람 화면에 남지 않게). 배선 값(문 이름 · 기기 · build · 시계)은 그대로다.
+        bumpSoccer.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms.reset()
         gomokuHost.rubyBalance = nil
@@ -531,6 +659,8 @@ public final class MobileAppModel {
         characters.reset()
         // 확성기 배너 줄·필터 id·떠 있는 배너 — 남기면 다음 사람 화면에 앞 사람의 배너가 뜨고 그 id 로 메시지함을 거른다.
         megaphoneBanner.reset()
+        // 〔1.0.25 · B10〕 떠 있는 · 기다리는 새 글 배너 — 남기면 다음 사람 화면에 앞 사람의 새 글이 뜬다.
+        messageBanner.reset()
         // 내 그룹·고른 그룹(저장한 id 포함) — 남기면 다음 사람의 지금 탭·위젯에 앞 사람의 그룹이 선다.
         groupsSync?.reset()
         groups.reset()

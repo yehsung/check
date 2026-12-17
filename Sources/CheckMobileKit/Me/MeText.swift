@@ -504,12 +504,16 @@ package enum MeText {
     ///  · 아잉 큐브(`rummy`) — 폰 1.0.16 부터.
     ///  · 아잉 뒤집기(`reversi`) — 폰 1.0.17 부터(대표 답 #d_DdwzmxPClGqk). AI 연습은 미션을 채우지 않는다(서버가 1:1 판만 센다 — 규칙 시트 몫).
     ///  · 1:1 길건너(`crossy_duel`) · 1:1 알까기(`alkkagi`) · 아잉 마작(`mahjong`) — 폰 1.0.18 부터(대표 답 "한 판에 전부" #d_xB6BJcn2nsCq).
+    ///  · 아잉 언덕 드라이브(`hill` — 혼자 판) — 폰 혼자 판(가지 ios-hill-1206)부터. 서버 미션 설명이 '' 든 '맥에서 할 수 있어요' 든 이 폰에서는
+    ///    비우는 것이 맞다(맥 먼저 낸 게임이라 서버가 옛 폰을 위해 '맥에서'를 실을 수 있다 — 12-07 검토).
+    ///  · 아잉 윷놀이(`yut`) · 아잉 줄다리기(`tug`) — 폰 1.0.25 부터(대표 #d_Zx2k7V2aHxps).
+    ///  · 아잉 탱크(`tank`) · 아잉 박치기 축구(`bump_soccer`) — 폰 1.0.25 부터(대표 #d_ln8ChyZNC6hy).
     package static func dailyMissionCaption(game: String, detail: String) -> String {
         phonePlayableMacFirstGames.contains(game) ? "" : detail
     }
 
     /// 서버가 '맥에서 할 수 있어요'를 싣는 게임 중 **이 폰이 할 수 있는 것**(위 `dailyMissionCaption`). 폰에 게임을 넣는 판에서 여기에 더한다.
-    package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong"]
+    package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong", "hill", "yut", "tug", "tank", "bump_soccer"]
 
     /// 일일 줄 아이콘(SF Symbol) — **게임 이름으로 고른다**(키가 아니다: 누적 미션의 `gomoku1` 과 일일 `daily_gomoku` 가
     /// 같은 기호를 쓰게). 미니게임 셋은 코어 `MiniGameKind.icon`(게임 화면 · 순위표가 쓰는 그 기호)이고, 1:1 셋은 맥 입구
@@ -555,6 +559,14 @@ package enum MeText {
             // 같은 이름이다(위 ① — 맥 사이드바 문 · 미션 줄이 이미 쓰는 기호). SF Symbols 1(2019 — macOS 10.15 · iOS 13)에 들어와 이 앱의
             // 바닥에서 산다(CoreGlyphs `name_availability.plist` · 시험이 `NSImage(systemSymbolName:)` 로 되묻는다).
             ("alkkagi", "circle.hexagongrid.fill"),
+            // '아잉 윷놀이'(서버 `daily_yut`, sort 120) · '아잉 줄다리기'(서버 `daily_tug`). 맥 `YutEntryIcon.symbol` · 줄다리기 입구와 같은 이름이다(위 ①).
+            ("yut", "circle.grid.cross"),
+            ("tug", "figure.strengthtraining.functional"),
+            // '아잉 박치기 축구'(서버 `daily_bump_soccer`, sort 140 · 계약 §10). 폰 게임 카드 · 맥 문 기호와 같은 이름
+            // (`GamesSoccerText.entrySymbol` — SF Symbols 3 · iOS 15 · macOS 12 부터라 이 앱의 바닥에서 산다). 없으면 별로 떨어진다.
+            // 보조 문장 표(`phonePlayableMacFirstGames`)에는 안 넣는다 — 서버 detail 이 `''` 다(계약 §1 '맥 먼저 문구 여부는 출시 때').
+            // 출시 때 '맥에서 할 수 있어요'를 싣기로 하면, 아이폰 1:1 문(`bump_soccer_ios_min_build`)이 열린 판에서 여기에 더한다.
+            ("bump_soccer", "soccerball"),
         ]
         return table.first { $0.game == game }?.symbol ?? missionFallbackIcon
     }
@@ -563,7 +575,6 @@ package enum MeText {
 
     package static let profileMenuDetail = "사진 · 별명"
     package static let feedbackMenuDetail = "버그 · 요청"
-    package static let settingsMenuDetail = "알림 · 화면 모드"
 
     // MARK: 캐릭터 · 상점 (맥 ShopText · WorkTimerStore 상점 문구)
 
@@ -601,6 +612,10 @@ package enum MeText {
     package static let buyAction = "구매하기"
     package static let owned = "보유"
     package static let equipped = "착용 중"
+    /// 〔B12〕 캐릭터 고르기 머리 판 단추 — 고른 캐릭터를 입는다(안드로이드 `MeText.wear` 와 같은 글).
+    package static let wear = "착용"
+    /// 〔B12〕 입지 않은 캐릭터를 골랐을 때 머리 판 둘째 줄.
+    package static func pickedNotWorn(_ wornName: String) -> String { "\(owned) · 지금 입은 캐릭터는 \(wornName)" }
     /// 착용값 조회 실패(요약 줄 — 루트는 당겨서 새로고침이 다시 묻는다).
     package static let equippedLoadFailed = "착용 정보를 불러오지 못했어요"
     /// 머리 카드: 프로필 조회가 한 번도 성공하지 못했다(곁에 [다시 시도]).
@@ -941,12 +956,18 @@ package enum MeText {
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
         // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
         case .teamChat: return "내 그룹 대화방에 새 글이 오면 알려 줘요."
-        // 1.0.20 새 종류 — 토글 목록 밖. 빠짐없는 switch 라 문장만 둔다.
+        // 〔1.0.25 · B02〕 그룹 문이 열렸을 때 '그룹 대화방' 아래 두 줄(`PushKind.settingsRows`).
         case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
-        case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite:
-            return "1:1 대결 신청이 오면 알려 줘요."
-        case .rummyInvite, .mahjongInvite: return "누가 방에 초대하면 알려 줘요."
+        // 〔1.0.25 · B02〕 대결 신청 줄 — 게임 이름을 넣는다(여덟 줄이 같은 글이면 어느 줄이 무엇인지 설명이 못 가른다).
+        // 체스 글은 안드로이드 판 10 `NotificationTwoLayer.kindDetail` 과 같다.
+        case .chessInvite: return "1:1 체스 대결 신청이 오면 알려 줘요."
+        case .tetrisInvite: return "1:1 테트리스 대결 신청이 오면 알려 줘요."
+        case .reversiInvite: return "1:1 아잉 뒤집기 대결 신청이 오면 알려 줘요."
+        case .crossyDuelInvite: return "1:1 길건너 대결 신청이 오면 알려 줘요."
+        case .alkkagiInvite: return "1:1 알까기 대결 신청이 오면 알려 줘요."
+        case .rummyInvite: return "아잉 큐브 방에 초대받으면 알려 줘요."
+        case .mahjongInvite: return "아잉 마작 방에 초대받으면 알려 줘요."
         }
     }
     package static let pushPrefsUnknown = "알림 종류 설정을 아직 못 읽었어요 — 잠시 뒤 다시 열어 주세요"

@@ -162,6 +162,25 @@ import Testing
         #expect(model.now.showsUpdateNotice)
     }
 
+    /// 12-07: 로그인 바퀴(`.signedIn` — 판 정보는 안 묻는다)를 띄운 같은 메인 차례에 앞으로 옴이 줄을 서면, 일이 돌기 시작할 때
+    /// 줄을 지워 앞으로 옴의 client_release 가 사라졌다(바쁜 전체 시험에서만 — 위 시험이 늘 빨강). 줄 선 것은 첫 바퀴에 합친다.
+    @Test("로그인 바퀴가 돌기 전에 줄 선 앞으로 옴도 판 정보를 한 번 묻는다 — 첫 바퀴에 합친다")
+    func foregroundQueuedBeforeTheFirstRoundStillAsks() async {
+        let h = Harness(release: Self.release(latest: 6))
+        defer { h.tearDown() }
+        let model = await h.launchedModel()
+        await model.session.pendingServerGateCheck?.value
+        await baseBarrier(model.context.service)
+        let before = h.releaseRequestCount
+        let running = model.session.recheckServerGate(.signedIn)
+        let joined = model.session.recheckServerGate(.foreground)
+        #expect(running != nil)
+        await joined?.value
+        await baseBarrier(model.context.service)
+        #expect(h.releaseRequestCount == before + 1, "앞으로 옴이 줄 선 판 정보 묻기가 사라졌다")
+        #expect(model.session.pendingServerGateCheck == nil)
+    }
+
     @Test("상한을 넘긴 응답은 그 실행에 반영하지 않고, 다음 실행이 다시 받아 띄운다")
     func lateResponseWaitsForTheNextLaunch() async {
         let h = Harness(release: Self.release(latest: 6))

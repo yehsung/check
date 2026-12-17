@@ -141,6 +141,7 @@ import Testing
         same(AingWidgetPalette.offWork, MobileThemePalette.offWork, "offWork")
         same(AingWidgetPalette.pending, MobileThemePalette.pending, "pending")
         same(AingWidgetPalette.accent, MobileThemePalette.accent, "accent")
+        same(AingWidgetPalette.onAccentFill, MobileThemePalette.onAccentFill, "onAccentFill")
     }
 
     // MARK: - 체크 인텐트 본문

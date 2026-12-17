@@ -105,6 +105,10 @@ package final class PushCoordinator {
     /// 마지막 원격 등록 실패(진단). 시뮬레이터 · 엔타이틀먼트 없는 빌드에서 온다.
     @ObservationIgnored package private(set) var lastRegistrationError: String?
 
+    /// 〔1.0.25 · A04〕 처음 쓰는 사람 첫 안내가 탭 앞에 서 있다 — 그동안은 설명 시트를 띄우지 않는다(시트가 안내를 덮는다).
+    /// 안내의 마지막 장이 같은 것을 묻는다([알림 켜기] · [나중에] — `guideAllow` · `guideLater`). 앱 모델이 건다.
+    @ObservationIgnored package var holdsPrimerForGuide: @MainActor () -> Bool = { false }
+
     #if DEBUG
     /// 데모: 권한 상태와 무관하게 로그인 뒤 설명 시트를 한 번 띄운다(`-AingCheckDemoPushPrimer YES`).
     @ObservationIgnored package var demoForcesPrimer = false
@@ -376,6 +380,10 @@ package final class PushCoordinator {
     /// (세로용 시트가 가로 판과 차례 시계를 덮는다 — 다음에 앞으로 올 때 다시 판정한다).
     package func shouldPresentPrimer(status: PushAuthorizationStatus) -> Bool {
         guard context.session.isSignedIn, isAppActive, !isPrimerPresented else { return false }
+        // 〔1.0.25 · A04〕 시스템 권한 창이 떠 있는 동안(첫 안내 · 설정의 [알림 켜기]) — 창이 닫히며 생기는 수명 신호에 시트가 겹치지 않게.
+        guard !isRequestingAuthorization else { return false }
+        // 〔1.0.25 · A04〕 첫 안내가 서 있는 동안 — 안내의 마지막 장이 같은 것을 묻는다.
+        guard !holdsPrimerForGuide() else { return false }
         guard context.links.games?.rummyInterfaceOrientation != .landscape else { return false }
         #if DEBUG
         if demoForcesPrimer { return true }
@@ -436,6 +444,32 @@ package final class PushCoordinator {
         guard isPrimerPresented, !isRequestingAuthorization else { return }
         context.storage.defaults.set(context.clock.now(), forKey: Self.primerDismissedAtKey)
         isPrimerPresented = false
+        updateSystemOverlayObservation()
+    }
+
+    /// 〔1.0.25 · A04〕 첫 안내 [알림 켜기] — 설정의 [알림 켜기]와 같은 길(아직 안 물었으면 시스템 권한 창, 거절돼 있으면 설정 앱).
+    /// 안내가 떠 있는 동안 띄워 두었거나 미뤄 둔 설명 시트를 **먼저 거둔다**(이 줄은 기다림 없이 돈다 — 안내가 닫혀 탭이 서기 전에 끝난다).
+    package func guideAllow() async {
+        withdrawPrimerForGuide()
+        await enableNotifications()
+    }
+
+    /// 〔1.0.25 · A04〕 첫 안내 [나중에] · [건너뛰기] — 설명 시트 "나중에"와 같다(7일 쉼). 띄워 두었거나 미뤄 둔 시트도 거둔다.
+    package func guideLater() {
+        withdrawPrimerForGuide()
+        context.storage.defaults.set(context.clock.now(), forKey: Self.primerDismissedAtKey)
+    }
+
+    /// 첫 안내가 끝나는 순간: 떠 있는 설명 시트 · 로그인 유예 · 시스템 화면 때문에 미룬 판정을 모두 거둔다 —
+    /// 안내가 닫혀 탭이 서자마자 같은 것을 또 묻지 않게. 권한 창을 기다리는 시트는 건드리지 않는다.
+    private func withdrawPrimerForGuide() {
+        awaitsCredentialPrompt = false
+        cancelCredentialGrace()
+        primerDeferral = nil
+        if isPrimerPresented, !isRequestingAuthorization {
+            isPrimerPresented = false
+            system?.dismissPermissionPrimer()
+        }
         updateSystemOverlayObservation()
     }
 
@@ -584,7 +618,7 @@ package final class PushCoordinator {
     // MARK: - 포그라운드 표시
 
     /// 앱이 앞에 있을 때 알림이 왔다(`willPresent`). 해당 스토어를 새로고침하고 보일지 정한다. 모르는 알림은 그대로 보인다.
-    /// `alert` 는 알림의 제목·본문 — 확성기 푸시를 앱 배너로 옮길 때만 쓴다.
+    /// `alert` 는 알림의 제목·본문 — 확성기 푸시 · 〔1.0.25 · B10〕 다른 대화 · 방의 새 글을 앱 배너로 옮길 때만 쓴다.
     package func presentation(for payload: PushPayload?, alert: PushAlert? = nil) -> PushPresentation {
         guard let payload else { return .banner }
         guard context.session.isSignedIn else { return .banner }
@@ -603,6 +637,14 @@ package final class PushCoordinator {
         // 그룹 대화방(1.0.20 · 명세 16 ◇): 지금 보고 있는 그 방의 새 글은 띄우지 않는다(1:1 대화와 같은 규칙).
         if let team = payload.groupChatTeamID, isAppActive,
            let visible = context.router.visibleGroupChatID, visible.lowercased() == team {
+            return .hidden
+        }
+        // 〔1.0.25 · B10 · #d_SYtpjKuTFxfA〕 앞에서 받은 다른 대화 · 방의 새 글(보고 있는 그 대화 · 방은 위에서 숨겼다): 시스템 알림 대신 앱 안 배너.
+        // 화면이 바쁘면(시트 · 풀스크린 커버 · 대결 판 · 미니게임 판) 받지 않는다 — `.banner` 로 시스템 알림을 그대로 보인다(알림을 잃지 않는다).
+        // 제목 · 본문이 없는 알림(모양이 틀림)도 시스템 알림 그대로(안드로이드 판 14 와 같은 갈래).
+        if isAppActive, let inApp = context.links.messageBanner, inApp.accepts(),
+           let banner = MessageBanner.make(payload: payload, alert: alert, receivedAt: context.clock.now()) {
+            inApp.present(banner)
             return .hidden
         }
         // 근무 확인(0.3.51): 앱이 이미 앞에 있다 = 그 자체가 답이다. 위 refreshStores 가 생존 신호를 바로 보냈다 —

@@ -82,11 +82,14 @@ import Testing
                 [ReversiPhoneText.lockLegend(.outdated), ReversiPhoneText.lockLegend(.inMatch), ReversiPhoneText.lockLegend(.focus)])
         #expect(ReversiPhoneText.lockLegends(users: [busy]) == [ReversiPhoneText.lockLegend(.inMatch)])
         #expect(ReversiPhoneText.lockLegend(.outdated).contains(ReversiNoticeText.targetOutdated))
-        // 세 줄이 서로 다르고, 각 줄이 버튼 글자로 시작한다(눈이 버튼에서 풀이로 건너간다).
-        #expect(Set(ReversiPhoneText.Lock.allCases.map(ReversiPhoneText.lockLegend)).count == 3)
+        // 줄이 서로 다르고, 각 줄이 버튼 글자로 시작한다(눈이 버튼에서 풀이로 건너간다).
+        // 〔1.0.25 · GGL §6-1〕 넷째 '이 게임 못 함'은 그 사람 그룹이 막는 동안 늘 가므로 '언제 풀리는지'가 없다 — 글은 안드로이드 판 14 그대로.
+        #expect(Set(ReversiPhoneText.Lock.allCases.map(ReversiPhoneText.lockLegend)).count == ReversiPhoneText.Lock.allCases.count)
         for lock in ReversiPhoneText.Lock.allCases {
             #expect(ReversiPhoneText.lockLegend(lock).hasPrefix(ReversiPhoneText.lockButton(lock)))
-            #expect(ReversiPhoneText.lockLegend(lock).contains("신청할 수 있어요"), "언제 풀리는지를 말하지 않는다: \(lock)")
+            if lock != .gameBlocked {
+                #expect(ReversiPhoneText.lockLegend(lock).contains("신청할 수 있어요"), "언제 풀리는지를 말하지 않는다: \(lock)")
+            }
         }
     }
 

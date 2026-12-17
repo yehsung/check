@@ -26,14 +26,23 @@ struct MeOmokSkinSection: View {
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
             }
         }
-        .confirmationDialog(buying.map(OmokSkinPhoneText.confirmTitle) ?? "", isPresented: Binding(
-            get: { buying != nil }, set: { if !$0 { buying = nil } }
-        ), titleVisibility: .visible) {
-            Button(MeText.buyAction) { if let skin = buying { store.buyOmokSkin(skin) } }
-            Button("취소", role: .cancel) {}
-        } message: {
-            if let skin = buying, let price = store.omokSkinPrice(skin), let balance = store.rubyBalance {
-                Text(MeText.purchaseConfirmMessage(price: price, balance: balance))
+        // 〔B5 · C20〕 돌 꾸미기 사기 확인 = 아래 확인 시트(주 단추). 문구 · 결과 그대로.
+        .sheet(isPresented: Binding(get: { buying != nil }, set: { if !$0 { buying = nil } })) {
+            if let skin = buying {
+                AingConfirmSheet(
+                    title: OmokSkinPhoneText.confirmTitle(skin),
+                    message: store.omokSkinPrice(skin).flatMap { price in
+                        store.rubyBalance.map { MeText.purchaseConfirmMessage(price: price, balance: $0) }
+                    },
+                    confirmTitle: MeText.buyAction,
+                    cancelTitle: "취소",
+                    destructive: false,
+                    onConfirm: {
+                        buying = nil
+                        store.buyOmokSkin(skin)
+                    },
+                    onCancel: { buying = nil }
+                )
             }
         }
     }

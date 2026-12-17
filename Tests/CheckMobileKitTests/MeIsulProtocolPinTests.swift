@@ -43,11 +43,11 @@ struct MeIsulProtocolPinTests {
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: known.filter { $0 != CharacterCatalog.cakeChocoAingID }) == ShopWire.rainbowProtocol)
     }
 
-    @Test("스토어가 싣는 번호도 번들 번호다(1.0.24 = 12 · 번호를 박지 않는다 — `MeStore.drawableCharacterIDs` 기본값이 이 목록)")
+    @Test("스토어가 싣는 번호도 번들 번호다(1.0.25 = 13 — 번들 + 원격 그림 눈사람 · 번호를 박지 않는다 — `MeStore.drawableCharacterIDs` 기본값이 이 목록)")
     @MainActor
     func storeProtocolIsFive() async {
         let harness = await RankMeHarness(label: "me-isul-protocol") { _ in nil }
         defer { harness.tearDown() }
-        #expect(harness.me.shopProtocolVersion == ShopWire.reindeerProtocol)
+        #expect(harness.me.shopProtocolVersion == ShopWire.snowmanProtocol)
     }
 }

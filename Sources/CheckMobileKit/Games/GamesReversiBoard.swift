@@ -325,6 +325,9 @@ struct GamesReversiBoardTimeWarning: View {
 struct GamesReversiStoneDot: View {
     let color: ReversiColor?
     let size: CGFloat
+    /// 〔1.0.25 출시 전 R12〕 흑돌에 옅은 테 — 수 기록 칩(어두운 바탕 `fill`) 위에서 흑돌이 칩 바탕과 같은 색이라 안 보였다.
+    /// 두 모드 같게 늘 그린다(색만 모드를 따름 — 밝은 모드에선 흑돌 가장자리에 묻혀 거의 안 보인다).
+    var outlinesBlack = false
 
     var body: some View {
         Canvas { context, canvasSize in
@@ -332,6 +335,10 @@ struct GamesReversiStoneDot: View {
             let center = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
             if let color {
                 GamesReversiBoardCanvas.drawStone(&context, at: center, radius: radius, color: color, xScale: 1)
+                if outlinesBlack, color == .black {
+                    let ring = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                    context.stroke(ring, with: .color(MobileTheme.label3), lineWidth: 1)
+                }
             } else {
                 GamesReversiBoardCanvas.drawStone(&context, at: center, radius: radius, color: .white, xScale: 1)
                 var half = Path()

@@ -15,7 +15,7 @@ import SwiftUI
 // 시트(`.sheet`)도 띄운 화면의 환경값을 이어받는다. 환경값이 없는 자리(부품 견본 · 미리보기)는 빈 표 = 지금처럼 이니셜.
 
 private struct AppUserCharactersKey: EnvironmentKey {
-    static let defaultValue = AppUserCharacterDirectory(knownIDs: AingCharacterArt.knownIDs)
+    static let defaultValue = AppUserCharacterDirectory(knownIDs: AingCharacterArt.drawableIDs)
 }
 
 extension EnvironmentValues {

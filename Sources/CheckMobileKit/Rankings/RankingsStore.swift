@@ -145,9 +145,6 @@ package final class RankingsStore {
 
     package var badgeCount: Int { 0 }
 
-    /// 큰 제목 아래 한 줄. 미니게임은 판만으로 못 정한다 — 보고 있는 표(`miniGameScope`)를 함께 본다.
-    package var boardSubtitle: String { RankingsText.boardSubtitle(board, miniGameScope: miniGameScope) }
-
     // MARK: - 화면 사건
 
     package func tabDidAppear() {
@@ -266,7 +263,8 @@ package final class RankingsStore {
     /// 말을 하던 결함을 재현하지 않는다).
     package var leagueNow: Date { context.clock.now() }
 
-    package var leagueTitle: String { RankingsText.leagueTitle(week: leagueWeekKey, now: leagueNow) }
+    /// 판 위 기간 줄 "이번 주 · 1인당 평균"(지난 주 "9월 14일 주 · 1인당 평균").
+    package var leaguePeriod: String { RankingsText.leaguePeriod(week: leagueWeekKey, now: leagueNow) }
     package var leagueWeekName: String { RankingsText.leagueWeekName(week: leagueWeekKey, now: leagueNow) }
     package var isLeaguePastWeek: Bool { !TeamLeagueWeekNavigator.isCurrentWeek(leagueWeekKey, now: leagueNow) }
     package var canStepLeagueWeekBack: Bool { TeamLeagueWeekNavigator.canStepBack(from: leagueWeekKey, now: leagueNow) }
@@ -392,8 +390,9 @@ package final class RankingsStore {
         !TokenBoardMonthNavigator.canStepForward(from: tokenMonth, now: context.clock.now())
     }
 
-    package var tokenTitle: String {
-        RankingsText.tokenTitle(month: tokenMonth, now: context.clock.now())
+    /// 판 위 기간 줄 "9월 · 이번 달"(지난 달은 "8월").
+    package var tokenPeriod: String {
+        RankingsText.tokenPeriod(month: tokenMonth, now: context.clock.now(), isCurrent: isCurrentTokenMonth)
     }
 
     /// 달 이동(-1 과거 · +1 미래). 미래는 이번 달로 막힌다 — 값이 그대로면 요청도 없다(맥 stepTokenBoardMonth).
@@ -470,6 +469,9 @@ package final class RankingsStore {
     }
 
     // MARK: - 미니게임
+
+    // 〔GGL v2 · 12-11〕 그룹 순위는 막은 게임도 숨기지 않는다(대표 #d_HrSigZXx2cNw — 그룹 사람들이 밖에서 한 판도 그대로 센다).
+    //   v1 의 게임 메뉴 숨김(`miniGameHiddenKinds` · `miniGameMenuKinds` · `followMiniGameMenu`)은 없앴다.
 
     package func select(miniGame kind: MiniGameKind) {
         guard kind != miniGameKind else { return }

@@ -327,12 +327,12 @@ test('sitemap: 페이지 셋, url = 각 페이지 canonical · lastmod 정직(�
   assert.match(code('../app/delete-account/page.tsx'), new RegExp(`alternates: \\{ canonical: "${DELETE_ACCOUNT_PATH}" \\}`));
   assert.ok(existsSync(new URL('../app/licenses/page.tsx', import.meta.url)));
   assert.ok(existsSync(new URL(`../app${DELETE_ACCOUNT_PATH}/page.tsx`, import.meta.url)));
-  // 2026-12-12 글 갱신(맥 0.4.5 · 아이폰 1.0.24 · 안드로이드 판 13 기준) — 첫 페이지와 계정 삭제 페이지
-  assert.deepEqual(CONTENT_UPDATED, { home: '2026-12-12', licenses: '2026-10-12', deleteAccount: '2026-12-12' });
-  assert.deepEqual(entries.map((e) => e.lastModified), ['2026-12-12', '2026-10-12', '2026-12-12']);
-  // 릴리스가 더 늦으면 그 날, 이르면 내용 갱신일(v0.4.5 = 2026-12-11 은 갱신일보다 이르다)
+  // 첫 페이지 2026-12-17 폰 화면 새 디자인(아이폰 1.0.25 · 안드로이드 판 14) · 계정 삭제 페이지 2026-12-12 글 갱신
+  assert.deepEqual(CONTENT_UPDATED, { home: '2026-12-17', licenses: '2026-10-12', deleteAccount: '2026-12-12' });
+  assert.deepEqual(entries.map((e) => e.lastModified), ['2026-12-17', '2026-10-12', '2026-12-12']);
+  // 릴리스가 더 늦으면 그 날, 이르면 내용 갱신일(v0.4.6.1 = 2026-12-12 은 갱신일보다 이르다)
   assert.equal(sitemapEntries('2026-12-20T03:00:00Z', SITE)[0].lastModified, '2026-12-20T03:00:00Z');
-  assert.equal(sitemapEntries('2026-12-11T07:40:26Z', SITE)[0].lastModified, '2026-12-12');
+  assert.equal(sitemapEntries('2026-12-12T11:45:49Z', SITE)[0].lastModified, '2026-12-17');
   assert.equal(laterDate('2026-10-30', 'not a date'), '2026-10-30');
   for (const e of entries) assert.ok(!Number.isNaN(Date.parse(String(e.lastModified))), String(e.lastModified));
 });

@@ -60,6 +60,13 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var alkkagi: AlkkagiOnlineStore?
     /// 아잉 마작 신호를 받을 스토어(앱 모델이 붙인다 — 폰 1.0.18).
     @ObservationIgnored package weak var mahjong: MahjongStore?
+    /// 아잉 언덕 드라이브 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
+    @ObservationIgnored package weak var hillDuel: HillDuelStore?
+    /// 아잉 윷놀이 · 줄다리기 신호를 받을 스토어(앱 모델이 붙인다).
+    @ObservationIgnored package weak var yut: YutStore?
+    @ObservationIgnored package weak var tug: TugStore?
+    /// 아잉 박치기 축구 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
+    @ObservationIgnored package weak var bumpSoccer: BumpSoccerDuelStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
     /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
@@ -72,7 +79,7 @@ package final class MobileRealtimeRunner {
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
-        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal: true
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal, .bumpSoccerSignal: true
         default: false
         }
     }
@@ -88,6 +95,7 @@ package final class MobileRealtimeRunner {
 
     @ObservationIgnored private var activityHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var readHandlers: [UUID: @MainActor () -> Void] = [:]
+    @ObservationIgnored private var reactionHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var pendingActivity = false
     @ObservationIgnored private var pendingRead = false
     /// 읽음 신호의 뒤쪽 합치기 타이머(첫 신호 + `coalesceSeconds`).
@@ -150,6 +158,13 @@ package final class MobileRealtimeRunner {
         return MobileRealtimeRegistration { [weak self] in self?.readHandlers[id] = nil }
     }
 
+    /// 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`)마다 — 합치기는 받는 쪽(`MessageReactionStore.refreshRecent` 한 번에 하나)이 한다.
+    package func onMessageReaction(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        let id = UUID()
+        reactionHandlers[id] = handler
+        return MobileRealtimeRegistration { [weak self] in self?.reactionHandlers[id] = nil }
+    }
+
     // MARK: - 수명(앱 모델이 부른다)
 
     package func appDidBecomeActive() {
@@ -177,6 +192,19 @@ package final class MobileRealtimeRunner {
     package func sessionDidSignOut() {
         apply(.signedOut)
         cancelTimers()
+    }
+
+    /// 〔1.0.25 · B44〕 망이 돌아왔다(앱 모델이 앞 · 로그인일 때만 부른다): 다시 붙기를 기다리는 중이면 **바로** 붙는다(백오프 최대 30초를
+    /// 기다리지 않는다 — 링의 '사람이 다시 시도' 사건과 같다). 붙어 있거나 붙는 중이면 그대로 둔다(살아 있는 연결을 끊지 않는다 —
+    /// 죽은 소켓은 닫힘 · 하트비트가 알린다). 안드로이드 `PhoneRealtimeRunner.networkDidReturn` 과 같다.
+    package func networkDidReturn() {
+        guard isAppActive else { return }
+        switch link.state {
+        case .reconnecting, .failed:
+            apply(.userRequestedRetry)
+        default:
+            connectIfPossible()
+        }
     }
 
     /// 다른 경로(401 재시도)가 토큰을 갱신했다 — 붙어 있으면 채널에 새 토큰을 민다(재연결하지 않는다).
@@ -216,9 +244,18 @@ package final class MobileRealtimeRunner {
         // 〔1.0.24 · A46〕 대화방 가림 · 반응 신호(`team_chat_update`)를 링은 아직 몰라 `.drain`(메시지 조회)으로 떨어뜨린다 — 링은 맥과 한 벌이라
         // 그대로 두고 여기서 그 drain 만 대화방 다시 읽기로 바꾼다(살아 있다는 증거는 링이 이미 적었다). 구독 중이 아니면 링이 효과를 안 내므로 아무것도 안 한다.
         let chatUpdate = Self.isTeamChatUpdate(event) && effects.contains(.drain)
-        if chatUpdate { effects.removeAll { $0 == .drain } }
+        // 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`)도 링이 몰라 `.drain` 으로 떨어뜨린다 — 메시지 조회 대신 반응 다시 읽기로 바꾼다.
+        let reaction = Self.isMessageReaction(event) && effects.contains(.drain)
+        if chatUpdate || reaction { effects.removeAll { $0 == .drain } }
         run(effects, now: instant)
         if chatUpdate { groupsSync?.handle(.teamChatUpdate) }
+        if reaction { for handler in reactionHandlers.values { handler() } }
+    }
+
+    /// 〔1.0.25 · 반응〕 `message_reaction` 브로드캐스트인가.
+    nonisolated static func isMessageReaction(_ event: RealtimeEvent) -> Bool {
+        if case .transport(.broadcast(let name)) = event { return name == RealtimeLinkConstants.messageReactionBroadcastEvent }
+        return false
     }
 
     /// 〔1.0.24 · A46〕 `team_chat_update` 브로드캐스트인가.
@@ -250,21 +287,24 @@ package final class MobileRealtimeRunner {
             if Self.isDuelRoomGameSignal(effect) { duelRooms?.handleGameSignal() }
             switch effect {
             case .bumpSoccerSignal:
-                // 박치기 축구 1:1(맥 먼저 — 폰은 판을 잇기 전). `.drain` 으로 떨어뜨리지 않고 비워 둔다(아래 가지들과 같은 까닭).
-                break
+                // 아잉 박치기 축구 1:1. 신청 · 취소 · 거절 · 만료 · 수락 · 준비 · 시작 시각 · 판 끝이 이 초인종으로 온다(계약 §8).
+                // 코어가 합쳐 한 번 더 읽는다(`BumpSoccerDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 아래 알까기 가지와 같다.
+                bumpSoccer?.handleSignal()
             case .alkkagiSignal:
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).
                 alkkagi?.handleSignal()
             case .yutSignal:
-                // 아잉 윷놀이(맥 먼저 — 폰은 판을 잇기 전). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
-                break
+                // 아잉 윷놀이. 초대 · 방 · 시작 · 던짐 · 말 옮김이 이 초인종으로 온다 — 코어가 합쳐 한 번 더 읽는다.
+                // `.drain` 으로 떨어뜨리지 않는 까닭은 위 가지들과 같다(같은 계정 맥의 수마다 메시지 조회가 한 번씩 더 나간다).
+                yut?.handleSignal()
             case .tugSignal:
-                // 아잉 줄다리기(맥 먼저 — 폰은 11-29 제출 뒤 판을 잇는다). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
-                break
+                // 아잉 줄다리기. 신청 · 수락 · 준비 · 판 끝이 이 초인종으로 온다(판 중 박자는 방송 소켓 · 보고 응답이 나른다).
+                tug?.handleSignal()
             case .hillDuelSignal:
-                // 언덕 드라이브 1:1(맥 먼저 — 폰은 판을 잇기 전). `.drain` 으로 떨어뜨리지 않고 비워 둔다(위 가지들과 같은 까닭).
-                break
+                // 아잉 언덕 드라이브 1:1. 신청 · 취소 · 거절 · 만료 · 수락 · 시작 시각 · 판 끝이 이 초인종으로 온다(계약 §8 — 보고마다 울리지 않는다).
+                // 코어가 합쳐 한 번 더 읽는다(`HillDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 위 알까기 가지와 같다.
+                hillDuel?.handleSignal()
             case .connect(let linkToken):
                 performConnect(linkToken: linkToken)
             case .disconnect:
@@ -297,6 +337,13 @@ package final class MobileRealtimeRunner {
                 alkkagi?.realtimeDidJoin()
                 // 아잉 마작도 같은 자리다(초대 · 방 · 시작 · 차례 · 울기 창이 이 초인종으로 온다 — 울기 창은 짧다).
                 mahjong?.realtimeDidJoin()
+                // 언덕 드라이브 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
+                hillDuel?.realtimeDidJoin()
+                // 아잉 윷놀이 · 줄다리기도 같은 자리다(초대 · 방 · 시작 · 결정 15초 / 신청 · 준비 · 20초 판이 이 초인종으로 온다).
+                yut?.realtimeDidJoin()
+                tug?.realtimeDidJoin()
+                // 박치기 축구 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
+                bumpSoccer?.realtimeDidJoin()
             case .drain:
                 // ★ take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다.
                 requestMessageActivity(now: now)

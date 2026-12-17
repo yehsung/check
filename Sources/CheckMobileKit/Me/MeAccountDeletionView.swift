@@ -26,7 +26,7 @@ struct MeAccountDeletionSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                     Text(MeText.deleteAccountLede)
-                        .font(.subheadline)
+                        .font(MobileTheme.type15)
                         .foregroundStyle(MobileTheme.label)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -41,7 +41,7 @@ struct MeAccountDeletionSheet: View {
                                     .frame(width: iconWidth)
                                     .accessibilityHidden(true)
                                 Text(item)
-                                    .font(.body)
+                                    .font(MobileTheme.type16)
                                     .foregroundStyle(MobileTheme.label)
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
@@ -53,7 +53,7 @@ struct MeAccountDeletionSheet: View {
 
                     InlineNotice(text: MeText.deleteAccountIrreversible, kind: .warning)
                     Text(MeText.deleteAccountFeedbackNote)
-                        .font(.footnote)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -64,7 +64,7 @@ struct MeAccountDeletionSheet: View {
                     } else {
                         passwordField
                         Text(MeText.deleteAccountPasswordHelp)
-                            .font(.footnote)
+                            .font(MobileTheme.type13)
                             .foregroundStyle(MobileTheme.label2)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -111,7 +111,7 @@ struct MeAccountDeletionSheet: View {
                     .frame(width: iconWidth)
                     .accessibilityHidden(true)
                 Text(text)
-                    .font(.subheadline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

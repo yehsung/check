@@ -6,7 +6,7 @@ import SwiftUI
 /// 폰 미니게임 일시정지의 **게임별 표**(폰 1.0.16 · 전이는 코어 `MiniGamePauseState`, 시계·임시 항목은 `GamesMiniGameHub`).
 ///
 /// | 게임 | 앱 내림 | [그만두기]·뒤로 | 5분 상한 | 임시 항목 |
-/// | 테트리스·길건너 | 자동 정지 | 여기까지 확정 | 있음, 넘으면 확정 | 있음 |
+/// | 테트리스·길건너·언덕 드라이브 | 자동 정지 | 여기까지 확정 | 있음, 넘으면 확정 | 있음 |
 /// | 플래피·타이밍 바 | 자동 정지 | 버림 | 없음 | 없음 |
 ///
 /// 맥 표(`MiniGamePauseState.quittingKeepsTheScore`)와 **플래피만 다르다**: 맥은 접어도 그 점수가 남고, 폰은 사용자 답으로
@@ -16,14 +16,12 @@ package enum GamesMiniGamePausePolicy {
     /// **게임이 늘면 여기서 멈춰 서서 그 게임의 `endRound()` 갈래를 정해라.** 기본 가지를 두지 않는 이유다.
     package static func quittingKeepsTheScore(_ kind: MiniGameKind) -> Bool {
         switch kind {
-        case .tetris, .crossy: return true
+        // 아잉 탱크(폰 1.0.24)는 맥처럼 "그만두면 여기까지 깬 판이 남는다"(설계서 §8.2 `quittingKeepsTheScore` 참).
+        case .tetris, .crossy, .tank: return true
         case .timingBar, .flappy: return false
-        // 언덕 드라이브(2026-12-06)는 아직 폰에 없다(`MiniGameKind.phoneCases` 밖) — 폰 `endRound()` 도 버림 갈래다.
-        // 폰판을 만들 때 맥처럼 "간 거리가 남는다"(참)로 같이 바꿔라.
-        case .hill: return false
-        // 아잉 탱크(2026-12-07)는 아직 폰에 없다(`MiniGameKind.phoneCases` 밖) — 폰 `endRound()` 도 버림 갈래다.
-        // 폰판을 만들 때 맥처럼 "깬 판이 남는다"(참)로 같이 바꿔라.
-        case .tank: return false
+        // 언덕 드라이브(2026-12-06 · 폰 1.0.24 후보)는 맥과 같이 "그때까지 간 거리가 남는다"(설계서 §2.8 — 테트리스 · 길건너 줄).
+        // `endRound()` 의 언덕 갈래가 `HillGame.interrupt()` 로 그 거리를 확정해 알린다.
+        case .hill: return true
         }
     }
 
@@ -63,18 +61,19 @@ struct GamesMiniGamePauseOverlay: View {
 
     private var card: some View {
         VStack(spacing: MobileTheme.space2) {
+            // 〔새 디자인 4단계 · §8 미니게임 정지 카드〕 판 밖 글 · 카드 = 앱 토큰(옛 맥 패널 색) · 떠 있는 작은 유리.
             Image(systemName: "pause.fill")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(CheckTheme.pending)
+                .foregroundStyle(MobileTheme.pending)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(CheckTheme.pending.opacity(0.16)))
+                .background(Circle().fill(MobileTheme.pending.opacity(0.16)))
                 .accessibilityHidden(true)
             Text(GamesMiniGameText.pauseTitle)
-                .font(.headline)
-                .foregroundStyle(CheckTheme.primaryText)
+                .font(MobileTheme.type17)
+                .foregroundStyle(MobileTheme.label)
             Text(GamesMiniGameText.pauseSubtitle(kind))
-                .font(.footnote)
-                .foregroundStyle(CheckTheme.secondaryText)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             // 큰 글자에서는 위아래로 접는다 — 좁은 판에서 버튼 글자가 잘리면 무엇을 누르는지 모른다.
@@ -85,6 +84,8 @@ struct GamesMiniGamePauseOverlay: View {
             .padding(.top, MobileTheme.space1)
         }
         .padding(MobileTheme.space4)
+        .background(FloatingGlassBackground(shape: RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)))
+        .padding(MobileTheme.space3)
         // 판 위 글자라 캔버스처럼 상한을 둔다. 판 폭(최소 288pt)을 넘지 않는 크기까지다.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
@@ -92,7 +93,8 @@ struct GamesMiniGamePauseOverlay: View {
     @ViewBuilder
     private var buttons: some View {
         AingButton(GamesMiniGameText.resumeAction, systemImage: "play.fill", kind: .filled, size: .md, action: onResume)
-        AingButton(GamesMiniGameText.quitAction, systemImage: "xmark", kind: .destructive, size: .md, action: onQuit)
+        // [계속 주][그만 보조](§8) — 옛 [그만두기]는 빨강 위험 단추였다. 하는 일 · 점수 규칙 그대로.
+        AingButton(GamesMiniGameText.quitAction, systemImage: "xmark", kind: .gray, size: .md, action: onQuit)
     }
 
     private func countdown(_ remaining: Int) -> some View {
@@ -100,10 +102,10 @@ struct GamesMiniGamePauseOverlay: View {
             Text(String(remaining))
                 .font(.system(size: 68, weight: .heavy, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(CheckTheme.accent)
+                .foregroundStyle(MobileTheme.accent)
             Text(GamesMiniGameText.resumeCountdownCaption)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(CheckTheme.secondaryText)
+                .foregroundStyle(MobileTheme.label2)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)

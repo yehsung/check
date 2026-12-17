@@ -223,21 +223,24 @@ import Testing
         return nil
     }
 
-    @Test("지금 탭 사람 줄: 접근성 크기 갈래와 보통 갈래 둘 다 상태 줄을 그린다")
+    /// 〔B1〕 지금 탭 근무 중은 얼굴 줄이 되어 상태메시지가 첫 화면에서 빠졌다 — 같은 사람들의 상태는 우리 팀 명단 화면 줄에 그대로 있다.
+    @Test("근무 중 상태 줄: 지금 탭 얼굴 줄엔 없고 · 명단 화면 줄은 접근성 크기 갈래와 보통 갈래 둘 다 상태 줄을 그린다")
     func nowWorkingRowDrawsStatusInBothBranches() throws {
-        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
-        let row = try #require(Self.block(code, after: "struct NowWorkingRow: View"))
+        let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
+        let faces = try #require(Self.block(tab, after: "struct NowWorkingFacesRow: View"))
+        #expect(!faces.contains("statusMessage"), "얼굴 줄에 상태 줄이 되살아났다(첫 화면은 얼굴 · 이름만)")
+        let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTeamRosterScreen.swift")
+        let row = try #require(Self.block(code, after: "struct NowTeamRosterRowView: View"))
         let body = try #require(Self.block(row, after: "var body: some View"))
         let accessibility = try #require(Self.block(body, after: "if typeSize.isAccessibilitySize"))
         let accessibilityEnd = try #require(body.range(of: accessibility)).upperBound
         let regular = try #require(Self.block(String(body[accessibilityEnd...]), after: "else"))
         #expect(regular.contains("PersonName(") && accessibility.contains("PersonName("), "갈래를 잘못 잘랐다 — 이 단언 자체가 낡았다")
         for (name, branch) in [("접근성 크기", accessibility), ("보통 크기", regular)] {
-            #expect(branch.contains("person.statusMessage") && branch.contains("statusText(status"),
-                    "\(name) 갈래에서 상태 줄이 사라졌다 — 그 글자 크기의 사용자에게만 상태가 안 보인다")
+            #expect(branch.contains("details"), "\(name) 갈래에서 상태 줄(details)이 사라졌다 — 그 글자 크기의 사용자에게만 상태가 안 보인다")
         }
-        let statusText = try #require(Self.block(row, after: "func statusText("))
-        #expect(statusText.contains("Text(status)") && statusText.contains(".lineLimit(lineLimit)"))
+        let details = try #require(Self.block(row, after: "private var details: some View"))
+        #expect(details.contains("if let status = row.statusMessage") && details.contains("Text(status)"))
     }
 
     @Test("새 대화 시트 사람 줄 · 대화 이름표가 상태를 그리고, 대화 화면이 판의 상태를 이름표에 넘긴다")

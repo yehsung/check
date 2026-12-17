@@ -174,14 +174,17 @@ import Testing
         #expect(card.stateText == NowText.working)
     }
 
-    @Test("`.mac` 으로 접는 줄이 소스에 되살아나지 않았다 · 뷰가 PC 문구를 실제로 그린다")
+    @Test("`.mac` 으로 접는 줄이 소스에 되살아나지 않았다 · PC 문구가 맥 문구로 접히지 않는다(B4 뒤 = 설정 '근무' 묶음)")
     func foldIsGoneAndViewsUsePCText() throws {
         let store = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowStorePhoneWork.swift")
         #expect(!store.contains("origin == .unknown ? .mac"), "모르는 값을 맥으로 접는 줄이 되살아났다")
         #expect(store.contains("NowText.alreadyWorkingOnPC"), "'이미 PC에서 근무 중' 을 아무도 쓰지 않는다")
         let models = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowModels.swift")
         #expect(models.contains("case .windows: return NowText.workingOnPC"), "상태 줄이 windows 를 안 가른다")
+        // 〔B4〕 버튼 아래 기기별 설명 줄은 설정 '근무' 묶음으로 옮겼다 — 지금 탭에는 맥 · PC 설명이 둘 다 없고(한쪽으로 접힐 자리가 없다),
+        // 설정 설명이 맥과 PC 를 함께 말한다.
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
-        #expect(tab.contains("NowText.pcWorkCaption"), "버튼 아래 안내가 PC 문구를 안 그린다")
+        #expect(!tab.contains("NowText.macWorkCaption") && !tab.contains("NowText.pcWorkCaption"), "버튼 아래 기기별 설명 줄이 되살아났다")
+        #expect(NowText.settingsWorkFooter.contains { $0.contains("맥 · PC") }, "설정 '근무' 설명이 PC 를 빠뜨렸다")
     }
 }

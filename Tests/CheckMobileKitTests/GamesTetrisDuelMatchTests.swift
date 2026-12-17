@@ -432,7 +432,7 @@ import Testing
         #expect(code.components(separatedBy: "tetris.resign()").count - 1 == 1,
                 "기권 RPC 호출 자리가 하나가 아니다")
         // ② 그 하나는 확인 시트의 onConfirm 안이다(시트 블록 뒤에 온다).
-        let sheet = try #require(code.range(of: "AingConfirmSheet("))
+        let sheet = try #require(code.range(of: "AingCenterConfirm("))
         let call = try #require(code.range(of: "await tetris.resign()"))
         #expect(sheet.lowerBound < call.lowerBound, "기권 RPC 가 확인 시트 밖에서 나간다")
         // ③ 버튼이 하는 일은 깃발 세우기뿐이다.
@@ -446,7 +446,8 @@ import Testing
                 && code.contains("TetrisPhoneText.confirmResign") && code.contains("TetrisPhoneText.keepPlaying"))
         #expect(TetrisPhoneText.resignWarning.contains("판돈"), "확인 본문이 무엇을 잃는지 말하지 않는다")
         // ⑥ 조작 버튼 셋에는 확인이 **없다**(락딜레이 0.16초가 그 예산 전부다 — 바로 내리기에도 넣지 마라).
-        #expect(code.contains("tetris.hardDrop()") && code.components(separatedBy: "AingConfirmSheet(").count - 1 == 1)
+        #expect(code.contains("tetris.hardDrop()") && code.components(separatedBy: "AingCenterConfirm(").count - 1 == 1
+                && !code.contains("AingConfirmSheet("))
     }
 
     // MARK: - 조작 셋 · 캔버스 계약

@@ -20,23 +20,19 @@ struct MessagesTab: View {
             MessagesListView(
                 store: store,
                 onOpen: { peer in router.push(MessagesDestination.conversation(peerID: peer), on: .messages) },
-                onNewConversation: { showsNewConversation = true }
+                onNewConversation: { showsNewConversation = true },
+                onMegaphone: { showsMegaphone = true }
             )
+            // 제목은 화면에 안 보이고(C11 길 (가) — 막대를 숨긴다) 하위 화면 뒤로 단추 글자 · 접근성 제목으로만 남는다.
             .navigationTitle(AingTab.messages.title)
-            .modifier(MessagesListSubtitle(text: MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0))))
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    MessagesMegaphoneToolbarButton { showsMegaphone = true }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    MessagesComposeToolbarButton { showsNewConversation = true }
-                }
-            }
+            .tabRootHeaderChrome()
             .navigationDestination(for: MessagesDestination.self) { destination in
                 switch destination {
                 case .conversation(let peerID):
                     MessagesConversationView(store: store, peerID: peerID)
                         .hidesTabBar(for: .conversation)
+                        .pushedBarFollowsAppScheme()
+                        .aingChatAccent()
                 }
             }
             .navigationDestination(for: GroupDestination.self) { destination in
@@ -87,55 +83,18 @@ struct MessagesTab: View {
     }
 }
 
-/// 큰 제목 아래 "안 읽은 메시지 3"(iOS 26 내비 부제). iOS 18 은 부제 자리가 없어 목록 첫 줄이 대신 말한다(`MessagesListView`).
-/// 가지는 OS 판으로만 갈린다 — 숫자가 0 이 되어도 뷰 정체성이 바뀌지 않게 빈 글자를 넘긴다.
-private struct MessagesListSubtitle: ViewModifier {
-    let text: String?
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.navigationSubtitle(text ?? "")
-        } else {
-            content
-        }
-    }
-}
-
-/// 오른쪽 위 "새 대화". iOS 26 내비 막대는 도구 버튼을 스스로 유리 원으로 감싼다(유리를 겹치지 않게 기호만) · iOS 18 은 공용 유리 원.
-private struct MessagesComposeToolbarButton: View {
-    let action: () -> Void
+/// 〔새 디자인 3단계 · C11〕 탭 머리: '메시지' `type32` + 오른쪽 유리 원 둘(확성기 · 새 대화 — C05 44). 기호는 시스템 `megaphone` ·
+/// `square.and.pencil`(이모지는 글자색을 안 따라 다크 모드에서 혼자 튄다). 두 OS 판 같은 모양(내비 막대 도구 단추를 쓰지 않는다).
+private struct MessagesListHeader: View {
+    let onMegaphone: () -> Void
+    let onNewConversation: () -> Void
 
     var body: some View {
-        if #available(iOS 26.0, *) {
-            Button(action: action) {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(MobileTheme.label)
+        ScreenHeader(AingTab.messages.title) {
+            HStack(spacing: 12) {
+                GlassCircleButton(systemImage: "megaphone", accessibilityLabel: MessagesListText.megaphone, action: onMegaphone)
+                GlassCircleButton(systemImage: "square.and.pencil", accessibilityLabel: MessagesListText.newConversation, action: onNewConversation)
             }
-            .tint(MobileTheme.label)
-            .accessibilityLabel(Text(MessagesListText.newConversation))
-        } else {
-            GlassCircleButton(systemImage: "square.and.pencil", accessibilityLabel: MessagesListText.newConversation, action: action)
-        }
-    }
-}
-
-/// 오른쪽 위 "확성기"(📢). 새 대화 버튼과 같은 문법(iOS 26 막대 유리 · iOS 18 공용 유리 원). 기호는 시스템 `megaphone` —
-/// 이모지는 막대 글자색을 안 따라 다크 모드에서 혼자 튄다.
-private struct MessagesMegaphoneToolbarButton: View {
-    let action: () -> Void
-
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Button(action: action) {
-                Image(systemName: "megaphone")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(MobileTheme.label)
-            }
-            .tint(MobileTheme.label)
-            .accessibilityLabel(Text(MessagesListText.megaphone))
-        } else {
-            GlassCircleButton(systemImage: "megaphone", accessibilityLabel: MessagesListText.megaphone, action: action)
         }
     }
 }
@@ -158,6 +117,7 @@ struct MessagesListView: View {
     let store: MessagesStore
     let onOpen: (String) -> Void
     let onNewConversation: () -> Void
+    var onMegaphone: () -> Void = {}
 
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
@@ -175,20 +135,25 @@ struct MessagesListView: View {
         let focused = store.focusedPeerIDs
         let dividerLeading = MessagesThreadRow.dividerLeading(avatarSide: MobileAvatarScale.side(base: MessagesThreadRow.avatarBase, textScale: textScale))
         List {
-            if #available(iOS 26.0, *) {
-                EmptyView()
-            } else {
-                if let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0)) {
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label2)
-                        .cardListPlainRow(top: 0, bottom: 4)
-                }
+            // 〔새 디자인 3단계〕 머리(C11) + '안 읽은 메시지 N' 한 줄(두 OS 같은 자리 — 예전 iOS 26 내비 부제 · iOS 18 목록 첫 줄을 하나로).
+            MessagesListHeader(onMegaphone: onMegaphone, onNewConversation: onNewConversation)
+                .padding(.horizontal, -MobileTheme.sideMargin)
+                .cardListPlainRow(top: 0, bottom: 0)
+            if let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0)) {
+                Text(subtitle)
+                    .font(MobileTheme.type13)
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.label2)
+                    .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
+                    .cardListPlainRow(top: 0, bottom: 4)
             }
-            // 내가 집중 중이면 목록 위 한 줄(대표 답 #d_6A32rmcoJZZd) — 입력줄 사유와 같은 문장("맥에서 집중을 끄면 보낼 수 있어요").
-            // 폰에는 [집중 끄기] 단추가 없다(대표 답 #d_ldP912RctnTt "안내만 (단추 없음)"). 맥에서 끈 값을 받으면 스스로 사라진다.
-            if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode) {
+            // 내가 집중 중이면 목록 위 한 줄(대표 답 #d_6A32rmcoJZZd). 〔1.0.25 · A03 #d_vkfEbEcxfnMp〕 이 폰에서 끌 수 있으면
+            // '집중을 끄면 보낼 수 있어요 [끄기]'(11-03 #d_ldP912RctnTt "안내만"을 뒤집음), 끌 수 없으면 옛 "맥에서 집중을 끄면…" 한 줄.
+            // 맥에서 끈 값을 받으면 스스로 사라진다.
+            if MessagesFocusRules.showsOffAction(myFocus: store.myFocusMode, canToggle: store.canToggleFocusMode) {
+                MessagesFocusOffRow(messages: store)
+                    .cardListPlainRow()
+            } else if let focusNotice = MessagesFocusRules.listNotice(myFocus: store.myFocusMode) {
                 InlineNotice(text: focusNotice, kind: .info)
                     .cardListPlainRow()
             }
@@ -217,9 +182,9 @@ struct MessagesListView: View {
                 GroupChatListSection(rows: groups.chatRows, now: now) { id in
                     store.context.router.push(GroupDestination.chat(groupID: id), on: .messages)
                 }
-                // 그 아래 1:1 묶음 머리 "1:1 대화"(그림 ④). 묶음이 없으면(켜는 날 전) 지금 모습 그대로 머리가 없다.
+                // 그 아래 1:1 묶음 머리 "1:1 대화"(그림 ④ · C10). 묶음이 없으면(켜는 날 전) 지금 모습 그대로 머리가 없다.
                 GroupListHeader(title: GroupsText.directSectionTitle)
-                    .cardListPlainRow(top: 14, bottom: 6)
+                    .cardListPlainRow(top: 0, bottom: 0)
             }
             if rows.isEmpty {
                 emptyContent
@@ -243,13 +208,15 @@ struct MessagesListView: View {
                         Button {
                             onOpen(row.peerUserID)
                         } label: {
-                            MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID))
+                            MessagesThreadRow(row: row, presence: presence.peers[row.peerUserID], isFocused: focused.contains(row.peerUserID),
+                                              peerDeleted: store.isPeerDeleted(row.peerUserID))
                         }
                         .buttonStyle(.plain)
                         // 한 그룹 안의 줄(시안 B) — 시스템 절 모양을 쓰지 않는다. 구분선은 이름 글자 시작점부터.
                         .cardSegmentRow(
                             .of(index: offset, count: rows.count),
-                            padding: EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 12, trailing: MobileTheme.cardPadding),
+                            padding: EdgeInsets(top: MessagesThreadRow.verticalPadding, leading: MobileTheme.cardPadding,
+                                                bottom: MessagesThreadRow.verticalPadding, trailing: MobileTheme.cardPadding),
                             dividerLeading: dividerLeading
                         )
                     }
@@ -271,6 +238,9 @@ struct MessagesListView: View {
         // grouped(셀이 화면 폭) — 카드는 행이 `cardSegmentRow` 로 직접 그린다(insetGrouped 는 셀을 시스템 반경으로 잘랐다).
         .listStyle(.grouped)
         .listSectionSpacing(0)
+        // 머리 아래 한 줄('안 읽은 메시지 N') · [모두 읽음]이 44pt 빈 행처럼 보이지 않게(지금 탭과 같음).
+        .environment(\.defaultMinListRowHeight, 26)
+        .contentMargins(.top, NowTab.listTopMargin, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(MobileTheme.background.ignoresSafeArea())
         .refreshable {
@@ -343,9 +313,12 @@ private struct MessagesCompactLabelStyle: LabelStyle {
     }
 }
 
-/// 목록 한 줄(시안 B `.b-thread-row`). 값은 전부 `MessagesThreadItem` 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
+/// 목록 한 줄(〔새 디자인 3단계 · C09〕 두 줄 줄 56 — 그룹 대화방 줄과 한 꼴). 값은 전부 `MessagesThreadItem` 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
+/// 얼굴 40(사진 우선) · 이름 `type16` 500(안 읽음 600) · 시각 `type12` `label3Text`(안 읽음 `accent`) · 미리보기 `type15` `label2` 한 줄 · 숫자 배지(C07).
 struct MessagesThreadRow: View {
-    static let avatarBase: CGFloat = 48
+    static let avatarBase: CGFloat = 40
+    /// 위아래 여백(얼굴 40 + 8 + 8 = 줄 56).
+    static let verticalPadding: CGFloat = 8
 
     /// 줄 사이 구분선이 시작하는 곳(카드 왼쪽에서) — 이름 글자 줄에 맞춘다(안쪽 여백 16 + 아바타 + 사이 12).
     static func dividerLeading(avatarSide: CGFloat) -> CGFloat {
@@ -357,45 +330,49 @@ struct MessagesThreadRow: View {
     /// 상대가 집중 중인가(1.0.17 — `MessagesStore.focusedPeerIDs`). 이름 뒤 '집중' 칩 · 보이스오버 한 마디. 줄은 그대로 눌려 대화가 열린다
     /// (대표 답 "대화는 열고 보내기만 막기").
     var isFocused: Bool = false
+    /// 〔1.0.25 · F16〕 탈퇴한 상대 — 얼굴은 '탈' 이니셜 원(사진 · 캐릭터 표를 보지 않는다 · `DeletedPersonFace`).
+    var peerDeleted: Bool = false
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// 미리보기는 두 줄까지(시안 B), 손쉬운 사용 글자 크기에서는 세 줄 — 한 줄이면 네 글자 뒤 말줄임이 됐다(AX3 실측).
-    private var previewLines: Int { dynamicTypeSize.isAccessibilitySize ? 3 : 2 }
+    /// 미리보기는 한 줄(C09 — 줄 높이 56), 손쉬운 사용 글자 크기에서는 두 줄 — 한 줄이면 네 글자 뒤 말줄임이 됐다(AX3 실측).
+    private var previewLines: Int { dynamicTypeSize.isAccessibilitySize ? 2 : 1 }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .center, spacing: 12) {
+            // 〔1.0.25 · F16 — 대표 #d_xmRAvukTIJBd "탈퇴한 사람은 '탈' 글자"〕 탈퇴한 상대면 얼굴 표 열쇠 · 사진을 비운다 — 기기의 캐릭터 표에
+            // 옛 착용값이 남아 있어도 캐릭터가 서지 않는다(안드로이드 판 14 · 맥과 같다). 이름 · 색 씨앗 = '탈퇴한 사용자'.
             PersonAvatar(
-                name: row.peerName,
-                status: presence?.status,
-                url: row.peerAvatarURL,
-                userID: row.peerUserID,
+                name: peerDeleted ? DeletedPersonFace.name : row.peerName,
+                status: peerDeleted ? nil : presence?.status,
+                url: DeletedPersonFace.photoURL(row.peerAvatarURL, deleted: peerDeleted),
+                userID: DeletedPersonFace.lookupUserID(row.peerUserID, deleted: peerDeleted),
                 size: Self.avatarBase
             )
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     PersonName(row.peerName, center: presence?.center, chips: PersonName.focusChips(isFocused: isFocused),
-                               font: row.isUnread ? .callout.weight(.bold) : MobileTheme.rowTitle)
+                               font: row.isUnread ? MobileTheme.type16Strong : MobileTheme.type16)
                     Spacer(minLength: 4)
                     Text(row.timeText)
-                        .font(row.isUnread ? .subheadline.weight(.semibold) : .subheadline)
+                        .font(row.isUnread ? MobileTheme.type12 : MobileTheme.type12Regular)
                         .monospacedDigit()
-                        .foregroundStyle(row.isUnread ? MobileTheme.accent : MobileTheme.label2)
+                        .foregroundStyle(row.isUnread ? MobileTheme.accent : MobileTheme.label3Text)
                         .fixedSize()
                 }
-                HStack(alignment: .top, spacing: 8) {
+                HStack(alignment: .center, spacing: 8) {
                     Text(row.previewText)
-                        .font(.subheadline)
-                        .foregroundStyle(row.isUnread ? MobileTheme.label : MobileTheme.label2)
+                        .font(MobileTheme.type15)
+                        .foregroundStyle(MobileTheme.label2)
                         .lineLimit(previewLines)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let countBadge = row.countBadge {
                         MessagesCountBadge(text: countBadge)
-                            .padding(.top, 1)
                     }
                 }
             }
         }
+        .frame(minHeight: Self.avatarBase)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
@@ -407,25 +384,28 @@ struct MessagesThreadRow: View {
     }
 }
 
-/// 안 읽은 개수 배지(시안 `.b-count`): 파랑 채움 캡슐 · 흰 13pt · 최소 22. 시스템 빨강 배지는 탭 막대만 쓴다.
+/// 안 읽은 개수 배지(〔새 디자인 3단계〕 C07 `CountBadge` 와 같은 값 — 높이 18 · 좌우 5 · `accentFill` + `onAccentFill` 11/700). 글은 줄 값이
+/// 미리 정한다(`countBadge` — '99+' 등). 시스템 빨강 배지는 탭 막대만 쓴다.
 private struct MessagesCountBadge: View {
     let text: String
 
     var body: some View {
         Text(text)
-            .font(.footnote.weight(.semibold))
-            .monospacedDigit()
+            .font(MobileTheme.type11.monospacedDigit())
             .foregroundStyle(MobileTheme.onAccentFill)
-            .padding(.horizontal, 7)
-            .frame(minWidth: 22, minHeight: 22)
+            .lineLimit(1)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
             .background(Capsule().fill(MobileTheme.accentFill))
             .fixedSize()
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityHidden(true)
     }
 }
 
-/// "지금 근무 중 · 바로 말 걸기" 줄(시안 B 03): 근무 중인 사람 아바타(점) + 이름을 가로로 · 끝에 "새 대화". 누르면 그 사람과의 대화를 연다.
-/// 사람이 많으면 가로로 넘긴다(그룹 폭 안에서 잘린다). 아무도 없으면 한 줄 안내 + "새 대화".
+/// "지금 근무 중 · 바로 말 걸기" 줄: 근무 중인 사람 얼굴(점) + 이름을 가로로 · 끝에 "새 대화". 누르면 그 사람과의 대화를 연다.
+/// 〔새 디자인 3단계〕 지금 탭 얼굴 줄(B1 `NowWorkingFacesRow`)과 같은 값 — 얼굴 52 · 칸 60 · 사이 12~24(다 들어가면 고르게) · 안쪽 14/12/16 ·
+/// 이름 `type12` 500 `label2`. 사람이 많으면 가로로 넘긴다. 아무도 없으면 한 줄 안내 + "새 대화".
 private struct MessagesWorkingStrip: View {
     let people: [MessagesWorkingPerson]
     /// 집중 중인 사람(1.0.17 — `MessagesStore.focusedPeerIDs`). 얼굴 띠는 52pt 얼굴과 이름뿐이라 칩을 달지 않고 **보이스오버만** 잇는다
@@ -433,28 +413,31 @@ private struct MessagesWorkingStrip: View {
     let focused: Set<String>
     let onOpen: (String) -> Void
     let onNewConversation: () -> Void
+    @State private var width: CGFloat = 0
+    @ScaledMetric(relativeTo: .caption) private var cell = NowWorkingFaces.cell
 
     var body: some View {
         if people.isEmpty {
             HStack(spacing: 14) {
                 newConversationTile
                 Text(MessagesListText.nobodyWorking)
-                    .font(.subheadline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.vertical, 14)
+            .padding(EdgeInsets(top: NowWorkingFaces.insetTop, leading: NowWorkingFaces.insetSide,
+                                bottom: NowWorkingFaces.insetBottom, trailing: NowWorkingFaces.insetSide))
         } else {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 14) {
+                HStack(alignment: .top, spacing: NowWorkingFaces.gap(available: width - NowWorkingFaces.insetSide * 2,
+                                                                     count: people.count + 1, cell: cell)) {
                     ForEach(people) { person in
                         Button {
                             onOpen(person.id)
                         } label: {
-                            tile(title: person.name, titleColor: MobileTheme.label) {
-                                PersonAvatar(name: person.name, status: person.status, url: person.avatarURL, userID: person.id, size: 52)
+                            tile(title: person.name, titleColor: MobileTheme.label2) {
+                                PersonAvatar(name: person.name, status: person.status, url: person.avatarURL, userID: person.id, size: NowWorkingFaces.face)
                             }
                         }
                         .buttonStyle(.plain)
@@ -465,17 +448,19 @@ private struct MessagesWorkingStrip: View {
                     }
                     newConversationTile
                 }
-                .padding(.horizontal, MobileTheme.cardPadding)
-                .padding(.vertical, 14)
+                .padding(EdgeInsets(top: NowWorkingFaces.insetTop, leading: NowWorkingFaces.insetSide,
+                                    bottom: NowWorkingFaces.insetBottom, trailing: NowWorkingFaces.insetSide))
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .clipShape(RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous))
         }
     }
 
     private var newConversationTile: some View {
         Button(action: onNewConversation) {
-            tile(title: MessagesListText.newConversation, titleColor: MobileTheme.label2) {
-                MessagesNewConversationCircle(size: 52)
+            tile(title: MessagesListText.newConversation, titleColor: MobileTheme.label3Text) {
+                MessagesNewConversationCircle(size: NowWorkingFaces.face)
             }
         }
         .buttonStyle(.plain)
@@ -488,12 +473,12 @@ private struct MessagesWorkingStrip: View {
         VStack(spacing: 6) {
             avatar()
             Text(title)
-                .font(.footnote)
+                .font(MobileTheme.type12Regular)
                 .foregroundStyle(titleColor)
                 .lineLimit(1)
-                .fixedSize()
+                .truncationMode(.tail)
         }
-        .frame(minWidth: 56)
+        .frame(width: cell)
         .contentShape(Rectangle())
     }
 }

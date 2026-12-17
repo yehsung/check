@@ -24,6 +24,15 @@ package enum GamesDuelRoomsRules {
     @MainActor package static func canJoin(_ room: DuelRoom, store: DuelRoomStore, game: DuelRoomGame) -> Bool {
         affordable(stake: room.stake, balance: store.rubyBalance) && !store.isBusy && store.myOpenRoom(for: game) == nil
     }
+
+    /// 〔12-12 내림〕 내린 게임(`GamesTakedown` — 1:1 언덕 드라이브 · 박치기 축구) 방이 열려 있을 때의 한 줄 — 이름을 말하지 않는다.
+    package static let otherHiddenGameRoom = "다른 게임 방을 열어 두었어요"
+
+    /// 다른 게임에 열어 둔 내 방 한 줄(방은 계정에 하나라 같은 계정 맥이 연 방일 수 있다). 내린 게임이면 이름 없이 말한다 —
+    /// 줄과 [방 닫기]는 그대로 둔다(이 로비에서 새 방을 못 여는 까닭이 그 방이다). 코어 글자(`DuelRoomText.otherGameRoom`)는 맥과 같이 쓰므로 여기서 거른다.
+    package static func otherGameRoomLine(_ game: DuelRoomGame) -> String {
+        GamesTakedown.hides(game.rawValue) ? otherHiddenGameRoom : DuelRoomText.otherGameRoom(game)
+    }
 }
 
 #if os(iOS)
@@ -66,7 +75,7 @@ struct GamesDuelRoomsSection: View {
             } else if let other = store.myOpenRoom(otherThan: game), let otherGame = other.game {
                 GroupRow(divider: .inset(MobileTheme.cardPadding)) {
                     Image(systemName: "door.left.hand.open").foregroundStyle(MobileTheme.accent)
-                    Text(DuelRoomText.otherGameRoom(otherGame))
+                    Text(GamesDuelRoomsRules.otherGameRoomLine(otherGame))
                         .font(.subheadline)
                         .foregroundStyle(MobileTheme.label2)
                     Spacer(minLength: 6)
@@ -203,6 +212,8 @@ struct GamesDuelRoomsSection: View {
                 }
             }
             Spacer(minLength: 8)
+            // 〔1.0.25 · F11〕 방장 신고 · 차단 ⋯(신고 문이 닫혔거나 내 방이면 없다).
+            GamesDuelSafetyMenu(target: GamesDuelSafetyRules.roomTarget(hostID: room.host?.userID, myID: nil, roomID: room.id), peerName: name)
             AingButton(affordable ? DuelRoomText.join : DuelRoomText.notEnough, kind: .tinted, size: .sm) {
                 Task { await store.join(room) }
             }

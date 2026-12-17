@@ -210,22 +210,21 @@ struct MeAchievementRow: View {
     @ViewBuilder
     private func icon(tint: Color) -> some View {
         if let characterID = mission.characterID {
-            // 캐릭터 보상 줄은 받는 캐릭터의 얼굴(같은 30pt 칸).
+            // 캐릭터 보상 줄은 받는 캐릭터의 초상(같은 30pt 칸 · 타일 없음 — 새 디자인 2단계).
             CharacterPortrait(id: characterID, mood: .plain, size: 30)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
                 .accessibilityHidden(true)
         } else {
             symbolIcon(tint: tint)
         }
     }
 
+    /// 〔새 디자인 2단계〕 맨 기호 22(타일 없앰) — `label3`, 받은 줄만 근무 초록(다 했다는 뜻 그대로). 칸 폭 30 그대로.
     private func symbolIcon(tint: Color) -> some View {
         Image(systemName: MeText.missionIcon(mission.key))
-            .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(tint)
+            .font(.system(size: 18, weight: .regular))
+            .foregroundStyle(mission.state == .claimed ? MobileTheme.working : MobileTheme.label3)
             .frame(width: 30, height: 30)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
             .accessibilityHidden(true)
     }
 
@@ -301,18 +300,19 @@ struct MeCharacterClaimButton: View {
                 if inFlight {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(MobileTheme.onAccentFill)
+                        .tint(MobileTheme.accent)
                 } else {
                     Text(MeText.claimButton)
                         .font(.footnote.weight(.bold))
                 }
             }
-            .foregroundStyle(MobileTheme.onAccentFill)
+            // 〔새 디자인 2단계〕 틴트 단추(`accentTint` 바탕 + `accent` 글 — 옛 채운 파랑. 채운 단추는 화면당 하나).
+            .foregroundStyle(MobileTheme.accent)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, MobileTheme.space3)
             .frame(minHeight: MeAchievementLayout.claimHeight)
-            .background(Capsule().fill(MobileTheme.accentFill))
+            .background(Capsule().fill(MobileTheme.accentTint))
         }
         .buttonStyle(.plain)
         .disabled(inFlight)
@@ -323,7 +323,7 @@ struct MeCharacterClaimButton: View {
     }
 }
 
-/// [받기 💎+50]. 강조 채움 캡슐 + 흰 글자(이 카드에서 누를 것은 이것이다). 떠 있으면 스피너로 바뀌고 눌리지 않는다
+/// [받기 💎+50]. 틴트 캡슐(`accentTint` + `accent` 글 — 새 디자인 2단계). 떠 있으면 스피너로 바뀌고 눌리지 않는다
 /// (두 번 눌러도 요청 하나 — 스토어도 따로 막는다). 누름 영역은 보이는 높이와 상관없이 늘 44pt 이상이다.
 struct MeClaimButton: View {
     let amount: Int
@@ -336,7 +336,7 @@ struct MeClaimButton: View {
                 if inFlight {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(MobileTheme.onAccentFill)
+                        .tint(MobileTheme.accent)
                 } else {
                     Text(MeText.claimButton)
                         .font(.footnote.weight(.bold))
@@ -346,12 +346,13 @@ struct MeClaimButton: View {
                         .monospacedDigit()
                 }
             }
-            .foregroundStyle(MobileTheme.onAccentFill)
+            // 〔새 디자인 2단계〕 틴트 단추(`accentTint` 바탕 + `accent` 글 — 옛 채운 파랑. 채운 단추는 화면당 하나).
+            .foregroundStyle(MobileTheme.accent)
             .lineLimit(1)
             .fixedSize()
             .padding(.horizontal, MobileTheme.space3)
             .frame(minHeight: MeAchievementLayout.claimHeight)
-            .background(Capsule().fill(MobileTheme.accentFill))
+            .background(Capsule().fill(MobileTheme.accentTint))
         }
         .buttonStyle(.plain)
         .disabled(inFlight)

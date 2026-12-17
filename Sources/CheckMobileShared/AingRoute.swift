@@ -67,6 +67,10 @@ public enum AingRoute: Hashable, Sendable {
         case tetris
         /// 폰 1.0.15(길건너 아잉이 폰 노출과 같은 커밋 — `MiniGameKind.phoneCases` 와 **같이** 넓혔다).
         case crossy
+        /// 2026-12-06 아잉 언덕 드라이브(폰 1.0.24 후보 — `MiniGameKind.phoneCases` 와 **같이** 넓혔다). 글자는 서버 `game` 값과 같다.
+        case hill
+        /// 폰 1.0.24(아잉 탱크 폰 노출과 같은 커밋 — `MiniGameKind.phoneCases` 와 **같이** 넓혔다).
+        case tank
     }
 
     /// 대결 신청 링크의 게임(`<rawValue>/invite/<판>`). 글자는 안드로이드 판 10 과 같다 — 길건너는 `crossy`(푸시 kind 는 `crossy_duel_invite`).

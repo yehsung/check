@@ -260,6 +260,8 @@ struct GamesReversiMatchView: View {
     /// 이 화면(이 판)이 나타난 시각 — [기권] 누름 가드의 기준(로비 [수락] 두 번 누름의 두 번째가 막 열린 판에 떨어지는 길).
     @State private var shownAt: Date?
     @State private var confirmsResign = false
+    /// 결과 덮개 접힘(B14). 새 판이면 다시 펼친다.
+    @State private var resultFolded = GamesResultDemo.startsFolded
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -277,10 +279,8 @@ struct GamesReversiMatchView: View {
         let me = GamesMeIdentity.current(store.context)
         return GeometryReader { screen in
             ScrollView {
+                // 〔B14〕 결과는 판 위 덮개(`board` 의 overlay) — 판 위 카드(옛 `GamesReversiResultCard`)는 없앴다.
                 VStack(alignment: .leading, spacing: MobileTheme.space2) {
-                    if let result = chrome.result {
-                        GamesReversiResultCard(result: result, me: me, myColor: match.myColor)
-                    }
                     GamesReversiPlayerCard(
                         store: reversi, characterID: chrome.isAI ? ReversiUser.reversiAI.characterID : match.opponent.characterID,
                         mood: chrome.isAI ? .plain : (match.opponent.isWorking ? .working : .off),
@@ -291,7 +291,7 @@ struct GamesReversiMatchView: View {
                             autoStreak: match.opponentAutoStreak, limit: match.autoAbandonStreak),
                         isTurn: !match.isFinished && match.turn == match.myColor.opponent,
                         isAI: chrome.isAI, turnSeconds: chrome.turnSeconds)
-                    board(match: match, visible: screen.size)
+                    board(match: match, chrome: chrome, me: me, visible: screen.size)
                     GamesReversiPlayerCard(
                         store: reversi, characterID: me.characterID, mood: me.mood,
                         name: me.name ?? ReversiPhoneText.me, center: nil, isMe: me.name != nil, isMySeat: true,
@@ -315,6 +315,9 @@ struct GamesReversiMatchView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { actionBar(chrome: chrome) }
         // 탭 막대를 숨긴다 — 몰입 화면 + 자체 동작 줄이고, 한 수 30초라 탭을 잘못 눌러 빠져나가면 자동 착수가 쌓인다.
         .hidesTabBar(for: .reversiMatch)
+        // 〔1.0.25 · F11〕 오른쪽 위 ⋯ — 상대 신고 · 차단(로봇 연습 판엔 없다).
+        .duelSafetyToolbar(GamesDuelSafetyRules.matchTarget(peerID: match.opponent.id, myID: nil, isRobot: match.isAI, matchID: match.id),
+                           peerName: chrome.opponentName)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 GamesNavTitle(title: ReversiPhoneText.title) {
@@ -332,13 +335,15 @@ struct GamesReversiMatchView: View {
         .onChange(of: match.id) { _, _ in
             shownAt = reversi.clock()
             confirmsResign = false
+            resultFolded = false
         }
         // 확인을 띄운 채 판이 끝났다(상대 기권 · 자동 착수 3번) — 끝난 판에 '기권하기'가 남지 않게 접는다.
         .onChange(of: match.isFinished) { _, finished in
             if finished { confirmsResign = false }
         }
-        .sheet(isPresented: $confirmsResign) {
-            AingConfirmSheet(
+        // 〔1.0.25 출시 전 · 대표 12-12〕 기권 확인 = 판 위 가운데 상자(`AingCenterConfirm` — 불투명 `surface` 라 대비는 시트 때와 같다). 문구 · 결과 그대로.
+        .aingCenterConfirm(isPresented: $confirmsResign) {
+            AingCenterConfirm(
                 title: chrome.resignConfirmTitle,
                 message: chrome.resignConfirmMessage,
                 confirmTitle: ReversiPhoneText.resignNow,
@@ -355,7 +360,7 @@ struct GamesReversiMatchView: View {
     // MARK: 판
 
     /// 판 한 장. 둘 수 있는 칸은 코어 `legalTargets`(⑦) — 화면은 1:1 인지 로봇 판인지 모른다. 끝난 판은 입력이 없다.
-    private func board(match: ReversiMatchState, visible: CGSize) -> some View {
+    private func board(match: ReversiMatchState, chrome: GamesReversiMatchChrome, me: GamesMeIdentity, visible: CGSize) -> some View {
         let side = GamesReversiBoardLayout.side(visible: visible, sideMargin: MobileTheme.sideMargin,
                                                 isLargeText: typeSize >= .xLarge,
                                                 isAccessibilitySize: typeSize.isAccessibilitySize)
@@ -369,6 +374,19 @@ struct GamesReversiMatchView: View {
             .shadow(color: colorScheme == .dark ? .black.opacity(0.35) : Color.black.opacity(0.16), radius: 9, y: 6)
             // 내 차례 마지막 3초 — 판 안쪽 가장자리가 빨갛게 빛난다. 그림자 **뒤**에 얹는다(앞에 두면 5Hz 틱마다 그림자를 다시 굽는다).
             .overlay { GamesReversiBoardTimeWarning(store: reversi) }
+            // 〔B14〕 결과 덮개 — 제목 · 까닭 · 점수 · 루비 · 환불/기록 없음 한 줄은 `GamesReversiMatchChrome.Result` 그대로.
+            // 상대 줄('상대 · 이름')은 위 상대 띠가 말한다.
+            .overlay {
+                if let result = chrome.result {
+                    let tone: GamesResultTone = result.isDraw ? .draw : (match.outcome == .won ? .won : .lost)
+                    GamesResultOverlay(title: result.title, tone: tone, reason: result.reason,
+                                       ruby: result.showsRubyDelta ? (result.rubyDelta, result.rubyDeltaText) : nil,
+                                       highlight: result.scoreLine, note: result.rubyNote, isFolded: $resultFolded) {
+                        CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                                          badge: .stone(isBlack: match.myColor == .black), expression: tone == .lost ? .negative : .neutral)
+                    }
+                }
+            }
             .sensoryFeedback(.impact(weight: .medium), trigger: match.moveCount)
             .frame(maxWidth: .infinity)
     }
@@ -391,7 +409,7 @@ struct GamesReversiMatchView: View {
             }
             if !match.isFinished {
                 Label(chrome.clockLine, systemImage: chrome.isAI ? "pause.circle" : "clock")
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -402,7 +420,7 @@ struct GamesReversiMatchView: View {
 
     private func footLine(_ text: String, tint: Color, weight: Font.Weight = .regular) -> some View {
         Text(text)
-            .font(.footnote.weight(weight))
+            .font(weight == .regular ? MobileTheme.type13 : MobileTheme.type13Strong)
             .foregroundStyle(tint)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -410,15 +428,10 @@ struct GamesReversiMatchView: View {
     // MARK: 동작 막대
 
     private func actionBar(chrome: GamesReversiMatchChrome) -> some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(MobileTheme.separator)
-                .frame(height: MobileTheme.hairline)
+        // 〔새 디자인 4단계 · SCREENS §8 아래 단추 줄〕 공용 아래 막대 — 대국 중 [기권] · 끝나면 같은 자리 [로비로](+ 로봇 [다시 두기]).
+        GamesBottomBar {
             actionRow(chrome: chrome)
-                .padding(.horizontal, MobileTheme.sideMargin)
-                .padding(.vertical, 10)
         }
-        .background(MobileTheme.surface)
     }
 
     @ViewBuilder
@@ -432,33 +445,18 @@ struct GamesReversiMatchView: View {
             }
             .disabled(!canResign)
         case .finished(let showsPlayAgain):
-            // 두 버튼은 같은 글자 크기·높이 — 긴 [다시 두기]가 제 폭을 갖고 [로비로]가 남은 폭을 채운다. 한 줄에 안 들어가면 위아래로.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { lobbyButton; if showsPlayAgain { playAgainButton(fillsWidth: false).fixedSize() } }
-                VStack(spacing: 10) { if showsPlayAgain { playAgainButton(fillsWidth: true) }; lobbyButton }
-            }
-        }
-    }
-
-    private var lobbyButton: some View {
-        AingButton(ReversiPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) {
-            reversi.backToLobby()
-        }
-    }
-
-    /// 로봇 판의 "다시"는 같은 색의 새 로컬 판이다(맥 [다시 두기]와 같은 문 — 코어 `restartAIMatch`).
-    private func playAgainButton(fillsWidth: Bool) -> some View {
-        AingButton(ReversiPhoneText.aiRematch, systemImage: "arrow.clockwise", kind: .filled, size: .md,
-                   fillsWidth: fillsWidth) {
-            reversi.restartAIMatch()
+            // 로봇 판의 "다시"는 같은 색의 새 로컬 판이다(맥 [다시 두기]와 같은 문 — 코어 `restartAIMatch`).
+            GamesResultActions(againTitle: showsPlayAgain ? ReversiPhoneText.aiRematch : nil,
+                               lobbyTitle: ReversiPhoneText.backToLobby,
+                               onLobby: { reversi.backToLobby() }, onAgain: { reversi.restartAIMatch() })
         }
     }
 }
 
 // MARK: - 두 사람 카드
 
-/// 플레이어 한 장: 캐릭터 초상(+ 돌 배지) · 이름(+ 센터 · '나') · 돌 수(+ 자동 n/3) · 오른쪽은 차례면 30초 링(로봇 차례면 "생각 중").
-/// 차례인 카드만 초록 테두리.
+/// 플레이어 한 장: 캐릭터 초상 32(+ 돌 배지) · 이름(+ 센터 · '나') · 돌 수(+ 자동 n/3) · 오른쪽은 차례면 시계 글자(로봇 차례면 "생각 중").
+/// 차례인 띠만 accentLine 테(새 디자인 4단계 선수 띠).
 struct GamesReversiPlayerCard: View {
     let store: ReversiStore
     let characterID: String?
@@ -476,65 +474,39 @@ struct GamesReversiPlayerCard: View {
     let turnSeconds: Int
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-        HStack(spacing: MobileTheme.space3) {
-            CharacterPortrait(id: characterID, mood: mood, size: 44, badge: .stone(isBlack: color == .black), subject: isMySeat ? .mine : .opponent)
-            VStack(alignment: .leading, spacing: 1) {
-                PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe)
-                Text(subtitle)
-                    .font(MobileTheme.rowSubtitle)
-                    .monospacedDigit()
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            .layoutPriority(1)
-            Spacer(minLength: 4)
+        // 〔새 디자인 4단계〕 선수 띠(`GamesPlayerBand`) — 부제(돌 수 · 자동 n/3)는 고정폭 숫자.
+        GamesPlayerBand(isTurn: isTurn, status: (subtitle, MobileTheme.label2)) {
+            CharacterPortrait(id: characterID, mood: mood, size: GamesPlayerBandMetrics.face, badge: .stone(isBlack: color == .black),
+                              subject: isMySeat ? .mine : .opponent)
+        } name: {
+            PersonName(name, center: CenterLabel.serverValue(forDisplay: center), isMe: isMe, font: MobileTheme.type15Strong)
+        } trailing: {
             if isTurn {
-                // 로봇 차례에는 시계가 없다(마감이 없어 링이 0초로 빨갛게 선다) — "생각 중" 표시가 그 자리에 선다(맥과 같다).
+                // 로봇 차례에는 시계가 없다(마감이 없어 0초로 빨갛게 선다) — "생각 중" 표시가 그 자리에 선다(맥과 같다).
                 if isAI {
                     GamesReversiThinkingMark()
-                        .frame(width: 44, height: 44)
+                        .frame(width: GamesPlayerBandMetrics.face + 8, height: GamesPlayerBandMetrics.face + 8)
                 } else {
-                    GamesReversiTurnRing(store: store, turnSeconds: turnSeconds)
-                        .frame(width: 44, height: 44)
+                    GamesReversiTurnClock(store: store, turnSeconds: turnSeconds, isMine: isMySeat)
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(shape.fill(MobileTheme.surface))
-        .overlay(shape.strokeBorder(isTurn ? MobileTheme.workingDot : Color.clear, lineWidth: 2))
     }
 }
 
-/// 차례인 사람의 30초 링(44pt) — **잎 뷰**. 남은 시간은 코어가 서버 마감으로 계산한다(`remainingSeconds(now:)`).
-/// 로봇 판 사람 시계는 화면이 안 보이면 코어가 멈춘다(마감이 nil 이 되어 링이 비지 않게 — 멈춘 동안은 그리지 않는다).
-struct GamesReversiTurnRing: View {
+/// 차례인 사람의 시계 글자 — **잎 뷰**. 남은 시간은 코어가 서버 마감으로 계산한다(`remainingSeconds(now:)`).
+/// 〔새 디자인 4단계〕 옛 30초 링 → `GamesTurnClockText`(type17 고정폭 · 내 차례 accent · 10초 이하 danger).
+/// 로봇 판 사람 시계는 화면이 안 보이면 코어가 멈춘다(마감이 nil — 그동안은 한 수 초를 그대로 보인다).
+struct GamesReversiTurnClock: View {
     let store: ReversiStore
     let turnSeconds: Int
+    let isMine: Bool
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.2, paused: !store.isWindowVisible)) { _ in
             let remaining = store.remainingSeconds(now: store.clock()) ?? Double(turnSeconds)
-            let fraction = GamesReversiMatchChrome.ringFraction(remaining: remaining, turnSeconds: turnSeconds)
-            let tint = GamesReversiMatchChrome.ringTint(remaining: remaining)
-            ZStack {
-                Circle().stroke(MobileTheme.fill, lineWidth: 4)
-                Circle()
-                    .trim(from: 0, to: fraction)
-                    .stroke(GamesChessInk.dot(tint), style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(ReversiPhoneText.remaining(remaining))
-                    .font(.system(size: 13, weight: .bold))
-                    .monospacedDigit()
-                    .foregroundStyle(GamesChessInk.color(tint))
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            .padding(2)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ReversiPhoneText.clockAccessibility(remaining))
+            GamesTurnClockText(seconds: remaining, text: ReversiPhoneText.remaining(remaining),
+                               accessibility: ReversiPhoneText.clockAccessibility(remaining), isMine: isMine)
         }
     }
 }
@@ -643,7 +615,7 @@ struct GamesReversiMoveList: View {
                     .font(MobileTheme.chip)
                     .foregroundStyle(MobileTheme.label3Text)
             }
-            GamesReversiStoneDot(color: chip.color, size: 11)
+            GamesReversiStoneDot(color: chip.color, size: 11, outlinesBlack: true)
             Text(chip.text)
                 .font(MobileTheme.number(.footnote, weight: isLast ? .bold : .regular))
                 .foregroundStyle(isLast ? MobileTheme.label : MobileTheme.label2)
@@ -652,82 +624,6 @@ struct GamesReversiMoveList: View {
         .padding(.vertical, 4)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(isLast ? MobileTheme.accentTint : MobileTheme.fill))
-    }
-}
-
-// MARK: - 결과 카드
-
-/// 승/패/무 · 끝난 까닭 · 점수 줄 · 상대 줄 · 루비 변화(무승부는 ±0 + 환불 한 줄 · 로봇 판은 루비 없이 '기록 없음').
-struct GamesReversiResultCard: View {
-    let result: GamesReversiMatchChrome.Result
-    let me: GamesMeIdentity
-    let myColor: ReversiColor
-
-    var body: some View {
-        InsetGroup {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .center, spacing: 14) {
-                    portrait
-                    texts
-                    Spacer(minLength: 6)
-                    if result.showsRubyDelta { rubyDelta }
-                }
-                // 큰 글자: 초상·루비 한 줄, 글은 그 아래 — 한 줄에 몰면 제목이 글자마다 꺾였다(오목 AX 실측).
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 14) { portrait; Spacer(minLength: 6); if result.showsRubyDelta { rubyDelta } }
-                    texts
-                }
-            }
-            .padding(MobileTheme.cardPadding)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var portrait: some View {
-        CharacterPortrait(id: me.characterID, mood: me.mood, size: 60, badge: .stone(isBlack: myColor == .black))
-    }
-
-    private var texts: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(result.title)
-                .font(MobileTheme.title(.title2))
-                .foregroundStyle(GamesChessInk.color(result.tint))
-                .fixedSize()
-            Text(result.reason)
-                .font(.subheadline)
-                .foregroundStyle(MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(result.scoreLine)
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(MobileTheme.label)
-                .fixedSize(horizontal: false, vertical: true)
-            Text(result.opponentLine)
-                .font(.caption)
-                .foregroundStyle(MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
-            if let note = result.rubyNote {
-                Text(note)
-                    .font(.caption)
-                    .foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    private var rubyDelta: some View {
-        HStack(spacing: 4) {
-            RubyIcon(size: 24)
-                .opacity(result.rubyDelta < 0 ? 0.5 : 1)
-            Text(result.rubyDeltaText)
-                .font(MobileTheme.number(.title2, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(result.rubyDelta > 0 ? MobileTheme.working
-                                 : (result.rubyDelta < 0 ? MobileTheme.danger : MobileTheme.label))
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ReversiPhoneText.rubyDeltaAccessibility(result.rubyDeltaText))
     }
 }
 

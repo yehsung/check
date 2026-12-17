@@ -76,6 +76,14 @@ package final class NowStore {
     @ObservationIgnored var phoneTouchRerun = false
     /// 생존 신호 횟수(테스트).
     @ObservationIgnored package internal(set) var phoneTouchCount = 0
+    /// 〔1.0.25 · 대표 12-11 "근무시작 버튼을 눌러도 표시가 바로 안바뀌어"〕 누른 즉시 보이는 근무 상태(`NowPendingWork` — NowStorePhoneWork.swift).
+    /// 카드 · 단추 · 초상 표정이 서버 답을 기다리지 않는다. 실패 · 거절이면 걷고, 서버가 받은 뒤 떠난 새로고침이 내 상태를 새로 받으면 걷는다.
+    package internal(set) var pendingWork: NowPendingWork?
+    /// 〔1.0.25〕 근무가 바뀌었다 — 고른 그룹 현황을 **새로** 읽어야 한다. 받아 둔 `groupBoardMembers` 는 누르기 전 것이라 다시 쓰면
+    /// 카드가 '근무 안 함'에 머문다(1.0.20 ~ 1.0.24 — 앱을 다시 열거나 당겨서 새로고침해야 바뀌었다).
+    @ObservationIgnored var groupBoardNeedsFetch = false
+    /// 〔1.0.25〕 떠난 새로고침 수(`performRefresh` 머리에서 +1). 누른 근무를 서버가 받은 **뒤에** 떠난 새로고침만 `pendingWork` 를 걷는다.
+    @ObservationIgnored var refreshStartSerial = 0
 
     // MARK: 주간 목표
 
@@ -91,6 +99,10 @@ package final class NowStore {
 
     /// 코어 할 일 목록(파일 = App Group `todos.<uid>.json`). 로그아웃이면 `todos.local.json` 을 가리키고 동기화하지 않는다.
     package let todos: TodoListStore
+    /// 〔1.0.25 · F05〕 운영자 공지 카드(지금 탭 맨 위 한 장 — `AppNoticeStore`). 활성화 · 로그아웃을 이 스토어가 함께 넘긴다.
+    package let appNotice: AppNoticeStore
+    /// 〔1.0.25 · A48〕 내 주간 목표 한 벌(설정 화면이 같은 것을 쓴다 — `context.links.now?.weeklyGoal`).
+    package let weeklyGoal: MobileWeeklyGoalStore
     @ObservationIgnored package let todoSync: TodoSync
     @ObservationIgnored package let todoScheduler: NowPausableScheduler
     /// 눌러서 고치는 중인 줄(서버 병합 보호 대상).
@@ -148,6 +160,8 @@ package final class NowStore {
         todos = list
         todoScheduler = scheduler
         teamJoin = NowTeamJoinStore(context: context)
+        appNotice = AppNoticeStore(context: context)
+        weeklyGoal = MobileWeeklyGoalStore(context: context)
         todoSync = TodoSync(
             list: list,
             transport: NowTodoSyncTransport(context: context),
@@ -157,6 +171,8 @@ package final class NowStore {
         list.onLocalChange = { [weak self] in self?.todoSync.noteLocalChange() }
         list.syncProtectedIDs = { [weak self] in self?.protectedTodoIDs ?? [] }
         teamJoin.onTeamSettled = { [weak self] in self?.adoptSettledTeam() }
+        // 〔1.0.25 · A48〕 설정에서 내 목표를 저장했다 — 고리는 상태로 다시 그려지고, 위젯 스냅숏은 여기서 고친다.
+        weeklyGoal.onChanged = { [weak self] in self?.writeWidgetSnapshot(deferWhileRefreshing: false) }
         dismissedUpdateBuild = context.storage.defaults.object(forKey: Self.dismissedUpdateBuildKey) as? Int
         observeTodos()
     }
@@ -185,6 +201,8 @@ package final class NowStore {
         isActive = true
         observeEquippedCharacter()
         todoScheduler.resume()
+        // 〔1.0.25 · A48〕 앞으로 올 때 내 주간 목표를 한 번 다시 읽는다(스위치는 읽을 때마다 새로 본다 — 60초 틱에서는 안 읽는다).
+        weeklyGoal.markStale()
         // 새로고침을 먼저 띄운다 — 할 일 준비가 부르는 스냅샷 쓰기가 "응답을 기다리는 중"을 알아 낡은 팀 상태로 쓰지 않게.
         refresh()
         prepareTodos(for: userID)
@@ -192,6 +210,8 @@ package final class NowStore {
         // 앱이 앞으로 왔다 = 폰 근무의 생존 신호(서버가 확인 알림 대기를 풀고 근무를 잇는다). 근무 중이 아니어도 보낸다 —
         // 응답이 "자리비움으로 끝났어요" 안내와 지금 근무의 출처(폰 · 맥)를 알려 준다.
         touchPhoneWorkIfNeeded(minimumInterval: Self.phoneTouchOnActiveSeconds)
+        // 〔1.0.25 · F05〕 운영자 공지 — 5분 스로틀(로그인 뒤 첫 활성화는 곧바로).
+        appNotice.appDidBecomeActive()
     }
 
     package func appDidEnterBackground() {
@@ -217,6 +237,8 @@ package final class NowStore {
         isSettlingTeam = false
         teamSettleSerial &+= 1
         teamJoin.reset()
+        appNotice.reset()
+        weeklyGoal.reset()
         groupBoardMembers = nil
         teamMembers = []
         personalWork = nil
@@ -326,6 +348,10 @@ package final class NowStore {
         let service = context.service
         isRefreshing = true
         refreshCount += 1
+        refreshStartSerial &+= 1
+        let serial = refreshStartSerial
+        // 이번 새로고침이 내 근무 상태를 서버에서 새로 받았다(받아 둔 현황을 다시 쓴 것은 아니다).
+        var receivedMyWork = false
         var failures: [Error] = []
         func stillCurrent() -> Bool {
             generation == context.generation && context.session.userID == userID
@@ -384,7 +410,8 @@ package final class NowStore {
 
         // ③ 우리 팀 상태(읽기 GET 넷 — 코어 서비스). 반영은 값으로만.
         //   그룹 모드에서 고른 그룹 현황을 이미 받았으면 그 명단을 쓴다(옛 표에는 정지 칸이 없어 정지된 그룹원이 근무 중으로 선다).
-        if context.session.serverMode.isGroup, let board = groupBoardMembers {
+        //   〔1.0.25〕 단 근무가 막 바뀌었으면(`groupBoardNeedsFetch`) 받아 둔 것은 누르기 전 현황이다 — 아래 갈래로 새로 읽는다.
+        if context.session.serverMode.isGroup, !groupBoardNeedsFetch, let board = groupBoardMembers {
             teamMembers = board.members
             teamFetchedAt = board.at
             teamStatusFailedSinceFetch = false
@@ -404,6 +431,11 @@ package final class NowStore {
                     }
                     teamFetchedAt = now
                     teamStatusFailedSinceFetch = false
+                    // 〔1.0.25〕 그룹 연결이 꽂아 둔 현황이 있으면 새 것으로 갈아 둔다 — 두지 않으면 다음 60초 새로고침이 누르기 전 현황으로 되돌린다.
+                    //   꽂힌 적이 없으면 그대로 비워 둔다(그룹 화면 문이 닫힌 동안 이 갈래가 60초마다 직접 읽는 지금 규칙 그대로).
+                    if groupBoardMembers != nil { groupBoardMembers = (teamID, teamMembers, now) }
+                    groupBoardNeedsFetch = false
+                    receivedMyWork = true
                 } else {
                     failures.append(NowGroupListUnavailable())
                 }
@@ -421,6 +453,7 @@ package final class NowStore {
                 guard stillCurrent() else { return }
                 personalWork = state
                 personalWorkFetchedAt = context.clock.now()
+                receivedMyWork = state != nil
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
@@ -435,11 +468,27 @@ package final class NowStore {
                 teamMembers = statuses
                 teamFetchedAt = now
                 teamStatusFailedSinceFetch = false
+                receivedMyWork = true
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
                 if AuthErrorRules.classify(error) != .cancelled { teamStatusFailedSinceFetch = true }
             }
+        }
+
+        // 〔1.0.25〕 누른 근무를 서버가 받은 뒤에 떠난 이 새로고침이 내 상태를 새로 받았다 — 이제 카드는 서버 값을 따른다.
+        settlePendingWork(refreshSerial: serial, receivedMyWork: receivedMyWork)
+
+        // ⑤ 〔1.0.25 · A48〕 내 주간 목표 — 처음 · 앞으로 올 때 · 고른 그룹이 바뀌었을 때만(60초 틱 · 당겨서 새로고침마다는 안 읽는다).
+        //   실패는 조용히 지금 규칙(안내 한 줄에 넣지 않는다 — 꺼진 동안 지금 화면과 같게). legacy 는 부르지 않고, 받아 둔 값이 있으면 비운다(모드 바뀜).
+        if groupMode {
+            let goalTeamID = weeklyGoalTeamID
+            if weeklyGoal.needsLoad(teamID: goalTeamID) {
+                await weeklyGoal.load(teamID: goalTeamID)
+                guard stillCurrent() else { return }
+            }
+        } else if weeklyGoal.goal != nil || weeklyGoal.isMissing {
+            weeklyGoal.reset()
         }
 
         notice = Self.notice(for: failures)
@@ -505,6 +554,33 @@ package final class NowStore {
 
     package var goalHours: Int { membership?.goalHours ?? TeamWeeklyGoal.defaultGoalHours }
 
+    /// 〔1.0.25 · A48〕 내 주간 목표를 읽을 때 넘기는 고른 그룹(지금 탭 소속 — 고른 그룹 칩 → 처음 든 그룹). 개인이면 nil(`{}`).
+    package var weeklyGoalTeamID: String? { hasNoTeam ? nil : membership?.teamID }
+
+    /// 〔1.0.25 · A48〕 group 모드 고리 목표(표는 공용 `WeeklyGoalRules.ringGoal`). 못 받음 · 함수 없음 · 스위치 꺼짐(출시 빌드) · legacy 는
+    /// `.current` = 지금 규칙(고른 그룹 1인당 목표, 개인이면 없음).
+    package var ringGoal: WeeklyGoalRing {
+        #if DEBUG
+        // 데모(`-AingCheckDemoWeeklyGoal mine|none`)는 서버 모드를 받지 않아 늘 옛 규칙(.current)으로 그렸다 — 12-12 캡처에서
+        // 내 목표(30시간) 대신 그룹 목표(20시간)가 보였다. 데모 값이 놓였으면 그룹 서버 모드처럼 고리를 고른다(DEBUG 데모만).
+        if weeklyGoal.isDemoPinned { return weeklyGoal.ring(groupGoalHours: selectedGroupGoalHours ?? membership?.goalHours) }
+        #endif
+        guard context.session.serverMode.isGroup else { return .current }
+        return weeklyGoal.ring(groupGoalHours: selectedGroupGoalHours ?? membership?.goalHours)
+    }
+
+    /// 고리가 내 목표인가(그룹 목표 연필 숨김 · 머리글 "내 목표 · 주 N시간").
+    package var ringIsPersonal: Bool {
+        if case .personal = ringGoal { return true }
+        return false
+    }
+
+    /// 상태 카드 머리글(내 목표일 때만 "내 목표 · 주 30시간" — 그룹 목표는 지금 글 그대로). 화면은 새 디자인 2단계에서 붙인다.
+    package var personalGoalCaption: String? {
+        if case .personal(let hours) = ringGoal { return WeeklyGoalText.personalCaption(hours) }
+        return nil
+    }
+
     /// 〔1.0.20〕 옛 화면 글자의 '팀'을 '그룹'으로 읽는가(그룹 화면 문 — group 모드). legacy 는 false(지금 글자).
     package var groupWording: Bool { context.links.groups?.isVisible == true }
 
@@ -524,6 +600,8 @@ package final class NowStore {
 
     /// 상태 카드의 목표 연필을 세우는가 — legacy 는 누구나(지금), group 모드는 고른 그룹의 그룹장 · 부그룹장만(PR-04), 개인은 목표가 없다.
     package var canEditGoalHere: Bool {
+        // 〔1.0.25 · A48〕 연필은 그룹 목표를 고치는 자리 — 고리가 내 목표면 숨긴다(내 목표는 설정 › 내 주간 목표).
+        guard !ringIsPersonal else { return false }
         guard groupWording else { return true }
         guard !hasNoTeam, let groups = context.links.groups, let card = groups.selectedCard else { return false }
         return GroupsRules.canManage(card)
@@ -619,10 +697,20 @@ package final class NowStore {
         return teamMembers.first { $0.id == id }
     }
 
-    /// 내 상태 카드(팀 상태를 한 번이라도 받았을 때만).
+    /// 내 상태 카드(팀 상태를 한 번이라도 받았을 때만). 〔1.0.25〕 방금 누른 근무가 서버 값과 다르면 누른 쪽으로 보인다(`NowPendingWork`).
     package func myCard(now: Date) -> NowMyCard? {
+        guard let card = serverMyCard(now: now) else { return nil }
+        guard let pending = pendingWork, pending.working != card.isWorking else { return card }
+        return pending.card(over: card, atPress: serverMyCard(now: pending.pressedAt), now: now)
+    }
+
+    /// 받은 값만으로 만든 내 상태 카드(누른 근무를 얹기 전).
+    private func serverMyCard(now: Date) -> NowMyCard? {
+        let ring = ringGoal
         if isPersonalInGroupMode {
-            // 개인: 서버 값(열린 몫 포함)에 받은 뒤 지난 시간을 더한다(끊긴 세션은 멈춘 값). 목표 없음.
+            // 개인: 서버 값(열린 몫 포함)에 받은 뒤 지난 시간을 더한다(끊긴 세션은 멈춘 값). 목표 없음 —
+            // 〔1.0.25 · A48〕 스위치가 켜졌고(또는 디버그 미리 보기) 내 목표가 있으면 그 목표(그룹 없이 내 목표만 있는 사람).
+            let personalGoal = Self.ringHours(ring, current: nil)
             guard let state = personalWork, let fetchedAt = personalWorkFetchedAt else { return nil }
             let working = state.isWorking
             let stale = working && state.stale == true
@@ -633,16 +721,20 @@ package final class NowStore {
                 sessionStartedAt: working ? state.openSession?.startedAt?.date : nil,
                 todaySeconds: (state.todaySeconds ?? 0) + elapsed,
                 weekSeconds: (state.weekSeconds ?? 0) + elapsed,
-                goalHours: 0,
+                goalHours: personalGoal ?? 0,
                 origin: working ? NowWorkOrigin(source: state.openSession?.source) : .unknown,
-                hasGoal: false
+                hasGoal: personalGoal != nil
             )
         }
         guard let fetchedAt = teamFetchedAt, membership != nil else { return nil }
-        let goalHours = selectedGroupGoalHours ?? self.goalHours
+        // 〔1.0.25 · A48〕 지금 규칙(`.current`) = 고른 그룹 목표(지금과 같다) · 내 목표 · 그룹 목표 · 없음(`.none` — 60 · 1 로 채우지 않는다).
+        let ringHours = Self.ringHours(ring, current: selectedGroupGoalHours ?? self.goalHours)
+        let goalHours = ringHours ?? 0
+        let hasGoal = ringHours != nil
         guard let me = myStatus else {
             // 한 번도 근무하지 않은 팀원은 work_statuses 행이 없다 — 0 으로 보인다(지어내지 않는다).
-            return NowMyCard(isWorking: false, isStale: false, sessionStartedAt: nil, todaySeconds: 0, weekSeconds: 0, goalHours: goalHours)
+            return NowMyCard(isWorking: false, isStale: false, sessionStartedAt: nil, todaySeconds: 0, weekSeconds: 0, goalHours: goalHours,
+                             hasGoal: hasGoal)
         }
         let working = me.status == .working
         let judgedAt = presenceJudgedAt(now: now)
@@ -653,8 +745,18 @@ package final class NowStore {
             todaySeconds: NowTimeMath.todaySeconds(me, fetchedAt: fetchedAt, now: now, presenceAt: judgedAt),
             weekSeconds: NowTimeMath.weekSeconds(me, fetchedAt: fetchedAt, now: now, presenceAt: judgedAt),
             goalHours: goalHours,
-            origin: working ? workOrigin(of: me) : .unknown
+            origin: working ? workOrigin(of: me) : .unknown,
+            hasGoal: hasGoal
         )
+    }
+
+    /// 〔1.0.25 · A48〕 고리 목표 → 카드 목표 시간(nil = 목표 없음). `.current` 는 지금 규칙의 값(`current`)을 그대로 쓴다.
+    package nonisolated static func ringHours(_ ring: WeeklyGoalRing, current: Int?) -> Int? {
+        switch ring {
+        case .current: return current
+        case .personal(let hours), .group(let hours): return hours
+        case .none: return nil
+        }
     }
 
     /// 집중 중인 사람(1.0.17 · 대표 답 #d_6A32rmcoJZZd "말 걸 수 있는 줄 전부") — 근무 중 줄의 '집중' 칩 재료. **출처는 메시지 스토어 한 곳**
@@ -897,11 +999,6 @@ package final class NowStore {
     /// 전 화면이 아잉으로 서서 "나 = 착용 캐릭터"(§0)가 깨졌다(w15 검증 medium 3).
     package var displayedCharacterID: String? {
         knownEquippedCharacterID ?? context.widgetSnapshots.current?.characterID
-    }
-
-    /// 상태 카드의 연속 근무 칩(읽기만 — 새 서버 호출 없음). 나 탭 미션 조회가 앞에 올 때마다 탭과 무관하게 받아 둔 값이다.
-    package var myStreakDays: Int? {
-        context.links.me?.streakDays
     }
 
     /// 내 초상 표정 = 지금 근무 상태(내 카드 → 위젯 스냅숏 → 둘 다 모르면 링 없는 기본 얼굴).

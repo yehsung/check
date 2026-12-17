@@ -157,7 +157,7 @@ package enum GomokuPhoneStakeSelection {
 package enum GomokuPhoneChallengeGate {
     @MainActor
     package static func isEnabled(user: GomokuUser, store: GomokuStore) -> Bool {
-        user.isCapable && !user.inMatch && store.outgoing == nil && store.match == nil && !store.isBusy
+        user.isCapable && !user.inMatch && !user.gameBlocked && store.outgoing == nil && store.match == nil && !store.isBusy
     }
 }
 

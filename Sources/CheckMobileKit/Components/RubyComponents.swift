@@ -82,11 +82,12 @@ package struct RubyBalanceChip: View {
         .accessibilityHint(hint.map { Text($0) } ?? Text(""))
     }
 
+    /// 〔새 디자인 C11 `HeaderPill`〕 보석 20 · `type15` 600(안드로이드 `RubyChipStyle.Header` 와 같은 값 — 옛 22 · 16).
     private var toolbarLabel: some View {
         HStack(spacing: 6) {
-            RubyIcon(size: 22, scalesWithText: false)
+            RubyIcon(size: 20, scalesWithText: false)
             Text(count.map { "\($0)" } ?? "–")
-                .font(.system(size: 16, weight: .semibold))
+                .font(MobileTheme.type15Strong)
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label)
         }

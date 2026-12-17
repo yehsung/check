@@ -221,7 +221,8 @@ package struct GamesMahjongTableLayout {
         return CGRect(x: centerX + (centerW - w) / 2, y: top + max(0, (availH - h) / 2), width: w, height: h)
     }
     package var info: CGRect { CGRect(x: 0, y: 0, width: sideW, height: 34) }
-    package var chrome: CGRect { CGRect(x: 0, y: 38, width: sideW, height: 26) }
+    /// 머리 단추 줄 — 유리 원 30 둘(나가기 · 책). 왼쪽 자리(y 70)보다 위에서 끝난다.
+    package var chrome: CGRect { CGRect(x: 0, y: 37, width: sideW, height: 30) }
     package var mySeat: CGRect { CGRect(x: 0, y: handTop - 74, width: sideW, height: 70) }
     package var leftSeat: CGRect { CGRect(x: 0, y: 70, width: sideW, height: max(60, mySeat.minY - 74)) }
     package var topSeat: CGRect { CGRect(x: centerX + centerW * 0.15, y: 0, width: centerW * 0.7, height: Self.topStrip) }

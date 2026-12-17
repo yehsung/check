@@ -71,6 +71,46 @@ package enum MeCharacterTileStatus: Equatable, Sendable {
     }
 }
 
+// MARK: - 고르기 판정(B12 — 플랫폼 무관)
+
+/// 〔B12 · 대표 #d_9hEwOpsxynWy〕 캐릭터 고르기 칸을 눌렀을 때 할 일. 칸 누름은 **입지 않는다**:
+/// `.select` = 위 머리 판에 크게 고르기(입기는 [착용]) · `.explain` = 안 가진 것 — 지금처럼 얻는 길 안내(서버에 묻지 않는다) ·
+/// `.openGachaMachine` = 뽑기 기계(안드로이드 `CharacterPickerTap` 과 같은 갈래).
+package enum MeCharacterPickerTap: Equatable, Sendable {
+    case select
+    case explain
+    case openGachaMachine
+}
+
+/// 〔B12〕 머리 판 단추: 없음(착용 정보를 아직 못 받음) · [착용] · 저장 중 · '착용 중'(누름 없음).
+package enum MeCharacterWearButton: Equatable, Sendable {
+    case hidden
+    case wear
+    case saving
+    case wearing
+}
+
+package enum MeCharacterPickerRules {
+    /// 안 가진 뽑기 전용(황금 · 무지개) → 기계(뽑기가 열린 서버일 때만). 풀린(가진) 캐릭터 → 고르기. 나머지 → 얻는 길 안내.
+    package static func tap(showsGacha: Bool, owned: Bool, gachaOnly: Bool, unlocked: Bool) -> MeCharacterPickerTap {
+        if showsGacha, !owned, gachaOnly { return .openGachaMachine }
+        return unlocked ? .select : .explain
+    }
+
+    /// 고른 캐릭터: 누른 칸이 있으면 그것, 없으면 지금 입은 캐릭터(착용을 받은 뒤 — 화면을 처음 열면 입은 것이 골라져 있다).
+    /// 착용을 아직 못 받았으면 nil(머리 판은 지금처럼 입은 자리 · 불러오는 중).
+    package static func selected(picked: String?, equippedID: String, equippedLoaded: Bool) -> String? {
+        picked ?? (equippedLoaded ? equippedID : nil)
+    }
+
+    /// 머리 판 단추. 저장 중이면 어느 것을 골랐든 저장 중(두 번 못 누른다).
+    package static func wearButton(selected: String?, equippedID: String, equippedLoaded: Bool, savingID: String?) -> MeCharacterWearButton {
+        if savingID != nil { return .saving }
+        guard let selected, equippedLoaded else { return .hidden }
+        return selected == equippedID ? .wearing : .wear
+    }
+}
+
 #if os(iOS)
 import SwiftUI
 
@@ -169,13 +209,22 @@ struct MeShopView: View {
         .sheet(isPresented: $showsGachaOdds) { MeGachaOddsSheet(store: store) }
         .sheet(isPresented: $showsGachaExchange) { MeGachaExchangeSheet(store: store) }
         .gachaMachineCover(store: store, isPresented: $showsGachaMachine)
-        .confirmationDialog(confirmTitle, isPresented: $confirming, titleVisibility: .visible) {
-            Button(MeText.buyAction) { store.confirmPurchase() }
-            Button("취소", role: .cancel) {}
-        } message: {
-            if let price = store.shopSelectionPrice, let balance = store.rubyBalance {
-                Text(MeText.purchaseConfirmMessage(price: price, balance: balance))
-            }
+        // 〔B5 · C20〕 사기 확인 = 아래 확인 시트(주 단추 — 위험한 일이 아니다). 문구 · 결과 그대로.
+        .sheet(isPresented: $confirming) {
+            AingConfirmSheet(
+                title: confirmTitle,
+                message: store.shopSelectionPrice.flatMap { price in
+                    store.rubyBalance.map { MeText.purchaseConfirmMessage(price: price, balance: $0) }
+                },
+                confirmTitle: MeText.buyAction,
+                cancelTitle: "취소",
+                destructive: false,
+                onConfirm: {
+                    confirming = false
+                    store.confirmPurchase()
+                },
+                onCancel: { confirming = false }
+            )
         }
     }
 
@@ -404,10 +453,14 @@ struct MeCharacterPreviewCard: View {
 
 // MARK: - 고르기
 
-/// 캐릭터 고르기: 위에 지금 입은 캐릭터를 크게(무엇이 바뀌는지) · 아래 상점과 같은 타일(착용 = 파랑 테두리 + 체크 · 보유 · 가격).
+/// 캐릭터 고르기: 위에 고른 캐릭터를 크게(무엇이 바뀌는지) · 아래 상점과 같은 타일(착용 = 파랑 테두리 + '착용 중' 딱지 · 보유 · 가격).
+/// 〔B12 · 동작 바뀜〕 칸 누름 = 고르기(입지 않는다 — 칸 라벤더 바탕 + 파랑 이름) · 머리 판 [착용] = 입기(서버 저장은 지금과 같은 호출 한 번).
+/// 입은 것을 고르면 [착용] 대신 '착용 중'(누름 없음). 처음 열면 입은 캐릭터가 골라져 있다. 안 가진 것은 지금처럼(얻는 길 안내 · 뽑기 기계).
 struct MeCharacterPickerView: View {
     let store: MeStore
     @State private var showsGachaMachine = false
+    /// 〔B12〕 누른 칸(화면 상태 — 나갔다 오면 다시 입은 것부터).
+    @State private var picked: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -441,9 +494,13 @@ struct MeCharacterPickerView: View {
         .gachaMachineCover(store: store, isPresented: $showsGachaMachine)
     }
 
-    /// 지금 입은 캐릭터 크게 + 이 캐릭터가 어디에 나오는지.
+    private var selected: String? {
+        MeCharacterPickerRules.selected(picked: picked, equippedID: store.equippedCharacterID, equippedLoaded: store.equippedLoaded)
+    }
+
+    /// 고른 캐릭터 크게 + (입은 것이면) 이 캐릭터가 어디에 나오는지 · [착용] / '착용 중'.
     private var hero: some View {
-        let id = store.equippedCharacterID
+        let id = selected ?? store.equippedCharacterID
         return AingCard {
             // 설명 글은 줄바꿈하며 남은 폭을 쓴다 — 접근성 글자 크기에서만 그림을 위로.
             if dynamicTypeSize.isAccessibilitySize {
@@ -461,38 +518,69 @@ struct MeCharacterPickerView: View {
         }
     }
 
+    /// 〔새 디자인 2단계〕 발밑 빛 · 그림자 없앰(나 탭 무대와 같은 말 — 캐릭터는 바탕 위에 그대로 선다).
     private func heroArt(id: String) -> some View {
-        ZStack(alignment: .bottom) {
-            Ellipse()
-                .fill(RadialGradient(colors: [MobileTheme.accent.opacity(0.22), .clear], center: .center, startRadius: 0, endRadius: 46))
-                .frame(width: 92, height: 20)
-            MeCharacterArt(id: id, size: 92)
-                .shadow(color: .black.opacity(0.18), radius: 6, y: 5)
-                .padding(.bottom, 8)
-        }
-        .frame(width: 100, height: 104)
-        .accessibilityHidden(true)
+        MeCharacterArt(id: id, size: 92)
+            .frame(width: 100, height: 104)
+            .accessibilityHidden(true)
     }
 
+    /// 〔B12〕 줄 구성: 입지 않은 것을 골랐으면 이름 · '보유 · 지금 입은 캐릭터는 여우' · [착용](설명 줄 없음 — 시안).
+    /// 입은 것을 골랐으면 이름 · 설명 줄 · '착용 중'(단추 자리 하나 — 둘째 줄에 또 쓰지 않는다).
+    /// 착용을 아직 못 받았으면 지금처럼 이름 · 불러오는 중/실패 · 설명 줄.
     private func heroText(id: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(MeCharacterName.display(id))
-                .font(MobileTheme.title(.title3))
-                .foregroundStyle(MobileTheme.label)
-            Text(store.equippedLoaded ? MeText.equipped : (store.equippedLoadFailed ? MeText.equippedLoadFailed : MeText.loading))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(store.equippedLoaded ? MobileTheme.accent : (store.equippedLoadFailed ? MobileTheme.pending : MobileTheme.label2))
-                .fixedSize(horizontal: false, vertical: true)
-            Text(MeText.pickerCaption)
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label2)
-                .fixedSize(horizontal: false, vertical: true)
+        let button = MeCharacterPickerRules.wearButton(selected: selected, equippedID: store.equippedCharacterID,
+                                                       equippedLoaded: store.equippedLoaded, savingID: store.savingCharacterID)
+        let pickedOther = id != store.equippedCharacterID && button != .hidden
+        return VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(MeCharacterName.display(id))
+                    .font(MobileTheme.title(.title3))
+                    .foregroundStyle(MobileTheme.label)
+                if pickedOther {
+                    Text(MeText.pickedNotWorn(MeCharacterName.display(store.equippedCharacterID)))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if button == .hidden {
+                    Text(store.equippedLoaded ? MeText.equipped : (store.equippedLoadFailed ? MeText.equippedLoadFailed : MeText.loading))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(store.equippedLoaded ? MobileTheme.accent : (store.equippedLoadFailed ? MobileTheme.pending : MobileTheme.label2))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !pickedOther {
+                    Text(MeText.pickerCaption)
+                        .font(.footnote)
+                        .foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            wearButton(button)
+                .padding(.top, MobileTheme.space1)
         }
-        .accessibilityElement(children: .combine)
+    }
+
+    /// 〔B12〕 [착용] = 입기(서버 저장은 지금과 같은 `chooseCharacter` 한 번 — 채운 단추, 이 화면에 하나). 입은 것을 고르면 같은 자리에 '착용 중'(꺼진 틴트).
+    @ViewBuilder
+    private func wearButton(_ button: MeCharacterWearButton) -> some View {
+        switch button {
+        case .hidden:
+            EmptyView()
+        case .wear, .saving:
+            AingButton(MeText.wear, kind: .filled, size: .md, fillsWidth: true, isBusy: button == .saving) {
+                if let selected { store.chooseCharacter(selected) }
+            }
+            .disabled(button == .saving)
+        case .wearing:
+            AingButton(MeText.equipped, kind: .tinted, size: .md, fillsWidth: true) {}
+                .disabled(true)
+        }
     }
 
     private func pickerTile(_ id: String) -> some View {
         let isOn = store.equippedLoaded && id == store.equippedCharacterID
+        let isPicked = id == selected
         let unlocked = store.isUnlocked(id)
         let name = MeCharacterName.display(id)
         let status: MeCharacterTile.Status
@@ -527,19 +615,21 @@ struct MeCharacterPickerView: View {
             lockedLabel = "\(name), 잠김 — 상점에서 사기"
         }
         return Button {
-            // 안 가진 뽑기 전용(황금 · 무지개 아잉이) "뽑기 · 조각 20" → 기계를 연다(뽑기가 열린 서버일 때만 — 아니면 얻는 길을 말한다).
-            if store.showsGacha, !store.isOwned(id), store.isGachaOnly(id) {
-                showsGachaMachine = true
-            } else {
-                store.chooseCharacter(id)
+            // 〔B12〕 칸 누름은 입지 않는다 — 가진 것은 고르기, 안 가진 뽑기 전용은 기계(뽑기가 열린 서버일 때만), 나머지는 얻는 길 안내.
+            switch MeCharacterPickerRules.tap(showsGacha: store.showsGacha, owned: store.isOwned(id),
+                                              gachaOnly: store.isGachaOnly(id), unlocked: unlocked) {
+            case .openGachaMachine: showsGachaMachine = true
+            case .select: picked = id
+            case .explain: store.chooseCharacter(id)
             }
         } label: {
-            MeCharacterTile(id: id, name: name, status: status, mark: isOn ? .equipped : .none)
+            // 착용 = 파랑 테 + '착용 중' 딱지(지금 그대로) · 고름(입지 않은 것) = 라벤더 바탕 + 파랑 이름.
+            MeCharacterTile(id: id, name: name, status: status, mark: isOn ? .equipped : (isPicked ? .picked : .none))
         }
         .buttonStyle(.plain)
         .disabled(store.savingCharacterID != nil)
         .accessibilityLabel(Text(unlocked ? MeCharacterTile.accessibilityText(name: name, status: status) : lockedLabel))
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -602,47 +692,48 @@ struct MeCharacterTile: View {
         }
     }
 
+    /// 〔새 디자인 2단계 · SCREENS §5 상점 · 안드로이드 `CharacterTile.kt`〕 그림 정사각(`radiusTile` 22 · 바탕 `surface` + 테) + 그림 76
+    /// → 이름 15/500 한 줄(0.8 배까지 줄임) → 값 13 `label2`(루비 15). 글은 왼쪽 정렬(게임 칸과 같다).
+    /// 착용 = 그림 칸 `accent` 테 2 + 왼쪽 아래 그림 위 딱지 '착용 중'(C06) — 옛 체크 원 · '착용 중' 글 줄은 없앴다(표시 셋 → 둘).
+    /// 고름 = 그림 칸 `accentTint` + 이름 `accent`.
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.tileRadius, style: .continuous)
-        return VStack(spacing: 6) {
-            MeCharacterArt(id: id, size: 76)
-                .frame(maxWidth: .infinity)
-                .frame(height: 88)
-                .background(RoundedRectangle(cornerRadius: MobileTheme.innerRadius, style: .continuous).fill(MobileTheme.surface2))
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusTile, style: .continuous)
+        return VStack(alignment: .leading, spacing: 4) {
+            // 칸 폭을 다 쓰는 정사각(모양이 크기를 정하고 그림 76 은 가운데 얹는다 — 그림의 이상 크기가 칸을 줄이지 않게).
+            shape.fill(mark == .picked ? MobileTheme.accentTint : MobileTheme.surface)
+                .aspectRatio(1, contentMode: .fit)
+                .overlay { MeCharacterArt(id: id, size: 76) }
+                .overlay {
+                    if mark == .equipped {
+                        shape.strokeBorder(MobileTheme.accent, lineWidth: 2)
+                    } else {
+                        Color.clear.aingEdge(shape)
+                    }
+                }
+                .overlay(alignment: .bottomLeading) {
+                    if mark == .equipped {
+                        AingChip(text: MeText.equipped, tint: .white, size: .overlay)
+                            .padding(6)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .clipShape(shape)
             Text(name)
-                .font(.subheadline.weight(.semibold))
+                .font(MobileTheme.type15.weight(.medium))
                 .foregroundStyle(mark == .picked ? MobileTheme.accent : MobileTheme.label)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            statusLine
-                .frame(minHeight: 20)
-        }
-        .padding(8)
-        .frame(maxWidth: .infinity)
-        .background {
-            ZStack {
-                shape.fill(MobileTheme.surface)
-                if mark == .picked { shape.fill(MobileTheme.accentTint) }
+                .padding(.leading, 2)
+                .padding(.top, 4)
+            Group {
+                // 착용 중은 그림 위 딱지가 말한다 — 글 줄은 비운다(자리는 지켜 칸 높이가 같다).
+                if status != .equipped { statusLine }
             }
+            .frame(minHeight: 20, alignment: .leading)
+            .padding(.leading, 2)
         }
-        .overlay {
-            if mark == .equipped {
-                shape.strokeBorder(MobileTheme.accent, lineWidth: 2)
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if mark == .equipped {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(MobileTheme.onAccentFill)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(MobileTheme.accentFill))
-                    .overlay(Circle().strokeBorder(MobileTheme.surface, lineWidth: 2))
-                    .offset(x: -4, y: 4)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(shape)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     /// 상태 줄. **무엇을 말하는지는 `status.content`**(플랫폼 무관)가 정하고, 여기서는 칠하기만 한다 —
@@ -655,10 +746,10 @@ struct MeCharacterTile: View {
     private var statusLine: some View {
         switch status.content {
         case .ruby(let price, let balance):
-            RubyPrice(price, balance: balance, gemSize: 17, style: .subheadline)
+            RubyPrice(price, balance: balance, gemSize: 15, style: .footnote)
         case .text(let text, let emphasized):
             Text(text)
-                .font(emphasized ? .footnote.weight(.semibold) : .footnote)
+                .font(emphasized ? MobileTheme.type13Strong : MobileTheme.type13)
                 .foregroundStyle(emphasized ? MobileTheme.accent : MobileTheme.label2)
         case .acquire(let text):
             HStack(spacing: 3) {
@@ -696,8 +787,14 @@ struct MeCharacterArt: View {
     let id: String
     var size: CGFloat = 76
 
+    /// 이 빌드가 이 캐릭터를 그릴 수 있나(아래 몸체의 앞 두 갈래 — 아니면 물음표). 그룹 화면 무대는 그릴 수 없는 사람을 세우지 않는다.
+    static func canDraw(_ id: String) -> Bool {
+        AingCharacterArt.knownIDs.contains(id) || AingCharacterArt.remoteIDs.contains(id) || MeCharacterCards.image(id: id) != nil
+    }
+
     var body: some View {
-        if AingCharacterArt.knownIDs.contains(id) {
+        if AingCharacterArt.knownIDs.contains(id) || AingCharacterArt.remoteIDs.contains(id) {
+            // 원격 그림 캐릭터(1.0.25 A13 눈사람)는 받은 그림 · 없으면 아잉 초상 — 물음표가 아니다.
             CharacterPortrait(id: id, mood: .plain, size: size, framed: false)
         } else if let image = MeCharacterCards.image(id: id) {
             Image(decorative: image, scale: 1)

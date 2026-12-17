@@ -176,10 +176,6 @@ struct MessagesConversationView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                MessagesConversationNameplate(header: header, presence: presence, statusMessage: statusMessage, isFocused: peerFocused)
-                    .profileTap(profileOpener(header))
-            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 MessagesComposerView(store: store, peerID: peerID)
             }
@@ -188,28 +184,35 @@ struct MessagesConversationView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                // 머리 가운데는 상대 얼굴 하나 — 이름·근무 상태는 바로 아래 유리 이름표가 말한다(보이스오버도 이름표가 읽는다).
-                Group {
-                    if let avatarName = header.avatarName {
-                        PersonAvatar(
-                            name: avatarName,
-                            status: presence?.status,
-                            url: avatarURL,
-                            userID: peerID,
-                            size: MessagesConversationNameplate.avatarSize,
-                            ringColor: MobileTheme.background,
-                            scalesWithText: false
-                        )
-                    } else {
-                        // 이름을 모른다 — "대" 이니셜 원을 세우면 "대화"라는 사람처럼 보였다.
-                        Image(systemName: MessagesConversationHeader.unknownAvatarSymbol)
-                            .font(.system(size: MessagesConversationNameplate.avatarSize - 4, weight: .regular))
-                            .foregroundStyle(MobileTheme.label2)
-                            .frame(width: MessagesConversationNameplate.avatarSize, height: MessagesConversationNameplate.avatarSize)
+                // 〔새 디자인 3단계 · SCREENS §3〕 머리 가운데 = 얼굴 32 + 이름표(이름 type15 600 · 상태 type12 — 근무 중은 `working`).
+                // 말풍선은 막대 뒤로 지나간다(옛 아래 유리 이름표 · 바탕 띠는 없앴다). 보이스오버는 이름표가 읽는다(얼굴은 숨김).
+                HStack(spacing: 8) {
+                    Group {
+                        if let avatarName = header.avatarName {
+                            // 〔1.0.25 · F16〕 탈퇴한 상대 = '탈' 이니셜 원(목록 줄과 같은 `DeletedPersonFace` 규칙).
+                            let peerDeleted = store.isPeerDeleted(peerID)
+                            PersonAvatar(
+                                name: peerDeleted ? DeletedPersonFace.name : avatarName,
+                                status: peerDeleted ? nil : presence?.status,
+                                url: DeletedPersonFace.photoURL(avatarURL, deleted: peerDeleted),
+                                userID: DeletedPersonFace.lookupUserID(peerID, deleted: peerDeleted),
+                                size: MessagesConversationNameplate.avatarSize,
+                                ringColor: MobileTheme.background,
+                                scalesWithText: false
+                            )
+                        } else {
+                            // 이름을 모른다 — "대" 이니셜 원을 세우면 "대화"라는 사람처럼 보였다.
+                            Image(systemName: MessagesConversationHeader.unknownAvatarSymbol)
+                                .font(.system(size: MessagesConversationNameplate.avatarSize - 4, weight: .regular))
+                                .foregroundStyle(MobileTheme.label2)
+                                .frame(width: MessagesConversationNameplate.avatarSize, height: MessagesConversationNameplate.avatarSize)
+                        }
                     }
+                    .profileTap(profileOpener(header))
+                    .accessibilityHidden(true)
+                    MessagesConversationNameplate(header: header, presence: presence, statusMessage: statusMessage, isFocused: peerFocused)
+                        .profileTap(profileOpener(header))
                 }
-                .profileTap(profileOpener(header))
-                .accessibilityHidden(true)
             }
             // 〔1.0.24 · A05〕 이 대화 알림 끄기 — ⋯ 바로 앞(안드로이드 판 13 과 같은 자리).
             ToolbarItem(placement: .topBarTrailing) {
@@ -222,6 +225,9 @@ struct MessagesConversationView: View {
         .overlay(alignment: .top) {
             if let notice = store.mutes.notice {
                 MessageMuteNoticeLine(notice: notice)
+            } else if let notice = store.reactions.notice {
+                // 〔1.0.25 · 이모지 반응〕 실패 한 줄(되돌린 뒤 · 2.5초) — 알림 끄기 한 줄과 같은 자리 · 같은 꼴.
+                ChatReactionNoticeLine(text: notice.text, serial: notice.serial)
             }
         }
         // 차단 확인 — **차단을 부르는 곳은 이 시트 하나다**(메뉴는 열기만 한다).
@@ -263,7 +269,20 @@ struct MessagesConversationView: View {
         .onAppear { store.conversationDidAppear(peerID: peerID, token: token) }
         .onDisappear { store.conversationDidDisappear(token: token) }
         #if DEBUG
-        .task { MessagesDemoLaunch.seedComposerIfRequested(store: store, peerID: peerID) }
+        .task {
+            MessagesDemoLaunch.seedComposerIfRequested(store: store, peerID: peerID)
+            #if DEBUG
+            // 〔1.0.25 · 이모지 반응〕 캡처 전용(`-AingCheckDemoReactions`) — 한결 대화에 칩을 싣는다.
+            if store.context.isDemo, MobileDemoGroups.reactionsScene() != nil {
+                let id = { (tail: String) in "d0000000-0000-4000-8000-00000000\(tail)" }
+                store.reactions.demoSeed([
+                    id("e001"): [ChatReactionChip(kind: .heart, count: 1, mine: true)],
+                    id("e002"): [ChatReactionChip(kind: .thumbsUp, count: 1, mine: false)],
+                    id("e00a"): [ChatReactionChip(kind: .check, count: 1, mine: true), ChatReactionChip(kind: .laugh, count: 1, mine: false)],
+                ])
+            }
+            #endif
+        }
         #endif
     }
 
@@ -371,6 +390,13 @@ struct MessagesConversationView: View {
         .padding(.top, 40)
     }
 
+    /// 〔1.0.25 · 이모지 반응〕 칩 · 고르개 누르기 — 지금 반응을 달 수 있는 말이고 그 말 왕복이 없을 때만(nil = 칩은 그리되 누를 수 없음 · 메뉴 없음).
+    private func reactAction(_ entry: MessageHistoryEntry) -> ((ChatReactionKind) -> Void)? {
+        guard store.canReact(peerID: peerID, messageID: entry.id), !store.reactions.isBusy(entry.id) else { return nil }
+        let id = entry.id
+        return { kind in Task { await store.reactions.react(messageID: id, kind: kind) } }
+    }
+
     @ViewBuilder
     private func row(_ item: MessagesConversationItem) -> some View {
         switch item {
@@ -382,7 +408,8 @@ struct MessagesConversationView: View {
         case .bubble(let line):
             // 신고는 **받은 말풍선만**이다 — 내 말을 내가 신고하는 길은 만들지 않는다(그 메뉴는 뜻이 없다).
             MessagesBubbleRow(line: line, onReport: line.entry.isMine ? nil : { reportMessage(line.entry) },
-                              photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 })
+                              photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 },
+                              reactions: store.reactions.chips(for: line.entry.id), onPickReaction: reactAction(line.entry))
                 // 말한 쪽이 바뀌면 조금 더 띄운다(시안 `.b-gap` 10 = 줄 간격 3 + 7).
                 .padding(.top, line.startsGroup ? 7 : 0)
         case .pending(let pending):
@@ -402,13 +429,11 @@ private struct ScrollMeasure: Equatable {
     var topInset: Double
 }
 
-/// 머리 아래 유리 이름표(시안 `.b-convo-name`): 이름 15 semibold + "● 근무 중 · 서울" 11pt. 뒤는 바탕색에서 투명으로 녹는 띠라
-/// 위로 넘긴 말풍선이 이름표 뒤로 흐리게 사라진다(시안 `.b-edge`).
+/// 머리 가운데 이름표(〔새 디자인 3단계 · SCREENS §3〕 얼굴 32 오른쪽): 이름 `type15` 600(+ '집중 중' 칩) / 상태 한 줄 `type12` 500
+/// ("● 근무 중 · 서울" — 근무 중이면 `working`, 아니면 `label2` · 상태메시지가 있으면 같은 줄 뒤에 ' · ' 로 잇고 꼬리 줄임).
+/// 두 줄이라 막대 높이를 넘지 않는다. 그룹 대화방 머리와 같은 꼴.
 private struct MessagesConversationNameplate: View {
-    static let avatarSize: CGFloat = 40
-    static var topPadding: CGFloat {
-        if #available(iOS 26.0, *) { -9 } else { 2 }
-    }
+    static let avatarSize: CGFloat = 32
 
     let header: MessagesConversationHeader
     let presence: MessagesPeerPresence?
@@ -420,68 +445,48 @@ private struct MessagesConversationNameplate: View {
 
     var body: some View {
         let line = MessagesPresenceRules.headerLine(presence)
-        VStack(spacing: 1) {
+        let working = presence?.status == .working
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Text(header.title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
                 if isFocused {
                     FocusChip(text: MessagesFocusText.conversationChip)
                 }
             }
-            if let line {
+            if line != nil || statusMessage != nil {
                 HStack(spacing: 4) {
                     if let status = presence?.status, status != .off {
                         StatusDot(status, size: 6)
                     }
-                    Text(line)
-                        .font(.caption2)
-                        .foregroundStyle(MobileTheme.label2)
-                        .lineLimit(1)
+                    if let line {
+                        Text(line)
+                            .foregroundStyle(working ? MobileTheme.working : MobileTheme.label2)
+                            .fixedSize()
+                    }
+                    if let statusMessage {
+                        if line != nil {
+                            Text("·").foregroundStyle(MobileTheme.label3Text)
+                        }
+                        Text(statusMessage)
+                            .foregroundStyle(MobileTheme.label2)
+                            .truncationMode(.tail)
+                    }
                 }
-            }
-            if let statusMessage {
-                Text(statusMessage)
-                    .font(.caption2)
-                    .foregroundStyle(MobileTheme.label2)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .frame(maxWidth: 260)
+                .font(MobileTheme.type12Regular)
+                .lineLimit(1)
+                .frame(maxWidth: 220, alignment: .leading)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, 4)
-        .padding(.bottom, 5)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.glass))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(MobileTheme.glassLine, lineWidth: 0.5))
-        )
-        // 이름표는 작은 머리다 — 가장 큰 글자에서 화면 위를 통째로 먹지 않게 상한을 둔다(보이스오버는 글자 그대로 읽는다).
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        // 이름표는 막대 안 작은 머리다 — 가장 큰 글자에서 막대를 넘지 않게 상한을 둔다(보이스오버는 글자 그대로 읽는다).
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text([header.accessibilityLabel, isFocused ? MessagesFocusText.accessibility : nil, line,
                                   statusMessage.map { "상태메시지 \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")))
         .accessibilityAddTraits(.isHeader)
-        .frame(maxWidth: .infinity)
-        // 얼굴 바로 아래에 붙인다(시안 B 04 틈 4pt). iOS 26 내비 막대는 유리 버튼 때문에 키가 커 얼굴 아래가 14pt 떴다(스크린샷 실측).
-        .padding(.top, Self.topPadding)
-        .padding(.bottom, 12)
-        .background(
-            LinearGradient(
-                stops: [
-                    .init(color: MobileTheme.background, location: 0),
-                    .init(color: MobileTheme.background, location: 0.6),
-                    .init(color: MobileTheme.background.opacity(0), location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea(edges: .top)
-        )
     }
 }
 
@@ -513,23 +518,34 @@ struct MessagesBubbleRow: View {
     var photoContext: MessagesPhotoBubbleContext?
     /// 사진을 눌러 크게 본다.
     var onOpenPhoto: ((MessagePhotoAttachment) -> Void)?
+    /// 〔1.0.25 · 이모지 반응〕 이 말의 칩(없으면 빈 배열 — 문이 닫혀도 받은 칩은 그린다).
+    var reactions: [ChatReactionChip] = []
+    /// 〔1.0.25 · 이모지 반응〕 칩 · 고르개 누르기(nil = 누를 수 없음 · 메뉴 [반응 달기] 없음). 1:1 은 누른 사람 목록이 없다(둘뿐).
+    var onPickReaction: ((ChatReactionKind) -> Void)?
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var picking = false
 
     /// 말풍선 반대쪽 최소 여백(시안 말풍선 최대 폭 약 73%). 큰 글자에서는 줄인다 — 시각 글자까지 커지면 받은 말풍선이 네 글자 폭으로 좁아졌다(AX3 실측).
     private var oppositeInset: CGFloat { dynamicTypeSize.isAccessibilitySize ? 24 : 64 }
 
     var body: some View {
         let entry = line.entry
-        HStack(alignment: .bottom, spacing: 6) {
-            if entry.isMine {
-                Spacer(minLength: oppositeInset)
-                meta
-                bubbleContent
-            } else {
-                bubbleContent
-                meta
-                Spacer(minLength: oppositeInset)
+        VStack(alignment: entry.isMine ? .trailing : .leading, spacing: 4) {
+            HStack(alignment: .bottom, spacing: 6) {
+                if entry.isMine {
+                    Spacer(minLength: oppositeInset)
+                    meta
+                    pickable
+                } else {
+                    pickable
+                    meta
+                    Spacer(minLength: oppositeInset)
+                }
+            }
+            // 〔1.0.25 · 이모지 반응〕 말풍선 밑 4 · 알약 줄(시각 글자는 말풍선 옆 그대로).
+            if !reactions.isEmpty {
+                ChatReactionChipRow(chips: reactions, isMine: entry.isMine, onTap: onPickReaction)
             }
         }
         .frame(maxWidth: .infinity, alignment: entry.isMine ? .trailing : .leading)
@@ -546,7 +562,34 @@ struct MessagesBubbleRow: View {
             if let onReport {
                 Button(BlockReportText.reportMessageAction, action: onReport)
             }
+            if let openPicker { Button(ChatReactionText.react, action: openPicker) }
+            // 줄이 요소 하나라 칩에 따로 닿을 수 없다 — 칩마다 '반응 지우기/달기' 동작(이름에 그림 이름을 붙여 갈린다).
+            if let onPickReaction {
+                ForEach(reactions) { chip in
+                    Button("\(ChatReactionText.chipAction(chip)): \(chip.kind.name)") { onPickReaction(chip.kind) }
+                }
+            }
         }
+        .accessibilityValue(Text(reactions.map(ChatReactionText.chipLabel).joined(separator: " · ")))
+    }
+
+    /// 〔1.0.25 · 이모지 반응〕 [반응 달기] — 달 수 있는 말이면 고르개를 연다.
+    private var openPicker: (() -> Void)? {
+        onPickReaction == nil ? nil : { picking = true }
+    }
+
+    /// 말풍선 + 고르개 팝오버(말풍선 곁 작은 창).
+    private var pickable: some View {
+        bubbleContent
+            .chatReactionPicker(isPresented: $picking, mine: ChatReactionRules.mine(reactions)) { kind in onPickReaction?(kind) }
+            #if DEBUG
+            // 캡처 전용(`-AingCheckDemoReactions picker`) — 데모 한결 대화의 내 마지막 말에 고르개를 띄운다.
+            .task {
+                guard MobileDemoGroups.reactionsScene() == "picker", line.entry.id.hasSuffix("e00c"), onPickReaction != nil else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                picking = true
+            }
+            #endif
     }
 
     /// 이 말풍선의 링크들(보이스오버 동작). 그림 말풍선은 글이 "아잉이 기쁨"이라 링크가 없다.
@@ -560,6 +603,11 @@ struct MessagesBubbleRow: View {
     /// 들어 올림 미리보기도 이모티콘 말풍선에만 남는다.
     @ViewBuilder
     private var stickerMenu: some View {
+        if let openPicker {
+            Button(action: openPicker) {
+                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
+            }
+        }
         Button {
             MessagesBubbleCopy.copy(line.entry.body)
         } label: {
@@ -588,6 +636,11 @@ struct MessagesBubbleRow: View {
                 MessagesPhotoBubble(photo: photo, context: photoContext) { onOpenPhoto?(photo) }
                     .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: MessagesPhotoBubble.corner, style: .continuous))
                     .contextMenu {
+                        if let openPicker {
+                            Button(action: openPicker) {
+                                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
+                            }
+                        }
                         if let onReport {
                             Button(role: .destructive, action: onReport) {
                                 Label(BlockReportText.reportMessageAction, systemImage: MessagesBubbleSelection.reportSymbol)
@@ -596,7 +649,7 @@ struct MessagesBubbleRow: View {
                     }
                 if let caption = line.entry.photoCaption {
                     MessagesBubbleText(text: caption, isMine: line.entry.isMine, onReport: onReport,
-                                       wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: caption))
+                                       wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: caption), onReact: openPicker)
                 }
             }
         } else if let drawn = AingStickerArt.drawable(for: line.entry.body) {
@@ -611,7 +664,7 @@ struct MessagesBubbleRow: View {
             // 받은 말풍선이면 `onReport` 가 편집 메뉴의 [신고]가 된다(내 말풍선은 nil — 메뉴에 없다).
             // 그림을 못 읽은 이모티콘은 글 전체를 골라 [복사]하면 원문 토큰을 담는다(`wholeCopyRaw` — 1.0.16 길게 누름 [복사]와 같은 값).
             MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onReport: onReport,
-                               wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: line.entry.body))
+                               wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: line.entry.body), onReact: openPicker)
         }
     }
 
@@ -623,7 +676,7 @@ struct MessagesBubbleRow: View {
                     Text(MessagesConversationRules.unreadOneText)
                         .font(.caption2.weight(.bold))
                         .monospacedDigit()
-                        .foregroundStyle(MobileTheme.accent)
+                        .foregroundStyle(MobileTheme.chatAccent)
                 }
                 if line.showsTime {
                     Text(line.clockText)
@@ -690,10 +743,7 @@ final class MessagesBubbleLinkTapGate: NSObject, UIGestureRecognizerDelegate {
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let bubble else { return false }
-        return MessagesBubbleSelection.linkToOpen(
-            selectedLength: bubble.selectedRange.length,
-            linkAtTap: bubble.link(at: gestureRecognizer.location(in: bubble))
-        ) != nil
+        return bubble.tapTarget(at: gestureRecognizer.location(in: bubble)) != nil
     }
 }
 
@@ -719,15 +769,33 @@ struct MessagesBubbleText: View {
     var reportTitle: String = BlockReportText.reportMessageAction
     /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 · 그룹장 · 부그룹장만 — 1:1 은 nil). 확인 창은 부르는 화면이 띄운다.
     var onHide: (() -> Void)?
+    /// 〔1.0.25 · '@이름'〕 그룹 대화방 — 서버 본문(자리의 기준) · 부른 자리 · 칠한 이름을 누르면(사람 id) · 나를 부른 글(금색 테두리 1.5).
+    var mentionBody: String?
+    var mentions: [GroupChatMention] = []
+    var onOpenMention: ((String) -> Void)?
+    var callsMe = false
+    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기](달 수 있는 글만 — nil 이면 없다). 고르개는 부르는 화면이 띄운다.
+    var onReact: (() -> Void)?
+
+    /// 나를 부른 말풍선 테두리 두께(pt — 안드로이드 1.5dp · 맥 1.5 와 같다).
+    static let callsMeBorder: CGFloat = 1.5
 
     var body: some View {
         MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
-                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide)
+                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide,
+                            mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention, onReact: onReact)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                    .fill(isMine ? MobileTheme.accentFill : MobileTheme.bubbleIn)
+                    .fill(isMine ? MobileTheme.chatAccentFill : MobileTheme.bubbleIn)
                     .opacity(isPending ? 0.6 : 1)
             )
+            .overlay {
+                if callsMe {
+                    RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                        .strokeBorder(MobileTheme.gold, lineWidth: Self.callsMeBorder)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -771,6 +839,10 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     var onBlock: (() -> Void)?
     var reportTitle: String = BlockReportText.reportMessageAction
     var onHide: (() -> Void)?
+    var mentionBody: String?
+    var mentions: [GroupChatMention] = []
+    var onOpenMention: ((String) -> Void)?
+    var onReact: (() -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
@@ -782,16 +854,23 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
         view.onReport = onReport
         view.onBlock = onBlock
         view.onHide = onHide
+        view.onReact = onReact
         view.reportTitle = reportTitle
         view.wholeCopyRaw = wholeCopyRaw
+        view.onOpenMention = onOpenMention
         // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
-        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format)) {
-            MessagesBubbleMarkdown.attributed(
+        // 〔1.0.25〕 부른 자리도 열쇠다 — 보낸 직후의 내 글은 자리 없이 섰다가 새로 받은 쪽에서 칠해진다.
+        view.show(MessagesBubbleTextUIView.Shown(text: text, isMine: isMine, dynamicTypeSize: context.environment.dynamicTypeSize, format: format,
+                                                 mentionBody: mentionBody, mentions: mentions)) {
+            let colors = MessagesBubbleMarkdown.colors(isMine: isMine)
+            let drawn = MessagesBubbleMarkdown.attributed(
                 text,
                 fonts: MessagesBubbleMarkdown.fonts(for: context.environment.dynamicTypeSize),
-                colors: MessagesBubbleMarkdown.colors(isMine: isMine),
+                colors: colors,
                 format: format
             )
+            guard let mentionBody else { return drawn }
+            return MessagesBubbleMarkdown.withMentions(drawn, body: mentionBody, mentions: mentions, isMine: isMine, linkColor: colors.link)
         }
     }
 
@@ -826,6 +905,9 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         let isMine: Bool
         let dynamicTypeSize: DynamicTypeSize
         var format: ChatMarkdownFormat = .full
+        /// 〔1.0.25 · '@이름'〕 서버 본문 · 부른 자리(그룹 대화방만 — 1:1 은 nil · 빈 배열).
+        var mentionBody: String?
+        var mentions: [GroupChatMention] = []
     }
 
     /// 그리는 배치 — 이 글 칸의 TextKit 1 틀(어절 끊기 대리자째). 링크 누름도 이 배치로 잰다.
@@ -840,8 +922,12 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     var reportTitle = BlockReportText.reportMessageAction
     /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 그룹장 · 부그룹장). nil 이면 없다.
     var onHide: (() -> Void)?
+    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기]. nil 이면 없다.
+    var onReact: (() -> Void)?
     /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
     var wholeCopyRaw: String?
+    /// 〔1.0.25 · '@이름'〕 칠한 이름을 한 번 눌렀다(사람 id) — 그 사람 프로필. nil 이면 이름 누름이 없다(1:1 · 내 글도 이름은 누를 수 있다).
+    var onOpenMention: ((String) -> Void)?
 
     private var shown: Shown?
     private let linkTapGate = MessagesBubbleLinkTapGate()
@@ -915,11 +1001,23 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         engine.link(atBubblePoint: point, bubbleWidth: bounds.width)
     }
 
+    /// 〔1.0.25〕 칠한 이름의 사람 id(뷰 좌표). 이름 누름을 받는 곳이 없으면 nil.
+    func mention(at point: CGPoint) -> String? {
+        guard onOpenMention != nil else { return nil }
+        return engine.mention(atBubblePoint: point, bubbleWidth: bounds.width)
+    }
+
+    /// 한 번 누름이 열 것 — 링크가 먼저, 그다음 칠한 이름. 고르는 중이면 nil(누름이 고르기로 간다).
+    func tapTarget(at point: CGPoint) -> MessagesBubbleSelection.TapTarget? {
+        MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length, link: link(at: point), mention: mention(at: point))
+    }
+
     @objc private func tappedLink(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended,
-              let url = MessagesBubbleSelection.linkToOpen(selectedLength: selectedRange.length, linkAtTap: link(at: recognizer.location(in: self)))
-        else { return }
-        MessagesBubbleLinkDoor.open(url)
+        guard recognizer.state == .ended, let target = tapTarget(at: recognizer.location(in: self)) else { return }
+        switch target {
+        case .link(let url): MessagesBubbleLinkDoor.open(url)
+        case .mention(let userID): onOpenMention?(userID)
+        }
     }
 
     // MARK: 복사
@@ -957,7 +1055,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
                                                       block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range),
-                                                      hide: hideMenuItem()))
+                                                      hide: hideMenuItem(), react: reactMenuItem()))
     }
 
     /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
@@ -1005,6 +1103,17 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
             if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
             _ = self.resignFirstResponder()
             self.onBlock?()
+        }
+    }
+
+    /// 〔1.0.25 · 이모지 반응〕 [반응 달기](달 수 있는 글 — `onReact` 가 있을 때). 고른 구간을 지우고 키보드 응답을 놓은 뒤 고르개를 부른다.
+    private func reactMenuItem() -> UIMenuElement? {
+        guard onReact != nil else { return nil }
+        return UIAction(title: ChatReactionText.react, image: UIImage(systemName: MessagesBubbleSelection.reactSymbol)) { [weak self] _ in
+            guard let self else { return }
+            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
+            _ = self.resignFirstResponder()
+            self.onReact?()
         }
     }
 
@@ -1087,11 +1196,11 @@ struct MessagesOlderRow: View {
                 if state == .loading { ProgressView().controlSize(.small) }
                 Text(state.title)
                     .font(.footnote.weight(state.isTappable ? .semibold : .regular))
-                    .foregroundStyle(state == .failed ? MobileTheme.pending : (state.isTappable ? MobileTheme.accent : MobileTheme.label3Text))
+                    .foregroundStyle(state == .failed ? MobileTheme.pending : (state.isTappable ? MobileTheme.chatAccent : MobileTheme.label3Text))
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 32)
-            .background(Capsule().fill(state.isTappable ? MobileTheme.accentTint : Color.clear))
+            .background(Capsule().fill(state.isTappable ? MobileTheme.chatAccentTint : Color.clear))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -1123,28 +1232,46 @@ struct MessagesPhotoBubble: View {
             if state == .failed { context?.retry(photo.path) } else { onOpen() }
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(MobileTheme.fill)
+                RoundedRectangle(cornerRadius: Self.corner, style: .continuous).fill(state == .failed ? MobileTheme.surface : MobileTheme.fill)
                 if let image = context?.image(for: photo.path) {
                     Image(decorative: image, scale: 1)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                 } else if state == .failed {
-                    VStack(spacing: 4) {
-                        Image(systemName: "arrow.clockwise")
-                        Text(MessagePhotoText.unavailable).font(.caption2)
-                    }
-                    .foregroundStyle(MobileTheme.label2)
+                    // 〔새 디자인 3단계 · SCREENS §3 사진〕 못 보임 = `surface` + 기호 22 `label3` + `type12` `label2` 한 줄(누르면 다시 받기 그대로).
+                    MessagesPhotoUnavailableLabel(systemImage: "arrow.clockwise")
                 } else {
                     ProgressView().accessibilityLabel(Text(MessagePhotoText.loadingLabel))
                 }
             }
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+            // 〔새 디자인 3단계〕 사진 테 1 `stroke`(radius.small 14).
+            .overlay(RoundedRectangle(cornerRadius: Self.corner, style: .continuous).strokeBorder(MobileTheme.stroke, lineWidth: 1))
             .contentShape(RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(MessagePhotoText.openLabel))
         .onAppear { context?.request(photo.path) }
+    }
+}
+
+/// 〔새 디자인 3단계 · SCREENS §3 사진〕 못 보임 자리 안 — 기호 22 `label3` + '사진을 볼 수 없어요' `type12` `label2` 한 줄. 1:1 · 그룹이 같이 쓴다.
+struct MessagesPhotoUnavailableLabel: View {
+    var systemImage = "photo"
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Image(systemName: systemImage)
+                .font(.system(size: 22, weight: .regular))
+                .foregroundStyle(MobileTheme.label3)
+            Text(MessagePhotoText.unavailable)
+                .font(MobileTheme.type12Regular)
+                .foregroundStyle(MobileTheme.label2)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .padding(.horizontal, 8)
     }
 }
 
@@ -1206,14 +1333,10 @@ struct MessagesPhotoViewer: View {
         }
         .overlay(alignment: .bottom) {
             if let notice = saver.notice {
-                Text(notice.text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.78)))
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
+                // 〔새 디자인 §10 · C21〕 사진 저장 결과 = 공용 토스트(아래).
+                AingToast(notice.text)
+                    .padding(.horizontal, MobileTheme.sideMargin)
+                    .padding(.bottom, 12)
                     .transition(.opacity)
                     .onAppear { AccessibilityNotification.Announcement(notice.text).post() }
                     .onChange(of: notice.serial) { _, _ in AccessibilityNotification.Announcement(notice.text).post() }
@@ -1327,7 +1450,8 @@ struct MessagesPhotoPreviewSheet: View {
                                 .lineLimit(4)
                         }
                     }
-                    if let notice = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
+                    if let notice = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID],
+                                                                     canToggleFocus: store.canToggleFocusMode) {
                         InlineNotice(text: notice, kind: .warning)
                     }
                     AingButton(store.isSending ? MessagePhotoText.sending : MessagePhotoText.previewSend, kind: .filled,

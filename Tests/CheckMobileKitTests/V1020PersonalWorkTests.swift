@@ -125,7 +125,9 @@ struct V1020PersonalWorkTests {
         #expect(tab.contains("ifstore.groupWording,letid=store.context.links.groups?.selectedID{goalGroupID=id}"))
         #expect(tab.contains("GroupGoalSheet(groups:groups,groupID:id)"))
         #expect(tab.contains(".disabled(store.isWorkBusy||(store.hasNoTeam&&!store.isPersonalInGroupMode))"))
-        #expect(tab.contains("ifstore.hasNoTeam,!store.isPersonalInGroupMode{return[NowText.workNeedsTeam]}"))
+        // 〔B4〕 이유 줄은 단추 아래 한 줄 판정(`NowWorkLines.notice`)이 낸다 — 개인(group 모드)은 무소속 줄을 받지 않는다.
+        #expect(tab.contains("NowWorkLines.notice(hasNoTeam:store.hasNoTeam&&!store.isPersonalInGroupMode,"))
+        #expect(NowWorkLines.notice(hasNoTeam: true, working: false, origin: .unknown, pushDenied: false, result: nil)?.text == NowText.workNeedsTeam)
         #expect(NowWorkOrigin(source: "phone") == .phone && NowWorkOrigin(source: "linux") == .unknown && NowWorkOrigin(source: nil) == .unknown)
     }
 }

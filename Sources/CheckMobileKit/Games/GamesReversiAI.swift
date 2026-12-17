@@ -81,35 +81,9 @@ struct GamesReversiAIEntryCard: View {
 
     var body: some View {
         let entry = GamesReversiAIEntry(store: store)
-        InsetGroup {
-            Button(action: onPlay) {
-                GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
-                    CharacterPortrait(id: ReversiUser.reversiAI.characterID, mood: .plain, size: 36)
-                        .opacity(entry.canStart ? 1 : 0.5)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(ReversiPhoneText.aiButton)
-                            .font(MobileTheme.rowTitle)
-                            .foregroundStyle(entry.canStart ? MobileTheme.label : MobileTheme.label2)
-                        Text(entry.caption)
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    if entry.canStart {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label3)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            .disabled(!entry.canStart)
-            .accessibilityHint(ReversiPhoneText.aiNoRecord)
-        }
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(title: ReversiPhoneText.aiButton, subtitle: entry.caption, enabled: entry.canStart,
+                               hint: ReversiPhoneText.aiNoRecord, action: onPlay)
     }
 }
 

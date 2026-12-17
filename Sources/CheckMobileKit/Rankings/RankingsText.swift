@@ -17,16 +17,6 @@ package enum RankingsText {
         }
     }
 
-    /// 큰 제목 아래 한 줄(시안 B 05·06): 판마다 기간과 마감을 말한다. 미니게임은 보는 표를 따른다 —
-    /// [역대] 표는 오늘 판이 아니고 자정에 마감하지도 않는다.
-    package static func boardSubtitle(_ board: AingRoute.RankingsBoard, miniGameScope: MiniGameBoardScope = .today) -> String {
-        switch board {
-        case .league: return "이번 주 · 월요일 0시에 새로 시작해요"
-        case .tokens: return "이번 달 · 1일에 새로 시작해요"
-        case .minigame: return miniGameScope == .allTime ? "역대 · 마감 없이 이어져요" : "오늘 · 자정에 마감해요"
-        }
-    }
-
     // MARK: 공통
 
     /// 맥 `TokenBoardEmptyMessage.loading` · `InsightsEmptyMessage.loading` 과 같은 문장.
@@ -36,10 +26,11 @@ package enum RankingsText {
 
     // MARK: 팀 리그 (맥 LeaderboardPanel · LeaderboardRow)
 
-    /// 섹션 머리 제목. 이번 주는 **"팀별 이번 주"** 로 예전과 한 글자도 다르지 않다(`displayTitle` 이 "이번 주"를 낸다).
-    /// 과거 주는 "팀별 9월 14일 주", 해가 다르면 "팀별 2025년 12월 29일 주" — 맥 `LeaderboardPanel` 과 같은 조립이다.
-    package static func leagueTitle(week weekKey: String, now: Date) -> String {
-        "팀별 \(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now))"
+    /// 판 위 기간 줄(〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕 13/500 `label2`): 이번 주 **"이번 주 · 1인당 평균"**.
+    /// 과거 주는 "9월 14일 주 · 1인당 평균", 해가 다르면 "2025년 12월 29일 주 · 1인당 평균"(주 이름은 맥 `LeaderboardPanel` 과 같은 조립).
+    /// 안드로이드 `RankingsText.leaguePeriod` 와 같은 글이다. 예전 섹션 제목('팀별 이번 주')과 그 아래 '1인당 평균' 보조 글을 한 줄로 합쳤다.
+    package static func leaguePeriod(week weekKey: String, now: Date) -> String {
+        "\(TeamLeagueWeekNavigator.displayTitle(weekKey, now: now)) · \(leagueAverageHint)"
     }
 
     /// 주 이동 알약이 보이스오버에 읽어 주는 칸 이름("이번 주" · "9월 14일 주").
@@ -188,10 +179,14 @@ package enum RankingsText {
 
     // MARK: AI 토큰 (맥 TokenBoardPanel · TokenBoardRowView · TokenBoardEmptyMessage)
 
-    /// "9월 AI 토큰 소모량" — 맥 머리글과 같은 문장(연도가 다르면 "2025년 12월").
-    package static func tokenTitle(month: String, now: Date) -> String {
-        "\(TokenBoardMonthNavigator.displayTitle(month, now: now)) AI 토큰 소모량"
+    /// 판 위 기간 줄(〔1.0.25 출시 전 R03 · 12-11 시안 §1-3〕): 이번 달 **"9월 · 이번 달"** · 지난 달은 달 이름만("8월" · 해가 다르면 "2025년 12월").
+    /// 안드로이드 `RankingsText.tokenPeriod` 와 같은 글이다(예전 머리 'n월 AI 토큰 소모량'의 짧은 꼴 — 판 이름은 위 세그먼트가 말한다).
+    package static func tokenPeriod(month: String, now: Date, isCurrent: Bool) -> String {
+        let name = TokenBoardMonthNavigator.displayTitle(month, now: now)
+        if name.isEmpty { return thisMonth }
+        return isCurrent ? "\(name) · \(thisMonth)" : name
     }
+    package static let thisMonth = "이번 달"
 
     package static let tokenNoUploads = "아직 이번 달 소모량을 올린 사용자가 없어요"
     package static let tokenNoPastRecords = "이 달에는 기록이 없어요"
@@ -226,12 +221,6 @@ package enum RankingsText {
         "오늘 +\(TokenNumberFormatter.compactKorean(entry.todayDelta(currentDate: todayKey)))"
     }
 
-    /// 비교 막대 길이(1등 = 1). 1등이 0 이면 전부 0. 막대가 없던 행에서 1위와 5위의 785배 차이가 숫자 길이로만 보였다.
-    package static func tokenBarFraction(total: Int, top: Int) -> Double {
-        guard top > 0 else { return 0 }
-        return min(1, max(0, Double(total) / Double(top)))
-    }
-
     /// "오늘 +12,345 토큰" — 이번 달 보드에서만(과거 달에는 '오늘'이 없다).
     package static func tokenToday(_ entry: TokenBoardEntry, todayKey: String) -> String {
         "오늘 +\(TokenNumberFormatter.grouped(entry.todayDelta(currentDate: todayKey))) 토큰"
@@ -254,6 +243,25 @@ package enum RankingsText {
     }
     package static var awardedChip: String { "루비 +\(rubyPrizes[0]) 받음" }
 
+    // 〔1.0.25 출시 전 R04 · 12-11 시안 §1-8 · 안드로이드 `prizeShortLead` · `prizeAmounts` · `prizePlayers`〕 맨 아래 상금 한 줄
+    // '[트로피] 자정에 1·2·3등 [루비] 20·10·5 · 6명 참여'. 정족수 문장('지급 조건 충족' · 'n명부터 지급')은 보이스오버가 읽는다.
+
+    /// 상금 한 줄의 앞('자정에 1·2·3등' — 루비 그림 · 금액은 화면이 잇는다).
+    package static let prizeShortLead = "자정에 1·2·3등"
+    /// 금액 '20·10·5'.
+    package static var prizeAmounts: String { rubyPrizes.map(String.init).joined(separator: "·") }
+    /// 참여 인원 꼬리 '6명 참여'(인원을 모르면 화면이 꼬리를 뺀다).
+    package static func prizePlayers(_ players: Int) -> String { "\(players)명 참여" }
+    /// 루비 그림 없이 글로만 쓴 한 줄(큰 글자에서 그림 줄이 안 들어갈 때): '자정에 1·2·3등 루비 20·10·5 · 6명 참여'.
+    package static func prizeShortLine(players: Int?) -> String {
+        let head = "\(prizeShortLead) 루비 \(prizeAmounts)"
+        return players.map { "\(head) · \(prizePlayers($0))" } ?? head
+    }
+    /// 상금 줄을 보이스오버가 읽는 말 — 줄여 쓰지 않는다: 상금 문장 + (인원을 알면) 정족수 문장.
+    package static func prizeSpoken(players: Int?) -> String {
+        ([prizeCaption] + [players.map(quorumCaption)].compactMap { $0 }).joined(separator: ", ")
+    }
+
     /// 맥 `quorumCaption` 과 같은 문장.
     package static func quorumCaption(players: Int) -> String {
         if players >= prizeQuorum { return "오늘 \(players)명 참여 · 지급 조건 충족" }
@@ -261,9 +269,10 @@ package enum RankingsText {
         return "오늘 \(players)명 참여 · \(prizeQuorum)명부터 지급"
     }
 
-    /// "953점" — 자리수 구분 없이(맥 주석: 만점 "1,000점" 방지).
-    package static func score(_ value: Int) -> String {
-        String(value) + "점"
+    /// "953점" — 자리수 구분 없이(맥 주석: 만점 "1,000점" 방지). 언덕만 거리라 "1,985 m"다 — 글자는 코어 한 벌
+    /// (`MiniGameKind.scoreText`)이고 여기서 단위를 다시 적지 않는다(게임 탭 `GamesMiniGameText.score` 와 같은 글자).
+    package static func score(_ value: Int, kind: MiniGameKind) -> String {
+        kind.scoreText(value)
     }
 
     package static func miniGameEmptyText(hasLoaded: Bool, hasFailed: Bool) -> String {
@@ -274,10 +283,12 @@ package enum RankingsText {
 
     /// 순위 행 보이스오버 한 줄: "3위, 민트, 서울센터, 953점, 나".
     /// `dayCaption` 은 [역대] 줄의 날짜("9/13"). 행이 자식을 숨기고 이 한 줄만 읽히므로 여기 안 넣으면 보이스오버에 날짜가 없다.
-    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, dayCaption: String? = nil) -> String {
+    /// 점수 글자는 게임 것(`MiniGameKind.scoreText`) — 화면 글자와 같다. 그대로 두면 아잉 탱크 행이 '1399165점'으로 읽힌다.
+    package static func miniGameRowAccessibility(rank: Int, entry: MiniGameBoardEntry, isMe: Bool, kind: MiniGameKind = .timingBar,
+                                                 dayCaption: String? = nil) -> String {
         var parts = ["\(rank)위", entry.name]
         if let center = entry.center { parts.append("\(center)센터") }
-        parts.append(score(entry.bestScore))
+        parts.append(score(entry.bestScore, kind: kind))
         if let dayCaption { parts.append("\(dayCaption) 기록") }
         if isMe { parts.append(meChip) }
         return parts.joined(separator: ", ")

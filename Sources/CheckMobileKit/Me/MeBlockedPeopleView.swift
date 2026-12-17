@@ -19,7 +19,7 @@ struct MeBlockedPeopleView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 Text(BlockReportText.blockedListLede(.phone))
-                    .font(.footnote)
+                    .font(MobileTheme.type13)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, MobileTheme.titleMargin - MobileTheme.sideMargin)
@@ -105,7 +105,7 @@ struct MeBlockedPeopleView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let at = person.blockedAt {
                     Text(BlockReportText.blockedAtLine(at, now: store.context.clock.now()))
-                        .font(.footnote)
+                        .font(MobileTheme.type13)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
                 }

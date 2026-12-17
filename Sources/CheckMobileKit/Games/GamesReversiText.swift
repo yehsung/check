@@ -266,6 +266,8 @@ package enum ReversiPhoneText {
 
     /// 상대를 지금 신청할 수 없는 까닭. **서열**: 옛 버전(상대가 앱을 올릴 때까지 가장 오래 간다) > 대결 중 > 집중.
     package enum Lock: Equatable, Sendable, CaseIterable {
+        /// 〔GGL §6-1〕 상대가 이 게임을 못 한다(그 사람 그룹이 막음 — 이름 · 까닭 없음). 그 그룹에 있는 동안 늘 가므로 맨 앞.
+        case gameBlocked
         /// 상대 앱이 아잉 뒤집기를 모른다(서버 `reversi_capable` 거짓 · **모르면 거짓** — 코어 `user(from:)`).
         case outdated
         /// 상대가 1:1 판을 두는 중(서버 `game__busy_users`).
@@ -277,6 +279,7 @@ package enum ReversiPhoneText {
     /// 그 사람에게 걸린 까닭 전부(서열 순). 비었으면 신청할 수 있는 상대다.
     package static func locks(for user: ReversiUser) -> [Lock] {
         var locks: [Lock] = []
+        if user.gameBlocked { locks.append(.gameBlocked) }
         if !user.isCapable { locks.append(.outdated) }
         if user.inMatch { locks.append(.inMatch) }
         if user.focusMode { locks.append(.focus) }
@@ -301,6 +304,7 @@ package enum ReversiPhoneText {
 
     package static func lockButton(_ lock: Lock) -> String {
         switch lock {
+        case .gameBlocked: return GameBlockText.lobbyUserBlocked
         case .outdated: return needsUpdateButton
         case .inMatch: return inMatchButton
         case .focus: return focusButton
@@ -310,6 +314,7 @@ package enum ReversiPhoneText {
     /// 목록 아래 풀이 한 줄(그 까닭이 목록에 **있을 때만** 선다). 버튼 글자 + 왜 · 언제 풀리는지. 옛 버전 문장은 코어 거절 문구와 같다.
     package static func lockLegend(_ lock: Lock) -> String {
         switch lock {
+        case .gameBlocked: return "\(GameBlockText.lobbyUserBlocked) · 지금은 이 게임을 함께 할 수 없는 사람이에요"
         case .outdated: return "\(needsUpdateButton) · \(ReversiNoticeText.targetOutdated) — 상대가 앱을 올리면 신청할 수 있어요"
         case .inMatch: return "\(inMatchButton) · 다른 1:1 판을 두는 중이에요 — 판이 끝나면 신청할 수 있어요"
         case .focus: return "\(focusButton) · 상대가 집중 중이에요 — 집중이 끝나면 신청할 수 있어요"

@@ -1,10 +1,16 @@
-#if os(iOS)
 import CheckCore
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 // 두 게임 캔버스가 함께 쓰는 조각(맥 `MiniGame.swift` 의 MiniGameOverlayCard · MiniGameCardChrome · MiniGameStageChip ·
 // MiniGameScorePop 을 옮겼다). 캔버스는 무대 하늘이 늘 어둡기 때문에 라이트 모드에서도 맥 패널 색(CheckTheme)을 쓴다 —
 // 게임 화면은 라이트·다크와 무관하게 같은 그림이다. 글자 크기는 캔버스 배율(`scale`)을 따라 커진다(판이 커진 만큼 같은 비율).
+//
+// 플랫폼(2026-12-06 언덕 드라이브): 카드 · 무대 칩 · 팝은 **두 플랫폼에서 컴파일된다** — macOS `swift test` 가 폰 캔버스를
+// `ImageRenderer` 로 그려 재려면(언덕 그림 증거) 카드가 맥에서도 보여야 한다. iOS 전용은 둘뿐이다: 플래피 아잉 그림
+// (`FlappyAingArt` — UIImage 캐시)과 화면 주사율(`GamesDisplay` — UIApplication). 그 둘만 `#if os(iOS)` 안에 둔다.
 
 /// 시작 안내·결과 카드. w15: **불투명**(비평 14~19 — 반투명이라 플래피 기둥 선이 점수 뒤로 비치고 아잉이 카드 뒤에 흐리게 갇혔다) ·
 /// 조작 안내는 버튼처럼 생긴 캡슐 대신 손가락 기호 + 글자(캔버스 전체가 누름 영역이다) · 보조 글은 한 단계 밝게.
@@ -23,8 +29,10 @@ struct GamesOverlayCard: View {
     var body: some View {
         VStack(spacing: 6 * scale) {
             if showsAing {
+                #if os(iOS)
                 FlappyAingArt(size: 40 * scale)
                     .accessibilityHidden(true)
+                #endif
             } else if let icon {
                 Image(systemName: icon)
                     .font(.system(size: 16 * scale, weight: .semibold))
@@ -122,6 +130,7 @@ struct GamesScorePop: View {
     }
 }
 
+#if os(iOS)
 /// 화면 주사율(Hz). `UIScreen.main` 대신 지금 앞에 있는 창 장면의 화면을 읽는다(ProMotion 120 · 일반 60).
 @MainActor
 enum GamesDisplay {

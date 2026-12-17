@@ -58,24 +58,23 @@ import Testing
         #expect(HeaderStreakCopy.icon == "flame.fill")
     }
 
-    @Test("배선: 나 탭 미션 조회 값이 탭과 무관하게 지금 탭까지 온다 · 받기 응답도 갱신 · 추가 호출 없음 · 금지 호출 0")
+    @Test("배선: 나 탭 미션 조회 값이 탭을 안 열어도 나 탭 알약 값으로 선다 · 받기 응답도 갱신 · 추가 호출 없음 · 금지 호출 0")
     func wiring() async {
         let harness = await RankMeHarness(label: "v1016-streak", responder: MeAchievementClaimTests.quietResponder)
         defer { harness.tearDown() }
-        let now = harness.model.now
-        #expect(now.myStreakDays == nil, "받기 전에 값을 그렸다")
+        #expect(harness.me.streakDays == nil, "받기 전에 값을 그렸다")
 
         harness.enqueue("achievements_status", .json(Self.withStreak("4", achieved: ["team2"])))
         harness.me.appDidBecomeActive()
         await harness.quiesceMe()
         #expect(!harness.me.isTabVisible)
-        #expect(now.myStreakDays == 4, "나 탭을 안 열면 칩이 안 선다")
+        #expect(harness.me.streakDays == 4, "나 탭을 안 열면 칩이 안 선다")
         #expect(harness.requests(rpc: "achievements_status").count == 1, "칩 때문에 조회가 늘었다")
 
         harness.enqueue("achievement_claim", .json(Self.withStreak("5", claimed: ["team2"])))
         harness.me.claimAchievement(key: "team2")
         await harness.quiesceMe()
-        #expect(now.myStreakDays == 5)
+        #expect(harness.me.streakDays == 5)
         harness.expectNoForbiddenCalls()
     }
 
@@ -86,7 +85,7 @@ import Testing
         harness.enqueue("achievements_status", .json(MeAchievementClaimTests.status(claimed: ["streak14", "streak30"])))
         await harness.me.loadAchievements()
         #expect(harness.me.achievements != nil)
-        #expect(harness.model.now.myStreakDays == nil, "키가 없는데 값을 지어냈다(잘린 progress 를 읽었나)")
+        #expect(harness.me.streakDays == nil, "키가 없는데 값을 지어냈다(잘린 progress 를 읽었나)")
         #expect(!harness.me.achievementRows.isEmpty)
     }
 
@@ -107,14 +106,14 @@ import Testing
         #expect(harness.me.streakDays == nil, "이 서버엔 기능이 없는데 칩이 남았다")
     }
 
-    @Test("데모 장면 streak: 지금 탭이 읽는 값이 선다 · 떠 있는 조회가 끝난 뒤에 넣어 404 가 지우지 못한다")
+    @Test("데모 장면 streak: 나 탭 알약이 읽는 값이 선다 · 떠 있는 조회가 끝난 뒤에 넣어 404 가 지우지 못한다")
     func demoStage() async {
         #expect(NowDemoStage.stages(arguments: ["app", NowDemoStage.argument, "streak"]) == ["streak"])
         let harness = await RankMeHarness(label: "v1016-streak-demo", responder: MeAchievementClaimTests.quietResponder)
         defer { harness.tearDown() }
         let now = harness.model.now
         await NowDemoStage.applyStreak(store: now, stages: [])
-        #expect(now.myStreakDays == nil)
+        #expect(harness.me.streakDays == nil)
 
         let hold = BaseHold.install(host: harness.host) { $0.path == "/rest/v1/rpc/achievements_status" }
         harness.enqueue("achievements_status", .missingFunction("achievements_status"))
@@ -124,30 +123,29 @@ import Testing
         #expect(await hold.releaseAndWaitDelivered())
         await harness.quiesceMe()
         await stage.value
-        #expect(now.myStreakDays == NowDemoStage.demoStreakDays, "조회가 칩 값을 지웠다")
+        #expect(harness.me.streakDays == NowDemoStage.demoStreakDays, "조회가 칩 값을 지웠다")
         #expect(HeaderStreakCopy.text(NowDemoStage.demoStreakDays) == "연속 12일 근무!")
     }
 
-    @Test("화면 계약: 큰 타이머 줄에 선다(새 줄 · 새 절 없음) · nil 이면 없다 · 시계를 안 읽는다 · 줄 progress 를 안 읽는다")
+    @Test("화면 계약(B2 · 동작 바뀜): 지금 탭엔 칩이 없다 · 나 탭 '이번 주 근무' 카드에 값 있을 때만 알약 · 시계를 안 읽는다 · 줄 progress 를 안 읽는다")
     func viewContract() throws {
+        // 지금 탭: 값이 와도 칩 · 문장 · 읽는 말이 없다(안드로이드 1ac47b0b 와 같은 동작). 옛 동작(칩 남음)이면 빨개진다.
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowTab.swift")
-        #expect(tab.contains("streakDays: store.myStreakDays"), "지금 탭이 값을 안 넘긴다")
-        let line = try #require(tab.range(of: "private var timerLine: some View {"))
-        let end = try #require(tab.range(of: "private var timer: some View {", range: line.upperBound..<tab.endIndex))
-        let body = tab[line.upperBound..<end.lowerBound]
-        #expect(body.contains("if let streakDays {"), "nil 에도 칩을 그린다")
-        let row = try #require(body.range(of: "HStack(alignment: .center, spacing: 8)"))
-        let fallback = try #require(body.range(of: "VStack(alignment: .leading, spacing: 6)"))
-        #expect(row.lowerBound < fallback.lowerBound, "한 줄이 먼저여야 카드가 안 늘어난다")
-        let chip = try #require(tab.range(of: "private struct NowStreakChip: View {"))
-        let chipEnd = try #require(tab.range(of: "struct ", range: chip.upperBound..<tab.endIndex))
-        let chipBody = tab[chip.upperBound..<chipEnd.lowerBound]
-        #expect(chipBody.contains("Text(HeaderStreakCopy.text(days))"))
-        #expect(chipBody.contains(".accessibilityLabel(Text(HeaderStreakCopy.accessibilityLabel(days)))"))
-        #expect(chipBody.contains("Image(systemName: HeaderStreakCopy.icon)"))
-        #expect(!chipBody.contains("clock"), "칩이 시계를 읽는다")
+        #expect(!tab.contains("HeaderStreakCopy"), "지금 탭에 연속 근무 칩이 남았다")
+        #expect(!tab.contains("streakDays"), "지금 탭이 연속 근무 값을 받는다")
+        let nowStore = try IntegrationContractTests.code("Sources/CheckMobileKit/Now/NowStore.swift")
+        #expect(!nowStore.contains("streakDays"), "지금 탭 스토어가 연속 근무 값을 다시 들었다")
+        // 나 탭: '이번 주 근무' 카드 머리에 알약 — 값이 있을 때만.
+        let records = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeRecordsViews.swift")
+        let card = try GamesChessSpectateTests.block(of: "struct MeGrassCard", in: records)
+        #expect(card.contains("if let days = store.streakDays {\n                MeStreakPill(days: days)"), "알약이 값 없을 때도 서거나 다른 값을 읽는다")
+        let pill = try GamesChessSpectateTests.block(of: "private struct MeStreakPill", in: records)
+        #expect(pill.contains("Text(MeHomeRules.streakPill(days: days))"))
+        #expect(pill.contains(".accessibilityLabel(Text(HeaderStreakCopy.accessibilityLabel(days)))"))
+        #expect(pill.contains("Image(systemName: HeaderStreakCopy.icon)"))
+        #expect(!pill.contains("clock") && !pill.contains("Button"), "알약이 시계를 읽거나 눌린다")
         let store = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeStoreAchievements.swift")
         #expect(store.contains("achievements?.streakDays"))
-        #expect(!tab.contains("streak30") && !tab.contains("streak14"), "미션 줄 값으로 연속 일수를 만들었다")
+        #expect(!records.contains("streak30") && !records.contains("streak14"), "미션 줄 값으로 연속 일수를 만들었다")
     }
 }

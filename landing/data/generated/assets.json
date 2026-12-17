@@ -54,16 +54,16 @@
     "bytes": 34592
   },
   "ios/conv-gureum-read": {
-    "src": "/assets/ios/conv-gureum-read.webp?v=c2fc920d",
+    "src": "/assets/ios/conv-gureum-read.webp?v=2491ec5f",
     "w": 600,
     "h": 1304,
-    "bytes": 26840
+    "bytes": 26268
   },
   "ios/conv-gureum-sent": {
-    "src": "/assets/ios/conv-gureum-sent.webp?v=017f63ac",
+    "src": "/assets/ios/conv-gureum-sent.webp?v=bb0ea58a",
     "w": 600,
     "h": 1304,
-    "bytes": 26930
+    "bytes": 26392
   },
   "ios/games": {
     "src": "/assets/ios/games.webp?v=a484159c",
@@ -84,10 +84,10 @@
     "bytes": 36590
   },
   "ios/now": {
-    "src": "/assets/ios/now.webp?v=4025cd91",
+    "src": "/assets/ios/now.webp?v=36a42c50",
     "w": 600,
     "h": 1304,
-    "bytes": 34342
+    "bytes": 33358
   },
   "ios/rankings-league": {
     "src": "/assets/ios/rankings-league.webp?v=56e91437",
@@ -96,16 +96,16 @@
     "bytes": 38430
   },
   "ios/widget-limits-medium": {
-    "src": "/assets/ios/widget-limits-medium.webp?v=c7335ec6",
+    "src": "/assets/ios/widget-limits-medium.webp?v=f7eb0bff",
     "w": 728,
     "h": 340,
-    "bytes": 14324
+    "bytes": 14766
   },
   "ios/widget-today-small": {
-    "src": "/assets/ios/widget-today-small.webp?v=bd46ca11",
+    "src": "/assets/ios/widget-today-small.webp?v=e77cfbba",
     "w": 340,
     "h": 340,
-    "bytes": 9222
+    "bytes": 9718
   },
   "ios/widget-todos-large-checked": {
     "src": "/assets/ios/widget-todos-large-checked.webp?v=4fb968a3",

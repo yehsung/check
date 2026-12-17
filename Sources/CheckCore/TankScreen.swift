@@ -30,6 +30,8 @@ package struct TankScreen: Equatable, Sendable {
     /// 마지막으로 가리킨 판 위 점(u). 탱크가 움직여도 포탑이 이 점을 계속 겨눈다(커서가 판 밖으로 나가면 마지막 점 유지).
     package private(set) var aimX: Int?
     package private(set) var aimY: Int?
+    /// 폰 겨눔 막대가 든 **방향 번호**(점이 아니라 방향 — 탱크가 움직여도 그 쪽을 본다 · 설계서 §7.2). 맥 마우스(점)와 둘 중 하나만 산다.
+    package private(set) var stickAim: Int?
     /// 탱크마다 마지막으로 움직인 쪽(라디안, 0 = 오른쪽, 시계 방향 — 화면 y 아래). 차체 그림이 이 쪽을 본다.
     package private(set) var hullAngles: [Int: Double] = [:]
     /// 결과를 이미 알렸나(판마다 한 번).
@@ -83,6 +85,7 @@ package struct TankScreen: Equatable, Sendable {
         reportedScore = 0
         effects = []
         hullAngles = [:]
+        stickAim = nil
         seedHullAngles()
         return [.playing(true)]
     }
@@ -135,6 +138,23 @@ package struct TankScreen: Equatable, Sendable {
         return start(stage: TankStartChoice.startStage(hit: nil, checkpoint: checkpoint), seed: seed, best: best)
     }
 
+    /// 폰 겨눔 막대 — 방향 번호(0~255)를 든다(nil = 놓음 · 포탑은 마지막 방향 그대로). 도는 판이고 얼지 않았을 때만.
+    package mutating func aimStick(_ k: Int?, frozen: Bool) {
+        guard isRunning, !frozen else { return }
+        guard let k else { return }
+        stickAim = ((k % 256) + 256) % 256
+        aimX = nil
+        aimY = nil
+        applyAim()
+    }
+
+    /// 폰 겨눔 막대를 뗌(또는 톡) = 발사 한 번. 지금 든 방향(없으면 지금 포탑)으로 나간다. 도는 판이고 얼지 않았을 때만.
+    package mutating func fireStick(frozen: Bool) {
+        guard isRunning, !frozen else { return }
+        applyAim()
+        game.pressFire()
+    }
+
     /// 정지 · 창 나감 · 판 접기 — 누르고 있던 이동과 남은 누름을 버린다.
     package mutating func releaseAll() {
         game.releaseAll()
@@ -168,6 +188,10 @@ package struct TankScreen: Equatable, Sendable {
     // MARK: 속
 
     private mutating func applyAim() {
+        if let k = stickAim {
+            if game.aim != k { game.aim = k }
+            return
+        }
         guard let ax = aimX, let ay = aimY, !game.engine.tanks.isEmpty else { return }
         let me = game.engine.tanks[0]
         let k = TankMath.index(ax - me.x, ay - me.y, previous: me.aim)
@@ -188,6 +212,7 @@ package struct TankScreen: Equatable, Sendable {
             reportedFinish = true
             aimX = nil
             aimY = nil
+            stickAim = nil
             notes.append(.finished(score))
             notes.append(.playing(false))
         }

@@ -250,10 +250,10 @@ struct GamesTetrisDuelScreen: View {
     private var lobby: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // ★ 받은 신청이 **맨 위**다(설계서 P5 의 '배너' 자리 — 폰엔 전역 배너 부품도 탭 배지도 없다).
-                //   신청은 60초 뒤 사라지므로 스크롤을 내려야 보이는 자리에 두면 그 사이 만료된다.
-                incoming
+                // 〔B11f 로비 순서 하나〕 그림 띠(132) → 받은 신청. 신청은 띠 바로 밑이라 여전히 첫 화면 안이다
+                //   (옛: 받은 신청이 맨 위 — 설계서 P5 '배너' 자리. 60초 뒤 사라지므로 스크롤 밖에 두지 않는다는 뜻은 그대로).
                 summary
+                incoming
                 caption
                 notice
                 blockedByOtherGame
@@ -284,47 +284,12 @@ struct GamesTetrisDuelScreen: View {
         }
     }
 
-    // MARK: 머리 두 칸 — 내 전적 · 내 루비
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(TetrisPhoneText.recordTitle) {
-                    Text(TetrisPhoneText.record(tetris.record))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel(TetrisPhoneText.myRecordAccessibility(tetris.record))
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(TetrisPhoneText.myRubyTitle) {
-                    // 공유 미러 먼저(나 탭 상점 구매도 적는다) — `GamesStore.rubyBalance` 와 같은 순서.
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(TetrisPhoneText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.top, MobileTheme.rowSpacing)
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "tetris.duel", record: tetris.record.map { TetrisPhoneText.record($0) },
+                       recordAccessibility: TetrisPhoneText.myRecordAccessibility(tetris.record), ruby: store.rubyBalance)
+            .padding(.top, MobileTheme.rowSpacing)
     }
 
     private var caption: some View {
@@ -532,6 +497,7 @@ private struct GamesTetrisOpponentRow: View {
                 challengeButton
             }
         }
+        .opacity(user.gameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
     }
 
     private var avatar: some View {
@@ -585,14 +551,12 @@ private struct GamesTetrisInviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
                              status: invite.peer.isWorking ? .working : nil,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
+                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
                              characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(TetrisPhoneText.incomingTitle(name: invite.peer.displayName))
                     HStack(spacing: 0) {
@@ -604,32 +568,23 @@ private struct GamesTetrisInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
         }
     }
 
     private var acceptButton: some View {
-        AingButton(TetrisPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(TetrisPhoneText.accept, kind: .filled, size: .sm) {
             Task { await tetris.respond(inviteID: invite.id, accept: true) }
         }
         .disabled(!canRespond)
     }
 
     private var declineButton: some View {
-        AingButton(TetrisPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(TetrisPhoneText.decline, kind: .gray, size: .sm) {
             Task { await tetris.respond(inviteID: invite.id, accept: false) }
         }
         .disabled(tetris.isBusy)
@@ -727,6 +682,7 @@ private struct GamesTetrisLiveRow: View {
 
     private var inline: some View {
         HStack(spacing: MobileTheme.space3) {
+            faces
             texts
             Spacer(minLength: 0)
             entry
@@ -735,15 +691,24 @@ private struct GamesTetrisLiveRow: View {
 
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 6) {
+            faces
             texts
             entry
         }
     }
 
+    /// 〔새 디자인 4단계 · §8 관전 줄〕 두 얼굴 겹침 32 — 다른 게임 '지금 대결' 줄과 같은 꼴(옛 줄엔 얼굴이 없었다).
+    private var faces: some View {
+        GamesLiveFaces(a: GamesLiveFace(name: live.a.displayName, id: live.a.id, url: live.a.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.a.characterID),
+                       b: GamesLiveFace(name: live.b.displayName, id: live.b.id, url: live.b.avatarURL.flatMap(URL.init(string:)),
+                                        characterID: live.b.characterID))
+    }
+
     private var texts: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(TetrisPhoneText.liveRow(live.a.displayName, live.b.displayName))
-                .font(MobileTheme.rowTitle)
+                .font(MobileTheme.type15Strong)
                 .foregroundStyle(MobileTheme.label)
                 .fixedSize(horizontal: false, vertical: true)
             GamesStakeLine(stake: live.stake.rawValue, prefix: TetrisPhoneText.stakeTitle)
@@ -939,7 +904,7 @@ private struct GamesTetrisStakeSheet: View {
 
 /// 규칙 시트 — 문구 표의 `rules` 를 그대로 그린다. ★ "앱을 나가면" 항목이 **맥과 다른 사실**이다(P7):
 /// 맥은 "창을 가려도 판은 흘러간다"가 안심이고, 폰은 앱을 나가면 15초 침묵으로 **진다**.
-private struct GamesTetrisRulesSheet: View {
+struct GamesTetrisRulesSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {

@@ -14,8 +14,8 @@ import UIKit
 package enum MegaphoneBannerPhoneRules {
     /// 본문 최대 줄 수.
     package static let bodyLineLimit = 4
-    /// 카드 모서리.
-    package static let cornerRadius: CGFloat = 22
+    /// 카드 모서리(새 디자인 `radius.card` 24).
+    package static let cornerRadius: CGFloat = 24
     /// 세이프에어리어 아래 첫 틈.
     package static let topGap: CGFloat = 8
     /// 이만큼 위로 끌고 놓으면 닫힌다.

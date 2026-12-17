@@ -160,46 +160,11 @@ struct GamesChessScreen: View {
         }
     }
 
-    // MARK: 머리 두 칸 — 내 전적 · 내 루비
+    // MARK: 게임 그림 띠 — 내 전적 · 내 루비(옛 두 칸 요약 카드의 같은 두 값 · 새 디자인 4단계 로비 틀)
 
     private var summary: some View {
-        InsetGroup {
-            HStack(spacing: 0) {
-                summaryCell(ChessPhoneText.recordTitle) {
-                    Text(ChessPhoneText.record(chess.record))
-                        .font(.headline)
-                        .monospacedDigit()
-                        .foregroundStyle(MobileTheme.label)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityLabel(ChessPhoneText.myRecordAccessibility(chess.record))
-                Rectangle()
-                    .fill(MobileTheme.separator)
-                    .frame(width: MobileTheme.hairline)
-                summaryCell(ChessPhoneText.myRubyTitle) {
-                    // 공유 미러 먼저(나 탭 상점 구매도 적는다) — `GamesStore.rubyBalance` 와 같은 순서.
-                    if let balance = store.rubyBalance {
-                        RubyPrice(balance, isShort: false, style: .headline)
-                    } else {
-                        Text(ChessPhoneText.unknownNumber).font(.headline).foregroundStyle(MobileTheme.label)
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func summaryCell(_ title: String, @ViewBuilder value: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(MobileTheme.rowSubtitle)
-                .foregroundStyle(MobileTheme.label2)
-            value()
-        }
-        .padding(.horizontal, MobileTheme.cardPadding)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+        GamesLobbyHero(entryID: "chess", record: chess.record.map { ChessPhoneText.record($0) },
+                       recordAccessibility: ChessPhoneText.myRecordAccessibility(chess.record), ruby: store.rubyBalance)
     }
 
     /// 규칙 한 줄 — **시간 수치는 서버가 말한 값**에서 만든다(상수를 베끼지 않는다. 로비 응답이 오면 그 값으로 덮인다).
@@ -353,6 +318,7 @@ private struct GamesChessOpponentRow: View {
                 challengeButton
             }
         }
+        .opacity(user.gameBlocked ? 0.55 : 1)   // 〔GGL §6-1〕 이 게임을 못 하는 사람 — 줄째 흐리게
     }
 
     private var avatar: some View {
@@ -414,14 +380,12 @@ private struct GamesChessInviteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            let header = typeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                : AnyLayout(HStackLayout(spacing: MobileTheme.space3))
-            header {
+            GamesLobbyInviteRow {
                 PersonAvatar(name: invite.peer.displayName, colorSeed: invite.peer.id,
                              status: invite.peer.isWorking ? .working : nil,
-                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 44,
+                             url: invite.peer.avatarURL.flatMap(URL.init(string:)), userID: invite.peer.id, size: 40,
                              characterHint: invite.peer.characterID)
+            } texts: {
                 VStack(alignment: .leading, spacing: 1) {
                     PersonName(ChessPhoneText.incomingTitle(name: invite.peer.displayName),
                                center: CenterLabel.serverValue(forDisplay: invite.peer.center))
@@ -434,25 +398,16 @@ private struct GamesChessInviteCard: View {
                     .foregroundStyle(MobileTheme.label2)
                 }
                 .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
+            } decline: {
+                declineButton
+            } accept: {
+                acceptButton
             }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(spacing: 8) { acceptButton; declineButton }
-                } else {
-                    HStack(spacing: 10) { declineButton; acceptButton }
-                }
-            }
-            .padding(.horizontal, MobileTheme.cardPadding)
-            .padding(.bottom, MobileTheme.cardPadding)
         }
     }
 
     private var acceptButton: some View {
-        AingButton(ChessPhoneText.accept, kind: .filled, size: .md, fillsWidth: true) {
+        AingButton(ChessPhoneText.accept, kind: .filled, size: .sm) {
             // ★ 로봇 판을 두는 중이면 **여기서 요청을 내지 않는다** — 확인을 거친다(`GamesChessScreen.robotConfirm`).
             guard !store.hasLiveChessRobotGame else { onNeedsRobotConfirm(invite); return }
             Task { await chess.respond(inviteID: invite.id, accept: true) }
@@ -461,7 +416,7 @@ private struct GamesChessInviteCard: View {
     }
 
     private var declineButton: some View {
-        AingButton(ChessPhoneText.decline, kind: .gray, size: .md, fillsWidth: true) {
+        AingButton(ChessPhoneText.decline, kind: .gray, size: .sm) {
             Task { await chess.respond(inviteID: invite.id, accept: false) }
         }
         .disabled(chess.isBusy)

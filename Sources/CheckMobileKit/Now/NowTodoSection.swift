@@ -94,8 +94,8 @@ struct NowTodoSection: View {
 
     /// 체크 원(22) 오른쪽 글자 시작점 = 구분선 시작점(16 + 22 + 12 — 시안 `--inset:50px`).
     static let textLeading: CGFloat = 50
-    /// 할 일 줄 여백(최소 높이 46 — 시안 `.b-todo`).
-    static let todoRowPadding = EdgeInsets(top: 10, leading: MobileTheme.cardPadding, bottom: 10, trailing: MobileTheme.cardPadding)
+    /// 할 일 줄 여백(새 디자인 2단계 — 줄 50: 위아래 12 + 줄 안 최소 26).
+    static let todoRowPadding = EdgeInsets(top: 12, leading: MobileTheme.cardPadding, bottom: 12, trailing: MobileTheme.cardPadding)
 
     private var inputRow: some View {
         HStack(spacing: 12) {
@@ -104,7 +104,7 @@ struct NowTodoSection: View {
             TextField(text: $draft, prompt: Text(NowText.todoPlaceholder).foregroundStyle(MobileTheme.label3Text)) {
                 Text(NowText.todoPlaceholder)
             }
-                .font(.callout)
+                .font(MobileTheme.type16)
                 .foregroundStyle(MobileTheme.label)
                 .focused($focus, equals: .draft)
                 .submitLabel(.done)
@@ -131,7 +131,8 @@ struct NowTodoSection: View {
                     .fixedSize()
             }
         }
-        .frame(minHeight: 24)
+        // 줄 50(새 디자인 2단계 — 기본 여백 위아래 10 + 30).
+        .frame(minHeight: 30)
     }
 
     /// "오래된 항목 · 1 ›" 머리 줄(누르면 펼치고 접는다). 누르는 칸은 줄 전체(44pt 이상).
@@ -141,7 +142,7 @@ struct NowTodoSection: View {
         } label: {
             HStack(spacing: 6) {
                 Text(NowText.todoOldTitle)
-                    .font(.callout)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
@@ -155,7 +156,7 @@ struct NowTodoSection: View {
                     .rotationEffect(.degrees(isOldExpanded ? 90 : 0))
                     .accessibilityHidden(true)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: MobileTheme.rowHeight)
             .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
@@ -182,7 +183,7 @@ struct NowTodoSection: View {
 
             if store.editingTodoID == row.id {
                 TextField(NowText.todoEditPlaceholder, text: $editingText)
-                    .font(.callout)
+                    .font(MobileTheme.type16)
                     .foregroundStyle(MobileTheme.label)
                     .focused($focus, equals: .edit(row.id))
                     .submitLabel(.done)
@@ -193,7 +194,7 @@ struct NowTodoSection: View {
                     }
             } else {
                 Text(row.title)
-                    .font(.callout)
+                    .font(MobileTheme.type16)
                     .strikethrough(row.isDone, color: MobileTheme.label3Text)
                     .foregroundStyle(row.isDone ? MobileTheme.label3Text : MobileTheme.label)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -238,32 +239,10 @@ struct NowUndoToast: View {
 
     var body: some View {
         if store.undoTodoID != nil {
-            HStack(spacing: 12) {
-                Image(systemName: "trash")
-                    .foregroundStyle(MobileTheme.label2)
-                    .accessibilityHidden(true)
-                Text(NowText.todoDeleted)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(MobileTheme.label)
-                Spacer(minLength: 8)
-                // 5초만 뜨는 토스트라 누르기 쉬워야 한다 — 글자만이면 높이 20pt 안팎이었다. 칸을 44pt 로 키우고 토스트 위아래 여백을 그만큼 줄였다.
-                Button {
-                    store.undoDelete()
-                } label: {
-                    Text(NowText.todoUndo)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(MobileTheme.accent)
-                        .padding(.horizontal, 12)
-                        .frame(minWidth: 44, minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .padding(.trailing, -12)
+            // 〔새 디자인 §10 · C21〕 공용 토스트(떠 있는 작은 유리 · [되돌리기] = 글자 단추 md 44 · 15 / 600 accent).
+            AingToast(NowText.todoDeleted, systemImage: "trash", actionTitle: NowText.todoUndo) {
+                store.undoDelete()
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 18)
-            .padding(.vertical, 4)
-            .background(GlassBackground(shape: Capsule()))
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))

@@ -171,7 +171,18 @@ struct GamesChessTextTests {
 
     @Test("막힌 입구는 세 방향 모두 말한다 — 두는 판과 **막힌 입구**를 둘 다 이름으로")
     func oneMatchPerPersonIsSaidInEveryDirection() {
-        #expect(ChessPhoneText.BusyGame.allCases.count == 8, "게임이 여덟이다(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작 — 1.0.18) — 늘면 문구를 더해라")
+        #expect(ChessPhoneText.BusyGame.allCases.count == 12, "게임이 열둘이다(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작 — 1.0.18 · 아잉 윷놀이·아잉 줄다리기·1:1 언덕 드라이브·아잉 박치기 축구 1:1 — 1.0.25) — 늘면 문구를 더해라")
+        // 1:1 언덕 드라이브도 '둔다'가 아니라 겨룬다(테트리스 · 길건너 · 알까기와 같은 말) · 이름은 코어 한 곳(맥 1:1 창과 같은 출처).
+        #expect(ChessPhoneText.busyTitle(.hillDuel) == "1:1 언덕 드라이브 대결 중이에요")
+        #expect(ChessPhoneText.BusyGame.hillDuel.gameName == HillDuelNoticeText.title)
+        #expect(ChessPhoneText.busyHint(playing: .hillDuel, blocked: .gomoku) == "1:1 언덕 드라이브 대결이 끝나면 오목을 신청할 수 있어요")
+        // 아잉 윷놀이는 방에 앉아 '하는' 판(마작과 같은 말) · 줄다리기는 겨룬다(테트리스와 같은 말).
+        #expect(ChessPhoneText.busyTitle(.yut) == "아잉 윷놀이를 하는 중이에요")
+        #expect(ChessPhoneText.busyTitle(.tug) == "아잉 줄다리기 대결 중이에요")
+        // 아잉 박치기 축구 1:1 도 '둔다'가 아니라 겨룬다(테트리스 · 길건너 · 알까기와 같은 말) · 이름은 코어 한 곳(맥과 같은 출처).
+        #expect(ChessPhoneText.busyTitle(.bumpSoccer) == "아잉 박치기 축구 대결 중이에요")
+        #expect(ChessPhoneText.BusyGame.bumpSoccer.gameName == BumpSoccerNoticeText.gameName)
+        #expect(ChessPhoneText.busyHint(playing: .bumpSoccer, blocked: .gomoku) == "아잉 박치기 축구 대결이 끝나면 오목을 신청할 수 있어요")
         // 아잉 마작은 큐브처럼 '하는' 판이다(타일 게임 · 방에 앉아 기다리는 동안도) · 조사는 '마작'의 받침을 따라 '을'.
         #expect(ChessPhoneText.busyTitle(.mahjong) == "아잉 마작을 하는 중이에요")
         #expect(ChessPhoneText.BusyGame.mahjong.gameName == MahjongNoticeText.gameName)
@@ -217,8 +228,9 @@ struct GamesChessTextTests {
                 hints.insert(hint)
             }
         }
-        // 쉰여섯 쌍(게임 여덟 — 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작)이 **쉰여섯 문장**이다(한 벌로 접히면 어느 방향은 남의 이름을 말한다).
-        #expect(hints.count == 56, "막힌 입구 안내가 쌍마다 다르지 않다: \(hints.sorted())")
+        // 백서른둘 쌍(게임 열둘 — 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작, 1.0.25 아잉 윷놀이 · 아잉 줄다리기 · 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1)이
+        // **백서른둘 문장**이다(한 벌로 접히면 어느 방향은 남의 이름을 말한다).
+        #expect(hints.count == 132, "막힌 입구 안내가 쌍마다 다르지 않다: \(hints.sorted())")
         #expect(ChessPhoneText.entryBlock(playing: nil) == nil)
         #expect(ChessPhoneText.entryBlockHint(playing: nil, blocked: .chess) == nil)
     }
@@ -260,15 +272,23 @@ struct GamesChessTextTests {
         // ★ 1.0.16 · 1.0.17 에 카드가 둘 더 섰다(아잉 큐브 · 아잉 뒤집기). 두 카드의 판정도 각자 화면 파일에 있다(`GamesRummyCard` · `GamesReversiCard`).
         let rummyCard = try Self.code("Sources/CheckMobileKit/Games/GamesRummyScreen.swift")
         let reversiCard = try Self.code("Sources/CheckMobileKit/Games/GamesReversiScreen.swift")
-        let blockChips = (tab + tetrisCard + rummyCard + reversiCard).components(separatedBy: "ChessPhoneText.entryBlock(playing:").count - 1
-        #expect(blockChips == 5, "게임 탭 카드 다섯의 막힌 칩이 다섯 자리가 아니다: \(blockChips)")
+        // 〔새 디자인 1단계〕 게임 탭 카드가 게임 고르기 칸으로 바뀌었다(GAMES-HUB §4 '다른 판으로 막힘' — 글자 그대로, 자리만 토스트로).
+        //   오목 · 체스 카드의 칩 두 자리는 없어지고, 막힌 칸 토스트가 **모든 1:1 · 여럿이 칸에서 한 자리**(`duelTile`)로 두 줄을 낸다.
+        //   테트리스 · 큐브 · 뒤집기 카드 판정(`…Card`)은 각자 화면 파일에 그대로 남아 있다.
+        let hub = try Self.code("Sources/CheckMobileKit/Games/GamesHubTiles.swift")
+        #expect(!tab.contains("ChessPhoneText.entryBlock(playing:"), "게임 탭에 옛 카드 칩이 남았다")
+        let blockChips = (tetrisCard + rummyCard + reversiCard).components(separatedBy: "ChessPhoneText.entryBlock(playing:").count - 1
+        #expect(blockChips == 3, "카드 판정 셋의 막힌 칩이 세 자리가 아니다: \(blockChips)")
+        #expect(hub.contains("busyNotice: ChessPhoneText.entryBlockNotice(playing: block?.text, blocked: game.text)"),
+                "★ 막힌 칸이 **왜 · 언제 풀리는지** 두 줄을 안 낸다 — 자기 입구 판정(`block`)과 자기 게임(`game`)으로 물어야 한다")
         #expect(tetrisCard.contains("ChessPhoneText.entryBlockHint(playing: store.tetrisEntryBlock?.text, blocked: .tetris)"),
                 "★ 테트리스 카드가 **언제 풀리는지**를 안 말한다 — 칩 한 자리만 그리면 사용자가 기다릴 끝을 모른다")
         #expect(reversiCard.contains("ChessPhoneText.entryBlock(playing: store.reversiEntryBlock?.text)")
                 && reversiCard.contains("ChessPhoneText.entryBlockHint(playing: store.reversiEntryBlock?.text, blocked: .reversi)"),
                 "★ 아잉 뒤집기 카드가 자기 입구 판정(`reversiEntryBlock`)으로 왜·언제를 말하지 않는다")
-        #expect(tab.components(separatedBy: "ChessPhoneText.entryBlockHint(playing:").count - 1 >= 3,
-                "게임 탭 카드 셋이 모두 힌트를 그리지 않는다")
+        let views = try Self.code("Sources/CheckMobileKit/Games/GamesHubViews.swift")
+        #expect(views.contains(".accessibilityHint(refusal ?? GamesHubText.tileHint)") && views.contains("if let refusal { onRefused(refusal) } else { onOpen() }"),
+                "막힌 칸이 힌트 · 토스트로 까닭을 말하지 않는다")
     }
 
     // MARK: - 4. ★ 로봇 판은 로그인을 안 본다
@@ -575,7 +595,10 @@ struct GamesChessTextTests {
         #expect(ChessPhoneRuleLine.all(inviteTtlSeconds: 30).first { $0.title == "판돈" }?.detail.contains("30초") == true)
 
         let oneMatch = try #require(lines.first { $0.title == "한 사람 한 판" }, "한 사람 한 판 줄이 없다")
-        for game in ChessPhoneText.BusyGame.allCases {
+        // 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown`)은 이름을 말하지 않는다(`V1025NewThreeTakedownTests` 가 따로 잰다) — 남은 게임은 다 말한다.
+        #expect(Set(ChessPhoneText.oneMatchOrder) == Set(ChessPhoneText.BusyGame.allCases) && ChessPhoneText.oneMatchOrder.count == ChessPhoneText.BusyGame.allCases.count,
+                "규칙 줄 차례 목록에 게임이 빠졌거나 겹쳤다")
+        for game in ChessPhoneText.BusyGame.allCases where !GamesTakedown.hides(game.takedownKey) {
             #expect(oneMatch.detail.contains(game.gameName), "★ 양방향 중 한쪽이 빠졌다: \(oneMatch.detail)")
         }
         let promotion = try #require(lines.first { $0.title == "승격" })

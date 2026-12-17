@@ -16,8 +16,11 @@ package struct MobileSignedOutInvite: Equatable, Sendable {
     package var problem: String?
     /// 〔그룹 사진 1.0.23 · 계약 group-photo-1206 §8-3-6〕 미리보기가 준 그룹 사진 주소(anon · 비공개 포함). 꼴이 틀리거나 없으면 nil.
     package var photoURL: URL?
+    /// 〔1.0.25 · GGL §3-2〕 로그인 전 초대 미리보기에도 막힌 게임 한 줄(키만 — 사람 정보 없음). 문제가 있으면 nil.
+    package var gameBlocksLine: String?
 
-    package init(code: String, groupName: String? = nil, problem: String? = nil, photoURL: URL? = nil) {
+    package init(code: String, groupName: String? = nil, problem: String? = nil, photoURL: URL? = nil, gameBlocksLine: String? = nil) {
+        self.gameBlocksLine = gameBlocksLine
         self.code = code
         self.groupName = groupName
         self.problem = problem
@@ -45,7 +48,8 @@ package struct MobileSignedOutInvite: Equatable, Sendable {
         switch response.status ?? .ok {
         case .ok:
             let photoURL = projectURL.flatMap { GroupPhoto.url(path: response.team?.photoPath, projectURL: $0) }
-            return MobileSignedOutInvite(code: code, groupName: response.team?.name, photoURL: photoURL)
+            return MobileSignedOutInvite(code: code, groupName: response.team?.name, photoURL: photoURL,
+                                         gameBlocksLine: GamesTakedown.preJoinLine(response.team?.gameBlocks?.keys))
         case .notFound: return MobileSignedOutInvite(code: code, problem: GroupsText.previewNotFound)
         case .expired: return MobileSignedOutInvite(code: code, problem: GroupsText.joinExpired)
         case .usedUp: return MobileSignedOutInvite(code: code, problem: GroupsText.joinUsedUp)

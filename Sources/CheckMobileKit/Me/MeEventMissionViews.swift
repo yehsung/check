@@ -48,9 +48,9 @@ struct MeEventMissionRow: View {
         let failure = state == .claimable ? store.eventMissionClaimFailure(mission.key) : nil
         let name = MeCharacterCards.displayName(for: mission.characterID)
         HStack(alignment: .center, spacing: MobileTheme.space3) {
+            // 〔새 디자인 2단계〕 캐릭터 보상 줄은 초상(타일 없음).
             CharacterPortrait(id: mission.characterID, mood: .plain, size: 30)
                 .frame(width: 30, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(tint.opacity(0.14)))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MobileTheme.space1) {
                 Text(mission.title)

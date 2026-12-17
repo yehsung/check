@@ -71,3 +71,13 @@ package enum CardSegmentPosition: Equatable, Sendable {
     package var roundsTop: Bool { self == .single || self == .first }
     package var roundsBottom: Bool { self == .single || self == .last }
 }
+
+/// 순위 값 글('968점' · '1,985 m')을 숫자와 꼬리 단위로 가른다 — 화면은 숫자 17/500 · 단위 13/500 `label2` 로 그린다
+/// (〔1.0.25 출시 전 R04 · 12-11 시안 §1-8 '968점(점 13/500 label2)'〕 안드로이드 `scoreParts` 와 같은 갈림). 꼬리가 없으면 단위는 빈 글.
+package enum RankScoreParts {
+    package static func split(_ text: String) -> (number: String, unit: String) {
+        guard let last = text.lastIndex(where: { $0.isASCII && $0.isNumber }) else { return (text, "") }
+        let cut = text.index(after: last)
+        return (String(text[..<cut]), String(text[cut...]))
+    }
+}

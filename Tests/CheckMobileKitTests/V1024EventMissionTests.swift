@@ -54,7 +54,7 @@ struct V1024EventMissionTests {
         let badgeBefore = store.missionClaimableCount
         store.applyAchievementStatus(try Self.decode(Self.status([
             Self.event(progress: 75_601, achieved: true),
-            Self.event(progress: 0, achieved: false, key: "future_event", character: "aing_snowman"),
+            Self.event(progress: 0, achieved: false, key: "future_event", character: "aing_future_event"),  // 1.0.25 부터 눈사람은 그릴 수 있다 — 모르는 id 로
         ])))
         #expect(store.eventMissionRows.map(\.key) == [Self.key], "그릴 수 없는 캐릭터의 줄이 섰다")
         #expect(store.eventMissionClaimableCount == 1)
@@ -65,7 +65,7 @@ struct V1024EventMissionTests {
         #expect(store.eventMissionRows.isEmpty, "키 없는 옛 서버 응답 뒤에도 이벤트 줄이 남았다")
     }
 
-    @Test("받기: event_mission_claim 에 키 · 번호 12 · 떠 있는 동안 다시 눌러도 하나 · ok 면 받음 + '받았어요' + 상점 다시 읽기")
+    @Test("받기: event_mission_claim 에 키 · 번호(1.0.25 = 13) · 떠 있는 동안 다시 눌러도 하나 · ok 면 받음 + '받았어요' + 상점 다시 읽기")
     func claimOK() async throws {
         let response = Self.status([Self.event(progress: 75_601, achieved: true, claimed: true)],
                                    extra: #","status":"ok","claimed_now":[{"key":"\#(Self.key)","title":"크리스마스 근무 미션","character_id":"\#(Self.reindeer)"}]"#)
@@ -87,7 +87,7 @@ struct V1024EventMissionTests {
         let sent = harness.requests(rpc: "event_mission_claim")
         #expect(sent.count == 1, "떠 있는 동안 두 번째 누름이 또 보냈다")
         let body = try #require(sent.first?.jsonBody)
-        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == 12, "\(body)")
+        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == ShopWire.snowmanProtocol, "\(body)")  // 1.0.25 = 13(눈사람 원격 그림)
         #expect(store.eventMissionRows.first?.rowState == .claimed)
         #expect(store.eventMissionNotice == EventMissionCopy.received(name: MeCharacterCards.displayName(for: Self.reindeer)))
         #expect(harness.requests(rpc: "shop_state").count > shopBefore, "받은 뒤 상점을 다시 읽지 않았다(고르기 칸이 잠긴 채)")

@@ -548,7 +548,8 @@ private func fgExpectNoProfileWrites(_ h: MessagesHarness, sourceLocation: Sourc
                 "결과 문구를 규칙 밖에서 따로 그린다 — 두 줄이 서거나 사유가 뒤로 밀린다")
 
         let sheet = try Self.block(of: "private struct MessagesStickerSheet", in: code)
-        #expect(sheet.contains("MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice)"),
+        // 〔1.0.25 · A03〕 이 폰에서 끌 수 있으면 같은 줄이 '집중을 끄면…'으로(인자 하나 더 — V1025FocusToggleTests).
+        #expect(sheet.contains("MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: notice,"),
                 "이모티콘 시트가 집중 사유를 고르기 전에 안 띄운다(입력줄 줄은 시트 뒤에 가린다)")
         let pick = try Self.block(of: "private func pick(", in: code)
         #expect(pick.contains("store.focusBlock(for: peerID)"), "고른 뒤 실패 사유가 집중을 모른다 — '보내는 중'으로 접힌다")

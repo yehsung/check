@@ -10,20 +10,24 @@ import Testing
 struct RepairContractTests {
     // MARK: medium 2 — 비활성 채운 버튼
 
-    @Test("비활성 버튼은 라이트·다크 모두 fill2 + label2 — 옅은 파랑 판 위 흰 글자(1.1~1.3:1)로 돌아가지 않는다")
+    @Test("비활성 단추는 라이트·다크 모두 fill2 판 + label3Text 글(새 디자인 C03) — 옅은 판 위 흰 글자(1.1~1.3:1)로 돌아가지 않는다")
     func disabledButtonReadsInBothSchemes() throws {
         let buttons = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/AingButtons.swift")
-        #expect(buttons.contains("let disabledFill = !isEnabled && kind != .plain"),
-                "비활성 판이 다시 화면 모드로 갈린다")
+        // 꺼짐은 화면 모드로 갈리지 않고 투명도로 흐리지 않는다: 주 단추 = 회색 판, 모든 단추 = 글 3.
+        #expect(buttons.contains("let disabled = !isEnabled"), "비활성 판정이 사라졌다")
+        #expect(buttons.contains(".foregroundStyle(disabled ? MobileTheme.label3Text : foreground)"), "비활성 글이 글 3 이 아니다")
+        #expect(buttons.contains("Capsule().fill(disabled ? MobileTheme.fill2 : (chatAccent ? MobileTheme.chatAccentFill : MobileTheme.accentFill))"),
+                "비활성 주 단추가 회색 판이 아니다")
+        #expect(!buttons.contains("AingButtonMetrics.disabledOpacity"), "투명도로 흐리던 꺼짐이 되살아났다(라이트 1.1~1.3:1)")
         #expect(!buttons.contains("colorScheme == .dark && kind != .plain"), "라이트만 흐리게 하던 갈래가 되살아났다")
-        // 카드 위 · 화면 바탕 위 둘 다 4.5:1.
-        for (name, surface) in [("카드", MobileThemePalette.surface), ("바탕", MobileThemePalette.background)] {
+        // 카드 위 4.5:1 · 화면 바탕 위 4.4:1(라이트 4.47 — 꺼진 단추는 WCAG 1.4.3 대비 예외. 이 시험이 지키는 것은 '안 보임'으로 돌아가지 않는 것).
+        for (name, surface, floor) in [("카드", MobileThemePalette.surface, 4.5), ("바탕", MobileThemePalette.background, 4.4)] {
             let lightBack = MobileThemePalette.fill2.light.composited(over: surface.light)
             let darkBack = MobileThemePalette.fill2.dark.composited(over: surface.dark)
-            #expect(MobileThemePalette.label2.light.contrast(against: lightBack) >= 4.5,
-                    "\(name) 라이트 \(MobileThemePalette.label2.light.contrast(against: lightBack))")
-            #expect(MobileThemePalette.label2.dark.contrast(against: darkBack) >= 4.5,
-                    "\(name) 다크 \(MobileThemePalette.label2.dark.contrast(against: darkBack))")
+            #expect(MobileThemePalette.label3Text.light.contrast(against: lightBack) >= floor,
+                    "\(name) 라이트 \(MobileThemePalette.label3Text.light.contrast(against: lightBack))")
+            #expect(MobileThemePalette.label3Text.dark.contrast(against: darkBack) >= floor,
+                    "\(name) 다크 \(MobileThemePalette.label3Text.dark.contrast(against: darkBack))")
         }
     }
 
@@ -31,20 +35,22 @@ struct RepairContractTests {
 
     @Test("내 행(틴트) 안 파랑 칩은 칠하지 않는다 — 대조: 틴트 위 틴트는 라이트도 4.5:1 에 못 미친다")
     func meChipOnTintedRowIsOutlined() throws {
-        // 내 행 칠(`RankRowSurface.highlightFill`)은 iOS 전용 뷰라 숫자를 여기서 다시 적고 소스와 대조한다.
-        let highlightFill = 0.06
+        // 내 행 칠은 새 디자인 C16 토큰 `mineHighlight`(밝은 6% · 어두운 7%) — iOS 전용 뷰라 소스가 그 토큰을 쓰는지 대조한다.
         let rank = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileRankComponents.swift")
-        #expect(rank.contains("highlightFill = \(highlightFill)"), "내 행 칠 값이 바뀌었다 — 이 테스트의 숫자도 맞춰라")
-        let row = MobileThemePalette.accent.light
-            .opacity(highlightFill)
+        #expect(rank.contains("if isMine { shape.fill(MobileTheme.mineHighlight) }"), "내 행 칠이 토큰이 아니다 — 이 테스트의 계산도 맞춰라")
+        let row = MobileThemePalette.mineHighlight.light
             .composited(over: MobileThemePalette.surface.light)
         let chip = MobileThemePalette.accentTint.light.composited(over: row)
-        #expect(MobileThemePalette.accent.light.contrast(against: chip) < 4.5,
-                "대조가 깨졌다(칠한 칩이 통과한다면 테두리형이 필요 없다): \(MobileThemePalette.accent.light.contrast(against: chip))")
+        // 12-08 새 디자인 0단계: 라벤더 강조(#6346C4)는 옛 파랑보다 짙어 칠한 칩 위에서도 4.5:1 을 넘는다 — 테두리형은 이제
+        // 대비 때문이 아니라 위계(내 행 안에 칠을 또 겹치지 않는다) 규칙으로 남는다. 칩 모양은 부품 단계에서 다시 본다.
+        #expect(MobileThemePalette.accent.light.contrast(against: chip) >= 4.5,
+                "라벤더 강조가 칠한 칩 위에서 \(MobileThemePalette.accent.light.contrast(against: chip)):1")
+        // 대조군: 같은 칩 위 기호 전용 3단(label3)은 글자로 못 쓴다 — 이 계산이 실제로 가른다.
+        #expect(MobileThemePalette.label3.light.contrast(against: chip) < 4.5,
+                "대조가 깨졌다: label3 가 칩 위에서 \(MobileThemePalette.label3.light.contrast(against: chip)):1")
         #expect(MobileThemePalette.accent.light.contrast(against: row) >= 4.5,
                 "테두리형 칩 글자(행 바탕 위) \(MobileThemePalette.accent.light.contrast(against: row))")
-        let darkRow = MobileThemePalette.accent.dark
-            .opacity(highlightFill)
+        let darkRow = MobileThemePalette.mineHighlight.dark
             .composited(over: MobileThemePalette.surface.dark)
         #expect(MobileThemePalette.accent.dark.contrast(against: darkRow) >= 4.5,
                 "다크 테두리형 칩 글자 \(MobileThemePalette.accent.dark.contrast(against: darkRow))")
@@ -69,15 +75,21 @@ struct RepairContractTests {
 
     // MARK: medium 1 — 기권 확인
 
-    @Test("기권 확인은 불투명 시트(알림창 금지 — 나무판 색을 빨아들여 1.9:1 이었다)")
+    @Test("기권 확인은 불투명 상자(알림창 금지 — 나무판 색을 빨아들여 1.9:1 이었다) · 1.0.25 출시 전부터 판 위 가운데 상자")
     func resignConfirmIsOpaqueSheet() throws {
         let match = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesGomokuMatch.swift")
-        #expect(match.contains("AingConfirmSheet("), "기권 확인이 공용 확인 시트를 쓰지 않는다")
+        #expect(match.contains(".aingCenterConfirm(isPresented: $showsResignConfirm)") && match.contains("AingCenterConfirm("),
+                "기권 확인이 공용 가운데 상자를 쓰지 않는다")
+        let center = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/AingCenterConfirm.swift")
+        #expect(center.contains(".fill(MobileTheme.surface)") && center.contains("kind: destructive ? .destructive : .filled")
+                && center.contains("destructive: Bool = true") && center.contains("kind: .gray"), "가운데 상자 바탕이 불투명하지 않거나 단추가 앱 토큰이 아니다")
         #expect(!match.contains(".alert("), "기권 확인이 다시 시스템 알림창이다")
         let chrome = try IntegrationContractTests.code("Sources/CheckMobileKit/Components/SheetChrome.swift")
         #expect(chrome.contains("presentationBackground(MobileTheme.surface)"), "확인 시트 바탕이 불투명하지 않다")
-        #expect(chrome.contains("kind: .destructive") && chrome.contains("kind: .gray"),
-                "확인 시트 버튼이 앱 토큰(dangerTint 위 danger)이 아니다")
+        // 〔B5〕 확인 단추는 위험하면 `.destructive`(기본 — 기권 · 삭제), 아니면 주 단추. 취소는 `.gray`.
+        #expect(chrome.contains("kind: destructive ? .destructive : .filled") && chrome.contains("destructive: Bool = true")
+                && chrome.contains("kind: .gray"), "확인 시트 버튼이 앱 토큰(dangerTint 위 danger)이 아니다")
+        #expect(!match.contains("destructive: false"), "기권 확인이 위험 단추가 아니다")
         // dangerTint 위 danger 는 4.5:1(시스템 빨강 대신 쓰는 이유).
         let lightBack = MobileThemePalette.dangerTint.light.composited(over: MobileThemePalette.surface.light)
         let darkBack = MobileThemePalette.dangerTint.dark.composited(over: MobileThemePalette.surface.dark)
@@ -112,12 +124,13 @@ struct RepairContractTests {
 
     // MARK: medium 7 — 상점 '고름' vs '착용 중'
 
-    @Test("타일 표시는 뜻마다 다른 모양(고름 = 틴트 바탕 · 착용 = 테두리 + 체크) · 잠김 흐림은 두 화면 모두 없다")
+    @Test("타일 표시는 뜻마다 다른 모양(고름 = 틴트 바탕 · 착용 = 테두리 + 그림 위 딱지) · 잠김 흐림은 두 화면 모두 없다")
     func tileMarksDifferByMeaning() throws {
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift")
         #expect(views.contains("enum Mark") && views.contains("case picked") && views.contains("case equipped"))
         #expect(views.contains("mark == .picked ? MobileTheme.accent : MobileTheme.label"), "고른 타일 이름이 파랑이 아니다")
-        #expect(views.contains("if mark == .picked { shape.fill(MobileTheme.accentTint) }"), "고름이 틴트 바탕으로 서지 않는다")
+        // 〔새 디자인 2단계〕 틴트는 그림 칸 바탕에 선다(카드 바탕이 없어졌다) — 뜻은 같다.
+        #expect(views.contains("shape.fill(mark == .picked ? MobileTheme.accentTint : MobileTheme.surface)\n                .aspectRatio(1, contentMode: .fit)"), "고름이 틴트 바탕으로 서지 않는다")
         #expect(views.contains("if mark == .equipped {"), "체크·테두리가 착용 전용이 아니다")
         #expect(!views.contains("isSelected:"), "고름과 착용이 다시 한 깃발이다")
         #expect(!views.contains("saturation(isLocked"), "고르기에서만 그림을 흐리게 그린다(같은 데이터가 화면마다 다르다)")

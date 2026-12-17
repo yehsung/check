@@ -3,7 +3,8 @@ import CheckMobileShared
 import SwiftUI
 import UIKit
 
-/// 탭 막대 '나' 아이콘 = **착용 캐릭터 초상 + 근무 상태 링**(시안 b2 탭 막대 `.b-pt.b-is-working` — 11개 화면 모두 같다).
+/// 탭 막대 '나' 아이콘 = **착용 캐릭터 초상 + 테 · 링**(새 디자인 C13 '나' 칸 — 대표-12 ① #d_UZXsEuAZkARC):
+/// 고르면 라벤더 링 2(`accent`) · 안 골랐으면 **근무 중일 때만** 민트 링 2(`workingDot`) · 그 밖엔 얇은 테 1(`stroke`). 끊김 앰버 · 안 함 청회색 링은 없앴다.
 ///
 /// SF 기호 사람 아이콘을 쓰면 브랜드 정체성이 전 화면에서 빠진다(w15 검증 medium 4). 탭 막대는 SwiftUI 뷰가 아니라 `UIImage` 를
 /// 받으므로 `CharacterPortrait` 과 **같은 기하**(받침 원 · 그림 88% · 아래로 5% · 링 2pt + 틈 1.5pt)를 UIKit 으로 한 번 그려 캐시한다.
@@ -22,10 +23,10 @@ package enum CharacterTabIcon {
 
     /// 착용 캐릭터·표정·모드·화면 배율이 같으면 같은 이미지를 준다(디코드·렌더 1회).
     /// - Returns: 그림 리소스가 없으면 nil — 부르는 쪽이 SF 기호로 접는다.
-    package static func image(id: String?, mood: CharacterMood, isDark: Bool, scale: CGFloat) -> UIImage? {
+    package static func image(id: String?, mood: CharacterMood, selected: Bool, isDark: Bool, scale: CGFloat) -> UIImage? {
         let resolved = AingCharacterArt.resolvedID(id)
         let renderScale = max(1, scale)
-        let key = "\(resolved)|\(mood.rawValue)|\(isDark ? "d" : "l")|\(renderScale)"
+        let key = "\(resolved)|\(mood.rawValue)|\(selected ? "s" : "-")|\(isDark ? "d" : "l")|\(renderScale)"
         if let hit = cache[key] { return hit }
         guard let art = AingCharacterArt.portraitImage(id: resolved, expression: mood.expression) else { return nil }
         let traits = UITraitCollection(userInterfaceStyle: isDark ? .dark : .light)
@@ -52,15 +53,14 @@ package enum CharacterTabIcon {
                 height: artSide
             ))
             context.cgContext.restoreGState()
-            if let ring = mood.ring {
-                ringColor(ring).resolvedColor(with: traits).setStroke()
-                let stroke = UIBezierPath(ovalIn: CGRect(
-                    x: ringWidth / 2, y: ringWidth / 2,
-                    width: side - ringWidth, height: side - ringWidth
-                ))
-                stroke.lineWidth = ringWidth
-                stroke.stroke()
-            }
+            let ring = ring(mood: mood, selected: selected)
+            ring.color.resolvedColor(with: traits).setStroke()
+            let stroke = UIBezierPath(ovalIn: CGRect(
+                x: ring.width / 2, y: ring.width / 2,
+                width: side - ring.width, height: side - ring.width
+            ))
+            stroke.lineWidth = ring.width
+            stroke.stroke()
         }
         // 탭 막대가 제 색으로 칠하지 않게(초상은 원색 그대로).
         let image = drawn.withRenderingMode(.alwaysOriginal)
@@ -78,13 +78,11 @@ package enum CharacterTabIcon {
         }
     }
 
-    /// 링 색 — `CharacterPortrait.ringColor` 와 같은 규칙.
-    private static func ringColor(_ status: PresenceStatus) -> UIColor {
-        switch status {
-        case .working: return MobileTheme.uiColor(MobileThemePalette.workingDot)
-        case .pending: return MobileTheme.uiColor(MobileThemePalette.pendingDot)
-        case .off: return MobileTheme.uiColor(MobileThemePalette.offWorkDot)
-        }
+    /// 링 = 고름 라벤더 2 → 근무 중 민트 2 → 얇은 테 1(색만 모드를 따른다).
+    private static func ring(mood: CharacterMood, selected: Bool) -> (color: UIColor, width: CGFloat) {
+        if selected { return (MobileTheme.uiColor(MobileThemePalette.accent), ringWidth) }
+        if mood.ring == .working { return (MobileTheme.uiColor(MobileThemePalette.workingDot), ringWidth) }
+        return (MobileTheme.uiColor(MobileThemePalette.stroke), MobileTheme.hairline)
     }
 }
 #endif

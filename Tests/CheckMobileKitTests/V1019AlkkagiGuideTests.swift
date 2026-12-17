@@ -26,12 +26,12 @@ struct V1019AlkkagiGuideTests {
 
     @Test("글: 맥 C안과 같은 글자 — 폰은 취소 꼬리만 '돌 위로 되돌리면 취소'")
     func copy() {
-        #expect(AlkkagiPhoneGuideText.band(side: .black, placed: 2) == "내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 2/5")
-        #expect(AlkkagiPhoneGuideText.band(side: .white, placed: 0) == "내 진영(위 파란 칸)에 돌 5개를 놓으세요 · 0/5")
-        #expect(AlkkagiPhoneGuideText.placing(side: .black, placed: 3, player: nil) == "아래 파란 칸에 내 돌 5개를 놓으세요 (3/5)")
-        #expect(AlkkagiPhoneGuideText.placing(side: .white, placed: 1, player: .white) == "백돌 차례 — 위 파란 칸에 돌 5개를 놓으세요 (1/5)")
+        #expect(AlkkagiPhoneGuideText.band(side: .black, placed: 2) == "내 진영(아래 칸)에 돌 5개를 놓으세요 · 2/5")
+        #expect(AlkkagiPhoneGuideText.band(side: .white, placed: 0) == "내 진영(위 칸)에 돌 5개를 놓으세요 · 0/5")
+        #expect(AlkkagiPhoneGuideText.placing(side: .black, placed: 3, player: nil) == "아래 진영 칸에 내 돌 5개를 놓으세요 (3/5)")
+        #expect(AlkkagiPhoneGuideText.placing(side: .white, placed: 1, player: .white) == "백돌 차례 — 위 진영 칸에 돌 5개를 놓으세요 (1/5)")
         #expect(AlkkagiPhoneGuideText.placedWaiting == "준비 완료 — 상대가 놓기를 기다려요")
-        #expect(AlkkagiPhoneGuideText.placeRejected == "파란 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요")
+        #expect(AlkkagiPhoneGuideText.placeRejected == "내 진영 칸 안에, 다른 돌과 겹치지 않게 놓아 주세요")
         #expect(AlkkagiPhoneGuideText.opponentTurn("영희") == "영희님이 쏠 차례예요 — 기다려 주세요")
         #expect(AlkkagiPhoneGuideText.aiming(player: nil, holding: false, firstShotLimited: false) == "내 차례 — 내 돌을 뒤로 당겼다 놓으세요")
         #expect(AlkkagiPhoneGuideText.aiming(player: nil, holding: false, firstShotLimited: true)
@@ -40,7 +40,7 @@ struct V1019AlkkagiGuideTests {
         #expect(!AlkkagiPhoneGuideText.aiming(player: nil, holding: true, firstShotLimited: true).contains("Esc"), "폰에 Esc 가 없다")
         #expect(AlkkagiPhoneGuideText.handHint == "뒤로 당겼다 놓기")
         #expect(AlkkagiPhoneFirstTimeCoach.steps.map(\.title) == [
-            "파란 칸(내 진영)에 내 돌 5개를 숨겨 놓아요", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "상대 돌을 판 밖으로 모두 밀어내면 이겨요",
+            "내 진영 칸에 내 돌 5개를 숨겨 놓아요", "내 차례가 오면 내 돌을 뒤로 당겼다 놓아요", "상대 돌을 판 밖으로 모두 밀어내면 이겨요",
         ])
         #expect(AlkkagiPhoneFirstTimeCoach.shows(seen: false) && !AlkkagiPhoneFirstTimeCoach.shows(seen: true))
     }
@@ -55,11 +55,11 @@ struct V1019AlkkagiGuideTests {
             model.aim(start: AlkkagiVector(x: x, y: y), translation: AlkkagiVector(x: 0, y: 0))
             model.release()
         }
-        #expect(model.pullHintStone == nil && model.guideBandText == "내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 0/5")
+        #expect(model.pullHintStone == nil && model.guideBandText == "내 진영(아래 칸)에 돌 5개를 놓으세요 · 0/5")
         for x in [80.0, 190, 300, 410, 520] { place(x, 470) }
-        #expect(model.guideBandText == "내 진영(아래 파란 칸)에 돌 5개를 놓으세요 · 5/5")
+        #expect(model.guideBandText == "내 진영(아래 칸)에 돌 5개를 놓으세요 · 5/5")
         model.confirmPlacement()
-        #expect(model.guideBandText == "내 진영(위 파란 칸)에 돌 5개를 놓으세요 · 0/5", "연습 판은 지금 놓는 쪽")
+        #expect(model.guideBandText == "내 진영(위 칸)에 돌 5개를 놓으세요 · 0/5", "연습 판은 지금 놓는 쪽")
         for x in [80.0, 190, 300, 410, 520] { place(x, 130) }
         model.confirmPlacement()
         #expect(model.game.phase == .aiming && model.guideBandText == nil)

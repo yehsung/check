@@ -289,7 +289,8 @@ import Testing
         #expect(view.contains("onReport:reportAction(message),"))
         #expect(view.contains("GroupReportSheet(groups:groups,target:.chatMessage(groupID:groupID,messageID:id))"))
         // 〔1.0.24 · A46〕 뒤에 `onHide:` 가 붙었다(그룹장 · 부그룹장 [가리기] — V1024ChatHideTests).
-        #expect(view.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide)"), "글 말풍선 편집 메뉴의 신고 글자가 그룹 말이 아니다")
+        // 〔1.0.25 · '@이름'〕 그 뒤에 부른 자리 · 이름 누름 · 테두리가 붙었다(V1025GroupChatMentionTests).
+        #expect(view.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide,mentionBody:"), "글 말풍선 편집 메뉴의 신고 글자가 그룹 말이 아니다")
         #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 3, "이모티콘(1.0.22) · 사진 · 글 보이스오버 세 자리에 신고가 있어야 한다")
     }
 

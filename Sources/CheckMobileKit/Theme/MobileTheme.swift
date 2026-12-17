@@ -21,7 +21,21 @@ package enum MobileTheme {
     package static let separator = color(MobileThemePalette.separator)
     package static let glass = color(MobileThemePalette.glass)
     package static let glassLine = color(MobileThemePalette.glassLine)
+    /// 테 1pt(옛 `glassLine` — 새 디자인 12-08).
+    package static let stroke = color(MobileThemePalette.stroke)
+    /// 위 하이라이트(안쪽 위 1pt 결 테).
+    package static let highlight = color(MobileThemePalette.highlight)
+    /// 게임 그림 위 딱지 단색(흐림 없음).
+    package static let glassChip = color(MobileThemePalette.glassChip)
+    package static let accentOnGlass = color(MobileThemePalette.accentOnGlass)
     package static let bubbleIn = color(MobileThemePalette.bubbleIn)
+    /// 줄 · 카드 · 탭 알약 눌림(위에 더한다).
+    package static let pressedOverlay = color(MobileThemePalette.pressedOverlay)
+    /// 밝은 판만 들림 그림자 색(어두운 판 알파 0).
+    package static let liftShadow = color(MobileThemePalette.liftShadow)
+    /// 탭 막대 고른 칸 알약 · 안 고른 칸 잉크.
+    package static let tabPill = color(MobileThemePalette.tabPill)
+    package static let tabInkOff = color(MobileThemePalette.tabInkOff)
 
     // MARK: 글자
     package static let label = color(MobileThemePalette.label)
@@ -36,7 +50,15 @@ package enum MobileTheme {
     package static let accentTint = color(MobileThemePalette.accentTint)
     package static let accentLine = color(MobileThemePalette.accentLine)
     package static let onAccentFill = color(MobileThemePalette.onAccentFill)
+    /// 〔1.0.25 출시 전 · 대표 12-12〕 대화창 강조 — 밝은 모드는 라벤더(위 값과 같다), 어두운 모드만 1.0.24 파랑(`MobileThemePalette.chatAccent` 머리말).
+    package static let chatAccent = color(MobileThemePalette.chatAccent)
+    package static let chatAccentFill = color(MobileThemePalette.chatAccentFill)
+    package static let onChatAccentFill = color(MobileThemePalette.onChatAccentFill)
+    package static let chatAccentTint = color(MobileThemePalette.chatAccentTint)
+    package static let chatAccentLine = color(MobileThemePalette.chatAccentLine)
     package static let tabSelected = color(MobileThemePalette.tabSelected)
+    /// 내 줄 바탕(순위 · 명단의 '나').
+    package static let mineHighlight = color(MobileThemePalette.mineHighlight)
     package static let working = color(MobileThemePalette.working)
     package static let workingDot = color(MobileThemePalette.workingDot)
     package static let workingTint = color(MobileThemePalette.workingTint)
@@ -47,8 +69,14 @@ package enum MobileTheme {
     package static let pendingTint = color(MobileThemePalette.pendingTint)
     package static let danger = color(MobileThemePalette.danger)
     package static let dangerTint = color(MobileThemePalette.dangerTint)
+    /// 빨강 채움 위 글자 · 기호.
+    package static let onDanger = color(MobileThemePalette.onDanger)
     package static let aiToken = color(MobileThemePalette.aiToken)
     package static let badge = color(MobileThemePalette.badge)
+    /// 배지(= 강조 `accent` 값) 위 숫자 — 밝은 흰 · 어두운 잉크. `accent` 로 칠한 알약 위 글자에도 쓴다(같은 값).
+    package static let onBadge = color(MobileThemePalette.onBadge)
+    /// 막대 · 세그먼트 칠(진행 · 목표 막대).
+    package static let barFill = color(MobileThemePalette.barFill)
 
     // MARK: 메달
     package static let gold = color(MobileThemePalette.gold)
@@ -136,12 +164,23 @@ package enum MobileTheme {
 
     // MARK: 치수(4pt 계단 · 모서리는 .continuous)
 
-    /// 인셋 그룹·카드 모서리(22).
-    package static let groupRadius: CGFloat = 22
-    /// 캐릭터 타일 모서리(16).
-    package static let tileRadius: CGFloat = 16
-    /// 카드 안 2차 상자 · 입력칸 모서리(12).
-    package static let innerRadius: CGFloat = 12
+    // 반지름(새 디자인 12-08 — TOKENS §4-2 · 안드로이드 `AingDimens` 와 같은 값).
+    /// 카드 · 목록 묶음 · 무대 판 · 시트 위 모서리(24).
+    package static let radiusCard: CGFloat = 24
+    /// 게임 칸 그림 · 캐릭터 타일(22).
+    package static let radiusTile: CGFloat = 22
+    /// 한 줄 띠 · 입력칸 · 멘션 목록(18).
+    package static let radiusBand: CGFloat = 18
+    /// 그룹 표지 · 사진 · 코드 칸(14).
+    package static let radiusSmall: CGFloat = 14
+    /// 게임 엄지 그림 40 · 띠 안 그림 32(10).
+    package static let radiusThumb: CGFloat = 10
+    /// 인셋 그룹 · 카드 모서리 — 옛 이름(= `radiusCard` 24).
+    package static let groupRadius: CGFloat = radiusCard
+    /// 캐릭터 타일 모서리 — 옛 이름(= `radiusTile` 22).
+    package static let tileRadius: CGFloat = radiusTile
+    /// 카드 안 2차 상자 · 입력칸 모서리 — 옛 이름(= `radiusBand` 18).
+    package static let innerRadius: CGFloat = radiusBand
     /// 위젯 모서리(22).
     package static let widgetRadius: CGFloat = 22
     /// 카드 좌우 바깥 여백(16).
@@ -150,6 +189,10 @@ package enum MobileTheme {
     package static let titleMargin: CGFloat = 20
     /// 카드 안쪽 여백(16).
     package static let cardPadding: CGFloat = 16
+    /// 무대 판 안쪽 여백(20).
+    package static let stagePadding: CGFloat = 20
+    /// 목록 구분선 시작(줄 좌 16 + 기호 22 + 사이 12 = 50).
+    package static let dividerInset: CGFloat = 50
     /// 카드 사이 · 카드 안 줄 사이(12).
     package static let rowSpacing: CGFloat = 12
     /// 4pt 계단.
@@ -160,14 +203,36 @@ package enum MobileTheme {
     package static let space5: CGFloat = 20
     package static let space6: CGFloat = 24
     package static let space8: CGFloat = 32
-    /// 행 높이: 한 줄 44 · 두 줄 56 · 미니게임 48 · 팀 리그 64.
-    package static let rowHeight: CGFloat = 44
+    /// 행 높이: 한 줄 50 · 두 줄 56(새 디자인 — 둘뿐).
+    package static let rowHeight: CGFloat = 50
     package static let rowHeightTwoLine: CGFloat = 56
-    /// 구분선 두께(0.5pt).
-    package static let hairline: CGFloat = 0.5
+    /// 테 · 구분선 두께(1pt — 새 디자인).
+    package static let hairline: CGFloat = 1
 
-    // MARK: 글꼴 — Dynamic Type 을 따르는 텍스트 스타일만(고정 pt 금지). 시안 크기 ↔ 스타일:
-    // 큰 제목 34 = .largeTitle · 섹션 19 = .title3 bold · 행 이름 16 = .callout semibold · 부제 13 = .footnote · 칩 11 = .caption2 semibold.
+    // MARK: 글꼴 — Dynamic Type 을 따르는 텍스트 스타일만(고정 pt 금지). 새 디자인 글 단(TOKENS §3-2 · 안드로이드 `AingType` 과 같은 이름):
+    // type22 = .title2 bold · type17 = .headline · type16 = .callout · type15 = .subheadline · type13 = .footnote · type12 = .caption ·
+    // type11 = .caption2. 굵기는 500 · 600 · 700 셋. type32 · type26 · timer54 는 텍스트 스타일에 없는 크기라 `.aingType32()` 처럼 뷰에 건다.
+
+    package static let type22 = Font.system(.title2, design: .default, weight: .bold)
+    /// 17 / 600(시트 · 하위 머리 제목).
+    package static let type17 = Font.system(.headline, design: .default, weight: .semibold)
+    package static let type17Bold = Font.system(.headline, design: .default, weight: .bold)
+    package static let type17Num = Font.system(.body, design: .default, weight: .medium)
+    /// 16 / 500(줄 이름).
+    package static let type16 = Font.system(.callout, design: .default, weight: .medium)
+    package static let type16Strong = Font.system(.callout, design: .default, weight: .semibold)
+    /// 15 / 500(줄 값 · 안내 · 빈 화면 글).
+    package static let type15 = Font.system(.subheadline, design: .default, weight: .medium)
+    package static let type15Strong = Font.system(.subheadline, design: .default, weight: .semibold)
+    /// 13 / 500(부제 · 줄 안 안내).
+    package static let type13 = Font.system(.footnote, design: .default, weight: .medium)
+    package static let type13Strong = Font.system(.footnote, design: .default, weight: .semibold)
+    /// 12 / 600(딱지).
+    package static let type12 = Font.system(.caption, design: .default, weight: .semibold)
+    package static let type12Regular = Font.system(.caption, design: .default, weight: .medium)
+    /// 11 / 700(숫자 배지).
+    package static let type11 = Font.system(.caption2, design: .default, weight: .bold)
+    package static let type11Semi = Font.system(.caption2, design: .default, weight: .semibold)
 
     /// 숫자(SF Pro + `.monospacedDigit()` 를 뷰에서 함께 건다).
     package static func number(_ style: Font.TextStyle, weight: Font.Weight = .semibold) -> Font {
@@ -184,14 +249,14 @@ package enum MobileTheme {
         .system(style, design: .default, weight: .bold)
     }
 
-    /// 섹션 머리(19 bold).
-    package static let sectionTitle = Font.system(.title3, design: .default, weight: .bold)
-    /// 행 이름(16 semibold).
-    package static let rowTitle = Font.system(.callout, design: .default, weight: .semibold)
-    /// 행 부제(13).
-    package static let rowSubtitle = Font.footnote
-    /// 칩 글자(11 semibold).
-    package static let chip = Font.system(.caption2, design: .default, weight: .semibold)
+    /// 섹션 머리(= `type13Strong` 13 / 600 · 색 `label2`).
+    package static let sectionTitle = type13Strong
+    /// 행 이름(= `type16` 16 / 500).
+    package static let rowTitle = type16
+    /// 행 부제(= `type13` 13 / 500).
+    package static let rowSubtitle = type13
+    /// 칩 글자(= `type12` 12 / 600).
+    package static let chip = type12
 
     // MARK: 내부
 
@@ -239,6 +304,21 @@ extension View {
     /// `size`pt 를 기본으로 `style` 배율을 따라 커지는 글꼴. 예: 지금 탭 타이머 `.scaledFont(size: 48, weight: .semibold)`.
     package func scaledFont(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default, relativeTo style: Font.TextStyle = .largeTitle) -> some View {
         modifier(ScaledFontModifier(size: size, weight: weight, design: design, relativeTo: style))
+    }
+
+    /// 글 단 `type32`(탭 첫 화면 큰 제목 32 / 700 · 자간 −0.64).
+    package func aingType32() -> some View {
+        scaledFont(size: 32, weight: .bold, relativeTo: .largeTitle).tracking(-0.64)
+    }
+
+    /// 글 단 `type26`(26 / 700 · 자간 −0.52).
+    package func aingType26() -> some View {
+        scaledFont(size: 26, weight: .bold, relativeTo: .title).tracking(-0.52)
+    }
+
+    /// 글 단 `timer54`(근무 시간 54 / 500 · 자간 −1.89).
+    package func aingTimer54() -> some View {
+        scaledFont(size: 54, weight: .medium, relativeTo: .largeTitle).tracking(-1.89)
     }
 }
 #endif

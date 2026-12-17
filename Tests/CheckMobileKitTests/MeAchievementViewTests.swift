@@ -42,9 +42,10 @@ struct MeAchievementViewTests {
         let home = try Self.code(Self.tabPath)
         let stage = try #require(home.range(of: "MeStageCard(store: store)"))
         let row = try #require(home.range(of: "MeMissionsRow(store: store)"), "나 탭 루트에 [미션] 줄이 없다")
-        let records = try #require(home.range(of: "MeRecordsCard(store: store)"))
+        // 〔새 디자인 2단계 · 대표-07 ①〕 「지난주」 카드는 잔디 상세로 갔다 — [미션] 카드 다음은 '이번 주 근무 + 잔디'.
+        let records = try #require(home.range(of: "MeGrassCard(store: store)"))
         #expect(stage.upperBound < row.lowerBound && row.upperBound < records.lowerBound,
-                "루트 자리: 무대 → [미션] 줄 → 「지난주」")
+                "루트 자리: 무대 → [미션] 카드 → 이번 주 근무 + 잔디")
         #expect(!home.contains("MeWeeklyWorkCard(store: store)") && !home.contains("MeAchievementsSection(store: store)"),
                 "두 카드가 루트로 되돌아왔다 — 나 탭이 다시 화면 두 장을 넘는다")
 

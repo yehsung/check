@@ -15,7 +15,7 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     /// 폰은 1.0.15 에 열렸다(`phoneCases`).
     case crossy = "crossy"
     /// 2026-12-06 "아잉 언덕 드라이브"(대표 #d_BUsrA9tavC4Q — 시안·추천 그대로). 앞의 넷과 같은 이유로 **맨 뒤**다.
-    /// 맥 먼저 — 폰은 `phoneCases` 에 아직 없다(폰 판이 페달·딥링크와 같이 연다).
+    /// 맥 먼저 냈고, 폰은 다음 판(1.0.24 후보 — 가지 ios-hill-1206)이 페달 · 딥링크와 같이 연다(`phoneCases`).
     case hill = "hill"
     /// 2026-12-07 "아잉 탱크"(대표 #d_0YgTe8wFuxE2 "네모난 미니 탱크로" — 설계 tank/SPEC-v0.1 + v0.2 변경점). 앞의 넷과 같은 이유로
     /// **맨 뒤**다. 맥 먼저 — 폰은 `phoneCases` 에 아직 없다(폰 판이 두 막대 조작 · 딥링크와 같이 연다).
@@ -238,7 +238,13 @@ package enum MiniGameKind: String, CaseIterable, Identifiable, Codable, Sendable
     /// 운영 적용 2026-10-27 06:48 KST — 맥 0.3.67 이 그 서버로 점수를 올리고 있으므로 폰이 새로 확인할 것이 없다).
     /// ②·③은 이 판이 같이 냈다(`AingRoute.MiniGame.crossy` · `GamesCrossyCanvas` · `CrossyGestureTracker` ·
     /// `GamesPlayController` 의 여섯 갈래).
-    package static let phoneCases: [MiniGameKind] = [.timingBar, .flappy, .tetris, .crossy]
+    ///
+    /// **언덕 드라이브(2026-12-06 · 폰 1.0.24 후보)** — ②·③은 이 가지가 같이 낸다(`AingRoute.MiniGame.hill` · `GamesHillCanvas` ·
+    /// 페달 줄 `GamesHillPedalRow` · `GamesPlayController` 의 언덕 갈래). ⚠️ ①은 **아직이다**: 서버 혼자 판
+    /// (`20261206125521_minigame_hill.sql`)은 하네스에서만 돈 초안이다 — 이 줄을 단 빌드를 심사에 내기 전에 운영 적용 ·
+    /// `minigame_start_round('hill')` 실호출(ok) · `minigame_min_seconds('hill', 1000)` ≠ 0 을 먼저 확인한다.
+    /// **폰 1.0.24 — 아잉 탱크를 열었다**(`AingRoute.MiniGame.tank` · `GamesTankStage` 조작 띠 · `GamesPlayController` 의 tank 갈래와 같은 커밋).
+    package static let phoneCases: [MiniGameKind] = [.timingBar, .flappy, .tetris, .crossy, .hill, .tank]
 
     /// 폰에서 보이는 게임인가 — `phoneCases` 의 한 줄 판정(폰 화면이 낱낱의 kind 를 거를 때 쓰는 한 곳).
     package var isPhoneSupported: Bool { Self.phoneCases.contains(self) }

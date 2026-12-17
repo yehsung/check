@@ -5,13 +5,18 @@ import SwiftUI
 // 기반 공용 부품(SPEC-ios-build §1-2). 전부 `MobileTheme` 토큰만 쓰고, 글자는 Dynamic Type 텍스트 스타일이라
 // 큰 글자에서 잘리지 않고 줄바꿈한다. 탭 작업자는 고치지 말고 조합한다(모양을 바꿔야 하면 "기반 수정 요청").
 
-/// 카드(시안 B 인셋 그룹 한 장: 반경 22 · surface · 테두리 없음 · 안쪽 여백 16). 행 목록은 `InsetGroup` + `GroupRow`.
+/// 카드(새 디자인 C08: 반지름 24 · 1pt 테 + 위 빛 · 그림자 없음 · 안쪽 16 · 줄 사이 12). 행 목록은 `InsetGroup` + `GroupRow`.
+/// `.glass` = 뒤로 무엇이 지나갈 때만(떠 있는 작은 유리 — TOKENS §5).
 package struct AingCard<Content: View>: View {
+    package enum Surface: Sendable { case solid, glass }
+
     private let padding: CGFloat
+    private let surface: Surface
     private let content: Content
 
-    package init(padding: CGFloat = MobileTheme.cardPadding, @ViewBuilder content: () -> Content) {
+    package init(padding: CGFloat = MobileTheme.cardPadding, surface: Surface = .solid, @ViewBuilder content: () -> Content) {
         self.padding = padding
+        self.surface = surface
         self.content = content()
     }
 
@@ -22,10 +27,13 @@ package struct AingCard<Content: View>: View {
         }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(padding)
-            .background(
-                RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
-                    .fill(MobileTheme.surface)
-            )
+            .background {
+                let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusCard, style: .continuous)
+                switch surface {
+                case .solid: shape.fill(MobileTheme.surface).aingEdge(shape)
+                case .glass: FloatingGlassBackground(shape: shape)
+                }
+            }
     }
 }
 
@@ -82,10 +90,11 @@ package struct AvatarSpacer: View {
     }
 }
 
-/// 빈 상태(아이콘 · 제목 · 설명 · 선택 버튼).
+/// 빈 화면(새 디자인 C19): 가운데 · 위아래 32 · 기호 34 `label3` · 사이 12 · 제목(옛 화면 — 15 / 600 `label`) · 한 줄 15 / 500 `label2`
+/// · 사이 16 · 보조 단추 md 하나(채운 단추 아님). 아잉이 표정 그림은 자산이 오면(C18).
 package struct EmptyStateView: View {
     private let systemImage: String
-    private let title: String
+    private let title: String?
     private let message: String?
     private let actionTitle: String?
     private let action: (() -> Void)?
@@ -98,31 +107,45 @@ package struct EmptyStateView: View {
         self.action = action
     }
 
+    /// 〔새 디자인 §10 · C19〕 제목 줄 없는 꼴 — 기호 + 한 줄 15 / 500 `label2`(안드로이드 `EmptyState(message, icon)` 과 같은 꼴).
+    /// 카드 속 회색 한 줄로 그리던 빈 목록(순위 · 그룹 찾기)이 이것을 쓴다.
+    package init(systemImage: String, message: String, actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.systemImage = systemImage
+        self.title = nil
+        self.message = message
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
     package var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             Image(systemName: systemImage)
-                .font(.largeTitle)
-                .foregroundStyle(MobileTheme.accent)
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(MobileTheme.label3)
                 .accessibilityHidden(true)
-            Text(title)
-                .font(.headline)
-                .foregroundStyle(MobileTheme.label)
-                .multilineTextAlignment(.center)
+                .padding(.bottom, 12)
+            if let title {
+                Text(title)
+                    .font(MobileTheme.type15Strong)
+                    .foregroundStyle(MobileTheme.label)
+                    .multilineTextAlignment(.center)
+            }
             if let message {
                 Text(message)
-                    .font(.subheadline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, title == nil ? 0 : 4)
             }
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(AingPrimaryButtonStyle(fillsWidth: false))
-                    .padding(.top, 4)
+                    .buttonStyle(AingButtonStyle(.gray, size: .md))
+                    .padding(.top, 16)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 20)
+        .padding(.vertical, 32)
         .accessibilityElement(children: .combine)
     }
 }
@@ -141,7 +164,8 @@ package struct AingPrimaryButtonStyle: ButtonStyle {
     }
 }
 
-/// 한 줄 안내(오류·정보). 원인과 할 일을 말하는 문장을 넣는다.
+/// 줄 안 안내(새 디자인 C21): **바탕 없는 한 줄** · 기호 16(정보 `label3` · 경고 `pending` · 오류 `danger`) · 13 / 500 `label2`.
+/// 정보색 파랑은 없앴다. 원인과 할 일을 말하는 문장을 넣는다.
 package struct InlineNotice: View {
     package enum Kind: Sendable { case info, warning, error }
 
@@ -155,7 +179,7 @@ package struct InlineNotice: View {
 
     private var tint: Color {
         switch kind {
-        case .info: return MobileTheme.accent
+        case .info: return MobileTheme.label3
         case .warning: return MobileTheme.pending
         case .error: return MobileTheme.danger
         }
@@ -170,19 +194,18 @@ package struct InlineNotice: View {
     }
 
     package var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol)
+                .font(.system(size: 16, weight: .regular))
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.footnote)
-                .foregroundStyle(MobileTheme.label)
+                .font(MobileTheme.type13)
+                .foregroundStyle(MobileTheme.label2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tint.opacity(0.12)))
+        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }
@@ -216,8 +239,8 @@ package struct RetryButton: View {
     }
 }
 
-/// 보조 버튼 모양(캡슐 · accentTint 틴트 · **보이는 캡슐이 최소 44×44** — `AingButtonStyle(.tinted)` 의 44pt 판) — `RetryButton` · 설정 앱 열기 같은 한 줄 보조 동작.
-/// `.buttonStyle(.bordered)` 는 캡슐이 약 32~35pt 라 쓰지 않는다(통합 검증 실측).
+/// 보조 단추 모양(새 디자인 C04 `.secondary` md — surface + 1pt 테 + 위 빛 · 15 / 500 `label` · **보이는 캡슐이 최소 44×44**)
+/// — `RetryButton` · 설정 앱 열기 같은 한 줄 보조 동작. `.buttonStyle(.bordered)` 는 캡슐이 약 32~35pt 라 쓰지 않는다(통합 검증 실측).
 package struct AingSecondaryButtonStyle: ButtonStyle {
     /// HIG 최소 누름 영역(pt).
     package static let minimumTarget: CGFloat = 44
@@ -227,13 +250,13 @@ package struct AingSecondaryButtonStyle: ButtonStyle {
 
     package func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(MobileTheme.accent)
+            .font(MobileTheme.type15)
+            .foregroundStyle(isEnabled ? MobileTheme.label : MobileTheme.label3Text)
             .lineLimit(1)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .frame(minWidth: Self.minimumTarget, minHeight: Self.minimumTarget)
-            .background(Capsule().fill(configuration.isPressed ? MobileTheme.accent.opacity(0.22) : MobileTheme.accentTint))
-            .opacity(isEnabled ? 1 : 0.6)
+            .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
+            .opacity(configuration.isPressed && isEnabled ? 0.75 : 1)
             .contentShape(Capsule())
             .fixedSize()
     }
@@ -261,10 +284,11 @@ package struct LoadFailureRow: View {
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 18, weight: .regular))
                     .foregroundStyle(MobileTheme.pending)
                     .accessibilityHidden(true)
                 Text(text)
-                    .font(.subheadline)
+                    .font(MobileTheme.type15)
                     .foregroundStyle(MobileTheme.label2)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -273,11 +297,11 @@ package struct LoadFailureRow: View {
                 RetryButton(isRetrying: isRetrying, action: retry)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: MobileTheme.rowHeight, alignment: .leading)
     }
 }
 
-/// 불러오는 중 한 줄.
+/// 불러오는 중 한 줄(새 디자인 C19: 줄 높이 50 · 도는 원 `label2` + 15 / 500 `label2`).
 package struct LoadingRow: View {
     private let text: String
 
@@ -288,13 +312,192 @@ package struct LoadingRow: View {
     package var body: some View {
         HStack(spacing: 10) {
             ProgressView()
+                .controlSize(.small)
+                .tint(MobileTheme.label2)
             Text(text)
-                .font(.subheadline)
+                .font(MobileTheme.type15)
                 .foregroundStyle(MobileTheme.label2)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, 8)
+        .frame(minHeight: MobileTheme.rowHeight)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// 숫자 배지(새 디자인 C07 — 안드로이드 `CountBadge` 와 같은 값): 높이 18 · 최소 폭 18 · 좌우 5 · `accentFill` + `onAccentFill` 11 / 700
+/// · 조용(알림 끈 방) = `fill` + `label2` · 0 이하 = 그리지 않음 · 100 이상 '99+'. 글자가 커져도 상한 xxxLarge.
+package struct CountBadge: View {
+    private let count: Int
+    private let muted: Bool
+
+    package init(_ count: Int, muted: Bool = false) {
+        self.count = count
+        self.muted = muted
+    }
+
+    package var body: some View {
+        if count > 0 {
+            Text(CountBadgeRule.text(count))
+                .font(MobileTheme.type11.monospacedDigit())
+                .foregroundStyle(muted ? MobileTheme.label2 : MobileTheme.onAccentFill)
+                .lineLimit(1)
+                .padding(.horizontal, 5)
+                .frame(minWidth: 18, minHeight: 18)
+                .background(Capsule().fill(muted ? MobileTheme.fill : MobileTheme.accentFill))
+                .fixedSize()
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        }
+    }
+}
+
+/// 칸 막대(새 디자인 C14 — 주간 단계 · 첫 안내 쪽 점): `count` 칸 · 사이 4 · 높이 6 · 빈 칸 `fill` · 찬 칸 `accent`.
+package struct StepBar: View {
+    private let count: Int
+    private let filled: Int
+
+    package init(count: Int, filled: Int) {
+        self.count = max(0, count)
+        self.filled = filled
+    }
+
+    package var body: some View {
+        HStack(spacing: 4) {
+            ForEach(0..<count, id: \.self) { index in
+                Capsule()
+                    .fill(index < filled ? MobileTheme.accent : MobileTheme.fill)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 6)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityValue(Text("\(min(max(filled, 0), count))/\(count)"))
+    }
+}
+
+/// 띠 한 줄(새 디자인 C21): 최소 52 · 반지름 18 · 좌우 12 · 사이 10 · `surface` + 테 · 위 빛(맨 위에 떠 있으면 `floating`).
+/// 앞(얼굴 32 등) · 글(앞 15 / 600 + 뒤 15 / 500 `label2`) · 끝(13 / 600 `accent`) · 누르는 띠면 꺾쇠 16 `label3` · 눌림 75%.
+package struct InfoBand<Leading: View>: View {
+    private let title: String
+    private let detail: String?
+    private let trailingText: String?
+    /// 끝 글 앞 점 7(사이 6 · `accent`) — 할 일(예: 게임 띠 '● 내 차례'). 기본 꺼짐.
+    private let trailingDot: Bool
+    private let floating: Bool
+    private let action: (() -> Void)?
+    private let leading: Leading
+
+    package init(_ title: String, detail: String? = nil, trailingText: String? = nil, trailingDot: Bool = false, floating: Bool = false,
+                 action: (() -> Void)? = nil, @ViewBuilder leading: () -> Leading) {
+        self.title = title
+        self.detail = detail
+        self.trailingText = trailingText
+        self.trailingDot = trailingDot
+        self.floating = floating
+        self.action = action
+        self.leading = leading()
+    }
+
+    package var body: some View {
+        if let action {
+            Button(action: action) { band(chevron: true) }
+                .buttonStyle(PressedOpacityStyle())
+        } else {
+            band(chevron: false)
+        }
+    }
+
+    private func band(chevron: Bool) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        return HStack(spacing: 10) {
+            leading
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.label).lineLimit(2)
+                if let detail {
+                    Text(detail).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+            if let trailingText {
+                HStack(spacing: 6) {
+                    if trailingDot { Circle().fill(MobileTheme.accent).frame(width: 7, height: 7) }
+                    Text(trailingText).font(MobileTheme.type13Strong).foregroundStyle(MobileTheme.accent).lineLimit(1)
+                }
+            }
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(MobileTheme.label3)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .background {
+            if floating { FloatingGlassBackground(shape: shape) } else { shape.fill(MobileTheme.surface).aingEdge(shape) }
+        }
+        .contentShape(shape)
+    }
+}
+
+extension InfoBand where Leading == EmptyView {
+    package init(_ title: String, detail: String? = nil, trailingText: String? = nil, floating: Bool = false, action: (() -> Void)? = nil) {
+        self.init(title, detail: detail, trailingText: trailingText, floating: floating, action: action) { EmptyView() }
+    }
+}
+
+/// 토스트(새 디자인 C21): 떠 있는 작은 유리 알약 · 최소 44 · 좌우 16 · 기호 17 `label2` · 15 / 500 `label` · 동작 15 / 600 `accent`
+/// · 그림자 없음 · 두 줄까지(두 줄이면 반지름 18). 자리 · 보이는 시간은 부르는 화면이 정한다(아래 · 탭 막대 위 12 · 3초).
+package struct AingToast: View {
+    private let text: String
+    private let systemImage: String?
+    private let symbolTint: Color
+    private let actionTitle: String?
+    private let action: (() -> Void)?
+
+    /// `symbolTint` — 기호 색(기본 `label2` · 실패 알림은 `danger` — 글은 늘 `label`).
+    package init(_ text: String, systemImage: String? = nil, symbolTint: Color = MobileTheme.label2,
+                 actionTitle: String? = nil, action: (() -> Void)? = nil) {
+        self.text = text
+        self.systemImage = systemImage
+        self.symbolTint = symbolTint
+        self.actionTitle = actionTitle
+        self.action = action
+    }
+
+    package var body: some View {
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        HStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 17, weight: .regular))
+                    .foregroundStyle(symbolTint)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(MobileTheme.type15)
+                .foregroundStyle(MobileTheme.label)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action)
+                    .buttonStyle(AingButtonStyle(.plain, size: .md))
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, actionTitle == nil ? 16 : 6)
+        .padding(.vertical, 6)
+        .frame(minHeight: AingButtonMetrics.minimumTarget)
+        .background(FloatingGlassBackground(shape: shape))
+    }
+}
+
+/// 띠 · 카드 전체를 누를 때(눌림 = 불투명도 75%).
+package struct PressedOpacityStyle: ButtonStyle {
+    package init() {}
+
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
 

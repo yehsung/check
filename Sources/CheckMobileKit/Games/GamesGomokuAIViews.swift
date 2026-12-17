@@ -13,36 +13,9 @@ struct GamesGomokuAIEntryCard: View {
     let onPlay: () -> Void
 
     var body: some View {
-        let enabled = store.canStartAIMatch
-        InsetGroup {
-            Button(action: onPlay) {
-                GroupRow(divider: .none, minHeight: 56) {
-                    GamesGomokuAIPortrait(size: 36)
-                        .opacity(enabled ? 1 : 0.5)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(GomokuPhoneText.aiButton)
-                            .font(MobileTheme.rowTitle)
-                            .foregroundStyle(enabled ? MobileTheme.label : MobileTheme.label2)
-                        Text(GomokuPhoneText.aiButtonHelp)
-                            .font(MobileTheme.rowSubtitle)
-                            .foregroundStyle(MobileTheme.label2)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 8)
-                    if enabled {
-                        Image(systemName: "chevron.right")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(MobileTheme.label3)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .contentShape(Rectangle())
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            .disabled(!enabled)
-            .accessibilityHint(GomokuPhoneText.aiPromptCaption)
-        }
+        // 〔새 디자인 4단계 · 로비 틀〕 연습 상대 카드 공용(로봇 아잉 얼굴 40) — 글 · 막힘 · 힌트 그대로.
+        GamesLobbyPracticeCard(title: GomokuPhoneText.aiButton, subtitle: GomokuPhoneText.aiButtonHelp,
+                               enabled: store.canStartAIMatch, hint: GomokuPhoneText.aiPromptCaption, action: onPlay)
     }
 }
 

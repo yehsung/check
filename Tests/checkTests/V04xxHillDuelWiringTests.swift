@@ -73,9 +73,11 @@ struct V04xxHillDuelWiringTests {
                 "깨어남은 별도 블록(이웃 블록 글자 계약을 안 깬다)")
         #expect(WorkTimerStore.isDuelRoomGameSignal(.hillDuelSignal), "언덕 1:1 초인종도 대기방 숨을 부른다(방 판이 선다)")
         #expect(!WorkTimerStore.isDuelRoomGameSignal(.megaphoneSignal), "기준선")
-        // 폰은 아직 판을 잇지 않는다 — 빈 갈래 한 줄(drain 이 아니다).
+        // 폰(아이폰 1.0.25)은 판을 이었다 — 맥이 비워 두던 가지가 진짜 배선이다(하나만 · drain 이 아니다 · 소켓 다시 붙음 따라잡기).
         let runner = try hwRepo("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift")
-        #expect(hwCount("case .hillDuelSignal: break", in: runner) == 1)
+        #expect(hwCount("case .hillDuelSignal", in: runner) == 1 && runner.contains("case .hillDuelSignal: hillDuel?.handleSignal()"),
+                "폰 초인종 가지가 언덕 1:1 스토어를 안 부른다")
+        #expect(runner.contains("hillDuel?.realtimeDidJoin()"), "폰 소켓 다시 붙음 따라잡기가 없다")
     }
 
     // MARK: 소유자

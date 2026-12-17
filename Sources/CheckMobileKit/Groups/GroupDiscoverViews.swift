@@ -1,5 +1,6 @@
 #if os(iOS)
 import CheckCore
+import PhotosUI
 import SwiftUI
 
 // 새 그룹 만들기(명세 6) · 공개 그룹 찾기(7-1) · 미리보기 시트(7-2 · 링크 미리보기 10) · 신고 시트(7-3).
@@ -19,6 +20,14 @@ struct GroupCreateSheet: View {
     /// 이 화면을 연 때의 uuid — 두 번 눌러도 그룹은 하나(계약 l.407).
     @State private var requestID = UUID().uuidString.lowercased()
     @State private var isSending = false
+    /// 〔1.0.25 · 만들 때 사진 필수 §1〕 고른 사진(자르기 [완료]의 384 JPEG · 메모리에만 — 시트를 닫으면 버린다) · 미리보기.
+    @State private var photoJPEG: Data?
+    @State private var photoPreview: UIImage?
+    @State private var pickedPhoto: PhotosPickerItem?
+    /// 사진 없이 [만들기]를 눌렀다(칸 · 아래 글 빨강 — 사진을 고르면 원래대로) · 흔들림 횟수.
+    @State private var photoMissingShown = false
+    @State private var nudges = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -31,10 +40,30 @@ struct GroupCreateSheet: View {
         }
         .groupToast(groups)
         .interactiveDismissDisabled(isSending)
+        #if DEBUG
+        .task {
+            guard let mode = MobileDemoGroups.createPhoto() else { return }
+            draft.name = "새벽 커피단"
+            if mode == "picked", let url = MobileArtNames.url(MobileArtNames.hub("tetris"), ext: "webp"),
+               let image = UIImage(contentsOfFile: url.path), let jpeg = image.jpegData(compressionQuality: 0.85) {
+                photoJPEG = jpeg
+                photoPreview = UIImage(data: jpeg)
+            } else if mode == "nudge" {
+                photoMissingShown = true
+            }
+        }
+        #endif
     }
 
     private var form: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let photoNeeded = groups.teamPhotoOpen
+        let ready = GroupsRules.canSubmitCreate(name: draft.name, photoOpen: photoNeeded, hasPhoto: photoJPEG != nil)
+        return VStack(alignment: .leading, spacing: 8) {
+            // 〔1.0.25 · 만들 때 사진 필수 §1〕 맨 위 가운데 사진 칸 — 사진 문이 열렸을 때만(닫히면 지금 그대로 사진 없이 만든다).
+            if photoNeeded {
+                photoField
+                    .padding(.bottom, MobileTheme.space3)
+            }
             InsetGroup {
                 GroupRow(divider: .none) {
                     TextField(GroupsText.namePlaceholder, text: $draft.name)
@@ -56,7 +85,7 @@ struct GroupCreateSheet: View {
                         Text(GroupsText.approvalDetail).font(.footnote).foregroundStyle(MobileTheme.label2)
                     }
                     Spacer(minLength: MobileTheme.space2)
-                    Toggle(GroupsText.approvalSwitch, isOn: $draft.needsApproval).labelsHidden().tint(MobileTheme.accentFill)
+                    Toggle(GroupsText.approvalSwitch, isOn: $draft.needsApproval).labelsHidden().tint(MobileTheme.accent)
                 }
                 GroupRow(divider: .none, minHeight: MobileTheme.rowHeightTwoLine) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -64,7 +93,7 @@ struct GroupCreateSheet: View {
                         Text(GroupsText.goalStepperNote).font(.footnote).foregroundStyle(MobileTheme.label2)
                     }
                     Spacer(minLength: MobileTheme.space2)
-                    Stepper(GroupsText.goalSheetTitle, value: $draft.weeklyGoalHours, in: 1...80).labelsHidden()
+                    Stepper(GroupsText.goalSheetTitle, value: $draft.weeklyGoalHours, in: GroupsRules.goalHoursRange).labelsHidden()
                 }
             }
             .padding(.top, 14)
@@ -85,9 +114,79 @@ struct GroupCreateSheet: View {
                 }
             }
             .buttonStyle(AingButtonStyle(.filled, size: .lg, fillsWidth: true))
-            .disabled(GroupsRules.validGroupName(draft.name) == nil || isSending)
+            .disabled(!ready || isSending)
+            // 사진이 없어 꺼진 [만들기]를 누르면 사진 칸이 흔들린다(서버를 부르지 않는다 — 안드로이드 GroupSubmitNudgeCover 와 같은 꼴).
+            .overlay {
+                if photoNeeded, photoJPEG == nil, !isSending {
+                    Color.clear.contentShape(Rectangle()).onTapGesture(perform: nudgePhoto)
+                        .accessibilityHidden(true)
+                }
+            }
+            if photoNeeded, !ready {
+                Text(GroupsText.createHint).font(MobileTheme.type13).foregroundStyle(MobileTheme.label3Text)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, MobileTheme.space1)
+            }
         }
         .disabled(isSending)
+        .groupPhotoPickFlow(groups: groups, picked: $pickedPhoto) { jpeg in
+            photoJPEG = jpeg
+            photoPreview = UIImage(data: jpeg)
+            photoMissingShown = false
+        }
+    }
+
+    /// 96 정사각 · 모서리 20. 빈 칸 = surface2 + 점선 테 1.5 label3 + 카메라 28 label2 · 고른 뒤 = 미리보기 + 연필 원 28 ·
+    /// 사진 없이 [만들기] 누름 = 한 번 흔들림 + 테 · 기호 · 아래 글 danger. 읽는 말은 칸 하나(단추)가 한다.
+    private var photoField: some View {
+        let shape = RoundedRectangle(cornerRadius: GroupCreatePhotoLayout.radius, style: .continuous)
+        let picked = photoJPEG != nil
+        let missing = photoMissingShown && !picked
+        let caption = picked ? GroupsText.createPicked : (missing ? GroupsText.createNeedPhoto : GroupsText.createPick)
+        let captionColor = picked ? MobileTheme.label3Text : (missing ? MobileTheme.danger : MobileTheme.label2)
+        return VStack(spacing: MobileTheme.space2) {
+            PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                ZStack(alignment: .bottomTrailing) {
+                    Group {
+                        if picked, let photoPreview {
+                            Image(uiImage: photoPreview).resizable().scaledToFill()
+                                .frame(width: GroupCreatePhotoLayout.slot, height: GroupCreatePhotoLayout.slot)
+                                .clipShape(shape)
+                                .overlay(shape.strokeBorder(Color.black.opacity(0.10), lineWidth: 1))
+                        } else {
+                            shape.fill(missing ? MobileTheme.dangerTint : MobileTheme.surface2)
+                                .overlay(shape.strokeBorder(missing ? MobileTheme.danger : MobileTheme.label3,
+                                                            style: StrokeStyle(lineWidth: GroupCreatePhotoLayout.dashStroke, dash: [6, 4])))
+                                .overlay(Image(systemName: "camera.fill").font(.system(size: GroupCreatePhotoLayout.camera))
+                                    .foregroundStyle(missing ? MobileTheme.danger : MobileTheme.label2))
+                                .frame(width: GroupCreatePhotoLayout.slot, height: GroupCreatePhotoLayout.slot)
+                        }
+                    }
+                    if picked {
+                        Circle().fill(MobileTheme.accentFill)
+                            .overlay(Image(systemName: "pencil").font(.system(size: 14, weight: .semibold)).foregroundStyle(MobileTheme.onAccentFill))
+                            .overlay(Circle().strokeBorder(MobileTheme.background, lineWidth: 2))
+                            .frame(width: GroupCreatePhotoLayout.pencil, height: GroupCreatePhotoLayout.pencil)
+                            .offset(x: 6, y: 6)
+                    }
+                }
+                .modifier(GroupPhotoShake(travel: CGFloat(nudges)))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(picked ? GroupsText.createPickedSpoken : caption)
+            Text(caption).font(MobileTheme.type13.weight(.medium)).foregroundStyle(captionColor)
+                .accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func nudgePhoto() {
+        photoMissingShown = true
+        if !reduceMotion {
+            withAnimation(.linear(duration: GroupCreatePhotoLayout.shakeSeconds)) { nudges += 1 }
+        }
+        AccessibilityNotification.Announcement(GroupsText.createNeedPhoto).post()
     }
 
     private func visibilityOption(isPublic: Bool) -> some View {
@@ -139,14 +238,41 @@ struct GroupCreateSheet: View {
     private func send() {
         guard !isSending else { return }
         isSending = true
+        // 〔1.0.25 · §2〕 만들기 → (사진 문이 열렸으면) begin → 올리기 → set 동안 시트를 닫지 않고 [만들기] 자리에 진행 표시.
+        let jpeg = groups.teamPhotoOpen ? photoJPEG : nil
         Task {
-            let created = await groups.create(draft, requestID: requestID, now: now())
+            let created = await groups.createWithPhoto(draft, requestID: requestID, now: now(), jpeg: jpeg)
             isSending = false
             if let created {
                 dismiss()
                 onCreated(created)
             }
         }
+    }
+}
+
+/// 〔1.0.25 · 만들 때 사진 필수 §1〕 만들기 사진 칸 값(안드로이드 GroupCreatePhotoLayout 과 같은 값).
+enum GroupCreatePhotoLayout {
+    static let slot: CGFloat = 96
+    static let radius: CGFloat = 20
+    static let camera: CGFloat = 28
+    static let pencil: CGFloat = 28
+    static let dashStroke: CGFloat = 1.5
+    /// 흔들림 좌우 폭 · 시간(0.35초 · 두 번 오감).
+    static let shake: CGFloat = 6
+    static let shakeSeconds: Double = 0.35
+}
+
+/// 사진 칸 흔들림 — `travel` 이 정수 하나 오를 때 좌우 6pt 로 두 번 오가고 제자리에 선다.
+private struct GroupPhotoShake: GeometryEffect {
+    var travel: CGFloat
+    var animatableData: CGFloat {
+        get { travel }
+        set { travel = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: GroupCreatePhotoLayout.shake * sin(travel * .pi * 4), y: 0))
     }
 }
 
@@ -223,22 +349,16 @@ struct GroupFindView: View {
 
     @ViewBuilder
     private var emptyState: some View {
+        // 〔새 디자인 §10 · C19〕 실패 = 공용 실패 줄 · 비었음 = 카드 밖 가운데 빈 화면(옛 카드 속 회색 한 줄).
         if groups.publicFailed {
             InsetGroup {
-                HStack {
-                    Text(GroupsText.findFailed).font(.subheadline).foregroundStyle(MobileTheme.label2)
-                    Spacer(minLength: 0)
-                    RetryButton { Task { await groups.loadPublic(query: query) } }
-                }
-                .padding(MobileTheme.cardPadding)
+                LoadFailureRow(GroupsText.findFailed) { Task { await groups.loadPublic(query: query) } }
+                    .padding(MobileTheme.cardPadding)
             }
         } else if groups.publicLoading || !groups.publicLoaded {
             InsetGroup { LoadingRow().padding(.horizontal, MobileTheme.cardPadding) }
         } else {
-            InsetGroup {
-                Text(GroupsRules.publicEmptyText(query: groups.publicQuery)).font(.subheadline).foregroundStyle(MobileTheme.label2)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(MobileTheme.cardPadding)
-            }
+            EmptyStateView(systemImage: "magnifyingglass", message: GroupsRules.publicEmptyText(query: groups.publicQuery))
         }
     }
 
@@ -288,6 +408,10 @@ private struct GroupPublicRow: View {
                         }
                         Text(GroupsText.publicLine(memberCount: row.memberCount, goalHours: row.weeklyGoalHours))
                             .font(.footnote).foregroundStyle(MobileTheme.label2).lineLimit(1)
+                        // 〔1.0.25 · GGL §3-2〕 들기 전에 막힌 게임을 안다(이미 든 그룹이면 안 그림).
+                        if let line = row.gameBlocksLine, !row.isMember {
+                            Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     Spacer(minLength: 0)
                 }
@@ -310,7 +434,8 @@ private struct GroupPublicRow: View {
         } else if row.pendingRequestID != nil {
             Text(GroupsText.waitingApproval).font(.caption.weight(.semibold)).foregroundStyle(MobileTheme.pending)
         } else {
-            Button(GroupsText.enter, action: onJoin)
+            // 〔B11e ④ · 두 폰 합의 12-11〕 승인제 그룹 = [요청](바로 들어가지 않는다는 것이 글자로 보인다) · 아니면 [들어가기].
+            Button(row.needsApproval ? GroupsText.requestShort : GroupsText.enter, action: onJoin)
                 .buttonStyle(AingButtonStyle(.filled, size: .sm))
                 .disabled(joinDisabled)
         }
@@ -348,6 +473,10 @@ struct GroupPublicPreviewSheet: View {
                     }
                     Text(GroupsText.publicLine(memberCount: current.memberCount, goalHours: current.weeklyGoalHours))
                         .font(.subheadline).foregroundStyle(MobileTheme.label2)
+                    // 〔1.0.25 · GGL §3-2〕 들기 전 한 줄(이미 든 그룹이면 안 그림 — '들어오는 방식' 칩과 같이).
+                    if let line = current.gameBlocksLine, !current.isMember {
+                        Text(line).font(.footnote).foregroundStyle(MobileTheme.label2).multilineTextAlignment(.center)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
@@ -593,7 +722,7 @@ struct GroupReportSheet: View {
         case .group?: return GroupsText.reportGroupTitle
         case .groupPhoto?: return GroupsText.reportPhotoTitle
         case .chatMessage?: return GroupsText.reportMessageTitle
-        case .profile?: return GroupsText.reportProfileTitle(personName ?? "")
+        case .profile?, .duelMatch?, .duelRoom?: return GroupsText.reportProfileTitle(personName ?? "")
         }
     }
 }

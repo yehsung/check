@@ -7,10 +7,10 @@ import Testing
 /// 그룹 대화방 문(`mode == group ∧ groups_ui ∧ team_chat`)이 열렸을 때만 메시지 바로 아래에 선다(안드로이드 판 10 과 같은 자리 · 같은 글).
 @MainActor
 @Suite struct V1020SettingsPushTests {
-    @Test("줄: 문이 닫혀 있으면 지금 셋 그대로 · 열리면 메시지 바로 아래 '그룹 대화방' · 글은 안드로이드와 같다")
+    @Test("줄: 대화방 문이 열리면 메시지 바로 아래 '그룹 대화방' · 글은 안드로이드와 같다(〔1.0.25 · B02〕 가입 · 대결 줄은 V1025PushRowsTests)")
     func rows() {
-        #expect(PushKind.settingsRows(teamChatOpen: false) == [.message, .gomokuInvite, .feedbackReply])
-        #expect(PushKind.settingsRows(teamChatOpen: true) == [.message, .teamChat, .gomokuInvite, .feedbackReply])
+        #expect(!PushKind.settingsRows(teamChatOpen: false, groupsOpen: false).contains(.teamChat))
+        #expect(Array(PushKind.settingsRows(teamChatOpen: true, groupsOpen: false).prefix(2)) == [.message, .teamChat])
         #expect(PushKind.teamChat.settingTitle == "그룹 대화방")
         #expect(MeText.pushDetail(.teamChat) == "내 그룹 대화방에 새 글이 오면 알려 줘요.")
     }

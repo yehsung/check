@@ -97,52 +97,35 @@ struct GamesRummyResultView: View {
         .navigationBarBackButtonHidden(showsBoard)
     }
 
-    // MARK: 머리 카드 — 내 등수 · 내 루비
+    // MARK: 머리 카드 — 내 등수 · 내 루비 〔B14 · 새 디자인 4단계〕
+    // 판은 가로뿐이고(대표 "이 화면만 가로") 등수 화면은 세로라 판 위에 얹지 않는다 — 공용 결과 덮개와 **같은 모양 카드**(캐릭터 56 · 제목 type26 ·
+    // 까닭 한 줄 · 루비 증감)를 등수 화면 맨 위에 세우고, 판 보기(= 다른 게임의 접기)는 지금처럼 [최종 판]이 한다. 글 · 루비 값은 그대로.
 
     private func headline(_ match: RummyMatchState) -> some View {
         let mine = GamesRummyResultPlan.mine(match)
         let net = mine.map { GamesRummyResultPlan.net($0, stake: match.stake) }
-        let title = Text(mine.map { GamesRummyText.myResult(rank: $0.finalRank, forfeited: $0.state == .forfeit) } ?? GamesRummyText.resultTitle)
-            .font(MobileTheme.title(.title3))
-            .foregroundStyle(MobileTheme.label)
-        let reason = Text(GamesRummyText.endReason(match.endReason, winner: GamesRummyResultPlan.winnerName(match),
-                                                   winnerIsMe: GamesRummyResultPlan.winnerIsMe(match)))
-            .font(.footnote)
-            .foregroundStyle(MobileTheme.label2)
-            .fixedSize(horizontal: false, vertical: true)
-        return InsetGroup {
-            Group {
-                // 큰 글자에서는 한 줄에 다 못 싣는다(사유가 글자 하나 폭으로 접힌다) — 사유와 루비를 아래로 내린다.
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: MobileTheme.space1) {
-                        HStack(spacing: MobileTheme.space2) {
-                            title
-                            Spacer(minLength: 4)
-                            reactionButton
-                        }
-                        reason
-                        if let net { GamesRummyNetLabel(net: net, iconSize: 20, font: MobileTheme.number(.title3, weight: .bold)) }
-                    }
-                } else {
-                    HStack(spacing: MobileTheme.space2) {
-                        Image(systemName: mine?.isWinner == true ? "trophy.fill" : "flag.checkered")
-                            .font(.system(size: 22, weight: .bold))
-                            .foregroundStyle(mine?.isWinner == true ? MobileTheme.gold : MobileTheme.label2)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            title
-                            reason
-                        }
-                        Spacer(minLength: 4)
-                        if let net { GamesRummyNetLabel(net: net, iconSize: 20, font: MobileTheme.number(.title3, weight: .bold)) }
-                        reactionButton
-                    }
+        let tone: GamesResultTone = mine?.isWinner == true ? .won : (mine?.state == .forfeit ? .lost : .draw)
+        let me = GamesMeIdentity.current(store.context)
+        return GamesResultOverlay(title: mine.map { GamesRummyText.myResult(rank: $0.finalRank, forfeited: $0.state == .forfeit) } ?? GamesRummyText.resultTitle,
+                                  tone: tone,
+                                  reason: GamesRummyText.endReason(match.endReason, winner: GamesRummyResultPlan.winnerName(match),
+                                                                   winnerIsMe: GamesRummyResultPlan.winnerIsMe(match)),
+                                  ruby: net.map { ($0, GamesRummyText.net($0)) },
+                                  isFolded: .constant(false), foldable: false) {
+            CharacterPortrait(id: me.characterID, mood: .plain, size: GamesResultOverlayMetrics.portrait,
+                              expression: tone == .lost ? .negative : .neutral)
+        } extra: {
+            HStack(spacing: MobileTheme.space1) {
+                AingButton(GamesRummyText.finalBoard,
+                           systemImage: typeSize.isAccessibilitySize ? nil : "square.grid.3x2",
+                           kind: .tinted, size: .md) {
+                    store.setRummyFinalBoardShown(true)
                 }
+                .fixedSize()
+                reactionButton
             }
-            .padding(.leading, MobileTheme.cardPadding)
-            .padding(.trailing, onReaction == nil ? MobileTheme.cardPadding : 6)
-            .padding(.vertical, 10)
         }
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
@@ -160,36 +143,27 @@ struct GamesRummyResultView: View {
         }
     }
 
-    // MARK: 동작
+    // MARK: 동작 — 〔B14〕 화면 아래 고정 단추 줄 [나가기][한 판 더](다른 게임과 같은 자리 · 같은 흐름)
 
     private func actions(_ match: RummyMatchState) -> some View {
         let block = store.rummyEntryBlock
-        return VStack(spacing: MobileTheme.space1) {
-            if let hint = block.flatMap({ ChessPhoneText.entryBlockHint(playing: $0.text, blocked: .rummy) }) {
-                Text(hint)
-                    .font(.footnote)
-                    .foregroundStyle(MobileTheme.pending)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            AingButton(GamesRummyText.playAgain, systemImage: "arrow.clockwise", size: .lg, fillsWidth: true) {
-                playAgain(match)
-            }
-            .disabled(!GamesRummyResultPlan.canPlayAgain(isWorking: rummy.isWorking, blockedBy: block))
-            HStack(spacing: MobileTheme.space1) {
-                AingButton(GamesRummyText.finalBoard,
-                           systemImage: typeSize.isAccessibilitySize ? nil : "square.grid.3x2",
-                           kind: .gray, size: .md, fillsWidth: true) {
-                    store.setRummyFinalBoardShown(true)
+        return GamesBottomBar {
+            VStack(spacing: MobileTheme.space1) {
+                if let hint = block.flatMap({ ChessPhoneText.entryBlockHint(playing: $0.text, blocked: .rummy) }) {
+                    Text(hint)
+                        .font(MobileTheme.type13)
+                        .foregroundStyle(MobileTheme.pending)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                AingButton(GamesRummyText.toLobby, kind: .gray, size: .md, fillsWidth: true) {
-                    rummy.dismissResult()
-                }
+                GamesResultActions(againTitle: GamesRummyText.playAgain,
+                                   againDisabled: !GamesRummyResultPlan.canPlayAgain(isWorking: rummy.isWorking, blockedBy: block),
+                                   lobbyTitle: GamesRummyText.toLobby,
+                                   onLobby: { rummy.dismissResult() },
+                                   onAgain: { playAgain(match) })
             }
         }
-        .padding(.horizontal, MobileTheme.sideMargin)
-        .padding(.vertical, MobileTheme.space2)
-        // 버튼 줄이 글자를 끝까지 따라가면 등수 줄 칸을 다 먹고 [최종 판]이 말줄임이 된다(가장 큰 글자 실화면) — 여기까지만 키운다.
+        // 버튼 줄이 글자를 끝까지 따라가면 등수 줄 칸을 다 먹는다(가장 큰 글자 실화면) — 여기까지만 키운다.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
@@ -223,7 +197,7 @@ private struct GamesRummyNetLabel: View {
             Text(GamesRummyText.net(net))
                 .font(font)
                 .monospacedDigit()
-                .foregroundStyle(net > 0 ? MobileTheme.working : (net < 0 ? MobileTheme.danger : MobileTheme.label))
+                .foregroundStyle(net > 0 ? MobileTheme.accent : (net < 0 ? MobileTheme.label2 : MobileTheme.label))  // U-04 · 결과 덮개 루비 색과 같다
         }
         .fixedSize()
     }
@@ -244,7 +218,7 @@ private struct GamesRummyResultRow: View {
     private var forfeited: Bool { seat.state == .forfeit }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: MobileTheme.groupRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         let rack = seat.finalRack ?? []
         VStack(alignment: .leading, spacing: MobileTheme.space1) {
             if typeSize.isAccessibilitySize {
@@ -266,7 +240,7 @@ private struct GamesRummyResultRow: View {
             }
             if !rack.isEmpty {
                 Text(GamesRummyText.remainingCount(rack.count))
-                    .font(.caption)
+                    .font(MobileTheme.type12Regular)
                     .foregroundStyle(MobileTheme.label2)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: Self.tile.width, maximum: Self.tile.width), spacing: 3)],
                           alignment: .leading, spacing: 3) {
@@ -278,8 +252,10 @@ private struct GamesRummyResultRow: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(shape.fill(seat.isWinner == true ? MobileTheme.gold.opacity(0.12) : MobileTheme.surface))
-        .overlay(shape.stroke(isMe ? MobileTheme.accent : Color.clear, lineWidth: 1.5))
+        // 〔새 디자인 4단계 · RankRow〕 내 줄 = mineHighlight 칠 + accentLine 테 · 남의 줄 = surface + 머리카락 테(옛 1등 금빛 칠 없앰 — 1등은 등수 글자 accent · 왕관).
+        .background(shape.fill(MobileTheme.surface))
+        .background(shape.fill(isMe ? MobileTheme.mineHighlight : Color.clear))
+        .overlay(shape.stroke(isMe ? MobileTheme.accentLine : MobileTheme.stroke, lineWidth: isMe ? 1.5 : MobileTheme.hairline))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(GamesRummyText.resultRowAccessibility(rank: seat.finalRank, name: seat.displayName ?? "?", isMe: isMe,
                                                                   forfeited: forfeited, score: seat.finalScore, net: net, rackCount: rack.count))
@@ -287,9 +263,9 @@ private struct GamesRummyResultRow: View {
 
     private var rank: some View {
         Text(GamesRummyText.rank(seat.finalRank))
-            .font(.title3.weight(.heavy))
+            .font(MobileTheme.type17Num.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(seat.finalRank == 1 ? MobileTheme.gold : MobileTheme.label)
+            .foregroundStyle(seat.finalRank == 1 ? MobileTheme.accent : MobileTheme.label2)
             .lineLimit(1)
             .fixedSize()
     }
@@ -304,7 +280,7 @@ private struct GamesRummyResultRow: View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(seat.displayName ?? "?")
-                    .font(.subheadline.weight(.bold))
+                    .font(MobileTheme.type15Strong)
                     .foregroundStyle(MobileTheme.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -317,7 +293,7 @@ private struct GamesRummyResultRow: View {
                 if forfeited { chip(GamesRummyText.forfeitTag, tint: MobileTheme.danger) }
             }
             Text(GamesRummyText.score(seat.finalScore))
-                .font(.caption)
+                .font(MobileTheme.type12Regular)
                 .monospacedDigit()
                 .foregroundStyle(MobileTheme.label2)
                 .lineLimit(1)
@@ -325,7 +301,7 @@ private struct GamesRummyResultRow: View {
     }
 
     private var netLabel: some View {
-        GamesRummyNetLabel(net: net, iconSize: 16, font: MobileTheme.number(.headline, weight: .heavy))
+        GamesRummyNetLabel(net: net, iconSize: 16, font: MobileTheme.type15Strong)
     }
 
     private func chip(_ text: String, tint: Color) -> some View {

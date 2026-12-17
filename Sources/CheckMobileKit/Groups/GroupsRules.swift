@@ -146,18 +146,30 @@ package enum GroupsRules {
 
     /// 리그 줄 둘째 줄 앞부분: "12명" + (근무 중 있으면) "4명 근무 중" / (없으면) "근무 중 없음".
     package static func leagueWorkingText(_ row: GroupLeagueRowState) -> String {
-        row.workingCount > 0 ? GroupsText.workingCount(row.workingCount) : GroupsText.nobodyWorkingShort
+        if row.workingCount > 0 { return GroupsText.workingCount(row.workingCount) }
+        // 〔1.0.25 출시 전 R49〕 이번 주 기록이 아예 없으면 '이번 주 기록 없음'(안드로이드 leagueWorking 과 같은 갈림).
+        return row.averageSeconds > 0 ? GroupsText.nobodyWorkingShort : GroupsText.leagueNoRecord
     }
 
-    /// 사람 줄 둘째 줄(그림 ③): 초록 "지금 1시간 20분째" · "쉬는 중" · "연결 끊김" · "집중". 없으면 nil(줄 없음).
-    package static func personStatusText(_ status: GroupPersonRankRowState.Status?) -> String? {
-        switch status {
-        case .working(let seconds): return GroupsText.workingFor(hoursMinutes(seconds))
-        case .resting: return GroupsText.statusResting
-        case .disconnected: return GroupsText.statusDisconnected
-        case .focus: return GroupsText.statusFocus
-        case nil: return nil
-        }
+    /// 〔1.0.25 출시 전 R49 · 시안 §1-4〕 막대 길이 = 그 그룹의 **주간 목표 달성률**(1인당 평균 ÷ 목표, 0~1 에서 멈춤).
+    /// 전엔 1등과 견준 길이(`barFraction`)였다 — % 글과 막대가 같은 값을 말하게 바꾼다. 목표를 모르면 nil.
+    package static func leagueGoalProgress(_ row: GroupLeagueRowState) -> Double? {
+        guard let hours = row.weeklyGoalHours, hours > 0 else { return nil }
+        return min(1, max(0, Double(row.averageSeconds) / Double(hours * 3600)))
+    }
+
+    /// 〔R49〕 막대 오른쪽 '63%'(반올림은 0에서 먼 쪽 — 안드로이드 leaguePercent 와 같음). 평균 0 · 목표 모름은 '—'.
+    package static func leaguePercentText(_ row: GroupLeagueRowState) -> String {
+        guard row.averageSeconds > 0, let progress = leagueGoalProgress(row) else { return GroupsText.leagueNoPercent }
+        return "\(Int((progress * 100).rounded(.toNearestOrAwayFromZero)))%"
+    }
+
+    /// 〔R49〕 리그 줄 둘째 줄 조각. 이번 주 = [인원, 근무 중(또는 없음 · 기록 없음), 목표] · 지난 주 = [인원, 목표](근무 중 조각은 주 판정으로 뺀다).
+    package static func leagueSubtitlePieces(_ row: GroupLeagueRowState, isPastWeek: Bool) -> [String] {
+        var pieces = [GroupsText.memberCount(row.visibleMembers)]
+        if !isPastWeek { pieces.append(leagueWorkingText(row)) }
+        if let hours = row.weeklyGoalHours, hours > 0 { pieces.append(GroupsText.leagueGoal(hours)) }
+        return pieces
     }
 
     /// 주 넘기기 이름: "이번 주" · "지난주" · "3주 전".
@@ -235,6 +247,17 @@ package enum GroupsRules {
     }
 
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답 → 안내 한 줄. 됐으면 '글을 가렸어요' / '글을 다시 보이게 했어요'.
+    /// 〔1.0.25 · 반응〕 반응을 달 수 있는 글 — 문이 열렸고 · 서버 글(보내는 중 · 실패 아님) · 가린 글 아님 · 그릴 수 없는 사진(자리표) 아님.
+    /// 글 · 이모티콘 · 사진 모두(안드로이드 판 13 과 같다).
+    package static func canReact(_ message: GroupChatMessageState, open: Bool) -> Bool {
+        guard open, message.id > 0, !message.isPending, !message.sendFailed else { return false }
+        switch message.kind {
+        case .text: return true
+        case .photo(let attachment, _): return attachment != nil
+        case .hiddenByOperator, .hiddenByLeader: return false
+        }
+    }
+
     package static func hideText(_ outcome: GroupChatHideOutcome, hiding: Bool) -> String {
         switch outcome {
         case .done(let hidden, _): hidden ? GroupsText.messageHiddenToast : GroupsText.messageUnhiddenToast
@@ -287,6 +310,21 @@ package enum GroupsRules {
         card.role == .owner || card.role == .deputy
     }
 
+    /// 〔1.0.25 · 그룹 만들 때 사진 필수 §3〕 그룹 화면 맨 위 띠 — 그룹장 · 부그룹장에게만, 사진 문이 열렸고 보이는 사진이 없을 때만.
+    /// 차례는 안드로이드 `GroupSettingsStore.photoBand` · 맥 0.4.5 와 같다: 잠금 → 가림 → 만든 직후 실패(든 사진) → 사진 없음.
+    package static func photoBand(_ card: GroupCardState?, photoOpen: Bool, holdsCreatePhoto: Bool) -> GroupPhotoBand? {
+        guard photoOpen, let card, canEditGroupPhoto(card), card.photoURL == nil else { return nil }
+        if card.photoLocked { return .locked }
+        if card.photoHidden { return .hidden }
+        if holdsCreatePhoto { return .failed }
+        return .prompt
+    }
+
+    /// 〔1.0.25 · §1〕 [만들기]가 켜지나 — 올바른 이름 ∧ (사진 문이 닫혔거나 사진을 골랐다). 문이 닫히면 지금 그대로 사진 없이 만든다.
+    package static func canSubmitCreate(name: String, photoOpen: Bool, hasPhoto: Bool) -> Bool {
+        validGroupName(name) != nil && (!photoOpen || hasPhoto)
+    }
+
     /// 〔1.0.24〕 사진 칸 안내 줄 — 잠금이 가림보다 앞선다. 가림은 경로와 상관없다(계약 §8-3-12 — 가리면 서버가 경로를 늘 null 로 준다).
     package static func photoNote(locked: Bool, hidden: Bool) -> GroupPhotoNote? {
         if locked { return .locked }
@@ -295,14 +333,14 @@ package enum GroupsRules {
 
     /// 〔1.0.24〕 바꾸기 · 지우기 결과 한 줄. 실패 글자는 둘이 따로다(계약 §8-3-1 — 지우기 실패에 올리기 실패 글자를 쓰지 않는다).
     /// 거절(권한 · 잠금 · 정지)은 서버 세 함수가 같은 순서로 거절하므로 같은 글자.
-    package static func photoText(_ outcome: GroupPhotoOutcome, removing: Bool) -> String {
+    package static func photoText(_ outcome: GroupPhotoOutcome) -> String {
         switch outcome {
-        case .changed: return removing ? GroupsText.photoRemoved : GroupsText.photoChanged
+        case .changed: return GroupsText.photoChanged
         case .forbidden: return GroupsText.photoForbidden
         case .locked: return GroupsText.photoLockedNote
         case .suspended: return GroupsText.suspendedAction
         case .rateLimited: return GroupsText.photoRateLimited
-        case .notEnabled, .failed: return removing ? GroupsText.photoRemoveFailed : GroupsText.photoFailed
+        case .notEnabled, .failed: return GroupsText.photoFailed
         }
     }
 
@@ -333,6 +371,64 @@ package enum GroupsRules {
     package static func goalPercent(averageSeconds: Int?, goalHours: Int?) -> Int? {
         guard let averageSeconds, let goalHours, goalHours > 0 else { return nil }
         return Int((Double(max(0, averageSeconds)) / Double(goalHours * 3600) * 100).rounded())
+    }
+
+    // MARK: 〔새 디자인 2단계 · 그룹 화면〕 무대 · 순위 줄(C16) — 안드로이드 `GroupHomeRules` 와 같은 뜻
+
+    /// 무대에 설 사람: 근무 중(끊김 아님)인 줄을 순위 순으로 최대 셋. 근무를 숨긴 나는 서지 않는다.
+    /// (착용 캐릭터를 이 빌드가 그릴 수 없는 사람은 화면이 뺀다 — 물음표 그림 금지.)
+    package static func stage(_ rows: [GroupPersonRankRowState], showWork: Bool) -> [GroupPersonRankRowState] {
+        Array(rows.filter { row in
+            guard case .working = row.status else { return false }
+            return !row.isMe || showWork
+        }.prefix(stageMax))
+    }
+
+    package static let stageMax = 3
+
+    /// 〔B3〕 지금 탭 그룹 카드 머리 얼굴: 근무 중 가운데 다른 사람 먼저 · 나는 끝(근무 줄 이름 차례와 같다), 최대 3.
+    package static func headFaces<T>(_ working: [T], isMe: (T) -> Bool) -> [T] {
+        Array((working.filter { !isMe($0) } + working.filter(isMe)).prefix(3))
+    }
+
+    /// 무대 캐릭터 id — 표가 아는 착용 → 줄이 실어 온 착용. 이 빌드가 그릴 수 없으면(`canDraw`) 그 사람은 서지 않는다(물음표 그림 금지).
+    package static func stageCharacters(_ rows: [GroupPersonRankRowState], characters: AppUserCharacterDirectory,
+                                        canDraw: (String) -> Bool) -> [String] {
+        rows.compactMap { row in
+            guard let id = characters.characterID(for: row.id) ?? row.character, canDraw(id) else { return nil }
+            return id
+        }
+    }
+
+    /// 순위 줄 아래 상태 글과 뜻. 근무 중 = "근무 중 · 1시간 20분째"(1분 안 = "근무 중 · 방금 시작했어요") · 끊김 · 쉬는 중 · 집중.
+    /// 그룹 화면 '이번 주 순위'와 순위 탭 그룹 사람별 판(〔1.0.25 출시 전 R03〕)이 같은 이 규칙을 쓴다(안드로이드 `GroupHomeRules.status` 와 같은 갈림).
+    package static func homeStatus(_ status: GroupPersonRankRowState.Status?) -> (text: String, kind: GroupHomeStatusKind)? {
+        switch status {
+        case .working(let seconds):
+            return (seconds >= 60 ? GroupsText.profileWorking(hoursMinutes(seconds)) : GroupsText.profileWorkingJustStarted, .working)
+        case .disconnected: return (GroupsText.statusDisconnected, .stale)
+        case .resting: return (GroupsText.statusResting, .resting)
+        case .focus: return (GroupsText.statusFocus, .resting)
+        case nil: return nil
+        }
+    }
+
+    /// 얼굴 점(상태 글과 한 짝): 근무 중 = 초록 · 끊김 = 대기색 · 쉬는 중 · 집중 · 없음 = 점 없음(안드로이드 `PhonePersonRow` 와 같은 갈림).
+    package static func homePresence(_ kind: GroupHomeStatusKind?) -> PresenceStatus? {
+        switch kind {
+        case .working: return .working
+        case .stale: return .pending
+        case .resting, nil: return nil
+        }
+    }
+
+    /// 순위 줄 읽는 말 한 문장: "1위, 다나, 근무 중 · 1시간 20분째, 이번 주 26시간 5분". 근무를 숨긴 내 줄(rank nil) = "나, 이 그룹엔 근무를 안 보여요".
+    package static func homeRowSpoken(rank: Int?, row: GroupPersonRankRowState) -> String {
+        guard let rank else { return "\(GroupsText.meChip), \(GroupsText.myRowHidden)" }
+        var parts = ["\(rank)위", row.isMe ? "\(row.name), \(GroupsText.meChip)" : row.name]
+        if let status = homeStatus(row.status) { parts.append(status.text) }
+        parts.append("\(GroupsText.thisWeek) \(hoursMinutes(row.seconds))")
+        return parts.joined(separator: ", ")
     }
 
     /// 순위 머리 오른쪽 "● 3명 근무 중" — 지금 근무 중인 줄 수.
@@ -419,6 +515,18 @@ package enum GroupsRules {
     package static func myGroupChip(_ card: GroupCardState) -> String? {
         card.adminManaged ? GroupsText.adminManaged : roleBadge(card.role)
     }
+
+    /// 〔B11e ③ · 두 폰 합의 12-11〕 내 그룹 줄 배지 하나: 안 읽은 대화 수(방 알림 끔이면 흐린 배지),
+    /// 없으면 관리하는 사람(그룹장 · 부그룹장)에게 받은 가입 요청 수. 둘 다 없으면 nil.
+    package static func myGroupBadge(_ item: GroupChipItem, card: GroupCardState?) -> (count: Int, muted: Bool)? {
+        if item.chatUnread > 0 { return (item.chatUnread, item.chatMuted) }
+        if let card, canManage(card), card.pendingRequests > 0 { return (card.pendingRequests, false) }
+        return nil
+    }
+
+    /// 〔B11e ⑥ · 두 폰 합의 12-11〕 1인당 주 목표 시간 범위 — 서버 · 맥 · 안드로이드 · 지금 탭 목표와 같은 1~168
+    /// (옛 그룹 시트 1~80 은 다른 기기에서 80 넘게 정한 그룹을 범위 밖 값으로 받았다).
+    package static let goalHoursRange: ClosedRange<Int> = 1...168
 
     /// 그룹을 더할 수 있나(GR-01 — 든 그룹 수가 상한보다 적다). 기다리는 요청은 세지 않는다(서버가 승인 때 다시 잰다).
     package static func canAddGroup(count: Int, max: Int) -> Bool { count < max }
@@ -518,4 +626,41 @@ extension GroupsRules {
               currentNewest >= incomingOldest else { return [] }
         return server.filter { $0.id < incomingOldest }.sorted { $0.id < $1.id }
     }
+}
+
+// MARK: 〔1.0.25 · '@이름'〕 대화방 목록 줄
+
+extension GroupsRules {
+    /// 대화방 목록 줄의 읽어 주기 값 — 나를 부른 안 읽은 글이 있으면 '나를 부른 글이 있어요'(세 기기 같은 글 `GroupChatMentionText.listTail` 의
+    /// 앞 쉼표는 이어 붙이는 기기 몫이다 — 보이스오버는 값 앞에서 쉰다). 없으면 nil.
+    package static func chatRowMentionValue(_ row: GroupChatRowState) -> String? {
+        guard row.mentionsUnread else { return nil }
+        return GroupChatMentionText.listTail.trimmingCharacters(in: CharacterSet(charactersIn: ", "))
+    }
+
+    /// 고르기 목록에서 뺄 사람(소문자 id) — 차단해서 화면에서 걷어낸 사람 + 차단 목록(맥과 같은 두 갈래). 서버는 차단 사이를 빼지 않으므로 앱이 뺀다(계약 §1).
+    package static func mentionExcluded(hidden: Set<String>, blocked: [BlockedUser]) -> Set<String> {
+        Set((Array(hidden) + blocked.map(\.userID)).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+    }
+}
+
+/// 〔새 디자인 2단계 · 그룹 화면〕 순위 줄 상태의 뜻(색 · 점) — 근무 중 = 초록 점 · 끊김 = 대기색 점 · 쉬는 중 = 회색 글.
+package enum GroupHomeStatusKind: Equatable, Sendable {
+    case working
+    case stale
+    case resting
+}
+
+/// 〔새 디자인 2단계 · 그룹 화면〕 자리 값(시안 a-group — 안드로이드 `GroupHomeLayout` 과 같은 값).
+package enum GroupHomeLayout {
+    /// 무대가 있을 때 카드 위 여백(css:165 `.hero.grpx{margin-top:44px}`).
+    package static let stageTop: CGFloat = 44
+    /// 무대 캐릭터 칸 · 카드 위로 보이는 높이(판 테가 입 바로 아래 — css:166-169).
+    package static let stageArt: CGFloat = 72
+    package static let stageVisible: CGFloat = 38
+    /// 무대 캐릭터 사이(오른쪽 끝에서 4 · 56 · 108).
+    package static let stageStep: CGFloat = 52
+    package static let stageEnd: CGFloat = 4
+    /// 머리 가운데 이름이 나타나는 스크롤 거리(카드 이름 줄을 지나면).
+    package static let titleAfterScroll: CGFloat = 120
 }

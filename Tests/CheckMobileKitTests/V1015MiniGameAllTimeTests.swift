@@ -353,10 +353,11 @@ import AppKit
         // 맥 `DailyMissionCopy.icon(game: "rummy")` 과 **같은 기호**다(게임 이름이 아잉 큐브 — 두 기기가 한 그림).
         #expect(rummy == "cube.fill")
         #expect(rummy != MeText.missionFallbackIcon, "기본 별로 떨어졌다")
-        // 겹치지 말아야 할 일곱: `MiniGameKind(rawValue:)` 가 먼저 걸러 코어 아이콘으로 가는 미니게임 넷 + 1:1 셋.
+        // 겹치지 말아야 할 것: `MiniGameKind(rawValue:)` 가 먼저 걸러 코어 아이콘으로 가는 미니게임 전부(언덕 드라이브까지 다섯) + 1:1 셋.
         let others = MiniGameKind.allCases.map(\.icon) + ["gomoku", "chess", "tetris_duel"].map { MeText.dailyMissionIcon(game: $0) }
-        // 맥 0.4.6: 미니게임 다섯째(언덕 드라이브) · 여섯째(아잉 탱크 — 둘 다 맥 먼저)가 붙어 아홉이다 — 뜻(서로 다르다)은 그대로.
-        #expect(others.count == 9 && Set(others).count == 9, "전제가 깨졌다(아홉이 서로 달라야 한다): \(others)")
+        let expected = MiniGameKind.allCases.count + 3
+        #expect(MiniGameKind.allCases.count == 6, "미니게임 수가 바뀌었다 — 이 줄의 '여섯'을 고쳐라")
+        #expect(others.count == expected && Set(others).count == expected, "전제가 깨졌다(서로 달라야 한다): \(others)")
         #expect(!others.contains(rummy), "일곱 중 하나와 같은 실루엣이다: \(others)")
         // 내부 식별자는 `rummy` **하나**다 — '아잉 큐브'는 화면 이름이고 `aing_cube` 는 코드에 없다.
         #expect(MeText.dailyMissionIcon(game: "aing_cube") == MeText.missionFallbackIcon)

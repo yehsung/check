@@ -67,10 +67,12 @@ import Testing
         #expect(!tab.contains("NowChip("), "다른 팀 줄에 '근무 중' 틴트 칩이 남았다(상태는 아바타 점 하나)")
     }
 
-    @Test("모양 계약: 로그인 버튼만 시작 그라디언트 · 자리표시는 회색 · 알림 설명 기호 원은 뜻 색(초록·보라)을 쓰지 않는다")
+    @Test("모양 계약: 로그인 버튼은 주 단추(그라디언트 없음) · 자리표시는 회색 · 알림 설명 기호 원은 뜻 색(초록·보라)을 쓰지 않는다")
     func entryScreensShapeContracts() throws {
         let session = try IntegrationContractTests.code("Sources/CheckMobileKit/Session/MobileSessionViews.swift")
-        #expect(session.contains("MobileTheme.startGradient"), "로그인 버튼이 맥 시작 그라디언트가 아니다")
+        // 1.0.25 새 디자인 §9: [로그인] = 주 단추(Btn.pri) — 시작 그라디언트 없앰.
+        #expect(!session.contains("MobileTheme.startGradient"), "로그인 버튼에 옛 시작 그라디언트가 남았다")
+        #expect(session.contains("AingButton(session.isSigningIn ? \"로그인 중\" : \"로그인\", kind: .filled, size: .lg"), "로그인이 주 단추가 아니다")
         #expect(session.contains("foregroundStyle(MobileTheme.label3Text)"), "입력칸 자리표시가 3단 회색이 아니다")
         #expect(session.contains("CharacterPortrait(id: nil"), "로그인·업데이트 머리에 아잉이 없다")
         #expect(!session.contains("arrow.down.app.fill"), "업데이트 화면이 옛 다운로드 타일을 쓴다")

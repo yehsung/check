@@ -89,12 +89,11 @@ package enum GamesMiniGameText {
     /// 미니게임 화면은 전환 때문에 그 열거값을 **직접** 읽는다(`hub.boardScope.boardTitle`) — 여기는 같은 값의 별명으로
     /// 남겨 둔다(순위 탭 글자 `RankingsText.miniGameRankTitle` 과 짝을 맞추는 자리이기도 하다).
     package static let rankTitle = "오늘 순위"
-    /// 자정 상품(루비). 서버 `ruby_prize_amounts()` 와 짝인 상수(맥 `MiniGamePanel.rubyPrizes` · 같은 탭 `RankingsText.rubyPrizes`).
-    /// 2026-10-14(1.0.7 · 서버 20261014120000) 20·10·5 → 10·5·3, 2026-10-22(맥 0.3.64 · 서버 20261023131000) 사용자 결정
-    /// ("일반 미니게임 3종 상금루비 올려야할듯 20 10 5 로 다시 해줘")으로 다시 20·10·5. 서버는 금액을 내려 주지 않으므로 바꿀 땐 세 곳을 함께.
-    package static let rubyPrizes = [20, 10, 5]
-    /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(맥 `MiniGamePanel.prizeQuorum`).
-    package static let prizeQuorum = 5
+    /// 자정 상품(루비). 서버 `ruby_prize_amounts()` 와 짝인 상수 — 정본은 코어 `MiniGamePrizePolicy` 한 벌이다(U02 · 맥 `MiniGamePanel.rubyPrizes` ·
+    /// 같은 탭 `RankingsText.rubyPrizes` 도 같은 값을 읽는다). 역사·바꾸는 법은 그 타입 주석.
+    package static let rubyPrizes = MiniGamePrizePolicy.amounts
+    /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(정본 `MiniGamePrizePolicy.quorum` · 맥 `MiniGamePanel.prizeQuorum`).
+    package static let prizeQuorum = MiniGamePrizePolicy.quorum
     /// 이 게임에 자정 상금이 있는가 — 아잉 탱크는 상금이 없다(설계서 §8.4 · 결정 D5). 없는 게임에서는 상금 줄을 **숨긴다**(거짓 안내 방지).
     package static func showsPrize(_ kind: MiniGameKind) -> Bool { kind != .tank }
 

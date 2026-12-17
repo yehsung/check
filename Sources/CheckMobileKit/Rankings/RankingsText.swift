@@ -233,11 +233,10 @@ package enum RankingsText {
     package static let miniGameFailed = "순위를 불러오지 못했어요"
     package static let yesterdayChampion = "어제 1등"
     /// 자정 상품(루비). 맥 `CheckMiniGameWindowView.rubyPrizes` · 서버 `ruby_prize_amounts()` · 게임 탭 `GamesMiniGameText.rubyPrizes`
-    /// 와 **짝인 상수**. 2026-10-14(1.0.7 · 서버 20261014120000) 20·10·5 → 10·5·3, 2026-10-22(맥 0.3.64 · 서버 20261023131000)
-    /// 사용자 결정으로 다시 20·10·5.
-    package static let rubyPrizes = [20, 10, 5]
-    /// 자정 상품 정족수. 맥 `prizeQuorum` · 서버 `minigame_prize_quorum()` 과 짝.
-    package static let prizeQuorum = 5
+    /// 와 **짝인 상수** — 정본은 코어 `MiniGamePrizePolicy` 한 벌이다(U02). 역사·바꾸는 법은 그 타입 주석.
+    package static let rubyPrizes = MiniGamePrizePolicy.amounts
+    /// 자정 상품 정족수. 맥 `prizeQuorum` · 서버 `minigame_prize_quorum()` 과 짝(정본 `MiniGamePrizePolicy.quorum`).
+    package static let prizeQuorum = MiniGamePrizePolicy.quorum
     package static var prizeCaption: String {
         "자정에 1·2·3등에게 루비 \(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])"
     }

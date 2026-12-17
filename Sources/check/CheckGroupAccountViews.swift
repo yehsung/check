@@ -77,10 +77,16 @@ struct GroupSignUpChecks: View {
             GroupCheckRow(title: GroupAccountCopy.terms, isOn: $state.signupTermsAgreed, linksTerms: true)
             // 체크가 빠져 가입 단추가 흐릴 때만 그 까닭 한 줄(맥 셋째 판 4-4-4 3번 — 전엔 단추가 까닭 없이 흐렸다).
             if let reason = GroupAccountCopy.signupCheckReason(age14: state.signupAge14, terms: state.signupTermsAgreed) {
-                Text(reason)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .padding(.top, 2)
+                // 시안 first-fix-b: 주황 ! + 같은 색 글(가입 단추가 왜 흐린지 바로 읽히게).
+                HStack(spacing: 5) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
+                    Text(reason)
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(CheckTheme.pending)
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

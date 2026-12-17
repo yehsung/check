@@ -23,10 +23,13 @@ package struct WidgetSharedData {
     }
 
     /// 위젯 프로세스 조립: App Group + 공유 키체인(앱과 같은 service·group).
+    /// 〔C03〕 금고는 앱과 **같은 오염 표식**(App Group suite)을 본다 — 앱이 회전한 토큰을 못 쓰고 낡은 값도 못 지웠으면 위젯도 그 키를 없다고 본다.
     package static func live() -> WidgetSharedData {
-        WidgetSharedData(
-            storage: .live(),
-            vault: KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup)
+        let storage = AingSharedStorage.live()
+        return WidgetSharedData(
+            storage: storage,
+            vault: KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup,
+                                      markerDefaults: storage.defaults)
         )
     }
 

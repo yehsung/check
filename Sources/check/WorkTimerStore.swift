@@ -4362,6 +4362,11 @@ extension WorkTimerStore {
     }
 
     static func restoredSession(from defaults: UserDefaults, vault: TokenVault) -> SupabaseSession? {
+        // 〔C03 · 12-18〕 금고가 refresh 키를 **이행 전부터** 오염됐다고 적어 두었으면(회전한 새 토큰의 write 가 실패했고 낡은 값을
+        // 지우지도 못했다) defaults 의 옛 사본도 낡았다 — v0.2.37 부터 토큰은 defaults 에 쓰이지 않으니 그 사본은 실패한 write 보다
+        // 언제나 앞의 값이다. 그 사본으로 grant 를 치면 GoTrue reuse-detection 이 근무 중 강제 로그아웃을 만든다('없다 > 낡았다').
+        // 이번 실행의 이행 write 가 오염시킨 경우는 막지 않는다 — 그때 defaults 사본은 방금 쓰려던 바로 그 값(가장 새 값)이다.
+        let refreshFallbackIsStale = vault.isPoisoned(refreshTokenKey)
         migrateLegacyTokens(from: defaults, into: vault)
         // 금고 우선, defaults 는 최후 폴백이다. 폴백이 실제로 잡히는 경우는 키체인 write 가 고장 난 맥
         // (위 이행이 옮기지 못해 defaults 사본을 남긴 경우)뿐이다 — 그 맥에서 폴백이 없으면 brew 업그레이드
@@ -4381,7 +4386,8 @@ extension WorkTimerStore {
         }
         return SupabaseSession(
             accessToken: accessToken,
-            refreshToken: vault.read(refreshTokenKey) ?? defaults.string(forKey: refreshTokenKey),
+            refreshToken: vault.read(refreshTokenKey)
+                ?? (refreshFallbackIsStale ? nil : defaults.string(forKey: refreshTokenKey)),
             userID: userID
         )
     }
@@ -4397,7 +4403,9 @@ extension WorkTimerStore {
     /// 한쪽 부재가 다른 쪽 이행까지 막는다.
     static func migrateLegacyTokens(from defaults: UserDefaults, into vault: TokenVault) {
         for key in [accessTokenKey, refreshTokenKey] {
-            guard vault.read(key) == nil, let legacy = defaults.string(forKey: key) else { continue }
+            // 〔C03〕 오염된 키에는 옛 사본을 옮겨 적지 않는다 — 옮기기가 성공하면 그 성공한 write 가 표식을 지워, 실패한 write 보다
+            // 더 낡은 값이 '정상 값'으로 되살아난다.
+            guard !vault.isPoisoned(key), vault.read(key) == nil, let legacy = defaults.string(forKey: key) else { continue }
             vault.write(legacy, key: key)
             if vault.read(key) == legacy {
                 defaults.removeObject(forKey: key)

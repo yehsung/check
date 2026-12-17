@@ -883,6 +883,9 @@ package struct WorkSessionRow: Decodable {
     package let startedAt: String
     package let endedAt: String?
     package let durationSeconds: Int?
+    /// 저절로 끝난 근무의 까닭(서버 어휘 away·sleep·long_session·abandoned). 사람이 끝낸 근무는 nil.
+    /// 기록 잔디 날짜 칸을 누르면 보이는 근무 구간(B47)의 '자동 종료' 한 마디에만 쓴다. 기본값이 있어 예전 생성 자리는 그대로다.
+    package var autoClosedReason: String? = nil
 }
 
 /// lookup_team_by_code(code) RPC 응답 행. security definer 함수라 team_id 는 uuid → 문자열로 받는다.

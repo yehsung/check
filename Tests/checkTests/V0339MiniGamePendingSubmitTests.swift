@@ -411,6 +411,29 @@ func pendingRetryTriggersAreWired() throws {
     let submit = try #require(psFunctionBody(game, name: "performSubmitMiniGameScore"))
     #expect(submit.components(separatedBy: "guard generation == sessionGeneration else {").count - 1 == 2,
             "제출의 세대 가드가 둘이 아니다 — 계정 전환 뒤 앞 사람의 응답이 새 사람의 상태를 만진다")
+
+    // 12-18 검토(important-2): 보내기 직전 자정 확인은 **세션 재시도 닫힘 안**, 제출 호출 바로 앞이다 — 깨어남 게이트 뒤 · 401 갱신 뒤의
+    // 재시도까지 같은 문을 지난다. 맥 · 아이폰 둘 다(코어 `ensureSendable` 한 벌). 행동 시험은 맥 게이트 · 아이폰 갱신 길을 하나씩 잰다.
+    let hub = psStripped(try psSource("Sources/CheckMobileKit/Games/GamesMiniGameHub.swift"))
+    let phoneSubmit = try #require(psFunctionBody(hub, name: "performSubmit"), "아이폰 performSubmit 이 없다")
+    for (label, body, retry) in [("맥", submit, "withSessionRetry {"), ("아이폰", phoneSubmit, "withMobileSessionRetry {")] {
+        let opened = try #require(body.range(of: retry), Comment(rawValue: "\(label) 제출이 세션 재시도를 안 거친다"))
+        let ensure = try #require(body.range(of: "entry.ensureSendable(at:"), Comment(rawValue: "\(label) 제출이 보내기 직전에 자정을 안 잰다"))
+        let send = try #require(body.range(of: "service.submitMiniGameScore("), Comment(rawValue: "\(label) 제출 호출이 없다"))
+        #expect(opened.upperBound <= ensure.lowerBound && ensure.upperBound <= send.lowerBound,
+                Comment(rawValue: "\(label): 자정 확인이 세션 재시도 닫힘 안 · 제출 바로 앞이 아니다 — 갱신 뒤 재시도가 자정을 넘겨 나간다"))
+        #expect(body.contains("DayPassed"), Comment(rawValue: "\(label) 제출이 자정 넘김을 망 실패와 가르지 않는다"))
+    }
+
+    // 12-18 검토(important-1): 아이폰도 실시간 조인 따라잡기가 인편을 민다 — 서버만 내려갔다 돌아온 끊김은 망 돌아옴이 못 잡는다(맥은 위 `.catchUp`).
+    let runner = psStripped(try psSource("Sources/CheckMobileKit/Realtime/MobileRealtimeRunner.swift"))
+    let phoneJoin = try #require(runner.range(of: "case .catchUp:"), "아이폰 러너에 조인 따라잡기 가지가 없다")
+    let phoneJoinBranch = runner[phoneJoin.upperBound...]
+    let phoneNext = try #require(phoneJoinBranch.range(of: "case ."), "아이폰 조인 가지의 끝을 못 찾았다")
+    #expect(phoneJoinBranch[..<phoneNext.lowerBound].contains("miniGames?.retryPendingSubmitIfAny()"),
+            "아이폰 실시간이 다시 붙을 때(서버에 다시 닿았다) 인편을 안 민다 — 맥과 다르다")
+    let model = psStripped(try psSource("Sources/CheckMobileKit/App/MobileAppModel.swift"))
+    #expect(model.contains("realtime.miniGames = games.miniGames"), "아이폰 러너의 미니게임 칸을 안 붙였다")
 }
 
 // MARK: - 소스 읽기 헬퍼(다른 파일의 것은 private)

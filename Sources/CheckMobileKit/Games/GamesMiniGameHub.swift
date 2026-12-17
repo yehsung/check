@@ -572,7 +572,7 @@ package final class GamesMiniGameHub {
         } else {
             // 토큰이 없다. **버리지 않는다** — 토큰을 기다리는 인편으로 적는다. 왕복 중인 요청이 있으면 그 응답이 이 인편에 온다.
             Self.logger.notice("submit waiting for token game=\(kind.rawValue, privacy: .public)")
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
         }
         pendingSubmits.append(MiniGamePendingSubmit(
             id: UUID(), kind: kind, score: score, token: token, tokenIssuedAt: issuedAt, recordedAt: context.clock.now(), attempts: 0))
@@ -677,10 +677,14 @@ package final class GamesMiniGameHub {
         let sessionGeneration = context.generation
         let generation = resetGeneration
         let service = context.service
+        let clock = context.clock
         let outcome: Result<MiniGameSubmitScoreResponse, Error>
         do {
             outcome = .success(try await context.withMobileSessionRetry { session in
-                try await service.submitMiniGameScore(accessToken: session.accessToken, kind: kind, score: entry.score, token: token)
+                // ★ 보내기 **바로 직전** 자정 확인(검토 important-2 · 12-18) — 밀기의 `ageOut` 뒤로 401 갱신 왕복이 끼어 자정을 넘길 수 있다.
+                //   닫힘 **안**이라 갱신 뒤의 재시도도 다시 잰다(코어 한 벌 · 맥 `performSubmitMiniGameScore` 와 같다).
+                try entry.ensureSendable(at: clock.now())
+                return try await service.submitMiniGameScore(accessToken: session.accessToken, kind: kind, score: entry.score, token: token)
             })
         } catch {
             outcome = .failure(error)
@@ -694,13 +698,19 @@ package final class GamesMiniGameHub {
             return
         }
         switch outcome {
+        case .failure(let error) where error is MiniGameSubmitRules.DayPassed:
+            // 보내기 직전에 그 KST 날이 끝났다 — 서버에는 한 글자도 안 나갔다. 망 실패가 아니라 자정 넘김이다: 밀기와 같은 길
+            // (`ageOut` — 지우고 한 줄 · 화면이 닫혀 있으면 표식)로 버리고, 다음 인편 · 다음 판 토큰을 민다.
+            Self.logger.notice("submit skipped (day ended before send) game=\(kind.rawValue, privacy: .public)")
+            dropExpiredPendingSubmits()
+            pushPendingAndPrefetch(after: kind)
         case .failure(let error):
             if case .cancelled = AuthErrorRules.classify(error) { return }
             Self.logger.notice("submit failed (network) game=\(kind.rawValue, privacy: .public)")
             // 네트워크 실패는 인편을 **남긴다** — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다.
             // 백오프는 끊김이 길수록 는다(5분에서 멈춘다 — `noteNetworkFailure`). 앱 복귀 · 망 돌아옴이 그 기다림을 푼다.
             deferPendingRetry(id: entry.id, network: true)
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
             exitNoticeIsSticky = false
         case .success(let response):
             await handleSubmitResponse(response, entry: entry)
@@ -752,7 +762,7 @@ package final class GamesMiniGameHub {
                 pendingSubmits[index].demoteToTokenWait()
                 persistPendingSubmits()
                 Self.logger.notice("pending submit recovered from dead token game=\(kind.rawValue, privacy: .public)")
-                submitNotice = GamesMiniGameText.submitRetrying
+                showRetrying()
                 retryPendingSubmitIfAny(fromTrigger: false)
                 return
             }
@@ -766,7 +776,7 @@ package final class GamesMiniGameHub {
             // 기다리는 동안 "못 올렸어요"를 띄우면 곧 올라갈 점수를 못 올렸다고 말하는 거짓말이 된다.
             Self.logger.notice("submit too early — will retry status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
             deferPendingRetry(id: entry.id)
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
         } else {
             // 모르는 status(신버전 서버). 이해 못 한 거절을 두드리지는 않되 점수를 버리지도 않는다 — 타이머 없이 남기고,
             // 방아쇠에서만 다시 보낸다. 그 KST 날의 끝이 끝을 낸다.
@@ -774,7 +784,7 @@ package final class GamesMiniGameHub {
             if let index = pendingSubmits.firstIndex(where: { $0.id == entry.id }) {
                 pendingSubmits[index].heldUntilTrigger = true
             }
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
         }
         pushPendingAndPrefetch(after: kind)
     }
@@ -788,6 +798,14 @@ package final class GamesMiniGameHub {
         // 받는 토큰은 **지금 화면의 게임** 것이다(다른 게임의 토큰을 받으면 토큰 칸 하나를 그 게임이 차지한다).
         let next = activeKind ?? kind
         if !hasPendingSubmit(for: next) { prefetchRoundToken(kind: next) }
+    }
+
+    /// '올리는 중' 한 줄을 세운다 — 단 **자정을 넘겨 버린 판의 한 줄은 덮지 않는다**(검토 nit-5 · 12-18). 00:10 에 어제 판을 버리며 세운
+    /// 그 줄을 같은 밀기에서 오늘 판의 망 실패가 곧바로 덮으면 사용자는 그 한 줄을 영영 못 본다. 그 줄은 다음 성공(인편이 비면 nil) ·
+    /// 판 시작(`beginRound` 가 지운다) · 다른 거절 문장이 바꾼다. 맥 `noteMiniGameSubmitPending()` 과 같은 규칙이다.
+    private func showRetrying() {
+        guard submitNotice != GamesMiniGameText.submitDayPassed else { return }
+        submitNotice = GamesMiniGameText.submitRetrying
     }
 
     /// 화면을 닫아 둔 사이에 인편이 수명(그 KST 날의 끝)을 넘겨 죽었다면 한 줄로 말하고 표식을 지운다(한 번만 말한다).
@@ -858,9 +876,8 @@ package final class GamesMiniGameHub {
             self.pendingRetryTask = nil
             self.pendingRetryTarget = nil
             // 이 타이머가 돌아온 것이 곧 '그 시각이 됐다'다 — 시계를 주입한 빌드(데모·테스트)는 시계가 안 흘러서 시각을 다시 재면 영영 못 나간다.
-            for index in self.pendingSubmits.indices {
-                if let at = self.pendingSubmits[index].nextRetryAt, at <= next { self.pendingSubmits[index].nextRetryAt = nil }
-            }
+            // 자정 30초 전으로 당겨 잡은 마지막 기회도 여기서 푼다(코어 `releaseRetries` — 맥과 같은 함수).
+            self.pendingSubmits.releaseRetries(dueBy: next)
             self.retryPendingSubmitIfAny(fromTrigger: false)
         }
     }
@@ -893,7 +910,7 @@ package final class GamesMiniGameHub {
                 context.storage.defaults.set(true, forKey: Self.lostNoticeKey(userID: owner))
             }
         } else if activeKind != nil, !exitNoticeIsSticky {
-            submitNotice = GamesMiniGameText.submitRetrying
+            showRetrying()
         }
     }
 

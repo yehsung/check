@@ -75,6 +75,10 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var duelRooms: DuelRoomStore?
     /// 1.0.20 그룹 개편 새 신호 셋(team_chat · team · app_config)을 받는 곳. 데모 · 시험이면 nil.
     @ObservationIgnored package weak var groupsSync: GroupsSync?
+    /// 미니게임 제출 인편(12-18 · 검토 important-1) — 조인 따라잡기(`.catchUp`)가 **서버에 다시 닿았다**는 신호로 인편을 민다(앱 모델이 붙인다 · 약한 참조).
+    /// 망 돌아옴(`MobileAppModel.networkDidReturn`)만으로는 모자라다: 와이파이는 붙어 있고 **서버만** 내려갔던 끊김(대표 12-14 의 4시간)은
+    /// 경로 관측자가 아무 일도 안 알린다. 맥은 같은 자리(`WorkTimerStoreRealtime` 의 `.catchUp` → `retryMiniGamePendingSubmitAfterReconnect`)가 같은 일을 한다.
+    @ObservationIgnored package weak var miniGames: GamesMiniGameHub?
 
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
@@ -364,6 +368,10 @@ package final class MobileRealtimeRunner {
                 tug?.realtimeDidJoin()
                 // 박치기 축구 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
                 bumpSoccer?.realtimeDidJoin()
+                // 미니게임 제출 인편(12-18) — 조인은 **서버에 다시 닿았다**는 신호다. 끊김이 길어 5분까지 늘어난 백오프를 기다리지 않고
+                // 방아쇠로 민다(백오프 · 붙듦을 푼다 — 앱 복귀 · 망 돌아옴과 같은 문). 인편이 없으면 요청이 없고, 조인은 주기 일이 아니라 두드리기가 아니다.
+                // 따라잡기 줄의 **뒤**에 둔다 — 소스 계약 시험들이 그 줄의 이웃을 글자 그대로 읽는다(맥과 같은 자리).
+                miniGames?.retryPendingSubmitIfAny()
             case .drain:
                 // ★ take_pokes 가 아니다(R3). 새 메시지가 있다는 신호일 뿐 — 요약·이력 조회로 갚는다.
                 requestMessageActivity(now: now)

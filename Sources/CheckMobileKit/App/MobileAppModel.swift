@@ -433,6 +433,8 @@ public final class MobileAppModel {
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed
         realtime.groupsSync = groupsSync
+        // 미니게임 제출 인편(12-18): 실시간 조인 따라잡기가 인편을 민다 — 서버만 내려갔다 돌아온 끊김은 망 돌아옴이 못 잡는다(러너 칸 주석).
+        realtime.miniGames = games.miniGames
         // 그룹 알림을 끈 그룹의 확성기는 배너로 띄우지 않고 본 것으로만 적는다(NT-02 "받기는 되고 소리·말풍선·푸시만 꺼짐" —
         // 폰의 내려오는 배너는 맥 큰 배너와 같은 '말풍선'이다. 맥과 같은 술어. 받은 기록 · 지난 확성기 목록은 그대로).
         megaphoneBanner.suppressesBanner = { $0.quiet }

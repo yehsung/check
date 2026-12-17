@@ -4523,8 +4523,9 @@ extension WorkTimerStore {
         let refreshToken = vault.read(refreshTokenKey)
             ?? (refreshFallbackIsStale ? nil : defaults.string(forKey: refreshTokenKey))
         // 〔C03 2차〕 회전 write 가 access 에서만 실패하고(오염 · 비었다) refresh 는 써졌으면 금고에 맞는 refresh 가 있다 — access 가 없다고
-        // 세션을 버리면 멀쩡한 사람이 다시 로그인해야 한다. 이미 만료된 자리표시로 세우면 첫 요청의 401 재시도(`withSessionRetry`)가 그 refresh 로
-        // 새 토큰을 받는다(밤새 꺼 둔 맥이 만료된 access 로 켜지는 평소 길과 같다). refresh 도 없으면(로그아웃 · 둘 다 오염) 그대로 nil 이다.
+        // 세션을 버리면 멀쩡한 사람이 다시 로그인해야 한다. 이미 만료된 자리표시로 세우면 실행 활성화(`refreshPersistedSessionIfPossible`)가
+        // 요청보다 먼저 그 refresh 로 새 토큰을 받고, 그 갱신이 일시 실패했으면 첫 요청의 401(PGRST301 — C03 3차)을 `withSessionRetry` 가
+        // 갱신한다(밤새 꺼 둔 맥이 만료된 access 로 켜지는 평소 길과 같다). refresh 도 없으면(로그아웃 · 둘 다 오염) 그대로 nil 이다.
         guard let accessToken = SupabaseSession.restoredAccessToken(
             stored: vault.read(accessTokenKey) ?? (accessFallbackIsStale ? nil : defaults.string(forKey: accessTokenKey)),
             refreshToken: refreshToken

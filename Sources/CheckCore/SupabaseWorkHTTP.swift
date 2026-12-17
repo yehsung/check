@@ -182,7 +182,14 @@ extension SupabaseWorkService {
         if lowercased.contains("invalid api key") {
             return .invalidAPIKey
         }
+        // 〔C03 3차 · 12-18〕 PostgREST 는 JWT 거절의 갈래를 **`code`** 에 싣는다. 위 `lowercased` 는 message · error_code 만 엮어
+        // 'pgrst301' 글자는 거기 나타난 적이 없다 — 서명이 틀린 토큰의 401 `{"code":"PGRST301","message":"JWSError JWSInvalidSignature"}`
+        // (판에 따라 "No suitable key or wrong key type" 등)은 jwt · expired 글자도 없어 `.authMessage` 로 접혔고, 갱신 · 재시도
+        // (`withSessionRetry` · `withMobileSessionRetry`)를 못 타 영문 원문만 떴다. 실행 복원의 만료 자리표시
+        // (`SupabaseSession.expiredAccessTokenPlaceholder`)가 실행 갱신 일시 실패 뒤 서버에 닿으면 받는 답이 바로 이것이다.
+        // PGRST301(토큰 형식 · 서명 거절)은 refresh 로 새 토큰을 받으면 풀리는 거절이라 만료와 같은 갈래로 본다.
         if lowercased.contains("jwt expired") || lowercased.contains("pgrst301")
+            || response.code?.uppercased() == "PGRST301"
             || (statusCode == 401 && (lowercased.contains("jwt") || lowercased.contains("expired"))) {
             return .sessionExpired
         }
@@ -195,7 +202,9 @@ extension SupabaseWorkService {
         }
         // A45(12-08 계약 앱 몫 6): 다른 기기에서 이 기기를 빼면 서버가 로그인 세션 줄을 지운다. 새로 고침이 그때
         // GoTrue 오류 코드 `session_not_found` · `session_expired` 로 오면 위 글자에 안 걸린다 — 같은 '세션 만료'로 본다.
-        if response.errorCode.map({ ["session_not_found", "session_expired"].contains($0.lowercased()) }) == true {
+        // 〔C03 3차〕 GoTrue 가 서명 · 만료가 틀린 access token 을 거절하는 모양은 403 `error_code: bad_jwt`("invalid JWT: unable to parse or
+        // verify signature, …")다 — 401 이 아니라 위 jwt 줄에 안 걸린다. 같은 '세션 만료'로 본다(갱신하면 풀린다).
+        if response.errorCode.map({ ["session_not_found", "session_expired", "bad_jwt"].contains($0.lowercased()) }) == true {
             return .sessionExpired
         }
         if lowercased.contains("invalid login credentials") {

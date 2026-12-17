@@ -106,6 +106,45 @@ private func v0409Store(defaults: UserDefaults, vault: TokenVault) -> WorkTimerS
     )
 }
 
+/// 〔C03 3차〕 스텁 서버(`URLProtocolStub` — 호스트로 응답을 고른다)를 보는 맥 스토어. 금고 · defaults 는 시험이 준비한 것.
+@MainActor
+private func v0409Store(defaults: UserDefaults, vault: TokenVault, host: String) -> WorkTimerStore {
+    WorkTimerStore(
+        service: SupabaseWorkService(
+            projectURL: URL(string: "http://\(host)")!,
+            anonKey: "anon-test-key",
+            session: URLSession(configuration: .stubbed)
+        ),
+        environment: ["CHECK_SUPABASE_ANON_KEY": "anon-test-key"],
+        defaults: defaults,
+        tokenVault: vault,
+        workspaceNotifications: nil
+    )
+}
+
+/// 〔C03 3차〕 회전 persist 가 access 에서만 실패한 맥(갱신 · 정리 삭제가 함께 거절 → access 오염 · refresh write 는 성공)의 키체인과 표식 자리.
+/// 다음 실행의 복원은 (만료 자리표시 access · 맞는 refresh-2)다(2차 `accessOnlyPoisonKeepsTheGoodRefresh` 와 같은 준비).
+@MainActor
+private func v0409AccessOnlyRotation(label: String) -> (V0409FakeKeychain, UserDefaults) {
+    let defaults = CheckTestScratch.defaults(label)
+    let keychain = V0409FakeKeychain()
+    let vault = v0409Vault(keychain, markers: defaults)
+    vault.write("access-1", key: WorkTimerStore.accessTokenKey)
+    vault.write("refresh-1", key: WorkTimerStore.refreshTokenKey)
+    vault.write("00000000-0000-0000-0000-000000000002", key: WorkTimerStore.userIDKey)
+    keychain.failWrites(errSecInteractionNotAllowed)
+    keychain.failDeletes(errSecInteractionNotAllowed)
+    vault.write("access-2", key: WorkTimerStore.accessTokenKey)
+    keychain.failWrites(nil)
+    keychain.failDeletes(nil)
+    vault.write("refresh-2", key: WorkTimerStore.refreshTokenKey)
+    return (keychain, defaults)
+}
+
+private func v0409Bearer(_ request: URLRequest) -> String? {
+    request.value(forHTTPHeaderField: "Authorization")
+}
+
 @Suite("0.4.9 C03 — 갱신·삭제가 함께 거절된 키는 오염 표식으로 감춘다")
 struct V0409TokenVaultPoisonTests {
 
@@ -468,5 +507,131 @@ struct V0409TokenVaultPoisonTests {
         memory.failsDeletes = false
         memory.write("[E2]", key: "ledger")
         #expect(memory.read("ledger") == "[E1,E2]", "한 겹 실패에서 장부를 지웠다")
+    }
+
+    // MARK: 3차(12-18 리뷰 important) — 자리표시가 서버에 닿으면 401 이 갱신으로 이어져야 한다
+
+    @Test("서명 · 형식이 틀린 access token 의 서버 거절은 모두 '세션 만료'다 — PostgREST PGRST301(code) · GoTrue 403 bad_jwt · 옛 401 · 함수 게이트웨이(기준선: 권한 · 업무 거절은 아니다)")
+    func jwtSignatureRejectionsMapToSessionExpired() async {
+        // 리뷰 C03 2차 important(SupabaseWorkHTTP.swift:175): `serviceError` 가 message · error_code 만 봐서 PostgREST 의 `code` 를 못 봤다 —
+        // 자리표시가 받는 401 PGRST301 'JWSError JWSInvalidSignature' 가 `.authMessage` 로 접혀 `withSessionRetry` 가 갱신하지 않았다.
+        let service = SupabaseWorkService(
+            projectURL: URL(string: "http://v0409-classify")!,
+            anonKey: "anon-test-key",
+            session: URLSession(configuration: .stubbed)
+        )
+        func mapped(_ status: Int, _ body: String) async -> SupabaseWorkServiceError {
+            await service.serviceError(statusCode: status, data: Data(body.utf8))
+        }
+        // 자리표시(서명 가짜 · exp 0)가 PostgREST 에서 받는 답 — 서명 검사에서 먼저 떨어진다. 2차까지는 `.authMessage("JWSError JWSInvalidSignature")`.
+        #expect(await mapped(401, #"{"code":"PGRST301","details":null,"hint":null,"message":"JWSError JWSInvalidSignature"}"#) == .sessionExpired)
+        // 판이 바뀌어 문구가 달라도(jwt · expired 글자 없음) code 가 같으면 같은 갈래다.
+        #expect(await mapped(401, #"{"code":"PGRST301","details":null,"hint":null,"message":"No suitable key or wrong key type"}"#) == .sessionExpired)
+        // GoTrue: 지금 판은 403 bad_jwt(401 이 아니라 jwt 줄에 안 걸렸다) · 옛 판은 401 invalid JWT.
+        #expect(await mapped(403, #"{"code":403,"error_code":"bad_jwt","msg":"invalid JWT: unable to parse or verify signature, token signature is invalid: signature is invalid"}"#) == .sessionExpired)
+        #expect(await mapped(401, #"{"code":401,"msg":"invalid JWT: unable to parse or verify signature, signature is invalid"}"#) == .sessionExpired)
+        // 함수 게이트웨이(verify_jwt) · 평소 만료(그대로).
+        #expect(await mapped(401, #"{"code":401,"message":"Invalid JWT"}"#) == .sessionExpired)
+        #expect(await mapped(401, #"{"code":"PGRST301","message":"JWT expired"}"#) == .sessionExpired)
+        #expect(await mapped(401, #"{"code":"PGRST303","details":null,"hint":null,"message":"JWT expired"}"#) == .sessionExpired)
+
+        // ★ 기준선: 같은 서버의 다른 거절은 세션 만료가 아니다 — 위 갈래는 code · error_code 가 고른 것이지 '4xx 면 만료'가 아니다.
+        #expect(await mapped(403, #"{"code":"42501","details":null,"hint":null,"message":"permission denied for function team_mine"}"#) != .sessionExpired)
+        #expect(await mapped(400, #"{"code":"P0001","details":null,"hint":null,"message":"not_member"}"#) == .authMessage("not_member"))
+    }
+
+    @MainActor
+    @Test("자리표시로 복원한 세션의 요청이 401 PGRST301(서명 거절)을 받으면 갱신 · 재시도로 살아난다 — 새 토큰 write 가 표식도 지운다(기준선: 갱신마저 거절되면 1차처럼 로그아웃)")
+    func placeholderSessionRecoversThroughTheServer401() async throws {
+        // 실행 활성화의 갱신이 일시 실패(오프라인으로 켠 맥)했거나 그보다 먼저 나간 요청의 길이다. 2차까지는 모든 요청이 401 → `.authMessage` 로
+        // 끝나 갱신이 한 번도 안 돌았다(다음 실행까지 동기화 실패).
+        let placeholder = "Bearer \(SupabaseSession.expiredAccessTokenPlaceholder)"
+        let host = "placeholder-expired-token"
+        let (keychain, defaults) = v0409AccessOnlyRotation(label: "v0409-placeholder-401")
+        let vault = v0409Vault(keychain, markers: defaults)
+        let store = v0409Store(defaults: defaults, vault: vault, host: host)
+        defer {
+            store.tickerTask?.cancel()
+            store.refreshTask?.cancel()
+        }
+        #expect(store.session?.accessToken == SupabaseSession.expiredAccessTokenPlaceholder, "전제: 자리표시로 복원했다")
+        #expect(vault.isPoisoned(WorkTimerStore.accessTokenKey), "전제: access 표식이 남아 있다")
+        store.currentTeamID = URLProtocolStub.stubTeamID
+
+        await store.refreshTeamStatus()
+
+        let session = try #require(store.session, "갱신하지 못하고 로그아웃했다(\(store.syncMessage))")
+        #expect(session.accessToken == "refreshed-token",
+                "자리표시를 쥔 채 남았다 — 401 이 갱신으로 이어지지 않았다(\(store.syncMessage))")
+        #expect(session.refreshToken == "next-refresh-token")
+        #expect(!store.teamMembers.isEmpty, "재시도한 읽기가 팀을 받지 못했다")
+        #expect(vault.read(WorkTimerStore.accessTokenKey) == "refreshed-token")
+        #expect(!vault.isPoisoned(WorkTimerStore.accessTokenKey), "새 토큰의 성공한 write 가 표식을 지우지 않았다")
+        let exchanges = Array(zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host)))
+        #expect(exchanges.contains { $0.0.url?.path.hasPrefix("/rest/v1/") == true && v0409Bearer($0.0) == placeholder },
+                "전제: 자리표시가 실제로 서버에 닿아 401 을 받았다")
+        let grants = exchanges.filter { $0.0.url?.path == "/auth/v1/token" }
+        #expect(grants.first?.1.contains(#""refresh_token":"refresh-2""#) == true, "금고의 맞는 refresh(refresh-2)로 갱신해야 한다")
+        #expect(!grants.contains { $0.1.contains("refresh-1") }, "회전 전 refresh 로 grant 를 쳤다")
+        #expect(exchanges.contains { $0.0.url?.path.hasPrefix("/rest/v1/") == true && v0409Bearer($0.0) == "Bearer refreshed-token" },
+                "새 토큰으로 다시 묻지 않았다")
+
+        // ★ 기준선 갈림: refresh 도 서버가 거절하면(회전 전 토큰 재사용 · 세션 가족 폐기) 1차처럼 로그아웃 — 세션 · 금고 토큰을 비운다.
+        let revokedHost = "revoked-placeholder-expired-token"
+        let (revokedKeychain, revokedDefaults) = v0409AccessOnlyRotation(label: "v0409-placeholder-401-revoked")
+        let revokedVault = v0409Vault(revokedKeychain, markers: revokedDefaults)
+        let revoked = v0409Store(defaults: revokedDefaults, vault: revokedVault, host: revokedHost)
+        defer {
+            revoked.tickerTask?.cancel()
+            revoked.refreshTask?.cancel()
+        }
+        revoked.currentTeamID = URLProtocolStub.stubTeamID
+        await revoked.refreshTeamStatus()
+        #expect(URLProtocolStub.requests(forHost: revokedHost).contains { $0.url?.path == "/auth/v1/token" },
+                "401 뒤 갱신을 시도하지 않았다")
+        #expect(revoked.session == nil, "거절된 refresh 를 쥔 채 남았다")
+        #expect(!revoked.isSignedIn)
+        #expect(revokedVault.read(WorkTimerStore.refreshTokenKey) == nil)
+        #expect(revokedVault.read(WorkTimerStore.accessTokenKey) == nil)
+    }
+
+    @MainActor
+    @Test("맥 실행 활성화는 자리표시 세션을 어떤 요청보다 먼저 refresh 로 갱신한다 — 자리표시는 서버로 나가지 않는다(기준선: 갱신이 거절되면 1차처럼 로그아웃)")
+    func launchActivationRefreshesThePlaceholderBeforeAnyRequest() async {
+        // 2차 기록은 '맥은 실행 갱신이 없다'고 적었지만 `performActivateStoredSession` 이 실행마다 먼저 `refreshPersistedSessionIfPossible` 을 돈다.
+        // 그 길에서는 자리표시가 기기를 떠나지 않는다 — 위 401 길은 그 갱신이 일시 실패했을 때의 뒷문이다.
+        let placeholder = "Bearer \(SupabaseSession.expiredAccessTokenPlaceholder)"
+        let host = "v0409-placeholder-launch"
+        let (keychain, defaults) = v0409AccessOnlyRotation(label: "v0409-placeholder-launch")
+        let vault = v0409Vault(keychain, markers: defaults)
+        let store = v0409Store(defaults: defaults, vault: vault, host: host)
+        defer {
+            store.tickerTask?.cancel()
+            store.refreshTask?.cancel()
+        }
+
+        await store.activateStoredSession()
+
+        #expect(store.session?.accessToken == "refreshed-token")
+        #expect(vault.read(WorkTimerStore.accessTokenKey) == "refreshed-token")
+        #expect(!vault.isPoisoned(WorkTimerStore.accessTokenKey))
+        let exchanges = Array(zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host)))
+        #expect(exchanges.contains { $0.0.url?.path == "/auth/v1/token" && $0.1.contains(#""refresh_token":"refresh-2""#) })
+        #expect(!exchanges.contains { v0409Bearer($0.0) == placeholder }, "만료된 자리표시를 실은 요청이 나갔다")
+
+        // ★ 기준선 갈림: 실행 갱신이 거절되면(치명) 1차처럼 로그아웃한다 — 자리표시는 그때도 나가지 않는다.
+        let revokedHost = "revoked-v0409-placeholder-launch"
+        let (revokedKeychain, revokedDefaults) = v0409AccessOnlyRotation(label: "v0409-placeholder-launch-revoked")
+        let revokedVault = v0409Vault(revokedKeychain, markers: revokedDefaults)
+        let revoked = v0409Store(defaults: revokedDefaults, vault: revokedVault, host: revokedHost)
+        defer {
+            revoked.tickerTask?.cancel()
+            revoked.refreshTask?.cancel()
+        }
+        await revoked.activateStoredSession()
+        #expect(revoked.session == nil)
+        #expect(!revoked.isSignedIn)
+        #expect(revokedVault.read(WorkTimerStore.refreshTokenKey) == nil)
+        #expect(!URLProtocolStub.requests(forHost: revokedHost).contains { v0409Bearer($0) == placeholder })
     }
 }

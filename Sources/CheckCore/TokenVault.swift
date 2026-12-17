@@ -33,8 +33,10 @@ extension SupabaseSession {
     ///
     /// 쓰는 곳은 실행 복원 하나다(맥 `WorkTimerStore.restoredSession` · 폰 `MobileSessionStore.restoredSession`): 회전 write 가 access 에서만
     /// 실패해(갱신·정리 삭제 함께 거절 → 오염, 또는 정리 삭제로 비었다) 금고에 access 는 없고 **맞는 refresh 는 있을 때** 세션을 버리지 않고
-    /// 이 값으로 세운다. 폰은 실행 갱신(만료 임박이면 먼저 갱신)이, 맥은 첫 요청의 401 재시도가 그 refresh 로 새 토큰을 받는다 — 밤새 꺼 둔
-    /// 기기가 만료된 access 로 켜지는 평소 길과 같다. 받은 새 토큰의 성공한 write 가 오염 표식도 지운다.
+    /// 이 값으로 세운다. 폰은 실행 갱신(만료 임박이면 먼저 갱신)이, 맥은 실행 활성화(`refreshPersistedSessionIfPossible`)가 요청보다 먼저
+    /// 그 refresh 로 새 토큰을 받는다. 그 갱신이 일시 실패하면(오프라인 실행) 자리표시가 서버에 닿는다 — PostgREST 는 401 PGRST301
+    /// (JWSInvalidSignature) · GoTrue 는 403 bad_jwt 로 거절하고 `serviceError` 가 둘 다 `.sessionExpired` 로 접어(C03 3차) 401 재시도가
+    /// 갱신한다. 밤새 꺼 둔 기기가 만료된 access 로 켜지는 평소 길과 같다. 받은 새 토큰의 성공한 write 가 오염 표식도 지운다.
     /// 위젯은 금고를 읽으므로 이 값을 보지 않는다(봐도 exp 가 지나 `usableAccessToken` 이 버린다).
     package static let expiredAccessTokenPlaceholder =
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjB9.expired-placeholder"

@@ -182,7 +182,7 @@ struct GameSwitchWireTests {
         #expect(off.calls == 1, "꺼진 게임에 판 시작을 \(off.calls)번 청했다")
         #expect(!off.left.contains { $0.kind == .hill }, "꺼진 게임 인편이 남았다 — 백오프 타이머가 다시 선다")
         #expect(off.left.map(\.kind) == [.flappy, .tetris], "다른 게임 인편까지 지웠다")
-        #expect(off.left.nextRetryDate(after: t0, ttl: MiniGameSubmitRules.pendingTTL) == nil)
+        #expect(off.left.nextRetryDate(after: t0) == nil)
         // 기준선(옛 판 모습): 가리지 않고 백오프하면 30분 동안 약 60번.
         let old = run("brand_new")
         #expect(old.calls > 50, "기준선이 무너졌다 — 되풀이 모형이 옛 판과 다르다(\(old.calls))")

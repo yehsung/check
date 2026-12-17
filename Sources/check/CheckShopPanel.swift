@@ -276,6 +276,11 @@ enum ShopText {
     static let cellGift = "선물"
     /// 미션 보상 잠긴 칸 글(자물쇠 옆). 시안에 없던 칸 — 선물 칸과 같은 한 마디 꼴.
     static let cellMission = "미션"
+    /// 잠긴 칸 아래 줄 — 개발 · 순록 아잉이는 한 마디 '미션', 눈사람 아잉이는 그 캐릭터의 글('1월 공개 예정' · 행사 줄이 오면 '겨울 이벤트').
+    /// 눈사람은 아직 미션이 없어 '미션'이라 쓰면 거짓이다(12-18 대표 #d_r0BGZibHjzXD "흭득조건은 1월 공개 예정으로 해놓자" · 세 기기 같은 글).
+    static func cellMissionCaption(_ id: String, caption: String) -> String {
+        CharacterCatalog.isSnowmanAing(id) ? caption : cellMission
+    }
     static let wornBadge = "착용 중"
     static let wear = "입기"
     static let wearNow = "지금 입기"
@@ -980,8 +985,8 @@ struct CheckShopPanel: View {
         let worn = owned && entry.id == wornID
         // 잠긴 칸의 말풍선 · 읽는 말은 그 캐릭터를 주는 선물 종류 · 미션의 글(v0.3.74 · v0.3.81).
         let giftCopy = WorkTimerStore.giftCopy(for: entry.id)
-        let missionCaption = CharacterCatalog.missionRewardLockedCaption(entry.id)
-        let missionHint = CharacterCatalog.missionRewardLockedHint(entry.id)
+        let missionCaption = store.missionLockedCaption(entry.id)
+        let missionHint = store.missionLockedHint(entry.id)
         let affordable = !giftLocked && !missionLocked && (gachaOnly || ((store.rubyBalance).flatMap { have in entry.price.map { have >= $0 } } ?? false))
         let name = catalog.manifest(id: entry.id)?.displayName ?? entry.id
         let picked = store.shopPickedCharacterID == entry.id
@@ -1000,7 +1005,7 @@ struct CheckShopPanel: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 if missionLocked {
-                    ShopMissionLockedCaption(caption: ShopText.cellMission)
+                    ShopMissionLockedCaption(caption: ShopText.cellMissionCaption(entry.id, caption: missionCaption))
                 } else if giftLocked {
                     ShopGiftLockedCaption(caption: ShopText.cellGift)
                 } else if worn {

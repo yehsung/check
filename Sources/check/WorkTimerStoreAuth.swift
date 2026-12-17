@@ -621,6 +621,16 @@ extension WorkTimerStore {
         ShopWire.protocolVersion(drawableCharacterIDs: drawableCharacterIDs)
     }
 
+    /// 미션 보상 · 눈사람 잠긴 칸의 아래 줄 · 얻는 길 — 지금 받은 이벤트 미션 줄을 넘긴다(눈사람 줄이 오면 '겨울 이벤트' + 그 줄 부제 ·
+    /// 12-18 #d_r0BGZibHjzXD · 공용 `SnowmanAingShowcase`). 상점 칸 · 누를 때 안내가 이 두 문을 쓴다.
+    func missionLockedCaption(_ id: String) -> String {
+        CharacterCatalog.missionRewardLockedCaption(id, events: achievements?.eventMissions ?? [])
+    }
+
+    func missionLockedHint(_ id: String, now: Date = Date()) -> String {
+        CharacterCatalog.missionRewardLockedHint(id, now: now, events: achievements?.eventMissions ?? [])
+    }
+
     /// 상점 상태(잔량·가격·보유)를 한 번 읽는다. 진입(`toggleShopPanel`)과 구매 직후가 호출부다.
     ///
     /// **로컬 캐시를 믿지 않는 이유**: 가격도 보유도 다른 기기에서 바뀐다(다른 맥에서 사고 왔을 수 있다).
@@ -736,7 +746,7 @@ extension WorkTimerStore {
         // 미션 보상(개발에 찌든 아잉이 — v0.3.81 · 순록 아잉이 — 크리스마스 근무 미션)도 **고르지 않는다** — 얻는 길(그 미션)만 말한다.
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
+            shopNotice = missionLockedHint(id, now: clock())
             return
         }
         // 선물 전용(케이크 아잉이 — v0.3.66 · 이슬 아잉이 — v0.3.74)은 **고르지 않는다** — 가격도 [구매하기]도 없는 잠긴 칸이다.
@@ -812,7 +822,7 @@ extension WorkTimerStore {
         // 미션 보상(v0.3.81 개발 아잉이 · 순록 아잉이)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).
         if case .character(let id) = selection, CharacterCatalog.isMissionRewardBuiltIn(id) {
             shopSelection = nil
-            shopNotice = CharacterCatalog.missionRewardLockedHint(id, now: clock())
+            shopNotice = missionLockedHint(id, now: clock())
             return
         }
         // 선물 전용(v0.3.66 생일 · v0.3.74 술 한잔)도 여기까지 와도 사지 않는다(서버도 `not_for_sale` 로 거절한다).

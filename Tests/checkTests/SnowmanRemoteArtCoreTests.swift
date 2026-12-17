@@ -91,11 +91,11 @@ import Testing
     }
 
     @MainActor
-    @Test("맥은 걷는 몸이 들어가 원격 선언을 합친다: 번들 실재 목록엔 눈사람 없음 · 합친 목록엔 있음 · 맥 상점 13")
+    @Test("맥은 걷는 몸이 들어가 원격 선언을 합친다: 번들 실재 목록엔 눈사람 없음 · 합친 목록엔 있음 · 맥 상점 14(12-18 눈사람 잠긴 칸)")
     func macSaysThirteen() {
         #expect(!CheckMascotAssets.drawableCharacterIDs().contains(Self.id))
         #expect(WorkTimerStore.bundledDrawableCharacterIDs.contains(Self.id))
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanProtocol)
-        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.snowmanProtocol, "맥 상점이 12 에 머문다 — 걷는 몸이 있는데 원격을 안 합쳤다")
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanShowcaseProtocol)
+        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.snowmanShowcaseProtocol, "맥 상점이 14 가 아니다 — 원격을 안 합쳤거나 눈사람 잠긴 칸 글자 번호가 빠졌다")
     }
 }

@@ -59,14 +59,14 @@ import UniformTypeIdentifiers
     // MARK: ② 능력 번호 13
 
     @MainActor
-    @Test("능력 번호 13: 번들 실재 목록엔 눈사람이 없고(그림이 번들에 없다) 합친 목록 끝에 있다 · 번호 13 · 맥 상점이 13 을 싣는다")
+    @Test("능력 번호 13: 번들 실재 목록엔 눈사람이 없고(그림이 번들에 없다) 합친 목록 끝에 있다 · 번호 14(12-18 눈사람 잠긴 칸 글자) · 맥 상점이 14 를 싣는다")
     func protocolThirteen() {
         let bundled = CheckMascotAssets.drawableCharacterIDs()
         #expect(!bundled.contains(Self.id))
         #expect(WorkTimerStore.bundledDrawableCharacterIDs == bundled + [Self.id])
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: bundled) == ShopWire.reindeerProtocol, "기준선: 번들만이면 12")
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanProtocol)
-        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.snowmanProtocol)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanShowcaseProtocol)
+        #expect(V0317ShopTests.plainStore().shopProtocolVersion == ShopWire.snowmanShowcaseProtocol)
     }
 
     // MARK: ③ 앱 혼자 칸을 세우지 않는다

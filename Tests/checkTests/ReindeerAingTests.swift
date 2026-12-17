@@ -435,7 +435,7 @@ import Testing
         #expect(ReindeerAingFinish.isDrawable())
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == ShopWire.reindeerProtocol)
         // 맥 상점은 순록 위에 눈사람(원격 그림 캐릭터 — 걷는 몸이 든 빌드)까지 합쳐 13 을 싣는다(`SnowmanAingMacTests.protocolThirteen`).
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanProtocol)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == ShopWire.snowmanShowcaseProtocol)
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable.filter { $0 != CharacterCatalog.reindeerAingID }) == ShopWire.santaProtocol)
         #expect(V0317ShopTests.plainStore().shopProtocolVersion >= ShopWire.reindeerProtocol, "맥 상점이 순록 번호(12)에 못 닿는다")
         #expect(CheckMascotAssets.catalog.portraitURL(for: CharacterCatalog.reindeerAingID, mood: .neutral)?.lastPathComponent == "aing_reindeer-neutral.png")

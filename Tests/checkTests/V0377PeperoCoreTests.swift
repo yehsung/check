@@ -57,7 +57,7 @@ struct V0377PeperoCoreTests {
     /// 맥 0.4.6: 스토어 · `bundledDrawableCharacterIDs` 의 번호 = 번들 실재 + 원격 그림 선언(눈사람 아잉이 — `RemoteArtCharacters`).
     /// 원격 선언은 번들 그림이 아니라 코드라 늘 들어간다 — 순록(12)까지 실린 빌드면 13, 그 전이면 번들 번호 그대로(누적 규칙).
     static var expectedMacStoreProtocol: Int {
-        expectedMacProtocolFromIsulOn == ShopWire.reindeerProtocol ? ShopWire.snowmanProtocol : expectedMacProtocolFromIsulOn
+        expectedMacProtocolFromIsulOn == ShopWire.reindeerProtocol ? ShopWire.snowmanShowcaseProtocol : expectedMacProtocolFromIsulOn
     }
 
     // MARK: - ① 카탈로그

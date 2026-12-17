@@ -299,6 +299,15 @@ final class WorkTimerStore {
     /// 위 넷 중 설정값(켜짐·조합·기록 중)이 바뀌었거나 다시 판정해 달라는(`requestWorkShortcutReapply`) 신호를
     /// 조정자에게 알리는 문. 관찰 대상 아님.
     @ObservationIgnored var onWorkShortcutSettingsChanged: (@MainActor () -> Void)?
+    /// 0.4.9 A14 '팝업 열기' 단축키(#d_VM4YJpeQ0ITm "처음엔 꺼 두고, 설정에서 키를 정하면 켜지기"). **nil = 꺼짐**(처음 값) — 키를 정하면
+    /// 켜지고 [끄기] 로 nil. 근무 단축키와 같은 이 맥의 설정이라 서버로 보내지 않고 로그아웃에도 지우지 않는다(`WorkTimerStorePopoverShortcut.swift`).
+    var popoverShortcut: WorkShortcut?
+    /// 팝업 단축키 전역 등록의 실제 결과. **조정자(PopoverShortcutCoordinator)만 쓴다.**
+    var popoverShortcutStatus: WorkShortcutStatus = .off
+    /// 설정 창에서 팝업 단축키를 기록하는 중인가. 저장하지 않는다(근무 쪽과 같은 까닭).
+    var isRecordingPopoverShortcut: Bool = false
+    /// 팝업 단축키 설정이 바뀌었다는 신호(조정자가 단다). 근무 단축키 쪽이 바뀌어도 함께 울린다 — 겹침 · 기록 중 내림이 서로 걸린다.
+    @ObservationIgnored var onPopoverShortcutSettingsChanged: (@MainActor () -> Void)?
 
     /// 팝오버(MenuBarExtra 창) 표시 여부. 표시 감지(onAppear/창 노티)가 setMenuPresented 로 알린다.
     /// 관찰 대상이 아니다 — 티커/폴링 게이팅 판정에만 쓴다.
@@ -2495,6 +2504,7 @@ final class WorkTimerStore {
         autoWorkStartEnabled = defaults.object(forKey: Self.autoWorkStartEnabledKey) as? Bool ?? true
         workShortcutEnabled = defaults.object(forKey: Self.workShortcutEnabledKey) as? Bool ?? true
         workShortcut = Self.restoredWorkShortcut(from: defaults)
+        popoverShortcut = Self.restoredPopoverShortcut(from: defaults)
         // 〔게임 스위치〕 지난번 고른 게임이 꺼져 있으면 켜진 첫 게임으로 연다(저장값은 그대로 — 다시 켜지면 돌아온다).
         miniGameKind = Self.initialMiniGameKind(
             stored: MiniGameKind(rawValue: defaults.string(forKey: Self.miniGameKindKey) ?? "") ?? .timingBar,
@@ -4369,6 +4379,7 @@ extension WorkTimerStore {
     /// 있어서, 사용자가 시스템 설정에서 겹치는 단축키를 끄고 돌아왔을 때 누군가 다시 물어야 풀린다.
     func requestWorkShortcutReapply() {
         onWorkShortcutSettingsChanged?()
+        onPopoverShortcutSettingsChanged?()
     }
 
     /// 설정 창의 '근무 시작·종료 단축키' 스위치.
@@ -4377,6 +4388,7 @@ extension WorkTimerStore {
         workShortcutEnabled = enabled
         defaults.set(enabled, forKey: Self.workShortcutEnabledKey)
         onWorkShortcutSettingsChanged?()
+        onPopoverShortcutSettingsChanged?()
     }
 
     /// 새 조합을 저장한다. 허용 안 되는 조합(`WorkShortcut.isAllowed` 거짓)이면 **아무것도 바꾸지 않고** false —
@@ -4385,11 +4397,14 @@ extension WorkTimerStore {
     func setWorkShortcut(_ shortcut: WorkShortcut) -> Bool {
         guard shortcut.isAllowed else { return false }
         guard workShortcut != shortcut else { return true }
+        // 팝업 단축키(0.4.9)와 같은 조합은 받지 않는다 — 한 번 누르면 근무 토글과 팝업 열기가 둘 다 일어난다.
+        guard shortcut != popoverShortcut else { return false }
         workShortcut = shortcut
         if let data = try? JSONEncoder().encode(shortcut) {
             defaults.set(data, forKey: Self.workShortcutKey)
         }
         onWorkShortcutSettingsChanged?()
+        onPopoverShortcutSettingsChanged?()
         return true
     }
 
@@ -4403,6 +4418,7 @@ extension WorkTimerStore {
         guard isRecordingWorkShortcut != recording else { return }
         isRecordingWorkShortcut = recording
         onWorkShortcutSettingsChanged?()
+        onPopoverShortcutSettingsChanged?()
     }
 
     /// 저장된 조합. 깨진 Data·허용 안 되는 조합이면 기본값으로 접는다 — 옛 빌드나 손으로 고친 plist 가 ⌘C 같은 조합을

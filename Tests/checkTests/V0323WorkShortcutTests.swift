@@ -878,7 +878,8 @@ struct V0323WorkShortcutTests {
             let count = v0323Stripped(try v0323Source(name)).components(separatedBy: "CarbonWorkShortcutRegistrar(").count - 1
             if count > 0 { hits[name] = count }
         }
-        #expect(hits == ["CheckApp.swift": 1], "진짜 등록기를 만드는 곳이 \(hits) 다 — 테스트 경로가 실제 전역 키를 잡을 수 있다")
+        // 0.4.9 A14: 근무(id 1) · 팝업 열기(id 2) 두 등록기 — 둘 다 AppDelegate 에서만 만든다.
+        #expect(hits == ["CheckApp.swift": 2], "진짜 등록기를 만드는 곳이 \(hits) 다 — 테스트 경로가 실제 전역 키를 잡을 수 있다")
 
         let app = v0323Collapsed(v0323Stripped(try v0323Source("CheckApp.swift")))
         let launch = try #require(app.range(of: "func applicationDidFinishLaunching(_ notification: Notification) {"))
@@ -971,11 +972,15 @@ struct V0323WorkShortcutTests {
         let handlerEnd = try #require(shortcut.range(of: "final class WorkShortcutCoordinator", range: handler.upperBound..<shortcut.endIndex))
         let handlerBody = shortcut[handler.upperBound..<handlerEnd.lowerBound]
         let guardClause = try #require(
-            handlerBody.range(of: "guard status == OSStatus(noErr), hotKeyID.signature == CarbonWorkShortcutRegistrar.signature, hotKeyID.id == CarbonWorkShortcutRegistrar.hotKeyIdentifier else { return OSStatus(eventNotHandledErr) }"),
-            "Carbon 처리기가 서명·id 를 비교하지 않는다 — 우리 것이 아닌 핫키에도 근무가 토글된다"
+            handlerBody.range(of: "guard status == OSStatus(noErr), hotKeyID.signature == CarbonWorkShortcutRegistrar.signature else { return OSStatus(eventNotHandledErr) }"),
+            "Carbon 처리기가 서명을 비교하지 않는다 — 우리 것이 아닌 핫키에도 근무가 토글된다"
         )
+        // 0.4.9 A14: id 는 **이 처리기를 건 등록기의 id** 와 견준다(근무 1 · 팝업 2 공존) — 남의 id 면 넘긴다(eventNotHandledErr).
+        let idGuard = try #require(handlerBody.range(of: "guard registrar.identifier == pressedID else { return false }"),
+                                   "Carbon 처리기가 id 를 비교하지 않는다 — 팝업 단축키에 근무가 토글된다")
         let fire = try #require(handlerBody.range(of: "onPressed?()"))
-        #expect(guardClause.lowerBound < fire.lowerBound, "서명·id 비교가 누름 전달보다 뒤다")
+        #expect(guardClause.lowerBound < fire.lowerBound && idGuard.lowerBound < fire.lowerBound, "서명·id 비교가 누름 전달보다 뒤다")
+        #expect(handlerBody.contains("return handled ? OSStatus(noErr) : OSStatus(eventNotHandledErr)"))
 
         // 꺼진 키캡: 스위치가 꺼지면 키캡 버튼 자체가 막혀야 한다(세션의 begin 거부와 짝 — beginDoesNothingWhileSwitchIsOff).
         let settings = v0323Collapsed(v0323Stripped(try v0323Source("CheckSettingsView.swift")))
@@ -1014,8 +1019,8 @@ struct V0323WorkShortcutTests {
         #expect(rowCode.contains(".onAppear { store.requestWorkShortcutReapply() }"),
                 "단축키 행이 나타날 때 재판정을 요청하지 않는다 — macOS 단축키를 끄고 돌아와도 겹침 안내가 안 풀린다")
         let storeCode = v0323Collapsed(v0323Stripped(try v0323Source("WorkTimerStore.swift")))
-        #expect(storeCode.contains("func requestWorkShortcutReapply() { onWorkShortcutSettingsChanged?() }"),
-                "재판정 요청이 조정자에게 닿지 않는다")
+        #expect(storeCode.contains("func requestWorkShortcutReapply() { onWorkShortcutSettingsChanged?() onPopoverShortcutSettingsChanged?() }"),
+                "재판정 요청이 조정자(근무 · 팝업 열기 0.4.9)에게 닿지 않는다")
 
         let shortcut = v0323Collapsed(v0323Stripped(try v0323Source("WorkShortcut.swift")))
         let begin = try #require(shortcut.range(of: "func begin(store: WorkTimerStore) {"))

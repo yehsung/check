@@ -213,6 +213,12 @@ enum SettingsPaneCopy {
     static let shortcut = "단축키로 시작·종료"
     static let shortcutDetail = "메뉴바를 열지 않아도 이 키로 근무를 시작하거나 끝내요."
     static let shortcutReset = "기본으로"
+    /// 0.4.9 A14 '팝업 열기' 단축키 줄(#d_VM4YJpeQ0ITm — 처음엔 꺼짐 · 키를 정하면 켜짐).
+    static let popoverShortcut = "단축키로 팝업 열기"
+    static let popoverShortcutSet = "키 정하기"
+    static let popoverShortcutOff = "끄기"
+    /// 줄 이름 말풍선(한 단계 안 — 줄에는 늘어놓지 않는다 · r_eoxzJ).
+    static let popoverShortcutTip = "누르면 팝업이 첫 화면으로 열리고, 열려 있으면 닫혀요. 다른 앱이 전체 화면일 때는 열리지 않아요."
     static let launchAtLogin = "로그인할 때 열기"
     static let launchAtLoginDetail = "맥에 로그인하면 메뉴바에 자동으로 올라와요."
     static let todo = "캐릭터 누르면 할 일"
@@ -907,6 +913,8 @@ enum WorkShortcutRecorderNotice: Equatable {
     case rejected
     /// 기록 중 거절: 모양은 되지만 켜진 macOS 단축키와 겹친다.
     case rejectedSystem
+    /// 기록 중 거절: 이 앱의 다른 단축키(근무 ↔ 팝업 열기 · 0.4.9)와 겹친다.
+    case rejectedTaken
     /// 저장된 조합이 켜진 macOS 단축키와 겹쳐 걸지 않았다(`WorkShortcutStatus.conflict`). 다른 **앱**과의 겹침은
     /// 감지할 수 없어서 이 문구가 그것을 약속하지 않는다.
     case conflict
@@ -932,6 +940,7 @@ enum WorkShortcutRecorderNotice: Equatable {
             case nil: return .recording
             case .shape: return .rejected
             case .system: return .rejectedSystem
+            case .taken: return .rejectedTaken
             }
         }
         // 스위치를 끈 사람에게 옛 겹침을 계속 빨갛게 보이면 "꺼도 뭔가 고장"으로 읽힌다.
@@ -948,6 +957,7 @@ enum WorkShortcutRecorderNotice: Equatable {
         case .recording: return "⌃ ⌥ ⌘ 중 두 개 이상과 함께 눌러요 · esc 취소"
         case .rejected: return "⌃ ⌥ ⌘ 중 두 개 이상을 함께 눌러 주세요"
         case .rejectedSystem: return "macOS 단축키와 겹쳐요. 다른 조합을 눌러 주세요"
+        case .rejectedTaken: return "다른 단축키와 겹쳐요. 다른 조합을 눌러 주세요"
         case .conflict: return "macOS 단축키와 겹쳐요. 다른 키로 바꿔 주세요."
         case .failed: return "단축키를 등록하지 못했어요."
         }
@@ -956,7 +966,7 @@ enum WorkShortcutRecorderNotice: Equatable {
     var tone: Tone {
         switch self {
         case .recording: return .hint
-        case .rejected, .rejectedSystem: return .retry
+        case .rejected, .rejectedSystem, .rejectedTaken: return .retry
         case .conflict, .failed: return .danger
         }
     }
@@ -1097,6 +1107,87 @@ struct WorkShortcutRecorderRow: View {
     }
 
     private func color(for tone: WorkShortcutRecorderNotice.Tone) -> Color {
+        switch tone {
+        case .hint: return SettingsLook.secondaryText
+        case .retry: return SettingsLook.warn
+        case .danger: return SettingsLook.error
+        }
+    }
+}
+
+/// 0.4.9 A14 '단축키로 팝업 열기' 줄: 이름(말풍선에 동작 · 전체 화면 한계) · [끄기](정한 사람만) · 키캡(처음엔 '키 정하기' — 누르면 새 조합 듣기).
+/// 처음엔 꺼져 있고 키를 정하면 켜진다(#d_VM4YJpeQ0ITm) — 그래서 스위치가 없다. 안내 한 줄(듣는 중 · 거절 · 겹침 · 실패)은 근무 줄과 같은 글.
+struct PopoverShortcutRecorderRow: View {
+    let store: WorkTimerStore
+    let session: WorkShortcutRecordingSession
+
+    init(store: WorkTimerStore, session: WorkShortcutRecordingSession = .popover) {
+        self.store = store
+        self.session = session
+    }
+
+    private var isRecording: Bool { store.isRecordingPopoverShortcut }
+
+    private var notice: WorkShortcutRecorderNotice? {
+        WorkShortcutRecorderNotice.of(
+            isRecording: isRecording,
+            lastRejection: session.lastRejection,
+            isEnabled: store.popoverShortcut != nil,
+            status: store.popoverShortcutStatus
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 5) {
+            HStack(spacing: 8) {
+                SettingsRowLabel(title: SettingsPaneCopy.popoverShortcut)
+                    .checkTooltip(SettingsPaneCopy.popoverShortcutTip)
+                Spacer(minLength: 8)
+                if store.popoverShortcut != nil, !isRecording {
+                    SettingsPillButton(title: SettingsPaneCopy.popoverShortcutOff, enabled: true) {
+                        session.end()
+                        store.clearPopoverShortcut()
+                    }
+                    .accessibilityLabel("팝업 열기 단축키 끄기")
+                }
+                keycap
+            }
+            if let notice {
+                SettingsRowHint(text: notice.text, color: Self.color(for: notice.tone))
+            }
+        }
+        .settingsRow(vertical: 9)
+        .onChange(of: store.isRecordingPopoverShortcut) { _, recording in
+            if !recording { session.end() }
+        }
+        .onDisappear { session.end() }
+    }
+
+    nonisolated static func keycapTitle(isRecording: Bool, shortcut: WorkShortcut?) -> String {
+        if isRecording { return "새 조합을 누르세요" }
+        return shortcut?.displayString ?? SettingsPaneCopy.popoverShortcutSet
+    }
+
+    private var keycap: some View {
+        Button {
+            if isRecording { session.end() } else { session.begin(store: store) }
+        } label: {
+            Text(Self.keycapTitle(isRecording: isRecording, shortcut: store.popoverShortcut))
+                .font(.system(size: 12, weight: .semibold))
+                .tracking(isRecording || store.popoverShortcut == nil ? 0 : 0.7)
+                .foregroundStyle(isRecording ? SettingsLook.accent : SettingsLook.primaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(height: 26)
+        }
+        .buttonStyle(WorkShortcutKeycapButtonStyle(isRecording: isRecording))
+        .focusEffectDisabled()
+        .accessibilityLabel(isRecording ? "새 조합을 누르세요" : (store.popoverShortcut?.spokenDescription ?? "팝업 열기 단축키 정하기"))
+        .accessibilityHint(isRecording ? "esc 로 취소해요" : "눌러서 새 조합을 기록해요")
+    }
+
+    private static func color(for tone: WorkShortcutRecorderNotice.Tone) -> Color {
         switch tone {
         case .hint: return SettingsLook.secondaryText
         case .retry: return SettingsLook.warn
@@ -1476,6 +1567,8 @@ struct CheckSettingsPaneView: View {
             )
             SettingsHairline()
             WorkShortcutRecorderRow(store: store)
+            SettingsHairline()
+            PopoverShortcutRecorderRow(store: store)
             SettingsHairline()
             SettingsSwitchRow(
                 title: SettingsPaneCopy.launchAtLogin,

@@ -232,13 +232,19 @@ final class CarbonWorkShortcutRegistrar: WorkShortcutRegistrar {
         "CHKW".utf8.reduce(OSType(0)) { ($0 << 8) | OSType($1) }
     }()
     nonisolated static let hotKeyIdentifier: UInt32 = 1
+    /// 0.4.9 A14 '팝업 열기' 단축키의 id. 같은 서명으로 두 등록기가 공존한다 — 처리기는 자기 id 일 때만 받고 아니면 다음 처리기에 넘긴다.
+    nonisolated static let popoverHotKeyIdentifier: UInt32 = 2
 
     var onPressed: (@MainActor () -> Void)?
+    /// 이 등록기가 거는 핫키 id(근무 1 · 팝업 2).
+    let identifier: UInt32
 
     private var hotKeyRef: EventHotKeyRef?
     private var eventHandlerRef: EventHandlerRef?
 
-    init() {}
+    init(hotKeyIdentifier: UInt32 = CarbonWorkShortcutRegistrar.hotKeyIdentifier) {
+        identifier = hotKeyIdentifier
+    }
 
     func register(_ shortcut: WorkShortcut) -> OSStatus {
         // 처리기가 없으면 등록은 성공해도 눌러서 아무 일도 안 일어난다 — 그건 '등록 실패'로 보고해야 정직하다.
@@ -251,7 +257,7 @@ final class CarbonWorkShortcutRegistrar: WorkShortcutRegistrar {
         let status = RegisterEventHotKey(
             shortcut.keyCode,
             shortcut.carbonModifiers,
-            EventHotKeyID(signature: Self.signature, id: Self.hotKeyIdentifier),
+            EventHotKeyID(signature: Self.signature, id: identifier),
             GetApplicationEventTarget(),
             0,
             &ref
@@ -305,17 +311,21 @@ private func carbonWorkShortcutEventHandler(
         nil,
         &hotKeyID
     )
-    // 서명·id 가 우리 것일 때만 반응한다 — 아니면 다음 처리기에게 넘긴다.
+    // 서명·id 가 우리 것일 때만 반응한다 — 아니면 다음 처리기에게 넘긴다. id 는 **이 처리기를 건 등록기의 것**이어야 한다
+    // (0.4.9 — 근무 · 팝업 두 등록기가 같은 서명으로 공존한다. 나중에 건 처리기가 먼저 불리므로 남의 id 면 넘겨야 앞의 것이 받는다).
     guard status == OSStatus(noErr),
-          hotKeyID.signature == CarbonWorkShortcutRegistrar.signature,
-          hotKeyID.id == CarbonWorkShortcutRegistrar.hotKeyIdentifier
+          hotKeyID.signature == CarbonWorkShortcutRegistrar.signature
     else { return OSStatus(eventNotHandledErr) }
     let address = UInt(bitPattern: userData)
-    MainActor.assumeIsolated {
-        guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
-        Unmanaged<CarbonWorkShortcutRegistrar>.fromOpaque(pointer).takeUnretainedValue().onPressed?()
+    let pressedID = hotKeyID.id
+    let handled = MainActor.assumeIsolated { () -> Bool in
+        guard let pointer = UnsafeRawPointer(bitPattern: address) else { return false }
+        let registrar = Unmanaged<CarbonWorkShortcutRegistrar>.fromOpaque(pointer).takeUnretainedValue()
+        guard registrar.identifier == pressedID else { return false }
+        registrar.onPressed?()
+        return true
     }
-    return OSStatus(noErr)
+    return handled ? OSStatus(noErr) : OSStatus(eventNotHandledErr)
 }
 
 // MARK: - 조정자
@@ -367,9 +377,9 @@ final class WorkShortcutCoordinator {
         if !store.workShortcutEnabled {
             registrar.unregister()
             next = .off
-        } else if store.isRecordingWorkShortcut {
+        } else if store.isRecordingWorkShortcut || store.isRecordingPopoverShortcut {
             // 기록 중에는 내린다 — 지금 조합을 다시 눌러 지정하는 순간 근무가 토글되면 안 되고,
-            // 내려야 그 keyDown 이 기록기(로컬 모니터)에 닿는다.
+            // 내려야 그 keyDown 이 기록기(로컬 모니터)에 닿는다. 팝업 단축키를 기록하는 중에도 내린다(0.4.9 — 근무 조합을 눌러 보면 근무가 토글된다).
             registrar.unregister()
             next = .paused
         } else if systemHotKeys().contains(store.workShortcut) {
@@ -416,6 +426,8 @@ enum WorkShortcutRecorder {
         case rejected
         /// 모양은 허용되지만(`isAllowed`) 켜진 macOS 시스템 단축키와 같다.
         case rejectedSystem
+        /// 이 앱의 다른 단축키(근무 ↔ 팝업 · 0.4.9)와 같다.
+        case rejectedTaken
         case accepted(WorkShortcut)
     }
 
@@ -425,6 +437,8 @@ enum WorkShortcutRecorder {
         case shape
         /// macOS 단축키와 겹친다.
         case system
+        /// 이 앱의 다른 단축키와 겹친다(0.4.9).
+        case taken
     }
 
     /// 기록을 시작한 뒤 이만큼 아무 조합도 수락되지 않으면 기록을 끝낸다(거절된 입력마다 다시 잰다). 기록 중에는 전역
@@ -434,7 +448,9 @@ enum WorkShortcutRecorder {
 
     /// - Parameter systemHotKeys: 켜진 macOS 시스템 단축키(기록 세션이 시작할 때 한 번 읽은 것). **기본값을 두지 않는다** —
     ///   빠뜨린 호출부가 시스템 단축키를 조용히 수락하는 길이 되지 않게.
-    static func evaluate(keyCode: UInt16, flags: NSEvent.ModifierFlags, systemHotKeys: [WorkShortcut]) -> Outcome {
+    /// - Parameter taken: 이 앱의 다른 단축키(근무 단축키를 기록할 땐 팝업 단축키, 그 반대도) — 같은 조합이면 거절한다(0.4.9 A14).
+    static func evaluate(keyCode: UInt16, flags: NSEvent.ModifierFlags, systemHotKeys: [WorkShortcut],
+                         taken: [WorkShortcut] = []) -> Outcome {
         // ⌃⌥⌘ 없이 누른 Esc 만 취소다(⇧ 는 세지 않는다). ⌃⌥+Esc 같은 것은 조합 시도로 보고 거절한다 —
         // 그걸 취소로 읽으면 조합을 고르던 사람의 기록이 안내 없이 끝나 "눌렀는데 아무것도 안 바뀌었다"가 된다.
         if keyCode == WorkShortcut.escapeKeyCode, flags.intersection([.control, .option, .command]).isEmpty {
@@ -446,6 +462,7 @@ enum WorkShortcutRecorder {
         // 수락하면 저장은 되지만 조정자가 걸지 않아(.conflict) '방금 고른 키가 안 먹는' 채로 기록이 끝난다.
         // 기록 중에 거절해야 사람이 그 자리에서 다른 조합을 누른다.
         guard !systemHotKeys.contains(shortcut) else { return .rejectedSystem }
+        guard !taken.contains(shortcut) else { return .rejectedTaken }
         return .accepted(shortcut)
     }
 }
@@ -458,6 +475,11 @@ enum WorkShortcutRecorder {
 final class WorkShortcutRecordingSession {
     /// 앱이 쓰는 하나(설정 화면 기본값 · 설정 창 컨트롤러 기본값). 테스트는 자기 인스턴스를 만든다.
     static let shared = WorkShortcutRecordingSession()
+    /// '팝업 열기' 단축키 줄이 쓰는 하나(0.4.9 A14).
+    static let popover = WorkShortcutRecordingSession(slot: .popover)
+
+    /// 어느 단축키를 기록하는가(근무 · 팝업).
+    @ObservationIgnored let slot: ShortcutSlot
 
     /// 이번 기록에서 마지막 입력이 거절된 까닭(안내 문구를 바꾼다). 거절이 없었거나 기록이 끝나면 nil.
     private(set) var lastRejection: WorkShortcutRecorder.Rejection?
@@ -482,10 +504,12 @@ final class WorkShortcutRecordingSession {
     @ObservationIgnored private var systemHotKeysWhileRecording: [WorkShortcut] = []
 
     init(
+        slot: ShortcutSlot = .work,
         timeoutSeconds: TimeInterval = WorkShortcutRecorder.recordingTimeoutSeconds,
         systemHotKeys: @escaping () -> [WorkShortcut] = WorkShortcutSystemHotKeys.enabled,
         notificationCenter: NotificationCenter = .default
     ) {
+        self.slot = slot
         self.timeoutSeconds = timeoutSeconds
         self.systemHotKeys = systemHotKeys
         self.notificationCenter = notificationCenter
@@ -509,14 +533,15 @@ final class WorkShortcutRecordingSession {
     /// ★ 앱이 비활성이 되면 끝낸다. 로컬 모니터는 우리 앱이 활성일 때만 듣고 전역 등록은 기록 중이라 내려가 있어서,
     ///   기록 중에 다른 앱으로 넘어가면 시간 초과까지(최대 15초) 단축키가 어디서도 안 먹는다.
     func begin(store: WorkTimerStore) {
-        guard store.workShortcutEnabled else { return }
+        // 팝업 단축키는 꺼진 채(키 없음)로 시작한다 — 키를 정하는 것이 곧 켜는 것이다(#d_VM4YJpeQ0ITm).
+        guard slot == .popover || store.workShortcutEnabled else { return }
         removeMonitor()
         removeResignActiveObserver()
         timeoutTask?.cancel()
         self.store = store
         lastRejection = nil
         systemHotKeysWhileRecording = systemHotKeys()
-        store.setRecordingWorkShortcut(true)
+        store.setRecordingShortcut(slot, true)
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let keyCode = event.keyCode
             let flags = event.modifierFlags
@@ -544,20 +569,23 @@ final class WorkShortcutRecordingSession {
     /// 스페이스/리턴에 눌리고, 조합 시도가 그대로 다른 동작이 된다.
     @discardableResult
     func handleKeyDown(keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
-        guard let store, store.isRecordingWorkShortcut, store.workShortcutEnabled else {
+        guard let store, store.isRecordingShortcut(slot), slot == .popover || store.workShortcutEnabled else {
             // 기록이 다른 문(스위치 끄기·창 닫기)으로 이미 끝났는데 모니터만 남았다. 흘려보내고 치운다.
             end()
             return false
         }
-        switch WorkShortcutRecorder.evaluate(keyCode: keyCode, flags: flags, systemHotKeys: systemHotKeysWhileRecording) {
+        switch WorkShortcutRecorder.evaluate(keyCode: keyCode, flags: flags, systemHotKeys: systemHotKeysWhileRecording,
+                                             taken: store.shortcutsTaken(besides: slot)) {
         case .cancel:
             end()
         case .rejected:
             reject(.shape)
         case .rejectedSystem:
             reject(.system)
+        case .rejectedTaken:
+            reject(.taken)
         case .accepted(let shortcut):
-            store.setWorkShortcut(shortcut)
+            store.acceptRecordedShortcut(shortcut, for: slot)
             end()
         }
         return true
@@ -570,7 +598,7 @@ final class WorkShortcutRecordingSession {
         removeMonitor()
         removeResignActiveObserver()
         if lastRejection != nil { lastRejection = nil }
-        store?.setRecordingWorkShortcut(false)
+        store?.setRecordingShortcut(slot, false)
     }
 
     /// 거절을 안내하고 시간 초과를 **다시 건다** — 여러 번 시도하는 사람의 기록이 첫 시작으로부터 15초에 안내 없이
@@ -601,4 +629,14 @@ final class WorkShortcutRecordingSession {
         if let resignActiveObserver { notificationCenter.removeObserver(resignActiveObserver) }
         resignActiveObserver = nil
     }
+}
+
+// MARK: - 0.4.9 A14 — 단축키 두 자리(근무 · 팝업 열기)
+
+/// 이 앱의 전역 단축키 자리. 기록 세션 · 겹침 판정이 자리로 갈린다.
+enum ShortcutSlot: Equatable, Sendable {
+    /// 근무 시작 · 종료(v0.3.23 — 기본 켬 ⌃⌥⌘Space).
+    case work
+    /// 팝업 열기(0.4.9 · #d_VM4YJpeQ0ITm "처음엔 꺼 두고, 설정에서 키를 정하면 켜지기").
+    case popover
 }

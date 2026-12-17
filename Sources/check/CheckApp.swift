@@ -168,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // 근무 시작·종료 전역 단축키(v0.3.23). 조정자가 등록기를 붙들고, 등록기는 Carbon 처리기에 자기 주소를 소유권 없이
     // 넘긴다 — 그래서 이 참조가 **앱 수명 동안** 살아 있어야 한다(CarbonWorkShortcutRegistrar 주석).
     private var workShortcut: WorkShortcutCoordinator?
+    private var popoverShortcut: PopoverShortcutCoordinator?
     // 맥 앱스토어 판의 첫 실행 안내·다른 판 경고(v0.3.51). 창 델리게이트라 앱 수명 동안 붙든다.
     private var masOnboarding: MacAppStoreOnboardingController?
     #if !CHECK_MAS
@@ -272,6 +273,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // `apply()` 가 저장된 설정(켜짐·조합)대로 첫 등록을 한다. 빠지면 설정 스위치를 한 번 건드리기 전까지 키가 죽어 있다.
         workShortcut = WorkShortcutCoordinator(store: store, registrar: CarbonWorkShortcutRegistrar())
         workShortcut?.apply()
+        // 0.4.9 A14 '팝업 열기' 단축키(#d_VM4YJpeQ0ITm) — 같은 서명 · 다른 id(2)의 두 번째 등록기. 처음엔 조합이 없어 걸지 않는다(.off).
+        popoverShortcut = PopoverShortcutCoordinator(
+            store: store,
+            registrar: CarbonWorkShortcutRegistrar(hotKeyIdentifier: CarbonWorkShortcutRegistrar.popoverHotKeyIdentifier),
+            onToggle: { [store] in PopoverShortcutAction.toggle(store: store) }
+        )
+        popoverShortcut?.apply()
         // 캐릭터 머리 위 '메시지 도착' 말풍선 → 그 사람과의 1:1 대화(v0.2.50). **이 한 줄이 없으면 말풍선은
         // 눌러도 아무 일이 없다** — 오버레이는 배선 전(nil)이면 클릭 자리를 아예 만들지 않는 계약이라,
         // 배선을 잊어도 조용히 예전 동작(캐릭터가 아파하기)으로만 남아 결함이 눈에 안 띈다.

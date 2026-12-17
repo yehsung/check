@@ -66,6 +66,13 @@ struct MeFeedbackView: View {
     private func composeCard(store: MeStore) -> some View {
         @Bindable var store = store
         return AingCard {
+            // 〔1.0.27 · A15 · #d_OMdWyn3EUDJx〕 정지 중일 때만 맨 위 한 줄 + [이의 신청](그 자리에서 글 머리를 채우고 쓰기 칸으로).
+            if store.isAccountSuspended {
+                InlineNotice(text: SuspensionAppeal.feedbackLine, kind: .warning) {
+                    store.beginSuspensionAppeal()
+                    editorFocused = true
+                }
+            }
             Picker(MeText.feedbackKindLabel, selection: $store.feedbackKind) {
                 ForEach(FeedbackKind.allCases) { kind in
                     Text(kind.label).tag(kind)

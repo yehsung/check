@@ -594,6 +594,14 @@ public final class MobileAppModel {
         push.appDidEnterBackground()
     }
 
+    /// 〔1.0.27 · A15 · 대표 #d_OMdWyn3EUDJx〕 정지로 막혔다는 한 줄 옆 [이의 신청] — 나 탭 제보 화면을 열고 이의 글 머리를 채운다.
+    /// 로그인이 풀렸으면 아무것도 안 한다(막힘 줄은 로그인한 화면에만 선다).
+    package func openSuspensionAppeal() {
+        guard session.isSignedIn else { return }
+        me.beginSuspensionAppeal()
+        router.open(.feedback(reportID: nil))
+    }
+
     /// `onOpenURL`(위젯 · 외부 링크).
     /// - 실행 복원 중(`.launching`)이면 붙잡아 두었다가 로그인 상태가 되면 연다(true). 모르는 URL 은 false.
     /// - 로그아웃·업데이트 필요 상태면 무시한다(false) — 로그인 화면 뒤에 남의 대화가 열리지 않게.

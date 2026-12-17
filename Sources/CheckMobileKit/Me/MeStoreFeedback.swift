@@ -196,3 +196,17 @@ extension MeStore {
         focusedReportID.flatMap { id in feedbackList.first { $0.id == id } }
     }
 }
+
+// MARK: - 〔1.0.27 · A15 · 대표 #d_OMdWyn3EUDJx〕 이용 정지 이의 신청
+
+extension MeStore {
+    /// 이 계정이 이용 정지인가(`my_account.suspended` — 그룹 스토어가 읽어 둔 만들기 자격). 제보 화면 맨 위 한 줄을 세운다.
+    package var isAccountSuspended: Bool { context.links.groups?.createAbility == .suspended }
+
+    /// [이의 신청]: 제보 종류 '요청' · 글 머리 '이용 정지 이의: '(쓰던 글은 머리 뒤에 남긴다 · 두 번 눌러도 한 번).
+    /// 화면을 여는 것은 부르는 쪽이다(막힘 줄 → 앱 모델이 나 탭 제보로 · 제보 화면 맨 위 → 그 자리).
+    package func beginSuspensionAppeal() {
+        feedbackKind = SuspensionAppeal.feedbackKind
+        feedbackDraft = SuspensionAppeal.prefilled(feedbackDraft)
+    }
+}

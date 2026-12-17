@@ -159,6 +159,8 @@ struct MobileTabsView: View {
         }
         // 사람 아바타(사진 → 착용 캐릭터 → 이니셜)가 찾는 캐릭터 한 표 — 탭 다섯과 그 위에 뜨는 시트가 모두 이어받는다.
         .environment(\.appUserCharacters, model.characters.directory)
+        // 〔1.0.27 · A15〕 정지로 막혔다는 한 줄 옆 [이의 신청] — 탭 다섯과 그 위 시트가 이어받는다(`InlineNotice` 가 읽는다).
+        .environment(\.suspensionAppeal, SuspensionAppealAction { [model] in model.openSuspensionAppeal() })
         // 탭을 바꿀 때 표를 60초 스로틀로 다시 묻는다(새 폴링 없음 — 기존 갱신 시점에 얹는다).
         .onChange(of: router.selectedTab) { _, _ in
             model.tabDidChange()

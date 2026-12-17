@@ -129,7 +129,50 @@ psql --single-transaction -v ON_ERROR_STOP=1 -f roles.sql -f schema.sql \
 | 백업 · 복원 | `scripts/ops/restore-drill.sh`(로컬 PG17 `127.0.0.1:55445`) | 최신 완료본. 매월 1회(3절) |
 | Storage · Edge 함수 통합(사진 올리기 · 지우기, 계정 삭제 사진 정리, `storage-purge`) | Docker `supabase start`(storage 켬) — 설정은 `docs/ops/supabase-config.toml.proposed` | Docker 데몬 · **df ≥ 20GB** · **안드로이드 에뮬레이터 끔**(qemu 가 돌면 Docker 가 막힌다). 로컬 `supabase/config.toml` 은 아직 15 · storage 꺼짐이고 다른 세션의 로컬 스택이 기대므로, 바꾸는 것은 그 세션들과 맞춘 뒤(15→17 은 로컬 DB 볼륨을 새로 만든다) |
 | 맥 Swift 시험 | `swift test` 를 sandbox-exec 로 바깥 망을 막고 | 렌더 시험이 운영 URL 로 요청을 보낸다 — 막고 돌린다 |
-| 백업 도구 | `bash scripts/ops/selftest-backup.sh` | 가짜 supabase · docker 로만 돈다 |
+| 백업 · 스냅숏 도구 | `bash scripts/ops/selftest-backup.sh` · `bash scripts/ops/selftest-schema-snapshot.sh [raw 폴더]` | 가짜 supabase · docker · 받아 둔 raw 로만 돈다 |
 
 - 시험 전에 `df -h /System/Volumes/Data` 를 본다(20GB 아래면 빌드 · 시험 · Docker 를 시작하지 않는다).
 - 15 와 17 의 결과를 같은 것으로 치지 않는다. 리허설 기록에는 PG 판(`select version()`)을 함께 적는다.
+
+## 7. 운영 스키마 스냅숏 · 운영 적용 규칙
+
+12월부터 운영 변경은 `supabase db query -f` 로 이력 표(`schema_migrations`) 밖에서 들어간다. 그래서 저장소의 마이그레이션 체인만으로는
+운영을 다시 만들 수 없고, 함수의 최종 본문은 운영에만 있다. 운영의 모습을 적용 앞뒤로 떠 두고 그 차이를 변경 기록으로 삼는다.
+
+```sh
+scripts/ops/schema-snapshot.sh --label before-<카드>    # 적용 전 — 운영 카탈로그를 읽기만 해 ~/aing-check-ops/schema-snapshots/<UTC 시각>-before-<카드>/
+scripts/ops/schema-snapshot.sh --label after-<카드>     # 적용 뒤
+python3 scripts/ops/schema-snapshot.py diff <앞 폴더> <뒤 폴더>          # + 생김 · - 없어짐 · ~ 바뀜, 같으면 종료 0
+python3 scripts/ops/schema-snapshot.py diff <앞 폴더> <뒤 폴더> --body   # 바뀐 함수 본문 · cron 명령의 unified diff 까지
+scripts/ops/schema-snapshot.sh --from-raw <out_*.json 폴더>             # 받아 둔 raw 로 다시 가공(운영에 붙지 않음)
+```
+
+- 담는 것: `public` · `private` · `ops` 함수의 **전체 본문**(`pg_get_functiondef`) · `md5` · secdef · 실행권(acl), `public`·`storage` 정책,
+  anon/authenticated 표 · 칸 권한, 트리거, cron 일정(명령 포함), RLS 켜짐, 역할 설정, 칸 목록. 함수는 `functions/<schema>.<name>.sql`(오버로드는 한 파일),
+  `functions.tsv`(서명 · md5 · acl), `functions_all.sql`.
+- 운영에는 질의 셋을 하나씩, 잠금 래퍼(`with-db-lock.sh supabase db query --linked --agent=no -o json -f <파일>`)로 보낸다. 질의마다
+  첫 줄이 `set transaction read only;` 다. 링크된 ref 가 운영이 아니면 멈춘다.
+- 스냅숏은 **공개 저장소에 두지 않는다**(서버 로직 비공개 — `supabase/` 가 gitignore 인 이유. 저장소 안 `--root` 는 스크립트가 거절한다).
+  비공개 aing-ops 에 남길 때는 `tools/scan-ids.sh` 를 먼저 돌린다.
+
+**운영 적용 규칙**
+
+1. 적용 **전과 뒤에** 스냅숏을 뜨고 `diff` 를 적용 기록(APPLY-LOG)에 붙인다. diff 가 의도한 변경과 정확히 같아야 끝이다(다른 줄이 있으면 누가 같이 바꿨거나 적용이 샜다).
+2. 함수를 바꿀 때는 **전체 `CREATE OR REPLACE` 본문**을 쓴다. `pg_get_functiondef → replace(앵커) → execute` 로 본문 일부를 바꿔치기하지 않는다 —
+   앵커가 어긋나면 멈추기는 하지만, 저장소에는 최종 본문이 남지 않는다. 예외: 한 줄을 여러 함수에 똑같이 넣을 때(게임 스위치 같은)만 쓰고,
+   그 결과 본문은 적용 뒤 스냅숏으로 남긴다.
+3. 바꾸는 함수마다 **옛 본문 md5 를 전제 조건**으로 건다. 스냅숏의 md5 는 `md5(pg_get_functiondef(oid))` 와 같은 값이다(`functions.tsv` 다섯째 칸):
+
+   ```sql
+   do $$
+   begin
+     if md5(pg_get_functiondef('public.send_message(uuid,text)'::regprocedure)) <> '<앞 스냅숏 functions.tsv 의 md5>' then
+       raise exception '[apply <카드>] public.send_message 본문이 스냅숏과 다르다 — 누가 먼저 바꿨다. 멈춘다';
+     end if;
+   end $$;
+   create or replace function public.send_message(...)  -- 전체 본문
+   ```
+
+4. 새 함수 · 실행권은 diff 의 `+ 함수` · `~ 함수 … acl` 줄로 확인한다(Supabase 는 새 함수의 EXECUTE 를 anon/PUBLIC 에 자동으로 준다 — docs/release.md 1-3).
+5. 체인 밖 적용분을 마이그레이션 파일로 메꾸는 일(`supabase migration repair --status applied`)은 운영 쓰기이므로 카드로 묻고, repair 를 먼저 한다
+   (파일이 먼저 `supabase/migrations` 에 들어가면 `db push` · `migration up --include-all` 이 운영에 다시 적용하려 든다).

@@ -3,6 +3,8 @@
 // 대표 결정 #d_ykh6WskGW6Vy: 제품에는 컴퓨터 연습 모드를 두지 않는다. 이 상대는 ① 대표가 맥 시험판에서 혼자 1:1 손맛을 볼 때
 // ② 시험이 봇끼리 많은 판을 돌려 90초 · 5점이 알맞은지 재 볼 때만 쓴다. 제품 화면(대기창 · 판 화면)은 이 타입을 부르지 않는다.
 // 결정적이다(자기 난수 `TankRandom` 하나 · 엔진 상태만 읽음) — 같은 씨앗이면 같은 판.
+// 자리 1 은 판을 180° 돌려(점대칭 지도) 자리 0 인 것처럼 생각하고 이동 · 겨눔을 되돌린다 — 두 자리가 같은 봇이라 봇끼리 많은 판의
+// 자리별 이김 비율이 곧 엔진 공평함의 잼이 된다(길찾기 이웃 순서 같은 치우침이 자리에 붙지 않게).
 //
 // 생각(주기마다 한 번): ① 다가오는 포탄 · 곧 터질 지뢰를 비켜 선다(확률 = 수준) ② 아니면 칸 너비 우선 탐색으로 상대가 보이는
 // 2~5칸 거리 칸으로 간다(닿으면 가끔 옆으로 비켜 섬) ③ 보이면 겨눠 쏜다(흔들림 · 앞질러 겨눔은 수준) — 유령 포탄을 굴려 내 탄에
@@ -66,16 +68,66 @@ package struct TankDuelTrialBot: Equatable, Sendable {
             aim = nil
             wait = 4 + rng.roll(level.thinkEvery + 1)
         }
+        let out: TankDuelInput
         if wait > 0 {
             wait -= 1
-            return TankDuelInput(move: move, aim: aim)
+            out = TankDuelInput(move: move, aim: aim)
+        } else {
+            wait = level.thinkEvery - 1 + rng.roll(3)
+            out = think(slot == 0 ? e : Self.turned(e))
         }
-        wait = level.thinkEvery - 1 + rng.roll(3)
-        return think(e)
+        return slot == 0 ? out : Self.turned(out)
     }
 
+    /// 판을 180° 돌리고 두 자리를 바꾼 상태(자리 1 이 자리 0 으로 보인다). 생각에 쓰는 칸만 돌린다.
+    static func turned(_ e: TankDuelEngine) -> TankDuelEngine {
+        var m = e
+        m.cells = e.cells.reversed()
+        func tank(_ t: TankDuelTank) -> TankDuelTank {
+            var u = t
+            u.x = TankConst.width - t.x
+            u.y = TankConst.height - t.y
+            u.aim = (t.aim + 128) % 256
+            u.aimTarget = (t.aimTarget + 128) % 256
+            u.facing = turned(move: t.facing)
+            return u
+        }
+        m.tanks = [tank(e.tanks[1]), tank(e.tanks[0])]
+        m.shells = e.shells.map { s in
+            var r = s
+            r.x = TankConst.width - s.x
+            r.y = TankConst.height - s.y
+            r.vx = -s.vx
+            r.vy = -s.vy
+            r.owner = 1 - s.owner
+            r.immuneTank = 1 - s.immuneTank
+            return r
+        }
+        m.mines = e.mines.map { n in
+            var r = n
+            r.x = TankConst.width - n.x
+            r.y = TankConst.height - n.y
+            r.owner = 1 - n.owner
+            return r
+        }
+        m.scores = [e.scores[1], e.scores[0]]
+        return m
+    }
+
+    /// 이동 비트 180° — 위 ↔ 아래 · 왼 ↔ 오른.
+    static func turned(move v: Int) -> Int {
+        (v & TankInput.up != 0 ? TankInput.down : 0) | (v & TankInput.down != 0 ? TankInput.up : 0)
+            | (v & TankInput.left != 0 ? TankInput.right : 0) | (v & TankInput.right != 0 ? TankInput.left : 0)
+    }
+
+    /// 돌린 판에서 낸 입력을 제 판으로.
+    static func turned(_ i: TankDuelInput) -> TankDuelInput {
+        TankDuelInput(move: turned(move: i.move), aim: i.aim.map { ($0 + 128) % 256 }, fire: i.fire, mine: i.mine)
+    }
+
+    /// 생각 한 번 — 늘 자리 0 의 눈으로(자리 1 은 `turned` 판을 받는다).
     mutating func think(_ e: TankDuelEngine) -> TankDuelInput {
-        let me = e.tanks[slot], op = e.tanks[1 - slot]
+        let me = e.tanks[0], op = e.tanks[1]
         if oppTick >= 0 {
             let dt = max(1, e.tickNo - oppTick)
             oppVX = (op.x - oppX) / dt
@@ -87,13 +139,13 @@ package struct TankDuelTrialBot: Equatable, Sendable {
         var fire = false
         var mine = false
         // ① 비켜 서기 ② 다가가기
-        if let d = Self.dodge(e, slot: slot), rng.roll(100) < level.dodgeChance {
+        if let d = Self.dodge(e, slot: 0), rng.roll(100) < level.dodgeChance {
             move = d
         } else {
             move = chase(e, me: me, op: op)
         }
         // ③ 보이면 겨눠 쏘기 ④ 안 보이면 튕겨 맞히기
-        let room = e.ownShells(slot) < TankDuelConst.maxShells
+        let room = e.ownShells(0) < TankDuelConst.maxShells
         if Self.sees(e.cells, me.x, me.y, op.x, op.y) {
             var tx = op.x, ty = op.y
             if level.lead {
@@ -105,15 +157,15 @@ package struct TankDuelTrialBot: Equatable, Sendable {
             if level.aimJitter > 0 { k += rng.roll(2 * level.aimJitter + 1) - level.aimJitter }
             k = ((k % 256) + 256) % 256
             aim = k
-            fire = room && me.fireBuffer == 0 && Self.ghost(e, slot: slot, dir: k, ticks: 70) != .me
-        } else if level.bounceShots && room && me.fireBuffer == 0 && rng.roll(2) == 0, let k = Self.bounceShot(e, slot: slot) {
+            fire = room && me.fireBuffer == 0 && Self.ghost(e, slot: 0, dir: k, ticks: 70) != .me
+        } else if level.bounceShots && room && me.fireBuffer == 0 && rng.roll(2) == 0, let k = Self.bounceShot(e, slot: 0) {
             aim = k
             fire = true
         } else {
             aim = TankMath.index(op.x - me.x, op.y - me.y, previous: me.aim)
         }
         // ⑤ 지뢰
-        if level.mineChance > 0 && !e.mines.contains(where: { !$0.dead && $0.owner == slot }) {
+        if level.mineChance > 0 && !e.mines.contains(where: { !$0.dead && $0.owner == 0 }) {
             let dx = op.x - me.x, dy = op.y - me.y
             if dx * dx + dy * dy < 1_700 * 1_700 && rng.roll(100) < level.mineChance { mine = true }
         }

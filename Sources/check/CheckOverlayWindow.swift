@@ -695,8 +695,9 @@ final class CheckOverlayController {
             && store.snapshot.isWorking == false
             // 수동 [근무 종료] 억제 중엔 자동 시작하지 않는다(1시간+ 부재 후 재무장 — store 가 관리).
             && !store.autoStartSuppressed
-            // 설정에서 끈 사람. 이 한 조건이 넛지 자동 시작과 30분 자동 재개를 함께 끈다 —
+            // 설정에서 끈 사람. 이 한 조건이 넛지 자동 시작과 **저절로 되는** 30분 자동 재개를 함께 끈다 —
             // 재개(resumeRecentlyClosedSession)도 nudgeAutoStart 안에서만 불리고, 그 첫 줄이 이 자격을 다시 본다.
+            // 사람이 누른 [근무 시작]의 30분 이어 가기(0.4.9 — 뚜껑 · 인터넷 끊김)는 이 스위치와 무관하다(start() 가 판정한다).
             && store.autoWorkStartEnabled
     }
 

@@ -29,7 +29,9 @@ import Foundation
 //    이어 간 세션 안에 들어간다(최대 5분).
 
 /// 방금 닫은 내 세션 — 5분 안에 다시 시작하면 이어 갈 대상. defaults 에 영속한다: 앱을 껐다 켠 뒤(업데이트 재실행 ·
-/// ⌘Q)에도 5분 안이면 이어 간다(종료 시퀀스의 stop() 도 이 앵커를 남긴다). 만들 수 있는 곳은 stop() 하나다.
+/// ⌘Q)에도 5분 안이면 이어 간다(종료 시퀀스의 stop() 도 이 앵커를 남긴다). **영속하는** 대상을 만들 수 있는 곳은 stop() 하나다.
+/// 저절로 끝난 근무의 30분 이어 가기(0.4.9 — WorkTimerStoreAutoCloseResume)는 같은 모양의 값을 메모리의 재개 대상에서 그때그때
+/// 만들어 `resumeQuickly` 에 넘길 뿐 영속하지 않는다(그 대상은 원래 메모리에만 산다 — 앱을 다시 켜면 없다).
 struct QuickResumeAnchor: Codable, Equatable {
     /// 그 세션의 id(정규화 — 소문자).
     let sessionID: String
@@ -127,7 +129,8 @@ extension WorkTimerStore {
 
     /// 이어 가기. start() 의 맨 앞(가드 통과 직후)에서만 부른다 — 새 세션을 만들기 **전**이어야 한다(순서가 뒤바뀌면
     /// 세션이 둘이 된다 — 자동 재개와 같은 계약). 로컬은 지금 바로 이어 간 상태로 세우고, 서버는 큐의 `.reopen` 이 맞춘다.
-    func resumeQuickly(_ anchor: QuickResumeAnchor, now: Date) {
+    /// 저절로 끝난 근무의 30분 이어 가기(0.4.9)도 이 길을 그대로 쓴다 — `notice` 만 다르다(`autoCloseResumeNotice`).
+    func resumeQuickly(_ anchor: QuickResumeAnchor, now: Date, notice: String = WorkTimerStore.quickResumeNotice) {
         // start() 와 같은 머리: 억제 해제 · 내 write 세대 · 앞선 재개 대상 정리(이 앵커도 함께 지워진다).
         clearAutoStartSuppression()
         workStateWriteGeneration &+= 1
@@ -140,7 +143,7 @@ extension WorkTimerStore {
         }
         startedAt = anchor.sessionStartedAt
         currentSessionID = anchor.sessionID
-        // 이 맥이 연 세션만 대상이므로(rememberQuickResume 의 강한 소유 가드) 되찾는 소유도 강하다.
+        // 이 맥이 연 세션만 대상이므로(rememberQuickResume 의 강한 소유 가드 · autoCloseResumeCandidate 의 강한 소유 조건) 되찾는 소유도 강하다.
         claimSessionOwnership(anchor.sessionID, strength: .strong)
         // 12시간 확인은 원래 시작부터 센다(자동 재개와 같다 — 이어 가기가 12시간 상한을 새로 시작하게 두지 않는다).
         longSessionAnchor = anchor.sessionStartedAt
@@ -171,7 +174,7 @@ extension WorkTimerStore {
         realtime.catchUpDeferred = false
         startRealtimeIfPossible()
         gomoku.workDidStart()
-        syncMessage = Self.quickResumeNotice
+        syncMessage = notice
     }
 
     /// 큐의 `.reopen` 이 서버에서 그 세션을 다시 열지 못했다(0행 · 다른 열린 세션). 서버의 그 세션은 처음 종료 시각으로

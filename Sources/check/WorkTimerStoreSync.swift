@@ -744,9 +744,22 @@ extension WorkTimerStore {
         }
     }
 
-    /// 설정 창 한 줄(진단 전용 — syncMessage 에 폴백 사유를 싣지 않는다).
+    /// 설정 창 · 제보 첨부 한 줄(진단 전용 — syncMessage 에 폴백 사유를 싣지 않는다).
+    /// **지금 쓰는 길의 게이트**를 읽는다(0.4.9 S02): 그룹 모드 · 개인은 work_tick_v2 로 보내고 성공도 `workTickV2Gate` 에만 센다
+    /// (workTickGate(for:)) — 옛 게이트(`service.workTickGate`)를 읽던 때는 그룹 모드에서 늘 '성공 0회 · 폴백 0회'였다(12-07 · 12-16 ·
+    /// 12-17 제보 첨부). v2 길이면 앞에 `v2 · ` 를 붙여 어느 게이트인지 가른다. 이 실행 동안 v2 가 꺼져 옛 길로 내려갔으면 옛 게이트 줄
+    /// 끝에 그 까닭을 붙인다(꺼진 까닭이 진단의 요점이다 — 옛 길 줄만 보이면 v2 가 왜 안 쓰였는지 모른다).
     var workTickDiagnosticsLine: String {
-        service.workTickGate.diagnosticsLine(now: clock())
+        let now = clock()
+        let route = workTickRoute
+        if route.isV2 {
+            return "v2 · " + workTickGate(for: route).diagnosticsLine(now: now)
+        }
+        let line = workTickGate(for: route).diagnosticsLine(now: now)
+        if let reason = workTickV2Gate.snapshot.disabledReason {
+            return line + " · v2 꺼짐(\(reason))"
+        }
+        return line
     }
 
     /// 팀의 이번 주 1인당 평균 근무 초(총합 ÷ 인원). 리그 표시(TeamLeaderboardEntry.averageSeconds)와 같은 규약이라
@@ -1811,6 +1824,7 @@ extension WorkTimerStore {
             lastAutoClosedClaimStrength = isOwnedByThisMac(member.openSession?.id)
                 ? ownedSessionClaimStrength
                 : .weak
+            stampAutoCloseResumeScope()
             // 재개할 때 누적에서 도로 빼야 할 몫(위에서 누적에 넣은 값과 같은 수). 재개하면 이 세션이 다시
             // 진행 세션이 되어 startedAt 기준으로 라이브 계산되므로, 빼지 않으면 그 구간을 두 번 센다.
             lastAutoClosedSeconds = closedTodaySeconds
@@ -1865,6 +1879,10 @@ extension WorkTimerStore {
     /// 확실한 지점 하나뿐이다 — 넛지 자동 시작(CheckOverlayController.nudgeAutoStart). 잠에서 깨어난 뒤의
     /// 복귀도 그 경로로 들어온다(NudgeScheduler 는 didWake 에 활성 누적을 0 으로 되돌리므로, 깨어난 뒤
     /// 실제 사용 5분을 다시 채워야 발화한다 = 사람이 돌아왔다는 증거).
+    ///
+    /// 사람이 누른 [근무 시작](팝오버 알약 · 단축키)은 이 함수를 부르지 않는다(0.4.9): start() 가 `autoCloseResumeCandidate` 로 판정해
+    /// 5분 이어 가기와 같은 직렬 큐의 `.reopen` 으로 잇는다(WorkTimerStoreAutoCloseResume) — 깨어난 직후 아직 큐에 있는 잠자기
+    /// 종료보다 먼저 서버에 닿지 않게, 그리고 되열지 못하면 누른 시각으로 새 근무를 열게. 이 함수는 넛지 한 곳 그대로다.
     ///
     /// 반환값이 **호출 순서의 계약**이다: nil 이면 재개 대상이 없다는 뜻이고, 그때만 호출자가 새 세션을
     /// 만들어야 한다. 순서가 뒤바뀌면(먼저 start 하고 재개를 보면) 세션이 두 개가 되거나 재개가 조용히
@@ -2649,6 +2667,7 @@ extension WorkTimerStore {
                 lastAutoClosedClaimStrength = isOwnedByThisMac(currentSessionID)
                     ? ownedSessionClaimStrength
                     : .weak
+                stampAutoCloseResumeScope()
                 // 재개하면 이 세션이 다시 진행 세션이 되므로, 위에서 서버 today 로 덮은 누적에서 도로
                 // 빼야 할 이 세션 몫(같은 seen 기준).
                 lastAutoClosedSeconds = max(

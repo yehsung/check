@@ -146,7 +146,8 @@ struct V0406HillGameBlocksMacTests {
         store.hillDuel.outgoingPollSeconds = 3_600
         store.hillDuel.makeFrameChannel = { nil }
         store.openHillDuelFromMiniGame()
-        #expect(opened == 1, "그룹이 언덕을 막았다고 1:1 창(다른 사람과 1:1)을 안 열었다")
+        // 0.4.6.1: 맥에서 언덕 1:1 을 내려 둔 동안은 그룹 막힘과 상관없이 문이 열리지 않는다(내림을 풀면 다시 1).
+        #expect(opened == (MacGamesTakedown.hidesHillDuel ? 0 : 1), "그룹이 언덕을 막았다고 1:1 창(다른 사람과 1:1)을 안 열었다")
     }
 
     @Test("C 고리 조립: 앱이 언덕 스토어에 고리를 단다 — 거절 글에 그룹 이름 · 받은 신청은 서버가 거절한 것만")

@@ -69,7 +69,7 @@ struct MiniGameDuelReturnTests {
     // MARK: ① 스토어 판정
 
     @Test("여덟 같이 하기 창 모두: 미니게임 창에서 들어가 사람이 닫으면 미니게임 창이 다시 선다", .gomokuDefaultsCleanup,
-          arguments: MiniGameDuelDoor.allCases)
+          arguments: MiniGameDuelDoor.allCases.filter { !MacGamesTakedown.hiddenDuelDoors.contains($0) })
     func closingTheDuelWindowReturnsToTheMiniGameWindow(door: MiniGameDuelDoor) {
         // 없으면: 대결 창을 닫으면 화면에 아무것도 안 남는다 — 사용자는 팝오버를 다시 열고 미니게임을 다시 눌러야 한다.
         let store = mdrStore("return")
@@ -86,7 +86,7 @@ struct MiniGameDuelReturnTests {
     }
 
     @Test("프로그램 닫기(로그아웃과 계정 전환)는 미니게임 창을 띄우지 않고 표지만 지운다", .gomokuDefaultsCleanup,
-          arguments: MiniGameDuelDoor.allCases)
+          arguments: MiniGameDuelDoor.allCases.filter { !MacGamesTakedown.hiddenDuelDoors.contains($0) })
     func programmaticCloseOnlyClearsTheMark(door: MiniGameDuelDoor) {
         let store = mdrStore("program")
         defer { CheckAlkkagiWindowController.shared.close() }

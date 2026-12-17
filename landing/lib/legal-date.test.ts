@@ -55,6 +55,20 @@ test('미루기: 네 문서의 시행일·앞 판 마지막 날·개정 이력 �
   for (const k of ['privacyOld', 'termsOld'] as const) assert.ok(r.files[k].includes(`${next.y}년 ${next.m}월 ${next.d}일부터는`), k);
 });
 
+test('처리방침만 낸 판: 약관 시행일이 다르면 약관 둘은 그대로 두고 처리방침 둘만 미룬다', () => {
+  const termsOlder = `**시행일: 2030년 1월 1일** · 2029년 12월 31일까지는 [앞 판(2029년 12월 1일 판)](terms-2029-12-01)이 적용됩니다.\n\n| 2030-01-01 | 약관 |\n`;
+  const files = { ...SAMPLE, terms: termsOlder, termsOld: 'terms old 그대로' };
+  const next = { y: 2030, m: 1, d: 12 };
+  const r = shiftEffectiveDate(files, next);
+  assert.ok(r.ok, r.ok ? '' : r.reason);
+  if (!r.ok) return;
+  assert.ok(r.files.privacy.includes('**시행일: 2030년 1월 12일** · 2030년 1월 11일까지는'));
+  assert.ok(r.files.privacy.includes('| 2030-01-12 | '));
+  assert.ok(r.files.privacyOld.includes('2030년 1월 12일부터는'));
+  assert.equal(r.files.terms, termsOlder);
+  assert.equal(r.files.termsOld, 'terms old 그대로');
+});
+
 test('앞당기기·같은 날은 거부한다(새 공지 기간이 필요)', () => {
   const cur = currentEffective(SAMPLE.privacy)!;
   assert.equal(shiftEffectiveDate(SAMPLE, cur).ok, false);

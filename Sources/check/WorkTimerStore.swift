@@ -4366,6 +4366,9 @@ extension WorkTimerStore {
         // 지우지도 못했다) defaults 의 옛 사본도 낡았다 — v0.2.37 부터 토큰은 defaults 에 쓰이지 않으니 그 사본은 실패한 write 보다
         // 언제나 앞의 값이다. 그 사본으로 grant 를 치면 GoTrue reuse-detection 이 근무 중 강제 로그아웃을 만든다('없다 > 낡았다').
         // 이번 실행의 이행 write 가 오염시킨 경우는 막지 않는다 — 그때 defaults 사본은 방금 쓰려던 바로 그 값(가장 새 값)이다.
+        // 〔C03 2차〕 access 키도 같은 규칙이다 — 이행 전부터 오염된 access 의 defaults 사본은 v0.2.36 시절의 만료된 JWT 라, 그것으로
+        // '로그인됨'을 세우면 첫 요청이 401 → 강제 로그아웃 길을 탄다(깨끗한 '로그인 필요' 화면이어야 한다).
+        let accessFallbackIsStale = vault.isPoisoned(accessTokenKey)
         let refreshFallbackIsStale = vault.isPoisoned(refreshTokenKey)
         migrateLegacyTokens(from: defaults, into: vault)
         // 금고 우선, defaults 는 최후 폴백이다. 폴백이 실제로 잡히는 경우는 키체인 write 가 고장 난 맥
@@ -4379,17 +4382,19 @@ extension WorkTimerStore {
         // 이중화가 아니라 **흩어진 조각을 한 금고에 모으는 것**이다 — 두 자리는 persistSession 이 함께 쓰고
         // clearPersistedSession 이 함께 지우므로, "둘이 다를 때 무엇을 믿는가" 하는 분기가 생기지 않는다
         // (금고 write 가 실패한 맥에서만 금고가 비고, 그때는 defaults 폴백이 정확히 옛 동작이다).
-        guard let accessToken = vault.read(accessTokenKey) ?? defaults.string(forKey: accessTokenKey),
-              let userID = vault.read(userIDKey) ?? defaults.string(forKey: userIDKey)
-        else {
+        guard let userID = vault.read(userIDKey) ?? defaults.string(forKey: userIDKey) else { return nil }
+        let refreshToken = vault.read(refreshTokenKey)
+            ?? (refreshFallbackIsStale ? nil : defaults.string(forKey: refreshTokenKey))
+        // 〔C03 2차〕 회전 write 가 access 에서만 실패하고(오염 · 비었다) refresh 는 써졌으면 금고에 맞는 refresh 가 있다 — access 가 없다고
+        // 세션을 버리면 멀쩡한 사람이 다시 로그인해야 한다. 이미 만료된 자리표시로 세우면 첫 요청의 401 재시도(`withSessionRetry`)가 그 refresh 로
+        // 새 토큰을 받는다(밤새 꺼 둔 맥이 만료된 access 로 켜지는 평소 길과 같다). refresh 도 없으면(로그아웃 · 둘 다 오염) 그대로 nil 이다.
+        guard let accessToken = SupabaseSession.restoredAccessToken(
+            stored: vault.read(accessTokenKey) ?? (accessFallbackIsStale ? nil : defaults.string(forKey: accessTokenKey)),
+            refreshToken: refreshToken
+        ) else {
             return nil
         }
-        return SupabaseSession(
-            accessToken: accessToken,
-            refreshToken: vault.read(refreshTokenKey)
-                ?? (refreshFallbackIsStale ? nil : defaults.string(forKey: refreshTokenKey)),
-            userID: userID
-        )
+        return SupabaseSession(accessToken: accessToken, refreshToken: refreshToken, userID: userID)
     }
 
     /// v0.2.36 이하가 defaults 평문에 남긴 토큰의 1회 자동 이행: 금고에 없고 defaults 에 있으면 금고로

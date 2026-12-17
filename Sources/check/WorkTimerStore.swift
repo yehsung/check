@@ -2561,6 +2561,15 @@ final class WorkTimerStore {
         installGameBlockHooks()
         bumpSoccerDuel.onMatchFinished = { [weak self] in self?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
         megaphone.attach(host: self)
+        // 차단한(또는 차단을 막 건) 사람의 배너는 줄에 넣지 않는다(공용 코어 — 대소문자 무시).
+        megaphoneBanner.isSenderBlocked = { [weak self] senderID in
+            MainActor.assumeIsolated {
+                guard let self else { return false }
+                let id = senderID.lowercased()
+                return self.blockHiddenPeerIDs.contains { $0.lowercased() == id }
+                    || self.blockedPeople.contains { $0.userID.lowercased() == id }
+            }
+        }
         megaphoneBanner.attach(host: self)
         megaphoneFeed.attach(host: self)
         rubyLedger.attach(host: self)

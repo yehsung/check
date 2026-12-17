@@ -77,9 +77,10 @@ private enum UX3B {
 @MainActor
 private final class UX3BannerWorld {
     var mouse = CGPoint(x: -500, y: -500)
-    var menuCalls: [[MegaphoneFeedRowAction]] = []
+    var menuCalls: [[MegaphoneBannerAction]] = []
     var pausedWhileMenu: [Bool] = []
-    var choose: MegaphoneFeedRowAction?
+    var heldWhileMenu: [Bool] = []
+    var choose: MegaphoneBannerAction?
     var popoverCalls = 0
     weak var store: WorkTimerStore?
 
@@ -93,6 +94,7 @@ private final class UX3BannerWorld {
             presentMenu: { [unowned self] actions, onSelect in
                 self.menuCalls.append(actions)
                 self.pausedWhileMenu.append(self.store?.megaphoneBanner.isTimerPaused ?? false)
+                self.heldWhileMenu.append(self.store?.megaphoneBanner.isMenuHeld ?? false)
                 if let choice = self.choose { onSelect(choice) }
             },
             presentPopover: { [unowned self] in self.popoverCalls += 1 }
@@ -128,35 +130,31 @@ private func ux3Wait(_ timeout: TimeInterval = 3, _ condition: () -> Bool) async
 @MainActor
 struct UX3MegaphoneBannerMenuTests {
 
-    // 없으면: 내 배너에 '나를 신고하기'가 서거나, 일반 그룹원에게 서버가 거절할 [그룹에서 내리기]가 서는 결함이 초록.
-    @Test("규칙: 남의 배너 = 신고 · 차단 · 내 배너(isOwn · 내 id) = 없음 · 보낸 사람 모름 = 신고 · 차단 없음 · 내리기는 서버 id 일 때만")
+    // 없으면: 내 배너에 '나를 신고하기'가 서거나, 배너에 [그룹에서 내리기] · 운영자 [내리기]가 되살아나는 결함이 초록.
+    @Test("규칙(공용 코어 표): 남의 배너 = 신고 · 차단 둘뿐 · 내 배너(isOwn · 내 id · 자리값) = 없음 · 보낸 사람 모름 = 없음")
     func ruleByBanner() {
         let other = UX3B.banner()
-        #expect(MegaphoneBannerSafetyRule.actions(for: other, me: "me", isAdmin: false, canGroupHide: false) == [.report, .block])
-        #expect(MegaphoneBannerSafetyRule.actions(for: other, me: "me", isAdmin: true, canGroupHide: true)
-                == [.report, .block, .groupHide, .adminHide])
+        #expect(MegaphoneBannerActions.items(for: other, me: "me") == [.report, .block])
         let own = UX3B.banner("local-abc", sender: "me", messageID: nil, own: true)
-        #expect(MegaphoneBannerSafetyRule.actions(for: own, me: "me", isAdmin: true, canGroupHide: true).isEmpty,
-                "내가 보낸 '이렇게 떴어요' 배너(서버 id 모름)에 항목이 섰다")
+        #expect(MegaphoneBannerActions.items(for: own, me: "me").isEmpty, "내가 보낸 '이렇게 떴어요' 배너에 항목이 섰다")
         let ownServer = UX3B.banner("mp-own", sender: "me", own: true)
-        #expect(MegaphoneBannerSafetyRule.actions(for: ownServer, me: "me", isAdmin: false, canGroupHide: true) == [.groupHide],
-                "내 배너에 신고 · 차단이 섰거나 그룹장 내리기가 빠졌다")
+        #expect(MegaphoneBannerActions.items(for: ownServer, me: "me").isEmpty, "내 배너에 항목이 섰다(내리기는 배너에 없다)")
         let mine = UX3B.banner(sender: "ME")
-        #expect(MegaphoneBannerSafetyRule.actions(for: mine, me: "me", isAdmin: false, canGroupHide: false).isEmpty,
-                "서버가 isOwn 을 빠뜨려도 내 id 면 내 글이다")
+        #expect(MegaphoneBannerActions.items(for: mine, me: "me").isEmpty, "서버가 isOwn 을 빠뜨려도 내 id 면 내 글이다")
         let unknown = UX3B.banner(sender: nil, messageID: nil)
-        #expect(MegaphoneBannerSafetyRule.actions(for: unknown, me: "me", isAdmin: false, canGroupHide: false).isEmpty)
+        #expect(MegaphoneBannerActions.items(for: unknown, me: "me").isEmpty)
         // 신고는 그 확성기 한 건(메시지 id 를 알면 본문째) · 모르면 사람 신고.
-        let report = MegaphoneBannerSafetyRule.reportTarget(for: other, me: "me")
-        #expect(report?.messageID == "msg-1" && report?.messageBody == other.body && report?.peerID == "peer-sora")
-        let pushOnly = MegaphoneBannerSafetyRule.reportTarget(for: UX3B.banner(messageID: nil), me: "me")
-        #expect(pushOnly?.messageID == nil && pushOnly?.messageBody == nil && pushOnly?.peerID == "peer-sora")
-        #expect(MegaphoneBannerSafetyRule.blockTarget(for: other, me: "me")?.messageID == nil)
+        let report = MegaphoneBannerActions.target(for: other, me: "me")
+        #expect(report?.messageID == "msg-1" && report?.body == other.body && report?.peerID == "peer-sora")
+        #expect(MegaphoneBannerActions.target(for: UX3B.banner(messageID: nil), me: "me")?.messageID == nil)
+        // 팝업 부품과의 짝 — 배너에 없는 내리기 둘은 배너 항목이 되지 않는다.
+        #expect(MegaphoneBannerAction.allCases.map(\.feedRowAction) == [.report, .block])
+        #expect(MegaphoneBannerAction(feedRowAction: .groupHide) == nil && MegaphoneBannerAction(feedRowAction: .adminHide) == nil)
     }
 
-    // 없으면: 그룹이 여럿인 사람 중 한 그룹만 맡은 사람에게도 [그룹에서 내리기]가 서서 다른 그룹 확성기에 '권한 없음'을 받는 결함이 초록.
-    @Test("역할: 일반 그룹원 = 없음 · 하나뿐인 그룹의 그룹장 · 부그룹장 = 내리기 · 둘 중 하나만 맡음 = 없음 · 둘 다 맡음 = 내리기 · 운영자 = 내리기")
-    func roleGatesGroupHide() {
+    // 대표 #d_XUlH4NKXHOvx "배너 ··· 는 신고 · 차단 두 줄만(세 기기 모두)" — 역할이 무엇이든 같다.
+    @Test("역할: 일반 그룹원 · 그룹장 · 부그룹장 · 운영자 모두 신고 · 차단 둘뿐(내리기는 배너에 없다)")
+    func everyRoleGetsTwoItems() {
         typealias F = GroupScreensFixture
         func store(_ label: String, _ rows: [String]) -> WorkTimerStore {
             let store = groupScreenStore("ux3b-role-\(label)")
@@ -164,27 +162,18 @@ struct UX3MegaphoneBannerMenuTests {
             return store
         }
         let banner = UX3B.banner()
-        let member = store("member", [F.row(F.teamA, "아잉 스터디", role: "member")])
-        defer { groupScreenStopLoops(member) }
-        #expect(member.megaphoneUsesGroups, "준비 실패 — 그룹 모드가 아니다")
-        #expect(member.megaphoneBannerActions(for: banner) == [.report, .block])
-        let owner = store("owner", [F.row(F.teamA, "아잉 스터디", role: "owner")])
-        defer { groupScreenStopLoops(owner) }
-        #expect(owner.megaphoneBannerActions(for: banner) == [.report, .block, .groupHide])
-        let deputy = store("deputy", [F.row(F.teamA, "아잉 스터디", role: "deputy")])
-        defer { groupScreenStopLoops(deputy) }
-        #expect(deputy.megaphoneBannerActions(for: banner) == [.report, .block, .groupHide])
-        let half = store("half", [F.row(F.teamA, "아잉 스터디", role: "owner"), F.row(F.teamB, "소마 연수생", role: "member")])
-        defer { groupScreenStopLoops(half) }
-        #expect(half.megaphoneBannerActions(for: banner) == [.report, .block],
-                "둘 중 한 그룹만 맡았는데 [그룹에서 내리기]가 섰다(받는 확성기엔 그룹 칸이 없다)")
-        let both = store("both", [F.row(F.teamA, "아잉 스터디", role: "owner"), F.row(F.teamB, "소마 연수생", role: "deputy")])
-        defer { groupScreenStopLoops(both) }
-        #expect(both.megaphoneBannerActions(for: banner) == [.report, .block, .groupHide])
+        for (label, role) in [("member", "member"), ("owner", "owner"), ("deputy", "deputy")] {
+            let each = store(label, [F.row(F.teamA, "아잉 스터디", role: role)])
+            defer { groupScreenStopLoops(each) }
+            #expect(each.megaphoneUsesGroups, "준비 실패 — 그룹 모드가 아니다")
+            #expect(each.megaphoneBannerActions(for: banner) == [.report, .block], "\(label): 배너 ··· 가 두 줄이 아니다")
+        }
         let admin = store("admin", [F.row(F.teamA, "아잉 스터디", role: "member")])
         defer { groupScreenStopLoops(admin) }
         admin.ultraUnlimited = true
-        #expect(admin.megaphoneBannerActions(for: banner) == [.report, .block, .adminHide])
+        #expect(admin.megaphoneBannerActions(for: banner) == [.report, .block], "운영자에게 배너 [내리기]가 섰다")
+        let menu = (try? UX3B.source("WorkTimerStoreMegaphoneBannerMenu.swift")) ?? ""
+        #expect(!menu.contains("hideMegaphoneFromBanner") && !menu.contains("offersBannerGroupMegaphoneHide"), "배너 내리기 길이 남았다")
     }
 
     // 없으면: ··· 를 눌러도 아무 일이 없거나, 메뉴를 고르는 동안 1분이 지나 배너가 사라지거나, 시트가 키를 못 잡는 패널에 서는 결함이 초록.
@@ -204,7 +193,7 @@ struct UX3MegaphoneBannerMenuTests {
         #expect(!store.megaphoneBanner.isTimerPaused)
         controller.openMoreMenu()
         #expect(world.menuCalls == [[.report, .block]], "메뉴가 안 떴다")
-        #expect(world.pausedWhileMenu == [true], "메뉴가 떠 있는 동안 1분 타이머가 흘렀다")
+        #expect(world.pausedWhileMenu == [true] && world.heldWhileMenu == [true], "메뉴가 떠 있는 동안 1분 타이머가 흘렀다(붙들기 없음)")
         #expect(world.popoverCalls == 1, "팝오버를 안 열었다")
         #expect(store.isMessagePanelVisible && store.selectedMessagePeerID == "peer-sora", "보낸 사람 1:1 자리가 안 섰다")
         let sheet = try #require(store.blockReportSheet(on: .message), "신고 시트가 대화 자리에 안 섰다")
@@ -226,7 +215,7 @@ struct UX3MegaphoneBannerMenuTests {
         // 기준선: 아무것도 안 고르고 닫는다 — 마우스가 배너 밖이면 다시 센다.
         controller.openMoreMenu()
         #expect(world.menuCalls.count == 1 && world.pausedWhileMenu == [true])
-        #expect(!store.megaphoneBanner.isTimerPaused, "메뉴를 닫았는데 타이머가 멈춘 채다")
+        #expect(!store.megaphoneBanner.isTimerPaused && !store.megaphoneBanner.isMenuHeld, "메뉴를 닫았는데 타이머가 멈춘 채다")
         #expect(store.megaphoneBanner.current != nil && world.popoverCalls == 0 && !store.isMessagePanelVisible)
         world.choose = .block
         controller.openMoreMenu()
@@ -251,59 +240,17 @@ struct UX3MegaphoneBannerMenuTests {
         #expect(world.menuCalls.isEmpty)
     }
 
-    // 없으면: 그룹장이 배너에서 내렸는데 배너가 남거나, 결과가 어디에도 안 보이는 결함이 초록.
-    @Test("[그룹에서 내리기] · 운영자 [내리기]: 키 하나 · 성공이면 배너를 내리고 결과 줄 · 거절이면 배너는 남고 이유 줄")
-    func hideFromBanner() async throws {
-        typealias F = GroupScreensFixture
-        let host = "ux3b-hide"
-        let store = groupScreenStore(host) { call, _ in
-            switch call.rpc {
-            case "team_megaphone_hide": return GroupStoreStubProtocol.Reply(body: #"{"status":"ok"}"#)
-            case "megaphone_admin_hide": return GroupStoreStubProtocol.Reply(body: #"{"status":"forbidden"}"#)
-            default: return nil
-            }
-        }
-        defer { groupScreenStopLoops(store) }
-        groupScreenSeed(store, mine: F.mineJSON([F.row(F.teamA, "아잉 스터디", role: "owner")]))
-        // 배너 사이 쉼(0.4초)만 바로 지나게 한다 — 1분 타이머는 걸기만 한다.
-        store.megaphoneBanner.schedule = { after, fire in if after < 5 { Task { @MainActor in fire() } } }
-        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-h", senderName: "소라", body: "📢 공지", senderID: "peer-sora")
-        let banner = try #require(store.megaphoneBanner.current)
-        let task = try #require(store.hideMegaphoneFromBanner(.groupHide, banner: banner))
-        await task.value
-        let call = try #require(GroupStoreStubProtocol.calls(host: host).last { $0.rpc == "team_megaphone_hide" })
-        #expect(Set(call.json.keys) == ["p_megaphone_id"] && call.json["p_megaphone_id"] as? String == "mp-h")
-        #expect(store.megaphoneBanner.current == nil, "내렸는데 배너가 남았다")
-        #expect(store.groupReport.notice?.text == GroupReportCopy.megaphoneHidden, "결과 줄이 안 섰다")
-
-        // 운영자 깃발 — 서버가 거절하면 배너는 남는다.
-        store.ultraUnlimited = true
-        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-a", senderName: "소라", body: "📢 공지 둘", senderID: "peer-sora")
-        #expect(await ux3Wait { store.megaphoneBanner.current?.megaphoneID == "mp-a" }, "다음 배너가 안 떴다")
-        let second = try #require(store.megaphoneBanner.current)
-        let admin = try #require(store.hideMegaphoneFromBanner(.adminHide, banner: second))
-        await admin.value
-        #expect(store.megaphoneBanner.current?.megaphoneID == "mp-a", "거절됐는데 배너를 내렸다")
-        #expect(store.groupReport.notice?.text == MegaphoneFeedText.adminForbidden)
-        // 운영자 깃발이 없으면 요청이 안 나간다.
-        store.ultraUnlimited = false
-        #expect(store.hideMegaphoneFromBanner(.adminHide, banner: second) == nil)
-    }
-
     // 키를 안 잡는 패널에서도 고를 수 있는 AppKit 팝업이다 — 시험은 띄우지 않고(돌아오지 않는다) 메뉴를 지어 항목 · 고르기를 잰다.
-    @Test("메뉴: 지난 확성기 줄과 같은 표 · 내리기 무리 앞 가름줄 하나 · 항목을 고르면 그 동작이 온다")
+    @Test("메뉴: 지난 확성기 줄과 같은 팝업 부품 · 신고 · 차단 두 줄(가름줄 없음) · 항목을 고르면 그 동작이 온다")
     func popupMenuBuildsAndSelects() {
         var chosen: [MegaphoneFeedRowAction] = []
-        let menu = MegaphoneFeedRowPopup.makeMenu([.report, .block, .groupHide, .adminHide]) { chosen.append($0) }
-        #expect(menu.items.map { $0.isSeparatorItem ? "—" : $0.title }
-                == [BlockReportText.reportAction, BlockReportText.blockAction, "—", GroupReportCopy.megaphoneHideAction,
-                    MegaphoneFeedText.adminHideAction])
-        menu.performActionForItem(at: 0)
-        menu.performActionForItem(at: 3)
-        #expect(chosen == [.report, .groupHide])
+        let menu = MegaphoneFeedRowPopup.makeMenu(MegaphoneBannerAction.allCases.map(\.feedRowAction)) { chosen.append($0) }
+        #expect(menu.items.map { $0.isSeparatorItem ? "—" : $0.title } == [BlockReportText.reportAction, BlockReportText.blockAction])
+        menu.performActionForItem(at: 1)
+        #expect(chosen == [.block])
         // 진짜 문은 그 팝업이다(시험 실행에서는 띄우지 않는다).
         let window = (try? UX3B.source("CheckMegaphoneBannerWindow.swift")) ?? ""
-        #expect(window.contains("MegaphoneFeedRowPopup.present(actions)") && window.contains("WindowTopAnchor.presentMenuPopover()"))
+        #expect(window.contains("MegaphoneFeedRowPopup.present(actions.map(\\.feedRowAction))") && window.contains("WindowTopAnchor.presentMenuPopover()"))
     }
 
     // 지난 확성기 목록을 뺀 뒤 신고 · 차단이 닿는 길은 배너 ··· 하나다 — 시트가 서는 데서 멈추면 '시트는 뜨는데 서버에 안 닿는' 결함이 초록.
@@ -364,6 +311,12 @@ struct UX3MegaphoneBannerMenuTests {
         #expect(block.json["p_user"] as? String == "peer-minji")
         #expect(store.blockHiddenPeerIDs.contains("peer-minji"), "차단이 성공했는데 되돌렸다")
         #expect(world.popoverCalls == 2, "신고 · 차단마다 팝오버를 한 번씩 열어야 한다")
+
+        // ③ 차단한 사람의 배너는 다시 줄에 서지 않는다(공용 코어 isSenderBlocked) — 다른 사람 배너는 그대로 뜬다.
+        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-c3", senderName: "민지", body: "📢 또또 광고", senderID: "PEER-MINJI")
+        #expect(store.megaphoneBanner.current?.megaphoneID != "mp-c3", "차단한 사람(대문자 id)의 배너가 떴다")
+        store.megaphoneBanner.presentFromPush(megaphoneID: "mp-c4", senderName: "소라", body: "📢 간식", senderID: "peer-sora")
+        #expect(await ux3Wait { store.megaphoneBanner.current?.megaphoneID == "mp-c4" }, "다른 사람 배너가 안 떴다")
     }
 }
 
@@ -396,7 +349,7 @@ struct UX3MegaphoneFeedGoneTests {
 struct UX3MegaphoneRenderTests {
     typealias F = GroupScreensFixture
 
-    private func bannerView(_ banner: MegaphoneBanner, actions: [MegaphoneFeedRowAction], width: CGFloat = 520) -> some View {
+    private func bannerView(_ banner: MegaphoneBanner, actions: [MegaphoneBannerAction], width: CGFloat = 520) -> some View {
         let presentation = MegaphoneBannerPresentation()
         presentation.banner = banner
         presentation.isShown = true
@@ -409,7 +362,7 @@ struct UX3MegaphoneRenderTests {
 
     @Test("megaphone-banner: 남의 배너 = '📢 소라' · [···] [닫기] · 내 배너 = [닫기]만 · ··· 가 서도 카드 높이는 같다")
     func renderBanner() throws {
-        let other = try UX3B.shoot("megaphone-banner", "group", bannerView(UX3B.banner(), actions: [.report, .block, .groupHide]))
+        let other = try UX3B.shoot("megaphone-banner", "group", bannerView(UX3B.banner(), actions: [.report, .block]))
         let own = try UX3B.shoot("megaphone-banner", "own",
                                  bannerView(UX3B.banner("local-x", sender: "me", messageID: nil, own: true, body: "모두 안녕하세요"),
                                             actions: []))

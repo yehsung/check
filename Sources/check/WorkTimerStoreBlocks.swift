@@ -293,6 +293,8 @@ extension WorkTimerStore {
     ///   판돈이 걸려 있고, 기권은 사용자가 고를 일이다. 차단이 실패해도 끈 채팅은 켜 두지 않는다(보호 쪽으로 틀린다 · 폰과 같다).
     private func hideBlockedPeer(_ peerID: String, from surface: BlockReportSurface) {
         blockHiddenPeerIDs.insert(peerID)
+        // 그 사람 확성기 배너도 걷는다 — 떠 있으면 닫고, 줄에 기다리던 것도 뺀다(공용 코어 `dropSender`).
+        megaphoneBanner.dropSender(peerID)
         if isMessagePanelVisible, selectedMessagePeerID == peerID {
             closeMessagePanel()
             if surface == .message, !isPokePanelVisible { togglePokePanel() }

@@ -5523,7 +5523,9 @@ func teamQueriesNeverAskForAwayColumns() throws {
         .filter { $0.hasSuffix(".swift") }
         .compactMap { path -> String? in
             let text = try? String(contentsOf: root.appendingPathComponent("Sources").appendingPathComponent(path), encoding: .utf8)
-            return (text?.contains("fetchMySessions(") ?? false) && !path.hasSuffix("SupabaseWorkService.swift") ? text : nil
+            // 정의가 든 서비스 파일(쪼갠 파일 조각 포함)은 호출부가 아니다 — 이름이 아니라 정의 유무로 거른다.
+            guard let text, text.contains("fetchMySessions("), !text.contains("func fetchMySessions(") else { return nil }
+            return text
         }
     #expect(!callers.isEmpty)
     for text in callers {

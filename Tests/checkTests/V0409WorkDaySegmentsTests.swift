@@ -120,9 +120,7 @@ func tapRuleOpensTogglesAndClosesOnEmpty() {
 
 @Test
 func sessionsQueryAsksForTheAutoCloseReason() throws {
-    let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("Sources/CheckCore/SupabaseWorkService.swift")
-    let source = try String(contentsOf: url, encoding: .utf8)
+    let source = try CheckCoreSourceLayout.joinedSplitSource("SupabaseWorkService.swift")
     #expect(source.contains("\"id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason\""))
 }
 

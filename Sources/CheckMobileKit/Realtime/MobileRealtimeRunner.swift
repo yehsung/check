@@ -67,6 +67,7 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored package weak var tug: TugStore?
     /// 아잉 박치기 축구 1:1 신호를 받을 스토어(앱 모델이 붙인다 — 위 1:1 칸들과 같은 꼴 · 약한 참조).
     @ObservationIgnored package weak var bumpSoccer: BumpSoccerDuelStore?
+    @ObservationIgnored package weak var tankDuel: TankDuelStore?
     /// 확성기 배너 신호(`megaphone`)를 받을 스토어(앱 모델이 붙인다 — 오목·테트리스 칸과 같은 꼴).
     @ObservationIgnored package weak var megaphoneBanner: MegaphoneBannerStore?
     /// 지난 확성기(폰 1.0.19) — 페이지가 열려 있을 때만 같은 'megaphone' 신호로 첫 쪽을 다시 읽는다(배너 스토어와 따로).
@@ -83,7 +84,7 @@ package final class MobileRealtimeRunner {
     /// 대기방이 숨을 쉴 게임 초인종인가(맥 `WorkTimerStore.isDuelRoomGameSignal` 과 같은 여섯).
     package nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
-        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal, .bumpSoccerSignal: true
+        case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal, .bumpSoccerSignal, .tankDuelSignal: true
         default: false
         }
     }
@@ -315,8 +316,8 @@ package final class MobileRealtimeRunner {
                 // 코어가 합쳐 한 번 더 읽는다(`BumpSoccerDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 아래 알까기 가지와 같다.
                 bumpSoccer?.handleSignal()
             case .tankDuelSignal:
-                // 아잉 탱크 1:1 — 폰 화면이 들어오는 판에서 그 스토어의 재조회에 잇는다(지금은 받기만 한다).
-                break
+                // 아잉 탱크 1:1 — 축구와 같은 초인종(신청 · 수락 · 준비 · 시작 시각 · 판 끝). 코어가 합쳐 한 번 더 읽는다.
+                tankDuel?.handleSignal()
             case .alkkagiSignal:
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).
@@ -371,6 +372,7 @@ package final class MobileRealtimeRunner {
                 tug?.realtimeDidJoin()
                 // 박치기 축구 1:1 도 같은 자리다(문을 다시 읽고 초인종과 같은 조회 — 끊긴 동안의 신청 60초 · 준비 · 시작 시각은 재생되지 않는다).
                 bumpSoccer?.realtimeDidJoin()
+                tankDuel?.realtimeDidJoin()
                 // 미니게임 제출 인편(12-18) — 조인은 **서버에 다시 닿았다**는 신호다. 끊김이 길어 5분까지 늘어난 백오프를 기다리지 않고
                 // 방아쇠로 민다(백오프 · 붙듦을 푼다 — 앱 복귀 · 망 돌아옴과 같은 문). 인편이 없으면 요청이 없고, 조인은 주기 일이 아니라 두드리기가 아니다.
                 // 따라잡기 줄의 **뒤**에 둔다 — 소스 계약 시험들이 그 줄의 이웃을 글자 그대로 읽는다(맥과 같은 자리).

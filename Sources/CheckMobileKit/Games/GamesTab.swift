@@ -48,6 +48,9 @@ struct GamesTab: View {
                         await store.bumpSoccer.refreshDoor(force: true)
                         if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
                     }
+                    // 아잉 탱크 1:1 — 같은 길(문 `tank_duel_ios_min_build` 를 먼저 다시 읽는다).
+                    await store.tankDuel.refreshDoor(force: true)
+                    if store.tankDuel.doorOpen { await store.tankDuel.loadLobby(users: false) }
                 }
                 .navigationDestination(for: GamesDestination.self) { destination in
                     switch destination {
@@ -97,6 +100,9 @@ struct GamesTab: View {
                     case .bumpSoccer:
                         // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `bumpSoccerScreenDidDisappear()` 가 돌고 단추가 풀린다).
                         GamesSoccerScreen(store: store)
+                    case .tankDuel:
+                        // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `tankDuelScreenDidDisappear()` 가 돌고 이동이 풀린다).
+                        GamesTankDuelScreen(store: store)
                     case .group(let group):
                         // 무리 전체 화면(GAMES-HUB §1-8 — 무리 머리를 누름).
                         GamesHubGroupScreen(store: store, group: group)

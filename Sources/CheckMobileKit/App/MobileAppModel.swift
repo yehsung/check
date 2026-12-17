@@ -31,6 +31,7 @@ public final class MobileAppModel {
     package let yut: YutStore
     package let tug: TugStore
     package let bumpSoccer: BumpSoccerDuelStore
+    package let tankDuel: TankDuelStore
     @ObservationIgnored package let links: MobileStoreLinks
     @ObservationIgnored package let context: MobileContext
     package let push: PushCoordinator
@@ -267,6 +268,15 @@ public final class MobileAppModel {
         let liveSoccerFrames = env.realtimeTransport is LiveRealtimeTransport
         bumpSoccer.makeChannel = { liveSoccerFrames ? LiveLockstepChannel() : nil }
         realtime.bumpSoccer = GamesTakedown.hides(GameBlockKey.bumpSoccer) ? nil : bumpSoccer
+        // 아잉 탱크 1:1(12-18) — 축구와 같은 배선(폰 문 · 기기 · build · 실시간 장 v2). 내림이 아니라 서버 스위치 `tank_duel` 을 따른다.
+        let tankDuel = TankDuelStore()
+        tankDuel.attach(host: host)
+        tankDuel.clock = { clock.now() }
+        tankDuel.doorRPCName = TankDuelWire.iosDoorRPC
+        tankDuel.platformName = TankDuelWire.iosPlatform
+        tankDuel.appBuild = { soccerBuild }
+        tankDuel.makeChannel = { liveSoccerFrames ? LiveLockstepChannel(game: TankDuelLockstep.game) : nil }
+        realtime.tankDuel = tankDuel
         let links = MobileStoreLinks()
         // 본 것 기록(계정별 최근 100개)은 앱 기본값 저장소에 — 재실행해도 같은 확성기를 두 번 안 띄운다(코어 머리말 ⑤).
         let megaphoneBanner = MegaphoneBannerStore(host: host, defaults: env.storage.defaults, clock: { clock.now() })
@@ -279,7 +289,7 @@ public final class MobileAppModel {
         let duelRooms = DuelRoomStore(clock: { clock.now() })
         duelRooms.attach(host: host)
         duelRooms.rubyBalanceSource = { [weak host] in host?.rubyBalance }
-        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel, weak bumpSoccer] game, matchID in
+        let adoptRoomMatch: @MainActor (DuelRoomGame, String) -> Void = { [weak gomoku, weak chess, weak tetris, weak reversi, weak crossyDuel, weak alkkagi, weak hillDuel, weak bumpSoccer, weak tankDuel] game, matchID in
             // 〔12-12 내림〕 내린 게임(`GamesTakedown` — 1:1 언덕 드라이브 · 박치기 축구)의 방 판은 받지 않는다. 방은 계정에 하나라 같은 계정 맥이 연 방이
             // 다른 게임 로비의 방 숨으로 '시작됨'이 되어 와도, 폰은 그 판 state · 로비를 묻지 않고 판을 들지 않는다(그 판은 방을 연 맥이 받는다).
             guard !GamesTakedown.hides(game.rawValue) else { return }
@@ -295,8 +305,8 @@ public final class MobileAppModel {
                 case .hillDuel: await hillDuel?.adoptRoomMatch(matchID)
                 // 박치기 축구 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
                 case .bumpSoccer: await bumpSoccer?.adoptRoomMatch(matchID)
-                // 아잉 탱크 1:1 — 폰 화면이 들어오는 판에서 그 스토어에 잇는다(지금 폰은 방을 열지 않는다).
-                case .tankDuel: break
+                // 아잉 탱크 1:1 도 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다.
+                case .tankDuel: await tankDuel?.adoptRoomMatch(matchID)
                 }
             }
         }
@@ -333,7 +343,8 @@ public final class MobileAppModel {
             appearance: appearance,
             characters: characters,
             duelRooms: duelRooms,
-            gameSwitches: gameSwitches
+            gameSwitches: gameSwitches,
+            tankDuel: tankDuel
         )
 
         self.session = session
@@ -353,6 +364,7 @@ public final class MobileAppModel {
         self.yut = yut
         self.tug = tug
         self.bumpSoccer = bumpSoccer
+        self.tankDuel = tankDuel
         self.links = links
         self.appearance = appearance
         self.characters = characters
@@ -519,6 +531,9 @@ public final class MobileAppModel {
         // 아잉 박치기 축구 1:1 — 서버 `daily_bump_soccer` 의 game 값(맥 `refreshAchievementsAfterGameResult(game: "bump_soccer")` 과 같다).
         // 코어는 무효 · 준비 안 함 판에는 부르지 않는다(미션이 세지 않는 판).
         bumpSoccer.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "bump_soccer") }
+        // 아잉 탱크 1:1 — 그룹 잠그기 키 `tank`(같은 그룹 사람끼리 막힘) · 판 끝 미션 갱신(맥 `onMatchFinished("tank_duel")` 과 같은 값).
+        tankDuel.gameBlockHook = blockHook
+        tankDuel.onMatchFinished = { [weak me] in me?.refreshAchievementsAfterGameResult(game: "tank_duel") }
 
         // 〔게임 스위치 12-12〕 열두 게임 스토어 · 대기방의 '꺼짐' 깃발. 처음 값(저장값)은 여기서 한 번 직접 넣고, 그 뒤는 값이 바뀔 때마다 맞춘다.
         // 빠지면 칸은 숨어도 받은 신청 카드 · 탭 배지 · 대기방 줄에 꺼진 게임이 남는다(`GamesSwitchRules.apply` 머리말).
@@ -694,6 +709,7 @@ public final class MobileAppModel {
         tug.reset()
         // 박치기 축구 1:1 도 같은 사슬이다(앞 사람의 판 · 신청 · 입력 채널이 다음 사람 화면에 남지 않게). 배선 값(문 이름 · 기기 · build · 시계)은 그대로다.
         bumpSoccer.reset()
+        tankDuel.reset()
         // 1:1 대기방도 같은 사슬이다(앞 사람의 방 · 숨 · 목록이 다음 사람 화면에 남지 않게). 서비스 배선은 그대로 둔다.
         context.duelRooms.reset()
         gomokuHost.rubyBalance = nil

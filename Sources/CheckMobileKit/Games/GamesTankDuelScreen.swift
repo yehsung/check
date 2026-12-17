@@ -223,9 +223,9 @@ struct GamesTankDuelMatchScreen: View {
                     Group {
                         if let model {
                             GamesTankDuelMatchColumn(
-                                model: model, sprites: GamesTankArt.shared.sprites, screenWidth: geo.size.width,
+                                model: model, sprites: GamesTankArt.shared.sprites(), screenWidth: geo.size.width,
                                 onMove: { store.setTankDuelMoves($0) },
-                                onAim: { aim in if let aim { duel.aim(screenDirection: aim) } },
+                                onAim: { duel.aim(screenDirection: $0) },
                                 onFire: { duel.pressFire() },
                                 onMine: { duel.pressMine() },
                                 onPrimary: { Task { await duel.rematch() } },

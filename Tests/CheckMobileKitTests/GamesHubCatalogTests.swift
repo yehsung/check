@@ -5,14 +5,15 @@ import Testing
 /// 게임 고르기 목록 한 벌(GAMES-HUB §1-2 · §2 · §3-1 · §4) — 안드로이드 `GamesHubCatalogRulesTest` 와 같은 표. 두 폰이 나눠 쓰는 커밋(HANDOFF §0-2 ②)에서
 /// 같이 바뀐다. 목록 짝(id · 차례 · 값)은 안드로이드 `GamesHubCatalogSwiftContractTest` 가 이 기기 원문을 읽어 잰다.
 @Suite struct GamesHubCatalogTests {
-    @Test("18칸 · 서로 다른 게임 15 · id 하나뿐 · 무리별 6 · 10 · 2 · 무리 차례 혼자 → 1:1 → 여럿이")
+    @Test("19칸 · 서로 다른 게임 15 · id 하나뿐 · 무리별 6 · 11 · 2 · 무리 차례 혼자 → 1:1 → 여럿이")
     func shape() {
         let all = GamesHubCatalog.entries
-        #expect(all.count == 18)
-        #expect(Set(all.map(\.id)).count == 18)
+        // 〔12-18〕 아잉 탱크 1:1(`tank.duel`)을 더했다 — 혼자 `tank` 칸은 목록에 남고 `GamesTakedown.hiddenSolo` 가 숨긴다.
+        #expect(all.count == 19)
+        #expect(Set(all.map(\.id)).count == 19)
         #expect(Set(all.map(\.artKey)).count == 15)
         #expect(GamesHubCatalog.entries(in: .solo).count == 6)
-        #expect(GamesHubCatalog.entries(in: .duel).count == 10)
+        #expect(GamesHubCatalog.entries(in: .duel).count == 11)
         #expect(GamesHubCatalog.entries(in: .multi).count == 2)
         #expect(all.map(\.group) == all.map(\.group).sorted { GamesHubGroup.allCases.firstIndex(of: $0)! < GamesHubGroup.allCases.firstIndex(of: $1)! })
         #expect(GamesHubCatalog.entries(in: .duel).prefix(6).map(\.id) == ["gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi"])
@@ -90,8 +91,10 @@ import Testing
         #expect(GamesHubCatalog.seoulDay(epochSeconds: 1_796_914_799) == GamesHubCatalog.dayNumber("2026-12-10"))
         #expect(GamesHubCatalog.newGameDays == 14)
         let fresh = GamesHubCatalog.entries.filter { $0.since != nil }
-        #expect(fresh.map(\.id) == ["hill", "tank", "yut", "tug", "hill.duel", "bump_soccer"])
-        #expect(Set(fresh.map(\.since)).count == 1)
+        #expect(fresh.map(\.id) == ["hill", "tank", "yut", "tug", "hill.duel", "bump_soccer", "tank.duel"])
+        #expect(Set(fresh.filter { $0.id != "tank.duel" }.map(\.since)).count == 1)
+        // 〔12-18〕 탱크 1:1 은 따로 낸 날 — 출시하는 날로 맞춘다(인계 파일).
+        #expect(GamesHubCatalog.entry("tank.duel")?.since == "2026-12-18")
         let hill = GamesHubCatalog.entry("hill")!
         let start = GamesHubCatalog.dayNumber(hill.since!)!
         #expect(!GamesHubCatalog.isNew(hill, today: start - 1))

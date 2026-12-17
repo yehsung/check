@@ -143,6 +143,7 @@ package struct StatusDot: View {
 ///   표가 이 사람을 모를 때만 쓴다(`AppUserCharacterDirectory.avatar(for:photoURL:characterHint:)` — 맥과 한 규칙).
 ///   기본값 nil 이라 힌트를 들고 있지 않은 호출부는 지금과 똑같다.
 /// - 크기는 `AvatarView` 와 같은 규칙으로 글자를 따라 커진다(`MobileAvatarScale`).
+/// - `statusDotRatio`: 근무 점 지름 ÷ 얼굴 지름. nil(기본)이면 9~13 으로 묶은 × 0.3 — 메시지 탭 목록 줄(1.0.26 · 얼굴 52)만 묶지 않는다.
 package struct PersonAvatar: View {
     private let name: String
     private let colorSeed: String
@@ -154,6 +155,7 @@ package struct PersonAvatar: View {
     private let ringColor: Color
     private let scalesWithText: Bool
     private let cachesPhoto: Bool
+    private let statusDotRatio: CGFloat?
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
     @Environment(\.appUserCharacters) private var characters
 
@@ -167,7 +169,8 @@ package struct PersonAvatar: View {
         ringColor: Color = MobileTheme.surface,
         scalesWithText: Bool = true,
         characterHint: String? = nil,
-        cachesPhoto: Bool = false
+        cachesPhoto: Bool = false,
+        statusDotRatio: CGFloat? = nil
     ) {
         self.name = name
         self.colorSeed = colorSeed ?? name
@@ -179,6 +182,7 @@ package struct PersonAvatar: View {
         self.ringColor = ringColor
         self.scalesWithText = scalesWithText
         self.cachesPhoto = cachesPhoto
+        self.statusDotRatio = statusDotRatio
     }
 
     private var size: CGFloat {
@@ -193,7 +197,8 @@ package struct PersonAvatar: View {
                 .frame(width: size, height: size)
                 .clipShape(Circle())
             if let status, status != .off {
-                let dot = min(13, max(9, size * 0.3))
+                // 기본은 9~13 으로 묶은 얼굴 × 0.3. `statusDotRatio` 를 주면 묶지 않고 얼굴 비율 그대로(1.0.26 메시지 탭 줄 — 얼굴 52 → 점 15.6).
+                let dot = statusDotRatio.map { size * $0 } ?? min(13, max(9, size * 0.3))
                 StatusDot(status, size: dot)
                     .overlay(Circle().strokeBorder(ringColor, lineWidth: 2).padding(-2))
                     .offset(x: 1, y: 1)
@@ -236,29 +241,39 @@ package struct PersonName: View {
     private let chips: [Chip]
     private let font: Font
     private let onTint: Bool
+    private let singleLine: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// - Parameters:
     ///   - center: 센터 **서버 값**(`CenterLabel` 규약 — 모르는 값·nil 은 배지를 그리지 않는다).
     ///   - isMe: `chips` 앞에 '나' 칩을 넣는 줄임.
     ///   - onTint: 파랑 틴트 행(내 행) 안이면 true — 다크에서 파랑 칩을 테두리형으로 바꾼다(틴트 위 틴트가 3.5:1).
+    ///   - singleLine: 높이가 정해진 줄(1.0.26 메시지 탭 목록 줄 76)이면 true — 이름은 한 줄 말줄임, 칩은 늘 이름 옆(사이 6).
+    ///     긴 이름 · 큰 글자에서도 칩을 아래 줄로 내리지 않는다. 기본 false 는 지금 모양 그대로다.
     package init(
         _ name: String,
         center: String? = nil,
         isMe: Bool = false,
         chips: [Chip] = [],
         font: Font = MobileTheme.rowTitle,
-        onTint: Bool = false
+        onTint: Bool = false,
+        singleLine: Bool = false
     ) {
         self.name = name
         self.center = center
         self.chips = isMe ? [.me] + chips : chips
         self.font = font
         self.onTint = onTint
+        self.singleLine = singleLine
     }
 
     package var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        if singleLine {
+            HStack(alignment: .center, spacing: 6) {
+                nameText.lineLimit(1)
+                if hasBadges { HStack(spacing: 6) { badges }.fixedSize() }
+            }
+        } else if dynamicTypeSize.isAccessibilitySize {
             stacked
         } else {
             ViewThatFits(in: .horizontal) {

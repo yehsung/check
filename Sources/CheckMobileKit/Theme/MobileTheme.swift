@@ -230,6 +230,14 @@ package enum MobileTheme {
     /// 12 / 600(딱지).
     package static let type12 = Font.system(.caption, design: .default, weight: .semibold)
     package static let type12Regular = Font.system(.caption, design: .default, weight: .medium)
+    /// 12 / 700(메시지 탭 목록 줄 숫자 배지 20 — 1.0.26).
+    package static let type12Bold = Font.system(.caption, design: .default, weight: .bold)
+    /// 〔1.0.26 · 메시지 탭 목록 새 줄 — 대표 결재 #d_O5VZQj1ukw0m〕 보통 굵기 400 두 단(위 '굵기 셋'의 예외 — 목록 줄의 마지막 대화 · 시각).
+    /// 이름이 `Regular` 가 아니라 `Plain` 인 까닭: `type12Regular` 가 이미 500 이라 같은 말이 두 굵기를 가리키지 않게 했다.
+    /// 15 / 400(목록 줄 마지막 대화).
+    package static let type15Plain = Font.system(.subheadline, design: .default, weight: .regular)
+    /// 13 / 400(목록 줄 시각).
+    package static let type13Plain = Font.system(.footnote, design: .default, weight: .regular)
     /// 11 / 700(숫자 배지).
     package static let type11 = Font.system(.caption2, design: .default, weight: .bold)
     package static let type11Semi = Font.system(.caption2, design: .default, weight: .semibold)

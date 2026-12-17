@@ -638,6 +638,18 @@ extension GroupsRules {
         return GroupChatMentionText.listTail.trimmingCharacters(in: CharacterSet(charactersIn: ", "))
     }
 
+    /// 〔1.0.26 · 메시지 탭 새 줄〕 대화방 목록 줄의 읽는 말 — 화면에서 'n명'을 뺐어도 1.0.25 줄이 읽던 그대로(인계 "보이스오버 한 마디는 지금 그대로 ·
+    /// 인원 수도 읽어 줘도 된다"): 이름 · 인원 · (알림 끔) · (시각) · 마지막 글(없으면 빈 방 글) · (안 읽은 수). 예전에는 버튼이 줄 조각을 이 순서로 이어 읽었다.
+    /// '@'(나를 부른 글)는 여기 넣지 않는다 — 꼬리 값 `chatRowMentionValue` 가 따로 읽는다.
+    package static func chatRowAccessibilityText(_ row: GroupChatRowState, timeText: String?) -> String {
+        var parts = [row.name, GroupsText.memberCount(row.memberCount)]
+        if row.muted { parts.append(GroupsText.chatRowMutedSpoken) }
+        if let timeText { parts.append(timeText) }
+        parts.append(row.lastLine ?? GroupsText.roomEmpty)
+        if row.unread > 0 { parts.append(CountBadgeRule.text(row.unread)) }
+        return parts.joined(separator: ", ")
+    }
+
     /// 고르기 목록에서 뺄 사람(소문자 id) — 차단해서 화면에서 걷어낸 사람 + 차단 목록(맥과 같은 두 갈래). 서버는 차단 사이를 빼지 않으므로 앱이 뺀다(계약 §1).
     package static func mentionExcluded(hidden: Set<String>, blocked: [BlockedUser]) -> Set<String> {
         Set((Array(hidden) + blocked.map(\.userID)).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })

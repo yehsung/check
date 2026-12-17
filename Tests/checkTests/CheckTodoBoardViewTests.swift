@@ -2023,3 +2023,52 @@ private enum TodoBoardRenderError: Error {
 }
 
 
+
+
+// MARK: - 맥 셋째 판 decl-16 · 18(UX3_SHOTS_DIR 이 있으면 PNG — 바탕화면 판은 늘 같은 반투명 판이라 한 벌)
+
+@MainActor
+@Test("decl-16: 빈 보드 = 가운데 한 줄 · 입력칸 '할 일 적고 ⏎' · 바닥 줄 없음 / 항목 있는 보드도 바닥 줄 없음")
+func ux3TodoBoardShots() throws {
+    #expect(CheckTodoBoardView.defaultFooterPlacement == .hidden)
+    let empty = board(items: [], oldItems: [], footerPlacement: CheckTodoBoardView.defaultFooterPlacement)
+        .frame(width: TodoBoardAnchor.boardSize.width, height: TodoBoardAnchor.boardSize.height)
+    let filled = board(items: mixedItems, oldItems: [], footerPlacement: CheckTodoBoardView.defaultFooterPlacement)
+        .frame(width: TodoBoardAnchor.boardSize.width, height: TodoBoardAnchor.boardSize.height)
+    for (name, view) in [("empty", AnyView(empty)), ("items", AnyView(filled))] {
+        let backed = ZStack { Color(red: 0.16, green: 0.18, blue: 0.24); view }.frame(width: 340, height: 440)
+        let renderer = ImageRenderer(content: backed)
+        renderer.scale = 2
+        _ = renderer.nsImage
+        let image = try #require(renderer.nsImage)
+        let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        #expect(bitmap.pixelsWide == 680)
+        if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("decl-16-todo-board-\(name)-dark.png"))
+        }
+    }
+}
+
+@MainActor
+@Test("decl-18: 바탕화면 캐릭터 근무 시간 캡슐은 몸 위에 마우스가 있을 때만(시계 관찰은 늘) · 클릭 통과와 같은 판정")
+func ux3TimerCapsuleOnlyOnHover() throws {
+    #expect(CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: true))
+    #expect(!CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: false))
+    #expect(!CheckOverlayRootView.revealsTimer(showing: false, isPointerOverCharacter: true))
+    let window = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/CheckTodoBoardViewTests.swift",
+                                                                              with: "Sources/check/CheckOverlayWindow.swift"), encoding: .utf8)
+    #expect(window.contains("engine.setPointerOverCharacter(over)") && window.contains("setIgnoresMouseEvents(!over)"),
+            "캡슐 판정이 클릭 통과 판정과 갈렸다")
+    if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"] {
+        let renderer = ImageRenderer(content: CheckOverlayTimerLabel(text: "02:14").padding(10)
+            .background(Color(red: 0.16, green: 0.18, blue: 0.24)))
+        renderer.scale = 2
+        _ = renderer.nsImage
+        if let png = renderer.nsImage?.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("decl-18-timer-capsule-hover-dark.png"))
+        }
+    }
+}

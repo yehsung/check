@@ -466,3 +466,39 @@ func v0366VersionAndChangelog() throws {
     #expect(items.contains { $0.contains("케이크 아잉이") && $0.contains("생일") }, "케이크 아잉이 줄이 없다")
     #expect(items.contains { $0.contains("딸기") && $0.contains("초코") && $0.contains("골라") }, "골라 받기 줄이 없다")
 }
+
+
+// MARK: - 맥 셋째 판 decl-19 · 선물 받는 창 제목 하나로(UX3_SHOTS_DIR 이 있으면 PNG — 게임 · 선물 창은 늘 어두운 창이라 한 벌)
+
+@MainActor
+@Suite(.serialized) struct UX3GiftInviteRenderTests {
+    @Test("decl-19: 큰 제목 · 점선 카드 제목이 한 줄 — 운영자 한 줄이면 '오늘 한잔 어때? 🥂' · 없으면 선물 제목 · 제목 막대 글은 숨김")
+    func inviteHeadingIsOneLine() throws {
+        #expect(CheckCakeGiftWindowView.inviteHeading(note: "오늘 한잔 어때?", title: "짠! 🥂") == "오늘 한잔 어때? 🥂")
+        #expect(CheckCakeGiftWindowView.inviteHeading(note: nil, title: "짠! 🥂") == "짠! 🥂")
+        #expect(CheckCakeGiftWindowView.inviteHeading(note: "  ", title: "짠! 🥂") == "짠! 🥂")
+        #expect(CheckCakeGiftWindowView.inviteHeading(note: "오늘 한잔 어때? 🥂", title: "짠! 🥂") == "오늘 한잔 어때? 🥂", "그림 글자를 두 번 붙였다")
+        #expect(CheckCakeGiftWindowView.inviteHeading(note: "고생했어요", title: "부산센터 선물 도착!") == "고생했어요", "글자 제목 끝을 그림 글자로 붙였다")
+        let source = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/V0366CakeMacScreensTests.swift",
+                                                                                  with: "Sources/check/CheckCakeGiftWindow.swift"), encoding: .utf8)
+        #expect(source.contains("window.titleVisibility = .hidden"), "제목 막대 글이 다시 보인다")
+        let size = CakeGiftWindowLayout.contentSize
+        func shot(_ offer: CharacterGiftOffer, _ name: String) throws -> NSBitmapImageRep {
+            let store = V0366CakeMacScreensTests.menuStore("ux3-gift-\(name)")
+            store.cakeGiftOffer = offer
+            store.openCakeGiftWindow()
+            let bitmap = try #require(scBitmap(CheckCakeGiftWindowView(store: store, onClose: {})
+                .frame(width: size.width, height: size.height).environment(\.colorScheme, .dark)))
+            if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"],
+               let png = bitmap.representation(using: .png, properties: [:]) {
+                try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("decl-19-gift-invite-\(name)-dark.png"))
+            }
+            return bitmap
+        }
+        let drink = try shot(CharacterGiftOffer(id: "aa4eef81-0000-4000-8000-0000000000d1", options: [CharacterCatalog.isulAingID],
+                                                note: "오늘 한잔 어때?", createdAt: "2026-11-08T12:00:00+00:00", kind: .drink), "drink-note")
+        let birthday = try shot(V0366CakeMacScreensTests.offer, "birthday")
+        #expect(drink.pixelsHigh == birthday.pixelsHigh, "창 크기가 선물마다 다르다")
+    }
+}

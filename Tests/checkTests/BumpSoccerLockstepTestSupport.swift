@@ -136,7 +136,7 @@ struct SimCondition {
 struct SimProxy {
     let side: Int
     var rng: SimRandom
-    var held: UInt8 = 0
+    var held: UInt16 = 0
     var nextThink: Int64 = 0
     private(set) var changes = 0
     private var last = LockstepTickInput.none
@@ -158,10 +158,10 @@ struct SimProxy {
         let bvx = flip ? -g.ball.vx : g.ball.vx
         var target = bx + bvx * 8 - K.pt(14)                 // 공 뒤(우리 골 쪽)로 — 늘 +x 로 공격한다고 보고
         if bvx < -200 && bx < K.pt(150) { target = min(target, bx - K.pt(24)) }
-        var dir: UInt8 = 0                                   // 1 = −x · 2 = +x
+        var dir: UInt16 = 0                                   // 1 = −x · 2 = +x
         if target < myX - K.pt(5) { dir = 1 } else if target > myX + K.pt(5) { dir = 2 }
-        if rng.uniform() < 0.1 { dir = UInt8(rng.next() % 3) }
-        var edge: UInt8 = 0
+        if rng.uniform() < 0.1 { dir = UInt16(rng.next() % 3) }
+        var edge: UInt16 = 0
         let dx = bx - myX
         let dy = g.ball.y - me.y
         if me.grounded && abs(dx) < K.pt(40) && dy > K.pt(20) && dy < K.pt(90) && rng.uniform() < 0.4 { edge |= 1 }

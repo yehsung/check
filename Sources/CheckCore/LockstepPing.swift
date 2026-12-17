@@ -25,6 +25,8 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     package static let fallbackRTTMs = Int64((patienceSeconds * 1_000).rounded())
 
     package let side: Int64
+    /// 핑 장의 판(축구 1 · 탱크 2 — 세션 장과 같은 판으로 보낸다).
+    package let wireVersion: Int64
     package private(set) var seq: Int64 = 0
     package private(set) var samplesMs: [Int64] = []
     /// 보낸 핑 시각(q → 초).
@@ -38,7 +40,10 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     /// 멀쩡한 연결에 느린 연결 카드가 섰다.
     package private(set) var startedAt: Double?
 
-    package init(side: Int) { self.side = Int64(side) }
+    package init(side: Int, wireVersion: Int64 = LockstepWireFrame.version) {
+        self.side = Int64(side)
+        self.wireVersion = wireVersion
+    }
 
     /// 핑 장인가(받은 끝 [0, 0]).
     package static func isPing(_ f: LockstepWireFrame) -> Bool { f.acks.count == 2 && f.acks[0] == 0 && f.acks[1] == 0 }
@@ -62,7 +67,7 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
         let hold = lastPeerAt.map { Int64(min(max((now - $0) * 1_000, 0), 600_000).rounded()) } ?? 0
         let empty = LockstepWireRun(start: 1, values: [])
         return LockstepWireFrame(side: side, seq: seq, cur: 0, lead10: 0, echo: lastPeerSeq, holdMs: lastPeerSeq >= 0 ? hold : 0,
-                                 acks: [0, 0], held: empty, edge: empty)
+                                 acks: [0, 0], held: empty, edge: empty, wireVersion: wireVersion)
     }
 
     /// 상대 핑 하나(내 자리에서 온 장 · 핑 아닌 장은 무시).
@@ -70,7 +75,7 @@ package nonisolated struct LockstepPinger: Equatable, Sendable {
     /// 시작하는데, 큰 번호를 붙들면 옛 번호만 메아리쳐 상대의 새 핑 표가 그 번호를 모른다 — 상대는 표본을 하나도 못 모으고
     /// 8초 뒤 `fallbackRTTMs`(8000ms)로 준비해 연결이 멀쩡한데도 느린 연결 경고가 뜬다. 같은 번호 두 번은 처음 받은 때를 둔다.
     package mutating func receive(_ f: LockstepWireFrame, now: Double) {
-        guard Self.isPing(f), f.side == 1 - side else { return }
+        guard Self.isPing(f), f.side == 1 - side, f.wireVersion == wireVersion else { return }
         if startedAt == nil { startedAt = now }
         if f.seq != lastPeerSeq {
             lastPeerSeq = f.seq

@@ -31,10 +31,14 @@ package final class LiveLockstepChannel: NSObject, LockstepChannel {
     private var generation = 0
 
     /// - Returns: 테스트 프로세스면 **nil**(fail-closed — `CHECK_E2E=1` 만 예외).
+    /// 받는 장 판(축구 1 · 탱크 2 — `TankDuelLockstep.game` 이면 2).
+    package let wireVersion: Int64
+
     package init?(game: String? = BumpSoccerLockstep.game, session: URLSession = .shared,
                   heartbeatSeconds: TimeInterval = RealtimeLinkConstants.heartbeatIntervalSeconds,
                   environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard !CheckPanelVisibility.isRunningTests || environment["CHECK_E2E"] == "1" else { return nil }
+        wireVersion = game == TankDuelLockstep.game ? LockstepWireFrame.wideVersion : LockstepWireFrame.version
         self.session = session
         self.heartbeatSeconds = max(1, heartbeatSeconds)
         self.game = game
@@ -153,7 +157,7 @@ package final class LiveLockstepChannel: NSObject, LockstepChannel {
     /// 받은 글자 하나 → 사건(하트비트 응답이면 기다림을 푼다).
     func deliver(_ text: String?, generation: Int) {
         guard let text, let topic,
-              let event = LockstepChannelWire.event(text: text, topic: topic, joinRef: joinRef) else { return }
+              let event = LockstepChannelWire.event(text: text, topic: topic, joinRef: joinRef, wireVersion: wireVersion) else { return }
         if case .transport(.heartbeatAck) = event { pendingHeartbeat = false }
         emit(event, generation: generation)
     }

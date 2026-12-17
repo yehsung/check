@@ -87,7 +87,7 @@ struct V1024EventMissionTests {
         let sent = harness.requests(rpc: "event_mission_claim")
         #expect(sent.count == 1, "떠 있는 동안 두 번째 누름이 또 보냈다")
         let body = try #require(sent.first?.jsonBody)
-        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == ShopWire.snowmanProtocol, "\(body)")  // 1.0.25 = 13(눈사람 원격 그림)
+        #expect(body["p_key"] as? String == Self.key && body["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol, "\(body)")  // 1.0.27 = 14(눈사람 잠긴 칸 글자)
         #expect(store.eventMissionRows.first?.rowState == .claimed)
         #expect(store.eventMissionNotice == EventMissionCopy.received(name: MeCharacterCards.displayName(for: Self.reindeer)))
         #expect(harness.requests(rpc: "shop_state").count > shopBefore, "받은 뒤 상점을 다시 읽지 않았다(고르기 칸이 잠긴 채)")
@@ -152,12 +152,12 @@ struct V1024EventMissionTests {
         harness.clock.advance(ReindeerAingEvent.endsAt.timeIntervalSince(during))
         #expect(store.missionLockedHint(Self.reindeer) == ReindeerAingEvent.lockedHintAfter, "기간이 끝났는데 아직 '받아요'라고 한다")
 
-        let tile = MeCharacterTileStatus.eventLocked(hint: ReindeerAingEvent.lockedHintAfter)
+        let tile = MeCharacterTileStatus.eventLocked(caption: store.missionLockedCaption(Self.reindeer), hint: ReindeerAingEvent.lockedHintAfter)
         #expect(tile.content == .locked("크리스마스 이벤트"))
         let views = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeCharacterViews.swift").filter { !$0.isWhitespace }
-        #expect(views.contains("case.eventLocked(lethint):return\"\\(name),\\(ReindeerAingEvent.lockedCaption)—\\(hint)\""), "보이스오버가 순록 칸의 얻는 길을 안 읽는다")
+        #expect(views.contains("case.eventLocked(letcaption,lethint):return\"\\(name),\\(caption)—\\(hint)\""), "보이스오버가 순록 칸의 얻는 길을 안 읽는다")
         #expect(views.contains("lockedLabel=\"\\(name),잠김—\\(store.missionLockedHint(id))\""), "고르기 잠긴 칸 읽기가 개발 아잉이 글자로 고정됐다")
-        #expect(views.components(separatedBy: "status=CharacterCatalog.isEventRewardBuiltIn(id)?.eventLocked(hint:store.missionLockedHint(id)):.missionLocked").count - 1 == 2,
+        #expect(views.components(separatedBy: "status=CharacterCatalog.isDevAing(id)?.missionLocked:.eventLocked(caption:store.missionLockedCaption(id),hint:store.missionLockedHint(id))").count - 1 == 2,
                 "상점 · 고르기 두 칸 중 하나가 순록을 '미션 보상'으로 그린다")
     }
 
@@ -165,7 +165,7 @@ struct V1024EventMissionTests {
     func textAndWiring() throws {
         let progress = try #require(try Self.decode(Self.status([Self.event(progress: 25_300, achieved: false)])).eventMissions.first)
         #expect(MeEventMissionText.accessibility(progress, characterName: "순록 아잉이", failure: nil)
-                == "크리스마스 이벤트, 크리스마스 근무 미션, 7/20시간, 보상 순록 아잉이")
+                == "이벤트, 크리스마스 근무 미션, 7/20시간, 보상 순록 아잉이")  // 1.0.27 묶음 머리 '이벤트'(1월 대비)
         let ended = try #require(try Self.decode(Self.status([Self.event(progress: 25_300, state: "ended", achieved: false)])).eventMissions.first)
         #expect(MeEventMissionText.accessibility(ended, characterName: "순록 아잉이", failure: nil).contains("끝났어요"))
 

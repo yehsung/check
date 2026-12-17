@@ -114,8 +114,9 @@ package struct EventMission: Equatable, Sendable, Identifiable {
 // MARK: - 문구(순수 — 맥이 쓴다. 폰 · 안드로이드는 이 이벤트를 안 받는다)
 
 package enum EventMissionCopy {
-    /// 미션 화면 맨 위 묶음 머리.
-    package static let sectionTitle = "크리스마스 이벤트"
+    /// 미션 화면 맨 위 묶음 머리. 〔12-18〕 1월 행사 대비 '크리스마스 이벤트' → '이벤트'(대표 #d_r0BGZibHjzXD · 세 기기 같은 글).
+    /// 순록 잠긴 칸 글자 '크리스마스 이벤트'(`ReindeerAingEvent.lockedCaption`)는 그대로다.
+    package static let sectionTitle = "이벤트"
     /// 기간이 끝났는데 못 채운 줄의 오른쪽 글자(진행 숫자 자리).
     package static let endedMark = "끝났어요"
 

@@ -77,7 +77,7 @@ struct V1019RegionSantaTests {
         await h.quiesceMe()
         let ensures = h.requests(rpc: "region_gift_ensure")
         #expect(ensures.count == 2)
-        #expect(Set(ensures.last?.jsonBody.keys.map { $0 } ?? []) == ["p_protocol"] && ensures.last?.jsonBody["p_protocol"] as? Int == ShopWire.snowmanProtocol)
+        #expect(Set(ensures.last?.jsonBody.keys.map { $0 } ?? []) == ["p_protocol"] && ensures.last?.jsonBody["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol)
         // 순서: 매 조회에서 마련이 먼저다.
         let order = h.requests.compactMap(\.rpcName).filter { $0 == "region_gift_ensure" || $0 == "character_gift_pending" }
         #expect(order == ["region_gift_ensure", "character_gift_pending", "region_gift_ensure", "character_gift_pending"], "\(order)")

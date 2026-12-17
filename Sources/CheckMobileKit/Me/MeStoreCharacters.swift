@@ -160,15 +160,17 @@ extension MeStore {
         CharacterCatalog.isMissionRewardBuiltIn(id)
     }
 
-    /// 미션 보상 잠긴 칸의 아래 줄 — 개발 '미션 보상' · 순록 '크리스마스 이벤트'.
+    /// 미션 보상 잠긴 칸의 아래 줄 — 개발 '미션 보상' · 순록 '크리스마스 이벤트' · 눈사람 '1월 공개 예정'(1.0.27 — 대표 #d_r0BGZibHjzXD ·
+    /// 눈사람 행사 줄이 미션 조회에 오면 '겨울 이벤트').
     package func missionLockedCaption(_ id: String) -> String {
-        CharacterCatalog.missionRewardLockedCaption(id)
+        CharacterCatalog.missionRewardLockedCaption(id, events: eventMissionRows)
     }
 
     /// 미션 보상 잠긴 칸의 얻는 길 — 개발 '누적 근무 100시간…' · 순록은 날짜로 갈린다(기간 중 '12/14~12/25 근무 20시간이면 받아요' ·
     /// 끝난 뒤 '2026 크리스마스 이벤트 보상이에요'). 개발 글자를 순록 칸에 쓰면 거짓이다.
+    /// 눈사람은 '얻는 방법은 1월에 공개돼요' — 행사 줄이 오면 그 줄의 부제(서버 글 · 날짜를 앱에 박지 않는다).
     package func missionLockedHint(_ id: String) -> String {
-        CharacterCatalog.missionRewardLockedHint(id, now: context.clock.now())
+        CharacterCatalog.missionRewardLockedHint(id, now: context.clock.now(), events: eventMissionRows)
     }
 
     /// 조각 교환으로만 얻는 캐릭터인가(흑우 아잉이 — 맥 0.3.78 · 폰 1.0.18). 뽑기 전용 줄에 서되 얻는 길은 "조각 교환 전용".

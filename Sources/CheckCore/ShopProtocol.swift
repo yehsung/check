@@ -119,6 +119,11 @@ package nonisolated enum ShopWire {
     package static let snowmanProtocol = 13
     /// 이 번호를 요구하는 캐릭터 — 눈사람 하나.
     package static let snowmanCharacterIDs = [RemoteArtCharacters.snowman.id]
+    /// 〔12-18 · 대표 #d_r0BGZibHjzXD "일단 출시해놓고. 흭득조건은 1월 공개 예정으로 해놓자"〕 눈사람 잠긴 칸 글자('1월 공개 예정' ·
+    /// '얻는 방법은 1월에 공개돼요' — `SnowmanAingShowcase`)를 **안다**는 번호. 서버 가격표 눈사람 행이 `min_protocol 14` 라 14 미만 클라에게는
+    /// 칸이 아예 안 보인다 — 글자를 모르는 13 판(아이폰 1.0.25 · 1.0.26 · 안드로이드 판 14 · 15)은 그 칸을 '뽑기 전용'으로 그리기 때문이다.
+    /// 글자는 코드라 이 공용 코어가 든 빌드는 늘 안다 — 13 의 조건(눈사람을 그릴 수 있다)이 서면 곧 14 다(누적 · 13 을 따로 말하는 빌드는 없다).
+    package static let snowmanShowcaseProtocol = 14
     /// 이 빌드에 그리는 코드가 든 원격 그림 캐릭터(선언 — 캐시 · 망과 상관없이 늘 같다).
     package static let remoteArtCharacterIDs = RemoteArtCharacters.ids
 
@@ -153,6 +158,7 @@ package nonisolated enum ShopWire {
     ///   13(눈사람 아잉이 — 원격 그림)도 같다: 여기까지 전부(순록까지) **와** 눈사람을 그릴 수 있을 때만. 눈사람은 번들 파일이 아니라
     ///   `remoteArtCharacterIDs` 선언으로 목록에 든다(부르는 쪽이 '번들 실재 ∪ 원격 선언'을 넘긴다 — `RemoteArtCharacters.drawableIDs`).
     ///   순록 초상이 한 장 빠지면 눈사람이 있어도 11 이다.
+    ///   14(눈사람 잠긴 칸 글자 — 12-18)는 글자가 코드라 눈사람을 그릴 수 있으면 곧 14 다(13 의 조건 그대로 · 13 을 따로 말하는 빌드는 없다).
     package static func protocolVersion(drawableCharacterIDs: some Sequence<String>) -> Int {
         let drawable = Set(drawableCharacterIDs)
         guard drawable.contains(robotCharacterID) else { return legacyProtocol }
@@ -167,7 +173,7 @@ package nonisolated enum ShopWire {
         guard regionCharacterIDs.allSatisfy(drawable.contains) else { return devProtocol }
         guard santaCharacterIDs.allSatisfy(drawable.contains) else { return regionProtocol }
         guard reindeerCharacterIDs.allSatisfy(drawable.contains) else { return santaProtocol }
-        return snowmanCharacterIDs.allSatisfy(drawable.contains) ? snowmanProtocol : reindeerProtocol
+        return snowmanCharacterIDs.allSatisfy(drawable.contains) ? snowmanShowcaseProtocol : reindeerProtocol
     }
 
     /// 이 번호로 생일 선물(케이크 아잉이)을 조회 · 수령할 수 있는가(서버 `character_gift_pending` · `claim_character_gift` 의

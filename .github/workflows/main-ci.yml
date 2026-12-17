@@ -1,0 +1,86 @@
+# main 공용 CI(초안 · codex 리뷰 T01) — 랜딩 단위 시험 · 맥 Swift 빌드.
+#  - main 에 올라가는 변경(push)과 모든 PR 에서 돈다. 공개 저장소라 Actions 분은 무료다.
+#  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정한다(공개 저장소 공급망 — aing-scan.yml · mp-ci.yml 과 같은 판).
+#  - swift-build 는 **빌드만** 한다 — 시험(swift test)은 돌리지 않는다. 맥 렌더 시험이 CheckMenuView 의 .task(activateStoredSession)로
+#    가짜 키를 들고 **운영 Supabase 주소에 요청을 보낸다**. 로컬 게이트는 sandbox-exec 로 바깥 망을 막고 돌리지만, 그 봉인을 러너에서
+#    검증하기 전(또는 시험 기본 서비스를 무네트워크 스텁으로 바꾸기 전)에는 공개 CI 에서 시험을 돌리지 않는다. 시험 로그가 공개된다는 점도 같다.
+#  - 서버 SQL(supabase/)은 공개 저장소에 없다(gitignore) — DB 재생 시험은 비공개 aing-ops 쪽 몫이다.
+#  - 처음 켤 때(공개 저장소 push 는 대표 카드) PR 하나로 초록과, 일부러 깨뜨린 커밋의 빨강을 함께 확인한 뒤 main 브랜치 보호에 건다.
+name: main-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  landing-unit:
+    # landing(공식 페이지 · 계정 삭제 페이지 등)의 단위 시험과 글자 검사. next build 는 하지 않는다(배포는 사람이 Vercel CLI 로).
+    #  - 글자 검사: prebuild 와 같은 check-glyphs — 서브셋 글꼴(public/fonts)에 없는 한글이 있으면 Vercel 빌드가 깨진다.
+    #  - 단위 시험: 실서버 0(가짜 fetch). sudo unshare -n 봉인(lo 만) 아래에서, 봉인이 걸렸는지 먼저 확인한다(mp-ci 의 landing-unit 과 같은 꼴).
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: landing
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          # 로컬(맥) 실측 판. test:unit 은 --experimental-strip-types 라 22.6 이상이어야 한다.
+          node-version: '22.13.1'
+          package-manager-cache: false
+      - name: 의존 받기(봉인 밖 — 설치 스크립트는 돌리지 않는다)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: 글자 검사(prebuild 의 check-glyphs)
+        run: node scripts/check-glyphs.mjs
+      - name: 단위 시험 — sudo unshare -n 봉인(lo 만) 아래
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/landing-sealed.sh" <<'SH'
+          set -euo pipefail
+          # 봉인 확인: 바깥 연결이 실패해야 한다(되면 봉인이 샌 것 — 빨강).
+          if node -e 'fetch("https://example.com").then(() => process.exit(0), () => process.exit(1))'; then
+            echo "::error::봉인이 새었다 — 봉인 안에서 바깥 연결이 됐다"; exit 1
+          fi
+          echo "봉인 확인: 바깥 연결 실패(정상)"
+          npm run test:unit
+          SH
+          # 루트로 새 망 이름공간 → lo 만 올림 → 원래 사용자 · PATH · HOME 으로 내려온다.
+          sudo -n unshare --net -- /bin/sh -c '
+            ip link set lo up || exit 3
+            user="$1"; path="$2"; home="$3"; shift 3
+            exec sudo -n -E -u "$user" env PATH="$path" HOME="$home" /bin/bash "$@"
+          ' sh "$(id -un)" "$PATH" "$HOME" "$RUNNER_TEMP/landing-sealed.sh"
+
+  swift-build:
+    # 맥 앱 · CheckCore · CheckMobileKit 이 컴파일되는지만 본다(swift build). **시험은 돌리지 않는다** — 맨 위 주석(렌더 시험이 운영 URL 에 닿는다).
+    # 소스가 macOS 26 · iOS 26 SDK 의 API 를 #available 로 쓰므로 Xcode 26 이상이 있는 러너여야 한다. 이 맥은 Xcode 27 · Swift 6.4 라
+    # 러너의 판이 다르면 첫 실행에서 드러난다 — 아래 '도구 판' 단계가 판을 찍는다.
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 가장 새 Xcode 고르기
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Xcode: $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+      - name: 도구 판
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: swift build(빌드만 — 시험 없음)
+        run: swift build

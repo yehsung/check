@@ -78,15 +78,16 @@ package struct GamesMiniGameBoard: Equatable {
 ///    따로 적어 둔다(`pauseDraftKey`). 인편과 **키가 다르다** — 인편에 넣으면 도는 판의 토큰이 나가 버린다. 다음 실행에 남아 있으면 인편으로 올린다.
 ///
 /// 제출 인편(`pendingSubmits` · 맥 v0.3.39 → 폰 1.0.16 — 타입과 판정은 코어 `MiniGamePendingSubmit` 한 벌): 끝난 판의 점수는
-/// 제출 **전에** 대기열에 적고 계정별로 영속한다. 지우는 것은 `ok`·`token_used`·terminal 거절·TTL(30분)뿐이고, 네트워크 실패·
-/// `too_fast` 는 2 → 8 → 30초 간격으로 **같은 토큰으로** 되보낸다. 판이 끝난 순간 토큰이 없으면 토큰을 기다리고,
-/// `no_token` 은 한 번 되살린다(다른 기기가 토큰을 갈아 끼운 판).
+/// 제출 **전에** 대기열에 적고 계정별로 영속한다. 지우는 것은 `ok`·`token_used`·terminal 거절·**판이 끝난 KST 날의 끝(자정)**뿐이다
+/// (12-18 — 그 전에는 30분이라 오래 끊기면 점수가 버려졌다). 30분을 넘긴 것은 **토큰뿐**이라 토큰만 버리고 새 토큰을 받는다(코어 `ageOut`).
+/// `too_fast` 는 2 → 8 → 30초 간격으로, 네트워크 실패는 끊김이 길수록 늘려 5분까지 **같은 토큰으로** 되보낸다. 판이 끝난 순간 토큰이
+/// 없으면 토큰을 기다리고, 죽은 토큰(`no_token` · `token_expired`)은 한 번 되살린다(다른 기기가 토큰을 갈아 끼운 판 · 오래 끊긴 판).
 ///
 /// ★ 불변식: **그 게임의 인편이 살아 있는 동안 그 게임의 `start_round` 는 나가지 않는다.**
 ///   서버가 (사용자, 게임)당 미사용 토큰을 한 행만 두고 갈아 끼우므로, 순서가 뒤집히면 인편의 점수가 `no_token` 으로 죽는다.
 ///
 /// 맥과 다른 점 둘 — 전부 폰이어서다.
-///  · **방아쇠(앱 복귀·화면 열기·판 시작·판 끝)는 백오프도 푼다.** 맥의 깨어남은 깨어난 뒤 연결을 기다리는 게이트가 따로 있지만,
+///  · **방아쇠(앱 복귀·망 돌아옴·화면 열기·판 시작·판 끝)는 백오프도 푼다.** 맥의 깨어남은 깨어난 뒤 연결을 기다리는 게이트가 따로 있지만,
 ///    폰은 복귀가 곧 사람이 돌아왔다는 신호다. 사람의 행동 한 번에 한 번이라 두드리기가 되지 않는다(꼬리·타이머는 `fromTrigger: false`).
 ///  · **다른 게임 판이 도는 중에는 토큰을 기다리는 인편에 토큰을 받아 주지 않는다**(토큰 칸이 하나라 그 판의 토큰을 치운다). 판이 끝나면 밀린다.
 /// 진단: 거절 status 이름까지만 로그에 남긴다 — need_seconds·elapsed_seconds 는 화면에도 로그에도 쓰지 않는다(위조 보조 도구).
@@ -115,7 +116,7 @@ package final class GamesMiniGameHub {
     ///
     /// `too_fast` 가 정직한 판에 닿는 길이 둘이다: 타이밍바는 하한과 실제 최소의 여유가 **0.1906초**뿐이라 플레이 중에 생긴 토큰이면
     /// 하한 밑으로 나오고, 길건너는 판 도중 갈아 끼운 직후 끝나면 새 토큰 기준으로 다시 재서 **길면 450초**를 기다려야 한다
-    /// (상한 5000 × 0.09초 — `MiniGameKind.roundTokenMidRunRefreshSeconds`). 그래서 횟수가 아니라 TTL 이 끝을 낸다.
+    /// (상한 5000 × 0.09초 — `MiniGameKind.roundTokenMidRunRefreshSeconds`). 그래서 횟수가 아니라 시간이 끝을 낸다(토큰 30분 · 인편은 그 KST 날의 끝).
     /// ⚠️ 서버가 같이 주는 `need_seconds`·`elapsed_seconds` 로 지연을 **계산하지 않는다** — 간격은 눈먼 고정값뿐이다(위조 보조 도구).
     nonisolated static let terminalSubmitStatuses = MiniGameSubmitRules.terminalStatuses
     nonisolated static let retryableSubmitStatuses = MiniGameSubmitRules.retryableStatuses
@@ -360,7 +361,7 @@ package final class GamesMiniGameHub {
         roundTokenKind = nil
         roundTokenAt = nil
         roundTokenInFlightKind = nil
-        // 인편은 **메모리만** 비운다 — 디스크의 것은 계정별 키에 남아 같은 계정의 다음 로그인에서 살아난다(TTL 안이면).
+        // 인편은 **메모리만** 비운다 — 디스크의 것은 계정별 키에 남아 같은 계정의 다음 로그인에서 살아난다(그 KST 날 안이면).
         pendingSubmits = []
         pendingOwner = nil
         submittingKinds = []
@@ -526,7 +527,7 @@ package final class GamesMiniGameHub {
                     dropTokenWaitsForSwitchedOffGame(kind)
                     return
                 }
-                deferPendingTokenWait(kind: kind)
+                deferPendingTokenWait(kind: kind, network: false)
                 return
             }
             // ★ 토큰을 기다리는 인편이 있으면 **그 인편이 먼저 받는다**(살아 있는 판보다 앞). 판이 끝난 뒤에 나간 요청이었다면
@@ -541,7 +542,7 @@ package final class GamesMiniGameHub {
         } catch {
             guard requested == roundGeneration else { return }
             Self.logger.notice("round token request failed game=\(kind.rawValue, privacy: .public)")
-            deferPendingTokenWait(kind: kind)
+            deferPendingTokenWait(kind: kind, network: true)
         }
     }
 
@@ -558,19 +559,10 @@ package final class GamesMiniGameHub {
         var token: String?
         var issuedAt: Date?
         if let held = roundToken, roundTokenKind == kind {
-            // 정지·복귀로 토큰이 이미 서버 TTL 을 넘겼다(상한 없는 플래피·타이밍 바를 오래 얼려 둔 판 · 오래 내려 뒀다 돌아온 판). 보내 봐야 `token_expired` 다.
-            // "연결을 확인하고 다시 해 주세요"(인편 TTL 문구)가 아니라 **그 판은 못 올라간다**를 말한다. 새 토큰으로 되살리지 않는다 —
-            // 그 점수가 다른 날 순위표에 올라갈 수 있다(`MiniGamePendingSubmit.deadline` 과 같은 근거).
-            if let issued = roundTokenAt,
-               context.clock.now().timeIntervalSince(issued) >= MiniGameSubmitRules.pendingTTL {
-                roundToken = nil
-                roundTokenKind = nil
-                roundTokenAt = nil
-                submitNotice = GamesMiniGameText.submitTokenDead
-                exitNoticeIsSticky = false
-                pushPendingAndPrefetch(after: kind)
-                return
-            }
+            // 정지·복귀로 토큰이 이미 서버 TTL 을 넘겼어도(상한 없는 플래피·타이밍 바를 오래 얼려 둔 판 · 오래 내려 뒀다 돌아온 판)
+            // **버리지 않고 그대로 적는다**(12-18 · 맥 `recordMiniGameScore` 와 같은 길). 아래 밀기의 `ageOut` 이 토큰만 버리고 새 토큰을
+            // 받아 올린다 — 서버 시간 하한은 새 토큰부터 다시 재므로 방어는 그대로고, 다른 날 순위표에 들어가는 일은 인편의 수명
+            // (그 KST 날의 끝)이 막는다. 예전에는 여기서 `submitTokenDead` 로 버렸다.
             // 한 토큰에 한 점수다. 여기서 비워 두면 같은 토큰이 두 번 나가지 않는다 — 인편이 그 토큰의 유일한 주인이 된다.
             token = held
             issuedAt = roundTokenAt ?? context.clock.now()
@@ -596,7 +588,7 @@ package final class GamesMiniGameHub {
         return pendingSubmits.first
     }
 
-    /// 이 게임의 인편이 하나라도 있는가(토큰 유무 무관). TTL 을 넘긴 것은 없는 것이다.
+    /// 이 게임의 인편이 하나라도 있는가(토큰 유무 무관). 수명(그 KST 날의 끝)을 넘긴 것은 없는 것이다.
     package func hasPendingSubmit(for kind: MiniGameKind) -> Bool {
         loadPendingIfNeeded()
         dropExpiredPendingSubmits()
@@ -706,7 +698,8 @@ package final class GamesMiniGameHub {
             if case .cancelled = AuthErrorRules.classify(error) { return }
             Self.logger.notice("submit failed (network) game=\(kind.rawValue, privacy: .public)")
             // 네트워크 실패는 인편을 **남긴다** — 백오프 뒤, 그리고 다음 방아쇠에 같은 토큰으로 한 번 더 보낸다.
-            deferPendingRetry(id: entry.id)
+            // 백오프는 끊김이 길수록 는다(5분에서 멈춘다 — `noteNetworkFailure`). 앱 복귀 · 망 돌아옴이 그 기다림을 푼다.
+            deferPendingRetry(id: entry.id, network: true)
             submitNotice = GamesMiniGameText.submitRetrying
             exitNoticeIsSticky = false
         case .success(let response):
@@ -751,9 +744,10 @@ package final class GamesMiniGameHub {
         exitNoticeIsSticky = false
         if Self.terminalSubmitStatuses.contains(response.status) {
             Self.logger.notice("submit refused status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
-            // ★ `no_token` 은 **한 번은 되살린다.** 그 판은 진짜로 있었고 점수도 진짜다 — 죽은 것은 토큰뿐이다(다른 기기가 같은
-            //   계정으로 토큰을 청하면 이쪽 토큰이 죽는다). 새 토큰 기준으로 하한만큼 기다려야 통과하므로 서버 방어는 그대로다.
-            if response.status == "no_token", !entry.recoveredFromDeadTokenOnce,
+            // ★ 죽은 토큰(`no_token` · `token_expired`)은 **한 번은 되살린다.** 그 판은 진짜로 있었고 점수도 진짜다 — 죽은 것은
+            //   토큰뿐이다(다른 기기가 같은 계정으로 토큰을 청하면 이쪽 토큰이 죽는다 · 오래 끊겼다 닿으면 서버 30분을 넘겼다).
+            //   새 토큰 기준으로 하한만큼 기다려야 통과하므로 서버 방어는 그대로다. `token_expired` 는 12-18 에 더했다(맥과 같다).
+            if Self.deadTokenStatuses.contains(response.status), !entry.recoveredFromDeadTokenOnce,
                let index = pendingSubmits.firstIndex(where: { $0.id == entry.id }) {
                 pendingSubmits[index].demoteToTokenWait()
                 persistPendingSubmits()
@@ -775,7 +769,7 @@ package final class GamesMiniGameHub {
             submitNotice = GamesMiniGameText.submitRetrying
         } else {
             // 모르는 status(신버전 서버). 이해 못 한 거절을 두드리지는 않되 점수를 버리지도 않는다 — 타이머 없이 남기고,
-            // 방아쇠에서만 다시 보낸다. TTL 이 끝을 낸다.
+            // 방아쇠에서만 다시 보낸다. 그 KST 날의 끝이 끝을 낸다.
             Self.logger.notice("submit refused (unknown status) status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
             if let index = pendingSubmits.firstIndex(where: { $0.id == entry.id }) {
                 pendingSubmits[index].heldUntilTrigger = true
@@ -796,13 +790,13 @@ package final class GamesMiniGameHub {
         if !hasPendingSubmit(for: next) { prefetchRoundToken(kind: next) }
     }
 
-    /// 화면을 닫아 둔 사이에 인편이 TTL 로 죽었다면 한 줄로 말하고 표식을 지운다(한 번만 말한다).
+    /// 화면을 닫아 둔 사이에 인편이 수명(그 KST 날의 끝)을 넘겨 죽었다면 한 줄로 말하고 표식을 지운다(한 번만 말한다).
     private func showLostNoticeIfAny() {
         loadPendingIfNeeded()
         dropExpiredPendingSubmits()
         guard let owner = pendingOwner, context.storage.defaults.bool(forKey: Self.lostNoticeKey(userID: owner)) else { return }
         context.storage.defaults.removeObject(forKey: Self.lostNoticeKey(userID: owner))
-        submitNotice = GamesMiniGameText.submitFailedConnection
+        submitNotice = GamesMiniGameText.submitDayPassed
     }
 
     /// 토큰을 기다리는 이 게임의 맨 앞 인편에 토큰을 넘긴다. 넘겼으면 true(호출자가 인편을 민다).
@@ -813,10 +807,15 @@ package final class GamesMiniGameHub {
         return true
     }
 
-    /// 실패한 인편의 백오프를 한 단계 올리고 타이머를 다시 잡는다.
-    private func deferPendingRetry(id: UUID) {
+    /// 실패한 인편의 백오프를 한 단계 올리고 타이머를 다시 잡는다. 서버의 거절(`too_fast`)은 2 → 8 → 30초 반복, 서버에 **닿지 못한**
+    /// 실패(`network`)는 끊김이 길수록 늘어 5분에서 멈춘다(`MiniGamePendingSubmit.noteNetworkFailure` — 맥과 같은 함수).
+    private func deferPendingRetry(id: UUID, network: Bool = false) {
         guard let index = pendingSubmits.firstIndex(where: { $0.id == id }) else { return }
-        pendingSubmits[index].noteFailure(delays: MiniGameSubmitRules.retryDelays, at: context.clock.now())
+        if network {
+            pendingSubmits[index].noteNetworkFailure(delays: MiniGameSubmitRules.retryDelays, at: context.clock.now())
+        } else {
+            pendingSubmits[index].noteFailure(delays: MiniGameSubmitRules.retryDelays, at: context.clock.now())
+        }
         persistPendingSubmits()
         schedulePendingRetry()
     }
@@ -834,15 +833,16 @@ package final class GamesMiniGameHub {
     }
 
     /// 토큰 요청이 실패했는데 그 게임에 토큰을 기다리는 인편이 있으면 그 인편의 백오프를 올린다(다음 요청은 타이머가 띄운다).
-    private func deferPendingTokenWait(kind: MiniGameKind) {
+    /// `network` = 서버에 닿지 못했다(끊김이 길수록 늦게 다시 청한다). 거절(모르는 status)은 고정 간격이다.
+    private func deferPendingTokenWait(kind: MiniGameKind, network: Bool) {
         guard let head = pendingSubmits.first(where: { $0.kind == kind && $0.token == nil }) else { return }
-        deferPendingRetry(id: head.id)
+        deferPendingRetry(id: head.id, network: network)
     }
 
     /// 백오프 타이머 한 개 — 가장 먼저 돌아오는 인편의 시각에 맞춘다. 기다릴 것이 없으면 거둔다.
     private func schedulePendingRetry() {
         let now = context.clock.now()
-        let next = pendingSubmits.nextRetryDate(after: now, ttl: MiniGameSubmitRules.pendingTTL)
+        let next = pendingSubmits.nextRetryDate(after: now)
         // 같은 시각을 이미 기다리고 있으면 그대로 둔다(꼬리마다 다시 잡지 않는다).
         if next == pendingRetryTarget, pendingRetryTask != nil { return }
         pendingRetryTask?.cancel()
@@ -871,27 +871,34 @@ package final class GamesMiniGameHub {
         persistPendingSubmits()
     }
 
-    /// TTL 을 넘긴 인편을 버린다(토큰이 죽었다). 화면이 열려 있으면 그 사실을 말하고, 닫혀 있으면 표식을 남겨 다음에 화면을 열 때 말한다 —
-    /// 안 그러면 로그에만 남아 사용자는 그 판이 사라진 것을 영영 모른다.
+    /// 시간이 한 일을 반영한다 — 판정은 코어 `ageOut(at:)` 한 벌이다(맥 `dropExpiredMiniGamePendingSubmits` 와 같은 함수 · 12-18).
+    ///  · 판이 끝난 KST 날을 넘긴 인편은 버린다. 화면이 열려 있으면 그 사실을 말하고, 닫혀 있으면 표식을 남겨 다음에 화면을 열 때 말한다 —
+    ///    안 그러면 로그에만 남아 사용자는 그 판이 사라진 것을 영영 모른다.
+    ///  · 30분을 넘긴 토큰은 **토큰만** 버린다 — 인편은 토큰을 기다렸다가 새 토큰으로 올라간다(화면이 열려 있으면 '올리는 중').
     private func dropExpiredPendingSubmits() {
-        let now = context.clock.now()
-        let expired = pendingSubmits.filter { $0.isExpired(at: now, ttl: MiniGameSubmitRules.pendingTTL) }
-        guard !expired.isEmpty else { return }
-        for entry in expired {
-            Self.logger.notice("pending submit expired game=\(entry.kind.rawValue, privacy: .public)")
+        let aging = pendingSubmits.ageOut(at: context.clock.now())
+        guard aging.changed else { return }
+        for entry in aging.expired {
+            Self.logger.notice("pending submit expired (day ended) game=\(entry.kind.rawValue, privacy: .public)")
         }
-        let gone = Set(expired.map(\.id))
-        pendingSubmits.removeAll { gone.contains($0.id) }
+        if aging.demoted > 0 {
+            Self.logger.notice("pending submit token aged out — waiting for a fresh token count=\(aging.demoted, privacy: .public)")
+        }
         persistPendingSubmits()
-        if activeKind != nil {
-            submitNotice = GamesMiniGameText.submitFailedConnection
-            exitNoticeIsSticky = false
-        } else if let owner = pendingOwner {
-            context.storage.defaults.set(true, forKey: Self.lostNoticeKey(userID: owner))
+        if !aging.expired.isEmpty {
+            if activeKind != nil {
+                submitNotice = GamesMiniGameText.submitDayPassed
+                exitNoticeIsSticky = false
+            } else if let owner = pendingOwner {
+                context.storage.defaults.set(true, forKey: Self.lostNoticeKey(userID: owner))
+            }
+        } else if activeKind != nil, !exitNoticeIsSticky {
+            submitNotice = GamesMiniGameText.submitRetrying
         }
     }
 
-    /// 메모리의 인편이 지금 계정 것이 아니면(처음 · 계정 전환 · 재로그인) 그 계정의 키에서 읽는다. TTL 을 넘긴 것은 여기서 버린다.
+    /// 메모리의 인편이 지금 계정 것이 아니면(처음 · 계정 전환 · 재로그인) 그 계정의 키에서 읽는다. 시간이 한 일(그 KST 날의 끝 ·
+    /// 30분 넘은 토큰)은 여기서 반영한다.
     private func loadPendingIfNeeded() {
         let owner = context.session.isSignedIn ? myUserID : nil
         guard pendingOwner != owner else { return }
@@ -1370,7 +1377,7 @@ package final class GamesMiniGameHub {
         "aing.minigame.pausedraft.\(userID)"
     }
 
-    /// 화면이 닫힌 채 인편이 TTL 로 버려졌다는 표식의 영속 키(계정별). 다음에 화면을 열 때 한 번 말하고 지운다.
+    /// 화면이 닫힌 채 인편이 수명(그 KST 날의 끝)을 넘겨 버려졌다는 표식의 영속 키(계정별). 다음에 화면을 열 때 한 번 말하고 지운다.
     package nonisolated static func lostNoticeKey(userID: String) -> String {
         "aing.minigame.lostnotice.\(userID)"
     }

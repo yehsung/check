@@ -299,6 +299,10 @@ extension WorkTimerStore {
                 tug.realtimeDidJoin()
                 // 박치기 축구 1:1 도 같다 — 소켓이 끊긴 사이 온 신청(1분)과 시작 · 정산된 판을 이 한 번이 따라잡는다.
                 bumpSoccerDuel.realtimeDidJoin()
+                // 미니게임 제출 인편(12-18) — 조인은 **서버에 다시 닿았다**는 신호다(끊긴 동안 소켓은 재연결을 되풀이하다 붙는 순간 여기로 온다).
+                // 끊김이 길어 5분까지 늘어난 백오프를 기다리지 않고 바로 민다. 인편이 없으면 no-op 이고, 조인은 주기 일이 아니라 두드리기가 아니다.
+                // 따라잡기 줄(오목 … 박치기 축구)의 **뒤**에 둔다 — 소스 계약 시험들이 그 줄의 이웃을 글자 그대로 읽는다.
+                retryMiniGamePendingSubmitAfterReconnect()
             case .drain:
                 // 근무중 게이트를 지난 뒤에만 소비한다. 여기서 requestDrain 을 무조건 부르면
                 // 집 맥이 회사 맥의 찌르기를 훔친다(위 realtimeMayConsumePokes 주석).

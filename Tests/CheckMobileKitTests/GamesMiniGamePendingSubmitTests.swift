@@ -93,12 +93,13 @@ struct GamesMiniGamePendingSubmitTests {
         await harness.tearDown()
     }
 
-    @Test("TTL 을 넘긴 인편은 읽을 때 버려지고 다음에 화면을 열 때 **한 번** 말한다 · 산 인편만 나간다")
+    @Test("판이 끝난 KST 날을 넘긴 인편은 읽을 때 버려지고 다음에 화면을 열 때 **한 번** 말한다 · 산 인편만 나간다")
     func expiredPendingIsDroppedAndToldOnce() async throws {
         let harness = GamesHarness(label: "pending-ttl")
         configure(harness)
         _ = gamesServeRoundTokens(harness, prefix: "tok-ttl")
-        let stale = harness.clock.now.addingTimeInterval(-(MiniGameSubmitRules.pendingTTL + 60))
+        // 수명은 30분이 아니라 판이 끝난 KST 날의 끝이다(12-18) — 어제 끝난 판이면 토큰 유무와 무관하게 죽었다.
+        let stale = harness.clock.now.addingTimeInterval(-24 * 60 * 60)
         try seed(harness, [entry(score: 5, token: "tok-old", at: stale), entry(score: 6, token: nil, at: stale),
                            entry(score: 7, token: "tok-new", at: harness.clock.now)])
         await harness.signIn()
@@ -107,7 +108,7 @@ struct GamesMiniGamePendingSubmitTests {
         #expect(await baseWaitUntil { harness.hub.pendingSubmit == nil })
 
         harness.hub.openScreen(.flappy)
-        #expect(harness.hub.submitNotice == GamesMiniGameText.submitFailedConnection, "화면을 닫아 둔 사이 죽은 점수를 안 말했다")
+        #expect(harness.hub.submitNotice == GamesMiniGameText.submitDayPassed, "화면을 닫아 둔 사이 죽은 점수를 안 말했다")
         harness.hub.closeScreen(.flappy)
         harness.hub.openScreen(.flappy)
         #expect(harness.hub.submitNotice == nil, "같은 일을 두 번 말했다")
@@ -442,10 +443,14 @@ struct GamesMiniGamePendingSubmitTests {
         for _ in 0..<5 { repeated.noteFailure(delays: MiniGameSubmitRules.retryDelays, at: now) }
         #expect(repeated.nextRetryAt == now.addingTimeInterval(30), "끝을 넘기면 마지막 값을 반복한다")
 
-        // 수명은 토큰 발급과 판 끝 중 **이른 쪽**에서 센다.
+        // 인편의 수명은 판이 끝난 KST 날의 끝이다(토큰 유무 무관 · 12-18). 30분을 넘긴 것은 토큰뿐이다(발급 시각부터 센다).
         var old = waiting
         old.adopt(token: "b", at: now.addingTimeInterval(100))
-        #expect(old.deadline(ttl: 60) == now.addingTimeInterval(60))
+        #expect(old.deadline == MiniGameSubmitRules.pendingDeadline(recordedAt: now))
+        #expect(old.deadline == waiting.deadline, "토큰을 받았다고 수명이 바뀌었다")
+        #expect(!old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.pendingTTL - 1)))
+        #expect(old.tokenIsStale(at: now.addingTimeInterval(100 + MiniGameSubmitRules.pendingTTL)))
+        #expect(!waiting.tokenIsStale(at: now.addingTimeInterval(24 * 60 * 60)), "토큰이 없는 인편의 토큰이 늙었다고 한다")
         old.demoteToTokenWait()
         #expect(old.token == nil && old.recoveredFromDeadTokenOnce && old.attempts == 0)
     }

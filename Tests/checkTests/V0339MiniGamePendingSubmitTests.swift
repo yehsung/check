@@ -105,31 +105,40 @@ func pendingSubmitsSurviveARestartAndResendWithTheSameToken() async {
     #expect(restarted.miniGameSubmitNotice == nil)
 }
 
-/// 30분(서버 토큰 TTL)을 넘긴 인편은 토큰이 죽었으므로 읽을 때 버린다 — 토큰이 없는 인편도 같은 수명이다
-/// (더 늦으면 다른 날 순위표에 올라간다).
+/// 인편의 수명은 **판이 끝난 KST 날의 끝**이다(12-18 — 그 전에는 30분). 어제 끝난 판은 토큰 유무와 무관하게 읽을 때 버리고
+/// (더 늦으면 다른 날 순위표에 올라간다), 오늘 끝난 판의 30분 넘은 토큰은 **토큰만** 버린다(새 토큰을 받아 올린다).
+/// 시계는 주입한다 — 벽시계로 돌면 KST 자정 근처에 돌린 날만 결과가 바뀐다.
 @MainActor
-@Test("TTL 을 넘긴 인편은 읽을 때 버려지고, 아직 산 인편만 나간다")
+@Test("판이 끝난 KST 날을 넘긴 인편은 읽을 때 버려지고, 오늘 판의 늙은 토큰은 토큰만 버린다 · 산 인편이 먼저 나간다")
 func aPendingSubmitOlderThanTheTokenTTLIsDroppedOnLoad() async throws {
     let defaults = CheckTestScratch.defaults()
-    let stale = Date().addingTimeInterval(-(WorkTimerStore.miniGamePendingSubmitTTL + 60))
+    let now = Date(timeIntervalSince1970: 1_797_249_600)   // 2026-12-14 21:00 KST
+    let yesterday = now.addingTimeInterval(-24 * 60 * 60)
+    let stale = now.addingTimeInterval(-(WorkTimerStore.miniGamePendingSubmitTTL + 60))
     let entries = [
-        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 5, token: "tok-old", tokenIssuedAt: stale, recordedAt: stale, attempts: 2),
-        // 토큰이 없어도 판이 끝난 지 30분이 지났으면 버린다.
-        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 6, token: nil, tokenIssuedAt: nil, recordedAt: stale, attempts: 0),
-        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 7, token: "tok-new", tokenIssuedAt: Date(), recordedAt: Date(), attempts: 0),
+        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 5, token: "tok-old", tokenIssuedAt: yesterday, recordedAt: yesterday, attempts: 2),
+        // 토큰이 없어도 판이 끝난 날이 지났으면 버린다.
+        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 6, token: nil, tokenIssuedAt: nil, recordedAt: yesterday, attempts: 0),
+        // 오늘 판인데 토큰만 30분을 넘겼다 — 버리지 않고 토큰을 기다린다.
+        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 8, token: "tok-stale", tokenIssuedAt: stale, recordedAt: stale, attempts: 1),
+        MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 7, token: "tok-new", tokenIssuedAt: now, recordedAt: now, attempts: 0),
     ]
     defaults.set(try JSONEncoder().encode(entries), forKey: WorkTimerStore.miniGamePendingKey(userID: psUserID))
 
     let host = "v0339-ps-ttl"
     let store = psStore(host: host, defaults: defaults)
+    store.clock = { now }
     store.retryMiniGamePendingSubmitIfAny()
-    #expect(store.miniGamePendingSubmits.map(\.score) == [7], Comment(rawValue: "TTL 을 넘긴 인편이 남았다 — \(store.miniGamePendingSubmits.map(\.score))"))
+    #expect(store.miniGamePendingSubmits.map(\.score) == [8, 7], Comment(rawValue: "날을 넘긴 인편이 남았거나 오늘 판을 버렸다 — \(store.miniGamePendingSubmits.map(\.score))"))
+    #expect(store.miniGamePendingSubmits.map(\.token) == [nil, "tok-new"], "30분 넘은 토큰을 그대로 들고 있다")
     #expect(await psWait { psHeld(host, "minigame_submit_score") == 1 }, "산 인편이 나가지 않았다")
     #expect(psTokens(host) == ["tok-new"], "죽은 토큰으로 제출이 나갔다")
+    #expect(psCount(host, "minigame_start_round") == 0, "토큰을 실은 인편이 왕복 중인데 새 토큰을 청했다 — tok-new 가 서버에서 죽는다")
     // 영속본도 정리됐다.
     let saved = try JSONDecoder().decode([MiniGamePendingSubmit].self,
                                          from: try #require(defaults.data(forKey: WorkTimerStore.miniGamePendingKey(userID: psUserID))))
-    #expect(saved.map(\.score) == [7])
+    #expect(saved.map(\.score) == [8, 7])
+    #expect(saved.map(\.token) == [nil, "tok-new"])
 }
 
 /// 로그아웃은 메모리의 인편만 비운다 — 영속본은 그 계정의 키에 남아 같은 사람이 돌아오면 이어지고, 다른 계정에는 안 보인다.
@@ -295,9 +304,9 @@ func everyTerminalStatusDropsThePendingAndSaysSo() async {
     //    원인은 제출과 `start_round` 의 경합이라 점수 자체는 진짜였다). 그래서 "첫 번은 새 토큰으로 되살리고 두 번째는
     //    놓아 준다"는 계약을 전용 테스트 둘이 잰다: `aDeadTokenIsRecoveredOnceWithAFreshToken` ·
     //    `aDeadTokenIsNotRecoveredTwice`. terminal 집합의 **등재**는 그대로다(두 번째에 그 자리로 간다).
+    //    `token_expired` 도 12-18 부터 같다(첫 번은 되살린다) — `V0409MiniGameOfflineSubmitTests` 의 셋째 시험이 잰다.
     let expectations: [(status: String, notice: String)] = [
         ("invalid", MiniGameSubmitCopy.refused),
-        ("token_expired", MiniGameSubmitCopy.tokenExpired),
         ("unauthorized", MiniGameSubmitCopy.refused),
         ("no_profile", MiniGameSubmitCopy.refused),
     ]
@@ -367,11 +376,23 @@ func aSkewedGenerationResponseLeavesThePendingAndTheBestAlone() async {
 
 /// 다섯 방아쇠 가운데 소스로만 확인할 수 있는 셋 — 깨어남(`handleWake`) · 앱 재활성화(`AppDelegate`) · 창 열기 — 과,
 /// 선발급·판 시작이 요청 **앞에서** 인편을 미는지(불변식의 배선). 행동 테스트는 방아쇠를 직접 당기므로 배선 누락을 못 잡는다.
-@Test("인편 재시도 방아쇠가 깨어남·재활성화·창 열기에 배선돼 있고, 선발급·판 시작은 요청보다 먼저 인편을 민다")
+@Test("인편 재시도 방아쇠가 깨어남·실시간 재연결·재활성화·창 열기에 배선돼 있고, 선발급·판 시작은 요청보다 먼저 인편을 민다")
 func pendingRetryTriggersAreWired() throws {
     let store = psStripped(try psSource("Sources/check/WorkTimerStore.swift"))
     let wake = try #require(psFunctionBody(store, name: "handleWake"))
-    #expect(wake.contains("retryMiniGamePendingSubmitIfAny()"), "깨어날 때 인편을 안 민다")
+    // 12-18: 깨어남은 백오프를 **풀고** 민다(끊김이 길면 백오프가 5분까지 는다).
+    #expect(wake.contains("retryMiniGamePendingSubmitAfterReconnect()"), "깨어날 때 인편을 안 민다(또는 백오프를 안 푼다)")
+    let realtime = psStripped(try psSource("Sources/check/WorkTimerStoreRealtime.swift"))
+    let join = try #require(realtime.range(of: "case .catchUp:"), "실시간 조인 따라잡기 가지가 없다")
+    let joinBranch = realtime[join.upperBound...]
+    let nextCase = try #require(joinBranch.range(of: "case ."), "조인 가지의 끝을 못 찾았다")
+    #expect(joinBranch[..<nextCase.lowerBound].contains("retryMiniGamePendingSubmitAfterReconnect()"),
+            "실시간이 다시 붙을 때(서버에 다시 닿았다) 인편을 안 민다")
+    let game0 = psStripped(try psSource("Sources/check/WorkTimerStoreMiniGame.swift"))
+    let reconnect = try #require(psFunctionBody(game0, name: "retryMiniGamePendingSubmitAfterReconnect"))
+    let clear = try #require(reconnect.range(of: "miniGamePendingSubmits.clearBackoff()"), "재연결 방아쇠가 백오프를 안 푼다 — 끊김이 길었으면 최대 5분을 더 기다린다")
+    let push = try #require(reconnect.range(of: "retryMiniGamePendingSubmitIfAny()"), "재연결 방아쇠가 인편을 안 민다")
+    #expect(clear.upperBound <= push.lowerBound, "백오프를 풀기 전에 민다 — 이번 밀기는 기다림에 걸린다")
 
     let app = psStripped(try psSource("Sources/check/CheckApp.swift"))
     let active = try #require(psFunctionBody(app, name: "applicationDidBecomeActive"), "AppDelegate 에 applicationDidBecomeActive 가 없다")
@@ -511,20 +532,22 @@ func aScoreLostWhileTheWindowWasClosedIsToldOnTheNextOpen() async throws {
     let host = "v0339-lost-while-closed"
     let shared = CheckTestScratch.defaults(host)
 
-    // TTL 을 넘긴 인편을 **디스크에 심어** 둔다(시간을 기다리지 않고, 영속 경로를 실제로 지나간다).
+    // 판이 끝난 KST 날을 넘긴 인편을 **디스크에 심어** 둔다(시간을 기다리지 않고, 영속 경로를 실제로 지나간다).
+    // 수명은 30분이 아니라 그 날의 끝이다(12-18) — 어제 끝난 판이다. 시계는 주입한다.
+    let now = Date(timeIntervalSince1970: 1_797_249_600)   // 2026-12-14 21:00 KST
+    let yesterday = now.addingTimeInterval(-24 * 60 * 60)
     let stale = MiniGamePendingSubmit(
         id: UUID(), kind: .flappy, score: 21, token: "tok-long-dead",
-        tokenIssuedAt: Date().addingTimeInterval(-(WorkTimerStore.miniGamePendingSubmitTTL + 60)),
-        recordedAt: Date().addingTimeInterval(-(WorkTimerStore.miniGamePendingSubmitTTL + 60)),
-        attempts: 3)
+        tokenIssuedAt: yesterday, recordedAt: yesterday, attempts: 3)
     shared.set(try JSONEncoder().encode([stale]),
                forKey: WorkTimerStore.miniGamePendingKey(userID: psUserID))
 
     // 창이 닫힌 채로 앱이 켜진다 — 읽는 순간 버려진다.
     let store = psStore(host: host, defaults: shared)
+    store.clock = { now }
     store.isMiniGamePanelVisible = false
     store.loadMiniGamePendingSubmitsIfNeeded()
-    #expect(store.miniGamePendingSubmits.isEmpty, "TTL 을 넘긴 인편이 안 버려졌다")
+    #expect(store.miniGamePendingSubmits.isEmpty, "날을 넘긴 인편이 안 버려졌다")
     // 창이 닫혀 있었으니 **그 자리에서는 말하지 않는다** — 볼 화면이 없다.
     #expect(store.miniGameSubmitNotice != MiniGameSubmitCopy.expired, "닫힌 창에 문구를 세웠다")
     #expect(shared.bool(forKey: WorkTimerStore.miniGameLostNoticeKey(userID: psUserID)),

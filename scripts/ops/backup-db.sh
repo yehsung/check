@@ -12,6 +12,8 @@
 #                          (scripts/ops/storage-verify.py check) 사진 부분을 실패로 적고 종료 코드 5·6 으로 끝난다 — 사진 빠진 백업을
 #                          성공으로 치지 않는다. 그래도 **DB 덤프는 버리지 않는다**: 덤프는 그대로 온전하므로 완료본으로 올리고
 #                          manifest 의 storage_download.verified=false(이유 · 버킷별 숫자)로 남긴다(codex 리뷰 O02 둘째 판).
+#                          사진 체크섬 줄을 못 쓸 때(storage-verify.py sums 실패 — 줄바꿈·역슬래시 이름 등)도 같다: 종료 6 ·
+#                          failed_step=sums, SHA256SUMS 는 DB 덤프 · 요약 파일만 담는다(셋째 판).
 # 결과: ~/aing-check-backups/<UTC 시각>/ (폴더 700, 파일 600)
 #   prod-counts.json        덤프 직전 운영 표별 정확 행 수 + Storage 버킷별 객체 수·용량(식별자 없음)
 #   roles.sql.gz            pg_dumpall --roles-only (예약 역할은 CLI 가 주석 처리)
@@ -21,7 +23,8 @@
 #   storage/<버킷>/…        (--download-storage) 사진 본체. storage-download.json · storage-verify.json 이 요약·대조 결과다.
 #   manifest.json · SHA256SUMS(storage/** 포함) · dump.log
 # 종료 코드: 0 완료 · 2 인자 · 3 사전 점검 · 4 Docker · 그 밖 덤프 실패(완료본 없음)
-#   5 Storage 내려받기 실패 · 6 Storage 개수·바이트 불일치 — 이 둘은 DB 완료본을 만든 뒤의 부분 실패다(마지막 줄 = 완료본 경로).
+#   5 Storage 내려받기 실패 · 6 Storage 개수·바이트 불일치 또는 사진 체크섬 실패 — 이 둘은 DB 완료본을 만든 뒤의 부분 실패다
+#   (마지막 줄 = 완료본 경로).
 #   보존 정리에서 사진 대조를 통과한 가장 새 완료본 하나는 늘 남긴다(사진이 며칠 실패해도 온전한 사진 묶음이 밀려나지 않게).
 # **개인정보가 들어 있다.** 저장소·작업 폴더 밖(기본 ~/aing-check-backups)에만 두고 절대 커밋하지 마라.
 #
@@ -153,12 +156,14 @@ dump data --data-only --use-copy
 # 행 수 조회와 data 덤프 시작 사이(임시 역할 준비 몇 초)의 쓰기만큼 뜨거운 표는 조금 다를 수 있다 — 훈련이 차이로 보고한다.
 # 사진 부분이 실패해도 여기까지 뜬 DB 덤프는 온전하다 — 버리지 않고 완료본으로 올린 뒤 STORAGE_RC(5·6)로 끝낸다.
 STORAGE_RC=0
+STORAGE_STEP=""   # 사진 부분이 처음 실패한 단계: download | verify | sums
+SUMS_FAILED=0
 if [ "$DOWNLOAD_STORAGE" = 1 ]; then
   t=$(now_ms); log "Storage 객체 내려받기"
   # 요약 JSON(버킷별 개수·바이트·실패 수)은 파일로 받아 아래 대조에 쓴다. 실패 하나라도 있으면 storage-download.py 가 1 이다.
   if ! /usr/bin/python3 "$SCRIPT_DIR/storage-download.py" --dest "$WORK/storage" >"$WORK/storage-download.json" 2>>"$WORK/dump.log"; then
     log "Storage 내려받기 실패 — 사진 부분을 실패로 적는다. DB 덤프는 완료본으로 둔다(storage-download.json · dump.log)"
-    STORAGE_RC=5
+    STORAGE_RC=5; STORAGE_STEP=download
   fi
   # 내려받은 개수·바이트(목록 요약과 디스크 실물 둘 다)가 덤프 직전 운영 집계(prod-counts.json buckets)와 같아야 한다.
   # 사이(몇십 초)에 사진이 올라오거나 지워지면 여기서 어긋난다 — 주간 작업이 다음 새벽에 다시 받는다. 받기가 실패했어도
@@ -166,7 +171,7 @@ if [ "$DOWNLOAD_STORAGE" = 1 ]; then
   if ! /usr/bin/python3 "$SCRIPT_DIR/storage-verify.py" check "$WORK" >"$WORK/storage-verify.json" 2>>"$WORK/dump.log"; then
     if [ "$STORAGE_RC" = 0 ]; then
       log "Storage 대조 실패 — 내려받은 개수·바이트가 prod-counts.json 버킷 합계와 다르다(dump.log). DB 덤프는 완료본으로 둔다"
-      STORAGE_RC=6
+      STORAGE_RC=6; STORAGE_STEP=verify
     fi
   fi
   step_done storage "$t"
@@ -176,11 +181,19 @@ fi
 ( cd "$WORK" && shasum -a 256 ./*.gz prod-counts.json > SHA256SUMS )
 if [ "$DOWNLOAD_STORAGE" = 1 ]; then
   ( cd "$WORK" && shasum -a 256 ./storage-download.json ./storage-verify.json >> SHA256SUMS )
-  /usr/bin/python3 "$SCRIPT_DIR/storage-verify.py" sums "$WORK" >> "$WORK/SHA256SUMS"
+  # 사진 체크섬도 사진 부분이다: 실패(줄바꿈·역슬래시 이름 · 읽기 오류)해도 set -e 로 죽어 DB 덤프를 .partial-* 에 버리지 않는다
+  # (codex 리뷰 O02 셋째 판). 출력은 성공했을 때만 통째로 붙인다 — 반쯤 쓴 줄이 SHA256SUMS 의 shasum -c 를 깨지 않게.
+  if storage_sums="$(/usr/bin/python3 "$SCRIPT_DIR/storage-verify.py" sums "$WORK" 2>>"$WORK/dump.log")"; then
+    [ -z "$storage_sums" ] || printf '%s\n' "$storage_sums" >> "$WORK/SHA256SUMS"
+  else
+    SUMS_FAILED=1
+    log "Storage 체크섬 실패 — 사진 파일을 SHA256SUMS 에 넣지 못했다(dump.log). DB 덤프는 완료본으로 둔다"
+    if [ "$STORAGE_RC" = 0 ]; then STORAGE_RC=6; STORAGE_STEP=sums; fi
+  fi
 fi
-/usr/bin/python3 - "$WORK" "$TS" "$STEPS" "$(( $(now_ms) - T0 ))" "$REPO" "$STORAGE_RC" <<'PY'
+/usr/bin/python3 - "$WORK" "$TS" "$STEPS" "$(( $(now_ms) - T0 ))" "$REPO" "$STORAGE_RC" "$STORAGE_STEP" "$SUMS_FAILED" <<'PY'
 import json, os, subprocess, sys
-work, ts, steps, total_ms, repo, storage_rc = sys.argv[1:7]
+work, ts, steps, total_ms, repo, storage_rc, storage_step, sums_failed = sys.argv[1:9]
 def cat(p):
     try:
         return open(p).read().strip()
@@ -190,7 +203,7 @@ cli = subprocess.run(["supabase", "--version"], stdout=subprocess.PIPE, stderr=s
 files = {f: os.path.getsize(os.path.join(work, f)) for f in sorted(os.listdir(work)) if f.endswith(".gz")}
 counts = json.load(open(os.path.join(work, "prod-counts.json")))
 # 사진 본체를 받았으면 대조 결과(버킷별 개수·바이트, verified). 받지 않았으면 null(목록만 셌다 — "storage" 가 그 숫자다).
-# 사진 부분이 실패했으면 verified=false · failed_step(download|verify) · problems(버킷 이름·숫자만) — DB 덤프는 그래도 유효하다.
+# 사진 부분이 실패했으면 verified=false · failed_step(download|verify|sums) · problems(버킷 이름·숫자만) — DB 덤프는 그래도 유효하다.
 sv_path = os.path.join(work, "storage-verify.json")
 storage_download = None
 if os.path.exists(sv_path):
@@ -202,8 +215,14 @@ if os.path.exists(sv_path):
         storage_download = {"verified": False, "problems": ["storage-verify.json 을 읽지 못했다"]}
     if storage_rc != "0":
         storage_download["verified"] = False
-        storage_download["failed_step"] = "download" if storage_rc == "5" else "verify"
+        storage_download["failed_step"] = storage_step or ("download" if storage_rc == "5" else "verify")
         storage_download["exit_code"] = int(storage_rc)
+    if sums_failed == "1":
+        # 받기 · 대조가 먼저 실패했어도 적는다 — 이 완료본의 사진은 SHA256SUMS(shasum -c) 밖이다.
+        storage_download["sha256sums_storage"] = False
+        if not isinstance(storage_download.get("problems"), list):
+            storage_download["problems"] = []
+        storage_download["problems"].append("사진 체크섬 줄을 쓰지 못했다(줄바꿈·역슬래시 이름 등) — storage/ 는 SHA256SUMS 밖")
 m = {
     "created_utc": ts, "project_ref": "xfnhfjvubetkdnfkfljg", "supabase_cli": cli,
     "dump_image_pg": cat(os.path.join(repo, "supabase/.temp/postgres-version")),

@@ -9,14 +9,15 @@
 #   - KST 02~06시: 잠든 맥이 낮에 깨어 밀린 실행을 하면 건너뛴다.
 #   - 마지막 성공이 6.5일 이상 지났거나 성공 기록이 없다: 한 주를 놓치면(실패 포함) 다음 새벽에 받는다.
 # 결과는 ~/aing-check-backups/<UTC 시각>/ 에 쌓이고, 완료본은 최신 4개만 남는다. 개인정보가 들어 있으니 이 맥 밖으로 옮기지 마라
-# (맥 밖 암호화 사본은 대표 결정 전이다). 끊김 확인: scripts/ops/backup-freshness.sh (8일 넘으면 STALE).
+# (맥 밖 암호화 사본은 대표 결정 전이다). 끊김 확인: scripts/ops/backup-freshness.sh (8일 넘으면 STALE — 사진을 받는 동안은
+# 사진 대조를 통과한 마지막 완료본도 8일 넘으면 'STALE 사진').
 # 해제: launchctl bootout gui/$(id -u)/com.aingcheck.weekly-backup
 #
 # 시험용 덮어쓰기(운영 실행에서는 쓰지 않는다):
 #   CHECK_OPS_DIR          기록 폴더(기본 ~/aing-check-ops — backup.log · backup-last-ok)
 #   CHECK_BACKUP_DB        백업 스크립트(기본 /Users/yesung/check/scripts/ops/backup-db.sh)
 #   CHECK_BACKUP_NOW_HOUR  지금 KST 시(0~23) 대신 쓸 값
-#   CHECK_BACKUP_EXTRA_PATH PATH 앞에 붙일 폴더(가짜 docker 등)
+#   CHECK_BACKUP_EXTRA_PATH PATH 앞에 붙일 폴더(가짜 docker · open · osascript 등)
 #   CHECK_BACKUP_NOTIFY=0  실패 알림(osascript)을 띄우지 않는다
 set -uo pipefail
 export PATH="${CHECK_BACKUP_EXTRA_PATH:+$CHECK_BACKUP_EXTRA_PATH:}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -26,10 +27,13 @@ LOG="$OPS/backup.log"
 MARK="$OPS/backup-last-ok"
 now() { TZ=Asia/Seoul date '+%F %T KST'; }
 say() { echo "$(now) $*" >>"$LOG"; }
+# 알림 제목은 무엇이 실패했는지 말한다 — 사진 부분만 실패(5·6)면 DB 백업은 완료본으로 남았으니 'DB 백업 실패' 라고 하지 않는다
+# (codex 리뷰 O02 셋째 판). osascript 는 PATH 로 찾는다(위에서 /usr/bin 을 고정했다 — 시험은 EXTRA_PATH 의 가짜를 앞세운다).
+FAIL_TITLE="aing-check DB 백업 실패"
 fail() {
-  say "실패: $*"
+  say "실패[$FAIL_TITLE]: $*"
   if [ "${CHECK_BACKUP_NOTIFY:-1}" != 0 ]; then
-    /usr/bin/osascript -e "display notification \"$*\" with title \"aing-check DB 백업 실패\"" >/dev/null 2>&1 || true
+    osascript -e "display notification \"$*\" with title \"$FAIL_TITLE\"" >/dev/null 2>&1 || true
   fi
   exit 1
 }
@@ -57,6 +61,7 @@ case "$rc" in
   0) ;;
   5|6)
     say "DB 백업은 완료본으로 남음: $(echo "$out" | tail -1)"
+    FAIL_TITLE="aing-check 사진 백업 실패(DB 백업은 완료)"
     fail "사진(Storage) 백업 실패 — backup-db.sh 종료 코드 $rc(DB 백업은 완료, 다음 새벽에 다시)" ;;
   *) fail "backup-db.sh 종료 코드 $rc" ;;
 esac

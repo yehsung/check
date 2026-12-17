@@ -43,7 +43,7 @@ pg 백엔드 18/60, 로그 오류 0. 두 번째 구간(02:57–03:10)에는 아�
 ```sh
 scripts/ops/backup-db.sh                      # ~/aing-check-backups/<UTC 시각>/ , 완료본 14개 보존(--keep N)
 scripts/ops/backup-db.sh --download-storage   # 사진(Storage 본체)까지 — 개수·바이트가 운영 집계와 다르면 사진 부분 실패(종료 5·6, DB 완료본은 남음)
-scripts/ops/backup-freshness.sh               # 마지막 완료본이 8일 넘으면 STALE(종료 1) — 읽기만, 아무 데도 올리지 않는다
+scripts/ops/backup-freshness.sh               # 마지막 완료본이 8일 넘으면 STALE(종료 1) · 사진을 받는 중이면 사진 포함 완료본도 8일 기준(STALE 사진) — 읽기만
 bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · Docker · 네트워크 없이 가짜 supabase 로)
 ```
 
@@ -56,7 +56,7 @@ bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · D
 | RPO(잃을 수 있는 최대 기간) | **7일**. 더 줄이려면(매일 · 플랫폼 PITR) 대표 결정 |
 | 범위 | DB 전체(roles · schema · platform · data). **사진은 주간 작업에 `--download-storage` 를 켠 뒤부터** 포함 |
 | 위치 | 이 맥 `~/aing-check-backups`(폴더 700 · 파일 600)뿐. 맥 밖(외부 암호화) 사본은 없다 — 대표 결정 전 |
-| 끊김 확인 | `backup-freshness.sh`(기준 8일). 실패 알림은 이 맥 화면 알림뿐이다(맥 밖 알림 없음) |
+| 끊김 확인 | `backup-freshness.sh`(기준 8일 — DB 완료본, 그리고 최신 완료본이 사진을 받으려 했으면 사진 포함 완료본도). 실패 알림은 이 맥 화면 알림뿐이다(맥 밖 알림 없음) |
 | 복원 검증 | **매월 1회** 최신 완료본으로 `restore-drill.sh`(4절). 결과 표(행 수 · RPC · 체크섬)를 운영 기록에 남긴다 |
 
 - 지금 돌고 있는 작업은 저장소 밖 `~/aing-check-ops/weekly-backup.sh` 이고 `backup-db.sh --keep 4` 만 부른다(사진 없음).
@@ -66,9 +66,15 @@ bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · D
 - 사진 대조: `storage-download.py` 의 실패 0, 버킷별 개수 · 바이트가 **목록 요약과 디스크 실물 둘 다** `prod-counts.json` 의 운영 집계와 같아야
   사진까지 든 완료본이다(`storage-verify.py check`). 어긋나면 종료 5(받기 실패) · 6(개수 · 바이트)이고, 성공 표시가 안 남아 다음 새벽에 다시 받는다.
   **그래도 DB 덤프는 버리지 않는다** — 덤프는 온전하므로 완료본으로 올리고(마지막 줄 = 경로) `manifest.json` 의 `storage_download` 에
-  `verified=false` · `failed_step`(download|verify) · `exit_code` · `problems`(버킷 이름 · 숫자만)를 남긴다. 예전엔 사진 몇 장 차이로 온전한 DB 덤프까지
+  `verified=false` · `failed_step`(download|verify|sums) · `exit_code` · `problems`(버킷 이름 · 숫자만)를 남긴다. 예전엔 사진 몇 장 차이로 온전한 DB 덤프까지
   버려, 며칠 이어지면 DB 백업이 끊겼다(codex 리뷰 O02 둘째 판). 보존 정리는 사진 대조를 통과한 가장 새 완료본 하나를 늘 남긴다(부분 실패가 쌓여도
   온전한 사진 묶음이 밀려나지 않는다 — 최대 `--keep` + 1벌). `backup-freshness.sh` 는 그런 완료본을 "사진 실패(…, DB 는 완료) · 마지막 사진 포함 완료본 …" 으로 보인다.
+  사진 체크섬 줄을 못 쓸 때(`storage-verify.py sums` 실패 — 객체 이름에 줄바꿈 · 역슬래시)도 같다: 종료 6 · `failed_step=sums` ·
+  `sha256sums_storage=false`, SHA256SUMS 는 DB 덤프와 요약 두 파일만 담는다(예전엔 여기서 set -e 로 죽어 DB 덤프가 `.partial-*` 에 남았다 — 셋째 판).
+  사진 실패가 이어질 때: 최신 완료본이 사진을 받으려 했는데 사진 대조를 통과한 마지막 완료본이 8일을 넘었거나 없으면 `backup-freshness.sh` 가
+  DB 완료본이 새것이어도 첫 줄 `STALE 사진 — …`, 종료 1 이다(예전엔 OK · 0 이라 종료 코드로 거는 확인이 몇 주를 놓쳤다). 최신 완료본이 사진 없이
+  받은 것이면(지금 도는 주간 작업) 사진은 보지 않는다. 주간 작업의 화면 알림 제목도 사진만 실패면 "aing-check 사진 백업 실패(DB 백업은 완료)",
+  그 밖은 "aing-check DB 백업 실패" 다.
   덤프와 내려받기 사이 몇십 초에 사진이 올라오거나 지워져도 6 이 난다(재시도로 풀린다). 출력에는 버킷 이름과 숫자만 나온다.
 - `SHA256SUMS` 는 `storage/**` 와 요약 두 파일(`storage-download.json` · `storage-verify.json`)도 담는다 — 복원 훈련의 `shasum -c` 가 사진까지 확인한다.
   `manifest.json` 의 `storage_download` 에 대조 결과(버킷별 개수 · 바이트, `verified`)가 남는다(사진 없이 받았으면 `null`, 사진 부분 실패면 `verified=false`).

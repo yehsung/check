@@ -124,7 +124,7 @@ export const ALT: Partial<Record<AssetKey, string>> = {
   'ui/gomoku-board-sm': '1:1 오목 판: 렌주룰 · 흑 선공 · 한 수 30초, 흑 다섯 · 백 다섯, 금수 자리 표시',
   'ui/token-slice': '이번 달 AI 토큰 순위: 1위 구름빵, 2위 새벽, 3위 민트별, 4위 달토끼',
   // ui/league-slice · ui/league: 지금 페이지가 그리지 않는 옛 그림(그룹 개편 전 글자)이라 대체 글을 두지 않는다 — 다시 쓰려면 0.4.5 로 새로 찍고 예시 그룹은 '아잉 작업실'(2026-12-12).
-  'ios/now': '아이폰 지금 탭: 맥에서 근무 중 3:45:00(이번 세션 10:20부터)과 근무 종료 단추, 이번 주 23시간 23분 / 40시간 58%, 아잉 작업실 그룹 카드(그룹장 · 5명 · 공개 · 5명 근무 중 · 구름빵 · 달토끼 · 민트별 · 대화방 · 순위), 오늘 할 일 남은 4개',
+  'ios/now': '아이폰 지금 탭: 맥에서 근무 중 3:45:00(이번 세션 10:20부터)과 근무 종료 단추, 이번 주 23시간 23분 / 40시간 58%, 아잉 작업실 그룹 카드(5명 · 공개 · 그룹 평균 34시간 20분 · 5명 근무 중 · 구름빵 · 달토끼 · 민트별 · 대화방 · 순위), 오늘 할 일 남은 4개',
   'ios/widget-todos-large': '오늘 할 일 위젯: 남은 4개',
   'ios/widget-today-small': '내 오늘 위젯',
   'ui/menubar-off': '메뉴바 라벨, 오프',
@@ -171,11 +171,11 @@ export type ReleaseInfo = {
   dmg: ReleaseAsset | null; zip: ReleaseAsset | null;
   source: 'github' | 'fallback';
 };
-/** 0.4.5 값(GitHub 릴리스 v0.4.5 자산 크기 — dmg 62,130,406B = 62.1MB · zip 60,056,673B = 60.1MB, 2026-12-12 확인). 앱 릴리스마다 갱신한다(PLAN §8). */
+/** 0.4.6.1 값(GitHub 릴리스 v0.4.6.1 자산 크기 — dmg 66,885,754B = 66.9MB · zip 64,806,931B = 64.8MB, 2026-12-17 확인). 앱 릴리스마다 갱신한다(PLAN §8). */
 export const RELEASE_FALLBACK: ReleaseInfo = {
-  version: '0.4.5',
+  version: '0.4.6.1',
   publishedAt: null,
-  dmg: { name: 'aing-check.dmg', url: LINKS.dmgLatest, bytes: 62130406, mb: '62.1' },
-  zip: { name: 'aing-check.zip', url: LINKS.zipLatest, bytes: 60056673, mb: '60.1' },
+  dmg: { name: 'aing-check.dmg', url: LINKS.dmgLatest, bytes: 66885754, mb: '66.9' },
+  zip: { name: 'aing-check.zip', url: LINKS.zipLatest, bytes: 64806931, mb: '64.8' },
   source: 'fallback',
 };

@@ -183,13 +183,15 @@ package enum NowText {
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
 /// 〔B4 · 대표 #d_4ipI2nzxoLHP〕 근무 단추 아래 안내 — **최대 한 줄**(안드로이드 `NowWorkLines.notice` 와 같은 차례).
-/// ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`) ③ 무소속(단추가 꺼진 까닭).
+/// ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`)
+/// ③ 〔1.0.27 · 13번〕 근무 안 함일 때 저절로 끝난 언제 · 왜(`NowStore.autoEndLine` — 근무 중이면 오지 않는다) ④ 무소속(단추가 꺼진 까닭).
 /// 폰 · 맥 · PC 근무 설명 줄은 없다 — 설정 '근무' 묶음 설명(`NowText.settingsWorkFooter`).
 package enum NowWorkLines {
     package static func notice(hasNoTeam: Bool, working: Bool, origin: NowWorkOrigin, pushDenied: Bool,
-                               result: String?) -> (text: String, warning: Bool)? {
+                               result: String?, autoEnd: String? = nil) -> (text: String, warning: Bool)? {
         if working, origin == .phone, pushDenied { return (NowText.pushOffWarning, true) }
         if let result { return (result, false) }
+        if !working, let autoEnd { return (autoEnd, false) }
         if hasNoTeam { return (NowText.workNeedsTeam, false) }
         return nil
     }

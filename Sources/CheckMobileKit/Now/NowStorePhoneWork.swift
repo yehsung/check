@@ -74,6 +74,14 @@ extension NowStore {
         workNotice = nil
     }
 
+    /// 〔1.0.27 · 13번〕 단추 아래 '방금 일어난 일' 자리에 보일 글. 서버가 자동 종료 한 줄을 주면 폰이 짐작한 자리비움 마감 안내는 접는다
+    /// (같은 일을 두 글로 두 번 말하지 않게 — 서버 글이 까닭까지 말한다). 그 밖의 안내는 그대로.
+    package var visibleWorkNotice: String? {
+        guard let workNotice else { return nil }
+        if let idle = idleCloseNoticeText, workNotice == idle, autoEndLine != nil { return nil }
+        return workNotice
+    }
+
     // MARK: - 시작 · 종료
 
     /// [근무 시작]. 서버가 세션을 연다(시각 = 서버 now). 이미 열린 근무가 있으면(맥 포함) 새로 열지 않는다.
@@ -212,6 +220,8 @@ extension NowStore {
     package func didReceiveWorkCheckPush() {
         guard context.session.isSignedIn else { return }
         lastPhoneTouchAt = nil
+        // 〔1.0.27 · 13번〕 '근무를 끝냈어요'(data state=ended — 같은 work_check)일 수도 있다 — 자동 종료 한 줄을 새로 읽는다.
+        autoEndNeedsFetch = true
         touchPhoneWorkIfNeeded(minimumInterval: 0, force: true)
         refresh()
     }
@@ -254,7 +264,9 @@ extension NowStore {
             if let last, last.reason == "idle", let id = last.id?.lowercased(), !hasAcknowledgedIdleClose(id) {
                 acknowledgeIdleClose(id)
                 let ended = last.endedAt.flatMap(Self.parseServerDate).map(NowFormat.clockTime)
-                workNotice = NowText.idleClosed(at: ended)
+                let text = NowText.idleClosed(at: ended)
+                workNotice = text
+                idleCloseNoticeText = text
             }
             if cardSaysWorking {
                 groupBoardNeedsFetch = true   // 〔1.0.25〕 받아 둔 그룹 현황은 아직 근무 중이라고 한다 — 새로 읽는다.

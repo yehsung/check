@@ -36,6 +36,11 @@ package final class NowStore {
     /// 〔1.0.20 · 계약 §13-6 L〕 group 모드 개인(든 그룹 없음)의 내 근무 — `my_work_state`(두 모드 같은 모양). 팀 명단에 내 줄이 없다.
     package internal(set) var personalWork: MyWorkState?
     package internal(set) var personalWorkFetchedAt: Date?
+    /// 〔1.0.27 · 13번〕 가장 최근 근무가 저절로 끝난 시각 · 까닭(`my_work_state.last_auto_end` — NowAutoEnd.swift). 개인은 본 읽기에서,
+    /// 그룹원은 근무 안 함일 때 따로 한 번 읽는다. nil = 없음 · 모름 · 옛 서버.
+    package internal(set) var lastAutoEnd: MyLastAutoEnd?
+    /// 그룹원이 `last_auto_end` 를 다시 읽어야 한다(앞으로 옴 · 근무 중을 봄 · 근무 확인 알림). 읽고 나면 내린다.
+    @ObservationIgnored var autoEndNeedsFetch = true
     /// 방금 팀에 들어갔는데(합류·생성) 아직 소속을 못 읽었다. 그 한 왕복 동안은 무소속 카드도, 실패 줄도 아니고 **스피너**다 —
     /// 무소속 카드를 그대로 두면 방금 들어간 사람이 코드를 또 친다.
     package private(set) var isSettlingTeam = false
@@ -67,6 +72,8 @@ package final class NowStore {
     package internal(set) var isWorkBusy = false
     /// 버튼 아래 한 줄(시작했어요 · 끝냈어요 · 실패 · 서버가 자리비움으로 끝냈어요).
     package internal(set) var workNotice: String?
+    /// 〔1.0.27 · 13번〕 지금 `workNotice` 가 폰이 짐작한 자리비움 마감 안내(`NowText.idleClosed`)면 그 글 — 서버 자동 종료 한 줄이 오면 접는다.
+    @ObservationIgnored var idleCloseNoticeText: String?
     /// 폰 RPC 가 알려 준 내 열린 세션(어디서 열었는지 · 다음 확인 시각). 근무 중이 아니면 nil.
     package internal(set) var phoneSession: NowPhoneSession?
     /// 마지막 생존 신호를 보낸 시각(스로틀).
@@ -207,6 +214,8 @@ package final class NowStore {
         todoScheduler.resume()
         // 〔1.0.25 · A48〕 앞으로 올 때 내 주간 목표를 한 번 다시 읽는다(스위치는 읽을 때마다 새로 본다 — 60초 틱에서는 안 읽는다).
         weeklyGoal.markStale()
+        // 〔1.0.27 · 13번〕 앞으로 올 때 그룹원의 자동 종료 한 줄을 한 번 다시 읽는다(내려 둔 사이 근무가 끝났거나 12시간이 지났을 수 있다).
+        autoEndNeedsFetch = true
         // 새로고침을 먼저 띄운다 — 할 일 준비가 부르는 스냅샷 쓰기가 "응답을 기다리는 중"을 알아 낡은 팀 상태로 쓰지 않게.
         refresh()
         prepareTodos(for: userID)
@@ -247,6 +256,8 @@ package final class NowStore {
         teamMembers = []
         personalWork = nil
         personalWorkFetchedAt = nil
+        lastAutoEnd = nil
+        autoEndNeedsFetch = true
         teamFetchedAt = nil
         teamStatusFailedSinceFetch = false
         hasFinishedRefreshAttempt = false
@@ -470,6 +481,7 @@ package final class NowStore {
                 personalWork = state
                 personalWorkFetchedAt = context.clock.now()
                 receivedMyWork = state != nil
+                if lastAutoEnd != state?.lastAutoEnd { lastAutoEnd = state?.lastAutoEnd }
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
@@ -494,6 +506,12 @@ package final class NowStore {
 
         // 〔1.0.25〕 누른 근무를 서버가 받은 뒤에 떠난 이 새로고침이 내 상태를 새로 받았다 — 이제 카드는 서버 값을 따른다.
         settlePendingWork(refreshSerial: serial, receivedMyWork: receivedMyWork)
+
+        // ④' 〔1.0.27 · 13번〕 group 모드 그룹원: 근무 안 함이면 자동 종료 한 줄(`my_work_state.last_auto_end`)을 읽는다 — 실패는 조용히.
+        if groupMode, !hasNoTeam, membership != nil, hasLoadedTeam {
+            await refreshAutoEndForGroupMember(stillCurrent: stillCurrent)
+            guard stillCurrent() else { return }
+        }
 
         // ⑤ 〔1.0.25 · A48〕 내 주간 목표 — 처음 · 앞으로 올 때 · 고른 그룹이 바뀌었을 때만(60초 틱 · 당겨서 새로고침마다는 안 읽는다).
         //   실패는 조용히 지금 규칙(안내 한 줄에 넣지 않는다 — 꺼진 동안 지금 화면과 같게). legacy 는 부르지 않고, 받아 둔 값이 있으면 비운다(모드 바뀜).

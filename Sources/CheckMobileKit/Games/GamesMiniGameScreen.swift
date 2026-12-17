@@ -156,37 +156,12 @@ struct GamesMiniGameScreen: View {
             }
             // 〔1.0.27 · 16번〕 '최고 기록 · 오늘 순위' 줄 바로 아래(안드로이드 판 16 과 같은 자리).
             if let brag = hub.bragLine(for: kind) {
-                bragRow(brag)
+                GamesMiniGameBragRow(brag: brag) { hub.sendBrag() }
             }
             // 제출 실패·판 끝남은 조용히 삼키지 않는다(맥과 같다 — 삼키면 "잘 놀았는데 순위표에 없다"가 된다).
             if let notice = hub.submitNotice {
                 Text(notice)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(MobileTheme.danger)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-
-    /// 〔1.0.27 · 16번 · 대표 #d_T8pL8z38PPG8〕 판 결과 뒤 오늘 순위에서 앞질렀을 때만: 한 줄 + 작은 [자랑하기](→ 보냈어요 · 실패면 다시 보내기).
-    /// 판 결과는 캔버스가 그려 단추를 못 얹는다 — 머리의 '최고 기록 · 오늘 순위' 줄 바로 아래에 둔다. 보내는 중에는 단추가 꺼지고, 새 판이 돌면 안 보인다.
-    private func bragRow(_ brag: MiniGameBrag) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 8) {
-                Text(brag.line)
-                    .font(MobileTheme.type13)
-                    .foregroundStyle(MobileTheme.label)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                AingButton(brag.buttonTitle, kind: .tinted, size: .sm, isBusy: brag.phase == .sending) {
-                    hub.sendBrag()
-                }
-                .disabled(!brag.canSend)
-            }
-            if let failure = brag.failureNotice {
-                Text(failure)
-                    .font(.footnote)
                     .foregroundStyle(MobileTheme.danger)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)

@@ -198,8 +198,11 @@ struct V1027MiniGameBragTests {
     @Test("화면 배선: 머리 줄 아래 자랑하기 줄 · 작은 단추가 sendBrag · 메시지는 기존 몸통(performSend)으로")
     func wiring() throws {
         let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMiniGameScreen.swift").filter { !$0.isWhitespace }
-        #expect(screen.contains("ifletbrag=hub.bragLine(for:kind){bragRow(brag)}ifletnotice=hub.submitNotice"), "자랑하기 줄이 최고 · 순위 줄 바로 아래가 아니다")
-        #expect(screen.contains("AingButton(brag.buttonTitle,kind:.tinted,size:.sm,isBusy:brag.phase==.sending){hub.sendBrag()}"))
+        #expect(screen.contains("ifletbrag=hub.bragLine(for:kind){GamesMiniGameBragRow(brag:brag){hub.sendBrag()}}ifletnotice=hub.submitNotice"),
+                "자랑하기 줄이 최고 · 순위 줄 바로 아래가 아니다")
+        let row = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesMiniGameBragRow.swift").filter { !$0.isWhitespace }
+        #expect(row.contains("AingButton(brag.buttonTitle,kind:.tinted,size:.sm,isBusy:brag.phase==.sending){send()}.disabled(!brag.canSend)"))
+        #expect(row.contains("ifletfailure=brag.failureNotice"))
         let messages = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesStore.swift").filter { !$0.isWhitespace }
         #expect(messages.contains("returnperformSend(body:body,to:peerID,restoresDraftOnFailure:false,completion:completion)"))
     }

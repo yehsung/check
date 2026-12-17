@@ -1,0 +1,90 @@
+# 제안: 로컬 Supabase 설정(supabase/config.toml) — 운영과 같은 PostgreSQL 메이저(17)와 Storage(사진 버킷)를 켠 판.
+#
+# 왜(codex 리뷰 O03): 지금 로컬 supabase/config.toml 은 major_version = 15 · [storage] enabled = false 다. 운영은 PostgreSQL 17.6 이고
+# 사진 버킷 여섯 개를 쓴다. 15 에서 통과한 SQL 이 17 에서 다르게 돌 수 있고(transaction_timeout · MERGE · JSON 함수 등),
+# 계정 삭제 때 사진 지우기 · storage-purge 같은 Storage 경로는 로컬에서 재현할 수 없다.
+#
+# 이 파일은 **제안**이다. supabase/ 는 공개 저장소에서 gitignore 라 저장소에는 이 사본만 둔다.
+# 적용(운영 결정 뒤, 그 로컬 스택을 쓰는 세션들과 맞춘 다음):
+#   1) supabase stop  (돌고 있으면 — 15 로 만든 로컬 DB 볼륨은 17 로 다시 쓸 수 없어 새로 만든다. 로컬 데이터는 사라진다)
+#   2) cp docs/ops/supabase-config.toml.proposed supabase/config.toml
+#   3) supabase start  (df ≥ 20GB · 안드로이드 에뮬레이터 끔 — docs/ops/stability-runbook.md 6절)
+# 운영 프로젝트에는 아무 영향이 없다(config.toml 은 로컬 스택과 `supabase link` 대상 ref 만 정한다).
+#
+# 아래는 2026-12-18 의 supabase/config.toml 과 같고, 바뀐 곳은 '★' 주석이 달린 줄뿐이다.
+
+project_id = "xfnhfjvubetkdnfkfljg"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 17   # ★ 15 → 17 (운영 17.6 과 같은 메이저)
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true          # ★ false → true (사진 버킷 · storage-purge · 계정 삭제 사진 지우기)
+file_size_limit = "5MiB" # ★ 운영 비공개 버킷의 상한과 같다
+
+# ★ 버킷 선언 — 운영(storage.buckets)과 같은 값. 출처는 마이그레이션의 insert into storage.buckets.
+#   avatars        20260711090000_add_profile_avatars (공개, 상한·형식 지정 없음)
+#   game-art       20261104120000_rummy_v2 (공개)
+#   message-photos · feedback-shots  20261114101000_message_photos_feed (비공개, 5MiB, 그림 네 형식)
+#   team-chat-photos  20261127100100_g1_01_tables (비공개, 5MiB, 그림 네 형식)
+#   team-photos    20261206120000_team_photo (공개, 512KiB, jpeg 만)
+[storage.buckets.avatars]
+public = true
+
+[storage.buckets.game-art]
+public = true
+
+[storage.buckets.message-photos]
+public = false
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/heic", "image/webp"]
+
+[storage.buckets.feedback-shots]
+public = false
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/heic", "image/webp"]
+
+[storage.buckets.team-chat-photos]
+public = false
+file_size_limit = "5MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/heic", "image/webp"]
+
+[storage.buckets.team-photos]
+public = true
+file_size_limit = "512KiB"
+allowed_mime_types = ["image/jpeg"]
+
+[auth]
+enabled = true
+site_url = "check://auth"
+additional_redirect_urls = ["check://auth"]
+jwt_expiry = 3600
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+double_confirm_changes = true
+enable_confirmations = false
+
+# 푸시 발송(20260917140000_push_pipeline) — pg_net 이 Vault 비밀을 Bearer 로 부른다. JWT 검증 끔(함수 안에서 상수 시간 비교).
+[functions.push-send]
+enabled = true
+verify_jwt = false
+
+# 파일 정리(20261114101000_message_photos_feed) — 매일 04:17 KST cron 이 pg_net 으로 Vault 비밀을 Bearer 로 부른다. JWT 검증 끔(함수 안에서 상수 시간 비교).
+[functions.storage-purge]
+enabled = true
+verify_jwt = false

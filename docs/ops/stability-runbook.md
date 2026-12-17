@@ -72,7 +72,7 @@ bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · D
   Homebrew pg_dump 15 로는 17 서버를 덤프할 수 없다. CLI 의 DB 명령은 하나씩만 돌린다(동시에 돌리면 임시 로그인 역할이 경합해 pooler 가 끊긴다).
 - 산출: `roles` · `schema`(public 등) · `platform-schema`(auth·storage DDL, 로컬 훈련용) · `data`(COPY) 의 `.sql.gz`, `prod-counts.json`, `manifest.json`, `SHA256SUMS`,
   (`--download-storage`) `storage/<버킷>/…` · `storage-download.json` · `storage-verify.json`.
-  `prod-counts.json` 에는 data 덤프 바로 앞에서 읽은 표별 정확 행 수, Storage 버킷 목록, **cron 일정 18개**, **vault 비밀 이름**이 있다.
+  `prod-counts.json` 에는 data 덤프 바로 앞에서 읽은 표별 정확 행 수, Storage 버킷 목록, **cron 일정 전부**(2026-12-18 운영 카탈로그 기준 25개 — 10-30 엔 18개), **vault 비밀 이름**이 있다.
 - **개인정보가 들어 있다.** 저장소와 작업 폴더 밖(폴더 700 · 파일 600)에만 둔다. 커밋 금지.
 - 실측(03:08 KST): 43초(roles 5 · schema 16 · platform 6 · 행 수 4 · data 12초), data.sql.gz 3.3MB, 87표 89,504행.
 - **덤프에 없는 것.** 새 프로젝트로 복원할 때 손으로 다시 해야 한다.
@@ -118,3 +118,18 @@ psql --single-transaction -v ON_ERROR_STOP=1 -f roles.sql -f schema.sql \
   이번 기준선에서는 야간 저부하인데도 두 구간 모두 수백 페이지/초였다.
 - 증설 전후로 같은 표(스왑 입출력 · iowait · 5xx · PGRST003 · 57014 · 풀대기)를 비교한다. 연결 풀 확대, statement_timeout 확대, 재시작은 측정 없이 하지 않는다(문서 §7).
 - 장애 시각의 줄에서 PGRST003/504 와 함께 스왑 입출력과 iowait 가 치솟았는지가 "메모리 압박이 원인" 가설의 판정 근거다. 계측이 돌고 있어야 남는다.
+
+## 6. 표준 시험 환경
+
+운영(PostgreSQL 17.6 · Storage 사진 버킷 여섯 개)과 같은 조건에서 잰 결과만 "운영과 같다" 로 친다. 운영에는 붙지 않는다.
+
+| 무엇을 | 어디서 | 조건 · 주의 |
+|---|---|---|
+| SQL(마이그레이션 · 함수 · 역할별 계약) | 로컬 **PG17** 재생 하네스(brew `postgresql@17`, `HARNESS_PGBIN=/opt/homebrew/opt/postgresql@17/bin`) | 하네스 기본값이 아직 15 인 것이 있다(`replay-harness-v2/lib.sh` · 탱크 하네스 `lib.sh`) — PGBIN 을 17 로 넘긴다. 15 로 initdb 한 pgdata 는 17 로 못 쓰니 **새 경로**에 만든다(옛 폴더를 지우지 말고, 남이 쓰는 공유 pgdata 를 바꾸지 마라). 12-12 게임 리허설은 PG15 위에서 돌았다 |
+| 백업 · 복원 | `scripts/ops/restore-drill.sh`(로컬 PG17 `127.0.0.1:55445`) | 최신 완료본. 매월 1회(3절) |
+| Storage · Edge 함수 통합(사진 올리기 · 지우기, 계정 삭제 사진 정리, `storage-purge`) | Docker `supabase start`(storage 켬) — 설정은 `docs/ops/supabase-config.toml.proposed` | Docker 데몬 · **df ≥ 20GB** · **안드로이드 에뮬레이터 끔**(qemu 가 돌면 Docker 가 막힌다). 로컬 `supabase/config.toml` 은 아직 15 · storage 꺼짐이고 다른 세션의 로컬 스택이 기대므로, 바꾸는 것은 그 세션들과 맞춘 뒤(15→17 은 로컬 DB 볼륨을 새로 만든다) |
+| 맥 Swift 시험 | `swift test` 를 sandbox-exec 로 바깥 망을 막고 | 렌더 시험이 운영 URL 로 요청을 보낸다 — 막고 돌린다 |
+| 백업 도구 | `bash scripts/ops/selftest-backup.sh` | 가짜 supabase · docker 로만 돈다 |
+
+- 시험 전에 `df -h /System/Volumes/Data` 를 본다(20GB 아래면 빌드 · 시험 · Docker 를 시작하지 않는다).
+- 15 와 17 의 결과를 같은 것으로 치지 않는다. 리허설 기록에는 PG 판(`select version()`)을 함께 적는다.

@@ -171,7 +171,9 @@ struct MeTextParityTests {
     func sentencesExistInMacCode() throws {
         let code = try Self.macCode()
         let sentences = [
-            MeText.noRetro, MeText.recordsFailed, MeText.retroTitle, MeText.heatmapTitle, MeText.workGrassTitle, MeText.tokenGrassTitle,
+            // 맥 셋째 판(12-12 · decl-05): 맥 잔디 제목은 '최근 12주' 하나다(근무 · AI 토큰은 바로 아래 전환이 말한다) —
+            // MeText.workGrassTitle · tokenGrassTitle 은 맥에서만 덜어 냈다. 폰 화면은 폰이 정한다(그대로).
+            MeText.noRetro, MeText.recordsFailed, MeText.retroTitle, MeText.heatmapTitle,
             "전주와 같아요", "목표 달성", MeText.alreadyOwned, MeText.pickSomething, "샀어요!", MeText.buyFailed,
             MeText.displayNameEmpty, MeText.displayNameTaken, MeText.displayNameInvalid, MeText.displayNameNetwork,
             MeText.avatarSaved, MeText.avatarFailed, MeText.displayNameHelp,
@@ -181,7 +183,8 @@ struct MeTextParityTests {
             "일주일에 한 번만 바꿀 수 있어요 · ",
             RankingsText.leagueFilteredOut, RankingsText.tokenNoUploads, RankingsText.tokenNoPastRecords, RankingsText.tokenFailed,
             RankingsText.miniGameEmpty, RankingsText.miniGameFailed, "어제 1등", "우리 팀", " AI 토큰 소모량",
-            "자정에 1·2·3등에게 루비 ", "명부터 지급", "지급 조건 충족", "각자 목표 ", "명 근무중",
+            // 맥 셋째 판(12-12 · decl-01): 순위 바닥 '자정에 1·2·3등에게 루비 … 명부터 지급 · 지급 조건 충족'은 맥에서만 덜어 냈다(폰 그대로).
+            "각자 목표 ", "명 근무중",
             // v0.3.37 지난 6주 보기 — 폰이 맥 문장을 **글자 단위로** 옮겼다는 못.
             RankingsText.leaguePastFilteredOut, RankingsText.leagueWeekBasis, RankingsText.leagueMyTeamMissing,
             "명 중 ", "명 참여", "참여 인원 모름", "이전 주", "다음 주",

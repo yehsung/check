@@ -326,8 +326,9 @@ import AppKit
     @Test("문구는 맥 네 줄 그대로 · 제목은 코어 한 벌 · [게임] 탭 화면은 빈 칸 판정을 허브에서 읽고 같은 행 뷰를 쓴다")
     func copyAndPlacementMatchTheMac() throws {
         let mac = try MeTextParityTests.macCode()
-        for sentence in [GamesMiniGameText.allTimeRuleCaption, GamesMiniGameText.allTimeDayCaption,
-                         GamesMiniGameText.allTimeFailedCaption, GamesMiniGameText.allTimeUnavailableCaption] {
+        // 맥 셋째 판(12-12 · decl-01): 역대 순위 바닥 풀이 두 줄(allTimeRuleCaption · allTimeDayCaption)은 맥에서만 덜어 냈다 —
+        // 날짜는 줄에 마우스를 올리면 보인다. 폰 화면은 폰이 정한다(그대로). 실패 · 준비 중 두 줄은 여전히 한 벌이다.
+        for sentence in [GamesMiniGameText.allTimeFailedCaption, GamesMiniGameText.allTimeUnavailableCaption] {
             #expect(mac.contains(sentence), "맥 코드에 없는 문장(한쪽만 바뀌었다): \(sentence)")
         }
         // 머리 제목은 코어 열거값 한 벌이다 — 폰이 "역대 순위"를 따로 적으면 맥과 갈린다.

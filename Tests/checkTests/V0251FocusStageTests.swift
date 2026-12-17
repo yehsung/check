@@ -655,10 +655,13 @@ private func quiesce(_ store: WorkTimerStore) async {
         for (name, hint) in rows {
             #expect(hint >= Budget.longestHintWidth,
                     "\(name): 힌트에 \(hint)pt 남는다 — 가장 긴 힌트(\(Budget.longestHintWidth)pt)가 말줄임된다")
-            // 잔량 0 일 때의 힌트("미션으로 충전")도 한글 글자수로 들어가야 한다.
-            #expect(Int(hint / glyph) >= UltraBalanceText.empty.count,
-                    "\(name): 힌트 자리에 한글 \(Int(hint / glyph))자 — '\(UltraBalanceText.empty)'가 말줄임된다")
+            _ = glyph
         }
+        // 잔량 0 일 때의 문(맥 셋째 판 4-2-2 '상점에서 사기 ›' — 예전 '미션으로 충전')은 0 이 한 자리 배지일 때만 선다.
+        // 글자 수 × 한글 폭으로 세면 띄어쓰기 · › 까지 한글 폭으로 쳐서 실제보다 길다 — 잰 폭(`shopLinkWidth`)으로 본다
+        // (그 폭이 실제 글 폭과 맞는지는 UX3 poke-doors 렌더 시험이 잰다).
+        #expect(Budget.hintWidth(digits: 1) - extra >= Budget.shopLinkWidth,
+                "잔량 0: 힌트 자리 \(Budget.hintWidth(digits: 1) - extra)pt — '\(UltraBalanceText.empty)'(\(Budget.shopLinkWidth)pt)가 말줄임된다")
         // 한 줄 캡슐(v0.3.01): 달(9pt ≈ 10) + 간격 3 + 가장 넓은 글자(caption2 bold) + 좌우 여백 4×2 가 폭 안에 든다.
         let font = NSFont.systemFont(ofSize: 10, weight: .bold)
         let labels = ["집중", "1단", "2단"]

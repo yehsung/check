@@ -403,7 +403,7 @@ struct FeedbackSendView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(CheckTheme.secondaryText)
             }
-            .help(store.feedbackAutoAttachNotice)
+            .checkTooltip(store.feedbackAutoAttachNotice)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(store.feedbackAutoAttachNotice)
             .frame(maxWidth: .infinity, alignment: .leading)

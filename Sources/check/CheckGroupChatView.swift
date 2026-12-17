@@ -325,6 +325,12 @@ struct GroupChatContent: View {
                 }
             }
             // 대화 아래 '들어온 뒤의 글만 보여요 · 30일이 지나면 지워져요'는 셋째 판 4-4-6 ⑥에서 뺐다 — 대화방 이름 말풍선으로(`GroupPanel` 머리).
+            // 자리는 같은 높이로 비워 둔다 — 바닥 붙임(글자 크기 · 새 글 따라가기)이 마지막 말풍선 아래 이만큼의 여백을 전제로 잰다.
+            Text(verbatim: " ")
+                .font(.caption2)
+                .padding(.top, 2)
+                .hidden()
+                .accessibilityHidden(true)
         }
         .padding(.horizontal, 2)
     }

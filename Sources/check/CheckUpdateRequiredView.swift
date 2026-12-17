@@ -191,7 +191,7 @@ struct CheckUpdateRequiredView: View {
             .buttonStyle(.plain)
             .disabled(runner.status == .running)
             .keyboardShortcut(.defaultAction)
-            .help(UpdateRequiredText.updateHelp(block.latestVersion) ?? "")
+            .checkTooltip(UpdateRequiredText.updateHelp(block.latestVersion) ?? "")
 
             if showsFallback {
             Button {

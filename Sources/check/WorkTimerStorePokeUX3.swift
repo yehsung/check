@@ -82,7 +82,7 @@ enum FocusRailText {
         return formatter
     }()
 
-    static func help(_ mark: FocusRailMark, timeZone: TimeZone = .current) -> String {
+    static func tooltip(_ mark: FocusRailMark, timeZone: TimeZone = .current) -> String {
         switch mark.stage {
         case .always: return "집중 모드 2단 · 끌 때까지"
         case .off: return ""

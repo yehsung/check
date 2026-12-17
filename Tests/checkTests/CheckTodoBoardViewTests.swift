@@ -2062,8 +2062,8 @@ func ux3TimerCapsuleOnlyOnHover() throws {
     #expect(CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: true))
     #expect(!CheckOverlayRootView.revealsTimer(showing: true, isPointerOverCharacter: false))
     #expect(!CheckOverlayRootView.revealsTimer(showing: false, isPointerOverCharacter: true))
-    let window = try String(contentsOfFile: #filePath.replacingOccurrences(of: "Tests/checkTests/CheckTodoBoardViewTests.swift",
-                                                                              with: "Sources/check/CheckOverlayWindow.swift"), encoding: .utf8)
+    // 오버레이 창 소스는 여러 조각으로 쪼개져 있다 — 이어 읽는다(반쪽 읽기 금지).
+    let window = try CheckCoreSourceLayout.joinedSplitSource("CheckOverlayWindow.swift")
     #expect(window.contains("engine.setPointerOverCharacter(over)") && window.contains("setIgnoresMouseEvents(!over)"),
             "캡슐 판정이 클릭 통과 판정과 갈렸다")
     if let dir = ProcessInfo.processInfo.environment["UX3_SHOTS_DIR"] {

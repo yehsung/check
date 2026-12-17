@@ -253,6 +253,21 @@ struct UX3GroupRenderTests {
         #expect(!FirstRunPopover.shouldOpen(defaults: defaults, hasSession: false, masFirstRunWindow: true))
         FirstRunPopover.markShown(defaults: defaults)
         #expect(!FirstRunPopover.shouldOpen(defaults: defaults, hasSession: false, masFirstRunWindow: false))
+        // 통째 팝오버(시안 first-fix-a · first3-fix-c) — 처음 켜자마자 저절로 열린 로그인 · 가입 체크 까닭 · 가입을 마친 새 사람의 홈.
+        let login = groupScreenStore("ux3-e2-login", bootstrap: F.bootstrap())
+        defer { groupScreenStopLoops(login) }
+        login.session = nil
+        login.groupAccount.preLoginRelease = F.decode(ClientRelease.self, #"{"status":"ok","mode":"group","features":{"social_login":true}}"#)
+        #expect(login.loginUsesSocialOnly, "준비 실패 — 소셜 로그인 화면이 아니다")
+        login.showsFirstRunMenuBarHint = true
+        try c2Shoot("first-run-login", CheckMenuView(store: login))
+        login.showsFirstRunMenuBarHint = false
+        login.groupAccount.signupAge14 = true
+        login.groupAccount.signupTermsAgreed = false
+        try c2Shoot("first-run-signup", CheckMenuView(store: login, initialAuthMode: .signUp))
+        store.showsWelcomeRuby = true
+        try c2Shoot("first-run-home-welcome", C2Home(store: store))
+        store.showsWelcomeRuby = false
         // 팝오버가 닫히면 메뉴 막대 한 줄을 내린다.
         store.isMenuPresented = true
         store.showsFirstRunMenuBarHint = true

@@ -7095,7 +7095,7 @@ enum MessageUnreadRailHelp {
     /// 집중 모드를 켜 두었으면 말풍선은 '집중 모드 1단 · 15:40까지'만(셋째 판 4-4-6 ④). 연결 경고는 그래도 이긴다.
     static func text(warns: Bool, hasUnreadMessages: Bool, focus: FocusRailMark? = nil) -> String {
         if warns { return PokeConnectionNotice.iconHelp }
-        if let focus { return FocusRailText.help(focus) }
+        if let focus { return FocusRailText.tooltip(focus) }
         return hasUnreadMessages ? unreadMessages : plain
     }
 }

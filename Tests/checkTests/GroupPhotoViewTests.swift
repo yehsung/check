@@ -194,12 +194,13 @@ struct GroupPhotoSourceContractTests {
         // A8 들어왔어요 · A9 리그 줄 · A10 홈 카드 머리. 0.4.4 에 설정 칸 · 칩 둘 · 지난 확성기 머리가 더해진다.
         // 0.4.4(인계 7-3 #26-2): 설정 칸 72 · 확성기 칩 · 지난 확성기 머리 · 프로필 '같이 있는 그룹' 칩이 더해져 열다섯.
         // 맥 셋째 판 §4-3-3 6: 그룹 없는 홈의 끝난 요청 줄('들어가지 못했어요' — ClosedJoinRequestRow)이 더해져 열여섯.
-        #expect(calls.count == 16, "\(calls.map { "\($0.file): \($0.text)" })")
+        // 맥 셋째 판 4-4-6: 콕 목록 그룹 칩 '<그룹> ✕'(홈 '근무중 ›'으로 들어온 때 — CheckPokeUX3Views)이 더해져 열일곱.
+        #expect(calls.count == 17, "\(calls.map { "\($0.file): \($0.text)" })")
         let byFile = Dictionary(grouping: calls, by: \.file).mapValues(\.count)
         // A2 · A3 · A4 · A5 · A6 · A7×2 · A8 · A10(이름 ▾ 단추 안) = 그룹 화면 파일 아홉.
         #expect(byFile == ["CheckGroupChatRooms.swift": 1, "CheckGroupScreens.swift": 10, "CheckComponents.swift": 1,
                            "CheckGroupPhotoEditor.swift": 1, "CheckMegaphoneComposer.swift": 1, "CheckMegaphoneFeedPanel.swift": 1,
-                           "CheckPersonProfileCard.swift": 1], "\(byFile)")
+                           "CheckPersonProfileCard.swift": 1, "CheckPokeUX3Views.swift": 1], "\(byFile)")
         // 표지가 홀로 서는(읽히는) 자리는 설정 칸 72 하나뿐 — 나머지는 옆에 이름 글자가 보여 숨김(§8-3 ⑤ · §8-5 ④ · §8-7-4).
         for call in calls where call.file != "CheckGroupPhotoEditor.swift" {
             #expect(call.text.contains("decorative: true"), "\(call.file): \(call.text) — 옆에 이름 글자가 보이는 자리인데 표지를 읽힌다")

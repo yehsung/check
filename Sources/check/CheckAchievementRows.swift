@@ -740,7 +740,7 @@ extension AchievementRowView {
                     .foregroundStyle(CheckTheme.pending)
                     .lineLimit(1)
                     .fixedSize()
-                    .help(AchievementCopy.claimFailedCaption)
+                    .checkTooltip(AchievementCopy.claimFailedCaption)
             }
             Spacer(minLength: 4)
             switch state {
@@ -789,7 +789,7 @@ struct MissionGoChevron: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(Self.help)
+        .checkTooltip(Self.help)
         .accessibilityLabel(Self.help)
     }
 }
@@ -878,7 +878,7 @@ struct MissionGroupHeader: View {
                 .foregroundStyle(CheckTheme.secondaryText)
                 .lineLimit(1)
                 .fixedSize()
-                .help(help ?? "")
+                .checkTooltip(help ?? "")
             if let note {
                 Text(note)
                     .font(.caption2)

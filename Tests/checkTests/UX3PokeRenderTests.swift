@@ -218,10 +218,10 @@ struct UX3PokeRenderTests {
         parts.hour = 15; parts.minute = 40
         let until = try #require(Calendar.current.date(from: parts))
         let timed = FocusRailMark(stage: .timed, until: until)
-        #expect(FocusRailText.help(timed) == "집중 모드 1단 · 15:40까지")
+        #expect(FocusRailText.tooltip(timed) == "집중 모드 1단 · 15:40까지")
         #expect(timed.symbol == "moon" && FocusRailMark(stage: .always, until: nil).symbol == "moon.fill")
-        #expect(FocusRailText.help(FocusRailMark(stage: .always, until: nil)) == "집중 모드 2단 · 끌 때까지")
-        #expect(!FocusRailText.help(timed).contains("찌르기"), "말풍선에 뺀 설명이 남았다")
+        #expect(FocusRailText.tooltip(FocusRailMark(stage: .always, until: nil)) == "집중 모드 2단 · 끌 때까지")
+        #expect(!FocusRailText.tooltip(timed).contains("찌르기"), "말풍선에 뺀 설명이 남았다")
         #expect(MessageUnreadRailHelp.text(warns: false, hasUnreadMessages: true, focus: timed) == "집중 모드 1단 · 15:40까지")
         #expect(MessageUnreadRailHelp.text(warns: true, hasUnreadMessages: false, focus: timed) == PokeConnectionNotice.iconHelp)
         #expect(MessageUnreadRailHelp.text(warns: false, hasUnreadMessages: false) == MessageUnreadRailHelp.plain)

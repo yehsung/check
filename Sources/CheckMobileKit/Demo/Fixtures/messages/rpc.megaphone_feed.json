@@ -1,0 +1,35 @@
+[
+  {
+    "megaphone_id": "d0000000-0000-4000-8000-00000000f301",
+    "sender_id": "d-minjun",
+    "sender_display_name": "민준",
+    "sender_avatar_url": null,
+    "body": "이번 주 토요일 오전 10시 스터디 장소가 2층 세미나실로 바뀌었어요. 늦지 않게 와 주세요!",
+    "recipients": 6,
+    "is_mine": false,
+    "created_epoch_ms": 1789614300000,
+    "created_epoch_us": 1789614300000000
+  },
+  {
+    "megaphone_id": "d0000000-0000-4000-8000-00000000f302",
+    "sender_id": "d0000000-0000-4000-8000-000000000001",
+    "sender_display_name": "지우",
+    "sender_avatar_url": null,
+    "body": "주간 목표 20시간 다들 화이팅이에요. 오늘 저녁에 오목 한 판 하실 분?",
+    "recipients": 6,
+    "is_mine": true,
+    "created_epoch_ms": 1789527900000,
+    "created_epoch_us": 1789527900000000
+  },
+  {
+    "megaphone_id": "d0000000-0000-4000-8000-00000000f303",
+    "sender_id": "d-dana",
+    "sender_display_name": "다나",
+    "sender_avatar_url": null,
+    "body": "다음 주 모임은 쉬어 갑니다. 대신 그룹 대화방에서 각자 진도 공유해 주세요 🙌",
+    "recipients": 5,
+    "is_mine": false,
+    "created_epoch_ms": 1789355100000,
+    "created_epoch_us": 1789355100000000
+  }
+]

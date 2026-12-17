@@ -30,7 +30,7 @@ package final class MessagesStore {
     /// 확성기(📢 1.0.7) 작성 스토어 — **맥과 같은 코어 스토어**(`MegaphoneStore`)다. 호스트는 오목·체스·상점과 같은 하나
     /// (`context.gomokuHost` — 루비 미러를 한 칸으로 나눠 쓴다). 화면은 메시지 탭 위 📢 버튼의 시트(`MessagesMegaphoneSheet`).
     @ObservationIgnored package let megaphone: MegaphoneStore
-    /// 지난 확성기(최근 30일 모아 보기 — 폰 1.0.19 · 맥 0.3.86 과 같은 코어 스토어 `MegaphoneFeedStore`). 문은 작성 시트의 '지난 확성기 ›'.
+    /// 지난 확성기(최근 30일 모아 보기 — 폰 1.0.19 · 맥 0.3.86 과 같은 코어 스토어 `MegaphoneFeedStore`). 문은 그룹 설정의 '지난 확성기 내리기 ›'(그룹장 · 부그룹장 — 1.0.26 에 작성 시트의 문을 뺐다).
     /// 부르는 자리는 사람이 누른 자리뿐이다(페이지 열기 · 더 보기 · 다시 시도 · 페이지가 떠 있는 동안의 실시간 신호 — 코어 머리말 ③).
     @ObservationIgnored package let megaphoneFeed: MegaphoneFeedStore
 
@@ -141,6 +141,10 @@ package final class MessagesStore {
     package internal(set) var blockNotice: String?
     /// 위 한 줄이 실패인가(빨강) 아니면 알림인가(파랑).
     package internal(set) var blockNoticeIsError = false
+    /// 〔1.0.26 · 배너 ···〕 받은 확성기 배너에서 한 신고 · 차단의 결과 한 줄 — 어느 탭에서든 화면 뿌리 아래에 한 번(`MegaphoneBannerResultOverlay`).
+    /// 메시지 탭 · 대화의 `blockNotice` 와 따로 둔다(같은 일이 두 자리에 두 번 안 보이게 — 출처가 배너면 이 칸만).
+    package internal(set) var bannerActionNotice: String?
+    package internal(set) var bannerActionNoticeIsError = false
     /// 차단 목록 화면 안 한 줄(차단 해제 실패).
     package internal(set) var blockedListNotice: String?
     package internal(set) var isSendingReport = false
@@ -308,6 +312,8 @@ package final class MessagesStore {
         unblockingUserIDs = []
         blockNotice = nil
         blockNoticeIsError = false
+        bannerActionNotice = nil
+        bannerActionNoticeIsError = false
         blockedListNotice = nil
         isSendingReport = false
         reportNotice = nil
@@ -761,9 +767,6 @@ package final class MessagesStore {
         guard !hiddenBlockedPeerIDs.isEmpty else { return items }
         return items.filter { item in item.senderID.map { !hiddenBlockedPeerIDs.contains($0) } ?? true }
     }
-
-    /// 작성 시트에 '지난 확성기 ›' 문을 세우는가 — 서버에 함수가 없다고 들었을 때(닫힘)만 숨는다. 모르면 선다(누르면 그때 묻는다).
-    package var showsMegaphoneFeedEntry: Bool { megaphoneFeed.isAvailable != false }
 
     /// 거르기 칸 고르기. 같은 값은 쓰지 않는다(관찰 무효화로 시트 body 가 헛돌지 않게). 네트워크는 건드리지 않는다.
     package func selectDirectoryPresenceFilter(_ filter: MessagesPresenceFilter) {

@@ -416,6 +416,8 @@ public final class MobileAppModel {
         // 그룹 알림을 끈 그룹의 확성기는 배너로 띄우지 않고 본 것으로만 적는다(NT-02 "받기는 되고 소리·말풍선·푸시만 꺼짐" —
         // 폰의 내려오는 배너는 맥 큰 배너와 같은 '말풍선'이다. 맥과 같은 술어. 받은 기록 · 지난 확성기 목록은 그대로).
         megaphoneBanner.suppressesBanner = { $0.quiet }
+        // 〔1.0.26 · 배너 ···〕 내가 차단한 사람의 확성기는 줄에 넣지 않는다 — 알림을 눌러 다시 띄우기(reopen) · 늦게 온 푸시 몫(서버 inbox 는 이미 거른다).
+        megaphoneBanner.isSenderBlocked = { [weak messages] peerID in messages?.isBlockedPeer(peerID) ?? false }
         // 배너 미룸(계약 — 폰 배너): 시트·대결 화면·미니게임 판. 바뀌는 순간은 배너 오버레이가 `syncMegaphoneBannerDeferral()` 로 알린다.
         megaphoneBanner.isBannerDeferred = { [weak self] in self?.isMegaphoneBannerDeferred ?? false }
         // 〔1.0.25 · B10〕 새 글 배너: 화면 바쁨은 확성기와 같은 판정 · 확성기가 떠 있으면 기다림 · 닫히면 기다리던 확성기를 깨움 ·

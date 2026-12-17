@@ -5,7 +5,8 @@ import SwiftUI
 
 // MARK: - 지난 확성기 페이지(폰 1.0.19 — 맥 0.3.86 `CheckMegaphoneFeedPanel` 의 폰 짝 · 대표 #d_xygj8oZRFlfH 4번 메시지 묶음)
 //
-// 문은 확성기 작성 시트의 설명 아래 '지난 확성기 ›' 하나다(`MessagesMegaphoneSheet`). 같은 시트의 NavigationStack 에 쌓는다.
+// 문은 그룹 설정의 그룹장 · 부그룹장용 '지난 확성기 내리기 ›' 하나다(`GroupDestination.megaphoneFeed` — 그룹 길의 NavigationStack 에 쌓는다).
+// 〔1.0.26〕 확성기 작성 시트 설명 아래 '지난 확성기 ›' 문은 뺐다(대표 #d_UMZl7FceLmbN — 지난 확성기 내역이 난잡하다).
 // 판정(문 세 갈래 · 커서 · 중복 · 세대 가드)은 전부 코어 `MegaphoneFeedStore`(맥과 한 벌)에 있고, 이 파일은 그리기와 누름만 한다.
 // 부르는 자리: 페이지가 서면 `open()`(첫 쪽) · [이전 확성기 더 보기] · [다시 시도] · 당겨서 새로 고침 · 떠 있는 동안 실시간 신호(러너).
 // 줄: 얼굴 · 이름 · '내가 보낸' · 시각 · 받은 사람 수 · 본문(마크다운 기호를 벗긴 글 3줄, 넘치면 [더 보기]/[접기]) · ···(남의 글: 신고 · 차단 —
@@ -13,7 +14,7 @@ import SwiftUI
 // 맥과 다른 것: 운영자 [내리기]는 폰에 없다(맥에서만 — 운영자는 맥을 쓴다).
 struct MessagesMegaphoneFeedView: View {
     let store: MessagesStore
-    /// 〔1.0.20〕 그룹 설정 '지난 확성기 내리기 ›'에서 왔다 — 그 그룹의 지난 글을 본다. nil = 작성 시트에서 고른 그룹(또는 legacy 전체).
+    /// 〔1.0.20〕 그룹 설정 '지난 확성기 내리기 ›'에서 왔다 — 그 그룹의 지난 글을 본다. nil = 스토어가 고른 그룹(또는 legacy 전체) — 1.0.25 까지 작성 시트 문의 길, 1.0.26 부터 앱에서 부르는 곳은 없다.
     var groupID: String? = nil
     @State private var hideTarget: MegaphoneFeedItem?
 

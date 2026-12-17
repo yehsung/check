@@ -76,7 +76,8 @@ final class PushNotificationCenterAdapter: NSObject, UNUserNotificationCenterDel
     ) {
         let content = response.notification.request.content
         let payload = PushPayload(userInfo: content.userInfo)
-        let alert = PushAlert(title: content.title, body: content.body)
+        // 〔1.0.26〕 도착 시각도 싣는다 — 이미 본 확성기 알림을 눌러 다시 띄울 때 24시간 창을 잰다(`PushCoordinator.handleResponse`).
+        let alert = PushAlert(title: content.title, body: content.body, deliveredAt: response.notification.date)
         let action = PushAction(actionIdentifier: response.actionIdentifier)
         // 탭이 아닌 식별자를 탭으로 접었으면(옛 카테고리의 답장 · 읽음 · 거절 등) 표시한다. 식별자 글자는 남기지 않는다.
         let folded = action == .open && response.actionIdentifier != UNNotificationDefaultActionIdentifier

@@ -183,7 +183,7 @@ struct V1020GroupMegaphoneTests {
     @Test("배선: 작성 시트가 열 때 그룹을 맞추고 칩 · 그룹 글자 · 개인 잠금 · 지난 확성기가 그룹 제목 · [그룹에서 내리기] 확인 · 설정 줄 · 길 — 주석을 걷고 본다")
     func wiring() throws {
         let sheet = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesMegaphoneSheet.swift").filter { !$0.isWhitespace }
-        #expect(sheet.contains(".onAppear{store.syncMegaphoneTeamForMode()mega.open()store.megaphoneFeed.rearm()}"), "열기 전에 그룹을 맞추지 않는다")
+        #expect(sheet.contains(".onAppear{store.syncMegaphoneTeamForMode()mega.open()}"), "열기 전에 그룹을 맞추지 않는다")
         #expect(sheet.contains("ifstore.showsMegaphoneGroupPicker{") && sheet.contains("store.selectMegaphoneGroup(group.id)"))
         #expect(sheet.contains("Text(store.megaphoneExplainerText)") && sheet.contains("Text(store.megaphonePlaceholderText)"))
         #expect(sheet.contains(".disabled(store.megaphoneBlockedForPersonal||"))

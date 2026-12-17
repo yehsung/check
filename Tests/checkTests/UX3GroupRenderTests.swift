@@ -265,6 +265,9 @@ struct UX3GroupRenderTests {
         login.groupAccount.signupAge14 = true
         login.groupAccount.signupTermsAgreed = false
         try c2Shoot("first-run-signup", CheckMenuView(store: login, initialAuthMode: .signUp))
+        // 위에서 [상점 ›]으로 연 상점을 닫고 홈으로(가입 직후 첫 화면).
+        if store.isShopPanelVisible { store.toggleShopPanel() }
+        #expect(!store.isShopPanelVisible)
         store.showsWelcomeRuby = true
         try c2Shoot("first-run-home-welcome", C2Home(store: store))
         store.showsWelcomeRuby = false

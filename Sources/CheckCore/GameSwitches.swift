@@ -8,7 +8,7 @@ import Observation
 // 서버는 12-12 17:07 운영에 들어갔다(`20261212180000_game_switch.sql`).
 //
 // 공용 코어(맥 · 아이폰이 같이 쓴다). 이 파일이 지키는 것:
-//  ① 키는 허브 칸 하나 = 키 하나(18개 — 서버 `game_switch_keys()` 와 같은 글자 · 같은 차례). **그룹 잠그기 키(`GameBlockKey`)와 다르다** —
+//  ① 키는 허브 칸 하나 = 키 하나(19개 — 서버 `game_switch_keys()` 와 같은 글자 · 같은 차례). **그룹 잠그기 키(`GameBlockKey`)와 다르다** —
 //     GGL 은 tetris · crossy · hill 하나로 혼자 · 1:1 을 함께 막지만 스위치는 칸마다 따로다(`tetris` ≠ `tetris_duel`).
 //     그래서 `GameBlockKey.keyOf`(끝의 `_duel` 을 뗀다)로 스위치 키를 만들지 마라 — 1:1 테트리스만 껐는데 혼자 테트리스까지 숨는다.
 //  ② 읽기(`rpc/game_switches`, anon)는 너그럽다 — `off` 칸이 없거나 이상하면 빈 목록, 모르는 키(다음 게임)는 버린다, `v` 가 2 이상이어도 `off` 만.
@@ -43,6 +43,8 @@ package enum GameSwitchKey: String, CaseIterable, Codable, Sendable, Hashable {
     case hillDuel = "hill_duel"
     /// 1:1 박치기 축구 **+ 컴퓨터와 연습(앱 안)**.
     case bumpSoccer = "bump_soccer"
+    /// 아잉 탱크 1:1(탱크 서버 초안이 `game_switch_keys()` 끝에 더한다 — 혼자 판 `tank` 와 따로).
+    case tankDuel = "tank_duel"
 }
 
 /// 세 기기 같은 글자. 글자를 바꾸면 세 기기를 같이 바꾼다.
@@ -78,6 +80,7 @@ extension DuelRoomGame {
         case .alkkagi: .alkkagi
         case .hillDuel: .hillDuel
         case .bumpSoccer: .bumpSoccer
+        case .tankDuel: .tankDuel
         }
     }
 }

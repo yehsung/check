@@ -295,6 +295,8 @@ public final class MobileAppModel {
                 case .hillDuel: await hillDuel?.adoptRoomMatch(matchID)
                 // 박치기 축구 1:1 은 장부가 없다 — 판을 다시 읽으면 진행 중 판으로 처음 넘어갈 때 `onMatchStarted` 가 화면을 연다(맥과 같은 문).
                 case .bumpSoccer: await bumpSoccer?.adoptRoomMatch(matchID)
+                // 아잉 탱크 1:1 — 폰 화면이 들어오는 판에서 그 스토어에 잇는다(지금 폰은 방을 열지 않는다).
+                case .tankDuel: break
                 }
             }
         }

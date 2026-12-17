@@ -55,8 +55,8 @@ struct GroupGameBlocksSoccerTankCoreTests {
         #expect(MiniGameKind.hill.rawValue == GameBlockKey.hill)
         #expect(GameBlockKey.keyOf("daily_bump_soccer") == GameBlockKey.bumpSoccer)
         #expect(GameBlockKey.name(GameBlockKey.bumpSoccer) == "박치기 축구")
-        // v2(12-11): 탱크는 혼자뿐 — 고를 수 없는 키(모르는 키로 무시).
-        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil)
+        // 12-18: 탱크 1:1 이 생겨 고를 수 있는 키(#d_n2D4WxXkAbNo).
+        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == "아잉 탱크")
     }
 
     @Test("로비 사람 값 — 칸 없음 = 막지 않음(지금과 같다) · 참이면 신청 판정에서 뺌 · 이상한 값은 그 칸만 버림")
@@ -143,7 +143,7 @@ struct GroupGameBlocksSoccerTankCoreTests {
 
     @Test("탱크 · 혼자뿐인 게임은 v2 에서 막지 않는다 — tank 만 고른 그룹은 막은 것 없는 그룹(정규화에서 빠짐)")
     func tankNotBlockable() {
-        #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: [MiniGameKind.tank.rawValue])]) == .none)
+        #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: [MiniGameKind.tank.rawValue])]) != .none, "12-18: 탱크 1:1 이 생겨 tank 는 막을 수 있는 키")
         #expect(GameBlocks.of(switchOn: true, groups: [GameBlocks.Group(name: "소마", keys: ["flappy", "timing_bar"])]) == .none)
         #expect(sgbSoma().blockingGroupNames(MiniGameKind.tank.rawValue).isEmpty, "축구 막힘이 탱크에 번졌다")
     }

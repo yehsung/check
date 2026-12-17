@@ -95,7 +95,7 @@ package nonisolated enum TankDuelText {
     package static let judging = "판정 중…"
     package static let resultChecking = "결과 확인 중…"
     package static let resumed = "다시 시작"
-    package static let controlsLine = "← → 이동 · ↑ 점프 · 스페이스 차기"
+    package static let controlsLine = "W A S D 이동 · 마우스로 겨누고 클릭 발사 · 스페이스 지뢰"
     /// 상대 카드 작은 글자 — 상대 기기(RULES §2.10 '상대 기기 표시는 처음부터'). 모르는 기기 · 아직 모르면 nil(글자 없음).
     /// 판 머리 칩('1:1 · 판돈 없이') · 캔버스 칩('1:1')과 같은 글을 세 번 쓰지 않는다(12-07 K5).
     package static func platformBadge(_ platform: String?) -> String? {
@@ -134,7 +134,7 @@ package nonisolated enum TankDuelText {
     package static func bannerTitle(name: String?) -> String { "\(displayName(name))님이 탱크 1:1을 신청했어요" }
     package static func bannerSubtitle(stake: Int) -> String { "\(oneOnOne) · \(stake == 0 ? noStake : "판돈 \(stake)루비")" }
     package static func matchStarted(_ name: String) -> String { "\(name)님과 탱크가 시작돼요" }
-    package static let sidebarHelp = "1:1 탱크 · 컴퓨터와 연습도 돼요"
+    package static let sidebarHelp = "1:1 탱크 · 한 판에서 서로 쏘기"
     package static func displayName(_ name: String?) -> String {
         let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? someone : trimmed

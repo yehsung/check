@@ -16,13 +16,14 @@ struct GroupGameBlocksRulesTests {
     @Test("키 열둘(함께 하는 판이 있는 게임만) · 차례 · 이름 · 혼자뿐인 키는 모르는 키 · 판/방 이름 접기")
     func keysOrderAndFolding() {
         #expect(GameBlockKey.ordered.map(\.key) == [
-            "tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer",
+            "tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "hill", "bump_soccer", "tank",
         ])
         #expect(GameBlockKey.ordered.map(\.name) == [
             "테트리스", "길건너 아잉이", "오목", "체스", "아잉 뒤집기", "알까기", "아잉 큐브", "마작",
-            "아잉 윷놀이", "아잉 줄다리기", "언덕 드라이브", "박치기 축구",
+            "아잉 윷놀이", "아잉 줄다리기", "언덕 드라이브", "박치기 축구", "아잉 탱크",
         ])
-        for solo in ["timing_bar", "flappy", "tank"] {
+        // 12-18: 탱크는 1:1(tank_duel)이 생겨 고를 수 있는 키가 됐다(#d_n2D4WxXkAbNo) — 혼자 판도 같은 키를 쓴다.
+        for solo in ["timing_bar", "flappy"] {
             #expect(GameBlockKey.name(solo) == nil, "\(solo) 는 혼자뿐이라 고를 수 없다(v2)")
         }
         #expect(GameBlockKey.keyOf("daily_tetris_duel") == "tetris")
@@ -37,7 +38,7 @@ struct GroupGameBlocksRulesTests {
         #expect(GameBlockKey.normalized(nil) == [])
         #expect(GameBlockKey.normalized([]) == [])
         #expect(GameBlockKey.normalized(["chess", "all", "gomoku"]) == ["all"])
-        #expect(GameBlockKey.normalized(["chess", "zzz", "tetris", "chess", "flappy", "tank"]) == ["tetris", "chess"])
+        #expect(GameBlockKey.normalized(["chess", "zzz", "tetris", "chess", "flappy", "tank"]) == ["tetris", "chess", "tank"])
         #expect(GameBlockKey.covers(["all"], game: "future_game"), "모두 막기는 앞으로 더해질 게임까지")
         #expect(GameBlockKey.covers(["tetris"], game: "tetris_duel"))
         #expect(!GameBlockKey.covers(["tetris"], game: "chess"))

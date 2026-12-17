@@ -314,6 +314,9 @@ package final class MobileRealtimeRunner {
                 // 아잉 박치기 축구 1:1. 신청 · 취소 · 거절 · 만료 · 수락 · 준비 · 시작 시각 · 판 끝이 이 초인종으로 온다(계약 §8).
                 // 코어가 합쳐 한 번 더 읽는다(`BumpSoccerDuelStore.handleSignal`). `.drain` 으로 떨어뜨리지 않는 까닭은 아래 알까기 가지와 같다.
                 bumpSoccer?.handleSignal()
+            case .tankDuelSignal:
+                // 아잉 탱크 1:1 — 폰 화면이 들어오는 판에서 그 스토어의 재조회에 잇는다(지금은 받기만 한다).
+                break
             case .alkkagiSignal:
                 // 1:1 알까기(맥 0.3.80 · 폰 1.0.18). 신청 · 수락 · 배치 · 쏘기 · 정산이 이 초인종으로 온다 — 직렬화된 재조회 한 번.
                 // `.drain` 으로 떨어뜨리지 않는 까닭은 아래 아잉 뒤집기 가지와 같다(수마다 메시지 조회가 한 번씩 더 나간다).

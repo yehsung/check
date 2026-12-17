@@ -40,9 +40,18 @@ private func tkStore(host: String, function: String = #function) -> WorkTimerSto
     return store
 }
 
+/// 그 호스트로 나간 요청 중 경로에 `fragment` 가 든 것.
+private func tkRequests(_ host: String, _ fragment: String) -> [URLRequest] {
+    URLProtocolStub.requests(forHost: host).filter { ($0.url?.path ?? "").contains(fragment) }
+}
+
+/// 토큰 왕복이 **끝났다**: 스텁이 `minigame_start_round` 를 받았고 스토어의 왕복 깃발이 내려갔다(T03 · 12-18).
+/// 예전에는 고정 300ms(60 × 5ms)를 자고 '제출 없음'을 쟀다 — 바쁜 맥에서는 그 사이 왕복이 안 끝나 늦게 나간 잘못된 제출을 놓친다.
 @MainActor
-private func tkSettle() async {
-    for _ in 0..<60 { try? await Task.sleep(for: .milliseconds(5)) }
+private func tkTokenRoundTripSettled(_ store: WorkTimerStore, host: String) async -> Bool {
+    await TestWait.until {
+        !tkRequests(host, "minigame_start_round").isEmpty && store.miniGameRoundTokenInFlightKind == nil
+    }
 }
 
 // MARK: - ① 토큰이 없으면 제출이 안 나간다 (그리고 사용자에게 말한다)
@@ -57,7 +66,8 @@ func noTokenMeansNoSubmitButTheUserIsTold() async {
     #expect(store.miniGameRoundToken == nil)
 
     store.recordMiniGameScore(kind: .timingBar, score: 880)
-    await tkSettle()
+    // 완료 신호를 기다린 뒤에 '없다'를 잰다: 토큰 없이 끝난 판의 인편이 청한 토큰 왕복이 끝났다(스텁은 이 RPC 에 토큰을 안 준다).
+    #expect(await tkTokenRoundTripSettled(store, host: host), "토큰 왕복이 끝나지 않았다 — 아래 '제출 없음'이 아무것도 재지 않는다")
 
     // ⚠️ **제출이** 안 나갔는지를 본다. 토큰 없는 판 뒤에는 다음 판을 위한 선발급(start_round)이
     //    한 번 나가는 것이 정상이라, "요청이 0건"으로 재면 그 정상 동작에 걸린다.
@@ -81,7 +91,10 @@ func submitCarriesTheRoundToken() async {
     store.miniGameRoundTokenKind = .flappy
 
     store.recordMiniGameScore(kind: .flappy, score: 29)
-    await tkSettle()
+    // 완료 신호: 제출이 스텁에 닿았고 그 제출의 왕복이 끝났다(제출 중 깃발은 요청 **전에** 서므로, 요청이 보인 뒤 비었으면 끝난 것이다).
+    #expect(await TestWait.until {
+        !tkRequests(host, "submit_score").isEmpty && store.miniGameSubmittingKinds.isEmpty
+    }, "제출이 안 나갔거나 끝나지 않았다")
 
     let paths = URLProtocolStub.requests(forHost: host).map { $0.url?.path ?? "" }
     #expect(paths.first == "/rest/v1/rpc/minigame_submit_score", Comment(rawValue: "\(paths)"))
@@ -103,9 +116,10 @@ func aTokenFromAnotherGameIsNotUsed() async {
     store.miniGameRoundTokenKind = .timingBar
 
     store.recordMiniGameScore(kind: .flappy, score: 29)
-    await tkSettle()
+    // 완료 신호: 플래피 인편이 청한 토큰 왕복이 끝났다(그 뒤에도 제출이 없어야 한다 — 타이밍바 토큰을 쓰지 않았다).
+    #expect(await tkTokenRoundTripSettled(store, host: host), "토큰 왕복이 끝나지 않았다 — 아래 '제출 없음'이 아무것도 재지 않는다")
 
-    let wrongSubmits = URLProtocolStub.requests(forHost: host).filter { ($0.url?.path ?? "").contains("submit_score") }
+    let wrongSubmits = tkRequests(host, "submit_score")
     #expect(wrongSubmits.isEmpty, "타이밍바 토큰으로 플래피 점수를 냈다")
     #expect(store.miniGameSubmitNotice != nil)
 }
@@ -230,10 +244,18 @@ final class RoundRaceURLProtocol: URLProtocol {
     private nonisolated(unsafe) static var seqByHost: [String: Int] = [:]
     private nonisolated(unsafe) static var pathsByHost: [String: [String]] = [:]
     private nonisolated(unsafe) static var bodiesByHost: [String: [String]] = [:]
+    /// 응답을 **다 내보낸** `minigame_start_round` 수(T03). '두 응답이 모두 도착했다'를 고정 잠이 아니라 이 값으로 기다린다.
+    private nonisolated(unsafe) static var deliveredStartsByHost: [String: Int] = [:]
 
     static func reset(host: String) {
-        lock.lock(); seqByHost[host] = 0; pathsByHost[host] = []; bodiesByHost[host] = []; lock.unlock()
+        lock.lock()
+        seqByHost[host] = 0; pathsByHost[host] = []; bodiesByHost[host] = []; deliveredStartsByHost[host] = 0
+        lock.unlock()
     }
+
+    static func deliveredStarts(host: String) -> Int { lock.lock(); defer { lock.unlock() }; return deliveredStartsByHost[host] ?? 0 }
+
+    static func starts(host: String) -> Int { paths(host: host).filter { $0.contains("minigame_start_round") }.count }
 
     static func paths(host: String) -> [String] { lock.lock(); defer { lock.unlock() }; return pathsByHost[host] ?? [] }
     static func bodies(host: String) -> [String] { lock.lock(); defer { lock.unlock() }; return bodiesByHost[host] ?? [] }
@@ -294,6 +316,9 @@ final class RoundRaceURLProtocol: URLProtocol {
             self.client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
             self.client?.urlProtocol(self, didLoad: Data(json.utf8))
             self.client?.urlProtocolDidFinishLoading(self)
+            if url.path.contains("minigame_start_round"), let host = url.host {
+                Self.lock.lock(); Self.deliveredStartsByHost[host, default: 0] += 1; Self.lock.unlock()
+            }
         }
     }
 
@@ -325,19 +350,21 @@ func aLateTokenFromAFinishedRoundNeverOverwritesTheCurrentOne() async {
     store.beginMiniGameRound(kind: .flappy)
     // ⚠️ 고정 시간을 기다리면 부하에서 **도착 순서가 뒤집힌다**(스텁은 도착 순서로 지연을 정한다).
     //    프로토콜이 요청 A 를 실제로 받은 것을 확인하고 나서 B 를 낸다 — 그래야 "A 가 느리다"가 성립한다.
-    for _ in 0..<300 where RoundRaceURLProtocol.paths(host: "v0317-round-race")
-        .filter({ $0.contains("minigame_start_round") }).isEmpty {
-        try? await Task.sleep(for: .milliseconds(10))
-    }
+    #expect(await TestWait.until { RoundRaceURLProtocol.starts(host: "v0317-round-race") >= 1 }, "요청 A 가 안 나갔다")
     // 응답 A 가 오기 전에 타이밍 바로 바꾼다 → 빠른 요청 B. 세대가 올라 A 는 이제 옛 세대다.
     store.selectMiniGame(.timingBar)
 
-    // 두 응답이 모두 도착할 때까지(느린 쪽 0.30s). 부하를 감안해 넉넉히 기다린다.
-    for _ in 0..<300 where RoundRaceURLProtocol.paths(host: "v0317-round-race")
-        .filter({ $0.contains("minigame_start_round") }).count < 2 {
-        try? await Task.sleep(for: .milliseconds(10))
-    }
-    try? await Task.sleep(for: .milliseconds(600))
+    // 두 응답이 모두 **도착**했고(프로토콜이 둘 다 내보냈다) 빠른 B 가 채택될 때까지 — 고정 잠이 아니라 조건으로 기다린다(T03).
+    #expect(await TestWait.until {
+        RoundRaceURLProtocol.deliveredStarts(host: "v0317-round-race") >= 2 && store.miniGameRoundToken == "tok-B"
+    }, Comment(rawValue: "두 응답 뒤에 tok-B 가 아니다 — 들고 있는 값 \(store.miniGameRoundToken ?? "nil") · 도착 "
+               + "\(RoundRaceURLProtocol.deliveredStarts(host: "v0317-round-race")) · 요청 \(RoundRaceURLProtocol.paths(host: "v0317-round-race"))"
+               + " · 왕복 중 \(String(describing: store.miniGameRoundTokenInFlightKind)) · 세대 \(store.miniGameRoundGeneration)"))
+    // 느린 A 는 이미 도착했다 — 메인 액터에서 처리되는 순간 가드가 없으면 tok-A 로 바뀐다. '안 바뀐다'를 재므로 짧은 창을 두고 본다
+    // (바뀌면 그 즉시 돌아와 빨개진다). 창은 벽시계 0.5초 **와** 메인 액터 재개 50번을 다 지나야 닫힌다 — 메인 액터가 붙잡혀 있으면
+    // A 의 처리도 그만큼 밀리므로, 벽시계만 보면 A 가 처리되기 전에 창이 닫힐 수 있다.
+    let overwritten = await TestWait.until(timeout: .milliseconds(500), minimumPolls: 50) { store.miniGameRoundToken != "tok-B" }
+    #expect(!overwritten, "도착한 옛 응답이 나중에 지금 토큰을 덮었다")
 
     #expect(store.miniGameRoundToken == "tok-B",
             Comment(rawValue: "늦게 온 옛 게임의 토큰이 지금 게임의 것을 덮었다 — 들고 있는 값 \(store.miniGameRoundToken ?? "nil")"))
@@ -370,26 +397,38 @@ func aPrefetchedTokenSurvivesAnInstantRound() async {
 
     // 창을 열 때처럼 미리 받는다(이 프로토콜의 첫 응답은 0.30s 로 느리다 — 판 시작에 받았다면 즉사 판을 놓친다).
     store.prefetchMiniGameRoundToken(kind: .flappy)
-    for _ in 0..<100 where store.miniGameRoundToken == nil { try? await Task.sleep(for: .milliseconds(10)) }
+    // 첫 응답은 0.30s 로 느리다 — 넉넉한 상한의 조건 대기로 받는다(예전 상한 ~1초는 바쁜 맥에서 빨개졌다).
+    #expect(await TestWait.until { store.miniGameRoundToken != nil }, "선발급 응답이 안 왔다")
     #expect(store.miniGameRoundToken == "tok-A", "선발급이 안 됐다")
 
-    let beforeStarts = RoundRaceURLProtocol.paths(host: "v0317-prefetch").filter { $0.contains("minigame_start_round") }.count
+    let beforeStarts = RoundRaceURLProtocol.starts(host: "v0317-prefetch")
 
     // 판 시작 — 이미 쓸 수 있는 토큰이 있으므로 **다시 요청하지 않는다**.
     store.beginMiniGameRound(kind: .flappy)
-    try? await Task.sleep(for: .milliseconds(30))
-    let afterStarts = RoundRaceURLProtocol.paths(host: "v0317-prefetch").filter { $0.contains("minigame_start_round") }.count
-    #expect(afterStarts == beforeStarts,
+    // 다시 받았다면 그 자리에서(동기) 들고 있던 토큰을 버리고 왕복 깃발을 세운다(`requestMiniGameRoundToken`) — 고정 잠(예전 30ms) 뒤에
+    // 요청 수를 세는 대신 그 흔적을 바로 본다. 요청이 언제 프로토콜에 닿든 이 흔적은 숨길 수 없다.
+    #expect(store.miniGameRoundToken == "tok-A",
             "판 시작이 토큰을 다시 받았다 — started_at 이 now() 로 되돌아가 벌어 둔 여유가 사라진다")
+    #expect(store.miniGameRoundTokenInFlightKind == nil,
+            Comment(rawValue: "판 시작이 토큰 요청을 띄웠다 — 요청 \(RoundRaceURLProtocol.paths(host: "v0317-prefetch")) · 세대 \(store.miniGameRoundGeneration)"))
 
     // 즉사: 시작하자마자 끝난다.
     store.recordMiniGameScore(kind: .flappy, score: 3)
-    for _ in 0..<100 where !RoundRaceURLProtocol.paths(host: "v0317-prefetch").contains(where: { $0.contains("minigame_submit_score") }) {
-        try? await Task.sleep(for: .milliseconds(10))
-    }
+    // 완료 신호: 제출이 스텁에 닿았고 그 응답(ok)이 처리돼 인편이 비었다.
+    #expect(await TestWait.until {
+        RoundRaceURLProtocol.paths(host: "v0317-prefetch").contains(where: { $0.contains("minigame_submit_score") })
+            && !store.hasMiniGamePendingSubmit(for: .flappy)
+    }, "즉사 판의 제출이 안 끝났다")
     let submits = RoundRaceURLProtocol.bodies(host: "v0317-prefetch").filter { $0.contains("p_token") }
     #expect(submits.count == 1, Comment(rawValue: "즉사 판이 안 올라갔다 — 제출 \(submits.count)건"))
+    // ★ 판 시작이 새 토큰을 받았다면 서버에서 tok-A 는 이미 죽었고 제출은 다른 토큰을 싣는다 — 이 한 줄이 '다시 받지 않았다'의 끝 증거다.
     #expect(submits.first?.contains("tok-A") == true, "선발급 토큰이 안 실렸다")
+    // 제출 **앞**의 start_round 는 선발급 그 한 건뿐이다(제출 응답 뒤 꼬리의 선발급은 그 응답 다음이라 이 앞에 올 수 없다).
+    let paths = RoundRaceURLProtocol.paths(host: "v0317-prefetch")
+    if let submitAt = paths.firstIndex(where: { $0.contains("minigame_submit_score") }) {
+        #expect(paths[..<submitAt].filter { $0.contains("minigame_start_round") }.count == beforeStarts,
+                Comment(rawValue: "제출 앞에 토큰 요청이 더 있었다: \(paths)"))
+    }
     #expect(store.miniGameSubmitNotice == nil, "올라갔는데 실패 문구가 떴다")
 }
 

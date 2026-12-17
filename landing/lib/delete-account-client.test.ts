@@ -5,6 +5,7 @@
 // 웹 계정 삭제의 왕복 순서·머리·본문을 **가짜 fetch** 로 잰다(실서버 0). 순서가 계약이다:
 //   본인 확인 → (실패면 여기서 끝) → 옛 사진 DELETE(결과 무시) → 지금 사진 주소 GET profiles → (내 폴더 파일이면) 그 파일 DELETE(결과 무시)
 //   → rpc/delete_my_account `{}` → (실패면) logout?scope=local.
+// 사진 단계는 최선 노력이다 — 사진이 남아도 삭제는 ok 이고, 남은 파일의 보장은 서버 매일 청소(storage-purge)다(D01 · T02).
 // 아래쪽은 흐름 섬 손잡이(requestCodeFlow · submitFlow · browserFetchFrom) — 진짜 상태기계(reduce) + 가짜 fetch · 가짜 시계로
 // 화면이 받는 이벤트(완료/실패)와 나가는 요청을 잰다.
 import { test } from 'node:test';
@@ -12,6 +13,8 @@ import assert from 'node:assert/strict';
 import { TEXT, initialState, reduce, type DeleteAccountConfig, type DeleteAccountEvent, type DeleteAccountState } from './delete-account.ts';
 import {
   browserFetchFrom,
+  deleteFolderAvatarIfAny,
+  ownedFolderAvatarPath,
   requestCodeFlow,
   runDeletion,
   sendRecoveryCode,
@@ -64,6 +67,9 @@ const AVATAR = `DELETE /storage/v1/object/avatars/${UID}.jpg`;
 const PROFILE = `GET /rest/v1/profiles?select=avatar_url&id=eq.${UID}`;
 /** 지금 사진 없음(avatar_url null) — 폴더 DELETE 를 보내지 않는다. 사진과 상관없는 시험의 기본 답. */
 const NO_PHOTO: Reply = { status: 200, body: [{ avatar_url: null }] };
+const FOLDER_PATH = `${UID}/7d0f2c1e-aaaa-4bbb-8ccc-0123456789ab.jpg`;
+const FOLDER_URL = `${CONFIG.url}/storage/v1/object/public/avatars/${FOLDER_PATH}`;
+const FOLDER = `DELETE /storage/v1/object/avatars/${FOLDER_PATH}`;
 const RPC = 'POST /rest/v1/rpc/delete_my_account';
 const LOGOUT = 'POST /auth/v1/logout?scope=local';
 const SESSION_BODY = { access_token: TOKEN, token_type: 'bearer', refresh_token: 'r', user: { id: UID, email: 'me@example.com' } };
@@ -136,7 +142,10 @@ test('응답 본문 읽기가 실패해도 상태코드로 판정한다 — 204 
   });
 });
 
-test('사진 지우기가 실패해도(5xx·연결 끊김) 계정 삭제는 계속한다', async () => {
+// T02: 사진 DELETE 가 실패해도 결과는 ok=true 다 — 의도된 계약. 사진 파일이 남지 않는다는 **보장은 이 함수가 아니라 서버 매일 청소**
+// (cron 'storage-purge' 04:17 KST → storage_purge_candidates('avatars') — 프로필이 없어진 <uid>.jpg · <uid>/<이름>.jpg 를 하루 뒤 지운다)다.
+// 여기서 재는 것은 '사진 단계가 계정 삭제를 막지 않는다'(애플 5.1.1(v))뿐이다.
+test('옛 사진 지우기가 실패해도(5xx·연결 끊김) 계정 삭제는 ok — 남은 사진의 보장은 서버 매일 청소(이 단계는 최선 노력)', async () => {
   for (const avatarReply of [{ status: 500, body: { message: 'boom' } }, 'throw'] as Reply[]) {
     const f = fakeFetch({ [SIGN_IN]: { status: 200, body: SESSION_BODY }, [AVATAR]: avatarReply, [PROFILE]: NO_PHOTO, [RPC]: { status: 204 } });
     const out = await runDeletion(f.fn, CONFIG, { mode: 'password', email: 'me@example.com', password: 'pw' });
@@ -218,6 +227,109 @@ test('사용자 id 는 경로 조각으로 인코딩한다(이상한 id 가 다�
   assert.deepEqual(out, { ok: true });
   // 사진 요청의 결과는 버려지므로(계약) 결과가 아니라 **나간 주소**를 잰다. 폴더 이름이 될 수 없는 id 라 새 경로 읽기(GET profiles)도 없다.
   assert.deepEqual(f.keys(), [SIGN_IN, 'DELETE /storage/v1/object/avatars/..%2Fx%3Fy.jpg', RPC]);
+});
+
+// ─── 새 경로 프로필 사진(avatars/<uid>/<이름>.jpg) — D01 웹 · CheckCore deleteFolderAvatarIfAny 이식 ───────────────────
+
+test('새 경로 사진: 옛 사진 → GET profiles(avatar_url) → 내 폴더 파일 DELETE → 삭제 RPC — 주소·머리가 맞다', async () => {
+  const f = fakeFetch({
+    [SIGN_IN]: { status: 200, body: SESSION_BODY },
+    [AVATAR]: { status: 400, body: { statusCode: '404', error: 'not_found' } },
+    [PROFILE]: { status: 200, body: [{ avatar_url: FOLDER_URL }] },
+    [FOLDER]: { status: 200, body: [{ name: FOLDER_PATH }] },
+    [RPC]: { status: 204 },
+  });
+  const out = await runDeletion(f.fn, CONFIG, { mode: 'password', email: 'me@example.com', password: 'pw' });
+  assert.deepEqual(out, { ok: true });
+  assert.deepEqual(f.keys(), [SIGN_IN, AVATAR, PROFILE, FOLDER, RPC]);
+  const profile = f.calls[2];
+  const folder = f.calls[3];
+  assert.equal(profile.url, `https://proj.example.test/rest/v1/profiles?select=avatar_url&id=eq.${UID}`);
+  assert.equal(folder.url, `https://proj.example.test/storage/v1/object/avatars/${UID}/7d0f2c1e-aaaa-4bbb-8ccc-0123456789ab.jpg`);
+  for (const c of [profile, folder]) {
+    assert.equal(c.headers.apikey, CONFIG.anonKey);
+    assert.equal(c.headers.Authorization, `Bearer ${TOKEN}`, '로그인으로 받은 새 토큰(RLS 본인 행 · 폴더 주인 정책)');
+    assert.equal(c.body, undefined);
+  }
+  assert.equal(folder.method, 'DELETE');
+});
+
+test('새 경로 사진: 주소 꼬리(?v= · #)는 떼고 지운다 · 흐름 B(코드)도 같은 순서', async () => {
+  const f = fakeFetch({
+    [VERIFY]: { status: 200, body: SESSION_BODY },
+    [AVATAR]: { status: 404 },
+    [PROFILE]: { status: 200, body: [{ avatar_url: `${FOLDER_URL}?v=3#x` }] },
+    [FOLDER]: { status: 200 },
+    [RPC]: { status: 204 },
+  });
+  assert.deepEqual(await runDeletion(f.fn, CONFIG, { mode: 'code', email: 'me@example.com', code: '123456' }), { ok: true });
+  assert.deepEqual(f.keys(), [VERIFY, AVATAR, PROFILE, FOLDER, RPC]);
+});
+
+test('새 경로 사진 지우기가 실패해도 삭제 RPC 는 나가고 ok — 읽기 5xx·연결 끊김·이상한 본문 · 지우기 5xx·연결 끊김', async () => {
+  const cases: { profile: Reply; folder?: Reply; keys: string[] }[] = [
+    { profile: { status: 500, body: { message: 'boom' } }, keys: [SIGN_IN, AVATAR, PROFILE, RPC] },
+    { profile: 'throw', keys: [SIGN_IN, AVATAR, PROFILE, RPC] },
+    { profile: { status: 200, body: '<html>oops' }, keys: [SIGN_IN, AVATAR, PROFILE, RPC] },
+    { profile: { status: 200, body: { avatar_url: FOLDER_URL } }, keys: [SIGN_IN, AVATAR, PROFILE, RPC] }, // 배열이 아니다
+    { profile: { status: 200, body: [] }, keys: [SIGN_IN, AVATAR, PROFILE, RPC] }, // 행 없음
+    { profile: { status: 200, body: [{ avatar_url: FOLDER_URL }], textThrows: true }, keys: [SIGN_IN, AVATAR, PROFILE, RPC] },
+    { profile: { status: 200, body: [{ avatar_url: FOLDER_URL }] }, folder: { status: 500, body: { message: 'boom' } }, keys: [SIGN_IN, AVATAR, PROFILE, FOLDER, RPC] },
+    { profile: { status: 200, body: [{ avatar_url: FOLDER_URL }] }, folder: 'throw', keys: [SIGN_IN, AVATAR, PROFILE, FOLDER, RPC] },
+  ];
+  for (const c of cases) {
+    const routes: Record<string, Reply> = { [SIGN_IN]: { status: 200, body: SESSION_BODY }, [AVATAR]: { status: 404 }, [PROFILE]: c.profile, [RPC]: { status: 204 } };
+    if (c.folder) routes[FOLDER] = c.folder;
+    const f = fakeFetch(routes);
+    const out = await runDeletion(f.fn, CONFIG, { mode: 'password', email: 'me@example.com', password: 'pw' });
+    assert.deepEqual(out, { ok: true }, JSON.stringify(c));
+    assert.deepEqual(f.keys(), c.keys, JSON.stringify(c));
+  }
+});
+
+test('새 경로 사진 + 삭제 RPC 실패: 사진은 지운 뒤에도 실패를 돌려주고 세션을 닫는다', async () => {
+  const f = fakeFetch({
+    [SIGN_IN]: { status: 200, body: SESSION_BODY },
+    [AVATAR]: { status: 404 },
+    [PROFILE]: { status: 200, body: [{ avatar_url: FOLDER_URL }] },
+    [FOLDER]: { status: 200 },
+    [RPC]: { status: 503, body: { message: 'paused' } },
+    [LOGOUT]: { status: 204 },
+  });
+  const out = await runDeletion(f.fn, CONFIG, { mode: 'password', email: 'me@example.com', password: 'pw' });
+  assert.deepEqual(out, { ok: false, failure: { kind: 'server', status: 503 }, stage: 'delete' });
+  assert.deepEqual(f.keys(), [SIGN_IN, AVATAR, PROFILE, FOLDER, RPC, LOGOUT]);
+});
+
+test('deleteFolderAvatarIfAny: 내 폴더 밖·옛 경로·사진 없음이면 DELETE 를 보내지 않는다(읽기만)', async () => {
+  const session = { accessToken: TOKEN, userId: UID };
+  const OTHER = '9a9a9a9a-1111-4222-8333-944445555666';
+  for (const avatar_url of [
+    null,
+    '',
+    `${CONFIG.url}/storage/v1/object/public/avatars/${UID}.jpg?v=1700000000`, // 옛 경로 — 앱에도 지울 권한이 없다(서버 청소 몫)
+    `${CONFIG.url}/storage/v1/object/public/avatars/${OTHER}/a.jpg`, // 남의 폴더
+    `${CONFIG.url}/storage/v1/object/public/avatars/${UID}/sub/a.jpg`, // 하위 폴더
+    `${CONFIG.url}/storage/v1/object/public/avatars/${UID}/..%2Fa.jpg`, // 퍼센트 글자
+    `${CONFIG.url}/storage/v1/object/public/team-photos/${UID}/a.jpg`, // 다른 버킷
+    'https://example.com/a.jpg',
+  ]) {
+    const f = fakeFetch({ [PROFILE]: { status: 200, body: [{ avatar_url }] } });
+    await deleteFolderAvatarIfAny(f.fn, CONFIG, session);
+    assert.deepEqual(f.keys(), [PROFILE], String(avatar_url));
+  }
+});
+
+test('ownedFolderAvatarPath = CheckCore AvatarPath.ownedFolderObject 판정(uid 는 소문자로 견준다 · 서버 파일 이름 모양만)', () => {
+  const base = `${CONFIG.url}/storage/v1/object/public/avatars/`;
+  assert.equal(ownedFolderAvatarPath(`${base}${UID}/abc_DEF-1.jpg`, UID), `${UID}/abc_DEF-1.jpg`);
+  assert.equal(ownedFolderAvatarPath(`${base}${UID}/abc.jpg`, UID.toUpperCase()), `${UID}/abc.jpg`, '대문자 uid 도 소문자 폴더로');
+  assert.equal(ownedFolderAvatarPath(`${base}${UID.toUpperCase()}/abc.jpg`, UID), null, '폴더 글자가 대문자면 정책이 견주는 auth.uid() 와 다르다');
+  assert.equal(ownedFolderAvatarPath(`${base}${UID}/${'a'.repeat(64)}.jpg`, UID), `${UID}/${'a'.repeat(64)}.jpg`);
+  for (const bad of [`${base}${UID}/${'a'.repeat(65)}.jpg`, `${base}${UID}/-a.jpg`, `${base}${UID}/a.png`, `${base}${UID}/.jpg`, `${base}${UID}/`, `${base}/a.jpg`, `${base}`, 42, undefined]) {
+    assert.equal(ownedFolderAvatarPath(bad, UID), null, String(bad));
+  }
+  assert.equal(ownedFolderAvatarPath(`${base}x/a.jpg`, '../x'), null, '폴더 이름이 될 수 없는 uid');
 });
 
 // ---------------------------------------------------------------------------------------------------------------

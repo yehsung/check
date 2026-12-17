@@ -180,6 +180,8 @@ export const INVITE_COPY = {
   copied: '복사했어요',
   openApp: '앱에서 열기',
   phoneHow: '앱이 열리지 않으면 앱을 받은 뒤 이 링크를 다시 눌러 주세요.',
+  /** 안드로이드 칸 — 판 16 부터 Play 설치 출처로 초대가 이어진다(가입 뒤 바로 그 그룹). 아이폰은 phoneHow 그대로. */
+  androidHow: '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.',
   macHow: '맥 앱에서 그룹 → 코드로 들어가기에 이 코드를 넣어 주세요.',
   macDownload: 'Mac용 다운로드',
   noApp: '아직 앱이 없다면',

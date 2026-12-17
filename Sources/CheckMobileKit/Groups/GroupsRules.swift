@@ -607,11 +607,11 @@ package enum GroupsRules {
         itemsLoaded && !hasGroups
     }
 
-    /// 든 그룹이 없고 살아 있는(아직 답 없는) 가입 요청이 있으면 카드 맨 위 한 줄 — 첫 요청(내 그룹 시트와 같은 차례 · 최근 먼저) 하나만.
+    /// 든 그룹이 없고 살아 있는(아직 답 없는) 가입 요청이 있으면 카드 맨 위 한 줄 — 가장 최근 요청의 그룹 이름 + 나머지 수(안드로이드 판 16 과 같은 규칙).
     /// 그룹이 있거나 요청이 없으면 nil(줄 없음). 값은 '내 그룹' 시트가 그리는 `outgoingRequests` 그대로다.
     package static func soloPendingLine(hasGroups: Bool, requests: [GroupOutgoingRequestState]) -> String? {
-        guard !hasGroups, let first = requests.first else { return nil }
-        return GroupsText.soloPendingLine(first.name)
+        guard !hasGroups, let latest = requests.max(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        return GroupsText.soloPendingLine(latest.name, others: requests.count - 1)
     }
 
     // MARK: 나 탭(보완 4 · 명세 13)

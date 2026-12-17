@@ -209,10 +209,10 @@ extension MeStore {
 
     // MARK: 계정
 
-    /// 〔1.0.27 · 9번〕 로그아웃을 물을 때 근무도 물어야 하는가 — 이 폰이 연(또는 아직 출처를 모르는) 근무가 열려 있다(`MeSignOutRules`).
+    /// 〔1.0.27 · 9번〕 로그아웃을 물을 때 근무도 물어야 하는가 — 지금 탭이 '근무 중'이다(`MeSignOutRules`).
     package var signOutAsksAboutWork: Bool {
         guard let now = context.links.now else { return false }
-        return MeSignOutRules.asksAboutWork(isWorkOpen: now.isMyWorkOpen, origin: now.myWorkOrigin)
+        return MeSignOutRules.asksAboutWork(isWorkOpen: now.isMyWorkOpen)
     }
 
     /// 로그아웃. `endingWork` 면(〔1.0.27 · 9번〕 '근무도 끝내고 로그아웃') 지금 쓰는 근무 종료(`NowStore.clockOut`)로 서버 근무를 먼저 닫는다 —
@@ -341,9 +341,7 @@ extension MeStore {
 
 /// 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 근무 중 로그아웃 판정(순수 — 맥 스위트가 잰다).
 package enum MeSignOutRules {
-    /// 근무도 물어야 하는가 — 근무가 열려 있고 맥 · PC 가 연 근무가 아니다(이 폰이 열었거나 아직 출처를 모른다).
-    /// 맥 · PC 가 연 근무는 이 폰 로그아웃과 상관없이 그 기기에서 이어진다(맥 0.4.8 '흡수한 남의 근무'와 같은 규칙) — 예전처럼 두 갈래로 묻는다.
-    package static func asksAboutWork(isWorkOpen: Bool, origin: NowWorkOrigin) -> Bool {
-        isWorkOpen && origin != .mac && origin != .windows
-    }
+    /// 근무도 물어야 하는가 — 지금 근무 중이다(어느 기기가 열었든 — 안드로이드 판 16 과 같은 문 '근무 중이 아니면 지금 확인창 그대로').
+    /// 고르는 것은 사람이다: [근무는 두고 로그아웃]이면 근무는 예전처럼 그대로 남는다.
+    package static func asksAboutWork(isWorkOpen: Bool) -> Bool { isWorkOpen }
 }

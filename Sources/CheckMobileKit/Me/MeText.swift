@@ -1033,8 +1033,8 @@ package enum MeText {
     package static let signOutConfirmTitle = "로그아웃할까요?"
     package static let signOutConfirmMessage = "이 폰에서만 로그아웃돼요. 맥·PC 앱은 그대로예요."
     package static let signingOut = "로그아웃하는 중…"
-    /// 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 근무 중에 로그아웃 — 맥 B08(#d_flu65MoolPhL)과 같은 세 갈래. 안드로이드에는 아직 없다(같은 글로 맞출 것).
-    package static let signOutWorkingMessage = "지금 근무 중이에요"
+    /// 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 근무 중에 로그아웃 — 맥 B08(#d_flu65MoolPhL)과 같은 세 갈래 · 안드로이드 판 16 과 같은 글.
+    package static let signOutWorkingMessage = "지금 근무 중이에요."
     package static let signOutEndingWork = "근무도 끝내고 로그아웃"
     package static let signOutKeepingWork = "근무는 두고 로그아웃"
     /// 근무를 끝내지 못해 로그아웃하지 않았다(연결 · 서버 실패 — 근무가 열린 채 로그아웃하지 않는다).

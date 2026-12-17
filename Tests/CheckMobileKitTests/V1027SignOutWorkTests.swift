@@ -34,13 +34,10 @@ struct V1027SignOutWorkTests {
         h.requests.firstIndex { NowStubServer.key(for: $0) == key }
     }
 
-    @Test("규칙 — 근무가 열려 있고 맥 · PC 가 연 근무가 아니면 묻는다(이 폰 · 아직 모름) · 근무 안 함이면 예전 두 갈래")
+    @Test("규칙 · 글 — 근무 중이면 묻고 아니면 예전 두 갈래 · 안드로이드와 같은 글(제목 · '지금 근무 중이에요.' · 세 단추)")
     func rule() {
-        #expect(MeSignOutRules.asksAboutWork(isWorkOpen: true, origin: .phone))
-        #expect(MeSignOutRules.asksAboutWork(isWorkOpen: true, origin: .unknown))
-        #expect(!MeSignOutRules.asksAboutWork(isWorkOpen: true, origin: .mac), "맥이 연 근무는 그 맥에서 이어진다")
-        #expect(!MeSignOutRules.asksAboutWork(isWorkOpen: true, origin: .windows))
-        #expect(!MeSignOutRules.asksAboutWork(isWorkOpen: false, origin: .phone))
+        #expect(MeSignOutRules.asksAboutWork(isWorkOpen: true) && !MeSignOutRules.asksAboutWork(isWorkOpen: false))
+        #expect(MeText.signOutConfirmTitle == "로그아웃할까요?" && MeText.signOutWorkingMessage == "지금 근무 중이에요.")
         #expect(MeText.signOutEndingWork == "근무도 끝내고 로그아웃" && MeText.signOutKeepingWork == "근무는 두고 로그아웃")
     }
 

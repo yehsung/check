@@ -77,6 +77,9 @@ package struct AingConfirmSheet: View {
     private let cancelTitle: String
     private let destructive: Bool
     private let onConfirm: () -> Void
+    /// 〔1.0.27 · 9번〕 확인과 취소 사이 둘째 길(틴트) — 근무 중 로그아웃의 '근무는 두고 로그아웃'. 없으면 지금처럼 두 단추.
+    private let secondaryTitle: String?
+    private let onSecondary: (() -> Void)?
     private let onCancel: () -> Void
     @State private var measured: CGFloat = 200
 
@@ -86,7 +89,9 @@ package struct AingConfirmSheet: View {
         confirmTitle: String,
         cancelTitle: String,
         destructive: Bool = true,
+        secondaryTitle: String? = nil,
         onConfirm: @escaping () -> Void,
+        onSecondary: (() -> Void)? = nil,
         onCancel: @escaping () -> Void
     ) {
         self.title = title
@@ -95,6 +100,8 @@ package struct AingConfirmSheet: View {
         self.cancelTitle = cancelTitle
         self.destructive = destructive
         self.onConfirm = onConfirm
+        self.secondaryTitle = secondaryTitle
+        self.onSecondary = onSecondary
         self.onCancel = onCancel
     }
 
@@ -121,6 +128,9 @@ package struct AingConfirmSheet: View {
             }
             VStack(spacing: Metrics.buttonGap) {
                 AingButton(confirmTitle, kind: destructive ? .destructive : .filled, fillsWidth: true, action: onConfirm)
+                if let secondaryTitle, let onSecondary {
+                    AingButton(secondaryTitle, kind: .tinted, fillsWidth: true, action: onSecondary)
+                }
                 AingButton(cancelTitle, kind: .gray, fillsWidth: true, action: onCancel)
             }
             .padding(.top, Metrics.textToButtons)

@@ -332,6 +332,8 @@ package final class MeStore {
     package internal(set) var isLoadingSettings = false
     package internal(set) var settingsNotice: String?
     package internal(set) var isSigningOut = false
+    /// 〔1.0.27 · 9번〕 '근무도 끝내고 로그아웃'에서 근무를 끝내지 못해 로그아웃을 멈췄다(로그아웃 줄 아래 한 줄). 다시 누르면 걷힌다.
+    package internal(set) var signOutNotice: String?
 
     // MARK: 계정 삭제 (설정 → 시트)
     /// 시트의 비밀번호 입력(재인증용). 시트가 닫히면 비운다 — 다음에 열 때 앞 입력이 남지 않게.
@@ -557,6 +559,7 @@ package final class MeStore {
         isLoadingSettings = false
         settingsNotice = nil
         isSigningOut = false
+        signOutNotice = nil
         accountDeletionPassword = ""
         isDeletingAccount = false
         accountDeletionNotice = nil

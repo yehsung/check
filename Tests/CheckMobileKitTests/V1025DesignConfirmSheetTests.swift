@@ -78,7 +78,9 @@ struct V1025DesignConfirmSheetTests {
         func code(_ path: String) throws -> String { try IntegrationContractTests.code("Sources/CheckMobileKit/" + path) }
         func sheet(_ marker: String, in source: String) throws -> String { try GamesChessSpectateTests.block(of: marker, in: source) }
 
-        let signOut = try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift"))
+        // 〔1.0.27 · 9번〕 로그아웃 시트는 `MeSignOutConfirm` 한 벌(근무 중이면 세 갈래 · 아니면 예전 두 갈래 그대로).
+        #expect(try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift")).contains("MeSignOutConfirm(store: store"))
+        let signOut = try sheet("struct MeSignOutConfirm: View", in: try code("Me/MeSettingsView.swift"))
         #expect(signOut.contains("AingConfirmSheet(") && signOut.contains("confirmTitle: MeText.signOut") && signOut.contains("await store.signOut()")
                 && !signOut.contains("destructive: false"))
         // 〔1.0.25 출시 전 · 대표 12-12〕 알까기 · 1:1 길건너 기권은 판 위 가운데 상자(문구 · 결과 그대로).

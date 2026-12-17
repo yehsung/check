@@ -9,6 +9,8 @@
 원칙
 - **DB 연결을 쓰지 않는다.** 장애의 직접 경로가 연결 풀 고갈이었으니 계측이 풀을 하나라도 먹으면 안 된다.
   읽는 곳은 Metrics API(Prometheus 텍스트)와 Management API 로그 엔드포인트(ClickHouse SQL) 둘뿐이다.
+  예외 하나: cron 지연 지표 public.cron_minutely_lag() 를 PostgREST GET(읽기 전용 트랜잭션) 한 번 · 10초 상한으로 읽는다.
+  함수가 아직 없으면(404) 조용히 건너뛰고, --no-cron-lag 로 끈다. 숫자와 alert 만 남긴다(실패 메시지 본문은 가져오지 않는다).
 - 비밀값은 프로세스 안에서만 쓴다: service_role 키는 .env.local 에서, 관리 API 토큰은 Supabase CLI 가 둔
   OS 키체인 항목에서 /usr/bin/security 로 읽는다. 출력·인자·파일 어디에도 남기지 않는다.
   키체인을 못 읽으면 로그 집계만 건너뛰고 그렇다고 줄에 적는다(메트릭은 그대로 남긴다).
@@ -21,6 +23,7 @@
   python3 stability-snapshot.py                 # 한 번 재고 ~/aing-check-ops/snapshots.jsonl 에 한 줄 덧붙임
   python3 stability-snapshot.py --report [시간]  # 최근 N시간(기본 24) 표 요약
   python3 stability-snapshot.py --stdout        # 덧붙이지 않고 줄만 출력(점검용)
+  python3 stability-snapshot.py --stdout --no-logs --no-cron-lag   # 메트릭만
   python3 stability-snapshot.py --stdout --log-end 2026-10-29T10:00:00Z --log-minutes 15
                                                 # 지난 구간의 로그 건수만 다시 세어 본다(술어 검증용)
 주기 실행 예시: scripts/ops/com.aingcheck.stability-snapshot.plist.example (설치는 사용자 결정)
@@ -289,6 +292,80 @@ def fetch_log_counts(start, end):
     return w
 
 
+# ---------------------------------------------------------------- cron 지연(읽기 전용 RPC 한 번)
+# 서버 초안 20261218020000_codex23_cron_minutely_hard_limit 의 public.cron_minutely_lag()(STABLE · service_role 만 실행).
+# 운영에 그 함수가 들어가기 전에는 PostgREST 가 404(PGRST202)를 돌려준다 — 그때는 기록에 아무것도 더하지 않는다.
+
+REST_URL = "https://%s.supabase.co/rest/v1" % PROJECT_REF
+CRON_LAG_FN = "cron_minutely_lag"
+CRON_LAG_TIMEOUT = 10
+
+
+def summarize_cron_lag(doc):
+    """cron_minutely_lag() 의 jsonb 에서 alert 와 숫자만 남긴다(failures_recent 의 메시지 본문·단계 목록은 버린다)."""
+    if not isinstance(doc, dict):
+        return {"ok": False, "error": "unexpected shape"}
+
+    def count(key):
+        v = doc.get(key)
+        return len(v) if isinstance(v, list) else None
+
+    try:
+        lag = None if doc.get("lag_seconds") is None else float(doc.get("lag_seconds"))
+    except (TypeError, ValueError):
+        lag = None
+    f15 = doc.get("failures_15m")
+    failures = None
+    if isinstance(f15, dict):
+        failures = {}
+        for k, v in f15.items():
+            try:
+                failures[str(k)[:16]] = int(v)
+            except (TypeError, ValueError):
+                continue
+    return {
+        "ok": True,
+        "alert": doc.get("alert") is True,
+        "lag_seconds": lag,
+        "inflight": count("inflight"),
+        "poisoned": count("poisoned"),
+        "slow_recent": count("slow_recent"),
+        "shrunk": count("shrunk"),   # 둘째 판 초안: 끊긴 뒤 묶음을 줄여 도는 단계 수(옛 판엔 없다 → None)
+        "failures_15m": failures,
+    }
+
+
+def fetch_cron_lag():
+    """None = 건너뜀(함수 없음 · service key 없음 — 메트릭 쪽이 이미 키 없음을 적는다). 그 밖에는 {"ok": ...}."""
+    key = read_service_key()
+    if not key:
+        return None
+    req = urllib.request.Request(REST_URL + "/rpc/" + CRON_LAG_FN, method="GET")
+    req.add_header("apikey", key)
+    if key.startswith("eyJ"):   # 옛 JWT 키만 Bearer 로도 보낸다(새 sb_secret_ 키는 apikey 머리말만)
+        req.add_header("Authorization", "Bearer " + key)
+    req.add_header("Accept", "application/json")
+    del key
+    try:
+        with urllib.request.urlopen(req, timeout=CRON_LAG_TIMEOUT, context=TLS) as r:
+            doc = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        return {"ok": False, "error": safe_error(e)}
+    except Exception as e:  # noqa: BLE001 — 실패 종류만 남긴다
+        return {"ok": False, "error": safe_error(e)}
+    return summarize_cron_lag(doc)
+
+
+def describe_cron_lag(c):
+    if not c.get("ok"):
+        return "error %s" % c.get("error")
+    return "alert=%s lag=%ss inflight=%s poisoned=%s failures_15m=%s" % (
+        "true" if c.get("alert") else "false", _f(c.get("lag_seconds"), "%.0f"), c.get("inflight"),
+        c.get("poisoned"), sum((c.get("failures_15m") or {}).values()))
+
+
 # ---------------------------------------------------------------- 기록
 
 def read_rows(path):
@@ -318,6 +395,10 @@ def last_log_end(path):
 def take_snapshot(args):
     now = utcnow()
     rec = {"v": SCHEMA_VERSION, "ts": iso(now), "metrics": fetch_metrics()}
+    if not args.no_cron_lag:
+        cron_lag = fetch_cron_lag()
+        if cron_lag is not None:
+            rec["cron_lag"] = cron_lag
     if args.no_logs:
         rec["logs"] = {"ok": False, "skipped": "--no-logs"}
     else:
@@ -337,6 +418,8 @@ def take_snapshot(args):
         print("snapshot %s metrics=%s logs=%s -> %s" % (
             rec["ts"], "ok" if rec["metrics"].get("ok") else rec["metrics"].get("error"),
             "ok" if rec["logs"].get("ok") else rec["logs"].get("skipped"), args.out))
+        if "cron_lag" in rec:
+            print("cron_lag %s" % describe_cron_lag(rec["cron_lag"]))
     return 0 if rec["metrics"].get("ok") else 1
 
 
@@ -426,6 +509,12 @@ def report(path, hours):
     print("PostgREST 풀 시간 초과 카운터(pgrst_db_pool_timeouts_total) 증가 %.0f (재시작 추정 %d회) · 풀 크기 %s" % (
         pool_to_inc, restarts, _f(next((r["metrics"].get("pgrst_pool_max") for r in reversed(rows)
                                        if (r.get("metrics") or {}).get("ok")), None), "%.0f")))
+    lags = [r["cron_lag"] for r in rows if isinstance(r.get("cron_lag"), dict)]
+    if lags:
+        ok_lags = [c for c in lags if c.get("ok")]
+        worst = max((c.get("lag_seconds") for c in ok_lags if c.get("lag_seconds") is not None), default=None)
+        print("cron_minutely 지연: 잰 줄 %d · 경보(alert) %d · 최대 지연 %s초 · 조회 실패 %d" % (
+            len(ok_lags), sum(1 for c in ok_lags if c.get("alert")), _f(worst, "%.0f"), len(lags) - len(ok_lags)))
     if fresh and swap_active * 2 > fresh:
         print("판단 기준: 스왑 입출력이 갱신 구간 절반 넘게 0 이 아니다 → compute 증설 검토 1순위(결정은 사용자).")
     return 0
@@ -438,6 +527,7 @@ def main(argv=None):
     ap.add_argument("--out", default=OUT_FILE, help="JSONL 경로(기본 ~/aing-check-ops/snapshots.jsonl)")
     ap.add_argument("--stdout", action="store_true", help="파일에 덧붙이지 않고 줄만 출력")
     ap.add_argument("--no-logs", action="store_true", help="로그 집계 생략")
+    ap.add_argument("--no-cron-lag", action="store_true", help="cron_minutely_lag() 조회 생략(PostgREST 읽기 한 번)")
     ap.add_argument("--log-minutes", type=float, help="로그 창 길이(분). 기본은 직전 줄의 창 끝부터 이어서")
     ap.add_argument("--log-end", help="로그 창 끝(ISO 8601 UTC). 지난 구간 재집계·술어 검증용")
     args = ap.parse_args(argv)

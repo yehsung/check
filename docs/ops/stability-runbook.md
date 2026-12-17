@@ -13,6 +13,10 @@ python3 scripts/ops/stability-snapshot.py --stdout --log-end 2026-10-29T10:00:00
 
 - **DB 연결을 쓰지 않는다.** Metrics API(메모리·스왑·CPU·연결·PostgREST 풀)와 관리 API 로그 엔드포인트(건수만)만 읽는다.
 - 로그 창은 직전 줄의 창 끝부터 이어 센다(빈틈·겹침 없음, 수집 지연 1분). 키체인을 못 읽으면 로그만 건너뛰고 `skipped` 를 적는다.
+- 예외 하나 — **cron 지연**: `public.cron_minutely_lag()`(서버 초안 20261218020000, service_role 만 실행)를 PostgREST GET 한 번(읽기 전용
+  트랜잭션 · 10초 상한)으로 읽어 `cron_lag`(alert · lag_seconds · 도는 중/독/느린 단계 수 · 15분 실패 sqlstate 별 수)를 적는다. 실패 메시지 본문은 안 가져온다.
+  함수가 운영에 아직 없으면(404) 아무것도 적지 않는다. 끄기 `--no-cron-lag`. `--report` 끝에 '경보(alert) N · 최대 지연' 한 줄.
+  자기 시험(네트워크 없음): `python3 scripts/ops/selftest-stability-snapshot.py`.
 - 5분 주기 등록 예시: `scripts/ops/com.aingcheck.stability-snapshot.plist.example`. **설치는 사용자 결정.**
 - 함정: Metrics 응답은 캐시된다. 지문이 같거나 CPU 카운터가 멈추면 표에 `갱신없음`으로 나오며 0 으로 읽지 않는다.
   경과 시간은 서버 CPU 카운터 합 ÷ CPU 수로 잰다. 스왑은 **페이지/초**다(서버 page size 미확인이라 바이트로 바꾸지 않는다).

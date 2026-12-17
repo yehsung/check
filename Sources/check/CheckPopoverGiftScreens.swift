@@ -67,6 +67,8 @@ enum PopoverGiftScreenLayout {
     /// 팝오버 본문 칸 폭(= `CheckMenuView.contentColumnWidth`).
     static let width: CGFloat = CheckMenuView.contentColumnWidth
     static let headerHeight: CGFloat = 36
+    /// 선물 받는 화면 머리 글(종류와 상관없이 하나).
+    static let cakeHeaderTitle = "선물 받기"
     static func scale(for size: CGSize) -> CGFloat { width / size.width }
     static func height(for size: CGSize) -> CGFloat { (size.height * scale(for: size)).rounded() }
 }
@@ -116,7 +118,8 @@ struct CheckCakeGiftPopoverScreen: View {
         let size = CakeGiftWindowLayout.contentSize
         let scale = PopoverGiftScreenLayout.scale(for: size)
         VStack(spacing: 0) {
-            PopoverScreenHeader(title: CheckCakeGiftWindowController.title(presenting: store.cakeGiftPresented),
+            // 머리는 화면 이름만 — 축하 글('생일 축하해요! 🎂' 등)은 바로 아래 받는 화면이 크게 말한다(두 번 쓰지 않는다 · r_eoxzJ).
+            PopoverScreenHeader(title: PopoverGiftScreenLayout.cakeHeaderTitle,
                                 backHelp: "닫기", onBack: { store.closeCakeGiftWindow() })
             CheckCakeGiftWindowView(store: store, onClose: { store.closeCakeGiftWindow() })
                 .environment(\.colorScheme, .dark)

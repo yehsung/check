@@ -178,6 +178,9 @@ struct PopoverGiftScreensTests {
             try Self.save(rep, "gift-screens-cake-\(dark ? "dark" : "light").png")
         }
         #expect(sizes[0] == sizes[1], "선물: 어두운 · 밝은 구성이 갈렸다 \(sizes)")
+        // 머리는 화면 이름만 — 축하 글을 두 번 쓰지 않는다.
+        #expect(PopoverGiftScreenLayout.cakeHeaderTitle == "선물 받기"
+                && PopoverGiftScreenLayout.cakeHeaderTitle != CheckCakeGiftWindowController.title(presenting: V0366CakeMacScreensTests.offer))
         #expect(sizes[0].width == CheckMenuView.mainWindowWidth, "선물: 팝오버 폭이 바뀌었다 \(sizes[0])")
         store.closeCakeGiftWindow()
     }

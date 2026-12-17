@@ -501,7 +501,8 @@ struct SingleInstanceGuardTests {
         let store = sigCollapsed(try sigSource("WorkTimerStore.swift"))
         let wake = try #require(sigBlock(after: "func handleWake(at date: Date = Date())", in: store))
         let gate = try #require(wake.range(of: "guard !awaitingAnotherInstance else { return }"), "기다리는 실행이 깨어나며 서버를 친다")
-        for branch in ["beginWakeGate()", "realtimeApply(.didWake, at: date)", "retryMiniGamePendingSubmitIfAny()",
+        // 12-18: 깨어남의 인편 밀기는 백오프를 푸는 문(`retryMiniGamePendingSubmitAfterReconnect`)으로 바뀌었다 — 그 문도 같은 가드를 지난다.
+        for branch in ["beginWakeGate()", "realtimeApply(.didWake, at: date)", "retryMiniGamePendingSubmitAfterReconnect()",
                        "evaluateFocusStageExpiry(now: clock())"] {
             let site = try #require(wake.range(of: branch), "깨어남에 [\(branch)] 가 없다")
             #expect(gate.upperBound <= site.lowerBound, "[\(branch)] 가 대기 표식보다 먼저다")
@@ -510,6 +511,9 @@ struct SingleInstanceGuardTests {
         let retry = try #require(sigBlock(after: "func retryMiniGamePendingSubmitIfAny(fromTrigger: Bool = true)", in: miniGame))
         #expect(retry.hasPrefix("{ #if !CHECK_MAS guard !awaitingAnotherInstance else { return } #endif loadMiniGamePendingSubmitsIfNeeded()"),
                 "기다리는 실행이 남는 실행의 인편을 읽어 민다: \(retry.prefix(120))")
+        let reconnect = try #require(sigBlock(after: "func retryMiniGamePendingSubmitAfterReconnect()", in: miniGame))
+        #expect(reconnect.hasPrefix("{ #if !CHECK_MAS guard !retiredForAppStoreEdition, !awaitingAnotherInstance else { return } #endif loadMiniGamePendingSubmitsIfNeeded()"),
+                "깨어남 · 재연결 문이 대기 표식보다 먼저 인편을 읽는다: \(reconnect.prefix(140))")
     }
 
     // MARK: ⑤ 스토어

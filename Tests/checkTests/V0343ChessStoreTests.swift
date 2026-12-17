@@ -987,6 +987,172 @@ struct V0343ChessStoreTests {
         #expect(ChessStore.flagGraceSeconds == 2)
     }
 
+    // MARK: - ⑭-2 주기(P02 · 12-18): 구독 중 + 깃발이 멀면 4초 · 가까우면 1.5초 · 미구독 1.0초
+
+    @Test
+    @MainActor
+    func statePollCalmsDownOnlyWhileSubscribedAndFarFromTheFlag() throws {
+        // 없으면: 상대 차례 내내 1.5초마다 `chess_state` 가 두 사람의 지갑 잠금과 판 잠금을 잡는다(리뷰 P02).
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let far = now.addingTimeInterval(ChessStore.statePollNearFlagSeconds + 0.5)
+        let near = now.addingTimeInterval(ChessStore.statePollNearFlagSeconds)
+        #expect(ChessStore.statePollSecondsCalm == 4)
+        #expect(ChessStore.statePollNearFlagSeconds == 30)
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: far, now: now) == 4)
+        // 경계는 '30초보다 멀다'다 — 정확히 30초 남으면 이미 가까운 쪽이다.
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: near, now: now) == 1.5)
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: now.addingTimeInterval(-5), now: now) == 1.5,
+                "깃발이 지났는데 늦췄다")
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: nil, now: now) == 1.5, "깃발을 모르는데 늦췄다")
+        // 미구독은 깃발과 무관하게 그대로 1.0초다(신호가 없다).
+        #expect(ChessStore.statePollSeconds(subscribed: false, flagAt: far, now: now) == 1.0)
+        #expect(ChessStore.statePollSeconds(subscribed: false, flagAt: nil, now: now) == 1.0)
+        // 깃발을 모르는 옛 문도 그대로다.
+        #expect(ChessStore.statePollSeconds(subscribed: true) == 1.5)
+        #expect(ChessStore.statePollSeconds(subscribed: false) == 1.0)
+        // 하한과 오목의 눈금 사이: 늦춘 값도 하한 위이고, 시계가 흐르는 체스는 오목의 늦춘 값(10초)보다 촘촘하다.
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: far, now: now) >= ChessStore.statePollFloorSeconds)
+        #expect(ChessStore.statePollSecondsCalm > ChessStore.statePollSecondsWhileSubscribed)
+        #expect(ChessStore.statePollSecondsCalm < GomokuStore.statePollSecondsCalm)
+    }
+
+    @Test
+    @MainActor
+    func statePollStaysNearWhenMyOwnClockIsLowOrTheSocketIsSilent() throws {
+        // 없으면(P02 2차 · 12-18): 느린 층이 상대 깃발만 본다. 초인종을 놓치면 그 늦음은 **내 시계**에서 빠지므로, 내 시계가 3.5초 남은
+        // 판에서 상대 깃발이 2분 밖이라고 4초로 늦추면 내 차례를 보기도 전에 시간패한다. 죽었는데 아직 subscribed 인 소켓(최대 50초)도 같다.
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let heard = RealtimeState.subscribed(since: now.addingTimeInterval(-600), lastHeardAt: now.addingTimeInterval(-1))
+        // 상대(흑) 차례 — 상대 시계가 흐르고 내(백) 시계는 멈춰 있다.
+        func theirTurn(mine: Double, theirs: Double = 120) -> ChessServerClock {
+            ChessServerClock(whiteMsLeft: Int(mine * 1000), blackMsLeft: Int(theirs * 1000), incrementMs: 3_000,
+                             turnStartedAt: now, running: .black)
+        }
+        func poll(_ link: RealtimeState?, _ clock: ChessServerClock) -> TimeInterval {
+            ChessStore.statePollSeconds(link: link, clock: clock, myColor: .white, now: now)
+        }
+
+        // 기준선: 소켓이 들리고 두 시계가 다 멀면 4초(1차 그대로).
+        #expect(poll(heard, theirTurn(mine: 300)) == 4)
+        // 내 시계 3.5초 · 상대 깃발 2분 → 1.5초(리뷰 P02 의 판).
+        #expect(poll(heard, theirTurn(mine: 3.5)) == 1.5, "내 시계가 바닥인데 상대 깃발이 멀다고 늦췄다")
+        // 경계는 상대 깃발과 같다 — 내 시계가 정확히 30초면 가까운 쪽, 30.5초면 먼 쪽.
+        #expect(poll(heard, theirTurn(mine: ChessStore.statePollNearFlagSeconds)) == 1.5)
+        #expect(poll(heard, theirTurn(mine: ChessStore.statePollNearFlagSeconds + 0.5)) == 4)
+        // 상대 깃발이 가까우면 내 시계가 넉넉해도 1.5초(1차 그대로).
+        #expect(poll(heard, theirTurn(mine: 300, theirs: 20)) == 1.5)
+
+        // 깃발 = 두 시계 중 이른 쪽.
+        #expect(ChessStore.statePollFlagAt(clock: theirTurn(mine: 3.5), myColor: .white, now: now) == now.addingTimeInterval(3.5))
+        #expect(ChessStore.statePollFlagAt(clock: theirTurn(mine: 300), myColor: .white, now: now) == now.addingTimeInterval(120))
+        // 내 차례(깃발이 지나 되묻는 중)에는 흐르는 내 시계의 마감이 곧 깃발이다.
+        let mine = ChessServerClock(whiteMsLeft: 10_000, blackMsLeft: 120_000, incrementMs: 3_000,
+                                    turnStartedAt: now.addingTimeInterval(-12), running: .white)
+        #expect(ChessStore.statePollFlagAt(clock: mine, myColor: .white, now: now) == mine.deadline)
+        #expect(poll(heard, mine) == 1.5)
+        // 시계가 멈췄으면(끝난 판 · 서버 값 전) 깃발을 모른다 → 늦추지 않는다.
+        let stopped = ChessServerClock(whiteMsLeft: 300_000, blackMsLeft: 300_000, incrementMs: 3_000,
+                                       turnStartedAt: nil, running: nil)
+        #expect(ChessStore.statePollFlagAt(clock: stopped, myColor: .white, now: now) == nil)
+        #expect(poll(heard, stopped) == 1.5)
+
+        // 소켓이 조용하다: 마지막으로 들은 지 `statePollCalmMaxSilenceSeconds` 를 넘기면 두 시계가 멀어도 1.5초(경계는 들은 쪽).
+        let silence = ChessStore.statePollCalmMaxSilenceSeconds
+        #expect(silence == 35)
+        let edge = RealtimeState.subscribed(since: now.addingTimeInterval(-600), lastHeardAt: now.addingTimeInterval(-silence))
+        let quiet = RealtimeState.subscribed(since: now.addingTimeInterval(-600), lastHeardAt: now.addingTimeInterval(-silence - 1))
+        #expect(poll(edge, theirTurn(mine: 300)) == 4)
+        #expect(poll(quiet, theirTurn(mine: 300)) == 1.5, "35초 넘게 아무것도 못 들은 소켓을 믿고 늦췄다")
+        // 그 창은 살아 있는 소켓이 반드시 무엇을 듣는 간격(하트비트 + 점검 틱 5초 · 허용 오차 1초)보다 길고,
+        // 죽은 소켓을 끊는 무응답(하트비트 × 2)보다 짧다 — 앞쪽이 깨지면 멀쩡한 소켓이 늘 1.5초로 돌고, 뒤쪽이 깨지면 이 문이 헛돈다.
+        #expect(silence > RealtimeLinkConstants.heartbeatIntervalSeconds + 6)
+        #expect(silence < RealtimeLinkConstants.heartbeatIntervalSeconds * Double(RealtimeLinkConstants.heartbeatMissesBeforeDead))
+
+        // 미구독 · 링 없음 · 재연결 중은 1.0초 그대로(신호가 없다).
+        #expect(poll(.idle(.disabled), theirTurn(mine: 300)) == 1.0)
+        #expect(poll(nil, theirTurn(mine: 300)) == 1.0)
+        #expect(poll(.connecting(attempt: 1, since: now), theirTurn(mine: 3.5)) == 1.0)
+        // 모든 갈래가 하한 위다.
+        for link in [heard, quiet, RealtimeState.idle(.disabled)] {
+            for clock in [theirTurn(mine: 300), theirTurn(mine: 3.5), mine, stopped] {
+                #expect(poll(link, clock) >= ChessStore.statePollFloorSeconds)
+            }
+        }
+    }
+
+    @Test(.gomokuDefaultsCleanup)
+    @MainActor
+    func pollTickUsesTheCalmTierWhileSubscribedAndTheOldTiersOtherwise() async throws {
+        // 없으면: 위 순수 함수만 바꾸고 `pollTick` 이 옛 문(`statePollSeconds(subscribed:)`)을 계속 부르면 아무 효과가 없다.
+        let theirs = "chess_state__ok_initial_their_turn"
+        let (store, host) = makeChessStore("calm", me: try csCaller(theirs),
+                                           handler: csHandler(["chess_state": [try csText(theirs)]]))
+        let owner = try #require(CSRetention.stores.last)   // 방금 만든 스토어(사이에 await 이 없다)
+        await store.refreshMatch(id: "9a7156f6-f055-4590-ba98-f537ead0a600")
+        let match = try #require(store.match)
+        #expect(match.turn != match.myColor, "전제: 상대 차례(폴링이 도는 분기)")
+        store.isWindowVisible = true   // 창이 보여야 pollTick 이 묻는다(규약 ③)
+        let count = { GomokuStubProtocol.count(host: host, rpc: "chess_state") }
+
+        #expect(match.clock.msLeft(match.myColor) > 60_000, "전제: 내 시계도 넉넉하다(아래 ① 의 4초 층은 두 시계가 다 멀 때만)")
+        // 소켓이 `at` 에 무엇을 들었다(P02 2차 — 4초 층은 최근에 들린 소켓에서만).
+        let heard = { (at: Date) in RealtimeState.subscribed(since: at.addingTimeInterval(-600), lastHeardAt: at) }
+
+        // ① 구독 중 · 깃발이 멀다 → 4초 전에는 안 묻고 4초가 지나면 묻는다.
+        var flag = try #require(store.match?.clock.deadline)
+        var start = flag.addingTimeInterval(-300)
+        owner.realtimeState = heard(start)
+        store.lastStateRequestAt = start
+        var before = count()
+        await store.pollTick(at: start.addingTimeInterval(2))
+        #expect(count() == before, "깃발이 먼데 1.5초 주기로 물었다")
+        await store.pollTick(at: start.addingTimeInterval(4.01))
+        #expect(count() == before + 1, "늦춘 주기(4초)가 지나도 안 물었다 — 안전망이 죽었다")
+
+        // ② 구독 중 · 깃발이 30초 안 → 1.5초.
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-20)
+        owner.realtimeState = heard(start)
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.6))
+        #expect(count() == before + 1, "깃발이 가까운데 늦췄다")
+
+        // ②-2 (P02 2차) 구독 중 · 소켓도 들린다 · 상대 깃발은 5분 밖 · **내 시계가 3.5초** → 1.5초.
+        // 없으면: 상대 깃발만 보고 4초로 늦춰, 초인종을 놓친 순간 내 차례를 4초 뒤에야 보고 그사이 내 시계가 바닥난다(리뷰 P02).
+        var low = try #require(store.match)
+        if low.myColor == .white { low.clock.whiteMsLeft = 3_500 } else { low.clock.blackMsLeft = 3_500 }
+        store.match = low
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-300)
+        owner.realtimeState = heard(start)
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.6))
+        #expect(count() == before + 1, "내 시계가 3.5초인데 상대 깃발이 멀다고 4초로 늦췄다")
+
+        // ②-3 (P02 2차) 구독 중 · 두 시계 다 멀다 · 그러나 소켓이 40초째 조용하다(죽었는데 아직 subscribed) → 1.5초.
+        await store.refreshMatch(id: "9a7156f6-f055-4590-ba98-f537ead0a600")   // 픽스처 시계(넉넉한 내 시계)로 되돌린다
+        #expect((store.match?.clock.msLeft(match.myColor) ?? 0) > 60_000, "전제: 내 시계가 다시 넉넉하다")
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-300)
+        owner.realtimeState = heard(start.addingTimeInterval(-40))
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.6))
+        #expect(count() == before + 1, "40초째 아무것도 못 들은 소켓을 믿고 4초로 늦췄다")
+
+        // ③ 미구독 · 깃발이 멀다 → 그대로 1.0초.
+        owner.realtimeState = .idle(.disabled)
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-300)
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.05))
+        #expect(count() == before + 1, "미구독인데 늦췄다")
+        store.stopPolling()
+    }
+
     // MARK: - ⑮ 서버가 없는 창(PGRST202)은 상태가 아니라 throw 로 온다
 
     @Test(.gomokuDefaultsCleanup)

@@ -196,8 +196,11 @@ struct MeTextParityTests {
         // 맥 앱 폴더에 글자가 없으니 폰 두 벌을 그 값에 바로 잰다.
         #expect(GamesMiniGameText.rankTitle == MiniGameBoardScope.today.boardTitle)
         #expect(RankingsText.miniGameRankTitle == MiniGameBoardScope.today.boardTitle)
-        // 2026-10-22(맥 0.3.64 · 서버 20261023131000) 사용자 결정으로 10·5·3 → 20·10·5.
-        #expect(code.contains("static let rubyPrizes = [20, 10, 5]") && code.contains("static let prizeQuorum = 5"), "상품·정족수 상수가 바뀌었다")
+        // 2026-10-22(맥 0.3.64 · 서버 20261023131000) 사용자 결정으로 10·5·3 → 20·10·5. U02(12-18)부터 숫자는 코어 `MiniGamePrizePolicy`
+        // 한 벌에 있고 맥은 그것을 읽는다.
+        #expect(MiniGamePrizePolicy.amounts == [20, 10, 5] && MiniGamePrizePolicy.quorum == 5, "상품·정족수 상수가 바뀌었다")
+        #expect(code.contains("static let rubyPrizes = MiniGamePrizePolicy.amounts")
+                && code.contains("static let prizeQuorum = MiniGamePrizePolicy.quorum"), "맥 상품·정족수가 코어 정본을 안 읽는다")
         // 폰 두 벌(게임 탭 · 순위 탭)도 맥과 같은 값이다 — 서버는 금액을 내려 주지 않아 셋이 갈리면 화면끼리 다른 상금을 말한다.
         #expect(GamesMiniGameText.rubyPrizes == [20, 10, 5] && RankingsText.rubyPrizes == GamesMiniGameText.rubyPrizes)
         #expect(code.contains("displayNameCooldownSeconds: TimeInterval = 7 * 24 * 3600"))

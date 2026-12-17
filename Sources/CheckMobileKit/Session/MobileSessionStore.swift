@@ -1209,11 +1209,17 @@ package final class MobileSessionStore {
         if checksServerGate { recheckServerGate(.signedIn) } else { refreshBootstrap() }
     }
 
+    /// 〔C03 2차 · 12-18〕 회전 write 가 access 에서만 실패하고(갱신·정리 삭제 함께 거절 → 오염, 또는 정리 삭제로 비었다) refresh 는 써졌으면
+    /// 금고에 맞는 refresh 가 있다 — access 가 없다고 버리면 멀쩡한 사람이 다시 로그인해야 한다. 이미 만료된 자리표시
+    /// (`SupabaseSession.expiredAccessTokenPlaceholder`)로 세우면 `restoreAndEnter` 의 실행 갱신(만료 임박이면 먼저 갱신)이 그 refresh 로
+    /// 새 토큰을 받고, 그 성공한 write 가 오염 표식도 지운다. refresh 도 없으면(로그아웃 · 둘 다 오염) 그대로 nil(로그인 화면)이다.
+    /// 폰에는 defaults 토큰 사본이 없다 — 오염된 access 는 금고 read 가 이미 nil 로 감춘다(맥의 defaults 폴백 막기와 같은 몫).
     private func restoredSession() -> SupabaseSession? {
-        guard let userID = storage.defaults.string(forKey: AingSharedKeys.userID), !userID.isEmpty,
-              let access = vault.read(AingKeychain.accessTokenKey), !access.isEmpty
-        else { return nil }
+        guard let userID = storage.defaults.string(forKey: AingSharedKeys.userID), !userID.isEmpty else { return nil }
         let refresh = vault.read(AingKeychain.refreshTokenKey)
+        guard let access = SupabaseSession.restoredAccessToken(
+            stored: vault.read(AingKeychain.accessTokenKey), refreshToken: refresh
+        ) else { return nil }
         return SupabaseSession(accessToken: access, refreshToken: refresh, userID: userID)
     }
 

@@ -265,11 +265,11 @@ private func reSource(_ relative: String) throws -> String {
     try String(contentsOf: reRepoRoot.appendingPathComponent(relative), encoding: .utf8)
 }
 
-/// Swift 소스(주석 걷음)에서 `rubyPrizes = [a, b, c]` 를 읽는다. 정확히 한 번 있어야 한다.
-private func reSwiftPrizes(_ relative: String) throws -> [Int] {
+/// Swift 소스(주석 걷음)에서 `<name> = [a, b, c]` 를 읽는다. 정확히 한 번 있어야 한다(U02 뒤로는 코어 `MiniGamePrizePolicy.amounts` 하나).
+private func reSwiftPrizes(_ relative: String, name: String = "rubyPrizes") throws -> [Int] {
     let code = reStripSwift(try reSource(relative))
-    let found = try reMatches(#"static\s+let\s+rubyPrizes\s*=\s*\[([0-9,\s]+)\]"#, in: code)
-    guard found.count == 1 else { throw REError("\(relative) 에 rubyPrizes 상수가 \(found.count)개다(기대 1)") }
+    let found = try reMatches(#"static\s+let\s+"# + name + #"\s*=\s*\[([0-9,\s]+)\]"#, in: code)
+    guard found.count == 1 else { throw REError("\(relative) 에 \(name) 상수가 \(found.count)개다(기대 1)") }
     return reInts(found[0][1])
 }
 
@@ -330,6 +330,9 @@ struct V0351RubyEconomyMigrationTests {
         let server = try #require(try reConstantDefinitions("ruby_prize_amounts").last).value
         #expect(server == [20, 10, 5])
         #expect(CheckMiniGameWindowView.rubyPrizes == server, "맥 상수 \(CheckMiniGameWindowView.rubyPrizes) ≠ 서버 \(server)")
+        // U02(12-18): 숫자의 정본은 코어 `MiniGamePrizePolicy` 한 벌이고 맥은 그것을 읽는다.
+        #expect(MiniGamePrizePolicy.amounts == server)
+        #expect(try reSwiftPrizes("Sources/CheckCore/MiniGamePrizePolicy.swift", name: "amounts") == server)
         // 문구는 상수에서 **유도**된다 — 숫자를 다시 적은 문장이 생기면 여기서 갈린다.
         // 셋째 판 decl-01 #2 · #4 — 바닥은 '자정에 1·2·3등 루비' 한 줄 · 액수는 트로피 줄 말풍선 · '루비 +20 받음' 칩은 뺐다.
         #expect(CheckMiniGameWindowView.prizeCaption == "자정에 1·2·3등 루비")
@@ -339,12 +342,20 @@ struct V0351RubyEconomyMigrationTests {
 
     /// 폰 두 벌은 **모바일 갈래 몫**이다(v0.3.64 명세 — 맥 갈래는 폰 소스를 고치지 않는다). 그래서 따로 둔다: 폰이 20·10·5 로 따라올
     /// 때까지 이 시험 하나만 빨갛고, 맥 짝(위)은 그와 무관하게 초록이다. 지우거나 느슨하게 하지 마라 — 넷이 갈리면 화면이 받지 않을 상금을 말한다.
-    @Test("폰 상금 짝 상수(게임 탭 · 순위 탭)도 서버 가장 나중 정의와 같다 — 모바일 갈래 몫")
+    @Test("폰 상금 짝 상수(게임 탭 · 순위 탭)도 서버 가장 나중 정의와 같다 — 둘 다 코어 `MiniGamePrizePolicy` 한 벌을 읽는다(U02)")
     func phonePrizePairsAgree() throws {
         let server = try #require(try reConstantDefinitions("ruby_prize_amounts").last).value
-        // 폰 두 벌은 이 타깃이 링크하지 않으므로 **소스**를 읽는다(주석 걷음).
-        #expect(try reSwiftPrizes("Sources/CheckMobileKit/Games/GamesText.swift") == server, "폰 게임 탭 상수가 서버와 다르다")
-        #expect(try reSwiftPrizes("Sources/CheckMobileKit/Rankings/RankingsText.swift") == server, "폰 순위 탭 상수가 서버와 다르다")
+        #expect(MiniGamePrizePolicy.amounts == server, "코어 상금 정본이 서버와 다르다")
+        // 폰 두 벌은 이 타깃이 링크하지 않으므로 **소스**를 읽는다(주석 걷음). 숫자를 다시 적지 않고 정본을 읽어야 한다 —
+        // 다시 적으면 정본을 바꿔도 그 탭만 옛 상금을 말한다.
+        for relative in ["Sources/CheckMobileKit/Games/GamesText.swift", "Sources/CheckMobileKit/Rankings/RankingsText.swift"] {
+            let code = reStripSwift(try reSource(relative))
+            #expect(try reMatches(#"static\s+let\s+rubyPrizes\s*=\s*MiniGamePrizePolicy\.amounts\b"#, in: code).count == 1,
+                    "\(relative) 의 상금이 코어 정본을 안 읽는다")
+            #expect(try reMatches(#"static\s+let\s+prizeQuorum\s*=\s*MiniGamePrizePolicy\.quorum\b"#, in: code).count == 1,
+                    "\(relative) 의 정족수가 코어 정본을 안 읽는다")
+            #expect(try reMatches(#"static\s+let\s+rubyPrizes\s*=\s*\["#, in: code).isEmpty, "\(relative) 에 상금 숫자를 다시 적었다")
+        }
     }
 
     @Test("상금 칩(`ChampionRow(… awarded:)`)에 숫자를 직접 적은 자리가 소스 어디에도 없다 — DEBUG 견본까지 상수에서 읽는다")

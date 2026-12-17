@@ -427,16 +427,18 @@ import Testing
             #expect(GamesMiniGameText.pauseSubtitle(kind).contains("기록되지 않아요"),
                     "\(kind.rawValue) 문구가 바뀌었다 — 이 둘은 접으면 점수를 버린다")
         }
-        // "다시 해 주세요"는 복구된다는 뜻인데 토큰이 죽었으면 그 판은 영영 못 올라간다.
-        #expect(GamesMiniGameText.submitTokenDead != GamesMiniGameText.submitFailedConnection)
-        #expect(GamesMiniGameText.submitFailedConnection.contains("다시 해 주세요"))
+        // "다시 해 주세요"는 복구된다는 뜻인데 토큰이 죽었으면 그 판은 영영 못 올라간다. 날을 넘겨 버린 판도 같다(12-18 —
+        // 옛 '연결을 확인하고 다시 해 주세요'는 30분 수명과 함께 없어졌다). 그 글자는 맥과 한 벌이다.
+        #expect(GamesMiniGameText.submitTokenDead != GamesMiniGameText.submitDayPassed)
+        #expect(GamesMiniGameText.submitDayPassed == MiniGameSubmitText.dayPassed, "맥과 다른 글자다")
+        #expect(!GamesMiniGameText.submitDayPassed.contains("다시 해 주세요"))
         #expect(!GamesMiniGameText.submitTokenDead.contains("다시 해 주세요"))
         // 캔버스 안내도 게임별로 갈렸다(테트리스만 탭이 회전이다).
         #expect(GamesMiniGameText.canvasAccessibility(.tetris).contains("회전"))
         #expect(!GamesMiniGameText.canvasAccessibility(.flappy).contains("회전"))
         // ⚠️ status 이름·need_seconds·elapsed_seconds 는 화면에 한 글자도 안 나간다(서버가 "위조 보조 도구"라고 경고해 뒀다).
         let shown = [GamesMiniGameText.submitTokenDead, GamesMiniGameText.submitRefused,
-                     GamesMiniGameText.submitFailedConnection, GamesMiniGameText.pauseCapEnded, GamesMiniGameText.pauseSubtitle(.tetris),
+                     GamesMiniGameText.submitDayPassed, GamesMiniGameText.pauseCapEnded, GamesMiniGameText.pauseSubtitle(.tetris),
                      GamesMiniGameText.howToPlay(.tetris), GamesMiniGameText.canvasAccessibility(.tetris)]
         for text in shown {
             for leak in ["token_", "too_fast", "need_seconds", "elapsed_seconds", "invalid"] {

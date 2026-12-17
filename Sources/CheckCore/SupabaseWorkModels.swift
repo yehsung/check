@@ -2898,7 +2898,9 @@ package struct MiniGameStartRoundResponse: Decodable, Equatable {
 }
 
 /// `minigame_submit_score(p_game, p_score, p_token)` 본문.
-/// **표에 직접 쓰지 않는다** — `authenticated` 는 `minigame_daily_scores` 에 insert/update 권한이 없다.
+/// **표에 직접 쓰지 않는다** — 점수는 이 RPC(판 토큰 대조 · 시간 하한)로만 낸다. ⚠️ 서버는 `authenticated` 의 `minigame_daily_scores`
+/// 직접 insert/update 를 **아직 열어 두었다**(옛 빌드 < 69 용 · `20260914140000_minigame_reopen_legacy_score_writes.sql` · 타이밍바·플래피 행만).
+/// 그 길은 토큰 검사를 건너뛰므로 앱은 절대 쓰지 않는다(닫는 일은 서버 몫 — 2026-11-10 리뷰 S01).
 package struct MiniGameSubmitScoreRequest: Encodable {
     package let pGame: String
     package let pScore: Int

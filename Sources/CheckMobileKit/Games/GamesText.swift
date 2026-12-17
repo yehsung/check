@@ -89,12 +89,11 @@ package enum GamesMiniGameText {
     /// 미니게임 화면은 전환 때문에 그 열거값을 **직접** 읽는다(`hub.boardScope.boardTitle`) — 여기는 같은 값의 별명으로
     /// 남겨 둔다(순위 탭 글자 `RankingsText.miniGameRankTitle` 과 짝을 맞추는 자리이기도 하다).
     package static let rankTitle = "오늘 순위"
-    /// 자정 상품(루비). 서버 `ruby_prize_amounts()` 와 짝인 상수(맥 `MiniGamePanel.rubyPrizes` · 같은 탭 `RankingsText.rubyPrizes`).
-    /// 2026-10-14(1.0.7 · 서버 20261014120000) 20·10·5 → 10·5·3, 2026-10-22(맥 0.3.64 · 서버 20261023131000) 사용자 결정
-    /// ("일반 미니게임 3종 상금루비 올려야할듯 20 10 5 로 다시 해줘")으로 다시 20·10·5. 서버는 금액을 내려 주지 않으므로 바꿀 땐 세 곳을 함께.
-    package static let rubyPrizes = [20, 10, 5]
-    /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(맥 `MiniGamePanel.prizeQuorum`).
-    package static let prizeQuorum = 5
+    /// 자정 상품(루비). 서버 `ruby_prize_amounts()` 와 짝인 상수 — 정본은 코어 `MiniGamePrizePolicy` 한 벌이다(U02 · 맥 `MiniGamePanel.rubyPrizes` ·
+    /// 같은 탭 `RankingsText.rubyPrizes` 도 같은 값을 읽는다). 역사·바꾸는 법은 그 타입 주석.
+    package static let rubyPrizes = MiniGamePrizePolicy.amounts
+    /// 상품 정족수. 서버 `minigame_prize_quorum()` 과 짝인 상수(정본 `MiniGamePrizePolicy.quorum` · 맥 `MiniGamePanel.prizeQuorum`).
+    package static let prizeQuorum = MiniGamePrizePolicy.quorum
     /// 이 게임에 자정 상금이 있는가 — 아잉 탱크는 상금이 없다(설계서 §8.4 · 결정 D5). 없는 게임에서는 상금 줄을 **숨긴다**(거짓 안내 방지).
     package static func showsPrize(_ kind: MiniGameKind) -> Bool { kind != .tank }
 
@@ -138,8 +137,9 @@ package enum GamesMiniGameText {
         return emptyBoard
     }
 
-    /// 인편이 30분 안에 서버에 닿지 못해 버려졌다(연결이 안 돌아왔다). 살아 있는 동안은 `submitRetrying` 이다.
-    package static let submitFailedConnection = "점수를 못 올렸어요 — 연결을 확인하고 다시 해 주세요"
+    /// 판이 끝난 KST 날이 지나도록 서버에 닿지 못해 버려졌다(12-18 — 그 전에는 30분이었고 글자가 "연결을 확인하고 다시 해 주세요"였다).
+    /// 살아 있는 동안은 `submitRetrying` 이다. 글자는 맥과 한 벌(`MiniGameSubmitText.dayPassed`).
+    package static let submitDayPassed = MiniGameSubmitText.dayPassed
     /// 서버 거절 — 맥 `performSubmitMiniGameScore` 와 같은 문장. status 이름·need_seconds 는 화면에 싣지 않는다.
     package static let submitRefused = "점수를 못 올렸어요"
     /// 인편이 살아 있다(네트워크 실패 · `too_fast` · 토큰 대기) — **아직 지지 않았고 곧 다시 보낸다.**
@@ -151,8 +151,8 @@ package enum GamesMiniGameText {
     package static let submitRetrying = "점수를 올리는 중이에요 — 잠깐만요"
     /// 토큰이 죽어 **그 판은 영영 못 올리는** 거절(`no_token`·`token_expired`).
     ///
-    /// `submitFailedConnection` 과 **일부러 문장을 가른다**: "다시 해 주세요"는 복구된다는 뜻인데 토큰이 죽었으면
-    /// 이번 판은 어떤 재시도로도 안 올라간다. 그걸 "다시 해 주세요"로 그리면 사용자는 없는 복구를 기다린다.
+    /// "다시 해 주세요"(복구된다는 뜻)를 쓰지 않는다: 토큰이 두 번 죽었으면 이번 판은 어떤 재시도로도 안 올라간다.
+    /// 그걸 "다시 해 주세요"로 그리면 사용자는 없는 복구를 기다린다. 첫 번은 새 토큰으로 되살린다(`submitRetrying`).
     package static let submitTokenDead = "이번 판은 순위에 못 올렸어요 — 다음 판부터 다시 올라가요"
 
     // MARK: 일시정지(맥과 같은 문장 — `CheckMiniGameWindowView.pauseTitle` · `resumeAction` · `quitAction`)

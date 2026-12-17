@@ -488,7 +488,7 @@ struct GamesMiniGamePauseTests {
         await harness.tearDown()
     }
 
-    @Test("상한 문구는 토큰을 든 판에만 — 오래 나가 있어 토큰이 죽은 판은 '못 올렸어요'이고 제출도 없다")
+    @Test("상한 문구는 토큰을 든 판에만 — 오래 나가 있어 토큰이 죽은 판은 '올리는 중'이고 새 토큰으로 올라간다(12-18)")
     func anExpiredTokenIsToldTheTruthOnTheCap() async throws {
         let harness = GamesHarness(label: "pause-dead-cap")
         let controller = try await startRound(harness, .tetris)
@@ -496,14 +496,19 @@ struct GamesMiniGamePauseTests {
         harness.clock.advance(MiniGameSubmitRules.pendingTTL + 1)
         harness.model.sceneDidBecomeActive()
         #expect(!controller.isPlaying)
-        #expect(harness.hub.submitNotice == GamesMiniGameText.submitTokenDead, "안 올라간 점수를 기록했다고 말했다")
-        await harness.barrier()
-        #expect(submits(harness).isEmpty, "죽은 토큰을 보냈다")
-        #expect(harness.hub.localBest[.tetris] == 7, "로컬 최고는 올라야 한다")
+        // 30분 넘은 토큰은 토큰만 버린다 — 점수는 토큰을 기다리는 인편이 되어 새 토큰으로 올라간다(맥 `recordMiniGameScore` 와 같은 길).
+        // 토큰을 든 판이 아니므로 '기록했어요'(상한 문구)로 덮지 않는다 — 아직 서버가 받지 않았다.
+        #expect(harness.hub.submitNotice == GamesMiniGameText.submitRetrying, "\(harness.hub.submitNotice ?? "nil")")
+        #expect(await baseWaitUntil { submits(harness).count == 1 }, "토큰이 늙었다고 점수를 버렸다")
+        #expect(submits(harness)[0].contains("tok-2") && !submits(harness)[0].contains("tok-1"), "30분 넘은 토큰으로 보냈다: \(submits(harness))")
+        #expect(submits(harness)[0].contains(#""p_score":7"#))
+        #expect(await baseWaitUntil { harness.hub.pendingSubmit == nil })
+        // 로컬 최고는 판이 끝날 때 7 로 오르고, 제출이 통과하면 서버가 확정한 최고(스텁 55)까지 오른다 — 내려가지만 않으면 된다.
+        #expect((harness.hub.localBest[.tetris] ?? 0) >= 7, "로컬 최고는 올라야 한다")
         await harness.tearDown()
     }
 
-    @Test("상한 없는 플래피가 30분 넘게 얼었다 끝나면 '이번 판은 순위에 못 올렸어요'로 끝난다")
+    @Test("상한 없는 플래피가 30분 넘게 얼었다 끝나도 버리지 않는다 — 새 토큰으로 올라간다(12-18)")
     func aFlappyRoundFrozenPastTheTokenTTLIsToldTheTruth() async throws {
         let harness = GamesHarness(label: "pause-dead-flappy")
         let controller = try await startRound(harness, .flappy)
@@ -516,9 +521,9 @@ struct GamesMiniGamePauseTests {
         #expect(controller.pauseState == .none)
         gamesDrive(controller, from: harness.clock.now, frames: 60 * 20) { $0.flappy.phase == .result }
         #expect(controller.flappy.phase == .result, "전제: 판이 끝났다")
-        #expect(harness.hub.submitNotice == GamesMiniGameText.submitTokenDead)
-        await harness.barrier()
-        #expect(submits(harness).isEmpty)
+        #expect(harness.hub.submitNotice != GamesMiniGameText.submitTokenDead, "살아 있는 점수를 못 올렸다고 말했다")
+        #expect(await baseWaitUntil { submits(harness).count == 1 }, "토큰이 늙었다고 점수를 버렸다")
+        #expect(submits(harness)[0].contains("tok-2"), "30분 넘은 토큰으로 보냈다: \(submits(harness))")
         await harness.tearDown()
     }
 
@@ -820,20 +825,34 @@ struct GamesMiniGamePauseTests {
         await harness.tearDown()
     }
 
-    @Test("임시 항목: 토큰 수명을 넘긴 채 되살아나면 보내지 않고 다음에 화면을 열 때 말한다")
+    @Test("임시 항목: 토큰 수명(30분)을 넘긴 채 되살아나면 토큰만 버리고 새 토큰으로 올린다 · 날을 넘겼으면 보내지 않고 다음에 화면을 열 때 말한다")
     func anExpiredOrphanedDraftIsDroppedAndTold() async throws {
+        // 같은 KST 날 — 30분 넘은 토큰은 버리고 점수는 새 토큰으로 올라간다(12-18).
+        let sameDay = GamesHarness(label: "pause-orphan-stale-token")
+        configure(sameDay)
+        gamesServeRoundTokens(sameDay, prefix: "tok-new")
+        let stale = sameDay.clock.now.addingTimeInterval(-(MiniGameSubmitRules.pendingTTL + 60))
+        let staleDraft = MiniGamePendingSubmit(id: UUID(), kind: .tetris, score: 9, token: "tok-old", tokenIssuedAt: stale, recordedAt: stale, attempts: 0)
+        sameDay.storage.defaults.set(try JSONEncoder().encode(staleDraft), forKey: GamesMiniGameHub.pauseDraftKey(userID: GamesHarness.userID))
+        await sameDay.signIn()
+        #expect(await baseWaitUntil { submits(sameDay).count == 1 }, "토큰이 늙었다고 점수를 버렸다")
+        #expect(submits(sameDay)[0].contains("tok-new-1") && !submits(sameDay)[0].contains("tok-old"), "죽은 토큰을 보냈다: \(submits(sameDay))")
+        #expect(draftData(sameDay) == nil)
+        await sameDay.tearDown()
+
+        // 판이 끝난 KST 날을 넘겼다 — 서버가 오늘 날짜로 적으므로 보내지 않고, 다음에 화면을 열 때 한 번 말한다.
         let harness = GamesHarness(label: "pause-orphan-expired")
         configure(harness)
         gamesServeRoundTokens(harness, prefix: "tok-new")
-        let old = harness.clock.now.addingTimeInterval(-(MiniGameSubmitRules.pendingTTL + 60))
+        let old = harness.clock.now.addingTimeInterval(-24 * 60 * 60)
         let draft = MiniGamePendingSubmit(id: UUID(), kind: .tetris, score: 9, token: "tok-old", tokenIssuedAt: old, recordedAt: old, attempts: 0)
         harness.storage.defaults.set(try JSONEncoder().encode(draft), forKey: GamesMiniGameHub.pauseDraftKey(userID: GamesHarness.userID))
         await harness.signIn()
         await harness.barrier()
-        #expect(submits(harness).isEmpty, "죽은 토큰을 보냈다")
+        #expect(submits(harness).isEmpty, "날을 넘긴 판을 보냈다 — 다른 날 순위표에 들어간다")
         #expect(draftData(harness) == nil)
         harness.hub.openScreen(.tetris)
-        #expect(harness.hub.submitNotice == GamesMiniGameText.submitFailedConnection, "그 판이 사라진 것을 아무도 말하지 않는다")
+        #expect(harness.hub.submitNotice == GamesMiniGameText.submitDayPassed, "그 판이 사라진 것을 아무도 말하지 않는다")
         #expect(harness.hub.localBest[.tetris] == 9, "로컬 최고까지 잃었다")
         await harness.tearDown()
     }

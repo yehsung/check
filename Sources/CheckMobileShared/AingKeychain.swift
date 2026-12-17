@@ -20,6 +20,10 @@ public enum AingKeychain {
     /// 로그아웃 때 서버에 다 알리지 못한 정리(unregister_device · logout?scope=local)의 장부(JSON 배열). 옛 세션 토큰이 들어 있어
     /// 공용 suite 가 아니라 키체인에 둔다. **위젯은 읽지 않는다.** 앱이 실행·active·로그인 때 갚고 비운다(`MobileSessionStore`).
     public static let signOutCleanupKey = "aingcheck.session.signOutCleanup"
+    /// 〔C03 2차 · 12-18〕 금고의 '없다 > 낡았다'(오염 표식) 규칙을 **따르지 않는** 칸 — 낡은 값이 없는 값보다 안전하다.
+    /// 정리 장부의 옛 값은 갚을 일의 상위 집합이고(줄마다 다시 해도 된다 — 감추면 못 한 기기 해제가 사라져 앞 계정 메시지가 잠금 화면에
+    /// 계속 뜬다), 설치 식별자는 한 번 정하면 바뀌지 않는 값이다(감추면 새 id 로 기기 행이 는다). 토큰 칸은 절대 넣지 않는다.
+    public static let staleTolerantKeys: Set<String> = [signOutCleanupKey, installationIDKey]
 }
 
 /// 문자열 비밀 금고의 최소 계약. 코어 `TokenVault` 와 모양이 같다 — 앱 모듈이 `KeychainTokenVault` 를 여기에 적합시킨다.

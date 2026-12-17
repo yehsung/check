@@ -17,6 +17,8 @@ import Testing
 //   · 제보 진단 줄이 지금 쓰는 게이트를 읽는다(S02).
 //   · (리뷰 12-18) 뚜껑 · 인터넷 끊김 사이 사람이 폰에서 끝낸 근무(사유 없음)는 잇지 않는다 · 스캐빈저가 먼저 닫은 흔한 잠자기는 잇는다 ·
 //     다른 기기 근무를 받아 오면 재개 대상이 끝난다 · 이 맥의 7분 정리(재실행 뒤)는 잇지 않는다 · 서버 행 판정표.
+//   · (리뷰 12-18 남은 틈) 넛지 30분 재개(자동 시작 스위치 뒤)도 되열기 전에 같은 서버 행 검사를 한다 — 뚜껑 · 인터넷 끊김 사이 폰에서
+//     끝낸 근무는 되열지 않고 넛지의 새 근무(지금 시각)로 떨어진다 · 사람이 아무것도 안 한 뚜껑은 예전처럼 되연다(GET 하나만 더).
 
 private let userID = "00000000-0000-0000-0000-000000000002"
 /// KST 2026-08-16 11:13:20 — 자정에서 멀다(클리핑 · 날짜 조건 개입 없음). 벽시계를 읽지 않는다.
@@ -726,6 +728,135 @@ struct V0409AutoCloseResumeTests {
         #expect(store.currentSessionID != sessionID)
         await drain(store)
         #expect(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID }?.isOpen == false)
+    }
+
+    // MARK: - 7-2. (리뷰 12-18 남은 틈) 넛지 30분 재개도 되열기 전에 같은 서버 행 검사를 한다
+
+    /// 넛지 30분 재개(`resumeRecentlyClosedSession` — 자동 시작 스위치 뒤 · 큐 밖 왕복)를 한 번 태우고, 그 사이 work_sessions 로 나간 요청을 돌려준다.
+    private func nudgeResume(_ store: WorkTimerStore, host: String) async throws -> [URLRequest] {
+        let before = URLProtocolStub.requests(forHost: host).count
+        let task = try #require(store.resumeRecentlyClosedSession(), "전제: 넛지 재개 대상이 서 있다")
+        await task.value
+        return Array(URLProtocolStub.requests(forHost: host).dropFirst(before)).filter { $0.url?.path == "/rest/v1/work_sessions" }
+    }
+
+    private func queryItems(_ request: URLRequest) -> [URLQueryItem] {
+        request.url.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false)?.queryItems } ?? []
+    }
+
+    /// 넛지 길에 더한 GET 하나 — 그 행 하나를 id + 나로 읽고, 팀으로 넓히지 않는다(개인정보 계약의 예외 그대로).
+    private func expectCloseFactsLookup(_ request: URLRequest?, sessionID: String, _ label: String) {
+        let items = request.map(queryItems) ?? []
+        #expect(request?.httpMethod == "GET", "\(label): 넛지 재개가 서버 행을 읽지 않았다")
+        #expect(items.first { $0.name == "id" }?.value == "eq.\(sessionID)", "\(label): \(items)")
+        #expect(items.first { $0.name == "user_id" }?.value == "eq.\(userID)", "\(label): \(items)")
+        #expect(items.first { $0.name == "select" }?.value?.contains("auto_closed_reason") == true, "\(label): \(items)")
+        #expect(!items.contains { $0.name == "team_id" }, "\(label): 팀 범위로 읽었다")
+    }
+
+    @Test func phoneStopThenNudgeDoesNotReopen() async throws {
+        // 자동 시작 스위치를 켠 사람. 뚜껑을 닫은 · 인터넷이 끊긴 사이 폰에서 [근무 종료](사유 없음) → 맥으로 돌아와 5분 쓰면 넛지가 발화한다.
+        // 예전엔 넛지 재개가 그 행을 되열어 사람이 끝낸 뒤의 시간이 근무가 됐다. 이제 되열지 않고, 재개 대상이 없을 때의 넛지와 같은
+        // 새 근무(지금 시각)를 연다. 그 행은 사람이 끝낸 그대로(끝 시각 · 사유 없음).
+        for variant in ["lid", "internet"] {
+            let host = "start-conflict-v0409-nudge-phone-stop-\(variant)"
+            URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+            let clock = ACClock(t0)
+            let store = makeStore(host: host, clock: clock)
+            defer { cancelTasks(store) }
+            let phoneStop: Date
+            let sessionID: String
+            let nudgeAt: Date
+            if variant == "lid" {
+                let lidClosed = t0.addingTimeInterval(3_600)
+                phoneStop = lidClosed.addingTimeInterval(3 * 60)
+                let wake = lidClosed.addingTimeInterval(20 * 60)
+                sessionID = try #require(await workThenSleep(
+                    store, clock: clock, lidClosed: lidClosed, wake: wake,
+                    whileAsleep: { id in closeRow(host: host, id: id, endedAt: phoneStop, reason: nil) }
+                ).flatMap(WorkTimerStore.canonicalSessionID))
+                #expect(store.lastAutoClosedReason == .sleep, "\(variant): 전제 — 맥은 저절로 끝났다고 믿는다")
+                // 깨어난 뒤 5분을 써야 넛지가 발화한다 — 그새 잠자기 종료는 큐를 떠났다(닫힌 행이라 그 행을 못 건드린다).
+                await drain(store)
+                nudgeAt = wake.addingTimeInterval(5 * 60)
+            } else {
+                phoneStop = t0.addingTimeInterval(3_600)
+                let reconnect = phoneStop.addingTimeInterval(12 * 60)
+                sessionID = try #require(await workThenInternetDrop(
+                    store, host: host, clock: clock, seen: phoneStop, reconnect: reconnect, serverReason: nil
+                ))
+                #expect(store.lastAutoClosedReason == .abandoned, "\(variant): 전제 — 맥은 무신호 마감으로 읽는다")
+                nudgeAt = reconnect.addingTimeInterval(5 * 60)
+            }
+            clock.now = nudgeAt
+            #expect(store.canResumeRecentlyClosedSession(), "\(variant): 전제 — 넛지 30분 창 안")
+            let todayBefore = store.todayDuration(at: nudgeAt)
+
+            let sent = try await nudgeResume(store, host: host)
+            // 사이 세션 GET → 그 행 GET(새) 다음 되열기 PATCH 가 없다.
+            #expect(sent.count >= 2, "\(variant): \(sent.map { $0.httpMethod ?? "" })")
+            #expect(sent.first.map(queryItems)?.contains { $0.name == "or" } == true, "\(variant): 사이 세션 검사가 먼저가 아니다")
+            expectCloseFactsLookup(sent.count > 1 ? sent[1] : nil, sessionID: sessionID, variant)
+            #expect(!sent.contains { request in
+                request.httpMethod == "PATCH" && queryItems(request).contains { $0.name == "id" && $0.value == "eq.\(sessionID)" }
+            }, "\(variant): 사람이 끝낸 근무에 되열기 PATCH 를 냈다")
+            #expect(store.lastAutoClosedSessionID == nil, "\(variant): 재개 대상이 남았다(다음 넛지가 또 되열려 든다)")
+            #expect(store.startedAt == nudgeAt, "\(variant): 넛지의 새 근무(지금 시각)로 떨어지지 않았다")
+            #expect(store.currentSessionID != sessionID, "\(variant)")
+            #expect(store.snapshot.isWorking, "\(variant)")
+            #expect(store.ownsCurrentSessionStrongly, "\(variant)")
+            #expect(store.todayDuration(at: nudgeAt) == todayBefore, "\(variant): 사람이 끝낸 뒤의 시간이 오늘에 들어왔다")
+            await drain(store)
+
+            let rows = URLProtocolStub.startConflictRows(forHost: host)
+            let closed = try #require(rows.first { $0.id == sessionID })
+            #expect(closed.isOpen == false, "\(variant): 사람이 끝낸 근무를 되열었다")
+            #expect(closed.endedAt == isoString(phoneStop), "\(variant): 사람이 끝낸 시각이 바뀌었다: \(closed)")
+            #expect(closed.autoClosedReason == nil, "\(variant)")
+            #expect(rows.filter(\.isOpen).count == 1, "\(variant): \(rows)")
+            #expect(openInserts(host: host).count == 2, "\(variant): 새 근무를 열지 않았다")
+            #expect(store.pendingItems.isEmpty, "\(variant)")
+        }
+    }
+
+    @Test func honestLidCloseThenNudgeReopensAsBefore() async throws {
+        // 대조: 사람이 아무것도 안 했으면 넛지 재개는 예전처럼 그 행을 되연다(같은 id · 원래 시작 · 새 행 없음). 요청은 예전 그대로에
+        // 그 행 GET 하나만 더해진다 — 사이 세션 GET → 그 행 GET → 되열기 PATCH(id + user_id).
+        let host = "start-conflict-v0409-nudge-honest-lid"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+        let clock = ACClock(t0)
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        let lidClosed = t0.addingTimeInterval(3_600)
+        let wake = lidClosed.addingTimeInterval(20 * 60)
+        let sessionID = try #require(await workThenSleep(
+            store, clock: clock, lidClosed: lidClosed, wake: wake
+        ).flatMap(WorkTimerStore.canonicalSessionID))
+        await drain(store)
+        let row = try #require(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID })
+        #expect(row.autoClosedReason == "sleep" && row.endedAt == isoString(lidClosed), "전제: 잠자기 종료가 그 행을 닫았다: \(row)")
+        let nudgeAt = wake.addingTimeInterval(5 * 60)
+        clock.now = nudgeAt
+
+        let sent = try await nudgeResume(store, host: host)
+        #expect(sent.map { $0.httpMethod ?? "" } == ["GET", "GET", "PATCH"], "\(sent.map { $0.httpMethod ?? "" })")
+        #expect(sent.first.map(queryItems)?.contains { $0.name == "or" } == true)
+        expectCloseFactsLookup(sent.count > 1 ? sent[1] : nil, sessionID: sessionID, "honest")
+        if sent.count > 2 {
+            #expect(queryItems(sent[2]).map(\.name) == ["id", "user_id"])
+            #expect(queryItems(sent[2]).first { $0.name == "id" }?.value == "eq.\(sessionID)")
+        }
+        #expect(store.currentSessionID == sessionID, "사람이 끝내지 않은 뚜껑을 넛지가 되열지 않았다")
+        #expect(store.startedAt == t0)
+        #expect(store.syncMessage == "근무 재개됨")
+        #expect(store.ownsCurrentSessionStrongly)
+        #expect(store.lastAutoClosedSessionID == nil)
+        #expect(store.todayDuration(at: nudgeAt) == 3_600 + 25 * 60)
+        await drain(store)
+        let rows = URLProtocolStub.startConflictRows(forHost: host)
+        #expect(rows.count == 1, "새 행이 생겼다: \(rows)")
+        #expect(rows.first?.isOpen == true, "서버의 그 세션이 다시 열리지 않았다")
+        #expect(openInserts(host: host).count == 1)
     }
 
     // MARK: - 8. 제보 진단 줄은 지금 쓰는 게이트를 읽는다(S02)

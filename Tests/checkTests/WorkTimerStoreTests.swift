@@ -1720,11 +1720,11 @@ func reloginRestoresSessionIDSoHeartbeatResumes() async {
     #expect(store.adoptedRemoteSession)
 }
 
-// MARK: - D3: 본인 죽은 세션 자동 마감 + 되돌리기
+// MARK: - D3: 본인 죽은 세션 자동 마감 + (0.4.9) 넛지는 되열지 않고 새 근무
 
 @MainActor
 @Test
-func abandonedOwnSessionIsAutoClosedAndResumable() async {
+func abandonedOwnSessionIsAutoClosedAndTheNudgeOpensAFreshSession() async {
     let testHost = "abandoned-session-test"
     let store = makeStubStore(host: testHost)
     // 이 호스트군의 픽스처는 **박힌 날짜**(2026-01-01)를 쓴다. 자동 재개는 마감 세션의 ended_at 기준
@@ -1749,10 +1749,17 @@ func abandonedOwnSessionIsAutoClosedAndResumable() async {
     }
     #expect(closedWithPatch)
 
+    // 0.4.9(리뷰 12-18 남은 틈): 넛지 재개도 되열기 전에 그 행을 id + 나로 읽어 사유를 본다. 이 7분 정리(stopWork)는 서버 행에
+    // 사유를 남기지 않아 '사람이 폰에서 끝냄'과 못 가른다 — 되열지 않고 넛지의 새 근무(지금 시각)로 떨어진다(안전한 쪽).
+    let patchesBefore = URLProtocolStub.requests(forHost: testHost).filter { $0.httpMethod == "PATCH" }.count
     await store.performResumeRecentlyClosedSession()
 
-    #expect(store.startedAt != nil)
-    #expect(store.currentSessionID == "50000000-0000-0000-0000-000000000001")
+    #expect(URLProtocolStub.requests(forHost: testHost).contains {
+        $0.httpMethod == "GET" && ($0.url?.query ?? "").contains("id=eq.50000000-0000-0000-0000-000000000001")
+    }, "넛지 재개가 서버 행을 읽지 않았다")
+    #expect(URLProtocolStub.requests(forHost: testHost).filter { $0.httpMethod == "PATCH" }.count == patchesBefore, "되열기 PATCH 를 냈다")
+    #expect(store.startedAt == URLProtocolStub.abandonedFixtureNow)
+    #expect(store.currentSessionID != "50000000-0000-0000-0000-000000000001")
     #expect(!store.canResumeRecentlyClosedSession())
     #expect(store.snapshot.isWorking)
 }
@@ -1975,7 +1982,9 @@ func autoCloseResumeSubtractsRestoredSessionFromTodayAccumulation() async {
     // 회귀 지점: 자동 마감 뒤 정상 폴링 1회가 accumulatedSeconds 를 서버 오늘 합계(= 방금 마감된 세션 **포함**)로
     // 채운 상태에서 [되돌리기]를 누르면, 그 세션이 다시 진행 세션이 되는데도 누적에서 빠지지 않아
     // todayDuration 이 같은 구간을 두 번 셌다(메뉴바 라벨·팝오버 큰 타이머·캐릭터 오버레이가 일제히 약 2배).
-    let testHost = "abandoned-session-test"
+    // 상태 있는 스텁(start-conflict): 넛지 재개는 되열기 전에 그 행을 id + 나로 읽어 사유를 본다(0.4.9) — 그 행은 서버가 무신호로
+    // 닫은 그대로(사유 abandoned · 끝 시각 = 마감 시각)여야 되연다. 아래에서 시각을 정한 뒤 행을 세운다.
+    let testHost = "start-conflict-autoclose-resume-subtract"
     let store = makeStubStore(host: testHost)
     defer {
         store.tickerTask?.cancel()
@@ -1991,6 +2000,13 @@ func autoCloseResumeSubtractsRestoredSessionFromTodayAccumulation() async {
     let dayStart = TeamWeeklyGoal.koreanDayStart(for: now)
     let sessionStart = max(dayStart, now.addingTimeInterval(-7_200))
     let closedSeconds = max(0, Int(now.timeIntervalSince(sessionStart)))
+    let iso = ISO8601DateFormatter()
+    URLProtocolStub.resetStartConflictFixture(forHost: testHost, rows: [
+        URLProtocolStub.StartConflictRow(
+            id: "50000000-0000-0000-0000-000000000001", startedAt: iso.string(from: sessionStart), endedAt: iso.string(from: now),
+            durationSeconds: closedSeconds, autoClosedReason: "abandoned"
+        )
+    ])
 
     // '자동 마감 → 폴링 1회 반영' 직후 상태: 누적이 방금 마감된 세션까지 포함한다.
     store.startedAt = nil
@@ -2042,8 +2058,9 @@ private func pinClock(_ store: WorkTimerStore, to now: Date) {
 ///   '오늘 라이브'는 자정부터 재는데 '오늘 몫'은 자정 이후 조각만이라, 계약이 멀쩡해도 부등식이 성립하지
 ///   않는다). 예전엔 이 구분 없이 모든 실행에 걸어 두어 매일 밤 00시대에 확정 실패했다 —
 ///   부등식을 약화시키는 대신, **그것이 뜻을 갖는 배치**를 명시하고 거기서는 그대로 강하게 건다.
+///   (0.4.9 부터 이 7분 정리 뒤 넛지는 되열지 않아 그 부등식은 빠졌다 — 남은 것은 그 배치에서 '오늘 몫'이 0 이 아니라는 전제 점검이다.)
 @MainActor
-private func assertAutoCloseAddsClosedPortionAndUndoRestoresIt(
+private func assertAutoCloseAddsClosedPortionAndNudgeKeepsIt(
     host: String,
     sessionLiesInsideToday: Bool = true
 ) async {
@@ -2071,31 +2088,27 @@ private func assertAutoCloseAddsClosedPortionAndUndoRestoresIt(
 
     await store.performResumeRecentlyClosedSession()
 
-    // 되돌리면 그 몫은 누적에서 빠지고 진행분으로만 센다 → 오늘 누적은 그대로 이어진다(2배 금지).
-    #expect(store.accumulatedSeconds == 0)
-    #expect(store.startedAt != nil)
-    let restored = store.startedAt ?? store.displayNow
-    let liveExpected = max(
-        0,
-        Int(store.displayNow.timeIntervalSince(max(restored, TeamWeeklyGoal.koreanDayStart(for: store.displayNow))))
-    )
-    #expect(store.todayDuration == liveExpected)
+    // 0.4.9(리뷰 12-18 남은 틈): 이 7분 정리(stopWork)는 서버 행에 사유를 남기지 않는다 — 넛지 재개의 서버 행 검사가 '사람이 폰에서
+    // 끝냄'과 못 가르므로 되열지 않고 넛지의 새 근무(지금 시각)로 떨어진다. 마감분의 '오늘 몫'은 누적에 그대로 남고 새 근무는 0초부터다
+    // → 오늘 표시는 마감 직후 그대로 이어진다(빠짐도 이중 계상도 없다). 되연 세션의 몫 빼기는 autoCloseResumeSubtracts… ·
+    // V0409AutoCloseResumeTests(넛지 · [근무 시작] 두 길)가 잰다.
+    #expect(store.startedAt == fixture.now)
+    #expect(store.accumulatedSeconds == expected)
+    #expect(store.lastAutoClosedSeconds == 0)
+    #expect(store.lastAutoClosedSessionID == nil)
+    #expect(store.todayDuration == expected)
     guard sessionLiesInsideToday else { return }
-    #expect(expected > 0, "이 배치는 '오늘 몫'이 0 이라 아래 크기 단언이 공허해진다")
-    #expect(store.todayDuration < expected * 2 - 60)
-    // 이중 계상 회귀(되돌리기가 누적에서 몫을 빼지 않던 버그)가 만들던 **바로 그 값**을 못 박는다.
-    // 위 등호 단언과 겹치지만, 무엇이 틀렸을 때 이 테스트가 빨개지는지가 실패 메시지에 그대로 남는다.
-    #expect(store.todayDuration != expected + liveExpected)
+    #expect(expected > 0, "이 배치는 '오늘 몫'이 0 이라 위 등호 단언이 공허해진다")
 }
 
 @MainActor
 @Test
-func autoCloseAddsClosedSessionToTodayAccumulationAndUndoRestoresIt() async {
+func autoCloseAddsClosedSessionToTodayAccumulationAndTheNudgeKeepsIt() async {
     // 자동 마감은 마감한 세션의 '오늘 몫'을 누적에 더해야 한다(서버 스냅샷의 today 는 마감 **전** 값이라
     // 그 세션이 빠져 있다). 그래야 마감 직후 표시가 세션 몫만큼 꺼지지 않고, 이어서 도착할 폴링값과도 같아진다.
-    // 그리고 되돌리기는 그 몫을 정확히 도로 뺀다(폴링 전에 눌러도 이중 계상 없음).
+    // 0.4.9: 이 7분 정리 뒤 넛지는 되열지 않고 새 근무를 연다 — 그 몫은 누적에 그대로 남는다(빠짐 · 이중 계상 없음).
     // 기준 배치: KST 정오 고정 — 자정 클리핑이 개입하지 않는다.
-    await assertAutoCloseAddsClosedPortionAndUndoRestoresIt(host: URLProtocolStub.staleTodayNoonHost)
+    await assertAutoCloseAddsClosedPortionAndNudgeKeepsIt(host: URLProtocolStub.staleTodayNoonHost)
 }
 
 @MainActor
@@ -2105,7 +2118,7 @@ func autoCloseAddsClosedSessionToTodayAccumulationJustAfterMidnight() async {
     // KST 00:45 고정 + 00:05 에 시작한 세션(= 자정 뒤 시작). 벽시계로 돌던 시절엔 이 시간대에
     // '2시간 전 시작'이 자정으로 잘려 기대 몫이 붕괴했지만, 계약 자체는 아무 문제가 없었다 —
     // 무너진 것은 테스트의 기대값 계산이었다는 사실을 이 테스트가 고정한다.
-    await assertAutoCloseAddsClosedPortionAndUndoRestoresIt(host: URLProtocolStub.staleTodayAfterMidnightHost)
+    await assertAutoCloseAddsClosedPortionAndNudgeKeepsIt(host: URLProtocolStub.staleTodayAfterMidnightHost)
 }
 
 /// **하루 전 구간 스윕.** 같은 시나리오(2시간 세션 + 8분 신호 두절)를 KST 자정으로부터 0분~1439분의
@@ -2117,7 +2130,7 @@ func autoCloseAddsClosedSessionToTodayAccumulationJustAfterMidnight() async {
 @MainActor
 @Test(arguments: [0, 5, 8, 13, 14, 20, 59, 119, 120, 121, 180, 360, 720, 1080, 1427, 1439])
 func autoCloseTodayPortionContractHoldsAtEveryPositionOfTheKoreanDay(minutesAfterMidnight: Int) async {
-    await assertAutoCloseAddsClosedPortionAndUndoRestoresIt(
+    await assertAutoCloseAddsClosedPortionAndNudgeKeepsIt(
         host: URLProtocolStub.staleTodaySweepHost(minutesAfterMidnight: minutesAfterMidnight),
         // 2시간 전 시작이 오늘 안에 온전히 들어오는 것은 02:00(=120분) 이후다.
         sessionLiesInsideToday: minutesAfterMidnight >= 120
@@ -2153,11 +2166,11 @@ func autoCloseTodayPortionIsClippedToZeroWhenTheClosedRunBelongsToYesterday() as
 
     await store.performResumeRecentlyClosedSession()
 
-    // 되돌리면 세션이 다시 흐르지만, 오늘 표시는 **자정 이후분만**이다(= 5분).
-    let sinceMidnight = Int(fixture.now.timeIntervalSince(fixture.koreanDayStart))
-    #expect(store.startedAt == fixture.sessionStart)
+    // 0.4.9: 이 7분 정리는 서버 행에 사유를 남기지 않아 넛지가 되열지 않고 새 근무(지금 = 00:05)를 연다 — 어제 구간은 오늘에 얹히지 않고
+    // 새 근무는 0초부터다(되연 세션의 자정 클리핑은 이 길에서 더는 닿지 않는다).
+    #expect(store.startedAt == fixture.now)
     #expect(store.accumulatedSeconds == 0)
-    #expect(store.todayDuration == sinceMidnight)
+    #expect(store.todayDuration == 0)
     // 클리핑이 빠지면 이 값이 된다(어제 몫까지 오늘로 계상) — 그 값이 아님을 못 박는다.
     #expect(store.todayDuration < Int(fixture.now.timeIntervalSince(fixture.sessionStart)))
 }

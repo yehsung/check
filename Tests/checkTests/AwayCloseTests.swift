@@ -696,8 +696,18 @@ func nudgeAutoStartResumesTheRecentSessionInsteadOfOpeningASecondOne() async thr
     #expect(ordered.lastAutoClosedSessionID == sessionID, "재개 경로로 갔다면 대상은 왕복이 끝날 때까지 살아 있다")
 
     // (B) 결과: 같은 진입점의 왕복이 끝나면 **옛 세션 그대로** 살아난다(새 ID 가 아니다).
+    //     상태 있는 스텁(start-conflict): 넛지 재개는 되열기 전에 그 행을 id + 나로 읽어 사유를 본다(0.4.9) — 서버가 무신호로 닫은
+    //     그대로(사유 abandoned · 끝 시각 = 마감 시각)인 행을 세운다. 사유 없는 행(폰 [근무 종료])이면 되열지 않는다(V0409 시험).
+    let resumeHost = "start-conflict-afk-nudge-resume"
+    let iso = ISO8601DateFormatter()
+    URLProtocolStub.resetStartConflictFixture(forHost: resumeHost, rows: [
+        URLProtocolStub.StartConflictRow(
+            id: sessionID, startedAt: iso.string(from: closedStart), endedAt: iso.string(from: closedEnd),
+            durationSeconds: Int(closedEnd.timeIntervalSince(closedStart)), autoClosedReason: "abandoned"
+        )
+    ])
     let resumeClock = AFKClock(now)
-    let store = afkStore(host: "afk-nudge-resume", clock: resumeClock)
+    let store = afkStore(host: resumeHost, clock: resumeClock)
     armResumeTarget(store, endedAt: closedEnd)
     defer {
         store.tickerTask?.cancel()

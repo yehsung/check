@@ -24,7 +24,10 @@ import Foundation
 //    근무가 된다. 그래서 이 길의 `.reopen` 은 사유를 싣고(`PendingWorkItem.autoCloseReason`), 되열기 전에 그 행 하나를 id 로 읽어
 //    (`fetchMySessionCloseFacts`) `autoClosedRowAllowsResume` 가 보게 한다 — 사유가 sleep · abandoned 이고 끝 시각이 이 맥이 아는
 //    마감 시각보다 늦지 않아야(60초 여유) 되연다. 아니면 누른 시각으로 새 근무(그 행은 사람이 끝낸 그대로 남는다).
-//    5분 이어 가기 · 넛지 30분 재개의 요청 바이트는 그대로다(사유 없는 `.reopen` 은 이 조회를 하지 않는다).
+//    5분 이어 가기의 요청 바이트는 그대로다(사유 없는 `.reopen` 은 이 조회를 하지 않는다).
+//    넛지 30분 재개(자동 시작 스위치 뒤)도 **같은 읽기 · 같은 판정자**를 되열기 전에 본다(`autoClosedRowStillAllowsResume` — 리뷰 12-18
+//    남은 틈): 막히면 재개 대상이 없을 때와 같은 넛지의 새 근무(`start`)로 떨어진다. 그 길에 더한 것은 이 GET 하나다(사이 세션 GET ·
+//    되열기 PATCH 그대로).
 //  · 되열지 못해도 [근무 시작]은 먹는다: 0행(그새 사라짐 · 서버 되열기 문 work__reopen_guard 가 막음)이면 누른 시각으로 새 근무를 연다.
 //  · 서버로 나가는 것은 `reopenSession`(ended_at · duration · 자동 마감 꼬리표를 null 로) 하나다 — 새 서버 계약 없음. 닫힌 ended_at 을
 //    **늦추는** PATCH 는 없다(Codex S03 초안 20261218100200 이 클라 역할의 늦추기를 막아도 이 길은 그대로 된다 — 그 초안이 null 은 허용).
@@ -36,7 +39,8 @@ import Foundation
 //  (2) 사유가 잠자기(뚜껑) 또는 무신호(abandoned — 인터넷 끊김: 서버 10분 마감을 이 맥이 다시 붙어 알아챈 것)다.
 //      · 이 맥의 7분 정리(autoCloseAbandonedOwnSessionIfNeeded)는 대상을 세우되 계정을 적지 않아(아래 (4)) [근무 시작]이 잇지 않는다:
 //        그 길은 로컬이 비근무(startedAt == nil)일 때만 돌아, 이 맥이 강하게 소유한 열린 세션을 쥐는 것은 **재실행 뒤**뿐이다 —
-//        충돌 · 강제 종료 · 전원 꺼짐이지 인터넷 끊김 · 뚜껑이 아니다(리뷰 12-18 지적 3). 넛지의 저절로 되는 재개는 예전 그대로 본다.
+//        충돌 · 강제 종료 · 전원 꺼짐이지 인터넷 끊김 · 뚜껑이 아니다(리뷰 12-18 지적 3). 그 길의 마감(stopWork)은 서버 행에 사유를
+//        남기지 않아, 넛지 재개도 서버 행 검사에서 막혀 새 근무로 떨어진다(사람이 폰에서 끝낸 행과 못 가른다 — 안전한 쪽).
 //      · 같은 계정 다른 맥의 7분 정리는 서버 행에 사유를 안 남긴다(stopWork 사유 nil) — 위 서버 행 검사가 '사람이 끝냄'과 못 가르므로
 //        잇지 않는다(누른 시각 새 근무 — 0.4.8 과 같은 결과, 안전한 쪽).
 //      · 자리 비움(away — 키 · 클릭 없이 2시간 30분)은 뺀다: ended_at 이 마지막 입력이고 마감이 그로부터 임계만큼 뒤라 산술로도 창
@@ -49,7 +53,8 @@ import Foundation
 //  (5) 같은 한국 날짜 — 연속 근무 일수는 '그날 시작한 세션'으로 센다. 자정을 넘겨 이으면 새 날이 빠진다(5분 · 업데이트 이어 가기와 같다).
 //
 // 직접 끈 근무는 여기 오지 않는다: stop() 이 재개 대상을 지우고 5분 이어 가기 대상만 남긴다(그쪽 5분 규칙 그대로 · 우선).
-// 넛지 자동 시작의 30분 재개(자동 시작 스위치 뒤)는 그대로다 — 이 길은 사람이 누른 시작(start)만 탄다.
+// 넛지 자동 시작의 30분 재개(자동 시작 스위치 뒤 · 큐 밖 왕복)는 위 (2)~(5)를 보지 않는다 — 이 판정자는 사람이 누른 시작(start)만 탄다.
+// 둘이 함께 보는 것은 기존 30분 판정자(1)와 되열기 직전의 서버 행 검사다(`autoClosedRowStillAllowsResume`).
 
 extension WorkTimerStore {
     /// [근무 시작]이 이어 가는 자동 마감 사유 — 뚜껑(잠자기)과 인터넷 끊김(무신호)만(위 머리말 (2)).
@@ -79,6 +84,22 @@ extension WorkTimerStore {
         else { return false }
         guard let rowEndedAt, let expectedEndedAt else { return false }
         return rowEndedAt <= expectedEndedAt.addingTimeInterval(autoCloseResumeEndedAtSlackSeconds)
+    }
+
+    /// 되열기 **직전**의 서버 행 검사 — 내 세션 한 행을 id + 나로 읽어(`fetchMySessionCloseFacts`, 쓰기 없음) 위 판정자에 넘긴다.
+    /// 부르는 곳은 둘이다: [근무 시작]의 큐 `.reopen`(사유를 실은 항목) · 넛지 30분 재개(`performResumeRecentlyClosedSession`).
+    /// 두 길이 **같은 읽기 · 같은 판정자**를 쓰게 한 곳에 둔다(읽기를 부르는 곳도 이 한 곳 — 개인정보 계약 시험이 센다).
+    /// `expectedEndedAt` 은 이 맥이 아는 마감 시각(재개 대상의 ended_at)이다. 네트워크 오류는 던진다 — 부르는 쪽이 '모르는 채 되열지 않는다'.
+    func autoClosedRowStillAllowsResume(sessionID: String, expectedEndedAt: Date?) async throws -> Bool {
+        let row = try await withSessionRetry { activeSession in
+            try await service.fetchMySessionCloseFacts(
+                accessToken: activeSession.accessToken,
+                userID: activeSession.userID,
+                sessionID: sessionID
+            )
+        }
+        let rowEndedAt: Date? = if let raw = row?.endedAt { await service.parseDate(raw) } else { nil }
+        return Self.autoClosedRowAllowsResume(row, rowEndedAt: rowEndedAt, expectedEndedAt: expectedEndedAt)
     }
 
     /// 재개 대상을 세우는 순간의 계정 · 팀을 함께 적는다(위 (4)). 대상을 세우는 두 곳(autoStop · 서버 마감 수용)이 사유 · 강도를

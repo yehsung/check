@@ -1889,6 +1889,7 @@ extension WorkTimerStore {
     /// 사람이 누른 [근무 시작](팝오버 알약 · 단축키)은 이 함수를 부르지 않는다(0.4.9): start() 가 `autoCloseResumeCandidate` 로 판정해
     /// 5분 이어 가기와 같은 직렬 큐의 `.reopen` 으로 잇는다(WorkTimerStoreAutoCloseResume) — 깨어난 직후 아직 큐에 있는 잠자기
     /// 종료보다 먼저 서버에 닿지 않게, 그리고 되열지 못하면 누른 시각으로 새 근무를 열게. 이 함수는 넛지 한 곳 그대로다.
+    /// 되열기 직전의 서버 행 검사(사람이 폰에서 끝낸 근무를 되살리지 않는다)는 두 길이 같다 — 막히면 이 길은 넛지의 새 근무로 떨어진다.
     ///
     /// 반환값이 **호출 순서의 계약**이다: nil 이면 재개 대상이 없다는 뜻이고, 그때만 호출자가 새 세션을
     /// 만들어야 한다. 순서가 뒤바뀌면(먼저 start 하고 재개를 보면) 세션이 두 개가 되거나 재개가 조용히
@@ -1948,6 +1949,24 @@ extension WorkTimerStore {
                     clearRecentAutoCloseResume()
                     return
                 }
+            }
+            // ★ (0.4.9 · 리뷰 12-18 남은 틈) 그 행이 정말 **저절로 닫힌 그대로**인가 — [근무 시작]의 큐 `.reopen` 과 같은 읽기 · 같은 판정자
+            //   (id + 나 · 사유 sleep/abandoned · 끝 시각 ≤ 이 맥이 아는 마감 + 60초). 뚜껑을 닫은 · 인터넷이 끊긴 사이 사람이 폰에서 그 근무를
+            //   끝냈으면(사유 없음) · 그 뒤 다른 기기가 들고 있다 닫았으면(끝 시각이 늦다) 되열지 않는다 — 되열면 사람이 끝낸 뒤의 시간이 근무가
+            //   된다. 그때는 재개 대상이 없을 때와 **같은 넛지의 새 근무**로 떨어진다(nudgeAutoStart 의 start() — 지금 시각 새 세션).
+            //   사이 세션 검사 **다음**이다(열린 · 닫힌 다른 세션이 있으면 위에서 이미 끝났다 — 그 길은 예전 그대로).
+            //   조회 실패(네트워크)는 아래 catch — 재개 실패와 같다(모르는 채 되열지 않는다).
+            let rowAllowsResume = try await autoClosedRowStillAllowsResume(sessionID: sessionID, expectedEndedAt: closedAt)
+            guard generation == sessionGeneration else { return }
+            guard rowAllowsResume else {
+                clearRecentAutoCloseResume()
+                // 왕복 중 사람이 [근무 시작] · 다른 기기 근무 흡수 등으로 근무 상태를 바꿨으면 그 조작이 최신이다 — 새 근무를 덧대지 않는다.
+                // 자동 시작 스위치 · 수동 종료 억제는 넛지가 이미 본 자격이지만, 왕복 사이에 바뀌었을 수 있어 여기서 한 번 더 본다.
+                guard writeGeneration == workStateWriteGeneration, startedAt == nil,
+                      autoWorkStartEnabled, !autoStartSuppressed
+                else { return }
+                start(now: clock())
+                return
             }
             try await withSessionRetry { activeSession in
                 try await service.reopenSession(
@@ -2521,15 +2540,7 @@ extension WorkTimerStore {
         // 되열지 않고 누른 시각으로 새 근무를 연다 — 되열면 사람이 끝낸 뒤의 시간이 근무가 된다(리뷰 12-18 지적 1).
         // 5분 이어 가기(사유 없음)는 이 조회를 하지 않는다(예전 바이트 그대로). 네트워크 오류는 던진다(순서 보존 재시도).
         if item.autoCloseReason != nil {
-            let row = try await withSessionRetry { activeSession in
-                try await service.fetchMySessionCloseFacts(
-                    accessToken: activeSession.accessToken,
-                    userID: activeSession.userID,
-                    sessionID: mine ?? item.sessionID
-                )
-            }
-            let rowEndedAt: Date? = if let raw = row?.endedAt { await service.parseDate(raw) } else { nil }
-            guard Self.autoClosedRowAllowsResume(row, rowEndedAt: rowEndedAt, expectedEndedAt: item.endedAt) else {
+            guard try await autoClosedRowStillAllowsResume(sessionID: mine ?? item.sessionID, expectedEndedAt: item.endedAt) else {
                 restartFreshAfterFailedQuickResume(item)
                 return
             }

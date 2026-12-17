@@ -797,6 +797,9 @@ struct AlkkagiChatPanel: View {
                     }.buttonStyle(.plain)
                 }
             }
+            // 0.4.9 B13: 온라인 판이 열리면 문구 목록을 한 번 받는다(받는 함수 `refreshQuickPhrases` 를 부르는 곳이 없었다). id 는 Bool 하나라
+            // 그리기마다 바뀌지 않는다(.task·.id 고리 없음 — 오목 빠른 문구 칸과 같은 꼴).
+            .task(id: model.refreshesQuickPhrases) { await model.refreshQuickPhrasesIfNeeded() }
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: 10).fill(CheckTheme.fieldFill)
@@ -1049,6 +1052,23 @@ final class AlkkagiLocalModel {
         }
         #endif
         appendMessage(phrase.text, sender: chatSender)
+    }
+
+    /// 빠른 문구 목록을 서버에서 한 번 받을 때인가 — 온라인 판 · group 모드(오목 빠른 문구 칸과 같은 문 · 0.4.9 B13).
+    /// 받기 전 · 실패 · 함수 없음이면 지금 여덟 문구 그대로다(`DuelGroupState.refreshQuickPhrases` — 세션마다 한 번).
+    var refreshesQuickPhrases: Bool {
+        #if ALKKAGI_PLAYGROUND
+        false
+        #else
+        onlineStore?.duelGroup.isGroupMode == true
+        #endif
+    }
+
+    func refreshQuickPhrasesIfNeeded() async {
+        #if !ALKKAGI_PLAYGROUND
+        guard refreshesQuickPhrases, let onlineStore else { return }
+        await onlineStore.refreshQuickPhrases()
+        #endif
     }
 
     /// 그릴 빠른 문구 — 온라인 판은 스토어가 든 목록(서버 정본 · 없으면 오목 여덟), 연습은 오목 여덟 문구.

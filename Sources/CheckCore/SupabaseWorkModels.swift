@@ -1597,6 +1597,8 @@ package struct PokeSendResponse: Decodable, Equatable {
     /// 맥은 이 값으로 방금 보낸 말풍선을 그 자리에 세운다 — 클라 정규화 본문으로 세우면 서버만 하는 접기가 걸린 글은 다음 이력이
     /// 같은 id 로 갈아 끼울 때 글자가 한 번 바뀐다. nil = 이 키를 안 싣는 응답(찌르기·로컬 즉답) — 부르는 쪽이 보낸 본문으로 접는다.
     package var body: String?
+    /// 〔답장 · 계약 §1〕 send_message · send_photo_message 의 ok · duplicate 에 실리는 원글 요약(답장이 아니면 null). 옛 서버 · 찌르기 응답 = nil.
+    package var replyTo: ChatReplyTo?
 
     package enum CodingKeys: String, CodingKey {
         case status
@@ -1610,6 +1612,7 @@ package struct PokeSendResponse: Decodable, Equatable {
         case createdAt
         case duplicate
         case body
+        case replyTo
     }
 
     package init(
@@ -1623,7 +1626,8 @@ package struct PokeSendResponse: Decodable, Equatable {
         messageId: String? = nil,
         createdAt: String? = nil,
         duplicate: Bool? = nil,
-        body: String? = nil
+        body: String? = nil,
+        replyTo: ChatReplyTo? = nil
     ) {
         self.status = status
         self.retryAfterSeconds = retryAfterSeconds
@@ -1636,6 +1640,7 @@ package struct PokeSendResponse: Decodable, Equatable {
         self.createdAt = createdAt
         self.duplicate = duplicate
         self.body = body
+        self.replyTo = replyTo
     }
 
     package init(from decoder: Decoder) throws {
@@ -1657,6 +1662,8 @@ package struct PokeSendResponse: Decodable, Equatable {
         duplicate = try container.decodeIfPresent(Bool.self, forKey: .duplicate)
         // ★ 그리고 한 번 더 — 저장 본문(2026-10-30 안정화). CodingKey 만 있고 이 줄이 없으면 말풍선은 늘 클라 본문으로 선다.
         body = try container.decodeIfPresent(String.self, forKey: .body)
+        // ★ 〔답장〕 같은 함정 — 이 줄이 없으면 원글 요약은 영원히 nil. 깨진 칸은 그 칸만 nil(보내기 결과를 버리지 않는다).
+        replyTo = (try? container.decodeIfPresent(ChatReplyField.self, forKey: .replyTo))?.value
     }
 
     /// 스토어가 `ultraRemainingToday` 에 **그대로 대입할** 값(음수 방어만 한다). 상한 클램프를 여기서 하지 않는 이유는
@@ -2208,6 +2215,8 @@ package struct SendMessageRequest: Encodable {
     package let pTo: String
     package let pBody: String
     package var pClientMessageId: String? = nil
+    /// 〔답장 · 계약 §1〕 원글 id(uuid). **nil 이면 키 자체가 빠진다** — 답장이 아닌 글은 옛 서버가 지금과 같은 바이트를 받는다.
+    package var pReplyTo: String? = nil
 }
 
 /// 보내기 전 클라 판정 결과. status 어휘를 서버와 맞춘 이유는 하나다 — 같은 실패를 두 어휘로 부르면
@@ -2423,10 +2432,14 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
     package var canSend: Bool? = nil
     package var fromDeleted: Bool? = nil
     package var peerDeleted: Bool? = nil
+    /// 〔답장 · 계약 CONTRACT-reply-server §2〕 이 줄이 답장이면 원글 요약(`message_page` · `message_history_with_pokes` 의 마지막 칸).
+    /// nil = 보통 글 · 옛 서버 · 그 칸이 없는 조회(`message_history_with_reads` 등). **읽을 때마다 서버가 원글에서 꺼낸 값**이다 — 오래 두지 않는다.
+    /// 폰과 나눠 쓰는 모델이라 **맨 끝에 기본값 nil** 로 둔다(기존 호출부가 그대로 컴파일된다).
+    package var replyTo: ChatReplyTo? = nil
 
     /// B3: 모듈 밖(맥 타깃)에서 쓰는 memberwise init — 합성 init 은 internal 이라 명시했다(모양 동일).
     package init(id: String, peerUserID: String, peerName: String, peerAvatarURL: URL?, body: String, createdAt: Date, isMine: Bool, readByPeer: Bool? = nil, isUnread: Bool? = nil, photo: MessagePhotoAttachment? = nil,
-                 canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil) {
+                 canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil, replyTo: ChatReplyTo? = nil) {
         self.id = id
         self.peerUserID = peerUserID
         self.peerName = peerName
@@ -2440,6 +2453,7 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
         self.canSend = canSend
         self.fromDeleted = fromDeleted
         self.peerDeleted = peerDeleted
+        self.replyTo = replyTo
     }
 
     /// 글과 사진만 바꾼 사본(나머지 칸 — 읽음 · 안 읽음 · 시각 — 은 그대로). 맥이 24시간 머리 줄에 따로 배운 사진을 **그릴 때만** 얹는
@@ -2448,7 +2462,7 @@ package struct MessageHistoryEntry: Identifiable, Equatable, Sendable {
         MessageHistoryEntry(
             id: id, peerUserID: peerUserID, peerName: peerName, peerAvatarURL: peerAvatarURL, body: body,
             createdAt: createdAt, isMine: isMine, readByPeer: readByPeer, isUnread: isUnread, photo: photo,
-            canSend: canSend, fromDeleted: fromDeleted, peerDeleted: peerDeleted
+            canSend: canSend, fromDeleted: fromDeleted, peerDeleted: peerDeleted, replyTo: replyTo
         )
     }
 }

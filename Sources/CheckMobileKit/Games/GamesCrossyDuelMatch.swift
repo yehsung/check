@@ -81,6 +81,8 @@ struct GamesCrossyDuelMatchView: View {
         .gamesRulesBook(CrossyDuelPhoneText.howTitle) {
             GamesRulesListSheet(title: CrossyDuelPhoneText.howTitle, lines: CrossyDuelPhoneText.howLines)
         }
+        // 〔1.0.27 · 3번〕 3-2-1 · 판 중 뒤로 → '판을 나갈까요?' 먼저.
+        .modifier(GamesDuelLeaveGuard(asks: GamesDuelLeaveRules.asksCrossy(phase: phase), router: store.context.router))
     }
 
     // MARK: 머리(점수 · 남은 시간 · 상대)

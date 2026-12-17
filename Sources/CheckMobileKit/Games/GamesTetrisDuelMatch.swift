@@ -363,11 +363,11 @@ struct GamesTetrisDuelMatchView: View {
 
     var body: some View {
         if let match = tetris.match {
-            matchBody(match: match,
-                      chrome: GamesTetrisDuelChrome(match: match, phase: tetris.phase, myStats: tetris.myStats,
-                                                    notice: tetris.notice,
-                                                    connectionTrouble: tetris.connectionTrouble,
-                                                    playingElsewhere: tetris.playingElsewhere))
+            let chrome = GamesTetrisDuelChrome(match: match, phase: tetris.phase, myStats: tetris.myStats,
+                                               notice: tetris.notice,
+                                               connectionTrouble: tetris.connectionTrouble,
+                                               playingElsewhere: tetris.playingElsewhere)
+            matchBody(match: match, chrome: chrome)
                 // 탭 막대를 숨긴다(체스·오목 판과 같은 수단 · `TabBarPolicy.tetrisMatch`). 까닭이 더 세다:
                 // 판 시간이 단조 시계로 흐르므로(D10) 탭을 잘못 눌러 나가면 **안 보이는 채로 조각이 계속
                 // 떨어진다** — 판돈이 걸린 판이다. 작은 화면(SE)에서는 그 49pt 가 판 폭으로 돌아온다.
@@ -385,6 +385,9 @@ struct GamesTetrisDuelMatchView: View {
                     }
                 }
                 .gamesRulesBook(TetrisPhoneText.rulesTitle) { GamesTetrisRulesSheet() }
+                // 〔1.0.27 · 3번〕 3-2-1 · 판 중 뒤로 → '판을 나갈까요?' 먼저(다른 기기가 두는 판 · 준비 · 끝난 판은 묻지 않음).
+                .modifier(GamesDuelLeaveGuard(asks: GamesDuelLeaveRules.asksTetris(stage: chrome.stage, playingElsewhere: chrome.playingElsewhere),
+                                              router: store.context.router))
         }
     }
 

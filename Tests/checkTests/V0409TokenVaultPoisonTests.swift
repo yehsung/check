@@ -317,4 +317,156 @@ struct V0409TokenVaultPoisonTests {
         let next = WorkTimerStore.restoredSession(from: defaults, vault: vault)
         #expect(next?.refreshToken == nil)
     }
+
+    // MARK: 2차(12-18 리뷰 nit 셋) — access 폴백 · access 만 오염 · 오염 규칙 밖의 칸
+
+    @MainActor
+    @Test("access 키가 이행 전부터 오염됐으면 defaults 의 옛 access 사본으로도 세우지 않는다 — 깨끗한 '로그인 필요'(기준선: access 표식이 없으면 옛 사본)")
+    func poisonedAccessDoesNotFallBackToTheLegacyCopy() {
+        // 리뷰 C03 nit(WorkTimerStore.swift:4519): 0.2.36 → 0.4.9 이행 때 키체인이 고장 나 두 키가 오염되고 옛 사본이 defaults 에 남은 맥은,
+        // 키체인이 돌아온 다음 실행에서 0.2.36 시절의 만료된 access 와 refresh nil 로 '로그인됨'이 됐다 → 첫 요청 401 → 강제 로그아웃 길.
+        let uid = "00000000-0000-0000-0000-000000000002"
+        func seeded(_ label: String) -> UserDefaults {
+            let defaults = CheckTestScratch.defaults(label)
+            defaults.set("legacy-access", forKey: WorkTimerStore.accessTokenKey)
+            defaults.set("legacy-refresh", forKey: WorkTimerStore.refreshTokenKey)
+            defaults.set(uid, forKey: WorkTimerStore.userIDKey)
+            return defaults
+        }
+        /// 앞 실행의 이행 write 가 `keys` 를 오염시킨 금고(키체인은 이제 멀쩡하다).
+        func poisoned(_ keys: [String]) -> InMemoryTokenVault {
+            let vault = InMemoryTokenVault()
+            vault.failsWrites = true
+            vault.failsDeletes = true
+            for key in keys { vault.write("never-stored", key: key) }
+            vault.failsWrites = false
+            vault.failsDeletes = false
+            return vault
+        }
+
+        let defaults = seeded("v0409-poisoned-access-both")
+        let vault = poisoned([WorkTimerStore.accessTokenKey, WorkTimerStore.refreshTokenKey])
+        let restored = WorkTimerStore.restoredSession(from: defaults, vault: vault)
+        #expect(restored == nil, "옛 access 사본(\(restored?.accessToken ?? "nil"))으로 로그인 상태를 세웠다")
+        // 이행이 옛 사본을 금고에 되살리지 않았다(되살리면 그 성공한 write 가 표식을 지운다).
+        #expect(vault.isPoisoned(WorkTimerStore.accessTokenKey))
+        #expect(defaults.string(forKey: WorkTimerStore.accessTokenKey) == "legacy-access")
+
+        // ★ 기준선 갈림: refresh 만 오염(access 표식 없음)이면 옛 access 사본은 이행돼 그대로 산다 — 위 nil 은 access 표식이 막은 것이다.
+        let accessOK = WorkTimerStore.restoredSession(from: seeded("v0409-poisoned-access-refresh-only"),
+                                                      vault: poisoned([WorkTimerStore.refreshTokenKey]))
+        #expect(accessOK?.accessToken == "legacy-access")
+        #expect(accessOK?.refreshToken == nil)
+    }
+
+    @MainActor
+    @Test("회전이 access 에서만 실패하고 refresh 는 써졌으면 세션을 버리지 않는다 — 만료된 자리표시 access + 맞는 refresh(기준선: refresh 도 오염이면 nil)")
+    func accessOnlyPoisonKeepsTheGoodRefresh() throws {
+        // 리뷰 C03 nit(MobileSessionStore.swift:1214 · 맥 같은 자리): access write 와 정리 삭제가 함께 거절되고 refresh write 는 성공한 뒤
+        // 앱이 죽으면, 다음 실행이 access 가 없다고 맞는 refresh 를 버려 재로그인이 됐다(C03 전에는 낡은 access + 맞는 refresh 로 갱신해 살아남았다).
+        let uid = "00000000-0000-0000-0000-000000000002"
+        func rotate(refreshAlsoFails: Bool, label: String) -> (V0409FakeKeychain, UserDefaults) {
+            let defaults = CheckTestScratch.defaults(label)
+            let keychain = V0409FakeKeychain()
+            let vault = v0409Vault(keychain, markers: defaults)
+            vault.write("access-1", key: WorkTimerStore.accessTokenKey)
+            vault.write("refresh-1", key: WorkTimerStore.refreshTokenKey)
+            vault.write(uid, key: WorkTimerStore.userIDKey)
+            keychain.failWrites(errSecInteractionNotAllowed)
+            keychain.failDeletes(errSecInteractionNotAllowed)
+            vault.write("access-2", key: WorkTimerStore.accessTokenKey)
+            if !refreshAlsoFails {
+                keychain.failWrites(nil)
+                keychain.failDeletes(nil)
+            }
+            vault.write("refresh-2", key: WorkTimerStore.refreshTokenKey)
+            keychain.failWrites(nil)
+            keychain.failDeletes(nil)
+            return (keychain, defaults)
+        }
+
+        let (keychain, defaults) = rotate(refreshAlsoFails: false, label: "v0409-access-only-rotation")
+        #expect(keychain.stored(WorkTimerStore.accessTokenKey) == "access-1", "전제: 낡은 access 가 남았다")
+        #expect(keychain.stored(WorkTimerStore.refreshTokenKey) == "refresh-2")
+        let relaunched = v0409Store(defaults: defaults, vault: v0409Vault(keychain, markers: defaults))
+        let session = try #require(relaunched.session, "맞는 refresh 가 금고에 있는데 로그인 화면으로 떨어졌다")
+        #expect(session.refreshToken == "refresh-2")
+        #expect(session.userID == uid)
+        #expect(session.accessToken == SupabaseSession.expiredAccessTokenPlaceholder, "낡은 access(\(session.accessToken))를 실었다")
+        // 자리표시는 '만료'로 읽혀야 갱신이 돈다(리얼타임 선제 갱신 · 폰 실행 갱신이 exp 를 본다).
+        let expiry = try #require(JWTClaims.expiry(accessToken: session.accessToken))
+        #expect(expiry < Date(timeIntervalSince1970: 1))
+
+        // ★ 기준선 갈림: refresh 도 함께 거절된 회전이면 맞는 refresh 가 없다 — 그대로 nil(재로그인). 위 세션은 refresh 가 있어서다.
+        let (bothKeychain, bothDefaults) = rotate(refreshAlsoFails: true, label: "v0409-both-rotation")
+        let both = v0409Store(defaults: bothDefaults, vault: v0409Vault(bothKeychain, markers: bothDefaults))
+        #expect(both.session == nil)
+        // 자리표시 고르기 표: 있는 access 가 먼저 · 없으면 refresh 가 있을 때만 자리표시 · 빈 문자열은 없는 것.
+        #expect(SupabaseSession.restoredAccessToken(stored: "a", refreshToken: "r") == "a")
+        #expect(SupabaseSession.restoredAccessToken(stored: "a", refreshToken: nil) == "a")
+        #expect(SupabaseSession.restoredAccessToken(stored: nil, refreshToken: "r") == SupabaseSession.expiredAccessTokenPlaceholder)
+        #expect(SupabaseSession.restoredAccessToken(stored: "", refreshToken: "r") == SupabaseSession.expiredAccessTokenPlaceholder)
+        #expect(SupabaseSession.restoredAccessToken(stored: nil, refreshToken: nil) == nil)
+        #expect(SupabaseSession.restoredAccessToken(stored: nil, refreshToken: "") == nil)
+    }
+
+    @Test("오염 규칙 밖의 칸(staleTolerantKeys)은 갱신·삭제가 거절돼도 옛 값을 그대로 준다 — 토큰 칸은 그대로 감춘다")
+    func staleTolerantKeysKeepTheOldValue() {
+        // 리뷰 C03 nit(MobileSignOutCleanup.swift:40): 정리 장부 [E1, E2] 에서 E1 을 갚고 [E2] 를 쓰다 갱신·삭제가 함께 거절되면 오염돼
+        // load 가 [] 를 주고, 다음 로그아웃의 성공한 write 가 [E3] 으로 덮어 E2 가 영영 사라졌다. 장부의 옛 값은 상위 집합이라 감출 까닭이 없다.
+        let markers = CheckTestScratch.defaults()
+        let keychain = V0409FakeKeychain()
+        let vault = KeychainTokenVault(service: v0409Service, accessGroup: nil, markerDefaults: markers, api: keychain.api,
+                                       staleTolerantKeys: ["ledger"])
+        vault.write("[E1,E2]", key: "ledger")
+        vault.write("t1", key: "token")
+        keychain.failWrites(errSecInteractionNotAllowed)
+        keychain.failDeletes(errSecInteractionNotAllowed)
+        vault.write("[E2]", key: "ledger")
+        vault.write("t2", key: "token")
+
+        #expect(vault.read("ledger") == "[E1,E2]", "장부의 옛 값(상위 집합)을 감췄다 — 못 한 기기 해제가 사라진다")
+        #expect(!vault.isPoisoned("ledger"))
+        #expect(vault.read("token") == nil, "토큰 칸은 여전히 '없다 > 낡았다'다")
+        #expect(v0409Markers(markers) == ["token"], "규칙 밖의 칸이 표식에 올랐다")
+
+        // 한 겹 실패(갱신만 거절 · 삭제는 된다)에서도 옛 값을 지우지 않는다 — 지우면 장부가 통째로 사라진다.
+        keychain.failDeletes(nil)
+        vault.write("[E2]", key: "ledger")
+        #expect(keychain.stored("ledger") == "[E1,E2]")
+        #expect(vault.read("ledger") == "[E1,E2]")
+        // delete 가 거절돼도 감추지 않는다(남은 장부를 다음 차례가 다시 갚는다 — 줄마다 다시 해도 되는 일이다).
+        keychain.failWrites(nil)
+        keychain.failDeletes(errSecInteractionNotAllowed)
+        vault.delete("ledger")
+        #expect(vault.read("ledger") == "[E1,E2]")
+        #expect(!vault.isPoisoned("ledger"))
+        // 키체인이 돌아오면 평소처럼 쓴다.
+        keychain.failDeletes(nil)
+        vault.write("[E2,E3]", key: "ledger")
+        #expect(vault.read("ledger") == "[E2,E3]")
+
+        // ★ 기준선 갈림: 같은 칸을 규칙 밖에 두지 않으면 같은 실패 쌍에서 nil 이다 — 위 값은 staleTolerantKeys 덕이다.
+        let plainKeychain = V0409FakeKeychain()
+        let plain = v0409Vault(plainKeychain, markers: CheckTestScratch.defaults("plain"))
+        plain.write("[E1,E2]", key: "ledger")
+        plainKeychain.failWrites(errSecInteractionNotAllowed)
+        plainKeychain.failDeletes(errSecInteractionNotAllowed)
+        plain.write("[E2]", key: "ledger")
+        #expect(plain.read("ledger") == nil)
+
+        // 메모리 금고도 같은 규칙을 흉내 낸다(폰 행동 시험용).
+        let memory = InMemoryTokenVault()
+        memory.staleTolerantKeys = ["ledger"]
+        memory.write("[E1,E2]", key: "ledger")
+        memory.failsWrites = true
+        memory.failsDeletes = true
+        memory.write("[E2]", key: "ledger")
+        memory.delete("ledger")
+        #expect(memory.read("ledger") == "[E1,E2]")
+        #expect(!memory.isPoisoned("ledger"))
+        memory.failsDeletes = false
+        memory.write("[E2]", key: "ledger")
+        #expect(memory.read("ledger") == "[E1,E2]", "한 겹 실패에서 장부를 지웠다")
+    }
 }

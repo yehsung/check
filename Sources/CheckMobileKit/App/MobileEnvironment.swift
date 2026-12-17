@@ -58,10 +58,7 @@ package struct MobileEnvironment {
     package static func live(bundle: Bundle = .main) -> MobileEnvironment {
         let storage = AingSharedStorage.live()
         storage.ensureDirectory()
-        // 〔C03〕 금고의 오염 표식(키 이름만)은 App Group suite 에 둔다 — 위젯의 금고(`WidgetSharedData.live`)도 같은 표식을 봐서,
-        // 앱의 회전 write 와 정리 삭제가 함께 거절된 뒤 남은 낡은 access token 을 위젯이 읽지 않는다.
-        let vault = KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup,
-                                       markerDefaults: storage.defaults)
+        let vault = makeVault(markerDefaults: storage.defaults)
         #if DEBUG
         MobileKeychainProbe.warnIfEntitlementsMissing(storage: storage)
         #endif
@@ -81,6 +78,15 @@ package struct MobileEnvironment {
         env.weeklyGoalPreview = true
         #endif
         return env
+    }
+
+    /// 앱 프로세스의 금고 조립(`live` 가 부른다 — 시험은 가짜 `KeychainAPI` 로 **같은 조립**을 잰다).
+    /// 〔C03〕 오염 표식(키 이름만)은 App Group suite 에 둔다 — 위젯의 금고(`WidgetSharedData.live`)도 같은 표식을 봐서,
+    /// 앱의 회전 write 와 정리 삭제가 함께 거절된 뒤 남은 낡은 access token 을 위젯이 읽지 않는다.
+    /// 〔C03 2차〕 로그아웃 정리 장부 · 설치 식별자는 그 규칙 밖이다(`AingKeychain.staleTolerantKeys` — 낡은 값이 없는 값보다 안전하다).
+    package static func makeVault(markerDefaults: UserDefaults, api: KeychainAPI = .live) -> KeychainTokenVault {
+        KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup,
+                           markerDefaults: markerDefaults, api: api, staleTolerantKeys: AingKeychain.staleTolerantKeys)
     }
 }
 

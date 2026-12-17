@@ -28,6 +28,26 @@ extension TokenVault {
     package func isPoisoned(_ key: String) -> Bool { false }
 }
 
+extension SupabaseSession {
+    /// 〔C03 2차 · 12-18〕 **이미 만료된**(exp = 1970-01-01) 자리표시 access token. 서명은 가짜라 서버는 늘 거절한다(401 → 세션 만료).
+    ///
+    /// 쓰는 곳은 실행 복원 하나다(맥 `WorkTimerStore.restoredSession` · 폰 `MobileSessionStore.restoredSession`): 회전 write 가 access 에서만
+    /// 실패해(갱신·정리 삭제 함께 거절 → 오염, 또는 정리 삭제로 비었다) 금고에 access 는 없고 **맞는 refresh 는 있을 때** 세션을 버리지 않고
+    /// 이 값으로 세운다. 폰은 실행 갱신(만료 임박이면 먼저 갱신)이, 맥은 첫 요청의 401 재시도가 그 refresh 로 새 토큰을 받는다 — 밤새 꺼 둔
+    /// 기기가 만료된 access 로 켜지는 평소 길과 같다. 받은 새 토큰의 성공한 write 가 오염 표식도 지운다.
+    /// 위젯은 금고를 읽으므로 이 값을 보지 않는다(봐도 exp 가 지나 `usableAccessToken` 이 버린다).
+    package static let expiredAccessTokenPlaceholder =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjB9.expired-placeholder"
+
+    /// 실행 복원의 access 고르기: 금고(또는 맥의 defaults 폴백)에서 읽은 access 가 있으면 그것, 없는데 refresh 가 있으면
+    /// `expiredAccessTokenPlaceholder`, 둘 다 없으면 nil(= 로그인 필요). 빈 문자열은 없는 것이다.
+    package static func restoredAccessToken(stored: String?, refreshToken: String?) -> String? {
+        if let stored, !stored.isEmpty { return stored }
+        guard let refreshToken, !refreshToken.isEmpty else { return nil }
+        return expiredAccessTokenPlaceholder
+    }
+}
+
 /// Security.framework 의 네 호출을 묶은 얇은 심(C03). 프로덕션은 `.live`(실제 `SecItem*` 그대로)이고 단위테스트만 가짜를 넣는다 —
 /// 서명 안 된 테스트 러너가 실제 키체인을 건드리지 않고 '갱신과 삭제가 함께 거절되는' 키체인을 재현하려고 둔다.
 /// 호출마다 클로저 한 겹이 더해질 뿐이라 토큰 회전 경로의 비용은 그대로다.
@@ -92,6 +112,12 @@ package final class KeychainTokenVault: TokenVault {
     private let markerDefaults: UserDefaults
     /// 이 인스턴스가 직접 실패를 겪은 키(메모리 표식). `lock` 아래에서만 읽고 쓴다.
     private var poisonedHere: Set<String> = []
+    /// 〔C03 2차〕 '없다 > 낡았다' 를 따르지 **않는** 키 — 낡은 값이 없는 값보다 안전한 칸(폰의 로그아웃 정리 장부 · 설치 식별자).
+    /// write 가 실패해도 옛 값을 지우지 않고, delete 가 거절돼도 오염으로 적지 않으며, read 는 남은 값을 그대로 준다.
+    /// 장부의 옛 값은 갚을 일의 **상위 집합**이라(줄마다 다시 해도 되는 일) 지우거나 감추면 못 한 기기 해제가 사라진다 — 그러면 로그아웃한
+    /// 폰 잠금 화면에 앞 계정의 메시지가 계속 뜬다. 설치 식별자는 낡을 수 없는 값이라(한 번 정하면 그대로) 감추면 새 id 로 기기 행이 는다.
+    /// 토큰 칸(access · refresh)은 절대 넣지 않는다 — 회전 전 토큰은 reuse-detection 사고다. 맥은 빈 집합이다.
+    private let staleTolerantKeys: Set<String>
     /// 세 연산과 표식을 한 줄로 세운다 — '성공한 write 가 표식을 지움'과 'read 의 삭제 재시도'가 한 프로세스 안에서 엇갈리지 않게.
     private let lock = NSLock()
 
@@ -103,14 +129,18 @@ package final class KeychainTokenVault: TokenVault {
         self.accessGroup = accessGroup
         self.api = .live
         self.markerDefaults = .standard
+        self.staleTolerantKeys = []
     }
 
     /// 〔C03〕 표식 자리(`markerDefaults`)와 키체인 호출(`api` — 테스트는 가짜)을 주입하는 문. 폰 앱·위젯은 App Group suite 를 넘긴다.
-    package init(service: String, accessGroup: String?, markerDefaults: UserDefaults, api: KeychainAPI = .live) {
+    /// 〔C03 2차〕 `staleTolerantKeys` 는 오염 규칙을 따르지 않는 칸(위 프로퍼티 주석). 폰 앱은 `AingKeychain.staleTolerantKeys` 를 넘긴다.
+    package init(service: String, accessGroup: String?, markerDefaults: UserDefaults, api: KeychainAPI = .live,
+                 staleTolerantKeys: Set<String> = []) {
         self.service = service
         self.accessGroup = accessGroup
         self.api = api
         self.markerDefaults = markerDefaults
+        self.staleTolerantKeys = staleTolerantKeys
     }
 
     /// 오염 표식의 defaults 키. 값은 **키 이름 배열**뿐이다(토큰 값은 절대 안 들어간다). service 를 붙여 판·기기끼리 안 섞이게 한다.
@@ -141,6 +171,7 @@ package final class KeychainTokenVault: TokenVault {
     package func read(_ key: String) -> String? {
         lock.lock()
         defer { lock.unlock() }
+        if staleTolerantKeys.contains(key) { return copyValue(key) }
         if poisonedHere.contains(key) {
             // 낡은 값이 남아 있을 수 있다 — 돌려주지 않고 지우기를 한 번 더 해 본다. 지워져도 표식은 다음 성공한 write 까지 남는다
             // (맥은 그 표식으로 defaults 의 옛 사본도 막는다).
@@ -148,6 +179,11 @@ package final class KeychainTokenVault: TokenVault {
             return nil
         }
         if persistedMarkers().contains(key) { return nil }
+        return copyValue(key)
+    }
+
+    /// 키체인에서 그 키의 값을 읽는다(표식은 보지 않는다 — 부르는 쪽이 먼저 본다). `lock` 을 쥔 채로만 부른다.
+    private func copyValue(_ key: String) -> String? {
         var query = identity(key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -179,6 +215,8 @@ package final class KeychainTokenVault: TokenVault {
         // 실패는 삼키되 계약을 지킨다: 낡은 값이 남아 있으면 read 가 회전 전 토큰을 돌려주므로 지운다
         // (write 실패 ⇒ read nil). 프로토콜 주석의 '없다 > 낡았다' 규약이 이 한 줄의 근거다.
         // 〔C03〕 그 삭제마저 거절되면(잠긴 키체인 · ACL) 낡은 값이 남는다 — 그 키를 오염됐다고 적어 read 가 감추게 한다.
+        // 〔C03 2차〕 낡은 값이 없는 값보다 나은 칸은 지우지도 감추지도 않는다 — 옛 값이 그대로 남아 다음 read 가 그것을 준다.
+        if staleTolerantKeys.contains(key) { return }
         if !Self.deleteLeftNothing(api.delete(identity(key))) {
             poison(key)
         }
@@ -190,7 +228,8 @@ package final class KeychainTokenVault: TokenVault {
         // errSecItemNotFound 는 성공이다 — 삭제는 멱등이어야 한다
         // (clearPersistedSession 이 강제 로그아웃 경로에서 몇 번이고 탈 수 있다).
         // 〔C03〕 그 밖의 거절은 값이 남았다는 뜻이라 오염 표식을 남긴다(로그아웃한 앞 세션의 토큰을 다음 실행이 읽지 않게).
-        if !Self.deleteLeftNothing(api.delete(identity(key))) {
+        // 〔C03 2차〕 낡은 값이 나은 칸은 적지 않는다 — 남은 값을 다음 read 가 그대로 준다(장부라면 갚을 일이 다시 돈다).
+        if !Self.deleteLeftNothing(api.delete(identity(key))), !staleTolerantKeys.contains(key) {
             poison(key)
         }
     }
@@ -198,6 +237,7 @@ package final class KeychainTokenVault: TokenVault {
     package func isPoisoned(_ key: String) -> Bool {
         lock.lock()
         defer { lock.unlock() }
+        if staleTolerantKeys.contains(key) { return false }
         return poisonedHere.contains(key) || persistedMarkers().contains(key)
     }
 
@@ -238,12 +278,14 @@ package final class InMemoryTokenVault: TokenVault {
     /// 〔C03〕 true 면 삭제도 거절된다(잠긴 키체인 · ACL). `failsWrites` 와 함께면 실제 키체인의 '갱신과 정리 삭제가 함께 실패'다 —
     /// 기존 값이 **남고** 그 키는 오염돼 read 가 nil 을 준다. 다음 성공한 write 가 오염을 지운다.
     package var failsDeletes = false
+    /// 〔C03 2차〕 `KeychainTokenVault` 의 `staleTolerantKeys` 와 같은 칸: 실패해도 옛 값을 지우지도 감추지도 않는다.
+    package var staleTolerantKeys: Set<String> = []
 
     /// D-base: 폰 데모·테스트(다른 모듈)가 만든다 — 합성 init 은 internal 이라 명시했다.
     package init() {}
 
     package func read(_ key: String) -> String? {
-        guard !poisoned.contains(key) else {
+        guard !poisoned.contains(key) || staleTolerantKeys.contains(key) else {
             // KeychainTokenVault 처럼 지우기를 다시 해 본다(성공해도 오염은 다음 성공한 write 까지 남는다).
             if !failsDeletes { storage[key] = nil }
             return nil
@@ -253,7 +295,9 @@ package final class InMemoryTokenVault: TokenVault {
 
     package func write(_ value: String, key: String) {
         guard !failsWrites else {
-            if failsDeletes {
+            if staleTolerantKeys.contains(key) {
+                // 옛 값을 그대로 둔다(KeychainTokenVault 와 같다).
+            } else if failsDeletes {
                 poisoned.insert(key)
             } else {
                 storage[key] = nil
@@ -266,14 +310,14 @@ package final class InMemoryTokenVault: TokenVault {
 
     package func delete(_ key: String) {
         guard !failsDeletes else {
-            poisoned.insert(key)
+            if !staleTolerantKeys.contains(key) { poisoned.insert(key) }
             return
         }
         storage[key] = nil
     }
 
     package func isPoisoned(_ key: String) -> Bool {
-        poisoned.contains(key)
+        poisoned.contains(key) && !staleTolerantKeys.contains(key)
     }
 
     /// 시험용: 금고에 **실제로 남아 있는** 값(오염돼 read 가 감추는 낡은 값까지). read 와 달리 아무것도 바꾸지 않는다.

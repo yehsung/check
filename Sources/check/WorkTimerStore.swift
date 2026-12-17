@@ -2336,10 +2336,15 @@ final class WorkTimerStore {
     /// 기본이 .weak 인 이유는 규칙 전체와 같다 — 모르면 약하다. 관찰 대상 아님(뷰가 읽지 않는다).
     @ObservationIgnored var lastAutoClosedClaimStrength: SessionClaimStrength = .weak
     /// 그 마감 때 로그인해 있던 계정 · 고른 팀(0.4.9 — [근무 시작]의 30분 이어 가기가 같은 계정 · legacy 면 같은 팀인지 본다).
-    /// 재개 대상을 세우는 세 곳(autoStop · 서버 마감 수용 · 방치 세션 정리)이 `stampAutoCloseResumeScope()` 로 함께 적는다.
+    /// 재개 대상을 세우는 두 곳(autoStop · 서버 마감 수용)이 `stampAutoCloseResumeScope()` 로 함께 적는다. 이 맥의 7분 방치 정리는
+    /// 비운다(재실행 뒤에만 닿는 길 — WorkTimerStoreAutoCloseResume 머리말 (2)).
     /// 모르면(nil) [근무 시작]은 이어 가지 않는다(WorkTimerStoreAutoCloseResume). 넛지 30분 재개는 이 두 칸을 보지 않는다(그대로).
     @ObservationIgnored var lastAutoClosedOwnerUserID: String?
     @ObservationIgnored var lastAutoClosedTeamID: String?
+    /// 이어 가기(`resumeQuickly` — 5분 · 30분 둘 다)가 누적에서 **도로 뺀** 그 세션의 오늘 몫. 서버가 되열지 못해 로컬이 그 세션을
+    /// 내려놓을 때(`abandonFailedQuickResume`) 다시 더한다 — 안 더하면 다음 폴링 전까지 '오늘'이 그 몫만큼 모자라다(리뷰 12-18 지적 5).
+    /// 메모리에만 산다(재실행 뒤엔 폴링의 서버 today 가 맞춘다). 되열기가 성공하거나 내려놓으면 지운다.
+    @ObservationIgnored var quickResumeWithdrawnShare: (sessionID: String, seconds: Int, dayStart: Date)?
     // 클라 스캐빈저(방치 세션 서버 자동 마감 폴백) 마지막 발사 시각. 5분 스로틀 판정에 쓴다(관찰 대상 아님).
     @ObservationIgnored var lastScavengeAt: Date = .distantPast
     /// 팀 메타(목표/이름/역할/참여코드) 마지막 재조회 시각. 팝오버 열 때 60초 스로틀 판정에 쓴다(관찰 대상 아님).
@@ -2723,8 +2728,10 @@ final class WorkTimerStore {
         // 새 세션 대신 그 세션을 이어 간다(0.4.9 — WorkTimerStoreAutoCloseResume · 대표 12-18 #d_cBpTuX3urbmI). 직접 끈 근무의
         // 5분 이어 가기(위)가 먼저다 — 두 대상은 함께 서지 않지만(stop · autoStop 이 서로를 지운다) 순서로도 못 박는다.
         // '자동 근무 시작' 스위치와 무관하다(사람이 누른 시작이다). 이것도 새 세션을 만들기 **전**이어야 한다.
-        if let target = autoCloseResumeCandidate(now: now) {
-            resumeQuickly(target, now: now, notice: Self.autoCloseResumeNotice)
+        // 큐의 `.reopen` 에 그 마감 사유를 싣는다 — 되열기 전에 서버의 그 행이 정말 저절로 닫힌 그대로인지(사람이 폰에서 끝내지
+        // 않았는지) 본다(`autoClosedRowAllowsResume`). 사유 없는 `.reopen`(5분 이어 가기)은 그 조회를 하지 않는다.
+        if let target = autoCloseResumeCandidate(now: now), let reason = lastAutoClosedReason {
+            resumeQuickly(target, now: now, notice: Self.autoCloseResumeNotice, autoCloseReason: reason)
             return
         }
         // 어떤 경로로든 근무가 시작되면 억제는 끝이다 — 수동 시작은 명시적 의사이고, 넛지 시작은
@@ -5280,6 +5287,9 @@ struct PendingWorkItem: Equatable, Codable {
     /// 자동 마감이면 그 사유(서버 어휘). 사용자가 누른 종료는 nil 이고, 그때 서버로 나가는 요청은
     /// v0.2.34 와 바이트가 같다. 큐에 실어 나르는 이유는 오프라인 재생 때문이다 — 재생 시점에는
     /// 스토어의 근무 상태가 이미 다음 세션으로 넘어가 있어 사유를 되살릴 방법이 없다.
+    /// `.reopen` 에서는(0.4.9) **이 항목이 저절로 끝난 근무의 30분 이어 가기**라는 표지이자 그 마감 사유다(nil = 직접 끈 근무의
+    /// 5분 이어 가기 — 예전 그대로). 표지가 있으면 되열기 전에 서버의 그 행을 id 로 읽어 정말 저절로 닫힌 그대로인지 본다
+    /// (`WorkTimerStore.autoClosedRowAllowsResume`). 서버로 이 값을 보내지는 않는다(`.reopen` 은 ended_at 을 null 로 할 뿐이다).
     let autoCloseReason: AutoCloseReason?
     /// `.reopen`(0.3.89) 전용: 사용자가 [근무 시작]을 누른 시각. 서버가 그 세션을 다시 열 수 없을 때(그새 지워졌거나
     /// 사이에 다른 기기 근무가 있었다) 이 시각으로 새 근무를 연다. 옛 큐(키 없음)는 nil 로 읽힌다.

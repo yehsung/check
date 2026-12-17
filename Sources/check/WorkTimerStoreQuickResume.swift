@@ -129,8 +129,15 @@ extension WorkTimerStore {
 
     /// 이어 가기. start() 의 맨 앞(가드 통과 직후)에서만 부른다 — 새 세션을 만들기 **전**이어야 한다(순서가 뒤바뀌면
     /// 세션이 둘이 된다 — 자동 재개와 같은 계약). 로컬은 지금 바로 이어 간 상태로 세우고, 서버는 큐의 `.reopen` 이 맞춘다.
-    /// 저절로 끝난 근무의 30분 이어 가기(0.4.9)도 이 길을 그대로 쓴다 — `notice` 만 다르다(`autoCloseResumeNotice`).
-    func resumeQuickly(_ anchor: QuickResumeAnchor, now: Date, notice: String = WorkTimerStore.quickResumeNotice) {
+    /// 저절로 끝난 근무의 30분 이어 가기(0.4.9)도 이 길을 그대로 쓴다 — `notice` 와 `autoCloseReason` 만 다르다. 사유를 주면 큐의
+    /// `.reopen` 에 실려, 되열기 전에 서버의 그 행이 정말 저절로 닫힌 그대로인지 본다(WorkTimerStoreAutoCloseResume). 5분 이어 가기는
+    /// nil(예전 바이트 그대로).
+    func resumeQuickly(
+        _ anchor: QuickResumeAnchor,
+        now: Date,
+        notice: String = WorkTimerStore.quickResumeNotice,
+        autoCloseReason: AutoCloseReason? = nil
+    ) {
         // start() 와 같은 머리: 억제 해제 · 내 write 세대 · 앞선 재개 대상 정리(이 앵커도 함께 지워진다).
         clearAutoStartSuppression()
         workStateWriteGeneration &+= 1
@@ -138,8 +145,12 @@ extension WorkTimerStore {
         stampDisplayClocks(now)
         // 닫을 때 누적에 더한 그 세션 몫을 도로 뺀다 — 이제 다시 진행 세션이라 startedAt 기준으로 라이브 계산된다.
         // 날이 바뀌었으면(판정자가 막지만 한 겹 더) 남은 누적은 그날 몫이 아니므로 건드리지 않는다.
+        // 뺀 만큼을 적어 둔다 — 서버가 되열지 못해 로컬이 그 세션을 내려놓으면(abandonFailedQuickResume) 다시 더한다.
+        quickResumeWithdrawnShare = nil
         if accumulatedDayStart == anchor.closedDayStart {
+            let before = accumulatedSeconds
             accumulatedSeconds = max(0, accumulatedSeconds - anchor.closedTodaySeconds)
+            quickResumeWithdrawnShare = (sessionID: anchor.sessionID, seconds: before - accumulatedSeconds, dayStart: anchor.closedDayStart)
         }
         startedAt = anchor.sessionStartedAt
         currentSessionID = anchor.sessionID
@@ -165,6 +176,7 @@ extension WorkTimerStore {
             sessionStartedAt: anchor.sessionStartedAt,
             endedAt: anchor.endedAt,
             ownerUserID: session?.userID,
+            autoCloseReason: autoCloseReason,
             resumeRequestedAt: now
         ))
         refreshMenuBarTitle()
@@ -187,6 +199,14 @@ extension WorkTimerStore {
               local == Self.canonicalSessionID(sessionID)
         else { return }
         workStateWriteGeneration &+= 1
+        // 이어 가며 누적에서 뺀 그 세션의 오늘 몫을 도로 더한다 — 서버의 그 세션은 처음 종료 시각으로 닫힌 채라 그 몫은 오늘에 그대로
+        // 있다(안 더하면 다음 폴링 전까지 '오늘'이 그만큼 모자라다 · 리뷰 12-18 지적 5). 날이 바뀌었으면 더하지 않는다.
+        if let share = quickResumeWithdrawnShare,
+           share.sessionID == Self.canonicalSessionID(sessionID),
+           accumulatedDayStart == share.dayStart {
+            accumulatedSeconds += share.seconds
+        }
+        quickResumeWithdrawnShare = nil
         startedAt = nil
         currentSessionID = nil
         releaseSessionOwnership()

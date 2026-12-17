@@ -13,8 +13,10 @@ import Testing
 //   · '자동 근무 시작'을 꺼도 [근무 시작]은 이어 간다(넛지의 저절로 되는 재개와 무관).
 //   · 직접 끈 근무는 5분 규칙 그대로(30분 창이 끼어들지 않는다).
 //   · 사이에 다른 기기 세션: 닫힌 것 → 누른 시각으로 새 근무 / 열린 것 → 되열지도 새로 열지도 않는다.
-//   · 오늘 누적이 이중으로 잡히지 않는다.
+//   · 오늘 누적이 이중으로 잡히지 않는다 · 되열지 못하면 뺀 몫을 도로 더한다(리뷰 지적 5).
 //   · 제보 진단 줄이 지금 쓰는 게이트를 읽는다(S02).
+//   · (리뷰 12-18) 뚜껑 · 인터넷 끊김 사이 사람이 폰에서 끝낸 근무(사유 없음)는 잇지 않는다 · 스캐빈저가 먼저 닫은 흔한 잠자기는 잇는다 ·
+//     다른 기기 근무를 받아 오면 재개 대상이 끝난다 · 이 맥의 7분 정리(재실행 뒤)는 잇지 않는다 · 서버 행 판정표.
 
 private let userID = "00000000-0000-0000-0000-000000000002"
 /// KST 2026-08-16 11:13:20 — 자정에서 멀다(클리핑 · 날짜 조건 개입 없음). 벽시계를 읽지 않는다.
@@ -62,10 +64,11 @@ private func drain(_ store: WorkTimerStore) async {
     }
 }
 
+/// **열린** 행 INSERT(새 근무)만 — 잠자기 종료가 이미 닫힌 행을 만나 내는 닫힌 행 폴백 POST(본문에 ended_at)는 세지 않는다.
 private func openInserts(host: String) -> [URLRequest] {
-    URLProtocolStub.requests(forHost: host).filter {
-        $0.url?.path == "/rest/v1/work_sessions" && $0.httpMethod == "POST"
-    }
+    zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host)).filter { request, body in
+        request.url?.path == "/rest/v1/work_sessions" && request.httpMethod == "POST" && !body.contains("\"ended_at\"")
+    }.map(\.0)
 }
 
 private func isoString(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
@@ -75,18 +78,32 @@ private func isoString(_ date: Date) -> String { ISO8601DateFormatter().string(f
 /// (깨어난 직후 와이파이가 아직 안 붙은 모양). 돌려주는 값 = 그 세션 id.
 @MainActor
 private func workThenSleep(
-    _ store: WorkTimerStore, clock: ACClock, start: Date = t0, lidClosed: Date, wake: Date
+    _ store: WorkTimerStore, clock: ACClock, start: Date = t0, lidClosed: Date, wake: Date, lastInput: Date? = nil,
+    whileAsleep: (String) -> Void = { _ in }
 ) async -> String? {
     clock.now = start
     store.start(now: start)
     await drain(store)
     let sessionID = store.currentSessionID
     clock.now = lidClosed
-    store.lastMeaningfulInputAt = lidClosed
+    store.lastMeaningfulInputAt = lastInput ?? lidClosed
     store.handleSleep(at: lidClosed)
+    // 잠든 사이 서버에서 일어나는 일(스캐빈저 마감 · 폰 [근무 종료]) — 깨어나기 전에 표를 바꾼다.
+    if let canonical = sessionID.flatMap(WorkTimerStore.canonicalSessionID) { whileAsleep(canonical) }
     clock.now = wake
     store.handleWake(at: wake)
     return sessionID
+}
+
+/// 이 호스트 표에서 그 행을 닫는다(서버 cron 무신호 마감이면 사유 abandoned · 폰 [근무 종료]면 사유 없음).
+private func closeRow(host: String, id: String, endedAt: Date, startedAt: Date = t0, reason: String?) {
+    var rows = URLProtocolStub.startConflictRows(forHost: host)
+    if let index = rows.firstIndex(where: { $0.id == id }) {
+        rows[index].endedAt = isoString(endedAt)
+        rows[index].durationSeconds = Int(endedAt.timeIntervalSince(startedAt))
+        rows[index].autoClosedReason = reason
+    }
+    URLProtocolStub.resetStartConflictFixture(forHost: host, rows: rows)
 }
 
 /// 서버가 내 세션을 닫아 둔 뒤의 폴링 스냅샷(내 행이 off_work · 마지막 신호 seen).
@@ -107,21 +124,18 @@ private func offWorkMember(todaySeconds: Int, lastSeenAt: Date) -> TeamMemberSta
 
 /// 근무 중 인터넷이 끊겨 서버가 무신호 10분으로 그 세션을 `seen`(마지막 신호)으로 닫았고, 다시 붙은 `reconnect` 에 폴링이 그걸 본다.
 /// 맥 자신은 끊긴 동안 근무를 끝내지 않는다(로컬은 근무 중이다가 이 폴링에서 내려간다). 돌려주는 값 = 그 세션 id.
+/// `serverReason` 기본 abandoned(서버 cron). nil 이면 **폰 [근무 종료]**다 — 서버 work_phone_stop 은 사유 없이 ended_at 과
+/// last_seen_at 을 그때로 찍는다(맥은 다시 붙은 뒤 그 신호가 10분 넘게 낡았으면 무신호 마감으로 읽는다).
 @MainActor
 private func workThenInternetDrop(
-    _ store: WorkTimerStore, host: String, clock: ACClock, seen: Date, reconnect: Date
+    _ store: WorkTimerStore, host: String, clock: ACClock, seen: Date, reconnect: Date, serverReason: String? = "abandoned"
 ) async -> String? {
     clock.now = t0
     store.start(now: t0)
     await drain(store)
     guard let sessionID = store.currentSessionID.flatMap(WorkTimerStore.canonicalSessionID) else { return nil }
-    // 서버 cron(close_abandoned_work_sessions): ended_at = 마지막 신호.
-    var rows = URLProtocolStub.startConflictRows(forHost: host)
-    if let index = rows.firstIndex(where: { $0.id == sessionID }) {
-        rows[index].endedAt = isoString(seen)
-        rows[index].durationSeconds = Int(seen.timeIntervalSince(t0))
-    }
-    URLProtocolStub.resetStartConflictFixture(forHost: host, rows: rows)
+    // 서버 cron(close_abandoned_work_sessions): ended_at = 마지막 신호 · 사유 abandoned.
+    closeRow(host: host, id: sessionID, endedAt: seen, reason: serverReason)
     clock.now = reconnect
     store.teamMembers = [offWorkMember(todaySeconds: Int(seen.timeIntervalSince(t0)), lastSeenAt: seen)]
     store.applyRemoteOwnStatus(writeGeneration: store.workStateWriteGeneration)
@@ -432,9 +446,12 @@ struct V0409AutoCloseResumeTests {
         URLProtocolStub.resetStartConflictFixture(forHost: host, rows: rows)
 
         let press = lidClosed.addingTimeInterval(12 * 60)
+        let todayBefore = store.todayDuration(at: press)
         clock.now = press
         store.toggle()
         await drain(store)
+        // 되열지 못했다 — 이어 가며 누적에서 뺀 그 세션 몫을 도로 더했다(다음 폴링 전에도 '오늘'이 모자라지 않다 · 리뷰 지적 5).
+        #expect(store.todayDuration(at: press) == todayBefore, "되열지 못한 뒤 오늘이 \(todayBefore) → \(store.todayDuration(at: press))")
         let after = URLProtocolStub.startConflictRows(forHost: host)
         #expect(after.first { $0.id == sessionID }?.isOpen == false, "사이에 낀 세션을 덮으며 되열었다")
         #expect(after.filter(\.isOpen).count == 1)
@@ -494,7 +511,224 @@ struct V0409AutoCloseResumeTests {
         await drain(store)
     }
 
-    // MARK: - 6. 제보 진단 줄은 지금 쓰는 게이트를 읽는다(S02)
+    // MARK: - 6. (리뷰 12-18) 사람이 끝낸 근무는 잇지 않는다 · 스캐빈저가 먼저 닫은 잠자기는 잇는다
+
+    @Test func phoneStopWhileLidClosedIsNotResumed() async throws {
+        // 뚜껑 L → L+3 폰 [근무 종료](사유 없음 · ended_at L+3) → L+20 깨어남(잠자기 마감은 그 닫힌 행을 못 건드린다) → L+22 [근무 시작].
+        // 그 행을 되열면 사람이 끝낸 L+3 ~ L+22 가 근무가 된다 — 누른 시각으로 새 근무, 그 행은 L+3 그대로.
+        let host = "start-conflict-v0409-phone-stop-lid"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+        let clock = ACClock(t0)
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        let lidClosed = t0.addingTimeInterval(3_600)
+        let phoneStop = lidClosed.addingTimeInterval(3 * 60)
+        let sessionID = try #require(await workThenSleep(
+            store, clock: clock, lidClosed: lidClosed, wake: lidClosed.addingTimeInterval(20 * 60),
+            whileAsleep: { id in closeRow(host: host, id: id, endedAt: phoneStop, reason: nil) }
+        ))
+        #expect(store.lastAutoClosedReason == .sleep, "전제: 맥은 저절로 끝났다고 믿는다")
+        let press = lidClosed.addingTimeInterval(22 * 60)
+        #expect(store.autoCloseResumeCandidate(now: press)?.sessionID == sessionID, "전제: 로컬 판정만으로는 잇는다")
+        let todayBefore = store.todayDuration(at: press)
+        clock.now = press
+        store.toggle()
+        #expect(store.pendingItems.last?.operation == .reopen)
+        #expect(store.pendingItems.last?.autoCloseReason == .sleep, "이 길의 다시 열기는 사유(서버 행 검사 표지)를 싣는다")
+        await drain(store)
+
+        let rows = URLProtocolStub.startConflictRows(forHost: host)
+        let closed = try #require(rows.first { $0.id == sessionID })
+        #expect(closed.isOpen == false, "사람이 끝낸 근무를 되열었다")
+        #expect(closed.endedAt == isoString(phoneStop), "사람이 끝낸 시각이 바뀌었다: \(closed)")
+        #expect(closed.autoClosedReason == nil)
+        #expect(rows.filter(\.isOpen).count == 1)
+        #expect(openInserts(host: host).count == 2, "누른 시각으로 새 근무를 열지 않았다")
+        #expect(store.startedAt == press)
+        #expect(store.currentSessionID != sessionID)
+        #expect(store.snapshot.isWorking)
+        #expect(store.todayDuration(at: press) == todayBefore)
+        #expect(store.pendingItems.isEmpty)
+    }
+
+    @Test func phoneStopDuringInternetDropIsNotResumed() async throws {
+        // 인터넷 끊김 → 폰이 T 에 [근무 종료](사유 없음 · last_seen T) → 맥이 T+12 에 다시 붙어 무신호 마감으로 읽음 → T+13 [근무 시작].
+        let host = "start-conflict-v0409-phone-stop-net"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+        let clock = ACClock(t0)
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        let phoneStop = t0.addingTimeInterval(3_600)
+        let sessionID = try #require(await workThenInternetDrop(
+            store, host: host, clock: clock, seen: phoneStop, reconnect: phoneStop.addingTimeInterval(12 * 60), serverReason: nil
+        ))
+        #expect(store.lastAutoClosedReason == .abandoned, "전제: 맥은 무신호 마감으로 읽는다(신호 공백 > 10분)")
+        let press = phoneStop.addingTimeInterval(13 * 60)
+        #expect(store.autoCloseResumeCandidate(now: press)?.sessionID == sessionID)
+        clock.now = press
+        store.toggle()
+        await drain(store)
+        let rows = URLProtocolStub.startConflictRows(forHost: host)
+        #expect(rows.first { $0.id == sessionID }?.isOpen == false, "폰에서 끝낸 근무를 되열었다")
+        #expect(rows.first { $0.id == sessionID }?.endedAt == isoString(phoneStop))
+        #expect(openInserts(host: host).count == 2)
+        #expect(store.startedAt == press)
+        #expect(store.currentSessionID != sessionID)
+    }
+
+    @Test func scavengerClosedSleepIsStillResumed() async throws {
+        // 흔한 뚜껑: 10분이 지나 서버 cron 이 마지막 하트비트로 abandoned 마감 → 깨어난 맥의 잠자기 종료가 사유를 sleep 으로 고친다.
+        //  (A) 마지막 하트비트가 마지막 입력(= 맥의 마감 시각 L)보다 **이르다** → 서버 끝 시각 < L(정정은 늦추지 않는다) — 그 행은
+        //      `since L` 조회에 안 잡힌다. id 로 읽어 잇는다.
+        //  (B) 마지막 입력이 하트비트보다 이르다 → 서버 끝 시각 > L → 정정이 L 로 당긴다. 잇는다.
+        for (label, inputBeforeLid, heartbeatBeforeLid) in [("A", 0.0, 20.0), ("B", 120.0, 30.0)] {
+            let host = "start-conflict-v0409-scavenged-\(label)"
+            URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+            let clock = ACClock(t0)
+            let store = makeStore(host: host, clock: clock)
+            defer { cancelTasks(store) }
+            let lidClosed = t0.addingTimeInterval(3_600)
+            let lastInput = lidClosed.addingTimeInterval(-inputBeforeLid)
+            let lastHeartbeat = lidClosed.addingTimeInterval(-heartbeatBeforeLid)
+            let sessionID = try #require(await workThenSleep(
+                store, clock: clock, lidClosed: lidClosed, wake: lidClosed.addingTimeInterval(20 * 60), lastInput: lastInput,
+                whileAsleep: { id in closeRow(host: host, id: id, endedAt: lastHeartbeat, reason: "abandoned") }
+            ))
+            #expect(store.lastAutoClosedEndedAt == lastInput, "\(label): 전제 — 맥의 마감 시각은 마지막 입력")
+            clock.now = lidClosed.addingTimeInterval(22 * 60)
+            store.toggle()
+            await drain(store)
+            let rows = URLProtocolStub.startConflictRows(forHost: host)
+            #expect(rows.count == 1, "\(label): 새 행이 생겼다: \(rows)")
+            #expect(rows.first?.id == sessionID)
+            #expect(rows.first?.isOpen == true, "\(label): 스캐빈저가 먼저 닫은 잠자기를 잇지 못했다")
+            #expect(openInserts(host: host).count == 1, "\(label)")
+            #expect(store.currentSessionID == sessionID, "\(label)")
+            #expect(store.startedAt == t0, "\(label)")
+            #expect(store.confirmedServerSessionID == sessionID, "\(label)")
+        }
+    }
+
+    @Test func serverRowRuleTable() {
+        // 큐 .reopen(이 길)이 되열기 전에 보는 서버 행 판정 — 유일한 판정자의 표.
+        let expected = t0.addingTimeInterval(3_600)
+        func row(_ ended: Date?, _ reason: String?) -> WorkSessionRow {
+            WorkSessionRow(
+                id: "x", userId: userID, startedAt: isoString(t0), endedAt: ended.map(isoString), durationSeconds: nil,
+                autoClosedReason: reason
+            )
+        }
+        func allows(_ row: WorkSessionRow?, _ ended: Date?, expected: Date? = expected) -> Bool {
+            WorkTimerStore.autoClosedRowAllowsResume(row, rowEndedAt: ended, expectedEndedAt: expected)
+        }
+        #expect(!allows(nil, nil), "행 없음")
+        #expect(allows(row(nil, nil), nil), "열려 있다 — 되열기는 같은 행을 돌려준다(예전과 같다)")
+        #expect(!allows(row(expected, nil), expected), "사유 없음 = 사람이 끝냈다")
+        #expect(!allows(row(expected, "away"), expected))
+        #expect(!allows(row(expected, "long_session"), expected))
+        #expect(!allows(row(expected, "weird"), expected), "모르는 사유")
+        #expect(allows(row(expected, "sleep"), expected))
+        #expect(allows(row(expected, "abandoned"), expected))
+        let earlier = expected.addingTimeInterval(-600)
+        #expect(allows(row(earlier, "sleep"), earlier), "서버 끝 시각이 이르다(스캐빈저가 먼저 닫음)")
+        let withinSlack = expected.addingTimeInterval(WorkTimerStore.autoCloseResumeEndedAtSlackSeconds)
+        #expect(allows(row(withinSlack, "abandoned"), withinSlack), "여유 경계")
+        let late = expected.addingTimeInterval(WorkTimerStore.autoCloseResumeEndedAtSlackSeconds + 1)
+        #expect(!allows(row(late, "sleep"), late), "그 뒤 다른 기기가 들고 있다 닫았다")
+        #expect(!allows(row(expected, "sleep"), nil), "끝 시각을 못 읽음")
+        #expect(!allows(row(expected, "sleep"), expected, expected: nil), "마감 시각 모름")
+    }
+
+    // MARK: - 7. (리뷰 12-18) 받아 온 근무는 재개 대상을 끝낸다 · 이 맥의 7분 정리(재실행 뒤)는 잇지 않는다
+
+    @Test func adoptingAnotherDevicesSessionEndsTheTarget() async throws {
+        // 뚜껑 → 폰에서 근무 시작(맥이 받아 옴) → 폰에서 끝 → 맥 [근무 시작]. 옛 세션을 '이어 간' 모양이 한순간도 서지 않는다.
+        let host = "start-conflict-v0409-adopt"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+        let clock = ACClock(t0)
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        let lidClosed = t0.addingTimeInterval(3_600)
+        let sessionID = try #require(await workThenSleep(
+            store, clock: clock, lidClosed: lidClosed, wake: lidClosed.addingTimeInterval(10 * 60)
+        ))
+        await drain(store)
+        #expect(store.lastAutoClosedSessionID != nil, "전제: 재개 대상이 섰다")
+
+        let phoneID = "90000000-0000-0000-0000-0000000000d3"
+        let phoneStart = lidClosed.addingTimeInterval(11 * 60)
+        var rows = URLProtocolStub.startConflictRows(forHost: host)
+        rows.append(URLProtocolStub.StartConflictRow(id: phoneID, startedAt: isoString(phoneStart), endedAt: nil, durationSeconds: nil))
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: rows)
+        clock.now = phoneStart.addingTimeInterval(30)
+        var working = offWorkMember(todaySeconds: 3_600, lastSeenAt: clock.now)
+        working.status = .working
+        working.currentSessionStartedAt = phoneStart
+        working.openSession = OpenSessionFact(id: phoneID, startedAt: phoneStart)
+        store.teamMembers = [working]
+        store.applyRemoteOwnStatus(writeGeneration: store.workStateWriteGeneration)
+        #expect(store.currentSessionID == phoneID, "전제: 폰 근무를 받아 왔다")
+        #expect(store.lastAutoClosedSessionID == nil, "받아 온 뒤에도 옛 세션 재개 대상이 남았다")
+        #expect(store.autoCloseResumeCandidate(now: clock.now) == nil)
+
+        // 폰에서 끝(신호 신선 → '다른 기기에서 끝냄').
+        let phoneEnd = lidClosed.addingTimeInterval(15 * 60)
+        closeRow(host: host, id: phoneID, endedAt: phoneEnd, startedAt: phoneStart, reason: nil)
+        clock.now = phoneEnd.addingTimeInterval(20)
+        store.teamMembers = [offWorkMember(todaySeconds: 3_600 + 240, lastSeenAt: phoneEnd)]
+        store.applyRemoteOwnStatus(writeGeneration: store.workStateWriteGeneration)
+        #expect(!store.snapshot.isWorking)
+
+        let press = lidClosed.addingTimeInterval(16 * 60)
+        clock.now = press
+        store.toggle()
+        // 로컬에서 곧바로 새 근무다(드레인을 기다리지 않는다) — 옛 세션 시작 시각으로 뛰지 않는다.
+        #expect(store.startedAt == press, "옛 세션을 이어 간 모양으로 섰다")
+        #expect(store.currentSessionID != sessionID)
+        #expect(store.syncMessage != WorkTimerStore.autoCloseResumeNotice)
+        #expect(store.pendingItems.map(\.operation) == [.start])
+        await drain(store)
+        #expect(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID }?.isOpen == false)
+    }
+
+    @Test func relaunchSevenMinuteCleanupIsNotResumedByStart() async throws {
+        // 근무 중 앱이 죽었다(충돌 · 강제 종료 · 전원) → 다시 켠 실행은 startedAt 이 없고 소유 id 만 남는다 → 마지막 신호 7분 뒤 이 맥이
+        // 그 세션을 정리한다. 이것은 '인터넷 끊김 · 뚜껑'이 아니다 — [근무 시작]은 잇지 않는다(리뷰 지적 3).
+        let host = "start-conflict-v0409-relaunch"
+        let sessionID = "90000000-0000-0000-0000-0000000000e1"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
+            URLProtocolStub.StartConflictRow(id: sessionID, startedAt: isoString(t0), endedAt: nil, durationSeconds: nil)
+        ])
+        let seen = t0.addingTimeInterval(3_600)
+        let clock = ACClock(seen.addingTimeInterval(8 * 60))
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        store.claimSessionOwnership(sessionID, strength: .strong)
+        #expect(store.startedAt == nil)
+        let member = TeamMemberStatus(
+            id: userID, name: "아잉", status: .working, updatedAt: nil, currentSessionStartedAt: t0,
+            weeklyDurationSeconds: 0, todayDurationSeconds: 0, avatarURL: nil, lastSeenAt: seen,
+            activeSessionID: sessionID, openSession: OpenSessionFact(id: sessionID, startedAt: t0)
+        )
+        await store.applyFetchedTeamStatuses(
+            [member], generation: store.sessionGeneration, writeGeneration: store.workStateWriteGeneration
+        )
+        #expect(URLProtocolStub.startConflictRows(forHost: host).first?.isOpen == false, "전제: 7분 정리가 닫았다")
+        #expect(store.lastAutoClosedReason == .abandoned)
+        #expect(store.lastAutoClosedClaimStrength == .strong, "전제: 이 맥이 연 세션(강한 소유)")
+        #expect(store.lastAutoClosedOwnerUserID == nil, "7분 정리가 [근무 시작] 재개 범위(계정)를 적었다")
+        let press = seen.addingTimeInterval(12 * 60)
+        #expect(store.canResumeRecentlyClosedSession(now: press), "대조: 30분 창(넛지 재개)은 그대로 열려 있다")
+        #expect(store.autoCloseResumeCandidate(now: press) == nil)
+        clock.now = press
+        store.toggle()
+        #expect(store.startedAt == press)
+        #expect(store.currentSessionID != sessionID)
+        await drain(store)
+        #expect(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID }?.isOpen == false)
+    }
+
+    // MARK: - 8. 제보 진단 줄은 지금 쓰는 게이트를 읽는다(S02)
 
     @Test func diagnosticsLineReadsTheGateInUse() {
         let clock = ACClock(t0)

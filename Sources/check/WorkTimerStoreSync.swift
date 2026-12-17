@@ -1824,7 +1824,13 @@ extension WorkTimerStore {
             lastAutoClosedClaimStrength = isOwnedByThisMac(member.openSession?.id)
                 ? ownedSessionClaimStrength
                 : .weak
-            stampAutoCloseResumeScope()
+            // [근무 시작]의 30분 이어 가기(0.4.9)는 이 대상을 잇지 않는다 — 계정 · 팀을 **비워 둔다**(판정자가 계정 모름으로 거절).
+            // 이 길은 로컬이 비근무(startedAt == nil · 큐 빔)일 때만 돌아, 이 맥이 강하게 소유한 열린 세션을 쥐는 것은 재실행 뒤뿐이다
+            // (근무 소유 id 는 영속하고 startedAt 은 영속하지 않는다) — 충돌 · 강제 종료 · 전원 꺼짐이지 대표 문장의 '인터넷이 잠깐
+            // 끊기거나 뚜껑을 닫아'가 아니다(리뷰 12-18 지적 3). 인터넷 끊김은 맥이 살아 근무 중인 채 서버 10분 마감을 다시 붙어
+            // 알아채는 (.offWork, .some) 갈래다. 넛지의 저절로 되는 30분 재개는 이 두 칸을 안 봐 예전 그대로다.
+            lastAutoClosedOwnerUserID = nil
+            lastAutoClosedTeamID = nil
             // 재개할 때 누적에서 도로 빼야 할 몫(위에서 누적에 넣은 값과 같은 수). 재개하면 이 세션이 다시
             // 진행 세션이 되어 startedAt 기준으로 라이브 계산되므로, 빼지 않으면 그 구간을 두 번 센다.
             lastAutoClosedSeconds = closedTodaySeconds
@@ -2510,6 +2516,24 @@ extension WorkTimerStore {
                 return
             }
         }
+        // 저절로 끝난 근무의 30분 이어 가기(0.4.9 — 사유를 실은 항목)만: 서버의 그 행이 정말 저절로 닫힌 그대로인가. 뚜껑을 닫은 ·
+        // 인터넷이 끊긴 사이 사람이 폰에서 그 근무를 끝냈으면(사유 없음) · 그 뒤 다른 기기가 들고 있다 닫았으면(끝 시각이 늦다)
+        // 되열지 않고 누른 시각으로 새 근무를 연다 — 되열면 사람이 끝낸 뒤의 시간이 근무가 된다(리뷰 12-18 지적 1).
+        // 5분 이어 가기(사유 없음)는 이 조회를 하지 않는다(예전 바이트 그대로). 네트워크 오류는 던진다(순서 보존 재시도).
+        if item.autoCloseReason != nil {
+            let row = try await withSessionRetry { activeSession in
+                try await service.fetchMySessionCloseFacts(
+                    accessToken: activeSession.accessToken,
+                    userID: activeSession.userID,
+                    sessionID: mine ?? item.sessionID
+                )
+            }
+            let rowEndedAt: Date? = if let raw = row?.endedAt { await service.parseDate(raw) } else { nil }
+            guard Self.autoClosedRowAllowsResume(row, rowEndedAt: rowEndedAt, expectedEndedAt: item.endedAt) else {
+                restartFreshAfterFailedQuickResume(item)
+                return
+            }
+        }
         do {
             let reopenedID = try await withSessionRetry { activeSession in
                 try await service.reopenSession(
@@ -2523,6 +2547,8 @@ extension WorkTimerStore {
             if let reopenedID, reopenedID == mine {
                 // 도장 규칙 (a): 서버가 그 행을 돌려줬다.
                 confirmedServerSessionID = reopenedID
+                // 이어 가기가 누적에서 뺀 몫은 이제 진행 세션이 센다 — 되돌릴 일이 없다.
+                if let share = quickResumeWithdrawnShare, share.sessionID == mine { quickResumeWithdrawnShare = nil }
                 return
             }
             restartFreshAfterFailedQuickResume(item)
@@ -2782,9 +2808,12 @@ extension WorkTimerStore {
     /// @Observable 은 같은 값 대입도 관찰자를 발화시켜 팝오버 서브트리 전체가 매 폴링 무효화된다.
     /// (호출자인 applyRemoteOwnStatus 가 끝에서 refreshMenuBarTitle 을 부르므로 여기선 생략한다.)
     private func adoptRemoteSession(_ ownMember: TeamMemberStatus) {
-        // 서버의 근무(다른 기기 · 재시작 복귀)를 받아 오는 순간 5분 이어 가기 대상은 끝이다(0.3.89) — 그 뒤의 [근무 시작]이
-        // 받아 온 근무 이전의 세션을 되살리지 않게.
-        clearQuickResumeAnchor()
+        // 서버의 근무(다른 기기 · 재시작 복귀)를 받아 오는 순간 이어 가기 대상은 **둘 다** 끝이다 — 그 뒤의 [근무 시작]이
+        // 받아 온 근무 이전의 세션을 되살리지 않게. 5분 대상(0.3.89)과 함께 자동 마감 재개 대상(30분 — 0.4.9 [근무 시작] · 넛지)도
+        // 지운다: 받아 온 세션이 있다는 것은 그 자동 마감 세션이 더는 내 마지막 세션이 아니라는 뜻이다. 남기면 폰 근무를 받아 왔다가
+        // 폰에서 끝난 뒤 맥 [근무 시작]이 로컬에서 그 옛 세션을 '이어 간' 모양(옛 시작 시각 · 오늘 몫 빼기)으로 섰다가 드레인 뒤에야
+        // 새 근무로 바뀐다(오프라인이면 다시 붙을 때까지 — 리뷰 12-18 지적 2). clearRecentAutoCloseResume 가 5분 대상도 지운다.
+        clearRecentAutoCloseResume()
         // 표시 시계는 맞춰 두되 계산은 주입 시계로 한다 — 팝오버 시계는 닫힌 동안 얼어 있다(M1).
         let now = clock()
         let restoredStart = ownMember.currentSessionStartedAt ?? now

@@ -5493,50 +5493,80 @@ func popoverDrawsNoBannerWhenTheServerStillOffersToResume() async throws {
 /// 팀에 자동 마감의 흔적을 남기지 않는다(PICK 의 판단): `auto_closed_reason` 은 팀 조회 select 에 없고,
 /// 남의 마지막 키 입력 시각(`last_input_at`)도 조회하지 않는다(docs/away-close.md 1절 — 규약으로만 막힌다).
 /// 이 둘은 서버 RLS 가 팀 범위라 **요청하면 보인다**. 막는 것은 select 목록 한 줄뿐이므로 여기서 못 박는다.
+///
+/// 예외는 **내 근무를 로그인한 내 id 로만 읽는 조회 둘**이다(docs/away-close.md 4절):
+///  · `fetchMySessions` — 내 기록 날짜 칸의 '○○로 자동 종료'(B47 · 12-18 대표 #d_Iw2EJUy9QWzH).
+///  · `fetchMySessionCloseFacts` — 내 세션 한 행의 사유(0.4.9 30분 이어 가기가 되열기 전에 사람이 폰에서 끝냈는지 가른다).
+/// 예외는 select 글자가 아니라 **함수 이름**으로 가른다(두 함수의 select 가 같은 글자다). 같은 계약을
+/// WorkTimerStoreTests.teamScopedSelectsNeverRequestInputOrCloseReason 도 잰다.
 @Test
 func teamQueriesNeverAskForAwayColumns() throws {
     let source = try CheckCoreSourceLayout.joinedSplitSource("SupabaseWorkService.swift")
     let code = swiftCodeStrippingComments(source)
 
-    var selects: [String] = []
-    var cursor = code.startIndex
-    while let hit = code.range(of: "URLQueryItem(name: \"select\", value: \"", range: cursor..<code.endIndex) {
-        guard let close = code.range(of: "\"", range: hit.upperBound..<code.endIndex) else { break }
-        selects.append(String(code[hit.upperBound..<close.lowerBound]))
-        cursor = close.upperBound
+    func selectLists(in text: String) -> [String] {
+        var selects: [String] = []
+        var cursor = text.startIndex
+        while let hit = text.range(of: "URLQueryItem(name: \"select\", value: \"", range: cursor..<text.endIndex) {
+            guard let close = text.range(of: "\"", range: hit.upperBound..<text.endIndex) else { break }
+            selects.append(String(text[hit.upperBound..<close.lowerBound]))
+            cursor = close.upperBound
+        }
+        return selects
     }
+
+    // 예외 함수 → 그 함수에 반드시 있어야 하는 필터(언제나 지금 로그인한 내 id · 한 행 조회는 id 까지).
+    let ownUserFilter = "URLQueryItem(name: \"user_id\", value: \"eq.\\(userID)\")"
+    let ownReads: [(name: String, filters: [String])] = [
+        ("fetchMySessions", [ownUserFilter]),
+        ("fetchMySessionCloseFacts", ["URLQueryItem(name: \"id\", value: \"eq.\\(sessionID)\")", ownUserFilter]),
+    ]
+    var teamCode = code
+    for read in ownReads {
+        let functionStart = try #require(code.range(of: "func \(read.name)("), "예외 함수 \(read.name) 를 못 찾았습니다(이름이 바뀌었습니다)")
+        let functionEnd = try #require(code.range(of: "\n    }\n", range: functionStart.upperBound..<code.endIndex))
+        let functionBody = String(code[functionStart.lowerBound..<functionEnd.upperBound])
+        teamCode = teamCode.replacingOccurrences(of: functionBody, with: "")
+        let selects = selectLists(in: functionBody)
+        #expect(selects.count == 1, "\(read.name) 의 select 가 \(selects.count)개입니다")
+        #expect(selects.allSatisfy { $0.contains("auto_closed_reason") && !$0.contains("last_input_at") },
+                "\(read.name) select 가 예외의 모양이 아닙니다: \(selects)")
+        for filter in read.filters {
+            #expect(functionBody.contains(filter), "\(read.name) 가 내 행에 못 박히지 않았습니다(\(filter) 없음)")
+        }
+        #expect(!functionBody.contains("team_id"), "\(read.name) 가 팀 범위로 읽습니다")
+    }
+
+    let selects = selectLists(in: teamCode)
     #expect(selects.count >= 4, "select 목록을 하나도 못 찾았습니다(파서가 낡았습니다: \(selects.count)개)")
-    // 예외는 **내 근무** 조회 하나뿐이다(B47 · 12-18 대표 #d_Iw2EJUy9QWzH — 내 기록 날짜 칸에 내 '자동 종료' 까닭을 보인다).
-    // 그 조회가 남의 행을 읽지 않는다는 것은 아래 호출부 단언이 못 박는다(언제나 지금 로그인한 내 id).
-    let mySessionsSelect = "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"
-    #expect(selects.filter { $0 == mySessionsSelect }.count == 1)
     for select in selects {
         #expect(!select.contains("last_input_at"), "팀 조회가 남의 마지막 입력 시각을 요청합니다: \(select)")
-        if select == mySessionsSelect { continue }
         #expect(!select.contains("auto_closed"), "팀 조회가 자동 마감 사유를 요청합니다: \(select)")
     }
-    let functionStart = try #require(code.range(of: "func fetchMySessions("))
-    let functionBody = code[functionStart.lowerBound...].prefix(900)
-    #expect(functionBody.contains(mySessionsSelect) && functionBody.contains("\"eq.\\(userID)\""))
+
+    // 부르는 곳: 언제나 지금 로그인한 내 id(맥 `activeSession` · 폰 키트 `session` — 둘 다 세션 재시도가 넘기는 나).
     let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    let callers = try FileManager.default.subpathsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
+    let texts = try FileManager.default.subpathsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
         .filter { $0.hasSuffix(".swift") }
-        .compactMap { path -> String? in
-            let text = try? String(contentsOf: root.appendingPathComponent("Sources").appendingPathComponent(path), encoding: .utf8)
-            // 정의가 든 서비스 파일(쪼갠 파일 조각 포함)은 호출부가 아니다 — 이름이 아니라 정의 유무로 거른다.
-            guard let text, text.contains("fetchMySessions("), !text.contains("func fetchMySessions(") else { return nil }
-            return text
+        .compactMap { path in try? String(contentsOf: root.appendingPathComponent("Sources").appendingPathComponent(path), encoding: .utf8) }
+    for read in ownReads {
+        var calls = 0
+        for text in texts where text.contains("\(read.name)(") {
+            let code = swiftCodeStrippingComments(text)
+            var cursor = code.startIndex
+            while let hit = code.range(of: "\(read.name)(", range: cursor..<code.endIndex) {
+                cursor = hit.upperBound
+                // 정의(쪼갠 서비스 조각 포함)는 호출부가 아니다 — 이름이 아니라 'func ' 유무로 거른다.
+                let before = code[..<hit.lowerBound]
+                if before.hasSuffix("func ") { continue }
+                if let previous = before.last, previous.isLetter || previous.isNumber || previous == "_" { continue }
+                calls += 1
+                let call = code[hit.upperBound...].prefix(200)
+                #expect(call.contains("userID: activeSession.userID") || call.contains("userID: session.userID"),
+                        "\(read.name) 가 남의 id 로 불립니다: \(call)")
+            }
         }
-    #expect(!callers.isEmpty)
-    for text in callers {
-        let code = swiftCodeStrippingComments(text)
-        var cursor = code.startIndex
-        while let hit = code.range(of: "fetchMySessions(", range: cursor..<code.endIndex) {
-            let call = code[hit.upperBound...].prefix(200)
-            #expect(call.contains("userID: activeSession.userID") || call.contains("userID: session.userID"),
-                    "내 근무 조회가 남의 id 로 불립니다: \(call)")
-            cursor = hit.upperBound
-        }
+        #expect(calls >= 1, "대조: \(read.name) 를 부르는 곳을 못 찾았습니다")
     }
 }
 

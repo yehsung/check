@@ -6002,18 +6002,77 @@ func failedAwaySyncStopsClosingInsteadOfKeepingStalePolicy() async {
 /// **팀 조회 select 에 last_input_at / auto_closed_reason 을 넣지 않는다**(docs/away-close.md 1·4절).
 /// RLS 는 팀 범위라 요청하면 보인다 — 남의 마지막 키 입력 시각을 30초 해상도로 노출하는 것도,
 /// 자동 마감과 수동 종료를 팀원이 구분하게 만드는 것도 이 앱이 하기로 한 일이 아니다. 규약으로만 막힌다.
+///
+/// **예외는 내 근무를 로그인한 내 id 로만 읽는 조회 둘이다**(docs/away-close.md 4절):
+///  · `fetchMySessions`(B47 · #d_Iw2EJUy9QWzH) — 내 기록 날짜 칸의 '○○로 자동 종료'.
+///  · `fetchMySessionCloseFacts`(0.4.9 · 리뷰 12-18 지적 1) — 내 세션 한 행(id + user_id)의 사유. 30분 이어 가기가 '저절로 끝났다'고
+///    믿는 근무를 사람이 폰에서 끝냈는지(사유 없음) 가르는 유일한 사실이다.
+/// 팀원의 행을 읽지 않으므로 이 규약이 막으려는 일(팀원 사이의 구분)이 아니다. 대신 두 함수가 **내 행에 못 박혔는지**
+/// (select 하나 · user_id 필터 · 한 행 조회는 id 필터까지 · 팀 필터 없음 · last_input_at 없음)와 부르는 곳이 로그인한 나의 id 만
+/// 넘기는지를 여기서 함께 잰다. 예외는 select 글자가 아니라 **함수 이름**으로 가른다 — 두 함수의 select 가 같은 글자라, 글자로 가르면
+/// 같은 select 를 쓰는 팀 조회가 생겨도 조용히 통과한다. 같은 계약을 CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns 도 잰다.
 @MainActor
 @Test
 func teamScopedSelectsNeverRequestInputOrCloseReason() throws {
     let code = strippingSwiftComments(
         try CheckCoreSourceLayout.joinedSplitSource("SupabaseWorkService.swift")
     )
-    for select in code.components(separatedBy: "URLQueryItem(name: \"select\", value: \"").dropFirst() {
-        let list = select.components(separatedBy: "\"").first ?? ""
+    let selectHead = "URLQueryItem(name: \"select\", value: \""
+    let ownUserFilter = "URLQueryItem(name: \"user_id\", value: \"eq.\\(userID)\")"
+    // 예외 함수 → 그 함수에 반드시 있어야 하는 필터(내 id · 한 행) · 부르는 곳 수의 대조.
+    let ownReads: [(name: String, filters: [String], callSites: Int?)] = [
+        ("fetchMySessions", [ownUserFilter], nil),
+        ("fetchMySessionCloseFacts", ["URLQueryItem(name: \"id\", value: \"eq.\\(sessionID)\")", ownUserFilter], 1),
+    ]
+    var rest = code
+    for read in ownReads {
+        let start = try #require(code.range(of: "package func \(read.name)("), "대조: 예외 함수 \(read.name) 를 못 찾았다(이름이 바뀌었나)")
+        let end = try #require(code.range(of: "\n    }\n", range: start.upperBound..<code.endIndex), "\(read.name) 의 끝을 못 찾았다")
+        let body = String(code[start.lowerBound..<end.upperBound])
+        rest = rest.replacingOccurrences(of: body, with: "")
+        // 예외 함수: select 하나 · 사유는 읽되 마지막 입력은 안 읽음 · 내 행에 못 박힘.
+        let selects = body.components(separatedBy: selectHead).dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
+        #expect(selects.count == 1, "\(read.name): select 가 \(selects.count)개다")
+        for list in selects {
+            #expect(!list.contains("last_input_at"), "\(read.name) 가 마지막 입력 시각을 읽는다")
+            #expect(list.contains("auto_closed_reason"), "대조: \(read.name) 가 사유를 읽지 않는다면 예외가 필요 없다")
+        }
+        for filter in read.filters {
+            #expect(body.contains(filter), "\(read.name) 가 내 행에 못 박히지 않았다(\(filter) 없음)")
+        }
+        #expect(!body.contains("team_id"), "\(read.name) 가 팀 범위로 읽는다")
+    }
+    let teamSelects = rest.components(separatedBy: selectHead).dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
+    #expect(teamSelects.count >= 4, "대조: 나머지 select 를 못 찾았다(파서가 낡았다: \(teamSelects.count)개)")
+    for list in teamSelects {
         #expect(!list.contains("last_input_at"))
-        // 예외는 내 근무 조회 하나(B47 · docs/away-close.md) — 내 id 로만 불린다는 단언은 CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns.
-        if list == "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason" { continue }
-        #expect(!list.contains("auto_closed"))
+        #expect(!list.contains("auto_closed"), "팀 조회가 자동 마감 사유를 요청한다: \(list)")
+    }
+    // 부르는 곳은 로그인한 나의 id 만 넘긴다(팀원 id 로 부르는 순간 이 예외의 근거가 없어진다). 맥 · 폰 키트 · 코어 소스 전부를 훑는다
+    // (정의는 'func ' 뒤라 건너뛴다). 폰 키트의 `session` 은 withMobileSessionRetry 가 넘기는 로그인한 나다.
+    let sources = CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources", isDirectory: true)
+    var callSites: [String: Int] = [:]
+    for path in try FileManager.default.subpathsOfDirectory(atPath: sources.path) where path.hasSuffix(".swift") {
+        let source = strippingSwiftComments(try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8))
+        for read in ownReads {
+            var cursor = source.startIndex
+            while let hit = source.range(of: "\(read.name)(", range: cursor..<source.endIndex) {
+                cursor = hit.upperBound
+                let before = source[..<hit.lowerBound]
+                if before.hasSuffix("func ") { continue }
+                if let previous = before.last, previous.isLetter || previous.isNumber || previous == "_" { continue }
+                callSites[read.name, default: 0] += 1
+                let arguments = source[hit.upperBound...].prefix(while: { $0 != ")" })
+                #expect(arguments.contains("userID: activeSession.userID") || arguments.contains("userID: session.userID"),
+                        "\(path): \(read.name) 를 로그인한 나 말고 다른 id 로 부른다: \(arguments)")
+            }
+        }
+    }
+    for read in ownReads {
+        #expect((callSites[read.name] ?? 0) >= 1, "대조: \(read.name) 를 부르는 곳을 못 찾았다")
+        if let expected = read.callSites {
+            #expect(callSites[read.name] == expected, "\(read.name) 를 부르는 곳이 \(callSites[read.name] ?? 0)곳이다(대조 — \(expected)곳)")
+        }
     }
 }
 

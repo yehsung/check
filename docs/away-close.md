@@ -157,7 +157,12 @@ closeEligible == true
   ("연결이 끊겨 근무가 자동 종료됐어요")를 세우고, **자동 재개 대상**으로 등록한다(6-1절).
   신선한 신호의 강하(다른 맥의 정상 종료)는 기존대로 조용히 내린다.
 - 팀 조회 select 에 `auto_closed_reason` 을 넣지 마라(수동 종료와 구분 불가해야 한다).
-  - 예외 하나: **내 근무 조회**(`fetchMySessions`, `user_id=eq.<로그인한 나>`)는 내 기록 날짜 칸에 내 근무의 '○○로 자동 종료'를 보이려고 이 칸을 읽는다(B47 · 2026-12-18 대표 #d_Iw2EJUy9QWzH). 남의 행은 어디서도 묻지 않는다 — 시험이 이 조회 하나만 예외로 두고 호출부가 언제나 내 id 인지 못 박는다.
+  - 예외는 **내 근무를 로그인한 내 id 로만 읽는 조회 둘**뿐이다 — 둘 다 `user_id=eq.<로그인한 나>` · 팀 필터 없음이고, 남의 행은 어디서도 묻지 않는다.
+    ① `fetchMySessions` — 내 기록 날짜 칸에 내 근무의 '○○로 자동 종료'를 보인다(B47 · 2026-12-18 대표 #d_Iw2EJUy9QWzH).
+    ② `fetchMySessionCloseFacts` — 내 세션 **한 행**(id + user_id)의 사유. 0.4.9 30분 이어 가기가 '저절로 끝났다'고 믿는 근무를
+    사람이 폰에서 끝냈는지(사유 없음) 되열기 전에 가른다.
+    시험 둘(`CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns` · `WorkTimerStoreTests.teamScopedSelectsNeverRequestInputOrCloseReason`)이
+    이 두 함수만 예외로 두고, 각 함수가 내 id 로 거르고 팀 필터가 없는지, 부르는 곳이 언제나 로그인한 내 id 를 넘기는지 못 박는다.
 
 ## 5. 복원 — `restore_auto_closed_session(p_session_id uuid)` — **클라이언트 휴면 (v0.2.46~)**
 

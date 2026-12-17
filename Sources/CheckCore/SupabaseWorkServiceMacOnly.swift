@@ -1011,6 +1011,32 @@ extension SupabaseWorkService {
         return try decoder.decode([WorkSessionRow].self, from: data)
     }
 
+    /// 내 세션 **한 행**의 마감 사실(ended_at · auto_closed_reason) — 읽기만. 없으면 nil.
+    ///
+    /// 0.4.9 [근무 시작]의 30분 이어 가기(뚜껑 · 인터넷 끊김)가 되열기 **전에** 본다: 이 맥은 그 세션이 '저절로' 끝났다고 믿지만,
+    /// 그 사이 사람이 다른 기기에서 그 근무를 끝냈을 수 있다(폰 [근무 종료] — 서버 `work_phone_stop` 은 사유 없이 ended_at 만
+    /// 찍는다). 그 행을 되열면 사람이 끝낸 뒤의 시간이 근무로 잡힌다. 사유 · 끝 시각이 그것을 가른다(WorkTimerStoreAutoCloseResume).
+    ///
+    /// `fetchMyOverlappingSessions` 로 대신하지 않는 까닭: 그 조회는 `ended_at >= since` 라, 서버 스캐빈저가 마지막 신호(잠들기 직전의
+    /// 하트비트)로 닫아 ended_at 이 이 맥의 잠자기 시각보다 **이른** 흔한 경우에 그 행을 돌려주지 않는다. id 로 콕 집어 읽는다.
+    /// 팀 필터 없음(사람 행 — 위 조회 · 되열기 PATCH 와 같은 id + user_id).
+    package func fetchMySessionCloseFacts(accessToken: String, userID: String, sessionID: String) async throws -> WorkSessionRow? {
+        let data = try await send(
+            path: "/rest/v1/work_sessions",
+            method: "GET",
+            queryItems: [
+                URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"),
+                URLQueryItem(name: "id", value: "eq.\(sessionID)"),
+                URLQueryItem(name: "user_id", value: "eq.\(userID)"),
+                URLQueryItem(name: "limit", value: "1")
+            ],
+            body: Optional<EmptyBody>.none,
+            accessToken: accessToken,
+            prefer: nil
+        )
+        return try decoder.decode([WorkSessionRow].self, from: data).first
+    }
+
     /// **닫힌** 세션 한 행만 적는다. **공유 상태(work_statuses)를 건드리지 않는 것이 이 함수의 전부다** —
     /// 갇힌 큐를 풀며 과거 구간을 복구할 때 공유 셀까지 함께 쓰면, 지금 다른 맥이 돌리는 근무의
     /// status/active_session_id 를 과거의 사실로 덮어 (열린 세션, off_work) 교착을 다시 만든다.

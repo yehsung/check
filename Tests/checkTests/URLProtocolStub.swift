@@ -1294,6 +1294,10 @@ final class URLProtocolStub: URLProtocol {
         var startedAt: String
         var endedAt: String?
         var durationSeconds: Int?
+        /// `auto_closed_reason`(0.4.9 — [근무 시작]의 30분 이어 가기가 되열기 전에 본다). 닫기 PATCH · 닫힌 행 INSERT 가 본문의 값을
+        /// 적고, 되열기가 비우고, 사유 정정 PATCH(`auto_closed_reason=eq.abandoned` 필터)가 실서버처럼 abandoned 행만 고친다.
+        /// 기본 nil — 사유를 모르는 기존 시험의 행은 그대로다.
+        var autoClosedReason: String? = nil
         var isOpen: Bool { endedAt == nil }
     }
 
@@ -1402,6 +1406,31 @@ final class URLProtocolStub: URLProtocol {
     /// 응답은 `Prefer: return=representation` 의 모양 — 닫은 행들의 배열이다(0행이면 `[]`).
     private static func startConflictPatch(host: String, request: URLRequest, body: String) -> StubOutcome {
         let fields = startConflictObject(in: body)
+        // 사유 정정(stopWork 0행 갈래의 correctAutoClose — 잠자기가 서버 abandoned 마감을 고친다): 쿼리에 `auto_closed_reason=eq.<값>`.
+        // 실서버처럼 **닫힌** 행 중 그 사유인 것만 고친다. `ended_at=gt.<시각>` 이 붙은 첫 PATCH 는 서버 끝 시각이 그보다 늦을 때만
+        // 끝 시각을 당기고, `ended_at=not.is.null` 인 둘째 PATCH 는 사유만 고친다.
+        if let reasonFilter = startConflictQueryValue("auto_closed_reason", in: request), reasonFilter.hasPrefix("eq.") {
+            let wanted = String(reasonFilter.dropFirst(3))
+            let idFilter = startConflictIDFilter(in: request)
+            let endedFilter = startConflictQueryValue("ended_at", in: request)
+            let laterThan: Date? = endedFilter.flatMap { raw in
+                raw.hasPrefix("gt.") ? startConflictParseDate(String(raw.dropFirst(3))) : nil
+            }
+            return withStartConflictRows(host: host) { rows -> StubOutcome in
+                var touched: [StartConflictRow] = []
+                for index in rows.indices where !rows[index].isOpen && rows[index].autoClosedReason == wanted {
+                    if let idFilter, rows[index].id != idFilter { continue }
+                    if let laterThan {
+                        guard let ended = rows[index].endedAt.flatMap(startConflictParseDate), ended > laterThan else { continue }
+                        if let newEnded = fields["ended_at"] as? String { rows[index].endedAt = newEnded }
+                        if let duration = fields["duration_seconds"] as? Int { rows[index].durationSeconds = duration }
+                    }
+                    if let reason = fields["auto_closed_reason"] as? String { rows[index].autoClosedReason = reason }
+                    touched.append(rows[index])
+                }
+                return StubOutcome(statusCode: 200, data: Data(startConflictRowsJSON(touched).utf8))
+            }
+        }
         // 다시 열기(0.3.89 — 5분 이어 가기 · 30분 자동 재개의 `reopenSession`): 본문에 `"ended_at": null` 이 **있다**.
         // 실서버처럼 id 필터의 그 행만 되연다 — 이미 다른 열린 행이 있으면 부분 유니크 23505(409), 그 행이 없으면 0행(`[]`).
         if fields["ended_at"] is NSNull {
@@ -1415,6 +1444,7 @@ final class URLProtocolStub: URLProtocol {
                 }
                 rows[index].endedAt = nil
                 rows[index].durationSeconds = nil
+                rows[index].autoClosedReason = nil
                 return StubOutcome(statusCode: 200, data: Data(startConflictRowsJSON([rows[index]]).utf8))
             }
         }
@@ -1428,6 +1458,7 @@ final class URLProtocolStub: URLProtocol {
                 if let idFilter, rows[index].id != idFilter { continue }
                 rows[index].endedAt = endedAt
                 rows[index].durationSeconds = duration ?? rows[index].durationSeconds
+                rows[index].autoClosedReason = fields["auto_closed_reason"] as? String
                 touched.append(rows[index])
             }
             return touched
@@ -1438,7 +1469,11 @@ final class URLProtocolStub: URLProtocol {
     /// SELECT. 지금 표를 그대로 비춘다 — `ended_at=is.null` 이 붙으면 열린 행만(다른 호스트의
     /// `openQuery` 관용구와 같다).
     private static func startConflictSelect(host: String, request: URLRequest) -> Data {
-        let rows = startConflictRows(forHost: host)
+        var rows = startConflictRows(forHost: host)
+        // `id=eq.<…>`(fetchMySessionCloseFacts — 0.4.9) — 그 행만.
+        if let idFilter = startConflictIDFilter(in: request) {
+            rows = rows.filter { $0.id == idFilter }
+        }
         // `fetchMyOverlappingSessions` 의 `or=(ended_at.is.null,ended_at.gte.<since>)` — 열린 행과 since 이후에 끝난 행만.
         // 걸러 주지 않으면 since 앞에 끝난 옛 행까지 '겹치는 세션'으로 읽혀 그 조회를 쓰는 판정이 거짓 양성이 된다.
         if let since = startConflictOverlapSince(in: request) {
@@ -1474,9 +1509,10 @@ final class URLProtocolStub: URLProtocol {
         let items = rows.map { row in
             let ended = row.endedAt.map { "\"\($0)\"" } ?? "null"
             let duration = row.durationSeconds.map(String.init) ?? "null"
+            let reason = row.autoClosedReason.map { "\"\($0)\"" } ?? "null"
             return """
             {"id":"\(row.id)","user_id":"\(startConflictUserID)","started_at":"\(row.startedAt)",\
-            "ended_at":\(ended),"duration_seconds":\(duration)}
+            "ended_at":\(ended),"duration_seconds":\(duration),"auto_closed_reason":\(reason)}
             """
         }
         return "[" + items.joined(separator: ",") + "]"
@@ -1504,9 +1540,17 @@ final class URLProtocolStub: URLProtocol {
                 id: object["id"] as? String ?? "unknown-id",
                 startedAt: object["started_at"] as? String ?? "2026-10-09T00:00:00Z",
                 endedAt: object["ended_at"] as? String,
-                durationSeconds: object["duration_seconds"] as? Int
+                durationSeconds: object["duration_seconds"] as? Int,
+                autoClosedReason: object["auto_closed_reason"] as? String
             )
         }
+    }
+
+    private static func startConflictQueryValue(_ name: String, in request: URLRequest) -> String? {
+        guard let url = request.url,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        else { return nil }
+        return items.first(where: { $0.name == name })?.value
     }
 
     private static func startConflictIDFilter(in request: URLRequest) -> String? {

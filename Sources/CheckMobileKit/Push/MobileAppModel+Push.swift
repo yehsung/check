@@ -79,6 +79,8 @@ package enum PushDemo {
             text = #"{"aps":{"alert":{"title":"가입 승인","body":"주말 스터디에 들어갔어요"},"sound":"default","category":"TEAM_JOIN_RESULT"},"type":"team_join_result","team_id":"\#(ownedGroupID)","team_name":"주말 스터디","approved":true}"#
         case .feedbackAdmin:
             text = #"{"aps":{"alert":{"title":"새 제보","body":"버그 제보 · 답할 제보 3건"},"sound":"default","category":"FEEDBACK_ADMIN","thread-id":"feedback_admin"},"type":"feedback_admin","feedback_id":"\#(feedbackID)","event":"new","count":3}"#
+        case .reportDone:
+            text = #"{"aps":{"alert":{"title":"신고 검토를 마쳤어요","body":"보내 주신 신고를 확인했어요. 알려 주셔서 고마워요."},"sound":"default","category":"REPORT_DONE","thread-id":"report_done"},"type":"report_done"}"#
         case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
             let game = kind.duelGame?.rawValue ?? ""
             text = #"{"aps":{"alert":{"title":"대결 신청","body":"솜사탕님이 대결을 신청했어요 · 판돈 없이"},"sound":"default","category":"\#(kind.categoryIdentifier)","thread-id":"\#(game)"},"type":"\#(kind.rawValue)","game":"\#(game)","match_id":"\#(matchID)","from_display_name":"솜사탕","stake":0}"#

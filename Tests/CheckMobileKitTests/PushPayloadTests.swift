@@ -71,13 +71,13 @@ import UserNotifications
         #expect(PushAction(actionIdentifier: "") == .open)
     }
 
-    @Test("카테고리 15종(서버 aps.category 글자 그대로 · 1.0.27 FEEDBACK_ADMIN): MESSAGE 액션 없음 · GOMOKU_INVITE 수락(앱 열기 · 잠금 해제)만 · 나머지 액션 없음 — 앱을 열지 않는 액션 0")
+    @Test("카테고리 16종(서버 aps.category 글자 그대로 · 1.0.27 FEEDBACK_ADMIN · REPORT_DONE): MESSAGE 액션 없음 · GOMOKU_INVITE 수락(앱 열기 · 잠금 해제)만 · 나머지 액션 없음 — 앱을 열지 않는 액션 0")
     func categories() throws {
         let byID = Dictionary(uniqueKeysWithValues: PushCategories.all.map { ($0.identifier, $0) })
         #expect(Set(byID.keys) == ["MESSAGE", "GOMOKU_INVITE", "FEEDBACK_REPLY", "WORK_CHECK",
                                    "TEAM_CHAT", "TEAM_JOIN_REQUEST", "TEAM_JOIN_RESULT", "CHESS_INVITE", "TETRIS_INVITE",
                                    "REVERSI_INVITE", "CROSSY_DUEL_INVITE", "ALKKAGI_INVITE", "RUMMY_INVITE", "MAHJONG_INVITE",
-                                   "FEEDBACK_ADMIN"])
+                                   "FEEDBACK_ADMIN", "REPORT_DONE"])
         // 1.0.20 새 열 종류는 액션이 없다(대결 신청 [수락] 없음 — 안드로이드 A-17 과 같음).
         for id in byID.keys where !["MESSAGE", "GOMOKU_INVITE", "FEEDBACK_REPLY", "WORK_CHECK"].contains(id) {
             #expect(try #require(byID[id]).actions.isEmpty, "\(id)")
@@ -153,6 +153,7 @@ extension PushHarness {
         case .rummyInvite: return "RUMMY_INVITE"
         case .mahjongInvite: return "MAHJONG_INVITE"
         case .feedbackAdmin: return "FEEDBACK_ADMIN"
+        case .reportDone: return "REPORT_DONE"
         }
     }
 }

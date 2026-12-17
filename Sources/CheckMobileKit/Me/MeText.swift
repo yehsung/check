@@ -965,7 +965,8 @@ package enum MeText {
         switch kind {
         case .message: return "누가 메시지를 보내면 알려 줘요."
         case .gomokuInvite: return "1:1 오목 대결 신청이 오면 알려 줘요."
-        case .feedbackReply: return "보낸 제보에 답장이 오면 알려 줘요."
+        // 〔1.0.27 · A09〕 같은 줄이 신고 검토 마침도 켜고 끈다(`PushKind.setting`).
+        case .feedbackReply: return "보낸 제보에 답장이 오거나 신고 검토가 끝나면 알려 줘요."
         // 토글 목록(`PushKind.configurable`)에는 없다 — 끌 수 없는 알림이다. 빠짐없는 switch 라 문장만 둔다.
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
         // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
@@ -975,6 +976,8 @@ package enum MeText {
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
         // 〔1.0.27 · A12〕 토글 목록에 없다(운영자 전용 — 서버가 운영자에게만 보낸다). 빠짐없는 switch 라 문장만 둔다.
         case .feedbackAdmin: return "새 제보나 이어 쓴 글이 오면 알려 줘요."
+        // 〔1.0.27 · A09〕 토글 목록에 없다('제보 답장' 줄이 함께 켜고 끈다). 빠짐없는 switch 라 문장만 둔다.
+        case .reportDone: return "보낸 신고의 검토가 끝나면 알려 줘요."
         // 〔1.0.25 · B02〕 대결 신청 줄 — 게임 이름을 넣는다(여덟 줄이 같은 글이면 어느 줄이 무엇인지 설명이 못 가른다).
         // 체스 글은 안드로이드 판 10 `NotificationTwoLayer.kindDetail` 과 같다.
         case .chessInvite: return "1:1 체스 대결 신청이 오면 알려 줘요."

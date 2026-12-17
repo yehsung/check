@@ -684,8 +684,8 @@ package final class PushCoordinator {
         case .groupJoinRequest, .groupJoinResult:
             // 1.0.20 — 실시간 `team` 신호와 같은 문(내 그룹 · 요청 수 · 방금 승인된 그룹).
             context.links.groups?.needs(.groups)
-        case .feedbackAdmin:
-            // 〔A12〕 폰에는 운영자 제보 화면이 없다(웹 관리 화면) — 다시 읽을 것이 없다.
+        case .feedbackAdmin, .reportDone:
+            // 〔A12〕 폰에는 운영자 제보 화면이 없다(웹 관리 화면) · 〔A09〕 신고 목록이 없다 — 다시 읽을 것이 없다.
             break
         case .duelInvite(let game, _):
             // 실시간 신청 신호와 같은 문(직렬화된 재조회 — 받은 신청이 그 게임 로비 · 게임 탭 카드에 곧 온다).

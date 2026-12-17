@@ -27,6 +27,11 @@ import Foundation
 //                    (`FeedbackAdminLink`). feedback_id 가 uuid 모양이 아니면 주소를 열지 않고 앱만 연다. 앱 안 화면은 옮기지 않는다.
 //   feedback_reply 에 `close_notice:true`(답 없이 닫힌 제보의 마무리 한 줄) — 누르면 그 제보를 여는 것은 같다. 앱은 '답장'이라고 말하지 않는다
 //                    (앱이 만드는 글이 없다 — 앞에서 받으면 서버 글 '제보 마무리' 그대로 시스템 배너 · '새 답장' 배지는 서버 답장 칸만 본다).
+//
+// 〔1.0.27 · A09 · 대표 #d_SRA5joGpIdGa · 서버 계약 B14-A09-contract〕
+//   report_done     {"aps":{…,"category":"REPORT_DONE","thread-id":"report_done"},"type":"report_done"}  → 신고를 낸 사람에게 '신고 검토를 마쳤어요'.
+//                    신고 id · 결과는 싣지 않는다(대표 답 '새 목록 없음') — 누르면 앱만 연다(`route` nil). 글은 서버가 정한다(앱은 그대로 보인다).
+//                    끄는 줄은 따로 없다 — '제보 답장' 줄이 `feedback_reply` · `report_done` 두 키를 함께 쓴다(정보 덜기 · 계약 권장).
 
 /// 푸시 종류(서버 `push_outbox.kind` · `client_devices.push_prefs` 의 키와 같은 이름).
 ///
@@ -50,6 +55,8 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
     case mahjongInvite = "mahjong_invite"
     /// 〔1.0.27 · A12〕 운영자 제보 알림(새 제보 · 이어 쓰기). 서버가 운영자 기기에만 보낸다 — 앱 안 끄는 줄은 두지 않는다(`configurable` 밖).
     case feedbackAdmin = "feedback_admin"
+    /// 〔1.0.27 · A09〕 신고 검토 마침(신고한 사람에게). 따로 끄는 줄이 없다 — '제보 답장' 줄을 따른다(`configurable` 밖).
+    case reportDone = "report_done"
 
     /// 나 탭에서 켜고 끌 수 있는 종류 = 서버 `set_push_prefs` 허용 목록(근무 확인만 빠진다 — 끌 수 없다).
     /// 〔1.0.25 · B02〕 가입 요청 · 가입 결과 · 대결 신청 일곱이 더해졌다(서버는 g1_07 · g1_07a 부터 받는다 — 지금까지는 끌 길이 없었다).
@@ -101,7 +108,8 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .alkkagiInvite: return .alkkagi
         case .rummyInvite: return .rummy
         case .mahjongInvite: return .mahjong
-        case .message, .gomokuInvite, .feedbackReply, .workCheck, .teamChat, .teamJoinRequest, .teamJoinResult, .feedbackAdmin: return nil
+        case .message, .gomokuInvite, .feedbackReply, .workCheck, .teamChat, .teamJoinRequest, .teamJoinResult, .feedbackAdmin, .reportDone:
+            return nil
         }
     }
 
@@ -123,6 +131,7 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .rummyInvite: return "RUMMY_INVITE"
         case .mahjongInvite: return "MAHJONG_INVITE"
         case .feedbackAdmin: return PushIdentifiers.feedbackAdminCategory
+        case .reportDone: return PushIdentifiers.reportDoneCategory
         }
     }
 
@@ -145,6 +154,7 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .mahjongInvite: return "아잉 마작 초대"
         // 설정 줄에는 없다(운영자 전용 · `configurable` 밖). 빠짐없는 switch 라 이름만 둔다.
         case .feedbackAdmin: return "새 제보"
+        case .reportDone: return "신고 검토"
         }
     }
 
@@ -161,6 +171,7 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite: return "누가 대결을 신청하면"
         case .rummyInvite, .mahjongInvite: return "누가 방에 초대하면"
         case .feedbackAdmin: return "새 제보나 이어 쓴 글이 오면"
+        case .reportDone: return "보낸 신고의 검토가 끝나면"
         }
     }
 
@@ -176,6 +187,7 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .chessInvite, .tetrisInvite, .reversiInvite, .crossyDuelInvite, .alkkagiInvite, .rummyInvite, .mahjongInvite:
             return "gamecontroller.fill"
         case .feedbackAdmin: return "tray.full.fill"
+        case .reportDone: return "checkmark.shield.fill"
         }
     }
 
@@ -200,6 +212,8 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .mahjongInvite: return prefs.mahjongInvite ?? true
         // 앱에는 끄는 줄이 없다(서버 `push_prefs.feedback_admin` — 운영자 전용).
         case .feedbackAdmin: return true
+        // '제보 답장' 줄을 따른다(같은 줄이 두 키를 함께 쓴다 — `setting`). 서버 `push_prefs.report_done` 이 false 면 서버가 보내지 않는다.
+        case .reportDone: return prefs.feedbackReply
         }
     }
 
@@ -208,7 +222,10 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         switch self {
         case .message: next.message = enabled
         case .gomokuInvite: next.gomokuInvite = enabled
-        case .feedbackReply: next.feedbackReply = enabled
+        case .feedbackReply:
+            // 〔1.0.27 · A09〕 '제보 답장' 줄 하나가 신고 검토 마침도 함께 켜고 끈다(서버가 키를 모르면 조용히 버린다 — 오류 아님).
+            next.feedbackReply = enabled
+            next.reportDone = enabled
         case .teamChat: next.teamChat = enabled
         case .teamJoinRequest: next.teamJoinRequest = enabled
         case .teamJoinResult: next.teamJoinResult = enabled
@@ -220,7 +237,8 @@ package enum PushKind: String, CaseIterable, Sendable, Hashable {
         case .rummyInvite: next.rummyInvite = enabled
         case .mahjongInvite: next.mahjongInvite = enabled
         // 끌 수 없다(서버가 키를 받지 않는다) · 앱에 끄는 줄이 없다(운영자 제보 알림).
-        case .workCheck, .feedbackAdmin: break
+        // 신고 검토 마침은 '제보 답장' 줄이 함께 쓴다(그 줄 밖에서 따로 바꾸지 않는다).
+        case .workCheck, .feedbackAdmin, .reportDone: break
         }
         return next
     }
@@ -245,6 +263,8 @@ package struct PushPayload: Equatable, Sendable {
         case duelInvite(game: AingRoute.DuelGame, matchID: String)
         /// 〔1.0.27 · A12〕 운영자 제보 알림. `feedback_id` 가 uuid 모양이 아니거나 없으면 nil(앱만 연다).
         case feedbackAdmin(feedbackID: String?)
+        /// 〔1.0.27 · A09〕 신고 검토 마침 — 가리키는 것이 없다(누르면 앱만 연다).
+        case reportDone
     }
 
     package let content: Content
@@ -272,6 +292,7 @@ package struct PushPayload: Equatable, Sendable {
         case .groupJoinRequest: return .teamJoinRequest
         case .groupJoinResult: return .teamJoinResult
         case .feedbackAdmin: return .feedbackAdmin
+        case .reportDone: return .reportDone
         case .duelInvite(let game, _):
             switch game {
             case .chess: return .chessInvite
@@ -297,6 +318,8 @@ package struct PushPayload: Equatable, Sendable {
         case .groupJoinResult(let team, let approved): return approved ? .group(teamID: team) : .myGroups
         case .duelInvite(let game, let match): return .duelInvite(game: game, matchID: match)
         case .feedbackAdmin: return nil
+        // 〔A09〕 갈 목록이 없다(대표 답 '새 목록 없음') — 알림을 눌러 앱이 열린 것으로 끝.
+        case .reportDone: return nil
         }
     }
 
@@ -361,6 +384,8 @@ package struct PushPayload: Equatable, Sendable {
         case .feedbackAdmin:
             // id 가 없거나 틀려도 알림은 산다 — 누르면 앱만 연다(틀린 주소를 브라우저로 열지 않는다).
             content = .feedbackAdmin(feedbackID: text("feedback_id").flatMap(FeedbackAdminLink.uuid))
+        case .reportDone:
+            content = .reportDone
         }
     }
 
@@ -455,6 +480,8 @@ package enum PushIdentifiers {
     package static let workCheckCategory = "WORK_CHECK"
     /// 〔1.0.27 · A12〕 운영자 제보 알림(액션 없음 — 누르면 브라우저로 웹 관리 화면).
     package static let feedbackAdminCategory = "FEEDBACK_ADMIN"
+    /// 〔1.0.27 · A09〕 신고 검토 마침(액션 없음 — 누르면 앱만 연다).
+    package static let reportDoneCategory = "REPORT_DONE"
 
     package static let acceptAction = "GOMOKU_ACCEPT"
 
@@ -494,6 +521,7 @@ package enum PushCategories {
         PushCategorySpec(identifier: PushIdentifiers.feedbackReplyCategory, actions: []),
         PushCategorySpec(identifier: PushIdentifiers.workCheckCategory, actions: []),
         PushCategorySpec(identifier: PushIdentifiers.feedbackAdminCategory, actions: []),
+        PushCategorySpec(identifier: PushIdentifiers.reportDoneCategory, actions: []),
     ] + newKindCategories
 
     /// 1.0.20 새 열 종류 — 모두 액션 없음(누르면 그 화면). 대결 신청에 [수락]을 두지 않는다(안드로이드 A-17 과 같음 — 판돈 · 판 시계가

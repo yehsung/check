@@ -1,0 +1,308 @@
+// MARK: - 아잉 탱크 1:1 — **시험판 전용** 연습 상대(제품 모드 아님)
+//
+// 대표 결정 #d_ykh6WskGW6Vy: 제품에는 컴퓨터 연습 모드를 두지 않는다. 이 상대는 ① 대표가 맥 시험판에서 혼자 1:1 손맛을 볼 때
+// ② 시험이 봇끼리 많은 판을 돌려 90초 · 5점이 알맞은지 재 볼 때만 쓴다. 제품 화면(대기창 · 판 화면)은 이 타입을 부르지 않는다.
+// 결정적이다(자기 난수 `TankRandom` 하나 · 엔진 상태만 읽음) — 같은 씨앗이면 같은 판.
+//
+// 생각(주기마다 한 번): ① 다가오는 포탄 · 곧 터질 지뢰를 비켜 선다(확률 = 수준) ② 아니면 칸 너비 우선 탐색으로 상대가 보이는
+// 2~5칸 거리 칸으로 간다(닿으면 가끔 옆으로 비켜 섬) ③ 보이면 겨눠 쏜다(흔들림 · 앞질러 겨눔은 수준) — 유령 포탄을 굴려 내 탄에
+// 내가 맞을 길이면 안 쏜다 ④ 안 보이면 가끔 한 번 튕겨 맞히는 길을 찾는다 ⑤ 가까우면 가끔 지뢰.
+
+package struct TankDuelTrialBot: Equatable, Sendable {
+    package struct Level: Equatable, Hashable, Sendable {
+        /// 생각 주기(틱 — 반응 느림).
+        package var thinkEvery: Int
+        /// 겨눔 흔들림(방향 번호 ±).
+        package var aimJitter: Int
+        /// 포탄 · 지뢰를 비켜 설 확률(%).
+        package var dodgeChance: Int
+        /// 안 보일 때 한 번 튕겨 맞히기를 찾나.
+        package var bounceShots: Bool
+        /// 움직이는 상대를 앞질러 겨누나.
+        package var lead: Bool
+        /// 가까울 때 생각마다 지뢰를 놓을 확률(%).
+        package var mineChance: Int
+
+        package init(thinkEvery: Int, aimJitter: Int, dodgeChance: Int, bounceShots: Bool, lead: Bool, mineChance: Int) {
+            self.thinkEvery = max(1, thinkEvery)
+            self.aimJitter = max(0, aimJitter)
+            self.dodgeChance = dodgeChance
+            self.bounceShots = bounceShots
+            self.lead = lead
+            self.mineChance = mineChance
+        }
+
+        package static let easy = Level(thinkEvery: 14, aimJitter: 8, dodgeChance: 35, bounceShots: false, lead: false, mineChance: 0)
+        package static let normal = Level(thinkEvery: 8, aimJitter: 4, dodgeChance: 70, bounceShots: true, lead: true, mineChance: 5)
+        package static let hard = Level(thinkEvery: 5, aimJitter: 2, dodgeChance: 90, bounceShots: true, lead: true, mineChance: 8)
+    }
+
+    package let slot: Int
+    package let level: Level
+    package private(set) var rng: TankRandom
+    private var wait = 0
+    private var move = 0
+    private var aim: Int?
+    private var round = -1
+    private var oppX = 0
+    private var oppY = 0
+    private var oppTick = -1
+    private var oppVX = 0
+    private var oppVY = 0
+
+    package init(slot: Int, seed: UInt64, level: Level = .normal) {
+        self.slot = slot == 1 ? 1 : 0
+        self.level = level
+        rng = TankRandom(state: seed &+ UInt64(slot + 1) &* 0xD1B5_4A32_D192_ED03)
+    }
+
+    /// 이번 틱 입력. 놀이 단계가 아니면 아무것도 안 누른다.
+    package mutating func input(_ e: TankDuelEngine) -> TankDuelInput {
+        guard e.phase == .playing, e.tanks.count == 2 else { return .none }
+        if e.round != round {
+            round = e.round
+            oppTick = -1
+            move = 0
+            aim = nil
+            wait = 4 + rng.roll(level.thinkEvery + 1)
+        }
+        if wait > 0 {
+            wait -= 1
+            return TankDuelInput(move: move, aim: aim)
+        }
+        wait = level.thinkEvery - 1 + rng.roll(3)
+        return think(e)
+    }
+
+    mutating func think(_ e: TankDuelEngine) -> TankDuelInput {
+        let me = e.tanks[slot], op = e.tanks[1 - slot]
+        if oppTick >= 0 {
+            let dt = max(1, e.tickNo - oppTick)
+            oppVX = (op.x - oppX) / dt
+            oppVY = (op.y - oppY) / dt
+        }
+        oppX = op.x
+        oppY = op.y
+        oppTick = e.tickNo
+        var fire = false
+        var mine = false
+        // ① 비켜 서기 ② 다가가기
+        if let d = Self.dodge(e, slot: slot), rng.roll(100) < level.dodgeChance {
+            move = d
+        } else {
+            move = chase(e, me: me, op: op)
+        }
+        // ③ 보이면 겨눠 쏘기 ④ 안 보이면 튕겨 맞히기
+        let room = e.ownShells(slot) < TankDuelConst.maxShells
+        if Self.sees(e.cells, me.x, me.y, op.x, op.y) {
+            var tx = op.x, ty = op.y
+            if level.lead {
+                let t = Self.approxDistance(op.x - me.x, op.y - me.y) / TankDuelConst.shellSpeed
+                tx += oppVX * t
+                ty += oppVY * t
+            }
+            var k = TankMath.index(tx - me.x, ty - me.y, previous: me.aim)
+            if level.aimJitter > 0 { k += rng.roll(2 * level.aimJitter + 1) - level.aimJitter }
+            k = ((k % 256) + 256) % 256
+            aim = k
+            fire = room && me.fireBuffer == 0 && Self.ghost(e, slot: slot, dir: k, ticks: 70) != .me
+        } else if level.bounceShots && room && me.fireBuffer == 0 && rng.roll(2) == 0, let k = Self.bounceShot(e, slot: slot) {
+            aim = k
+            fire = true
+        } else {
+            aim = TankMath.index(op.x - me.x, op.y - me.y, previous: me.aim)
+        }
+        // ⑤ 지뢰
+        if level.mineChance > 0 && !e.mines.contains(where: { !$0.dead && $0.owner == slot }) {
+            let dx = op.x - me.x, dy = op.y - me.y
+            if dx * dx + dy * dy < 1_700 * 1_700 && rng.roll(100) < level.mineChance { mine = true }
+        }
+        return TankDuelInput(move: move, aim: aim, fire: fire, mine: mine)
+    }
+
+    // MARK: 다가가기
+
+    mutating func chase(_ e: TankDuelEngine, me: TankDuelTank, op: TankDuelTank) -> Int {
+        let start = TankConst.cellOf(me.x, me.y)
+        let goalCell = TankConst.cellOf(op.x, op.y)
+        var dist = [Int](repeating: -1, count: TankConst.cellCount)
+        var parent = [Int](repeating: -1, count: TankConst.cellCount)
+        var order = [start]
+        dist[start] = 0
+        var head = 0
+        while head < order.count {
+            let c = order[head]
+            head += 1
+            for d in 0..<4 {
+                let n = TankConst.neighbor(c, d)
+                if n < 0 || dist[n] >= 0 || e.cells[n] != 0 { continue }
+                dist[n] = dist[c] + 1
+                parent[n] = c
+                order.append(n)
+            }
+        }
+        var target = -1
+        for c in order {
+            let ch = TankConst.chebyshev(c, goalCell)
+            guard ch >= 2 && ch <= 5 else { continue }
+            if Self.sees(e.cells, TankConst.centerX(c), TankConst.centerY(c), op.x, op.y) {
+                target = c
+                break
+            }
+        }
+        if target < 0 { target = dist[goalCell] >= 0 ? goalCell : start }
+        if target == start {
+            // 닿았다 — 가끔 상대 쪽과 직각으로 비켜 선다.
+            guard rng.roll(3) == 0 else { return 0 }
+            let dx = op.x - me.x, dy = op.y - me.y
+            if abs(dx) >= abs(dy) { return rng.roll(2) == 0 ? TankInput.up : TankInput.down }
+            return rng.roll(2) == 0 ? TankInput.left : TankInput.right
+        }
+        var c = target
+        while parent[c] != start && parent[c] >= 0 { c = parent[c] }
+        let dx = TankConst.centerX(c) - me.x, dy = TankConst.centerY(c) - me.y
+        if abs(dx) >= abs(dy) { return dx > 0 ? TankInput.right : TankInput.left }
+        return dy > 0 ? TankInput.down : TankInput.up
+    }
+
+    // MARK: 비켜 서기
+
+    /// 45틱 안에 700u 안으로 지나갈 포탄(내가 막 쏜 면제 탄 빼고) · 2.5초 안에 터질 가까운 지뢰가 있으면 비켜 설 이동 비트.
+    static func dodge(_ e: TankDuelEngine, slot: Int) -> Int? {
+        let me = e.tanks[slot]
+        var soonest = Int.max
+        var away = 0
+        for s in e.shells where !s.dead {
+            if s.owner == slot && s.immuneLeft > 0 { continue }
+            let vv = s.vx * s.vx + s.vy * s.vy
+            guard vv > 0 else { continue }
+            let rx = me.x - s.x, ry = me.y - s.y
+            let t = (rx * s.vx + ry * s.vy) / vv
+            guard t >= 0 && t <= 45 && t < soonest else { continue }
+            let cx = s.x + s.vx * t - me.x, cy = s.y + s.vy * t - me.y
+            guard cx * cx + cy * cy <= 700 * 700 else { continue }
+            soonest = t
+            if abs(s.vx) >= abs(s.vy) {
+                away = pick(e, me, first: cy > 0 ? TankInput.up : TankInput.down)
+            } else {
+                away = pick(e, me, first: cx > 0 ? TankInput.left : TankInput.right)
+            }
+        }
+        if away != 0 { return away }
+        let near = (TankConst.mineReach + 500) * (TankConst.mineReach + 500)
+        for m in e.mines where !m.dead && m.fuse < 150 {
+            let dx = me.x - m.x, dy = me.y - m.y
+            guard dx * dx + dy * dy <= near else { continue }
+            if abs(dx) >= abs(dy) { return pick(e, me, first: dx >= 0 ? TankInput.right : TankInput.left) }
+            return pick(e, me, first: dy >= 0 ? TankInput.down : TankInput.up)
+        }
+        return nil
+    }
+
+    /// `first` 쪽 200u 앞이 벽이면 반대쪽.
+    static func pick(_ e: TankDuelEngine, _ me: TankDuelTank, first: Int) -> Int {
+        let (mx, my) = TankDrive.axes(first)
+        if !TankDrive.boxHitsWall(e.cells, me.x + mx * 200, me.y + my * 200, TankDrive.half) { return first }
+        switch first {
+        case TankInput.up: return TankInput.down
+        case TankInput.down: return TankInput.up
+        case TankInput.left: return TankInput.right
+        default: return TankInput.left
+        }
+    }
+
+    // MARK: 겨눔
+
+    /// 두 점 사이 칸을 128u 마다 보아 벽(깨지는 블록 포함)이 없으면 보인다(혼자 판 `sees` 와 같은 꼴).
+    package static func sees(_ cells: [Int], _ ax: Int, _ ay: Int, _ bx: Int, _ by: Int) -> Bool {
+        let dx = bx - ax, dy = by - ay
+        let steps = max(abs(dx), abs(dy)) / 128 + 1
+        var i = 1
+        while i < steps {
+            let px = ax + dx * i / steps
+            let py = ay + dy * i / steps
+            if px < 0 || py < 0 || px >= TankConst.width || py >= TankConst.height { return false }
+            if TankEngine.isWall(cells[TankConst.cellOf(px, py)]) { return false }
+            i += 1
+        }
+        return true
+    }
+
+    /// 정수 거리 어림(팔각형 — 최대 오차 약 8%).
+    static func approxDistance(_ dx: Int, _ dy: Int) -> Int {
+        let a = abs(dx), b = abs(dy)
+        return max(a, b) + min(a, b) * 3 / 8
+    }
+
+    enum Ghost: Equatable { case opponent, me, miss }
+
+    /// 유령 포탄 한 발(엔진과 같은 빠르기 · 튕김 1 · 깨지는 블록에 사라짐). 상대가 먼저면 `.opponent`, 내 면제가 풀린 뒤 내가 먼저면 `.me`.
+    static func ghost(_ e: TankDuelEngine, slot: Int, dir k: Int, ticks: Int) -> Ghost {
+        let me = e.tanks[slot], op = e.tanks[1 - slot]
+        let d = TankMath.dir(k)
+        let off = TankDuelConst.radius + TankConst.muzzleGap
+        var gx = me.x + off * d.x / TankConst.cell
+        var gy = me.y + off * d.y / TankConst.cell
+        if boxCode(e.cells, gx, gy) != 0 { return .miss }
+        var vx = TankDuelConst.shellSpeed * d.x / TankConst.cell
+        var vy = TankDuelConst.shellSpeed * d.y / TankConst.cell
+        var bounces = 0
+        let reach = TankDuelConst.hitReach * TankDuelConst.hitReach
+        let selfReach = (TankDuelConst.hitReach + 120) * (TankDuelConst.hitReach + 120)
+        for t in 1...max(1, ticks) {
+            for axis in 0..<2 {
+                let xAxis = axis == 0
+                let v = xAxis ? vx : vy
+                if v == 0 { continue }
+                let nx = xAxis ? gx + v : gx, ny = xAxis ? gy : gy + v
+                switch boxCode(e.cells, nx, ny) {
+                case 1: return .miss
+                case 2:
+                    guard bounces < TankDuelConst.bounces else { return .miss }
+                    bounces += 1
+                    if xAxis { vx = -vx } else { vy = -vy }
+                default:
+                    gx = nx
+                    gy = ny
+                }
+            }
+            let ox = gx - op.x, oy = gy - op.y
+            if ox * ox + oy * oy <= reach { return .opponent }
+            if t > TankConst.shooterImmune {
+                let mx = gx - me.x, my = gy - me.y
+                if mx * mx + my * my <= selfReach { return .me }
+            }
+        }
+        return .miss
+    }
+
+    /// 포탄 상자가 겹친 칸: 0 빈 곳 · 1 깨지는 블록(포탄이 사라짐) · 2 단단한 칸 · 판 밖(튕김).
+    static func boxCode(_ cells: [Int], _ x: Int, _ y: Int) -> Int {
+        let h = TankConst.shellHalf
+        let x0 = max(x - h, 0) / TankConst.cell, x1 = (min(x + h, TankConst.width) - 1) / TankConst.cell
+        let y0 = max(y - h, 0) / TankConst.cell, y1 = (min(y + h, TankConst.height) - 1) / TankConst.cell
+        var solid = x - h < 0 || x + h > TankConst.width || y - h < 0 || y + h > TankConst.height
+        if x0 <= x1 && y0 <= y1 {
+            for cy in y0...y1 {
+                for cx in x0...x1 {
+                    let v = cells[cy * TankConst.cols + cx]
+                    if v == 4 { return 1 }
+                    if v >= 1 && v <= 3 { solid = true }
+                }
+            }
+        }
+        return solid ? 2 : 0
+    }
+
+    /// 안 보일 때 한 번 튕겨 맞히는 방향(32방향 — 바로 겨눔과 가까운 순). 없으면 nil.
+    static func bounceShot(_ e: TankDuelEngine, slot: Int) -> Int? {
+        let me = e.tanks[slot], op = e.tanks[1 - slot]
+        let direct = TankMath.index(op.x - me.x, op.y - me.y, previous: me.aim)
+        let order = stride(from: 0, to: 256, by: 8).sorted {
+            let a = abs(TankMath.diff($0, direct)), b = abs(TankMath.diff($1, direct))
+            return a != b ? a < b : $0 < $1
+        }
+        for k in order where ghost(e, slot: slot, dir: k, ticks: 110) == .opponent { return k }
+        return nil
+    }
+}

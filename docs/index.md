@@ -1,12 +1,12 @@
 ---
 title: 아잉체크
 # 대표 페이지는 랜딩이다 — 검색엔진이 이 지원 페이지 대신 랜딩을 보여 주게 한다(jekyll-seo-tag 가 canonical 로 쓴다).
-canonical_url: https://aing-check.vercel.app/
+canonical_url: https://aing-check.com/
 ---
 
 # 아잉체크
 
-아잉체크 소개와 내려받기는 **[aing-check.vercel.app](https://aing-check.vercel.app/)** 에 있습니다. 이 페이지는 지원 안내입니다.
+아잉체크 소개와 내려받기는 **[aing-check.com](https://aing-check.com/)** 에 있습니다. 이 페이지는 지원 안내입니다.
 
 **아잉체크**(aing-check)는 일하는 시간을 스스로 재고, 함께 일하는 그룹이 지금 어디쯤인지 한눈에 보는 앱입니다.
 맥 메뉴바 앱과 아이폰·안드로이드 앱이 같은 계정으로 이어집니다.
@@ -41,5 +41,5 @@ canonical_url: https://aing-check.vercel.app/
 ## 계정 삭제
 
 아이폰·안드로이드 앱에서 **나 → 설정 → 계정 삭제**, 맥 앱에서 **설정 → 차단 · 계정 → 계정 삭제…** 로 직접 지울 수 있습니다(구글·애플로 가입했으면 그 로그인으로 본인 확인).
-앱이 없으면 **웹에서도** 지울 수 있습니다 — [계정 삭제 페이지](https://aing-check.vercel.app/delete-account)에서 비밀번호나 가입한 메일로 받은 6자리 코드로 본인 확인을 하면 바로 지워집니다.
+앱이 없으면 **웹에서도** 지울 수 있습니다 — [계정 삭제 페이지](https://aing-check.com/delete-account)에서 비밀번호나 가입한 메일로 받은 6자리 코드로 본인 확인을 하면 바로 지워집니다.
 지우면 근무 기록·메시지·할 일·캐릭터·루비·순위 기록이 서버에서 함께 사라지며 되돌릴 수 없습니다. 자세한 범위는 [개인정보 처리방침](privacy)의 "계정 삭제"에 있습니다.

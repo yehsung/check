@@ -10,7 +10,7 @@
 
 import type { Metadata } from "next";
 import { LINKS } from "@/data/fixtures";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
+import { APP_LINK_HOST, SITE_NAME } from "@/lib/site";
 import { readConfig } from "@/lib/delete-account";
 import {
   INVITE_COPY,
@@ -31,7 +31,7 @@ type Params = { params: Promise<{ code: string }> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const code = normalizeInviteCode((await params).code);
-  const pageUrl = `${SITE_URL}/g/${encodeURIComponent(code)}`;
+  const pageUrl = `https://${APP_LINK_HOST}/g/${encodeURIComponent(code)}`; // 앱이 받아 주는 주소(lib/site APP_LINK_HOST)
   const appId = smartBannerAppId(LINKS.appStore);
   return {
     title: INVITE_COPY.title,
@@ -51,7 +51,7 @@ const serverFetch: PreviewFetch = (url, init) => fetch(url, init);
 export default async function GroupInvitePage({ params }: Params) {
   const code = normalizeInviteCode((await params).code);
   const result = await fetchGroupPreview(serverFetch, CONFIG, code);
-  const siteHost = new URL(SITE_URL).host;
+  const siteHost = APP_LINK_HOST; // 안드로이드 intent 도 앱이 받아 주는 주소로
 
   return (
     <>

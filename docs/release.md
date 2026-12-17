@@ -10,7 +10,7 @@ aing-check 를 사용자에게 배포하는 경로는 세 가지입니다. 셋 �
 
 > 이 저장소의 owner 는 `yehsung` 으로 확정되어 있습니다. `release-brew.sh` 는 릴리즈·태그·tap 대상을 `GH_OWNER` 환경변수(또는 `.env.local` 의 `CHECK_GH_OWNER`)로 정하므로, 아래 실행 전에 `GH_OWNER=yehsung` 을 설정하면 됩니다.
 >
-> Cask 템플릿 `packaging/homebrew/aing-check.rb` 의 `url` 은 `__GH_OWNER__` 자리표시자를 쓰고(`homepage` 는 공식 페이지 `https://aing-check.vercel.app`), `release-brew.sh` 가 `__VERSION__`·`__SHA256__` 과 함께 치환합니다. 공증·brew 배포는 활성 상태입니다 — Developer ID 서명 + 공증 프로파일은 키체인 `check-notary`, 산출 앱은 유니버설(arm64+x86_64)입니다.
+> Cask 템플릿 `packaging/homebrew/aing-check.rb` 의 `url` 은 `__GH_OWNER__` 자리표시자를 쓰고(`homepage` 는 공식 페이지 `https://aing-check.com`(2026-12-17 부터 · 옛 주소는 새 주소로 넘어간다)), `release-brew.sh` 가 `__VERSION__`·`__SHA256__` 과 함께 치환합니다. 공증·brew 배포는 활성 상태입니다 — Developer ID 서명 + 공증 프로파일은 키체인 `check-notary`, 산출 앱은 유니버설(arm64+x86_64)입니다.
 
 ## 구성 요소
 

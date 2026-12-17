@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SITE = (process.env.SITE_URL || "https://aing-check.vercel.app").replace(/\/+$/, "");
+const SITE = (process.env.SITE_URL || "https://aing-check.com").replace(/\/+$/, "");
 const DRY = process.argv.includes("--dry-run");
 const ENDPOINTS = ["https://api.indexnow.org/indexnow", "https://searchadvisor.naver.com/indexnow"];
 

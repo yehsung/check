@@ -833,6 +833,8 @@ final class WorkTimerStore {
     /// "잘 놀았는데 순위표에 없다"가 되고 그건 재현도 신고도 안 된다(이 저장소의 규약).
     /// 인편이 살아 있는 동안은 "못 올렸어요"가 아니라 **아직 올리는 중**이라는 문장이다(`MiniGameSubmitCopy.pending`).
     var miniGameSubmitNotice: String?
+    /// 결과 줄의 [자랑하기] 한 줄(0.4.9 · 12-18 기능 조사 16번 — `WorkTimerStoreMiniGameBrag.swift`). 앞지른 사람이 있고 오늘 그 게임으로 아직 안 보냈을 때만.
+    var miniGameBrag: MiniGameBrag?
     /// 아잉 탱크 이어하기 자리(defaults 에 산다)가 바뀐 횟수 — 관찰 값(시작 카드의 [N번째 판부터] 가 바로 다음 그리기부터 서게).
     var tankCheckpointRevision = 0
 
@@ -4960,6 +4962,7 @@ extension WorkTimerStore {
         miniGamePendingRetryTask?.cancel()
         miniGamePendingRetryTask = nil
         miniGameSubmitNotice = nil
+        miniGameBrag = nil
         // 제보도 계정에 묶인다(v0.2.48). 남기면 다음 사람이 **앞 사람이 쓴 글**을 그대로 본다 —
         // 이 화면이 나르는 것은 순위 숫자가 아니라 사용자가 쓴 문장이라, 누수의 값이 다른 표면과 다르다.
         // 미해결 건수는 관리자 깃발(ultraUnlimited)과 함께 0 으로 내려간다 — 로그아웃한 사람에게 남의 배지를 보여 줄 이유가 없다.

@@ -1159,6 +1159,9 @@ struct CheckMiniGameWindowView: View {
                     .foregroundStyle(CheckTheme.danger)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+            } else if let brag = store.miniGameBrag, brag.kind == store.miniGameKind {
+                // [자랑하기](0.4.9 · 16번 #d_T8pL8z38PPG8) — 같은 띠 오른쪽(새 줄을 만들지 않는다 — 위 주석). 실패면 까닭 + [다시 보내기].
+                MiniGameBragStrip(brag: brag) { store.sendMiniGameBrag() }
             }
         }
         .padding(.horizontal, 10)
@@ -2996,6 +2999,36 @@ extension MiniGameDuelDoor {
         case .tug: MiniGameTugEntryButton.title
         case .hillDuel: MiniGameHillDuelEntryButton.title
         case .bumpSoccer: MiniGameBumpSoccerEntryButton.title
+        }
+    }
+}
+
+/// 게임 창 아래 띠 오른쪽의 [자랑하기] 한 줄(0.4.9 · 12-18 기능 조사 16번 — 두 폰과 같은 글).
+/// 준비 · 보내는 중 · 보냄: '오늘 순위에서 ○○님을 앞질렀어요' + [자랑하기] / […] / [보냈어요](눌리지 않음). 실패: 까닭(빨강) + [다시 보내기].
+struct MiniGameBragStrip: View {
+    let brag: MiniGameBrag
+    let onSend: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(brag.state == .failed ? (brag.failure ?? MiniGameBragText.line(brag.peerName)) : MiniGameBragText.line(brag.peerName))
+                .font(.caption2)
+                .foregroundStyle(brag.state == .failed ? CheckTheme.danger : CheckTheme.secondaryText)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .minimumScaleFactor(0.8)
+            GroupSmallButton(title: Self.buttonTitle(brag.state), prominent: brag.state != .sent,
+                             enabled: brag.state == .ready || brag.state == .failed, action: onSend)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    nonisolated static func buttonTitle(_ state: MiniGameBrag.State) -> String {
+        switch state {
+        case .ready: MiniGameBragText.button
+        case .sending: "…"
+        case .sent: MiniGameBragText.sent
+        case .failed: MiniGameBragText.retry
         }
     }
 }

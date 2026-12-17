@@ -489,6 +489,8 @@ extension WorkTimerStore {
     func beginMiniGameRound(kind: MiniGameKind) {
         guard miniGamePublic, session != nil else { return }
         miniGameSubmitNotice = nil
+        // 새 판이 시작되면 앞 판의 [자랑하기] 줄은 접는다(보낸 줄도 — 결과 줄이 새 판을 말한다). 보내는 중이면 결과를 기다린다.
+        if miniGameBrag?.state != .sending { miniGameBrag = nil }
         guard !hasUsableMiniGameToken(for: kind) else { return }
         // ★ 이 게임의 인편이 살아 있으면 토큰을 받는 대신 **인편부터 밀어낸다**(까닭은 `prefetchMiniGameRoundToken` 의 가드).
         //   이번 판이 토큰 없이 시작될 수는 있다 — 그러면 이 판의 점수는 토큰을 기다리는 인편이 되어 앞 인편이 비워진 뒤
@@ -757,7 +759,10 @@ extension WorkTimerStore {
             // 일일 미션(v0.3.64) — 판 제출이 성공한 뒤 한 번(새 타이머 없이 이벤트로). 선발급 **뒤**에 둔다(다음 판 토큰이 먼저다).
             // 오늘 이 게임 줄을 이미 채웠으면(받았든 안 받았든) 묻지 않는다 — 하루 첫 판만 나간다(검토 지적 2026-10-22).
             if recorded { refreshAchievementsAfterGameResult(game: kind.rawValue) }
+            // [자랑하기](0.4.9 · 16번) — 서버가 새 오늘 최고로 받아들였을 때만, 다시 읽기 **전** 오늘 순위를 쥐어 둔다.
+            let bragBefore = reloadsBoard && response.status == "ok" && response.improved == true ? miniGameBragBoardSnapshot() : nil
             if reloadsBoard { await performLoadMiniGameBoard() }
+            if let bragBefore { noteMiniGameOvertake(kind: kind, before: bragBefore) }
             // 역대(v0.3.67) — [역대] 를 보는 중일 때만, 오늘 순위 **뒤에** 받는다(선발급·오늘 순위가 먼저다).
             if reloadsBoard, miniGameBoardScope == .allTime { await performLoadMiniGameAllTimeBoard() }
         } catch {

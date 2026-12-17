@@ -831,7 +831,7 @@ extension WorkTimerStore {
     /// ★ 재시도는 서버가 키로 중복을 걸러 줄 때만 안전하다. 키를 모르는 옛 서버(공용 서비스가 옛 두 인자 모양으로 되묻는다)에
     ///   다시 보내면 **두 통**이 된다. 그래서 이 실행에서 ok 응답에 message_id 를 한 번이라도 본 뒤(`serverConfirmsRows`)에만 한다 —
     ///   그 전에는 예전 그대로 한 번 실패로 끝난다.
-    private func deliverMessage(
+    func deliverMessage(
         to userID: String,
         body: String,
         clientMessageID: String,

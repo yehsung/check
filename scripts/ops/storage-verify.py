@@ -3,8 +3,10 @@
 
   python3 storage-verify.py check <백업 작업 폴더>
       prod-counts.json 의 버킷별 객체 수 · 바이트(덤프 직전 SQL 집계), storage-download.json(내려받기 요약),
-      디스크의 storage/<버킷>/ 실물을 대조한다. 모두 같으면 요약 JSON 을 stdout 에 찍고 0,
+      디스크의 storage/<버킷>/ 실물을 대조한다. 모두 같으면 요약 JSON(verified=true)을 stdout 에 찍고 0,
       하나라도 어긋나면 이유를 stderr 에 찍고 1(내려받기 실패 · 개수/바이트 차이 · 남은 .part · 모르는 버킷 폴더).
+      어긋날 때도 stdout 에 요약 JSON(verified=false · problems · 디스크 버킷별 숫자)을 찍는다 — backup-db.sh 가 DB 완료본의
+      manifest 에 사진 부분 실패로 남긴다.
   python3 storage-verify.py sums <백업 작업 폴더>
       storage/ 아래 파일마다 'sha256  ./storage/<버킷>/<경로>' 한 줄(shasum -a 256 -c 꼴, 경로 정렬)을 stdout 에 찍는다.
 
@@ -82,6 +84,12 @@ def check(work):
     if problems:
         for p in problems:
             print("storage-verify: " + p, file=sys.stderr)
+        print(json.dumps({
+            "verified": False,
+            "problems": problems,
+            "disk_buckets": [{"bucket": n, "objects": disk[n][0], "bytes": disk[n][1]} for n in sorted(disk)],
+            "disk_parts": parts,
+        }, ensure_ascii=False, sort_keys=True))
         return 1
     summary = {
         "verified": True,
@@ -126,6 +134,8 @@ def main(argv):
         return check(work) if argv[1] == "check" else sums(work)
     except (OSError, ValueError, KeyError, TypeError) as e:
         print("storage-verify: 읽지 못했다(%s)" % type(e).__name__, file=sys.stderr)
+        if argv[1] == "check":
+            print(json.dumps({"verified": False, "problems": ["읽지 못했다(%s)" % type(e).__name__]}, ensure_ascii=False))
         return 1
 
 

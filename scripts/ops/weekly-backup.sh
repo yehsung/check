@@ -49,8 +49,16 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 say "시작(사진 포함)"
-# --download-storage: 사진 본체까지 받고, 개수·바이트가 운영 집계와 다르면 backup-db.sh 가 실패(5·6)로 끝난다 → 성공 표시를 안 남긴다.
+# --download-storage: 사진 본체까지 받고, 받기가 실패하거나 개수·바이트가 운영 집계와 다르면 backup-db.sh 가 5·6 으로 끝난다.
+# 그때도 DB 덤프는 완료본으로 남는다(마지막 줄 = 그 경로, manifest storage_download.verified=false). 사진이 빠졌으니 성공 표시는
+# 안 남긴다 → 다음 새벽에 다시 받는다. 그 밖의 실패는 완료본이 없다.
 out=$("$BACKUP_DB" --keep 4 --download-storage 2>>"$LOG"); rc=$?
-[ "$rc" -eq 0 ] || fail "backup-db.sh 종료 코드 $rc"
+case "$rc" in
+  0) ;;
+  5|6)
+    say "DB 백업은 완료본으로 남음: $(echo "$out" | tail -1)"
+    fail "사진(Storage) 백업 실패 — backup-db.sh 종료 코드 $rc(DB 백업은 완료, 다음 새벽에 다시)" ;;
+  *) fail "backup-db.sh 종료 코드 $rc" ;;
+esac
 echo "$out" | tail -1 >"$MARK"
 say "성공: $(tail -1 "$MARK")"

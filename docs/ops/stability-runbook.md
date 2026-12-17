@@ -38,7 +38,7 @@ pg 백엔드 18/60, 로그 오류 0. 두 번째 구간(02:57–03:10)에는 아�
 
 ```sh
 scripts/ops/backup-db.sh                      # ~/aing-check-backups/<UTC 시각>/ , 완료본 14개 보존(--keep N)
-scripts/ops/backup-db.sh --download-storage   # 사진(Storage 본체)까지 — 개수·바이트가 운영 집계와 다르면 실패(종료 5·6)
+scripts/ops/backup-db.sh --download-storage   # 사진(Storage 본체)까지 — 개수·바이트가 운영 집계와 다르면 사진 부분 실패(종료 5·6, DB 완료본은 남음)
 scripts/ops/backup-freshness.sh               # 마지막 완료본이 8일 넘으면 STALE(종료 1) — 읽기만, 아무 데도 올리지 않는다
 bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · Docker · 네트워크 없이 가짜 supabase 로)
 ```
@@ -60,10 +60,14 @@ bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · D
   **켜는 법(운영 결정 뒤)**: 정본을 `~/aing-check-ops/weekly-backup.sh` 에 덮어 쓰거나 LaunchAgent 가 정본을 가리키게 한다.
   첫 실행은 운영 Storage 를 service_role 로 읽는다(카드 승인). 켠 다음 완료본에서 `backup-freshness.sh` 가 "사진 포함(N개 …)" 을 보여야 한다.
 - 사진 대조: `storage-download.py` 의 실패 0, 버킷별 개수 · 바이트가 **목록 요약과 디스크 실물 둘 다** `prod-counts.json` 의 운영 집계와 같아야
-  완료본이 된다(`storage-verify.py check`). 어긋나면 종료 5(받기 실패) · 6(개수 · 바이트), 성공 표시가 안 남아 다음 새벽에 다시 받는다.
+  사진까지 든 완료본이다(`storage-verify.py check`). 어긋나면 종료 5(받기 실패) · 6(개수 · 바이트)이고, 성공 표시가 안 남아 다음 새벽에 다시 받는다.
+  **그래도 DB 덤프는 버리지 않는다** — 덤프는 온전하므로 완료본으로 올리고(마지막 줄 = 경로) `manifest.json` 의 `storage_download` 에
+  `verified=false` · `failed_step`(download|verify) · `exit_code` · `problems`(버킷 이름 · 숫자만)를 남긴다. 예전엔 사진 몇 장 차이로 온전한 DB 덤프까지
+  버려, 며칠 이어지면 DB 백업이 끊겼다(codex 리뷰 O02 둘째 판). 보존 정리는 사진 대조를 통과한 가장 새 완료본 하나를 늘 남긴다(부분 실패가 쌓여도
+  온전한 사진 묶음이 밀려나지 않는다 — 최대 `--keep` + 1벌). `backup-freshness.sh` 는 그런 완료본을 "사진 실패(…, DB 는 완료) · 마지막 사진 포함 완료본 …" 으로 보인다.
   덤프와 내려받기 사이 몇십 초에 사진이 올라오거나 지워져도 6 이 난다(재시도로 풀린다). 출력에는 버킷 이름과 숫자만 나온다.
 - `SHA256SUMS` 는 `storage/**` 와 요약 두 파일(`storage-download.json` · `storage-verify.json`)도 담는다 — 복원 훈련의 `shasum -c` 가 사진까지 확인한다.
-  `manifest.json` 의 `storage_download` 에 대조 결과(버킷별 개수 · 바이트, `verified`)가 남는다(사진 없이 받았으면 `null`).
+  `manifest.json` 의 `storage_download` 에 대조 결과(버킷별 개수 · 바이트, `verified`)가 남는다(사진 없이 받았으면 `null`, 사진 부분 실패면 `verified=false`).
   예전 스크립트는 끝에서 `chmod 600 "$WORK"/*` 로 `storage/` 폴더까지 600 으로 만들어 들어갈 수 없었다(보존 삭제도 막힘) — 폴더 700 · 파일 600 으로 고쳤다.
 - 2026-12-16 주간 작업 실측: 155표 164,365행, Storage 6버킷 47개 6,174,040바이트(본체 미포함). 버킷: `avatars` · `game-art` · `team-photos`(공개),
   `message-photos` · `team-chat-photos` · `feedback-shots`(비공개).

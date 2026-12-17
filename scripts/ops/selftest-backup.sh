@@ -61,6 +61,13 @@ check "남은 .part 가 있으면 1" '! verify "$W" && grep -q ".part" "$W.err"'
 W="$WORK/v-nodl"; mkwork "$W"; mv "$W/storage-download.json" "$WORK/moved-dl.json"
 check "내려받기 요약이 없으면 1" '! verify "$W"'
 check "오류 출력에 객체 경로(u1 · u2)가 없다" '! grep -h -e "u1" -e "u2" "$WORK"/v-*.err'
+W="$WORK/v-bytes"
+check "어긋나도 stdout 에 요약 JSON(verified=false · 문제 · 디스크 숫자)" '[[ "$("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); print(d[\"verified\"], len(d[\"problems\"]) > 0, d[\"disk_parts\"], \",\".join(b[\"bucket\"] for b in d[\"disk_buckets\"]))" "$W.out")" == "False True 0 avatars,message-photos" ]]'
+W="$WORK/v-nodl"
+check "요약 파일이 없을 때도 verified=false JSON" '[[ "$("$PY" -c "import json,sys; print(json.load(open(sys.argv[1]))[\"verified\"])" "$W.out")" == False ]]'
+check "요약 JSON 에도 객체 경로(u1 · u2)가 없다" '! grep -h -e "u1" -e "u2" "$WORK"/v-*.out'
+W="$WORK/v-broken"; mkwork "$W"; printf '{not json' > "$W/storage-download.json"
+check "요약이 깨졌으면 1 · stdout 에 verified=false(읽지 못함)" '! verify "$W" && [[ "$("$PY" -c "import json,sys; d=json.load(open(sys.argv[1])); print(d[\"verified\"], d[\"problems\"][0][:5])" "$W.out")" == "False 읽지 못했"* ]]'
 
 echo "[2] storage-verify.py sums"
 W="$WORK/v-ok"
@@ -127,22 +134,41 @@ check "SHA256SUMS 가 storage/** 까지 담고 shasum -c 통과" 'grep -q "  ./s
 check "manifest 에 사진 대조(verified · 2개 · 10바이트)와 체크섬 줄 수(gz 4 · prod-counts · 요약 2 · 사진 2 = 9)" '[[ "$("$PY" -c "import json,sys; m=json.load(open(sys.argv[1])); s=m[\"storage_download\"]; print(s[\"verified\"], s[\"objects\"], s[\"bytes\"], m[\"sha256sums_entries\"])" "$B/manifest.json")" == "True 2 10 9" ]]'
 check "폴더 700 · 파일 600(storage/ 폴더도 들어갈 수 있다)" '[[ "$(stat -f %Lp "$B/storage")" == 700 && "$(stat -f %Lp "$B/storage/avatars/u9")" == 700 && "$(stat -f %Lp "$B/storage/avatars/u9/a.jpg")" == 600 && "$(stat -f %Lp "$B/SHA256SUMS")" == 600 ]]'
 N0="$(completed)"
+sd_of() { "$PY" -c "import json,sys; s=json.load(open(sys.argv[1]))[\"storage_download\"]; print(s[\"verified\"], s.get(\"failed_step\"), s.get(\"exit_code\"), len(s.get(\"problems\") or []) > 0)" "$1/manifest.json"; }
+# 사진 부분이 실패해도 온전한 DB 덤프는 버리지 않는다(codex 리뷰 O02 둘째 판) — 완료본 + 종료 코드 5·6 + manifest verified=false.
 FAKE_STORAGE_MODE=fail run_backup "$WORK/b-fail" --download-storage; RC=$?
-check "내려받기 실패 → 종료 코드 5 · 완료본 늘지 않음" '[[ "$RC" == 5 && "$(completed)" == "$N0" ]]'
+BF="$(tail -1 "$WORK/b-fail.out")"
+check "내려받기 실패 → 종료 코드 5 · DB 완료본은 남는다(마지막 줄 = 경로)" '[[ "$RC" == 5 && "$(completed)" == "$((N0 + 1))" && -d "$BF" && "$(basename "$BF")" =~ ^[0-9]{8}T[0-9]{6}Z$ && -s "$BF/data.sql.gz" && -s "$BF/roles.sql.gz" ]]'
+check "내려받기 실패 완료본: manifest storage_download verified=false · download · 5 · 문제 있음" '[[ "$(sd_of "$BF")" == "False download 5 True" ]]'
+check "내려받기 실패 완료본도 SHA256SUMS 가 shasum -c 통과(DB 덤프 · 받은 사진)" '( cd "$BF" && shasum -a 256 -c --quiet SHA256SUMS ) && grep -q "  ./data.sql.gz$" "$BF/SHA256SUMS"'
 FAKE_STORAGE_MODE=short run_backup "$WORK/b-short" --download-storage; RC=$?
-check "개수가 운영 집계보다 적음 → 종료 코드 6 · 완료본 늘지 않음" '[[ "$RC" == 6 && "$(completed)" == "$N0" ]]'
-check "실패 로그에 객체 경로가 없다" '! grep -h "u9" "$WORK/b-fail.err" "$WORK/b-short.err"'
+BS="$(tail -1 "$WORK/b-short.out")"
+check "개수가 운영 집계보다 적음 → 종료 코드 6 · DB 완료본은 남는다" '[[ "$RC" == 6 && "$(completed)" == "$((N0 + 2))" && -s "$BS/data.sql.gz" ]]'
+check "개수 불일치 완료본: manifest verified=false · verify · 6 · 문제 있음" '[[ "$(sd_of "$BS")" == "False verify 6 True" ]]'
+check "개수 불일치 완료본: 폴더 700 · 파일 600" '[[ "$(stat -f %Lp "$BS")" == 700 && "$(stat -f %Lp "$BS/manifest.json")" == 600 && "$(stat -f %Lp "$BS/storage-verify.json")" == 600 ]]'
+check "부분 실패 로그에 'DB 덤프는 유효'" 'grep -q "DB 덤프는 유효" "$WORK/b-short.err" && grep -q "DB 덤프는 유효" "$WORK/b-fail.err"'
+check "실패 로그 · manifest · 대조 요약에 객체 경로가 없다" '! grep -h "u9" "$WORK/b-fail.err" "$WORK/b-short.err" "$BF/manifest.json" "$BS/manifest.json" "$BS/storage-verify.json"'
 run_backup "$WORK/b-db" ; RC=$?
 B2="$(tail -1 "$WORK/b-db.out")"
 check "사진 없이(기본) 0 · storage 없음 · manifest storage_download=null · 체크섬 5줄" '[[ "$RC" == 0 && ! -e "$B2/storage" && "$("$PY" -c "import json,sys; m=json.load(open(sys.argv[1])); print(m[\"storage_download\"], m[\"sha256sums_entries\"])" "$B2/manifest.json")" == "None 5" ]] && ( cd "$B2" && shasum -a 256 -c --quiet SHA256SUMS )'
+# 보존 정리: 사진 대조를 통과한 가장 새 완료본(b-ok)은 --keep 1 이어도 남긴다. 실제로 지우지 않게 rm 을 기록만 하는 가짜로 바꾼다.
+mkdir -p "$FAKE/rmlog"
+printf '#!/bin/bash\necho "$*" >> "%s/rm.calls"\nexit 0\n' "$WORK" > "$FAKE/rmlog/rm"; chmod +x "$FAKE/rmlog/rm"
+sleep 1
+FAKE_STORAGE_MODE=short env PATH="$FAKE/rmlog:$FAKE/bin:$PATH" CHECK_REPO="$FAKE/repo" CHECK_BACKUP_ROOT="$BROOT" CHECK_DB_LOCK="$WORK/no-lock-wrapper" \
+  /bin/bash "$FAKE/ops/backup-db.sh" --keep 1 --download-storage >"$WORK/b-keep.out" 2>"$WORK/b-keep.err"; RC=$?
+BOK="$(basename "$B")"
+check "보존(--keep 1 · 사진 실패 실행): 사진 포함 완료본 b-ok 는 지우지 않는다" '[[ "$RC" == 6 ]] && ! grep -q "$BROOT/$BOK" "$WORK/rm.calls" && grep -q "보존: $BOK 는 사진 대조를 통과한" "$WORK/b-keep.err"'
+check "보존(--keep 1): 나머지 옛 완료본 셋(b-fail · b-short · b-db)은 정리 대상" '[[ "$(grep -c -e "$BROOT/$(basename "$BF")" -e "$BROOT/$(basename "$BS")" -e "$BROOT/$(basename "$B2")" "$WORK/rm.calls")" == 3 ]]'
 
 echo "[4] weekly-backup.sh(정본) — 인자 · 성공 표시 · 건너뜀"
 WB="$WORK/weekly"; mkdir -p "$WB/ops" "$WB/bin"
 cat > "$WB/fake-backup-db.sh" <<'S'
 #!/bin/bash
 echo "$*" >> "$(dirname "$0")/args.log"
+# 진짜 backup-db.sh 처럼 0 · 5 · 6(사진 부분 실패)은 완료본 경로를 마지막 줄로 찍는다.
+case "${FAKE_BACKUP_RC:-0}" in 0|5|6) echo "/fake/backups/20261218T000000Z" ;; esac
 [ "${FAKE_BACKUP_RC:-0}" = 0 ] || exit "$FAKE_BACKUP_RC"
-echo "/fake/backups/20261218T000000Z"
 S
 printf '#!/bin/bash\nexit 0\n' > "$WB/bin/docker"
 printf '#!/bin/bash\necho "open 이 불렸다" >> "%s/open.log"\nexit 1\n' "$WB" > "$WB/bin/open"
@@ -151,12 +177,14 @@ weekly() { env CHECK_OPS_DIR="$WB/ops" CHECK_BACKUP_DB="$WB/fake-backup-db.sh" C
 weekly CHECK_BACKUP_NOW_HOUR=12; RC=$?
 check "낮 12시는 건너뛴다(백업 안 부름)" '[[ "$RC" == 0 && ! -e "$WB/args.log" ]] && grep -q "건너뜀: 새벽" "$WB/ops/backup.log"'
 weekly CHECK_BACKUP_NOW_HOUR=4 FAKE_BACKUP_RC=6; RC=$?
-check "백업 실패(6) → 1 · 성공 표시 없음" '[[ "$RC" == 1 && ! -e "$WB/ops/backup-last-ok" ]] && grep -q "종료 코드 6" "$WB/ops/backup.log"'
+check "사진 부분 실패(6) → 1 · 성공 표시 없음 · DB 완료본 경로를 남긴다" '[[ "$RC" == 1 && ! -e "$WB/ops/backup-last-ok" ]] && grep -q "종료 코드 6" "$WB/ops/backup.log" && grep -q "DB 백업은 완료본으로 남음: /fake/backups/" "$WB/ops/backup.log"'
+weekly CHECK_BACKUP_NOW_HOUR=4 FAKE_BACKUP_RC=7; RC=$?
+check "그 밖 실패(7) → 1 · 성공 표시 없음 · 완료본 문구 없음" '[[ "$RC" == 1 && ! -e "$WB/ops/backup-last-ok" ]] && tail -1 "$WB/ops/backup.log" | grep -q "backup-db.sh 종료 코드 7"'
 weekly CHECK_BACKUP_NOW_HOUR=04; RC=$?
 check "새벽 4시 · 기록 없음 → --keep 4 --download-storage 로 부른다" '[[ "$RC" == 0 && "$(tail -1 "$WB/args.log")" == "--keep 4 --download-storage" ]]'
 check "성공 표시에 완료본 경로" '[[ "$(cat "$WB/ops/backup-last-ok")" == "/fake/backups/20261218T000000Z" ]]'
 weekly CHECK_BACKUP_NOW_HOUR=4; RC=$?
-check "방금 성공했으면 건너뛴다" '[[ "$RC" == 0 && "$(wc -l < "$WB/args.log" | tr -d " ")" == 2 ]] && tail -1 "$WB/ops/backup.log" | grep -q "마지막 성공 뒤"'
+check "방금 성공했으면 건너뛴다" '[[ "$RC" == 0 && "$(wc -l < "$WB/args.log" | tr -d " ")" == 3 ]] && tail -1 "$WB/ops/backup.log" | grep -q "마지막 성공 뒤"'
 check "Docker 가 켜져 있으면 open 을 부르지 않는다" '[[ ! -e "$WB/open.log" ]]'
 
 echo "[5] backup-freshness.sh"
@@ -182,6 +210,13 @@ check "완료본이 없으면 MISSING · 2" '[[ "$RC" == 2 && "$OUT" == *MISSING
 /bin/bash "$OPS_DIR/backup-freshness.sh" --max-days x >/dev/null 2>&1; RC=$?
 check "잘못된 인자는 3" '[[ "$RC" == 3 ]]'
 check "읽기만 — 확인 뒤 폴더에 새 파일이 없다(시험이 넣은 manifest 하나뿐)" '[[ "$(find "$FR" -type f | wc -l | tr -d " ")" == 1 ]]'
+
+FR2="$WORK/fresh2"; mkdir -p "$FR2/root" "$FR2/ops"
+d_ok="$(date -u -v-3d +%Y%m%dT%H%M%SZ)"; d_bad="$(date -u -v-1d +%Y%m%dT%H%M%SZ)"; mkdir -p "$FR2/root/$d_ok" "$FR2/root/$d_bad"
+printf '{"prod_rows": 5, "prod_tables": 2, "storage": [], "storage_download": {"verified": true, "objects": 47, "bytes": 1}}' > "$FR2/root/$d_ok/manifest.json"
+printf '{"prod_rows": 5, "prod_tables": 2, "storage": [], "storage_download": {"verified": false, "failed_step": "verify", "exit_code": 6, "problems": ["a", "b"]}}' > "$FR2/root/$d_bad/manifest.json"
+OUT="$(/bin/bash "$OPS_DIR/backup-freshness.sh" --root "$FR2/root" --ops "$FR2/ops")"; RC=$?
+check "최신 완료본이 사진 부분 실패면 OK(DB 는 완료) · '사진 실패(개수·바이트 대조 · 문제 2건' · 마지막 사진 포함 완료본" '[[ "$RC" == 0 && "$OUT" == *"사진 실패(개수·바이트 대조 · 문제 2건, DB 는 완료)"* && "$OUT" == *"마지막 사진 포함 완료본 $d_ok"* ]]'
 
 echo "[6] 문법(/bin/bash 3.2)"
 for s in backup-db.sh weekly-backup.sh backup-freshness.sh selftest-backup.sh; do check "/bin/bash -n $s" '/bin/bash -n "$OPS_DIR/$s"'; done

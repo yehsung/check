@@ -58,6 +58,20 @@ try:
     listed_objects = sum(int(b.get("objects") or 0) for b in listed)
     if sd and sd.get("verified"):
         info.append("사진 포함(%s개 · %s바이트, 운영 집계와 같음)" % (sd.get("objects"), sd.get("bytes")))
+    elif sd:
+        # 사진 부분만 실패한 완료본(DB 덤프는 유효) — 마지막으로 사진 대조를 통과한 완료본을 함께 알린다.
+        last_ok = None
+        for n in reversed(done):
+            try:
+                x = json.load(open(os.path.join(root, n, "manifest.json"), encoding="utf-8")).get("storage_download")
+            except (OSError, ValueError, AttributeError):
+                continue
+            if isinstance(x, dict) and x.get("verified") is True:
+                last_ok = n
+                break
+        info.append("사진 실패(%s · 문제 %d건, DB 는 완료) · 마지막 사진 포함 완료본 %s" % (
+            {"download": "내려받기", "verify": "개수·바이트 대조"}.get(sd.get("failed_step"), "대조"),
+            len(sd.get("problems") or []), last_ok or "없음"))
     else:
         info.append("사진 미포함(운영 목록 %d개 — 본체는 백업 밖)" % listed_objects)
 except (OSError, ValueError, TypeError, AttributeError):

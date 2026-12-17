@@ -389,7 +389,8 @@ struct ReactionsMessageMacTests {
     func sourceContracts() throws {
         let view = try source("CheckMessageView.swift")
         #expect(view.contains("leadingActions: bubbleLeadingActions"), "글 말풍선 메뉴에 [반응 달기]가 없다")
-        #expect(view.contains("MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker)"))
+        // 답장하기(12-18) — 사진 메뉴에 [답장]도 같은 줄로 들어간다.
+        #expect(view.contains("MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker,"))
         #expect(view.contains("onReact: canReact?(entry) == true ? onReact.map"), "칩 누르기가 판정 한 곳을 안 지난다")
         #expect(view.contains("onOpenReactionPicker: canReact?(entry) == true ? onOpenReactionPicker.map"))
         #expect(view.contains("canReact: { store.canReactToMessage($0) }"))

@@ -10,7 +10,7 @@ enum ChatReplyLayout {
     static let stripHeight: CGFloat = 34
     static let stripGap: CGFloat = 5
     /// 말풍선 안 원글 부분(라벨 한 줄 + 원글 한 줄 + 가는 선) 높이 — 대화 높이 추정이 더한다.
-    static let quoteHeight: CGFloat = 34
+    static let quoteHeight: CGFloat = 38
     /// 원글로 올라가 밝힌 말풍선의 빛 테두리.
     static let highlightStroke: CGFloat = 2
 }
@@ -79,7 +79,8 @@ struct ChatReplyQuote: View {
         }
         .padding(.bottom, 5)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(ink.opacity(0.22)).frame(height: 0.5)
+            // 아이폰과 같은 선(1pt · 22%) — 0.5pt 는 반 픽셀에 걸려 거의 안 보였다(12-18 그림 대조).
+            Rectangle().fill(ink.opacity(0.22)).frame(height: 1)
         }
         .contentShape(Rectangle())
         .onTapGesture { if canJump { onJump?() } }

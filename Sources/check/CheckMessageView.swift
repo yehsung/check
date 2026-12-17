@@ -1458,7 +1458,7 @@ private struct MessageBubbleRow: View {
                 stickerBubble(drawn.art)
             }
         } else {
-            textBubble
+            quotedTextBubble
         }
     }
 
@@ -1470,7 +1470,7 @@ private struct MessageBubbleRow: View {
             MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker,
                                onReply: onReply)
             if MessageBody.hasVisibleContent(entry.body) {
-                textBubble
+                quotedTextBubble
             }
         }
     }
@@ -1531,22 +1531,6 @@ private struct MessageBubbleRow: View {
     ///     (2026-11-03 검토 P1: 여백이 SwiftUI padding 이던 첫 판은 짧은 말풍선 면적의 절반 넘게 메뉴가 안 떴다).
     ///   · 렌더 시험·스냅샷(`rendersPlainText`): SwiftUI `Text` + 같은 값의 padding — `ImageRenderer` 는 NSView 를 못 그린다.
     private var textBubble: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 답장하기(12-18) — 말풍선 **안 위쪽** 원글 부분(사진 설명 말풍선에는 없다 — 원글 판은 사진 위에 섰다).
-            if entry.photo == nil, let quote = entry.replyTo {
-                ChatReplyQuote(quote: quote, isMine: entry.isMine, onJump: jumpToQuote)
-                    .padding(.horizontal, ChatBubbleTextLayout.inset.width)
-                    .padding(.top, ChatBubbleTextLayout.inset.height + 1)
-            }
-            textBubbleBody
-        }
-        .background(
-            RoundedRectangle(cornerRadius: MessagePanelLayout.corner, style: .continuous)
-                .fill(entry.isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.10))
-        )
-    }
-
-    private var textBubbleBody: some View {
         Group {
             if rendersPlainText {
                 Text(ChatMarkdownText.attributed(AingStickerText.preview(for: entry.body), isMine: entry.isMine,
@@ -1570,6 +1554,23 @@ private struct MessageBubbleRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// 글 말풍선 — 답장이면 안 위쪽에 원글 부분(12-18). 바탕은 여기 한 곳(원글 부분과 글이 한 말풍선).
+    private var quotedTextBubble: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 답장하기(12-18) — 말풍선 **안 위쪽** 원글 부분(사진 설명 말풍선에는 없다 — 원글 판은 사진 위에 섰다).
+            if entry.photo == nil, let quote = entry.replyTo {
+                ChatReplyQuote(quote: quote, isMine: entry.isMine, onJump: jumpToQuote)
+                    .padding(.horizontal, ChatBubbleTextLayout.inset.width)
+                    .padding(.top, ChatBubbleTextLayout.inset.height + 1)
+            }
+            textBubble
+        }
+        .background(
+            RoundedRectangle(cornerRadius: MessagePanelLayout.corner, style: .continuous)
+                .fill(entry.isMine ? CheckTheme.accent.opacity(0.85) : Color.white.opacity(0.10))
+        )
     }
 }
 

@@ -17,6 +17,10 @@ struct GoldenExportTankDuel {
 
     static let generator = "Tests/checkTests/GoldenExport/games-tetris-minigame/GoldenExportTankDuel.swift"
     static let folder = "contract/golden/tank-duel"
+    /// xplat 가지: `multiplatform/tools/golden-digest.py --check` 는 생성 시험 코드에 골든 이름이 **글자 리터럴 그대로** 있기를 본다
+    /// (이 생성기는 이름을 `"tank-duel/\(name)"` 로 짜서 리터럴이 없다 — 축구 `GoldenExportBumpSoccer.goldenNames` 와 같은 처방).
+    /// 아래 시험이 `documents()` 와 같은지 잰다.
+    static let goldenNames: [String] = ["tank-duel/duel-scripts", "tank-duel/wire", "tank-duel/lockstep"]
     static let writeEnv = "CHECK_TANK_DUEL_GOLDEN_WRITE"
     static let budgetBytes = 200 * 1_024
     static let engineSources = ["Sources/CheckCore/TankDuelEngine.swift", "Sources/CheckCore/TankDuelRules.swift",
@@ -293,6 +297,8 @@ struct GoldenExportTankDuel {
     @Test("골든 세 장: K1 머리말 · id 겹침 없음 · 합 200KB 안 · 대본 판이 모두 끝나고 점수가 난다 · 저장소 파일과 바이트가 같다")
     func goldenFilesMatch() throws {
         let docs = Self.documents()
+        #expect(Set(docs.keys.map { "tank-duel/" + $0.replacingOccurrences(of: ".json", with: "") }) == Set(Self.goldenNames),
+                "이름 리터럴 목록(golden-digest 판정용)이 documents() 와 다르다")
         let total = docs.values.reduce(0) { $0 + $1.utf8.count }
         #expect(total < Self.budgetBytes, "골든 합 \(total) 바이트")
         for (name, text) in docs {

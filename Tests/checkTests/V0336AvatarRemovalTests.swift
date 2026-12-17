@@ -578,7 +578,7 @@ func 되돌리기_행의_문구는_사진_유무를_묻지_않는다() throws {
     // 이 단언을 빨갛게 만들고, 그러면 설명을 지워야만 초록이 되는 테스트가 된다.
     let source = try CheckCoreSourceLayout.joinedSplitSource("CheckSettingsView.swift")
     let start = try #require(source.range(of: "struct AvatarRemovalSettingsRow: View {"))
-    let end = try #require(source.range(of: "MARK: - 아이폰 앱 설치 QR", range: start.upperBound..<source.endIndex))
+    let end = try #require(source.range(of: "MARK: - 폰 앱 설치 QR", range: start.upperBound..<source.endIndex))
     let body = v0336StrippingSwiftComments(String(source[start.upperBound..<end.lowerBound]))
     // 맥 0.4.5: 줄 머리에 내 사진(44pt)을 **보여 주기만** 한다 — 사진 주소로 줄을 감추거나 단추를 잠그는 갈래는 없어야 한다.
     #expect(!body.contains("avatarURL =="), "행이 사진 유무로 갈린다 — 사진이 없는 사람의 되돌리기 버튼이 사라진다")

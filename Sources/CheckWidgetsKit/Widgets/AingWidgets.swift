@@ -5,7 +5,7 @@ import CheckMobileShared
 import SwiftUI
 import WidgetKit
 
-// 위젯 3종(SPEC-ios §4): 지금 근무 중(small·medium) · 내 오늘(small) · 오늘 할 일(medium·large).
+// 위젯 3종(SPEC-ios §4): 지금 근무 중(small·medium · 잠금 화면 동그라미) · 내 오늘(small · 잠금 화면 네모·동그라미·한 줄) · 오늘 할 일(medium·large).
 // 확장 타깃(ios/Widgets)은 `AingCheckWidgetsBundle` 에서 이 세 `Widget` 만 나열한다.
 // 그리는 값은 전부 `AingWidgetModel.swift`(플랫폼 무관 — 테스트 대상)에서 오고, 이 파일은 배치만 한다(부품·색은 `AingWidgetParts.swift`).
 //
@@ -58,12 +58,17 @@ public struct AingWorkingNowWidget: Widget {
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: AingWidgetKind.workingNow, provider: AingWidgetProvider()) { entry in
             AingWidgetContainer(entry: entry) { family in
-                AingWorkingNowContent(entry: entry, family: family)
+                if family == .accessoryCircular {
+                    // 〔1.0.27 · A10〕 잠금 화면 동그라미 — 고른 그룹의 근무 중 수.
+                    AingLockGroupWorkingCircular(entry: entry)
+                } else {
+                    AingWorkingNowContent(entry: entry, family: family)
+                }
             }
         }
         .configurationDisplayName(AingWidgetText.workingGalleryName)
         .description(AingWidgetText.workingGalleryDescription)
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
     }
 }
 
@@ -72,13 +77,18 @@ public struct AingMyTodayWidget: Widget {
 
     public var body: some WidgetConfiguration {
         StaticConfiguration(kind: AingWidgetKind.myToday, provider: AingWidgetProvider()) { entry in
-            AingWidgetContainer(entry: entry) { _ in
-                AingMyTodayContent(entry: entry)
+            AingWidgetContainer(entry: entry) { family in
+                if family.isAingAccessory {
+                    // 〔1.0.27 · A10〕 잠금 화면 네모 · 동그라미 · 한 줄.
+                    AingLockMyTodayContent(entry: entry, family: family)
+                } else {
+                    AingMyTodayContent(entry: entry)
+                }
             }
         }
         .configurationDisplayName(AingWidgetText.myTodayGalleryName)
         .description(AingWidgetText.myTodayGalleryDescription)
-        .supportedFamilies([.systemSmall])
+        .supportedFamilies([.systemSmall, .accessoryRectangular, .accessoryCircular, .accessoryInline])
     }
 }
 
@@ -108,7 +118,8 @@ struct AingWidgetContainer<Content: View>: View {
         content(family)
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
             .widgetURL(AingWidgetLinks.now)
-            .containerBackground(for: .widget) { AingWidgetColors.background }
+            // 〔1.0.27 · A10〕 잠금 화면은 시스템이 한 빛깔로 그린다 — 홈 화면 배경색을 깔지 않는다.
+            .containerBackground(for: .widget) { family.isAingAccessory ? Color.clear : AingWidgetColors.background }
     }
 }
 

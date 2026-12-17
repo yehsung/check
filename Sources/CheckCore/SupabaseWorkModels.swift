@@ -883,6 +883,9 @@ package struct WorkSessionRow: Decodable {
     package let startedAt: String
     package let endedAt: String?
     package let durationSeconds: Int?
+    /// 〔폰 1.0.27 · B47〕 저절로 끝난 구간의 까닭(away · sleep · long_session · abandoned · phone_no_reply …). 손으로 끝냈으면 nil.
+    /// 폰 기록 화면만 골라 읽는다(`fetchMySessions(includeAutoClosedReason:)`) — 칸이 없는 응답은 nil(옛 서버 · 맥 select).
+    package var autoClosedReason: String? = nil
 }
 
 /// lookup_team_by_code(code) RPC 응답 행. security definer 함수라 team_id 는 uuid → 문자열로 받는다.

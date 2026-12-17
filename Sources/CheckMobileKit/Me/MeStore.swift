@@ -86,6 +86,8 @@ package final class MeStore {
     package internal(set) var rhythmLiveStart: Date?
     package internal(set) var retro: WeeklyRetro?
     package internal(set) var dailyGrid: WorkDailyGrid = .empty
+    /// 〔1.0.27 · B47〕 잔디 날짜 칸을 누르면 펼칠 그날 근무 구간(KST 그날 0시 → 시작 순). 기록과 같은 GET 에서 나온다.
+    package internal(set) var workSpansByDay: [Date: [MeWorkSpan]] = [:]
     package internal(set) var tokenGrid: TokenDailyGrid = .empty
     /// 토큰 수집을 켠 사람만 토큰 잔디를 본다(맥 `tokenUsageCollect` 게이트).
     package internal(set) var showsTokenGrid = true
@@ -432,6 +434,7 @@ package final class MeStore {
         rhythmLiveStart = nil
         retro = nil
         dailyGrid = .empty
+        workSpansByDay = [:]
         tokenGrid = .empty
         showsTokenGrid = true
         recordsState = MeLoadState()

@@ -34,16 +34,44 @@ python3 scripts/ops/stability-snapshot.py --stdout --log-end 2026-10-29T10:00:00
 **스왑 입력 397–459 · 출력 366–386 페이지/초**, iowait 8.0–8.3%, idle 약 84%, PostgREST 풀 가용 8–9/10 · 대기 0,
 pg 백엔드 18/60, 로그 오류 0. 두 번째 구간(02:57–03:10)에는 아래 백업 덤프 세 번이 들어 있다. 그 사이 스왑 점유가 63MiB 늘었다.
 
-## 3. 백업 — `backup-db.sh`
+## 3. 백업 — `backup-db.sh` · 주간 작업
 
 ```sh
-scripts/ops/backup-db.sh                 # ~/aing-check-backups/<UTC 시각>/ , 완료본 14개 보존(--keep N)
-scripts/ops/backup-db.sh --download-storage   # Storage 객체 본체까지(이번엔 실행 안 함)
+scripts/ops/backup-db.sh                      # ~/aing-check-backups/<UTC 시각>/ , 완료본 14개 보존(--keep N)
+scripts/ops/backup-db.sh --download-storage   # 사진(Storage 본체)까지 — 개수·바이트가 운영 집계와 다르면 실패(종료 5·6)
+scripts/ops/backup-freshness.sh               # 마지막 완료본이 8일 넘으면 STALE(종료 1) — 읽기만, 아무 데도 올리지 않는다
+bash scripts/ops/selftest-backup.sh           # 도구 자기 시험(운영 · Docker · 네트워크 없이 가짜 supabase 로)
 ```
+
+**정책** (대표 결정 2026-11-03 "주 1회 자동 백업(4벌 보관)" + 이 절)
+
+| 항목 | 값 |
+|---|---|
+| 주기 | 주 1회. LaunchAgent `com.aingcheck.weekly-backup` 가 매일 04:30 깨워, KST 02–06시이고 마지막 성공이 6.5일 넘었을 때만 돈다(실패하면 다음 새벽에 다시) |
+| 보관 | 완료본 4벌(`--keep 4`) — 약 4주 |
+| RPO(잃을 수 있는 최대 기간) | **7일**. 더 줄이려면(매일 · 플랫폼 PITR) 대표 결정 |
+| 범위 | DB 전체(roles · schema · platform · data). **사진은 주간 작업에 `--download-storage` 를 켠 뒤부터** 포함 |
+| 위치 | 이 맥 `~/aing-check-backups`(폴더 700 · 파일 600)뿐. 맥 밖(외부 암호화) 사본은 없다 — 대표 결정 전 |
+| 끊김 확인 | `backup-freshness.sh`(기준 8일). 실패 알림은 이 맥 화면 알림뿐이다(맥 밖 알림 없음) |
+| 복원 검증 | **매월 1회** 최신 완료본으로 `restore-drill.sh`(4절). 결과 표(행 수 · RPC · 체크섬)를 운영 기록에 남긴다 |
+
+- 지금 돌고 있는 작업은 저장소 밖 `~/aing-check-ops/weekly-backup.sh` 이고 `backup-db.sh --keep 4` 만 부른다(사진 없음).
+  저장소 정본 `scripts/ops/weekly-backup.sh` 는 같은 규칙에 `--download-storage` 를 더한 것이다(버전 관리용 사본).
+  **켜는 법(운영 결정 뒤)**: 정본을 `~/aing-check-ops/weekly-backup.sh` 에 덮어 쓰거나 LaunchAgent 가 정본을 가리키게 한다.
+  첫 실행은 운영 Storage 를 service_role 로 읽는다(카드 승인). 켠 다음 완료본에서 `backup-freshness.sh` 가 "사진 포함(N개 …)" 을 보여야 한다.
+- 사진 대조: `storage-download.py` 의 실패 0, 버킷별 개수 · 바이트가 **목록 요약과 디스크 실물 둘 다** `prod-counts.json` 의 운영 집계와 같아야
+  완료본이 된다(`storage-verify.py check`). 어긋나면 종료 5(받기 실패) · 6(개수 · 바이트), 성공 표시가 안 남아 다음 새벽에 다시 받는다.
+  덤프와 내려받기 사이 몇십 초에 사진이 올라오거나 지워져도 6 이 난다(재시도로 풀린다). 출력에는 버킷 이름과 숫자만 나온다.
+- `SHA256SUMS` 는 `storage/**` 와 요약 두 파일(`storage-download.json` · `storage-verify.json`)도 담는다 — 복원 훈련의 `shasum -c` 가 사진까지 확인한다.
+  `manifest.json` 의 `storage_download` 에 대조 결과(버킷별 개수 · 바이트, `verified`)가 남는다(사진 없이 받았으면 `null`).
+  예전 스크립트는 끝에서 `chmod 600 "$WORK"/*` 로 `storage/` 폴더까지 600 으로 만들어 들어갈 수 없었다(보존 삭제도 막힘) — 폴더 700 · 파일 600 으로 고쳤다.
+- 2026-12-16 주간 작업 실측: 155표 164,365행, Storage 6버킷 47개 6,174,040바이트(본체 미포함). 버킷: `avatars` · `game-art` · `team-photos`(공개),
+  `message-photos` · `team-chat-photos` · `feedback-shots`(비공개).
 
 - 방식: `supabase db dump --linked` 가 Docker 의 `supabase/postgres:17.6.1.x` 이미지 안에서 pg_dump 를 돈다(Docker 데몬 필수).
   Homebrew pg_dump 15 로는 17 서버를 덤프할 수 없다. CLI 의 DB 명령은 하나씩만 돌린다(동시에 돌리면 임시 로그인 역할이 경합해 pooler 가 끊긴다).
-- 산출: `roles` · `schema`(public 등) · `platform-schema`(auth·storage DDL, 로컬 훈련용) · `data`(COPY) 의 `.sql.gz`, `prod-counts.json`, `manifest.json`, `SHA256SUMS`.
+- 산출: `roles` · `schema`(public 등) · `platform-schema`(auth·storage DDL, 로컬 훈련용) · `data`(COPY) 의 `.sql.gz`, `prod-counts.json`, `manifest.json`, `SHA256SUMS`,
+  (`--download-storage`) `storage/<버킷>/…` · `storage-download.json` · `storage-verify.json`.
   `prod-counts.json` 에는 data 덤프 바로 앞에서 읽은 표별 정확 행 수, Storage 버킷 목록, **cron 일정 18개**, **vault 비밀 이름**이 있다.
 - **개인정보가 들어 있다.** 저장소와 작업 폴더 밖(폴더 700 · 파일 600)에만 둔다. 커밋 금지.
 - 실측(03:08 KST): 43초(roles 5 · schema 16 · platform 6 · 행 수 4 · data 12초), data.sql.gz 3.3MB, 87표 89,504행.
@@ -52,9 +80,12 @@ scripts/ops/backup-db.sh --download-storage   # Storage 객체 본체까지(이�
   2. vault 비밀 `push_send_url` · `push_send_secret` 의 값: 이름만 남는다. 새 프로젝트의 함수 URL 과 비밀로 다시 만든다.
   3. auth.users 트리거 `on_check_auth_user_created`(가입 → profiles 생성): 표준 `schema.sql` 은 auth 스키마를 빼므로 트리거도 빠진다.
      `gzcat platform-schema.sql.gz | grep '^CREATE OR REPLACE TRIGGER "on_check_auth_user_created"'` 를 schema 복원 뒤에 적용한다.
-  4. Storage 본체: DB 에는 메타데이터만 있다. 현재 `avatars`(공개) 15개 · 263,228바이트다. REST 목록과 SQL 집계가 같았다.
+  4. Storage 본체: DB 에는 메타데이터만 있다. `--download-storage` 로 받은 완료본의 `storage/<버킷>/` 을 새 프로젝트 버킷에 다시 올린다
+     (버킷 설정은 `docs/ops/supabase-config.toml.proposed` 의 선언과 같다). 10-30 엔 `avatars` 15개 · 263,228바이트, 12-16 엔 6버킷 47개 · 6,174,040바이트.
 - 관리 API `GET /v1/projects/{ref}/database/backups`(2026-10-30 03:07 KST 재조회): `backups: []`, `pitr_enabled: false`, `walg_enabled: true`, `physical_backup_data: {}`.
-  **조회 가능한 플랫폼 복구본은 여전히 없다.** 정기 실행 여부·주기·보관 위치(외부 암호화 사본 포함)는 사용자가 정한다.
+  **조회 가능한 플랫폼 복구본은 여전히 없다**(그 뒤 재조회 안 함 — 유료 플랜의 일일 백업 · PITR 여부는 대표 결정). 주기 · 보관은 위 정책대로이고,
+  맥 밖 암호화 사본(외장 디스크 · iCloud · 비공개 클라우드 중 하나)과 RPO 단축은 대표 결정 전이다. 공개 처리방침(`docs/privacy.md`)은
+  "주 1회 · 4벌 · 운영자가 관리하는 컴퓨터" 라고 적고 있어, 맥 밖으로 옮기면 그 문장도 바꿔야 한다.
 
 ## 4. 복원
 
@@ -67,6 +98,7 @@ psql --single-transaction -v ON_ERROR_STOP=1 -f roles.sql -f schema.sql \
 그 뒤 3절의 1–4를 처리하고, 앱의 Supabase URL·키를 바꾼다.
 
 훈련 `scripts/ops/restore-drill.sh [백업 폴더]` 는 로컬 맨 PostgreSQL 17(brew `postgresql@17` 17.11, `127.0.0.1:55445`)에 되살린다.
+**매월 1회** 최신 완료본으로 돌린다(3절 정책). 사진 포함 완료본이면 첫 단계(체크섬)가 `storage/**` 까지 확인한다.
 순서는 체크섬 → 예약 역할 준비 → roles → platform → schema → auth 트리거 재적용 → 표별 COPY → 확인이다. 끝나면 데이터 폴더를 지운다(개인정보).
 
 | 항목 | 실측(2026-10-30 03:09 KST, 백업 20261029T180804Z) |

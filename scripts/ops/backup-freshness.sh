@@ -1,0 +1,67 @@
+#!/bin/bash
+# 운영 DB 백업 끊김 확인 — 읽기만 한다(아무 데도 글을 올리지 않고, 파일을 쓰지 않는다).
+#
+# 마지막 완료 백업(~/aing-check-backups/<UTC 시각>/ 폴더 이름의 시각)이 기준 일수(기본 8일)보다 오래됐으면 STALE.
+# 주간 작업(weekly-backup.sh)은 6.5일마다 받으므로 8일이 넘었다는 것은 한 주를 통째로 놓쳤다는 뜻이다(맥 꺼짐 · Docker · 실패).
+#
+# 사용: scripts/ops/backup-freshness.sh [--max-days N] [--root 폴더] [--ops 폴더]
+# 출력: 첫 줄 'backup-freshness: OK|STALE|MISSING …', 그 아래 최신 완료본의 요약(체크섬 · 명세 · 사진 포함 여부 · 개수).
+# 종료 코드: 0 OK · 1 STALE · 2 MISSING(완료본 없음) · 3 인자 오류
+# 출력에는 시각 · 개수만 나온다(경로는 백업 폴더 이름 = UTC 시각뿐, 개인정보 없음).
+set -uo pipefail
+
+ROOT="${CHECK_BACKUP_ROOT:-$HOME/aing-check-backups}"
+OPS="${CHECK_OPS_DIR:-$HOME/aing-check-ops}"
+MAX_DAYS=8
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --max-days) MAX_DAYS="${2:-}"; shift 2 || { echo "backup-freshness: --max-days 값이 없다" >&2; exit 3; };;
+    --root) ROOT="${2:-}"; shift 2 || exit 3;;
+    --ops) OPS="${2:-}"; shift 2 || exit 3;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0;;
+    *) echo "backup-freshness: 모르는 인자 $1" >&2; exit 3;;
+  esac
+done
+case "$MAX_DAYS" in ''|*[!0-9]*) echo "backup-freshness: --max-days 는 양의 정수" >&2; exit 3;; esac
+[ "$MAX_DAYS" -ge 1 ] || { echo "backup-freshness: --max-days 는 1 이상" >&2; exit 3; }
+
+/usr/bin/python3 -I - "$ROOT" "$OPS" "$MAX_DAYS" <<'PY'
+import calendar, json, os, re, sys, time
+root, ops, max_days = sys.argv[1], sys.argv[2], int(sys.argv[3])
+now = time.time()
+done = sorted(n for n in (os.listdir(root) if os.path.isdir(root) else [])
+              if re.fullmatch(r"\d{8}T\d{6}Z", n) and os.path.isdir(os.path.join(root, n)))
+def age_days(sec):
+    return "%.1f일" % (sec / 86400.0)
+mark = os.path.join(ops, "backup-last-ok")
+mark_line = ""
+if os.path.exists(mark):
+    mark_line = "성공 표시(backup-last-ok) %s 전" % age_days(now - os.path.getmtime(mark))
+if not done:
+    print("backup-freshness: MISSING 완료 백업이 없다(%s)%s" % (root, (" · " + mark_line) if mark_line else ""))
+    sys.exit(2)
+latest = done[-1]
+taken = calendar.timegm(time.strptime(latest, "%Y%m%dT%H%M%SZ"))
+age = now - taken
+status = "OK" if age <= max_days * 86400 else "STALE"
+print("backup-freshness: %s 마지막 완료 %s (%s 전, 기준 %d일) · 완료본 %d개%s" % (
+    status, latest, age_days(age), max_days, len(done), (" · " + mark_line) if mark_line else ""))
+d = os.path.join(root, latest)
+has = lambda f: os.path.exists(os.path.join(d, f))
+info = ["SHA256SUMS %s" % ("있음" if has("SHA256SUMS") else "없음"),
+        "manifest %s" % ("있음" if has("manifest.json") else "없음")]
+try:
+    m = json.load(open(os.path.join(d, "manifest.json"), encoding="utf-8"))
+    info.append("행 %s · 표 %s" % (m.get("prod_rows"), m.get("prod_tables")))
+    sd = m.get("storage_download")
+    listed = m.get("storage") or []
+    listed_objects = sum(int(b.get("objects") or 0) for b in listed)
+    if sd and sd.get("verified"):
+        info.append("사진 포함(%s개 · %s바이트, 운영 집계와 같음)" % (sd.get("objects"), sd.get("bytes")))
+    else:
+        info.append("사진 미포함(운영 목록 %d개 — 본체는 백업 밖)" % listed_objects)
+except (OSError, ValueError, TypeError, AttributeError):
+    info.append("manifest 를 읽지 못했다")
+print("  " + " · ".join(info))
+sys.exit(0 if status == "OK" else 1)
+PY

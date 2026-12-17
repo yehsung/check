@@ -7,11 +7,11 @@ import Foundation
 // 1:1 대화 · 그룹 대화방의 모든 말풍선(글 · 이모티콘 · 사진)이 같은 덮개를 쓴다(`ChatPressOverlay` — iOS 화면).
 // - 글 고르기(파란 선택 · 손잡이 · 시스템 편집 메뉴)는 쓰지 않는다. [복사]는 말풍선 글 전체(1:1 서버 본문 그대로 · 이모티콘은 토큰째).
 // - 위 반응 막대(여섯 칸 — 달 수 없는 글이면 없음) · 아래 메뉴 카드(보낸 때 + 줄들). 줄 차례는 지금 편집 메뉴 차례에서 반응만 뺀 것.
-// - 맨 위 [답장] 자리는 비워 둔다 — 서버 바꿈과 그림 결재가 따로 필요하다(대표 메모). `ChatPressRow.reply` 는 세우지 않는다.
+// - 맨 위 [답장](〔답장 · 대표 #d_dOJcVk1DWG3P〕) — 문(`features.chat_reply`) ∧ 답할 수 있는 글일 때만(`canReply` — 부르는 화면이 판정).
 
 /// 메뉴 카드 한 줄의 종류(차례 = 선언 순서).
 package enum ChatPressRow: Int, CaseIterable, Sendable {
-    /// 〔자리만〕 [답장] — 아직 세우지 않는다(`ChatPressMenu.replyEnabled`).
+    /// 〔답장〕 [답장] — 맨 위. 문 · 답할 수 있는 글일 때만(`canReply`).
     case reply
     case copy
     case translate
@@ -24,7 +24,7 @@ package enum ChatPressRow: Int, CaseIterable, Sendable {
 
     package var symbol: String {
         switch self {
-        case .reply: "arrowshape.turn.up.left"
+        case .reply: ChatReplyText.symbol
         case .copy: "doc.on.doc"
         case .translate: "translate"
         case .report: MessagesBubbleSelection.reportSymbol
@@ -83,10 +83,8 @@ package struct ChatPressSubject: Equatable, Sendable {
 }
 
 package enum ChatPressMenu {
-    /// [답장]은 아직 세우지 않는다(서버 · 그림 결재 전 — 자리만 맨 위에 비워 둔다).
-    package static let replyEnabled = false
-
     /// 카드 줄(차례: [답장] · 복사 · 번역 · 신고 · 가리기 · 차단 · 지우기).
+    /// - 답장: `canReply`(문 `features.chat_reply` ∧ 서버에 닿은 글 ∧ 지운 · 가린 글 아님 — `ChatReplyRules.canReply`) — **맨 위**.
     /// - 복사: 글 · 이모티콘 · 사진 설명(설명 없는 사진은 없음).
     /// - 번역: 글 말풍선만(이모티콘 · 사진 제외) · 기기 번역이 되는 곳만(`translationAvailable`).
     /// - 신고 · 가리기 · 차단: 부르는 화면이 판정한 문(`canReport` · `canHide` · `canBlock` — 지금 규칙 그대로).
@@ -102,7 +100,7 @@ package enum ChatPressMenu {
             return canUnhide ? [.unhide] : []
         }
         var rows: [ChatPressRow] = []
-        if replyEnabled, canReply { rows.append(.reply) }
+        if canReply { rows.append(.reply) }
         switch subject.kind {
         case .text, .sticker: rows.append(.copy)
         case .photo(let hasCaption): if hasCaption { rows.append(.copy) }
@@ -127,8 +125,8 @@ package enum ChatPressText {
     package static let translate = "번역"
     /// 흐린 바탕 화면 읽기(빈 곳을 누르면 닫힌다).
     package static let close = "닫기"
-    /// 〔자리만〕 [답장] — 아직 보이지 않는다.
-    package static let reply = "답장"
+    /// 〔답장〕 메뉴 줄 · 보이스오버 동작(공용 `ChatReplyText.action`).
+    package static let reply = ChatReplyText.action
     /// 보이스오버 동작 — 길게 누르기 덮개를 연다(반응 막대 · 메뉴 카드).
     package static let openMenu = "메뉴 열기"
 

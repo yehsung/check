@@ -115,7 +115,8 @@ struct V1024GroupBubbleTests {
         #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false,mentionBody:caption,onLongPress:open)}".filter { !$0.isWhitespace }))
         #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,format:format,"))
         #expect(!chat.contains("UIPasteboard.general.string=raw}"), "글 말풍선에 옛 길게 누르기 [복사] 메뉴가 남았다")
-        #expect(chat.contains(".accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))"))
+        // 〔답장〕 답장이면 원글 머리('○○님에게 답장, 원글')를 먼저 읽는다(V1027ReplyTests).
+        #expect(chat.contains(".accessibilityLabel(Text([quote.map(ChatReplyText.spoken),ChatMarkdown.plainPreview(raw)].compactMap{$0}.joined(separator:\",\")))"))
         // 〔1.0.24 · A46〕 [가리기] · [다시 보이기]가 뒤에 붙었다(V1024ChatHideTests).
         #expect(chat.contains("onReport:reportAction(message),onOpenSender:openSenderAction(message),format:groups.chatFormat,onBlock:blockAction(message),onHide:hideAction(message),onUnhide:unhideAction(message),"))
         #expect(chat.contains("guardGroupsRules.canBlockSender(message,blockAvailable:messageStore!=nil,alreadyBlocked:blocked)elsereturnnil}"

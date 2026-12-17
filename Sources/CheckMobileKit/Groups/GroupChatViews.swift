@@ -188,6 +188,11 @@ struct GroupChatRoomView: View {
     @State private var seenMaxID: Int64?
     /// 〔1.0.24〕 목록의 보이는 높이(빈 곳 누름 칸).
     @State private var visibleHeight: CGFloat = 0
+    /// 〔답장〕 원글로 올라가기 부탁(말풍선 안 원글 부분 누름) · 잠깐 밝힌 원글.
+    @State private var replyJump: ChatReplyJumpRequest?
+    @State private var highlightedID: Int64?
+    /// 〔답장〕 [답장]을 누르면 쓰기 칸에 커서를 둔다.
+    @FocusState private var composerFocused: Bool
 
     // 말풍선 길게 누르기 · 얼굴 누르기의 문(한 식에 다 넣으면 iOS 컴파일러가 타입을 못 잰다 — 1.0.24 시뮬레이터 빌드 실측).
     private func reportAction(_ message: GroupChatMessageState) -> (() -> Void)? {
@@ -207,6 +212,11 @@ struct GroupChatRoomView: View {
 
     private func unhideAction(_ message: GroupChatMessageState) -> (() -> Void)? {
         groups.canUnhide(groupID, message) ? { hideTarget = GroupChatHideTarget(messageID: message.id, hiding: false) } : nil
+    }
+
+    /// 〔답장〕 메뉴 맨 위 [답장] — 문 · 서버에 닿은 글 · 지운 · 가린 글 아님(`GroupsStore.canReply`). 띠를 걸고 쓰기 칸에 커서.
+    private func replyAction(_ message: GroupChatMessageState) -> (() -> Void)? {
+        groups.canReply(message) ? { groups.beginReply(groupID, message) } : nil
     }
 
     /// 〔1.0.27 · A06〕 내 글 10분 안 [지우기](확인 시트를 거친다). 문 · 내 글 · 서버 글 · 10분은 `GroupsStore.canUnsend`.
@@ -285,7 +295,10 @@ struct GroupChatRoomView: View {
                                                 onPickReaction: reactAction(message),
                                                 onShowReactionPeople: reactionPeopleAction(message),
                                                 isUnsent: GroupsStore.isUnsentPlaceholder(message),
-                                                onUnsend: unsendAction(message))
+                                                onUnsend: unsendAction(message),
+                                                onStartReply: replyAction(message),
+                                                onJumpToReply: { replyJump = ChatReplyJumpRequest(reply: $0) })
+                                .chatReplyHighlight(highlightedID == message.id)
                                 .padding(.top, line.startsRun ? 12 : 3)
                                 .id(message.id)
                             }
@@ -374,6 +387,19 @@ struct GroupChatRoomView: View {
                             follow.jumpedToBottom()
                             if let last = messages.last { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) } }
                         }
+                    }
+                }
+                // 〔답장〕 원글 부분을 눌렀다 — 불러온 글에 있으면(없으면 앞 쪽을 상한까지 불러 보고) 그 글로 올라가 약 1초 밝힌다.
+                // 원글이 사라졌거나 볼 수 없으면 움직이지 않는다.
+                .onChange(of: replyJump) { _, request in
+                    guard let request else { return }
+                    Task { @MainActor in
+                        guard let id = await groups.revealReplyOriginal(groupID, reply: request.reply), replyJump == request else { return }
+                        await Task.yield()
+                        withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+                        highlightedID = id
+                        try? await Task.sleep(for: .seconds(ChatReplyRules.highlightSeconds))
+                        if highlightedID == id { highlightedID = nil }
                     }
                 }
             }
@@ -536,7 +562,27 @@ struct GroupChatRoomView: View {
         let overflowing = draft.count > GroupsText.messageLimit
         let canSend = !blank && !overflowing
         let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
-        return HStack(alignment: .bottom, spacing: 6) {
+        return VStack(alignment: .leading, spacing: 6) {
+            // 〔답장 · 대표 #d_dOJcVk1DWG3P〕 쓰기 칸 바로 위 띠(1:1 과 같은 부품) — ✕ 는 띠만 내린다(쓰던 글은 그대로).
+            if let reply = groups.replyDraft(groupID) {
+                ChatReplyStrip(reply: reply) { groups.cancelReply(groupID) }
+            }
+            composerRow(canSend: canSend, blank: blank, overflowing: overflowing, fieldShape: fieldShape)
+        }
+        .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 6).padding(.bottom, 8)
+        .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
+        // 〔답장〕 [답장]을 누르면 덮개가 닫힌 뒤 쓰기 칸에 커서를 둔다(키보드가 올라온다).
+        .task(id: groups.replyFocusSerial) {
+            guard groups.replyFocusSerial > 0, groups.replyDraft(groupID) != nil else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            composerFocused = true
+        }
+    }
+
+    /// 쓰기 줄(사진 · 아잉이 · 칸 + 보내기).
+    private func composerRow(canSend: Bool, blank: Bool, overflowing: Bool, fieldShape: RoundedRectangle) -> some View {
+        HStack(alignment: .bottom, spacing: 6) {
             // 사진(MS-02 '사진은 누구나'): 시스템 사진 고르기 → 줄인 뒤 미리 보기 시트(사진 권한을 묻지 않는다).
             PhotosPicker(selection: $pickedPhoto, matching: .images) {
                 Group {
@@ -581,6 +627,7 @@ struct GroupChatRoomView: View {
                 TextField(GroupsText.composerPlaceholder, text: $draft, selection: $selection, axis: .vertical)
                     .lineLimit(1...4)
                     .font(.body)
+                    .focused($composerFocused)
                     .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 11)
                     .onChange(of: draft) { _, text in
                         if text.isEmpty { mentionDraft.clear() }
@@ -620,8 +667,6 @@ struct GroupChatRoomView: View {
             .background(fieldShape.fill(MobileTheme.surface))
             .overlay(fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1))
         }
-        .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 6).padding(.bottom, 8)
-        .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
     }
 
     // MARK: 〔1.0.25 · '@이름'〕 고르기 목록
@@ -801,6 +846,10 @@ private struct GroupChatBubble: View {
     var isUnsent = false
     /// 〔1.0.27 · A06〕 [지우기] — 확인 시트를 연다(내 글 · 10분 안 · 문 열림). nil = 줄 없음.
     var onUnsend: (() -> Void)? = nil
+    /// 〔답장〕 메뉴 맨 위 [답장](nil = 줄 없음 — 문 닫힘 · 보내는 중 · 가린 글 · 지운 글).
+    var onStartReply: (() -> Void)? = nil
+    /// 〔답장〕 말풍선 안 원글 부분 누름 → 원글로 올라가기.
+    var onJumpToReply: ((ChatReplyTo) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// 〔1.0.27 · A06〕 말풍선 꾹 누르기 덮개(루트가 쥔다).
@@ -877,7 +926,17 @@ private struct GroupChatBubble: View {
     private var menuRows: [ChatPressRow] {
         ChatPressMenu.rows(ChatPressSubject(kind: subjectKind, isMine: message.isMine),
                            translationAvailable: ChatPressTranslation.isAvailable, canReport: onReport != nil,
-                           canHide: onHide != nil, canBlock: onBlock != nil, canUnsend: onUnsend != nil, canUnhide: onUnhide != nil)
+                           canHide: onHide != nil, canBlock: onBlock != nil, canUnsend: onUnsend != nil, canUnhide: onUnhide != nil,
+                           canReply: !isUnsent && onStartReply != nil)
+    }
+
+    /// 〔답장 · 안 B〕 이 글의 원글 요약(그룹에서 받은 답장도 말풍선 안 '○○님에게 답장'). 지운 글 · 가린 글엔 없다.
+    private var reply: ChatReplyTo? { isUnsent || message.isHidden ? nil : message.reply }
+
+    /// 원글로 올라가기(사라진 원글 · 덮개 안 사본이면 nil).
+    private func jumpToReply(interactive: Bool) -> (() -> Void)? {
+        guard interactive, let reply, reply.canJump, let onJumpToReply else { return nil }
+        return { onJumpToReply(reply) }
     }
 
     /// 반응 막대 — 달 수 있는 글만(지운 글 · 가린 글 · 문 닫힘이면 없다).
@@ -929,7 +988,7 @@ private struct GroupChatBubble: View {
         case .unhide: return onUnhide ?? {}
         case .block: return onBlock ?? {}
         case .unsend: return onUnsend ?? {}
-        case .reply: return {}
+        case .reply: return onStartReply ?? {}
         }
     }
 
@@ -953,6 +1012,8 @@ private struct GroupChatBubble: View {
         ForEach(menuRows.filter { withCopy || $0 != .copy }, id: \.self) { row in
             Button(row.title(group: true), action: action(for: row))
         }
+        // 〔답장〕 원글로 올라가기(손가락은 말풍선 윗부분을 누른다).
+        if let jump = jumpToReply(interactive: true) { Button(ChatReplyText.jumpAction, action: jump) }
         if showsReactionBar, let openPress { Button(ChatReactionText.react, action: openPress) }
     }
 
@@ -990,7 +1051,19 @@ private struct GroupChatBubble: View {
             switch message.kind {
             case .text(let text) where AingStickerArt.drawable(for: text) != nil:
                 // 〔1.0.22〕 아잉이 이모티콘 — 1:1 과 같은 큰 그림(판정은 `AingStickerArt.drawable` 하나). [복사]는 토큰째.
-                if let drawn = AingStickerArt.drawable(for: text) {
+                if let drawn = AingStickerArt.drawable(for: text), let reply {
+                    // 〔답장〕 답장이면 그림 위에 원글 판(그림은 말풍선 바탕이 없다) · 보이스오버는 원글 머리 다음 그림 이름.
+                    VStack(alignment: message.isMine ? .trailing : .leading, spacing: ChatReplyStyle.mediaGap) {
+                        ChatReplyMediaQuote(reply: reply, isMine: message.isMine, onTap: jumpToReply(interactive: interactive), onLongPress: open)
+                            .opacity(message.isPending ? 0.6 : 1)
+                        MessagesStickerBubble(art: drawn.art, isPending: message.isPending)
+                            .contentShape(Rectangle())
+                            .chatPressGesture(open)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("\(ChatReplyText.spoken(reply)), \(AingStickerText.preview(for: text))"))
+                    .accessibilityActions { pressActions(withCopy: true) }
+                } else if let drawn = AingStickerArt.drawable(for: text) {
                     MessagesStickerBubble(art: drawn.art, isPending: message.isPending)
                         .contentShape(Rectangle())
                         .chatPressGesture(open)
@@ -999,9 +1072,16 @@ private struct GroupChatBubble: View {
             case .text(let raw):
                 // 〔1.0.24 · 안드로이드 판 13 과 같게〕 1:1 과 같은 글 칸 — 링크는 http · https 만 한 번 눌러 연다. 굵게 · 제목은 서버 스위치가
                 // 켜졌을 때만(`format`). 그림을 못 읽은 이모티콘은 날것 토큰이 아니라 '아잉이 기쁨'(1:1 과 같은 폴백) · [복사]는 원문 토큰.
+                // 〔답장 · 안 B〕 답장이면 글 칸이 말풍선 안 윗부분에 원글 머리를 둔다(`bubbleText` 가 글 말풍선일 때만).
                 bubbleText(AingStickerText.preview(for: raw), raw: raw, isPending: message.isPending, mentionBody: raw, onLongPress: open)
             case .photo(let attachment, let caption):
                 VStack(alignment: message.isMine ? .trailing : .leading, spacing: 4) {
+                    // 〔답장〕 답장이면 사진 위에 원글 판.
+                    if let reply {
+                        ChatReplyMediaQuote(reply: reply, isMine: message.isMine, onTap: jumpToReply(interactive: interactive), onLongPress: open)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Text(ChatReplyText.spoken(reply)))
+                    }
                     if let attachment, let photos {
                         // 1:1 사진과 같은 말풍선(받는 중 · 실패면 눌러 다시 · 누르면 크게). 길게 눌러 덮개를 연 손을 뗀 누름은 거른다.
                         MessagesPhotoBubble(photo: attachment, context: photos) {
@@ -1051,7 +1131,11 @@ private struct GroupChatBubble: View {
     /// 줄 전체로 묶지 않는다(보낸 사람 얼굴 · 다시 보내기 단추에 따로 닿아야 한다). 동작: [복사](원문) · 링크마다 '링크 열기: …' ·
     /// 덮개 카드 줄(번역 · 신고 · 가리기 · 차단 · 지우기) · [반응 달기].
     /// 〔1.0.25 · '@이름'〕 `mentionBody` = 서버 본문(부른 자리의 기준). 칠한 이름마다 '프로필 보기: @이름' 동작 · 나를 부른 글이면 값 '나를 불렀어요'.
+    /// 〔답장 · 안 B〕 글 말풍선이 답장이면 말풍선 안 윗부분에 라벨 · 원글 한 줄 · 가는 선 — 보이스오버는 '○○님에게 답장, 원글' 다음 글을 읽는다.
+    /// 사진 설명 칸에는 두지 않는다(사진 위 원글 판이 맡는다). 원글 누름은 길게 누르기가 있는 진짜 말풍선만(덮개 안 사본 · 보내는 중은 없음).
     private func bubbleText(_ shown: String, raw: String, isPending: Bool, mentionBody: String, onLongPress: (() -> Void)?) -> some View {
+        let quote: ChatReplyTo? = { if case .text = message.kind { return reply }; return nil }()
+        let onTapReply = quote != nil && onLongPress != nil ? jumpToReply(interactive: true) : nil
         let mentionActions = MessagesBubbleMarkdown.mentionActions(shown: shown, body: mentionBody, mentions: message.mentions,
                                                                    isMine: message.isMine, format: format)
         let openMention: ((String) -> Void)? = onOpenMention.map { open in
@@ -1059,9 +1143,9 @@ private struct GroupChatBubble: View {
         }
         return MessagesBubbleText(text: shown, isMine: message.isMine, isPending: isPending, format: format,
                                   mentionBody: mentionBody, mentions: message.mentions, onOpenMention: openMention, callsMe: message.callsMe,
-                                  onLongPress: onLongPress)
+                                  onLongPress: onLongPress, reply: quote, onTapReply: onTapReply)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))
+            .accessibilityLabel(Text([quote.map(ChatReplyText.spoken), ChatMarkdown.plainPreview(raw)].compactMap { $0 }.joined(separator: ", ")))
             .accessibilityValue(Text(message.callsMe ? GroupChatMentionText.mentionsMe : ""))
             .accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(raw) }
             .accessibilityActions {

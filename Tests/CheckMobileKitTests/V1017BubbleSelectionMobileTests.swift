@@ -259,7 +259,8 @@ struct V1017BubbleSelectionContractTests {
         let content = try BS17.block(of: "private var bubbleContent: some View", in: code)
         #expect(content.contains("ChatUnsentPlaceholder()") && content.contains(".chatPressGesture(openPress)"))
         #expect(content.contains("MessagesStickerBubble(art: drawn.art)"))
-        #expect(content.contains("MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onLongPress: openPress)"))
+        // 〔답장〕 글 칸 뒤에 원글 요약 · 원글 누름이 붙었다(V1027ReplyTests) — 길게 누르기는 그대로 덮개.
+        #expect(content.contains("MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onLongPress: openPress,"))
         #expect(!code.contains(".textSelection("), "SwiftUI 고르기는 부분 선택이 안 되고 음절에서 끊는다")
     }
 

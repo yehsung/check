@@ -231,7 +231,7 @@ struct V1025GroupChatMentionStoreTests {
     }
 
     private static func mentions(_ write: GroupWrite?) -> [String]? {
-        guard case .chatSend(_, _, _, let mentions) = write else { return nil }
+        guard case .chatSend(_, _, _, let mentions, _) = write else { return nil }
         return mentions
     }
 

@@ -228,6 +228,9 @@ package final class GroupsSync {
         // 〔1.0.27 · A06〕 [지우기] — 그룹 대화방 · 1:1 둘 다 `features.chat_unsend` 하나(이번 실행 부트 · group 모드 ∧ true).
         groups.chatUnsendOpen = groups.teamChatOpen && gates.chatUnsend
         context.links.messages?.unsendGateOpen = gates.chatUnsend
+        // 〔답장 · CONTRACT-reply-server §0〕 그룹 대화방 · 1:1 둘 다 `features.chat_reply` 하나(이번 실행 부트 · group 모드 ∧ true).
+        groups.chatReplyOpen = groups.teamChatOpen && gates.chatReply
+        context.links.messages?.replyGateOpen = gates.chatReply
         // 〔1.0.25 · 반응〕 그룹 대화방 · 1:1 둘 다 `features.chat_reactions` 하나(이번 실행 부트 · group 모드 ∧ true — 공용 `GroupGates.chatReactions`).
         groups.chatReactionsOpen = groups.teamChatOpen && gates.chatReactions
         context.links.messages?.reactions.gateOpen = gates.chatReactions
@@ -604,16 +607,19 @@ package final class GroupsSync {
             } ?? nil
             return GroupsServerMapping.plain(response?.status)
 
-        case .chatSend(let groupID, let body, let clientID, let mentions):
+        case .chatSend(let groupID, let body, let clientID, let mentions, let replyTo):
             let response = await call { s, a in
-                try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID, mentions: mentions)
+                try await s.sendGroupChat(accessToken: a.accessToken, teamID: groupID, body: body, clientMessageID: clientID, mentions: mentions,
+                                          replyTo: replyTo)
             } ?? nil
             if response?.status == .tooManyMentions { return .mentionsRefused }
+            // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다(글은 들어가지 않았다).
+            if replyTo != nil, response?.status == .replyUnavailable { return .replyUnavailable }
             guard let response, response.status == .ok, let id = response.messageId else { return .failed }
             let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
-            return .chatSent(messageID: id, at: at)
-        case .chatSendPhoto(let groupID, let photoID, let jpeg, let width, let height, let caption):
-            return await sendPhoto(groupID: groupID, photoID: photoID, jpeg: jpeg, width: width, height: height, caption: caption)
+            return .chatSent(messageID: id, at: at, reply: response.reply)
+        case .chatSendPhoto(let groupID, let photoID, let jpeg, let width, let height, let caption, let replyTo):
+            return await sendPhoto(groupID: groupID, photoID: photoID, jpeg: jpeg, width: width, height: height, caption: caption, replyTo: replyTo)
         case .chatMarkRead(let groupID, let upTo):
             return GroupsServerMapping.plain(await callStatus { s, a in try await s.markGroupChatRead(accessToken: a.accessToken, teamID: groupID, upTo: upTo)?.status })
         case .chatHide(let groupID, let messageID, let hidden):
@@ -677,7 +683,8 @@ package final class GroupsSync {
 
     /// 대화방 사진 한 장: 올리기(409 = 우리 앞 시도가 올린 우리 파일 — 성공) → `team_chat_send_photo`(같은 id). 사유는 가르지 않는다 —
     /// 화면은 "사진을 보내지 못했어요" 한 줄(명세 쓰기 칸).
-    private func sendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?) async -> GroupWriteResult {
+    private func sendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?,
+                           replyTo: Int64? = nil) async -> GroupWriteResult {
         guard let me = context.session.userID else { return .failed }
         let generation = context.generation
         let service = context.service
@@ -698,14 +705,16 @@ package final class GroupsSync {
         let path = GroupChatPhotoPath.uploadPath(teamID: groupID, userID: me, id: photoID)
         let response = await call { s, a in
             try await s.sendGroupChatPhoto(accessToken: a.accessToken, teamID: groupID, photoPath: path, width: width, height: height,
-                                           body: caption, clientMessageID: photoID)
+                                           body: caption, clientMessageID: photoID, replyTo: replyTo)
         } ?? nil
         guard let response else { return .failed }
         if let refused = Self.photoRefusal(response, uploadRefused: uploadRefused) { return refused }
+        // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다(사진 글은 들어가지 않았다).
+        if replyTo != nil, response.status == .replyUnavailable { return .replyUnavailable }
         // 같은 id 의 앞 시도가 이미 들어갔으면 서버는 duplicate 로 그 글을 돌려준다(공용 층 ②) — 들어간 것으로 친다.
         guard response.status == .ok || response.status?.rawValue == "duplicate", let id = response.messageId else { return .failed }
         let at = response.createdAt?.date ?? response.createdEpochMs.map { Date(timeIntervalSince1970: Double($0) / 1000) }
-        return .chatSent(messageID: id, at: at)
+        return .chatSent(messageID: id, at: at, reply: response.reply)
     }
 
     /// 사진 거절 → 화면 한 줄(G10 · server-drafts/notes/g10-notes.md '앱이 쓰는 법' · 맥 `handleGroupChatPhotoRefusal` 과 같은 갈래).

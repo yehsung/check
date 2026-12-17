@@ -227,6 +227,14 @@ package final class MessagesStore {
     package internal(set) var unsendNotice: MessagesUnsendNotice?
     @ObservationIgnored var unsendNoticeSerial = 0
 
+    // 〔답장 · 대표 #d_dOJcVk1DWG3P "카톡식"〕 메시지에 답장하기(1:1 — `MessagesStoreReply.swift`).
+    /// 이번 실행 부트의 [답장] 문(`GroupGates.chatReply` — 그룹 동기화가 넣는다). 꺼져도 받은 답장 말풍선은 그린다.
+    package var replyGateOpen = false
+    /// 상대별 쓰기 칸 위 답장 띠(원글 요약). 보내면 내려가고 · ✕ 면 내려간다(쓰던 글은 그대로). 로그아웃이면 비운다.
+    package internal(set) var replyDrafts: [String: ChatReplyTo] = [:]
+    /// [답장]을 누를 때마다 바뀐다 — 그 상대의 쓰기 칸이 이 값을 보고 커서를 둔다(키보드가 올라온다).
+    package internal(set) var replyFocus: MessagesReplyFocus?
+
     // MARK: 조절 값(테스트가 바꾼다)
 
     /// 목록이 설 때 이력을 다시 받는 최소 간격(초). 사이의 변화는 실시간 신호·푸시가 메운다. 낡음 표시가 있으면 무시한다.
@@ -364,6 +372,9 @@ package final class MessagesStore {
         unsendingIDs = []
         unsentIDs = []
         unsendNotice = nil
+        // 〔답장〕 띠도 계정에 묶인다(문은 그룹 동기화가 다시 넣는다).
+        replyDrafts = [:]
+        replyFocus = nil
         // 〔1.0.27 · A11〕 예약도 계정의 값이다.
         focusScheduleAvailable = nil
         focusSchedule = nil
@@ -1032,7 +1043,8 @@ package final class MessagesStore {
         guard !isComposing, canSend(to: peerID) else { return false }
         guard case .ok(let body) = MessageBody.validate(draft(for: peerID)) else { return false }
         drafts[peerID] = ""
-        return performSend(body: body, to: peerID, restoresDraftOnFailure: true)
+        // 〔답장〕 띠가 걸려 있으면 그 원글에 답한다 — 보내면 띠가 내려간다(실패하면 글과 함께 돌아온다).
+        return performSend(body: body, to: peerID, restoresDraftOnFailure: true, reply: takeReplyDraft(for: peerID))
     }
 
     /// 지금 아잉이 이모티콘을 보낼 수 있는가(1.0.12).
@@ -1057,7 +1069,7 @@ package final class MessagesStore {
     @discardableResult
     package func sendSticker(_ sticker: AingSticker, to peerID: String) -> Bool {
         guard canSendSticker(to: peerID) else { return false }
-        return performSend(body: sticker.token, to: peerID, restoresDraftOnFailure: false)
+        return performSend(body: sticker.token, to: peerID, restoresDraftOnFailure: false, reply: takeReplyDraft(for: peerID))
     }
 
     /// 〔1.0.27 · 기능 조사 12-18 16번 · 대표 #d_T8pL8z38PPG8〕 정해 둔 글 한 통(미니게임 결과의 [자랑하기]). **같은 몸통**(`performSend`)으로 —
@@ -1091,14 +1103,19 @@ package final class MessagesStore {
     /// ⓓ 확정 경로는 그대로다(`.sent(settledSerial:)` + 이력 재조회가 거둔다). 응답의 `message_id` 로 말풍선을 확정하지
     ///    않는다 — `reconcile` 이 이미 "나중에 띄운 이력이 반영되면 거둔다"로 duplicate 응답까지 덮으므로, id 대조를 한 벌 더
     ///    두면 두 규칙이 갈리는 날 말풍선이 남거나 겹친다.
+    ///
+    /// 〔답장 · 계약 CONTRACT-reply-server §1〕 `reply` = 띠에서 가져온 원글(nil = 보통 글 — 요청에 `p_reply_to` 키가 없다).
+    /// 자리 말풍선도 안 B 모양으로 선다. `reply_unavailable` 이면 글이 들어가지 않았다 — 띠는 내려간 채 '원래 글에 답할 수 없어요' ·
+    /// 쓴 글은 입력칸으로(이모티콘은 입력칸을 만지지 않는다). 그 밖의 실패면 띠도 돌아온다(그사이 다른 띠를 걸었으면 그대로 둔다).
     @discardableResult
     private func performSend(body: String, to peerID: String, restoresDraftOnFailure: Bool,
-                             completion: (@MainActor (MessagesPresetSendResult) -> Void)? = nil) -> Bool {
+                             completion: (@MainActor (MessagesPresetSendResult) -> Void)? = nil,
+                             reply: ChatReplyTo? = nil) -> Bool {
         let generation = context.generation
         let now = context.clock.now()
         let localID = reusableSendKey(peerID: peerID, body: body, now: now) ?? UUID().uuidString.lowercased()
         pendingOutgoing.append(MessagesPendingOutgoing(
-            id: localID, peerUserID: peerID, body: body, createdAt: now, state: .sending
+            id: localID, peerUserID: peerID, body: body, createdAt: now, state: .sending, reply: reply
         ))
         sendNotices[peerID] = nil
         isSending = true
@@ -1110,11 +1127,13 @@ package final class MessagesStore {
             var cancelled = false
             var refreshesDirectory = false
             var refused = false
+            var replyRefused = false
+            let replyTo = reply?.messageID
             func roundTrip() async -> Result<PokeSendResponse, any Error> {
                 do {
                     return .success(try await self.context.withMobileSessionRetry { session in
                         try await service.sendMessage(
-                            accessToken: session.accessToken, to: peerID, body: body, clientMessageID: localID
+                            accessToken: session.accessToken, to: peerID, body: body, clientMessageID: localID, replyTo: replyTo
                         )
                     })
                 } catch {
@@ -1146,6 +1165,11 @@ package final class MessagesStore {
                 if outcome == .senderFocused {
                     self.adoptServerSenderFocused()
                     notice = nil
+                }
+                // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다(글은 들어가지 않았다) — 일반 실패 대신 이 한 줄. 띠는 돌려놓지 않는다.
+                if replyTo != nil, ChatReplyRules.isUnavailable(response.status) {
+                    replyRefused = true
+                    notice = ChatReplyText.unavailable
                 }
                 // 깃발은 **마지막 ok** 가 정한다 — message_id 없는 ok 는 키를 모르는 판이다(서버 되돌림 · 코어가 옛 모양으로 되물었다).
                 // 한 번 선 깃발을 그대로 두면 되돌린 서버에서 재시도가 두 통을 만든다. 거절 status 는 판을 말하지 않으니 건드리지 않는다.
@@ -1183,6 +1207,8 @@ package final class MessagesStore {
             // "비어 있을 때만"은 그대로다: 왕복 중에 새로 친 글을 실패한 옛 글이 덮으면 안 된다.
             if restoresDraftOnFailure, self.draft(for: peerID).isEmpty { self.drafts[peerID] = body }
             if !cancelled, let notice { self.sendNotices[peerID] = notice }
+            // 〔답장〕 답장이 거절된 게 아니면 띠도 돌려놓는다 — 글이 돌아온 그 자리에서 다시 누르면 같은 원글에 답한다.
+            if let reply, !replyRefused, self.replyDrafts[peerID] == nil { self.replyDrafts[peerID] = reply }
             if refreshesDirectory {
                 // ★ 둘 다 받는다(겹치기 순서 함정 — `refreshPeopleDirectories`). `target_focused` 문구는 명부가 그 사람을 집중으로 알게 되면
                 //   상태로 넘어간다(`settleFocusNotices` — 두 명부가 각자 끝날 때 부른다).

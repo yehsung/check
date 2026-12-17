@@ -74,10 +74,11 @@ struct V1027ChatPressRuleTests {
                 == [.copy, .translate, .hide])
         // 남의 글에 [지우기]는 서지 않는다(문을 잘못 넘겨도).
         #expect(!ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: false, canBlock: false, canUnsend: true).contains(.unsend))
-        // [답장]은 아직 세우지 않는다.
-        #expect(!ChatPressMenu.replyEnabled)
-        #expect(!ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: true, canBlock: true, canUnsend: false, canReply: true)
+        // 〔답장〕 [답장]은 문이 열린 글에만 — 맨 위(V1027ReplyTests 가 자세히 잰다).
+        #expect(!ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: true, canBlock: true, canUnsend: false)
             .contains(.reply))
+        #expect(ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: true, canBlock: true, canUnsend: false, canReply: true)
+            .first == .reply)
         #expect(ChatPressRow.allCases.first == .reply, "[답장] 자리는 맨 위다")
     }
 
@@ -448,7 +449,7 @@ struct V1027ChatPressWiringTests {
         #expect(code.contains("AingConfirmSheet(title:ChatUnsendText.confirmTitle,message:ChatUnsendText.confirmBodyDirect,confirmTitle:ChatUnsendText.action,cancelTitle:ChatUnsendText.cancel,destructive:true,"))
         #expect(code.contains("Task{awaitstore.unsend(entry)}"))
         #expect(code.contains("}elseifletnotice=store.unsendNotice{ChatReactionNoticeLine(text:notice.text,serial:notice.serial)"))
-        #expect(code.contains("canHide:false,canBlock:false,canUnsend:onUnsend!=nil)"), "1:1 덮개에 가리기 · 차단이 섰다")
+        #expect(code.contains("canHide:false,canBlock:false,canUnsend:onUnsend!=nil,"), "1:1 덮개에 가리기 · 차단이 섰다")
         #expect(code.contains("ifletcopyText{Button(MessagesBubbleCopy.title){MessagesBubbleCopy.copy(copyText)}}"), "보이스오버 [복사]가 없다")
         #expect(code.contains("ForEach(menuRows.filter{$0!=.copy},id:\\.self){rowinButton(row.title(group:false),action:action(for:row))}"))
         #expect(code.contains("ifshowsReactionBar,letopenPress{Button(ChatReactionText.react,action:openPress)}"))
@@ -459,7 +460,7 @@ struct V1027ChatPressWiringTests {
     @Test("그룹: 갈래마다 같은 덮개 · 가린 글 [다시 보이기] · [지우기] 확인 시트 → groups.unsend · 동기화가 문을 넣는다")
     func groupWiring() throws {
         let code = try CpFx.code(Self.group)
-        #expect(code.contains("isUnsent:GroupsStore.isUnsentPlaceholder(message),onUnsend:unsendAction(message))"))
+        #expect(code.contains("isUnsent:GroupsStore.isUnsentPlaceholder(message),onUnsend:unsendAction(message),"))
         #expect(code.contains("groups.canUnsend(message,now:now())?{unsendTarget=GroupChatUnsendTarget(messageID:message.id)}:nil"))
         #expect(code.contains("AingConfirmSheet(title:ChatUnsendText.confirmTitle,message:ChatUnsendText.confirmBodyGroup,confirmTitle:ChatUnsendText.action,"))
         #expect(code.contains("Task{awaitgroups.unsend(groupID,messageID:target.messageID)}"))

@@ -86,20 +86,29 @@ extension GroupsStore {
             return false
         }
         let caption = trimmed.isEmpty ? nil : trimmed
+        // 〔답장〕 띠가 걸려 있으면(문 열림) 이 사진도 그 원글에 답한다 — 띠는 들어간 뒤에 내린다(실패면 사진 · 띠가 남는다).
+        let reply = chatReplyOpen ? replyDrafts[groupID] : nil
         isSendingPhoto = true
         defer { isSendingPhoto = false }
         let result: GroupWriteResult = await writeCall?(.chatSendPhoto(groupID: groupID, photoID: draft.id, jpeg: draft.encoded.data,
                                                                       width: draft.encoded.pixelWidth, height: draft.encoded.pixelHeight,
-                                                                      caption: caption)) ?? .ok
+                                                                      caption: caption, replyTo: reply?.groupMessageID)) ?? .ok
         let owner = photoOwner ?? ""
         let path = GroupChatPhotoPath.uploadPath(teamID: groupID, userID: owner, id: draft.id)
         let attachment = MessagePhotoAttachment(groupChatPath: path, width: draft.encoded.pixelWidth, height: draft.encoded.pixelHeight)
         let id: Int64
         var sentAt = now
+        var sentReply = reply
         switch result {
-        case .chatSent(let serverID, let at):
+        case .chatSent(let serverID, let at, let serverReply):
             id = serverID
             if let at { sentAt = at }
+            if let serverReply { sentReply = serverReply }
+        case .replyUnavailable:
+            // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다 — 사진은 들어가지 않았다. 띠를 거두고 한 줄 · 고른 사진 · 설명은 남긴다(다시 보내면 보통 사진).
+            if replyDrafts[groupID] == reply { replyDrafts[groupID] = nil }
+            showToast(ChatReplyText.unavailable)
+            return false
         case .ok:
             id = localMessageSerialForPhoto()  // 데모(서버 없음)
         case .photoRefused(let notice, let renewID):
@@ -116,9 +125,11 @@ extension GroupsStore {
         if let attachment { photoImages.insert(draft.preview, path: attachment.path, owner: owner) }
         var list = roomMessages[groupID] ?? []
         if !list.contains(where: { $0.id == id }) {
-            list.append(GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .photo(attachment, caption: caption), sentAt: sentAt))
+            list.append(GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .photo(attachment, caption: caption), sentAt: sentAt,
+                                              reply: sentReply))
             roomMessages[groupID] = list
         }
+        if reply != nil, replyDrafts[groupID] == reply { replyDrafts[groupID] = nil }
         if photoDraft?.id == draft.id { photoDraft = nil }
         return true
     }

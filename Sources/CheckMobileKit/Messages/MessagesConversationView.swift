@@ -50,6 +50,9 @@ struct MessagesConversationView: View {
     @State private var visibleHeight: CGFloat = 0
     /// 크게 보는 사진(폰 1.0.19).
     @State private var photoViewer: MessagePhotoAttachment?
+    /// 〔답장〕 원글로 올라가기 부탁(말풍선 안 원글 부분 누름) · 잠깐 밝힌 원글 말.
+    @State private var replyJump: ChatReplyJumpRequest?
+    @State private var highlightedID: String?
 
     var body: some View {
         let items = store.conversationItems(for: peerID)
@@ -180,6 +183,20 @@ struct MessagesConversationView: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 MessagesComposerView(store: store, peerID: peerID)
+            }
+            // 〔답장〕 원글 부분을 눌렀다 — 대화에 있으면(없으면 지난 쪽을 상한까지 불러 보고) 그 말로 올라가 약 1초 밝힌다.
+            // 원글이 사라졌거나 끝내 못 찾으면 움직이지 않는다.
+            .onChange(of: replyJump) { _, request in
+                guard let request else { return }
+                Task { @MainActor in
+                    guard let id = await store.revealReplyOriginal(request.reply, peerID: peerID), replyJump == request else { return }
+                    // 지난 쪽이 막 붙었으면 자리 맞추기가 먼저 돈다 — 한 박자 뒤에 올라간다.
+                    await Task.yield()
+                    withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+                    highlightedID = id
+                    try? await Task.sleep(for: .seconds(ChatReplyRules.highlightSeconds))
+                    if highlightedID == id { highlightedID = nil }
+                }
             }
         }
         .navigationTitle(header.title)
@@ -430,12 +447,16 @@ struct MessagesConversationView: View {
             // 〔1.0.27 · A06〕 지운 글은 자리표 · [지우기]는 문 · 내 말 · 10분 안일 때만(확인 시트를 연다).
             let entry = line.entry
             let now = store.context.clock.now()
+            // 〔답장〕 [답장]은 문 · 답할 수 있는 말일 때만(띠를 걸고 쓰기 칸에 커서) · 원글 부분 누름은 원글로.
             MessagesBubbleRow(line: line, onReport: line.entry.isMine ? nil : { reportMessage(line.entry) },
                               photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 },
                               reactions: store.reactions.chips(for: entry.id), onPickReaction: reactAction(entry),
                               isUnsent: store.isUnsentPlaceholder(entry),
                               onUnsend: store.canUnsend(entry, now: now) ? { unsendTarget = entry } : nil,
-                              now: store.context.clock.now)
+                              now: store.context.clock.now,
+                              onStartReply: store.canReply(entry, peerID: peerID) ? { store.beginReply(to: entry, peerID: peerID) } : nil,
+                              onJumpToReply: { replyJump = ChatReplyJumpRequest(reply: $0) })
+                .chatReplyHighlight(highlightedID == entry.id)
                 // 말한 쪽이 바뀌면 조금 더 띄운다(시안 `.b-gap` 10 = 줄 간격 3 + 7).
                 .padding(.top, line.startsGroup ? 7 : 0)
         case .pending(let pending):
@@ -555,6 +576,10 @@ struct MessagesBubbleRow: View {
     var onUnsend: (() -> Void)?
     /// 덮개 카드 맨 위 보낸 때('오늘 13:52')의 지금.
     var now: () -> Date = { .now }
+    /// 〔답장〕 메뉴 맨 위 [답장] — 쓰기 칸 위 띠를 이 말로 건다(문 · 답할 수 있는 말일 때만 · nil = 줄 없음).
+    var onStartReply: (() -> Void)? = nil
+    /// 〔답장〕 말풍선 안 원글 부분 누름 → 원글로 올라가기.
+    var onJumpToReply: ((ChatReplyTo) -> Void)? = nil
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ChatPressPresenter.self) private var press: ChatPressPresenter?
@@ -597,6 +622,8 @@ struct MessagesBubbleRow: View {
             ForEach(menuRows.filter { $0 != .copy }, id: \.self) { row in
                 Button(row.title(group: false), action: action(for: row))
             }
+            // 〔답장〕 원글로 올라가기(손가락은 말풍선 윗부분을 누른다).
+            if let jumpToReply { Button(ChatReplyText.jumpAction, action: jumpToReply) }
             // [반응 달기] — 덮개를 연다(반응 막대의 여섯 칸에 닿는다).
             if showsReactionBar, let openPress { Button(ChatReactionText.react, action: openPress) }
             // 줄이 요소 하나라 칩에 따로 닿을 수 없다 — 칩마다 '반응 지우기/달기' 동작(이름에 그림 이름을 붙여 갈린다).
@@ -614,6 +641,15 @@ struct MessagesBubbleRow: View {
     /// 이모티콘 그림 — 이 줄의 판정은 여기 한 곳(자리 말풍선과 같은 `AingStickerArt.drawable`).
     private var drawnSticker: (sticker: AingSticker, art: Image)? { AingStickerArt.drawable(for: line.entry.body) }
 
+    /// 〔답장 · 안 B〕 이 말의 원글 요약(지운 글 자리표엔 없다 — 서버도 null 을 준다).
+    private var reply: ChatReplyTo? { isUnsent ? nil : line.entry.replyTo }
+
+    /// 원글로 올라가기(사라진 원글 · 부르는 쪽이 없으면 nil).
+    private var jumpToReply: (() -> Void)? {
+        guard let reply, reply.canJump, let onJumpToReply else { return nil }
+        return { onJumpToReply(reply) }
+    }
+
     private var subjectKind: ChatPressSubject.Kind {
         if isUnsent { return .unsent }
         if line.entry.photo != nil { return .photo(hasCaption: line.entry.photoCaption != nil) }
@@ -625,7 +661,7 @@ struct MessagesBubbleRow: View {
     private var menuRows: [ChatPressRow] {
         ChatPressMenu.rows(ChatPressSubject(kind: subjectKind, isMine: line.entry.isMine),
                            translationAvailable: ChatPressTranslation.isAvailable, canReport: onReport != nil,
-                           canHide: false, canBlock: false, canUnsend: onUnsend != nil)
+                           canHide: false, canBlock: false, canUnsend: onUnsend != nil, canReply: !isUnsent && onStartReply != nil)
     }
 
     /// 반응 막대 — 달 수 있는 말만(지운 글 · 문 닫힘이면 막대를 세우지 않는다).
@@ -668,7 +704,8 @@ struct MessagesBubbleRow: View {
             return { [press] in press?.translating = text }
         case .report: return onReport ?? {}
         case .unsend: return onUnsend ?? {}
-        case .reply, .hide, .unhide, .block: return {}
+        case .reply: return onStartReply ?? {}
+        case .hide, .unhide, .block: return {}
         }
     }
 
@@ -679,13 +716,17 @@ struct MessagesBubbleRow: View {
             ChatUnsentPlaceholder()
         } else if let photo = entry.photo {
             VStack(alignment: entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
+                if let reply { ChatReplyMediaQuote(reply: reply, isMine: entry.isMine) }
                 MessagesPhotoBubble(photo: photo, context: photoContext) {}
                 if let caption = entry.photoCaption { MessagesBubbleText(text: caption, isMine: entry.isMine) }
             }
         } else if let drawn = drawnSticker {
-            MessagesStickerBubble(art: drawn.art)
+            VStack(alignment: entry.isMine ? .trailing : .leading, spacing: ChatReplyStyle.mediaGap) {
+                if let reply { ChatReplyMediaQuote(reply: reply, isMine: entry.isMine) }
+                MessagesStickerBubble(art: drawn.art)
+            }
         } else {
-            MessagesBubbleText(text: AingStickerText.preview(for: entry.body), isMine: entry.isMine)
+            MessagesBubbleText(text: AingStickerText.preview(for: entry.body), isMine: entry.isMine, reply: reply)
         }
     }
 
@@ -715,8 +756,11 @@ struct MessagesBubbleRow: View {
             ChatUnsentPlaceholder()
                 .chatPressGesture(openPress)
         } else if let photo = line.entry.photo {
-            // 사진 말풍선(폰 1.0.19) — 그림 · (있으면) 설명 글.
+            // 사진 말풍선(폰 1.0.19) — 그림 · (있으면) 설명 글. 〔답장〕 답장이면 그림 위에 원글 판.
             VStack(alignment: line.entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
+                if let reply {
+                    ChatReplyMediaQuote(reply: reply, isMine: line.entry.isMine, onTap: jumpToReply, onLongPress: openPress)
+                }
                 MessagesPhotoBubble(photo: photo, context: photoContext) {
                     // 길게 눌러 덮개를 연 손을 떼며 들어온 누름은 크게 보기가 아니다.
                     if press?.isPresenting != true { onOpenPhoto?(photo) }
@@ -727,15 +771,23 @@ struct MessagesBubbleRow: View {
                 }
             }
         } else if let drawn = drawnSticker {
-            MessagesStickerBubble(art: drawn.art)
-                .contentShape(Rectangle())
-                .chatPressGesture(openPress)
+            VStack(alignment: line.entry.isMine ? .trailing : .leading, spacing: ChatReplyStyle.mediaGap) {
+                // 〔답장〕 답장이면 그림 위에 원글 판(그림은 말풍선 바탕이 없다).
+                if let reply {
+                    ChatReplyMediaQuote(reply: reply, isMine: line.entry.isMine, onTap: jumpToReply, onLongPress: openPress)
+                }
+                MessagesStickerBubble(art: drawn.art)
+                    .contentShape(Rectangle())
+                    .chatPressGesture(openPress)
+            }
         } else {
             // 그림 길이 아니면 글자 말풍선이다. ★ 번들 그림을 못 읽은 이모티콘은 **날것 토큰이 아니라**
             // "아잉이 기쁨"으로 접는다 — `AingStickerArt` 머리말의 계약이고 맥이 하는 것과 같다(`[아잉:기쁨]` 은
             // "깨진 메시지"로 읽힌다). 평범한 본문은 `preview` 가 **손대지 않고** 그대로 돌려준다.
             // [복사]는 `entry.body` 원문 그대로다 — 이 줄은 **보여 주는 글자**만 바꾼다.
-            MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onLongPress: openPress)
+            // 〔답장 · 안 B〕 답장이면 말풍선 안 윗부분에 라벨 · 원글 한 줄 · 가는 선(누르면 원글로).
+            MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onLongPress: openPress,
+                               reply: reply, onTapReply: jumpToReply)
         }
     }
 
@@ -775,7 +827,9 @@ struct MessagesBubbleRow: View {
         let spoken = isUnsent ? ChatUnsendRules.placeholder
             : entry.photo == nil ? ChatMarkdown.plainPreview(entry.body)
             : [MessagePhotoText.photoAccessibility, entry.photoCaption].compactMap { $0 }.joined(separator: ", ")
-        var parts = [(entry.isMine ? "나" : entry.peerName) + ": " + spoken, line.clockText]
+        // 〔답장〕 답장이면 '○○님에게 답장, 원글 한 줄' 다음에 답장 글을 읽는다.
+        let replied = reply.map { "\(ChatReplyText.spoken($0)), \(spoken)" } ?? spoken
+        var parts = [(entry.isMine ? "나" : entry.peerName) + ": " + replied, line.clockText]
         if line.showsUnreadOne { parts.append(MessagesConversationRules.unreadOneAccessibilityLabel) }
         return parts.joined(separator: ", ")
     }
@@ -836,13 +890,16 @@ struct MessagesBubbleText: View {
     var callsMe = false
     /// 〔1.0.27 · A06〕 길게 누름 → 부르는 화면이 말풍선 덮개를 연다(nil = 없음 — 보내는 중 · 덮개 안 사본).
     var onLongPress: (() -> Void)?
+    /// 〔답장 · 안 B〕 이 글이 답장이면 원글 요약 — 말풍선 안 윗부분에 라벨 · 원글 한 줄 · 가는 선을 두고 그 아래 글(`ChatReplyBubbleStack`).
+    var reply: ChatReplyTo? = nil
+    /// 〔답장〕 원글 부분 누름 → 원글로 올라가기(nil = 누름 없음 — 보내는 중 · 덮개 안 사본).
+    var onTapReply: (() -> Void)? = nil
 
     /// 나를 부른 말풍선 테두리 두께(pt — 안드로이드 1.5dp · 맥 1.5 와 같다).
     static let callsMeBorder: CGFloat = 1.5
 
     var body: some View {
-        MessagesBubbleLabel(text: text, isMine: isMine, format: format, mentionBody: mentionBody, mentions: mentions,
-                            onOpenMention: onOpenMention, onLongPress: onLongPress)
+        content
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.chatAccentFill : MobileTheme.bubbleIn)
@@ -855,6 +912,20 @@ struct MessagesBubbleText: View {
                         .allowsHitTesting(false)
                 }
             }
+    }
+
+    @ViewBuilder private var content: some View {
+        let label = MessagesBubbleLabel(text: text, isMine: isMine, format: format, mentionBody: mentionBody, mentions: mentions,
+                                        onOpenMention: onOpenMention, onLongPress: onLongPress)
+        if let reply {
+            ChatReplyBubbleStack {
+                ChatReplyBubbleHeader(reply: reply, isMine: isMine, onTap: onTapReply, onLongPress: onLongPress)
+                ChatReplyDivider(isMine: isMine)
+                label
+            }
+        } else {
+            label
+        }
     }
 }
 
@@ -1103,16 +1174,21 @@ struct MessagesPendingBubbleRow: View {
             }
             // 판정은 말풍선 행과 **같은 한 함수**다(갈리면 보낸 순간엔 글자, 이력이 오면 그림이 된다).
             if let drawn = AingStickerArt.drawable(for: item.body) {
-                MessagesStickerBubble(art: drawn.art, isPending: true)
+                VStack(alignment: .trailing, spacing: ChatReplyStyle.mediaGap) {
+                    // 〔답장〕 자리 말풍선도 안 B 모양(띠에서 가져온 원글 — 서버 행이 오면 그쪽 값이 이긴다).
+                    if let reply = item.reply { ChatReplyMediaQuote(reply: reply, isMine: true).opacity(0.6) }
+                    MessagesStickerBubble(art: drawn.art, isPending: true)
+                }
             } else {
                 // 자리 말풍선도 같은 폴백을 쓴다(위 말풍선 주석).
-                MessagesBubbleText(text: AingStickerText.preview(for: item.body), isMine: true, isPending: true)
+                MessagesBubbleText(text: AingStickerText.preview(for: item.body), isMine: true, isPending: true, reply: item.reply)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .accessibilityElement(children: .ignore)
-        // 줄 라벨은 서식 기호를 벗겨 읽는다(위 말풍선 줄 라벨과 같은 함수).
-        .accessibilityLabel(Text("나: \(ChatMarkdown.plainPreview(item.body)), " + (item.state == .sending ? "보내는 중" : "보냄")))
+        // 줄 라벨은 서식 기호를 벗겨 읽는다(위 말풍선 줄 라벨과 같은 함수). 〔답장〕 답장이면 원글 머리를 먼저.
+        .accessibilityLabel(Text("나: \(item.reply.map { ChatReplyText.spoken($0) + ", " } ?? "")\(ChatMarkdown.plainPreview(item.body)), "
+                                 + (item.state == .sending ? "보내는 중" : "보냄")))
     }
 }
 /// 대화 맨 위 '이전 대화 더 보기' 줄(폰 1.0.19). 받는 중은 돌고 · 실패는 다시 누를 수 있고 · 끝이면 회색 글만.

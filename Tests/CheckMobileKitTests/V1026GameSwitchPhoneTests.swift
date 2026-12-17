@@ -230,7 +230,7 @@ struct V1026GameSwitchPhoneTests {
         harness.server.setDefault("minigame_start_round", json: startRound)
     }
 
-    @Test("혼자 판 시작 game_off — 판 시작은 한 번 · 토큰 기다리는 인편은 지워지고 타이머를 안 건다 · 안내 한 줄 · 스위치 다시 읽기(옛 갈래와 비교)")
+    @Test("혼자 판 시작 game_off — 판 시작은 한 번 · 토큰 기다리는 인편은 지워지고 타이머를 안 건다 · 스위치 다시 읽기 · 머리 빨간 줄 없음(옛 갈래와 비교)")
     func soloStartGameOffStopsTheLoop() async throws {
         // 기준선(옛 갈래): 모르는 거절이면 인편을 남기고 백오프 타이머를 건다(30분 되풀이의 첫 걸음).
         let base = GamesHarness(label: "switch-solo-base")
@@ -267,13 +267,68 @@ struct V1026GameSwitchPhoneTests {
         #expect(!ids(harness.games).contains("flappy"))
         harness.hub.openScreen(.flappy)
         #expect(await baseWaitUntil { harness.server.requests("minigame_start_round").count == 2 })
-        #expect(await baseWaitUntil { harness.hub.submitNotice == GameSwitchText.off }, "화면 안내 한 줄이 없다")
+        // v2: 안내는 카드 줄(꺼짐 깃발)이 말한다 — 머리 줄 빨간 안내(`submitNotice`)는 세우지 않는다(같은 말 두 번 금지).
+        await harness.barrier()
+        #expect(harness.games.isSwitchedOff(.flappy))
+        #expect(harness.hub.submitNotice == nil, "game_off 인데 머리 줄에 빨간 안내를 세웠다: \(harness.hub.submitNotice ?? "")")
         let controller = try #require(harness.hub.controller)
         #expect(!controller.newRoundsAllowed())
         controller.tap()
         #expect(!controller.isPlaying, "꺼진 게임 새 판이 켜졌다")
         await harness.tearDown()
         gate.open()
+    }
+
+    @Test("카드 줄 v2 — 거절이 아닌 길(앞으로 오기 · 당겨서)로 꺼짐을 알아도 '톡 해서 …' 자리에 안내 한 줄 · 머리 빨간 줄 없음 · 다시 켜면 원래 글")
+    func cardLineFollowsSwitchWhicheverWayLearned() async throws {
+        // 줄 판정(혼자 게임 카드 하나가 다섯 게임 모두의 시작 · 결과 카드다).
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.startAction, newRoundsOff: false) == (GamesMiniGameText.startAction, true))
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.againAction, newRoundsOff: false) == (GamesMiniGameText.againAction, true))
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.startAction, newRoundsOff: true) == (GameSwitchText.off, false))
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.againAction, newRoundsOff: true) == (GameSwitchText.off, false))
+
+        // 판 시작은 늘 받아 준다(거절 길이 아니다) — 꺼짐은 스위치 읽기로만 들어온다.
+        let harness = GamesHarness(label: "switch-card-line")
+        configureMiniGame(harness, startRound: #"{"status":"ok","token":"t-1"}"#)
+        await harness.signIn()
+        harness.hub.openScreen(.timingBar)
+        #expect(await baseWaitUntil { harness.server.requests("minigame_start_round").count == 1 })
+        #expect(!harness.games.isSwitchedOff(.timingBar))
+        // 앞으로 오기(60초 스로틀 지남) — 서버가 타이밍 바를 껐다.
+        harness.server.setDefault("game_switches", json: Self.body(["timing_bar"]))
+        harness.clock.advance(61)
+        harness.games.appDidBecomeActive()
+        #expect(await baseWaitUntil { harness.games.isSwitchedOff(.timingBar) }, "앞으로 와서 읽은 꺼짐이 화면 깃발에 안 들어왔다")
+        let controller = try #require(harness.hub.controller)
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.startAction, newRoundsOff: harness.games.isSwitchedOff(.timingBar)).text == GameSwitchText.off)
+        #expect(!controller.newRoundsAllowed())
+        #expect(harness.hub.submitNotice == nil, "거절이 아닌데 머리 줄에 빨간 안내가 섰다")
+        #expect(harness.server.requests("minigame_start_round").count == 1, "꺼짐을 알리려고 판 시작을 또 불렀다")
+        // 당겨서 새로고침(force) — 다시 켜졌다 → 원래 '화면을 탭해서 시작'.
+        await serve(harness, off: [])
+        #expect(!harness.games.isSwitchedOff(.timingBar))
+        #expect(GamesSwitchRules.cardActionLine(GamesMiniGameText.startAction, newRoundsOff: harness.games.isSwitchedOff(.timingBar)) == (GamesMiniGameText.startAction, true))
+        #expect(controller.newRoundsAllowed())
+        // 당겨서 다시 끔 — 같은 줄로.
+        await serve(harness, off: ["timing_bar"])
+        #expect(harness.games.isSwitchedOff(.timingBar) && harness.hub.submitNotice == nil)
+        await harness.tearDown()
+    }
+
+    @Test("게임 탭 아래 한 줄 v2 — 검은 알약 대신 공용 토스트(C21 과 같은 AingToast · 모드별 유리 바탕 · label 글) · 자리 · 3초 그대로")
+    func hubNoticeUsesSharedToast() throws {
+        let overlay = try GamesChessSpectateTests.block(of: "struct GamesDuelInviteNoticeOverlay: ViewModifier",
+                                                        in: try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesDuelInviteProbe.swift"))
+            .filter { !$0.isWhitespace }
+        #expect(overlay.contains("AingToast(text).padding(.horizontal,MobileTheme.sideMargin).padding(.bottom,24)"), "자리 · 그릇이 바뀌었다")
+        #expect(!overlay.contains("Capsule(") && !overlay.contains("Color.black") && !overlay.contains(".foregroundStyle(.white)"), "검은 알약이 남았다")
+        #expect(overlay.contains("Task.sleep(for:.seconds(GamesDuelInviteRules.noticeSeconds))"))
+        #expect(GamesDuelInviteRules.noticeSeconds == 3)
+        // 모드별 색은 공용 토스트가 쥔다(C21 확성기 결과 한 줄과 같은 뷰) — 유리 바탕(모드 따라) · 글 label.
+        let toast = try GamesChessSpectateTests.block(of: "package struct AingToast: View",
+                                                      in: try IntegrationContractTests.code("Sources/CheckMobileKit/Components/MobileComponents.swift"))
+            .filter { !$0.isWhitespace }
+        #expect(toast.contains(".foregroundStyle(MobileTheme.label)") && toast.contains(".background(FloatingGlassBackground(shape:shape))"))
     }
 
     // MARK: - 6. 저장값
@@ -328,7 +383,15 @@ struct V1026GameSwitchPhoneTests {
         #expect(soccer.contains(".environment(\\.gamesNewRoundsOff,duel.isSwitchedOff)"))
         #expect(try code("Games/GamesSoccerStage.swift").contains("if!newRoundsOff{button(primary"))
         #expect(try code("Games/GamesMiniGameScreen.swift").contains(".environment(\\.gamesNewRoundsOff,store.isSwitchedOff(kind.switchKey))"))
-        #expect(try code("Games/GamesCanvasKit.swift").contains("if!newRoundsOff{HStack"))
+        // v2: 혼자 카드는 '톡 해서 …' 자리에 안내 한 줄(손가락 없음 · 카드 보조 글자색 — 빨강 아님) · 탱크 카드도 단추 자리에 같은 글.
+        let card = try code("Games/GamesCanvasKit.swift")
+        #expect(card.contains("letline=GamesSwitchRules.cardActionLine(action,newRoundsOff:newRoundsOff)"))
+        #expect(card.contains("ifline.showsTapHint{Image(systemName:\"hand.tap.fill\")"))
+        #expect(card.contains(".foregroundStyle(line.showsTapHint?tint:CheckTheme.primaryText.opacity(0.78))"))
+        #expect(!card.contains("if!newRoundsOff{HStack"), "꺼진 게임 카드 줄을 지우기만 한다(옛 v1)")
+        #expect(!card.contains("MobileTheme.danger") && !card.contains(".red"), "카드 안내가 빨강이다")
+        #expect(try code("Games/GamesTankStage.swift").contains("ifnewRoundsOff{Text(GameSwitchText.off).font(.system(size:12,weight:.semibold)).foregroundStyle(palette.subtext)"))
+        #expect(!(try code("Games/GamesMiniGameHub.swift")).contains("submitNotice=GameSwitchText.off"), "game_off 에 머리 빨간 줄이 남았다")
         #expect(try code("Games/GamesTankStage.swift").contains("(newRoundsOff?[]:rects)"))
         // 꺼진 칸은 통째로 숨긴다 — 스위치 판정 파일에 자물쇠 · 회색 · '쉬는 중' 칸 글이 없다.
         let rules = try code("Games/GamesSwitch.swift") + (try code("Games/GamesHubTiles.swift"))
@@ -364,6 +427,9 @@ struct V1026GameSwitchPhoneTests {
         #expect(link.url.absoluteString == "aingcheck://gomoku/lobby" && link.after == 12.5)
         #expect(MobileDemo.openLink(arguments: ["-AingCheckDemoOpenLink", "aingcheck://games/timing"])?.after == 4)
         #expect(MobileDemo.openLink(arguments: ["-AingCheckDemoOpenLink", "gomoku"]) == nil)
+        // 다시 읽기 인자(당겨서 새로고침과 같은 문 — 거절이 아닌 길 캡처용).
+        #expect(MobileDemo.gameSwitchesReadAfter(arguments: ["-AingCheckDemoGameSwitchesReadAfter", "12"]) == 12)
+        #expect(MobileDemo.gameSwitchesReadAfter(arguments: ["-AingCheckDemo", "YES"]) == nil)
         // 고리는 `#if DEBUG` 안 · 데모만 · `onOpenURL` 과 같은 문(`handleOpenURL`)으로 넘긴다(화면 글을 흉내 내지 않는다).
         let model = try IntegrationContractTests.code("Sources/CheckMobileKit/App/MobileAppModel.swift").filter { !$0.isWhitespace }
         let hook = try #require(model.range(of: "ifcontext.isDemo,letlink=MobileDemo.openLink(arguments:ProcessInfo.processInfo.arguments)"))
@@ -378,6 +444,10 @@ struct V1026GameSwitchPhoneTests {
             rest = rest[mark.upperBound...]
         }
         #expect(open.contains(true), "링크 고리가 DEBUG 밖이다")
+        let read = try #require(model.range(of: "ifcontext.isDemo,letafter=MobileDemo.gameSwitchesReadAfter(arguments:ProcessInfo.processInfo.arguments)"))
+        #expect(read.lowerBound > hook.lowerBound && model[read.upperBound...].contains("awaitswitches.refresh(force:true)"))
+        #expect(model[read.upperBound...].range(of: "#endif").map { $0.lowerBound < (model[read.upperBound...].range(of: "#ifDEBUG")?.lowerBound ?? model.endIndex) } == true,
+                "다시 읽기 고리가 DEBUG 밖이다")
         #expect(model[hook.upperBound...].hasPrefix("{Task{@MainActor[weakself]intry?awaitTask.sleep(for:.seconds(link.after))self?.handleOpenURL(link.url)}}"))
     }
 }

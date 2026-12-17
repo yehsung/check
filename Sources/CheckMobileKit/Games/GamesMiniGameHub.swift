@@ -514,7 +514,7 @@ package final class GamesMiniGameHub {
             guard response.status == "ok", let token = response.token else {
                 Self.logger.notice("round token refused status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
                 // 〔게임 스위치 12-12 · 계약 §4〕 꺼진 게임 — 다시 청해도 같은 답이다. 백오프(30초마다 30분 · 약 60번 · 끝은 거짓 '연결' 안내) 대신
-                // 그 게임의 **토큰 기다리는 인편만** 지우고(토큰 든 인편은 남긴다 — 제출은 꺼져도 받는다) 안내 한 줄 + 스위치를 곧바로 다시 읽는다.
+                // 그 게임의 **토큰 기다리는 인편만** 지우고(토큰 든 인편은 남긴다 — 제출은 꺼져도 받는다) 스위치를 곧바로 다시 읽는다(안내는 카드 줄).
                 if MiniGameSubmitRules.startRefusalDropsTokenWaits(response.status) {
                     dropTokenWaitsForSwitchedOffGame(kind)
                     return
@@ -805,16 +805,13 @@ package final class GamesMiniGameHub {
         schedulePendingRetry()
     }
 
-    /// 〔게임 스위치〕 판 시작이 `game_off` 였다 — 그 게임의 토큰 기다리는 인편을 지우고(타이머도 다시 잡는다) 안내 한 줄 + 스위치 다시 읽기.
+    /// 〔게임 스위치〕 판 시작이 `game_off` 였다 — 그 게임의 토큰 기다리는 인편을 지우고(타이머도 다시 잡는다) 스위치를 곧바로 다시 읽는다.
+    /// 안내는 머리 줄(`submitNotice`)에 세우지 않는다(v2) — 다시 읽어 꺼짐이 들어오면 카드가 '톡 해서 …' 자리에 같은 글을 둔다(`GamesSwitchRules.cardActionLine`).
     /// 지금 판은 그대로 돈다(로컬 판 — 끝나도 올릴 길이 없을 뿐이다). 판이 끝나 생긴 인편은 다음 시작 거절에서 같은 길로 지워진다(한 번만 묻는다).
     private func dropTokenWaitsForSwitchedOffGame(_ kind: MiniGameKind) {
         if pendingSubmits.removeTokenWaits(for: kind) > 0 {
             persistPendingSubmits()
             schedulePendingRetry()
-        }
-        if activeKind == kind {
-            submitNotice = GameSwitchText.off
-            exitNoticeIsSticky = false
         }
         let switches = context.gameSwitches
         Task { @MainActor in await switches.refresh(force: true) }

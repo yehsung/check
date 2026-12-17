@@ -61,6 +61,12 @@ package enum GamesSwitchRules {
         }
     }
 
+    /// 혼자 게임 시작 · 결과 카드의 아래 줄(v2 — 모바일 디자인 12-12 · 안드로이드와 같게). 켜짐 = 그 게임 글('화면을 탭해서 시작' · '톡 해서 다시') + 손가락,
+    /// 꺼짐 = 같은 자리에 안내 한 줄(손가락 없음). 판 시작 거절일 때만이 아니라 꺼진 동안 늘 — 머리 줄 빨간 안내는 쓰지 않는다(같은 말을 두 번 하지 않기).
+    package static func cardActionLine(_ action: String, newRoundsOff: Bool) -> (text: String, showsTapHint: Bool) {
+        newRoundsOff ? (GameSwitchText.off, false) : (action, true)
+    }
+
     /// 칸을 숨기는가 — 꺼짐 ∧ 내 판이 흐르지 않음(머리말 ②).
     package static func hidesTile(off: Bool, holdsActivity: Bool) -> Bool { off && !holdsActivity }
 

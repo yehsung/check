@@ -417,6 +417,14 @@ public final class MobileAppModel {
                 self?.handleOpenURL(link.url)
             }
         }
+        // `-AingCheckDemoGameSwitchesReadAfter <초>` — 그 초 뒤 스위치를 다시 읽는다(당겨서 새로고침과 같은 문 — 판 시작 거절이 아닌 길).
+        if context.isDemo, let after = MobileDemo.gameSwitchesReadAfter(arguments: ProcessInfo.processInfo.arguments) {
+            let switches = context.gameSwitches
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(after))
+                await switches.refresh(force: true)
+            }
+        }
         #endif
         // 지난 확성기(폰 1.0.19): 같은 'megaphone' 신호로 열린 페이지만 다시 읽는다(러너는 약한 참조).
         realtime.megaphoneFeed = messages.megaphoneFeed

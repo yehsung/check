@@ -14,6 +14,7 @@ import UIKit
 
 extension EnvironmentValues {
     /// 〔게임 스위치 12-12〕 서버가 이 게임을 껐다 — 새 판을 여는 글 · 단추('톡 해서 시작' · '톡 해서 다시' · 축구 결과의 다시 단추 · 탱크 카드 단추)를 숨긴다.
+    /// 혼자 게임 카드(이 파일 · 탱크 카드)는 그 자리에 안내 한 줄을 둔다(v2 — 모바일 디자인 12-12 · 안드로이드와 같게).
     /// 돌고 있는 판은 끝까지 간다(계약 §5). 게임 화면이 그 게임 키로 건다(`GamesMiniGameScreen` · 축구 화면).
     @Entry var gamesNewRoundsOff: Bool = false
 }
@@ -60,16 +61,20 @@ struct GamesOverlayCard: View {
                 .foregroundStyle(subtitleIsHighlighted ? CheckTheme.working : CheckTheme.primaryText.opacity(0.78))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-            if !newRoundsOff {
-                HStack(spacing: 4 * scale) {
+            // 〔게임 스위치 v2〕 꺼진 게임은 같은 자리에 "지금은 쉬는 중인 게임이에요"(손가락 없음 · 카드 보조 글자색 — 빨강 아님).
+            // 꺼짐을 어느 길로 알든(처음 읽기 · 앞으로 오기 · 당겨서 · 판 시작 거절) 꺼진 동안 늘 이 줄이고, 다시 켜지면 원래 글로 돌아온다.
+            // 색: 카드는 두 모드 모두 어두운 판이라 모드 따라 바뀌는 `MobileTheme.label2` 대신 이 카드의 보조 글자색(위 설명 줄과 같은 색)을 쓴다.
+            let line = GamesSwitchRules.cardActionLine(action, newRoundsOff: newRoundsOff)
+            HStack(spacing: 4 * scale) {
+                if line.showsTapHint {
                     Image(systemName: "hand.tap.fill")
                         .accessibilityHidden(true)
-                    Text(action)
                 }
-                .font(.system(size: 13 * scale, weight: .semibold))
-                .foregroundStyle(tint)
-                .padding(.top, 4 * scale)
+                Text(line.text)
             }
+            .font(.system(size: 13 * scale, weight: .semibold))
+            .foregroundStyle(line.showsTapHint ? tint : CheckTheme.primaryText.opacity(0.78))
+            .padding(.top, 4 * scale)
         }
         .padding(.horizontal, 18 * scale)
         .padding(.vertical, 14 * scale)

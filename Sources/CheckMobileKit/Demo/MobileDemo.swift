@@ -156,6 +156,12 @@ package enum MobileDemo {
         value(of: "-AingCheckDemoGameSwitchesOffAfter", in: arguments).flatMap(TimeInterval.init).map { max(0, $0) }
     }
 
+    /// 〔게임 스위치 · 캡처〕 `-AingCheckDemoGameSwitchesReadAfter <초>` — 실행 그 초 뒤에 스위치를 한 번 다시 읽는다(당겨서 새로고침과 같은 `refresh(force:)`).
+    /// 데모 시계는 멈춰 있어 앞으로 오기(60초 스로틀)가 다시 읽지 못한다 — 판 시작 거절이 아닌 길로 꺼짐을 아는 장면을 찍으려고 둔다. 없거나 틀리면 nil.
+    package static func gameSwitchesReadAfter(arguments: [String]) -> TimeInterval? {
+        value(of: "-AingCheckDemoGameSwitchesReadAfter", in: arguments).flatMap(TimeInterval.init).map { max(0, $0) }
+    }
+
     /// 〔게임 스위치 · 캡처〕 `-AingCheckDemoOpenLink <url>`(+ `-AingCheckDemoOpenLinkAfter <초>` · 없으면 4초) — 실행 뒤 그 링크를 연다.
     /// 앱 모델이 바깥 링크와 **같은 문**(`handleOpenURL` — `onOpenURL` 이 부르는 자리)으로 넘긴다. 링크 · 초가 틀리면 nil.
     package static func openLink(arguments: [String]) -> (url: URL, after: TimeInterval)? {

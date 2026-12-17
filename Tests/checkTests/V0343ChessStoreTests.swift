@@ -987,6 +987,79 @@ struct V0343ChessStoreTests {
         #expect(ChessStore.flagGraceSeconds == 2)
     }
 
+    // MARK: - ⑭-2 주기(P02 · 12-18): 구독 중 + 깃발이 멀면 4초 · 가까우면 1.5초 · 미구독 1.0초
+
+    @Test
+    @MainActor
+    func statePollCalmsDownOnlyWhileSubscribedAndFarFromTheFlag() throws {
+        // 없으면: 상대 차례 내내 1.5초마다 `chess_state` 가 두 사람의 지갑 잠금과 판 잠금을 잡는다(리뷰 P02).
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let far = now.addingTimeInterval(ChessStore.statePollNearFlagSeconds + 0.5)
+        let near = now.addingTimeInterval(ChessStore.statePollNearFlagSeconds)
+        #expect(ChessStore.statePollSecondsCalm == 4)
+        #expect(ChessStore.statePollNearFlagSeconds == 30)
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: far, now: now) == 4)
+        // 경계는 '30초보다 멀다'다 — 정확히 30초 남으면 이미 가까운 쪽이다.
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: near, now: now) == 1.5)
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: now.addingTimeInterval(-5), now: now) == 1.5,
+                "깃발이 지났는데 늦췄다")
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: nil, now: now) == 1.5, "깃발을 모르는데 늦췄다")
+        // 미구독은 깃발과 무관하게 그대로 1.0초다(신호가 없다).
+        #expect(ChessStore.statePollSeconds(subscribed: false, flagAt: far, now: now) == 1.0)
+        #expect(ChessStore.statePollSeconds(subscribed: false, flagAt: nil, now: now) == 1.0)
+        // 깃발을 모르는 옛 문도 그대로다.
+        #expect(ChessStore.statePollSeconds(subscribed: true) == 1.5)
+        #expect(ChessStore.statePollSeconds(subscribed: false) == 1.0)
+        // 하한과 오목의 눈금 사이: 늦춘 값도 하한 위이고, 시계가 흐르는 체스는 오목의 늦춘 값(10초)보다 촘촘하다.
+        #expect(ChessStore.statePollSeconds(subscribed: true, flagAt: far, now: now) >= ChessStore.statePollFloorSeconds)
+        #expect(ChessStore.statePollSecondsCalm > ChessStore.statePollSecondsWhileSubscribed)
+        #expect(ChessStore.statePollSecondsCalm < GomokuStore.statePollSecondsCalm)
+    }
+
+    @Test(.gomokuDefaultsCleanup)
+    @MainActor
+    func pollTickUsesTheCalmTierWhileSubscribedAndTheOldTiersOtherwise() async throws {
+        // 없으면: 위 순수 함수만 바꾸고 `pollTick` 이 옛 문(`statePollSeconds(subscribed:)`)을 계속 부르면 아무 효과가 없다.
+        let theirs = "chess_state__ok_initial_their_turn"
+        let (store, host) = makeChessStore("calm", me: try csCaller(theirs),
+                                           handler: csHandler(["chess_state": [try csText(theirs)]]))
+        let owner = try #require(CSRetention.stores.last)   // 방금 만든 스토어(사이에 await 이 없다)
+        await store.refreshMatch(id: "9a7156f6-f055-4590-ba98-f537ead0a600")
+        let match = try #require(store.match)
+        #expect(match.turn != match.myColor, "전제: 상대 차례(폴링이 도는 분기)")
+        store.isWindowVisible = true   // 창이 보여야 pollTick 이 묻는다(규약 ③)
+        let count = { GomokuStubProtocol.count(host: host, rpc: "chess_state") }
+
+        // ① 구독 중 · 깃발이 멀다 → 4초 전에는 안 묻고 4초가 지나면 묻는다.
+        owner.realtimeState = .subscribed(since: Date(), lastHeardAt: Date())
+        var flag = try #require(store.match?.clock.deadline)
+        var start = flag.addingTimeInterval(-300)
+        store.lastStateRequestAt = start
+        var before = count()
+        await store.pollTick(at: start.addingTimeInterval(2))
+        #expect(count() == before, "깃발이 먼데 1.5초 주기로 물었다")
+        await store.pollTick(at: start.addingTimeInterval(4.01))
+        #expect(count() == before + 1, "늦춘 주기(4초)가 지나도 안 물었다 — 안전망이 죽었다")
+
+        // ② 구독 중 · 깃발이 30초 안 → 1.5초.
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-20)
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.6))
+        #expect(count() == before + 1, "깃발이 가까운데 늦췄다")
+
+        // ③ 미구독 · 깃발이 멀다 → 그대로 1.0초.
+        owner.realtimeState = .idle(.disabled)
+        flag = try #require(store.match?.clock.deadline)
+        start = flag.addingTimeInterval(-300)
+        store.lastStateRequestAt = start
+        before = count()
+        await store.pollTick(at: start.addingTimeInterval(1.05))
+        #expect(count() == before + 1, "미구독인데 늦췄다")
+        store.stopPolling()
+    }
+
     // MARK: - ⑮ 서버가 없는 창(PGRST202)은 상태가 아니라 throw 로 온다
 
     @Test(.gomokuDefaultsCleanup)

@@ -387,7 +387,8 @@ func theRoundTokenReuseAgeIsPerGame() throws {
 
     // 호출부 둘이 **게임별 표**를 읽는가. 하나라도 옛 상수를 읽으면 테트리스가 20분 토큰으로 판을 돈다.
     let mac = v0338Stripped(try #require(try v0338SweptSources()["WorkTimerStoreMiniGame.swift"]))
-    #expect(mac.contains("Date().timeIntervalSince(issued) < kind.roundTokenReuseSeconds"),
+    // 0.4.9(코덱스 고침 b9657ec20): 맥 게이트가 벽시계 `Date()` 대신 스토어 시계 `clock()` 을 읽는다(시험이 시각을 쥘 수 있게).
+    #expect(mac.contains("clock().timeIntervalSince(issued) < kind.roundTokenReuseSeconds"),
             "맥 게이트가 게임별 나이를 안 읽는다")
     #expect(!mac.contains("timeIntervalSince(issued) < Self.miniGameTokenRefreshSeconds"),
             "맥 게이트에 옛 상수가 남아 있다")

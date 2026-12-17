@@ -5,7 +5,8 @@
 // 웹 계정 삭제의 왕복 순서·머리·본문을 **가짜 fetch** 로 잰다(실서버 0). 순서가 계약이다:
 //   본인 확인 → (실패면 여기서 끝) → 옛 사진 DELETE(결과 무시) → 지금 사진 주소 GET profiles → (내 폴더 파일이면) 그 파일 DELETE(결과 무시)
 //   → rpc/delete_my_account `{}` → (실패면) logout?scope=local.
-// 사진 단계는 최선 노력이다 — 사진이 남아도 삭제는 ok 이고, 남은 파일의 보장은 서버 매일 청소(storage-purge)다(D01 · T02).
+// 사진 단계는 최선 노력이다 — 사진이 남아도 삭제는 ok 이고, 남은 파일은 서버 매일 청소(storage-purge)가 치운다(D01 · T02 —
+// 지금 운영은 최대 약 이틀 · 청소 실패 경보 없음. 이 파일은 청소를 재지 않는다).
 // 아래쪽은 흐름 섬 손잡이(requestCodeFlow · submitFlow · browserFetchFrom) — 진짜 상태기계(reduce) + 가짜 fetch · 가짜 시계로
 // 화면이 받는 이벤트(완료/실패)와 나가는 요청을 잰다.
 import { test } from 'node:test';
@@ -142,10 +143,13 @@ test('응답 본문 읽기가 실패해도 상태코드로 판정한다 — 204 
   });
 });
 
-// T02: 사진 DELETE 가 실패해도 결과는 ok=true 다 — 의도된 계약. 사진 파일이 남지 않는다는 **보장은 이 함수가 아니라 서버 매일 청소**
-// (cron 'storage-purge' 04:17 KST → storage_purge_candidates('avatars') — 프로필이 없어진 <uid>.jpg · <uid>/<이름>.jpg 를 하루 뒤 지운다)다.
+// T02: 사진 DELETE 가 실패해도 결과는 ok=true 다 — 의도된 계약(사진 단계는 최선 노력). 남은 파일은 서버 매일 청소
+// (cron 'storage-purge' 04:17 KST → storage_purge_candidates('avatars'))가 치운다 — 다만 지금 운영은 '마지막 쓰기 1일 지남' 문과
+// 하루 한 번 청소 때문에 **최대 약 이틀** 남을 수 있고, 청소가 실패해도 경보가 없다. 이 파일은 그 청소를 재지 않으므로 여기 초록은
+// 사진이 지워진다는 증거가 아니다. 진짜 증거는 서버 레인 초안의 시험 t_30_storage_holes · t_35_storage_regress
+// (.claude/codex-review-1218/server/server-scan/tests — 20261218013200_codex23_storage_purge_now, 아직 운영 아님)다.
 // 여기서 재는 것은 '사진 단계가 계정 삭제를 막지 않는다'(애플 5.1.1(v))뿐이다.
-test('옛 사진 지우기가 실패해도(5xx·연결 끊김) 계정 삭제는 ok — 남은 사진의 보장은 서버 매일 청소(이 단계는 최선 노력)', async () => {
+test('옛 사진 지우기가 실패해도(5xx·연결 끊김) 계정 삭제는 ok — 사진 단계는 최선 노력(남은 파일은 서버 청소 몫, 지금 최대 약 이틀)', async () => {
   for (const avatarReply of [{ status: 500, body: { message: 'boom' } }, 'throw'] as Reply[]) {
     const f = fakeFetch({ [SIGN_IN]: { status: 200, body: SESSION_BODY }, [AVATAR]: avatarReply, [PROFILE]: NO_PHOTO, [RPC]: { status: 204 } });
     const out = await runDeletion(f.fn, CONFIG, { mode: 'password', email: 'me@example.com', password: 'pw' });

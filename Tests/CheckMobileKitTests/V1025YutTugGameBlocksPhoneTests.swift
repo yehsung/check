@@ -63,8 +63,13 @@ struct V1025YutTugGameBlocksPhoneTests {
         #expect(Self.count(h, "team_mine") == before + 1, "줄다리기 거절 뒤 막힘을 다시 읽지 않았다")
         // v2 서버는 target_game_blocked 를 보내지 않는다 — 와도 같은 쌍 판정 글.
         h.rpc.mutate { $0["tug_challenge"] = .json(#"{"status":"target_game_blocked","server_now_ms":1800000000000}"#) }
+        before = Self.count(h, "team_mine")
         await m.tug.challenge(userID: "peer-1")
         #expect(m.tug.notice == Self.reason)
+        // 이 거절도 team_mine 다시 읽기를 띄운다 — 끝까지 기다린 뒤 다음 셈을 시작한다. 기다리지 않으면 이 읽기가 아래 윷놀이 셈에
+        // 끼거나(+2) 윷놀이 거절이 이 읽기에 합류해(+0) 셈이 때마다 갈린다(12-17 맥 전체 시험 간헐 빨강 · 5 ≠ 4).
+        await m.session.pendingProfileRefresh?.value
+        #expect(Self.count(h, "team_mine") == before + 1, "줄다리기 target_game_blocked 거절 뒤 막힘을 다시 읽지 않았다")
         h.rpc.mutate { $0["yut_create"] = .json(#"{"status":"game_blocked","server_now_ms":1800000000000}"#) }
         before = Self.count(h, "team_mine")
         await m.yut.createRoom(isPublic: false)

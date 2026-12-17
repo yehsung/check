@@ -239,6 +239,20 @@ test('JSON-LD: Mac 앱 = 화면 값(macOS 14 이상 · 무료 · 설치 카드 �
   assert.equal(zip.fileSize, '28.3MB');
 });
 
+test('JSON-LD: source 는 github 인데 installChoice 가 폴백을 골랐으면(choice.live false) 판 번호·크기를 싣지 않는다 — metaParts 와 같은 깃발(U01)', () => {
+  const picked = { file: 'dmg', label: 'aing-check.dmg 다운로드', version: '0.3.49', mb: '30.1', live: false } as const;
+  const mac = graph(picked, true).byId.get(`${SITE}/#mac-app`)!;
+  assert.ok(!('softwareVersion' in mac), 'softwareVersion');
+  assert.ok(!('fileSize' in mac), 'fileSize');
+  assert.ok(!JSON.stringify(mac).includes('Apple Silicon·Intel'), 'fileSize 에 메타 뒤 항목이 들어가지 않는다');
+  assert.ok(!JSON.stringify(mac).includes('0.3.49') && !JSON.stringify(mac).includes('30.1'), '폴백 숫자 0');
+  assert.equal(mac.downloadUrl, LINKS.dmgLatest);
+  // 고른 값이 그 릴리스의 것(live true)이면 그대로 싣는다
+  const real = graph({ ...DMG, live: true }, true).byId.get(`${SITE}/#mac-app`)!;
+  assert.equal(real.softwareVersion, '0.3.67');
+  assert.equal(real.fileSize, '37.7MB');
+});
+
 test('JSON-LD: 폴백 릴리스(live=false)면 softwareVersion·fileSize 를 싣지 않는다 — 받는 주소는 그대로', () => {
   const fb = graph({ file: 'dmg', label: 'aing-check.dmg 다운로드', version: '0.3.49', mb: '30.1' }, false).byId.get(`${SITE}/#mac-app`)!;
   assert.ok(!('softwareVersion' in fb), 'softwareVersion');
@@ -436,6 +450,13 @@ test('llms.txt: 설치 묶음에 안드로이드 한 줄 = [Play 스토어](주�
   assert.deepEqual(graph.map((g) => g['@type']), ['WebSite', 'Organization', 'SoftwareApplication', 'MobileApplication', 'MobileApplication']);
   assert.equal(JSON.stringify(graph).split(LINKS.androidStore).length, 4, 'LD 에 Play 주소 셋(sameAs · installUrl · downloadUrl)');
   assert.equal(graph.filter((g) => JSON.stringify(g).includes('Android')).map((g) => g['@id']).join(), `${SITE}/#android-app`, 'Android 글자는 안드로이드 노드에만');
+});
+
+test('llms.txt: source 는 github 인데 installChoice 가 폴백을 골랐으면(choice.live false) 버전·크기·날을 싣지 않는다(U01)', () => {
+  const t = llms(PUBLISHED, { file: 'dmg', label: 'aing-check.dmg 다운로드', version: '0.3.49', mb: '30.1', live: false }, true);
+  assert.ok(!t.includes('0.3.49') && !t.includes('30.1MB'), '폴백 숫자 0');
+  assert.ok(!/\d{4}-\d{2}-\d{2}/.test(t), '릴리스 날 0');
+  assert.ok(t.includes(`\n- DMG: [aing-check.dmg 다운로드](${LINKS.dmgLatest}) — ${INSTALL_COPY.metaTail.join(' · ')}. ${INSTALL_COPY.dmgLine}\n`));
 });
 
 test('llms.txt: 폴백 릴리스(live=false)면 버전·크기·날을 싣지 않는다', () => {

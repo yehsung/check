@@ -535,6 +535,44 @@ private func v0236QueryItems(_ request: URLRequest) throws -> [URLQueryItem] {
         }
     }
 
+    /// (0.4.9 · 리뷰 12-18 셋째) 맥의 7분 정리는 서버 스캐빈저와 같은 사유(abandoned)를 싣는다. 0행(서버가 이미 닫음)이어도 정정 PATCH 는
+    /// 내지 않는다 — 'abandoned 행을 abandoned 로' 고칠 것이 없다. 요청 모양은 사유 없이 닫던 때 그대로(닫기 PATCH → 폴백 POST → 열린 행 GET →
+    /// 꼬리)이고 사유는 본문에만 실린다. 닫기 PATCH 는 열린 행만(`ended_at=is.null`) 노려 사람이 닫은 행에 사유를 덧씌우지 못한다.
+    @Test func abandonedCloseSendsTheReasonButNoCorrection() async throws {
+        let host = "v0236-stop-abandoned-cleanup"
+        let service = v0236Service(host: host)
+        let formatter = ISO8601DateFormatter()
+
+        try await service.stopWork(
+            accessToken: "access-token",
+            keying: .team(V0236HTTPURLProtocol.teamID),
+            userID: V0236HTTPURLProtocol.userID,
+            startedAt: formatter.date(from: "2026-08-24T20:00:00Z")!,
+            endedAt: formatter.date(from: "2026-08-24T21:00:00Z")!,
+            durationSeconds: 3600,
+            fallbackSessionID: V0236HTTPURLProtocol.mySessionID,
+            autoClosedReason: .abandoned
+        )
+
+        let exchanges = V0236HTTPURLProtocol.exchanges(forHost: host).filter {
+            $0.request.url?.path == "/rest/v1/work_sessions" || $0.request.url?.path == "/rest/v1/work_statuses"
+        }
+        #expect(exchanges.map { "\($0.request.httpMethod ?? "") \($0.request.url?.path ?? "")" } == [
+            "PATCH /rest/v1/work_sessions", "POST /rest/v1/work_sessions", "GET /rest/v1/work_sessions", "POST /rest/v1/work_statuses"
+        ], "0행 갈래의 요청 모양이 사유 없는 마감과 달라졌다(정정 PATCH 를 냈다)")
+        let close = try #require(exchanges.first)
+        let closeQuery = try v0236QueryItems(close.request)
+        #expect(closeQuery.contains(URLQueryItem(name: "id", value: "eq.\(V0236HTTPURLProtocol.mySessionID)")))
+        #expect(closeQuery.contains(URLQueryItem(name: "ended_at", value: "is.null")), "열린 행만 노리지 않는다")
+        #expect(close.body.contains(#""auto_closed_reason":"abandoned""#))
+        #expect(close.body.contains(#""ended_at":"2026-08-24T21:00:00Z""#))
+        #expect(!exchanges.contains { exchange in
+            (try? v0236QueryItems(exchange.request))?.contains { $0.name == "auto_closed_reason" } == true
+        }, "abandoned 마감이 사유 정정 PATCH 를 냈다")
+        // 폴백 INSERT(그 id 가 서버에 없을 때만 들어간다)도 같은 사유다 — 스캐빈저가 썼을 그 모양.
+        #expect(exchanges.count > 1 && exchanges[1].body.contains(#""auto_closed_reason":"abandoned""#))
+    }
+
     // MARK: C-2 — reopenSession 이 자동 마감 잔재(auto_closed_*)를 함께 지운다
 
     /// [C-2] 되돌리기 PATCH 본문에 네 개의 **명시적 null** 이 실린다(PostgREST 는 키 부재와 null 을

@@ -1798,7 +1798,18 @@ extension WorkTimerStore {
                     // (= 오늘/주간 이중 계상). 2026-10-09 향룡 사고 당시 셀이 정확히 그 상태였다.
                     fallbackSessionID: member.openSession?.id
                         ?? currentSessionID
-                        ?? Self.canonicalSessionID(UUID().uuidString)!
+                        ?? Self.canonicalSessionID(UUID().uuidString)!,
+                    // ★ (0.4.9 · 리뷰 12-18 셋째) 서버 스캐빈저가 약 3분 뒤 쓸 것과 **같은 사유**(abandoned)를 남긴다. 사유 없이 닫으면 그 행은
+                    //   '사람이 [근무 종료]를 눌렀다'(폰 work_phone_stop · 맥 stop — 사유 없음)와 가를 수 없어, 되열기 전 서버 행 검사
+                    //   (autoClosedRowStillAllowsResume)가 막는다: (가) 같은 계정 **다른 맥**이 뚜껑 닫힌 · 인터넷 끊긴 맥 A 의 세션을 먼저
+                    //   정리하면 A 가 깨어나 보내는 잠자기 종료는 0행이고(ended_at is null 필터), 사유 정정은 abandoned 행만 고쳐(correctAutoClose)
+                    //   사유가 빈 채 남는다 → A 의 [근무 시작] · 넛지 둘 다 잇지 못해 사람이 끄지 않은 공백이 통째로 빠진다.
+                    //   (나) 재실행 뒤 이 맥 자신의 정리(충돌 · 전원) → 넛지 재개가 0.4.8 처럼 되열지 못한다.
+                    //   사람이 끝낸 행을 고쳐 쓸 길은 없다: 이 PATCH 는 `ended_at=is.null`(열린 행만)이고, 0행(이미 닫힘)이면 stopWork 는
+                    //   abandoned 사유에 정정 PATCH 를 내지 않는다(폴백 POST 는 on_conflict=id 무시 — 있는 행은 그대로). 요청 모양은 사유 없이
+                    //   닫던 때와 같고 본문에 사유만 실린다. [근무 시작]의 30분 이어 가기는 여전히 이 길을 잇지 않는다 — 아래에서 계정 · 팀을
+                    //   비워 둔다(리뷰 지적 3 그대로).
+                    autoClosedReason: .abandoned
                 )
             }
             guard generation == sessionGeneration else { return true }
@@ -1828,7 +1839,8 @@ extension WorkTimerStore {
             // 이 길은 로컬이 비근무(startedAt == nil · 큐 빔)일 때만 돌아, 이 맥이 강하게 소유한 열린 세션을 쥐는 것은 재실행 뒤뿐이다
             // (근무 소유 id 는 영속하고 startedAt 은 영속하지 않는다) — 충돌 · 강제 종료 · 전원 꺼짐이지 대표 문장의 '인터넷이 잠깐
             // 끊기거나 뚜껑을 닫아'가 아니다(리뷰 12-18 지적 3). 인터넷 끊김은 맥이 살아 근무 중인 채 서버 10분 마감을 다시 붙어
-            // 알아채는 (.offWork, .some) 갈래다. 넛지의 저절로 되는 30분 재개는 이 두 칸을 안 봐 예전 그대로다.
+            // 알아채는 (.offWork, .some) 갈래다. 넛지의 저절로 되는 30분 재개는 이 두 칸을 안 봐 예전 그대로다(위 stopWork 가 서버 행에
+            // abandoned 를 남겨 되열기 전 서버 행 검사도 지난다 — 0.4.8 과 같은 결과).
             lastAutoClosedOwnerUserID = nil
             lastAutoClosedTeamID = nil
             // 재개할 때 누적에서 도로 빼야 할 몫(위에서 누적에 넣은 값과 같은 수). 재개하면 이 세션이 다시

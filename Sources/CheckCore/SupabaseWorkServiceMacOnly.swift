@@ -399,7 +399,7 @@ extension SupabaseWorkService {
         return rows.first?.id?.lowercased()
     }
 
-    /// autoClosedReason: 자동 마감이면 사유(away/sleep/long_session). 사용자가 누른 종료는 nil 이고,
+    /// autoClosedReason: 자동 마감이면 사유(away/sleep/long_session — 0.4.9 부터 맥의 7분 정리가 abandoned). 사용자가 누른 종료는 nil 이고,
     /// 그때의 요청 **본문** 바이트는 v0.2.34 와 같다(쿼리에는 v0.2.36 부터 id 필터가 더해졌다 — 아래 주석).
     ///
     /// updateSharedStatus: 꼬리의 `upsertStatus(off_work, nil)` 를 낼지. **기본 true 라 기존 호출부의
@@ -479,7 +479,10 @@ extension SupabaseWorkService {
             //   잠자기 경로가 이 갈래로 오는 것이 정상이다: 뚜껑을 닫으면 10분 뒤 서버가 'abandoned' 로
             //   먼저 마감한다. 이 정정이 빠지면 2파의 핵심 이득("뚜껑 닫고 나간 사람의 마감 시각·사유가
             //   실제 잠든 순간과 맞는다")이 통째로 사라진다(docs/away-close.md 4절).
-            if let autoClosedReason {
+            //   내 사유가 **abandoned** 면 고칠 것이 없다(0.4.9 — 맥의 7분 정리만 이 사유를 싣는다): 정정은 'abandoned 로 닫힌 행'을
+            //   내 사유로 바꾸는 일이라 같은 값 덮어쓰기 PATCH 두 번(왕복만 늘고 auto_closed_at 만 바뀜)이 된다. 그래서 0행 갈래의 요청은
+            //   사유 없이 닫던 때와 같은 모양(폴백 POST → 열린 행 GET → 꼬리)이다 — 본문에 사유만 실린다.
+            if let autoClosedReason, autoClosedReason != .abandoned {
                 try? await correctAutoClose(
                     accessToken: accessToken,
                     userID: userID,

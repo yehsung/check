@@ -16,7 +16,9 @@ import Testing
 //   · 오늘 누적이 이중으로 잡히지 않는다 · 되열지 못하면 뺀 몫을 도로 더한다(리뷰 지적 5).
 //   · 제보 진단 줄이 지금 쓰는 게이트를 읽는다(S02).
 //   · (리뷰 12-18) 뚜껑 · 인터넷 끊김 사이 사람이 폰에서 끝낸 근무(사유 없음)는 잇지 않는다 · 스캐빈저가 먼저 닫은 흔한 잠자기는 잇는다 ·
-//     다른 기기 근무를 받아 오면 재개 대상이 끝난다 · 이 맥의 7분 정리(재실행 뒤)는 잇지 않는다 · 서버 행 판정표.
+//     다른 기기 근무를 받아 오면 재개 대상이 끝난다 · 이 맥의 7분 정리(재실행 뒤)는 [근무 시작]이 잇지 않는다 · 서버 행 판정표.
+//   · (리뷰 12-18 셋째) 7분 정리는 서버 행에 abandoned 를 남긴다 — 재실행 뒤 정리한 근무를 넛지가 0.4.8 처럼 되열고, 같은 계정
+//     다른 맥이 뚜껑 닫힌 맥의 근무를 먼저 정리해도 그 맥의 [근무 시작] · 넛지가 잇는다. 사람이 끝낸 행에는 사유를 덧씌우지 않는다.
 //   · (리뷰 12-18 남은 틈) 넛지 30분 재개(자동 시작 스위치 뒤)도 되열기 전에 같은 서버 행 검사를 한다 — 뚜껑 · 인터넷 끊김 사이 폰에서
 //     끝낸 근무는 되열지 않고 넛지의 새 근무(지금 시각)로 떨어진다 · 사람이 아무것도 안 한 뚜껑은 예전처럼 되연다(GET 하나만 더).
 
@@ -716,6 +718,8 @@ struct V0409AutoCloseResumeTests {
             [member], generation: store.sessionGeneration, writeGeneration: store.workStateWriteGeneration
         )
         #expect(URLProtocolStub.startConflictRows(forHost: host).first?.isOpen == false, "전제: 7분 정리가 닫았다")
+        // 서버 행에는 스캐빈저와 같은 사유가 남는다(리뷰 12-18 셋째) — [근무 시작]이 안 잇는 까닭은 사유가 아니라 계정을 안 적어서다.
+        #expect(URLProtocolStub.startConflictRows(forHost: host).first?.autoClosedReason == "abandoned")
         #expect(store.lastAutoClosedReason == .abandoned)
         #expect(store.lastAutoClosedClaimStrength == .strong, "전제: 이 맥이 연 세션(강한 소유)")
         #expect(store.lastAutoClosedOwnerUserID == nil, "7분 정리가 [근무 시작] 재개 범위(계정)를 적었다")
@@ -728,6 +732,159 @@ struct V0409AutoCloseResumeTests {
         #expect(store.currentSessionID != sessionID)
         await drain(store)
         #expect(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID }?.isOpen == false)
+    }
+
+    // MARK: - 7-1. (리뷰 12-18 셋째) 7분 정리는 서버 행에 abandoned 를 남긴다
+
+    /// 같은 계정 비근무 맥이 폴링에서 '7분 넘게 신호 없는 내 열린 세션'을 보는 스냅샷(마지막 신호 seen · 그 세션 열림).
+    private func staleWorkingMember(sessionID: String, lastSeenAt: Date) -> TeamMemberStatus {
+        TeamMemberStatus(
+            id: userID, name: "아잉", status: .working, updatedAt: nil, currentSessionStartedAt: t0,
+            weeklyDurationSeconds: 0, todayDurationSeconds: 0, avatarURL: nil, lastSeenAt: lastSeenAt,
+            activeSessionID: sessionID, openSession: OpenSessionFact(id: sessionID, startedAt: t0)
+        )
+    }
+
+    @Test func relaunchSevenMinuteCleanupIsResumedByTheNudgeAsIn048() async throws {
+        // 근무 중 앱이 죽었다 → 다시 켠 실행의 7분 정리. [근무 시작]은 잇지 않지만(위 시험) 자동 시작 넛지는 0.4.8 처럼 그 세션을 되연다:
+        // 정리가 서버 행에 abandoned 를 남겨 되열기 전 서버 행 검사를 지난다. 사유 없이 닫던 판에선 '사람이 끝낸 행'으로 막혀 새 근무였다.
+        let host = "start-conflict-v0409-relaunch-nudge"
+        let sessionID = "90000000-0000-0000-0000-0000000000e3"
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
+            URLProtocolStub.StartConflictRow(id: sessionID, startedAt: isoString(t0), endedAt: nil, durationSeconds: nil)
+        ])
+        let seen = t0.addingTimeInterval(3_600)
+        let clock = ACClock(seen.addingTimeInterval(8 * 60))
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        store.claimSessionOwnership(sessionID, strength: .strong)
+        await store.applyFetchedTeamStatuses(
+            [staleWorkingMember(sessionID: sessionID, lastSeenAt: seen)],
+            generation: store.sessionGeneration, writeGeneration: store.workStateWriteGeneration
+        )
+        let closed = try #require(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID })
+        #expect(closed.isOpen == false, "전제: 7분 정리가 닫았다")
+        #expect(closed.autoClosedReason == "abandoned", "7분 정리가 서버 행에 사유를 남기지 않았다: \(closed)")
+        #expect(closed.endedAt == isoString(seen), "끝 시각은 마지막 신호(스캐빈저와 같은 값): \(closed)")
+
+        let nudgeAt = seen.addingTimeInterval(14 * 60)
+        clock.now = nudgeAt
+        let sent = try await nudgeResume(store, host: host)
+        #expect(sent.map { $0.httpMethod ?? "" } == ["GET", "GET", "PATCH"], "\(sent.map { $0.httpMethod ?? "" })")
+        #expect(store.currentSessionID == sessionID, "재실행 뒤 정리한 근무를 넛지가 되열지 않았다")
+        #expect(store.startedAt == t0)
+        #expect(store.ownsCurrentSessionStrongly, "이 맥이 연 세션 — 강도를 물려받는다")
+        await drain(store)
+        let rows = URLProtocolStub.startConflictRows(forHost: host)
+        #expect(rows.count == 1, "새 행이 생겼다: \(rows)")
+        #expect(rows.first?.isOpen == true)
+        #expect(openInserts(host: host).isEmpty)
+    }
+
+    @Test func anotherMacsSevenMinuteCleanupStillLetsTheLidClosedMacResume() async throws {
+        // 리뷰 12-18 셋째의 둘째 경우(정직한 뚜껑): 맥 A 가 10:00 뚜껑(마지막 하트비트도 그때) → 같은 계정 맥 B 가 10:08 켜져 폴링이
+        // A 의 세션을 7분 정리로 닫는다 → A 가 10:20 깨어나 잠자기 종료(0행 → 사유 정정) → A 의 [근무 시작] / 넛지.
+        // B 가 사유 없이 닫던 판에선 A 의 정정(abandoned 행만)이 그 행을 못 고쳐 두 길 다 막혔다 — 아무도 끄지 않은 공백이 통째로 빠졌다.
+        for variant in ["start", "nudge"] {
+            let host = "start-conflict-v0409-other-mac-cleanup-\(variant)"
+            URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [])
+            let clockA = ACClock(t0)
+            let macA = makeStore(host: host, clock: clockA)
+            defer { cancelTasks(macA) }
+            macA.start(now: t0)
+            await drain(macA)
+            let sessionID = try #require(macA.currentSessionID.flatMap(WorkTimerStore.canonicalSessionID))
+            let lidClosed = t0.addingTimeInterval(3_600)
+            clockA.now = lidClosed
+            macA.lastMeaningfulInputAt = lidClosed
+            macA.handleSleep(at: lidClosed)
+
+            // 맥 B(비근무 · S 를 연 적 없음): 8분 뒤 폴링이 S 를 정리한다 — 열린 행만(ended_at is null) · 사유 abandoned · 끝 = 마지막 신호.
+            let clockB = ACClock(lidClosed.addingTimeInterval(8 * 60))
+            let macB = makeStore(host: host, clock: clockB)
+            defer { cancelTasks(macB) }
+            await macB.applyFetchedTeamStatuses(
+                [staleWorkingMember(sessionID: sessionID, lastSeenAt: lidClosed)],
+                generation: macB.sessionGeneration, writeGeneration: macB.workStateWriteGeneration
+            )
+            let closedByB = try #require(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID })
+            #expect(closedByB.isOpen == false, "\(variant): 전제 — B 가 정리했다")
+            #expect(closedByB.autoClosedReason == "abandoned", "\(variant): B 의 7분 정리가 사유를 남기지 않았다: \(closedByB)")
+            #expect(closedByB.endedAt == isoString(lidClosed), "\(variant): \(closedByB)")
+            #expect(macB.lastAutoClosedClaimStrength == .weak, "\(variant): B 는 S 를 연 적이 없다")
+            let closePatch = zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host)).first { request, body in
+                request.httpMethod == "PATCH" && body.contains("\"auto_closed_reason\":\"abandoned\"")
+            }
+            #expect(closePatch.map { queryItems($0.0) }?.contains(URLQueryItem(name: "ended_at", value: "is.null")) == true,
+                    "\(variant): 정리 PATCH 가 열린 행만 노리지 않는다(사람이 닫은 행에 사유를 덧씌울 수 있다)")
+
+            // A 가 깨어난다(20분 — 잠자기 유예 밖): 잠자기 종료는 0행 → 사유 정정이 abandoned 를 sleep 으로.
+            let wake = lidClosed.addingTimeInterval(20 * 60)
+            clockA.now = wake
+            macA.handleWake(at: wake)
+            await drain(macA)
+            #expect(macA.lastAutoClosedReason == .sleep, "\(variant): 전제 — A 는 뚜껑으로 끝났다고 안다")
+            let corrected = try #require(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID })
+            #expect(corrected.autoClosedReason == "sleep", "\(variant): 잠자기 정정이 B 가 닫은 행을 못 고쳤다: \(corrected)")
+
+            let resumedAt: Date
+            if variant == "start" {
+                resumedAt = wake.addingTimeInterval(60)
+                clockA.now = resumedAt
+                macA.toggle()
+            } else {
+                resumedAt = wake.addingTimeInterval(5 * 60)
+                clockA.now = resumedAt
+                _ = try await nudgeResume(macA, host: host)
+            }
+            await drain(macA)
+            #expect(macA.currentSessionID == sessionID, "\(variant): 다른 맥이 정리한 뚜껑 근무를 잇지 못했다")
+            #expect(macA.startedAt == t0, "\(variant)")
+            #expect(macA.todayDuration(at: resumedAt) == Int(resumedAt.timeIntervalSince(t0)), "\(variant): 공백이 오늘에 들지 않았다")
+            let rows = URLProtocolStub.startConflictRows(forHost: host)
+            #expect(rows.count == 1, "\(variant): 새 행이 생겼다: \(rows)")
+            #expect(rows.first?.isOpen == true, "\(variant): 서버의 그 세션이 다시 열리지 않았다")
+            #expect(openInserts(host: host).count == 1, "\(variant)")
+        }
+    }
+
+    @Test func sevenMinuteCleanupNeverLabelsARowAPersonClosed() async throws {
+        // 안전: 사람이 폰에서 끝낸 행(사유 없음)이 이미 닫혀 있는데 상태 행은 아직 '근무중'(낡은 신호)으로 읽힌 찢어진 폴링에서 이 맥의
+        // 7분 정리가 돈다. 닫기 PATCH 는 열린 행만(0행)이고, 0행 갈래는 abandoned 사유에 정정 PATCH 를 내지 않는다(내더라도 abandoned 행만)
+        // — 그 행은 사람이 끝낸 그대로다.
+        let host = "start-conflict-v0409-cleanup-human-row"
+        let sessionID = "90000000-0000-0000-0000-0000000000e4"
+        let seen = t0.addingTimeInterval(3_600)
+        let phoneStop = seen.addingTimeInterval(30)
+        URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
+            URLProtocolStub.StartConflictRow(
+                id: sessionID, startedAt: isoString(t0), endedAt: isoString(phoneStop),
+                durationSeconds: Int(phoneStop.timeIntervalSince(t0)), autoClosedReason: nil
+            )
+        ])
+        let clock = ACClock(seen.addingTimeInterval(8 * 60))
+        let store = makeStore(host: host, clock: clock)
+        defer { cancelTasks(store) }
+        await store.applyFetchedTeamStatuses(
+            [staleWorkingMember(sessionID: sessionID, lastSeenAt: seen)],
+            generation: store.sessionGeneration, writeGeneration: store.workStateWriteGeneration
+        )
+        let sent = zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host)).filter {
+            $0.0.url?.path == "/rest/v1/work_sessions" && $0.0.httpMethod == "PATCH"
+        }
+        #expect(!sent.isEmpty, "전제: 7분 정리가 돌았다")
+        // 사유를 싣는 PATCH 는 전부 열린 행(ended_at is null)이거나 abandoned 행(auto_closed_reason=eq.abandoned)만 노린다.
+        for (request, body) in sent where body.contains("\"auto_closed_reason\"") {
+            let items = queryItems(request)
+            #expect(
+                items.contains(URLQueryItem(name: "ended_at", value: "is.null"))
+                    || items.contains(URLQueryItem(name: "auto_closed_reason", value: "eq.abandoned")),
+                "사람이 닫은 행까지 닿는 사유 PATCH: \(items)"
+            )
+        }
+        let row = try #require(URLProtocolStub.startConflictRows(forHost: host).first { $0.id == sessionID })
+        #expect(row.autoClosedReason == nil, "사람이 끝낸 행에 자동 마감 사유를 덧씌웠다: \(row)")
+        #expect(row.endedAt == isoString(phoneStop), "사람이 끝낸 시각이 바뀌었다: \(row)")
     }
 
     // MARK: - 7-2. (리뷰 12-18 남은 틈) 넛지 30분 재개도 되열기 전에 같은 서버 행 검사를 한다

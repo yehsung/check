@@ -1321,8 +1321,8 @@ func resumeOfSomeoneElsesAutoClosedSessionDoesNotMintASecondStrongOwner() async 
     let userID = "00000000-0000-0000-0000-000000000002"
     let sessionS = "50000000-0000-0000-0000-000000000001"
 
-    // (1) 7분 정리로 주운 남의 세션: 약함으로 적힌다. 0.4.9 부터 넛지는 그 세션을 되열지 않는다 — 7분 정리(stopWork)는 서버 행에
-    //     사유를 남기지 않아 넛지 재개의 서버 행 검사가 '사람이 폰에서 끝냄'과 못 가른다. B 는 자기 새 근무를 연다(S 에 손대지 않는다).
+    // (1) 7분 정리로 주운 남의 세션: 약함으로 적힌다. 그 정리는 서버 행에 abandoned 를 남기므로(0.4.9 · 리뷰 12-18 셋째) 넛지 재개의
+    //     서버 행 검사를 지나 0.4.8 처럼 되연다 — 그때 B 의 주장은 **약함**이다.
     do {
         let host = "ownership-abandoned-session-release"
         let store = makeOwnershipStubStore(host: host, userID: userID)
@@ -1343,10 +1343,14 @@ func resumeOfSomeoneElsesAutoClosedSessionDoesNotMintASecondStrongOwner() async 
         #expect(store.lastAutoClosedSessionID == sessionS)
         #expect(store.lastAutoClosedClaimStrength == .weak, "남이 연 세션을 주워 닫았는데 강함으로 적었다")
 
+        #expect(URLProtocolStub.closeFactsRow(forHost: host, id: sessionS)?.autoClosedReason == "abandoned", "7분 정리가 사유를 남기지 않았다")
+
         await store.performResumeRecentlyClosedSession()
-        #expect(store.startedAt == URLProtocolStub.abandonedFixtureNow, "넛지의 새 근무(지금 시각)로 떨어지지 않았다")
-        #expect(store.currentSessionID != sessionS, "사유 없는 행(7분 정리)을 되열었다")
-        #expect(store.ownedSessionClaimStrength == .strong, "B 가 방금 연 B 의 세션이다")
+        #expect(store.currentSessionID == sessionS, "7분 정리(abandoned)로 닫은 세션을 넛지가 되열지 않았다")
+        #expect(store.startedAt == URLProtocolStub.abandonedFixtureSessionStart)
+        #expect(store.ownedWorkSessionID != nil)          // 되돌리기 자체는 그대로 동작한다(하트비트 재개)
+        #expect(store.ownedSessionClaimStrength == .weak, "남이 연 세션을 되열며 강함을 주장했다")
+        #expect(!store.ownsCurrentSessionStrongly)
     }
 
     // (2) 약하게 쥔 세션이 저절로(뚜껑) 닫혀 서버 행에 사유가 있다 → 넛지가 되연다. 그때 강도는 약함을 물려받는다.
@@ -1430,6 +1434,8 @@ func resumeOfMyOwnAutoClosedSessionKeepsStrongOwnership() async {
 
     await store.performResumeRecentlyClosedSession()
     #expect(store.startedAt != nil)
+    // 0.4.9: 넛지 재개는 되열기 전에 그 행을 읽는다 — 7분 정리가 남긴 abandoned 로 그 검사를 지나 **그 세션**을 되연다(새 근무가 아니다).
+    #expect(store.currentSessionID == "50000000-0000-0000-0000-000000000001")
     #expect(store.ownedSessionClaimStrength == .strong)
     #expect(store.ownsCurrentSessionStrongly)
 }
@@ -1530,13 +1536,12 @@ func autoClosedAbandonedOwnSessionReleasesOwnedSessionID() async {
     #expect(store.ownedWorkSessionID == nil)
     #expect(!store.adoptedRemoteSession)
 
-    // 0.4.9: 이 7분 정리(stopWork)는 서버 행에 사유를 남기지 않아 넛지가 되열지 않고 새 근무를 연다 — 그래도 마감 정리가 놓은 소유는
-    // 새 근무의 소유로 깨끗이 바뀐다(닫힌 세션 id 를 다시 쥐지 않는다).
+    // 자동 재개는 여전히 소유권 주장으로 동작해야 한다(마감 정리가 재개를 망가뜨리지 않는다). 0.4.9: 넛지 재개는 되열기 전에 그 행을
+    // 읽는다 — 이 정리가 서버 행에 abandoned 를 남겨 그 검사를 지난다(리뷰 12-18 셋째).
     await store.performResumeRecentlyClosedSession()
     #expect(store.startedAt != nil)
-    #expect(store.currentSessionID != abandonedSessionID)
-    #expect(store.ownedWorkSessionID == store.currentSessionID)
-    #expect(store.ownsCurrentSessionStrongly)
+    #expect(store.currentSessionID == abandonedSessionID)
+    #expect(store.ownedWorkSessionID == abandonedSessionID)
 }
 
 @MainActor

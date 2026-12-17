@@ -397,7 +397,9 @@ import Testing
     @Test("소스 계약: 알림 어댑터가 알림 제목·본문을 표시 판정과 눌러 들어옴 둘 다로 넘긴다")
     func adapterPassesAlert() throws {
         let adapter = try IntegrationContractTests.code("Sources/CheckMobileKit/Push/PushNotificationCenterAdapter.swift")
-        #expect(adapter.components(separatedBy: "PushAlert(title: content.title, body: content.body)").count - 1 == 2)
+        // 표시 판정 · 눌러 들어옴 둘 다 — 눌러 들어옴은 〔1.0.26〕 알림이 온 시각도 싣는다(본 확성기 다시 띄우기의 24시간 창).
+        #expect(adapter.components(separatedBy: "PushAlert(title: content.title, body: content.body)").count - 1 == 1
+                && adapter.components(separatedBy: "PushAlert(title: content.title, body: content.body, deliveredAt: response.notification.date)").count - 1 == 1)
         // 〔12-06〕 완료 처리기 판으로 바뀌며 표시 판정은 뽑아 둔 `alert` 를 메인 액터에서 넘긴다(`PushCompletionRelay`).
         #expect(adapter.contains("self?.presentation(for: payload, alert: alert)"))
         #expect(adapter.contains("model.push.handleResponse(payload, action: action, alert: alert)"))

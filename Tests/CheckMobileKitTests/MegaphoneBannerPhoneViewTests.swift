@@ -7,7 +7,8 @@ import Testing
 // MARK: - 확성기 배너 · 폰 뷰(계약 docs/plan/megaphone-banner-contract.md — 폰 배너)
 //
 // 뷰(`MegaphoneBannerOverlay`)는 iOS 전용이라 맥 스위트가 컴파일하지 않는다. 그래서 둘로 잰다:
-// ① 주석을 걷은 소스에서 **부르는 자리**(오버레이가 붙는 곳 · 손짓이 부르는 함수 · 카드의 단추는 [닫기] 하나),
+// ① 주석을 걷은 소스에서 **부르는 자리**(오버레이가 붙는 곳 · 손짓이 부르는 함수 · 카드의 SwiftUI 단추는 [닫기] 하나 — 1.0.26 남의 글 ··· 는
+//    UIKit 메뉴 그릇이라 따로 잰다: `V1026MegaphoneBannerReportTests`),
 // ② 그 자리가 부르는 순수 판정·앱 모델 배선을 실제로 돌려서. 시험마다 결과를 가르는 기준선을 하나씩 둔다.
 
 /// 시트 탐지기를 바꿔 끼우는 스위치.
@@ -180,7 +181,7 @@ final class MegaphoneTimerLog {
         #expect(app.contains("megaphoneBanner.isBannerDeferred={[weakself]inself?.isMegaphoneBannerDeferred??false}"))
     }
 
-    // MARK: 단추 — [닫기] 하나
+    // MARK: 단추 — [닫기] 하나(+ 1.0.26 남의 글 ··· — `V1026MegaphoneBannerReportTests`)
 
     nonisolated static let rulesPath = "Sources/CheckMobileKit/Messages/MegaphoneBannerPhoneRules.swift"
     nonisolated static let messagesStorePath = "Sources/CheckMobileKit/Messages/MessagesStore.swift"

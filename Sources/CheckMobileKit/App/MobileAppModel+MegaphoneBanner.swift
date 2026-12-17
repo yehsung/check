@@ -3,7 +3,8 @@ import CheckMobileShared
 import Foundation
 
 // 확성기 배너 · 폰 앱 모델 배선(계약 docs/plan/megaphone-banner-contract.md — 폰 배너).
-// 뷰(`MegaphoneBannerOverlay`)는 그리기·손짓만 하고, 미룸 판정은 여기서 한다(맥 스위트가 잰다). 단추는 [닫기]뿐 — 스토어를 바로 부른다.
+// 뷰(`MegaphoneBannerOverlay`)는 그리기·손짓만 하고, 미룸 판정은 여기서 한다(맥 스위트가 잰다). 단추는 [닫기] + 남의 글 ···(신고 · 차단 —
+// 결재 #d_UMZl7FceLmbN · 대표 #d_XUlH4NKXHOvx 두 줄만, 흐름은 `MobileAppModel+MegaphoneBannerReport.swift`).
 // 〔1.0.25 · B10〕 새 글 배너(`MessageBannerStore`)도 같은 바쁨 판정을 보고, 확성기 배너와 차례로 뜬다(안드로이드 판 14 와 같은 배선).
 
 extension MobileAppModel {
@@ -11,7 +12,9 @@ extension MobileAppModel {
     /// 〔1.0.25 · B10〕 확성기 배너와 새 글 배너(`MessageBannerStore.isScreenBusy`)가 같은 판정을 본다.
     package var isInAppBannerScreenBusy: Bool {
         MegaphoneBannerPhoneRules.isDeferred(
-            modalPresented: megaphoneModalProbe(),
+            // 〔1.0.26 · 배너 ···〕 메뉴가 그 배너를 붙든 동안은 모달 탐지를 보지 않는다 — 시스템 메뉴 그릇을 모달로 재면 열린 메뉴째 배너를 내린다.
+            // 대결 화면 · 미니게임 판은 그대로 본다(그때는 내리고 붙들기도 풀린다 — 코어 `deferralChanged`).
+            modalPresented: megaphoneBanner.isMenuHeld ? false : megaphoneModalProbe(),
             matchScreenVisible: games.isAnyMatchScreenVisible,
             miniGameRoundPlaying: games.miniGames.controller?.isPlaying ?? false
         )

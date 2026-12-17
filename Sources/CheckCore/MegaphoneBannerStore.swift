@@ -20,6 +20,11 @@ import Observation
 //    `quiet`). 맥이 `suppressesBanner = { $0.quiet }` 를 꽂고, 걸린 것은 줄에 안 올리고 **본 것으로 적는다**(알림을 다시 켰을 때
 //    뒤늦게 뜨지 않게). 술어를 안 꽂은 폰은 지금 동작 그대로(폰 몫 — 모바일 개발이 정한다). 받은 기록은 그대로다 — 메시지함 필터 id 는
 //    늘고(①, 메시지함 · 배지에서 빠짐) 지난 확성기 목록은 따로 읽는다. 옛 서버 · legacy 는 칸이 없어 false(= 지금 동작).
+// ⑦ **받은 배너 ···(신고 · 차단 — 결재 #d_UMZl7FceLmbN · 대표 #d_XUlH4NKXHOvx "두 줄만")**: 메뉴가 열린 동안 **그 배너 한 장**의 시계를
+//    붙든다(`holdForMenu` — 닫기 · 미룸 · 다음 장 · reset 이 풀고, 닫힘 알림이 없어도 `displaySeconds` 뒤 저절로 풀린다). 고르면 부르는
+//    쪽이 `dismiss(megaphoneID:)` 로 **그 확성기만** 닫는다(그 사이 바뀐 다른 장은 안 닫는다). 차단하면 `dropSender` 가 그 사람 것을 줄에서
+//    뺀다. 알림을 **누른** 갈래는 `presentFromPush(reopen: true)` — 본 것이어도 24시간 안이면 다시 띄운다(차단한 사람 · 조용한 그룹은 그대로 거름).
+//    항목 표는 `MegaphoneBannerActions`(맥 · 폰 같은 표).
 
 /// 배너 타이머를 거는 곳. `after` 초 뒤 `fire` 를 메인 액터에서 부른다. 취소는 없다 — 스토어가 세대로 지난 것을 버린다.
 package typealias MegaphoneBannerSchedule = @MainActor (_ after: TimeInterval, _ fire: @escaping @MainActor @Sendable () -> Void) -> Void
@@ -67,6 +72,10 @@ package final class MegaphoneBannerStore {
     /// 기본은 아무것도 끄지 않는다(지금 동작). 맥은 inbox 줄의 `quiet` 를 꽂는다(계약 판 1 §3-8 '맥 큰 배너 · 소리를 이 칸으로 끈다').
     /// 폰은 이 칸을 아직 꽂지 않는다(폰 갈래 몫 — 설계 표 '확성기 배너 | 소리 · 진동 끔').
     @ObservationIgnored package var suppressesBanner: (MegaphoneBanner) -> Bool = { _ in false }
+    /// 내가 차단한 사람인가(앱의 차단 목록 — 대소문자는 부르는 쪽이 맞춘다). 참이면 그 사람 배너는 줄에 넣지 않는다(본 것으로도 안 적는다 —
+    /// 차단을 풀면 신선한 것은 다시 뜰 수 있다). 서버 inbox 는 이미 거른다 — 이 칸은 알림을 눌러 다시 띄우기(`reopen`) · 늦게 온 푸시 몫이다.
+    /// 기본은 아무도 막지 않는다(지금 동작 — 맥은 꽂지 않아도 바뀌는 것이 없다).
+    @ObservationIgnored package var isSenderBlocked: (String) -> Bool = { _ in false }
 
     // MARK: 상태(화면이 읽는다)
 
@@ -81,6 +90,8 @@ package final class MegaphoneBannerStore {
     package private(set) var queue: [MegaphoneBanner] = []
     /// 호버·누르고 있기로 타이머가 멈춰 있는가.
     package private(set) var isTimerPaused = false
+    /// 배너 ··· 메뉴가 열려 시계를 붙든 확성기(머리말 ⑦). 그 배너가 떠 있는 동안만 뜻이 있다 — `isMenuHeld` 로 읽는다.
+    package private(set) var menuHeldMegaphoneID: String?
     /// v2 안 읽음 요약이 없는 서버였다(이 세션 동안 필터를 끈 채 둔다 — 머리말 ③).
     package private(set) var unreadSummaryV2Missing = false
     /// 마지막 refresh 가 연결 문제로 실패했다(함수 없음은 여기가 아니라 `capability`).
@@ -96,6 +107,8 @@ package final class MegaphoneBannerStore {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var timerToken = 0
+    /// 메뉴 붙들기 상한(60초) 타이머의 세대 — 풀리거나 새로 걸리면 지난 상한은 버린다.
+    @ObservationIgnored private var menuHoldToken = 0
     @ObservationIgnored private var currentDeadline: Date?
     @ObservationIgnored private var pausedRemaining: TimeInterval = 0
     @ObservationIgnored private var inGap = false
@@ -244,9 +257,11 @@ package final class MegaphoneBannerStore {
     // MARK: 띄우기
 
     /// 푸시로 안 확성기를 띄운다(앱이 앞에 있을 때 받은 푸시 · 푸시를 눌러 들어옴). **24시간 안이면 신선도를 무시**하고 줄 맨 앞에 선다.
-    /// 이미 본 확성기는 다시 안 띄운다. 띄운 뒤 `refresh()` 로 id·아바타를 맞춘다(필터도 그때 켜진다).
+    /// 이미 본 확성기는 다시 안 띄운다 — 단 `reopen`(알림을 **눌렀다**)이면 본 것이어도 다시 띄운다(머리말 ⑦ — 지난 목록이 빠져 그 글을
+    /// 글째 신고할 곳이 배너뿐이다). 24시간 창 · 조용한 그룹 · 차단한 사람 거름은 `reopen` 이어도 그대로다.
+    /// 띄운 뒤 `refresh()` 로 id·아바타를 맞춘다(필터도 그때 켜진다).
     package func presentFromPush(megaphoneID: String, senderName: String?, body: String, senderID: String? = nil,
-                                 messageID: String? = nil, createdAt: Date? = nil) {
+                                 messageID: String? = nil, createdAt: Date? = nil, reopen: Bool = false) {
         let now = clock()
         guard !megaphoneID.isEmpty, let text = MegaphoneBanner.displayBody(body) else { return }
         let created = createdAt ?? now
@@ -257,7 +272,7 @@ package final class MegaphoneBannerStore {
             senderName: name.isEmpty ? MegaphoneBanner.fallbackSenderName : name,
             senderAvatarURL: nil, body: text, createdAt: created
         )
-        offer(banner, fromPush: true, atFront: true, now: now)
+        offer(banner, fromPush: true, atFront: true, now: now, ignoresSeen: reopen)
         pump()
         if host?.session != nil {
             Task { @MainActor [weak self] in await self?.refresh() }
@@ -283,6 +298,7 @@ package final class MegaphoneBannerStore {
     package func dismissCurrent() {
         guard current != nil else { return }
         current = nil
+        clearMenuHold()
         if isTimerPaused { isTimerPaused = false }
         currentFromPush = false
         currentDeadline = nil
@@ -296,6 +312,73 @@ package final class MegaphoneBannerStore {
         }
     }
 
+    /// 그 확성기가 지금 떠 있을 때만 닫는다(배너 ··· 에서 고른 순간 — 머리말 ⑦). 그 사이 다른 장으로 바뀌었으면 그 장은 건드리지 않는다.
+    /// 미룸으로 줄에 되돌아가 있던 같은 확성기도 뺀다(본 것으로 남음) — 시트를 닫는 순간 같은 배너가 또 뜨지 않게.
+    package func dismiss(megaphoneID: String) {
+        if let index = queue.firstIndex(where: { $0.megaphoneID == megaphoneID }) {
+            queue.remove(at: index)
+            fromPushIDs.remove(megaphoneID)
+            recordSeen(megaphoneID)
+        }
+        guard current?.megaphoneID == megaphoneID else { return }
+        dismissCurrent()
+    }
+
+    /// 그 사람을 차단했다 — 줄에서 그 사람 것을 빼고(본 것으로 적음) 떠 있는 것이 그 사람 것이면 닫는다. 대소문자 무시 · 내 배너는 그대로.
+    /// 서버 inbox 는 차단한 사람 글을 이미 거르지만 **앱 줄에 이미 들어온 것**은 남는다(inbox 반영은 더하기만).
+    package func dropSender(_ senderID: String) {
+        let key = senderID.lowercased()
+        guard !key.isEmpty else { return }
+        let matches: (MegaphoneBanner) -> Bool = { !$0.isOwn && $0.senderID?.lowercased() == key }
+        let dropped = queue.filter(matches)
+        if !dropped.isEmpty {
+            queue.removeAll(where: matches)
+            for banner in dropped {
+                fromPushIDs.remove(banner.megaphoneID)
+                recordSeen(banner.megaphoneID)
+            }
+        }
+        if let showing = current, matches(showing) { dismissCurrent() }
+    }
+
+    /// 지금 배너의 ··· 메뉴가 열려 있어 시계를 붙들고 있는가(앱 모델의 미룸 판정이 본다 — 시스템 메뉴를 모달로 잴 수 있다).
+    package var isMenuHeld: Bool {
+        guard let held = menuHeldMegaphoneID else { return false }
+        return current?.megaphoneID == held
+    }
+
+    /// 배너 ··· 메뉴가 열렸다(`open`) · 닫혔다. 열리면 **그 배너 한 장**의 시계를 멈추고, 그동안 `resumeTimer`(누르고 뗌)는 아무것도 안 한다.
+    /// 닫히면 풀고 다시 센다(남은 시간과 3초 중 긴 쪽). 지금 배너가 아닌 id 는 무시한다. 닫힘 알림을 못 받아도(SwiftUI 메뉴 · 고르며 카드가 빠짐)
+    /// `displaySeconds` 뒤 저절로 풀린다 — 깃발이 다음 배너로 새지 않게 닫기 · 미룸 · 다음 장 · reset 도 푼다.
+    package func holdForMenu(_ open: Bool, megaphoneID: String) {
+        if open {
+            guard let showing = current, showing.megaphoneID == megaphoneID else { return }
+            menuHeldMegaphoneID = megaphoneID
+            pauseTimer()
+            menuHoldToken += 1
+            let token = menuHoldToken
+            schedule(MegaphoneBannerRules.displaySeconds) { [weak self] in
+                guard let self, self.menuHoldToken == token, self.menuHeldMegaphoneID == megaphoneID else { return }
+                self.releaseMenuHold()
+            }
+        } else {
+            guard menuHeldMegaphoneID == megaphoneID else { return }
+            releaseMenuHold()
+        }
+    }
+
+    private func releaseMenuHold() {
+        menuHeldMegaphoneID = nil
+        menuHoldToken += 1
+        resumeTimer()
+    }
+
+    /// 붙들기를 다시 세지 않고 지운다(배너가 내려가거나 바뀔 때).
+    private func clearMenuHold() {
+        if menuHeldMegaphoneID != nil { menuHeldMegaphoneID = nil }
+        menuHoldToken += 1
+    }
+
     /// 타이머를 멈춘다(맥: 마우스를 올림 · 폰: 누르고 있음).
     package func pauseTimer() {
         guard current != nil, !isTimerPaused else { return }
@@ -304,9 +387,9 @@ package final class MegaphoneBannerStore {
         timerToken += 1
     }
 
-    /// 다시 센다 — 남은 시간과 3초 중 긴 쪽.
+    /// 다시 센다 — 남은 시간과 3초 중 긴 쪽. ··· 메뉴가 붙들고 있으면 아무것도 안 한다(메뉴가 닫힐 때 다시 센다 — 머리말 ⑦).
     package func resumeTimer() {
-        guard current != nil, isTimerPaused else { return }
+        guard current != nil, isTimerPaused, !isMenuHeld else { return }
         isTimerPaused = false
         startTimer(after: max(pausedRemaining, MegaphoneBannerRules.resumeMinimum))
     }
@@ -323,6 +406,7 @@ package final class MegaphoneBannerStore {
             guard let showing = current else { return }
             timerToken += 1
             current = nil
+            clearMenuHold()
             if isTimerPaused { isTimerPaused = false }
             currentDeadline = nil
             queue.insert(showing, at: 0)
@@ -344,6 +428,8 @@ package final class MegaphoneBannerStore {
         current = nil
         queue = []
         isTimerPaused = false
+        menuHeldMegaphoneID = nil
+        menuHoldToken += 1
         unreadSummaryV2Missing = false
         lastRefreshFailed = false
         fromPushIDs = []
@@ -389,10 +475,11 @@ package final class MegaphoneBannerStore {
 
     // MARK: 줄 · 타이머
 
-    private static let localIDPrefix = "local-"
+    private static let localIDPrefix = MegaphoneBannerActions.localIDPrefix
 
-    /// 한 건을 줄에 넣는다. 같은 확성기가 떠 있거나 줄에 있으면 정보만 얹는다 · 이미 봤거나 묵었으면 버린다.
-    private func offer(_ banner: MegaphoneBanner, fromPush: Bool, atFront: Bool, now: Date) {
+    /// 한 건을 줄에 넣는다. 같은 확성기가 떠 있거나 줄에 있으면 정보만 얹는다 · 이미 봤거나(`ignoresSeen` 이 아니면) 묵었으면 버린다.
+    /// 내가 차단한 사람 것은 넣지 않는다(머리말 ⑦).
+    private func offer(_ banner: MegaphoneBanner, fromPush: Bool, atFront: Bool, now: Date, ignoresSeen: Bool = false) {
         if let showing = current, showing.megaphoneID == banner.megaphoneID {
             let merged = showing.merged(with: banner)
             if merged != showing { current = merged }
@@ -411,8 +498,9 @@ package final class MegaphoneBannerStore {
             if fromPush { fromPushIDs.insert(banner.megaphoneID) }
             return
         }
-        guard !hasSeen(megaphoneID: banner.megaphoneID),
+        guard ignoresSeen || !hasSeen(megaphoneID: banner.megaphoneID),
               MegaphoneBannerRules.isPresentable(createdAt: banner.createdAt, now: now, fromPush: fromPush) else { return }
+        if !banner.isOwn, let sender = banner.senderID, isSenderBlocked(sender) { return }
         if !banner.isOwn, suppressesBanner(banner) {
             recordSeen(banner.megaphoneID)
             return
@@ -442,6 +530,7 @@ package final class MegaphoneBannerStore {
         guard !queue.isEmpty else { return }
         let next = queue.removeFirst()
         currentFromPush = fromPushIDs.remove(next.megaphoneID) != nil
+        clearMenuHold()
         current = next
         if isTimerPaused { isTimerPaused = false }
         recordSeen(next.megaphoneID)

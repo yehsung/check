@@ -696,3 +696,202 @@ struct MegaphoneBannerStoreTests {
         #expect(mega.notice == "4분 뒤에 다시 보낼 수 있어요", "기준선: scope 없는 응답은 사람당 문구")
     }
 }
+
+// MARK: - 받은 배너 ··· (신고 · 차단 — 결재 #d_UMZl7FceLmbN · 대표 #d_XUlH4NKXHOvx · SPEC megaphone-report-1212 §5-1 · §9 · §12)
+
+private let mbThird = "00000000-0000-0000-0000-0000000000d4"
+
+@MainActor
+@Suite("확성기 배너 코어 — ··· 메뉴 붙들기 · 그 배너만 닫기 · 보낸 사람 빼기 · 알림 눌러 다시 띄우기 · 메뉴 표")
+struct MegaphoneBannerMenuTests {
+    // 없으면: 메뉴를 열어 둔 채 1분이 지나 배너와 함께 메뉴가 사라지거나, ··· 를 누르고 뗀 손짓이 3초 시계를 다시 거는 결함이 초록.
+    @Test("붙들기: 열린 동안 시계가 안 끝남 · 그동안 누르고 뗌(resume)은 무시 · 닫으면 남은 시간과 3초 중 긴 쪽 · 기준선: 안 붙들면 resume 이 다시 센다")
+    func menuHoldPausesAndIgnoresResume() async {
+        let item = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 10)])
+        let rig = mbMake("hold") { rpc, _, _ in rpc == "megaphone_inbox" ? item : nil }
+        await rig.store.refresh()
+        #expect(rig.store.current?.megaphoneID == "mega-a")
+        rig.timeline.advance(1)
+        rig.store.pauseTimer()                       // ··· 를 누르는 손가락(카드 손짓)
+        rig.store.holdForMenu(true, megaphoneID: "mega-a")
+        rig.store.resumeTimer()                      // 손가락을 뗌 — 메뉴가 열려 있으니 무시
+        #expect(rig.store.isMenuHeld && rig.store.isTimerPaused, "메뉴가 열렸는데 시계가 다시 돈다")
+        rig.timeline.advance(58)
+        #expect(rig.store.current?.megaphoneID == "mega-a", "메뉴가 열린 채 배너가 사라졌다")
+        rig.store.holdForMenu(false, megaphoneID: "mega-a")
+        #expect(!rig.store.isMenuHeld && !rig.store.isTimerPaused)
+        rig.timeline.advance(58.9)
+        #expect(rig.store.current != nil, "남은 59초를 센다")
+        rig.timeline.advance(0.1)
+        #expect(rig.store.current == nil)
+
+        // 기준선: 붙들기 없이 누르고 떼면 바로 다시 센다(지금 규칙).
+        let base = mbMake("hold-base") { rpc, _, _ in rpc == "megaphone_inbox" ? item : nil }
+        await base.store.refresh()
+        base.store.pauseTimer()
+        base.store.resumeTimer()
+        #expect(!base.store.isTimerPaused && !base.store.isMenuHeld)
+    }
+
+    // 없으면: SwiftUI 메뉴처럼 닫힘 알림이 안 오면 깃발이 남아 배너가 영영 안 닫히는 결함이 초록.
+    @Test("상한: 닫힘 알림이 없어도 60초 뒤 저절로 풀려 다시 센다 · 다른 id 붙들기는 무시")
+    func menuHoldCapsAtDisplaySeconds() async {
+        let item = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 10)])
+        let rig = mbMake("hold-cap") { rpc, _, _ in rpc == "megaphone_inbox" ? item : nil }
+        await rig.store.refresh()
+        rig.store.holdForMenu(true, megaphoneID: "mega-other")
+        #expect(!rig.store.isMenuHeld && rig.store.menuHeldMegaphoneID == nil, "떠 있지 않은 확성기로 붙들었다")
+        rig.timeline.advance(10)
+        rig.store.holdForMenu(true, megaphoneID: "mega-a")
+        rig.timeline.advance(MegaphoneBannerRules.displaySeconds - 0.1)
+        #expect(rig.store.isMenuHeld && rig.store.current != nil)
+        rig.timeline.advance(0.1)
+        #expect(!rig.store.isMenuHeld && !rig.store.isTimerPaused, "60초가 지나도 붙들기가 안 풀렸다")
+        rig.timeline.advance(49.9)
+        #expect(rig.store.current != nil, "남은 50초를 센다")
+        rig.timeline.advance(0.1)
+        #expect(rig.store.current == nil)
+    }
+
+    // 없으면: 고르며 카드가 빠져 닫힘 알림이 안 온 붙들기가 다음 배너로 새어, 다음 배너가 시트 · 대결 화면 위에 저절로 안 닫히고 남는 결함이 초록.
+    @Test("새지 않음: 닫기 · 미룸 · reset 뒤 붙들기가 꺼지고 다음 장은 1분 뒤 닫힌다")
+    func menuHoldDoesNotLeak() async {
+        let items = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 30), mbItem("msg-b", "mega-b", agoSeconds: 20),
+                             mbItem("msg-c", "mega-c", agoSeconds: 10)])
+        let rig = mbMake("hold-leak") { rpc, _, _ in rpc == "megaphone_inbox" ? items : nil }
+        let deferred = MBFlag(false)
+        rig.store.isBannerDeferred = { deferred.value }
+        await rig.store.refresh()
+        rig.store.holdForMenu(true, megaphoneID: "mega-a")
+        rig.store.dismissCurrent()
+        #expect(rig.store.menuHeldMegaphoneID == nil, "닫았는데 붙들기가 남았다")
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        #expect(rig.store.current?.megaphoneID == "mega-b" && !rig.store.isMenuHeld)
+        rig.store.resumeTimer()
+        rig.timeline.advance(MegaphoneBannerRules.displaySeconds)
+        #expect(rig.store.current == nil, "다음 장이 1분 뒤에 안 닫혔다 — 붙들기가 샜다")
+
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        #expect(rig.store.current?.megaphoneID == "mega-c")
+        rig.store.holdForMenu(true, megaphoneID: "mega-c")
+        deferred.value = true
+        rig.store.deferralChanged()
+        #expect(rig.store.current == nil && rig.store.menuHeldMegaphoneID == nil, "미뤄 내렸는데 붙들기가 남았다")
+        deferred.value = false
+        rig.store.deferralChanged()
+        #expect(rig.store.current?.megaphoneID == "mega-c" && !rig.store.isMenuHeld)
+        rig.timeline.advance(MegaphoneBannerRules.displaySeconds)
+        #expect(rig.store.current == nil, "미룸에서 돌아온 장이 1분 뒤에 안 닫혔다")
+
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        rig.store.presentOwn(body: "하나 더", senderName: "나")
+        rig.store.holdForMenu(true, megaphoneID: rig.store.current?.megaphoneID ?? "")
+        #expect(rig.store.isMenuHeld)
+        rig.store.reset()
+        #expect(rig.store.menuHeldMegaphoneID == nil && !rig.store.isMenuHeld)
+    }
+
+    // 없으면: 메뉴를 연 뒤 다음 장으로 바뀐 채 고르면 **다른 사람의** 배너가 닫히는 결함이 초록(SPEC §12-3).
+    @Test("dismiss(megaphoneID:): 그 확성기가 떠 있을 때만 닫는다 · 다른 배너는 그대로 · 줄에 되돌아가 있던 같은 확성기는 뺀다")
+    func dismissByIDClosesOnlyThatBanner() async {
+        let items = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 30), mbItem("msg-b", "mega-b", agoSeconds: 20)])
+        let rig = mbMake("dismiss-id") { rpc, _, _ in rpc == "megaphone_inbox" ? items : nil }
+        let deferred = MBFlag(false)
+        rig.store.isBannerDeferred = { deferred.value }
+        await rig.store.refresh()
+        rig.store.dismiss(megaphoneID: "mega-zzz")
+        #expect(rig.store.current?.megaphoneID == "mega-a", "다른 확성기 id 로 지금 배너를 닫았다")
+        rig.store.dismiss(megaphoneID: "mega-a")
+        #expect(rig.store.current == nil)
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        #expect(rig.store.current?.megaphoneID == "mega-b")
+
+        // 메뉴를 연 채 미룸으로 줄에 되돌아갔다 → 고르면 줄에서도 빠진다(시트를 닫는 순간 같은 배너가 또 뜨지 않게).
+        deferred.value = true
+        rig.store.deferralChanged()
+        #expect(rig.store.queue.first?.megaphoneID == "mega-b")
+        rig.store.dismiss(megaphoneID: "mega-b")
+        deferred.value = false
+        rig.store.deferralChanged()
+        #expect(rig.store.current == nil && rig.store.queue.isEmpty && rig.store.hasSeen(megaphoneID: "mega-b"))
+    }
+
+    // 없으면: 차단한 사람의 기다리던 확성기가 차단 직후 또 뜨는 결함이 초록.
+    @Test("dropSender: 그 사람 것은 줄에서 빠지고(대소문자 무시) 떠 있으면 닫힘 · 다른 사람 것은 남음")
+    func dropSenderRemovesOnlyThatPerson() async {
+        let items = mbReply([mbItem("msg-a", "mega-a", agoSeconds: 30, sender: mbOther),
+                             mbItem("msg-b", "mega-b", agoSeconds: 20, sender: mbThird),
+                             mbItem("msg-c", "mega-c", agoSeconds: 10, sender: mbOther)])
+        let rig = mbMake("drop") { rpc, _, _ in rpc == "megaphone_inbox" ? items : nil }
+        await rig.store.refresh()
+        #expect(rig.store.current?.megaphoneID == "mega-a" && rig.store.queue.map(\.megaphoneID) == ["mega-b", "mega-c"])
+        rig.store.dropSender(mbOther.uppercased())
+        #expect(rig.store.current == nil, "차단한 사람의 떠 있는 배너가 안 닫혔다")
+        #expect(rig.store.queue.map(\.megaphoneID) == ["mega-b"], "기준선: 다른 사람 것은 남는다")
+        #expect(rig.store.hasSeen(megaphoneID: "mega-c"))
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        #expect(rig.store.current?.megaphoneID == "mega-b")
+        rig.store.dropSender(mbOther)
+        #expect(rig.store.current?.megaphoneID == "mega-b", "다른 사람의 떠 있는 배너를 닫았다")
+    }
+
+    // 없으면: 앱을 열어 배너로 이미 본 확성기의 알림을 나중에 누르면 아무 일도 없어, 지난 목록이 빠진 뒤 그 글을 신고할 곳이 없는 결함이 초록(SPEC §12-1).
+    @Test("reopen: 알림을 누르면 본 것이어도 다시 뜬다 · 기준선: 앱 앞 푸시(reopen 아님)는 안 뜬다 · 차단한 사람 · 24시간 밖은 reopen 이어도 안 뜬다")
+    func reopenFromTappedNotification() async {
+        let rig = mbMake("reopen") { _, _, _ in nil }
+        rig.store.presentFromPush(megaphoneID: "mega-r", senderName: "보낸이", body: "📢 다시 볼 글", senderID: mbOther,
+                                  createdAt: mbWall0.addingTimeInterval(-3_600))
+        #expect(rig.store.current?.megaphoneID == "mega-r")
+        rig.store.dismissCurrent()
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+        #expect(rig.store.hasSeen(megaphoneID: "mega-r"))
+
+        rig.store.presentFromPush(megaphoneID: "mega-r", senderName: "보낸이", body: "📢 다시 볼 글", senderID: mbOther,
+                                  createdAt: mbWall0.addingTimeInterval(-3_600))
+        #expect(rig.store.current == nil, "기준선: 본 것은 앱 앞 푸시로 다시 안 뜬다")
+        rig.store.presentFromPush(megaphoneID: "mega-r", senderName: "보낸이", body: "📢 다시 볼 글", senderID: mbOther,
+                                  createdAt: mbWall0.addingTimeInterval(-3_600), reopen: true)
+        #expect(rig.store.current?.megaphoneID == "mega-r", "알림을 눌렀는데 본 확성기가 안 뜬다")
+        rig.store.dismissCurrent()
+        rig.timeline.advance(MegaphoneBannerRules.gap)
+
+        rig.store.isSenderBlocked = { $0 == mbOther }
+        rig.store.presentFromPush(megaphoneID: "mega-r", senderName: "보낸이", body: "📢 다시 볼 글", senderID: mbOther,
+                                  createdAt: mbWall0.addingTimeInterval(-3_600), reopen: true)
+        #expect(rig.store.current == nil && rig.store.queue.isEmpty, "차단한 사람의 확성기를 다시 띄웠다")
+        rig.store.isSenderBlocked = { _ in false }
+        rig.store.presentFromPush(megaphoneID: "mega-r", senderName: "보낸이", body: "📢 다시 볼 글", senderID: mbOther,
+                                  createdAt: mbWall0.addingTimeInterval(-25 * 3_600), reopen: true)
+        #expect(rig.store.current == nil, "24시간 밖인데 다시 띄웠다")
+    }
+
+    // 없으면: 내 배너 · 보낸 사람 모름에 ··· 가 서서 나를 신고하거나 'invalid' 로 끝나는 결함, 메뉴를 연 뒤 바뀐 장의 사람을 신고하는 결함이 초록.
+    @Test("메뉴 표(§3-1): 남의 글 [신고, 차단] · isOwn · 내 id(대문자) · 보낸 사람 없음 · local- 는 [] · 메시지 id 없음은 사람 신고 · 고를 때 대상 = 연 배너(같은 id 면 최신 값)")
+    func actionTable() {
+        let now = mbWall0
+        func banner(_ id: String = "mega-x", messageID: String? = "msg-x", sender: String? = mbOther, own: Bool = false) -> MegaphoneBanner {
+            MegaphoneBanner(messageID: messageID, megaphoneID: id, senderID: sender, senderName: "하늘", senderAvatarURL: nil,
+                            body: "오늘 6시에 같이 저녁 드실 분 계세요?", createdAt: now, isOwn: own)
+        }
+        #expect(MegaphoneBannerActions.items(for: banner(), me: mbMe) == [.report, .block])
+        #expect(MegaphoneBannerActions.items(for: banner(own: true), me: mbMe).isEmpty)
+        #expect(MegaphoneBannerActions.items(for: banner(sender: mbMe.uppercased()), me: mbMe).isEmpty, "서버가 대문자로 줘도 내 글이다")
+        #expect(MegaphoneBannerActions.items(for: banner(sender: nil), me: mbMe).isEmpty)
+        #expect(MegaphoneBannerActions.items(for: banner(sender: " "), me: mbMe).isEmpty)
+        #expect(MegaphoneBannerActions.items(for: banner("local-123"), me: mbMe).isEmpty)
+        let target = MegaphoneBannerActions.target(for: banner(), me: mbMe)
+        #expect(target == MegaphoneBannerTarget(megaphoneID: "mega-x", peerID: mbOther, peerName: "하늘", messageID: "msg-x",
+                                                body: "오늘 6시에 같이 저녁 드실 분 계세요?"))
+        let pushOnly = MegaphoneBannerActions.target(for: banner(messageID: nil), me: mbMe)
+        #expect(pushOnly != nil && pushOnly?.messageID == nil, "메시지 id 없음은 사람 신고로 접힌다(대상은 선다)")
+        #expect(MegaphoneBannerActions.target(for: banner(messageID: ""), me: mbMe)?.messageID == nil)
+
+        let opened = banner(messageID: nil)
+        let refreshed = banner(messageID: "msg-filled")
+        #expect(MegaphoneBannerActions.chosen(opened: opened, current: refreshed).messageID == "msg-filled", "같은 확성기면 채워진 최신 값")
+        let other = banner("mega-other", sender: mbThird)
+        #expect(MegaphoneBannerActions.chosen(opened: opened, current: other) == opened, "바뀐 장을 대상으로 읽었다")
+        #expect(MegaphoneBannerActions.chosen(opened: opened, current: nil) == opened)
+        #expect(MegaphoneBannerAction.allCases == [.report, .block], "메뉴는 두 줄(대표 #d_XUlH4NKXHOvx)")
+    }
+}

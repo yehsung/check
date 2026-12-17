@@ -1,6 +1,6 @@
 # 아잉체크 랜딩
 
-아잉체크(aing-check) 공개 랜딩페이지. Next.js 16 App Router + TypeScript + Tailwind 4. 배포는 Vercel(루트 디렉터리 `landing/`), 운영 주소 https://aing-check.vercel.app.
+아잉체크(aing-check) 공개 랜딩페이지. Next.js 16 App Router + TypeScript + Tailwind 4. 배포는 Vercel(루트 디렉터리 `landing/`), 운영 주소 https://aing-check.com(2026-12-17 부터 · 옛 주소 https://aing-check.vercel.app 은 새 주소로 넘긴다 — 앱 열기 파일·초대 링크 /g 는 옛 주소에서 그대로).
 
 ## 실행
 

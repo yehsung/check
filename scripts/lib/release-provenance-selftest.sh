@@ -22,11 +22,15 @@ G() { git -C "$SRC" -c user.name=selftest -c user.email=selftest@example.invalid
 
 # ---- 1. 가짜 소스 저장소
 SRC="$WORK/src"
-mkdir -p "$SRC/Sources/App" "$SRC/scripts" "$SRC/docs"
+mkdir -p "$SRC/Sources/App" "$SRC/Tests/AppTests" "$SRC/scripts" "$SRC/docs" "$SRC/packaging/appicon" "$SRC/landing"
 echo 'print("hi")' > "$SRC/Sources/App/main.swift"
+echo 'func testA() {}' > "$SRC/Tests/AppTests/A.swift"
 echo '// swift-tools-version: 6.0' > "$SRC/Package.swift"
 echo '#!/bin/bash' > "$SRC/scripts/build-local.sh"
+echo '#!/bin/bash' > "$SRC/scripts/package-notarized.sh"
+printf 'icns-1' > "$SRC/packaging/appicon/AppIcon.icns"
 echo 'doc' > "$SRC/docs/a.md"
+echo 'page' > "$SRC/landing/page.tsx"
 git init -q "$SRC"
 G add -A && G commit -q -m init
 C1="$(G rev-parse HEAD)"
@@ -54,6 +58,20 @@ echo 'x' > "$SRC/Package.resolved"
 aing_read_source_state "$SRC" 2>/dev/null
 check "Package.resolved 새 파일 → dirty=true" '[[ "$AING_SOURCE_DIRTY" == true ]]'
 mv "$SRC/Package.resolved" "$WORK/Package.resolved.moved"
+printf 'icns-uncommitted' > "$SRC/packaging/appicon/AppIcon.icns"
+aing_read_source_state "$SRC" 2>/dev/null
+check "packaging/appicon/AppIcon.icns 수정 → dirty=true (번들에 복사된다)" '[[ "$AING_SOURCE_DIRTY" == true ]]'
+G checkout -q -- packaging/appicon/AppIcon.icns
+echo 'x' >> "$SRC/scripts/package-notarized.sh"
+aing_read_source_state "$SRC" 2>/dev/null
+check "scripts/package-notarized.sh 수정 → dirty=true (서명 옵션)" '[[ "$AING_SOURCE_DIRTY" == true ]]'
+G checkout -q -- scripts/package-notarized.sh
+echo 'func testB() {}' >> "$SRC/Tests/AppTests/A.swift"
+echo 'func testC() {}' > "$SRC/Tests/AppTests/C.swift"
+aing_read_source_state "$SRC" 2>/dev/null
+check "Tests 수정 · 새 시험 파일은 dirty 가 아니다(바이너리 입력 아님)" '[[ "$AING_SOURCE_DIRTY" == false ]]'
+G checkout -q -- Tests/AppTests/A.swift
+mv "$SRC/Tests/AppTests/C.swift" "$WORK/C.swift.moved"
 aing_read_source_state "$SRC" 2>/dev/null
 check "되돌린 뒤 다시 깨끗" '[[ "$AING_SOURCE_DIRTY" == false ]]'
 mkdir -p "$WORK/not-git"
@@ -105,10 +123,54 @@ OUT="$(problems "$A/aing-check.zip" "$A/build-provenance.json" 1 "$A/aing-check.
 check "문제 0 이면 아무것도 찍지 않는다" '[[ -z "$OUT" ]]'
 check "판이 다르면 문제" '! aing_release_provenance_problems "$SRC" "$A/aing-check.zip" "$A/build-provenance.json" 9.9.8 999 v9.9.8 1 >/dev/null'
 check "build 가 다르면 문제" '! aing_release_provenance_problems "$SRC" "$A/aing-check.zip" "$A/build-provenance.json" 9.9.9 998 v9.9.9 1 >/dev/null'
-echo 'more' > "$SRC/docs/b.md"; G add docs/b.md; G commit -q -m second
+# 패키징(C1) 뒤 출시 가지에 커밋이 더 들어온다 — 0.4.5 · 0.4.6.1(시험 커밋) · 0.4.7(main 문서 머지) 꼴. 가지 이름은 rel.
+G checkout -q -b rel
+echo 'more' > "$SRC/docs/b.md"; G add docs/b.md; G commit -q -m docs
 C2="$(G rev-parse HEAD)"
+check "관계: 같은 커밋 → same" '[[ "$(aing_commit_relation "$SRC" "$C1" "$C1")" == same ]]'
+check "관계: 문서만 바뀐 후손 → descendant" '[[ "$(aing_commit_relation "$SRC" "$C1" "$C2")" == descendant ]]'
+check "패키징 뒤 문서 커밋(HEAD 의 조상 · 바이너리 입력 같음) → 통과" 'problems "$A/aing-check.zip" "$A/build-provenance.json" 1 "$A/aing-check.dmg" >/dev/null'
+echo 'func testD() {}' >> "$SRC/Tests/AppTests/A.swift"; G add Tests; G commit -q -m test-only
+check "패키징 뒤 시험만 고친 커밋 → 통과(Tests 는 바이너리 입력 아님)" 'problems "$A/aing-check.zip" "$A/build-provenance.json" 1 >/dev/null'
+# main 쪽: C1 에서 갈라져 문서·랜딩만 고친 가지를 출시 가지에 합친다(0.4.7: 958ea98c0 패키징 → a1f720d7b 머지).
+G checkout -q -b side "$C1"
+echo 'new domain' >> "$SRC/landing/page.tsx"; echo 'readme' > "$SRC/docs/c.md"; G add landing docs; G commit -q -m side-docs
+G checkout -q rel
+G merge -q --no-ff --no-edit side
+CM="$(G rev-parse HEAD)"
+check "main 문서를 합친 머지 커밋 HEAD → 통과(0.4.7 꼴)" 'problems "$A/aing-check.zip" "$A/build-provenance.json" 1 >/dev/null'
 OUT="$(problems "$A/aing-check.zip" "$A/build-provenance.json" 1)"
-check "HEAD 가 앞서 가면(다른 커밋) 문제 — HEAD 언급" '[[ "$OUT" == *HEAD* ]]'
+check "통과면 아무것도 찍지 않는다(머지 HEAD)" '[[ -z "$OUT" ]]'
+G checkout -q -b icon "$CM"
+printf 'icns-2' > "$SRC/packaging/appicon/AppIcon.icns"; G add packaging; G commit -q -m icon
+check "관계: 아이콘이 바뀐 후손 → inputs-changed" '[[ "$(aing_commit_relation "$SRC" "$C1" "$(G rev-parse HEAD)")" == inputs-changed ]]'
+OUT="$(problems "$A/aing-check.zip" "$A/build-provenance.json" 1)"
+check "패키징 뒤 AppIcon.icns 커밋 → 문제(바이너리 입력 · HEAD 언급)" '[[ "$OUT" == *"바이너리 입력"* && "$OUT" == *HEAD* ]]'
+G checkout -q rel
+echo 'print("y")' >> "$SRC/Sources/App/main.swift"; G add Sources; G commit -q -m code
+OUT="$(problems "$A/aing-check.zip" "$A/build-provenance.json" 1)"
+check "패키징 뒤 Sources 커밋 → 문제(바이너리 입력)" '[[ "$OUT" == *"바이너리 입력"* ]]'
+G checkout -q -b back "$CM"
+echo 'print("y")' >> "$SRC/Sources/App/main.swift"; G add Sources; G commit -q -m code-then
+G revert --no-edit HEAD >/dev/null
+check "관계: Sources 를 바꿨다 되돌린 후손 → descendant(git diff 는 끝 상태만 본다)" '[[ "$(aing_commit_relation "$SRC" "$C1" "$(G rev-parse HEAD)")" == descendant ]]'
+G checkout -q --orphan orphan
+G commit -q -m same-tree-other-history
+check "관계: 같은 내용의 다른 역사(조상 아님) → not-ancestor" '[[ "$(aing_commit_relation "$SRC" "$C1" "$(G rev-parse HEAD)")" == not-ancestor ]]'
+OUT="$(problems "$A/aing-check.zip" "$A/build-provenance.json" 1)"
+check "zip 의 커밋이 HEAD 의 조상이 아니면 문제" '[[ "$OUT" == *"조상이 아니다"* ]]'
+check "관계: 저장소에 없는 커밋 → unknown" '[[ "$(aing_commit_relation "$SRC" 0123456789abcdef0123456789abcdef01234567 "$C1")" == unknown ]]'
+check "관계: 40자 커밋이 아니면 → unknown" '[[ "$(aing_commit_relation "$SRC" unknown "$C1")" == unknown && "$(aing_commit_relation "$SRC" "$C1" "")" == unknown ]]'
+X="$WORK/foreign"; mkdir -p "$X"
+make_app "$X" 0123456789abcdef0123456789abcdef01234567 false 9.9.9 999
+aing_write_provenance "$X/build-provenance.json" "$X/aing-check.zip" 2>/dev/null
+OUT="$(problems "$X/aing-check.zip" "$X/build-provenance.json" 1)"
+check "zip 의 커밋이 이 저장소에 없으면 문제(견주지 못함)" '[[ "$OUT" == *"견주지 못했다"* ]]'
+ORPHAN="$(G rev-parse HEAD)"
+# set -e 셸(build-local.sh · release-brew.sh)에서 git 의 1(조상 아님 · 다름)이 셸을 끝내면 안 된다.
+sete_relation() { /bin/bash -c 'set -euo pipefail; source "$1"; aing_commit_relation "$2" "$3" "$4"; echo after' _ "$HERE/release-provenance.sh" "$SRC" "$1" "$2"; }
+check "set -e 셸에서도 관계 판정(not-ancestor · inputs-changed)이 셸을 끝내지 않는다" '[[ "$(sete_relation "$C1" "$ORPHAN" | tr "\n" " ")" == "not-ancestor after " && "$(sete_relation "$C1" "$(G rev-parse icon)" | tr "\n" " ")" == "inputs-changed after " ]]'
+G checkout -q rel
 check "--server-only(require_head=0)는 HEAD 를 안 본다" 'problems "$A/aing-check.zip" "$A/build-provenance.json" 0 >/dev/null'
 # 태그 이름은 시나리오마다 따로 만든다(가짜 저장소에서도 태그를 지우지 않는다).
 G tag -a v9.9.9-other "$C2" -m other
@@ -203,6 +265,49 @@ assets_added() { has_code scripts/release-brew.sh 'RELEASE_ASSETS+=("$PROVENANCE
 check "release-brew.sh: 태그를 zip 의 소스 커밋에 건다" 'tag_on_source'
 check "release-brew.sh: 출처 기록 · SHA256SUMS 를 자산에 붙인다" 'assets_added'
 check "MAS 플래그를 모른다(V0351MASPackagingTests 와 같은 규칙)" '[[ "$(grep -v "^[[:space:]]*#" "$REPO_ROOT/scripts/lib/release-provenance.sh" | grep -c -e CHECK_MAS -e .build-mas -e dist/mas)" == 0 ]]'
+PN_PRE="$(code_lines scripts/package-notarized.sh | grep -m1 'AING_SOURCE_DIRTY" == "true"' | cut -d: -f1)"
+PN_IDENT="$(code_lines scripts/package-notarized.sh | grep -m1 'security find-identity' | cut -d: -f1)"
+PN_RM="$(code_lines scripts/package-notarized.sh | grep -m1 'rm -f "$PROVENANCE_JSON"' | cut -d: -f1)"
+PN_BUILD="$(code_lines scripts/package-notarized.sh | grep -m1 'scripts/build-local.sh" | tail' | cut -d: -f1)"
+check "package-notarized.sh: 지난 출처 기록은 dirty 사전 확인 · 인증서 확인 뒤, 빌드 바로 앞에서 걷는다" '[[ -n "$PN_RM" && -n "$PN_PRE" && "$PN_PRE" -lt "$PN_IDENT" && "$PN_IDENT" -lt "$PN_RM" && "$PN_RM" -lt "$PN_BUILD" ]]'
+check "package-notarized.sh: 출처 기록을 걷는 줄은 하나뿐" '[[ "$(code_lines scripts/package-notarized.sh | grep -c "rm -f \"\$PROVENANCE_JSON\"")" == 1 ]]'
+has_build_relation() { has_code scripts/build-local.sh 'aing_commit_relation "$ROOT" "$BUILD_SOURCE_COMMIT" "$AING_SOURCE_COMMIT"'; }
+check "build-local.sh: 빌드 중 HEAD 가 움직이면 관계로 판정한다(움직임만으로 dirty 아님)" 'has_build_relation'
+check "출처 경로에 AppIcon.icns 가 있고 Tests 는 없다" '[[ " ${AING_PROVENANCE_PATHS[*]} " == *" packaging/appicon/AppIcon.icns "* && " ${AING_PROVENANCE_PATHS[*]} " != *" Tests "* ]]'
+ICON_COPY="$(code_lines scripts/build-local.sh | grep -c 'cp "$ROOT/packaging/appicon/AppIcon.icns"')"
+check "build-local.sh 가 번들에 복사하는 저장소 파일(아이콘)이 출처 경로에 있다" '[[ "$ICON_COPY" == 1 ]]'
+
+echo "[7] 실제 저장소 재생 — 지난 출시(0.4.5 · 0.4.6.1 · 0.4.7)의 '패키징 뒤 커밋'"
+# 커밋이 이 저장소에 없으면(얕은 클론 등) 건너뛴다 — 통과로도 실패로도 세지 않는다.
+real_rel() {  # <기대> <설명> <from> <to>
+  local want="$1" from to
+  if ! from="$(git -C "$REPO_ROOT" rev-parse --verify -q "$3^{commit}" 2>/dev/null)" \
+     || ! to="$(git -C "$REPO_ROOT" rev-parse --verify -q "$4^{commit}" 2>/dev/null)"; then
+    echo "  건너뜀: $2 — 커밋 $3 / $4 이 이 저장소에 없다"
+    return 0
+  fi
+  check "$2 → $want" '[[ "$(aing_commit_relation "$REPO_ROOT" "$from" "$to")" == "$want" ]]'
+}
+real_rel descendant "0.4.7: 패키징 958ea98c0 → 릴리스 HEAD a1f720d7b(main 문서 머지)" 958ea98c0 a1f720d7b
+real_rel descendant "0.4.6.1 꼴: c07fdada4 → a6db35f0c(시험 커밋 둘)" c07fdada4 a6db35f0c
+real_rel descendant "0.4.5 꼴: e2a00dd1f → ba6233f90(시험 게이트 커밋)" e2a00dd1f ba6233f90
+real_rel inputs-changed "반례: 0.4.6.1(a6db35f0c) → 0.4.7(958ea98c0) 는 소스가 바뀌었다" a6db35f0c 958ea98c0
+real_rel not-ancestor "반례: 거꾸로(a1f720d7b → 958ea98c0)" a1f720d7b 958ea98c0
+if git -C "$REPO_ROOT" rev-parse --verify -q '958ea98c0^{commit}' >/dev/null 2>&1 && git -C "$REPO_ROOT" rev-parse --verify -q 'a1f720d7b^{commit}' >/dev/null 2>&1; then
+  # 0.4.7 을 사전점검 그대로 재생: zip 의 커밋 = 958ea98c0, 릴리스하는 작업 트리의 HEAD = a1f720d7b(임시 워크트리 없이 —
+  # 이 저장소 객체를 빌려 쓰는 가짜 클론을 만들고 HEAD 만 a1f720d7b 로 둔다).
+  R="$WORK/replay-0407"
+  git clone -q --no-checkout --shared "$REPO_ROOT" "$R" 2>/dev/null
+  git -C "$R" update-ref --no-deref HEAD "$(git -C "$REPO_ROOT" rev-parse a1f720d7b)"
+  Z="$WORK/z0407"; mkdir -p "$Z"
+  make_app "$Z" "$(git -C "$REPO_ROOT" rev-parse 958ea98c0)" false 0.4.7 151
+  aing_write_provenance "$Z/build-provenance.json" "$Z/aing-check.zip" "$Z/aing-check.dmg" 2>/dev/null
+  OUT="$(aing_release_provenance_problems "$R" "$Z/aing-check.zip" "$Z/build-provenance.json" 0.4.7 151 v0.4.7-replay 1 "$Z/aing-check.dmg")"; RC=$?
+  check "0.4.7 재생: 사전점검 통과(예전엔 'HEAD 와 다르다'로 멈췄다)" '[[ "$RC" == 0 && -z "$OUT" ]]'
+  check "0.4.7 재생: 태그를 걸 커밋은 zip 의 소스 커밋 958ea98c0" '[[ "$(aing_zip_plist_value "$Z/aing-check.zip" AingSourceCommit)" == "$(git -C "$REPO_ROOT" rev-parse 958ea98c0)" ]]'
+else
+  echo "  건너뜀: 0.4.7 사전점검 재생 — 커밋이 이 저장소에 없다"
+fi
 
 echo
 echo "통과 $PASS · 실패 $FAIL  (작업 폴더 $WORK)"

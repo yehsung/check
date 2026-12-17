@@ -10,7 +10,8 @@
 #   1) 사전점검 — gh 로그인, CHANGELOG.md 의 이번 버전 패치노트(서버 노트 규칙 포함), GH_OWNER,
 #      공증된 dist/aing-check.zip(스테이플 검증 · 내부 버전 · 내부 build),
 #      공증된 dist/aing-check.dmg(스테이플 검증 · 읽기 전용으로 마운트해 내부 앱 버전 · build 가 zip 과 같은지),
-#      소스 출처(zip 안 AingSourceCommit 이 이 작업 트리의 HEAD · 이미 있는 태그와 같고 AingSourceDirty=false,
+#      소스 출처(zip 안 AingSourceCommit 이 이 작업 트리의 HEAD 와 같거나 — 패키징 뒤 시험·문서 커밋이나 main 머지가 들어온 경우 —
+#      HEAD 의 조상이면서 그 사이 바이너리 입력이 하나도 안 바뀌었는지, 이미 있는 태그와 같은지, AingSourceDirty=false,
 #      zip·dmg sha256 이 dist/build-provenance.json 과 같은지), 이미 있는 릴리즈의 자산(sha256 비교),
 #      tap 저장소, 서버의 현재 릴리스(build 역행 차단).
 #      전부 부수효과보다 앞이다 — 하나라도 어긋나면 아무것도 건드리지 않고 멈춘다.
@@ -441,10 +442,12 @@ else
   fi
 fi
 
-# 사전점검: 소스 출처(provenance). 이 zip 이 어느 커밋에서 미커밋 소스 없이 빌드됐고, 그 커밋이 지금 HEAD · (이미 있으면) 태그와
-# 같으며, 패키징 뒤 zip · DMG 가 바뀌지 않았는지(dist/build-provenance.json 의 sha256) 본다. 여러 세션이 한 체크아웃을 같이 쓰므로
-# 남의 미커밋이 섞인 바이너리나 다른 커밋의 바이너리가 이 태그로 나가지 않게 막는다. --server-only 는 태그·자산을 만들지 않으므로
-# HEAD 대조만 건너뛴다(태그 · dirty · sha256 대조는 그대로).
+# 사전점검: 소스 출처(provenance). 이 zip 이 어느 커밋에서 미커밋 소스 없이 빌드됐고, 그 커밋이 지금 HEAD 와 같거나 HEAD 의
+# 조상이면서 그 사이 바이너리 입력(AING_PROVENANCE_PATHS)이 하나도 안 바뀌었고, (이미 있으면) 태그와 같으며, 패키징 뒤 zip · DMG 가
+# 바뀌지 않았는지(dist/build-provenance.json 의 sha256) 본다. 여러 세션이 한 체크아웃을 같이 쓰므로 남의 미커밋이 섞인 바이너리나
+# 다른 커밋의 바이너리가 이 태그로 나가지 않게 막는다. 패키징 뒤 시험만 고친 커밋이나 main 문서를 합친 머지(0.4.5 · 0.4.6.1 · 0.4.7
+# 이 그랬다)는 다시 서명·공증하지 않고 낸다 — 태그는 아래에서 HEAD 가 아니라 zip 의 소스 커밋에 건다.
+# --server-only 는 태그·자산을 만들지 않으므로 HEAD 대조만 건너뛴다(태그 · dirty · sha256 대조는 그대로).
 PROVENANCE="$ROOT/dist/build-provenance.json"
 SOURCE_COMMIT="$ZIP_COMMIT"
 log "사전점검: 소스 출처 — zip 의 커밋 · dirty · $PROVENANCE"
@@ -454,7 +457,16 @@ if [[ -f "$ZIP" ]]; then
   REQUIRE_HEAD=1
   if [[ "$SERVER_ONLY" -eq 1 ]]; then REQUIRE_HEAD=0; fi
   if PROVENANCE_PROBLEMS="$(aing_release_provenance_problems "$ROOT" "$ZIP" "$PROVENANCE" "$VERSION" "$BUILD" "$TAG" "$REQUIRE_HEAD" "$PROVENANCE_DMG")"; then
-    log "소스 출처 확인됨: commit $SOURCE_COMMIT · dirty=false · sha256 == 출처 기록$( [[ "$REQUIRE_HEAD" -eq 1 ]] && echo " · == HEAD")"
+    HEAD_NOTE=""
+    if [[ "$REQUIRE_HEAD" -eq 1 ]]; then
+      RELEASE_HEAD="$(git --no-optional-locks -C "$ROOT" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+      if [[ "$(aing_commit_relation "$ROOT" "$SOURCE_COMMIT" "$RELEASE_HEAD")" == "same" ]]; then
+        HEAD_NOTE=" · == HEAD"
+      else
+        HEAD_NOTE=" · HEAD(${RELEASE_HEAD:0:12})의 조상, 그 사이 바이너리 입력 바뀜 없음 — 태그는 소스 커밋에"
+      fi
+    fi
+    log "소스 출처 확인됨: commit $SOURCE_COMMIT · dirty=false · sha256 == 출처 기록$HEAD_NOTE"
   else
     while IFS= read -r PROVENANCE_PROBLEM; do
       if [[ -n "$PROVENANCE_PROBLEM" ]]; then missing "$PROVENANCE_PROBLEM"; fi
@@ -609,7 +621,8 @@ else
     # 사전점검이 그 태그가 zip 의 소스 커밋을 가리키는지 이미 봤다(다르면 실제 실행은 거기서 멈췄다).
     warn "태그 $TAG 이(가) 이미 존재합니다. 태그 생성을 건너뜁니다 (멱등)."
   else
-    # HEAD 가 아니라 **zip 을 만든 커밋**에 건다 — 사전점검이 둘이 같음을 확인했지만, 태그가 가리키는 것은 산출물의 출처다.
+    # HEAD 가 아니라 **zip 을 만든 커밋**에 건다 — 사전점검이 둘이 같거나 바이너리 입력이 같은 조상임을 확인했다. 태그가 가리키는
+    # 것은 산출물의 출처다(패키징 뒤 들어온 시험·문서 커밋은 태그에 없다).
     [[ -n "$SOURCE_COMMIT" || "$DRY_RUN" -eq 1 ]] || die "zip 의 소스 커밋을 모릅니다 — 태그를 만들지 않습니다."
     run git tag -a "$TAG" "${SOURCE_COMMIT:-<zip 의 소스 커밋>}" -m "aing-check $VERSION"
   fi

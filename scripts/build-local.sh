@@ -12,8 +12,9 @@ if [[ -z "${CHECK_SUPABASE_ANON_KEY:-}" && -f "$ROOT/.env.local" ]]; then
 fi
 
 # 소스 출처(provenance) — 이 앱이 **이 작업 트리(워크트리)** 의 어느 커밋에서, 미커밋 소스 없이 만들어졌는지를 아래에서
-# Info.plist 에 적는다(AingSourceCommit · AingSourceDirty). 빌드 **전** 상태를 재고, 빌드 뒤 한 번 더 재서 그 사이 바뀌었으면
-# dirty 로 친다. package-notarized.sh 는 dirty 면 멈추고, release-brew.sh 는 커밋이 HEAD·태그와 같고 dirty 가 아니어야 낸다.
+# Info.plist 에 적는다(AingSourceCommit · AingSourceDirty). 빌드 **전** 상태를 재고, 빌드 뒤 한 번 더 재서 바이너리 입력이
+# 바뀌었으면 dirty 로 친다(HEAD 가 움직인 것만으로는 아니다 — 아래). package-notarized.sh 는 dirty 면 멈추고, release-brew.sh 는
+# 커밋이 HEAD 와 같거나 바이너리 입력이 같은 조상이고 태그와 같고 dirty 가 아니어야 낸다.
 source "$ROOT/scripts/lib/release-provenance.sh"
 aing_read_source_state "$ROOT"
 BUILD_SOURCE_COMMIT="$AING_SOURCE_COMMIT"
@@ -170,12 +171,19 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-# 소스 출처를 Info.plist 에 적는다 — **서명 전**이어야 한다(Info.plist 는 서명이 봉인한다). 빌드 중에 HEAD 가 움직였거나
-# 출처 경로에 미커밋이 생겼으면 이 앱은 그 커밋 그대로가 아니다 — dirty 로 적는다.
+# 소스 출처를 Info.plist 에 적는다 — **서명 전**이어야 한다(Info.plist 는 서명이 봉인한다). 출처 경로에 미커밋이 생겼으면
+# 이 앱은 그 커밋 그대로가 아니다 — dirty 로 적는다. 빌드 중에 HEAD 가 움직였어도(메인 체크아웃에서 다른 세션이 문서·시험을
+# 커밋하는 일은 흔하다) 빌드 시작 커밋이 새 HEAD 의 조상이고 그 사이 바이너리 입력이 하나도 안 바뀌었으면 같은 바이너리다 —
+# 빌드 시작 커밋을 적고 dirty 로 치지 않는다. 다른 가지로 갔거나 입력이 바뀌었거나 판정을 못 하면 dirty 다.
 aing_read_source_state "$ROOT"
 if [[ "$AING_SOURCE_COMMIT" != "$BUILD_SOURCE_COMMIT" ]]; then
-  echo "경고: 빌드하는 동안 HEAD 가 ${BUILD_SOURCE_COMMIT:0:12} → ${AING_SOURCE_COMMIT:0:12} 로 바뀌었다 — dirty 로 적는다" >&2
-  BUILD_SOURCE_DIRTY="true"
+  HEAD_MOVE="$(aing_commit_relation "$ROOT" "$BUILD_SOURCE_COMMIT" "$AING_SOURCE_COMMIT")"
+  if [[ "$HEAD_MOVE" == "descendant" ]]; then
+    echo "알림: 빌드하는 동안 HEAD 가 ${BUILD_SOURCE_COMMIT:0:12} → ${AING_SOURCE_COMMIT:0:12} 로 앞서 갔지만 바이너리 입력은 같다 — 빌드 시작 커밋을 적는다" >&2
+  else
+    echo "경고: 빌드하는 동안 HEAD 가 ${BUILD_SOURCE_COMMIT:0:12} → ${AING_SOURCE_COMMIT:0:12} 로 바뀌었다($HEAD_MOVE) — dirty 로 적는다" >&2
+    BUILD_SOURCE_DIRTY="true"
+  fi
 fi
 if [[ "$AING_SOURCE_DIRTY" == "true" ]]; then
   BUILD_SOURCE_DIRTY="true"

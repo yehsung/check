@@ -3,8 +3,9 @@
 # 선행 조건:
 #   1) 키체인에 "Developer ID Application" 인증서 존재 (Xcode > Accounts > Manage Certificates)
 #   2) xcrun notarytool store-credentials check-notary --apple-id <애플ID> --team-id <팀ID> --password <앱암호> 1회 실행
-# 소스 출처: 출처 경로(Sources·Tests·Package.swift·Package.resolved·Resources·scripts/build-local.sh)에 미커밋이 있으면
-#   서명·공증 전에 멈춘다. 로컬 시험용으로만 ALLOW_DIRTY_BUILD=1 로 넘길 수 있다 — 그 산출물은 release-brew.sh 가 거절한다.
+# 소스 출처: 출처 경로(바이너리 입력 — scripts/lib/release-provenance.sh 의 AING_PROVENANCE_PATHS: Sources · Package.swift ·
+#   Package.resolved · Resources · packaging/appicon/AppIcon.icns · 패키징 스크립트)에 미커밋이 있으면 서명·공증 전에 멈춘다.
+#   로컬 시험용으로만 ALLOW_DIRTY_BUILD=1 로 넘길 수 있다 — 그 산출물은 release-brew.sh 가 거절한다.
 #   끝나면 dist/build-provenance.json(판 · build · 커밋 · dirty · zip/dmg sha256 · 시각)을 쓴다.
 set -euo pipefail
 
@@ -17,8 +18,6 @@ fi
 
 source "$ROOT/scripts/lib/release-provenance.sh"
 PROVENANCE_JSON="$ROOT/dist/build-provenance.json"
-# 지난 패키징의 기록이 새 zip 의 기록처럼 읽히지 않게 먼저 걷는다(중간에 멈추면 기록이 없어 release-brew 가 멈춘다).
-rm -f "$PROVENANCE_JSON" "$PROVENANCE_JSON.tmp"
 
 # 빠른 사전 확인 — 빌드(몇 분)·공증(몇 분) 전에 멈춘다. 정본 판정은 아래에서 build-local.sh 가 앱에 적은 값으로 한 번 더 한다.
 aing_read_source_state "$ROOT"
@@ -39,6 +38,10 @@ if [[ -z "$IDENTITY" ]]; then
 fi
 echo "서명 인증서: $IDENTITY" >&2
 
+# 지난 패키징의 기록이 새 zip 의 기록처럼 읽히지 않게, 빌드(= dist/ 를 새로 쓰기) 바로 앞에서 걷는다. 위 사전 확인·인증서
+# 확인에서 멈춘 실행은 기록을 건드리지 않는다 — 이미 공증된 zip 의 기록이 남아 release-brew 가 그대로 낼 수 있다(codex 리뷰 O01).
+# 여기서부터 중간에 멈추면 기록이 없어 release-brew 가 멈춘다(새 zip 과 옛 기록이 섞이지 않는다).
+rm -f "$PROVENANCE_JSON" "$PROVENANCE_JSON.tmp"
 APP_PATH="$("$ROOT/scripts/build-local.sh" | tail -n 1)"
 
 # 정본 판정: build-local.sh 가 서명 전에 앱에 적은 출처. 빌드 사이에 미커밋이 생겼어도 여기서 잡는다.

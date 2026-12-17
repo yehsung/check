@@ -135,7 +135,7 @@ test('LINKS: 그룹·테스터 주소 0 · 스토어 주소(지역 코드 없음
     assert.ok(!src.includes('play.google.com'), `${path} 가 스토어 주소 글자를 쓴다`);
     if (src.includes('LINKS.androidStore')) users.push(path);
   }
-  assert.deepEqual(users.sort(), ['app/g/[code]/InviteActions.tsx', 'components/install/InstallChooser.tsx', 'components/ui/DownloadCTA.tsx', 'components/ui/PlayStoreBadge.tsx']);
+  assert.deepEqual(users.sort(), ['app/g/[code]/InviteActions.tsx', 'app/g/[code]/page.tsx', 'components/install/InstallChooser.tsx', 'components/ui/DownloadCTA.tsx', 'components/ui/PlayStoreBadge.tsx']);
 });
 
 test('선택 창 휴대폰 줄 글자 = ANDROID_COPY 를 가리킨다(정본 하나)', () => {
@@ -170,8 +170,8 @@ test('QR 자산 brand/qr-android-beta(/#android)는 파이프라인에 남는다
   assert.match(BADGE, /const RATIO = 646 \/ 192;/);
 });
 
-test('소스 계약 — PlayStoreBadge: AppStoreBadge 와 같은 꼴(LINKS.androidStore 새 탭 · 사방 여백 = 높이/4 · alt = 배지 글자 · lazy)', () => {
-  assert.match(BADGE, /href=\{LINKS\.androidStore\}\s+target="_blank"\s+rel="noopener noreferrer"\s+data-placement=\{placement\}/);
+test('소스 계약 — PlayStoreBadge: AppStoreBadge 와 같은 꼴(LINKS.androidStore 새 탭 — 초대 페이지만 href 로 초대 실은 주소 · 사방 여백 = 높이/4 · alt = 배지 글자 · lazy)', () => {
+  assert.match(BADGE, /href=\{href \?\? LINKS\.androidStore\}\s+target="_blank"\s+rel="noopener noreferrer"\s+data-placement=\{placement\}/);
   assert.match(BADGE, /style=\{\{ padding: height \/ 4 \}\}/);
   assert.match(BADGE, /alt=\{ANDROID_COPY\.badgeAlt\}/);
   assert.match(BADGE, /loading="lazy"/);
@@ -268,7 +268,7 @@ test('소스 계약 — 아웃트로: 컴퓨터 줄 = Mac · brew · App Store +
 test('소스 계약 — 메뉴바: 아이폰 App Store · 안드로이드 Play 스토어(새 탭) · 그 밖은 다운로드 그대로', () => {
   assert.match(CTA, /<a href=\{LINKS\.appStore\} target="_blank" rel="noopener noreferrer" data-cta=\{placement\}/);
   assert.match(CTA, /<span className="contents \[html\[data-android\]_&\]:hidden">\{main\}<\/span>/);
-  assert.match(CTA, /<span className="hidden \[html\[data-android\]_&\]:contents">\s*<a href=\{LINKS\.androidStore\} target="_blank" rel="noopener noreferrer" data-cta="nav-android" className=\{cx\(btn\)\}>\s*\{ANDROID_COPY\.nav\}/);
+  assert.match(CTA, /<span className="hidden \[html\[data-android\]_&\]:contents">\s*<a href=\{androidHref \?\? LINKS\.androidStore\} target="_blank" rel="noopener noreferrer" data-cta="nav-android" className=\{cx\(btn\)\}>\s*\{ANDROID_COPY\.nav\}/);
   assert.ok(CTA.indexOf('nav-android') > CTA.indexOf('VIS.other'), '안드로이드 갈래는 other 안(data-android 는 other 의 한 갈래)');
 });
 

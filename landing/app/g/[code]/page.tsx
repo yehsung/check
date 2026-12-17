@@ -16,6 +16,7 @@ import {
   INVITE_COPY,
   fetchGroupPreview,
   normalizeInviteCode,
+  playStoreInviteUrl,
   showsCode,
   smartBannerAppId,
   type PreviewFetch,
@@ -52,10 +53,13 @@ export default async function GroupInvitePage({ params }: Params) {
   const code = normalizeInviteCode((await params).code);
   const result = await fetchGroupPreview(serverFetch, CONFIG, code);
   const siteHost = APP_LINK_HOST; // 안드로이드 intent 도 앱이 받아 주는 주소로
+  const showCode = showsCode(result.status);
+  // 쓸 수 있는 코드면 위 메뉴바의 안드로이드 'Play 스토어' 버튼도 초대를 실은 주소로(아래 InviteActions 와 같은 주소).
+  const playUrl = showCode ? playStoreInviteUrl(LINKS.androidStore, code) : undefined;
 
   return (
     <>
-      <LicensesNav />
+      <LicensesNav androidStoreHref={playUrl} />
       <main id="main">
         <div className="px-[var(--gutter)] phone:py-18 tab:py-24 desk:py-30">
           <p className="t-small text-ink-3">{INVITE_COPY.eyebrow}</p>
@@ -83,7 +87,7 @@ export default async function GroupInvitePage({ params }: Params) {
             </>
           )}
 
-          <InviteActions code={code} showCode={showsCode(result.status)} siteHost={siteHost} />
+          <InviteActions code={code} showCode={showCode} siteHost={siteHost} />
         </div>
       </main>
       <SiteFooter />

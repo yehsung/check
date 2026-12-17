@@ -109,6 +109,10 @@ package final class NowStore {
     package private(set) var editingTodoID: UUID?
     /// "삭제됨 · 되돌리기" 토스트가 떠 있는 줄(5초, 보호 대상).
     package private(set) var undoTodoID: UUID?
+    /// 〔1.0.27 · 17번〕 '오늘 할 일'로 스크롤해 달라는 부탁(미션 화면 할 일 줄 → 지금 탭). 지금 탭이 나타날 때 · 값이 바뀔 때 꺼내 쓴다
+    /// (`consumeTodoFocus`) — 탭이 아직 안 섰어도 잃지 않게 깃발과 번호를 같이 둔다.
+    package private(set) var todoFocusSerial = 0
+    @ObservationIgnored private var todoFocusPending = false
 
     // MARK: 내부
 
@@ -282,6 +286,18 @@ package final class NowStore {
         guard let latestBuild = context.session.latestBuild else { return }
         dismissedUpdateBuild = latestBuild
         context.storage.defaults.set(latestBuild, forKey: Self.dismissedUpdateBuildKey)
+    }
+
+    /// 〔1.0.27 · 17번〕 '오늘 할 일'로 가 달라(미션 화면 도전 '할 일' 줄). 지금 탭이 스크롤한다.
+    package func focusTodos() {
+        todoFocusPending = true
+        todoFocusSerial &+= 1
+    }
+
+    /// 지금 탭이 꺼내 간다 — 부탁이 있었으면 참(한 번만).
+    package func consumeTodoFocus() -> Bool {
+        defer { todoFocusPending = false }
+        return todoFocusPending
     }
 
     /// 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침).

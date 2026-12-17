@@ -492,6 +492,9 @@ package enum MeText {
     // ★ 여기에도 **제목 · 보상 숫자가 없다**. 일일 6줄의 제목("… 한 판 하기")과 5 는 서버 `daily_mission_defs()` 가 말한다
     //   (인수인계 §5-7 — 게임 이름이 바뀌면 서버가 바꾼다). 이 절에 있는 것은 묶음 이름 · 안내 한 줄 · 아이콘 표뿐이다.
 
+    /// 〔1.0.27 · 17번〕 아직 안 한 미션 줄을 누르면 그 게임 · 할 일로 간다 — 보이는 표시는 없고 읽는 힌트만(안드로이드 `MissionOpenText.clickLabel` 과 같은 글).
+    package static let missionOpenHint = "하러 가기"
+
     /// 일일 묶음 소제목(맥 `DailyMissionCopy.sectionTitle` 과 같은 낱말).
     package static let dailyMissionsTitle = "일일 미션"
 

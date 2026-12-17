@@ -93,6 +93,13 @@ struct NowTab: View {
                 }
                 // 〔1.0.23〕 그룹 화면 문이 열렸을 때만 '우리 팀' 줄이 프로필 입구다(닫혀 있으면 지금 모습 그대로).
                 .environment(\.openPersonProfile, store.context.links.groups?.isVisible == true ? { profile = $0 } : nil)
+                // 〔1.0.27 · 17번〕 미션 화면 '할 일' 줄을 눌러 왔다 — '오늘 할 일'을 화면 가운데로(나타날 때 · 부탁이 바뀔 때 한 번).
+                .task(id: store.todoFocusSerial) {
+                    guard store.consumeTodoFocus() else { return }
+                    // 탭이 막 바뀐 참이면 행이 그려질 틈을 준다(아직 없는 행으로는 가지 못한다).
+                    try? await Task.sleep(for: .milliseconds(150))
+                    withAnimation(.snappy) { proxy.scrollTo(NowTab.todoSectionID, anchor: .center) }
+                }
                 #if DEBUG
                 .task {
                     guard store.context.isDemo, NowDemoStage.stages().contains("working"), await NowDemoStage.waitForAttempt(store) else { return }
@@ -198,6 +205,8 @@ struct NowTab: View {
     }
 
     static let workingSectionID = "now.working"
+    /// 〔1.0.27 · 17번〕 '오늘 할 일' 첫 줄(입력 줄) — 미션 화면 할 일 줄이 여기로 스크롤한다.
+    static let todoSectionID = "now.todos"
     /// 부제와 첫 카드 사이(시안 14pt) — grouped 목록의 첫 절 위 기본 틈을 줄인다.
     static let listTopMargin: CGFloat = 4
 

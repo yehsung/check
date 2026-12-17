@@ -238,6 +238,8 @@ struct MeDailyMissionRow: View {
         }
         .accessibilityElement(children: content.claimAmount != nil ? .contain : .combine)
         .accessibilityLabel(Text(content.accessibilityLabel))
+        // 〔1.0.27 · 17번〕 아직 안 한 줄만 — 누르면 그 게임으로(새 표시 없음 · 받을 수 있는 줄 · 받은 줄은 그대로).
+        .modifier(MeMissionRowOpens(destination: store.missionDestination(daily: mission), store: store))
     }
 
     /// 〔새 디자인 2단계〕 맨 기호 22(타일 없앰) — `label3`, 받은 줄만 근무 초록(다 했다는 뜻 그대로). 칸 폭 30 은 그대로(제목 줄이 맞는다).

@@ -20,6 +20,11 @@ package enum CheckAppLinks {
     /// **스토어에서 최소 버전을 올리면 여기도 고쳐라** — 실제 값과 갈리면 이 문구는 거짓말이 된다.
     package static let iosMinimumVersionText = "iOS 18 이상"
 
+    /// 안드로이드 앱 패키지 이름(0.4.9 · 12-18 기능 조사 21 — 대표 #d_bjulQAWRXGu3 "지금 하기"). 안드로이드 앱 `AppLinks.kt` · 홈페이지 Play 배지와 같은 값.
+    package static let androidPackageName = "com.yehsung.aingcheck"
+    /// 안드로이드 앱 Play 스토어 주소 — 맥 설정 '폰 앱 · 약관' 칸의 둘째 QR. 컴퓨터에서는 두 스토어를 함께 보인다(#d_88MQEAwesX78).
+    package static let androidPlayStore = URL(string: "https://play.google.com/store/apps/details?id=\(androidPackageName)")!
+
     /// 개인정보 처리방침(v0.3.51 — 맥). 심사 지침 5.1.1(i) 은 스토어 메타데이터와 **앱 안** 둘 다에 링크를 요구한다.
     /// 저장소 `docs/privacy.md` 를 GitHub Pages 로 켠 주소이고, 폰의 나 → 설정·가입 화면(`MeText.privacyPolicyURL` ·
     /// `MobileSignUpText.privacyURL`)과 **같은 주소**다.

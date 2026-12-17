@@ -257,8 +257,13 @@ enum SettingsPaneCopy {
 
     static var iphoneApp: String { CheckIOSAppText.settingsTitle }
     /// 시안의 짧은 한 줄. 검색어 · 최소 iOS 는 공지 카드와 같은 상수에서 받는다(등록명이 바뀌면 함께 바뀐다).
+    /// 0.4.9: 두 QR 이 나란히 서서 칸이 반으로 줄었다 — 검색어 한 줄 · 최소 버전 한 줄로 나눈다.
     static var iphoneDetail: String {
-        "찍거나 앱스토어에서 '\(CheckIOSAppText.storeSearchName)' · \(CheckAppLinks.iosMinimumVersionText)"
+        "앱스토어 '\(CheckIOSAppText.storeSearchName)'\n\(CheckAppLinks.iosMinimumVersionText)"
+    }
+    /// 0.4.9 안드로이드 QR 옆 한 줄(아이폰 줄과 같은 꼴).
+    static var androidDetail: String {
+        "Play 스토어 '\(CheckIOSAppText.storeSearchName)'"
     }
 }
 
@@ -871,33 +876,46 @@ struct AvatarRemovalSettingsRow: View {
     }
 }
 
-// MARK: - 아이폰 앱 설치 QR (v0.3.40)
+// MARK: - 폰 앱 설치 QR (v0.3.40 아이폰 · 0.4.9 안드로이드 나란히)
 
-/// 아이폰 앱 QR 묶음(아이폰 · 약관 칸 맨 위).
+/// 폰 앱 QR 묶음('폰 앱 · 약관' 칸 맨 위). 아이폰 QR 옆에 안드로이드(Play) QR 이 같은 꼴로 나란히 선다
+/// (0.4.9 · 12-18 기능 조사 21 — 대표 #d_bjulQAWRXGu3 "지금 하기" · 컴퓨터에서는 두 스토어 함께 #d_88MQEAwesX78).
 struct IOSAppInstallSettingsRow: View {
     static let qrSide: CGFloat = AppNoticeCard.qrSide
     private static let qrImage: CGImage? = CheckQRCode.image(for: CheckAppLinks.iosAppStore.absoluteString)
+    private static let androidQRImage: CGImage? = CheckQRCode.image(for: CheckAppLinks.androidPlayStore.absoluteString)
 
     var body: some View {
-        HStack(alignment: .center, spacing: 14) {
-            if let image = Self.qrImage {
+        HStack(alignment: .center, spacing: 12) {
+            cell(image: Self.qrImage, qrLabel: "아이폰 앱 설치 QR 코드", title: CheckIOSAppText.settingsTitle,
+                 detail: SettingsPaneCopy.iphoneDetail, hint: CheckIOSAppText.settingsDetail)
+            cell(image: Self.androidQRImage, qrLabel: "안드로이드 앱 설치 QR 코드", title: CheckIOSAppText.androidSettingsTitle,
+                 detail: SettingsPaneCopy.androidDetail, hint: "QR 을 찍거나 Play 스토어에서 \(CheckIOSAppText.storeSearchName)를 검색하세요")
+        }
+        .padding(12)
+    }
+
+    private func cell(image: CGImage?, qrLabel: String, title: String, detail: String, hint: String) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            if let image {
                 CheckQRCodeView(image: image, side: Self.qrSide)
-                    .accessibilityLabel("아이폰 앱 설치 QR 코드")
+                    .accessibilityLabel(qrLabel)
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(CheckIOSAppText.settingsTitle)
+                Text(title)
                     .font(SettingsLook.rowFont)
                     .foregroundStyle(SettingsLook.primaryText)
-                Text(SettingsPaneCopy.iphoneDetail)
+                    .lineLimit(1)
+                Text(detail)
                     .font(SettingsLook.smallFont)
                     .foregroundStyle(SettingsLook.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .accessibilityHint(CheckIOSAppText.settingsDetail)
+        .accessibilityHint(hint)
     }
 }
 

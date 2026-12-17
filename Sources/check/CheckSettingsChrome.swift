@@ -30,7 +30,8 @@ enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
         case .rank: return "순위 공개"
         case .ai: return "AI"
         case .account: return "차단 · 계정"
-        case .iphone: return "아이폰 · 약관"
+        // 0.4.9(기능 조사 21 · #d_bjulQAWRXGu3): 아이폰 QR 옆에 안드로이드 QR 이 서서 칸 이름이 '폰 앱'이 됐다. 칸 자리 · 짜임은 그대로.
+        case .iphone: return "폰 앱 · 약관"
         }
     }
 

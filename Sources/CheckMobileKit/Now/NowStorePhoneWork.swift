@@ -74,12 +74,21 @@ extension NowStore {
         workNotice = nil
     }
 
-    /// 〔1.0.27 · 13번〕 단추 아래 '방금 일어난 일' 자리에 보일 글. 서버가 자동 종료 한 줄을 주면 폰이 짐작한 자리비움 마감 안내는 접는다
-    /// (같은 일을 두 글로 두 번 말하지 않게 — 서버 글이 까닭까지 말한다). 그 밖의 안내는 그대로.
+    /// 단추 아래 '방금 일어난 일' 자리에 보일 글.
+    /// - 〔1.0.27 · 7번〕 글이 선 뒤 근무 상태가 바뀌었거나(맥에서 끝냄 · 다른 기기에서 시작) KST 날이 바뀌었으면 지난 글이다 — 안 보인다.
+    /// - 〔1.0.27 · 13번〕 서버가 자동 종료 한 줄을 주면 폰이 짐작한 자리비움 마감 안내는 접는다(같은 일을 두 번 말하지 않게).
     package var visibleWorkNotice: String? {
-        guard let workNotice else { return nil }
-        if let idle = idleCloseNoticeText, workNotice == idle, autoEndLine != nil { return nil }
-        return workNotice
+        guard let entry = workNoticeEntry else { return nil }
+        if NowWorkNoticeRules.isStale(entry, workingNow: isMyWorkOpen, now: context.clock.now()) { return nil }
+        if entry.isIdleClose, autoEndLine != nil { return nil }
+        return entry.text
+    }
+
+    /// 지난 안내를 걷는다(새로고침 끝 — 화면은 `visibleWorkNotice` 로 이미 안 그린다 · 상태도 맞춰 둔다).
+    func expireWorkNoticeIfStale() {
+        guard let entry = workNoticeEntry,
+              NowWorkNoticeRules.isStale(entry, workingNow: isMyWorkOpen, now: context.clock.now()) else { return }
+        workNoticeEntry = nil
     }
 
     // MARK: - 시작 · 종료
@@ -264,9 +273,8 @@ extension NowStore {
             if let last, last.reason == "idle", let id = last.id?.lowercased(), !hasAcknowledgedIdleClose(id) {
                 acknowledgeIdleClose(id)
                 let ended = last.endedAt.flatMap(Self.parseServerDate).map(NowFormat.clockTime)
-                let text = NowText.idleClosed(at: ended)
-                workNotice = text
-                idleCloseNoticeText = text
+                // 서버가 이미 끝낸 근무의 안내다 — '근무 안 함'에 속한 글로 적는다(카드가 아직 근무 중이라 해도 다음 새로고침에 걷히지 않게).
+                workNoticeEntry = NowWorkNoticeEntry(text: NowText.idleClosed(at: ended), at: context.clock.now(), working: false, isIdleClose: true)
             }
             if cardSaysWorking {
                 groupBoardNeedsFetch = true   // 〔1.0.25〕 받아 둔 그룹 현황은 아직 근무 중이라고 한다 — 새로 읽는다.

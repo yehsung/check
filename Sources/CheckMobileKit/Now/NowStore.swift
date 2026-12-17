@@ -70,10 +70,14 @@ package final class NowStore {
     package internal(set) var phoneWorkAvailable = true
     /// 시작·종료 왕복 중(버튼 스피너 · 두 번 누름 막기).
     package internal(set) var isWorkBusy = false
-    /// 버튼 아래 한 줄(시작했어요 · 끝냈어요 · 실패 · 서버가 자리비움으로 끝냈어요).
-    package internal(set) var workNotice: String?
-    /// 〔1.0.27 · 13번〕 지금 `workNotice` 가 폰이 짐작한 자리비움 마감 안내(`NowText.idleClosed`)면 그 글 — 서버 자동 종료 한 줄이 오면 접는다.
-    @ObservationIgnored var idleCloseNoticeText: String?
+    /// 〔1.0.27 · 7번〕 버튼 아래 한 줄과 그 글이 선 때(시각 · 그때 근무 중이었나). 화면은 `visibleWorkNotice` 를 읽는다.
+    package internal(set) var workNoticeEntry: NowWorkNoticeEntry?
+    /// 버튼 아래 한 줄(시작했어요 · 끝냈어요 · 실패 · 서버가 자리비움으로 끝냈어요). 세우는 순간의 시각 · 근무 상태를 함께 적는다
+    /// (`NowWorkNoticeEntry` — 근무 상태가 바뀌거나 KST 날이 바뀌면 지난 글이다).
+    package internal(set) var workNotice: String? {
+        get { workNoticeEntry?.text }
+        set { workNoticeEntry = newValue.map { NowWorkNoticeEntry(text: $0, at: context.clock.now(), working: isMyWorkOpen) } }
+    }
     /// 폰 RPC 가 알려 준 내 열린 세션(어디서 열었는지 · 다음 확인 시각). 근무 중이 아니면 nil.
     package internal(set) var phoneSession: NowPhoneSession?
     /// 마지막 생존 신호를 보낸 시각(스로틀).
@@ -525,6 +529,8 @@ package final class NowStore {
             weeklyGoal.reset()
         }
 
+        // 〔1.0.27 · 7번〕 근무 상태가 바뀌었거나 날이 바뀌었으면 단추 아래 지난 안내를 걷는다(맥에서 끝낸 근무 뒤 '근무를 시작했어요' 등).
+        expireWorkNoticeIfStale()
         notice = Self.notice(for: failures)
         hasFinishedRefreshAttempt = true
         let finishedAt = context.clock.now()

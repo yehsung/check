@@ -112,6 +112,8 @@ struct V1021GroupNowTests {
         #expect(h.requests("work_statuses").isEmpty, "group 모드에서 옛 팀 상태 GET 을 불렀다")
 
         h.server.override("rpc.work_phone_start", Self.started)
+        // 〔1.0.27 · 7번〕 시작 뒤 현황은 나를 근무 중으로 준다 — 단추 아래 안내는 그 상태를 따른다.
+        h.server.override("rpc.team_status_board", V1027AutoEndLineTests.board(meWorking: true))
         await h.store.clockIn()
         #expect(h.requests("rpc.work_phone_start").count == 1, "그룹원의 근무 시작이 나가지 않았다")
         #expect(h.store.workNotice == NowText.workStarted, "\(h.store.workNotice ?? "nil")")

@@ -197,6 +197,34 @@ package enum NowWorkLines {
     }
 }
 
+/// 〔1.0.27 · 기능 조사 12-18 7번 · 대표 #d_WJWEMxsoQfXr〕 근무 단추 아래 한 줄과 그 글이 선 때.
+/// 예전엔 단추를 다시 누르기 전까지 지워지지 않아, 맥에서 근무를 끝낸 뒤에도 [근무 시작] 아래에 '근무를 시작했어요'가 남고 어제 안내가 오늘 보였다.
+package struct NowWorkNoticeEntry: Equatable, Sendable {
+    package var text: String
+    /// 글이 선 시각(앱 시계).
+    package var at: Date
+    /// 글이 선 때 근무 중이었나(방금 누른 근무 포함 — 카드와 같은 값).
+    package var working: Bool
+    /// 폰이 짐작한 자리비움 마감 안내(`NowText.idleClosed`) — 서버 자동 종료 한 줄(13번)이 오면 접는다.
+    package var isIdleClose: Bool
+
+    package init(text: String, at: Date, working: Bool, isIdleClose: Bool = false) {
+        self.text = text
+        self.at = at
+        self.working = working
+        self.isIdleClose = isIdleClose
+    }
+}
+
+/// 〔1.0.27 · 7번〕 단추 아래 안내가 지난 글인가 — 글이 선 뒤 근무 상태가 바뀌었거나(근무 중 ↔ 근무 안 함) KST 날이 바뀌었다.
+/// 13번 자동 종료 줄과 같은 한 줄 자리라, 지난 안내가 걷히면 그 자리에 자동 종료 줄(근무 안 함일 때)이 선다 — 둘이 겹치지 않는다.
+package enum NowWorkNoticeRules {
+    package static func isStale(_ entry: NowWorkNoticeEntry, workingNow: Bool, now: Date) -> Bool {
+        if entry.working != workingNow { return true }
+        return NowFormat.kst.startOfDay(for: entry.at) != NowFormat.kst.startOfDay(for: now)
+    }
+}
+
 package enum NowWorkOrigin: String, Equatable, Sendable {
     /// `my_work_state.open_session.source`('mac'·'phone'·'windows') — 모르는 값은 `.unknown`(아래 주석과 같은 규칙).
     package init(source: String?) {

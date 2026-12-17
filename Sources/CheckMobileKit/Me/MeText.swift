@@ -515,6 +515,17 @@ package enum MeText {
         phonePlayableMacFirstGames.contains(game) ? "" : detail
     }
 
+    /// 〔1.0.27 · F12 · 대표 #d_w3jXDhrPWT1A "지금 하기"〕 도전(누적) 미션 줄의 보조 문장. 서버 글자를 그대로 쓰되, **폰에서 못 하는 찌르기 계열**
+    /// (콕 10 · 50 · 100회 · 울트라 5회 — 계열 이름 `poke` · `ultra` 접두)의 **빈** 보조 글에는 '맥에서 할 수 있어요'를 넣는다. 줄 · 보상은 그대로이고
+    /// 맥에서 찌른 보상은 폰에서도 받는다(숨기지 않는다). 서버 글자는 바꾸지 않는다 — 바꾸면 맥에도 그 말이 뜬다. 서버가 글을 실으면 그 글이 이긴다.
+    package static func achievementCaption(series: String, detail: String) -> String {
+        guard detail.isEmpty, MeMissionDestination.macOnlyPrefixes.contains(where: series.hasPrefix) else { return detail }
+        return macOnlyMissionCaption
+    }
+
+    /// 폰에서 못 하는 미션 줄의 보조 글 — 서버가 옛 폰의 일일 줄에 싣는 글과 같은 낱말(`dailyMissionCaption` 머리말).
+    package static let macOnlyMissionCaption = "맥에서 할 수 있어요"
+
     /// 서버가 '맥에서 할 수 있어요'를 싣는 게임 중 **이 폰이 할 수 있는 것**(위 `dailyMissionCaption`). 폰에 게임을 넣는 판에서 여기에 더한다.
     package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong", "hill", "yut", "tug", "tank", "bump_soccer"]
 

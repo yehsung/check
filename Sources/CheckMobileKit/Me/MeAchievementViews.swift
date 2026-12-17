@@ -259,7 +259,8 @@ struct MeAchievementRow: View {
     @ViewBuilder
     private func captionLine(state: AchievementStatus.RowState, failed: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
-            Text(failed ? MeText.claimFailed : mission.detail)
+            // 〔1.0.27 · F12〕 찌르기 계열의 빈 보조 글은 '맥에서 할 수 있어요'(`MeText.achievementCaption`) — 나머지는 서버 글자 그대로.
+            Text(failed ? MeText.claimFailed : MeText.achievementCaption(series: mission.series, detail: mission.detail))
                 .font(.caption)
                 .foregroundStyle(failed ? MobileTheme.pending : MobileTheme.label3Text)
                 .lineLimit(1)

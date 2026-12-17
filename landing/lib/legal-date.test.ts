@@ -69,6 +69,19 @@ test('처리방침만 낸 판: 약관 시행일이 다르면 약관 둘은 그�
   assert.equal(r.files.termsOld, 'terms old 그대로');
 });
 
+test('약관 시행일 줄을 못 읽으면 처리방침만 미루지 않고 실패한다(두 문서 날짜가 갈라지지 않게)', () => {
+  const next = { y: 2030, m: 1, d: 12 };
+  for (const odd of [
+    SAMPLE.terms.replace('**시행일: 2030년 1월 10일**', '**시행일: 2030년 1월 10일(목)**'),
+    SAMPLE.terms.replace('**시행일: 2030년 1월 10일**', '시행일: 2030년 1월 10일'),
+    '시행일 줄 없음',
+  ]) {
+    const r = shiftEffectiveDate({ ...SAMPLE, terms: odd }, next);
+    assert.equal(r.ok, false, odd.slice(0, 40));
+    if (!r.ok) assert.match(r.reason, /약관/);
+  }
+});
+
 test('앞당기기·같은 날은 거부한다(새 공지 기간이 필요)', () => {
   const cur = currentEffective(SAMPLE.privacy)!;
   assert.equal(shiftEffectiveDate(SAMPLE, cur).ok, false);

@@ -48,6 +48,7 @@ export type ShiftResult = { readonly ok: true; readonly files: Record<string, st
 /**
  * files: { privacy, terms, privacyOld, termsOld } 의 원문 → 바뀐 원문. 바꿀 자리가 정확히 한 번씩 없으면 실패(고친 뒤 문장이 어긋나는 일 방지).
  * 처리방침만 새로 낸 판(12-07 · 12-08 · 12-19 초안처럼 약관 시행일이 처리방침과 다름)이면 약관 둘(terms · termsOld)은 그대로 돌려준다.
+ * 약관 시행일 줄을 읽지 못하면(꼴이 다름) 그대로 두지 않고 실패한다.
  */
 export function shiftEffectiveDate(files: Record<'privacy' | 'terms' | 'privacyOld' | 'termsOld', string>, next: YMD): ShiftResult {
   const cur = currentEffective(files.privacy);
@@ -60,8 +61,11 @@ export function shiftEffectiveDate(files: Record<'privacy' | 'terms' | 'privacyO
     [`| ${iso(cur)} | `, `| ${iso(next)} | `],
   ];
   const oldPairs: [string, string][] = [[`이 판은 ${ko(curPrev)}까지 적용됩니다. ${ko(cur)}부터는`, `이 판은 ${ko(nextPrev)}까지 적용됩니다. ${ko(next)}부터는`]];
+  // 약관 시행일 줄을 못 읽으면 '처리방침만 낸 판'으로 넘기지 않고 실패한다 — 함께 낸 판에서 약관 날짜 줄 꼴이 조금만 달라도
+  // 처리방침만 미루고 성공이라 말하면 두 문서의 시행일이 갈라진다(78772d72d 앞처럼 실패가 맞다).
   const termsCur = currentEffective(files.terms);
-  const termsFollow = termsCur !== null && cmp(termsCur, cur) === 0;
+  if (!termsCur) return { ok: false, reason: '약관에서 지금 시행일을 찾지 못했어요' };
+  const termsFollow = cmp(termsCur, cur) === 0;
   const out: Record<string, string> = {};
   for (const [key, list] of [
     ['privacy', pairs],

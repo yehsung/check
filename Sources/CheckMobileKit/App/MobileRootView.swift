@@ -10,6 +10,8 @@ import SwiftUI
 public struct MobileRootView: View {
     private let model: MobileAppModel
     @Environment(\.scenePhase) private var scenePhase
+    /// 〔1.0.27 · A06〕 말풍선 꾹 누르기 덮개 — 탭 · 내비 머리까지 덮어야 해서 루트가 쥔다(대화 화면 둘이 환경으로 받아 띄운다).
+    @State private var press = ChatPressPresenter()
 
     public init(model: MobileAppModel) {
         self.model = model
@@ -17,6 +19,9 @@ public struct MobileRootView: View {
 
     public var body: some View {
         content
+            // 〔1.0.27 · A06〕 덮개는 맨 위(탭 · 머리 · 입력줄 위)에 — 전체 화면 덮개(fullScreenCover)로 띄우면 뒤 대화가 내려간다.
+            .overlay { ChatPressHost(presenter: press) }
+            .environment(press)
             .tint(MobileTheme.accent)
             // 스크롤한 내용이 접힌 내비 머리 뒤로 비치지 않게 — 앱 전체에 한 번 건다(스크롤 뷰로 내려간다).
             .opaqueNavigationEdge()
@@ -34,9 +39,11 @@ public struct MobileRootView: View {
                 applyScenePhase(scenePhase)
             }
             .onChange(of: scenePhase) { _, phase in
+                if phase == .background { press.dismiss() }
                 applyScenePhase(phase)
             }
             .onOpenURL { url in
+                press.dismiss()
                 model.handleOpenURL(url)
             }
     }

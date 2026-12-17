@@ -30,7 +30,9 @@ import Testing
                 "뷰가 판정을 직접 한다 — 번들이 깨진 배포본에서 두 자리가 갈린다")
 
         let bubble = try Self.block(of: "private var bubbleContent", in: code)
-        #expect(bubble.contains("AingStickerArt.drawable(for: line.entry.body)"), "말풍선이 판정을 안 지난다")
+        // 〔1.0.27 · A06〕 줄의 판정은 `drawnSticker` 한 곳(덮개 메뉴 갈래 · 떠오를 사본 · 말풍선이 같이 쓴다).
+        #expect(bubble.contains("} else if let drawn = drawnSticker {"), "말풍선이 판정을 안 지난다")
+        #expect(code.contains("private var drawnSticker: (sticker: AingSticker, art: Image)? { AingStickerArt.drawable(for: line.entry.body) }"))
         #expect(bubble.contains("MessagesStickerBubble(art: drawn.art)"), "말풍선이 그림을 안 그린다")
         // ★ 폴백 글자는 **날것 토큰이 아니다**(1.0.12 통합 결정): 번들 그림을 못 읽은 이모티콘은
         //   "아잉이 기쁨"으로 접힌다 — `AingStickerArt` 머리말의 계약이고 맥이 하는 것과 같다.
@@ -72,8 +74,11 @@ import Testing
     func copyKeepsRawBody() throws {
         let code = try Self.conversation()
         let calls = Self.arguments(of: "MessagesBubbleCopy.copy(", in: code)
-        #expect(calls.sorted() == ["entry.body", "line.entry.body"],
-                "복사 인자가 원문이 아니다(붙여넣어 다시 보내면 그림이 되어야 한다): \(calls)")
+        // 〔1.0.27 · A06〕 덮개 [복사] · 보이스오버 [복사]가 같은 `copyText`(글 · 이모티콘 = 서버 본문 원문 · 사진 = 설명)를 담는다.
+        #expect(calls.sorted() == ["copyText", "text"], "복사 인자가 바뀌었다: \(calls)")
+        let copyText = try Self.block(of: "private var copyText: String?", in: code)
+        #expect(copyText.contains("case .text, .sticker: line.entry.body"), "복사가 원문이 아니다(붙여넣어 다시 보내면 그림이 되어야 한다)")
+        #expect(!copyText.contains("preview"), "복사가 미리보기를 지난다")
     }
 
     // MARK: - 4. 입력줄은 초안을 건드리지 않는다

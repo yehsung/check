@@ -225,6 +225,9 @@ package final class GroupsSync {
         groups.joinPushOpen = gates.isGroupMode && gates.groupsUI
         // 〔1.0.24 · A46〕 [가리기] — 대화방 문 ∧ `features.team_chat_hide`(group 모드에서만 참). 그룹장 · 부그룹장 판정은 화면 규칙.
         groups.chatHideOpen = groups.teamChatOpen && gates.teamChatHide
+        // 〔1.0.27 · A06〕 [지우기] — 그룹 대화방 · 1:1 둘 다 `features.chat_unsend` 하나(이번 실행 부트 · group 모드 ∧ true).
+        groups.chatUnsendOpen = groups.teamChatOpen && gates.chatUnsend
+        context.links.messages?.unsendGateOpen = gates.chatUnsend
         // 〔1.0.25 · 반응〕 그룹 대화방 · 1:1 둘 다 `features.chat_reactions` 하나(이번 실행 부트 · group 모드 ∧ true — 공용 `GroupGates.chatReactions`).
         groups.chatReactionsOpen = groups.teamChatOpen && gates.chatReactions
         context.links.messages?.reactions.gateOpen = gates.chatReactions
@@ -470,7 +473,7 @@ package final class GroupsSync {
     package func write(_ write: GroupWrite) async -> GroupWriteResult {
         let result = await perform(write)
         switch (write, result) {
-        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.chatHide, _), (.report, _), (.setSwitch, _):
+        case (.chatSend, _), (.chatSendPhoto, _), (.chatMarkRead, _), (.chatHide, _), (.chatUnsend, _), (.report, _), (.setSwitch, _):
             break
         case (.rotateCode, _):
             // 〔서버 ②〕 답의 초대를 그대로 썼다(옛 서버면 `perform` 이 이미 한 번 다시 읽었다) — 또 읽으면 늦은 옛 값이 새 코드를 덮을 틈만 생긴다.
@@ -618,6 +621,12 @@ package final class GroupsSync {
                 try await s.hideGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID, hidden: hidden)
             }
             return .chatHide(GroupsServerMapping.hideOutcome(answer, hiding: hidden))
+        case .chatUnsend(let groupID, let messageID):
+            // 〔1.0.27 · A06〕 바깥 nil = 망 · 세대 바뀜(실패) · 안쪽 nil = 함수 없음(닫힘 — 공용 `ChatUnsendRules.outcome`).
+            let answer: ChatUnsendResponse?? = await call { s, a in
+                try await s.unsendGroupChatMessage(accessToken: a.accessToken, teamID: groupID, messageID: messageID)
+            }
+            return .chatUnsend(ChatUnsendRules.outcome(answer))
         case .chatReact(let groupID, let messageID, let kind, let on):
             // 〔1.0.25 · 반응〕 바깥 nil = 망 · 세대 바뀜(실패) · 안쪽 nil = 함수 없음(닫힘 — 공용 `outcome`).
             let answer: ChatReactResponse?? = await call { s, a in

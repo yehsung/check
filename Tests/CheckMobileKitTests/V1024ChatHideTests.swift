@@ -170,12 +170,19 @@ struct V1024ChatHideTests {
         #expect(GroupsRules.canReportMessage(Self.message(9), canReport: true), "기준선: 보통 글은 신고가 선다")
     }
 
-    @Test("편집 메뉴 차례: [복사][전체 선택][번역] · [신고] · [가리기] · [차단] — 내 글이면 [가리기]만 · 1:1 은 예전 그대로")
+    @Test("덮개 카드 차례(1.0.27 A06): [복사][번역] · [신고] · [가리기] · [차단] — 내 글이면 [가리기]만 · 가린 글은 [다시 보이기]만")
     func editMenuOrder() {
-        let suggested = [("copy:", "C"), ("selectAll:", "S"), ("_translate:", "T"), ("share:", "X")]
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: "R", block: "B", hide: "H") == ["C", "S", "T", "R", "H", "B"])
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: nil, hide: "H") == ["C", "S", "T", "H"])
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: "R") == ["C", "S", "T", "R"])
+        let theirs = ChatPressSubject(kind: .text, isMine: false)
+        #expect(ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: true, canBlock: true, canUnsend: false)
+                == [.copy, .translate, .report, .hide, .block])
+        #expect(ChatPressMenu.rows(ChatPressSubject(kind: .text, isMine: true), translationAvailable: true, canReport: false, canHide: true,
+                                   canBlock: false, canUnsend: false) == [.copy, .translate, .hide])
+        #expect(ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: false, canBlock: false, canUnsend: false)
+                == [.copy, .translate, .report])
+        #expect(ChatPressMenu.rows(ChatPressSubject(kind: .hidden, isMine: false), translationAvailable: true, canReport: true, canHide: true,
+                                   canBlock: true, canUnsend: false, canUnhide: true) == [.unhide])
+        #expect(ChatPressMenu.rows(ChatPressSubject(kind: .hidden, isMine: false), translationAvailable: true, canReport: true, canHide: true,
+                                   canBlock: true, canUnsend: false, canUnhide: false).isEmpty, "운영자 가림 · 그룹원은 줄이 없다")
     }
 
     // MARK: 쓰기 · 다시 읽기(스토어 ↔ 서버)
@@ -377,11 +384,9 @@ struct V1024ChatHideTests {
         #expect(room.contains("groups.canUnhide(groupID,message)?{hideTarget=GroupChatHideTarget(messageID:message.id,hiding:false)}:nil"))
         #expect(room.contains("onHide:hideAction(message),onUnhide:unhideAction(message)"))
         #expect(room.contains("awaitgroups.setMessageHidden(groupID,messageID:target.messageID,hidden:target.hiding)"))
-        #expect(room.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide,"), "글 말풍선 편집 메뉴에 [가리기]를 넘기지 않는다")
-        #expect(room.contains("ifletonHide{Button(GroupsText.hideAction,action:onHide)}"), "보이스오버 동작에 [가리기]가 없다")
-        #expect(room.contains("hiddenPlaceholder(GroupsText.hiddenByLeader)"))
-        let label = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }
-        #expect(label.contains("hide:hideMenuItem()"))
-        #expect(label.contains("view.onHide=onHide"))
+        // 〔1.0.27 · A06〕 [가리기] · [다시 보이기]는 덮개 카드 줄 · 보이스오버 동작(같은 `menuRows`).
+        #expect(room.contains("canHide:onHide!=nil") && room.contains("canUnhide:onUnhide!=nil"), "덮개 카드에 [가리기] · [다시 보이기]를 넘기지 않는다")
+        #expect(room.contains("case.hide:returnonHide??{}") && room.contains("case.unhide:returnonUnhide??{}"))
+        #expect(room.contains("hiddenPlaceholder(GroupsText.hiddenByLeader).chatPressGesture(open)"))
     }
 }

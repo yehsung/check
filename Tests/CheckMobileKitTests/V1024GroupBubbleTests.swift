@@ -47,12 +47,15 @@ struct V1024GroupBubbleTests {
 
     // MARK: 편집 메뉴 · [차단]
 
-    @Test("편집 메뉴: [복사] · [전체 선택] · [번역] → [신고] → [차단] 순 · 차단이 없으면(1:1 · 내 글) 지금 메뉴 그대로")
+    @Test("덮개 카드(1.0.27 A06): [복사] · [번역] → [신고] → [차단] 순 · 차단이 없으면(1:1 · 내 글) 그 줄만 빠진다")
     func menuAddsBlockAfterReport() {
-        let suggested: [(name: String, element: String)] = [("share:", "공유"), ("translate", "번역"), ("copy:", "복사"), ("selectAll:", "전체")]
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: "신고", block: "차단") == ["복사", "전체", "번역", "신고", "차단"])
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: "신고") == ["복사", "전체", "번역", "신고"])
-        #expect(MessagesBubbleSelection.menu(suggested: suggested, report: nil, block: nil) == ["복사", "전체", "번역"])
+        let theirs = ChatPressSubject(kind: .text, isMine: false)
+        #expect(ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: false, canBlock: true, canUnsend: false)
+                == [.copy, .translate, .report, .block])
+        #expect(ChatPressMenu.rows(theirs, translationAvailable: true, canReport: true, canHide: false, canBlock: false, canUnsend: false)
+                == [.copy, .translate, .report])
+        #expect(ChatPressMenu.rows(ChatPressSubject(kind: .text, isMine: true), translationAvailable: true, canReport: true, canHide: false,
+                                   canBlock: true, canUnsend: false) == [.copy, .translate], "내 글에 신고 · 차단이 붙었다")
     }
 
     @Test("[차단]은 남의 글 · 보낸 사람을 알고 · 가린 글 아님 · 차단 문 있음 · 이미 숨긴 사람 아님일 때만")
@@ -107,9 +110,10 @@ struct V1024GroupBubbleTests {
     func wiring() throws {
         let chat = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift").filter { !$0.isWhitespace }
         // 〔1.0.25 · '@이름'〕 끝에 부른 자리의 기준 본문(`mentionBody`)과 자리 · 이름 누름 · 테두리가 붙었다(V1025GroupChatMentionTests).
-        #expect(chat.contains("case.text(letraw):bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending,mentionBody:raw)"))
-        #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false,mentionBody:caption)}".filter { !$0.isWhitespace }))
-        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,onReport:onReport,wholeCopyRaw:MessagesBubbleSelection.wholeCopyRaw(body:raw),format:format,onBlock:onBlock,reportTitle:GroupsText.reportMessageAction,onHide:onHide,"))
+        // 〔1.0.27 · A06〕 글 칸은 길게 누르기(`onLongPress`) 하나만 받는다 — 줄들은 덮개 카드가 든다.
+        #expect(chat.contains("case.text(letraw):bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending,mentionBody:raw,onLongPress:open)"))
+        #expect(chat.contains("iflet caption{bubbleText(caption,raw:caption,isPending:false,mentionBody:caption,onLongPress:open)}".filter { !$0.isWhitespace }))
+        #expect(chat.contains("MessagesBubbleText(text:shown,isMine:message.isMine,isPending:isPending,format:format,"))
         #expect(!chat.contains("UIPasteboard.general.string=raw}"), "글 말풍선에 옛 길게 누르기 [복사] 메뉴가 남았다")
         #expect(chat.contains(".accessibilityLabel(Text(ChatMarkdown.plainPreview(raw)))"))
         // 〔1.0.24 · A46〕 [가리기] · [다시 보이기]가 뒤에 붙었다(V1024ChatHideTests).
@@ -120,7 +124,7 @@ struct V1024GroupBubbleTests {
         let bubble = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }
         #expect(bubble.contains("Shown(text:text,isMine:isMine,dynamicTypeSize:context.environment.dynamicTypeSize,format:format,"),
                 "꾸밈 폭이 열쇠에 없다 — 서버가 스위치를 꺼도 열린 방이 그대로 서식")
-        #expect(bubble.contains("block:blockMenuItem(),fallbackCopy:"))
+        #expect(chat.contains("canBlock:onBlock!=nil") && chat.contains("case.block:returnonBlock??{}"), "덮개 카드에 [차단]이 없다")
         let sync = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupsSync.swift").filter { !$0.isWhitespace }
         #expect(sync.contains("groups.chatFormat=gates.groupChatFormat"))
     }

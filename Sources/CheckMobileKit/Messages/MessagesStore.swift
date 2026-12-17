@@ -214,6 +214,19 @@ package final class MessagesStore {
     package private(set) var focusScheduleNotice: String?
     @ObservationIgnored private var focusScheduleFetchInFlight = false
 
+    // 〔1.0.27 · A06 · 대표 #d_x50CopV21vH0〕 보낸 글 10분 안 지우기(1:1 — `MessagesStoreUnsend.swift`).
+    /// 이번 실행 부트의 [지우기] 문(`GroupGates.chatUnsend` — 그룹 동기화가 넣는다).
+    package var unsendGateOpen = false
+    /// 서버가 지우기를 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 [지우기]를 닫는다.
+    package internal(set) var unsendClosed = false
+    /// 지우기가 날아가는 말 id.
+    package internal(set) var unsendingIDs: Set<String> = []
+    /// 방금 지운 말 id — 이력을 다시 받기 전에도 그 자리를 '지운 글이에요'로 그린다(받은 뒤엔 서버 본문이 같은 자리표다).
+    package internal(set) var unsentIDs: Set<String> = []
+    /// 지우기 실패 한 줄(2.5초 — 반응 실패 한 줄과 같은 자리 · 같은 꼴).
+    package internal(set) var unsendNotice: MessagesUnsendNotice?
+    @ObservationIgnored var unsendNoticeSerial = 0
+
     // MARK: 조절 값(테스트가 바꾼다)
 
     /// 목록이 설 때 이력을 다시 받는 최소 간격(초). 사이의 변화는 실시간 신호·푸시가 메운다. 낡음 표시가 있으면 무시한다.
@@ -346,6 +359,11 @@ package final class MessagesStore {
         isSavingFocusMode = false
         focusModeNotice = nil
         focusToggleAvailable = nil
+        // 〔1.0.27 · A06〕 지우기 상태도 계정에 묶인다(문은 그룹 동기화가 다시 넣는다).
+        unsendClosed = false
+        unsendingIDs = []
+        unsentIDs = []
+        unsendNotice = nil
         // 〔1.0.27 · A11〕 예약도 계정의 값이다.
         focusScheduleAvailable = nil
         focusSchedule = nil

@@ -38,6 +38,8 @@ struct MessagesConversationView: View {
     @State private var lastContainerHeight: Double = 0
     @State private var showsBlockConfirm = false
     @State private var reportTarget: MessagesReportTarget?
+    /// 〔1.0.27 · A06〕 [지우기] 확인 시트에 띄운 내 말.
+    @State private var unsendTarget: MessageHistoryEntry?
     /// 〔1.0.23〕 머리 얼굴 · 이름표를 눌러 연 사람 프로필.
     @State private var profile: PersonProfileKey?
     /// 프로필에서 차단했다 — 프로필이 다 닫힌 뒤 이 대화도 빠져나온다(대화 화면의 차단과 같게).
@@ -228,7 +230,25 @@ struct MessagesConversationView: View {
             } else if let notice = store.reactions.notice {
                 // 〔1.0.25 · 이모지 반응〕 실패 한 줄(되돌린 뒤 · 2.5초) — 알림 끄기 한 줄과 같은 자리 · 같은 꼴.
                 ChatReactionNoticeLine(text: notice.text, serial: notice.serial)
+            } else if let notice = store.unsendNotice {
+                // 〔1.0.27 · A06〕 지우기 실패 한 줄('보낸 지 10분이 지나 지울 수 없어요' 등) — 같은 자리 · 같은 꼴.
+                ChatReactionNoticeLine(text: notice.text, serial: notice.serial)
             }
+        }
+        // 〔1.0.27 · A06〕 [지우기] 확인 — 그룹 가리기 확인과 같은 아래 시트(빨강 단추). 서버를 부르는 곳은 이 시트 하나다.
+        .sheet(item: $unsendTarget) { entry in
+            AingConfirmSheet(
+                title: ChatUnsendText.confirmTitle,
+                message: ChatUnsendText.confirmBodyDirect,
+                confirmTitle: ChatUnsendText.action,
+                cancelTitle: ChatUnsendText.cancel,
+                destructive: true,
+                onConfirm: {
+                    unsendTarget = nil
+                    Task { await store.unsend(entry) }
+                },
+                onCancel: { unsendTarget = nil }
+            )
         }
         // 차단 확인 — **차단을 부르는 곳은 이 시트 하나다**(메뉴는 열기만 한다).
         .sheet(isPresented: $showsBlockConfirm) {
@@ -407,9 +427,15 @@ struct MessagesConversationView: View {
             MessagesPokeLogRow(line: line)
         case .bubble(let line):
             // 신고는 **받은 말풍선만**이다 — 내 말을 내가 신고하는 길은 만들지 않는다(그 메뉴는 뜻이 없다).
+            // 〔1.0.27 · A06〕 지운 글은 자리표 · [지우기]는 문 · 내 말 · 10분 안일 때만(확인 시트를 연다).
+            let entry = line.entry
+            let now = store.context.clock.now()
             MessagesBubbleRow(line: line, onReport: line.entry.isMine ? nil : { reportMessage(line.entry) },
                               photoContext: store.photoContext, onOpenPhoto: { photoViewer = $0 },
-                              reactions: store.reactions.chips(for: line.entry.id), onPickReaction: reactAction(line.entry))
+                              reactions: store.reactions.chips(for: entry.id), onPickReaction: reactAction(entry),
+                              isUnsent: store.isUnsentPlaceholder(entry),
+                              onUnsend: store.canUnsend(entry, now: now) ? { unsendTarget = entry } : nil,
+                              now: store.context.clock.now)
                 // 말한 쪽이 바뀌면 조금 더 띄운다(시안 `.b-gap` 10 = 줄 간격 3 + 7).
                 .padding(.top, line.startsGroup ? 7 : 0)
         case .pending(let pending):
@@ -510,9 +536,10 @@ struct MessagesDaySeparator: View {
 
 /// 말풍선 한 줄. 받은 것은 왼쪽(회색 `bubbleIn`), 보낸 것은 오른쪽(`accentFill` · 흰 글자). 곁 글자("1 13:52")는 말풍선 바깥 아래쪽에
 /// **가로로** — 세로로 쌓으면 연속 말풍선에서 어느 말풍선의 1 인지 헷갈렸다(비평 04).
+/// 〔1.0.27 · A06〕 길게 누르면 말풍선 덮개(반응 막대 · 메뉴 카드 — `ChatPressOverlay`). 글 · 이모티콘 · 사진 · 지운 글 자리표가 같은 덮개다.
 struct MessagesBubbleRow: View {
     let line: MessagesBubbleLine
-    /// 길게 눌러 이 메시지를 신고한다. nil 이면 메뉴에 신고가 없다(내 말풍선).
+    /// [이 메시지 신고하기]. nil 이면 메뉴에 신고가 없다(내 말풍선).
     var onReport: (() -> Void)?
     /// 사진 말풍선이 그림을 받는 묶음(폰 1.0.19 — 사진이 없는 줄은 안 쓴다).
     var photoContext: MessagesPhotoBubbleContext?
@@ -520,11 +547,19 @@ struct MessagesBubbleRow: View {
     var onOpenPhoto: ((MessagePhotoAttachment) -> Void)?
     /// 〔1.0.25 · 이모지 반응〕 이 말의 칩(없으면 빈 배열 — 문이 닫혀도 받은 칩은 그린다).
     var reactions: [ChatReactionChip] = []
-    /// 〔1.0.25 · 이모지 반응〕 칩 · 고르개 누르기(nil = 누를 수 없음 · 메뉴 [반응 달기] 없음). 1:1 은 누른 사람 목록이 없다(둘뿐).
+    /// 〔1.0.25 · 이모지 반응〕 칩 · 반응 막대 누르기(nil = 누를 수 없음 · 막대 없음). 1:1 은 누른 사람 목록이 없다(둘뿐).
     var onPickReaction: ((ChatReactionKind) -> Void)?
+    /// 〔1.0.27 · A06〕 지운 글 자리표(서버 본문이 정확히 '지운 글이에요' ∧ 사진 없음 · 방금 지움).
+    var isUnsent = false
+    /// 〔1.0.27 · A06〕 [지우기] — 확인 시트를 연다(내 글 · 10분 안 · 문 열림). nil = 줄 없음.
+    var onUnsend: (() -> Void)?
+    /// 덮개 카드 맨 위 보낸 때('오늘 13:52')의 지금.
+    var now: () -> Date = { .now }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @State private var picking = false
+    @Environment(ChatPressPresenter.self) private var press: ChatPressPresenter?
+    /// 말풍선의 화면 좌표(덮개가 같은 자리에 떠오른다).
+    @State private var bubbleFrame: CGRect = .zero
 
     /// 말풍선 반대쪽 최소 여백(시안 말풍선 최대 폭 약 73%). 큰 글자에서는 줄인다 — 시각 글자까지 커지면 받은 말풍선이 네 글자 폭으로 좁아졌다(AX3 실측).
     private var oppositeInset: CGFloat { dynamicTypeSize.isAccessibilitySize ? 24 : 64 }
@@ -536,9 +571,9 @@ struct MessagesBubbleRow: View {
                 if entry.isMine {
                     Spacer(minLength: oppositeInset)
                     meta
-                    pickable
+                    pressable
                 } else {
-                    pickable
+                    pressable
                     meta
                     Spacer(minLength: oppositeInset)
                 }
@@ -551,18 +586,19 @@ struct MessagesBubbleRow: View {
         .frame(maxWidth: .infinity, alignment: entry.isMine ? .trailing : .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(accessibilityText))
-        .accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(entry.body) }
-        // 보이스오버는 길게 누름 메뉴를 못 연다 — 신고도 동작으로 단다(복사와 같은 자리).
+        // 보이스오버는 길게 누르기를 못 한다 — 덮개 카드의 줄을 같은 차례의 동작으로 단다(복사 · 번역 · 신고 · 지우기).
         // 줄이 요소 하나(children: .ignore)라 링크 글자에 닿을 수 없다 — 링크마다 "링크 열기: 글 (호스트)" 동작을 단다(1.0.17).
         // 여는 문은 손가락 누름과 같은 한 곳이다(`MessagesBubbleLinkDoor` — 스킴 검사 두 겹).
         .accessibilityActions {
+            if let copyText { Button(MessagesBubbleCopy.title) { MessagesBubbleCopy.copy(copyText) } }
             ForEach(linkActions, id: \.self) { link in
                 Button(link.title) { MessagesBubbleLinkDoor.open(link.url) }
             }
-            if let onReport {
-                Button(BlockReportText.reportMessageAction, action: onReport)
+            ForEach(menuRows.filter { $0 != .copy }, id: \.self) { row in
+                Button(row.title(group: false), action: action(for: row))
             }
-            if let openPicker { Button(ChatReactionText.react, action: openPicker) }
+            // [반응 달기] — 덮개를 연다(반응 막대의 여섯 칸에 닿는다).
+            if showsReactionBar, let openPress { Button(ChatReactionText.react, action: openPress) }
             // 줄이 요소 하나라 칩에 따로 닿을 수 없다 — 칩마다 '반응 지우기/달기' 동작(이름에 그림 이름을 붙여 갈린다).
             if let onPickReaction {
                 ForEach(reactions) { chip in
@@ -573,51 +609,95 @@ struct MessagesBubbleRow: View {
         .accessibilityValue(Text(reactions.map(ChatReactionText.chipLabel).joined(separator: " · ")))
     }
 
-    /// 〔1.0.25 · 이모지 반응〕 [반응 달기] — 달 수 있는 말이면 고르개를 연다.
-    private var openPicker: (() -> Void)? {
-        onPickReaction == nil ? nil : { picking = true }
+    // MARK: 〔1.0.27 · A06〕 덮개
+
+    /// 이모티콘 그림 — 이 줄의 판정은 여기 한 곳(자리 말풍선과 같은 `AingStickerArt.drawable`).
+    private var drawnSticker: (sticker: AingSticker, art: Image)? { AingStickerArt.drawable(for: line.entry.body) }
+
+    private var subjectKind: ChatPressSubject.Kind {
+        if isUnsent { return .unsent }
+        if line.entry.photo != nil { return .photo(hasCaption: line.entry.photoCaption != nil) }
+        if drawnSticker != nil { return .sticker }
+        return .text
     }
 
-    /// 말풍선 + 고르개 팝오버(말풍선 곁 작은 창).
-    private var pickable: some View {
-        bubbleContent
-            .chatReactionPicker(isPresented: $picking, mine: ChatReactionRules.mine(reactions)) { kind in onPickReaction?(kind) }
-            #if DEBUG
-            // 캡처 전용(`-AingCheckDemoReactions picker`) — 데모 한결 대화의 내 마지막 말에 고르개를 띄운다.
-            .task {
-                guard MobileDemoGroups.reactionsScene() == "picker", line.entry.id.hasSuffix("e00c"), onPickReaction != nil else { return }
-                try? await Task.sleep(for: .seconds(1.5))
-                picking = true
+    /// 카드 줄(차례 · 나오는 때는 `ChatPressMenu.rows` — 1:1 은 가리기 · 차단이 없다(차단은 머리 ⋯)).
+    private var menuRows: [ChatPressRow] {
+        ChatPressMenu.rows(ChatPressSubject(kind: subjectKind, isMine: line.entry.isMine),
+                           translationAvailable: ChatPressTranslation.isAvailable, canReport: onReport != nil,
+                           canHide: false, canBlock: false, canUnsend: onUnsend != nil)
+    }
+
+    /// 반응 막대 — 달 수 있는 말만(지운 글 · 문 닫힘이면 막대를 세우지 않는다).
+    private var showsReactionBar: Bool { !isUnsent && onPickReaction != nil }
+
+    /// [복사]가 담을 글 — 말풍선 글 전체(1:1 은 서버 본문 그대로 · 이모티콘은 토큰째 · 사진은 설명). 지운 글 · 설명 없는 사진은 nil.
+    private var copyText: String? {
+        switch subjectKind {
+        case .unsent, .hidden: nil
+        case .photo: line.entry.photoCaption
+        case .text, .sticker: line.entry.body
+        }
+    }
+
+    /// 길게 누르기 — 줄도 막대도 없으면(내 지운 글 자리표) 아무것도 열지 않는다.
+    private var openPress: (() -> Void)? {
+        guard let press, ChatPressMenu.opens(rows: menuRows, showsReactionBar: showsReactionBar) else { return nil }
+        return { press.present(makeRequest()) }
+    }
+
+    private func makeRequest() -> ChatPressRequest {
+        let entry = line.entry
+        return ChatPressRequest(
+            frame: bubbleFrame,
+            isMine: entry.isMine,
+            sentLine: ChatPressText.sentLine(entry.createdAt, now: now()),
+            reactions: showsReactionBar ? onPickReaction.map { (mine: ChatReactionRules.mine(reactions), pick: $0) } : nil,
+            items: menuRows.map { ChatPressItem(row: $0, title: $0.title(group: false), action: action(for: $0)) },
+            bubble: AnyView(bubbleReplica)
+        )
+    }
+
+    private func action(for row: ChatPressRow) -> () -> Void {
+        switch row {
+        case .copy:
+            let text = copyText
+            return { if let text { MessagesBubbleCopy.copy(text) } }
+        case .translate:
+            let text = ChatMarkdown.plainPreview(line.entry.body)
+            return { [press] in press?.translating = text }
+        case .report: return onReport ?? {}
+        case .unsend: return onUnsend ?? {}
+        case .reply, .hide, .unhide, .block: return {}
+        }
+    }
+
+    /// 덮개에 떠오를 말풍선(얼굴 · 시각 · 알약 없이 — 누를 것 없는 사본).
+    @ViewBuilder private var bubbleReplica: some View {
+        let entry = line.entry
+        if isUnsent {
+            ChatUnsentPlaceholder()
+        } else if let photo = entry.photo {
+            VStack(alignment: entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
+                MessagesPhotoBubble(photo: photo, context: photoContext) {}
+                if let caption = entry.photoCaption { MessagesBubbleText(text: caption, isMine: entry.isMine) }
             }
-            #endif
+        } else if let drawn = drawnSticker {
+            MessagesStickerBubble(art: drawn.art)
+        } else {
+            MessagesBubbleText(text: AingStickerText.preview(for: entry.body), isMine: entry.isMine)
+        }
+    }
+
+    /// 말풍선 + 화면 좌표(덮개 자리).
+    private var pressable: some View {
+        bubbleContent
+            .chatPressFrame($bubbleFrame)
     }
 
     /// 이 말풍선의 링크들(보이스오버 동작). 그림 말풍선은 글이 "아잉이 기쁨"이라 링크가 없다.
     private var linkActions: [MessagesBubbleMarkdown.LinkAction] {
-        MessagesBubbleMarkdown.linkActions(AingStickerText.preview(for: line.entry.body))
-    }
-
-    /// 이모티콘 말풍선의 길게 누름 메뉴 — [복사](원문 토큰 그대로 — 붙여넣어 다시 보내면 그림이 된다) · [신고](받은 말풍선만).
-    /// 1.0.16 까지는 모든 말풍선의 메뉴였다. 1.0.17 부터 **글 말풍선에는 이 메뉴가 없다**(대표 답 #d_M9wR9l9VLNvx "말풍선에서 바로 길게 눌러 고르기"):
-    /// 글 칸이 길게 누르기를 iOS 고르기로 받고, [복사] · [전체 선택] · [번역] + [신고]는 그 편집 메뉴에 선다(`MessagesBubbleTextUIView`).
-    /// 들어 올림 미리보기도 이모티콘 말풍선에만 남는다.
-    @ViewBuilder
-    private var stickerMenu: some View {
-        if let openPicker {
-            Button(action: openPicker) {
-                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
-            }
-        }
-        Button {
-            MessagesBubbleCopy.copy(line.entry.body)
-        } label: {
-            Label(MessagesBubbleCopy.title, systemImage: "doc.on.doc")
-        }
-        if let onReport {
-            Button(role: .destructive, action: onReport) {
-                Label(BlockReportText.reportMessageAction, systemImage: MessagesBubbleSelection.reportSymbol)
-            }
-        }
+        isUnsent ? [] : MessagesBubbleMarkdown.linkActions(AingStickerText.preview(for: line.entry.body))
     }
 
     /// 본문이 아잉이 이모티콘 하나면 **글자 대신 그림**이다(1.0.12). 아니면 예전 그대로 글자 말풍선이다.
@@ -627,44 +707,35 @@ struct MessagesBubbleRow: View {
     ///   센 쪽과 못 그린 쪽), 보낸 순간엔 글자였다가 이력이 오면 그림이 되는 꼴이 된다(맥 v0.3.62 의 그 사고).
     ///   그림을 못 읽으면 **빈 말풍선이 아니라 지금 그대로의 글자 말풍선**으로 접는다.
     ///
-    /// 길게 누르기는 갈래마다 다르다: 그림은 SwiftUI 메뉴(`stickerMenu` · 그림 사각형 미리보기), 글자는 글 칸의 iOS 고르기 · 편집 메뉴다.
+    /// 〔1.0.27 · A06〕 길게 누르기는 모든 갈래가 같은 덮개다 — 글 칸은 UIKit 길게 누르기(`onLongPress`), 그림 · 사진 · 자리표는 SwiftUI 손짓.
     @ViewBuilder
     private var bubbleContent: some View {
-        if let photo = line.entry.photo {
-            // 사진 말풍선(폰 1.0.19) — 그림 · (있으면) 설명 글. 길게 누르면 [신고](받은 사진만).
+        if isUnsent {
+            // 〔1.0.27 · A06〕 지운 글 — 그룹 '가린 글'과 같은 꼴의 자리표(내 쪽 정렬 · 시각 · 읽음 '1' 은 그대로).
+            ChatUnsentPlaceholder()
+                .chatPressGesture(openPress)
+        } else if let photo = line.entry.photo {
+            // 사진 말풍선(폰 1.0.19) — 그림 · (있으면) 설명 글.
             VStack(alignment: line.entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
-                MessagesPhotoBubble(photo: photo, context: photoContext) { onOpenPhoto?(photo) }
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: MessagesPhotoBubble.corner, style: .continuous))
-                    .contextMenu {
-                        if let openPicker {
-                            Button(action: openPicker) {
-                                Label(ChatReactionText.react, systemImage: MessagesBubbleSelection.reactSymbol)
-                            }
-                        }
-                        if let onReport {
-                            Button(role: .destructive, action: onReport) {
-                                Label(BlockReportText.reportMessageAction, systemImage: MessagesBubbleSelection.reportSymbol)
-                            }
-                        }
-                    }
+                MessagesPhotoBubble(photo: photo, context: photoContext) {
+                    // 길게 눌러 덮개를 연 손을 떼며 들어온 누름은 크게 보기가 아니다.
+                    if press?.isPresenting != true { onOpenPhoto?(photo) }
+                }
+                .chatPressGesture(openPress)
                 if let caption = line.entry.photoCaption {
-                    MessagesBubbleText(text: caption, isMine: line.entry.isMine, onReport: onReport,
-                                       wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: caption), onReact: openPicker)
+                    MessagesBubbleText(text: caption, isMine: line.entry.isMine, onLongPress: openPress)
                 }
             }
-        } else if let drawn = AingStickerArt.drawable(for: line.entry.body) {
+        } else if let drawn = drawnSticker {
             MessagesStickerBubble(art: drawn.art)
-                .contentShape(.contextMenuPreview, Rectangle())
-                .contextMenu { stickerMenu }
+                .contentShape(Rectangle())
+                .chatPressGesture(openPress)
         } else {
             // 그림 길이 아니면 글자 말풍선이다. ★ 번들 그림을 못 읽은 이모티콘은 **날것 토큰이 아니라**
             // "아잉이 기쁨"으로 접는다 — `AingStickerArt` 머리말의 계약이고 맥이 하는 것과 같다(`[아잉:기쁨]` 은
             // "깨진 메시지"로 읽힌다). 평범한 본문은 `preview` 가 **손대지 않고** 그대로 돌려준다.
-            // 고른 글 복사는 보이는 글자(꼬리표 대신 실제 주소)이고, 보이스오버 [복사]는 `entry.body` 원문 그대로다 — 이 줄은 **보여 주는 글자**만 바꾼다.
-            // 받은 말풍선이면 `onReport` 가 편집 메뉴의 [신고]가 된다(내 말풍선은 nil — 메뉴에 없다).
-            // 그림을 못 읽은 이모티콘은 글 전체를 골라 [복사]하면 원문 토큰을 담는다(`wholeCopyRaw` — 1.0.16 길게 누름 [복사]와 같은 값).
-            MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onReport: onReport,
-                               wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: line.entry.body), onReact: openPicker)
+            // [복사]는 `entry.body` 원문 그대로다 — 이 줄은 **보여 주는 글자**만 바꾼다.
+            MessagesBubbleText(text: AingStickerText.preview(for: line.entry.body), isMine: line.entry.isMine, onLongPress: openPress)
         }
     }
 
@@ -701,7 +772,8 @@ struct MessagesBubbleRow: View {
     ///   링크가 여는 곳은 링크마다 단 동작 이름이 말한다("링크 열기: 글 (호스트)").
     private var accessibilityText: String {
         let entry = line.entry
-        let spoken = entry.photo == nil ? ChatMarkdown.plainPreview(entry.body)
+        let spoken = isUnsent ? ChatUnsendRules.placeholder
+            : entry.photo == nil ? ChatMarkdown.plainPreview(entry.body)
             : [MessagePhotoText.photoAccessibility, entry.photoCaption].compactMap { $0 }.joined(separator: ", ")
         var parts = [(entry.isMine ? "나" : entry.peerName) + ": " + spoken, line.clockText]
         if line.showsUnreadOne { parts.append(MessagesConversationRules.unreadOneAccessibilityLabel) }
@@ -709,12 +781,11 @@ struct MessagesBubbleRow: View {
     }
 }
 
-/// 고른 것 없는 말풍선 복사(이모티콘 말풍선의 길게 누름 메뉴 · 보이스오버 동작). 늘 원문을 담는다 — 맥 [복사]의 "고른 글자가 없으면 원문"과
+/// 말풍선 복사(덮개 [복사] · 보이스오버 동작). 늘 말풍선 글 전체 원문을 담는다 — 맥 [복사]의 "고른 글자가 없으면 원문"과
 /// 같은 규칙이다(`ChatMarkdownCopy.menuText`). 원문은 서식 기호 · 이모티콘 토큰 그대로라 붙여넣어 다시 보내면 같은 꾸밈 · 같은 그림이 된다.
-/// 붙여넣기판에는 서식 없는 글자만 쓴다(`string`). 글 말풍선에서 **고른 글자**의 복사는 글 칸 몫이다(`MessagesBubbleTextUIView.copy` —
-/// 보이는 글자 · 링크는 실제 주소째).
+/// 붙여넣기판에는 서식 없는 글자만 쓴다(`string`). 〔1.0.27 · A06〕 글 일부를 골라 복사하던 길(1.0.17)은 없어졌다.
 enum MessagesBubbleCopy {
-    static let title = "복사"
+    static let title = MessagesBubbleCopyText.title
 
     @MainActor
     static func copy(_ body: String) {
@@ -748,42 +819,30 @@ final class MessagesBubbleLinkTapGate: NSObject, UIGestureRecognizerDelegate {
 }
 
 /// 말풍선 글자 + 바탕(시안 `.b-bub`: 16pt · 안쪽 8/13/9 · 반경 19). 보내는 중 자리 말풍선도 같은 모양을 흐리게 쓴다.
-/// 1.0.17: 안쪽 여백은 SwiftUI padding 이 아니라 **글 칸 안**이다(`MessagesBubbleTextLayout.bubbleInsets` — 값은 예전 그대로) —
-/// 여백 띠를 길게 눌러도 고르기 · 편집 메뉴가 뜬다. 바탕(둥근 판)만 SwiftUI 가 그린다.
-/// 〔1.0.24〕 그룹 대화방 말풍선도 이 칸이다(안드로이드 판 13 과 같은 고르기 · 링크) — `format` · `onBlock` · `reportTitle` 은 그룹이 넘긴다.
+/// 안쪽 여백은 SwiftUI padding 이 아니라 **글 칸 안**이다(`MessagesBubbleTextLayout.bubbleInsets`) — 여백 띠를 길게 눌러도 덮개가 뜬다.
+/// 바탕(둥근 판)만 SwiftUI 가 그린다. 〔1.0.24〕 그룹 대화방 말풍선도 이 칸이다 — `format` 은 그룹이 넘긴다.
 struct MessagesBubbleText: View {
     static let cornerRadius: CGFloat = 19
 
     let text: String
     let isMine: Bool
     var isPending = false
-    /// 편집 메뉴의 [신고](받은 말풍선만). 내 말풍선 · 보내는 중 말풍선은 nil — 메뉴에 없다.
-    var onReport: (() -> Void)?
-    /// 글 전체를 골라 복사할 때 대신 담을 원문(보이는 글자가 원문과 다른 말풍선 — `MessagesBubbleSelection.wholeCopyRaw`). 평범한 글은 nil.
-    var wholeCopyRaw: String?
     /// 꾸밈 폭 — 1:1 은 늘 `.full`. 그룹은 서버 스위치(`GroupsStore.chatFormat`).
     var format: ChatMarkdownFormat = .full
-    /// 편집 메뉴의 [차단](그룹 대화방 남의 글만 — 1:1 은 nil).
-    var onBlock: (() -> Void)?
-    /// [신고] 글자 — 1:1 '이 메시지 신고하기' · 그룹 '이 글 신고하기'.
-    var reportTitle: String = BlockReportText.reportMessageAction
-    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 · 그룹장 · 부그룹장만 — 1:1 은 nil). 확인 창은 부르는 화면이 띄운다.
-    var onHide: (() -> Void)?
     /// 〔1.0.25 · '@이름'〕 그룹 대화방 — 서버 본문(자리의 기준) · 부른 자리 · 칠한 이름을 누르면(사람 id) · 나를 부른 글(금색 테두리 1.5).
     var mentionBody: String?
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
     var callsMe = false
-    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기](달 수 있는 글만 — nil 이면 없다). 고르개는 부르는 화면이 띄운다.
-    var onReact: (() -> Void)?
+    /// 〔1.0.27 · A06〕 길게 누름 → 부르는 화면이 말풍선 덮개를 연다(nil = 없음 — 보내는 중 · 덮개 안 사본).
+    var onLongPress: (() -> Void)?
 
     /// 나를 부른 말풍선 테두리 두께(pt — 안드로이드 1.5dp · 맥 1.5 와 같다).
     static let callsMeBorder: CGFloat = 1.5
 
     var body: some View {
-        MessagesBubbleLabel(text: text, isMine: isMine, onReport: onReport, wholeCopyRaw: wholeCopyRaw,
-                            format: format, onBlock: onBlock, reportTitle: reportTitle, onHide: onHide,
-                            mentionBody: mentionBody, mentions: mentions, onOpenMention: onOpenMention, onReact: onReact)
+        MessagesBubbleLabel(text: text, isMine: isMine, format: format, mentionBody: mentionBody, mentions: mentions,
+                            onOpenMention: onOpenMention, onLongPress: onLongPress)
             .background(
                 RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                     .fill(isMine ? MobileTheme.chatAccentFill : MobileTheme.bubbleIn)
@@ -829,34 +888,24 @@ struct MessagesStickerBubble: View {
 ///
 /// 1.0.17: 서식(제목 · 굵게 · 링크 + 호스트 꼬리표 — 대표 결정 "제목·굵게·링크만")을 그린다. 무엇을 그리는가는 코어 조각(맥과 한 벌),
 /// 폰 글꼴 · 색은 `MessagesBubbleMarkdown` 이 입힌다. `text` 는 이모티콘 폴백을 지난 본문이다(마크다운 해석은 그 뒤 — 맥과 같은 순서).
-/// 1.0.17 골라 복사: 이 칸은 고를 수 있는 글 칸이다(`MessagesBubbleTextUIView`). 크기는 **말풍선 한 장**(안쪽 여백 포함)이다.
+/// 이 칸은 고르기 없는 글 칸이다(`MessagesBubbleTextUIView` — 1.0.27 A06 부터 길게 누르면 말풍선 덮개). 크기는 **말풍선 한 장**(안쪽 여백 포함)이다.
 private struct MessagesBubbleLabel: UIViewRepresentable {
     let text: String
     let isMine: Bool
-    var onReport: (() -> Void)?
-    var wholeCopyRaw: String?
     var format: ChatMarkdownFormat = .full
-    var onBlock: (() -> Void)?
-    var reportTitle: String = BlockReportText.reportMessageAction
-    var onHide: (() -> Void)?
     var mentionBody: String?
     var mentions: [GroupChatMention] = []
     var onOpenMention: ((String) -> Void)?
-    var onReact: (() -> Void)?
+    var onLongPress: (() -> Void)?
 
     func makeUIView(context: Context) -> MessagesBubbleTextUIView {
         MessagesBubbleTextUIView()
     }
 
     /// 글은 **보이는 것이 바뀔 때만** 다시 박는다(`show` 가 열쇠로 견준다) — SwiftUI 는 대화 화면이 다시 그려질 때마다(명부 · 새 메시지 · 틱)
-    /// 이 함수를 부르고, 그때마다 글을 박으면 고르던 구간이 날아간다(외관별 색 객체는 매번 새것이라 글 비교로는 못 거른다).
+    /// 이 함수를 부른다(외관별 색 객체는 매번 새것이라 글 비교로는 못 거른다).
     func updateUIView(_ view: MessagesBubbleTextUIView, context: Context) {
-        view.onReport = onReport
-        view.onBlock = onBlock
-        view.onHide = onHide
-        view.onReact = onReact
-        view.reportTitle = reportTitle
-        view.wholeCopyRaw = wholeCopyRaw
+        view.onLongPress = onLongPress
         view.onOpenMention = onOpenMention
         // 꾸밈 폭도 열쇠다 — 서버가 스위치를 끄면 열린 방의 말풍선도 다음 그리기에서 글자째로 돌아간다(계약 §2-5).
         // 〔1.0.25〕 부른 자리도 열쇠다 — 보낸 직후의 내 글은 자리 없이 섰다가 새로 받은 쪽에서 칠해진다.
@@ -881,7 +930,7 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
     }
 }
 
-/// 말풍선 본문 글 칸 — **고를 수 있는(편집 불가) `UITextView`**(1.0.17 · 대표 답 #d_M9wR9l9VLNvx "말풍선에서 바로 길게 눌러 고르기").
+/// 말풍선 본문 글 칸 — 편집 · 고르기 없는 `UITextView`(TextKit 1 — 한글 어절 줄바꿈 · 링크 한 번 누름).
 /// 보이스오버는 줄 전체 라벨 · 동작이 읽는다(이 칸은 요소가 아니다 — 줄이 `children: .ignore`).
 ///
 /// ## 줄바꿈 · 크기는 예전 엔진 그대로
@@ -889,17 +938,18 @@ private struct MessagesBubbleLabel: UIViewRepresentable {
 /// 그 엔진의 배치 관리자와 어절 끊기 대리자이고, 줄 조각 여백 0 · 안쪽 여백(`bubbleInsets`)은 예전 SwiftUI padding 과 같은 값이다.
 /// 크기는 같은 글을 넣은 **재기 전용 엔진**(`measure`)이 잰다(`Engine.bubbleFittingSize`).
 ///
-/// ## 길게 누르기 → iOS 고르기 · 편집 메뉴
-/// 메뉴는 iOS 가 제안한 것 가운데 [복사] · [전체 선택] · [번역]만 남기고, 받은 말풍선이면 [이 메시지 신고하기]를 끝에 단다
-/// (`MessagesBubbleSelection.menu` — 공유 · 찾아보기 등은 거른다). [복사]는 고른 글자를 서식 없이, 링크는 실제 주소째 담는다(`copy`).
-/// 들어 올림 미리보기는 없다(바깥 `.contextMenu` 를 걷었다). 고르는 동안 이 칸이 첫 응답자가 되어 입력칸 키보드가 내려간다(iOS 고르기의 성질).
+/// ## 길게 누르기 → 말풍선 덮개(1.0.27 · A06 · 대표 #d_hSyK06x0Zqj9 '인스타처럼')
+/// 1.0.17 의 iOS 고르기(파란 선택 · 손잡이 · 편집 메뉴)는 걷었다 — 길게 누르면(0.35초) `onLongPress` 하나를 부르고, 부르는 화면이
+/// 말풍선이 떠오르는 덮개(`ChatPressOverlay` — 반응 막대 · 메뉴 카드)를 연다. [복사]는 말풍선 글 전체다(`MessagesBubbleCopy`).
+/// 고르기가 없으니 이 칸은 첫 응답자가 되지 않는다(입력칸 키보드가 내려가지 않는다).
 ///
 /// ## 링크
-/// 링크는 **한 번 눌러** 연다(대표 요청 "링크같은건 클릭해서 실제 해당 링크로 브라우저 열리게"). 누름 인식기는 링크 글자 위에서, 고르는 중이 아닐 때만
-/// 시작한다(`MessagesBubbleLinkTapGate`). 링크는 시스템 `.link` 속성이 아니라 직접 정한 키라 이 글 칸에 링크 항목이 없다 — 시스템의
-/// 검사 없는 열기 · 길게 눌러 웹 미리보기가 생기지 않는다. 혹시 생겨도 링크 항목 대리자 둘이 nil(막음)을 돌려준다. 자료 감지도 끈다.
+/// 링크는 **한 번 눌러** 연다(대표 요청 "링크같은건 클릭해서 실제 해당 링크로 브라우저 열리게"). 누름 인식기는 링크 글자 위에서만
+/// 시작한다(`MessagesBubbleLinkTapGate`) · 길게 누르기가 실패한 뒤에만 선다(길게 눌러 덮개를 연 손을 떼며 링크가 열리지 않게).
+/// 링크는 시스템 `.link` 속성이 아니라 직접 정한 키라 이 글 칸에 링크 항목이 없다 — 시스템의 검사 없는 열기 · 길게 눌러 웹 미리보기가
+/// 생기지 않는다. 혹시 생겨도 링크 항목 대리자 둘이 nil(막음)을 돌려준다. 자료 감지도 끈다.
 final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
-    /// 보이는 글의 열쇠 — 같으면 글을 다시 박지 않는다(고르던 구간이 날아간다).
+    /// 보이는 글의 열쇠 — 같으면 글을 다시 박지 않는다.
     struct Shown: Equatable {
         let text: String
         let isMine: Bool
@@ -914,23 +964,16 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
     let engine: MessagesBubbleTextLayout.Engine
     /// 크기 재기 전용 엔진(같은 글). SwiftUI 가 묻는 여러 폭이 그리는 배치를 흔들지 않게 따로 둔다.
     let measure = MessagesBubbleTextLayout.Engine()
-    /// 편집 메뉴의 [이 메시지 신고하기]. nil 이면 메뉴에 신고가 없다(내 말풍선 · 보내는 중).
-    var onReport: (() -> Void)?
-    /// 편집 메뉴의 [차단](그룹 대화방 남의 글). nil 이면 없다(1:1 · 내 글).
-    var onBlock: (() -> Void)?
-    /// [신고] 글자(1:1 · 그룹이 다르다).
-    var reportTitle = BlockReportText.reportMessageAction
-    /// 〔1.0.24 · A46〕 편집 메뉴의 [가리기](그룹 대화방 그룹장 · 부그룹장). nil 이면 없다.
-    var onHide: (() -> Void)?
-    /// 〔1.0.25 · 이모지 반응〕 편집 메뉴 맨 앞 [반응 달기]. nil 이면 없다.
-    var onReact: (() -> Void)?
-    /// 글 전체를 골라 [복사]하면 대신 담을 원문(그림을 못 읽은 이모티콘의 토큰). nil 이면 보이는 글자다(`MessagesBubbleSelection.copyText`).
-    var wholeCopyRaw: String?
+    /// 〔1.0.27 · A06〕 길게 누름(0.35초) — 부르는 화면이 말풍선 덮개를 연다. nil 이면 길게 눌러도 아무것도 없다(보내는 중 · 덮개 안 사본).
+    var onLongPress: (() -> Void)? {
+        didSet { longPress.isEnabled = onLongPress != nil }
+    }
     /// 〔1.0.25 · '@이름'〕 칠한 이름을 한 번 눌렀다(사람 id) — 그 사람 프로필. nil 이면 이름 누름이 없다(1:1 · 내 글도 이름은 누를 수 있다).
     var onOpenMention: ((String) -> Void)?
 
     private var shown: Shown?
     private let linkTapGate = MessagesBubbleLinkTapGate()
+    private let longPress = UILongPressGestureRecognizer()
 
     init() {
         let engine = MessagesBubbleTextLayout.Engine()
@@ -941,13 +984,13 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         if engine.layoutManager.delegate !== engine { engine.layoutManager.delegate = engine }
         engine.container.lineFragmentPadding = 0
         isEditable = false
-        isSelectable = true
+        // 〔1.0.27 · A06〕 고르기 없음 — 길게 누르기는 말풍선 덮개 몫이다(파란 선택 · 손잡이 · 편집 메뉴를 쓰지 않는다).
+        isSelectable = false
         isScrollEnabled = false
         // 말풍선마다 이 글 칸(UIScrollView)이 있다 — 켜 두면 화면에 scrollsToTop 후보가 여럿이라 상태 막대 누름(맨 위로)이 듣지 않을 수 있다.
         // 맨 위로 가는 것은 대화의 바깥 스크롤 하나다.
         scrollsToTop = false
         backgroundColor = .clear
-        // 고르기 손잡이가 말풍선 가장자리에서 잘리지 않게(글자는 늘 글 칸 안이다).
         clipsToBounds = false
         let insets = MessagesBubbleTextLayout.bubbleInsets
         textContainerInset = UIEdgeInsets(top: insets.top, left: insets.horizontal, bottom: insets.bottom, right: insets.horizontal)
@@ -957,7 +1000,7 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         dataDetectorTypes = []
         isFindInteractionEnabled = false
         writingToolsBehavior = .none
-        // 끌어 놓기는 보이는 글자(꼬리표째 · 서식째)를 싣는다 — 고른 글은 [복사]로만 나간다.
+        // 끌어 놓기는 보이는 글자(꼬리표째 · 서식째)를 싣는다 — 글은 [복사]로만 나간다.
         textDragInteraction?.isEnabled = false
         isAccessibilityElement = false
         // 하위 요소(글자 줄 · 링크)까지 숨긴다 — `isAccessibilityElement = false` 만으로는 UITextView 의 접근성 컨테이너가 남아, 줄 라벨과 따로
@@ -968,30 +1011,38 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (view: MessagesBubbleTextUIView, _: UITraitCollection) in
             view.redrawText()
         }
+        longPress.minimumPressDuration = ChatPressTiming.minimumDuration
+        longPress.addTarget(self, action: #selector(pressed(_:)))
+        longPress.isEnabled = false
+        addGestureRecognizer(longPress)
         let tap = UITapGestureRecognizer(target: self, action: #selector(tappedLink(_:)))
         linkTapGate.bubble = self
         tap.delegate = linkTapGate
+        // 길게 눌러 덮개를 연 손을 떼며 링크가 열리지 않게 — 짧은 누름은 길게 누르기가 곧바로 실패해 지금처럼 연다.
+        tap.require(toFail: longPress)
         addGestureRecognizer(tap)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
-    /// 보일 글을 바꾼다. 열쇠가 같으면 아무것도 안 한다(고르던 구간 · 편집 메뉴가 그대로다). 바뀌면 고른 것을 지우고
-    /// 그리는 엔진 · 재는 엔진에 **같은 글**을 넣는다.
+    /// 보일 글을 바꾼다. 열쇠가 같으면 아무것도 안 한다. 바뀌면 그리는 엔진 · 재는 엔진에 **같은 글**을 넣는다.
     func show(_ next: Shown, drawn: () -> NSAttributedString) {
         guard shown != next else { return }
         shown = next
         let text = drawn()
-        if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
         engine.set(text)
         measure.set(text)
-        tintColor = MobileTheme.uiColor(MessagesBubbleSelection.selectionTint(isMine: next.isMine))
     }
 
     private func redrawText() {
         engine.layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: engine.storage.length))
         setNeedsDisplay()
+    }
+
+    @objc private func pressed(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began else { return }
+        onLongPress?()
     }
 
     // MARK: 링크
@@ -1007,9 +1058,9 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         return engine.mention(atBubblePoint: point, bubbleWidth: bounds.width)
     }
 
-    /// 한 번 누름이 열 것 — 링크가 먼저, 그다음 칠한 이름. 고르는 중이면 nil(누름이 고르기로 간다).
+    /// 한 번 누름이 열 것 — 링크가 먼저, 그다음 칠한 이름(고르기가 없어 고른 길이는 늘 0).
     func tapTarget(at point: CGPoint) -> MessagesBubbleSelection.TapTarget? {
-        MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length, link: link(at: point), mention: mention(at: point))
+        MessagesBubbleSelection.tapTarget(selectedLength: 0, link: link(at: point), mention: mention(at: point))
     }
 
     @objc private func tappedLink(_ recognizer: UITapGestureRecognizer) {
@@ -1020,112 +1071,10 @@ final class MessagesBubbleTextUIView: UITextView, UITextViewDelegate {
         }
     }
 
-    // MARK: 복사
-
-    /// 편집 메뉴 [복사] · 키보드 ⌘C. **고른 글자만**, **서식 없이** 쓴다 — `[글](주소)` 는 꼬리표 대신 실제 주소째(코어 `ChatMarkdownCopy.text` —
-    /// 맥 ⌘C 와 한 함수). 서식째 쓰면 내 말풍선의 흰 글자가 흰 문서에 붙는다. 고른 것이 없으면 아무것도 안 쓴다.
-    override func copy(_ sender: Any?) {
-        guard let text = MessagesBubbleSelection.copyText(engine.storage, selected: selectedTextRanges, wholeTextRaw: wholeCopyRaw) else { return }
-        UIPasteboard.general.string = text
-    }
-
-    /// 고른 구간들. iOS 26 부터 여러 구간 선택이 있고 `selectedRange` 는 그 **합집합**이다(SDK 27.2 머리말) — 합집합을 담으면 고르지 않은
-    /// 사이 글이 섞인다. iOS 18~25 는 한 구간이다.
-    private var selectedTextRanges: [NSRange] {
-        if #available(iOS 26.0, *) { return selectedRanges }
-        return [selectedRange]
-    }
-
     /// 편집 메뉴 밖의 길(키보드 단축키 등)에서도 공유는 거절한다(보이는 글자를 꼬리표째 다른 앱으로 넘긴다).
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if MessagesBubbleSelection.refuses(actionNamed: NSStringFromSelector(action)) { return false }
         return super.canPerformAction(action, withSender: sender)
-    }
-
-    /// 포커스가 떠나면 고른 것을 지운다 — 다른 말풍선 · 입력칸으로 옮긴 뒤 옛 강조가 남아 여러 말풍선이 함께 골라진 것처럼 보이지 않게(맥과 같다).
-    override func resignFirstResponder() -> Bool {
-        let resigned = super.resignFirstResponder()
-        if resigned, selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
-        return resigned
-    }
-
-    // MARK: 편집 메뉴
-
-    /// 고른 뒤 뜨는 편집 메뉴. **언제나 메뉴를 돌려준다** — nil 은 "시스템 기본 메뉴"(공유 · 찾아보기 포함)라는 뜻이다.
-    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        UIMenu(children: MessagesBubbleSelection.menu(suggested: Self.leaves(suggestedActions), report: reportMenuItem(),
-                                                      block: blockMenuItem(), fallbackCopy: ownCopyMenuItem(range: range),
-                                                      hide: hideMenuItem(), react: reactMenuItem()))
-    }
-
-    /// 보험 [복사] — 제안에서 [복사]를 못 알아봤을 때만 메뉴에 선다(`MessagesBubbleSelection.menu` 의 `fallbackCopy`). 이 글 칸의 `copy(_:)` 를
-    /// 그대로 부르므로 담는 글자 규칙이 같다. 고른 글자가 없으면 세우지 않는다.
-    private func ownCopyMenuItem(range: NSRange) -> UIMenuElement? {
-        guard range.length > 0 else { return nil }
-        return UIAction(title: MessagesBubbleCopy.title, image: UIImage(systemName: "doc.on.doc")) { [weak self] _ in
-            self?.copy(nil)
-        }
-    }
-
-    /// 제안 메뉴를 펼친 낱 항목(이름 · 항목). 묶음 메뉴는 속까지 펼친다. 이름을 모르는 항목(미뤄 짓는 항목 등)은 버린다.
-    private static func leaves(_ elements: [UIMenuElement]) -> [(name: String, element: UIMenuElement)] {
-        elements.flatMap { element -> [(name: String, element: UIMenuElement)] in
-            if let menu = element as? UIMenu { return leaves(menu.children) }
-            if let command = element as? UICommand { return [(NSStringFromSelector(command.action), command)] }
-            if let action = element as? UIAction { return [(action.identifier.rawValue, action)] }
-            return []
-        }
-    }
-
-    /// [이 메시지 신고하기](받은 말풍선만 — `onReport` 가 있을 때). 맥 · 이모티콘 메뉴와 같은 신고 흐름(메시지 한 건 · 사유 시트)이다.
-    private func reportMenuItem() -> UIMenuElement? {
-        guard onReport != nil else { return nil }
-        return UIAction(
-            title: reportTitle,
-            image: UIImage(systemName: MessagesBubbleSelection.reportSymbol),
-            attributes: .destructive
-        ) { [weak self] _ in
-            self?.reportFromMenu()
-        }
-    }
-
-    private func reportFromMenu() {
-        if selectedRange.length > 0 { selectedRange = NSRange(location: 0, length: 0) }
-        _ = resignFirstResponder()
-        onReport?()
-    }
-
-    /// 〔1.0.24〕 [차단](그룹 대화방 남의 글 — `onBlock` 이 있을 때). 확인 시트(`MessagesBlockConfirmSheet`)는 부르는 화면이 띄운다.
-    private func blockMenuItem() -> UIMenuElement? {
-        guard onBlock != nil else { return nil }
-        return UIAction(title: GroupsText.block, image: UIImage(systemName: MessagesBubbleSelection.blockSymbol), attributes: .destructive) { [weak self] _ in
-            guard let self else { return }
-            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
-            _ = self.resignFirstResponder()
-            self.onBlock?()
-        }
-    }
-
-    /// 〔1.0.25 · 이모지 반응〕 [반응 달기](달 수 있는 글 — `onReact` 가 있을 때). 고른 구간을 지우고 키보드 응답을 놓은 뒤 고르개를 부른다.
-    private func reactMenuItem() -> UIMenuElement? {
-        guard onReact != nil else { return nil }
-        return UIAction(title: ChatReactionText.react, image: UIImage(systemName: MessagesBubbleSelection.reactSymbol)) { [weak self] _ in
-            guard let self else { return }
-            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
-            _ = self.resignFirstResponder()
-            self.onReact?()
-        }
-    }
-
-    /// 〔1.0.24 · A46〕 [가리기](그룹 대화방 그룹장 · 부그룹장 — `onHide` 가 있을 때). 확인 창은 부르는 화면이 띄운다.
-    private func hideMenuItem() -> UIMenuElement? {
-        guard onHide != nil else { return nil }
-        return UIAction(title: GroupsText.hideAction, image: UIImage(systemName: MessagesBubbleSelection.hideSymbol), attributes: .destructive) { [weak self] _ in
-            guard let self else { return }
-            if self.selectedRange.length > 0 { self.selectedRange = NSRange(location: 0, length: 0) }
-            _ = self.resignFirstResponder()
-            self.onHide?()
-        }
     }
 
     // MARK: 링크 항목 — 막음(이 칸에는 `.link` · 자료 감지가 없어 불리지 않는다. 생겨도 검사 없는 열기 · 웹 미리보기가 없게)
@@ -1157,8 +1106,7 @@ struct MessagesPendingBubbleRow: View {
                 MessagesStickerBubble(art: drawn.art, isPending: true)
             } else {
                 // 자리 말풍선도 같은 폴백을 쓴다(위 말풍선 주석).
-                MessagesBubbleText(text: AingStickerText.preview(for: item.body), isMine: true, isPending: true,
-                                   wholeCopyRaw: MessagesBubbleSelection.wholeCopyRaw(body: item.body))
+                MessagesBubbleText(text: AingStickerText.preview(for: item.body), isMine: true, isPending: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

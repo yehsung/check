@@ -55,6 +55,8 @@ package enum GroupWrite: Equatable, Sendable {
     case chatMarkRead(groupID: String, upTo: Int64)
     /// 〔1.0.24 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — 그룹장 · 부그룹장 가리기(true) · 다시 보이기(false).
     case chatHide(groupID: String, messageID: Int64, hidden: Bool)
+    /// 〔1.0.27 · A06〕 `team_chat_unsend(p_team_id, p_message_id)` — 내 글 10분 안 지우기(자리에 '지운 글이에요').
+    case chatUnsend(groupID: String, messageID: Int64)
     /// 〔1.0.25 · 반응〕 `team_chat_react(p_team_id, p_message_id, p_key, p_on)` — `on` 은 늘 싣는다(뗌 = false).
     case chatReact(groupID: String, messageID: Int64, kind: ChatReactionKind, on: Bool)
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
@@ -142,6 +144,8 @@ package enum GroupWriteResult: Equatable, Sendable {
     case chatSent(messageID: Int64, at: Date?)
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답.
     case chatHide(GroupChatHideOutcome)
+    /// 〔1.0.27 · A06〕 지우기 답(공용 `ChatUnsendRules.outcome`).
+    case chatUnsend(ChatUnsendOutcome)
     /// 〔1.0.25 · 반응〕 반응 답(공용 `ChatReactionRules.outcome`).
     case chatReact(ChatReactionOutcome)
     /// 〔1.0.24〕 그룹 사진 바꾸기 · 지우기 답.
@@ -281,6 +285,14 @@ package final class GroupsStore {
     package private(set) var hidingMessageIDs: Set<Int64> = []
     /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
     package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.27 · A06〕 [지우기] 문 — 대화방 문 ∧ `features.chat_unsend`(이번 실행의 부트 · group 모드). 꺼져 있어도 지운 글 자리표는 그린다.
+    package var chatUnsendOpen = false
+    /// 〔1.0.27 · A06〕 서버가 지우기를 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 [지우기]를 닫는다.
+    package private(set) var chatUnsendClosed = false
+    /// 〔1.0.27 · A06〕 지우기가 날아가는 글(겹쳐 보내지 않는다).
+    package private(set) var unsendingMessageIDs: Set<Int64> = []
+    /// [지우기]를 세울지 — 문이 열렸고 닫히지 않았다.
+    package var unsendMenuOpen: Bool { chatUnsendOpen && !chatUnsendClosed }
     /// 〔1.0.25 · 반응〕 반응 문 — 대화방 문 ∧ `features.chat_reactions`(이번 실행의 부트 · group 모드). 꺼져 있어도 칩은 그린다(누르기만 없음).
     package var chatReactionsOpen = false
     /// 〔1.0.25 · 반응〕 서버가 반응을 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 입구를 닫는다.
@@ -719,6 +731,58 @@ package final class GroupsStore {
         return false
     }
 
+    // MARK: 〔1.0.27 · A06〕 보낸 글 10분 안 지우기
+
+    /// 지운 글 자리표로 그릴 글 — 본문이 정확히 '지운 글이에요'인 글 글(사진 글은 아니다 · 계약 §3).
+    package static func isUnsentPlaceholder(_ message: GroupChatMessageState) -> Bool {
+        if case .text(let body) = message.kind { return ChatUnsendRules.isPlaceholder(body: body, hasPhoto: false) }
+        return false
+    }
+
+    /// [지우기]를 세울 글 — 문 · 내 글 · 서버에 닿은 글(보내는 중 · 실패 아님) · 글 · 사진(가린 글 아님) · 자리표 아님 · 10분 안 · 날아가는 중 아님.
+    package func canUnsend(_ message: GroupChatMessageState, now: Date) -> Bool {
+        switch message.kind {
+        case .text, .photo: break
+        case .hiddenByOperator, .hiddenByLeader: return false
+        }
+        guard !unsendingMessageIDs.contains(message.id) else { return false }
+        return ChatUnsendRules.canUnsend(gateOpen: unsendMenuOpen, isMine: message.isMine,
+                                         delivered: message.id > 0 && !message.isPending && !message.sendFailed,
+                                         isPlaceholder: Self.isUnsentPlaceholder(message), sentAt: message.sentAt, now: now)
+    }
+
+    /// 지우기(확인 시트 뒤). ok 면 그 자리를 곧바로 '지운 글이에요'로(반응 · 부른 사람도 걷는다 — 서버가 지운다) 바꾸고 그 글을 다시 읽는다.
+    /// `too_late` → '보낸 지 10분이 지나 지울 수 없어요' · 사라진 글(`not_found` · `not_member`) → 다시 읽기 · 닫힘 → [지우기] 닫음 ·
+    /// 그 밖 → 일반 실패 한 줄. 됐으면 true.
+    @discardableResult
+    package func unsend(_ groupID: String, messageID: Int64) async -> Bool {
+        guard writeCall != nil, messageID > 0, unsendMenuOpen, !unsendingMessageIDs.contains(messageID) else { return false }
+        unsendingMessageIDs.insert(messageID)
+        let result = await perform(.chatUnsend(groupID: groupID, messageID: messageID))
+        unsendingMessageIDs.remove(messageID)
+        let outcome: ChatUnsendOutcome
+        if case .chatUnsend(let answer) = result { outcome = answer } else { outcome = .failed }
+        if let text = ChatUnsendText.notice(outcome) { toast = text }
+        switch outcome {
+        case .done:
+            if let index = roomMessages[groupID]?.firstIndex(where: { $0.id == messageID }) {
+                roomMessages[groupID]?[index].kind = .text(ChatUnsendRules.placeholder)
+                roomMessages[groupID]?[index].reactions = []
+                roomMessages[groupID]?[index].mentions = []
+                roomMessages[groupID]?[index].callsMe = false
+            }
+            await reloadItems(groupID, ids: [messageID])
+            return true
+        case .gone:
+            await reloadItems(groupID, ids: [messageID])
+        case .closed:
+            chatUnsendClosed = true
+        case .tooLate, .failed:
+            break
+        }
+        return false
+    }
+
     /// 받아 둔 글을 다시 읽어 그 자리를 서버 값으로 바꾼다(가림 · 반응이 바뀜 — 실시간 `team_chat_update` · 다시 보이기 뒤).
     /// 서버가 돌려주지 않은 id 는 더는 보이지 않는 글이라 뺀다. 아직 안 닿은 내 글(음수 id)은 건드리지 않는다. 실패면 그대로 둔다.
     package func reloadItems(_ groupID: String, ids: [Int64]) async {
@@ -906,6 +970,9 @@ package final class GroupsStore {
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []
+        chatUnsendOpen = false
+        chatUnsendClosed = false
+        unsendingMessageIDs = []
         chatReactionsOpen = false
         chatReactionsClosed = false
         reactingMessageIDs = []
@@ -1135,7 +1202,7 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .chatHide, .chatReact, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed:
+        case .invite, .join, .create, .chatSent, .chatHide, .chatUnsend, .chatReact, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed:
             decision = .failed
         }
         if decision == .ok || decision == .notFound {

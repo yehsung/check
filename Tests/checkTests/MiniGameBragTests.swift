@@ -73,9 +73,13 @@ struct MiniGameBragTests {
         return (store, host)
     }
 
+    /// 판은 스토어 시계(12-18 05:00Z)와 **같은 KST 날** 1분 전에 끝났다 — 코덱스 고침(보내기 직전 자정 확인 `ensureSendable`)이
+    /// 다른 날 판은 보내지 않으므로, 옛 기준 시각(t0 · 6월)을 쓰면 제출이 안 나가 줄이 서지 않는다.
+    static let playedAt = ISO8601DateFormatter().date(from: "2026-12-18T04:59:00Z")!
+
     static func entry() -> MiniGamePendingSubmit {
         MiniGamePendingSubmit(id: UUID(), kind: .flappy, score: 250, token: "tok-1",
-                              tokenIssuedAt: V0355WeeklyStoreTests.t0, recordedAt: V0355WeeklyStoreTests.t0, attempts: 0)
+                              tokenIssuedAt: playedAt, recordedAt: playedAt, attempts: 0)
     }
 
     @Test("새 최고로 b 를 앞질렀다 → 줄이 선다 → [자랑하기] 가 정해 둔 한마디를 b 에게 보낸다 → '보냈어요' · 오늘 그 게임은 다시 안 선다 · 새 판은 줄을 접는다")

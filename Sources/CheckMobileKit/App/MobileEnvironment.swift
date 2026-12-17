@@ -56,9 +56,12 @@ package struct MobileEnvironment {
 
     /// 프로덕션 조립: 번들 `CheckConfig.plist` 의 anon 키 · 공유 키체인 · App Group · 실소켓(킬스위치 존중).
     package static func live(bundle: Bundle = .main) -> MobileEnvironment {
-        let vault = KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup)
         let storage = AingSharedStorage.live()
         storage.ensureDirectory()
+        // 〔C03〕 금고의 오염 표식(키 이름만)은 App Group suite 에 둔다 — 위젯의 금고(`WidgetSharedData.live`)도 같은 표식을 봐서,
+        // 앱의 회전 write 와 정리 삭제가 함께 거절된 뒤 남은 낡은 access token 을 위젯이 읽지 않는다.
+        let vault = KeychainTokenVault(service: AingKeychain.service, accessGroup: AingKeychain.accessGroup,
+                                       markerDefaults: storage.defaults)
         #if DEBUG
         MobileKeychainProbe.warnIfEntitlementsMissing(storage: storage)
         #endif

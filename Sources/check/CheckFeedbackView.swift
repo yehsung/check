@@ -238,11 +238,17 @@ struct CheckFeedbackView: View {
                     }
                 }
             } else {
+                // 0.4.9 A15: 정지 중일 때만 보내기 화면 맨 위에 한 줄 + [이의 신청](그 자리에서 종류 · 글 머리를 채운다).
+                if store.isAccountSuspended {
+                    SuspensionAppealFeedbackLine { store.prefillSuspensionAppeal() }
+                }
                 FeedbackSendView(
                     store: store,
                     rendersPlainTextEditor: rendersPlainTextEditor,
                     clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
-                    extraChromeHeight: extraChromeHeight,
+                    // 위 한 줄이 먹은 높이만큼 목록을 깎아 창 상한을 지킨다(배너 · 목표 편집 행과 같은 규약).
+                    extraChromeHeight: extraChromeHeight
+                        + (store.isAccountSuspended ? SuspensionAppealFeedbackLine.height + FeedbackPanelLayout.blockSpacing : 0),
                     now: now
                 )
             }

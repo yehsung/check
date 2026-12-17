@@ -28,10 +28,17 @@ struct GroupPhotoSection: View {
                 Spacer(minLength: 0)
             }
             if let guide = store.groupPhotoGuideLine {
-                Text(guide)
-                    .font(.caption2)
-                    .foregroundStyle(CheckTheme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(guide)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // 0.4.9 A15: 정지 안내 줄 끝에 [이의 신청].
+                    if SuspensionAppealMac.isBlockedLine(guide) {
+                        Spacer(minLength: 4)
+                        SuspensionAppealButton()
+                    }
+                }
             }
             if let progress = store.groupPhotoProgressLine {
                 Text(progress)

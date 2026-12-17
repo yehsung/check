@@ -1197,20 +1197,27 @@ struct DuelLobbyToastHost: View {
                     .padding(.horizontal, 130)
                     .padding(.bottom, 18)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+                    // 0.4.9 A15: 정지 막힘 줄이면 [이의 신청]을 누를 수 있게 알약만 누름을 받는다(창의 나머지는 그대로 통과).
+                    .allowsHitTesting(Self.appealable(notice))
                     .task(id: notice) {
-                        guard !stays else { return }
+                        // 0.4.9 A15: 정지 막힘 줄은 [이의 신청]을 누를 틈을 주려고 사라지지 않는다.
+                        guard !stays, !Self.appealable(notice) else { return }
                         do { try await Task.sleep(for: .seconds(Self.visibleSeconds)) } catch { return }
                         withAnimation(.easeOut(duration: 0.2)) { hiddenNotice = notice }
                     }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(false)
         .animation(.easeOut(duration: 0.2), value: notice)
         .onChange(of: notice) { _, newValue in
             // 같은 글이 다시 오면(다시 막힘 등) 다시 보인다.
             if newValue == nil { hiddenNotice = nil }
         }
+    }
+
+    /// 정지로 막혔다는 줄이고 [이의 신청] 문이 달려 있나(0.4.9 A15).
+    @MainActor static func appealable(_ notice: DuelLobbyNotice) -> Bool {
+        SuspensionAppealMac.open != nil && SuspensionAppealMac.isBlockedLine(notice.text)
     }
 }
 
@@ -1230,6 +1237,8 @@ struct DuelLobbyToast: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
+            // 0.4.9 A15: 정지로 막혔다는 줄 끝에 [이의 신청](문이 없으면 그리지 않는다).
+            if SuspensionAppealMac.isBlockedLine(notice.text) { SuspensionAppealButton() }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
@@ -1238,7 +1247,8 @@ struct DuelLobbyToast: View {
         .overlay(RoundedRectangle(cornerRadius: DuelLobbyLayout.toastHeight / 2, style: .continuous)
             .stroke(Color.white.opacity(0.10), lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 17, y: 12)
-        .accessibilityElement(children: .combine)
+        // 단추가 있으면 화면 읽기 묶음을 풀어 단추를 누를 수 있게 한다(아이폰 InlineNotice 와 같은 규칙).
+        .accessibilityElement(children: SuspensionAppealMac.isBlockedLine(notice.text) ? .contain : .combine)
         .accessibilityAddTraits(.updatesFrequently)
     }
 }

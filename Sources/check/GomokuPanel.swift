@@ -1669,6 +1669,8 @@ private struct GomokuNoticeLine: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            // 0.4.9 A15: 정지로 막혔다는 줄 끝에 [이의 신청].
+            if SuspensionAppealMac.isBlockedLine(text) { SuspensionAppealButton() }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)

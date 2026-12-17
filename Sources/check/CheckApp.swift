@@ -280,6 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onToggle: { [store] in PopoverShortcutAction.toggle(store: store) }
         )
         popoverShortcut?.apply()
+        // 0.4.9 A15 [이의 신청](#d_OMdWyn3EUDJx) — 어느 창(대결 대기창 등)에서 눌러도 팝오버 제보 화면이 열린다.
+        SuspensionAppealMac.open = { [store] in SuspensionAppealMac.present(store: store) }
         // 캐릭터 머리 위 '메시지 도착' 말풍선 → 그 사람과의 1:1 대화(v0.2.50). **이 한 줄이 없으면 말풍선은
         // 눌러도 아무 일이 없다** — 오버레이는 배선 전(nil)이면 클릭 자리를 아예 만들지 않는 계약이라,
         // 배선을 잊어도 조용히 예전 동작(캐릭터가 아파하기)으로만 남아 결함이 눈에 안 띈다.

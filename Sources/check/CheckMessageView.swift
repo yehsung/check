@@ -1544,11 +1544,18 @@ struct MessageComposerView: View {
             // 사용자가 외워야 할 색만 늘어난다(제보 화면과 같은 규약).
             // 신고 결과(v0.3.34 — "신고를 접수했어요")도 **같은 자리**에 선다: 줄을 하나 더 세우면 대화 패널의 높이 예산이 깨진다.
             if let line = noticeLine {
-                Text(line.text)
-                    .font(.caption2)
-                    .foregroundStyle(line.isPositive ? CheckTheme.working : CheckTheme.pending)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 6) {
+                    Text(line.text)
+                        .font(.caption2)
+                        .foregroundStyle(line.isPositive ? CheckTheme.working : CheckTheme.pending)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    // 0.4.9 A15: 정지로 막혔다는 줄 끝에 [이의 신청](같은 줄 — 대화 패널 높이 예산 그대로).
+                    if SuspensionAppealMac.isBlockedLine(line.text) {
+                        Spacer(minLength: 4)
+                        SuspensionAppealButton()
+                    }
+                }
             }
             // 입력칸 **옆**에 아잉이 버튼 하나(v0.3.62). 같은 줄에 두므로 이 블록의 높이는
             // 예전과 같은 `editorHeight` 고정값이다 — 줄을 하나 더 세우면 그만큼 대화가 깎인다.

@@ -22,27 +22,85 @@ struct V0409MiniGamePrizePolicyTests {
         #expect(CheckMiniGameWindowView.prizeQuorum == MiniGamePrizePolicy.quorum)
     }
 
-    @Test("앱 소스 어디에도 상금 숫자를 다시 적은 `rubyPrizes = [` · `prizeQuorum = 5` 가 없다 — 정본 한 곳만 숫자를 가진다")
+    @Test("앱 소스 어디에도 상금 숫자를 다시 적은 자리가 없다 — 이름이 달라도(20·10·5 배열 · 정족수 숫자 · 화면 글자) 정본 한 곳만 숫자를 가진다")
     func noOtherSourceRewritesTheNumbers() throws {
         let sources = CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources", isDirectory: true)
         let enumerator = try #require(FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil))
         var scanned = 0
         var offenders: [String] = []
-        var policyDefinitions = 0
+        var policyFiles = 0
         for case let file as URL in enumerator where file.pathExtension == "swift" {
             scanned += 1
-            let code = try String(contentsOf: file, encoding: .utf8)
-            for line in code.split(separator: "\n") {
-                let trimmed = line.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.hasPrefix("//") else { continue }
-                if trimmed.contains("rubyPrizes = [") || trimmed.contains("prizeQuorum = 5") {
-                    offenders.append("\(file.lastPathComponent): \(trimmed)")
-                }
-                if trimmed == "package static let amounts = [20, 10, 5]" { policyDefinitions += 1 }
+            // 정본 파일은 숫자의 유일한 집이다 — 거기서는 정의가 정확히 한 벌인지만 본다.
+            let code = V0351IfConfig.strippingComments(try String(contentsOf: file, encoding: .utf8))
+            if file.lastPathComponent == "MiniGamePrizePolicy.swift" {
+                policyFiles += 1
+                #expect(Self.prizeCopies(in: code).count == 2, "정본 정의가 금액 한 줄 · 정족수 한 줄이 아니다: \(Self.prizeCopies(in: code))")
+                continue
             }
+            offenders += Self.prizeCopies(in: code).map { "\(file.lastPathComponent): \($0)" }
         }
         #expect(scanned > 100, "Swift 소스를 \(scanned)개밖에 못 읽었다 — 이 검사가 헛돈다")
-        #expect(offenders.isEmpty, "상금 숫자를 정본 밖에 다시 적었다: \(offenders)")
-        #expect(policyDefinitions == 1, "정본(`MiniGamePrizePolicy.amounts`) 정의가 \(policyDefinitions)개다")
+        #expect(policyFiles == 1, "정본 파일(MiniGamePrizePolicy.swift)을 \(policyFiles)개 찾았다")
+        #expect(offenders.isEmpty, "상금 숫자를 정본 밖에 다시 적었다 — `MiniGamePrizePolicy` 를 읽어라: \(offenders)")
+    }
+
+    @Test("숫자 재기재 검사기: 이름이 바뀐 사본 · 바뀐 값의 옛 이름 · 화면 글자를 잡고, 주석 · 정본 별명 · 레이아웃 상수는 잡지 않는다")
+    func prizeCopyScannerCatchesRenamedCopiesWithoutFalsePositives() {
+        // 1차 검사는 글자 `rubyPrizes = [` · `prizeQuorum = 5` 만 봐서, 정족수를 6 으로 바꾸고 맥에 `prizeQuorum = 6` 을 다시 적거나
+        // 20·10·5 를 다른 이름으로 적으면 초록이었다(리뷰 U02 nit). 검사기는 정본 값에서 무늬를 만든다 — 정본을 바꾸면 따라 바뀐다.
+        let caught = [
+            "static let prizeQuorum = 6",
+            "static let prizeQuorum: Int = 5",
+            "    package static let rubyPrizes = [30, 15, 5]",
+            "let payouts = [20, 10, 5]",
+            "let payouts: [Int] = [ 20,10 , 5 ]",
+            "var minigameQuorum = 7",
+            #"Text("자정에 1·2·3등 루비 20·10·5")"#,
+            #"let caption = "5명부터 지급""#,
+        ]
+        for line in caught {
+            #expect(Self.prizeCopies(in: line).count == 1, "놓쳤다: \(line)")
+        }
+        let clean = [
+            "static let rubyPrizes = MiniGamePrizePolicy.amounts",
+            "package static let prizeQuorum = MiniGamePrizePolicy.quorum",
+            "static let prizeSpacing: CGFloat = 6",
+            "static let prizeHeight: CGFloat = 28",
+            "if players >= prizeQuorum { return caption }",
+            "if prizeQuorum == 5 { }",
+            #"Text("\(rubyPrizes[0])·\(rubyPrizes[1])·\(rubyPrizes[2])")"#,
+            #"return "오늘 \(players)명 참여 · \(prizeQuorum)명부터 지급""#,
+            "let tiers = [20, 10, 5, 1]",
+            "let ladder = [120, 10, 5]",
+            "let quorumCaption = caption(players: 15)",
+        ]
+        for line in clean {
+            #expect(Self.prizeCopies(in: line).isEmpty, "잘못 잡았다: \(line) → \(Self.prizeCopies(in: line))")
+        }
+        // 주석은 걷고 본다 — 역사를 적은 주석('20·10·5 → 10·5·3')을 지워야 초록이 되는 검사면 안 된다.
+        let commented = "// rubyPrizes = [20, 10, 5]\n/* prizeQuorum = 5\n 20·10·5 */\nlet x = 1"
+        #expect(Self.prizeCopies(in: V0351IfConfig.strippingComments(commented)).isEmpty)
+    }
+
+    /// 주석을 걷은 코드에서 상금 숫자를 다시 적은 줄. 무늬는 정본(`MiniGamePrizePolicy`)에서 만든다.
+    /// ① 정본 금액 배열 그대로(이름 무관) ② 이름에 quorum 이 든 칸에 정수 대입 ③ 옛 이름(`rubyPrizes` · `prizeQuorum`)에 숫자 대입(값 무관)
+    /// ④ 화면 글자 속 금액('20·10·5') ⑤ 화면 글자 속 정족수('5명부터'). 비교(`>=` · `==`)와 별명 대입은 잡지 않는다.
+    static func prizeCopies(in code: String) -> [String] {
+        let amounts = MiniGamePrizePolicy.amounts.map(String.init)
+        let quorum = String(MiniGamePrizePolicy.quorum)
+        let patterns = [
+            #"\[\s*"# + amounts.joined(separator: #"\s*,\s*"#) + #"\s*,?\s*\]"#,
+            #"(?i)\b\w*quorum\w*\s*(:[^=\n]*)?=\s*\d"#,
+            #"\b(rubyPrizes|prizeQuorum)\s*(:[^=\n]*)?=\s*[\[\d]"#,
+            #"(?<![\d·])"# + amounts.joined(separator: "·") + #"(?![\d·])"#,
+            #"(?<!\d)"# + quorum + "명부터",
+        ].map { try! NSRegularExpression(pattern: $0) }
+        return code.split(separator: "\n", omittingEmptySubsequences: false).compactMap { line in
+            let text = String(line)
+            let range = NSRange(text.startIndex..., in: text)
+            return patterns.contains { $0.firstMatch(in: text, range: range) != nil }
+                ? text.trimmingCharacters(in: .whitespaces) : nil
+        }
     }
 }

@@ -6,7 +6,7 @@
 // 자리 1 은 판을 180° 돌려(점대칭 지도) 자리 0 인 것처럼 생각하고 이동 · 겨눔을 되돌린다 — 두 자리가 같은 봇이라 봇끼리 많은 판의
 // 자리별 이김 비율이 곧 엔진 공평함의 잼이 된다(길찾기 이웃 순서 같은 치우침이 자리에 붙지 않게).
 //
-// 생각(주기마다 한 번): ① 다가오는 포탄 · 곧 터질 지뢰를 비켜 선다(확률 = 수준) ② 아니면 칸 너비 우선 탐색으로 상대가 보이는
+// 생각(주기마다 한 번): ① 다가오는 포탄(벽에 튕겨 오는 길까지 미리 굴려 봄 — 12-18 튕김 3) · 곧 터질 지뢰를 비켜 선다(확률 = 수준) ② 아니면 칸 너비 우선 탐색으로 상대가 보이는
 // 2~5칸 거리 칸으로 간다(닿으면 가끔 옆으로 비켜 섬) ③ 보이면 겨눠 쏜다(흔들림 · 앞질러 겨눔은 수준) — 유령 포탄을 굴려 내 탄에
 // 내가 맞을 길이면 안 쏜다 ④ 안 보이면 가끔 한 번 튕겨 맞히는 길을 찾는다 ⑤ 가까우면 가끔 지뢰.
 
@@ -145,7 +145,8 @@ package struct TankDuelTrialBot: Equatable, Sendable {
             move = chase(e, me: me, op: op)
         }
         // ③ 보이면 겨눠 쏘기 ④ 안 보이면 튕겨 맞히기
-        let room = e.ownShells(0) < TankDuelConst.maxShells
+        // 쏠 수 있나: 동시 상한 아래 · 다음 발 채움(1초)이 발사 기억 안에 끝남.
+        let room = e.ownShells(0) < e.rules.maxShells && me.cool <= TankDuelConst.fireBuffer
         if Self.sees(e.cells, me.x, me.y, op.x, op.y) {
             var tx = op.x, ty = op.y
             if level.lead {
@@ -157,7 +158,7 @@ package struct TankDuelTrialBot: Equatable, Sendable {
             if level.aimJitter > 0 { k += rng.roll(2 * level.aimJitter + 1) - level.aimJitter }
             k = ((k % 256) + 256) % 256
             aim = k
-            fire = room && me.fireBuffer == 0 && Self.ghost(e, slot: 0, dir: k, ticks: 70) != .me
+            fire = room && me.fireBuffer == 0 && Self.ghost(e, slot: 0, dir: k, ticks: Self.selfCheckTicks) != .me
         } else if level.bounceShots && room && me.fireBuffer == 0 && rng.roll(2) == 0, let k = Self.bounceShot(e, slot: 0) {
             aim = k
             fire = true
@@ -219,28 +220,96 @@ package struct TankDuelTrialBot: Equatable, Sendable {
 
     // MARK: 비켜 서기
 
-    /// 45틱 안에 700u 안으로 지나갈 포탄(내가 막 쏜 면제 탄 빼고) · 2.5초 안에 터질 가까운 지뢰가 있으면 비켜 설 이동 비트.
+    /// 비켜 서기 내다보기(틱 ≈ 0.8초).
+    static let dodgeHorizon = 48
+    /// 이 거리 안으로 포탄이 오면 위험(맞음 거리 510 + 여유 170).
+    static let dangerReach = TankDuelConst.hitReach + 170
+    /// 쏘기 전 '내 탄이 튕겨 와 나를 맞히나'를 굴려 보는 틱(튕김 3 — 3초).
+    static let selfCheckTicks = 180
+
+    /// 포탄 한 발의 앞날 자리(엔진과 같은 한 축씩 이동 · 튕김 수 · 깨지는 블록에 사라짐 · 수명). 틱 1…ticks, 사라지면 거기서 끝.
+    static func shellPath(_ e: TankDuelEngine, _ s: TankShell, ticks: Int) -> [(x: Int, y: Int)] {
+        var gx = s.x, gy = s.y, vx = s.vx, vy = s.vy
+        var bounces = s.bounces
+        var age = s.age
+        var out: [(x: Int, y: Int)] = []
+        out.reserveCapacity(ticks)
+        for _ in 0..<ticks {
+            age += 1
+            if age > TankConst.shellLife { return out }
+            for axis in 0..<2 {
+                let xAxis = axis == 0
+                let v = xAxis ? vx : vy
+                if v == 0 { continue }
+                let nx = xAxis ? gx + v : gx, ny = xAxis ? gy : gy + v
+                switch boxCode(e.cells, nx, ny) {
+                case 1: return out
+                case 2:
+                    guard bounces < s.maxBounces else { return out }
+                    bounces += 1
+                    if xAxis { vx = -vx } else { vy = -vy }
+                default:
+                    gx = nx
+                    gy = ny
+                }
+            }
+            out.append((gx, gy))
+        }
+        return out
+    }
+
+    /// 위험한 포탄 길(내가 막 쏜 면제 탄은 면제 동안 빼고) · 2.5초 안에 터질 가까운 지뢰를 보고 비켜 설 이동 비트. 위험 없으면 nil.
+    /// 포탄: 가만히 있으면 `dodgeHorizon` 안에 `dangerReach` 안으로 오는 탄이 있을 때, 멈춤 · 네 방향 · 네 대각을 같은 틱 수만큼
+    /// 굴려 보아 가장 늦게(없으면 가장 멀리) 스치는 쪽을 고른다 — 튕겨 오는 탄 · 여러 방향에서 오는 탄을 함께 본다.
     static func dodge(_ e: TankDuelEngine, slot: Int) -> Int? {
-        let me = e.tanks[slot]
-        var soonest = Int.max
-        var away = 0
+        let me = e.tanks[slot], op = e.tanks[1 - slot]
+        let h = dodgeHorizon
+        var paths: [(skip: Int, pts: [(x: Int, y: Int)])] = []
         for s in e.shells where !s.dead {
-            if s.owner == slot && s.immuneLeft > 0 { continue }
-            let vv = s.vx * s.vx + s.vy * s.vy
-            guard vv > 0 else { continue }
-            let rx = me.x - s.x, ry = me.y - s.y
-            let t = (rx * s.vx + ry * s.vy) / vv
-            guard t >= 0 && t <= 45 && t < soonest else { continue }
-            let cx = s.x + s.vx * t - me.x, cy = s.y + s.vy * t - me.y
-            guard cx * cx + cy * cy <= 700 * 700 else { continue }
-            soonest = t
-            if abs(s.vx) >= abs(s.vy) {
-                away = pick(e, me, first: cy > 0 ? TankInput.up : TankInput.down)
-            } else {
-                away = pick(e, me, first: cx > 0 ? TankInput.left : TankInput.right)
+            let skip = s.owner == slot ? s.immuneLeft : 0
+            let pts = shellPath(e, s, ticks: h)
+            if !pts.isEmpty { paths.append((skip, pts)) }
+        }
+        let r2 = dangerReach * dangerReach
+        /// 이 길로 가면 처음 위험해지는 틱(없으면 h + 1)과 가장 가까이 온 거리².
+        func score(_ moves: Int) -> (first: Int, closest: Int) {
+            var x = me.x, y = me.y
+            var first = h + 1
+            var closest = Int.max
+            let field = TankDriveField(cells: e.cells, other: (op.x, op.y))
+            for t in 0..<h {
+                if moves != 0 {
+                    let p = TankDrive.step(field, x: x, y: y, move: moves, speed: TankDuelConst.speed, diagonalSpeed: TankDuelConst.diagonal)
+                    x = p.x
+                    y = p.y
+                }
+                for path in paths where t < path.pts.count && t >= path.skip {
+                    let dx = path.pts[t].x - x, dy = path.pts[t].y - y
+                    let d2 = dx * dx + dy * dy
+                    if d2 < closest { closest = d2 }
+                    if d2 <= r2 && t + 1 < first { first = t + 1 }
+                }
+            }
+            return (first, closest)
+        }
+        if !paths.isEmpty {
+            let still = score(0)
+            if still.first <= h {
+                var best = 0
+                var bestScore = still
+                let candidates = [TankInput.up, TankInput.down, TankInput.left, TankInput.right,
+                                  TankInput.up | TankInput.left, TankInput.up | TankInput.right,
+                                  TankInput.down | TankInput.left, TankInput.down | TankInput.right]
+                for m in candidates {
+                    let sc = score(m)
+                    if sc.first > bestScore.first || (sc.first == bestScore.first && sc.closest > bestScore.closest) {
+                        best = m
+                        bestScore = sc
+                    }
+                }
+                return best == 0 ? nil : best
             }
         }
-        if away != 0 { return away }
         let near = (TankConst.mineReach + 500) * (TankConst.mineReach + 500)
         for m in e.mines where !m.dead && m.fuse < 150 {
             let dx = me.x - m.x, dy = me.y - m.y
@@ -288,7 +357,7 @@ package struct TankDuelTrialBot: Equatable, Sendable {
 
     enum Ghost: Equatable { case opponent, me, miss }
 
-    /// 유령 포탄 한 발(엔진과 같은 빠르기 · 튕김 1 · 깨지는 블록에 사라짐). 상대가 먼저면 `.opponent`, 내 면제가 풀린 뒤 내가 먼저면 `.me`.
+    /// 유령 포탄 한 발(엔진과 같은 빠르기 · 판 규칙 튕김 수 · 깨지는 블록에 사라짐). 상대가 먼저면 `.opponent`, 내 면제가 풀린 뒤 내가 먼저면 `.me`.
     static func ghost(_ e: TankDuelEngine, slot: Int, dir k: Int, ticks: Int) -> Ghost {
         let me = e.tanks[slot], op = e.tanks[1 - slot]
         let d = TankMath.dir(k)
@@ -310,7 +379,7 @@ package struct TankDuelTrialBot: Equatable, Sendable {
                 switch boxCode(e.cells, nx, ny) {
                 case 1: return .miss
                 case 2:
-                    guard bounces < TankDuelConst.bounces else { return .miss }
+                    guard bounces < e.rules.shellBounces else { return .miss }
                     bounces += 1
                     if xAxis { vx = -vx } else { vy = -vy }
                 default:
@@ -346,7 +415,8 @@ package struct TankDuelTrialBot: Equatable, Sendable {
         return solid ? 2 : 0
     }
 
-    /// 안 보일 때 한 번 튕겨 맞히는 방향(32방향 — 바로 겨눔과 가까운 순). 없으면 nil.
+    /// 안 보일 때 튕겨 맞히는 방향(32방향 — 바로 겨눔과 가까운 순 · 튕김은 판 규칙 수까지). 없으면 nil.
+    /// 그 길로 내 탄이 먼저 나를 맞히면(`.me`) 고르지 않는다.
     static func bounceShot(_ e: TankDuelEngine, slot: Int) -> Int? {
         let me = e.tanks[slot], op = e.tanks[1 - slot]
         let direct = TankMath.index(op.x - me.x, op.y - me.y, previous: me.aim)
@@ -354,7 +424,7 @@ package struct TankDuelTrialBot: Equatable, Sendable {
             let a = abs(TankMath.diff($0, direct)), b = abs(TankMath.diff($1, direct))
             return a != b ? a < b : $0 < $1
         }
-        for k in order where ghost(e, slot: slot, dir: k, ticks: 110) == .opponent { return k }
+        for k in order where ghost(e, slot: slot, dir: k, ticks: 160) == .opponent { return k }
         return nil
     }
 }

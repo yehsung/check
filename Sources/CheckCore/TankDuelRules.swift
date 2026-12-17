@@ -12,9 +12,8 @@ package enum TankDuelConst {
     package static let speed = TankConst.meSpeed
     package static let diagonal = TankConst.meDiagonal
     package static let shellSpeed = TankConst.meShellSpeed
-    package static let maxShells = TankConst.meMaxShells
-    package static let cool = TankConst.meCool
-    package static let bounces = TankConst.meBounces
+    // 튕김 수 · 쏘는 간격 · 동시 포탄 수는 12-18 대표 메모(#d_QVMdmxxNberz "총알은 3번까지 튀기고 1초에 1발씩")로
+    // 판 행 규칙(`TankDuelRules.shellBounces` · `fireCool` · `maxShells`)으로 옮겼다 — 서버 값으로 다듬는다.
     /// 포탄–탱크 맞음 거리(포탄 반쪽 150 + 탱크 360).
     package static let hitReach = TankConst.shellHalf + TankConst.meRadius
     /// 발사 기억(틱). 포탑이 겨눈 쪽에 닿으면(차이 ≤ 2) 그때 나가고, 끝 틱이면 닿지 않았어도 나간다(반 바퀴 = 22틱 안).
@@ -39,10 +38,17 @@ package struct TankDuelRules: Equatable, Hashable, Sendable {
     package var overtimeIntroTicks: Int
     /// 포탑 회전 상한(틱당 방향 번호 — 6 ≈ 8.4°, 한 바퀴 약 0.7초). 맥 마우스와 폰 막대의 공평 손잡이.
     package var turretStep: Int
+    /// 포탄이 벽에 튕기는 횟수(12-18 대표 메모: 3번까지). 그다음 벽에서 사라진다.
+    package var shellBounces: Int
+    /// 쏜 뒤 다음 발까지 틱(12-18 대표 메모: 1초에 1발 = 60).
+    package var fireCool: Int
+    /// 한 사람이 판에 둘 수 있는 포탄 수(살아 있는 내 포탄).
+    package var maxShells: Int
 
     package init(targetScore: Int = 5, regulationTicks: Int = 90 * TankConst.ticksPerSecond,
                  overtimeTicks: Int = 30 * TankConst.ticksPerSecond, startIntroTicks: Int = 3 * TankConst.ticksPerSecond,
-                 pointTicks: Int = 45, respawnTicks: Int = 45, overtimeIntroTicks: Int = 90, turretStep: Int = 6) {
+                 pointTicks: Int = 45, respawnTicks: Int = 45, overtimeIntroTicks: Int = 90, turretStep: Int = 6,
+                 shellBounces: Int = 3, fireCool: Int = 60, maxShells: Int = 5) {
         self.targetScore = targetScore
         self.regulationTicks = regulationTicks
         self.overtimeTicks = overtimeTicks
@@ -51,14 +57,18 @@ package struct TankDuelRules: Equatable, Hashable, Sendable {
         self.respawnTicks = respawnTicks
         self.overtimeIntroTicks = overtimeIntroTicks
         self.turretStep = turretStep
+        self.shellBounces = shellBounces
+        self.fireCool = fireCool
+        self.maxShells = maxShells
     }
 
-    /// 대표가 고른 값(5점 · 90초 · 연장 30초).
+    /// 대표가 고른 값(5점 · 90초 · 연장 30초 · 12-18 튕김 3 · 1초에 1발).
     package static let standard = TankDuelRules()
 
     /// 지문 순서 그대로.
     package var values: [Int] {
-        [targetScore, regulationTicks, overtimeTicks, startIntroTicks, pointTicks, respawnTicks, overtimeIntroTicks, turretStep]
+        [targetScore, regulationTicks, overtimeTicks, startIntroTicks, pointTicks, respawnTicks, overtimeIntroTicks, turretStep,
+         shellBounces, fireCool, maxShells]
     }
 }
 

@@ -14,8 +14,10 @@ package struct TankDuelHUD: Equatable, Sendable {
     /// 지금 시간 칸에서 남은 초(올림). 멈춤 동안은 멈춘 값.
     package var secondsLeft: Int
     package var overtime: Bool
-    /// 지금 더 쏠 수 있는 포탄 수(동시 4 − 살아 있는 내 포탄).
+    /// 지금 더 쏠 수 있는 포탄 수(동시 상한 − 살아 있는 내 포탄).
     package var shellsLeft: Int
+    /// 쏜 뒤 다음 발을 채우는 중(1초). 점을 흐리게 그린다.
+    package var reloading: Bool
     /// 지뢰를 놓을 수 있나(내 지뢰가 판에 없음).
     package var mineReady: Bool
     /// 판 가운데 큰 글자(세기 · 1점 · 맞음 · 연장 · 결과). nil = 없음.
@@ -32,7 +34,8 @@ package struct TankDuelHUD: Equatable, Sendable {
         theirScore = e.scores[1 - me]
         secondsLeft = (e.ticksLeft + TankConst.ticksPerSecond - 1) / TankConst.ticksPerSecond
         overtime = e.overtime
-        shellsLeft = max(0, TankDuelConst.maxShells - e.ownShells(me))
+        shellsLeft = max(0, e.rules.maxShells - e.ownShells(me))
+        reloading = e.tanks[me].cool > 0
         mineReady = !e.mines.contains { !$0.dead && $0.owner == me }
         outcome = nil
         resultLine = nil

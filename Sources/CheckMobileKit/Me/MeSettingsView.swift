@@ -294,14 +294,20 @@ struct MeSettingsView: View {
         if let messages = store.context.links.messages, messages.canToggleFocusMode {
             let value = messages.myFocusMode
             let notice = messages.focusModeNotice
+            // 〔1.0.27 · A11〕 서버가 예약을 받을 때(스위치 `focus_schedule_on` 켜짐)만 '시간 정해 두기' 줄.
+            let showsSchedule = messages.focusScheduleAvailable == true
             InsetGroup {
-                GroupRow(divider: notice == nil ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
+                GroupRow(divider: notice == nil && !showsSchedule ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
                     toggleRow(
                         title: MessagesFocusText.settingsTitle,
-                        detail: MessagesFocusText.settingsDetail,
+                        // 예약으로 켜져 있으면 설명 자리가 '정한 시간이라 7:00까지 켜져 있어요'(이 줄에만 — 지금 탭 '집중 중' 단추는 그대로).
+                        detail: messages.focusScheduleDetail(now: store.context.clock.now()) ?? MessagesFocusText.settingsDetail,
                         isOn: Binding(get: { value == true }, set: { on in Task { await messages.setMyFocusMode(on) } }),
                         enabled: value != nil && !messages.isSavingFocusMode
                     )
+                }
+                if showsSchedule {
+                    focusScheduleRow(messages, dividerBelow: notice != nil)
                 }
                 if let notice {
                     GroupRow(divider: .none) {
@@ -309,6 +315,38 @@ struct MeSettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 〔1.0.27 · A11〕 집중 모드 줄 바로 아래 '시간 정해 두기 · 평일 22:00 ~ 7:00 ›'(한 단계 안 — 누르면 정하는 화면).
+    private func focusScheduleRow(_ messages: MessagesStore, dividerBelow: Bool) -> some View {
+        GroupRow(divider: dividerBelow ? .inset(MobileTheme.cardPadding) : .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+            Button {
+                store.context.router.push(MeDestination.focusSchedule, on: .me)
+            } label: {
+                HStack(spacing: MobileTheme.space3) {
+                    Text(FocusScheduleText.row)
+                        .font(MobileTheme.type16)
+                        .foregroundStyle(MobileTheme.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: MobileTheme.space2)
+                    Text(FocusScheduleText.summary(messages.focusSchedule))
+                        .font(MobileTheme.type15)
+                        .foregroundStyle(MobileTheme.label2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label3)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         }
     }
 

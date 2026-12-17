@@ -96,6 +96,7 @@ package final class MobileRealtimeRunner {
     @ObservationIgnored private var activityHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var readHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var reactionHandlers: [UUID: @MainActor () -> Void] = [:]
+    @ObservationIgnored private var focusUpdateHandlers: [UUID: @MainActor () -> Void] = [:]
     @ObservationIgnored private var pendingActivity = false
     @ObservationIgnored private var pendingRead = false
     /// 읽음 신호의 뒤쪽 합치기 타이머(첫 신호 + `coalesceSeconds`).
@@ -163,6 +164,13 @@ package final class MobileRealtimeRunner {
         let id = UUID()
         reactionHandlers[id] = handler
         return MobileRealtimeRegistration { [weak self] in self?.reactionHandlers[id] = nil }
+    }
+
+    /// 〔1.0.27 · A11〕 서버 예약이 내 집중을 바꿈(`focus_update` — 개인 채널)마다. 받는 쪽이 집중 · 예약을 다시 읽는다.
+    package func onFocusUpdate(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        let id = UUID()
+        focusUpdateHandlers[id] = handler
+        return MobileRealtimeRegistration { [weak self] in self?.focusUpdateHandlers[id] = nil }
     }
 
     // MARK: - 수명(앱 모델이 부른다)
@@ -246,10 +254,22 @@ package final class MobileRealtimeRunner {
         let chatUpdate = Self.isTeamChatUpdate(event) && effects.contains(.drain)
         // 〔1.0.25 · 반응〕 1:1 반응 신호(`message_reaction`)도 링이 몰라 `.drain` 으로 떨어뜨린다 — 메시지 조회 대신 반응 다시 읽기로 바꾼다.
         let reaction = Self.isMessageReaction(event) && effects.contains(.drain)
-        if chatUpdate || reaction { effects.removeAll { $0 == .drain } }
+        // 〔1.0.27 · A11〕 `focus_update`(서버 예약이 내 집중을 바꿈)도 링이 몰라 `.drain` 으로 떨어뜨린다 — 메시지 조회 대신 집중 다시 읽기로.
+        let focusUpdate = Self.isFocusUpdate(event) && effects.contains(.drain)
+        if chatUpdate || reaction || focusUpdate { effects.removeAll { $0 == .drain } }
         run(effects, now: instant)
         if chatUpdate { groupsSync?.handle(.teamChatUpdate) }
         if reaction { for handler in reactionHandlers.values { handler() } }
+        if focusUpdate { for handler in focusUpdateHandlers.values { handler() } }
+    }
+
+    /// 〔1.0.27 · A11〕 서버 예약이 보내는 개인 채널 이벤트 이름(계약 A11 '실시간').
+    nonisolated static let focusUpdateBroadcastEvent = "focus_update"
+
+    /// 〔1.0.27 · A11〕 `focus_update` 브로드캐스트인가.
+    nonisolated static func isFocusUpdate(_ event: RealtimeEvent) -> Bool {
+        if case .transport(.broadcast(let name)) = event { return name == focusUpdateBroadcastEvent }
+        return false
     }
 
     /// 〔1.0.25 · 반응〕 `message_reaction` 브로드캐스트인가.

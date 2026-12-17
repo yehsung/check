@@ -25,6 +25,8 @@ package enum MeDestination: Hashable, Sendable {
     case signedInDevices
     /// 〔1.0.25 · A48〕 설정 '근무' › '내 주간 목표' — 1~168시간 · [저장] · [내 목표 없애기](push 만 하는 화면).
     case weeklyGoal
+    /// 〔1.0.27 · A11〕 설정 '안전' 집중 모드 › '시간 정해 두기'(push 만 하는 화면 · 딥링크 없음).
+    case focusSchedule
 }
 
 /// 한 덩어리(머리·기록·상점…)의 불러오기 상태 — 순위 탭과 같은 뜻의 세 깃발 + 마지막 성공 시각.

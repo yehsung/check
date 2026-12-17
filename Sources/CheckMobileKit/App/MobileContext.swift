@@ -157,6 +157,12 @@ package struct MobileContext {
     package func onMessageReaction(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
         realtime.onMessageReaction(handler)
     }
+
+    /// 〔1.0.27 · A11〕 서버 예약이 내 집중을 바꿈(`focus_update`) 핸들러.
+    @discardableResult
+    package func onFocusUpdate(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        realtime.onFocusUpdate(handler)
+    }
 }
 
 /// 스토어끼리의 약참조 묶음. 앱 모델이 스토어를 모두 만든 **뒤** 채운다 — 스토어 init 안에서 읽으면 nil 이다.

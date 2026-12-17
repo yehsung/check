@@ -200,6 +200,20 @@ package final class MessagesStore {
     /// 서버에 `set_focus_mode` 가 없다고 들었다(404 · PGRST202 → false — 단추를 숨기고 옛 "맥에서 끄면" 줄로). nil = 아직 안 불러 봄.
     package private(set) var focusToggleAvailable: Bool?
 
+    // 〔1.0.27 · A11 · 대표 #d_tovf0RgIypgx〕 집중 모드 시간 정해 두기(서버 계약 A11-focus-schedule-contract).
+    /// 서버가 예약을 받나 — `my_focus_schedule` 가 ok 를 줬다. false = 스위치 꺼짐(`not_enabled`) · 함수 없음 · 모르는 답(줄을 숨긴다).
+    /// nil = 아직 안 물어봄(숨김). 설정 '시간 정해 두기' 줄은 true 일 때만 선다.
+    package private(set) var focusScheduleAvailable: Bool?
+    /// 저장된 예약(없으면 nil — 줄 값 '꺼짐').
+    package private(set) var focusSchedule: FocusSchedule?
+    /// 지금 집중 모드가 **예약으로** 켜졌으면 그 끝 시각(`by_schedule` · `until`). 손으로 켰거나 꺼져 있으면 nil.
+    package private(set) var focusScheduleUntil: Date?
+    /// `set_focus_schedule` 왕복 중(저장 · 끄기 단추가 잠긴다).
+    package private(set) var isSavingFocusSchedule = false
+    /// 마지막 저장의 실패 · 거절 한 줄(`FocusScheduleText.saveFailed` · `invalid` · `noDays`). 다음 저장 · 화면을 떠날 때 걷힌다.
+    package private(set) var focusScheduleNotice: String?
+    @ObservationIgnored private var focusScheduleFetchInFlight = false
+
     // MARK: 조절 값(테스트가 바꾼다)
 
     /// 목록이 설 때 이력을 다시 받는 최소 간격(초). 사이의 변화는 실시간 신호·푸시가 메운다. 낡음 표시가 있으면 무시한다.
@@ -248,6 +262,8 @@ package final class MessagesStore {
         reactions.openConversation = { [weak self] in self?.openReactionConversation() }
         // 〔1.0.25 · 반응〕 실시간 `message_reaction`(러너가 링의 drain 대신 보낸다) — 열린 대화의 최근 100개를 다시 읽는다.
         registrations.append(context.onMessageReaction { [weak self] in self?.refreshOpenReactions() })
+        // 〔1.0.27 · A11〕 실시간 `focus_update`(서버 예약이 내 집중을 바꿈 — 러너가 링의 drain 대신 보낸다) — 집중 · 예약을 다시 읽는다.
+        registrations.append(context.onFocusUpdate { [weak self] in self?.realtimeFocusUpdate() })
     }
 
     // MARK: - 자리 API
@@ -330,6 +346,12 @@ package final class MessagesStore {
         isSavingFocusMode = false
         focusModeNotice = nil
         focusToggleAvailable = nil
+        // 〔1.0.27 · A11〕 예약도 계정의 값이다.
+        focusScheduleAvailable = nil
+        focusSchedule = nil
+        focusScheduleUntil = nil
+        isSavingFocusSchedule = false
+        focusScheduleNotice = nil
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         context.router.visibleConversationPeerID = nil
@@ -690,6 +712,8 @@ package final class MessagesStore {
         focusModeNotice = nil
         guard canToggleFocusMode else { return }
         refreshMyFocusMode()
+        // 〔1.0.27 · A11〕 '시간 정해 두기' 줄을 세울지 · 예약으로 켜졌는지(스위치가 꺼진 서버는 `not_enabled` → 숨김).
+        refreshFocusSchedule()
     }
 
     /// 지금 탭 [집중] 단추가 섰다 — 내 집중을 한 번 묻는다(맥에서 바꾼 값을 따라가게). 지난 실패 문구는 그대로 둔다(다음 누름이 걷는다).
@@ -737,12 +761,124 @@ package final class MessagesStore {
         switch response.status {
         case .ok?:
             adoptMyFocusMode(response.focusMode ?? on)
+            // 〔1.0.27 · A11〕 예약 중에 손으로 끄고 켜면 '예약으로 켜짐'이 바뀐다 — 줄 설명을 맞춘다(서버가 예약을 받을 때만).
+            if focusScheduleAvailable == true { refreshFocusSchedule() }
         case .denied?:
             if let value = response.focusMode { adoptMyFocusMode(value) }
             focusModeNotice = on ? MessagesFocusText.deniedOn : MessagesFocusText.deniedOff
         default:
             focusModeNotice = MessagesFocusText.changeFailed
         }
+    }
+
+    // MARK: 〔1.0.27 · A11〕 집중 모드 시간 정해 두기
+
+    /// 예약을 다시 읽는다 — 설정 화면이 설 때 · 집중을 켜고 끈 뒤 · 실시간 `focus_update`. 폰이 집중을 켤 수 없는 서버(묶음 6 전)면 묻지 않는다.
+    /// 망 · 서버 오류면 값을 바꾸지 않는다(줄을 숨기지도 세우지도 않음). 날아가는 중이면 겹쳐 띄우지 않는다.
+    package func refreshFocusSchedule() {
+        guard canToggleFocusMode, !focusScheduleFetchInFlight else { return }
+        focusScheduleFetchInFlight = true
+        let serial = runtime.nextSerial()
+        let generation = context.generation
+        let service = context.service
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let fetched: FocusScheduleResponse??
+            do {
+                fetched = .some(try await self.context.withMobileSessionRetry { session in
+                    try await service.fetchMyFocusSchedule(accessToken: session.accessToken)
+                })
+            } catch {
+                fetched = .none
+            }
+            guard generation == self.context.generation else { return }
+            self.focusScheduleFetchInFlight = false
+            guard let response = fetched else { return }
+            self.applyFocusSchedule(response, serial: serial)
+        }
+    }
+
+    /// 응답 들이기: 함수 없음(nil) · `not_enabled` · `unauthorized` · 모르는 status → 줄을 숨긴다. ok → 예약 · 예약으로 켜짐 · 집중 값.
+    private func applyFocusSchedule(_ response: FocusScheduleResponse?, serial: Int) {
+        guard let response, response.status == .ok else {
+            focusScheduleAvailable = false
+            focusSchedule = nil
+            focusScheduleUntil = nil
+            return
+        }
+        focusScheduleAvailable = true
+        if focusSchedule != response.schedule { focusSchedule = response.schedule }
+        let until = response.bySchedule == true ? response.until?.date : nil
+        if focusScheduleUntil != until { focusScheduleUntil = until }
+        // 서버가 같이 준 집중 값 — 그 뒤에 띄운 조회 · 켜고 끄기의 답이 이미 들었으면 낡은 것으로 버린다.
+        if let value = response.focusMode, serial > runtime.myFocusAppliedSerial {
+            runtime.myFocusAppliedSerial = serial
+            if myFocusMode != value { myFocusMode = value }
+        }
+    }
+
+    /// 예약 저장(끄기 = `enabled: false`, 값은 남김). 서버가 곧바로 판정한다(지금이 예약 안이면 바로 켜짐 — 응답에 실린다).
+    /// true = 저장됨(화면이 닫힌다). 거절 · 실패는 `focusScheduleNotice` 한 줄 · `not_enabled` · 함수 없음은 줄을 숨긴다(화면도 닫힌다).
+    @discardableResult
+    package func saveFocusSchedule(_ schedule: FocusSchedule) async -> Bool {
+        guard canToggleFocusMode, focusScheduleAvailable == true, !isSavingFocusSchedule else { return false }
+        if schedule.enabled, !FocusScheduleRules.canSave(schedule) {
+            focusScheduleNotice = schedule.days & FocusScheduleRules.everyDay == 0 ? FocusScheduleText.noDays : FocusScheduleText.invalid
+            return false
+        }
+        let generation = context.generation
+        let service = context.service
+        let serial = runtime.nextSerial()
+        isSavingFocusSchedule = true
+        focusScheduleNotice = nil
+        let response: FocusScheduleResponse?
+        do {
+            response = try await context.withMobileSessionRetry { session in
+                try await service.setFocusSchedule(accessToken: session.accessToken, schedule: schedule)
+            }
+        } catch {
+            guard generation == context.generation else { return false }
+            isSavingFocusSchedule = false
+            if case .cancelled = AuthErrorRules.classify(error) { return false }
+            focusScheduleNotice = FocusScheduleText.saveFailed
+            return false
+        }
+        guard generation == context.generation else { return false }
+        isSavingFocusSchedule = false
+        switch response?.status {
+        case .ok?:
+            applyFocusSchedule(response, serial: serial)
+            return true
+        case .invalid?:
+            focusScheduleNotice = response?.field == "p_days" ? FocusScheduleText.noDays : FocusScheduleText.invalid
+            return false
+        case .notEnabled?, nil:
+            // 스위치가 내려갔거나(또는 함수가 없다) — 줄을 숨기고 화면을 닫는다.
+            applyFocusSchedule(nil, serial: serial)
+            return false
+        default:
+            // unauthorized · 모르는 낱말 → 일반 실패 한 줄.
+            focusScheduleNotice = FocusScheduleText.saveFailed
+            return false
+        }
+    }
+
+    /// 정하는 화면을 떠났다 — 실패 문구를 걷는다.
+    package func focusScheduleDidDisappear() {
+        focusScheduleNotice = nil
+    }
+
+    /// 집중 모드 줄 설명 자리 — 예약으로 켜져 있고 끝이 아직 안 왔으면 '정한 시간이라 7:00까지 켜져 있어요', 아니면 nil(지금 설명 그대로).
+    package func focusScheduleDetail(now: Date) -> String? {
+        guard focusScheduleAvailable == true, myFocusMode == true, let until = focusScheduleUntil, until > now else { return nil }
+        return FocusScheduleText.onBySchedule(until: until)
+    }
+
+    /// 실시간 `focus_update` — 서버 예약이 내 집중을 켜거나 껐다. 페이로드는 믿지 않고 다시 읽는다(로그인 · 앞일 때만).
+    private func realtimeFocusUpdate() {
+        guard isSignedIn, isAppActive, canToggleFocusMode else { return }
+        refreshMyFocusMode()
+        if focusScheduleAvailable == true { refreshFocusSchedule() }
     }
 
     /// 사람 찾기 목록(검색 + 차단해 숨긴 사람 제외). 서버도 서로 차단이면 목록에서 빼지만, 차단 직후의 이 화면은

@@ -58,7 +58,8 @@ package nonisolated enum ChatReplyRules {
     /// 서버가 원글 미리보기를 자르는 길이(계약 §2). 기기가 원글을 손에 쥐고 짓는 요약(띠 · 보내는 중 말풍선)도 같은 길이로 자른다.
     package static let previewLimit = 80
     /// 원글로 올라가려고 앞 쪽을 더 불러오는 상한(쪽 수 — 한 쪽 50줄). 그 안에 없으면 움직이지 않는다.
-    package static let jumpPageLimit = 4
+    /// **0 — 서버 계약 §2 '목록에 없으면(더 오래된 쪽) 움직이지 않는다. 더 불러오기는 하지 않는다'**(세 기기 같게).
+    package static let jumpPageLimit = 0
     /// 원글을 밝히는 시간(초).
     package static let highlightSeconds: TimeInterval = 1
 

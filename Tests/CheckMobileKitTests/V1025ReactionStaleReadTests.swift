@@ -82,7 +82,9 @@ struct V1025ReactionStaleReadTests {
     @MainActor
     final class Room {
         static let groupID = "g-rx"
-        let store = GroupsStore(defaults: UserDefaults(suiteName: "v1025-rx-stale-\(UUID().uuidString)")!)
+        // 스크래치 경로(절대 경로) — ~/Library/Preferences 에 떨어지지 않게(`PreferencesLeakGateTests`). 스위트가 .serialized 이고
+        // `defaults` 가 부를 때마다 비우므로 시험마다 빈 값에서 시작한다.
+        let store = GroupsStore(defaults: MobileTestScratch.defaults("v1025-rx-stale"))
         /// 서버의 지금 반응(글 id → 칩). 없는 글은 빈 칩.
         var server: [Int64: [ChatReactionChip]] = [:]
         var answer: ChatReactionOutcome = .failed

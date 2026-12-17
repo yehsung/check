@@ -110,8 +110,9 @@ struct V04xxHillDriveMacTests {
         #expect(MiniGameKind.hill.roundTokenReuseSeconds == 2 * 60)
         #expect(MiniGameKind.hill.roundTokenMidRunRefreshSeconds == 20.0 * 60)
         #expect(MiniGameKind.macCases.contains(.hill))
-        #expect(!MiniGameKind.phoneCases.contains(.hill) && !MiniGameKind.hill.isPhoneSupported,
-                "폰 판은 아직 없다 — 폰 목록에 들어가면 조작 없는 화면이 열린다")
+        // 아이폰 1.0.24 후보 가지가 페달과 같이 열었고(main 합침 12-17) 그 뒤 탱크가 붙어 언덕은 폰 목록 다섯째다(앞 넷은 제자리).
+        #expect(MiniGameKind.phoneCases.firstIndex(of: .hill) == 4 && MiniGameKind.hill.isPhoneSupported,
+                "폰 목록 다섯째에 언덕이 없다")
         #expect(!MiniGameKind.hill.usesCanvasDragTracker, "언덕은 끌기를 안 쓴다 — 클릭이 시작으로 안 간다")
         for key in ["→", "D", "←", "A", "가속", "브레이크"] {
             #expect(MiniGameKind.hill.controlHint.contains(key), "조작 안내에 \(key) 가 없다")

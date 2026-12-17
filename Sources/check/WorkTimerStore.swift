@@ -1026,6 +1026,8 @@ final class WorkTimerStore {
     var gachaInfo: GachaInfo?
     /// 상점 안 뽑기 패널이 열려 있는가(캐릭터 구획·구매 바 자리를 빌린다 — 확성기 작성기와 같은 자리, 둘은 서로 배타).
     var isGachaPanelOpen = false
+    /// 〔시험판 12-18 · B안〕 뽑기 기계가 팝오버 상점 안의 보기로 서 있다(`GachaReturnPrototype.swift`).
+    var isGachaScreenInPopover = false
     /// 뽑기 패널의 보기.
     var gachaPanelMode: GachaPanelMode = .pull
     /// [뽑기] 탭에서 고른 조각 교환 칸(셋째 판 4-1-3 4번 — 칸은 고르기만, 판의 [교환하기]가 실제 교환). nil = 안 고름(판 없음).

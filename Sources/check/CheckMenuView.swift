@@ -1152,8 +1152,8 @@ struct CheckMenuView: View {
             // 툴팁 레이어 · 캐릭터 한 표 뒤에 단다 — 둘은 가장 바깥 시각 체인 바로 뒤에 붙어 있어야 한다(V0325 · V0335 계약).
             .overlay(alignment: .bottom) { GroupReportToast(store: store) }
             // 팝오버 표시/숨김을 스토어에 알려 티커/폴링 게이팅을 켠다(창 노티 콜백과 수렴 — 멱등이라 중복 무해).
-            .onAppear { store.setMenuPresented(true) }
-            .onDisappear { store.setMenuPresented(false) }
+            .onAppear { store.setMenuPresented(true); WindowTopAnchor.restoreHiddenMenuPopoverIfNeeded() }
+            .onDisappear { store.setMenuPresented(false); WindowTopAnchor.restoreHiddenMenuPopoverIfNeeded() }
             // 사람 프로필 카드는 연 화면(+ 고른 그룹)이 바뀌면 닫힌다 — 그리기는 `visiblePersonProfile` 이 같은 순간 멈추고,
             // 남은 상태(카드 자리 시트 · 이 카드의 결과 줄)는 여기 **한 곳**이 걷는다(여는 함수마다 닫기 줄을 흩뿌리지 않는다 — 인계 1-1).
             .onChange(of: store.personProfileScreenKey) { _, _ in store.reconcilePersonProfileWithScreen() }
@@ -1622,7 +1622,12 @@ struct CheckMenuView: View {
                             onBack: { store.toggleInsightsPanel() }
                         )
                     } else if store.isShopPanelVisible {
-                        if store.isMegaphoneScreenShowing {
+                        if store.isGachaScreenInPopover {
+                            // 〔시험판 12-18 · B안〕 뽑기 기계를 상점 안의 보기로 — ‹ · [닫기] 는 상점 [뽑기] 탭.
+                            CheckGachaPopoverScreen(store: store, onBack: { store.closeGachaScreenInPopover() },
+                                                    previewMachine: CheckGachaPopoverScreen.previewMachineForTests,
+                                                    previewWearID: CheckGachaPopoverScreen.previewWearIDForTests)
+                        } else if store.isMegaphoneScreenShowing {
                             // 확성기 쓰기(셋째 판 2026-12-12)는 상점 **안의 보기**다 — 문은 상점 [소모품]의 확성기 카드, ‹ 는 상점.
                             // 하위 패널 깃발이 아니라서 토큰 행 게이트는 상점 깃발이 이미 센다. 지난 확성기 페이지는 맥에서 뺐다
                             // (대표 5번 · 결재 #d_UMZl7FceLmbN — 신고 · 차단은 받는 배너 ···).

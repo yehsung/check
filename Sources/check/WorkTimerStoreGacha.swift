@@ -175,8 +175,17 @@ extension WorkTimerStore {
             return
         }
         loadShopState()
-        gachaWindowHooks.show()
-        WindowTopAnchor.dismissMenuPopover()
+        // 〔시험판 12-18〕 X 뒤 팝오버로 돌아오기 — 세 갈래(`GachaPresentation`).
+        switch GachaPresentation.current {
+        case .window:
+            gachaWindowHooks.show()
+            WindowTopAnchor.dismissMenuPopover()
+        case .hiddenPopover:
+            WindowTopAnchor.hideMenuPopoverForWindow()
+            gachaWindowHooks.show()
+        case .popoverScreen:
+            isGachaScreenInPopover = true
+        }
     }
 
     /// 뽑기 창 기계가 손잡이를 막는 이유(nil = 막지 않는다). 루비 모자람은 기계가 스스로 말한다(잔액·값으로) — 여기선 그 밖의 것만.

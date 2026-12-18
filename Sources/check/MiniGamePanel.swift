@@ -75,7 +75,7 @@ enum MiniGameWindowLayout {
     static let sidebarIconSize: CGFloat = 30
     /// 사이드바의 같이 하기 문 수 — 문 목록(`MiniGameDuelDoor`) 하나에서 온다.
     /// 서버 문이 열려야 서는 문(언덕 드라이브 1:1)은 세지 않는다 — 닫힌 동안 그림이 옛 판과 한 점도 다르지 않게. 열리면 한 줄이 스크롤
-    /// 내용에만 더해진다(문 여덟이면 이미 칸을 넘쳐 칸 높이는 그대로다). 0.4.4.1 에서 내린 문(윷 · 줄다리기 — `hiddenFromSidebar`)도 세지 않는다.
+    /// 내용에만 더해진다(문 여덟이면 이미 칸을 넘쳐 칸 높이는 그대로다). 내린 문(`hiddenFromSidebar` — 0.4.9 에서 비움)은 세지 않는다.
     static var sidebarDuelRows: Int { MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.count }
 
     // ── 혼자 하기 두 칸 격자(2026-12-06 — 언덕 드라이브, 대표 #d_BUsrA9tavC4Q "시안과 추천대로") ──────────────
@@ -2271,7 +2271,9 @@ struct MiniGameSidebar: View {
                     MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }
                     MiniGameCrossyDuelEntryButton(hasInvite: invites.crossyDuel) { onCrossyDuel() }
                     MiniGameAlkkagiEntryButton(hasInvite: invites.alkkagi) { onAlkkagi() }
-                    // 아잉 윷놀이 · 아잉 줄다리기 문은 0.4.4.1 에서 내렸다(`MiniGameDuelDoor.hiddenFromSidebar` — 다시 열 때 두 줄을 되살린다).
+                    // 아잉 윷놀이 · 아잉 줄다리기 — 0.4.4.1 에서 내렸다가 0.4.9 에서 되살림(#d_uplcKyndgOiX). 스위치가 끄면 줄째 빠진다.
+                    MiniGameYutEntryButton(hasInvite: invites.yut) { onYut() }
+                    MiniGameTugEntryButton(hasInvite: invites.tug) { onTug() }
                     // 언덕 1:1 은 서버 문(`hill_duel_min_build`)과 스위치가 **둘 다** 열려야 선다(계약 §6 — 스위치는 줄 안에서 본다).
                     if showsHillDuel {
                         MiniGameHillDuelEntryButton(hasInvite: invites.hillDuel) { onHillDuel() }

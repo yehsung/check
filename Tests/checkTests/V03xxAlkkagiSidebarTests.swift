@@ -123,10 +123,10 @@ struct V03xxAlkkagiSidebarTests {
         // 줄이 선다 — 레이아웃 줄 수는 세지 않는다. 열두째 문(아잉 박치기 축구)은 늘 선다.
         #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
         #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 12)
-        // 0.4.4.1: 윷놀이 · 줄다리기 줄을 내렸다(`MiniGameDuelDoor.hiddenFromSidebar`) — 레이아웃 줄은 여덟 + 박치기 축구 = 아홉(9×42 + 8×4 = 410).
-        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer])
+        // 0.4.9: 0.4.4.1 에서 내린 윷놀이 · 줄다리기 줄을 되살렸다(#d_uplcKyndgOiX) — 레이아웃 줄은 열 + 박치기 축구 = 열하나(11×42 + 10×4 = 502).
+        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
         #expect(MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.last == .bumpSoccer)
-        #expect(ASB.layout.sidebarDuelRows == 9 && ASB.layout.sidebarDuelRowsHeight == 410 && ASB.maxScroll == 224)
+        #expect(ASB.layout.sidebarDuelRows == 11 && ASB.layout.sidebarDuelRowsHeight == 502 && ASB.maxScroll == 316)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")
         #expect(MiniGameAlkkagiEntryButton.help == AlkkagiText.sidebarHelp)
         // 아이콘: 한 출처 · 이 맥에서 실제로 풀린다 · 뒤집기 기호와 겹치지 않는다(DF#3).
@@ -164,7 +164,7 @@ struct V03xxAlkkagiSidebarTests {
         defer { window.contentView = nil; window.close() }
         let scrollView = try #require(asbFirstSubview(of: host, NSScrollView.self), "같이 하기 칸에 스크롤 뷰가 없다")
         let document = try #require(scrollView.documentView)
-        #expect(abs(document.frame.height - (410 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 아홉 + 꼬리가 아니다")
+        #expect(abs(document.frame.height - (502 + 16)) < 0.5, "스크롤 내용이 \(document.frame.height) 다 — 줄 열하나(0.4.9 윷 · 줄 되살림) + 꼬리가 아니다")
         #expect(asbScrolled(scrollView) < 0.5, "신청이 없는데 처음부터 굴러가 있다")
         #expect(ASB.duelTile(7).minY >= ASB.viewportBottom, "여덟째 문이 맨 위에서 이미 칸 안에 있다 — 스크롤할 까닭이 없다")
         func deliver(_ invites: MiniGameDuelInvites) {

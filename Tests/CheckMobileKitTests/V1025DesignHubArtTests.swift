@@ -32,7 +32,8 @@ struct V1025DesignHubArtTests {
         let keys = GamesHubArtRules.artKeys()
         // 〔12-12〕 내린 게임 몫은 스위치를 따른다(언덕 · 축구 · 탱크 — `GamesTakedown`). 열면 다시 13장.
         let shownArt = Set(GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.map(\.artKey))
-        #expect(keys.count == Set(keys).count && keys.count == shownArt.count && !keys.contains("yut") && !keys.contains("tug"))
+        // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기 칸 그림은 다시 묻는다.
+        #expect(keys.count == Set(keys).count && keys.count == shownArt.count && keys.contains("yut") && keys.contains("tug"))
         #expect(keys.first == "timing" && keys.contains("hill") == !GamesTakedown.hides("hill")
                 && keys.contains("bump_soccer") == !GamesTakedown.hides("bump_soccer") && keys.contains("tank") == !GamesTakedown.hides("tank"))
         let project = URL(string: "https://example.supabase.co")!

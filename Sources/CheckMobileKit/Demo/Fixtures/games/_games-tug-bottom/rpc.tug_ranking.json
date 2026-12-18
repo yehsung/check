@@ -1,0 +1,43 @@
+{
+ "status": "ok",
+ "server_now_ms": 1800000000000,
+ "me": {
+  "rank": 2,
+  "wins": 3,
+  "losses": 3,
+  "draws": 0,
+  "points": 0
+ },
+ "rows": [
+  {
+   "id": "b03bcc8f-508f-42f8-8b48-59fd9dd4c462",
+   "display_name": "솜사탕",
+   "character": "fox",
+   "rank": 1,
+   "wins": 6,
+   "losses": 2,
+   "draws": 1,
+   "points": 4
+  },
+  {
+   "id": "d0000000-0000-4000-8000-000000000001",
+   "display_name": "지우",
+   "character": "aing",
+   "rank": 2,
+   "wins": 3,
+   "losses": 3,
+   "draws": 0,
+   "points": 0
+  },
+  {
+   "id": "c14cdd90-619f-43f9-9c59-6aeee0ee5d73",
+   "display_name": "구름빵",
+   "character": "squirrel",
+   "rank": 3,
+   "wins": 1,
+   "losses": 4,
+   "draws": 0,
+   "points": -3
+  }
+ ]
+}

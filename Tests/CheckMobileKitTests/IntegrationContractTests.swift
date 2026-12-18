@@ -140,6 +140,8 @@ import Testing
         "games/reversi/match/playing", "games/reversi/match/warned", "games/reversi/match/won", "games/reversi/match/draw",
         "games/reversi/match/lost", "games/reversi/watch", "games/reversi/watch/over",
         "games/reversi/ai", "games/reversi/ai/white", "games/reversi/ai/invite",
+        // 윷놀이 · 줄다리기 새 로비(72a047cf5 · 라우트 표는 `MobileDemoPhone1018Route`) — 픽스처 장면 폴더가 있는 넷.
+        "games/yut", "games/yut/room", "games/tug", "games/tug/bottom",
         // 나 탭 기록 없는 계정(w15 E): 라우트는 `me` 와 같게 열리고(끝 `/` 는 버려진다) 장면만 `_me-`.
         "me/",
         // 상점 뽑기 시트(폰 1.0.10 색 시안): 라우트는 `me/shop` 으로 열리고 장면도 `_me-shop` 이다 —
@@ -175,8 +177,10 @@ import Testing
             let rummyHasNoRouteYet = route?.hasPrefix("games/rummy/") == true
             // 아잉 뒤집기도 같은 갈래다(`AingRoute` 에 가지가 없고 앱 모델의 데모 갈래가 연다). 아래 ★ 단언이 스스로 만료시킨다.
             let reversiHasNoRouteYet = route?.hasPrefix("games/reversi/") == true
+            // 윷놀이 · 줄다리기 새 로비(72a047cf5)도 `AingRoute` 가 아니라 데모 갈래(`MobileDemoPhone1018Route`)가 연다.
+            let phone1018Demo = route.flatMap { MobileDemoPhone1018Route(demoRoute: $0) } != nil
             if let route, !["login", "update", "now/teamless"].contains(route), !chessHasNoRouteYet,
-               !tetrisHasNoRouteYet, !rummyHasNoRouteYet, !reversiHasNoRouteYet, MobileAuthRoute.demo(route) == nil {
+               !tetrisHasNoRouteYet, !rummyHasNoRouteYet, !reversiHasNoRouteYet, !phone1018Demo, MobileAuthRoute.demo(route) == nil {
                 #expect(AingRoute(path: route) != nil, "장면 _\(scene) 의 라우트 \(route) 를 앱이 열지 못한다")
             }
         }

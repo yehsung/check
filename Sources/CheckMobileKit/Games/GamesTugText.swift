@@ -26,15 +26,14 @@ package enum GamesTugPhoneText {
     package static func incomingFrom(_ name: String) -> String { "\(name)님의 신청" }
     package static func points(_ points: Int) -> String { "\(points)점" }
 
-    /// 사람 줄 부제 — 서열은 맥 로비 꼬리표와 같다(업데이트 > 대결 중 > 집중 > 근무 · 가능).
-    package static func userStatus(_ user: TugUserRow) -> String {
-        if user.gameBlocked == true { return GameBlockText.lobbyUserBlocked }   // 〔GGL §6-1〕 맨 앞 — 이름 · 까닭 없이(안드로이드 판 14 · 다른 로비와 같은 자리)
-        if !(user.capable ?? false) { return TugNoticeText.outdated }
-        if user.inMatch == true { return TugNoticeText.inMatch }
-        if user.focusMode == true { return TugNoticeText.focused }
-        if user.isWorking == true { return TugNoticeText.working }
-        return "대결할 수 있어요"
-    }
+    /// 사람 줄 부제(새 로비 12-11 — 코어 `YutTugLobbyText.tugUserStatus` 한 곳, 맥 · 안드로이드와 같은 글).
+    /// 서열: 그룹이 막음 > 옛 앱 > 대결 중 > 집중 > 근무 중 > 근무 안 함.
+    package static func userStatus(_ user: TugUserRow) -> String { YutTugLobbyText.tugUserStatus(user) }
+
+    /// 순위 줄 오른쪽 승점('+4' · '0' · '−3').
+    package static func signedPoints(_ points: Int) -> String { points > 0 ? "+\(points)" : (points < 0 ? "−\(-points)" : "0") }
+    /// 순위 줄 승점 아래 전적('6승 2패 1무').
+    package static func rankRecord(_ row: TugRankingRow) -> String { TugNoticeText.record(wins: row.wins, losses: row.losses, draws: row.draws) }
 
     /// 〔GGL §6-1〕 이 게임을 못 하는 사람 줄은 줄째 흐리게(0.55 — 다른 대결 로비와 같은 값).
     package static func userOpacity(_ user: TugUserRow) -> Double { user.gameBlocked == true ? 0.55 : 1 }

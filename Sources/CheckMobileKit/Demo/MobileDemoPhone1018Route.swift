@@ -27,12 +27,34 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         case mahjongResult = "games/mahjong/result"
         case alkkagiLobby = "games/alkkagi"
         case alkkagiPractice = "games/alkkagi/practice"
+        /// 아잉 줄다리기 새 판(1.0.26 · 디자인 확정 #d_GyLV4nDDYMBE) — 연습(살아 있는 판) · 서버 판 셋(시각을 멈춘 장면: 판 중 · 판 사이 쉼 · 이김 2:1).
+        /// 새 로비(12-11 #d_SsvLtxgNl7Wz) — 픽스처 `Fixtures/games/_games-tug…` · `_games-yut…`(지어낸 사람 · 서버 시각 고정).
+        case tugLobby = "games/tug"
+        /// 같은 로비를 맨 아래(줄다리기 순위)까지 내린 모습.
+        case tugLobbyBottom = "games/tug/bottom"
+        case yutLobby = "games/yut"
+        /// 내가 만든 방(방장 · 한 자리 빔 · 한 사람 부름).
+        case yutRoom = "games/yut/room"
+        case tugPractice = "games/tug/practice"
+        case tugPlaying = "games/tug/match/playing"
+        case tugBreak = "games/tug/match/break"
+        case tugWon = "games/tug/match/won"
+        /// 아잉 윷놀이 새 판(1.0.26) — 연습(살아 있는 판) · 만든 연습 상태 여섯(말 고름 · 던지는 중 · 결과 크게 · 업힘 · 잡기 · 이김).
+        case yutPractice = "games/yut/practice"
+        case yutPick = "games/yut/match/pick"
+        case yutThrow = "games/yut/match/throw"
+        case yutLanded = "games/yut/match/landed"
+        case yutStack = "games/yut/match/stack"
+        case yutCapture = "games/yut/match/capture"
+        case yutWon = "games/yut/match/won"
 
         /// 게임 탭이 쌓을 화면.
         package var destination: GamesDestination {
             switch self {
             case .mahjongLobby, .mahjongPractice, .mahjongResult: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
+            case .tugLobby, .tugLobbyBottom, .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
+            case .yutLobby, .yutRoom, .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
             }
         }
     }
@@ -54,6 +76,114 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
 
     /// 알까기 화면이 서면 연습 판으로 시작하는가.
     package var opensAlkkagiPractice: Bool { scene == .alkkagiPractice }
+
+    /// 줄다리기 로비를 순위까지 내려 두는가(캡처 — 손으로 넘기지 않는다).
+    package var scrollsLobbyToBottom: Bool { scene == .tugLobbyBottom }
+
+    /// 줄다리기 화면이 서면 세울 장면(없으면 nil).
+    package var tugScene: Scene? {
+        switch scene {
+        case .tugPractice, .tugPlaying, .tugBreak, .tugWon: scene
+        default: nil
+        }
+    }
+
+    /// 윷놀이 화면이 서면 세울 장면(없으면 nil).
+    package var yutScene: Scene? {
+        switch scene {
+        case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: scene
+        default: nil
+        }
+    }
+
+    /// 윷 장면의 연습판 상태 · 멈춰 그릴 움직임(시작부터 초) · 첫 움직임을 골라 둘지. 연습 장면은 nil(새 판).
+    package static func yutScene(_ scene: Scene) -> (game: YutGameState, event: GamesYutEvent?, elapsed: Double, picks: Bool)? {
+        var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+        func at(_ pos: Int, prev: Int = -1) -> YutPiece { YutPiece(pos: pos, prev: prev) }
+        let home = YutPiece()
+        g.pieces = [[at(3), home, home, home], [at(5), at(13), at(13), home]]
+        g.turnSeat = 0
+        g.turnIndex = 6
+        g.lastThrow = .gae
+        switch scene {
+        case .yutPick:
+            g.phase = .moving
+            g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, nil, 0, true)
+        case .yutThrow, .yutLanded:
+            g.phase = .moving
+            g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, .thrown(.gae), scene == .yutThrow ? 0.62 : 1.75, false)
+        case .yutStack:
+            g.pieces = [[at(18), at(18), home, home], [at(5), at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.throwsLeft = 1
+            g.turnSeat = 1
+            let move = GamesYutMove(side: 0, pieces: [1], from: 16, path: [17, 18], captured: [], stackedCount: 2)
+            return (g, .moved(move), 0.95, false)
+        case .yutCapture:
+            g.pieces = [[at(5), home, home, home], [home, at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.throwsLeft = 1
+            let move = GamesYutMove(side: 0, pieces: [0], from: 3, path: [4, 5], captured: [(side: 1, piece: 0, at: 5)], stackedCount: nil)
+            return (g, .moved(move), 0.6 + 0.36, false)
+        case .yutWon:
+            g.pieces = [[at(YutBoard.out), at(YutBoard.out), at(YutBoard.out), at(YutBoard.out)], [at(9), at(13), at(13), home]]
+            g.phase = .throwing
+            g.pending = []
+            g.winnerSide = 0
+            return (g, nil, 0, false)
+        default:
+            return nil
+        }
+    }
+
+    /// 줄다리기 서버 판 장면의 state 원문(서버 `tug__state` 모양 · 나 = 신청자). `nowMs` = 지금 서버 시각.
+    package static func tugStateJSON(_ scene: Scene, myID: String, nowMs: Double) -> String? {
+        let opponent = "00000000-0000-4000-8000-0000000000d2"
+        let me: [Int?] = [0, 30, nil, 80, -20, 0, 140, 10, 0, 40, -60, 0, 20, nil, 0, 10, 0]
+        let them: [Int?] = [60, nil, 90, 150, nil, 30, 0, nil, 120, 80, nil, 40, 0, 160, nil, 90]
+        func arr(_ a: [Int?]) -> String { "[" + a.map { $0.map(String.init) ?? "null" }.joined(separator: ",") + "]" }
+        func zeros(_ n: Int) -> String { "[" + Array(repeating: "0", count: n).joined(separator: ",") + "]" }
+        let status: String
+        var start: Double
+        var round = 2
+        var results = #"["me"]"#
+        var tail = #""result": null, "winner": null, "end_reason": null, "final": null"#
+        var meHits = me
+        var opHits = them
+        switch scene {
+        case .tugPlaying:
+            status = "active"
+            start = nowMs - 8_700
+        case .tugBreak:
+            status = "active"
+            start = nowMs + 2_400
+            meHits = []
+            opHits = []
+        case .tugWon:
+            status = "finished"
+            start = nowMs - 30_000
+            round = 3
+            results = #"["me","op","me"]"#
+            tail = #""result": "challenger_win", "winner": "\#(myID)", "end_reason": "rounds", "final": {"pos": 15, "decided_beat": 12}"#
+        default:
+            return nil
+        }
+        return """
+        {"match_id": "aaaaaaaa-0000-4000-8000-00000000d0d0", "status": "\(status)", "stake": 5,
+         "server_now_ms": \(Int(nowMs)), "accepted_at_ms": \(Int(start - 5000)), "start_at_ms": \(Int(start)),
+         "beats": 41, "line": 15, "duration_ms": 20000, "report_ms": 1000, "countdown_ms": 3000,
+         "rounds": 3, "round_no": \(round), "round_break_ms": 4000, "round_results": \(results),
+         "me": {"id": "\(myID)", "display_name": "나", "ready": true, "seq": 9, "hits": \(arr(meHits)), "extras": \(zeros(meHits.count))},
+         "opponent": {"id": "\(opponent)", "display_name": "솜사탕", "ready": true, "seq": 9, "hits": \(arr(opHits)), "extras": \(zeros(opHits.count))},
+         \(tail), "my_device": null, "frames": null, "ruby_balance": 120}
+        """
+    }
 }
 /// `games/mahjong/result` 의 끝난 판 — 맥 시험 픽스처 `mahjong_state__finished`(실서버에서 뜬 끝난 판)의 state 에 이름만 데모 이름으로 바꾼 것.
 package enum MobileDemoMahjongResult {

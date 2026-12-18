@@ -166,6 +166,27 @@ package nonisolated enum YutBoard {
         return (cur, mergePoints.contains(cur) ? (from ?? -1) : -1)
     }
 
+    /// 한 결과로 **지나는 자리들**(도착 포함 · 나가면 마지막이 `out`) — 화면의 점선 길 · 칸마다 폴짝(새 디자인 #d_GyLV4nDDYMBE ④).
+    /// `destination` 과 같은 걸음이다(마지막 값이 늘 그 도착 자리). 못 움직이면 빈 줄.
+    package static func path(from pos: Int, prev: Int, throw t: YutThrow) -> [Int] {
+        if pos == out { return [] }
+        if t == .backDo {
+            guard isOnBoard(pos) else { return [] }
+            return [backStep(from: pos, prev: prev).pos]
+        }
+        var steps: [Int] = []
+        var cur = pos
+        var from: Int? = nil
+        for i in 0..<t.rawValue {
+            let next = i == 0 ? firstStep(from: cur) : nextStep(from: cur, cameFrom: from)
+            steps.append(next)
+            if next == out { break }
+            from = cur
+            cur = next
+        }
+        return steps
+    }
+
     /// 한 걸음씩 멈춰 가며(모든 모서리에서 꺾는) 남는 데까지 걸음 수 — 봇 평가 · 진행 표시용. 대기 12 · 남 0.
     package static func stepsToOut(_ pos: Int) -> Int {
         switch pos {

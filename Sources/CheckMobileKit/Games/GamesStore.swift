@@ -348,6 +348,10 @@ package final class GamesStore {
     #if DEBUG
     package var demoPhone1018Route: MobileDemoPhone1018Route?
     #endif
+    #if DEBUG
+    /// 데모 전용: 윷 판 화면이 멈춰 그릴 움직임(`games/yut/match/…`).
+    package var demoYutFreeze: GamesYutDemoFreeze?
+    #endif
 
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
     @ObservationIgnored package let aiThinker = GamesGomokuAIThinker()
@@ -1863,6 +1867,17 @@ package final class GamesStore {
         } else {
             Task { await store.refreshAll() }
         }
+        #if DEBUG
+        // 데모 `games/yut/…`(1.0.26 새 판 캡처 — `MobileDemoPhone1018Route`): 연습은 새 판, 나머지는 만든 상태 + 멈춘 움직임.
+        if let scene = demoPhone1018Route?.yutScene, store.practice == nil {
+            if let made = MobileDemoPhone1018Route.yutScene(scene) {
+                demoYutFreeze = GamesYutDemoFreeze(event: made.event, elapsed: made.elapsed, picksFirst: made.picks)
+                store.demoOpenPractice(made.game)
+            } else {
+                store.startPractice()
+            }
+        }
+        #endif
     }
 
     /// 화면을 떠났다. **떠나기는 기권이 아니다**(맥 창 닫기와 같다) — 진행 중 판은 계속 흐르고 판 루프가 보고도 낸다(앱이 앞에 있는 동안).
@@ -1954,6 +1969,26 @@ package final class GamesStore {
         } else {
             Task { await store.refreshAll() }
         }
+        #if DEBUG
+        // 데모 `games/tug/…`(1.0.26 새 판 캡처 — `MobileDemoPhone1018Route`): 연습은 살아 있는 판, 서버 판 장면은 시각을 멈춘다.
+        if let scene = demoPhone1018Route?.tugScene, store.match == nil {
+            if scene == .tugPractice {
+                store.startPractice()
+            } else {
+                let nowMs = context.clock.now().timeIntervalSince1970 * 1000
+                let myID = store.myUserID ?? "00000000-0000-4000-8000-0000000000d1"
+                let decoder = JSONDecoder()
+                decoder.keyDecodingStrategy = .convertFromSnakeCase
+                if let json = MobileDemoPhone1018Route.tugStateJSON(scene, myID: myID, nowMs: nowMs),
+                   let state = try? decoder.decode(TugStatePayload.self, from: Data(json.utf8)) {
+                    store.loopStepSeconds = 3_600
+                    store.applyState(state)
+                    let frozen = store.uptime()
+                    store.uptime = { frozen }
+                }
+            }
+        }
+        #endif
     }
 
     /// 화면을 떠났다. **닫기는 기권이 아니다** — 진행 중 판은 계속 흐르고 보고도 간다. 끝난 판 · 연습판은 코어가 접는다(맥 창 닫기와 같다).

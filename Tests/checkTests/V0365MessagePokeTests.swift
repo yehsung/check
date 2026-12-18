@@ -916,12 +916,17 @@ private func v365ConversationView(_ store: WorkTimerStore) -> some View {
 @Suite("V0365MessagePokeRender", .serialized)
 struct V0365MessagePokeRenderTests {
     /// 안 본 찌르기 하나가 생기면 그 사람이 **맨 위로 옮겨 간다**(점만 붙는 것이 아니다 — 목록 여러 줄이 바뀐다).
-    /// 그리고 찌르기 안 읽음과 메시지 안 읽음은 목록에서 **똑같이** 그려진다(다른 것은 레일의 메시지 점뿐이다).
+    /// 찌르기 안 읽음과 메시지 안 읽음은 **같은 자리**에 그려지고 모양만 다르다(12-18 새 항목 8 · #d_Qnctgb8iREk0 —
+    /// 메시지는 점, 콕만은 손가락). 그 밖에 다른 곳은 레일의 메시지 점뿐이다.
     @Test(.gomokuDefaultsCleanup)
     func 안_본_찌르기가_있는_사람이_맨_위로_그려진다() throws {
         let plain = try v365Bitmap(CheckMenuView(store: v365ListStore("v365-l0", messages: [], pokes: [])))
         let poked = try v365Bitmap(CheckMenuView(store: v365ListStore("v365-l1", messages: [], pokes: ["u-d"])))
         let messaged = try v365Bitmap(CheckMenuView(store: v365ListStore("v365-l2", messages: ["u-d"], pokes: [])))
+        if let dir = ProcessInfo.processInfo.environment["CHECK_POKEMARK_RENDER_DIR"] {  // 새 항목 8 결재 그림
+            try poked.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pokemark-popover-poke.png"))
+            try messaged.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: dir).appendingPathComponent("pokemark-popover-message.png"))
+        }
 
         let moved = v365Diff(plain, poked)
         // 라온(④ 맨 끝)이 맨 위로 — 목록 여섯 줄이 다 밀린다(점 하나면 7pt 상자다).
@@ -929,9 +934,10 @@ struct V0365MessagePokeRenderTests {
 
         let same = v365Diff(poked, messaged)
         #expect(same.count >= 0, "두 그림의 크기가 다르다")
-        // 다른 곳은 레일의 메시지 점 하나뿐이어야 한다(그 점은 메시지만 센다 — 찌르기 쪽에는 없다).
-        #expect(same.box.isNull || (same.box.width < 16 && same.box.height < 16),
-                "찌르기 안 읽음과 메시지 안 읽음이 목록에서 다르게 그려진다: \(same)")
+        // 다른 곳은 행 모서리 표시(점 ↔ 손가락, 10pt 칸) 하나와 레일의 메시지 점 하나뿐이어야 한다 —
+        // 둘 다 작은 상자라 바뀐 픽셀 수가 작다(줄이 밀리거나 새 줄이 생기면 수천 개가 바뀐다).
+        #expect(same.count > 0 && same.count < 1_200,
+                "찌르기 안 읽음과 메시지 안 읽음의 차이가 모서리 표시 · 레일 점보다 크다: \(same)")
         #expect(!same.box.isNull, "레일 메시지 점이 찌르기에도 켜졌다(메뉴바·레일 점은 메시지만)")
     }
 

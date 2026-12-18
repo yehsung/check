@@ -80,11 +80,10 @@ extension WorkTimerStore {
         toggleMegaphoneComposer()
     }
 
-    /// 콕 위 울트라 0개 '상점에서 사기 ›'(셋째 판 4-2-2). 상점을 연다.
-    /// ⚠️ 통합: a 갈래의 `openShop(tab: .consumables, select: .ultra, origin: .poke)` 가 들어오면 그 한 줄로 바꾼다([소모품] 탭 · 울트라를
-    /// 고른 채 · ‹ 는 콕으로). 이 갈래에는 그 문이 아직 없어 상점 첫 화면을 연다.
+    /// 콕 위 울트라 0개 '상점에서 사기 ›'(셋째 판 4-2-2) — [소모품] 탭에 울트라를 고른 채 연다. ‹ 는 콕으로.
+    /// (12-18 새 항목 12 · 대표 #d_YvUjN8QYPsX0 "지금 하기": 예전에는 마지막에 보던 칸(보통 캐릭터)이 열려 울트라를 다시 찾아야 했다.)
     func openShopForUltraFromPoke() {
         guard !isShopPanelVisible else { return }
-        toggleShopPanel()
+        openShop(tab: .consumables, select: .ultra, origin: .poke)
     }
 }

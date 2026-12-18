@@ -250,7 +250,7 @@ extension HillDuelStore {
             } else if frozen, pollDue {
                 pollStateFromLoop(at: now)
             }
-        case .timeUp?, .crashed?, .courseEnd?, .quit?:
+        case .timeUp?, .crashed?, .courseEnd?, .quit?, .pit?:
             // 3분 — 마지막 거리를 곧바로 한 번(끝 + 3초 안), 서버가 덜 적었으면 1초마다 다시. 그 뒤로는 1초마다 state
             // (계약 §6-5: `grace_end_ms` 가 지나면 finished 가 될 때까지 부른다).
             let graceEnd = startUptime + Double(match.limitS) + 3

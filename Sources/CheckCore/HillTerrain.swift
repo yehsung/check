@@ -42,9 +42,14 @@ package struct HillTerrain: Equatable, Sendable {
 
     /// 지형 씨앗(혼자 판 = 서울 날짜 yyyymmdd · 1:1 = 서버가 판 행에 굳힌 값).
     package let seed: UInt64
+    /// 묘기 코스(12-18): 조각 여덟을 얹은 마디 높이. nil 이면 맥 0.4.6 지형 그대로.
+    package let stunt: HillStuntCourse?
+    /// 무너진 다리 널(조각 번호 × 1000 + 널 번호). 떨어진 차례대로.
+    package var fallenPlanks: [Int] = []
 
-    package init(seed: UInt64) {
+    package init(seed: UInt64, stunt: HillStuntCourse? = nil) {
         self.seed = seed
+        self.stunt = stunt
     }
 
     // MARK: 어려움 D(x)
@@ -64,6 +69,12 @@ package struct HillTerrain: Equatable, Sendable {
 
     /// 마디 `i`(x = i · 0.5 m) 의 높이.
     package func nodeHeight(_ i: Int64) -> Int64 {
+        if let stunt { return stunt.nodeHeight(i, terrain: self) }
+        return height(atRaw: i * Self.node)
+    }
+
+    /// 조각을 얹기 전 맥 지형 마디 높이.
+    package func baseNodeHeight(_ i: Int64) -> Int64 {
         height(atRaw: i * Self.node)
     }
 

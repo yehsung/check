@@ -829,18 +829,12 @@ enum HillDrawing {
 
     /// 끝 연출(over) 동안 차 위에 뜨는 말. 뒤집힘 "앗!" · 커피 떨어짐 · 코스 끝(설계서 §2.3).
     static func endBubbleText(_ game: HillGame) -> String? {
-        guard case .over = game.phase else { return nil }
-        switch game.endReason {
-        case .crashed: return "앗!"
-        case .outOfCoffee: return "커피가 떨어졌어요"
-        case .courseEnd: return "코스 끝까지 왔어요!"
-        case .goal, .timeUp, .quit, nil: return nil
-        }
+        HillStuntText.endBubble(game)
     }
 
     static func drawEndBubble(_ c: inout GraphicsContext, frame: HillFrame, game: HillGame) {
         guard let message = endBubbleText(game) else { return }
-        let isShout = game.endReason == .crashed
+        let isShout = HillStuntText.isShout(game)
         let text = c.resolve(Text(message).font(.system(size: isShout ? 15 : 11, weight: .heavy, design: .rounded))
             .foregroundStyle(Color(.sRGB, red: 0.17, green: 0.18, blue: 0.24, opacity: 1)))
         let size = text.measure(in: CGSize(width: 260, height: 40))

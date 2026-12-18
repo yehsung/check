@@ -122,7 +122,7 @@ struct V03xxCrossyDuelSidebarTests {
         #expect(CSB.layout.contentSize == CGSize(width: 888, height: 470))
         #expect(CSB.layout.gameAreaSize == CGSize(width: 700, height: 470))
         #expect(CSB.layout.sidebarDuelRows == 11)  // 0.4.9 에서 윷놀이 · 줄다리기 줄을 되살림 — 열 + 박치기 축구
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
         #expect(CSB.layout.sidebarDuelViewportHeight == 202, "같이 하기 칸은 그대로")
         #expect(CSB.layout.sidebarDuelRowsHeight == 502, "줄 열하나 = 11×42 + 10×4")
         #expect(CSB.maxScroll == 316)

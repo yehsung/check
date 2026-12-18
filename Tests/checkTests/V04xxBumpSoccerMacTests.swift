@@ -563,8 +563,9 @@ struct V04xxBumpSoccerMacTests {
     func theNinthDoorIsTheBumpSoccerDoor() {
         // 맥 0.4.6 에서 윷놀이 · 줄다리기 · 언덕 1:1(서버 문) 뒤에 붙어 열두째 문. 0.4.9 에서 윷 · 줄다리기 줄을 되살려
         // 레이아웃 줄은 열하나다(언덕 1:1 은 줄 수에 없다 — 11×42 + 10×4 = 502).
-        #expect(MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.allCases.count == 12)
-        #expect(MiniGameDuelDoor.sidebarDoors.last == .bumpSoccer)
+        // 〔0.4.9〕 그 뒤에 아잉 탱크 1:1(서버 문 — 언덕 1:1 처럼 줄 수에 없다)이 열셋째로 붙는다. 늘 서는 문 가운데 끝은 박치기 축구 그대로.
+        #expect(MiniGameDuelDoor.allCases.dropLast().last == .bumpSoccer && MiniGameDuelDoor.allCases.last == .tankDuel && MiniGameDuelDoor.allCases.count == 13)
+        #expect(MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.last == .bumpSoccer)
         let layout = MiniGameWindowLayout.self
         #expect(layout.sidebarDuelRows == 11 && layout.sidebarDuelRowsHeight == 502)
         #expect(layout.sidebarDuelViewportHeight == 202, "혼자 하기 넷째 줄이 있는 가지라 같이 하기 칸은 202 그대로")

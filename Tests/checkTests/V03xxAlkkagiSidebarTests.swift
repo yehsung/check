@@ -121,10 +121,10 @@ struct V03xxAlkkagiSidebarTests {
     func theEighthDoorIsTheOneAlkkagiDoorWithAResolvedIcon() throws {
         // 아홉째 문(아잉 윷놀이) · 열째 문(아잉 줄다리기)이 뒤에 붙었다 — 알까기는 여덟째 그대로다. 열한째 문(언덕 드라이브 1:1)은 서버 문이 열려야
         // 줄이 선다 — 레이아웃 줄 수는 세지 않는다. 열두째 문(아잉 박치기 축구)은 늘 선다.
-        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
-        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 12)
+        #expect(MiniGameDuelDoor.allCases == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
+        #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases.count == 13)  // 〔0.4.9〕 열셋째 문 아잉 탱크 1:1(서버 문)
         // 0.4.9: 0.4.4.1 에서 내린 윷놀이 · 줄다리기 줄을 되살렸다(#d_uplcKyndgOiX) — 레이아웃 줄은 열 + 박치기 축구 = 열하나(11×42 + 10×4 = 502).
-        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
+        #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
         #expect(MiniGameDuelDoor.sidebarDoors.filter { !$0.needsServerDoor }.last == .bumpSoccer)
         #expect(ASB.layout.sidebarDuelRows == 11 && ASB.layout.sidebarDuelRowsHeight == 502 && ASB.maxScroll == 316)
         #expect(MiniGameAlkkagiEntryButton.title == AlkkagiText.gameName && MiniGameAlkkagiEntryButton.title == "1:1 알까기")

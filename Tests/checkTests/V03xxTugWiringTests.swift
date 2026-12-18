@@ -411,7 +411,7 @@ struct V03xxTugWiringTests {
     @Test
     func theSidebarHasTheTenthDoorAndTheWindowIsRegistered() throws {
         // 열한째 문(언덕 드라이브 1:1 — 서버 문이 열려야 선다) · 열두째 문(아잉 박치기 축구)이 뒤에 붙었다 — 줄다리기는 열째 그대로다.
-        #expect(MiniGameDuelDoor.allCases[9] == .tug && MiniGameDuelDoor.allCases.count == 12)
+        #expect(MiniGameDuelDoor.allCases[9] == .tug && MiniGameDuelDoor.allCases.count == 13)  // 〔0.4.9〕 열셋째 문 아잉 탱크 1:1(서버 문)
         #expect(MiniGameDuelDoor.allCases.filter { !$0.needsServerDoor }.dropLast().last == .tug)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckTugWindowController.frameAutosaveName))
         #expect(CheckTugWindowController.frameAutosaveName == "check.tug.window")

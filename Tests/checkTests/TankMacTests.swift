@@ -635,16 +635,21 @@ struct TankMacStoreTests {
         #expect(again.tankCheckpoint == 16)
     }
 
-    @Test("그룹 막기(GGL v2): 그룹이 모든 게임을 막아도 탱크(혼자뿐)는 판 표를 묻는다 · 'tank' 는 고를 수 없는 키")
+    @Test("그룹 막기(GGL v2): 그룹이 모든 게임을 막아도 혼자 하는 탱크는 판 표를 묻는다 · 'tank' 키는 탱크 1:1 몫으로 설정 칸에 선다")
     func groupDoesNotLockTank() {
         let store = tkStore(host: "tank-lock.test")
         tkBlock(store, [GameBlockKey.all])
         #expect(store.gameBlocks.any, "전제: 막힘 값이 섰다")
         store.requestMiniGameRoundToken(kind: .tank)
         #expect(store.miniGameRoundTokenInFlightKind == .tank, "그룹이 막았다고 탱크 판 표를 묻지 않았다")
-        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil, "탱크가 설정 칸에 남았다")
-        tkBlock(store, [MiniGameKind.tank.rawValue])
-        #expect(!store.gameBlocks.any, "고를 수 없는 키 하나로 막힘 값이 섰다")
+        // 〔0.4.9〕 아잉 탱크 1:1 이 들어와 'tank' 는 고를 수 있는 키다(공용 코어 GroupGameBlocks · 두 폰 시험과 같음).
+        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == "아잉 탱크", "탱크 1:1 이 설정 칸에 없다")
+        // 'tank' 하나만 막아도 막는 것은 같은 그룹 사람과의 1:1 뿐 — 혼자 하는 탱크는 판 표를 그대로 묻는다.
+        let solo = tkStore(host: "tank-lock-solo.test")
+        tkBlock(solo, [MiniGameKind.tank.rawValue])
+        #expect(solo.gameBlocks.any, "전제: 탱크 1:1 막기가 섰다")
+        solo.requestMiniGameRoundToken(kind: .tank)
+        #expect(solo.miniGameRoundTokenInFlightKind == .tank, "탱크 1:1 막기가 혼자 하는 탱크까지 막았다")
     }
 
     @Test("점수 제출(대본 서버): 판 시작이 minigame_start_round(tank) · 끝난 판이 그 토큰으로 minigame_submit_score(tank, 점수) · 상한 넘으면 안 올림")

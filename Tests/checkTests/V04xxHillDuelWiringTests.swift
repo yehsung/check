@@ -182,8 +182,10 @@ struct V04xxHillDuelWiringTests {
         #expect(miniGame.contains("func openHillDuelFromMiniGame() { "
                                   + "noteMiniGameDuelReturn(.hillDuel) hillDuel.openWindow() closeMiniGamePanel() }"))
         // 맥 0.4.6 에 아잉 박치기 축구 문(열두째)이 언덕 1:1 뒤에 붙었다 — 언덕 1:1 은 열한째 그대로다.
-        #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases.last == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)
-        #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel], "다른 문은 서버 문을 기다리지 않는다")
+        #expect(MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases[11] == .bumpSoccer && MiniGameDuelDoor.hillDuel.needsServerDoor)
+        // 〔0.4.9〕 아잉 탱크 1:1 도 서버 문을 기다린다(열셋째 · 맨 뒤).
+        #expect(MiniGameDuelDoor.allCases.last == .tankDuel)
+        #expect(MiniGameDuelDoor.allCases.filter(\.needsServerDoor) == [.hillDuel, .tankDuel], "다른 문은 서버 문을 기다리지 않는다")
         #expect(MiniGameWindowLayout.sidebarDuelRows == 11, "닫힌 동안 레이아웃은 열한 문(열 + 0.4.6 박치기 축구 — 0.4.9 에서 윷 · 줄다리기를 되살림)")
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckHillDuelWindowController.frameAutosaveName))
         #expect(CheckHillDuelWindowController.frameAutosaveName == "check.hill-duel.window")

@@ -405,27 +405,6 @@ struct TankDuelControlBox: View {
 
 // MARK: - 장면(그림 밖 글 — 시계 · 맞힘 띠 · 3-2-1 · 결과)
 
-/// 지금 판 위에 얹을 글 한 벌(시험 · 렌더도 이것을 부른다). 판 그림 자체는 `TankDuelPicture`.
-struct TankDuelScene: Equatable {
-    struct Result: Equatable {
-        var outcome: TankDuelOutcome
-        var mine: Int64
-        var theirs: Int64
-        var reason: String
-        var footnote: String
-        var headline: String?
-        var theirsCaption: String
-        var scoreUnknown: Bool
-        var hidesScore: Bool
-    }
-
-    var picture: TankDuelPicture?
-    var clockText: String?
-    var pointText: String?
-    var countdownDigit: Int?
-    var result: Result?
-}
-
 /// 판 상자(476×400) — 그림 + 시계 · 맞힘 띠 · 3-2-1 · 가림막 · 결과. **잎 뷰**: 판 루프(`store.pump`)를 화면 틱에서 부르는 곳은 여기 하나다.
 struct TankDuelStage: View {
     let store: TankDuelStore
@@ -491,52 +470,9 @@ struct TankDuelStage: View {
         store.aim(screenX: u.x, y: u.y)
     }
 
-    /// 지금 얹을 글 한 벌(시험 · 렌더도 이것을 부른다).
+    /// 지금 얹을 글 한 벌(시험 · 렌더도 이것을 부른다) — 코어 `TankDuelStore.scene(at:)` 한 곳(폰과 같은 식).
     @MainActor
-    static func scene(store: TankDuelStore, now: TimeInterval) -> TankDuelScene {
-        guard let match = store.match else { return TankDuelScene() }
-        var scene = TankDuelScene()
-        if let picture = store.picture(at: now) {
-            scene.picture = picture
-            scene.clockText = picture.hud.clockText
-            scene.pointText = picture.point?.text
-            scene.countdownDigit = picture.countdownDigit
-        } else {
-            // 판이 서기 전 — 그 판 씨앗의 맵을 깔아 보여 준다(두 기기 같은 맵).
-            scene.picture = Self.previewPicture(store: store)
-            scene.clockText = store.scoreUnknown || match.isFinished ? TankDuelText.unknownScore
-                : Self.clock(seconds: (match.rules?.engineRules ?? .standard).regulationTicks / TankConst.ticksPerSecond)
-        }
-        if match.isFinished {
-            scene.pointText = nil
-            scene.countdownDigit = nil
-            let outcome = match.outcome ?? .draw
-            let reason = TankDuelNoticeText.endReason(match.endReason, outcome: match.outcome, meReady: match.meReady,
-                                                       opponentReady: match.opponentReady, stake: match.stake,
-                                                       resignReason: match.endNote, rules: match.rules?.engineRules ?? .standard)
-            let delta = match.rubyDelta ?? 0
-            scene.result = TankDuelScene.Result(
-                outcome: outcome, mine: match.myFinalGoals ?? store.myScore, theirs: match.theirFinalGoals ?? store.theirScore,
-                reason: reason, footnote: TankDuelText.resultFootnote(isVoid: match.isVoid, stake: match.stake, delta: delta),
-                headline: match.isVoid ? TankDuelText.voidHeadline : nil, theirsCaption: TankDuelText.opponentShort,
-                scoreUnknown: store.scoreUnknown, hidesScore: match.endReason == .noShow || match.endReason == .slowLink)
-        }
-        return scene
-    }
-
-    /// 판 중 시계와 같은 꼴('1:30').
-    static func clock(seconds: Int) -> String {
-        let s = max(0, seconds)
-        return "\(s / 60):\(s % 60 < 10 ? "0" : "")\(s % 60)"
-    }
-
-    /// 판이 서기 전 · 세션 없이 끝난 판의 배경 — 그 판 맵에 두 탱크를 처음 자리에 둔 그림.
-    @MainActor
-    static func previewPicture(store: TankDuelStore) -> TankDuelPicture? {
-        guard let match = store.match, let seat = match.seat else { return nil }
-        let engine = TankDuelEngine(seed: UInt64(bitPattern: match.seed ?? 0), rules: match.rules?.engineRules ?? .standard)
-        return TankDuelPicture(preview: engine, seat: seat)
-    }
+    static func scene(store: TankDuelStore, now: TimeInterval) -> TankDuelScene { store.scene(at: now) }
 }
 
 /// 판 위 글(누름을 받지 않는다) — 위 맞힘 띠 · 가운데 3-2-1 · 결과 카드(시계는 머리 가운데).

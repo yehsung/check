@@ -37,6 +37,8 @@ export interface DownloadCTAProps {
   className?: string;
   /** 선택 창 DMG 줄 메타(v{ver} · {mb}MB · Apple 공증)의 출처 — getRelease(). 없으면 창이 처음 열릴 때 /api/release 에서 받는다 */
   release?: ReleaseInfo;
+  /** 내비 안드로이드 버튼이 가는 곳 — 비우면 LINKS.androidStore. 초대 페이지(/g)는 초대를 실은 Play 주소를 넘긴다 */
+  androidHref?: string;
   /** (쓰지 않음 — v2 서명 호환) */
   installHref?: string;
 }
@@ -49,7 +51,7 @@ const VIS = {
   other: "cta-other hidden [html[data-platform=other]_&]:contents",
 } as const;
 
-export function DownloadCTA({ placement, size, tone = "fill", label, file = "dmg", ariaLabel, className, release }: DownloadCTAProps) {
+export function DownloadCTA({ placement, size, tone = "fill", label, file = "dmg", ariaLabel, className, release, androidHref }: DownloadCTAProps) {
   const href = file === "zip" ? LINKS.downloadZip : LINKS.download;
   const text = label ?? "Mac용 다운로드";
   const btn = glassButtonClass(tone === "fill" ? "primary" : "glass", size, className);
@@ -97,7 +99,7 @@ export function DownloadCTA({ placement, size, tone = "fill", label, file = "dmg
           <>
             <span className="contents [html[data-android]_&]:hidden">{main}</span>
             <span className="hidden [html[data-android]_&]:contents">
-              <a href={LINKS.androidStore} target="_blank" rel="noopener noreferrer" data-cta="nav-android" className={cx(btn)}>
+              <a href={androidHref ?? LINKS.androidStore} target="_blank" rel="noopener noreferrer" data-cta="nav-android" className={cx(btn)}>
                 {ANDROID_COPY.nav}
                 <GlassFx specular />
               </a>

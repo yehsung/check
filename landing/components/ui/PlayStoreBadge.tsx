@@ -10,18 +10,19 @@ export interface PlayStoreBadgeProps {
   height?: 40 | 44 | 48;
   placement: string;
   className?: string;
+  href?: string; // 가는 곳 — 비우면 LINKS.androidStore. 초대 페이지 안드로이드 칸은 초대를 실은 주소(playStoreInviteUrl)를 넘긴다.
 }
 
 const KEY = "brand/googleplay-badge-ko" as const;
 const FALLBACK_SRC = "/assets/brand/googleplay-badge-ko.png";
 const RATIO = 646 / 192; // 잘라 낸 PNG 픽셀
 
-export function PlayStoreBadge({ height = 48, placement, className }: PlayStoreBadgeProps) {
+export function PlayStoreBadge({ height = 48, placement, className, href }: PlayStoreBadgeProps) {
   const src = asset(KEY)?.src ?? FALLBACK_SRC;
   const width = Math.round(height * RATIO * 100) / 100;
   return (
     <a
-      href={LINKS.androidStore}
+      href={href ?? LINKS.androidStore}
       target="_blank"
       rel="noopener noreferrer"
       data-placement={placement}

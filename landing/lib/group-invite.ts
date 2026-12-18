@@ -142,6 +142,20 @@ export function androidIntentUrl(siteHost: string, code: string, fallbackUrl: st
   return `intent://${siteHost}/g/${encodeURIComponent(code)}#Intent;scheme=https;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
 }
 
+/** Play 설치 출처(Install Referrer)에 싣는 초대 열쇠 — 안드로이드 앱(판 16~ InstallReferrerInvite.KEY)과 같은 이름. */
+export const INVITE_REFERRER_KEY = 'aing_invite';
+
+/**
+ * 초대를 실은 Play 스토어 주소 — `…&referrer=aing_invite%3D<코드>`(12-18 기능 조사 18번 · 대표 #d_wbAexUbwOfSJ).
+ * 앱이 없는 사람이 이 주소로 깔면 판 16 이상 앱이 설치 뒤 한 번 읽어 가입을 마치자마자 그 그룹 들어가기 화면을 연다.
+ * 판 15 이하 앱은 이 값을 읽지 않는다(무시 — 깨지지 않음). 코드는 normalizeInviteCode 를 거친 영문·숫자.
+ */
+export function playStoreInviteUrl(storeUrl: string, code: string): string {
+  const u = new URL(storeUrl);
+  u.searchParams.set('referrer', `${INVITE_REFERRER_KEY}=${code}`);
+  return u.toString();
+}
+
 /** 아이폰 Safari 스마트 배너의 앱 id(App Store 주소에서). 앱이 있으면 배너의 '열기'가 app-argument 주소를 앱에 넘긴다. */
 export function smartBannerAppId(appStoreUrl: string): string | null {
   return /\/id(\d+)/.exec(appStoreUrl)?.[1] ?? null;

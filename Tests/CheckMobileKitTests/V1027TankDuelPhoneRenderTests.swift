@@ -43,7 +43,7 @@ struct V1027TankDuelPhoneRenderTests {
     @Test("기다림 → 판(왼쪽 · 오른쪽 자리) → 결과 — 두 모드 같은 크기 · 판 폭 = 화면 − 32")
     func screens() async throws {
         let clock = TDDClock()
-        let server = TDDServer(clock: clock)
+        let server = TDDServer(clock: clock, liveTicks: 90 * 60, goldenTicks: 30 * 60)   // 실제 규칙(맥 렌더와 같다)
         let hub = MemoryLockstepHub()
         let net = TDDDelivery(hub: hub, lag: 2)
         let (a, _, _) = tddStore(server: server, clock: clock, hub: hub, userID: tddUserA, label: "tp-a")
@@ -60,7 +60,7 @@ struct V1027TankDuelPhoneRenderTests {
         #expect(GamesTankDuelLayout.canvasSize(screenWidth: 390) == CGSize(width: 358, height: 304))
 
         var shot = false
-        for step in 0..<(30 * 60) {
+        for step in 0..<(30 * 140) {
             for (i, s) in [a, b].enumerated() {
                 tddBot(s, step: step, fires: i == 1 || step % 3 == 0)
                 s.tick()
@@ -78,6 +78,8 @@ struct V1027TankDuelPhoneRenderTests {
         }
         #expect(shot, "판 중 그림을 못 찍었다")
         #expect(a.match?.isFinished == true && b.match?.isFinished == true, "판이 안 끝났다")
+        clock.advance(TankDuelStore.resultLockSeconds + 1)
+        try? await Task.sleep(for: .seconds(TankDuelStore.resultLockSeconds + 0.3))   // 결과 단추 켜진 뒤
         let resultA = try tpShot(a, "03-result-a")
         _ = try tpShot(b, "03-result-b")
         #expect(resultA[.dark] == resultA[.light])

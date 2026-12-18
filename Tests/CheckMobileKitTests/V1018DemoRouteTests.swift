@@ -8,7 +8,7 @@ import Testing
 @Suite struct V1018DemoRouteTests {
     typealias S = MobileDemoPhone1018Route.Scene
 
-    @Test("네 장면이 선다 · 쌓을 화면 · 연습 꼬리")
+    @Test("장면이 선다 · 쌓을 화면 · 연습 꼬리")
     func scenes() throws {
         let rows: [(String, S, GamesDestination, Bool, Bool)] = [
             ("games/mahjong", .mahjongLobby, .mahjong, false, false),
@@ -16,6 +16,24 @@ import Testing
             ("games/mahjong/result", .mahjongResult, .mahjong, false, false),
             ("games/alkkagi", .alkkagiLobby, .alkkagi, false, false),
             ("games/alkkagi/practice", .alkkagiPractice, .alkkagi, false, true),
+            // 1.0.26 윷놀이 · 줄다리기 새 로비 캡처 장면(#d_SsvLtxgNl7Wz).
+            ("games/tug", .tugLobby, .tug, false, false),
+            ("games/tug/bottom", .tugLobbyBottom, .tug, false, false),
+            ("games/yut", .yutLobby, .yut, false, false),
+            ("games/yut/room", .yutRoom, .yut, false, false),
+            // 1.0.26 줄다리기 새 판 캡처 장면(디자인 확정 #d_GyLV4nDDYMBE).
+            ("games/tug/practice", .tugPractice, .tug, false, false),
+            ("games/tug/match/playing", .tugPlaying, .tug, false, false),
+            ("games/tug/match/break", .tugBreak, .tug, false, false),
+            ("games/tug/match/won", .tugWon, .tug, false, false),
+            // 1.0.26 윷놀이 새 판 캡처 장면.
+            ("games/yut/practice", .yutPractice, .yut, false, false),
+            ("games/yut/match/pick", .yutPick, .yut, false, false),
+            ("games/yut/match/throw", .yutThrow, .yut, false, false),
+            ("games/yut/match/landed", .yutLanded, .yut, false, false),
+            ("games/yut/match/stack", .yutStack, .yut, false, false),
+            ("games/yut/match/capture", .yutCapture, .yut, false, false),
+            ("games/yut/match/won", .yutWon, .yut, false, false),
         ]
         for (raw, scene, destination, mahjongPractice, alkkagiPractice) in rows {
             let route = try #require(MobileDemoPhone1018Route(demoRoute: raw), "\(raw): 값이 안 선다")

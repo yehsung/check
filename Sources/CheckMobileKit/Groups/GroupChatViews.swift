@@ -417,6 +417,13 @@ struct GroupChatRoomView: View {
             if messageStore?.context.isDemo == true, MobileDemoGroups.reactionsScene() == "people" {
                 reactionPeople = GroupChatReactionPeopleTarget(messageID: 1, kind: .heart)
             }
+            // 〔1.0.27〕 캡처 전용 — [지우기] 확인 시트 · 답장 띠.
+            if messageStore?.context.isDemo == true, let scene = MobileDemoGroups.scene1027() {
+                if scene == "unsend-confirm" { unsendTarget = GroupChatUnsendTarget(messageID: 11) }
+                if scene == "reply-strip", let original = groups.roomMessages[groupID]?.first(where: { $0.id == 1 }) {
+                    groups.beginReply(groupID, original)
+                }
+            }
             #endif
         }
         // 방을 열면 최근 글을 서버에서 읽고 읽음으로 둔다(데모면 읽기 함수가 대화방 글을 주지 않아 픽스처 그대로).
@@ -999,7 +1006,10 @@ private struct GroupChatBubble: View {
             #if DEBUG
             // 캡처 전용(`-AingCheckDemoReactions picker`) — 데모 내 마지막 글에 덮개(반응 막대)를 띄운다.
             .task {
-                guard MobileDemoGroups.reactionsScene() == "picker", message.id == 7, let openPress else { return }
+                let scene = MobileDemoGroups.scene1027()
+                let wanted = (MobileDemoGroups.reactionsScene() == "picker" && message.id == 7)
+                    || (scene == "menu-mine" && message.id == 11) || (scene == "menu-theirs" && message.id == 10)
+                guard wanted, let openPress else { return }
                 try? await Task.sleep(for: .seconds(1.5))
                 openPress()
             }

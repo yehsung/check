@@ -130,14 +130,19 @@ struct V03xxTugPanelRenderTests {
         practice.practiceSeed = { 3 }
         practice.practiceLevel = .easy
         practice.startPractice()
-        for k in 0..<TugRules.beats {
-            up = 13 + Double(TugRules.beatTimes[k]) / 1000
-            _ = practice.press()
-            up += 0.3
-            practice.tick()
-            if practice.match?.isFinished == true { break }
+        // 세 판 두 판(12-11) — 판마다 그 판의 시작 시각에 맞춰 정각에 누른다(두 판을 먼저 이기면 끝).
+        for _ in 0..<TugRules.rounds where practice.match?.isFinished == false {
+            let round = practice.match?.roundNo
+            let start = practice.startUptime ?? 13
+            for k in 0..<TugRules.beats {
+                up = start + Double(TugRules.beatTimes[k]) / 1000
+                _ = practice.press()
+                up += 0.3
+                practice.tick()
+                if practice.match?.isFinished == true || practice.match?.roundNo != round { break }
+            }
         }
-        #expect(practice.match?.outcome == .win)
+        #expect(practice.match?.outcome == .win && practice.match?.endReason == .rounds)
         MiniGameSnapshots.save(try trrBitmap(practice, shot: practice.snapshot(at: up)), name: "6-result-practice.png", sub: sub)
     }
 

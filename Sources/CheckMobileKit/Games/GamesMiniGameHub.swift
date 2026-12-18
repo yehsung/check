@@ -149,6 +149,10 @@ package final class GamesMiniGameHub {
     package private(set) var isPublic = true
     /// 제출 실패·판 끝남 안내 한 줄.
     package private(set) var submitNotice: String?
+    #if DEBUG
+    /// 〔1.0.27〕 데모 캡처 전용 — 결과 칸 실패 한 줄을 세운다.
+    package func demoSetSubmitNotice(_ text: String?) { submitNotice = text }
+    #endif
     /// 〔1.0.27 · 16번〕 오늘 순위에서 앞질렀을 때 결과 칸의 [자랑하기] 한 줄(GamesMiniGameBrag.swift). 새 판 · 화면 닫기 · 로그아웃이면 걷는다.
     package internal(set) var brag: MiniGameBrag?
     /// 로컬 최고(계정별 — 관찰용 미러). 읽기는 `best(for:)`.

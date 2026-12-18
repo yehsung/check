@@ -77,6 +77,7 @@ enum NowDemoStage {
     /// 탭 화면 단 장면(시트 · 토스트 · 무소속 합류 카드 · 명단 화면).
     static func apply(store: NowStore, openGoalSheet: () -> Void) async {
         await openTeamRosterIfRouted(store: store)
+        await apply1027(store: store)
         let stages = stages()
         guard store.context.isDemo, !stages.isEmpty else { return }
         if stages.contains("teamjoin") || stages.contains("teamcreate") {
@@ -94,6 +95,23 @@ enum NowDemoStage {
             }
         }
         await applyStreak(store: store, stages: stages)
+    }
+
+    /// 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 autoend|undelivered`).
+    /// autoend: 근무 안 함일 때 근무 단추 아래 '자리 비움으로 13:40에 자동 종료됐어요'(13번 · 그룹 모드 개인 — 라우트 now/teamless + `-AingCheckDemoGroups solo`).
+    /// undelivered: 근무 중 '근무 확인을 보내지 못했어요. 연결되면 다시 보낼게요'(2번 · 라우트 now).
+    static func apply1027(store: NowStore) async {
+        guard store.context.isDemo, let scene = MobileDemoGroups.scene1027() else { return }
+        switch scene {
+        case "autoend":
+            for _ in 0..<120 where !store.hasNoTeam { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .seconds(3))
+            store.lastAutoEnd = MyLastAutoEnd(endedAt: ServerInstant(raw: "2026-09-17T04:40:00Z"), reason: "away")
+        case "undelivered":
+            _ = await waitForData(store)
+            store.workCheckUndelivered = true
+        default: break
+        }
     }
 
     /// 데모 연속 근무일(칩의 폭을 재기에 두 자리가 맞다).

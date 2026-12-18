@@ -1,0 +1,7 @@
+{
+  "status": "ok",
+  "schedule": { "start_min": 780, "end_min": 1080, "days": 31, "enabled": true },
+  "focus_mode": true,
+  "by_schedule": true,
+  "until": "2026-09-17T09:00:00Z"
+}

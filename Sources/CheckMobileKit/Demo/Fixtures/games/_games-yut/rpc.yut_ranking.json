@@ -1,0 +1,41 @@
+{
+ "status": "ok",
+ "me": {
+  "games": 3,
+  "wins": 2,
+  "rank": 2
+ },
+ "rows": [
+  {
+   "rank": 1,
+   "user": {
+    "user_id": "b03bcc8f-508f-42f8-8b48-59fd9dd4c462",
+    "display_name": "솜사탕",
+    "character": "fox"
+   },
+   "wins": 6,
+   "games": 8
+  },
+  {
+   "rank": 2,
+   "user": {
+    "user_id": "d0000000-0000-4000-8000-000000000001",
+    "display_name": "지우",
+    "character": "aing"
+   },
+   "wins": 2,
+   "games": 3,
+   "is_me": true
+  },
+  {
+   "rank": 3,
+   "user": {
+    "user_id": "e25dee01-7a2b-4c3d-9e4f-5a6b7c8d9e01",
+    "display_name": "달토끼",
+    "character": "ghost"
+   },
+   "wins": 1,
+   "games": 4
+  }
+ ]
+}

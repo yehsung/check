@@ -21,8 +21,11 @@ import CheckCore
 package enum GamesTakedown {
     /// 내린 게임 키(그룹 게임 잠그기 키 · 미션 game 값 · 칸 `blockKey` · 미니게임 원시값과 같은 글자). 비우면 모두 다시 열린다.
     package static let hidden: Set<String> = [
-        GameBlockKey.yut, GameBlockKey.tug,
+        // 〔1.0.27 다시 엶〕 윷놀이 · 줄다리기는 목록에서 뺐다 — 대표 #d_uplcKyndgOiX "맥부터 먼저 열고, 두 폰은 판이 나오는 대로 열기".
+        // 새 판 화면(#d_N3SndJHjKRhW · games/yut-tug-ui-ios 72a047cf5)을 이 판에 합쳤다. 서버 문(yut/tug_device_min_build ios)은
+        // 이 판이 나온 날 연다. 다시 막는 것은 게임 스위치(yut · tug — 상시 규칙 #r_YBPkONiO6CrC)다.
         // 〔12-12〕 대표 #d_gyqkKyZxfxXW — 언덕 드라이브(혼자 + 1:1) · 박치기 축구.
+        // 〔12-18〕 아잉 탱크는 1:1 로 다시 연다(#d_9zA8ZJo71ygK — 막는 것은 서버 스위치 tank_duel) · 혼자 판만 아래 `hiddenSolo` 로 숨는다.
         GameBlockKey.hill, GameBlockKey.bumpSoccer,
     ]
 

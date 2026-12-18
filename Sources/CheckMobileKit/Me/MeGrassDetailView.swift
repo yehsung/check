@@ -112,6 +112,16 @@ struct MeGrassDetailView: View {
     private func selectLatest() {
         selection = MeGrassSelection.latest(weeks: store.dailyGrid.weeks, dayCount: store.dailyGrid.days)
         spansExpanded = false
+        #if DEBUG
+        // 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 grass-<며칠 전>` · 라우트 me) — 그날 칸을 고르고 근무 구간을 펼친다.
+        if store.context.isDemo, let scene = MobileDemoGroups.scene1027(), scene.hasPrefix("grass-"),
+           let back = Int(scene.dropFirst(6)), let latest = selection {
+            var week = latest.week, weekday = latest.weekday - back
+            while weekday < 0 { weekday += 7; week -= 1 }
+            selection = ContributionCell(week: week, weekday: weekday)
+            spansExpanded = true
+        }
+        #endif
     }
 
     /// 〔1.0.27 · B47〕 칸을 누름: 다른 칸이면 고르고 펼침, 이미 고른 칸이면 펼침을 뒤집는다.

@@ -32,20 +32,10 @@ extension MeStore {
         let goalSeconds = Self.recordsGoalSeconds(personal: isPersonalRecords, selectedGroupHours: selectedGroupGoalHours,
                                                   profileHours: context.session.profile?.teamGoalHours)
         do {
-            let rows: [WorkSessionRow]
-            do {
-                rows = try await context.withMobileSessionRetry { session in
-                    // 주별 근무 리듬(폰 1.0.18)이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 아래에서 since 그대로 — 맥과 같다).
-                    // 〔1.0.27 · B47〕 저절로 끝난 까닭(`auto_closed_reason`)도 같은 GET 에서 받는다.
-                    try await service.fetchMySessions(accessToken: session.accessToken, userID: session.userID, since: min(since, MeText.rhythmHistoryStart),
-                                                      includeAutoClosedReason: true)
-                }
-            } catch where Self.isMissingAutoClosedReasonColumn(error) {
-                // 칸이 없는 서버(42703) — 까닭 없이 지금 select 로 한 번 더(구간 시각은 그대로 선다).
-                guard generation == context.generation, isCurrent("records", serial) else { return }
-                rows = try await context.withMobileSessionRetry { session in
-                    try await service.fetchMySessions(accessToken: session.accessToken, userID: session.userID, since: min(since, MeText.rhythmHistoryStart))
-                }
+            let rows = try await context.withMobileSessionRetry { session in
+                // 주별 근무 리듬(폰 1.0.18)이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 아래에서 since 그대로 — 맥과 같다).
+                // 〔1.0.27 · B47〕 코어 조회가 저절로 끝난 까닭(`auto_closed_reason`)도 함께 받는다(맥과 같은 select · 내 행만).
+                try await service.fetchMySessions(accessToken: session.accessToken, userID: session.userID, since: min(since, MeText.rhythmHistoryStart))
             }
             guard generation == context.generation, isCurrent("records", serial) else { return }
 
@@ -106,7 +96,6 @@ extension MeStore {
             if rhythmLiveStart != ongoingStart { rhythmLiveStart = ongoingStart }
             if retro != output.insights.retro { retro = output.insights.retro }
             if dailyGrid != output.insights.dailyGrid { dailyGrid = output.insights.dailyGrid }
-            if workSpansByDay != output.spansByDay { workSpansByDay = output.spansByDay }
             if tokenGrid != output.tokenGrid { tokenGrid = output.tokenGrid }
             showsTokenGrid = collects
             recordsWeekKey = RetroWeekKey.current(now)
@@ -121,13 +110,6 @@ extension MeStore {
             if AuthErrorRules.classify(error) == .cancelled { return }
             recordsState.hasFailed = true
         }
-    }
-
-    /// 〔1.0.27 · B47〕 `auto_closed_reason` 칸이 없는 서버의 거절(PostgREST 42703 · 칸 이름이 실린 오류)인가.
-    /// 그 밖의 실패(망 · 로그인)는 지금처럼 기록 실패로 간다 — 두 번 쏘지 않는다.
-    nonisolated static func isMissingAutoClosedReasonColumn(_ error: Error) -> Bool {
-        let text = String(describing: error).lowercased()
-        return text.contains("auto_closed_reason") || text.contains("42703")
     }
 
     /// 보드에서 공유 Codex 계정 비율을 한 번 읽어 `tokenShareRatio` 를 갱신한다(v0.3.36).
@@ -283,7 +265,6 @@ extension MeStore {
         rhythmLiveStart = nil
         retro = nil
         dailyGrid = .empty
-        workSpansByDay = [:]
         tokenGrid = .empty
         recordsState.hasLoaded = false
         recordsState.loadedAt = nil
@@ -306,12 +287,9 @@ struct MeRecordsInput: @unchecked Sendable {
 struct MeRecordsOutput: @unchecked Sendable {
     let insights: WorkInsightsComputation
     let tokenGrid: TokenDailyGrid
-    /// 〔1.0.27 · B47〕 날마다 근무 구간(잔디 창 안 날만 쓰인다).
-    let spansByDay: [Date: [MeWorkSpan]]
 
     init(_ input: MeRecordsInput) {
         insights = WorkInsightsComputation.build(rows: input.rows, now: input.now, goalSeconds: input.goalSeconds, ongoingStart: input.ongoingStart)
-        spansByDay = MeWorkSpans.byDay(rows: input.rows, ongoingStart: input.ongoingStart, now: input.now)
         if !input.collects {
             tokenGrid = .empty
         } else if let tokenRows = input.tokenRows {

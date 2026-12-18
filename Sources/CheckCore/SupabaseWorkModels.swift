@@ -883,8 +883,8 @@ package struct WorkSessionRow: Decodable {
     package let startedAt: String
     package let endedAt: String?
     package let durationSeconds: Int?
-    /// 〔폰 1.0.27 · B47〕 저절로 끝난 구간의 까닭(away · sleep · long_session · abandoned · phone_no_reply …). 손으로 끝냈으면 nil.
-    /// 폰 기록 화면만 골라 읽는다(`fetchMySessions(includeAutoClosedReason:)`) — 칸이 없는 응답은 nil(옛 서버 · 맥 select).
+    /// 저절로 끝난 근무의 까닭(서버 어휘 away·sleep·long_session·abandoned). 사람이 끝낸 근무는 nil.
+    /// 기록 잔디 날짜 칸을 누르면 보이는 근무 구간(B47)의 '자동 종료' 한 마디에만 쓴다. 기본값이 있어 예전 생성 자리는 그대로다.
     package var autoClosedReason: String? = nil
 }
 

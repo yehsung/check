@@ -705,18 +705,12 @@ package actor SupabaseWorkService {
     /// 먼저 사라지느냐**가 문제다. 오름차순이면 가장 최근 주(지난주 회고·히트맵·잔디의 마지막 열)가 먼저 비어
     /// 기존 표시가 통째로 사라지고, 내림차순이면 잔디의 가장 오래된 열부터 비어 새 기능만 옅어진다. 세 계산은
     /// 모두 행 순서에 무관한 합산이라(테스트 insightsComputationIgnoresRowOrder) 정렬 방향은 결과에 영향이 없다.
-    ///
-    /// 〔폰 1.0.27 · B47〕 `includeAutoClosedReason` 이면 `auto_closed_reason` 도 받는다(잔디 날짜 칸을 누르면 그날 구간 · 저절로 끝난 까닭).
-    /// 기본값은 지금 select 그대로라 맥은 한 글자도 안 바뀐다.
-    package func fetchMySessions(accessToken: String, userID: String, since: Date,
-                                 includeAutoClosedReason: Bool = false) async throws -> [WorkSessionRow] {
+    package func fetchMySessions(accessToken: String, userID: String, since: Date) async throws -> [WorkSessionRow] {
         let data = try await send(
             path: "/rest/v1/work_sessions",
             method: "GET",
             queryItems: [
-                URLQueryItem(name: "select", value: includeAutoClosedReason
-                    ? "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"
-                    : "id,user_id,started_at,ended_at,duration_seconds"),
+                URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"),
                 URLQueryItem(name: "user_id", value: "eq.\(userID)"),
                 URLQueryItem(name: "ended_at", value: "not.is.null"),
                 URLQueryItem(name: "ended_at", value: "gte.\(dateFormatter.string(from: since))"),

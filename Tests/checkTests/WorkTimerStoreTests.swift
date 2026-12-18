@@ -6011,6 +6011,8 @@ func teamScopedSelectsNeverRequestInputOrCloseReason() throws {
     for select in code.components(separatedBy: "URLQueryItem(name: \"select\", value: \"").dropFirst() {
         let list = select.components(separatedBy: "\"").first ?? ""
         #expect(!list.contains("last_input_at"))
+        // 예외는 내 근무 조회 하나(B47 · docs/away-close.md) — 내 id 로만 불린다는 단언은 CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns.
+        if list == "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason" { continue }
         #expect(!list.contains("auto_closed"))
     }
 }

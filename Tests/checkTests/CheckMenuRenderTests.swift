@@ -5499,9 +5499,37 @@ func teamQueriesNeverAskForAwayColumns() throws {
         cursor = close.upperBound
     }
     #expect(selects.count >= 4, "select 목록을 하나도 못 찾았습니다(파서가 낡았습니다: \(selects.count)개)")
+    // 예외는 **내 근무** 조회 하나뿐이다(B47 · 12-18 대표 #d_Iw2EJUy9QWzH — 내 기록 날짜 칸에 내 '자동 종료' 까닭을 보인다).
+    // 그 조회가 남의 행을 읽지 않는다는 것은 아래 호출부 단언이 못 박는다(언제나 지금 로그인한 내 id).
+    let mySessionsSelect = "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"
+    #expect(selects.filter { $0 == mySessionsSelect }.count == 1)
     for select in selects {
         #expect(!select.contains("last_input_at"), "팀 조회가 남의 마지막 입력 시각을 요청합니다: \(select)")
+        if select == mySessionsSelect { continue }
         #expect(!select.contains("auto_closed"), "팀 조회가 자동 마감 사유를 요청합니다: \(select)")
+    }
+    let functionStart = try #require(code.range(of: "func fetchMySessions("))
+    let functionBody = code[functionStart.lowerBound...].prefix(900)
+    #expect(functionBody.contains(mySessionsSelect) && functionBody.contains("\"eq.\\(userID)\""))
+    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    let callers = try FileManager.default.subpathsOfDirectory(atPath: root.appendingPathComponent("Sources").path)
+        .filter { $0.hasSuffix(".swift") }
+        .compactMap { path -> String? in
+            let text = try? String(contentsOf: root.appendingPathComponent("Sources").appendingPathComponent(path), encoding: .utf8)
+            // 정의가 든 서비스 파일(쪼갠 파일 조각 포함)은 호출부가 아니다 — 이름이 아니라 정의 유무로 거른다.
+            guard let text, text.contains("fetchMySessions("), !text.contains("func fetchMySessions(") else { return nil }
+            return text
+        }
+    #expect(!callers.isEmpty)
+    for text in callers {
+        let code = swiftCodeStrippingComments(text)
+        var cursor = code.startIndex
+        while let hit = code.range(of: "fetchMySessions(", range: cursor..<code.endIndex) {
+            let call = code[hit.upperBound...].prefix(200)
+            #expect(call.contains("userID: activeSession.userID") || call.contains("userID: session.userID"),
+                    "내 근무 조회가 남의 id 로 불립니다: \(call)")
+            cursor = hit.upperBound
+        }
     }
 }
 

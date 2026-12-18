@@ -380,7 +380,7 @@ struct MeGrassDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if spansExpanded, let day = store.dailyGrid.date(week: cell.week, weekday: cell.weekday) {
-                spanList(store.workSpansByDay[day] ?? [])
+                spanList(MeText.grassSpanLines(store.dailyGrid.segments(week: cell.week, weekday: cell.weekday), dayStart: day))
             }
         } else {
             HStack(spacing: MobileTheme.space2) {
@@ -399,25 +399,25 @@ struct MeGrassDetailView: View {
         }
     }
 
-    /// 〔1.0.27 · B47〕 그날 구간: 얇은 구분선 아래 '10:00 ~ 13:00' 한 줄씩(시작 순) · 저절로 끝난 구간만 같은 줄 뒤에 까닭.
+    /// 〔1.0.27 · B47〕 그날 구간: 얇은 구분선 아래 '09:12 – 12:40' 한 줄씩(시작 순) · 저절로 끝난 구간만 같은 줄 뒤에 까닭 · 넘치면 '외 N개'.
+    /// 글은 맥과 같은 코어 `WorkDaySegmentText`(MeText.grassSpanLines).
     /// 어느 기기였는지는 보이지 않는다. 근무가 없는 날은 아무것도 안 그린다(값 줄이 이미 '근무 없음').
     @ViewBuilder
-    private func spanList(_ spans: [MeWorkSpan]) -> some View {
-        if !spans.isEmpty {
+    private func spanList(_ lines: [MeGrassSpanLine]) -> some View {
+        if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Rectangle().fill(MobileTheme.separator).frame(height: 0.5)
                     .padding(.top, MobileTheme.space2)
                     .padding(.bottom, MobileTheme.space1)
                     .accessibilityHidden(true)
-                ForEach(Array(spans.enumerated()), id: \.offset) { _, span in
-                    let reason = MeText.grassSpanReason(span.autoClosedReason)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
-                        Text(MeText.grassSpanRange(span))
+                        Text(line.text)
                             .font(MobileTheme.number(.subheadline, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(MobileTheme.label)
-                        if let reason {
-                            Text(reason)
+                        if let note = line.note {
+                            Text(note)
                                 .font(.footnote)
                                 .foregroundStyle(MobileTheme.label2)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -426,7 +426,7 @@ struct MeGrassDetailView: View {
                     }
                     .padding(.vertical, 3)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text([MeText.grassSpanSpoken(span), reason].compactMap { $0 }.joined(separator: ", ")))
+                    .accessibilityLabel(Text([line.spoken, line.note].compactMap { $0 }.joined(separator: ", ")))
                 }
             }
         }

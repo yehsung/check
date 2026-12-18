@@ -1821,7 +1821,8 @@ func fetchMySessionsRequestsOwnCompletedSessionsSinceWindow() async throws {
     #expect(url.path == "/rest/v1/work_sessions")
     #expect(TokenBoardURLProtocol.lastMethod(forHost: testHost) == "GET")
     let items = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
-    #expect(items.contains(URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds")))
+    // auto_closed_reason: 내 기록 날짜 칸 근무 구간의 '○○로 자동 종료'(B47 · #d_Iw2EJUy9QWzH). 내 행만 읽는다(아래 user_id).
+    #expect(items.contains(URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason")))
     #expect(items.contains(URLQueryItem(name: "user_id", value: "eq.u1")))
     #expect(items.contains(URLQueryItem(name: "ended_at", value: "not.is.null")))
     #expect(items.contains(URLQueryItem(name: "ended_at", value: "gte.2026-07-01T00:00:00Z")))

@@ -363,7 +363,8 @@ enum GamesHillDrawing {
                                grassLight: palette.grassLight.color, glow: palette.glow.color)
         HillStuntDrawing.drawBack(&c, game: game, view: view, width: logicalWidth, ink: ink)
         HillStuntDrawing.drawVoids(&c, game: game, firstNode: firstIndex, count: points.count, view: view, ink: ink)
-        for run in HillStuntDrawing.runs(firstNode: firstIndex, points: points, course: game.terrain.stunt) where run.points.count >= 2 {
+        let surface = HillStuntDrawing.flattenRamps(firstNode: firstIndex, points: points, game: game, view: view)
+        for run in HillStuntDrawing.runs(firstNode: firstIndex, points: surface, course: game.terrain.stunt) where run.points.count >= 2 {
             drawGroundRun(&c, palette: palette, firstIndex: run.firstNode, points: run.points)
         }
         HillStuntDrawing.drawFront(&c, game: game, view: view, width: logicalWidth, ink: ink)

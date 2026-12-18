@@ -119,6 +119,18 @@ package struct HillTerrain: Equatable, Sendable {
         return y0 + HillFixed.tdiv((y1 - y0) * (x - i * Self.node), Self.node)
     }
 
+    /// 카메라가 보는 앞 땅(12-18 #d_xIpOdmqn7Ikb): 묘기 코스 점프대 골 · 다리 칸은 밑 선 — 끝없는 골(−40 m)을 보고 화면이 어둠으로
+    /// 가라앉지 않게. 물리는 `ground(at:)` 그대로. JS `rules.cameraGround` · Kotlin `cameraGround` 와 같은 식(골든 지문에 카메라가 든다).
+    package func cameraGround(at x: Int64) -> Int64 {
+        let n = HillFixed.floorDiv(x, Self.node)
+        if let stunt, let z = stunt.zone(atNode: n),
+           (z.piece == .kicker && n >= Int64(z.lipN) && n < Int64(z.landN))
+            || (z.piece == .bridge && n >= Int64(z.anchorN) && n <= Int64(z.anchorN + z.spanN)) {
+            return stunt.lineAt(z, node: n)
+        }
+        return ground(at: x)
+    }
+
     // MARK: 가장 가까운 점
 
     /// 중심 (cx, cy) · 반지름 r 인 원이 땅에 닿았으면 법선과 깊이, 아니면 nil. 시제품 `closest` 그대로 —

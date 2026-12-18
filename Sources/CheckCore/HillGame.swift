@@ -711,7 +711,7 @@ package struct HillGame: Equatable, Sendable {
     /// 차 위 1.2 m 와 앞 땅 위 1.5 m 의 가운데.
     private func cameraTargetY(lead: Int64) -> Int64 {
         HillFixed.tdiv((car.cy + Self.cameraCarLift)
-                       + (terrain.ground(at: car.cx + lead + Self.cameraAhead) + Self.cameraGroundLift), 2)
+                       + (terrain.cameraGround(at: car.cx + lead + Self.cameraAhead) + Self.cameraGroundLift), 2)
     }
 
     private mutating func resetCamera() {

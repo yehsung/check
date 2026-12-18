@@ -71,8 +71,8 @@ package enum HillStuntDrawing {
         return out
     }
 
-    private static func meters(_ raw: Int64) -> CGFloat { CGFloat(Double(raw) / q) }
-    private static func nodeY(_ game: HillGame, _ i: Int64) -> CGFloat { meters(game.terrain.nodeHeight(i)) }
+    static func meters(_ raw: Int64) -> CGFloat { CGFloat(Double(raw) / q) }
+    static func nodeY(_ game: HillGame, _ i: Int64) -> CGFloat { meters(game.terrain.nodeHeight(i)) }
 
     /// 골짜기 · 다리 밑: 아래로 어두워지는 어둠(땅보다 먼저).
     package static func drawVoids(_ c: inout GraphicsContext, game: HillGame, firstNode: Int64, count: Int, view: HillStuntProjection, ink: HillStuntInk) {
@@ -89,7 +89,11 @@ package enum HillStuntDrawing {
             let i1 = i
             let xa = view.sx(CGFloat(i0 - 1) * 0.5)
             let xb = view.sx(CGFloat(i1 + 1) * 0.5)
-            let top = min(view.sy(nodeY(game, i0 - 1)), view.sy(nodeY(game, i1 + 1)))
+            // 점프대 골은 땅 높이(밑 선)부터 어둡다 — 두 점프대 사이 위쪽은 하늘이 보인다. 다리 밑은 널 높이부터.
+            var top = min(view.sy(nodeY(game, i0 - 1)), view.sy(nodeY(game, i1 + 1)))
+            if let z = course.zone(atNode: i0), z.piece == .kicker {
+                top = min(view.sy(meters(course.lineAt(z, node: i0 - 1))), view.sy(meters(course.lineAt(z, node: i1 + 1))))
+            }
             c.fill(Path(CGRect(x: xa, y: top, width: xb - xa, height: view.height + 40 - top)), with: .linearGradient(
                 Gradient(colors: [ink.dirt, deepDark]), startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: top + 120)))
             i += 1
@@ -155,6 +159,7 @@ package enum HillStuntDrawing {
                 c.stroke(wave, with: .color(Color(.sRGB, red: 220 / 255, green: 240 / 255, blue: 1, opacity: 0.85)), lineWidth: 1.2)
             }
             if z.hasBoost { drawBoost(&c, game: game, from: z.boostFrom, to: z.boostTo, view: view, ink: ink, now: now) }
+            if z.piece == .kicker { drawKicker(&c, game: game, course: course, zone: z, view: view, ink: ink, now: now) }
             if z.piece == .bridge { drawBridge(&c, game: game, zone: z, view: view, now: now) }
         }
     }

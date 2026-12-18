@@ -107,6 +107,11 @@ package enum HillFixed {
         return z ^ (z >> 31)
     }
 
+    /// 묘기 코스(12-18) 자리 · 크기 고르기: 씨앗 ^ 소금, k 번째 → 64비트. JS 시험판 `u16` 의 섞기와 같다(위 16비트를 쓴다).
+    package static func stuntMix(seed: UInt64, salt: UInt64, index k: Int) -> UInt64 {
+        mix64((seed ^ salt) &+ 0x9E37_79B9_7F4A_7C15 &* UInt64(k + 1))
+    }
+
     /// 씨앗 · 옥타브 · 마디 번호 → 64비트. 상태가 없어 어느 마디든 순서와 상관없이 같은 값이다.
     package static func h3(seed: UInt64, octave: Int, index: Int64) -> UInt64 {
         mix64(mix64(seed &+ 0x9E37_79B9_7F4A_7C15 &* UInt64(octave + 1) &+ 0xD1B5_4A32_D192_ED03 &* UInt64(bitPattern: index)))

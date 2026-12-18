@@ -197,7 +197,11 @@ package struct HillCar: Equatable, Sendable {
     ///
     /// - `burnsFuel`: false 면 이 걸음 연료를 안 준다(끝 연출 · 1:1 넘어짐 멈춤 — 입력이 없어 물리는 같다).
     /// - `tracksDistance`: false 면 `maxX` 를 안 올린다(점수가 굳은 뒤).
-    package mutating func step(gas: Bool, brake: Bool, terrain: HillTerrain, burnsFuel: Bool = true, tracksDistance: Bool = true) {
+    /// `airTilt` — 묘기 코스(12-18)는 공중 돌기를 빠르게 한다(가속 · 상한). nil 이면 맥 0.4.6 값 그대로.
+    package mutating func step(gas: Bool, brake: Bool, terrain: HillTerrain, burnsFuel: Bool = true, tracksDistance: Bool = true,
+                               airTilt: (accel: Int64, max: Int64)? = nil) {
+        let tiltAccel = airTilt?.accel ?? Self.airTiltAccel
+        let tiltMax = airTilt?.max ?? Self.airTiltMax
         let throttle: Int64 = (gas ? 1 : 0) - (brake ? 1 : 0)
         tick += 1
         if burnsFuel && fuel > 0 { fuel -= 1 }
@@ -213,11 +217,11 @@ package struct HillCar: Equatable, Sendable {
 
         // 2) 공중 기울이기: 가속 = 뒤로 젖히기(+), 브레이크 = 앞으로 숙이기(−).
         if airborne && throttle != 0 && (powered || throttle < 0) {
-            let nw = w + throttle * Self.airTiltAccel
-            if abs(nw) <= Self.airTiltMax || abs(nw) < abs(w) {
+            let nw = w + throttle * tiltAccel
+            if abs(nw) <= tiltMax || abs(nw) < abs(w) {
                 w = nw
-            } else if abs(w) <= Self.airTiltMax {
-                w = max(-Self.airTiltMax, min(Self.airTiltMax, nw))
+            } else if abs(w) <= tiltMax {
+                w = max(-tiltMax, min(tiltMax, nw))
             }
         }
 

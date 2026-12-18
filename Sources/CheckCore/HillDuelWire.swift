@@ -42,8 +42,8 @@ package nonisolated enum HillDuelWire {
     package static let roomGame = "hill_duel"
 
     /// 이 앱 엔진의 판 번호(신청 · 수락 인자). 서버 · 상대와 다르면 `version_mismatch`.
-    package static var terrainVersion: Int { HillTerrain.hillTerrainVersion }
-    package static var physicsVersion: Int { HillCar.hillPhysicsVersion }
+    package static var terrainVersion: Int { HillCourse.terrainVersion }
+    package static var physicsVersion: Int { HillCourse.physicsVersion }
 }
 
 /// 서버 상태값(계약 §3 표). 모르는 값은 `.unknown`.

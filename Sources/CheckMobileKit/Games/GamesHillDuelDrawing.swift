@@ -598,7 +598,7 @@ struct GamesHillDuelMatchModel {
         duel.advanceGhost(at: now)
         let shot = duel.snapshot(at: now)
         let match = duel.match
-        let game = duel.game ?? HillGame(seed: match?.seed ?? 1, mode: .duelStandard)
+        let game = duel.game ?? HillGame(seed: match?.seed ?? 1, mode: .duelStandard, course: HillCourse.current)
         return GamesHillDuelMatchModel(
             game: game, shot: shot, ghost: duel.ghost.pose(),
             opponentName: match?.opponentName ?? HillDuelNoticeText.someone,

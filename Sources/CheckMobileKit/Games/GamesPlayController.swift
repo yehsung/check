@@ -134,7 +134,7 @@ package final class GamesPlayController {
         flappy = FlappyGame(seed: seed)
         tetris = TetrisGame(seed: seed)
         crossy = CrossyGame(seed: seed)
-        hill = HillGame(seed: HillCourse.seed(for: today))
+        hill = HillGame(seed: HillCourse.seed(for: today), course: HillCourse.current)
         tank = TankScreen(readyAt: 1)
         // 저장 속성을 다 채운 뒤에 읽는다(`hill` 을 읽는 것은 self 접근이다 — 탱크 칸이 더해져 순서가 바뀌었다).
         hillEventSeq = hill.eventCount
@@ -302,6 +302,11 @@ package final class GamesPlayController {
             if case .coffee = event.kind {
                 coffeeSerial &+= 1
                 hillCoffeePop = GamesHillCoffeePop(serial: event.seq, tick: event.tick)
+            } else if let line = HillStuntText.pop(event.kind) {
+                // 묘기 코스: "한 바퀴! 커피 +20%"(초록) · "더 빨리!"(흰색) — 같은 팝 자리.
+                let flip: Bool
+                if case .flip = event.kind { flip = true } else { flip = false }
+                hillCoffeePop = GamesHillCoffeePop(serial: event.seq, tick: event.tick, text: line, tint: flip ? .fuel : .white)
             }
         }
         hillEventSeq = newest.seq
@@ -607,7 +612,7 @@ package final class GamesPlayController {
         case .hill:
             // 언덕도 같다 — `HillGame.interrupt()` 는 **그때까지 거리로 확정**이다. 버리려면 오늘 코스의 시작 전 판으로 갈아 끼운다
             // (페달 눌림도 같이 사라진다). 새 엔진은 사건 번호가 0 부터라 들고 있던 번호를 그 값에 맞춘다.
-            hill = HillGame(seed: HillCourse.seed(for: courseDate()))
+            hill = HillGame(seed: HillCourse.seed(for: courseDate()), course: HillCourse.current)
             hillEventSeq = hill.eventCount
             hillCoffeePop = nil
         case .tank:

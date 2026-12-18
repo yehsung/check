@@ -177,4 +177,15 @@ struct HillStuntGoldenTests {
         let s = HillGame(seed: 20_261_218, course: .stunt)
         #expect(s.course == .stunt && s.stunt != nil && s.cupMeters != HillGame.coffeeMeters)
     }
+
+    /// 앱이 묘기 코스를 쓴다 — 혼자 판 · 1:1 판 번호 2 · 2(서버 hill_duel_*_version 과 같은 값으로 올린다).
+    @Test @MainActor
+    func appsUseTheStuntCourse() {
+        #expect(HillCourse.current == .stunt)
+        #expect(HillDuelWire.terrainVersion == 2 && HillDuelWire.physicsVersion == 2)
+        #expect(HillCourse.terrainVersion == 2 && HillCourse.physicsVersion == 2, "고전 코스(옛 앱) 1 · 1 과는 한 판을 못 한다")
+        #expect(HillDuelStore().course == .stunt)
+        #expect(HillGame(seed: 20_261_218, course: HillCourse.current).terrain.stunt != nil)
+        #expect(HillStuntText.startLine(.stunt) == "공중에서 한 바퀴 돌면 커피 +20%" && HillStuntText.startLine(.classic) == nil)
+    }
 }

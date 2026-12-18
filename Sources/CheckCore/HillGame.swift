@@ -780,6 +780,12 @@ package struct HillGame: Equatable, Sendable {
 /// 오늘의 코스 씨앗 = 서울(Asia/Seoul) 날짜 정수 yyyymmdd. `running` 에 들어가는 순간의 기기 시계로 정한다 — 판 중에 자정이
 /// 지나도 그 판은 처음 코스 그대로(`HillGame.setCourseSeed` 는 시작 전에만 듣는다).
 package enum HillCourse {
+    /// 새 앱이 쓰는 코스(12-18 묘기 코스 · #d_PZX2vbgQZGea). 옛 앱 · 골든은 `.classic`.
+    package static let current: HillGame.Course = .stunt
+    /// 1:1 판 번호(서버 `hill_duel_terrain_version()` · `hill_duel_physics_version()` 과 같아야 판이 선다).
+    /// 고전 = 1 · 1, 묘기 코스 = 2 · 2(조각 · 공중 돌기 · 고리가 바뀌어 옛 앱과 한 판을 못 한다).
+    package static var terrainVersion: Int { current == .stunt ? 2 : HillTerrain.hillTerrainVersion }
+    package static var physicsVersion: Int { current == .stunt ? 2 : HillCar.hillPhysicsVersion }
     package static let timeZoneIdentifier = "Asia/Seoul"
 
     /// 2026-12-06 → 20261206.

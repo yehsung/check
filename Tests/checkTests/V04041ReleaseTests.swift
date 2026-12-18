@@ -35,18 +35,20 @@ func v04041VersionAndChangelog() throws {
     #expect(items.contains { $0.contains("윷놀이") && $0.contains("줄다리기") }, "윷놀이 · 줄다리기 줄이 없다")
 }
 
-/// 없으면(결과): 서버 문은 닫혔는데 미니게임 창 같이 하기 칸에 윷놀이 · 줄다리기 문이 그대로 서서 연습 · "업데이트하면 할 수 있어요"가 보인다.
-@Test("0.4.4.1: 같이 하기 칸에서 아잉 윷놀이 · 아잉 줄다리기 문이 빠지고 나머지 여덟 문 순서는 그대로")
+/// 0.4.4.1 에서 내린 두 문을 0.4.9 에서 되살렸다(대표 #d_uplcKyndgOiX "맥부터 먼저 열고, 두 폰은 판이 나오는 대로 열기").
+/// 없으면(결과): 새 모습이 든 맥 판인데 같이 하기 칸에 윷놀이 · 줄다리기 문이 없어 서버 문을 열어도 들어갈 곳이 없다.
+@Test("0.4.9: 같이 하기 칸에 아잉 윷놀이 · 아잉 줄다리기 문이 알까기 뒤에 다시 서고 나머지 문 순서는 그대로")
 func v04041YutTugLeaveTheSidebar() throws {
-    #expect(MiniGameDuelDoor.hiddenFromSidebar == [.yut, .tug])
-    // 0.4.6 가지: 0.4.4.1 의 여덟 문 순서 뒤에 언덕 1:1(서버 문) · 박치기 축구가 붙는다 — 레이아웃 줄은 여덟 + 박치기 축구 = 아홉.
-    // 〔12-18〕 아잉 탱크 1:1 이 맨 뒤에 붙는다 — 언덕 1:1 처럼 서버 문이 열릴 때만 서서 레이아웃 줄 수(아홉)는 그대로.
-    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer, .tankDuel])
-    #expect(MiniGameWindowLayout.sidebarDuelRows == 9)
-    // 내린 문에 신청 점이 서도 칸이 굴러가지 않는다(겨눌 줄이 없다) — 기준선: 알까기 점은 굴린다.
-    #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(yut: true, tug: true)) == nil)
+    #expect(MiniGameDuelDoor.hiddenFromSidebar.isEmpty)
+    // 레이아웃 줄은 열 + 박치기 축구 = 열하나(언덕 1:1 은 서버 문이라 세지 않는다).
+    // 〔12-18〕 아잉 탱크 1:1 이 맨 뒤에 붙는다 — 언덕 1:1 처럼 서버 문이 열릴 때만 서서 레이아웃 줄 수(열하나)는 그대로.
+    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
+    #expect(MiniGameWindowLayout.sidebarDuelRows == 11)
+    // 되살린 문에 신청 점이 서면 칸이 그 줄로 굴러간다 — 기준선: 알까기 점도 굴린다.
+    #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(yut: true)) == .yut)
+    #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(tug: true)) == .tug)
     #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(alkkagi: true)) == .alkkagi)
     let panel = V0317ShopTests.stripped(try V0317ShopTests.source("MiniGamePanel.swift"))
-    #expect(!panel.contains("MiniGameYutEntryButton(") && !panel.contains("MiniGameTugEntryButton("), "사이드바에 내린 문이 남았다")
+    #expect(panel.contains("MiniGameYutEntryButton(") && panel.contains("MiniGameTugEntryButton("), "사이드바에 윷놀이 · 줄다리기 문이 없다")
     #expect(panel.contains("MiniGameAlkkagiEntryButton("), "기준선: 알까기 문은 그대로 있어야 한다")
 }

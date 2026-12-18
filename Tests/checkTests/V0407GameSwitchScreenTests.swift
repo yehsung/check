@@ -131,7 +131,7 @@ struct V0407GameSwitchScreenTests {
         for shown in ["타이밍", "플래피", "길건너", "오목", "체스"] {
             #expect(offTop.joined().contains(shown), "맨 위에 남아야 할 '\(shown)'이 안 읽혔다")
         }
-        #expect(offBottom.joined().contains("알까기"), "끝까지 굴린 칸에 마지막 문(알까기)이 안 읽혔다")
+        #expect(offBottom.joined().contains("줄다리기"), "끝까지 굴린 칸에 마지막 문(줄다리기 — 0.4.9 에서 되살림)이 안 읽혔다")
         try ssSave(offShots, top: offTop, bottom: offBottom, name: "switch-four-off")
 
         // ② 모두 켜짐 — 새 판 없이 서버에서 켜면 같은 창에 네 칸 · 문이 다시 선다.
@@ -149,10 +149,8 @@ struct V0407GameSwitchScreenTests {
         for shown in ["언덕", "탱크", "축구"] {
             #expect(onAll.contains(shown), "켰는데 '\(shown)'이 안 읽혔다")
         }
-        // 윷놀이 · 줄다리기는 스위치가 모두 켜도 닫힌 채(0.4.4.1 내림 · 서버 문 — 여는 날은 따로 결재).
-        for closed in ["윷", "줄다리기"] {
-            #expect(!onAll.contains(closed) && !offAll.contains(closed), "닫아 둔 '\(closed)'이 화면에서 읽혔다")
-        }
+        // 0.4.9: 윷놀이 · 줄다리기 내림을 풀었다(#d_uplcKyndgOiX) — 스위치가 켜져 있으면 두 문이 읽힌다.
+        #expect(onAll.contains("줄다리기") && offAll.contains("줄다리기"), "되살린 줄다리기 문이 화면에서 안 읽혔다")
         try ssSave(onShots, top: onTop, bottom: onBottom, name: "switch-all-on")
     }
 }

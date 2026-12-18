@@ -317,20 +317,21 @@ struct V0406GroupGameBlocksMacScreensTests {
     }
 
     @Test func 설정_칸은_내린_윷놀이_줄다리기_줄을_세우지_않고_저장된_값은_그대로() throws {
-        // 12-12: 0.4.6 은 윷놀이 · 줄다리기를 숨긴 채 낸다(#d_C5un7dW45ppb) — 안드로이드 판 14처럼 고르기 줄도 열 개.
-        #expect(MiniGameDuelDoor.hiddenGameBlockKeys == [GameBlockKey.yut, GameBlockKey.tug])
-        #expect(GroupGameBlocksSection.pickableGames.map(\.key)
-                == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "hill", "bump_soccer", "tank"])
+        // 12-12: 0.4.6 은 윷놀이 · 줄다리기를 숨긴 채 냈다(#d_C5un7dW45ppb). 0.4.9 에서 내림을 풀어(#d_uplcKyndgOiX) 고르기 줄은 다시 전부(탱크 1:1 포함 열셋).
+        #expect(MiniGameDuelDoor.hiddenGameBlockKeys.isEmpty)
+        #expect(GroupGameBlocksSection.pickableGames.map(\.key) == GameBlockKey.ordered.map(\.key))
+        #expect(GroupGameBlocksSection.pickableGames.map(\.key).last == "tank")
         #expect(Set(MiniGameDuelDoor.allCases.map(\.gameBlockKey)) == Set(GameBlockKey.ordered.map(\.key)), "문과 잠그기 키가 하나씩 맞아야 한다")
         // 이미 저장된 숨긴 키는 다른 줄을 눌러도 남는다(고르기는 저장 값에서 시작한다).
         let (store, _) = ggsStore("hidden-kept", blocks: [GameBlockKey.yut, GameBlockKey.gomoku])
         store.toggleSelectedGroupGameBlock(GameBlockKey.chess)
-        #expect(store.selectedGroupGameBlocksShown == [GameBlockKey.gomoku, GameBlockKey.chess, GameBlockKey.yut])
+        #expect(Set(store.selectedGroupGameBlocksShown) == [GameBlockKey.gomoku, GameBlockKey.chess, GameBlockKey.yut])
         // 보이는 글(그룹원 요약 · 들기 전 한 줄)은 내린 게임 이름을 말하지 않는다 — 아이폰 · 안드로이드와 같은 결과.
-        #expect(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.yut, GameBlockKey.gomoku])) == "오목")
-        #expect(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.tug])) == GameBlockText.settingsNone)
-        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.yut, GameBlockKey.tug]) == nil, "내린 게임만 막은 그룹은 줄이 없다")
-        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.tug, GameBlockKey.chess]) == "체스는 이 그룹 사람끼리 할 수 없어요")
+        // 0.4.9: 내린 게임이 없으니 거르기는 그대로 지나간다(윷놀이 · 줄다리기 이름도 말한다).
+        #expect(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.yut, GameBlockKey.gomoku]) == [GameBlockKey.yut, GameBlockKey.gomoku])
+        #expect(GameBlockText.settingsSummary(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.tug])) != GameBlockText.settingsNone)
+        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.yut, GameBlockKey.tug]) != nil, "되살린 게임을 막은 그룹은 줄이 선다")
+        #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.chess]) == "체스는 이 그룹 사람끼리 할 수 없어요")
         #expect(MacGameBlocksTakedown.preJoinLine([GameBlockKey.all]) == "이 그룹 사람끼리는 모든 게임을 함께 할 수 없어요")
         let code = try ggsCode("CheckGroupScreens.swift") + (try ggsCode("WorkTimerStoreGroups.swift"))
         #expect(!code.contains("GameBlockText.preJoinLine("), "들기 전 한 줄이 내린 게임을 거르지 않는 길로 그려진다")

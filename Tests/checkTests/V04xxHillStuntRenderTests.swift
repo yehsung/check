@@ -50,7 +50,7 @@ enum HillStuntScenes {
 }
 
 @MainActor
-private func hsMacBitmap(_ scene: HillStuntScene, best: Int) throws -> NSBitmapImageRep {
+private func hsMacBitmap(_ scene: HillStuntScene, best: Int, fileName: String? = nil) throws -> NSBitmapImageRep {
     let size = MiniGameWindowLayout.canvasSize
     let pop = scene.lastFlip.map {
         HillCoffeePop(serial: $0.seq, tick: $0.tick, text: HillStuntText.pop($0.kind) ?? "", tint: HillDrawing.fuel)
@@ -65,7 +65,7 @@ private func hsMacBitmap(_ scene: HillStuntScene, best: Int) throws -> NSBitmapI
         ?? MiniGameSnapshots.directory("hill-stunt")
     try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     if let png = bitmap.representation(using: .png, properties: [:]) {
-        try? png.write(to: dir.appendingPathComponent("mac-\(scene.name).png"))
+        try? png.write(to: dir.appendingPathComponent(fileName ?? "mac-\(scene.name).png"))
     }
     return bitmap
 }
@@ -94,14 +94,15 @@ struct V04xxHillStuntRenderTests {
     func scenes() throws {
         defer { MiniGameSpaceKey.remove() }
         let scenes = try HillStuntScenes.load()
-        #expect(scenes.map(\.name) == ["kicker", "bridge", "valley", "pit", "boost", "loop", "flip", "fall", "resultFall"])
+        #expect(scenes.map(\.name) == ["kicker", "bridge", "valley", "pit", "boost", "loop", "flip", "kickerRun", "kickerLip", "kickerAir", "fall", "resultFall"])
         // 시작 카드(12월 18일 코스).
         let ready = HillStuntScene(name: "start", game: HillGame(seed: 20_261_218, course: .stunt), lastFlip: nil)
         _ = try hsMacBitmap(ready, best: 2_410)
         for scene in scenes {
             let g = scene.game
             switch scene.name {
-            case "kicker": #expect(g.car.airborne, "점프대: 공중")
+            case "kicker", "kickerAir": #expect(g.car.airborne, "점프대: 공중")
+            case "kickerRun", "kickerLip": #expect(g.phase == .running && !g.car.airborne, "점프대 앞 · 뜀판 위: 땅에 붙어 달린다")
             case "bridge": #expect((g.stunt?.touched.count ?? 0) >= 3, "다리 위: 밟은 널 셋")
             case "loop": #expect(g.stunt?.loop != nil, "고리 안")
             case "flip": #expect(scene.lastFlip != nil && g.tick - (scene.lastFlip?.tick ?? 0) == 18, "한 바퀴 뒤 18걸음 — 팝이 떠 있다")
@@ -114,6 +115,19 @@ struct V04xxHillStuntRenderTests {
             }
             let bitmap = try hsMacBitmap(scene, best: 2_410)
             if scene.name == "pit" { #expect(hsWaterPixels(bitmap) > 300, "웅덩이 물이 그려진다") }
+        }
+    }
+
+    /// 점프대 그림 갈래 시안(12-18 #d_xIpOdmqn7Ikb) — `CHECK_HILL_KICKER_STYLES=1` 일 때만 갈래마다 점프대 장면을 `mac-kicker-<갈래>-<장면>.png` 로 굽는다.
+    @Test("점프대 그림 갈래 시안(나무 · 철제 · 빛) — 갈래마다 점프대 장면 넷")
+    func kickerStyles() throws {
+        guard ProcessInfo.processInfo.environment["CHECK_HILL_KICKER_STYLES"] == "1" else { return }
+        defer { HillStuntDrawing.kickerStyle = .wood; MiniGameSpaceKey.remove() }
+        let scenes = try HillStuntScenes.load().filter { ["kickerRun", "kickerLip", "kickerAir", "fall"].contains($0.name) }
+        #expect(scenes.count == 4)
+        for style in HillKickerStyle.allCases {
+            HillStuntDrawing.kickerStyle = style
+            for scene in scenes { _ = try hsMacBitmap(scene, best: 2_410, fileName: "mac-kicker-\(style.rawValue)-\(scene.name).png") }
         }
     }
 }

@@ -411,18 +411,18 @@ struct MeGrassDetailView: View {
                     .padding(.bottom, MobileTheme.space1)
                     .accessibilityHidden(true)
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
-                        Text(line.text)
-                            .font(MobileTheme.number(.subheadline, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(MobileTheme.label)
-                        if let note = line.note {
-                            Text(note)
-                                .font(.footnote)
-                                .foregroundStyle(MobileTheme.label2)
-                                .fixedSize(horizontal: false, vertical: true)
+                    // 한 줄에 들어가면 시각 옆에 까닭, 좁은 화면 · 큰 글자로 넘치면 까닭만 통째로 다음 줄(안드로이드와 같음 · 글은 그대로).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
+                            spanRangeText(line.text)
+                            if let note = line.note { spanNoteText(note) }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        VStack(alignment: .leading, spacing: 2) {
+                            spanRangeText(line.text)
+                            if let note = line.note { spanNoteText(note).fixedSize(horizontal: false, vertical: true) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(.vertical, 3)
                     .accessibilityElement(children: .ignore)
@@ -430,6 +430,20 @@ struct MeGrassDetailView: View {
                 }
             }
         }
+    }
+
+    private func spanRangeText(_ text: String) -> some View {
+        Text(text)
+            .font(MobileTheme.number(.subheadline, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(MobileTheme.label)
+            .fixedSize()
+    }
+
+    private func spanNoteText(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(MobileTheme.label2)
     }
 
     /// 홈과 **같은 문법**(`ContributionGridPhase`) — 두 화면의 빈 상태가 갈리지 않게.

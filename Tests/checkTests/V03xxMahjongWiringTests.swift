@@ -309,7 +309,7 @@ struct V03xxMahjongWiringTests {
                 + "MiniGameMahjongEntryButton(hasInvite: invites.mahjong) { onMahjong() }"), "여섯째 문이 리버시 뒤에 없다")
         #expect(panel.contains("onReversi: { store.openReversiFromMiniGame() }, onMahjong: { store.openMahjongFromMiniGame() }"))
         #expect(panel.contains("let onReversi: () -> Void let onMahjong: () -> Void"), "문을 기본값 없이 받지 않는다")
-        #expect(panel.contains("reversi: Bool = false, mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {"),
+        #expect(panel.contains("reversi: Bool = false, mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false, tankDuel: Bool = false) {"),
                 "명시 init 맨 뒤 기본값(마작 뒤에 1:1 길건너 — CD/SPEC.md §9.5 #18)")
         #expect(panel.contains("mahjong: store.mahjong.hasIncomingInvite"))
         #expect(panel.contains("case .reversi: reversi case .mahjong: mahjong"))
@@ -328,8 +328,8 @@ struct V03xxMahjongWiringTests {
         let miniGame = try mwtMac("WorkTimerStoreMiniGame.swift")
         guard miniGame.contains("enum MiniGameDuelDoor") else { return }
         let caseLine = try #require(mwtBetween(miniGame, "enum MiniGameDuelDoor", "}"))
-        // 기존 마작과 길건너 뒤에 1:1 알까기 · 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구만 덧붙인다.
-        #expect(caseLine.hasSuffix("mahjong, crossyDuel, alkkagi, yut, tug, hillDuel, bumpSoccer "), "문 목록 끝 순서가 다르다: \(caseLine)")
+        // 기존 마작과 길건너 뒤에 1:1 알까기 · 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구 · 아잉 탱크 1:1(0.4.9)만 덧붙인다.
+        #expect(caseLine.hasSuffix("mahjong, crossyDuel, alkkagi, yut, tug, hillDuel, bumpSoccer, tankDuel "), "문 목록 끝 순서가 다르다: \(caseLine)")
         let rummy = try #require(caseLine.range(of: "rummy"))
         let mahjong = try #require(caseLine.range(of: "mahjong"))
         #expect(rummy.upperBound <= mahjong.lowerBound, "mahjong 이 rummy 뒤가 아니다")
@@ -337,7 +337,7 @@ struct V03xxMahjongWiringTests {
         let app = try mwtMac("CheckApp.swift")
         let hook = try #require(app.range(of: "CheckMahjongWindowController.shared.onClosed = {"))
         #expect(String(app[hook.upperBound...].prefix(120)).contains("duelWindowDidClose(.mahjong, byUser: byUser)"))
-        #expect(Array(MiniGameDuelDoor.allCases.suffix(7)) == [.mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer])
+        #expect(Array(MiniGameDuelDoor.allCases.suffix(8)) == [.mahjong, .crossyDuel, .alkkagi, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel])
     }
 
     // MARK: #21 확성기 · #22 미션 아이콘

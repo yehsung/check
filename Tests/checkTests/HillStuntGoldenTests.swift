@@ -3,13 +3,13 @@ import Testing
 @testable import CheckCore
 
 // 언덕 묘기 코스(12-18 · #d_PZX2vbgQZGea) — JS 시험판과 비트까지 같은지.
-// 골든 `contract/golden/hill-stunt/hill-stunt.json` ← `.claude/games-fb-1212/hill/golden-stunt-1218.js`
+// 골든 `contract/hill-stunt/hill-stunt.json` ← `.claude/games-fb-1212/hill/golden-stunt-1218.js`
 // (코스 다섯 · 마디 높이 지문 · 로봇 대본 65판: 혼자 · 1:1 · 조각 앞에 세워 놓고 몰기 — 까닭 여섯 · 사건 열하나 모두 나온다).
 @Suite("언덕 묘기 코스 골든")
 struct HillStuntGoldenTests {
     static func golden() throws -> [String: Any] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let data = try Data(contentsOf: root.appendingPathComponent("contract/golden/hill-stunt/hill-stunt.json"))
+        let data = try Data(contentsOf: root.appendingPathComponent("contract/hill-stunt/hill-stunt.json"))
         return try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     }
 

@@ -70,6 +70,8 @@ enum MobileDemoGroups {
         store.photoOwner = MobileDemo.userID
         // 공개 그룹 찾기 · 초대 링크 미리보기(명세 7 · 10) — 읽기는 고정 목록, 신고는 받기만 한다.
         store.canReport = true
+        // 〔1.0.27 · A15〕 캡처 전용(`-AingCheckDemo1027 appeal`) — 정지된 계정(만들기 막힘 → 제보 화면 맨 위 한 줄 · [이의 신청]).
+        if scene1027(arguments: arguments) == "appeal" { store.applyLimits(createAbility: .suspended) }
         // 〔1.0.26〕 그룹 확성기(group 모드) — 깃발이 있을 때만(작성 시트 그룹 칩 · 그룹 설정 '지난 확성기 내리기 ›').
         if groupMegaphoneDemo(arguments: arguments) { store.megaphoneByGroup = true }
         store.readCall = { read in
@@ -111,6 +113,15 @@ enum MobileDemoGroups {
         switch scene {
         case "solo":
             store.apply(items: [], cards: [])
+            // 〔1.0.27 · 20번〕 캡처 전용(`-AingCheckDemo1027 pending1|pending3`) — 든 그룹 없이 가입 승인을 기다린다(하나 · 여럿).
+            if let s1027 = scene1027(arguments: arguments), s1027.hasPrefix("pending") {
+                let names = ["주말 스터디", "새벽 커피단", "알고리즘 모각코"]
+                let count = s1027 == "pending3" ? 3 : 1
+                store.applyOutgoing((0..<count).map {
+                    GroupOutgoingRequestState(id: "o\($0)", groupID: "g-o\($0)", name: names[$0],
+                                              createdAt: MobileClock.demoInstant.addingTimeInterval(Double(-600 * ($0 + 1))))
+                })
+            }
         case "five":
             let names = ["소마 15기", "주말 스터디", "새벽 커피단", "알고리즘 모각코", "독서실 메이트"]
             let items = names.enumerated().map { GroupChipItem(id: "g\($0.offset)", name: $0.element, memberCount: [79, 6, 12, 31, 8][$0.offset]) }
@@ -194,6 +205,24 @@ enum MobileDemoGroups {
                         store.roomMessages["g-soma"]?[index].reactions = value
                     }
                 }
+            }
+            // 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 menu-mine|menu-theirs|reply-strip|replies|unsend-confirm|unsend-done`)
+            // — 답장 · 지우기 · 반응 문을 열고(운영 스위치와 무관 · 데모 안에서만) 답장 두 줄을 더한다. 11번은 2분 전 내 글(지우기 창 10분 안).
+            if let scene = scene1027(arguments: arguments), scene1027Chat.contains(scene) {
+                store.chatReplyOpen = true
+                store.chatUnsendOpen = true
+                store.chatReactionsOpen = true
+                let unsent = scene == "unsend-done"
+                store.roomMessages["g-soma"]?.append(contentsOf: [
+                    GroupChatMessageState(id: 10, isMine: false, senderName: "민준", kind: .text("자료 고마워요! 미리 볼게요"), sentAt: at(2.5),
+                                          senderID: "d-minjun", senderCharacter: "shiba",
+                                          reply: ChatReplyTo(messageID: "6", userID: MobileDemo.userID, name: "지우", mine: true, kind: .text,
+                                                             preview: "저도 갈게요. 발표 자료는 미리 올려 둘게요")),
+                    GroupChatMessageState(id: 11, isMine: true, senderName: nil,
+                                          kind: .text(unsent ? ChatUnsendRules.placeholder : "네, 3시 전에 도착할게요"), sentAt: at(2),
+                                          reply: unsent ? nil : ChatReplyTo(messageID: "1", userID: "d-dana", name: "다나", mine: false, kind: .text,
+                                                                            preview: "금요일 리허설은 3시예요!")),
+                ])
             }
             // 그룹 화면 · 설정 · 초대 시트(그림 ③⑥) — 주말 스터디는 내가 그룹장(요청 둘), 소마는 운영자 관리(초대 없음).
             store.applyHomes([
@@ -418,6 +447,15 @@ enum MobileDemoGroups {
         guard let index = arguments.firstIndex(of: "-AingCheckDemoReactions"), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1].lowercased()
     }
+
+    /// `-AingCheckDemo1027 <장면>` — 〔1.0.27〕 출시 전 두 모드 실제 화면 캡처(장면 목록 .claude/mobile-dev-1217/SCENES-1027-1218.md).
+    static func scene1027(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
+        guard let index = arguments.firstIndex(of: "-AingCheckDemo1027"), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1].lowercased()
+    }
+
+    /// 대화방(g-soma)을 쓰는 1.0.27 장면.
+    static let scene1027Chat: Set<String> = ["menu-mine", "menu-theirs", "reply-strip", "replies", "unsend-confirm", "unsend-done"]
 
     /// `-AingCheckDemoGroupChatDraft <글>` — 연 대화방 입력칸에 그 글을 넣고 커서를 끝에 둔다('@' 면 고르기 상자가 선다 — 캡처용).
     static func roomDraft(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {

@@ -71,6 +71,14 @@ struct GamesDuelLeaveGuard: ViewModifier {
             }
             // 확인을 띄운 사이 판이 끝났으면 접는다(끝난 판은 묻지 않는다 — 그대로 뒤로 간다).
             .onChange(of: asks) { _, now in if !now { confirming = false } }
+            #if DEBUG
+            // 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 leave`) — 판이 흐르면 ‹ 를 누른 것처럼 확인 시트를 띄운다.
+            .task(id: asks) {
+                guard asks, MobileDemoGroups.scene1027() == "leave" else { return }
+                try? await Task.sleep(for: .seconds(2))
+                confirming = true
+            }
+            #endif
     }
 }
 #endif

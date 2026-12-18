@@ -211,6 +211,10 @@ extension MeStore {
 
     /// 〔1.0.27 · 9번〕 로그아웃을 물을 때 근무도 물어야 하는가 — 지금 탭이 '근무 중'이다(`MeSignOutRules`).
     package var signOutAsksAboutWork: Bool {
+        #if DEBUG
+        // 〔1.0.27 · 9번〕 캡처 전용(`-AingCheckDemo1027 signout`) — 설정으로 바로 들어온 데모는 근무 상태를 아직 안 읽었다.
+        if context.isDemo, MobileDemoGroups.scene1027() == "signout" { return true }
+        #endif
         guard let now = context.links.now else { return false }
         return MeSignOutRules.asksAboutWork(isWorkOpen: now.isMyWorkOpen)
     }

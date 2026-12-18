@@ -733,7 +733,11 @@ package final class MessagesStore {
     /// 폰이 집중을 켜고 끌 수 있나 — 로그인 · 서버 묶음이 `set_focus_mode` 를 실었다 · 서버에 함수가 없다고 듣지 않았다.
     /// 지금 탭 [집중] · 설정 스위치 · 대화 [끄기] · 목록 위 [끄기] 가 모두 이것 하나를 본다(`setMyFocusMode` 도 같은 판정으로 막는다 — 짝 게이트).
     package var canToggleFocusMode: Bool {
-        isSignedIn && (context.session.bootstrap?.serverBundle ?? 0) >= Self.focusFunctionBundle && focusToggleAvailable != false
+        #if DEBUG
+        // 〔1.0.27 · A11〕 캡처 전용(`-AingCheckDemo1027 focus`) — 데모엔 부트스트랩이 없어 서버 묶음 번호를 모른다.
+        if context.isDemo, MobileDemoGroups.scene1027() == "focus" { return true }
+        #endif
+        return isSignedIn && (context.session.bootstrap?.serverBundle ?? 0) >= Self.focusFunctionBundle && focusToggleAvailable != false
     }
 
     /// 설정 화면이 섰다 — 지난 실패 문구를 걷고 내 집중을 한 번 묻는다(스위치가 지금 값으로 서게 · 날아가는 중이면 겹쳐 띄우지 않는다).

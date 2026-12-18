@@ -60,6 +60,15 @@ struct MobileFirstRunGuideView: View {
         }
         .background(MobileTheme.background.ignoresSafeArea())
         .tint(MobileTheme.accent)
+        #if DEBUG
+        // 〔1.0.27 · 11번〕 캡처 전용(`-AingCheckDemo1027 firstrun-3`) — 셋째 장을 연다.
+        .task {
+            let arguments = ProcessInfo.processInfo.arguments
+            guard let index = arguments.firstIndex(of: "-AingCheckDemo1027"), arguments.indices.contains(index + 1),
+                  let n = Int(arguments[index + 1].replacingOccurrences(of: "firstrun-", with: "")) else { return }
+            page = max(0, min(n - 1, pages.count - 1))
+        }
+        #endif
     }
 
     private func finishAllow() {

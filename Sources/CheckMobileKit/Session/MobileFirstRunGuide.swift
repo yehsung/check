@@ -37,7 +37,13 @@ package final class MobileFirstRunGuideStore {
     }
 
     package func isPending(_ accountID: String?) -> Bool {
-        MobileFirstRunGuideRules.pending(stored: pendingUserID, accountID: accountID)
+        #if DEBUG
+        // 〔1.0.27 · 11번〕 캡처 전용(`-AingCheckDemo1027 firstrun-3`) — 데모 계정에게 첫 안내를 세운다.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-AingCheckDemo1027"), arguments.indices.contains(index + 1),
+           arguments[index + 1].hasPrefix("firstrun") { return true }
+        #endif
+        return MobileFirstRunGuideRules.pending(stored: pendingUserID, accountID: accountID)
     }
 
     /// 이 기기에서 방금 새 계정이 생겼다(이메일 가입 · 소셜 첫 로그인의 별명 마침).

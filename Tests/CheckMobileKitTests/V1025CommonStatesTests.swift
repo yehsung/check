@@ -14,6 +14,8 @@ struct V1025CommonStatesTests {
         "Groups/GroupHomeViews.swift",
         "Groups/GroupDepartureNoticeOverlay.swift",
         "Now/NowTodoSection.swift",
+        // 〔1.0.26 게임 스위치 v2〕 게임 탭 아래 한 줄(꺼진 게임 링크 · 끝난 신청) — 검은 알약에서 공용 토스트로.
+        "Games/GamesDuelInviteProbe.swift",
     ]
 
     @Test("토스트: 검은 알약 리터럴이 없고 공용 AingToast(떠 있는 작은 유리)를 쓴다")

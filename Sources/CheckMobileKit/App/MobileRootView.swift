@@ -153,6 +153,10 @@ struct MobileTabsView: View {
         .overlay(alignment: .bottom) {
             GroupDepartureNoticeOverlay(groups: model.groups)
         }
+        // 〔1.0.26 · 배너 ···〕 받은 확성기 배너에서 한 신고 · 차단의 결과 한 줄 — 배너가 어느 탭 위에나 뜨므로 결과도 어느 탭에서든 아래에.
+        .overlay(alignment: .bottom) {
+            MegaphoneBannerResultOverlay(messages: model.messages)
+        }
         // 사람 아바타(사진 → 착용 캐릭터 → 이니셜)가 찾는 캐릭터 한 표 — 탭 다섯과 그 위에 뜨는 시트가 모두 이어받는다.
         .environment(\.appUserCharacters, model.characters.directory)
         // 탭을 바꿀 때 표를 60초 스로틀로 다시 묻는다(새 폴링 없음 — 기존 갱신 시점에 얹는다).

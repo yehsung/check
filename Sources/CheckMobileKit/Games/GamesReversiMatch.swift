@@ -446,7 +446,8 @@ struct GamesReversiMatchView: View {
             .disabled(!canResign)
         case .finished(let showsPlayAgain):
             // 로봇 판의 "다시"는 같은 색의 새 로컬 판이다(맥 [다시 두기]와 같은 문 — 코어 `restartAIMatch`).
-            GamesResultActions(againTitle: showsPlayAgain ? ReversiPhoneText.aiRematch : nil,
+            // 〔게임 스위치 12-12〕 꺼진 뒤집기면 로봇 판 '다시'도 숨긴다.
+            GamesResultActions(againTitle: showsPlayAgain && !reversi.isSwitchedOff ? ReversiPhoneText.aiRematch : nil,
                                lobbyTitle: ReversiPhoneText.backToLobby,
                                onLobby: { reversi.backToLobby() }, onAgain: { reversi.restartAIMatch() })
         }

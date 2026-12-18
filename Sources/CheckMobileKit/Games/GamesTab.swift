@@ -20,6 +20,8 @@ struct GamesTab: View {
                 .navigationTitle(GamesText.tabTitle)
                 .tabRootHeaderChrome()
                 .refreshable {
+                    // 〔게임 스위치 12-12〕 당긴 것에 답한다 — 스로틀 없이 먼저 읽는다(꺼진 칸이 숨고 · 켜진 칸이 다시 선다).
+                    await store.gameSwitches.refresh(force: true)
                     // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크 — `GamesTakedown`)의 오늘 순위는 묻지 않는다.
                     for kind in GamesTakedown.shown(MiniGameKind.phoneCases) { await store.miniGames.loadBoard(kind, withWinner: false) }
                     await store.context.gomoku.loadInbox()

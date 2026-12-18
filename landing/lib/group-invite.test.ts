@@ -12,6 +12,7 @@ import {
   isPlausibleInviteCode,
   normalizeInviteCode,
   parsePreview,
+  playStoreInviteUrl,
   showsCode,
   smartBannerAppId,
   type PreviewFetch,
@@ -161,6 +162,42 @@ test('안드로이드 intent: https 로 이 주소를 우리 패키지에 넘기
     u,
     'intent://aing-check.vercel.app/g/ABCD12#Intent;scheme=https;package=com.yehsung.aingcheck;S.browser_fallback_url=https%3A%2F%2Fplay.google.com%2Fstore%2Fapps%2Fdetails%3Fid%3Dcom.yehsung.aingcheck;end',
   );
+});
+
+test('Play 주소에 초대 싣기: referrer=aing_invite%3D<코드> · 원래 id 그대로 · 앱이 꺼내는 글은 aing_invite=<코드>', () => {
+  const store = 'https://play.google.com/store/apps/details?id=com.yehsung.aingcheck';
+  const u = playStoreInviteUrl(store, 'AB12CD');
+  assert.equal(u, 'https://play.google.com/store/apps/details?id=com.yehsung.aingcheck&referrer=aing_invite%3DAB12CD');
+  // Play 가 referrer 값을 한 번 풀어 앱에 넘긴다 → 앱(InstallReferrerInvite.code)이 '&' 로 나눠 aing_invite 를 찾는다
+  const handed = new URL(u).searchParams.get('referrer');
+  assert.equal(handed, 'aing_invite=AB12CD');
+  assert.equal(new URL(u).searchParams.get('id'), 'com.yehsung.aingcheck');
+  // 앱이 없을 때 intent 가 가는 곳에도 그대로 실린다(한 번 더 인코딩 — 브라우저가 풀어 이 주소로 간다)
+  const intent = androidIntentUrl('aing-check.vercel.app', 'AB12CD', u);
+  const fb = /S\.browser_fallback_url=([^;]+);/.exec(intent)?.[1];
+  assert.equal(decodeURIComponent(fb ?? ''), u);
+});
+
+test('초대 페이지 안드로이드 칸: 앱에서 열기의 Play 길과 Play 배지가 같은 초대 실은 주소 · 쓸 수 없는 코드면 맨 주소', () => {
+  const ui = src('../app/g/[code]/InviteActions.tsx');
+  assert.match(ui, /const playUrl = showCode \? playStoreInviteUrl\(LINKS\.androidStore, code\) : LINKS\.androidStore;/);
+  const android = ui.slice(ui.indexOf('data-invite-device="android"'), ui.indexOf('data-invite-device="desktop"'));
+  assert.match(android, /androidIntentUrl\(siteHost, code, playUrl\)/);
+  assert.match(android, /<PlayStoreBadge[^>]*placement="invite-android"[^>]*href=\{playUrl\}/);
+  // 아이폰·컴퓨터 칸은 그대로(컴퓨터 Play 웹은 다른 기기에 깔아 설치 출처가 이어지지 않는다)
+  const desk = ui.slice(ui.indexOf('data-invite-device="desktop"'));
+  assert.equal(desk.includes('playUrl'), false);
+  const badge = src('../components/ui/PlayStoreBadge.tsx');
+  assert.match(badge, /href=\{href \?\? LINKS\.androidStore\}/);
+});
+
+test('초대 페이지 메뉴바: 안드로이드 Play 스토어 버튼도 같은 초대 실은 주소(이 페이지만 · 다른 페이지 메뉴바는 맨 주소)', () => {
+  const page = src('../app/g/[code]/page.tsx');
+  assert.match(page, /const playUrl = showCode \? playStoreInviteUrl\(LINKS\.androidStore, code\) : undefined;/);
+  assert.match(page, /<LicensesNav androidStoreHref=\{playUrl\} \/>/);
+  assert.match(page, /<InviteActions code=\{code\} showCode=\{showCode\}/);
+  assert.match(src('../components/site/LicensesNav.tsx'), /androidHref=\{androidStoreHref\}/);
+  assert.match(src('../components/ui/DownloadCTA.tsx'), /href=\{androidHref \?\? LINKS\.androidStore\}[^>]*data-cta="nav-android"/);
 });
 
 test('아이폰 스마트 배너: App Store id 와 이 페이지 주소', () => {

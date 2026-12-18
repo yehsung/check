@@ -39,7 +39,7 @@ struct GroupDestinationView: View {
     }
 }
 
-/// 메시지 탭 맨 위 '그룹 대화방' 묶음(B안 ④). 줄: 둥근 네모 · 이름 · 인원 · (빗금 종) · 마지막 글 · 시각 · 안 읽은 수(알림 끈 방은 회색).
+/// 메시지 탭 맨 위 '그룹 대화방' 묶음(B안 ④). 줄: 둥근 네모 · 이름 · (빗금 종) · 마지막 글 · 시각 · 안 읽은 수(알림 끈 방은 회색).
 struct GroupChatListSection: View {
     let rows: [GroupChatRowState]
     let now: Date
@@ -52,10 +52,11 @@ struct GroupChatListSection: View {
                     .buttonStyle(.plain)
                     // 〔1.0.25 · '@이름'〕 읽어 주기 꼬리 — 나를 부른 안 읽은 글이 있으면 줄 끝에 '나를 부른 글이 있어요'.
                     .accessibilityValue(Text(GroupsRules.chatRowMentionValue(row) ?? ""))
-                    // 〔새 디자인 3단계 · C09〕 1:1 줄과 한 꼴 — 위아래 6(표지 44 + 12 = 56) · 구분선은 글자 시작(16 + 44 + 12).
+                    // 〔1.0.26 · 메시지 탭 새 줄〕 1:1 줄과 한 꼴 — 위아래 12(표지 52 + 24 = 76) · 구분선은 글 시작(16 + 52 + 14 = 82).
                     .cardSegmentRow(CardSegmentPosition.of(index: index, count: rows.count),
-                                    padding: EdgeInsets(top: 6, leading: MobileTheme.cardPadding, bottom: 6, trailing: MobileTheme.cardPadding),
-                                    dividerLeading: MobileTheme.cardPadding + GroupChatRow.coverSide + 12)
+                                    padding: EdgeInsets(top: MessagesListRowLayout.verticalPadding, leading: MessagesListRowLayout.sidePadding,
+                                                        bottom: MessagesListRowLayout.verticalPadding, trailing: MessagesListRowLayout.sidePadding),
+                                    dividerLeading: MessagesListRowLayout.dividerLeading(faceSide: GroupChatRow.coverSide))
             }
         } header: {
             // 머리 자리는 목록 줄과 같은 안쪽(화면 20 — '1:1 대화' 머리와 같은 줄 시작).
@@ -77,51 +78,66 @@ struct GroupListHeader: View {
     }
 }
 
-/// 그룹 대화방 줄(〔새 디자인 3단계 · C09〕 1:1 줄과 한 꼴 — 두 줄 56): 표지 44 · 이름 `type16` 500(안 읽음 600) + 'n명' `type12` `label3Text` + (빗금 종) ·
-/// 시각 `type12` `label3Text`(안 읽음 `accent`) · 미리보기 `type15` `label2` 한 줄 · '@' + 숫자 배지(C07 — 알림 끈 방 = `fill` + `label2`).
+/// 그룹 대화방 줄(〔1.0.26 · 메시지 탭 새 줄 — 대표 결재 #d_O5VZQj1ukw0m〕 1:1 줄과 한 꼴 — 줄 76 · 값은 `MessagesListRowLayout`):
+/// 표지 52 둥근 네모(모서리는 공용 표지 규칙) · 사이 14 · 이름 `type17`(17/600 늘 · 한 줄 말줄임) + (빗금 종 — 사이 6) · 마지막 글 `type15Plain`(15/400)
+/// `label3Text`(안 읽은 방만 `label2`) · 오른쪽 열: 시각 `type13Plain` `label3Text` 늘 + 아래 6 '@' · 숫자 배지 20
+/// (알림 끈 방은 1.0.25 처럼 조용한 회색 `fill` + `label2` — 파랑 `accentFill` 은 알림 켠 방만. 모바일 디자인 12-17 바로잡음).
+/// 'n명'은 목록에서 뺐다(대화방 머리는 그대로) — 읽는 말은 예전 그대로 인원까지 읽는다(`GroupsRules.chatRowAccessibilityText`).
 private struct GroupChatRow: View {
-    static let coverSide: CGFloat = 44
+    static let coverSide: CGFloat = MessagesListRowLayout.face
 
     let row: GroupChatRowState
     let now: Date
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         let unread = row.unread > 0
-        HStack(alignment: .center, spacing: 12) {
+        // 〔1.0.25 · F16〕 1:1 목록 줄과 같은 시각(오늘 13:58 · 어제 · 12월 4일 · 지난해 2025. 12. 4.) — 상대 시각('방금' · 'N분 전') 아님.
+        let timeText = row.lastAt.map { at in MessagesListRules.timeText(at, now: now) }
+        HStack(alignment: .center, spacing: MessagesListRowLayout.faceTextGap) {
+            // 표지 모서리는 공용 표지 규칙 그대로(52 → 아잉이 네모 `radiusSmall` 14 · 사진 변 × 0.28) — 따로 박지 않는다.
             GroupBadgeIcon(name: row.name, url: row.photoURL, size: Self.coverSide).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(row.name).font(unread ? MobileTheme.type16Strong : MobileTheme.type16).foregroundStyle(MobileTheme.label).lineLimit(1)
-                    Text(GroupsText.memberCount(row.memberCount)).font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label3Text)
-                        .fixedSize()
+            VStack(alignment: .leading, spacing: MessagesListRowLayout.namePreviewGap) {
+                HStack(alignment: .center, spacing: MessagesListRowLayout.nameAccessoryGap) {
+                    Text(row.name).font(MobileTheme.type17).foregroundStyle(MobileTheme.label).lineLimit(1)
                     if row.muted {
-                        Image(systemName: "bell.slash").font(MobileTheme.type12Regular).foregroundStyle(MobileTheme.label3Text)
-                            .accessibilityLabel("알림 끔")
-                    }
-                    Spacer(minLength: 4)
-                    if let at = row.lastAt {
-                        // 〔1.0.25 · F16〕 1:1 목록 줄과 같은 시각(오늘 13:58 · 어제 · 12월 4일 · 지난해 2025. 12. 4.) — 상대 시각('방금' · 'N분 전') 아님.
-                        Text(MessagesListRules.timeText(at, now: now))
-                            .font(unread ? MobileTheme.type12 : MobileTheme.type12Regular).monospacedDigit()
-                            .foregroundStyle(unread && !row.muted ? MobileTheme.accent : MobileTheme.label3Text)
+                        Image(systemName: "bell.slash").font(MobileTheme.type15Plain).foregroundStyle(MobileTheme.label3Text)
                             .fixedSize()
                     }
                 }
-                HStack(alignment: .center, spacing: 6) {
-                    Text(row.lastLine ?? GroupsText.roomEmpty).font(MobileTheme.type15).foregroundStyle(MobileTheme.label2).lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                Text(row.lastLine ?? GroupsText.roomEmpty)
+                    .font(MobileTheme.type15Plain)
+                    .foregroundStyle(unread ? MobileTheme.label2 : MobileTheme.label3Text)
+                    .lineLimit(MessagesListRowLayout.previewLines(accessibilitySize: dynamicTypeSize.isAccessibilitySize))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: MessagesListRowLayout.timeBadgeGap) {
+                if let timeText {
+                    Text(timeText)
+                        .font(MobileTheme.type13Plain).monospacedDigit()
+                        .foregroundStyle(MobileTheme.label3Text)
+                        .fixedSize()
+                }
+                if unread || row.mentionsUnread {
                     // 〔1.0.25 · '@이름'〕 나를 부른 안 읽은 글 — 배지 앞 강조색 굵은 '@'(방 알림을 꺼 둔 방에도 · 안드로이드 · 맥과 같다).
-                    if row.mentionsUnread {
-                        Text(verbatim: "@").font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.accent)
-                            .accessibilityHidden(true)
+                    HStack(alignment: .center, spacing: 4) {
+                        if row.mentionsUnread {
+                            Text(verbatim: "@").font(MobileTheme.type15Strong).foregroundStyle(MobileTheme.accent)
+                        }
+                        // 라벤더 칠 위는 잉크(새 디자인 12-08 — 흰 글은 1.78:1). 조용한 방은 `fill` + `label2`(C07).
+                        if unread {
+                            MessagesCountBadge(text: CountBadgeRule.text(row.unread), muted: row.muted)
+                        }
                     }
-                    // 라벤더 칠 위는 잉크(새 디자인 12-08 — 흰 글은 1.78:1). 조용한 방은 `fill` + `label2`(C07).
-                    CountBadge(row.unread, muted: row.muted)
                 }
             }
         }
         .frame(minHeight: Self.coverSide)
         .contentShape(Rectangle())
+        // 화면에서 'n명'을 뺐어도 읽는 말은 예전 순서 그대로(이름 · 인원 · 알림 끔 · 시각 · 마지막 글 · 안 읽은 수 — 인계 "보이스오버 한 마디는 지금 그대로").
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: GroupsRules.chatRowAccessibilityText(row, timeText: timeText)))
     }
 }
 

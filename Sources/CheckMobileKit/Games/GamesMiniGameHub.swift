@@ -257,6 +257,9 @@ package final class GamesMiniGameHub {
         }
         // 아잉 탱크 — 시작 카드 값(이어하기 자리 · 최고 · 그룹 막기)과 이어하기 자리 저장(`GamesTankHub.swift`).
         if kind == .tank { wireTank(controller) }
+        // 〔게임 스위치 12-12〕 꺼진 게임은 새 판(시작 · 다시)을 켜지 않는다 — 돌고 있는 판은 끝까지 간다(계약 §5). 카드의 '톡 해서 다시'는 화면이 숨긴다.
+        let switches = context.gameSwitches
+        controller.newRoundsAllowed = { !switches.isOff(kind.switchKey) }
         self.controller = controller
         loadLocalBest(kind)
         guard context.session.isSignedIn else { return }
@@ -512,6 +515,12 @@ package final class GamesMiniGameHub {
             guard requested == roundGeneration else { return }
             guard response.status == "ok", let token = response.token else {
                 Self.logger.notice("round token refused status=\(response.status, privacy: .public) game=\(kind.rawValue, privacy: .public)")
+                // 〔게임 스위치 12-12 · 계약 §4〕 꺼진 게임 — 다시 청해도 같은 답이다. 백오프(30초마다 30분 · 약 60번 · 끝은 거짓 '연결' 안내) 대신
+                // 그 게임의 **토큰 기다리는 인편만** 지우고(토큰 든 인편은 남긴다 — 제출은 꺼져도 받는다) 스위치를 곧바로 다시 읽는다(안내는 카드 줄).
+                if MiniGameSubmitRules.startRefusalDropsTokenWaits(response.status) {
+                    dropTokenWaitsForSwitchedOffGame(kind)
+                    return
+                }
                 deferPendingTokenWait(kind: kind, network: false)
                 return
             }
@@ -812,6 +821,18 @@ package final class GamesMiniGameHub {
         }
         persistPendingSubmits()
         schedulePendingRetry()
+    }
+
+    /// 〔게임 스위치〕 판 시작이 `game_off` 였다 — 그 게임의 토큰 기다리는 인편을 지우고(타이머도 다시 잡는다) 스위치를 곧바로 다시 읽는다.
+    /// 안내는 머리 줄(`submitNotice`)에 세우지 않는다(v2) — 다시 읽어 꺼짐이 들어오면 카드가 '톡 해서 …' 자리에 같은 글을 둔다(`GamesSwitchRules.cardActionLine`).
+    /// 지금 판은 그대로 돈다(로컬 판 — 끝나도 올릴 길이 없을 뿐이다). 판이 끝나 생긴 인편은 다음 시작 거절에서 같은 길로 지워진다(한 번만 묻는다).
+    private func dropTokenWaitsForSwitchedOffGame(_ kind: MiniGameKind) {
+        if pendingSubmits.removeTokenWaits(for: kind) > 0 {
+            persistPendingSubmits()
+            schedulePendingRetry()
+        }
+        let switches = context.gameSwitches
+        Task { @MainActor in await switches.refresh(force: true) }
     }
 
     /// 토큰 요청이 실패했는데 그 게임에 토큰을 기다리는 인편이 있으면 그 인편의 백오프를 올린다(다음 요청은 타이머가 띄운다).

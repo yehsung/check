@@ -8,7 +8,8 @@ import UIKit
 // 확성기 배너 · 폰 화면 규칙(계약 docs/plan/megaphone-banner-contract.md — 폰 배너).
 //
 // 뷰(`MegaphoneBannerOverlay`, iOS 전용)는 맥 스위트가 컴파일하지 않는다 — 판정은 전부 여기 두어 맥 스위트가 잰다:
-// 위로 쓸기 판정 · 끌림 오프셋 · 미룸 집계 · 미룸 다시 맞추기. 단추는 [닫기] 하나뿐이다([답장]은 2026-10-30 걷었다).
+// 위로 쓸기 판정 · 끌림 오프셋 · 미룸 집계 · 미룸 다시 맞추기. 단추는 [닫기] + 남의 글 ···(신고 · 차단 — 결재 #d_UMZl7FceLmbN ·
+// 대표 #d_XUlH4NKXHOvx 두 줄만)이다([답장]은 2026-10-30 걷었다). ··· 항목 표는 코어 `MegaphoneBannerActions`(맥과 같은 표).
 
 /// 배너 화면 판정(순수 함수).
 package enum MegaphoneBannerPhoneRules {
@@ -30,6 +31,15 @@ package enum MegaphoneBannerPhoneRules {
     package static let assumedCardHeight: CGFloat = 180
     /// 시트·대결 화면·미니게임 판이 바뀌었는지 다시 보는 간격(배너가 떠 있거나 기다릴 때만 돈다).
     package static let deferralPollSeconds: Double = 1
+    /// 〔1.0.26 · 배너 ···〕 윗줄 ··· 원과 ✕ 원 사이(보이는 원 30 · 누름 44 — 원 중심 사이 44, 두 누름 자리가 맞닿고 겹치지 않는다).
+    package static let menuToCloseSpacing: CGFloat = 14
+    /// 〔1.0.26 · 배너 ···〕 결과 한 줄(C21 토스트)의 자리 — 세이프에어리어 바닥에서 위로. 떠 있는 탭 막대 윗끝(바닥에서 50) + 12
+    /// (SPEC megaphone-report-1212 §2-3 · 시안 '화면 아래에서 96' = 홈 막대 34 + 62). '그룹 나감' 한 줄의 64 는 따라 하지 않는다.
+    package static let resultToastBottomInset: CGFloat = 62
+    /// 결과 한 줄을 보여 주는 시간 — 한 줄 3초 · 두 줄 4초(C21).
+    package static func resultToastSeconds(isTwoLines: Bool) -> Double { isTwoLines ? 4 : 3 }
+    /// 토스트가 두 줄로 섰는가(잰 높이 — 한 줄 알약은 최소 높이 44).
+    package static func resultToastIsTwoLines(height: CGFloat) -> Bool { height > 50 }
 
     /// 손을 뗐을 때 닫는가 — 위로 충분히 끌었거나, 위로 튕겼다. 아래로 끈 것은 닫지 않는다.
     package static func swipeDismisses(translation: CGFloat, predictedEnd: CGFloat) -> Bool {
@@ -85,6 +95,24 @@ package enum MegaphoneBannerPhoneText {
     /// 보이스오버 라벨 — 본문은 화면과 **같은 글**(`shownBody`)이다. 화면만 벗기면 보이스오버가 기호 · 토큰을 또박또박 읽는다.
     package static func accessibilityLabel(name: String, body: String) -> String {
         "\(name)님의 확성기, \(shownBody(body))"
+    }
+
+    /// 〔1.0.26 · 배너 ···〕 ··· 단추가 읽히는 이름 — 지난 확성기 줄 ··· 와 같은 글(본문 [더 보기]와 한 카드에서 헷갈리지 않게 '더 보기'를 안 쓴다).
+    package static func menuAccessibilityLabel(name: String) -> String { "\(name) 신고 · 차단" }
+
+    /// 〔1.0.26 · 배너 ···〕 메뉴 한 줄의 글 · 기호(대표 #d_XUlH4NKXHOvx — 신고하기 · 차단하기 두 줄만). 차단은 위험 색(빨강).
+    package static func menuTitle(_ action: MegaphoneBannerAction) -> String {
+        switch action {
+        case .report: BlockReportText.reportAction
+        case .block: BlockReportText.blockAction
+        }
+    }
+
+    package static func menuSymbol(_ action: MegaphoneBannerAction) -> String {
+        switch action {
+        case .report: "exclamationmark.bubble"
+        case .block: "nosign"
+        }
     }
 
     /// 보이스오버만 읽는 글이다 — 그 사용자에게 배너는 저절로 닫히지 않는다(코어 `holdsAutoDismiss`). 손짓(쓸기·누르기) 말고 동작으로 닫는 길을 말한다.

@@ -624,6 +624,11 @@ package final class PushCoordinator {
         guard context.session.isSignedIn else { return .banner }
         refreshStores(for: payload)
         settleBadgeInForeground()
+        // 〔게임 스위치 12-12 · 계약 §5〕 서버가 끈 게임의 대결 신청 · 방 초대(끄기 직전에 온 것)는 앞에서 띄우지 않는다 — 수락해도 서버가 막는다.
+        // 받은 신청 카드 · 배지는 그 게임 스토어 깃발이 이미 비운다(`GamesSwitchRules.apply`).
+        if let key = GamesSwitchRules.key(payload.content), context.gameSwitches.isOff(key) {
+            return .hidden
+        }
         // 확성기(계약 — 폰 푸시): 앱을 보고 있으면 시스템 배너를 **숨기고** 앱 배너로 — 알림의 제목·본문으로 바로 띄운다.
         // 메시지함은 위 `refreshStores` 가 요약을 맞추고, 배너 스토어의 refresh 가 그 줄을 거를 id 를 받는다.
         if let megaphoneID = payload.megaphoneID, isAppActive, let banner = context.links.megaphoneBanner {
@@ -717,13 +722,21 @@ package final class PushCoordinator {
 
         // 확성기 푸시를 눌러 들어왔다(냉시동이면 위 복원을 기다린 뒤): **대화로 가지 않고** 그 확성기를 배너로 띄운다
         // (24시간 안이면 신선도 무시 — 코어 `presentFromPush`). 탭은 그대로 둔다. 요약은 맞춘다.
+        // 〔1.0.26 · 배너 ···〕 **누른** 갈래만 `reopen` — 이미 본 확성기여도 다시 띄운다(지난 목록이 빠져 그 글을 신고할 곳이 배너뿐이다 ·
+        // SPEC megaphone-report-1212 §12-1). 24시간 창은 알림 도착 시각으로 잰다 · 차단한 사람 · 조용한 그룹은 그대로 거른다.
         if let megaphoneID = payload.megaphoneID, let banner = context.links.megaphoneBanner {
-            presentMegaphone(banner, megaphoneID: megaphoneID, payload: payload, alert: alert)
+            presentMegaphone(banner, megaphoneID: megaphoneID, payload: payload, alert: alert, reopen: true)
             refreshStores(for: payload)
             return
         }
 
         if action == .acceptInvite, case .gomokuInvite(let match) = payload.content {
+            // 〔게임 스위치 12-12〕 꺼진 오목이면 `respond` 를 부르지 않는다 — 게임 탭 첫 화면 + 안내 한 줄(서버가 수락을 `game_off` 로 막는다).
+            if context.gameSwitches.isOff(.gomoku) {
+                context.links.games?.showSwitchedOffNotice()
+                context.router.open(.games)
+                return
+            }
             // 수락은 앱을 연다(액션 옵션 foreground) — 배지는 활성화가 맡는다.
             await acceptInvite(matchID: match)
             return
@@ -736,13 +749,15 @@ package final class PushCoordinator {
 
     /// 확성기 푸시 → 앱 배너. 본문이 있으면 `presentFromPush` 가 띄우고 스스로 refresh 한다(그래서 여기서 또 부르지 않는다 —
     /// 겹친 refresh 는 한 번 더 돈다). 본문이 없는 알림(모양이 틀림)이면 띄울 것이 없으니 refresh 만 — inbox 가 신선한 것을 줄 세운다.
-    private func presentMegaphone(_ banner: MegaphoneBannerStore, megaphoneID: String, payload: PushPayload, alert: PushAlert?) {
+    private func presentMegaphone(_ banner: MegaphoneBannerStore, megaphoneID: String, payload: PushPayload, alert: PushAlert?,
+                                  reopen: Bool = false) {
         let body = alert?.body ?? ""
         guard MegaphoneBanner.displayBody(body) != nil else {
             Task { @MainActor in await banner.refresh() }
             return
         }
-        banner.presentFromPush(megaphoneID: megaphoneID, senderName: alert?.title, body: body, senderID: payload.messagePeerID)
+        banner.presentFromPush(megaphoneID: megaphoneID, senderName: alert?.title, body: body, senderID: payload.messagePeerID,
+                               createdAt: alert?.deliveredAt, reopen: reopen)
     }
 
     /// 실행 복원이 끝날 때까지(상한) 기다린 뒤 로그인 상태인지. 벽시계가 아니라 단조 시계로 잰다(데모 시계는 멈춰 있다).

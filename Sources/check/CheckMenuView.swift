@@ -4869,13 +4869,12 @@ enum PokeRowUnreadMark: Equatable, Sendable {
 }
 
 /// 말풍선 단추 모서리의 안 읽음 표시(12-18 새 항목 8 · 대표 #d_Qnctgb8iREk0 "지금 하기" — 12-07 제보 '콕인지 메시지인지 열어 봐야 안다').
-/// 새 메시지는 **지금 점 그대로**(accent 7pt · panel 테두리), 콕만 온 자리는 **같은 자리 · 같은 크기**의 작은 손가락.
-/// 새 줄·숫자를 더하지 않고 색(accent)과 자리(원 바깥 모서리)도 점과 같다 — 모양만 갈린다. 툴팁·접근성 말은 `PokeRowUnreadMark.tooltip`.
+/// 새 메시지는 **지금 점 그대로**(accent 7pt · panel 테두리). 콕만 온 자리는 같은 자리 · 같은 크기 · 같은 색의 **빈 고리** —
+/// 찬 점(메시지)보다 한 급 가볍다. 대표 #d_OqWyOVjUKvlf 메모 "메세지가 더 중요한거고 콕찌르기는 덜 중요한거라"
+/// (첫 안 '파란 원 · 흰 손가락'은 콕이 더 커 보여 되돌림) → #d_rt4ppfvCvcmx "가 · 빈 고리로 넣기".
+/// 새 줄·숫자를 더하지 않는다. 툴팁·접근성 말은 `PokeRowUnreadMark.tooltip`.
 struct PokeRowUnreadBadge: View {
     let mark: PokeRowUnreadMark
-    /// 콕 표시의 원 지름. 점(7pt + 테두리 바깥 0.75pt ≈ 8.5pt)보다 조금 커야 안의 손가락이 읽힌다. 가운데는 점과 맞춘다.
-    /// 메시지 점은 예전 그대로(7pt · 같은 자리) — 바이트까지 같아야 한다(시험).
-    static let footprint: CGFloat = 11
 
     var body: some View {
         switch mark {
@@ -4889,16 +4888,12 @@ struct PokeRowUnreadBadge: View {
                 .offset(x: 1, y: -1)
                 .accessibilityHidden(true)
         case .pokesOnly:
-            // 점과 같은 파란 원에 흰 손가락 — 같은 색 · 같은 자리라 '안 읽은 게 있다'는 그대로 읽히고, 안의 손가락으로 콕인 줄 안다.
-            // (12-18 네 안 견줌: 손가락만 · 큰 손가락 · 테두리 손가락보다 이 안이 7pt 점 옆에서 가장 또렷했다 — pokemark-1218/render/variants.png)
-            Image(systemName: "hand.point.up.left.fill")
-                .font(.system(size: 6.5, weight: .black))
-                .foregroundStyle(.white)
-                .frame(width: Self.footprint, height: Self.footprint)
-                .background(Circle().fill(CheckTheme.accent))
+            Circle()
+                .strokeBorder(CheckTheme.accent, lineWidth: 1.5)
+                .background(Circle().fill(CheckTheme.panel))
+                .frame(width: 7, height: 7)
                 .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 1.5))
-                // 점(7pt)과 **가운데가 같은 자리**에 오게: 칸이 커진 만큼 바깥으로 더 민다.
-                .offset(x: 1 + (Self.footprint - 7) / 2, y: -1 - (Self.footprint - 7) / 2)
+                .offset(x: 1, y: -1)
                 .accessibilityHidden(true)
         }
     }

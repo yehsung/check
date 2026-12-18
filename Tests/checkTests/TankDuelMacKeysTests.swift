@@ -51,8 +51,7 @@ struct TankDuelMacKeysTests {
     /// 창 출구(키 잃음 · 숨김 · 닫힘)가 눌림을 남겨도 초록이다. 기준선: 같은 스토어에 누름이 실제로 들어간다.
     @Test
     func heldMovesAreReleasedOnEveryExit() async throws {
-        TankDuelSlot.isOpen = { true }
-        defer { TankDuelSlot.isOpen = { false } }
+        // 전역 `TankDuelSlot` 은 건드리지 않는다 — 렌더 시험(다른 스위트 · 함께 돈다)이 그 값으로 대기창을 연다.
         let clock = TDDClock()
         let server = TDDServer(clock: clock)
         let (store, _, _) = tddStore(server: server, clock: clock, hub: nil, userID: tddUserA, label: "keys-a")

@@ -35,7 +35,8 @@ struct TankDuelRenderTests {
         TankDuelSlot.isOpen = { true }
         defer { TankDuelSlot.isOpen = { false } }
         let clock = TDDClock()
-        let server = TDDServer(clock: clock)
+        // 실제 규칙(90초 · 같으면 연장 30초 · 먼저 5점) — 머리 시계와 결과 글이 출시 판과 같게.
+        let server = TDDServer(clock: clock, liveTicks: 90 * 60, goldenTicks: 30 * 60)
         let hub = MemoryLockstepHub()
         let net = TDDDelivery(hub: hub, lag: 2)
         let (a, _, _) = tddStore(server: server, clock: clock, hub: hub, userID: tddUserA, label: "rv-a")
@@ -60,7 +61,7 @@ struct TankDuelRenderTests {
         #expect(board == CGSize(width: TankDuelWindowLayout.contentSize.width * 2, height: TankDuelWindowLayout.contentSize.height * 2))
 
         var shotPlaying = false
-        for step in 0..<(30 * 60) {
+        for step in 0..<(30 * 140) {
             for (i, s) in [a, b].enumerated() {
                 tddBot(s, step: step, fires: i == 1 || step % 3 == 0)
                 s.tick()
@@ -77,6 +78,9 @@ struct TankDuelRenderTests {
         }
         #expect(shotPlaying, "판 중 그림을 못 찍었다")
         #expect(a.match?.isFinished == true && b.match?.isFinished == true, "판이 안 끝났다")
+        // 결과 두 단추는 잠깐 뒤에 켜진다(잘못 누름 막기) — 켜진 모습을 찍는다.
+        clock.advance(TankDuelStore.resultLockSeconds + 1)
+        try? await Task.sleep(for: .seconds(TankDuelStore.resultLockSeconds + 0.3))
         _ = tdvPanel(a, "04-result-a")
         _ = tdvPanel(b, "04-result-b")
         a.reset()

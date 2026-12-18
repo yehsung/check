@@ -2,7 +2,7 @@ import Foundation
 
 // 언덕 드라이브 '묘기 코스'(12-18 · 대표 #d_xA83yPac0J5G 메모 → #d_PZX2vbgQZGea "이 방향으로 세 기기에 넓히기").
 // JS 시험판 `.claude/games-fb-1212/hill/hill-rider-1218.js` 를 곱셈 순서 · 괄호 · 내림 · 0 쪽 자르기까지 그대로 옮겼다.
-// 골든 `contract/golden/hill-stunt/hill-stunt.json`(코스 · 마디 높이 · 로봇 대본 65판 지문)으로 비트 대조한다.
+// 골든 `contract/hill-stunt/hill-stunt.json`(코스 · 마디 높이 · 로봇 대본 65판 지문)으로 비트 대조한다.
 //
 // 조각 여덟: 낭떠러지 · 웅덩이 · 둔덕 + 점프대(끝없는 골짜기 건너기) · 무너지는 다리 · 울퉁불퉁 둔덕 줄 · U자 골 · 고리.
 // 가속 판은 점프대 · 고리 앞에 붙는다. 공중에서 한 바퀴 돌고 바로 내리면 커피 +20% · 속도 +1.5 m/s.

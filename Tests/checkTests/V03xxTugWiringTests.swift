@@ -454,6 +454,10 @@ struct V03xxTugWiringTests {
         #expect(store.tug.defersMegaphoneBanner && store.isMegaphoneBannerDeferred, "카운트다운에 확성기를 안 미룬다")
         up = 30
         store.tug.tick()
+        // 세 판 두 판(12-11) — 판 사이 쉼도 대결 중이다(확성기를 미룬다). 안 누르면 둘째 판도 지고 끝난다.
+        #expect(store.tug.match?.isFinished == false && store.tug.defersMegaphoneBanner, "판 사이 쉼에 확성기를 안 미룬다")
+        up = 30 + Double(TugRules.roundBreakMs) / 1000 + 21
+        store.tug.tick()
         #expect(store.tug.match?.isFinished == true && !store.tug.defersMegaphoneBanner, "끝난 판에서도 미룬다")
         store.tug.reset()
         #expect(!store.isMegaphoneBannerDeferred)

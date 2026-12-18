@@ -47,12 +47,13 @@ struct V1025CeoFixes1212Tests {
                 && soccer.contains("confirmTitle: BumpSoccerDuelText.resign") && soccer.contains("cancelTitle: BumpSoccerDuelText.cancel"))
     }
 
-    @Test("게임 나가기(마작 · 큐브)는 아래 확인 시트 그대로 · 윷 · 줄다리기는 손대지 않았다")
+    @Test("게임 나가기(마작 · 큐브)는 아래 확인 시트 그대로 · 윷 · 줄다리기 새 화면도 아래 확인 시트")
     func otherConfirmsStaySheets() throws {
         #expect(try Self.code("Games/GamesMahjongTable.swift").contains(".sheet(isPresented: $confirmingLeave)"))
         #expect(try Self.code("Games/GamesRummyScreen.swift").contains(".sheet(isPresented: exitPromptBinding)"))
-        #expect(try Self.code("Games/GamesTugMatch.swift").contains(".confirmationDialog(GamesTugPhoneText.resignWarning"))
-        #expect(try Self.code("Games/GamesYutScreen.swift").contains(".confirmationDialog(GamesYutPhoneText.leaveConfirm"))
+        // 〔12-18〕 윷 · 줄다리기 새 화면(72a047cf5 합침)은 옛 confirmationDialog 대신 아래 확인 시트를 쓴다.
+        #expect(try Self.code("Games/GamesTugMatch.swift").contains(".sheet(isPresented: $confirmingResign)"))
+        #expect(try Self.code("Games/GamesYutMatch.swift").contains(".sheet(isPresented: $confirmLeave)"))
     }
 
     @Test("가운데 상자 값 = 안드로이드 옛 상자: 막 32% · 모서리 28 · 최대 폭 420 · 바깥 24 · 안쪽 24 · 사이 12 · 설명 → 단추 28")

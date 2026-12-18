@@ -133,7 +133,7 @@ struct V1026GameSwitchPhoneTests {
         let harness = GamesHarness(label: "switch-takedown")
         await harness.signIn()
         let games = harness.games
-        let takenDown = ["hill", "hill.duel", "tank", "bump_soccer", "yut", "tug"]
+        let takenDown = ["hill", "hill.duel", "tank", "bump_soccer"]  // 〔12-18〕 윷 · 줄다리기는 다시 엶(#d_uplcKyndgOiX)
         // 서버가 새 게임 셋을 다시 켠 날(모두 켜짐) — 이 빌드엔 그 게임들의 고친 판이 없으므로 그대로 숨는다.
         await serve(harness, off: [])
         let on = ids(games)

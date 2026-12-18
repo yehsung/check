@@ -223,17 +223,20 @@ package struct TugFrame: Equatable, Sendable {
     package var seq: Int
     package var hits: [Int?]
     package var extras: [Int]
+    /// 판 번호(세 판 두 판 — 다른 판의 방송은 받지 않는다). 없는 본문은 1.
+    package var round: Int
 
-    package init(version: Int = TugFrame.formatVersion, sender: String, seq: Int, hits: [Int?], extras: [Int]) {
+    package init(version: Int = TugFrame.formatVersion, sender: String, seq: Int, hits: [Int?], extras: [Int], round: Int = 1) {
         self.version = version
         self.sender = sender
         self.seq = seq
         self.hits = hits
         self.extras = extras
+        self.round = round
     }
 
     package var payload: [String: Any] {
-        ["v": version, "u": sender, "s": seq, "n": hits.count,
+        ["v": version, "u": sender, "s": seq, "n": hits.count, "r": round,
          "h": hits.map { $0.map { $0 as Any } ?? NSNull() }, "e": extras]
     }
 
@@ -259,7 +262,9 @@ package struct TugFrame: Equatable, Sendable {
             guard let extra = integer(e), (0...TugRules.maxExtras).contains(extra) else { return .failure(.outOfRange) }
             extras.append(extra)
         }
-        return .success(TugFrame(version: version, sender: sender, seq: seq, hits: hits, extras: extras))
+        let round = payload["r"] == nil ? 1 : integer(payload["r"])
+        guard let round, round >= 1 else { return .failure(.malformed) }
+        return .success(TugFrame(version: version, sender: sender, seq: seq, hits: hits, extras: extras, round: round))
     }
 
     /// 길건너 · 테트리스 프레임과 같은 판정(참거짓 · 소수는 정수가 아니다).

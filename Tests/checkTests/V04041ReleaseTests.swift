@@ -40,7 +40,8 @@ func v04041VersionAndChangelog() throws {
 func v04041YutTugLeaveTheSidebar() throws {
     #expect(MiniGameDuelDoor.hiddenFromSidebar == [.yut, .tug])
     // 0.4.6 가지: 0.4.4.1 의 여덟 문 순서 뒤에 언덕 1:1(서버 문) · 박치기 축구가 붙는다 — 레이아웃 줄은 여덟 + 박치기 축구 = 아홉.
-    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer])
+    // 〔12-18〕 아잉 탱크 1:1 이 맨 뒤에 붙는다 — 언덕 1:1 처럼 서버 문이 열릴 때만 서서 레이아웃 줄 수(아홉)는 그대로.
+    #expect(MiniGameDuelDoor.sidebarDoors == [.gomoku, .chess, .tetris, .rummy, .reversi, .mahjong, .crossyDuel, .alkkagi, .hillDuel, .bumpSoccer, .tankDuel])
     #expect(MiniGameWindowLayout.sidebarDuelRows == 9)
     // 내린 문에 신청 점이 서도 칸이 굴러가지 않는다(겨눌 줄이 없다) — 기준선: 알까기 점은 굴린다.
     #expect(MiniGameDuelInvites.scrollTarget(from: nil, to: MiniGameDuelInvites(yut: true, tug: true)) == nil)

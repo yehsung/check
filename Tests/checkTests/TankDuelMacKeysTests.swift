@@ -120,9 +120,10 @@ struct TankDuelMacKeysTests {
             TankDuelInviteBanner(room: row, onJoin: {}, onDecline: {}, onOpen: {}, blockReason: "그룹에서 막은 게임이에요")
                 .frame(width: CheckMenuView.contentColumnWidth).padding(8)
                 .background(Color(red: 0.11, green: 0.12, blue: 0.15)).environment(\.colorScheme, .dark), scale: 2))
-        // 자물쇠 Label 은 글 줄보다 반 pt 높다(축구 띠와 같다) — 1pt 안 · 예산 안이면 된다.
-        #expect(blocked.pixelsWide == Int(sizes[0].width) && abs(blocked.pixelsHigh - Int(sizes[0].height)) <= 2,
-                "막힘 띠의 크기가 달라졌다(\(blocked.pixelsWide)×\(blocked.pixelsHigh) vs \(sizes[0]))")
+        // 0.4.8 셋째 판 띠(DuelInviteBannerCard · decl-03): 둘째 줄(판돈 · 막힌 까닭 · 외 N건)이 있을 때만 한 줄 높다 —
+        // 막힌 띠는 둘째 줄이 생겨 판돈 없는 띠보다 높을 수 있다. 폭은 같고, 높이는 팝오버가 같은 술어(hasSecondLine)로 잡는다.
+        #expect(blocked.pixelsWide == Int(sizes[0].width), "막힘 띠의 폭이 달라졌다(\(blocked.pixelsWide) vs \(sizes[0].width))")
+        #expect(DuelInviteBannerCard<EmptyView>.hasSecondLine(stake: row.stake, moreCount: 0, blockReason: "그룹에서 막은 게임이에요"))
         #expect(Double(blocked.pixelsHigh) / 2 - 16 <= Double(CheckMenuView.gomokuInviteBannerHeight) + 1, "막힘 띠가 높이 예산을 넘는다")
     }
 }

@@ -128,7 +128,7 @@ struct V04xxTankDuelRoundTripTests {
         #expect(hub.delivered > 100)
         // 결과 카드: 정산된 판돈 0 판 — 아랫줄 '판돈 없는 판 · 전적에 남아요'(RULES §3.1) · 점수 밑 상대 이름표는 '상대'(연습 '컴퓨터' 아님).
         for s in [a, b] {
-            let result = try #require(TankDuelStage.scene(store: s, now: clock.up).result)
+            let result = try #require(s.scene(at: clock.up).result)
             #expect(result.footnote == "판돈 없는 판 · 전적에 남아요" && result.theirsCaption == "상대" && result.headline == nil)
         }
     }
@@ -154,7 +154,7 @@ struct V04xxTankDuelRoundTripTests {
         for s in [a, b] {
             let match = try #require(s.match)
             #expect(match.isVoid && match.rubyDelta == 0 && match.endReason == .voidDispute)
-            let scene = TankDuelStage.scene(store: s, now: clock.up)
+            let scene = s.scene(at: clock.up)
             #expect(scene.result?.headline == TankDuelText.voidHeadline)
             // 아랫줄은 까닭 줄과 겹치지 않는다(판돈 0 무효 — '전적에 남지 않아요'는 까닭 줄이 이미 말함) · 점수 밑 이름표는 '상대'.
             #expect(scene.result?.footnote == "판돈 없는 판이에요")
@@ -272,7 +272,7 @@ struct V04xxTankDuelRoundTripTests {
         for s in [a, b] {
             let match = try #require(s.match)
             #expect(match.endReason == .slowLink && match.outcome == .draw && match.rubyDelta == 0)
-            let scene = TankDuelStage.scene(store: s, now: clock.up)
+            let scene = s.scene(at: clock.up)
             #expect(scene.result?.reason == "연결이 느려 판을 시작하지 않았어요")
         }
         #expect(a.session == nil, "판이 서지 않았다")

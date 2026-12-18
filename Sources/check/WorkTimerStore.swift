@@ -5101,6 +5101,8 @@ extension WorkTimerStore {
             // 언덕 드라이브 1:1 맥 배선은 가지 feat/hill-drive-1206(0e7a0174) 몫이다 — 이 폰 가지에서는 맥이 받지 않는다(합칠 때 그쪽 줄로 갈음).
             case .hillDuel: break
             case .bumpSoccer: await self.bumpSoccerDuel.adoptRoomMatch(matchID)
+            // 아잉 탱크 1:1 맥 배선은 맥 0.4.9 합침 가지(games/tank-into-0409-1218) 몫이다 — 이 폰 가지에서는 맥이 받지 않는다(합칠 때 그쪽 줄로 갈음).
+            case .tankDuel: break
             }
         }
     }

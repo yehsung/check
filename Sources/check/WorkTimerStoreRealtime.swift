@@ -357,6 +357,9 @@ extension WorkTimerStore {
             case .bumpSoccerSignal:
                 // 박치기 축구 1:1 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
                 bumpSoccerDuel.handleSignal()
+            case .tankDuelSignal:
+                // 아이폰 1.0.27 합침 가지: 이 가지의 맥 소스에는 탱크 1:1 창이 없다(맥 탱크는 0.4.9 가지) — 초인종은 듣고 버린다.
+                break
             case .megaphoneSignal:
                 // 확성기 신호(2026-10-30)도 조회뿐이다(소비 아님 — 줄의 소비는 같은 묶음의 `ring` 이 맡는다). 근무 게이트가 없다:
                 // 배너는 근무 밖에서도 뜬다. 스로틀도 없다 — 겹친 호출은 배너 스토어가 하나로 모은다.

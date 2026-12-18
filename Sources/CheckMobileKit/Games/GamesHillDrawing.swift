@@ -357,6 +357,20 @@ enum GamesHillDrawing {
 
     static func drawGround(_ c: inout GraphicsContext, palette: GamesHillPalette, frame: GamesHillFrame, game: HillGame) {
         let (firstIndex, points) = groundPoints(frame: frame, terrain: game.terrain)
+        // 묘기 코스(12-18): 고리 뒤 → 골짜기 · 다리 밑 어둠 → 끊긴 땅 줄들 → 물 · 가속 판 · 다리. 고전 코스는 한 줄 그대로.
+        let view = HillStuntProjection(ppm: frame.ppm, height: logicalHeight, sx: { frame.sx($0) }, sy: { frame.sy($0) })
+        let ink = HillStuntInk(dirt: palette.dirt.color, dirtLit: palette.dirtLit.color, grass: palette.grass.color,
+                               grassLight: palette.grassLight.color, glow: palette.glow.color)
+        HillStuntDrawing.drawBack(&c, game: game, view: view, width: logicalWidth, ink: ink)
+        HillStuntDrawing.drawVoids(&c, game: game, firstNode: firstIndex, count: points.count, view: view, ink: ink)
+        for run in HillStuntDrawing.runs(firstNode: firstIndex, points: points, course: game.terrain.stunt) where run.points.count >= 2 {
+            drawGroundRun(&c, palette: palette, firstIndex: run.firstNode, points: run.points)
+        }
+        HillStuntDrawing.drawFront(&c, game: game, view: view, width: logicalWidth, ink: ink)
+    }
+
+    /// 끊긴 데 없는 땅 한 줄(흙 · 결 · 자갈 · 풀 — 설계서 §4).
+    static func drawGroundRun(_ c: inout GraphicsContext, palette: GamesHillPalette, firstIndex: Int64, points: [CGPoint]) {
         guard let first = points.first, let last = points.last else { return }
         var surface = Path()
         surface.addLines(points)

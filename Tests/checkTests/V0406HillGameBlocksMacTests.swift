@@ -41,11 +41,11 @@ private let ggInvite = "bbbbbbbb-0000-4000-8000-0000000000bb"
 private func ggLobby() throws -> HillDuelLobbyResponse {
     let json = """
     {"status": "ok", "server_now_ms": 1800000000000, "stakes": [3, 5, 10], "goal_m": 1000, "limit_s": 180,
-     "terrain_version": 1, "physics_version": 1,
+     "terrain_version": 2, "physics_version": 2,
      "me": {"ruby_balance": 50, "wins": 4, "losses": 2, "draws": 1, "active_match_id": null,
             "incoming": [{"match_id": "bbbbbbbb-0000-4000-8000-0000000000bb",
                           "from": {"id": "\(hdwPeer)", "display_name": "시험사용자2", "character": "fox"}, "stake": 3,
-                          "expires_at_ms": 1800000060000, "terrain_version": 1, "physics_version": 1}],
+                          "expires_at_ms": 1800000060000, "terrain_version": 2, "physics_version": 2}],
             "outgoing": null},
      "users": [{"id": "00000000-0000-4000-8000-0000000000b1", "display_name": "막힌사람", "avatar_url": null, "character": "aing",
                 "is_working": false, "in_match": false, "capable": true, "focus_mode": false, "game_blocked": true},

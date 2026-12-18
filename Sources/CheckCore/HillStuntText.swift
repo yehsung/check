@@ -25,6 +25,11 @@ package enum HillStuntText {
         return line == "앗!" || line == "풍덩!"
     }
 
+    /// 시작 카드 둘째 줄(묘기 코스 — 시험판 그대로). 고전 코스면 nil(앱의 원래 설명 줄).
+    package static func startLine(_ course: HillGame.Course) -> String? {
+        course == .stunt ? "공중에서 한 바퀴 돌면 커피 +20%" : nil
+    }
+
     /// 판 위에 잠깐 뜨는 말(1.2초). 한 바퀴 · 느려서 튕김.
     package static func pop(_ kind: HillGame.Event.Kind) -> String? {
         switch kind {

@@ -73,7 +73,7 @@ private func hgbUsersLobby(blockedField: String? = nil) -> String {
     let mark = blockedField.map { ", \"game_blocked\": \($0)" } ?? ""
     return """
     {"status": "ok", "server_now_ms": 1800000000000, "stakes": [3, 5, 10], "goal_m": 1000, "limit_s": 180,
-     "terrain_version": 1, "physics_version": 1,
+     "terrain_version": 2, "physics_version": 2,
      "me": {"ruby_balance": 50, "wins": 1, "losses": 0, "draws": 0, "active_match_id": null, "incoming": [], "outgoing": null},
      "users": [
        {"id": "\(hgbPeer)", "display_name": "구름빵", "capable": true, "in_match": false, "focus_mode": false},

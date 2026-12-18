@@ -28,6 +28,8 @@ private func hrMake(_ label: String, clock: HDSClock) -> HillDuelStore {
     let owner = HDSHost(service: service, userID: hdwMe)
     HRRetention.hosts.append(owner)
     let store = HillDuelStore()
+    // 가속만 밟는 대본(1,000 m 결승 · 넘어짐 한 번)은 고전 코스 판에서 잰다 — 묘기 코스는 HillStuntGoldenTests.
+    store.course = .classic
     store.attach(host: owner)
     store.clock = { [clock] in Date(timeIntervalSince1970: clock.wall) }
     store.uptime = { [clock] in clock.up }
@@ -42,11 +44,12 @@ private func hrMake(_ label: String, clock: HDSClock) -> HillDuelStore {
 
 /// 상대 엔진(같은 씨앗 · 같은 규칙). `gasAfter` 초 뒤부터 가속을 밟는다.
 private struct HROpponent {
-    var game = HillGame(seed: hrSeed, mode: .duel(goalMeters: 1_000, limitTicks: 180 * HillGame.stepsPerSecond))
+    var game: HillGame
     let gasAfterTicks: Int
     var seq = 0
 
-    init(gasAfter seconds: Double) {
+    init(gasAfter seconds: Double, course: HillGame.Course = .classic) {
+        game = HillGame(seed: hrSeed, mode: .duel(goalMeters: 1_000, limitTicks: 180 * HillGame.stepsPerSecond), course: course)
         gasAfterTicks = Int((seconds * Double(HillGame.stepsPerSecond)).rounded())
         game.action()
     }
@@ -72,9 +75,10 @@ private final class HRRace {
     var feedsFrames: Bool
     private(set) var at: Double   // 출발 기준 초(음수 = 카운트다운)
 
-    init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, feedsFrames: Bool = true) throws {
+    init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, feedsFrames: Bool = true, course: HillGame.Course = .classic) throws {
         let clock = HDSClock()
         let store = hrMake(label, clock: clock)
+        store.course = course
         let nowMs = clock.wallMs
         let state = try hdwDecode(HillDuelStatePayload.self, hdwStateJSON(nowMs: nowMs, startMs: nowMs + 3_000, stake: 5, opSeq: 1))
         self.clock = clock
@@ -82,7 +86,7 @@ private final class HRRace {
         start = clock.up + 3
         at = -3
         self.myGasAfter = myGasAfter
-        opponent = HROpponent(gasAfter: opponentGasAfter)
+        opponent = HROpponent(gasAfter: opponentGasAfter, course: course)
         self.feedsFrames = feedsFrames
         store.applyState(state)
         if myGasAfter == 0 { store.pedal(gas: true, down: true) }   // 카운트다운 중에 밟아 둔다(출발과 함께 간다)
@@ -281,6 +285,45 @@ struct V04xxHillDuelRenderTests {
         let carBand = CGRect(x: size.width / 2 - 70, y: size.height / 2 + 10, width: 140, height: 60)
         let onCar = diff.filter { carBand.contains(CGPoint(x: $0.x, y: $0.y)) }
         #expect(Double(onCar.count) <= Double(diff.count) * 0.05, "숫자가 출발선의 차를 덮는다(\(onCar.count)/\(diff.count))")
+        race.store.reset()
+    }
+
+    /// 12-18 묘기 코스 1:1(디자인 확인 장): 앱의 1:1 은 묘기 코스(HillCourse.current)다. 둘 다 가속 — 조각(점프대 · 웅덩이 등)이
+    /// 화면에 선 첫 때를 찍는다. PNG `stunt-race`(CHECK_HILL_STUNT_RENDER_DIR 이 있으면 그 폴더에도).
+    @Test
+    func stuntCourseRace() throws {
+        #expect(HillCourse.current == .stunt)
+        let race = try HRRace("stunt-race", myGasAfter: 0.3, opponentGasAfter: 0, course: HillCourse.current)
+        var shotAt: Double?
+        var t = 1.0
+        while t <= 30 {
+            race.run(to: t)
+            if let game = race.store.game, let course = game.terrain.stunt, game.phase == .running, race.shot.respawnSeconds == nil {
+                let frame = HillFrame(game: game)
+                let onScreen = course.zones.contains { z in
+                    let feature: Int? = switch z.piece {
+                    case .kicker, .pit: z.lipN
+                    case .bridge: z.anchorN
+                    case .loop: z.entryN
+                    default: nil
+                    }
+                    guard let feature else { return false }
+                    let x = frame.sx(CGFloat(feature) * 0.5)
+                    return x > 190 && x < HillDrawing.logicalWidth - 40
+                }
+                if onScreen { shotAt = t; break }
+            }
+            t += 0.2
+        }
+        #expect(shotAt != nil, "30초 안에 점프대 · 웅덩이 · 다리 · 고리가 화면에 서는 때를 못 찾았다")
+        let game = try #require(race.store.game)
+        #expect(game.course == .stunt && game.terrain.stunt != nil)
+        let panel = try hrPanel(race)
+        hrSave(panel, "stunt-race")
+        if let dir = ProcessInfo.processInfo.environment["CHECK_HILL_STUNT_RENDER_DIR"],
+           let png = panel.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("mac-duel-race.png"))
+        }
         race.store.reset()
     }
 
@@ -684,7 +727,7 @@ struct V04xxHillDuelRenderTests {
         func row(name: String, stake: Int) -> HillDuelInviteRow {
             HillDuelInviteRow(matchId: "bbbbbbbb-0000-4000-8000-0000000000bb",
                               from: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "fox"),
-                              stake: stake, expiresAtMs: nowMs + 41_200, terrainVersion: 1, physicsVersion: 1)
+                              stake: stake, expiresAtMs: nowMs + 41_200, terrainVersion: 2, physicsVersion: 2)
         }
         let paid = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 5), serverNowMs: nowMs)
         let free = HillDuelIncomingRow(store: store, row: row(name: "구름빵", stake: 0), serverNowMs: nowMs)
@@ -797,7 +840,7 @@ struct V04xxHillDuelRenderTests {
         func row(name: String?, stake: Int) -> HillDuelInviteRow {
             HillDuelInviteRow(matchId: "bbbbbbbb-0000-4000-8000-0000000000bb",
                               from: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "fox"),
-                              stake: stake, expiresAtMs: 1_800_000_041_200, terrainVersion: 1, physicsVersion: 1)
+                              stake: stake, expiresAtMs: 1_800_000_041_200, terrainVersion: 2, physicsVersion: 2)
         }
         let paid = HillDuelInviteBanner(room: row(name: "구름빵", stake: 5), onJoin: {}, onDecline: {}, onOpen: {})
         let free = HillDuelInviteBanner(room: row(name: "구름빵", stake: 0), onJoin: {}, onDecline: {}, onOpen: {})
@@ -834,7 +877,7 @@ struct V04xxHillDuelRenderTests {
         func row(name: String, stake: Int) -> HillDuelInviteRow {
             HillDuelInviteRow(matchId: "cccccccc-0000-4000-8000-0000000000cc",
                               to: HillDuelPeerRow(id: hdwPeer, displayName: name, character: "aing"),
-                              stake: stake, expiresAtMs: nowMs + 50_200, terrainVersion: 1, physicsVersion: 1)
+                              stake: stake, expiresAtMs: nowMs + 50_200, terrainVersion: 2, physicsVersion: 2)
         }
         let paid = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 5), serverNowMs: nowMs)
         let free = HillDuelOutgoingRow(store: store, row: row(name: "받는사람", stake: 0), serverNowMs: nowMs)

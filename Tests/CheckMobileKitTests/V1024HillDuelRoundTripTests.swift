@@ -133,7 +133,7 @@ final class HDPRServer: @unchecked Sendable {
         if let m = match {
             if m.status == "pending", now < m.createdAt + 60_000 {
                 let row: [String: Any] = ["match_id": m.id, "stake": m.stake, "expires_at_ms": m.createdAt + 60_000,
-                                          "terrain_version": 1, "physics_version": 1,
+                                          "terrain_version": 2, "physics_version": 2,
                                           "from": ["id": m.challenger, "display_name": "도전자", "character": "fox"],
                                           "to": ["id": m.opponent, "display_name": "받는사람", "character": "aing"]]
                 if m.opponent == caller { incoming.append(row) }
@@ -147,7 +147,7 @@ final class HDPRServer: @unchecked Sendable {
         }
         let record: Any = users ? (0 as Any) : (NSNull() as Any)
         return ["status": "ok", "server_now_ms": now, "stakes": [3, 5, 10], "goal_m": goalM, "limit_s": limitS,
-                "terrain_version": 1, "physics_version": 1,
+                "terrain_version": 2, "physics_version": 2,
                 "me": ["ruby_balance": ruby[caller] ?? 0, "wins": record, "losses": record,
                        "draws": record, "active_match_id": active, "incoming": incoming, "outgoing": outgoing],
                 "users": users ? others : []]
@@ -276,7 +276,7 @@ final class HDPRServer: @unchecked Sendable {
             ? (["me_m": m.players[caller]?.dist ?? 0, "opponent_m": m.players[peer]?.dist ?? 0] as Any) : (NSNull() as Any)
         let seedValue: Any = m.acceptedAt == nil ? (NSNull() as Any) : (seed as Any)
         return ["match_id": m.id, "status": m.status, "stake": m.stake, "seed": seedValue,
-                "terrain_version": 1, "physics_version": 1, "goal_m": goalM, "limit_s": limitS, "server_now_ms": now,
+                "terrain_version": 2, "physics_version": 2, "goal_m": goalM, "limit_s": limitS, "server_now_ms": now,
                 "accepted_at_ms": m.acceptedAt ?? NSNull(), "ready_deadline_ms": m.acceptedAt.map { $0 + 30_000 } ?? NSNull(),
                 "start_at_ms": m.startAt ?? NSNull(), "end_at_ms": end ?? NSNull(), "grace_end_ms": end.map { $0 + 3_000 } ?? NSNull(),
                 "finished_at_ms": m.finishedAt ?? NSNull(), "report_ms": 1_000, "checkpoint_ms": 3_000, "silence_ms": 15_000,
@@ -294,6 +294,8 @@ private func hdprStore(server: HDPRServer, clock: HDPClock, userID: String, labe
     let owner = HDPHost(service: BaseStub.makeService(host: host), userID: userID)
     HDPRetention.hosts.append(owner)
     let store = HillDuelStore()
+    // 가속만 밟는 대본(1,000 m 결승 · 넘어짐 한 번)은 고전 코스 판에서 잰다 — 묘기 코스는 HillStuntGoldenTests.
+    store.course = .classic
     store.attach(host: owner)
     store.clock = { [clock] in Date(timeIntervalSince1970: clock.wall) }
     store.uptime = { [clock] in clock.up }

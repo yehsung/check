@@ -22,7 +22,7 @@ func hdwStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
                   seed: String = "20261206", meReady: Bool = true, opReady: Bool = true, meSeq: Int = 1, meDist: Int = 0,
                   opDist: Int = 0, meGoalMs: Double? = nil, meOutMs: Double? = nil, opGoalMs: Double? = nil, opOutMs: Double? = nil,
                   result: String? = nil, winner: String? = nil, reason: String? = nil, finalMe: Int? = nil, finalOp: Int? = nil,
-                  myDevice: String? = "this", frames: Bool = true, terrain: Int = 1, physics: Int = 1, matchID: String = hdwMatch,
+                  myDevice: String? = "this", frames: Bool = true, terrain: Int = 2, physics: Int = 2, matchID: String = hdwMatch,
                   ruby: Int = 47, goalM: Int = 1_000, limitS: Int = 180, opSeq: Int = 4, finishedMs: Double? = nil) -> String {
     func num(_ v: Double?) -> String { v.map { String(format: "%.0f", $0) } ?? "null" }
     func str(_ v: String?) -> String { v.map { "\"\($0)\"" } ?? "null" }
@@ -52,17 +52,17 @@ func hdwAction(_ status: String = "ok", state: String? = nil, extra: String = ""
 
 func hdwLobbyJSON(nowMs: Double = 1_800_000_000_000, users: Bool = true, incoming: [(id: String, from: String, name: String, expires: Double)] = [],
                   outgoing: (id: String, to: String, expires: Double)? = nil, active: String? = nil, stakes: String = "[3, 5, 10]",
-                  terrain: Int = 1, physics: Int = 1) -> String {
+                  terrain: Int = 2, physics: Int = 2) -> String {
     let inc = incoming.map { row in
         """
         {"match_id": "\(row.id)", "from": {"id": "\(row.from)", "display_name": "\(row.name)", "character": "fox"}, "stake": 3,
-         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 1, "physics_version": 1}
+         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 2, "physics_version": 2}
         """
     }.joined(separator: ",")
     let out = outgoing.map { row in
         """
         {"match_id": "\(row.id)", "to": {"id": "\(row.to)", "display_name": "받는사람", "character": "aing"}, "stake": 5,
-         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 1, "physics_version": 1}
+         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 2, "physics_version": 2}
         """
     } ?? "null"
     let people = users ? """
@@ -142,7 +142,7 @@ struct V04xxHillDuelWireTests {
         #expect(try text(HillDuelReportRequest(pMatchId: hdwMatch, pSeq: 7, pDistM: 431, pOut: true))
                 == "{\"p_dist_m\":431,\"p_match_id\":\"\(hdwMatch)\",\"p_out\":true,\"p_protocol\":1,\"p_seq\":7}")
         #expect(try text(HillDuelChallengeRequest(pOpponent: hdwPeer, pStake: 5))
-                == "{\"p_opponent\":\"\(hdwPeer)\",\"p_physics_version\":\(HillCar.hillPhysicsVersion),\"p_protocol\":1,\"p_stake\":5,\"p_terrain_version\":\(HillTerrain.hillTerrainVersion)}")
+                == "{\"p_opponent\":\"\(hdwPeer)\",\"p_physics_version\":\(HillDuelWire.physicsVersion),\"p_protocol\":1,\"p_stake\":5,\"p_terrain_version\":\(HillDuelWire.terrainVersion)}")
         #expect(try text(HillDuelRespondRequest(pMatchId: hdwMatch, pAccept: false)).contains("\"p_accept\":false"))
         #expect(try text(HillDuelRankingRequest()) == "{\"p_protocol\":1}")
         #expect(try text(HillDuelRankingRequest(pScope: "global")) == "{\"p_protocol\":1,\"p_scope\":\"global\"}")

@@ -156,7 +156,8 @@ struct GamesRummyResultView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                GamesResultActions(againTitle: GamesRummyText.playAgain,
+                // 〔게임 스위치 12-12〕 꺼진 큐브면 [다시 하기](새 탁자)를 숨긴다 — 로비로만.
+                GamesResultActions(againTitle: rummy.isSwitchedOff ? nil : GamesRummyText.playAgain,
                                    againDisabled: !GamesRummyResultPlan.canPlayAgain(isWorking: rummy.isWorking, blockedBy: block),
                                    lobbyTitle: GamesRummyText.toLobby,
                                    onLobby: { rummy.dismissResult() },

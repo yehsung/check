@@ -212,11 +212,11 @@ struct MessagesListView: View {
                                               peerDeleted: store.isPeerDeleted(row.peerUserID))
                         }
                         .buttonStyle(.plain)
-                        // 한 그룹 안의 줄(시안 B) — 시스템 절 모양을 쓰지 않는다. 구분선은 이름 글자 시작점부터.
+                        // 한 그룹 안의 줄(시안 B) — 시스템 절 모양을 쓰지 않는다. 구분선은 글 시작점부터(1.0.26 — 16 + 52 + 14 = 82).
                         .cardSegmentRow(
                             .of(index: offset, count: rows.count),
-                            padding: EdgeInsets(top: MessagesThreadRow.verticalPadding, leading: MobileTheme.cardPadding,
-                                                bottom: MessagesThreadRow.verticalPadding, trailing: MobileTheme.cardPadding),
+                            padding: EdgeInsets(top: MessagesThreadRow.verticalPadding, leading: MessagesListRowLayout.sidePadding,
+                                                bottom: MessagesThreadRow.verticalPadding, trailing: MessagesListRowLayout.sidePadding),
                             dividerLeading: dividerLeading
                         )
                     }
@@ -313,16 +313,20 @@ private struct MessagesCompactLabelStyle: LabelStyle {
     }
 }
 
-/// 목록 한 줄(〔새 디자인 3단계 · C09〕 두 줄 줄 56 — 그룹 대화방 줄과 한 꼴). 값은 전부 `MessagesThreadItem` 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
-/// 얼굴 40(사진 우선) · 이름 `type16` 500(안 읽음 600) · 시각 `type12` `label3Text`(안 읽음 `accent`) · 미리보기 `type15` `label2` 한 줄 · 숫자 배지(C07).
+/// 목록 한 줄(〔1.0.26 · 새 줄 — 대표 결재 #d_O5VZQj1ukw0m · 인계 msglist-1217〕 줄 76 — 그룹 대화방 줄과 한 꼴 · 값은 `MessagesListRowLayout`).
+/// 값은 전부 `MessagesThreadItem` 이 미리 정한다 — 이 뷰는 조건을 세지 않는다.
+/// 얼굴 52(사진 우선 · 근무 점은 얼굴 비율 그대로) · 사이 14 · 이름 `type17`(17/600 늘 · `label` · 한 줄 말줄임) + 집중 칩 ·
+/// 마지막 대화 `type15Plain`(15/400) `label3Text`(안 읽은 줄만 `label2`) 한 줄 · 오른쪽 열: 시각 `type13Plain`(13/400) `label3Text` 늘
+/// (강조색 · 굵게 안 씀) + 아래 6 숫자 배지 20. 지역 칩(서울 · 부산)은 목록에서 뺐다 — 보이스오버는 그대로 읽는다(대화 머리 · 프로필도 그대로).
+/// 오른쪽 열은 시안(`mock/gen.py` `.meta` — 세로 가운데 · 사이 6)대로 줄 가운데에 선다: 배지가 있으면 시각이 이름 줄 높이, 없으면 줄 가운데.
 struct MessagesThreadRow: View {
-    static let avatarBase: CGFloat = 40
-    /// 위아래 여백(얼굴 40 + 8 + 8 = 줄 56).
-    static let verticalPadding: CGFloat = 8
+    static let avatarBase: CGFloat = MessagesListRowLayout.face
+    /// 위아래 여백(얼굴 52 + 12 + 12 = 줄 76).
+    static let verticalPadding: CGFloat = MessagesListRowLayout.verticalPadding
 
-    /// 줄 사이 구분선이 시작하는 곳(카드 왼쪽에서) — 이름 글자 줄에 맞춘다(안쪽 여백 16 + 아바타 + 사이 12).
+    /// 줄 사이 구분선이 시작하는 곳(카드 왼쪽에서) — 글 시작에 맞춘다(안쪽 여백 16 + 아바타 + 사이 14 = 기본 글자 크기 82).
     static func dividerLeading(avatarSide: CGFloat) -> CGFloat {
-        MobileTheme.cardPadding + avatarSide + 12
+        MessagesListRowLayout.dividerLeading(faceSide: avatarSide)
     }
 
     let row: MessagesThreadItem
@@ -335,11 +339,11 @@ struct MessagesThreadRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    /// 미리보기는 한 줄(C09 — 줄 높이 56), 손쉬운 사용 글자 크기에서는 두 줄 — 한 줄이면 네 글자 뒤 말줄임이 됐다(AX3 실측).
-    private var previewLines: Int { dynamicTypeSize.isAccessibilitySize ? 2 : 1 }
+    /// 미리보기는 한 줄(줄 높이 76), 손쉬운 사용 글자 크기에서는 두 줄 — 한 줄이면 네 글자 뒤 말줄임이 됐다(AX3 실측).
+    private var previewLines: Int { MessagesListRowLayout.previewLines(accessibilitySize: dynamicTypeSize.isAccessibilitySize) }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: MessagesListRowLayout.faceTextGap) {
             // 〔1.0.25 · F16 — 대표 #d_xmRAvukTIJBd "탈퇴한 사람은 '탈' 글자"〕 탈퇴한 상대면 얼굴 표 열쇠 · 사진을 비운다 — 기기의 캐릭터 표에
             // 옛 착용값이 남아 있어도 캐릭터가 서지 않는다(안드로이드 판 14 · 맥과 같다). 이름 · 색 씨앗 = '탈퇴한 사용자'.
             PersonAvatar(
@@ -347,28 +351,27 @@ struct MessagesThreadRow: View {
                 status: peerDeleted ? nil : presence?.status,
                 url: DeletedPersonFace.photoURL(row.peerAvatarURL, deleted: peerDeleted),
                 userID: DeletedPersonFace.lookupUserID(row.peerUserID, deleted: peerDeleted),
-                size: Self.avatarBase
+                size: Self.avatarBase,
+                statusDotRatio: MessagesListRowLayout.statusDotRatio
             )
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    PersonName(row.peerName, center: presence?.center, chips: PersonName.focusChips(isFocused: isFocused),
-                               font: row.isUnread ? MobileTheme.type16Strong : MobileTheme.type16)
-                    Spacer(minLength: 4)
-                    Text(row.timeText)
-                        .font(row.isUnread ? MobileTheme.type12 : MobileTheme.type12Regular)
-                        .monospacedDigit()
-                        .foregroundStyle(row.isUnread ? MobileTheme.accent : MobileTheme.label3Text)
-                        .fixedSize()
-                }
-                HStack(alignment: .center, spacing: 8) {
-                    Text(row.previewText)
-                        .font(MobileTheme.type15)
-                        .foregroundStyle(MobileTheme.label2)
-                        .lineLimit(previewLines)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let countBadge = row.countBadge {
-                        MessagesCountBadge(text: countBadge)
-                    }
+            VStack(alignment: .leading, spacing: MessagesListRowLayout.namePreviewGap) {
+                // 이름 옆은 집중 칩만(지역 칩 `center:` 은 목록에서 뺐다 — 1.0.26).
+                PersonName(row.peerName, chips: PersonName.focusChips(isFocused: isFocused),
+                           font: MobileTheme.type17, singleLine: true)
+                Text(row.previewText)
+                    .font(MobileTheme.type15Plain)
+                    .foregroundStyle(row.isUnread ? MobileTheme.label2 : MobileTheme.label3Text)
+                    .lineLimit(previewLines)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .trailing, spacing: MessagesListRowLayout.timeBadgeGap) {
+                Text(row.timeText)
+                    .font(MobileTheme.type13Plain)
+                    .monospacedDigit()
+                    .foregroundStyle(MobileTheme.label3Text)
+                    .fixedSize()
+                if let countBadge = row.countBadge {
+                    MessagesCountBadge(text: countBadge)
                 }
             }
         }
@@ -384,19 +387,21 @@ struct MessagesThreadRow: View {
     }
 }
 
-/// 안 읽은 개수 배지(〔새 디자인 3단계〕 C07 `CountBadge` 와 같은 값 — 높이 18 · 좌우 5 · `accentFill` + `onAccentFill` 11/700). 글은 줄 값이
-/// 미리 정한다(`countBadge` — '99+' 등). 시스템 빨강 배지는 탭 막대만 쓴다.
-private struct MessagesCountBadge: View {
+/// 안 읽은 개수 배지(〔1.0.26 · 메시지 탭 목록 줄〕 높이 20 · 좌우 6 · `accentFill` + `onAccentFill` 12/700 — 1:1 줄과 그룹 대화방 줄이 같이 쓴다).
+/// 알림 끈 그룹 방은 `muted` — `fill` + `label2`(C07 조용한 배지와 같은 색). 글은 줄 값이 미리 정한다(`countBadge` · `CountBadgeRule` — '99+' 등).
+/// 시스템 빨강 배지는 탭 막대만 쓴다. 읽는 말은 줄이 정한다(1:1 줄은 `children: .ignore` 한 마디 · 그룹 줄은 `GroupsRules.chatRowAccessibilityText`).
+struct MessagesCountBadge: View {
     let text: String
+    var muted: Bool = false
 
     var body: some View {
         Text(text)
-            .font(MobileTheme.type11.monospacedDigit())
-            .foregroundStyle(MobileTheme.onAccentFill)
+            .font(MobileTheme.type12Bold.monospacedDigit())
+            .foregroundStyle(muted ? MobileTheme.label2 : MobileTheme.onAccentFill)
             .lineLimit(1)
-            .padding(.horizontal, 5)
-            .frame(minWidth: 18, minHeight: 18)
-            .background(Capsule().fill(MobileTheme.accentFill))
+            .padding(.horizontal, MessagesListRowLayout.badgeHorizontalPadding)
+            .frame(minWidth: MessagesListRowLayout.badgeHeight, minHeight: MessagesListRowLayout.badgeHeight)
+            .background(Capsule().fill(muted ? MobileTheme.fill : MobileTheme.accentFill))
             .fixedSize()
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .accessibilityHidden(true)

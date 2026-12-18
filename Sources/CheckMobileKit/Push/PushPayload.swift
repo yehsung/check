@@ -360,14 +360,18 @@ package struct PushPayload: Equatable, Sendable {
 package struct PushAlert: Equatable, Sendable {
     package let title: String?
     package let body: String?
+    /// 〔1.0.26 · 배너 ···〕 알림이 도착한 시각(`UNNotification.date`). 확성기 알림을 **눌러** 다시 띄울 때 24시간 창을 재는 값이다
+    /// (그 확성기를 보낸 때와 거의 같다 — 푸시 본문에는 보낸 시각이 없다). 모르면 nil(= 지금 — 지금까지와 같다).
+    package let deliveredAt: Date?
 
-    package init(title: String?, body: String?) {
+    package init(title: String?, body: String?, deliveredAt: Date? = nil) {
         func clean(_ raw: String?) -> String? {
             guard let text = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             return text
         }
         self.title = clean(title)
         self.body = clean(body)
+        self.deliveredAt = deliveredAt
     }
 
     /// APNs 본문의 `aps.alert`(사전 또는 문자열) → 값. 없으면 nil.

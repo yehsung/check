@@ -17,10 +17,6 @@ struct MessagesMegaphoneSheet: View {
     @State private var editor = MessagesComposerEditorHandle()
     @State private var isComposing = false
     @State private var editorHeight: CGFloat = 44
-    #if DEBUG
-    /// 데모 장면(`-AingCheckDemoMessages megaphonefeed`) — 지난 확성기 쪽 캡처용.
-    @State private var demoFeed = false
-    #endif
 
     var body: some View {
         let mega = store.megaphone
@@ -45,17 +41,8 @@ struct MessagesMegaphoneSheet: View {
                         .font(MobileTheme.type15)
                         .foregroundStyle(MobileTheme.label2)
                         .fixedSize(horizontal: false, vertical: true)
-                    // 지난 확성기(폰 1.0.19 — 맥 작성기 설명 줄 끝의 문과 같은 자리 · 같은 글자). 서버가 모른다고 했을 때만 숨는다.
-                    if store.showsMegaphoneFeedEntry {
-                        NavigationLink {
-                            MessagesMegaphoneFeedView(store: store)
-                        } label: {
-                            Text(MegaphoneFeedText.entryLink)
-                                .font(MobileTheme.type15Strong)
-                                .foregroundStyle(MobileTheme.accent)
-                        }
-                        .buttonStyle(.plain)
-                    }
+                    // 〔1.0.26〕 설명 아래 '지난 확성기 ›' 문은 뺐다(대표 #d_UMZl7FceLmbN "지난 확성기 내역 보여주는거 너무 난잡하다. 하지말자").
+                    // 지난 확성기 페이지는 그룹 설정의 그룹장 · 부그룹장용 '지난 확성기 내리기 ›'(`GroupDestination.megaphoneFeed`)로만 연다.
                     field(mega)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(mega.infoLine(now: now))
@@ -89,17 +76,13 @@ struct MessagesMegaphoneSheet: View {
                 }
             }
             .sheetCloseButton { dismiss() }
-            #if DEBUG
-            .navigationDestination(isPresented: $demoFeed) { MessagesMegaphoneFeedView(store: store) }
-            .onAppear { if MessagesDemoLaunch.opensMegaphoneFeed(isDemo: store.context.isDemo) { demoFeed = true } }
-            #endif
         }
         .onAppear {
             // 〔1.0.20〕 보낼 그룹을 모드에 맞춘 뒤 연다 — open 이 읽는 정보(`megaphone_info`)가 그 그룹 값이어야 한다.
+            // 〔1.0.26〕 '지난 확성기' 문을 다시 세우던 `megaphoneFeed.rearm()` 은 문과 함께 뺐다 — 그룹 설정 페이지는 열 때마다
+            // `feed.open()` 이 첫 쪽을 다시 묻는다(닫힘 기억과 상관없이).
             store.syncMegaphoneTeamForMode()
             mega.open()
-            // 작성기를 여는 순간(다음 자연스러운 진입) — 닫혔던 '지난 확성기' 문을 모름으로 되돌린다. 요청은 없다(코어 `rearm`).
-            store.megaphoneFeed.rearm()
         }
         .onDisappear { mega.close() }
     }

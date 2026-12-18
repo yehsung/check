@@ -24,6 +24,8 @@ struct GamesAlkkagiScreen: View {
                 GamesAlkkagiWatchView(store: store, watch: watch)
             } else if practicing {
                 GamesAlkkagiPracticeView(onExit: { practicing = false })
+                    // 〔게임 스위치 12-12〕 꺼진 알까기면 연습 [처음부터]를 숨긴다(앱 안 연습도 그 게임 키를 따른다 — 하던 연습은 끝까지).
+                    .environment(\.gamesNewRoundsOff, alkkagi.isSwitchedOff)
             } else {
                 lobby
             }

@@ -70,6 +70,9 @@ package struct MobileContext {
     package let characters: AppUserCharacterStore
     /// 1:1 대기방(폰 1.0.19 — 맥과 같은 코어 `DuelRoomStore`). 앱에 하나 — 여섯 게임 로비가 같은 스토어를 본다(내 방은 어느 게임이든 하나).
     package let duelRooms: DuelRoomStore
+    /// 〔게임 스위치 12-12 · 계약 CONTRACT-game-switch〕 서버가 지금 끈 게임(앱에 하나 — `MobileAppModel` 이 만든다). 게임 탭이 꺼진 칸을 숨기고
+    /// (`GamesStore.hubTiles`) · 링크 · 알림 · 혼자 판 시작이 읽는다. 값이 바뀌면 앱 조립이 열두 게임 스토어의 `isSwitchedOff` 를 맞춘다.
+    package let gameSwitches: GameSwitchStore
 
     package init(
         service: SupabaseWorkService,
@@ -97,7 +100,8 @@ package struct MobileContext {
         links: MobileStoreLinks,
         appearance: MobileAppearanceStore,
         characters: AppUserCharacterStore,
-        duelRooms: DuelRoomStore = DuelRoomStore()
+        duelRooms: DuelRoomStore = DuelRoomStore(),
+        gameSwitches: GameSwitchStore
     ) {
         self.service = service
         self.session = session
@@ -125,6 +129,7 @@ package struct MobileContext {
         self.appearance = appearance
         self.characters = characters
         self.duelRooms = duelRooms
+        self.gameSwitches = gameSwitches
     }
 
     /// 지금 세션 세대. 응답 적용 전에 캡처값과 비교한다.

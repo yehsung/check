@@ -519,7 +519,8 @@ struct GamesChessMatchView: View {
     private func actionRow(match: ChessMatchState, chrome: GamesChessMatchChrome) -> some View {
         switch chrome.actionRow {
         case .finished(let showsPlayAgain):
-            GamesResultActions(againTitle: showsPlayAgain ? GamesChessText.playAgain : nil,
+            // 〔게임 스위치 12-12〕 꺼진 체스면 로봇 판 [다시 두기]도 숨긴다.
+            GamesResultActions(againTitle: showsPlayAgain && !store.isSwitchedOff ? GamesChessText.playAgain : nil,
                                lobbyTitle: GamesChessText.backToLobby,
                                onLobby: { store.backToLobby() }, onAgain: { store.restartAIMatch() })
         case .answerDrawOffer:

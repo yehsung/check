@@ -48,6 +48,8 @@ package enum GroupsText {
     package static let roomMuted = "이 방 알림을 껐어요 · 안 읽은 수만 쌓여요"
     package static let roomUnmuted = "이 방 알림을 다시 켰어요"
     package static let roomEmpty = "아직 글이 없어요 · 첫 인사를 남겨 보세요"
+    /// 대화방 목록 줄 빗금 종의 읽는 말(1.0.25 까지 줄 안 기호 라벨 — 1.0.26 부터 줄 한 마디 `GroupsRules.chatRowAccessibilityText` 가 잇는다).
+    package static let chatRowMutedSpoken = "알림 끔"
     package static let deletedUser = "탈퇴한 사용자"
     package static let hiddenByOperator = "운영자가 가린 글이에요"
     /// 〔1.0.24 · A46〕 그룹장 · 부그룹장이 가린 글 자리표(계약 §2-1 예시 글 그대로 — 부그룹장이 가려도 이 글이다. 누가 가렸는지는 보이지 않는다).

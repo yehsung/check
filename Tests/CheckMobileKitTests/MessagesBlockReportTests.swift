@@ -417,13 +417,14 @@ import Testing
         #expect(conversation.contains("line.entry.isMine ? nil :"), "내 말풍선에도 신고 메뉴가 붙는다")
 
         // 차단을 부르는 파일은 **확인 시트를 지나는 세 UGC 면**뿐이다(스토어 정의 파일 제외):
-        // 1:1 대화 화면 · 오목 채팅 서랍 · 지난 확성기(폰 1.0.19). 확인 없는 차단은 여전히 없다(셋 다 `MessagesBlockConfirmSheet` 가 유일한 입구다).
+        // 1:1 대화 화면 · 오목 채팅 서랍 · 지난 확성기(폰 1.0.19) · 받은 확성기 배너(1.0.26). 확인 없는 차단은 여전히 없다(셋 다 `MessagesBlockConfirmSheet` 가 유일한 입구다).
         let callers = try IntegrationContractTests.files(containing: ["blockPeer("], under: "Sources/CheckMobileKit")
         #expect(callers == [
             "Sources/CheckMobileKit/Games/GamesDuelSafety.swift",
             "Sources/CheckMobileKit/Games/GamesGomokuChat.swift",
             "Sources/CheckMobileKit/Groups/GroupChatViews.swift",
             "Sources/CheckMobileKit/Groups/GroupPersonSheet.swift",
+            "Sources/CheckMobileKit/Messages/MegaphoneBannerOverlay.swift",
             "Sources/CheckMobileKit/Messages/MessagesBlockStore.swift",
             "Sources/CheckMobileKit/Messages/MessagesConversationView.swift",
             "Sources/CheckMobileKit/Messages/MessagesMegaphoneFeedView.swift",
@@ -436,6 +437,10 @@ import Testing
         #expect(feed.contains("MessagesBlockConfirmSheet(") && feed.components(separatedBy: "store.blockPeer(").count - 1 == 1,
                 "지난 확성기의 차단이 확인 시트 한 곳을 지나지 않는다")
         #expect(conversation.components(separatedBy: "store.blockPeer(").count - 1 == 1, "차단을 부르는 자리가 한 곳이 아니다")
+        // 1.0.26 받은 확성기 배너 ···(지난 목록을 빼며 옮긴 자리 — 결재 #d_UMZl7FceLmbN) — 이것도 확인 시트 한 곳만 지난다.
+        let banner = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MegaphoneBannerOverlay.swift")
+        #expect(banner.contains("MessagesBlockConfirmSheet(") && banner.components(separatedBy: "blockPeer(").count - 1 == 1,
+                "배너의 차단이 확인 시트 한 곳을 지나지 않는다")
         // 1.0.25 대결 판 · 대기방 ⋯(F11) — [차단]은 확인 시트 안에서만, [신고하고 차단]은 신고가 받아진 뒤에만(사람 시트와 같은 두 길).
         let duel = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesDuelSafety.swift")
         #expect(duel.contains("MessagesBlockConfirmSheet(") && duel.components(separatedBy: "blockPeer(").count - 1 == 2,

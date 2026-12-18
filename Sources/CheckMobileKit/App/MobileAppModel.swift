@@ -824,6 +824,14 @@ public final class MobileAppModel {
             router.open(.games)
             return
         }
+        // 아잉 탱크 1:1 장면(`games/tank-duel…` — 폰 1.0.27 · 출시 전 실제 화면 결재 캡처)도 같은 꼴. `tank-duel` 은 미니게임 이름(`tank`)이
+        // 아니라 `AingRoute` 가 nil 이다 — 가로채도 잃는 라우트가 없다. 푸는 자리는 `MobileDemoTankDuelRoute(demoRoute:)` 하나다.
+        if let tankDuel = MobileDemoTankDuelRoute(demoRoute: raw) {
+            games.pendingDemoTankDuelScreen = true
+            games.demoTankDuelRoute = tankDuel
+            router.open(.games)
+            return
+        }
         #endif
         guard let route = AingRoute(path: raw) ?? Self.demoOnlyRoute(raw) else { return }
         router.open(route)

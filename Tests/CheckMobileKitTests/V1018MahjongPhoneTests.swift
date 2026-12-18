@@ -127,7 +127,7 @@ struct V1018MahjongPhoneTests {
         // 1:1 언덕 드라이브 · 아잉 윷놀이 · 줄다리기 · 박치기 축구 1:1 입구 넷이 더해져 열하나다(마작 줄이 마지막이 아니게 되어 if 꼴로 섰다).
         let mahjongIf = games.components(separatedBy: "ifhasLiveMahjongSeat{return.mahjong}").count - 1
         let mahjongReturn = games.components(separatedBy: "returnhasLiveMahjongSeat?.mahjong:nil").count - 1
-        #expect(mahjongIf + mahjongReturn == 11, "열한 입구 중 마작을 안 막는 곳이 있다(\(mahjongIf) + \(mahjongReturn))")
+        #expect(mahjongIf + mahjongReturn == 12, "열두 입구(1.0.27 탱크 1:1 포함) 중 마작을 안 막는 곳이 있다(\(mahjongIf) + \(mahjongReturn))")
         #expect(games.contains("+context.mahjong.visibleInvites.count"), "탭 배지가 마작 초대를 안 센다")
         #expect(games.contains("context.mahjong.presentWindow={[weakself]inself?.presentMahjongScreen()}"))
         #expect(games.contains("ifmahjongWantsLandscape{return.landscape}"), "마작 판이 가로로 안 돈다")

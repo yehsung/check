@@ -363,6 +363,14 @@ package final class GamesStore {
     package var demoPhone1018Route: MobileDemoPhone1018Route?
     #endif
 
+    /// 데모 전용: 시작 라우트가 아잉 탱크 1:1 장면(`games/tank-duel…` — 폰 1.0.27)이다. 위 깃발과 같은 규약.
+    package var pendingDemoTankDuelScreen = false
+
+    /// 데모 전용: 그 라우트를 푼 값(로비 · 판 진행 · 결과 — `MobileDemoTankDuelRoute`). 꺼내 비우지 않는다 · 로그아웃 `reset()` 이 비운다.
+    #if DEBUG
+    package var demoTankDuelRoute: MobileDemoTankDuelRoute?
+    #endif
+
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
     @ObservationIgnored package let aiThinker = GamesGomokuAIThinker()
 
@@ -824,12 +832,14 @@ package final class GamesStore {
         pendingDemoRummyScreen = false
         pendingDemoReversiScreen = false
         pendingDemoPhone1018Screen = false
+        pendingDemoTankDuelScreen = false
         #if DEBUG
         demoChessRoute = nil
         demoTetrisRoute = nil
         demoRummyRoute = nil
         demoReversiRoute = nil
         demoPhone1018Route = nil
+        demoTankDuelRoute = nil
         #endif
         syncAIThinker()
     }
@@ -852,6 +862,13 @@ package final class GamesStore {
     package func consumePendingDemoPhone1018Screen() -> Bool {
         guard pendingDemoPhone1018Screen else { return false }
         pendingDemoPhone1018Screen = false
+        return true
+    }
+
+    /// 데모 아잉 탱크 1:1 장면 깃발을 **한 번** 꺼낸다(같은 규약).
+    package func consumePendingDemoTankDuelScreen() -> Bool {
+        guard pendingDemoTankDuelScreen else { return false }
+        pendingDemoTankDuelScreen = false
         return true
     }
 

@@ -20,7 +20,7 @@ struct V1027MissionGoTests {
             MeMissionDestination.daily(game: game, state: .inProgress, isOpen: Self.allOpen)
         }
         for kind in MiniGameKind.allCases {
-            let expected: MeMissionDestination? = kind.isPhoneSupported && !GamesTakedown.hides(kind.rawValue) ? .game(.miniGame(kind)) : nil
+            let expected: MeMissionDestination? = kind.isPhoneSupported && !GamesTakedown.hidesSolo(kind) ? .game(.miniGame(kind)) : nil
             #expect(go(kind.rawValue) == expected, "\(kind.rawValue)")
         }
         // 기준선: 지금 켜진 혼자 넷은 연다(내림 목록이 바뀌어도 이 넷은 폰에 있다).
@@ -37,7 +37,9 @@ struct V1027MissionGoTests {
         }
         // 지금 판의 내림(윷 · 줄 · 언덕 · 탱크)은 누를 수 없다 — 이 빌드엔 없는 게임이다.
         if GamesTakedown.hides(GameBlockKey.yut) { #expect(go("yut") == nil && go("tug") == nil) }
-        if GamesTakedown.hides(GameBlockKey.hill) { #expect(go("hill") == nil && go("tank") == nil) }
+        if GamesTakedown.hides(GameBlockKey.hill) { #expect(go("hill") == nil) }
+        // 〔12-18 탱크 1:1〕 'tank' 키는 1:1 몫으로 열렸지만 혼자 하는 탱크는 `hiddenSolo` 로 숨는다 — 미션 줄도 열지 않는다.
+        if GamesTakedown.hidesSolo(.tank) { #expect(go("tank") == nil) }
         // 맥 표에 없는 1:1 · 모르는 키 · 빈 글자는 없음.
         for game in ["hill_duel", "bump_soccer", "daily_gomoku", "poke", "", "omok"] { #expect(go(game) == nil, "\(game)") }
     }

@@ -14,13 +14,17 @@ struct GamesTankDuelScreen: View {
     @State private var stakeTarget: TankDuelUserRow?
 
     var body: some View {
-        let duel = store.tankDuel
         Group {
-            if duel.match != nil {
-                GamesTankDuelMatchScreen(store: store)
+            #if DEBUG
+            // 데모(출시 전 실제 화면 캡처): 판 진행 · 결과 장면은 기기 안 판을 그린다(`Demo/MobileDemoTankDuelRoute.swift`).
+            if let route = store.demoTankDuelRoute, route.showsBoard {
+                GamesTankDuelDemoMatchScreen(store: store, scene: route.scene)
             } else {
-                lobby
+                content
             }
+            #else
+            content
+            #endif
         }
         .background(MobileTheme.background.ignoresSafeArea())
         .navigationTitle(GamesTankDuelText.title)
@@ -32,6 +36,16 @@ struct GamesTankDuelScreen: View {
         .onDisappear { store.tankDuelScreenDidDisappear() }
         .sheet(item: $stakeTarget) { user in
             GamesTankDuelStakeSheet(store: store, target: user)
+        }
+    }
+
+    /// 판이 있으면 판 화면, 없으면 로비.
+    @ViewBuilder
+    private var content: some View {
+        if store.tankDuel.match != nil {
+            GamesTankDuelMatchScreen(store: store)
+        } else {
+            lobby
         }
     }
 

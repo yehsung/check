@@ -623,10 +623,10 @@ struct TankMacStoreTests {
         #expect(again.tankCheckpoint == 16)
     }
 
-    @Test("그룹 막기(GGL v2): 탱크(혼자뿐)는 고를 수 없는 키 — 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw)")
+    @Test("그룹 막기(GGL v2): 'tank' 키는 아잉 탱크 1:1 몫으로 설정 칸에 선다(12-18 — 공용 코어 · 두 폰 · 맥 0.4.9 시험과 같음)")
     func groupDoesNotLockTank() {
-        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == nil, "탱크가 설정 칸에 남았다")
-        #expect(GameBlockKey.normalized([MiniGameKind.tank.rawValue]).isEmpty, "고를 수 없는 키 하나로 막힘 값이 섰다")
+        #expect(GameBlockKey.name(MiniGameKind.tank.rawValue) == "아잉 탱크", "탱크 1:1 이 설정 칸에 없다")
+        #expect(GameBlockKey.normalized([MiniGameKind.tank.rawValue]) == [MiniGameKind.tank.rawValue], "탱크 1:1 막기 키가 걸러졌다")
     }
 
     @Test("점수 제출(대본 서버): 판 시작이 minigame_start_round(tank) · 끝난 판이 그 토큰으로 minigame_submit_score(tank, 점수) · 상한 넘으면 안 올림")

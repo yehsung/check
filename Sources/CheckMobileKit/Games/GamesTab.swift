@@ -121,6 +121,7 @@ struct GamesTab: View {
             applyDemoRummyRoute()
             applyDemoReversiRoute()
             applyDemoPhone1018Route()
+            applyDemoTankDuelRoute()
             applyDemoSeed()
         }
         // 라우트 계기에서도 꺼낸다 — 탭 막대가 이 탭을 **먼저** 마운트했으면 깃발이 서기 전에 onAppear 가 끝난다.
@@ -131,6 +132,7 @@ struct GamesTab: View {
             applyDemoRummyRoute()
             applyDemoReversiRoute()
             applyDemoPhone1018Route()
+            applyDemoTankDuelRoute()
         }
     }
 
@@ -181,6 +183,13 @@ struct GamesTab: View {
         guard let route = store.demoPhone1018Route else { return }
         store.context.router.push(route.scene.destination, on: .games)
         #endif
+    }
+
+    /// 데모 스크린샷 전용: 시작 라우트가 아잉 탱크 1:1 장면이면 그 화면을 쌓는다(같은 규약 · 폰 1.0.27). 판 진행 · 결과는 화면이 고른다
+    /// (`GamesTankDuelScreen` — `MobileDemoTankDuelRoute.showsBoard`).
+    private func applyDemoTankDuelRoute() {
+        guard store.consumePendingDemoTankDuelScreen() else { return }
+        store.context.router.push(GamesDestination.tankDuel, on: .games)
     }
 
     /// 데모 스크린샷 전용: 로비를 다녀온 상태(`visited`) — 허브 자체는 로비를 부르지 않는다(새 조회 없음).

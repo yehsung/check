@@ -171,7 +171,7 @@ struct GamesChessTextTests {
 
     @Test("막힌 입구는 세 방향 모두 말한다 — 두는 판과 **막힌 입구**를 둘 다 이름으로")
     func oneMatchPerPersonIsSaidInEveryDirection() {
-        #expect(ChessPhoneText.BusyGame.allCases.count == 12, "게임이 열둘이다(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작 — 1.0.18 · 아잉 윷놀이·아잉 줄다리기·1:1 언덕 드라이브·아잉 박치기 축구 1:1 — 1.0.25) — 늘면 문구를 더해라")
+        #expect(ChessPhoneText.BusyGame.allCases.count == 13, "게임이 열셋이다(오목·체스·테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작 — 1.0.18 · 아잉 윷놀이·아잉 줄다리기·1:1 언덕 드라이브·아잉 박치기 축구 1:1 — 1.0.25 · 아잉 탱크 1:1 — 1.0.27) — 늘면 문구를 더해라")
         // 1:1 언덕 드라이브도 '둔다'가 아니라 겨룬다(테트리스 · 길건너 · 알까기와 같은 말) · 이름은 코어 한 곳(맥 1:1 창과 같은 출처).
         #expect(ChessPhoneText.busyTitle(.hillDuel) == "1:1 언덕 드라이브 대결 중이에요")
         #expect(ChessPhoneText.BusyGame.hillDuel.gameName == HillDuelNoticeText.title)
@@ -228,9 +228,9 @@ struct GamesChessTextTests {
                 hints.insert(hint)
             }
         }
-        // 백서른둘 쌍(게임 열둘 — 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작, 1.0.25 아잉 윷놀이 · 아잉 줄다리기 · 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1)이
-        // **백서른둘 문장**이다(한 벌로 접히면 어느 방향은 남의 이름을 말한다).
-        #expect(hints.count == 132, "막힌 입구 안내가 쌍마다 다르지 않다: \(hints.sorted())")
+        // 백쉰여섯 쌍(게임 열셋 — 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작, 1.0.25 아잉 윷놀이 · 아잉 줄다리기 · 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1,
+        // 1.0.27 아잉 탱크 1:1)이 **백쉰여섯 문장**이다(한 벌로 접히면 어느 방향은 남의 이름을 말한다).
+        #expect(hints.count == 156, "막힌 입구 안내가 쌍마다 다르지 않다: \(hints.sorted())")
         #expect(ChessPhoneText.entryBlock(playing: nil) == nil)
         #expect(ChessPhoneText.entryBlockHint(playing: nil, blocked: .chess) == nil)
     }

@@ -69,7 +69,8 @@ package enum MeMissionDestination: Equatable, Sendable {
     private static func gameDestination(_ game: String, isOpen: (GameSwitchKey) -> Bool) -> MeMissionDestination? {
         guard !GamesTakedown.hides(game) else { return nil }
         if let kind = MiniGameKind(rawValue: game) {
-            guard kind.isPhoneSupported, isOpen(kind.switchKey) else { return nil }
+            // 혼자 판만 숨긴 게임(`hiddenSolo` — 12-18 탱크: 1:1 만 연다)도 열지 않는다.
+            guard kind.isPhoneSupported, !GamesTakedown.hidesSolo(kind), isOpen(kind.switchKey) else { return nil }
             return .game(.miniGame(kind))
         }
         guard let duel = duelGames[game], let key = GameSwitchKey(rawValue: game), isOpen(key) else { return nil }

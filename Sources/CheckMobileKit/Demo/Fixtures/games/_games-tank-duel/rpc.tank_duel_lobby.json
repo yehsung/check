@@ -1,0 +1,95 @@
+{
+  "__note": [
+    "아잉 탱크 1:1 로비(폰 1.0.27 출시 전 실제 화면 결재 캡처). 닿는 길: -AingCheckDemoRoute games/tank-duel → 장면 games-tank-duel.",
+    "문: rpc.tank_duel_ios_min_build = 1(열림). 받은 신청 하나(별사탕 · 판돈 없음 · 45초 남음) + 사람 셋 + 전적 2승 1패.",
+    "이름은 지어낸 값(실사용자 이름 금지)."
+  ],
+  "status": "ok",
+  "server_now_ms": 1793699160000,
+  "stakes": [
+    0
+  ],
+  "engine_version": 1,
+  "net_protocol": 1,
+  "rules": {
+    "tick_hz": 60,
+    "regulation_ticks": 5400,
+    "overtime_ticks": 1800,
+    "target_score": 5,
+    "start_intro_ticks": 180,
+    "point_ticks": 45,
+    "respawn_ticks": 45,
+    "overtime_intro_ticks": 90,
+    "turret_step": 6,
+    "shell_bounces": 3,
+    "fire_cool": 60,
+    "max_shells": 5,
+    "cap_seconds": 235
+  },
+  "me": {
+    "ruby_balance": 50,
+    "wins": 2,
+    "losses": 1,
+    "draws": 0,
+    "active_match_id": null,
+    "incoming": [
+      {
+        "match_id": "d0000000-0000-4000-8000-0000000007a1",
+        "stake": 0,
+        "expires_at_ms": 1793699205000,
+        "engine_version": 1,
+        "net_protocol": 1,
+        "from": {
+          "id": "d0000000-0000-4000-8000-000000000701",
+          "display_name": "별사탕",
+          "character": "fox"
+        },
+        "to": {
+          "id": "d0000000-0000-4000-8000-000000000001",
+          "display_name": "아잉러",
+          "character": "aing"
+        }
+      }
+    ],
+    "outgoing": null,
+    "dispute_hold": false
+  },
+  "users": [
+    {
+      "id": "d0000000-0000-4000-8000-000000000701",
+      "display_name": "별사탕",
+      "avatar_url": null,
+      "character": "fox",
+      "is_working": false,
+      "in_match": false,
+      "capable": true,
+      "platform": "android",
+      "focus_mode": false,
+      "game_blocked": false
+    },
+    {
+      "id": "d0000000-0000-4000-8000-000000000702",
+      "display_name": "구름빵",
+      "avatar_url": null,
+      "character": "aing",
+      "is_working": true,
+      "in_match": false,
+      "capable": true,
+      "platform": "ios",
+      "focus_mode": false,
+      "game_blocked": false
+    },
+    {
+      "id": "d0000000-0000-4000-8000-000000000703",
+      "display_name": "호두과자",
+      "avatar_url": null,
+      "character": "fox",
+      "is_working": false,
+      "in_match": false,
+      "capable": true,
+      "platform": "mac",
+      "focus_mode": false,
+      "game_blocked": false
+    }
+  ]
+}

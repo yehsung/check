@@ -835,6 +835,7 @@ struct CheckMenuView: View {
         case .alkkagi: AlkkagiEntryIcon.resolved
         case .hillDuel: HillDuelEntryIcon.resolved
         case .bumpSoccer: MiniGameBumpSoccerEntryButton.icon
+        case .tankDuel: MiniGameTankDuelEntryButton.icon
         }
     }
 
@@ -849,6 +850,7 @@ struct CheckMenuView: View {
         case .alkkagi: store.alkkagi.openWindow(focusMatchID: nil)
         case .hillDuel: store.hillDuel.openWindow()
         case .bumpSoccer: store.bumpSoccerDuel.openWindow()
+        case .tankDuel: store.tankDuel.openWindow()
         }
         WindowTopAnchor.dismissMenuPopover()
     }

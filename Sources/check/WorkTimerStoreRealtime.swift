@@ -245,13 +245,14 @@ extension WorkTimerStore {
         // 박치기 축구 1:1 도 같은 게이트다 — 별도 블록(이웃 깨어남 글자 계약을 그대로 두려고 · 언덕 꼴).
         if case .didWake = event, !realtime.transportAvailable {
             bumpSoccerDuel.systemDidWake()
+            tankDuel.systemDidWake()
         }
         // 박치기 축구 1:1 — 잠들기 직전 `away` 한 번(계약 §6-4 "앱을 내릴 때는 away 를 보낸다"). 서버는 그 시각부터 자리 비움을
         // 전부 센다(하트비트 틈 셈의 3초 덤 없이). 이 기기가 두는 진행 판 · 세션 · 최종 보고 전이 아니면 스토어가 아무것도 안 한다.
         // 근무 여부 · 전송자 유무와 무관하다(`handleSleep` 은 근무 가드 앞에서 이 사건을 넣는다).
-        if case .willSleep = event {
-            bumpSoccerDuel.reportAway()
-        }
+        if case .willSleep = event { bumpSoccerDuel.reportAway() }
+        // 탱크 1:1 도 같다.
+        if case .willSleep = event { tankDuel.reportAway() }
     }
 
     /// full jitter 의 난수원. 링은 순수해야 하므로 난수는 **주입**이다.
@@ -315,6 +316,8 @@ extension WorkTimerStore {
                 hillDuel.realtimeDidJoin()
                 // 박치기 축구 1:1 도 같다 — 소켓이 끊긴 사이 온 신청(1분)과 시작 · 정산된 판을 이 한 번이 따라잡는다.
                 bumpSoccerDuel.realtimeDidJoin()
+                // 아잉 탱크 1:1 도 같다 — 소켓이 끊긴 사이 온 신청(1분)과 시작 · 정산된 판을 이 한 번이 따라잡는다.
+                tankDuel.realtimeDidJoin()
                 // 미니게임 제출 인편(12-18) — 조인은 **서버에 다시 닿았다**는 신호다(끊긴 동안 소켓은 재연결을 되풀이하다 붙는 순간 여기로 온다).
                 // 끊김이 길어 5분까지 늘어난 백오프를 기다리지 않고 바로 민다. 인편이 없으면 no-op 이고, 조인은 주기 일이 아니라 두드리기가 아니다.
                 // 따라잡기 줄(오목 … 박치기 축구)의 **뒤**에 둔다 — 소스 계약 시험들이 그 줄의 이웃을 글자 그대로 읽는다.
@@ -372,6 +375,9 @@ extension WorkTimerStore {
             case .bumpSoccerSignal:
                 // 박치기 축구 1:1 신호도 조회뿐이다(소비 아님) — 두 맥이 모두 받아도 누구의 것을 훔치지 않아 게이트가 없다.
                 bumpSoccerDuel.handleSignal()
+            case .tankDuelSignal:
+                // 탱크 1:1 신호도 조회뿐이다(축구와 같다).
+                tankDuel.handleSignal()
             case .megaphoneSignal:
                 // 확성기 신호(2026-10-30)도 조회뿐이다(소비 아님 — 줄의 소비는 같은 묶음의 `ring` 이 맡는다). 근무 게이트가 없다:
                 // 배너는 근무 밖에서도 뜬다. 스로틀도 없다 — 겹친 호출은 배너 스토어가 하나로 모은다.
@@ -638,6 +644,7 @@ extension WorkTimerStore {
     nonisolated static func isDuelRoomGameSignal(_ effect: RealtimeEffect) -> Bool {
         switch effect {
         case .gomokuSignal, .chessSignal, .tetrisSignal, .reversiSignal, .crossyDuelSignal, .alkkagiSignal, .hillDuelSignal, .bumpSoccerSignal: true
+        case .tankDuelSignal: true
         default: false
         }
     }

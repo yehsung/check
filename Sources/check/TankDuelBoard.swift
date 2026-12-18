@@ -1,0 +1,414 @@
+import SwiftUI
+import CheckCore
+
+// MARK: - 아잉 탱크 1:1 — 맥 판 그림(12-18 · #d_n2D4WxXkAbNo 세 기기 넓히기)
+//
+// 혼자 판 그림(`TankBoardPainter` — 받은 점토 스프라이트 · 벡터 폴백 · 두 모드 `TankPalette`)과 같은 붓을 쓴다. 다른 곳만:
+//  · 재료는 `TankDuelPicture`(되감기 세션의 예측 상태). 그리기 전에 **화면 방향 사본**(`TankDuelEngine.screenView(seat:)` — 자리 1 은
+//    180° 돌림)으로 바꿔, 붓은 늘 '내가 아래' 판을 그린다. 상대 탱크에만 따라붙기 어긋남(`peerOffset`)을 더한다.
+//  · 결투 판에는 적 종류 · 끈끈이 · 보스 · 방패가 없다. 두 탱크는 나(연보라) · 상대(적 색)다.
+//  · 연출은 걸음 기준 수명(`TankDuelPicture.effectTicks`).
+// 칸 크기 · 판 자리는 혼자 판과 같은 `TankMacLayout`(13 × 11 칸).
+
+struct TankDuelBoardPainter {
+    let picture: TankDuelPicture
+    let palette: TankPalette
+    let sprites: TankSprites
+    let meRider: Image?
+    let enemyRider: Image?
+    let reduceMotion: Bool
+
+    private var cell: CGFloat { TankMacLayout.cell }
+    /// 화면 방향 엔진(그리기 전용).
+    private let engine: TankDuelEngine
+    private var me: Int { picture.seat.side }
+
+    init(picture: TankDuelPicture, palette: TankPalette, sprites: TankSprites, meRider: Image?, enemyRider: Image?, reduceMotion: Bool = false) {
+        self.picture = picture
+        self.palette = palette
+        self.sprites = sprites
+        self.meRider = meRider
+        self.enemyRider = enemyRider
+        self.reduceMotion = reduceMotion
+        engine = picture.engine.screenView(seat: picture.seat)
+    }
+
+    func draw(_ ctx: inout GraphicsContext) {
+        let o = TankMacLayout.boardOrigin
+        let size = TankMacLayout.boardSize
+        let boardRect = CGRect(origin: o, size: size)
+        let boardShape = Path(roundedRect: boardRect, cornerRadius: 10, style: .continuous)
+        if palette.isDark, let floor = sprites[.floor] {
+            ctx.drawLayer { layer in
+                layer.clip(to: boardShape)
+                layer.draw(Image(nsImage: floor), in: TankSpriteFit.fill(floor.size, in: boardRect))
+            }
+        } else {
+            ctx.fill(boardShape, with: .color(palette.floor))
+            ctx.fill(boardShape, with: .linearGradient(Gradient(colors: [palette.floorTop, .clear, palette.floorBottom]),
+                                                       startPoint: CGPoint(x: o.x, y: o.y), endPoint: CGPoint(x: o.x, y: o.y + size.height)))
+        }
+        ctx.stroke(boardShape, with: .color(palette.playEdge), lineWidth: 1)
+        drawCells(&ctx)
+        drawMines(&ctx)
+        drawTank(&ctx, slot: 1 - me)
+        drawTank(&ctx, slot: me)
+        drawShells(&ctx)
+        drawEffects(&ctx)
+    }
+
+    private func cellRect(_ c: Int) -> CGRect {
+        let o = TankMacLayout.boardOrigin
+        return CGRect(x: o.x + CGFloat(c % TankConst.cols) * cell, y: o.y + CGFloat(c / TankConst.cols) * cell, width: cell, height: cell)
+    }
+
+    private func point(_ x: Double, _ y: Double) -> CGPoint { TankMacLayout.point(x: x, y: y) }
+
+    /// 그리는 자리(u, 화면 방향). 상대 탱크는 되감기 따라붙기 어긋남(pt → u)을 더한다.
+    private func drawPosition(slot: Int) -> (x: Double, y: Double) {
+        let t = engine.tanks[slot]
+        guard slot != me else { return (Double(t.x), Double(t.y)) }
+        let off = picture.seat.screenOffset(engine: picture.peerOffset)
+        let k = Double(TankConst.cell) / TankDuelLockstep.pointsPerCell
+        return (Double(t.x) + off.x * k, Double(t.y) + off.y * k)
+    }
+
+    /// 차체 방향(라디안) — 마지막 이동 비트(`facing`). 아직 안 움직였으면 포탑 축.
+    private func hullAngle(_ t: TankDuelTank) -> Double {
+        var dx = 0, dy = 0
+        if t.facing & TankInput.up != 0 { dy -= 1 }
+        if t.facing & TankInput.down != 0 { dy += 1 }
+        if t.facing & TankInput.left != 0 { dx -= 1 }
+        if t.facing & TankInput.right != 0 { dx += 1 }
+        guard dx != 0 || dy != 0 else { return TankScreen.axisAngle(ofAim: t.aim) }
+        return TankScreen.angle(dx: dx, dy: dy)
+    }
+
+    private func drawCells(_ ctx: inout GraphicsContext) {
+        let cells = engine.cells
+        for c in cells.indices {
+            switch cells[c] {
+            case 1, 3: drawSolid(&ctx, c, bar: false)
+            case 2: drawSolid(&ctx, c, bar: true)
+            case 4: drawBreakable(&ctx, c, placing: false)
+            case 5: drawBreakable(&ctx, c, placing: true)
+            default: break
+            }
+        }
+    }
+
+    /// 안 깨지는 블록 — 남회색 옆면 + 밝은 윗면. 막대(K)는 이웃 K 쪽으로 이어 그린다(1~4칸 막대 하나).
+    /// 그림이 있으면 막대 칸마다 끝 · 가운데 조각을 고르고 돌리거나 거울로 뒤집는다(TankBarRule — 세 기기 같은 규칙).
+    private func drawSolid(_ ctx: inout GraphicsContext, _ c: Int, bar: Bool) {
+        var r = cellRect(c).insetBy(dx: 2, dy: 2)
+        if bar, let mid = sprites[.barSolidMid], let p = TankBarRule.piece(cells: engine.cells, at: c) {
+            switch p.shape {
+            case .single:
+                if let img = sprites[.blockSolid] {
+                    ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
+                    return
+                }
+            case .end:
+                drawBarPiece(&ctx, Image(nsImage: sprites[.barSolidEnd] ?? mid), p, in: cellRect(c))
+                return
+            case .mid:
+                drawBarPiece(&ctx, Image(nsImage: mid), p, in: cellRect(c))
+                return
+            }
+        }
+        if bar {
+            let x = c % TankConst.cols, y = c / TankConst.cols
+            let cells = engine.cells
+            func isBar(_ dx: Int, _ dy: Int) -> Bool {
+                let nx = x + dx, ny = y + dy
+                guard nx >= 0, nx < TankConst.cols, ny >= 0, ny < TankConst.rows else { return false }
+                return cells[ny * TankConst.cols + nx] == 2
+            }
+            if isBar(-1, 0) { r.origin.x -= 2; r.size.width += 2 }
+            if isBar(1, 0) { r.size.width += 2 }
+            if isBar(0, -1) { r.origin.y -= 2; r.size.height += 2 }
+            if isBar(0, 1) { r.size.height += 2 }
+        } else if let img = sprites[.blockSolid] {
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
+            return
+        }
+        ctx.fill(Path(roundedRect: r.offsetBy(dx: 0, dy: 2.5), cornerRadius: 7, style: .continuous), with: .color(palette.blockShadow))
+        ctx.fill(Path(roundedRect: r, cornerRadius: 7, style: .continuous), with: .color(palette.solidSide))
+        let top = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height - 4)
+        ctx.fill(Path(roundedRect: top, cornerRadius: 6, style: .continuous), with: .color(palette.solidTop))
+        let shine = Path(roundedRect: CGRect(x: top.minX + 4, y: top.minY + 3, width: max(0, top.width - 8), height: 3), cornerRadius: 1.5)
+        ctx.fill(shine, with: .color(palette.solidShine))
+    }
+
+    /// 막대 조각 한 칸: 칸 가운데로 옮겨 (세로면 시계 방향 90° · 끝이면 거울) 그린다. 이어지는 쪽은 이음매가 안 보이게 조금 넓힌다.
+    private func drawBarPiece(_ ctx: inout GraphicsContext, _ image: Image, _ p: TankBarPiece, in cell: CGRect) {
+        var layer = ctx
+        layer.translateBy(x: cell.midX, y: cell.midY)
+        if p.vertical {
+            if p.flip { layer.scaleBy(x: 1, y: -1) }
+            layer.rotate(by: .degrees(90))
+        } else if p.flip {
+            layer.scaleBy(x: -1, y: 1)
+        }
+        let o = CGFloat(TankBarRule.seamOverlap)
+        let l = -cell.width / 2 - (p.joinsImageLeft ? o : 0)
+        let rr = cell.width / 2 + (p.joinsImageRight ? o : 0)
+        layer.draw(image, in: CGRect(x: l, y: -cell.height / 2, width: rr - l, height: cell.height))
+    }
+
+    /// 깨지는 블록 — 모래색 · 금 하나. 놓는 중(5)은 옅게 + 점선 테.
+    private func drawBreakable(_ ctx: inout GraphicsContext, _ c: Int, placing: Bool) {
+        let r = cellRect(c).insetBy(dx: 2, dy: 2)
+        var layer = ctx
+        if placing { layer.opacity = 0.45 }
+        if let img = sprites[.blockBreak] {
+            layer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: cellRect(c)))
+        } else {
+            layer.fill(Path(roundedRect: r.offsetBy(dx: 0, dy: 2.5), cornerRadius: 7, style: .continuous), with: .color(palette.blockShadow))
+            layer.fill(Path(roundedRect: r, cornerRadius: 7, style: .continuous), with: .color(TankColors.sandSide))
+            let top = CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height - 4)
+            layer.fill(Path(roundedRect: top, cornerRadius: 6, style: .continuous), with: .color(TankColors.sand))
+            var crack = Path()
+            crack.move(to: CGPoint(x: top.minX + top.width * 0.34, y: top.minY + top.height * 0.12))
+            crack.addLine(to: CGPoint(x: top.minX + top.width * 0.50, y: top.minY + top.height * 0.40))
+            crack.addLine(to: CGPoint(x: top.minX + top.width * 0.42, y: top.minY + top.height * 0.58))
+            crack.addLine(to: CGPoint(x: top.minX + top.width * 0.56, y: top.minY + top.height * 0.80))
+            layer.stroke(crack, with: .color(TankColors.crack), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+        }
+        if placing {
+            ctx.stroke(Path(roundedRect: r, cornerRadius: 7, style: .continuous), with: .color(TankColors.sandSide),
+                       style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
+        }
+    }
+
+    private func drawMines(_ ctx: inout GraphicsContext) {
+        let tick = engine.tickNo
+        for m in engine.mines where !m.dead {
+            let p = point(Double(m.x), Double(m.y))
+            let radius = CGFloat(TankConst.mineHalf) * TankMacLayout.pointsPerUnit
+            // 불빛: 째깍(0.5초마다) · 마지막 1초 빨리(0.1초마다).
+            let last = m.fuse <= TankConst.mineLastSecond
+            let lightOn = reduceMotion ? true : (last ? (tick / 6) % 2 == 0 : (tick / 30) % 2 == 0)
+            let kind: TankArt.Kind = m.fuse > TankConst.mineFuse - 30 ? .mine0 : (last ? .mine2 : .mine1)
+            let disc = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+            if let img = sprites[kind] {
+                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc.insetBy(dx: -2, dy: -2)))
+                continue
+            }
+            ctx.fill(Path(ellipseIn: disc.offsetBy(dx: 0, dy: 2)), with: .color(palette.blockShadow))
+            ctx.fill(Path(ellipseIn: disc), with: .color(TankColors.mine))
+            ctx.stroke(Path(ellipseIn: disc.insetBy(dx: 1.5, dy: 1.5)), with: .color(TankColors.cream), lineWidth: 2)
+            let core = disc.insetBy(dx: radius * 0.62, dy: radius * 0.62)
+            ctx.fill(Path(ellipseIn: core), with: .color(lightOn ? TankColors.cream : TankColors.mine.opacity(0.6)))
+            if lightOn && last {
+                ctx.fill(Path(ellipseIn: core.insetBy(dx: -3, dy: -3)), with: .color(TankColors.cream.opacity(0.35)))
+            }
+        }
+    }
+
+    // MARK: 탱크
+
+    private func drawTank(_ ctx: inout GraphicsContext, slot: Int) {
+        let t = engine.tanks[slot]
+        let isMe = slot == me
+        let kind: TankKind = isMe ? .me : .patrol
+        let pos = drawPosition(slot: slot)
+        let p = point(pos.x, pos.y)
+        let s = cell * 0.94
+        let hull = hullAngle(t)
+        let aim = TankScreen.angle(ofAim: t.aim)
+        var layer = ctx
+        layer.translateBy(x: p.x, y: p.y)
+        // 맞음 멈춤: 맞은 탱크가 납작해진다.
+        if t.hit { layer.scaleBy(x: 1.12, y: 0.72) }
+        layer.fill(Path(ellipseIn: CGRect(x: -s * 0.48, y: -s * 0.40 + 3, width: s * 0.96, height: s * 0.86)),
+                   with: .color(palette.blockShadow))
+        var hullLayer = layer
+        hullLayer.rotate(by: .radians(hull + Double.pi / 2))
+        drawHull(&hullLayer, s: s, isMe: isMe, kind: kind)
+        var turretLayer = layer
+        turretLayer.rotate(by: .radians(aim + Double.pi / 2))
+        drawTurret(&turretLayer, s: s, isMe: isMe, kind: kind)
+        // 탄 아잉이(돌지 않음 — 늘 화면 쪽 얼굴).
+        let riderSize = s * 0.58
+        let riderRect = CGRect(x: -riderSize / 2, y: -riderSize * 0.56, width: riderSize, height: riderSize)
+        let riderKind: TankArt.Kind = isMe ? (t.hit ? .riderMeHurt : .riderMe) : .riderEnemy
+        if let img = sprites[riderKind] {
+            layer.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: riderRect))
+        } else if let face = isMe ? meRider : enemyRider {
+            layer.draw(face, in: riderRect)
+        } else {
+            layer.fill(Path(ellipseIn: riderRect.insetBy(dx: riderSize * 0.08, dy: riderSize * 0.08)),
+                       with: .color(isMe ? TankColors.meRider : TankColors.enRider))
+        }
+    }
+
+    /// 차체(앞이 위) — 네모 몸 + 양옆 바퀴띠 두 줄. 끈끈이 · 블록 탱크는 뒤에 작은 짐.
+    private func drawHull(_ ctx: inout GraphicsContext, s: CGFloat, isMe: Bool, kind: TankKind) {
+        let spriteKind: TankArt.Kind = isMe ? .hullMe : (kind == .boss ? .hullBoss : .hullEnemy)
+        if let img = sprites[spriteKind] {
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s)))
+        } else {
+            let w = s * 0.90, h = s * 0.94
+            let tw = w * 0.25
+            let track = isMe ? TankColors.meTrack : TankColors.enTrack
+            let tread = isMe ? TankColors.meTread : TankColors.enTread
+            let body = isMe ? TankColors.meHull : TankColors.enHull
+            let edge = isMe ? TankColors.meTrack : TankColors.enOutline
+            for x in [-w / 2, w / 2 - tw] {
+                let r = CGRect(x: x, y: -h / 2, width: tw, height: h)
+                ctx.fill(Path(roundedRect: r, cornerRadius: tw * 0.45, style: .continuous), with: .color(track))
+                ctx.stroke(Path(roundedRect: r, cornerRadius: tw * 0.45, style: .continuous), with: .color(edge), lineWidth: 1)
+                var lines = Path()
+                for i in 1..<6 {
+                    let y = -h / 2 + h * CGFloat(i) / 6
+                    lines.move(to: CGPoint(x: x + 1.5, y: y))
+                    lines.addLine(to: CGPoint(x: x + tw - 1.5, y: y))
+                }
+                ctx.stroke(lines, with: .color(tread), lineWidth: 1.1)
+            }
+            let bodyRect = CGRect(x: -w / 2 + tw * 0.62, y: -h * 0.44, width: w - tw * 1.24, height: h * 0.88)
+            ctx.fill(Path(roundedRect: bodyRect, cornerRadius: s * 0.14, style: .continuous), with: .color(body))
+            ctx.stroke(Path(roundedRect: bodyRect, cornerRadius: s * 0.14, style: .continuous), with: .color(edge), lineWidth: 1.3)
+            // 앞쪽 빛 한 줄(점토 윤기).
+            ctx.fill(Path(roundedRect: CGRect(x: bodyRect.minX + 3, y: bodyRect.minY + 2.5, width: bodyRect.width - 6, height: 3), cornerRadius: 1.5),
+                     with: .color(Color.white.opacity(0.22)))
+        }
+        // 짐(차체 뒤).
+        switch kind {
+        case .sticky:
+            let r = CGRect(x: -s * 0.17, y: s * 0.40, width: s * 0.34, height: s * 0.26)
+            if let img = sprites[.propSticky] { ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r)) } else {
+                ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(TankColors.caramel))
+                ctx.stroke(Path(roundedRect: r, cornerRadius: 4), with: .color(TankColors.enOutline), lineWidth: 1)
+            }
+        case .builder:
+            let r = CGRect(x: -s * 0.16, y: s * 0.40, width: s * 0.32, height: s * 0.26)
+            if let img = sprites[.propBlocks] { ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r)) } else {
+                ctx.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(TankColors.sand))
+                ctx.stroke(Path(roundedRect: r, cornerRadius: 3), with: .color(TankColors.sandSide), lineWidth: 1)
+            }
+        default:
+            break
+        }
+    }
+
+    /// 포탑 + 포신(포신이 위) — 둥근 네모 포탑. 세 갈래는 포신 셋(±10 방향 번호), 돌진은 포탑이 없다(쏘지 않는다).
+    private func drawTurret(_ ctx: inout GraphicsContext, s: CGFloat, isMe: Bool, kind: TankKind) {
+        guard kind != .rammer else { return }
+        let spriteKind: TankArt.Kind = isMe ? .turretMe : (kind == .boss ? .turretBoss : (kind == .triple ? .turretTriple : .turretEnemy))
+        if let img = sprites[spriteKind] {
+            // 회전축 = 그림 한가운데(차체 그림과 같은 칸 · 같은 가운데 — ART-UPLOAD.md '도는 그림'). 포탑 가운데가 그림 가운데에 있고
+            // 포신은 위로 나간다. 전에는 칸을 0.16 칸 위로 올려 그려, 가운데에 둔 포탑 그림이 겨눔에 따라 차체 둘레를 돌았다.
+            ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: CGRect(x: -s / 2, y: -s / 2, width: s, height: s)))
+            return
+        }
+        let turret = isMe ? TankColors.meTurret : TankColors.enTurret
+        let barrel = isMe ? TankColors.meBarrel : TankColors.enBarrel
+        let edge = isMe ? TankColors.meTrack : TankColors.enOutline
+        let bw = s * 0.17
+        let spreads: [Double] = kind == .triple ? [-Double(TankConst.tripleSpread), 0, Double(TankConst.tripleSpread)] : [0]
+        for k in spreads {
+            var b = ctx
+            b.rotate(by: .radians(k * Double.pi / 128))
+            let r = CGRect(x: -bw / 2, y: -s * 0.66, width: bw, height: s * 0.52)
+            b.fill(Path(roundedRect: r, cornerRadius: bw * 0.3), with: .color(barrel))
+            b.stroke(Path(roundedRect: r, cornerRadius: bw * 0.3), with: .color(edge), lineWidth: 1)
+            b.fill(Path(roundedRect: CGRect(x: -bw * 0.62, y: -s * 0.68, width: bw * 1.24, height: s * 0.09), cornerRadius: 1.5),
+                   with: .color(edge))
+        }
+        let t = s * 0.52
+        let r = CGRect(x: -t / 2, y: -t / 2 + s * 0.02, width: t, height: t)
+        ctx.fill(Path(roundedRect: r, cornerRadius: t * 0.32, style: .continuous), with: .color(turret))
+        ctx.stroke(Path(roundedRect: r, cornerRadius: t * 0.32, style: .continuous), with: .color(edge), lineWidth: 1.2)
+    }
+
+    // MARK: 포탄 · 효과
+
+    private func drawShells(_ ctx: inout GraphicsContext) {
+        let radius = CGFloat(TankConst.shellHalf) * TankMacLayout.pointsPerUnit
+        for shell in engine.shells where !shell.dead {
+            let p = point(Double(shell.x), Double(shell.y))
+            let r = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+            let mine = shell.owner == me
+            if let img = sprites[mine ? .shellMe : .shellEnemy] {
+                ctx.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -1.5, dy: -1.5)))
+                continue
+            }
+            ctx.fill(Path(ellipseIn: r.offsetBy(dx: 0, dy: 1.5)), with: .color(palette.blockShadow))
+            ctx.fill(Path(ellipseIn: r), with: .color(mine ? TankColors.shellMe : TankColors.shellEn))
+            ctx.stroke(Path(ellipseIn: r), with: .color(mine ? TankColors.meTrack : TankColors.shellEnEdge), lineWidth: 1.2)
+            ctx.fill(Path(ellipseIn: CGRect(x: r.minX + radius * 0.45, y: r.minY + radius * 0.35, width: radius * 0.6, height: radius * 0.45)),
+                     with: .color(Color.white.opacity(0.6)))
+        }
+    }
+
+    private func drawEffects(_ ctx: inout GraphicsContext) {
+        let now = picture.engine.tickNo
+        for e in picture.effects {
+            let t = min(1, max(0, Double(now - Int(e.tick)) / Double(TankDuelPicture.effectTicks)))
+            let a = 1 - t
+            let p = point(Double(picture.seat.screenX(engine: e.fx.x)), Double(picture.seat.screenY(engine: e.fx.y)))
+            switch e.fx.kind {
+            case .boom:
+                let reach = CGFloat(TankConst.mineReach) * TankMacLayout.pointsPerUnit
+                let radius = reach * CGFloat(0.6 + 0.4 * min(1, t * 2))
+                let disc = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+                if let img = sprites[.fxBoom] {
+                    var l = ctx
+                    l.opacity = a
+                    l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc))
+                } else {
+                    ctx.fill(Path(ellipseIn: disc), with: .color(TankColors.shellEn.opacity(0.55 * a)))
+                    ctx.stroke(Path(ellipseIn: disc), with: .color(TankColors.mine.opacity(0.9 * a)), lineWidth: 3)
+                    shards(&ctx, at: p, count: 8, reach: radius * 1.12, alpha: a, color: TankColors.sandSide)
+                }
+            case .blockBreak:
+                shards(&ctx, at: p, count: 6, reach: cell * 0.8 * CGFloat(t), alpha: a, color: TankColors.sandSide)
+            case .enemyDown, .meHit, .bossHit:
+                let radius = cell * CGFloat(0.3 + 0.5 * t)
+                let disc = CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)
+                if let img = sprites[.fxHit] {
+                    var l = ctx
+                    l.opacity = a
+                    l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: disc))
+                } else {
+                    ctx.fill(Path(ellipseIn: disc), with: .color(Color.white.opacity(0.28 * a)))
+                    ctx.stroke(Path(ellipseIn: disc), with: .color(Color.white.opacity(0.8 * a)), lineWidth: 2)
+                }
+            case .reflect, .bounce:
+                sparkle(&ctx, at: p, size: 7 * CGFloat(a) + 2, alpha: a)
+            case .fizzle:
+                let radius = 3 + 6 * CGFloat(t)
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - radius, y: p.y - radius, width: radius * 2, height: radius * 2)),
+                         with: .color(palette.subtext.opacity(0.45 * a)))
+            }
+        }
+    }
+
+    /// 조각 몇 개가 가운데에서 바깥으로(정해진 각 — 같은 효과는 같은 그림).
+    private func shards(_ ctx: inout GraphicsContext, at p: CGPoint, count: Int, reach: CGFloat, alpha: Double, color: Color) {
+        for i in 0..<count {
+            let ang = Double(i) / Double(count) * 2 * Double.pi + 0.3
+            let q = CGPoint(x: p.x + CGFloat(cos(ang)) * reach, y: p.y + CGFloat(sin(ang)) * reach)
+            let r = CGRect(x: q.x - 2.5, y: q.y - 2.5, width: 5, height: 5)
+            if i % 2 == 0, let img = sprites[.shardA] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -2, dy: -2))); continue }
+            if i % 2 == 1, let img = sprites[.shardB] { var l = ctx; l.opacity = alpha; l.draw(Image(nsImage: img), in: TankSpriteFit.fit(img.size, in: r.insetBy(dx: -2, dy: -2))); continue }
+            ctx.fill(Path(roundedRect: r, cornerRadius: 1.5), with: .color(color.opacity(alpha)))
+        }
+    }
+
+    private func sparkle(_ ctx: inout GraphicsContext, at p: CGPoint, size: CGFloat, alpha: Double) {
+        var star = Path()
+        star.move(to: CGPoint(x: p.x, y: p.y - size))
+        star.addLine(to: CGPoint(x: p.x + size * 0.25, y: p.y - size * 0.25))
+        star.addLine(to: CGPoint(x: p.x + size, y: p.y))
+        star.addLine(to: CGPoint(x: p.x + size * 0.25, y: p.y + size * 0.25))
+        star.addLine(to: CGPoint(x: p.x, y: p.y + size))
+        star.addLine(to: CGPoint(x: p.x - size * 0.25, y: p.y + size * 0.25))
+        star.addLine(to: CGPoint(x: p.x - size, y: p.y))
+        star.addLine(to: CGPoint(x: p.x - size * 0.25, y: p.y - size * 0.25))
+        star.closeSubpath()
+        ctx.fill(star, with: .color(Color.white.opacity(0.9 * alpha)))
+    }
+}

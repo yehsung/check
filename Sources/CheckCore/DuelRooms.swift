@@ -23,6 +23,8 @@ package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
     case hillDuel = "hill_duel"
     /// 아잉 박치기 축구 1:1(계약 §9 — `duel_room_open('bump_soccer', …)`). 처음 판돈은 [0] 뿐이라 group 모드에서만 방이 선다.
     case bumpSoccer = "bump_soccer"
+    /// 아잉 탱크 1:1(탱크 계약 — `duel_room_open('tank_duel', …)`). 처음 판돈은 [0] 뿐(축구와 같다).
+    case tankDuel = "tank_duel"
 
     /// 사용자에게 보이는 짧은 이름(다른 게임 방을 열어 두었을 때 한 줄에 쓴다).
     package var title: String {
@@ -35,6 +37,7 @@ package enum DuelRoomGame: String, CaseIterable, Sendable, Hashable {
         case .alkkagi: "1:1 알까기"
         case .hillDuel: "1:1 언덕 드라이브"
         case .bumpSoccer: "1:1 박치기 축구"
+        case .tankDuel: "1:1 아잉 탱크"
         }
     }
 }
@@ -435,7 +438,7 @@ package final class DuelRoomStore {
         }
         // 박치기 축구 몫 거절(server_busy · dispute_hold · pair_hold …)은 공용 바꿈표에 없어 `room_gone` + `reason` 으로 온다 — **방은 그대로
         // 열려 있다**(계약 §9). 그 까닭 문구를 띄우고 방 줄은 지우지 않는다. `host_…` 이면 방이 닫혔다(공용 '방이 닫혔어요').
-        if response.status == .roomGone, game == .bumpSoccer, !BumpSoccerDuelText.roomGoneClosesRoom(response.reason) {
+        if response.status == .roomGone, game == .bumpSoccer || game == .tankDuel, !BumpSoccerDuelText.roomGoneClosesRoom(response.reason) {
             // 〔GGL〕 `reason = game_blocked` 도 같은 고리를 지난다(그룹 이름 붙은 까닭 + `team_mine` 다시 읽기 — 다른 게임 방과 같은 문).
             notice = resolveBlock(BumpSoccerDuelText.roomGoneReason(response.reason), game: game)
                 ?? DuelRoomText.notice(.invalid)

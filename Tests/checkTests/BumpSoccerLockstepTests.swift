@@ -21,9 +21,9 @@ struct BumpSoccerLockstepWireTests {
 
     static func ints(_ any: Any?) -> [Int64] { (any as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.int64Value } }
 
-    static func run(_ any: Any?) -> (start: Int64, end: Int64, values: [UInt8]) {
+    static func run(_ any: Any?) -> (start: Int64, end: Int64, values: [UInt16]) {
         let a = any as? [Any] ?? []
-        let vals = (a.count > 2 ? a[2] as? [Any] : nil)?.compactMap { ($0 as? NSNumber)?.uint8Value } ?? []
+        let vals = (a.count > 2 ? a[2] as? [Any] : nil)?.compactMap { ($0 as? NSNumber)?.uint16Value } ?? []
         return ((a.first as? NSNumber)?.int64Value ?? -99, (a.count > 1 ? (a[1] as? NSNumber)?.int64Value : nil) ?? -99, vals)
     }
 
@@ -60,9 +60,9 @@ struct BumpSoccerLockstepWireTests {
             let in1 = c["in_g1"] as? [Any] ?? []
             var raw = f
             raw.held = LockstepWireRun(start: (in0[0] as? NSNumber)?.int64Value ?? 0,
-                                       values: (in0[1] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.uint8Value })
+                                       values: (in0[1] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.uint16Value })
             raw.edge = LockstepWireRun(start: (in1[0] as? NSNumber)?.int64Value ?? 0,
-                                       values: (in1[1] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.uint8Value })
+                                       values: (in1[1] as? [Any] ?? []).compactMap { ($0 as? NSNumber)?.uint16Value })
             if raw.held.values.count > 128 || raw.edge.values.count > 128 { clipped += 1 }
             #expect(LockstepWire.encode(raw) == text, "\(id): 잘리기 전 입력의 부호화가 파이썬과 다르다")
             // 소켓 길(본문 객체 → JSON → 객체 → 장)도 같은 값.
@@ -98,12 +98,12 @@ struct BumpSoccerLockstepWireTests {
     func randomRoundTrip() {
         var r = SimRandom(77)
         for _ in 0..<2_000 {
-            var v0: [UInt8] = []
+            var v0: [UInt16] = []
             let n0 = Int(r.next() % 141)
-            while v0.count < n0 { v0 += Array(repeating: UInt8(r.next() % 4), count: Int(1 + r.next() % 30)) }
+            while v0.count < n0 { v0 += Array(repeating: UInt16(r.next() % 4), count: Int(1 + r.next() % 30)) }
             v0 = Array(v0.prefix(n0))
             let n1 = Int(r.next() % 141)
-            let v1: [UInt8] = (0..<n1).map { _ in [0, 0, 0, 0, 1, 2, 3][Int(r.next() % 7)] }
+            let v1: [UInt16] = (0..<n1).map { _ in [0, 0, 0, 0, 1, 2, 3][Int(r.next() % 7)] }
             let f = LockstepWireFrame(side: Int64(r.next() % 2), seq: Int64(r.next() % 5_000) + 1, cur: Int64(r.next() % 12_000),
                                       lead10: Int64(r.next() % 600) - 300, echo: Int64(r.next() % 5_000) - 1, holdMs: Int64(r.next() % 400),
                                       acks: [Int64(r.next() % 9_000), Int64(r.next() % 9_000)],

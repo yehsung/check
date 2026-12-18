@@ -123,12 +123,13 @@ struct V0406SoccerTankGameBlocksMacTests {
         #expect(BumpSoccerIncomingRow(store: duel, row: invite, blockReason: duel.inviteBlockReason(invite.matchId)).lockReason == nil)
     }
 
-    @Test("A 세션 한 값: 켜짐 + 내 그룹 줄 game_blocks(bump_soccer) = 그룹 이름 까닭 · 탱크 키는 고를 수 없음 · 로그아웃 = 막힘 없음")
+    @Test("A 세션 한 값: 켜짐 + 내 그룹 줄 game_blocks(bump_soccer) = 그룹 이름 까닭 · 탱크 키도 막힘(12-18 1:1) · 로그아웃 = 막힘 없음")
     func sessionValue() {
         let store = stStore(switchOn: true, keys: stBoth)
         defer { store.bumpSoccerDuel.reset() }
         #expect(store.gameBlocks.pairReason(GameBlockKey.bumpSoccer) == stReason)
-        #expect(store.gameBlocks.blockingGroupNames("tank").isEmpty, "v2 에서 탱크(혼자뿐)를 막았다")
+        // 12-18: 탱크 1:1(#d_n2D4WxXkAbNo)이 생겨 tank 는 고를 수 있는 키 — 같은 그룹 이름이 까닭이 된다.
+        #expect(store.gameBlocks.blockingGroupNames("tank") == ["소마"], "탱크 1:1 키가 막힘에 안 들어갔다")
         #expect(store.gameBlocks.blockingGroupNames("daily_bump_soccer") == ["소마"], "미션 줄 이름도 같은 키로 접힌다")
         store.session = nil
         #expect(!store.gameBlocks.any, "로그아웃 뒤에도 막힘이 남았다")

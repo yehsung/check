@@ -77,6 +77,7 @@ enum TopBannerOrder {
     static func expiry(_ r: TugInviteRow) -> Double? { r.expiresAtMs.map { $0 / 1000 } }
     static func expiry(_ r: HillDuelInviteRow) -> Double? { r.expiresAtMs.map { $0 / 1000 } }
     static func expiry(_ r: BumpSoccerDuelInviteRow) -> Double? { r.expiresAtMs.map { $0 / 1000 } }
+    static func expiry(_ r: TankDuelInviteRow) -> Double? { r.expiresAtMs.map { $0 / 1000 } }
 
     private static func precedes(_ a: Double?, _ b: Double?) -> Bool {
         switch (a, b) {

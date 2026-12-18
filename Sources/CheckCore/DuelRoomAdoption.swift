@@ -62,3 +62,11 @@ extension BumpSoccerDuelStore {
         await loadLobby(users: false)
     }
 }
+
+extension TankDuelStore {
+    /// 방에서 선 탱크 1:1 판 — 축구와 같다.
+    package func adoptRoomMatch(_ matchID: String) async {
+        await refreshState(matchID: matchID)
+        await loadLobby(users: false)
+    }
+}

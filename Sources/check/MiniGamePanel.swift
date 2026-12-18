@@ -1113,6 +1113,8 @@ struct CheckMiniGameWindowView: View {
             showsHillDuel: store.hillDuel.doorOpen,
             onHillDuel: { store.openHillDuelFromMiniGame() },
             onBumpSoccer: { store.openBumpSoccerFromMiniGame() },
+            showsTankDuel: store.tankDuel.doorOpen,
+            onTankDuel: { store.openTankDuelFromMiniGame() },
             clipsOverflowInsteadOfScroll: clipsOverflowInsteadOfScroll,
             soloKinds: store.visibleMiniGameKinds(isPlaying: isPlaying),
             switchHiddenDoors: store.switchHiddenDuelDoors,
@@ -2040,10 +2042,13 @@ struct MiniGameDuelInvites: Equatable {
     var hillDuel = false
     /// 박치기 축구 1:1 받은 신청(서버 문이 열렸을 때만 — `BumpSoccerDuelStore.visibleInvites`).
     var bumpSoccer = false
+    /// 탱크 1:1 받은 신청(서버 문이 열렸을 때만).
+    var tankDuel = false
 
     /// 새 문의 칸은 **맨 뒤**에 기본값과 함께 붙인다 — 기존 호출(`MiniGameDuelInvites(tetris: true)` 등)이 한 글자도 안 바뀐다.
     init(gomoku: Bool = false, chess: Bool = false, tetris: Bool = false, rummy: Bool = false, reversi: Bool = false,
-         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false) {
+         mahjong: Bool = false, crossyDuel: Bool = false, alkkagi: Bool = false, yut: Bool = false, tug: Bool = false, hillDuel: Bool = false, bumpSoccer: Bool = false,
+         tankDuel: Bool = false) {
         self.gomoku = gomoku
         self.chess = chess
         self.tetris = tetris
@@ -2056,6 +2061,7 @@ struct MiniGameDuelInvites: Equatable {
         self.tug = tug
         self.hillDuel = hillDuel
         self.bumpSoccer = bumpSoccer
+        self.tankDuel = tankDuel
     }
 
     @MainActor
@@ -2074,7 +2080,8 @@ struct MiniGameDuelInvites: Equatable {
             // 언덕 드라이브 1:1 — 서버 문이 닫혀 있으면 문 줄이 없으니 점도 없다(신청이 와 있을 수 없지만 한 번 더 막는다).
             hillDuel: store.hillDuel.doorOpen && store.hillDuel.hasIncomingInvite,
             // 박치기 축구 1:1 — 서버 문이 닫혀 있으면 받은 신청이 비어 있다(스토어 `visibleInvites` · 한 번 더 막는다).
-            bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite
+            bumpSoccer: store.bumpSoccerDuel.doorOpen && store.bumpSoccerDuel.hasIncomingInvite,
+            tankDuel: store.tankDuel.doorOpen && store.tankDuel.hasIncomingInvite
         )
     }
 }
@@ -2094,6 +2101,7 @@ extension MiniGameDuelInvites {
         case .tug: tug
         case .hillDuel: hillDuel
         case .bumpSoccer: bumpSoccer
+        case .tankDuel: tankDuel
         }
     }
 
@@ -2238,6 +2246,9 @@ struct MiniGameSidebar: View {
     var onHillDuel: () -> Void = {}
     /// 아잉 박치기 축구 문(언덕 1:1 다음 — 연습은 오프라인에서도 돌아 늘 보인다). 시험의 옛 호출(여덟 문)이 그대로 서게 기본값을 둔다 — 앱은 늘 넘긴다.
     var onBumpSoccer: () -> Void = {}
+    /// 아잉 탱크 1:1 문(축구 다음) — 서버 문이 열렸을 때만 선다(언덕 1:1 과 같은 꼴). 시험의 옛 호출이 그대로 서게 기본값.
+    var showsTankDuel: Bool = false
+    var onTankDuel: () -> Void = {}
     /// 스냅샷 전용: 같이 하기 칸을 ScrollView 대신 클립으로 그린다(ImageRenderer 는 ScrollView 안쪽을 못 그린다). 앱은 언제나 false.
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 〔게임 스위치 12-12〕 보이는 혼자 하기 칸(서버가 끈 게임은 빠진다 — 판이 도는 그 게임은 남는다). 시험의 옛 호출이 그대로 서게
@@ -2278,6 +2289,9 @@ struct MiniGameSidebar: View {
                     }
                     // 박치기 축구는 '연습은 늘 보임'이지만 스위치가 이긴다 — `bump_soccer` 가 꺼지면 연습까지 숨긴다(계약 §2).
                     MiniGameBumpSoccerEntryButton(hasInvite: invites.bumpSoccer) { onBumpSoccer() }
+                    if showsTankDuel {
+                        MiniGameTankDuelEntryButton(hasInvite: invites.tankDuel) { onTankDuel() }
+                    }
                 }
                 .environment(\.miniGameSwitchHiddenRows, Set(switchHiddenDoors.map(\.sidebarRowTitle)))
             }
@@ -2668,6 +2682,23 @@ struct MiniGameBumpSoccerEntryButton: View {
     }
 }
 
+/// 사이드바 같이 하기 줄 — 아잉 탱크 1:1(12-18). 짧은 이름 '1:1 탱크'.
+struct MiniGameTankDuelEntryButton: View {
+    static let title = TankDuelText.title
+    static let help = TankDuelText.sidebarHelp
+    static let icon = "scope"
+    static let titleMinimumScale: CGFloat = 1
+
+    var hasInvite = false
+    let action: () -> Void
+
+    var body: some View {
+        MiniGameSidebarRow(title: Self.title, icon: Self.icon, tint: CheckTheme.working, opensWindow: true,
+                           hasInvite: hasInvite, help: Self.help, titleMinimumScale: Self.titleMinimumScale,
+                           action: action)
+    }
+}
+
 /// 정지 카드. 크롬(배경·테두리·그림자)은 시작·결과 카드와 **같은 한 벌**(`MiniGameCardChrome`)이다 —
 /// 같은 캔버스 위에 번갈아 뜨는 두 카드가 각자 만들면 수치가 갈린다(실제로 모서리 16 vs 14 · 아이콘 32 vs 34 ·
 /// 폭 250 vs 240 · 그림자 14/5 vs 12/4 로 갈려 있었다, 2026-09-10 지적).
@@ -2993,6 +3024,7 @@ extension MiniGameDuelDoor {
         case .tug: MiniGameTugEntryButton.title
         case .hillDuel: MiniGameHillDuelEntryButton.title
         case .bumpSoccer: MiniGameBumpSoccerEntryButton.title
+        case .tankDuel: MiniGameTankDuelEntryButton.title
         }
     }
 }

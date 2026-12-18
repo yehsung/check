@@ -121,7 +121,8 @@ struct CheckApp: App {
             updateRequired: appDelegate.store.updateGate.isBlocked,
             joinRequestCount: appDelegate.store.menuBarJoinRequestCount,
             hasJoinOutcome: !appDelegate.store.groupJoinOutcomes.isEmpty,
-            hasUnreadPokes: !appDelegate.store.unreadPokePeerIDs.isEmpty
+            hasUnreadPokes: !appDelegate.store.unreadPokePeerIDs.isEmpty,
+            hasTankDuelInvite: appDelegate.store.tankDuel.hasIncomingInvite
         )
     }
 }
@@ -266,6 +267,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // 확성기 배너(2026-10-30) — 받은 확성기를 화면 위 배너로. **오버레이 컨트롤러를 만든 뒤에** 잇는다: 배너는 캐릭터 패널 한 칸 위에
         // 서고, 대결 미룸(위 세 판의 단계)이 이미 배선돼 있어야 첫 확성기가 제자리에 뜬다.
         wireMegaphoneBanner()
+        // 아잉 탱크 1:1(12-18) — 축구 1:1 과 같은 고리(신청 · 시작 말풍선 큐가 오버레이 컨트롤러에 산다).
+        wireTankDuel()
         // 전역 단축키도 **오버레이 컨트롤러를 만든 뒤에** 잇는다 — 단축키로 시작한 근무도 알약으로 시작한 근무와 똑같이
         // 캐릭터가 나와야 하는데, 그 표시 전환이 위에서 배선된다.
         // ★ 진짜 Carbon 등록기는 **여기서만** 만든다. 테스트 프로세스가 실제 전역 키를 잡으면 스위트를 도는 동안
@@ -1010,6 +1013,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
             CheckBumpSoccerWindowController.shared.close()
             self?.overlayController?.clearBumpSoccerBubbles()
+        }.start()
+        let duelActivity = BumpSoccerActivityHold()
+        duel.onHoldingActivityChange = { holding in duelActivity.set(holding) }
+    }
+
+    /// 아잉 탱크 1:1(12-18 · #d_n2D4WxXkAbNo) — 축구 1:1 배선과 같은 아홉 고리에서 연습 몫만 뺐다.
+    private func wireTankDuel() {
+        let controller = CheckTankDuelWindowController.shared
+        let duel = store.tankDuel
+        controller.configure(me: { [weak self] in
+            guard let self else { return ChessPlayerFace.fallback }
+            return ChessPlayerFace.me(from: self.store)
+        }, duel: duel)
+        TankDuelWindowDoor.present = { CheckTankDuelWindowController.shared.show() }
+        controller.onClosed = { [weak self] byUser in
+            self?.store.duelWindowDidClose(.tankDuel, byUser: byUser)
+        }
+        TankDuelSlot.isOpen = { [weak duel] in duel?.doorOpen ?? false }
+        duel.presentWindow = { CheckTankDuelWindowController.shared.show() }
+        duel.dismissWindow = { CheckTankDuelWindowController.shared.close() }
+        duel.onInviteArrived = { [weak self] invite in
+            self?.overlayController?.enqueueTankDuelInvite(invite)
+        }
+        duel.onMatchStarted = { [weak duel] _ in
+            duel?.openWindow()
+        }
+        duel.onAttention = { [weak self] attention in
+            if !NSApp.isActive { NSApp.requestUserAttention(.criticalRequest) }
+            self?.overlayController?.enqueueTankDuelAttention(attention)
+        }
+        overlayController?.onOpenTankDuel = { [weak self] _ in
+            self?.store.tankDuel.openWindow()
+        }
+        ChessAccountWatcher(userID: { [weak self] in self?.store.session?.userID }) { [weak self] in
+            CheckTankDuelWindowController.shared.close()
+            self?.overlayController?.clearTankDuelBubbles()
         }.start()
         let duelActivity = BumpSoccerActivityHold()
         duel.onHoldingActivityChange = { holding in duelActivity.set(holding) }

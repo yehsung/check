@@ -102,6 +102,9 @@ struct GamesTankLogicalBoard: View {
     let sprites: GamesTankSprites
     let palette: GamesTankPalette
     let reduceMotion: Bool
+    /// 〔게임 스위치 12-12〕 서버가 탱크를 껐다 — 카드의 시작 · 다시 단추를 숨기고 그 자리에 안내 한 줄(v2 — 다른 혼자 게임 카드와 같게)
+    /// (판 위 톡도 `GamesPlayController.newRoundsAllowed` 가 막는다).
+    @Environment(\.gamesNewRoundsOff) private var newRoundsOff
 
     var body: some View {
         let hud = screen.hud
@@ -313,7 +316,7 @@ struct GamesTankLogicalBoard: View {
             .padding(.horizontal, GamesTankCardLayout.sidePadding)
             .frame(width: size.width, height: size.height - GamesTankCardLayout.bottomPadding - GamesTankCardLayout.buttonHeight - 4,
                    alignment: .top)
-            ForEach(Array(rects.enumerated()), id: \.offset) { _, item in
+            ForEach(Array((newRoundsOff ? [] : rects).enumerated()), id: \.offset) { _, item in
                 let primary = item.button == .fromCheckpoint || rects.count == 1
                 let label: String = {
                     if blocked { return GamesTankText.blockedAction }
@@ -330,6 +333,16 @@ struct GamesTankLogicalBoard: View {
                     .background(Capsule().fill(primary && !blocked ? tint : tint.opacity(0.14)))
                     .overlay(Capsule().stroke(tint.opacity(0.45), lineWidth: 1))
                     .offset(x: item.rect.minX - origin.x, y: item.rect.minY - origin.y)
+            }
+            // 〔게임 스위치 v2〕 단추 줄 자리에 안내 한 줄(카드 보조 글자색 · 빨강 아님).
+            if newRoundsOff {
+                Text(GameSwitchText.off)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(palette.subtext)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(width: size.width, height: GamesTankCardLayout.buttonHeight)
+                    .offset(y: size.height - GamesTankCardLayout.bottomPadding - GamesTankCardLayout.buttonHeight)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)

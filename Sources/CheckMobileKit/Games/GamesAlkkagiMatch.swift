@@ -163,6 +163,7 @@ struct GamesAlkkagiMatchView: View {
 struct GamesAlkkagiPracticeView: View {
     let onExit: () -> Void
     @State private var model = GamesAlkkagiBoardModel()
+    @Environment(\.gamesNewRoundsOff) private var newRoundsOff
 
     var body: some View {
         let game = model.game
@@ -186,9 +187,11 @@ struct GamesAlkkagiPracticeView: View {
             GamesBottomBar {
                 HStack(spacing: 10) {
                     AingButton(AlkkagiPhoneText.backToLobby, kind: .gray, size: .md, fillsWidth: true) { onExit() }
-                    AingButton(AlkkagiPhoneText.practiceRestart, systemImage: "arrow.counterclockwise",
-                               kind: game.phase == .finished ? .filled : .tinted, size: .md, fillsWidth: true) {
-                        model.restartPractice()
+                    if !newRoundsOff {
+                        AingButton(AlkkagiPhoneText.practiceRestart, systemImage: "arrow.counterclockwise",
+                                   kind: game.phase == .finished ? .filled : .tinted, size: .md, fillsWidth: true) {
+                            model.restartPractice()
+                        }
                     }
                 }
             }

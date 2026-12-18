@@ -121,12 +121,8 @@ struct GamesDuelInviteNoticeOverlay: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let text = store.duelInviteNotice {
-                Text(text)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(Capsule().fill(Color.black.opacity(0.8)))
+                // 공용 토스트(`AingToast` — 떠 있는 유리 · 글 `label` · 모드 따라 바탕 · 테 · 글자색이 바뀐다). 배너 신고 · 차단 결과 한 줄(C21)과 같은 그릇이다.
+                AingToast(text)
                     .padding(.horizontal, MobileTheme.sideMargin)
                     .padding(.bottom, 24)
                     .transition(.opacity)

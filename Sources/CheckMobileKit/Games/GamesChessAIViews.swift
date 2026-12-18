@@ -533,8 +533,11 @@ struct GamesChessAIScreen: View {
         }
         if chrome.canRestart {
             VStack(spacing: 10) {
-                AingButton(ChessPhoneText.robotRematch, kind: .filled, fillsWidth: true) {
-                    store.restartAIMatch()
+                // 〔게임 스위치 12-12〕 꺼진 체스면 [다시 두기]를 숨긴다 — 로비로만.
+                if !store.isSwitchedOff {
+                    AingButton(ChessPhoneText.robotRematch, kind: .filled, fillsWidth: true) {
+                        store.restartAIMatch()
+                    }
                 }
                 AingButton(ChessPhoneText.backToLobby, kind: .gray, fillsWidth: true) {
                     store.backToLobby()

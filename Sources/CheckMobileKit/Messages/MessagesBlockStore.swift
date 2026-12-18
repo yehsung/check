@@ -18,7 +18,9 @@ extension MessagesStore {
     /// 한 사람을 차단한다(확인 시트가 부르는 유일한 문). 낙관적으로 숨기고 왕복을 띄운다.
     ///
     /// 화면은 이 함수가 돌아오는 즉시 목록으로 빠져나온다 — 성공을 기다리지 않는다. 실패는 목록 위 한 줄로 돌아온다.
-    package func blockPeer(_ peerID: String) {
+    /// 〔1.0.26 · 배너 ···〕 `onFinish` 를 주면(받은 확성기 배너에서 연 차단) 결과를 그쪽으로 돌려준다 — 성공 nil · 실패면 이유 한 줄.
+    /// 그때 실패 한 줄은 메시지 탭(`blockNotice`)이 아니라 부른 쪽(뿌리 한 줄)이 그린다(같은 일이 두 자리에 안 보이게).
+    package func blockPeer(_ peerID: String, onFinish: (@MainActor (_ failureNotice: String?) -> Void)? = nil) {
         guard isSignedIn, !peerID.isEmpty, peerID != context.session.userID else { return }
         guard blockingPeerID == nil else { return }
         let generation = context.generation
@@ -38,18 +40,46 @@ extension MessagesStore {
                 self.blockingPeerID = nil
                 // 차단 목록 화면은 다음에 설 때 서버에서 다시 받는다(여기서 지어내 넣지 않는다 — 별명·시각을 모른다).
                 self.blocksLoaded = false
+                onFinish?(nil)
             } catch {
                 guard generation == self.context.generation else { return }
                 self.blockingPeerID = nil
                 let failure = BlockReportRules.classify(error)
                 // 되돌리기: 숨긴 대화가 그대로 돌아온다.
                 self.hiddenBlockedPeerIDs.remove(peerID)
-                if let notice = BlockReportRules.notice(for: failure, action: .block) {
+                let notice = BlockReportRules.notice(for: failure, action: .block)
+                if let onFinish {
+                    // 취소(로그아웃 등)는 알릴 것이 없다 — 숨김만 되돌렸다.
+                    if let notice { onFinish(notice) }
+                } else if let notice {
                     self.blockNotice = notice
                     self.blockNoticeIsError = true
                 }
             }
         }
+    }
+
+    /// 〔1.0.26 · 배너 ···〕 내가 차단한 사람인가 — 화면에서 걷어낸 사람(`hiddenBlockedPeerIDs`)과 받아 둔 차단 목록. 대소문자 무시.
+    /// 확성기 배너 스토어의 `isSenderBlocked` 가 본다(알림을 눌러 다시 띄울 때 차단한 사람 것은 안 띄운다).
+    package func isBlockedPeer(_ peerID: String) -> Bool {
+        let key = peerID.lowercased()
+        guard !key.isEmpty else { return false }
+        return hiddenBlockedPeerIDs.contains { $0.lowercased() == key } || blockedPeople.contains { $0.userID.lowercased() == key }
+    }
+
+    /// 〔1.0.26 · 배너 ···〕 배너에서 연 동작의 결과 한 줄(뿌리 아래 토스트). 같은 글이 메시지 탭 한 줄에 남지 않게 `blockNotice` 는 비운다.
+    package func noteBannerAction(_ text: String, isError: Bool) {
+        if blockNotice != nil { blockNotice = nil }
+        blockNoticeIsError = false
+        bannerActionNotice = text
+        bannerActionNoticeIsError = isError
+    }
+
+    /// 뿌리 한 줄을 걷는다(시간이 다 됨 · 누름). 그 사이 다른 글로 바뀌었으면 그 글은 남긴다.
+    package func clearBannerActionNotice(_ text: String) {
+        guard bannerActionNotice == text else { return }
+        bannerActionNotice = nil
+        bannerActionNoticeIsError = false
     }
 
     /// 차단 목록의 [차단 해제]. 성공하면 목록에서 그 줄을 빼고 숨김도 푼다.

@@ -24,6 +24,8 @@ struct V1018MegaphoneMoreTests {
         #expect(overlay.contains("AingButton(MegaphoneBannerPhoneText.more"))
         #expect(overlay.contains(".lineLimit(isExpanded ? nil : MegaphoneBannerPhoneRules.bodyLineLimit)"))
         let squashed = overlay.filter { !$0.isWhitespace }
-        #expect(squashed.contains("MegaphoneBannerCard(banner:banner,onClose:onClose).id(banner.id)"), "배너가 바뀌어도 펼침이 남는다")
+        // 〔1.0.26〕 카드에 ··· 메뉴 인자가 붙었다(남의 글 신고 · 차단) — 배너마다 새 카드인 것은 그대로.
+        #expect(squashed.contains("MegaphoneBannerCard(banner:banner,onClose:onClose,menuItems:menuItems,demoOpensMenu:demoOpensMenu,onMenu:onMenu,onPick:onPick).id(banner.id)"),
+                "배너가 바뀌어도 펼침이 남는다")
     }
 }

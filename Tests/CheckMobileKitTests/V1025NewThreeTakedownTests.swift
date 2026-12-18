@@ -261,4 +261,21 @@ struct V1025NewThreeTakedownTests {
         #expect(app.contains("realtime.hillDuel=GamesTakedown.hides(GameBlockKey.hill)?nil:hillDuel"))
         #expect(app.contains("realtime.bumpSoccer=GamesTakedown.hides(GameBlockKey.bumpSoccer)?nil:bumpSoccer"))
     }
+
+    @Test("막은 게임 '모두 막기' 끄기 — 맥에서 막아 둔 내린 게임 키(언덕 · 축구 · 윷 · 줄다리기)는 남고 보이는 줄만 빈다 · 내린 키만 막은 그룹은 [저장]이 안 켜진다")
+    func allOffKeepsTakenDownKeys() throws {
+        // 체스 + 언덕 + 축구를 막은 그룹: 켰다 끄면 체스만 빠지고 내린 둘은 남는다(줄이 없어 되살릴 길이 없으니 지우면 안 된다).
+        #expect(GamesTakedown.keptWhenAllOff(["chess", "hill", "bump_soccer"]) == GameBlockKey.normalized(["hill", "bump_soccer"]))
+        // 내린 키만 막은 그룹: 켰다 끈 값이 저장 값과 같다 → [저장]이 꺼져 있다(화면은 normalized(current) == saved 로 가른다).
+        let onlyHidden = GameBlockKey.normalized(["hill", "yut"])
+        #expect(GameBlockKey.normalized(GamesTakedown.keptWhenAllOff(onlyHidden)) == onlyHidden)
+        // 보이는 게임만 막은 그룹: 끄면 빈다(그전과 같다).
+        #expect(GamesTakedown.keptWhenAllOff(["gomoku", "chess"]).isEmpty)
+        // 모두 막기만 저장된 그룹: 끄면 빈다.
+        #expect(GamesTakedown.keptWhenAllOff([GameBlockKey.all]).isEmpty)
+        // 화면이 이 한 곳을 지난다(iOS 층은 맥 스위트가 못 그린다).
+        let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Groups/GroupHomeViews.swift").filter { !$0.isWhitespace }
+        #expect(view.contains("draft=on?[GameBlockKey.all]:GamesTakedown.keptWhenAllOff(saved)"), "'모두 막기'를 끄면 막아 둔 내린 게임 키까지 지운다")
+        #expect(!view.contains("draft=on?[GameBlockKey.all]:[]"))
+    }
 }

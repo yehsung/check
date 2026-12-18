@@ -129,7 +129,9 @@ struct V1025F16WiringContractTests {
     func groupRowTime() throws {
         let views = try Self.code("Sources/CheckMobileKit/Groups/GroupChatViews.swift")
         let row = try Self.block(of: "private struct GroupChatRow: View", in: views)
-        #expect(row.contains("Text(MessagesListRules.timeText(at, now: now))"), "그룹 대화방 줄이 공용 시각을 안 쓴다")
+        // 〔1.0.26 · 새 줄〕 시각은 한 번 만들어 오른쪽 열(`Text(timeText)`)과 읽는 말(`chatRowAccessibilityText`)이 같이 쓴다.
+        #expect(row.contains("let timeText = row.lastAt.map { at in MessagesListRules.timeText(at, now: now) }") && row.contains("Text(timeText)"),
+                "그룹 대화방 줄이 공용 시각을 안 쓴다")
         #expect(!row.contains("MobileRelativeTime"), "그룹 대화방 줄에 상대 시각이 남았다")
         let rules = try Self.code("Sources/CheckMobileKit/Messages/MessagesRules.swift")
         let listRules = try Self.block(of: "static func timeText(_ date: Date, now: Date, calendar: Calendar = ChatListTime.calendar) -> String", in: rules)

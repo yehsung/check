@@ -10,7 +10,8 @@ import Testing
 
 private let gwMe = "00000000-0000-4000-8000-0000000000c1"
 /// 운영 12-12 17:07 값(새 게임 셋 네 키 꺼짐).
-private let gwFourOff: Set<GameSwitchKey> = [.hill, .hillDuel, .bumpSoccer, .tank]
+// 〔12-19〕 운영의 혼자 언덕 꺼짐은 hill_stunt(새 앱) + hill(옛 맥 고전 코스 숨김)이 함께다.
+private let gwFourOff: Set<GameSwitchKey> = [.hill, .hillStunt, .hillDuel, .bumpSoccer, .tank]
 
 /// 가짜 서버가 돌려줄 꺼짐 목록(시험이 바꾼다).
 private final class GWOff: @unchecked Sendable {
@@ -62,13 +63,15 @@ private func gwWait(_ condition: @MainActor () -> Bool) async -> Bool {
 @Suite("게임 스위치 · 맥(12-12) — 서버가 끈 게임은 칸 · 문 · 신청째 숨고, 켜면 다시 보인다", .serialized)
 @MainActor
 struct V0407GameSwitchMacTests {
-    @Test("키 19 = 혼자 6 + 같이 하기 문 13 · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
+    @Test("키 20 = 혼자 6 + 같이 하기 문 13 + 옛 맥 hill 1 · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
     func keysMatchTheContract() {
         let solo = MiniGameKind.macCases.map(\.switchKey)
         let doors = MiniGameDuelDoor.allCases.map(\.switchKey)
         #expect(solo.count == 6 && doors.count == 13)
         #expect(Set(solo).isDisjoint(with: Set(doors)), "혼자 칸과 문이 같은 키를 쓴다 — 1:1 만 꺼도 혼자 칸이 숨는다")
-        #expect(Set(solo).union(doors) == Set(GameSwitchKey.allCases), "맥 칸 · 문 키가 서버 game_switch_keys() 18 과 다르다")
+        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — hill 은 옛 맥 0.4.7~0.4.9 고전 코스 숨김용이라 새 맥 칸이 보지 않는다.
+        #expect(Set(solo).union(doors) == Set(GameSwitchKey.allCases).subtracting([.hill]), "맥 칸 · 문 키가 서버 game_switch_keys() 20 − hill 과 다르다")
+        #expect(MiniGameKind.hill.switchKey == .hillStunt)
         #expect(MiniGameDuelDoor.tetris.switchKey == .tetrisDuel)
         #expect(MiniGameDuelDoor.crossyDuel.switchKey == .crossyDuel)
         #expect(MiniGameDuelDoor.hillDuel.switchKey == .hillDuel)
@@ -112,12 +115,17 @@ struct V0407GameSwitchMacTests {
         #expect(store.visibleMiniGameKinds(isPlaying: false).contains(.tetris), "1:1 테트리스만 껐는데 혼자 테트리스가 숨었다(키 섞임)")
         #expect(store.tetris.isSwitchedOff && store.duelRooms.switchedOffGames == [.tetris])
 
-        off.value = ["hill", "tank"]
+        off.value = ["hill_stunt", "tank"]
         await store.gameSwitches.refresh(force: true)
         #expect(store.switchHiddenDuelDoors.isEmpty && !store.tetris.isSwitchedOff && store.duelRooms.switchedOffGames.isEmpty)
         #expect(store.miniGameKind == .timingBar, "고른 게임(언덕)이 꺼졌는데 그대로다")
         #expect(defaults.string(forKey: WorkTimerStore.miniGameKindKey) == MiniGameKind.hill.rawValue, "사람의 선택(저장값)을 덮었다")
         #expect(!store.visibleMiniGameKinds(isPlaying: false).contains(.hill))
+
+        // 〔12-19〕 옛 맥 숨김용 hill 줄만 남으면(여는 날 운영) 새 맥의 언덕은 선다.
+        off.value = ["hill"]
+        await store.gameSwitches.refresh(force: true)
+        #expect(store.visibleMiniGameKinds(isPlaying: false).contains(.hill), "옛 맥 숨김 hill 줄에 새 맥 언덕까지 숨었다")
 
         off.value = []
         await store.gameSwitches.refresh(force: true)

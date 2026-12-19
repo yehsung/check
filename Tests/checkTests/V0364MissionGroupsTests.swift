@@ -1334,7 +1334,9 @@ private func v0364AccentPixels(_ bitmap: NSBitmapImageRep, x: ClosedRange<CGFloa
         #expect(MissionDestination.resolve(key: "daily_tetris", group: .daily(game: "tetris")) == .miniGame(.tetris))
         #expect(MissionDestination.resolve(key: "daily_chess", group: .daily(game: "chess")) == .duel("chess"))
         #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill")) == .miniGame(.hill))
-        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill"), switchedOff: [.hill]) == nil)
+        // 〔12-19〕 혼자 언덕은 hill_stunt 로 막는다 — 옛 맥 숨김용 hill 줄만으로는 새 맥 미션 줄이 막히지 않는다.
+        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill"), switchedOff: [.hillStunt]) == nil)
+        #expect(MissionDestination.resolve(key: "daily_hill", group: .daily(game: "hill"), switchedOff: [.hill]) != nil)
         #expect(MissionDestination.resolve(key: "daily_tetris", group: .daily(game: "tetris"), switchedOff: [.tetrisDuel]) == .miniGame(.tetris),
                 "1:1 테트리스만 껐으면 혼자 테트리스 › 는 그대로")
         #expect(MissionDestination.resolve(key: "daily_chess", group: .daily(game: "chess"), switchedOff: [.chess]) == nil)

@@ -117,9 +117,11 @@ struct UX3GroupSettingsRenderTests {
         #expect(GroupScreenCopy.gameBlocksFoldTitle([GameBlockKey.gomoku, GameBlockKey.chess]) == "막은 게임 2")
         #expect(GroupScreenCopy.gameBlocksFoldTitle([]) == "막은 게임")
         #expect(GroupScreenCopy.gameBlocksFoldTitle([GameBlockKey.all]) == "막은 게임 모두")
-        // 내린 게임(윷놀이)은 세지 않는다 — 칸 안 그룹원 요약과 같은 거르기.
+        // 내린 게임은 세지 않는다 — 칸 안 그룹원 요약과 같은 거르기. 0.4.9 에서 윷놀이 · 줄다리기를 되살려(#d_uplcKyndgOiX)
+        // 내린 게임이 없다 — 윷놀이도 센다(내린 키가 다시 생기면 이 줄이 그 키를 빼고 세는지 잰다).
+        #expect(MiniGameDuelDoor.hiddenGameBlockKeys.isEmpty)
         #expect(GroupScreenCopy.gameBlocksFoldTitle(MacGameBlocksTakedown.namedBlockKeys([GameBlockKey.yut, GameBlockKey.gomoku]))
-                == "막은 게임 1")
+                == "막은 게임 2")
         #expect(GroupScreenCopy.groupFullLine(count: 2, max: 5) == nil)
         #expect(GroupScreenCopy.groupFullLine(count: 5, max: 5) == "5/5 · 더 들어갈 수 없어요")
         #expect(GroupScreenCopy.groupFullLine(count: 9, max: nil) == nil)

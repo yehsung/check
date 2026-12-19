@@ -87,6 +87,23 @@ private func hsWaterPixels(_ rep: NSBitmapImageRep) -> Int {
     return n
 }
 
+/// 철제 점프대 입술 앞면 노랑(1 · 0.80 · 0.16) 화소 수.
+private func hsHazardPixels(_ rep: NSBitmapImageRep) -> Int {
+    let srgb = rep.converting(to: .sRGB, renderingIntent: .default) ?? rep
+    guard let data = srgb.bitmapData else { return 0 }
+    let spp = srgb.samplesPerPixel, row = srgb.bytesPerRow
+    let off = srgb.bitmapFormat.contains(.alphaFirst) ? 1 : 0
+    var n = 0
+    for y in 0..<srgb.pixelsHigh {
+        for x in 0..<srgb.pixelsWide {
+            let i = y * row + x * spp + off
+            let r = Int(data[i]), g = Int(data[i + 1]), b = Int(data[i + 2])
+            if r > 230 && g > 180 && g < 225 && b < 80 { n += 1 }
+        }
+    }
+    return n
+}
+
 @MainActor
 @Suite("아잉 언덕 드라이브 묘기 코스 — 맥 판 그림(디자인 확인)", .serialized)
 struct V04xxHillStuntRenderTests {
@@ -118,16 +135,16 @@ struct V04xxHillStuntRenderTests {
         }
     }
 
-    /// 점프대 그림 갈래 시안(12-18 #d_xIpOdmqn7Ikb) — `CHECK_HILL_KICKER_STYLES=1` 일 때만 갈래마다 점프대 장면을 `mac-kicker-<갈래>-<장면>.png` 로 굽는다.
-    @Test("점프대 그림 갈래 시안(나무 · 철제 · 빛) — 갈래마다 점프대 장면 넷")
-    func kickerStyles() throws {
-        guard ProcessInfo.processInfo.environment["CHECK_HILL_KICKER_STYLES"] == "1" else { return }
-        defer { HillStuntDrawing.kickerStyle = .wood; MiniGameSpaceKey.remove() }
-        let scenes = try HillStuntScenes.load().filter { ["kickerRun", "kickerLip", "kickerAir", "fall"].contains($0.name) }
-        #expect(scenes.count == 4)
-        for style in HillKickerStyle.allCases {
-            HillStuntDrawing.kickerStyle = style
-            for scene in scenes { _ = try hsMacBitmap(scene, best: 2_410, fileName: "mac-kicker-\(style.rawValue)-\(scene.name).png") }
+    /// 점프대는 철제 하나(대표 #d_0aeDIZHSXfto "철제 점프대로 하기") — 큰 점프대 입술 장면에 입술 앞면 노랑 검정 빗금이 선다.
+    @Test("점프대는 철제 — 큰 점프대 입술 · 공중 장면에 노랑 빗금 면이 그려진다 · 기준선: 점프대 없는 고리 장면엔 없다")
+    func steelKicker() throws {
+        defer { MiniGameSpaceKey.remove() }
+        let scenes = try HillStuntScenes.load()
+        for name in ["kickerLip", "kickerAir"] {
+            let scene = try #require(scenes.first { $0.name == name })
+            #expect(hsHazardPixels(try hsMacBitmap(scene, best: 2_410)) > 40, "\(name): 입술 앞면 노랑 빗금이 없다")
         }
+        let loop = try #require(scenes.first { $0.name == "loop" })
+        #expect(hsHazardPixels(try hsMacBitmap(loop, best: 2_410)) < 10, "점프대 없는 장면에 노랑 면이 있다(재는 법이 틀렸다)")
     }
 }

@@ -487,9 +487,14 @@ struct UX3MegaphoneRenderTests {
         let measured = (UltraBalanceText.empty as NSString).size(withAttributes: [.font: font]).width
         #expect(measured <= PokeTitleRowWidthBudget.shopLinkWidth, "'상점에서 사기 ›' 실측 \(measured)pt")
         #expect(PokeTitleRowWidthBudget.shopLinkWidth <= PokeTitleRowWidthBudget.hintWidth(digits: 1))
-        // 문: 상점이 열리고 콕은 내려간다(통합 때 [소모품] · 울트라 고름 · ‹ = 콕으로 — a 갈래 openShop).
+        // 문: 상점이 열리고 콕은 내려간다 — [소모품] 탭 · 울트라를 고른 채 · ‹ = 콕으로(12-18 새 항목 12 · #d_YvUjN8QYPsX0).
+        // 마지막에 보던 칸이 캐릭터여도 소모품으로 간다.
+        zero.selectShopTab(.characters)
         zero.openShopForUltraFromPoke()
         #expect(zero.isShopPanelVisible && !zero.isPokePanelVisible)
+        #expect(zero.shopTab == .consumables, "울트라 사기가 소모품 칸을 안 연다")
+        #expect(zero.shopSelection == .ultra, "소모품 칸에서 울트라가 골라져 있지 않다")
+        #expect(zero.shopOrigin == .poke, "‹ 가 콕으로 안 돌아간다")
         let menu = try UX3B.source("CheckMenuView.swift")
         #expect(menu.contains("onOpenShopForUltra: { store.openShopForUltraFromPoke() }"), "콕 위 문이 상점으로 안 간다")
     }

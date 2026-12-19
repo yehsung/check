@@ -4914,6 +4914,37 @@ enum PokeRowUnreadMark: Equatable, Sendable {
     }
 }
 
+/// 말풍선 단추 모서리의 안 읽음 표시(12-18 새 항목 8 · 대표 #d_Qnctgb8iREk0 "지금 하기" — 12-07 제보 '콕인지 메시지인지 열어 봐야 안다').
+/// 새 메시지는 **지금 점 그대로**(accent 7pt · panel 테두리). 콕만 온 자리는 같은 자리 · 같은 크기 · 같은 색의 **빈 고리** —
+/// 찬 점(메시지)보다 한 급 가볍다. 대표 #d_OqWyOVjUKvlf 메모 "메세지가 더 중요한거고 콕찌르기는 덜 중요한거라"
+/// (첫 안 '파란 원 · 흰 손가락'은 콕이 더 커 보여 되돌림) → #d_rt4ppfvCvcmx "가 · 빈 고리로 넣기".
+/// 새 줄·숫자를 더하지 않는다. 툴팁·접근성 말은 `PokeRowUnreadMark.tooltip`.
+struct PokeRowUnreadBadge: View {
+    let mark: PokeRowUnreadMark
+
+    var body: some View {
+        switch mark {
+        case .none:
+            EmptyView()
+        case .messages:
+            Circle()
+                .fill(CheckTheme.accent)
+                .frame(width: 7, height: 7)
+                .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 1.5))
+                .offset(x: 1, y: -1)
+                .accessibilityHidden(true)
+        case .pokesOnly:
+            Circle()
+                .strokeBorder(CheckTheme.accent, lineWidth: 1.5)
+                .background(Circle().fill(CheckTheme.panel))
+                .frame(width: 7, height: 7)
+                .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 1.5))
+                .offset(x: 1, y: -1)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 /// 팀 카드 자리를 대체하는 콕찌르기 페이지(앱 로그인 사용자 전체). 리그/토큰 보드와 같은 뼈대다:
 /// 뒤로 버튼 + 제목 + (조건부 안내줄) + 고정 행높이 리스트(maxVisibleRows 초과 시 스크롤). 행은 아바타 + 이름 +
 /// 상태 칩(집중/근무중/자리비움) + 우측 찌르기 버튼(손가락 아이콘: 가능=accent 원형, 쿨타임/내 비근무/집중/대상 자리비움=흐린 비활성).
@@ -5614,13 +5645,7 @@ struct PokeDirectoryRowView: View {
                 // 안 읽음 점. **원 바깥 모서리에 걸친다** — 아이콘 위에 얹으면 말풍선 글리프와 겹쳐
                 // 둘 다 안 읽힌다. 색은 danger 가 아니라 accent 다: 안 읽은 메시지는 사고가 아니다.
                 .overlay(alignment: .topTrailing) {
-                    if unread.showsDot {
-                        Circle()
-                            .fill(CheckTheme.accent)
-                            .frame(width: 7, height: 7)
-                            .overlay(Circle().stroke(CheckTheme.panel, lineWidth: 1.5))
-                            .offset(x: 1, y: -1)
-                    }
+                    PokeRowUnreadBadge(mark: unread)
                 }
         }
         .buttonStyle(PokePressButtonStyle())

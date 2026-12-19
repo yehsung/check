@@ -7,11 +7,11 @@ import Testing
 // MARK: - 릴리스 게이트 (v0.4.9 — 뽑기 · 선물 팝오버 안 화면 · 탱크 1:1(문 닫힘) · 윷 · 줄 다시 엶 · 자랑하기 · 근무 구간 · 30분 잇기 · 빈 고리 · 답장하기(스위치 꺼짐) 등)
 //
 // **관행**: 버전 고정과 "맨 위 섹션" 단언은 *그 릴리스의 시험 파일*이 든다(… → 0.4.8 → 여기).
-// 대표 #d_SeXnB1Pz62z2 "이 화면대로, 답장하기까지 넣어 오늘 0.4.9 내기". 업데이트 안내 세 줄은 대표 확인 카드의 글 그대로 — 글을 바꾸려면 대표 확인부터.
+// 대표 #d_SeXnB1Pz62z2 "이 화면대로, 답장하기까지 넣어 오늘 0.4.9 내기". 업데이트 안내는 대표 #d_y2bFqsOkYUyy "이 세 줄 그대로 쓰기" · 메모 "뽑기 창 얘기는 빼" → 두 줄. 글을 바꾸려면 대표 확인부터.
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\\.v0409VersionAndChangelog\\('
-@Test("버전 0.4.9 / 153 · CHANGELOG 0.4.9 가 맨 위(세 줄 · 배너 폭 안 · 내부 어휘 없음 · 아직 닫힌 게임 안 적음)")
+@Test("버전 0.4.9 / 153 · CHANGELOG 0.4.9 가 맨 위(두 줄 · 배너 폭 안 · 내부 어휘 없음 · 아직 닫힌 게임 안 적음)")
 func v0409VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
     let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
@@ -21,8 +21,7 @@ func v0409VersionAndChangelog() throws {
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.9\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
-    #expect(items == ["- 뽑기 창을 닫으면 보던 화면으로 돌아와요",
-                      "- 저절로 끝난 근무도 30분 안에 시작하면 이어져요",
+    #expect(items == ["- 저절로 끝난 근무도 30분 안에 시작하면 이어져요",
                       "- 내 기록에서 날짜를 누르면 그날 근무 시간이 보여요"], "항목 \(items)")
     let font = NSFont.preferredFont(forTextStyle: .caption2)
     for item in items {

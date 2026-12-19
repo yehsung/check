@@ -1382,6 +1382,23 @@ struct SyncRaceTests {
         return false
     }
 
+    /// 넛지 재개의 **되열기** PATCH(id=eq.<그 세션> · 본문 `"ended_at":null`)가 나간 순간까지 기다린다. id 만 보면 7분 정리 자신의 닫기
+    /// PATCH(같은 id · 이미 기록됨)에 곧바로 맞아, 기다림이 0이 되고 레이스를 하나도 재지 못한다(리뷰 12-18 — 그 시험이 공허했던 까닭).
+    private func waitForReopenPatch(host: String, sessionID: String, timeout: Duration = .seconds(3)) async -> Bool {
+        let deadline = ContinuousClock().now + timeout
+        while ContinuousClock().now < deadline {
+            // 요청과 본문은 같은 잠금 아래 같은 순서로 쌓인다 — 요청을 먼저 읽으면 zip 이 어긋나지 않는다.
+            let sent = zip(URLProtocolStub.requests(forHost: host), URLProtocolStub.bodies(forHost: host))
+            if sent.contains(where: { request, body in
+                request.url?.path == "/rest/v1/work_sessions" && request.httpMethod == "PATCH"
+                    && request.url?.query?.contains("id=eq.\(sessionID)") == true
+                    && body.contains("\"ended_at\":null")
+            }) { return true }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        return false
+    }
+
     @Test
     func autoCloseDoesNotOverwriteWorkStartedDuringItsRoundTrip() async {
         // 회귀 지점: 자리 비움 자동 마감은 stopWork RPC **이전**에만 근무 상태 write 세대를 봤다. 왕복(수백 ms)
@@ -1447,15 +1464,15 @@ struct SyncRaceTests {
         await store.refreshTeamStatus()
         #expect(store.canResumeRecentlyClosedSession())
         let oldStart = store.lastAutoClosedStartedAt
+        // 전제(0.4.9): 넛지 재개는 되열기 전에 그 행을 읽는다 — 7분 정리가 남긴 사유(abandoned)라야 되열기 PATCH 까지 간다.
+        #expect(URLProtocolStub.closeFactsRow(forHost: testHost, id: "50000000-0000-0000-0000-000000000001")?.autoClosedReason == "abandoned")
 
         let undo = Task { await store.performResumeRecentlyClosedSession() }
-        // 재개 PATCH(id=eq.<옛 세션>)가 날아간 순간을 잡는다 — 응답은 아직 오지 않았다.
-        let sawReopenPatch = await waitForRequest(host: testHost) {
-            $0.url?.path == "/rest/v1/work_sessions"
-                && $0.httpMethod == "PATCH"
-                && $0.url?.query?.contains("id=eq.50000000-0000-0000-0000-000000000001") == true
-        }
-        #expect(sawReopenPatch)
+        // 재개 **되열기** PATCH 가 날아간 순간을 잡는다(사이 세션 GET · 그 행 GET 다음) — 응답은 아직 오지 않았다(지연 호스트).
+        let sawReopenPatch = await waitForReopenPatch(host: testHost, sessionID: "50000000-0000-0000-0000-000000000001")
+        #expect(sawReopenPatch, "되열기 PATCH 가 나가지 않았다 — 레이스 창이 없어 아래 단언이 공허해진다")
+        // 레이스 창이 실재한다: 재개 Task 는 startedAt 가드를 이미 지나 왕복 중이고, 로컬은 아직 비근무다.
+        #expect(store.startedAt == nil)
 
         let manualStart = Date()
         store.start(now: manualStart)
@@ -1748,10 +1765,19 @@ func abandonedOwnSessionIsAutoClosedAndResumable() async {
         $0.url?.path == "/rest/v1/work_sessions" && $0.httpMethod == "PATCH"
     }
     #expect(closedWithPatch)
+    // 0.4.9(리뷰 12-18 셋째): 이 정리는 서버 스캐빈저와 같은 사유(abandoned)를 남긴다 — 스텁은 그 닫기 PATCH 의 값을 그대로 기억해
+    // 넛지 재개의 그 행 GET 에 돌려준다(사유를 지어내지 않는다). 사유 없이 닫으면 아래 재개가 '사람이 끝낸 행'으로 막혀 빨개진다.
+    let closedRow = URLProtocolStub.closeFactsRow(forHost: testHost, id: "50000000-0000-0000-0000-000000000001")
+    #expect(closedRow?.autoClosedReason == "abandoned", "7분 정리가 서버 행에 사유를 남기지 않았다: \(String(describing: closedRow))")
+    #expect(closedRow?.endedAt.flatMap(URLProtocolStub.startConflictParseDate) == URLProtocolStub.abandonedFixtureLastSeen)
 
+    // 넛지 재개는 되열기 전에 그 행을 id + 나로 읽고(0.4.9), 사유가 abandoned 라 0.4.8 처럼 그 세션을 되연다.
     await store.performResumeRecentlyClosedSession()
 
-    #expect(store.startedAt != nil)
+    #expect(URLProtocolStub.requests(forHost: testHost).contains {
+        $0.httpMethod == "GET" && ($0.url?.query ?? "").contains("id=eq.50000000-0000-0000-0000-000000000001")
+    }, "넛지 재개가 서버 행을 읽지 않았다")
+    #expect(store.startedAt == URLProtocolStub.abandonedFixtureSessionStart)
     #expect(store.currentSessionID == "50000000-0000-0000-0000-000000000001")
     #expect(!store.canResumeRecentlyClosedSession())
     #expect(store.snapshot.isWorking)
@@ -1975,7 +2001,9 @@ func autoCloseResumeSubtractsRestoredSessionFromTodayAccumulation() async {
     // 회귀 지점: 자동 마감 뒤 정상 폴링 1회가 accumulatedSeconds 를 서버 오늘 합계(= 방금 마감된 세션 **포함**)로
     // 채운 상태에서 [되돌리기]를 누르면, 그 세션이 다시 진행 세션이 되는데도 누적에서 빠지지 않아
     // todayDuration 이 같은 구간을 두 번 셌다(메뉴바 라벨·팝오버 큰 타이머·캐릭터 오버레이가 일제히 약 2배).
-    let testHost = "abandoned-session-test"
+    // 상태 있는 스텁(start-conflict): 넛지 재개는 되열기 전에 그 행을 id + 나로 읽어 사유를 본다(0.4.9) — 그 행은 서버가 무신호로
+    // 닫은 그대로(사유 abandoned · 끝 시각 = 마감 시각)여야 되연다. 아래에서 시각을 정한 뒤 행을 세운다.
+    let testHost = "start-conflict-autoclose-resume-subtract"
     let store = makeStubStore(host: testHost)
     defer {
         store.tickerTask?.cancel()
@@ -1991,6 +2019,13 @@ func autoCloseResumeSubtractsRestoredSessionFromTodayAccumulation() async {
     let dayStart = TeamWeeklyGoal.koreanDayStart(for: now)
     let sessionStart = max(dayStart, now.addingTimeInterval(-7_200))
     let closedSeconds = max(0, Int(now.timeIntervalSince(sessionStart)))
+    let iso = ISO8601DateFormatter()
+    URLProtocolStub.resetStartConflictFixture(forHost: testHost, rows: [
+        URLProtocolStub.StartConflictRow(
+            id: "50000000-0000-0000-0000-000000000001", startedAt: iso.string(from: sessionStart), endedAt: iso.string(from: now),
+            durationSeconds: closedSeconds, autoClosedReason: "abandoned"
+        )
+    ])
 
     // '자동 마감 → 폴링 1회 반영' 직후 상태: 누적이 방금 마감된 세션까지 포함한다.
     store.startedAt = nil
@@ -2042,6 +2077,8 @@ private func pinClock(_ store: WorkTimerStore, to now: Date) {
 ///   '오늘 라이브'는 자정부터 재는데 '오늘 몫'은 자정 이후 조각만이라, 계약이 멀쩡해도 부등식이 성립하지
 ///   않는다). 예전엔 이 구분 없이 모든 실행에 걸어 두어 매일 밤 00시대에 확정 실패했다 —
 ///   부등식을 약화시키는 대신, **그것이 뜻을 갖는 배치**를 명시하고 거기서는 그대로 강하게 건다.
+/// 0.4.9: 되돌리기는 넛지 재개다 — 되열기 전에 그 행을 id + 나로 읽는다. 스텁은 7분 정리의 닫기 PATCH 값을 그대로 돌려주므로,
+///   정리가 사유(abandoned)를 남기지 않으면 이 스윕 전체가 '되열지 않음'으로 빨개진다(리뷰 12-18 셋째의 회귀 시험을 겸한다).
 @MainActor
 private func assertAutoCloseAddsClosedPortionAndUndoRestoresIt(
     host: String,
@@ -2073,7 +2110,8 @@ private func assertAutoCloseAddsClosedPortionAndUndoRestoresIt(
 
     // 되돌리면 그 몫은 누적에서 빠지고 진행분으로만 센다 → 오늘 누적은 그대로 이어진다(2배 금지).
     #expect(store.accumulatedSeconds == 0)
-    #expect(store.startedAt != nil)
+    #expect(store.startedAt == fixture.sessionStart, "넛지 재개가 그 세션을 되열지 않았다(7분 정리가 사유를 남겼나)")
+    #expect(store.currentSessionID == "50000000-0000-0000-0000-000000000002")
     let restored = store.startedAt ?? store.displayNow
     let liveExpected = max(
         0,
@@ -2153,7 +2191,8 @@ func autoCloseTodayPortionIsClippedToZeroWhenTheClosedRunBelongsToYesterday() as
 
     await store.performResumeRecentlyClosedSession()
 
-    // 되돌리면 세션이 다시 흐르지만, 오늘 표시는 **자정 이후분만**이다(= 5분).
+    // 되돌리면 세션이 다시 흐르지만, 오늘 표시는 **자정 이후분만**이다(= 5분). 넛지 재개가 자정을 넘겨 되연다 —
+    // 그 재개의 자정 클리핑을 여기서 잰다(7분 정리가 서버 행에 abandoned 를 남겨 넛지가 되연다 — 리뷰 12-18 셋째).
     let sinceMidnight = Int(fixture.now.timeIntervalSince(fixture.koreanDayStart))
     #expect(store.startedAt == fixture.sessionStart)
     #expect(store.accumulatedSeconds == 0)
@@ -6002,16 +6041,77 @@ func failedAwaySyncStopsClosingInsteadOfKeepingStalePolicy() async {
 /// **팀 조회 select 에 last_input_at / auto_closed_reason 을 넣지 않는다**(docs/away-close.md 1·4절).
 /// RLS 는 팀 범위라 요청하면 보인다 — 남의 마지막 키 입력 시각을 30초 해상도로 노출하는 것도,
 /// 자동 마감과 수동 종료를 팀원이 구분하게 만드는 것도 이 앱이 하기로 한 일이 아니다. 규약으로만 막힌다.
+///
+/// **예외는 내 근무를 로그인한 내 id 로만 읽는 조회 둘이다**(docs/away-close.md 4절):
+///  · `fetchMySessions`(B47 · #d_Iw2EJUy9QWzH) — 내 기록 날짜 칸의 '○○로 자동 종료'.
+///  · `fetchMySessionCloseFacts`(0.4.9 · 리뷰 12-18 지적 1) — 내 세션 한 행(id + user_id)의 사유. 30분 이어 가기가 '저절로 끝났다'고
+///    믿는 근무를 사람이 폰에서 끝냈는지(사유 없음) 가르는 유일한 사실이다.
+/// 팀원의 행을 읽지 않으므로 이 규약이 막으려는 일(팀원 사이의 구분)이 아니다. 대신 두 함수가 **내 행에 못 박혔는지**
+/// (select 하나 · user_id 필터 · 한 행 조회는 id 필터까지 · 팀 필터 없음 · last_input_at 없음)와 부르는 곳이 로그인한 나의 id 만
+/// 넘기는지를 여기서 함께 잰다. 예외는 select 글자가 아니라 **함수 이름**으로 가른다 — 두 함수의 select 가 같은 글자라, 글자로 가르면
+/// 같은 select 를 쓰는 팀 조회가 생겨도 조용히 통과한다. 같은 계약을 CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns 도 잰다.
 @MainActor
 @Test
 func teamScopedSelectsNeverRequestInputOrCloseReason() throws {
     let code = strippingSwiftComments(
         try CheckCoreSourceLayout.joinedSplitSource("SupabaseWorkService.swift")
     )
-    for select in code.components(separatedBy: "URLQueryItem(name: \"select\", value: \"").dropFirst() {
-        let list = select.components(separatedBy: "\"").first ?? ""
+    let selectHead = "URLQueryItem(name: \"select\", value: \""
+    let ownUserFilter = "URLQueryItem(name: \"user_id\", value: \"eq.\\(userID)\")"
+    // 예외 함수 → 그 함수에 반드시 있어야 하는 필터(내 id · 한 행) · 부르는 곳 수의 대조.
+    let ownReads: [(name: String, filters: [String], callSites: Int?)] = [
+        ("fetchMySessions", [ownUserFilter], nil),
+        ("fetchMySessionCloseFacts", ["URLQueryItem(name: \"id\", value: \"eq.\\(sessionID)\")", ownUserFilter], 1),
+    ]
+    var rest = code
+    for read in ownReads {
+        let start = try #require(code.range(of: "package func \(read.name)("), "대조: 예외 함수 \(read.name) 를 못 찾았다(이름이 바뀌었나)")
+        let end = try #require(code.range(of: "\n    }\n", range: start.upperBound..<code.endIndex), "\(read.name) 의 끝을 못 찾았다")
+        let body = String(code[start.lowerBound..<end.upperBound])
+        rest = rest.replacingOccurrences(of: body, with: "")
+        // 예외 함수: select 하나 · 사유는 읽되 마지막 입력은 안 읽음 · 내 행에 못 박힘.
+        let selects = body.components(separatedBy: selectHead).dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
+        #expect(selects.count == 1, "\(read.name): select 가 \(selects.count)개다")
+        for list in selects {
+            #expect(!list.contains("last_input_at"), "\(read.name) 가 마지막 입력 시각을 읽는다")
+            #expect(list.contains("auto_closed_reason"), "대조: \(read.name) 가 사유를 읽지 않는다면 예외가 필요 없다")
+        }
+        for filter in read.filters {
+            #expect(body.contains(filter), "\(read.name) 가 내 행에 못 박히지 않았다(\(filter) 없음)")
+        }
+        #expect(!body.contains("team_id"), "\(read.name) 가 팀 범위로 읽는다")
+    }
+    let teamSelects = rest.components(separatedBy: selectHead).dropFirst().map { $0.components(separatedBy: "\"").first ?? "" }
+    #expect(teamSelects.count >= 4, "대조: 나머지 select 를 못 찾았다(파서가 낡았다: \(teamSelects.count)개)")
+    for list in teamSelects {
         #expect(!list.contains("last_input_at"))
-        #expect(!list.contains("auto_closed"))
+        #expect(!list.contains("auto_closed"), "팀 조회가 자동 마감 사유를 요청한다: \(list)")
+    }
+    // 부르는 곳은 로그인한 나의 id 만 넘긴다(팀원 id 로 부르는 순간 이 예외의 근거가 없어진다). 맥 · 폰 키트 · 코어 소스 전부를 훑는다
+    // (정의는 'func ' 뒤라 건너뛴다). 폰 키트의 `session` 은 withMobileSessionRetry 가 넘기는 로그인한 나다.
+    let sources = CheckCoreSourceLayout.repoRoot.appendingPathComponent("Sources", isDirectory: true)
+    var callSites: [String: Int] = [:]
+    for path in try FileManager.default.subpathsOfDirectory(atPath: sources.path) where path.hasSuffix(".swift") {
+        let source = strippingSwiftComments(try String(contentsOf: sources.appendingPathComponent(path), encoding: .utf8))
+        for read in ownReads {
+            var cursor = source.startIndex
+            while let hit = source.range(of: "\(read.name)(", range: cursor..<source.endIndex) {
+                cursor = hit.upperBound
+                let before = source[..<hit.lowerBound]
+                if before.hasSuffix("func ") { continue }
+                if let previous = before.last, previous.isLetter || previous.isNumber || previous == "_" { continue }
+                callSites[read.name, default: 0] += 1
+                let arguments = source[hit.upperBound...].prefix(while: { $0 != ")" })
+                #expect(arguments.contains("userID: activeSession.userID") || arguments.contains("userID: session.userID"),
+                        "\(path): \(read.name) 를 로그인한 나 말고 다른 id 로 부른다: \(arguments)")
+            }
+        }
+    }
+    for read in ownReads {
+        #expect((callSites[read.name] ?? 0) >= 1, "대조: \(read.name) 를 부르는 곳을 못 찾았다")
+        if let expected = read.callSites {
+            #expect(callSites[read.name] == expected, "\(read.name) 를 부르는 곳이 \(callSites[read.name] ?? 0)곳이다(대조 — \(expected)곳)")
+        }
     }
 }
 

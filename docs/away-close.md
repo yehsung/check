@@ -157,6 +157,13 @@ closeEligible == true
   ("연결이 끊겨 근무가 자동 종료됐어요")를 세우고, **자동 재개 대상**으로 등록한다(6-1절).
   신선한 신호의 강하(다른 맥의 정상 종료)는 기존대로 조용히 내린다.
 - 팀 조회 select 에 `auto_closed_reason` 을 넣지 마라(수동 종료와 구분 불가해야 한다).
+  - 예외는 **내 근무를 로그인한 내 id 로만 읽는 조회 둘**뿐이다 — 둘 다 `user_id=eq.<로그인한 나>` · 팀 필터 없음이고, 남의 행은 어디서도 묻지 않는다.
+    ① `fetchMySessions` — 내 기록 날짜 칸에 내 근무의 '○○로 자동 종료'를 보인다(B47 · 2026-12-18 대표 #d_Iw2EJUy9QWzH).
+    ② `fetchMySessionCloseFacts` — 내 세션 **한 행**(id + user_id)의 사유. 0.4.9 30분 이어 가기가 '저절로 끝났다'고 믿는 근무를
+    사람이 폰에서 끝냈는지(사유 없음) 되열기 전에 가른다 — [근무 시작]의 큐 `.reopen` 과 넛지 30분 재개(6-1절) 두 길이 같은 한 곳
+    (`WorkTimerStore.autoClosedRowStillAllowsResume`)에서 부른다.
+    시험 둘(`CheckMenuRenderTests.teamQueriesNeverAskForAwayColumns` · `WorkTimerStoreTests.teamScopedSelectsNeverRequestInputOrCloseReason`)이
+    이 두 함수만 예외로 두고, 각 함수가 내 id 로 거르고 팀 필터가 없는지, 부르는 곳이 언제나 로그인한 내 id 를 넘기는지 못 박는다.
 
 ## 5. 복원 — `restore_auto_closed_session(p_session_id uuid)` — **클라이언트 휴면 (v0.2.46~)**
 
@@ -235,6 +242,16 @@ closeEligible == true
 - 되돌리기 배너(v0.2.35~46, 유예 10분)는 **없앴다**. 사용자가 누를 것이 없다.
 - 유지되는 가드(전부 실제 사고에서 나왔다): 소유 강도 상속, 누적에서 그 세션 몫 빼기(이중 계상 금지),
   왕복 중 사용자 조작 스냅백 방지(`workStateWriteGeneration`), 근무 중이면 거절, 흡수 세션 제외.
+- **0.4.9 덧붙임**: 사람이 누른 [근무 시작]도 뚜껑(`sleep`) · 인터넷 끊김(`abandoned`)으로 저절로 끝난 근무를 30분 안이면 잇는다
+  (직렬 큐의 `.reopen` — `WorkTimerStoreAutoCloseResume.swift` 머리말). 두 길 모두 되열기 **직전** 그 행 하나를 id + 나로 읽어
+  **사유가 `sleep` · `abandoned` 이고 끝 시각 ≤ 이 맥이 아는 마감 + 60초**일 때만 되연다(4절 예외 ②). 막히면 [근무 시작]은 누른 시각,
+  넛지는 지금 시각의 새 근무다. 사유 없이 닫힌 행 — 폰 [근무 종료], 예전 판(≤ 0.4.8) 맥의 7분 정리 — 은
+  두 길 다 되열지 않는다(사람이 끝낸 것과 못 가른다 → 사용자의 시간을 늘리지 않는 쪽).
+- **0.4.9 맥의 7분 정리(`autoCloseAbandonedOwnSessionIfNeeded`)는 스캐빈저와 같은 `abandoned` 를 남긴다**(리뷰 12-18 셋째).
+  사유 없이 닫으면 같은 계정 다른 맥이 뚜껑 닫힌 · 인터넷 끊긴 맥의 근무를 먼저 정리한 행을 그 맥의 잠자기 정정(`abandoned` 행만 고친다)도
+  못 고쳐 두 길 다 잇지 못했고, 재실행 뒤 정리한 근무를 넛지가 0.4.8 처럼 되열지 못했다. 닫기 PATCH 는 `ended_at=is.null` 이고
+  0행(이미 닫힘)이면 `stopWork` 가 `abandoned` 에는 정정 PATCH 를 내지 않아(고칠 것이 없다) 사람이 끝낸 행에 사유가 덧씌워지지 않는다 —
+  요청 모양은 사유 없이 닫던 때와 같고 본문에 사유만 실린다. [근무 시작]은 여전히 이 정리를 잇지 않는다(계정을 안 적는다).
 
 ## 7. 리그 라이브 클램프 (구버전 포함 전원에게 즉시 적용)
 

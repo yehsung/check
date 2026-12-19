@@ -413,7 +413,9 @@ func adoptedSessionSwapResetsPresenceTracking() {
 func autoCloseResumeClaimsOwnedSessionID() async {
     // 자리 비움 되돌리기는 사용자가 직접 reopen 을 보낸 것이라 명백한 소유권 주장이다. 소유 ID 를
     // 남기지 않으면 재개 직후 앱이 재시작될 때 그 세션이 다시 '남의 것'으로 판정돼 하트비트가 끊긴다.
-    let host = "undo-claims-owned-id"
+    // 상태 있는 스텁(start-conflict): 넛지 재개는 되열기 전에 그 행을 id + 나로 읽어 사유를 본다(0.4.9) — 서버가 무신호로 닫은
+    // 그대로(사유 abandoned · 끝 시각 = 마감 시각)인 행을 세운다.
+    let host = "start-conflict-undo-claims-owned-id"
     let store = makeOwnershipStubStore(host: host)
     defer {
         store.tickerTask?.cancel()
@@ -423,11 +425,19 @@ func autoCloseResumeClaimsOwnedSessionID() async {
 
     let closedSessionID = "f0000000-0000-0000-0000-000000000001"
     let closedStart = Date().addingTimeInterval(-2 * 3_600)
+    let closedEnd = Date().addingTimeInterval(-60)
+    let iso = ISO8601DateFormatter()
+    URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
+        URLProtocolStub.StartConflictRow(
+            id: closedSessionID, startedAt: iso.string(from: closedStart), endedAt: iso.string(from: closedEnd),
+            durationSeconds: Int(closedEnd.timeIntervalSince(closedStart)), autoClosedReason: "abandoned"
+        )
+    ])
     store.lastAutoClosedSessionID = closedSessionID
     store.lastAutoClosedStartedAt = closedStart
     store.lastAutoClosedAt = Date()
     // 자동 재개 창(30분)의 앵커 + 사유. 둘이 없으면 재개는 성립하지 않는다(모르면 되살리지 않는다).
-    store.lastAutoClosedEndedAt = Date().addingTimeInterval(-60)
+    store.lastAutoClosedEndedAt = closedEnd
     store.lastAutoClosedReason = .abandoned
     store.lastAutoClosedSeconds = 0
 
@@ -1304,50 +1314,93 @@ func restartDoesNotLaunderAWeakClaimIntoAStrongOne() async {
 @Test
 func resumeOfSomeoneElsesAutoClosedSessionDoesNotMintASecondStrongOwner() async {
     // **'강한 소유자는 최대 한 명'이라는 전제를 되돌리기 경로에서 지킨다.**
-    // 맥 A 가 연 세션 S 가 7분 침묵으로 **이 맥(B)** 에게 자동 마감되고, B 사용자가 [되돌리기]를 눌렀다.
-    // 되돌리기를 무조건 strong 으로 치면 S 의 강한 소유자가 A·B 둘이 되어, 두 strong 이 만나는 순간
+    // 맥 A 가 연 세션 S 를 이 맥(B)이 약하게만 쥐고 있다가(추측 소유) 저절로 닫혔고, B 에서 넛지 재개가 발화했다.
+    // 재개를 무조건 strong 으로 치면 S 의 강한 소유자가 A·B 둘이 되어, 두 strong 이 만나는 순간
     // 규칙이 다시 사전식 동전 던지기(= 이번 라운드가 없앤 그 결함)로 떨어진다.
-    // S 를 실제로 연 것은 A 이므로 B 의 되돌리기 주장은 **약함**이어야 하고, A 가 돌아오면 B 가 물러난다.
-    let host = "ownership-abandoned-session-release"
+    // S 를 실제로 연 것은 A 이므로 B 의 재개 주장은 **약함**이어야 하고, A 가 돌아오면 B 가 물러난다.
     let userID = "00000000-0000-0000-0000-000000000002"
+    let sessionS = "50000000-0000-0000-0000-000000000001"
+
+    // (1) 7분 정리로 주운 남의 세션: 약함으로 적힌다. 그 정리는 서버 행에 abandoned 를 남기므로(0.4.9 · 리뷰 12-18 셋째) 넛지 재개의
+    //     서버 행 검사를 지나 0.4.8 처럼 되연다 — 그때 B 의 주장은 **약함**이다.
+    do {
+        let host = "ownership-abandoned-session-release"
+        let store = makeOwnershipStubStore(host: host, userID: userID)
+        // 이 호스트군의 픽스처는 박힌 날짜(2026-01-01)를 쓴다 — 자동 재개는 ended_at 기준 30분 창이라
+        // 시계를 픽스처 근처로 고정해야 "방금 끊긴 근무"가 된다(고정하지 않으면 8개월 전 세션이다).
+        store.clock = { URLProtocolStub.abandonedFixtureNow }
+        store.displayNow = URLProtocolStub.abandonedFixtureNow
+        defer {
+            store.tickerTask?.cancel()
+            store.refreshTask?.cancel()
+            store.syncTask?.cancel()
+        }
+        store.deviceID = "MAC-B-AAAA"
+        // 이 맥은 S 를 연 적이 없다(소유 ID 를 영속한 적도 없다). 폴링이 방치된 S 를 주워 마감한다.
+        #expect(store.ownedWorkSessionID == nil)
+        await store.refreshTeamStatus()
+        #expect(store.syncMessage == "자리 비움으로 자동 근무종료됨")
+        #expect(store.lastAutoClosedSessionID == sessionS)
+        #expect(store.lastAutoClosedClaimStrength == .weak, "남이 연 세션을 주워 닫았는데 강함으로 적었다")
+
+        #expect(URLProtocolStub.closeFactsRow(forHost: host, id: sessionS)?.autoClosedReason == "abandoned", "7분 정리가 사유를 남기지 않았다")
+
+        await store.performResumeRecentlyClosedSession()
+        #expect(store.currentSessionID == sessionS, "7분 정리(abandoned)로 닫은 세션을 넛지가 되열지 않았다")
+        #expect(store.startedAt == URLProtocolStub.abandonedFixtureSessionStart)
+        #expect(store.ownedWorkSessionID != nil)          // 되돌리기 자체는 그대로 동작한다(하트비트 재개)
+        #expect(store.ownedSessionClaimStrength == .weak, "남이 연 세션을 되열며 강함을 주장했다")
+        #expect(!store.ownsCurrentSessionStrongly)
+    }
+
+    // (2) 약하게 쥔 세션이 저절로(뚜껑) 닫혀 서버 행에 사유가 있다 → 넛지가 되연다. 그때 강도는 약함을 물려받는다.
+    let host = "start-conflict-ownership-weak-resume"
+    let now = URLProtocolStub.abandonedFixtureNow
+    let sessionStart = now.addingTimeInterval(-2 * 3_600)
+    let closedEnd = now.addingTimeInterval(-60)
+    let iso = ISO8601DateFormatter()
+    URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
+        URLProtocolStub.StartConflictRow(
+            id: sessionS, startedAt: iso.string(from: sessionStart), endedAt: iso.string(from: closedEnd),
+            durationSeconds: Int(closedEnd.timeIntervalSince(sessionStart)), autoClosedReason: "sleep"
+        )
+    ])
     let store = makeOwnershipStubStore(host: host, userID: userID)
-    // 이 호스트군의 픽스처는 박힌 날짜(2026-01-01)를 쓴다 — 자동 재개는 ended_at 기준 30분 창이라
-    // 시계를 픽스처 근처로 고정해야 "방금 끊긴 근무"가 된다(고정하지 않으면 8개월 전 세션이다).
-    store.clock = { URLProtocolStub.abandonedFixtureNow }
-    store.displayNow = URLProtocolStub.abandonedFixtureNow
+    store.clock = { now }
+    store.displayNow = now
     defer {
         store.tickerTask?.cancel()
         store.refreshTask?.cancel()
         store.syncTask?.cancel()
     }
     store.deviceID = "MAC-B-AAAA"   // 사전식으로 내가 이기는 배치(옛 규칙이라면 내가 버틴다)
-
-    // 이 맥은 S 를 연 적이 없다(소유 ID 를 영속한 적도 없다). 폴링이 방치된 S 를 주워 마감한다.
-    #expect(store.ownedWorkSessionID == nil)
-    await store.refreshTeamStatus()
-    #expect(store.syncMessage == "자리 비움으로 자동 근무종료됨")
+    store.lastAutoClosedSessionID = sessionS
+    store.lastAutoClosedStartedAt = sessionStart
+    store.lastAutoClosedEndedAt = closedEnd
+    store.lastAutoClosedAt = now
+    store.lastAutoClosedReason = .sleep
+    store.lastAutoClosedSeconds = 0
+    store.lastAutoClosedClaimStrength = .weak
 
     await store.performResumeRecentlyClosedSession()
-    #expect(store.startedAt != nil)
+    #expect(store.startedAt == sessionStart)
+    #expect(store.currentSessionID == sessionS)
     #expect(store.ownedWorkSessionID != nil)          // 되돌리기 자체는 그대로 동작한다(하트비트 재개)
     #expect(store.ownedSessionClaimStrength == .weak) // 그러나 '내가 열었다'고 주장하지는 않는다
     #expect(!store.ownsCurrentSessionStrongly)
 
     // 진짜 소유자 A 가 돌아와 신호를 전진시키면, 사전식으로 내가 이기는 배치인데도 내가 물러난다.
-    let sessionID = store.currentSessionID!
-    let sessionStart = store.startedAt!
     // 아래 소유권 다툼도 **같은 고정 시계** 위에서 벌어져야 한다(신호가 시계보다 미래면 판정이 뒤집힌다).
-    let t0 = URLProtocolStub.abandonedFixtureNow
     for step in 0..<2 {
-        let seen = t0.addingTimeInterval(Double(step) * 30)
+        let seen = now.addingTimeInterval(Double(step) * 30)
         store.teamMembers = [
             workingMember(
                 userID: userID,
                 startedAt: sessionStart,
-                sessionID: sessionID,
+                sessionID: sessionS,
                 lastSeenAt: seen,
                 deviceClaims: [
-                    StatusDeviceClaim(deviceID: "MAC-A-ZZZZ", sessionID: sessionID, lastSeenAt: seen, openedSession: true)
+                    StatusDeviceClaim(deviceID: "MAC-A-ZZZZ", sessionID: sessionS, lastSeenAt: seen, openedSession: true)
                 ]
             )
         ]
@@ -1381,6 +1434,8 @@ func resumeOfMyOwnAutoClosedSessionKeepsStrongOwnership() async {
 
     await store.performResumeRecentlyClosedSession()
     #expect(store.startedAt != nil)
+    // 0.4.9: 넛지 재개는 되열기 전에 그 행을 읽는다 — 7분 정리가 남긴 abandoned 로 그 검사를 지나 **그 세션**을 되연다(새 근무가 아니다).
+    #expect(store.currentSessionID == "50000000-0000-0000-0000-000000000001")
     #expect(store.ownedSessionClaimStrength == .strong)
     #expect(store.ownsCurrentSessionStrongly)
 }
@@ -1481,9 +1536,11 @@ func autoClosedAbandonedOwnSessionReleasesOwnedSessionID() async {
     #expect(store.ownedWorkSessionID == nil)
     #expect(!store.adoptedRemoteSession)
 
-    // 자동 재개는 여전히 소유권 주장으로 동작해야 한다(마감 정리가 재개를 망가뜨리지 않는다).
+    // 자동 재개는 여전히 소유권 주장으로 동작해야 한다(마감 정리가 재개를 망가뜨리지 않는다). 0.4.9: 넛지 재개는 되열기 전에 그 행을
+    // 읽는다 — 이 정리가 서버 행에 abandoned 를 남겨 그 검사를 지난다(리뷰 12-18 셋째).
     await store.performResumeRecentlyClosedSession()
     #expect(store.startedAt != nil)
+    #expect(store.currentSessionID == abandonedSessionID)
     #expect(store.ownedWorkSessionID == abandonedSessionID)
 }
 

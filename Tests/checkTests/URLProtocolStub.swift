@@ -39,6 +39,8 @@ final class URLProtocolStub: URLProtocol {
         // 같은 값을 봐야 한다(PostgREST 규칙 재현이 본문을 본다).
         let body = Self.bodyText(from: request)
         Self.record(request: request, bodyText: body)
+        // 0.4.9: abandoned-session · stale-today 호스트군의 닫기 PATCH 를 기억한다(넛지 재개의 그 행 GET 이 돌려줄 값 — 아래 MARK).
+        Self.rememberCloseFactsPatch(request: request, body: body)
 
         // 상태를 **바꾸는** 호스트(23505 재현)는 요청당 **한 번만** 판정해야 한다. 아래 responseData 와
         // statusCode 는 서로 다른 호출이라, 둘 다에서 판정하면 같은 INSERT 가 표에 두 번 들어가고
@@ -1094,6 +1096,12 @@ final class URLProtocolStub: URLProtocol {
         let host = request.url?.host
         let openQuery = request.url?.query?.contains("ended_at=is.null") == true
 
+        // 0.4.9: 그 행 하나를 id + 나로 읽는 조회(fetchMySessionCloseFacts) — abandoned-session · stale-today 호스트군은 7분 정리가
+        // 보낸 닫기 PATCH 의 값을 돌려준다(위 rememberCloseFactsPatch). 아래 상태 없는 분기들보다 앞이다(그 분기들은 이 조회에 0행이었다).
+        if let host, let data = closeFactsSelect(host: host, request: request) {
+            return data
+        }
+
         if host == "today-hours-test" {
             if openQuery {
                 return Data("[]".utf8)
@@ -1282,6 +1290,82 @@ final class URLProtocolStub: URLProtocol {
         )
     }
 
+    // MARK: - 0.4.9: 7분 정리가 닫은 그 행을 id 로 다시 읽기 (abandoned-session · stale-today 호스트군)
+    //
+    // 두 호스트군은 상태가 없다(열린 세션 GET 은 늘 그 열린 행을 돌려준다 — 예전 시험들의 전제 그대로). 그런데 0.4.9 넛지 재개는
+    // 되열기 직전에 그 행을 id + 나로 읽어(`fetchMySessionCloseFacts`) **서버가 정말 무엇을 들고 있는지**(사유 · 끝 시각)를 본다.
+    // 그 답은 이 맥의 7분 정리가 방금 보낸 닫기 PATCH 가 정한다 — 그래서 그 PATCH 의 값(끝 시각 · 길이 · 사유)을 기억했다가 그 GET 에
+    // 그대로 돌려준다. 정리가 사유를 안 실으면 사유 없는 행(= 사람이 끝낸 행과 같은 모양)이 돌아온다 — 스텁이 사유를 지어내지 않는다.
+    //  · 기억하는 것: 닫기 PATCH(`ended_at=is.null` 필터 · 본문에 ended_at)와 사유 정정 PATCH(`auto_closed_reason=eq.<값>` — 실서버처럼
+    //    그 사유인 닫힌 행만, `ended_at=gt.` 이면 더 늦을 때만 당김). 되열기 PATCH 는 기억을 바꾸지 않는다(되열기 뒤 이 GET 을 하는 길이 없다).
+    //  · PATCH 응답은 예전 그대로(빈 본문 — stopWork 의 0행 갈래)라 다른 시험의 요청 순서는 바뀌지 않는다.
+    //  · 같은 호스트를 여러 시험이 쓰지만, 이 호스트들의 닫기 PATCH 는 고정 픽스처 시각이라 값이 같다(어느 순서로 돌아도 기억이 같다).
+    private static let closeFactsLock = NSLock()
+    private nonisolated(unsafe) static var closeFactsRowsByHost: [String: [String: StartConflictRow]] = [:]
+
+    static func isCloseFactsFixtureHost(_ host: String?) -> Bool {
+        guard let host, !host.contains(startConflictHostToken) else { return false }
+        return host.contains("abandoned-session") || staleTodayFixture(forHost: host) != nil
+    }
+
+    /// 지금 기억한 그 행(단언용). 닫기 PATCH 가 아직 없으면 nil.
+    static func closeFactsRow(forHost host: String, id: String) -> StartConflictRow? {
+        closeFactsLock.lock()
+        defer { closeFactsLock.unlock() }
+        return closeFactsRowsByHost[host]?[id]
+    }
+
+    /// 그 호스트군 세션의 시작 시각(닫기 PATCH 본문엔 없다 — 픽스처가 정한 값).
+    private static func closeFactsStartedAt(forHost host: String) -> String {
+        if let fixture = staleTodayFixture(forHost: host) { return iso(fixture.sessionStart) }
+        return iso(abandonedFixtureSessionStart)
+    }
+
+    /// startLoading 이 모든 요청에 부른다(그 호스트군의 work_sessions PATCH 만 본다).
+    static func rememberCloseFactsPatch(request: URLRequest, body: String) {
+        guard let host = request.url?.host, isCloseFactsFixtureHost(host),
+              request.url?.path == "/rest/v1/work_sessions", request.httpMethod == "PATCH",
+              let id = startConflictIDFilter(in: request)
+        else { return }
+        let fields = startConflictObject(in: body)
+        let endedFilter = startConflictQueryValue("ended_at", in: request)
+        closeFactsLock.lock()
+        defer { closeFactsLock.unlock() }
+        var rows = closeFactsRowsByHost[host] ?? [:]
+        if let reasonFilter = startConflictQueryValue("auto_closed_reason", in: request), reasonFilter.hasPrefix("eq.") {
+            // 사유 정정 — 그 사유로 닫힌 행만.
+            guard var row = rows[id], !row.isOpen, row.autoClosedReason == String(reasonFilter.dropFirst(3)) else { return }
+            if let raw = endedFilter, raw.hasPrefix("gt.") {
+                guard let later = startConflictParseDate(String(raw.dropFirst(3))),
+                      let ended = row.endedAt.flatMap(startConflictParseDate), ended > later
+                else { return }
+                if let newEnded = fields["ended_at"] as? String { row.endedAt = newEnded }
+                if let duration = fields["duration_seconds"] as? Int { row.durationSeconds = duration }
+            }
+            if let reason = fields["auto_closed_reason"] as? String { row.autoClosedReason = reason }
+            rows[id] = row
+        } else if endedFilter == "is.null", let endedAt = fields["ended_at"] as? String {
+            // 닫기 — 본문 그대로(사유가 없으면 nil).
+            rows[id] = StartConflictRow(
+                id: id,
+                startedAt: rows[id]?.startedAt ?? closeFactsStartedAt(forHost: host),
+                endedAt: endedAt,
+                durationSeconds: fields["duration_seconds"] as? Int,
+                autoClosedReason: fields["auto_closed_reason"] as? String
+            )
+        } else {
+            return
+        }
+        closeFactsRowsByHost[host] = rows
+    }
+
+    /// `fetchMySessionCloseFacts`(id + 나) — 기억한 그 행, 없으면 0행.
+    private static func closeFactsSelect(host: String, request: URLRequest) -> Data? {
+        guard isCloseFactsFixtureHost(host), let id = startConflictIDFilter(in: request) else { return nil }
+        let row = closeFactsRow(forHost: host, id: id)
+        return Data(startConflictRowsJSON(row.map { [$0] } ?? []).utf8)
+    }
+
     // MARK: - 상태 있는 스텁: "이 사용자에게 다른 열린 세션이 이미 있다" (부분 유니크 23505)
     //
     // 2026-10-09 운영 사고의 모양이다. 아이맥이 세션을 열어 둔 채 남고, 맥북의 [근무 시작] INSERT 가
@@ -1313,6 +1397,10 @@ final class URLProtocolStub: URLProtocol {
         var startedAt: String
         var endedAt: String?
         var durationSeconds: Int?
+        /// `auto_closed_reason`(0.4.9 — [근무 시작]의 30분 이어 가기가 되열기 전에 본다). 닫기 PATCH · 닫힌 행 INSERT 가 본문의 값을
+        /// 적고, 되열기가 비우고, 사유 정정 PATCH(`auto_closed_reason=eq.abandoned` 필터)가 실서버처럼 abandoned 행만 고친다.
+        /// 기본 nil — 사유를 모르는 기존 시험의 행은 그대로다.
+        var autoClosedReason: String? = nil
         var isOpen: Bool { endedAt == nil }
     }
 
@@ -1421,6 +1509,31 @@ final class URLProtocolStub: URLProtocol {
     /// 응답은 `Prefer: return=representation` 의 모양 — 닫은 행들의 배열이다(0행이면 `[]`).
     private static func startConflictPatch(host: String, request: URLRequest, body: String) -> StubOutcome {
         let fields = startConflictObject(in: body)
+        // 사유 정정(stopWork 0행 갈래의 correctAutoClose — 잠자기가 서버 abandoned 마감을 고친다): 쿼리에 `auto_closed_reason=eq.<값>`.
+        // 실서버처럼 **닫힌** 행 중 그 사유인 것만 고친다. `ended_at=gt.<시각>` 이 붙은 첫 PATCH 는 서버 끝 시각이 그보다 늦을 때만
+        // 끝 시각을 당기고, `ended_at=not.is.null` 인 둘째 PATCH 는 사유만 고친다.
+        if let reasonFilter = startConflictQueryValue("auto_closed_reason", in: request), reasonFilter.hasPrefix("eq.") {
+            let wanted = String(reasonFilter.dropFirst(3))
+            let idFilter = startConflictIDFilter(in: request)
+            let endedFilter = startConflictQueryValue("ended_at", in: request)
+            let laterThan: Date? = endedFilter.flatMap { raw in
+                raw.hasPrefix("gt.") ? startConflictParseDate(String(raw.dropFirst(3))) : nil
+            }
+            return withStartConflictRows(host: host) { rows -> StubOutcome in
+                var touched: [StartConflictRow] = []
+                for index in rows.indices where !rows[index].isOpen && rows[index].autoClosedReason == wanted {
+                    if let idFilter, rows[index].id != idFilter { continue }
+                    if let laterThan {
+                        guard let ended = rows[index].endedAt.flatMap(startConflictParseDate), ended > laterThan else { continue }
+                        if let newEnded = fields["ended_at"] as? String { rows[index].endedAt = newEnded }
+                        if let duration = fields["duration_seconds"] as? Int { rows[index].durationSeconds = duration }
+                    }
+                    if let reason = fields["auto_closed_reason"] as? String { rows[index].autoClosedReason = reason }
+                    touched.append(rows[index])
+                }
+                return StubOutcome(statusCode: 200, data: Data(startConflictRowsJSON(touched).utf8))
+            }
+        }
         // 다시 열기(0.3.89 — 5분 이어 가기 · 30분 자동 재개의 `reopenSession`): 본문에 `"ended_at": null` 이 **있다**.
         // 실서버처럼 id 필터의 그 행만 되연다 — 이미 다른 열린 행이 있으면 부분 유니크 23505(409), 그 행이 없으면 0행(`[]`).
         if fields["ended_at"] is NSNull {
@@ -1434,6 +1547,7 @@ final class URLProtocolStub: URLProtocol {
                 }
                 rows[index].endedAt = nil
                 rows[index].durationSeconds = nil
+                rows[index].autoClosedReason = nil
                 return StubOutcome(statusCode: 200, data: Data(startConflictRowsJSON([rows[index]]).utf8))
             }
         }
@@ -1447,6 +1561,7 @@ final class URLProtocolStub: URLProtocol {
                 if let idFilter, rows[index].id != idFilter { continue }
                 rows[index].endedAt = endedAt
                 rows[index].durationSeconds = duration ?? rows[index].durationSeconds
+                rows[index].autoClosedReason = fields["auto_closed_reason"] as? String
                 touched.append(rows[index])
             }
             return touched
@@ -1457,7 +1572,11 @@ final class URLProtocolStub: URLProtocol {
     /// SELECT. 지금 표를 그대로 비춘다 — `ended_at=is.null` 이 붙으면 열린 행만(다른 호스트의
     /// `openQuery` 관용구와 같다).
     private static func startConflictSelect(host: String, request: URLRequest) -> Data {
-        let rows = startConflictRows(forHost: host)
+        var rows = startConflictRows(forHost: host)
+        // `id=eq.<…>`(fetchMySessionCloseFacts — 0.4.9) — 그 행만.
+        if let idFilter = startConflictIDFilter(in: request) {
+            rows = rows.filter { $0.id == idFilter }
+        }
         // `fetchMyOverlappingSessions` 의 `or=(ended_at.is.null,ended_at.gte.<since>)` — 열린 행과 since 이후에 끝난 행만.
         // 걸러 주지 않으면 since 앞에 끝난 옛 행까지 '겹치는 세션'으로 읽혀 그 조회를 쓰는 판정이 거짓 양성이 된다.
         if let since = startConflictOverlapSince(in: request) {
@@ -1493,9 +1612,10 @@ final class URLProtocolStub: URLProtocol {
         let items = rows.map { row in
             let ended = row.endedAt.map { "\"\($0)\"" } ?? "null"
             let duration = row.durationSeconds.map(String.init) ?? "null"
+            let reason = row.autoClosedReason.map { "\"\($0)\"" } ?? "null"
             return """
             {"id":"\(row.id)","user_id":"\(startConflictUserID)","started_at":"\(row.startedAt)",\
-            "ended_at":\(ended),"duration_seconds":\(duration)}
+            "ended_at":\(ended),"duration_seconds":\(duration),"auto_closed_reason":\(reason)}
             """
         }
         return "[" + items.joined(separator: ",") + "]"
@@ -1523,9 +1643,17 @@ final class URLProtocolStub: URLProtocol {
                 id: object["id"] as? String ?? "unknown-id",
                 startedAt: object["started_at"] as? String ?? "2026-10-09T00:00:00Z",
                 endedAt: object["ended_at"] as? String,
-                durationSeconds: object["duration_seconds"] as? Int
+                durationSeconds: object["duration_seconds"] as? Int,
+                autoClosedReason: object["auto_closed_reason"] as? String
             )
         }
+    }
+
+    private static func startConflictQueryValue(_ name: String, in request: URLRequest) -> String? {
+        guard let url = request.url,
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        else { return nil }
+        return items.first(where: { $0.name == name })?.value
     }
 
     private static func startConflictIDFilter(in request: URLRequest) -> String? {

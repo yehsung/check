@@ -399,7 +399,7 @@ extension SupabaseWorkService {
         return rows.first?.id?.lowercased()
     }
 
-    /// autoClosedReason: 자동 마감이면 사유(away/sleep/long_session). 사용자가 누른 종료는 nil 이고,
+    /// autoClosedReason: 자동 마감이면 사유(away/sleep/long_session — 0.4.9 부터 맥의 7분 정리가 abandoned). 사용자가 누른 종료는 nil 이고,
     /// 그때의 요청 **본문** 바이트는 v0.2.34 와 같다(쿼리에는 v0.2.36 부터 id 필터가 더해졌다 — 아래 주석).
     ///
     /// updateSharedStatus: 꼬리의 `upsertStatus(off_work, nil)` 를 낼지. **기본 true 라 기존 호출부의
@@ -479,7 +479,10 @@ extension SupabaseWorkService {
             //   잠자기 경로가 이 갈래로 오는 것이 정상이다: 뚜껑을 닫으면 10분 뒤 서버가 'abandoned' 로
             //   먼저 마감한다. 이 정정이 빠지면 2파의 핵심 이득("뚜껑 닫고 나간 사람의 마감 시각·사유가
             //   실제 잠든 순간과 맞는다")이 통째로 사라진다(docs/away-close.md 4절).
-            if let autoClosedReason {
+            //   내 사유가 **abandoned** 면 고칠 것이 없다(0.4.9 — 맥의 7분 정리만 이 사유를 싣는다): 정정은 'abandoned 로 닫힌 행'을
+            //   내 사유로 바꾸는 일이라 같은 값 덮어쓰기 PATCH 두 번(왕복만 늘고 auto_closed_at 만 바뀜)이 된다. 그래서 0행 갈래의 요청은
+            //   사유 없이 닫던 때와 같은 모양(폴백 POST → 열린 행 GET → 꼬리)이다 — 본문에 사유만 실린다.
+            if let autoClosedReason, autoClosedReason != .abandoned {
                 try? await correctAutoClose(
                     accessToken: accessToken,
                     userID: userID,
@@ -1009,6 +1012,32 @@ extension SupabaseWorkService {
             prefer: nil
         )
         return try decoder.decode([WorkSessionRow].self, from: data)
+    }
+
+    /// 내 세션 **한 행**의 마감 사실(ended_at · auto_closed_reason) — 읽기만. 없으면 nil.
+    ///
+    /// 0.4.9 [근무 시작]의 30분 이어 가기(뚜껑 · 인터넷 끊김)가 되열기 **전에** 본다: 이 맥은 그 세션이 '저절로' 끝났다고 믿지만,
+    /// 그 사이 사람이 다른 기기에서 그 근무를 끝냈을 수 있다(폰 [근무 종료] — 서버 `work_phone_stop` 은 사유 없이 ended_at 만
+    /// 찍는다). 그 행을 되열면 사람이 끝낸 뒤의 시간이 근무로 잡힌다. 사유 · 끝 시각이 그것을 가른다(WorkTimerStoreAutoCloseResume).
+    ///
+    /// `fetchMyOverlappingSessions` 로 대신하지 않는 까닭: 그 조회는 `ended_at >= since` 라, 서버 스캐빈저가 마지막 신호(잠들기 직전의
+    /// 하트비트)로 닫아 ended_at 이 이 맥의 잠자기 시각보다 **이른** 흔한 경우에 그 행을 돌려주지 않는다. id 로 콕 집어 읽는다.
+    /// 팀 필터 없음(사람 행 — 위 조회 · 되열기 PATCH 와 같은 id + user_id).
+    package func fetchMySessionCloseFacts(accessToken: String, userID: String, sessionID: String) async throws -> WorkSessionRow? {
+        let data = try await send(
+            path: "/rest/v1/work_sessions",
+            method: "GET",
+            queryItems: [
+                URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"),
+                URLQueryItem(name: "id", value: "eq.\(sessionID)"),
+                URLQueryItem(name: "user_id", value: "eq.\(userID)"),
+                URLQueryItem(name: "limit", value: "1")
+            ],
+            body: Optional<EmptyBody>.none,
+            accessToken: accessToken,
+            prefer: nil
+        )
+        return try decoder.decode([WorkSessionRow].self, from: data).first
     }
 
     /// **닫힌** 세션 한 행만 적는다. **공유 상태(work_statuses)를 건드리지 않는 것이 이 함수의 전부다** —

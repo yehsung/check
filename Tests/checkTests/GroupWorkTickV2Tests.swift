@@ -288,6 +288,23 @@ struct GroupWorkTickV2Tests {
         #expect(store.workTickV2Gate.snapshot.successCount == 1)
     }
 
+    @Test func diagnosticsLineCountsTheV2TickActuallySent() async throws {
+        // 0.4.9 S02: 제보 첨부 진단 줄이 옛 게이트(service.workTickGate)를 읽어 그룹 모드에서 늘 '성공 0회'였다(12-07 · 12-16 · 12-17).
+        // 실제 v2 틱 한 번 뒤 줄이 v2 게이트의 '성공 1회'를 말해야 한다.
+        let host = "tick-v2-diagnostics"
+        let clock = TVClock(tvT0.addingTimeInterval(600))
+        let (store, service) = tvMakeStore(host: host, teamID: tvTeam, bootstrap: tvBoot(mode: .group, personWork: true), clock: clock)
+        defer { tvCancel(store) }
+        let mine = tvBeginOwnedWork(store, at: tvT0)
+        GKRecordingURLProtocol.script(host: host, method: "POST", path: tvV2Path, body: tvV2JSON(mySession: mine, boardNow: clock.now))
+        await tvRunTick(store)
+        #expect(store.workTickV2Gate.snapshot.successCount == 1)
+        #expect(service.workTickGate.snapshot.successCount == 0, "대조: 옛 게이트는 0회 — 예전 줄이 말하던 그 수")
+        let line = store.workTickDiagnosticsLine
+        #expect(line.hasPrefix("v2 · work_tick 사용"), "\(line)")
+        #expect(line.contains("성공 1회"), "\(line)")
+    }
+
     @Test func personalUserWithTheDoorOpenUsesV2WithoutATeam() async throws {
         let host = "tick-v2-personal"
         let clock = TVClock(tvT0.addingTimeInterval(600))

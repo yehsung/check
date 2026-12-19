@@ -710,7 +710,7 @@ package actor SupabaseWorkService {
             path: "/rest/v1/work_sessions",
             method: "GET",
             queryItems: [
-                URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds"),
+                URLQueryItem(name: "select", value: "id,user_id,started_at,ended_at,duration_seconds,auto_closed_reason"),
                 URLQueryItem(name: "user_id", value: "eq.\(userID)"),
                 URLQueryItem(name: "ended_at", value: "not.is.null"),
                 URLQueryItem(name: "ended_at", value: "gte.\(dateFormatter.string(from: since))"),

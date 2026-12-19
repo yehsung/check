@@ -387,13 +387,16 @@ struct GroupWorkWriteKeyingTests {
 
     private let closedID = "a0000000-0000-0000-0000-000000000001"
 
-    /// 자리 비움으로 자동 마감된 내 세션(T−2시간 시작 · T−60초 마감)을 재개 대상으로 세운 스토어.
+    /// 무신호(인터넷 끊김)로 서버가 자동 마감한 내 세션(T−2시간 시작 · T−60초 마감 · 행 사유 abandoned)을 재개 대상으로 세운 스토어.
+    /// 행에 사유를 싣는 까닭(0.4.9): 넛지 재개도 되열기 전에 그 행이 정말 저절로 닫힌 그대로인지 본다 — 사유 없는 행은 사람이 끝낸 것이다.
     private func armAutoResume(host: String, extra: [URLProtocolStub.StartConflictRow]) -> WorkTimerStore {
         let now = gkT0
         let closedStart = now.addingTimeInterval(-7_200)
         let closedEnd = now.addingTimeInterval(-60)
         URLProtocolStub.resetStartConflictFixture(forHost: host, rows: [
-            URLProtocolStub.StartConflictRow(id: closedID, startedAt: gkISO(closedStart), endedAt: gkISO(closedEnd), durationSeconds: 7_140)
+            URLProtocolStub.StartConflictRow(
+                id: closedID, startedAt: gkISO(closedStart), endedAt: gkISO(closedEnd), durationSeconds: 7_140, autoClosedReason: "abandoned"
+            )
         ] + extra)
         let store = gkStore(host: host, teamID: gkTeam, bootstrap: nil)
         store.clock = { now }
@@ -401,7 +404,7 @@ struct GroupWorkWriteKeyingTests {
         store.lastAutoClosedStartedAt = closedStart
         store.lastAutoClosedAt = now
         store.lastAutoClosedEndedAt = closedEnd
-        store.lastAutoClosedReason = .away
+        store.lastAutoClosedReason = .abandoned
         store.lastAutoClosedSeconds = 0
         return store
     }
@@ -420,6 +423,7 @@ struct GroupWorkWriteKeyingTests {
     @Test func autoResumeInLegacySendsTheIntendedNewBytes() async throws {
         // legacy(부트 없음 · 지금 운영)에서도 30분 재개는 사이 세션 GET 하나를 먼저 내고, 되열기 PATCH 는 id+user_id 필터다(팀 필터 없음).
         // 0.3.88 과 다른 바이트지만 의도다(계약 §8 1·5번 · §8 끝 ◇ · 설계 정본 §0 결정 7) — 서버 로그로 바이트를 대조하는 검증의 기준.
+        // 0.4.9: 그 사이에 그 행 GET 하나(id + user_id · 팀 필터 없음 — 사람이 폰에서 끝낸 근무를 되살리지 않는 검사)가 더해졌다. 나머지 그대로.
         // 상태 행만 지금 팀 키(on_conflict=team_id,user_id · 본문 team_id).
         let host = "start-conflict-keying-resume-bytes"
         let store = armAutoResume(host: host, extra: [])
@@ -431,16 +435,21 @@ struct GroupWorkWriteKeyingTests {
             return path == "/rest/v1/work_sessions" || path == "/rest/v1/work_statuses"
         }
         #expect(sent.map { "\($0.request.httpMethod ?? "") \($0.request.url?.path ?? "")" } == [
-            "GET /rest/v1/work_sessions", "PATCH /rest/v1/work_sessions", "POST /rest/v1/work_statuses"
+            "GET /rest/v1/work_sessions", "GET /rest/v1/work_sessions", "PATCH /rest/v1/work_sessions", "POST /rest/v1/work_statuses"
         ])
         let lookup = try #require(sent.first)
         #expect(gkQuery(lookup.request).first { $0.name == "user_id" }?.value == "eq.\(gkUser)")
         #expect(gkQuery(lookup.request).contains { $0.name == "or" && ($0.value ?? "").hasPrefix("(ended_at.is.null,ended_at.gte.") })
         #expect(!gkQuery(lookup.request).contains { $0.name == "team_id" })
-        let patch = sent[1]
+        try #require(sent.count == 4)
+        let closeFacts = sent[1]
+        #expect(gkQuery(closeFacts.request).map(\.name) == ["select", "id", "user_id", "limit"])
+        #expect(gkQuery(closeFacts.request).first { $0.name == "id" }?.value == "eq.\(closedID)")
+        #expect(gkQuery(closeFacts.request).first { $0.name == "user_id" }?.value == "eq.\(gkUser)")
+        let patch = sent[2]
         #expect(gkQuery(patch.request).map(\.name) == ["id", "user_id"])
         #expect(gkQuery(patch.request).first { $0.name == "id" }?.value == "eq.\(closedID)")
-        let status = sent[2]
+        let status = sent[3]
         #expect(gkQuery(status.request).first { $0.name == "on_conflict" }?.value == "team_id,user_id")
         #expect(status.json["team_id"] as? String == gkTeam)
     }

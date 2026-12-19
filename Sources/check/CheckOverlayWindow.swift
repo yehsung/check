@@ -702,8 +702,9 @@ final class CheckOverlayController {
             && store.snapshot.isWorking == false
             // 수동 [근무 종료] 억제 중엔 자동 시작하지 않는다(1시간+ 부재 후 재무장 — store 가 관리).
             && !store.autoStartSuppressed
-            // 설정에서 끈 사람. 이 한 조건이 넛지 자동 시작과 30분 자동 재개를 함께 끈다 —
+            // 설정에서 끈 사람. 이 한 조건이 넛지 자동 시작과 **저절로 되는** 30분 자동 재개를 함께 끈다 —
             // 재개(resumeRecentlyClosedSession)도 nudgeAutoStart 안에서만 불리고, 그 첫 줄이 이 자격을 다시 본다.
+            // 사람이 누른 [근무 시작]의 30분 이어 가기(0.4.9 — 뚜껑 · 인터넷 끊김)는 이 스위치와 무관하다(start() 가 판정한다).
             && store.autoWorkStartEnabled
     }
 
@@ -901,7 +902,8 @@ final class CheckOverlayController {
         }
         // 반환값이 순서의 계약이다: 태울 재개가 있으면 Task 를 돌려주고, 그때는 새 세션을 만들지 않는다.
         // (재개 왕복이 실패해도 새 세션을 대신 만들지 않는다 — 다음 넛지 주기가 다시 판정하고, 그때는
-        //  30분 창이 이미 닫혔을 수 있어 정상적으로 새 세션이 열린다.)
+        //  30분 창이 이미 닫혔을 수 있어 정상적으로 새 세션이 열린다. 예외 하나(0.4.9): 서버의 그 행이 사람이 끝낸 근무로
+        //  드러나면(폰 [근무 종료] — 사유 없음) 스토어가 그 Task 안에서 이 아래 줄과 같은 새 근무(start)를 연다.)
         if store.resumeRecentlyClosedSession() != nil { return }
         store.start()
     }

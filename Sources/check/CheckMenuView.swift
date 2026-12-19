@@ -5938,6 +5938,8 @@ struct InsightsPanel: View {
     let dailyGrid: WorkDailyGrid
     // 최근 12주 일별 AI 토큰 잔디(이슈 #3 의 토큰 절반). 같은 조회에서 서버 일별 표 + 로컬 일별 맵 + 계정 버킷을 합쳐 나온다.
     var tokenDailyGrid: TokenDailyGrid = .empty
+    /// 처음부터 펼쳐 둘 잔디 칸(그림 시험용 · 평소 nil). 칸은 눌러야 펼쳐진다(B47).
+    var initialPinnedGrassCell: ContributionGridView.Cell? = nil
     // 주별 근무 리듬(2026-11-06 대표 결정 #d_V0mJ363LONEW — "근무 리듬이 매주 실시간 쌓이고 있는게 보이게끔 … 지난 기록들 누적 주차별로").
     // 비어 있으면(옛 픽스처 · 아직 계산 전) 옛 '지난주 근무 리듬'(heatmap) 그대로 그린다.
     var rhythmWeeks: WorkRhythmWeeks = .empty
@@ -6237,7 +6239,10 @@ struct InsightsPanel: View {
                     levels: Self.dailyGridLevels,
                     color: Self.workGrassColor,
                     // 툴팁 값 문구는 모델 쪽 순수 함수(테스트 대상) — 여기 리터럴을 두면 픽셀 테스트가 못 보는 사각지대다.
-                    valueText: WorkDailyGrid.tooltipValueText
+                    valueText: WorkDailyGrid.tooltipValueText,
+                    // 칸을 누르면 그날 근무 구간(B47). 근무 잔디에만 — 토큰 잔디는 누를 것이 없다.
+                    details: { week, weekday in Self.workDayDetailLines(dailyGrid, week: week, weekday: weekday) },
+                    initialPinned: initialPinnedGrassCell
                 )
             case .token:
                 ContributionGridView(
@@ -6258,6 +6263,26 @@ struct InsightsPanel: View {
     /// 잔디 농도 단계 수(옅음→진함 4단계 + 빈 칸). 두 잔디가 같은 값을 쓴다 — 단계 수가 갈리면 같은 진하기가
     /// 서로 다른 뜻이 되어 나란히 놓인 두 격자를 비교할 수 없다.
     private static let dailyGridLevels = 4
+
+    /// 날짜 칸을 눌렀을 때 보일 줄(B47 · 12-18 대표 #d_Iw2EJUy9QWzH "시각과 '저절로 끝남'까지만"). 글은 코어(WorkDaySegmentText)가
+    /// 만들어 아이폰과 같다. 넘치면 마지막 줄을 '외 N개'로 접는다.
+    static func workDayDetailLines(_ grid: WorkDailyGrid, week: Int, weekday: Int) -> [ContributionDetailLine] {
+        let segments = grid.segments(week: week, weekday: weekday)
+        guard !segments.isEmpty,
+              let dayStart = TeamWeeklyGoal.kstCalendar.date(byAdding: .day, value: week * WorkRhythmHeatmap.dayCount + weekday,
+                                                              to: grid.weekStart)
+        else { return [] }
+        let limit = WorkDaySegmentText.maxLines
+        let shown = segments.count > limit ? Array(segments.prefix(limit - 1)) : segments
+        var lines = shown.map {
+            ContributionDetailLine(text: WorkDaySegmentText.range($0, dayStart: dayStart),
+                                   note: $0.reason.map(WorkDaySegmentText.reason))
+        }
+        if segments.count > limit {
+            lines.append(ContributionDetailLine(text: WorkDaySegmentText.overflow(segments.count - shown.count)))
+        }
+        return lines
+    }
 
     // ── 잔디 두 개의 색 (2026-09-04 사장님 지시) ──────────────────────────────────────────────
     // 둘 다 accent(파랑)이던 시절엔 "근무 잔디랑 토큰 잔디가 똑같은 파란색이라 헷갈린다"는 지적이 나왔다.

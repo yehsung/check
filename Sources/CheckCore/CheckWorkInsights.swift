@@ -12,6 +12,8 @@ import Foundation
 package struct WorkInsightsSession: Equatable {
     package let start: Date
     package let end: Date
+    /// 저절로 끝난 까닭(B47 날짜 칸 근무 구간). 사람이 끝냈거나 모르는 어휘면 nil — 다른 계산은 이 값을 보지 않는다.
+    package var reason: AutoCloseReason? = nil
 }
 
 /// 히트맵과 회고가 **정확히 같은 주**를 보도록 주 경계를 한곳에서만 정하는 계산기.
@@ -264,8 +266,17 @@ package struct WorkDailyGrid: Equatable, Sendable {
     package var seconds: [[Int]]
     /// 오늘까지의 날 수(weekStart 부터 오늘 포함). 이 값 이상인 칸(주×7+요일)은 미래다.
     package let days: Int
+    /// segments[주][요일] = 그날 머문 근무 구간(시작 순). 날짜 칸을 누르면 보이는 '몇 시~몇 시 · 자동 종료'(B47)의 재료.
+    /// 비어 있으면(옛 생성 자리·빈 창) 칸을 눌러도 펼칠 것이 없다.
+    package var segments: [[[WorkDaySegment]]] = []
 
     package static let empty = WorkDailyGrid(weekStart: .distantPast, weeks: 0, seconds: [], days: 0)
+
+    /// (주, 요일) 칸의 근무 구간. 형이 어긋나도 크래시 없이 빈 배열.
+    package func segments(week: Int, weekday: Int) -> [WorkDaySegment] {
+        guard week >= 0, weekday >= 0, week < segments.count, weekday < segments[week].count else { return [] }
+        return segments[week][weekday]
+    }
 
     /// 전체 누적 초. 패널 자리 문구 판정(지난주가 비어도 잔디에 기록이 있으면 본문을 그린다)에 쓴다.
     package var totalSeconds: Int {
@@ -315,6 +326,7 @@ package struct WorkDailyGrid: Equatable, Sendable {
         }
         let dayCount = WorkRhythmHeatmap.dayCount
         var seconds = Array(repeating: Array(repeating: 0, count: dayCount), count: weeks)
+        var segments = Array(repeating: Array(repeating: [WorkDaySegment](), count: dayCount), count: weeks)
 
         var sessions = parsed
         if let ongoingStart, ongoingStart < now {
@@ -339,12 +351,22 @@ package struct WorkDailyGrid: Equatable, Sendable {
                    let offset = calendar.dateComponents([.day], from: weekStart, to: dayStart).day,
                    offset >= 0, offset < weeks * dayCount {
                     seconds[offset / dayCount][offset % dayCount] += slice
+                    // 구간은 잘린 조각이 아니라 **원래 시작·끝**을 담는다 — 자정을 넘긴 근무는 두 날 모두에 같은 구간으로
+                    // 보이고, 글이 '전날'·'다음 날'을 붙인다(WorkDaySegmentText). 진행 중이면 끝이 없다(nil = 지금).
+                    let ongoing = ongoingStart != nil && session.start == ongoingStart && session.end == now
+                    segments[offset / dayCount][offset % dayCount].append(
+                        WorkDaySegment(start: session.start, end: ongoing ? nil : session.end, reason: session.reason))
                 }
                 cursor = sliceEnd
             }
         }
 
-        return WorkDailyGrid(weekStart: weekStart, weeks: weeks, seconds: seconds, days: todayOffset + 1)
+        for week in segments.indices {
+            for day in segments[week].indices where segments[week][day].count > 1 {
+                segments[week][day].sort { $0.start < $1.start }
+            }
+        }
+        return WorkDailyGrid(weekStart: weekStart, weeks: weeks, seconds: seconds, days: todayOffset + 1, segments: segments)
     }
 }
 
@@ -804,7 +826,8 @@ package enum WorkInsightsDate {
             else {
                 continue
             }
-            parsed.append(WorkInsightsSession(start: started, end: ended))
+            parsed.append(WorkInsightsSession(start: started, end: ended,
+                                              reason: row.autoClosedReason.flatMap(AutoCloseReason.init(rawValue:))))
         }
         return parsed
     }
@@ -975,5 +998,60 @@ package enum TeamLeagueWeekNavigator {
         comps.month = parts[1]
         comps.day = parts[2]
         return TeamWeeklyGoal.kstCalendar.date(from: comps)
+    }
+}
+
+
+// MARK: - 날짜 칸 근무 구간 (B47 · 12-18 대표 #d_Iw2EJUy9QWzH "시각과 '저절로 끝남'까지만 보이기")
+
+/// 하루 칸에 보일 근무 구간 하나. end 가 nil 이면 지금 하는 근무다.
+package struct WorkDaySegment: Equatable, Sendable {
+    package let start: Date
+    package let end: Date?
+    package let reason: AutoCloseReason?
+
+    package init(start: Date, end: Date?, reason: AutoCloseReason?) {
+        self.start = start
+        self.end = end
+        self.reason = reason
+    }
+}
+
+/// 근무 구간 글 — 맥·아이폰이 같은 함수를 쓰고, 안드로이드는 이 글을 그대로 옮긴다(인계 파일에 적음).
+/// 어느 기기였는지는 보이지 않는다(대표 답: 기기는 빼서 서버 그대로).
+package enum WorkDaySegmentText {
+    /// 한 칸에 펼치는 줄의 상한. 넘치면 마지막 줄을 '외 N개'로 접는다(정보 덜기).
+    package static let maxLines = 6
+
+    /// "09:12 – 12:40" · 자정을 넘기면 "전날 23:10 – 01:20" / "23:10 – 다음 날 01:20" · 진행 중이면 "09:12 – 지금".
+    package static func range(_ segment: WorkDaySegment, dayStart: Date) -> String {
+        let calendar = TeamWeeklyGoal.kstCalendar
+        let nextDay = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart.addingTimeInterval(86_400)
+        let startText = (segment.start < dayStart ? "전날 " : "") + clock(segment.start)
+        let endText: String
+        if let end = segment.end {
+            endText = (end > nextDay ? "다음 날 " : "") + clock(end)
+        } else {
+            endText = "지금"
+        }
+        return "\(startText) – \(endText)"
+    }
+
+    /// 저절로 끝난 까닭 한 마디. 맥 시간 말풍선('자리 비움으로 14:02에 자동 종료됐어요')과 같은 낱말을 짧게 쓴다.
+    package static func reason(_ reason: AutoCloseReason) -> String {
+        switch reason {
+        case .away: return "자리 비움으로 자동 종료"
+        case .sleep: return "잠자기로 자동 종료"
+        case .longSession: return "장시간 미확인으로 자동 종료"
+        case .abandoned: return "연결이 끊겨 자동 종료"
+        }
+    }
+
+    /// 넘친 구간을 접는 마지막 줄.
+    package static func overflow(_ count: Int) -> String { "외 \(count)개" }
+
+    private static func clock(_ date: Date) -> String {
+        let c = TeamWeeklyGoal.kstCalendar.dateComponents([.hour, .minute], from: date)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
     }
 }

@@ -883,6 +883,12 @@ package struct WorkSessionRow: Decodable {
     package let startedAt: String
     package let endedAt: String?
     package let durationSeconds: Int?
+    /// 저절로 끝난 근무의 까닭(서버 어휘 away·sleep·long_session·abandoned). 사람이 끝낸 근무는 nil.
+    /// **select 에 이 열을 실은 내 근무 조회 둘만** 채운다 — 다른 조회는 이 열을 싣지 않아 nil 이다(docs/away-close.md 4절 예외):
+    ///   · `fetchMySessions` — 기록 잔디 날짜 칸을 누르면 보이는 근무 구간(B47)의 '○○로 자동 종료' 한 마디.
+    ///   · `fetchMySessionCloseFacts` — 0.4.9 30분 이어 가기가 되열기 전에 내 한 행이 정말 저절로 닫힌 그대로인지 본다.
+    /// `var` + 기본값인 까닭: 손으로 만드는 행(시험 · 예전 생성 자리)이 이 칸을 몰라도 되게 — 디코딩은 그대로 채운다(Optional 은 없으면 nil).
+    package var autoClosedReason: String? = nil
 }
 
 /// lookup_team_by_code(code) RPC 응답 행. security definer 함수라 team_id 는 uuid → 문자열로 받는다.

@@ -835,6 +835,11 @@ struct ContributionGridView: View {
     /// 커서가 올라가 있는 칸(v0.2.44 호버 말풍선). 격자 전체의 onContinuousHover 좌표를 `cell(at:)` 로 풀어 넣는다.
     /// 테스트가 초기값을 주입해 말풍선을 렌더할 수 있게 init 인자로 받는다(호버 이벤트는 ImageRenderer 가 못 낸다).
     @State private var hovered: Cell?
+    /// 눌러서 펼쳐 둔 칸(B47 — 근무 잔디만). 펼친 동안은 말풍선이 이 칸에 머물고 그날 근무 구간을 함께 보인다.
+    /// 같은 칸을 다시 누르거나 빈 곳·미래 칸을 누르면 접힌다. 테스트가 그림을 그릴 수 있게 init 으로도 받는다.
+    @State private var pinned: Cell?
+    /// (주, 요일) → 펼쳤을 때 보일 줄. nil 이면 칸을 눌러도 아무 일도 없다(토큰 잔디).
+    var details: ((Int, Int) -> [ContributionDetailLine])? = nil
 
     /// (주, 요일) 칸 좌표. 튜플이 아닌 이유: `@State`·`==` 비교에 Equatable 이 필요하다.
     struct Cell: Equatable, Sendable {
@@ -845,7 +850,7 @@ struct ContributionGridView: View {
     init(
         weeks: Int, values: [[Int]], weekStart: Date, isFuture: @escaping (Int, Int) -> Bool, denominator: Int,
         levels: Int = 4, color: Color = CheckTheme.accent, valueText: @escaping (Int) -> String = { "\($0)" },
-        initialHovered: Cell? = nil
+        initialHovered: Cell? = nil, details: ((Int, Int) -> [ContributionDetailLine])? = nil, initialPinned: Cell? = nil
     ) {
         self.weeks = weeks
         self.values = values
@@ -856,6 +861,8 @@ struct ContributionGridView: View {
         self.color = color
         self.valueText = valueText
         _hovered = State(initialValue: initialHovered)
+        self.details = details
+        _pinned = State(initialValue: details == nil ? nil : initialPinned)
     }
 
     // 기하 상수는 nonisolated — 좌표→칸·말풍선 배치 순수 함수(nonisolated, 테스트 대상)가 읽는다. 리터럴 Sendable 이라 안전하다.
@@ -916,14 +923,28 @@ struct ContributionGridView: View {
         .onHover { inside in
             if !inside, hovered != nil { hovered = nil }
         }
+        // 칸을 누르면 그날 근무 구간을 펼친다(B47 · 한 단계 안). 잔디 모양·높이는 그대로고, 펼친 말풍선은 overlay 라
+        // 패널 높이 예산에 들지 않는다. 근무 없는 날·미래 칸·칸 밖을 누르면 접는다.
+        // 잔디 창이 한 주 밀리면(자정·주 넘김 뒤 다시 불러옴) 같은 (주, 요일)이 다른 날을 가리킨다 — 펼친 칸을 접는다.
+        .onChange(of: weekStart) { _, _ in pinned = nil }
+        .contentShape(Rectangle())
+        .onTapGesture(coordinateSpace: .local) { point in
+            guard details != nil else { return }
+            let next = Self.cell(at: point, weeks: weeks).flatMap { isFuture($0.week, $0.weekday) ? nil : $0 }
+            pinned = Self.nextPinned(current: pinned, tapped: next,
+                                     hasDetail: next.map { !(details?($0.week, $0.weekday) ?? []).isEmpty } ?? false)
+        }
         .overlay(alignment: .topLeading) {
             // 조건부(`if let`) 자식에 건 alignmentGuide 는 overlay 정렬에 반영되지 않았다(ImageRenderer 실측: 항상 (0,0)).
             // 그래서 말풍선을 **항상** 자식으로 두고 hovered 가 없으면 투명·빈 문구로 접는다. 가이드는 자식 자신에게 직접 건다.
-            let target = hovered ?? Cell(week: 0, weekday: 0)
+            // 펼친 칸이 있으면 호버보다 앞선다 — 펼쳐 둔 채 커서를 옮겨도 읽던 목록이 사라지지 않는다.
+            let shown = pinned ?? hovered
+            let target = shown ?? Cell(week: 0, weekday: 0)
             let value = value(week: target.week, weekday: target.weekday)
             ContributionCellBubble(
-                title: hovered == nil ? "" : Self.dateText(weekStart: weekStart, week: target.week, weekday: target.weekday),
-                value: hovered == nil ? "" : valueText(value)
+                title: shown == nil ? "" : Self.dateText(weekStart: weekStart, week: target.week, weekday: target.weekday),
+                value: shown == nil ? "" : valueText(value),
+                lines: pinned.flatMap { details?($0.week, $0.weekday) } ?? []
             )
             // 크기를 재지 않고 배치한다: alignmentGuide 가 말풍선 자신의 폭·높이(d)를 주므로 bubbleAnchor 가 그 크기로
             // 원점을 계산하고, 그 원점이 overlay 의 topLeading 에 오도록 가이드를 음수로 돌려준다. 첫 프레임 점프가 없다.
@@ -935,7 +956,7 @@ struct ContributionGridView: View {
                 -Self.bubbleAnchor(week: target.week, weekday: target.weekday, weeks: weeks,
                                    bubbleSize: CGSize(width: d.width, height: d.height)).origin.y
             }
-            .opacity(hovered == nil ? 0 : 1)
+            .opacity(shown == nil ? 0 : 1)
             .allowsHitTesting(false)
             .zIndex(1)
         }
@@ -954,6 +975,12 @@ struct ContributionGridView: View {
                 .frame(width: Self.cellSize, height: Self.cellSize)
                 // 시스템 툴팁(.help)은 쓰지 않는다 — 자체 말풍선과 겹치면 1초 뒤 회색 툴팁이 또 뜬다. 접근성 문구만 남긴다.
                 .accessibilityLabel(Self.tooltipText(weekStart: weekStart, week: week, weekday: weekday, valueText: valueText(value)))
+                // 손으로 누르는 펼침(B47)을 화면 읽기에서도 — 근무가 있는 칸에만 '근무 구간 보기' 동작을 단다.
+                .accessibilityAction(named: Text("근무 구간 보기")) {
+                    let here = Cell(week: week, weekday: weekday)
+                    pinned = Self.nextPinned(current: pinned, tapped: here,
+                                             hasDetail: !(details?(week, weekday) ?? []).isEmpty)
+                }
         }
     }
 
@@ -966,6 +993,13 @@ struct ContributionGridView: View {
     /// 격자 로컬 좌표 → 칸. x 에서 요일 라벨 폭+간격을, y 에서 월 라벨 높이+간격을 뺀 뒤 피치(칸+간격)로 나눈다 —
     /// 나눗셈이 간격을 **앞 칸**에 귀속시키므로 칸 사이를 지나는 동안 말풍선이 깜빡이지 않는다. 라벨 영역·격자 밖·음수는 nil.
     /// 격자는 maxWidth: .infinity 라 오른쪽 빈 영역의 좌표도 들어오는데, 열 인덱스가 weeks 를 넘어 nil 로 떨어진다.
+    /// 누름 규칙(순수 함수 · 시험 대상): 펼친 칸을 다시 누르면 접고, 근무가 있는 다른 칸이면 그 칸을 펼치고,
+    /// 근무 없는 칸·미래·칸 밖이면 접는다.
+    nonisolated static func nextPinned(current: Cell?, tapped: Cell?, hasDetail: Bool) -> Cell? {
+        guard let tapped, hasDetail else { return nil }
+        return tapped == current ? nil : tapped
+    }
+
     nonisolated static func cell(at point: CGPoint, weeks: Int) -> Cell? {
         guard weeks > 0 else { return nil }
         let pitch = cellSize + cellGap
@@ -1056,9 +1090,16 @@ struct ContributionGridView: View {
 
 /// 잔디 호버 말풍선(v0.2.44): 날짜·요일 한 줄 + 값 한 줄. 패널과 같은 어두운 카드에 밝은 글씨 — 시스템 툴팁의 작은 회색
 /// 글씨가 "가독성이 없다"는 지적의 답이다. 크기는 내용에 맞춰 고정(fixedSize)되고 배치는 ContributionGridView.bubbleAnchor 가 한다.
+/// 펼친 칸의 한 줄: 시각(09:12 – 12:40)과, 저절로 끝났으면 그 까닭 한 마디.
+struct ContributionDetailLine: Equatable {
+    let text: String
+    var note: String? = nil
+}
+
 struct ContributionCellBubble: View {
     let title: String
     let value: String
+    var lines: [ContributionDetailLine] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -1068,6 +1109,25 @@ struct ContributionCellBubble: View {
             Text(value)
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(CheckTheme.primaryText)
+            if !lines.isEmpty {
+                // 구간 목록(B47). 위 두 줄과 얇은 선으로만 가르고, 까닭은 흐린 글로 같은 줄 끝에 둔다.
+                Rectangle()
+                    .fill(CheckTheme.border)
+                    .frame(height: 1)
+                    .padding(.vertical, 3)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(spacing: 6) {
+                        Text(line.text)
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .foregroundStyle(CheckTheme.primaryText)
+                        if let note = line.note {
+                            Text(note)
+                                .font(.system(size: 10))
+                                .foregroundStyle(CheckTheme.secondaryText)
+                        }
+                    }
+                }
+            }
         }
         .lineLimit(1)
         .fixedSize()

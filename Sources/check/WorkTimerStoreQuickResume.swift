@@ -29,7 +29,9 @@ import Foundation
 //    이어 간 세션 안에 들어간다(최대 5분).
 
 /// 방금 닫은 내 세션 — 5분 안에 다시 시작하면 이어 갈 대상. defaults 에 영속한다: 앱을 껐다 켠 뒤(업데이트 재실행 ·
-/// ⌘Q)에도 5분 안이면 이어 간다(종료 시퀀스의 stop() 도 이 앵커를 남긴다). 만들 수 있는 곳은 stop() 하나다.
+/// ⌘Q)에도 5분 안이면 이어 간다(종료 시퀀스의 stop() 도 이 앵커를 남긴다). **영속하는** 대상을 만들 수 있는 곳은 stop() 하나다.
+/// 저절로 끝난 근무의 30분 이어 가기(0.4.9 — WorkTimerStoreAutoCloseResume)는 같은 모양의 값을 메모리의 재개 대상에서 그때그때
+/// 만들어 `resumeQuickly` 에 넘길 뿐 영속하지 않는다(그 대상은 원래 메모리에만 산다 — 앱을 다시 켜면 없다).
 struct QuickResumeAnchor: Codable, Equatable {
     /// 그 세션의 id(정규화 — 소문자).
     let sessionID: String
@@ -127,7 +129,15 @@ extension WorkTimerStore {
 
     /// 이어 가기. start() 의 맨 앞(가드 통과 직후)에서만 부른다 — 새 세션을 만들기 **전**이어야 한다(순서가 뒤바뀌면
     /// 세션이 둘이 된다 — 자동 재개와 같은 계약). 로컬은 지금 바로 이어 간 상태로 세우고, 서버는 큐의 `.reopen` 이 맞춘다.
-    func resumeQuickly(_ anchor: QuickResumeAnchor, now: Date) {
+    /// 저절로 끝난 근무의 30분 이어 가기(0.4.9)도 이 길을 그대로 쓴다 — `notice` 와 `autoCloseReason` 만 다르다. 사유를 주면 큐의
+    /// `.reopen` 에 실려, 되열기 전에 서버의 그 행이 정말 저절로 닫힌 그대로인지 본다(WorkTimerStoreAutoCloseResume). 5분 이어 가기는
+    /// nil(예전 바이트 그대로).
+    func resumeQuickly(
+        _ anchor: QuickResumeAnchor,
+        now: Date,
+        notice: String = WorkTimerStore.quickResumeNotice,
+        autoCloseReason: AutoCloseReason? = nil
+    ) {
         // start() 와 같은 머리: 억제 해제 · 내 write 세대 · 앞선 재개 대상 정리(이 앵커도 함께 지워진다).
         clearAutoStartSuppression()
         workStateWriteGeneration &+= 1
@@ -135,12 +145,16 @@ extension WorkTimerStore {
         stampDisplayClocks(now)
         // 닫을 때 누적에 더한 그 세션 몫을 도로 뺀다 — 이제 다시 진행 세션이라 startedAt 기준으로 라이브 계산된다.
         // 날이 바뀌었으면(판정자가 막지만 한 겹 더) 남은 누적은 그날 몫이 아니므로 건드리지 않는다.
+        // 뺀 만큼을 적어 둔다 — 서버가 되열지 못해 로컬이 그 세션을 내려놓으면(abandonFailedQuickResume) 다시 더한다.
+        quickResumeWithdrawnShare = nil
         if accumulatedDayStart == anchor.closedDayStart {
+            let before = accumulatedSeconds
             accumulatedSeconds = max(0, accumulatedSeconds - anchor.closedTodaySeconds)
+            quickResumeWithdrawnShare = (sessionID: anchor.sessionID, seconds: before - accumulatedSeconds, dayStart: anchor.closedDayStart)
         }
         startedAt = anchor.sessionStartedAt
         currentSessionID = anchor.sessionID
-        // 이 맥이 연 세션만 대상이므로(rememberQuickResume 의 강한 소유 가드) 되찾는 소유도 강하다.
+        // 이 맥이 연 세션만 대상이므로(rememberQuickResume 의 강한 소유 가드 · autoCloseResumeCandidate 의 강한 소유 조건) 되찾는 소유도 강하다.
         claimSessionOwnership(anchor.sessionID, strength: .strong)
         // 12시간 확인은 원래 시작부터 센다(자동 재개와 같다 — 이어 가기가 12시간 상한을 새로 시작하게 두지 않는다).
         longSessionAnchor = anchor.sessionStartedAt
@@ -162,6 +176,7 @@ extension WorkTimerStore {
             sessionStartedAt: anchor.sessionStartedAt,
             endedAt: anchor.endedAt,
             ownerUserID: session?.userID,
+            autoCloseReason: autoCloseReason,
             resumeRequestedAt: now
         ))
         refreshMenuBarTitle()
@@ -171,7 +186,7 @@ extension WorkTimerStore {
         realtime.catchUpDeferred = false
         startRealtimeIfPossible()
         gomoku.workDidStart()
-        syncMessage = Self.quickResumeNotice
+        syncMessage = notice
     }
 
     /// 큐의 `.reopen` 이 서버에서 그 세션을 다시 열지 못했다(0행 · 다른 열린 세션). 서버의 그 세션은 처음 종료 시각으로
@@ -184,6 +199,14 @@ extension WorkTimerStore {
               local == Self.canonicalSessionID(sessionID)
         else { return }
         workStateWriteGeneration &+= 1
+        // 이어 가며 누적에서 뺀 그 세션의 오늘 몫을 도로 더한다 — 서버의 그 세션은 처음 종료 시각으로 닫힌 채라 그 몫은 오늘에 그대로
+        // 있다(안 더하면 다음 폴링 전까지 '오늘'이 그만큼 모자라다 · 리뷰 12-18 지적 5). 날이 바뀌었으면 더하지 않는다.
+        if let share = quickResumeWithdrawnShare,
+           share.sessionID == Self.canonicalSessionID(sessionID),
+           accumulatedDayStart == share.dayStart {
+            accumulatedSeconds += share.seconds
+        }
+        quickResumeWithdrawnShare = nil
         startedAt = nil
         currentSessionID = nil
         releaseSessionOwnership()

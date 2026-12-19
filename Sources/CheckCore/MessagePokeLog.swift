@@ -103,12 +103,14 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
     package var canSend: Bool?
     package var fromDeleted: Bool?
     package var peerDeleted: Bool?
+    /// 〔답장 · 계약 §2〕 마지막 칸 `reply_to`(메시지 줄 — 찌르기 줄은 null). 옛 서버 · 깨진 칸 = nil.
+    package var replyTo: ChatReplyTo?
 
     package init(
         id: String? = nil, fromUser: String? = nil, toUser: String? = nil, body: String? = nil, createdAt: String? = nil,
         isMine: Bool? = nil, peerUserId: String? = nil, peerDisplayName: String? = nil, peerAvatarUrl: String? = nil,
         createdEpoch: Int? = nil, readByPeer: Bool? = nil, unread: Bool? = nil, kind: String? = nil,
-        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil
+        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil, replyTo: ChatReplyTo? = nil
     ) {
         self.id = id
         self.fromUser = fromUser
@@ -126,12 +128,14 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
         self.canSend = canSend
         self.fromDeleted = fromDeleted
         self.peerDeleted = peerDeleted
+        self.replyTo = replyTo
     }
 
     private enum CodingKeys: String, CodingKey {
         case id, fromUser, toUser, body, createdAt, isMine, peerUserId, peerDisplayName, peerAvatarUrl
         case createdEpoch, readByPeer, unread, kind
         case canSend, fromDeleted, peerDeleted
+        case replyTo
     }
 
     package init(from decoder: Decoder) throws {
@@ -161,6 +165,8 @@ package struct MessageHistoryWithPokesRow: Decodable, Equatable, Sendable {
         canSend = flag(.canSend)
         fromDeleted = flag(.fromDeleted)
         peerDeleted = flag(.peerDeleted)
+        // 〔답장〕 깨진 칸 · 객체가 아닌 값은 그 칸만 nil(줄은 그대로 보통 글).
+        replyTo = (try? c.decodeIfPresent(ChatReplyField.self, forKey: .replyTo))?.value
     }
 }
 
@@ -263,7 +269,9 @@ extension SupabaseWorkService {
                     peerAvatarUrl: row.peerAvatarUrl, createdEpoch: row.createdEpoch, readByPeer: row.readByPeer, unread: row.unread,
                     canSend: row.canSend, fromDeleted: row.fromDeleted, peerDeleted: row.peerDeleted
                 )
-                guard let entry = messageHistoryEntry(fromReadsRow: readsRow) else { continue }
+                guard var entry = messageHistoryEntry(fromReadsRow: readsRow) else { continue }
+                // 〔답장〕 마지막 칸 — 옮김(`fromReadsRow`)은 그대로 두고 원글 요약만 얹는다.
+                entry.replyTo = row.replyTo
                 messages.append(entry)
                 stamps.append((entry.id, Self.serverMicros(row, parse: parseDate), index))
             } else if let pokeKind = MessagePokeLogKind(serverKind: kind), let entry = pokeLogEntry(from: row, kind: pokeKind) {

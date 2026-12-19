@@ -182,6 +182,8 @@ extension WorkTimerStore {
             }
         }
 
+        // 답장하기(12-18) — 사진도 이 방에 띠가 서 있으면 원글 id 를 싣는다.
+        let replyID = groupChatReplyID(for: teamID)
         var retried = false
         var answered = false
         var reply: GroupChatSendResponse?
@@ -191,7 +193,7 @@ extension WorkTimerStore {
                     try await service.sendGroupChatPhoto(
                         accessToken: activeSession.accessToken, teamID: teamID, photoPath: path,
                         width: draft.encoded.pixelWidth, height: draft.encoded.pixelHeight,
-                        body: caption, clientMessageID: draft.id
+                        body: caption, clientMessageID: draft.id, replyTo: replyID
                     )
                 }
                 answered = true
@@ -216,6 +218,8 @@ extension WorkTimerStore {
             return false
         }
         let status = response.status ?? .ok
+        // `reply_unavailable` 이면 사진은 안 들어갔다 — 띠만 내리고 고른 사진 · 쓴 글은 그대로 둔다.
+        if settleGroupChatReply(status: status, sentReplyID: replyID, teamID: teamID) { return false }
         if status == .invalidPhoto, let refusal = response.photoRefusal {
             // 서버가 사유를 말했다(G10) — 사유마다 다르게. 사진은 남는다.
             handleGroupChatPhotoRefusal(refusal, draft: draft, uploadRefused: uploadRefused)

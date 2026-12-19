@@ -161,6 +161,8 @@ struct MessagePhotoBubble: View {
     var onReport: (() -> Void)? = nil
     /// 우클릭 맨 위 [반응 달기](맥 0.4.6). nil 이면 메뉴에 없다.
     var onReact: (() -> Void)? = nil
+    /// 답장하기(12-18) — 메뉴 맨 위 [답장].
+    var onReply: (() -> Void)? = nil
 
     private var size: CGSize { MessagePhotoLayout.bubbleSize(for: photo, isMine: entry.isMine) }
     private var failed: Bool { context?.state(for: photo.path) == .failed }
@@ -171,6 +173,9 @@ struct MessagePhotoBubble: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
+            if let onReply {
+                Button(ChatReplyText.action, systemImage: ChatReplyText.symbol, action: onReply)
+            }
             if let onReact {
                 Button(ChatReactionText.react, systemImage: GroupChatRowContextMenu.reactSymbol, action: onReact)
             }

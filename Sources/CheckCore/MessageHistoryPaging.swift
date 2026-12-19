@@ -137,12 +137,14 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
     package var canSend: Bool?
     package var fromDeleted: Bool?
     package var peerDeleted: Bool?
+    /// 〔답장 · 계약 §2〕 마지막 칸 `reply_to`(답장이면 원글 요약). 옛 서버 · 깨진 칸 = nil.
+    package var replyTo: ChatReplyTo?
 
     package init(
         id: String? = nil, fromUser: String? = nil, toUser: String? = nil, body: String? = nil, caption: String? = nil,
         photoPath: String? = nil, photoWidth: Int? = nil, photoHeight: Int? = nil, isMegaphone: Bool? = nil, isMine: Bool? = nil,
         createdEpochMs: Int64? = nil, createdEpochUs: Int64? = nil, readByPeer: Bool? = nil, unreadForMe: Bool? = nil,
-        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil
+        canSend: Bool? = nil, fromDeleted: Bool? = nil, peerDeleted: Bool? = nil, replyTo: ChatReplyTo? = nil
     ) {
         self.id = id
         self.fromUser = fromUser
@@ -161,6 +163,7 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
         self.canSend = canSend
         self.fromDeleted = fromDeleted
         self.peerDeleted = peerDeleted
+        self.replyTo = replyTo
     }
 
     /// 카멜 이름만(원값 없음) — 서비스 디코더의 스네이크 변환이 `created_epoch_us` → `createdEpochUs` 로 맞춘다.
@@ -168,6 +171,7 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
         case id, fromUser, toUser, body, caption, photoPath, photoWidth, photoHeight, isMegaphone, isMine
         case createdEpochMs, createdEpochUs, readByPeer, unreadForMe
         case canSend, fromDeleted, peerDeleted
+        case replyTo
     }
 
     package init(from decoder: Decoder) throws {
@@ -197,6 +201,8 @@ package struct MessagePageRow: Decodable, Equatable, Sendable {
         canSend = flag(.canSend)
         fromDeleted = flag(.fromDeleted)
         peerDeleted = flag(.peerDeleted)
+        // 〔답장〕 깨진 칸 · 객체가 아닌 값은 그 칸만 nil(줄은 그대로 보통 글).
+        replyTo = (try? c.decodeIfPresent(ChatReplyField.self, forKey: .replyTo))?.value
     }
 
     /// 이 줄의 커서(µs · id 둘 다 있을 때만).
@@ -355,7 +361,8 @@ extension SupabaseWorkService {
             photo: photo,
             canSend: row.canSend,
             fromDeleted: row.fromDeleted,
-            peerDeleted: row.peerDeleted
+            peerDeleted: row.peerDeleted,
+            replyTo: row.replyTo
         )
     }
 }
@@ -470,7 +477,9 @@ package enum MessageOlderHistoryRules {
             // 읽기만 · 탈퇴 칸(§13-7)도 그대로 — 지난 쪽으로 밀린 줄이 읽기만 판정을 잃지 않게.
             canSend: entry.canSend,
             fromDeleted: entry.fromDeleted,
-            peerDeleted: entry.peerDeleted
+            peerDeleted: entry.peerDeleted,
+            // 〔답장〕 원글 요약도 그대로(지난 쪽으로 밀린 답장이 보통 글로 바뀌지 않게).
+            replyTo: entry.replyTo
         )
     }
 }

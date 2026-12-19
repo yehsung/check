@@ -524,10 +524,12 @@ extension WorkTimerStore {
         groupChat.sending = true
         groupChat.notice = nil
         defer { groupChat.sending = false }
+        // 답장하기(12-18) — 이 방에 띠가 서 있으면 원글 id 를 싣는다(글 · 이모티콘 모두).
+        let replyID = groupChatReplyID(for: teamID)
         do {
             let response = try await withSessionRetry { activeSession in
                 try await service.sendGroupChat(accessToken: activeSession.accessToken, teamID: teamID, body: body,
-                                                clientMessageID: clientID, mentions: mentions)
+                                                clientMessageID: clientID, mentions: mentions, replyTo: replyID)
             }
             guard sessionGen == sessionGeneration else { return false }
             guard let response else {
@@ -536,6 +538,12 @@ extension WorkTimerStore {
                 return false
             }
             let status = response.status ?? .ok
+            // `reply_unavailable` 이면 글은 안 들어갔다 — 띠만 내리고 쓴 글은 그대로 둔다(답장하기 12-18).
+            if settleGroupChatReply(status: status, sentReplyID: replyID, teamID: teamID) {
+                groupChat.pendingClientMessageID = nil
+                groupChat.pendingBody = nil
+                return false
+            }
             // 서버가 답을 줬으면(성공 · 거절) 글 id 를 버린다 — 다음 글은 새 id.
             groupChat.pendingClientMessageID = nil
             groupChat.pendingBody = nil

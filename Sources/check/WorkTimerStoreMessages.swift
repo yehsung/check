@@ -717,6 +717,8 @@ extension WorkTimerStore {
         let clientMessageID = messageReadRuntime.sendLedger.key(peer: userID, body: body, now: clock())
         // 보내기 **전의** 집중 선택 번호(sender_focused 를 들일 때 낡음을 가른다 — sendPoke 와 같은 규약).
         let focusIntentAtRequest = focusIntentSerial
+        // 답장하기(12-18) — 그 사람 대화에 띠가 서 있으면 원글 id 를 싣는다(글 · 이모티콘 모두).
+        let replyID = messageReplyID(for: userID)
         Task { @MainActor in
             // 세대가 바뀐 뒤(로그아웃/재로그인)의 잠금 해제는 새 세션의 잠금을 푸는 짓이 된다 —
             // 그쪽은 clearPersistedSession 이 이미 false 로 되돌려 놓았다.
@@ -724,7 +726,7 @@ extension WorkTimerStore {
             defer { if generation == sessionGeneration { isSendingMessage = false } }
             // nil = 실패 문구·모호 기억까지 그 안에서 끝냈다(또는 취소·세대 변경).
             guard let response = await deliverMessage(
-                to: userID, body: body, clientMessageID: clientMessageID, generation: generation
+                to: userID, body: body, clientMessageID: clientMessageID, generation: generation, replyTo: replyID
             ) else { return }
             // 서버 행의 시각(ISO 8601 그대로)은 서비스의 parseDate 로 읽는다. actor 왕복이라 **세대 가드 앞에서** 끝낸다 —
             // 가드 뒤에 await 을 두면 그 사이 로그아웃이 끼어 앞 계정의 말이 새 계정 이력에 선다.
@@ -732,6 +734,8 @@ extension WorkTimerStore {
             guard generation == sessionGeneration else { return }
             // 서버가 답했다(ok 든 거절 status 든) — 이 키의 일은 끝났다. 같은 말을 또 보내면 그건 새 전송이다.
             messageReadRuntime.sendLedger.settle(key: clientMessageID)
+            // `reply_unavailable` 이면 글은 안 들어갔다 — 띠만 내리고 쓴 글은 그대로 둔다(답장하기 12-18).
+            if settleMessageReply(status: response.status, sentReplyID: replyID, peer: userID) { return }
             // 결과 처리는 **한 함수**다(2026-11-11 — 사진 보내기 `sendMessagePhotoDraft` 가 같은 처리를 지난다). 여기 다시 적지 마라.
             applyMessageSendOutcome(
                 MessageSendOutcome(response: response),
@@ -835,7 +839,8 @@ extension WorkTimerStore {
         to userID: String,
         body: String,
         clientMessageID: String,
-        generation: Int
+        generation: Int,
+        replyTo: String? = nil
     ) async -> PokeSendResponse? {
         var retried = false
         var answerMissed = false
@@ -843,7 +848,8 @@ extension WorkTimerStore {
             do {
                 return try await withSessionRetry { activeSession in
                     try await service.sendMessage(
-                        accessToken: activeSession.accessToken, to: userID, body: body, clientMessageID: clientMessageID
+                        accessToken: activeSession.accessToken, to: userID, body: body, clientMessageID: clientMessageID,
+                        replyTo: replyTo
                     )
                 }
             } catch {
@@ -930,7 +936,9 @@ extension WorkTimerStore {
             createdAt: Date(timeIntervalSince1970: createdAt.timeIntervalSince1970.rounded()),
             isMine: true,
             readByPeer: messageReadReceiptsAvailable ? false : nil,
-            isUnread: nil
+            isUnread: nil,
+            // 답장하기(12-18) — 보내기 응답의 원글 요약으로 곧바로 그린다(다시 읽기가 오면 서버 값으로 바뀐다).
+            replyTo: response.replyTo
         )
     }
 

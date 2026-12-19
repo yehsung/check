@@ -845,6 +845,9 @@ final class WorkTimerStore {
     var miniGameSubmitNotice: String?
     /// 결과 줄의 [자랑하기] 한 줄(0.4.9 · 12-18 기능 조사 16번 — `WorkTimerStoreMiniGameBrag.swift`). 앞지른 사람이 있고 오늘 그 게임으로 아직 안 보냈을 때만.
     var miniGameBrag: MiniGameBrag?
+    /// 답장하기(12-18) — 1:1 · 그룹 쓰기 칸 위에 선 답장 띠(`WorkTimerStoreChatReply.swift`).
+    var messageReply: ChatReplyDraft?
+    var groupChatReply: ChatReplyDraft?
     /// 아잉 탱크 이어하기 자리(defaults 에 산다)가 바뀐 횟수 — 관찰 값(시작 카드의 [N번째 판부터] 가 바로 다음 그리기부터 서게).
     var tankCheckpointRevision = 0
 
@@ -5030,6 +5033,8 @@ extension WorkTimerStore {
         miniGamePendingRetryTask = nil
         miniGameSubmitNotice = nil
         miniGameBrag = nil
+        messageReply = nil
+        groupChatReply = nil
         // 제보도 계정에 묶인다(v0.2.48). 남기면 다음 사람이 **앞 사람이 쓴 글**을 그대로 본다 —
         // 이 화면이 나르는 것은 순위 숫자가 아니라 사용자가 쓴 문장이라, 누수의 값이 다른 표면과 다르다.
         // 미해결 건수는 관리자 깃발(ultraUnlimited)과 함께 0 으로 내려간다 — 로그아웃한 사람에게 남의 배지를 보여 줄 이유가 없다.

@@ -578,14 +578,19 @@ extension WorkTimerStore {
         let generation = sessionGeneration
         let focusIntentAtRequest = focusIntentSerial
         let path = MessagePhotoPath.uploadPath(owner: me, id: draft.id)
+        // 답장하기(12-18) — 사진도 띠가 서 있으면 원글 id 를 싣는다.
+        let replyID = messageReplyID(for: draft.peer)
         Task { @MainActor in
             // 왕복 잠금은 글과 같은 칸이다(사진을 보내는 동안 글 · 이모티콘도 안 나간다 — 두 전송이 겹치지 않게).
             defer { if generation == sessionGeneration { isSendingMessage = false } }
-            guard let response = await deliverMessagePhoto(draft: draft, path: path, caption: caption, generation: generation) else {
+            guard let response = await deliverMessagePhoto(draft: draft, path: path, caption: caption, generation: generation,
+                                                           replyTo: replyID) else {
                 return
             }
             let confirmedAt: Date? = if let raw = response.send.createdAt { await service.parseDate(raw) } else { nil }
             guard generation == sessionGeneration else { return }
+            // `reply_unavailable` 이면 사진은 안 들어갔다 — 띠만 내리고 고른 사진 · 쓴 글은 그대로 둔다.
+            if settleMessageReply(status: response.send.status, sentReplyID: replyID, peer: draft.peer) { return }
             switch MessagePhotoSendOutcome(response: response) {
             case .message(let outcome):
                 if outcome == .ok {
@@ -622,7 +627,7 @@ extension WorkTimerStore {
 
     /// 올리기(필요하면) → RPC. nil 이면 문구까지 여기서 끝냈다(또는 취소 · 세대 변경).
     private func deliverMessagePhoto(
-        draft: MessagePhotoDraft, path: String, caption: String?, generation: Int
+        draft: MessagePhotoDraft, path: String, caption: String?, generation: Int, replyTo: String? = nil
     ) async -> SendPhotoMessageResponse? {
         if !draft.uploaded {
             switch await uploadMessagePhotoForSend(draft: draft, path: path, generation: generation) {
@@ -638,7 +643,8 @@ extension WorkTimerStore {
             width: draft.encoded.pixelWidth,
             height: draft.encoded.pixelHeight,
             caption: caption,
-            clientMessageID: draft.id
+            clientMessageID: draft.id,
+            replyTo: replyTo
         )
         var retried = false
         while true {

@@ -202,14 +202,24 @@ package struct SendPhotoMessageRequest: Encodable, Equatable, Sendable {
     package let pHeight: Int
     package let pCaption: String?
     package let pClientMessageId: String
+    /// 〔답장 · 계약 §1〕 원글 id(uuid). **값이 있을 때만** `p_reply_to` 키를 싣는다(여섯 키는 그대로 — 답장이 아닌 사진은 지금 바이트).
+    package var pReplyTo: String?
 
-    package init(to: String, path: String, width: Int, height: Int, caption: String?, clientMessageID: String) {
+    package init(to: String, path: String, width: Int, height: Int, caption: String?, clientMessageID: String, replyTo: String? = nil) {
         pTo = to
         pPath = path
         pWidth = width
         pHeight = height
         pCaption = caption
         pClientMessageId = clientMessageID
+        pReplyTo = replyTo
+    }
+
+    /// 답장을 뺀 같은 요청(`p_reply_to` 를 모르는 서버에 되물을 때).
+    package var withoutReply: SendPhotoMessageRequest {
+        var copy = self
+        copy.pReplyTo = nil
+        return copy
     }
 
     /// 키를 이미 스네이크로 적는다(인코더의 스네이크 변환은 대문자 없는 글자를 그대로 지난다 — `MessagePageRequest` 와 같다).
@@ -231,6 +241,16 @@ package struct SendPhotoMessageRequest: Encodable, Equatable, Sendable {
         // `encode` 다(encodeIfPresent 가 아니다) — nil 이면 키를 빼지 않고 null 을 싣는다.
         try container.encode(pCaption, forKey: .pCaption)
         try container.encode(pClientMessageId, forKey: .pClientMessageId)
+        // 〔답장〕 언제나 싣는 여섯 키(`CodingKeys`)와 따로 둔다 — 답장일 때만 일곱째 키.
+        if let pReplyTo {
+            var reply = encoder.container(keyedBy: ReplyKey.self)
+            try reply.encode(pReplyTo, forKey: .pReplyTo)
+        }
+    }
+
+    /// 〔답장〕 값이 있을 때만 싣는 키.
+    package enum ReplyKey: String, CodingKey {
+        case pReplyTo = "p_reply_to"
     }
 }
 
@@ -360,14 +380,27 @@ extension SupabaseWorkService {
 
     /// `send_photo_message` 한 번. 응답은 **서비스 디코더**로 읽는다(시험이 같은 바이트를 같은 디코더로 흘린다).
     /// 함수가 없는 서버(404/PGRST202)는 그대로 던진다 — 숨길지는 스토어가 정한다.
+    /// 〔답장〕 `p_reply_to` 를 실은 요청이 404(그 서명이 없는 서버)면 답장 없이 한 번 되묻는다(`sendMessage` 와 같은 규칙).
     package func sendPhotoMessage(accessToken: String, request: SendPhotoMessageRequest) async throws -> SendPhotoMessageResponse {
-        let data = try await send(
-            path: Self.sendPhotoMessagePath,
-            method: "POST",
-            body: request,
-            accessToken: accessToken,
-            prefer: nil
-        )
+        func post(_ body: SendPhotoMessageRequest) async throws -> Data {
+            try await send(
+                path: Self.sendPhotoMessagePath,
+                method: "POST",
+                body: body,
+                accessToken: accessToken,
+                prefer: nil
+            )
+        }
+        let data: Data
+        if request.pReplyTo != nil {
+            do {
+                data = try await post(request)
+            } catch let error as SupabaseWorkServiceError where BlockReportRules.isMissingFunction(error) {
+                data = try await post(request.withoutReply)
+            }
+        } else {
+            data = try await post(request)
+        }
         return try decoder.decode(SendPhotoMessageResponse.self, from: data)
     }
 

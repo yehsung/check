@@ -212,6 +212,8 @@ enum MessagePanelLayout {
                 total += conversationContentHeight([.bubble(entry)], textSize: textSize) - 16
                 // 반응 칩 줄(맥 0.4.6) — 말풍선 밑 바깥 줄(행이 그리는 높이와 같은 산식 `ChatReactionLayout.rowsHeight`).
                 total += ChatReactionLayout.rowsHeight(reactions[MessageReactionState.key(entry.id)] ?? [])
+                // 답장하기(12-18) — 말풍선 안 원글 부분(라벨 + 원글 한 줄 + 선).
+                if entry.replyTo != nil { total += ChatReplyLayout.quoteHeight }
             case .poke:
                 total += pokeLineHeight
             }
@@ -304,6 +306,10 @@ struct CheckMessageView: View {
     var clipsOverflowInsteadOfScroll: Bool = false
     /// 배너·목표 편집 행이 목록 위에서 먹은 높이(pt). 그만큼 대화를 깎아 창 상한을 지킨다.
     var extraChromeHeight: CGFloat = 0
+    /// 답장하기(12-18) — 쓰기 칸 위 띠가 선 만큼 대화 목록을 깎는다(창 높이 예산 그대로).
+    private var replyStripExtra: CGFloat {
+        store.shownMessageReply == nil ? 0 : ChatReplyLayout.stripHeight + ChatReplyLayout.stripGap
+    }
     /// 날짜 라벨의 기준. **관찰 대상이 아니다**(파일 머리 주석의 "초 단위 무효화 금지").
     var now: Date = Date()
     let onBack: () -> Void
@@ -479,7 +485,7 @@ struct CheckMessageView: View {
     @ViewBuilder
     private var conversation: some View {
         // 상한은 크롬 예산이 정하고, 그 안에서 **내용만큼만** 쓴다(짧은 대화가 긴 대화만큼 자리를 먹지 않게).
-        let cap = MessagePanelLayout.conversationHeight(extraChromeHeight: extraChromeHeight)
+        let cap = MessagePanelLayout.conversationHeight(extraChromeHeight: extraChromeHeight + replyStripExtra)
         conversationBody(cap: cap)
             .frame(height: showsStickerGrid || showsPhotoOverlay ? cap : nil)
             // 덮개는 **눈만** 가린다 — 보이스오버에는 가려진 말풍선이 그대로 남아, 훑으면 안 보이는 본문·
@@ -615,7 +621,10 @@ struct CheckMessageView: View {
                 reactions: store.messageReactions.chips,
                 canReact: { store.canReactToMessage($0) },
                 onReact: { entry, kind in store.tapMessageReactionChip(entry, kind: kind) },
-                onOpenReactionPicker: { store.openMessageReactionPicker($0) }
+                onOpenReactionPicker: { store.openMessageReactionPicker($0) },
+                // 답장하기(12-18) — [답장] 판정 · 띠 세우기는 스토어 한 곳.
+                canReply: { store.canReplyToMessage($0) },
+                onReply: { store.startMessageReply(to: $0) }
             )
             // 대화 글자 크기(0.4.5 ⌘+ · ⌘−) — 말풍선 본문 · 사진 설명이 이 값으로 그린다(위 틀 추정도 같은 값).
             .environment(\.chatTextSize, store.chatTextSize.pointSize)
@@ -750,11 +759,17 @@ struct MessageConversationView: View {
     var onReact: ((MessageHistoryEntry, ChatReactionKind) -> Void)? = nil
     /// 메뉴 [반응 달기] → 고르개.
     var onOpenReactionPicker: ((MessageHistoryEntry) -> Void)? = nil
+    /// 답장하기(12-18) — 말풍선 메뉴 맨 위 [답장]. 판정은 스토어 한 곳(`canReplyToMessage`).
+    var canReply: ((MessageHistoryEntry) -> Bool)? = nil
+    var onReply: ((MessageHistoryEntry) -> Void)? = nil
 
     /// 맨 아래로 보낼 앵커. 마지막 말풍선 id 를 쓰지 않는 이유는 그 뒤의 아래 여백까지 보이게 하기 위해서다.
     private static let bottomAnchorID = "message-thread-bottom"
 
     /// 바닥 따라가기 / "새 글 N개 ↓" 판정(v0.3.31 M4 · 0.4.5 개수). 규칙은 `MessageScrollFollow` 한 곳이다.
+    /// 답장하기(12-18) — 원글로 올라갈 곳 · 약 1초 밝힌 말풍선.
+    @State private var replyJumpTarget: String?
+    @State private var highlightedID: String?
     @State private var follow = MessageScrollFollow()
     /// 스크롤 틀의 높이(pt)와 내용 전체의 틀(스크롤 좌표계 기준 — minY 가 곧 −스크롤 위치).
     @State private var viewportHeight: CGFloat = 0
@@ -866,12 +881,29 @@ struct MessageConversationView: View {
                 // 지난 쪽이 위에 붙었다(2026-11-11) — 붙기 전 맨 위 메시지를 **애니메이션 없이** 위에 맞춘다. macOS 14 대상이라
                 // `defaultScrollAnchor(_:for: .sizeChanges)` 가 없다 — 직접 맞춘다. 같은 갱신 안에서 한 번, 배치가 끝난 다음 차례에 한 번 더
                 // (LazyVStack 이 새 줄을 아직 안 쟀으면 첫 번째가 옛 높이로 잡힌다). 마지막 줄은 그대로라 바닥 따라가기는 안 움직인다.
+                // 답장하기(12-18) — 원글로 올라가기(불러온 목록 안에서만 · 가운데로).
+                .onChange(of: replyJumpTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(target, anchor: .center) }
+                    replyJumpTarget = nil
+                }
                 .onChange(of: olderAnchor) { _, next in
                     guard let id = next?.messageID, !id.isEmpty else { return }
                     proxy.scrollTo(id, anchor: .top)
                     DispatchQueue.main.async { proxy.scrollTo(id, anchor: .top) }
                 }
             }
+        }
+    }
+
+    /// 답장하기(12-18) — 원글이 **불러온 목록 안**에 있으면 그리로 올라가 약 1초 밝힌다. 없으면 움직이지 않는다(더 불러오지 않음 · 계약 §2).
+    private func requestReplyJump(_ id: String) {
+        guard lines.contains(where: { if case .bubble(let entry) = $0 { return entry.id == id } else { return false } }) else { return }
+        replyJumpTarget = id
+        highlightedID = id
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(ChatReplyRules.highlightSeconds))
+            if highlightedID == id { highlightedID = nil }
         }
     }
 
@@ -917,7 +949,10 @@ struct MessageConversationView: View {
                         photoContext: photoContext,
                         reactionChips: reactions[MessageReactionState.key(entry.id)] ?? [],
                         onReact: canReact?(entry) == true ? onReact.map { react in { kind in react(entry, kind) } } : nil,
-                        onOpenReactionPicker: canReact?(entry) == true ? onOpenReactionPicker.map { open in { open(entry) } } : nil
+                        onOpenReactionPicker: canReact?(entry) == true ? onOpenReactionPicker.map { open in { open(entry) } } : nil,
+                        onReply: canReply?(entry) == true ? onReply.map { reply in { reply(entry) } } : nil,
+                        onJumpToReply: { id in requestReplyJump(id) },
+                        isHighlighted: highlightedID == entry.id
                     )
                 case .poke(let entry):
                     // 말풍선이 아니다 — 답장·읽음 1·신고 메뉴 대상이 아니다(v0.3.65).
@@ -1295,10 +1330,20 @@ private struct MessageBubbleRow: View {
     var onReact: ((ChatReactionKind) -> Void)? = nil
     /// 우클릭 맨 위 [반응 달기]. nil 이면 메뉴에 없다.
     var onOpenReactionPicker: (() -> Void)? = nil
+    /// 답장하기(12-18) — 메뉴 맨 위 [답장](문 · 서버에 닿은 글일 때만 값이 온다) · 원글 부분 누르면 원래 글로 · 올라가 밝힌 말풍선.
+    var onReply: (() -> Void)? = nil
+    var onJumpToReply: ((String) -> Void)? = nil
+    var isHighlighted: Bool = false
     /// 대화 글자 크기(0.4.5 ⌘+ · ⌘−). 앱 갈래(`ChatBubbleText`)는 같은 환경값을 스스로 읽는다.
     @Environment(\.chatTextSize) private var chatTextSize
 
     private var clockText: String { MessageThreadBuilder.clockText(entry.createdAt) }
+
+    /// 원글 부분 누름 — 원글 id 가 있을 때만.
+    private var jumpToQuote: (() -> Void)? {
+        guard let onJumpToReply, let id = entry.replyTo?.messageID else { return nil }
+        return { onJumpToReply(id) }
+    }
 
     /// 받은 말풍선의 칩 줄은 얼굴(20) + 사이(4)만큼 들여 말풍선과 줄을 맞춘다.
     static let receivedChipIndent: CGFloat = 24
@@ -1320,13 +1365,13 @@ private struct MessageBubbleRow: View {
                 // 보낸 것: 왼쪽을 비우고 시각을 말풍선 **왼쪽**에 둔다(오른쪽 끝은 화면 가장자리다).
                 Spacer(minLength: MessagePanelLayout.bubbleOppositeInset)
                 sentMeta
-                bubble
+                bubble.modifier(ChatReplyHighlight(on: isHighlighted))
             } else {
                 // 탈퇴한 상대(F16 · 줄의 `peer_deleted`)는 '탈' 이니셜 원 — 표 · 사진을 보지 않는다(머리 얼굴과 같은 규칙).
                 CheckAvatarView(name: entry.peerName,
                                 userID: DeletedPersonFace.lookupUserID(entry.peerUserID, deleted: entry.peerDeleted == true),
                                 avatarURL: DeletedPersonFace.photoURL(entry.peerAvatarURL, deleted: entry.peerDeleted == true), size: 20)
-                bubble
+                bubble.modifier(ChatReplyHighlight(on: isHighlighted))
                 timeLabel
                 Spacer(minLength: MessagePanelLayout.bubbleOppositeInset)
             }
@@ -1388,9 +1433,13 @@ private struct MessageBubbleRow: View {
             // 사진의 우클릭 메뉴는 **사진 구조체가 든다**(`MessagePhotoBubble`) — 이 행의 메뉴 하나 계약(V0334)을 지킨다.
             photoBubble(photo)
         } else if let drawn = AingStickerArt.drawable(for: entry.body) {
-            if onReport != nil || onOpenReactionPicker != nil {
+            if onReport != nil || onOpenReactionPicker != nil || onReply != nil {
                 stickerBubble(drawn.art)
                     .contextMenu {
+                        // 답장하기(12-18) — 메뉴 **맨 위**.
+                        if let onReply {
+                            Button(ChatReplyText.action, systemImage: ChatReplyText.symbol, action: onReply)
+                        }
                         if let onOpenReactionPicker {
                             Button(ChatReactionText.react, systemImage: GroupChatRowContextMenu.reactSymbol, action: onOpenReactionPicker)
                         }
@@ -1409,16 +1458,19 @@ private struct MessageBubbleRow: View {
                 stickerBubble(drawn.art)
             }
         } else {
-            textBubble
+            quotedTextBubble
         }
     }
 
     /// 사진 한 장 + (있으면) 설명 글 말풍선. 크기는 틀 높이 추정과 같은 규칙이다(`MessagePhotoLayout.bubbleSize`).
     private func photoBubble(_ photo: MessagePhotoAttachment) -> some View {
         VStack(alignment: entry.isMine ? .trailing : .leading, spacing: MessagePhotoLayout.captionSpacing) {
-            MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker)
+            // 답장하기(12-18) — 사진은 말풍선이 없어 그림 위에 작은 원글 판.
+            if let quote = entry.replyTo { ChatReplyQuoteCard(quote: quote, isMine: entry.isMine, onJump: jumpToQuote) }
+            MessagePhotoBubble(entry: entry, photo: photo, context: photoContext, onReport: onReport, onReact: onOpenReactionPicker,
+                               onReply: onReply)
             if MessageBody.hasVisibleContent(entry.body) {
-                textBubble
+                quotedTextBubble
             }
         }
     }
@@ -1430,12 +1482,30 @@ private struct MessageBubbleRow: View {
     ///   붙이지 않는 이유는 그 실측이다 — 꾸밈용 그림에 건 라벨은 AX 요소가 없어 **버려진다**.
     /// 글 말풍선 메뉴 맨 앞 [반응 달기](그룹 대화방과 같은 자리).
     private var bubbleLeadingActions: [ChatBubbleMenuAction] {
-        guard let onOpenReactionPicker else { return [] }
-        return [ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
-                                     perform: { onOpenReactionPicker() })]
+        var actions: [ChatBubbleMenuAction] = []
+        // 답장하기(12-18) — 메뉴 **맨 위** [답장].
+        if let onReply { actions.append(ChatBubbleMenuAction(title: ChatReplyText.action, symbol: ChatReplyText.symbol, perform: { onReply() })) }
+        if let onOpenReactionPicker {
+            actions.append(ChatBubbleMenuAction(title: ChatReactionText.react, symbol: GroupChatRowContextMenu.reactSymbol,
+                                                perform: { onOpenReactionPicker() }))
+        }
+        return actions
     }
 
+    @ViewBuilder
     private func stickerBubble(_ art: Image) -> some View {
+        // 답장하기(12-18) — 이모티콘 답장은 그림 위에 작은 원글 판.
+        if let quote = entry.replyTo {
+            VStack(alignment: entry.isMine ? .trailing : .leading, spacing: 4) {
+                ChatReplyQuoteCard(quote: quote, isMine: entry.isMine, onJump: jumpToQuote)
+                stickerArt(art)
+            }
+        } else {
+            stickerArt(art)
+        }
+    }
+
+    private func stickerArt(_ art: Image) -> some View {
         art
             .resizable()
             .interpolation(.high)
@@ -1483,6 +1553,19 @@ private struct MessageBubbleRow: View {
                 )
                 .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+
+    /// 글 말풍선 — 답장이면 안 위쪽에 원글 부분(12-18). 바탕은 여기 한 곳(원글 부분과 글이 한 말풍선).
+    private var quotedTextBubble: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 답장하기(12-18) — 말풍선 **안 위쪽** 원글 부분(사진 설명 말풍선에는 없다 — 원글 판은 사진 위에 섰다).
+            if entry.photo == nil, let quote = entry.replyTo {
+                ChatReplyQuote(quote: quote, isMine: entry.isMine, onJump: jumpToQuote)
+                    .padding(.horizontal, ChatBubbleTextLayout.inset.width)
+                    .padding(.top, ChatBubbleTextLayout.inset.height + 1)
+            }
+            textBubble
         }
         .background(
             RoundedRectangle(cornerRadius: MessagePanelLayout.corner, style: .continuous)
@@ -1556,6 +1639,10 @@ struct MessageComposerView: View {
                         SuspensionAppealButton()
                     }
                 }
+            }
+            // 답장하기(12-18) — 쓰기 칸 **바로 위** 띠(그 사람 대화일 때만). 선 높이만큼 대화 목록이 깎인다(`replyStripExtra`).
+            if let reply = store.shownMessageReply {
+                ChatReplyStrip(quote: reply.quote, onCancel: { store.cancelMessageReply() })
             }
             // 입력칸 **옆**에 아잉이 버튼 하나(v0.3.62). 같은 줄에 두므로 이 블록의 높이는
             // 예전과 같은 `editorHeight` 고정값이다 — 줄을 하나 더 세우면 그만큼 대화가 깎인다.

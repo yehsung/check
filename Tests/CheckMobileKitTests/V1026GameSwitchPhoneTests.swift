@@ -36,7 +36,9 @@ struct V1026GameSwitchPhoneTests {
         #expect(Set(keys).count == 18, "두 칸이 같은 키다")
         // 〔맥 0.4.9 가지〕 공용 계약에 탱크 1:1(`tank_duel` — 맥 0.4.9 몫)이 먼저 들어왔다. 아이폰 탱크 1:1 칸은 1.0.27 가지(games/tank-into-1027-1218)가
         // 붙이며 그 가지는 이 줄을 19칸 · 계약 전부로 바꾼다 — 그때까지 폰 칸 키 = 계약에서 탱크 1:1 을 뺀 18키.
-        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.tankDuel]), "칸 키 ≠ 계약 18키(탱크 1:1 뺌)")
+        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스 — 공용 CheckCore) · 키 hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
+        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.tankDuel, .hill]), "칸 키 ≠ 계약 20키 − 탱크 1:1 − hill")
+        #expect(GamesHubCatalog.entry("hill")?.switchKey == .hillStunt)
         #expect(GamesHubCatalog.entry("tetris.duel")?.switchKey == .tetrisDuel)
         #expect(GamesHubCatalog.entry("crossy.duel")?.switchKey == .crossyDuel)
         #expect(GamesHubCatalog.entry("hill.duel")?.switchKey == .hillDuel)

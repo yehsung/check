@@ -23,8 +23,10 @@ extension GamesHubEntry {
 
 package enum GamesSwitchRules {
     /// 칸 id → 스위치 키. `.duel` → `_duel`(tetris.duel → tetris_duel · crossy.duel → crossy_duel · hill.duel → hill_duel), 나머지는 그대로.
+    /// 단 혼자 언덕 칸 `hill` 은 `hill_stunt`(12-19 묘기 코스 — `MiniGameKind.hill.switchKey`).
     package static func key(tileID id: String) -> GameSwitchKey? {
-        GameSwitchKey(rawValue: id.replacingOccurrences(of: ".duel", with: "_duel"))
+        if id == MiniGameKind.hill.rawValue { return MiniGameKind.hill.switchKey }
+        return GameSwitchKey(rawValue: id.replacingOccurrences(of: ".duel", with: "_duel"))
     }
 
     /// 링크 · 알림의 대결 게임 → 스위치 키(테트리스 링크 글자 `tetris` 는 1:1 이다 — `tetris_duel`).
@@ -47,7 +49,7 @@ package enum GamesSwitchRules {
         case .flappy: .flappy
         case .tetris: .tetris
         case .crossy: .crossy
-        case .hill: .hill
+        case .hill: MiniGameKind.hill.switchKey
         case .tank: .tank
         }
     }

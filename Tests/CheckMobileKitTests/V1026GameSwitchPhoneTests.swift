@@ -29,13 +29,16 @@ struct V1026GameSwitchPhoneTests {
 
     // MARK: - 1. 칸 키
 
-    @Test("칸 키 — 19칸이 서로 다른 키 · 모으면 계약 19키 · `.duel` → `_duel` · 그룹 잠그기 키(blockKey)와 갈린다")
+    @Test("칸 키 — 19칸이 서로 다른 키 · 모으면 계약 20키에서 옛 앱용 hill 을 뺀 19 · `.duel` → `_duel` · 그룹 잠그기 키(blockKey)와 갈린다")
     func tileKeys() {
         let keys = GamesHubCatalog.entries.compactMap(\.switchKey)
         // 〔12-18〕 아잉 탱크 1:1 칸(`tank.duel` → `tank_duel`)이 붙어 19.
         #expect(GamesHubCatalog.entries.count == 19 && keys.count == 19, "키 없는 칸이 있다")
         #expect(Set(keys).count == 19, "두 칸이 같은 키다")
-        #expect(Set(keys) == Set(GameSwitchKey.allCases), "칸 키 ≠ 계약 19키")
+        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
+        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.hill]), "칸 키 ≠ 계약 20키 − hill")
+        #expect(GamesHubCatalog.entry("hill")?.switchKey == .hillStunt)
+        #expect(GamesSwitchRules.key(AingRoute.MiniGame.hill) == .hillStunt)
         #expect(GamesHubCatalog.entry("tank.duel")?.switchKey == .tankDuel)
         #expect(GamesHubCatalog.entry("tetris.duel")?.switchKey == .tetrisDuel)
         #expect(GamesHubCatalog.entry("crossy.duel")?.switchKey == .crossyDuel)

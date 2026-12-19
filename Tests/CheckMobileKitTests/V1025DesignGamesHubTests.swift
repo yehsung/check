@@ -188,7 +188,9 @@ struct V1025DesignGamesHubTests {
         #expect(!news.isEmpty && news.allSatisfy { fresh[$0] == .newGame }, "새 게임 칸에 '새 게임'이 없다: \(fresh)")
         #expect(fresh["tetris"] != .newGame && fresh["gomoku"] != .newGame && fresh["chess"] != .newGame, "옛 게임에 '새 게임'")
         let solo = GamesHubTileState.ordered(games.hubTiles.filter { $0.entry.group == .solo }, state: \.state).map(\.id)
-        #expect(solo.prefix(2).allSatisfy { ["hill", "tank"].contains($0) }, "혼자 무리 앞줄이 새 게임이 아니다: \(solo)")
+        // 〔1.0.28〕 혼자 탱크는 내렸다(1:1 만) — 혼자 무리의 새 게임은 언덕 하나다. 서 있는 새 게임이 앞줄에 온다.
+        let newSolo = solo.filter { ["hill", "tank"].contains($0) }
+        #expect(!newSolo.isEmpty && Array(solo.prefix(newSolo.count)) == newSolo, "혼자 무리 앞줄이 새 게임이 아니다: \(solo)")
 
         try move(to: "2026-12-24T14:59:00Z")   // 12-24 23:59 서울 = 14일째(마지막 날)
         #expect(badges()["hill"] == .newGame, "14일째에 딱지가 사라졌다")

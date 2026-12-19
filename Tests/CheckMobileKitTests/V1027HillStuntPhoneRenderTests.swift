@@ -91,11 +91,11 @@ private func hspBitmap(_ scene: HSPScene, scheme: ColorScheme) throws -> NSBitma
 @MainActor
 @Suite("아잉 언덕 드라이브 묘기 코스 — 아이폰 판 그림(디자인 확인)", .serialized)
 struct V1027HillStuntPhoneRenderTests {
-    @Test("장면 열 × 어두운 · 밝은: 두 모드는 같은 장면(같은 걸음)이고 색만 다르다", arguments: [ColorScheme.dark, .light])
+    @Test("장면 열셋(큰 점프대 셋 포함) × 어두운 · 밝은: 두 모드는 같은 장면(같은 걸음)이고 색만 다르다", arguments: [ColorScheme.dark, .light])
     func scenes(scheme: ColorScheme) throws {
         var scenes = try hspScenes()
         scenes.insert(HSPScene(name: "start", game: HillGame(seed: 20_261_218, course: .stunt), lastFlip: nil), at: 0)
-        #expect(scenes.count == 10)
+        #expect(scenes.map(\.name) == ["start", "kicker", "bridge", "valley", "pit", "boost", "loop", "flip", "kickerRun", "kickerLip", "kickerAir", "fall", "resultFall"])
         for scene in scenes {
             let bitmap = try hspBitmap(scene, scheme: scheme)
             #expect(bitmap.pixelsWide == 390 * 2, "\(scene.name): 폭 390pt")

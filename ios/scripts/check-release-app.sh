@@ -166,25 +166,25 @@ import sys
 
 # 횟수 `None` = **아직 안 쟀다**(아카이브로 확정한다). 0 이면 막고, 수는 알리기만 한다. 1.0.20 여덟 줄은 11-27 빌드 36 아카이브로 재서 확정.
 want = [
-    # 1.0.27 — 새 기능마다 16B 넘는 글 하나(스위치가 꺼져도 글자는 있다). 잠금 화면·홈 위젯 글은 위젯 확장 바이너리라 여기서 안 센다.
-    ("나에게 답장", None),                                               # 답장하기(`ChatReplyText.toMe`)
-    ("상대 화면에도 ‘지운 글이에요’로 바뀌어요. 이미 간 알림은 남아요.", None),     # A06 보낸 글 지우기(`ChatUnsend.confirmBodyDirect`)
-    ("정한 시간이 되면 집중 모드가 저절로 켜지고, 끝나면 꺼져요. 한국 시각 기준이에요.", None),  # A11 집중 모드 예약(`FocusScheduleText.description`)
-    ("보낸 제보에 답장이 오거나 신고 검토가 끝나면 알려 줘요.", None),           # A09 알림 줄(`MeText`)
-    ("이용 정지 이의: ", None),                                          # A15 이의 신청(`SuspensionAppeal.draftPrefix`)
-    ("점수를 못 올렸어요 — 그사이 날짜가 바뀌었어요", None),                     # 끊긴 동안 점수 자정까지(`MiniGamePendingSubmit.dayPassed`)
-    ("지금 나가면 이 판은 져요.", None),                                   # 3번 1:1 나가기 확인(`GamesDuelLeave`)
-    ("근무도 끝내고 로그아웃", None),                                       # 9번 근무 중 로그아웃(`MeText.signOutEndingWork`)
-    ("맥에서 할 수 있어요", None),                                         # F12 맥 전용 미션 줄(`MeText.macOnlyMissionCaption`)
-    ("얻는 방법은 1월에 공개돼요", None),                                    # 눈사람 잠긴 칸(`SnowmanAingShowcase.lockedHint`)
-    ("1:1 대화와 그룹 대화방에서 이야기하고, 맥 앱에서는 콕 찔러 가볍게 인사할 수 있어요.", None),  # 11번 첫 안내(`MobileFirstRunGuide`)
-    ("탄은 벽에 세 번까지 튕기고, 1초에 한 발 나가요", None),                     # 탱크 1:1 하는 법(`GamesTankDuelLobbyLines`)
+    # 1.0.27 — 새 기능마다 16B 넘는 글 하나(스위치가 꺼져도 글자는 있다). 잠금 화면·홈 위젯 글은 위젯 확장 바이너리라 여기서 안 센다. 횟수는 12-19 build 44 아카이브 실측.
+    ("나에게 답장", 1),                                               # 답장하기(`ChatReplyText.toMe`)
+    ("상대 화면에도 ‘지운 글이에요’로 바뀌어요. 이미 간 알림은 남아요.", 1),     # A06 보낸 글 지우기(`ChatUnsend.confirmBodyDirect`)
+    ("정한 시간이 되면 집중 모드가 저절로 켜지고, 끝나면 꺼져요. 한국 시각 기준이에요.", 1),  # A11 집중 모드 예약(`FocusScheduleText.description`)
+    ("보낸 제보에 답장이 오거나 신고 검토가 끝나면 알려 줘요.", 1),           # A09 알림 줄(`MeText`)
+    ("이용 정지 이의: ", 1),                                          # A15 이의 신청(`SuspensionAppeal.draftPrefix`)
+    ("점수를 못 올렸어요 — 그사이 날짜가 바뀌었어요", 1),                     # 끊긴 동안 점수 자정까지(`MiniGamePendingSubmit.dayPassed`)
+    ("지금 나가면 이 판은 져요.", 1),                                   # 3번 1:1 나가기 확인(`GamesDuelLeave`)
+    ("근무도 끝내고 로그아웃", 1),                                       # 9번 근무 중 로그아웃(`MeText.signOutEndingWork`)
+    ("맥에서 할 수 있어요", 1),                                         # F12 맥 전용 미션 줄(`MeText.macOnlyMissionCaption`)
+    ("얻는 방법은 1월에 공개돼요", 1),                                    # 눈사람 잠긴 칸(`SnowmanAingShowcase.lockedHint`)
+    ("1:1 대화와 그룹 대화방에서 이야기하고, 맥 앱에서는 콕 찔러 가볍게 인사할 수 있어요.", 1),  # 11번 첫 안내(`MobileFirstRunGuide`)
+    ("탄은 벽에 세 번까지 튕기고, 1초에 한 발 나가요", 1),                     # 탱크 1:1 하는 법(`GamesTankDuelLobbyLines`)
     # 1.0.26 — 서버 게임 스위치 안내 한 줄(16B 넘음 · CheckCore `GameSwitches.off`). 확성기 ··· 신고·차단은 1.0.24 신고/차단 글을 그대로 쓴다. 횟수는 12-17 build 43 아카이브 실측(d91391ffa).
     ("지금은 쉬는 중인 게임이에요", 1),                                   # 게임 끄고 켜기(`GameSwitches`)
     # 1.0.25 — 기능마다 한 줄(모두 16B 를 넘는다 · 폰이 부르는 자리). 횟수는 12-12 build 42 아카이브 실측(a0dcb54e3) — '나를 불렀어요' 2회 = 배지 글 + 알림 글.
     ("그룹 사진을 올려 주세요", 1),                                     # 그룹 만들 때 사진 필수(`GroupsText`)
     ("인터넷 연결이 끊겼어요", 1),                                      # B44 끊김 한 줄(`MobileConnectivity`)
-    ("나를 불렀어요", 2),                                               # '@이름' 부르기(`GroupChatMentions`)
+    ("나를 불렀어요", 3),  # 1.0.27 윷 로비 초대 줄(`YutTugLobbyText.yutInviteLine`)이 하나 더 · '@이름' 부르기(`GroupChatMentions`)
     ("반응을 너무 자주 눌렀어요 · 잠시 뒤 다시 해 주세요", 1),                # 이모지 반응(`ChatReactions`)
     ("이 기기를 뺄까요?", 1),                                           # A45 로그인한 기기(`SignedInDeviceWire`)
     ("1시간에서 168시간 사이로 정해 주세요.", 1),                           # A48 내 주간 목표(`WeeklyGoalWire` — 스위치 꺼져도 글자는 있다)
@@ -224,7 +224,7 @@ want = [
     ("이용이 잠시 멈춘 계정이에요", 1),
     # 1.0.20 — 그룹 개편 판(팀 → 그룹 · 구글 · 애플 로그인). 폰에서 새로 쓴 글자(CheckMobileKit)만 골랐다 — 맥 · 코어 글자는 판을 증명하지 못한다.
     # 기대 횟수는 build 36 아카이브 실측(11-27 05:27 — '근태' 3회는 이 글자 하나 + 이 글자로 시작하는 GroupsText 긴 안내 둘(89 · 247줄), 나머지 1회).
-    ("그룹은 근태 관리용이 아니에요", 3),                                      # 그룹 화면 문 안내(`GroupsText.notAttendance`)
+    ("그룹은 근태 관리용이 아니에요", 2),  # 12-19 build 44 실측(소스 두 곳 그대로 · 컴파일러가 하나로 묶음) · 그룹 화면 문 안내(`GroupsText.notAttendance`)
     ("이 방 알림을 껐어요 · 안 읽은 수만 쌓여요", 1),                            # 그룹 대화방 알림 끄기(`GroupsText.roomMuted`)
     ("그룹 사람 모두의 지난 확성기에서 사라져요", 1),                            # 지난 확성기 내리기(`MessagesGroupMegaphoneText.hideConfirmBody`)
     ("그룹 초대를 받았어요 · 로그인하거나 가입하면 이어서 볼 수 있어요", 1),          # 로그인 전 초대 띠(`MobileInviteBannerText.generic`)

@@ -10,9 +10,14 @@
 #   1) 사전점검 — gh 로그인, CHANGELOG.md 의 이번 버전 패치노트(서버 노트 규칙 포함), GH_OWNER,
 #      공증된 dist/aing-check.zip(스테이플 검증 · 내부 버전 · 내부 build),
 #      공증된 dist/aing-check.dmg(스테이플 검증 · 읽기 전용으로 마운트해 내부 앱 버전 · build 가 zip 과 같은지),
+#      소스 출처(zip 안 AingSourceCommit 이 이 작업 트리의 HEAD 와 같거나 — 패키징 뒤 시험·문서 커밋이나 main 머지가 들어온 경우 —
+#      HEAD 의 조상이면서 그 사이 바이너리 입력이 하나도 안 바뀌었는지, 이미 있는 태그와 같은지, AingSourceDirty=false,
+#      zip·dmg sha256 이 dist/build-provenance.json 과 같은지), 이미 있는 릴리즈의 자산(sha256 비교),
 #      tap 저장소, 서버의 현재 릴리스(build 역행 차단).
 #      전부 부수효과보다 앞이다 — 하나라도 어긋나면 아무것도 건드리지 않고 멈춘다.
-#   2) git 태그 v<버전> 생성/푸시, GitHub 릴리즈 생성 + zip · dmg 자산 업로드
+#   2) git 태그 v<버전> 을 **zip 을 만든 커밋에** 생성/푸시, GitHub 릴리즈 생성 + zip · dmg · build-provenance.json · SHA256SUMS 업로드.
+#      릴리즈가 이미 있으면 없는 자산만 올리고, 원격과 다른 자산은 REPLACE_ASSETS=1 일 때만 교체한다(이전·새 sha256 을 찍고,
+#      교체 뒤 원격 자산을 되받아 새 Cask 의 sha256 과 같은지 확인). docs/release.md "같은 판 자산 교체".
 #   3) sha256 계산 → packaging/homebrew/aing-check.rb 치환본을 tap 저장소에 커밋 (Cask 는 zip 을 받는다 — DMG 와 무관)
 #   4) tap 원격 게이트 — 원격보다 앞서 있으면 푸시하고, fetch 로 원격 Cask 를 되읽어 이번 version/sha256 인지 확인
 #   5) 서버 릴리스 알림 게시(app_publish_release) — 실행 중인 앱이 몇 분 안에 새 버전을 안다.
@@ -31,6 +36,9 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+
+# 소스 출처(provenance) 공용 함수 — zip 안 앱의 커밋·dirty, dist/build-provenance.json 대조, 이미 있는 릴리즈 자산 비교.
+source "$ROOT/scripts/lib/release-provenance.sh"
 
 # ---------------------------------------------------------------------------
 # 로그 / 유틸
@@ -75,7 +83,17 @@ detach_dmg() {
     DMG_MNT=""
   fi
 }
-trap detach_dmg EXIT
+# SHA256SUMS 자산을 쓰는 임시 폴더(사전점검에서 만든다). EXIT 에서 DMG 마운트와 함께 걷는다.
+SUMS_DIR=""
+cleanup_release() {
+  detach_dmg
+  if [[ -n "$SUMS_DIR" ]]; then
+    rm -f "$SUMS_DIR/SHA256SUMS"
+    rmdir "$SUMS_DIR" 2>/dev/null || true
+    SUMS_DIR=""
+  fi
+}
+trap cleanup_release EXIT
 
 # 서버 응답(JSON) 해석과 노트 글자 수 세기에 쓴다. 시스템 python3 을 먼저 고른다 — PATH 앞의 conda 등은 맥마다 다르다.
 PYTHON3="/usr/bin/python3"
@@ -311,6 +329,7 @@ fi
 ZIP="$ROOT/dist/aing-check.zip"
 # dry-run 에서 zip 이 없거나 build 가 이상할 때 흐름을 계속 보여 주기 위한 자리표시자(서버는 0 을 거절한다).
 BUILD="0"
+ZIP_COMMIT=""
 log "사전점검: 공증된 배포 zip — $ZIP"
 if [[ ! -f "$ZIP" ]]; then
   missing "$ZIP 이 없습니다. 먼저 './scripts/package-notarized.sh' 로 공증된 배포 zip 을 만드세요."
@@ -351,6 +370,10 @@ else
   else
     missing "zip 내부 build(CFBundleVersion '$ZIP_BUILD')가 1..1000000 의 정수가 아닙니다 — 서버 릴리스 알림은 build 로 비교하므로 게시할 수 없습니다. './scripts/package-notarized.sh' 를 다시 실행하세요."
   fi
+
+  # zip 내부 소스 커밋 — build-local.sh 가 서명 전에 적은 값. 아래 '소스 출처' 사전점검이 HEAD · 태그 · 출처 기록과 대조한다.
+  ZIP_COMMIT="$(aing_zip_plist_value "$ZIP" AingSourceCommit || true)"
+  log "zip 내부 소스 커밋: ${ZIP_COMMIT:-없음} (dirty=$(aing_zip_plist_value "$ZIP" AingSourceDirty || echo 없음))"
 fi
 
 # sha256 계산 (zip 이 없으면 dry-run 자리표시자).
@@ -389,11 +412,13 @@ else
 
     DMG_VERSION=""
     DMG_BUILD=""
+    DMG_COMMIT=""
     DMG_MNT="$(mktemp -d "${TMPDIR:-/tmp}/aing-check-release-dmg.XXXXXX")"
     if hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$DMG_MNT" "$DMG" >/dev/null 2>&1; then
       DMG_MOUNTED=1
       DMG_VERSION="$(plutil -extract CFBundleShortVersionString raw "$DMG_MNT/aing-check.app/Contents/Info.plist" 2>/dev/null || true)"
       DMG_BUILD="$(plutil -extract CFBundleVersion raw "$DMG_MNT/aing-check.app/Contents/Info.plist" 2>/dev/null || true)"
+      DMG_COMMIT="$(plutil -extract AingSourceCommit raw "$DMG_MNT/aing-check.app/Contents/Info.plist" 2>/dev/null || true)"
     else
       warn "DMG 를 마운트하지 못했습니다: $DMG"
     fi
@@ -409,6 +434,99 @@ else
     else
       missing "DMG 내부 build(${DMG_BUILD:-읽지 못함})가 zip 의 build($BUILD)와 다릅니다 — 서로 다른 빌드입니다. './scripts/package-notarized.sh' 로 zip 과 DMG 를 함께 다시 만드세요."
     fi
+    if [[ -n "$ZIP_COMMIT" && "$DMG_COMMIT" == "$ZIP_COMMIT" ]]; then
+      log "DMG 내부 소스 커밋 확인됨 (${DMG_COMMIT:0:12} — zip 과 같음)"
+    else
+      missing "DMG 내부 소스 커밋(${DMG_COMMIT:-읽지 못함})이 zip 의 소스 커밋(${ZIP_COMMIT:-읽지 못함})과 다릅니다 — 서로 다른 빌드입니다. './scripts/package-notarized.sh' 로 zip 과 DMG 를 함께 다시 만드세요."
+    fi
+  fi
+fi
+
+# 사전점검: 소스 출처(provenance). 이 zip 이 어느 커밋에서 미커밋 소스 없이 빌드됐고, 그 커밋이 지금 HEAD 와 같거나 HEAD 의
+# 조상이면서 그 사이 바이너리 입력(AING_PROVENANCE_PATHS)이 하나도 안 바뀌었고, (이미 있으면) 태그와 같으며, 패키징 뒤 zip · DMG 가
+# 바뀌지 않았는지(dist/build-provenance.json 의 sha256) 본다. 여러 세션이 한 체크아웃을 같이 쓰므로 남의 미커밋이 섞인 바이너리나
+# 다른 커밋의 바이너리가 이 태그로 나가지 않게 막는다. 패키징 뒤 시험만 고친 커밋이나 main 문서를 합친 머지(0.4.5 · 0.4.6.1 · 0.4.7
+# 이 그랬다)는 다시 서명·공증하지 않고 낸다 — 태그는 아래에서 HEAD 가 아니라 zip 의 소스 커밋에 건다.
+# --server-only 는 태그·자산을 만들지 않으므로 HEAD 대조만 건너뛴다(태그 · dirty · sha256 대조는 그대로).
+PROVENANCE="$ROOT/dist/build-provenance.json"
+SOURCE_COMMIT="$ZIP_COMMIT"
+log "사전점검: 소스 출처 — zip 의 커밋 · dirty · $PROVENANCE"
+if [[ -f "$ZIP" ]]; then
+  PROVENANCE_DMG=""
+  if [[ "$UPLOAD_DMG" -eq 1 && -f "$DMG" ]]; then PROVENANCE_DMG="$DMG"; fi
+  REQUIRE_HEAD=1
+  if [[ "$SERVER_ONLY" -eq 1 ]]; then REQUIRE_HEAD=0; fi
+  if PROVENANCE_PROBLEMS="$(aing_release_provenance_problems "$ROOT" "$ZIP" "$PROVENANCE" "$VERSION" "$BUILD" "$TAG" "$REQUIRE_HEAD" "$PROVENANCE_DMG")"; then
+    HEAD_NOTE=""
+    if [[ "$REQUIRE_HEAD" -eq 1 ]]; then
+      RELEASE_HEAD="$(git --no-optional-locks -C "$ROOT" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+      if [[ "$(aing_commit_relation "$ROOT" "$SOURCE_COMMIT" "$RELEASE_HEAD")" == "same" ]]; then
+        HEAD_NOTE=" · == HEAD"
+      else
+        HEAD_NOTE=" · HEAD(${RELEASE_HEAD:0:12})의 조상, 그 사이 바이너리 입력 바뀜 없음 — 태그는 소스 커밋에"
+      fi
+    fi
+    log "소스 출처 확인됨: commit $SOURCE_COMMIT · dirty=false · sha256 == 출처 기록$HEAD_NOTE"
+  else
+    while IFS= read -r PROVENANCE_PROBLEM; do
+      if [[ -n "$PROVENANCE_PROBLEM" ]]; then missing "$PROVENANCE_PROBLEM"; fi
+    done <<< "$PROVENANCE_PROBLEMS"
+  fi
+fi
+
+# 릴리즈 자산 — zip(· dmg) 에 출처 기록과 SHA256SUMS 를 붙인다. SHA256SUMS 는 올리는 파일들로 만든다(같은 파일이면 같은 내용).
+REPO="$GH_OWNER/check"
+if [[ "$SERVER_ONLY" -eq 0 ]]; then
+  if [[ -f "$PROVENANCE" ]]; then
+    RELEASE_ASSETS+=("$PROVENANCE")
+  fi
+  SUMS_READY=1
+  for ASSET in "${RELEASE_ASSETS[@]}"; do
+    [[ -f "$ASSET" ]] || SUMS_READY=0
+  done
+  if [[ "$SUMS_READY" -eq 1 ]]; then
+    SUMS_DIR="$(mktemp -d "${TMPDIR:-/tmp}/aing-check-release-sums.XXXXXX")"
+    aing_write_sha256sums "$SUMS_DIR/SHA256SUMS" "${RELEASE_ASSETS[@]}" || die "SHA256SUMS 를 만들지 못했습니다."
+    RELEASE_ASSETS+=("$SUMS_DIR/SHA256SUMS")
+  else
+    missing "올릴 파일이 다 있지 않아 SHA256SUMS 를 만들지 않았습니다(위 경고)."
+  fi
+  RELEASE_ASSET_NAMES=""
+  for ASSET in "${RELEASE_ASSETS[@]}"; do
+    RELEASE_ASSET_NAMES="${RELEASE_ASSET_NAMES:+$RELEASE_ASSET_NAMES, }$(basename "$ASSET")"
+  done
+fi
+
+# 사전점검: 이미 있는 릴리즈(읽기 전용). 예전엔 릴리즈가 있으면 'gh release upload --clobber' 로 경고만 찍고 자산을 덮어써서,
+# 같은 판의 파일이 다른 바이너리로 조용히 바뀔 수 있었다. 이제 원격 자산을 받아 sha256 으로 견준다 —
+#   없음 → 그냥 올린다 · 같음 → 건너뛴다 · 다름 → REPLACE_ASSETS=1 일 때만 교체(예외 절차), 아니면 여기서 멈춘다.
+RELEASE_EXISTS=0
+RELEASE_NEW=()
+RELEASE_REPLACE=()
+ASSET_PLAN=""
+if [[ "$SERVER_ONLY" -eq 0 ]]; then
+  log "사전점검: GitHub 릴리즈 $TAG 가 이미 있는지 (읽기 전용)"
+  if command -v gh >/dev/null 2>&1 && gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+    RELEASE_EXISTS=1
+    log "릴리즈 $TAG 이(가) 이미 있습니다 — 올릴 자산을 원격과 sha256 으로 견줍니다(받아서 재기만 합니다)."
+    if ! ASSET_PLAN="$(aing_release_asset_plan "$TAG" "$REPO" "${RELEASE_ASSETS[@]}")"; then
+      missing "릴리즈 $TAG 의 원격 자산을 읽지 못했습니다 — 네트워크·gh 인증을 확인하세요."
+      ASSET_PLAN=""
+    fi
+    while IFS=$'\t' read -r PLAN_STATE PLAN_PATH PLAN_OLD PLAN_NEW; do
+      [[ -n "$PLAN_STATE" ]] || continue
+      case "$PLAN_STATE" in
+        new)    log "  $(basename "$PLAN_PATH"): 원격에 없음 — 올립니다 (sha256 $PLAN_NEW)"; RELEASE_NEW+=("$PLAN_PATH") ;;
+        same)   log "  $(basename "$PLAN_PATH"): 원격과 같음 (sha256 $PLAN_NEW) — 건너뜁니다" ;;
+        differ) warn "  $(basename "$PLAN_PATH"): 원격과 다름 — 이전 sha256 $PLAN_OLD → 새 sha256 $PLAN_NEW"; RELEASE_REPLACE+=("$PLAN_PATH") ;;
+        *)      missing "자산 비교 결과를 해석하지 못했습니다: $PLAN_STATE" ;;
+      esac
+    done <<< "$ASSET_PLAN"
+    if (( ${#RELEASE_REPLACE[@]} > 0 )) && [[ "${REPLACE_ASSETS:-0}" != "1" ]]; then
+      missing "릴리즈 $TAG 에 이번과 다른 자산이 이미 올라가 있습니다(위 sha256) — 같은 판의 자산 교체는 예외 절차입니다(docs/release.md '같은 판 자산 교체'). 보통은 build 를 올려 새 판으로 내고, 정말 바꿀 때만 REPLACE_ASSETS=1 로 다시 실행하세요."
+    fi
+  else
+    log "릴리즈 $TAG 은(는) 아직 없습니다 — 새로 만듭니다."
   fi
 fi
 
@@ -498,24 +616,56 @@ fi
 if [[ "$SERVER_ONLY" -eq 1 ]]; then
   log "--server-only: git 태그 · GitHub 릴리즈 · Cask 커밋을 건너뜁니다."
 else
-  log "git 태그 $TAG 생성/푸시"
+  log "git 태그 $TAG 생성/푸시 (zip 의 소스 커밋 ${SOURCE_COMMIT:-없음})"
   if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
+    # 사전점검이 그 태그가 zip 의 소스 커밋을 가리키는지 이미 봤다(다르면 실제 실행은 거기서 멈췄다).
     warn "태그 $TAG 이(가) 이미 존재합니다. 태그 생성을 건너뜁니다 (멱등)."
   else
-    run git tag -a "$TAG" -m "aing-check $VERSION"
+    # HEAD 가 아니라 **zip 을 만든 커밋**에 건다 — 사전점검이 둘이 같거나 바이너리 입력이 같은 조상임을 확인했다. 태그가 가리키는
+    # 것은 산출물의 출처다(패키징 뒤 들어온 시험·문서 커밋은 태그에 없다).
+    [[ -n "$SOURCE_COMMIT" || "$DRY_RUN" -eq 1 ]] || die "zip 의 소스 커밋을 모릅니다 — 태그를 만들지 않습니다."
+    run git tag -a "$TAG" "${SOURCE_COMMIT:-<zip 의 소스 커밋>}" -m "aing-check $VERSION"
   fi
   run git push origin "$TAG"
 
   log "GitHub 릴리즈 $TAG (자산: $RELEASE_ASSET_NAMES)"
-  REPO="$GH_OWNER/check"
   # 본문 = CHANGELOG 섹션(위 사전점검에서 확보) + 설치 안내 한 줄. 안내 줄은 "- " 로 시작하지 않으므로
   # 앱의 노트 파서가 항목으로 오해하지 않는다(배너에는 패치노트만 뜬다).
   RELEASE_NOTES="$RELEASE_NOTES
 
 설치: brew tap $GH_OWNER/check && brew install --cask aing-check"
-  if [[ "$DRY_RUN" -eq 0 ]] && gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
-    warn "릴리즈 $TAG 이(가) 이미 존재합니다. 자산만 덮어씁니다 (멱등)."
-    run gh release upload "$TAG" "${RELEASE_ASSETS[@]}" --repo "$REPO" --clobber
+  if [[ "$RELEASE_EXISTS" -eq 1 ]]; then
+    if (( ${#RELEASE_NEW[@]} == 0 && ${#RELEASE_REPLACE[@]} == 0 )); then
+      log "릴리즈 $TAG 의 자산이 이번 자산과 모두 같습니다 — 올리지 않습니다 (멱등)."
+    fi
+    if (( ${#RELEASE_NEW[@]} > 0 )); then
+      log "릴리즈 $TAG 에 없는 자산만 올립니다 (덮어쓰기 없음)."
+      run gh release upload "$TAG" "${RELEASE_NEW[@]}" --repo "$REPO"
+    fi
+    if (( ${#RELEASE_REPLACE[@]} > 0 )); then
+      if [[ "${REPLACE_ASSETS:-0}" != "1" ]]; then
+        # 실제 실행이면 사전점검에서 이미 멈췄다 — 여기 오는 건 dry-run 뿐이다.
+        warn "REPLACE_ASSETS=1 이 없어 다른 자산을 교체하지 않습니다 (dry-run — 실제 실행이면 사전점검에서 멈춥니다)."
+      else
+        warn "같은 판 자산 교체 (REPLACE_ASSETS=1) — 이미 받은 사람의 파일과 sha256 이 달라집니다:"
+        printf '%s\n' "$ASSET_PLAN" | awk -F '\t' '$1 == "differ" { n = split($2, p, "/"); printf "    %s: 이전 %s → 새 %s\n", p[n], $3, $4 }' >&2
+        run gh release upload "$TAG" "${RELEASE_REPLACE[@]}" --repo "$REPO" --clobber
+        # 교체가 정말 원격에 닿았는지 되받아 잰다. zip 은 곧 Cask 의 sha256($SHA256)이 되고, (d) 의 tap 원격 게이트가 다시 대조한다.
+        for REPLACED in "${RELEASE_REPLACE[@]}"; do
+          REPLACED_WANT="$(aing_sha256 "$REPLACED")"
+          if [[ "$DRY_RUN" -eq 1 ]]; then
+            echo "  [dry-run] 교체 뒤 원격 $(basename "$REPLACED") 를 받아 sha256 이 $REPLACED_WANT 인지 확인합니다" >&2
+            continue
+          fi
+          REPLACED_GOT="$(aing_remote_asset_sha256 "$TAG" "$REPO" "$(basename "$REPLACED")" || true)"
+          if [[ "$REPLACED_GOT" != "$REPLACED_WANT" ]]; then
+            die "교체한 원격 $(basename "$REPLACED") 의 sha256 이 '${REPLACED_GOT:-읽지 못함}' 입니다(기대 $REPLACED_WANT) — Cask 를 바꾸지 않고 멈춥니다."
+          fi
+          log "교체 확인: 원격 $(basename "$REPLACED") sha256 = $REPLACED_GOT"
+        done
+        log "새 Cask 는 sha256 $SHA256 을 싣습니다 — 원격 aing-check.zip 과 같아야 하며, tap 원격 게이트가 한 번 더 대조합니다."
+      fi
+    fi
   else
     run gh release create "$TAG" "${RELEASE_ASSETS[@]}" \
       --repo "$REPO" \

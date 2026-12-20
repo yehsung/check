@@ -115,6 +115,8 @@ CHECK_E2E=1 CHECK_E2E_SR_KEY_FILE=<apikeys.json> swift test --filter LiveE2E   #
 
 # 2) Developer ID 서명 + 공증 + 스테이플된 배포 zip 과 DMG 생성 → dist/aing-check.zip, dist/aing-check.dmg
 #    DMG 는 따로 한 번 더 공증한다(2~10분 추가). DMG 만 다시 만들려면: ./scripts/package-dmg.sh dist/aing-check.app
+#    출처 경로(바이너리 입력: Sources·Package.swift·Package.resolved·Resources·packaging/appicon/AppIcon.icns·패키징 스크립트)에
+#    미커밋이 있으면 빌드 전에 멈춘다 — 깨끗한 워크트리에서 돌린다. 끝나면 dist/build-provenance.json 이 생긴다(아래 "소스 출처").
 ./scripts/package-notarized.sh
 
 # 3) 태그·릴리즈·Cask 반영·서버 릴리스 알림을 한 번에 (먼저 dry-run 으로 확인 권장)
@@ -133,19 +135,21 @@ brew update && brew upgrade --cask aing-check
    - gh 로그인, `GH_OWNER`(또는 `.env.local` 의 `CHECK_GH_OWNER`).
    - **`CHANGELOG.md` 의 `## <버전>` 패치노트** — 노트를 안 썼으면 즉시 멈춥니다. 항목 줄(`- `·`* `)이 서버 알림 규칙(8줄 이하 · 한 줄 200자 이하)을 지키는지도 여기서 봅니다.
    - `dist/aing-check.zip` 존재, 공증 스테이플(`stapler validate`), zip 안 앱의 **버전**(`CFBundleShortVersionString` == 릴리스 버전)과 **build**(`CFBundleVersion`, 1..1000000 정수). zip 이 없으면 `package-notarized.sh` 를 먼저 돌리라고 안내합니다.
-   - `dist/aing-check.dmg` 존재, 공증 스테이플, 읽기 전용으로 마운트한 안의 앱 **버전**(== 릴리스 버전)과 **build**(== zip 의 build). `--server-only` 는 자산을 올리지 않아 건너뜁니다. 비상시 `SKIP_DMG=1` 이면 경고만 찍고 DMG 없이 진행합니다 — 그 릴리스엔 DMG 가 없어 `latest/download/aing-check.dmg` 가 404 가 되니, DMG 를 만든 뒤 `gh release upload v<버전> dist/aing-check.dmg --repo yehsung/check` 로 채웁니다.
+   - **소스 출처** — zip 안 앱의 `AingSourceCommit` 이 이 작업 트리의 `HEAD` 와 같거나 **`HEAD` 의 조상이면서 그 사이 바이너리 입력이 하나도 안 바뀌었고**(패키징 뒤 시험·문서 커밋 · main 머지), 태그 `v<버전>` 이 이미 있으면 그 커밋과 같고, `AingSourceDirty` 가 `false` 이며, zip·DMG 의 sha256 이 `dist/build-provenance.json` 과 같은지. 자세한 것은 아래 [소스 출처](#소스-출처provenance).
+   - **이미 있는 릴리즈** — 원격 자산을 받아 sha256 으로 견줍니다. 다른 자산이 있으면 `REPLACE_ASSETS=1` 없이는 멈춥니다([같은 판 자산 교체](#같은-판-자산-교체-예외-절차)).
+   - `dist/aing-check.dmg` 존재, 공증 스테이플, 읽기 전용으로 마운트한 안의 앱 **버전**(== 릴리스 버전)과 **build**(== zip 의 build), **소스 커밋**(== zip 의 커밋). `--server-only` 는 자산을 올리지 않아 건너뜁니다. 비상시 `SKIP_DMG=1` 이면 경고만 찍고 DMG 없이 진행합니다 — 그 릴리스엔 DMG 가 없어 `latest/download/aing-check.dmg` 가 404 가 되니, DMG 를 만든 뒤 `gh release upload v<버전> dist/aing-check.dmg --repo yehsung/check` 로 채웁니다.
    - **tap 저장소** — 있는지, upstream 이 걸려 있는지, 원격보다 뒤처지지 않았는지(fetch 로 확인). 예전엔 이 확인이 GitHub 릴리즈가 공개된 **뒤에** 있어, tap 이 없으면 릴리즈만 나간 채 멈췄습니다.
    - **서버의 현재 릴리스 알림** — `app_latest_release()` 를 읽기 전용으로 조회해, 서버 build 가 이번 build 보다 크면(또는 같은 build 에 다른 버전이면) 역행으로 멈춥니다. 버전이 서버 형식(숫자.숫자.숫자, 접미사 없음)이 아니어도 멈춥니다.
-2. **git 태그 + 릴리즈** — `v0.2.0` 태그 생성/푸시 후 `gh release create` 로 릴리즈 생성 + `aing-check.zip` · `aing-check.dmg` 업로드. 릴리즈 노트 본문은 CHANGELOG 의 해당 섹션 + 설치 안내 한 줄입니다. 이미 있는 태그는 건너뛰고, 이미 있는 릴리즈는 자산만 덮어씁니다.
+2. **git 태그 + 릴리즈** — `v0.2.0` 태그를 **zip 을 만든 커밋에**(`git tag -a v0.2.0 <AingSourceCommit>` — 패키징 뒤 커밋이 더 있어도 `HEAD` 가 아니다) 만들어 푸시한 뒤 `gh release create` 로 릴리즈 생성 + `aing-check.zip` · `aing-check.dmg` · `build-provenance.json` · `SHA256SUMS` 업로드. 릴리즈 노트 본문은 CHANGELOG 의 해당 섹션 + 설치 안내 한 줄입니다. 이미 있는 태그는 (같은 커밋일 때만) 건너뛰고, 이미 있는 릴리즈에는 없는 자산만 올립니다 — 원격과 **다른** 자산은 `REPLACE_ASSETS=1` 일 때만 교체합니다.
 3. **Cask 커밋** — zip 의 sha256 을 계산해 `packaging/homebrew/aing-check.rb` 의 version/sha256 을 치환한 뒤 tap 저장소의 `Casks/aing-check.rb` 로 복사·커밋. 변경이 없으면 커밋을 건너뜁니다.
 4. **tap 푸시 + 원격 게이트** — tap 로컬이 원격보다 앞서 있으면 푸시합니다(푸시할 HEAD 의 Cask 가 이번 version/sha256 일 때만 — 엉뚱한 커밋은 올리지 않습니다). 그다음 `git fetch` 로 **원격**의 `Casks/aing-check.rb` 를 되읽어 version·sha256 이 이번 zip 과 같은지 확인합니다. 다르면 서버에 게시하지 않고 멈춥니다.
 5. **서버 릴리스 알림 게시** — `app_publish_release` 로 버전·build·노트를 올리고, `app_latest_release()` 를 되읽어 build 가 맞는지 확인한 뒤 결과(`published`/`refreshed`/`unchanged`)를 출력합니다.
 6. **안내 출력** — 사용자 최초 설치 명령과 업그레이드 명령, brew 없이 받을 DMG 주소(`releases/latest/download/aing-check.dmg`)를 출력합니다.
 
-**다시 실행해도 되나** — 같은 버전·같은 zip 으로 다시 돌리는 것은 안전하게 짜여 있습니다. 태그·릴리즈는 건너뛰거나 자산만 덮어쓰고, Cask 에 변경이 없으면 커밋을 건너뛰되 **지난 실행이 커밋만 하고 푸시에 실패했으면 4 에서 그 커밋을 푸시**하고, 서버 게시는 같은 build 면 `unchanged`(노트만 바뀌었으면 `refreshed`)로 끝납니다. 다만 "완전히 멱등"은 아닙니다.
+**다시 실행해도 되나** — 같은 버전·같은 zip 으로 다시 돌리는 것은 안전하게 짜여 있습니다. 태그는 건너뛰고, 릴리즈 자산은 원격과 같으면 건너뛰고 없는 것만 올리며, Cask 에 변경이 없으면 커밋을 건너뛰되 **지난 실행이 커밋만 하고 푸시에 실패했으면 4 에서 그 커밋을 푸시**하고, 서버 게시는 같은 build 면 `unchanged`(노트만 바뀌었으면 `refreshed`)로 끝납니다. 다만 "완전히 멱등"은 아닙니다.
 
 - 중간에 멈추면 **앞 단계는 이미 공개된 상태**입니다(예: GitHub 릴리즈는 나갔는데 tap 은 옛것). 원인을 고치고 같은 명령을 다시 돌려 나머지를 채우세요. 그 사이 build 71 이하 앱의 GitHub 확인은 새 릴리즈를 brew 보다 먼저 볼 수 있습니다.
-- 그 사이 **zip 을 다시 만들면** sha256 이 바뀌어 릴리즈 자산이 교체되고 새 Cask 커밋이 생깁니다 — 이미 받은 사람과 해시가 달라지니 되도록 같은 zip 으로 재실행하세요.
+- 그 사이 **zip 을 다시 만들면** sha256 이 바뀌어 사전점검에서 멈춥니다(원격과 다른 자산). 이미 받은 사람과 해시가 달라지니 같은 zip 으로 재실행하세요. 정말 바꿔야 하면 [같은 판 자산 교체](#같은-판-자산-교체-예외-절차) 절차를 따릅니다.
 - 예전 스크립트는 **커밋은 됐는데 푸시가 실패한 상태를 재실행해도 푸시하지 않고 성공을 찍었습니다**(스테이징할 변경이 없으면 커밋·푸시를 둘 다 건너뜀). 지금은 4 가 앞섬을 보고 푸시한 뒤 원격을 되읽어 확인합니다.
 
 ### dry-run
@@ -159,6 +163,42 @@ brew update && brew upgrade --cask aing-check
 GH_OWNER=yehsung ./scripts/release-brew.sh 0.2.0 --dry-run
 GH_OWNER=yehsung ./scripts/release-brew.sh 0.2.0 --server-only --dry-run
 ```
+
+### 소스 출처(provenance)
+
+여러 세션이 한 체크아웃을 같이 쓰므로, 남의 미커밋 소스가 섞인 바이너리나 다른 커밋의 바이너리가 태그와 다른 내용으로 나갈 수 있었습니다. 지금은 스크립트가 강제합니다(공용 함수 `scripts/lib/release-provenance.sh`, 자기 시험 `bash scripts/lib/release-provenance-selftest.sh`).
+
+| 단계 | 하는 일 |
+|---|---|
+| `build-local.sh` | 빌드 **전후**의 `git rev-parse HEAD` 와 바이너리 입력의 `git status --porcelain`(추적 안 된 새 파일 포함)을 재서, 앱 `Info.plist` 에 `AingSourceCommit`(문자열) · `AingSourceDirty`(bool)를 **서명 전에** 적습니다. git 은 **빌드하는 그 작업 트리(워크트리)** 에서 돕니다. 빌드 중 HEAD 가 앞서 갔어도 빌드 시작 커밋이 새 HEAD 의 조상이고 그 사이 바이너리 입력이 같으면(다른 세션의 문서·시험 커밋) 빌드 시작 커밋을 적고 깨끗한 빌드로 칩니다. 입력이 바뀌었거나, 다른 가지로 갔거나, git 이 아니면 dirty 로 적습니다. |
+| `package-notarized.sh` | dirty 면 빌드 전·서명 전에 멈춥니다. 로컬 시험용으로만 `ALLOW_DIRTY_BUILD=1` 로 넘길 수 있습니다(그 산출물은 릴리스 불가). zip 을 만든 뒤, 그리고 DMG 를 만든 뒤 `dist/build-provenance.json`(판 · build · commit · dirty · allow_dirty_build · zip/dmg 이름·sha256·바이트 · 시각)을 씁니다. 지난 기록은 사전 확인(dirty · 인증서)을 지난 뒤 **빌드 바로 앞에서** 걷습니다 — 사전 확인에서 멈춘 실행은 이미 공증된 zip 의 기록을 그대로 둡니다. 빌드부터 중간에 멈추면 기록이 없습니다. |
+| `release-brew.sh` | zip 안 커밋이 `HEAD` 와 같거나 `HEAD` 의 조상이면서 그 사이 바이너리 입력이 같은지(`git merge-base --is-ancestor` + `git diff --quiet <커밋> HEAD -- <바이너리 입력>`), 이미 있는 태그의 커밋과 같은지, dirty=false, zip·DMG sha256 == 출처 기록, DMG 안 커밋 == zip 커밋을 사전점검에서 봅니다. 태그는 **zip 의 소스 커밋**에 겁니다(HEAD 가 아니다). `build-provenance.json` 과 `SHA256SUMS` 를 릴리스 자산으로 함께 올립니다. `--server-only` 는 태그·자산을 만들지 않으므로 HEAD 대조만 건너뜁니다. |
+
+**바이너리 입력**(출처 경로, `AING_PROVENANCE_PATHS`) = `Sources` · `Package.swift` · `Package.resolved` · `Resources` · `packaging/appicon/AppIcon.icns`(번들에 복사되는 아이콘) · `scripts/build-local.sh` · `scripts/package-notarized.sh` · `scripts/lib/release-provenance.sh`. `Tests` 는 넣지 않습니다 — 어떤 제품도 시험 타깃을 링크하지 않으므로 시험이 바뀌어도 바이너리는 같습니다. 문서 · 랜딩 · `CHANGELOG.md` · `packaging/homebrew` 도 바깥입니다.
+
+- **어디서 릴리스하나** — 빌드한 그 작업 트리에서 `release-brew.sh` 를 돌립니다. main 으로 fast-forward 한 뒤 메인 체크아웃에서 돌려도 HEAD 가 같으면 통과합니다. 메인 체크아웃이 zip 의 커밋을 품지 않은 다른 가지에 있으면 멈춥니다(워크트리에서 돌리세요).
+- **패키징 뒤에 커밋·머지가 들어왔을 때** — 흔한 경우입니다. 0.4.7 은 버전 커밋 `958ea98c0` 에서 패키징한 뒤, origin/main 이 fast-forward 되도록 main 의 문서를 출시 가지에 합쳐(`a1f720d7b`) 그 HEAD 에서 릴리스했습니다. 0.4.5 · 0.4.6.1 도 패키징 뒤 시험만 고친 커밋이 들어왔습니다. 이때는 **다시 서명·공증하지 않습니다**: zip 의 커밋이 `HEAD` 의 조상이고 그 사이 바이너리 입력이 하나도 안 바뀌었으면 사전점검이 통과시키고("HEAD(…)의 조상, 그 사이 바이너리 입력 바뀜 없음"), 태그는 zip 의 소스 커밋(`958ea98c0` 같은)에 걸립니다 — 패키징 뒤 들어온 시험·문서 커밋은 태그에 없습니다. 그 사이 `Sources` 등 바이너리 입력이 하나라도 바뀌었으면 멈춥니다: 그 변경이 바이너리에 없으니 지금 HEAD 로 다시 패키징합니다.
+- **배포된 파일의 출처를 거꾸로 찾기** — 받은 zip 이나 설치된 앱에서: `plutil -extract AingSourceCommit raw /Applications/aing-check.app/Contents/Info.plist`. 릴리스 자산의 `build-provenance.json` · `SHA256SUMS` 와 `git rev-parse v<버전>^{commit}` 이 같은 커밋이어야 합니다.
+- **DMG 만 다시 만들었을 때** — `package-dmg.sh` 는 출처 기록을 고치지 않으므로 DMG sha256 이 어긋나 멈춥니다. DMG 안 앱의 커밋은 사전점검이 zip 과 따로 대조하므로, 같은 앱으로 다시 만든 DMG 라면 기록만 다시 씁니다:
+  `bash -c 'source scripts/lib/release-provenance.sh && aing_write_provenance dist/build-provenance.json dist/aing-check.zip dist/aing-check.dmg'`
+- 출처 기록 전(0.4.8 까지) 빌드의 zip 에는 `AingSourceCommit` 이 없어 이 스크립트로는 다시 릴리스할 수 없습니다.
+
+### 같은 판 자산 교체 (예외 절차)
+
+**원칙: 한 번 나간 판의 자산은 바꾸지 않는다.** 문제가 있으면 build 를 올려 새 판으로 냅니다. 같은 판의 파일이 바뀌면 이미 받은 사람과 sha256 이 달라지고, brew 는 Cask 의 sha256 을 마지막 업로드에 맞추므로 겉으로는 정상으로 보입니다.
+
+예외(교체가 허용되는 경우): 올린 자산 자체가 깨졌거나(잘림·공증 스테이플 누락) 엉뚱한 파일을 올렸고, **아직 서버 릴리스 알림을 게시하기 전**이라 받은 사람이 거의 없을 때. 판단이 서지 않으면 새 판으로 냅니다.
+
+```sh
+# 1) 먼저 dry-run 으로 무엇이 바뀌는지 본다 — 자산마다 '원격과 같음 / 원격에 없음 / 이전 sha256 → 새 sha256' 이 찍힌다
+GH_OWNER=yehsung ./scripts/release-brew.sh 0.2.0 --dry-run
+# 2) 교체 — REPLACE_ASSETS=1 일 때만 다른 자산을 --clobber 로 바꾼다(없으면 사전점검에서 아무것도 안 건드리고 멈춘다)
+REPLACE_ASSETS=1 GH_OWNER=yehsung ./scripts/release-brew.sh 0.2.0
+```
+
+- 스크립트는 교체 전에 이전·새 sha256 을 찍고, 교체 뒤 원격 자산을 되받아 새 sha256 과 같은지 확인합니다. 새 Cask 는 그 zip 의 sha256 을 싣고, tap 원격 게이트가 원격 Cask 를 되읽어 한 번 더 대조합니다.
+- 교체해도 출처 규칙은 그대로입니다 — 새 자산도 깨끗한 빌드여야 하고 커밋이 태그와 같아야 합니다(태그는 옮기지 않습니다).
+- 교체한 사실(판 · 자산 · 이전/새 sha256 · 이유)을 릴리스 기록에 남깁니다.
 
 ## DMG
 
@@ -504,6 +544,12 @@ update public.teams set weekly_goal_hours = 40 where name = '팀이름';
 - **`HEAD 의 Cask 가 이번 릴리스가 아닙니다 — 푸시하지 않습니다`** — tap 로컬에 이번 릴리스와 무관한 커밋이 푸시되지 않은 채 남아 있습니다. `git -C ../homebrew-check log --oneline @{u}..HEAD` 로 무엇인지 보고, 필요 없는 커밋이 확실할 때만 `git -C ../homebrew-check reset --hard @{u}` 로 정리한 뒤 다시 실행합니다.
 - **`항목이 서버 알림 규칙(8줄 이하 · 한 줄 200자 이하)에 어긋납니다`** — CHANGELOG 섹션의 `- ` 항목을 8줄 이하로 줄이거나 긴 줄을 나눕니다(배너에는 어차피 앞의 몇 줄만 보입니다).
 - **사용자가 옛 버전을 받음** — `brew update` 로 tap 을 먼저 갱신한 뒤 `brew upgrade --cask aing-check` 를 실행하도록 안내합니다.
+- **`출처 경로 … 에 미커밋 소스가 있다`(package-notarized.sh)** — 다른 세션의 미커밋 `Sources/`·아이콘·패키징 스크립트 등이 있는 체크아웃입니다(미커밋 `Tests/` 는 걸리지 않습니다). 남의 파일을 stash·되돌리지 말고 깨끗한 워크트리를 만들어 거기서 패키징합니다. 로컬 확인만이면 `ALLOW_DIRTY_BUILD=1`(릴리스 불가).
+- **`zip 의 소스 커밋(…)과 이 작업 트리의 HEAD(…) 사이에 바이너리 입력(…)이 바뀌었다`** — 패키징 뒤에 앱에 들어가는 파일(`Sources` · 아이콘 · 패키징 스크립트 등)을 바꾼 커밋이 들어왔습니다. 그 변경은 zip 에 없습니다 — 지금 HEAD 로 다시 패키징합니다. 시험·문서만 바뀐 커밋은 여기에 걸리지 않습니다.
+- **`zip 의 소스 커밋(…)이 이 작업 트리의 HEAD(…)의 조상이 아니다`** / **`… 견주지 못했다`** — 빌드한 워크트리가 아닌 다른 가지(또는 그 커밋이 없는 클론)에서 릴리스하고 있습니다. 빌드한 워크트리에서 돌리거나 지금 HEAD 로 다시 패키징합니다.
+- **`태그 v… 가 이미 … 를 가리킨다`** — 같은 판 번호가 이미 다른 커밋에 붙어 있습니다. 태그를 옮기지 말고 판(build)을 올립니다.
+- **`zip 안 앱이 미커밋 소스가 있는 작업 트리에서 빌드됐다` / `zip sha256 … 이 출처 기록 … 과 다르다`** — dirty 빌드이거나 패키징 뒤 zip 이 바뀌었습니다. 깨끗한 워크트리에서 `./scripts/package-notarized.sh` 를 다시 돌립니다.
+- **`릴리즈 v… 에 이번과 다른 자산이 이미 올라가 있습니다`** — 같은 판을 다른 파일로 다시 내려 하고 있습니다. 대개 새 판으로 내야 합니다. 정말 교체해야 하면 [같은 판 자산 교체](#같은-판-자산-교체-예외-절차).
 
 ## 맥 앱스토어(MAS) 판 (접음 · 기록)
 

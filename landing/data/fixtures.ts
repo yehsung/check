@@ -171,7 +171,12 @@ export type ReleaseInfo = {
   dmg: ReleaseAsset | null; zip: ReleaseAsset | null;
   source: 'github' | 'fallback';
 };
-/** 0.4.6.1 값(GitHub 릴리스 v0.4.6.1 자산 크기 — dmg 66,885,754B = 66.9MB · zip 64,806,931B = 64.8MB, 2026-12-17 확인). 앱 릴리스마다 갱신한다(PLAN §8). */
+/**
+ * GitHub 조회 실패·이상 응답 때 getRelease 가 주는 값(source 'fallback'). **화면 숫자가 아니다**(U01, 2026-12-18): installChoice 가 live false 로
+ * 표시해 설치 카드 메타 · 선택 창 메타 · 접근 이름 · brew 터미널 · JSON-LD · llms.txt 어디에도 판 번호·크기를 싣지 않는다.
+ * 여기서 쓰이는 것은 파일 고르기(DMG 우선)와 주소(releases/latest/download — 늘 최신 파일)뿐이라 앱 릴리스마다 손으로 갱신하지 않는다
+ * (옛 PLAN §8 ③ 의무 해제). 숫자는 마지막으로 적은 0.4.6.1 값(dmg 66,885,754B · zip 64,806,931B, 2026-12-17 확인)을 그대로 둔다 — /api/release JSON 에만 남는다.
+ */
 export const RELEASE_FALLBACK: ReleaseInfo = {
   version: '0.4.6.1',
   publishedAt: null,

@@ -13,7 +13,7 @@ export const INSTALL_COPY = {
   copyAria: "brew 설치 명령 복사",
   /** DMG 카드 — 버튼 글자는 installChoice().label('aing-check.dmg 다운로드') */
   dmgTitle: "Homebrew를 안 쓴다면",
-  /** 메타 줄 'v{ver} · {mb}MB · ' 뒤에 붙는 항목 */
+  /** 메타 줄 'v{ver} · {mb}MB · ' 뒤에 붙는 항목(GitHub 조회가 실패한 폴백이면 이 항목만 — metaParts) */
   metaTail: ["macOS 14 이상", "Apple Silicon·Intel", "Apple 공증"],
   dmgLine: "DMG 파일을 내려받아 Applications 폴더로 끌어다 놓으면 경고 없이 열려요.",
   /** iPhone 카드 */
@@ -61,12 +61,18 @@ export type InstallChoice = {
   file: "dmg" | "zip";
   /** "aing-check.dmg 다운로드" */
   label: string;
-  /** 접근 이름에 형식·크기 — "aing-check.dmg 다운로드, 30.1MB" */
+  /** 접근 이름에 형식·크기 — "aing-check.dmg 다운로드, 30.1MB". 폴백(live false)이면 크기 없이 "aing-check.dmg 다운로드" */
   ariaLabel: string;
   /** 10진 MB 한 자리(lib/release formatMB 와 같은 값 — 하드코딩 금지) */
   mb: MbFigure;
   /** "0.3.49"(앞의 v 없음) */
   version: string;
+  /**
+   * GitHub 에서 받은 릴리스(source 'github')에서 고른 값인가. false = GitHub 조회 실패로 RELEASE_FALLBACK(손으로 적은 상수 — 늘 뒤처진다)을
+   * 고른 것 → 화면 메타 · 접근 이름 · brew 터미널에 판 번호 · 크기를 싣지 않는다(U01 — 받기 버튼은 늘 최신 파일로 가는데 화면만 옛 판을 말하지 않게).
+   * JSON-LD · llms.txt 가 release.source 로 거르는 것(lib/seo.ts live)과 같은 원칙.
+   */
+  live: boolean;
 };
 
 const MB_RE = /^\d+\.\d+$/;
@@ -88,12 +94,14 @@ function pick(r: ReleaseInfo): InstallChoice | null {
   const file: InstallChoice["file"] = r.dmg ? "dmg" : "zip";
   const name = asset.name || (file === "dmg" ? "aing-check.dmg" : "aing-check.zip");
   const mb = asMbFigure(asset.mb) ?? mbFromBytes(asset.bytes);
-  return { file, label: `${name} 다운로드`, ariaLabel: `${name} 다운로드, ${mb}MB`, mb, version: r.version };
+  const live = r.source === "github";
+  return { file, label: `${name} 다운로드`, ariaLabel: live ? `${name} 다운로드, ${mb}MB` : `${name} 다운로드`, mb, version: r.version, live };
 }
 
 /**
  * 릴리스 → 버튼·크기·버전. release 에 DMG·zip 이 둘 다 없으면(getRelease 가 이미 폴백을 주지만 타입상 가능) fallback 으로.
  * fallback(RELEASE_FALLBACK)에도 없으면 dmg 이름에 크기 0.0 — RELEASE_FALLBACK 은 상수라 닿지 않는 길(테스트가 지킨다).
+ * live 는 고른 릴리스의 source 로 정한다 — 폴백 상수(source 'fallback')를 골랐으면 false(판 번호·크기를 화면에 싣지 않는다).
  */
 export function installChoice(release: ReleaseInfo, fallback: ReleaseInfo): InstallChoice {
   return (
@@ -104,12 +112,18 @@ export function installChoice(release: ReleaseInfo, fallback: ReleaseInfo): Inst
       ariaLabel: "aing-check.dmg 다운로드",
       mb: mbFromBytes(0),
       version: fallback.version,
+      live: false,
     }
   );
 }
 
-/** 메타 줄 항목: ['v0.3.63', '30.1MB', 'macOS 14 이상', 'Apple Silicon·Intel', 'Apple 공증'] — ' · ' 로 잇는다. */
-export function metaParts(c: Pick<InstallChoice, "version" | "mb">): string[] {
+/**
+ * 메타 줄 항목: ['v0.3.63', '30.1MB', 'macOS 14 이상', 'Apple Silicon·Intel', 'Apple 공증'] — ' · ' 로 잇는다.
+ * live 가 false(폴백 — installChoice 가 RELEASE_FALLBACK 을 골랐다)면 판 번호·크기 없이 metaTail 만(U01).
+ * live 를 싣지 않은 값(lib/seo.ts SeoChoice — 부르는 쪽이 이미 live 로 거른다)은 릴리스 값으로 본다.
+ */
+export function metaParts(c: Pick<InstallChoice, "version" | "mb"> & { readonly live?: boolean }): string[] {
+  if (c.live === false) return [...INSTALL_COPY.metaTail];
   return [`v${c.version}`, `${c.mb}MB`, ...INSTALL_COPY.metaTail];
 }
 
@@ -140,10 +154,11 @@ const NOTARY = INSTALL_COPY.metaTail[2];
 
 /**
  * 선택 창 DMG 줄 메타: ['v0.3.68', '31.4MB', 'Apple 공증'] — DMG 카드 metaParts 에서 버전·크기·공증만(같은 installChoice 값).
- * 폴백(release.source 'fallback')은 DMG 카드와 똑같이 installChoice 가 고른 RELEASE_FALLBACK 값을 보인다(같은 페이지에서 두 곳이 다르지 않게).
- * 모르는 항목만 뺀다: 버전이 비었거나 크기가 0(자산이 하나도 없을 때의 0.0)이면 그 항목 없이. 순수 함수.
+ * 폴백(live false — GitHub 조회 실패로 RELEASE_FALLBACK 을 골랐다)은 DMG 카드와 똑같이 판 번호·크기를 빼고 ['Apple 공증'] 만(U01 —
+ * 같은 페이지에서 두 곳이 다르지 않게). 모르는 항목도 뺀다: 버전이 비었거나 크기가 0(자산이 하나도 없을 때의 0.0)이면 그 항목 없이. 순수 함수.
  */
-export function chooserMetaParts(c: Pick<InstallChoice, "version" | "mb">): string[] {
+export function chooserMetaParts(c: Pick<InstallChoice, "version" | "mb"> & { readonly live?: boolean }): string[] {
+  if (c.live === false) return [NOTARY];
   const [version, size] = metaParts(c);
   const out: string[] = [];
   if (c.version.trim()) out.push(version);
@@ -157,6 +172,7 @@ export function chooserMetaParts(c: Pick<InstallChoice, "version" | "mb">): stri
 // cask/installer.rb 의 `ohai "Installing Cask #{token}"` · cask/artifact/moved.rb 의 `ohai "Moving App '#{basename}' to '#{target}'"` ·
 // 마지막 `🍺  #{token} was successfully installed!`(맥주 뒤 공백 둘). 'Tapped 1 cask (…).' 줄은 숫자를 지어내야 해서 뺐다.
 // 다운로드 주소는 Cask(packaging/homebrew/aing-check.rb)의 url 과 같은 꼴 — 버전만 릴리스 값으로 바뀐다(하드코딩 금지).
+// 릴리스 버전을 모르면(GitHub 조회 실패 폴백 — installChoice live false) 판 번호 없는 최신 주소(releases/latest/download)를 보인다(U01).
 
 export type TerminalLine = {
   /** ohai = 앞에 '==> ' 화살표(brew 파랑) · done = 🍺 성공 줄(밝게) */
@@ -176,13 +192,21 @@ export function caskZipUrl(version: string, token = "aing-check"): string {
   return `https://github.com/yehsung/check/releases/download/v${version}/${token}.zip`;
 }
 
-/** brew 설치 명령 + 릴리스 버전 → 터미널 출력 다섯 줄. 명령 꼴이 아니면 기본 탭(yehsung/check · aing-check)으로. 순수 함수. */
-export function brewTranscript(command: string, version: string): TerminalLine[] {
+/** 판 번호 없는 최신 zip 주소(LINKS.zipLatest 와 같은 꼴) — 릴리스 버전을 모를 때 터미널 Downloading 줄에 쓴다. */
+export function latestZipUrl(token = "aing-check"): string {
+  return `https://github.com/yehsung/check/releases/latest/download/${token}.zip`;
+}
+
+/**
+ * brew 설치 명령 + 릴리스 버전 → 터미널 출력 다섯 줄. 명령 꼴이 아니면 기본 탭(yehsung/check · aing-check)으로. 순수 함수.
+ * version 이 null 이면(폴백 — 버전을 모른다) Downloading 줄은 판 번호 없는 최신 주소(latestZipUrl).
+ */
+export function brewTranscript(command: string, version: string | null): TerminalLine[] {
   const { tap, token } = parseBrewInstall(command) ?? { tap: "yehsung/check", token: "aing-check" };
   const app = `${token}.app`;
   return [
     { kind: "ohai", text: `Tapping ${tap}` },
-    { kind: "ohai", text: `Downloading ${caskZipUrl(version, token)}` },
+    { kind: "ohai", text: `Downloading ${version === null ? latestZipUrl(token) : caskZipUrl(version, token)}` },
     { kind: "ohai", text: `Installing Cask ${token}` },
     { kind: "ohai", text: `Moving App '${app}' to '/Applications/${app}'` },
     { kind: "done", text: `🍺  ${token} was successfully installed!` },

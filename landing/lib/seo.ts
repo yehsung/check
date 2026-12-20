@@ -53,7 +53,11 @@ export type SeoLinks = {
   readonly licenses: string;
   readonly install: string;
 };
-export type SeoChoice = Pick<InstallChoice, "file" | "label" | "version" | "mb">;
+/**
+ * 설치 카드와 같은 값(installChoice). live 는 installChoice 가 준 그대로 — 자산 없는 응답이라 폴백 상수를 골랐으면 false.
+ * live 를 싣지 않은 값(시험 값)은 릴리스 값으로 본다 — metaParts 와 같은 규칙.
+ */
+export type SeoChoice = Pick<InstallChoice, "file" | "label" | "version" | "mb"> & { readonly live?: boolean };
 export type SeoFooterLink = { readonly id: string; readonly label: string; readonly href: string };
 export type SeoNavLink = { readonly href: string; readonly label: string };
 
@@ -144,8 +148,18 @@ export interface HomeLdInput {
   siteUrl?: string;
 }
 
+/**
+ * 판 번호 · 크기 · 릴리스 날을 실어도 되는가: GitHub 에서 받았고(live = release.source github) 고른 값도 그 릴리스의 것일 때만
+ * (choice.live !== false — 자산 없는 github 응답이면 installChoice 가 폴백을 골라 live false). metaParts 가 판 번호 · 크기를 싣는
+ * 조건(choice.live)과 같게 해서, 둘이 어긋나 fileSize 에 'Apple Silicon·Intel' 같은 다른 항목이 들어가는 일을 막는다(U01).
+ */
+function releaseShown(live: boolean, choice: SeoChoice): boolean {
+  return live && choice.live !== false;
+}
+
 /** WebSite · Organization · Mac SoftwareApplication · iPhone MobileApplication · Android MobileApplication(아이폰과 짝 — 2026-12-12). 별점·리뷰 없음. */
 export function homeJsonLd({ links, choice, live, screenshot, siteUrl = SITE_URL }: HomeLdInput) {
+  const shown = releaseShown(live, choice);
   const home = absUrl("/", siteUrl);
   const id = (frag: string) => `${home}#${frag}`;
   const org = { "@id": id("organization") };
@@ -182,9 +196,9 @@ export function homeJsonLd({ links, choice, live, screenshot, siteUrl = SITE_URL
         applicationCategory: "BusinessApplication",
         offers: free,
         // 설치 카드 'v{ver}' · 메타 줄의 '{mb}MB' 그 항목 — GitHub 에서 받은 값일 때만
-        ...(live ? { softwareVersion: choice.version } : {}),
+        ...(shown ? { softwareVersion: choice.version } : {}),
         downloadUrl: choice.file === "dmg" ? links.dmgLatest : links.zipLatest,
-        ...(live ? { fileSize: metaParts(choice)[1] } : {}),
+        ...(shown ? { fileSize: metaParts(choice)[1] } : {}),
         featureList: [...FEATURE_TITLES],
         image: ogImage,
         ...(screenshot ? { screenshot: absUrl(screenshot, siteUrl) } : {}),
@@ -302,9 +316,10 @@ export function llmsTxt({ links, brewInstall, choice, live, publishedAt, footerL
   const link = (label: string, href: string) => `- [${label}](${abs(href)})`;
   const downloadUrl = choice.file === "dmg" ? links.dmgLatest : links.zipLatest;
   // 설치 카드 메타 줄 그대로('v0.3.67 · 39.0MB · macOS 14 이상 · …'). 폴백이면 버전·크기를 뺀 뒤 항목만.
-  const dmgMeta = (live ? metaParts(choice) : [...INSTALL_COPY.metaTail]).join(" · ");
-  const date = live ? kstDate(publishedAt) : null;
-  const releaseNote = live ? `: v${choice.version}${date ? ` (${date})` : ""}` : "";
+  const shown = releaseShown(live, choice);
+  const dmgMeta = (shown ? metaParts(choice) : [...INSTALL_COPY.metaTail]).join(" · ");
+  const date = shown ? kstDate(publishedAt) : null;
+  const releaseNote = shown ? `: v${choice.version}${date ? ` (${date})` : ""}` : "";
 
   const block = (label: string | undefined, items: string[]): string[] => (label ? [`**${label}**`, "", ...items, ""] : [...items, ""]);
   const lines: string[] = [

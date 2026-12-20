@@ -85,16 +85,19 @@ test("메타(github): 'v{ver} · {mb}MB · Apple 공증' — 릴리스 값", () 
   assert.equal(parts.join(' · '), 'v0.3.68 · 31.4MB · Apple 공증');
 });
 
-test('메타(fallback): DMG 카드와 같은 값(RELEASE_FALLBACK) — 카드 메타에서 버전·크기·공증만', () => {
+test('메타(fallback): 판 번호·크기 없이 공증만 — DMG 카드(metaTail 만)와 같은 원칙(U01)', () => {
   const c = installChoice(FALLBACK, FALLBACK);
   const parts = chooserMetaParts(c);
-  assert.deepEqual(parts, ['v0.3.49', '30.1MB', 'Apple 공증']);
+  assert.deepEqual(parts, ['Apple 공증']);
+  assert.ok(!parts.some((p) => /^v\d/.test(p) || /MB$/.test(p)), '폴백 메타에 v·MB');
   const card = metaParts(c);
+  assert.deepEqual(card, [...INSTALL_COPY.metaTail], '카드 메타도 판 번호·크기 없음');
   assert.deepEqual(parts, card.filter((p) => parts.includes(p)), '카드 메타의 부분열(순서 그대로)');
-  assert.deepEqual(parts, [card[0], card[1], card.at(-1)]);
   // 자산 없는 github 응답 → installChoice 가 폴백을 고른다(카드와 같다)
   const empty: ReleaseInfo = { ...GITHUB, dmg: null, zip: null };
-  assert.deepEqual(chooserMetaParts(installChoice(empty, FALLBACK)), ['v0.3.49', '30.1MB', 'Apple 공증']);
+  assert.deepEqual(chooserMetaParts(installChoice(empty, FALLBACK)), ['Apple 공증']);
+  // 기준선: 같은 값이 GitHub 에서 왔으면 판 번호·크기를 싣는다
+  assert.deepEqual(chooserMetaParts(installChoice({ ...FALLBACK, source: 'github' }, FALLBACK)), ['v0.3.49', '30.1MB', 'Apple 공증']);
 });
 
 test('메타: 모르는 항목만 뺀다(크기 0 · 빈 버전) · 공증은 늘 끝', () => {
@@ -288,8 +291,11 @@ test('/api/release 읽기: 이상한 모양은 null(→ 폴백) · 모르는 자
   for (const bad of [null, 'x', 42, {}, { version: '' }, { version: 3 }]) assert.equal(asRelease(bad), null, JSON.stringify(bad));
   const odd = asRelease({ version: '0.3.70', dmg: { name: 'evil.dmg', bytes: 1, mb: '1.0' }, zip: { name: 'aing-check.zip', bytes: '1', mb: '1.0' }, source: 'cdn' });
   assert.deepEqual(odd, { version: '0.3.70', publishedAt: null, dmg: null, zip: null, source: 'fallback' });
-  // 자산 없는 응답 → DMG 카드처럼 폴백 값
-  assert.deepEqual(chooserMetaParts(installChoice(odd!, FALLBACK)), ['v0.3.49', '30.1MB', 'Apple 공증']);
+  // 자산 없는 응답 → DMG 카드처럼 폴백(판 번호·크기 없이 공증만 — U01)
+  assert.deepEqual(chooserMetaParts(installChoice(odd!, FALLBACK)), ['Apple 공증']);
+  // /api/release 가 source 'fallback'(서버 GitHub 조회 실패)을 주면 숫자가 있어도 싣지 않는다
+  const fb = asRelease({ ...JSON.parse(RELEASE_JSON), source: 'fallback' });
+  assert.deepEqual(chooserMetaParts(installChoice(fb!, FALLBACK)), ['Apple 공증']);
 });
 
 // ─── DownloadCTA 자리별 분기(소스 계약) ─────────────────────────────────────────────────────────

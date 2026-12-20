@@ -892,7 +892,8 @@ struct V1024HillDuelPhoneWiringTests {
         let code = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesStore.swift").filter { !$0.isWhitespace }
         let hillIf = code.components(separatedBy: "ifhasLiveHillDuelMatch{return.hillDuel}").count - 1
         let hillReturn = code.components(separatedBy: "returnhasLiveHillDuelMatch?.hillDuel:nil").count - 1
-        #expect(hillIf + hillReturn == 11, "열한 입구 중 언덕 1:1 판을 안 보는 곳이 있다(\(hillIf) + \(hillReturn))")
+        // 〔1.0.28 다시 엶〕 1.0.27 에 아잉 탱크 1:1 입구가 붙어 열둘(내려 둔 동안 이 시험이 쉬어 못 고쳤다).
+        #expect(hillIf + hillReturn == 12, "열두 입구 중 언덕 1:1 판을 안 보는 곳이 있다(\(hillIf) + \(hillReturn))")
         #expect(games.yutEntryBlock == .hillDuel && games.tugEntryBlock == .hillDuel, "윷놀이 · 줄다리기 입구도 언덕 판을 본다")
         let own = try #require(code.range(of: "packagevarhillDuelEntryBlock:GamesBusyGame?{"))
         let rest = code[own.upperBound...]

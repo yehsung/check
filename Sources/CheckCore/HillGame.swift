@@ -158,6 +158,14 @@ package struct HillGame: Equatable, Sendable {
         case timeUp = 4
         /// 그만두기 · 창 닫기 · 정지 상한(`interrupt()`) — 그때까지 거리로 확정.
         case quit = 5
+        /// 묘기 코스: 웅덩이 · 골짜기 · 다리 밑으로 빠짐 · 고리에서 떨어짐 · 웅덩이에 낌(혼자 판 끝).
+        case pit = 6
+    }
+
+    /// 코스 종류. `.stunt` = 12-18 묘기 코스(조각 여덟 · 공중 한 바퀴). `.classic` = 맥 0.4.6 코스(골든 506 그대로).
+    package enum Course: Int, Equatable, Sendable {
+        case classic = 0
+        case stunt = 1
     }
 
     /// 코스 단계(배너 1.5초 — 화면 몫).
@@ -191,6 +199,11 @@ package struct HillGame: Equatable, Sendable {
             case stage(Stage)
             /// 끝(까닭).
             case ended(EndReason)
+            /// 묘기 코스: 고리에 들어감 · 느려서 튕김 · 한 바퀴 다 돎 · 공중 한 바퀴(바퀴 수)
+            case loopIn
+            case loopSlow
+            case loop
+            case flip(turns: Int)
         }
 
         package var seq: Int
@@ -261,6 +274,9 @@ package struct HillGame: Equatable, Sendable {
     // MARK: 상태(전부 읽기 전용)
 
     package private(set) var mode: Mode
+    package private(set) var course: Course
+    /// 묘기 코스 몫 상태(맥 지문 밖). `.classic` 이면 nil.
+    package private(set) var stunt: HillStuntState?
     /// 지형 씨앗(혼자 = `HillCourse.seed(for:)`, 1:1 = 서버가 판 행에 굳힌 값).
     package private(set) var seed: UInt64
     package private(set) var terrain: HillTerrain
@@ -308,10 +324,12 @@ package struct HillGame: Equatable, Sendable {
     // MARK: 만들기
 
     /// 씨앗 · 판 종류로 시작 전 판을 만든다. 시험은 씨앗을 고정하고, 화면은 오늘 날짜(혼자) · 서버 값(1:1) 을 준다.
-    package init(seed: UInt64, mode: Mode = .solo) {
+    package init(seed: UInt64, mode: Mode = .solo, course: Course = .classic) {
         self.mode = mode
+        self.course = course
+        stunt = course == .stunt ? HillStuntState() : nil
         self.seed = seed
-        let terrain = HillTerrain(seed: seed)
+        let terrain = HillTerrain(seed: seed, stunt: course == .stunt ? HillStuntCourse.course(seed: seed) : nil)
         self.terrain = terrain
         car = HillCar(terrain: terrain)
         phase = .ready
@@ -370,9 +388,16 @@ package struct HillGame: Equatable, Sendable {
 
     /// 다음 커피까지 남은 거리(m, 0 아래로 안 감). 다 지났으면 nil. 위 화면 "☕ 217 m ›".
     package var metersToNextCoffee: Int? {
-        guard nextCoffee < Self.coffeeMeters.count else { return nil }
-        return max(0, Self.coffeeMeters[nextCoffee] - distanceMeters)
+        let cups = cupMeters
+        guard nextCoffee < cups.count else { return nil }
+        return max(0, cups[nextCoffee] - distanceMeters)
     }
+
+    /// 이 판의 커피 컵 자리(m). 묘기 코스는 조각 위를 피해 옮긴 자리.
+    package var cupMeters: [Int] { terrain.stunt?.cups ?? Self.coffeeMeters }
+
+    /// 묘기 코스: 넘어진 · 빠진 까닭(머리 닿음이면 nil). 1:1 은 다시 출발 때 지운다.
+    package var crashCause: HillStuntCause? { stunt?.crashCause }
 
     /// 1:1 진행 방송 상태.
     package var duelStatus: DuelStatus {
@@ -401,7 +426,7 @@ package struct HillGame: Equatable, Sendable {
 
     /// 커피 컵 `index` 의 세계 좌표(컵 바닥 중심: X = 출발 x + 거리, Y = 땅 + 0.55 m).
     package func coffeeWorld(index: Int) -> (x: Int64, y: Int64) {
-        let x = car.originX + Int64(Self.coffeeMeters[index]) * HillFixed.one
+        let x = car.originX + Int64(cupMeters[index]) * HillFixed.one
         return (x, terrain.ground(at: x) + Self.coffeeLift)
     }
 
@@ -482,7 +507,7 @@ package struct HillGame: Equatable, Sendable {
         let carriedEvents = eventCount
         let carriedGas = gasHeld
         let carriedBrake = brakeHeld
-        self = HillGame(seed: newSeed, mode: mode)
+        self = HillGame(seed: newSeed, mode: mode, course: course)
         eventCount = carriedEvents
         gasHeld = carriedGas
         brakeHeld = carriedBrake
@@ -553,11 +578,25 @@ package struct HillGame: Equatable, Sendable {
 
         physics(gas: gasHeld, brake: brakeHeld, live: true)
         pickCoffee()
+        if let course = terrain.stunt, var s = stunt {
+            var c = car
+            var t = terrain
+            var kinds: [Event.Kind] = []
+            course.judge(&s, car: &c, terrain: &t, tick: tick, respawnTicksLeft: respawnTicksLeft, events: &kinds)
+            car = c
+            terrain = t
+            stunt = s
+            for kind in kinds { emit(kind) }
+        }
         let distance = car.distanceMeters
         score = min(distance, mode.scoreCap)
+        let fell = stunt?.pitFall ?? false
         switch mode {
         case .solo:
-            if car.crashed {
+            if fell {
+                emit(.crash)
+                end(.pit, hold: Self.crashHoldTicks)
+            } else if car.crashed {
                 emit(.crash)
                 end(.crashed, hold: Self.crashHoldTicks)
             } else if car.fuel == 0 {
@@ -571,9 +610,15 @@ package struct HillGame: Equatable, Sendable {
         case .duel(let goal, let limit):
             if distance >= goal {
                 end(.goal, hold: Self.goalHoldTicks)
-            } else if car.crashed {
+            } else if car.crashed || fell {
                 crashCount += 1
-                respawnX = car.cx
+                if fell, let course = terrain.stunt, var s = stunt {
+                    respawnX = course.respawnX(&s, car: car)
+                    s.pitFall = false
+                    stunt = s
+                } else {
+                    respawnX = car.cx
+                }
                 respawnTicksLeft = Self.duelRespawnTicks
                 emit(.crash)
             } else if car.fuel == 0 {
@@ -593,6 +638,11 @@ package struct HillGame: Equatable, Sendable {
 
     /// 차 한 걸음 + 바퀴 그림 돌기 + 착지(젤리 차기 · 사건). `live` 가 false 면 연료 · 거리를 안 건드린다.
     private mutating func physics(gas: Bool, brake: Bool, live: Bool) {
+        if let course = terrain.stunt, var s = stunt {
+            stuntPhysics(course, &s, gas: gas, brake: brake, live: live)
+            stunt = s
+            return
+        }
         let preVy = car.cvy
         let wasAirborne = car.airborne
         car.step(gas: gas, brake: brake, terrain: terrain, burnsFuel: live, tracksDistance: live)
@@ -607,6 +657,39 @@ package struct HillGame: Equatable, Sendable {
     }
 
     /// 젤리 출렁 → 카메라(매 물리 걸음 끝).
+    /// 묘기 코스 걸음(JS `physics` 그대로): 고리 안이면 원을 따라, 아니면 공중 돌기를 빠르게 한 물리 + 착지 기록.
+    private mutating func stuntPhysics(_ course: HillStuntCourse, _ s: inout HillStuntState, gas: Bool, brake: Bool, live: Bool) {
+        var c = car
+        var rs = rearSpin
+        var fs = frontSpin
+        var kinds: [Event.Kind] = []
+        if course.loopStep(&s, car: &c, rearSpin: &rs, frontSpin: &fs, gas: gas, brake: brake, live: live, tick: tick, events: &kinds) {
+            car = c
+            rearSpin = rs
+            frontSpin = fs
+            for kind in kinds { emit(kind) }
+            return
+        }
+        let preVy = car.cvy
+        let wasAirborne = car.airborne
+        s.preA = car.a
+        s.preVx = car.cvx
+        s.preVy = car.cvy
+        car.step(gas: gas, brake: brake, terrain: terrain, burnsFuel: live, tracksDistance: live, airTilt: HillStunt.airTilt)
+        rearSpin = (rearSpin - HillFixed.fmul(car.rear.psi, Self.wheelSpinPerMeter)) & HillFixed.turnMask
+        frontSpin = (frontSpin - HillFixed.fmul(car.front.psi, Self.wheelSpinPerMeter)) & HillFixed.turnMask
+        s.landed = false
+        if wasAirborne && car.contacts > 0 {
+            let impact = abs(preVy)
+            wobV += HillFixed.fmul(Self.wobbleKick, impact)
+            let centimeters = Int((impact * 12_000) >> 24)
+            s.landed = true
+            s.landAirTicks = s.airTicks
+            if centimeters >= Self.landingEventMinCentimetersPerSecond { emit(.landing(centimetersPerSecond: centimeters)) }
+        }
+        s.airTicks = car.airborne ? s.airTicks + 1 : 0
+    }
+
     private mutating func settle() {
         wobV += -HillFixed.fmul(Self.wobbleSpring, wob) - HillFixed.fmul(Self.wobbleDamping, wobV)
         wob += wobV
@@ -628,7 +711,7 @@ package struct HillGame: Equatable, Sendable {
     /// 차 위 1.2 m 와 앞 땅 위 1.5 m 의 가운데.
     private func cameraTargetY(lead: Int64) -> Int64 {
         HillFixed.tdiv((car.cy + Self.cameraCarLift)
-                       + (terrain.ground(at: car.cx + lead + Self.cameraAhead) + Self.cameraGroundLift), 2)
+                       + (terrain.cameraGround(at: car.cx + lead + Self.cameraAhead) + Self.cameraGroundLift), 2)
     }
 
     private mutating func resetCamera() {
@@ -639,7 +722,7 @@ package struct HillGame: Equatable, Sendable {
 
     /// 커피 줍기(§2.4): 다음 컵 하나만 본다.
     private mutating func pickCoffee() {
-        guard nextCoffee < Self.coffeeMeters.count else { return }
+        guard nextCoffee < cupMeters.count else { return }
         let cup = coffeeWorld(index: nextCoffee)
         if abs(car.cx - cup.x) <= Self.coffeeReach && cup.y - Self.coffeeBelow <= car.cy && car.cy <= cup.y + Self.coffeeAbove {
             car.fuel = HillCar.fuelFull
@@ -665,6 +748,11 @@ package struct HillGame: Equatable, Sendable {
         car.placeUpright(at: max(car.originX, respawnX - Self.duelRespawnBack), terrain: terrain)
         wob = 0
         wobV = 0
+        if var s = stunt {
+            s.airTicks = 0
+            s.crashCause = nil
+            stunt = s
+        }
         emit(.respawn)
         previousPose = pose
     }
@@ -692,6 +780,12 @@ package struct HillGame: Equatable, Sendable {
 /// 오늘의 코스 씨앗 = 서울(Asia/Seoul) 날짜 정수 yyyymmdd. `running` 에 들어가는 순간의 기기 시계로 정한다 — 판 중에 자정이
 /// 지나도 그 판은 처음 코스 그대로(`HillGame.setCourseSeed` 는 시작 전에만 듣는다).
 package enum HillCourse {
+    /// 새 앱이 쓰는 코스(12-18 묘기 코스 · #d_PZX2vbgQZGea). 옛 앱 · 골든은 `.classic`.
+    package static let current: HillGame.Course = .stunt
+    /// 1:1 판 번호(서버 `hill_duel_terrain_version()` · `hill_duel_physics_version()` 과 같아야 판이 선다).
+    /// 고전 = 1 · 1, 묘기 코스 = 2 · 2(조각 · 공중 돌기 · 고리가 바뀌어 옛 앱과 한 판을 못 한다).
+    package static var terrainVersion: Int { current == .stunt ? 2 : HillTerrain.hillTerrainVersion }
+    package static var physicsVersion: Int { current == .stunt ? 2 : HillCar.hillPhysicsVersion }
     package static let timeZoneIdentifier = "Asia/Seoul"
 
     /// 2026-12-06 → 20261206.

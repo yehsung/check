@@ -752,7 +752,7 @@ struct HillEngineTests {
 
     // MARK: 소스 계약
 
-    static let engineFiles = ["HillFixed.swift", "HillTerrain.swift", "HillCar.swift", "HillGame.swift"]
+    static let engineFiles = ["HillFixed.swift", "HillTerrain.swift", "HillCar.swift", "HillGame.swift", "HillStunt.swift"]
 
     static func engineSource(_ name: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -835,8 +835,10 @@ struct HillEngineTests {
             }
         }
         // 감기 산술은 해시 두 줄(섞기 · h3) 에만 — 물리 곱은 `*` 라 넘치면 시험에서 죽는다.
-        #expect(wrapLines.count == 3, "감기 산술 자리: \(wrapLines)")
-        #expect(wrapLines.allSatisfy { $0.hasPrefix("HillFixed.swift: z = (z ^") || $0.hasPrefix("HillFixed.swift: mix64(mix64(seed &+") },
+        // 넷째: 묘기 코스(12-18) 자리 고르기 섞기 `stuntMix` — 해시다.
+        #expect(wrapLines.count == 4, "감기 산술 자리: \(wrapLines)")
+        #expect(wrapLines.allSatisfy { $0.hasPrefix("HillFixed.swift: z = (z ^") || $0.hasPrefix("HillFixed.swift: mix64(mix64(seed &+")
+            || $0.hasPrefix("HillFixed.swift: mix64((seed ^ salt) &+") },
                 "\(wrapLines)")
         let fixed = Self.strippingComments(try Self.engineSource("HillFixed.swift"))
         #expect(fixed.contains("package enum HillFixed"))
@@ -882,6 +884,10 @@ struct HillEngineTests {
             case .crash: row = ("crash", 0)
             case .respawn: row = ("respawn", 0)
             case .ended(let r): row = ("end", r.rawValue)
+            case .loopIn: row = ("loopIn", 0)
+            case .loopSlow: row = ("loopSlow", 0)
+            case .loop: row = ("loop", 1)
+            case .flip(let n): row = ("flip", n)
             }
             rows.append(.array([.int(Int64(e.tick)), .string(row.0), .int(Int64(row.1))]))
         }

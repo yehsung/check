@@ -357,6 +357,21 @@ enum GamesHillDrawing {
 
     static func drawGround(_ c: inout GraphicsContext, palette: GamesHillPalette, frame: GamesHillFrame, game: HillGame) {
         let (firstIndex, points) = groundPoints(frame: frame, terrain: game.terrain)
+        // 묘기 코스(12-18): 고리 뒤 → 골짜기 · 다리 밑 어둠 → 끊긴 땅 줄들 → 물 · 가속 판 · 다리. 고전 코스는 한 줄 그대로.
+        let view = HillStuntProjection(ppm: frame.ppm, height: logicalHeight, sx: { frame.sx($0) }, sy: { frame.sy($0) })
+        let ink = HillStuntInk(dirt: palette.dirt.color, dirtLit: palette.dirtLit.color, grass: palette.grass.color,
+                               grassLight: palette.grassLight.color, glow: palette.glow.color)
+        HillStuntDrawing.drawBack(&c, game: game, view: view, width: logicalWidth, ink: ink)
+        HillStuntDrawing.drawVoids(&c, game: game, firstNode: firstIndex, count: points.count, view: view, ink: ink)
+        let surface = HillStuntDrawing.flattenRamps(firstNode: firstIndex, points: points, game: game, view: view)
+        for run in HillStuntDrawing.runs(firstNode: firstIndex, points: surface, course: game.terrain.stunt) where run.points.count >= 2 {
+            drawGroundRun(&c, palette: palette, firstIndex: run.firstNode, points: run.points)
+        }
+        HillStuntDrawing.drawFront(&c, game: game, view: view, width: logicalWidth, ink: ink)
+    }
+
+    /// 끊긴 데 없는 땅 한 줄(흙 · 결 · 자갈 · 풀 — 설계서 §4).
+    static func drawGroundRun(_ c: inout GraphicsContext, palette: GamesHillPalette, firstIndex: Int64, points: [CGPoint]) {
         guard let first = points.first, let last = points.last else { return }
         var surface = Path()
         surface.addLines(points)
@@ -700,18 +715,12 @@ enum GamesHillDrawing {
 
     /// 끝 연출(over) 동안 차 위에 뜨는 말. 뒤집힘 "앗!" · 커피 떨어짐 · 코스 끝(설계서 §2.3).
     static func endBubbleText(_ game: HillGame) -> String? {
-        guard case .over = game.phase else { return nil }
-        switch game.endReason {
-        case .crashed: return "앗!"
-        case .outOfCoffee: return "커피가 떨어졌어요"
-        case .courseEnd: return "코스 끝까지 왔어요!"
-        case .goal, .timeUp, .quit, nil: return nil
-        }
+        HillStuntText.endBubble(game)
     }
 
     static func drawEndBubble(_ c: inout GraphicsContext, frame: GamesHillFrame, game: HillGame) {
         guard let message = endBubbleText(game) else { return }
-        let isShout = game.endReason == .crashed
+        let isShout = HillStuntText.isShout(game)
         let text = c.resolve(Text(message).font(.system(size: isShout ? 15 : 11, weight: .heavy, design: .rounded))
             .foregroundStyle(Color(.sRGB, red: 0.17, green: 0.18, blue: 0.24, opacity: 1)))
         let size = text.measure(in: CGSize(width: 260, height: 40))

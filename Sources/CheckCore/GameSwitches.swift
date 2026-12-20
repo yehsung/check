@@ -8,7 +8,8 @@ import Observation
 // 서버는 12-12 17:07 운영에 들어갔다(`20261212180000_game_switch.sql`).
 //
 // 공용 코어(맥 · 아이폰이 같이 쓴다). 이 파일이 지키는 것:
-//  ① 키는 허브 칸 하나 = 키 하나(19개 — 서버 `game_switch_keys()` 와 같은 글자 · 같은 차례). **그룹 잠그기 키(`GameBlockKey`)와 다르다** —
+//  ① 키는 허브 칸 하나 = 키 하나(20개 — 서버 `game_switch_keys()` 와 같은 글자 · 같은 차례). 혼자 언덕 칸은 `hill_stunt`(12-19) —
+//     `hill` 은 옛 맥 앱 숨김용으로 목록에만 남는다(새 앱 칸이 보지 않는다). **그룹 잠그기 키(`GameBlockKey`)와 다르다** —
 //     GGL 은 tetris · crossy · hill 하나로 혼자 · 1:1 을 함께 막지만 스위치는 칸마다 따로다(`tetris` ≠ `tetris_duel`).
 //     그래서 `GameBlockKey.keyOf`(끝의 `_duel` 을 뗀다)로 스위치 키를 만들지 마라 — 1:1 테트리스만 껐는데 혼자 테트리스까지 숨는다.
 //  ② 읽기(`rpc/game_switches`, anon)는 너그럽다 — `off` 칸이 없거나 이상하면 빈 목록, 모르는 키(다음 게임)는 버린다, `v` 가 2 이상이어도 `off` 만.
@@ -45,6 +46,10 @@ package enum GameSwitchKey: String, CaseIterable, Codable, Sendable, Hashable {
     case bumpSoccer = "bump_soccer"
     /// 아잉 탱크 1:1(탱크 서버 초안이 `game_switch_keys()` 끝에 더한다 — 혼자 판 `tank` 와 따로).
     case tankDuel = "tank_duel"
+    /// 혼자 언덕 드라이브 **묘기 코스**(12-19 · 대표 #d_I46mw2DgbD4Q) — 새 앱의 혼자 언덕 칸은 이 키를 본다(`MiniGameKind.hill.switchKey`).
+    /// `hill` 줄은 옛 맥 0.4.7~0.4.9(고전 코스)를 숨기는 데만 남는다. 서버 `game__off('hill')` 이 이 줄로 판정한다
+    /// (`.claude/games-fb-1212/hill/server-1218/draft/20261219160000_hill_stunt_switch.sql`).
+    case hillStunt = "hill_stunt"
 }
 
 /// 세 기기 같은 글자. 글자를 바꾸면 세 기기를 같이 바꾼다.
@@ -56,13 +61,14 @@ package enum GameSwitchText {
 
 extension MiniGameKind {
     /// 혼자 하기 칸의 스위치 키 — rawValue 그대로(`minigame_start_round(p_game)` 이 같은 글자로 막는다).
+    /// 단 언덕은 `hill_stunt`(12-19 묘기 코스 — 서버 `game__off('hill')` 이 `hill_stunt` 줄을 본다 · `hill` 줄은 옛 맥 숨김 전용).
     package var switchKey: GameSwitchKey {
         switch self {
         case .timingBar: .timingBar
         case .flappy: .flappy
         case .tetris: .tetris
         case .crossy: .crossy
-        case .hill: .hill
+        case .hill: .hillStunt
         case .tank: .tank
         }
     }

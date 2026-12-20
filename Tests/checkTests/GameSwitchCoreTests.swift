@@ -33,27 +33,33 @@ private func gsFixture(_ name: String) throws -> String {
 private let gsContractKeys = [
     "timing_bar", "flappy", "tetris", "crossy", "hill", "tank",
     "gomoku", "chess", "tetris_duel", "crossy_duel", "reversi", "alkkagi",
-    "rummy", "mahjong", "yut", "tug", "hill_duel", "bump_soccer", "tank_duel",
+    "rummy", "mahjong", "yut", "tug", "hill_duel", "bump_soccer", "tank_duel", "hill_stunt",
 ]
 
 // MARK: - 키 · 선 · 글
 
 @Suite("게임 스위치 — 키 · 선 · 상태 글자 · 글표")
 struct GameSwitchWireTests {
-    @Test("키 19 — 서버 game_switch_keys() 글자 · 차례 그대로 · 혼자 6 + 함께 13 · 그룹 잠그기 키와 섞이지 않는다")
+    @Test("키 20 — 서버 game_switch_keys() 글자 · 차례 그대로 · 혼자 6 + 함께 13 + 옛 앱 hill 1 · 그룹 잠그기 키와 섞이지 않는다")
     func keysMatchServer() throws {
-        // 탱크 1:1(12-18) 서버 초안을 시험 DB 에 올린 뒤 받은 답 — 운영에 올리면 이 값이 된다(tank_duel 이 끝에 붙고 꺼진 채).
-        let server = try gsDecode(GameSwitchesResponse.self, try gsFixture("game_switches__1218_tank_draft"))
+        // 언덕 묘기 코스 스위치(12-19) 서버 초안을 시험 DB 에 올린 뒤 받은 답 — 운영에 올리면 이 값이 된다(hill_stunt 가 끝에 붙고 꺼진 채).
+        let server = try gsDecode(GameSwitchesResponse.self, try gsFixture("game_switches__1219_hill_stunt_draft"))
         #expect(GameSwitchKey.allCases.map(\.rawValue) == server.keys, "서버 정본 목록과 글자 · 차례가 다르다")
         #expect(GameSwitchKey.allCases.map(\.rawValue) == gsContractKeys)
-        #expect(Set(server.keys).count == 19)
+        #expect(Set(server.keys).count == 20)
+        #expect(server.off.contains(.hill) && server.off.contains(.hillStunt), "옛 앱 숨김 hill · 새 앱 hill_stunt 가 둘 다 꺼진 채여야 한다")
 
-        // 혼자 하기 여섯 칸 = MiniGameKind 그대로(서버 minigame_start_round(p_game) 이 같은 글자로 막는다).
-        #expect(MiniGameKind.allCases.map(\.switchKey.rawValue) == MiniGameKind.allCases.map(\.rawValue))
+        // 혼자 하기 여섯 칸 = MiniGameKind 그대로(서버 minigame_start_round(p_game) 이 같은 글자로 막는다) —
+        // 단 언덕은 hill_stunt(12-19 · 서버 game__off('hill') 이 hill_stunt 줄을 본다 · hill 줄은 옛 맥 고전 코스 숨김 전용).
+        for kind in MiniGameKind.allCases where kind != .hill {
+            #expect(kind.switchKey.rawValue == kind.rawValue, "\(kind) 혼자 칸 키가 판 이름과 다르다")
+        }
+        #expect(MiniGameKind.hill.switchKey == .hillStunt)
         let together: [GameSwitchKey] = [.gomoku, .chess, .tetrisDuel, .crossyDuel, .reversi, .alkkagi,
                                          .rummy, .mahjong, .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel]
-        #expect(MiniGameKind.allCases.count + together.count == 19)
-        #expect(Set(MiniGameKind.allCases.map(\.switchKey)).union(together) == Set(GameSwitchKey.allCases))
+        #expect(MiniGameKind.allCases.count + together.count + 1 == 20)
+        // 새 앱 칸이 보지 않는 키는 옛 앱 숨김용 hill 하나뿐이다.
+        #expect(Set(GameSwitchKey.allCases).subtracting(Set(MiniGameKind.allCases.map(\.switchKey)).union(together)) == [.hill])
 
         // 대기방 게임 이름 → 키(서버 game__room_key): tetris 만 tetris_duel, 나머지는 같은 글자.
         #expect(DuelRoomGame.tetris.switchKey == .tetrisDuel)

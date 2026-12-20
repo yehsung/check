@@ -27,10 +27,21 @@ package enum GamesHillPedal: String, CaseIterable, Sendable {
 package struct GamesHillCoffeePop: Equatable, Sendable {
     package let serial: Int
     package let tick: Int
+    /// 뜨는 말 · 색(커피 줍기 "커피 가득!" 노랑 · 묘기 코스 한 바퀴 초록 · "더 빨리!" 흰색).
+    package let text: String
+    package let tint: Tint
 
-    package init(serial: Int, tick: Int) {
+    package enum Tint: Equatable, Sendable {
+        case light
+        case fuel
+        case white
+    }
+
+    package init(serial: Int, tick: Int, text: String = "커피 가득!", tint: Tint = .light) {
         self.serial = serial
         self.tick = tick
+        self.text = text
+        self.tint = tint
     }
 
     /// 팝이 보이는 걸음 수(0.8초 — 설계서 §2.4 · 맥 `HillOverlay.coffeePopTicks` 와 같은 값).
@@ -85,12 +96,20 @@ struct GamesHillCanvas: View {
                 let t = MiniGameProjection(container: geo.size)
                 let frame = GamesHillFrame(game: game)
                 // 자리는 맥과 같다: 차 위 56(논리) · 좌우 50 안쪽으로 묶음.
-                GamesScorePop(text: Self.coffeePopText, tint: GamesHillDrawing.light.color, reduceMotion: reduceMotion, scale: t.scale)
+                GamesScorePop(text: coffeePop.text, tint: Self.popColor(coffeePop.tint), reduceMotion: reduceMotion, scale: t.scale)
                     .id(coffeePop.serial)
                     .position(t.point(min(max(frame.sx(frame.cx) + 6, 50), MiniGameCanvas.logicalWidth - 50),
                                       max(frame.sy(frame.cy) - 56, 40)))
             }
             .allowsHitTesting(false)
+        }
+    }
+
+    static func popColor(_ tint: GamesHillCoffeePop.Tint) -> Color {
+        switch tint {
+        case .light: GamesHillDrawing.light.color
+        case .fuel: GamesHillDrawing.fuel.color
+        case .white: .white
         }
     }
 
@@ -107,7 +126,8 @@ struct GamesHillCanvas: View {
                 case .ready:
                     GamesOverlayCard(
                         title: MiniGameKind.hill.title,
-                        subtitle: Self.courseCaption(seed: game.seed) + "\n" + GamesMiniGameText.howToPlay(.hill),
+                        subtitle: Self.courseCaption(seed: game.seed) + "\n"
+                            + (HillStuntText.startLine(game.course) ?? GamesMiniGameText.howToPlay(.hill)),
                         action: GamesMiniGameText.hillStartAction,
                         icon: MiniGameKind.hill.icon,
                         tint: Self.tint, scale: scale * 0.82)

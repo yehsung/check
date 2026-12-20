@@ -787,7 +787,7 @@ struct HillDuelStage: View {
         let mascotSource = MiniGameMascot.sideProfile()
             ?? CheckMascotAssets.image(for: .neutral, characterID: CharacterCatalog.builtInAingID)
         let mascot = mascotSource.map { Image(nsImage: $0).interpolation(.high) }
-        let game = store.game ?? HillGame(seed: store.match?.seed ?? 1, mode: .duelStandard)
+        let game = store.game ?? HillGame(seed: store.match?.seed ?? 1, mode: .duelStandard, course: HillCourse.current)
         let ghostPose = store.ghost.pose()
         let name = store.match?.opponentName ?? HillDuelNoticeText.someone
         let stale = shot.ghostStale

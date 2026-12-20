@@ -305,6 +305,9 @@ package final class HillDuelStore {
     @ObservationIgnored private var lastDoorCheckAt: Date?
     @ObservationIgnored private var inviteExpiryTask: Task<Void, Never>?
     @ObservationIgnored private var hasClockOffset = false
+    /// 판을 세울 코스. 앱은 늘 `HillCourse.current`(12-18 묘기 코스). 와이어 · 서버 왕복 시험만 고전 코스로 돌린다
+    /// (가속만 밟는 대본이 1,000 m 를 가는 판 — 묘기 코스는 `HillStuntGoldenTests` 가 잰다).
+    @ObservationIgnored package var course: HillGame.Course = HillCourse.current
 
     package init() {}
 
@@ -770,7 +773,7 @@ package final class HillDuelStore {
         }
         match = next
         if game == nil, state.isActive, let seed, versionsMatch, !next.otherDevice {
-            game = HillGame(seed: seed, mode: .duel(goalMeters: next.goalM, limitTicks: next.limitTicks))
+            game = HillGame(seed: seed, mode: .duel(goalMeters: next.goalM, limitTicks: next.limitTicks), course: course)
             fedUnits = 0
             game?.setControls(gas: gasHeld, brake: brakeHeld)
             // 다시 켬 = 서버엔 내 보고가 있고 · 이 앱은 아직 안 냈고 · 내 판이 서버에서 안 끝났다(안드로이드 `resumedRun` 과 같은 뜻).

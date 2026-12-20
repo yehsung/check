@@ -22,11 +22,12 @@ private struct HDRError: Error { let what: String }
 
 /// 상대 엔진(같은 씨앗 · 같은 규칙). `gasAfter` 초 뒤부터 가속을 밟는다.
 private struct HDROpponent {
-    var game = HillGame(seed: hdrSeed, mode: .duelStandard)
+    var game: HillGame
     let gasAfterTicks: Int
     var seq = 0
 
-    init(gasAfter seconds: Double) {
+    init(gasAfter seconds: Double, course: HillGame.Course = .classic) {
+        game = HillGame(seed: hdrSeed, mode: .duelStandard, course: course)
         gasAfterTicks = Int((seconds * Double(HillGame.stepsPerSecond)).rounded())
         game.action()
     }
@@ -53,8 +54,10 @@ private final class HDRRace {
     var feedsFrames = true
     private(set) var at: Double
 
-    init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, opponentReady: Bool = true) throws {
+    init(_ label: String, myGasAfter: Double?, opponentGasAfter: Double, opponentReady: Bool = true,
+         course: HillGame.Course = .classic) throws {
         let (store, server, _) = hdpMake("render-\(label)", clock: clock)
+        store.course = course
         self.store = store
         host = server.host
         let nowMs = clock.wallMs
@@ -63,7 +66,7 @@ private final class HDRRace {
         start = clock.up + 3
         at = -3
         self.myGasAfter = myGasAfter
-        opponent = HDROpponent(gasAfter: opponentGasAfter)
+        opponent = HDROpponent(gasAfter: opponentGasAfter, course: course)
         store.applyState(state)
         if myGasAfter == 0 { store.pedal(gas: true, down: true) }   // 3-2-1 동안 밟아 둔다(출발과 함께 간다)
     }
@@ -326,6 +329,42 @@ struct V1024HillDuelRenderTests {
     }
 
     /// 달리는 중: 상대 프레임이 오면 유령(#FFC978 · 0.38)이 그 자리에 그려진다 · 1초 넘게 끊기면 흐려지고(0.2) '연결 확인 중'.
+    /// 12-18 묘기 코스 1:1(디자인 확인 장): 앱의 1:1 은 묘기 코스다. 둘 다 가속 — 조각이 화면에 선 첫 때를 찍는다.
+    @Test("묘기 코스 1:1: 조각이 판에 선 장(어두운 · 밝은 — 같은 장면)", arguments: HDRScheme.allCases)
+    func stuntCourseRace(mode: HDRScheme) throws {
+        let race = try HDRRace("stunt-\(mode.rawValue)", myGasAfter: 0.3, opponentGasAfter: 0, course: HillCourse.current)
+        defer { race.finish() }
+        var found = false
+        var t = 1.0
+        while t <= 30 {
+            race.run(to: t)
+            if let game = race.store.game, let course = game.terrain.stunt, game.phase == .running, race.model.shot.respawnSeconds == nil {
+                let frame = GamesHillFrame(game: game)
+                found = course.zones.contains { z in
+                    let feature: Int? = switch z.piece {
+                    case .kicker, .pit: z.lipN
+                    case .bridge: z.anchorN
+                    case .loop: z.entryN
+                    default: nil
+                    }
+                    guard let feature else { return false }
+                    let x = frame.sx(CGFloat(feature) * 0.5)
+                    return x > 190 && x < GamesHillDrawing.logicalWidth - 40
+                }
+                if found { break }
+            }
+            t += 0.2
+        }
+        #expect(found, "30초 안에 점프대 · 웅덩이 · 다리 · 고리가 화면에 서는 때를 못 찾았다")
+        #expect(race.store.game?.course == .stunt)
+        let bitmap = try hdrBitmap(hdrScreen(race.model, width: 390, height: 844, mode: mode) { EmptyView() }, "stunt")
+        hdrSave(bitmap, "stunt-race-\(mode.rawValue)")
+        if let dir = ProcessInfo.processInfo.environment["CHECK_HILL_STUNT_RENDER_DIR"],
+           let png = bitmap.representation(using: .png, properties: [:]) {
+            try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("iphone-\(mode.rawValue)-duel-race.png"))
+        }
+    }
+
     @Test("달리는 중 유령: 유령 자리 · 따뜻한 색 · 끊기면 흐리게 + '연결 확인 중'(기준선: 유령 뺀 같은 장)", arguments: HDRScheme.allCases)
     func runningWithGhost(mode: HDRScheme) throws {
         let crash = try #require(hdrFirstCrashSeconds(), "같은 씨앗 · 가속만으로 3분 안에 안 넘어진다")

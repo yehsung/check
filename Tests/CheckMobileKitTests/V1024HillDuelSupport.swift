@@ -32,8 +32,8 @@ func hdpStateJSON(status: String = "active", nowMs: Double = 1_800_000_000_000, 
     let final = (finalMe != nil || finalOp != nil) ? "{\"me_m\": \(finalMe ?? 0), \"opponent_m\": \(finalOp ?? 0)}" : "null"
     let framesJSON = frames ? "{\"on\": true, \"topic\": \"hill_duel:\(matchID)\"}" : "null"
     return """
-    {"match_id": "\(matchID)", "status": "\(status)", "stake": \(stake), "seed": \(seed), "terrain_version": 1,
-     "physics_version": 1, "goal_m": \(goalM), "limit_s": \(limitS), "server_now_ms": \(num(nowMs)), "accepted_at_ms": \(num(accepted)),
+    {"match_id": "\(matchID)", "status": "\(status)", "stake": \(stake), "seed": \(seed), "terrain_version": 2,
+     "physics_version": 2, "goal_m": \(goalM), "limit_s": \(limitS), "server_now_ms": \(num(nowMs)), "accepted_at_ms": \(num(accepted)),
      "ready_deadline_ms": \(num(accepted + 30_000)), "start_at_ms": \(num(startMs)), "end_at_ms": \(num(end)),
      "grace_end_ms": \(num(end.map { $0 + 3_000 })), "finished_at_ms": \(status == "finished" ? num(finishedMs ?? nowMs) : "null"),
      "report_ms": 1000, "checkpoint_ms": 3000, "silence_ms": 15000, "countdown_ms": 3000, "frame_ms": 200,
@@ -58,13 +58,13 @@ func hdpLobbyJSON(nowMs: Double = 1_800_000_000_000, users: Bool = true, incomin
     let inc = incoming.map { row in
         """
         {"match_id": "\(row.id)", "from": {"id": "\(row.from)", "display_name": "\(row.name)", "character": "aing_busan"}, "stake": \(incomingStake),
-         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 1, "physics_version": 1}
+         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 2, "physics_version": 2}
         """
     }.joined(separator: ",")
     let out = outgoing.map { row in
         """
         {"match_id": "\(row.id)", "to": {"id": "\(row.to)", "display_name": "초코칩", "character": "aing"}, "stake": 3,
-         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 1, "physics_version": 1}
+         "expires_at_ms": \(String(format: "%.0f", row.expires)), "terrain_version": 2, "physics_version": 2}
         """
     } ?? "null"
     let people = users ? """
@@ -74,7 +74,7 @@ func hdpLobbyJSON(nowMs: Double = 1_800_000_000_000, users: Bool = true, incomin
     let record = users ? "\"wins\": 4, \"losses\": 2, \"draws\": 1" : "\"wins\": null, \"losses\": null, \"draws\": null"
     return """
     {"status": "ok", "server_now_ms": \(String(format: "%.0f", nowMs)), "stakes": [3, 5, 10], "goal_m": 1000, "limit_s": 180,
-     "terrain_version": 1, "physics_version": 1,
+     "terrain_version": 2, "physics_version": 2,
      "me": {"ruby_balance": 50, \(record), "active_match_id": \(active.map { "\"\($0)\"" } ?? "null"),
             "incoming": [\(inc)], "outgoing": \(out)},
      "users": \(people)}
@@ -153,6 +153,8 @@ func hdpMake(_ label: String, clock: HDPClock, build: Int? = 1, userID: String =
     let owner = HDPHost(service: BaseStub.makeService(host: server.host), userID: userID)
     HDPRetention.hosts.append(owner)
     let store = HillDuelStore()
+    // 가속만 밟는 대본(1,000 m 결승 · 넘어짐 한 번)은 고전 코스 판에서 잰다 — 묘기 코스는 HillStuntGoldenTests.
+    store.course = .classic
     store.attach(host: owner)
     store.clock = { [clock] in Date(timeIntervalSince1970: clock.wall) }
     store.uptime = { [clock] in clock.up }

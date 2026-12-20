@@ -111,10 +111,11 @@ struct V0407GameSwitchScreenTests {
     @Test("실제 미니게임 창 · 가짜 서버가 네 키(언덕 · 언덕 1:1 · 박치기 축구 · 탱크)를 끄면 그 이름이 어디에도 안 읽히고, 모두 켜면 다시 읽힌다")
     func theRealWindowFollowsTheServerSwitch() async throws {
         defer { MiniGameSpaceKey.remove() }
-        // ① 운영 12-12 값 — 네 키 꺼짐. 언덕 1:1 서버 문이 **열려 있어도** 문이 서지 않아야 한다(둘 다 열려야 선다).
-        let offStore = ssStore(off: ["bump_soccer", "hill", "hill_duel", "tank"])
+        // ① 운영 12-12 값 — 네 게임 꺼짐. 언덕 1:1 서버 문이 **열려 있어도** 문이 서지 않아야 한다(둘 다 열려야 선다).
+        //    12-19 부터 새 앱의 혼자 언덕 칸은 `hill_stunt` 를 본다(`hill` 줄은 옛 맥 숨김 전용) — 운영처럼 두 줄을 함께 끈다.
+        let offStore = ssStore(off: ["bump_soccer", "hill", "hill_stunt", "hill_duel", "tank"])
         await offStore.gameSwitches.refresh(force: true)
-        #expect(offStore.gameSwitches.off == [.hill, .hillDuel, .bumpSoccer, .tank], "가짜 서버 값을 못 읽었다")
+        #expect(offStore.gameSwitches.off == [.hill, .hillStunt, .hillDuel, .bumpSoccer, .tank], "가짜 서버 값을 못 읽었다")
         offStore.isMiniGamePanelVisible = true
         offStore.hillDuel.doorOpen = true
         #expect(offStore.miniGameKind == .timingBar)

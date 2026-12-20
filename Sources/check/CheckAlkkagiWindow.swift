@@ -91,7 +91,8 @@ final class CheckAlkkagiWindowController: NSObject, NSWindowDelegate {
             screenParametersObserver = NotificationCenter.default.addObserver(
                 forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
             ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.frameRateMonitor.update(for: self?.windowStorage) }
+                // 값(주사율)은 버린다 — `_ =` 로 이 클로저를 Void 로 못박아야 옛 컴파일러(Xcode 26)도 받는다(main-ci swift-build).
+                MainActor.assumeIsolated { _ = self?.frameRateMonitor.update(for: self?.windowStorage) }
             }
         }
         if !CheckPanelVisibility.isRunningTests { NSApp.activate() }

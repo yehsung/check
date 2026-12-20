@@ -192,7 +192,12 @@ enum PeperoDecor {
         }
         c += look.tint * (pow(max(simd_dot(n, flat(simd_normalize(keyLight + viewLight))), 0), look.gloss) * look.spec)
         c += look.tint * (pow(max(simd_dot(n, flat(simd_normalize(fillLight + viewLight))), 0), look.gloss * 1.4) * look.spec * 0.35)
-        if look.rim > 0 { c += (albedo * 1.8 + look.tint * 0.15) * (pow(1 - max(simd_dot(n, viewLight), 0), 3) * look.rim) }
+        if look.rim > 0 {
+            // 한 식이면 옛 컴파일러(Xcode 26)가 타입 검사 시간 초과로 멈춘다(main-ci swift-build) — 셈 차례는 그대로 두고 나눠 적는다.
+            let rimColor: SIMD3<Double> = albedo * 1.8 + look.tint * 0.15
+            let edge: Double = pow(1 - max(simd_dot(n, viewLight), 0), 3) * look.rim
+            c += rimColor * edge
+        }
         return simd_clamp(c, .zero, SIMD3(repeating: 1))
     }
 

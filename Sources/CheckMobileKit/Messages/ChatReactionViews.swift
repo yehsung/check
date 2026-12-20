@@ -67,7 +67,8 @@ struct ChatReactionChipView: View {
     }
 }
 
-/// 여섯 칸 고르개 — 칸 44(누름 최소) · 그림 24 · 내 반응 칸 = `accentTint` 동그라미 + `accentLine` 테. 말풍선 곁 작은 창(팝오버)으로 뜬다.
+/// 여섯 칸 고르개 — 칸 44(누름 최소) · 그림 24 · 내 반응 칸 = `accentTint` 동그라미 + `accentLine` 테.
+/// 〔1.0.27 · A06〕 말풍선 곁 팝오버가 아니라 꾹 누르기 덮개의 반응 막대(말풍선 위 8 · 캡슐 바탕 — `ChatPressOverlay`)로 뜬다.
 struct ChatReactionPicker: View {
     let mine: ChatReactionKind?
     let onPick: (ChatReactionKind) -> Void
@@ -96,19 +97,6 @@ struct ChatReactionPicker: View {
         .padding(.vertical, 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(ChatReactionText.pickerTitle))
-    }
-}
-
-extension View {
-    /// 말풍선에 고르개 팝오버를 단다(아이폰에서도 시트가 아니라 말풍선 곁 작은 창 — `presentationCompactAdaptation(.popover)`).
-    func chatReactionPicker(isPresented: Binding<Bool>, mine: ChatReactionKind?, onPick: @escaping (ChatReactionKind) -> Void) -> some View {
-        popover(isPresented: isPresented, arrowEdge: .bottom) {
-            ChatReactionPicker(mine: mine) { kind in
-                isPresented.wrappedValue = false
-                onPick(kind)
-            }
-            .presentationCompactAdaptation(.popover)
-        }
     }
 }
 

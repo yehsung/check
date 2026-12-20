@@ -47,14 +47,17 @@ package enum GroupWrite: Equatable, Sendable {
     case joinPublic(groupID: String)
     /// `team_chat_send` — `clientMessageID` 는 이 글 하나의 uuid(다시 보내도 같은 값 — 서버가 한 번만 넣는다).
     /// 〔1.0.25 · '@이름'〕 `mentions` = `p_mentions`(고른 사람 가운데 글에 남은 사람 — `GroupChatMentionRules.mentionsToSend`). 비면 키째 뺀다.
-    case chatSend(groupID: String, body: String, clientMessageID: String, mentions: [String] = [])
+    /// 〔답장 · 계약 CONTRACT-reply-server §1〕 `replyTo` = `p_reply_to`(원글 id). 답장이 아니면 nil → 키째 뺀다.
+    case chatSend(groupID: String, body: String, clientMessageID: String, mentions: [String] = [], replyTo: Int64? = nil)
     /// 사진 글: 버킷 `team-chat-photos` 에 올리고(`<그룹>/<나>/<photoID>.jpg`) `team_chat_send_photo`. `photoID` 가 파일 이름이자
     /// `p_client_message_id` 다(다시 보내도 같은 값 — 올리기 409 는 우리 앞 시도, 서버는 같은 글로 접는다).
-    case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?)
+    case chatSendPhoto(groupID: String, photoID: String, jpeg: Data, width: Int, height: Int, caption: String?, replyTo: Int64? = nil)
     /// `team_chat_mark_read(p_team_id, p_up_to)`.
     case chatMarkRead(groupID: String, upTo: Int64)
     /// 〔1.0.24 · A46〕 `team_chat_hide(p_team_id, p_message_id, p_hidden)` — 그룹장 · 부그룹장 가리기(true) · 다시 보이기(false).
     case chatHide(groupID: String, messageID: Int64, hidden: Bool)
+    /// 〔1.0.27 · A06〕 `team_chat_unsend(p_team_id, p_message_id)` — 내 글 10분 안 지우기(자리에 '지운 글이에요').
+    case chatUnsend(groupID: String, messageID: Int64)
     /// 〔1.0.25 · 반응〕 `team_chat_react(p_team_id, p_message_id, p_key, p_on)` — `on` 은 늘 싣는다(뗌 = false).
     case chatReact(groupID: String, messageID: Int64, kind: ChatReactionKind, on: Bool)
     /// 〔1.0.24 · 그룹 사진 바꾸기〕 `team_photo_begin` → 버킷 `team-photos` 올리기 → `team_set_photo` 를 한 번에(expired · used 면 begin 부터 한 번 더 —
@@ -138,10 +141,14 @@ package enum GroupWriteResult: Equatable, Sendable {
     case decision(GroupRequestDecision)
     case join(GroupJoinOutcome)
     case create(GroupCreateOutcome)
-    /// 대화방 글이 들어갔다(서버 글 id · 시각).
-    case chatSent(messageID: Int64, at: Date?)
+    /// 대화방 글이 들어갔다(서버 글 id · 시각 · 〔답장〕 답의 원글 요약 — 답장이 아니면 nil).
+    case chatSent(messageID: Int64, at: Date?, reply: ChatReplyTo? = nil)
+    /// 〔답장 · 계약 §1〕 서버 `reply_unavailable` — 원래 글에 답할 수 없다(글은 들어가지 않았다 · 띠를 거두고 쓴 글은 쓰기 칸으로).
+    case replyUnavailable
     /// 〔1.0.24 · A46〕 가리기 · 다시 보이기 답.
     case chatHide(GroupChatHideOutcome)
+    /// 〔1.0.27 · A06〕 지우기 답(공용 `ChatUnsendRules.outcome`).
+    case chatUnsend(ChatUnsendOutcome)
     /// 〔1.0.25 · 반응〕 반응 답(공용 `ChatReactionRules.outcome`).
     case chatReact(ChatReactionOutcome)
     /// 〔1.0.24〕 그룹 사진 바꾸기 · 지우기 답.
@@ -281,6 +288,22 @@ package final class GroupsStore {
     package private(set) var hidingMessageIDs: Set<Int64> = []
     /// 메뉴를 세울지 — 문이 열렸고 닫히지 않았다.
     package var hideMenuOpen: Bool { chatHideOpen && !chatHideClosed }
+    /// 〔1.0.27 · A06〕 [지우기] 문 — 대화방 문 ∧ `features.chat_unsend`(이번 실행의 부트 · group 모드). 꺼져 있어도 지운 글 자리표는 그린다.
+    package var chatUnsendOpen = false
+    /// 〔1.0.27 · A06〕 서버가 지우기를 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 [지우기]를 닫는다.
+    package private(set) var chatUnsendClosed = false
+    /// 〔1.0.27 · A06〕 지우기가 날아가는 글(겹쳐 보내지 않는다).
+    package private(set) var unsendingMessageIDs: Set<Int64> = []
+    /// 〔답장 · 대표 #d_dOJcVk1DWG3P〕 [답장] 문 — 대화방 문 ∧ `features.chat_reply`(이번 실행의 부트 · group 모드). 꺼져도 받은 답장은 그린다.
+    package var chatReplyOpen = false
+    /// 〔답장〕 방마다 쓰기 칸 위 띠(원글 요약). 보내면 내려가고 · ✕ 면 내려간다(쓰던 글은 그대로). 로그아웃이면 비운다(`GroupChatReply.swift`).
+    package internal(set) var replyDrafts: [String: ChatReplyTo] = [:]
+    /// 〔답장〕 [답장]을 누를 때마다 오른다 — 쓰기 칸이 이 값을 보고 커서를 둔다.
+    package internal(set) var replyFocusSerial = 0
+    /// 〔답장〕 보내는 중 · 실패한 글(임시 id)의 원글 — 다시 보내도 같은 원글에 답한다.
+    @ObservationIgnored var clientReplies: [Int64: ChatReplyTo] = [:]
+    /// [지우기]를 세울지 — 문이 열렸고 닫히지 않았다.
+    package var unsendMenuOpen: Bool { chatUnsendOpen && !chatUnsendClosed }
     /// 〔1.0.25 · 반응〕 반응 문 — 대화방 문 ∧ `features.chat_reactions`(이번 실행의 부트 · group 모드). 꺼져 있어도 칩은 그린다(누르기만 없음).
     package var chatReactionsOpen = false
     /// 〔1.0.25 · 반응〕 서버가 반응을 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 입구를 닫는다.
@@ -508,14 +531,17 @@ package final class GroupsStore {
     }
 
     /// '보내는 중' 줄을 세우고 그 줄의 임시 id(음수)를 돌려준다. 보낼 수 없는 글이면 nil.
+    /// 〔답장〕 띠가 걸려 있으면(문 열림) 그 원글을 줄에 싣고 띠를 내린다 — 보내는 중 말풍선도 안 B 모양으로 선다.
     private func localSend(_ groupID: String, text raw: String, now: Date) -> Int64? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.count <= GroupsText.messageLimit, chatRow(groupID) != nil else { return nil }
         let id = localMessageSerial
-        let message = GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .text(text), sentAt: now, isPending: true)
+        let reply = takeReplyDraft(groupID)
+        let message = GroupChatMessageState(id: id, isMine: true, senderName: nil, kind: .text(text), sentAt: now, isPending: true, reply: reply)
         localMessageSerial -= 1
         roomMessages[groupID, default: []].append(message)
         clientMessageIDs[id] = UUID().uuidString.lowercased()
+        if let reply { clientReplies[id] = reply }
         return id
     }
 
@@ -556,9 +582,20 @@ package final class GroupsStore {
         let clientID = clientMessageIDs[localID] ?? UUID().uuidString.lowercased()
         clientMessageIDs[localID] = clientID
         let mentions = clientMentions[localID] ?? []
-        let result: GroupWriteResult = await writeCall?(.chatSend(groupID: groupID, body: body, clientMessageID: clientID, mentions: mentions)) ?? .ok
+        let reply = clientReplies[localID]
+        let result: GroupWriteResult = await writeCall?(.chatSend(groupID: groupID, body: body, clientMessageID: clientID, mentions: mentions,
+                                                                 replyTo: reply?.groupMessageID)) ?? .ok
         guard let index = roomMessages[groupID]?.firstIndex(where: { $0.id == localID }) else { return true }
         switch result {
+        case .replyUnavailable:
+            // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다 — 글은 들어가지 않았다. 줄을 걷고 한 줄 · 글 · 고른 사람은 쓰기 칸으로(부르는 쪽이 되돌림).
+            // 띠는 이미 내려갔다(다시 보내면 보통 글로 간다).
+            roomMessages[groupID]?.remove(at: index)
+            clientMessageIDs[localID] = nil
+            clientMentions[localID] = nil
+            clientReplies[localID] = nil
+            toast = ChatReplyText.unavailable
+            return false
         case .mentionsRefused:
             // 〔1.0.25〕 글 · 고른 사람은 쓰기 칸으로 돌아간다(부르는 쪽이 되돌림) — 줄은 걷고 한 줄 안내.
             roomMessages[groupID]?.remove(at: index)
@@ -566,15 +603,17 @@ package final class GroupsStore {
             clientMentions[localID] = nil
             toast = GroupChatMentionText.tooMany
             return false
-        case .chatSent(let serverID, let at):
+        case .chatSent(let serverID, let at, let serverReply):
             var sent = message
             sent.isPending = false
             sent.sendFailed = false
             if let at { sent.sentAt = at }
+            // 〔답장〕 서버가 준 원글 요약이 이긴다(없으면 — 옛 서버 · 데모 — 보낼 때 쥔 요약).
             roomMessages[groupID]?[index] = GroupChatMessageState(id: serverID, isMine: true, senderName: nil, kind: sent.kind,
-                                                                 sentAt: sent.sentAt)
+                                                                 sentAt: sent.sentAt, reply: serverReply ?? message.reply)
             clientMessageIDs[localID] = nil
             clientMentions[localID] = nil
+            clientReplies[localID] = nil
             // 신호로 같은 글이 먼저 와 있었으면 하나만 남긴다.
             if let list = roomMessages[groupID] {
                 var seen = Set<Int64>()
@@ -714,6 +753,58 @@ package final class GroupsStore {
         case .unavailable:
             chatHideClosed = true
         default:
+            break
+        }
+        return false
+    }
+
+    // MARK: 〔1.0.27 · A06〕 보낸 글 10분 안 지우기
+
+    /// 지운 글 자리표로 그릴 글 — 본문이 정확히 '지운 글이에요'인 글 글(사진 글은 아니다 · 계약 §3).
+    package static func isUnsentPlaceholder(_ message: GroupChatMessageState) -> Bool {
+        if case .text(let body) = message.kind { return ChatUnsendRules.isPlaceholder(body: body, hasPhoto: false) }
+        return false
+    }
+
+    /// [지우기]를 세울 글 — 문 · 내 글 · 서버에 닿은 글(보내는 중 · 실패 아님) · 글 · 사진(가린 글 아님) · 자리표 아님 · 10분 안 · 날아가는 중 아님.
+    package func canUnsend(_ message: GroupChatMessageState, now: Date) -> Bool {
+        switch message.kind {
+        case .text, .photo: break
+        case .hiddenByOperator, .hiddenByLeader: return false
+        }
+        guard !unsendingMessageIDs.contains(message.id) else { return false }
+        return ChatUnsendRules.canUnsend(gateOpen: unsendMenuOpen, isMine: message.isMine,
+                                         delivered: message.id > 0 && !message.isPending && !message.sendFailed,
+                                         isPlaceholder: Self.isUnsentPlaceholder(message), sentAt: message.sentAt, now: now)
+    }
+
+    /// 지우기(확인 시트 뒤). ok 면 그 자리를 곧바로 '지운 글이에요'로(반응 · 부른 사람도 걷는다 — 서버가 지운다) 바꾸고 그 글을 다시 읽는다.
+    /// `too_late` → '보낸 지 10분이 지나 지울 수 없어요' · 사라진 글(`not_found` · `not_member`) → 다시 읽기 · 닫힘 → [지우기] 닫음 ·
+    /// 그 밖 → 일반 실패 한 줄. 됐으면 true.
+    @discardableResult
+    package func unsend(_ groupID: String, messageID: Int64) async -> Bool {
+        guard writeCall != nil, messageID > 0, unsendMenuOpen, !unsendingMessageIDs.contains(messageID) else { return false }
+        unsendingMessageIDs.insert(messageID)
+        let result = await perform(.chatUnsend(groupID: groupID, messageID: messageID))
+        unsendingMessageIDs.remove(messageID)
+        let outcome: ChatUnsendOutcome
+        if case .chatUnsend(let answer) = result { outcome = answer } else { outcome = .failed }
+        if let text = ChatUnsendText.notice(outcome) { toast = text }
+        switch outcome {
+        case .done:
+            if let index = roomMessages[groupID]?.firstIndex(where: { $0.id == messageID }) {
+                roomMessages[groupID]?[index].kind = .text(ChatUnsendRules.placeholder)
+                roomMessages[groupID]?[index].reactions = []
+                roomMessages[groupID]?[index].mentions = []
+                roomMessages[groupID]?[index].callsMe = false
+            }
+            await reloadItems(groupID, ids: [messageID])
+            return true
+        case .gone:
+            await reloadItems(groupID, ids: [messageID])
+        case .closed:
+            chatUnsendClosed = true
+        case .tooLate, .failed:
             break
         }
         return false
@@ -906,6 +997,12 @@ package final class GroupsStore {
         chatHideOpen = false
         chatHideClosed = false
         hidingMessageIDs = []
+        chatUnsendOpen = false
+        chatUnsendClosed = false
+        unsendingMessageIDs = []
+        chatReplyOpen = false
+        replyDrafts = [:]
+        clientReplies = [:]
         chatReactionsOpen = false
         chatReactionsClosed = false
         reactingMessageIDs = []
@@ -1135,7 +1232,8 @@ extension GroupsStore {
         switch result {
         case .ok: decision = .ok
         case .decision(let value): decision = value
-        case .invite, .join, .create, .chatSent, .chatHide, .chatReact, .groupPhoto, .photoRefused, .mentionsRefused, .limited, .invalid, .failed:
+        case .invite, .join, .create, .chatSent, .replyUnavailable, .chatHide, .chatUnsend, .chatReact, .groupPhoto, .photoRefused, .mentionsRefused,
+             .limited, .invalid, .failed:
             decision = .failed
         }
         if decision == .ok || decision == .notFound {

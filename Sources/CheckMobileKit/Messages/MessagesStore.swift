@@ -200,6 +200,41 @@ package final class MessagesStore {
     /// 서버에 `set_focus_mode` 가 없다고 들었다(404 · PGRST202 → false — 단추를 숨기고 옛 "맥에서 끄면" 줄로). nil = 아직 안 불러 봄.
     package private(set) var focusToggleAvailable: Bool?
 
+    // 〔1.0.27 · A11 · 대표 #d_tovf0RgIypgx〕 집중 모드 시간 정해 두기(서버 계약 A11-focus-schedule-contract).
+    /// 서버가 예약을 받나 — `my_focus_schedule` 가 ok 를 줬다. false = 스위치 꺼짐(`not_enabled`) · 함수 없음 · 모르는 답(줄을 숨긴다).
+    /// nil = 아직 안 물어봄(숨김). 설정 '시간 정해 두기' 줄은 true 일 때만 선다.
+    package private(set) var focusScheduleAvailable: Bool?
+    /// 저장된 예약(없으면 nil — 줄 값 '꺼짐').
+    package private(set) var focusSchedule: FocusSchedule?
+    /// 지금 집중 모드가 **예약으로** 켜졌으면 그 끝 시각(`by_schedule` · `until`). 손으로 켰거나 꺼져 있으면 nil.
+    package private(set) var focusScheduleUntil: Date?
+    /// `set_focus_schedule` 왕복 중(저장 · 끄기 단추가 잠긴다).
+    package private(set) var isSavingFocusSchedule = false
+    /// 마지막 저장의 실패 · 거절 한 줄(`FocusScheduleText.saveFailed` · `invalid` · `noDays`). 다음 저장 · 화면을 떠날 때 걷힌다.
+    package private(set) var focusScheduleNotice: String?
+    @ObservationIgnored private var focusScheduleFetchInFlight = false
+
+    // 〔1.0.27 · A06 · 대표 #d_x50CopV21vH0〕 보낸 글 10분 안 지우기(1:1 — `MessagesStoreUnsend.swift`).
+    /// 이번 실행 부트의 [지우기] 문(`GroupGates.chatUnsend` — 그룹 동기화가 넣는다).
+    package var unsendGateOpen = false
+    /// 서버가 지우기를 모른다(함수 없음 · not_enabled) — 이번 로그인 동안 [지우기]를 닫는다.
+    package internal(set) var unsendClosed = false
+    /// 지우기가 날아가는 말 id.
+    package internal(set) var unsendingIDs: Set<String> = []
+    /// 방금 지운 말 id — 이력을 다시 받기 전에도 그 자리를 '지운 글이에요'로 그린다(받은 뒤엔 서버 본문이 같은 자리표다).
+    package internal(set) var unsentIDs: Set<String> = []
+    /// 지우기 실패 한 줄(2.5초 — 반응 실패 한 줄과 같은 자리 · 같은 꼴).
+    package internal(set) var unsendNotice: MessagesUnsendNotice?
+    @ObservationIgnored var unsendNoticeSerial = 0
+
+    // 〔답장 · 대표 #d_dOJcVk1DWG3P "카톡식"〕 메시지에 답장하기(1:1 — `MessagesStoreReply.swift`).
+    /// 이번 실행 부트의 [답장] 문(`GroupGates.chatReply` — 그룹 동기화가 넣는다). 꺼져도 받은 답장 말풍선은 그린다.
+    package var replyGateOpen = false
+    /// 상대별 쓰기 칸 위 답장 띠(원글 요약). 보내면 내려가고 · ✕ 면 내려간다(쓰던 글은 그대로). 로그아웃이면 비운다.
+    package internal(set) var replyDrafts: [String: ChatReplyTo] = [:]
+    /// [답장]을 누를 때마다 바뀐다 — 그 상대의 쓰기 칸이 이 값을 보고 커서를 둔다(키보드가 올라온다).
+    package internal(set) var replyFocus: MessagesReplyFocus?
+
     // MARK: 조절 값(테스트가 바꾼다)
 
     /// 목록이 설 때 이력을 다시 받는 최소 간격(초). 사이의 변화는 실시간 신호·푸시가 메운다. 낡음 표시가 있으면 무시한다.
@@ -248,6 +283,8 @@ package final class MessagesStore {
         reactions.openConversation = { [weak self] in self?.openReactionConversation() }
         // 〔1.0.25 · 반응〕 실시간 `message_reaction`(러너가 링의 drain 대신 보낸다) — 열린 대화의 최근 100개를 다시 읽는다.
         registrations.append(context.onMessageReaction { [weak self] in self?.refreshOpenReactions() })
+        // 〔1.0.27 · A11〕 실시간 `focus_update`(서버 예약이 내 집중을 바꿈 — 러너가 링의 drain 대신 보낸다) — 집중 · 예약을 다시 읽는다.
+        registrations.append(context.onFocusUpdate { [weak self] in self?.realtimeFocusUpdate() })
     }
 
     // MARK: - 자리 API
@@ -330,6 +367,20 @@ package final class MessagesStore {
         isSavingFocusMode = false
         focusModeNotice = nil
         focusToggleAvailable = nil
+        // 〔1.0.27 · A06〕 지우기 상태도 계정에 묶인다(문은 그룹 동기화가 다시 넣는다).
+        unsendClosed = false
+        unsendingIDs = []
+        unsentIDs = []
+        unsendNotice = nil
+        // 〔답장〕 띠도 계정에 묶인다(문은 그룹 동기화가 다시 넣는다).
+        replyDrafts = [:]
+        replyFocus = nil
+        // 〔1.0.27 · A11〕 예약도 계정의 값이다.
+        focusScheduleAvailable = nil
+        focusSchedule = nil
+        focusScheduleUntil = nil
+        isSavingFocusSchedule = false
+        focusScheduleNotice = nil
         // 확성기 글·요청 id·정보도 계정에 묶인다 — 남기면 다음 사람이 앞 사람의 글을 보고 그 id 로 묻는다.
         megaphone.reset()
         context.router.visibleConversationPeerID = nil
@@ -682,7 +733,11 @@ package final class MessagesStore {
     /// 폰이 집중을 켜고 끌 수 있나 — 로그인 · 서버 묶음이 `set_focus_mode` 를 실었다 · 서버에 함수가 없다고 듣지 않았다.
     /// 지금 탭 [집중] · 설정 스위치 · 대화 [끄기] · 목록 위 [끄기] 가 모두 이것 하나를 본다(`setMyFocusMode` 도 같은 판정으로 막는다 — 짝 게이트).
     package var canToggleFocusMode: Bool {
-        isSignedIn && (context.session.bootstrap?.serverBundle ?? 0) >= Self.focusFunctionBundle && focusToggleAvailable != false
+        #if DEBUG
+        // 〔1.0.27 · A11〕 캡처 전용(`-AingCheckDemo1027 focus`) — 데모엔 부트스트랩이 없어 서버 묶음 번호를 모른다.
+        if context.isDemo, MobileDemoGroups.scene1027() == "focus" { return true }
+        #endif
+        return isSignedIn && (context.session.bootstrap?.serverBundle ?? 0) >= Self.focusFunctionBundle && focusToggleAvailable != false
     }
 
     /// 설정 화면이 섰다 — 지난 실패 문구를 걷고 내 집중을 한 번 묻는다(스위치가 지금 값으로 서게 · 날아가는 중이면 겹쳐 띄우지 않는다).
@@ -690,6 +745,8 @@ package final class MessagesStore {
         focusModeNotice = nil
         guard canToggleFocusMode else { return }
         refreshMyFocusMode()
+        // 〔1.0.27 · A11〕 '시간 정해 두기' 줄을 세울지 · 예약으로 켜졌는지(스위치가 꺼진 서버는 `not_enabled` → 숨김).
+        refreshFocusSchedule()
     }
 
     /// 지금 탭 [집중] 단추가 섰다 — 내 집중을 한 번 묻는다(맥에서 바꾼 값을 따라가게). 지난 실패 문구는 그대로 둔다(다음 누름이 걷는다).
@@ -737,12 +794,124 @@ package final class MessagesStore {
         switch response.status {
         case .ok?:
             adoptMyFocusMode(response.focusMode ?? on)
+            // 〔1.0.27 · A11〕 예약 중에 손으로 끄고 켜면 '예약으로 켜짐'이 바뀐다 — 줄 설명을 맞춘다(서버가 예약을 받을 때만).
+            if focusScheduleAvailable == true { refreshFocusSchedule() }
         case .denied?:
             if let value = response.focusMode { adoptMyFocusMode(value) }
             focusModeNotice = on ? MessagesFocusText.deniedOn : MessagesFocusText.deniedOff
         default:
             focusModeNotice = MessagesFocusText.changeFailed
         }
+    }
+
+    // MARK: 〔1.0.27 · A11〕 집중 모드 시간 정해 두기
+
+    /// 예약을 다시 읽는다 — 설정 화면이 설 때 · 집중을 켜고 끈 뒤 · 실시간 `focus_update`. 폰이 집중을 켤 수 없는 서버(묶음 6 전)면 묻지 않는다.
+    /// 망 · 서버 오류면 값을 바꾸지 않는다(줄을 숨기지도 세우지도 않음). 날아가는 중이면 겹쳐 띄우지 않는다.
+    package func refreshFocusSchedule() {
+        guard canToggleFocusMode, !focusScheduleFetchInFlight else { return }
+        focusScheduleFetchInFlight = true
+        let serial = runtime.nextSerial()
+        let generation = context.generation
+        let service = context.service
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let fetched: FocusScheduleResponse??
+            do {
+                fetched = .some(try await self.context.withMobileSessionRetry { session in
+                    try await service.fetchMyFocusSchedule(accessToken: session.accessToken)
+                })
+            } catch {
+                fetched = .none
+            }
+            guard generation == self.context.generation else { return }
+            self.focusScheduleFetchInFlight = false
+            guard let response = fetched else { return }
+            self.applyFocusSchedule(response, serial: serial)
+        }
+    }
+
+    /// 응답 들이기: 함수 없음(nil) · `not_enabled` · `unauthorized` · 모르는 status → 줄을 숨긴다. ok → 예약 · 예약으로 켜짐 · 집중 값.
+    private func applyFocusSchedule(_ response: FocusScheduleResponse?, serial: Int) {
+        guard let response, response.status == .ok else {
+            focusScheduleAvailable = false
+            focusSchedule = nil
+            focusScheduleUntil = nil
+            return
+        }
+        focusScheduleAvailable = true
+        if focusSchedule != response.schedule { focusSchedule = response.schedule }
+        let until = response.bySchedule == true ? response.until?.date : nil
+        if focusScheduleUntil != until { focusScheduleUntil = until }
+        // 서버가 같이 준 집중 값 — 그 뒤에 띄운 조회 · 켜고 끄기의 답이 이미 들었으면 낡은 것으로 버린다.
+        if let value = response.focusMode, serial > runtime.myFocusAppliedSerial {
+            runtime.myFocusAppliedSerial = serial
+            if myFocusMode != value { myFocusMode = value }
+        }
+    }
+
+    /// 예약 저장(끄기 = `enabled: false`, 값은 남김). 서버가 곧바로 판정한다(지금이 예약 안이면 바로 켜짐 — 응답에 실린다).
+    /// true = 저장됨(화면이 닫힌다). 거절 · 실패는 `focusScheduleNotice` 한 줄 · `not_enabled` · 함수 없음은 줄을 숨긴다(화면도 닫힌다).
+    @discardableResult
+    package func saveFocusSchedule(_ schedule: FocusSchedule) async -> Bool {
+        guard canToggleFocusMode, focusScheduleAvailable == true, !isSavingFocusSchedule else { return false }
+        if schedule.enabled, !FocusScheduleRules.canSave(schedule) {
+            focusScheduleNotice = schedule.days & FocusScheduleRules.everyDay == 0 ? FocusScheduleText.noDays : FocusScheduleText.invalid
+            return false
+        }
+        let generation = context.generation
+        let service = context.service
+        let serial = runtime.nextSerial()
+        isSavingFocusSchedule = true
+        focusScheduleNotice = nil
+        let response: FocusScheduleResponse?
+        do {
+            response = try await context.withMobileSessionRetry { session in
+                try await service.setFocusSchedule(accessToken: session.accessToken, schedule: schedule)
+            }
+        } catch {
+            guard generation == context.generation else { return false }
+            isSavingFocusSchedule = false
+            if case .cancelled = AuthErrorRules.classify(error) { return false }
+            focusScheduleNotice = FocusScheduleText.saveFailed
+            return false
+        }
+        guard generation == context.generation else { return false }
+        isSavingFocusSchedule = false
+        switch response?.status {
+        case .ok?:
+            applyFocusSchedule(response, serial: serial)
+            return true
+        case .invalid?:
+            focusScheduleNotice = response?.field == "p_days" ? FocusScheduleText.noDays : FocusScheduleText.invalid
+            return false
+        case .notEnabled?, nil:
+            // 스위치가 내려갔거나(또는 함수가 없다) — 줄을 숨기고 화면을 닫는다.
+            applyFocusSchedule(nil, serial: serial)
+            return false
+        default:
+            // unauthorized · 모르는 낱말 → 일반 실패 한 줄.
+            focusScheduleNotice = FocusScheduleText.saveFailed
+            return false
+        }
+    }
+
+    /// 정하는 화면을 떠났다 — 실패 문구를 걷는다.
+    package func focusScheduleDidDisappear() {
+        focusScheduleNotice = nil
+    }
+
+    /// 집중 모드 줄 설명 자리 — 예약으로 켜져 있고 끝이 아직 안 왔으면 '정한 시간이라 7:00까지 켜져 있어요', 아니면 nil(지금 설명 그대로).
+    package func focusScheduleDetail(now: Date) -> String? {
+        guard focusScheduleAvailable == true, myFocusMode == true, let until = focusScheduleUntil, until > now else { return nil }
+        return FocusScheduleText.onBySchedule(until: until)
+    }
+
+    /// 실시간 `focus_update` — 서버 예약이 내 집중을 켜거나 껐다. 페이로드는 믿지 않고 다시 읽는다(로그인 · 앞일 때만).
+    private func realtimeFocusUpdate() {
+        guard isSignedIn, isAppActive, canToggleFocusMode else { return }
+        refreshMyFocusMode()
+        if focusScheduleAvailable == true { refreshFocusSchedule() }
     }
 
     /// 사람 찾기 목록(검색 + 차단해 숨긴 사람 제외). 서버도 서로 차단이면 목록에서 빼지만, 차단 직후의 이 화면은
@@ -878,7 +1047,8 @@ package final class MessagesStore {
         guard !isComposing, canSend(to: peerID) else { return false }
         guard case .ok(let body) = MessageBody.validate(draft(for: peerID)) else { return false }
         drafts[peerID] = ""
-        return performSend(body: body, to: peerID, restoresDraftOnFailure: true)
+        // 〔답장〕 띠가 걸려 있으면 그 원글에 답한다 — 보내면 띠가 내려간다(실패하면 글과 함께 돌아온다).
+        return performSend(body: body, to: peerID, restoresDraftOnFailure: true, reply: takeReplyDraft(for: peerID))
     }
 
     /// 지금 아잉이 이모티콘을 보낼 수 있는가(1.0.12).
@@ -903,7 +1073,18 @@ package final class MessagesStore {
     @discardableResult
     package func sendSticker(_ sticker: AingSticker, to peerID: String) -> Bool {
         guard canSendSticker(to: peerID) else { return false }
-        return performSend(body: sticker.token, to: peerID, restoresDraftOnFailure: false)
+        return performSend(body: sticker.token, to: peerID, restoresDraftOnFailure: false, reply: takeReplyDraft(for: peerID))
+    }
+
+    /// 〔1.0.27 · 기능 조사 12-18 16번 · 대표 #d_T8pL8z38PPG8〕 정해 둔 글 한 통(미니게임 결과의 [자랑하기]). **같은 몸통**(`performSend`)으로 —
+    /// 자리 말풍선 · 멱등 키 · 실패 문구가 1:1 대화와 같다. 입력칸을 읽지도 쓰지도 않는다(이모티콘과 같은 규칙 — `canSendSticker` 판정).
+    /// 끝나면 `completion` 이 결과를 받는다: 보냄 · 서버 거절 `invalid`(나를 차단한 사람 — 앱은 미리 모른다) · 그 밖 실패(기존 메시지 실패 문구).
+    /// 띄우지 못했으면(로그인 · 보내는 중 · 집중 · 읽기만) false 이고 `completion` 은 부르지 않는다.
+    @discardableResult
+    package func sendPresetText(_ body: String, to peerID: String,
+                                completion: @escaping @MainActor (MessagesPresetSendResult) -> Void) -> Bool {
+        guard canSendSticker(to: peerID), !body.isEmpty else { return false }
+        return performSend(body: body, to: peerID, restoresDraftOnFailure: false, completion: completion)
     }
 
     /// 본문 하나를 보낸다 — 자리 말풍선 · 재시도 · 세대 가드 · 아홉 가지 실패 문구 · 성공 뒤 이력 재조회의 **공통 몸통**.
@@ -926,13 +1107,19 @@ package final class MessagesStore {
     /// ⓓ 확정 경로는 그대로다(`.sent(settledSerial:)` + 이력 재조회가 거둔다). 응답의 `message_id` 로 말풍선을 확정하지
     ///    않는다 — `reconcile` 이 이미 "나중에 띄운 이력이 반영되면 거둔다"로 duplicate 응답까지 덮으므로, id 대조를 한 벌 더
     ///    두면 두 규칙이 갈리는 날 말풍선이 남거나 겹친다.
+    ///
+    /// 〔답장 · 계약 CONTRACT-reply-server §1〕 `reply` = 띠에서 가져온 원글(nil = 보통 글 — 요청에 `p_reply_to` 키가 없다).
+    /// 자리 말풍선도 안 B 모양으로 선다. `reply_unavailable` 이면 글이 들어가지 않았다 — 띠는 내려간 채 '원래 글에 답할 수 없어요' ·
+    /// 쓴 글은 입력칸으로(이모티콘은 입력칸을 만지지 않는다). 그 밖의 실패면 띠도 돌아온다(그사이 다른 띠를 걸었으면 그대로 둔다).
     @discardableResult
-    private func performSend(body: String, to peerID: String, restoresDraftOnFailure: Bool) -> Bool {
+    private func performSend(body: String, to peerID: String, restoresDraftOnFailure: Bool,
+                             completion: (@MainActor (MessagesPresetSendResult) -> Void)? = nil,
+                             reply: ChatReplyTo? = nil) -> Bool {
         let generation = context.generation
         let now = context.clock.now()
         let localID = reusableSendKey(peerID: peerID, body: body, now: now) ?? UUID().uuidString.lowercased()
         pendingOutgoing.append(MessagesPendingOutgoing(
-            id: localID, peerUserID: peerID, body: body, createdAt: now, state: .sending
+            id: localID, peerUserID: peerID, body: body, createdAt: now, state: .sending, reply: reply
         ))
         sendNotices[peerID] = nil
         isSending = true
@@ -943,11 +1130,14 @@ package final class MessagesStore {
             var succeeded = false
             var cancelled = false
             var refreshesDirectory = false
+            var refused = false
+            var replyRefused = false
+            let replyTo = reply?.messageID
             func roundTrip() async -> Result<PokeSendResponse, any Error> {
                 do {
                     return .success(try await self.context.withMobileSessionRetry { session in
                         try await service.sendMessage(
-                            accessToken: session.accessToken, to: peerID, body: body, clientMessageID: localID
+                            accessToken: session.accessToken, to: peerID, body: body, clientMessageID: localID, replyTo: replyTo
                         )
                     })
                 } catch {
@@ -968,6 +1158,7 @@ package final class MessagesStore {
             case .success(let response):
                 let outcome = MessageSendOutcome(response: response)
                 notice = MessagesSendRules.notice(for: outcome, maxLength: response.maxLength)
+                refused = outcome == .invalid
                 succeeded = outcome == .ok
                 // 상대가 자리비움·집중이라 거절했다 — 명부가 낡았다(알았으면 집중은 `focusBlock` 이 막았다). 명부 둘을 다시 받는다(아래).
                 // 상대를 여기서 집중으로 찍지는 않는다(`isPeerFocused` 주석).
@@ -978,6 +1169,11 @@ package final class MessagesStore {
                 if outcome == .senderFocused {
                     self.adoptServerSenderFocused()
                     notice = nil
+                }
+                // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다(글은 들어가지 않았다) — 일반 실패 대신 이 한 줄. 띠는 돌려놓지 않는다.
+                if replyTo != nil, ChatReplyRules.isUnavailable(response.status) {
+                    replyRefused = true
+                    notice = ChatReplyText.unavailable
                 }
                 // 깃발은 **마지막 ok** 가 정한다 — message_id 없는 ok 는 키를 모르는 판이다(서버 되돌림 · 코어가 옛 모양으로 되물었다).
                 // 한 번 선 깃발을 그대로 두면 되돌린 서버에서 재시도가 두 통을 만든다. 거절 status 는 판을 말하지 않으니 건드리지 않는다.
@@ -999,6 +1195,9 @@ package final class MessagesStore {
                 self.rememberUnconfirmedSend(peerID: peerID, body: body, key: localID)
             }
             self.isSending = false
+            if let completion {
+                completion(succeeded ? .sent : refused ? .refused : .failed(notice ?? MessagesSendRules.connectionNotice))
+            }
             if succeeded {
                 if let index = self.pendingOutgoing.firstIndex(where: { $0.id == localID }) {
                     self.pendingOutgoing[index].state = .sent(settledSerial: self.runtime.nextSerial())
@@ -1012,6 +1211,8 @@ package final class MessagesStore {
             // "비어 있을 때만"은 그대로다: 왕복 중에 새로 친 글을 실패한 옛 글이 덮으면 안 된다.
             if restoresDraftOnFailure, self.draft(for: peerID).isEmpty { self.drafts[peerID] = body }
             if !cancelled, let notice { self.sendNotices[peerID] = notice }
+            // 〔답장〕 답장이 거절된 게 아니면 띠도 돌려놓는다 — 글이 돌아온 그 자리에서 다시 누르면 같은 원글에 답한다.
+            if let reply, !replyRefused, self.replyDrafts[peerID] == nil { self.replyDrafts[peerID] = reply }
             if refreshesDirectory {
                 // ★ 둘 다 받는다(겹치기 순서 함정 — `refreshPeopleDirectories`). `target_focused` 문구는 명부가 그 사람을 집중으로 알게 되면
                 //   상태로 넘어간다(`settleFocusNotices` — 두 명부가 각자 끝날 때 부른다).

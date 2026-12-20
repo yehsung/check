@@ -93,6 +93,19 @@ struct GamesMiniGameScreen: View {
                 }
                 .scrollIndicators(.hidden)
                 .gamesDemoScrollAnchor(isDemo: store.context.isDemo)
+                #if DEBUG
+                // 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 brag|brag-sent|daypassed`) — 16번 [자랑하기] 줄 · 자정 넘겨 버린 점수 한 줄.
+                .task {
+                    guard store.context.isDemo, let scene = MobileDemoGroups.scene1027() else { return }
+                    try? await Task.sleep(for: .seconds(2))
+                    switch scene {
+                    case "brag": hub.brag = MiniGameBrag(kind: kind, targetID: "d-minjun", targetName: "민준")
+                    case "brag-sent": hub.brag = MiniGameBrag(kind: kind, targetID: "d-minjun", targetName: "민준", phase: .sent)
+                    case "daypassed": hub.demoSetSubmitNotice(GamesMiniGameText.submitDayPassed)
+                    default: break
+                    }
+                }
+                #endif
             }
             // 열 폭을 못 박는다 — 큰 글자에서 자식 하나가 넓어지면 열 전체가 화면 밖으로 밀렸다(AX 스크린샷 실측).
             .frame(width: width)
@@ -153,6 +166,10 @@ struct GamesMiniGameScreen: View {
                     }
                     rankLabel(rank)
                 }
+            }
+            // 〔1.0.27 · 16번〕 '최고 기록 · 오늘 순위' 줄 바로 아래(안드로이드 판 16 과 같은 자리).
+            if let brag = hub.bragLine(for: kind) {
+                GamesMiniGameBragRow(brag: brag) { hub.sendBrag() }
             }
             // 제출 실패·판 끝남은 조용히 삼키지 않는다(맥과 같다 — 삼키면 "잘 놀았는데 순위표에 없다"가 된다).
             if let notice = hub.submitNotice {

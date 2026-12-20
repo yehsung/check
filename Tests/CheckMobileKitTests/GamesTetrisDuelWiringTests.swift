@@ -657,7 +657,7 @@ enum TetrisWireJSON {
 
         // 막힌 까닭이 **문구 표의 제 이름**으로 옮겨진다(삼항으로 접으면 테트리스가 '오목'으로 읽힌다).
         #expect(GamesBusyGame.tetris.text == .tetris)
-        #expect(GamesBusyGame.allCases.count == 12, "busy 열거가 열둘이 아니다 — 차단 방향을 하나 놓친다(여섯째 ~ 여덟째 방향은 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작, 아홉째 ~ 열두째는 1.0.25 아잉 윷놀이 · 아잉 줄다리기 · 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1)")
+        #expect(GamesBusyGame.allCases.count == 13, "busy 열거가 열셋이 아니다 — 차단 방향을 하나 놓친다(여섯째 ~ 여덟째 방향은 1.0.18 1:1 길건너 · 1:1 알까기 · 아잉 마작, 아홉째 ~ 열두째는 1.0.25 아잉 윷놀이 · 아잉 줄다리기 · 1:1 언덕 드라이브 · 아잉 박치기 축구 1:1, 열셋째는 1.0.27 아잉 탱크 1:1)")
         await harness.tearDown()
     }
 

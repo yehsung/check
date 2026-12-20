@@ -32,6 +32,11 @@ struct MessagesComposerView: View {
         // 〔새 디자인 3단계 · C22〕 칸 = `surface` + 1pt `stroke` · 모서리 `radiusBand` 18(옛 22 캡슐).
         let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
         VStack(alignment: .trailing, spacing: 6) {
+            // 〔답장 · 대표 #d_dOJcVk1DWG3P〕 입력칸 바로 위 띠(집중 · 전송 안내 줄보다 위) — '○○님에게 답장' / 원글 한 줄 / ✕('답장 그만두기').
+            // ✕ 는 띠만 내린다(쓰던 글은 그대로 · 보통 글로 보낸다). 메뉴 [답장]이 걸고 · 다른 말에 또 누르면 바뀌고 · 보내면 내려간다.
+            if let reply = store.replyDraft(for: peerID) {
+                ChatReplyStrip(reply: reply) { store.cancelReply(peerID: peerID) }
+            }
             // 입력칸 위 한 줄(1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(대표 요청 5 "미리 알 수 있게" — [보내기]가 흐린 까닭을 누르기 전에 말한다).
             // 전송 결과보다 앞인 까닭: 결과는 지난 일이고 사유는 지금 일이다(맥 `noticeLine` 과 같은 순서). 한 줄만 그린다 — 높이가 그대로다.
             // 〔1.0.25 · A03〕 내 집중이고 이 폰에서 끌 수 있으면 같은 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(안드로이드 판 10 WP-17).
@@ -115,6 +120,14 @@ struct MessagesComposerView: View {
         .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
         .sheet(isPresented: $stickerSheetShown) {
             MessagesStickerSheet(store: store, peerID: peerID)
+        }
+        // 〔답장〕 [답장]을 누르면 덮개가 닫힌 뒤 입력칸에 커서를 둔다(키보드가 올라온다).
+        .task(id: store.replyFocus) {
+            guard let focus = store.replyFocus, focus.peerID == peerID else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            _ = editor.textView?.becomeFirstResponder()
+            store.replyFocusHandled()
         }
     }
 

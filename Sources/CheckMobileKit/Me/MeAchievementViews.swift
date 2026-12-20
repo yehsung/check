@@ -205,6 +205,8 @@ struct MeAchievementRow: View {
         // 버튼이 있으면 그 버튼이 따로 눌려야 한다(합치면 줄 전체가 한 요소가 돼 버튼 동작이 묻힌다).
         .accessibilityElement(children: state == .claimable ? .contain : .combine)
         .accessibilityLabel(Text(MeText.missionAccessibility(mission)))
+        // 〔1.0.27 · 17번〕 아직 안 한 줄만 — 누르면 그 게임 · 할 일로(찌르기 줄 · 받을 수 있는 줄 · 받은 줄은 그대로 · 새 표시 없음).
+        .modifier(MeMissionRowOpens(destination: store.missionDestination(achievement: mission), store: store))
     }
 
     @ViewBuilder
@@ -257,7 +259,8 @@ struct MeAchievementRow: View {
     @ViewBuilder
     private func captionLine(state: AchievementStatus.RowState, failed: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
-            Text(failed ? MeText.claimFailed : mission.detail)
+            // 〔1.0.27 · F12〕 찌르기 계열의 빈 보조 글은 '맥에서 할 수 있어요'(`MeText.achievementCaption`) — 나머지는 서버 글자 그대로.
+            Text(failed ? MeText.claimFailed : MeText.achievementCaption(series: mission.series, detail: mission.detail))
                 .font(.caption)
                 .foregroundStyle(failed ? MobileTheme.pending : MobileTheme.label3Text)
                 .lineLimit(1)
@@ -282,6 +285,31 @@ struct MeAchievementRow: View {
             case .claimable:
                 EmptyView()
             }
+        }
+    }
+}
+
+// MARK: - 줄 누름(1.0.27 · 17번)
+
+/// 아직 안 한 미션 줄을 누르면 그 게임 · 할 일로 간다(`MeMissionDestination` — 맥 0.4.8 · 안드로이드 판 16 과 같은 표).
+/// 가는 곳이 없는 줄(받을 수 있음 · 받음 · 찌르기 · 꺼진 게임 · 모르는 키)은 아무것도 붙지 않는다. **새 표시는 없다**(인계 '새 표시 없음') —
+/// 읽는 힌트 '하러 가기'와 단추 성질만 더한다. `Button` 으로 감싸지 않는 까닭: 누를 수 있는 줄에는 안쪽 단추가 없지만, 같은 줄이
+/// [받기]가 서는 상태로 바뀔 때 버튼 안 버튼이 되지 않게(잔디 상세 문 `GrassOpensDetail` 과 같은 꼴).
+struct MeMissionRowOpens: ViewModifier {
+    let destination: MeMissionDestination?
+    let store: MeStore
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let destination {
+            content
+                .contentShape(Rectangle())
+                .onTapGesture { store.openMission(destination) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(Text(MeText.missionOpenHint))
+                .accessibilityAction { store.openMission(destination) }
+        } else {
+            content
         }
     }
 }

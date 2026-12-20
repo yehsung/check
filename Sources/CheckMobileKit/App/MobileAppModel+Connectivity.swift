@@ -10,6 +10,8 @@ extension MobileAppModel {
         guard isSceneActive, session.isSignedIn else { return }
         realtime.networkDidReturn()
         now.refresh()
+        // 〔1.0.27 · 2번〕 끊긴 사이 못 닿은 근무 확인 신호를 바로 다시 보낸다(10분 유예 안에 닿아야 근무가 이어진다).
+        now.resendWorkCheckIfOwed()
         games.miniGames.retryPendingSubmitIfAny()
     }
 }

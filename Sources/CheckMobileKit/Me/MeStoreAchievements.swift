@@ -455,7 +455,7 @@ extension MeStore {
         guard context.session.isSignedIn, achievementsAvailable, dailyMissionsAvailable,
               let daily = achievements?.daily, !daily.missions.isEmpty else { return nil }
         // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기) 줄은 없다(받을 수 · 루비 · 배지에서도 빠진다). 서버가 정의를 내렸어도 낡은 응답에 남을 수 있다.
-        let rows = daily.rows(serverNowMs: dailyServerNowMs(daily)).filter { !GamesTakedown.hides($0.game) }
+        let rows = daily.rows(serverNowMs: dailyServerNowMs(daily)).filter { !GamesTakedown.hidesMission($0.game) }
         return rows.isEmpty ? nil : rows
     }
 

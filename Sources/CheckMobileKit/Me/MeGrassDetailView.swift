@@ -22,6 +22,9 @@ struct MeGrassDetailView: View {
     @State private var axis: ContributionAxis
     /// 고른 칸. nil 은 첫 프레임 전이거나 기록이 아예 없을 때뿐이다.
     @State private var selection: ContributionCell?
+    /// 〔1.0.27 · B47〕 값 막대가 그날 근무 구간까지 펼쳐졌나(한 단계 안). 들어올 때(최근 날 자동 선택)는 접힌 채 — 지금 화면과 같다.
+    /// 날짜 칸을 누르면 그날로 고르고 펼치고, 고른 칸을 다시 누르면 접는다. ‹ › 는 펼침을 그대로 두고 날만 옮긴다.
+    @State private var spansExpanded = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     init(store: MeStore, initialAxis: ContributionAxis) {
@@ -108,13 +111,30 @@ struct MeGrassDetailView: View {
 
     private func selectLatest() {
         selection = MeGrassSelection.latest(weeks: store.dailyGrid.weeks, dayCount: store.dailyGrid.days)
+        spansExpanded = false
+        #if DEBUG
+        // 〔1.0.27 · 출시 전 실제 화면〕 캡처 전용(`-AingCheckDemo1027 grass-<며칠 전>` · 라우트 me) — 그날 칸을 고르고 근무 구간을 펼친다.
+        if store.context.isDemo, let scene = MobileDemoGroups.scene1027(), scene.hasPrefix("grass-"),
+           let back = Int(scene.dropFirst(6)), let latest = selection {
+            var week = latest.week, weekday = latest.weekday - back
+            while weekday < 0 { weekday += 7; week -= 1 }
+            selection = ContributionCell(week: week, weekday: weekday)
+            spansExpanded = true
+        }
+        #endif
+    }
+
+    /// 〔1.0.27 · B47〕 칸을 누름: 다른 칸이면 고르고 펼침, 이미 고른 칸이면 펼침을 뒤집는다.
+    private func tap(_ cell: ContributionCell) {
+        spansExpanded = MeGrassSpanToggle.expanded(afterTapping: cell, selection: selection, expanded: spansExpanded)
+        selection = cell
     }
 
     private func select(week: Int, weekday: Int, in work: ContributionGridData) {
         // 미래 칸 탭은 **선택을 유지**한다(비우지 않는다 — 고정 막대가 비면 레이아웃이 흔들려 조준점이 바뀐다).
         // 맥이 isFuture 칸의 호버를 무시하는 것과 같은 규칙이고, 맥의 '떠나면 거둔다'만 옮기지 않는다.
         guard work.level(week: week, weekday: weekday) != nil else { return }
-        selection = ContributionCell(week: week, weekday: weekday)
+        tap(ContributionCell(week: week, weekday: weekday))
     }
 
     // MARK: 위 고정 — 축 세그먼트 + 요일 머리
@@ -273,7 +293,7 @@ struct MeGrassDetailView: View {
     private func listRow(week: Int, weekday: Int, work: ContributionGridData, token: ContributionGridData, tokenUsable: Bool) -> some View {
         let cell = ContributionCell(week: week, weekday: weekday)
         return Button {
-            selection = cell
+            tap(cell)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(MeText.grassDetailDate(weekStart: work.weekStart, week: week, weekday: weekday))
@@ -369,6 +389,9 @@ struct MeGrassDetailView: View {
                 // 막대가 커지면 safeAreaInset 이 알아서 본문을 밀어 준다(줄바꿈도 여기서 산다).
                 .fixedSize(horizontal: false, vertical: true)
             }
+            if spansExpanded, let day = store.dailyGrid.date(week: cell.week, weekday: cell.weekday) {
+                spanList(MeText.grassSpanLines(store.dailyGrid.segments(week: cell.week, weekday: cell.weekday), dayStart: day))
+            }
         } else {
             HStack(spacing: MobileTheme.space2) {
                 Text(emptyBarText(phase: phase))
@@ -384,6 +407,53 @@ struct MeGrassDetailView: View {
                 }
             }
         }
+    }
+
+    /// 〔1.0.27 · B47〕 그날 구간: 얇은 구분선 아래 '09:12 – 12:40' 한 줄씩(시작 순) · 저절로 끝난 구간만 같은 줄 뒤에 까닭 · 넘치면 '외 N개'.
+    /// 글은 맥과 같은 코어 `WorkDaySegmentText`(MeText.grassSpanLines).
+    /// 어느 기기였는지는 보이지 않는다. 근무가 없는 날은 아무것도 안 그린다(값 줄이 이미 '근무 없음').
+    @ViewBuilder
+    private func spanList(_ lines: [MeGrassSpanLine]) -> some View {
+        if !lines.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Rectangle().fill(MobileTheme.separator).frame(height: 0.5)
+                    .padding(.top, MobileTheme.space2)
+                    .padding(.bottom, MobileTheme.space1)
+                    .accessibilityHidden(true)
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    // 한 줄에 들어가면 시각 옆에 까닭, 좁은 화면 · 큰 글자로 넘치면 까닭만 통째로 다음 줄(안드로이드와 같음 · 글은 그대로).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: MobileTheme.space2) {
+                            spanRangeText(line.text)
+                            if let note = line.note { spanNoteText(note) }
+                            Spacer(minLength: 0)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            spanRangeText(line.text)
+                            if let note = line.note { spanNoteText(note).fixedSize(horizontal: false, vertical: true) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(.vertical, 3)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text([line.spoken, line.note].compactMap { $0 }.joined(separator: ", ")))
+                }
+            }
+        }
+    }
+
+    private func spanRangeText(_ text: String) -> some View {
+        Text(text)
+            .font(MobileTheme.number(.subheadline, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(MobileTheme.label)
+            .fixedSize()
+    }
+
+    private func spanNoteText(_ text: String) -> some View {
+        Text(text)
+            .font(.footnote)
+            .foregroundStyle(MobileTheme.label2)
     }
 
     /// 홈과 **같은 문법**(`ContributionGridPhase`) — 두 화면의 빈 상태가 갈리지 않게.

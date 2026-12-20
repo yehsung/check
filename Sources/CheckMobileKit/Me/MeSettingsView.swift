@@ -83,18 +83,9 @@ struct MeSettingsView: View {
             if phase == .active { refreshAuthorization() }
         }
         // 〔새 디자인 §10 · C20〕 로그아웃 확인 = 아래 확인 시트. 문구 · 결과 그대로.
+        // 〔1.0.27 · 9번〕 근무 중이면 세 갈래(근무도 끝내고 · 근무는 두고 · 취소) — `MeSignOutConfirm`.
         .sheet(isPresented: $confirmingSignOut) {
-            AingConfirmSheet(
-                title: MeText.signOutConfirmTitle,
-                message: MeText.signOutConfirmMessage,
-                confirmTitle: MeText.signOut,
-                cancelTitle: "취소",
-                onConfirm: {
-                    confirmingSignOut = false
-                    Task { await store.signOut() }
-                },
-                onCancel: { confirmingSignOut = false }
-            )
+            MeSignOutConfirm(store: store, cancelTitle: "취소") { confirmingSignOut = false }
         }
         // 계정 삭제는 확인 대화상자가 아니라 **시트**다 — 지워지는 것의 목록과 비밀번호 입력이 들어가야 하고, 기권 확인과 같은 이유로
         // 알림창의 재질·시스템 빨강을 피한다(`AingConfirmSheet` 주석). 도는 중에는 시트가 닫히지 않는다.
@@ -303,14 +294,20 @@ struct MeSettingsView: View {
         if let messages = store.context.links.messages, messages.canToggleFocusMode {
             let value = messages.myFocusMode
             let notice = messages.focusModeNotice
+            // 〔1.0.27 · A11〕 서버가 예약을 받을 때(스위치 `focus_schedule_on` 켜짐)만 '시간 정해 두기' 줄.
+            let showsSchedule = messages.focusScheduleAvailable == true
             InsetGroup {
-                GroupRow(divider: notice == nil ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
+                GroupRow(divider: notice == nil && !showsSchedule ? .none : .inset(MobileTheme.cardPadding), minHeight: MobileTheme.rowHeightTwoLine) {
                     toggleRow(
                         title: MessagesFocusText.settingsTitle,
-                        detail: MessagesFocusText.settingsDetail,
+                        // 예약으로 켜져 있으면 설명 자리가 '정한 시간이라 7:00까지 켜져 있어요'(이 줄에만 — 지금 탭 '집중 중' 단추는 그대로).
+                        detail: messages.focusScheduleDetail(now: store.context.clock.now()) ?? MessagesFocusText.settingsDetail,
                         isOn: Binding(get: { value == true }, set: { on in Task { await messages.setMyFocusMode(on) } }),
                         enabled: value != nil && !messages.isSavingFocusMode
                     )
+                }
+                if showsSchedule {
+                    focusScheduleRow(messages, dividerBelow: notice != nil)
                 }
                 if let notice {
                     GroupRow(divider: .none) {
@@ -318,6 +315,38 @@ struct MeSettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    /// 〔1.0.27 · A11〕 집중 모드 줄 바로 아래 '시간 정해 두기 · 평일 22:00 ~ 7:00 ›'(한 단계 안 — 누르면 정하는 화면).
+    private func focusScheduleRow(_ messages: MessagesStore, dividerBelow: Bool) -> some View {
+        GroupRow(divider: dividerBelow ? .inset(MobileTheme.cardPadding) : .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
+            Button {
+                store.context.router.push(MeDestination.focusSchedule, on: .me)
+            } label: {
+                HStack(spacing: MobileTheme.space3) {
+                    Text(FocusScheduleText.row)
+                        .font(MobileTheme.type16)
+                        .foregroundStyle(MobileTheme.label)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: MobileTheme.space2)
+                    Text(FocusScheduleText.summary(messages.focusSchedule))
+                        .font(MobileTheme.type15)
+                        .foregroundStyle(MobileTheme.label2)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(MobileTheme.label3)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: AingButtonMetrics.minimumTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
         }
     }
 
@@ -639,6 +668,12 @@ struct MeSettingsView: View {
                     .buttonStyle(.plain)
                     .disabled(store.isSigningOut || store.isDeletingAccount)
                 }
+                // 〔1.0.27 · 9번〕 근무를 끝내지 못해 로그아웃을 멈췄다 — 로그아웃 줄 바로 아래 한 줄.
+                if let notice = store.signOutNotice {
+                    GroupRow(divider: .inset(MobileTheme.cardPadding)) {
+                        InlineNotice(text: notice, kind: .error)
+                    }
+                }
                 // 계정 삭제 행: 글자만 빨강(`danger`)인 목록 행 — 로그아웃(틴트 캡슐)보다 한 단 낮은 무게. 두 개를 다 캡슐로 두면
                 // 되돌릴 수 없는 쪽이 되돌릴 수 있는 쪽과 같은 무게로 읽힌다. 누르는 곳은 행 전체(44pt — 행의 위아래 여백을 버튼이 갖는다).
                 GroupRow(divider: .none, padding: EdgeInsets(top: 0, leading: MobileTheme.cardPadding, bottom: 0, trailing: MobileTheme.cardPadding)) {
@@ -744,6 +779,47 @@ struct MeSettingsView: View {
     private func refreshAuthorization() {
         guard let push = store.push else { return }
         Task { await push.refreshAuthorization() }
+    }
+}
+/// 로그아웃 확인 시트(설정 · 로그인한 기기 두 곳이 같이 쓴다). 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 이 폰이 연 근무가 열려 있으면
+/// 맥 B08 과 같은 세 갈래 — [근무도 끝내고 로그아웃](지금 쓰는 근무 종료로 서버 근무를 먼저 닫음) · [근무는 두고 로그아웃] · [취소].
+/// 아니면 예전 두 갈래 그대로(글 · 결과 같음). 부품은 같은 확인 시트(`AingConfirmSheet`)다.
+struct MeSignOutConfirm: View {
+    let store: MeStore
+    let cancelTitle: String
+    let dismiss: () -> Void
+
+    var body: some View {
+        if store.signOutAsksAboutWork {
+            AingConfirmSheet(
+                title: MeText.signOutConfirmTitle,
+                message: MeText.signOutWorkingMessage,
+                confirmTitle: MeText.signOutEndingWork,
+                cancelTitle: cancelTitle,
+                secondaryTitle: MeText.signOutKeepingWork,
+                onConfirm: {
+                    dismiss()
+                    Task { await store.signOut(endingWork: true) }
+                },
+                onSecondary: {
+                    dismiss()
+                    Task { await store.signOut() }
+                },
+                onCancel: dismiss
+            )
+        } else {
+            AingConfirmSheet(
+                title: MeText.signOutConfirmTitle,
+                message: MeText.signOutConfirmMessage,
+                confirmTitle: MeText.signOut,
+                cancelTitle: cancelTitle,
+                onConfirm: {
+                    dismiss()
+                    Task { await store.signOut() }
+                },
+                onCancel: dismiss
+            )
+        }
     }
 }
 #endif

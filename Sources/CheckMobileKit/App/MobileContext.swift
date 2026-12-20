@@ -55,6 +55,8 @@ package struct MobileContext {
     /// 코어 아잉 박치기 축구 1:1 스토어(host = 같은 `MobileGomokuHost` — `BumpSoccerDuelStoreHost` 도 `GomokuStoreHost` 의 별명이다).
     /// 맥 68919eac 와 같은 스토어 · 폰은 문 RPC(`bump_soccer_ios_min_build`) · 기기 이름(`ios`)만 바꿔 끼운다.
     package let bumpSoccer: BumpSoccerDuelStore
+    /// 아잉 탱크 1:1(12-18 · 맥과 같은 코어 스토어).
+    package let tankDuel: TankDuelStore
     /// 오목·체스·테트리스 스토어의 호스트(루비 미러 `rubyBalance` 를 나 탭·게임 탭이 함께 읽는다).
     package let gomokuHost: MobileGomokuHost
     /// App Group 저장소(할 일 파일 `storage.todoFileURL(userID:)` · 공용 suite).
@@ -101,7 +103,8 @@ package struct MobileContext {
         appearance: MobileAppearanceStore,
         characters: AppUserCharacterStore,
         duelRooms: DuelRoomStore = DuelRoomStore(),
-        gameSwitches: GameSwitchStore
+        gameSwitches: GameSwitchStore,
+        tankDuel: TankDuelStore = TankDuelStore()
     ) {
         self.service = service
         self.session = session
@@ -121,6 +124,7 @@ package struct MobileContext {
         self.yut = yut
         self.tug = tug
         self.bumpSoccer = bumpSoccer
+        self.tankDuel = tankDuel
         self.gomokuHost = gomokuHost
         self.storage = storage
         self.appInfo = appInfo
@@ -156,6 +160,12 @@ package struct MobileContext {
     @discardableResult
     package func onMessageReaction(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
         realtime.onMessageReaction(handler)
+    }
+
+    /// 〔1.0.27 · A11〕 서버 예약이 내 집중을 바꿈(`focus_update`) 핸들러.
+    @discardableResult
+    package func onFocusUpdate(_ handler: @escaping @MainActor () -> Void) -> MobileRealtimeRegistration {
+        realtime.onFocusUpdate(handler)
     }
 }
 

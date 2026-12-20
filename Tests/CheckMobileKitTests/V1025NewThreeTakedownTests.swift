@@ -11,7 +11,7 @@ import Testing
 /// `games/hill|tank` 링크) + 1:1 자리(문 · 로비 · 깨어남 · 화면 쌓기). 이 묶음은 **내려 둔 동안만** 돈다(목록에서 빼면 저절로 꺼진다).
 @MainActor
 @Suite("1.0.25 — 새 게임 셋 내림(언덕 · 박치기 축구 · 탱크): 칸 · 무리 개수 · 배지 · 초인종 · 문 · 링크 · 미션 · 막은 게임 글 · 순위 칩 · 그림", .serialized,
-       .enabled(if: GamesTakedown.hides(GameBlockKey.hill) && GamesTakedown.hides(GameBlockKey.bumpSoccer) && GamesTakedown.hides("tank")))
+       .enabled(if: GamesTakedown.hides(GameBlockKey.hill) && GamesTakedown.hides(GameBlockKey.bumpSoccer) && GamesTakedown.hidesSolo(.tank)))
 struct V1025NewThreeTakedownTests {
     private static let soccerMatch = "bbbbbbbb-0000-4000-8000-0000000000bb"
     private static let soccerInvite = "dddddddd-0000-4000-8000-0000000000dd"
@@ -19,10 +19,16 @@ struct V1025NewThreeTakedownTests {
 
     @Test("목록 — 언덕(혼자 · 1:1) · 축구 · 탱크가 더해졌다 · 판 이름 · 미션 이름도 같은 키 · 남은 게임은 그대로 · 코어 폰 목록은 그대로")
     func rules() {
-        #expect(GamesTakedown.hidden == ["yut", "tug", "hill", "bump_soccer", "tank"])
-        for name in ["hill", "hill_duel", "daily_hill", "daily_hill_duel", "bump_soccer", "daily_bump_soccer", "tank", "daily_tank"] {
+        // 〔1.0.27〕 윷놀이 · 줄다리기는 다시 열었다(#d_uplcKyndgOiX) — 남은 내림은 언덕 · 축구(탱크는 혼자 판만 — 아래 `hiddenSolo`).
+        #expect(GamesTakedown.hidden == ["hill", "bump_soccer"])
+        for name in ["hill", "hill_duel", "daily_hill", "daily_hill_duel", "bump_soccer", "daily_bump_soccer"] {
             #expect(GamesTakedown.hides(name), "\(name) 을 못 거른다")
         }
+        // 〔12-18〕 탱크는 혼자 판만 내렸다(대표 #d_ykh6WskGW6Vy '경쟁만') — 혼자 미션은 숨고, 키 `tank` · 1:1(`tank_duel`)은 산다(서버 스위치를 따른다).
+        #expect(GamesTakedown.hiddenSolo == [.tank])
+        #expect(GamesTakedown.hidesMission("tank") && GamesTakedown.hidesMission("daily_tank"), "혼자 탱크 미션을 못 거른다")
+        #expect(!GamesTakedown.hides("tank") && !GamesTakedown.hides("tank_duel") && !GamesTakedown.hidesMission("daily_tank_duel"),
+                "탱크 1:1 까지 숨긴다")
         for name in ["timing_bar", "flappy", "tetris", "crossy", "tetris_duel", "crossy_duel", "gomoku", "chess", "reversi", "alkkagi",
                      "rummy", "mahjong", "daily_gomoku", "daily_tetris_duel", "all"] {
             #expect(!GamesTakedown.hides(name), "\(name) 까지 숨긴다")
@@ -32,21 +38,27 @@ struct V1025NewThreeTakedownTests {
         #expect(MiniGameKind.phoneCases == [.timingBar, .flappy, .tetris, .crossy, .hill, .tank], "기준선: 코어 폰 목록을 건드렸다")
         // 칸 그림 받기도 같은 한 곳을 따른다(내린 게임 그림은 묻지 않는다 · 남은 게임 그림은 그대로 묻는다).
         let art = GamesHubArtRules.artKeys()
-        #expect(!art.contains("hill") && !art.contains("tank") && !art.contains("bump_soccer"), "내린 게임 그림을 받는다: \(art)")
+        #expect(!art.contains("hill") && !art.contains("bump_soccer"), "내린 게임 그림을 받는다: \(art)")
+        #expect(art.contains("tank"), "탱크 1:1 칸 그림을 안 받는다: \(art)")
         #expect(["timing", "flappy", "tetris", "crossy", "gomoku", "chess", "alkkagi", "reversi", "rummy", "mahjong"].allSatisfy(art.contains),
                 "남은 게임 그림까지 뺐다: \(art)")
         // '새 게임' 딱지(B15 — since)를 단 칸은 모두 내린 게임이다 → 남은 칸에 '새 게임' 딱지가 하나도 서지 않는다.
+        // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기는 1.0.27 에서 다시 선다 — since(12-11) 14일 안이면 '새 게임' 딱지도 단다.
         let fresh = GamesHubCatalog.entries.filter { $0.since != nil }.map(\.id)
-        #expect(GamesHubCatalog.entries.filter { $0.since != nil }.allSatisfy { GamesTakedown.hides($0.blockKey) }, "남은 칸에 '새 게임' 딱지가 선다: \(fresh)")
+        // 〔1.0.27〕 다시 연 윷 · 줄다리기와 새로 내는 탱크 1:1 만 딱지가 설 수 있다(서버 스위치가 켜질 때까지는 칸 자체가 숨는다).
+        #expect(GamesHubCatalog.entries.filter { $0.since != nil && !GamesTakedown.hidesEntry($0) }.map(\.id) == ["yut", "tug", "tank.duel"],
+                "'새 게임' 딱지를 달 수 있는 남은 칸은 다시 연 윷 · 줄다리기와 탱크 1:1 뿐이다: \(fresh)")
     }
 
     @Test("막은 게임 글 — 체크 줄 · 읽기만 요약 · 가입 전 한 줄이 언덕 · 축구 이름을 말하지 않는다 · '외 N개'에도 안 센다")
     func blockTexts() {
-        #expect(GamesTakedown.shownBlockKeys.map(\.key) == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong"],
+        #expect(GamesTakedown.shownBlockKeys.map(\.key) == ["tetris", "crossy", "gomoku", "chess", "reversi", "alkkagi", "rummy", "mahjong", "yut", "tug", "tank"],
                 "체크 줄: \(GamesTakedown.shownBlockKeys.map(\.key))")
         #expect(GamesTakedown.preJoinLine(["hill"]) == nil, "언덕만 막은 그룹에 줄이 선다")
         #expect(GamesTakedown.preJoinLine(["bump_soccer"]) == nil, "축구만 막은 그룹에 줄이 선다")
-        #expect(GamesTakedown.preJoinLine(["hill", "bump_soccer", "yut", "tug"]) == nil)
+        #expect(GamesTakedown.preJoinLine(["hill", "bump_soccer"]) == nil)
+        // 〔12-18 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기 이름은 다시 말한다.
+        #expect(GamesTakedown.preJoinLine(["hill", "bump_soccer", "yut", "tug"]) == "아잉 윷놀이·아잉 줄다리기는 이 그룹 사람끼리 할 수 없어요")
         #expect(GamesTakedown.preJoinLine(["gomoku", "hill", "bump_soccer", "chess"]) == "오목·체스는 이 그룹 사람끼리 할 수 없어요")
         #expect(GamesTakedown.preJoinLine(["tetris", "crossy", "gomoku", "chess", "hill", "bump_soccer"])
                 == "테트리스·길건너 아잉이·오목 외 1개는 이 그룹 사람끼리 할 수 없어요", "내린 게임을 '외 N개'에 센다")
@@ -95,19 +107,21 @@ struct V1025NewThreeTakedownTests {
 
         let tiles = games.hubTiles
         let ids = tiles.map(\.id)
-        for gone in ["hill", "tank", "hill.duel", "bump_soccer", "yut", "tug"] { #expect(!ids.contains(gone), "내린 게임 칸이 섰다: \(gone) · \(ids)") }
+        for gone in ["hill", "tank", "hill.duel", "bump_soccer"] { #expect(!ids.contains(gone), "내린 게임 칸이 섰다: \(gone) · \(ids)") }
         // 무리 머리 개수 · 줄 차례(빈 자리 없이 목록 차례 그대로).
         #expect(tiles.filter { $0.entry.group == .solo }.map(\.id) == ["timing_bar", "flappy", "tetris", "crossy"])
-        #expect(tiles.filter { $0.entry.group == .duel }.map(\.id) == ["gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi"])
+        #expect(tiles.filter { $0.entry.group == .duel }.map(\.id) == ["gomoku", "chess", "tetris.duel", "crossy.duel", "alkkagi", "reversi", "yut", "tug"])
         #expect(tiles.filter { $0.entry.group == .multi }.map(\.id) == ["rummy", "mahjong"])
         #expect(games.hubLiveTile(tiles) == nil, "내린 게임 판이 진행 중 띠에 선다")
-        #expect(tiles.allSatisfy { $0.state.badge != .newGame }, "남은 칸에 '새 게임' 딱지가 섰다")
+        #expect(tiles.filter { !["yut", "tug"].contains($0.id) }.allSatisfy { $0.state.badge != .newGame }, "남은 칸에 '새 게임' 딱지가 섰다")
         // '새 게임' 14일 안(12-14 서울 = 4일째)으로 시계를 옮겨도 남은 칸에 딱지가 없다(기준선: 그날 언덕 칸이면 딱지 — `GamesHubCatalog.isNew`).
         let target = try #require(ISO8601DateFormatter().date(from: "2026-12-13T15:30:00Z"))
         harness.clock.advance(target.timeIntervalSince(harness.clock.now))
         let today = GamesHubCatalog.seoulDay(epochSeconds: model.context.clock.now().timeIntervalSince1970)
         #expect(GamesHubCatalog.isNew(try #require(GamesHubCatalog.entry("hill")), today: today), "기준선: 시계가 '새 게임' 14일 안으로 안 갔다")
-        #expect(!games.hubTiles.contains { $0.state.badge == .newGame || $0.facts.isNew }, "14일 안 날짜에 남은 칸에 '새 게임'이 섰다")
+        // 〔12-18〕 다시 연 윷 · 줄다리기(since 12-11)는 그날 '새 게임'이 선다 — 그 둘 말고는 없다.
+        #expect(Set(games.hubTiles.filter { $0.state.badge == .newGame || $0.facts.isNew }.map(\.id)) == ["yut", "tug"],
+                "14일 안 날짜에 '새 게임' 칸: \(games.hubTiles.filter { $0.facts.isNew }.map(\.id))")
 
         model.hillDuel.lobby = nil
         model.bumpSoccer.lobby = nil
@@ -191,11 +205,12 @@ struct V1025NewThreeTakedownTests {
             #expect(!line.contains("언덕") && !line.contains("축구"), "내 방 한 줄이 내린 게임 이름을 말한다: \(line)")
         }
 
-        // 체스 규칙 시트 '한 사람 한 판' — 남은 여덟만 말하고 조사는 마지막 이름(아잉 마작 → '은')을 따른다.
+        // 체스 규칙 시트 '한 사람 한 판' — 남은 열을 말하고 조사는 마지막 이름(아잉 줄다리기 → '는')을 따른다(12-18 윷 · 줄 다시 엶).
         let oneMatch = try #require(ChessPhoneRuleLine.all().first { $0.title == "한 사람 한 판" }?.detail)
-        #expect(oneMatch.hasPrefix("체스·오목·1:1 테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작은 한 번에 한 판만 할 수 있어요."),
+        // 〔12-18〕 아잉 탱크 1:1 은 내림이 아니라 스위치를 따르므로 이름이 남는다(맨 뒤 — 조사는 '탱크'를 따라 '는').
+        #expect(oneMatch.hasPrefix("체스·오목·1:1 테트리스·아잉 큐브·아잉 뒤집기·1:1 길건너·1:1 알까기·아잉 마작·아잉 윷놀이·아잉 줄다리기·아잉 탱크는 한 번에 한 판만 할 수 있어요."),
                 "규칙 줄: \(oneMatch)")
-        for name in ["언덕", "축구", "윷놀이", "줄다리기"] { #expect(!oneMatch.contains(name), "규칙 줄이 내린 게임(\(name))을 말한다: \(oneMatch)") }
+        for name in ["언덕", "축구"] { #expect(!oneMatch.contains(name), "규칙 줄이 내린 게임(\(name))을 말한다: \(oneMatch)") }
         #expect(ChessPhoneText.topicParticle("아잉 마작") == "은" && ChessPhoneText.topicParticle("아잉 박치기 축구") == "는",
                 "기준선: 조사가 받침을 따르지 않는다")
 
@@ -267,7 +282,7 @@ struct V1025NewThreeTakedownTests {
         // 체스 + 언덕 + 축구를 막은 그룹: 켰다 끄면 체스만 빠지고 내린 둘은 남는다(줄이 없어 되살릴 길이 없으니 지우면 안 된다).
         #expect(GamesTakedown.keptWhenAllOff(["chess", "hill", "bump_soccer"]) == GameBlockKey.normalized(["hill", "bump_soccer"]))
         // 내린 키만 막은 그룹: 켰다 끈 값이 저장 값과 같다 → [저장]이 꺼져 있다(화면은 normalized(current) == saved 로 가른다).
-        let onlyHidden = GameBlockKey.normalized(["hill", "yut"])
+        let onlyHidden = GameBlockKey.normalized(["hill", "bump_soccer"])
         #expect(GameBlockKey.normalized(GamesTakedown.keptWhenAllOff(onlyHidden)) == onlyHidden)
         // 보이는 게임만 막은 그룹: 끄면 빈다(그전과 같다).
         #expect(GamesTakedown.keptWhenAllOff(["gomoku", "chess"]).isEmpty)

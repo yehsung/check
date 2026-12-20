@@ -81,6 +81,9 @@ struct GamesAlkkagiMatchView: View {
                     onCancel: { confirmingResign = false }
                 )
             }
+            // 〔1.0.27 · 3번〕 판이 끝나기 전 뒤로 → '판을 나갈까요?' 먼저.
+            .modifier(GamesDuelLeaveGuard(asks: GamesDuelLeaveRules.asksAlkkagi(isFinished: state.phase == .finished),
+                                          router: store.context.router))
         }
     }
 

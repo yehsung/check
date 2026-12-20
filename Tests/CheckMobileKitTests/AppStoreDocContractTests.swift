@@ -640,6 +640,12 @@ struct AppStoreDocContractTests {
         let urls = try Self.section(of: doc, heading: "### 4.1 지금 값")
         #expect(urls.contains(MeText.privacyPolicyURL.absoluteString) && urls.contains(MeText.termsOfServiceURL.absoluteString))
         #expect(urls.contains("https://aing-check.vercel.app") && urls.contains("#d_ON6kUqxzfy9m") && urls.contains("#d_JgbxZbRY8q3j"))
+        // 1.0.27 — 지원 · 마케팅 URL 을 새 홈페이지 주소로(대표 #d_LCBeItklxsfC). 두 줄 모두 새 주소와 결정 번호를 적는다.
+        for label in ["지원 URL", "마케팅 URL"] {
+            let row = try Self.row(in: urls, containing: label)
+            #expect(row[1].contains("**1.0.27 제출 때 `https://aing-check.com`**") && row[2].contains("#d_LCBeItklxsfC"),
+                    "§4.1 \(label) 줄이 1.0.27 새 주소를 적지 않았다: \(row)")
+        }
         #expect(!urls.contains("처리방침 링크가 없다"), "지금 값 절이 옛 상태(앱에 처리방침 링크 없음)를 말한다")
         let old = try #require(doc.range(of: "### 4.2 첫 출시 전 비교"), "옛 비교가 기록 절로 갈리지 않았다")
         let stale = try #require(doc.range(of: "앱 화면에는 처리방침 링크가 없다"))

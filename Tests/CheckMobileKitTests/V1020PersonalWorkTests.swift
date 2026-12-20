@@ -43,6 +43,8 @@ struct V1020PersonalWorkTests {
         #expect(!h.store.canEditGoalHere, "개인에게 목표 연필이 섰다")
 
         h.server.override("rpc.work_phone_start", .json(Self.started))
+        // 〔1.0.27 · 7번〕 시작 뒤 서버는 근무 중이라고 답한다 — 단추 아래 안내는 그 상태를 따른다(근무 안 함으로 읽히면 '시작했어요'를 걷는다).
+        h.server.override("rpc.my_work_state", .json(#"{"status":"ok","open_session":{"id":"s9","started_at":"2026-09-17T05:05:00+00:00","source":"phone"},"today_seconds":600,"week_seconds":7200,"presence":"working","stale":false}"#))
         await h.store.clockIn()
         #expect(h.requests("rpc.work_phone_start").count == 1, "그룹 없는 개인의 시작이 나가지 않았다")
         #expect(h.store.workNotice == NowText.workStarted)

@@ -1032,7 +1032,7 @@ import Testing
                 "테트리스 칸 그림이 비어 있다")
         // 〔B15〕 칸마다 오늘(서울 날)을 넘겨 '새 게임'을 붙인다 — 도는 목록은 그대로 공용 목록.
         // 〔12-11 내림〕 내린 게임(`GamesTakedown`)만 걸러 낸 공용 목록 — 테트리스는 내린 목록에 없다.
-        #expect(hub.contains("GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }"),
+        #expect(hub.contains("GamesHubCatalog.entries.filter { !GamesTakedown.hidesEntry($0) }.compactMap { hubTile($0, today: today) }"),
                 "칸이 공용 목록을 안 돈다")
         #expect(!GamesTakedown.hides("tetris"), "테트리스가 내린 목록에 들었다")
         #expect(hub.contains("guard kind.isPhoneSupported else { return nil }"), "칸이 폰 목록을 안 거른다")

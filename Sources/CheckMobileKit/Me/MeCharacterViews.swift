@@ -490,6 +490,12 @@ struct MeCharacterPickerView: View {
             .padding(.vertical, MobileTheme.rowSpacing)
         }
         .background(MobileTheme.background.ignoresSafeArea())
+        #if DEBUG
+        // 〔1.0.27〕 캡처 전용(`-AingCheckDemo1027 snowman`) — 맨 아래(눈사람 잠긴 칸)부터 보인다.
+        .defaultScrollAnchor(MobileDemoGroups.scene1027() == "snowman" ? .bottom : nil)
+        .defaultScrollAnchor(MobileDemoGroups.scene1027() == "snowman" ? .bottom : nil, for: .sizeChanges)
+        .contentMargins(.bottom, MobileDemoGroups.scene1027() == "snowman" ? 90 : 0, for: .scrollContent)
+        #endif
         .navigationTitle(MeText.pickerTitle)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.charactersDidAppear() }

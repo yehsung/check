@@ -321,6 +321,8 @@ private struct GroupBadgePhoto<Loading: View, Failed: View>: View {
 
 /// 그룹이 0개일 때 그룹 카드 자리(보완 (2)): '혼자서도 돼요' · 코드 넣기 · 공개 그룹 찾기 · 새 그룹 만들기 · '근태 관리용이 아니에요'.
 struct GroupSoloCard: View {
+    /// 〔1.0.27 · 20번〕 가입 승인을 기다리는 그룹 한 줄(`GroupsRules.soloPendingLine`) — 카드 맨 위 · 글만(누름 없음). nil 이면 줄 없음.
+    var pendingLine: String? = nil
     var onEnterCode: () -> Void = {}
     /// nil 이면 '공개 그룹 찾기' 단추를 두지 않는다(목록 함수가 없음 — 명세 7-1).
     var onFind: (() -> Void)?
@@ -328,6 +330,13 @@ struct GroupSoloCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let pendingLine {
+                Text(pendingLine)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(MobileTheme.label2)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(GroupsText.soloTitle).font(.headline).foregroundStyle(MobileTheme.label)
             ForEach(GroupsText.soloLines, id: \.self) { line in
                 Label(line, systemImage: "checkmark").font(.footnote).foregroundStyle(MobileTheme.label2)

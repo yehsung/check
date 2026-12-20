@@ -87,6 +87,12 @@ struct GamesGomokuChatDrawer: View {
         }
         .padding(.horizontal, 8)
         .animation(.easeOut(duration: 0.2), value: isExpanded)
+        // 〔1.0.27 · B13〕 판이 열리면 빠른 문구 목록을 한 번 받는다(세션마다 한 번 — 받았으면 스토어가 다시 안 부른다 · 실패면 여덟 그대로).
+        // group 모드만(맥과 같다 — legacy 는 앱 여덟 문구). id 는 Bool 하나라 그리기마다 바뀌지 않는다(.task·.id 고리 없음).
+        .task(id: store.duelGroup.isGroupMode) {
+            guard store.duelGroup.isGroupMode else { return }
+            await store.refreshQuickPhrases()
+        }
         .onChange(of: inputFocused) { _, focused in
             if focused { isExpanded = true }
         }
@@ -275,7 +281,7 @@ struct GamesGomokuChatDrawer: View {
         if typeSize.isAccessibilitySize, isExpanded {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(GomokuQuickPhrase.allCases, id: \.rawValue) { phrase in quickChip(phrase) }
+                    ForEach(store.duelGroup.quickPhrases) { phrase in quickChip(phrase) }
                 }
             }
             .frame(maxHeight: 200)
@@ -283,7 +289,7 @@ struct GamesGomokuChatDrawer: View {
             HStack(spacing: 6) {
                 ScrollView(.horizontal) {
                     HStack(spacing: 6) {
-                        ForEach(GomokuQuickPhrase.allCases, id: \.rawValue) { phrase in quickChip(phrase) }
+                        ForEach(store.duelGroup.quickPhrases) { phrase in quickChip(phrase) }
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -292,9 +298,11 @@ struct GamesGomokuChatDrawer: View {
         }
     }
 
-    private func quickChip(_ phrase: GomokuQuickPhrase) -> some View {
+    /// 〔1.0.27 · 미룬 일 B13〕 알약 = 서버 정본 문구(`duel_quick_phrases()` — 받기 전 · 실패 · 함수 없음이면 지금 여덟 문구 그대로).
+    /// 보낼 때는 문구 **id**(오목 코드 자리 — 여덟 문구의 id 는 지금 코드와 같다). 맥 `GomokuPanel` 빠른 문구와 같은 길.
+    private func quickChip(_ phrase: DuelQuickPhrase) -> some View {
         Button {
-            store.sendQuick(phrase)
+            store.sendQuickPhrase(phrase)
         } label: {
             Text(phrase.text)
                 .font(.subheadline)

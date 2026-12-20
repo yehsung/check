@@ -209,9 +209,35 @@ extension MeStore {
 
     // MARK: 계정
 
-    package func signOut() async {
+    /// 〔1.0.27 · 9번〕 로그아웃을 물을 때 근무도 물어야 하는가 — 지금 탭이 '근무 중'이다(`MeSignOutRules`).
+    package var signOutAsksAboutWork: Bool {
+        #if DEBUG
+        // 〔1.0.27 · 9번〕 캡처 전용(`-AingCheckDemo1027 signout`) — 설정으로 바로 들어온 데모는 근무 상태를 아직 안 읽었다.
+        if context.isDemo, MobileDemoGroups.scene1027() == "signout" { return true }
+        #endif
+        guard let now = context.links.now else { return false }
+        return MeSignOutRules.asksAboutWork(isWorkOpen: now.isMyWorkOpen)
+    }
+
+    /// 로그아웃. `endingWork` 면(〔1.0.27 · 9번〕 '근무도 끝내고 로그아웃') 지금 쓰는 근무 종료(`NowStore.clockOut`)로 서버 근무를 먼저 닫는다 —
+    /// 못 닫았으면(연결 · 실패) 로그아웃하지 않고 한 줄로 알린다(근무가 열린 채 나가지 않게 — 맥 B08 이 못 보낸 기록을 버리지 않고 멈추는 것과 같은 뜻).
+    package func signOut(endingWork: Bool = false) async {
         guard context.session.isSignedIn, !isSigningOut else { return }
         isSigningOut = true
+        signOutNotice = nil
+        if endingWork, let now = context.links.now, now.isMyWorkOpen {
+            let generation = context.session.generation
+            await now.clockOut()
+            guard context.session.generation == generation else {
+                isSigningOut = false
+                return
+            }
+            if now.isMyWorkOpen {
+                signOutNotice = MeText.signOutWorkStopFailed
+                isSigningOut = false
+                return
+            }
+        }
         // 아잉 큐브 판·방 중이면 `rummy_leave`(최대 2초)를 먼저 보낸다 — 세션을 먼저 지우면 이탈 요청이 토큰 없이 떠나 판이
         // '플레이 중'으로 남는다(맥 `signOutLeavingRummy` 와 같다). 놀던 기기는 아무것도 안 보낸다.
         let generation = context.session.generation
@@ -315,4 +341,11 @@ extension MeStore {
     package var versionLine: String {
         MeText.versionLine(version: context.appInfo.version, build: context.appInfo.build)
     }
+}
+
+/// 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 근무 중 로그아웃 판정(순수 — 맥 스위트가 잰다).
+package enum MeSignOutRules {
+    /// 근무도 물어야 하는가 — 지금 근무 중이다(어느 기기가 열었든 — 안드로이드 판 16 과 같은 문 '근무 중이 아니면 지금 확인창 그대로').
+    /// 고르는 것은 사람이다: [근무는 두고 로그아웃]이면 근무는 예전처럼 그대로 남는다.
+    package static func asksAboutWork(isWorkOpen: Bool) -> Bool { isWorkOpen }
 }

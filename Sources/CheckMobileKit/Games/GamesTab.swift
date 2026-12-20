@@ -48,6 +48,9 @@ struct GamesTab: View {
                         await store.bumpSoccer.refreshDoor(force: true)
                         if store.bumpSoccer.doorOpen { await store.bumpSoccer.loadLobby(users: false) }
                     }
+                    // 아잉 탱크 1:1 — 같은 길(문 `tank_duel_ios_min_build` 를 먼저 다시 읽는다).
+                    await store.tankDuel.refreshDoor(force: true)
+                    if store.tankDuel.doorOpen { await store.tankDuel.loadLobby(users: false) }
                 }
                 .navigationDestination(for: GamesDestination.self) { destination in
                     switch destination {
@@ -97,6 +100,9 @@ struct GamesTab: View {
                     case .bumpSoccer:
                         // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `bumpSoccerScreenDidDisappear()` 가 돌고 단추가 풀린다).
                         GamesSoccerScreen(store: store)
+                    case .tankDuel:
+                        // 판 값을 여기서 읽지 않는다(위와 같은 까닭 — 다시 세워지면 `tankDuelScreenDidDisappear()` 가 돌고 이동이 풀린다).
+                        GamesTankDuelScreen(store: store)
                     case .group(let group):
                         // 무리 전체 화면(GAMES-HUB §1-8 — 무리 머리를 누름).
                         GamesHubGroupScreen(store: store, group: group)
@@ -115,6 +121,7 @@ struct GamesTab: View {
             applyDemoRummyRoute()
             applyDemoReversiRoute()
             applyDemoPhone1018Route()
+            applyDemoTankDuelRoute()
             applyDemoSeed()
         }
         // 라우트 계기에서도 꺼낸다 — 탭 막대가 이 탭을 **먼저** 마운트했으면 깃발이 서기 전에 onAppear 가 끝난다.
@@ -125,6 +132,7 @@ struct GamesTab: View {
             applyDemoRummyRoute()
             applyDemoReversiRoute()
             applyDemoPhone1018Route()
+            applyDemoTankDuelRoute()
         }
     }
 
@@ -175,6 +183,13 @@ struct GamesTab: View {
         guard let route = store.demoPhone1018Route else { return }
         store.context.router.push(route.scene.destination, on: .games)
         #endif
+    }
+
+    /// 데모 스크린샷 전용: 시작 라우트가 아잉 탱크 1:1 장면이면 그 화면을 쌓는다(같은 규약 · 폰 1.0.27). 판 진행 · 결과는 화면이 고른다
+    /// (`GamesTankDuelScreen` — `MobileDemoTankDuelRoute.showsBoard`).
+    private func applyDemoTankDuelRoute() {
+        guard store.consumePendingDemoTankDuelScreen() else { return }
+        store.context.router.push(GamesDestination.tankDuel, on: .games)
     }
 
     /// 데모 스크린샷 전용: 로비를 다녀온 상태(`visited`) — 허브 자체는 로비를 부르지 않는다(새 조회 없음).

@@ -231,7 +231,7 @@ struct V1025GroupChatMentionStoreTests {
     }
 
     private static func mentions(_ write: GroupWrite?) -> [String]? {
-        guard case .chatSend(_, _, _, let mentions) = write else { return nil }
+        guard case .chatSend(_, _, _, let mentions, _) = write else { return nil }
         return mentions
     }
 
@@ -525,7 +525,7 @@ struct V1025GroupChatMentionViewContractTests {
         #expect(views.contains("mentionBody:mentionBody,mentions:message.mentions,onOpenMention:openMention,callsMe:message.callsMe"))
         #expect(views.contains(".accessibilityValue(Text(message.callsMe?GroupChatMentionText.mentionsMe:\"\"))"))
         #expect(views.contains("ForEach(mentionActions,id:\\.self){mentioninButton(mention.title){onOpenMention(mention.userID,mention.fallbackName)}}"))
-        #expect(views.contains("bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending,mentionBody:raw)"))
+        #expect(views.contains("bubbleText(AingStickerText.preview(for:raw),raw:raw,isPending:message.isPending,mentionBody:raw,onLongPress:open)"))
         #expect(views.contains("ifrow.mentionsUnread{Text(verbatim:\"@\")"))
         #expect(views.contains(".accessibilityValue(Text(GroupsRules.chatRowMentionValue(row)??\"\"))"))
         #expect(views.contains("person=PersonProfileKey(userID:userID,fallbackName:name,groupID:groupID,origin:.groupChat)"))

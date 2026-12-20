@@ -207,7 +207,9 @@ package enum GroupsServerMapping {
                                      mentions: message.mentionRanges,
                                      callsMe: message.callsMe && !isMine,
                                      // 〔1.0.25 · 반응〕 아는 키 · 수 1 이상 · 표 차례(가린 글은 없음 — 공용 `reactionChips`).
-                                     reactions: message.reactionChips)
+                                     reactions: message.reactionChips,
+                                     // 〔답장 · 계약 §2〕 원글 요약(가린 글은 없음 — 공용 `reply`).
+                                     reply: message.reply)
     }
 
     /// 프로필 사진 주소 — http(s) 만(빈 글 · 다른 꼴은 사진 없음 = 기본 그림).

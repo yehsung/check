@@ -149,6 +149,12 @@ package final class GamesMiniGameHub {
     package private(set) var isPublic = true
     /// 제출 실패·판 끝남 안내 한 줄.
     package private(set) var submitNotice: String?
+    #if DEBUG
+    /// 〔1.0.27〕 데모 캡처 전용 — 결과 칸 실패 한 줄을 세운다.
+    package func demoSetSubmitNotice(_ text: String?) { submitNotice = text }
+    #endif
+    /// 〔1.0.27 · 16번〕 오늘 순위에서 앞질렀을 때 결과 칸의 [자랑하기] 한 줄(GamesMiniGameBrag.swift). 새 판 · 화면 닫기 · 로그아웃이면 걷는다.
+    package internal(set) var brag: MiniGameBrag?
     /// 로컬 최고(계정별 — 관찰용 미러). 읽기는 `best(for:)`.
     package private(set) var localBest: [MiniGameKind: Int] = [:]
 
@@ -304,6 +310,7 @@ package final class GamesMiniGameHub {
         }
         controller = nil
         activeKind = nil
+        brag = nil
     }
 
     /// 장면이 앞에서 물러난다(`.inactive` — 전화 수신 · 제어 센터 · 앱 전환기). 도는 판을 얼린다.
@@ -334,6 +341,7 @@ package final class GamesMiniGameHub {
     package func reset() {
         resetGeneration &+= 1
         roundGeneration &+= 1
+        brag = nil
         stopPauseTasks()
         resetPauseClock()
         // 얼려 둔 판의 임시 항목도 함께 지운다 — 로그아웃은 그 판을 버리는 자리다(`abandon()` 과 같은 뜻).
@@ -441,6 +449,8 @@ package final class GamesMiniGameHub {
     /// 판이 시작됐다(엔진 onStarted). 쓸 만한 토큰이 없을 때만 받는다 — 게임은 기다리지 않는다.
     package func beginRound(kind: MiniGameKind) {
         resetPauseClock()
+        // 〔1.0.27 · 16번〕 자랑하기 줄은 그 판의 결과 몫이다 — 새 판이 시작되면 걷는다.
+        brag = nil
         // 판 벽시계 상한은 **가드보다 먼저** 건다: 순위 공정성 장치라 공개 여부·로그인과 무관하다.
         // 기존 두 게임은 nil(판이 스스로 끝나거나 자동잠금이 판을 얼린다 — `GamesStore.wantsIdleTimerDisabled`).
         // **길건너도 nil 이다**(폰 1.0.15 D4): `CrossyGame.idleLimit` 9초가 가만히 있는 판을 이미 죽이므로
@@ -717,6 +727,11 @@ package final class GamesMiniGameHub {
         //   `token_used` 를 돌려준다. 즉 이 응답을 받는 경우는 **응답만 유실된 첫 제출의 재시도**뿐이고,
         //   그때 점수는 이미 올라가 있다. 이걸 거절로 그리면 올라간 점수를 "못 올렸어요"라고 말하는 거짓말이 된다.
         if response.status == "ok" || response.status == "token_used" {
+            // 〔1.0.27 · 16번〕 제출 전 오늘 순위 = 화면이 쥐고 있던 것(받은 적이 없으면 견주지 않는다 — 줄 없음).
+            let bragBefore: [MiniGameBoardEntry]? = response.status == "ok" && response.improved == true
+                && boards[kind]?.loaded == true ? boards[kind]?.entries : nil
+            let bragArgs = rankArgs
+            let bragReset = resetGeneration
             if let best = response.bestScore { raiseLocalBest(kind, to: best) }
             removePendingSubmit(id: entry.id)
             // 이 게임의 역대 표는 이제 낡았다(새 개인 최고가 들어갔을 수 있다) — 아래에서 바로 다시 받거나,
@@ -732,6 +747,10 @@ package final class GamesMiniGameHub {
             context.links.me?.refreshAchievementsAfterGameResult(game: kind.rawValue)
             // 순위 재조회는 **화면을 떠난 뒤에도** 한다(activeKind 로 막으면 뒤로가기로 끝낸 판이 반영되지 않는다).
             await loadBoard(kind, withWinner: false)
+            // 〔1.0.27 · 16번〕 다시 읽은 오늘 순위와 견줘 앞지른 사람이 있으면 결과 칸에 [자랑하기] 한 줄(범위 칩이 그 사이 바뀌었으면 견주지 않는다).
+            if let bragBefore, bragArgs == rankArgs, bragReset == resetGeneration {
+                noteBragAfterSubmit(kind: kind, before: bragBefore)
+            }
             // 역대는 **[역대] 를 보는 중일 때만**, 오늘 순위 뒤에 받는다(맥 `reloadsBoard, miniGameBoardScope == .allTime` 와 같은 자리).
             if boardScope == .allTime { await performLoadAllTimeBoard(kind) }
             return
@@ -1393,7 +1412,7 @@ package final class GamesMiniGameHub {
         defaults.removeObject(forKey: tankCheckpointKey(userID: owner))
     }
 
-    private var myUserID: String? { context.session.session?.userID.lowercased() }
+    var myUserID: String? { context.session.session?.userID.lowercased() }
 
     private func loadLocalBest(_ kind: MiniGameKind) {
         let stored = max(0, context.storage.defaults.integer(forKey: Self.bestKey(userID: myUserID, kind: kind)))

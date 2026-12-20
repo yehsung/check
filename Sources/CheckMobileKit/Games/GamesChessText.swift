@@ -169,6 +169,8 @@ package enum ChessPhoneText {
         case tug
         /// 아잉 박치기 축구 1:1(폰 1.0.24 후보). 이름 글자는 코어 `BumpSoccerNoticeText.gameName` 한 곳(맥과 같은 출처).
         case bumpSoccer
+        /// 아잉 탱크 1:1(12-18). 이름 글자는 코어 `TankDuelNoticeText.gameName` 한 곳(맥과 같은 출처).
+        case tankDuel
 
         /// 게임 이름("오목" · "체스" · "1:1 테트리스" · "아잉 큐브" · "아잉 뒤집기").
         package var gameName: String {
@@ -185,6 +187,7 @@ package enum ChessPhoneText {
             case .yut: return YutNoticeText.title
             case .tug: return TugNoticeText.title
             case .bumpSoccer: return BumpSoccerNoticeText.gameName
+            case .tankDuel: return TankDuelNoticeText.gameName
             }
         }
 
@@ -203,6 +206,7 @@ package enum ChessPhoneText {
             case .yut: return "\(YutNoticeText.title) 판"
             case .tug: return "\(TugNoticeText.title) 대결"
             case .bumpSoccer: return "\(BumpSoccerNoticeText.gameName) 대결"
+            case .tankDuel: return "\(TankDuelNoticeText.gameName) 대결"
             }
         }
 
@@ -221,13 +225,14 @@ package enum ChessPhoneText {
             case .yut: return GameBlockKey.yut
             case .tug: return GameBlockKey.tug
             case .bumpSoccer: return GameBlockKey.bumpSoccer
+            case .tankDuel: return GameBlockKey.tank
             }
         }
     }
 
     /// 규칙 시트 '한 사람 한 판' 줄이 이름을 대는 차례(체스 시트라 체스가 맨 앞 — 1.0.25 까지의 글자 차례 그대로).
     package static let oneMatchOrder: [BusyGame] = [.chess, .gomoku, .tetris, .rummy, .reversi, .crossyDuel, .alkkagi, .mahjong,
-                                                    .yut, .tug, .hillDuel, .bumpSoccer]
+                                                    .yut, .tug, .hillDuel, .bumpSoccer, .tankDuel]
 
     /// '한 사람 한 판' 줄의 이름들. 〔12-11 · 12-12 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기 · 1:1 언덕 드라이브 · 박치기 축구)은
     /// 말하지 않는다 — 폰에 입구가 없는 게임이라 '그건 되겠지' 하고 누를 자리도 없다. 목록에서 빼면 이름이 저절로 돌아온다.
@@ -246,7 +251,7 @@ package enum ChessPhoneText {
         case .gomoku, .chess, .reversi:
             // 아잉 뒤집기도 돌을 **둔다**(맥 `ReversiText` 의 "두기" 낱말과 같다).
             return "\(playing.gameName)\(objectParticle(playing.gameName)) 두는 중이에요"
-        case .tetris, .crossyDuel, .alkkagi, .hillDuel, .tug, .bumpSoccer:
+        case .tetris, .crossyDuel, .alkkagi, .hillDuel, .tug, .bumpSoccer, .tankDuel:
             // 1:1 길건너 · 1:1 알까기 · 1:1 언덕 드라이브 · 아잉 줄다리기 · 아잉 박치기 축구 1:1 도 '둔다'가 아니라 겨룬다
             // (테트리스와 같은 말 — 맥 `AlkkagiText` 의 낱말도 '대결').
             return "\(playing.gameName) 대결 중이에요"

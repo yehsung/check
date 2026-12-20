@@ -166,15 +166,28 @@ package struct AingPrimaryButtonStyle: ButtonStyle {
 
 /// 줄 안 안내(새 디자인 C21): **바탕 없는 한 줄** · 기호 16(정보 `label3` · 경고 `pending` · 오류 `danger`) · 13 / 500 `label2`.
 /// 정보색 파랑은 없앴다. 원인과 할 일을 말하는 문장을 넣는다.
+///
+/// 〔1.0.27 · A15〕 정지로 막혔다는 글(`SuspensionAppealLines`)이면 끝에 [이의 신청]을 단다(환경 `suspensionAppeal` 이 있을 때만).
+/// `trailingAction` 을 주면 그것이 앞선다(제보 화면 맨 위처럼 그 자리에서 할 일이 따로 있는 곳).
 package struct InlineNotice: View {
     package enum Kind: Sendable { case info, warning, error }
 
     private let text: String
     private let kind: Kind
+    private let trailingAction: (@MainActor () -> Void)?
+    @Environment(\.suspensionAppeal) private var appeal
 
-    package init(text: String, kind: Kind = .info) {
+    package init(text: String, kind: Kind = .info, trailingAction: (@MainActor () -> Void)? = nil) {
         self.text = text
         self.kind = kind
+        self.trailingAction = trailingAction
+    }
+
+    /// 끝에 설 [이의 신청]이 누를 일. nil 이면 단추 없음(지금 그대로).
+    private var appealAction: (@MainActor () -> Void)? {
+        if let trailingAction { return trailingAction }
+        guard let appeal, SuspensionAppealLines.offersAppeal(text) else { return nil }
+        return appeal.open
     }
 
     private var tint: Color {
@@ -194,6 +207,17 @@ package struct InlineNotice: View {
     }
 
     package var body: some View {
+        if let appealAction {
+            // 단추가 있으면 묶지 않는다(묶으면 화면 읽기가 단추를 누를 길을 잃는다).
+            line { SuspensionAppealButton(action: appealAction) }
+                .accessibilityElement(children: .contain)
+        } else {
+            line { EmptyView() }
+                .accessibilityElement(children: .combine)
+        }
+    }
+
+    private func line(@ViewBuilder trailing: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .regular))
@@ -204,9 +228,9 @@ package struct InlineNotice: View {
                 .foregroundStyle(MobileTheme.label2)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
+            trailing()
         }
         .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
     }
 }
 

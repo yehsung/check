@@ -77,8 +77,10 @@ struct V1025YutTugTakedownTests {
 
         let ids = games.hubTiles.map(\.id)
         #expect(!ids.contains("yut") && !ids.contains("tug"), "내린 게임 칸이 섰다: \(ids)")
-        #expect(ids == GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.map(\.id)
-                    .filter { $0 != "hill.duel" || games.showsHillDuelCard })
+        let shownIDs: [String] = GamesHubCatalog.entries.filter { !GamesTakedown.hidesEntry($0) }.map(\.id)
+            .filter { (id: String) -> Bool in id != "hill.duel" || games.showsHillDuelCard }
+            .filter { (id: String) -> Bool in id != "tank.duel" || games.showsTankDuelCard }
+        #expect(ids == shownIDs)
         #expect(games.badgeCount == before, "내린 게임 초대가 탭 배지에 섞였다")
         #expect(!games.hasLiveYutMatch && !games.hasLiveTugMatch, "내린 게임 판이 진행 중 띠 · 입구 막기에 선다")
         #expect(games.gomokuEntryBlock == nil && games.chessEntryBlock == nil, "내린 게임 판이 다른 입구를 막는다")

@@ -20,6 +20,8 @@ package enum AingWidgetKind {
 package enum AingWidgetText {
     package static let signedOut = "앱에서 로그인해 주세요"
     package static let noData = "앱을 열면 채워져요"
+    /// 〔1.0.27 · 5번〕 근무가 끝났을 수 있는 때를 지났다 — 근무 줄 · 오래된 명단 대신(안드로이드와 같은 글).
+    package static let reopenToRefresh = "앱을 열면 새로 받아요"
     /// 소속 없는 사용자의 "내 오늘"(앱 지금 탭의 "팀에 속해 있지 않아요"와 같은 뜻 — 앱을 열어도 채워지지 않는다).
     package static let noTeam = "맥·PC 앱에서 팀에 참여하면 보여요"
 
@@ -240,10 +242,15 @@ package enum AingWidgetInitial {
 ///
 /// - 근무 중이고 세션 시작 시각이 있으면 **센다**(오늘·이번 주 모두). 연결이 끊긴 세션은 앱이 시작 시각을 싣지 않아 멈춘 값이다.
 /// - 스냅샷 뒤 KST 자정이 지났으면 오늘은 0 부터(근무 중이면 자정부터 센다). 주(월요일 0시)도 같다.
-/// - 스냅샷이 12시간 넘게 낡았으면 세지 않는다 — 앱을 안 연 사이 맥 세션이 끝났을 수 있는데 끝없이 늘어나는 숫자는 거짓말이다
-///   (그 시점 값에서 멈추고, 오른쪽 아래 "N시간 전"이 낡았다는 사실을 말한다).
+/// - 〔1.0.27 · 기능 조사 12-18 5번 · 대표 #d_MLDlyb896lxD〕 근무가 끝났을 수 있는 때(`stopAt`)에서 멈춘다 — 안드로이드와 같은 규칙:
+///   폰이 연 근무는 다음 확인 시각 + 10분(스냅샷 `tickUntil` — 서버가 그때 끝낸다), 맥 · PC(또는 모름)는 스냅샷 뒤 2시간 30분
+///   (폰은 맥이 살아 있는지 모른다). 예전엔 12시간 동안 세어, 끝난 근무가 '근무 중 · 7시간'으로 보였다.
+///   지난 뒤(`isExpired`)에는 근무 줄 대신 '앱을 열면 새로 받아요'(멈춘 값은 그대로 둔다).
 package struct AingWidgetMe: Equatable, Sendable {
-    package static let maxTickingAge: TimeInterval = 12 * 3600
+    /// 맥 · PC(또는 모름) 근무를 스냅샷 뒤 얼마나 셀까.
+    package static let maxTickingAge: TimeInterval = 2.5 * 3600
+    /// 폰이 준 `tickUntil` 도 이보다 멀리는 믿지 않는다(시계 차 · 잘못 쓴 값).
+    package static let maxTickUntilAge: TimeInterval = 12 * 3600
 
     package let isWorking: Bool
     /// 근무 상태 3갈래(옛 스냅샷은 working 깃발로 — `WidgetSnapshot.Me.resolvedStatus`).
@@ -256,15 +263,22 @@ package struct AingWidgetMe: Equatable, Sendable {
     package let hasGoal: Bool
     /// 스냅샷이 칸 시각보다 몇 초 낡았나(0 이상).
     package let ageSeconds: TimeInterval
+    /// 〔1.0.27 · 5번〕 근무가 끝났을 수 있는 때(근무 중일 때만 뜻이 있다).
+    package let stopAt: Date
+    /// 근무 중이라던 스냅샷이 `stopAt` 을 지났다 — 근무 줄 대신 '앱을 열면 새로 받아요'.
+    package let isExpired: Bool
 
     package init(me: WidgetSnapshot.Me, generatedAt: Date, at date: Date) {
         let age = max(0, date.timeIntervalSince(generatedAt))
         ageSeconds = age
+        let stop = Self.stopAt(me: me, generatedAt: generatedAt)
+        stopAt = stop
+        isExpired = me.working && date >= stop
         status = me.resolvedStatus
         let canTick = me.working && me.sessionStartedAt != nil
-        let ticking = canTick && age < Self.maxTickingAge
-        // 더할 시간: 세는 동안은 흐른 만큼, 낡아서 멈췄으면 12시간 지점까지, 원래 멈춘 값이면 0.
-        let elapsed = canTick ? Int(min(age, Self.maxTickingAge)) : 0
+        let ticking = canTick && date < stop
+        // 더할 시간: 세는 동안은 흐른 만큼, 멈춤 때를 지났으면 그 지점까지, 원래 멈춘 값이면 0.
+        let elapsed = canTick ? Int(max(0, min(age, stop.timeIntervalSince(generatedAt)))) : 0
         let start = me.sessionStartedAt ?? generatedAt
 
         // 스냅샷과 칸이 다른 날(주)이면 스냅샷의 누적은 지난 날(주) 몫이다 — 세는 중이면 경계부터 새로 세고, 아니면 0(모른다).
@@ -296,12 +310,24 @@ package struct AingWidgetMe: Equatable, Sendable {
         isTicking ? date.addingTimeInterval(-Double(todaySeconds)) : nil
     }
 
+    /// 〔1.0.27 · 5번〕 `Text(timerInterval:)` 의 끝 — 멈춤 때에서 시계가 스스로 선다(다음 칸을 기다리지 않는다).
+    package func timerEnd(at date: Date) -> Date? {
+        guard let start = timerStart(at: date) else { return nil }
+        return max(start, stopAt)
+    }
+
+    /// 근무가 끝났을 수 있는 때: 폰이 준 `tickUntil`(스냅샷 시각 ~ 12시간 사이로 자름) · 없으면 스냅샷 + 2시간 30분.
+    package static func stopAt(me: WidgetSnapshot.Me, generatedAt: Date) -> Date {
+        guard let until = me.tickUntil else { return generatedAt.addingTimeInterval(maxTickingAge) }
+        return min(max(until, generatedAt), generatedAt.addingTimeInterval(maxTickUntilAge))
+    }
+
     /// "24.8/40시간"
     package var weekCaption: String {
         hasGoal ? "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))/\(goalHours)시간" : "\(AingWidgetFormat.hoursOneDecimal(weekSeconds))시간"
     }
 
-    package var mood: AingWidgetMood { AingWidgetMood(status) }
+    package var mood: AingWidgetMood { AingWidgetMood(displayStatus) }
 
     /// 상태 줄 글자(색은 화면이 상태로 고른다).
     package var stateTitle: String {
@@ -311,6 +337,9 @@ package struct AingWidgetMe: Equatable, Sendable {
         case .off: return AingWidgetText.notWorking
         }
     }
+
+    /// 표정 · 상태 색 — 멈춤 때를 지난 근무는 '연결 끊김'과 같은 얼굴(근무 중이라고 웃지 않는다).
+    package var displayStatus: WidgetSnapshot.WorkState { isExpired ? .disconnected : status }
 
     /// 초상 옆 둘째 줄. 세는 값은 늘 지금 값이라 "오늘 누적", 멈춘 값이 한 시간 넘게 낡았으면 "3시간 전 기준" —
     /// 시안은 신선도 표기를 뺐다(비평: 칸 안에 '2분 전'이 어느 값의 것인지 모호). 낡은 멈춘 값만 말한다.
@@ -365,6 +394,10 @@ package struct AingWidgetWorking: Equatable, Sendable {
     }
 
     package var otherCount: Int { total - teammateCount }
+
+    /// 〔1.0.27 · 5번〕 명단이 낡았다고 볼 때 — 스냅샷 + 2시간 30분(내 맥 · PC 근무 멈춤과 같은 값). 그 뒤 명단 대신 '앱을 열면 새로 받아요'.
+    package static func staleAt(generatedAt: Date) -> Date { generatedAt.addingTimeInterval(AingWidgetMe.maxTickingAge) }
+    package static func isStale(generatedAt: Date, at date: Date) -> Bool { date >= staleAt(generatedAt: generatedAt) }
 
     /// 얼굴 더미 아래 이름 줄 "민트 · 보리 · 라임".
     package var namesLine: String {
@@ -917,6 +950,23 @@ package enum AingWidgetTimelinePlan {
 
     package static func nextReload(now: Date) -> Date {
         now.addingTimeInterval(refreshInterval)
+    }
+
+    /// 〔1.0.27 · 5번〕 스냅샷의 멈춤 때 — 내 근무(근무 중일 때 `AingWidgetMe.stopAt`) · 지금 근무 중 명단(스냅샷 + 2시간 30분).
+    package static func stopDates(snapshot: WidgetSnapshot?) -> [Date] {
+        guard let snapshot else { return [] }
+        var dates = [AingWidgetWorking.staleAt(generatedAt: snapshot.generatedAt)]
+        if let me = snapshot.me, me.working { dates.append(AingWidgetMe.stopAt(me: me, generatedAt: snapshot.generatedAt)) }
+        return dates
+    }
+
+    /// 〔1.0.27 · 5번〕 칸들: 1분 간격 칸은 멈춤 때 앞까지만 깔고, 멈춤 때마다 칸 하나를 꼭 둔다(지평 밖이어도) —
+    /// 재적재가 안 와도 그 때 정확히 '앱을 열면 새로 받아요'로 바뀐다. 이미 지난 멈춤 때는 더하지 않는다.
+    package static func entryDates(now: Date, stops: [Date]) -> [Date] {
+        let future = stops.filter { $0 > now }.sorted()
+        guard let first = future.first else { return entryDates(now: now) }
+        let ticks = entryDates(now: now).filter { $0 < first }
+        return Array(Set(ticks + future)).sorted()
     }
 }
 

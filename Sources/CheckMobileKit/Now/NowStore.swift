@@ -36,6 +36,11 @@ package final class NowStore {
     /// 〔1.0.20 · 계약 §13-6 L〕 group 모드 개인(든 그룹 없음)의 내 근무 — `my_work_state`(두 모드 같은 모양). 팀 명단에 내 줄이 없다.
     package internal(set) var personalWork: MyWorkState?
     package internal(set) var personalWorkFetchedAt: Date?
+    /// 〔1.0.27 · 13번〕 가장 최근 근무가 저절로 끝난 시각 · 까닭(`my_work_state.last_auto_end` — NowAutoEnd.swift). 개인은 본 읽기에서,
+    /// 그룹원은 근무 안 함일 때 따로 한 번 읽는다. nil = 없음 · 모름 · 옛 서버.
+    package internal(set) var lastAutoEnd: MyLastAutoEnd?
+    /// 그룹원이 `last_auto_end` 를 다시 읽어야 한다(앞으로 옴 · 근무 중을 봄 · 근무 확인 알림). 읽고 나면 내린다.
+    @ObservationIgnored var autoEndNeedsFetch = true
     /// 방금 팀에 들어갔는데(합류·생성) 아직 소속을 못 읽었다. 그 한 왕복 동안은 무소속 카드도, 실패 줄도 아니고 **스피너**다 —
     /// 무소속 카드를 그대로 두면 방금 들어간 사람이 코드를 또 친다.
     package private(set) var isSettlingTeam = false
@@ -65,8 +70,14 @@ package final class NowStore {
     package internal(set) var phoneWorkAvailable = true
     /// 시작·종료 왕복 중(버튼 스피너 · 두 번 누름 막기).
     package internal(set) var isWorkBusy = false
-    /// 버튼 아래 한 줄(시작했어요 · 끝냈어요 · 실패 · 서버가 자리비움으로 끝냈어요).
-    package internal(set) var workNotice: String?
+    /// 〔1.0.27 · 7번〕 버튼 아래 한 줄과 그 글이 선 때(시각 · 그때 근무 중이었나). 화면은 `visibleWorkNotice` 를 읽는다.
+    package internal(set) var workNoticeEntry: NowWorkNoticeEntry?
+    /// 버튼 아래 한 줄(시작했어요 · 끝냈어요 · 실패 · 서버가 자리비움으로 끝냈어요). 세우는 순간의 시각 · 근무 상태를 함께 적는다
+    /// (`NowWorkNoticeEntry` — 근무 상태가 바뀌거나 KST 날이 바뀌면 지난 글이다).
+    package internal(set) var workNotice: String? {
+        get { workNoticeEntry?.text }
+        set { workNoticeEntry = newValue.map { NowWorkNoticeEntry(text: $0, at: context.clock.now(), working: isMyWorkOpen) } }
+    }
     /// 폰 RPC 가 알려 준 내 열린 세션(어디서 열었는지 · 다음 확인 시각). 근무 중이 아니면 nil.
     package internal(set) var phoneSession: NowPhoneSession?
     /// 마지막 생존 신호를 보낸 시각(스로틀).
@@ -74,6 +85,12 @@ package final class NowStore {
     @ObservationIgnored package internal(set) var phoneTouchTask: Task<Void, Never>?
     /// 신호가 도는 중에 '반드시 한 번 더'(근무 확인 알림)가 왔다 — 끝나면 바로 다시 보낸다.
     @ObservationIgnored var phoneTouchRerun = false
+    /// 〔1.0.27 · 2번〕 근무 확인 알림을 받고 보낼 신호가 아직 서버에 안 닿았다 — 닿을 때까지 다시 보낸다(5 · 15 · 30초 · 연결이 돌아옴 · 앞으로 옴).
+    @ObservationIgnored var workCheckOwed = false
+    @ObservationIgnored var workCheckRetryCount = 0
+    @ObservationIgnored var workCheckRetryTimer: (any TodoSyncCancellable)?
+    /// 〔1.0.27 · 2번〕 다시 보내도 끝내 못 보냈다 — 근무 단추 아래 경고 한 줄(근무 중일 때만). 닿거나 근무가 끝나면 내린다.
+    package internal(set) var workCheckUndelivered = false
     /// 생존 신호 횟수(테스트).
     @ObservationIgnored package internal(set) var phoneTouchCount = 0
     /// 〔1.0.25 · 대표 12-11 "근무시작 버튼을 눌러도 표시가 바로 안바뀌어"〕 누른 즉시 보이는 근무 상태(`NowPendingWork` — NowStorePhoneWork.swift).
@@ -109,10 +126,14 @@ package final class NowStore {
     package private(set) var editingTodoID: UUID?
     /// "삭제됨 · 되돌리기" 토스트가 떠 있는 줄(5초, 보호 대상).
     package private(set) var undoTodoID: UUID?
+    /// 〔1.0.27 · 17번〕 '오늘 할 일'로 스크롤해 달라는 부탁(미션 화면 할 일 줄 → 지금 탭). 지금 탭이 나타날 때 · 값이 바뀔 때 꺼내 쓴다
+    /// (`consumeTodoFocus`) — 탭이 아직 안 섰어도 잃지 않게 깃발과 번호를 같이 둔다.
+    package private(set) var todoFocusSerial = 0
+    @ObservationIgnored private var todoFocusPending = false
 
     // MARK: 내부
 
-    @ObservationIgnored private let timers: any TodoSyncScheduler
+    @ObservationIgnored let timers: any TodoSyncScheduler
     @ObservationIgnored private let runsPeriodicRefresh: Bool
     @ObservationIgnored private var refreshTimer: (any TodoSyncCancellable)?
     @ObservationIgnored private var undoTimer: (any TodoSyncCancellable)?
@@ -203,6 +224,8 @@ package final class NowStore {
         todoScheduler.resume()
         // 〔1.0.25 · A48〕 앞으로 올 때 내 주간 목표를 한 번 다시 읽는다(스위치는 읽을 때마다 새로 본다 — 60초 틱에서는 안 읽는다).
         weeklyGoal.markStale()
+        // 〔1.0.27 · 13번〕 앞으로 올 때 그룹원의 자동 종료 한 줄을 한 번 다시 읽는다(내려 둔 사이 근무가 끝났거나 12시간이 지났을 수 있다).
+        autoEndNeedsFetch = true
         // 새로고침을 먼저 띄운다 — 할 일 준비가 부르는 스냅샷 쓰기가 "응답을 기다리는 중"을 알아 낡은 팀 상태로 쓰지 않게.
         refresh()
         prepareTodos(for: userID)
@@ -243,6 +266,8 @@ package final class NowStore {
         teamMembers = []
         personalWork = nil
         personalWorkFetchedAt = nil
+        lastAutoEnd = nil
+        autoEndNeedsFetch = true
         teamFetchedAt = nil
         teamStatusFailedSinceFetch = false
         hasFinishedRefreshAttempt = false
@@ -282,6 +307,18 @@ package final class NowStore {
         guard let latestBuild = context.session.latestBuild else { return }
         dismissedUpdateBuild = latestBuild
         context.storage.defaults.set(latestBuild, forKey: Self.dismissedUpdateBuildKey)
+    }
+
+    /// 〔1.0.27 · 17번〕 '오늘 할 일'로 가 달라(미션 화면 도전 '할 일' 줄). 지금 탭이 스크롤한다.
+    package func focusTodos() {
+        todoFocusPending = true
+        todoFocusSerial &+= 1
+    }
+
+    /// 지금 탭이 꺼내 간다 — 부탁이 있었으면 참(한 번만).
+    package func consumeTodoFocus() -> Bool {
+        defer { todoFocusPending = false }
+        return todoFocusPending
     }
 
     /// 탭이 화면에 나타났다(할 일 동기화 · 오래됐으면 새로고침).
@@ -336,6 +373,8 @@ package final class NowStore {
             if self.phoneSession?.origin == .phone {
                 self.touchPhoneWorkIfNeeded(minimumInterval: Self.phoneTouchWhileActiveSeconds)
             }
+            // 〔1.0.27 · 2번〕 못 닿은 근무 확인 신호가 있으면 틱마다 다시 보낸다.
+            self.resendWorkCheckIfOwed()
             self.armRefreshTimer()
         }
     }
@@ -454,6 +493,7 @@ package final class NowStore {
                 personalWork = state
                 personalWorkFetchedAt = context.clock.now()
                 receivedMyWork = state != nil
+                if lastAutoEnd != state?.lastAutoEnd { lastAutoEnd = state?.lastAutoEnd }
             } catch {
                 guard stillCurrent() else { return }
                 failures.append(error)
@@ -479,6 +519,12 @@ package final class NowStore {
         // 〔1.0.25〕 누른 근무를 서버가 받은 뒤에 떠난 이 새로고침이 내 상태를 새로 받았다 — 이제 카드는 서버 값을 따른다.
         settlePendingWork(refreshSerial: serial, receivedMyWork: receivedMyWork)
 
+        // ④' 〔1.0.27 · 13번〕 group 모드 그룹원: 근무 안 함이면 자동 종료 한 줄(`my_work_state.last_auto_end`)을 읽는다 — 실패는 조용히.
+        if groupMode, !hasNoTeam, membership != nil, hasLoadedTeam {
+            await refreshAutoEndForGroupMember(stillCurrent: stillCurrent)
+            guard stillCurrent() else { return }
+        }
+
         // ⑤ 〔1.0.25 · A48〕 내 주간 목표 — 처음 · 앞으로 올 때 · 고른 그룹이 바뀌었을 때만(60초 틱 · 당겨서 새로고침마다는 안 읽는다).
         //   실패는 조용히 지금 규칙(안내 한 줄에 넣지 않는다 — 꺼진 동안 지금 화면과 같게). legacy 는 부르지 않고, 받아 둔 값이 있으면 비운다(모드 바뀜).
         if groupMode {
@@ -491,6 +537,10 @@ package final class NowStore {
             weeklyGoal.reset()
         }
 
+        // 〔1.0.27 · 7번〕 근무 상태가 바뀌었거나 날이 바뀌었으면 단추 아래 지난 안내를 걷는다(맥에서 끝낸 근무 뒤 '근무를 시작했어요' 등).
+        expireWorkNoticeIfStale()
+        // 〔1.0.27 · 2번〕 근무가 끝났으면 '근무 확인을 보내지 못했어요' 경고도 끝난 이야기다.
+        if workCheckUndelivered, !isMyWorkOpen { workCheckUndelivered = false }
         notice = Self.notice(for: failures)
         hasFinishedRefreshAttempt = true
         let finishedAt = context.clock.now()
@@ -1070,6 +1120,8 @@ package final class NowStore {
         // 앱의 '사진 실패' 폴백과 같은 캐릭터다(`characterID(for:)` = `avatar(...).afterPhotoFailure` 의 캐릭터).
         let characters = context.characters.directory
         let groupWording = self.groupWording
+        // 〔1.0.27 · 5번〕 폰이 연 근무면 위젯이 다음 확인 시각 + 10분에서 멈춘다(맥 · PC 는 위젯이 스냅샷 + 2시간 30분).
+        let tickUntil = card?.isWorking == true ? phoneSession?.latestEnd : nil
         context.widgetSnapshots.update { snapshot in
             snapshot.groupWording = groupWording ? true : nil
             if let characterID {
@@ -1083,7 +1135,8 @@ package final class NowStore {
                     todaySeconds: card.todaySeconds,
                     weekSeconds: card.weekSeconds,
                     goalHours: max(1, card.goalHours),
-                    status: Self.widgetWorkState(card)
+                    status: Self.widgetWorkState(card),
+                    tickUntil: tickUntil
                 )
             } else if let card {
                 // 〔1.0.24 · F10 · 대표 #d_5uL4k8Zd5vCr〕 group 모드 개인(든 그룹 없음): 목표 없이 오늘 · 이번 주를 싣는다.
@@ -1095,7 +1148,8 @@ package final class NowStore {
                     weekSeconds: card.weekSeconds,
                     goalHours: 0,
                     status: Self.widgetWorkState(card),
-                    noGoal: true
+                    noGoal: true,
+                    tickUntil: tickUntil
                 )
             } else if personal {
                 // 개인인데 내 근무를 아직 못 받았다 — '그룹에 들면'을 남기지 않는다(모름 = '앱을 열면 채워져요'). 받아 둔 개인 값은 그대로.

@@ -474,10 +474,11 @@ struct V1017ChatMarkdownCopyTests {
         let copy = try CM17.block(of: "enum MessagesBubbleCopy", in: code)
         #expect(copy.contains("UIPasteboard.general.string = body"), "붙여넣기판에 서식 없는 글자만 쓰지 않는다")
         #expect(!copy.contains("setItems") && !copy.contains("attributedString"), "붙여넣기판에 서식이 실린다")
-        // 1.0.17: 길게 누름 메뉴는 이모티콘 말풍선에만 남는다(글 말풍선은 편집 메뉴 — V1017BubbleSelectionContract).
-        let menu = try CM17.block(of: "private var stickerMenu: some View", in: code)
-        #expect(menu.contains("MessagesBubbleCopy.copy(line.entry.body)"), "[복사]가 원문이 아니다")
-        #expect(menu.contains("if let onReport {"), "[신고]가 신고 문이 있을 때만 뜨지 않는다")
+        // 〔1.0.27 · A06〕 덮개 [복사]는 말풍선 글 전체 원문(글 · 이모티콘은 서버 본문 · 사진은 설명) — 신고 줄은 신고 문이 있을 때만.
+        let copyText = try CM17.block(of: "private var copyText: String?", in: code)
+        #expect(copyText.contains("case .text, .sticker: line.entry.body"), "[복사]가 원문이 아니다")
+        let action = try CM17.block(of: "private func action(for row: ChatPressRow) -> () -> Void", in: code)
+        #expect(action.contains("MessagesBubbleCopy.copy(text)") && action.contains("case .report: return onReport ?? {}"))
         #expect(code.contains("MessagesBubbleRow(line: line, onReport: line.entry.isMine ? nil : { reportMessage(line.entry) },"),
                 "[신고]가 받은 말풍선에만 있지 않다")
         let report = try CM17.block(of: "private func reportMessage(", in: code)
@@ -589,7 +590,8 @@ struct V1017ChatMarkdownViewContractTests {
         #expect(at.contains("engine.link(atBubblePoint: point, bubbleWidth: bounds.width)"), "그린 폭 · 여백과 다른 배치로 판정한다")
         // 〔1.0.25 · '@이름'〕 누름 판정은 `tapTarget` 하나 — 링크가 먼저, 그다음 칠한 이름(고르는 중이면 둘 다 아님).
         let target = try CM17.block(of: "func tapTarget(at point: CGPoint)", in: view)
-        #expect(target.contains("MessagesBubbleSelection.tapTarget(selectedLength: selectedRange.length, link: link(at: point), mention: mention(at: point))"))
+        // 〔1.0.27 · A06〕 고르기가 없어 고른 길이는 늘 0.
+        #expect(target.contains("MessagesBubbleSelection.tapTarget(selectedLength: 0, link: link(at: point), mention: mention(at: point))"))
         let tapped = try CM17.block(of: "@objc private func tappedLink(", in: view)
         #expect(tapped.contains("tapTarget(at: recognizer.location(in: self))") && tapped.contains("case .link(let url): MessagesBubbleLinkDoor.open(url)"))
 
@@ -614,7 +616,8 @@ struct V1017ChatMarkdownViewContractTests {
         #expect(row.contains("Button(link.title) { MessagesBubbleLinkDoor.open(link.url) }"))
         #expect(row.contains("MessagesBubbleMarkdown.linkActions(AingStickerText.preview(for: line.entry.body))"),
                 "동작이 말풍선에 보이는 글(이모티콘 폴백 뒤)과 다른 글에서 나온다")
-        #expect(row.contains(".accessibilityAction(named: Text(MessagesBubbleCopy.title)) { MessagesBubbleCopy.copy(entry.body) }"))
-        #expect(row.contains("Button(BlockReportText.reportMessageAction, action: onReport)"))
+        // 〔1.0.27 · A06〕 [복사]는 말풍선 글 전체 · 신고 등은 덮개 카드 줄과 같은 동작(1:1 신고 글자 '이 메시지 신고하기').
+        #expect(row.contains("if let copyText { Button(MessagesBubbleCopy.title) { MessagesBubbleCopy.copy(copyText) } }"))
+        #expect(row.contains("Button(row.title(group: false), action: action(for: row))"))
     }
 }

@@ -20,15 +20,39 @@ import CheckCore
 
 package enum GamesTakedown {
     /// 내린 게임 키(그룹 게임 잠그기 키 · 미션 game 값 · 칸 `blockKey` · 미니게임 원시값과 같은 글자). 비우면 모두 다시 열린다.
-    /// 탱크는 그룹이 막는 게임이 아니라(혼자뿐) `GameBlockKey` 에 없다 — 칸 `blockKey` · 미니게임 원시값 `tank` 그대로 쓴다.
     package static let hidden: Set<String> = [
-        GameBlockKey.yut, GameBlockKey.tug,
-        // 〔12-12〕 대표 #d_gyqkKyZxfxXW — 언덕 드라이브(혼자 + 1:1) · 박치기 축구 · 아잉 탱크.
-        GameBlockKey.hill, GameBlockKey.bumpSoccer, MiniGameKind.tank.rawValue,
+        // 〔1.0.27 다시 엶〕 윷놀이 · 줄다리기는 목록에서 뺐다 — 대표 #d_uplcKyndgOiX "맥부터 먼저 열고, 두 폰은 판이 나오는 대로 열기".
+        // 새 판 화면(#d_N3SndJHjKRhW · games/yut-tug-ui-ios 72a047cf5)을 이 판에 합쳤다. 서버 문(yut/tug_device_min_build ios)은
+        // 이 판이 나온 날 연다. 다시 막는 것은 게임 스위치(yut · tug — 상시 규칙 #r_YBPkONiO6CrC)다.
+        // 〔12-12〕 대표 #d_gyqkKyZxfxXW — 언덕 드라이브(혼자 + 1:1) · 박치기 축구.
+        // 〔12-18〕 아잉 탱크는 1:1 로 다시 연다(#d_9zA8ZJo71ygK — 막는 것은 서버 스위치 tank_duel) · 혼자 판만 아래 `hiddenSolo` 로 숨는다.
+        GameBlockKey.hill, GameBlockKey.bumpSoccer,
     ]
+
+    /// 혼자 판만 내린 게임 — 〔12-18〕 아잉 탱크는 1:1 경쟁만 남긴다(대표 #d_ykh6WskGW6Vy '한 판에서 서로 쏘는 1:1로, 경쟁만 두기').
+    /// 혼자 판 자리(칸 · 순위 탭 게임 칩 · 허브 오늘 순위 · 게임 탭 당기기 · `games/tank` 링크 · 혼자 일일 미션)만 숨긴다.
+    /// 키 `tank` 는 이제 1:1 의 그룹 잠그기 키라 `hidden` 에 두지 않는다 — 1:1(칸 `tank.duel` · 스위치 `tank_duel`)은 내림이 아니라 서버 스위치를 따른다.
+    package static let hiddenSolo: Set<MiniGameKind> = [.tank]
 
     /// 이 게임(키 · 판 이름 · 미션 이름 — `daily_` · `_duel` 을 떼고 본다)을 숨기는가.
     package static func hides(_ game: String) -> Bool { hidden.contains(GameBlockKey.keyOf(game)) }
+
+    /// 이 혼자 게임을 숨기는가(내린 게임 키 · 혼자만 내린 게임).
+    package static func hidesSolo(_ kind: MiniGameKind) -> Bool { hiddenSolo.contains(kind) || hides(kind.rawValue) }
+
+    /// 게임 칸을 숨기는가 — 혼자 칸은 `hidesSolo`, 나머지는 막힘 키(`hides`).
+    package static func hidesEntry(_ entry: GamesHubEntry) -> Bool {
+        if entry.group == .solo, let kind = MiniGameKind(rawValue: entry.id), hidesSolo(kind) { return true }
+        return hides(entry.blockKey)
+    }
+
+    /// 일일 미션 줄을 숨기는가 — 내린 게임 + 혼자만 내린 게임의 혼자 미션(`daily_tank` → game `tank`).
+    /// 1:1 미션은 game 값이 `tank_duel` 처럼 `_duel` 로 끝나 혼자 판과 갈린다.
+    package static func hidesMission(_ game: String) -> Bool {
+        if hides(game) { return true }
+        let bare = game.hasPrefix("daily_") ? String(game.dropFirst(6)) : game
+        return MiniGameKind(rawValue: bare).map(hidesSolo) ?? false
+    }
 
     /// 그룹 '막은 게임' 체크 줄에 보일 게임(§2 차례 그대로 · 내린 게임 뺌).
     package static var shownBlockKeys: [(key: String, name: String)] { GameBlockKey.ordered.filter { !hides($0.key) } }
@@ -41,7 +65,7 @@ package enum GamesTakedown {
 
     /// 폰에 서는 혼자 게임(`MiniGameKind.phoneCases`)에서 내린 게임을 뺀 목록 — 순위 탭 게임 칩 · 허브 오늘 순위 · 게임 탭 당기기 · 상금 줄 실패 판정.
     /// 코어 목록은 맥 · 맥 시험이 같이 읽으므로 그대로 두고, 아이폰이 부르는 자리에서 거른다(목록 차례 그대로).
-    package static func shown(_ kinds: [MiniGameKind]) -> [MiniGameKind] { kinds.filter { !hides($0.rawValue) } }
+    package static func shown(_ kinds: [MiniGameKind]) -> [MiniGameKind] { kinds.filter { !hidesSolo($0) } }
 
     /// 그룹 설정 '모두 막기'를 **끌 때** 남길 값(12-12 숨김 검토) — 보이는 줄은 비우고, 저장된 값 가운데 내린 게임 키만 남긴다.
     /// 내린 게임(윷놀이 · 줄다리기 · 언덕 드라이브 · 박치기 축구)은 줄이 없어 되살릴 길이 없다 — 빈 값으로 두면 켰다 끄기만 해도

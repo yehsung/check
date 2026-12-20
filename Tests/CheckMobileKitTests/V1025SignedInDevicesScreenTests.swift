@@ -31,7 +31,11 @@ struct V1025SignedInDevicesScreenTests {
         #expect(remove.contains("SignedInDeviceRules.confirmBody(device)") && remove.contains("await store.removeSignedInDevice(device)"))
         #expect(!remove.contains("destructive: false"), "빼기가 위험 단추가 아니다")
         let signOut = try GamesChessSpectateTests.block(of: ".sheet(isPresented: $confirmingSignOut)", in: view)
-        #expect(signOut.contains("await store.signOut()") && !signOut.contains("removeSignedInDevice"), "이 기기 로그아웃이 서버 빼기를 불렀다")
+        // 〔1.0.27 · 9번〕 설정과 같은 확인 시트(`MeSignOutConfirm` — 근무 중이면 세 갈래). 시트 몸은 설정 파일에 한 벌.
+        #expect(signOut.contains("MeSignOutConfirm(store: store, cancelTitle: SignedInDeviceText.cancel)") && !signOut.contains("removeSignedInDevice"),
+                "이 기기 로그아웃이 설정과 같은 확인을 지나지 않는다")
+        let confirm = try GamesChessSpectateTests.block(of: "struct MeSignOutConfirm: View", in: try Self.code("Me/MeSettingsView.swift"))
+        #expect(confirm.contains("await store.signOut()") && !confirm.contains("removeSignedInDevice"), "이 기기 로그아웃이 서버 빼기를 불렀다")
         let row = try GamesChessSpectateTests.block(of: "private func row(_ device: SignedInDevice, isLast: Bool)", in: view)
         #expect(row.contains("if device.isCurrent {") && row.contains(".disabled(store.removingDeviceID != nil || store.isSigningOut)"))
         #expect(!view.contains("colorScheme"), "두 모드가 다른 구성이 됐다(#r_HxsSbcUerv2o)")

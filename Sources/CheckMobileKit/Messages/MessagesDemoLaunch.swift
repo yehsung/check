@@ -22,6 +22,9 @@ import Foundation
 ///     -AingCheckDemoMessages bannerown    내가 보낸 확성기 배너(보낸 직후 모양 — ··· 가 안 선다).
 ///     -AingCheckDemoMessages newbutton  대화 화면에 "새 메시지 ↓" 버튼을 늘 세운다 — 위로 올려 읽는 중에 새 말이 온 순간은 손으로만
 ///                                       만들 수 있어서(라우트 messages/<peer> 와 함께). 터치 영역·말풍선과의 구분을 스크린샷으로 잰다.
+///     -AingCheckDemoMessages sticker    〔1.0.28 맑은 유리 A〕 1:1 쓰기 줄의 아잉이 이모티콘 시트를 스스로 연다(유리 시트 캡처 · 라우트 messages/<peer> 와 함께).
+///     -AingCheckDemoMessages allread    〔1.0.28 맑은 유리 A〕 목록 머리 ⋯ 안 '모두 읽음'을 안 읽은 게 없는 것으로 친다(흐린 모습 캡처 — 데모 줄은 늘 안 읽음이 있다).
+///     -AingCheckDemoMessages msgbanner  〔1.0.28 맑은 유리 A〕 새 글 배너 하나를 띄우고 저절로 닫지 않는다(유리 띠 캡처 — 합성 푸시가 없어서).
 ///
 /// 이력을 받지 못한 대화(이름 모름)는 장면 폴더 `_messages-d0000000-0000-4000-8000-0000000000c1` 이 재현한다(이력 500 · 사람 찾기 없음).
 package enum MessagesDemoLaunch {
@@ -30,6 +33,23 @@ package enum MessagesDemoLaunch {
     static func value(arguments: [String] = ProcessInfo.processInfo.arguments) -> String? {
         guard let index = arguments.firstIndex(of: argument), arguments.indices.contains(index + 1) else { return nil }
         return arguments[index + 1].lowercased()
+    }
+
+    /// 〔1.0.28〕 `allread` — ⋯ 안 '모두 읽음'을 꺼진 모습으로.
+    static func forcesNothingUnread(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        isDemo && value(arguments: arguments) == "allread"
+    }
+
+    /// 〔1.0.28〕 `sticker` — 이모티콘 시트를 스스로 연다.
+    static func opensStickerSheet(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {
+        isDemo && value(arguments: arguments) == "sticker"
+    }
+
+    /// 〔1.0.28〕 `msgbanner` — 새 글 배너 하나(보낸 사람 · 본문은 데모 사람 소라).
+    static func messageBannerDemo(isDemo: Bool, now: Date, arguments: [String] = ProcessInfo.processInfo.arguments) -> MessageBanner? {
+        guard isDemo, value(arguments: arguments) == "msgbanner" else { return nil }
+        return MessageBanner(payload: PushPayload(content: .message(peerID: "d0000000-0000-4000-8000-0000000000b2")),
+                             title: "소라", body: "회의실은 제가 잡을게요. 3시에 7층에서 봬요!", receivedAt: now)
     }
 
     static func opensNewConversation(isDemo: Bool, arguments: [String] = ProcessInfo.processInfo.arguments) -> Bool {

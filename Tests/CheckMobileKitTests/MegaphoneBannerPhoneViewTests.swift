@@ -58,7 +58,8 @@ final class MegaphoneTimerLog {
         let overlayCode = Self.squashed(try IntegrationContractTests.code(Self.overlayPath))
         #expect(!overlayCode.contains("ignoresSafeArea"), "배너가 세이프에어리어를 무시한다 — 상태바·다이내믹 아일랜드를 덮는다")
         #expect(overlayCode.contains(".padding(.horizontal,MobileTheme.sideMargin)"))
-        #expect(overlayCode.contains(".background(GlassBackground(shape:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius"))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 떠 있는 유리(반경 그대로) · iOS 18 은 지금 불투명 바탕.
+        #expect(overlayCode.contains(".liquidGlass(in:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius,style:.continuous)){GlassBackground(shape:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius"))
         // 폰 1.0.18: 접힌 배너는 4줄 · [더 보기]로 펼치면 줄 제한을 푼다(`V1018MegaphoneMoreTests`).
         #expect(overlayCode.contains(".lineLimit(isExpanded?nil:MegaphoneBannerPhoneRules.bodyLineLimit)"))
         #expect(MegaphoneBannerPhoneRules.bodyLineLimit == 4)

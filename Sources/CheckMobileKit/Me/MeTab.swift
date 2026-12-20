@@ -91,7 +91,8 @@ struct MeHomeView: View {
                 VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                     // 〔새 디자인 2단계 · C11〕 머리 = '나' type32 + 톱니 원 단추 44(C05 — 설정). 무대 캐릭터 머리가 이 칸에 걸친다(손은 안 받는다).
                     ScreenHeader(AingTab.me.title) {
-                        GlassCircleButton(systemImage: "gearshape", accessibilityLabel: MeText.settingsTitle) {
+                        // 〔1.0.28 맑은 유리 A〕 머리 위에 떠 있는 단추 — iOS 26 은 유리 원.
+                        GlassCircleButton(systemImage: "gearshape", accessibilityLabel: MeText.settingsTitle, style: .liquid) {
                             store.context.router.push(MeDestination.settings, on: .me)
                         }
                     }

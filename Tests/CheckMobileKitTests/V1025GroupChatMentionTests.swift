@@ -514,7 +514,8 @@ struct V1025GroupChatMentionViewContractTests {
         #expect(code.contains("privatevarrowHeight:CGFloat=44") && code.contains("staticletvisibleRows=4") && code.contains("staticletcornerRadius:CGFloat=18"))
         // 새 디자인(SCREENS §3 멘션): 얼굴 28 → 32 · 별명 type15 500 · 바탕 떠 있는 작은 유리.
         #expect(code.contains("size:32,scalesWithText:false") && code.contains("Text(candidate.name).font(MobileTheme.type15)"))
-        #expect(code.contains(".background(FloatingGlassBackground(shape:RoundedRectangle(cornerRadius:Self.cornerRadius,style:.continuous)))"))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 알약 위에 따로 떠 있는 유리 카드 · iOS 18 은 지금 작은 유리 그대로.
+        #expect(code.contains(".liquidGlass(in:RoundedRectangle(cornerRadius:Self.cornerRadius,style:.continuous)){FloatingGlassBackground(shape:RoundedRectangle(cornerRadius:Self.cornerRadius,style:.continuous))}"))
         #expect(code.contains("iffull{Text(GroupChatMentionText.tooMany)"))
         #expect(code.contains(".disabled(!enabled).opacity(enabled?1:0.4)"))
     }

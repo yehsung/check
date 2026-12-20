@@ -387,7 +387,7 @@ struct V1025MessageBannerTests {
         let view = MegaphoneBannerPhoneViewTests.squashed(try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessageBannerOverlay.swift"))
         #expect(!view.contains("ignoresSafeArea"))
         #expect(view.contains(".padding(.horizontal,MobileTheme.sideMargin)"))
-        #expect(view.contains(".background(GlassBackground(shape:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius"))
+        #expect(view.contains(".liquidGlass(in:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius,style:.continuous)){GlassBackground(shape:RoundedRectangle(cornerRadius:MegaphoneBannerPhoneRules.cornerRadius"))
         #expect(view.contains(".lineLimit(MessageBannerRules.bodyLineLimit)"))
         #expect(view.contains("Text(MessageBannerText.shownBody(banner.body))"))
         #expect(view.contains(".onTapGesture{store.open()}"))

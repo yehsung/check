@@ -129,7 +129,9 @@ struct V1019MessagePhotoTests {
     @Test("배선: 입력줄 [사진]은 문 값으로만 · 대화 화면이 미리 보기 시트 · 크게 보기 · 사진 말풍선 — 주석을 걷고 본다")
     func wiring() throws {
         let composer = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesComposerView.swift").filter { !$0.isWhitespace }
-        #expect(composer.contains("ifstore.showsPhotoButton(for:peerID){photoButton(sendMetrics)}"))
+        // 〔1.0.28 맑은 유리 A〕 두 꼴(iOS 18 띠 · iOS 26 유리 알약) 다 문 값으로만 선다.
+        #expect(composer.contains("ifstore.showsPhotoButton(for:peerID){photoButton(sendMetrics,glass:false)}"))
+        #expect(composer.contains("letshowsPhoto=store.showsPhotoButton(for:peerID)") && composer.contains("ifshowsPhoto{photoButton(sendMetrics,glass:true)}"))
         #expect(composer.contains("PhotosPicker(selection:$pickedPhoto,matching:.images)"))
         #expect(composer.contains("store.preparePhoto(data:data??Data(),for:peerID)"))
         let view = try IntegrationContractTests.code("Sources/CheckMobileKit/Messages/MessagesConversationView.swift").filter { !$0.isWhitespace }

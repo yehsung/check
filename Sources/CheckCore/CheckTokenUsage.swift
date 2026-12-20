@@ -1268,6 +1268,9 @@ package enum TokenUsageIncrementalScanner {
         package var codexHomesFound = 0
         /// 다른 위치에서 같은 실제 파일(심볼릭 링크·같은 inode)로 이미 읽어 건너뛴 Claude 기록 수(v0.3.73). 계측용.
         package var claudeAliasFilesSkipped = 0
+        /// projects 루트에서 세션 폴더(UUID 이름)가 아니라 통째로 건너뛴 폴더 수(12-20) — 프로젝트 폴더 바로 아래의 작업 사본·memory 등.
+        /// 계측용. Claude Code 가 기록 배치를 바꾸면(UUID 아닌 폴더에 기록) 여기 숫자가 갑자기 늘어 보인다.
+        package var claudeDirsSkipped = 0
         /// 안티그래비티(v0.3.12): stat 한 대화 db 수 · 실제로 연 수 · 새로 읽은 행 수 · 파싱이 거부한 행 수.
         /// AntigravityUsageScanner.Stats 를 그대로 옮겨 담는다(그쪽이 원본 — 여기서 다시 세지 않는다).
         package var antigravityFilesStatted = 0
@@ -1659,6 +1662,7 @@ package enum TokenUsageIncrementalScanner {
         // v0.3.73: 폴더가 여럿이다(claudeHomes). 폴더마다 projects 를 먼저, transcripts 를 나중에 모은다.
         // 같은 루트(실제 경로)는 한 번만 연다 — Orca 계정 폴더의 projects 가 ~/.claude/projects 로 링크돼 있으면 같은 트리다.
         var seenRoots = Set<String>()
+        var projectRootsListed: [String] = []
         var projectFiles: [(url: URL, size: Int, mtimeMicros: Int)] = []
         var transcriptFiles: [(url: URL, size: Int, mtimeMicros: Int)] = []
         for home in homes {
@@ -1671,11 +1675,30 @@ package enum TokenUsageIncrementalScanner {
                 // 링크가 아닌 루트는 종전 경로 그대로 연다(파일 상태 키가 바뀌어 전부 다시 읽는 일을 막는다).
                 let isLink = (try? FileManager.default.attributesOfItem(atPath: root.path))?[.type] as? FileAttributeType
                     == .typeSymbolicLink
+                // projects 는 Claude Code 배치만 내려간다(`sessionDirsOnly` — 12-20): 프로젝트 폴더 바로 아래의 파일과 세션 폴더(UUID 이름)만.
+                // 이 맥처럼 작업 사본을 `~/.claude/projects/<프로젝트>/<작업>/` 에 두면 그 안(.git·.build·시험 자료)까지 70만 항목을
+                // 스캔마다 훑고(3.5초), 시험 자료의 가짜 assistant 줄을 토큰으로 셌다(12-20 대표 맥 캐시에서 23건 · 약 200만).
+                // transcripts(Orca) 는 배치 약속이 없어 그대로 다 훑는다.
+                var skippedDirs = 0
+                let listedRoot = isLink ? URL(fileURLWithPath: canonical, isDirectory: true) : root
                 let found = recentFiles(
-                    under: isLink ? URL(fileURLWithPath: canonical, isDirectory: true) : root, cutoff: cutoff, matching: isJSONL
+                    under: listedRoot, cutoff: cutoff, matching: isJSONL,
+                    sessionDirsOnly: isProjects, skippedDirs: &skippedDirs
                 )
+                stats.claudeDirsSkipped += skippedDirs
+                if isProjects { projectRootsListed.append(listedRoot.path) }
                 if isProjects { projectFiles += found } else { transcriptFiles += found }
             }
+        }
+        // 건너뛴 폴더 안 파일의 옛 상태를 지금 버린다(12-20). 상태는 mtime 으로만 퇴거돼 그대로 두면 12주 가까이 남는다
+        // (대표 맥: 상태 2만 349개 중 7,197개 · state 파일의 38%). 버려도 숫자는 그대로다 — 엔트리는 키로 남고,
+        // 그 파일을 다시 보게 되면(규칙이 바뀌면) 처음부터 읽어도 전역 키 dedupe 가 두 번 세지 않는다.
+        if !projectRootsListed.isEmpty {
+            let before = cache.claudeFileStates.count
+            cache.claudeFileStates = cache.claudeFileStates.filter {
+                !isOutsideClaudeSessionLayout(path: $0.key, projectRoots: projectRootsListed)
+            }
+            if cache.claudeFileStates.count != before { stats.statesChanged = true }
         }
         // ★ 두 배 집계 방지 1단: 같은 실제 파일(심볼릭 링크로 다른 경로에 보이는 것)은 처음 본 경로로 한 번만 읽는다.
         //   2단은 엔트리 키((message.id, requestId) 전역 dedupe) — 하드링크·복사본이 남아도 한 번만 계상된다.
@@ -2232,7 +2255,45 @@ package enum TokenUsageIncrementalScanner {
     private static func recentFiles(
         under root: URL, cutoff: Date, matching: (URL) -> Bool
     ) -> [(url: URL, size: Int, mtimeMicros: Int)] {
-        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey]
+        var ignored = 0
+        return recentFiles(under: root, cutoff: cutoff, matching: matching, sessionDirsOnly: false, skippedDirs: &ignored)
+    }
+
+    /// Claude Code 세션 폴더 이름인가 — 소문자·대문자 16진 UUID(8-4-4-4-12). 세션 id 가 곧 폴더 이름이다
+    /// (`<프로젝트>/<세션>.jsonl` 옆의 `<프로젝트>/<세션>/subagents/…`).
+    static func isClaudeSessionDirName(_ name: String) -> Bool {
+        let bytes = Array(name.utf8)
+        guard bytes.count == 36 else { return false }
+        for (i, b) in bytes.enumerated() {
+            if i == 8 || i == 13 || i == 18 || i == 23 {
+                guard b == UInt8(ascii: "-") else { return false }
+            } else {
+                let hex = (b >= 48 && b <= 57) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70)
+                guard hex else { return false }
+            }
+        }
+        return true
+    }
+
+    /// 이 경로가 projects 루트 아래에서 세션 배치 밖(프로젝트 폴더 바로 아래의 세션 아닌 폴더 안)인가 — `sessionDirsOnly` 가 건너뛰는 자리.
+    /// 루트 밖 경로(transcripts · 다른 home)는 false.
+    static func isOutsideClaudeSessionLayout(path: String, projectRoots: [String]) -> Bool {
+        for root in projectRoots {
+            let prefix = root.hasSuffix("/") ? root : root + "/"
+            guard path.hasPrefix(prefix) else { continue }
+            let parts = path.dropFirst(prefix.count).split(separator: "/", omittingEmptySubsequences: true)
+            // <프로젝트>/<파일> 은 배치 안, <프로젝트>/<폴더>/… 는 그 폴더가 세션일 때만 배치 안.
+            return parts.count >= 3 && !isClaudeSessionDirName(String(parts[1]))
+        }
+        return false
+    }
+
+    /// `sessionDirsOnly`: Claude projects 루트 전용. 깊이 2(프로젝트 폴더 바로 아래)에서 세션 폴더(UUID 이름)가 아닌 폴더는
+    /// 내려가지 않는다(`skipDescendants`) — 그 수를 `skippedDirs` 에 더한다. 파일은 이름과 상관없이 종전대로 본다.
+    private static func recentFiles(
+        under root: URL, cutoff: Date, matching: (URL) -> Bool, sessionDirsOnly: Bool, skippedDirs: inout Int
+    ) -> [(url: URL, size: Int, mtimeMicros: Int)] {
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .isRegularFileKey, .fileSizeKey, .isDirectoryKey]
         guard let enumerator = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: Array(keys), options: [], errorHandler: nil
         ) else { return [] }
@@ -2250,6 +2311,13 @@ package enum TokenUsageIncrementalScanner {
         // 스캔 한 번에 이 함수가 여러 번 불린다(projects · transcripts · codex 루트들) — 누적이 그만큼 곱해졌다.
         for case let url as URL in enumerator {
             autoreleasepool {
+                // 이름부터 본다(문자열 비교 — 싸다). 세션 폴더가 아니면 그때만 폴더인지 묻는다(열거자가 미리 읽어 둔 값).
+                if sessionDirsOnly, enumerator.level == 2, !isClaudeSessionDirName(url.lastPathComponent),
+                   (try? url.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                    enumerator.skipDescendants()
+                    skippedDirs += 1
+                    return
+                }
                 guard matching(url) else { return }
                 guard let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true else { return }
                 guard let mtime = values.contentModificationDate, mtime >= cutoff else { return }

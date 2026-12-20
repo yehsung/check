@@ -68,9 +68,8 @@ struct V1027MiniGameBragTests {
 
     @Test("하루 한 번: 같은 날 두 번째는 막힘 · 다른 게임은 따로 · KST 날을 넘기면 다시 · 계정마다 따로")
     func oncePerDay() throws {
-        let suite = "v1027-brag-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        // 스크래치 절대 경로 스위트(~/Library/Preferences 로 새지 않게 · PreferencesLeakGateTests).
+        let defaults = MobileTestScratch.defaults("v1027-brag")
         let day = ISO8601DateFormatter().date(from: "2026-12-18T05:00:00Z")!   // KST 14:00
         #expect(!MiniGameBragRules.alreadySent(userID: Self.me, kind: .flappy, now: day, defaults: defaults))
         MiniGameBragRules.markSent(userID: Self.me, kind: .flappy, now: day, defaults: defaults)

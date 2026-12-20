@@ -231,8 +231,9 @@ func v0312CacheKeepsClaudeAndCodexStatesWhenAntigravityStateIsAbsent() throws {
     #expect(legacy.antigravityFileStates.isEmpty)
     #expect(legacy.claudeFileStates["/a.jsonl"] == cache.claudeFileStates["/a.jsonl"],
             "안티그래비티 키가 없다고 Claude 상태까지 버렸다 — 전체 재파싱이 딸려 온다")
-    // 캐시 레이아웃 세대는 v0.2.43 의 2 그대로다(올리는 순간이 곧 전체 재파싱이다).
-    #expect(TokenUsageCacheStore.currentSchemaVersion == 2)
+    // 캐시 레이아웃 세대는 12-18 에 3 이 됐지만(이진 콜드) 2 는 버리지 않고 옮겨 온다 — 전체 재파싱이 없다(TokenColdFoldTests).
+    #expect(TokenUsageCacheStore.currentSchemaVersion == 3)
+    #expect(TokenUsageCacheStore.migratableSchemaVersion == 2)
 }
 
 // MARK: - ① 실데이터 대조 (이 맥의 대화 db 두 건)

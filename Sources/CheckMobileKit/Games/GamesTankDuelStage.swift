@@ -362,6 +362,8 @@ struct GamesTankDuelResultCard: View {
 
 /// 조작 띠 — 혼자 판 `GamesTankControls` 와 같은 모양 · 같은 손짓(왼쪽 이동 막대 · 가운데 지뢰 · 오른쪽 겨눔 막대 — 떼면 발사).
 /// 눌림은 `@GestureState` 라 전화 · 제어 센터로 놓음이 안 와도 굳지 않는다(값이 nil 로 돌아오는 순간 이동을 놓는다).
+/// 띠가 사라질 때(판 끝 — 결과 단추로 바뀜 · 화면 떠남)는 `@GestureState` 가 버려져 `onChange` 가 안 불리므로 이동을 놓는다(`onDisappear` —
+/// 언덕 페달 줄과 같은 꼴 · 12-22 검토 ①).
 struct GamesTankDuelControls: View {
     let onMove: (Int) -> Void
     let onAim: (Int?) -> Void
@@ -402,6 +404,7 @@ struct GamesTankDuelControls: View {
             onAim(aimGesture.drag(t))
         }
         .onChange(of: minePressed) { _, pressed in if pressed { onMine() } }
+        .onDisappear { onMove(0) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(GamesTankText.voiceOverNotice)
     }
@@ -442,5 +445,15 @@ struct GamesTankDuelControls: View {
                 .foregroundStyle(palette.subtext)
         }
         .contentShape(Rectangle())
+    }
+}
+
+extension TankDuelStore {
+    /// 이동 막대가 손가락을 따라 쥔 값을 받아 두는가 — 이 기기 판이 안 끝났고 끝 확정 전(준비 기다림 · 느린 연결 · 3-2-1 · 판).
+    /// 키를 받는 단계(`takesKeys` — 3-2-1 · 판)보다 넓다: 준비 기다림에 막대에 올려 둔 엄지가 판이 서는 첫 장에 눌린다(12-22 검토 ④ —
+    /// 전에는 흐린 막대가 누름을 안 받아 떼고 다시 대야 갔다). 누름 자체는 코어가 키를 받을 때만 들어간다(`GamesStore.syncTankDuelMoves`).
+    package var holdsMoveStick: Bool {
+        guard let match, !match.isFinished, !match.otherDevice, session?.final == nil else { return false }
+        return true
     }
 }

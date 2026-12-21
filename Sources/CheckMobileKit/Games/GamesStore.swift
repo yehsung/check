@@ -204,6 +204,8 @@ package final class GamesStore {
     package private(set) var pendingTankDuelPresentID: String?
     /// 손가락이 쥔 이동 막대 비트(화면 값 — 코어 이동 걸쇠의 거울). 코어가 키를 안 받던 때 버린 누름은 판 화면이 매 장 부르는 `syncTankDuelMoves()` 가 다시 누른다.
     @ObservationIgnored package private(set) var tankDuelHeldMoves = 0
+    /// 쥔 값이 속한 판(쥘 때 적는다 — 판 id · 코어 판 장부 번호). 판이 끝나거나 장부가 바뀌면(로비 · 다시 하기 · 새 판) 쥔 값은 손가락이 아니다.
+    @ObservationIgnored private var tankDuelHeldRun: TankDuelHoldRun?
     /// 컴퓨터와 연습(서버 없음 · 기기에 남는 값은 마지막 세기 하나 — RULES §3). 화면이 사라져도 판은 정지 상태로 남는다(다시 열면 이어하기).
     /// 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 연습 입구 잠금은 없앴다.
     @ObservationIgnored package lazy var soccerPractice: GamesSoccerPracticeModel = {
@@ -820,6 +822,7 @@ package final class GamesStore {
         isTankDuelScreenVisible = false
         pendingTankDuelPresentID = nil
         tankDuelHeldMoves = 0
+        tankDuelHeldRun = nil
         soccerPractice.quit()
         mahjongDismissedMatchID = nil
         rummyFinalBoardMatchID = nil
@@ -1943,18 +1946,35 @@ package final class GamesStore {
     }
 
     /// 이동 막대 값(비트 1 위 · 2 아래 · 4 왼 · 8 오른 — 막대 하나라 반대끼리는 함께 오지 않는다)을 코어에 건넨다.
-    /// 손을 뗀 방향은 놓고, 쥔 방향은 누른다(`pushTankDuelMoves`). 이 기기 판이 아니거나 키를 안 받는 단계(준비 기다림)면 코어가 누름을 버린다 —
-    /// 쥔 값은 남아 3-2-1 첫 장부터 `syncTankDuelMoves()` 가 다시 누른다.
+    /// 손을 뗀 방향은 놓고, 쥔 방향은 누른다(`pushTankDuelMoves`). 키를 안 받는 단계(준비 기다림 · 느린 연결)면 코어가 누름을 버린다 —
+    /// 쥔 값은 남아 3-2-1 첫 장부터 `syncTankDuelMoves()` 가 다시 누른다. 쥔 값은 지금 판(`holdsMoveStick` — 이 기기 판 · 안 끝남 · 끝 확정 전)의
+    /// 것으로만 적는다(판이 없거나 끝났으면 0).
     package func setTankDuelMoves(_ bits: Int) {
-        tankDuelHeldMoves = bits
-        pushTankDuelMoves(bits)
+        let run = bits == 0 ? nil : currentTankDuelHoldRun
+        tankDuelHeldMoves = run == nil ? 0 : bits
+        tankDuelHeldRun = run
+        pushTankDuelMoves(tankDuelHeldMoves)
     }
 
     /// 판 화면이 매 장 부른다 — 쥔 이동을 코어가 듣는 지금 다시 건넨다(듣지 않던 때 버려진 누름). 코어 걸쇠가 이미 쥔 값과 같으면 아무것도 안 한다.
+    /// 〔12-22 입력 연결 검토 ①〕 쥔 값이 지금 판 것이 아니면(판 끝 · 로비 · 다시 하기 · 새 판) 누르지 않고 버린다. 판이 끝날 때 조작 띠가 결과 단추로
+    /// 바뀌면 손가락 뗌(`onMove(0)`)이 안 와 쥔 값이 남는다 — 그 값을 다음 판 3-2-1 에 누르면 손대지 않은 탱크가 그 방향으로 간다(상대 화면에도).
     package func syncTankDuelMoves() {
-        let duel = context.tankDuel
-        guard duel.takesKeys, tankDuelHeldMoves != 0 else { return }
+        guard tankDuelHeldMoves != 0 else { return }
+        guard let held = tankDuelHeldRun, held == currentTankDuelHoldRun else {
+            tankDuelHeldMoves = 0
+            tankDuelHeldRun = nil
+            return
+        }
+        guard context.tankDuel.takesKeys else { return }
         pushTankDuelMoves(tankDuelHeldMoves)
+    }
+
+    /// 쥔 값을 받아 둘 지금 판(판 id · 코어 판 장부 번호). 받지 않는 때(판 없음 · 끝남 · 끝 확정 · 다른 기기 판)는 nil.
+    private var currentTankDuelHoldRun: TankDuelHoldRun? {
+        let duel = context.tankDuel
+        guard duel.holdsMoveStick, let match = duel.match else { return nil }
+        return TankDuelHoldRun(matchID: match.id, run: duel.runSerial)
     }
 
     /// 쥔 비트를 코어 이동 걸쇠에 맞춘다: 안 쥔 비트는 놓고(`syncMoves` — 놓기만 하는 안전망), 쥐었는데 걸쇠에 없는 비트는 누른다(`setMove(_:down: true)`).
@@ -1973,6 +1993,7 @@ package final class GamesStore {
     /// 모든 출구에서 쥔 이동을 놓는다(멱등).
     package func releaseTankDuelMoves() {
         tankDuelHeldMoves = 0
+        tankDuelHeldRun = nil
         context.tankDuel.releaseKeys()
     }
 
@@ -2827,4 +2848,10 @@ package enum GamesChessStakeSelection {
         guard let balance else { return true }
         return balance >= stake.rawValue
     }
+}
+
+/// 쥔 이동 막대 값이 속한 판(판 id · 코어 판 장부 번호 `TankDuelStore.runSerial`). 가짜 서버처럼 판 id 가 같아도 장부가 새로 서면 다르다.
+private struct TankDuelHoldRun: Equatable {
+    let matchID: String
+    let run: Int
 }

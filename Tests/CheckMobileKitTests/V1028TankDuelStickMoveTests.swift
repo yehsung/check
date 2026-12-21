@@ -292,3 +292,113 @@ struct V1028TankDuelAimMineTests {
         print("[탱크 겨눔 닫힘 길] 처음 \(start) · 오른쪽 쥠 \(held) · 뗌 \(fired) · 왼쪽 위 \(second) · 톡 \(tapped) · 취소 \(cancelled) · 지뢰 \(mined)")
     }
 }
+
+// MARK: - 〔12-22 입력 연결 검토 ①〕 끝난 판에 남은 쥔 막대 값이 다음 판에 손 없이 눌리던 것
+
+/// 판이 끝나면 조작 띠가 결과 단추로 바뀐다(뷰가 통째로 사라진다). 그때 손가락이 막대 위에 있었으면 `@GestureState` 는 버려지고
+/// `onChange(of: moveDrag)` 가 안 불려 `onMove(0)` 이 오지 않는다 — 쥔 값(`GamesStore.tankDuelHeldMoves`)이 남는다.
+/// 12-21 고침(943f5e163)이 `syncTankDuelMoves` 를 '누르기'로 바꾼 뒤로는 그 남은 값이 같은 화면의 다음 판(다시 하기 · 로비 → 새 판)
+/// 3-2-1 첫 장부터 눌려 손대지 않은 탱크가 그 방향으로 간다(상대 화면에도). 검토자 엿보기 `ReviewProbe1222StaleHeldTests` 와 같은 길.
+/// 이 묶음은 화면 뗌(`onMove(0)`)을 **일부러 부르지 않는다** — 스토어가 스스로 막아야 한다(판 끝 · 판 장부가 바뀜).
+@MainActor
+@Suite("탱크 1:1 이동 막대 — 끝난 판에 남은 쥔 값은 다음 판에 안 눌린다(12-22 검토 ①)", .serialized)
+struct V1029TankDuelStaleHoldTests {
+    /// 쥔 채 상대 기권으로 내 판이 끝날 때까지(손가락 뗌 없음).
+    private func endWhileHolding(_ m: TSMatch, dx: CGFloat, dy: CGFloat) async throws {
+        await m.driveIntoPlay()
+        #expect(m.a.takesKeys, "판이 안 섰다: \(m.a.screen)")
+        m.drag(dx, dy)
+        await m.drive(steps: 30)
+        await m.b.resign()
+        await m.a.refreshState()
+        await tddWait("A 판 끝", timeout: 5) { m.a.match?.isFinished == true }
+        #expect(m.a.match?.isFinished == true, "판이 안 끝났다")
+    }
+
+    @Test("쥔 채 판 끝 → 로비로 → 새 판(가짜 서버라 판 id 가 같다) — 그 사이 화면 한 장도 없이 — 손대지 않은 내 탱크는 서 있다")
+    func staleHoldAfterLobbySameID() async throws {
+        let m = try await TSMatch.make("stale-lobby")
+        defer { m.finish() }
+        try await endWhileHolding(m, dx: 0, dy: -tsR)
+        print("[탱크 남은 쥔 값 · 로비] 판 끝: held=\(m.games.tankDuelHeldMoves) bits=\(m.a.latch.move.bits) takesKeys=\(m.a.takesKeys)")
+
+        m.clock.advance(2)
+        m.a.backToLobby()
+        m.b.backToLobby()
+        await tddSettle(m.server, [m.a, m.b])
+        // 가짜 서버는 판 id 를 늘 같게 준다 — 접은 판 목록만 비운다(같은 id 로 와도 스토어가 막아야 한다: 판 장부가 새로 섰다).
+        m.a.dismissedMatchIDs = []
+        m.b.dismissedMatchIDs = []
+        _ = try await tddAcceptedPair(m.server, a: m.a, b: m.b)
+        await m.drive(steps: 60 * 30) { m.a.session != nil }
+        let spawn = try #require(m.mine, "둘째 판이 안 섰다")
+        await m.driveIntoPlay()
+        await m.drive(steps: 30)
+        let after = try #require(m.mine)
+        print("[탱크 남은 쥔 값 · 로비] 둘째 판(막대에 손 안 댐): \(spawn) → \(after) held=\(m.games.tankDuelHeldMoves) bits=\(m.a.latch.move.bits)")
+        #expect(after.x == spawn.x && after.y == spawn.y, "막대에 손대지 않은 새 판에서 내 탱크가 저절로 움직인다: \(spawn) → \(after)")
+        #expect(m.games.tankDuelHeldMoves == 0 && m.a.latch.move.bits == 0,
+                "새 판에 앞 판 쥔 값이 남았다: held=\(m.games.tankDuelHeldMoves) bits=\(m.a.latch.move.bits)")
+    }
+
+    @Test("쥔 채 판 끝 → 결과 화면 한 장에 쥔 값이 빈다 → [다시 하기](새 판 id) — 손대지 않은 탱크는 서 있고 · 막대를 대면 간다")
+    func staleHoldAfterRematch() async throws {
+        let m = try await TSMatch.make("stale-rematch")
+        defer { m.finish() }
+        try await endWhileHolding(m, dx: tsR, dy: 0)
+        // 결과 화면 한 장(판 화면 `TimelineView` 가 끝난 판을 그리며 `syncTankDuelMoves()` 를 부른다).
+        m.games.syncTankDuelMoves()
+        #expect(m.games.tankDuelHeldMoves == 0, "판이 끝났는데 쥔 막대 값이 남았다: held=\(m.games.tankDuelHeldMoves)")
+
+        // [다시 하기]: 결과 단추 잠금(1초)이 지난 뒤 — 같은 상대에게 다시 신청 → 상대 수락 → 새 판(실서버처럼 다른 판 id).
+        m.clock.advance(2)
+        m.server.nextMatchID = "5ccee000-0000-4000-8000-00000000b0b1"
+        await m.a.rematch()
+        await tddSettle(m.server, [m.a, m.b])
+        m.b.backToLobby()
+        await m.b.loadLobby(users: true)
+        let invite = try #require(m.b.visibleInvites.first, "B 에게 다시 하기 신청이 안 섰다")
+        await m.b.respond(matchID: invite.matchId, accept: true)
+        m.a.handleSignal()
+        await tddWait("A 새 판") { m.a.match != nil && m.a.match?.isFinished == false }
+        #expect(m.a.match?.id == "5ccee000-0000-4000-8000-00000000b0b1", "새 판 id 가 아니다: \(m.a.match?.id ?? "-")")
+        await m.drive(steps: 60 * 30) { m.a.session != nil }
+        let spawn = try #require(m.mine, "다시 하기 판이 안 섰다")
+        await m.driveIntoPlay()
+        await m.drive(steps: 30)
+        let still = try #require(m.mine)
+        print("[탱크 남은 쥔 값 · 다시 하기] 새 판(막대에 손 안 댐): \(spawn) → \(still) held=\(m.games.tankDuelHeldMoves) bits=\(m.a.latch.move.bits)")
+        #expect(still.x == spawn.x && still.y == spawn.y, "[다시 하기] 새 판에서 손대지 않은 내 탱크가 저절로 움직인다: \(spawn) → \(still)")
+
+        // 막대는 여전히 듣는다 — 위로 끌면 위로 간다.
+        m.drag(0, -tsR)
+        await m.drive(steps: 30)
+        let moved = try #require(m.mine)
+        #expect(still.y - moved.y >= 150, "다시 하기 판에서 위로 끌었는데 안 간다: \(still) → \(moved)")
+        m.lift()
+    }
+
+    @Test("끝난 판 쥔 값은 버리고 · 새 판 준비 기다림에 새로 댄 손가락은 판이 서는 장에 눌린다(같은 판 id)")
+    func freshHoldDuringNextReadyWait() async throws {
+        let m = try await TSMatch.make("stale-fresh")
+        defer { m.finish() }
+        try await endWhileHolding(m, dx: tsR, dy: 0)   // 앞 판은 오른쪽을 쥔 채 끝
+        m.clock.advance(2)
+        m.a.backToLobby()
+        m.b.backToLobby()
+        await tddSettle(m.server, [m.a, m.b])
+        m.a.dismissedMatchIDs = []
+        m.b.dismissedMatchIDs = []
+        _ = try await tddAcceptedPair(m.server, a: m.a, b: m.b)
+        #expect(!m.a.takesKeys, "기준선: 새 판은 아직 준비 기다림이어야 한다(\(m.a.screen))")
+        m.drag(0, -tsR)   // 준비 기다림에 엄지를 위로 — 판이 서기 전부터 쥔다
+        #expect(m.games.tankDuelHeldMoves == TankInput.up, "준비 기다림에 쥔 값이 안 적혔다: \(m.games.tankDuelHeldMoves)")
+        await m.drive(steps: 60 * 30) { m.a.session != nil }
+        let spawn = try #require(m.mine, "둘째 판이 안 섰다")
+        await m.driveIntoPlay()
+        await m.drive(steps: 30)
+        let moved = try #require(m.mine)
+        #expect(spawn.y - moved.y >= 200, "준비 기다림부터 위로 쥐었는데 판이 서도 안 간다: \(spawn) → \(moved)")
+        #expect(moved.x == spawn.x, "위만 쥐었는데 옆으로 갔다(앞 판 오른쪽이 남았다): \(spawn) → \(moved)")
+    }
+}

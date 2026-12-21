@@ -299,8 +299,8 @@ struct V03xxMahjongWiringTests {
     func theMiniGameWindowOpensTheMahjongWindow() throws {
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.mahjong.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckMahjongWindowController.frameAutosaveName))
-        // 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구 창까지 열다섯이다.
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 15)
+        // 아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구 · 산타 보스전 창까지 열여섯이다.
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 16)
         #expect(MiniGameMahjongEntryButton.title == "아잉 마작")
         #expect(MiniGameMahjongEntryButton.help == "리치 마작 4인 대국 창을 열어요")
         let panel = try mwtMac("MiniGamePanel.swift")

@@ -439,7 +439,7 @@ struct V03xxCrossyDuelWiringTests {
         #expect(MiniGameDuelDoor.allCases[7] == .alkkagi && MiniGameDuelDoor.allCases[11] == .bumpSoccer && MiniGameDuelDoor.allCases.last == .tankDuel && MiniGameDuelDoor.allCases[10] == .hillDuel && MiniGameDuelDoor.allCases[8] == .yut && MiniGameDuelDoor.allCases[9] == .tug)
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.crossy-duel.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckCrossyDuelWindowController.frameAutosaveName))
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 15)
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 16)
         #expect(MiniGameCrossyDuelEntryButton.title == "1:1 길건너")
         #expect(MiniGameCrossyDuelEntryButton.help == "100점에 먼저 닿으면 이기는 1:1 길건너 대결 창을 열어요")
         let panel = try cdwMac("MiniGamePanel.swift")

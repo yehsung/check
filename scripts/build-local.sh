@@ -132,6 +132,13 @@ for NEW_AING_PNG in aing_hwoo-neutral aing_hwoo-negative aing_ruby-neutral aing_
     exit 1
   fi
 done
+# 산타 보스전 게임 파일이 앱 안에 실렸는가(0.4.11). 빠지면 [도전]이 빈 창을 띄우고 공증·버전·스탬프 검사는 다 통과한다(입력 연결 검토 C5).
+# 이름은 SantaBoss.resourceName(.html) 과 같다. 웹 다리 이름(window.SantaBoss)까지 보아 빈 파일 · 엉뚱한 파일도 거른다.
+SANTA_HTML="$RES_DIR/check_check.bundle/Contents/Resources/santa-boss.html"
+if [[ ! -s "$SANTA_HTML" ]] || ! grep -q "window.SantaBoss=" "$SANTA_HTML"; then
+  echo "error: 산타 보스전 게임 파일이 앱에 없다: $SANTA_HTML" >&2
+  exit 1
+fi
 
 if [[ -n "${CHECK_SUPABASE_ANON_KEY:-}" ]]; then
   CONFIG_PLIST="$RES_DIR/CheckConfig.plist"

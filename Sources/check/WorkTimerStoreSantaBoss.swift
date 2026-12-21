@@ -103,7 +103,8 @@ extension WorkTimerStore {
                 let ownedBefore = santaBossState?.owned ?? false
                 applySantaBoss(response.state)
                 // 산타를 처음 가졌다 — 상점 · 고르기 칸을 '보유'로 세운다(보유는 서버가 말한다).
-                if response.state.owned, !ownedBefore { loadShopState() }
+                // 먼저 떠난 상점 조회가 아직 오는 중이면 그 낡은 답(산타 없음)이 이 보유를 덮지 않게 변이로 적고 다시 읽는다(검토 F5).
+                if response.state.owned, !ownedBefore { noteShopMutation(); loadShopState() }
                 return (SantaBossWire.clearStatus(response.status), response.state.owned)
             } catch {
                 if case .cancelled = classifyAuthError(error) { return ("net", false) }

@@ -664,7 +664,10 @@ enum MiniGameSpaceKey {
          // 언덕 드라이브 1:1 창: → · D · ← · A 페달 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 밟을 때 미니게임 모니터가 먼저 삼킨다.
          CheckHillDuelWindowController.frameAutosaveName,
          // 아잉 박치기 축구 창: 판이 방향키 · 스페이스로 도는 창이다. 빠지면 미니게임 창을 띄워 둔 채 이 창에서 찰 때 미니게임 모니터가 키를 먼저 삼킨다.
-         CheckBumpSoccerWindowController.frameAutosaveName]
+         CheckBumpSoccerWindowController.frameAutosaveName,
+         // 산타 보스전 창(0.4.11): 웹뷰 판이 스페이스(시작 · 던지기 · 다시 도전) · Esc(닫기)를 쓴다. 빠지면 미니게임 창을 띄워 둔 채
+         // 이 창에서 누른 스페이스를 미니게임 모니터가 삼키고 숨은 미니게임 새 판까지 시작한다(입력 연결 검토 F1 · 12-22).
+         SantaBossWindowController.windowIdentifier]
     }
 
     /// 지금 걸려 있는 모니터가 부를 동작. 창 게이트(창 가시성)를 통과했을 때 실행되는 바로 그 클로저다 —

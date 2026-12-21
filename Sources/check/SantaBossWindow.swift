@@ -13,6 +13,13 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     static let shared = SantaBossWindowController()
     static let contentSize = NSSize(width: 960, height: 540)
     static let background = NSColor(red: 14 / 255, green: 16 / 255, blue: 48 / 255, alpha: 1)
+    /// 창 식별자. ★ `MiniGameSpaceKey.standaloneWindowIDs` 가 이 문자열로 이 창을 알아본다 — 빠지면 미니게임 창을 띄워 둔 채
+    /// 이 창에서 누른 스페이스 · Esc 를 미니게임 키 모니터가 먼저 삼키고, 숨은 미니게임 새 판까지 시작한다(입력 연결 검토 F1 · 12-22).
+    static let windowIdentifier = "check.santa-boss.window"
+
+    /// 창이 마우스를 통과시키나 — 시험 실행에서만 참(알파 0 시험 창이 대표님 화면의 그 자리 클릭을 가로채지 않게 · 입력 시험은 웹뷰 처리기로 바로 넣는다).
+    /// 출시 판(거짓)은 이 함수의 답으로 시험이 잰다(창은 시험에서 늘 참이라 창 값으로는 출시 값을 못 본다 · 검토 B-N1).
+    static func passesMouseThrough(runningTests: Bool) -> Bool { runningTests }
 
     private(set) var window: NSWindow?
     /// 시험이 실제 창의 웹뷰를 찍는다(SantaBossMacScreensTests).
@@ -21,6 +28,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     /// 마지막 시작의 표. 새 시작이 오면 바뀐다.
     private var token: String?
     private(set) var isOpen = false
+    /// 지금 읽힌 페이지가 ready 를 보냈나 — 다시 열 때 boot 를 새 값으로 다시 보낸다(닫을 때 미리 읽힌 페이지는 그때 값을 받았다 · 검토 C3).
+    private var pageReady = false
 
     func show(store: WorkTimerStore) {
         self.store = store
@@ -30,6 +39,7 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         if let webView { window.makeFirstResponder(webView) }
         isOpen = true
+        if pageReady { sendBoot() }
     }
 
     private func makeWindow() -> NSWindow {
@@ -50,8 +60,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = Self.background
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.alphaValue = CheckPanelVisibility.panelAlpha
-        // 시험 실행에서는 알파 0 창이 대표님 화면의 그 자리 클릭을 가로채지 않게 처음부터 마우스를 통과시킨다(입력 시험은 웹뷰 처리기로 바로 넣는다).
-        if CheckPanelVisibility.isRunningTests { window.ignoresMouseEvents = true }
+        window.ignoresMouseEvents = Self.passesMouseThrough(runningTests: CheckPanelVisibility.isRunningTests)
+        window.identifier = NSUserInterfaceItemIdentifier(Self.windowIdentifier)
         window.contentView = web
         window.delegate = self
         window.center()
@@ -64,6 +74,7 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     /// 번들 게임 파일을 다시 읽는다(창을 처음 만들 때 · 닫았다 다시 열 때 — 새 판으로).
     private func load() {
         token = nil
+        pageReady = false
         guard let url = CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"),
               let html = try? String(contentsOf: url, encoding: .utf8) else { return }
         webView?.loadHTMLString(html, baseURL: nil)
@@ -90,9 +101,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         guard let message = SantaBossBridge.parse(text) else { return }
         switch message {
         case .ready:
-            let state = store?.santaBossState
-            send(SantaBossBridge.boot(platform: "mac", touch: false, owned: state?.owned ?? false, tries: state?.tries ?? 0,
-                                      until: SantaBossWire.untilLabel(endsAt: state?.endsAt)))
+            pageReady = true
+            sendBoot()
         case .start(let req):
             guard let store else { send(SantaBossBridge.started(req: req, ok: false, status: "net", tries: nil, owned: nil)); return }
             Task { @MainActor [weak self] in
@@ -110,6 +120,12 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         case .close:
             close()
         }
+    }
+
+    private func sendBoot() {
+        let state = store?.santaBossState
+        send(SantaBossBridge.boot(platform: "mac", touch: false, owned: state?.owned ?? false, tries: state?.tries ?? 0,
+                                  until: SantaBossWire.untilLabel(endsAt: state?.endsAt)))
     }
 
     private func send(_ message: String) {

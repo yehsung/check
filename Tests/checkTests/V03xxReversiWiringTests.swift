@@ -538,7 +538,7 @@ struct V03xxReversiWiringTests {
     func theMiniGameWindowOpensTheReversiWindow() throws {
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains("check.reversi.window"))
         #expect(MiniGameSpaceKey.standaloneWindowIDs.contains(CheckReversiWindowController.frameAutosaveName))
-        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 15, "아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구 창까지 열다섯")
+        #expect(MiniGameSpaceKey.standaloneWindowIDs.count == 16, "아잉 윷놀이 · 아잉 줄다리기 · 언덕 드라이브 1:1 · 아잉 박치기 축구 · 산타 보스전 창까지 열여섯")
 
         #expect(MiniGameReversiEntryButton.title == "아잉 뒤집기")
         #expect(MiniGameReversiEntryButton.help == "리버시 규칙 1:1 대결 창을 열어요")

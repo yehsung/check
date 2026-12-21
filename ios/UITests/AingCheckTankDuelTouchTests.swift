@@ -162,6 +162,9 @@ final class AingCheckTankDuelTouchTests: XCTestCase {
         while probe(app)?.finished == nil, rounds < 20 {
             if probe(app)?.screen != "playing" { Thread.sleep(forTimeInterval: 0.5); rounds += 1; continue }
             dragStick(app, center: moveCenter, dx: rounds % 2 == 0 ? r * 0.9 : -r * 0.9, dy: 0, hold: 0.8)
+            // 판이 끝나면 결과 단추(다시 신청 · 로비로)가 막대 자리에 선다 — 끌기 동안 판이 끝났으면 겨눔 자리를 누르지 않는다
+            // (12-22 밝은 모드 영상 실행: 끝난 뒤 이 톡이 '로비로'를 눌러 로비로 나가 '판 끝' 기다림이 떨어졌다 · 앱은 정상).
+            guard probe(app)?.screen == "playing" else { rounds += 1; continue }
             point(app, aimCenter).tap()
             rounds += 1
         }

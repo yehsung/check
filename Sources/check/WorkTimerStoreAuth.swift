@@ -618,7 +618,8 @@ extension WorkTimerStore {
     /// 매니페스트만 넣고 아틀라스·초상을 안 넣은 번들에서 이 값이 1 이 되는 것을 실측했다(그 빌드는 회색 카드를
     /// 팔았다). "그림이 실제로 실렸는가"는 측정되는 사실이어야 한다(`CheckMascotAssets.drawableCharacterIDs`).
     var shopProtocolVersion: Int {
-        ShopWire.protocolVersion(drawableCharacterIDs: drawableCharacterIDs)
+        // 〔12-21〕 이 빌드엔 산타 보스전 창(`SantaBossWindowController`)이 있다 — 14 에 닿으면 15(`ShopWire.santaBossProtocol`).
+        ShopWire.protocolVersion(drawableCharacterIDs: drawableCharacterIDs, santaBossScreen: true)
     }
 
     /// 미션 보상 · 눈사람 잠긴 칸의 아래 줄 · 얻는 길 — 지금 받은 이벤트 미션 줄을 넘긴다(눈사람 줄이 오면 '겨울 이벤트' + 그 줄 부제 ·

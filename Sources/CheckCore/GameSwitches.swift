@@ -50,6 +50,9 @@ package enum GameSwitchKey: String, CaseIterable, Codable, Sendable, Hashable {
     /// `hill` 줄은 옛 맥 0.4.7~0.4.9(고전 코스)를 숨기는 데만 남는다. 서버 `game__off('hill')` 이 이 줄로 판정한다
     /// (`.claude/games-fb-1212/hill/server-1218/draft/20261219160000_hill_stunt_switch.sql`).
     case hillStunt = "hill_stunt"
+    /// 산타 보스전(12-21 · 대표 #d_DsRR0MIxBrlY — 기간 행사). 서버 `game_switch_keys()` 21번째(`santa_boss_event.sql` ③).
+    /// 꺼지면 미션 화면 '크리스마스 이벤트' 의 산타 줄이 사라지고 `event_boss_start` 가 `game_off`(시작한 판의 잡기는 인정 — `SantaBossEvent.swift`).
+    case santaBoss = "santa_boss"
 }
 
 /// 세 기기 같은 글자. 글자를 바꾸면 세 기기를 같이 바꾼다.

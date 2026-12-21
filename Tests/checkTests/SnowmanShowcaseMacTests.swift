@@ -28,7 +28,7 @@ struct SnowmanShowcaseMacTests {
     static let event = EventMission(key: "winter2027_work30", characterID: id, title: "겨울 근무 30시간",
                                     subtitle: "1/11~1/24 근무 30시간이면 받아요", targetSeconds: 108_000)
 
-    @Test("능력 번호 — 맥 스토어 14(공용 코어: 눈사람을 그리면 곧 14) · 눈사람 그림이 없으면 14 를 못 말한다")
+    @Test("능력 번호 — 공용 코어 14(눈사람을 그리면 곧 14) · 맥 스토어는 보스전 창이 있어 15(12-21) · 눈사람 그림이 없으면 14 를 못 말한다")
     func protocolFourteen() {
         #expect(ShopWire.snowmanShowcaseProtocol == 14 && ShopWire.snowmanShowcaseProtocol == ShopWire.snowmanProtocol + 1)
         let drawable = WorkTimerStore.bundledDrawableCharacterIDs
@@ -36,7 +36,10 @@ struct SnowmanShowcaseMacTests {
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable.filter { $0 != Self.id }) == ShopWire.reindeerProtocol,
                 "눈사람을 못 그리는데 14 를 말한다(번호는 누적)")
         let store = Self.store(withSnowman: false)
-        #expect(store.shopProtocolVersion == 14)
+        #expect(store.shopProtocolVersion == ShopWire.santaBossProtocol)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable, santaBossScreen: true) == 15)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable.filter { $0 != Self.id }, santaBossScreen: true) == ShopWire.reindeerProtocol,
+                "14 에 못 닿았는데 15 로 건너뛴다")
     }
 
     @Test("판매 아님 갈래 — 눈사람은 뽑기 전용 · 살 수 있음 · 조각 교환 어디에도 안 든다(서버 표식 gacha_only 가 와도)")

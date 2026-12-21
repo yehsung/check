@@ -34,14 +34,79 @@ enum EventMissionSectionLayout {
 /// 이벤트 묶음(머리 + 줄들). 줄이 없으면 아무것도 안 그린다. 받기 동작은 환경값(`missionClaim`)으로 줄에 내려간다.
 struct EventMissionSectionView: View {
     let rows: [EventMission]
+    /// 산타 보스전 줄(12-21 — 입구가 열렸을 때만). 묶음 맨 위에 선다.
+    var santaBoss: SantaBossRowModel? = nil
 
     var body: some View {
-        if !rows.isEmpty {
+        if !rows.isEmpty || santaBoss != nil {
             VStack(spacing: AchievementSectionLayout.rowSpacing) {
                 MissionGroupHeader(title: EventMissionCopy.sectionTitle, pendingCount: rows.filter(\.isClaimable).count)
+                if let santaBoss { SantaBossRowView(row: santaBoss) }
                 ForEach(rows) { EventMissionRowView(mission: $0) }
             }
         }
+    }
+}
+
+/// 산타 보스전 한 줄(12-21 · 대표 #d_DsRR0MIxBrlY). 이벤트 줄과 **같은 뼈대 · 같은 높이(56pt)**: 아이콘 · 제목 + 보상 칩 / 부제 + 기간 · 오른쪽 [도전].
+/// 막대는 없다(진행이 없는 도전이다). 가진 뒤에도 줄은 남는다 — 또 잡을 수 있다(부제만 바뀐다).
+struct SantaBossRowView: View {
+    let row: SantaBossRowModel
+
+    @Environment(\.missionClaim) private var claim
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "snowflake")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(CheckTheme.accent)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(SantaBossCopy.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(CheckTheme.primaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    CharacterRewardLabel(characterID: SantaBoss.characterID)
+                        .foregroundStyle(row.owned ? CheckTheme.working : CheckTheme.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill((row.owned ? CheckTheme.working : CheckTheme.accent).opacity(0.16)))
+                }
+                HStack(spacing: 6) {
+                    Text(row.owned ? SantaBossCopy.subtitleOwned : SantaBossCopy.subtitle)
+                        .font(.caption2)
+                        .foregroundStyle(CheckTheme.secondaryText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                    Spacer(minLength: 4)
+                    if !row.until.isEmpty {
+                        Text(row.until)
+                            .font(.caption2.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(CheckTheme.secondaryText)
+                            .lineLimit(1)
+                    }
+                }
+            }
+            Button(action: claim.playSantaBoss) {
+                Text(SantaBossCopy.play)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 5)
+                    .background(Capsule().fill(CheckTheme.accent))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(SantaBossCopy.title) \(SantaBossCopy.play)")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: AchievementSectionLayout.rowHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(CheckTheme.fieldFill))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(CheckTheme.accent.opacity(0.55), lineWidth: 1))
+        .accessibilityElement(children: .contain)
     }
 }
 

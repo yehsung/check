@@ -100,6 +100,8 @@ extension WorkTimerStore {
     @discardableResult
     func refreshAchievements(reason: AchievementsFetchReason) -> Task<Void, Never>? {
         guard session != nil else { return nil }
+        // 산타 보스전 줄(미션 화면 맨 위 묶음)도 같은 박자로 읽는다 — 새 타이머 없음(WorkTimerStoreSantaBoss.swift).
+        refreshSantaBossState()
         guard achievementsFetchTask == nil else { return nil }
         let generation = sessionGeneration
         let task = Task { @MainActor [weak self] in

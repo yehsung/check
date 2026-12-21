@@ -1630,7 +1630,10 @@ struct CheckMenuView: View {
                                 eventFailures: store.eventMissionClaimFailures,
                                 // 셋째 판 4-4-5 1 · 2번: 아직 안 한 줄의 › — 그 미션을 하는 곳으로.
                                 openDestination: { store.openMissionDestination($0) },
-                                switchedOffGames: store.gameSwitches.off
+                                switchedOffGames: store.gameSwitches.off,
+                                // 산타 보스전(12-21) — '크리스마스 이벤트' 묶음 맨 위 줄 · [도전] → 게임 창.
+                                santaBoss: store.santaBossRow,
+                                playSantaBoss: { store.openSantaBoss() }
                             ),
                             // 미션 화면이 떠 있으니 이 sync 가 도전 미션도 다시 묻는다(`achievementsReason(forWallet:)`).
                             onRetry: { store.syncUltraWallet(reason: .panelOpen) },
@@ -6814,12 +6817,13 @@ private struct MissionPanel: View {
         // 묶음 머리 · 일일 줄 · 주간 줄 · 누적 절도 같은 셈에 든다 — 빼고 세면 스크롤로 넘어가야 할 높이를 펼쳐 창이 자란다.
         let contentHeight = Self.contentHeight(missionRowCount: missions.count, dailyRowCount: daily.count,
                                                hasNotice: noticeHeight > 0, hasWeekly: weeklyRow != nil,
-                                               achievementSection: achievementSection, eventRowCount: eventMissions.count,
+                                               achievementSection: achievementSection,
+                                               eventRowCount: eventMissions.count + (claim.santaBoss != nil ? 1 : 0),
                                                dailyCompactRowCount: daily.filter { AchievementSectionLayout.isCompact($0.row) }.count)
         let rows = VStack(spacing: Self.rowSpacing) {
             // ── 크리스마스 이벤트(맨 위) — 서버가 항목을 줄 때만(기간 밖 · 옛 서버면 묶음째 없다 · 간격도 없다) ──
-            if !eventMissions.isEmpty {
-                EventMissionSectionView(rows: eventMissions)
+            if !eventMissions.isEmpty || claim.santaBoss != nil {
+                EventMissionSectionView(rows: eventMissions, santaBoss: claim.santaBoss)
             }
             // ── 일일 미션(v0.3.64) — 머리 · 3시간 줄 · 안내줄 · 서버 일일 줄 ──
             // 셋째 판 4-4-5 3번: "자정에 초기화 …"는 제목 옆에 늘 붙이지 않고 제목 말풍선으로.

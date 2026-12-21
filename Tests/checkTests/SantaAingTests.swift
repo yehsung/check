@@ -39,7 +39,11 @@ import Testing
         }
         #expect(CharacterCatalog.isGiftOnlyBuiltIn("aing_santa"))
         #expect(!CharacterCatalog.isGachaOnlyBuiltIn("aing_santa") && !CharacterCatalog.isShardOnlyBuiltIn("aing_santa")
-                && !CharacterCatalog.isMissionRewardBuiltIn("aing_santa") && !CharacterCatalog.isRegionAing("aing_santa"))
+                && !CharacterCatalog.isRegionAing("aing_santa"))
+        // 〔12-21〕 산타 보스전 보상 — 안 가진 산타 칸은 미션 보상 잠긴 칸('산타 보스를 잡으면 받아요')이다(선물 갈래보다 먼저 가른다).
+        #expect(CharacterCatalog.isMissionRewardBuiltIn("aing_santa") && CharacterCatalog.isSantaBossReward("aing_santa"))
+        #expect(CharacterCatalog.missionRewardLockedHint("aing_santa") == SantaBossCopy.lockedHint
+                && CharacterCatalog.missionRewardLockedCaption("aing_santa") == SantaBossCopy.lockedCaption)
         #expect(CharacterCatalog.santaGiftBuiltInIDs == ["aing_santa"])
         #expect(CharacterCatalog.giftKind(ofBuiltIn: "aing_santa") == .santa)
         #expect(CharacterCatalog.giftOnlyBuiltInIDs.last == "aing_santa")

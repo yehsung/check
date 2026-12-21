@@ -281,6 +281,9 @@ struct MissionClaimContext {
     var openDestination: (MissionDestination) -> Void = { _ in }
     /// 서버가 끈 게임(게임 스위치 · `GameSwitchStore.off`). 그 게임으로 가는 › 는 세우지 않는다(꺼진 칸은 통째로 숨긴다 — #r_eoxzJhKTCAvx).
     var switchedOffGames: Set<GameSwitchKey> = []
+    /// 산타 보스전 줄(12-21 — 입구가 열렸을 때만 · `WorkTimerStore.santaBossRow`). '크리스마스 이벤트' 묶음 맨 위 한 줄.
+    var santaBoss: SantaBossRowModel? = nil
+    var playSantaBoss: () -> Void = {}
 
     func isInFlight(_ key: String) -> Bool {
         inFlightKeys.contains(key) || inFlightKeys.contains(WorkTimerStore.achievementClaimAllSlot)

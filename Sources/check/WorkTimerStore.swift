@@ -1783,6 +1783,11 @@ final class WorkTimerStore {
     /// 마지막 이벤트 받기가 실패 · 거절된 키 → 그 줄의 부제 자리에 띄울 짧은 안내(어휘마다 — `EventMissionCopy.claimFailure`).
     /// 그 키의 받기가 실패 아닌 답을 받으면 내려가고, 미션 화면 · 팝오버를 닫으면 비운다(누적 줄과 같은 규약).
     var eventMissionClaimFailures: [String: String] = [:]
+    // ── 산타 보스전(12-21 · WorkTimerStoreSantaBoss.swift) — 미션 화면 '크리스마스 이벤트' 의 산타 줄 · 게임 창.
+    /// 마지막으로 읽은 행사 상태(`event_boss_state` · 시작 · 잡기 응답이 갱신). nil = 모름 · 이 서버엔 행사 없음 → 줄 없음.
+    var santaBossState: SantaBossState?
+    /// 떠 있는 상태 읽기(같은 때 둘을 띄우지 않는다).
+    @ObservationIgnored var santaBossFetchTask: Task<Void, Never>?
     /// 서버 시계 − 이 맥 시계(밀리초). 마지막 도전 미션 응답의 `server_now_ms` 로 잰다 — 일일 줄의 "하루가 끝났나"를 **서버 시각**으로
     /// 판정하려고(이 맥의 시계가 틀려도 어제 [받기]를 세우지 않게). 화면이 직접 읽지 않는다(`estimatedServerNowMs()`).
     @ObservationIgnored var achievementsServerClockOffsetMs = 0

@@ -1,0 +1,127 @@
+import AppKit
+import CheckCore
+import WebKit
+
+// MARK: - 산타 보스전 게임 창(12-21) — 웹뷰 하나에 번들 `santa-boss.html`(세 기기 같은 파일 · BRIDGE.md)
+//
+// 크기 고정 960×540(16:9 — 게임 논리 800×450). 닫으면 판을 버린다(서버 표는 30분 뒤 저절로 죽는다 — 시작만 하고 안 잡은 판은 기록에 남지 않는다).
+// 웹 → 앱: ready · start · clear · close. 앱 → 웹: boot · started · cleared · pause(`SantaBossBridge`).
+// 표(token)는 이 창이 쥔다 — 마지막 시작의 표만 유효(서버도 같다).
+
+@MainActor
+final class SantaBossWindowController: NSObject, NSWindowDelegate {
+    static let shared = SantaBossWindowController()
+    static let contentSize = NSSize(width: 960, height: 540)
+    static let background = NSColor(red: 14 / 255, green: 16 / 255, blue: 48 / 255, alpha: 1)
+
+    private var window: NSWindow?
+    private var webView: WKWebView?
+    private weak var store: WorkTimerStore?
+    /// 마지막 시작의 표. 새 시작이 오면 바뀐다.
+    private var token: String?
+    private(set) var isOpen = false
+
+    func show(store: WorkTimerStore) {
+        self.store = store
+        let window = self.window ?? makeWindow()
+        if !CheckPanelVisibility.isRunningTests { NSApp.activate() }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        if let webView { window.makeFirstResponder(webView) }
+        isOpen = true
+    }
+
+    private func makeWindow() -> NSWindow {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(SantaBossScriptProxy(owner: self), name: SantaBoss.messageHandlerName)
+        let web = WKWebView(frame: NSRect(origin: .zero, size: Self.contentSize), configuration: config)
+        web.allowsMagnification = false
+        web.allowsBackForwardNavigationGestures = false
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.contentSize),
+                              styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.title = SantaBossCopy.title
+        window.contentMinSize = Self.contentSize
+        window.contentMaxSize = Self.contentSize
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+        window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.backgroundColor = Self.background
+        window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        window.alphaValue = CheckPanelVisibility.panelAlpha
+        window.contentView = web
+        window.delegate = self
+        window.center()
+        self.window = window
+        webView = web
+        load()
+        return window
+    }
+
+    /// 번들 게임 파일을 다시 읽는다(창을 처음 만들 때 · 닫았다 다시 열 때 — 새 판으로).
+    private func load() {
+        token = nil
+        guard let url = CheckResources.bundle.url(forResource: SantaBoss.resourceName, withExtension: "html"),
+              let html = try? String(contentsOf: url, encoding: .utf8) else { return }
+        webView?.loadHTMLString(html, baseURL: nil)
+    }
+
+    func close() {
+        window?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        isOpen = false
+        // 닫은 판은 버린다 — 다음에 열면 처음 화면부터(표도 버린다). 줄의 '잡았어요'는 상태 다시 읽기가 맞춘다.
+        load()
+        store?.refreshSantaBossState()
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        send(SantaBossBridge.pause)
+    }
+
+    // MARK: 다리
+
+    fileprivate func receive(_ text: String) {
+        guard let message = SantaBossBridge.parse(text) else { return }
+        switch message {
+        case .ready:
+            let state = store?.santaBossState
+            send(SantaBossBridge.boot(platform: "mac", touch: false, owned: state?.owned ?? false, tries: state?.tries ?? 0,
+                                      until: SantaBossWire.untilLabel(endsAt: state?.endsAt)))
+        case .start(let req):
+            guard let store else { send(SantaBossBridge.started(req: req, ok: false, status: "net", tries: nil, owned: nil)); return }
+            Task { @MainActor [weak self] in
+                let result = await store.santaBossStart()
+                guard let self else { return }
+                if result.ok { self.token = result.token }
+                self.send(SantaBossBridge.started(req: req, ok: result.ok, status: result.status, tries: result.tries, owned: result.owned))
+            }
+        case .clear(let stats):
+            guard let store, let token else { send(SantaBossBridge.cleared(status: "bad_token", owned: false)); return }
+            Task { @MainActor [weak self] in
+                let result = await store.santaBossClear(token: token, stats: stats)
+                self?.send(SantaBossBridge.cleared(status: result.status, owned: result.owned))
+            }
+        case .close:
+            close()
+        }
+    }
+
+    private func send(_ message: String) {
+        webView?.evaluateJavaScript(SantaBossBridge.script(message), completionHandler: nil)
+    }
+}
+
+/// 웹 메시지 통로 — 컨트롤러를 약하게 쥔다(`WKUserContentController` 가 처리기를 강하게 쥐어 생기는 고리를 끊는다).
+@MainActor
+private final class SantaBossScriptProxy: NSObject, WKScriptMessageHandler {
+    weak var owner: SantaBossWindowController?
+    init(owner: SantaBossWindowController) { self.owner = owner }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let text = message.body as? String else { return }
+        owner?.receive(text)
+    }
+}

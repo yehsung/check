@@ -373,6 +373,8 @@ package final class GamesStore {
     /// 데모 전용: 그 라우트를 푼 값(로비 · 판 진행 · 결과 — `MobileDemoTankDuelRoute`). 꺼내 비우지 않는다 · 로그아웃 `reset()` 이 비운다.
     #if DEBUG
     package var demoTankDuelRoute: MobileDemoTankDuelRoute?
+    /// 데모 전용: 손가락 시험 장면(`games/tank-duel/touch` — `MobileDemoTankDuelTouchRig`). 판 화면이 처음 보일 때 기기 안 판을 세운다.
+    package var demoTankDuelTouch = false
     #endif
 
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
@@ -844,6 +846,7 @@ package final class GamesStore {
         demoReversiRoute = nil
         demoPhone1018Route = nil
         demoTankDuelRoute = nil
+        demoTankDuelTouch = false
         #endif
         syncAIThinker()
     }
@@ -1916,6 +1919,10 @@ package final class GamesStore {
         } else {
             Task { await duel.refreshAll() }
         }
+        #if DEBUG
+        // 손가락 시험 장면: 진짜 스토어에 기기 안 판을 세운다(서버 state 모양 · 메모리 판 채널 — `Demo/MobileDemoTankDuelTouchRig.swift`).
+        if demoTankDuelTouch { GamesTankDuelTouchRig.startIfNeeded(duel) }
+        #endif
     }
 
     /// 화면을 떠났다. 떠나기는 기권이 아니다(판은 흐르고 장 · 보고도 간다). 끝난 판은 접는다.

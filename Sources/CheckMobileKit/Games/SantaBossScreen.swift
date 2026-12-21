@@ -107,6 +107,12 @@ struct SantaBossWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: SantaBoss.messageHandlerName)
         config.allowsInlineMediaPlayback = false
         config.mediaTypesRequiringUserActionForPlayback = .all
+        #if DEBUG
+        // 실제 터치 시험(UI 시험 `SantaBossPlayUITests`)용 — 판 상태 한 줄 · 맞지 않는 몸. 데모 인자로만 켜진다.
+        for source in SantaBossDemo.userScripts {
+            config.userContentController.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+        }
+        #endif
         let web = WKWebView(frame: .zero, configuration: config)
         web.isOpaque = false
         web.backgroundColor = UIColor(red: 14 / 255, green: 16 / 255, blue: 48 / 255, alpha: 1)

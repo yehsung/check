@@ -152,6 +152,29 @@ extension MeStore {
 package enum SantaBossDemo {
     package static var mode: String? { UserDefaults.standard.string(forKey: "AingCheckDemoSantaBoss") }
     @MainActor static var opened = false
+    /// 실제 터치 시험용 웹 갈고리(UI 시험 `SantaBossPlayUITests`):
+    ///  · `-AingCheckDemoSantaProbe YES` — 화면 왼쪽 위에 거의 투명한 한 줄('probe phase=… hp=… hearts=… bx=… plx=… shots=… hits=… paused=… tries=…
+    ///    cv=왼,위,너비,높이 xb=… vw=너비,높이')을 0.15초마다 쓴다. 터치는 통과한다(pointer-events none). 시험이 이 줄로 판 상태와 좌표를 읽는다.
+    ///  · `-AingCheckDemoSantaGod YES` — 산타 공격에 맞아도 하트가 안 준다(이기는 판 시험용 쉬운 값 — 산타 기운 · 패턴 · 방패는 그대로).
+    package static var userScripts: [String] {
+        var scripts: [String] = []
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: "AingCheckDemoSantaProbe") == "YES" { scripts.append(probeScript) }
+        if defaults.string(forKey: "AingCheckDemoSantaGod") == "YES" {
+            scripts.append("setInterval(function(){if(window.__xg)window.__xg.god(true);},300);")
+        }
+        return scripts
+    }
+
+    static let probeScript = """
+    (function(){var d=document.createElement('div');d.id='probe';\
+    d.setAttribute('style','position:fixed;left:2px;top:2px;font-size:8px;line-height:9px;color:rgba(255,255,255,0.03);pointer-events:none;z-index:99;white-space:nowrap');\
+    document.body.appendChild(d);function R(e){if(!e)return '0,0,0,0';var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join(',');}\
+    setInterval(function(){var g=window.__xg;if(!g)return;var s=g.st(),t=g.stats();\
+    d.textContent='probe phase='+s.phase+' hp='+Math.round(s.hp)+' hearts='+s.hearts+' bx='+Math.round(s.bx)+' plx='+Math.round(s.plx)+\
+    ' shots='+t.shots+' hits='+t.hits+' paused='+(g.paused()?1:0)+' tries='+g.tries()+' cv='+R(document.getElementById('c'))+\
+    ' xb='+R(document.getElementById('x'))+' vw='+window.innerWidth+','+window.innerHeight;},150);})();
+    """
     /// 웹 시험 갈고리(`window.__xg` — santa-web-test.js 와 같은 것)로 시작 → 맞지 않는 몸으로 잡기까지.
     package static let autoWinScript = """
     (function(){var g=window.__xg;if(!g)return;g.act();setTimeout(function(){g.god(true);var n=0;\

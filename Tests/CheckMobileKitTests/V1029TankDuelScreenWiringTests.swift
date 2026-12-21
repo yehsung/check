@@ -7,7 +7,7 @@ import Testing
 // 판 화면(`GamesTankDuelScreen.swift` · `GamesTankDuelStage.swift`)은 `#if os(iOS)` · SwiftUI 손짓이라 맥 `swift test` 가 굽지도 누르지도 못한다.
 // 스토어 시험(`V1028TankDuelStickMoveTests` 등)은 `GamesStore.setTankDuelMoves` 부터 시작한다 — 그 앞 고리(막대 손짓 → 닫힘 → 스토어)를
 // 누가 바꿔도(예: 닫힘을 코어 '놓기 전용' `syncMoves` 로 되돌림 = 12-21 고장 꼴) 전체 시험은 초록이었다.
-// 이 묶음은 그 고리를 주석을 걷은 소스로 늘 지킨다(진짜 손가락 증거는 XCUITest `AingCheckTankDuelTouchTests` — 출시 관문 `ios/scripts/touch-play-gate.sh`).
+// 이 묶음은 그 고리를 주석을 걷은 소스로 늘 지킨다(진짜 손가락 증거는 XCUITest `AingCheckTankDuelTouchTests` — 출시 관문 `ios/scripts/run-game-touch-tests.sh`(ios-1029 · GAME_TOUCH_TESTS)).
 @MainActor
 @Suite("탱크 1:1 판 화면 배선 — 막대 · 겨눔 · 발사 · 지뢰 · 매 장 다시 건넴이 스토어에 닿는다(주석 걷고 · 12-22 검토 ③)")
 struct V1029TankDuelScreenWiringTests {

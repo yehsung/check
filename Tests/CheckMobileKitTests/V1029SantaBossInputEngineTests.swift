@@ -64,7 +64,7 @@ struct V1029SantaBossInputEngineTests {
             try await run("for(var i=0;i<\(frames);i++)__xg.step(1/60);")
         }
 
-        func waitUntil(_ what: String, seconds: Double = 10, _ condition: () async throws -> Bool) async throws {
+        func waitUntil(_ what: String, seconds: Double = 30, _ condition: () async throws -> Bool) async throws {
             let deadline = Date().addingTimeInterval(seconds)
             while Date() < deadline {
                 if (try? await condition()) == true { return }
@@ -88,7 +88,8 @@ struct V1029SantaBossInputEngineTests {
         rig.bridge.onClose = { [weak rig] in rig?.closes += 1 }
         rig.web = SantaBossWebKit.makeWebView(bridge: rig.bridge, proxy: rig.proxy, frame: CGRect(x: 0, y: 0, width: 852, height: 393))
         // ready → 다리 → boot(아이폰 · 터치) 가 웹에 닿을 때까지.
-        try await rig.waitUntil("웹이 ready 를 보내고 boot(ios · touch)를 받지 못했다") {
+        // 전체 시험(3천여 개가 함께 돎)에서는 웹 내용 프로세스가 뜨는 데만 10초를 넘긴 적이 있다(12-22) — 기다림만 60초로.
+        try await rig.waitUntil("웹이 ready 를 보내고 boot(ios · touch)를 받지 못했다", seconds: 60) {
             (try await rig.value("!!(window.__xg && __xg.cfg().platform==='ios' && __xg.cfg().touch===true)") as? Bool) == true
         }
         #expect(rig.bridge.webReady && !rig.bridge.showsFallbackClose)

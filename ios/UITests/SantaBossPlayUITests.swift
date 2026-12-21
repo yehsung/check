@@ -196,10 +196,12 @@ final class SantaBossPlayUITests: XCTestCase {
         // ④ [던지기] 단추에서 시작한 손가락은 끌어도 안 움직인다(그 누름으로 한 번 던진다).
         let s1 = p.shots
         skillPoint(app, p).press(forDuration: 0.1, thenDragTo: point(app, p, gx: 120, gy: 380))
-        usleep(700_000)
-        p = probe(app) ?? p
-        XCTAssertLessThanOrEqual(abs(p.plx - x0), 3, "[던지기] 단추에서 끌었더니 아잉이가 움직였다: \(x0) → \(p.plx)")
-        XCTAssertGreaterThan(p.shots, s1, "[던지기] 단추를 누른 채 끌 때 던지지 않았다")
+        // 탐침 글은 늦게 읽힐 수 있다 — 결과(던짐)는 그대로 따지고, 읽는 시간만 3초까지 준다.
+        let until4 = Date().addingTimeInterval(3)
+        repeat { usleep(300_000); p = probe(app) ?? p } while p.shots <= s1 && Date() < until4
+        let tail4 = String(p.raw.suffix(500))
+        XCTAssertLessThanOrEqual(abs(p.plx - x0), 3, "[던지기] 단추에서 끌었더니 아잉이가 움직였다: \(x0) → \(p.plx) · \(tail4)")
+        XCTAssertGreaterThan(p.shots, s1, "[던지기] 단추를 누른 채 끌 때 던지지 않았다 · \(tail4)")
         note("[던지기] 단추 끌기 → plx \(p.plx) · 던짐 \(p.shots - s1)")
         return p
     }

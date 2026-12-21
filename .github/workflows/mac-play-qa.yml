@@ -69,6 +69,8 @@ jobs:
         run: |
           "$RUNNER_TEMP/macplayer" perm | tee "$OUT/perm.txt"
           sudo automationmodetool enable-automationmode-without-authentication 2>&1 | tee -a "$OUT/perm.txt" || true
+      - name: 첫 실행 안내 끄기(시험 기기 — 로그인 안 된 첫 실행에 저절로 뜨는 메뉴 막대 창이 게임 판을 가린다)
+        run: defaults write kingcheck check.firstRun.popoverShown -bool true
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         run: |
           set +e
@@ -116,4 +118,4 @@ jobs:
         if: always()
         run: |
           echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
-          test "${UITEST_RC:-1}" = 0
+          test "${UITEST_RC:-1}" = 0 && test "${LOOP_RC:-1}" = 0

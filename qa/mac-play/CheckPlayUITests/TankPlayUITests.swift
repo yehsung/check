@@ -24,9 +24,12 @@ final class TankPlayUITests: XCTestCase {
         app.launchArguments = arguments
         app.launch()
 
-        let run = TankPlayRun(app: app, test: self, roundSeconds: Double(env["CHECK_PLAY_ROUND_SECONDS"] ?? "") ?? 480)
+        let run = TankPlayRun(app: app, test: self, roundSeconds: Double(env["CHECK_PLAY_ROUND_SECONDS"] ?? "") ?? 480,
+                              logPath: env["CHECK_PLAY_LOG"])
         defer { run.attachReport() }
         run.play()
+        // 조작을 하나도 못 해 봤으면 통과가 아니다(12-22 둘째 실행: 시작 카드를 못 읽고 조용히 '통과'로 끝났다).
+        if run.table.isEmpty { XCTFail("조작을 하나도 못 해 봤다 — 순서 기록을 보라") }
     }
 }
 
@@ -36,16 +39,22 @@ final class TankPlayRun {
     let app: XCUIApplication
     unowned let test: XCTestCase
     let roundSeconds: Double
+    /// 앱이 0.2초마다 상태를 적는 기록 파일(`--check-play-log`). 손쉬운 사용으로 못 읽을 때 셋째 길.
+    let logPath: String?
     let started = Date()
+    /// 상태를 실제로 읽은 길(보고에 싣는다).
+    private(set) var channel = ""
+    private var dumped = false
     private(set) var lines: [String] = []
     /// 조작별 확인표(조작 → 결과 한 줄).
     private(set) var table: [(control: String, ok: Bool, detail: String)] = []
     private var shot = 0
 
-    init(app: XCUIApplication, test: XCTestCase, roundSeconds: Double) {
+    init(app: XCUIApplication, test: XCTestCase, roundSeconds: Double, logPath: String?) {
         self.app = app
         self.test = test
         self.roundSeconds = roundSeconds
+        self.logPath = logPath
     }
 
     var board: XCUIElement { app.descendants(matching: .any)["tank-board"] }
@@ -59,7 +68,11 @@ final class TankPlayRun {
             return
         }
         note("판 칸 찾음 — 화면 자리 \(board.frame)")
-        guard let ready = waitFor("시작 카드", timeout: 15, { $0.isProbe }) else { return }
+        guard let ready = waitFor("시작 카드", timeout: 15, { $0.isProbe }) else {
+            fail("판 상태를 못 읽음 — 손쉬운 사용 값 · 이름 · 앱 기록 파일 셋 다 비었다")
+            snap("no-state")
+            return
+        }
         note("시작: \(ready.summary)")
         snap("ready")
 
@@ -83,7 +96,10 @@ final class TankPlayRun {
         ]
         var bestX = 0, bestY = 0
         for k in keys {
-            guard let b1 = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else { continue }
+            guard let b1 = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else {
+                record("이동 \(k.name)", ok: false, detail: "판이 안 도는 중이라 못 눌러 봄: \(state().summary)")
+                continue
+            }
             for _ in 0..<15 { app.typeKey(k.char, modifierFlags: []) }
             settle(0.15)
             let tap = state().progress(from: b1, dx: k.dx, dy: k.dy)
@@ -127,7 +143,11 @@ final class TankPlayRun {
 
     /// 스페이스 = 지뢰.
     private func checkMine() {
-        guard let s = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else { return }
+        guard let s = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else {
+            record("지뢰(스페이스)", ok: false, detail: "판이 안 도는 중이라 못 눌러 봄: \(state().summary)")
+            fail("지뢰를 못 눌러 봤다(판이 안 돎)")
+            return
+        }
         app.typeKey(" ", modifierFlags: [])
         let placed = waitFor("지뢰가 놓임", timeout: 1.5, { $0.myMines > s.myMines })
         snap("mine")
@@ -168,7 +188,40 @@ final class TankPlayRun {
 
     // MARK: 입력 · 읽기
 
-    func state() -> TankState { TankState(board.value as? String ?? "") }
+    /// 판 상태 — 손쉬운 사용 값 → 손쉬운 사용 이름 → 앱 기록 파일 마지막 줄(0.2초 늦을 수 있다) 차례로 본다.
+    /// 12-22 둘째 실행에서 값이 비어 왔다(맥 SwiftUI 묶음 칸의 값이 XCUITest 에 안 닿는 듯) — 그래서 길을 셋 두고, 된 길을 적는다.
+    func state() -> TankState {
+        if let v = board.value as? String, v.contains("phase=") { mark("손쉬운 사용 값"); return TankState(v) }
+        let label = board.label
+        if label.contains("phase=") { mark("손쉬운 사용 이름"); return TankState(label) }
+        if let line = lastLogState() { mark("앱 기록 파일"); return TankState(line) }
+        if !dumped {
+            dumped = true
+            note("상태 못 읽음 — 값=\(String(describing: board.value)) · 이름=\(label) · 기록=\(logPath ?? "없음") · 판 칸: \(String(board.debugDescription.prefix(1200)))")
+        }
+        return TankState("")
+    }
+
+    private func mark(_ c: String) {
+        guard channel != c else { return }
+        channel = c
+        note("상태 읽는 길: \(c)")
+    }
+
+    /// 기록 파일 끝 8KB 에서 마지막 `state` 줄.
+    private func lastLogState() -> String? {
+        guard let logPath, let h = FileHandle(forReadingAtPath: logPath) else { return nil }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: size > 8192 ? size - 8192 : 0)
+        guard let data = try? h.readToEnd(), let text = String(data: data, encoding: .utf8) else { return nil }
+        for line in text.split(separator: "\n").reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let st = obj["state"] as? String else { continue }
+            return st
+        }
+        return nil
+    }
 
     /// 판 상자 안 pt → 화면 좌표.
     func point(_ p: CGPoint) -> XCUICoordinate {
@@ -225,7 +278,7 @@ final class TankPlayRun {
     }
 
     func attachReport() {
-        var text = "# 혼자 탱크 — 실제 조작 한 판(클라우드 맥)\n\n## 조작별 확인표\n"
+        var text = "# 혼자 탱크 — 실제 조작 한 판(클라우드 맥)\n\n상태 읽는 길: \(channel.isEmpty ? "못 읽음" : channel)\n\n## 조작별 확인표\n"
         for row in table { text += "- [\(row.ok ? "됨" : "안 됨")] \(row.control) — \(row.detail)\n" }
         text += "\n## 순서 기록\n" + lines.joined(separator: "\n") + "\n"
         let attachment = XCTAttachment(string: text)

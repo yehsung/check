@@ -1,0 +1,119 @@
+# 맥 게임 '실제 조작 한 판'(대표 #d_zOfZdIJc7LQD · 상시 규칙 r_aApYP6hSxReM) — GitHub 클라우드 맥에서 직원이 진짜 키보드 · 마우스로 한 판.
+#  ① XCUITest 로 혼자 탱크를 끝까지 둔다(키 누름 · 누르고 있기 · 마우스 겨눔 · 클릭 · 스페이스) + 화면 녹화
+#  ③ 앱을 직접 띄워 '화면 찍기 → 판단 → 진짜 입력' 고리가 러너에서 도는지 잰다(qa/mac-play/player)
+#  ② 판정은 사람이 아니라 직원(AI)이 내려받은 영상 · 화면 · 기록을 보고 한다(qa/mac-play/README.md).
+#  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정(main-ci · aing-scan 과 같은 판).
+#  - 운영 서버에 닿지 않는다: 앱은 로그인 없이 뜨고(anon key 도 없음), /etc/hosts 로 운영 Supabase 주소를 막고 막혔는지 확인한다.
+#    공개 저장소라 기록 · 영상은 누구나 볼 수 있다 — 그래서 시험 계정 · 실제 사용자 정보가 화면에 나올 길을 두지 않는다.
+#  - 실험 가지(qa/mac-play-*)에 올리면 돈다. main 에는 아직 안 넣는다.
+name: mac-play-qa
+
+on:
+  push:
+    branches: ['qa/mac-play-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-play-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play:
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 가장 새 Xcode 고르기
+        run: |
+          set -euo pipefail
+          XCODE="$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)"
+          echo "Xcode: $XCODE"
+          sudo xcode-select -s "$XCODE/Contents/Developer"
+      - name: 도구 판 · 화면
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/play-out"
+          mkdir -p "$OUT"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+          { sw_vers; xcodebuild -version; swift --version; system_profiler SPDisplaysDataType | grep -E 'Resolution|Display Type|Main Display|Online' || true; } | tee "$OUT/tools.txt"
+      - name: 운영 서버 막기(/etc/hosts) · 막혔는지 확인
+        run: |
+          set -euo pipefail
+          for h in xfnhfjvubetkdnfkfljg.supabase.co; do
+            printf '127.0.0.1 %s\n::1 %s\n' "$h" "$h" | sudo tee -a /etc/hosts > /dev/null
+          done
+          sudo dscacheutil -flushcache
+          sudo killall -HUP mDNSResponder || true
+          if curl -sS -m 5 -o /dev/null https://xfnhfjvubetkdnfkfljg.supabase.co/rest/v1/ 2>/dev/null; then
+            echo "::error::막기가 새었다 — 운영 서버에 닿았다"; exit 1
+          fi
+          echo "막기 확인: 운영 서버 연결 실패(정상)" | tee "$OUT/seal.txt"
+      - name: 앱 빌드(출시와 같은 스크립트 · 비밀값 없음)
+        run: |
+          set -euo pipefail
+          ./scripts/build-local.sh > "$OUT/build-app.log" 2>&1 || { tail -n 60 "$OUT/build-app.log"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' dist/aing-check.app/Contents/Info.plist
+      - name: 시험 꾸러미 · 고리 도구 빌드
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" > "$OUT/build-uitest.log" 2>&1 \
+            || { tail -n 60 "$OUT/build-uitest.log"; exit 1; }
+          swiftc -O qa/mac-play/player/MacPlayer.swift -o "$RUNNER_TEMP/macplayer"
+      - name: 권한 상태(손쉬운 사용 · 이벤트 보내기 · 화면 기록)
+        run: |
+          "$RUNNER_TEMP/macplayer" perm | tee "$OUT/perm.txt"
+          sudo automationmodetool enable-automationmode-without-authentication 2>&1 | tee -a "$OUT/perm.txt" || true
+      - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
+        run: |
+          set +e
+          screencapture -v -k -V 1500 "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
+          REC=$!
+          sleep 3
+          TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
+          TEST_RUNNER_CHECK_PLAY_LOG="$OUT/play-state.jsonl" \
+            xcodebuild test-without-building -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
+              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+              -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
+          RC=$?
+          kill -INT "$REC" 2>/dev/null
+          wait "$REC"
+          echo "UITEST_RC=$RC" >> "$GITHUB_ENV"
+          grep -E '^PLAY |error:|Test Case|Executed' "$OUT/uitest.log" | tail -n 80
+          ls -la "$OUT"
+      - name: ③ 화면 찍기 → 판단 → 진짜 입력 고리(앱을 직접 띄워)
+        if: always()
+        run: |
+          set +e
+          pkill -x check 2>/dev/null
+          sleep 2
+          "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe tank --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
+          APP=$!
+          "$RUNNER_TEMP/macplayer" loop --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 150 > "$OUT/loop.log" 2>&1
+          echo "LOOP_RC=$?" >> "$GITHUB_ENV"
+          kill "$APP" 2>/dev/null
+          tail -n 5 "$OUT/loop.log"
+      - name: 시험 화면 꺼내기
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path "$OUT/play.xcresult" --output-path "$OUT/attachments" > /dev/null 2>&1 \
+            || echo "첨부 꺼내기 실패 — xcresult 를 그대로 올린다"
+          ls "$OUT/attachments" 2>/dev/null | head -n 5
+          du -sh "$OUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: mac-play-${{ github.run_id }}
+          path: ${{ runner.temp }}/play-out
+          retention-days: 7
+          if-no-files-found: warn
+      - name: 결과
+        if: always()
+        run: |
+          echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
+          test "${UITEST_RC:-1}" = 0

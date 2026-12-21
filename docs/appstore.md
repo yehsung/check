@@ -14,9 +14,9 @@
 | 번들 ID | `com.yehsung.aingcheck` | `ios/project.yml:100`, `Sources/CheckMobileShared/CheckMobileIdentifiers.swift:10` |
 | 위젯 확장 번들 ID | `com.yehsung.aingcheck.widgets` | `ios/project.yml:181`, `CheckMobileIdentifiers.swift:12` |
 | 표시 이름 | `아잉체크` | `ios/project.yml:71, 167`, `ios/App/Info.plist`·`ios/Widgets/Info.plist`(CFBundleDisplayName), `Sources/CheckMobileShared/CheckMobileIdentifiers.swift`(`appDisplayName` — 앱 안 문구가 읽는 한 벌) |
-| 버전 · 빌드 | `1.0.28` · `45` | `ios/project.yml:30-31`, `Sources/CheckMobileKit/App/MobileAppInfo.swift:5-8` |
+| 버전 · 빌드 | `1.0.29` · `46` | `ios/project.yml:30-31`, `Sources/CheckMobileKit/App/MobileAppInfo.swift:5-8` |
 | 팀 ID | `MQ2KQK37WD` | `ios/project.yml:23` |
-| 지원 기기 · OS | iPhone 전용(`TARGETED_DEVICE_FAMILY: "1"`) · iOS 18.0 이상 · 세로 방향(**아잉 큐브 판 화면만 가로** — 1.0.16 부터 Info.plist 가 가로 둘을 선언하고 그 화면만 돌린다, `GamesRummyOrientationRule`) | `ios/project.yml:26, 104`, `:15-16, 27`, `:75-76`; `Package.swift:9` |
+| 지원 기기 · OS | iPhone 전용(`TARGETED_DEVICE_FAMILY: "1"`) · iOS 18.0 이상 · 세로 방향(**아잉 큐브 판 화면 · 산타 보스전 판 화면(1.0.29)만 가로** — 1.0.16 부터 Info.plist 가 가로 둘을 선언하고 그 화면만 돌린다, `GamesRummyOrientationRule`) | `ios/project.yml:26, 104`, `:15-16, 27`, `:75-76`; `Package.swift:9` |
 | 백그라운드 모드 | `remote-notification` 하나 | `ios/project.yml:78-79` |
 | 암호화 신고 | `ITSAppUsesNonExemptEncryption: false`(HTTPS 표준 암호화만) | `ios/project.yml:80` |
 | URL 스킴 | `aingcheck://`(푸시·위젯 딥링크) | `ios/project.yml:84-87`, `Sources/CheckMobileShared/AingRoute.swift:1-14` |

@@ -31,7 +31,9 @@ struct V1026YutScreenTests {
         #expect(GamesYutTapRule.tap(a, picked: nil, secondTap: false) == .move(a))
         #expect(GamesYutTapRule.tap(a, picked: nil) == (GamesYutTapRule.confirmsWithSecondTap ? .show(a) : .move(a)))
         let src = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift")
-        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 2, "판 말 · 기다리는 말 둘 다 규칙을 거친다")
+        // 〔12-22〕 판 위 말 누름은 `GamesYutTapRule.stackTap`(도착 고리 자리 판정 → 그 밖은 `tap`)을, 기다리는 말은 `tap` 을 거친다(값 시험 V1029YutStackTapRuleTests).
+        #expect(src.components(separatedBy: "GamesYutTapRule.stackTap(").count - 1 == 1, "판 말 누름이 stackTap 규칙을 거친다")
+        #expect(src.components(separatedBy: "GamesYutTapRule.tap(").count - 1 == 1, "기다리는 말이 규칙을 거친다")
         #expect(!src.contains("if picked == move"), "규칙을 건너뛴 누르기가 남았다")
     }
 

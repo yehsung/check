@@ -99,7 +99,7 @@ struct V1028YutTugControlsSweepTests {
     func yutDestinationStackTapConfirms() throws {
         let src = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift")
         let compact = src.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\n", with: "")
-        #expect(compact.contains("iflet picked,YutBoard.isOnBoard(picked.to),stack.pos==picked.to{confirm()return}"),
+        #expect(compact.contains("ifletpicked,YutBoard.isOnBoard(picked.to),stack.pos==picked.to{confirm()return}"),
                 "도착 자리 말 누름 = 옮기기 줄이 없다(잡기 · 업기 자리의 고리 누름이 다시 죽는다)")
         // 순서: 도착 자리 판정이 '내 차례 말' 거르기(guard)보다 먼저다 — 뒤에 있으면 상대 말 누름은 guard 에서 버려진다.
         let confirmAt = try #require(compact.range(of: "stack.pos==picked.to{confirm()"))

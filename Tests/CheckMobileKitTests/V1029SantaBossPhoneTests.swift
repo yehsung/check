@@ -175,7 +175,7 @@ struct V1029SantaBossPhoneTests {
         let root = try IntegrationContractTests.code("Sources/CheckMobileKit/App/MobileRootView.swift")
         #expect(root.contains("fullScreenCover(isPresented: santaBossCover)") && root.contains("SantaBossScreen(me: model.me, games: model.games)"))
         let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/SantaBossScreen.swift")
-        #expect(screen.contains("isScrollEnabled = false") && screen.contains("pinchGestureRecognizer?.isEnabled = false"))
+        #expect(screen.contains("isScrollEnabled = false") && screen.contains("maximumZoomScale = 1"))
         #expect(screen.contains("platform: \"ios\", touch: true") || screen.contains("santaBossBootMessage"))
         let url = try #require(SantaBossResource.url, "번들에 santa-boss.html 이 없다")
         let html = try String(contentsOf: url, encoding: .utf8)

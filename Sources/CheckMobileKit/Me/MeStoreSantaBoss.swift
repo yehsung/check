@@ -151,11 +151,15 @@ extension MeStore {
 /// 데모 캡처 길(DEBUG 전용) — `-AingCheckDemoSantaBoss open`(상태를 읽은 뒤 판 화면을 세움) · `won`(그 위에서 웹이 판을 저절로 이김).
 package enum SantaBossDemo {
     package static var mode: String? { UserDefaults.standard.string(forKey: "AingCheckDemoSantaBoss") }
+    /// `-AingCheckDemoSantaBlank YES` — 게임 파일 대신 빈 쪽을 띄운다(웹이 ready 를 안 보냄 → 앱 쪽 예비 ✕ 시험 · 입력 연결 검토 IOS-3).
+    package static var blank: Bool { UserDefaults.standard.string(forKey: "AingCheckDemoSantaBlank") == "YES" }
     @MainActor static var opened = false
     /// 실제 터치 시험용 웹 갈고리(UI 시험 `SantaBossPlayUITests`):
     ///  · `-AingCheckDemoSantaProbe YES` — 화면 왼쪽 위에 거의 투명한 한 줄('probe phase=… hp=… hearts=… bx=… plx=… shots=… hits=… paused=… tries=…
     ///    cv=왼,위,너비,높이 xb=… vw=너비,높이')을 0.15초마다 쓴다. 터치는 통과한다(pointer-events none). 시험이 이 줄로 판 상태와 좌표를 읽는다.
     ///    B 판부터 'scr=화면 종류 again=… exit=… start=… sk=x,y,r clr=서버 인정' 도 쓴다(누를 단추 자리 · 게임 좌표 800×450).
+    ///    12-22 부터 'pe=누름,옮김,뗌,취소 pl=최근 사건(d·m·u·c + 손가락 번호 · 누름/뗌은 @시각:게임 x,y · >그 사건 뒤 아잉이 목표 x)'
+    ///    — 웹이 받은 손가락 사건과 그 결과(입력 연결 검토 B-X2). 게임 처리기 뒤에 붙어(거품) 처리 뒤 목표를 적는다.
     ///  · `-AingCheckDemoSantaGod YES` — 산타 공격에 맞아도 하트가 안 준다(이기는 판 시험용 쉬운 값 — 산타 기운 · 패턴 · 방패는 그대로).
     ///    `FIRST` 면 첫 판만 그렇고 둘째 판부터는 진짜 값(이긴 뒤 [다시 도전] → 지는 판을 한 흐름으로).
     ///  · `-AingCheckDemoSantaQuickHp 3` — 판이 시작될 때마다 산타 기운을 그 값으로(입력 길 짧은 시험용 — 몇 번 맞히면 잡는다).
@@ -182,14 +186,18 @@ package enum SantaBossDemo {
     static let probeScript = """
     (function(){var d=document.createElement('div');d.id='probe';\
     d.setAttribute('style','position:fixed;left:2px;top:2px;font-size:8px;line-height:9px;color:rgba(255,255,255,0.03);pointer-events:none;z-index:99;white-space:nowrap');\
-    document.body.appendChild(d);function R(e){if(!e)return '0,0,0,0';var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join(',');}\
+    document.body.appendChild(d);var ev={d:0,m:0,u:0,c:0},pl=[];['pointerdown','pointermove','pointerup','pointercancel'].forEach(function(t){\
+    document.addEventListener(t,function(e){var k=t.charAt(7),n=k+(e.pointerId%1000);ev[k]++;var c=document.getElementById('c'),r=c?c.getBoundingClientRect():null;\
+    if(k!=='m'){n+='@'+Math.round(e.timeStamp%100000)+':'+(r?Math.round((e.clientX-r.left)/r.width*800):0)+','+(r?Math.round((e.clientY-r.top)/r.height*450):0);}\
+    var g=window.__xg;n+='>'+(g&&g.ptr()!==null?Math.round(g.ptr()):'-');if(k!=='m'||pl[pl.length-1]!==n)pl.push(n);if(pl.length>200)pl.shift();});});\
+    function R(e){if(!e)return '0,0,0,0';var r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join(',');}\
     setInterval(function(){var g=window.__xg;if(!g)return;var s=g.st(),t=g.stats();\
     d.textContent='probe phase='+s.phase+' hp='+Math.round(s.hp)+' hearts='+s.hearts+' bx='+Math.round(s.bx)+' plx='+Math.round(s.plx)+\
     ' shots='+t.shots+' hits='+t.hits+' paused='+(g.paused()?1:0)+' tries='+g.tries()+' cv='+R(document.getElementById('c'))+\
     ' xb='+R(document.getElementById('x'))+' vw='+window.innerWidth+','+window.innerHeight+U(g);},150);\
     function U(g){if(!g.ui)return '';var u=g.ui(),o=u.geo||{},c=g.clr&&g.clr(),t=' scr='+(u.scr||'-');\
     ['again','exit','start'].forEach(function(k){if(o[k])t+=' '+k+'='+o[k].join(',');});\
-    return t+' sk='+u.skill.join(',')+' clr='+(c?c.status:'-');}})();
+    return t+' sk='+u.skill.join(',')+' clr='+(c?c.status:'-')+' pe='+ev.d+','+ev.m+','+ev.u+','+ev.c+' pl='+pl.join('.');}})();
     """
     /// 웹 시험 갈고리(`window.__xg` — santa-web-test.js 와 같은 것)로 시작 → 맞지 않는 몸으로 잡기까지.
     package static let autoWinScript = """

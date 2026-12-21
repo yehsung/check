@@ -177,6 +177,14 @@ final class SantaBossPlayUITests: XCTestCase {
         sleep(1)
         p = probe(app) ?? p
         note("끌기 200→600 → plx \(p.plx)")
+        // ②' 양옆 빈 띠(16:9 밖)에서 시작한 끌기도 따라온다(공통 웹 W4 · touch-action — 띠에서 시작하면 끊기던 길).
+        point(app, p, gx: -25, gy: 300).press(forDuration: 0.15, thenDragTo: point(app, p, gx: 300, gy: 300))
+        p = waitProbe(app, timeout: 4, "왼쪽 빈 띠에서 시작한 끌기가 안 따라왔다") { abs($0.plx - 300) <= 25 }
+        note("띠 끌기 -25→300 → plx \(p.plx)")
+        point(app, p, gx: 200, gy: 380).press(forDuration: 0.15, thenDragTo: point(app, p, gx: 600, gy: 380))
+        p = waitProbe(app, timeout: 4, "다시 600 으로 안 갔다") { abs($0.plx - 600) <= 25 }
+        sleep(1)
+        p = probe(app) ?? p
         // ③ [던지기] 단추 — 그 자리에서 던진다(아잉이는 안 움직인다).
         let x0 = p.plx, s0 = p.shots
         skillPoint(app, p).tap()
@@ -242,7 +250,8 @@ final class SantaBossPlayUITests: XCTestCase {
         point(app, p, gx: 400, gy: 200).tap()
         p = waitProbe(app, timeout: 15, "VICTORY 에서 눌러도 다시 시작하지 않았다") { $0.phase == "play" }
         p = fightUntilWon(app, p, limit: 60, midShot: nil)
-        // VICTORY [나가기] → close 메시지 → 판 화면이 내려간다(✕ 와 같은 길).
+        // VICTORY [나가기] → close 메시지 → 판 화면이 내려간다(✕ 와 같은 길). 결과가 뜬 뒤 0.9초는 누름을 안 받는다(공통 웹 W1).
+        sleep(1)
         tapButton(app, p, p.exit, "VICTORY [나가기]")
         expectMissions(app, "VICTORY [나가기]를 눌러도")
     }
@@ -300,5 +309,111 @@ final class SantaBossPlayUITests: XCTestCase {
         expectMissions(app, "✕ 를 눌러도")
         sleep(1)
         shot(app, "S7-closed")
+    }
+
+    // MARK: 두 손가락(입력 연결 검토 IOS-2) — [던지기] 누른 채 다른 손가락 끌기 · 단추 손가락 끌기는 무시
+
+    /// 판이 멈추지 않고 기다린다(못 하면 nil — 실패로 치지 않는다).
+    private func pollProbe(_ app: XCUIApplication, timeout: TimeInterval, until condition: (Probe) -> Bool) -> Probe? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let p = probe(app), condition(p) { return p }
+            usleep(100_000)
+        }
+        return nil
+    }
+
+    private func screenPoint(_ app: XCUIApplication, _ p: Probe, _ gx: Double, _ gy: Double) -> CGPoint {
+        point(app, p, gx: gx, gy: gy).screenPoint
+    }
+
+    func testTwoFingersOnRealWebView() throws {
+        let app = launch(["-AingCheckDemoSantaGod", "YES"])
+        var p = openGame(app, shots: false)
+        p = startByButton(app, p)
+
+        // 화면 방향 맞추기: 한 손가락 누름을 합성해 웹이 받은 자리로 좌표 방향을 고른다(가로 오른쪽 · 왼쪽 · 세로).
+        var orientation: Int64 = 0
+        for candidate: Int64 in [3, 4, 1] {
+            let before = probe(app) ?? p
+            let path = try XCTUnwrap(AingTouchPath(at: screenPoint(app, p, 220, 320), offset: 0), "합성기가 없다(Xcode 가 이름을 바꿨나)")
+            path.lift(at: 0.08)
+            var why: NSString?
+            guard AingSynthesizeTouches([path], candidate, &why) else { note("방향 \(candidate) 합성 실패: \(why ?? "")"); continue }
+            if let q = pollProbe(app, timeout: 3, until: { $0.shots > before.shots && abs($0.plx - 220) <= 25 }) {
+                orientation = candidate
+                p = q
+                break
+            }
+            note("방향 \(candidate) 는 자리가 안 맞음: \(probe(app)?.raw ?? "")")
+        }
+        XCTAssertNotEqual(orientation, 0, "합성한 손가락이 웹에 맞는 자리로 안 닿았다")
+        note("합성 방향 \(orientation) · \(p.raw)")
+
+        // 손가락 B: 0초 [던지기](748,406)에 닿아 쥐고 있다가 · A 를 뗀 뒤 0.9초 400 · 1.0초 100 쪽으로 끌고(무시돼야) 1.1초에 뗀다.
+        // 손가락 A: 0.2초 200 에 닿아 B 를 쥔 동안 0.3초 300 · 0.4초 400 · 0.5초 600 으로 끌고 0.7초에 뗀다.
+        // ⚠️ 합성기 버릇(12-22 실측 · 웹 사건 기록 pl): ① 늦게 닿는 손가락 길은 기록 첫 순간과 뗄 때 그 손가락 첫 자리에 '즉시 누름·뗌'을
+        //   하나씩 더 만든다 ② 먼저 닿은 손가락을 먼저 떼면 두 손가락의 번호가 뒤바뀐다. 진짜 손가락엔 없는 일이라
+        //   '나중에 닿은 손가락을 먼저 뗀다'로 짜고, 끝자리 대신 사건 기록(각 사건 뒤 목표 x)을 읽는다.
+        usleep(400_000)
+        p = probe(app) ?? p
+        let shots0 = p.shots
+        let b = try XCTUnwrap(AingTouchPath(at: screenPoint(app, p, 748, 406), offset: 0))
+        b.move(to: screenPoint(app, p, 400, 406), at: 0.9)
+        b.move(to: screenPoint(app, p, 100, 406), at: 1.0)
+        b.lift(at: 1.1)
+        let a = try XCTUnwrap(AingTouchPath(at: screenPoint(app, p, 200, 320), offset: 0.2))
+        a.move(to: screenPoint(app, p, 300, 320), at: 0.3)
+        a.move(to: screenPoint(app, p, 400, 320), at: 0.4)
+        a.move(to: screenPoint(app, p, 600, 320), at: 0.5)
+        a.lift(at: 0.7)
+        shot(app, "T1-before-two-fingers")
+        var why: NSString?
+        XCTAssertTrue(AingSynthesizeTouches([b, a], orientation, &why), "두 손가락 합성 실패: \(why ?? "")")
+        sleep(2)
+        let settled = probe(app) ?? p
+        shot(app, "T2-after-two-fingers")
+        let log = (settled.raw.components(separatedBy: " pl=").last ?? "").split(separator: ".").map(String.init)
+        note("두 손가락 → plx \(settled.plx) · 던짐 \(settled.shots - shots0) · 사건 \(log.filter { !$0.hasPrefix("m") }.joined(separator: " "))")
+        // 사건 기록에서 B(단추 자리 748 에 닿은 · 오래 쥔 손가락)의 누름 ~ 뗌 사이를 찾는다.
+        func id(_ entry: String) -> String { String(entry.dropFirst().prefix { $0 != "@" && $0 != ">" }) }
+        func target(_ entry: String) -> Int? { Int(entry.components(separatedBy: ">").last ?? "") }
+        func position(_ entry: String) -> (x: Int, y: Int)? {
+            guard let part = entry.split(separator: ":").dropFirst().first?.split(separator: ">").first else { return nil }
+            let xy = part.split(separator: ",").compactMap { Int($0) }
+            return xy.count == 2 ? (xy[0], xy[1]) : nil
+        }
+        let bDown = try XCTUnwrap(log.lastIndex { entry in
+            guard entry.hasPrefix("d"), let at = position(entry) else { return false }
+            return abs(at.x - 748) <= 8 && abs(at.y - 406) <= 8
+        }, "B(단추 손가락)의 누름이 기록에 없다")
+        let bID = id(log[bDown])
+        let bUp = try XCTUnwrap(log.firstIndex { $0.hasPrefix("u" + bID + "@") }, "B 의 뗌이 기록에 없다")
+        let held = log[bDown...bUp]
+        let reached = held.compactMap(target).max() ?? 0
+        XCTAssertGreaterThanOrEqual(reached, 575, "[던지기]를 쥔 동안 다른 손가락 끌기가 아잉이를 600 쪽으로 못 옮겼다(가장 멀리 \(reached))")
+        let aUp = try XCTUnwrap(held.lastIndex { $0.hasPrefix("u") && !$0.hasPrefix("u" + bID + "@") }, "A 의 뗌이 B 를 쥔 동안에 없다")
+        let afterA = log[log.index(after: aUp)...bUp].filter { $0.hasPrefix("m" + bID + ">") }
+        XCTAssertFalse(afterA.isEmpty, "A 를 뗀 뒤 B 의 끌기 사건이 웹에 안 왔다")
+        XCTAssertTrue(afterA.allSatisfy { (target($0) ?? 0) > 150 }, "[던지기] 손가락을 끌었더니 아잉이 목표가 100 쪽으로 갔다: \(afterA)")
+        XCTAssertGreaterThanOrEqual(settled.shots - shots0, 2, "B [던지기] · A 닿음 두 번은 던져야 한다")
+        XCTAssertFalse(log.contains { $0.hasPrefix("c") }, "두 손가락 중 웹이 손가락을 놓쳤다(pointercancel)")
+    }
+
+    // MARK: 웹이 안 그려지면 앱 쪽 예비 ✕(입력 연결 검토 IOS-3)
+
+    func testFallbackCloseWhenPageIsBlank() {
+        let app = launch(["-AingCheckDemoSantaBlank", "YES"])
+        let play = app.buttons["산타 보스전 도전"]
+        XCTAssertTrue(play.waitForExistence(timeout: 60), "미션 화면에 산타 줄 [도전]이 없다")
+        play.tap()
+        let fallback = app.buttons["santa-boss-fallback-close"]
+        XCTAssertTrue(fallback.waitForExistence(timeout: 10), "게임이 안 그려졌는데 앱 쪽 예비 ✕ 가 안 섰다")
+        let window = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(window.width, window.height, "판 화면이 가로가 아니다")
+        sleep(1)
+        shot(app, "F1-blank-fallback-close")
+        fallback.tap()
+        expectMissions(app, "예비 ✕ 를 눌러도")
     }
 }

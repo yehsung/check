@@ -246,3 +246,5 @@ targets:
         # UI 테스트 번들은 XCTest 의 메인 액터 API 와 JSON 사전을 오가므로 Swift 5 모드로 둔다(앱·패키지는 Swift 6 그대로).
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
+        # 두 손가락 터치 합성(AingTouchSynth.m — XCTest 안의 사건 합성기를 이름으로 부름 · 시험 번들 전용).
+        SWIFT_OBJC_BRIDGING_HEADER: UITests/AingCheckUITests-Bridging-Header.h

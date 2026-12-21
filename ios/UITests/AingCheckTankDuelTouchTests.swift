@@ -35,6 +35,11 @@ final class AingCheckTankDuelTouchTests: XCTestCase {
         var held: Int { Int(fields["held"] ?? "") ?? 0 }
         var bits: Int { Int(fields["bits"] ?? "") ?? 0 }
         var finished: String? { fields["finished"] }
+        /// 판 번호(첫 판 1 · 다시 신청 판 2 · 3 …).
+        var round: Int { Int(fields["round"] ?? "") ?? 0 }
+        /// 상대 기기 엔진이 보는 내 탱크 자리(화면 방향 u).
+        var ox: Int? { fields["ox"].flatMap(Int.init) }
+        var oy: Int? { fields["oy"].flatMap(Int.init) }
         var description: String { fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ") }
     }
 
@@ -92,6 +97,10 @@ final class AingCheckTankDuelTouchTests: XCTestCase {
     func testTankDuelFullRoundWithRealTouches() {
         let app = XCUIApplication()
         app.launchArguments = ["-AingCheckDemo", "YES", "-AingCheckDemoRoute", "games/tank-duel/touch", "-AingCheckDemoQuietBanner", "YES"]
+        // 화면 모드(영상 찍기 · 선택): 셸이 TEST_RUNNER_AING_TOUCH_APPEARANCE=light|dark 로 넘기면 그 모드로 띄운다. 없으면 앱 기본(다크).
+        if let mode = ProcessInfo.processInfo.environment["AING_TOUCH_APPEARANCE"], !mode.isEmpty {
+            app.launchArguments += ["-AingCheckDemoAppearance", mode]
+        }
         app.launch()
 
         // 판이 섰다 — 3-2-1.
@@ -153,17 +162,90 @@ final class AingCheckTankDuelTouchTests: XCTestCase {
         point(app, mineCenter).tap()
         note("⑥ 지뢰 단추 뒤", waitProbe(app, timeout: 3, "지뢰") { $0.mines > mines0 })
 
-        // ⑦ 판 끝까지(본 시간 25초 · 연장 5초) — 그동안도 막대를 몇 번 더 써 본다. 결과 화면 · 결과 단추가 선다.
+        // ⑦ 판 끝까지(본 시간 25초 · 연장 5초) — 그동안도 막대를 몇 번 더 써 본다. 본 시간 끝 4초 전부터는 **막대를 쥔 채 판 끝을 넘긴다**
+        //    (12-22 입력 연결 검토 ①: 쥔 채 판이 끝나면 조작 띠가 결과 단추로 바뀌어 손가락 뗌이 안 오고, 남은 쥔 값이 다음 판에 손 없이 눌렸다).
         var rounds = 0
-        while probe(app)?.finished == nil, rounds < 20 {
-            if probe(app)?.screen != "playing" { Thread.sleep(forTimeInterval: 0.5); rounds += 1; continue }
+        while let p = probe(app), p.finished == nil, rounds < 30 {
+            if p.screen != "playing" { Thread.sleep(forTimeInterval: 0.5); rounds += 1; continue }
+            if Self.regulationLeft(p, regulation: Self.firstRegulation) < 4 { break }
             dragStick(app, center: moveCenter, dx: rounds % 2 == 0 ? r * 0.9 : -r * 0.9, dy: 0, hold: 0.8)
+            // 판이 끝나면 결과 단추(다시 신청 · 로비로)가 막대 자리에 선다 — 끌기 동안 판이 끝났으면 겨눔 자리를 누르지 않는다
+            // (12-22 밝은 모드 영상 실행: 끝난 뒤 이 톡이 '로비로'를 눌러 로비로 나가 '판 끝' 기다림이 떨어졌다 · 앱은 정상).
+            guard probe(app)?.screen == "playing" else { rounds += 1; continue }
             point(app, aimCenter).tap()
             rounds += 1
         }
+        if let p = probe(app), p.finished == nil {
+            // 본 시간 끝 + 연장(연출 1.5초 + 5초)까지 넘기도록 쥔다 — 판은 손가락이 막대 위에 있는 동안 끝난다.
+            let hold = max(2, Self.regulationLeft(p, regulation: Self.firstRegulation)) + 8
+            note("⑦ 막대를 쥔 채 판 끝을 넘긴다(\(String(format: "%.1f", hold))초)", p)
+            dragStick(app, center: moveCenter, dx: -r * 0.9, dy: 0, hold: hold)
+        }
         let done = waitProbe(app, timeout: 60, "판 끝") { $0.finished != nil }
-        note("⑦ 판 끝(막대 \(rounds)번 더)", done)
+        note("⑦ 판 끝(막대 \(rounds)번 더 · 마지막은 쥔 채 끝)", done)
         XCTAssertNotNil(done.finished, "판이 안 끝났다: \(done)")
         XCTAssertTrue(app.buttons["로비로"].waitForExistence(timeout: 10), "결과 단추 '로비로'가 안 섰다")
+        let heldAtEnd = waitProbe(app, timeout: 3, "엿보기") { _ in true }
+        note("⑦ 판 끝 뒤 쥔 값", heldAtEnd)
+
+        // ⑧ 결과 카드 [다시 신청] — 같은 상대가 받아 둘째 판(준비 기다림 → 3-2-1). **막대에 손대지 않는다**: 내 탱크는 그 자리에 서 있어야 한다.
+        rematch(app)
+        let wait2 = waitProbe(app, timeout: 20, "둘째 판 준비 기다림") { $0.round == 2 && $0.screen == "waiting" }
+        note("⑧ 둘째 판 준비 기다림(손 안 댐)", wait2)
+        let count2 = waitProbe(app, timeout: 20, "둘째 판 3-2-1") { $0.round == 2 && $0.screen == "countdown" && $0.x != nil }
+        let spawn2 = (x: count2.x ?? 0, y: count2.y ?? 0)
+        let settled2 = waitProbe(app, timeout: 20, "둘째 판 시작 연출 뒤 1.5초") {
+            $0.round == 2 && $0.screen == "playing" && $0.tick >= Self.introTicks + 90
+        }
+        note("⑧ 둘째 판 막대에 손 안 대고 1.5초", settled2)
+        XCTAssertEqual(settled2.x, spawn2.x, "막대에 손대지 않은 [다시 신청] 판에서 내 탱크가 저절로 움직인다: \(count2) → \(settled2)")
+        XCTAssertEqual(settled2.y, spawn2.y, "막대에 손대지 않은 [다시 신청] 판에서 내 탱크가 저절로 움직인다: \(count2) → \(settled2)")
+        XCTAssertEqual(settled2.bits, 0, "손대지 않았는데 코어 이동 걸쇠가 눌려 있다: \(settled2)")
+        XCTAssertEqual(heldAtEnd.held, 0, "쥔 채 판이 끝난 뒤 쥔 막대 값이 남았다(판 끝): \(heldAtEnd)")
+
+        // ⑨ 둘째 판에서도 막대가 듣는다 — 위로 1.2초. 상대 기기 엔진이 보는 내 탱크(ox · oy)도 따라 움직인다.
+        dragStick(app, center: moveCenter, dx: 0, dy: -r * 0.9, hold: 1.2)
+        let up2 = waitProbe(app, timeout: 5, "손가락 뗌") { $0.held == 0 }
+        note("⑨ 둘째 판 위로 1.2초 뒤", up2)
+        XCTAssertGreaterThanOrEqual(spawn2.y - (up2.y ?? spawn2.y), 60, "둘째 판에서 위로 끌었는데 안 갔다: \(spawn2) → \(up2)")
+        let seen2 = waitProbe(app, timeout: 5, "상대 화면에도 내 이동") { ($0.oy ?? spawn2.y) <= spawn2.y - 60 }
+        note("⑨ 상대 기기 엔진이 본 내 탱크", seen2)
+        XCTAssertLessThanOrEqual(seen2.oy ?? spawn2.y, spawn2.y - 60, "내 이동이 상대 기기 엔진에 안 갔다: \(seen2)")
+
+        // ⑩ 둘째 판 끝 → [다시 신청] → 셋째 판 **준비 기다림에 엄지를 올려 쥔 채** 3-2-1 · 판 시작을 넘긴다(12-22 검토 ④ — 떼고 다시 대지 않는다).
+        let done2 = waitProbe(app, timeout: 60, "둘째 판 끝") { $0.round == 2 && $0.finished != nil }
+        note("⑩ 둘째 판 끝", done2)
+        rematch(app)
+        let wait3 = waitProbe(app, timeout: 20, "셋째 판 준비 기다림") { $0.round == 3 && $0.screen == "waiting" }
+        note("⑩ 셋째 판 준비 기다림 — 막대를 위로 쥔다", wait3)
+        // 준비 기다림(남은 4초 안쪽) + 3-2-1 앞 여유 4초 + 시작 연출 3초 + 움직임 2초.
+        dragStick(app, center: moveCenter, dx: 0, dy: -r * 0.9, hold: 13)
+        let held3 = waitProbe(app, timeout: 5, "손가락 뗌") { $0.held == 0 && $0.round == 3 }
+        note("⑩ 셋째 판 준비 기다림부터 13초 쥔 뒤", held3)
+        XCTAssertEqual(held3.screen, "playing", "셋째 판이 안 섰다: \(held3)")
+        XCTAssertGreaterThanOrEqual(spawn.y - (held3.y ?? spawn.y), 60,
+                                    "준비 기다림부터 막대를 쥔 채 판이 섰는데 내 탱크가 안 갔다(떼고 다시 대야 가는 고장): 처음 \(spawn) → \(held3)")
+        XCTAssertLessThan(abs((held3.x ?? spawn.x) - spawn.x), 60, "위로만 쥐었는데 옆으로 갔다: \(spawn) → \(held3)")
+        let seen3 = waitProbe(app, timeout: 5, "상대 화면에도 내 이동") { ($0.oy ?? spawn.y) <= spawn.y - 60 }
+        note("⑩ 상대 기기 엔진이 본 내 탱크", seen3)
+    }
+
+    /// 첫 판 · 다시 신청 판 본 시간(걸음 — `MobileDemoTankDuelTouchRig` 와 같은 값) · 시작 연출(걸음).
+    private static let firstRegulation = 25 * 60
+    private static let introTicks = 180
+
+    /// 본 시간 끝까지 남은 초(엿보기 걸음 기준 · 60걸음 = 1초).
+    private static func regulationLeft(_ p: Probe, regulation: Int) -> Double {
+        Double(introTicks + regulation - p.tick) / 60
+    }
+
+    /// 결과 카드 [다시 신청](잠금 1초가 풀릴 때까지 기다렸다 누른다).
+    private func rematch(_ app: XCUIApplication) {
+        let again = app.buttons["다시 신청"]
+        XCTAssertTrue(again.waitForExistence(timeout: 10), "결과 단추 '다시 신청'이 안 섰다")
+        let deadline = Date().addingTimeInterval(5)
+        while !again.isEnabled, Date() < deadline { Thread.sleep(forTimeInterval: 0.2) }
+        XCTAssertTrue(again.isEnabled, "'다시 신청'이 안 켜졌다")
+        again.tap()
     }
 }

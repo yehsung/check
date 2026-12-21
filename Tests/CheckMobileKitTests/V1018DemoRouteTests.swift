@@ -29,6 +29,9 @@ import Testing
             // 1.0.26 윷놀이 새 판 캡처 장면.
             ("games/yut/practice", .yutPractice, .yut, false, false),
             ("games/yut/match/pick", .yutPick, .yut, false, false),
+            // 12-22 손가락 시험 장면(업기 자리 고리 · '나는' 수 참먹이 고리).
+            ("games/yut/match/pick-stack", .yutPickStack, .yut, false, false),
+            ("games/yut/match/pick-goal", .yutPickGoal, .yut, false, false),
             ("games/yut/match/throw", .yutThrow, .yut, false, false),
             ("games/yut/match/landed", .yutLanded, .yut, false, false),
             ("games/yut/match/stack", .yutStack, .yut, false, false),

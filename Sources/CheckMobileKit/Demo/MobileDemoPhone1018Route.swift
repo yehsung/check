@@ -42,6 +42,10 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         /// 아잉 윷놀이 새 판(1.0.26) — 연습(살아 있는 판) · 만든 연습 상태 여섯(말 고름 · 던지는 중 · 결과 크게 · 업힘 · 잡기 · 이김).
         case yutPractice = "games/yut/practice"
         case yutPick = "games/yut/match/pick"
+        /// 손가락 시험(12-22 검토 ②): 고른 수(개)의 도착 고리가 **내 말 위**(업기 자리) — 3 의 내 말이 5 의 내 말에 업힌다.
+        case yutPickStack = "games/yut/match/pick-stack"
+        /// 손가락 시험(12-22 검토 ②): 고른 수(걸)가 **나는 수**라 도착 고리가 참먹이(0)에 서고, 그 참먹이에 내 다른 말이 서 있다.
+        case yutPickGoal = "games/yut/match/pick-goal"
         case yutThrow = "games/yut/match/throw"
         case yutLanded = "games/yut/match/landed"
         case yutStack = "games/yut/match/stack"
@@ -54,7 +58,8 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
             case .mahjongLobby, .mahjongPractice, .mahjongResult: .mahjong
             case .alkkagiLobby, .alkkagiPractice: .alkkagi
             case .tugLobby, .tugLobbyBottom, .tugPractice, .tugPlaying, .tugBreak, .tugWon: .tug
-            case .yutLobby, .yutRoom, .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: .yut
+            case .yutLobby, .yutRoom, .yutPractice, .yutPick, .yutPickStack, .yutPickGoal, .yutThrow, .yutLanded, .yutStack, .yutCapture,
+                 .yutWon: .yut
             }
         }
     }
@@ -91,7 +96,7 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
     /// 윷놀이 화면이 서면 세울 장면(없으면 nil).
     package var yutScene: Scene? {
         switch scene {
-        case .yutPractice, .yutPick, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: scene
+        case .yutPractice, .yutPick, .yutPickStack, .yutPickGoal, .yutThrow, .yutLanded, .yutStack, .yutCapture, .yutWon: scene
         default: nil
         }
     }
@@ -109,6 +114,19 @@ package struct MobileDemoPhone1018Route: Hashable, Sendable {
         case .yutPick:
             g.phase = .moving
             g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, nil, 0, true)
+        case .yutPickStack:
+            g.pieces = [[at(3), at(5), home, home], [at(13), at(13), home, home]]
+            g.phase = .moving
+            g.pending = [.gae]
+            g.throwsLeft = 0
+            return (g, nil, 0, true)
+        case .yutPickGoal:
+            g.pieces = [[at(18), at(0, prev: 19), home, home], [at(5), at(13), home, home]]
+            g.lastThrow = .geol
+            g.phase = .moving
+            g.pending = [.geol]
             g.throwsLeft = 0
             return (g, nil, 0, true)
         case .yutThrow, .yutLanded:

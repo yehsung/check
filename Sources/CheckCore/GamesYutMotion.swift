@@ -27,6 +27,15 @@ package struct GamesYutGeometry: Equatable, Sendable {
         CGPoint(x: side / 2 + CGFloat(x) * unit, y: side / 2 - CGFloat(y) * unit)
     }
 
+    /// 도착 고리 지름(말 폭의 1.15배 — 판 화면 고리 그림 · 누름 칸).
+    package var ringDiameter: CGFloat { pieceWidth * 1.15 }
+
+    /// 이 점(말판 위)이 고른 수의 도착 고리 안인가 — 고리는 `point(move.to)`(나는 수면 참먹이)에 선다.
+    package func ringContains(_ p: CGPoint, move: YutMove) -> Bool {
+        let c = point(move.to)
+        return hypot(p.x - c.x, p.y - c.y) <= ringDiameter / 2
+    }
+
     /// 말 그림 크기(시안 PW = 0.15U · 229×232).
     package var pieceWidth: CGFloat { 0.15 * unit }
     package var pieceHeight: CGFloat { pieceWidth * 232 / 229 }
@@ -273,6 +282,39 @@ package enum GamesYutTapRule {
     package static func tap(_ move: YutMove, picked: YutMove?, secondTap: Bool = confirmsWithSecondTap) -> Outcome {
         if !secondTap || picked == move { return .move(move) }
         return .show(move)
+    }
+
+    /// 판 위 말 묶음 누름이 할 일.
+    package enum StackTap: Equatable {
+        /// 고른 수를 옮긴다(도착 고리 누름).
+        case confirm
+        /// 그 말을 고른다(이미 고른 말이면 옮긴다 — `tap(_:picked:)`).
+        case pick(Outcome)
+        /// 아무 일 없음.
+        case none
+    }
+
+    /// 고른 수의 도착 고리가 서는 자리 — 판 밖(나는 수)이면 참먹이(`GamesYutGeometry.point` 와 같은 규칙).
+    package static func ringPosition(_ move: YutMove) -> Int { YutBoard.isOnBoard(move.to) ? move.to : YutBoard.start }
+
+    /// 판 위 말 묶음(자리 `stackPos` · 편 `stackSide`)을 눌렀다. `stackMove` = 그 묶음을 지금 결과로 옮기는 수(내 차례 · 갈 수 있을 때만),
+    /// `inRing` = 누른 점이 고른 수의 도착 고리 안인가(nil = 자리를 모름 — 읽어 주기 누름).
+    ///
+    /// 〔12-21 → 12-22 입력 연결 검토 ② · ⑤〕 폰 말판은 말 그림이 도착 고리보다 위 겹이라, 고리가 말 그림 밑에 깔린 자리(잡기 · 업기 ·
+    /// '나는' 수의 참먹이)에서는 고리를 눌러도 그 말이 누름을 받는다. 그 누름의 뜻:
+    ///   · 고리 안(발 자리 둘레) 누름 = 옮김 — 어느 말 그림이 위에 있어도. 안드로이드는 고리 누름 칸이 말 칸 위에 놓여 같은 뜻이다.
+    ///   · 고리 자리에 선 말인데 고를 뜻이 없다(상대 말 · 이번 결과로 못 가는 말) = 옮김(그 말 머리를 눌러도).
+    ///   · 고를 수 있는 내 말의 머리 쪽(고리 밖) = 그 말 고르기 — 안드로이드(말 칸 윗부분) · 맥(누른 말이 간다)과 같은 뜻.
+    ///     12-21 고침은 업기 자리 내 말을 누르면 늘 옮겨(업혀) 그 말을 고를 길이 없었다.
+    ///   · '나는' 수는 도착이 판 밖(99)이고 고리는 참먹이(0)에 선다 — 비교는 고리 자리(`ringPosition`)로 한다(12-21 고침이 빠뜨린 자리).
+    package static func stackTap(stackPos: Int, stackSide: Int, turnSide: Int, picked: YutMove?, stackMove: YutMove?,
+                                 inRing: Bool?) -> StackTap {
+        if let picked {
+            if inRing == true { return .confirm }
+            if stackPos == ringPosition(picked), stackSide != turnSide || stackMove == nil { return .confirm }
+        }
+        guard stackSide == turnSide, let stackMove else { return .none }
+        return .pick(tap(stackMove, picked: picked))
     }
 }
 

@@ -177,7 +177,7 @@ package enum MobileDemoTankDuelTouchRig {
     @MainActor private static var heldEver = 0
     @MainActor private static var bitsEver = 0
 
-    /// 엿보기 한 줄(XCUITest 가 읽는다): 화면 단계 · 걸음 · 내 탱크 자리(화면 방향 u) · 쏜 포탄 수 · 놓은 지뢰 수 · 쥔 막대 · 코어 걸쇠 비트
+    /// 엿보기 한 줄(XCUITest 가 읽는다): 화면 단계 · 걸음 · 내 탱크 자리(화면 방향 u) · 쏜 포탄 수 · 놓은 지뢰 수 · 포탑 · 겨눈 곳 · 쥔 막대 · 코어 걸쇠 비트
     /// (지금 · 지금까지 OR) · 결과.
     @MainActor
     package static func probeLine(_ store: GamesStore) -> String {
@@ -187,7 +187,9 @@ package enum MobileDemoTankDuelTouchRig {
             let e = session.engine
             let me = e.tanks[seat.side]
             parts += ["tick=\(e.tickNo)", "x=\(seat.screenX(engine: me.x))", "y=\(seat.screenY(engine: me.y))",
-                      "shots=\(e.nextShellId - 1)", "mines=\(e.nextMineId - 1)", "score=\(e.scores[seat.side]):\(e.scores[1 - seat.side])"]
+                      "shots=\(e.nextShellId - 1)", "mines=\(e.nextMineId - 1)", "score=\(e.scores[seat.side]):\(e.scores[1 - seat.side])",
+                      // 포탑(화면 방향 번호 0…255) · 겨눈 곳 — 겨눔 막대 손가락 시험이 읽는다(12-21 훑기).
+                      "aim=\(seat.screenAim(engine: me.aim))", "aimT=\(seat.screenAim(engine: me.aimTarget))"]
         }
         heldEver |= store.tankDuelHeldMoves
         bitsEver |= duel.latch.move.bits

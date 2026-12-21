@@ -176,3 +176,119 @@ struct V1028TankDuelStickMoveTests {
         #expect(moved.x == spawn.x, "위만 쥐었는데 옆으로 움직였다: \(spawn) → \(moved)")
     }
 }
+
+// MARK: - 〔12-21 훑기〕 겨눔 막대 · 발사 · 지뢰 — 화면 닫힘 그대로
+
+/// 판 화면 `GamesTankDuelControls` 의 겨눔 · 지뢰 닫힘을 그대로 옮긴 것(손가락 → 닫힘 → 코어 `TankDuelStore`).
+///   · 끌기 한 장: `.onChange(of: aimDrag)` → `onAim(aimGesture.drag(t))` → `duel.aim(screenDirection:)`
+///   · 뗌: `.onEnded` → `if aimGesture.releaseFires(t) { onFire() }` → `duel.pressFire()`
+///   · 지뢰: `.onChange(of: minePressed)` 참 → `onMine()` → `duel.pressMine()`
+@MainActor
+private struct TSAimFinger {
+    let duel: TankDuelStore
+    var gesture = GamesTankAimGesture()
+
+    /// 손가락이 겨눔 막대에 닿아 (dx, dy) 까지 끌었다(닿는 첫 장은 새 접촉).
+    mutating func drag(_ dx: CGFloat, _ dy: CGFloat, first: Bool = false) {
+        if first { gesture = GamesTankAimGesture() }
+        duel.aim(screenDirection: gesture.drag(CGSize(width: dx, height: dy)))
+    }
+
+    /// (dx, dy) 에서 손을 뗐다.
+    mutating func lift(_ dx: CGFloat, _ dy: CGFloat) {
+        if gesture.releaseFires(CGSize(width: dx, height: dy)) { duel.pressFire() }
+        gesture = GamesTankAimGesture()
+    }
+}
+
+@MainActor
+@Suite("탱크 1:1 겨눔 막대 · 지뢰 — 손가락 닫힘 그대로 엔진 포탑 · 포탄 · 지뢰가 바뀐다(12-21 훑기)", .serialized)
+struct V1028TankDuelAimMineTests {
+    private func engineMe(_ m: TSMatch) -> (aim: Int, target: Int, shots: Int, mines: Int)? {
+        guard let s = m.a.session, let seat = m.a.match?.seat else { return nil }
+        let e = s.engine
+        let me = e.tanks[seat.side]
+        return (seat.screenAim(engine: me.aim), seat.screenAim(engine: me.aimTarget), e.nextShellId - 1, e.nextMineId - 1)
+    }
+
+    /// 판이 흐르고(맞음 멈춤 · 다시 놓기 아님) 날아다니는 포탄이 없을 때까지.
+    private func settle(_ m: TSMatch) async {
+        await m.drive(steps: 900) {
+            guard let e = m.a.session?.engine else { return false }
+            return e.phase == .playing && e.shells.isEmpty
+        }
+    }
+
+    private func gap(_ a: Int, _ b: Int) -> Int {
+        let d = abs(a - b) % 256
+        return min(d, 256 - d)
+    }
+
+    @Test("겨눔: 끈 쪽으로 포탑이 돈다 · 떼면 쏜다 · 톡도 쏜다 · 밖으로 끌었다 가운데서 떼면 안 쏜다 · 지뢰 단추는 지뢰를 놓는다")
+    func aimFireMine() async throws {
+        let m = try await TSMatch.make("aim")
+        defer { m.finish() }
+        await m.driveIntoPlay()
+        #expect(m.a.screen == .playing && m.a.takesKeys, "판이 안 섰다: \(m.a.screen)")
+        var finger = TSAimFinger(duel: m.a)
+        let start = try #require(engineMe(m))
+
+        // ① 오른쪽으로 끌어 쥔다 — 포탑 겨눈 곳이 막대 방향(화면)이고, 포탑이 그쪽으로 돈다. 쥔 동안은 안 쏜다.
+        let right = try #require(GamesTankControlLayout.aim(CGSize(width: tsR, height: 0)))
+        finger.drag(tsR * 0.3, 0, first: true)
+        finger.drag(tsR, 0)
+        await m.drive(steps: 30)
+        let held = try #require(engineMe(m))
+        #expect(held.target == right, "오른쪽으로 끌었는데 겨눈 곳이 \(held.target)(막대 \(right))")
+        #expect(gap(held.aim, right) <= 6, "오른쪽으로 1초 쥐었는데 포탑이 안 돌았다: \(start.aim) → \(held.aim)(겨눈 곳 \(right))")
+        #expect(held.shots == start.shots, "쥐고만 있는데 쐈다")
+
+        // ② 뗀다(막대 끝에서) — 한 발 쏜다.
+        finger.lift(tsR, 0)
+        await m.drive(steps: 6)
+        let fired = try #require(engineMe(m))
+        #expect(fired.shots == held.shots + 1, "겨눔 막대를 뗐는데 안 쐈다: \(held.shots) → \(fired.shots)")
+
+        // ③ 왼쪽 위로 끌어 쥐었다 떼기 — 겨눈 곳이 바뀌고 또 쏜다(다시 쏘기 1초 뒤).
+        await m.drive(steps: 35)
+        let upLeft = try #require(GamesTankControlLayout.aim(CGSize(width: -tsR * 0.7, height: -tsR * 0.7)))
+        finger.drag(-tsR * 0.7, -tsR * 0.7, first: true)
+        await m.drive(steps: 30)
+        finger.lift(-tsR * 0.7, -tsR * 0.7)
+        await m.drive(steps: 6)
+        let second = try #require(engineMe(m))
+        #expect(second.target == upLeft && gap(second.aim, upLeft) <= 6, "왼쪽 위로 겨눴는데 포탑이 안 돌았다: \(second)")
+        #expect(second.shots == fired.shots + 1, "두 번째 뗌에 안 쐈다")
+
+        // ④ 톡(끌지 않고 닿았다 뗌) — 포탑은 그대로, 한 발.
+        await m.drive(steps: 35)
+        finger.drag(0, 0, first: true)
+        finger.lift(0, 0)
+        await m.drive(steps: 6)
+        let tapped = try #require(engineMe(m))
+        #expect(tapped.shots == second.shots + 1, "겨눔 막대를 톡 했는데 안 쐈다")
+        #expect(tapped.target == upLeft, "톡이 겨눈 곳을 바꿨다: \(upLeft) → \(tapped.target)")
+
+        // ⑤ 밖으로 끌었다 가운데로 돌아와 뗀다 — 취소(발사 누름이 코어에 안 들어간다). 앞서 쏜 포탄이 튕겨 다니다 누가 맞으면 판이 '맞음 멈춤'
+        //    (입력을 안 받는다 · 다시 놓은 판은 포탄 번호가 처음부터)으로 가므로, 포탄이 다 사라지고 판이 다시 흐를 때 잰다.
+        await settle(m)
+        let beforeCancel = try #require(engineMe(m))
+        finger.drag(tsR, 0, first: true)
+        finger.drag(0, 0)
+        finger.lift(0, 0)
+        #expect(m.a.latch.pendingFire == 0, "가운데로 돌아와 뗐는데 발사 누름이 들어갔다(취소가 안 된다)")
+        await m.drive(steps: 6)
+        let cancelled = try #require(engineMe(m))
+        #expect(cancelled.shots == beforeCancel.shots, "가운데로 돌아와 뗐는데 쐈다: \(beforeCancel) → \(cancelled)")
+
+        // ⑥ 지뢰 단추 — 지뢰 하나.
+        await settle(m)
+        let beforeMine = try #require(engineMe(m))
+        m.a.pressMine()
+        #expect(m.a.latch.pendingMine == 1, "지뢰 단추 누름이 코어에 안 들어갔다")
+        await m.drive(steps: 6)
+        let mined = try #require(engineMe(m))
+        #expect(mined.mines == beforeMine.mines + 1, "지뢰 단추를 눌렀는데 지뢰가 안 놓였다: \(beforeMine) → \(mined)")
+        print("[탱크 겨눔 닫힘 길] 처음 \(start) · 오른쪽 쥠 \(held) · 뗌 \(fired) · 왼쪽 위 \(second) · 톡 \(tapped) · 취소 \(cancelled) · 지뢰 \(mined)")
+    }
+}

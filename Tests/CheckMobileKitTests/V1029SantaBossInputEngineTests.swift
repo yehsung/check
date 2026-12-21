@@ -147,9 +147,12 @@ struct V1029SantaBossInputEngineTests {
         try await rig.step(120)
         #expect(abs(try await rig.number("__xg.st().plx") - 600) <= 3, "두 손가락 뒤 아잉이가 끈 자리(600)에 없다")
 
-        // ④ 앱이 뒤로 가면 다리가 pause → 웹이 멈춘다 · 누르면 이어 하고 그 누름은 던지지 않는다.
-        rig.bridge.send(SantaBossBridge.pause)
-        try await rig.waitUntil("다리 pause 로 멈추지 않았다") { (try await rig.value("__xg.paused()") as? Bool) == true }
+        // ④ 앱이 뒤로 가면(화면 배선 scenePhaseChanged) 다리가 pause → 웹이 멈춘다 · 누르면 이어 하고 그 누름은 던지지 않는다.
+        rig.bridge.scenePhaseChanged(isActive: true)
+        try await rig.step(2)
+        #expect((try await rig.value("__xg.paused()") as? Bool) == false, "앱이 앞에 있는데 판이 멈췄다")
+        rig.bridge.scenePhaseChanged(isActive: false)
+        try await rig.waitUntil("앱이 뒤로 갔는데(scenePhaseChanged) 판이 멈추지 않았다") { (try await rig.value("__xg.paused()") as? Bool) == true }
         let shots3 = try await rig.number("__xg.stats().shots")
         try await rig.tap(600, 300)
         #expect((try await rig.value("__xg.paused()") as? Bool) == false, "누르면 이어 해야 한다")
@@ -210,12 +213,92 @@ struct V1029SantaBossInputEngineTests {
         #expect(try await rig.text("__xg.st().phase") == "ready")
     }
 
-    @Test("소스: 아이폰 화면이 같은 웹뷰 만들기 · 예비 ✕ · 홈 막대 몸짓 미룸을 쓴다")
+    @Test("화면 배선(검토 ②): 판 화면이 뜨면 닫기 길 셋(웹 ✕ · [나가기] close · 예비 ✕)이 판 화면을 내리고 · 예비 ✕ 시계가 걸리고 · 내려가면 줄을 서버로 맞춘다")
+    func screenWiringClosesTheScreen() async throws {
+        let harness = GamesHarness(label: "santa-wiring")
+        defer { Task { await harness.tearDown() } }
+        await harness.signIn()
+        harness.server.setDefault("event_boss_state", json: Self.state())
+        let me = harness.model.me, games = harness.model.games
+        let bridge = SantaBossWebBridge()
+        bridge.fallbackDelay = .milliseconds(50)
+
+        games.presentSantaBoss()
+        bridge.screenAppeared(me: me, games: games)
+        #expect(bridge.me === me, "판 화면이 떴는데 다리에 스토어가 안 이어졌다")
+        #expect(await Self.within(5) { bridge.showsFallbackClose }, "판 화면이 떴는데 예비 ✕ 시계가 안 걸렸다(ready 가 안 와도 ✕ 가 안 선다)")
+        bridge.receive(#"{"t":"close"}"#)
+        #expect(!games.isSantaBossScreenVisible, "웹 ✕ · [나가기](close)가 판 화면을 내리지 않았다 — 판에 갇힌다")
+
+        games.presentSantaBoss()
+        bridge.fallbackCloseTapped()
+        #expect(!games.isSantaBossScreenVisible, "예비 ✕ 가 판 화면을 내리지 않았다 — 빈 화면에 갇힌다")
+
+        games.presentSantaBoss()
+        let stateCalls = harness.server.requests("event_boss_state").count
+        bridge.screenDisappeared(me: me, games: games)
+        #expect(!games.isSantaBossScreenVisible, "판 화면이 내려갔는데 깃발이 남았다")
+        #expect(await Self.within(5) { harness.server.requests("event_boss_state").count > stateCalls }, "판 화면이 내려갔는데 미션 줄을 서버로 맞추지 않았다")
+        games.presentSantaBoss()
+        bridge.receive(#"{"t":"close"}"#)
+        #expect(games.isSantaBossScreenVisible, "내려간 뒤의 다리가 아직 화면을 쥐고 있다")
+    }
+
+    @Test("겹친 시작(검토 ② · IOS-4): 먼저 보낸 시작의 답이 늦게 와도 잡기는 마지막 시작의 표를 쓴다")
+    func overlappingStartsKeepLatestToken() async throws {
+        let harness = GamesHarness(label: "santa-overlap")
+        defer { Task { await harness.tearDown() } }
+        await harness.signIn()
+        harness.model.me.santaBossRetrySleep = { _ in }
+        harness.server.setDefault("event_boss_state", json: Self.state())
+        let oldStart = Self.state(tries: 1, token: "t-old"), newStart = Self.state(tries: 2, token: "t-new")
+        harness.server.enqueue("event_boss_start") { _ in .json(oldStart, delay: 0.6) }
+        harness.server.enqueue("event_boss_start") { _ in .json(newStart) }
+        harness.server.setDefault("event_boss_clear", json: Self.state(owned: true, tries: 1))
+        await harness.model.me.loadSantaBossState()
+        let bridge = SantaBossWebBridge()
+        bridge.screenAppeared(me: harness.model.me, games: harness.model.games)
+
+        bridge.receive(#"{"t":"start","req":1}"#)
+        #expect(await Self.within(10) { harness.server.requests("event_boss_start").count == 1 })
+        bridge.receive(#"{"t":"start","req":2}"#)
+        #expect(await Self.within(10) { harness.server.requests("event_boss_start").count == 2 })
+        // 늦은 첫 답(tries 1)까지 스토어에 닿을 때까지 — 닿기 전에 잡기를 보내면 이 시험이 아무것도 못 잰다.
+        #expect(await Self.within(10) { harness.model.me.santaBossState?.tries == 1 }, "늦은 첫 시작 답이 스토어에 안 닿았다")
+        try await Task.sleep(for: .milliseconds(100))
+        bridge.receive(#"{"t":"clear","stats":{"hits":3,"shots":9}}"#)
+        #expect(await Self.within(10) { harness.server.requests("event_boss_clear").count == 1 }, "잡기가 서버로 안 갔다")
+        let clear = try #require(harness.server.requests("event_boss_clear").last?.jsonBody)
+        #expect(clear["p_token"] as? String == "t-new", "늦게 온 앞 시작의 표가 마지막 시작의 표를 덮었다: \(clear)")
+    }
+
+    /// 시간으로 기다린다(스텁 답이 다른 줄에서 늦게 온다 — 차례 수로 기다리는 `baseWaitUntil` 은 짧다).
+    private static func within(_ seconds: Double, _ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while Date() < deadline {
+            if condition() { return true }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    @Test("소스(검토 ②): 아이폰 화면은 같은 웹뷰 만들기 · 홈 막대 몸짓 미룸을 쓰고, 화면 배선은 다리 함수 넷만 부른다(주석 걷고 · 띄어쓰기 접고)")
     func screenUsesSharedWebKit() throws {
         let screen = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/SantaBossScreen.swift")
-        #expect(screen.contains("SantaBossWebKit.makeWebView(bridge: bridge, proxy: context.coordinator"))
-        #expect(screen.contains("if bridge.showsFallbackClose") && screen.contains("bridge.armFallback()"))
-        #expect(screen.contains(".defersSystemGestures(on: .all)"))
-        #expect(screen.contains("web.navigationDelegate = proxy"))
+        let flat = screen.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        #expect(flat.contains("SantaBossWebKit.makeWebView(bridge: bridge, proxy: context.coordinator"))
+        #expect(flat.contains(".defersSystemGestures(on: .all)"))
+        #expect(flat.contains("web.navigationDelegate = proxy"))
+        // 화면 배선 넷 — 한 줄이라도 끊기면(지우거나 다른 것을 부르면) 빨강.
+        #expect(flat.contains("if bridge.showsFallbackClose { SantaBossFallbackClose { bridge.fallbackCloseTapped() } }"), "예비 ✕ 가 닫기 길을 안 부른다")
+        #expect(flat.contains("Button(action: action) {"), "예비 ✕ 단추가 받은 동작을 안 쓴다")
+        #expect(flat.contains(".onAppear { bridge.screenAppeared(me: me, games: games) }"), "판 화면이 뜰 때 다리 배선(닫기 길 · 예비 ✕ 시계)을 안 부른다")
+        #expect(flat.contains(".onDisappear { bridge.screenDisappeared(me: me, games: games) }"), "판 화면이 내려갈 때 정리를 안 부른다")
+        #expect(flat.contains("@Environment(\\.scenePhase) private var scenePhase"))
+        #expect(flat.contains(".onChange(of: scenePhase) { _, phase in bridge.scenePhaseChanged(isActive: phase == .active) }"), "앱이 뒤로 갈 때 판을 멈추지 않는다")
+        // 화면이 다리 속을 직접 만지지 않는다(배선이 함수 밖으로 새면 맥 시험이 못 잰다).
+        for leak in ["bridge.onClose", "bridge.me =", "bridge.armFallback()", "bridge.send(", "bridge.close()"] {
+            #expect(!flat.contains(leak), "화면이 다리 속을 직접 만진다: \(leak)")
+        }
     }
 }

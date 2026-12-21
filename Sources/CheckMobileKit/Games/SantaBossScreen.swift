@@ -139,6 +139,33 @@ package final class SantaBossWebBridge {
         webReady = false
         showsFallbackClose = true
     }
+
+    // MARK: 화면 배선 — 아이폰 판 화면(SwiftUI · 맥 스위트에 안 보임)은 아래 넷만 부른다. 줄마다 맥 시험이 값으로 잰다(입력 연결 검토 ② 12-22).
+
+    /// 판 화면이 떴다 — 스토어를 잇고, 닫기 길(웹 ✕ · [나가기] · 예비 ✕)이 판 화면을 내리게 하고, 예비 ✕ 시계를 건다.
+    package func screenAppeared(me: MeStore, games: GamesStore) {
+        self.me = me
+        onClose = { [weak games] in games?.dismissSantaBoss() }
+        armFallback()
+    }
+
+    /// 판 화면이 내려갔다(어느 길로든) — 시계를 끄고, 화면 깃발을 내리고, 미션 줄을 서버로 맞춘다.
+    package func screenDisappeared(me: MeStore, games: GamesStore) {
+        disarmFallback()
+        onClose = nil
+        games.dismissSantaBoss()
+        me.santaBossScreenDidClose()
+    }
+
+    /// 앱 활성 상태가 바뀌었다 — 뒤로 가면(활성 아님) 눌린 손가락 · 키를 놓게 웹을 멈춘다(판은 웹이 멈춘다).
+    package func scenePhaseChanged(isActive: Bool) {
+        if !isActive { send(SantaBossBridge.pause) }
+    }
+
+    /// 앱 쪽 예비 ✕ 를 눌렀다 — 웹 ✕ 와 같은 닫기 길.
+    package func fallbackCloseTapped() {
+        close()
+    }
 }
 
 /// 웹 메시지 · 탐색 통로 — 다리를 약하게 쥔다(`WKUserContentController` 가 처리기를 강하게 쥐어 생기는 고리를 끊는다).
@@ -223,28 +250,17 @@ struct SantaBossScreen: View {
             santaBossBackground.ignoresSafeArea()
             SantaBossWebView(bridge: bridge)
             if bridge.showsFallbackClose {
-                SantaBossFallbackClose { bridge.close() }
+                SantaBossFallbackClose { bridge.fallbackCloseTapped() }
             }
         }
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         // 가로 판 아래 끝의 [던지기] 단추 자리에서 홈 막대 몸짓이 먼저 먹지 않게(큐브 판과 같다).
         .defersSystemGestures(on: .all)
-        .onAppear {
-            bridge.me = me
-            bridge.onClose = { [weak games] in games?.dismissSantaBoss() }
-            bridge.armFallback()
-        }
-        .onDisappear {
-            bridge.disarmFallback()
-            bridge.onClose = nil
-            games.dismissSantaBoss()
-            me.santaBossScreenDidClose()
-        }
-        .onChange(of: scenePhase) { _, phase in
-            // 앱이 뒤로 가면 눌린 손가락 · 키를 놓는다(판은 웹이 멈춘다).
-            if phase != .active { bridge.send(SantaBossBridge.pause) }
-        }
+        // 배선은 다리 함수 넷만(맥 시험이 값으로 재고, 아래 부르는 줄은 소스 계약 시험이 지킨다).
+        .onAppear { bridge.screenAppeared(me: me, games: games) }
+        .onDisappear { bridge.screenDisappeared(me: me, games: games) }
+        .onChange(of: scenePhase) { _, phase in bridge.scenePhaseChanged(isActive: phase == .active) }
     }
 }
 

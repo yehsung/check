@@ -252,7 +252,13 @@ package struct CharacterCatalog: Sendable {
     /// 가 이 판정으로 거른다 — 케이크의 `gacha_only` 와 같은 사정). 잠긴 칸의 글자는 캐릭터마다다(`missionRewardLockedCaption` · `…Hint`).
     /// 〔12-18 · 능력 번호 14〕 눈사람 아잉이(대표 #d_r0BGZibHjzXD '1월 공개 예정')도 이 '판매 아님' 갈래에 든다 — 얻는 길이 아직 하나도 없다.
     package static func isMissionRewardBuiltIn(_ id: String?) -> Bool {
-        isDevAing(id) || isEventRewardBuiltIn(id) || isSnowmanAing(id)
+        isDevAing(id) || isEventRewardBuiltIn(id) || isSnowmanAing(id) || isSantaBossReward(id)
+    }
+
+    /// 산타 보스전 보상(12-21 · 능력 번호 15 — `SantaBossEvent.swift`). 안 가진 산타 칸은 '판매 아님' 잠긴 칸이고 글자는 `SantaBossCopy`.
+    /// 옛 '크리스마스 선물' 길(`isGiftOnlyBuiltIn` 의 산타)은 그대로 둔다 — 상점 갈래는 미션 보상을 **먼저** 가른다(`ShopCardLine.of`).
+    package static func isSantaBossReward(_ id: String?) -> Bool {
+        isSantaAing(id)
     }
 
     /// 이 id 가 눈사람 아잉이인가(원격 그림 캐릭터 — 정확히 `aing_snowman` 만). 잠긴 칸 글자는 `SnowmanAingShowcase`.
@@ -277,6 +283,7 @@ package struct CharacterCatalog: Sendable {
     /// `events` = 지금 받은 이벤트 미션 줄(눈사람 줄이 오면 '겨울 이벤트' — 없으면 '1월 공개 예정'). 다른 캐릭터는 보지 않는다.
     package static func missionRewardLockedCaption(_ id: String?, events: [EventMission] = []) -> String {
         if isSnowmanAing(id) { return SnowmanAingShowcase.caption(events: events) }
+        if isSantaBossReward(id) { return SantaBossCopy.lockedCaption }
         return isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedCaption : DevAingMission.lockedCaption
     }
 
@@ -285,6 +292,7 @@ package struct CharacterCatalog: Sendable {
     /// 눈사람은 날짜를 박지 않는다 — 행사 줄의 부제(서버 글), 없으면 '얻는 방법은 1월에 공개돼요'(`SnowmanAingShowcase.hint`).
     package static func missionRewardLockedHint(_ id: String?, now: Date = Date(), events: [EventMission] = []) -> String {
         if isSnowmanAing(id) { return SnowmanAingShowcase.hint(events: events) }
+        if isSantaBossReward(id) { return SantaBossCopy.lockedHint }
         return isEventRewardBuiltIn(id) ? ReindeerAingEvent.lockedHint(now: now) : DevAingMission.lockedHint
     }
 
@@ -293,6 +301,7 @@ package struct CharacterCatalog: Sendable {
     /// 눈사람 행사 줄의 부제는 서버 글이라 이 목록에 없다 — 글로 가르는 자리는 id(`isMissionRewardBuiltIn`)도 함께 봐야 한다.
     package static let missionRewardLockedHints: [String] = [
         DevAingMission.lockedHint, ReindeerAingEvent.lockedHintDuring, ReindeerAingEvent.lockedHintAfter, SnowmanAingShowcase.lockedHint,
+        SantaBossCopy.lockedHint,
     ]
 
     /// 루비로 사는 내장 캐릭터 — 루비 아잉이 하나(v0.3.78). '루비' 뜻 자리(능력 번호 8)는 이 목록이다.

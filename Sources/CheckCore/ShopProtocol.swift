@@ -124,6 +124,11 @@ package nonisolated enum ShopWire {
     /// 칸이 아예 안 보인다 — 글자를 모르는 13 판(아이폰 1.0.25 · 1.0.26 · 안드로이드 판 14 · 15)은 그 칸을 '뽑기 전용'으로 그리기 때문이다.
     /// 글자는 코드라 이 공용 코어가 든 빌드는 늘 안다 — 13 의 조건(눈사람을 그릴 수 있다)이 서면 곧 14 다(누적 · 13 을 따로 말하는 빌드는 없다).
     package static let snowmanShowcaseProtocol = 14
+    /// 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 산타 보스전(`SantaBossEvent.swift`)을 **아는** 번호 — 14 의 조건 + 이 빌드에 보스전 화면이 있다.
+    /// 서버 산타 행이 `min_protocol 15`(gacha_only) 라 15 미만 클라에게는 산타 칸이 아예 안 보이고, `event_boss_*` 셋은 needs_update 다.
+    /// 15 를 말하면 산타 칸이 '산타 보스를 잡으면 받아요' 잠긴 칸(`CharacterCatalog.isSantaBossReward`)으로 선다. 보스전 화면이 없는
+    /// 빌드(윈도 등)는 14 에 머문다 — 화면은 부르는 쪽이 `santaBossScreen` 으로 말한다(번호 계산은 누적 그대로).
+    package static let santaBossProtocol = 15
     /// 이 빌드에 그리는 코드가 든 원격 그림 캐릭터(선언 — 캐시 · 망과 상관없이 늘 같다).
     package static let remoteArtCharacterIDs = RemoteArtCharacters.ids
 
@@ -174,6 +179,12 @@ package nonisolated enum ShopWire {
         guard santaCharacterIDs.allSatisfy(drawable.contains) else { return regionProtocol }
         guard reindeerCharacterIDs.allSatisfy(drawable.contains) else { return santaProtocol }
         return snowmanCharacterIDs.allSatisfy(drawable.contains) ? snowmanShowcaseProtocol : reindeerProtocol
+    }
+
+    /// 보스전 화면이 든 빌드의 번호 — 14(눈사람까지 그릴 수 있음)에 닿았을 때만 15 로 오른다(건너뛰기 없음).
+    package static func protocolVersion(drawableCharacterIDs: some Sequence<String>, santaBossScreen: Bool) -> Int {
+        let base = protocolVersion(drawableCharacterIDs: drawableCharacterIDs)
+        return santaBossScreen && base >= snowmanShowcaseProtocol ? santaBossProtocol : base
     }
 
     /// 이 번호로 생일 선물(케이크 아잉이)을 조회 · 수령할 수 있는가(서버 `character_gift_pending` · `claim_character_gift` 의

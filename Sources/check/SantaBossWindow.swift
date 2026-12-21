@@ -50,6 +50,8 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
         window.backgroundColor = Self.background
         window.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         window.alphaValue = CheckPanelVisibility.panelAlpha
+        // 시험 실행에서는 알파 0 창이 대표님 화면의 그 자리 클릭을 가로채지 않게 처음부터 마우스를 통과시킨다(입력 시험은 웹뷰 처리기로 바로 넣는다).
+        if CheckPanelVisibility.isRunningTests { window.ignoresMouseEvents = true }
         window.contentView = web
         window.delegate = self
         window.center()

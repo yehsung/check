@@ -138,6 +138,8 @@ private func sbFirstDiffRow(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> CGF
 
     @Test("게임 창 — 실제 컨트롤러 · 번들 파일: ready→boot(맥) · [도전]→시작 표 · 잡기→같은 표 · 통계 넷 · 줄이 '잡았어요'로")
     func gameWindowRoundTrip() async throws {
+        await SantaBossWindowTurn.take()
+        defer { SantaBossWindowTurn.release() }
         let host = V0355WeeklyStoreTests.host("santa-boss-window")
         GomokuStubProtocol.register(host: host) { rpc, _, _ in
             switch rpc {

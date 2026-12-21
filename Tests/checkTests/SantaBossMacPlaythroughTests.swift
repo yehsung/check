@@ -180,11 +180,26 @@ private func sbUntil(_ web: WKWebView, seconds: Double = 30, recorder: SBRecorde
 private func sbNum(_ look: [String: Any], _ key: String) -> Double { (look[key] as? NSNumber)?.doubleValue ?? .nan }
 private func sbPhase(_ look: [String: Any]) -> String { look["phase"] as? String ?? "?" }
 
+/// 지금 화면에서 누를 수 있는 곳(게임이 그리기와 누르기에 같이 쓰는 자리 · 12-22 B 판): skill [x,y,r] · geo.again/exit/start [x,y,w,h].
+@MainActor
+private func sbUI(_ web: WKWebView) async -> [String: Any] {
+    guard let text = await sbJS(web, "JSON.stringify(__xg.ui())") as? String,
+          let object = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { return [:] }
+    return object
+}
+
+private func sbCenter(_ ui: [String: Any], _ key: String) -> (x: Double, y: Double)? {
+    guard let r = (ui["geo"] as? [String: Any])?[key] as? [NSNumber], r.count == 4 else { return nil }
+    return (r[0].doubleValue + r[2].doubleValue / 2, r[1].doubleValue + r[3].doubleValue / 2)
+}
+
 @MainActor
 @Suite(.serialized) struct SantaBossMacPlaythroughTests {
-    @Test("실제 조작 한 판 — [도전] 마우스 · 스페이스 시작 · ← → 움직임 · 마우스 따라오기 · 클릭 · 스페이스 던지기 · 잡기(서버 인정) · 지는 판 · 멈춤 · Esc · 닫기 단추",
+    @Test("실제 조작 한 판 — [도전] 마우스 · 스페이스 시작 · ← → 움직임 · 마우스 따라오기 · 클릭 · 던지기 단추 · 스페이스 던지기 · 잡기(서버 인정) · 지는 판 · 멈춤 · [다시 도전] · Esc · [나가기] · 닫기 단추",
           .enabled(if: sbPlayDir != nil, "CHECK_SANTA_BOSS_PLAY_DIR 이 있을 때만(실시간 1~3분)"))
     func playthrough() async throws {
+        await SantaBossWindowTurn.take()
+        defer { SantaBossWindowTurn.release() }
         let host = V0355WeeklyStoreTests.host("santa-boss-play")
         GomokuStubProtocol.register(host: host) { rpc, _, index in
             switch rpc {
@@ -279,6 +294,17 @@ private func sbPhase(_ look: [String: Any]) -> String { look["phase"] as? String
         }
         #expect((((clicked["stats"] as? [String: Any])?["shots"] as? Int) ?? 0) > shotsBefore, "클릭해도 안 던졌다")
 
+        // 2-2b 던지기 단추(오른쪽 아래 · 12-22 B 판): 마우스로 누르면 던진다. (맥은 마우스 자리 = 움직일 곳이라 자리는 따지지 않는다.)
+        _ = await sbUntil(web, seconds: 0.3, recorder: win, hand: hand, quiet: true) { _ in false }
+        let shotsBeforeSkill = ((await sbLook(web))["stats"] as? [String: Any])?["shots"] as? Int ?? 0
+        let skill = try #require((await sbUI(web))["skill"] as? [NSNumber], "판 화면에 던지기 단추 자리가 없다")
+        hand.click(gameX: skill[0].doubleValue, gameY: skill[1].doubleValue)
+        hand.note("던지기 단추 클릭")
+        let skilled = await sbUntil(web, seconds: 2, recorder: win, hand: hand) {
+            (($0["stats"] as? [String: Any])?["shots"] as? Int ?? 0) > shotsBeforeSkill
+        }
+        #expect((((skilled["stats"] as? [String: Any])?["shots"] as? Int) ?? 0) > shotsBeforeSkill, "던지기 단추를 눌러도 안 던졌다")
+
         // 2-3 앞 8초는 마우스(따라가며 클릭), 그 뒤는 키(← → 로 산타 밑 · 스페이스 던지기)로 잡을 때까지.
         let winStarted = hand.now
         var holding: SBHand.Key?
@@ -312,6 +338,9 @@ private func sbPhase(_ look: [String: Any]) -> String { look["phase"] as? String
         }
         #expect(sbPhase(won) == "won" && ((won["clr"] as? [String: Any])?["status"] as? String) == "ok", "잡은 뒤 서버 인정이 안 왔다")
         for _ in 0..<15 { await win.frame(web, at: hand.now); try? await Task.sleep(for: .milliseconds(100)) }
+        let wonUI = await sbUI(web)
+        #expect(wonUI["scr"] as? String == "vic" && sbCenter(wonUI, "again") != nil && sbCenter(wonUI, "exit") != nil,
+                "잡은 뒤 VICTORY 화면 · [다시 도전] · [나가기] 단추가 없다 — \(wonUI)")
         let clear = try #require(GomokuStubProtocol.calls(host: host, rpc: "event_boss_clear").first?.json)
         #expect(clear["p_token"] as? String == "tok-play-1", "시작 표가 아닌 표로 잡았다")
         #expect(store.santaBossRow?.owned == true, "잡은 뒤 미션 줄이 '이미 잡았어요'로 안 바뀌었다")
@@ -369,12 +398,17 @@ private func sbPhase(_ look: [String: Any]) -> String { look["phase"] as? String
         summary["lose"] = ["seconds": sbNum(look, "ft"), "hpLeft": sbNum(look, "hp"), "max": sbNum(look, "max"), "realSeconds": hand.now - loseStarted]
         lose.save(log: Array(hand.log[loseStartLog...]))
 
-        // ── 4) Esc 로 닫기 → [도전] 다시 → 새 첫 화면 → 창 닫기 단추.
+        // ── 4) 진 판 [다시 도전] 단추(마우스) → 판 → Esc 로 닫기 → [도전] 다시 → 새 첫 화면 → 스페이스 → 진 판 [나가기] 단추로 닫기 → [도전] 다시 → 창 닫기 단추.
         let close = SBRecorder("3-close")
         let closeStartLog = hand.log.count
         _ = await sbUntil(web, seconds: 1.2, recorder: close, hand: hand, quiet: true) { _ in false }
-        hand.tap(.space)
-        _ = await sbUntil(web, recorder: close, hand: hand) { sbPhase($0) == "play" }
+        let lostUI = await sbUI(web)
+        let againAt = try #require(sbCenter(lostUI, "again"), "진 판 화면에 [다시 도전] 단추가 없다 — \(lostUI)")
+        #expect(sbCenter(lostUI, "exit") != nil, "진 판 화면에 [나가기] 단추가 없다")
+        hand.click(gameX: againAt.x, gameY: againAt.y)
+        hand.note("[다시 도전] 단추 클릭")
+        let playing3 = await sbUntil(web, recorder: close, hand: hand) { sbPhase($0) == "play" }
+        #expect(sbPhase(playing3) == "play", "[다시 도전] 단추로 판이 안 시작됐다")
         _ = await sbUntil(web, seconds: 1.5, recorder: close, hand: hand, quiet: true) { _ in false }
         hand.tap(.escape)
         let deadline = Date().addingTimeInterval(5)
@@ -386,6 +420,28 @@ private func sbPhase(_ look: [String: Any]) -> String { look["phase"] as? String
         #expect(controller.isOpen, "다시 [도전]으로 안 열렸다")
         let fresh = await sbUntil(web, recorder: close, hand: hand) { sbPhase($0) == "ready" && sbNum($0, "clk") < 3 }
         #expect(sbPhase(fresh) == "ready", "다시 열었는데 앞 판이 남았다 — \(sbPhase(fresh))")
+        // 다시 연 창도 시험 창이라 보임 상태를 한 번 더 알린다(위 0) 과 같은 까닭).
+        web.isHidden = true
+        web.isHidden = false
+        window.makeFirstResponder(web)
+        hand.tap(.space)
+        let playing4 = await sbUntil(web, recorder: close, hand: hand) { sbPhase($0) == "play" }
+        #expect(sbPhase(playing4) == "play", "다시 연 창에서 스페이스로 판이 안 시작됐다")
+        _ = await sbJS(web, "__xg.setHearts(1); 0")
+        let lost2 = await sbUntil(web, seconds: 60, recorder: close, hand: hand) { sbPhase($0) == "lost" }
+        #expect(sbPhase(lost2) == "lost", "하트 하나로 60초 안에 안 졌다")
+        _ = await sbUntil(web, seconds: 1.2, recorder: close, hand: hand, quiet: true) { _ in false }
+        let exitAt = try #require(sbCenter(await sbUI(web), "exit"), "진 판 화면에 [나가기] 단추가 없다")
+        hand.click(gameX: exitAt.x, gameY: exitAt.y)
+        hand.note("[나가기] 단추 클릭")
+        let exitDeadline = Date().addingTimeInterval(5)
+        while controller.isOpen, Date() < exitDeadline { try? await Task.sleep(for: .milliseconds(50)) }
+        #expect(!controller.isOpen, "[나가기] 단추로 안 닫혔다")
+        #expect(GomokuStubProtocol.count(host: host, rpc: "event_boss_start") == 4)
+        try await Self.pressPlayButton(row: try #require(store.santaBossRow), store: store)
+        hand.note("[도전] 클릭(또 열기)")
+        #expect(controller.isOpen, "또 [도전]으로 안 열렸다")
+        _ = await sbUntil(web, recorder: close, hand: hand) { sbPhase($0) == "ready" && sbNum($0, "clk") < 3 }
         for _ in 0..<10 { await close.frame(web, at: hand.now); try? await Task.sleep(for: .milliseconds(100)) }
         let closeButton = try #require(window.standardWindowButton(.closeButton))
         closeButton.performClick(nil)

@@ -147,7 +147,8 @@ struct V0354GoldShopProtocolTests {
         // 순록 아잉이 그림까지 실리면 12 다(누적 — 기준선은 ReindeerAingCoreTests.macReindeerArtInSourceTree).
         let reindeer = ReindeerAingCoreTests.macReindeerArtInSourceTree
         // 맥 0.4.6: 스토어 번호는 원격 그림 선언(눈사람 아잉이 — 그림은 Storage, 선언은 코드라 늘 든다)까지 13 이다(순록까지 실렸을 때 — 누적).
-        let expected = robot ? (gold ? (rainbow ? (cakes ? (isul ? (pepero ? (hwoo ? (ruby ? (dev ? (region ? (santa ? (reindeer ? ShopWire.snowmanShowcaseProtocol : ShopWire.santaProtocol) : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol) : ShopWire.isulProtocol)
+        // 〔12-21〕 맥은 산타 보스전 창이 있어 14 에 닿으면 15 다(`ShopWire.protocolVersion(…, santaBossScreen: true)`).
+        let expected = robot ? (gold ? (rainbow ? (cakes ? (isul ? (pepero ? (hwoo ? (ruby ? (dev ? (region ? (santa ? (reindeer ? ShopWire.santaBossProtocol : ShopWire.santaProtocol) : ShopWire.regionProtocol) : ShopWire.devProtocol) : ShopWire.rubyProtocol) : ShopWire.hwooProtocol) : ShopWire.peperoProtocol) : ShopWire.isulProtocol)
                                                                   : ShopWire.cakeProtocol)
                                                          : ShopWire.rainbowProtocol)
                                                 : ShopWire.goldProtocol)

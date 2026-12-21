@@ -53,8 +53,9 @@ import Testing
                      CharacterCatalog.gachaOnlyBuiltInIDs, CharacterCatalog.shopBuiltInIDs, CharacterCatalog.devBuiltInIDs] {
             #expect(!list.contains(Self.id), "\(list)")
         }
-        // 미션 보상은 개발 · 순록 둘뿐이다(내장 열을 거른 것과 같다).
-        #expect(CharacterCatalog.builtIns.map(\.id).filter(CharacterCatalog.isMissionRewardBuiltIn) == [CharacterCatalog.devAingID, Self.id])
+        // 미션 보상은 개발 · 산타(12-21 산타 보스전 보상) · 순록 셋이다(내장 열을 거른 것과 같다).
+        #expect(CharacterCatalog.builtIns.map(\.id).filter(CharacterCatalog.isMissionRewardBuiltIn)
+                == [CharacterCatalog.devAingID, CharacterCatalog.santaAingID, Self.id])
     }
 
     @Test("능력 번호: 산타까지 + 순록 → 12 · 순록이 없으면 11 · 순록만 있고 산타가 빠지면 10(누적) · 순록만 → 0 · 폰 모양은 9 그대로")

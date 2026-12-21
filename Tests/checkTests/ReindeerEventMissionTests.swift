@@ -641,7 +641,7 @@ private func remRenderStore(achievements: AchievementStatus?, function: String =
     @Test("소스: 이벤트 묶음이 미션 화면 맨 위(일일 머리 앞) · 높이 셈에 든다 · 호출부가 스토어 줄 · 받기 셋을 넘긴다")
     func sourceOrder() throws {
         let panel = try Self.sourceOfMissionPanel()
-        let event = try #require(panel.range(of: "EventMissionSectionView(rows: eventMissions)"))
+        let event = try #require(panel.range(of: "EventMissionSectionView(rows: eventMissions, santaBoss: claim.santaBoss)"))
         let daily = try #require(panel.range(of: "MissionGroupHeader(title: DailyMissionCopy.sectionTitle"))
         #expect(event.upperBound <= daily.lowerBound, "이벤트 묶음이 일일 머리 뒤에 있다")
         #expect(panel.contains("eventRowCount: eventMissions.count"), "높이 셈에 이벤트 줄이 안 든다")

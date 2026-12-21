@@ -63,14 +63,16 @@ private func gwWait(_ condition: @MainActor () -> Bool) async -> Bool {
 @Suite("게임 스위치 · 맥(12-12) — 서버가 끈 게임은 칸 · 문 · 신청째 숨고, 켜면 다시 보인다", .serialized)
 @MainActor
 struct V0407GameSwitchMacTests {
-    @Test("키 20 = 혼자 6 + 같이 하기 문 13 + 옛 맥 hill 1 · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
+    @Test("키 21 = 혼자 6 + 같이 하기 문 13 + 옛 맥 hill 1 + 산타 보스전 1(미션 줄 입구) · 문 키는 그룹 잠그기 키와 다르다(1:1 테트리스 · 길건너 · 언덕은 _duel)")
     func keysMatchTheContract() {
         let solo = MiniGameKind.macCases.map(\.switchKey)
         let doors = MiniGameDuelDoor.allCases.map(\.switchKey)
         #expect(solo.count == 6 && doors.count == 13)
         #expect(Set(solo).isDisjoint(with: Set(doors)), "혼자 칸과 문이 같은 키를 쓴다 — 1:1 만 꺼도 혼자 칸이 숨는다")
         // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — hill 은 옛 맥 0.4.7~0.4.9 고전 코스 숨김용이라 새 맥 칸이 보지 않는다.
-        #expect(Set(solo).union(doors) == Set(GameSwitchKey.allCases).subtracting([.hill]), "맥 칸 · 문 키가 서버 game_switch_keys() 20 − hill 과 다르다")
+        // 〔12-21〕 santa_boss 는 게임 칸이 아니라 미션 화면 '크리스마스 이벤트' 줄의 입구 스위치다(SantaBossEventTests.entryRule).
+        #expect(Set(solo).union(doors) == Set(GameSwitchKey.allCases).subtracting([.hill, .santaBoss]),
+                "맥 칸 · 문 키가 서버 game_switch_keys() 21 − hill − santa_boss 와 다르다")
         #expect(MiniGameKind.hill.switchKey == .hillStunt)
         #expect(MiniGameDuelDoor.tetris.switchKey == .tetrisDuel)
         #expect(MiniGameDuelDoor.crossyDuel.switchKey == .crossyDuel)

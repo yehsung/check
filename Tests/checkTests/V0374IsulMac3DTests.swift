@@ -395,7 +395,7 @@ import Testing
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
         // 맥 0.4.6: 스토어 번호는 원격 그림 선언(눈사람)까지 — 기준선은 V0377PeperoCoreTests.expectedMacStoreProtocol.
         let storeExpected = V0377PeperoCoreTests.expectedMacStoreProtocol
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs, santaBossScreen: true) == storeExpected)
         let store = V0317ShopTests.plainStore()
         #expect(store.shopProtocolVersion == storeExpected && store.supportsDrinkGift && store.supportsCakeGift)
         #expect(IsulAingFinish.isDrawable())

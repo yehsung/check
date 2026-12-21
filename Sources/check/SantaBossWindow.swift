@@ -14,8 +14,9 @@ final class SantaBossWindowController: NSObject, NSWindowDelegate {
     static let contentSize = NSSize(width: 960, height: 540)
     static let background = NSColor(red: 14 / 255, green: 16 / 255, blue: 48 / 255, alpha: 1)
 
-    private var window: NSWindow?
-    private var webView: WKWebView?
+    private(set) var window: NSWindow?
+    /// 시험이 실제 창의 웹뷰를 찍는다(SantaBossMacScreensTests).
+    private(set) var webView: WKWebView?
     private weak var store: WorkTimerStore?
     /// 마지막 시작의 표. 새 시작이 오면 바뀐다.
     private var token: String?

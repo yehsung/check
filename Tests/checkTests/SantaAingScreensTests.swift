@@ -105,7 +105,7 @@ struct SantaAingScreensTests {
         #expect(store.cakeGiftNotice == SantaGiftText.claimFailed)
     }
 
-    @Test("상점 패널: 산타 잠긴 칸(안 가짐 — '크리스마스 선물' · 모두에게) · 보유 칸 · 잠긴 칸을 누른 바(얻는 길) — 서로 다르고 칠해진다")
+    @Test("상점 패널: 산타 잠긴 칸(안 가짐 — 12-21 부터 '산타 보스전' 보상) · 보유 칸 · 잠긴 칸을 누른 바(얻는 길) — 서로 다르고 칠해진다")
     func shopPanel() throws {
         let width = CheckMenuView.contentColumnWidth
         let lockedStore = stShopStore(owned: [])
@@ -115,7 +115,7 @@ struct SantaAingScreensTests {
         let owned = try #require(stBitmap(CheckShopPanel(store: ownedStore, onBack: {}), width: width))
         let selectedStore = stShopStore(owned: [])
         selectedStore.selectShopItem(.character(stSanta))
-        #expect(selectedStore.shopSelection == nil && selectedStore.shopNotice == SantaGiftText.lockedHint)
+        #expect(selectedStore.shopSelection == nil && selectedStore.shopNotice == SantaBossCopy.lockedHint)
         let selected = try #require(stBitmap(CheckShopPanel(store: selectedStore, onBack: {}), width: width))
         for (name, bitmap) in [("locked", locked), ("owned", owned), ("selected", selected)] {
             #expect(V0317ShopTests.longestYellowRun(bitmap) < 24, "\(name): '못 그림' 상자")

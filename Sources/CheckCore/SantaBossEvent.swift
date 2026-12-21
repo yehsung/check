@@ -15,8 +15,8 @@ import Foundation
 /// 세 기기 같은 글자(바꾸면 세 기기를 같이 바꾼다).
 package enum SantaBossCopy {
     package static let title = "산타 보스전"
-    package static let subtitle = "잡으면 산타 아잉이가 내 캐릭터가 돼요"
-    package static let subtitleOwned = "산타 아잉이를 잡았어요 · 또 도전할 수 있어요"
+    package static let subtitle = "잡으면 내 캐릭터가 돼요"
+    package static let subtitleOwned = "이미 잡았어요"
     package static let play = "도전"
     /// 잠긴 산타 칸(능력 번호 15 — 상점 · 고르기) 자물쇠 옆 짧은 줄 · 누를 때 안내.
     package static let lockedCaption = "산타 보스전"

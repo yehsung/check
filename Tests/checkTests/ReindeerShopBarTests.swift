@@ -48,7 +48,9 @@ private func rrfBitmap(_ view: some View, width: CGFloat) -> NSBitmapImageRep? {
                         ReindeerAingEvent.claimUntil.addingTimeInterval(86_400)]
         // 12-18 눈사람(원격 그림 — 맥 3D 목록에는 아직 없다)도 판매 아님 갈래다('1월 공개 예정' · 대표 #d_r0BGZibHjzXD).
         let missionIDs = (CheckCharacter3DScene.catalog.allIDs + RemoteArtCharacters.ids).filter { CharacterCatalog.isMissionRewardBuiltIn($0) }
-        #expect(Set(missionIDs) == [Self.dev, Self.reindeer, RemoteArtCharacters.snowman.id], "미션 보상 캐릭터가 바뀌었다 — \(missionIDs)")
+        // 12-21 산타는 산타 보스전 보상('산타 보스를 잡으면 받아요' · 대표 #d_DsRR0MIxBrlY).
+        #expect(Set(missionIDs) == [Self.dev, CharacterCatalog.santaAingID, Self.reindeer, RemoteArtCharacters.snowman.id],
+                "미션 보상 캐릭터가 바뀌었다 — \(missionIDs)")
         var produced = Set<String>()
         for id in missionIDs {
             for now in instants {

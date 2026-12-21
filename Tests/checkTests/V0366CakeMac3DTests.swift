@@ -543,7 +543,7 @@ import Testing
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
         // 맥 0.4.6: 스토어 번호는 번들 실재 + 원격 그림 선언(눈사람 아잉이)이라 번들만의 번호와 따로 잰다(V0377PeperoCoreTests).
         let storeExpected = V0377PeperoCoreTests.expectedMacStoreProtocol
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs, santaBossScreen: true) == storeExpected)
         let store = V0317ShopTests.plainStore()
         #expect(store.shopProtocolVersion == storeExpected && store.shopProtocolVersion >= ShopWire.cakeProtocol && store.supportsCakeGift)
         for kind in CakeAingFinish.Kind.allCases {

@@ -171,7 +171,7 @@ struct V0377PeperoCoreTests {
         #expect(ShopWire.protocolVersion(drawableCharacterIDs: drawable) == expected)
         // 맥 0.4.6: 스토어 번호는 원격 그림 선언(눈사람)까지 — 번들만의 번호(위)와 따로 잰다.
         let storeExpected = Self.expectedMacStoreProtocol
-        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs) == storeExpected)
+        #expect(ShopWire.protocolVersion(drawableCharacterIDs: WorkTimerStore.bundledDrawableCharacterIDs, santaBossScreen: true) == storeExpected)
         let store = V0317ShopTests.plainStore()
         #expect(store.shopProtocolVersion == storeExpected, "스토어 번호 \(store.shopProtocolVersion)")
         #expect(ShopWire.supportsPeperoGift(protocolVersion: store.shopProtocolVersion) == (expected >= ShopWire.peperoProtocol), "v0.3.78 흑우가 얹히면 7(누적)")

@@ -155,15 +155,28 @@ package enum SantaBossDemo {
     /// 실제 터치 시험용 웹 갈고리(UI 시험 `SantaBossPlayUITests`):
     ///  · `-AingCheckDemoSantaProbe YES` — 화면 왼쪽 위에 거의 투명한 한 줄('probe phase=… hp=… hearts=… bx=… plx=… shots=… hits=… paused=… tries=…
     ///    cv=왼,위,너비,높이 xb=… vw=너비,높이')을 0.15초마다 쓴다. 터치는 통과한다(pointer-events none). 시험이 이 줄로 판 상태와 좌표를 읽는다.
+    ///    B 판부터 'scr=화면 종류 again=… exit=… start=… sk=x,y,r clr=서버 인정' 도 쓴다(누를 단추 자리 · 게임 좌표 800×450).
     ///  · `-AingCheckDemoSantaGod YES` — 산타 공격에 맞아도 하트가 안 준다(이기는 판 시험용 쉬운 값 — 산타 기운 · 패턴 · 방패는 그대로).
+    ///    `FIRST` 면 첫 판만 그렇고 둘째 판부터는 진짜 값(이긴 뒤 [다시 도전] → 지는 판을 한 흐름으로).
+    ///  · `-AingCheckDemoSantaQuickHp 3` — 판이 시작될 때마다 산타 기운을 그 값으로(입력 길 짧은 시험용 — 몇 번 맞히면 잡는다).
     package static var userScripts: [String] {
         var scripts: [String] = []
         let defaults = UserDefaults.standard
         if defaults.string(forKey: "AingCheckDemoSantaProbe") == "YES" { scripts.append(probeScript) }
-        if defaults.string(forKey: "AingCheckDemoSantaGod") == "YES" {
-            scripts.append("setInterval(function(){if(window.__xg)window.__xg.god(true);},300);")
+        switch defaults.string(forKey: "AingCheckDemoSantaGod") {
+        case "YES": scripts.append("setInterval(function(){if(window.__xg)window.__xg.god(true);},300);")
+        case "FIRST": scripts.append(roundScript("g.god(n<=1);"))
+        default: break
         }
+        let quick = defaults.integer(forKey: "AingCheckDemoSantaQuickHp")
+        if quick > 0 { scripts.append(roundScript("if(fresh)g.setHp(\(quick));")) }
         return scripts
+    }
+
+    /// 판(phase play)에 새로 들어설 때마다 센다 — `n`(몇째 판) · `fresh`(막 들어섬). 진 뒤 글은 0.9초 넘게 서 있어 0.1초 간격이 놓치지 않는다.
+    static func roundScript(_ body: String) -> String {
+        "(function(){var n=0,lp='';setInterval(function(){var g=window.__xg;if(!g)return;var ph=g.st().phase,fresh=ph==='play'&&lp!=='play';"
+            + "if(fresh)n++;lp=ph;\(body)},100);})();"
     }
 
     static let probeScript = """
@@ -173,7 +186,10 @@ package enum SantaBossDemo {
     setInterval(function(){var g=window.__xg;if(!g)return;var s=g.st(),t=g.stats();\
     d.textContent='probe phase='+s.phase+' hp='+Math.round(s.hp)+' hearts='+s.hearts+' bx='+Math.round(s.bx)+' plx='+Math.round(s.plx)+\
     ' shots='+t.shots+' hits='+t.hits+' paused='+(g.paused()?1:0)+' tries='+g.tries()+' cv='+R(document.getElementById('c'))+\
-    ' xb='+R(document.getElementById('x'))+' vw='+window.innerWidth+','+window.innerHeight;},150);})();
+    ' xb='+R(document.getElementById('x'))+' vw='+window.innerWidth+','+window.innerHeight+U(g);},150);\
+    function U(g){if(!g.ui)return '';var u=g.ui(),o=u.geo||{},c=g.clr&&g.clr(),t=' scr='+(u.scr||'-');\
+    ['again','exit','start'].forEach(function(k){if(o[k])t+=' '+k+'='+o[k].join(',');});\
+    return t+' sk='+u.skill.join(',')+' clr='+(c?c.status:'-');}})();
     """
     /// 웹 시험 갈고리(`window.__xg` — santa-web-test.js 와 같은 것)로 시작 → 맞지 않는 몸으로 잡기까지.
     package static let autoWinScript = """

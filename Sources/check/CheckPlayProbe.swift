@@ -1,5 +1,6 @@
 import AppKit
 import CheckCore
+import Combine
 import SwiftUI
 
 /// 클라우드 맥 '실제 조작 한 판' 시험의 문(대표 #d_zOfZdIJc7LQD · 상시 규칙 r_aApYP6hSxReM).
@@ -93,6 +94,12 @@ enum CheckPlayProbe {
         case .result: "result"
         }
     }
+
+    /// 0.2초 박자(시험 때만 뛴다 — 평소엔 아무것도 안 내보내고 곧바로 끝나는 빈 흐름).
+    /// 판이 멈춘 단계(시작 카드 · 결과)에는 게임 프레임이 안 돌아 `tick` 이 기록을 못 남긴다 — 고리 도구는 그때도 판 자리가 필요하다.
+    @MainActor static let ticker: AnyPublisher<Date, Never> = isOn
+        ? Timer.publish(every: 0.2, on: .main, in: .common).autoconnect().eraseToAnyPublisher()
+        : Empty<Date, Never>().eraseToAnyPublisher()
 
     // MARK: 기록 파일
 

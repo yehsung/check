@@ -407,6 +407,7 @@ struct TankGameView: View {
         .onDisappear { TankCursor.set(false) }
         // 시험 기록(`CheckPlayProbe` — 인자가 없으면 곧바로 돌아간다): 판이 멈춘 단계(시작 · 결과)는 프레임이 안 돌아 여기서 적는다.
         .onChange(of: screen.engine.phase) { _, _ in CheckPlayProbe.noteTank(screen.engine) }
+        .onReceive(CheckPlayProbe.ticker) { now in CheckPlayProbe.noteTank(screen.engine, now: now) }
     }
 
     // MARK: 판
@@ -457,7 +458,10 @@ struct TankGameView: View {
         )
         .accessibilityElement(children: .ignore)
         .accessibilityIdentifier(CheckPlayProbe.tankBoardID)
-        .accessibilityLabel("\(MiniGameKind.tank.title) 판 — \(MiniGameKind.tank.controlHint)로 조작")
+        // 시험 때만 이름에도 상태 글을 싣는다 — 맥에서는 묶음 칸의 값이 XCUITest 에 안 닿을 때가 있다(12-22 클라우드 실행).
+        .accessibilityLabel(CheckPlayProbe.isOn
+            ? CheckPlayProbe.tankState(screen.engine)
+            : "\(MiniGameKind.tank.title) 판 — \(MiniGameKind.tank.controlHint)로 조작")
         .accessibilityValue(TankBoardOverlay.accessibilityValue(screen: screen, blockReason: blockReason))
     }
 

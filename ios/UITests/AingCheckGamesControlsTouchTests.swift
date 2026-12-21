@@ -76,6 +76,10 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-AingCheckDemo", "YES", "-AingCheckDemoRoute", route, "-AingCheckDemoQuietBanner", "YES",
                                "-AingCheckTouchProbe", "YES"]
+        // 화면 모드(영상 찍기 · 선택): 셸이 TEST_RUNNER_AING_TOUCH_APPEARANCE=light|dark 로 넘기면 그 모드로 띄운다. 없으면 앱 기본(다크).
+        if let mode = ProcessInfo.processInfo.environment["AING_TOUCH_APPEARANCE"], !mode.isEmpty {
+            app.launchArguments += ["-AingCheckDemoAppearance", mode]
+        }
         app.launch()
         return app
     }
@@ -231,8 +235,9 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
             // 던진 결과가 둘 이상이면 가끔 다른 결과 알약을 눌러 고른다(결과 고르기 조작).
             let pending = (p["pending"] ?? "").split(separator: ",").map(String.init)
             if Set(pending).count > 1, movesDone % 2 == 0, let last = pending.last {
-                let chip = app.buttons[last]
-                if chip.exists, chip.isEnabled { chip.tap(); chipPicks += 1 }
+                // 같은 결과가 둘이면(예: 윷 · 모 · 윷) 같은 이름 알약도 둘이다 — 하나만 집는다(맨 뒤 알약 = 마지막 결과).
+                let chip = app.buttons.matching(NSPredicate(format: "label == %@", last)).allElementsBoundByIndex.last
+                if let chip, chip.exists, chip.isEnabled { chip.tap(); chipPicks += 1 }
             }
             let before = p
             // 판 위 빛나는 내 말(단추)이 있으면 그것, 없으면 말 자리 카드의 기다리는 말.

@@ -92,6 +92,10 @@ final class AingCheckTankDuelTouchTests: XCTestCase {
     func testTankDuelFullRoundWithRealTouches() {
         let app = XCUIApplication()
         app.launchArguments = ["-AingCheckDemo", "YES", "-AingCheckDemoRoute", "games/tank-duel/touch", "-AingCheckDemoQuietBanner", "YES"]
+        // 화면 모드(영상 찍기 · 선택): 셸이 TEST_RUNNER_AING_TOUCH_APPEARANCE=light|dark 로 넘기면 그 모드로 띄운다. 없으면 앱 기본(다크).
+        if let mode = ProcessInfo.processInfo.environment["AING_TOUCH_APPEARANCE"], !mode.isEmpty {
+            app.launchArguments += ["-AingCheckDemoAppearance", mode]
+        }
         app.launch()
 
         // 판이 섰다 — 3-2-1.

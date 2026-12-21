@@ -180,6 +180,9 @@ package final class GamesStore {
     /// 아잉 언덕 드라이브 1:1 화면(로비 · 준비 · 3-2-1 · 판 · 결과)이 떠 있다. `appDidBecomeActive` 가 이 값으로 갈린다 — 거짓인데 `windowDidShow()` 를
     /// 부르면 **보이지 않는 판의 준비 보고**가 나간다(코어: 준비 = 창이 보일 때 첫 보고).
     package private(set) var isHillDuelScreenVisible = false
+    /// 〔12-21 · 대표 #d_DsRR0MIxBrlY〕 산타 보스전 판 화면(웹뷰 — `SantaBossScreen`)이 떠 있다. 떠 있는 동안 앱은 가로다(`rummyInterfaceOrientation`).
+    /// 여는 문은 미션 화면 산타 줄 하나(`MeStore.openSantaBoss`) — 입구가 열렸을 때만 선다.
+    package private(set) var isSantaBossScreenVisible = false
     /// 언덕 드라이브 1:1 판이 처음 진행 중으로 넘어간 순간(`onMatchStarted` — 코어는 판마다 **한 번만** 부른다) 앱이 뒤에 있어 화면을 못 쌓은 판 id.
     /// 돌아왔을 때 그 판이 아직 이 기기 판으로 흐르고 화면이 없으면 그때 쌓는다 — 안 그러면 판 화면이 끝내 안 서서 준비 보고가 안 나가고
     /// 준비 30초 뒤 no_show 로 닫힌다(사용자는 수락된 줄도 모른다). 맥은 창을 가려도 열어 두므로 이 장부가 없다.
@@ -241,7 +244,7 @@ package final class GamesStore {
     package var isAnyMatchScreenVisible: Bool {
         if isGomokuScreenVisible || isChessScreenVisible || isTetrisScreenVisible || isReversiScreenVisible || isCrossyDuelScreenVisible
             || isAlkkagiScreenVisible || isMahjongScreenVisible || isHillDuelScreenVisible || isYutScreenVisible || isTugScreenVisible
-            || isBumpSoccerScreenVisible || isTankDuelScreenVisible { return true }
+            || isBumpSoccerScreenVisible || isTankDuelScreenVisible || isSantaBossScreenVisible { return true }
         // 언덕 드라이브 1:1: 3-2-1 · 달리는 동안은 다른 탭에 있어도 미룬다(코어 `defersMegaphoneBanner` — 줄다리기 폰과 같은 대접).
         if context.hillDuel.defersMegaphoneBanner { return true }
         // 아잉 줄다리기: 카운트다운 · 20초 판(연습 포함)이 도는 동안은 다른 탭에서도 미룬다(박자를 덮지 않게 — 코어 `defersMegaphoneBanner`).
@@ -271,6 +274,8 @@ package final class GamesStore {
     package var rummyInterfaceOrientation: GamesRummyInterfaceOrientation {
         // 아잉 마작 판(루비 판 · 연습판)도 가로다(1.0.18 — 큐브와 같은 4인 패 게임 · 같은 '이 화면만 가로'). 로비 · 방은 세로.
         if mahjongWantsLandscape { return .landscape }
+        // 산타 보스전 판 화면도 가로다(12-21 — 게임 논리 800×450 · 16:9). 화면이 내려가면 그 순간 세로.
+        if isSantaBossScreenVisible { return .landscape }
         let rummy = context.rummy
         return GamesRummyOrientationRule.orientation(phase: rummy.phase,
                                                      isScreenVisible: isRummyScreenVisible && rummy.availability == .available,
@@ -808,6 +813,7 @@ package final class GamesStore {
         isAlkkagiScreenVisible = false
         isMahjongScreenVisible = false
         isHillDuelScreenVisible = false
+        isSantaBossScreenVisible = false
         pendingHillDuelPresentID = nil
         hillDuelHeldPedals = []
         isYutScreenVisible = false
@@ -2804,5 +2810,19 @@ package enum GamesChessStakeSelection {
     package static func affordable(_ stake: ChessStake, balance: Int?) -> Bool {
         guard let balance else { return true }
         return balance >= stake.rawValue
+    }
+}
+
+// MARK: - 산타 보스전 판 화면(12-21 · 대표 #d_DsRR0MIxBrlY)
+
+extension GamesStore {
+    /// 판 화면을 세운다(미션 화면 산타 줄 [도전] — `MeStore.openSantaBoss` 가 입구를 확인한 뒤 부른다).
+    package func presentSantaBoss() {
+        if !isSantaBossScreenVisible { isSantaBossScreenVisible = true }
+    }
+
+    /// 판 화면을 내린다(웹 ✕ · 시스템이 덮개를 내림). 판은 버린다 — 서버 표는 30분 뒤 저절로 죽는다.
+    package func dismissSantaBoss() {
+        if isSantaBossScreenVisible { isSantaBossScreenVisible = false }
     }
 }

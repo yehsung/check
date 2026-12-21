@@ -36,7 +36,8 @@ struct V1026GameSwitchPhoneTests {
         #expect(GamesHubCatalog.entries.count == 19 && keys.count == 19, "키 없는 칸이 있다")
         #expect(Set(keys).count == 19, "두 칸이 같은 키다")
         // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
-        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.hill]), "칸 키 ≠ 계약 20키 − hill")
+        // 〔12-21〕 산타 보스전(`santa_boss` · 21번째)은 게임 칸이 아니라 미션 화면 산타 줄의 스위치라 칸이 없다.
+        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.hill, .santaBoss]), "칸 키 ≠ 계약 21키 − hill − santa_boss")
         #expect(GamesHubCatalog.entry("hill")?.switchKey == .hillStunt)
         #expect(GamesSwitchRules.key(AingRoute.MiniGame.hill) == .hillStunt)
         #expect(GamesHubCatalog.entry("tank.duel")?.switchKey == .tankDuel)

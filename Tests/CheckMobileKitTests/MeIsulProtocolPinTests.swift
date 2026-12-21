@@ -48,6 +48,6 @@ struct MeIsulProtocolPinTests {
     func storeProtocolIsFive() async {
         let harness = await RankMeHarness(label: "me-isul-protocol") { _ in nil }
         defer { harness.tearDown() }
-        #expect(harness.me.shopProtocolVersion == ShopWire.snowmanShowcaseProtocol)
+        #expect(harness.me.shopProtocolVersion == ShopWire.santaBossProtocol)
     }
 }

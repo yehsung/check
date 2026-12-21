@@ -80,6 +80,13 @@
       "owned": false,
       "gacha_only": true,
       "gift_only": true
+    },
+    {
+      "id": "aing_santa",
+      "price": 2007,
+      "owned": false,
+      "gacha_only": true,
+      "gift_only": false
     }
   ],
   "gacha": {

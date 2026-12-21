@@ -37,9 +37,9 @@ struct V1027SnowmanShowcaseTests {
         let shop = Self.shopWithout
         let harness = await RankMeHarness(label: "v1027-snow-p") { $0.rpcName == "shop_state" ? .json(shop) : nil }
         defer { harness.tearDown() }
-        #expect(harness.me.shopProtocolVersion == 14)
+        #expect(harness.me.shopProtocolVersion == 15)  // 12-21 산타 보스전 화면이 들어 14 → 15
         await harness.me.loadShop()
-        #expect(harness.requests(rpc: "shop_state").last?.jsonBody["p_protocol"] as? Int == 14)
+        #expect(harness.requests(rpc: "shop_state").last?.jsonBody["p_protocol"] as? Int == 15)
         #expect(CharacterCatalog.isSnowmanAing(Self.snowman) && CharacterCatalog.isMissionRewardBuiltIn(Self.snowman))
         #expect(!CharacterCatalog.isSnowmanAing("AING_SNOWMAN") && !CharacterCatalog.isSnowmanAing(" aing_snowman") && !CharacterCatalog.isSnowmanAing(nil))
     }

@@ -1,0 +1,161 @@
+import CheckCore
+import Foundation
+
+// MARK: - 산타 보스전 — 폰 배선(12-21 · 대표 #d_xIXSZZGqxebN 3D 영화 화풍 → #d_DsRR0MIxBrlY "이 그림으로 정하고 세 기기 만들기로 넘어가기")
+//
+// 맥 `WorkTimerStoreSantaBoss.swift` 와 같은 규약(약속 전문 `.claude/xmas-game-1221/santa-web/BRIDGE.md`):
+//  ① 입구 — 미션 화면 맨 위 '크리스마스 이벤트' 묶음의 산타 줄 하나(`MeEventMissionsSection`). 서버 `event_boss_state` 가
+//     open ∧ off 아님 ∧ 업데이트 필요 아님이고 게임 스위치에 `santa_boss` 가 없을 때만 선다(`SantaBossState.isEntryOpen`).
+//  ② 상태 읽기는 도전 미션 조회 박자(`loadAchievements`)에 같이 나간다 — 새 타이머 없음.
+//  ③ [도전] → 전체 화면 가로 판(`SantaBossScreen` — 웹뷰에 번들 `santa-boss.html`). 서버 호출 · 표(token)는 앱이 쥔다(웹은 모른다).
+//  ④ 잡기 망 오류는 **같은 표로** 두 번 더(1초 · 3초). 처음 가지면 상점을 다시 읽어 산타 칸 · 고르기를 '보유'로 세운다.
+// 판정은 서버가 한다 — 남은 날도 서버 시각(ends_at)으로 쓴다.
+
+/// 미션 화면 산타 줄에 그릴 것(입구가 열렸을 때만 있다).
+package struct SantaBossRowModel: Equatable, Sendable {
+    package let owned: Bool
+    package let until: String
+}
+
+/// 시작 결과(판 화면이 웹에 `started` 로 옮긴다).
+package struct SantaBossStartResult: Equatable, Sendable {
+    package let ok: Bool
+    package let status: String
+    package let token: String?
+    package let tries: Int?
+    package let owned: Bool?
+
+    static func failed(_ status: String) -> SantaBossStartResult {
+        SantaBossStartResult(ok: false, status: status, token: nil, tries: nil, owned: nil)
+    }
+}
+
+extension MeStore {
+    /// 산타 줄(입구가 닫혔으면 nil — 로그인 전 · 상태 모름 · 기간 밖 · 꺼짐 · 업데이트 필요 · 게임 스위치 꺼짐).
+    package var santaBossRow: SantaBossRowModel? {
+        guard context.session.isSignedIn, let state = santaBossState,
+              state.isEntryOpen(switchOff: context.gameSwitches.off) else { return nil }
+        return SantaBossRowModel(owned: state.owned, until: SantaBossWire.untilLabel(endsAt: state.endsAt))
+    }
+
+    /// 판 화면이 웹에 보낼 첫 글(`boot`).
+    package var santaBossBootMessage: String {
+        let state = santaBossState
+        return SantaBossBridge.boot(platform: "ios", touch: true, owned: state?.owned ?? false, tries: state?.tries ?? 0,
+                                    until: SantaBossWire.untilLabel(endsAt: state?.endsAt))
+    }
+
+    /// 행사 상태를 한 번 읽는다. 떠 있으면 요청 0건. 이 빌드가 번호 15 를 말하지 못하면(산타를 못 그림) 묻지 않는다.
+    package func loadSantaBossState() async {
+        guard context.session.isSignedIn, !santaBossFetchInFlight else { return }
+        let protocolNumber = shopProtocolVersion
+        guard protocolNumber >= ShopWire.santaBossProtocol else { return }
+        santaBossFetchInFlight = true
+        let generation = context.generation
+        let service = context.service
+        defer { if generation == context.generation { santaBossFetchInFlight = false } }
+        do {
+            let response = try await context.withMobileSessionRetry { session in
+                try await service.santaBossState(accessToken: session.accessToken, protocolNumber: protocolNumber)
+            }
+            guard generation == context.generation else { return }
+            applySantaBoss(response.state)
+            #if DEBUG
+            // 데모 캡처(`-AingCheckDemoSantaBoss open|won`): 상태를 읽은 뒤 판 화면을 한 번 세운다.
+            if let mode = SantaBossDemo.mode, mode == "open" || mode == "won", !SantaBossDemo.opened {
+                SantaBossDemo.opened = true
+                openSantaBoss()
+            }
+            #endif
+        } catch {
+            guard generation == context.generation else { return }
+            if AuthErrorRules.classify(error) == .cancelled { return }
+            // 함수가 없는 서버(바탕을 넣기 전) — 줄을 접는다. 망 오류는 마지막 값을 그대로 둔다(다음 박자가 다시 읽는다).
+            if ServerCapability.isMissingFunction(error) { applySantaBoss(nil) }
+        }
+    }
+
+    /// 상태 반영(바뀔 때만 대입 — 관찰 무효화를 만들지 않게).
+    func applySantaBoss(_ state: SantaBossState?) {
+        if santaBossState != state { santaBossState = state }
+    }
+
+    /// [도전] — 입구가 열려 있을 때만 판 화면을 세운다.
+    package func openSantaBoss() {
+        guard santaBossRow != nil else { return }
+        context.links.games?.presentSantaBoss()
+    }
+
+    /// 판 화면이 내려갔다 — 줄의 '잡았어요' · 도전 수를 서버로 맞춘다.
+    package func santaBossScreenDidClose() {
+        launch { [weak self] in await self?.loadSantaBossState() }
+    }
+
+    /// 시작(`event_boss_start`). 실패 낱말은 웹이 아는 넷 + net 으로 접는다(`SantaBossWire.startFailureStatus`).
+    package func santaBossStart() async -> SantaBossStartResult {
+        guard context.session.isSignedIn else { return .failed("net") }
+        let protocolNumber = shopProtocolVersion
+        let generation = context.generation
+        let service = context.service
+        do {
+            let response = try await context.withMobileSessionRetry { session in
+                try await service.santaBossStart(accessToken: session.accessToken, protocolNumber: protocolNumber)
+            }
+            guard generation == context.generation else { return .failed("net") }
+            applySantaBoss(response.state)
+            if response.status == "ok", let token = response.token {
+                return SantaBossStartResult(ok: true, status: "ok", token: token, tries: response.state.tries, owned: response.state.owned)
+            }
+            let status = SantaBossWire.startFailureStatus(response.status)
+            // 서버가 꺼 두었다 — 스위치를 다시 읽어 줄을 내린다(다른 게임과 같은 방아쇠).
+            if status == "game_off" {
+                let switches = context.gameSwitches
+                launch { await switches.refresh(force: true) }
+            }
+            return .failed(status)
+        } catch {
+            return .failed("net")
+        }
+    }
+
+    /// 잡기(`event_boss_clear`). 망 오류면 **같은 표로** 두 번까지 다시 보낸다(1초 · 3초 — `SantaBoss.clearRetryDelays`).
+    /// 첫 답이 유실된 뒤의 재시도는 `bad_token` 이지만 상태의 owned 가 참이다 — 웹이 owned 로 '잡았어요'를 가린다(BRIDGE §4-2).
+    package func santaBossClear(token: String, stats: [String: Int]) async -> (status: String, owned: Bool) {
+        let protocolNumber = shopProtocolVersion
+        let generation = context.generation
+        let service = context.service
+        var attempt = 0
+        while true {
+            do {
+                let response = try await context.withMobileSessionRetry { session in
+                    try await service.santaBossClear(accessToken: session.accessToken, token: token,
+                                                     protocolNumber: protocolNumber, stats: stats)
+                }
+                guard generation == context.generation else { return ("net", false) }
+                let ownedBefore = santaBossState?.owned ?? false
+                applySantaBoss(response.state)
+                // 산타를 처음 가졌다 — 상점 · 고르기 칸을 '보유'로 세운다(보유는 서버가 말한다).
+                if response.state.owned, !ownedBefore { launch { [weak self] in await self?.loadShop() } }
+                return (SantaBossWire.clearStatus(response.status), response.state.owned)
+            } catch {
+                if AuthErrorRules.classify(error) == .cancelled { return ("net", false) }
+                guard attempt < SantaBoss.clearRetryDelays.count, generation == context.generation else { return ("net", false) }
+                await santaBossRetrySleep(SantaBoss.clearRetryDelays[attempt])
+                attempt += 1
+            }
+        }
+    }
+}
+
+#if DEBUG
+/// 데모 캡처 길(DEBUG 전용) — `-AingCheckDemoSantaBoss open`(상태를 읽은 뒤 판 화면을 세움) · `won`(그 위에서 웹이 판을 저절로 이김).
+package enum SantaBossDemo {
+    package static var mode: String? { UserDefaults.standard.string(forKey: "AingCheckDemoSantaBoss") }
+    @MainActor static var opened = false
+    /// 웹 시험 갈고리(`window.__xg` — santa-web-test.js 와 같은 것)로 시작 → 맞지 않는 몸으로 잡기까지.
+    package static let autoWinScript = """
+    (function(){var g=window.__xg;if(!g)return;g.act();setTimeout(function(){g.god(true);var n=0;\
+    while(g.st().phase==='play'&&n<18000){g.setPtr(g.st().bx);if(n%9===0)g.act();g.step(1/60);n++;}g.god(false);},900);})();
+    """
+}
+#endif

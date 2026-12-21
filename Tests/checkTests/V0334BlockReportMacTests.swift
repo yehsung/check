@@ -404,9 +404,9 @@ private func brDrain() async {
         #expect(view.contains("onReport: MessageBubbleReportRule.offersReport(for: entry) ? onReport.map"),
                 "받은 말풍선만 고르는 판정을 대화 뷰가 안 지난다")
         let row = try #require(brRegion(view, from: "private struct MessageBubbleRow: View {", to: "// MARK: - 입력줄"))
-        // 그림 말풍선: SwiftUI 메뉴는 신고 문이나 반응 문(맥 0.4.6)이 있을 때만 붙고, 메뉴 안의 [신고]는 신고 문이 있을 때만 선다
-        // (내 그림에는 신고가 안 선다 — 반응이 열려 있으면 [반응 달기] · [복사]만).
-        let guardRange = try #require(row.range(of: "if onReport != nil || onOpenReactionPicker != nil {"))
+        // 그림 말풍선: SwiftUI 메뉴는 신고 문이나 반응 문(맥 0.4.6)이나 답장 문(맥 0.4.9)이 있을 때만 붙고, 메뉴 안의 [신고]는 신고 문이 있을 때만 선다
+        // (내 그림에는 신고가 안 선다 — 반응 · 답장이 열려 있으면 [답장] · [반응 달기] · [복사]만).
+        let guardRange = try #require(row.range(of: "if onReport != nil || onOpenReactionPicker != nil || onReply != nil {"))
         let menuRange = try #require(row.range(of: ".contextMenu {"), "그림 말풍선에 우클릭 메뉴가 없다")
         #expect(guardRange.lowerBound < menuRange.lowerBound, "우클릭 메뉴가 신고 · 반응 갈래 밖에도 붙는다")
         let stickerReportGuard = try #require(row.range(of: "if let onReport {", range: menuRange.upperBound..<row.endIndex),

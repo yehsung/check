@@ -347,8 +347,10 @@ import Testing
     /// 생성기 산출물 핀 — 구획(`// BEGIN pepero-decor` … `// END`, 주석 · 공백 걷은 글)의 SHA-256 과 **그 구획으로 구운** 번들 세 장의 SHA-256 을
     /// 한 벌로 못 박는다(2026-11-04, 078df8ed 산출물). 구획(띠 행 · 막대 자리 · 상자 치수 · 색)을 바꾸면 판 · 초상을 다시 구워야 하는데, 글자 맞대기
     /// (`generatorRegionIsVerbatim`)는 두 파일을 **같이** 고치면 초록이라 PNG 를 다시 안 구워도 인쇄가 어긋난 채 지나갔다(검토 low 7).
+    /// 2026-12-21: 테두리 빛 한 식을 두 줄로 나눴다(39d08c286 · 옛 컴파일러 타입 검사 시간 초과) — 고친 생성기로 다시 구운 세 장이 번들과
+    /// 바이트까지 같아(`--out` 사본 SHA-256 셋 그대로) 구획 값만 갈았다.
     static let generatorOutputPin = (
-        region: "def62bc96d1e85e7cc09eb9ec492604eba0b6750db751bf41948be183bf9209a",
+        region: "0f1ef3ed4601c3c93dd65f6a1ea785f995afa7c82924d412342289bfc1b1753f",
         box: "a96da6eb2e6fa726ebfd4c5f33cb19b5de0a5fc549ebd29680b14eea9d102d42",
         neutral: "20c4e35de9851b8cfa3659a79c1aa09c900580b3c37b7314837e7815c7eaa961",
         negative: "394fa8b6269342d20bf66bc23ff6951f5c0504f1849471b3d7f6d12121766a1d")

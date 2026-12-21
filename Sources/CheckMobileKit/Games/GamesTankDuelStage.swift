@@ -39,7 +39,8 @@ package struct GamesTankDuelMatchModel {
 
     package enum Controls: Equatable {
         /// 조작 띠. `enabled` 거짓 = 흐리게(준비 · 느린 연결 · 결과 기다림 — 누름은 코어가 버린다).
-        case sticks(enabled: Bool)
+        /// `holdsMove` 참 = 흐린 동안에도 이동 막대만 손가락을 따라 쥔 값을 적는다(준비 기다림 — 판이 서는 첫 장에 눌린다 · 12-22 검토 ④).
+        case sticks(enabled: Bool, holdsMove: Bool = false)
         case result(primary: String, secondary: String, unlocked: Bool, primaryEnabled: Bool)
     }
 
@@ -71,7 +72,7 @@ package struct GamesTankDuelMatchModel {
         let controls: Controls = match.isFinished
             ? .result(primary: GamesSoccerText.rematch(stake: match.stake), secondary: TankDuelText.backToLobby,
                       unlocked: store.resultUnlocked, primaryEnabled: !match.opponentID.isEmpty && !match.otherDevice && !store.isSwitchedOff)
-            : .sticks(enabled: store.takesKeys)
+            : .sticks(enabled: store.takesKeys, holdsMove: store.holdsMoveStick)
         let cover: Cover
         switch screen {
         case .lobby, .finished:
@@ -155,10 +156,10 @@ package struct GamesTankDuelMatchColumn: View {
                 .padding(.top, L.canvasGap)
             Group {
                 switch model.controls {
-                case .sticks(let enabled):
-                    GamesTankDuelControls(onMove: onMove, onAim: onAim, onFire: onFire, onMine: onMine)
+                case .sticks(let enabled, let holdsMove):
+                    GamesTankDuelControls(enabled: enabled, holdsMove: holdsMove,
+                                          onMove: onMove, onAim: onAim, onFire: onFire, onMine: onMine)
                         .opacity(enabled ? 1 : 0.45)
-                        .allowsHitTesting(enabled)
                 case .result(let primary, let secondary, let unlocked, let primaryEnabled):
                     // 결과 두 단추는 제 높이(축구와 같은 줄) — 조작 띠 자리 위에 붙이고 아래는 비운다(화면이 출렁이지 않게 자리는 같다).
                     VStack(spacing: 0) {
@@ -365,6 +366,10 @@ struct GamesTankDuelResultCard: View {
 /// 띠가 사라질 때(판 끝 — 결과 단추로 바뀜 · 화면 떠남)는 `@GestureState` 가 버려져 `onChange` 가 안 불리므로 이동을 놓는다(`onDisappear` —
 /// 언덕 페달 줄과 같은 꼴 · 12-22 검토 ①).
 struct GamesTankDuelControls: View {
+    /// 키를 받는 단계(3-2-1 · 판) — 세 조작 모두 손을 받는다.
+    let enabled: Bool
+    /// 준비 기다림에도 이동 막대만 손가락을 따른다(쥔 값만 적는다 — 겨눔 · 지뢰는 막는다).
+    let holdsMove: Bool
     let onMove: (Int) -> Void
     let onAim: (Int?) -> Void
     let onFire: () -> Void
@@ -381,9 +386,11 @@ struct GamesTankDuelControls: View {
         HStack(spacing: 0) {
             stick(title: GamesTankText.moveStick, offset: moveDrag, tint: GamesTankColors.meHull, palette: palette)
                 .gesture(DragGesture(minimumDistance: 0).updating($moveDrag) { value, state, _ in state = value.translation })
+                .allowsHitTesting(enabled || holdsMove)
             Spacer(minLength: 8)
             mineButton(palette)
                 .gesture(DragGesture(minimumDistance: 0).updating($minePressed) { _, state, _ in state = true })
+                .allowsHitTesting(enabled)
             Spacer(minLength: 8)
             stick(title: GamesTankText.aimStick, offset: aimDrag, tint: GamesTankColors.shellEn, palette: palette)
                 .gesture(DragGesture(minimumDistance: 0)
@@ -392,6 +399,7 @@ struct GamesTankDuelControls: View {
                         if aimGesture.releaseFires(value.translation) { onFire() }
                         aimGesture = GamesTankAimGesture()
                     })
+                .allowsHitTesting(enabled)
         }
         .padding(.horizontal, 6)
         .frame(height: GamesTankControlLayout.height)

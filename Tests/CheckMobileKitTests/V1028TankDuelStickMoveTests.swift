@@ -378,6 +378,27 @@ struct V1029TankDuelStaleHoldTests {
         m.lift()
     }
 
+    @Test("판 모양: 준비 기다림 = 흐린 띠지만 이동 막대는 손가락을 따름 · 3-2-1 · 판 = 다 켬 · 끝 = 결과 단추(12-22 검토 ④)")
+    func controlsModelAcrossPhases() async throws {
+        let m = try await TSMatch.make("controls-model")
+        defer { m.finish() }
+        func controls() -> GamesTankDuelMatchModel.Controls? {
+            GamesTankDuelMatchModel.duel(store: m.a, now: m.a.uptime(), myName: "나", myCharacter: nil)?.controls
+        }
+        #expect(m.a.screen == .waiting, "기준선: 준비 기다림이어야 한다(\(m.a.screen))")
+        #expect(controls() == .sticks(enabled: false, holdsMove: true), "준비 기다림 조작 띠: \(String(describing: controls()))")
+        await m.driveIntoPlay()
+        #expect(controls() == .sticks(enabled: true, holdsMove: true), "판 중 조작 띠: \(String(describing: controls()))")
+        await m.b.resign()
+        await m.a.refreshState()
+        await tddWait("A 판 끝", timeout: 5) { m.a.match?.isFinished == true }
+        guard case .result = controls() else {
+            Issue.record("끝난 판인데 결과 단추가 아니다: \(String(describing: controls()))")
+            return
+        }
+        #expect(!m.a.holdsMoveStick, "끝난 판인데 이동 막대가 쥔 값을 받는다")
+    }
+
     @Test("끝난 판 쥔 값은 버리고 · 새 판 준비 기다림에 새로 댄 손가락은 판이 서는 장에 눌린다(같은 판 id)")
     func freshHoldDuringNextReadyWait() async throws {
         let m = try await TSMatch.make("stale-fresh")

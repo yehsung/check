@@ -403,8 +403,18 @@ struct GroupChatRoomView: View {
                     }
                 }
             }
-            mentionPicker
-            composer
+            // 〔1.0.28 맑은 유리 A〕 쓰기 줄 · 부르기 목록을 목록 아래 칸이 아니라 바닥 안쪽 여백(1:1 과 같은 길)에 둔다:
+            // iOS 26 은 바닥 띠가 없어 글이 떠 있는 유리 알약 · 부르기 카드 밑으로 지나간다. iOS 18 은 띠가 불투명이라 보이는 것이 지금과 같다.
+            // 바닥 판정 · 새 글 단추는 이미 안쪽 여백을 센다(`GroupChatScrollMeasure.bottomInset` · 위 `overlay` 는 여백 안에 선다).
+            // iOS 26 은 `safeAreaBar`(알약 밑 틈에 시스템 아래 흐림) · iOS 18 은 `safeAreaInset`(`liquidGlassBottomBar`).
+            .liquidGlassBottomBar {
+                VStack(spacing: 0) {
+                    mentionPicker
+                    composer
+                }
+                // iOS 18: 부르기 목록 둘레도 지금처럼 화면 바탕(글이 비치지 않게).
+                .background { if !LiquidGlass.isAvailable { MobileTheme.background.ignoresSafeArea(edges: .bottom) } }
+            }
         }
         .background(MobileTheme.background)
         .onAppear {
@@ -569,15 +579,22 @@ struct GroupChatRoomView: View {
         let overflowing = draft.count > GroupsText.messageLimit
         let canSend = !blank && !overflowing
         let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        let glass = LiquidGlass.isAvailable
         return VStack(alignment: .leading, spacing: 6) {
             // 〔답장 · 대표 #d_dOJcVk1DWG3P〕 쓰기 칸 바로 위 띠(1:1 과 같은 부품) — ✕ 는 띠만 내린다(쓰던 글은 그대로).
-            if let reply = groups.replyDraft(groupID) {
+            // 〔1.0.28 맑은 유리 A〕 iOS 26 은 유리 알약 **안** 위쪽(`glassComposerRow`).
+            if !glass, let reply = groups.replyDraft(groupID) {
                 ChatReplyStrip(reply: reply) { groups.cancelReply(groupID) }
             }
-            composerRow(canSend: canSend, blank: blank, overflowing: overflowing, fieldShape: fieldShape)
+            if glass {
+                glassComposerRow(canSend: canSend, blank: blank, overflowing: overflowing)
+            } else {
+                composerRow(canSend: canSend, blank: blank, overflowing: overflowing, fieldShape: fieldShape)
+            }
         }
         .padding(.horizontal, MobileTheme.sideMargin).padding(.top, 6).padding(.bottom, 8)
-        .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 바닥 바탕 띠를 깔지 않는다(1:1 과 같다).
+        .background { if !glass { MobileTheme.background.ignoresSafeArea(edges: .bottom) } }
         // 〔답장〕 [답장]을 누르면 덮개가 닫힌 뒤 쓰기 칸에 커서를 둔다(키보드가 올라온다).
         .task(id: groups.replyFocusSerial) {
             guard groups.replyFocusSerial > 0, groups.replyDraft(groupID) != nil else { return }
@@ -587,93 +604,134 @@ struct GroupChatRoomView: View {
         }
     }
 
-    /// 쓰기 줄(사진 · 아잉이 · 칸 + 보내기).
+    /// 쓰기 줄(사진 · 아잉이 · 칸 + 보내기) — iOS 18(지금 모양).
     private func composerRow(canSend: Bool, blank: Bool, overflowing: Bool, fieldShape: RoundedRectangle) -> some View {
         HStack(alignment: .bottom, spacing: 6) {
-            // 사진(MS-02 '사진은 누구나'): 시스템 사진 고르기 → 줄인 뒤 미리 보기 시트(사진 권한을 묻지 않는다).
-            PhotosPicker(selection: $pickedPhoto, matching: .images) {
-                Group {
-                    if groups.photoPreparing {
-                        ProgressView()
-                    } else {
-                        Image(systemName: "photo").font(.system(size: 22, weight: .regular))
-                            .foregroundStyle(groups.isSendingPhoto ? MobileTheme.label3 : MobileTheme.label2)
-                    }
-                }
-                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(groups.isSendingPhoto)
-            .accessibilityLabel(Text(MessagePhotoText.buttonHelp))
-            .onChange(of: pickedPhoto) { _, item in
-                guard let item else { return }
-                Task { @MainActor in
-                    let data = try? await item.loadTransferable(type: Data.self)
-                    pickedPhoto = nil
-                    // 못 읽었으면(아이클라우드에서 못 받음 등) 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다.
-                    groups.preparePhoto(data: data ?? Data(), groupID: groupID)
-                }
-            }
-            // 〔1.0.22 · 대표 #d_BsLT4asPOLPq〕 아잉이 이모티콘 — 1:1 과 같은 단추 그림(못 찾으면 SF 얼굴).
-            Button { stickerSheetShown = true } label: {
-                Group {
-                    if let art = AingStickerArt.image(.joy) {
-                        art.resizable().interpolation(.high).scaledToFit()
-                    } else {
-                        Image(systemName: "face.smiling").font(.title3).foregroundStyle(MobileTheme.label2)
-                    }
-                }
-                .frame(width: 28, height: 28)
-                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(AingStickerText.buttonLabel))
+            photoPicker(glass: false)
+            stickerButton
             HStack(alignment: .bottom, spacing: 0) {
-                TextField(GroupsText.composerPlaceholder, text: $draft, selection: $selection, axis: .vertical)
-                    .lineLimit(1...4)
-                    .font(.body)
-                    .focused($composerFocused)
-                    .padding(.leading, 14).padding(.trailing, 4).padding(.vertical, 11)
-                    .onChange(of: draft) { _, text in
-                        if text.isEmpty { mentionDraft.clear() }
-                    }
-                    .onChange(of: mentionQuery != nil) { _, active in
-                        // 방에 들어와 처음 '@' 를 쳤다 — 명단(그룹 현황)을 이번 방문에 한 번 새로 읽고, 차단 목록이 없으면 받는다.
-                        guard active else { return }
-                        groups.mentionRosterWanted(groupID)
-                        messageStore?.loadBlocks()
-                    }
-                Button {
-                    let text = draft
-                    let picked = mentionDraft.picked
-                    draft = ""
-                    mentionDraft.clear()
-                    Task {
-                        // 보내지 못했으면(너무 긴 글 · 서버 '10명까지') 글과 고른 사람이 쓰기 칸으로 돌아온다 — 그사이 새로 쓴 글은 덮지 않는다.
-                        if !(await groups.send(groupID, text: text, mentions: picked, now: now())), draft.isEmpty {
-                            draft = text
-                            mentionDraft.restore(picked)
-                        }
-                    }
-                } label: {
-                    Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(canSend ? MobileTheme.onChatAccentFill : MobileTheme.label3)
-                        .frame(width: 32, height: 32)
-                        .background(Circle().fill(canSend ? MobileTheme.chatAccentFill : MobileTheme.fill))
-                        .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(blank || overflowing)
-                .accessibilityLabel("보내기")
+                textField(glass: false)
+                sendButton(canSend: canSend, blank: blank, overflowing: overflowing)
             }
             .frame(minHeight: AingButtonMetrics.minimumTarget)
             .background(fieldShape.fill(MobileTheme.surface))
             .overlay(fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1))
         }
+    }
+
+    /// 〔1.0.28 맑은 유리 A · iOS 26〕 1:1 과 같은 떠 있는 유리 알약 하나: [사진 '+' | 칸 | 아잉이 | 보내기] — 안쪽 좌우 4 · 위아래 2 · 모서리 26.
+    /// 단추는 그룹 방에 지금 있는 것 그대로(더하거나 빼지 않는다). 답장 띠는 알약 안 위쪽 · 부르기 목록은 알약 위에 따로 떠 있는 유리 카드.
+    private func glassComposerRow(canSend: Bool, blank: Bool, overflowing: Bool) -> some View {
+        let pill = RoundedRectangle(cornerRadius: MessagesComposerView.glassPillRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let reply = groups.replyDraft(groupID) {
+                ChatReplyStrip(reply: reply) { groups.cancelReply(groupID) }
+                    .padding(.leading, 8)
+                    .padding(.top, 4)
+            }
+            HStack(alignment: .bottom, spacing: 0) {
+                photoPicker(glass: true)
+                textField(glass: true)
+                stickerButton
+                sendButton(canSend: canSend, blank: blank, overflowing: overflowing)
+            }
+            .frame(minHeight: AingButtonMetrics.minimumTarget)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .liquidGlass(in: pill) { pill.fill(MobileTheme.surface) }
+        .overlay { if overflowing { pill.strokeBorder(MobileTheme.danger, lineWidth: 1).allowsHitTesting(false) } }
+    }
+
+    /// 사진(두 꼴 같이). 〔1.0.28 맑은 유리 A〕 유리 알약 안에서는 기호 `plus` 20 medium — 동작 · 접근성 이름('사진')은 그대로.
+    private func photoPicker(glass: Bool) -> some View {
+        // 사진(MS-02 '사진은 누구나'): 시스템 사진 고르기 → 줄인 뒤 미리 보기 시트(사진 권한을 묻지 않는다).
+        PhotosPicker(selection: $pickedPhoto, matching: .images) {
+            Group {
+                if groups.photoPreparing {
+                    ProgressView()
+                } else {
+                    Image(systemName: glass ? "plus" : "photo").font(.system(size: glass ? 20 : 22, weight: glass ? .medium : .regular))
+                        .foregroundStyle(groups.isSendingPhoto ? MobileTheme.label3 : MobileTheme.label2)
+                }
+            }
+            .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(groups.isSendingPhoto)
+        .accessibilityLabel(Text(MessagePhotoText.buttonHelp))
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            Task { @MainActor in
+                let data = try? await item.loadTransferable(type: Data.self)
+                pickedPhoto = nil
+                // 못 읽었으면(아이클라우드에서 못 받음 등) 빈 자료로 넘겨 '사진을 읽지 못했어요'를 세운다.
+                groups.preparePhoto(data: data ?? Data(), groupID: groupID)
+            }
+        }
+    }
+
+    private var stickerButton: some View {
+        // 〔1.0.22 · 대표 #d_BsLT4asPOLPq〕 아잉이 이모티콘 — 1:1 과 같은 단추 그림(못 찾으면 SF 얼굴).
+        Button { stickerSheetShown = true } label: {
+            Group {
+                if let art = AingStickerArt.image(.joy) {
+                    art.resizable().interpolation(.high).scaledToFit()
+                } else {
+                    Image(systemName: "face.smiling").font(.title3).foregroundStyle(MobileTheme.label2)
+                }
+            }
+            .frame(width: 28, height: 28)
+            .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(AingStickerText.buttonLabel))
+    }
+
+    private func textField(glass: Bool) -> some View {
+        TextField(GroupsText.composerPlaceholder, text: $draft, selection: $selection, axis: .vertical)
+            .lineLimit(1...4)
+            .font(.body)
+            .focused($composerFocused)
+            .padding(.leading, glass ? 4 : 14).padding(.trailing, 4).padding(.vertical, 11)
+            .onChange(of: draft) { _, text in
+                if text.isEmpty { mentionDraft.clear() }
+            }
+            .onChange(of: mentionQuery != nil) { _, active in
+                // 방에 들어와 처음 '@' 를 쳤다 — 명단(그룹 현황)을 이번 방문에 한 번 새로 읽고, 차단 목록이 없으면 받는다.
+                guard active else { return }
+                groups.mentionRosterWanted(groupID)
+                messageStore?.loadBlocks()
+            }
+    }
+
+    private func sendButton(canSend: Bool, blank: Bool, overflowing: Bool) -> some View {
+        Button {
+            let text = draft
+            let picked = mentionDraft.picked
+            draft = ""
+            mentionDraft.clear()
+            Task {
+                // 보내지 못했으면(너무 긴 글 · 서버 '10명까지') 글과 고른 사람이 쓰기 칸으로 돌아온다 — 그사이 새로 쓴 글은 덮지 않는다.
+                if !(await groups.send(groupID, text: text, mentions: picked, now: now())), draft.isEmpty {
+                    draft = text
+                    mentionDraft.restore(picked)
+                }
+            }
+        } label: {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(canSend ? MobileTheme.onChatAccentFill : MobileTheme.label3)
+                .frame(width: 32, height: 32)
+                .background(Circle().fill(canSend ? MobileTheme.chatAccentFill : MobileTheme.fill))
+                .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(blank || overflowing)
+        .accessibilityLabel("보내기")
     }
 
     // MARK: 〔1.0.25 · '@이름'〕 고르기 목록
@@ -764,7 +822,10 @@ struct GroupChatMentionPicker: View {
             .frame(height: CGFloat(min(candidates.count, Self.visibleRows)) * rowHeight)
         }
         .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
-        .background(FloatingGlassBackground(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 알약 위에 따로 떠 있는 유리 둥근 카드(띠 공지와 같은 유리) — iOS 18 은 지금 작은 유리.
+        .liquidGlass(in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)) {
+            FloatingGlassBackground(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        }
     }
 
     private func row(_ candidate: GroupChatMentionCandidate) -> some View {
@@ -1181,7 +1242,7 @@ private struct GroupChatStickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(AingStickerText.gridTitle, onClose: { dismiss() })
+            SheetHeader(AingStickerText.gridTitle, closeStyle: .liquid, onClose: { dismiss() })
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
                     if let notice { InlineNotice(text: notice, kind: .warning) }
@@ -1200,7 +1261,8 @@ private struct GroupChatStickerSheet: View {
                 .padding(.bottom, MobileTheme.space6)
             }
         }
-        .background(MobileTheme.background.ignoresSafeArea())
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 시스템 시트 유리(불투명 바탕을 깔지 않는다) — 칸 모양은 그대로.
+        .liquidGlassSheetBackground()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
     }

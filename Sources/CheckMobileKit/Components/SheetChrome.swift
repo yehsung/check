@@ -13,12 +13,16 @@ package struct SheetHeader<Trailing: View>: View {
     private let title: String
     private let subtitle: String?
     private let onClose: () -> Void
+    private let closeStyle: GlassCircleStyle
     private let trailing: Trailing
 
-    package init(_ title: String, subtitle: String? = nil, onClose: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
+    /// `closeStyle`: 〔1.0.28 맑은 유리 A〕 ✕ 원은 유리 시트(아잉이 이모티콘 고르기) 안에서만 `.liquid` — 불투명 시트 안에서는 그대로.
+    package init(_ title: String, subtitle: String? = nil, closeStyle: GlassCircleStyle = .opaque,
+                 onClose: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
         self.subtitle = subtitle
         self.onClose = onClose
+        self.closeStyle = closeStyle
         self.trailing = trailing()
     }
 
@@ -40,7 +44,7 @@ package struct SheetHeader<Trailing: View>: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             HStack {
-                GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, symbolSize: 17, action: onClose)
+                GlassCircleButton(systemImage: "xmark", accessibilityLabel: SheetChromeText.close, symbolSize: 17, style: closeStyle, action: onClose)
                 Spacer(minLength: 0)
                 trailing
             }
@@ -53,8 +57,8 @@ package struct SheetHeader<Trailing: View>: View {
 }
 
 extension SheetHeader where Trailing == EmptyView {
-    package init(_ title: String, subtitle: String? = nil, onClose: @escaping () -> Void) {
-        self.init(title, subtitle: subtitle, onClose: onClose) { EmptyView() }
+    package init(_ title: String, subtitle: String? = nil, closeStyle: GlassCircleStyle = .opaque, onClose: @escaping () -> Void) {
+        self.init(title, subtitle: subtitle, closeStyle: closeStyle, onClose: onClose) { EmptyView() }
     }
 }
 

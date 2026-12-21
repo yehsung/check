@@ -22,7 +22,8 @@ struct ChatNewMessagesButton: View {
                 .padding(.horizontal, 14)
                 // 〔새 디자인 3단계 · SCREENS §3 새 글 단추〕 보이는 알약 36 · 떠 있는 작은 유리(TOKENS §5 — 말풍선이 뒤로 지나간다).
                 .frame(minHeight: Self.visibleHeight)
-                .background(FloatingGlassBackground(shape: Capsule()))
+                // 〔1.0.28 맑은 유리 A〕 iOS 26 은 시스템 유리 캡슐 — iOS 18 은 지금 작은 유리.
+                .liquidGlass(in: Capsule()) { FloatingGlassBackground(shape: Capsule()) }
                 // 누르는 자리 44pt 이상(보이는 알약 위아래로 4씩 넓힌다).
                 .frame(minHeight: CGFloat(MessagesScrollFollow.newMessageButtonMinHeight))
                 .contentShape(Capsule())

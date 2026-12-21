@@ -81,7 +81,8 @@ package struct RubyHeaderPill: View {
             .padding(.leading, small ? 8 : 12)
             .padding(.trailing, small ? 12 : 16)
             .frame(minHeight: small ? 30 : AingButtonMetrics.minimumTarget)
-            .background(Capsule().fill(MobileTheme.surface).aingEdge(Capsule()))
+            // 〔1.0.28 맑은 유리 A〕 게임 탭 머리의 보통 꼴만 유리(iOS 26) — 작은 꼴(나 탭 카드 안 칩)은 내용이라 불투명 그대로.
+            .liquidGlass(in: Capsule(), enabled: !small) { Capsule().fill(MobileTheme.surface).aingEdge(Capsule()) }
             // 작은 꼴도 누르는 칸은 44(보이는 알약 30 — 위아래 7 씩 넘친다, 줄 높이는 30 그대로).
             .frame(minHeight: AingButtonMetrics.minimumTarget)
             .contentShape(Rectangle())

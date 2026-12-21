@@ -34,7 +34,16 @@ struct MessageBannerOverlay: View {
             }
         }
         .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeOut(duration: 0.25), value: store.current?.id)
-        .onAppear { store.holdsAutoDismiss = { UIAccessibility.isVoiceOverRunning } }
+        .onAppear {
+            store.holdsAutoDismiss = { UIAccessibility.isVoiceOverRunning }
+            #if DEBUG
+            // 〔1.0.28〕 데모 장면(`-AingCheckDemoMessages msgbanner`) — 유리 띠 캡처용. 저절로 닫지 않는다. 데모가 아니면 아무것도 안 한다.
+            if let banner = MessagesDemoLaunch.messageBannerDemo(isDemo: model.context.isDemo, now: model.context.clock.now()) {
+                store.holdsAutoDismiss = { true }
+                MessagesDemoLaunch.afterBannerSettles { store.present(banner) }
+            }
+            #endif
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in
             store.autoDismissHoldChanged()
         }
@@ -131,7 +140,10 @@ private struct MessageBannerInteractiveCard<Face: View>: View {
         .padding(.trailing, 4)
         .padding(.top, 2)
         .padding(.bottom, 12)
-        .background(GlassBackground(shape: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous)))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 떠 있는 유리(반경 그대로) — iOS 18 은 지금 불투명 바탕.
+        .liquidGlass(in: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous)) {
+            GlassBackground(shape: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous))
+        }
     }
 
     /// 손가락이 닿는 순간 멈추고, 놓을 때 위로 쓸었으면 닫고 아니면 제자리로 돌아가 다시 센다(확성기 배너와 같은 손).

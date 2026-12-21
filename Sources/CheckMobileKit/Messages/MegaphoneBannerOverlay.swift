@@ -268,7 +268,10 @@ private struct MegaphoneBannerCard: View {
             }
         }
         .padding(16)
-        .background(GlassBackground(shape: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous)))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 떠 있는 유리(반경 그대로) — iOS 18 은 지금 불투명 바탕.
+        .liquidGlass(in: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous)) {
+            GlassBackground(shape: RoundedRectangle(cornerRadius: MegaphoneBannerPhoneRules.cornerRadius, style: .continuous))
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(MegaphoneBannerPhoneText.accessibilityLabel(name: banner.senderName, body: banner.body)))
         .accessibilityHint(Text(MegaphoneBannerPhoneText.accessibilityHint))

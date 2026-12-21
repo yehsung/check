@@ -60,7 +60,8 @@ struct V1025DesignMeTests {
     func layout() throws {
         let tab = try IntegrationContractTests.code("Sources/CheckMobileKit/Me/MeTab.swift")
         #expect(tab.contains("ScreenHeader(AingTab.me.title)"))
-        #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle)"))
+        // 〔1.0.28 맑은 유리 A〕 머리 위에 떠 있는 톱니 — iOS 26 유리 원(`style: .liquid`).
+        #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle, style: .liquid)"))
         #expect(tab.contains(".tabRootHeaderChrome()"))
         #expect(!tab.contains("ToolbarItem("), "시스템 도구 막대가 남았다(머리는 직접 그린다)")
         #expect(tab.contains("CharacterStageCard(.me, extraTop: 12"))
@@ -109,7 +110,7 @@ struct V1025DesignMeTests {
         let feedback = try #require(menu.range(of: "row(.feedback"))
         #expect(profile.lowerBound < feedback.lowerBound, "메뉴 순서가 바뀌었다")
         #expect(tab.components(separatedBy: "MeDestination.settings").count - 1 == 1, "설정으로 가는 길이 톱니 하나가 아니다")
-        #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle) {\n                            store.context.router.push(MeDestination.settings, on: .me)"))
+        #expect(tab.contains("GlassCircleButton(systemImage: \"gearshape\", accessibilityLabel: MeText.settingsTitle, style: .liquid) {\n                            store.context.router.push(MeDestination.settings, on: .me)"))
         #expect(MeText.settingsTitle == "설정")
     }
 

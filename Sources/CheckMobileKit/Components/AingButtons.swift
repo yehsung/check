@@ -227,6 +227,13 @@ package enum GlassIconPlacement: Sendable {
     case toolbar
 }
 
+/// 원 단추의 바탕 꼴. `.opaque` = 지금 불투명 원(TOKENS §5) · `.liquid` = 〔1.0.28 맑은 유리 A〕 떠 있는 유리 원(iOS 26 — `liquidGlass`).
+/// 공용 `GlassBackground` 를 통째로 바꾸지 않는다: 게임 판 화면(체스 AI · 루미큐브 · 뽑기)도 이 단추를 쓰고, 게임 화면은 이번에 바꾸지 않는다.
+package enum GlassCircleStyle: Sendable {
+    case opaque
+    case liquid
+}
+
 /// 원 단추(44pt — COMPONENTS C05 `GlassIconButton`) — 새 대화 · 설정 · 더보기(…) · 시트 닫기 같은 도구.
 /// 기호 22(시트 ✕ 는 17) · `label` · 꺼짐 `label3` · 눌림 75%. 툴바 안(`placement: .toolbar`)이면 iOS 26 은 맨 기호.
 package struct GlassCircleButton: View {
@@ -234,14 +241,16 @@ package struct GlassCircleButton: View {
     private let accessibilityLabel: String
     private let symbolSize: CGFloat
     private let placement: GlassIconPlacement
+    private let style: GlassCircleStyle
     private let action: () -> Void
 
     package init(systemImage: String, accessibilityLabel: String, symbolSize: CGFloat = 22,
-                 placement: GlassIconPlacement = .content, action: @escaping () -> Void) {
+                 placement: GlassIconPlacement = .content, style: GlassCircleStyle = .opaque, action: @escaping () -> Void) {
         self.systemImage = systemImage
         self.accessibilityLabel = accessibilityLabel
         self.symbolSize = symbolSize
         self.placement = placement
+        self.style = style
         self.action = action
     }
 
@@ -250,7 +259,9 @@ package struct GlassCircleButton: View {
             Image(systemName: systemImage)
                 .font(.system(size: symbolSize, weight: .regular))
                 .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
-                .background { if drawsBackground { GlassBackground(shape: Circle()) } }
+                .liquidGlass(in: Circle(), enabled: style == .liquid && placement == .content) {
+                    if drawsBackground { GlassBackground(shape: Circle()) }
+                }
                 .contentShape(Circle())
         }
         .buttonStyle(GlassIconPressStyle())

@@ -26,7 +26,9 @@ package enum GamesTakedown {
         // 이 판이 나온 날 연다. 다시 막는 것은 게임 스위치(yut · tug — 상시 규칙 #r_YBPkONiO6CrC)다.
         // 〔12-12〕 대표 #d_gyqkKyZxfxXW — 언덕 드라이브(혼자 + 1:1) · 박치기 축구.
         // 〔12-18〕 아잉 탱크는 1:1 로 다시 연다(#d_9zA8ZJo71ygK — 막는 것은 서버 스위치 tank_duel) · 혼자 판만 아래 `hiddenSolo` 로 숨는다.
-        GameBlockKey.hill, GameBlockKey.bumpSoccer,
+        // 〔1.0.28 다시 엶〕 언덕 드라이브는 묘기 코스로 다시 연다(#d_JnAfW28zHa37 화면 · #d_I46mw2DgbD4Q 다음 판) — 막는 것은 서버 스위치
+        // hill_stunt(혼자) · hill_duel(1:1)이고, 1:1 문은 hill_duel_ios_min_build. 세 판이 다 나온 날 서버에서 켠다.
+        GameBlockKey.bumpSoccer,
     ]
 
     /// 혼자 판만 내린 게임 — 〔12-18〕 아잉 탱크는 1:1 경쟁만 남긴다(대표 #d_ykh6WskGW6Vy '한 판에서 서로 쏘는 1:1로, 경쟁만 두기').

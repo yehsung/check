@@ -714,7 +714,9 @@ struct V1027ReplyWiringTests {
             #expect(code.contains(needle), "1:1 대화에 '\(needle)' 가 없다")
         }
         let composer = try RpFx.code(Self.composer)
-        #expect(composer.contains("ifletreply=store.replyDraft(for:peerID){ChatReplyStrip(reply:reply){store.cancelReply(peerID:peerID)}}"))
+        // 〔1.0.28 맑은 유리 A〕 iOS 18 은 입력칸 위 띠 · iOS 26 은 유리 알약 안 위쪽(따로 막대 없음).
+        #expect(composer.contains("if!glass,letreply=store.replyDraft(for:peerID){ChatReplyStrip(reply:reply){store.cancelReply(peerID:peerID)}}"))
+        #expect(composer.contains("ifletreply=store.replyDraft(for:peerID){ChatReplyStrip(reply:reply){store.cancelReply(peerID:peerID)}.padding(.leading,8)"))
         #expect(composer.contains(".task(id:store.replyFocus){guardletfocus=store.replyFocus,focus.peerID==peerIDelse{return}"))
         #expect(composer.contains("_=editor.textView?.becomeFirstResponder()store.replyFocusHandled()"))
         // 띠는 집중 · 전송 안내 줄보다 위다.
@@ -731,7 +733,8 @@ struct V1027ReplyWiringTests {
             "onStartReply:replyAction(message),onJumpToReply:{replyJump=ChatReplyJumpRequest(reply:$0)})",
             ".chatReplyHighlight(highlightedID==message.id)",
             "guardletid=awaitgroups.revealReplyOriginal(groupID,reply:request.reply),replyJump==requestelse{return}",
-            "ifletreply=groups.replyDraft(groupID){ChatReplyStrip(reply:reply){groups.cancelReply(groupID)}}",
+            "if!glass,letreply=groups.replyDraft(groupID){ChatReplyStrip(reply:reply){groups.cancelReply(groupID)}}",
+            "ifletreply=groups.replyDraft(groupID){ChatReplyStrip(reply:reply){groups.cancelReply(groupID)}.padding(.leading,8)",
             ".focused($composerFocused)", "composerFocused=true",
             "canUnhide:onUnhide!=nil,canReply:!isUnsent&&onStartReply!=nil)", "case.reply:returnonStartReply??{}",
             "privatevarreply:ChatReplyTo?{isUnsent||message.isHidden?nil:message.reply}",

@@ -85,23 +85,57 @@ struct MessagesTab: View {
 
 /// 〔새 디자인 3단계 · C11〕 탭 머리: '메시지' `type32` + 오른쪽 유리 원 둘(확성기 · 새 대화 — C05 44). 기호는 시스템 `megaphone` ·
 /// `square.and.pencil`(이모지는 글자색을 안 따라 다크 모드에서 혼자 튄다). 두 OS 판 같은 모양(내비 막대 도구 단추를 쓰지 않는다).
+/// 〔1.0.28 맑은 유리 A · iOS 26〕 오른쪽 원 둘 → 유리 캡슐 하나 [확성기 | 새 대화 | ⋯](각 44 · 기호 19 regular · 캡슐 안 좌우 4 · `label`).
+/// ⋯ 메뉴 항목 하나 '모두 읽음' — 안 읽은 게(1:1 ∪ 그룹 대화방) 없으면 **흐리게 남긴다**(사라지지 않는다 · 모바일 디자인 덧붙임 12-20).
+/// 머리 아래 '안 읽은 메시지 N' 줄과 [모두 읽음] 칩 줄은 iOS 26 에서 뺀다(`MessagesListView`). iOS 18 은 지금 그대로.
 private struct MessagesListHeader: View {
     let onMegaphone: () -> Void
     let onNewConversation: () -> Void
+    /// 안 읽은 게 있을 때만 값 — 없으면 ⋯ 안 '모두 읽음'이 꺼진다(iOS 26 캡슐만 쓴다).
+    var onMarkAllRead: (() -> Void)?
 
     var body: some View {
         ScreenHeader(AingTab.messages.title) {
-            HStack(spacing: 12) {
-                GlassCircleButton(systemImage: "megaphone", accessibilityLabel: MessagesListText.megaphone, action: onMegaphone)
-                GlassCircleButton(systemImage: "square.and.pencil", accessibilityLabel: MessagesListText.newConversation, action: onNewConversation)
+            if LiquidGlass.isAvailable {
+                HStack(spacing: 0) {
+                    Button(action: onMegaphone) { icon("megaphone") }
+                        .accessibilityLabel(Text(MessagesListText.megaphone))
+                    Button(action: onNewConversation) { icon("square.and.pencil") }
+                        .accessibilityLabel(Text(MessagesListText.newConversation))
+                    Menu {
+                        Button(MessagesListText.markAllRead, systemImage: "checkmark.circle") { onMarkAllRead?() }
+                            .disabled(onMarkAllRead == nil)
+                    } label: {
+                        icon("ellipsis")
+                    }
+                    .accessibilityLabel(Text(MessagesListText.more))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(MobileTheme.label)
+                .padding(.horizontal, 4)
+                .liquidGlass(in: Capsule()) { GlassBackground(shape: Capsule()) }
+            } else {
+                HStack(spacing: 12) {
+                    GlassCircleButton(systemImage: "megaphone", accessibilityLabel: MessagesListText.megaphone, action: onMegaphone)
+                    GlassCircleButton(systemImage: "square.and.pencil", accessibilityLabel: MessagesListText.newConversation, action: onNewConversation)
+                }
             }
         }
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 19, weight: .regular))
+            .frame(width: AingButtonMetrics.minimumTarget, height: AingButtonMetrics.minimumTarget)
+            .contentShape(Rectangle())
     }
 }
 
 enum MessagesListText {
     static let newConversation = "새 대화"
     static let megaphone = "확성기"
+    /// 〔1.0.28 맑은 유리 A〕 머리 캡슐의 ⋯(안에 '모두 읽음').
+    static let more = "더 보기"
     /// 안 읽은 대화(메시지 · 찌르기)를 한 번에 읽음으로(폰 1.0.18 — 맥 0.3.81 과 같은 글자).
     static let markAllRead = "모두 읽음"
     static let workingTitle = "지금 근무 중"
@@ -134,12 +168,15 @@ struct MessagesListView: View {
         // `MessagesStore.focusedPeerIDs` 하나다(차단 거르기도 거기서 한다).
         let focused = store.focusedPeerIDs
         let dividerLeading = MessagesThreadRow.dividerLeading(avatarSide: MobileAvatarScale.side(base: MessagesThreadRow.avatarBase, textScale: textScale))
+        let glass = LiquidGlass.isAvailable
         List {
             // 〔새 디자인 3단계〕 머리(C11) + '안 읽은 메시지 N' 한 줄(두 OS 같은 자리 — 예전 iOS 26 내비 부제 · iOS 18 목록 첫 줄을 하나로).
-            MessagesListHeader(onMegaphone: onMegaphone, onNewConversation: onNewConversation)
+            // 〔1.0.28 맑은 유리 A〕 iOS 26 은 머리 유리 캡슐 ⋯ 안에 '모두 읽음'(같은 동작 — 1:1 + 그룹 대화방) · '안 읽은 메시지 N' 줄과 칩 줄은 뺀다 · 머리 아래 10.
+            MessagesListHeader(onMegaphone: onMegaphone, onNewConversation: onNewConversation,
+                               onMarkAllRead: markAllReadAction(groupRooms: groupRooms))
                 .padding(.horizontal, -MobileTheme.sideMargin)
-                .cardListPlainRow(top: 0, bottom: 0)
-            if let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0)) {
+                .cardListPlainRow(top: 0, bottom: glass ? 10 : 0)
+            if !glass, let subtitle = MessagesListRules.subtitle(unreadCount: store.badgeCount + (store.context.links.groups?.chatUnreadAll ?? 0)) {
                 Text(subtitle)
                     .font(MobileTheme.type13)
                     .monospacedDigit()
@@ -168,7 +205,7 @@ struct MessagesListView: View {
             }
             if let groups = groupRooms {
                 // 1.0.20 B안 ④: [모두 읽음]은 맨 위(그룹 대화방 묶음 위) — 1:1 과 대화방을 함께 읽음으로(명세 11-1).
-                if !store.sortUnreadPeerIDs.isEmpty || groups.chatUnreadAll > 0 {
+                if !glass, !store.sortUnreadPeerIDs.isEmpty || groups.chatUnreadAll > 0 {
                     HStack {
                         Spacer(minLength: 0)
                         AingButton(MessagesListText.markAllRead, kind: .tinted, size: .sm) {
@@ -192,7 +229,7 @@ struct MessagesListView: View {
             } else {
                 // [모두 읽음] — 안 읽은 대화(메시지 ∪ 찌르기)가 있을 때만(대표 결정 11-10). 목록 머리 오른쪽 작은 단추.
                 // 그룹 대화방 묶음이 서면 위(묶음 위)로 올라간다.
-                if groupRooms == nil {
+                if groupRooms == nil, !glass {
                     if !store.sortUnreadPeerIDs.isEmpty {
                         HStack {
                             Spacer(minLength: 0)
@@ -249,6 +286,23 @@ struct MessagesListView: View {
         }
         .onAppear { store.listDidAppear() }
         .onDisappear { store.listDidDisappear() }
+    }
+
+    /// 〔1.0.28 맑은 유리 A〕 머리 ⋯ 안 '모두 읽음' — iOS 18 칩과 같은 조건 · 같은 동작(그룹 대화방 묶음이 서면 1:1 + 대화방, 아니면 1:1).
+    /// 안 읽은 게 없으면 nil(메뉴 항목이 흐려진다).
+    private func markAllReadAction(groupRooms: GroupsStore?) -> (() -> Void)? {
+        #if DEBUG
+        if MessagesDemoLaunch.forcesNothingUnread(isDemo: store.context.isDemo) { return nil }
+        #endif
+        if let groups = groupRooms {
+            guard !store.sortUnreadPeerIDs.isEmpty || groups.chatUnreadAll > 0 else { return nil }
+            return {
+                store.markAllConversationsRead()
+                groups.markAllChatsRead()
+            }
+        }
+        guard !store.sortUnreadPeerIDs.isEmpty else { return nil }
+        return { store.markAllConversationsRead() }
     }
 
     @ViewBuilder

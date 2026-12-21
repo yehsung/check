@@ -31,20 +31,25 @@ struct MessagesComposerView: View {
         let sendMetrics = MessagesComposerRules.sendButtonMetrics(scaledDiameter: Double(scaledSendDiameter))
         // 〔새 디자인 3단계 · C22〕 칸 = `surface` + 1pt `stroke` · 모서리 `radiusBand` 18(옛 22 캡슐).
         let fieldShape = RoundedRectangle(cornerRadius: MobileTheme.radiusBand, style: .continuous)
+        let glass = LiquidGlass.isAvailable
         VStack(alignment: .trailing, spacing: 6) {
             // 〔답장 · 대표 #d_dOJcVk1DWG3P〕 입력칸 바로 위 띠(집중 · 전송 안내 줄보다 위) — '○○님에게 답장' / 원글 한 줄 / ✕('답장 그만두기').
             // ✕ 는 띠만 내린다(쓰던 글은 그대로 · 보통 글로 보낸다). 메뉴 [답장]이 걸고 · 다른 말에 또 누르면 바뀌고 · 보내면 내려간다.
-            if let reply = store.replyDraft(for: peerID) {
+            // 〔1.0.28 맑은 유리 A〕 iOS 26 은 유리 알약 **안** 위쪽(아래 `glassRow`) — 따로 막대를 두지 않는다.
+            if !glass, let reply = store.replyDraft(for: peerID) {
                 ChatReplyStrip(reply: reply) { store.cancelReply(peerID: peerID) }
             }
             // 입력칸 위 한 줄(1.0.17): 집중 사유가 **먼저이고 늘 뜬다**(대표 요청 5 "미리 알 수 있게" — [보내기]가 흐린 까닭을 누르기 전에 말한다).
             // 전송 결과보다 앞인 까닭: 결과는 지난 일이고 사유는 지금 일이다(맥 `noticeLine` 과 같은 순서). 한 줄만 그린다 — 높이가 그대로다.
             // 〔1.0.25 · A03〕 내 집중이고 이 폰에서 끌 수 있으면 같은 자리에 '집중을 끄면 보낼 수 있어요 [끄기]'(안드로이드 판 10 WP-17).
+            // 〔1.0.28 맑은 유리 A〕 iOS 26 은 바닥 띠가 없어 대화가 밑으로 지나간다 — 이 줄 · 카운터도 떠 있는 유리에 얹는다(`floatingLine`).
             if MessagesFocusRules.showsOffAction(myFocus: store.myFocusMode, canToggle: store.canToggleFocusMode),
                store.focusBlock(for: peerID) == .myself {
                 MessagesFocusOffRow(messages: store)
+                    .floatingLine(glass)
             } else if let line = MessagesComposerRules.noticeLine(focus: store.focusBlock(for: peerID), sendNotice: store.sendNotices[peerID]) {
                 InlineNotice(text: line, kind: .warning)
+                    .floatingLine(glass)
             }
             if let counter {
                 Text(counter)
@@ -54,73 +59,46 @@ struct MessagesComposerView: View {
                     .fixedSize()
                     // 카운터는 곁 글자다 — 가장 큰 글자에서 입력칸 위를 먹지 않게 상한을 둔다(AX3 스크린샷 실측).
                     .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    .padding(.trailing, 8)
+                    .padding(.horizontal, glass ? 10 : 0)
+                    .padding(.vertical, glass ? 4 : 0)
+                    .liquidGlass(in: Capsule(), enabled: glass) { EmptyView() }
+                    .padding(.trailing, glass ? 0 : 8)
                     .accessibilityLabel(Text("\(counter.replacingOccurrences(of: "/", with: "자 중 "))자"))
             }
-            // 시안 B 04: 입력칸 하나(surface 캡슐 · 0.5pt 선) 안 오른쪽에 보내기 원. 흰 띠를 깔지 않는다 — 바탕과 같은 면에 입력칸만 뜬다.
-            // 이모티콘 버튼은 캡슐 **왼쪽 바깥**이다(1.0.12) — 캡슐 안에 넣으면 글자 시작점이 밀려 자리표시가 잘린다.
-            HStack(alignment: .bottom, spacing: 6) {
-                // [사진](폰 1.0.19) — 시스템 사진 고르기(권한 창 없음). 문이 닫힌 세션엔 서지 않는다(다음 대화 열기에 다시).
-                if store.showsPhotoButton(for: peerID) {
-                    photoButton(sendMetrics)
-                }
-                stickerButton(sendMetrics)
-                HStack(alignment: .bottom, spacing: 0) {
-                    ZStack(alignment: .topLeading) {
-                        MessagesComposerTextView(
-                            text: Binding(get: { store.draft(for: peerID) }, set: { store.setDraft($0, for: peerID) }),
-                            isComposing: $isComposing,
-                            height: $editorHeight,
-                            handle: editor
-                        )
-                        .frame(height: editorHeight)
-                        if draft.isEmpty && !isComposing {
-                            Text(MessagesComposerRules.placeholder)
-                                .font(.body)
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                                .foregroundStyle(MobileTheme.label3Text)
-                                .padding(.horizontal, MessagesComposerTextView.horizontalInset + 5)
-                                .padding(.vertical, MessagesComposerTextView.verticalInset)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                        }
+            if glass {
+                glassRow(draft: draft, overflowing: overflowing, sendMetrics: sendMetrics)
+            } else {
+                // 시안 B 04: 입력칸 하나(surface 캡슐 · 0.5pt 선) 안 오른쪽에 보내기 원. 흰 띠를 깔지 않는다 — 바탕과 같은 면에 입력칸만 뜬다.
+                // 이모티콘 버튼은 캡슐 **왼쪽 바깥**이다(1.0.12) — 캡슐 안에 넣으면 글자 시작점이 밀려 자리표시가 잘린다.
+                HStack(alignment: .bottom, spacing: 6) {
+                    // [사진](폰 1.0.19) — 시스템 사진 고르기(권한 창 없음). 문이 닫힌 세션엔 서지 않는다(다음 대화 열기에 다시).
+                    if store.showsPhotoButton(for: peerID) {
+                        photoButton(sendMetrics, glass: false)
                     }
-                    Button(action: send) {
-                        Group {
-                            if store.isSending {
-                                ProgressView().tint(MobileTheme.onChatAccentFill)
-                            } else {
-                                // 글리프는 원 지름에서 정한 고정 크기다 — `.body` 를 따르면 AX3 에서 화살촉이 원 밖으로 빠져 모양이 사라졌다.
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: CGFloat(sendMetrics.visibleGlyphSize), weight: .bold))
-                            }
-                        }
-                        // 켜짐 = 파랑 채움 · 흰 화살표(이 화면의 채운 버튼 하나) / 꺼짐 = 회색 칠 · 3단 기호(시안 `.b-send`).
-                        .foregroundStyle(sendLooksEnabled ? MobileTheme.onChatAccentFill : MobileTheme.label3)
-                        .frame(width: CGFloat(sendMetrics.visibleDiameter), height: CGFloat(sendMetrics.visibleDiameter))
-                        .background(Circle().fill(sendLooksEnabled ? MobileTheme.chatAccentFill : MobileTheme.fill))
-                        // 누르는 자리 = 44pt 이상(보이는 원은 입력칸 안의 작은 원).
-                        .frame(width: CGFloat(sendMetrics.diameter), height: CGFloat(sendMetrics.diameter))
-                        .contentShape(Rectangle())
+                    stickerButton(sendMetrics)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        editorField(draft: draft)
+                        sendButton(sendMetrics)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!sendEnabled)
-                    .accessibilityLabel(Text(store.isSending ? "보내는 중" : "보내기"))
+                    .background(fieldShape.fill(MobileTheme.surface))
+                    .overlay(
+                        fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1)
+                    )
                 }
-                .background(fieldShape.fill(MobileTheme.surface))
-                .overlay(
-                    fieldShape.strokeBorder(overflowing ? MobileTheme.danger : MobileTheme.stroke, lineWidth: 1)
-                )
             }
         }
         .padding(.horizontal, MobileTheme.sideMargin)
         .padding(.top, 6)
         .padding(.bottom, 8)
-        .background(MobileTheme.background.ignoresSafeArea(edges: .bottom))
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 바닥 바탕 띠를 깔지 않는다 — 대화가 입력 알약 밑으로 비쳐 흐른다(`safeAreaInset` 은 그대로).
+        .background { if !glass { MobileTheme.background.ignoresSafeArea(edges: .bottom) } }
         .sheet(isPresented: $stickerSheetShown) {
             MessagesStickerSheet(store: store, peerID: peerID)
         }
+        #if DEBUG
+        // 〔1.0.28〕 데모 장면(`-AingCheckDemoMessages sticker`) — 유리 시트 캡처용. 데모가 아니면 아무것도 안 한다.
+        .onAppear { if MessagesDemoLaunch.opensStickerSheet(isDemo: store.context.isDemo) { stickerSheetShown = true } }
+        #endif
         // 〔답장〕 [답장]을 누르면 덮개가 닫힌 뒤 입력칸에 커서를 둔다(키보드가 올라온다).
         .task(id: store.replyFocus) {
             guard let focus = store.replyFocus, focus.peerID == peerID else { return }
@@ -131,16 +109,95 @@ struct MessagesComposerView: View {
         }
     }
 
+    /// 〔1.0.28 맑은 유리 A · iOS 26〕 떠 있는 유리 알약 하나: [사진 '+' | 입력칸 | 아잉이 이모티콘 | 보내기] — 안쪽 좌우 4 · 위아래 2 · 모서리 26.
+    /// 입력칸 자체의 바탕 · 테는 없다(알약이 곧 입력칸). 답장 띠는 알약 안 위쪽. 글자 수를 넘으면 알약 테가 `danger`(지금 칸 테와 같은 뜻).
+    private func glassRow(draft: String, overflowing: Bool, sendMetrics: MessagesComposerRules.SendButtonMetrics) -> some View {
+        let pill = RoundedRectangle(cornerRadius: Self.glassPillRadius, style: .continuous)
+        let showsPhoto = store.showsPhotoButton(for: peerID)
+        return VStack(alignment: .leading, spacing: 0) {
+            if let reply = store.replyDraft(for: peerID) {
+                ChatReplyStrip(reply: reply) { store.cancelReply(peerID: peerID) }
+                    .padding(.leading, 8)
+                    .padding(.top, 4)
+            }
+            HStack(alignment: .bottom, spacing: 0) {
+                if showsPhoto {
+                    photoButton(sendMetrics, glass: true)
+                }
+                editorField(draft: draft)
+                    .padding(.leading, showsPhoto ? 0 : 8)
+                stickerButton(sendMetrics)
+                sendButton(sendMetrics)
+            }
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .liquidGlass(in: pill) { pill.fill(MobileTheme.surface) }
+        .overlay { if overflowing { pill.strokeBorder(MobileTheme.danger, lineWidth: 1).allowsHitTesting(false) } }
+    }
+
+    /// 유리 입력 알약 모서리(시안 A · 안드로이드 판 18 같은 값).
+    static let glassPillRadius: CGFloat = 26
+
+    /// 여러 줄 입력칸 + 자리표시(두 꼴이 같이 쓴다).
+    private func editorField(draft: String) -> some View {
+        ZStack(alignment: .topLeading) {
+            MessagesComposerTextView(
+                text: Binding(get: { store.draft(for: peerID) }, set: { store.setDraft($0, for: peerID) }),
+                isComposing: $isComposing,
+                height: $editorHeight,
+                handle: editor
+            )
+            .frame(height: editorHeight)
+            if draft.isEmpty && !isComposing {
+                Text(MessagesComposerRules.placeholder)
+                    .font(.body)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .foregroundStyle(MobileTheme.label3Text)
+                    .padding(.horizontal, MessagesComposerTextView.horizontalInset + 5)
+                    .padding(.vertical, MessagesComposerTextView.verticalInset)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// [보내기] 원(두 꼴이 같이 쓴다) — 켜짐 = 채운 대화 강조색 · 흰 화살표 / 꺼짐 = 회색 칠 · 3단 기호(시안 `.b-send`). 유리 위에서도 채움 그대로.
+    private func sendButton(_ sendMetrics: MessagesComposerRules.SendButtonMetrics) -> some View {
+        Button(action: send) {
+            Group {
+                if store.isSending {
+                    ProgressView().tint(MobileTheme.onChatAccentFill)
+                } else {
+                    // 글리프는 원 지름에서 정한 고정 크기다 — `.body` 를 따르면 AX3 에서 화살촉이 원 밖으로 빠져 모양이 사라졌다.
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: CGFloat(sendMetrics.visibleGlyphSize), weight: .bold))
+                }
+            }
+            .foregroundStyle(sendLooksEnabled ? MobileTheme.onChatAccentFill : MobileTheme.label3)
+            .frame(width: CGFloat(sendMetrics.visibleDiameter), height: CGFloat(sendMetrics.visibleDiameter))
+            .background(Circle().fill(sendLooksEnabled ? MobileTheme.chatAccentFill : MobileTheme.fill))
+            // 누르는 자리 = 44pt 이상(보이는 원은 입력칸 안의 작은 원).
+            .frame(width: CGFloat(sendMetrics.diameter), height: CGFloat(sendMetrics.diameter))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!sendEnabled)
+        .accessibilityLabel(Text(store.isSending ? "보내는 중" : "보내기"))
+    }
+
     /// 입력칸 왼쪽 바깥의 사진 버튼(폰 1.0.19). 고르면 줄인 뒤 미리 보기 시트가 뜬다(대화 화면 `.sheet(item:)`).
-    private func photoButton(_ metrics: MessagesComposerRules.SendButtonMetrics) -> some View {
+    /// 〔1.0.28 맑은 유리 A〕 유리 알약 안(`glass`)에서는 기호 `plus` 20 medium — 동작 · 접근성 이름('사진')은 그대로.
+    private func photoButton(_ metrics: MessagesComposerRules.SendButtonMetrics, glass: Bool) -> some View {
         PhotosPicker(selection: $pickedPhoto, matching: .images) {
             Group {
                 if store.photoPreparing {
                     ProgressView()
                 } else {
                     // 〔새 디자인 3단계 · C22〕 앞 부속 기호 22 · `label2` 한 색(꺼지면 `label3`).
-                    Image(systemName: "photo")
-                        .font(.system(size: 22, weight: .regular))
+                    Image(systemName: glass ? "plus" : "photo")
+                        .font(.system(size: glass ? 20 : 22, weight: glass ? .medium : .regular))
                         .foregroundStyle(store.canSendPhoto(to: peerID) ? MobileTheme.label2 : MobileTheme.label3)
                 }
             }
@@ -254,7 +311,7 @@ private struct MessagesStickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SheetHeader(AingStickerText.gridTitle, onClose: { dismiss() })
+            SheetHeader(AingStickerText.gridTitle, closeStyle: .liquid, onClose: { dismiss() })
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileTheme.space3) {
                     // 집중이 막고 있으면(1.0.17) 고르기 **전에** 그 사유가 선다(입력줄 사유 줄은 이 시트 뒤에 가린다). 고른 뒤의 한 줄보다 앞이다.
@@ -275,7 +332,8 @@ private struct MessagesStickerSheet: View {
                 .padding(.bottom, MobileTheme.space6)
             }
         }
-        .background(MobileTheme.background.ignoresSafeArea())
+        // 〔1.0.28 맑은 유리 A〕 iOS 26 은 시스템 시트 유리(불투명 바탕을 깔지 않는다) — 칸 모양은 그대로.
+        .liquidGlassSheetBackground()
         // 큰 글자에서 두 줄 그리드가 접히면 끌어올려 볼 수 있게 `.large` 도 둔다.
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -452,6 +510,22 @@ struct MessagesComposerTextView: UIViewRepresentable {
                 let binding = parent.$height
                 Task { @MainActor in binding.wrappedValue = target }
             }
+        }
+    }
+}
+extension View {
+    /// 〔1.0.28 맑은 유리 A〕 입력 알약 위 안내 한 줄(집중 사유 · 전송 결과): iOS 26 은 바닥 띠가 없어 대화가 밑으로 지나가므로
+    /// 떠 있는 유리 둥근 띠에 얹는다(글 또렷하게). iOS 18 은 지금 그대로(띠 위 맨 줄).
+    @ViewBuilder
+    func floatingLine(_ glass: Bool) -> some View {
+        if glass {
+            self
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .liquidGlass(in: RoundedRectangle(cornerRadius: 16, style: .continuous)) { EmptyView() }
+        } else {
+            self
         }
     }
 }

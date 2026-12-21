@@ -181,7 +181,8 @@ struct MessagesConversationView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // 〔1.0.28 맑은 유리 A〕 iOS 26 은 `safeAreaBar`(알약 밑 틈에 시스템 아래 흐림) · iOS 18 은 `safeAreaInset` 그대로.
+            .liquidGlassBottomBar {
                 MessagesComposerView(store: store, peerID: peerID)
             }
             // 〔답장〕 원글 부분을 눌렀다 — 대화에 있으면(없으면 지난 쪽을 상한까지 불러 보고) 그 말로 올라가 약 1초 밝힌다.

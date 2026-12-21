@@ -89,8 +89,10 @@ public enum AingRoute: Hashable, Sendable {
     }
 
     public static let scheme = "aingcheck"
-    /// 초대 링크를 내보내는 랜딩 도메인(연결 도메인 `applinks:aing-check.vercel.app` 과 같은 값). 이 호스트의 `/g/<코드>` 만 받는다.
-    public static let inviteHost = "aing-check.vercel.app"
+    /// 초대 링크를 받는 랜딩 도메인 둘(연결 도메인 `applinks:` 두 줄과 같은 값). 이 호스트들의 `/g/<코드>` 만 받는다.
+    /// 1.0.27 — 새 홈페이지 주소 `aing-check.com` 을 더한다(대표 #d_LCBeItklxsfC). 옛 주소는 이미 보낸 링크 때문에 남긴다.
+    /// `www.` 는 받지 않는다(바깥 주소로 308 만 하고, 앱 링크 확인은 넘기기를 따라가지 않는다) — 안드로이드 판 16 과 같은 판정 표.
+    public static let inviteHosts: Set<String> = ["aing-check.vercel.app", "aing-check.com"]
 
     /// 이 화면이 속한 탭.
     public var tab: AingTab {
@@ -119,10 +121,12 @@ public enum AingRoute: Hashable, Sendable {
         self = route
     }
 
-    /// `https://aing-check.vercel.app/g/<코드>`(끝 `/`·쿼리는 무시) → `.groupInvite`. 다른 호스트·경로·http 는 nil.
+    /// `https://aing-check.com/g/<코드>` · `https://aing-check.vercel.app/g/<코드>`(대소문자 · 끝 `/` · 쿼리 · `:443` 무시) → `.groupInvite`.
+    /// 다른 호스트(www · 꼬리 붙인 가짜 · 비슷한 이름) · 다른 포트 · 경로 · http 는 nil.
     private static func inviteRoute(_ url: URL) -> AingRoute? {
         guard url.scheme?.lowercased() == "https",
-              url.host(percentEncoded: false)?.lowercased() == inviteHost
+              let host = url.host(percentEncoded: false)?.lowercased(), inviteHosts.contains(host),
+              url.port == nil || url.port == 443
         else { return nil }
         let parts = url.path(percentEncoded: false).split(separator: "/").map(String.init)
         guard parts.count == 2, parts[0].lowercased() == "g", let code = safeID(parts[1]) else { return nil }

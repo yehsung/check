@@ -163,6 +163,8 @@ package enum NowText {
     package static let pcWorkCaption = "PC에서 연 근무예요 · 여기서 끝낼 수도 있어요"
     /// 알림이 꺼진 사람이 폰으로 근무 중일 때 — 확인 알림 없이 같은 시각표로 끝난다(서버 결정).
     package static let pushOffWarning = "알림이 꺼져 있어 확인 알림 없이 근무가 끝날 수 있어요"
+    /// 〔1.0.27 · 2번〕 근무 확인 알림을 눌렀는데 신호를 끝내 못 보냈다(안드로이드와 같은 글) — 연결이 돌아오면 다시 보낸다.
+    package static let workCheckUndelivered = "근무 확인을 보내지 못했어요. 연결되면 다시 보낼게요"
     /// 〔B4〕 설정 '근무' 묶음 머리(안드로이드 `NowText.settingsWorkSection` 과 같은 글).
     package static let settingsWorkSection = "근무"
     /// 〔B4〕 설정 '근무' 묶음 설명 줄 — 지금 탭 근무 단추 아래에서 옮겼다(두 폰 같은 자리 · 같은 글).
@@ -183,15 +185,47 @@ package enum NowText {
 /// 내 열린 근무를 어디서 열었는가(서버 `work_phone_*` 응답의 origin). 팀 상태 GET 에는 이 칸이 없다 — 공유 select 에 칸을
 /// 더하면 칸이 없는 서버에서 맥·폰 공용 폴링이 400 이 된다(지도 phonework-ios-client). 그래서 폰 RPC 응답으로만 안다.
 /// 〔B4 · 대표 #d_4ipI2nzxoLHP〕 근무 단추 아래 안내 — **최대 한 줄**(안드로이드 `NowWorkLines.notice` 와 같은 차례).
-/// ① 폰 근무 중 알림 꺼짐 경고 ② 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`) ③ 무소속(단추가 꺼진 까닭).
+/// ① 폰 근무 중 알림 꺼짐 경고 ② 〔1.0.27 · 2번〕 근무 확인 신호를 끝내 못 보냄(경고 · 근무 중일 때만)
+/// ③ 방금 누른 결과(시작 실패 · 소속 없음 등 — 스토어 `workNotice`)
+/// ④ 〔1.0.27 · 13번〕 근무 안 함일 때 저절로 끝난 언제 · 왜(`NowStore.autoEndLine` — 근무 중이면 오지 않는다) ⑤ 무소속(단추가 꺼진 까닭).
 /// 폰 · 맥 · PC 근무 설명 줄은 없다 — 설정 '근무' 묶음 설명(`NowText.settingsWorkFooter`).
 package enum NowWorkLines {
     package static func notice(hasNoTeam: Bool, working: Bool, origin: NowWorkOrigin, pushDenied: Bool,
-                               result: String?) -> (text: String, warning: Bool)? {
+                               result: String?, autoEnd: String? = nil, checkUndelivered: Bool = false) -> (text: String, warning: Bool)? {
         if working, origin == .phone, pushDenied { return (NowText.pushOffWarning, true) }
+        if working, checkUndelivered { return (NowText.workCheckUndelivered, true) }
         if let result { return (result, false) }
+        if !working, let autoEnd { return (autoEnd, false) }
         if hasNoTeam { return (NowText.workNeedsTeam, false) }
         return nil
+    }
+}
+
+/// 〔1.0.27 · 기능 조사 12-18 7번 · 대표 #d_WJWEMxsoQfXr〕 근무 단추 아래 한 줄과 그 글이 선 때.
+/// 예전엔 단추를 다시 누르기 전까지 지워지지 않아, 맥에서 근무를 끝낸 뒤에도 [근무 시작] 아래에 '근무를 시작했어요'가 남고 어제 안내가 오늘 보였다.
+package struct NowWorkNoticeEntry: Equatable, Sendable {
+    package var text: String
+    /// 글이 선 시각(앱 시계).
+    package var at: Date
+    /// 글이 선 때 근무 중이었나(방금 누른 근무 포함 — 카드와 같은 값).
+    package var working: Bool
+    /// 폰이 짐작한 자리비움 마감 안내(`NowText.idleClosed`) — 서버 자동 종료 한 줄(13번)이 오면 접는다.
+    package var isIdleClose: Bool
+
+    package init(text: String, at: Date, working: Bool, isIdleClose: Bool = false) {
+        self.text = text
+        self.at = at
+        self.working = working
+        self.isIdleClose = isIdleClose
+    }
+}
+
+/// 〔1.0.27 · 7번〕 단추 아래 안내가 지난 글인가 — 글이 선 뒤 근무 상태가 바뀌었거나(근무 중 ↔ 근무 안 함) KST 날이 바뀌었다.
+/// 13번 자동 종료 줄과 같은 한 줄 자리라, 지난 안내가 걷히면 그 자리에 자동 종료 줄(근무 안 함일 때)이 선다 — 둘이 겹치지 않는다.
+package enum NowWorkNoticeRules {
+    package static func isStale(_ entry: NowWorkNoticeEntry, workingNow: Bool, now: Date) -> Bool {
+        if entry.working != workingNow { return true }
+        return NowFormat.kst.startOfDay(for: entry.at) != NowFormat.kst.startOfDay(for: now)
     }
 }
 
@@ -221,12 +255,22 @@ package struct NowPhoneSession: Equatable, Sendable {
     package var checkAt: Date?
     /// 확인 임계(초 — 시작 응답 `check_after_seconds`).
     package var checkAfterSeconds: Int?
+    /// 〔1.0.27 · 5번〕 확인 알림 뒤 유예(초 — 응답 `grace_seconds`, 없으면 서버 기본 10분).
+    package var graceSeconds: Int?
 
-    package init(id: String, origin: NowWorkOrigin, checkAt: Date? = nil, checkAfterSeconds: Int? = nil) {
+    package init(id: String, origin: NowWorkOrigin, checkAt: Date? = nil, checkAfterSeconds: Int? = nil, graceSeconds: Int? = nil) {
         self.id = id
         self.origin = origin
         self.checkAt = checkAt
         self.checkAfterSeconds = checkAfterSeconds
+        self.graceSeconds = graceSeconds
+    }
+
+    /// 〔1.0.27 · 기능 조사 12-18 5번〕 폰이 연 근무가 늦어도 끝나는 때 — 다음 확인 시각 + 유예(서버 `phone_work__process` 가 그때 소급 마감한다).
+    /// 위젯이 이 시각에서 센 시간을 멈춘다. 폰이 연 근무가 아니거나 확인 시각을 모르면 nil.
+    package var latestEnd: Date? {
+        guard origin == .phone, let checkAt else { return nil }
+        return checkAt.addingTimeInterval(TimeInterval(graceSeconds ?? 600))
     }
 }
 

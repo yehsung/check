@@ -168,6 +168,8 @@ import Testing
             "message", "gomoku_invite", "feedback_reply", "work_check",
             "team_chat", "team_join_request", "team_join_result", "chess_invite", "tetris_invite", "reversi_invite",
             "crossy_duel_invite", "alkkagi_invite", "rummy_invite", "mahjong_invite",
+            "feedback_admin",   // 〔1.0.27 · A12〕 운영자 제보 알림(확성기와 무관)
+            "report_done",      // 〔1.0.27 · A09〕 신고 검토 마침(확성기와 무관)
         ], "확성기용 PushKind 를 만들었다")
 
         let object = try #require(try JSONSerialization.jsonObject(with: Self.megaphonePushJSON(megaphoneID: "mg")) as? [String: Any])

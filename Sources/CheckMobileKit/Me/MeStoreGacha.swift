@@ -74,7 +74,10 @@ extension MeStore {
 
     /// 이 빌드의 카드 이름(모르는 id 는 nil — 코어가 내장 이름 · id 로 채운다).
     nonisolated static func gachaDisplayName(_ id: String) -> String? {
-        MeCharacterCards.isKnown(id) ? MeCharacterCards.displayName(for: id) : nil
+        if MeCharacterCards.isKnown(id) { return MeCharacterCards.displayName(for: id) }
+        // 〔1.0.27 · 눈사람 잠긴 칸〕 원격 그림 캐릭터(눈사람 아잉이)는 폰 카드 표 · 번들 목록에 없다 — 선언의 이름을 쓴다.
+        // 없으면 상점 · 캐릭터 고르기 타일에 'aing_snowman' 이 그려졌다(12-18 실제 화면 캡처에서 찾음).
+        return RemoteArtCharacters.entry(id)?.displayName
     }
 
     // MARK: 뽑기

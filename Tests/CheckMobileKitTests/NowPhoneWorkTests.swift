@@ -43,7 +43,8 @@ import Testing
         #expect(touches(h).first?.method == "POST")
         #expect(touches(h).first?.bodyText == "{}", "생존 신호에 클라 시각·세션이 실렸다")
         #expect(h.store.phoneSession == NowPhoneSession(id: "s1", origin: .phone,
-                                                        checkAt: ISO8601DateFormatter().date(from: "2026-09-17T07:35:00Z")))
+                                                        checkAt: ISO8601DateFormatter().date(from: "2026-09-17T07:35:00Z"),
+                                                        graceSeconds: 600))
         let card = try #require(h.store.myCard(now: h.clock.now))
         #expect(card.origin == .phone && card.stateText == NowText.workingOnPhone)
         #expect(h.store.showsWorkControl && h.store.isMyWorkOpen)
@@ -132,6 +133,8 @@ import Testing
         {"status":"ok","session":{"id":"s9","started_at":"2026-09-17T05:05:00+00:00","ended_at":null,"origin":"phone"},
          "server_now":"2026-09-17T05:05:00+00:00","check_after_seconds":9000,"grace_seconds":600,"wallet":{"ruby_balance":7}}
         """#, delay: 0.05))
+        // 〔1.0.27 · 7번〕 시작 뒤 팀 상태는 나를 근무 중으로 준다 — 단추 아래 안내는 그 상태를 따른다(근무 안 함으로 읽히면 '시작했어요'를 걷는다).
+        h.server.override("work_statuses", .json(NowHarness.statuses(meSeen: "2026-09-17T05:05:00Z")))
         let statusesBefore = h.requests("work_statuses").count
         let reloadsBefore = h.widgetReloadCount
         async let first: Void = h.store.clockIn()
@@ -191,6 +194,8 @@ import Testing
         await h.launch()
         await activateAndTouch(h)
         let reloadsBefore = h.widgetReloadCount
+        // 〔1.0.27 · 7번〕 종료 뒤 팀 상태는 나를 근무 안 함으로 준다 — 단추 아래 안내는 그 상태를 따른다.
+        h.server.override("work_statuses", .json(NowHarness.idleStatuses))
         await h.store.clockOut()
         let stops = h.requests("rpc.work_phone_stop")
         #expect(stops.count == 1)
@@ -324,6 +329,7 @@ import Testing
         {"status":"ok","resumed":true,"session":{"id":"s8","started_at":"2026-09-17T04:10:00+00:00","ended_at":null,"origin":"phone"},
          "server_now":"2026-09-17T05:05:00+00:00","check_after_seconds":9000,"grace_seconds":600}
         """#))
+        h.server.override("work_statuses", .json(NowHarness.statuses(meSeen: "2026-09-17T05:05:00Z")))   // 〔1.0.27 · 7번〕 이어 연 뒤 근무 중
         await h.store.clockIn()
         #expect(h.store.workNotice == NowText.workResumed)
         #expect(h.store.phoneSession?.id == "s8", "이어 연 세션(같은 id)을 쥐지 않았다")

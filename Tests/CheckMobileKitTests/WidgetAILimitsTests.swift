@@ -327,7 +327,8 @@ struct WidgetAILimitsTests {
         // ★ 다른 세 위젯의 정책은 **그대로**다(공급자가 둘로 갈렸다는 소스 계약 포함).
         #expect(near.count == 16 && near.last == Self.now.addingTimeInterval(900))
         let widgets = try IntegrationContractTests.code("Sources/CheckWidgetsKit/Widgets/AingWidgets.swift")
-        #expect(widgets.contains("AingWidgetTimelinePlan.entryDates(now: now)"), "다른 세 위젯의 칸이 바뀌었다")
+        // 〔1.0.27 · 5번〕 다른 세 위젯은 같은 1분 칸 계획에 멈춤 때 칸만 더한다(V1027WidgetStopTests) — 리밋의 지평 밖 꼬리는 여전히 안 번진다.
+        #expect(widgets.contains("AingWidgetTimelinePlan.entryDates(now: now, stops: stops)"), "다른 세 위젯의 칸이 바뀌었다")
         #expect(!widgets.contains("AingWidgetLimitsTimelinePlan"), "리밋 계획이 다른 세 위젯에 번졌다")
         let limits = try IntegrationContractTests.code("Sources/CheckWidgetsKit/Widgets/AingLimitsWidget.swift")
         #expect(limits.contains("AingWidgetLimitsTimelinePlan.entryDates(now: now)"),

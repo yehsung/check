@@ -30,11 +30,14 @@ package struct PushPrefs: Codable, Equatable, Sendable {
     package var alkkagiInvite: Bool?
     package var rummyInvite: Bool?
     package var mahjongInvite: Bool?
+    /// 〔아이폰 1.0.27 · A09〕 신고 검토 마침(`report_done`). 앱에 따로 줄이 없다 — '제보 답장' 줄이 `feedbackReply` 와 함께 쓴다.
+    /// nil 이면 키째 빠진다(지금 바이트 그대로). 서버 `set_push_prefs` 가 이 키를 모르면 조용히 버린다(오류 아님).
+    package var reportDone: Bool?
 
     package init(message: Bool = true, gomokuInvite: Bool = true, feedbackReply: Bool = true, teamChat: Bool? = nil,
                  teamJoinRequest: Bool? = nil, teamJoinResult: Bool? = nil, chessInvite: Bool? = nil, tetrisInvite: Bool? = nil,
                  reversiInvite: Bool? = nil, crossyDuelInvite: Bool? = nil, alkkagiInvite: Bool? = nil, rummyInvite: Bool? = nil,
-                 mahjongInvite: Bool? = nil) {
+                 mahjongInvite: Bool? = nil, reportDone: Bool? = nil) {
         self.message = message
         self.gomokuInvite = gomokuInvite
         self.feedbackReply = feedbackReply
@@ -48,6 +51,7 @@ package struct PushPrefs: Codable, Equatable, Sendable {
         self.alkkagiInvite = alkkagiInvite
         self.rummyInvite = rummyInvite
         self.mahjongInvite = mahjongInvite
+        self.reportDone = reportDone
     }
 
     package init(from decoder: Decoder) throws {
@@ -65,6 +69,7 @@ package struct PushPrefs: Codable, Equatable, Sendable {
         alkkagiInvite = try? c.decodeIfPresent(Bool.self, forKey: .alkkagiInvite)
         rummyInvite = try? c.decodeIfPresent(Bool.self, forKey: .rummyInvite)
         mahjongInvite = try? c.decodeIfPresent(Bool.self, forKey: .mahjongInvite)
+        reportDone = try? c.decodeIfPresent(Bool.self, forKey: .reportDone)
     }
 
     /// 그룹 대화방 알림이 켜져 있나(키가 없으면 켜짐 — 서버 기본값).

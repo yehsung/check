@@ -29,16 +29,17 @@ struct V1026GameSwitchPhoneTests {
 
     // MARK: - 1. 칸 키
 
-    @Test("칸 키 — 18칸이 서로 다른 키 · 모으면 계약 18키 · `.duel` → `_duel` · 그룹 잠그기 키(blockKey)와 갈린다")
+    @Test("칸 키 — 19칸이 서로 다른 키 · 모으면 계약 20키에서 옛 앱용 hill 을 뺀 19 · `.duel` → `_duel` · 그룹 잠그기 키(blockKey)와 갈린다")
     func tileKeys() {
         let keys = GamesHubCatalog.entries.compactMap(\.switchKey)
-        #expect(GamesHubCatalog.entries.count == 18 && keys.count == 18, "키 없는 칸이 있다")
-        #expect(Set(keys).count == 18, "두 칸이 같은 키다")
-        // 〔맥 0.4.9 가지〕 공용 계약에 탱크 1:1(`tank_duel` — 맥 0.4.9 몫)이 먼저 들어왔다. 아이폰 탱크 1:1 칸은 1.0.27 가지(games/tank-into-1027-1218)가
-        // 붙이며 그 가지는 이 줄을 19칸 · 계약 전부로 바꾼다 — 그때까지 폰 칸 키 = 계약에서 탱크 1:1 을 뺀 18키.
-        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스 — 공용 CheckCore) · 키 hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
-        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.tankDuel, .hill]), "칸 키 ≠ 계약 20키 − 탱크 1:1 − hill")
+        // 〔12-18〕 아잉 탱크 1:1 칸(`tank.duel` → `tank_duel`)이 붙어 19.
+        #expect(GamesHubCatalog.entries.count == 19 && keys.count == 19, "키 없는 칸이 있다")
+        #expect(Set(keys).count == 19, "두 칸이 같은 키다")
+        // 〔12-19〕 혼자 언덕 칸은 hill_stunt(묘기 코스) — hill 은 옛 맥 고전 코스 숨김용이라 칸이 없다.
+        #expect(Set(keys) == Set(GameSwitchKey.allCases).subtracting([.hill]), "칸 키 ≠ 계약 20키 − hill")
         #expect(GamesHubCatalog.entry("hill")?.switchKey == .hillStunt)
+        #expect(GamesSwitchRules.key(AingRoute.MiniGame.hill) == .hillStunt)
+        #expect(GamesHubCatalog.entry("tank.duel")?.switchKey == .tankDuel)
         #expect(GamesHubCatalog.entry("tetris.duel")?.switchKey == .tetrisDuel)
         #expect(GamesHubCatalog.entry("crossy.duel")?.switchKey == .crossyDuel)
         #expect(GamesHubCatalog.entry("hill.duel")?.switchKey == .hillDuel)
@@ -137,7 +138,7 @@ struct V1026GameSwitchPhoneTests {
         let harness = GamesHarness(label: "switch-takedown")
         await harness.signIn()
         let games = harness.games
-        let takenDown = ["hill", "hill.duel", "tank", "bump_soccer", "yut", "tug"]
+        let takenDown = ["hill", "hill.duel", "tank", "bump_soccer"]  // 〔12-18〕 윷 · 줄다리기는 다시 엶(#d_uplcKyndgOiX)
         // 서버가 새 게임 셋을 다시 켠 날(모두 켜짐) — 이 빌드엔 그 게임들의 고친 판이 없으므로 그대로 숨는다.
         await serve(harness, off: [])
         let on = ids(games)

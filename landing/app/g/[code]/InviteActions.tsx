@@ -67,7 +67,7 @@ export function InviteActions({ code, showCode, siteHost }: InviteActionsProps) 
         </div>
         {showCode ? (
           <>
-            <p className="t-small mt-6 max-w-[36em] text-ink-2">{INVITE_COPY.phoneHow}</p>
+            <p className="t-small mt-6 max-w-[36em] text-ink-2">{INVITE_COPY.androidHow}</p>
             <CodeBox code={code} />
           </>
         ) : null}

@@ -35,6 +35,8 @@ struct MeTab: View {
                     case .signedInDevices: MeSignedInDevicesView(store: store)
                     case .weeklyGoal:
                         if let now = store.context.links.now { MeWeeklyGoalView(goal: now.weeklyGoal, teamID: now.weeklyGoalTeamID) }
+                    case .focusSchedule:
+                        if let messages = store.context.links.messages { MeFocusScheduleView(messages: messages) }
                     }
                     }
                     .pushedBarFollowsAppScheme()

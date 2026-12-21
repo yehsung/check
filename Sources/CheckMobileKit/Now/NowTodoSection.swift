@@ -27,6 +27,7 @@ struct NowTodoSection: View {
         Section {
             inputRow
                 .cardSegmentRow(.of(index: 0, count: rowCount), dividerLeading: Self.textLeading)
+                .id(NowTab.todoSectionID)
             if isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(NowText.todoEmptyTitle)

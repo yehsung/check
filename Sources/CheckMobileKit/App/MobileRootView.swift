@@ -10,6 +10,8 @@ import SwiftUI
 public struct MobileRootView: View {
     private let model: MobileAppModel
     @Environment(\.scenePhase) private var scenePhase
+    /// 〔1.0.27 · A06〕 말풍선 꾹 누르기 덮개 — 탭 · 내비 머리까지 덮어야 해서 루트가 쥔다(대화 화면 둘이 환경으로 받아 띄운다).
+    @State private var press = ChatPressPresenter()
 
     public init(model: MobileAppModel) {
         self.model = model
@@ -17,6 +19,9 @@ public struct MobileRootView: View {
 
     public var body: some View {
         content
+            // 〔1.0.27 · A06〕 덮개는 맨 위(탭 · 머리 · 입력줄 위)에 — 전체 화면 덮개(fullScreenCover)로 띄우면 뒤 대화가 내려간다.
+            .overlay { ChatPressHost(presenter: press) }
+            .environment(press)
             .tint(MobileTheme.accent)
             // 스크롤한 내용이 접힌 내비 머리 뒤로 비치지 않게 — 앱 전체에 한 번 건다(스크롤 뷰로 내려간다).
             .opaqueNavigationEdge()
@@ -34,9 +39,11 @@ public struct MobileRootView: View {
                 applyScenePhase(scenePhase)
             }
             .onChange(of: scenePhase) { _, phase in
+                if phase == .background { press.dismiss() }
                 applyScenePhase(phase)
             }
             .onOpenURL { url in
+                press.dismiss()
                 model.handleOpenURL(url)
             }
     }
@@ -159,6 +166,8 @@ struct MobileTabsView: View {
         }
         // 사람 아바타(사진 → 착용 캐릭터 → 이니셜)가 찾는 캐릭터 한 표 — 탭 다섯과 그 위에 뜨는 시트가 모두 이어받는다.
         .environment(\.appUserCharacters, model.characters.directory)
+        // 〔1.0.27 · A15〕 정지로 막혔다는 한 줄 옆 [이의 신청] — 탭 다섯과 그 위 시트가 이어받는다(`InlineNotice` 가 읽는다).
+        .environment(\.suspensionAppeal, SuspensionAppealAction { [model] in model.openSuspensionAppeal() })
         // 탭을 바꿀 때 표를 60초 스로틀로 다시 묻는다(새 폴링 없음 — 기존 갱신 시점에 얹는다).
         .onChange(of: router.selectedTab) { _, _ in
             model.tabDidChange()

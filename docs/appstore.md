@@ -14,7 +14,7 @@
 | 번들 ID | `com.yehsung.aingcheck` | `ios/project.yml:100`, `Sources/CheckMobileShared/CheckMobileIdentifiers.swift:10` |
 | 위젯 확장 번들 ID | `com.yehsung.aingcheck.widgets` | `ios/project.yml:181`, `CheckMobileIdentifiers.swift:12` |
 | 표시 이름 | `아잉체크` | `ios/project.yml:71, 167`, `ios/App/Info.plist`·`ios/Widgets/Info.plist`(CFBundleDisplayName), `Sources/CheckMobileShared/CheckMobileIdentifiers.swift`(`appDisplayName` — 앱 안 문구가 읽는 한 벌) |
-| 버전 · 빌드 | `1.0.26` · `43` | `ios/project.yml:30-31`, `Sources/CheckMobileKit/App/MobileAppInfo.swift:5-8` |
+| 버전 · 빌드 | `1.0.27` · `44` | `ios/project.yml:30-31`, `Sources/CheckMobileKit/App/MobileAppInfo.swift:5-8` |
 | 팀 ID | `<팀 ID>` | `ios/project.yml:23` |
 | 지원 기기 · OS | iPhone 전용(`TARGETED_DEVICE_FAMILY: "1"`) · iOS 18.0 이상 · 세로 방향(**아잉 큐브 판 화면만 가로** — 1.0.16 부터 Info.plist 가 가로 둘을 선언하고 그 화면만 돌린다, `GamesRummyOrientationRule`) | `ios/project.yml:26, 104`, `:15-16, 27`, `:75-76`; `Package.swift:9` |
 | 백그라운드 모드 | `remote-notification` 하나 | `ios/project.yml:78-79` |
@@ -319,8 +319,8 @@ ASC 에 올라가 있는 값(2026-10-23 읽음, 32자): `근무,팀,타이머,�
 | --- | --- | --- |
 | 개인정보 처리방침 URL | `https://yehsung.github.io/check/privacy` (GitHub Pages — `docs/privacy.md`) | 앱 안에도 있다: 나 → 설정 → 「개인정보 처리방침」 행(`MeText.privacyPolicyURL`) · 가입 화면(`MobileSignUpStore.privacyURL`). 1.0.17 개정(대국·집중 사실 — 대표 답 #d_x57oDD1VwQ1y)은 **폰 출시 날** main 푸시로 게시한다 |
 | 이용약관 | `https://yehsung.github.io/check/terms` | 나 → 설정 → 「이용약관」 행(`MeText.termsOfServiceURL`) |
-| 지원 URL | 1.0.16 까지 `https://yehsung.github.io/check/` → **1.0.17 제출 때 `https://aing-check.vercel.app`**(랜딩 첫 화면) | 대표 결정 2026-11-03 #d_ON6kUqxzfy9m 원문: "랜딩 첫 화면으로 바꾸기"(ASC 한 칸. 그 화면엔 연락처·신고 약속이 없어 푸터를 한 번 거쳐야 함). 바꾸는 순서와 심사 메모 한 문장은 §3.1 |
-| 마케팅 URL | 1.0.17 제출 때 `https://aing-check.vercel.app` | 대표 결정 #d_JgbxZbRY8q3j(§3.1) |
+| 지원 URL | 1.0.16 까지 `https://yehsung.github.io/check/` → 1.0.17 제출 때 `https://aing-check.vercel.app`(랜딩 첫 화면) → **1.0.27 제출 때 `https://aing-check.com`**(새 홈페이지 주소 · 같은 첫 화면) | 대표 결정 2026-11-03 #d_ON6kUqxzfy9m 원문: "랜딩 첫 화면으로 바꾸기"(ASC 한 칸. 그 화면엔 연락처·신고 약속이 없어 푸터를 한 번 거쳐야 함). 바꾸는 순서와 심사 메모 한 문장은 §3.1. 새 주소는 대표 결정 2026-12-17 #d_LCBeItklxsfC 원문: "다음 폰 판에 새 주소를 넣고, 스토어 등록 정보 주소도 바꾸기" — 1.0.27 버전을 만든 직후(PREPARE_FOR_SUBMISSION) 버전 현지화 ko 에 PATCH |
+| 마케팅 URL | 1.0.17 제출 때 `https://aing-check.vercel.app` → **1.0.27 제출 때 `https://aing-check.com`** | 대표 결정 #d_JgbxZbRY8q3j(§3.1) · 새 주소 #d_LCBeItklxsfC |
 
 ### 4.2 첫 출시 전 비교 (2026-09-18 기록 — 지금 사실이 아니다)
 

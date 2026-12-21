@@ -598,6 +598,22 @@ package enum GroupsRules {
         query.isEmpty ? GroupsText.findEmptyAll : GroupsText.findEmptySearch
     }
 
+    // MARK: 지금 탭 '혼자서도 돼요'(1.0.27 · 6번 · 20번)
+
+    /// 〔1.0.27 · 6번 · 대표 #d_yIFarIKYxtnP〕 '혼자서도 돼요' 카드를 세우는가 — 이 로그인에서 내 그룹 목록을 **받은 뒤**(빈 목록 포함)에만.
+    /// 받기 전 · 받기 실패를 '그룹 없음'으로 읽으면 그룹에 든 사람에게 앱을 켤 때마다 카드가 잘못 떴다(실패면 최대 5분 남음).
+    /// 안드로이드 `NowScreen` 의 `groupsLoaded == true` 와 같은 문 — 받기 전에는 그룹 카드 자리에 아무것도 그리지 않는다.
+    package static func showsSoloCard(itemsLoaded: Bool, hasGroups: Bool) -> Bool {
+        itemsLoaded && !hasGroups
+    }
+
+    /// 든 그룹이 없고 살아 있는(아직 답 없는) 가입 요청이 있으면 카드 맨 위 한 줄 — 가장 최근 요청의 그룹 이름 + 나머지 수(안드로이드 판 16 과 같은 규칙).
+    /// 그룹이 있거나 요청이 없으면 nil(줄 없음). 값은 '내 그룹' 시트가 그리는 `outgoingRequests` 그대로다.
+    package static func soloPendingLine(hasGroups: Bool, requests: [GroupOutgoingRequestState]) -> String? {
+        guard !hasGroups, let latest = requests.max(by: { $0.createdAt < $1.createdAt }) else { return nil }
+        return GroupsText.soloPendingLine(latest.name, others: requests.count - 1)
+    }
+
     // MARK: 나 탭(보완 4 · 명세 13)
 
     /// 프로필 카드 소속 줄: 고른 그룹 이름(+ "외 n") · 그룹이 0개면 "그룹 없음".

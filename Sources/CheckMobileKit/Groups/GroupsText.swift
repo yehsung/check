@@ -29,6 +29,15 @@ package enum GroupsText {
 
     // 그룹이 없을 때(보완 (2))
     package static let soloTitle = "혼자서도 돼요"
+    /// 〔1.0.27 · 20번 · 대표 #d_vnQh4V5j2mGO〕 든 그룹 없이 가입 승인을 기다릴 때 '혼자서도 돼요' 카드 맨 위 한 줄 — 안드로이드 판 16 과 같은 글:
+    /// 하나면 '○○ 그룹 승인 기다리는 중', 둘 이상이면 '○○ 그룹 외 N곳 승인 기다리는 중'(○○ = 가장 최근 요청 · N = 나머지 수).
+    /// 이름이 비면 '그룹 승인 기다리는 중' · 여럿이면 '그룹 N곳 승인 기다리는 중'(N = 전부 — 이름 없는 '그룹 외'는 읽히지 않는다).
+    package static func soloPendingLine(_ groupName: String, others: Int = 0) -> String {
+        let name = groupName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let others = max(0, others)
+        if name.isEmpty { return others == 0 ? "그룹 승인 기다리는 중" : "그룹 \(others + 1)곳 승인 기다리는 중" }
+        return others == 0 ? "\(name) 그룹 승인 기다리는 중" : "\(name) 그룹 외 \(others)곳 승인 기다리는 중"
+    }
     package static let soloLines = [
         "근무 기록 · 할 일 · 미니게임 · 루비는 지금처럼 쓸 수 있어요",
         "그룹에 들면 같이 일하는 사람과 근무 · 대화방 · 순위를 함께 봐요",

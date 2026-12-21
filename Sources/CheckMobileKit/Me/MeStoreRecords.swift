@@ -34,6 +34,7 @@ extension MeStore {
         do {
             let rows = try await context.withMobileSessionRetry { session in
                 // 주별 근무 리듬(폰 1.0.18)이 서비스 첫 주까지 넘겨보므로 세션만 그날부터 받는다(토큰 일별은 아래에서 since 그대로 — 맥과 같다).
+                // 〔1.0.27 · B47〕 코어 조회가 저절로 끝난 까닭(`auto_closed_reason`)도 함께 받는다(맥과 같은 select · 내 행만).
                 try await service.fetchMySessions(accessToken: session.accessToken, userID: session.userID, since: min(since, MeText.rhythmHistoryStart))
             }
             guard generation == context.generation, isCurrent("records", serial) else { return }

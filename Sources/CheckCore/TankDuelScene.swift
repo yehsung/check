@@ -13,6 +13,19 @@ package nonisolated struct TankDuelScene: Equatable, Sendable {
         package var theirsCaption: String
         package var scoreUnknown: Bool
         package var hidesScore: Bool
+
+        package init(outcome: TankDuelOutcome, mine: Int64, theirs: Int64, reason: String, footnote: String, headline: String? = nil,
+                     theirsCaption: String, scoreUnknown: Bool, hidesScore: Bool) {
+            self.outcome = outcome
+            self.mine = mine
+            self.theirs = theirs
+            self.reason = reason
+            self.footnote = footnote
+            self.headline = headline
+            self.theirsCaption = theirsCaption
+            self.scoreUnknown = scoreUnknown
+            self.hidesScore = hidesScore
+        }
     }
 
     package var picture: TankDuelPicture?

@@ -37,7 +37,13 @@ package final class MobileFirstRunGuideStore {
     }
 
     package func isPending(_ accountID: String?) -> Bool {
-        MobileFirstRunGuideRules.pending(stored: pendingUserID, accountID: accountID)
+        #if DEBUG
+        // 〔1.0.27 · 11번〕 캡처 전용(`-AingCheckDemo1027 firstrun-3`) — 데모 계정에게 첫 안내를 세운다.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "-AingCheckDemo1027"), arguments.indices.contains(index + 1),
+           arguments[index + 1].hasPrefix("firstrun") { return true }
+        #endif
+        return MobileFirstRunGuideRules.pending(stored: pendingUserID, accountID: accountID)
     }
 
     /// 이 기기에서 방금 새 계정이 생겼다(이메일 가입 · 소셜 첫 로그인의 별명 마침).
@@ -73,7 +79,8 @@ package enum MobileFirstRunGuideText {
         Page(key: "group", symbol: "person.2.fill", working: false, title: "그룹에 들어가요",
              body: "초대 코드를 넣거나 공개 그룹을 찾아 들어가면 함께 일하는 사람들이 지금 탭에 보여요."),
         Page(key: "message", symbol: "bubble.left.fill", working: false, title: "메시지를 주고받아요",
-             body: "1:1 대화와 그룹 대화방에서 이야기하고, 콕 찔러 가볍게 인사할 수 있어요."),
+             // 〔1.0.27 · 11번 · 대표 #d_mlRZdHuPcjhq〕 폰에는 콕을 보내는 곳이 없다 — '맥 앱에서'로(F12 '맥에서 할 수 있어요'와 같은 뜻 · 안드로이드와 같은 글).
+             body: "1:1 대화와 그룹 대화방에서 이야기하고, 맥 앱에서는 콕 찔러 가볍게 인사할 수 있어요."),
         Page(key: "notify", symbol: "bell.fill", working: false, title: "알림을 켜 두세요",
              body: "새 메시지와 대결 신청, 근무 확인 알림을 놓치지 않아요."),
     ]

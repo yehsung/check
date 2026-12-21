@@ -24,6 +24,10 @@ struct MeSignedInDevicesView: View {
                 if let notice = store.signedInDevicesNotice {
                     InlineNotice(text: notice, kind: store.signedInDevicesNoticeIsError ? .error : .info)
                 }
+                // 〔1.0.27 · 9번〕 이 화면의 [로그아웃]에서 근무를 끝내지 못해 멈췄다.
+                if let notice = store.signOutNotice {
+                    InlineNotice(text: notice, kind: .error)
+                }
                 if let devices = store.signedInDevices {
                     InsetGroup {
                         ForEach(Array(devices.enumerated()), id: \.element.id) { index, device in
@@ -57,18 +61,9 @@ struct MeSignedInDevicesView: View {
             )
         }
         // 이 기기 [로그아웃] — 설정의 로그아웃과 같은 확인 · 같은 길(서버 빼기를 부르지 않는다).
+        // 〔1.0.27 · 9번〕 근무 중이면 세 갈래 — 설정과 같은 시트(`MeSignOutConfirm`).
         .sheet(isPresented: $confirmingSignOut) {
-            AingConfirmSheet(
-                title: MeText.signOutConfirmTitle,
-                message: MeText.signOutConfirmMessage,
-                confirmTitle: MeText.signOut,
-                cancelTitle: SignedInDeviceText.cancel,
-                onConfirm: {
-                    confirmingSignOut = false
-                    Task { await store.signOut() }
-                },
-                onCancel: { confirmingSignOut = false }
-            )
+            MeSignOutConfirm(store: store, cancelTitle: SignedInDeviceText.cancel) { confirmingSignOut = false }
         }
     }
 

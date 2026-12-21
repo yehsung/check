@@ -103,6 +103,8 @@ import Testing
     /// 데모 라우트(`MobileDemo` 머리 주석 · SPEC-ios-build §1-8)와 탭 작업자가 더한 결과 장면.
     static let demoRoutes = [
         "now",
+        // 아잉 탱크 1:1 로비(폰 1.0.27 — 출시 전 실제 화면 캡처 · `MobileDemoTankDuelRoute`). 판 진행 · 결과는 픽스처 없이 기기 안 판이라 장면 폴더가 없다.
+        "games/tank-duel",
         // 서버 상태 장면(`update` 와 같은 갈래 — 탭 라우트가 아니다): 소속이 빈 배열이라 지금 탭이 무소속 합류 카드로 선다.
         "now/teamless",
         "messages", "rankings/league", "rankings/tokens", "rankings/minigame", "games", "games/timing", "games/flappy",
@@ -140,6 +142,8 @@ import Testing
         "games/reversi/match/playing", "games/reversi/match/warned", "games/reversi/match/won", "games/reversi/match/draw",
         "games/reversi/match/lost", "games/reversi/watch", "games/reversi/watch/over",
         "games/reversi/ai", "games/reversi/ai/white", "games/reversi/ai/invite",
+        // 윷놀이 · 줄다리기 새 로비(72a047cf5 · 라우트 표는 `MobileDemoPhone1018Route`) — 픽스처 장면 폴더가 있는 넷.
+        "games/yut", "games/yut/room", "games/tug", "games/tug/bottom",
         // 나 탭 기록 없는 계정(w15 E): 라우트는 `me` 와 같게 열리고(끝 `/` 는 버려진다) 장면만 `_me-`.
         "me/",
         // 상점 뽑기 시트(폰 1.0.10 색 시안): 라우트는 `me/shop` 으로 열리고 장면도 `_me-shop` 이다 —
@@ -175,8 +179,12 @@ import Testing
             let rummyHasNoRouteYet = route?.hasPrefix("games/rummy/") == true
             // 아잉 뒤집기도 같은 갈래다(`AingRoute` 에 가지가 없고 앱 모델의 데모 갈래가 연다). 아래 ★ 단언이 스스로 만료시킨다.
             let reversiHasNoRouteYet = route?.hasPrefix("games/reversi/") == true
+            // 윷놀이 · 줄다리기 새 로비(72a047cf5)도 `AingRoute` 가 아니라 데모 갈래(`MobileDemoPhone1018Route`)가 연다.
+            let phone1018Demo = route.flatMap { MobileDemoPhone1018Route(demoRoute: $0) } != nil
+            // 아잉 탱크 1:1 도 같은 갈래다(`AingRoute` 에 가지가 없고 앱 모델의 데모 갈래가 연다 — `MobileDemoTankDuelRoute`). 아래 ★ 단언이 스스로 만료시킨다.
+            let tankDuelDemo = route.flatMap { MobileDemoTankDuelRoute(demoRoute: $0) } != nil
             if let route, !["login", "update", "now/teamless"].contains(route), !chessHasNoRouteYet,
-               !tetrisHasNoRouteYet, !rummyHasNoRouteYet, !reversiHasNoRouteYet, MobileAuthRoute.demo(route) == nil {
+               !tetrisHasNoRouteYet, !rummyHasNoRouteYet, !reversiHasNoRouteYet, !phone1018Demo, !tankDuelDemo, MobileAuthRoute.demo(route) == nil {
                 #expect(AingRoute(path: route) != nil, "장면 _\(scene) 의 라우트 \(route) 를 앱이 열지 못한다")
             }
         }
@@ -191,6 +199,8 @@ import Testing
                 "아잉 큐브 라우트가 생겼다 — 위 games/rummy 예외 갈래를 지워라")
         #expect(AingRoute(path: "games/reversi/lobby") == nil,
                 "아잉 뒤집기 라우트가 생겼다 — 위 games/reversi 예외 갈래를 지워라")
+        #expect(AingRoute(path: "games/tank-duel") == nil,
+                "아잉 탱크 1:1 라우트가 생겼다 — 위 games/tank-duel 예외 갈래를 지워라")
         // ★ 그리고 **`games/tetris` 한 토막은 여전히 솔로 미니게임이어야 한다.** 1:1 쪽이 이 글자를 가로채는 날
         // (데모 갈래가 `AingRoute` 보다 앞이므로 가로채는 것은 한 줄이다) 솔로 테트리스 데모 라우트가 조용히 사라진다 —
         // 설계서 P1 의 "솔로는 한 글자도 건드리지 않는다" 를 동작으로 어기는 자리다.

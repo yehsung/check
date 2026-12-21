@@ -88,6 +88,7 @@ package enum GamesSwitchRules {
         set(context.alkkagi.isSwitchedOff, .alkkagi) { context.alkkagi.isSwitchedOff = $0 }
         set(context.hillDuel.isSwitchedOff, .hillDuel) { context.hillDuel.isSwitchedOff = $0 }
         set(context.bumpSoccer.isSwitchedOff, .bumpSoccer) { context.bumpSoccer.isSwitchedOff = $0 }
+        set(context.tankDuel.isSwitchedOff, .tankDuel) { context.tankDuel.isSwitchedOff = $0 }
         set(context.rummy.isSwitchedOff, .rummy) { context.rummy.isSwitchedOff = $0 }
         set(context.mahjong.isSwitchedOff, .mahjong) { context.mahjong.isSwitchedOff = $0 }
         set(context.yut.isSwitchedOff, .yut) { context.yut.isSwitchedOff = $0 }
@@ -133,6 +134,7 @@ extension GamesStore {
         case .alkkagi: return !context.alkkagi.isHiddenBySwitch
         case .hillDuel: return !context.hillDuel.isHiddenBySwitch
         case .bumpSoccer: return soccerPractice.isActive || !context.bumpSoccer.isHiddenBySwitch
+        case .tankDuel: return !context.tankDuel.isHiddenBySwitch
         case .rummy: return !context.rummy.isHiddenBySwitch
         case .mahjong: return !context.mahjong.isHiddenBySwitch
         case .yut: return !context.yut.isHiddenBySwitch

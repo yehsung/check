@@ -173,10 +173,12 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
     package var callsMe: Bool
     /// 〔1.0.25 · 반응〕 말풍선 밑 칩(표 차례 · 가린 글은 없음 — 공용 `reactionChips`). 반응 문이 꺼져 있어도 실려 온 칩은 그린다(누르기만 없음).
     package var reactions: [ChatReactionChip]
+    /// 〔답장 · 계약 §2〕 이 글이 답장이면 원글 요약(내 시점 · 읽을 때마다 서버가 원글에서 꺼낸 값). 가린 글 · 보통 글 = nil.
+    package var reply: ChatReplyTo?
 
     package init(id: Int64, isMine: Bool, senderName: String?, kind: Kind, sentAt: Date, isPending: Bool = false, sendFailed: Bool = false,
                  senderID: String? = nil, senderAvatarURL: URL? = nil, senderCharacter: String? = nil,
-                 mentions: [GroupChatMention] = [], callsMe: Bool = false, reactions: [ChatReactionChip] = []) {
+                 mentions: [GroupChatMention] = [], callsMe: Bool = false, reactions: [ChatReactionChip] = [], reply: ChatReplyTo? = nil) {
         self.id = id
         self.isMine = isMine
         self.senderName = senderName
@@ -190,6 +192,7 @@ package struct GroupChatMessageState: Equatable, Identifiable, Sendable {
         self.mentions = mentions
         self.callsMe = callsMe
         self.reactions = reactions
+        self.reply = reply
     }
 
     /// 가린 글 자리표인가(운영자 · 그룹장 어느 쪽이든).

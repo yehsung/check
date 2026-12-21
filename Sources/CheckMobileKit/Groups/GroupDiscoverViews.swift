@@ -214,6 +214,8 @@ struct GroupCreateSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if groups.createAbility == .suspended {
                         Text(GroupsText.cannotCreateSuspended).font(.body).foregroundStyle(MobileTheme.label)
+                        // 〔1.0.27 · A15〕 정지로 막힌 줄 아래 [이의 신청].
+                        SuspensionAppealEnvironmentButton()
                     } else {
                         Text(GroupsText.cannotCreateTitle).font(.headline).foregroundStyle(MobileTheme.label)
                         Text(GroupsText.createNeedsSocial).font(.subheadline).foregroundStyle(MobileTheme.label2)

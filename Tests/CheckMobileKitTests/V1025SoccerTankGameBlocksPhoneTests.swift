@@ -42,7 +42,7 @@ struct V1025SoccerTankGameBlocksPhoneTests {
             }
         }
         // 〔12-12 내림〕 내린 동안은 링크가 첫 화면에 선다(그룹 막힘과 무관 — `GamesTakedown`).
-        #expect(games.routeStep(for: .miniGame(.tank)) == (GamesTakedown.hides("tank") ? .popToRoot : .push(.miniGame(.tank))),
+        #expect(games.routeStep(for: .miniGame(.tank)) == (GamesTakedown.hidesSolo(.tank) ? .popToRoot : .push(.miniGame(.tank))),
                 "탱크 링크를 막았다")
         games.soccerPractice.start(.easy)
         #expect(games.soccerPractice.isActive, "축구 연습(컴퓨터 상대)을 막았다")

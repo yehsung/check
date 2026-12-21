@@ -63,8 +63,13 @@ struct V1025YutTugGameBlocksPhoneTests {
         #expect(Self.count(h, "team_mine") == before + 1, "줄다리기 거절 뒤 막힘을 다시 읽지 않았다")
         // v2 서버는 target_game_blocked 를 보내지 않는다 — 와도 같은 쌍 판정 글.
         h.rpc.mutate { $0["tug_challenge"] = .json(#"{"status":"target_game_blocked","server_now_ms":1800000000000}"#) }
+        before = Self.count(h, "team_mine")
         await m.tug.challenge(userID: "peer-1")
         #expect(m.tug.notice == Self.reason)
+        // 이 거절도 team_mine 다시 읽기를 띄운다 — 끝까지 기다린 뒤 다음 셈을 시작한다. 기다리지 않으면 이 읽기가 아래 윷놀이 셈에
+        // 끼거나(+2) 윷놀이 거절이 이 읽기에 합류해(+0) 셈이 때마다 갈린다(12-17 맥 전체 시험 간헐 빨강 · 5 ≠ 4).
+        await m.session.pendingProfileRefresh?.value
+        #expect(Self.count(h, "team_mine") == before + 1, "줄다리기 target_game_blocked 거절 뒤 막힘을 다시 읽지 않았다")
         h.rpc.mutate { $0["yut_create"] = .json(#"{"status":"game_blocked","server_now_ms":1800000000000}"#) }
         before = Self.count(h, "team_mine")
         await m.yut.createRoom(isPublic: false)
@@ -123,9 +128,14 @@ struct V1025YutTugGameBlocksPhoneTests {
         #expect(!hub.contains("duelGroupLock"), "v1 의 칸 자물쇠가 남았다")
         let tug = try source("Sources/CheckMobileKit/Games/GamesTugScreen.swift")
         #expect(tug.contains(".opacity(GamesTugPhoneText.userOpacity(user))"), "줄다리기 로비 줄 흐림이 빠졌다")
-        #expect(tug.contains("letenabled=user.canBeChallenged") && tug.contains("Text(GamesTugPhoneText.userStatus(user))"))
+        // 새 로비(12-11 #d_SsvLtxgNl7Wz): 둘째 줄은 근무 점을 그리는 `GamesYutTugStatusLine` 이 같은 판정 글을 쓴다.
+        #expect(tug.contains("letenabled=user.canBeChallenged") && tug.contains("GamesYutTugStatusLine(text:GamesTugPhoneText.userStatus(user)"))
         let yut = try source("Sources/CheckMobileKit/Games/GamesYutScreen.swift")
-        #expect(yut.contains("ifletlock=GamesYutPhoneText.inviteLock(user)"), "윷놀이 부르기 줄이 '이 게임 못 함'을 안 쓴다")
+        // 새 로비(12-11): 단추 대신 서던 한 줄 → 둘째 줄 상태 글 + 꺼진 [부르기](다른 1:1 로비와 같은 꼴). 판정은 코어 한 곳.
+        #expect(yut.contains("GamesYutTugStatusLine(text:YutTugLobbyText.yutUserStatus(user)"), "윷놀이 부르기 줄이 '이 게임 못 함'을 안 쓴다")
+        var blockedPerson = YutPerson(userId: "b", displayName: "막힘", inMatch: true, capable: false)
+        blockedPerson.gameBlocked = true
+        #expect(YutTugLobbyText.yutUserStatus(blockedPerson) == GameBlockText.lobbyUserBlocked, "'이 게임 못 함'이 맨 앞이어야 한다")
         #expect(yut.contains(".opacity(GamesYutPhoneText.userOpacity(user))"), "윷놀이 부르기 줄 흐림이 빠졌다")
         #expect(yut.contains(".disabled(!user.canBeInvited||yut.isWorking)"), "윷놀이 [부르기]가 부르기 판정을 안 읽는다")
         let model = try source("Sources/CheckMobileKit/App/MobileAppModel.swift")

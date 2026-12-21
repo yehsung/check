@@ -2,6 +2,9 @@ import CheckCore
 import CheckMobileShared
 import Foundation
 import Observation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 /// 푸시 받기(SPEC-ios §5 · SPEC-ios-build D9). **Foundation · Observation 만** 쓴다 — 시스템 일은 `PushNotificationSystem`
 /// (iOS 는 `PushNotificationCenterAdapter`)에 시키고, 판단은 여기서 해서 macOS `swift test` 로 검증한다.
@@ -108,6 +111,8 @@ package final class PushCoordinator {
     /// 〔1.0.25 · A04〕 처음 쓰는 사람 첫 안내가 탭 앞에 서 있다 — 그동안은 설명 시트를 띄우지 않는다(시트가 안내를 덮는다).
     /// 안내의 마지막 장이 같은 것을 묻는다([알림 켜기] · [나중에] — `guideAllow` · `guideLater`). 앱 모델이 건다.
     @ObservationIgnored package var holdsPrimerForGuide: @MainActor () -> Bool = { false }
+    /// 〔1.0.27 · A12〕 운영자 제보 알림을 누르면 이 문으로 기기 기본 브라우저를 연다(앱 안 웹뷰 금지). 시험은 바꿔 끼워 실제로 열지 않는다.
+    @ObservationIgnored package var openExternalURL: @MainActor (URL) -> Void = PushCoordinator.openInDefaultBrowser
 
     #if DEBUG
     /// 데모: 권한 상태와 무관하게 로그인 뒤 설명 시트를 한 번 띄운다(`-AingCheckDemoPushPrimer YES`).
@@ -679,6 +684,9 @@ package final class PushCoordinator {
         case .groupJoinRequest, .groupJoinResult:
             // 1.0.20 — 실시간 `team` 신호와 같은 문(내 그룹 · 요청 수 · 방금 승인된 그룹).
             context.links.groups?.needs(.groups)
+        case .feedbackAdmin, .reportDone:
+            // 〔A12〕 폰에는 운영자 제보 화면이 없다(웹 관리 화면) · 〔A09〕 신고 목록이 없다 — 다시 읽을 것이 없다.
+            break
         case .duelInvite(let game, _):
             // 실시간 신청 신호와 같은 문(직렬화된 재조회 — 받은 신청이 그 게임 로비 · 게임 탭 카드에 곧 온다).
             switch game {
@@ -717,6 +725,12 @@ package final class PushCoordinator {
     /// 사용자가 알림을 누르거나 액션을 골랐다(`didReceive`). 끝날 때까지 기다린 뒤 어댑터가 시스템 완료 콜백을 부른다.
     package func handleResponse(_ payload: PushPayload?, action: PushAction, alert: PushAlert? = nil) async {
         guard let payload, action != .dismiss else { return }
+        // 〔1.0.27 · A12〕 운영자 제보 알림: 기기 기본 브라우저로 웹 관리 화면의 그 제보(앱 로그인과 무관 — 웹이 따로 로그인한다).
+        // feedback_id 가 uuid 가 아니면 주소를 열지 않는다 — 알림을 눌러 앱이 열린 것으로 끝(앱 안 화면을 옮기지 않는다).
+        if case .feedbackAdmin = payload.content {
+            if let url = payload.externalURL { openExternalURL(url) }
+            return
+        }
         // 로그인이 풀려 있으면(복원이 로그아웃으로 끝남) 열지 않는다 — 로그인 화면이 선다.
         guard await waitForSessionSettled() else { return }
 
@@ -743,8 +757,15 @@ package final class PushCoordinator {
         }
         // 탭 · 옛 카테고리 액션(`PushAction` 이 탭으로 접었다) · 카테고리와 맞지 않는 수락(서버·앱 버전이 어긋난 경우):
         // 버리지 않고 그 화면을 연다. 배지는 앱이 앞으로 올 때 활성화(appDidBecomeActive)의 서버 확인이 맡는다.
-        context.router.open(payload.route)
+        if let route = payload.route { context.router.open(route) }
         refreshStores(for: payload)
+    }
+
+    /// 기기 기본 브라우저(사파리 등)로 연다. macOS 시험 빌드에서는 아무것도 안 한다.
+    package static func openInDefaultBrowser(_ url: URL) {
+        #if canImport(UIKit)
+        UIApplication.shared.open(url)
+        #endif
     }
 
     /// 확성기 푸시 → 앱 배너. 본문이 있으면 `presentFromPush` 가 띄우고 스스로 refresh 한다(그래서 여기서 또 부르지 않는다 —

@@ -169,8 +169,36 @@ package struct MyWorkState: Decodable, Equatable, Sendable {
     /// 'working'·'off_work'.
     package var presence: String?
     package var stale: Bool?
+    /// 〔폰 1.0.27 · 기능 조사 12-18 13번 · 서버 계약 CONTRACT-last-auto-end〕 가장 최근 근무가 저절로 끝났으면 그 시각 · 까닭.
+    /// 근무 중 · 손으로 끝냄 · 12시간 넘음이면 서버가 null 을 준다. 옛 서버는 칸이 없다(nil). 맥은 이 함수를 부르지 않는다.
+    package var lastAutoEnd: MyLastAutoEnd?
 
     package var isWorking: Bool { presence == "working" }
+}
+
+/// `my_work_state.last_auto_end` = `{"ended_at": timestamptz, "reason": 낱말}`. 모양이 틀려도 `my_work_state` 전체를 깨지 않는다 —
+/// 객체가 아니거나 칸 모양이 틀리면 그 칸만 nil 로 접는다(화면은 아무것도 안 그린다).
+package struct MyLastAutoEnd: Decodable, Equatable, Sendable {
+    package var endedAt: ServerInstant?
+    /// sleep · away · long_session · abandoned · phone_no_reply(늘 수 있다 — 모르는 낱말은 화면이 접는다).
+    package var reason: String?
+
+    package init(endedAt: ServerInstant?, reason: String?) {
+        self.endedAt = endedAt
+        self.reason = reason
+    }
+
+    private enum CodingKeys: String, CodingKey { case endedAt, reason }
+
+    package init(from decoder: Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else {
+            endedAt = nil
+            reason = nil
+            return
+        }
+        endedAt = (try? c.decodeIfPresent(ServerInstant.self, forKey: .endedAt)) ?? nil
+        reason = (try? c.decodeIfPresent(String.self, forKey: .reason)) ?? nil
+    }
 }
 
 package struct MyOpenSession: Decodable, Equatable, Sendable {

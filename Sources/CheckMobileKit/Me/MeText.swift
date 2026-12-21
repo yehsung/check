@@ -492,6 +492,9 @@ package enum MeText {
     // ★ 여기에도 **제목 · 보상 숫자가 없다**. 일일 6줄의 제목("… 한 판 하기")과 5 는 서버 `daily_mission_defs()` 가 말한다
     //   (인수인계 §5-7 — 게임 이름이 바뀌면 서버가 바꾼다). 이 절에 있는 것은 묶음 이름 · 안내 한 줄 · 아이콘 표뿐이다.
 
+    /// 〔1.0.27 · 17번〕 아직 안 한 미션 줄을 누르면 그 게임 · 할 일로 간다 — 보이는 표시는 없고 읽는 힌트만(안드로이드 `MissionOpenText.clickLabel` 과 같은 글).
+    package static let missionOpenHint = "하러 가기"
+
     /// 일일 묶음 소제목(맥 `DailyMissionCopy.sectionTitle` 과 같은 낱말).
     package static let dailyMissionsTitle = "일일 미션"
 
@@ -511,6 +514,17 @@ package enum MeText {
     package static func dailyMissionCaption(game: String, detail: String) -> String {
         phonePlayableMacFirstGames.contains(game) ? "" : detail
     }
+
+    /// 〔1.0.27 · F12 · 대표 #d_w3jXDhrPWT1A "지금 하기"〕 도전(누적) 미션 줄의 보조 문장. 서버 글자를 그대로 쓰되, **폰에서 못 하는 찌르기 계열**
+    /// (콕 10 · 50 · 100회 · 울트라 5회 — 계열 이름 `poke` · `ultra` 접두)의 **빈** 보조 글에는 '맥에서 할 수 있어요'를 넣는다. 줄 · 보상은 그대로이고
+    /// 맥에서 찌른 보상은 폰에서도 받는다(숨기지 않는다). 서버 글자는 바꾸지 않는다 — 바꾸면 맥에도 그 말이 뜬다. 서버가 글을 실으면 그 글이 이긴다.
+    package static func achievementCaption(series: String, detail: String) -> String {
+        guard detail.isEmpty, MeMissionDestination.macOnlyPrefixes.contains(where: series.hasPrefix) else { return detail }
+        return macOnlyMissionCaption
+    }
+
+    /// 폰에서 못 하는 미션 줄의 보조 글 — 서버가 옛 폰의 일일 줄에 싣는 글과 같은 낱말(`dailyMissionCaption` 머리말).
+    package static let macOnlyMissionCaption = "맥에서 할 수 있어요"
 
     /// 서버가 '맥에서 할 수 있어요'를 싣는 게임 중 **이 폰이 할 수 있는 것**(위 `dailyMissionCaption`). 폰에 게임을 넣는 판에서 여기에 더한다.
     package static let phonePlayableMacFirstGames: Set<String> = ["rummy", "reversi", "crossy_duel", "alkkagi", "mahjong", "hill", "yut", "tug", "tank", "bump_soccer"]
@@ -951,7 +965,8 @@ package enum MeText {
         switch kind {
         case .message: return "누가 메시지를 보내면 알려 줘요."
         case .gomokuInvite: return "1:1 오목 대결 신청이 오면 알려 줘요."
-        case .feedbackReply: return "보낸 제보에 답장이 오면 알려 줘요."
+        // 〔1.0.27 · A09〕 같은 줄이 신고 검토 마침도 켜고 끈다(`PushKind.setting`).
+        case .feedbackReply: return "보낸 제보에 답장이 오거나 신고 검토가 끝나면 알려 줘요."
         // 토글 목록(`PushKind.configurable`)에는 없다 — 끌 수 없는 알림이다. 빠짐없는 switch 라 문장만 둔다.
         case .workCheck: return "폰으로 연 근무를 2시간 30분 넘게 확인하지 않으면 한 번 물어봐요."
         // 1.0.20 — 그룹 대화방 문이 열렸을 때만 토글 줄이 선다(`PushKind.settingsRows`). 안드로이드 판 10 과 같은 글.
@@ -959,6 +974,10 @@ package enum MeText {
         // 〔1.0.25 · B02〕 그룹 문이 열렸을 때 '그룹 대화방' 아래 두 줄(`PushKind.settingsRows`).
         case .teamJoinRequest: return "누가 내 그룹에 들어오고 싶어 하면 알려 줘요."
         case .teamJoinResult: return "보낸 가입 요청이 처리되면 알려 줘요."
+        // 〔1.0.27 · A12〕 토글 목록에 없다(운영자 전용 — 서버가 운영자에게만 보낸다). 빠짐없는 switch 라 문장만 둔다.
+        case .feedbackAdmin: return "새 제보나 이어 쓴 글이 오면 알려 줘요."
+        // 〔1.0.27 · A09〕 토글 목록에 없다('제보 답장' 줄이 함께 켜고 끈다). 빠짐없는 switch 라 문장만 둔다.
+        case .reportDone: return "보낸 신고의 검토가 끝나면 알려 줘요."
         // 〔1.0.25 · B02〕 대결 신청 줄 — 게임 이름을 넣는다(여덟 줄이 같은 글이면 어느 줄이 무엇인지 설명이 못 가른다).
         // 체스 글은 안드로이드 판 10 `NotificationTwoLayer.kindDetail` 과 같다.
         case .chessInvite: return "1:1 체스 대결 신청이 오면 알려 줘요."
@@ -1019,6 +1038,12 @@ package enum MeText {
     package static let signOutConfirmTitle = "로그아웃할까요?"
     package static let signOutConfirmMessage = "이 폰에서만 로그아웃돼요. 맥·PC 앱은 그대로예요."
     package static let signingOut = "로그아웃하는 중…"
+    /// 〔1.0.27 · 9번 · 대표 #d_io31pa62n43h〕 근무 중에 로그아웃 — 맥 B08(#d_flu65MoolPhL)과 같은 세 갈래 · 안드로이드 판 16 과 같은 글.
+    package static let signOutWorkingMessage = "지금 근무 중이에요."
+    package static let signOutEndingWork = "근무도 끝내고 로그아웃"
+    package static let signOutKeepingWork = "근무는 두고 로그아웃"
+    /// 근무를 끝내지 못해 로그아웃하지 않았다(연결 · 서버 실패 — 근무가 열린 채 로그아웃하지 않는다).
+    package static let signOutWorkStopFailed = "근무를 끝내지 못해 로그아웃하지 않았어요. 연결되면 다시 눌러 주세요"
 
     // MARK: 계정 삭제 (앱스토어 5.1.1(v) — 폰만의 문장. 맥에는 이 화면이 없다)
 

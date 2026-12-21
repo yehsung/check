@@ -123,7 +123,7 @@ extension GamesStore {
         // 〔게임 스위치 12-12〕 서버가 끈 게임 칸도 통째로 숨는다(회색 · 자물쇠 없음) — 단 내 판이 흐르는 칸은 남긴다(`GamesSwitch.swift` 머리말 ②).
         // 내림과 따로 판정한다(내림 = 없는 게임 · 스위치 = 잠깐 쉬는 게임). 칸은 **내리지 않았고 ∧ 스위치가 켠** 게임만 선다 —
         // 서버가 내린 게임을 켜도 이 빌드에선 서지 않는다. '새 게임' 딱지 · 무리 머리 개수 · 진행 중 띠는 이 목록을 따라간다.
-        return GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.compactMap { hubTile($0, today: today) }
+        return GamesHubCatalog.entries.filter { !GamesTakedown.hidesEntry($0) }.compactMap { hubTile($0, today: today) }
             .filter { !switchHidesTile($0) }
     }
 
@@ -187,6 +187,12 @@ extension GamesStore {
             // 늘 선다 — 연습은 서버 없이 돈다. **막지 않는다**(1:1 신청 · 수락만 화면 안에서 `bumpSoccerEntryBlock` 으로 막는다).
             guard showsBumpSoccerCard else { return nil }
             return duelTile(e, .bumpSoccer, .bumpSoccer, block: nil, mine: hasLiveBumpSoccerMatch, incoming: bumpSoccer.visibleInvites.count)
+        case "tank.duel":
+            // 아잉 탱크 1:1(12-18) — 다른 1:1 과 같이 다른 판이 흐르면 막는다. 서버 문이 열렸을 때만 서고(`showsTankDuelCard`),
+            // 서버 스위치 `tank_duel` 이 꺼지면 칸이 숨는다(`switchHidesTile`).
+            guard showsTankDuelCard else { return nil }
+            return duelTile(e, .tankDuel, .tankDuel, block: tankDuelEntryBlock, mine: hasLiveTankDuelMatch, incoming: tankDuel.visibleInvites.count,
+                            outgoing: tankDuel.outgoing != nil)
         case "rummy":
             return duelTile(e, .rummy, .rummy, block: rummyEntryBlock, mine: hasLiveRummyMatch, incoming: rummy.incomingInvites.count)
         case "mahjong":
@@ -254,6 +260,9 @@ extension GamesStore {
             return of(m.opponentName, m.opponentID, m.opponentAvatarURL, m.opponentCharacter)
         case "bump_soccer":
             guard let m = bumpSoccer.match, !m.isFinished else { return nil }
+            return of(m.opponentName, m.opponentID, m.opponentAvatarURL, m.opponentCharacter)
+        case "tank.duel":
+            guard let m = tankDuel.match, !m.isFinished else { return nil }
             return of(m.opponentName, m.opponentID, m.opponentAvatarURL, m.opponentCharacter)
         default:
             return nil

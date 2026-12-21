@@ -347,14 +347,24 @@ extension MessagesStore {
         isSending = true
         let generation = context.generation
         let path = MessagePhotoPath.uploadPath(owner: me, id: draft.id)
+        // 〔답장〕 띠가 걸려 있으면(문 열림) 이 사진도 그 원글에 답한다 — 띠는 들어간 뒤에 내린다(실패면 사진 · 띠가 남는다).
+        let reply = replyDraft(for: peerID)
         Task { @MainActor [weak self] in
             guard let self else { return }
             defer { if generation == self.context.generation { self.isSending = false } }
-            guard let response = await self.deliverPhoto(draft: draft, path: path, caption: caption, generation: generation) else { return }
+            guard let response = await self.deliverPhoto(draft: draft, path: path, caption: caption, generation: generation,
+                                                         replyTo: reply?.messageID) else { return }
             guard generation == self.context.generation else { return }
+            if reply != nil, ChatReplyRules.isUnavailable(response.status) {
+                // 〔답장 · 계약 §1〕 원래 글에 답할 수 없다 — 사진은 들어가지 않았다. 띠를 거두고 한 줄 · 고른 사진 · 설명은 남긴다.
+                if self.replyDrafts[peerID] == reply { self.replyDrafts[peerID] = nil }
+                self.sendNotices[peerID] = ChatReplyText.unavailable
+                return
+            }
             switch MessagePhotoSendOutcome(response: response) {
             case .message(let outcome):
                 if outcome == .ok {
+                    if reply != nil, self.replyDrafts[peerID] == reply { self.replyDrafts[peerID] = nil }
                     self.recordSentPhoto(draft: draft, path: path, caption: caption, response: response, owner: me)
                     // 설명을 입력칸에서 가져갔을 때만 비운다(빈 칸이었으면 왕복 중에 친 글을 지우지 않는다).
                     if caption != nil { self.setDraft("", for: peerID) }
@@ -384,7 +394,8 @@ extension MessagesStore {
     }
 
     /// 올리기(필요하면) → RPC. nil 이면 문구까지 여기서 끝냈다(또는 취소 · 세대 변경).
-    private func deliverPhoto(draft: MessagesPhotoDraft, path: String, caption: String?, generation: Int) async -> SendPhotoMessageResponse? {
+    private func deliverPhoto(draft: MessagesPhotoDraft, path: String, caption: String?, generation: Int,
+                              replyTo: String? = nil) async -> SendPhotoMessageResponse? {
         if !draft.uploaded {
             switch await uploadPhotoForSend(draft: draft, path: path, generation: generation) {
             case .uploaded: markPhotoDraft(draft, uploaded: true)
@@ -393,7 +404,7 @@ extension MessagesStore {
             }
         }
         let request = SendPhotoMessageRequest(to: draft.peer, path: path, width: draft.encoded.pixelWidth,
-                                              height: draft.encoded.pixelHeight, caption: caption, clientMessageID: draft.id)
+                                              height: draft.encoded.pixelHeight, caption: caption, clientMessageID: draft.id, replyTo: replyTo)
         let service = context.service
         var retried = false
         while true {

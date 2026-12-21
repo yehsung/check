@@ -200,6 +200,7 @@ struct MeMissionsView: View {
     let store: MeStore
 
     var body: some View {
+        ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: MobileTheme.rowSpacing) {
                 // 1.0.13 세 묶음은 **맥 0.3.64 미션 화면과 같은 순서**다 — 일일 → 이번 주 → 누적.
@@ -211,6 +212,7 @@ struct MeMissionsView: View {
                 MeDailyMissionsSection(store: store)
                 MeWeeklyWorkCard(store: store)
                 MeAchievementsSection(store: store)
+                    .id("achievements")
                 if store.missionsPageIsEmpty {
                     // 줄을 눌러 들어온 뒤 빈 화면이 되는 일은 없다(둘 다 없으면 루트 줄 자체가 안 선다 —
                     // `showsMissionsRow`). 하지만 들어온 **뒤** 서버가 기능을 잃거나 세션이 끊길 수는 있어서,
@@ -227,6 +229,15 @@ struct MeMissionsView: View {
             .padding(.horizontal, MobileTheme.sideMargin)
             .padding(.top, MobileTheme.space1)
             .padding(.bottom, MobileTheme.space6)
+        }
+        #if DEBUG
+        // 〔1.0.27 · F12〕 캡처 전용(`-AingCheckDemo1027 missions-poke`) — 도전 미션(찌르기 누적 줄)까지 내린다.
+        .task {
+            guard store.context.isDemo, MobileDemoGroups.scene1027() == "missions-poke" else { return }
+            try? await Task.sleep(for: .seconds(2))
+            proxy.scrollTo("achievements", anchor: .top)
+        }
+        #endif
         }
         .refreshable { await store.refreshMissions() }
         // 받기 성공 햅틱 — **이 한 곳**이다(1.0.13 에 나 탭 루트에서 여기로 옮겼다). 주간 카드와 도전 미션 절이 각자 달면

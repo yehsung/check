@@ -147,7 +147,7 @@ struct V1018AlkkagiPhoneTests {
         let ifForm = games.components(separatedBy: "ifhasLiveAlkkagiMatch{return.alkkagi}").count - 1
         let returnForm = games.components(separatedBy: "returnhasLiveAlkkagiMatch?.alkkagi:nil").count - 1
         // 1:1 언덕 드라이브 입구(`hillDuelEntryBlock`) · 아잉 윷놀이 · 줄다리기 입구 둘 · 박치기 축구 1:1 입구(`bumpSoccerEntryBlock`)가 더해져 열하나다(1.0.25).
-        #expect(ifForm + returnForm == 11, "열한 입구 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
+        #expect(ifForm + returnForm == 12, "열두 입구(1.0.27 탱크 1:1 `tankDuelEntryBlock` 포함) 중 알까기를 안 막는 곳이 있다(\(ifForm) + \(returnForm))")
         #expect(games.contains("+context.alkkagi.visibleIncomingInvites.count"), "탭 배지가 알까기 받은 신청을 안 센다")
         #expect(games.contains("ifisAlkkagiScreenVisible,hasLiveAlkkagiMatch{returntrue}"), "판 중 화면 꺼짐 방지가 알까기를 모른다")
         #expect(games.contains("context.alkkagi.presentWindow={[weakself]inself?.presentAlkkagiScreen()}"))

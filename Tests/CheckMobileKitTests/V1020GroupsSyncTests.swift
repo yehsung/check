@@ -290,8 +290,9 @@ import Testing
         #expect(view.contains("GroupReportSheet(groups:groups,target:.chatMessage(groupID:groupID,messageID:id))"))
         // 〔1.0.24 · A46〕 뒤에 `onHide:` 가 붙었다(그룹장 · 부그룹장 [가리기] — V1024ChatHideTests).
         // 〔1.0.25 · '@이름'〕 그 뒤에 부른 자리 · 이름 누름 · 테두리가 붙었다(V1025GroupChatMentionTests).
-        #expect(view.contains("reportTitle:GroupsText.reportMessageAction,onHide:onHide,mentionBody:"), "글 말풍선 편집 메뉴의 신고 글자가 그룹 말이 아니다")
-        #expect(view.components(separatedBy: "Button(GroupsText.reportMessageAction").count - 1 == 3, "이모티콘(1.0.22) · 사진 · 글 보이스오버 세 자리에 신고가 있어야 한다")
+        // 〔1.0.27 · A06〕 신고는 덮개 카드 줄 · 보이스오버 동작이 같은 그룹 글자('이 글 신고하기' — `ChatPressRow.title(group: true)`).
+        #expect(view.contains("$0.title(group:true)") && view.contains("Button(row.title(group:true),action:action(for:row))"), "그룹 신고 글자가 아니다")
+        #expect(view.contains("case.report:returnonReport??{}"))
     }
 
     @Test("대화방: 열면 최근 쪽을 읽고 마지막 id 까지 읽음 · 보내면 서버 id 로 바뀜 · 실패면 느낌표 → 다시 보내기는 같은 uuid")

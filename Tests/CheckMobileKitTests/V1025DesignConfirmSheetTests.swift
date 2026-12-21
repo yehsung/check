@@ -9,14 +9,13 @@ import Testing
 @MainActor
 @Suite("새 디자인 B5 — 확인 창은 아래 확인 시트")
 struct V1025DesignConfirmSheetTests {
-    @Test("남은 시스템 가운데 창은 손대지 않는 윷 · 줄다리기뿐 — 나머지는 아래 시트, 기권은 판 위 가운데 상자(AingCenterConfirm)")
+    @Test("남은 시스템 가운데 창은 없다 — 윷 · 줄다리기 새 판도 아래 시트, 기권은 판 위 가운데 상자(AingCenterConfirm)")
     func onlyLaterStagesKeepCenterDialogs() throws {
-        let left = [
+        let left: [String] = [
             // 〔1.0.25 출시 전 · 대표 12-12〕 언덕 1:1 기권도 판 위 가운데 상자(`AingCenterConfirm`)로 옮겨 목록에서 뺐다.
-            // 대표 12-09: 1.0.25 의 윷 · 줄다리기 코드는 손대지 않는다.
-            "Sources/CheckMobileKit/Games/GamesTugMatch.swift",
-            "Sources/CheckMobileKit/Games/GamesYutScreen.swift",
-        ].sorted()
+            // 〔1.0.27 다시 엶 · #d_uplcKyndgOiX〕 윷 · 줄다리기 새 판(#d_GyLV4nDDYMBE · games/yut-tug-ui-ios 72a047cf5)은
+            // 아래 확인 창(AingConfirmSheet)으로 옮겼다 — 남은 자리가 아니다.
+        ]
         let found = try IntegrationContractTests.files(containing: [".alert(", ".confirmationDialog("], under: "Sources/CheckMobileKit")
         #expect(found == left, "가운데 확인 창이 남은 곳: \(found)")
     }
@@ -78,7 +77,9 @@ struct V1025DesignConfirmSheetTests {
         func code(_ path: String) throws -> String { try IntegrationContractTests.code("Sources/CheckMobileKit/" + path) }
         func sheet(_ marker: String, in source: String) throws -> String { try GamesChessSpectateTests.block(of: marker, in: source) }
 
-        let signOut = try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift"))
+        // 〔1.0.27 · 9번〕 로그아웃 시트는 `MeSignOutConfirm` 한 벌(근무 중이면 세 갈래 · 아니면 예전 두 갈래 그대로).
+        #expect(try sheet(".sheet(isPresented: $confirmingSignOut)", in: try code("Me/MeSettingsView.swift")).contains("MeSignOutConfirm(store: store"))
+        let signOut = try sheet("struct MeSignOutConfirm: View", in: try code("Me/MeSettingsView.swift"))
         #expect(signOut.contains("AingConfirmSheet(") && signOut.contains("confirmTitle: MeText.signOut") && signOut.contains("await store.signOut()")
                 && !signOut.contains("destructive: false"))
         // 〔1.0.25 출시 전 · 대표 12-12〕 알까기 · 1:1 길건너 기권은 판 위 가운데 상자(문구 · 결과 그대로).

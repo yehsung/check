@@ -31,7 +31,7 @@ struct V1025DesignGamesHubTests {
         "timing_bar": .miniGame(.timingBar), "flappy": .miniGame(.flappy), "tetris": .miniGame(.tetris), "crossy": .miniGame(.crossy),
         "hill": .miniGame(.hill), "tank": .miniGame(.tank),
         "gomoku": .gomoku, "chess": .chess, "tetris.duel": .tetrisDuel, "crossy.duel": .crossyDuel, "alkkagi": .alkkagi,
-        "reversi": .reversi, "yut": .yut, "tug": .tug, "hill.duel": .hillDuel, "bump_soccer": .bumpSoccer,
+        "reversi": .reversi, "yut": .yut, "tug": .tug, "hill.duel": .hillDuel, "bump_soccer": .bumpSoccer, "tank.duel": .tankDuel,
         "rummy": .rummy, "mahjong": .mahjong,
     ]
 
@@ -42,8 +42,9 @@ struct V1025DesignGamesHubTests {
         let games = h.model.games
         let tiles = games.hubTiles
         // 〔12-11 내림〕 내린 게임(`GamesTakedown` — 윷놀이 · 줄다리기)은 칸이 서지 않는다.
-        let expected = GamesHubCatalog.entries.filter { !GamesTakedown.hides($0.blockKey) }.map(\.id)
+        let expected = GamesHubCatalog.entries.filter { !GamesTakedown.hidesEntry($0) }.map(\.id)
             .filter { $0 != "hill.duel" || games.showsHillDuelCard }
+            .filter { $0 != "tank.duel" || games.showsTankDuelCard }
         #expect(tiles.map(\.id) == expected)
         #expect(Self.destinations.count == GamesHubCatalog.entries.count, "목록에 칸이 늘었다 — 입구 표를 같이 늘려라")
         for tile in tiles {
@@ -51,7 +52,7 @@ struct V1025DesignGamesHubTests {
         }
         for kind in MiniGameKind.phoneCases {
             // 〔12-12 내림〕 내린 혼자 게임(언덕 · 탱크)은 칸이 없고, 나머지는 있다.
-            #expect(tiles.contains { $0.destination == .miniGame(kind) } == !GamesTakedown.hides(kind.rawValue), "폰 미니게임 \(kind) 칸이 스위치와 갈렸다")
+            #expect(tiles.contains { $0.destination == .miniGame(kind) } == !GamesTakedown.hidesSolo(kind), "폰 미니게임 \(kind) 칸이 스위치와 갈렸다")
         }
         #expect(!games.showsHillDuelCard ? !tiles.contains { $0.id == "hill.duel" } : true, "문이 닫혔는데 1:1 언덕 칸이 섰다")
         #expect(tiles.contains { $0.id == "bump_soccer" } == !GamesTakedown.hides(GameBlockKey.bumpSoccer),

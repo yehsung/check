@@ -191,6 +191,17 @@ test('초대 페이지 안드로이드 칸: 앱에서 열기의 Play 길과 Play
   assert.match(badge, /href=\{href \?\? LINKS\.androidStore\}/);
 });
 
+test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) · 아이폰 칸은 다시 눌러 달라는 글 그대로 · 한 줄', () => {
+  const ui = src('../app/g/[code]/InviteActions.tsx');
+  const ios = ui.slice(ui.indexOf('data-invite-device="ios"'), ui.indexOf('data-invite-device="android"'));
+  const android = ui.slice(ui.indexOf('data-invite-device="android"'), ui.indexOf('data-invite-device="desktop"'));
+  assert.match(ios, /\{INVITE_COPY\.phoneHow\}/);
+  assert.match(android, /\{INVITE_COPY\.androidHow\}/);
+  assert.equal(android.includes('phoneHow'), false);
+  assert.equal(INVITE_COPY.androidHow, '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.');
+  assert.equal(INVITE_COPY.phoneHow, '앱이 열리지 않으면 앱을 받은 뒤 이 링크를 다시 눌러 주세요.');
+});
+
 test('초대 페이지 메뉴바: 안드로이드 Play 스토어 버튼도 같은 초대 실은 주소(이 페이지만 · 다른 페이지 메뉴바는 맨 주소)', () => {
   const page = src('../app/g/[code]/page.tsx');
   assert.match(page, /const playUrl = showCode \? playStoreInviteUrl\(LINKS\.androidStore, code\) : undefined;/);

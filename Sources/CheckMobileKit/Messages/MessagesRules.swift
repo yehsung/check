@@ -132,13 +132,16 @@ package struct MessagesPendingOutgoing: Identifiable, Equatable, Sendable {
     package let body: String
     package let createdAt: Date
     package var state: State
+    /// 〔답장〕 띠에서 가져온 원글 요약 — 자리 말풍선도 안 B 모양으로 선다(서버 행이 오면 그쪽 값이 이긴다).
+    package var reply: ChatReplyTo?
 
-    package init(id: String, peerUserID: String, body: String, createdAt: Date, state: State) {
+    package init(id: String, peerUserID: String, body: String, createdAt: Date, state: State, reply: ChatReplyTo? = nil) {
         self.id = id
         self.peerUserID = peerUserID
         self.body = body
         self.createdAt = createdAt
         self.state = state
+        self.reply = reply
     }
 }
 

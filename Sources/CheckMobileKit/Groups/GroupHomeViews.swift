@@ -643,11 +643,15 @@ struct GroupSettingsView: View {
                     .disabled(!canChange)
             }
             if let note = suspended ? GroupsText.suspendedAction : photoNoteText(card) {
-                Text(note).font(.footnote).foregroundStyle(MobileTheme.label2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, MobileTheme.cardPadding)
-                    .padding(.bottom, 12)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(note).font(.footnote).foregroundStyle(MobileTheme.label2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // 〔1.0.27 · A15〕 정지로 막힌 줄 옆 [이의 신청].
+                    if suspended { SuspensionAppealEnvironmentButton() }
+                }
+                .padding(.horizontal, MobileTheme.cardPadding)
+                .padding(.bottom, suspended ? 0 : 12)
             }
         }
     }

@@ -181,7 +181,9 @@ enum SantaBossWindowTurn {
         let host = V0355WeeklyStoreTests.host("santa-boss-loops")
         GomokuStubProtocol.register(host: host) { rpc, _, index in
             switch rpc {
-            case "event_boss_state": return .init(body: SBFixture.state(tries: 10 + index, extra: #","status":"ok""#))
+            // 닫은 뒤 상태 다시 읽기(index ≥ 1)는 1.5초 늦게 온다 — 닫을 때 새로 읽힌 페이지가 그 전 값(10)으로 boot 를 받게 해서,
+            // 다시 열 때 boot 를 새 값(11)으로 다시 보내는지(C3)를 가른다. 늦추지 않으면 고리를 지워도 초록이다(실측 12-22).
+            case "event_boss_state": return .init(body: SBFixture.state(tries: 10 + index, extra: #","status":"ok""#), delay: index >= 1 ? 1.5 : 0)
             case "event_boss_start":
                 return .init(body: SBFixture.state(tries: index + 1,
                                                    extra: #","status":"ok","token":"tok-lp-\#(index + 1)","expires_at":"2026-12-22T12:30:00+09:00""#))

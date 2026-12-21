@@ -278,6 +278,8 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
         XCTAssertGreaterThan(throwsDone, 4, "던지기를 몇 번 못 했다")
         XCTAssertGreaterThan(movesDone, 3, "말을 몇 번 못 옮겼다")
         XCTAssertGreaterThan(enterMoves, 0, "기다리는 말을 한 번도 판에 못 올렸다(\(enterTaps)번 누름)")
+        // 〔12-21 고침 뒤〕 도착 고리를 눌러 안 간 적이 없어야 한다(고치기 전 한 판에 3번 — 잡기 · 업기 자리에서 말 그림이 고리 누름을 가로챔).
+        XCTAssertEqual(ringBlocked, 0, "도착 고리를 눌렀는데 안 간 적이 \(ringBlocked)번 있다(말 그림이 고리 누름을 가로챔)")
         XCTAssertTrue(app.buttons["한 판 더"].waitForExistence(timeout: 10) || app.buttons["처음으로"].exists, "결과 단추가 안 섰다")
     }
 

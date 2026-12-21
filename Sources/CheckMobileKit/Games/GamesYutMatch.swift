@@ -160,6 +160,13 @@ struct GamesYutTableView: View {
     private var enterMove: YutMove? { moves.first { fromPosition($0) == YutBoard.home } }
 
     private func tap(stack: GamesYutStack) {
+        // 〔12-21 손가락 훑기〕 고른 수의 **도착 자리에 선 말**(잡을 상대 말 · 업을 내 말)을 누르면 옮긴다 — 도착 고리가 그 말 그림 밑에 깔려
+        // 고리 한가운데를 누르면 그 말이 누름을 받는다(말 그림이 발 자리보다 위로 서고, 판 위 말이 고리보다 위 겹이다). 예전에는 상대 말이면
+        // 아무 일도 없어 '잡을 수 있어요' 자리를 눌러도 안 잡혔고, 내 말이면 고름이 그 말의 길로 바뀌어 다시 누르면 엉뚱한 말이 갔다.
+        if let picked, YutBoard.isOnBoard(picked.to), stack.pos == picked.to {
+            confirm()
+            return
+        }
         guard stack.side == game.turnSide, let move = moves.first(where: { fromPosition($0) == stack.pos }) else { return }
         handle(GamesYutTapRule.tap(move, picked: picked))
     }

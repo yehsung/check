@@ -93,6 +93,20 @@ struct V1028YutTugControlsSweepTests {
         print("[윷 연습 닫힘 길 · 씨앗 \(seed)] 던지기 \(throwsDone) · 옮기기 \(movesDone) · 결과 고르기 \(chipPicks) · 컴퓨터 \(botSteps) · 이긴 편 \(String(describing: table.game.winnerSide))")
     }
 
+    /// 판 화면은 iOS 전용(`#if os(iOS)`)이라 맥 스위트가 손짓을 돌리지 못한다 — 실제 손가락 증거는 XCUITest
+    /// `testYutCaptureByTappingTheDestinationRing`(고치기 전 빨강 · 고친 뒤 초록). 여기서는 고친 줄이 남아 있는지만 지킨다(주석은 걷고 본다).
+    @Test("윷 판 화면 배선: 고른 수의 도착 자리에 선 말(잡을 상대 말 · 업을 내 말)을 누르면 옮긴다 — 그 말이 도착 고리 누름을 가로채던 자리(12-21)")
+    func yutDestinationStackTapConfirms() throws {
+        let src = try IntegrationContractTests.code("Sources/CheckMobileKit/Games/GamesYutMatch.swift")
+        let compact = src.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\n", with: "")
+        #expect(compact.contains("iflet picked,YutBoard.isOnBoard(picked.to),stack.pos==picked.to{confirm()return}"),
+                "도착 자리 말 누름 = 옮기기 줄이 없다(잡기 · 업기 자리의 고리 누름이 다시 죽는다)")
+        // 순서: 도착 자리 판정이 '내 차례 말' 거르기(guard)보다 먼저다 — 뒤에 있으면 상대 말 누름은 guard 에서 버려진다.
+        let confirmAt = try #require(compact.range(of: "stack.pos==picked.to{confirm()"))
+        let guardAt = try #require(compact.range(of: "guardstack.side==game.turnSide"))
+        #expect(confirmAt.lowerBound < guardAt.lowerBound, "도착 자리 판정이 거르기 뒤에 있다")
+    }
+
     @Test("줄다리기 연습: 3-2-1 동안은 [당기기]가 꺼져 있고(누름 0) · 판 중 박자마다 누르면 다 들어가 줄이 내 쪽으로 · 세 판 두 판 끝까지")
     func tugPracticeFullMatch() async throws {
         let harness = GamesHarness(label: "tug-sweep")

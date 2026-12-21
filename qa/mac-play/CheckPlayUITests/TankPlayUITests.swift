@@ -8,7 +8,9 @@ import XCTest
 /// 앱은 `--check-play-probe tank` 로 띄워 로그인 없이 탱크 창을 열고, 판 칸의 손쉬운 사용 값으로 엔진 상태를 읽는다
 /// (`Sources/check/CheckPlayProbe.swift`). 입력은 둘 다 OS 이벤트다:
 ///  · XCUITest 의 키 누름(`typeKey` — 눌렀다 바로 뗌) · 마우스 이동(`hover`) · 클릭(`click`)
-///  · 키를 **누르고 있기**는 XCUITest 에 없어서 CGEvent(키 내림 → 기다림 → 키 올림)로 넣는다 — 사람이 W 를 꾹 누르는 길.
+///  · 키를 **누르고 있기**는 XCUITest 에 없다. 시험 꾸러미에서 CGEvent 로 넣으면 macOS 가 '이 컴퓨터를 제어하려 함' 권한 창을
+///    띄우고, 그 창이 판을 가려 다음 클릭이 창에 맞고 게임이 멈춘다(12-22 셋째 실행). 그래서 누르고 있기는 고리 도구
+///    (`player/MacPlayer.swift` — 워크플로 셸에서 떠 권한이 있다)가 맡고, 여기서는 누름 · 이동 · 클릭만 쓴다.
 /// 매 걸음 화면을 찍어 첨부하고(판정 자료), 마지막에 조작별 확인표를 글로 붙인다.
 final class TankPlayUITests: XCTestCase {
     @MainActor
@@ -89,10 +91,10 @@ final class TankPlayRun {
         playToEnd()
     }
 
-    /// 네 방향 — 누름 15번(XCUITest) · 0.6초 누르고 있기(CGEvent) 둘 다 재고, 같은 축에서 한쪽이라도 그 방향으로 가면 통과.
+    /// 네 방향 — 키 누름 15번(XCUITest)으로 재고, 같은 축에서 한쪽이라도 그 방향으로 가면 통과.
     private func checkMoves() {
-        let keys: [(name: String, char: String, code: CGKeyCode, dx: Int, dy: Int)] = [
-            ("D 오른쪽", "d", 2, 1, 0), ("A 왼쪽", "a", 0, -1, 0), ("S 아래", "s", 1, 0, 1), ("W 위", "w", 13, 0, -1),
+        let keys: [(name: String, char: String, dx: Int, dy: Int)] = [
+            ("D 오른쪽", "d", 1, 0), ("A 왼쪽", "a", -1, 0), ("S 아래", "s", 0, 1), ("W 위", "w", 0, -1),
         ]
         var bestX = 0, bestY = 0
         for k in keys {
@@ -101,17 +103,12 @@ final class TankPlayRun {
                 continue
             }
             for _ in 0..<15 { app.typeKey(k.char, modifierFlags: []) }
-            settle(0.15)
-            let tap = state().progress(from: b1, dx: k.dx, dy: k.dy)
-            guard let b2 = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else { continue }
-            holdKey(k.code, seconds: 0.6)
-            settle(0.15)
+            settle(0.3)
             let after = state()
-            let hold = after.progress(from: b2, dx: k.dx, dy: k.dy)
-            let best = max(tap ?? 0, hold ?? 0)
+            let best = after.progress(from: b1, dx: k.dx, dy: k.dy) ?? 0
             if k.dx != 0 { bestX = max(bestX, best) } else { bestY = max(bestY, best) }
             record("이동 \(k.name)", ok: best > 0,
-                   detail: "누름 15번 \(tap.map(String.init) ?? "판 바뀜")u · 0.6초 누르고 있기 \(hold.map(String.init) ?? "판 바뀜")u (\(b1.fields["meU"] ?? "?") → \(after.fields["meU"] ?? "?"))")
+                   detail: "누름 15번 \(best)u (\(b1.fields["meU"] ?? "?") → \(after.fields["meU"] ?? "?"))")
             snap("move-\(k.char)")
         }
         if bestX <= 0 { fail("좌우 키를 눌러도 탱크가 옆으로 안 움직였다") }
@@ -155,10 +152,10 @@ final class TankPlayRun {
         if placed == nil { fail("스페이스를 눌러도 지뢰가 안 놓였다") }
     }
 
-    /// 판이 끝날 때까지 — 가까운 적을 겨눠 쏘고, 세 걸음마다 한 방향을 0.35초 누르고 있는다(같은 순서 · 매번 같음).
+    /// 판이 끝날 때까지 — 가까운 적을 겨눠 쏘고, 세 걸음마다 한 방향을 여섯 번 누른다(같은 순서 · 매번 같음).
     private func playToEnd() {
         let deadline = Date().addingTimeInterval(roundSeconds)
-        let moves: [CGKeyCode] = [2, 1, 0, 13]
+        let moves = ["d", "s", "a", "w"]
         var step = 0, clicks = 0
         var last = state()
         while Date() < deadline {
@@ -169,7 +166,7 @@ final class TankPlayRun {
                     point(foe).click()
                     clicks += 1
                 }
-                if step % 3 == 0 { holdKey(moves[(step / 3) % moves.count], seconds: 0.35) }
+                if step % 3 == 0 { for _ in 0..<6 { app.typeKey(moves[(step / 3) % moves.count], modifierFlags: []) } }
             }
             if step % 12 == 0 {
                 snap("round-\(step)")
@@ -226,14 +223,6 @@ final class TankPlayRun {
     /// 판 상자 안 pt → 화면 좌표.
     func point(_ p: CGPoint) -> XCUICoordinate {
         board.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p.x, dy: p.y))
-    }
-
-    /// 키를 누르고 있기(CGEvent — 하드웨어 키보드와 같은 길). 이 과정에 이벤트 보내기 권한이 없으면 조용히 사라진다 — 결과는 상태로 잰다.
-    func holdKey(_ code: CGKeyCode, seconds: Double) {
-        let source = CGEventSource(stateID: .hidSystemState)
-        CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)?.post(tap: .cghidEventTap)
-        Thread.sleep(forTimeInterval: seconds)
-        CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)?.post(tap: .cghidEventTap)
     }
 
     func settle(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }

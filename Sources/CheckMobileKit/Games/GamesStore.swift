@@ -205,7 +205,7 @@ package final class GamesStore {
     package private(set) var isTankDuelScreenVisible = false
     /// 탱크 1:1 판이 처음 진행 중으로 넘어간 순간 앱이 뒤에 있어 화면을 못 쌓은 판 id — 돌아오면 그때 쌓는다.
     package private(set) var pendingTankDuelPresentID: String?
-    /// 손가락이 쥔 이동 막대 비트(화면 값 — 코어 이동 키의 거울). 3-2-1 로 넘어간 첫 장에 `syncTankDuelMoves()` 가 다시 건넨다.
+    /// 손가락이 쥔 이동 막대 비트(화면 값 — 코어 이동 걸쇠의 거울). 코어가 키를 안 받던 때 버린 누름은 판 화면이 매 장 부르는 `syncTankDuelMoves()` 가 다시 누른다.
     @ObservationIgnored package private(set) var tankDuelHeldMoves = 0
     /// 컴퓨터와 연습(서버 없음 · 기기에 남는 값은 마지막 세기 하나 — RULES §3). 화면이 사라져도 판은 정지 상태로 남는다(다시 열면 이어하기).
     /// 〔GGL v2 · 12-11〕 연습(컴퓨터 상대)은 그룹이 막지 않는다(대표 #d_HrSigZXx2cNw) — v1 의 연습 입구 잠금은 없앴다.
@@ -378,6 +378,8 @@ package final class GamesStore {
     /// 데모 전용: 그 라우트를 푼 값(로비 · 판 진행 · 결과 — `MobileDemoTankDuelRoute`). 꺼내 비우지 않는다 · 로그아웃 `reset()` 이 비운다.
     #if DEBUG
     package var demoTankDuelRoute: MobileDemoTankDuelRoute?
+    /// 데모 전용: 손가락 시험 장면(`games/tank-duel/touch` — `MobileDemoTankDuelTouchRig`). 판 화면이 처음 보일 때 기기 안 판을 세운다.
+    package var demoTankDuelTouch = false
     #endif
 
     /// AI 대국의 수 선택기(코어 `aiMoveChooser` 에 끼운다). 사람 대국은 이것을 한 번도 부르지 않는다.
@@ -850,6 +852,7 @@ package final class GamesStore {
         demoReversiRoute = nil
         demoPhone1018Route = nil
         demoTankDuelRoute = nil
+        demoTankDuelTouch = false
         #endif
         syncAIThinker()
     }
@@ -1922,6 +1925,10 @@ package final class GamesStore {
         } else {
             Task { await duel.refreshAll() }
         }
+        #if DEBUG
+        // 손가락 시험 장면: 진짜 스토어에 기기 안 판을 세운다(서버 state 모양 · 메모리 판 채널 — `Demo/MobileDemoTankDuelTouchRig.swift`).
+        if demoTankDuelTouch { GamesTankDuelTouchRig.startIfNeeded(duel) }
+        #endif
     }
 
     /// 화면을 떠났다. 떠나기는 기권이 아니다(판은 흐르고 장 · 보고도 간다). 끝난 판은 접는다.
@@ -1941,17 +1948,32 @@ package final class GamesStore {
         router.push(GamesDestination.tankDuel, on: .games)
     }
 
-    /// 이동 막대 값(비트 0~3)을 코어에 건넨다. 이 기기 판이 아니면 버린다(코어가 거른다).
+    /// 이동 막대 값(비트 1 위 · 2 아래 · 4 왼 · 8 오른 — 막대 하나라 반대끼리는 함께 오지 않는다)을 코어에 건넨다.
+    /// 손을 뗀 방향은 놓고, 쥔 방향은 누른다(`pushTankDuelMoves`). 이 기기 판이 아니거나 키를 안 받는 단계(준비 기다림)면 코어가 누름을 버린다 —
+    /// 쥔 값은 남아 3-2-1 첫 장부터 `syncTankDuelMoves()` 가 다시 누른다.
     package func setTankDuelMoves(_ bits: Int) {
         tankDuelHeldMoves = bits
-        context.tankDuel.syncMoves(physicallyDown: bits)
+        pushTankDuelMoves(bits)
     }
 
-    /// 쥔 이동을 코어에 다시 건넨다(키를 듣기 시작한 3-2-1 첫 장 — 코어가 앞서 버린 누름). 이미 같으면 코어가 아무것도 안 한다.
+    /// 판 화면이 매 장 부른다 — 쥔 이동을 코어가 듣는 지금 다시 건넨다(듣지 않던 때 버려진 누름). 코어 걸쇠가 이미 쥔 값과 같으면 아무것도 안 한다.
     package func syncTankDuelMoves() {
         let duel = context.tankDuel
         guard duel.takesKeys, tankDuelHeldMoves != 0 else { return }
-        duel.syncMoves(physicallyDown: tankDuelHeldMoves)
+        pushTankDuelMoves(tankDuelHeldMoves)
+    }
+
+    /// 쥔 비트를 코어 이동 걸쇠에 맞춘다: 안 쥔 비트는 놓고(`syncMoves` — 놓기만 하는 안전망), 쥐었는데 걸쇠에 없는 비트는 누른다(`setMove(_:down: true)`).
+    /// 〔12-21 고침 · 두 폰 탱크 1:1 이 안 움직임〕 예전에는 `syncMoves` 만 불렀다. 그 함수는 코어 `TankMoveLatch.sync` — "안 눌린 비트는 놓는다.
+    /// 새로 누르지는 않는다" — 라 막대 누름이 한 번도 코어에 닿지 않았다(발사는 `pressFire` 라 됐다). 맥은 키보드가 `setMove` 로 눌러 괜찮았다.
+    /// 이미 걸쇠에 있는 비트는 다시 누르지 않는다(매 장 불려도 누른 순서가 흔들리지 않게 — 언덕 페달 `syncHillDuelPedals` 와 같은 꼴).
+    private func pushTankDuelMoves(_ bits: Int) {
+        let duel = context.tankDuel
+        duel.syncMoves(physicallyDown: bits)
+        for bit in [TankInput.up, TankInput.down, TankInput.left, TankInput.right]
+            where bits & bit != 0 && !duel.latch.move.held.contains(bit) {
+            duel.setMove(bit, down: true)
+        }
     }
 
     /// 모든 출구에서 쥔 이동을 놓는다(멱등).

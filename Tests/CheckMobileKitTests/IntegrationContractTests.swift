@@ -105,6 +105,9 @@ import Testing
         "now",
         // 아잉 탱크 1:1 로비(폰 1.0.27 — 출시 전 실제 화면 캡처 · `MobileDemoTankDuelRoute`). 판 진행 · 결과는 픽스처 없이 기기 안 판이라 장면 폴더가 없다.
         "games/tank-duel",
+        // 아잉 탱크 1:1 손가락 시험 장면(12-21 · DEBUG `MobileDemoTankDuelTouchRig` — XCUITest `AingCheckTankDuelTouchTests` 가 연다).
+        // 판은 기기 안에서 서고, 장면 폴더는 로비 · 보고 · 판 조회를 'ok' 로만 받는다.
+        "games/tank-duel/touch",
         // 서버 상태 장면(`update` 와 같은 갈래 — 탭 라우트가 아니다): 소속이 빈 배열이라 지금 탭이 무소속 합류 카드로 선다.
         "now/teamless",
         "messages", "rankings/league", "rankings/tokens", "rankings/minigame", "games", "games/timing", "games/flappy",
@@ -183,6 +186,7 @@ import Testing
             let phone1018Demo = route.flatMap { MobileDemoPhone1018Route(demoRoute: $0) } != nil
             // 아잉 탱크 1:1 도 같은 갈래다(`AingRoute` 에 가지가 없고 앱 모델의 데모 갈래가 연다 — `MobileDemoTankDuelRoute`). 아래 ★ 단언이 스스로 만료시킨다.
             let tankDuelDemo = route.flatMap { MobileDemoTankDuelRoute(demoRoute: $0) } != nil
+                || route.map(MobileDemoTankDuelTouchRig.matches) == true
             if let route, !["login", "update", "now/teamless"].contains(route), !chessHasNoRouteYet,
                !tetrisHasNoRouteYet, !rummyHasNoRouteYet, !reversiHasNoRouteYet, !phone1018Demo, !tankDuelDemo, MobileAuthRoute.demo(route) == nil {
                 #expect(AingRoute(path: route) != nil, "장면 _\(scene) 의 라우트 \(route) 를 앱이 열지 못한다")

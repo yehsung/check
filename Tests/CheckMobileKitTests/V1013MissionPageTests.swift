@@ -271,7 +271,7 @@ struct V1013MissionPageTests {
 
     // MARK: - ⑥ refreshMissions() 는 둘만 다시 읽는다
 
-    @Test("미션 화면 당겨서 새로 고치기: `weekly_work_status` · `achievements_status` 가 **각각 한 번** · 머리·상점·기록은 0")
+    @Test("미션 화면 당겨서 새로 고치기: `weekly_work_status` · `achievements_status` · `event_boss_state`(산타 줄) 가 **각각 한 번** · 머리·상점·기록은 0")
     func refreshMissionsReloadsOnlyTheTwoHalves() async throws {
         let harness = await RankMeHarness(label: "v1013-refresh",
                                           responder: Self.responder(weekly: Self.weeklyWithTwoPending(),
@@ -291,8 +291,10 @@ struct V1013MissionPageTests {
         for (key, value) in after where value - (before[key] ?? 0) != 0 {
             grew[key] = value - (before[key] ?? 0)
         }
+        // 〔12-21〕 미션 화면 맨 위 산타 보스전 줄도 이 화면의 것이다 — 도전 미션 박자에 상태 읽기 한 번(`MeStoreSantaBoss.swift`).
         let expected = ["POST \(SupabaseWorkService.weeklyWorkStatusPath)": 1,
-                        "POST \(SupabaseWorkService.achievementsStatusPath)": 1]
+                        "POST \(SupabaseWorkService.achievementsStatusPath)": 1,
+                        "POST \(SupabaseWorkService.santaBossStatePath)": 1]
         #expect(grew == expected,
                 "미션 화면을 당겼을 때 늘어난 요청: \(grew) — 둘만 늘어야 한다(루트 새로고침이 아니다: 머리·상점·기록·AI 리밋은 이 화면에 없다)")
         harness.expectNoForbiddenCalls()

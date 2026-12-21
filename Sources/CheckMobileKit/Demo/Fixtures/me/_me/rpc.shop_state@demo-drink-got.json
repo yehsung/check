@@ -61,6 +61,13 @@
       "gift_only": false
     },
     {
+      "id": "aing_santa",
+      "price": 2007,
+      "owned": false,
+      "gacha_only": true,
+      "gift_only": false
+    },
+    {
       "id": "aing_cake_strawberry",
       "price": 2000,
       "owned": true,

@@ -340,6 +340,8 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
         let pad = app.buttons["당기기"]
         XCTAssertTrue(pad.waitForExistence(timeout: 60), "당기기 판이 안 섰다")
         _ = waitProbe(app, timeout: 30, "첫 판 시작") { $0["tug"] == "practice" && $0["screen"] == "playing" }
+        // 첫 박자(0.5초)의 앞 경계(0.25초) 전 누름은 규칙상 어느 박자에도 안 든다 — 첫 박자 창이 열린 뒤 누른다.
+        Thread.sleep(forTimeInterval: 0.6)
         let frame = pad.frame
         let padPoint = point(app, CGPoint(x: frame.midX, y: frame.midY))
         let b0 = probe(app)?.int("pressesEver") ?? 0

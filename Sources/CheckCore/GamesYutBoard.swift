@@ -77,7 +77,8 @@ package struct GamesYutCountBadge: View {
     }
 }
 
-/// 말판 — 한 변 `side`. 판 위 말 · 고른 말의 길 · 윷 던지기 · 결과 글 · 말풍선을 그린다. 말을 누르면 `onTapStack`, 도착 고리를 누르면 `onConfirm`.
+/// 말판 — 한 변 `side`. 판 위 말 · 고른 말의 길 · 윷 던지기 · 결과 글 · 말풍선을 그린다. 말을 누르면 `onTapStack`(그 묶음 · 누른 점이 도착 고리 안인가 —
+/// 뜻은 `GamesYutTapRule.stackTap` 한 곳), 도착 고리를 누르면 `onConfirm`.
 package struct GamesYutBoardView: View {
     let game: YutGameState
     let mySide: Int?
@@ -91,12 +92,14 @@ package struct GamesYutBoardView: View {
     /// 지금 움직임(없으면 nil)과 그 시작부터 흐른 초.
     var event: GamesYutEvent?
     var elapsed: Double = 0
-    var onTapStack: (GamesYutStack) -> Void = { _ in }
+    var onTapStack: (GamesYutStack, Bool?) -> Void = { _, _ in }
     var onConfirm: () -> Void = {}
+    /// 말 누름 자리를 재는 좌표계(말판 왼쪽 위 0,0 — `GamesYutGeometry.point` 와 같은 자리).
+    private static let space = "games-yut-board"
 
     package init(game: YutGameState, mySide: Int?, side: CGFloat, art: GamesYutTugSprites, glowing: Set<Int> = [], picked: YutMove? = nil,
                  pickedFrom: Int? = nil, event: GamesYutEvent? = nil, elapsed: Double = 0,
-                 onTapStack: @escaping (GamesYutStack) -> Void = { _ in }, onConfirm: @escaping () -> Void = {}) {
+                 onTapStack: @escaping (GamesYutStack, Bool?) -> Void = { _, _ in }, onConfirm: @escaping () -> Void = {}) {
         self.game = game
         self.mySide = mySide
         self.side = side
@@ -131,15 +134,20 @@ package struct GamesYutBoardView: View {
                 }
                 .contentShape(Rectangle())
                 .position(g.pieceCenter(foot))
-                .onTapGesture { onTapStack(stack) }
+                // 누른 점이 도착 고리 안이면 고리 누름이다(고리가 이 말 그림 밑에 깔린 자리 — `GamesYutTapRule.stackTap`).
+                .onTapGesture(coordinateSpace: .named(Self.space)) { location in
+                    onTapStack(stack, picked.map { g.ringContains(location, move: $0) })
+                }
                 .accessibilityElement()
                 .accessibilityLabel(Text("\(mine(stack.side) ? YutNoticeText.me : "상대") 말 \(stack.pieces.count)개"))
                 .accessibilityAddTraits(isGlowing ? .isButton : [])
+                .accessibilityAction { onTapStack(stack, nil) }
             }
             if case .moved(let move) = event { moving(move) }
             if case .thrown(let t) = event { sticks(t) }
         }
         .frame(width: side, height: side)
+        .coordinateSpace(.named(Self.space))
     }
 
     // MARK: 말판
@@ -195,7 +203,7 @@ package struct GamesYutBoardView: View {
             Circle()
                 .strokeBorder(GamesYutPalette.path, style: StrokeStyle(lineWidth: max(3, side * 0.009), dash: [side * 0.016, side * 0.01]))
                 .background(Circle().fill(GamesYutPalette.glow.opacity(0.25)))
-                .frame(width: g.pieceWidth * 1.15, height: g.pieceWidth * 1.15)
+                .frame(width: g.ringDiameter, height: g.ringDiameter)
                 .contentShape(Circle())
                 .position(dest)
                 .onTapGesture { onConfirm() }

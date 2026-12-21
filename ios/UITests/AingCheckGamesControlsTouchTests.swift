@@ -198,6 +198,80 @@ final class AingCheckGamesControlsTouchTests: XCTestCase {
         }
     }
 
+    // MARK: 윷놀이 — 업기 자리 · '나는' 수(참먹이) 도착 고리 누르기(12-22 입력 연결 검토 ② · ⑤)
+
+    /// 같은 이름 말(예: "나 말 1개")이 여럿이면 그 가운데 이 점을 품은 것.
+    private func piece(_ app: XCUIApplication, _ label: String, containing p: CGPoint) -> XCUIElement? {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex
+            .first { $0.frame.contains(p) }
+    }
+
+    /// 말 그림 머리(그림 위쪽 15% — 도착 고리 밖).
+    private func head(_ app: XCUIApplication, of element: XCUIElement) -> XCUICoordinate {
+        point(app, CGPoint(x: element.frame.midX, y: element.frame.minY + element.frame.height * 0.15))
+    }
+
+    /// 업기 자리: 고른 수(3 → 5 · 개)의 도착 고리가 5 에 선 **내 말** 그림 밑에 깔린다.
+    /// 그 내 말 머리(고리 밖) = 그 말 고르기(고리가 그 말의 도착으로 옮겨 간다 — 안드로이드 · 맥과 같은 뜻) → 3 의 말을 다시 고르고 →
+    /// 고리 한가운데(5 의 내 말 발 자리) = 업고 옮김.
+    func testYutStackByTappingTheDestinationRing() {
+        let app = launch("games/yut/match/pick-stack")
+        let start = waitProbe(app, timeout: 60, "윷 판(말 고름)") { $0["yut"] != nil && $0["phase"] == "moving" }
+        note("윷 업기", "처음", start)
+        XCTAssertEqual(Array(start.ints("mine").prefix(2)), [3, 5], "장면 전제: 내 말이 3 · 5 에 있다: \(start)")
+        let ring = app.buttons["도착 고리나 말을 한 번 더 누르면 가요"]
+        XCTAssertTrue(ring.waitForExistence(timeout: 5), "도착 고리가 안 섰다(첫 수를 골라 둔 장면)")
+        let ringAt5 = CGPoint(x: ring.frame.midX, y: ring.frame.midY)
+        guard let onRing = piece(app, "나 말 1개", containing: ringAt5) else {
+            XCTFail("도착 고리(5) 위 내 말 그림을 못 찾았다 — 고리 \(ring.frame)")
+            return
+        }
+        print("[손가락 훑기 · 윷 업기] 고리 \(ring.frame) · 고리 위 내 말 \(onRing.frame)")
+
+        // ① 고리 위 내 말의 머리를 누른다 — 그 말이 골라진다(옮기지 않는다 · 고리가 그 말의 도착으로 옮겨 간다).
+        head(app, of: onRing).tap()
+        Thread.sleep(forTimeInterval: 0.6)
+        let afterHead = probe(app)
+        note("윷 업기", "고리 위 내 말 머리 누른 뒤", afterHead)
+        XCTAssertEqual(Array((afterHead?.ints("mine") ?? []).prefix(2)), [3, 5], "머리를 눌렀는데 말이 갔다(고르기가 아니라 옮김): \(afterHead.map { "\($0)" } ?? "-")")
+        XCTAssertTrue(ring.exists && !ring.frame.contains(ringAt5), "머리를 눌렀는데 고른 말이 안 바뀌었다(고리가 그대로 5): \(ring.frame)")
+
+        // ② 3 의 말을 다시 고른다(고리가 5 로).
+        guard let from3 = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "나 말 1개")).allElementsBoundByIndex
+            .first(where: { !$0.frame.contains(ringAt5) }) else {
+            XCTFail("3 의 내 말을 못 찾았다")
+            return
+        }
+        from3.tap()
+        let back = pollProbe(app, timeout: 2) { _ in ring.exists && ring.frame.contains(ringAt5) }
+        XCTAssertNotNil(back, "3 의 말을 다시 골랐는데 고리가 5 로 안 왔다: \(ring.frame)")
+
+        // ③ 고리 한가운데(5 의 내 말 발 자리) — 업고 옮긴다.
+        ring.tap()
+        let after = pollProbe(app, timeout: 3) { Array($0.ints("mine").prefix(2)) == [5, 5] }
+        note("윷 업기", "고리 한가운데 누른 뒤", after ?? probe(app))
+        XCTAssertNotNil(after, "업기 자리 도착 고리를 눌렀는데 말이 안 갔다(그 자리 내 말 그림이 누름을 가로챔): \(probe(app).map { "\($0)" } ?? "-")")
+    }
+
+    /// '나는' 수: 18 의 말이 걸로 나간다(18 → 19 → 참먹이 → 남). 도착 고리는 참먹이(0)에 서는데 거기 내 다른 말이 서 있다 —
+    /// 고리 한가운데를 누르면 나가야 한다(12-21 고침 뒤에도 참먹이 말이 누름을 가로채 '고리 가로챔 1' 로 빨갛던 자리).
+    func testYutGoalRingOverPieceOnStart() {
+        let app = launch("games/yut/match/pick-goal")
+        let start = waitProbe(app, timeout: 60, "윷 판(말 고름)") { $0["yut"] != nil && $0["phase"] == "moving" }
+        note("윷 나는", "처음", start)
+        XCTAssertEqual(Array(start.ints("mine").prefix(2)), [18, 0], "장면 전제: 내 말이 18 · 참먹이(0)에 있다: \(start)")
+        let ring = app.buttons["도착 고리나 말을 한 번 더 누르면 가요"]
+        XCTAssertTrue(ring.waitForExistence(timeout: 5), "도착 고리가 안 섰다(첫 수를 골라 둔 장면)")
+        let onStart = piece(app, "나 말 1개", containing: CGPoint(x: ring.frame.midX, y: ring.frame.midY))
+        XCTAssertNotNil(onStart, "고리(참먹이) 위 내 말 그림을 못 찾았다 — 장면 전제")
+        print("[손가락 훑기 · 윷 나는] 고리 \(ring.frame) · 참먹이 내 말 \(onStart?.frame ?? .zero)")
+        ring.tap()
+        let after = pollProbe(app, timeout: 3) { $0.ints("mine").first == 99 }
+        note("윷 나는", "고리 한가운데 누른 뒤", after ?? probe(app))
+        XCTAssertNotNil(after, "'나는' 도착 고리(참먹이)를 눌렀는데 말이 안 나갔다(참먹이 말 그림이 누름을 가로챔): \(probe(app).map { "\($0)" } ?? "-")")
+        if let after { XCTAssertEqual(after.ints("mine").dropFirst().first, 0, "참먹이 말이 대신 갔다: \(after)") }
+    }
+
     // MARK: 윷놀이 연습 — 컴퓨터와 한 판 끝까지(던지기 · 결과 고르기 · 말 누르기 · 도착 고리)
 
     func testYutPracticeFullGameWithRealTouches() {

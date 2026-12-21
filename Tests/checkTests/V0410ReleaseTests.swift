@@ -11,13 +11,13 @@ import Testing
 //
 // 골라 돌리는 필터:
 //   --filter 'checkTests\\.v0410VersionAndChangelog\\('
-@Test("버전 0.4.10 / 154 · CHANGELOG 0.4.10 이 맨 위(두 줄 · 배너 폭 안 · 내부 어휘 없음)")
+@Test("CHANGELOG 0.4.10(대표가 본 두 줄 · 배너 폭 안 · 내부 어휘 없음) — 버전 고정 · 맨 위 단언은 0.4.11 게이트로")
 func v0410VersionAndChangelog() throws {
     let root = CheckCoreSourceLayout.repoRoot
     let build = try String(contentsOf: root.appendingPathComponent("scripts/build-local.sh"), encoding: .utf8)
     let squashed = build.replacingOccurrences(of: "\n", with: "").replacingOccurrences(of: " ", with: "")
-    #expect(squashed.contains("<key>CFBundleShortVersionString</key><string>0.4.10</string>"))
-    #expect(squashed.contains("<key>CFBundleVersion</key><string>154</string>"))
+    // 0.4.11 부터 버전 고정 · 맨 위 단언은 V0411ReleaseTests 가 든다(관행 — 0.4.10 섹션 글 단언만 남긴다).
+    _ = squashed
     let changelog = try String(contentsOf: root.appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
     let section = try #require(changelog.components(separatedBy: "\n## ").first { $0.hasPrefix("0.4.10\n") })
     let items = section.components(separatedBy: "\n").filter { $0.hasPrefix("- ") }
@@ -32,7 +32,4 @@ func v0410VersionAndChangelog() throws {
     for banned in ["서버", "CheckCore", "테스트", "protocol", "RPC", "build", "legacy", "패널", "스위치", "캐시", "jsonl", "hill"] {
         #expect(!section.contains(banned), "사용자 문구에 내부 어휘('\(banned)')가 있다")
     }
-    // 맨 위 섹션이어야 한다(릴리스 스크립트가 맨 위 버전을 쓴다).
-    let top = try #require(changelog.range(of: "\n## ")).upperBound
-    #expect(changelog[top...].hasPrefix("0.4.10\n"), "0.4.10 이 맨 위 섹션이 아니다")
 }

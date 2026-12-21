@@ -205,7 +205,9 @@ struct V1026TugRoundsTests {
         up = 110 + 1.8
         store.tick()
         try await trWait("판 2 보고") { GomokuStubProtocol.count(host: host, rpc: "tug_report") == 1 && !store.reportInFlight }
-        let body = GomokuStubProtocol.calls(host: host, rpc: "tug_report")[0].json
+        // 기다림이 끝나도 보고가 없으면(바쁜 맥에서 3초 넘김) 여기서 이 시험만 실패로 멈춘다 — `[0]` 으로 읽으면 시험 프로세스가 통째로 죽어
+        // 뒤 스위트(산타 등)가 결과 없이 끝난다(12-22 전체 시험 c-full1 실측 · 입력 연결 다시 검토).
+        let body = try #require(GomokuStubProtocol.calls(host: host, rpc: "tug_report").first, "판 2 보고가 안 나갔다").json
         #expect(body["p_round"] as? Int == 2 && body["p_hits"] as? [Int] == [0, 0, 0] && body["p_seq"] as? Int == 5)
         shot = store.snapshot(at: up)
         #expect(shot.screen == .playing && !shot.isRoundBreak && shot.lastRoundOutcome == nil)

@@ -98,17 +98,23 @@ final class TankPlayRun {
         ]
         var bestX = 0, bestY = 0
         for k in keys {
-            guard let b1 = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else {
-                record("이동 \(k.name)", ok: false, detail: "판이 안 도는 중이라 못 눌러 봄: \(state().summary)")
-                continue
+            // 재는 동안 탱크가 맞아 처음 자리로 돌아가면(attempt 가 바뀜) 잰 값이 없다 — 그때는 다시 잰다(12-22 넷째 실행: 좌우 둘 다 이것).
+            var best = 0, tries = 0, detail = ""
+            while tries < 3 {
+                tries += 1
+                guard let b1 = waitFor("판이 도는 중", timeout: 10, { $0.phase == "playing" }) else {
+                    detail = "판이 안 도는 중이라 못 눌러 봄: \(state().summary)"
+                    break
+                }
+                for _ in 0..<15 { app.typeKey(k.char, modifierFlags: []) }
+                settle(0.3)
+                let after = state()
+                let moved = after.progress(from: b1, dx: k.dx, dy: k.dy)
+                detail = "누름 15번 \(moved.map { "\($0)u" } ?? "재는 중 맞음") (\(b1.fields["meU"] ?? "?") → \(after.fields["meU"] ?? "?")) · \(tries)번째"
+                if let moved { best = moved; break }
             }
-            for _ in 0..<15 { app.typeKey(k.char, modifierFlags: []) }
-            settle(0.3)
-            let after = state()
-            let best = after.progress(from: b1, dx: k.dx, dy: k.dy) ?? 0
             if k.dx != 0 { bestX = max(bestX, best) } else { bestY = max(bestY, best) }
-            record("이동 \(k.name)", ok: best > 0,
-                   detail: "누름 15번 \(best)u (\(b1.fields["meU"] ?? "?") → \(after.fields["meU"] ?? "?"))")
+            record("이동 \(k.name)", ok: best > 0, detail: detail)
             snap("move-\(k.char)")
         }
         if bestX <= 0 { fail("좌우 키를 눌러도 탱크가 옆으로 안 움직였다") }

@@ -1,0 +1,89 @@
+# 맥 구글 로그인 창 '열기 → 닫기 · 마치기'를 나란히: 나간 판(0.4.10) · 고치기 전 · 고친 뒤. 계정 · 비밀값 0개.
+# 운영 서버에 닿지 않는다(qa/mac-login/run.sh). 공개 저장소라 기록 · 영상은 누구나 본다.
+# qa/mac-login/reuse-run.txt 에 앞 실행 번호가 있으면 앱을 새로 안 만들고 그 실행의 묶음을 쓴다(순서만 고쳐 다시 돌릴 때).
+name: mac-login-qa
+on:
+  push:
+    branches: ['qa/mac-login-**']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: mac-login-qa-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  BEFORE: 9ba109a14e04a295be4985bd49dcc1a919ca7a56 # 64b0c1821 의 앱 + 클라우드 시험 문
+jobs:
+  shipped:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 나간 판 0.4.10 받아서 돌리기
+        run: |
+          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT" "$RUNNER_TEMP/old"
+          curl -fsSL -o "$RUNNER_TEMP/old.zip" "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.4.10/aing-check.zip" || exit 1
+          ditto -x -k "$RUNNER_TEMP/old.zip" "$RUNNER_TEMP/old"
+          bash qa/mac-login/run.sh "$(find "$RUNNER_TEMP/old" -maxdepth 3 -name aing-check.app | head -n 1)" shipped
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: login-shipped, path: '${{ runner.temp }}/out', retention-days: 7 }
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - *checkout
+      - name: 앱 만들기(출시와 같은 스크립트 · 가짜 키) 또는 앞 실행의 묶음
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIDE: ${{ matrix.side }}
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)/Contents/Developer"
+          mkdir -p "$RUNNER_TEMP/app"
+          if [ -s qa/mac-login/reuse-run.txt ]; then
+            gh run download "$(tr -d '[:space:]' < qa/mac-login/reuse-run.txt)" -R "$GITHUB_REPOSITORY" -n "login-app-$SIDE" -D "$RUNNER_TEMP/app"
+          else
+            FILE=Sources/check/WorkTimerStoreGroupAccount.swift
+            if [ "$SIDE" = before ]; then
+              git fetch -q --depth 1 origin "$BEFORE"; git checkout -q "$BEFORE" -- "$FILE"
+            fi
+            grep -n "ASWebAuthenticationSession(url:" "$FILE"
+            CHECK_SUPABASE_ANON_KEY=fake-key-for-login-window-test ./scripts/build-local.sh > "$RUNNER_TEMP/build.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/build.log"; exit 1; }
+            ditto -c -k --keepParent dist/aing-check.app "$RUNNER_TEMP/app/app.zip"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'login-app-${{ matrix.side }}', path: '${{ runner.temp }}/app', retention-days: 7 }
+      - name: 돌리기
+        run: |
+          export OUT="$RUNNER_TEMP/out"; mkdir -p "$OUT" "$RUNNER_TEMP/unzipped"
+          ditto -x -k "$RUNNER_TEMP/app/app.zip" "$RUNNER_TEMP/unzipped"
+          bash qa/mac-login/run.sh "$RUNNER_TEMP/unzipped/aing-check.app" "${{ matrix.side }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: { name: 'login-${{ matrix.side }}', path: '${{ runner.temp }}/out', retention-days: 7 }
+  verdict:
+    needs: [shipped, play]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'login-shipped' -p 'login-before' -p 'login-after' -D r
+          grep -rh RESULT r --include='close.log' --include='finish.log' -H
+          BAD=
+          for mode in close finish; do
+            grep -q "crashed=0 survived=5 invalid=0" "r/login-after/after/$mode.log" || { echo "::error::고친 판 $mode: 다섯 번 다 살아남지 않음"; BAD=1; }
+            for side in shipped before; do
+              grep -Eq "crashed=[1-9]" "r/login-$side/$side/$mode.log" || { echo "::error::$side $mode: 꺼짐 재현 안 됨"; BAD=1; }
+            done
+          done
+          test -z "$BAD"

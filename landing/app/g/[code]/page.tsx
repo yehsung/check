@@ -9,12 +9,16 @@
 // 이름을 가린 그룹: 서버가 name:null + name_hidden 을 준다 → '이름을 가린 그룹'으로 그린다(실패 화면 아님).
 
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { LINKS } from "@/data/fixtures";
 import { APP_LINK_HOST, SITE_NAME } from "@/lib/site";
 import { readConfig } from "@/lib/delete-account";
 import {
   INVITE_COPY,
+  NO_APP_PARAM,
+  NO_APP_VALUE,
   fetchGroupPreview,
+  iosOpenUrl,
   normalizeInviteCode,
   playStoreInviteUrl,
   showsCode,
@@ -28,7 +32,7 @@ import { InvitePhoto } from "./InvitePhoto";
 
 export const dynamic = "force-dynamic";
 
-type Params = { params: Promise<{ code: string }> };
+type Params = { params: Promise<{ code: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const code = normalizeInviteCode((await params).code);
@@ -49,11 +53,14 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 const CONFIG = readConfig(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 const serverFetch: PreviewFetch = (url, init) => fetch(url, init);
 
-export default async function GroupInvitePage({ params }: Params) {
+export default async function GroupInvitePage({ params, searchParams }: Params) {
   const code = normalizeInviteCode((await params).code);
   const result = await fetchGroupPreview(serverFetch, CONFIG, code);
   const siteHost = APP_LINK_HOST; // 안드로이드 intent 도 앱이 받아 주는 주소로
   const showCode = showsCode(result.status);
+  // 아이폰: 지금 화면과 다른 도메인으로 열어야 Safari 가 앱에 넘긴다. 앱이 없어 넘어온 화면이면 App Store 가 먼저.
+  const iosUrl = iosOpenUrl((await headers()).get("host"), code);
+  const noApp = (await searchParams)[NO_APP_PARAM] === NO_APP_VALUE;
   // 쓸 수 있는 코드면 위 메뉴바의 안드로이드 'Play 스토어' 버튼도 초대를 실은 주소로(아래 InviteActions 와 같은 주소).
   const playUrl = showCode ? playStoreInviteUrl(LINKS.androidStore, code) : undefined;
 
@@ -87,7 +94,7 @@ export default async function GroupInvitePage({ params }: Params) {
             </>
           )}
 
-          <InviteActions code={code} showCode={showCode} siteHost={siteHost} />
+          <InviteActions code={code} showCode={showCode} siteHost={siteHost} iosUrl={iosUrl} noApp={noApp} />
         </div>
       </main>
       <SiteFooter />

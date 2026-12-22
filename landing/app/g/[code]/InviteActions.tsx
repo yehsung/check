@@ -1,6 +1,7 @@
 // /g/<코드> 의 기기별 행동 섬. 어느 기기 벌을 보일지는 첫 페인트 전 <html data-platform|data-android>(PlatformScript)로
 // CSS 가 고른다(첫 페이지 히어로와 같은 방식 — 깜빡임 없음). JS 가 하는 일은 코드 복사뿐이다.
-//   아이폰: '앱에서 열기'(aingcheck://g/<코드> — 쓸 수 있는 코드일 때만) + App Store 배지 + 코드. Safari 는 맨 위 스마트 배너의 '열기'도 이 링크를 앱에 넘긴다.
+//   아이폰: '앱에서 열기'(다른 도메인의 같은 초대 링크 — 쓸 수 있는 코드일 때만) + App Store 배지 + 코드.
+//     앱이 없어 웹으로 넘어오면(noApp) App Store 배지가 먼저, '이미 앱이 있어요 · 열기'(aingcheck://)가 뒤. Safari 는 맨 위 스마트 배너의 '열기'도 이 링크를 앱에 넘긴다.
 //   안드로이드: '앱에서 열기'(intent → 앱, 없으면 Play 스토어) + Play 배지 + 코드. 두 Play 길 모두 초대를 싣는다(playStoreInviteUrl).
 //   맥·그 밖: 코드 크게 + 복사 + 'Mac용 다운로드' + 폰 앱 두 스토어(아이폰·안드로이드 짝 노출).
 "use client";
@@ -21,6 +22,10 @@ export interface InviteActionsProps {
   code: string;
   showCode: boolean;
   siteHost: string;
+  /** 아이폰 '앱에서 열기' 주소(iosOpenUrl). */
+  iosUrl: string;
+  /** 앱이 열리지 않아 웹으로 넘어온 아이폰 화면(?app=none). */
+  noApp: boolean;
 }
 
 function CodeBox({ code }: { code: string }) {
@@ -35,7 +40,7 @@ function CodeBox({ code }: { code: string }) {
   );
 }
 
-export function InviteActions({ code, showCode, siteHost }: InviteActionsProps) {
+export function InviteActions({ code, showCode, siteHost, iosUrl, noApp }: InviteActionsProps) {
   // 쓸 수 있는 코드일 때만 Play 주소에 초대를 싣는다(앱이 없는 사람도 깔고 가입하면 그 그룹으로 — 판 16 이상).
   const playUrl = showCode ? playStoreInviteUrl(LINKS.androidStore, code) : LINKS.androidStore;
   return (
@@ -43,16 +48,21 @@ export function InviteActions({ code, showCode, siteHost }: InviteActionsProps) 
       {/* 아이폰 */}
       <div className={IOS} data-invite-device="ios">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
-          {showCode ? (
-            <a href={iosAppUrl(code)} data-cta="invite-open-ios" className={glassButtonClass("primary", "l")}>
+          {showCode && !noApp ? (
+            <a href={iosUrl} data-cta="invite-open-ios" className={glassButtonClass("primary", "l")}>
               {INVITE_COPY.openApp}
             </a>
           ) : null}
           <AppStoreBadge height={48} placement="invite-ios" className="-m-3" />
+          {showCode && noApp ? (
+            <a href={iosAppUrl(code)} data-cta="invite-open-ios-have" className={glassButtonClass("glass", "l")}>
+              {INVITE_COPY.openHaveApp}
+            </a>
+          ) : null}
         </div>
         {showCode ? (
           <>
-            <p className="t-small mt-6 max-w-[36em] text-ink-2">{INVITE_COPY.phoneHow}</p>
+            <p className="t-small mt-6 max-w-[36em] text-ink-2">{noApp ? INVITE_COPY.phoneNoApp : INVITE_COPY.phoneHow}</p>
             <CodeBox code={code} />
           </>
         ) : null}

@@ -9,7 +9,9 @@ import {
   fetchGroupPreview,
   firstGrapheme,
   groupPhotoUrl,
+  IOS_LINK_HOSTS,
   iosAppUrl,
+  iosOpenUrl,
   isPlausibleInviteCode,
   normalizeInviteCode,
   parsePreview,
@@ -196,7 +198,9 @@ test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) �
   const ui = src('../app/g/[code]/InviteActions.tsx');
   const ios = ui.slice(ui.indexOf('data-invite-device="ios"'), ui.indexOf('data-invite-device="android"'));
   const android = ui.slice(ui.indexOf('data-invite-device="android"'), ui.indexOf('data-invite-device="desktop"'));
-  assert.match(ios, /\{INVITE_COPY\.phoneHow\}/);
+  assert.match(ios, /\{noApp \? INVITE_COPY\.phoneNoApp : INVITE_COPY\.phoneHow\}/);
+  assert.equal(INVITE_COPY.phoneNoApp, "앱을 받은 뒤 여기로 돌아와 '이미 앱이 있어요'를 눌러 주세요.");
+  assert.ok(INVITE_COPY.openHaveApp.startsWith('이미 앱이 있어요'));
   assert.match(android, /\{INVITE_COPY\.androidHow\}/);
   assert.equal(android.includes('phoneHow'), false);
   assert.equal(INVITE_COPY.androidHow, '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.');
@@ -205,16 +209,33 @@ test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) �
   assert.match(src('../../Sources/CheckMobileKit/Groups/GroupsText.swift'), /enterCode = "초대 코드 넣기"/);
 });
 
-test('아이폰 앱에서 열기: aingcheck://g/<코드> · 앱이 받는 주소와 같은 이름 · 쓸 수 있는 코드일 때만 · App Store 배지 앞', () => {
+test('아이폰 앱에서 열기: 지금 화면과 다른 도메인의 같은 초대 링크 · 두 주소 모두 앱이 받고 연결 파일에 있다', () => {
+  assert.equal(iosOpenUrl('aing-check.com', 'AB12CD34'), 'https://aing-check.vercel.app/g/AB12CD34?app=none');
+  assert.equal(iosOpenUrl('aing-check.vercel.app', 'AB12CD34'), 'https://aing-check.com/g/AB12CD34?app=none');
+  assert.equal(iosOpenUrl('AING-CHECK.vercel.app:443', 'AB12CD34'), 'https://aing-check.com/g/AB12CD34?app=none');
+  // 모르는 화면(미리보기 배포 · 로컬)이면 옛 판 앱도 받는 주소
+  assert.equal(iosOpenUrl(null, 'AB12CD34'), 'https://aing-check.vercel.app/g/AB12CD34?app=none');
+  // 운영 바탕의 앱 소스는 1.0.27 앞이라 새 주소가 없을 수 있다 — 옛 주소만 여기서 잰다(둘째는 시뮬레이터로 확인)
+  assert.ok(src('../../Sources/CheckMobileShared/AingRoute.swift').includes(IOS_LINK_HOSTS[0]));
+  const page = src('../app/g/[code]/page.tsx');
+  assert.match(page, /iosOpenUrl\(\(await headers\(\)\)\.get\("host"\), code\)/);
+  assert.match(page, /const noApp = \(await searchParams\)\[NO_APP_PARAM\] === NO_APP_VALUE;/);
+});
+
+test('아이폰 칸 차례: 처음엔 앱에서 열기가 먼저 · 앱이 없어 넘어오면 App Store 가 먼저 · aingcheck:// 는 이미 앱이 있어요 단추에만', () => {
   assert.equal(iosAppUrl('AB12CD34'), 'aingcheck://g/AB12CD34');
   const route = src('../../Sources/CheckMobileShared/AingRoute.swift');
   assert.match(route, /static let scheme = "aingcheck"/);
   assert.match(route, /case \("g", 1\)/);
   const ui = src('../app/g/[code]/InviteActions.tsx');
   const ios = ui.slice(ui.indexOf('data-invite-device="ios"'), ui.indexOf('data-invite-device="android"'));
-  assert.match(ios, /\{showCode \? \(\s*<a href=\{iosAppUrl\(code\)\} data-cta="invite-open-ios" className=\{glassButtonClass\("primary", "l"\)\}>\s*\{INVITE_COPY\.openApp\}\s*<\/a>\s*\) : null\}/);
-  assert.ok(ios.indexOf('invite-open-ios') < ios.indexOf('<AppStoreBadge'));
+  assert.match(ios, /\{showCode && !noApp \? \(\s*<a href=\{iosUrl\} data-cta="invite-open-ios" className=\{glassButtonClass\("primary", "l"\)\}>\s*\{INVITE_COPY\.openApp\}/);
+  assert.match(ios, /\{showCode && noApp \? \(\s*<a href=\{iosAppUrl\(code\)\} data-cta="invite-open-ios-have" className=\{glassButtonClass\("glass", "l"\)\}>\s*\{INVITE_COPY\.openHaveApp\}/);
+  const badge = ios.indexOf('<AppStoreBadge');
+  assert.ok(ios.indexOf('"invite-open-ios"') < badge && badge < ios.indexOf('"invite-open-ios-have"'));
   assert.equal(ui.split('iosAppUrl(code)').length - 1, 1, '아이폰 칸에만');
+  const rest = ui.slice(ui.indexOf('data-invite-device="android"'));
+  assert.equal(/noApp\b|iosUrl/.test(rest.replace(/INVITE_COPY\.noApp/g, '')), false, '안드로이드·컴퓨터 칸은 그대로');
 });
 
 test('초대 페이지 메뉴바: 안드로이드 Play 스토어 버튼도 같은 초대 실은 주소(이 페이지만 · 다른 페이지 메뉴바는 맨 주소)', () => {

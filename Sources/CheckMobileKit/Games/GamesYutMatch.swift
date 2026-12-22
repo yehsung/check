@@ -262,6 +262,7 @@ struct GamesYutTableView: View {
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
                 }
+                .frame(minHeight: 26)   // 칩이 있든 없든 줄 높이는 같다(아래 단추가 오르내리지 않게).
             }
             Spacer(minLength: 0)
             if !table.isPractice {

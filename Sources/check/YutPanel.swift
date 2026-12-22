@@ -511,6 +511,7 @@ struct YutTableView: View {
                     }
                     Text(line(throwing: throwing, hasPick: hasPick)).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                 }
+                .frame(minHeight: 25)   // 칩이 있든 없든 줄 높이는 같다.
             }
             Spacer(minLength: 0)
             if !table.isPractice, let s = store.secondsLeft(now: fixedNow ?? Date()) {

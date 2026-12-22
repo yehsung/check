@@ -1,5 +1,6 @@
 """클라우드 맥 로그인 창 시험의 가짜 인증 서버(계정 · 비밀값 없음 · 이 기계 안에서만).
-운영 Supabase 주소를 /etc/hosts 로 127.0.0.1 에 돌려놓고 이 서버가 대신 답한다 — 운영 서버에는 아무것도 안 간다.
+이 기계의 시스템 프록시(포트+1)가 되어 운영 Supabase 로 가는 연결에 대신 답하고, 다른 곳은 거절한다.
+/etc/hosts 만으로는 안 된다 — 앱의 URLSession 이 그것을 건너뛰고 운영 서버로 갔다(12-22 두 번 · 155 요청은 다 거절됨).
   client_release  → 구글 · 애플 단추가 뜨는 답
   authorize       → mode 파일이 close 면 가만히 있는 화면, finish 면 앱으로 돌려보내기(가짜 code)
   그 밖           → 400
@@ -8,6 +9,7 @@ import http.server, json, socket, ssl, sys, threading, time
 
 cert, key, mode_path, log_path = sys.argv[1:5]
 port = int(sys.argv[5]) if len(sys.argv) > 5 else 443
+host = "xfnhfjvubetkdnfkfljg.supabase.co"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -74,5 +76,24 @@ class Server6(Server):
     address_family = socket.AF_INET6
 
 
+class ProxyServer(Server):
+    """HTTPS 프록시: CONNECT 를 받아 그 자리에서 가짜 서버로 답한다. 우리 주소가 아니면 403."""
+
+    def finish_request(self, request, client_address):
+        request.settimeout(20)
+        head = b""
+        while not head.endswith(b"\r\n\r\n") and len(head) < 8192:
+            byte = request.recv(1)
+            if not byte:
+                return
+            head += byte
+        target = head.split(b" ")[1].decode("latin1") if head.startswith(b"CONNECT ") else ""
+        if target != host + ":443":
+            return request.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+        request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        super().finish_request(request, client_address)
+
+
+threading.Thread(target=ProxyServer(("127.0.0.1", port + 1), Handler).serve_forever, daemon=True).start()
 threading.Thread(target=Server6(("::1", port), Handler).serve_forever, daemon=True).start()
 Server(("127.0.0.1", port), Handler).serve_forever()

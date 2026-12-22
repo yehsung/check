@@ -1,5 +1,5 @@
 # 맥 구글 로그인 창 '열기 → 닫기 · 마치기'를 나란히: 나간 판(0.4.10) · 고치기 전 · 고친 뒤. 계정 · 비밀값 0개.
-# 운영 서버에 닿지 않는다(qa/mac-login/run.sh). 공개 저장소라 기록 · 영상은 누구나 본다.
+# 운영 서버로 가는 길을 셋으로 막고, 막힌 것을 확인한 뒤에만 앱을 켠다(qa/mac-login/run.sh). 공개 저장소라 기록 · 영상은 누구나 본다.
 # qa/mac-login/reuse-run.txt 에 앞 실행 번호가 있으면 앱을 새로 안 만들고 그 실행의 묶음을 쓴다(순서만 고쳐 다시 돌릴 때).
 name: mac-login-qa
 on:
@@ -78,9 +78,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'login-shipped' -p 'login-before' -p 'login-after' -D r
-          grep -rh RESULT r --include='close.log' --include='finish.log' -H
+          grep -rh RESULT r --include='cancel.log' --include='close.log' --include='finish.log' -H
           BAD=
-          for mode in close finish; do
+          for mode in cancel close finish; do
             grep -q "crashed=0 survived=5 invalid=0" "r/login-after/after/$mode.log" || { echo "::error::고친 판 $mode: 다섯 번 다 살아남지 않음"; BAD=1; }
             for side in shipped before; do
               grep -Eq "crashed=[1-9]" "r/login-$side/$side/$mode.log" || { echo "::error::$side $mode: 꺼짐 재현 안 됨"; BAD=1; }

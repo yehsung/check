@@ -158,7 +158,9 @@ extension NowStore {
         defer { isWorkBusy = false }
         let generation = context.generation
         let service = context.service
-        let sessionID = (myStatus?.openSession?.id ?? myStatus?.activeSessionID ?? personalWork?.openSession?.id ?? phoneSession?.id)?.lowercased()
+        // 〔12-23〕 `personalWork` 는 그룹이 없을 때만 새로 받는다 — 그룹에 든 뒤에도 쓰면 들기 전 근무 번호가 계속 나가 서버가 닫지 않는다.
+        let personalID = isPersonalInGroupMode ? personalWork?.openSession?.id : nil
+        let sessionID = (myStatus?.openSession?.id ?? myStatus?.activeSessionID ?? personalID ?? phoneSession?.id)?.lowercased()
         beginPendingWork(working: false)
         let response: PhoneWorkResponse
         do {
@@ -187,7 +189,9 @@ extension NowStore {
             context.links.me?.weeklyWorkDidChange()
         case .mismatch:
             // 그 사이 다른 기기가 근무를 바꿨다 — 누른 것은 걷고, 받아 둔 현황도 낡았으니 새로 읽는다.
+            // 답에 실린 지금 근무의 번호를 받아 둔다 — 그룹 현황 줄에는 번호가 없어, 두지 않으면 다시 눌러도 같은 답만 온다.
             pendingWork = nil
+            if let info = response.session, let current = Self.phoneSession(from: info, response: response) { phoneSession = current }
             groupBoardNeedsFetch = true
             workNotice = NowText.workChanged
         default:

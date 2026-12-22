@@ -118,6 +118,29 @@ extension ChessWindowLifecycleTests {
         #expect(store.practice?.game.pending == [.gae])
     }
 
+    @Test("맥 윷 — 윷이 도는 중에 [윷 던지기]를 또 눌러도 한 번만 던져지고, 다 멈춘 뒤에는 다시 던져진다")
+    func yutMacThrowButtonIgnoresClicksWhileTheSticksFly() async throws {
+        var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+        g.pieces[0][0] = YutPiece(pos: 8)
+        let store = YutStore()
+        store.demoOpenPractice(g)
+        store.practiceRoll = { 15 }   // 늘 모 — 던진 뒤에도 내 던지기가 남는다(단추가 살아날 수 있는 판).
+        let window = await ymcOpen(store)
+        defer { ymcClose(window, store) }
+        store.setReducesMotion(false)
+        let button = CGPoint(x: YutWindowLayout.padding * 2 + YutWindowLayout.boardSide + YutWindowLayout.sideWidth / 2,
+                             y: YutWindowLayout.contentSize.height - YutWindowLayout.padding - 27 - 10 - 23)
+        try await ymcClick(window, button)
+        #expect(store.practice?.game.pending == [.mo], "[윷 던지기]를 눌러도 안 던져진다")
+        for _ in 0..<4 { try await ymcClick(window, button) }
+        #expect(!store.acceptsInput, "윷이 벌써 멈췄다 — 도는 중을 못 쟀다")
+        #expect(store.practice?.game.pending == [.mo], "윷이 도는 중의 누름이 받아졌다")
+        for _ in 0..<200 where !store.acceptsInput { try await Task.sleep(for: .milliseconds(20)) }
+        try await Task.sleep(for: .milliseconds(150))
+        try await ymcClick(window, button)
+        #expect(store.practice?.game.pending == [.mo, .mo], "다 멈췄는데 다시 안 던져진다")
+    }
+
     @Test("맥 윷 — 시스템의 '움직임 줄이기' 값이 화면에서 재생기로 간다")
     func yutMacReduceMotionReachesThePlayback() async throws {
         let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

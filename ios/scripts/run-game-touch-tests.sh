@@ -13,6 +13,8 @@ GAME_TOUCH_TESTS=(
   SantaBossPlayUITests
   AingCheckTankDuelTouchTests
   AingCheckGamesControlsTouchTests
+  AingCheckGroupPhotoCropTouchTests
+  AingCheckGroupPhotoServerTouchTests
 )
 
 U="${1:?시뮬레이터 UDID}"
@@ -30,6 +32,14 @@ if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
 fi
 
 xcrun simctl ui "$U" appearance "$MODE"
+# 그룹 사진 시험(AingCheckGroupPhotoServerTouchTests) 준비 — 이 컴퓨터 안의 가짜 서버와, 사진첩에 넣을 시험 사진 세 장(마지막에 넣은 것이 고르개 맨 앞).
+PHOTO_PORT="${AING_PHOTO_PORT:-18941}"
+python3 -I ios/scripts/group-photo-test-server.py "$PHOTO_PORT" "$OUT/photo-server.log" > "$OUT/photo-server.err" 2>&1 &
+photo_server=$!
+trap 'kill "$photo_server" 2>/dev/null' EXIT
+python3 -I ios/scripts/group-photo-test-server.py --samples "$OUT/samples" > "$OUT/samples.log" 2>&1 || { echo "시험 사진을 못 만들었다 — $OUT/samples.log"; exit 2; }
+for photo in tall-red wide-blue huge-green; do xcrun simctl addmedia "$U" "$OUT/samples/$photo.jpg" || exit 2; sleep 2; done
+kill -0 "$photo_server" 2>/dev/null || { echo "가짜 서버가 안 떴다 — $OUT/photo-server.err"; exit 2; }
 failed=0
 {
   echo "head $(git rev-parse HEAD)"
@@ -42,7 +52,7 @@ for test in "${GAME_TOUCH_TESTS[@]}"; do
   xcrun simctl io "$U" recordVideo --codec=h264 "$OUT/$name.mp4" > "$OUT/$name.rec.log" 2>&1 &
   recorder=$!
   sleep 3
-  TEST_RUNNER_SANTA_APPEARANCE="$MODE" xcodebuild test-without-building -project ios/AingCheck.xcodeproj -scheme AingCheck \
+  TEST_RUNNER_AING_PHOTO_PORT="$PHOTO_PORT" TEST_RUNNER_SANTA_APPEARANCE="$MODE" xcodebuild test-without-building -project ios/AingCheck.xcodeproj -scheme AingCheck \
     -destination "platform=iOS Simulator,id=$U" -derivedDataPath "$DD" -only-testing:"AingCheckUITests/$test" \
     -resultBundlePath "$OUT/$name.xcresult" > "$OUT/$name.log" 2>&1
   status=$?

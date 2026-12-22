@@ -104,9 +104,11 @@ jobs:
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         run: |
           set +e
-          if [ "$PLAY_GAME" = yut ]; then ONLY=CheckPlayUITests/YutPlayUITests; CAP=210; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=1500; fi
-          # 녹화는 -V 한도에서 저절로 끝나게 둔다 — 신호로 멈추면 파일이 안 남았다(12-22 윷 첫 실행). 윷 한 판은 약 105초(판이 늘 같다).
+          if [ "$PLAY_GAME" = yut ]; then ONLY=CheckPlayUITests/YutPlayUITests; CAP=330; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=1500; fi
+          # 녹화는 -V 한도에서 저절로 끝나게 둔다 — 신호로 멈추면 파일이 안 남았다(12-22 윷 첫 실행). 윷 한 판은 움직임을 켜면 약 3~4분(판이 늘 같다).
           if [ "$PLAY_GAME" = yut ]; then defaults write com.apple.dock autohide -bool true; killall Dock; sleep 2; fi
+          # 러너는 '움직임 줄이기'가 켜져 있다 — 끈다(못 끄면 앱의 시험 문이 재생기만 켠다 · 상태 글 reduce 에 남는다).
+          if [ "$PLAY_GAME" = yut ]; then defaults write com.apple.universalaccess reduceMotion -bool false 2>&1 | head -n 2; echo "reduceMotion=$(defaults read com.apple.universalaccess reduceMotion 2>&1)" | tee -a "$OUT/tools.txt"; fi
           screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
           REC=$!
           sleep 3

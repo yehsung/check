@@ -12,7 +12,7 @@ final class YutPlayUITests: XCTestCase {
         let env = ProcessInfo.processInfo.environment
         guard let appPath = env["CHECK_APP_PATH"], !appPath.isEmpty else { XCTFail("CHECK_APP_PATH 가 없다"); return }
         let app = XCUIApplication(url: URL(fileURLWithPath: appPath))
-        app.launchArguments = ["--check-play-probe", "yut", "--check-play-seed", env["CHECK_PLAY_SEED"] ?? "1928"]
+        app.launchArguments = ["--check-play-probe", "yut", "--check-play-full-motion", "--check-play-seed", env["CHECK_PLAY_SEED"] ?? "1928"]
             + (env["CHECK_PLAY_LOG"].map { ["--check-play-log", $0] } ?? [])
         // 그림은 넣어 준 폴더에서 읽는다(앱이 그림을 받으러 나가지 않는다). 없으면 도형으로 그려져 옛 그림처럼 보인다.
         guard let art = env["CHECK_PLAY_ART"], !art.isEmpty else { XCTFail("그림 폴더가 없다"); return }
@@ -50,14 +50,20 @@ final class YutPlayRun {
         record("연습 시작(로비 줄 클릭)", opened != nil, opened == nil ? "판이 안 열림" : "판이 열림")
         guard opened != nil else { note(app.debugDescription); return }
         note("말판 자리 \(board.frame)")
+        // 움직임이 켜져 있어야 '윷이 다 구른 뒤 넘어가나 · 도는 중 누름을 안 받나'를 잴 수 있다 — 아니면 여기서 멈춘다.
+        let moving = wait("움직임 켜짐", 5) { $0["reduce"].hasPrefix("0") }
+        record("움직임을 켠 채 시험", moving != nil, "재생기/시스템 줄이기 = \(state()["reduce"])")
+        guard moving != nil else { fail("움직임 줄이기가 켜진 채다"); return }
         snap("opened")
 
         var throwsDone = 0, moves = 0, newMoves = 0, switches = 0, cancelSame = 0, cancelEmpty = 0, autos = 0, later = 0
-        var captures = 0, stacks = 0, exits = 0, doubled = 0, doubledBonus = 0, bad = 0, lastTurnShot = 0
+        var captures = 0, stacks = 0, exits = 0, doubled = 0, doubledBonus = 0, flying = 0, bad = 0, lastTurnShot = 0
         let deadline = Date().addingTimeInterval(9 * 60)
         while Date() < deadline, bad < 4 {
             let s = state()
             if s.over { break }
+            if s["reduce"].hasPrefix("1") { fail("판 도중 움직임 줄이기가 켜졌다"); break }
+            if s["ready"] == "0" { flying += 1 }
             if s.mayThrow {
                 let button = labelled("윷 던지기")
                 // 넷째 던지기부터는 두 번 잇달아 누른다 — 둘째 누름은 윷이 도는 중에 닿는다(판독이 0.5초 넘게 걸려 따로 누르면 늦다). 한 번만 던져져야 한다.
@@ -141,6 +147,7 @@ final class YutPlayRun {
         snap("result")
         record("윷 던지기", throwsDone > 4, "\(throwsDone)번")
         record("도는 중에 또 누르기는 안 받음", doubledBonus > 0, "두 번 잇달아 누름 \(doubled)번(윷 · 모로 한 번 더 던질 수 있던 때 \(doubledBonus)번) · 모두 한 번만 던져짐")
+        record("윷 · 말이 움직이는 모습", flying > 10, "움직이는 중을 \(flying)번 봄")
         record("새 말 내보내기", newMoves > 0, "\(newMoves)번")
         record("판 위 말 옮기기", moves > newMoves, "\(moves - newMoves)번")
         record("다른 말로 바꾸기", switches > 0, "\(switches)번")

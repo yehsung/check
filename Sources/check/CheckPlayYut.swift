@@ -83,6 +83,8 @@ enum CheckPlayYut {
         parts.append("legal=" + moves.joined(separator: ";"))
         parts.append("win=" + (game.winnerSide.map { String($0) } ?? "-"))
         parts.append("result=" + (store.showsResult ? "1" : "0"))
+        // 재생기가 움직임을 줄이고 있나 · 시스템 값 — 줄이고 있으면 윷이 구르는 모습이 없어 '다 멈춘 뒤 넘어가나'를 잴 수 없다(12-22 두 실행이 그랬다).
+        parts.append("reduce=" + (store.playback.reducesMotion ? "1" : "0") + (NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? "/1" : "/0"))
         parts.append("ev=\(store.playing?.serial ?? 0):" + kind)
         parts.append(String(format: "t=%.2f/%.2f/%.2f", elapsed, event?.settled ?? 0, store.playing?.end ?? 0))
         return parts.joined(separator: " ")
@@ -93,6 +95,12 @@ enum CheckPlayYut {
     }
 
     /// 0.1초마다 · 상태가 바뀌면 바로 한 줄(움직임이 끝난 뒤에만 다음으로 갔는지를 이 기록으로 잰다).
+    /// `--check-play-full-motion`: 러너가 '움직임 줄이기'를 못 끄면 재생기만 움직임을 켠 것으로 둔다(시스템 값 전달은 V0412YutMacClickTests 가 잰다).
+    static func forceFullMotionIfAsked(_ store: YutStore) {
+        guard ProcessInfo.processInfo.arguments.contains("--check-play-full-motion"), store.playback.reducesMotion else { return }
+        store.setReducesMotion(false)
+    }
+
     static func note(_ state: String, now: Date = Date()) {
         guard let log else { return }
         let key = state.components(separatedBy: " t=").first ?? state
@@ -111,6 +119,7 @@ struct CheckPlayYutBoardProbe: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 0.05)) { _ in
+            let _ = DispatchQueue.main.async { CheckPlayYut.forceFullMotionIfAsked(store) }
             if let table = store.table {
                 let state = CheckPlayYut.state(store: store, table: table, picked: picked,
                                                elapsed: store.playing?.elapsed(now: store.playNow) ?? 0)

@@ -4,7 +4,7 @@
   authorize       → mode 파일이 close 면 가만히 있는 화면, finish 면 앱으로 돌려보내기(가짜 code)
   그 밖           → 400
 사용: python3 -I fake_auth.py <cert.pem> <key.pem> <mode 파일> <기록 파일> [포트=443]"""
-import http.server, json, ssl, sys, time
+import http.server, json, socket, ssl, sys, threading, time
 
 cert, key, mode_path, log_path = sys.argv[1:5]
 port = int(sys.argv[5]) if len(sys.argv) > 5 else 443
@@ -41,8 +41,38 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(cert, key)
-server.socket = context.wrap_socket(server.socket, server_side=True)
-server.serve_forever()
+
+
+def note(**fields):
+    with open(log_path, "a", encoding="utf-8") as log:
+        log.write(json.dumps({"t": time.time(), **fields}) + "\n")
+
+
+class Server(http.server.ThreadingHTTPServer):
+    """악수(TLS)를 연결마다 제 줄기에서 한다. 듣는 소켓을 통째로 감싸면 말 없는 연결 하나가 뒤의 모든 연결을 막는다
+    (12-22 첫 실행: 앱 물음이 하나도 안 와 구글 단추가 안 떴다)."""
+    daemon_threads = True
+
+    def finish_request(self, request, client_address):
+        request.settimeout(20)
+        try:
+            tls = context.wrap_socket(request, server_side=True)
+        except OSError as error:
+            return note(tls_failed=str(error)[:200])
+        try:
+            super().finish_request(tls, client_address)
+        finally:
+            tls.close()
+
+    def handle_error(self, request, client_address):
+        note(connection_error=repr(sys.exc_info()[1])[:200])
+
+
+class Server6(Server):
+    address_family = socket.AF_INET6
+
+
+threading.Thread(target=Server6(("::1", port), Handler).serve_forever, daemon=True).start()
+Server(("127.0.0.1", port), Handler).serve_forever()

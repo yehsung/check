@@ -35,6 +35,9 @@ for mode in close finish; do
     --server-log "$OUT/$SIDE/server.jsonl" --out "$OUT/$SIDE/$mode" 2>&1 | tee "$OUT/$SIDE/$mode.log"
   wait "$REC"
 done
+# 앱이 서버에 못 물으면 단추가 안 뜬다 — 까닭을 남긴다(통신 기록 줄만).
+log show --last 15m --style compact --predicate 'process == "check" AND subsystem == "com.apple.CFNetwork"' 2>/dev/null \
+  | grep -iE "error|fail|trust|tls|finished" | tail -n 200 > "$OUT/$SIDE/network.log"
 mkdir -p "$OUT/$SIDE/crash"; cp ~/Library/Logs/DiagnosticReports/check-*.ips "$OUT/$SIDE/crash/" 2>/dev/null
 grep -h RESULT "$OUT/$SIDE"/*.log
 exit 0

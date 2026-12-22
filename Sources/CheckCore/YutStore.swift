@@ -658,6 +658,9 @@ package final class YutStore {
         if playback.reducesMotion != on { playback.reducesMotion = on }
     }
 
+    /// 화면에서 말을 골랐다 — 깔린 윷가락을 바로 걷는다.
+    package func didPickPiece() { playback.finishReading(now: playNow) }
+
     func stopPlayback() {
         botTask?.cancel()
         botTask = nil

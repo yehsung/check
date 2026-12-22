@@ -73,11 +73,11 @@ struct V1030YutPickRuleTests {
         #expect(GamesYutPickRule.effectivePick(nil, legal: two.legalMoves(), in: two, sources: [2]) == nil)
     }
 
-    @Test("잡기 · 업기 · 빽도: 그 말 위 잔상도, 그 자리 말도 눌러 간다")
+    @Test("잡기 · 업기 · 빽도: 그 칸에 겹친 잔상도, 그 자리 말도 눌러 간다")
     func occupied() throws {
         let capture = game([6, 2, -1, -1], [9, 9, -1, -1], pending: [.yut, .geol])
         let c = try #require(targets(capture, 6).first { !$0.move.captures.isEmpty })
-        #expect(c.move.captures.count == 2 && c.foot.y < g.point(9).y)
+        #expect(c.move.captures.count == 2 && c.foot.y == g.point(9).y)
         #expect(press(g.pieceCenter(c.foot), capture, picked: 6) == .move(c.move) && press(body(9), capture, picked: 6) == .move(c.move))
         let stack = game([3, 5, -1, -1], pending: [.gae])
         let t = try #require(targets(stack, 3).first)
@@ -121,6 +121,53 @@ struct V1030YutPickRuleTests {
             }
         }
         #expect(pressed > 5_000)
+    }
+
+    /// 대표 12-22 "그냥 완전 겹쳐도 되거나 살짝만 틀고 거의 겹쳐도 되니 … 지금은 이동하는 칸이 어딘지 헷갈릴정도야".
+    /// 전에는 말이 있는 칸의 잔상을 말 키의 절반 위로 띄워 다음 칸처럼 보였다. 되돌리면 빨강이다.
+    @Test("말이 있는 칸의 잔상: 높이는 그 칸 그대로 · 옆으로 말 폭의 5분의 1 안 · 서 있는 말과의 한가운데가 그 칸 — 스물아홉 칸 모두, 잡기 · 업기 · 업힌 말")
+    func ghostStaysOnItsStation() throws {
+        var checked = 0
+        for to in 0..<YutBoard.stationCount {
+            for from in [YutBoard.home] + Array(0..<YutBoard.stationCount) where from != to {
+                for t in YutThrow.allCases where YutBoard.destination(from: from, prev: -1, throw: t)?.pos == to {
+                    let boards = [game([from, -1, -1, -1], [to, -1, -1, -1], pending: [t]), game([from, -1, -1, -1], [to, to, to, -1], pending: [t]),
+                                  game([from, to, -1, -1], pending: [t]), game([from, to, to, -1], pending: [t])]
+                    for s in boards {
+                        let ts = targets(s, from)
+                        guard let ghost = ts.first(where: { !$0.move.exits && $0.move.to == to }) else { continue }
+                        let cell = g.point(to), standing = GamesYutPickRule.standingFoot(to, targets: ts, geometry: g)
+                        #expect(ghost.foot.y == cell.y && standing.y == cell.y, "\(from)→\(to): 위아래로 떴다")
+                        #expect(abs(ghost.foot.x - cell.x) <= g.pieceWidth * 0.2 && abs((ghost.foot.x + standing.x) / 2 - cell.x) < 0.01)
+                        // 둘 다 알아보게 — 완전히 포개지지는 않는다.
+                        #expect(ghost.foot.x - standing.x >= g.pieceWidth * 0.3)
+                        // 칸 동그라미 · 서 있는 말 · 잔상 어디를 눌러도 그 칸으로 간다.
+                        for p in [cell, g.pieceCenter(standing), g.pieceCenter(ghost.foot)] {
+                            #expect(press(p, s, picked: from) == .move(ghost.move), "\(from)→\(to) \(s.pieces)")
+                        }
+                        checked += 1
+                    }
+                }
+            }
+        }
+        #expect(checked > 300)
+        // 갈 곳이 아닌 칸의 말은 제자리다.
+        #expect(GamesYutPickRule.standingFoot(9, targets: [], geometry: g) == g.point(9))
+    }
+
+    @Test("붙은 칸 셋에 말이 서 있고 갈 곳이 셋이어도, 칸마다 그 칸으로 간다")
+    func crowdedNeighbours() throws {
+        for (from, cells) in [(1, [2, 3, 4]), (5, [6, 7, 8]), (12, [13, 14, 15]), (15, [16, 17, 18])] {
+            for s in [game([from, -1, -1, -1], cells + [-1], pending: [.do_, .gae, .geol]), game([from] + cells, pending: [.do_, .gae, .geol])] {
+                let ts = targets(s, from).filter { cells.contains($0.move.to) }
+                #expect(from == 5 || from == 15 || ts.count == 3)
+                for t in ts {
+                    #expect(press(g.point(t.move.to), s, picked: from) == .move(t.move))
+                    #expect(press(g.pieceCenter(t.foot), s, picked: from) == .move(t.move))
+                    #expect(press(g.pieceCenter(GamesYutPickRule.standingFoot(t.move.to, targets: ts, geometry: g)), s, picked: from) == .move(t.move))
+                }
+            }
+        }
     }
 
     @Test("새 말은 서 있던 자리에서 떠난다 · 상대 새 말은 참먹이에서")

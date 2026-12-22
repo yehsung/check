@@ -141,6 +141,47 @@ extension ChessWindowLifecycleTests {
         #expect(store.practice?.game.pending == [.mo, .mo], "다 멈췄는데 다시 안 던져진다")
     }
 
+    @Test("맥 윷 — 상대 말이 선 칸(잡기)과 업힌 내 말이 선 칸(업기)을 누르면 그 칸으로 간다")
+    func yutMacOverlappedCellClicksReachTheBoard() async throws {
+        for (mine, theirs, to) in [([2], [4], 4), ([2, 4, 4], [], 4)] {
+            var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+            g.pieces[0] = (0..<4).map { YutPiece(pos: $0 < mine.count ? mine[$0] : YutBoard.home) }
+            g.pieces[1] = (0..<4).map { YutPiece(pos: $0 < theirs.count ? theirs[$0] : YutBoard.home) }
+            g.phase = .moving; g.pending = [.gae]; g.throwsLeft = 0
+            let store = YutStore()
+            store.demoOpenPractice(g)
+            let window = await ymcOpen(store)
+            defer { ymcClose(window, store) }
+            try await ymcClick(window, ymcSpot(2))
+            // 발밑 = 칸 동그라미 한가운데를 누른다.
+            let geometry = GamesYutGeometry(side: YutWindowLayout.boardSide)
+            let cell = geometry.point(to), body = geometry.pieceCenter(cell)
+            try await ymcClick(window, CGPoint(x: ymcSpot(to).x, y: ymcSpot(to).y + cell.y - body.y))
+            #expect(store.practice?.game.pieces[0][0].pos == to, "겹친 칸을 눌렀는데 그 칸으로 안 갔다")
+            if !theirs.isEmpty { #expect(store.practice?.game.pieces[1][0].pos == YutBoard.home, "상대 말을 안 잡았다") }
+        }
+    }
+
+    @Test("맥 윷 — 윷이 멎자마자 말을 누르면 깔린 윷가락이 바로 비킨다")
+    func yutMacPickClearsTheSticks() async throws {
+        var g = YutGameState(setup: YutSetup(players: 2, teams: false), firstSeat: 0)
+        g.pieces[0] = [2, 8, YutBoard.home, YutBoard.home].map { YutPiece(pos: $0) }
+        let store = YutStore()
+        store.demoOpenPractice(g)
+        store.practiceRoll = { 1 }
+        let window = await ymcOpen(store)
+        defer { ymcClose(window, store) }
+        store.setReducesMotion(false)
+        await store.throwSticks()
+        for _ in 0..<300 where !store.acceptsInput { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(60))
+        let before = try #require(store.playing?.elapsed(now: store.playNow))
+        #expect(before < GamesYutThrowMotion.fadeStart - 0.3, "멎은 직후를 못 쟀다")
+        try await ymcClick(window, ymcSpot(8))
+        #expect((store.playing?.elapsed(now: store.playNow) ?? .infinity) >= GamesYutThrowMotion.labelEnd - 0.2, "말을 골랐는데 윷가락이 그대로다")
+        #expect(store.practice?.game.phase == .moving && store.practice?.game.pieces[0][1].pos == 8)
+    }
+
     @Test("맥 윷 — 시스템의 '움직임 줄이기' 값이 화면에서 재생기로 간다")
     func yutMacReduceMotionReachesThePlayback() async throws {
         let system = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion

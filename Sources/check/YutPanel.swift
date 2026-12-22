@@ -416,13 +416,19 @@ struct YutTableView: View {
             picked, legal: open, in: game, sources: GamesYutPickRule.sources(legal: open, in: game, newPieceOpacity: opacity)) != nil
     }
 
+    /// 말을 고른다 — 깔린 윷가락은 바로 비킨다.
+    private func pick(_ source: Int) {
+        picked = source
+        store.didPickPiece()
+    }
+
     /// 말판 누름의 뜻(`GamesYutPickRule.tap`)대로 한다.
     private func act(_ tap: GamesYutPickRule.Tap) {
         switch tap {
         case .move(let move):
             picked = nil
             Task { await store.choose(move) }
-        case .pick(let source): picked = source
+        case .pick(let source): pick(source)
         case .cancel: picked = nil
         }
     }
@@ -457,7 +463,7 @@ struct YutTableView: View {
             HStack(spacing: 5) {
                 ForEach(home, id: \.self) { _ in
                     GamesYutPiece(mine: mine, art: art, width: size, glowing: canEnter)
-                        .onTapGesture { if canEnter { picked = YutBoard.home } }
+                        .onTapGesture { if canEnter { pick(YutBoard.home) } }
                 }
                 ForEach(onBoard, id: \.key) { _, js in
                     HStack(spacing: 2) {

@@ -57,7 +57,7 @@ final class YutPlayRun {
         snap("opened")
 
         var throwsDone = 0, moves = 0, newMoves = 0, switches = 0, cancelSame = 0, cancelEmpty = 0, autos = 0, later = 0
-        var captures = 0, stacks = 0, exits = 0, doubled = 0, doubledBonus = 0, flying = 0, bad = 0, lastTurnShot = 0
+        var captures = 0, cells = 0, stacks = 0, exits = 0, doubled = 0, doubledBonus = 0, flying = 0, bad = 0, lastTurnShot = 0
         let deadline = Date().addingTimeInterval(9 * 60)
         while Date() < deadline, bad < 4 {
             let s = state()
@@ -127,7 +127,11 @@ final class YutPlayRun {
             guard let g = ghosts["\(choice.result)>\(choice.to)"] else { bad += 1; fail("고른 갈 곳이 잔상에 없다: \(picked.raw)"); continue }
             let special = choice.captures > 0 || choice.stacks > 0 || choice.exits
             if moves < 4 || ghosts.count > 1 || special { snap("ghosts-\(moves + 1)-\(ghosts.count)\(choice.captures > 0 ? "-capture" : "")\(choice.stacks > 0 ? "-stack" : "")\(choice.exits ? "-exit" : "")") }
-            point(g).click()
+            // 말이 서 있는 칸(잡기 · 업기)이면 잔상이 아니라 **그 칸 동그라미 한가운데**를 누른다 — 겹친 칸을 눌러 그 칸으로 가는지(12-22 고침).
+            // 말판 한 변 600pt: 말 폭 77.6 · 잔상은 칸에서 오른쪽으로 0.18폭(14) · 발은 그림 가운데에서 0.4키(31) 아래.
+            let onCell = !choice.exits && (choice.captures > 0 || choice.stacks > 0)
+            point(onCell ? CGPoint(x: g.x - 14, y: g.y + 31) : g).click()
+            if onCell { cells += 1 }
             guard let after = wait("말이 감", 3, { $0["mine"] != picked["mine"] }) else {
                 bad += 1; fail("갈 곳을 눌렀는데 말이 안 갔다: \(state().raw)"); continue
             }
@@ -153,6 +157,7 @@ final class YutPlayRun {
         record("다른 말로 바꾸기", switches > 0, "\(switches)번")
         record("하나뿐인 말 저절로 골라짐", autos > 0, "\(autos)번")
         record("나중에 나온 결과 먼저 쓰기", later > 0, "\(later)번")
+        record("말이 서 있는 칸의 동그라미를 눌러 그 칸으로", cells > 0, "\(cells)번")
         record("상대 말 잡기", captures > 0, "\(captures)번")
         record("내 말 업기", stacks > 0, "\(stacks)번")
         record("판 밖으로 나가기", exits > 0, "\(exits)번")

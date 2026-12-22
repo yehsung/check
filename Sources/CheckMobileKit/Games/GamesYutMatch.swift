@@ -13,8 +13,7 @@ struct GamesYutTableView: View {
     @State private var picked: YutMove?
     @State private var confirmLeave = false
     @State private var isFolded = false
-    @State private var event: GamesYutEvent?
-    @State private var eventStart = Date.distantPast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// 판 위 짧은 알림 줄(업었다 · 잡았다 뒤) — 다음 일까지.
     @State private var note: String?
 
@@ -32,17 +31,19 @@ struct GamesYutTableView: View {
         let yut = store.yut
         let art = GamesYutTugArt.shared.sprites()
         let frozen = demoFreeze
-        TimelineView(.animation(minimumInterval: nil, paused: event == nil)) { context in
-            let event = frozen.map { $0.event } ?? self.event
-            let elapsed = frozen?.elapsed ?? context.date.timeIntervalSince(eventStart)
+        let playing = yut.playing
+        TimelineView(.animation(minimumInterval: nil, paused: playing == nil)) { context in
+            let event = frozen.map { $0.event } ?? playing?.event
+            let elapsed = frozen?.elapsed ?? playing?.elapsed(now: context.date) ?? 0
+            let ready = frozen != nil || yut.acceptsInput(now: context.date)
             let throwing = isThrowing(event, elapsed)
             GeometryReader { geo in
                 ScrollView {
                     VStack(spacing: 14) {
-                        seatCards(throwing: throwing, art: art)
+                        seatCards(throwing: throwing || !ready, art: art)
                         let side = min(geo.size.width - MobileTheme.sideMargin * 2, 520)
                         GamesYutBoardView(game: game, mySide: mySide, side: side, art: art,
-                                          glowing: throwing || table.isFinished ? [] : glowingPositions,
+                                          glowing: !ready || throwing || table.isFinished ? [] : glowingPositions,
                                           picked: picked, pickedFrom: picked.map(fromPosition),
                                           event: event, elapsed: elapsed,
                                           onTapStack: tap(stack:), onConfirm: confirm)
@@ -55,7 +56,7 @@ struct GamesYutTableView: View {
                                 note = nil
                                 Task { await yut.throwSticks() }
                             }
-                            .disabled(!(table.isMyTurn && game.phase == .throwing) || yut.isWorking || throwing)
+                            .disabled(!(table.isMyTurn && game.phase == .throwing) || yut.isWorking || throwing || !ready)
                             if !table.isPractice { onlineRow }
                             Button(YutNoticeText.leaveGame) {
                                 if table.isPractice { yut.leavePractice() } else { confirmLeave = true }
@@ -72,9 +73,9 @@ struct GamesYutTableView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
-        .overlay { if table.isFinished { result } }
+        .overlay { if yut.showsResult { result } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if table.isFinished {
+            if yut.showsResult {
                 GamesBottomBar {
                     GamesResultActions(againTitle: table.isPractice ? YutNoticeText.playAgain : nil,
                                        lobbyTitle: YutNoticeText.backToLobby,
@@ -94,22 +95,19 @@ struct GamesYutTableView: View {
         }
         .onChange(of: table.game) { old, new in
             if new.turnSeat != old.turnSeat || new.phase != old.phase { picked = nil }
-            guard let found = GamesYutEvent.diff(before: old, after: new) else { return }
-            let start = Date()
-            event = found
-            eventStart = start
+        }
+        // 움직임이 하나 시작될 때마다(재생기가 앞 움직임을 다 보여 준 뒤에만 넘긴다).
+        .onChange(of: yut.playing?.serial) { _, _ in
+            guard let found = yut.playing?.event else { return }
             if case .moved(let move) = found, move.side == (mySide ?? -1) {
                 if !move.captured.isEmpty { note = YutNoticeText.captureAgain } else if move.stackedCount != nil { note = YutNoticeText.stacked } else { note = nil }
             } else if case .thrown = found {
                 note = nil
             }
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(found.duration))
-                if eventStart == start { event = nil }
-            }
         }
+        .onChange(of: reduceMotion, initial: true) { _, on in yut.setReducesMotion(on) }
         .onChange(of: table.matchID) { _, _ in
-            picked = nil; chosen = nil; note = nil; event = nil; isFolded = false
+            picked = nil; chosen = nil; note = nil; isFolded = false
         }
         .sheet(isPresented: $confirmLeave) {
             AingConfirmSheet(title: GamesYutPhoneText.leaveConfirm, message: GamesYutPhoneText.leaveWarning,

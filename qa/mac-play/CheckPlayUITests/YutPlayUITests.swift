@@ -53,24 +53,25 @@ final class YutPlayRun {
         snap("opened")
 
         var throwsDone = 0, moves = 0, newMoves = 0, switches = 0, cancelSame = 0, cancelEmpty = 0, autos = 0, later = 0
-        var captures = 0, stacks = 0, exits = 0, lockedClicks = 0, bad = 0, lastTurnShot = 0
+        var captures = 0, stacks = 0, exits = 0, doubled = 0, doubledBonus = 0, bad = 0, lastTurnShot = 0
         let deadline = Date().addingTimeInterval(9 * 60)
         while Date() < deadline, bad < 4 {
             let s = state()
             if s.over { break }
             if s.mayThrow {
                 let button = labelled("윷 던지기")
-                button.click()
-                guard let flying = wait("윷이 던져짐", 3, { $0["ev"] != s["ev"] }) else { bad += 1; fail("[윷 던지기]를 눌렀는데 안 던져졌다"); continue }
+                // 넷째 던지기부터는 두 번 잇달아 누른다 — 둘째 누름은 윷이 도는 중에 닿는다(판독이 0.5초 넘게 걸려 따로 누르면 늦다). 한 번만 던져져야 한다.
+                let twice = throwsDone >= 3
+                if twice { button.doubleClick() } else { button.click() }
+                guard wait("윷이 던져짐", 3, { $0["ev"] != s["ev"] }) != nil else { bad += 1; fail("[윷 던지기]를 눌렀는데 안 던져졌다"); continue }
                 throwsDone += 1
-                // 윷이 도는 동안 한 번 더 눌러 본다 — 아무 일도 없어야 한다(처음 두 번).
-                if lockedClicks < 2, flying["ready"] == "0" {
-                    button.click()
-                    let after = state()
-                    let still = after["ev"] == flying["ev"] && after["pending"] == flying["pending"]
-                    lockedClicks += 1
-                    record("도는 중에 또 누르기 \(lockedClicks)", still, "움직임 \(flying["ev"]) → \(after["ev"])")
-                    if !still { fail("윷이 도는 중인데 또 던져졌다") }
+                if twice {
+                    // 하나 더 던져졌으면 다 보여 준 뒤 쌓인 결과가 둘 늘어 있다. 못 쓰고 버린 결과 · 상대 차례로 넘어간 판은 재지 않는다.
+                    if let after = wait("움직임이 멈춤", 8, { $0["ready"] == "1" && $0["ev"] != s["ev"] }), after["turn"] == "me" {
+                        doubled += 1
+                        if after.mayThrow { doubledBonus += 1 }
+                        if after.pending.count != s.pending.count + 1 { bad += 1; fail("윷이 도는 중의 누름이 받아졌다: \(s["pending"]) → \(after["pending"])") }
+                    }
                 }
                 if throwsDone <= 3 { snap("throw-\(throwsDone)") }
                 continue
@@ -139,6 +140,7 @@ final class YutPlayRun {
         settle(0.5)
         snap("result")
         record("윷 던지기", throwsDone > 4, "\(throwsDone)번")
+        record("도는 중에 또 누르기는 안 받음", doubledBonus > 0, "두 번 잇달아 누름 \(doubled)번(윷 · 모로 한 번 더 던질 수 있던 때 \(doubledBonus)번) · 모두 한 번만 던져짐")
         record("새 말 내보내기", newMoves > 0, "\(newMoves)번")
         record("판 위 말 옮기기", moves > newMoves, "\(moves - newMoves)번")
         record("다른 말로 바꾸기", switches > 0, "\(switches)번")

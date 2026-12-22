@@ -104,9 +104,10 @@ jobs:
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         run: |
           set +e
-          if [ "$PLAY_GAME" = yut ]; then ONLY=CheckPlayUITests/YutPlayUITests; CAP=600; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=1500; fi
-          # 백그라운드 셸은 SIGINT 를 무시시켜 녹화가 안 멈췄다(12-22) — 기본 동작으로 되돌려 띄운다. 그래도 안 멈추면 -V 한도에서 끝난다.
-          perl -e '$SIG{INT}="DEFAULT"; exec @ARGV or die' screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
+          if [ "$PLAY_GAME" = yut ]; then ONLY=CheckPlayUITests/YutPlayUITests; CAP=210; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=1500; fi
+          # 녹화는 -V 한도에서 저절로 끝나게 둔다 — 신호로 멈추면 파일이 안 남았다(12-22 윷 첫 실행). 윷 한 판은 약 105초(판이 늘 같다).
+          if [ "$PLAY_GAME" = yut ]; then defaults write com.apple.dock autohide -bool true; killall Dock; sleep 2; fi
+          screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
           REC=$!
           sleep 3
           TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
@@ -117,9 +118,10 @@ jobs:
               -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"$ONLY" \
               -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
           RC=$?
-          kill -INT "$REC" 2>/dev/null
+          [ "$PLAY_GAME" = yut ] || kill -INT "$REC" 2>/dev/null
           wait "$REC"
           echo "UITEST_RC=$RC" >> "$GITHUB_ENV"
+          [ -s "$OUT/play-screen.mov" ] || echo "::warning::녹화 파일이 없다"
           grep -E '^PLAY |error:|Test Case|Executed' "$OUT/uitest.log" | tail -n 80
           ls -la "$OUT"
       - name: ③ 화면 찍기 → 판단 → 진짜 입력 고리(앱을 직접 띄워)

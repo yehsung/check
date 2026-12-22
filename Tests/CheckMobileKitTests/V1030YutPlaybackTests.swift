@@ -53,6 +53,38 @@ struct V1030YutPlaybackTests {
         #expect(p.playing?.startedAt == settled)
     }
 
+    @Test("멈춘 뒤 말을 고르면 윷가락이 바로 비킨다(0.05초 안) · 도는 중에는 아무 일도 없고 · 옮기는 움직임은 안 건드린다")
+    func pickingAPieceClearsTheSticks() throws {
+        var g = YutGameState(setup: YutSetup(players: 2), firstSeat: 0)
+        g.pieces[0][0] = YutPiece(pos: 8)
+        var p = YutPlayback()
+        let t0 = Date(timeIntervalSince1970: 1_000)
+        p.push([table(g)], now: t0)
+        g.applyThrow(.geol)
+        p.push([table(g)], now: t0)
+        func sticks(_ now: Date) -> Double {
+            guard let playing = p.playing else { return 0 }
+            return GamesYutThrowMotion.stick(0, at: playing.elapsed(now: now), flat: true).opacity
+        }
+        let flying = t0.addingTimeInterval(0.6)
+        let before = p
+        p.finishReading(now: flying)
+        #expect(p == before, "도는 중인데 걷었다")
+        let settled = t0.addingTimeInterval(GamesYutThrowMotion.landed + 0.05)
+        #expect(sticks(settled) == 1)
+        let serial = p.playing?.serial
+        p.finishReading(now: settled)
+        #expect(sticks(settled.addingTimeInterval(0.05)) == 0 && p.acceptsInput(now: settled) && p.playing?.serial == serial)
+        #expect(GamesYutPickRule.newPieceOpacity(event: p.playing?.event, elapsed: p.playing!.elapsed(now: settled)) > 0.8, "새 말도 바로 선다")
+        p.advance(now: settled.addingTimeInterval(0.21))
+        #expect(p.isIdle)
+        g.applyMove(result: .geol, piece: 0)
+        p.push([table(g)], now: settled.addingTimeInterval(1))
+        let moving = p
+        p.finishReading(now: settled.addingTimeInterval(1 + (p.playing?.event.settled ?? 0) + 0.01))
+        #expect(p == moving)
+    }
+
     @Test("움직임 줄이기: 날아가는 구간 없이 결과부터, 그래도 읽을 시간은 남긴다")
     func reducedMotionKeepsReadingTime() throws {
         var g = YutGameState(setup: YutSetup(players: 2), firstSeat: 1)

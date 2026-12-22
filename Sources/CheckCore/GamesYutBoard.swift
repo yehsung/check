@@ -116,6 +116,9 @@ package struct GamesYutBoardView: View {
         let sources = GamesYutPickRule.sources(legal: legal, in: game, newPieceOpacity: newOpacity)
         let pick = GamesYutPickRule.effectivePick(picked, legal: legal, in: game, sources: sources)
         let targets = GamesYutPickRule.targets(from: pick, legal: legal, in: game, geometry: g)
+        // 오른쪽 칸부터 그린다 — 옆 칸에 말이 붙어 서 있어도 뒤에서 내민 잔상이 그 말에 가리지 않게.
+        let stacks = stacksToDraw.sorted { (g.point($0.pos).x, $0.side) > (g.point($1.pos).x, $1.side) }
+        let standingAt = Set(stacks.map(\.pos))
         ZStack(alignment: .topLeading) {
             board
             // 갈 곳이 보이는 동안 판을 살짝 가라앉혀 잔상이 떠 보이게.
@@ -124,27 +127,22 @@ package struct GamesYutBoardView: View {
                     .frame(width: side * 0.858, height: side * 0.858)
                     .position(x: side / 2, y: side / 2)
             }
-            ForEach(stacksToDraw, id: \.self) { stack in
+            // 고를 말이 하나뿐이라 갈 곳이 저절로 보이면, 멈춘 윷가락과 결과 글은 말 · 잔상 아래에 깔린다(갈 곳을 가리지 않게).
+            if case .thrown(let t) = event, !targets.isEmpty { sticks(t) }
+            ForEach(stacks, id: \.self) { stack in
                 let isMine = mine(stack.side)
                 let canPick = isMine && sources.contains(stack.pos)
-                standing(mine: isMine, count: stack.pieces.count, foot: g.point(stack.pos), picked: isMine && pick == stack.pos,
+                ForEach(targets.filter { !$0.move.exits && $0.move.to == stack.pos }, id: \.move) { ghost($0, behind: true) }
+                standing(mine: isMine, count: stack.pieces.count, foot: GamesYutPickRule.standingFoot(stack.pos, targets: targets, geometry: g), picked: isMine && pick == stack.pos,
                          glowing: canPick && pick == nil, label: "\(isMine ? YutNoticeText.me : "상대") 말 \(stack.pieces.count)개",
                          source: canPick ? stack.pos : nil)
             }
             if legal.contains(where: { GamesYutPickRule.source($0, in: game) == YutBoard.home }), newOpacity > 0 {
                 newPiece(picked: pick == YutBoard.home, glowing: pick == nil).opacity(newOpacity)
             }
-            ForEach(targets, id: \.move) { target in
-                GamesYutPiece(mine: true, art: art, width: g.pieceWidth, count: target.move.group.count)
-                    .opacity(0.6)
-                    .accessibilityElement()
-                    .accessibilityLabel(Text(YutNoticeText.targetLabel(target.move)))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { onAct(.move(target.move)) }
-                    .position(g.pieceCenter(target.foot))
-            }
+            ForEach(targets.filter { $0.move.exits || !standingAt.contains($0.move.to) }, id: \.move) { ghost($0, behind: false) }
             if case .moved(let move) = event { moving(move) }
-            if case .thrown(let t) = event { sticks(t) }
+            if case .thrown(let t) = event, targets.isEmpty { sticks(t) }
             // 누름은 맨 위 투명한 판 하나가 받는다 — 그림이 누름을 가로채지 못하고, 읽어 주기 칸도 말마다 제 크기로 남는다
             // (누름을 바깥 판에 붙이면 고를 수 있는 첫 말의 칸이 판 전체로 커진다 — 12-22 시뮬레이터 손가락 한 판에서 잡음).
             Color.clear
@@ -158,6 +156,17 @@ package struct GamesYutBoardView: View {
         }
         .frame(width: side, height: side)
         .coordinateSpace(.named(Self.space))
+    }
+
+    /// 갈 곳 잔상 하나. 말이 서 있는 칸(`behind`)이면 그 말 뒤에서 살짝 내미니 조금 더 진하게.
+    private func ghost(_ target: GamesYutPickRule.Target, behind: Bool) -> some View {
+        GamesYutPiece(mine: true, art: art, width: g.pieceWidth, count: target.move.group.count)
+            .opacity(behind ? 0.75 : 0.6)
+            .accessibilityElement()
+            .accessibilityLabel(Text(YutNoticeText.targetLabel(target.move)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onAct(.move(target.move)) }
+            .position(g.pieceCenter(target.foot))
     }
 
     /// 자리에 선 말 하나 — 고른 말은 살짝 들리고 밝게, 고를 수 있는 말은 은은하게 빛난다.

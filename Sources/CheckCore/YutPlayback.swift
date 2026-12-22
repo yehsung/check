@@ -89,6 +89,15 @@ package nonisolated struct YutPlayback: Equatable, Sendable {
         startNext(now: now)
     }
 
+    /// 내가 말을 골랐다 = 결과를 이미 읽었다 — 멈춘 윷가락이 바로 비키고 결과 글만 짧게 사라진다(갈 곳을 가리지 않게). 도는 중이면 아무 일도 없다.
+    package mutating func finishReading(now: Date) {
+        guard let playing, case .thrown = playing.event, playing.isSettled(now: now) else { return }
+        let skipTo = GamesYutThrowMotion.labelEnd - 0.2
+        guard playing.elapsed(now: now) < skipTo else { return }
+        self.playing = YutPlaying(event: playing.event, startedAt: now.addingTimeInterval(-skipTo), serial: playing.serial,
+                                  reducesMotion: playing.reducesMotion)
+    }
+
     /// 지금 움직임이 끝나기까지 남은 초(움직임이 없으면 nil).
     package func secondsLeft(now: Date) -> Double? {
         playing.map { max(0, $0.end - $0.elapsed(now: now)) }

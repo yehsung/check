@@ -176,7 +176,20 @@ struct V03xxYutPanelRenderTests {
         var won = capture
         won.pieces = [[at(YutBoard.out), at(YutBoard.out), at(YutBoard.out), at(YutBoard.out)], [at(9), at(13), at(13), home]]
         won.winnerSide = 0
+        // 갈 곳이 서 있는 말과 겹치는 장면(대표 12-22): 새 말이 상대 말 칸으로 · 업힌 말 칸으로 · 갈 곳 셋. 첫 말이 고른 말이다.
+        func pick(_ me: [Int], _ them: [Int], _ pending: [YutThrow]) -> YutGameState {
+            var s = g
+            s.pieces = [me.map(at), them.map(at)]
+            s.pending = pending
+            s.lastThrow = pending.last
+            return s
+        }
+        let picks = GamesYutDemoFreeze(event: nil, elapsed: 0, picksFirst: true)
+        let h = YutBoard.home
         let scenes: [(String, YutGameState, GamesYutDemoFreeze?)] = [
+            ("pick-capture", pick([h, 2, 2, h], [3, h, h, h], [.geol]), picks),
+            ("pick-pile", pick([2, 4, 4, h], [13, h, h, h], [.gae]), picks),
+            ("pick-many", pick([1, 1, 4, h], [2, 9, h, h], [.mo, .geol, .do_]), picks),
             ("pick", g, GamesYutDemoFreeze(event: nil, elapsed: 0, picksFirst: true)),
             ("landed", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 1.75, picksFirst: false)),
             ("throw", g, GamesYutDemoFreeze(event: .thrown(.gae), elapsed: 0.62, picksFirst: false)),

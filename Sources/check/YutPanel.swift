@@ -322,48 +322,42 @@ struct YutRoomView: View {
 }
 
 // MARK: - 판(1.0.26 새 디자인 — 대표 확정 #d_GyLV4nDDYMBE ① ~ ⑥)
-// 왼쪽 = 원목 말판(폰과 같은 한 벌 `GamesYutBoardView` — 던지기 · 결과 크게 · 갈 길 · 폴짝 · 잡기 · 업기).
+// 왼쪽 = 원목 말판(폰과 같은 한 벌 `GamesYutBoardView` — 던지기 · 결과 크게 · 갈 곳 잔상 · 폴짝 · 잡기 · 업기).
 // 오른쪽 = 말 자리 카드(편마다 · 기다림 / 판 위 / 남 · 업힘 고리) → 던진 결과 줄 → [윷 던지기] → (온라인: 반응 · 돌아왔어요) → 나가기.
-// 말 옮기기는 두 번 누른다(첫 누름 = 갈 길 · 도착 고리, 다시 누름 = 옮김 — 폰과 같다). 기다리는 말은 말 자리 카드에서 빛난다.
+// 말 옮기기(대표 #d_w4LHqlxyiRT0 — 세 기기 같다): 말을 누르면 쌓인 결과 전부로 갈 수 있는 곳이 잔상으로 보이고, 잔상을 누르면 간다(`GamesYutPickRule`).
 
 struct YutTableView: View {
     @Bindable var store: YutStore
     let table: YutTable
     var fixedNow: Date?
     var frozen: GamesYutDemoFreeze?
-    @State private var chosen: YutThrow?
-    @State private var picked: YutMove?
-    @State private var event: GamesYutEvent?
-    @State private var eventStart = Date.distantPast
+    /// 고른 말 자리(`YutBoard.home` = 새 말).
+    @State private var picked: Int?
     @State private var note: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var game: YutGameState { table.game }
     private var mySide: Int? { table.mySide }
 
-    /// 고른 결과(고른 것이 줄에 없으면 쓸 수 있는 첫 결과).
-    private var selected: YutThrow? {
-        let usable = table.legal.map(\.result)
-        if let chosen, usable.contains(chosen) { return chosen }
-        return game.pending.first { usable.contains($0) }
-    }
-
     var body: some View {
         let art = GamesYutTugArt.shared.sprites()
         let frozen = frozen
-        TimelineView(.animation(minimumInterval: nil, paused: event == nil)) { context in
-            let event = frozen.map { $0.event } ?? self.event
-            let elapsed = frozen?.elapsed ?? context.date.timeIntervalSince(eventStart)
+        let playing = store.playing
+        TimelineView(.animation(minimumInterval: nil, paused: playing == nil)) { _ in
+            let event = frozen.map { $0.event } ?? playing?.event
+            let elapsed = frozen?.elapsed ?? playing?.elapsed(now: store.playNow) ?? 0
+            // 움직임이 다 끝나야 다음을 누를 수 있다(재생기 `YutPlayback`).
+            let ready = frozen != nil || store.acceptsInput
             let throwing = Self.isThrowing(event, elapsed)
-            let shownPick = frozen?.picksFirst == true ? moves.first : picked
+            let open = !ready || throwing || table.isFinished ? [] : moves
+            let shownPick = frozen?.picksFirst == true ? moves.first.map { GamesYutPickRule.source($0, in: game) } : picked
             HStack(alignment: .top, spacing: YutWindowLayout.padding) {
                 GamesYutBoardView(game: game, mySide: mySide, side: YutWindowLayout.boardSide, art: art,
-                                  glowing: throwing || table.isFinished ? [] : glowingPositions,
-                                  picked: shownPick, pickedFrom: shownPick.map(fromPosition),
-                                  event: event, elapsed: elapsed, onTapStack: tap(stack:), onConfirm: confirm)
+                                  legal: open, picked: shownPick, event: event, elapsed: elapsed, onAct: act)
                     .frame(width: YutWindowLayout.boardSide, height: YutWindowLayout.boardSide)
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(0..<game.setup.sides, id: \.self) { side in seatCard(side: side, throwing: throwing, art: art) }
-                    resultCard(throwing: throwing, picked: shownPick)
+                    ForEach(0..<game.setup.sides, id: \.self) { side in seatCard(side: side, throwing: throwing || !ready, art: art) }
+                    resultCard(throwing: throwing, hasPick: hasPick(shownPick, open, event, elapsed))
                     Spacer(minLength: 0)
                     if !table.isFinished {
                         Button {
@@ -378,33 +372,30 @@ struct YutTableView: View {
                                 .background(Capsule().fill(YutPalette.accent))
                         }
                         .buttonStyle(.plain)
-                        .disabled(!(table.isMyTurn && game.phase == .throwing) || store.isWorking || throwing)
-                        .opacity(table.isMyTurn && game.phase == .throwing && !throwing ? 1 : 0.5)
+                        .disabled(!(table.isMyTurn && game.phase == .throwing) || store.isWorking || throwing || !ready)
+                        .opacity(table.isMyTurn && game.phase == .throwing && !throwing && ready ? 1 : 0.5)
                         bottom
                     }
                 }
                 .frame(width: YutWindowLayout.sideWidth, alignment: .leading)
             }
         }
-        .overlay { if table.isFinished { result } }
+        .overlay { if store.showsResult || (frozen != nil && table.isFinished) { result } }
         .onChange(of: table.game) { old, new in
-            if new.turnSeat != old.turnSeat || new.phase != old.phase { picked = nil }
-            guard let found = GamesYutEvent.diff(before: old, after: new) else { return }
-            let start = Date()
-            event = found
-            eventStart = start
+            if new != old { picked = nil }
+        }
+        // 움직임이 하나 시작될 때마다(재생기가 앞 움직임을 다 보여 준 뒤에만 넘긴다).
+        .onChange(of: store.playing?.serial) { _, _ in
+            guard let found = store.playing?.event else { return }
             if case .moved(let move) = found, move.side == (mySide ?? -1) {
                 note = !move.captured.isEmpty ? YutNoticeText.captureAgain : (move.stackedCount != nil ? YutNoticeText.stacked : nil)
             } else if case .thrown = found {
                 note = nil
             }
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(found.duration))
-                if eventStart == start { event = nil }
-            }
         }
+        .onChange(of: reduceMotion, initial: true) { _, on in store.setReducesMotion(on) }
         .onChange(of: table.matchID) { _, _ in
-            picked = nil; chosen = nil; note = nil; event = nil
+            picked = nil; note = nil
         }
     }
 
@@ -415,45 +406,25 @@ struct YutTableView: View {
 
     // MARK: 고르기 · 옮기기
 
-    private var moves: [YutMove] {
-        guard let selected, table.isMyTurn, game.phase == .moving else { return [] }
-        return table.legal.filter { $0.result == selected }
+    /// 지금 둘 수 있는 수 — 쌓인 결과 전부(내 차례 · 고르기 단계).
+    private var moves: [YutMove] { table.isMyTurn && game.phase == .moving ? table.legal : [] }
+
+    /// 화면이 고른 것으로 치는 말이 있나(하나뿐이면 저절로).
+    private func hasPick(_ picked: Int?, _ open: [YutMove], _ event: GamesYutEvent?, _ elapsed: Double) -> Bool {
+        let opacity = GamesYutPickRule.newPieceOpacity(event: event, elapsed: elapsed)
+        return !open.isEmpty && GamesYutPickRule.effectivePick(
+            picked, legal: open, in: game, sources: GamesYutPickRule.sources(legal: open, in: game, newPieceOpacity: opacity)) != nil
     }
 
-    private func fromPosition(_ move: YutMove) -> Int {
-        let side = game.turnSide
-        guard game.pieces.indices.contains(side), game.pieces[side].indices.contains(move.piece) else { return YutBoard.home }
-        return game.pieces[side][move.piece].pos
-    }
-
-    private var glowingPositions: Set<Int> { Set(moves.map(fromPosition).filter(YutBoard.isOnBoard)) }
-    private var enterMove: YutMove? { moves.first { fromPosition($0) == YutBoard.home } }
-
-    private func tap(stack: GamesYutStack) {
-        guard stack.side == game.turnSide, let move = moves.first(where: { fromPosition($0) == stack.pos }) else { return }
-        handle(GamesYutTapRule.tap(move, picked: picked))
-    }
-
-    private func tapWaiting() {
-        guard let move = enterMove else { return }
-        handle(GamesYutTapRule.tap(move, picked: picked))
-    }
-
-    /// 누르기 규칙(`GamesYutTapRule` — 한 번 / 두 번 누르기는 그 한 곳에서 정한다).
-    private func handle(_ outcome: GamesYutTapRule.Outcome) {
-        switch outcome {
-        case .show(let move):
-            picked = move
+    /// 말판 누름의 뜻(`GamesYutPickRule.tap`)대로 한다.
+    private func act(_ tap: GamesYutPickRule.Tap) {
+        switch tap {
         case .move(let move):
-            picked = move
-            confirm()
+            picked = nil
+            Task { await store.choose(move) }
+        case .pick(let source): picked = source
+        case .cancel: picked = nil
         }
-    }
-
-    private func confirm() {
-        guard let move = picked else { return }
-        picked = nil
-        Task { await store.choose(move) }
     }
 
     // MARK: 말 자리 카드
@@ -462,7 +433,7 @@ struct YutTableView: View {
         let pieces = game.pieces[side]
         let isTurn = side == game.turnSide && !table.isFinished
         let mine = side == (mySide ?? 0)
-        let canEnter = mine && enterMove != nil && !throwing
+        let canEnter = mine && !throwing && moves.contains { GamesYutPickRule.source($0, in: game) == YutBoard.home }
         let home = pieces.indices.filter { pieces[$0].isHome }
         let out = pieces.indices.filter { pieces[$0].isOut }
         let onBoard = Dictionary(grouping: pieces.indices.filter { pieces[$0].isOnBoard }) { pieces[$0].pos }.sorted { $0.key < $1.key }
@@ -486,7 +457,7 @@ struct YutTableView: View {
             HStack(spacing: 5) {
                 ForEach(home, id: \.self) { _ in
                     GamesYutPiece(mine: mine, art: art, width: size, glowing: canEnter)
-                        .onTapGesture { if canEnter { tapWaiting() } }
+                        .onTapGesture { if canEnter { picked = YutBoard.home } }
                 }
                 ForEach(onBoard, id: \.key) { _, js in
                     HStack(spacing: 2) {
@@ -523,29 +494,22 @@ struct YutTableView: View {
 
     // MARK: 던진 결과 줄
 
-    private func resultCard(throwing: Bool, picked: YutMove?) -> some View {
+    private func resultCard(throwing: Bool, hasPick: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(YutNoticeText.lastThrowLabel).font(.system(size: 10, weight: .semibold)).foregroundStyle(YutPalette.label2)
                 HStack(spacing: 8) {
                     if !throwing {
                         ForEach(Array(game.pending.enumerated()), id: \.offset) { _, t in
-                            let usable = table.legal.contains { $0.result == t }
-                            Button {
-                                chosen = t
-                                self.picked = nil
-                            } label: {
-                                Text(t.name).font(.system(size: 13, weight: .heavy))
-                                    .foregroundStyle(selected == t ? YutPalette.accentInk : YutPalette.label)
-                                    .padding(.horizontal, 11).padding(.vertical, 4)
-                                    .background(Capsule().fill(selected == t ? YutPalette.accent : YutPalette.stroke))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!usable)
-                            .opacity(usable ? 1 : 0.4)
+                            // 남은 결과(보기만 — 어느 것을 쓸지는 갈 곳을 눌러 정한다).
+                            Text(t.name).font(.system(size: 13, weight: .heavy))
+                                .foregroundStyle(YutPalette.accentInk)
+                                .padding(.horizontal, 11).padding(.vertical, 4)
+                                .background(Capsule().fill(YutPalette.accent))
+                                .opacity(moves.isEmpty || moves.contains { $0.result == t } ? 1 : 0.4)
                         }
                     }
-                    Text(line(throwing: throwing, picked: picked)).font(.system(size: 14, weight: .semibold)).lineLimit(2)
+                    Text(line(throwing: throwing, hasPick: hasPick)).font(.system(size: 14, weight: .semibold)).lineLimit(2)
                 }
             }
             Spacer(minLength: 0)
@@ -559,11 +523,11 @@ struct YutTableView: View {
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(YutPalette.stroke))
     }
 
-    private func line(throwing: Bool, picked: YutMove?) -> String {
+    private func line(throwing: Bool, hasPick: Bool) -> String {
         if throwing { return YutNoticeText.throwing }
         if table.isFinished { return YutNoticeText.turnLine(table: table) }
         if table.isMyTurn {
-            if game.phase == .moving, let selected { return picked != nil ? YutNoticeText.confirmMove : YutNoticeText.pickPiece(selected) }
+            if game.phase == .moving { return hasPick ? YutNoticeText.pickTarget : YutNoticeText.pickPiece }
             if let note { return note }
         }
         return YutNoticeText.turnLine(table: table)

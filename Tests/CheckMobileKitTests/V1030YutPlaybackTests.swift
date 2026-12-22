@@ -102,6 +102,8 @@ struct V1030YutPlaybackTests {
     @Test("진짜 스토어: 컴퓨터가 모 · 개를 던지고 옮기는 동안 앞 움직임이 끝나기 전에 시작한 걸음이 하나도 없다")
     func computerNeverStartsBeforeTheMotionEnds() async throws {
         let store = YutStore()
+        // 벽시계가 멈춰 있어도(데모 앱 · 기기 시각을 뒤로 돌림) 움직임은 끝나고 판이 이어져야 한다 — 12-22 시뮬레이터에서 선 판.
+        store.clock = { Date(timeIntervalSince1970: 1_000) }
         // 자리 뽑기 1(컴퓨터 먼저) → 모(15) → 개(4) → 그다음은 도.
         var rolls = [1, 15, 4]
         store.practiceRoll = { rolls.isEmpty ? 1 : rolls.removeFirst() }
@@ -136,7 +138,7 @@ struct V1030YutPlaybackTests {
         let frozen = try #require(store.practice).game
         try await Task.sleep(for: .seconds(4))
         #expect(store.practice?.game == frozen, "나가 있는 동안 컴퓨터가 뒀다")
-        let back = Date()
+        let back = store.playNow
         store.windowOcclusionDidChange(visible: true)
         let again = try #require(store.playing)
         #expect(again.event == first.event && again.serial != first.serial)

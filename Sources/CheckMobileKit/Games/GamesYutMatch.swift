@@ -4,13 +4,13 @@ import SwiftUI
 
 // 아잉 윷놀이 판 화면(폰 · 1.0.26 새 디자인 — 대표 확정 #d_GyLV4nDDYMBE). 위에서부터: 말 자리 카드(편마다 · 기다림 / 판 위 / 남) →
 // 원목 말판(던지기 · 말 옮기기 · 업기 · 잡기) → 던진 결과 줄 → [윷 던지기] → (온라인: 반응 · 돌아왔어요) → 나가기.
-// 말 옮기기는 두 번 누른다: 빛나는 말을 누르면 갈 길(점선)과 도착 고리가 보이고, 고리나 그 말을 한 번 더 누르면 간다.
+// 말 옮기기(대표 #d_w4LHqlxyiRT0): 말을 누르면 쌓인 결과 전부로 갈 수 있는 곳이 잔상으로 보이고, 잔상을 누르면 간다(`GamesYutPickRule`).
 // 결과 = 다른 게임과 같은 결과 덮개 + 아래 두 단추(폰 게임 틀). 상태 · 판정 · 보고는 코어 `YutStore`. 두 모드는 색만 다르다(#r_HxsSbcUerv2o).
 struct GamesYutTableView: View {
     let store: GamesStore
     let table: YutTable
-    @State private var chosen: YutThrow?
-    @State private var picked: YutMove?
+    /// 고른 말 자리(`YutBoard.home` = 새 말).
+    @State private var picked: Int?
     @State private var confirmLeave = false
     @State private var isFolded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,22 +20,15 @@ struct GamesYutTableView: View {
     private var game: YutGameState { table.game }
     private var mySide: Int? { table.mySide }
 
-    /// 고른 결과(고른 것이 줄에 없으면 쓸 수 있는 첫 결과).
-    private var selected: YutThrow? {
-        let usable = table.legal.map(\.result)
-        if let chosen, usable.contains(chosen) { return chosen }
-        return game.pending.first { usable.contains($0) }
-    }
-
     var body: some View {
         let yut = store.yut
         let art = GamesYutTugArt.shared.sprites()
         let frozen = demoFreeze
         let playing = yut.playing
-        TimelineView(.animation(minimumInterval: nil, paused: playing == nil)) { context in
+        TimelineView(.animation(minimumInterval: nil, paused: playing == nil)) { _ in
             let event = frozen.map { $0.event } ?? playing?.event
-            let elapsed = frozen?.elapsed ?? playing?.elapsed(now: context.date) ?? 0
-            let ready = frozen != nil || yut.acceptsInput(now: context.date)
+            let elapsed = frozen?.elapsed ?? playing?.elapsed(now: yut.playNow) ?? 0
+            let ready = frozen != nil || yut.acceptsInput
             let throwing = isThrowing(event, elapsed)
             GeometryReader { geo in
                 ScrollView {
@@ -43,13 +36,11 @@ struct GamesYutTableView: View {
                         seatCards(throwing: throwing || !ready, art: art)
                         let side = min(geo.size.width - MobileTheme.sideMargin * 2, 520)
                         GamesYutBoardView(game: game, mySide: mySide, side: side, art: art,
-                                          glowing: !ready || throwing || table.isFinished ? [] : glowingPositions,
-                                          picked: picked, pickedFrom: picked.map(fromPosition),
-                                          event: event, elapsed: elapsed,
-                                          onTapStack: tap(stack:), onConfirm: confirm)
+                                          legal: !ready || throwing || table.isFinished ? [] : moves, picked: picked,
+                                          event: event, elapsed: elapsed, onAct: act)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 4)
-                        resultCard(throwing: throwing)
+                        resultCard(throwing: throwing, hasPick: ready && effectivePick(event, elapsed) != nil)
                         if !table.isFinished {
                             AingButton(YutNoticeText.throwButton, kind: .filled, size: .lg, fillsWidth: true) {
                                 picked = nil
@@ -91,10 +82,10 @@ struct GamesYutTableView: View {
         }
         .onAppear {
             GamesYutTugArt.shared.refreshIfNeeded(projectURL: store.context.service.projectURL, isDemo: store.context.isDemo)
-            if demoFreeze?.picksFirst == true { picked = moves.first }
+            if demoFreeze?.picksFirst == true { picked = moves.first.map { GamesYutPickRule.source($0, in: game) } }
         }
         .onChange(of: table.game) { old, new in
-            if new.turnSeat != old.turnSeat || new.phase != old.phase { picked = nil }
+            if new != old { picked = nil }
         }
         // 움직임이 하나 시작될 때마다(재생기가 앞 움직임을 다 보여 준 뒤에만 넘긴다).
         .onChange(of: yut.playing?.serial) { _, _ in
@@ -107,7 +98,7 @@ struct GamesYutTableView: View {
         }
         .onChange(of: reduceMotion, initial: true) { _, on in yut.setReducesMotion(on) }
         .onChange(of: table.matchID) { _, _ in
-            picked = nil; chosen = nil; note = nil; isFolded = false
+            picked = nil; note = nil; isFolded = false
         }
         .sheet(isPresented: $confirmLeave) {
             AingConfirmSheet(title: GamesYutPhoneText.leaveConfirm, message: GamesYutPhoneText.leaveWarning,
@@ -138,50 +129,25 @@ struct GamesYutTableView: View {
 
     // MARK: 고르기 · 옮기기
 
-    /// 고른 결과로 할 수 있는 움직임.
-    private var moves: [YutMove] {
-        guard let selected, table.isMyTurn, game.phase == .moving else { return [] }
-        return table.legal.filter { $0.result == selected }
+    /// 지금 둘 수 있는 수 — 쌓인 결과 전부(내 차례 · 고르기 단계).
+    private var moves: [YutMove] { table.isMyTurn && game.phase == .moving ? table.legal : [] }
+
+    /// 화면이 고른 것으로 치는 말(하나뿐이면 저절로).
+    private func effectivePick(_ event: GamesYutEvent?, _ elapsed: Double) -> Int? {
+        let opacity = GamesYutPickRule.newPieceOpacity(event: event, elapsed: elapsed)
+        return GamesYutPickRule.effectivePick(picked, legal: moves, in: game,
+                                              sources: GamesYutPickRule.sources(legal: moves, in: game, newPieceOpacity: opacity))
     }
 
-    private func fromPosition(_ move: YutMove) -> Int {
-        let side = game.turnSide
-        guard game.pieces.indices.contains(side), game.pieces[side].indices.contains(move.piece) else { return YutBoard.home }
-        return game.pieces[side][move.piece].pos
-    }
-
-    /// 빛나는 묶음 자리(판 위 말만 — 대기 말은 말 자리 카드에서 빛난다).
-    private var glowingPositions: Set<Int> {
-        Set(moves.map(fromPosition).filter(YutBoard.isOnBoard))
-    }
-
-    private var enterMove: YutMove? { moves.first { fromPosition($0) == YutBoard.home } }
-
-    private func tap(stack: GamesYutStack) {
-        guard stack.side == game.turnSide, let move = moves.first(where: { fromPosition($0) == stack.pos }) else { return }
-        handle(GamesYutTapRule.tap(move, picked: picked))
-    }
-
-    private func tapWaiting() {
-        guard let move = enterMove else { return }
-        handle(GamesYutTapRule.tap(move, picked: picked))
-    }
-
-    /// 누르기 규칙(`GamesYutTapRule` — 한 번 / 두 번 누르기는 그 한 곳에서 정한다).
-    private func handle(_ outcome: GamesYutTapRule.Outcome) {
-        switch outcome {
-        case .show(let move):
-            picked = move
+    /// 말판 누름의 뜻(`GamesYutPickRule.tap`)대로 한다.
+    private func act(_ tap: GamesYutPickRule.Tap) {
+        switch tap {
         case .move(let move):
-            picked = move
-            confirm()
+            picked = nil
+            Task { await store.yut.choose(move) }
+        case .pick(let source): picked = source
+        case .cancel: picked = nil
         }
-    }
-
-    private func confirm() {
-        guard let move = picked else { return }
-        picked = nil
-        Task { await store.yut.choose(move) }
     }
 
     // MARK: 말 자리 카드
@@ -199,7 +165,7 @@ struct GamesYutTableView: View {
         let pieces = game.pieces[side]
         let isTurn = side == game.turnSide && !table.isFinished
         let mine = side == (mySide ?? 0)
-        let canEnter = mine && enterMove != nil && !throwing
+        let canEnter = mine && !throwing && moves.contains { GamesYutPickRule.source($0, in: game) == YutBoard.home }
         let home = pieces.indices.filter { pieces[$0].isHome }
         let out = pieces.indices.filter { pieces[$0].isOut }
         let onBoard = Dictionary(grouping: pieces.indices.filter { pieces[$0].isOnBoard }) { pieces[$0].pos }.sorted { $0.key < $1.key }
@@ -226,8 +192,8 @@ struct GamesYutTableView: View {
             }
             HStack(spacing: 4) {
                 ForEach(home, id: \.self) { _ in
-                    GamesYutPiece(mine: mine, art: art, width: size, glowing: canEnter)
-                        .onTapGesture { if canEnter { tapWaiting() } }
+                    GamesYutPiece(mine: mine, art: art, width: size)
+                        .onTapGesture { if canEnter { picked = YutBoard.home } }
                 }
                 ForEach(onBoard, id: \.key) { _, js in
                     HStack(spacing: 2) {
@@ -272,7 +238,7 @@ struct GamesYutTableView: View {
 
     // MARK: 던진 결과 줄
 
-    private func resultCard(throwing: Bool) -> some View {
+    private func resultCard(throwing: Bool, hasPick: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(YutNoticeText.lastThrowLabel)
@@ -282,22 +248,15 @@ struct GamesYutTableView: View {
                     if !throwing {
                         ForEach(Array(game.pending.enumerated()), id: \.offset) { _, t in
                             let usable = table.legal.contains { $0.result == t }
-                            Button {
-                                chosen = t
-                                picked = nil
-                            } label: {
-                                Text(t.name)
-                                    .font(.system(size: 14, weight: .heavy))
-                                    .foregroundStyle(selected == t ? MobileTheme.onAccentFill : MobileTheme.label)
-                                    .padding(.horizontal, 11).padding(.vertical, 4)
-                                    .background(Capsule().fill(selected == t ? MobileTheme.accentFill : MobileTheme.fill))
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!usable)
-                            .opacity(usable ? 1 : 0.4)
+                            Text(t.name)
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundStyle(MobileTheme.onAccentFill)
+                                .padding(.horizontal, 11).padding(.vertical, 4)
+                                .background(Capsule().fill(MobileTheme.accentFill))
+                                .opacity(usable || moves.isEmpty ? 1 : 0.4)
                         }
                     }
-                    Text(line(throwing: throwing))
+                    Text(line(throwing: throwing, hasPick: hasPick))
                         .font(MobileTheme.type15Strong)
                         .foregroundStyle(MobileTheme.label)
                         .lineLimit(2)
@@ -320,13 +279,11 @@ struct GamesYutTableView: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(MobileTheme.surface))
     }
 
-    private func line(throwing: Bool) -> String {
+    private func line(throwing: Bool, hasPick: Bool) -> String {
         if throwing { return YutNoticeText.throwing }
         if table.isFinished { return YutNoticeText.turnLine(table: table) }
         if table.isMyTurn {
-            if game.phase == .moving, let selected {
-                return picked != nil ? YutNoticeText.confirmMove : YutNoticeText.pickPiece(selected)
-            }
+            if game.phase == .moving { return hasPick ? YutNoticeText.pickTarget : YutNoticeText.pickPiece }
             if let note { return note }
         }
         return YutNoticeText.turnLine(table: table)

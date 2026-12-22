@@ -143,6 +143,10 @@ package final class YutStore {
     @ObservationIgnored package var practiceDelaySeconds: Double = 0.35
     @ObservationIgnored package var practiceRoll: () -> Int = { Int.random(in: 0..<16) }
     @ObservationIgnored package var clock: () -> Date = { Date() }
+    /// 움직임 재생 시계 — 뒤로 가지 않는 단조 시계(초). 벽시계로 재면 기기 시각이 뒤로 바뀌거나 멈춘 동안 움직임이 안 끝나 판이 선다
+    /// (12-22 시뮬레이터 · 에뮬레이터 손가락 한 판에서 잡음 — 데모 · 계측 앱은 벽시계를 세워 둔다).
+    @ObservationIgnored package var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    package var playNow: Date { Date(timeIntervalSinceReferenceDate: uptime()) }
 
     @ObservationIgnored var resetGeneration = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -188,7 +192,7 @@ package final class YutStore {
     package var showsResult: Bool { table?.isFinished == true && (!isWindowVisible || playback.isIdle) }
 
     /// 지금 누를 수 있나(줄 선 걸음이 없고 움직임이 멈췄다).
-    package func acceptsInput(now: Date) -> Bool { !isWindowVisible || playback.acceptsInput(now: now) }
+    package var acceptsInput: Bool { !isWindowVisible || playback.acceptsInput(now: playNow) }
 
     /// 진짜 판(연습판이 있으면 연습판) — 규칙 · 서버의 지금 값.
     package var actualTable: YutTable? {
@@ -548,7 +552,7 @@ package final class YutStore {
     /// 윷 던지기(연습판이면 로컬).
     package func throwSticks() async {
         if practice != nil { practiceThrow(); return }
-        guard acceptsInput(now: clock()), let match, match.isMyTurn, match.phase == "throw" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "throw" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in try await service.yutThrow(accessToken: token, matchID: id, seq: seq) }
     }
@@ -556,7 +560,7 @@ package final class YutStore {
     /// 움직임 하나(연습판이면 로컬).
     package func choose(_ move: YutMove) async {
         if practice != nil { practiceMove(move); return }
-        guard acceptsInput(now: clock()), let match, match.isMyTurn, match.phase == "move" else { return }
+        guard acceptsInput, let match, match.isMyTurn, match.phase == "move" else { return }
         let id = match.id, seq = match.seq
         await act { service, token in
             try await service.yutMove(accessToken: token, matchID: id, seq: seq, result: move.result.rawValue, piece: move.piece)
@@ -640,12 +644,12 @@ package final class YutStore {
     }
 
     private func feed(_ tables: [YutTable]) {
-        playback.push(tables, now: clock())
+        playback.push(tables, now: playNow)
         startPlaybackIfNeeded()
     }
 
     private func resumePlayback() {
-        playback.restart(now: clock())
+        playback.restart(now: playNow)
         startPlaybackIfNeeded()
     }
 
@@ -668,12 +672,12 @@ package final class YutStore {
         botTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self, generation == self.resetGeneration else { return }
-                if self.isWindowVisible, let left = self.playback.secondsLeft(now: self.clock()) {
+                if self.isWindowVisible, let left = self.playback.secondsLeft(now: self.playNow) {
                     if left > 0 {
                         try? await Task.sleep(for: .seconds(max(left, 0.005)))
                         guard !Task.isCancelled else { return }
                     }
-                    self.playback.advance(now: self.clock())
+                    self.playback.advance(now: self.playNow)
                     continue
                 }
                 guard self.practiceBotShouldPlay else { break }

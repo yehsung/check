@@ -202,7 +202,9 @@ final class WebAuthSessionPresenter: NSObject, SocialAuthPresenting, ASWebAuthen
         let mine = attempt
         return try await withCheckedThrowingContinuation { continuation in
             pending = continuation
-            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callback, error in
+            // ★ 완료 처리기는 `@Sendable` — 이 클래스가 @MainActor 라 그냥 두면 처리기가 메인 격리로 추론되고, 맥 시스템이 메인 밖에서
+            //   부르는 순간(마침 · 창 닫기 · 오류) 실행 자리 검사에 걸려 앱이 꺼진다(아이폰 6eb522e75 와 같은 덫). 결과만 들고 메인으로 넘어간다.
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { @Sendable [weak self] callback, error in
                 let result: Result<URL, Error>
                 if let callback {
                     result = .success(callback)

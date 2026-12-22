@@ -159,14 +159,16 @@ package struct GamesYutMove: Equatable, Sendable {
     package var duration: Double { Double(max(1, path.count)) * Self.hop + (captured.isEmpty ? 0.1 : Self.fling) }
 
     /// 시각 t(움직임 시작부터 초)의 발 자리 · 들림(시안 단위 0.075U 높이) · 눌림(1 = 그대로).
-    package func foot(at t: Double, geometry g: GamesYutGeometry) -> (point: CGPoint, lift: CGFloat, squash: CGFloat, opacity: Double) {
+    /// `homeFoot` = 새 말이 서 있던 자리(내 말이면 판 안 — `newPieceFoot`). 없으면 참먹이에서 떠난다.
+    package func foot(at t: Double, geometry g: GamesYutGeometry, homeFoot: CGPoint? = nil) -> (point: CGPoint, lift: CGFloat, squash: CGFloat, opacity: Double) {
         let stops = [from] + path
         let k = min(max(0, Int(t / Self.hop)), stops.count - 1)
         if t >= Double(path.count) * Self.hop || path.isEmpty {
             let last = stops.last ?? from
             return (g.point(last), 0, 1, last == YutBoard.out ? 0 : 1)
         }
-        let a = g.point(stops[k]), b = g.point(stops[min(k + 1, stops.count - 1)])
+        let a = stops[k] == YutBoard.home ? homeFoot ?? g.point(YutBoard.home) : g.point(stops[k])
+        let b = g.point(stops[min(k + 1, stops.count - 1)])
         let s = (t - Double(k) * Self.hop) / Self.hop
         let e = s * s * (3 - 2 * s)
         let p = CGPoint(x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e)
@@ -254,25 +256,6 @@ package struct GamesYutStack: Hashable, Sendable {
             for (pos, js) in byPos.sorted(by: { $0.key < $1.key }) { out.append(GamesYutStack(side: s, pos: pos, pieces: js)) }
         }
         return out
-    }
-}
-
-/// 말 누르기 규칙 — **세 기기가 이 한 곳을 따른다**(안드로이드는 코어 `YutTapRule` 같은 값). 대표 결재 #d_5YqkAN0xzflo 로 정한다.
-/// `confirmsWithSecondTap` = true: 먼저 갈 길(점선)과 도착 고리를 보여 주고 한 번 더 눌러 옮긴다 · false: 한 번 눌러 바로 옮긴다(12-11 확정 시안대로).
-package enum GamesYutTapRule {
-    package static let confirmsWithSecondTap = true
-
-    package enum Outcome: Equatable {
-        /// 갈 길만 보여 준다(고른 말 = 이것).
-        case show(YutMove)
-        /// 옮긴다.
-        case move(YutMove)
-    }
-
-    /// 빛나는 말(또는 기다리는 말)을 눌렀을 때. 이미 고른 말을 다시 누르면 옮긴다.
-    package static func tap(_ move: YutMove, picked: YutMove?, secondTap: Bool = confirmsWithSecondTap) -> Outcome {
-        if !secondTap || picked == move { return .move(move) }
-        return .show(move)
     }
 }
 

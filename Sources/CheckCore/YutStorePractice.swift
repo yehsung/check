@@ -29,7 +29,7 @@ extension YutStore {
 
     /// 내 던지기.
     func practiceThrow() {
-        guard acceptsInput(now: clock()) else { return }
+        guard acceptsInput else { return }
         guard var session = practice, session.game.turnSeat == session.mySeat, session.game.phase == .throwing else { return }
         let t = YutThrow.fromRoll(practiceRoll())
         session.game.applyThrow(t)
@@ -40,7 +40,7 @@ extension YutStore {
 
     /// 내 움직임.
     func practiceMove(_ move: YutMove) {
-        guard acceptsInput(now: clock()) else { return }
+        guard acceptsInput else { return }
         guard var session = practice, session.game.turnSeat == session.mySeat, session.game.phase == .moving else { return }
         guard let outcome = session.game.applyMove(result: move.result, piece: move.piece) else { return }
         session.lastOutcome = YutMoveOutcomeSummary(side: outcome.side, from: outcome.from, to: outcome.move.to,

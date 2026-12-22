@@ -14,6 +14,9 @@ final class YutPlayUITests: XCTestCase {
         let app = XCUIApplication(url: URL(fileURLWithPath: appPath))
         app.launchArguments = ["--check-play-probe", "yut", "--check-play-seed", env["CHECK_PLAY_SEED"] ?? "1928"]
             + (env["CHECK_PLAY_LOG"].map { ["--check-play-log", $0] } ?? [])
+        // 그림은 넣어 준 폴더에서 읽는다(앱이 그림을 받으러 나가지 않는다). 없으면 도형으로 그려져 옛 그림처럼 보인다.
+        guard let art = env["CHECK_PLAY_ART"], !art.isEmpty else { XCTFail("그림 폴더가 없다"); return }
+        app.launchEnvironment["CHECK_YUTTUG_ART_DIR"] = art
         app.launch()
         let run = YutPlayRun(app: app, test: self)
         defer { run.attachReport() }

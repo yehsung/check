@@ -4,7 +4,7 @@
 #  ② 판정은 사람이 아니라 직원(AI)이 내려받은 영상 · 화면 · 기록을 보고 한다(qa/mac-play/README.md).
 #  게임: 가지 이름에 yut 가 있으면 아잉 윷놀이 연습(#d_jovCoonG6wTM — ① 만), 아니면 혼자 탱크.
 #  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정(main-ci · aing-scan 과 같은 판).
-#  - 운영 서버에 닿지 않는다: 앱은 로그인 없이 뜨고(anon key 도 없음), /etc/hosts 로 운영 Supabase 주소를 막고 막혔는지 확인한다.
+#  - 운영 서버에 닿지 않는다: 앱은 로그인 없이 뜨고(anon key 도 없음), pf 로 운영 Supabase 앞 주소를 막고 진짜 주소로 못 나가는지 확인한 뒤에만 켠다(/etc/hosts 만으로는 앱이 건너뛴다).
 #    공개 저장소라 기록 · 영상은 누구나 볼 수 있다 — 그래서 시험 계정 · 실제 사용자 정보가 화면에 나올 길을 두지 않는다.
 #  - 실험 가지(qa/mac-play-*)에 올리면 돈다. main 에는 아직 안 넣는다.
 name: mac-play-qa
@@ -72,6 +72,33 @@ jobs:
         run: |
           "$RUNNER_TEMP/macplayer" perm | tee "$OUT/perm.txt"
           sudo automationmodetool enable-automationmode-without-authentication 2>&1 | tee -a "$OUT/perm.txt" || true
+      - name: 윷놀이 그림 받기(공개 그림 다섯 장 — 앱이 받는 것과 같은 파일 · 막기 전에 한 번 · 앱에는 폴더로 넣어 준다)
+        if: contains(github.ref_name, 'yut')
+        run: |
+          set -euo pipefail
+          HOST=xfnhfjvubetkdnfkfljg.supabase.co
+          IP="$(dig +short A "$HOST" @1.1.1.1 | grep -E '^[0-9.]+$' | head -n 1)"
+          ART="$RUNNER_TEMP/yut-art"; mkdir -p "$ART"
+          for n in board piece_me piece_bot stick_n stick_x; do
+            curl -fsS -m 30 --connect-to "$HOST:443:$IP:443" -o "$ART/yut_$n.webp" "https://$HOST/storage/v1/object/public/game-art/yut/$n.webp"
+          done
+          shasum -a 256 "$ART"/*.webp | sed "s#$ART/##" | tee "$OUT/art.txt"
+          file "$ART"/*.webp | grep -vc 'Web/P' && { echo "::error::그림이 아닌 것이 있다"; exit 1; } || true
+          echo "ART=$ART" >> "$GITHUB_ENV"
+      - name: 바깥 길 막기(pf) · 진짜 주소로 못 나가는지 확인 — 안 막히면 앱을 켜지 않는다
+        run: |
+          set -euo pipefail
+          # /etc/hosts 만으로는 앱이 건너뛰고 운영 서버로 갔다(12-22 로그인 시험). 운영 서버 앞 주소 덩이(Cloudflare) 전체를 막는다.
+          HOST=xfnhfjvubetkdnfkfljg.supabase.co
+          printf 'block return out quick proto { tcp udp } from any to { 104.16.0.0/13, 104.24.0.0/14, 172.64.0.0/13, 162.158.0.0/15, 188.114.96.0/20, 2606:4700::/32, 2a06:98c0::/29 }\n' > "$RUNNER_TEMP/pf.conf"
+          IPS="$({ dig +short A "$HOST" @1.1.1.1; dig +short A "$HOST" @8.8.8.8; } | grep -E '^[0-9.]+$' | sort -u)"
+          [ -n "$IPS" ] || { echo "::error::운영 주소를 못 풀어 막혔는지 확인 못 함"; exit 1; }
+          sudo pfctl -q -f "$RUNNER_TEMP/pf.conf"; sudo pfctl -q -e 2>/dev/null || true
+          sudo pfctl -s info 2>/dev/null | grep -q 'Status: Enabled' || { echo "::error::pf 가 안 켜졌다"; exit 1; }
+          for ip in $IPS; do
+            if curl -sSk -m 5 -o /dev/null --connect-to "$HOST:443:$ip:443" "https://$HOST/" 2>/dev/null; then echo "::error::막기가 샜다"; exit 1; fi
+          done
+          echo "막기 확인: 운영 서버의 진짜 주소로 못 나감" | tee -a "$OUT/seal.txt"
       - name: 첫 실행 안내 끄기(시험 기기 — 로그인 안 된 첫 실행에 저절로 뜨는 메뉴 막대 창이 게임 판을 가린다)
         run: defaults write kingcheck check.firstRun.popoverShown -bool true
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
@@ -85,6 +112,7 @@ jobs:
           TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
           TEST_RUNNER_CHECK_PLAY_LOG="$OUT/play-state.jsonl" \
           TEST_RUNNER_CHECK_PLAY_SEED=1928 \
+          TEST_RUNNER_CHECK_PLAY_ART="${ART:-}" \
             xcodebuild test-without-building -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
               -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"$ONLY" \
               -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
@@ -106,6 +134,11 @@ jobs:
           echo "LOOP_RC=$?" >> "$GITHUB_ENV"
           kill "$APP" 2>/dev/null
           tail -n 5 "$OUT/loop.log"
+      - name: 막기 풀기(막힌 요청 수를 남기고 — 결과 올리기 전에)
+        if: always()
+        run: |
+          sudo pfctl -v -s rules 2>/dev/null | tee -a "$OUT/seal.txt" || true
+          sudo pfctl -q -d 2>/dev/null || true
       - name: 시험 화면 꺼내기
         if: always()
         run: |

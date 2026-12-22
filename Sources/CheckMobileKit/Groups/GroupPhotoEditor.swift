@@ -38,12 +38,35 @@ private struct GroupPhotoFlow: ViewModifier {
                         groups.showToast(GroupsText.photoUnreadable)
                         return
                     }
+                    await Self.waitUntilPickerIsGone()
                     draft = GroupPhotoDraft(groupID: groupID, image: box)
                 }
             }
             .fullScreenCover(item: $draft) { draft in
                 GroupPhotoEditor(groups: groups, draft: draft, onRendered: onRendered)
             }
+    }
+
+    /// 사진 고르개가 다 내려간 뒤에 자르기 덮개를 띄운다 — 내려가는 도중에 띄우면 덮개가 안전 여백 0 을 받는다(아래 `missingInsets` 주석).
+    /// 내려가는 화면이 없을 때까지 기다리되, 2초를 넘기지 않는다(못 알아봐도 덮개는 뜬다 — 그때는 `missingInsets` 가 막는다).
+    private static func waitUntilPickerIsGone() async {
+        for _ in 0..<40 {
+            guard isAnythingLeaving else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// 지금 내려가는 중인 화면이 있는가(고르개는 사진을 고른 순간 스스로 내려가기 시작한다 — 실측: 자료를 다 읽은 때에도 아직 내려가는 중).
+    private static var isAnythingLeaving: Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        for window in scenes.flatMap(\.windows) {
+            var top = window.rootViewController
+            while let next = top?.presentedViewController {
+                if next.isBeingDismissed { return true }
+                top = next
+            }
+        }
+        return false
     }
 }
 
@@ -84,37 +107,64 @@ struct GroupPhotoEditor: View {
     private var sending: Bool { rendering || (onRendered == nil && groups.photoUploadingIDs.contains(draft.groupID)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            topBar
-            GeometryReader { proxy in
-                let side = Self.window(for: proxy.size)
-                stage(area: proxy.size, side: side)
-                    .onAppear { prepare(side) }
-                    .onChange(of: side) { _, newSide in
-                        // 화면 돌림 · 창 크기 바뀜 — 자른 자리를 그대로 두고 새 창으로 묶는다(규칙 6).
-                        crop = crop?.resized(window: newSide)
-                    }
+        GeometryReader { screen in
+            let missing = Self.missingInsets(window: Self.windowInsets, given: screen.safeAreaInsets)
+            VStack(spacing: 0) {
+                topBar
+                GeometryReader { proxy in
+                    let side = Self.window(for: proxy.size)
+                    stage(area: proxy.size, side: side)
+                        .onAppear { prepare(side) }
+                        .onChange(of: side) { _, newSide in
+                            // 화면 돌림 · 창 크기 바뀜 — 자른 자리를 그대로 두고 새 창으로 묶는다(규칙 6).
+                            crop = crop?.resized(window: newSide)
+                        }
+                }
+                footer
             }
-            footer
+            .groupToast(groups)
+            .padding(.top, missing.top)
+            .padding(.bottom, missing.bottom)
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
         .interactiveDismissDisabled(sending)
-        .groupToast(groups)
+    }
+
+    // MARK: 안전 여백 — 12-23 대표님 아이폰에서 [취소] · [완료]가 상태 표시줄과 겹쳐 안 눌리던 고장
+    //
+    // 시스템 사진 고르개가 **내려가는 도중에** 이 덮개가 뜨면 iOS 가 덮개에 안전 여백 0 을 준다(위 · 아래 다, 닫을 때까지 그대로 —
+    // iOS 26.5 · 27.2 실측. 고르개를 처음 여는 때만 가끔 제대로 온다). 그래서 받은 값을 그대로 믿지 않고, 창의 진짜 여백에서 모자란
+    // 만큼만 채운다. 제대로 받았으면 더하는 값이 0 이다. 손가락 시험: `AingCheckGroupPhotoCropTouchTests`.
+
+    static func missingInsets(window: EdgeInsets, given: EdgeInsets) -> (top: CGFloat, bottom: CGFloat) {
+        (max(0, window.top - given.top), max(0, window.bottom - given.bottom))
+    }
+
+    private static var windowInsets: EdgeInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let windows = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.windows ?? []
+        return EdgeInsets(top: windows.map(\.safeAreaInsets.top).max() ?? 0, leading: 0,
+                          bottom: windows.map(\.safeAreaInsets.bottom).max() ?? 0, trailing: 0)
     }
 
     private var topBar: some View {
         HStack {
-            Button(GroupsText.cancel) { dismiss() }
+            Button { dismiss() } label: { Self.barLabel(GroupsText.cancel, alignment: .leading) }
                 .disabled(sending)
             Spacer(minLength: 0)
-            Button(GroupsText.photoDone) { Task { await finish() } }
+            Button { Task { await finish() } } label: { Self.barLabel(GroupsText.photoDone, alignment: .trailing) }
                 .fontWeight(.semibold)
                 .disabled(sending || crop == nil)
         }
         .foregroundStyle(Color.white)
         .padding(.horizontal, MobileTheme.sideMargin)
-        .frame(height: 52)
+        .frame(minHeight: 52)
+    }
+
+    /// 글자는 화면 여백에 맞추고, 누르는 자리만 44pt 이상.
+    private static func barLabel(_ title: String, alignment: Alignment) -> some View {
+        Text(title).lineLimit(1).frame(minWidth: 60, minHeight: 44, alignment: alignment).contentShape(Rectangle())
     }
 
     private var footer: some View {

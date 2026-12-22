@@ -134,6 +134,8 @@ struct V1023RecentThreadsTests {
         let base = MessagesHarness.base
         let h = await MessagesHarness.make { server in
             server.setRows([.received("head-1", from: Self.head, name: "머리", at: 10)])
+            // 합계도 줄과 같은 말을 하게 한다 — 기본 합계는 0 이라, 합계가 이력보다 나중 번호를 받으면 배지가 0 에 머문다(12-22).
+            server.setSummary(MessagesStubServer.summary([(Self.head, 1)]))
             server.override(MessagesRecentThreadRules.rpcName) { _ in .json(Self.standardThreads(base: base)) }
         }
         defer { h.tearDown() }
@@ -241,6 +243,8 @@ struct V1023RecentThreadsTests {
         let base = MessagesHarness.base
         let h = await MessagesHarness.make { server in
             server.setRows([.received("head-1", from: Self.head, at: 10)])
+            // 합계도 줄과 같은 말을 하게 한다 — 기본 합계는 0 이라, 합계가 이력보다 나중 번호를 받으면 배지가 0 에 머문다(12-22).
+            server.setSummary(MessagesStubServer.summary([(Self.head, 1)]))
             server.override(MessagesRecentThreadRules.rpcName) { _ in .json(Self.standardThreads(base: base)) }
             server.override("message_page") { request in
                 if request.bodyText.contains(Self.old) {

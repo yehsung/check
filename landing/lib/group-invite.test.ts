@@ -9,6 +9,7 @@ import {
   fetchGroupPreview,
   firstGrapheme,
   groupPhotoUrl,
+  iosAppUrl,
   isPlausibleInviteCode,
   normalizeInviteCode,
   parsePreview,
@@ -191,7 +192,7 @@ test('초대 페이지 안드로이드 칸: 앱에서 열기의 Play 길과 Play
   assert.match(badge, /href=\{href \?\? LINKS\.androidStore\}/);
 });
 
-test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) · 아이폰 칸은 다시 눌러 달라는 글 그대로 · 한 줄', () => {
+test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) · 아이폰 칸은 앱 받기 · 코드 넣기 · 한 줄', () => {
   const ui = src('../app/g/[code]/InviteActions.tsx');
   const ios = ui.slice(ui.indexOf('data-invite-device="ios"'), ui.indexOf('data-invite-device="android"'));
   const android = ui.slice(ui.indexOf('data-invite-device="android"'), ui.indexOf('data-invite-device="desktop"'));
@@ -199,7 +200,21 @@ test('안내 글: 안드로이드 칸은 가입 뒤 바로 그 그룹(판 16~) �
   assert.match(android, /\{INVITE_COPY\.androidHow\}/);
   assert.equal(android.includes('phoneHow'), false);
   assert.equal(INVITE_COPY.androidHow, '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.');
-  assert.equal(INVITE_COPY.phoneHow, '앱이 열리지 않으면 앱을 받은 뒤 이 링크를 다시 눌러 주세요.');
+  assert.equal(INVITE_COPY.phoneHow, "앱이 없으면 먼저 받아 주세요. 앱에서 '초대 코드 넣기'를 눌러 이 코드를 넣어도 돼요.");
+  // 글 속 단추 이름은 아이폰 앱의 실제 이름과 같다
+  assert.match(src('../../Sources/CheckMobileKit/Groups/GroupsText.swift'), /enterCode = "초대 코드 넣기"/);
+});
+
+test('아이폰 앱에서 열기: aingcheck://g/<코드> · 앱이 받는 주소와 같은 이름 · 쓸 수 있는 코드일 때만 · App Store 배지 앞', () => {
+  assert.equal(iosAppUrl('AB12CD34'), 'aingcheck://g/AB12CD34');
+  const route = src('../../Sources/CheckMobileShared/AingRoute.swift');
+  assert.match(route, /static let scheme = "aingcheck"/);
+  assert.match(route, /case \("g", 1\)/);
+  const ui = src('../app/g/[code]/InviteActions.tsx');
+  const ios = ui.slice(ui.indexOf('data-invite-device="ios"'), ui.indexOf('data-invite-device="android"'));
+  assert.match(ios, /\{showCode \? \(\s*<a href=\{iosAppUrl\(code\)\} data-cta="invite-open-ios" className=\{glassButtonClass\("primary", "l"\)\}>\s*\{INVITE_COPY\.openApp\}\s*<\/a>\s*\) : null\}/);
+  assert.ok(ios.indexOf('invite-open-ios') < ios.indexOf('<AppStoreBadge'));
+  assert.equal(ui.split('iosAppUrl(code)').length - 1, 1, '아이폰 칸에만');
 });
 
 test('초대 페이지 메뉴바: 안드로이드 Play 스토어 버튼도 같은 초대 실은 주소(이 페이지만 · 다른 페이지 메뉴바는 맨 주소)', () => {

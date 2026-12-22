@@ -142,6 +142,14 @@ export function androidIntentUrl(siteHost: string, code: string, fallbackUrl: st
   return `intent://${siteHost}/g/${encodeURIComponent(code)}#Intent;scheme=https;package=${APP_PACKAGE};S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
 }
 
+/**
+ * 아이폰 '앱에서 열기' — 앱 전용 주소 `aingcheck://g/<코드>`(대표 #d_uDZi9Cee5swo). 카카오톡 같은 앱 안 브라우저에는 Safari 스마트 배너가 없어 단추가 필요하다.
+ * 나가 있는 아이폰 앱이 이미 받는다(Sources/CheckMobileShared/AingRoute.swift 의 scheme · g). 앱이 없으면 갈 곳이 없으니 App Store 배지를 옆에 둔다.
+ */
+export function iosAppUrl(code: string): string {
+  return `aingcheck://g/${encodeURIComponent(code)}`;
+}
+
 /** Play 설치 출처(Install Referrer)에 싣는 초대 열쇠 — 안드로이드 앱(판 16~ InstallReferrerInvite.KEY)과 같은 이름. */
 export const INVITE_REFERRER_KEY = 'aing_invite';
 
@@ -179,8 +187,9 @@ export const INVITE_COPY = {
   copy: '코드 복사',
   copied: '복사했어요',
   openApp: '앱에서 열기',
-  phoneHow: '앱이 열리지 않으면 앱을 받은 뒤 이 링크를 다시 눌러 주세요.',
-  /** 안드로이드 칸 — 판 16 부터 Play 설치 출처로 초대가 이어진다(가입 뒤 바로 그 그룹). 아이폰은 phoneHow 그대로. */
+  /** 아이폰 칸 — '초대 코드 넣기'는 그룹 없는 사람에게 보이는 앱 단추 이름 그대로(GroupsText.enterCode). */
+  phoneHow: "앱이 없으면 먼저 받아 주세요. 앱에서 '초대 코드 넣기'를 눌러 이 코드를 넣어도 돼요.",
+  /** 안드로이드 칸 — 판 16 부터 Play 설치 출처로 초대가 이어진다(가입 뒤 바로 그 그룹). 아이폰은 phoneHow. */
   androidHow: '앱을 받아 가입하면 이 그룹 들어가기 화면이 바로 열려요.',
   macHow: '맥 앱에서 그룹 → 코드로 들어가기에 이 코드를 넣어 주세요.',
   macDownload: 'Mac용 다운로드',

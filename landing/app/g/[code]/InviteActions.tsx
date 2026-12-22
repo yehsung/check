@@ -1,12 +1,12 @@
 // /g/<코드> 의 기기별 행동 섬. 어느 기기 벌을 보일지는 첫 페인트 전 <html data-platform|data-android>(PlatformScript)로
 // CSS 가 고른다(첫 페이지 히어로와 같은 방식 — 깜빡임 없음). JS 가 하는 일은 코드 복사뿐이다.
-//   아이폰: App Store 배지 + 코드(앱이 있으면 Safari 맨 위 스마트 배너의 '열기'가 이 링크를 앱에 넘긴다).
+//   아이폰: '앱에서 열기'(aingcheck://g/<코드> — 쓸 수 있는 코드일 때만) + App Store 배지 + 코드. Safari 는 맨 위 스마트 배너의 '열기'도 이 링크를 앱에 넘긴다.
 //   안드로이드: '앱에서 열기'(intent → 앱, 없으면 Play 스토어) + Play 배지 + 코드. 두 Play 길 모두 초대를 싣는다(playStoreInviteUrl).
 //   맥·그 밖: 코드 크게 + 복사 + 'Mac용 다운로드' + 폰 앱 두 스토어(아이폰·안드로이드 짝 노출).
 "use client";
 
 import { LINKS } from "@/data/fixtures";
-import { INVITE_COPY, androidIntentUrl, playStoreInviteUrl } from "@/lib/group-invite";
+import { INVITE_COPY, androidIntentUrl, iosAppUrl, playStoreInviteUrl } from "@/lib/group-invite";
 import { AppStoreBadge } from "@/components/ui/AppStoreBadge";
 import { PlayStoreBadge } from "@/components/ui/PlayStoreBadge";
 import { CopyButton } from "@/components/glass/CopyButton";
@@ -42,7 +42,14 @@ export function InviteActions({ code, showCode, siteHost }: InviteActionsProps) 
     <div className="mt-10" data-invite-actions="">
       {/* 아이폰 */}
       <div className={IOS} data-invite-device="ios">
-        <AppStoreBadge height={48} placement="invite-ios" className="-m-3" />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          {showCode ? (
+            <a href={iosAppUrl(code)} data-cta="invite-open-ios" className={glassButtonClass("primary", "l")}>
+              {INVITE_COPY.openApp}
+            </a>
+          ) : null}
+          <AppStoreBadge height={48} placement="invite-ios" className="-m-3" />
+        </div>
         {showCode ? (
           <>
             <p className="t-small mt-6 max-w-[36em] text-ink-2">{INVITE_COPY.phoneHow}</p>

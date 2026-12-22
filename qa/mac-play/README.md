@@ -33,3 +33,13 @@
 
 ## ③ 새 게임 탐색 플레이
 `macplayer loop`는 한 걸음마다 판 화면을 찍고(`loop/frame-NNN.png`), 상태로 다음 수를 정하고, 진짜 마우스와 키 이벤트를 넣는다. 그 뒤 상태가 바뀌었는지 `loop/loop.jsonl`에 남긴다. 지금 '판단'은 정해진 규칙이다. 그 자리에 AI가 찍은 화면을 보고 고르는 수를 넣으면 새 게임 탐색 플레이가 된다.
+
+## 산타 보스전(12-22 · 대표 #d_h7ztTnuhci5N — 공개 저장소 실험 가지 `qa/mac-play-santa-1222`)
+- 앱 문: `--check-play-probe santa [--check-play-log 경로] [--check-play-god]` → `Sources/check/CheckPlaySanta.swift`.
+  로그인 없이 게임 창을 열고, 시작 · 잡기는 서버 대신 이 문이 답한다(운영 서버 0건). 판 상태는 웹 `__xg` 를 읽기만 해
+  숨은 칸 `santa-state`(손쉬운 사용) · 기록 파일로 낸다. 창을 닫으면 1.5초 뒤 다시 연다(닫는 길 셋을 다 눌러 보게).
+- ① XCUITest `SantaPlayUITests`: 스페이스 시작 → ← → 짧게 누름(참고) → 마우스 따라오기 → 판 클릭 던지기 → [던지기] 단추
+  → 다른 앱으로 가서 멈춤 · 돌아와 스페이스 → 판 끝까지(피하지 않음) → [다시 도전] → 닫기 단추 → [시작] 단추 → Esc.
+- ③ 고리 `macplayer santa`: `--check-play-god`(맞아도 하트 안 줆)로 띄워 ← → **누르고 있기** · 스페이스로 산타를 잡고
+  잡은 화면(가짜 서버 인정 ok)에서 [나가기]. 판정 기준: 좌우 누르고 있기 각 20pt 넘게 · 던짐 1번 넘게 · 잡음 · [나가기]로 닫힘.
+- 판정(②): play-screen.mov(①) · loop-screen.mov(③) · 첨부 화면 · play-report · loop/loop.jsonl.

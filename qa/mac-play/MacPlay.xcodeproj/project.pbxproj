@@ -7,14 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		95F3ACF2D07865878A6554A9 /* SantaPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */; };
+		C78841BAE84DFCA9BB92B356 /* SantaState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */; };
 		DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 923CFF994EF1DB88CC0EFFB6 /* TankState.swift */; };
 		FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankPlayUITests.swift; sourceTree = "<group>"; };
+		18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaState.swift; sourceTree = "<group>"; };
 		3E44FC42121E9290128405FC /* CheckPlayUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CheckPlayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		923CFF994EF1DB88CC0EFFB6 /* TankState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankState.swift; sourceTree = "<group>"; };
+		AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SantaPlayUITests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -37,6 +41,8 @@
 		A3E21CEF51A2B36556018272 /* CheckPlayUITests */ = {
 			isa = PBXGroup;
 			children = (
+				AADF3D310379C695F67AAB09 /* SantaPlayUITests.swift */,
+				18F4EC2164DCEF10E1FFB5C9 /* SantaState.swift */,
 				0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */,
 				923CFF994EF1DB88CC0EFFB6 /* TankState.swift */,
 			);
@@ -102,6 +108,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				95F3ACF2D07865878A6554A9 /* SantaPlayUITests.swift in Sources */,
+				C78841BAE84DFCA9BB92B356 /* SantaState.swift in Sources */,
 				FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */,
 				DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */,
 			);

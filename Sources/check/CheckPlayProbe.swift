@@ -24,7 +24,10 @@ enum CheckPlayProbe {
 
     /// 켜진 게임(없으면 nil). 실행 중 바뀌지 않는다.
     static let game: MiniGameKind? = parse(ProcessInfo.processInfo.arguments)
-    static var isOn: Bool { game != nil }
+    /// 산타 보스전(웹 게임 창 — 미니게임 종류가 아니라 따로 센다 · `CheckPlaySanta`).
+    static let santaValue = "santa"
+    static let isSanta: Bool = parseSanta(ProcessInfo.processInfo.arguments)
+    static var isOn: Bool { game != nil || isSanta }
 
     static func parse(_ arguments: [String]) -> MiniGameKind? {
         #if CHECK_MAS
@@ -32,6 +35,15 @@ enum CheckPlayProbe {
         #else
         guard let i = arguments.firstIndex(of: argument), i + 1 < arguments.count else { return nil }
         return MiniGameKind(rawValue: arguments[i + 1])
+        #endif
+    }
+
+    static func parseSanta(_ arguments: [String]) -> Bool {
+        #if CHECK_MAS
+        return false
+        #else
+        guard let i = arguments.firstIndex(of: argument), i + 1 < arguments.count else { return false }
+        return arguments[i + 1] == santaValue
         #endif
     }
 
@@ -44,12 +56,17 @@ enum CheckPlayProbe {
     @MainActor
     @discardableResult
     static func startIfRequested(store: WorkTimerStore) -> Bool {
-        guard let game else { return false }
+        guard isOn else { return false }
         log = logPath(ProcessInfo.processInfo.arguments).flatMap(ProbeLog.init(path:))
         NSApp.setActivationPolicy(.regular)
         // 스토어 · 창 배선이 끝난 다음 바퀴에 연다(applicationDidFinishLaunching 안에서는 아직 키 모니터가 안 섰을 수 있다).
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
             MainActor.assumeIsolated {
+                if isSanta {
+                    CheckPlaySanta.start(store: store)
+                    return
+                }
+                guard let game else { return }
                 store.selectMiniGame(game)
                 store.openMiniGameWindow()
                 NSApp.activate(ignoringOtherApps: true)
@@ -103,7 +120,7 @@ enum CheckPlayProbe {
 
     // MARK: 기록 파일
 
-    @MainActor private static var log: ProbeLog?
+    @MainActor static var log: ProbeLog?
     @MainActor private static var lastWrite = Date.distantPast
     @MainActor private static var lastPhase: TankPhase?
     /// 판 상자의 창 안 자리(SwiftUI 전역 좌표 = 창 내용 왼쪽 위 원점). 화면 자리로 바꿔 기록에 싣는다.
@@ -140,7 +157,7 @@ enum CheckPlayProbe {
     }
 
     @MainActor
-    private static func write(_ object: [String: Any]) {
+    static func write(_ object: [String: Any]) {
         guard let log, JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return }
         log.append(data + Data([0x0A]))

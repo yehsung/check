@@ -2,6 +2,9 @@
 #  ① XCUITest 로 혼자 탱크를 끝까지 둔다(키 누름 · 누르고 있기 · 마우스 겨눔 · 클릭 · 스페이스) + 화면 녹화
 #  ③ 앱을 직접 띄워 '화면 찍기 → 판단 → 진짜 입력' 고리가 러너에서 도는지 잰다(qa/mac-play/player)
 #  ② 판정은 사람이 아니라 직원(AI)이 내려받은 영상 · 화면 · 기록을 보고 한다(qa/mac-play/README.md).
+#  게임: 가지 이름에 santa 가 있으면 산타 보스전(#d_h7ztTnuhci5N), 아니면 혼자 탱크. 손으로 돌릴 때는 game 입력.
+#    산타 ① = 지는 판까지 모든 조작(XCUITest) · ③ = 이기는 판(← → 누르고 있기 · 스페이스 · 잡은 화면 [나가기] — 고리 도구).
+#    시작 · 잡기는 앱 안 시험 문이 서버 대신 답한다(운영 서버에 아무것도 안 간다 — Sources/check/CheckPlaySanta.swift).
 #  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정(main-ci · aing-scan 과 같은 판).
 #  - 운영 서버에 닿지 않는다: 앱은 로그인 없이 뜨고(anon key 도 없음), /etc/hosts 로 운영 Supabase 주소를 막고 막혔는지 확인한다.
 #    공개 저장소라 기록 · 영상은 누구나 볼 수 있다 — 그래서 시험 계정 · 실제 사용자 정보가 화면에 나올 길을 두지 않는다.
@@ -12,6 +15,11 @@ on:
   push:
     branches: ['qa/mac-play-**']
   workflow_dispatch:
+    inputs:
+      game:
+        description: 'tank | santa'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -24,6 +32,8 @@ jobs:
   play:
     runs-on: macos-26
     timeout-minutes: 80
+    env:
+      PLAY_GAME: ${{ inputs.game || (contains(github.ref_name, 'santa') && 'santa' || 'tank') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,17 +84,25 @@ jobs:
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         run: |
           set +e
-          screencapture -v -k -V 1500 "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
+          echo "게임: $PLAY_GAME"
+          if [ "$PLAY_GAME" = santa ]; then ONLY=CheckPlayUITests/SantaPlayUITests; CAP=480; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=600; fi
+          # 녹화는 '글자 하나'로 멈춘다(screencapture -v). 백그라운드 셸은 SIGINT 를 무시시켜 kill -INT 로는 안 멈췄다(12-22 넷 번 다 25분).
+          # 표준 입력을 FIFO 로 주고 끝나면 글자를 보낸다. 안 멈추면 -V 한도(CAP 초)에서 저절로 끝난다.
+          FIFO="$RUNNER_TEMP/rec-play.fifo"; mkfifo "$FIFO"; exec 3<>"$FIFO"
+          screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" <&3 > "$OUT/screencapture.log" 2>&1 &
           REC=$!
           sleep 3
           TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
           TEST_RUNNER_CHECK_PLAY_LOG="$OUT/play-state.jsonl" \
             xcodebuild test-without-building -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
-              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"$ONLY" \
               -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
           RC=$?
-          kill -INT "$REC" 2>/dev/null
+          T0=$(date +%s); echo q >&3
+          for i in $(seq 1 20); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
+          kill -0 "$REC" 2>/dev/null && echo "녹화가 글자로 안 멈춤 — 한도까지 기다림" | tee -a "$OUT/screencapture.log"
           wait "$REC"
+          echo "녹화 멈추는 데 $(( $(date +%s) - T0 ))초" | tee -a "$OUT/screencapture.log"
           echo "UITEST_RC=$RC" >> "$GITHUB_ENV"
           grep -E '^PLAY |error:|Test Case|Executed' "$OUT/uitest.log" | tail -n 80
           ls -la "$OUT"
@@ -94,11 +112,29 @@ jobs:
           set +e
           pkill -x check 2>/dev/null
           sleep 2
-          "$PWD/dist/aing-check.app/Contents/MacOS/check" --check-play-probe tank --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
-          APP=$!
-          "$RUNNER_TEMP/macplayer" loop --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 150 > "$OUT/loop.log" 2>&1
-          echo "LOOP_RC=$?" >> "$GITHUB_ENV"
-          kill "$APP" 2>/dev/null
+          APPBIN="$PWD/dist/aing-check.app/Contents/MacOS/check"
+          if [ "$PLAY_GAME" = santa ]; then
+            # 이기는 판: 맞아도 하트가 안 주게(--check-play-god) 두고 ← → 누르고 있기 · 스페이스로 잡는다. 이 판도 녹화한다.
+            FIFO="$RUNNER_TEMP/rec-loop.fifo"; mkfifo "$FIFO"; exec 4<>"$FIFO"
+            screencapture -v -k -V 300 "$OUT/loop-screen.mov" <&4 > "$OUT/screencapture-loop.log" 2>&1 &
+            REC=$!
+            sleep 2
+            "$APPBIN" --check-play-probe santa --check-play-god --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/macplayer" santa --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 240 > "$OUT/loop.log" 2>&1
+            echo "LOOP_RC=$?" >> "$GITHUB_ENV"
+            sleep 2
+            kill "$APP" 2>/dev/null
+            echo q >&4
+            for i in $(seq 1 20); do kill -0 "$REC" 2>/dev/null || break; sleep 1; done
+            wait "$REC"
+          else
+            "$APPBIN" --check-play-probe tank --check-play-log "$OUT/loop-state.jsonl" > "$OUT/loop-app.log" 2>&1 &
+            APP=$!
+            "$RUNNER_TEMP/macplayer" loop --log "$OUT/loop-state.jsonl" --out "$OUT/loop" --seconds 150 > "$OUT/loop.log" 2>&1
+            echo "LOOP_RC=$?" >> "$GITHUB_ENV"
+            kill "$APP" 2>/dev/null
+          fi
           tail -n 5 "$OUT/loop.log"
       - name: 시험 화면 꺼내기
         if: always()

@@ -355,6 +355,8 @@ struct YutTableView: View {
                 GamesYutBoardView(game: game, mySide: mySide, side: YutWindowLayout.boardSide, art: art,
                                   legal: open, picked: shownPick, event: event, elapsed: elapsed, onAct: act)
                     .frame(width: YutWindowLayout.boardSide, height: YutWindowLayout.boardSide)
+                    // 클라우드 맥 실제 조작 시험 때만(`CheckPlayYut` · 시험 가지) — 평소엔 아무것도 안 붙는다.
+                    .background { if CheckPlayYut.isOn { CheckPlayYutBoardProbe(store: store, picked: picked) } }
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(0..<game.setup.sides, id: \.self) { side in seatCard(side: side, throwing: throwing || !ready, art: art) }
                     resultCard(throwing: throwing, hasPick: hasPick(shownPick, open, event, elapsed))

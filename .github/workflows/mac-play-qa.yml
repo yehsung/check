@@ -2,6 +2,7 @@
 #  ① XCUITest 로 혼자 탱크를 끝까지 둔다(키 누름 · 누르고 있기 · 마우스 겨눔 · 클릭 · 스페이스) + 화면 녹화
 #  ③ 앱을 직접 띄워 '화면 찍기 → 판단 → 진짜 입력' 고리가 러너에서 도는지 잰다(qa/mac-play/player)
 #  ② 판정은 사람이 아니라 직원(AI)이 내려받은 영상 · 화면 · 기록을 보고 한다(qa/mac-play/README.md).
+#  게임: 가지 이름에 yut 가 있으면 아잉 윷놀이 연습(#d_jovCoonG6wTM — ① 만), 아니면 혼자 탱크.
 #  - 비밀값 0개. 토큰 권한은 읽기만. 액션은 커밋 SHA 로 고정(main-ci · aing-scan 과 같은 판).
 #  - 운영 서버에 닿지 않는다: 앱은 로그인 없이 뜨고(anon key 도 없음), /etc/hosts 로 운영 Supabase 주소를 막고 막혔는지 확인한다.
 #    공개 저장소라 기록 · 영상은 누구나 볼 수 있다 — 그래서 시험 계정 · 실제 사용자 정보가 화면에 나올 길을 두지 않는다.
@@ -24,6 +25,8 @@ jobs:
   play:
     runs-on: macos-26
     timeout-minutes: 80
+    env:
+      PLAY_GAME: ${{ contains(github.ref_name, 'yut') && 'yut' || 'tank' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,13 +77,16 @@ jobs:
       - name: ① 진짜 키보드 · 마우스로 한 판(XCUITest) + 화면 녹화
         run: |
           set +e
-          screencapture -v -k -V 1500 "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
+          if [ "$PLAY_GAME" = yut ]; then ONLY=CheckPlayUITests/YutPlayUITests; CAP=600; else ONLY=CheckPlayUITests/TankPlayUITests; CAP=1500; fi
+          # 백그라운드 셸은 SIGINT 를 무시시켜 녹화가 안 멈췄다(12-22) — 기본 동작으로 되돌려 띄운다. 그래도 안 멈추면 -V 한도에서 끝난다.
+          perl -e '$SIG{INT}="DEFAULT"; exec @ARGV or die' screencapture -v -k -V "$CAP" "$OUT/play-screen.mov" > "$OUT/screencapture.log" 2>&1 &
           REC=$!
           sleep 3
           TEST_RUNNER_CHECK_APP_PATH="$PWD/dist/aing-check.app" \
           TEST_RUNNER_CHECK_PLAY_LOG="$OUT/play-state.jsonl" \
+          TEST_RUNNER_CHECK_PLAY_SEED=1928 \
             xcodebuild test-without-building -project qa/mac-play/MacPlay.xcodeproj -scheme CheckPlayUITests \
-              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" \
+              -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/dd" -only-testing:"$ONLY" \
               -resultBundlePath "$OUT/play.xcresult" > "$OUT/uitest.log" 2>&1
           RC=$?
           kill -INT "$REC" 2>/dev/null
@@ -89,7 +95,7 @@ jobs:
           grep -E '^PLAY |error:|Test Case|Executed' "$OUT/uitest.log" | tail -n 80
           ls -la "$OUT"
       - name: ③ 화면 찍기 → 판단 → 진짜 입력 고리(앱을 직접 띄워)
-        if: always()
+        if: always() && !contains(github.ref_name, 'yut')
         run: |
           set +e
           pkill -x check 2>/dev/null
@@ -118,4 +124,6 @@ jobs:
         if: always()
         run: |
           echo "UI 시험: ${UITEST_RC:-없음} · 고리: ${LOOP_RC:-없음}"
-          test "${UITEST_RC:-1}" = 0 && test "${LOOP_RC:-1}" = 0
+          test "${UITEST_RC:-1}" = 0
+          # 윷놀이는 ① 만 돈다(누르고 있기 조작이 없다).
+          [ "$PLAY_GAME" = yut ] || test "${LOOP_RC:-1}" = 0

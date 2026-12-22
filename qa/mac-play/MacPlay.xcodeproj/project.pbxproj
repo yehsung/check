@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		581AA0C74E43A8AC2CF07FA0 /* YutState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4611217390A46079039C4E4 /* YutState.swift */; };
+		90008ED43169BF22D301B002 /* YutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEECA223D28DFAB586A51EFB /* YutPolicy.swift */; };
+		AD1C0F4B85378A5C9890C983 /* YutPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */; };
 		DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 923CFF994EF1DB88CC0EFFB6 /* TankState.swift */; };
 		FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */; };
 /* End PBXBuildFile section */
@@ -14,7 +17,10 @@
 /* Begin PBXFileReference section */
 		0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankPlayUITests.swift; sourceTree = "<group>"; };
 		3E44FC42121E9290128405FC /* CheckPlayUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CheckPlayUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutPlayUITests.swift; sourceTree = "<group>"; };
 		923CFF994EF1DB88CC0EFFB6 /* TankState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TankState.swift; sourceTree = "<group>"; };
+		C4611217390A46079039C4E4 /* YutState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutState.swift; sourceTree = "<group>"; };
+		FEECA223D28DFAB586A51EFB /* YutPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YutPolicy.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -39,6 +45,9 @@
 			children = (
 				0087B0C6A8235C25BF1DE97F /* TankPlayUITests.swift */,
 				923CFF994EF1DB88CC0EFFB6 /* TankState.swift */,
+				7B0C80E4266FDE76403F3812 /* YutPlayUITests.swift */,
+				FEECA223D28DFAB586A51EFB /* YutPolicy.swift */,
+				C4611217390A46079039C4E4 /* YutState.swift */,
 			);
 			path = CheckPlayUITests;
 			sourceTree = "<group>";
@@ -104,6 +113,9 @@
 			files = (
 				FF128A93C41BE499A2DABFA3 /* TankPlayUITests.swift in Sources */,
 				DE5C6C6C15E5D75C798C4785 /* TankState.swift in Sources */,
+				AD1C0F4B85378A5C9890C983 /* YutPlayUITests.swift in Sources */,
+				90008ED43169BF22D301B002 /* YutPolicy.swift in Sources */,
+				581AA0C74E43A8AC2CF07FA0 /* YutState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

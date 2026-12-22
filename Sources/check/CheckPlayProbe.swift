@@ -44,6 +44,7 @@ enum CheckPlayProbe {
     @MainActor
     @discardableResult
     static func startIfRequested(store: WorkTimerStore) -> Bool {
+        if CheckPlayYut.isOn { CheckPlayYut.start(store: store); return true }
         guard let game else { return false }
         log = logPath(ProcessInfo.processInfo.arguments).flatMap(ProbeLog.init(path:))
         NSApp.setActivationPolicy(.regular)

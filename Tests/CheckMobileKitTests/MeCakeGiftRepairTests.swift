@@ -267,12 +267,14 @@ import Testing
         }
         let base = try split(try object("me/_me/rpc.shop_state.json"))
         let isul = CharacterCatalog.isulAingID
+        // 〔12-21〕 산타(코어 isGiftOnlyBuiltIn — 옛 선물 길)도 걷어 비교한다. 번호 15 상점은 산타를 보스전 보상 잠긴 칸으로 싣는다(다섯 장면 모두 안 가짐).
+        let santa = CharacterCatalog.santaAingID
         let want: [String: [String: Bool]] = [
-            "me/_me/rpc.shop_state@demo-gift.json": [Self.strawberry: false, Self.choco: false, isul: false],
-            "me/_me/rpc.shop_state@demo-gift-got-strawberry.json": [Self.strawberry: true, Self.choco: false, isul: false],
-            "me/_me/rpc.shop_state@demo-gift-got-choco.json": [Self.strawberry: false, Self.choco: true, isul: false],
+            "me/_me/rpc.shop_state@demo-gift.json": [Self.strawberry: false, Self.choco: false, isul: false, santa: false],
+            "me/_me/rpc.shop_state@demo-gift-got-strawberry.json": [Self.strawberry: true, Self.choco: false, isul: false, santa: false],
+            "me/_me/rpc.shop_state@demo-gift-got-choco.json": [Self.strawberry: false, Self.choco: true, isul: false, santa: false],
             // 술 한잔 장면(폰 1.0.17): 받기 전은 일반 _me 상점 그대로(이슬 잠김), 받은 뒤 이슬만 보유로.
-            "me/_me/rpc.shop_state@demo-drink-got.json": [Self.strawberry: true, Self.choco: false, isul: true],
+            "me/_me/rpc.shop_state@demo-drink-got.json": [Self.strawberry: true, Self.choco: false, isul: true, santa: false],
         ]
         #expect(Set(want.keys) == Set(MeRainbowFixtureContractTests.giftScenePaths))
         for (path, owned) in want {
@@ -280,7 +282,7 @@ import Testing
             #expect(variant.rest == base.rest, "\(path) 가 케이크 보유 밖에서 _me 상점과 다르다")
             #expect(variant.owned == owned, "\(path) 케이크 보유 \(variant.owned)")
         }
-        #expect(base.owned == [Self.strawberry: true, Self.choco: false, isul: false],
+        #expect(base.owned == [Self.strawberry: true, Self.choco: false, isul: false, santa: false],
                 "일반 상점 장면(심사원 기본 경로)의 선물 전용 세 행이 바뀌었다(이슬은 모두에게 잠긴 칸)")
     }
 

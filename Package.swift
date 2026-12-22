@@ -48,7 +48,8 @@ let package = Package(
             // D-base: 데모 모드 픽스처(서버 계약 모양 그대로의 고정 JSON). 읽는 코드(Demo/*.swift)는 #if DEBUG 라 Release 에서
             // 컴파일되지 않는다 — 번들에는 JSON 만 남고 그걸 여는 길이 없다. 탭 작업자는 Demo/Fixtures/<탭>/ 에 더한다.
             // w15 기반: 앱 전용 그림(루비 ruby.png 원본 + 48/96px 축소본 · 무대용 고해상 초상 · 플래피 아잉 옆모습 — `MobileArt`).
-            resources: [.copy("Demo/Fixtures"), .copy("Resources/Art")]
+            // 〔12-21〕 Web/santa-boss.html — 산타 보스전 판(세 기기 같은 파일 · 그림 내장 · 외부 요청 0 — `SantaBossScreen`).
+            resources: [.copy("Demo/Fixtures"), .copy("Resources/Art"), .copy("Resources/Web")]
         ),
         // D1: 위젯 화면 · 타임라인 · AppIntent(#if os(iOS)).
         .target(

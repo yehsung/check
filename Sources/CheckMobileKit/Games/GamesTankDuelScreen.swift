@@ -19,6 +19,9 @@ struct GamesTankDuelScreen: View {
             // 데모(출시 전 실제 화면 캡처): 판 진행 · 결과 장면은 기기 안 판을 그린다(`Demo/MobileDemoTankDuelRoute.swift`).
             if let route = store.demoTankDuelRoute, route.showsBoard {
                 GamesTankDuelDemoMatchScreen(store: store, scene: route.scene)
+            } else if store.demoTankDuelTouch {
+                // 손가락 시험 장면: 진짜 판 화면 위에 엿보기 한 줄(내 탱크 자리 · 쥔 막대 · 코어 걸쇠 — XCUITest 가 읽는다).
+                content.overlay(alignment: .top) { GamesTankDuelTouchProbe(store: store) }
             } else {
                 content
             }

@@ -241,6 +241,9 @@ package final class TankDuelStore {
     package nonisolated static let resultLockSeconds: TimeInterval = 1
 
     @ObservationIgnored package internal(set) var resetGeneration = 0
+    /// 판 장부 번호 — 판 장부를 비울 때마다(새 판 · 판 접기 `resetRun`) 는다. 판 id 가 같아도 새 장부면 다르다.
+    /// 폰 화면이 쥔 이동 막대 값이 어느 판 것인지 가른다(12-22 — 끝난 판에 남은 쥔 값이 다음 판에 손 없이 눌리지 않게).
+    @ObservationIgnored package private(set) var runSerial = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var pollToken = 0
     @ObservationIgnored private var signalRunning = false
@@ -940,6 +943,7 @@ package final class TankDuelStore {
 
     /// 판 하나의 장부를 비운다(새 판 · 판 접기).
     func resetRun() {
+        runSerial &+= 1
         session = nil
         startClock = nil
         latch = TankDuelInputLatch()

@@ -45,7 +45,7 @@ struct GamesYutTableView: View {
                                           glowing: throwing || table.isFinished ? [] : glowingPositions,
                                           picked: picked, pickedFrom: picked.map(fromPosition),
                                           event: event, elapsed: elapsed,
-                                          onTapStack: tap(stack:), onConfirm: confirm)
+                                          onTapStack: tap(stack:inRing:), onConfirm: confirm)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 4)
                         resultCard(throwing: throwing)
@@ -159,9 +159,16 @@ struct GamesYutTableView: View {
 
     private var enterMove: YutMove? { moves.first { fromPosition($0) == YutBoard.home } }
 
-    private func tap(stack: GamesYutStack) {
-        guard stack.side == game.turnSide, let move = moves.first(where: { fromPosition($0) == stack.pos }) else { return }
-        handle(GamesYutTapRule.tap(move, picked: picked))
+    /// 판 위 말 묶음 누름. 뜻은 `GamesYutTapRule.stackTap` 한 곳이 정한다(값 시험 `V1029YutStackTapRuleTests`) —
+    /// 도착 고리가 말 그림 밑에 깔린 자리(잡기 · 업기 · '나는' 수의 참먹이)에서 고리 안을 누르면 옮기고, 고를 수 있는 내 말 머리는 그 말을 고른다.
+    private func tap(stack: GamesYutStack, inRing: Bool?) {
+        let stackMove = stack.side == game.turnSide ? moves.first(where: { fromPosition($0) == stack.pos }) : nil
+        switch GamesYutTapRule.stackTap(stackPos: stack.pos, stackSide: stack.side, turnSide: game.turnSide, picked: picked,
+                                        stackMove: stackMove, inRing: inRing) {
+        case .confirm: confirm()
+        case .pick(let outcome): handle(outcome)
+        case .none: break
+        }
     }
 
     private func tapWaiting() {

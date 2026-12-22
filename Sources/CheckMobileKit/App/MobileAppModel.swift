@@ -826,6 +826,14 @@ public final class MobileAppModel {
         }
         // 아잉 탱크 1:1 장면(`games/tank-duel…` — 폰 1.0.27 · 출시 전 실제 화면 결재 캡처)도 같은 꼴. `tank-duel` 은 미니게임 이름(`tank`)이
         // 아니라 `AingRoute` 가 nil 이다 — 가로채도 잃는 라우트가 없다. 푸는 자리는 `MobileDemoTankDuelRoute(demoRoute:)` 하나다.
+        // 손가락 시험 장면(`games/tank-duel/touch` — 12-21 · XCUITest 가 진짜 판 화면의 막대를 끈다)은 장면 값이 아니라 깃발 하나다
+        // (`MobileDemoTankDuelRoute.Scene` 은 출시 전 화면 캡처 세 장면 그대로 둔다). 푸는 자리는 `MobileDemoTankDuelTouchRig.matches` 하나다.
+        if MobileDemoTankDuelTouchRig.matches(raw) {
+            games.pendingDemoTankDuelScreen = true
+            games.demoTankDuelTouch = true
+            router.open(.games)
+            return
+        }
         if let tankDuel = MobileDemoTankDuelRoute(demoRoute: raw) {
             games.pendingDemoTankDuelScreen = true
             games.demoTankDuelRoute = tankDuel

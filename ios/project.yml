@@ -27,8 +27,8 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
     SWIFT_STRICT_CONCURRENCY: complete
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    MARKETING_VERSION: "1.0.28"
-    CURRENT_PROJECT_VERSION: "45"
+    MARKETING_VERSION: "1.0.29"
+    CURRENT_PROJECT_VERSION: "47"
   configs:
     # 푸시 환경: Debug 는 APNs sandbox, Release(TestFlight·App Store)는 production. 앱 엔타이틀먼트가 APS_ENVIRONMENT 를,
     # Info.plist 의 AingAPNsEnvironment 가 AING_APNS_ENVIRONMENT 를 읽는다(register_device 의 p_apns_env — 서버 어휘 sandbox/production).
@@ -246,3 +246,5 @@ targets:
         # UI 테스트 번들은 XCTest 의 메인 액터 API 와 JSON 사전을 오가므로 Swift 5 모드로 둔다(앱·패키지는 Swift 6 그대로).
         SWIFT_VERSION: "5.0"
         SWIFT_STRICT_CONCURRENCY: minimal
+        # 두 손가락 터치 합성(AingTouchSynth.m — XCTest 안의 사건 합성기를 이름으로 부름 · 시험 번들 전용).
+        SWIFT_OBJC_BRIDGING_HEADER: UITests/AingCheckUITests-Bridging-Header.h

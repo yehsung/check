@@ -111,14 +111,14 @@ struct V1025SnowmanTests {
         let h12 = await RankMeHarness(label: "v1025-snow-12") { $0.rpcName == "shop_state" ? .json(shop) : nil }
         defer { h12.tearDown() }
         h12.me.drawableCharacterIDs = AingCharacterArt.knownIDs  // 1.0.24 번들(번호 12)
-        #expect(h13.me.shopProtocolVersion == 14 && h12.me.shopProtocolVersion == 12)  // 1.0.27 — 눈사람 잠긴 칸 글자를 알아 13 → 14
+        #expect(h13.me.shopProtocolVersion == 15 && h12.me.shopProtocolVersion == 12)  // 1.0.27 — 눈사람 잠긴 칸 글자를 알아 13 → 14 · 12-21 산타 보스전 화면 → 15
         // 읽기 전 자리표시.
         #expect(h13.me.shopRows.map(\.id) == h12.me.shopRows.map(\.id) && h13.me.pickerIDs == h12.me.pickerIDs)
         #expect(!h13.me.shopRows.map(\.id).contains(Self.snowman) && !h13.me.pickerIDs.contains(Self.snowman), "읽기 전 자리표시에 눈사람 칸이 섰다")
         await h13.me.loadShop()
         await h12.me.loadShop()
         let body = try #require(h13.requests(rpc: "shop_state").last?.jsonBody)
-        #expect(body["p_protocol"] as? Int == ShopWire.snowmanShowcaseProtocol, "\(body)")
+        #expect(body["p_protocol"] as? Int == ShopWire.santaBossProtocol, "\(body)")
         #expect(h12.requests(rpc: "shop_state").last?.jsonBody["p_protocol"] as? Int == ShopWire.reindeerProtocol)
         #expect(h13.me.shopRows == h12.me.shopRows && h13.me.pickerIDs == h12.me.pickerIDs)
         #expect(!h13.me.pickerIDs.contains(Self.snowman))

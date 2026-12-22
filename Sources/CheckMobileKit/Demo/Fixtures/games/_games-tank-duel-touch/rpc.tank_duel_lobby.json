@@ -1,0 +1,38 @@
+{
+  "__note": [
+    "아잉 탱크 1:1 손가락 시험 장면(DEBUG · 12-21). 닿는 길: -AingCheckDemoRoute games/tank-duel/touch → 장면 games-tank-duel-touch.",
+    "판은 서버가 아니라 기기 안에서 선다(`Demo/MobileDemoTankDuelTouchRig.swift`). 이 로비는 비어 있다(받은 신청 · 진행 판 없음)."
+  ],
+  "status": "ok",
+  "server_now_ms": 1793699160000,
+  "stakes": [
+    0
+  ],
+  "engine_version": 1,
+  "net_protocol": 1,
+  "rules": {
+    "tick_hz": 60,
+    "regulation_ticks": 5400,
+    "overtime_ticks": 1800,
+    "target_score": 5,
+    "start_intro_ticks": 180,
+    "point_ticks": 45,
+    "respawn_ticks": 45,
+    "overtime_intro_ticks": 90,
+    "turret_step": 6,
+    "shell_bounces": 3,
+    "fire_cool": 60,
+    "max_shells": 5,
+    "cap_seconds": 235
+  },
+  "me": {
+    "ruby_balance": 50,
+    "wins": 0,
+    "losses": 0,
+    "draws": 0,
+    "active_match_id": null,
+    "incoming": [],
+    "outgoing": null
+  },
+  "users": []
+}

@@ -359,7 +359,7 @@ struct YutTableView: View {
                 GamesYutBoardView(game: game, mySide: mySide, side: YutWindowLayout.boardSide, art: art,
                                   glowing: throwing || table.isFinished ? [] : glowingPositions,
                                   picked: shownPick, pickedFrom: shownPick.map(fromPosition),
-                                  event: event, elapsed: elapsed, onTapStack: tap(stack:), onConfirm: confirm)
+                                  event: event, elapsed: elapsed, onTapStack: { stack, _ in tap(stack: stack) }, onConfirm: confirm)
                     .frame(width: YutWindowLayout.boardSide, height: YutWindowLayout.boardSide)
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(0..<game.setup.sides, id: \.self) { side in seatCard(side: side, throwing: throwing, art: art) }
